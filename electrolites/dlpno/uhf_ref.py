@@ -11,9 +11,14 @@ ended 0.6-16 mEh above ORCA's UHF.
   GPU4PySCF UHF on the GPU);
 * ``follow_instabilities(mf)``: rotate along negative directions and
   re-converge with the second-order solver until the UHF is a minimum;
+* ``explore(mf)``: from a minimum, steps along +- the softest Hessian
+  directions, each re-converged and followed: the neighbouring minima;
 * ``lowest_uhf(mol)``: several starting points (initial guesses, the
   orbitals of the S+1 state; GPU SCFs repeated), each followed to a
-  minimum, the lowest kept.  A minimum, not a guarantee of the global one.
+  minimum, then ``explore`` around the lowest.  A minimum, not a guarantee
+  of the global one.  On the PAH-imine Int1 radical twelve SCFs from four
+  guesses reached ORCA's (lowest) UHF once; one SCF and the first kick
+  along the softest direction reached it.
 
 ``overlap_threshold(1e-7)`` keeps near-linear-dependent combinations that
 GPU4PySCF drops below 1e-6 (ORCA's Sthresh is 1e-7; 3e-5 Eh on benzonitrile
@@ -57,9 +62,10 @@ def overlap_threshold(thresh=1e-7):
         ghf.overlap_zero_eigenvalue_threshold = old
 
 
-def uhf_internal(mf, tol=1e-4):
+def uhf_internal(mf, tol=1e-4, nroots=1):
     """(lowest eigenvalue, eigenvector) of the UHF orbital Hessian at mf's
-    orbitals, with PySCF's normalisation (``stability.uhf_internal``)."""
+    orbitals, with PySCF's normalisation (``stability.uhf_internal``);
+    nroots > 1: (array of the lowest eigenvalues, list of eigenvectors)."""
     if _is_gpu(mf):
         from gpu4pyscf.scf.soscf import gen_g_hop_uhf
         g, hop, hdiag = gen_g_hop_uhf(mf, mf.mo_coeff, mf.mo_occ)
@@ -77,6 +83,10 @@ def uhf_internal(mf, tol=1e-4):
     x0 = np.zeros_like(g)
     x0[g != 0] = 1. / hdiag[g != 0]
     x0[np.argmin(hdiag)] = 1
+    if nroots > 1:
+        x0 = [x0] + [np.eye(1, len(g), int(k))[0] for k in np.argsort(hdiag)[1:nroots + 1]]
+        e, v = lib.davidson(hx, x0, precond, tol=tol, nroots=nroots)
+        return np.asarray(e), list(v)
     e, v = lib.davidson(hx, x0, precond, tol=tol, nroots=1)
     return float(e), v
 
@@ -124,6 +134,35 @@ def follow_instabilities(mf, max_steps=10, conv_tol=1e-10, log=None):
     return mf
 
 
+def explore(mf, kicks=3, scale=0.5, rounds=2, conv_tol=1e-10, log=None):
+    """Other UHF minima near a minimum: steps of ``scale`` (rotation norm)
+    along +- each of the ``kicks`` softest orbital-Hessian directions,
+    re-converged with the second-order solver and followed to a minimum;
+    repeated from a lower one (up to ``rounds``).  Returns the lowest;
+    ``.uhf_kicks`` lists [(root, sign, energy, <S^2>), ...]."""
+    log = log or logger.new_logger(mf)
+    tried = []
+    for rd in range(rounds):
+        e, vs = uhf_internal(mf, nroots=kicks)
+        best = mf
+        for k, v in enumerate(vs):
+            for sg in (1., -1.):
+                mo, occ = _rotated(mf, sg * scale * v / np.linalg.norm(v))
+                m = _second_order(mf, mo, occ, conv_tol)
+                if m.converged:
+                    m = follow_instabilities(m, conv_tol=conv_tol, log=log)
+                tried.append((k, sg, float(m.e_tot), _s2(m)))
+                log.info('UHF explore round %d: root %d (%.3e) %+d -> %.10f  <S^2> %.4f  converged %s',
+                         rd, k, e[k], sg, m.e_tot, tried[-1][3], m.converged)
+                if m.converged and m.e_tot < best.e_tot - 1e-7:
+                    best = m
+        if best is mf:
+            break
+        mf = best
+    mf.uhf_kicks = tried
+    return mf
+
+
 def _converge(mf, dm0, conv_tol):
     mf.conv_tol = conv_tol
     mf.kernel(dm0=dm0)
@@ -135,14 +174,15 @@ def _converge(mf, dm0, conv_tol):
     return mf
 
 
-def lowest_uhf(mol, guesses=('minao', 'atom', 'huckel', 'spin+2'), repeats=1, make_uhf=None,
-               conv_tol=1e-10, follow=True, verbose=None):
+def lowest_uhf(mol, guesses=('minao', 'spin+2'), repeats=1, make_uhf=None,
+               conv_tol=1e-10, follow=True, kicks=4, verbose=None):
     """The lowest of several UHF minima of ``mol``: every starting point of
     ``guesses`` (PySCF initial-guess keys, and 'spin+2': the orbitals of
     the UHF with two more unpaired electrons), each SCF ``repeats`` times
     (a GPU SCF from the same guess can end in another solution), followed
     to a minimum.  ``make_uhf(mol)`` builds the UHF object (default
-    GPU4PySCF UHF, max_cycle 300).  The result carries ``.uhf_candidates``:
+    GPU4PySCF UHF, max_cycle 300).  ``kicks`` > 0: ``explore`` around the
+    lowest one.  The result carries ``.uhf_candidates``:
     [(guess, energy, <S^2>, converged), ...]."""
     if make_uhf is None:
         from gpu4pyscf import scf as gscf
@@ -176,5 +216,8 @@ def lowest_uhf(mol, guesses=('minao', 'atom', 'huckel', 'spin+2'), repeats=1, ma
                 best = mf
     if best is None:
         raise RuntimeError('lowest_uhf: no UHF converged')
+    if kicks:
+        best = explore(best, kicks=kicks, conv_tol=conv_tol, log=log)
+        cands += [(f'kick{k}{"+" if sg > 0 else "-"}', e, s2, True) for k, sg, e, s2 in best.uhf_kicks]
     best.uhf_candidates = cands
     return best

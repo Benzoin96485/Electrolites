@@ -138,6 +138,6 @@ def test_uhf_stability_following():
         assert m.e_tot < e0 - 1e-3
         assert m.uhf_hessian_eig > -1e-5
         assert float(m.spin_square()[0]) > 0.5               # broken symmetry
-    best = uhf_ref.lowest_uhf(mol, guesses=('minao', 'atom'))
+    best = uhf_ref.lowest_uhf(mol, guesses=('minao', 'atom'), kicks=2)
     assert abs(best.e_tot - m.e_tot) < 1e-7
-    assert len(best.uhf_candidates) == 2
+    assert len(best.uhf_candidates) >= 2 + 4                 # two guesses, then +- two kicks

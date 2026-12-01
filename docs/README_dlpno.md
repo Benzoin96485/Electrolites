@@ -29,7 +29,7 @@ different minimum from run to run: on the PAH-imine radicals
 ```python
 from electrolites.dlpno import uhf_ref
 with uhf_ref.overlap_threshold(1e-7):      # keep what ORCA keeps (Sthresh 1e-7)
-    mf = uhf_ref.lowest_uhf(mol, guesses=('minao', 'atom', 'huckel', 'spin+2'), repeats=2)
+    mf = uhf_ref.lowest_uhf(mol)          # guesses minao, spin+2; then kicks=4
 mf.uhf_candidates                           # [(guess, E, <S^2>, converged), ...]
 e = mf.DLPNO_CCSD_T(pno='tight').kernel()
 ```
@@ -38,10 +38,14 @@ e = mf.DLPNO_CCSD_T(pno='tight').kernel()
   `stability.uhf_internal`, Hessian products on the GPU for a GPU4PySCF UHF);
 * `follow_instabilities(mf)`: rotate along negative directions, re-converge
   with the second-order solver, until a minimum;
+* `explore(mf)`: from a minimum, steps along +- the softest Hessian
+  directions, each re-converged and followed -- the neighbouring minima;
 * `lowest_uhf(mol, ...)`: several starting points (`'spin+2'` = the orbitals
   of the UHF with two more unpaired electrons), each followed to a minimum,
-  the lowest kept -- a minimum, not a guarantee of the global one (on the
-  PAH-imine set one radical's lowest UHF came from one of seven tries).
+  then `explore` around the lowest (`kicks=4`) -- a minimum, not a
+  guarantee of the global one.  On the PAH-imine Int1 radical twelve SCFs
+  from four guesses reached ORCA's (lowest) UHF once; one SCF and the first
+  kick along the softest direction reached it.
 * `mf.DLPNO_CCSD_T(..., uhf_stability='check')` (default) warns when the
   UHF it gets is not a minimum; `'follow'` follows it first; `None` skips.
 
