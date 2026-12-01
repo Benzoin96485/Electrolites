@@ -17,6 +17,38 @@ Direct drivers: `electrolites.dlpno.rhf.DLPNO` (closed shell),
 `electrolites.dlpno.uhf.UDLPNO` (open shell); any threshold can be passed by
 keyword (`T_CUT_PNO=1e-8`, ...).
 
+### UHF references
+
+The open-shell energy depends on which UHF the QRO orbitals come from, and a
+spin-contaminated UHF (radicals with low-lying states) has several local
+minima.  GPU4PySCF has no stability analysis and its SCF can end in a
+different minimum from run to run: on the PAH-imine radicals
+(aug-cc-pVTZ, `<S^2>` of the doublets 1.4-2.2) the default guesses ended
+0.6-16 mEh above ORCA's UHF.  `electrolites.dlpno.uhf_ref`:
+
+```python
+from electrolites.dlpno import uhf_ref
+with uhf_ref.overlap_threshold(1e-7):      # keep what ORCA keeps (Sthresh 1e-7)
+    mf = uhf_ref.lowest_uhf(mol, guesses=('minao', 'atom', 'huckel', 'spin+2'), repeats=2)
+mf.uhf_candidates                           # [(guess, E, <S^2>, converged), ...]
+e = mf.DLPNO_CCSD_T(pno='tight').kernel()
+```
+
+* `uhf_internal(mf)`: lowest eigenvalue of the UHF orbital Hessian (PySCF's
+  `stability.uhf_internal`, Hessian products on the GPU for a GPU4PySCF UHF);
+* `follow_instabilities(mf)`: rotate along negative directions, re-converge
+  with the second-order solver, until a minimum;
+* `lowest_uhf(mol, ...)`: several starting points (`'spin+2'` = the orbitals
+  of the UHF with two more unpaired electrons), each followed to a minimum,
+  the lowest kept -- a minimum, not a guarantee of the global one (on the
+  PAH-imine set one radical's lowest UHF came from one of seven tries).
+* `mf.DLPNO_CCSD_T(..., uhf_stability='check')` (default) warns when the
+  UHF it gets is not a minimum; `'follow'` follows it first; `None` skips.
+
+GPU4PySCF drops overlap eigenvalues below 1e-6 (ORCA: 1e-7); with diffuse
+basis sets that changes the HF energy (3e-5 Eh on benzonitrile /
+aug-cc-pVTZ): `uhf_ref.overlap_threshold(1e-7)` around the SCF.
+
 ## Algorithm
 
 * **Closed shell** -- Psi4 1.11's DLPNO-CCSD(T) (Jiang, Sylvetsky,
