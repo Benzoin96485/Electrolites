@@ -1119,12 +1119,18 @@ class UCCSDGPUv(UCCSDGPU):
         self.dfg = []
         bmap = {}
         # offload: the packed DF groups and the 3-external groups in files on
-        # scratch when together they would take more than 35% of the host's
-        # available memory (DLPNO_CC_DF_DISK=auto|0|1)
+        # scratch when together they would take more than
+        # DLPNO_CC_DF_HOST_FRAC (0.55) of the host's available memory
+        # (DLPNO_CC_DF_DISK=auto|0|1).  Read back at every iteration they
+        # cost more than the residual: TS2 of the PAH-imine set (default
+        # TightPNO, 207 GB) took 30 s an iteration from pinned memory and
+        # 47-81 s from scratch, up to 2258 s on a 256 GB node (0.35 sent it
+        # to scratch on a 512 GB node too)
         self._df_store = None
         env = os.environ.get('DLPNO_CC_DF_DISK', 'auto')
         nbh = getattr(self, '_df_bytes', 0.) + getattr(self, '_k3_bytes', 0.)
-        if self.offload and (env == '1' or (env == 'auto' and nbh > 0.35 * _host_available())):
+        frac = float(os.environ.get('DLPNO_CC_DF_HOST_FRAC', '0.55'))
+        if self.offload and (env == '1' or (env == 'auto' and nbh > frac * _host_available())):
             from electrolites.dlpno.devmem import SpillStore
             self._df_store = SpillStore('uccdf')
         # several GPUs: the groups (and their DF tensors) are spread over them

@@ -1443,7 +1443,8 @@ class UCCSDGPU:
             if amp:
                 saver.start(amp, diis, cp.asnumpy(T1.flat()), cp.asnumpy(T.flat()), it)
             sprof(None)
-            if getattr(self, '_prof', None) is not None and (it <= 2 or it % 10 == 0):
+            every = int(os.environ.get('DLPNO_PROF_EVERY', '10'))
+            if getattr(self, '_prof', None) is not None and (it <= 2 or it % every == 0):
                 self._prof.report()
                 sprof.report()
                 from electrolites.dlpno import ovgen
