@@ -377,6 +377,69 @@ def rates(freq_r, freq_x, inertia_r, inertia_x, crossing, nbins,
 
 
 # ---------------------------------------------------------------------------
+# grid size and checks
+# ---------------------------------------------------------------------------
+
+def thermal_moments(freqs_cm1, temperature, rot_dof=3):
+    """Mean and variance (cm-1, cm-2) of the harmonic-oscillator / classical
+    rotor internal energy above the zero-point level at ``temperature``."""
+    kt = KB_HARTK * AUTOCM * float(temperature)
+    nu = np.asarray(freqs_cm1, dtype=float)
+    x = nu / kt
+    ex = np.expm1(x)
+    mean = float(np.sum(nu / ex)) + 0.5 * rot_dof * kt
+    var = float(np.sum(nu ** 2 * (ex + 1.0) / ex ** 2)) + 0.5 * rot_dof * kt ** 2
+    return mean, var
+
+
+def grid_bins(freq_r, freq_x, threshold_cm1, tmax, estep=1.0, nsigma=12.0,
+              solution=False):
+    """Bins enough for the canonical rates up to ``tmax``: the reactant's
+    thermal distribution (Q_R) and the crossing point's above its
+    threshold, one extra kT for the cumulative N_X, each to its mean plus
+    ``nsigma`` standard deviations."""
+    dof = 0 if solution else 3
+    m_r, v_r = thermal_moments(freq_r, tmax, dof)
+    m_x, v_x = thermal_moments(freq_x, tmax, dof + 2)
+    emax = max(m_r + nsigma * math.sqrt(v_r),
+               max(threshold_cm1, 0.0) + m_x + nsigma * math.sqrt(v_x))
+    return int(math.ceil(emax / estep))
+
+
+def harmonic_partition(freqs_cm1, inertia_amu_bohr2, temperature,
+                       solution=False):
+    """Q = prod 1/(1 - exp(-nu/kT)) (zero at the zero-point level) times
+    the classical asymmetric-top Q_rot = 2 sqrt(2 pi I_A I_B I_C) (kT)^3/2
+    (atomic units, no symmetry number) -- what the binned densities
+    integrate to."""
+    kt_cm = KB_HARTK * AUTOCM * float(temperature)
+    q = float(np.prod(-1.0 / np.expm1(-np.asarray(freqs_cm1, float) / kt_cm)))
+    if not solution:
+        ia = np.prod(np.asarray(inertia_amu_bohr2, float) * AMUTOAU)
+        q *= 2.0 * math.sqrt(2.0 * PI * ia) * (KB_HARTK * temperature) ** 1.5
+    return q
+
+
+def grid_partition(dos, temperature, estep=1.0):
+    """sum_i rho(i) exp(-E_i/kT) estep: the Q_R of :func:`canonical_rate`."""
+    i = np.arange(1, len(dos), dtype=float)
+    w = np.exp(-i * estep / (AUTOCM * KB_HARTK * temperature)) * estep
+    return float(np.dot(dos[1:], w))
+
+
+def arrhenius(temperatures, k):
+    """Least-squares ln k = ln A - Ea/RT: (Ea kcal/mol, A s-1), or None."""
+    t = np.asarray(temperatures, float)
+    k = np.asarray(k, float)
+    ok = k > 0
+    if ok.sum() < 2:
+        return None
+    slope, icpt = np.polyfit(1.0 / t[ok], np.log(k[ok]), 1)
+    r_kcal = 1.987204259e-3
+    return float(-slope * r_kcal), float(math.exp(icpt))
+
+
+# ---------------------------------------------------------------------------
 # spin-orbit coupling representations (SPINKS eqs 1-3; Rooein & Varganov,
 # Mol. Phys. 121, e2164654 (2023))
 # ---------------------------------------------------------------------------
