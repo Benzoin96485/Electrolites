@@ -359,7 +359,15 @@ The default truncation is the closest of the three at TightPNO (1.1 / 1.0
 kcal/mol vs ORCA's 3.6 / 2.7).  (T0) recovers 97.3-97.4% of the canonical
 (T) here, ORCA's 93.3-93.4%; what VeryTight leaves is the (T0)
 approximation more than the TNO truncation: iterative (T) recovers 99.3%
-(phenyl; benzonitrile's did not fit the GPU, see Known issues).
+(phenyl; benzonitrile's did not fit the GPU, see Known issues).  The
+reference is the fully density-fitted canonical CCSD(T), the limit of both
+DLPNO codes (same auxiliary basis); ORCA's canonical QRO-UHF-CCSD(T)
+(`%mdci UseQROs true`) is the same quantity (CH3 / cc-pVDZ, exact integrals,
+all electrons: 1e-9 Eh).  Against ORCA's exact-integral canonical CCSD of
+phenyl (0.54 mEh above the RI one: the RI error) the CCSD parts are +0.23
+(ORCA) and -0.39 mEh (default): the difference is in (T0).  ORCA's
+full-LMP2 PNO guess (its closed-shell TightPNO default; ignored for open
+shells) brings its benzonitrile CCSD part to +0.30 mEh, (T) stays +4.74.
 
 The two open-shell SCF solutions are not the same state as ORCA's (Ni:
 ours 9 mEh lower; Cu: ORCA's 49 mEh lower), so only the timings compare.
