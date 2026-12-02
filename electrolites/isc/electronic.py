@@ -255,12 +255,49 @@ def gradient(mf):
     return np.asarray(_np(g), dtype=float)
 
 
-def hessian(mf):
-    """Analytic Cartesian Hessian (3N, 3N), Eh/bohr^2."""
+def translational_violation(h):
+    """max_A |sum_B H_AB|: zero for an exact Hessian (the energy does not
+    change when every atom moves by the same vector)."""
+    n = h.shape[0] // 3
+    return float(np.abs(h.reshape(n, 3, n, 3).sum(axis=2)).max())
+
+
+def impose_translational_invariance(h):
+    """Each diagonal block replaced by minus the sum of its row's
+    off-diagonal blocks (symmetrised): H_AA = -sum_{B != A} H_AB."""
+    n = h.shape[0] // 3
+    b = h.reshape(n, 3, n, 3).copy()
+    for a in range(n):
+        off = b[a].sum(axis=1) - b[a, :, a, :]
+        b[a, :, a, :] = -0.5 * (off + off.T)
+    return b.reshape(3 * n, 3 * n)
+
+
+def hessian(mf, sum_rule=True, info=None):
+    """Analytic Cartesian Hessian (3N, 3N), Eh/bohr^2.
+
+    GPU4PySCF's (and PySCF's) DFT Hessian has no grid response: the
+    integration grid does not move with the atoms.  The terms left out sit
+    almost entirely in the diagonal atom blocks, isotropic, and grow with
+    the steepness of an atom's core density -- for Mn(CO)5Br at level-3
+    grids the diagonal Br block is off by 1.88 Eh/bohr^2 and Mn's by 0.31,
+    which moves the Mn-C-O bends by up to 270 cm-1 (the error falls to 0.15
+    at level 5 and below 0.003 at level 7; HF Hessians are exact).  The
+    off-diagonal blocks are right, so ``sum_rule`` (default) rebuilds the
+    diagonal blocks from them with the translational sum rule; checked
+    against a finite-difference Hessian of the analytic gradients (max
+    element 7e-4, frequencies within 1.4 cm-1) and against ORCA.  The
+    violation before the correction goes into ``info`` if given."""
     h = np.asarray(_np(mf.Hessian().kernel()), dtype=float)
     n = h.shape[0]
     h = h.transpose(0, 2, 1, 3).reshape(3 * n, 3 * n)
-    return 0.5 * (h + h.T)
+    h = 0.5 * (h + h.T)
+    viol = translational_violation(h)
+    if info is not None:
+        info['translational_violation'] = viol
+    if sum_rule:
+        h = impose_translational_invariance(h)
+    return h
 
 
 def masses(mol):
@@ -340,9 +377,9 @@ def symmetry_number(group):
     return int(sigma), chiral
 
 
-def kabsch(x_ref, x, weights):
+def kabsch(x_ref, x, weights, return_rotation=False):
     """``x`` translated and rotated onto ``x_ref`` (weighted RMSD minimum,
-    proper rotation)."""
+    proper rotation): rows (x - c) R + c_ref, R returned on request."""
     w = np.asarray(weights, dtype=float)[:, None]
     ca = (w * x_ref).sum(0) / w.sum()
     cb = (w * x).sum(0) / w.sum()
@@ -350,7 +387,17 @@ def kabsch(x_ref, x, weights):
     u, _, vt = np.linalg.svd((w * b).T @ a)
     d = np.sign(np.linalg.det(u @ vt))
     r = u @ np.diag([1.0, 1.0, d]) @ vt
+    if return_rotation:
+        return b @ r + ca, r
     return b @ r + ca
+
+
+def rotate_hessian(h, r):
+    """The Cartesian Hessian of a structure whose rows were mapped x -> x R
+    (:func:`kabsch`): B^T H B with B = blockdiag(R)."""
+    n = h.shape[0] // 3
+    b = np.kron(np.eye(n), r)
+    return b.T @ h @ b
 
 
 def rmsd(a, b):

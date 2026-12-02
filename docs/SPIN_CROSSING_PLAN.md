@@ -63,8 +63,11 @@ doi:10.1021/acs.jctc.6c01615。PDF 和 SI（Part S1、S2）在 `~/vibeqc/papers/
 | `soc.py`（SI3） | SOMF 算符（exact / RI-SOMF(1X) / 1e）；CASCI 态间 M_S 分辨复矩阵 | 与 ORCA 6.1.1（先 ROHF，再 MORead + CASSCF maxiter 1）比较：CH₂ S/T、C1 H₂CO S/T、C1 H₂CN D/Q、C₂H₄ T/五重态，三种算符，每个复矩阵元差 ≤ 1e-3 cm⁻¹（ORCA 只打印三位小数），相位只差一个整体符号 |
 | `mecp.py`（SI2） | n−1 MECP：gap 方向 Newton + 切空间 BFGS（SQP 形式的 Harvey 梯度），PySCF/GPU4PySCF scanner | CH₂ RHF/UHF def2-SVP：9 步收敛到 gap 1e-12；C–H、∠HCH 与 ORCA `SurfCrossOpt TightOpt` 差 2e-5 Å、0.004°；GPU4PySCF 与 CPU 差 4e-8 bohr |
 | `nast_io.py`、`orca_io.py` | NAST 输入/输出表，ORCA `.hess`、`.engrad`、SOC 表 | 上述测试里用到 |
+| `electronic.py`（SI4） | 方法/态的描述（ORCA B3LYP = `b3lyp5`，D3 = `d3bj`，def2 ECP 只给 Z > 36）；稳健 SCF（DIIS → level shift 0.5 → Newton，内部不稳定自动重启，RHF→UHF 外部不稳定只记录）；ORCA `TightOpt` 判据的 geomeTRIC 优化；带平移求和规则修正的解析 Hessian（§0.2 第 7 条）；点群和对称数；Kabsch 对齐 | CH₂ HF/def2-SVP 两个极小点与 ORCA 6.1.1 `TightOpt Freq`：E 差 6e-11 Eh，频率差 ≤ 0.05 cm⁻¹；Mn(CO)₅Br 单重态极小点与 SPINKS 的 ORCA 5.0.4：几何 RMSD 0.0014 Å，78 个频率最大差 0.9 cm⁻¹，ZPE 差 4 cm⁻¹ |
+| `workflow.py`（SI5、SI6） | 整条链：两态极小点（虚频沿模式走开再优化）→ 插值扫描 → MECP（可加多个初猜取最低；交叉缝上的鞍点沿虚频模式走开再优化）→ MECP 上两态解析 g/H 与交叉缝分析 → ROHF + CAS SOC → k(T)。每步按输入指纹断点续算，MECP 步内也可续算；`report.txt`、`results.json`、SPINKS 式的两份 NAST 输入；`python -m electrolites.isc.workflow input.json workdir [--plots]` | CH₂：MECP 与 ORCA `SurfCrossOpt` 差 5e-5 Å / 0.003°，MECP 横向频率与 `SurfCrossNumFreq` 差 0.56 cm⁻¹，μ、\|Δg\|、ḡ 相对差 ≤ 6e-7；导出的 NAST 输入交给 NAST 跑出的 k(T) 与我们 NAST 约定的 k(T) 差 4e-14；重跑不做任何 SCF；改温度只重算动力学；MECP 从断点续算。Mn(CO)₅Br 见 §4.2 |
+| `plots.py`（SI6，可选） | 每个面板一个 PNG：插值扫描、MECP 收敛（能隙、能量各一张）、P(E)、Arrhenius 图 | CH₂ 测试里生成 |
 
-测试：`tests/test_isc_{kinetics,seam,soc,mecp}.py`。设 `NAST_EXE`（全精度 NAST）和
+测试：`tests/test_isc_{kinetics,seam,soc,mecp,workflow}.py`。设 `NAST_EXE`（全精度 NAST）和
 `SPINKS_EXAMPLES`（SPINKS 的 `examples/`）时另跑 NAST 对照和 SPINKS 例子对照；
 GPU 部分需要 `module load cudatoolkit/12.9`。
 
@@ -110,6 +113,32 @@ GPU 部分需要 `module load cudatoolkit/12.9`。
    WC 截断保留第一个 P > 1 的格点（SPINKS 从该格点起清零）；WC 公式里的 −2/3、−1/3
    是单精度常量；MECP 的转动 DOS 比网格少一个格点；`effective_number_of_states.out`
    打印的是 N/AUTOCM。
+7. **GPU4PySCF（以及 PySCF）的 DFT 解析 Hessian 没有格点响应项，这是跨模块的问题。**
+   HF Hessian 是精确的；DFT Hessian 在默认 3 级格点上违反平移求和规则
+   Σ_B H_AB = 0，误差集中在重原子的对角块上，而且近似各向同性：Mn(CO)₅Br 的 Br 块
+   差 1.88 Eh/bohr²，Mn 块 0.32，频率最多偏 274 cm⁻¹（HOBr 的 Br 块 0.24）。误差随
+   格点加密而消失（5 级 0.15，7 级 0.003，9 级 ~0），说明缺的正是格点随原子移动的那一项。
+   修正：令 H_AA = −sym(Σ_{B≠A} H_AB)。修正后与解析梯度的有限差分差 7e-4（频率
+   差 ≤ 1.4 cm⁻¹），与 ORCA 一致。`electronic.hessian(sum_rule=True)` 是默认；
+   `Spec.hessian_sum_rule=False` 可关掉。**本仓库里所有用 GPU4PySCF DFT Hessian 的
+   地方，只要有第四周期及更重的原子并用默认格点，都受影响**，修不修、在哪一层修，
+   需要另外决定（这里只在 `isc/` 里修了）。
+8. **SPINKS 的 Mn(CO)₅Br 例子里，三重态"极小点"和 MECP 都是鞍点。** ORCA 自己的
+   三重态 Hessian 有 −145.8 cm⁻¹ 虚频；MECP 处有效 Hessian 有一个横向虚频（ORCA
+   −83.7 cm⁻¹，我们在同一几何上 −103），SPINKS 把它丢掉了。我们的流程沿虚频模式走开后：
+   三重态极小点比该鞍点（在我们的方法下 8 步收敛，虚频 −144.9 cm⁻¹）低 3.5 kcal/mol；交叉缝极小比 ORCA 那个 MECP（在我们的方法下
+   重新收敛后）低 4.0 kcal/mol（1402 cm⁻¹）。ZPE 校正后的阈值从 SPINKS 的 13100 cm⁻¹
+   降到 11894 cm⁻¹，SOC 从 167 cm⁻¹ 变为 257 cm⁻¹（第 3 条）。300 K 下，NAST 约定的
+   k_LZ 从 2.8e-15 s⁻¹ 变为 2.2e-12 s⁻¹，直接计数 DOS 下为 2.0e-9 s⁻¹（§4.2）。
+9. **在 MECP 附近，闭壳层单重态有 RHF→UHF 不稳定性。** Mn(CO)₅Br 的破缺对称 UKS
+   单重态比 RKS 低 330–350 cm⁻¹，⟨S²⟩ 为 0.40–0.44。流程保留闭壳层单重态，与
+   SPINKS 在这个例子里的 `SurfCrossOpt` 一致，同时在日志和报告里标出这一点。
+10. **极小点和 MECP 都是局部解，可能不止一个。** Mn(CO)₅Br 从单重态极小点出发时，
+    三重态优化落进一个高 3.9 kcal/mol 的 C1 极小点，接着的 MECP 也落在高
+    5.1 kcal/mol 的交叉缝极小上，而且两处都没有虚频，无法自动识别。流程提供三种手段：
+    用 `xyz_high` 给高自旋态单独的起点，用 `mecp_guesses` 加 MECP 初猜（取最低的那个），
+    以及在交叉点低于某个极小点时报警告，因为那说明这个"极小点"不是最低的。SPINKS 有
+    同样的局限：它的 ORCA 优化一直保持对称，最后停在鞍点上。
 
 ---
 
@@ -288,9 +317,37 @@ NAST 手册给出的公式如下 `[V]`；实现时发现的偏差见 §0.2，本
 | SI1 | **完成** | `kinetics.py`、`seam.py`，§0.1 |
 | SI2 | **核心完成** | `mecp.py`；还缺：过渡金属体系上对 ORCA 的验证、断点续算、两态分卡并行、`features.register` 的 inverse check |
 | SI3 | **核心完成** | `soc.py`；还缺：Mn 例子上的 ORCA 两步对照（exact SOMF 在 CPU 上对 699 个基函数要 O(N⁴)，需要计算节点）、CASCI 改走 `casscf_gpu`、UNO 选活性空间 |
-| SI4–SI6 | 未开始 | 流程见 §4 表 |
+| SI4 | **完成** | `electronic.py` 加 `workflow.py` 的两个极小点步骤；验收见 §0.1 和 §4.2（单重态频率差 ≤ 0.9 cm⁻¹，ZPE 差 0.01 kcal/mol） |
+| SI5 | **完成** | `workflow.crossing_analysis`：在 SPINKS 的 ORCA MECP 几何上，μ 差 0.01 %，\|Δg\| 差 0.3 %，ḡ 差 0.8 %，λ 差 0.1 %，28 个横向频率平均差 2.9 cm⁻¹、最大 10 cm⁻¹（换 5 级格点结果不变，所以不是格点问题；剩下的差应来自 RIJCOSX 对 DF，以及 ORCA 数值 Hessian 的步长误差），Hessian 矩阵元差 ≤ 0.007 |
+| SI6 | **完成** | `workflow.py`、`plots.py`；Mn(CO)₅Br 端到端结果见 §4.2。Fe 例子尚未跑 |
 | SI7 | 未开始 | 先在 Mn 例子上 profile exact SOMF |
 | SI8 | 未开始 | 用户已确认要做 |
+
+### 4.2 Mn(CO)₅Br 端到端（B3LYP-D3BJ/def2-TZVP，DF，3 级格点，一张 A100）
+
+数据在 `$PSCRATCH/spin_crossing/wf_dev/mnco5br/`。`run2/` 从 SPINKS 的单重态极小点出发，
+两个态用同一个起点。`run3/` 给三重态单独的起点（`xyz_high`），用的是 SPINKS 的三重态
+几何。SPINKS 列是它仓库里的 ORCA 5.0.4 + NAST 输出（RIJCOSX）。
+
+| 量 | run2（默认起点） | run3（三重态从 SPINKS 几何出发） | SPINKS |
+|---|---|---|---|
+| 单重态极小点 E / Eh；ZPE / cm⁻¹ | −4291.759155；9591.7 | 同 run2（断点复用） | −4291.759596；9587.3 |
+| 三重态极小点 E / Eh；最低频率 | −4291.691860；37.4（C1） | −4291.698134；1.0（C1，先 8 步收敛到 −144.9 cm⁻¹ 鞍点，再沿虚频模式走开） | −4291.692887；**−145.8**（鞍点） |
+| MECP E / Eh；步数 | −4291.689876；44 | −4291.697974；30 | ORCA −4291.69196（RKS）；**横向虚频 −83.7** |
+| MECP 类型；μ / amu；ZPE_X / cm⁻¹ | sloped，横向无虚频；13.10；8493 | peaked，横向无虚频；12.65；8059 | sloped；13.69；7823 |
+| SOC_eff（exact SOMF，ROHF 轨道）/ cm⁻¹ | 242.1 | 256.9 | 167.1（模型势初猜轨道，§0.2 第 3 条） |
+| 阈值（ZPE 校正，参考态单重态）/ cm⁻¹ | 14107 | **11894** | 13100 |
+| k_LZ(300 K) / s⁻¹：直接计数 DOS；NAST 约定 | 3.4e-16；2.9e-17 | **2.0e-9；2.2e-12** | 2.8e-15 |
+| GPU 墙钟 | 537 s（单重态 44 s，三重态 123 s，扫描 33 s，MECP 263 s，Hessian 15 s，SOC 54 s） | 494 s（单重态复用） | ORCA 12 核约 4.7 h，其中 `SurfCrossNumFreq` 88 + 79 min |
+
+* run2 是 §0.2 第 10 条的例子：两个解都是局部极小，流程本身无法分辨。run3 的交叉缝极小比
+  run2 低 5.1 kcal/mol，也比 ORCA 那个交叉缝鞍点（在我们的方法下重新收敛：
+  −4291.691579，C2v，横向虚频 −106）低 4.0 kcal/mol。
+* 从 ORCA 的 MECP 几何出发，我们的 MECP 优化 5 步收敛，离 ORCA 的几何 0.0017 Å。
+  从 SPINKS 的三重态几何出发，26 步收敛，落在同一个交叉缝鞍点（Cs，−111.9）。从这个鞍点
+  沿虚频模式向两侧各走 0.1 bohr，都在 68 步内收敛到 run3 的交叉缝极小（能量差 2e-6 Eh）。
+* MECP 初始 Hessian：用两个极小点的解析 Hessian 作初猜（`mecp_hess0='minima'`）在
+  Mn 上反而更慢（44 步，单位阵 0.5 是 35 步）。在 CH₂ 上两者一样，所以默认改回单位阵。
 
 ## 5. 依赖图
 
@@ -342,7 +399,10 @@ NAST 手册给出的公式如下 `[V]`；实现时发现的偏差见 §0.2，本
     （`rohf.inp` 先算 ROHF，`soc_{e1,exact,ri1x,rijx,e1j}.inp` 再 MORead 做
     CASSCF maxiter 1 + SOC），以及在 CH₂ 上逐个试 `SOCFlags` 的 `ch2_<flags>/`；
   * `mecp_dev/ch2_hf/`：ORCA `SurfCrossOpt TightOpt` 的 CH₂ MECP；
-  * `nast_runs/`：NAST 在 Mn 例子上的运行。
+  * `nast_runs/`：NAST 在 Mn 例子上的运行；
+  * `wf_dev/ch2_orca/`：CH₂ 流程测试用的 ORCA 6.1.1 极小点、Freq、EnGrad；
+  * `wf_dev/mnco5br/`：Mn(CO)₅Br 的流程运行（`run2/`、`run3/`，§4.2），从各个起点做的 MECP
+    搜索（`from_*`、`follow_*`），以及 MECP 处 ORCA 两步 SOC 的 oracle（`orca_soc/`）。
 
 ---
 
@@ -354,7 +414,7 @@ NAST 手册给出的公式如下 `[V]`；实现时发现的偏差见 §0.2，本
 2. 动力学和流程代码放在 Electrolites 里，子包 `electrolites/isc/`。
 3. SOC 默认与 ORCA 对齐，精确版本作为选项。
 
-**第 3 条需要再确认。** 当初的建议基于"ORCA 的 SOMF 默认是 RI-SOMF(1X)"这个前提。
+**第 3 条已确认（2026-12-02）：默认 `method='exact'`。** 当初的建议基于"ORCA 的 SOMF 默认是 RI-SOMF(1X)"这个前提。
 实测（§3.2）表明，SPINKS 用的 `SOCFlags 1,4,3,0`，也就是 ORCA 在没有 AuxJ 时
 CASSCF+SOC 的默认，**本身就是精确 SOMF**（精确 Coulomb，全中心交换）。"对齐"和
 "精确"因此是同一个选项。现在代码的默认是 `method='exact'`，即与 SPINKS/ORCA 对齐；

@@ -15,7 +15,11 @@ numbers are pinned here:
   temperatures recomputes only the kinetics; an interrupted MECP resumes
   from its last point; the NAST input the workflow exports, run through
   NAST (``NAST_EXE``), reproduces the workflow's NAST-convention rates,
-  and the ``zpe = 1`` export gives the same rates as the ``zpe = 0`` one.
+  and the ``zpe = 1`` export gives the same rates as the ``zpe = 0`` one;
+* the DFT Hessian (GPU4PySCF/PySCF: no grid response) of a Br compound at
+  level-3 grids breaks the translational sum rule on the Br block, and
+  :func:`electronic.hessian` with the rule imposed equals a finite-
+  difference Hessian of the analytic gradients.
 
 Runs on the GPU when GPU4PySCF has a device, on the CPU otherwise
 (``ISC_DEVICE=cpu`` forces the CPU).
@@ -172,6 +176,22 @@ m3 = wf3.mecp()
 report('MECP resumes from its progress file',
        m3['nsteps'] <= 1 and np.abs(np.asarray(m3['coords']) - xlast).max() < 1e-6,
        f'{m3["nsteps"]} steps')
+report('the MECP is a minimum on the seam (follow check ran, nothing to follow)',
+       m3['candidates'][0]['imaginary_cm1'] == [] and not m3['seam_saddles'])
+
+# a second MECP search from a user guess; the lower crossing is kept
+guess = [['C', 0.0, 0.0, 0.5], ['H', 0.0, 0.8, -0.5], ['H', 0.0, -0.8, -0.5]]
+inp4 = dict(inp, mecp_guesses=[np.array([r[1:] for r in guess]) / BOHR])
+wf4 = W.Workflow(W.Spec.from_input(inp4), tmp, log=False)
+m4 = wf4.mecp()
+c4 = m4['candidates']
+report('mecp_guesses: both searches reach the same crossing',
+       len(c4) == 2 and abs(c4[0]['energy'] - c4[1]['energy']) < 1e-8
+       and abs(m4['e_low'] - R['mecp']['e_low']) < 1e-8,
+       f'{[c["nsteps"] for c in c4]} steps, dE {abs(c4[0]["energy"] - c4[1]["energy"]):.1e}')
+x4 = wf4.crossing()
+report('crossing reuses the Hessians of the MECP search',
+       abs(x4['redmass_amu'] - R['crossing']['redmass_amu']) < 1e-5)
 
 exe = os.environ.get('NAST_EXE')
 if exe and os.access(exe, os.X_OK):
@@ -195,6 +215,46 @@ if exe and os.access(exe, os.X_OK):
     report('NAST zpe = 1 export == zpe = 0 export', dev < 1e-6, f'worst {dev:.1e}')
 else:
     print('  skip NAST: set NAST_EXE to a full-precision NAST build')
+
+# --- DFT Hessian: no grid response, translational sum rule ------------------
+print('DFT Hessian without grid response (HOBr, B3LYP5/def2-SVP, level-3 grids)')
+sym = ['O', 'H', 'Br']
+xb = np.array([[0.0, 0.0, 0.0], [0.97, 0.0, 0.0], [-0.43, 1.79, 0.0]]) / BOHR
+meth = el.Method(xc='b3lyp5', basis='def2-svp', disp=None, density_fit=True,
+                 grids_level=3, conv_tol=1e-12, device=DEVICE)
+st = el.State(0)
+mf = el.make_scf(el.build_mol(sym, xb, st, meth), st, meth)
+el.run_scf(mf, stability=False)
+info = {}
+h = el.hessian(mf, info=info)
+gs = mf.nuc_grad_method().as_scanner()
+hfd = np.zeros_like(h)
+for k in range(xb.size):
+    col = []
+    for s in (1.0, -1.0):
+        xx = xb.ravel().copy()
+        xx[k] += s * 1e-3
+        _, g = gs(mf.mol.set_geom_(xx.reshape(-1, 3), unit='Bohr', inplace=False))
+        col.append(el._np(g).ravel())
+    hfd[:, k] = (col[0] - col[1]) / 2e-3
+hfd = 0.5 * (hfd + hfd.T)
+m = el.masses(mf.mol)
+dnu = np.abs(seam.harmonic_frequencies(h, m, xb) - seam.harmonic_frequencies(hfd, m, xb)).max()
+report('the raw analytic Hessian breaks the sum rule',
+       info['translational_violation'] > 1e-2,
+       f'{info["translational_violation"]:.2f} Eh/bohr^2 on the Br block')
+report('sum rule imposed == FD of the analytic gradients',
+       np.abs(h - hfd).max() < 2e-3 and dnu < 2.0,
+       f'max |dH| {np.abs(h - hfd).max():.1e}, max |dnu| {dnu:.2f} cm-1')
+
+try:
+    from electrolites.isc import plots
+    figs = plots.write_all(tmp)
+    report('plots: one file per panel', len(figs) == 5
+           and all(os.path.getsize(p) > 1000 for p in figs),
+           ', '.join(os.path.basename(p) for p in figs))
+except ImportError:
+    print('  skip plots: no matplotlib')
 
 print(open(os.path.join(tmp, 'report.txt')).read())
 shutil.rmtree(tmp, ignore_errors=True)

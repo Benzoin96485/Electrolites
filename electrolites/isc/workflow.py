@@ -15,8 +15,12 @@ inputs have not changed:
     minima (aligned); the point of smallest gap, or the interpolated sign
     change, is the MECP guess;
 ``mecp``
-    :func:`electrolites.isc.mecp.optimize`, restartable from its last
-    geometry, with a stability check of both SCF solutions at the end;
+    :func:`electrolites.isc.mecp.optimize` from the scan's guess and from
+    any ``mecp_guesses`` (the lowest crossing is kept), restartable from
+    its last geometry, with a stability check of both SCF solutions at the
+    end; a saddle on the seam (an imaginary transverse frequency of the
+    effective Hessian) is stepped off along its mode and the search
+    continued, so the result is a minimum on the seam;
 ``crossing``
     both states' gradients and analytic Hessians at the MECP (where ORCA's
     ``SurfCrossNumFreq`` takes 6N gradients per state), and the seam
@@ -86,6 +90,10 @@ class Spec:
     mecp_conv: dict = None
     mecp_maxsteps: int = 150
     mecp_trust: float = 0.15
+    mecp_hess0: object = 0.5            # times the identity, or 'minima'
+    mecp_follow: int = 3                # imaginary transverse modes followed
+    mecp_guesses: list = None           # extra MECP starts (bohr), lowest kept
+    hessian_sum_rule: bool = True       # see electronic.hessian
     heff_weights: str = 'lagrange'
     soc_method: str = 'exact'
     soc_active: object = 'somo'         # or (ncas, nelecas)
@@ -98,11 +106,15 @@ class Spec:
     sigma: object = 1.0                 # reaction-path degeneracy or 'auto'
     kinetics: K.Options = field(default_factory=K.Options)
     patch: bool = True                  # electrolites.patch_all() on the GPU
+    plots: bool = False                 # figures in workdir/plots (plots.py)
 
     def __post_init__(self):
         self.coords = np.asarray(self.coords, dtype=float).reshape(-1, 3)
         if self.coords_high is not None:
             self.coords_high = np.asarray(self.coords_high, float).reshape(-1, 3)
+        if self.mecp_guesses:
+            self.mecp_guesses = [np.asarray(g, float).reshape(-1, 3)
+                                 for g in self.mecp_guesses]
         if len(self.symbols) != len(self.coords):
             raise ValueError('symbols and coordinates disagree')
         if self.low.charge != self.high.charge:
@@ -124,6 +136,8 @@ class Spec:
                 v = asdict(v)
             elif isinstance(v, np.ndarray):
                 v = v.tolist()
+            elif f.name == 'mecp_guesses' and v:
+                v = [np.asarray(g).tolist() for g in v]
             d[f.name] = v
         d['kinetics'] = asdict(self.kinetics)
         return d
@@ -143,9 +157,14 @@ class Spec:
         ``atoms`` ([[symbol, x, y, z], ...] angstrom), ``charge``, ``low``
         and ``high`` (2S, or a dict of :class:`~electrolites.isc.electronic.State`
         fields), ``method`` (dict of :class:`~electrolites.isc.electronic.Method`
-        fields), ``xyz_high`` (optional) and any other :class:`Spec` field."""
+        fields), ``xyz_high`` (optional), ``mecp_guesses`` (optional list of
+        xyz files) and any other :class:`Spec` field."""
         inp = dict(inp)
         charge = inp.pop('charge', 0)
+        if inp.get('mecp_guesses'):
+            inp['mecp_guesses'] = [
+                read_xyz(p if os.path.isabs(p) else os.path.join(base_dir, p))[1]
+                if isinstance(p, str) else p for p in inp['mecp_guesses']]
 
         def geom(key, atoms_key):
             if key in inp:
@@ -260,7 +279,7 @@ def _group_channels(channels, rtol=1e-6):
 
 
 def crossing_analysis(mf_low, mf_high, symbols, coords, masses,
-                      weights='lagrange', log=None):
+                      weights='lagrange', log=None, sum_rule=True):
     """SI5, the crossing point's vibrational data: both states' gradients
     and analytic Hessians at the MECP ``coords`` (converged ``mf_low``,
     ``mf_high`` there), the seam analysis
@@ -269,11 +288,15 @@ def crossing_analysis(mf_low, mf_high, symbols, coords, masses,
     say = log or (lambda s: None)
     t0 = time.time()
     g = {'low': el.gradient(mf_low), 'high': el.gradient(mf_high)}
-    h = {}
+    h, viol = {}, {}
     for role, mf in (('low', mf_low), ('high', mf_high)):
         t1 = time.time()
-        h[role] = el.hessian(mf)
-        say(f'{role}-spin Hessian {time.time() - t1:.1f} s')
+        info = {}
+        h[role] = el.hessian(mf, sum_rule=sum_rule, info=info)
+        viol[role] = info['translational_violation']
+        say(f'{role}-spin Hessian {time.time() - t1:.1f} s, translational '
+            f'sum rule off by {viol[role]:.1e} Eh/bohr^2'
+            + (' (imposed)' if sum_rule else ''))
     sa = seam.analyze(h['low'], h['high'], g['low'], g['high'], masses, coords,
                       weights=weights)
     g1, g2 = g['low'].ravel(), g['high'].ravel()
@@ -289,10 +312,22 @@ def crossing_analysis(mf_low, mf_high, symbols, coords, masses,
                 zpe_cm1=0.5 * float(sa.frequencies_cm1[sa.frequencies_cm1 > 0].sum()),
                 inertia_amu_bohr2=seam.principal_moments(coords, masses),
                 point_group=group, symmetry_number=sigma, chiral=chiral,
-                weights=weights, seconds=time.time() - t0)
+                weights=weights, translational_violation=viol,
+                sum_rule=sum_rule, seconds=time.time() - t0)
     arrays = {'g_low': g['low'], 'g_high': g['high'], 'h_low': h['low'],
-              'h_high': h['high'], 'rc_cart': sa.rc_cart}
+              'h_high': h['high'], 'rc_cart': sa.rc_cart,
+              'mode_lowest': _lowest_transverse_mode(sa, masses)}
     return data, arrays
+
+
+def _lowest_transverse_mode(sa, masses):
+    """Cartesian direction (unit max-atom displacement) of the lowest
+    transverse mode of a :class:`~electrolites.isc.seam.SeamAnalysis`."""
+    q, hmw = sa.extra['transverse_basis'], sa.extra['heff_mw']
+    hq = q.T @ hmw @ q
+    w, v = np.linalg.eigh(0.5 * (hq + hq.T))
+    d = ((q @ v[:, 0]) / np.sqrt(np.repeat(masses, 3))).reshape(-1, 3)
+    return d / np.max(np.linalg.norm(d, axis=1))
 
 
 # ---------------------------------------------------------------------------
@@ -345,16 +380,23 @@ class Workflow:
                 else sp.coords
             parts = dict(common, state=st.to_dict(), coords=np.round(x0, 10),
                          crit=sp.opt_criteria, maxsteps=sp.opt_maxsteps,
-                         stab=sp.stability, imag=sp.imag_tol_cm1)
+                         stab=sp.stability, imag=sp.imag_tol_cm1,
+                         sum_rule=sp.hessian_sum_rule)
         elif step == 'scan':
             parts = dict(up=[self.fingerprint('minimum_low'),
                              self.fingerprint('minimum_high')], n=sp.n_interp)
         elif step == 'mecp':
             parts = dict(up=self.fingerprint('scan'), conv=sp.mecp_conv,
                          maxsteps=sp.mecp_maxsteps, trust=sp.mecp_trust,
-                         stab=sp.stability)
+                         stab=sp.stability, hess0=sp.mecp_hess0,
+                         follow=sp.mecp_follow,
+                         guesses=[np.round(g, 10) for g in sp.mecp_guesses or []])
+            if sp.mecp_follow:
+                parts.update(imag=sp.imag_tol_cm1, w=sp.heff_weights,
+                             sum_rule=sp.hessian_sum_rule)
         elif step == 'crossing':
-            parts = dict(up=self.fingerprint('mecp'), w=sp.heff_weights)
+            parts = dict(up=self.fingerprint('mecp'), w=sp.heff_weights,
+                         sum_rule=sp.hessian_sum_rule)
         elif step == 'soc':
             parts = dict(up=self.fingerprint('mecp'), m=sp.soc_method,
                          act=sp.soc_active, xc=sp.soc_xc, stab=sp.stability)
@@ -405,17 +447,20 @@ class Workflow:
         self.results[step] = out
         return out
 
-    def _progress(self, step, coords=None, info=None):
+    def _progress(self, step, coords=None, info=None, with_info=False):
         """Read (``coords`` None) or write an in-step restart point."""
         path = self._path(f'{step}.progress.json')
         if coords is None:
-            if not os.path.exists(path):
-                return None
-            with open(path) as f:
-                rec = json.load(f)
-            if rec.get('fingerprint') != self.fingerprint(step):
-                return None
-            return np.array(rec['coords'])
+            rec = None
+            if os.path.exists(path):
+                with open(path) as f:
+                    rec = json.load(f)
+                if rec.get('fingerprint') != self.fingerprint(step):
+                    rec = None
+            if rec is None:
+                return (None, None) if with_info else None
+            x = np.array(rec['coords'])
+            return (x, rec.get('info')) if with_info else x
         tmp = path + '.tmp'
         with open(tmp, 'w') as f:
             json.dump({'fingerprint': self.fingerprint(step),
@@ -492,9 +537,12 @@ class Workflow:
                 dm = mf.make_rdm1()
                 continue
             t1 = time.time()
-            h = el.hessian(mf)
+            hinfo = {}
+            h = el.hessian(mf, sum_rule=sp.hessian_sum_rule, info=hinfo)
             freqs = seam.harmonic_frequencies(h, self.masses, x)
-            self.log(f'{step}: {n} gradients, Hessian {time.time() - t1:.1f} s, '
+            self.log(f'{step}: {n} gradients, Hessian {time.time() - t1:.1f} s '
+                     f'(translational sum rule off by '
+                     f'{hinfo["translational_violation"]:.1e}), '
                      f'lowest frequencies {np.round(freqs[:3], 1)}')
             if freqs[0] < -sp.imag_tol_cm1 and attempt < 3:
                 d = _lowest_mode(h, self.masses, x)
@@ -513,7 +561,8 @@ class Workflow:
                     zpe_cm1=0.5 * float(real.sum()),
                     inertia_amu_bohr2=seam.principal_moments(x, self.masses),
                     point_group=group, symmetry_number=sigma, chiral=chiral,
-                    seconds=time.time() - t0)
+                    translational_violation=hinfo['translational_violation'],
+                    sum_rule=sp.hessian_sum_rule, seconds=time.time() - t0)
         data['zpe_eh'] = data['zpe_cm1'] / AUTOCM
         self.log(f'{step}: E {data["energy"]:.10f}, ZPE {data["zpe_cm1"]:.1f} cm-1, '
                  f'{group}, {time.time() - t0:.1f} s')
@@ -575,51 +624,162 @@ class Workflow:
             return r
         sp = self.spec
         sc = self.scan()
-        x = sc['guess']
-        dm = {'low': sc['dm_low'], 'high': sc['dm_high']}
-        back = self._progress('mecp')
-        if back is not None:
-            self.log('mecp: resuming from the last MECP step')
-            x, dm = back, {'low': None, 'high': None}
+        starts = [('scan', sc['guess'], {'low': sc['dm_low'], 'high': sc['dm_high']})]
+        for i, g in enumerate(sp.mecp_guesses or []):
+            starts.append((f'guess {i + 1}', g, {'low': None, 'high': None}))
+        back, info = self._progress('mecp', with_info=True)
+        info = info or {}
+        done = list(info.get('done', []))
         t0 = time.time()
-        total = 0
-        for attempt in range(3):
-            mfs = {role: self._scf(self._state(role), x, dm0=dm[role])
-                   for role in ('low', 'high')}
-            scanners = {role: M.scanner(mf) for role, mf in mfs.items()}
-            res = M.optimize(scanners['low'], scanners['high'], x,
-                             maxsteps=sp.mecp_maxsteps, conv=sp.mecp_conv,
-                             trust=sp.mecp_trust,
-                             log=lambda m: self.log('mecp: ' + m),
-                             callback=lambda c, rec: self._progress('mecp', c, rec))
-            total += res.nsteps
-            x = res.coords
-            if not res.converged:
-                raise RuntimeError(f'MECP not converged in {sp.mecp_maxsteps} steps')
-            dm = {role: scanners[role].scanner.base.make_rdm1() for role in mfs}
-            mfs = {role: self._scf(self._state(role), x, dm0=dm[role])
-                   for role in ('low', 'high')}
-            if any(mf.info.get('restarts') for mf in mfs.values()):
-                self.log('mecp: a lower SCF solution at the MECP; re-optimising')
-                dm = {role: mf.make_rdm1() for role, mf in mfs.items()}
+        self._cand = {}
+        for k, (name, x, dm) in enumerate(starts):
+            if k < len(done):
                 continue
-            break
+            if back is not None and info.get('start', 0) == k:
+                self.log(f'mecp: resuming the search from {name} at its last step')
+                x, dm = back, {'low': None, 'high': None}
+            done.append(self._mecp_from(name, k, x, dm, done))
+        best = min(range(len(done)), key=lambda i: done[i]['energy'])
+        x = np.asarray(done[best]['coords'])
+        if best in self._cand:
+            mfs, cross, hist = self._cand[best]
+        else:       # found before a restart: SCF there again
+            mfs = {role: self._scf(self._state(role), x) for role in ('low', 'high')}
+            cross, hist = None, []
         self._mf['mecp'] = mfs
+        self._cross_cache = (x, cross) if cross is not None else None
         e_lo, e_hi = mfs['low'].e_tot, mfs['high'].e_tot
         data = dict(e_low=float(e_lo), e_high=float(e_hi),
                     gap_cm1=float(e_lo - e_hi) * AUTOCM,
                     s2_low=mfs['low'].info['s2'], s2_high=mfs['high'].info['s2'],
                     scf_low=mfs['low'].info, scf_high=mfs['high'].info,
-                    nsteps=total, converged=True,
-                    history=[{k: v for k, v in h.items()} for h in res.history],
+                    nsteps=done[best]['nsteps'], converged=True, start=done[best]['name'],
+                    seam_saddles=done[best]['saddles'],
+                    candidates=[{k: v for k, v in c.items() if k != 'coords'}
+                                for c in done],
+                    history=[{k: v for k, v in h.items()} for h in hist],
                     seconds=time.time() - t0)
+        if len(done) > 1:
+            self.log('mecp: lowest from ' + done[best]['name'] + '; ' + ', '.join(
+                f'{c["name"]} {(c["energy"] - done[best]["energy"]) * AUTOCM:+.1f} cm-1'
+                for c in done))
         self.log(f'mecp: E {e_lo:.10f} / {e_hi:.10f}, gap {data["gap_cm1"]:.2e} cm-1, '
-                 f'{total} steps, {data["seconds"]:.1f} s')
+                 f'{data["nsteps"]} steps, {data["seconds"]:.1f} s')
+        if mfs['low'].info.get('stable_external') is False:
+            self.log(f'mecp: note -- the closed-shell {sp.low.label} is RHF -> UHF '
+                     'unstable at the MECP (a broken-symmetry determinant lies lower)')
+        # a crossing below a minimum: that state's surface goes lower than its
+        # optimised "minimum", which is then not the lowest one
+        data['below_minimum'] = [
+            role for role in ('low', 'high')
+            if data[f'e_{role}'] < self._minimum(role)['energy'] - 1e-6]
+        for role in data['below_minimum']:
+            self.log(f'mecp: WARNING the crossing lies below the {self._state(role).label} '
+                     'minimum -- that minimum is not the lowest; optimise the state again '
+                     f'from mecp.xyz (xyz_high / xyz) and rerun')
         write_xyz(self._path('mecp.xyz'), sp.symbols, x,
                   f'MECP E = {e_lo:.10f} {e_hi:.10f}')
         return self._save('mecp', data, {
             'coords': x, 'dm_low': np.asarray(el._np(mfs['low'].make_rdm1())),
             'dm_high': np.asarray(el._np(mfs['high'].make_rdm1()))})
+
+    def _mecp_from(self, name, k, x, dm, done):
+        """One MECP search from ``x``: optimise, check the SCF solutions,
+        and (``mecp_follow``) step off a saddle on the seam -- an imaginary
+        transverse frequency -- 0.1 bohr along its mode, downhill in the mean
+        energy, and optimise again.  Returns the plain-JSON record kept in
+        the progress file; the SCF objects and the crossing analysis stay in
+        ``self._cand[k]``."""
+        sp = self.spec
+        tag = 'mecp: ' if not sp.mecp_guesses else f'mecp ({name}): '
+        hess0 = self._mecp_hess0(self.scan())
+        t0 = time.time()
+        total, restarts, saddles = 0, 0, []
+        while True:
+            mfs = {role: self._scf(self._state(role), x, dm0=dm[role])
+                   for role in ('low', 'high')}
+            scanners = {role: M.scanner(mf) for role, mf in mfs.items()}
+            res = M.optimize(scanners['low'], scanners['high'], x,
+                             maxsteps=sp.mecp_maxsteps, conv=sp.mecp_conv,
+                             trust=sp.mecp_trust, hess0=hess0,
+                             log=lambda m: self.log(tag + m),
+                             callback=lambda c, rec: self._progress(
+                                 'mecp', c, {'start': k, 'done': done, 'step': rec}))
+            total += res.nsteps
+            x = res.coords
+            if not res.converged:
+                raise RuntimeError(f'MECP ({name}) not converged in '
+                                   f'{sp.mecp_maxsteps} steps')
+            dm = {role: scanners[role].scanner.base.make_rdm1() for role in mfs}
+            mfs = {role: self._scf(self._state(role), x, dm0=dm[role])
+                   for role in ('low', 'high')}
+            if any(mf.info.get('restarts') for mf in mfs.values()) and restarts < 3:
+                restarts += 1
+                self.log(tag + 'a lower SCF solution at the MECP; re-optimising')
+                dm = {role: mf.make_rdm1() for role, mf in mfs.items()}
+                continue
+            cross = None
+            if sp.mecp_follow:
+                cross = crossing_analysis(mfs['low'], mfs['high'], sp.symbols, x,
+                                          self.masses, sp.heff_weights,
+                                          sum_rule=sp.hessian_sum_rule)
+                imag = np.asarray(cross[0]['imaginary_cm1'])
+                if (imag.size and imag.min() < -sp.imag_tol_cm1
+                        and len(saddles) < sp.mecp_follow):
+                    e = 0.5 * float(mfs['low'].e_tot + mfs['high'].e_tot)
+                    saddles.append(dict(energy=e, imaginary_cm1=imag.tolist(),
+                                        point_group=cross[0]['point_group'],
+                                        nsteps=total))
+                    self.log(tag + f'a saddle on the seam: E {e:.10f}, imaginary '
+                             f'transverse {np.round(imag, 1).tolist()} cm-1, '
+                             f'{cross[0]["point_group"]}; stepping off it')
+                    x, dm = self._downhill(x, cross[1]['mode_lowest'], mfs)
+                    continue
+            break
+        e = 0.5 * float(mfs['low'].e_tot + mfs['high'].e_tot)
+        self._cand[k] = (mfs, cross, res.history)
+        if sp.mecp_guesses:
+            self.log(tag + f'E {e:.10f}, {total} steps, {time.time() - t0:.1f} s')
+        return dict(name=name, energy=e, e_low=float(mfs['low'].e_tot),
+                    e_high=float(mfs['high'].e_tot), nsteps=total, saddles=saddles,
+                    imaginary_cm1=(list(cross[0]['imaginary_cm1'])
+                                   if cross is not None else None),
+                    coords=np.asarray(x).tolist(), seconds=time.time() - t0)
+
+    def _downhill(self, x, mode, mfs, step=0.1):
+        """``x`` moved ``step`` bohr (largest atom) along ``mode``, in the
+        direction of lower mean energy of the two states; with the
+        displaced densities."""
+        best = None
+        for sgn in (1.0, -1.0):
+            xs = x + sgn * step * mode
+            ms = {role: self._scf(self._state(role), xs, dm0=mf.make_rdm1(),
+                                  stability=False) for role, mf in mfs.items()}
+            e = 0.5 * float(ms['low'].e_tot + ms['high'].e_tot)
+            if best is None or e < best[0]:
+                best = (e, xs, {role: mf.make_rdm1() for role, mf in ms.items()})
+        return best[1], best[2]
+
+    def _mecp_hess0(self, sc):
+        """The MECP optimiser's starting Hessian: with ``mecp_hess0 =
+        'minima'`` the two minima's analytic Hessians (the high-spin one
+        rotated into the scan's frame), mixed by the scan position of the
+        guess, eigenvalues made positive (at least 0.01 Eh/bohr^2) -- the
+        soft ligand modes of a complex then start with their own curvature
+        instead of the identity's 0.5."""
+        sp = self.spec
+        if sp.mecp_hess0 != 'minima':
+            return float(sp.mecp_hess0)
+        lo, hi = self.minimum_low(), self.minimum_high()
+        if self.masses is None:
+            self.masses = el.masses(el.build_mol(sp.symbols, lo['coords'],
+                                                 sp.low, sp.method))
+        _, r = el.kabsch(lo['coords'], hi['coords'], self.masses,
+                         return_rotation=True)
+        lam = float(sc['lambdas'][int(sc['best'])])
+        h = (1.0 - lam) * lo['hessian'] + lam * el.rotate_hessian(hi['hessian'], r)
+        w, v = np.linalg.eigh(0.5 * (h + h.T))
+        return (v * np.maximum(np.abs(w), 1e-2)) @ v.T
 
     def _mecp_scf(self):
         if 'mecp' not in self._mf:
@@ -635,11 +795,17 @@ class Workflow:
             return r
         sp = self.spec
         m = self.mecp()
-        mfs = self._mecp_scf()
-        data, arrays = crossing_analysis(mfs['low'], mfs['high'], sp.symbols,
-                                         m['coords'], self.masses,
-                                         sp.heff_weights,
-                                         log=lambda s: self.log('crossing: ' + s))
+        cache = getattr(self, '_cross_cache', None)
+        if cache is not None and np.allclose(cache[0], m['coords'], atol=1e-12):
+            data, arrays = cache[1]     # computed at the end of the MECP search
+            self.log('crossing: Hessians from the end of the MECP search')
+        else:
+            mfs = self._mecp_scf()
+            data, arrays = crossing_analysis(mfs['low'], mfs['high'], sp.symbols,
+                                             m['coords'], self.masses,
+                                             sp.heff_weights,
+                                             log=lambda s: self.log('crossing: ' + s),
+                                             sum_rule=sp.hessian_sum_rule)
         if data['imaginary_cm1'].size and data['imaginary_cm1'].min() < -sp.imag_tol_cm1:
             self.log(f'crossing: WARNING transverse imaginary frequencies '
                      f'{np.round(data["imaginary_cm1"], 1)} cm-1 -- not a minimum on '
@@ -825,6 +991,10 @@ class Workflow:
         with open(self._path('report.txt'), 'w') as f:
             f.write(self.report())
         self.log(f'report: {self._path("report.txt")}')
+        if self.spec.plots:
+            from electrolites.isc import plots
+            paths = plots.write_all(self.workdir)
+            self.log(f'plots: {len(paths)} figures in {self._path("plots")}')
 
     def report(self):
         sp, R = self.spec, self.results
@@ -861,6 +1031,21 @@ class Workflow:
         w('')
         w(f'MECP: {mc["nsteps"]} steps, E {mc["e_low"]:.10f} / {mc["e_high"]:.10f} Eh, '
           f'gap {mc["gap_cm1"]:.2e} cm-1, <S^2> {mc["s2_low"]:.4f} / {mc["s2_high"]:.4f}')
+        for s in mc.get('seam_saddles') or []:
+            w(f'  stepped off a saddle on the seam at E {s["energy"]:.10f} ({s["point_group"]}, '
+              f'imaginary transverse {np.round(s["imaginary_cm1"], 1).tolist()} cm-1)')
+        cands = mc.get('candidates') or []
+        if len(cands) > 1:
+            e0 = min(c['energy'] for c in cands)
+            w('  searches: ' + ', '.join(f'{c["name"]} {(c["energy"] - e0) * AUTOCM:+.1f} cm-1 '
+                                         f'({c["nsteps"]} steps)' for c in cands)
+              + f'; kept {mc["start"]}')
+        for role in mc.get('below_minimum') or []:
+            w(f'  WARNING: below the {self._state(role).label} minimum, which is therefore '
+              'not the lowest one')
+        if mc['scf_low'].get('stable_external') is False:
+            w(f'  (the closed-shell {sp.low.label} is RHF -> UHF unstable here: a '
+              'broken-symmetry determinant lies lower)')
         cx = R['crossing']
         w(f'  |dg| {cx["grad"]:.8f} Eh/bohr, mean gradient {cx["gradmean"]:.8f} '
           f'(sqrt|g1||g2| {cx["gradmean_norms"]:.8f}), {cx["kind"]}, '
@@ -873,6 +1058,14 @@ class Workflow:
           f'ZPE_X {cx["zpe_cm1"]:.2f} cm-1')
         if np.size(cx['imaginary_cm1']):
             w(f'  imaginary transverse: {np.round(cx["imaginary_cm1"], 1).tolist()} cm-1')
+        viol = [R['minimum_low'].get('translational_violation'),
+                R['minimum_high'].get('translational_violation')] + \
+            list(cx.get('translational_violation', {}).values())
+        viol = [v for v in viol if v is not None]
+        if viol:
+            w(f'Hessians: translational sum rule off by up to {max(viol):.1e} Eh/bohr^2 '
+              '(no grid response in the DFT Hessian)'
+              + ('; imposed' if cx.get('sum_rule', True) else '; NOT imposed'))
         so = R['soc']
         w('')
         w(f'SOC: CAS({so["nelecas"]},{so["ncas"]}) on the {sp.high.label} ROHF SOMOs, '
@@ -923,6 +1116,8 @@ def main(argv=None):
     ap.add_argument('input', help='JSON or TOML input (see Spec.from_input)')
     ap.add_argument('workdir')
     ap.add_argument('--until', choices=STEPS)
+    ap.add_argument('--plots', action='store_true',
+                    help='also write the figures (one panel per file) to WORKDIR/plots')
     a = ap.parse_args(argv)
     if a.input.endswith('.toml'):
         import tomllib
@@ -932,6 +1127,8 @@ def main(argv=None):
         with open(a.input) as f:
             inp = json.load(f)
     spec = Spec.from_input(inp, os.path.dirname(os.path.abspath(a.input)))
+    if a.plots:
+        spec.plots = True
     Workflow(spec, a.workdir).run(until=a.until)
 
 
