@@ -93,3 +93,30 @@ def read_engrad(path):
         out['numbers'] = np.array([int(r[0]) for r in rows])
         out['coords'] = np.array([[float(v) for v in r[1:4]] for r in rows])
     return out
+
+
+def read_soc_elements(path):
+    """ORCA's 'NONZERO SOC MATRIX ELEMENTS (cm**-1)' table (CASSCF/NEVPT2
+    + SOC QDPT): a list of ((block, root, S, Ms) bra, (block, root, S, Ms)
+    ket, complex value in cm-1), the last table in the file."""
+    tables, cur = [], None
+    with open(path) as f:
+        for line in f:
+            if 'NONZERO SOC MATRIX ELEMENTS' in line:
+                cur = []
+                tables.append(cur)
+                continue
+            if cur is None:
+                continue
+            parts = line.split()
+            if len(parts) == 10:
+                try:
+                    b = (int(parts[0]), int(parts[1]), float(parts[2]), float(parts[3]))
+                    k = (int(parts[4]), int(parts[5]), float(parts[6]), float(parts[7]))
+                    cur.append((b, k, complex(float(parts[8]), float(parts[9]))))
+                    continue
+                except ValueError:
+                    pass
+            if cur and not line.strip():
+                cur = None
+    return tables[-1] if tables else []
