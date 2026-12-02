@@ -313,13 +313,13 @@ NAST 手册给出的公式如下 `[V]`；实现时发现的偏差见 §0.2，本
 
 | ID | 状态 | 说明 |
 |---|---|---|
-| SI0 | 大部分由现成数据代替 | SPINKS 仓库的 11 个例子带完整 ORCA 5.0.4 输出（极小点、MECP、Engrad、SurfCrossNumFreq、SOC），直接作 SI1/SI5 的 oracle；NAST 从源码编译（gfortran + LAPACK，MKL 的 `vdtgamma` 用 Fortran `gamma` 代替，只有 Zhu–Nakamura 用到），另编一份把输出格式改成 `es24.15`/`ES30.16` 的全精度版本。SOC 和 MECP 用 ORCA 6.1.1 在小分子上自建 oracle（§6）。还缺：过渡金属体系上的两步 SOC oracle（ROHF → MORead CASCI） |
+| SI0 | 大部分由现成数据代替 | SPINKS 仓库的 11 个例子带完整 ORCA 5.0.4 输出（极小点、MECP、Engrad、SurfCrossNumFreq、SOC），直接作 SI1/SI5 的 oracle；NAST 从源码编译（gfortran + LAPACK，MKL 的 `vdtgamma` 用 Fortran `gamma` 代替，只有 Zhu–Nakamura 用到），另编一份把输出格式改成 `es24.15`/`ES30.16` 的全精度版本。SOC 和 MECP 用 ORCA 6.1.1 在小分子上自建 oracle（§6）。过渡金属上的两步 SOC oracle（ROHF → MORead CASCI）已在 Mn(CO)₅Br 和 Ni 例子的 MECP 上跑过（§4.2、§4.3） |
 | SI1 | **完成** | `kinetics.py`、`seam.py`，§0.1 |
-| SI2 | **核心完成** | `mecp.py`；还缺：过渡金属体系上对 ORCA 的验证、断点续算、两态分卡并行、`features.register` 的 inverse check |
-| SI3 | **核心完成** | `soc.py`；还缺：Mn 例子上的 ORCA 两步对照（exact SOMF 在 CPU 上对 699 个基函数要 O(N⁴)，需要计算节点）、CASCI 改走 `casscf_gpu`、UNO 选活性空间 |
+| SI2 | **完成** | `mecp.py`；过渡金属上的验证：从 ORCA 的 Mn(CO)₅Br MECP 出发 5 步收敛，离 ORCA 几何 0.0017 Å；Ni 例子 MECP 与 ORCA 的几何 RMSD 0.08 Å，能量差 0.2 mEh（与极小点上的方法差一致）。断点续算在 `workflow.py` 里。还缺：两态分卡并行、`features.register` 的 inverse check |
+| SI3 | **核心完成** | `soc.py`；Mn(CO)₅Br（S/T）和 Ni（D/Q）的 ORCA 两步对照已过（§4.2、§4.3）。还缺：CASCI 改走 `casscf_gpu`、UNO 选活性空间 |
 | SI4 | **完成** | `electronic.py` 加 `workflow.py` 的两个极小点步骤；验收见 §0.1 和 §4.2（单重态频率差 ≤ 0.9 cm⁻¹，ZPE 差 0.01 kcal/mol） |
 | SI5 | **完成** | `workflow.crossing_analysis`：在 SPINKS 的 ORCA MECP 几何上，μ 差 0.01 %，\|Δg\| 差 0.3 %，ḡ 差 0.8 %，λ 差 0.1 %，28 个横向频率平均差 2.9 cm⁻¹、最大 10 cm⁻¹（换 5 级格点结果不变，所以不是格点问题；剩下的差应来自 RIJCOSX 对 DF，以及 ORCA 数值 Hessian 的步长误差），Hessian 矩阵元差 ≤ 0.007 |
-| SI6 | **完成** | `workflow.py`、`plots.py`；Mn(CO)₅Br 端到端结果见 §4.2。Fe 例子尚未跑 |
+| SI6 | **完成** | `workflow.py`、`plots.py`；Mn(CO)₅Br（S/T，闭壳层对开壳层）和 Ni（D/Q，两个开壳层，半整数自旋）端到端结果见 §4.2、§4.3。Fe/rubredoxin 例子尚未跑 |
 | SI7 | 未开始 | 先在 Mn 例子上 profile exact SOMF |
 | SI8 | 未开始 | 用户已确认要做 |
 
@@ -348,6 +348,36 @@ NAST 手册给出的公式如下 `[V]`；实现时发现的偏差见 §0.2，本
   沿虚频模式向两侧各走 0.1 bohr，都在 68 步内收敛到 run3 的交叉缝极小（能量差 2e-6 Eh）。
 * MECP 初始 Hessian：用两个极小点的解析 Hessian 作初猜（`mecp_hess0='minima'`）在
   Mn 上反而更慢（44 步，单位阵 0.5 是 35 步）。在 CH₂ 上两者一样，所以默认改回单位阵。
+* **两步 SOC oracle（ORCA 6.1.1，run2 的 MECP）。** ORCA 的 NoRI ROHF 三重态是
+  −4286.016885859 Eh；我们不用 DF 的 ROHF 是 −4286.016885864，同一个解（流程默认用 DF，
+  ROHF 能量高 0.55 mEh，SOC_eff 只差 0.009 cm⁻¹）。CASCI 两个态的能量一致到 1e-8。
+  RI-SOMF(1X)：⟨S,0|H_SO|T,0⟩ ORCA 241.505i，我们 241.5048i；±1 分量 0.015 ∓ 0.021i，
+  两边相同（只差一个整体符号）。exact SOMF 的 ORCA 作业串行跑得很慢，结果见下一版。
+
+### 4.3 Ni 例子（[Ni(CH₃)(OH)(CO)]⁺，二重态/四重态，同一方法，两个态都是 UKS）
+
+`$PSCRATCH/spin_crossing/wf_dev/ni_oac/run1/`。两个极小点各从 SPINKS 的几何出发，整条链
+在 GPU 上跑了 328 s。
+
+| 量 | 我们 | SPINKS |
+|---|---|---|
+| 二重态极小点 E / Eh；⟨S²⟩；ZPE / cm⁻¹ | −1737.034094；0.8205；12440.1 | −1737.034465；0.8195；12442.8 |
+| 四重态极小点 E / Eh；ZPE / cm⁻¹ | −1737.003692；11633.7 | −1737.003892；11630.6 |
+| 极小点频率与 ORCA 之差 | 最大 2.9 / 3.5 cm⁻¹，平均 1.1 / 0.6 | — |
+| MECP E / Eh；二重态 ⟨S²⟩；步数 | −1737.002965；1.658；47 步 | −1737.003164；1.661；几何 RMSD 0.081 Å |
+| μ / amu；\|Δg\|；ḡ | 1.524；0.02460；0.01110 | 1.647；0.02690；0.01113 |
+| 20 个横向频率；ZPE_X / cm⁻¹ | 与 SPINKS 最大差 76、平均 23 cm⁻¹（几何不同）；11217 | 11372 |
+| 阈值 / cm⁻¹ | 5609 | 5799 |
+| SOC_eff / cm⁻¹ | **7.14**（CAS(3,3)，ROHF SOMO） | **340.0**（模型势初猜轨道） |
+
+* **SOC 差 48 倍，原因是 §0.2 第 3 条。** ORCA 两步作业（ROHF → MORead CASSCF maxiter 1）
+  在我们的 MECP 上给出 ⟨D,½|H_SO|Q,½⟩ = −5.008i，±分量 −0.281 − 0.488i 和
+  −0.162 + 0.282i。我们的结果是 +5.0078i、+0.2800 + 0.4885i、+0.1617 − 0.2820i，只差一个
+  整体符号（RI-SOMF(1X) 同样一致：4.984 对 4.98）。所以，按 SPINKS 论文写的做法，即在
+  高自旋 ROHF 的 SOMO 上做 CAS(3,3)，SOC_eff 就是 7 cm⁻¹。340 cm⁻¹ 来自没有做 SCF 的
+  初猜轨道。物理上，CAS(3,3) 里能量最低的二重态主要是三个 SOMO 自旋耦合出的二重态，与
+  四重态之间的一阶 SOC 本来就小；而 UKS 二重态在 MECP 处 ⟨S²⟩ = 1.66，说明 CAS(3,3) 未必
+  描述得了那个二重态。这正是 SI8 第 ② 项（更大的 CAS、SA-CASSCF 轨道）要处理的问题。
 
 ## 5. 依赖图
 
@@ -402,7 +432,9 @@ NAST 手册给出的公式如下 `[V]`；实现时发现的偏差见 §0.2，本
   * `nast_runs/`：NAST 在 Mn 例子上的运行；
   * `wf_dev/ch2_orca/`：CH₂ 流程测试用的 ORCA 6.1.1 极小点、Freq、EnGrad；
   * `wf_dev/mnco5br/`：Mn(CO)₅Br 的流程运行（`run2/`、`run3/`，§4.2），从各个起点做的 MECP
-    搜索（`from_*`、`follow_*`），以及 MECP 处 ORCA 两步 SOC 的 oracle（`orca_soc/`）。
+    搜索（`from_*`、`follow_*`），以及 MECP 处 ORCA 两步 SOC 的 oracle（`orca_soc/`）；
+  * `wf_dev/ni_oac/`：Ni 例子的流程运行（`run1/`）和 MECP 处的两步 SOC oracle（`orca_soc/`）；
+    `wf_dev/mk_orca_soc_gen.py` 为任意一次运行的 MECP 生成这三份 ORCA 输入。
 
 ---
 
