@@ -1,10 +1,11 @@
 # 自旋翻转（spin-forbidden）反应动力学：SPINKS 所需 ORCA 计算的覆盖情况与工作计划
 
-2026-12-02。本文是调研和计划，**没有改任何模块代码**。
+2026-12-02 初稿（c863de5），同日更新：SI1、SI2、SI3 的核心已实现并验证（§0.1、§4.1），
+SPINKS 和 NAST 的几处问题见 §0.2。
 
 对照对象是 SPINKS：Barzinmehr, Okafor, Pinto, Bellert, *J. Chem. Theory Comput.* 2026，
-doi:10.1021/acs.jctc.6c01615。PDF 在 `~/vibeqc/papers/spin-inversion/`，本次只读了正文，
-**没有读 SI**。另外参考了三样东西：
+doi:10.1021/acs.jctc.6c01615。PDF 和 SI（Part S1、S2）在 `~/vibeqc/papers/spin-inversion/`，
+§8 的 P0 文献也都在那里。另外参考了三样东西：
 
 * SPINKS 仓库 `github.com/Hamed-Barzinmehr/SPINKS`，看了 README、LICENSE、Mn 例子的
   ORCA 模板；
@@ -53,14 +54,71 @@ doi:10.1021/acs.jctc.6c01615。PDF 在 `~/vibeqc/papers/spin-inversion/`，本�
    几乎全在 SOMF 积分上，先用 CPU（libcint）做对，profile 之后再决定要不要写 GPU
    kernel（SI7）。
 
+### 0.1 已完成（分支 `plan/spin-crossing`，代码在 `electrolites/isc/`）
+
+| 模块 | 内容 | 验证 `[V]` |
+|---|---|---|
+| `kinetics.py`（SI1） | LZ/WC 概率、转振态密度、N(E)、k(E)、k(T)、三种 SOC 表示 | `vib='nast', parity='nast'` 与 NAST（全精度输出编译）逐项一致：ρ、P、k(E)、k(T) 最大相对差 1e-11（WC 的 Airy 实现差异），k(T) 3e-14；SPINKS Mn 例子同样。闭式检验：直接计数 = 穷举，Laplace 变换 = 谐振子配分函数，ρ_rot 积分 = 经典 Q_rot，LZ/WC = 物理形式，P≡1 时 = TST |
+| `seam.py`（SI1） | Lagrange 有效 Hessian、反应坐标约化质量、|Δg|、ḡ、横向频率、主转动惯量 | H_eff = 交叉缝上 E₁ 的曲率（二次模型面 + Richardson，1e-13）；用 SPINKS 的权重、常数 5140.48 和质量表，Mn 例子 76 个横向频率差 4e-8（= NAST 输入的打印位数），μ、|Δg|、ḡ 差 1e-15 |
+| `soc.py`（SI3） | SOMF 算符（exact / RI-SOMF(1X) / 1e）；CASCI 态间 M_S 分辨复矩阵 | 与 ORCA 6.1.1（先 ROHF，再 MORead + CASSCF maxiter 1）比较：CH₂ S/T、C1 H₂CO S/T、C1 H₂CN D/Q、C₂H₄ T/五重态，三种算符，每个复矩阵元差 ≤ 1e-3 cm⁻¹（ORCA 只打印三位小数），相位只差一个整体符号 |
+| `mecp.py`（SI2） | n−1 MECP：gap 方向 Newton + 切空间 BFGS（SQP 形式的 Harvey 梯度），PySCF/GPU4PySCF scanner | CH₂ RHF/UHF def2-SVP：9 步收敛到 gap 1e-12；C–H、∠HCH 与 ORCA `SurfCrossOpt TightOpt` 差 2e-5 Å、0.004°；GPU4PySCF 与 CPU 差 4e-8 bohr |
+| `nast_io.py`、`orca_io.py` | NAST 输入/输出表，ORCA `.hess`、`.engrad`、SOC 表 | 上述测试里用到 |
+
+测试：`tests/test_isc_{kinetics,seam,soc,mecp}.py`。设 `NAST_EXE`（全精度 NAST）和
+`SPINKS_EXAMPLES`（SPINKS 的 `examples/`）时另跑 NAST 对照和 SPINKS 例子对照；
+GPU 部分需要 `module load cudatoolkit/12.9`。
+
+### 0.2 对照 SPINKS 例子时发现的问题 `[V]`
+
+用 SPINKS 仓库里 11 个例子的完整 ORCA 5.0.4 输出和 NAST 源码逐项复算，找到下面几处。
+它们都会影响结果，所以我们的实现**不照搬**，而是在 parity 模式里保留复现能力。
+
+1. **NAST（以及照搬它的 SPINKS）的振动态密度不是多模直接计数。** `vidos.f90` 对每个
+   模只放它自己的泛音 k·ν_j，不同模之间的组合能级一个都没有；手册写的是"direct
+   counting"。Mn 例子（78 个模）300 K 下 Q_vib = 31，谐振子应为 1.34×10⁷；
+   ρ_vib(9746 cm⁻¹) = 1 /cm⁻¹，直接计数是 1.2×10²⁰。R 和 X 用的是同一种错误的 DOS，
+   k(T) 里部分抵消：用 Beyer–Swinehart 计数后 Mn 的 k(T) 在 300 K 大 3.0 倍、350 K
+   大 1.7 倍，k(E) 则差十几个数量级。NAST 手册 §8 里自己与 Harvey–Aschi 的低能
+   k(E) 差别很大，原因很可能就是这个。**默认用直接计数**（网格 estep/100，Q_vib 与
+   谐振子乘积差 3e-5）；`vib='nast'` 复现 NAST。
+2. **参考态是高自旋时，SPINKS 的有效 Hessian 权重放反了。** 它固定用
+   (|g_HS|·H_main + |g_LS|·H_other)/(|g_LS|+|g_HS|)，只有 main（参考态）是低自旋时
+   才是 H_eff。11 个例子里有 4 个参考态是高自旋（Co(OAc)⁺、rubredoxin(1−) D/六重态、
+   rubredoxin(2−) S/五重态和 T/五重态）：它们发表的频率都能用"放反的权重"复现到
+   4e-8，正确的 H_eff 把最低的几个模移动 25–45%，Co 和 rubredoxin(2−) S/Q 的谱里还多出一个
+   假虚频（被丢掉，所以模数也少一个）。rubredoxin(2−) T/Q 的 k_LZ(300 K) 因此差
+   2 倍（直接计数 DOS）或 10%（NAST DOS）。我们用 Lagrange 形式
+   H_eff = (1−λ)H₁ + λH₂，λ = g₁·Δg/|Δg|²，与态的标号无关；`weights='norm'` 给出
+   SPINKS 的范数权重（槽位按梯度对应，不按参考态）。
+3. **SPINKS 的 SOC 作业没有用 ROHF 轨道。** 它的输入是 `! ROHF ...` 加 `%casscf`，没有
+   `MORead`：ORCA 于是不做 SCF（`HFTyp CASSCF`），直接在模型势初猜轨道上做
+   CASCI（maxiter 1）。Mn 例子里，同一几何、同一基组，单独跑的 ROHF 三重态是
+   −4552.9054 Eh，SOC 作业里 CAS(2,2) 三重态是 −4552.0146 Eh，高 0.89 Eh；对 ROHF
+   SOMO 的 CAS(2,2) 三重态，两者本该相等。所以它发表的 SOC 值是初猜轨道上的值，
+   无法用 ROHF 轨道复现。我们按论文描述的做法（ROHF 轨道上的 CASCI）实现，并用
+   两步 ORCA 作业（ROHF → MORead CASCI）作 oracle。
+4. **Mn 例子的 MECP 和后续梯度不是同一个单重态。** `SurfCrossOpt` 里的单重态是
+   破缺对称 UKS（⟨S²⟩ = 0.40），而 Engrad/SurfCrossNumFreq 的单重态是闭壳层 RKS，
+   高 1.2 mEh。于是在"MECP"上两态差 281 cm⁻¹，g_LS 和 H_LS 也不属于找到交叉的那个
+   态，g₁、g₂ 不共线（这也是 Lagrange 权重与范数权重在 Mn 上差 0.1 cm⁻¹ 的原因）。
+   我们的流程在 MECP 上沿用 MECP 优化的轨道，并检查能隙和 ⟨S²⟩（SI5/SI6）。
+5. **其余：** rubredoxin(1−) D/六重态和 rubredoxin(2−) S/五重态 ΔS = 2，一阶 SOC 为零，
+   SPINKS 照样输出了这两条通道（速率为零）；rubredoxin(0) S/五重态的横向谱里有
+   −576 cm⁻¹ 的虚频，这个点不是交叉缝上的极小。SPINKS 的 I_A,I_B,I_C 由 ORCA 打印的
+   转动常数（5 位有效数字）反推，相对误差 ~5e-5，我们直接从几何算。
+6. **NAST 自身的约定**（parity 模式保留）：k(T) 不乘反应路径简并度，只有 k(E) 乘；
+   WC 截断保留第一个 P > 1 的格点（SPINKS 从该格点起清零）；WC 公式里的 −2/3、−1/3
+   是单精度常量；MECP 的转动 DOS 比网格少一个格点；`effective_number_of_states.out`
+   打印的是 N/AUTOCM。
+
 ---
 
 ## 1. SPINKS 实际跑了哪些 ORCA 计算
 
 论文 Figure 1、"Materials and Methods" 和 Steps 1–12；模板来自仓库
 `examples/Spin_Inversion_Mn_byp_Br_CO3_zero_singlet_triplet/step1_orca_input_templates.txt`。
-表中的 ORCA 关键词：前三行和 `SurfCrossNumFreq`、`Engrad` 是逐字读到的；Step 2 那几行
-来自对 SPINKS 脚本的转述，**没有逐字核对** `[?]`。
+表中的 ORCA 关键词都已对照 SI 和例子的输入文件逐字核对 `[V]`；例子用的是
+B3LYP D3 def2-TZVP（ORCA 5.0.4）。
 
 | SPINKS 步骤 | ORCA 作业 | 关键词 | SPINKS 从输出取什么 |
 |---|---|---|---|
@@ -69,7 +127,7 @@ doi:10.1021/acs.jctc.6c01615。PDF 在 `~/vibeqc/papers/spin-inversion/`，本�
 | 1 MECP | `SurfCrossOpt`（Harvey 型） | `%mecp Mult {mult_other} end` | MECP 几何 |
 | 2 轨道 | 在 MECP 上对高自旋态做 **HF 层次**的 ROHF，以及 UHF+UNO | `! ROHF {basis}`、`! UHF {basis} UNO` `[?]` | SOMO（默认活性空间）；或 UNO 占据数给出的更大活性空间 |
 | 2 定域化 | SOMO 的 Pipek–Mezey 定域化和 Mulliken 布居 | — | 只用于分析（判断金属中心性） |
-| 2 SOC | 在 ROHF 轨道上做 CASSCF(NoIter)，即 CASCI；SOMF 型 SOC，QDPT | `%rel SOCType 3; SOCFlags 1,4,3,0; SOCMaxCenter 4`，`%casscf maxiter 1 … rel dosoc true end` `[?]` | M_S 分辨的 SOC 矩阵元（实部和虚部） |
+| 2 SOC | 论文说在 ROHF 轨道上做 CASCI；实际输入没有 `MORead`，ORCA 在模型势初猜轨道上做 CASCI（§0.2 第 3 条）；SOMF，QDPT | `! ROHF {basis}`，`%rel SOCType 3; SOCFlags 1,4,3,0; SOCMaxCenter 4`，`%casscf maxiter 1; mult 1,3; nroots 1,1; nel 2; nOrb 2; rel dosoc true end` `[V]`（SI Part S2 p. S24） | M_S 分辨的 SOC 矩阵元（实部和虚部） |
 | 3 梯度 | MECP 上两态各做 Engrad | `Engrad` | g₁、g₂ |
 | 5 Hessian | MECP 上两态各做数值 Hessian | `SurfCrossNumFreq` | H₁、H₂；MECP 的转动常数和对称数 |
 | 4, 6–12 | 无 ORCA 计算 | — | 有效 Hessian、μ⊥、LZ/WC、DOS、k(E)、k(T)、报告、NAST 输入 |
@@ -133,22 +191,32 @@ doi:10.1021/acs.jctc.6c01615。PDF 在 `~/vibeqc/papers/spin-inversion/`，本�
 
 ### 3.2 SOC（SOMF + CASCI）
 
-* **算符。** h^SO = h¹ᵉ（`int1e_pnucxp`，乘 α²/2）+ 双电子平均场项。平均场项有三种做法：
-  * 精确四中心 SOMF：直接用 pyscf-properties 的 `get_jk`。CPU 上 O(N⁴)，
-    只用作 oracle。
-  * **RI-J + 单中心交换（1X）**：库仑部分用 `int3c2e_pvxp1` 加 `int2c2e` 的 Cholesky
-    分解；交换部分只保留同一原子上的四中心块。这应该就是 ORCA 默认的 SOMF(1X)。
-    `SOCFlags 1,4,3,0` 的确切含义要对照 ORCA 手册 `[?]`。
-  * AMFI：可选。
+* **算符（已实现，`soc.somf_integrals`）。** Neese 2005 式 19：
+  z = h¹ᵉ + J − 3/2 K，乘 α²/2；h¹ᵉ 用 `int1e_pnucxp`，J、K 用 `int2e_p1vxp1`
+  （PySCF `direct_mapdm`，CPU，O(N⁴)），RI-J 用 `int3c2e_pvxp1` 加 `int2c2e`。
+  ORCA 的 `SOCFlags a,b,c,d` 含义没有在手册网页里找到，按 ORCA 6.1.1 自己打印的
+  说明逐个试出来 `[V]`：
+  * a（单电子项）：1 = 开；
+  * b（Coulomb）：0 关，1 格点，2 COSJ（半数值），3 RI（需要 AuxJ），4 精确积分；
+  * c（交换）：0 关，1、2 为 DFT Xα = 0.7 的 Veff 型，3 = "AMFI type"：Coulomb 用精确
+    积分时与 J 一起按 `SOCMaxCenter` 取多中心积分（MaxCenter 4 即全部），Coulomb 用
+    RI 时只取单中心；
+  * d（DFT 相关）：0 关；`SOCMaxCenter 1` 报 "AMFI is deprecated"。
 
-  平均场用哪个密度（ROHF 还是 CASCI 的态平均密度），要和 ORCA 一致 `[?]`。
-* **跃迁矩阵元。** 闭壳层核心对三重态（自旋张量）TDM 没有贡献，所以只需活性空间里的
-  一阶自旋张量 TDM。具体做法：
-  * 两个态都取 M = min(S, S′) 的共同扇区，用 `trans_rdm1s` 得到
-    T^(1,0) ∝ γ^αα − γ^ββ；
-  * 再用 Wigner–Eckart 得到全部 (M, M′) 分量。
-  * 对需要的情形，Clebsch–Gordan 系数 ⟨S′M|1 0; S M⟩ 都不为零：S/T（0→1）、T/Q（1→2）、
-    D/Q（½→3/2）、Q/S（3/2→5/2）。ΔS = 0 且 M = 0 时系数为零，但 MECP 用不到这种情形。
+  对应关系（CH₂、H₂CO、H₂CN、C₂H₄ 上逐元验证）：
+
+  | 本实现 `method` | ORCA | 说明 |
+  |---|---|---|
+  | `'exact'` | `SOCFlags 1,4,3,0` + `SOCMaxCenter 4`；也是无 AuxJ 时 CASSCF+SOC 的默认 | SPINKS 用的就是它 |
+  | `'ri1x'` | `RI-SOMF(1X)` 关键词（= `SOCFlags 1,3,3,0` + `def2/J`） | 便宜；SOC_eff 与 exact 差 1–4%（CH₂、H₂CO、H₂CN），C₂H₄ 的 0.5 cm⁻¹ 弱耦合上差 19% |
+  | `'1e'` | `SOCFlags 1,0,0,0` | 只作检验 |
+
+  **平均场密度是态平均的 CASCI 密度**（两个多重度各占一半），不是 SCF 密度：用 SCF
+  密度时 CH₂ 的 1e+J 是 9.030 cm⁻¹，态平均密度是 9.027，ORCA 是 9.027。
+* **跃迁矩阵元（已实现，`soc.soc_matrix`）。** 闭壳层核心没有贡献，只需活性空间。
+  没有走 Wigner–Eckart：每个态在 M = S 扇区求出后用 S₋ 生成全部 M 分量，
+  ⟨I|a†_{pσ}a_{qσ′}|J⟩ 对四个自旋块统一取 a_{pσ}|I⟩ 与 a_{qσ′}|J⟩ 的内积。这样不需要
+  CG 表和相位约定，结果与 ORCA 的相位只差每对态一个整体符号。
 * **输出。** 复数矩阵 ⟨S M|H_SO|S′ M′⟩，相位约定与 ORCA 对齐（SPINKS Table 3 给出了
   实部和虚部）。由它得到 SOC_eff（式 1）、SOC_int（式 2，±M 合并）和 M_S-specific
   （式 3）。
@@ -160,14 +228,15 @@ doi:10.1021/acs.jctc.6c01615。PDF 在 `~/vibeqc/papers/spin-inversion/`，本�
 
 ### 3.3 非绝热统计动力学（纯 CPU）
 
-NAST 手册给出了全部公式 `[V]`：
+NAST 手册给出的公式如下 `[V]`；实现时发现的偏差见 §0.2，本节末尾汇总：
 
 * **有效 Hessian：** H_eff = (|g₁|H₂ ± |g₂|H₁)/(|g₁| ± |g₂|)。"+" 用于 peaked 交叉，
   "−" 用于 sloped 交叉。
 * **投影：** 在质量加权空间里投掉平动、转动和反应坐标（RC）。RC 单独做投影
   P_rc H P_rc，其本征矢回到笛卡尔坐标后给出 μ⊥ = 1/(kᵀk)。
 * **态密度：**
-  * 振动部分用 1 cm⁻¹ 网格上的直接计数；
+  * 振动部分手册说用 1 cm⁻¹ 网格上的直接计数，代码实际只放单模泛音（§0.2 第 1 条）；
+    本实现默认用 Beyer–Swinehart 直接计数；
   * 转动部分用经典不对称陀螺，ρ_rot = 4√(2E)/ℏ³ · √(I_A I_B I_C)；
   * 两者卷积得到转振态密度。
 * **跃迁概率：**
@@ -178,12 +247,18 @@ NAST 手册给出了全部公式 `[V]`：
   Boltzmann 平均，Q_R 由 ρ_R 积分得到。
 * **反应路径简并度 σ：** 由 σ_R、σ_X 和手性异构体数决定（Fernández-Ramos 2007）。
 
-**还不清楚、要靠 SI 补的地方：**
+**已解决 `[V]`：**
 
-* SPINKS 报告的 "λ = 0.9800"。用 Table 4 的 |Δg| 和 ḡ 反推，|g₁|/(|g₁|+|g₂|) ≈ 0.91，
-  对不上 0.98，所以 λ 的定义要看 SI Part S2 §4.4.9。
-* 反应坐标候选向量的选法（§4.5、§4.6）。
-* |Δg| 是否是投影到 RC 上之后的量。
+* 有效 Hessian 用 Lagrange 形式（§0.2 第 2 条）。上面的范数形式只在 g₁、g₂ 共线时
+  与之相同，且 SPINKS 把参考态放在 H₁ 槽位。
+* RC = 质量加权下 P_TR⊥ M^{-1/2}(g₂−g₁) 归一化；μ = 1/Σ s_i²/m_i（SPINKS 的
+  "direct" 约化质量，Mn 例子 14.1676 amu 复现到 1e-15，质量用标准原子量，不用 ORCA
+  `.hess` 里四舍五入的质量）。
+* |Δg| 是全梯度差的模，不投影；ḡ = √(|g₁·n||g₂·n|)，n = Δg/|Δg|（SPINKS 的
+  "PROJECTED_GRADIENT_MEAN"）；`seam` 同时给出 √(|g₁||g₂|)。
+* SPINKS 报告的 "λ = 0.98" 只是诊断量，不进入下游；Mn 例子里 Lagrange λ = 0.9065，
+  范数权重 0.9058。
+* 振动 DOS 见 §0.2 第 1 条；NAST 的其余约定见第 6 条。
 
 ---
 
@@ -204,6 +279,18 @@ NAST 手册给出了全部公式 `[V]`：
 | **SI8** | **（超出 SPINKS，可选）** ① 用 DLPNO-CCSD(T) 单点修正 E_X 和反应物能量（`dlpno-gpu` 分支）；② 更大的 CAS 或 NEVPT2 校正态能（E `nevpt2_gpu`），以及 SA-CASSCF 轨道；③ 4d/5d 的 SO-ECP（`ECPso`）；④ 隧穿和 KIE（SPINKS 列为未来工作），磁场效应（NAST 2.0） | SI6 | 视具体项而定 | 逐项另定 | — |
 
 ---
+
+### 4.1 进度（2026-12-02）
+
+| ID | 状态 | 说明 |
+|---|---|---|
+| SI0 | 大部分由现成数据代替 | SPINKS 仓库的 11 个例子带完整 ORCA 5.0.4 输出（极小点、MECP、Engrad、SurfCrossNumFreq、SOC），直接作 SI1/SI5 的 oracle；NAST 从源码编译（gfortran + LAPACK，MKL 的 `vdtgamma` 用 Fortran `gamma` 代替，只有 Zhu–Nakamura 用到），另编一份把输出格式改成 `es24.15`/`ES30.16` 的全精度版本。SOC 和 MECP 用 ORCA 6.1.1 在小分子上自建 oracle（§6）。还缺：过渡金属体系上的两步 SOC oracle（ROHF → MORead CASCI） |
+| SI1 | **完成** | `kinetics.py`、`seam.py`，§0.1 |
+| SI2 | **核心完成** | `mecp.py`；还缺：过渡金属体系上对 ORCA 的验证、断点续算、两态分卡并行、`features.register` 的 inverse check |
+| SI3 | **核心完成** | `soc.py`；还缺：Mn 例子上的 ORCA 两步对照（exact SOMF 在 CPU 上对 699 个基函数要 O(N⁴)，需要计算节点）、CASCI 改走 `casscf_gpu`、UNO 选活性空间 |
+| SI4–SI6 | 未开始 | 流程见 §4 表 |
+| SI7 | 未开始 | 先在 Mn 例子上 profile exact SOMF |
+| SI8 | 未开始 | 用户已确认要做 |
 
 ## 5. 依赖图
 
@@ -237,24 +324,42 @@ NAST 手册给出了全部公式 `[V]`：
   1. fac-[Mn(bpy)(CO)₃Br]：S/T，26 原子，低自旋态是闭壳层（RKS 对 UKS）；
   2. [Fe(SCH₃)₄]²⁻ T/Q 和 [Fe(SCH₃)₄]⁻ Q/S：两态都是开壳层，有 Varganov 已发表的
      MECP 几何可用；
-  3. [Ni(OAc)]⁺ D/Q：半整数自旋，用来检验 Wigner–Eckart 和式 2 的 ±M 合并；
+  3. [Ni(OAc)]⁺ D/Q：半整数自旋，用来检验 M_S 分量和式 2 的 ±M 合并；
   4. Fe(II)-卟啉 T/Q：NAST pyMECP 对 ORCA 的例子，用来检验 MECP；
   5. 从 `benchmarks/molecules/tmc_cases.txt` 取一个 100 原子以上的开壳层配合物，用来
      测 GPU 优势（ORCA 数值 Hessian 在这个尺寸下要上千次梯度）。
 * **两个版本都要过。** 新模块在 GPU4PySCF 1.8.1（`barw-dev`）和 1.9.2（
   `port/gpu4pyscf-1.9.2`）上都要通过。新的 kernel 调用一律经过 `compat`。
 * **先对再快**（FEATURE_TARGETS 规则 2）。SI1–SI3 先全部过 oracle，之后才报任何耗时。
+* **oracle 数据的位置。** 都在 `$PSCRATCH/spin_crossing/`，不进仓库（SPINKS 的许可证
+  不允许再分发）：
+  * `ext/spinks_dl/SPINKS-main/examples/`：SPINKS 的 11 个例子（测试用环境变量
+    `SPINKS_EXAMPLES` 指向这里）；
+  * `ext/nast_dl/NAST-main/`：NAST 源码（MIT）；`ext/nast_build/nast.x` 是原版，
+    `ext/nast_build_hp/nast_hp.x` 是全精度输出版（只改了 `prob.f90`、`rate.f90`、
+    `rovidos.f90` 的 write 格式；测试用 `NAST_EXE` 指向它）；
+  * `soc_dev/`：ORCA 6.1.1 的 SOC oracle，每个分子一个 `<mol>_2step/` 目录
+    （`rohf.inp` 先算 ROHF，`soc_{e1,exact,ri1x,rijx,e1j}.inp` 再 MORead 做
+    CASSCF maxiter 1 + SOC），以及在 CH₂ 上逐个试 `SOCFlags` 的 `ch2_<flags>/`；
+  * `mecp_dev/ch2_hf/`：ORCA `SurfCrossOpt TightOpt` 的 CH₂ MECP；
+  * `nast_runs/`：NAST 在 Mn 例子上的运行。
 
 ---
 
-## 7. 待定事项（不阻塞 SI0、SI1、SI3 开工）
+## 7. 已定事项与待确认
 
-1. 范围只做到与 SPINKS 对齐（SI0–SI6），还是包括 SI8 的扩展。
-2. 动力学和流程代码放在 `electrolites/isc/` 子包里，还是另起仓库。本文默认放在
-   Electrolites 里。
-3. SOC 的默认做法：建议默认用与 ORCA 对齐的 RI-SOMF(1X)，精确 SOMF 作为选项。
+用户已定（2026-12-02）：
 
----
+1. 做 SI8 的扩展。
+2. 动力学和流程代码放在 Electrolites 里，子包 `electrolites/isc/`。
+3. SOC 默认与 ORCA 对齐，精确版本作为选项。
+
+**第 3 条需要再确认。** 当初的建议基于"ORCA 的 SOMF 默认是 RI-SOMF(1X)"这个前提。
+实测（§3.2）表明，SPINKS 用的 `SOCFlags 1,4,3,0`，也就是 ORCA 在没有 AuxJ 时
+CASSCF+SOC 的默认，**本身就是精确 SOMF**（精确 Coulomb，全中心交换）。"对齐"和
+"精确"因此是同一个选项。现在代码的默认是 `method='exact'`，即与 SPINKS/ORCA 对齐；
+`'ri1x'`（ORCA 的 `RI-SOMF(1X)`）是便宜的选项。代价：exact 在 CPU 上是 O(N⁴)，Mn 例子
+ORCA 用 12 核算了 600 s。如果更看重速度，可以把默认改成 `'ri1x'`，SOC_eff 会差 1–4%。
 
 ## 8. 需要的文献
 
@@ -282,4 +387,7 @@ NAST 手册给出了全部公式 `[V]`：
 13. B. A. Hess, C. M. Marian, U. Wahlgren, O. Gropen, *Chem. Phys. Lett.* **1996**, 251, 365
     （只在做 AMFI 时需要）。
 
-NAST 手册 v2 在 NAST 仓库的 `doc/` 里，可以直接取，不必下载。
+NAST 手册 v2 在 NAST 仓库的 `doc/` 里。P0 第 1–5 条和 P1 第 9 条，以及 Rooein & Varganov
+*J. Chem. Phys.* **2024**, 161, 164306（磁场下的 NAST，SI8 用），都已下载到
+`~/vibeqc/papers/spin-inversion/`。第 6 条（ORCA 手册的 `%rel` 一节）在 faccts.de 的
+手册网页里没有找到 `SOCFlags` 的说明，改用 ORCA 自己的打印逐项确认（§3.2）。
