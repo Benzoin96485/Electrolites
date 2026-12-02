@@ -45,7 +45,10 @@ e = mf.DLPNO_CCSD_T(pno='tight').kernel()
   then `explore` around the lowest (`kicks=4`) -- a minimum, not a
   guarantee of the global one.  On the PAH-imine Int1 radical twelve SCFs
   from four guesses reached ORCA's (lowest) UHF once; one SCF and the first
-  kick along the softest direction reached it.
+  kick along the softest direction reached it.  With the defaults all seven
+  radicals of the set (phenyl, Int1, Int2, TS1-TS4) end on ORCA's UHF
+  (< 1e-8 Eh) in one call; TS1 only from `'spin+2'` (minao 8.9 mEh above),
+  TS4 only by a kick (both guesses 5.5 mEh above).
 * `mf.DLPNO_CCSD_T(..., uhf_stability='check')` (default) warns when the
   UHF it gets is not a minimum; `'follow'` follows it first; `None` skips.
 
@@ -287,15 +290,20 @@ shared workspace for the regenerated PNO overlaps with a keep guard on the
 memory the pool has not taken, DIIS history on the host.  The CC iteration is
 dominated by regenerating the overlaps (gamma/delta ~550 s, r2 B/F ~350 s).
 
-## Known issue
+## Known issues
 
-Open-shell (T0): per-triplet energies depend on which triplets are batched
-together (Ni dithiolene, identical orbitals: -0.1145582 / -0.1145911 /
--0.1145528 / -0.1145534 Eh for default, 2-way, 8-way and one-per-chunk
-batching; ~500 of 6193 triplets differ by up to 5 %).  Padding sizes, the
-L-domain bucketing, the projection cache and the batched linear algebra are
-ruled out; tools: `DLPNO_DBG_T0_SPLIT`, `DLPNO_DBG_PADMAX`,
-`DLPNO_DBG_NOBUCKET`, `DLPNO_DBG_QORD`.
+* Iterative (T) keeps dense per-triplet amplitudes on the GPU: with diffuse
+  basis sets (~130 TNOs a triplet) it runs out of device memory
+  (benzonitrile / aug-cc-pVTZ, 483 basis functions); (T0) is not affected.
+* Two runs from the same saved UHF (aug-cc-pVTZ radicals of the PAH-imine
+  set, SCF energies equal to 1e-10) differ by 1-3e-5 Eh in LMP2 and up to
+  6e-5 Eh in CCSD: their LMOs differ (Boys localisation started from the
+  re-converged canonical orbitals), so do the pair lists (TS3: 605 / 590 CC
+  pairs, first LMP2 iterations 11 mEh apart).  Small against the truncation
+  error; the Cu macrocycle (def2-SVP, cached orbitals) reproduces to
+  1e-12.
+* (Solved, a987c6d) the open-shell (T0) batching dependence: an
+  ill-conditioned `orthonormal_domain`, now refined by one Loewdin step.
 
 ## Validation
 
@@ -332,6 +340,26 @@ are the same; ORCA builds its CC PNOs and pair lists from semi-local MP2
 `ORCA_COMPAT=True` (no completeness criteria, semicanonical PNOs, no LMP2
 iterations) is ~30% faster but does not reproduce ORCA's SL-MP2 (C50/TZVP:
 +8.4 / +5.2 mEh), so it is not the default.
+
+Against canonical RI-CCSD(T) of the same reference (aug-cc-pVTZ,
+aug-cc-pVTZ-RI, frozen core; PySCF DF-RCCSD(T), and DF-UCCSD(T) on the
+semicanonical QRO determinant for the radical), TightPNO with (T0), error
+in mEh (CCSD / (T) / total):
+
+| | benzonitrile (483 bf) | phenyl radical (391 bf) |
+|---|---|---|
+| ORCA 6.1 | +0.81 / +4.99 / +5.80 | +0.77 / +3.52 / +4.29 |
+| `ORCA_COMPAT=True` | +0.66 / +3.17 / +3.83 | +0.19 / +1.81 / +2.01 |
+| default | -0.15 / +1.95 / +1.80 | +0.15 / +1.46 / +1.61 |
+| default, VeryTightPNO | -0.10 / +2.59 / +2.49 | +0.05 / +1.43 / +1.48 |
+| default, iterative (T) | -- | +0.15 / +0.40 / +0.55 |
+| `ORCA_COMPAT=True`, iterative (T) | -- | +0.19 / +0.61 / +0.80 |
+
+The default truncation is the closest of the three at TightPNO (1.1 / 1.0
+kcal/mol vs ORCA's 3.6 / 2.7).  (T0) recovers 97.3-97.4% of the canonical
+(T) here, ORCA's 93.3-93.4%; what VeryTight leaves is the (T0)
+approximation more than the TNO truncation: iterative (T) recovers 99.3%
+(phenyl; benzonitrile's did not fit the GPU, see Known issues).
 
 The two open-shell SCF solutions are not the same state as ORCA's (Ni:
 ours 9 mEh lower; Cu: ORCA's 49 mEh lower), so only the timings compare.

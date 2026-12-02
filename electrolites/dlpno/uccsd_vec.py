@@ -1120,17 +1120,26 @@ class UCCSDGPUv(UCCSDGPU):
         bmap = {}
         # offload: the packed DF groups and the 3-external groups in files on
         # scratch when together they would take more than
-        # DLPNO_CC_DF_HOST_FRAC (0.55) of the host's available memory
-        # (DLPNO_CC_DF_DISK=auto|0|1).  Read back at every iteration they
-        # cost more than the residual: TS2 of the PAH-imine set (default
+        # DLPNO_CC_DF_HOST_FRAC (0.7) of the host memory left for them: the
+        # available memory less what the build held at its peak beyond its
+        # current resident set (the plans rebuilt below: +140 GB on the
+        # mimochrome quintet, 33418 pairs) (DLPNO_CC_DF_DISK=auto|0|1).
+        # Read back at every iteration they cost more than the residual, at
+        # the file system's varying rate: TS2 of the PAH-imine set (default
         # TightPNO, 207 GB) took 30 s an iteration from pinned memory and
-        # 47-81 s from scratch, up to 2258 s on a 256 GB node (0.35 sent it
-        # to scratch on a 512 GB node too)
+        # 47-81 s from scratch, up to 2258 s on a 256 GB node; TS3 (250 GB)
+        # 69-1600 s from scratch on a 512 GB node, where 463 GB were free
+        from electrolites.dlpno.uccsd_gpu import _rss
         self._df_store = None
         env = os.environ.get('DLPNO_CC_DF_DISK', 'auto')
         nbh = getattr(self, '_df_bytes', 0.) + getattr(self, '_k3_bytes', 0.)
-        frac = float(os.environ.get('DLPNO_CC_DF_HOST_FRAC', '0.55'))
-        if self.offload and (env == '1' or (env == 'auto' and nbh > frac * _host_available())):
+        frac = float(os.environ.get('DLPNO_CC_DF_HOST_FRAC', '0.7'))
+        room = _host_available() - 1e9 * max(0., getattr(self, '_rss_peak', 0.) - _rss())
+        disk = self.offload and (env == '1' or (env == 'auto' and nbh > frac * room))
+        if self.offload and getattr(self.u, 'verbose', 0) >= 2:
+            print(f'[mem] open CC DF + 3-external {nbh / 1e9:.1f} GB, host room {room / 1e9:.1f} GB '
+                  f'(x {frac}, DLPNO_CC_DF_DISK={env}) -> {"scratch" if disk else "pinned host"}', flush=True)
+        if disk:
             from electrolites.dlpno.devmem import SpillStore
             self._df_store = SpillStore('uccdf')
         # several GPUs: the groups (and their DF tensors) are spread over them

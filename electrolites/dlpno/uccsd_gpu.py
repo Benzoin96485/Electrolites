@@ -377,6 +377,9 @@ def _host_report(g):
 def _build_report(g, name):
     """build step done: its time and the process's resident host memory."""
     rss = _rss()
+    # the build's largest resident set so far: what the CC's own stores took
+    # at their peak (the DF group placement allows for them coming back)
+    g._rss_peak = max(getattr(g, '_rss_peak', 0.), rss)
     _trim_heap()
     if getattr(g.u, 'verbose', 0) < 2:
         return
@@ -433,9 +436,6 @@ class UCCSDGPU:
         pinned host memory when they would take more than a third of the
         free device memory (env DLPNO_OFFLOAD=0/1 forces it)."""
         import os
-        env = os.environ.get('DLPNO_OFFLOAD')
-        if env is not None:
-            return env == '1'
         u = self.u
         nk3 = ndf = 0.
         for c in self.canon_sp:
@@ -459,6 +459,10 @@ class UCCSDGPU:
             print(f'[mem] open CC: {len(cs)} pairs ({int(st.sum())} strong), PNOs a/b mean {nv[:, 0].mean():.0f}/'
                   f'{nv[:, 1].mean():.0f} max {nv.max()}, aux mean {A.mean() if len(A) else 0:.0f}; '
                   f'3-external {nk3 / 1e9:.1f} GB, DF {ndf / 1e9:.1f} GB, free {free / 1e9:.1f} GB', flush=True)
+        # (the sizes above are wanted by the DF placement when it is forced too)
+        env = os.environ.get('DLPNO_OFFLOAD')
+        if env is not None:
+            return env == '1'
         # the DF groups are spread over the GPUs, the 3-external tensors stay home
         return nk3 + ndf / nd > free / 3.
 
