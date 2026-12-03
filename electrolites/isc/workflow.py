@@ -93,7 +93,8 @@ class Spec:
     mecp_hess0: object = 0.5            # times the identity, or 'minima'
     mecp_follow: int = 3                # imaginary transverse modes followed
     mecp_guesses: list = None           # extra MECP starts (bohr), lowest kept
-    hessian_sum_rule: bool = True       # see electronic.hessian
+    hessian_grid_response: bool = True  # see electronic.hessian
+    hessian_sum_rule: bool = False      # the older fix without grid response
     heff_weights: str = 'lagrange'
     soc_method: str = 'exact'
     soc_active: object = 'somo'         # or (ncas, nelecas)
@@ -279,7 +280,8 @@ def _group_channels(channels, rtol=1e-6):
 
 
 def crossing_analysis(mf_low, mf_high, symbols, coords, masses,
-                      weights='lagrange', log=None, sum_rule=True):
+                      weights='lagrange', log=None, grid_response=True,
+                      sum_rule=False):
     """SI5, the crossing point's vibrational data: both states' gradients
     and analytic Hessians at the MECP ``coords`` (converged ``mf_low``,
     ``mf_high`` there), the seam analysis
@@ -292,10 +294,12 @@ def crossing_analysis(mf_low, mf_high, symbols, coords, masses,
     for role, mf in (('low', mf_low), ('high', mf_high)):
         t1 = time.time()
         info = {}
-        h[role] = el.hessian(mf, sum_rule=sum_rule, info=info)
+        h[role] = el.hessian(mf, grid_response=grid_response,
+                             sum_rule=sum_rule, info=info)
         viol[role] = info['translational_violation']
-        say(f'{role}-spin Hessian {time.time() - t1:.1f} s, translational '
-            f'sum rule off by {viol[role]:.1e} Eh/bohr^2'
+        say(f'{role}-spin Hessian {time.time() - t1:.1f} s'
+            + (' (grid response)' if grid_response else '')
+            + f', translational sum rule off by {viol[role]:.1e} Eh/bohr^2'
             + (' (imposed)' if sum_rule else ''))
     sa = seam.analyze(h['low'], h['high'], g['low'], g['high'], masses, coords,
                       weights=weights)
@@ -313,7 +317,8 @@ def crossing_analysis(mf_low, mf_high, symbols, coords, masses,
                 inertia_amu_bohr2=seam.principal_moments(coords, masses),
                 point_group=group, symmetry_number=sigma, chiral=chiral,
                 weights=weights, translational_violation=viol,
-                sum_rule=sum_rule, seconds=time.time() - t0)
+                grid_response=grid_response, sum_rule=sum_rule,
+                seconds=time.time() - t0)
     arrays = {'g_low': g['low'], 'g_high': g['high'], 'h_low': h['low'],
               'h_high': h['high'], 'rc_cart': sa.rc_cart,
               'mode_lowest': _lowest_transverse_mode(sa, masses)}
@@ -360,6 +365,12 @@ class Workflow:
     def _path(self, name):
         return os.path.join(self.workdir, name)
 
+    @property
+    def _hkw(self):
+        """The Hessian options of :func:`electrolites.isc.electronic.hessian`."""
+        return dict(grid_response=self.spec.hessian_grid_response,
+                    sum_rule=self.spec.hessian_sum_rule)
+
     def log(self, msg):
         line = f'[{time.strftime("%H:%M:%S")}] {msg}'
         if self._echo:
@@ -381,7 +392,7 @@ class Workflow:
             parts = dict(common, state=st.to_dict(), coords=np.round(x0, 10),
                          crit=sp.opt_criteria, maxsteps=sp.opt_maxsteps,
                          stab=sp.stability, imag=sp.imag_tol_cm1,
-                         sum_rule=sp.hessian_sum_rule)
+                         **self._hkw)
         elif step == 'scan':
             parts = dict(up=[self.fingerprint('minimum_low'),
                              self.fingerprint('minimum_high')], n=sp.n_interp)
@@ -392,11 +403,9 @@ class Workflow:
                          follow=sp.mecp_follow,
                          guesses=[np.round(g, 10) for g in sp.mecp_guesses or []])
             if sp.mecp_follow:
-                parts.update(imag=sp.imag_tol_cm1, w=sp.heff_weights,
-                             sum_rule=sp.hessian_sum_rule)
+                parts.update(imag=sp.imag_tol_cm1, w=sp.heff_weights, **self._hkw)
         elif step == 'crossing':
-            parts = dict(up=self.fingerprint('mecp'), w=sp.heff_weights,
-                         sum_rule=sp.hessian_sum_rule)
+            parts = dict(up=self.fingerprint('mecp'), w=sp.heff_weights, **self._hkw)
         elif step == 'soc':
             parts = dict(up=self.fingerprint('mecp'), m=sp.soc_method,
                          act=sp.soc_active, xc=sp.soc_xc, stab=sp.stability)
@@ -538,7 +547,7 @@ class Workflow:
                 continue
             t1 = time.time()
             hinfo = {}
-            h = el.hessian(mf, sum_rule=sp.hessian_sum_rule, info=hinfo)
+            h = el.hessian(mf, info=hinfo, **self._hkw)
             freqs = seam.harmonic_frequencies(h, self.masses, x)
             self.log(f'{step}: {n} gradients, Hessian {time.time() - t1:.1f} s '
                      f'(translational sum rule off by '
@@ -562,7 +571,7 @@ class Workflow:
                     inertia_amu_bohr2=seam.principal_moments(x, self.masses),
                     point_group=group, symmetry_number=sigma, chiral=chiral,
                     translational_violation=hinfo['translational_violation'],
-                    sum_rule=sp.hessian_sum_rule, seconds=time.time() - t0)
+                    seconds=time.time() - t0, **self._hkw)
         data['zpe_eh'] = data['zpe_cm1'] / AUTOCM
         self.log(f'{step}: E {data["energy"]:.10f}, ZPE {data["zpe_cm1"]:.1f} cm-1, '
                  f'{group}, {time.time() - t0:.1f} s')
@@ -721,8 +730,7 @@ class Workflow:
             cross = None
             if sp.mecp_follow:
                 cross = crossing_analysis(mfs['low'], mfs['high'], sp.symbols, x,
-                                          self.masses, sp.heff_weights,
-                                          sum_rule=sp.hessian_sum_rule)
+                                          self.masses, sp.heff_weights, **self._hkw)
                 imag = np.asarray(cross[0]['imaginary_cm1'])
                 if (imag.size and imag.min() < -sp.imag_tol_cm1
                         and len(saddles) < sp.mecp_follow):
@@ -805,7 +813,7 @@ class Workflow:
                                              m['coords'], self.masses,
                                              sp.heff_weights,
                                              log=lambda s: self.log('crossing: ' + s),
-                                             sum_rule=sp.hessian_sum_rule)
+                                             **self._hkw)
         if data['imaginary_cm1'].size and data['imaginary_cm1'].min() < -sp.imag_tol_cm1:
             self.log(f'crossing: WARNING transverse imaginary frequencies '
                      f'{np.round(data["imaginary_cm1"], 1)} cm-1 -- not a minimum on '
@@ -1063,9 +1071,12 @@ class Workflow:
             list(cx.get('translational_violation', {}).values())
         viol = [v for v in viol if v is not None]
         if viol:
+            grid = cx.get('grid_response', False) or sp.method.is_hf
+            note = ('(HF)' if sp.method.is_hf else '(with grid response)' if grid
+                    else '(no grid response in the DFT Hessian)')
             w(f'Hessians: translational sum rule off by up to {max(viol):.1e} Eh/bohr^2 '
-              '(no grid response in the DFT Hessian)'
-              + ('; imposed' if cx.get('sum_rule', True) else '; NOT imposed'))
+              + note + ('; sum rule imposed' if cx.get('sum_rule', not grid) else
+                        ('' if grid else '; NOT imposed')))
         so = R['soc']
         w('')
         w(f'SOC: CAS({so["nelecas"]},{so["ncas"]}) on the {sp.high.label} ROHF SOMOs, '

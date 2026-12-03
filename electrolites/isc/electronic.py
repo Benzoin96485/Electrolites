@@ -273,22 +273,33 @@ def impose_translational_invariance(h):
     return b.reshape(3 * n, 3 * n)
 
 
-def hessian(mf, sum_rule=True, info=None):
+def hessian(mf, grid_response=True, sum_rule=False, info=None):
     """Analytic Cartesian Hessian (3N, 3N), Eh/bohr^2.
 
-    GPU4PySCF's (and PySCF's) DFT Hessian has no grid response: the
-    integration grid does not move with the atoms.  The terms left out sit
-    almost entirely in the diagonal atom blocks, isotropic, and grow with
-    the steepness of an atom's core density -- for Mn(CO)5Br at level-3
-    grids the diagonal Br block is off by 1.88 Eh/bohr^2 and Mn's by 0.31,
-    which moves the Mn-C-O bends by up to 270 cm-1 (the error falls to 0.15
-    at level 5 and below 0.003 at level 7; HF Hessians are exact).  The
-    off-diagonal blocks are right, so ``sum_rule`` (default) rebuilds the
-    diagonal blocks from them with the translational sum rule; checked
-    against a finite-difference Hessian of the analytic gradients (max
-    element 7e-4, frequencies within 1.4 cm-1) and against ORCA.  The
-    violation before the correction goes into ``info`` if given."""
-    h = np.asarray(_np(mf.Hessian().kernel()), dtype=float)
+    ``grid_response`` (default) includes the derivatives of the DFT
+    integration grid (points and Becke weights move with their atoms;
+    GPU4PySCF's and PySCF's ``hessobj.grid_response``, off by default
+    there, here accelerated by Electrolites' ``fastgridresp``).  Without it
+    the Hessian is not the second derivative of the energy: the missing
+    terms sit in the diagonal atom blocks and grow with the steepness of an
+    atom's core density -- for Mn(CO)5Br (B3LYP5/def2-TZVP, level-3 grids)
+    the Br block is off by 1.88 Eh/bohr^2 and Mn-C-O bends move by up to
+    270 cm-1 (the error falls to 0.15 at level 5 and below 0.003 at level
+    7).  With it the translational sum rule holds to 1e-8 and the Hessian
+    matches finite differences of grid-response gradients to 1e-5
+    (frequencies 0.04 cm-1, HOBr RKS/UKS; 0.15-0.4 cm-1 on the UKS
+    Ni(CH3)(OH)(CO)+ minima); on Mn(CO)5Br it costs 30-40 % more time and
+    lands within 1.0 cm-1 of ORCA.  Ignored for HF.
+
+    ``sum_rule`` rebuilds the diagonal atom blocks from the off-diagonal
+    ones with the translational sum rule (the older fix for a Hessian
+    without grid response: frequencies off by up to 3 cm-1 and ZPEs by up
+    to 6 cm-1 on the Ni minima).  The violation before it goes into
+    ``info``."""
+    hobj = mf.Hessian()
+    if hasattr(hobj, 'grid_response'):
+        hobj.grid_response = bool(grid_response)
+    h = np.asarray(_np(hobj.kernel()), dtype=float)
     n = h.shape[0]
     h = h.transpose(0, 2, 1, 3).reshape(3 * n, 3 * n)
     h = 0.5 * (h + h.T)

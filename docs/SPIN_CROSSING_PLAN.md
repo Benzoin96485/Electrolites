@@ -63,7 +63,7 @@ doi:10.1021/acs.jctc.6c01615。PDF 和 SI（Part S1、S2）在 `~/vibeqc/papers/
 | `soc.py`（SI3） | SOMF 算符（exact / RI-SOMF(1X) / 1e）；CASCI 态间 M_S 分辨复矩阵 | 与 ORCA 6.1.1（先 ROHF，再 MORead + CASSCF maxiter 1）比较：CH₂ S/T、C1 H₂CO S/T、C1 H₂CN D/Q、C₂H₄ T/五重态，三种算符，每个复矩阵元差 ≤ 1e-3 cm⁻¹（ORCA 只打印三位小数），相位只差一个整体符号 |
 | `mecp.py`（SI2） | n−1 MECP：gap 方向 Newton + 切空间 BFGS（SQP 形式的 Harvey 梯度），PySCF/GPU4PySCF scanner | CH₂ RHF/UHF def2-SVP：9 步收敛到 gap 1e-12；C–H、∠HCH 与 ORCA `SurfCrossOpt TightOpt` 差 2e-5 Å、0.004°；GPU4PySCF 与 CPU 差 4e-8 bohr |
 | `nast_io.py`、`orca_io.py` | NAST 输入/输出表，ORCA `.hess`、`.engrad`、SOC 表 | 上述测试里用到 |
-| `electronic.py`（SI4） | 方法/态的描述（ORCA B3LYP = `b3lyp5`，D3 = `d3bj`，def2 ECP 只给 Z > 36）；稳健 SCF（DIIS → level shift 0.5 → Newton，内部不稳定自动重启，RHF→UHF 外部不稳定只记录）；ORCA `TightOpt` 判据的 geomeTRIC 优化；带平移求和规则修正的解析 Hessian（§0.2 第 7 条）；点群和对称数；Kabsch 对齐 | CH₂ HF/def2-SVP 两个极小点与 ORCA 6.1.1 `TightOpt Freq`：E 差 6e-11 Eh，频率差 ≤ 0.05 cm⁻¹；Mn(CO)₅Br 单重态极小点与 SPINKS 的 ORCA 5.0.4：几何 RMSD 0.0014 Å，78 个频率最大差 0.9 cm⁻¹，ZPE 差 4 cm⁻¹ |
+| `electronic.py`（SI4） | 方法/态的描述（ORCA B3LYP = `b3lyp5`，D3 = `d3bj`，def2 ECP 只给 Z > 36）；稳健 SCF（DIIS → level shift 0.5 → Newton，内部不稳定自动重启，RHF→UHF 外部不稳定只记录）；ORCA `TightOpt` 判据的 geomeTRIC 优化；带格点响应的解析 Hessian（§0.2 第 7 条）；点群和对称数；Kabsch 对齐 | CH₂ HF/def2-SVP 两个极小点与 ORCA 6.1.1 `TightOpt Freq`：E 差 6e-11 Eh，频率差 ≤ 0.05 cm⁻¹；Mn(CO)₅Br 单重态极小点与 SPINKS 的 ORCA 5.0.4：几何 RMSD 0.0014 Å，78 个频率最大差 0.9 cm⁻¹，ZPE 差 4 cm⁻¹ |
 | `workflow.py`（SI5、SI6） | 整条链：两态极小点（虚频沿模式走开再优化）→ 插值扫描 → MECP（可加多个初猜取最低；交叉缝上的鞍点沿虚频模式走开再优化）→ MECP 上两态解析 g/H 与交叉缝分析 → ROHF + CAS SOC → k(T)。每步按输入指纹断点续算，MECP 步内也可续算；`report.txt`、`results.json`、SPINKS 式的两份 NAST 输入；`python -m electrolites.isc.workflow input.json workdir [--plots]` | CH₂：MECP 与 ORCA `SurfCrossOpt` 差 5e-5 Å / 0.003°，MECP 横向频率与 `SurfCrossNumFreq` 差 0.56 cm⁻¹，μ、\|Δg\|、ḡ 相对差 ≤ 6e-7；导出的 NAST 输入交给 NAST 跑出的 k(T) 与我们 NAST 约定的 k(T) 差 4e-14；重跑不做任何 SCF；改温度只重算动力学；MECP 从断点续算。Mn(CO)₅Br 见 §4.2 |
 | `plots.py`（SI6，可选） | 每个面板一个 PNG：插值扫描、MECP 收敛（能隙、能量各一张）、P(E)、Arrhenius 图 | CH₂ 测试里生成 |
 
@@ -113,16 +113,37 @@ GPU 部分需要 `module load cudatoolkit/12.9`。
    WC 截断保留第一个 P > 1 的格点（SPINKS 从该格点起清零）；WC 公式里的 −2/3、−1/3
    是单精度常量；MECP 的转动 DOS 比网格少一个格点；`effective_number_of_states.out`
    打印的是 N/AUTOCM。
-7. **GPU4PySCF（以及 PySCF）的 DFT 解析 Hessian 没有格点响应项，这是跨模块的问题。**
-   HF Hessian 是精确的；DFT Hessian 在默认 3 级格点上违反平移求和规则
-   Σ_B H_AB = 0，误差集中在重原子的对角块上，而且近似各向同性：Mn(CO)₅Br 的 Br 块
-   差 1.88 Eh/bohr²，Mn 块 0.32，频率最多偏 274 cm⁻¹（HOBr 的 Br 块 0.24）。误差随
-   格点加密而消失（5 级 0.15，7 级 0.003，9 级 ~0），说明缺的正是格点随原子移动的那一项。
-   修正：令 H_AA = −sym(Σ_{B≠A} H_AB)。修正后与解析梯度的有限差分差 7e-4（频率
-   差 ≤ 1.4 cm⁻¹），与 ORCA 一致。`electronic.hessian(sum_rule=True)` 是默认；
-   `Spec.hessian_sum_rule=False` 可关掉。**本仓库里所有用 GPU4PySCF DFT Hessian 的
-   地方，只要有第四周期及更重的原子并用默认格点，都受影响**，修不修、在哪一层修，
-   需要另外决定（这里只在 `isc/` 里修了）。
+7. **DFT 解析 Hessian 的格点响应项：GPU4PySCF 有，但默认关闭；`isc/` 现在默认打开。**
+   （此前这里写的"GPU4PySCF/PySCF 没有格点响应项"是错的。）GPU4PySCF 1.8.1 和 PySCF
+   的 RKS/UKS Hessian 都实现了格点（点和 Becke 权重随原子移动）的二阶导数，开关是
+   `hessobj.grid_response`，默认 `False`；Electrolites 的 `fastgridresp`（B9，
+   `docs/README_fastgridresp.md`）已把其中最贵的 `get_d2weight_dAdB` 融合成 CUDA 核，
+   `fastxchess` 在打开时退回原版路径。梯度同理：`grad.grid_response`，默认关。
+   不打开时，Hessian 不是能量的二阶导：在默认 3 级格点上违反平移求和规则
+   Σ_B H_AB = 0，误差集中在重原子的对角块上且近似各向同性——Mn(CO)₅Br 的 Br 块差
+   1.88 Eh/bohr²，Mn 块 0.32，频率最多偏 274 cm⁻¹（HOBr 的 Br 块 0.24，偏 10 cm⁻¹）；
+   加密格点后消失（5 级 0.15，7 级 0.003）。HF Hessian 不涉及格点。
+   验证（`$PSCRATCH/spin_crossing/wf_dev/gridresp/`）：
+   * HOBr，B3LYP5/def2-SVP，DF，3 级格点，`small_rho_cutoff=0`：打开后求和规则
+     2.5e-9（RKS）/ 5e-9（UKS），与格点响应梯度的有限差分 Hessian 差 1.0e-5 / 2.8e-6，
+     频率差 0.036 / 0.009 cm⁻¹。旧的求和规则修正（H_AA = −sym(Σ_{B≠A} H_AB)）差
+     6e-5 / 8e-5；不带与带格点响应的梯度，其有限差分 Hessian 本身差 1.9e-4。
+   * Mn(CO)₅Br（B3LYP5-D3BJ/def2-TZVP，run3 的两个极小点）：求和规则 1.88 → 8.6e-9；
+     与求和规则修正相比，频率最大差 0.53 cm⁻¹（单重态）/ 1.31 cm⁻¹（三重态），ZPE 差
+     0.9 / 0.6 cm⁻¹；单重态与 SPINKS 的 ORCA 频率最大差 1.01 cm⁻¹、平均 0.46（修正版
+     0.92 / 0.45）。耗时 5.0 → 7.0 s（单重态）、7.8 → 10.1 s（三重态），多 30–40 %。
+     整条链重跑（`run4_gr/`）的阈值只变 1.3 cm⁻¹，k(300 K) 变 5 %（§4.2）。
+   * Ni(CH₃)(OH)(CO)⁺ 二重态/四重态极小点（UKS，def2-TZVP）对格点响应梯度的五点
+     有限差分 Hessian：格点响应版本差 1.3e-4 / 3.1e-5（频率 0.42 / 0.15 cm⁻¹），求和
+     规则修正差 7.0e-4 / 2.6e-4（2.9 / 1.5 cm⁻¹，ZPE 偏 5.6 / 2.4 cm⁻¹）（§4.3）。
+   * 梯度的格点响应：Mn 单重态极小点上梯度差 3.7e-5 Eh/bohr（低于 `TightOpt` 的
+     gmax 1e-4），耗时多 7 %；用它重新 `TightOpt` 几何只移动 0.0003 Å，能量差 1.5e-8 Eh。
+     所以 `isc/` 的梯度（优化、MECP）维持 GPU4PySCF 默认，不打开。
+   现在 `electronic.hessian(grid_response=True, sum_rule=False)` 是默认，
+   `Spec.hessian_grid_response`（默认 `True`）和 `Spec.hessian_sum_rule`（默认
+   `False`，旧修正）可改；改了这两项，极小点、MECP（跟踪鞍点时）和交叉点三步的指纹会变，
+   需要重算。**仓库其它用 GPU4PySCF DFT Hessian 的地方（频率、IR/Raman 等）仍是
+   GPU4PySCF 默认的不带格点响应**，在那里是否默认打开，需要另外决定。
 8. **SPINKS 的 Mn(CO)₅Br 例子里，三重态"极小点"和 MECP 都是鞍点。** ORCA 自己的
    三重态 Hessian 有 −145.8 cm⁻¹ 虚频；MECP 处有效 Hessian 有一个横向虚频（ORCA
    −83.7 cm⁻¹，我们在同一几何上 −103），SPINKS 把它丢掉了。我们的流程沿虚频模式走开后：
@@ -317,7 +338,7 @@ NAST 手册给出的公式如下 `[V]`；实现时发现的偏差见 §0.2，本
 | SI1 | **完成** | `kinetics.py`、`seam.py`，§0.1 |
 | SI2 | **完成** | `mecp.py`；过渡金属上的验证：从 ORCA 的 Mn(CO)₅Br MECP 出发 5 步收敛，离 ORCA 几何 0.0017 Å；Ni 例子 MECP 与 ORCA 的几何 RMSD 0.08 Å，能量差 0.2 mEh（与极小点上的方法差一致）。断点续算在 `workflow.py` 里。还缺：两态分卡并行、`features.register` 的 inverse check |
 | SI3 | **核心完成** | `soc.py`；Mn(CO)₅Br（S/T）和 Ni（D/Q）的 ORCA 两步对照已过（§4.2、§4.3）。还缺：CASCI 改走 `casscf_gpu`、UNO 选活性空间 |
-| SI4 | **完成** | `electronic.py` 加 `workflow.py` 的两个极小点步骤；验收见 §0.1 和 §4.2（单重态频率差 ≤ 0.9 cm⁻¹，ZPE 差 0.01 kcal/mol） |
+| SI4 | **完成** | `electronic.py` 加 `workflow.py` 的两个极小点步骤；验收见 §0.1 和 §4.2（单重态频率与 ORCA 差 ≤ 1.0 cm⁻¹，ZPE 差 0.01 kcal/mol）。DFT Hessian 默认带格点响应（§0.2 第 7 条） |
 | SI5 | **完成** | `workflow.crossing_analysis`：在 SPINKS 的 ORCA MECP 几何上，μ 差 0.01 %，\|Δg\| 差 0.3 %，ḡ 差 0.8 %，λ 差 0.1 %，28 个横向频率平均差 2.9 cm⁻¹、最大 10 cm⁻¹（换 5 级格点结果不变，所以不是格点问题；剩下的差应来自 RIJCOSX 对 DF，以及 ORCA 数值 Hessian 的步长误差），Hessian 矩阵元差 ≤ 0.007 |
 | SI6 | **完成** | `workflow.py`、`plots.py`；Mn(CO)₅Br（S/T，闭壳层对开壳层）和 Ni（D/Q，两个开壳层，半整数自旋）端到端结果见 §4.2、§4.3。Fe/rubredoxin 例子尚未跑 |
 | SI7 | 未开始 | 先在 Mn 例子上 profile exact SOMF |
@@ -340,6 +361,13 @@ NAST 手册给出的公式如下 `[V]`；实现时发现的偏差见 §0.2，本
 | k_LZ(300 K) / s⁻¹：直接计数 DOS；NAST 约定 | 3.4e-16；2.9e-17 | **2.0e-9；2.2e-12** | 2.8e-15 |
 | GPU 墙钟 | 537 s（单重态 44 s，三重态 123 s，扫描 33 s，MECP 263 s，Hessian 15 s，SOC 54 s） | 494 s（单重态复用） | ORCA 12 核约 4.7 h，其中 `SurfCrossNumFreq` 88 + 79 min |
 
+* 表中 run2、run3 的 Hessian 是旧做法（不带格点响应，加平移求和规则修正）。**`run4_gr/`
+  用 run3 的输入、默认的格点响应 Hessian 从头重跑**（492 s）：单重态极小点几何不变，频率
+  与 run3 最大差 0.53 cm⁻¹，ZPE 9592.6（与 ORCA 最大差 1.01、平均 0.47 cm⁻¹）；三重态沿
+  虚频走开后落到与 run3 等价的极小点（CO 置换，原子间距谱差 0.05 Å，E 差 9e-6 Eh），
+  ZPE 8413.4；MECP 同样 30 步，E 差 7e-7 Eh；μ 12.648 amu，ZPE_X 8060.5（run3 8058.5）；
+  SOC_eff 256.87；阈值 11895.7 cm⁻¹（+1.3）；k_LZ(300 K) 1.87e-9 s⁻¹（直接计数，run3
+  1.96e-9），NAST 约定 2.20e-12（run3 2.23e-12）。所有 Hessian 的求和规则误差 ≤ 1e-8。
 * run2 是 §0.2 第 10 条的例子：两个解都是局部极小，流程本身无法分辨。run3 的交叉缝极小比
   run2 低 5.1 kcal/mol，也比 ORCA 那个交叉缝鞍点（在我们的方法下重新收敛：
   −4291.691579，C2v，横向虚频 −106）低 4.0 kcal/mol。
@@ -371,6 +399,18 @@ NAST 手册给出的公式如下 `[V]`；实现时发现的偏差见 §0.2，本
 | 阈值 / cm⁻¹ | 5609 | 5799 |
 | SOC_eff / cm⁻¹ | **7.14**（CAS(3,3)，ROHF SOMO） | **340.0**（模型势初猜轨道） |
 
+* 表中是旧做法（不带格点响应，加求和规则修正）的 `run1/`。**`run2_gr/` 用格点响应
+  Hessian 从头重跑**（332 s）：极小点几何不变（四重态差 0.0004 Å）；二重态频率与 run1 最大差
+  2.9 cm⁻¹，ZPE 12435.1（run1 12440.1）；四重态最大差 1.5 cm⁻¹，ZPE 11635.9（11633.7）；
+  与 ORCA 相比，二重态最大差 4.3、平均 1.5 cm⁻¹（run1 2.9 / 1.1），四重态 2.5 / 0.55
+  （run1 3.5 / 0.62）；ZPE_X 11217.7，阈值 5614.6 cm⁻¹（run1 5609.0），k_LZ(300 K)
+  0.120 s⁻¹（run1 0.127）。哪个对，用格点响应梯度的有限差分 Hessian 判断
+  （`small_rho_cutoff=0`，`conv_tol_grad=1e-9`，五点公式、步长 2e-3 bohr，
+  `wf_dev/gridresp/check_ni_fd4.py`）：二重态上格点响应 Hessian 差 1.3e-4（频率
+  0.42 cm⁻¹，ZPE 差 0.5 cm⁻¹），求和规则修正差 7.0e-4（2.9 cm⁻¹，ZPE 差 5.6 cm⁻¹）；
+  四重态上 3.1e-5（0.15 cm⁻¹，ZPE 差 0.3）对 2.6e-4（1.5 cm⁻¹，ZPE 差 2.4）。所以
+  格点响应版本更准；与 ORCA 的差是两边的方法差（RIJCOSX 对 DF、格点不同），不是我们
+  Hessian 的误差。
 * **SOC 差 48 倍，原因是 §0.2 第 3 条。** ORCA 两步作业（ROHF → MORead CASSCF maxiter 1）
   在我们的 MECP 上给出 ⟨D,½|H_SO|Q,½⟩ = −5.008i，±分量 −0.281 − 0.488i 和
   −0.162 + 0.282i。我们的结果是 +5.0078i、+0.2800 + 0.4885i、+0.1617 − 0.2820i，只差一个

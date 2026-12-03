@@ -16,10 +16,11 @@ numbers are pinned here:
   from its last point; the NAST input the workflow exports, run through
   NAST (``NAST_EXE``), reproduces the workflow's NAST-convention rates,
   and the ``zpe = 1`` export gives the same rates as the ``zpe = 0`` one;
-* the DFT Hessian (GPU4PySCF/PySCF: no grid response) of a Br compound at
-  level-3 grids breaks the translational sum rule on the Br block, and
-  :func:`electronic.hessian` with the rule imposed equals a finite-
-  difference Hessian of the analytic gradients.
+* the DFT Hessian of a Br compound at level-3 grids: with grid response
+  (:func:`electronic.hessian`'s default) it obeys the translational sum
+  rule and equals a finite-difference Hessian of the grid-response
+  gradients; without it the sum rule breaks on the Br block, and imposing
+  the rule brings it close to the finite-difference one.
 
 Runs on the GPU when GPU4PySCF has a device, on the CPU otherwise
 (``ISC_DEVICE=cpu`` forces the CPU).
@@ -216,18 +217,23 @@ if exe and os.access(exe, os.X_OK):
 else:
     print('  skip NAST: set NAST_EXE to a full-precision NAST build')
 
-# --- DFT Hessian: no grid response, translational sum rule ------------------
-print('DFT Hessian without grid response (HOBr, B3LYP5/def2-SVP, level-3 grids)')
+# --- DFT Hessian: grid response; the translational sum rule ----------------
+print('DFT Hessian with and without grid response (HOBr, B3LYP5/def2-SVP, level-3 grids)')
 sym = ['O', 'H', 'Br']
 xb = np.array([[0.0, 0.0, 0.0], [0.97, 0.0, 0.0], [-0.43, 1.79, 0.0]]) / BOHR
 meth = el.Method(xc='b3lyp5', basis='def2-svp', disp=None, density_fit=True,
                  grids_level=3, conv_tol=1e-12, device=DEVICE)
 st = el.State(0)
 mf = el.make_scf(el.build_mol(sym, xb, st, meth), st, meth)
+mf.small_rho_cutoff = 0.0     # displaced grids = the same points moved
 el.run_scf(mf, stability=False)
-info = {}
+info, info_raw = {}, {}
 h = el.hessian(mf, info=info)
-gs = mf.nuc_grad_method().as_scanner()
+h_raw = el.hessian(mf, grid_response=False, info=info_raw)
+h_sum = el.hessian(mf, grid_response=False, sum_rule=True)
+gobj = mf.nuc_grad_method()
+gobj.grid_response = True
+gs = gobj.as_scanner()
 hfd = np.zeros_like(h)
 for k in range(xb.size):
     col = []
@@ -239,13 +245,22 @@ for k in range(xb.size):
     hfd[:, k] = (col[0] - col[1]) / 2e-3
 hfd = 0.5 * (hfd + hfd.T)
 m = el.masses(mf.mol)
-dnu = np.abs(seam.harmonic_frequencies(h, m, xb) - seam.harmonic_frequencies(hfd, m, xb)).max()
-report('the raw analytic Hessian breaks the sum rule',
-       info['translational_violation'] > 1e-2,
-       f'{info["translational_violation"]:.2f} Eh/bohr^2 on the Br block')
-report('sum rule imposed == FD of the analytic gradients',
-       np.abs(h - hfd).max() < 2e-3 and dnu < 2.0,
-       f'max |dH| {np.abs(h - hfd).max():.1e}, max |dnu| {dnu:.2f} cm-1')
+nu = lambda hh: seam.harmonic_frequencies(hh, m, xb)
+dnu = np.abs(nu(h) - nu(hfd)).max()
+report('the grid-response Hessian obeys the sum rule',
+       info['translational_violation'] < 1e-6,
+       f'{info["translational_violation"]:.1e} Eh/bohr^2')
+report('grid-response Hessian == FD of grid-response gradients',
+       np.abs(h - hfd).max() < 1e-4 and dnu < 0.1,
+       f'max |dH| {np.abs(h - hfd).max():.1e}, max |dnu| {dnu:.3f} cm-1')
+report('without grid response the Hessian breaks the sum rule',
+       info_raw['translational_violation'] > 1e-2,
+       f'{info_raw["translational_violation"]:.2f} Eh/bohr^2 on the Br block, '
+       f'max |dnu| {np.abs(nu(h_raw) - nu(hfd)).max():.1f} cm-1')
+dnu = np.abs(nu(h_sum) - nu(hfd)).max()
+report('without grid response, sum rule imposed ~ FD',
+       np.abs(h_sum - hfd).max() < 2e-3 and dnu < 2.0,
+       f'max |dH| {np.abs(h_sum - hfd).max():.1e}, max |dnu| {dnu:.2f} cm-1')
 
 try:
     from electrolites.isc import plots
