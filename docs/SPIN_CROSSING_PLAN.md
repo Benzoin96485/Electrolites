@@ -197,10 +197,19 @@ GPU 部分需要 `module load cudatoolkit/12.9`。
     （`wf_dev/zn/ftest/t.f90`）在 y = 0.13494 上复现了 atan = −1.49388 和参数被改写。
     影响 sloped 情形 b² > 0（能隙中点以上）和 peaked 情形 E > E_b；手册例子里 P 最多差
     0.062。`stokes_phase(nast_cgamma=True)` 复现它（parity），默认用正确的相位。
-14. **NAST 的 ZN 另两处：** peaked 情形 γ → 1（R_t = R_b）时 NAST 用
+14. **NAST 的 ZN 另三处：** peaked 情形 γ → 1（R_t = R_b）时 NAST 用
     a² = (E₂″ − E₁″)/(4μΔE)，正确的极限是 (E₂″(R_b) − E₁″(R_t))/(4μΔE²)（`nast=True`
     保留 NAST 的）；a < 1 时 NAST 读一个表 `omega_grid_small_aa` 加修正，这个文件不在它的
-    发行包里（我们不加，并给出警告）。
+    发行包里（我们不加，并给出警告）。peaked 情形找 R_t（下绝热面的顶）的黄金分割
+    （`zn_param.f90` 的 `minimize_func`）有两处错：用区间两端的二阶导数决定求极小还是极大，
+    而下绝热面在顶的两侧仍是透热面的正曲率，所以它求的是极小，R_t 停在区间端点
+    x_c ± 10⁻⁴；求极大的分支区间更新方向也是反的。R_t 错了以后 γ > 1、a² < 0（SOC 5 cm⁻¹
+    的例子 a² = −7.3×10⁷，正确值 1.42×10⁶），每个格点都是 NaN——我们三个 peaked 例子（SOC 5、
+    50、200 cm⁻¹）原样都是这样。两处都改正后（`wf_dev/zn/nast_peaked_fix.py`），R_t、R_b
+    与我们的一致到 2e-9 bohr，γ 到 1e-10，a² 到 4e-5（ΔR 只有 1.9e-4 bohr）；SOC 5 的例子 E < E_b 的格点与 `nast=True` 差 ≤ 2.3e-7
+    （相对 6e-4），E > E_b 仍是 NaN；SOC 50 的例子 E < E_t 的格点在 `zn_prob_peaked` 里算出
+    的值与我们一致（第一格 1.31688e-7），但写出的每个格点仍是 NaN，原因没有追到。NAST 的
+    peaked 中间区每个格点约 14 s（800 万次 QUADPACK 调用），SOC 200 的例子 50 分钟没跑完。
 15. **NAST 的 sloped（LZ 型）ZN 公式在弱耦合下不准。** 与 sloped 线性模型的精确耦合通道解
     比较（`tests/test_isc_zn.py`，§4.5）：a² ≲ 4 时 ZN 在 25 % 以内（WC 差 30 %–60 倍）；
     a² = 450 时交叉点以上和深隧穿区在 16 % 以内，但交叉点稍下方（b² 在 −15 到 −0.5 之间）
@@ -216,7 +225,10 @@ GPU 部分需要 `module load cudatoolkit/12.9`。
     −4285.9713 Eh），那里 AVAS 选出 CAS(8,7)，与其余点不可比。解决：平衡的 CAS(N,N)（每个
     活性双占轨道都有空轨道伙伴），各态从自己的 ROHF/RHF 出发，所有点用同一个 N
     （`refine_active='avas'`，默认 N 取两态在 MECP 上 AVAS 电子数的较大者）。Mn 上
-    CAS(8,8) 四个点都收敛；活性自然占据超出 (0.002, 1.998) 时报警。
+    CAS(8,8) 四个点都收敛；活性自然占据超出 (0.002, 1.998) 时报警。CH₂ 测试里，MECP 上的
+    单重态（两个自旋在这里简并）不带罚函数时偶尔 100 步不收敛、停在另一个解上（四次运行里
+    一次，MECP 上两态差 172 cm⁻¹ 而不是 5407）；现在不收敛也加 S² 罚函数重做一次（之后六次
+    运行都通过，但这六次里没有再出现不收敛，重做这条路径没有被实际触发）。
 17. **上坡交叉（产物比反应物高）时，NAST/SPINKS 的正向计算把隧穿算到了没有产物态的能量上。**
     WC（和 ZN）在阈值以下处处非零；如果产物的最低能级（E + ZPE）高于反应物的，能量低于它的
     跃迁没有终态。NAST 手册 §3.1 要求这种情况用 `rev = .true.`（把高能态当反应物、一次算正反
@@ -666,12 +678,21 @@ MECP 不是这个水平的交叉点（⑥）。
 | NEVPT2 单点，DFT MECP（`run6_avas/`） | 15834.9（45.27） | 13491.0 | 256.9 | 1.17e-17 | 6.93e-18 | 1.78e-17 |
 | NEVPT2，NEVPT2 MECP（`run7_nevpt2_mecp/`） | 13521.4（38.66） | 13491.0 | 310.1 | 5.59e-15 | 1.93e-15 | 5.57e-15 |
 | DLPNO-CCSD(T0) 单点，DFT MECP（`run5_dlpno/`） | 14018.0（40.08） | 13983.0 | 256.9 | 7.10e-14 | 1.78e-14 | 7.77e-14 |
-| DLPNO-CCSD(T0)，DLPNO MECP（`run7_dlpno_mecp/`） | 运行中 | | | | | |
+| DLPNO-CCSD(T0)，DLPNO MECP（`run7_dlpno_mecp/`） | 13649.8（39.03） | 13988.3 | 265.0 | 5.49e-14 | 0 | 3.98e-14 |
 
 （都是 s⁻¹，参考态单重态，加了产物能级下限。）在 NEVPT2 下重新找 MECP 把阈值降了
 2314 cm⁻¹（6.6 kcal/mol）、速率升了 480 倍：DFT MECP 上 NEVPT2 的两个态相差 5557 cm⁻¹，
 取平均的 E_X 偏高很多。新的 MECP 离三重态极小点很近（三重态能量只高 430 cm⁻¹），阈值只比
 产物能级高 30 cm⁻¹。
+
+DLPNO-CCSD(T0)（`run7_dlpno_mecp/`，TightPNO，一张 A100，共 4588 s：MECP 三个点 3437 s，每个点
+两个 DLPNO 单点约 18 min；极小点上两个单点 1092 s）：DFT MECP 上两态只差 −666 cm⁻¹，三个点后
+−666 → −95 → 17 cm⁻¹，新点离 DFT MECP 只有 0.108 bohr；阈值降 368 cm⁻¹（1.05 kcal/mol），
+SOC 265.0 cm⁻¹，peaked，a² 1.84。但产物能级（13988 cm⁻¹）比新阈值高 338 cm⁻¹，速率由产物
+能级决定，所以 k_LZ(300 K) 反而从 7.10e-14 降到 5.49e-14（两次 DLPNO 运行的极小点能量差
+5 cm⁻¹，来自 PNO 的差异）；k_WC 被截断为零（报告里注明）。在各自的 MECP 上，NEVPT2 和 DLPNO
+的阈值只差 128 cm⁻¹（13521 对 13650），而在 DFT MECP 上取平均时差 1817 cm⁻¹（15835 对 14018）；
+两个方法的绝热能隙仍差 497 cm⁻¹（14670 对 15168），速率差 10 倍。
 
 **⑦ Zhu–Nakamura（`zhu_nakamura.py`）。** 流程从 MECP 的 |Δg|、ḡ 建一维线性模型（两个
 透热态 f_a·x、f_b·x 加常数耦合 H_SO，即 NAST 的 LZ/WC 公式背后的模型），按 sloped（g₁·g₂ > 0）
@@ -694,7 +715,9 @@ MECP 不是这个水平的交叉点（⑥）。
 稍下方只有精确值的 0.38–0.57，CH₂ 的 HF 交叉（a² 1.3×10⁶）上只有 0.013–0.67。所以报告按
 a² 给建议：sloped 且 a² > 10 用 k_WC，a² < 1（强耦合）用 k_ZN，其余（包括 peaked）用 k_ZN；
 peaked 的公式在弱耦合下与 WC 一致（逐点 4–12 %，k(T) 0.6 %）。NAST 的 peaked ZN 在我们的三个测试
-（SOC 5、50、200 cm⁻¹）上每个格点都返回 NaN，所以 peaked 只能与 MESMER 的公式、WC 对照。
+（SOC 5、50、200 cm⁻¹）上原样每个格点都是 NaN（找 R_t 的极值搜索有错，§0.2 第 14 条）；把它
+改正后，SOC 5 的例子 E < E_b 的格点与 `nast=True` 差 ≤ 2.3e-7，E > E_b 仍是 NaN。所以 peaked 在
+E > E_b 只能与 MESMER 的公式、WC 对照。
 Mn(CO)₅Br 是 peaked、a² 1.6–1.8、SOC 257–310 cm⁻¹。产物能级在阈值附近或以上时（DFT MECP，
 NEVPT2 MECP）没有隧穿区，k_ZN 与 k_LZ 差 < 1 %；NEVPT2 单点那一行产物能级比阈值低 2344 cm⁻¹，
 k_ZN 比 k_LZ 高 52 %（隧穿）。WC 的 P 在阈值以上不远就超过 1（被截断），所以 k_WC 偏低或为零。

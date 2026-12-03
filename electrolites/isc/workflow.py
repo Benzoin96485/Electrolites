@@ -1301,7 +1301,7 @@ class Workflow:
         ROHF/RHF at the MECP, or ('avas', nelecas, ncas) -- each state's
         CASSCF starting from fixed-count AVAS orbitals of its own ROHF/RHF;
         density-fitted when the method is; an S^2 penalty only if it lands
-        on another spin; ``refine_options`` casscf_conv_tol (1e-10),
+        on another spin or does not converge; ``refine_options`` casscf_conv_tol (1e-10),
         casscf_max_cycle (100)) and SC-NEVPT2
         (:mod:`electrolites.nevpt2_gpu` on a GPU method); ``'command'`` -- ``refine_command`` run once per
         point and state, ``{input}`` / ``{output}`` replaced by JSON paths
@@ -1550,14 +1550,20 @@ class Workflow:
             return mc, float(ss)
 
         # without the S^2 penalty first; the penalty only when the lowest
-        # root of this M_S = S sector has another spin
+        # root of this M_S = S sector has another spin, or when the CASSCF
+        # does not converge: near a crossing the M_S = 0 root of the low spin
+        # can flip between the two spins from one macro iteration to the next
+        # (CH2 at the MECP: unconverged in 100 iterations, then 5400 cm-1 off)
         penalty = False
         mc, ss = casscf(False)
-        if abs(ss - ss_want) > 1e-3:
-            self.log(f'refine: the {st.label} CASSCF({nelecas},{ncas}) reached <S^2> '
-                     f'{ss:.4f}; again with an S^2 penalty')
-            penalty = True
-            mc, ss = casscf(True)
+        if abs(ss - ss_want) > 1e-3 or not mc.converged:
+            why = (f'reached <S^2> {ss:.4f}' if abs(ss - ss_want) > 1e-3
+                   else f'did not converge in {mc.max_cycle_macro} macro iterations')
+            self.log(f'refine: the {st.label} CASSCF({nelecas},{ncas}) {why}; again with '
+                     'an S^2 penalty')
+            mc2, ss2 = casscf(True)
+            if mc2.converged or abs(ss - ss_want) > 1e-3:
+                mc, ss, penalty = mc2, ss2, True
         if not mc.converged:
             self.log(f'refine: WARNING the {st.label} CASSCF({nelecas},{ncas}) did not '
                      f'converge in {mc.max_cycle_macro} macro iterations (conv_tol '
