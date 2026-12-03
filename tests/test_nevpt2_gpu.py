@@ -72,5 +72,25 @@ for kind, n in (('CASCI', 6), ('CASCI', 10), ('CASSCF', 6)):
     report(f'GPU DF {kind}({n},{n}) == PySCF DF NEVPT2', abs(eg - ec) < 1e-9,
            f'{abs(eg - ec):.1e}')
 
+# the exact-integral GPU CASSCF carries a GPUDF for its j_pc / k_pc only:
+# its NEVPT2 must use exact integrals too (it took the fitted ones, 1e-4 Eh
+# off, before nevpt2_gpu looked at the CASSCF's class)
+print('exact-integral GPU CASSCF, open shell')
+ch2 = gto.M(atom='C 0 0 0.105; H 0 0.99 -0.315; H 0 -0.99 -0.315', unit='Angstrom',
+            basis='def2-svp', spin=2, verbose=0)
+mfo = scf.ROHF(ch2).run(conv_tol=1e-12)
+mc = CASSCF(mfo, 2, (2, 0), density_fit=False)
+mc.conv_tol = 1e-11
+mc.kernel()
+eg = NEVPT(mc).kernel()
+cm = mcscf.CASSCF(mfo.to_cpu(), 2, (2, 0))
+cm.conv_tol = 1e-11
+cm.kernel(cp.asnumpy(mc.mo_coeff))
+ec = mrpt.NEVPT(cm).kernel()
+# ORCA 6.1.1 SC-NEVPT2 NoRI NoFrozenCore, CASSCF(2,2) triplet: -38.98823804271
+report('GPU exact CASSCF(2,2) triplet == PySCF exact NEVPT2',
+       abs(eg - ec) < 1e-9 and abs(mc.e_tot + eg + 38.98823804271) < 2e-8,
+       f'{abs(eg - ec):.1e}; E - ORCA {mc.e_tot + eg + 38.98823804271:+.1e}')
+
 print('FAILED: ' + ', '.join(fails) if fails else 'all passed')
 sys.exit(1 if fails else 0)

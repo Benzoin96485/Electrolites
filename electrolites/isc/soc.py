@@ -358,6 +358,50 @@ def casci_spin_state(mf, ncas, nelecas, spin, ncore=None, mo_coeff=None,
                 for r, (c, e) in enumerate(zip(cis, es))]
 
 
+def sa_casscf(mf, ncas, nelecas, spins, weights=None, ncore=None, mo_coeff=None,
+              backend='cpu', density_fit=None, conv_tol=1e-10,
+              conv_tol_grad=1e-6, max_cycle=200):
+    """State-averaged CASSCF over one state of each spin in ``spins``
+    (equal ``weights`` by default), as ORCA's ``%casscf mult ...; nroots
+    1,...`` -- the orbitals ORCA's CASSCF+SOC uses once it is iterated to
+    convergence.  Each spin has its own FCI solver pinned to S by
+    ``fix_spin_`` (PySCF ``state_average_mix_``).  ``backend``: ``'cpu'``
+    PySCF's CASSCF (exact integrals, or DF if ``mf`` is), ``'gpu'``
+    :func:`electrolites.casscf_gpu.CASSCF`.
+
+    Returns (mo_coeff, ncore, e_states, converged); a CASCI on these
+    orbitals (:func:`casci_spin_state`) gives back the SA-CASSCF states."""
+    from pyscf import fci, mcscf
+    n = sum(nelecas) if isinstance(nelecas, (tuple, list)) else int(nelecas)
+    spins = [float(s) for s in spins]
+    weights = ([1.0 / len(spins)] * len(spins) if weights is None
+               else [float(w) for w in weights])
+    if backend == 'gpu':
+        from electrolites import casscf_gpu, fci_gpu
+        mc = casscf_gpu.CASSCF(mf, ncas, n, ncore=ncore, density_fit=density_fit)
+        new = lambda: fci_gpu.FCISolver(mc.mol)
+    elif backend == 'cpu':
+        mc = mcscf.CASSCF(mf, ncas, n, ncore=ncore)
+        new = lambda: fci.direct_spin1.FCI(mf.mol)
+    else:
+        raise ValueError(f'backend {backend!r}: use cpu or gpu')
+    solvers = []
+    for s in spins:
+        f = new()
+        f.spin = int(round(2 * s))
+        f.nroots = 1
+        # the CI keeps the solver's own tolerance: at 1e-12 the state-
+        # specific CASSCF of Mn(CO)5Br's triplet (AVAS CAS(8,6), workflow
+        # refine) oscillates and does not converge
+        solvers.append(fci.addons.fix_spin_(f, ss=s * (s + 1)))
+    mc = mcscf.addons.state_average_mix_(mc, solvers, weights)
+    mc.conv_tol, mc.conv_tol_grad, mc.max_cycle_macro = conv_tol, conv_tol_grad, max_cycle
+    mc.verbose = 0
+    mc.kernel(mo_coeff)
+    return (_host(mc.mo_coeff), mc.ncore, [float(e) for e in np.atleast_1d(_host(mc.e_states))],
+            bool(mc.converged))
+
+
 def natural_orbitals(dm, ovlp):
     """Natural orbitals of the spin-summed AO density ``dm`` (``dm`` or
     (dm_alpha, dm_beta)): C with C^T S C = 1 and C^T S P S C = diag(n),

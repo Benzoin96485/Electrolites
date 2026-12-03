@@ -1,13 +1,16 @@
-"""The grid-response Hessian's fused weight second derivative (B9).
+"""The grid-response Hessian's weight second derivative (B9, B9b) and the
+batched per-atom loop of its Fock derivative (B9c).
 
 ``electrolites/fastgridresp.py`` contracts the Becke weights' second
 derivative with its vector without storing it.  Checked against
 ``contract('ABdDg,g->ABdD', get_d2weight_dAdB(...), eps)`` on the same grid
 block for both partition schemes, with and without the Treutler radii
-adjustment, on a block that spans several atoms; then whole
-``grid_response=True`` Hessians (RKS B3LYP, UKS PBE, RKS wB97M-V for the VV10
-path) against ``FASTGRIDRESP_OFF=1`` run in the same process through the
-``*_orig`` functions.
+adjustment, on a block that spans several atoms -- the GEMM form (B9b) whole
+and in chunks, with every GEMM column or the screened ones, and the B9
+kernels; then whole ``grid_response=True`` Hessians (RKS B3LYP, UKS PBE, RKS
+wB97M-V for the VV10 path, RKS and UKS SVWN, UKS TPSS: every branch of the
+Fock derivative) against GPU4PySCF's functions (the ``*_orig``) in the same
+process.
 
     python tests/test_gridresp.py
 """
@@ -63,11 +66,35 @@ for scheme in ('stratmann', 'becke'):
             got = fastgridresp.d2w_contract(smol, g, (g0, g1), eps)
             check(f'{scheme} adjust={adjust is not None} [{g0}:{g1}]',
                   got, ref, 1e-12)
+            # the GEMM form in 700-point chunks, and the PR-B9 kernels
+            saved = fastgridresp.GEMM_CHUNK_BYTES
+            fastgridresp.GEMM_CHUNK_BYTES = 24 * mol.natm ** 2 * 700
+            try:
+                got = fastgridresp.d2w_contract(smol, g, (g0, g1), eps)
+            finally:
+                fastgridresp.GEMM_CHUNK_BYTES = saved
+            check('  ... in 700-point chunks', got, ref, 1e-12)
+            saved = fastgridresp.D2W_COLUMN_TOL
+            fastgridresp.D2W_COLUMN_TOL = 0.
+            try:
+                got = fastgridresp.d2w_contract(smol, g, (g0, g1), eps)
+            finally:
+                fastgridresp.D2W_COLUMN_TOL = saved
+            check('  ... every GEMM column (D2W_COLUMN_TOL=0)', got, ref, 1e-12)
+            fastgridresp._GEMM = False
+            try:
+                got = fastgridresp.d2w_contract(smol, g, (g0, g1), eps)
+            finally:
+                fastgridresp._GEMM = True
+            check('  ... B9 kernels (FASTGRIDRESP_GEMM=0)', got, ref, 1e-12)
 
 print('## whole grid-response Hessians, against the replaced functions')
 for tag, m, xc, spin in (('ethanol RKS B3LYP', ETHANOL, 'b3lyp', 0),
                          ('ethanol+ UKS PBE', ETHANOL, 'pbe', 1),
-                         ('ethanol RKS wB97M-V (VV10)', ETHANOL, 'wb97m-v', 0)):
+                         ('ethanol RKS wB97M-V (VV10)', ETHANOL, 'wb97m-v', 0),
+                         ('ethanol RKS SVWN (LDA)', ETHANOL, 'svwn', 0),
+                         ('ethanol+ UKS SVWN (LDA)', ETHANOL, 'svwn', 1),
+                         ('ethanol+ UKS TPSS (meta-GGA)', ETHANOL, 'tpss', 1)):
     mol = gto.M(atom=m, basis='def2-svp', charge=spin, spin=spin, verbose=0)
     mf = (dft.UKS if spin else dft.RKS)(mol, xc=xc)
     mf.conv_tol = 1e-10
@@ -78,7 +105,8 @@ for tag, m, xc, spin in (('ethanol RKS B3LYP', ETHANOL, 'b3lyp', 0),
     mods = (HU,) if spin else (HR,)
     saved = []
     for mod in mods:
-        for name in ('_get_exc_deriv2_grid_response', '_get_enlc_deriv2'):
+        for name in ('_get_exc_deriv2_grid_response', '_get_enlc_deriv2',
+                     '_get_vxc_deriv1_grid_response'):
             if hasattr(mod, name + '_orig'):
                 saved.append((mod, name, getattr(mod, name)))
                 setattr(mod, name, getattr(mod, name + '_orig'))

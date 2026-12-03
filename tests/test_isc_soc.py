@@ -9,7 +9,13 @@
   ``RI-SOMF(1X)``), its numbers pinned here: CH2 singlet/triplet and a C1
   H2CN doublet/quartet, every element to 2e-3 cm-1 (ORCA prints three
   decimals) after one overall sign;
-* the effective coupling is invariant to rotating the molecule.
+* the same after a converged state-averaged CASSCF over the two spins
+  (:func:`soc.sa_casscf`, ORCA's ``%casscf mult ..`` iterated to
+  convergence): averaged energy to 2e-9 Eh, every element to 2e-3 cm-1;
+* the effective coupling is invariant to rotating the molecule;
+* SO-ECP (a physical check): the 2P3/2 - 2P1/2 splitting of Br (all
+  electron, Breit-Pauli) and of Br and I with the CRENBL SO-ECP within
+  10 % of experiment, J = 3/2 lowest.
 
 The ORCA inputs are in `docs/SPIN_CROSSING_PLAN.md` §6.
 
@@ -93,6 +99,28 @@ for name, (xyz, spin2, ncas, nel, slo, shi) in systems.items():
         report(f'{name} {meth:5s} every element == ORCA', dev < 2e-3,
                f'max dev {dev:.4f}, eff {r.representations["effective"]:.3f}')
 
+# converged SA-CASSCF (ORCA: the same input without maxiter 1; ETol 1e-11,
+# GTol 1e-7): the averaged energy and the SOC between its states
+print('SA-CASSCF orbitals vs ORCA 6.1.1 (CASSCF mult low,high nroots 1,1, converged)')
+ORCA_SA = {
+    'ch2': (-38.909314661, {(0, 1): -6.760, (0, -1): -6.760}),
+    'h2cn': (-93.400244889, {(.5, 1.5): -0.171 - 1.562j, (.5, .5): -0.071j,
+                             (.5, -.5): -0.099 + 0.902j, (-.5, .5): -0.099 - 0.902j,
+                             (-.5, -.5): -0.071j, (-.5, -1.5): -0.171 + 1.562j}),
+}
+for name, (xyz, spin2, ncas, nel, slo, shi) in systems.items():
+    mo, ncore, es, conv = soc.sa_casscf(mfs[name], ncas, nel, (slo, shi))
+    r = soc.soc_between(mfs[name], ncas, nel, slo, shi, mo_coeff=mo, ncore=ncore)
+    e_ref, h_ref = ORCA_SA[name]
+    ref = np.zeros_like(r.matrix)
+    for (m, mp), v in h_ref.items():
+        ref[r.ms_low.index(m), r.ms_high.index(mp)] = v
+    dev = min(np.abs(sgn * r.matrix - ref).max() for sgn in (1, -1))
+    report(f'{name} SA-CASSCF: E_avg and every element == ORCA',
+           conv and abs(np.mean(es) - e_ref) < 2e-9 and dev < 2e-3,
+           f'dE {np.mean(es) - e_ref:.1e} Eh, max dev {dev:.4f} cm-1, '
+           f'eff {r.representations["effective"]:.3f}')
+
 # --- invariance -------------------------------------------------------------
 print('invariance')
 q, _ = np.linalg.qr(rng.normal(size=(3, 3)))
@@ -110,5 +138,46 @@ report('effective SOC invariant to rotation',
        abs(r0.representations['effective'] - r1.representations['effective']) < 1e-6,
        f'{r0.representations["effective"]:.6f} vs {r1.representations["effective"]:.6f}')
 
-print('FAILED: ' + ', '.join(fails) if fails else 'all passed')
+# --- SO-ECP: halogen 2P3/2 - 2P1/2 --------------------------------------------
+# a physical check, not an oracle: the SOMF matrix over the three 2P
+# components of p5 (SA-CASSCF(5,3) orbitals), diagonalised; experiment
+# (NIST) Br 3685, I 7603 cm-1.  All-electron Br is Breit-Pauli SOMF; with
+# CRENBL the ECP atom's one-electron term is the SO-ECP.  A wrong sign
+# would put the 2-fold J = 1/2 level lowest.
+print('SO-ECP: halogen 2P fine-structure splitting (cm-1)')
+from pyscf import mcscf  # noqa: E402
+
+
+def p5_splitting(atom, basis, ecp=None):
+    m = gto.M(atom=f'{atom} 0 0 0', basis=basis, ecp=ecp, spin=1, verbose=0)
+    mf_ = scf.ROHF(m).run(conv_tol=1e-11)
+    ncore = (m.nelectron - 5) // 2
+    mc = mcscf.CASSCF(mf_, 3, (3, 2)).state_average_([1 / 3.] * 3)
+    mc.conv_tol = 1e-10
+    mc.verbose = 0
+    mc.kernel()
+    _, sts = soc.casci_spin_state(mf_, 3, 5, 0.5, ncore=ncore, mo_coeff=mc.mo_coeff,
+                                  nroots=3)
+    act = mc.mo_coeff[:, ncore:ncore + 3]
+    za = np.einsum('kpq,pi,qj->kij', soc.somf_integrals(m, mc.make_rdm1()), act, act)
+    h = np.zeros((6, 6), complex)
+    for i in range(3):
+        h[2 * i:2 * i + 2, 2 * i:2 * i + 2] += (np.eye(2) * (sts[i].energy - sts[0].energy)
+                                                 * soc.HARTREE2CM)
+        for j in range(3):
+            h[2 * i:2 * i + 2, 2 * j:2 * j + 2] += soc.soc_matrix(sts[i], sts[j], za)
+    ev = np.linalg.eigvalsh(h)
+    return ev - ev[0], abs(h - h.conj().T).max(), bool(m.has_ecp())
+
+
+for atom, basis, ecp, expt in (('Br', 'def2-tzvp', None, 3685.), ('Br', 'crenbl', 'crenbl', 3685.),
+                               ('I', 'crenbl', 'crenbl', 7603.)):
+    ev, herm, has_ecp = p5_splitting(atom, basis, ecp)
+    d = ev[-1]
+    report(f'{atom} {basis}: 4 + 2 levels, J = 3/2 lowest, within 10 % of expt',
+           has_ecp == (ecp is not None) and herm < 1e-9 and np.abs(ev[:4]).max() < 1e-2
+           and abs(ev[4] - d) < 1e-2 and abs(d / expt - 1) < 0.1,
+           f'{d:.1f} (expt {expt:.0f})')
+
+print('FAILED: '+ ', '.join(fails) if fails else 'all passed')
 sys.exit(1 if fails else 0)

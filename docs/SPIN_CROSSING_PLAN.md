@@ -60,14 +60,16 @@ doi:10.1021/acs.jctc.6c01615。PDF 和 SI（Part S1、S2）在 `~/vibeqc/papers/
 |---|---|---|
 | `kinetics.py`（SI1） | LZ/WC 概率、转振态密度、N(E)、k(E)、k(T)、三种 SOC 表示 | `vib='nast', parity='nast'` 与 NAST（全精度输出编译）逐项一致：ρ、P、k(E)、k(T) 最大相对差 1e-11（WC 的 Airy 实现差异），k(T) 3e-14；SPINKS Mn 例子同样。闭式检验：直接计数 = 穷举，Laplace 变换 = 谐振子配分函数，ρ_rot 积分 = 经典 Q_rot，LZ/WC = 物理形式，P≡1 时 = TST |
 | `seam.py`（SI1） | Lagrange 有效 Hessian、反应坐标约化质量、|Δg|、ḡ、横向频率、主转动惯量 | H_eff = 交叉缝上 E₁ 的曲率（二次模型面 + Richardson，1e-13）；用 SPINKS 的权重、常数 5140.48 和质量表，Mn 例子 76 个横向频率差 4e-8（= NAST 输入的打印位数），μ、|Δg|、ḡ 差 1e-15 |
-| `soc.py`（SI3） | SOMF 算符（exact / RI-SOMF(1X) / 1e）；CASCI 态间 M_S 分辨复矩阵 | 与 ORCA 6.1.1（先 ROHF，再 MORead + CASSCF maxiter 1）比较：CH₂ S/T、C1 H₂CO S/T、C1 H₂CN D/Q、C₂H₄ T/五重态，三种算符，每个复矩阵元差 ≤ 1e-3 cm⁻¹（ORCA 只打印三位小数），相位只差一个整体符号 |
+| `soc.py`（SI3） | SOMF 算符（exact / RI-SOMF(1X) / 1e）；CASCI 态间 M_S 分辨复矩阵；CASCI 走 `casscf_gpu` + `fci_gpu`；活性空间：ROHF SOMO、UHF 自然轨道（UNO）、AVAS（金属 d 壳层）或手给；`sa_casscf`：两个自旋各一个态的 SA-CASSCF 轨道（SI8 ②）；4d/5d 的 SO-ECP | 与 ORCA 6.1.1（先 ROHF，再 MORead + CASSCF maxiter 1）比较：CH₂ S/T、C1 H₂CO S/T、C1 H₂CN D/Q、C₂H₄ T/五重态，三种算符，每个复矩阵元差 ≤ 1e-3 cm⁻¹（ORCA 只打印三位小数），相位只差一个整体符号；**收敛的 SA-CASSCF**（ORCA 同一输入去掉 maxiter 1）：CH₂、H₂CN 平均能量差 ≤ 8e-10 Eh，每个矩阵元差 ≤ 4e-4 cm⁻¹；SO-ECP（物理检验）：Br、I 的 ²P 分裂在实验值 10 % 以内，J = 3/2 在下 |
+| `somf_gpu.py`（SI7） | exact SOMF 的 J/K（`int2e_p1vxp1`）作一次 GPU4PySCF J/K：原基组加一组笛卡尔导数基（同指数的 l−1、l+1 壳层） | 与 libcint 相对差 1e-13；rubredoxin 位点（389 AO）63 s → 16 s；200 AO 起默认上 GPU |
 | `mecp.py`（SI2） | n−1 MECP：gap 方向 Newton + 切空间 BFGS（SQP 形式的 Harvey 梯度），PySCF/GPU4PySCF scanner | CH₂ RHF/UHF def2-SVP：9 步收敛到 gap 1e-12；C–H、∠HCH 与 ORCA `SurfCrossOpt TightOpt` 差 2e-5 Å、0.004°；GPU4PySCF 与 CPU 差 4e-8 bohr |
 | `nast_io.py`、`orca_io.py` | NAST 输入/输出表，ORCA `.hess`、`.engrad`、SOC 表 | 上述测试里用到 |
 | `electronic.py`（SI4） | 方法/态的描述（ORCA B3LYP = `b3lyp5`，D3 = `d3bj`，def2 ECP 只给 Z > 36）；稳健 SCF（DIIS → level shift 0.5 → Newton，内部不稳定自动重启，RHF→UHF 外部不稳定只记录）；ORCA `TightOpt` 判据的 geomeTRIC 优化；带格点响应的解析 Hessian（§0.2 第 7 条）；点群和对称数；Kabsch 对齐 | CH₂ HF/def2-SVP 两个极小点与 ORCA 6.1.1 `TightOpt Freq`：E 差 6e-11 Eh，频率差 ≤ 0.05 cm⁻¹；Mn(CO)₅Br 单重态极小点与 SPINKS 的 ORCA 5.0.4：几何 RMSD 0.0014 Å，78 个频率最大差 0.9 cm⁻¹，ZPE 差 4 cm⁻¹ |
 | `workflow.py`（SI5、SI6） | 整条链：两态极小点（虚频沿模式走开再优化）→ 插值扫描 → MECP（可加多个初猜取最低；交叉缝上的鞍点沿虚频模式走开再优化）→ MECP 上两态解析 g/H 与交叉缝分析 → ROHF + CAS SOC → k(T)。每步按输入指纹断点续算，MECP 步内也可续算；`report.txt`、`results.json`、SPINKS 式的两份 NAST 输入；`python -m electrolites.isc.workflow input.json workdir [--plots]` | CH₂：MECP 与 ORCA `SurfCrossOpt` 差 5e-5 Å / 0.003°，MECP 横向频率与 `SurfCrossNumFreq` 差 0.56 cm⁻¹，μ、\|Δg\|、ḡ 相对差 ≤ 6e-7；导出的 NAST 输入交给 NAST 跑出的 k(T) 与我们 NAST 约定的 k(T) 差 4e-14；重跑不做任何 SCF；改温度只重算动力学；MECP 从断点续算。Mn(CO)₅Br 见 §4.2 |
 | `plots.py`（SI6，可选） | 每个面板一个 PNG：插值扫描、MECP 收敛（能隙、能量各一张）、P(E)、Arrhenius 图 | CH₂ 测试里生成 |
+| SI8 扩展（`kinetics.py`、`workflow.py`、`refine_dlpno.py`） | **磁场**：Zeeman 分裂的交叉（每个反应物分量走自己的交叉，按 Zeeman 布居平均；单通过 = NAST 2.0 的 LZM，双通过默认）；**同位素/KIE**：`Workflow.isotopologue` 用存下的 Hessian 换质量，重算频率、转动惯量、交叉缝分析和点群，不做电子结构；**单点修正**（`refine` 步）：`'nevpt2'`（各态自己的 CASSCF + SC-NEVPT2，活性空间 SOMO / AVAS / 手给）或 `'command'`（JSON 进出的任意程序，如 `refine_dlpno.py` 调 `dlpno-gpu` 分支的 DLPNO-CCSD(T0)），E_X 取两态在 DFT MECP 上的平均；CASSCF 不收敛或 MECP 上两态差超过 1000 cm⁻¹ 时在日志和报告里警告 | B = 0 双通过 = 有效耦合的 LZ（7.8e-15）；NAST LZM：B = 0 差 2.8e-15，B = 200 T 在模拟 NAST 第三个交叉的偏移后差 7.6e-15（第 12 条）；自身质量 KIE = 1（4e-16）；CD₂ 频率满足 Teller–Redlich 乘积规则（1e-8）；NEVPT2 与 ORCA 6.1.1 SC-NEVPT2（NoRI，不冻芯）差 3e-9 Eh（三重态）、1.4e-6（单重态）；AVAS 活性空间的 NEVPT2 与手算（AVAS + CASSCF + NEVPT2）差 2.5e-9 Eh；命令协议重算流程自己的 SCF 时能量差 5e-13、速率差 1e-9 |
 
-测试：`tests/test_isc_{kinetics,seam,soc,mecp,workflow}.py`。设 `NAST_EXE`（全精度 NAST）和
+测试：`tests/test_isc_{kinetics,seam,soc,mecp,workflow,gpu}.py`。设 `NAST_EXE`（全精度 NAST）和
 `SPINKS_EXAMPLES`（SPINKS 的 `examples/`）时另跑 NAST 对照和 SPINKS 例子对照；
 GPU 部分需要 `module load cudatoolkit/12.9`。
 
@@ -142,8 +144,13 @@ GPU 部分需要 `module load cudatoolkit/12.9`。
    现在 `electronic.hessian(grid_response=True, sum_rule=False)` 是默认，
    `Spec.hessian_grid_response`（默认 `True`）和 `Spec.hessian_sum_rule`（默认
    `False`，旧修正）可改；改了这两项，极小点、MECP（跟踪鞍点时）和交叉点三步的指纹会变，
-   需要重算。**仓库其它用 GPU4PySCF DFT Hessian 的地方（频率、IR/Raman 等）仍是
-   GPU4PySCF 默认的不带格点响应**，在那里是否默认打开，需要另外决定。
+   需要重算。**2026-12-02 起整个仓库默认打开**（用户决定）：`patch_all()` 里的
+   `gridresp_on` 让 GPU4PySCF 的 RKS/UKS Hessian 对象（DF、溶剂、QM/MM 继承）以
+   `grid_response = True` 开始，`ELECTROLITES_GRID_RESPONSE=0` 恢复原默认
+   （`docs/README_gridresp_on.md`）。为此把它的开销又压了一轮（`fastgridresp` 的 B9b：
+   Becke 权重二阶导里对 cell 的求和改成一次 GEMM；B9c：Fock 导数的逐原子循环改成批量
+   GEMM，批内中间量放在一块复用的工作区里）：整个 Hessian 带格点响应相对不带，penicillin V
+   ×1.84 → ×1.30，Cu 大环 UKS ×1.57 → ×1.25，taxol ×1.27 → ×1.08。
 8. **SPINKS 的 Mn(CO)₅Br 例子里，三重态"极小点"和 MECP 都是鞍点。** ORCA 自己的
    三重态 Hessian 有 −145.8 cm⁻¹ 虚频；MECP 处有效 Hessian 有一个横向虚频（ORCA
    −83.7 cm⁻¹，我们在同一几何上 −103），SPINKS 把它丢掉了。我们的流程沿虚频模式走开后：
@@ -160,6 +167,25 @@ GPU 部分需要 `module load cudatoolkit/12.9`。
     用 `xyz_high` 给高自旋态单独的起点，用 `mecp_guesses` 加 MECP 初猜（取最低的那个），
     以及在交叉点低于某个极小点时报警告，因为那说明这个"极小点"不是最低的。SPINKS 有
     同样的局限：它的 ORCA 优化一直保持对称，最后停在鞍点上。
+11. **SPINKS 的 SOMO-CAS 漏掉了 rubredoxin(0) T/Q 交叉的主要耦合。** 中性 Fe(SCH₃)₄
+    形式上是 Fe(IV)，d⁴：五重态 ROHF 的 4 个 SOMO 是 4 个 Fe 3d，第 5 个 d 轨道与硫孤对
+    强烈混合（五重态 UHF 自然轨道里有一对占据 1.27 / 0.73），不在 CAS(4,4) 里。CAS(4,4)
+    在我们的 ROHF 上给 15.07 cm⁻¹，在 ORCA 6.1.1 同一几何上收敛到的另一个 ROHF 解上给
+    12.44；SPINKS 在模型势初猜轨道上是 202.6（§0.2 第 3 条）。把整个 d 壳层连同这对 Fe–S
+    轨道放进活性空间后，结果都在 420–675 cm⁻¹：UNO CAS(6,6) 670.0（ORCA 两步作业
+    669.1），在 SA-CASSCF 轨道上 673.6（梯度未收敛到 1e-6）；AVAS（Fe 3d）CAS(6,6) 在 ROHF 轨道上 423.6，在
+    SA-CASSCF 轨道上 629.0（两个 SA-CASSCF 解的平均能量差 0.7 mEh）。k_LZ(300 K) 从
+    3.9e5（SOMO）变为 7.3e7 s⁻¹；H_eff 在几百 cm⁻¹ 时 LZ 概率已接近饱和，所以 423.6 与
+    673.6 的速率只差 7 %。Fe(III)（1−，d⁵）的 SOMO 就是整个 d 壳层，Fe(II)（2−，d⁶）的
+    CAS(4,4) 只缺一个双占 d 轨道：这两种情况 SOMO-CAS 与 AVAS SA-CASSCF 只差 1 % 和
+    13 %（§4.4）。过渡金属的 SOC 应当用 `soc_active='avas'` 或 `'uno'`，最好再加
+    `soc_orbitals='sa-casscf'`。
+12. **NAST 2.0 的磁场 LZM（`sp = .true.`）第三个交叉读错了态密度的位置。** `rate.f90`
+    里，单重态 → 三重态 M' = +1 的交叉（在 E_X + gμ_B B/2）用 `dosX(i−j+1+binX3)`，即以
+    binX 为原点的 ρ_X 加上 binX3 的偏移：横向态密度整体高了 binX3 − binX 个格点。B = 0
+    时偏移为零，我们与 NAST 差 2.8e-15；B = 200 T 时差 9.7 %，在我们这边模拟这个偏移后差
+    7.6e-15（`tests/test_isc_kinetics.py` 的 `compare_lzm`）。我们的实现
+    （`kinetics.zeeman_rates`）每个交叉都以自己的阈值为原点。
 
 ---
 
@@ -336,13 +362,13 @@ NAST 手册给出的公式如下 `[V]`；实现时发现的偏差见 §0.2，本
 |---|---|---|
 | SI0 | 大部分由现成数据代替 | SPINKS 仓库的 11 个例子带完整 ORCA 5.0.4 输出（极小点、MECP、Engrad、SurfCrossNumFreq、SOC），直接作 SI1/SI5 的 oracle；NAST 从源码编译（gfortran + LAPACK，MKL 的 `vdtgamma` 用 Fortran `gamma` 代替，只有 Zhu–Nakamura 用到），另编一份把输出格式改成 `es24.15`/`ES30.16` 的全精度版本。SOC 和 MECP 用 ORCA 6.1.1 在小分子上自建 oracle（§6）。过渡金属上的两步 SOC oracle（ROHF → MORead CASCI）已在 Mn(CO)₅Br 和 Ni 例子的 MECP 上跑过（§4.2、§4.3） |
 | SI1 | **完成** | `kinetics.py`、`seam.py`，§0.1 |
-| SI2 | **完成** | `mecp.py`；过渡金属上的验证：从 ORCA 的 Mn(CO)₅Br MECP 出发 5 步收敛，离 ORCA 几何 0.0017 Å；Ni 例子 MECP 与 ORCA 的几何 RMSD 0.08 Å，能量差 0.2 mEh（与极小点上的方法差一致）。断点续算在 `workflow.py` 里。还缺：两态分卡并行、`features.register` 的 inverse check |
-| SI3 | **核心完成** | `soc.py`；Mn(CO)₅Br（S/T）和 Ni（D/Q）的 ORCA 两步对照已过（§4.2、§4.3）。还缺：CASCI 改走 `casscf_gpu`、UNO 选活性空间 |
+| SI2 | **完成** | `mecp.py`；过渡金属上的验证：从 ORCA 的 Mn(CO)₅Br MECP 出发 5 步收敛，离 ORCA 几何 0.0017 Å；Ni 例子 MECP 与 ORCA 的几何 RMSD 0.08 Å，能量差 0.2 mEh（与极小点上的方法差一致）。断点续算在 `workflow.py` 里。两态分卡并行（`mecp_parallel`，高自旋态在第二张卡的子进程里）：rubredoxin T/Q 的 MECP 循环 196 s → 101 s，路径和能量不变。还缺：`features.register` 的 inverse check |
+| SI3 | **完成** | `soc.py`；Mn(CO)₅Br（S/T）和 Ni（D/Q）的 ORCA 两步对照已过（§4.2、§4.3）；CASCI 走 `casscf_gpu`（`soc_device`）；活性空间 SOMO / UNO（`soc_active='uno'`，ORCA 两步 UNO 作业对照 670.0 对 669.1 cm⁻¹）/ AVAS（`'avas'`）；SA-CASSCF 轨道见 SI8 |
 | SI4 | **完成** | `electronic.py` 加 `workflow.py` 的两个极小点步骤；验收见 §0.1 和 §4.2（单重态频率与 ORCA 差 ≤ 1.0 cm⁻¹，ZPE 差 0.01 kcal/mol）。DFT Hessian 默认带格点响应（§0.2 第 7 条） |
 | SI5 | **完成** | `workflow.crossing_analysis`：在 SPINKS 的 ORCA MECP 几何上，μ 差 0.01 %，\|Δg\| 差 0.3 %，ḡ 差 0.8 %，λ 差 0.1 %，28 个横向频率平均差 2.9 cm⁻¹、最大 10 cm⁻¹（换 5 级格点结果不变，所以不是格点问题；剩下的差应来自 RIJCOSX 对 DF，以及 ORCA 数值 Hessian 的步长误差），Hessian 矩阵元差 ≤ 0.007 |
-| SI6 | **完成** | `workflow.py`、`plots.py`；Mn(CO)₅Br（S/T，闭壳层对开壳层）和 Ni（D/Q，两个开壳层，半整数自旋）端到端结果见 §4.2、§4.3。Fe/rubredoxin 例子尚未跑 |
-| SI7 | 未开始 | 先在 Mn 例子上 profile exact SOMF |
-| SI8 | 未开始 | 用户已确认要做 |
+| SI6 | **完成** | `workflow.py`、`plots.py`；Mn(CO)₅Br（S/T，闭壳层对开壳层）和 Ni（D/Q，两个开壳层，半整数自旋）端到端结果见 §4.2、§4.3；Fe/rubredoxin 六个例子见 §4.4 |
+| SI7 | **完成** | profile：rubredoxin 位点上 exact SOMF 的两电子 J/K 占 SOC 步的大头；`somf_gpu.py` 把它做成一次 GPU4PySCF J/K（63 s → 16 s，与 libcint 差 1e-13），CASCI 也上 GPU |
+| SI8 | **完成** | ① DLPNO-CCSD(T0) 单点修正（`refine='command'` + `refine_dlpno.py`，代码留在 `dlpno-gpu` 分支，不合并）；② NEVPT2 态能（`refine='nevpt2'`）、SA-CASSCF 轨道（`soc_orbitals='sa-casscf'`）、AVAS 活性空间；③ 4d/5d SO-ECP（卤素原子 ²P 分裂的物理检验）；④ KIE（`Workflow.isotopologue`，WC 含 Airy 隧穿）和磁场（Zeeman LZ，NAST 2.0）。结果见 §4.5：Mn(CO)₅Br 上 NEVPT2 修正的 CASSCF 不收敛，还不能用；DLPNO 修正可用，但 DFT 几何上的单点修正只在高水平下 MECP 两态仍接近时有意义。ZN 隧穿需要沿反应坐标的一维扫描，留作以后 |
 
 ### 4.2 Mn(CO)₅Br 端到端（B3LYP-D3BJ/def2-TZVP，DF，3 级格点，一张 A100）
 
@@ -418,7 +444,138 @@ NAST 手册给出的公式如下 `[V]`；实现时发现的偏差见 §0.2，本
   高自旋 ROHF 的 SOMO 上做 CAS(3,3)，SOC_eff 就是 7 cm⁻¹。340 cm⁻¹ 来自没有做 SCF 的
   初猜轨道。物理上，CAS(3,3) 里能量最低的二重态主要是三个 SOMO 自旋耦合出的二重态，与
   四重态之间的一阶 SOC 本来就小；而 UKS 二重态在 MECP 处 ⟨S²⟩ = 1.66，说明 CAS(3,3) 未必
-  描述得了那个二重态。这正是 SI8 第 ② 项（更大的 CAS、SA-CASSCF 轨道）要处理的问题。
+  描述得了那个二重态。这正是 SI8 第 ② 项（更大的 CAS、SA-CASSCF 轨道）要处理的问题，
+  结果见 §4.5：SA-CASSCF 轨道上 CAS(3,3) 给 11.7 cm⁻¹（UHF 自然轨道的活性占据都是
+  1.00，与 SOMO 是同一个空间），AVAS（Ni 3d）CAS(7,5) 给 134–194 cm⁻¹（这个 SA-CASSCF
+  200 步内不收敛，两次运行停在不同的点上）。
+
+### 4.4 Fe/rubredoxin 位点（Fe(SCH₃)₄，SPINKS 的六个例子，PBE/def2-TZVP，DF，无色散，3 级格点）
+
+`$PSCRATCH/spin_crossing/wf_dev/rubredoxin/`（输入由 `mk_inputs.py` 生成，SPINKS 的数据只
+在 `$PSCRATCH` 里读）。每个例子的两个极小点各从 SPINKS 的 ORCA 极小点出发；整条链（两个
+极小点、扫描、MECP、三个格点响应 Hessian、SOC、动力学）在一张 A100 上 6–13 min（0 T/Q
+510 s，0 S/Q 360 s，−1 Q/六重态 781 s，−2 S/Q 658 s，−2 T/Q 659 s）；MECP 两态分卡并行时
+0 T/Q 的 MECP 循环 242 s → 147 s。SPINKS 一行是它仓库里的 ORCA 5.0.4 + NAST 输出
+（RI-J）。E_b 是 MECP 相对参考态极小点的电子能垒，阈值含 ZPE，都以 cm⁻¹ 计；H_eff 是
+有效 SOC（cm⁻¹，我们这边默认 SOMO CAS、ROHF 轨道，与 SPINKS 的做法相同）；速率 300 K、
+s⁻¹，直接计数 DOS（括号里是 NAST 约定，§0.2 第 1、6 条）。
+
+| 例子（Fe 形式价态） | | E_b | 阈值 | \|Δg\| | ḡ | μ / amu | H_eff | k_LZ | k_WC |
+|---|---|---|---|---|---|---|---|---|---|
+| 0，T/Q（Fe(IV)，d⁴），参考态三重态 | SPINKS | 2724.1 | 2485.9 | 0.03429 | 0.01435 | 3.677 | 202.6 | 2.14e7 | 5.35e7 |
+| | 我们 | 2750.6 | 2420.4 | 0.03440 | 0.01477 | 3.638 | 15.07 | 3.88e5（3.21e5） | 5.70e5（4.72e5） |
+| 0，S/Q，参考态单重态 | SPINKS | 1390.8 | 1179.4 | 0.04676 | 0.02170 | 5.914 | 0（ΔS = 2） | 0 | 0 |
+| | 我们 | 1592.1 | 1247.5 | 0.04718 | 0.02342 | 6.007 | 0 | 0 | 0 |
+| −1，D/六重态（Fe(III)，d⁵），参考态六重态 | SPINKS | 2519.1 | 2364.5 | 0.05994 | 0.02953 | 7.512 | 0（ΔS = 2） | 0 | 0 |
+| | 我们 | 2534.1 | 2361.8 | 0.05961 | 0.02932 | 7.465 | 0 | 0 | 0 |
+| −1，Q/六重态，参考态四重态 | SPINKS | 1876.0 | 1655.1 | 0.03411 | 0.01670 | 7.028 | 268.5 | 1.80e9 | 4.18e9 |
+| | 我们 | 1890.6 | 1539.2 | 0.03429 | 0.01670 | 6.804 | 812.7 | 3.16e10（4.80e9） | 1.66e11（2.52e10） |
+| −2，S/Q（Fe(II)，d⁶），参考态五重态 | SPINKS | 6874.5 | 6796.4 | 0.05831 | 0.02295 | 4.565 | 0（ΔS = 2） | 0 | 0 |
+| | 我们 | **10320.9** | **10078.2** | 0.07494 | 0.03258 | 4.960 | 0 | 0 | 0 |
+| −2，T/Q，参考态五重态 | SPINKS | 3750.2 | 3666.1 | 0.03866 | 0.01503 | 3.967 | 113.6 | 1.68e4 | 2.85e4 |
+| | 我们 | 3757.2 | 3543.2 | 0.03843 | 0.01531 | 3.921 | 396.6 | 6.74e3（1.55e5） | 1.69e4（3.89e5） |
+
+* **交叉缝几何与 SPINKS 一致的四个例子**（0 T/Q、−1 D/六重态、−1 Q/六重态、−2 T/Q）：
+  E_b 差 7–27 cm⁻¹，\|Δg\|、ḡ 差 ≤ 3 %，μ 差 ≤ 3 %。阈值差 2–116 cm⁻¹，来自 ZPE：
+  SPINKS 的横向 Hessian 在参考态为高自旋时权重放反（§0.2 第 2 条），−1 Q/六重态和
+  −2 T/Q 差得最多。0 S/Q 我们的 MECP 高 200 cm⁻¹，因为 SPINKS 那个点有 −576 cm⁻¹ 的横向
+  虚频（§0.2 第 5 条），我们收敛到的点横向无虚频。−2 S/Q 我们的交叉缝极小比 SPINKS 的高
+  3450 cm⁻¹，是另一个局部解（§0.2 第 10 条）；ΔS = 2，速率为零，没有继续追。
+* **速率差主要来自 SOC。** 三个 ΔS = 1 的例子，H_eff 与 SPINKS 差 3–13 倍，原因是
+  SPINKS 的 SOC 在模型势初猜轨道上（§0.2 第 3 条）；ΔS = 2 的三个例子 SOC 精确为零
+  （SOMF 是单电子算符，`soc` 不算积分直接返回零矩阵），SPINKS 同样输出零。0 S/Q 的报告
+  里以前有 5.2e-5 cm⁻¹，是在 ΔS = 2 直接置零之前算的；用存下的几何重算 SOC 步
+  （`zero_sq_redo/`）后为 0。
+* **活性空间（SI8 ②）。** 同一 MECP 上换活性空间和轨道（`soc_variant.py` 只重算 SOC 和
+  动力学）：
+
+| 例子 | SOMO CAS，ROHF | AVAS（Fe 3d），ROHF | AVAS，SA-CASSCF | UNO，ROHF / SA-CASSCF | ORCA 两步 | SPINKS |
+|---|---|---|---|---|---|---|
+| 0 T/Q：H_eff；k_LZ | CAS(4,4) 15.07；3.88e5 | CAS(6,6) 423.6；6.86e7 | 629.0；7.34e7 | CAS(6,6) 670.0 / 673.6；7.37e7 / 7.37e7 | SOMO 12.44（另一个 ROHF 解），UNO 669.1 | 202.6 |
+| −1 Q/六重态 | CAS(5,5) 812.7；3.16e10 | — | CAS(5,5) 805.8；3.16e10 | — | — | 268.5 |
+| −2 T/Q | CAS(4,4) 396.6；6.74e3 | — | CAS(6,5) 349.7；6.33e3 | — | — | 113.6 |
+
+  0 T/Q 的解释见 §0.2 第 11 条。SA-CASSCF 一步 GPU 上 35–110 s（rubredoxin 位点，389 AO）。
+
+### 4.5 SI8 结果
+
+**① / ② 单点修正（Mn(CO)₅Br，`run4_gr` 的几何、频率和 SOC，`refine_run.py`）。** 四个
+单点：两个极小点各自的态，MECP 上两个态。E_X 取 MECP 上两态的平均，ZPE 仍用 DFT 的。
+
+| 方法 | 绝热能隙（三重态 − 单重态）/ cm⁻¹ | DFT MECP 上两态之差 / cm⁻¹ | 电子能垒 / kcal/mol | k_LZ(300 K) / s⁻¹ | GPU 墙钟 |
+|---|---|---|---|---|---|
+| B3LYP-D3BJ/def2-TZVP（DFT） | 13390.5 | 0 | 38.39 | 1.87e-9 | — |
+| SC-NEVPT2，SOMO CAS(2,2)（每个态带 S² 罚函数的旧做法） | 27273.7 | −3399.2 | 82.81 | 8.2e-42 | 161 s |
+| SC-NEVPT2，AVAS（Mn 3d）CAS(8,6)，200 步 | 14000.0 | −9085.5 | 48.29 | 1.2e-16 | 671 s（CASSCF 四点都未收敛） |
+| DLPNO-CCSD(T0)，TightPNO | 15162.2 | −776.1 | 44.46 | 7.1e-14 | 2310 s（单重态每点约 4 min，三重态约 15 min） |
+
+* **DLPNO-CCSD(T0)**（`refine_dlpno.py`，TightPNO，ROHF 参考，冻芯，`DLPNO_OFFLOAD=1`）把
+  绝热能隙从 13391 提到 15162 cm⁻¹，能垒从 38.4 提到 44.5 kcal/mol，k_LZ(300 K) 从 1.9e-9
+  降到 7.1e-14 s⁻¹。DFT MECP 上两态差 776 cm⁻¹（三重态低），所以 E_X 取平均的误差在
+  ~1 kcal/mol 量级；三重态在 MECP 上与在自己的极小点上几乎同能（差 8e-7 Eh），说明这个
+  水平下交叉点离三重态极小点更近。
+* **NEVPT2 两行都不可靠，只作流程演示。** SOMO CAS(2,2)（旧做法）在单重态极小点上 CASSCF
+  50 步不收敛（其余三点收敛）。AVAS（Mn 3d，阈值 0.2）选出 CAS(8,6)，四个点在 200 步、收敛阈值
+  1e-8 下都不收敛，单重态极小点的 NEVPT2 能量随设置变 27 mEh（50 步 −4289.0783，200 步
+  −4289.0506 / −4289.0517）。原来每个态都加 S² 罚函数（`fix_spin_`），它让 CASSCF 振荡：
+  同一个三重态、同一组 AVAS 轨道，带罚函数 100 步不收敛、能量时升时降，不带罚函数 75 步
+  收敛；不带罚函数但 CI 收敛阈值用流程原来的 1e-12，同样 100 步不收敛
+  （`wf_dev/mnco5br/casscf_conv.py`）。流程现在先不带罚函数，落到别的自旋上才加（MECP 上
+  的单重态就是这样：不带罚函数时落到三重态），CI 用求解器默认的收敛阈值。这样三重态极小
+  点收敛了，其余三点仍不收敛；而且单重态极小点上三重态 ROHF 经内部不稳定重启落到另一个
+  解，AVAS 选出 CAS(8,7)，与其余点的 CAS(8,6) 不可比（`run5_nevpt2_avas4/`，绝热能隙
+  7774 cm⁻¹ 没有意义）。还缺：各点用同一个活性空间（同样的轨道数和电子数，最好从同一组
+  参考轨道投影过去），以及查清单重态 CASSCF 为什么不收敛。流程在日志和报告里对未收敛的
+  CASSCF 给警告。
+* **DFT 几何上的单点修正有它的限度。** NEVPT2 下 DFT MECP 上两态差 3400–9100 cm⁻¹：DFT 的
+  交叉缝在这个水平下根本不是交叉，E_X 取两态平均没有意义（MECP 上 |能隙| > 1000 cm⁻¹
+  时流程警告）。要可靠，需要在高水平下重新找 MECP；这一步没有做。
+
+* NEVPT2 的实现与 ORCA 6.1.1 的 SC-NEVPT2（NoRI，不冻芯）在 CH₂/def2-SVP 上差 3e-9 Eh
+  （三重态）和 1.4e-6 Eh（单重态）；GPU 上用精确积分的 CASSCF 时，`nevpt2_gpu` 以前误用
+  了 DF 的分支（差 1e-4 Eh），已改为只在 CASSCF 本身是 DF 时走 DF。CH₂ 流程测试里，
+  NEVPT2 把 HF 的绝热能隙 −10815 cm⁻¹ 改为 −5939，阈值 14715 → 11193 cm⁻¹。
+* DLPNO 代码留在 `dlpno-gpu` 分支（不合并），`refine_dlpno.py` 在那个 checkout 的独立进程里
+  跑；默认 (T0)，iterative (T1) 在这个分子上要的显存超过 80 GB。PNO 积分放不进显存时，
+  命令里加 `DLPNO_OFFLOAD=1`（Mn(CO)₅Br/def2-TZVP 的 Qma + Qab 已 21 GB）。
+
+**② SA-CASSCF 轨道与 AVAS（SOC）。** `soc_orbitals='sa-casscf'`：两个自旋各一个态、等权
+的 SA-CASSCF（每个自旋自己的 `fix_spin_` 求解器），CASCI 在这组轨道上重现 SA 的两个态。
+与 ORCA 6.1.1 收敛的 SA-CASSCF 比，CH₂ 平均能量差 3.1e-10 Eh、矩阵元差 ≤ 3.5e-4 cm⁻¹，
+H₂CN 7.6e-10 Eh、≤ 4.1e-4（CPU 和 GPU 都是）。过渡金属上：
+
+| 例子 | SOMO CAS，ROHF | SOMO CAS，SA-CASSCF | AVAS（金属 d），SA-CASSCF | SPINKS |
+|---|---|---|---|---|
+| Ni D/Q（§4.3）：H_eff；k_LZ(300 K) | CAS(3,3) 7.14；0.120 | 11.72；0.322 | CAS(7,5) 133.9–193.5；32–53（SA-CASSCF 未收敛） | 340.0 |
+| rubredoxin 0 T/Q | CAS(4,4) 15.07；3.88e5 | — | CAS(6,6) 629.0；7.34e7 | 202.6 |
+
+Ni 的 UHF 自然轨道活性占据都是 1.00，UNO 与 SOMO 是同一个空间（SA-CASSCF 后 11.72）。
+两例里，把整个 d 壳层放进活性空间都把 SOC 提高一到两个数量级。SA-CASSCF 不一定收敛：
+Ni 的 AVAS CAS(7,5) 和 rubredoxin 的 UNO CAS(6,6) 在 200 步内都没有收敛到梯度 1e-6
+（后者两次运行的能量一致到 1e-6、SOC 都是 673.56；前者两次停在不同的点，134 和 194），
+报告里会注明 NOT converged。CI 的收敛阈值从 1e-12 放回求解器默认值，ORCA 对照不变。
+
+**③ SO-ECP（4d/5d）。** ECP 原子上，SOMF 的单电子 Breit–Pauli 项换成 ECP 的自旋-轨道部分
+（`-ECPso`，PySCF 的 `ecpds*mdfso`、`crenbl` 等），双电子平均场仍是价电子密度的；只有标量
+ECP 的原子在 SCF 之前就拒绝。物理检验（`tests/test_isc_soc.py`）：卤素原子 p⁵ 的
+²P₃/₂–²P₁/₂ 分裂，三个 ²P 分量的 SA-CASSCF(5,3) 上对角化 SOMF 矩阵：Br 全电子
+Breit–Pauli 3396.6 cm⁻¹，Br CRENBL SO-ECP 3936.1，I CRENBL SO-ECP 7872.1；实验 3685 和
+7603。四重简并的 J = 3/2 在下，符号正确。
+
+**④ 同位素效应和磁场（`run4_gr`，参考态单重态，阈值 11895.7 cm⁻¹）。**
+
+* `Workflow.isotopologue(masses)` 不做电子结构：用存下的极小点和 MECP Hessian 换质量，
+  重算频率、转动惯量、交叉缝的 μ 和横向频率、点群和对称数，再算速率。自身质量：
+  KIE − 1 = 4e-16。C5（一个 CO 的碳）换 ¹³C：ZPE_R −44.7、ZPE_X −35.2 cm⁻¹，阈值
+  +9.59 cm⁻¹，μ 12.648 → 13.081 amu，点群不变（Cs / C1）；KIE_LZ 1.0371（300 K）→
+  1.0306（350 K），KIE_WC 1.0531 → 1.0475（WC 含 Airy 隧穿）。CH₂ 测试里 CD₂ 的频率满足
+  Teller–Redlich 乘积规则（1e-8）。Zhu–Nakamura 隧穿需要沿反应坐标的一维扫描，没有做。
+* 磁场（`field_tesla`，Zeeman 分裂的交叉，`kinetics.zeeman_rates`）：双通过（默认），
+  k_LZ(300 K) 0 T 1.865788e-9，1 T 1.865676e-9，10 T 1.927119e-9，100 T 2.230896e-9 s⁻¹；
+  B = 0 等于有效耦合的 LZ（7.8e-15）。单通过（`field_passage='single'`，NAST 2.0 的 LZM）
+  在 `run3/` 上与 NAST 比（NAST 带第 12 条的偏移）：10 T 1.5578e-12 对 1.5727e-12，100 T
+  1.7319e-12 对 1.8759e-12，1000 T 8.662e-12 对 9.007e-12；模拟那个偏移后与 NAST 差
+  7.6e-15（200 T，`tests/test_isc_kinetics.py`）。
 
 ## 5. 依赖图
 

@@ -469,3 +469,97 @@ def soc_representations(h_so, ms_low, ms_high, threshold=1e-10):
              if mag[i, j] > threshold]
     return {'effective': float(np.sqrt(np.sum(mag ** 2))),
             'intermediate': inter, 'channels': chans}
+
+
+# ---------------------------------------------------------------------------
+# a magnetic field: Zeeman-split crossings (SI8; NAST's LZM, Rooein &
+# Varganov, J. Chem. Phys. 161, 164306 (2024), eqs 9-15, for any S, S')
+# ---------------------------------------------------------------------------
+
+MU_B_CM1_T = 0.46686451877418       # Bohr magneton, cm-1 / T (NAST's)
+G_ELECTRON = 2.00231930436256
+
+
+def zeeman_crossings(channels, ms_reactant, field_t, g=G_ELECTRON,
+                     reactant='low'):
+    """{m_r: [(|H|, shift_cm1)]}: the crossings each reactant component m_r
+    meets in a field of ``field_t`` tesla along the quantisation axis.
+
+    ``channels``: [(M_low, M_high, |H| cm-1)] (``soc_representations``);
+    ``ms_reactant``: every M_S of the reactant state, coupled or not.  A
+    component M moves by g mu_B B M; with the two diabats' slopes taken
+    equal and opposite (the paper's eqs 10-12) the crossing of m_r with m_p
+    moves by g mu_B B (m_r + m_p)/2, which is g mu_B B (m_p - m_r)/2 above
+    the reactant component's own zero.  For a singlet reactant this is
+    E_X -/+ g mu_B B/2 for the triplet's -/+1 components, NAST's binX1 and
+    binX3."""
+    z = g * MU_B_CM1_T * float(field_t)
+    out = {float(m): [] for m in ms_reactant}
+    for m_lo, m_hi, h in channels:
+        m_r, m_p = (m_lo, m_hi) if reactant == 'low' else (m_hi, m_lo)
+        out.setdefault(float(m_r), []).append((float(h), 0.5 * z * (m_p - m_r)))
+    return out
+
+
+def zeeman_lz_probability(cr, crossings, nbins, estep=1.0, passage='double'):
+    """Landau-Zener probability per bin (index 0 unused) of leaving the
+    reactant component through independent crossings [(|H| cm-1, shift
+    cm-1)], each at the threshold plus its shift:
+
+        P(E) = 1 - prod_i p_i(E)^n,   p_i = exp(-2 pi H_i^2 / (hbar v_i |dg|)),
+        v_i = sqrt(2 (E - E_X - shift_i) / mu),
+
+    n = 1 (``passage='single'``: NAST's LZM, the paper's eq 14) or 2
+    (``'double'``, as :func:`lz_probability`).  p_i = 1 at and below its own
+    threshold bin, ceil(E_X + shift_i).  Without a field and with one
+    reactant component this is :func:`lz_probability` with the effective
+    coupling sqrt(sum_i H_i^2)."""
+    n = {'single': 1, 'double': 2}[passage]
+    mu = cr.redmass_amu * AMUTOAU
+    i = np.arange(1, nbins + 1)
+    stay = np.ones(nbins)
+    for h, shift in crossings:
+        if h == 0.0:
+            continue
+        thr = cr.threshold_cm1 + shift
+        on = i > math.ceil(thr / estep)
+        de = (i[on] * estep - thr) / AUTOCM
+        gam = PI * math.sqrt(2.0 * mu) * (h / AUTOCM) ** 2 / (cr.grad * np.sqrt(de))
+        stay[on] *= np.exp(-n * gam)
+    p = np.zeros(nbins + 1)
+    p[1:] = 1.0 - stay
+    return p
+
+
+def zeeman_weights(ms, field_t, temperature, g=G_ELECTRON):
+    """Boltzmann populations of the reactant's Zeeman components."""
+    e = g * MU_B_CM1_T * float(field_t) * np.asarray(ms, float) / AUTOCM
+    w = np.exp(-(e - e.min()) / (KB_HARTK * temperature))
+    return w / w.sum()
+
+
+def zeeman_rates(dens, cr, by_component, temperatures, field_t, sigma=1.0,
+                 g=G_ELECTRON, passage='double'):
+    """k(T) in a field: every reactant component through its own crossings
+    (:func:`zeeman_lz_probability`), then averaged over the components with
+    their Zeeman populations.  ``dens``: :class:`Densities`;
+    ``by_component``: :func:`zeeman_crossings`.  Returns
+    {'k': k(T), 'components': {m_r: k(T)}, 'k_e': {m_r: k(E)}}."""
+    temps = np.atleast_1d(np.asarray(temperatures, float))
+    nb, es = dens.nbins, dens.estep
+    comps, k_e = {}, {}
+    for m_r, crs in by_component.items():
+        p = zeeman_lz_probability(cr, crs, nb, es, passage)
+        live = [h for h, _ in crs if h != 0.0]
+        if not live:
+            comps[m_r] = np.zeros(temps.size)
+            k_e[m_r] = np.zeros(nb + 1)
+            continue
+        first = min(math.ceil((cr.threshold_cm1 + s) / es) for h, s in crs if h != 0.0)
+        nos = number_of_states(p, dens.dos_x, first, es, above_only=True)
+        comps[m_r] = canonical_rate(nos, dens.dos_r, temps, es, sigma)
+        k_e[m_r] = microcanonical_rate(nos, dens.dos_r, sigma)
+    ms = sorted(comps)
+    k = np.array([zeeman_weights(ms, field_t, t, g) @ np.array([comps[m][it] for m in ms])
+                  for it, t in enumerate(temps)])
+    return {'k': k, 'components': comps, 'k_e': k_e}

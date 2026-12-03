@@ -10,12 +10,18 @@ Closed forms, needing nothing but NumPy/SciPy:
   forms, 1 - exp(-2 gamma) and 4 pi^2 H^2 (...)^(2/3) Ai^2(...), and the
   weak-coupling truncation policies;
 * P = 1 gives transition-state theory, (kT/h)(Q_X/Q_R) exp(-E0/kT);
-* the SOC condensations (SPINKS eqs 1-3) and the NAST input round trip.
+* the SOC condensations (SPINKS eqs 1-3) and the NAST input round trip;
+* Zeeman-split crossings (SI8): at B = 0 the double-passage rate through
+  the separate crossings equals the LZ rate of the effective coupling; a
+  single passage is 1 - sqrt(1 - P_double); crossing shifts and Boltzmann
+  populations of the components.
 
 Against the NAST program, when ``NAST_EXE`` names a NAST executable built
 with full-precision output formats (`docs/SPIN_CROSSING_PLAN.md` §6):
 NAST-parity mode on a synthetic system, and -- with ``SPINKS_EXAMPLES``
-pointing at SPINKS' ``examples`` directory -- on fac-[Mn(bpy)(CO)3Br].
+pointing at SPINKS' ``examples`` directory -- on fac-[Mn(bpy)(CO)3Br];
+NAST's magnetic-field LZM (``sp = .true.``) at B = 0, and at B > 0 with
+NAST's offset on its third crossing emulated (see ``compare_lzm``).
 
     python tests/test_isc_kinetics.py
 """
@@ -174,6 +180,40 @@ report('effective / intermediate / channels',
        and abs(s['intermediate'][0.0] - math.sqrt(26)) < 1e-12
        and [c[:2] for c in s['channels']] == [(0.0, -1.0), (0.0, 1.0)])
 
+# --- magnetic field (SI8) ---------------------------------------------------
+print('Zeeman-split crossings')
+cz = K.Crossing((e0 + 0.4) / K.AUTOCM, 0.0, 0.04, 0.015, 10.0)
+dz = K.Densities(fr, fx, None, None, nb, cz.threshold_bin, options=opt)
+hs = (30.0, 5.0, 30.0)                      # singlet -> triplet M' = -1, 0, +1
+chans = [(0.0, -1.0, hs[0]), (0.0, 0.0, hs[1]), (0.0, 1.0, hs[2])]
+eff = math.sqrt(sum(h * h for h in hs))
+k_eff = dz.rates(K.Crossing(**{**cz.__dict__, 'soc_cm1': eff}), [300, 400]).kt_lz
+zr0 = K.zeeman_rates(dz, cz, K.zeeman_crossings(chans, [0.0], 0.0), [300, 400], 0.0)
+report('B = 0, double passage == LZ of the effective coupling',
+       rel(zr0['k'], k_eff) < 1e-12, f'{rel(zr0["k"], k_eff):.1e}')
+p_d = K.lz_probability(K.Crossing(**{**cz.__dict__, 'soc_cm1': 30.0}), nb)
+p_s = K.zeeman_lz_probability(cz, [(30.0, 0.0)], nb, passage='single')
+on = np.arange(nb + 1) > cz.threshold_bin
+report('single passage: 1 - sqrt(1 - P_double)',
+       rel(p_s[on], 1 - np.sqrt(1 - p_d[on])) < 1e-12)
+bz = 50.0
+z = K.G_ELECTRON * K.MU_B_CM1_T * bz
+by = K.zeeman_crossings(chans, [0.0], bz)
+report('crossings of M = 0 with M\' = -1, 0, +1 at -z/2, 0, +z/2',
+       np.allclose([s for _, s in by[0.0]], [-z / 2, 0.0, z / 2], rtol=0, atol=1e-12))
+w = K.zeeman_weights([-1.0, 0.0, 1.0], bz, 10.0)
+report('Zeeman populations: Boltzmann, normalised',
+       abs(w.sum() - 1) < 1e-15
+       and abs(w[0] / w[1] - math.exp(z / (K.KB_HARTK * 10.0 * K.AUTOCM))) < 1e-12)
+# triplet reactant: each component through its one crossing, then averaged
+trip = K.zeeman_crossings(chans, [-1.0, 0.0, 1.0], bz, reactant='high')
+zt = K.zeeman_rates(dz, cz, trip, [300.0], bz)
+wt = K.zeeman_weights([-1.0, 0.0, 1.0], bz, 300.0)
+report('triplet reactant: population-weighted components',
+       sorted(trip) == [-1.0, 0.0, 1.0]
+       and abs(zt['k'][0] - sum(wt[i] * zt['components'][m][0]
+                                for i, m in enumerate((-1.0, 0.0, 1.0)))) < 1e-12 * zt['k'][0])
+
 # --- NAST input -------------------------------------------------------------
 print('NAST input')
 tmp = tempfile.mkdtemp(prefix='isc_kin_')
@@ -226,11 +266,61 @@ def compare_with_nast(label, groups, workdir):
            f'worst {max(checks, key=checks.get)} {worst:.1e}')
 
 
+def compare_lzm(groups, bz, workdir, h_pm=30.0, h_0=5.0):
+    """NAST's LZM (sp = .true.; singlet reactant, triplet product) against
+    zeeman_rates single passage.  NAST's third crossing (E_X + g mu_B B/2)
+    reads the crossing-point density anchored at binX with binX3's offset
+    (rate.f90, dosX(i-j+1+binX3)): it sits binX3 - binX bins too high.  At
+    B = 0 that offset is zero; at B > 0 it is emulated here and the plain
+    result reported beside it."""
+    g = {'keys': dict(groups['keys'], sp=True), 'inputdata': groups['inputdata'],
+         'probability': groups['probability'],
+         'split': {'mults': [1, 3], 'icp': 3,
+                   'socmat': f'({h_pm!r}, 0.0), ({h_0!r}, 0.0), ({h_pm!r}, 0.0)',
+                   'delta': [2 * h_pm, 2 * h_0], 'Bz': bz, 'g': K.G_ELECTRON}}
+    run_nast(exe, g, workdir)
+    d, p = groups['inputdata'], groups['probability']
+    low = {k.lower(): v for k, v in d.items()}
+    nb = int(low['maxn'])
+    cr = K.Crossing(low['enx'] - low.get('enr', 0.0), 0.0, p['grad'],
+                    p['gradmean'], p['redmass'])
+    temps = np.arange(low['t1'], low['t2'] + 0.5, 10.0)
+    dn = K.Densities(low['frer'], low['frex'], low['inertr'], low['inertx'], nb,
+                     cr.threshold_bin, options=K.Options(vib='nast', parity='nast'))
+    ch = [(0.0, -1.0, h_pm), (0.0, 0.0, h_0), (0.0, 1.0, h_pm)]
+    ours = K.zeeman_rates(dn, cr, K.zeeman_crossings(ch, [0.0], bz), temps, bz,
+                          passage='single')['k']
+    z = K.G_ELECTRON * K.MU_B_CM1_T * bz
+    thr = cr.threshold_cm1
+    b1, b0, b3 = (math.ceil(thr - z / 2), math.ceil(thr), math.ceil(thr + z / 2))
+    ps = [K.zeeman_lz_probability(cr, [(h, s)], nb, passage='single')
+          for h, s in ((h_pm, -z / 2), (h_0, 0.0), (h_pm, z / 2))]
+    seq = [ps[0], (1 - ps[0]) * ps[1], (1 - ps[0]) * (1 - ps[1]) * ps[2]]
+    dos3 = np.zeros_like(dn.dos_x)
+    dos3[1:nb + 1 - (b3 - b0)] = dn.dos_x[1 + (b3 - b0):]
+    nos = (K.number_of_states(seq[0], dn.dos_x, b1, above_only=True)
+           + K.number_of_states(seq[1], dn.dos_x, b0, above_only=True)
+           + K.number_of_states(seq[2], dos3, b3, above_only=True))
+    emul = K.canonical_rate(nos, dn.dos_r, temps)
+    tab = nast_io.read_table(os.path.join(workdir, 'Bz_LZ_tempt_rate.out'))
+    sel = [int(np.argmin(np.abs(tab[:, 0] - t))) for t in temps]
+    ref = tab[sel, 1:4].sum(axis=1)
+    if bz == 0:
+        report('NAST LZM, B = 0 == zeeman_rates single passage', rel(ours, ref) < 1e-9,
+               f'{rel(ours, ref):.1e}')
+    else:
+        report(f'NAST LZM, B = {bz:g} T == zeeman_rates (NAST offset emulated)',
+               rel(emul, ref) < 1e-9,
+               f'{rel(emul, ref):.1e}; without the emulation {rel(ours, ref):.1e}')
+
+
 exe = os.environ.get('NAST_EXE')
 if exe and os.access(exe, os.X_OK):
     print('against NAST')
     run_nast(exe, groups, os.path.join(tmp, 'syn'))
     compare_with_nast('synthetic', groups, os.path.join(tmp, 'syn'))
+    for bz in (0.0, 200.0):
+        compare_lzm(groups, bz, os.path.join(tmp, f'lzm{bz:g}'))
     ex = os.environ.get('SPINKS_EXAMPLES')
     mn = glob.glob(os.path.join(ex or '', 'Spin_Inversion_Mn_byp_Br_CO3_*',
                                 'final_output_and_interoperability_exports',

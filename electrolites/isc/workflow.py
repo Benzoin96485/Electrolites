@@ -30,10 +30,20 @@ inputs have not changed:
     the high-spin ROHF at the MECP, CASCI of both spins in its SOMOs and
     the M_S-resolved SOMF coupling (:func:`electrolites.isc.soc.soc_between`,
     ``method='exact'`` by default);
+``refine`` (optional, SI8)
+    single-point energies of each state at its minimum and of both at the
+    MECP at a higher level -- ``'nevpt2'`` (state-specific CASSCF +
+    SC-NEVPT2 on the high-spin ROHF orbitals, on the GPU) or ``'command'``
+    (any program through a JSON in / JSON out command, e.g.
+    ``refine_dlpno.py`` for DLPNO-CCSD(T)); the kinetics then take their
+    barrier from these energies and the ZPEs from the DFT frequencies;
 ``kinetics``
     LZ and WC probabilities, k(E) and k(T) for the effective, intermediate
     and M_S-channel couplings (:mod:`electrolites.isc.kinetics`), plus the
-    same rates in NAST's conventions for comparison with SPINKS/NAST.
+    same rates in NAST's conventions for comparison with SPINKS/NAST;
+    optionally in magnetic fields (Zeeman-split crossings) -- and, after
+    the run, :meth:`Workflow.isotopologue` gives the rates and KIEs of
+    isotopologues from the stored Hessians.
 
 Then ``report.txt``, ``results.json``, the NAST inputs SPINKS exports
 (``nast_zpe0.inp`` with the ZPE-corrected barrier, ``nast_zpe1.inp`` with
@@ -52,6 +62,8 @@ import hashlib
 import json
 import math
 import os
+import shlex
+import subprocess
 import sys
 import time
 from dataclasses import dataclass, field, asdict, replace, fields
@@ -68,7 +80,13 @@ AUTOCM = K.AUTOCM
 SOC_UNO_MAX = 16       # largest UNO active space taken without being asked
 
 STEPS = ('minimum_low', 'minimum_high', 'scan', 'mecp', 'crossing', 'soc',
-         'kinetics')
+         'refine', 'kinetics')
+#: the refine step's points: (step whose geometry, the states computed there)
+# |gap| at the DFT MECP (cm-1) above which refine() warns that E_X is rough
+REFINE_GAP_WARN_CM1 = 1000.
+
+REFINE_POINTS = (('minimum_low', ('low',)), ('minimum_high', ('high',)),
+                 ('mecp', ('low', 'high')))
 
 
 # ---------------------------------------------------------------------------
@@ -101,8 +119,12 @@ class Spec:
     hessian_sum_rule: bool = False      # the older fix without grid response
     heff_weights: str = 'lagrange'
     soc_method: str = 'exact'
-    soc_active: object = 'somo'         # 'uno', or (ncas, nelecas) on ROHF
+    soc_active: object = 'somo'         # 'uno', 'avas', or (ncas, nelecas) on ROHF
+    soc_avas_labels: list = None        # AVAS AO labels; default the metals' d shells
+    soc_avas_thresh: float = 0.2        # AVAS projection threshold
     soc_uno_thresh: float = 0.02        # UNO active: thresh < n < 2 - thresh
+    soc_orbitals: str = 'scf'           # 'sa-casscf': optimise them (SI8)
+    soc_sa_weights: list = None         # SA-CASSCF weights (low, high); equal
     soc_device: str = 'auto'            # CASCI + SOMF integrals: cpu / gpu / auto
     soc_xc: str = 'hf'                  # SPINKS: HF-level ROHF orbitals
     reference: str = None               # 'low', 'high' or lower E + ZPE
@@ -112,6 +134,14 @@ class Spec:
     nbins: int = None
     sigma: object = 1.0                 # reaction-path degeneracy or 'auto'
     kinetics: K.Options = field(default_factory=K.Options)
+    refine: str = None                  # 'nevpt2' or 'command' (SI8)
+    refine_command: str = None          # with {input} {output} ({isc}: this dir)
+    refine_options: dict = None         # passed to the command / NEVPT2
+    refine_active: object = 'somo'      # NEVPT2: 'somo', 'avas' or (ncas, nelecas)
+    refine_basis: object = None         # default: method.basis
+    field_tesla: list = None            # LZ rates in these magnetic fields (SI8)
+    field_g: float = K.G_ELECTRON
+    field_passage: str = 'double'       # 'single': NAST's LZM
     patch: bool = True                  # electrolites.patch_all() on the GPU
     plots: bool = False                 # figures in workdir/plots (plots.py)
 
@@ -200,6 +230,32 @@ class Spec:
                    coords_high=xh, kinetics=kin, **inp)
 
 
+#: isotope masses (daltons; AME2020 via NIST) for Workflow.isotopologue
+ISOTOPE_MASSES = {
+    ('H', '1H'): 1.00782503223, ('H', 'D'): 2.01410177812,
+    ('H', '2H'): 2.01410177812, ('H', 'T'): 3.0160492779,
+    ('H', '3H'): 3.0160492779, ('C', '12C'): 12.0, ('C', '13C'): 13.00335483507,
+    ('N', '14N'): 14.00307400443, ('N', '15N'): 15.00010889888,
+    ('O', '16O'): 15.99491461957, ('O', '17O'): 16.99913175650,
+    ('O', '18O'): 17.99915961286, ('S', '32S'): 31.9720711744,
+    ('S', '34S'): 33.967867004, ('Cl', '35Cl'): 34.968852682,
+    ('Cl', '37Cl'): 36.965902602, ('Br', '79Br'): 78.9183376,
+    ('Br', '81Br'): 80.9162897, ('Fe', '54Fe'): 53.9396090,
+    ('Fe', '56Fe'): 55.9349363, ('Fe', '57Fe'): 56.9353928,
+}
+
+
+def isotope_mass(symbol, iso):
+    """A mass in daltons: ``iso`` itself if it is a number, else its
+    entry in :data:`ISOTOPE_MASSES` for the element ``symbol``."""
+    if isinstance(iso, (int, float, np.floating)):
+        return float(iso)
+    key = (symbol.capitalize(), str(iso))
+    if key not in ISOTOPE_MASSES:
+        raise KeyError(f'no mass for {iso!r} of {symbol}: give it in daltons')
+    return ISOTOPE_MASSES[key]
+
+
 def read_xyz(path):
     """(symbols, coords bohr) from an xyz file (angstrom)."""
     with open(path) as f:
@@ -259,6 +315,20 @@ def _lowest_mode(h, masses, coords):
     d = (q @ v[:, 0]) / sq
     d = d.reshape(-1, 3)
     return d / np.max(np.linalg.norm(d, axis=1))
+
+
+def metal_d_labels(symbols):
+    """AVAS labels of the open d shells of the transition metals among
+    ``symbols``: 3d for Sc-Zn, 4d for Y-Cd, 5d for Hf-Hg (and La)."""
+    from pyscf.data.elements import charge as nuc_charge
+    out = []
+    for sym in dict.fromkeys(symbols):
+        z = nuc_charge(sym)
+        shell = ('3d' if 21 <= z <= 30 else '4d' if 39 <= z <= 48
+                 else '5d' if z == 57 or 72 <= z <= 80 else None)
+        if shell:
+            out.append(f'{sym} {shell}')
+    return out
 
 
 def _group_channels(channels, rtol=1e-6):
@@ -417,12 +487,28 @@ class Workflow:
                          act=sp.soc_active, xc=sp.soc_xc, stab=sp.stability)
             if self._soc_uno():
                 parts['uno'] = sp.soc_uno_thresh
+            if sp.soc_active == 'avas':
+                parts['avas'] = [sp.soc_avas_labels, sp.soc_avas_thresh]
+            if sp.soc_orbitals != 'scf':
+                parts.update(orb=sp.soc_orbitals, saw=sp.soc_sa_weights)
+        elif step == 'refine':
+            parts = dict(up=[self.fingerprint(s) for s in
+                             ('minimum_low', 'minimum_high', 'mecp')],
+                         how=sp.refine, cmd=sp.refine_command,
+                         opt=sp.refine_options, act=sp.refine_active,
+                         basis=sp.refine_basis)
+            if sp.refine == 'nevpt2' and sp.refine_active == 'avas':
+                parts['avas'] = [sp.soc_avas_labels, sp.soc_avas_thresh]
         elif step == 'kinetics':
             parts = dict(up=[self.fingerprint(s) for s in
-                             ('minimum_low', 'minimum_high', 'crossing', 'soc')],
+                             ('minimum_low', 'minimum_high', 'crossing', 'soc')]
+                         + ([self.fingerprint('refine')] if sp.refine else []),
                          ref=sp.reference, t=list(sp.temperatures),
                          estep=sp.estep, nbins=sp.nbins, sigma=sp.sigma,
                          opt=asdict(sp.kinetics), imag=sp.imag_tol_cm1)
+            if sp.field_tesla:
+                parts.update(field=[float(b) for b in sp.field_tesla],
+                             g=sp.field_g, passage=sp.field_passage)
         else:
             raise KeyError(step)
         self._fps[step] = _fingerprint(parts)
@@ -913,11 +999,15 @@ class Workflow:
                 raise RuntimeError(f'ROHF has {nsomo} singly occupied orbitals, '
                                    f'expected {hs.spin}')
             mo, occ = mo[:, order], occ[order]
+            ncore = None
             if sp.soc_active == 'somo':
                 ncas = nelecas = nsomo
+            elif sp.soc_active == 'avas':
+                ncas, nelecas, mo, ncore, labels = self._avas(mf.mol, mo, occ)
+                extra = dict(ncore=ncore, avas_labels=list(labels),
+                             avas_thresh=sp.soc_avas_thresh)
             else:
                 ncas, nelecas = (int(v) for v in sp.soc_active)
-            ncore = None
         # a CPU ROHF shell around the orbitals: the CASCI takes only the
         # molecule, the orbitals and (density fitting) the auxiliary basis
         cpu = cpu_scf.ROHF(mf.mol)
@@ -929,12 +1019,35 @@ class Workflow:
         if somf_dev == 'auto':
             somf_dev = 'gpu' if cpu.mol.nao >= S.SOMF_GPU_NAO_MIN else 'cpu'
         t1 = time.time()
+        orbitals = 'UHF natural' if uno else 'ROHF'
+        if sp.soc_active == 'avas':
+            orbitals = 'ROHF AVAS'
+        weights = (0.5, 0.5)
+        if sp.soc_orbitals.lower() == 'sa-casscf' and abs(sp.high.s - sp.low.s) <= 1:
+            # one state of each spin, state-averaged CASSCF from these
+            # orbitals (ORCA's CASSCF+SOC iterated to convergence); the
+            # CASCI below on its orbitals gives back its states, and the
+            # SOMF density is its state-averaged one
+            weights = tuple(sp.soc_sa_weights or (0.5, 0.5))
+            mo, ncore, e_sa, conv = S.sa_casscf(cpu, ncas, nelecas, (sp.low.s, sp.high.s),
+                                                weights, ncore=ncore, mo_coeff=mo,
+                                                backend=backend)
+            if not conv:
+                self.log('soc: WARNING the SA-CASSCF did not converge')
+            orbitals += ' -> SA-CASSCF'
+            extra.update(ncore=ncore, sa_casscf_energies=e_sa, sa_casscf_converged=conv,
+                         sa_weights=list(weights), seconds_sa_casscf=time.time() - t1)
+            self.log(f'soc: SA-CASSCF({nelecas},{ncas}) weights {list(weights)}: '
+                     f'E {e_sa[0]:.10f} / {e_sa[1]:.10f}, '
+                     f'{"converged" if conv else "NOT converged"}, {time.time() - t1:.1f} s')
+        elif sp.soc_orbitals.lower() not in ('scf', 'sa-casscf'):
+            raise ValueError(f'soc_orbitals {sp.soc_orbitals!r}: scf or sa-casscf')
         res = S.soc_between(cpu, ncas, nelecas, sp.low.s, sp.high.s,
-                            method=sp.soc_method, mo_coeff=mo, ncore=ncore,
-                            backend=backend, somf_device=somf_dev)
+                            method=sp.soc_method, weights=weights, mo_coeff=mo,
+                            ncore=ncore, backend=backend, somf_device=somf_dev)
         rep = res.representations
         data = dict(method=sp.soc_method, ncas=ncas, nelecas=nelecas,
-                    orbitals='UHF natural' if uno else 'ROHF',
+                    orbitals=orbitals,
                     casci_backend=backend, somf_device=somf_dev,
                     scf_energy=float(mf.e_tot), scf=mf.info,
                     casci_energies=list(res.energies), ms_low=res.ms_low,
@@ -942,7 +1055,7 @@ class Workflow:
                     intermediate_cm1={str(k): v for k, v in rep['intermediate'].items()},
                     channels=[list(c) for c in rep['channels']],
                     seconds_scf=t1 - t0, seconds_soc=time.time() - t1, **extra)
-        self.log(f'soc: CAS({nelecas},{ncas}) on {"UNO" if uno else "ROHF"} orbitals'
+        self.log(f'soc: CAS({nelecas},{ncas}) on {orbitals} orbitals'
                  + (f' ({ncore} core; active occupations '
                     f'{np.round(extra["uno_occupations"], 4).tolist()})' if uno else '')
                  + f', {sp.soc_method} SOMF (integrals on the {somf_dev}, CASCI on '
@@ -967,8 +1080,8 @@ class Workflow:
     def _soc_uno(self):
         a = self.spec.soc_active
         if isinstance(a, str):
-            if a.lower() not in ('somo', 'uno'):
-                raise ValueError(f'soc_active {a!r}: somo, uno or [ncas, nelecas]')
+            if a.lower() not in ('somo', 'uno', 'avas'):
+                raise ValueError(f'soc_active {a!r}: somo, uno, avas or [ncas, nelecas]')
             return a.lower() == 'uno'
         return False
 
@@ -985,27 +1098,301 @@ class Workflow:
             raise ValueError(f'soc_device {b!r}: auto, cpu or gpu')
         return b, b
 
-    def reference_role(self):
+    def reference_role(self, refined=False):
+        """``spec.reference``, else the state of lower E + ZPE at its
+        minimum (``refined``: E from the refine step when there is one)."""
         sp = self.spec
         if sp.reference in ('low', 'high'):
             return sp.reference
         lo, hi = self.minimum_low(), self.minimum_high()
-        return 'low' if lo['energy'] + lo['zpe_eh'] <= hi['energy'] + hi['zpe_eh'] \
-            else 'high'
+        e_lo, e_hi = lo['energy'], hi['energy']
+        rf = self.results.get('refine') if refined and sp.refine else None
+        if rf:
+            e_lo = rf['energies']['minimum_low']['low']
+            e_hi = rf['energies']['minimum_high']['high']
+        return 'low' if e_lo + lo['zpe_eh'] <= e_hi + hi['zpe_eh'] else 'high'
+
+    def _avas(self, mol, mo, occ):
+        """AVAS (Sayfutyarova et al., JCTC 13, 4063 (2017)) on high-spin ROHF
+        orbitals ``mo`` (ordered doubly | singly | empty): the orbitals with
+        weight above ``soc_avas_thresh`` on ``soc_avas_labels``, the metals'
+        d shells by default -- the whole d manifold, whichever d orbital the
+        ROHF fills.  Returns (ncas, nelecas, mo core|active|virtual, ncore,
+        labels)."""
+        from pyscf import scf as cpu_scf
+        from pyscf.mcscf import avas
+        sp = self.spec
+        hs = sp.high
+        labels = sp.soc_avas_labels or metal_d_labels(sp.symbols)
+        if not labels:
+            raise ValueError("AVAS: no transition metal; give soc_avas_labels")
+        shell = cpu_scf.ROHF(mol)
+        shell.mo_coeff, shell.mo_occ = mo, occ
+        ncas, nelecas, mo = avas.kernel(shell, labels, threshold=sp.soc_avas_thresh,
+                                        canonicalize=False, verbose=0)
+        ncas, nelecas = int(ncas), int(nelecas)
+        ncore = (mol.nelectron - nelecas) // 2
+        if ncas > SOC_UNO_MAX or ncas < hs.spin or (nelecas - hs.spin) % 2:
+            raise RuntimeError(f'AVAS active space CAS({nelecas},{ncas}) from '
+                               f'{labels} (threshold {sp.soc_avas_thresh}) does '
+                               'not fit: change soc_avas_thresh or the labels')
+        return ncas, nelecas, mo, ncore, labels
+
+    # -- SI8: single-point refinement -----------------------------------------
+
+    def refine(self):
+        """Higher-level energies of each state at its minimum and of both
+        states at the MECP (:data:`REFINE_POINTS`), at the DFT geometries.
+        ``spec.refine``: ``'nevpt2'`` -- for each state its own CASSCF
+        (``refine_active``: 'somo' = the high-spin SOMOs, 'avas' = as
+        ``soc_active='avas'`` (same labels and threshold); on that state's
+        spin, from the high-spin ROHF orbitals at the point; density-fitted
+        when the method is; an S^2 penalty only if it lands on another spin;
+        ``refine_options`` casscf_conv_tol, casscf_max_cycle) and SC-NEVPT2
+        (:mod:`electrolites.nevpt2_gpu` on a GPU method); ``'command'`` -- ``refine_command`` run once per
+        point and state, ``{input}`` / ``{output}`` replaced by JSON paths
+        (input: symbols, coords_bohr, charge, spin = 2S, basis, ecp, point,
+        state, options = ``refine_options``; output: ``energy`` in Eh and
+        anything else, kept), ``{isc}`` by this package's directory (for
+        ``refine_dlpno.py``).  Finished points are kept in
+        ``refine.partial.json``, so an interrupted step resumes.
+
+        The kinetics then use E_X = the mean of the two states' energies at
+        the MECP (their difference, the MECP's gap at the higher level, is
+        reported: the DFT MECP is not a crossing there; above
+        :data:`REFINE_GAP_WARN_CM1` a warning says E_X is rough) and E_R the
+        reference's at its minimum, with the DFT ZPEs and frequencies."""
+        sp = self.spec
+        if not sp.refine:
+            return None
+        r = self._load('refine')
+        if r is not None:
+            return r
+        how = sp.refine.lower()
+        if how not in ('nevpt2', 'command'):
+            raise ValueError(f'refine {sp.refine!r}: nevpt2 or command')
+        if how == 'command' and not sp.refine_command:
+            raise ValueError("refine='command' needs refine_command")
+        geo = {'minimum_low': self.minimum_low(), 'minimum_high': self.minimum_high(),
+               'mecp': self.mecp()}
+        fp = self.fingerprint('refine')
+        part_path = self._path('refine.partial.json')
+        done = {}
+        if os.path.exists(part_path):
+            with open(part_path) as f:
+                rec = json.load(f)
+            if rec.get('fingerprint') == fp:
+                done = rec['points']
+                if done:
+                    self.log(f'refine: {len(done)} points from {part_path}')
+        t0 = time.time()
+        for point, roles in REFINE_POINTS:
+            x = np.asarray(geo[point]['coords'])
+            for role in roles:
+                key = f'{point}/{role}'
+                if key in done:
+                    continue
+                t1 = time.time()
+                if how == 'nevpt2':
+                    out = self._refine_nevpt2(role, x)
+                else:
+                    out = self._refine_command(point, role, x)
+                out['seconds'] = time.time() - t1
+                done[key] = out
+                with open(part_path + '.tmp', 'w') as f:
+                    json.dump({'fingerprint': fp, 'points': done}, f, indent=1,
+                              default=_jsonable)
+                os.replace(part_path + '.tmp', part_path)
+                self.log(f'refine: {point} {self._state(role).label}: E '
+                         f'{out["energy"]:.10f} ({sp.refine}), {out["seconds"]:.1f} s')
+        en = {p: {r: float(done[f'{p}/{r}']['energy']) for r in roles}
+              for p, roles in REFINE_POINTS}
+        mx = geo['mecp']
+        dft = {'minimum_low': {'low': float(geo['minimum_low']['energy'])},
+               'minimum_high': {'high': float(geo['minimum_high']['energy'])},
+               'mecp': {'low': float(mx['e_low']), 'high': float(mx['e_high'])}}
+        gap = lambda e: (e['mecp']['high'] - e['mecp']['low']) * AUTOCM
+        adia = lambda e: (e['minimum_high']['high'] - e['minimum_low']['low']) * AUTOCM
+        data = dict(method=sp.refine, command=sp.refine_command,
+                    options=sp.refine_options, energies=en, dft_energies=dft,
+                    points=done, mecp_gap_cm1=gap(en), mecp_gap_dft_cm1=gap(dft),
+                    adiabatic_gap_cm1=adia(en), adiabatic_gap_dft_cm1=adia(dft),
+                    seconds=time.time() - t0)
+        self.log(f'refine: {sp.refine}: adiabatic gap (high - low) '
+                 f'{data["adiabatic_gap_cm1"]:.1f} cm-1 (DFT '
+                 f'{data["adiabatic_gap_dft_cm1"]:.1f}); at the DFT MECP the states are '
+                 f'{data["mecp_gap_cm1"]:.1f} cm-1 apart; {data["seconds"]:.1f} s')
+        if abs(data['mecp_gap_cm1']) > REFINE_GAP_WARN_CM1:
+            self.log(f'refine: WARNING at this level the DFT MECP is not near a crossing '
+                     f'({data["mecp_gap_cm1"]:.0f} cm-1 apart): E_X = the mean of the two '
+                     'states is only a rough estimate of the crossing energy')
+        bad = [k for k, v in done.items() if v.get('casscf_converged') is False]
+        if bad:
+            self.log(f'refine: WARNING CASSCF not converged at {", ".join(bad)}')
+        cas = {tuple(v['cas']) for v in done.values() if v.get('cas')}
+        if len(cas) > 1:
+            self.log('refine: WARNING the points have different active spaces '
+                     f'{sorted(cas)}: their energies are not comparable')
+        r = self._save('refine', data)
+        if os.path.exists(part_path):
+            os.remove(part_path)
+        return r
+
+    def _refine_mol(self, role, x):
+        sp = self.spec
+        meth = replace(sp.method, xc='hf', disp=None,
+                       basis=sp.refine_basis or sp.method.basis)
+        return el.build_mol(sp.symbols, x, self._state(role), meth), meth
+
+    def _refine_command(self, point, role, x):
+        sp = self.spec
+        mol, _ = self._refine_mol(role, x)
+        d = self._path('refine')
+        os.makedirs(d, exist_ok=True)
+        inp, out = (os.path.join(d, f'{point}_{role}.{k}.json') for k in ('in', 'out'))
+        st = self._state(role)
+        with open(inp, 'w') as f:
+            json.dump(dict(symbols=list(sp.symbols), coords_bohr=np.asarray(x).tolist(),
+                           charge=st.charge, spin=st.spin, basis=mol.basis, ecp=mol.ecp,
+                           point=point, state=role, label=st.label,
+                           options=sp.refine_options or {}), f, indent=1,
+                      default=_jsonable)
+        cmd = sp.refine_command.format(input=inp, output=out,
+                                       isc=os.path.dirname(os.path.abspath(__file__)))
+        logf = os.path.join(d, f'{point}_{role}.log')
+        with open(logf, 'w') as log:
+            proc = subprocess.run(shlex.split(cmd), cwd=d, stdout=log,
+                                  stderr=subprocess.STDOUT)
+        if proc.returncode != 0 or not os.path.exists(out):
+            raise RuntimeError(f'refine: {cmd!r} failed (exit {proc.returncode}); see {logf}')
+        with open(out) as f:
+            res = json.load(f)
+        if not isinstance(res.get('energy'), (int, float)):
+            raise RuntimeError(f'refine: {out} has no "energy"')
+        return res
+
+    def _refine_nevpt2(self, role, x):
+        """State-specific CASSCF + SC-NEVPT2 of ``role``'s state at ``x``."""
+        from pyscf import fci, mcscf, mrpt
+        from pyscf import scf as cpu_scf
+        sp = self.spec
+        hs = sp.high
+        _, meth = self._refine_mol('high', x)
+        mf = self._scf(el.State(spin=hs.spin, charge=hs.charge, kind='ro',
+                                label=f'{hs.label} ROHF'), x, method=meth)
+        mo, occ = el._np(mf.mo_coeff), el._np(mf.mo_occ)
+        order = np.concatenate([np.nonzero(occ == 2)[0], np.nonzero(occ == 1)[0],
+                                np.nonzero(occ == 0)[0]])
+        mo, occ = mo[:, order], occ[order]
+        a = sp.refine_active
+        if isinstance(a, str):
+            if a.lower() == 'somo':
+                ncas = nelecas = hs.spin
+            elif a.lower() == 'avas':
+                ncas, nelecas, mo, _, _ = self._avas(mf.mol, mo, occ)
+            else:
+                raise ValueError(f'refine_active {a!r}: somo, avas or [ncas, nelecas]')
+        else:
+            ncas, nelecas = (int(v) for v in a)
+        st = self._state(role)
+        na = (nelecas + st.spin) // 2
+        nb = nelecas - na
+        cpu = cpu_scf.ROHF(mf.mol)
+        cpu.mo_coeff, cpu.mo_occ = mo, occ
+        cpu.e_tot, cpu.converged = float(mf.e_tot), True
+        if meth.density_fit:
+            cpu = cpu.density_fit(auxbasis=meth.auxbasis)
+        gpu = meth.device == 'gpu'
+        opts = dict(sp.refine_options or {})
+        if gpu:
+            from electrolites import casscf_gpu, nevpt2_gpu
+        s = st.spin / 2.0
+        ss_want = s * (s + 1)
+
+        def casscf(penalty):
+            mc = (casscf_gpu.CASSCF if gpu else mcscf.CASSCF)(cpu, ncas, (na, nb))
+            if penalty:
+                mc.fcisolver = fci.addons.fix_spin_(mc.fcisolver, ss=ss_want)
+            # the CI solver keeps its own tolerance: at 1e-12 the CASSCF of
+            # Mn(CO)5Br's triplet (AVAS CAS(8,6)) oscillates and never
+            # converges, at the default it converges in 75 macro iterations
+            mc.conv_tol = opts.get('casscf_conv_tol', 1e-10)
+            mc.max_cycle_macro = opts.get('casscf_max_cycle', 50)
+            mc.verbose = 0
+            mc.kernel(mo)
+            ss = fci.spin_op.spin_square0(el._np(mc.ci), ncas, (na, nb))[0]
+            return mc, float(ss)
+
+        # without the S^2 penalty first; the penalty only when the lowest
+        # root of this M_S = S sector has another spin
+        penalty = False
+        mc, ss = casscf(False)
+        if abs(ss - ss_want) > 1e-3:
+            self.log(f'refine: the {st.label} CASSCF({nelecas},{ncas}) reached <S^2> '
+                     f'{ss:.4f}; again with an S^2 penalty')
+            penalty = True
+            mc, ss = casscf(True)
+        if not mc.converged:
+            self.log(f'refine: WARNING the {st.label} CASSCF({nelecas},{ncas}) did not '
+                     f'converge in {mc.max_cycle_macro} macro iterations (conv_tol '
+                     f'{mc.conv_tol:g}): raise refine_options casscf_max_cycle or '
+                     'loosen casscf_conv_tol')
+        pt = nevpt2_gpu.NEVPT(mc) if gpu else mrpt.NEVPT(mc)
+        pt.verbose = 0
+        e2 = float(pt.kernel())
+        e_cas = float(el._np(mc.e_tot))
+        return dict(energy=e_cas + e2, e_casscf=e_cas, e_nevpt2=e2,
+                    cas=[nelecas, ncas], casscf_converged=bool(mc.converged),
+                    s2=ss, s2_penalty=penalty, rohf_energy=float(mf.e_tot))
 
     def kinetics(self):
         r = self._load('kinetics')
         if r is not None:
             return r
-        sp = self.spec
-        role = self.reference_role()
+        self.refine()
+        role = self.reference_role(refined=True)
         mr = self.results.get(f'minimum_{role}') or getattr(self, f'minimum_{role}')()
         cx, so = self.crossing(), self.soc()
+        data, arrays = self._kinetics(role, mr, cx, so)
+        thr, temps, eff = data['threshold_cm1'], data['temperatures'], data['rates'][0]
+        if max(abs(q) for q in data['q_r_grid_vs_harmonic']) > 1e-2:
+            self.log('kinetics: WARNING the grid Q_R is '
+                     f'{max(abs(q) for q in data["q_r_grid_vs_harmonic"]):.1e} off the '
+                     'harmonic value: raise nbins')
+        self.log(f'kinetics: reference {self._state(role).label}, threshold '
+                 f'{thr:.1f} cm-1 ({data["threshold_kcal"]:.2f} kcal/mol), '
+                 f'{data["nbins"]} bins, k_LZ({temps[0]:g} K) {eff["k_lz"][0]:.3e} s-1, '
+                 f'k_WC {eff["k_wc"][0]:.3e} s-1, {data["seconds"]:.1f} s')
+        for row in data.get('field') or []:
+            self.log(f'kinetics: B = {row["field_t"]:g} T: k_LZ({temps[0]:g} K) '
+                     f'{row["k_lz"][0]:.3e} s-1 ({row["passage"]} passage)')
+        return self._save('kinetics', data, arrays)
+
+    def _sigma(self, mr, cx):
+        sp = self.spec
+        if sp.sigma == 'auto':
+            n_r = 2 if mr['chiral'] else 1
+            n_x = 2 if cx['chiral'] else 1
+            return mr['symmetry_number'] * n_x / (cx['symmetry_number'] * n_r)
+        return float(sp.sigma)
+
+    def _kinetics(self, role, mr, cx, so, sigma=None, nast=True):
+        """The rates from a reference minimum ``mr``, the crossing ``cx`` and
+        the couplings ``so`` (the steps' data): (data, arrays)."""
+        sp = self.spec
         fr = np.asarray(mr['frequencies_cm1'])
         fr = fr[fr > 0]
         fx = np.asarray(cx['frequencies_cm1'])
         fx = fx[fx > 0]
-        base = K.Crossing(barrier_eh=cx['energy'] - mr['energy'], soc_cm1=0.0,
+        e_r, e_x, level = mr['energy'], cx['energy'], sp.method.xc
+        if sp.refine:
+            rf = self.results.get('refine')
+            if rf is None:
+                raise RuntimeError('refine: no energies (run the refine step first)')
+            e_r = rf['energies'][f'minimum_{role}'][role]
+            e_x = 0.5 * (rf['energies']['mecp']['low'] + rf['energies']['mecp']['high'])
+            level = sp.refine
+        base = K.Crossing(barrier_eh=e_x - e_r, soc_cm1=0.0,
                           grad=cx['grad'], gradmean=cx['gradmean'],
                           redmass_amu=cx['redmass_amu'],
                           zpe_r_cm1=0.5 * fr.sum(), zpe_x_cm1=0.5 * fx.sum())
@@ -1017,12 +1404,7 @@ class Workflow:
         opt = sp.kinetics
         nbins = sp.nbins or K.grid_bins(fr, fx, thr, temps.max(), sp.estep,
                                         solution=opt.solution)
-        if sp.sigma == 'auto':
-            n_r = 2 if mr['chiral'] else 1
-            n_x = 2 if cx['chiral'] else 1
-            sigma = mr['symmetry_number'] * n_x / (cx['symmetry_number'] * n_r)
-        else:
-            sigma = float(sp.sigma)
+        sigma = self._sigma(mr, cx) if sigma is None else float(sigma)
         binx = math.ceil(thr / sp.estep)
         t0 = time.time()
         dens = K.Densities(fr, fx, mr['inertia_amu_bohr2'], cx['inertia_amu_bohr2'],
@@ -1044,31 +1426,129 @@ class Workflow:
                 arrays.update(energies_cm1=res.energies_cm1, p_lz=res.p_lz,
                               p_wc=res.p_wc, k_lz_e=res.k_lz, k_wc_e=res.k_wc,
                               dos_r=res.dos_r, dos_x=res.dos_x)
-        # the same, in NAST's conventions (what SPINKS/NAST report)
-        nast = K.Densities(fr, fx, mr['inertia_amu_bohr2'], cx['inertia_amu_bohr2'],
-                           nbins, binx, sp.estep, K.Options(vib='nast', parity='nast'))
-        rn = nast.rates(replace(base, soc_cm1=so['effective_cm1']), temps, sigma)
         q_check = [K.grid_partition(dens.dos_r, t, sp.estep) /
                    K.harmonic_partition(fr, mr['inertia_amu_bohr2'], t, opt.solution) - 1.0
                    for t in temps]
         data = dict(reference=role, reference_label=self._state(role).label,
-                    barrier_electronic_eh=base.barrier_eh,
+                    barrier_electronic_eh=base.barrier_eh, barrier_level=level,
+                    barrier_electronic_dft_eh=cx['energy'] - mr['energy'],
                     zpe_r_cm1=base.zpe_r_cm1, zpe_x_cm1=base.zpe_x_cm1,
                     threshold_cm1=thr, threshold_kcal=thr / AUTOCM * HARTREE_KCAL,
                     nbins=int(nbins), estep=sp.estep, sigma=sigma,
                     temperatures=temps, options=asdict(opt), rates=rows,
-                    nast_parity=dict(k_lz=rn.kt_lz, k_wc=rn.kt_wc),
-                    q_r_grid_vs_harmonic=q_check, seconds=time.time() - t0)
-        worst = max(abs(q) for q in q_check)
-        if worst > 1e-2:
-            self.log(f'kinetics: WARNING the grid Q_R is {worst:.1e} off the '
-                     'harmonic value: raise nbins')
-        eff = rows[0]
-        self.log(f'kinetics: reference {self._state(role).label}, threshold '
-                 f'{thr:.1f} cm-1 ({data["threshold_kcal"]:.2f} kcal/mol), {nbins} bins, '
-                 f'k_LZ({temps[0]:g} K) {eff["k_lz"][0]:.3e} s-1, '
-                 f'k_WC {eff["k_wc"][0]:.3e} s-1, {data["seconds"]:.1f} s')
-        return self._save('kinetics', data, arrays)
+                    q_r_grid_vs_harmonic=q_check)
+        if sp.field_tesla:
+            ms_r = so['ms_low'] if role == 'low' else so['ms_high']
+            data['field'] = []
+            for b in sp.field_tesla:
+                by = K.zeeman_crossings(so['channels'], ms_r, b, sp.field_g, role)
+                zr = K.zeeman_rates(dens, base, by, temps, b, sigma, sp.field_g,
+                                    sp.field_passage)
+                data['field'].append(dict(
+                    field_t=float(b), g=sp.field_g, passage=sp.field_passage,
+                    k_lz=zr['k'], components={f'{m:+g}': v
+                                              for m, v in zr['components'].items()},
+                    arrhenius_lz=K.arrhenius(temps, zr['k'])))
+        if nast:     # the same, in NAST's conventions (what SPINKS/NAST report)
+            nd = K.Densities(fr, fx, mr['inertia_amu_bohr2'], cx['inertia_amu_bohr2'],
+                             nbins, binx, sp.estep, K.Options(vib='nast', parity='nast'))
+            rn = nd.rates(replace(base, soc_cm1=so['effective_cm1']), temps, sigma)
+            data['nast_parity'] = dict(k_lz=rn.kt_lz, k_wc=rn.kt_wc)
+        data['seconds'] = time.time() - t0
+        return data, arrays
+
+    # -- SI8: isotopologues ---------------------------------------------------
+
+    def _stored(self, step):
+        """A finished step's data from memory or its checkpoint; never runs
+        the step (post-processing must not start electronic structure)."""
+        r = self.results.get(step) or self._load(step)
+        if r is None:
+            raise RuntimeError(f'{step}: no checkpoint matching this spec in '
+                               f'{self.workdir}; run the workflow first')
+        return r
+
+    def isotopologue(self, isotopes, label=None, sigma='auto'):
+        """The rates of an isotopologue and the kinetic isotope effect, from
+        the stored Hessians: no new electronic structure (Born-Oppenheimer
+        surfaces, gradients and couplings do not depend on the masses).
+
+        ``isotopes``: {atom index: mass in daltons, or a label of
+        :data:`ISOTOPE_MASSES` such as ``'D'``, ``'13C'``, ``'18O'``}.  The
+        reference minimum's frequencies and moments of inertia, the crossing
+        point's transverse frequencies, reduced mass and moments, and the
+        point groups (substituted atoms tagged so that symmetry they break
+        is lost) are recomputed with the new masses; the rates are the
+        kinetics step's, with the same grid.  ``sigma='auto'`` takes the
+        symmetry numbers of the isotopologue's point groups (the spec's own
+        ``sigma`` when that is a number).  The weak-coupling rate carries
+        the tunnelling below the crossing (the Airy probability), the LZ
+        rate does not, so their KIEs differ by the tunnelling's.
+
+        Needs the finished steps' checkpoints (it raises rather than run a
+        step).  Writes ``isotopologue_<label>.json`` and returns its data, with
+        ``kie_lz`` and ``kie_wc`` = k(parent) / k(isotopologue) per
+        temperature for the effective coupling."""
+        sp = self.spec
+        kin = self._stored('kinetics')
+        role = kin['reference']
+        if sp.refine:
+            self._stored('refine')
+        mr = self._stored(f'minimum_{role}')
+        cx, so, mx = self._stored('crossing'), self._stored('soc'), self._stored('mecp')
+        m0 = el.masses(el.build_mol(sp.symbols, mr['coords'], self._state(role),
+                                    sp.method))
+        m = m0.copy()
+        tags = list(sp.symbols)
+        names = {}
+        for i, iso in sorted(isotopes.items()):
+            i = int(i)
+            m[i] = isotope_mass(sp.symbols[i], iso)
+            k = names.setdefault(round(float(m[i]), 6), len(names) + 1)
+            tags[i] = f'{sp.symbols[i]}{k}'
+        label = label or '_'.join(f'{sp.symbols[int(i)]}{int(i)}-{v}'
+                                  for i, v in sorted(isotopes.items()))
+        xr = np.asarray(mr['coords'])
+        xx = np.asarray(mx['coords'])
+        fr = seam.harmonic_frequencies(mr['hessian'], m, xr)
+        sa = seam.analyze(cx['h_low'], cx['h_high'], cx['g_low'], cx['g_high'], m,
+                          xx, weights=cx['weights'])
+        g_r, g_x = el.point_group(tags, xr), el.point_group(tags, xx)
+        s_r, c_r = el.symmetry_number(g_r)
+        s_x, c_x = el.symmetry_number(g_x)
+        mr2 = dict(mr, frequencies_cm1=fr,
+                   inertia_amu_bohr2=seam.principal_moments(xr, m),
+                   point_group=g_r, symmetry_number=s_r, chiral=c_r)
+        cx2 = dict(cx, frequencies_cm1=sa.frequencies_cm1,
+                   imaginary_cm1=sa.imaginary_cm1, redmass_amu=sa.redmass_amu,
+                   inertia_amu_bohr2=seam.principal_moments(xx, m),
+                   point_group=g_x, symmetry_number=s_x, chiral=c_x)
+        if sigma == 'auto' and sp.sigma != 'auto':
+            sigma = float(sp.sigma)
+        sig = None if sigma == 'auto' else float(sigma)
+        old_nbins = sp.nbins
+        try:
+            sp.nbins = int(kin['nbins'])        # the parent's grid
+            data, _ = self._kinetics(role, mr2, cx2, so, sigma=sig, nast=False)
+        finally:
+            sp.nbins = old_nbins
+        eff0, eff = kin['rates'][0], data['rates'][0]
+        data.update(label=label, isotopes={str(k): v for k, v in isotopes.items()},
+                    masses=m, frequencies_r_cm1=fr,
+                    frequencies_x_cm1=sa.frequencies_cm1,
+                    redmass_amu=sa.redmass_amu,
+                    point_groups=[g_r, g_x],
+                    kie_lz=np.asarray(eff0['k_lz']) / np.asarray(eff['k_lz']),
+                    kie_wc=np.asarray(eff0['k_wc']) / np.asarray(eff['k_wc']),
+                    threshold_shift_cm1=data['threshold_cm1'] - kin['threshold_cm1'])
+        with open(self._path(f'isotopologue_{label}.json'), 'w') as f:
+            json.dump(data, f, indent=1, default=_jsonable)
+        t = data['temperatures']
+        self.log(f'isotopologue {label}: threshold {data["threshold_cm1"]:.1f} cm-1 '
+                 f'({data["threshold_shift_cm1"]:+.1f}), mu {sa.redmass_amu:.4f} amu, '
+                 f'{g_r}/{g_x}; KIE({t[0]:g} K) LZ {data["kie_lz"][0]:.4f}, '
+                 f'WC {data["kie_wc"][0]:.4f}')
+        return data
 
     # -- outputs ------------------------------------------------------------
 
@@ -1191,13 +1671,20 @@ class Workflow:
                         ('' if grid else '; NOT imposed')))
         so = R['soc']
         w('')
-        if so.get('orbitals', 'ROHF') == 'ROHF':
+        if so.get('orbitals', '').startswith('ROHF AVAS'):
+            where = (f'the {sp.high.label} ROHF AVAS orbitals of '
+                     + ', '.join(so['avas_labels']) + f' ({so["ncore"]} core)')
+        elif so.get('orbitals', 'ROHF').startswith('ROHF'):
             where = f'the {sp.high.label} ROHF ' + ('SOMOs' if sp.soc_active == 'somo'
                                                      else 'orbitals')
         else:
             where = (f'the {sp.high.label} UHF natural orbitals ({so["ncore"]} core; '
                      'active occupations '
                      + ' '.join(f'{v:.4f}' for v in so['uno_occupations']) + ')')
+        if 'sa_casscf_energies' in so:
+            where += (', then SA-CASSCF over both spins (weights '
+                      + '/'.join(f'{v:g}' for v in so['sa_weights']) + ')'
+                      + ('' if so.get('sa_casscf_converged', True) else ', NOT converged'))
         w(f'SOC: CAS({so["nelecas"]},{so["ncas"]}) on {where}, {so["method"]} SOMF')
         mat = R['soc']['matrix_re'] + 1j * R['soc']['matrix_im']
         for i, a in enumerate(so['ms_low']):
@@ -1210,11 +1697,38 @@ class Workflow:
         if abs(sp.high.s - sp.low.s) > 1:
             w(f'  |dS| = {abs(sp.high.s - sp.low.s):g}: zero at first order (SOMF is a '
               'one-electron operator); the rates below are zero')
+        rf = R.get('refine')
+        if rf:
+            w('')
+            w(f'Refined single points ({rf["method"]}'
+              + (f', {rf["options"]}' if rf.get('options') else '') + '), Eh:')
+            w('  point          state       ' + f'{rf["method"]:>18s}  {sp.method.xc:>18s}')
+            for p, roles in REFINE_POINTS:
+                for r in roles:
+                    w(f'  {p:14s} {self._state(r).label:10s}  '
+                      f'{rf["energies"][p][r]:18.10f}  {rf["dft_energies"][p][r]:18.10f}')
+            w(f'  adiabatic gap (high - low) {rf["adiabatic_gap_cm1"]:.1f} cm-1 '
+              f'({sp.method.xc}: {rf["adiabatic_gap_dft_cm1"]:.1f}); the two states at the '
+              f'{sp.method.xc} MECP are {rf["mecp_gap_cm1"]:.1f} cm-1 apart '
+              f'({sp.method.xc}: {rf["mecp_gap_dft_cm1"]:.1f}); E_X = their mean')
+            if abs(rf['mecp_gap_cm1']) > REFINE_GAP_WARN_CM1:
+                w(f'  WARNING: |gap| > {REFINE_GAP_WARN_CM1:g} cm-1, the {sp.method.xc} MECP '
+                  'is not near a crossing at this level; E_X is a rough estimate')
+            bad = [k for k, v in rf['points'].items() if v.get('casscf_converged') is False]
+            if bad:
+                w(f'  WARNING: CASSCF not converged at {", ".join(bad)}')
+            cas = {tuple(v['cas']) for v in rf['points'].values() if v.get('cas')}
+            if len(cas) > 1:
+                w(f'  WARNING: different active spaces {sorted(cas)}; not comparable')
         kin = R['kinetics']
         w('')
-        w(f'Kinetics: reference {kin["reference_label"]}; electronic barrier '
-          f'{kin["barrier_electronic_eh"] * HARTREE_KCAL:.3f} kcal/mol, ZPE-corrected '
-          f'{kin["threshold_kcal"]:.3f} kcal/mol ({kin["threshold_cm1"]:.1f} cm-1)')
+        lev = kin.get('barrier_level', sp.method.xc)
+        w(f'Kinetics: reference {kin["reference_label"]}; electronic barrier ({lev}) '
+          f'{kin["barrier_electronic_eh"] * HARTREE_KCAL:.3f} kcal/mol'
+          + (f' ({sp.method.xc}: {kin["barrier_electronic_dft_eh"] * HARTREE_KCAL:.3f})'
+             if lev != sp.method.xc else '')
+          + f', ZPE-corrected {kin["threshold_kcal"]:.3f} kcal/mol '
+          f'({kin["threshold_cm1"]:.1f} cm-1)')
         o = kin['options']
         w(f'  DOS {o["vib"]} (subdiv {o["subdiv"]}), WC truncation {o["wc_truncate"]}, '
           f'{kin["nbins"]} bins of {kin["estep"]:g} cm-1, sigma {kin["sigma"]:g}; '
@@ -1238,6 +1752,18 @@ class Workflow:
             a = eff[f'arrhenius_{name}']
             if a:
                 w(f'  Arrhenius {name.upper()}: Ea {a[0]:.3f} kcal/mol, A {a[1]:.3e} s-1')
+        if kin.get('field'):
+            w('')
+            w('  Magnetic field (Zeeman-split crossings, LZ, '
+              f'{kin["field"][0]["passage"]} passage; g = {kin["field"][0]["g"]:.6f})')
+            w('  B/T       ' + ''.join(f'  k_LZ({t:g}K)' for t in temps[[0, -1]])
+              + '  per reactant M_S at the first T')
+            for row in kin['field']:
+                k = np.asarray(row['k_lz'])
+                comp = ', '.join(f'{m}: {np.asarray(v)[0]:.3e}'
+                                 for m, v in row['components'].items())
+                w(f'  {row["field_t"]:9.3f} ' + ''.join(f'  {k[i]:11.4e}' for i in (0, -1))
+                  + f'  {comp}')
         w('')
         return '\n'.join(out) + '\n'
 

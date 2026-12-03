@@ -600,10 +600,14 @@ class _GPUNEVPT:
                                             with_dm3=False)[3:]
             return cache['f3'][0 if kern == 'NEVPTkern_cedf_aedf' else 1]
 
-        from electrolites.casscf_gpu import GPUDF
+        from electrolites.casscf_gpu import GPUDF, _GPUCAS
         patches = dict(_contract4pdm=c4, Sr=Sr, Si=Si, Sijr=Sijr, Srsi=Srsi,
                        Srs=Srs, Sij=Sij, Sir=Sir)
-        if isinstance(getattr(self._mc, 'with_df', None), GPUDF):
+        # only a density-fitted GPU CASSCF: the exact-integral one
+        # (casscf_gpu._GPUDirect) carries a GPUDF too, for its j_pc / k_pc
+        # alone, and its NEVPT2 must not be density-fitted behind its back
+        if isinstance(self._mc, _GPUCAS) and \
+                isinstance(getattr(self._mc, 'with_df', None), GPUDF):
             # the GPU CASSCF's fitted integrals; keep PySCF off its own DF
             # branch (that needs a PySCF DF object on mc._scf)
             patches.update(_ERIS=lambda nev, mo, *a, **k: _gpu_eris(nev._mc,

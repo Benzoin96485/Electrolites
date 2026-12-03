@@ -39,10 +39,11 @@ MODULES = (
     'fastxcfxc', 'fastfnlc', 'fastvv10ft', 'fastvnlch', 'fastjk', 'fastejk2', 'fastdf', 'fastdfj',
     'fastdfj3c', 'fastdfgrad', 'fastdfcderi', 'fastdffp32', 'fastdfhess',
     'fastdfhessip', 'fastdfrsh', 'planguard', 'fastcphf', 'fastir', 'fastnacms', 'fastnmr', 'fasttdejk', 'fastdfmp2', 'fastc6', 'fastqmmm', 'fastpbcgrad', 'fastmcfun', 'fastfftk', 'fastgridresp', 'fastjkip1', 'fastsfxc', 'fastpcmbatch', 'fastscfscreen', 'fastmp2', 'fastccsd', 'fastrshresp', 'fastpbcdf',
-    # not kernels: correctness guards and small upstream repairs
+    # not kernels: the grid response on by default in DFT Hessians, then
+    # correctness guards and small upstream repairs
     # (docs/FEATURE_TARGETS_PYSCF_2.13.md 3.2, 3.3).  Last, so that they wrap
     # whatever the modules above put in place
-    'guards', 'fixes',
+    'gridresp_on', 'guards', 'fixes',
 )
 
 # What each module replaces: one ``(module path, dotted attribute)`` pair, or a
@@ -274,6 +275,11 @@ _TARGETS = {
                  ('gpu4pyscf.hessian.uhf', 'solve_mo1'),
                  ('gpu4pyscf.lib.cupy_helper', 'krylov'),
                  ('gpu4pyscf.lib.cupy_helper', '_stable_qr')),
+    # RKS/UKS Hessian objects start with `grid_response = True`
+    # (docs/README_gridresp_on.md); ELECTROLITES_GRID_RESPONSE=0 keeps
+    # GPU4PySCF's default
+    'gridresp_on': (('gpu4pyscf.hessian.rks', 'Hessian.__init__'),
+                    ('gpu4pyscf.hessian.uks', 'Hessian.__init__')),
     # the ROHF/ROKS entry points that return a wrong Hessian or crash, and
     # the QM/MM Hessian that silently drops the MM terms (FEATURE_TARGETS
     # 3.2); the density-fitted dispatch is wrapped, not replaced

@@ -16,6 +16,15 @@ numbers are pinned here:
   from its last point; the NAST input the workflow exports, run through
   NAST (``NAST_EXE``), reproduces the workflow's NAST-convention rates,
   and the ``zpe = 1`` export gives the same rates as the ``zpe = 0`` one;
+* SI8 -- isotopologues from the stored Hessians: the parent's own masses
+  give KIE = 1; CD2's frequencies obey the Teller-Redlich product rule;
+  no SCF runs; in a magnetic field, at B = 0 each triplet component
+  crosses through its own (0, M) channel and the rate is their mean;
+  refinement: a ``refine_command`` that recomputes the workflow's own SCF
+  leaves energies and rates unchanged and runs only the refine and kinetics
+  steps; ``refine='nevpt2'`` gives the triplet minimum's CASSCF(2,2) +
+  SC-NEVPT2 energy that PySCF gives by hand, and the barrier from it;
+  ``refine_active='avas'`` (C 2p labels) the AVAS + CASSCF + NEVPT2 one;
 * the DFT Hessian of a Br compound at level-3 grids: with grid response
   (:func:`electronic.hessian`'s default) it obeys the translational sum
   rule and equals a finite-difference Hessian of the grid-response
@@ -216,6 +225,138 @@ if exe and os.access(exe, os.X_OK):
     report('NAST zpe = 1 export == zpe = 0 export', dev < 1e-6, f'worst {dev:.1e}')
 else:
     print('  skip NAST: set NAST_EXE to a full-precision NAST build')
+
+# --- SI8: isotopologues, a magnetic field -----------------------------------
+print('SI8 isotopologues (from the stored Hessians) and a magnetic field')
+# back to inp's checkpoints first: the SI6 checks left the MECP of the
+# mecp_guesses run and the kinetics of other temperatures
+wf5 = W.Workflow(W.Spec.from_input(inp), tmp, log=False)
+wf5.run()
+el.run_scf = counting
+calls.clear()
+try:
+    ref = R['kinetics']['reference']
+    mref = R[f'minimum_{ref}']
+    xr = np.asarray(mref['coords'])
+    m0 = el.masses(el.build_mol(wf5.spec.symbols, xr, wf5._state(ref), wf5.spec.method))
+    own = wf5.isotopologue({0: float(m0[0])}, label='self')
+    report('isotopologue with the parent\'s masses: KIE = 1',
+           np.abs(own['kie_lz'] - 1).max() < 1e-12 and np.abs(own['kie_wc'] - 1).max() < 1e-12
+           and abs(own['threshold_shift_cm1']) < 1e-9)
+    cd2 = wf5.isotopologue({1: 'D', 2: 'D'})
+    # Teller-Redlich product rule at the reference minimum (nonlinear):
+    # prod nu'/nu = prod_a (m_a/m'_a)^3/2 (M'/M)^3/2 (I'xI'yI'z / IxIyIz)^1/2
+    m1 = np.asarray(cd2['masses'])
+    f0 = np.sort(np.asarray(mref['frequencies_cm1']))
+    f1 = np.sort(np.asarray(cd2['frequencies_r_cm1']))
+    lhs = np.prod(f1[f1 > 0] / f0[f0 > 0])
+    rhs = (np.prod((m0 / m1) ** 1.5) * (m1.sum() / m0.sum()) ** 1.5
+           * np.sqrt(np.prod(seam.principal_moments(xr, m1))
+                     / np.prod(seam.principal_moments(xr, m0))))
+    report('CD2 frequencies obey the Teller-Redlich product rule',
+           abs(lhs / rhs - 1) < 1e-5, f'{lhs:.8f} vs {rhs:.8f}')
+    kie = np.asarray(cd2['kie_lz'])
+    report('CD2: finite KIE, no SCF',
+           np.all(np.isfinite(kie)) and np.all(kie > 0) and not calls,
+           f'KIE_LZ {kie[0]:.3f}, KIE_WC {cd2["kie_wc"][0]:.3f} at '
+           f'{cd2["temperatures"][0]:g} K; threshold {cd2["threshold_shift_cm1"]:+.1f} cm-1')
+    inp5 = dict(inp, field_tesla=[0.0, 5.0])
+    R5 = W.Workflow(W.Spec.from_input(inp5), tmp, log=False).run()
+    rows = {row['field_t']: row for row in R5['kinetics']['field']}
+    # the reference is the triplet: each component M crosses to the
+    # singlet through (0, M) alone; at B = 0 its rate is that channel's
+    chan = {}
+    for row in R5['kinetics']['rates']:
+        if row['kind'] == 'channel':
+            for c in row['label'].split(', '):
+                chan[float(c.split('->')[1])] = np.asarray(row['k_lz'])
+    comp0 = rows[0.0]['components']
+    dev = max(abs(np.asarray(v)[0] / chan.get(float(m), np.zeros(1))[0] - 1)
+              if float(m) in chan else abs(np.asarray(v)[0])
+              for m, v in comp0.items())
+    k0 = np.mean([np.asarray(v) for v in comp0.values()], axis=0)
+    report('B = 0: each triplet component through its own channel; mean',
+           not calls and dev < 1e-12
+           and np.abs(np.asarray(rows[0.0]['k_lz']) / k0 - 1).max() < 1e-12,
+           f'k(B=0) {rows[0.0]["k_lz"][0]:.4e}, k(5 T) {rows[5.0]["k_lz"][0]:.4e} s-1')
+finally:
+    el.run_scf = real_run_scf
+
+# refine through a command that recomputes the workflow's own SCF (RHF
+# singlet, UHF triplet): the refined energies are the workflow's, so the
+# rates are too; only the refine and kinetics steps run
+print('SI8 refine: the command protocol, then NEVPT2')
+cmd_py = os.path.join(tmp, 'scf_point.py')
+with open(cmd_py, 'w') as f:
+    f.write('import json, sys\n'
+            'from pyscf import gto, scf\n'
+            'd = json.load(open(sys.argv[1]))\n'
+            "mol = gto.M(atom=list(zip(d['symbols'], d['coords_bohr'])), unit='Bohr',\n"
+            "            basis=d['basis'], charge=d['charge'], spin=d['spin'], verbose=0)\n"
+            "mf = (scf.UHF if d['spin'] else scf.RHF)(mol)\n"
+            'mf.conv_tol = 1e-12\n'
+            'mf.kernel()\n'
+            "json.dump({'energy': mf.e_tot, 'extra': 1}, open(sys.argv[2], 'w'))\n")
+inp6 = dict(inp, refine='command',
+            refine_command=f'{sys.executable} {cmd_py} {{input}} {{output}}')
+el.run_scf = counting
+calls.clear()
+try:
+    R6 = W.Workflow(W.Spec.from_input(inp6), tmp, log=False).run()
+finally:
+    el.run_scf = real_run_scf
+rf = R6['refine']
+dmax = max(abs(rf['energies'][p][r] - rf['dft_energies'][p][r])
+           for p, roles in W.REFINE_POINTS for r in roles)
+k6, k0 = R6['kinetics'], R['kinetics']
+dk = np.abs(np.asarray(k6['rates'][0]['k_lz']) / np.asarray(k0['rates'][0]['k_lz']) - 1).max()
+report('refine command == the workflow\'s own SCF; rates unchanged',
+       not calls and dmax < 1e-8 and dk < 1e-4 and rf['points']['mecp/high']['extra'] == 1
+       and k6['barrier_level'] == 'command',
+       f'max |dE| {dmax:.1e} Eh, k_LZ rel {dk:.1e}, gap at MECP {rf["mecp_gap_cm1"]:.3f} cm-1')
+
+inp7 = dict(inp, refine='nevpt2')
+R7 = W.Workflow(W.Spec.from_input(inp7), tmp, log=False).run()
+rf7 = R7['refine']
+# the triplet minimum by hand: ROHF, CASSCF(2,2), SC-NEVPT2 (PySCF, CPU)
+from pyscf import gto as _gto, scf as _scf, mcscf as _mcscf, mrpt as _mrpt  # noqa: E402
+xt = np.asarray(R7['minimum_high']['coords'])
+mt = _gto.M(atom=list(zip(wf.spec.symbols, xt)), unit='Bohr', basis='def2-svp', spin=2,
+            verbose=0)
+mft = _scf.ROHF(mt).run(conv_tol=1e-12)
+mct = _mcscf.CASSCF(mft, 2, (2, 0))
+mct.conv_tol = 1e-11
+mct.kernel()
+e_hand = mct.e_tot + _mrpt.NEVPT(mct).kernel()
+kin7 = R7['kinetics']
+ex = 0.5 * (rf7['energies']['mecp']['low'] + rf7['energies']['mecp']['high'])
+er = rf7['energies'][f'minimum_{kin7["reference"]}'][kin7['reference']]
+report('NEVPT2 triplet minimum == PySCF by hand; barrier from refined E',
+       abs(rf7['energies']['minimum_high']['high'] - e_hand) < 1e-8
+       and abs(kin7['barrier_electronic_eh'] - (ex - er)) < 1e-12
+       and 'Refined single points' in open(os.path.join(tmp, 'report.txt')).read(),
+       f'dE {rf7["energies"]["minimum_high"]["high"] - e_hand:.1e}; NEVPT2 adiabatic gap '
+       f'{rf7["adiabatic_gap_cm1"]:.0f} cm-1 (HF {rf7["adiabatic_gap_dft_cm1"]:.0f}), '
+       f'MECP gap {rf7["mecp_gap_cm1"]:.0f} cm-1, threshold {kin7["threshold_cm1"]:.0f} '
+       f'(HF {R["kinetics"]["threshold_cm1"]:.0f}) cm-1')
+
+# refine_active='avas' (C 2p here: no metal) against AVAS + CASSCF +
+# NEVPT2 by hand on the triplet minimum's ROHF
+inp8 = dict(inp, refine='nevpt2', refine_active='avas', soc_avas_labels=['C 2p'])
+R8 = W.Workflow(W.Spec.from_input(inp8), tmp, log=False).run()
+rf8 = R8['refine']
+from pyscf.mcscf import avas as _avas  # noqa: E402
+na_, ne_, mo_ = _avas.kernel(mft, ['C 2p'], threshold=0.2, canonicalize=False, verbose=0)
+ne_ = int(ne_)
+mca = _mcscf.CASSCF(mft, na_, ((ne_ + 2) // 2, (ne_ - 2) // 2))
+mca.conv_tol = 1e-11
+mca.kernel(mo_)
+e_hand8 = mca.e_tot + _mrpt.NEVPT(mca).kernel()
+report('NEVPT2 with refine_active=avas == AVAS + CASSCF + NEVPT2 by hand',
+       abs(rf8['energies']['minimum_high']['high'] - e_hand8) < 1e-8
+       and rf8['points']['minimum_high/high']['cas'] == [ne_, na_],
+       f'CAS({ne_},{na_}); dE {rf8["energies"]["minimum_high"]["high"] - e_hand8:.1e}; '
+       f'adiabatic gap {rf8["adiabatic_gap_cm1"]:.0f} cm-1')
 
 # --- DFT Hessian: grid response; the translational sum rule ----------------
 print('DFT Hessian with and without grid response (HOBr, B3LYP5/def2-SVP, level-3 grids)')
