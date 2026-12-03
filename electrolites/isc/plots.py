@@ -7,10 +7,10 @@ per PNG file, drawn from the run's checkpoints (matplotlib, Agg canvas):
 ``mecp_gap.png``, ``mecp_energy.png``
     convergence of the final MECP search: |gap| and E relative to the end;
 ``probability.png``
-    LZ and WC transition probabilities around the threshold (effective
-    SOC);
+    LZ, WC and (when computed) ZN transition probabilities around the
+    threshold (effective SOC);
 ``rates.png``
-    k(T) of both models on an Arrhenius plot (effective SOC).
+    k(T) of the models on an Arrhenius plot (effective SOC).
 
     python -m electrolites.isc.plots WORKDIR [OUTDIR]
 
@@ -133,8 +133,14 @@ def probability(workdir, path, window=(-1500.0, 4500.0)):
     sel[0] = False                     # bin 0 is unused
     fig, ax = _figure('Transition probability (effective SOC)',
                       'E − threshold / cm⁻¹', 'probability')
-    _line(ax, e[sel], np.asarray(kin['p_lz'])[sel], 0, 'Landau–Zener', markevery=0.1)
-    _line(ax, e[sel], np.asarray(kin['p_wc'])[sel], 1, 'weak coupling', markevery=0.1)
+    # the curves meet at the right end: the legend names them, no end labels
+    _line(ax, e[sel], np.asarray(kin['p_lz'])[sel], 0, 'Landau–Zener', end_label=False,
+          markevery=0.1)
+    _line(ax, e[sel], np.asarray(kin['p_wc'])[sel], 1, 'weak coupling', end_label=False,
+          markevery=0.1)
+    if 'p_zn' in kin:
+        _line(ax, e[sel], np.asarray(kin['p_zn'])[sel], 2, 'Zhu–Nakamura', end_label=False,
+              markevery=0.1)
     ax.axvline(0.0, color=INK2, linewidth=1.0, linestyle=(0, (4, 3)))
     ax.margins(x=0.15)
     _legend(ax)
@@ -149,10 +155,13 @@ def rates(workdir, path):
     order = np.argsort(-t)                 # 1000/T ascending: labels at the right end
     t = t[order]
     eff = {k: np.asarray(v)[order] for k, v in kin['rates'][0].items()
-           if k in ('k_lz', 'k_wc')}
+           if k in ('k_lz', 'k_wc', 'k_zn')}
     fig, ax = _figure('Rate constant (effective SOC)', '1000 K / T', 'k / s⁻¹')
     ax.set_yscale('log')
-    for i, (key, name) in enumerate((('k_lz', 'Landau–Zener'), ('k_wc', 'weak coupling'))):
+    for i, (key, name) in enumerate((('k_lz', 'Landau–Zener'), ('k_wc', 'weak coupling'),
+                                     ('k_zn', 'Zhu–Nakamura'))):
+        if key not in eff:
+            continue
         k = np.asarray(eff[key], dtype=float)
         ok = k > 0
         if ok.any():

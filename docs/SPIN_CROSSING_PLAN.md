@@ -66,10 +66,12 @@ doi:10.1021/acs.jctc.6c01615。PDF 和 SI（Part S1、S2）在 `~/vibeqc/papers/
 | `nast_io.py`、`orca_io.py` | NAST 输入/输出表，ORCA `.hess`、`.engrad`、SOC 表 | 上述测试里用到 |
 | `electronic.py`（SI4） | 方法/态的描述（ORCA B3LYP = `b3lyp5`，D3 = `d3bj`，def2 ECP 只给 Z > 36）；稳健 SCF（DIIS → level shift 0.5 → Newton，内部不稳定自动重启，RHF→UHF 外部不稳定只记录）；ORCA `TightOpt` 判据的 geomeTRIC 优化；带格点响应的解析 Hessian（§0.2 第 7 条）；点群和对称数；Kabsch 对齐 | CH₂ HF/def2-SVP 两个极小点与 ORCA 6.1.1 `TightOpt Freq`：E 差 6e-11 Eh，频率差 ≤ 0.05 cm⁻¹；Mn(CO)₅Br 单重态极小点与 SPINKS 的 ORCA 5.0.4：几何 RMSD 0.0014 Å，78 个频率最大差 0.9 cm⁻¹，ZPE 差 4 cm⁻¹ |
 | `workflow.py`（SI5、SI6） | 整条链：两态极小点（虚频沿模式走开再优化）→ 插值扫描 → MECP（可加多个初猜取最低；交叉缝上的鞍点沿虚频模式走开再优化）→ MECP 上两态解析 g/H 与交叉缝分析 → ROHF + CAS SOC → k(T)。每步按输入指纹断点续算，MECP 步内也可续算；`report.txt`、`results.json`、SPINKS 式的两份 NAST 输入；`python -m electrolites.isc.workflow input.json workdir [--plots]` | CH₂：MECP 与 ORCA `SurfCrossOpt` 差 5e-5 Å / 0.003°，MECP 横向频率与 `SurfCrossNumFreq` 差 0.56 cm⁻¹，μ、\|Δg\|、ḡ 相对差 ≤ 6e-7；导出的 NAST 输入交给 NAST 跑出的 k(T) 与我们 NAST 约定的 k(T) 差 4e-14；重跑不做任何 SCF；改温度只重算动力学；MECP 从断点续算。Mn(CO)₅Br 见 §4.2 |
+| `active.py`（SI8） | 定数 AVAS：与 PySCF 同样的 minao 投影，双占块和空轨道块分别对角化，SOMO 总在活性空间（PySCF `openshell_option=3`）；按数目（n_occ, n_vir）或阈值选；`margin` = 截断处两侧的权重差；活性轨道的自然占据和所选原子轨道权重 | 阈值模式与 PySCF AVAS 同 CAS、同活性空间（RHF/ROHF，阈值 0.1/0.2/0.5，子空间奇异值 1 − 1e-8）；CH₂ 上流程的 CAS(N,N) NEVPT2 与手算（定数 AVAS + CASSCF + NEVPT2）差 < 1e-7 Eh |
+| `zhu_nakamura.py`（SI8） | Zhu–Nakamura 概率，sloped（LZ 型）和 peaked（NT 型），移植自 NAST 的 `zn_*.f90`（MIT，保留版权声明）；线性模型（MECP 的 \|Δg\|、ḡ 给出的一维局部透热势，即 NAST 的 LZ/WC 公式背后的模型），所以流程的每次运行都有 k_ZN；线性模型的转折点用闭式解，相积分用 x = (1 − cos t)/2 换元后的 128 点 Gauss–Legendre（比格点搜索 + 自适应积分快 30 倍，差 < 1e-5）；`coupled_channel_sloped`：sloped 线性模型的精确数值解（重整化 Numerov 耦合通道，作参考） | 与 NAST（`zn = .true.`，手册的硫光气 T₁→S₀ 例子，4500 个格点）逐格点差 7.8e-9（用 NAST 的 Simpson 积分和它算出的 Stokes 相位，§0.2 第 13 条）；线性模型的绝热 a²、b² 等于 NAST LZ/WC 的透热参数（1e-8）；与精确耦合通道解、与 WC 的比较见 §4.5 |
 | `plots.py`（SI6，可选） | 每个面板一个 PNG：插值扫描、MECP 收敛（能隙、能量各一张）、P(E)、Arrhenius 图 | CH₂ 测试里生成 |
-| SI8 扩展（`kinetics.py`、`workflow.py`、`refine_dlpno.py`） | **磁场**：Zeeman 分裂的交叉（每个反应物分量走自己的交叉，按 Zeeman 布居平均；单通过 = NAST 2.0 的 LZM，双通过默认）；**同位素/KIE**：`Workflow.isotopologue` 用存下的 Hessian 换质量，重算频率、转动惯量、交叉缝分析和点群，不做电子结构；**单点修正**（`refine` 步）：`'nevpt2'`（各态自己的 CASSCF + SC-NEVPT2，活性空间 SOMO / AVAS / 手给）或 `'command'`（JSON 进出的任意程序，如 `refine_dlpno.py` 调 `dlpno-gpu` 分支的 DLPNO-CCSD(T0)），E_X 取两态在 DFT MECP 上的平均；CASSCF 不收敛或 MECP 上两态差超过 1000 cm⁻¹ 时在日志和报告里警告 | B = 0 双通过 = 有效耦合的 LZ（7.8e-15）；NAST LZM：B = 0 差 2.8e-15，B = 200 T 在模拟 NAST 第三个交叉的偏移后差 7.6e-15（第 12 条）；自身质量 KIE = 1（4e-16）；CD₂ 频率满足 Teller–Redlich 乘积规则（1e-8）；NEVPT2 与 ORCA 6.1.1 SC-NEVPT2（NoRI，不冻芯）差 3e-9 Eh（三重态）、1.4e-6（单重态）；AVAS 活性空间的 NEVPT2 与手算（AVAS + CASSCF + NEVPT2）差 2.5e-9 Eh；命令协议重算流程自己的 SCF 时能量差 5e-13、速率差 1e-9 |
+| SI8 扩展（`kinetics.py`、`workflow.py`、`refine_dlpno.py`） | **磁场**：Zeeman 分裂的交叉（每个反应物分量走自己的交叉，按 Zeeman 布居平均；单通过 = NAST 2.0 的 LZM，双通过默认）；**同位素/KIE**：`Workflow.isotopologue` 用存下的 Hessian 换质量，重算频率、转动惯量、交叉缝分析和点群，不做电子结构；**单点修正**（`refine` 步）：`'nevpt2'`（各态自己的 CASSCF + SC-NEVPT2，活性空间 SOMO / AVAS / 手给）或 `'command'`（JSON 进出的任意程序，如 `refine_dlpno.py` 调 `dlpno-gpu` 分支的 DLPNO-CCSD(T0)），E_X 取两态在 MECP 上的平均；`refine_active='avas'` 在所有点、两个态上用同一个平衡的 CAS(N,N)，各态从自己的 ROHF/RHF 出发；**高水平 MECP**（`refine_mecp=True`，`mecp_refined` 步）：在平移的 DFT 面 E_s^DFT + δ_s 上找 MECP，δ_s 取当前点上高水平与 DFT 之差，迭代到高水平能隙 < `refine_mecp_tol_cm1`，之后交叉点分析、SOC、单点修正都在这个点上做；**Zhu–Nakamura**：k_ZN 与 k_LZ、k_WC 并列；**产物能级下限**：上坡交叉时产物最低能级（E + ZPE）以下的 LZ、WC、ZN 概率为零（§0.2 第 17 条）；CASSCF 不收敛或 MECP 上两态差超过 1000 cm⁻¹ 时在日志和报告里警告 | B = 0 双通过 = 有效耦合的 LZ（7.8e-15）；NAST LZM：B = 0 差 2.8e-15，B = 200 T 在模拟 NAST 第三个交叉的偏移后差 7.6e-15（第 12 条）；自身质量 KIE = 1（4e-16）；CD₂ 频率满足 Teller–Redlich 乘积规则（1e-8）；NEVPT2 与 ORCA 6.1.1 SC-NEVPT2（NoRI，不冻芯）差 3e-9 Eh（三重态）、1.4e-6（单重态）；AVAS 活性空间的 NEVPT2 与手算（AVAS + CASSCF + NEVPT2）差 2.5e-9 Eh；命令协议重算流程自己的 SCF 时能量差 5e-13、速率差 1e-9 |
 
-测试：`tests/test_isc_{kinetics,seam,soc,mecp,workflow,gpu}.py`。设 `NAST_EXE`（全精度 NAST）和
+测试：`tests/test_isc_{kinetics,seam,soc,mecp,workflow,gpu,zn}.py`。设 `NAST_EXE`（全精度 NAST）和
 `SPINKS_EXAMPLES`（SPINKS 的 `examples/`）时另跑 NAST 对照和 SPINKS 例子对照；
 GPU 部分需要 `module load cudatoolkit/12.9`。
 
@@ -186,6 +188,45 @@ GPU 部分需要 `module load cudatoolkit/12.9`。
     时偏移为零，我们与 NAST 差 2.8e-15；B = 200 T 时差 9.7 %，在我们这边模拟这个偏移后差
     7.6e-15（`tests/test_isc_kinetics.py` 的 `compare_lzm`）。我们的实现
     （`kinetics.zeeman_rates`）每个交叉都以自己的阈值为原点。
+13. **NAST 的 Zhu–Nakamura Stokes 相位算错了（未初始化变量）。** `math_functions.f` 的
+    `cgamma` 用 `IF (X1 .LT. 0)` 判断是否走反射公式，但 X1、Y1 只在实部为负时才赋值；
+    ZN 调用时参数是纯虚数 iδ/π，于是读的是未初始化的变量。在这里编出来的 NAST 里它走了
+    反射分支，返回 arg Γ(−z) = −arg Γ(z)，还把未初始化的 X1、Y1（~1e-309）写回调用者的
+    参数，使 δ/π 变成 0：φ_S 变成 arg Γ(iδ/π) − π/4，而不是
+    −δ/π + (δ/π) ln(δ/π) − arg Γ(iδ/π) − π/4（δ → 0 时 π/4 对 −π/4）。Fortran 小程序
+    （`wf_dev/zn/ftest/t.f90`）在 y = 0.13494 上复现了 atan = −1.49388 和参数被改写。
+    影响 sloped 情形 b² > 0（能隙中点以上）和 peaked 情形 E > E_b；手册例子里 P 最多差
+    0.062。`stokes_phase(nast_cgamma=True)` 复现它（parity），默认用正确的相位。
+14. **NAST 的 ZN 另两处：** peaked 情形 γ → 1（R_t = R_b）时 NAST 用
+    a² = (E₂″ − E₁″)/(4μΔE)，正确的极限是 (E₂″(R_b) − E₁″(R_t))/(4μΔE²)（`nast=True`
+    保留 NAST 的）；a < 1 时 NAST 读一个表 `omega_grid_small_aa` 加修正，这个文件不在它的
+    发行包里（我们不加，并给出警告）。
+15. **NAST 的 sloped（LZ 型）ZN 公式在弱耦合下不准。** 与 sloped 线性模型的精确耦合通道解
+    比较（`tests/test_isc_zn.py`，§4.5）：a² ≲ 4 时 ZN 在 25 % 以内（WC 差 30 %–60 倍）；
+    a² = 450 时交叉点以上和深隧穿区在 16 % 以内，但交叉点稍下方（b² 在 −15 到 −0.5 之间）
+    只有精确值的 0.38–0.57；CH₂ 的 HF 交叉（a² = 1.3×10⁶）上 ZN 只有精确值的 0.013–0.67，
+    而 WC（一阶微扰）与精确值差 < 2 %。所以 a² > 10 的 sloped 交叉用 k_WC（报告里注明）。
+    peaked（NT 型）的公式与 MESMER 的 ZN 实现（Shchepanovska 等，arXiv 2101.10796 的 SI）
+    逐项相同，弱耦合下与 WC 一致（逐点 4–12 %，k(T) 0.6 %）。
+16. **Mn(CO)₅Br 单重态 CASSCF 不收敛的原因：活性空间不平衡。** AVAS（Mn 3d，阈值 0.2）
+    选出的 CAS(8,6) 或 (10,7) 里双占轨道多于空轨道：两个 e_g* 空轨道转成了两个 t₂g 的
+    CO π* 伙伴，剩下的活性双占轨道占据 1.9993–1.9998、Mn 3d 权重约为 0，几乎与芯轨道
+    冗余，它们和芯轨道之间的转动几乎不改变能量，CASSCF 于是游走（|g| 1e-3–1e-2，
+    E ±1e-4），永不收敛。另外，单重态几何上三重态 ROHF 会落到高解（−4285.8603 对
+    −4285.9713 Eh），那里 AVAS 选出 CAS(8,7)，与其余点不可比。解决：平衡的 CAS(N,N)（每个
+    活性双占轨道都有空轨道伙伴），各态从自己的 ROHF/RHF 出发，所有点用同一个 N
+    （`refine_active='avas'`，默认 N 取两态在 MECP 上 AVAS 电子数的较大者）。Mn 上
+    CAS(8,8) 四个点都收敛；活性自然占据超出 (0.002, 1.998) 时报警。
+17. **上坡交叉（产物比反应物高）时，NAST/SPINKS 的正向计算把隧穿算到了没有产物态的能量上。**
+    WC（和 ZN）在阈值以下处处非零；如果产物的最低能级（E + ZPE）高于反应物的，能量低于它的
+    跃迁没有终态。NAST 手册 §3.1 要求这种情况用 `rev = .true.`（把高能态当反应物、一次算正反
+    两个方向），SPINKS 没有这样做。Mn(CO)₅Br（单重态 → 三重态，产物能级比反应物高
+    12211 cm⁻¹，比阈值 11896 还高 316；k_LZ(300 K) 1.87e-9 → 2.69e-10，k_WC 1.1e-9 → 0）和 CH₂（三重态 → 单重态）都是上坡。CH₂ 的 MP2 修正
+    流程里，产物能级 7103 cm⁻¹ 高于阈值 6963：k_WC(300 K) 从 1.8e6 降到 1.8e-6 s⁻¹，k_ZN 从
+    9.8e4 降到 1.1e-6，k_LZ 从 2.1e-5 降到 5.9e-6——十二个数量级的"隧穿"都是这种非物理跃迁。
+    现在 `Crossing.floor_cm1`（流程取产物与反应物 E + ZPE 之差，refine 时用修正能量）以下的
+    格点 LZ、WC、ZN 概率一律为零（`Options.floor`，默认开；`parity='nast'` 不变）；报告里写出
+    产物能级以及它是否高于阈值。
 
 ---
 
@@ -356,7 +397,7 @@ NAST 手册给出的公式如下 `[V]`；实现时发现的偏差见 §0.2，本
 
 ---
 
-### 4.1 进度（2026-12-02）
+### 4.1 进度（2026-12-03）
 
 | ID | 状态 | 说明 |
 |---|---|---|
@@ -368,7 +409,7 @@ NAST 手册给出的公式如下 `[V]`；实现时发现的偏差见 §0.2，本
 | SI5 | **完成** | `workflow.crossing_analysis`：在 SPINKS 的 ORCA MECP 几何上，μ 差 0.01 %，\|Δg\| 差 0.3 %，ḡ 差 0.8 %，λ 差 0.1 %，28 个横向频率平均差 2.9 cm⁻¹、最大 10 cm⁻¹（换 5 级格点结果不变，所以不是格点问题；剩下的差应来自 RIJCOSX 对 DF，以及 ORCA 数值 Hessian 的步长误差），Hessian 矩阵元差 ≤ 0.007 |
 | SI6 | **完成** | `workflow.py`、`plots.py`；Mn(CO)₅Br（S/T，闭壳层对开壳层）和 Ni（D/Q，两个开壳层，半整数自旋）端到端结果见 §4.2、§4.3；Fe/rubredoxin 六个例子见 §4.4 |
 | SI7 | **完成** | profile：rubredoxin 位点上 exact SOMF 的两电子 J/K 占 SOC 步的大头；`somf_gpu.py` 把它做成一次 GPU4PySCF J/K（63 s → 16 s，与 libcint 差 1e-13），CASCI 也上 GPU |
-| SI8 | **完成** | ① DLPNO-CCSD(T0) 单点修正（`refine='command'` + `refine_dlpno.py`，代码留在 `dlpno-gpu` 分支，不合并）；② NEVPT2 态能（`refine='nevpt2'`）、SA-CASSCF 轨道（`soc_orbitals='sa-casscf'`）、AVAS 活性空间；③ 4d/5d SO-ECP（卤素原子 ²P 分裂的物理检验）；④ KIE（`Workflow.isotopologue`，WC 含 Airy 隧穿）和磁场（Zeeman LZ，NAST 2.0）。结果见 §4.5：Mn(CO)₅Br 上 NEVPT2 修正的 CASSCF 不收敛，还不能用；DLPNO 修正可用，但 DFT 几何上的单点修正只在高水平下 MECP 两态仍接近时有意义。ZN 隧穿需要沿反应坐标的一维扫描，留作以后 |
+| SI8 | **完成** | ① DLPNO-CCSD(T0) 单点修正（`refine='command'` + `refine_dlpno.py`，代码留在 `dlpno-gpu` 分支，不合并）；② NEVPT2 态能（`refine='nevpt2'`）、SA-CASSCF 轨道（`soc_orbitals='sa-casscf'`）、AVAS 活性空间；③ 4d/5d SO-ECP（卤素原子 ²P 分裂的物理检验）；④ KIE（`Workflow.isotopologue`，WC 含 Airy 隧穿）和磁场（Zeeman LZ，NAST 2.0）。⑤ 各点统一的 CAS(N,N) 活性空间（`active.py`，单重态 CASSCF 不收敛的原因见 §0.2 第 16 条）；⑥ 高水平 MECP（`refine_mecp`，平移的 DFT 面）；⑦ Zhu–Nakamura（`zhu_nakamura.py`，MECP 的线性模型，与 NAST 逐格点一致；NAST 的三个问题见 §0.2 第 13–15 条）；上坡交叉的产物能级下限（§0.2 第 17 条）。结果见 §4.5 |
 
 ### 4.2 Mn(CO)₅Br 端到端（B3LYP-D3BJ/def2-TZVP，DF，3 级格点，一张 A100）
 
@@ -509,6 +550,10 @@ s⁻¹，直接计数 DOS（括号里是 NAST 约定，§0.2 第 1、6 条）。
 | SC-NEVPT2，AVAS（Mn 3d）CAS(8,6)，200 步 | 14000.0 | −9085.5 | 48.29 | 1.2e-16 | 671 s（CASSCF 四点都未收敛） |
 | DLPNO-CCSD(T0)，TightPNO | 15162.2 | −776.1 | 44.46 | 7.1e-14 | 2310 s（单重态每点约 4 min，三重态约 15 min） |
 
+表中的 k_LZ 是加产物能级下限（§0.2 第 17 条）之前的。加了以后：DFT 的产物能级（12211 cm⁻¹）
+比阈值（11896）高 316 cm⁻¹，k_LZ(300 K) 1.87e-9 → 2.69e-10；DLPNO 的产物能级 13983 在阈值
+14018 以下，k_LZ 不变。
+
 * **DLPNO-CCSD(T0)**（`refine_dlpno.py`，TightPNO，ROHF 参考，冻芯，`DLPNO_OFFLOAD=1`）把
   绝热能隙从 13391 提到 15162 cm⁻¹，能垒从 38.4 提到 44.5 kcal/mol，k_LZ(300 K) 从 1.9e-9
   降到 7.1e-14 s⁻¹。DFT MECP 上两态差 776 cm⁻¹（三重态低），所以 E_X 取平均的误差在
@@ -524,12 +569,12 @@ s⁻¹，直接计数 DOS（括号里是 NAST 约定，§0.2 第 1、6 条）。
   的单重态就是这样：不带罚函数时落到三重态），CI 用求解器默认的收敛阈值。这样三重态极小
   点收敛了，其余三点仍不收敛；而且单重态极小点上三重态 ROHF 经内部不稳定重启落到另一个
   解，AVAS 选出 CAS(8,7)，与其余点的 CAS(8,6) 不可比（`run5_nevpt2_avas4/`，绝热能隙
-  7774 cm⁻¹ 没有意义）。还缺：各点用同一个活性空间（同样的轨道数和电子数，最好从同一组
-  参考轨道投影过去），以及查清单重态 CASSCF 为什么不收敛。流程在日志和报告里对未收敛的
+  7774 cm⁻¹ 没有意义）。这两个问题后来都解决了（⑤）：不收敛的原因是活性空间不平衡
+  （§0.2 第 16 条），现在各点、两个态用同一个平衡的 CAS(N,N)。流程在日志和报告里对未收敛的
   CASSCF 给警告。
 * **DFT 几何上的单点修正有它的限度。** NEVPT2 下 DFT MECP 上两态差 3400–9100 cm⁻¹：DFT 的
   交叉缝在这个水平下根本不是交叉，E_X 取两态平均没有意义（MECP 上 |能隙| > 1000 cm⁻¹
-  时流程警告）。要可靠，需要在高水平下重新找 MECP；这一步没有做。
+  时流程警告）。所以后来加了在高水平下重新找 MECP 的步骤（⑥）。
 
 * NEVPT2 的实现与 ORCA 6.1.1 的 SC-NEVPT2（NoRI，不冻芯）在 CH₂/def2-SVP 上差 3e-9 Eh
   （三重态）和 1.4e-6 Eh（单重态）；GPU 上用精确积分的 CASSCF 时，`nevpt2_gpu` 以前误用
@@ -569,13 +614,90 @@ Breit–Pauli 3396.6 cm⁻¹，Br CRENBL SO-ECP 3936.1，I CRENBL SO-ECP 7872.1�
   KIE − 1 = 4e-16。C5（一个 CO 的碳）换 ¹³C：ZPE_R −44.7、ZPE_X −35.2 cm⁻¹，阈值
   +9.59 cm⁻¹，μ 12.648 → 13.081 amu，点群不变（Cs / C1）；KIE_LZ 1.0371（300 K）→
   1.0306（350 K），KIE_WC 1.0531 → 1.0475（WC 含 Airy 隧穿）。CH₂ 测试里 CD₂ 的频率满足
-  Teller–Redlich 乘积规则（1e-8）。Zhu–Nakamura 隧穿需要沿反应坐标的一维扫描，没有做。
+  Teller–Redlich 乘积规则（1e-8）。以上是加产物能级下限之前的数。加了以后，这个上坡交叉的
+  有效门槛是三重态的最低能级（比阈值高 316 cm⁻¹），¹³C 对它的移动比对 MECP 小：KIE_LZ
+  1.0088（300 K）→ 1.0057（350 K），KIE_ZN 1.0119 → 1.0085；k_WC 在产物能级以上已被截断
+  （P_WC 先到 1），所以为零，KIE_WC 记为 nan。
 * 磁场（`field_tesla`，Zeeman 分裂的交叉，`kinetics.zeeman_rates`）：双通过（默认），
   k_LZ(300 K) 0 T 1.865788e-9，1 T 1.865676e-9，10 T 1.927119e-9，100 T 2.230896e-9 s⁻¹；
   B = 0 等于有效耦合的 LZ（7.8e-15）。单通过（`field_passage='single'`，NAST 2.0 的 LZM）
   在 `run3/` 上与 NAST 比（NAST 带第 12 条的偏移）：10 T 1.5578e-12 对 1.5727e-12，100 T
   1.7319e-12 对 1.8759e-12，1000 T 8.662e-12 对 9.007e-12；模拟那个偏移后与 NAST 差
   7.6e-15（200 T，`tests/test_isc_kinetics.py`）。
+
+**⑤ 各点统一的活性空间（Mn(CO)₅Br，`run4_gr` 的几何，NEVPT2 单点）。** `refine_active='avas'`
+（`active.py`）：AVAS（Mn 3d）按数目选 N/2 个双占轨道和 N/2 个空轨道，开壳层的 SOMO 总在
+活性空间里，所以每个点、两个态都是同一个 CAS(N,N)；各态从自己的 ROHF/RHF 出发，CASSCF
+默认 100 步、能量收敛 1e-10。N 默认取两个态在 MECP 上 AVAS（阈值 0.2）电子数的较大者，这里
+是 8。不收敛的原因见 §0.2 第 16 条。
+
+| 活性空间 | CASSCF | 绝热能隙 / cm⁻¹ | DFT MECP 上两态之差 / cm⁻¹ | 电子能垒 / kcal/mol | 阈值 / cm⁻¹ | k_LZ(300 K) / s⁻¹ |
+|---|---|---|---|---|---|---|
+| AVAS 阈值 0.2，CAS(8,6) / (8,7)（旧） | 三到四个点不收敛 | 14000.0 | −9085.5 | 48.29 | — | 1.2e-16 |
+| 平衡的 CAS(8,8)（`run6_avas/`） | 四点都收敛 | 14670.2 | −5556.7 | 49.66 | 15834.9 | 1.17e-17 |
+| 平衡的 CAS(10,10)（`run6_avas1010/`） | 两点不收敛 | 19645.0 | −11065.1 | — | 23543 | 1.0e-33 |
+
+CAS(8,8) 在⑥的各个点上活性自然占据为 1.93–1.97（双占）、1.00（三重态的两个单占）和
+0.04–0.10（空轨道），截断处的 AVAS 权重差（`margin`）0.003–0.05。CAS(10,10) 有两个点不收敛，
+能隙也离 DFT 和 DLPNO 更远，不用。用 CAS(8,8) 时，DFT MECP 上两态仍差 −5557 cm⁻¹：DFT 的
+MECP 不是这个水平的交叉点（⑥）。
+
+**⑥ 在高水平下重新找 MECP（`refine_mecp=True`，`mecp_refined` 步）。** 高水平只算能量，
+不要梯度：在 DFT MECP 上算两个态的高水平能量，取 δ_s = E_s^HL − E_s^DFT，在平移的面
+Ẽ_s = E_s^DFT + δ_s 上用同一个 MECP 搜索（DFT 梯度、DFT Hessian）找交叉点；在新点上再算
+高水平能量、更新 δ_s，直到高水平的两态之差小于 `refine_mecp_tol_cm1`（默认 50 cm⁻¹）。
+每一轮只多两个高水平单点。之后交叉点分析（DFT 的 g、H，这正是平移面的 g、H）、SOC、
+动力学都在这个点上做，E_X 取高水平两态的平均。没收敛时警告并继续用最后一个点。
+
+* **CH₂ 上验证（`tests/test_isc_workflow.py` 第 9 项，HF → MP2，命令协议）。** 4 个点：
+  MP2 两态之差 3873 → −285 → 15 → −0.9 cm⁻¹。把结果和真正的 MP2 MECP（PySCF MP2 解析
+  梯度 + 同一个 MECP 搜索，5 步）比：E_X 只高 16.9 cm⁻¹，原子位置最大差 0.015 bohr（离 HF
+  MECP 0.169 bohr）；r(CH)/∠HCH：HF MECP 1.1548 Å / 75.14°，平移面 1.1240 / 88.66°，真正的
+  MP2 MECP 1.1321 / 88.96°。如果只在 HF MECP 上算 MP2 单点，E_X 会高 5038 cm⁻¹
+  （14.4 kcal/mol）。
+* **Mn(CO)₅Br，SC-NEVPT2 CAS(8,8)（`run7_nevpt2_mecp/`，一张 A100，845 s 含交叉点 Hessian）。**
+  3 个点：NEVPT2 两态之差 −5557 → 329 → −27 cm⁻¹，新点离 DFT MECP 1.07 bohr（最大原子位移），
+  E_X 比在 DFT MECP 上取平均低 2254 cm⁻¹。新点上 SOC 310.1 cm⁻¹（DFT MECP 上 256.9），
+  peaked，线性模型 a² 1.78。
+
+| 交叉点 | 阈值 / cm⁻¹（kcal/mol） | 产物能级 / cm⁻¹ | SOC / cm⁻¹ | k_LZ(300 K) | k_WC(300 K) | k_ZN(300 K) |
+|---|---|---|---|---|---|---|
+| DFT（B3LYP-D3BJ），DFT MECP（`run4_gr/`） | 11895.7（34.01） | 12211.3 | 256.9 | 2.69e-10 | 0 | 2.70e-10 |
+| NEVPT2 单点，DFT MECP（`run6_avas/`） | 15834.9（45.27） | 13491.0 | 256.9 | 1.17e-17 | 6.93e-18 | 1.78e-17 |
+| NEVPT2，NEVPT2 MECP（`run7_nevpt2_mecp/`） | 13521.4（38.66） | 13491.0 | 310.1 | 5.59e-15 | 1.93e-15 | 5.57e-15 |
+| DLPNO-CCSD(T0) 单点，DFT MECP（`run5_dlpno/`） | 14018.0（40.08） | 13983.0 | 256.9 | 7.10e-14 | 1.78e-14 | 7.77e-14 |
+| DLPNO-CCSD(T0)，DLPNO MECP（`run7_dlpno_mecp/`） | 运行中 | | | | | |
+
+（都是 s⁻¹，参考态单重态，加了产物能级下限。）在 NEVPT2 下重新找 MECP 把阈值降了
+2314 cm⁻¹（6.6 kcal/mol）、速率升了 480 倍：DFT MECP 上 NEVPT2 的两个态相差 5557 cm⁻¹，
+取平均的 E_X 偏高很多。新的 MECP 离三重态极小点很近（三重态能量只高 430 cm⁻¹），阈值只比
+产物能级高 30 cm⁻¹。
+
+**⑦ Zhu–Nakamura（`zhu_nakamura.py`）。** 流程从 MECP 的 |Δg|、ḡ 建一维线性模型（两个
+透热态 f_a·x、f_b·x 加常数耦合 H_SO，即 NAST 的 LZ/WC 公式背后的模型），按 sloped（g₁·g₂ > 0）
+或 peaked 用 ZN 公式算每个格点的概率，所以每次运行都有 k_ZN，不需要沿反应坐标的扫描（NAST
+的做法是给两个态的四次多项式）。与 NAST 的逐格点对照、NAST 的问题见 §0.1 和 §0.2 第 13–15 条。
+准确度：sloped 线性模型有精确解（`coupled_channel_sloped`，重整化 Numerov 耦合通道方程，
+从禁区一侧积分到开放一侧，与绝热 WKB 波匹配，P = |S₁₂|²）。|Δg| 0.02、ḡ 0.01 Eh/bohr、
+μ 20 amu 下，P 对精确值之比（E − E_X / cm⁻¹）：
+
+| SOC / cm⁻¹（a²） | 公式 | −500 | −200 | −50 | 0 | +50 | +300 | +1000 |
+|---|---|---|---|---|---|---|---|---|
+| 20（453） | ZN | 0.950 | 0.434 | 0.461 | 0.902 | 0.938 | 0.841 | 0.977 |
+| | WC | 1.017 | 1.013 | 1.014 | 1.014 | 1.015 | 1.032 | 1.019 |
+| 100（3.62） | ZN | 1.023 | 0.863 | 0.860 | 0.867 | 0.970 | 0.904 | 0.985 |
+| | WC | 1.303 | 1.356 | 1.403 | 1.426 | 1.454 | 2.379 | 1.633 |
+| 300（0.134） | ZN | 0.869 | 0.895 | 0.956 | 0.961 | 1.016 | 1.018 | 0.753 |
+| | WC | 11.8 | 18.1 | 27.2 | 33.5 | 44.3 | 14.1 | 26.7 |
+
+强耦合（a² ≲ 4）下 ZN 在 25 % 以内，WC 差 30 % 到 60 倍；弱耦合下 WC（一阶）准，ZN 在交叉点
+稍下方只有精确值的 0.38–0.57，CH₂ 的 HF 交叉（a² 1.3×10⁶）上只有 0.013–0.67。所以报告按
+a² 给建议：sloped 且 a² > 10 用 k_WC，a² < 1（强耦合）用 k_ZN，其余（包括 peaked）用 k_ZN；
+peaked 的公式在弱耦合下与 WC 一致（逐点 4–12 %，k(T) 0.6 %）。NAST 的 peaked ZN 在我们的三个测试
+（SOC 5、50、200 cm⁻¹）上每个格点都返回 NaN，所以 peaked 只能与 MESMER 的公式、WC 对照。
+Mn(CO)₅Br 是 peaked、a² 1.6–1.8、SOC 257–310 cm⁻¹。产物能级在阈值附近或以上时（DFT MECP，
+NEVPT2 MECP）没有隧穿区，k_ZN 与 k_LZ 差 < 1 %；NEVPT2 单点那一行产物能级比阈值低 2344 cm⁻¹，
+k_ZN 比 k_LZ 高 52 %（隧穿）。WC 的 P 在阈值以上不远就超过 1（被截断），所以 k_WC 偏低或为零。
 
 ## 5. 依赖图
 

@@ -150,6 +150,13 @@ class Crossing:
     ``barrier_eh`` is E_X - E_R, hartree: electronic, or already
     ZPE-corrected (SPINKS' convention, NAST ``zpe = 0``).  ``zpe_r_cm1`` and
     ``zpe_x_cm1`` add NAST's ``zpe = 1`` correction on top (default none).
+    ``kind``: 'sloped' (g_1.g_2 > 0) or 'peaked', for the Zhu-Nakamura
+    probability (None: not computed).  ``floor_cm1``: the product's lowest
+    level (E + ZPE) above the reactant's, on the reactant's grid; when
+    positive (an uphill crossing) the product has no states below it, so
+    every probability is zero there (``Options.floor``) -- without this the
+    tunnelling models (WC, ZN) put most of an uphill rate into transitions
+    to nowhere (NAST: ``rev = .true.``, its manual §3.1).
     """
     barrier_eh: float
     soc_cm1: float
@@ -158,6 +165,8 @@ class Crossing:
     redmass_amu: float        # reaction-coordinate reduced mass
     zpe_r_cm1: float = 0.0
     zpe_x_cm1: float = 0.0
+    kind: str = None
+    floor_cm1: float = 0.0
 
     @property
     def threshold_cm1(self):
@@ -286,6 +295,11 @@ class Options:
     product with 100, 4e-3 with 10);
     ``wc_truncate``: see :func:`wc_probability`;
     ``solution``: no rotational density of states (NAST ``solution``);
+    ``zn``: also the Zhu-Nakamura probability of the crossing's linear
+    model (:func:`zhu_nakamura.zn_probability`; needs ``Crossing.kind``),
+    counted like the weak coupling's, tunnelling included;
+    ``floor``: zero every probability below ``Crossing.floor_cm1`` (not in
+    ``parity='nast'``);
     ``parity``: ``'nast'`` reproduces NAST's remaining conventions -- its
     single-precision exponents in the weak-coupling formula, its
     first-bin-kept truncation, the crossing point's rotational density
@@ -297,6 +311,8 @@ class Options:
     wc_truncate: str = 'zero_from_first'
     solution: bool = False
     parity: str = None
+    zn: bool = True
+    floor: bool = True
 
 
 @dataclass
@@ -315,6 +331,10 @@ class Result:
     kt_lz: np.ndarray = None          # k(T), s-1
     kt_wc: np.ndarray = None
     wc_a: float = None                # sqrt(a): WC needs a >> 1
+    p_zn: np.ndarray = None           # Zhu-Nakamura (Options.zn, Crossing.kind)
+    nos_zn: np.ndarray = None
+    k_zn: np.ndarray = None
+    kt_zn: np.ndarray = None
     extra: dict = field(default_factory=dict)
 
 
@@ -347,6 +367,9 @@ class Densities:
         p_wc = wc_probability(crossing, nb, es,
                               truncate='nast' if nast else opt.wc_truncate,
                               nast_exponents=nast)
+        cut = _floor_bin(crossing, es) if opt.floor and not nast else 0
+        p_lz[:cut] = 0.0
+        p_wc[:cut] = 0.0
         nos_lz = number_of_states(p_lz, self.dos_x, binx, es, above_only=True)
         nos_wc = number_of_states(p_wc, self.dos_x, binx, es)
         res = Result(
@@ -357,6 +380,15 @@ class Densities:
             k_wc=microcanonical_rate(nos_wc, self.dos_r, sigma))
         res.wc_a = (math.sqrt(_diabatic(crossing, 1, es)[0])
                     if crossing.soc_cm1 != 0.0 else math.inf)
+        if opt.zn and crossing.kind is not None and not nast:
+            from electrolites.isc import zhu_nakamura
+            p_zn, model = zhu_nakamura.zn_probability(crossing, crossing.kind, nb, es)
+            p_zn[:cut] = 0.0
+            res.p_zn = p_zn
+            res.nos_zn = number_of_states(p_zn, self.dos_x, binx, es)
+            res.k_zn = microcanonical_rate(res.nos_zn, self.dos_r, sigma)
+            if model is not None:
+                res.extra['zn'] = model.summary()
         if len(np.atleast_1d(temperatures)):
             sig_t = 1.0 if nast else sigma
             res.temperatures = np.atleast_1d(np.asarray(temperatures, float))
@@ -364,7 +396,16 @@ class Densities:
                                        es, sig_t)
             res.kt_wc = canonical_rate(nos_wc, self.dos_r, res.temperatures,
                                        es, sig_t)
+            if res.nos_zn is not None:
+                res.kt_zn = canonical_rate(res.nos_zn, self.dos_r, res.temperatures,
+                                           es, sig_t)
         return res
+
+
+def _floor_bin(cr, estep):
+    """The first bin at or above the product's lowest level (0: none)."""
+    f = float(getattr(cr, 'floor_cm1', 0.0) or 0.0)
+    return max(0, math.ceil(f / estep - 1e-9)) if f > 0.0 else 0
 
 
 def rates(freq_r, freq_x, inertia_r, inertia_x, crossing, nbins,
@@ -550,6 +591,8 @@ def zeeman_rates(dens, cr, by_component, temperatures, field_t, sigma=1.0,
     comps, k_e = {}, {}
     for m_r, crs in by_component.items():
         p = zeeman_lz_probability(cr, crs, nb, es, passage)
+        if dens.options.floor and dens.options.parity != 'nast':
+            p[:_floor_bin(cr, es)] = 0.0
         live = [h for h, _ in crs if h != 0.0]
         if not live:
             comps[m_r] = np.zeros(temps.size)

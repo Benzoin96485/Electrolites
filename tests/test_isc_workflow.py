@@ -24,7 +24,12 @@ numbers are pinned here:
   leaves energies and rates unchanged and runs only the refine and kinetics
   steps; ``refine='nevpt2'`` gives the triplet minimum's CASSCF(2,2) +
   SC-NEVPT2 energy that PySCF gives by hand, and the barrier from it;
-  ``refine_active='avas'`` (C 2p labels) the AVAS + CASSCF + NEVPT2 one;
+  ``refine_active='avas'`` (C 2p labels) one CAS(N, N) at every point and
+  state, the fixed-count AVAS + CASSCF + NEVPT2 energy by hand, and
+  ``active.avas`` with a threshold is PySCF's AVAS; ``refine_mecp``
+  (MP2 through the command route) finds the MP2 MECP on shifted HF
+  surfaces: on the MP2 seam, within a few cm-1 of the true MP2 MECP (MP2
+  gradients), and crossing, SOC and refine run there;
 * the DFT Hessian of a Br compound at level-3 grids: with grid response
   (:func:`electronic.hessian`'s default) it obeys the translational sum
   rule and equals a finite-difference Hessian of the grid-response
@@ -340,23 +345,115 @@ report('NEVPT2 triplet minimum == PySCF by hand; barrier from refined E',
        f'MECP gap {rf7["mecp_gap_cm1"]:.0f} cm-1, threshold {kin7["threshold_cm1"]:.0f} '
        f'(HF {R["kinetics"]["threshold_cm1"]:.0f}) cm-1')
 
-# refine_active='avas' (C 2p here: no metal) against AVAS + CASSCF +
-# NEVPT2 by hand on the triplet minimum's ROHF
+# refine_active='avas' (C 2p here: no metal): one CAS(N, N) at every point
+# and for both states, N = the larger AVAS (threshold 0.2) active-electron
+# count of the two states' own ROHFs at the MECP; each state's CASSCF starts
+# from its own ROHF.  Against fixed-count AVAS + CASSCF + NEVPT2 by hand on
+# the triplet minimum's ROHF.  And active.avas with a threshold is PySCF's
+# AVAS (openshell_option=3: singly occupied orbitals always active).
 inp8 = dict(inp, refine='nevpt2', refine_active='avas', soc_avas_labels=['C 2p'])
 R8 = W.Workflow(W.Spec.from_input(inp8), tmp, log=False).run()
 rf8 = R8['refine']
 from pyscf.mcscf import avas as _avas  # noqa: E402
-na_, ne_, mo_ = _avas.kernel(mft, ['C 2p'], threshold=0.2, canonicalize=False, verbose=0)
-ne_ = int(ne_)
-mca = _mcscf.CASSCF(mft, na_, ((ne_ + 2) // 2, (ne_ - 2) // 2))
+from electrolites.isc import active as _act  # noqa: E402
+xm = np.asarray(R8['mecp']['coords'])
+nn = []
+for s_ in (0, 2):
+    m_ = _gto.M(atom=list(zip(wf.spec.symbols, xm)), unit='Bohr', basis='def2-svp',
+                spin=s_, verbose=0)
+    f_ = _scf.ROHF(m_).run(conv_tol=1e-12)
+    nn.append(_act.avas(m_, f_.mo_coeff, f_.mo_occ, ['C 2p'], threshold=0.2)['nelecas'])
+N = max(nn)
+n_o, n_v = _act.counts_for(N, N, 2)
+sel = _act.avas(mt, mft.mo_coeff, mft.mo_occ, ['C 2p'], n_occ=n_o, n_vir=n_v)
+mca = _mcscf.CASSCF(mft, N, ((N + 2) // 2, (N - 2) // 2))
 mca.conv_tol = 1e-11
-mca.kernel(mo_)
+mca.max_cycle_macro = 200
+mca.kernel(sel['mo'])
 e_hand8 = mca.e_tot + _mrpt.NEVPT(mca).kernel()
-report('NEVPT2 with refine_active=avas == AVAS + CASSCF + NEVPT2 by hand',
-       abs(rf8['energies']['minimum_high']['high'] - e_hand8) < 1e-8
-       and rf8['points']['minimum_high/high']['cas'] == [ne_, na_],
-       f'CAS({ne_},{na_}); dE {rf8["energies"]["minimum_high"]["high"] - e_hand8:.1e}; '
-       f'adiabatic gap {rf8["adiabatic_gap_cm1"]:.0f} cm-1')
+cas8 = {tuple(v['cas']) for v in rf8['points'].values()}
+# 1e-7: the workflow's CASSCF stops at conv_tol 1e-10 (NEVPT2 moves by ~3e-8)
+report('NEVPT2 refine_active=avas: one CAS(N,N) == fixed AVAS by hand',
+       abs(rf8['energies']['minimum_high']['high'] - e_hand8) < 1e-7
+       and cas8 == {(N, N)}
+       and all(v['casscf_converged'] for v in rf8['points'].values()),
+       f'CAS({N},{N}) at all points (AVAS counts at the MECP {nn}); dE '
+       f'{rf8["energies"]["minimum_high"]["high"] - e_hand8:.1e}; adiabatic gap '
+       f'{rf8["adiabatic_gap_cm1"]:.0f} cm-1, MECP gap {rf8["mecp_gap_cm1"]:.0f} cm-1')
+ok = True
+mr_ = _gto.M(atom=list(zip(wf.spec.symbols, xm)), unit='Bohr', basis='def2-svp', verbose=0)
+for f_ in (mft, _scf.RHF(mr_).run(conv_tol=1e-12)):
+    for thr in (0.1, 0.2, 0.5):
+        nc, ne, mo_p = _avas.kernel(f_, ['C 2p'], threshold=thr, canonicalize=False,
+                                    verbose=0, openshell_option=3)
+        mine = _act.avas(f_.mol, f_.mo_coeff, f_.mo_occ, ['C 2p'], threshold=thr)
+        nco = mine['ncore']
+        s_ao = f_.mol.intor('int1e_ovlp')
+        ovl = mine['mo'][:, nco:nco + nc].T @ s_ao @ mo_p[:, nco:nco + nc]
+        sv = np.linalg.svd(ovl, compute_uv=False)
+        ok &= (mine['ncas'], mine['nelecas']) == (nc, ne) and abs(sv.min() - 1) < 1e-8
+report('active.avas(threshold) == PySCF AVAS (openshell_option=3)', ok,
+       'RHF and ROHF, thresholds 0.1 / 0.2 / 0.5: same CAS, same active space')
+
+# refine_mecp: the MECP at the refine level on shifted HF surfaces, here
+# with MP2 single points (RMP2 singlet, UMP2 triplet) through the command
+# route, against the true MP2 MECP (PySCF MP2 gradients, mecp.optimize).
+# The HF MECP is 3870 cm-1 off the MP2 crossing; the shifted-surface point
+# must close the MP2 gap and lie on the MP2 seam within a few cm-1 of its
+# minimum; crossing, SOC and refine then run at that point.
+print('SI8 refine_mecp: MP2 MECP from shifted HF surfaces')
+mp2_py = os.path.join(tmp, 'mp2_point.py')
+with open(mp2_py, 'w') as f:
+    f.write('import json, sys\n'
+            'from pyscf import gto, scf, mp\n'
+            'd = json.load(open(sys.argv[1]))\n'
+            "mol = gto.M(atom=list(zip(d['symbols'], d['coords_bohr'])), unit='Bohr',\n"
+            "            basis=d['basis'], charge=d['charge'], spin=d['spin'], verbose=0)\n"
+            "mf = (scf.UHF if d['spin'] else scf.RHF)(mol).run(conv_tol=1e-12)\n"
+            "json.dump({'energy': mp.MP2(mf).run().e_tot}, open(sys.argv[2], 'w'))\n")
+tmp9 = tempfile.mkdtemp(prefix='isc_wf_mp2_')
+for fn in os.listdir(tmp):        # the HF steps up to the MECP from the first run
+    if fn.split('.')[0] in ('minimum_low', 'minimum_high', 'scan', 'mecp'):
+        shutil.copy(os.path.join(tmp, fn), tmp9)
+inp9 = dict(inp, refine='command', refine_mecp=True, refine_mecp_tol_cm1=10.0,
+            refine_command=f'{sys.executable} {mp2_py} {{input}} {{output}}')
+wf9 = W.Workflow(W.Spec.from_input(inp9), tmp9, log=False)
+R9 = wf9.run()
+mr9 = R9['mecp_refined']
+x9 = np.asarray(wf9._mecp_point()['coords'])
+from pyscf import mp as _mp  # noqa: E402
+from electrolites.isc import mecp as _M  # noqa: E402
+
+
+def _mp2_state(spin):
+    m0 = _gto.M(atom=list(zip(wf.spec.symbols, x9)), unit='Bohr', basis='def2-svp',
+                spin=spin, verbose=0)
+
+    def f(c):
+        mol = m0.set_geom_(np.asarray(c), unit='Bohr', inplace=False)
+        mf_ = (_scf.UHF if spin else _scf.RHF)(mol).run(conv_tol=1e-12)
+        pt = _mp.MP2(mf_).run()
+        return float(pt.e_tot), np.asarray(pt.nuc_grad_method().kernel())
+    return f
+
+
+true = _M.optimize(_mp2_state(0), _mp2_state(2), np.asarray(R9['mecp']['coords']),
+                   conv={'gap': 1e-7}, log=None)
+ex_true = 0.5 * (true.e1 + true.e2)
+ex9 = 0.5 * (mr9['e_refined']['low'] + mr9['e_refined']['high'])
+dx = np.abs((x9 - x9.mean(0)) - (true.coords - true.coords.mean(0))).max()
+it0 = mr9['iterations'][0]
+rf9 = R9['refine']
+report('MP2 MECP from shifted HF surfaces == true MP2 MECP',
+       mr9['converged'] and abs(mr9['gap_refined_cm1']) < 10.0 and true.converged
+       and -1.0 < (ex9 - ex_true) * W.AUTOCM < 40.0 and dx < 0.03
+       and abs(rf9['energies']['mecp']['low'] - mr9['e_refined']['low']) < 1e-9
+       and np.allclose(R9['crossing']['inertia_amu_bohr2'],
+                       seam.principal_moments(x9, wf9.masses))
+       and 'MECP at the command level' in open(os.path.join(tmp9, 'report.txt')).read(),
+       f'{len(mr9["iterations"])} points: MP2 gap {it0["gap_cm1"]:.0f} -> '
+       f'{mr9["gap_refined_cm1"]:.1f} cm-1; E_X {(ex9 - ex_true) * W.AUTOCM:.1f} cm-1 above '
+       f'the true MP2 MECP, max |dx| {dx:.3f} bohr ({mr9["max_displacement_bohr"]:.3f} from HF)')
 
 # --- DFT Hessian: grid response; the translational sum rule ----------------
 print('DFT Hessian with and without grid response (HOBr, B3LYP5/def2-SVP, level-3 grids)')
