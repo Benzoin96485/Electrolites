@@ -109,36 +109,104 @@ def _j_ri(mol, dm, auxbasis):
     return np.einsum('kijx,x->kij', j3c_so, d)
 
 
-def somf_integrals(mol, dm, method='exact', auxbasis='def2-universal-jfit'):
+#: below this many AOs the host's int2e_p1vxp1 beats the GPU route (whose
+#: J/K build runs on a basis about 3.6x larger): FeCl4- def2-TZVP, 193
+#: AOs, 9.9 s on 16 host threads against 7.7 s; rubredoxin site, 389 AOs,
+#: 63 s against 16 s (A100)
+SOMF_GPU_NAO_MIN = 200
+
+
+def _somf_jk(mol, dm, with_j=True, with_k=True, device='cpu'):
+    if device == 'auto':
+        device = 'gpu' if mol.nao >= SOMF_GPU_NAO_MIN and _have_gpu() else 'cpu'
+    if device == 'gpu':
+        from electrolites.isc import somf_gpu
+        return somf_gpu.jk_p1vxp1(mol, dm, with_j, with_k)
+    if device != 'cpu':
+        raise ValueError(f'device {device!r}: cpu, gpu or auto')
+    return _jk_p1vxp1(mol, dm, with_j, with_k)
+
+
+def _have_gpu():
+    try:
+        import cupy
+        return cupy.cuda.runtime.getDeviceCount() > 0
+    except Exception:                                   # noqa: BLE001
+        return False
+
+
+def somf_integrals(mol, dm, method='exact', auxbasis='def2-universal-jfit',
+                   device='cpu'):
     """Real antisymmetric AO matrices z (3, nao, nao), hartree, of the SOMF
     spatial operator for the total density ``dm`` (or (dma, dmb)), with the
     Breit-Pauli prefactor alpha^2/2 included.  ``method``: see the module
-    docstring."""
-    if mol.has_ecp():
-        raise NotImplementedError('SOMF with ECPs needs the ECP spin-orbit '
-                                  'term (SI8); not implemented')
+    docstring.  ``device``: where the exact (int2e_p1vxp1) Coulomb and
+    exchange are built -- ``'cpu'`` (libcint through PySCF), ``'gpu'``
+    (:mod:`electrolites.isc.somf_gpu`, the same to ~1e-13 relative) or
+    ``'auto'`` (the GPU from :data:`SOMF_GPU_NAO_MIN` AOs on).
+
+    Atoms with an ECP need its spin-orbit part (an SO-ECP, e.g. PySCF's
+    ``ecpds28mdfso`` / ``ecpds46mdfso`` / ``ecpds60mdfso`` /
+    ``ecpds78mdfso`` or ``crenbl``): on them the one-electron Breit-Pauli
+    term (of a pseudo-nucleus with the core removed) is replaced by the
+    SO-ECP, ``-ECPso`` in this sign convention (PySCF's GHF adds
+    ``-i s . ECPso``); the two-electron mean field stays that of the
+    valence density, as for every other atom."""
+    ecp_atoms = _ecp_atoms(mol)
     dm = np.asarray(dm)
     if dm.ndim == 3:
         dm = dm[0] + dm[1]
     coul, exch = PRESETS[method] if method in PRESETS else method
-    z = mol.intor_asymmetric('int1e_pnucxp', 3)
+    z = _pnucxp(mol, ecp_atoms)
     if coul == 'exact' and exch == 'exact':
-        vj, vk = _jk_p1vxp1(mol, dm)
+        vj, vk = _somf_jk(mol, dm, device=device)
         z = z + vj - 1.5 * vk
     else:
         if coul == 'exact':
-            z = z + _jk_p1vxp1(mol, dm, with_k=False)[0]
+            z = z + _somf_jk(mol, dm, with_k=False, device=device)[0]
         elif coul == 'ri':
             z = z + _j_ri(mol, dm, auxbasis)
         elif coul is not None:
             raise ValueError(f'unknown Coulomb treatment {coul!r}')
         if exch == 'exact':
-            z = z - 1.5 * _jk_p1vxp1(mol, dm, with_j=False)[1]
+            z = z - 1.5 * _somf_jk(mol, dm, with_j=False, device=device)[1]
         elif exch == 'onecenter':
             z = z - 1.5 * _k_onecenter(mol, dm)
         elif exch is not None:
             raise ValueError(f'unknown exchange treatment {exch!r}')
-    return z * BP_PREFACTOR
+    z = z * BP_PREFACTOR
+    if ecp_atoms:
+        z = z - mol.intor('ECPso')
+    return z
+
+
+def _ecp_atoms(mol):
+    """The atoms carrying an ECP; each must have spin-orbit terms."""
+    if not mol.has_ecp():
+        return []
+    from pyscf.gto.mole import ATOM_OF, SO_TYPE_OF
+    eb = mol._ecpbas
+    atoms = sorted(set(int(a) for a in eb[:, ATOM_OF]))
+    with_so = set(int(a) for a in eb[eb[:, SO_TYPE_OF] == 1, ATOM_OF])
+    missing = [mol.atom_symbol(a) for a in atoms if a not in with_so]
+    if missing:
+        raise NotImplementedError(
+            f'SOMF with a scalar ECP on {", ".join(missing)}: its spin-orbit '
+            'coupling would be missing; use an ECP with spin-orbit terms '
+            '(e.g. ecpds28mdfso / ecpds46mdfso / ecpds60mdfso / ecpds78mdfso)')
+    return atoms
+
+
+def _pnucxp(mol, skip_atoms=()):
+    """The one-electron Breit-Pauli spatial integrals (no prefactor) of the
+    nuclei not in ``skip_atoms``."""
+    if not len(skip_atoms):
+        return mol.intor_asymmetric('int1e_pnucxp', 3)
+    from pyscf.gto.mole import CHARGE_OF
+    m = mol.copy(deep=False)
+    m._atm = mol._atm.copy()
+    m._atm[list(skip_atoms), CHARGE_OF] = 0
+    return m.intor_asymmetric('int1e_pnucxp', 3)
 
 
 # ---------------------------------------------------------------------------
@@ -250,26 +318,77 @@ def ms_labels(state):
 # driver
 # ---------------------------------------------------------------------------
 
+def _host(a):
+    return a.get() if hasattr(a, 'get') else np.asarray(a)
+
+
 def casci_spin_state(mf, ncas, nelecas, spin, ncore=None, mo_coeff=None,
-                     nroots=1, conv_tol=1e-12):
-    """CASCI on ``mf``'s orbitals for spin S = ``spin`` (CPU PySCF; CAS
-    sizes up to a few tens of determinants per string are instant).
-    Returns a list of :class:`SpinState`, lowest first."""
+                     nroots=1, conv_tol=1e-12, backend='cpu', density_fit=None):
+    """CASCI on ``mf``'s orbitals (or ``mo_coeff``) for spin S = ``spin``.
+    Returns (the CASCI object, a list of :class:`SpinState`, lowest first).
+
+    ``backend``: ``'cpu'`` -- PySCF's CASCI and FCI (the core potential
+    from ``mf``'s J/K, DF if ``mf`` is; active integrals exact); ``'gpu'``
+    -- :func:`electrolites.casscf_gpu.CASCI`: core J/K and active integrals
+    on the GPU, density-fitted when ``mf`` is (or ``density_fit``), and the
+    CI in :mod:`electrolites.fci_gpu`.  Either way the state is pinned to
+    S by PySCF's ``fix_spin_`` (S^2 penalty)."""
     from pyscf import fci, mcscf
     n = sum(nelecas) if isinstance(nelecas, (tuple, list)) else int(nelecas)
     na = (n + int(round(2 * spin))) // 2
     nb = n - na
-    mc = mcscf.CASCI(mf, ncas, (na, nb), ncore=ncore)
-    mc.fcisolver = fci.direct_spin1.FCI(mf.mol)
+    if backend == 'gpu':
+        from electrolites import casscf_gpu
+        mc = casscf_gpu.CASCI(mf, ncas, (na, nb), ncore=ncore,
+                              density_fit=density_fit)
+    elif backend == 'cpu':
+        mc = mcscf.CASCI(mf, ncas, (na, nb), ncore=ncore)
+        mc.fcisolver = fci.direct_spin1.FCI(mf.mol)
+    else:
+        raise ValueError(f'backend {backend!r}: use cpu or gpu')
     mc.fcisolver.conv_tol = conv_tol
     mc.fcisolver.nroots = nroots
     mc.fcisolver = fci.addons.fix_spin_(mc.fcisolver, ss=spin * (spin + 1))
     mc.verbose = 0
     mc.kernel(mo_coeff)
     cis = mc.ci if nroots > 1 else [mc.ci]
-    es = np.atleast_1d(mc.e_tot)
-    return mc, [SpinState(spin, c, (na, nb), ncas, e, f'S={spin} root {r}')
+    es = np.atleast_1d(_host(mc.e_tot))
+    return mc, [SpinState(spin, _host(c), (na, nb), ncas, float(e),
+                          f'S={spin} root {r}')
                 for r, (c, e) in enumerate(zip(cis, es))]
+
+
+def natural_orbitals(dm, ovlp):
+    """Natural orbitals of the spin-summed AO density ``dm`` (``dm`` or
+    (dm_alpha, dm_beta)): C with C^T S C = 1 and C^T S P S C = diag(n),
+    occupations ``n`` in descending order.  For a UHF density these are
+    the UHF natural orbitals (UNO, Pulay & Hamilton, J. Chem. Phys. 88,
+    4926 (1988))."""
+    from scipy.linalg import eigh
+    p = np.asarray(dm)
+    if p.ndim == 3:
+        p = p[0] + p[1]
+    s = np.asarray(ovlp)
+    n, c = eigh(s @ p @ s, s)
+    order = np.argsort(-n, kind='stable')
+    return n[order], c[:, order]
+
+
+def uno_active_space(occ, nelectron, thresh=0.02):
+    """The UNO active space: orbitals with ``thresh`` < n < 2 - ``thresh``
+    (occupations in descending order, as :func:`natural_orbitals` gives
+    them).  Returns (ncore, ncas, nelecas); the active electrons are what
+    the doubly occupied core leaves, nelectron - 2 ncore."""
+    occ = np.asarray(occ)
+    core = occ >= 2.0 - thresh
+    act = (occ > thresh) & ~core
+    ncore, ncas = int(core.sum()), int(act.sum())
+    if not (core[:ncore].all() and act[ncore:ncore + ncas].all()):
+        raise ValueError('occupations are not in descending order')
+    nelecas = int(nelectron) - 2 * ncore
+    if not 0 < nelecas <= 2 * ncas:
+        raise ValueError(f'{nelecas} active electrons in {ncas} orbitals')
+    return ncore, ncas, nelecas
 
 
 @dataclass
@@ -284,10 +403,14 @@ class SOCResult:
 
 def soc_between(mf, ncas, nelecas, s_low, s_high, method='exact',
                 density='sa', weights=(0.5, 0.5), mo_coeff=None,
-                auxbasis='def2-universal-jfit', z_ao=None):
+                auxbasis='def2-universal-jfit', z_ao=None, ncore=None,
+                backend='cpu', density_fit=None, somf_device='cpu'):
     """The SPINKS step-2 quantity: CASCI(ncas, nelecas) for spins ``s_low``
-    and ``s_high`` on the orbitals of ``mf`` (normally the high-spin ROHF),
-    the SOMF integrals, and the M_S-resolved matrix with its condensations.
+    and ``s_high`` on the orbitals of ``mf`` (normally the high-spin ROHF)
+    or ``mo_coeff`` (e.g. UHF natural orbitals, with ``ncore``), the SOMF
+    integrals, and the M_S-resolved matrix with its condensations.
+    ``backend``/``density_fit``: the CASCI's, see :func:`casci_spin_state`;
+    ``somf_device``: the SOMF integrals', see :func:`somf_integrals`.
 
     ``density`` for the SOMF mean field: ``'sa'`` the state average of the
     two CASCI densities with ``weights`` (ORCA's CASSCF+SOC uses the state-
@@ -298,20 +421,29 @@ def soc_between(mf, ncas, nelecas, s_low, s_high, method='exact',
     from electrolites.isc.kinetics import soc_representations
     mol = mf.mol
     mo = mf.mo_coeff if mo_coeff is None else mo_coeff
-    mc_lo, lo = casci_spin_state(mf, ncas, nelecas, s_low, mo_coeff=mo)
-    mc_hi, hi = casci_spin_state(mf, ncas, nelecas, s_high, mo_coeff=mo)
-    act = mc_hi.mo_coeff[:, mc_hi.ncore:mc_hi.ncore + ncas]
-    act_lo = mc_lo.mo_coeff[:, mc_lo.ncore:mc_lo.ncore + ncas]
+    kw = dict(ncore=ncore, mo_coeff=mo, backend=backend, density_fit=density_fit)
+    mc_lo, lo = casci_spin_state(mf, ncas, nelecas, s_low, **kw)
+    mc_hi, hi = casci_spin_state(mf, ncas, nelecas, s_high, **kw)
+    act = _host(mc_hi.mo_coeff)[:, mc_hi.ncore:mc_hi.ncore + ncas]
+    act_lo = _host(mc_lo.mo_coeff)[:, mc_lo.ncore:mc_lo.ncore + ncas]
     if np.abs(act - act_lo).max() > 1e-8:
         raise RuntimeError('the two CASCI runs used different active orbitals')
+    if abs(s_high - s_low) > 1 + 1e-9:
+        # a one-electron (rank-1 spin tensor) operator couples |dS| <= 1
+        # only: the matrix vanishes identically, no integrals needed
+        h = np.zeros((len(ms_labels(lo[0])), len(ms_labels(hi[0]))), complex)
+        rep = soc_representations(h, ms_labels(lo[0]), ms_labels(hi[0]))
+        return SOCResult(h, ms_labels(lo[0]), ms_labels(hi[0]), rep,
+                         (lo[0].energy, hi[0].energy), str(method))
     if z_ao is None:
         if isinstance(density, str) and density == 'sa':
-            dm = weights[0] * mc_lo.make_rdm1() + weights[1] * mc_hi.make_rdm1()
+            dm = (weights[0] * _host(mc_lo.make_rdm1())
+                  + weights[1] * _host(mc_hi.make_rdm1()))
         elif isinstance(density, str) and density == 'scf':
             dm = mf.make_rdm1()
         else:
             dm = density
-        z_ao = somf_integrals(mol, dm, method, auxbasis)
+        z_ao = somf_integrals(mol, dm, method, auxbasis, device=somf_device)
     z_act = np.einsum('kmn,mp,nq->kpq', z_ao, act, act)
     h = soc_matrix(lo[0], hi[0], z_act)
     rep = soc_representations(h, ms_labels(lo[0]), ms_labels(hi[0]))

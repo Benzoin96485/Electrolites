@@ -26,6 +26,7 @@ The two states are any callables coords (N, 3) bohr -> (E, gradient
 (N, 3)); :func:`scanner` wraps a PySCF or GPU4PySCF SCF object, keeping
 each state's orbitals from step to step.
 """
+import time
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -48,17 +49,20 @@ def scanner(mf, spin_square=True):
     mol0 = mf.mol
 
     def run(coords):
+        t0 = time.perf_counter()
         mol = mol0.set_geom_(np.asarray(coords), unit='Bohr', inplace=False)
         e, g = sc(mol)
-        info = {'energy': float(e), 'converged': bool(sc.base.converged)}
+        info = {'energy': float(e), 'converged': bool(sc.base.converged),
+                'cycles': getattr(sc.base, 'cycles', None)}
         if spin_square and hasattr(sc.base, 'spin_square'):
             try:
                 ss = sc.base.spin_square()[0]
                 info['s2'] = float(ss.get() if hasattr(ss, 'get') else ss)
             except Exception:
                 pass
-        run.last = info
         g = g.get() if hasattr(g, 'get') else g
+        info['seconds'] = time.perf_counter() - t0
+        run.last = info
         return float(e), np.asarray(g, dtype=float)
 
     run.last = {}
@@ -79,6 +83,24 @@ def _tr_basis(xyz):
         v[:, 3 + k] = np.cross(e, r).ravel()
     u, s, _ = np.linalg.svd(v, full_matrices=False)
     return u[:, s > 1e-8 * s[0]]
+
+
+def _evaluate(state1, state2, x):
+    """Both states at ``x``; a state with ``submit``/``result`` (e.g.
+    :class:`electrolites.isc.remote.RemoteState` on another GPU) runs
+    while the other is computed here."""
+    if hasattr(state2, 'submit'):
+        state2.submit(x)
+        e1, g1 = state1(x)
+        e2, g2 = state2.result()
+    elif hasattr(state1, 'submit'):
+        state1.submit(x)
+        e2, g2 = state2(x)
+        e1, g1 = state1.result()
+    else:
+        e1, g1 = state1(x)
+        e2, g2 = state2(x)
+    return e1, g1, e2, g2
 
 
 @dataclass
@@ -115,8 +137,9 @@ def optimize(state1, state2, coords, maxsteps=100, conv=None, trust=0.15,
     hist = []
     e1_old = gl_old = g1_old = dg_old = step = None
     for it in range(maxsteps + 1):
-        e1, g1 = state1(x)
-        e2, g2 = state2(x)
+        t0 = time.perf_counter()
+        e1, g1, e2, g2 = _evaluate(state1, state2, x)
+        wall = time.perf_counter() - t0
         g1, g2 = g1.ravel(), g2.ravel()
         dg = g1 - g2
         ndg = np.linalg.norm(dg)
@@ -142,14 +165,20 @@ def optimize(state1, state2, coords, maxsteps=100, conv=None, trust=0.15,
                'gmax': float(np.abs(gl).max()), 'dg': ndg,
                'srms': None if step is None else float(np.sqrt(np.mean(step ** 2))),
                'smax': None if step is None else float(np.abs(step).max())}
-        for st, lab in ((state1, 's2_1'), (state2, 's2_2')):
-            s2 = getattr(st, 'last', {}).get('s2')
-            if s2 is not None:
-                rec[lab] = s2
+        rec['seconds'] = wall
+        for st, k in ((state1, '1'), (state2, '2')):
+            last = getattr(st, 'last', {}) or {}
+            for key in ('s2', 'seconds', 'cycles'):
+                if last.get(key) is not None:
+                    rec[f'{key}_{k}'] = last[key]
         hist.append(rec)
         if log:
+            tt = ''
+            if 'seconds_1' in rec and 'seconds_2' in rec:
+                tt = (f'  {wall:.1f} s (states {rec["seconds_1"]:.1f} / '
+                      f'{rec["seconds_2"]:.1f} s)')
             log(f'MECP {it:3d}  E1 {e1:.8f}  gap {gap:+.2e}  |g_L| rms {rec["grms"]:.1e} '
-                f'max {rec["gmax"]:.1e}  step max {rec["smax"] or 0:.1e}')
+                f'max {rec["gmax"]:.1e}  step max {rec["smax"] or 0:.1e}' + tt)
         if callback:
             callback(x, rec)
         done = (abs(gap) < crit['gap'] and rec['grms'] < crit['grms']

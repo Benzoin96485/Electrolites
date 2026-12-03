@@ -65,6 +65,8 @@ from electrolites.isc import nast_io, seam
 
 HARTREE_KCAL = 627.509474
 AUTOCM = K.AUTOCM
+SOC_UNO_MAX = 16       # largest UNO active space taken without being asked
+
 STEPS = ('minimum_low', 'minimum_high', 'scan', 'mecp', 'crossing', 'soc',
          'kinetics')
 
@@ -93,11 +95,15 @@ class Spec:
     mecp_hess0: object = 0.5            # times the identity, or 'minima'
     mecp_follow: int = 3                # imaginary transverse modes followed
     mecp_guesses: list = None           # extra MECP starts (bohr), lowest kept
+    mecp_parallel: bool = False         # high-spin state on a second GPU
+    mecp_gpu: str = None                # its CUDA_VISIBLE_DEVICES entry
     hessian_grid_response: bool = True  # see electronic.hessian
     hessian_sum_rule: bool = False      # the older fix without grid response
     heff_weights: str = 'lagrange'
     soc_method: str = 'exact'
-    soc_active: object = 'somo'         # or (ncas, nelecas)
+    soc_active: object = 'somo'         # 'uno', or (ncas, nelecas) on ROHF
+    soc_uno_thresh: float = 0.02        # UNO active: thresh < n < 2 - thresh
+    soc_device: str = 'auto'            # CASCI + SOMF integrals: cpu / gpu / auto
     soc_xc: str = 'hf'                  # SPINKS: HF-level ROHF orbitals
     reference: str = None               # 'low', 'high' or lower E + ZPE
     temperatures: list = field(default_factory=lambda: [300.0, 310.0, 320.0,
@@ -409,6 +415,8 @@ class Workflow:
         elif step == 'soc':
             parts = dict(up=self.fingerprint('mecp'), m=sp.soc_method,
                          act=sp.soc_active, xc=sp.soc_xc, stab=sp.stability)
+            if self._soc_uno():
+                parts['uno'] = sp.soc_uno_thresh
         elif step == 'kinetics':
             parts = dict(up=[self.fingerprint(s) for s in
                              ('minimum_low', 'minimum_high', 'crossing', 'soc')],
@@ -497,6 +505,8 @@ class Workflow:
 
     def run(self, until=None):
         t0 = time.time()
+        if until is None or STEPS.index(until) >= STEPS.index('soc'):
+            self._check_soc_ecp()
         for step in STEPS:
             getattr(self, step)()
             if step == until:
@@ -708,18 +718,27 @@ class Workflow:
             mfs = {role: self._scf(self._state(role), x, dm0=dm[role])
                    for role in ('low', 'high')}
             scanners = {role: M.scanner(mf) for role, mf in mfs.items()}
-            res = M.optimize(scanners['low'], scanners['high'], x,
-                             maxsteps=sp.mecp_maxsteps, conv=sp.mecp_conv,
-                             trust=sp.mecp_trust, hess0=hess0,
-                             log=lambda m: self.log(tag + m),
-                             callback=lambda c, rec: self._progress(
-                                 'mecp', c, {'start': k, 'done': done, 'step': rec}))
+            remote = self._remote('high', x, mfs['high']) if sp.mecp_parallel else None
+            if remote is not None:
+                scanners['high'] = remote
+            try:
+                res = M.optimize(scanners['low'], scanners['high'], x,
+                                 maxsteps=sp.mecp_maxsteps, conv=sp.mecp_conv,
+                                 trust=sp.mecp_trust, hess0=hess0,
+                                 log=lambda m: self.log(tag + m),
+                                 callback=lambda c, rec: self._progress(
+                                     'mecp', c, {'start': k, 'done': done, 'step': rec}))
+                dm = {role: (sc.make_rdm1() if sc is remote
+                             else sc.scanner.base.make_rdm1())
+                      for role, sc in scanners.items()}
+            finally:
+                if remote is not None:
+                    remote.close()
             total += res.nsteps
             x = res.coords
             if not res.converged:
                 raise RuntimeError(f'MECP ({name}) not converged in '
                                    f'{sp.mecp_maxsteps} steps')
-            dm = {role: scanners[role].scanner.base.make_rdm1() for role in mfs}
             mfs = {role: self._scf(self._state(role), x, dm0=dm[role])
                    for role in ('low', 'high')}
             if any(mf.info.get('restarts') for mf in mfs.values()) and restarts < 3:
@@ -753,6 +772,30 @@ class Workflow:
                     imaginary_cm1=(list(cross[0]['imaginary_cm1'])
                                    if cross is not None else None),
                     coords=np.asarray(x).tolist(), seconds=time.time() - t0)
+
+    def _remote(self, role, x, mf):
+        """``role``'s state as a :class:`~electrolites.isc.remote.RemoteState`
+        on the second GPU (``mecp_gpu``, else the second this process sees),
+        converged at ``x`` from ``mf``'s density; ``None`` without one."""
+        from electrolites.isc import remote as R
+        sp = self.spec
+        gpus = R.visible_gpus()
+        gpu = sp.mecp_gpu if sp.mecp_gpu is not None else (
+            gpus[1] if len(gpus) > 1 else None)
+        if gpu is None or sp.method.device != 'gpu':
+            self.log('mecp: mecp_parallel needs a second GPU; both states here')
+            return None
+        if R.local_gpu_count() > 1:
+            self.log(f'mecp: warning -- this process works on '
+                     f'{R.local_gpu_count()} GPUs, so the remote state shares one '
+                     'of them; start through the CLI (--mecp-parallel) or call '
+                     'electrolites.isc.remote.claim_first_gpu() before any GPU work')
+        t = time.time()
+        st = R.RemoteState(sp.symbols, x, self._state(role), sp.method,
+                           dm0=mf.make_rdm1(), gpu=gpu, patch=sp.patch)
+        self.log(f'mecp: {role}-spin state on GPU {gpu} (started in '
+                 f'{time.time() - t:.1f} s, E {st.start_info["energy"]:.10f})')
+        return st
 
     def _downhill(self, x, mode, mfs, step=0.1):
         """``x`` moved ``step`` bohr (largest atom) along ``mode``, in the
@@ -834,44 +877,113 @@ class Workflow:
         m = self.mecp()
         x = m['coords']
         hs = sp.high
-        ro = el.State(spin=hs.spin, charge=hs.charge, kind='ro',
-                      label=f'{hs.label} ROHF')
+        uno = self._soc_uno()
+        st = el.State(spin=hs.spin, charge=hs.charge, kind='u' if uno else 'ro',
+                      label=f'{hs.label} {"UHF" if uno else "ROHF"}')
         meth = replace(sp.method, xc=sp.soc_xc, disp=None)
         t0 = time.time()
-        mf = self._scf(ro, x, dm0=m['dm_high'], method=meth)
-        mo, occ = el._np(mf.mo_coeff), el._np(mf.mo_occ)
-        order = np.concatenate([np.nonzero(occ == 2)[0], np.nonzero(occ == 1)[0],
-                                np.nonzero(occ == 0)[0]])
-        nsomo = int(np.sum(occ == 1))
-        if nsomo != hs.spin:
-            raise RuntimeError(f'ROHF has {nsomo} singly occupied orbitals, '
-                               f'expected {hs.spin}')
+        mf = self._scf(st, x, dm0=m['dm_high'], method=meth)
+        extra = {}
+        if uno:
+            # UHF natural orbitals (Pulay & Hamilton 1988); the active space
+            # is every orbital with soc_uno_thresh < n < 2 - soc_uno_thresh
+            occ, mo = S.natural_orbitals(el._np(mf.make_rdm1()),
+                                         mf.mol.intor('int1e_ovlp'))
+            ncore, ncas, nelecas = S.uno_active_space(occ, mf.mol.nelectron,
+                                                      sp.soc_uno_thresh)
+            if ncas < hs.spin:
+                raise RuntimeError(f'UNO active space of {ncas} orbitals, fewer than '
+                                   f'the {hs.spin} unpaired electrons')
+            if ncas > SOC_UNO_MAX:
+                raise RuntimeError(
+                    f'UNO active space CAS({nelecas},{ncas}) is larger than '
+                    f'{SOC_UNO_MAX} orbitals: raise soc_uno_thresh or give '
+                    f'soc_active = [ncas, nelecas] on the ROHF orbitals')
+            lo, hi = max(ncore - 3, 0), min(ncore + ncas + 3, len(occ))
+            extra = dict(ncore=ncore, uno_thresh=sp.soc_uno_thresh,
+                         uno_occupations=occ[ncore:ncore + ncas].tolist(),
+                         uno_occupations_window=[lo, occ[lo:hi].tolist()],
+                         uhf_s2=mf.info.get('s2'))
+        else:
+            mo, occ = el._np(mf.mo_coeff), el._np(mf.mo_occ)
+            order = np.concatenate([np.nonzero(occ == 2)[0], np.nonzero(occ == 1)[0],
+                                    np.nonzero(occ == 0)[0]])
+            nsomo = int(np.sum(occ == 1))
+            if nsomo != hs.spin:
+                raise RuntimeError(f'ROHF has {nsomo} singly occupied orbitals, '
+                                   f'expected {hs.spin}')
+            mo, occ = mo[:, order], occ[order]
+            if sp.soc_active == 'somo':
+                ncas = nelecas = nsomo
+            else:
+                ncas, nelecas = (int(v) for v in sp.soc_active)
+            ncore = None
+        # a CPU ROHF shell around the orbitals: the CASCI takes only the
+        # molecule, the orbitals and (density fitting) the auxiliary basis
         cpu = cpu_scf.ROHF(mf.mol)
-        cpu.mo_coeff, cpu.mo_occ = mo[:, order], occ[order]
-        cpu.mo_energy = el._np(mf.mo_energy)[order]
+        cpu.mo_coeff, cpu.mo_occ = mo, occ
         cpu.e_tot, cpu.converged = float(mf.e_tot), True
         if meth.density_fit:
             cpu = cpu.density_fit(auxbasis=meth.auxbasis)
-        if sp.soc_active == 'somo':
-            ncas = nelecas = nsomo
-        else:
-            ncas, nelecas = (int(v) for v in sp.soc_active)
+        backend, somf_dev = self._soc_devices()
+        if somf_dev == 'auto':
+            somf_dev = 'gpu' if cpu.mol.nao >= S.SOMF_GPU_NAO_MIN else 'cpu'
         t1 = time.time()
         res = S.soc_between(cpu, ncas, nelecas, sp.low.s, sp.high.s,
-                            method=sp.soc_method, mo_coeff=cpu.mo_coeff)
+                            method=sp.soc_method, mo_coeff=mo, ncore=ncore,
+                            backend=backend, somf_device=somf_dev)
         rep = res.representations
         data = dict(method=sp.soc_method, ncas=ncas, nelecas=nelecas,
-                    rohf_energy=float(mf.e_tot), rohf_scf=mf.info,
+                    orbitals='UHF natural' if uno else 'ROHF',
+                    casci_backend=backend, somf_device=somf_dev,
+                    scf_energy=float(mf.e_tot), scf=mf.info,
                     casci_energies=list(res.energies), ms_low=res.ms_low,
                     ms_high=res.ms_high, effective_cm1=rep['effective'],
                     intermediate_cm1={str(k): v for k, v in rep['intermediate'].items()},
                     channels=[list(c) for c in rep['channels']],
-                    seconds_rohf=t1 - t0, seconds_soc=time.time() - t1)
-        self.log(f'soc: CAS({nelecas},{ncas}) {sp.soc_method} SOMF, effective '
-                 f'{rep["effective"]:.3f} cm-1; ROHF {t1 - t0:.1f} s, '
-                 f'SOC {time.time() - t1:.1f} s')
+                    seconds_scf=t1 - t0, seconds_soc=time.time() - t1, **extra)
+        self.log(f'soc: CAS({nelecas},{ncas}) on {"UNO" if uno else "ROHF"} orbitals'
+                 + (f' ({ncore} core; active occupations '
+                    f'{np.round(extra["uno_occupations"], 4).tolist()})' if uno else '')
+                 + f', {sp.soc_method} SOMF (integrals on the {somf_dev}, CASCI on '
+                 f'the {backend}): effective '
+                 f'{rep["effective"]:.3f} cm-1; {"UHF" if uno else "ROHF"} '
+                 f'{t1 - t0:.1f} s, SOC {time.time() - t1:.1f} s')
+        if abs(sp.high.s - sp.low.s) > 1:
+            self.log(f'soc: |dS| = {abs(sp.high.s - sp.low.s):g}: no first-order '
+                     'spin-orbit coupling (one-electron operator, |dS| <= 1), so '
+                     'the rates below are zero; a second-order (spin-vibronic or '
+                     'via an intermediate state) coupling is not computed')
         return self._save('soc', data, {'matrix_re': res.matrix.real,
                                         'matrix_im': res.matrix.imag})
+
+    def _check_soc_ecp(self):
+        """Fail before any SCF if an ECP atom lacks spin-orbit terms (the
+        SOC step would stop on it at the end)."""
+        from electrolites.isc import soc as S
+        sp = self.spec
+        S._ecp_atoms(el.build_mol(sp.symbols, sp.coords, sp.high, sp.method))
+
+    def _soc_uno(self):
+        a = self.spec.soc_active
+        if isinstance(a, str):
+            if a.lower() not in ('somo', 'uno'):
+                raise ValueError(f'soc_active {a!r}: somo, uno or [ncas, nelecas]')
+            return a.lower() == 'uno'
+        return False
+
+    def _soc_devices(self):
+        """(CASCI backend, SOMF integral device) for ``soc_device``: on a
+        GPU method, 'auto' runs the CASCI on the GPU and the exact SOMF
+        integrals there from soc.SOMF_GPU_NAO_MIN AOs on.  Either way the
+        numbers agree to ~1e-10 cm-1, so neither is in the fingerprint."""
+        b = (self.spec.soc_device or 'auto').lower()
+        if b == 'auto':
+            gpu = self.spec.method.device == 'gpu'
+            return ('gpu', 'auto') if gpu else ('cpu', 'cpu')
+        if b not in ('cpu', 'gpu'):
+            raise ValueError(f'soc_device {b!r}: auto, cpu or gpu')
+        return b, b
 
     def reference_role(self):
         sp = self.spec
@@ -1079,8 +1191,14 @@ class Workflow:
                         ('' if grid else '; NOT imposed')))
         so = R['soc']
         w('')
-        w(f'SOC: CAS({so["nelecas"]},{so["ncas"]}) on the {sp.high.label} ROHF SOMOs, '
-          f'{so["method"]} SOMF')
+        if so.get('orbitals', 'ROHF') == 'ROHF':
+            where = f'the {sp.high.label} ROHF ' + ('SOMOs' if sp.soc_active == 'somo'
+                                                     else 'orbitals')
+        else:
+            where = (f'the {sp.high.label} UHF natural orbitals ({so["ncore"]} core; '
+                     'active occupations '
+                     + ' '.join(f'{v:.4f}' for v in so['uno_occupations']) + ')')
+        w(f'SOC: CAS({so["nelecas"]},{so["ncas"]}) on {where}, {so["method"]} SOMF')
         mat = R['soc']['matrix_re'] + 1j * R['soc']['matrix_im']
         for i, a in enumerate(so['ms_low']):
             for j, b in enumerate(so['ms_high']):
@@ -1089,6 +1207,9 @@ class Workflow:
                       f'{mat[i, j].real:+.4f} {mat[i, j].imag:+.4f}i cm-1')
         w(f'  effective {so["effective_cm1"]:.4f} cm-1; intermediate '
           + ', '.join(f'|M|={float(k):g}: {v:.4f}' for k, v in so['intermediate_cm1'].items()))
+        if abs(sp.high.s - sp.low.s) > 1:
+            w(f'  |dS| = {abs(sp.high.s - sp.low.s):g}: zero at first order (SOMF is a '
+              'one-electron operator); the rates below are zero')
         kin = R['kinetics']
         w('')
         w(f'Kinetics: reference {kin["reference_label"]}; electronic barrier '
@@ -1129,6 +1250,9 @@ def main(argv=None):
     ap.add_argument('--until', choices=STEPS)
     ap.add_argument('--plots', action='store_true',
                     help='also write the figures (one panel per file) to WORKDIR/plots')
+    ap.add_argument('--mecp-parallel', action='store_true',
+                    help='run the high-spin state of the MECP search on a second '
+                         'GPU (the second one this process sees)')
     a = ap.parse_args(argv)
     if a.input.endswith('.toml'):
         import tomllib
@@ -1140,6 +1264,11 @@ def main(argv=None):
     spec = Spec.from_input(inp, os.path.dirname(os.path.abspath(a.input)))
     if a.plots:
         spec.plots = True
+    if a.mecp_parallel:
+        spec.mecp_parallel = True
+    if spec.mecp_parallel and spec.method.device == 'gpu':
+        from electrolites.isc import remote
+        remote.claim_first_gpu()     # this process on one GPU, the rest kept
     Workflow(spec, a.workdir).run(until=a.until)
 
 

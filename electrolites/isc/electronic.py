@@ -150,7 +150,16 @@ def make_scf(mol, state, method, xc=None):
         mf = mf.density_fit(auxbasis=method.auxbasis)
     mf.conv_tol = method.conv_tol
     mf.max_cycle = method.max_cycle
-    mf.level_shift = method.level_shift
+    if method.level_shift:
+        mf.level_shift = method.level_shift
+    # else the library default: GPU4PySCF's None, under which a converged
+    # SCF is not followed by the extra plain Roothaan step (run with any
+    # other value, 0 included).  From a converged DIIS solution of an
+    # open-shell transition-metal state that one step can oscillate
+    # (|g| 7e-6 -> 5e-5 on the rubredoxin sextet ROHF) and flag the
+    # converged SCF as failed; PySCF's CPU conv_check, likewise.
+    if not method.level_shift and hasattr(mf, 'conv_check'):
+        mf.conv_check = False
     mf.verbose = method.verbose
     return mf
 
@@ -214,19 +223,26 @@ def run_scf(mf, dm0=None, stability=True, max_restarts=3, log=None):
     mf.kernel(dm0)
     if not mf.converged:
         ls, mc = mf.level_shift, mf.max_cycle
-        mf.level_shift, mf.max_cycle = max(ls, 0.5), 2 * mc
+        mf.level_shift, mf.max_cycle = max(ls or 0.0, 0.5), 2 * mc
         info['fallbacks'].append('level_shift')
         say('  SCF not converged: level shift 0.5')
         mf.kernel(mf.make_rdm1())
         mf.level_shift, mf.max_cycle = ls, mc
-        if mf.converged:
-            mf.kernel(mf.make_rdm1())     # polish without the shift
+        # polish without the shift (whether or not the shifted run's
+        # check passed: its last step is an unshifted Roothaan step)
+        mf.kernel(mf.make_rdm1())
     if not mf.converged:
         info['fallbacks'].append('newton')
         say('  SCF not converged: second-order')
         mf2 = mf.newton()
         mf2.kernel(mf.mo_coeff, mf.mo_occ)
-        mf.kernel(mf2.make_rdm1())
+        if mf2.converged:
+            # keep the second-order solution: a DIIS pass from it can
+            # wander off again where DIIS failed in the first place
+            for k in ('mo_coeff', 'mo_occ', 'mo_energy', 'e_tot', 'converged'):
+                setattr(mf, k, getattr(mf2, k))
+        else:
+            mf.kernel(mf2.make_rdm1())
     st_e = None
     if stability:
         for k in range(max_restarts + 1):
