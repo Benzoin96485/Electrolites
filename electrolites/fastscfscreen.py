@@ -56,6 +56,7 @@ import cupy as cp
 _OFF = bool(os.environ.get('FASTSCFSCREEN_OFF'))
 LOOSE = float(os.environ.get('FASTSCFSCREEN_LOOSE', 1e-10))
 SWITCH = float(os.environ.get('FASTSCFSCREEN_SWITCH', 1e-3))
+BLOCK_ROWS = max(0, int(os.environ.get('FASTSCFSCREEN_BLOCK_ROWS', 0)))
 MAX_LOOSE = int(os.environ.get('FASTSCFSCREEN_MAX_LOOSE', 30))
 STATS = {'loose_builds': 0, 'rebuilds': 0, 'tight_builds': 0,
          'capped': 0}
@@ -78,7 +79,7 @@ def _opts(mf):
     return out
 
 
-def _step(mf, dm, dm_last):
+def _dense_step(mf, dm, dm_last):
     """``max|S^1/2 (dm - dm_last) S^1/2|``, or the AO step where the overlap
     does not match the density's shape."""
     ddm = cp.asarray(dm) - cp.asarray(dm_last)
@@ -95,10 +96,87 @@ def _step(mf, dm, dm_last):
     return float(abs(x @ ddm @ x).max())
 
 
+
+def _root_from_eigenpairs(w, u):
+    scale = cp.sqrt(cp.maximum(w, 0.))
+    x = cp.empty(u.shape, dtype=u.dtype)
+    for start in range(0, len(u), BLOCK_ROWS):
+        rows = slice(start, start + BLOCK_ROWS)
+        cp.matmul(u[rows] * scale, u.T, out=x[rows])
+    return x
+
+
+def _wrap_overlap_check(check):
+    # The canonicalization below follows the molecular GPU4PySCF 1.8.1 path.
+    from gpu4pyscf.scf import hf
+
+    @functools.wraps(check)
+    def run(mf, s, verbose=None):
+        if (not BLOCK_ROWS or getattr(mf, '_fastscfscreen_phase', None) != 'loose'
+                or getattr(mf, '_fastscfscreen_tight_only', False)
+                or s.ndim != 2 or s.shape[0] != s.shape[1] or s.dtype != cp.float64):
+            return check(mf, s, verbose)
+        log = hf.logger.new_logger(mf, verbose)
+        e, v = hf.eigh(s)
+        abs_e = abs(e).get()
+        condition = abs_e.max() / abs_e.min()
+        log.debug('cond(S) = %s', condition)
+        if condition > 1e10:
+            log.warn('Singularity detected in the overlap matrix. SCF may be inaccurate and difficult to converge.')
+        # Include the eigenspace rejected by the canonical orthogonalizer.
+        mf.__dict__['_fastscfscreen_x'] = _root_from_eigenpairs(e, v)
+        if hf.remove_overlap_zero_eigenvalue:
+            keep = e > hf.overlap_zero_eigenvalue_threshold
+            x = v[:, keep] / cp.sqrt(e[keep])
+        else:
+            x = v / cp.sqrt(e)
+        if x.shape[1] < x.shape[0]:
+            log.warn('%d small overlap eigenvectors removed because of linear dependency between AOs.',
+                     x.shape[0] - x.shape[1])
+        return x
+    return run
+
+
+def _blocked_step(mf, dm, dm_last):
+    dm, old = cp.asarray(dm), cp.asarray(dm_last)
+    x = mf.__dict__.get('_fastscfscreen_x')
+    if x is None:
+        try:
+            s = cp.asarray(mf.get_ovlp())
+            if s.ndim != 2 or s.shape[0] != s.shape[1] or s.dtype != cp.float64:
+                return _dense_step(mf, dm, old)
+            w, u = cp.linalg.eigh(s)
+            x = mf.__dict__['_fastscfscreen_x'] = _root_from_eigenpairs(w, u)
+            del s, w, u
+        except (AttributeError, TypeError, ValueError, NotImplementedError, cp.linalg.LinAlgError):
+            # Nonstandard SCF objects can have no molecular overlap matrix.
+            x = mf.__dict__['_fastscfscreen_x'] = False
+    if (x is False or dm.shape != old.shape or dm.ndim not in (2, 3)
+            or x.shape != dm.shape[-2:] or dm.dtype != cp.float64):
+        return _dense_step(mf, dm, old)
+    maximum = cp.asarray(0.)
+    for current, previous in zip(dm.reshape(-1, *x.shape), old.reshape(-1, *x.shape)):
+        delta = current - previous
+        for start in range(0, len(x), BLOCK_ROWS):
+            values = (x[start:start+BLOCK_ROWS] @ delta) @ x
+            cp.abs(values, out=values)
+            maximum = cp.maximum(maximum, values.max())
+            del values
+        del delta
+    return float(maximum)
+
+
+def _step(mf, dm, dm_last):
+    if BLOCK_ROWS:
+        return _blocked_step(mf, dm, dm_last)
+    return _dense_step(mf, dm, dm_last)
+
+
 def _wrap_get_veff(get_veff):
     @functools.wraps(get_veff)
     def run(mf, mol=None, dm=None, dm_last=None, vhf_last=None, hermi=1):
-        if (not getattr(mf, 'direct_scf', True)
+        if (getattr(mf, '_fastscfscreen_tight_only', False)
+                or not getattr(mf, 'direct_scf', True)
                 or getattr(mf, 'with_df', None) is not None):
             return get_veff(mf, mol, dm, dm_last, vhf_last, hermi)
         incremental = (dm_last is not None and vhf_last is not None
@@ -148,6 +226,9 @@ def apply_patch():
         return
     from gpu4pyscf.dft import rks, uks
     from gpu4pyscf.scf import hf, uhf
+    import gpu4pyscf
+    if BLOCK_ROWS and gpu4pyscf.__version__ == '1.8.1':
+        hf.SCF.check_linear_dependency = _wrap_overlap_check(hf.SCF.check_linear_dependency)
     for cls in (rks.RKS, uks.UKS, hf.SCF, hf.RHF, uhf.UHF):
         if 'get_veff' in cls.__dict__:
             cls._get_veff_fastscfscreen_orig = cls.__dict__['get_veff']

@@ -46,6 +46,7 @@ from .compat import (
 # systems while a queue that is too large only costs pool memory.
 QUEUE_DEPTH = int(os.environ.get('FASTK_QUEUE_DEPTH', 1 << 16))
 # A7: the high-l classes' one-launch range fusion; 1 restores two passes
+_WEIGHTED_RSH = os.environ.get('FASTK_WEIGHTED_RSH') == '1'
 _FUSED_KH_OFF = bool(os.environ.get('FASTK_FUSED_KH_OFF'))
 # Persistent grid width, in blocks per SM.
 BLOCKS_PER_SM = int(os.environ.get('FASTK_BLOCKS_PER_SM', 4))
@@ -771,6 +772,40 @@ def _full_range_opt(opt):
     return sib
 
 
+
+# log(sqrt(cf*Qfull**2 + cl*Qlr**2)), an upper bound for each shell
+# pair in a positive mixture. Round outward on conversion to the kernel's
+# float32 screening data. Missing LR pairs get the full-range bound.
+_weighted_bound = cp.ElementwiseKernel(
+    'float32 qf, float32 ql, float64 cf, float64 cl', 'float32 q',
+    '''
+    if (!isfinite(qf)) { q = qf; }
+    else {
+        double a = (double)qf;
+        double b = isfinite(ql) ? (double)ql : a;
+        double m = max(a,b);
+        double v = m + .5 * log(cf*exp(2*(a-m)) + cl*exp(2*(b-m)));
+        q = nextafterf((float)v, __int_as_float(0x7f800000));
+    }
+    ''', 'fastk_positive_rsh_bound')
+
+
+def _fused_screen(opt, qf, ql, dm_cond, cutoff, cf, cl):
+    if not _WEIGHTED_RSH or cf <= 0 or cl <= 0 or cf + cl > 1.0000000001:
+        return qf, dm_cond, cutoff
+    hit = getattr(opt, '_fastk_weighted_q', None)
+    if hit is None or hit[0] is not qf or hit[1] is not ql or hit[2:4] != (cf, cl):
+        hit = (qf, ql, cf, cl, _weighted_bound(qf, ql, cf, cl))
+        opt._fastk_weighted_q = hit
+    # The kernel also screens qi+qj alone. Shift the cutoff AND density
+    # bounds together so that this preliminary test is safe for |D| > 1
+    # and the final density-weighted test retains its original threshold.
+    penalty = max(0., float(dm_cond.max()))
+    if penalty:
+        return hit[4], dm_cond - np.float32(penalty), cutoff - penalty
+    return hit[4], dm_cond, cutoff
+
+
 def get_k_rsh(opt_f, opt_l, dms, hermi, coef_f, coef_l, verbose=None):
     """coef_f * K(full-range) + coef_l * K(long-range, erf) in a single pass.
 
@@ -802,6 +837,8 @@ def get_k_rsh(opt_f, opt_l, dms, hermi, coef_f, coef_l, verbose=None):
         raise NotImplementedError('fastk does not handle the CPU high-l path')
     dm_cond, log_cutoff, q_cond_f, pm_f = _prep(opt_f, dms, hermi)
     _, _, q_cond_l, pm_l = _prep(opt_l, dms, hermi)
+    q_fused, dm_fused, cutoff_fused = _fused_screen(
+        opt_f, q_cond_f, q_cond_l, dm_cond, log_cutoff, coef_f, coef_l)
     if hermi == 0:
         dms = cp.asarray(cp.vstack([dms, dms.transpose(0, 2, 1)]), order='C')
 
@@ -831,7 +868,7 @@ def get_k_rsh(opt_f, opt_l, dms, hermi, coef_f, coef_l, verbose=None):
                 continue
             name, nthreads = entry
             _run_k1('k_rs_' + name[2:], nthreads, ws, tab, dev_f, vk, dms, nao,
-                    mol.nbas, pm_ij, pm_kl, q_cond_f, dm_cond, log_cutoff,
+                    mol.nbas, pm_ij, pm_kl, q_fused, dm_fused, cutoff_fused,
                     inv_om2, c_f, c_l, n_dm, mpp,
                     None if mpp == MAX_PRIM_PAIR else mpp_lmax)
             continue
@@ -844,7 +881,7 @@ def get_k_rsh(opt_f, opt_l, dms, hermi, coef_f, coef_l, verbose=None):
             pm_ij, pm_kl = pm_f[i, j], pm_f[k, l]
             if pm_ij.size and pm_kl.size:
                 _run_k2(tag, e, prim, ws, tab, dev_f, vk, dms, nao, mol.nbas,
-                        pm_ij, pm_kl, q_cond_f, dm_cond, log_cutoff, inv_om2,
+                        pm_ij, pm_kl, q_fused, dm_fused, cutoff_fused, inv_om2,
                         c_f, n_dm, coef1=c_l)
             continue
         if entry2 is not None:
