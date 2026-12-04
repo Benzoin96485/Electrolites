@@ -1,0 +1,367 @@
+"""Spin-free operator algebra for internally contracted MRPT2: reduce
+<0| E_{p1q1} ... E_{pnqn} |0> with core (c), active (a) and virtual (v)
+indices to expectation values over the active space alone.
+
+|0> = |core> (x) |c>: core orbitals doubly occupied, virtuals empty, c
+the CAS vector.  An E_pq with an external index annihilates |0> from
+one side:
+
+* right killers (E|0> = 0 or 2 delta): q virtual, or p core
+  (E_pq|0> = 2 delta_pq |0> if both are core, else 0);
+* left killers (<0|E = 0): p virtual or q core (the rest).
+
+Each external operator is commuted onto the side it kills with
+[E_pq, E_rs] = d_qr E_ps - d_ps E_rq.  What is left is a product of
+active E's, and of the opaque active operators
+
+* ``F`` = sum_vw f_vw E_vw (the active block of the Fock operator) and
+* ``H`` = sum h_vw E_vw + 1/2 sum (vw|xy)(E_vw E_xy - d_wx E_vy) (the
+  active Hamiltonian, h = core-dressed one-electron integrals),
+
+times Kronecker deltas and Fock/ERI factors with summed dummy indices.
+Nothing here is numerical; ``evaluate`` contracts the result for small
+active spaces in tests, and the production code (``caspt2_gpu``) is
+written from the printed terms.
+
+Indices are tuples (name, space); names starting with '_' are summed
+dummies.
+"""
+import itertools
+from collections import defaultdict
+
+import numpy as np
+
+_counter = itertools.count()
+
+
+def dummy(space):
+    return ('_%d' % next(_counter), space)
+
+
+def is_dummy(x):
+    return x[0].startswith('_')
+
+
+class Term:
+    __slots__ = ('coef', 'deltas', 'factors', 'ops')
+
+    def __init__(self, coef, deltas, factors, ops):
+        self.coef = coef
+        self.deltas = list(deltas)      # [(idx, idx)] between free indices
+        self.factors = list(factors)    # [(name, (idx, ...))]
+        self.ops = list(ops)            # [('E', p, q) | ('F',) | ('H',)]
+
+    def copy(self):
+        return Term(self.coef, self.deltas, self.factors, self.ops)
+
+    def subst(self, old, new):
+        def s(x):
+            return new if x == old else x
+        self.deltas = [(s(a), s(b)) for a, b in self.deltas]
+        self.factors = [(n, tuple(s(x) for x in ix))
+                        for n, ix in self.factors]
+        self.ops = [(o[0],) + tuple(s(x) for x in o[1:]) for o in self.ops]
+
+    def delta(self, a, b):
+        """Multiply by delta(a, b); False if the term vanishes."""
+        if a[1] != b[1]:
+            return False
+        if a == b:
+            return True
+        if is_dummy(b):
+            self.subst(b, a)
+        elif is_dummy(a):
+            self.subst(a, b)
+        else:
+            self.deltas.append((a, b))
+        return True
+
+    def __repr__(self):
+        d = ''.join('d(%s%s)' % (a[0], b[0]) for a, b in self.deltas)
+        f = ''.join('%s[%s]' % (n, ','.join(x[0] for x in ix))
+                    for n, ix in self.factors)
+        o = ' '.join(op[0] if len(op) == 1 else
+                     'E%s%s' % (op[1][0], op[2][0]) for op in self.ops)
+        return '%+.6g %s%s <%s>' % (self.coef, d, f, o)
+
+
+def _right_killer(op):
+    return op[0] == 'E' and (op[2][1] == 'v' or op[1][1] == 'c')
+
+
+def _left_killer(op):
+    return op[0] == 'E' and not _right_killer(op) and \
+        (op[1][1] in 'cv' or op[2][1] in 'cv')
+
+
+def _comm(a, b):
+    """[a, b] for a = E_pq (any indices) and b = E_rs, F or H: a list of
+    (coef, deltas, factors, ops) pieces replacing the pair."""
+    p, q = a[1], a[2]
+    if b[0] == 'E':
+        r, s = b[1], b[2]
+        return [(1., [(q, r)], [], [('E', p, s)]),
+                (-1., [(p, s)], [], [('E', r, q)])]
+    out = []
+    one = 'f' if b[0] == 'F' else 'h'
+    if q[1] == 'a':
+        w = dummy('a')
+        out.append((1., [], [(one, (q, w))], [('E', p, w)]))
+    if p[1] == 'a':
+        v = dummy('a')
+        out.append((-1., [], [(one, (v, p))], [('E', v, q)]))
+    if b[0] == 'H':
+        if q[1] == 'a':
+            w, x, y = dummy('a'), dummy('a'), dummy('a')
+            out.append((.5, [], [('g', (q, w, x, y))],
+                        [('E', p, w), ('E', x, y)]))
+            v, w, y = dummy('a'), dummy('a'), dummy('a')
+            out.append((.5, [], [('g', (v, w, q, y))],
+                        [('E', v, w), ('E', p, y)]))
+            w, y = dummy('a'), dummy('a')
+            out.append((-.5, [], [('g', (q, w, w, y))], [('E', p, y)]))
+        if p[1] == 'a':
+            v, x, y = dummy('a'), dummy('a'), dummy('a')
+            out.append((-.5, [], [('g', (v, p, x, y))],
+                        [('E', v, q), ('E', x, y)]))
+            v, w, x = dummy('a'), dummy('a'), dummy('a')
+            out.append((-.5, [], [('g', (v, w, x, p))],
+                        [('E', v, w), ('E', x, q)]))
+            v, w = dummy('a'), dummy('a')
+            out.append((.5, [], [('g', (v, w, w, p))], [('E', v, q)]))
+    return out
+
+
+def reduce_terms(terms, h_eigen=True):
+    """Fully reduce: no operator with an external index remains.  With
+    ``h_eigen`` the CAS vector is an eigenvector of H (H|0> = eH |0>)."""
+    done = []
+    work = list(terms)
+    while work:
+        t = work.pop()
+        ops = t.ops
+        if h_eigen and ops and ops[-1] == ('H',):
+            t = t.copy()
+            t.ops = ops[:-1]
+            t.factors.append(('eH', ()))
+            work.append(t)
+            continue
+        if h_eigen and ops and ops[0] == ('H',):
+            t = t.copy()
+            t.ops = ops[1:]
+            t.factors.append(('eH', ()))
+            work.append(t)
+            continue
+        k = next((k for k in range(len(ops) - 1, -1, -1)
+                  if _right_killer(ops[k])), None)
+        if k is not None:
+            op = ops[k]
+            if k == len(ops) - 1:          # acts on |0>
+                if op[2][1] == 'v' or op[2][1] != 'c':
+                    continue
+                t = t.copy()
+                t.ops = ops[:-1]
+                t.coef *= 2
+                if t.delta(op[1], op[2]):
+                    work.append(t)
+                continue
+            # E_k E_k+1 = E_k+1 E_k + [E_k, E_k+1]
+            t1 = t.copy()
+            t1.ops = ops[:k] + [ops[k + 1], op] + ops[k + 2:]
+            work.append(t1)
+            for c, dl, fac, new in _comm(op, ops[k + 1]):
+                t2 = t.copy()
+                t2.coef *= c
+                t2.ops = ops[:k] + new + ops[k + 2:]
+                t2.factors += fac
+                if all(t2.delta(a, b) for a, b in dl):
+                    work.append(t2)
+            continue
+        k = next((k for k in range(len(ops)) if _left_killer(ops[k])), None)
+        if k is not None:
+            op = ops[k]
+            if k == 0:
+                continue
+            # E_k-1 E_k = E_k E_k-1 + [E_k-1, E_k] = E_k E_k-1 - [E_k, E_k-1]
+            t1 = t.copy()
+            t1.ops = ops[:k - 1] + [op, ops[k - 1]] + ops[k + 1:]
+            work.append(t1)
+            for c, dl, fac, new in _comm(op, ops[k - 1]):
+                t2 = t.copy()
+                t2.coef *= -c
+                t2.ops = ops[:k - 1] + new + ops[k + 1:]
+                t2.factors += fac
+                if all(t2.delta(a, b) for a, b in dl):
+                    work.append(t2)
+            continue
+        done.append(t)
+    return done
+
+
+def E(p, q):
+    return ('E', p, q)
+
+
+def dagger(ops):
+    return [op if op[0] != 'E' else ('E', op[2], op[1])
+            for op in reversed(ops)]
+
+
+def fock_pieces():
+    """F = sum_pq f_pq E_pq by space blocks: [(factors, ops)] (the
+    active-active block as the opaque F)."""
+    out = []
+    for sp, sq in itertools.product('cav', repeat=2):
+        if sp == sq == 'a':
+            out.append(([], [('F',)]))
+            continue
+        p, q = dummy(sp), dummy(sq)
+        out.append(([('f', (p, q))], [('E', p, q)]))
+    return out
+
+
+def hamiltonian_pieces():
+    """The full H = sum h_pq E_pq + 1/2 sum (pq|rs)(E_pq E_rs - d_qr E_ps)
+    (h: bare one-electron integrals over all correlated orbitals)."""
+    out = []
+    for sp, sq in itertools.product('cav', repeat=2):
+        p, q = dummy(sp), dummy(sq)
+        out.append((1., [('h1', (p, q))], [('E', p, q)]))
+    for s4 in itertools.product('cav', repeat=4):
+        p, q, r, s = (dummy(x) for x in s4)
+        out.append((.5, [('g', (p, q, r, s))], [('E', p, q), ('E', r, s)]))
+        if s4[1] == s4[2]:
+            out.append((-.5, [('g', (p, q, q, s))], [('E', p, s)]))
+    return out
+
+
+def matrix_element(bra, ops_mid, ket, coef=1., factors=(), h_eigen=True):
+    """<0| bra^+ (mid) ket |0> reduced, for operator lists bra and ket."""
+    t = Term(coef, [], list(factors), dagger(bra) + list(ops_mid) + list(ket))
+    return reduce_terms([t], h_eigen=h_eigen)
+
+
+def simplify(terms):
+    """Merge terms that differ only in coefficient (same structure after
+    renaming dummies in order of appearance)."""
+    acc = defaultdict(float)
+    rep = {}
+    for t in terms:
+        names = {}
+
+        def r(x):
+            if not is_dummy(x):
+                return x
+            if x not in names:
+                names[x] = ('_%d' % len(names), x[1])
+            return names[x]
+        key = (tuple(sorted((r(a), r(b)) for a, b in t.deltas)),
+               tuple(sorted((n, tuple(r(x) for x in ix))
+                            for n, ix in t.factors)),
+               tuple((o[0],) + tuple(r(x) for x in o[1:]) for o in t.ops))
+        acc[key] += t.coef
+        rep[key] = key
+    out = []
+    for key, c in acc.items():
+        if abs(c) > 1e-14:
+            d, f, o = key
+            out.append(Term(c, d, f, o))
+    return out
+
+
+# --------------------------------------------------------------- numerics
+class ActiveData:
+    """Numbers for :func:`evaluate` on a small active space: the CAS
+    vector, dense E_pq / F / H matrices in the CI space, and the Fock, h
+    and ERI tensors over the correlated orbitals."""
+
+    def __init__(self, ncore, ncas, nvir, ci, nelecas, fock, heff_act,
+                 eri, h1=None):
+        from electrolites.mrpt2_ref import FullSpace
+        self.dims = {'c': ncore, 'a': ncas, 'v': nvir}
+        self.off = {'c': 0, 'a': ncore, 'v': ncore + ncas}
+        sp = FullSpace(ncas, nelecas)
+        nd = sp.na * sp.nb
+        eye = np.eye(nd).reshape(nd, sp.na, sp.nb)
+        self.Emat = np.zeros((ncas, ncas, nd, nd))
+        for p in range(ncas):
+            for q in range(ncas):
+                self.Emat[p, q] = sp.apply(p, q, eye).reshape(nd, nd).T
+        s = slice(ncore, ncore + ncas)
+        self.Fmat = np.einsum('pq,pqij->ij', fock[s, s], self.Emat)
+        ga = eri[s, s, s, s]
+        self.Hmat = (np.einsum('pq,pqij->ij', heff_act, self.Emat)
+                     + .5 * np.einsum('pqrs,pqik,rskj->ij', ga, self.Emat,
+                                      self.Emat)
+                     - .5 * np.einsum('pqqs,psij->ij', ga, self.Emat))
+        self.c = ci.ravel()
+        self.eH = self.c @ self.Hmat @ self.c
+        self.tensors = {'f': fock, 'g': eri, 'h': heff_act,
+                        'h1': h1 if h1 is not None else fock}
+        self._cache = {}
+
+    def string(self, kinds):
+        """<c| O_1 ... O_k |c> as a tensor over the E indices, for kinds
+        a tuple of 'E', 'F', 'H'."""
+        if kinds in self._cache:
+            return self._cache[kinds]
+        n = self.dims['a']
+        v = self.c[None, :]          # (index tuples..., nd)
+        shape = []
+        for k in reversed(kinds):
+            if k == 'E':
+                v = np.einsum('pqij,...j->...pqi', self.Emat, v)
+                v = np.moveaxis(v, (-3, -2), (0, 1))
+                shape = [n, n] + shape
+            else:
+                m = self.Fmat if k == 'F' else self.Hmat
+                v = np.einsum('ij,...j->...i', m, v)
+        out = np.einsum('...i,i->...', v, self.c)
+        out = out.reshape(shape) if shape else out.reshape(())
+        self._cache[kinds] = out
+        return out
+
+
+def evaluate(terms, free, data):
+    """Dense tensor over the ``free`` indices (list of (name, space))."""
+    dims = data.dims
+    letters = iter('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz')
+    out = np.zeros([dims[x[1]] for x in free])
+    for t in terms:
+        lab = {}
+
+        def L(x):
+            if x not in lab:
+                lab[x] = next(letters)
+            return lab[x]
+        letters = iter('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz')
+        subs, arrs = [], []
+        for a, b in t.deltas:
+            subs.append(L(a) + L(b))
+            arrs.append(np.eye(dims[a[1]]))
+        for name, ix in t.factors:
+            if name == 'eH':
+                subs.append('')
+                arrs.append(np.asarray(data.eH))
+                continue
+            full = data.tensors[name]
+            if name == 'h':           # active-only tensor
+                sl = tuple(slice(None) for _ in ix)
+            else:
+                sl = tuple(slice(data.off[x[1]], data.off[x[1]] + dims[x[1]])
+                           for x in ix)
+            subs.append(''.join(L(x) for x in ix))
+            arrs.append(full[sl])
+        kinds = tuple(o[0] for o in t.ops)
+        eidx = [x for o in t.ops if o[0] == 'E' for x in o[1:]]
+        subs.append(''.join(L(x) for x in eidx))
+        arrs.append(data.string(kinds))
+        used = set(''.join(subs))
+        for x in free:
+            if L(x) not in used:          # the term does not depend on x
+                subs.append(lab[x])
+                arrs.append(np.ones(dims[x[1]]))
+        res = np.einsum(','.join(subs) + '->' + ''.join(lab[x] for x in free),
+                        *arrs, optimize=True)
+        out += t.coef * res
+    return out
