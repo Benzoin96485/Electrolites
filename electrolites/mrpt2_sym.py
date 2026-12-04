@@ -19,9 +19,9 @@ active E's, and of the opaque active operators
   active Hamiltonian, h = core-dressed one-electron integrals),
 
 times Kronecker deltas and Fock/ERI factors with summed dummy indices.
-Nothing here is numerical; ``evaluate`` contracts the result for small
-active spaces in tests, and the production code (``caspt2_gpu``) is
-written from the printed terms.
+``evaluate`` contracts the result with dense CI-space matrices (tests);
+``contract_terms`` contracts it with given active strings and integrals
+(numpy or cupy, density-fitted ERIs) and is what ``caspt2_gpu`` runs.
 
 Indices are tuples (name, space); names starting with '_' are summed
 dummies.
@@ -267,6 +267,164 @@ def simplify(terms):
             d, f, o = key
             out.append(Term(c, d, f, o))
     return out
+
+
+def class_pattern(cls, tag=''):
+    """(operators, free indices) of the excitation E_p1q1 E_p2q2 of a
+    class (Andersson et al. 1990, Eq. 1; D in two halves D1, D2)."""
+    t, u, v = ('t' + tag, 'a'), ('u' + tag, 'a'), ('v' + tag, 'a')
+    i, j = ('i' + tag, 'c'), ('j' + tag, 'c')
+    a, b = ('a' + tag, 'v'), ('b' + tag, 'v')
+    return {
+        'A': ([E(t, i), E(u, v)], [t, u, v, i]),
+        'B': ([E(t, i), E(u, j)], [t, u, i, j]),
+        'C': ([E(a, t), E(u, v)], [a, t, u, v]),
+        'D1': ([E(a, i), E(t, u)], [a, i, t, u]),
+        'D2': ([E(t, i), E(a, u)], [t, i, a, u]),
+        'E': ([E(t, i), E(a, j)], [t, i, a, j]),
+        'F': ([E(a, t), E(b, u)], [a, t, b, u]),
+        'G': ([E(a, i), E(b, t)], [a, i, b, t]),
+        'H': ([E(a, i), E(b, j)], [a, i, b, j]),
+    }[cls]
+
+
+PATTERNS = ('A', 'B', 'C', 'D1', 'D2', 'E', 'F', 'G', 'H')
+
+
+def overlap_terms(P, Q):
+    bra, _ = class_pattern(P, 'b')
+    ket, _ = class_pattern(Q, 'k')
+    return simplify(matrix_element(bra, [], ket))
+
+
+def fock_terms(P, Q, with_e0=None):
+    """<P| F |Q> (minus E0 <P|Q> if ``with_e0`` is a number)."""
+    bra, _ = class_pattern(P, 'b')
+    ket, _ = class_pattern(Q, 'k')
+    terms = []
+    for fac, ops in fock_pieces():
+        terms += matrix_element(bra, ops, ket, factors=fac)
+    if with_e0 is not None:
+        terms += matrix_element(bra, [], ket, coef=-with_e0)
+    return simplify(terms)
+
+
+def rhs_terms(P):
+    """<P| H |0> with the full Hamiltonian."""
+    bra, _ = class_pattern(P, 'b')
+    terms = []
+    for c, fac, ops in hamiltonian_pieces():
+        terms += matrix_element(bra, ops, [], coef=c, factors=fac)
+    return simplify(terms)
+
+
+def free_indices(P, tag):
+    return class_pattern(P, tag)[1]
+
+
+_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+
+
+def contract_terms(terms, out, data, inputs=()):
+    """sum over ``terms`` as a dense tensor over the ``out`` indices, with
+    each (indices, array) of ``inputs`` multiplied in and its indices
+    summed.  Kronecker deltas become shared einsum letters; an ERI factor
+    is (pq|rs) = sum_P L_pq^P L_rs^P when ``data.L`` is given.
+
+    ``data`` provides: xp (numpy or cupy), dims {space: n}, off {space:
+    offset in the correlated orbitals}, tensors {'f', 'h1', 'h': array},
+    eH, string(kinds) -> active tensor, and optionally eri (full) or
+    L(sp1, sp2) -> (n1, n2, naux)."""
+    xp = data.xp
+    dims = data.dims
+    result = xp.zeros([dims[x[1]] for x in out])
+    out_set = set(out)
+    for t in terms:
+        parent = {}
+
+        def find(x):
+            while parent.get(x, x) != x:
+                x = parent[x]
+            return x
+        explicit = []
+        for a, b in t.deltas:
+            if a in out_set and b in out_set:
+                explicit.append((a, b))
+            else:
+                ra, rb = find(a), find(b)
+                if ra != rb:
+                    # keep an output index as the representative
+                    if rb in out_set:
+                        ra, rb = rb, ra
+                    parent[rb] = ra
+        letters = iter(_LETTERS)
+        lab = {}
+
+        def L(x):
+            r = find(x)
+            if r not in lab:
+                lab[r] = next(letters)
+            return lab[r]
+        subs, arrs = [], []
+        # two output indices tied through a summed one: an explicit delta
+        out_lab = []
+        seen = {}
+        for x in out:
+            r = find(x)
+            if r in seen:
+                explicit.append((seen[r], x))
+                out_lab.append(None)
+            else:
+                seen[r] = x
+                out_lab.append(L(x))
+        extra = {}
+        for k, x in enumerate(out):
+            if out_lab[k] is None:
+                extra[x] = next(letters)
+                out_lab[k] = extra[x]
+
+        def LO(x):
+            return extra.get(x) or L(x)
+        for a, b in explicit:
+            subs.append(LO(a) + LO(b))
+            arrs.append(xp.eye(dims[a[1]]))
+        for name, ix in t.factors:
+            if name == 'eH':
+                subs.append('')
+                arrs.append(xp.asarray(data.eH))
+            elif name == 'g' and getattr(data, 'L', None) is not None:
+                p = next(letters)
+                subs.append(L(ix[0]) + L(ix[1]) + p)
+                arrs.append(data.L(ix[0][1], ix[1][1]))
+                subs.append(L(ix[2]) + L(ix[3]) + p)
+                arrs.append(data.L(ix[2][1], ix[3][1]))
+            else:
+                full = data.eri if name == 'g' else data.tensors[name]
+                if name == 'h':           # active-only tensor
+                    sl = tuple(slice(None) for _ in ix)
+                else:
+                    sl = tuple(slice(data.off[x[1]],
+                                     data.off[x[1]] + dims[x[1]])
+                               for x in ix)
+                subs.append(''.join(L(x) for x in ix))
+                arrs.append(full[sl])
+        kinds = tuple(o[0] for o in t.ops)
+        eidx = [x for o in t.ops if o[0] == 'E' for x in o[1:]]
+        if kinds:
+            subs.append(''.join(L(x) for x in eidx))
+            arrs.append(data.string(kinds))
+        for ix, arr in inputs:
+            subs.append(''.join(L(x) for x in ix))
+            arrs.append(arr)
+        used = set(''.join(subs))
+        for k, x in enumerate(out):
+            if out_lab[k] not in used:      # the term does not depend on x
+                subs.append(out_lab[k])
+                arrs.append(xp.ones(dims[x[1]]))
+        res = xp.einsum(','.join(subs) + '->' + ''.join(out_lab), *arrs,
+                        optimize=True) if subs else xp.asarray(1.)
+        result += t.coef * res
+    return result
 
 
 # --------------------------------------------------------------- numerics

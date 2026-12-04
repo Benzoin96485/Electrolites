@@ -1,0 +1,908 @@
+"""Fully internally contracted CASPT2 (Andersson, Malmqvist, Roos 1990,
+1992) on the GPU: CASPT2-D and the coupled CASPT2 with real, imaginary
+and IPEA shifts, closed and open shell, exact or density-fitted integrals
+(docs/MRPT2_PLAN.md stages R2/R3).
+
+The first-order space is spanned by E_pq E_rs |0> in the eight classes
+A-H (``mrpt2_sym.class_pattern``).  Every matrix element is reduced
+symbolically (``mrpt2_sym``) to expectation values over the CAS vector
+times external integrals; this module only supplies numbers:
+
+* active strings (``active_strings``) with canonical active orbitals, so
+  that the active Fock operator F = sum_w e_w E_ww is diagonal on the
+  determinants (D_I): with T_pq = E_pq|c>, every string up to
+  <E F E E> is a dot product or one GEMM per (r, s) of
+  <T_pq| E_rs |V_k>, V in {T, D T} (as in ``nevpt2_gpu``);
+* within a class, overlap S and H0 - E0 depend on the external indices
+  only through the orbital-energy sum Delta = sum e_particles -
+  sum e_holes (canonical core/virtual orbitals): the active matrices are
+  evaluated once on a model external space (``_model_blocks``) and
+  diagonalized per sub-case (``_subcases``: A, C, D; B, F, E, G with
+  distinct-pair and equal-index blocks; H's four);
+* the right-hand side <P|H|0> and the inter-class couplings of the
+  coupled CASPT2 (through f_ti, f_at, f_ai) are ``contract_terms`` over
+  raw amplitude arrays.
+
+The coupled equations are solved by preconditioned conjugate gradients in
+the orthonormal eigenbasis of the diagonal blocks.  Shifts follow
+Roos-Andersson (real), Forsberg-Malmqvist (imaginary: D -> D + eps^2/D)
+and Ghigo-Roos-Malmqvist (IPEA: B_ll += S_ll eps/2 [sum_{into p} D_pp +
+sum_{out of p} (2 - D_pp)] on raw functions, active indices in natural
+orbitals); the reported energy is the Hylleraas functional with the
+unshifted H0 (ORCA's and Molcas' 'corrected' E2).
+
+Conventions that matter beyond 1e-8 Eh (all checked against ORCA 6.1.1,
+``tests/test_caspt2_gpu.py``):
+
+* linear dependence: ORCA drops eigenvalues of the raw (unscaled) metric
+  below 1e-6 whatever NThresh says (``metric='orca'``, default);
+* the CAS vector is projected onto its spin (``spin_project``): a
+  determinant CI's contamination otherwise leaks into near-null
+  directions (1e-5 Eh in a triplet's class A);
+* the IPEA shift is not invariant to the raw basis it is added in nor to
+  rotations among degenerate orbitals: natural active orbitals, E/G/H
+  pairs as +- combinations, B/F pairs plain (``raw_basis``), degenerate
+  orbitals in a fixed orientation (``_orient``).  ORCA then agrees to
+  ~1e-6 Eh (exact in A, C, D, E, G, H; B, F to 4e-7).
+"""
+import functools
+import time
+
+import numpy as np
+import cupy as cp
+from pyscf import ao2mo, fci, lib
+from pyscf.fci import cistring
+from pyscf.lib import logger
+
+from electrolites import mrpt2_sym as M
+from electrolites.nevpt2_gpu import _Excitations
+
+CLASSES = 'ABCDEFGH'
+PATTERNS = {'A': ('A',), 'B': ('B',), 'C': ('C',), 'D': ('D1', 'D2'),
+            'E': ('E',), 'F': ('F',), 'G': ('G',), 'H': ('H',)}
+# ORCA's class names (output 'Class V..: dE=')
+ORCA_NAMES = {'A': 'V1_i', 'B': 'V2_ij', 'C': 'Vm1_a', 'D': 'V0_ia',
+              'E': 'V1_ija', 'F': 'Vm2_ab', 'G': 'Vm1_iab', 'H': 'V0_ijab'}
+# active slots an electron enters / leaves (IPEA shift)
+_INTO = {'A': 'tu', 'B': 'tu', 'C': 'u', 'D1': 't', 'D2': 't', 'E': 't',
+         'F': '', 'G': '', 'H': ''}
+_OUT = {'A': 'v', 'B': '', 'C': 'tv', 'D1': 'u', 'D2': 'u', 'E': '',
+        'F': 'tu', 'G': 't', 'H': ''}
+# external model space for the within-class matrices (ncore, nvir)
+_MODEL = {'A': (1, 0), 'B': (2, 0), 'C': (0, 1), 'D': (1, 1), 'E': (2, 1),
+          'F': (0, 2), 'G': (1, 2), 'H': (2, 2)}
+
+
+# ------------------------------------------------------------ symbolic
+@functools.lru_cache(maxsize=None)
+def _overlap_terms(P, Q):
+    return M.overlap_terms(P, Q)
+
+
+@functools.lru_cache(maxsize=None)
+def _fock_terms(P, Q):
+    return M.fock_terms(P, Q)
+
+
+@functools.lru_cache(maxsize=None)
+def _rhs_terms(P):
+    return M.rhs_terms(P)
+
+
+def _free(P, tag):
+    return M.free_indices(P, tag)
+
+
+def _shape(P, dims):
+    return tuple(dims[x[1]] for x in _free(P, ''))
+
+
+# ------------------------------------------------------- active strings
+def _occupations(norb, ne):
+    s = cistring.gen_strings4orblist(range(norb), ne)
+    return ((s[:, None] >> np.arange(norb)[None, :]) & 1).astype(np.float64)
+
+
+def active_strings(civec, eps, norb, nelec, max_bytes=None):
+    """The CASPT2 active strings <c| O_1 ... O_k |c> (O = E_pq or F =
+    sum_w eps_w E_ww, canonical active orbitals) as cupy arrays keyed by
+    the operator kinds, e.g. ('E', 'F', 'E', 'E') -> [a, b, c, d, e, f]
+    for <E_ab F E_cd E_ef>."""
+    if isinstance(nelec, (int, np.integer)):
+        nelec = (nelec // 2, nelec - nelec // 2)
+    n = norb
+    ex = _Excitations(norb, nelec)
+    na, nb = ex.na, ex.nb
+    nd = na * nb
+    c = cp.asarray(civec, dtype=np.float64).reshape(1, na, nb)
+    eps = np.asarray(eps, dtype=np.float64)
+    dia = cp.asarray(_occupations(n, nelec[0]) @ eps)
+    dib = cp.asarray(_occupations(n, nelec[1]) @ eps)
+    dd = (dia[:, None] + dib[None, :]).ravel()          # F on determinants
+    t = cp.zeros((n * n, na, nb))
+    for p in range(n):
+        for q in range(n):
+            ex.apply(p, q, c, out=t[p * n + q:p * n + q + 1])
+    t2 = t.reshape(n * n, nd)
+    c1 = c.ravel()
+    dc = dd * c1
+    u = cp.zeros((n * n, na, nb))
+    dcr = dc.reshape(1, na, nb)
+    for p in range(n):
+        for q in range(n):
+            ex.apply(p, q, dcr, out=u[p * n + q:p * n + q + 1])
+    u2 = u.reshape(n * n, nd)
+    u = None
+
+    def pair(x):            # [(b a), (c d)] -> [a, b, c, d]
+        return x.reshape(n, n, n, n).transpose(1, 0, 2, 3)
+    s = {}
+    s['E',] = (t2 @ c1).reshape(n, n)
+    s['E', 'E'] = pair(t2 @ t2.T)
+    s['F',] = c1 @ dc
+    s['F', 'E'] = (t2 @ dc).reshape(n, n)
+    s['E', 'F'] = s['F', 'E'].T
+    s['F', 'E', 'E'] = pair(u2 @ t2.T)
+    s['E', 'E', 'F'] = s['F', 'E', 'E'].transpose(3, 2, 1, 0)
+    s['E', 'F', 'E'] = pair((t2 * dd) @ t2.T)
+    u2 = None
+    # R[p, q, r, s, k] = <T_pq| E_rs |V_k>, V = [T, D T]
+    sets = [t2, t2 * dd]
+    nv = 2 * n * n
+    res = cp.empty((n * n, n, n, nv))
+    if max_bytes is None:
+        max_bytes = int(0.25 * (cp.cuda.runtime.memGetInfo()[0]
+                                + cp.get_default_memory_pool().free_bytes()))
+    blk = max(1, min(n * n, max_bytes // (nd * 8 * 2)))
+    for r in range(n):
+        for s_ in range(n):
+            for b0 in range(0, n * n, blk):
+                b1 = min(n * n, b0 + blk)
+                w = ex.apply(s_, r, t[b0:b1]).reshape(b1 - b0, nd)
+                for k, v in enumerate(sets):
+                    res[b0:b1, r, s_, k * n * n:(k + 1) * n * n] = w @ v.T
+                w = None
+    res = res.reshape(n, n, n, n, 2, n, n)
+    # dm3[a..f] = <T_ba| E_cd |T_ef>; EFEE[a..f] = <T_ef| E_dc |D T_ba>
+    s['E', 'E', 'E'] = cp.ascontiguousarray(
+        res[:, :, :, :, 0].transpose(1, 0, 2, 3, 4, 5))
+    s['E', 'F', 'E', 'E'] = cp.ascontiguousarray(
+        res[:, :, :, :, 1].transpose(5, 4, 3, 2, 0, 1))
+    s['E', 'E', 'F', 'E'] = s['E', 'F', 'E', 'E'].transpose(5, 4, 3, 2, 1, 0)
+    return s
+
+
+class _Data:
+    """What ``mrpt2_sym.contract_terms`` reads."""
+
+    def __init__(self, dims, off, tensors, strings, L=None, eri=None):
+        self.xp = cp
+        self.dims = dims
+        self.off = off
+        self.tensors = tensors
+        self.strings = strings
+        self.eH = 0.
+        self.L = L
+        self.eri = eri
+
+    def string(self, kinds):
+        try:
+            return self.strings[kinds]
+        except KeyError:
+            raise NotImplementedError('active string %s' % (kinds,))
+
+
+# ------------------------------------------------------------ sub-cases
+def _grid(n, k):
+    if k == 0:
+        return [], 1
+    g = np.indices((n,) * k).reshape(k, -1)
+    return list(g), n ** k
+
+
+class _Sub:
+    """A sub-case: functions sum_l W[l, a] f_l(e) for each external index
+    combination e, f_l(e) a raw function of a pattern; ``groups`` lists
+    (pattern, flat raw indices (m_g, n_ext), IPEA into/out index arrays)."""
+
+    def __init__(self, name, cls, groups, holes, parts):
+        self.name = name
+        self.cls = cls
+        self.groups = groups
+        self.holes = holes
+        self.parts = parts
+        self.m = sum(g[1].shape[0] for g in groups)
+        self.next = groups[0][1].shape[1]
+
+
+def _subcases(cls, n, nc, nv):
+    dims = {'a': n, 'c': nc, 'v': nv}
+
+    def group(P, ext):
+        names = [x[0] for x in _free(P, '')]
+        act = [x for x in names if x in 'tuv']
+        g, m = _grid(n, len(act))
+        a = dict(zip(act, g))
+        full = []
+        for x in names:
+            if x in a:
+                full.append(a[x][:, None])
+            else:
+                full.append(np.asarray(ext[x])[None, :])
+        full = np.broadcast_arrays(*full)
+        idx = np.ravel_multi_index(full, _shape(P, dims)) if full[0].size \
+            else np.zeros((m, 0), dtype=np.int64)
+        into = np.array([a[x] for x in _INTO[P]], dtype=int).reshape(-1, m).T
+        out = np.array([a[x] for x in _OUT[P]], dtype=int).reshape(-1, m).T
+        return (P, idx.reshape(m, -1), into, out)
+
+    ci, cv = np.arange(nc), np.arange(nv)
+    I, J = np.triu_indices(nc, 1)
+    A_, B_ = np.triu_indices(nv, 1)
+    subs = []
+    if cls == 'A':
+        subs.append(_Sub('A', 'A', [group('A', {'i': ci})], ci[:, None],
+                         np.zeros((nc, 0), int)))
+    elif cls == 'C':
+        subs.append(_Sub('C', 'C', [group('C', {'a': cv})],
+                         np.zeros((nv, 0), int), cv[:, None]))
+    elif cls == 'D':
+        a, i = (x.ravel() for x in np.meshgrid(cv, ci, indexing='ij'))
+        e = {'a': a, 'i': i}
+        subs.append(_Sub('D', 'D', [group('D1', e), group('D2', e)],
+                         i[:, None], a[:, None]))
+    elif cls == 'B':
+        subs.append(_Sub('B pair', 'B', [group('B', {'i': I, 'j': J})],
+                         np.stack([I, J], 1), np.zeros((len(I), 0), int)))
+        subs.append(_Sub('B diag', 'B', [group('B', {'i': ci, 'j': ci})],
+                         np.stack([ci, ci], 1), np.zeros((nc, 0), int)))
+    elif cls == 'F':
+        subs.append(_Sub('F pair', 'F', [group('F', {'a': A_, 'b': B_})],
+                         np.zeros((len(A_), 0), int), np.stack([A_, B_], 1)))
+        subs.append(_Sub('F diag', 'F', [group('F', {'a': cv, 'b': cv})],
+                         np.zeros((nv, 0), int), np.stack([cv, cv], 1)))
+    elif cls == 'E':
+        a = np.repeat(cv, len(I))
+        i, j = np.tile(I, nv), np.tile(J, nv)
+        subs.append(_Sub('E pair', 'E',
+                         [group('E', {'a': a, 'i': i, 'j': j}),
+                          group('E', {'a': a, 'i': j, 'j': i})],
+                         np.stack([i, j], 1), a[:, None]))
+        a = np.repeat(cv, nc)
+        k = np.tile(ci, nv)
+        subs.append(_Sub('E diag', 'E', [group('E', {'a': a, 'i': k, 'j': k})],
+                         np.stack([k, k], 1), a[:, None]))
+    elif cls == 'G':
+        i = np.repeat(ci, len(A_))
+        a, b = np.tile(A_, nc), np.tile(B_, nc)
+        subs.append(_Sub('G pair', 'G',
+                         [group('G', {'i': i, 'a': a, 'b': b}),
+                          group('G', {'i': i, 'a': b, 'b': a})],
+                         i[:, None], np.stack([a, b], 1)))
+        i = np.repeat(ci, nv)
+        k = np.tile(cv, nc)
+        subs.append(_Sub('G diag', 'G', [group('G', {'i': i, 'a': k, 'b': k})],
+                         i[:, None], np.stack([k, k], 1)))
+    elif cls == 'H':
+        a, i = (x.ravel() for x in np.meshgrid(np.arange(len(A_)),
+                                               np.arange(len(I)),
+                                               indexing='ij'))
+        aa, bb, ii, jj = A_[a], B_[a], I[i], J[i]
+        subs.append(_Sub('H pair-pair', 'H',
+                         [group('H', {'a': aa, 'i': ii, 'b': bb, 'j': jj}),
+                          group('H', {'a': aa, 'i': jj, 'b': bb, 'j': ii})],
+                         np.stack([ii, jj], 1), np.stack([aa, bb], 1)))
+        a, k = (x.ravel() for x in np.meshgrid(np.arange(len(A_)), ci,
+                                               indexing='ij'))
+        aa, bb = A_[a], B_[a]
+        subs.append(_Sub('H pair-diag', 'H',
+                         [group('H', {'a': aa, 'i': k, 'b': bb, 'j': k})],
+                         np.stack([k, k], 1), np.stack([aa, bb], 1)))
+        k, i = (x.ravel() for x in np.meshgrid(cv, np.arange(len(I)),
+                                               indexing='ij'))
+        ii, jj = I[i], J[i]
+        subs.append(_Sub('H diag-pair', 'H',
+                         [group('H', {'a': k, 'i': ii, 'b': k, 'j': jj})],
+                         np.stack([ii, jj], 1), np.stack([k, k], 1)))
+        k, l_ = (x.ravel() for x in np.meshgrid(cv, ci, indexing='ij'))
+        subs.append(_Sub('H diag-diag', 'H',
+                         [group('H', {'a': k, 'i': l_, 'b': k, 'j': l_})],
+                         np.stack([l_, l_], 1), np.stack([k, k], 1)))
+    return subs
+
+
+def orthonormal_basis(s, thresh=1e-10, scaled=True, dthresh=1e-10):
+    """Columns X with X^T S X = 1 spanning S's range above ``thresh`` (on
+    the unit-diagonal S if ``scaled``) -- as ``mrpt2_ref``, except that
+    functions of norm^2 below ``dthresh`` are dropped first: scaled to
+    unit norm, functions at round-off level would add spurious
+    directions (their true contribution is O(norm^2))."""
+    n = s.shape[0]
+    if n == 0:
+        return np.zeros((0, 0))
+    d = np.sqrt(np.clip(np.diag(s), 0, None))
+    keep = d > max(np.sqrt(dthresh), 1e-14)
+    if scaled:
+        dinv = np.zeros(n)
+        dinv[keep] = 1 / d[keep]
+    else:
+        dinv = keep.astype(float)
+    ss = dinv[:, None] * s * dinv[None, :]
+    w, u = np.linalg.eigh(ss)
+    m = w > thresh
+    return dinv[:, None] * u[:, m] / np.sqrt(w[m])
+
+
+def _model_blocks(cls, strings, eps_act, n):
+    """The within-class S and H0 - E0 of class ``cls`` on its model
+    external space (zero external Fock): {(P, Q): 2D array over the flat
+    raw indices of patterns P (rows) and Q (columns)}."""
+    mc, mv = _MODEL[cls]
+    dims = {'c': mc, 'a': n, 'v': mv}
+    off = {'c': 0, 'a': mc, 'v': mc + n}
+    f = cp.zeros((mc + n + mv,) * 2)
+    f[mc:mc + n, mc:mc + n] = cp.diag(cp.asarray(eps_act))
+    data = _Data(dims, off, {'f': f}, strings)
+    ef = float(strings['F',])
+    S, B = {}, {}
+    for P in PATTERNS[cls]:
+        for Q in PATTERNS[cls]:
+            out = _free(P, 'b') + _free(Q, 'k')
+            sp = int(np.prod(_shape(P, dims)))
+            sq = int(np.prod(_shape(Q, dims)))
+            s = M.contract_terms(_overlap_terms(P, Q), out, data)
+            b = M.contract_terms(_fock_terms(P, Q), out, data)
+            S[P, Q] = cp.asnumpy(s).reshape(sp, sq)
+            B[P, Q] = cp.asnumpy(b).reshape(sp, sq) - ef * S[P, Q]
+    return S, B
+
+
+# ------------------------------------------------------------ integrals
+class _ExactERI:
+    """(pq|rs) over the correlated orbitals, in memory (small systems)."""
+
+    def __init__(self, mol, c):
+        n = c.shape[1]
+        self.eri = cp.asarray(ao2mo.full(mol, c, compact=False)
+                              .reshape(n, n, n, n))
+
+
+class _DFERI:
+    """Fitted L[p, q, P] per space pair from a ``casscf_gpu.GPUDF``."""
+
+    def __init__(self, gdf, blocks):
+        self.gdf = gdf
+        self.blocks = blocks          # {space: AO coefficients}
+        self._cache = {}
+
+    def __call__(self, s1, s2):
+        if (s1, s2) in self._cache:
+            return self._cache[s1, s2]
+        if (s2, s1) in self._cache:
+            return self._cache[s2, s1].transpose(1, 0, 2)
+        out = self.gdf.lmo(self.blocks[s1], self.blocks[s2])
+        self._cache[s1, s2] = out
+        return out
+
+
+def spin_project(ci, norb, nelec, s=None):
+    """Lowdin projection of a determinant CI vector onto total spin ``s``
+    (default: the S nearest to its <S^2>), renormalized.  Returns (ci,
+    norm of the removed part).
+
+    A determinant CI solver leaves spin contamination at the level of
+    its convergence; the contaminant spans first-order functions of tiny
+    norm that the metric's linear-dependence threshold may keep, and
+    each one kept adds an O(1) spurious energy (seen: 1e-5 Eh in class A
+    of a triplet CAS(4,4)).  CSF-based codes (ORCA, Molcas) have none."""
+    from pyscf.fci import spin_op
+    if isinstance(nelec, (int, np.integer)):
+        nelec = (nelec // 2, nelec - nelec // 2)
+    ci = np.asarray(ci)
+    if s is None:
+        _, mult = spin_op.spin_square0(ci, norb, nelec)
+        s = round(mult - 1) / 2
+    ms = abs(nelec[0] - nelec[1]) / 2
+    ne = nelec[0] + nelec[1]
+    smax = min(ne, 2 * norb - ne) / 2
+    out = ci.copy()
+    k = ms
+    while k <= smax + 1e-9:
+        if abs(k - s) > 1e-9:
+            ss = spin_op.contract_ss(out, norb, nelec)
+            out = (ss - k * (k + 1) * out) / (s * (s + 1) - k * (k + 1))
+        k += 1
+    nrm = np.linalg.norm(out)
+    removed = np.linalg.norm(ci - out * (np.vdot(out, ci) / nrm ** 2))
+    return out / nrm, removed
+
+
+def _second_moment(mol):
+    """x^2 + 2 y^2 + 3 z^2 (AO) about the nuclear charge centre: an
+    operator that tells degenerate orbitals of symmetric molecules
+    apart."""
+    z = mol.atom_charges()
+    orig = z @ mol.atom_coords() / z.sum()
+    with mol.with_common_orig(orig):
+        rr = mol.intor_symmetric('int1e_rr').reshape(3, 3, mol.nao, mol.nao)
+    return rr[0, 0] + 2 * rr[1, 1] + 3 * rr[2, 2]
+
+
+def _orient(u, keys, ops, tol):
+    """Rotate the columns of ``u`` within runs of equal ``keys`` (within
+    ``tol``) to diagonalize each of ``ops`` (in the basis of u's rows) in
+    turn; a column's sign makes its largest component positive."""
+    u = u.copy()
+    keys = list(keys)
+    n = u.shape[1]
+    for op in ops:
+        k = 0
+        while k < n:
+            g = k + 1
+            while g < n and all(abs(key[g] - key[k]) < tol for key in keys):
+                g += 1
+            if g - k > 1:
+                blk = u[:, k:g]
+                _, v = np.linalg.eigh(blk.T @ op @ blk)
+                u[:, k:g] = blk @ v
+            k = g
+        keys.append(np.einsum('pt,pq,qt->t', u, op, u))
+    big = np.argmax(abs(u), axis=0)
+    u *= np.sign(u[big, np.arange(n)])
+    return u
+
+
+def _is_df(mc):
+    from pyscf.mcscf import df as mcdf
+    return isinstance(mc, mcdf._DFCAS)
+
+
+# ---------------------------------------------------------------- solver
+class CASPT2(lib.StreamObject):
+    """FIC-CASPT2 on a CASSCF/CASCI reference (PySCF or ``casscf_gpu``).
+
+    Attributes (set before ``kernel``):
+        nfrozen : core orbitals left uncorrelated (default 0).
+        shift, imag_shift, ipea : level shifts (Hartree).
+        coupled : False for CASPT2-D.
+        metric : linear-dependence removal convention, 'orca' (default:
+            eigenvalues of the raw metric below 1e-6 dropped -- what
+            ORCA 6.1 does whatever NThresh/CASPT2_thresh say: same rank
+            and energy to 1e-8 on N2 CAS(6,6)/cc-pVDZ) or 'molcas'
+            (functions of norm^2 < 1e-10 dropped, then eigenvalues of
+            the unit-diagonal metric below 1e-8: THRSHN, THRSHS).
+        thresh, scaled, dthresh : override the convention's eigenvalue
+            threshold, scaling and norm threshold.
+        spin_project : project the CAS vector onto its spin first
+            (``spin_project``; default True).
+        ipea_basis : active orbitals the IPEA shift is defined in,
+            'natural' (default, ORCA) or 'canonical'.
+        density_fit : None = as the reference.
+        root : the CAS state (state-averaged references).
+    """
+
+    def __init__(self, mc, nfrozen=0, root=0, density_fit=None,
+                 auxbasis=None):
+        self.mc = mc
+        self.mol = mc.mol
+        self.verbose = mc.verbose
+        self.stdout = mc.stdout
+        self.nfrozen = nfrozen
+        self.root = root
+        self.density_fit = density_fit
+        self.auxbasis = auxbasis
+        self.shift = 0.
+        self.imag_shift = 0.
+        self.ipea = 0.
+        self.coupled = True
+        self.metric = 'orca'
+        self.thresh = None
+        self.dthresh = None
+        self.scaled = None
+        self.conv_tol = 1e-9
+        self.max_cycle = 100
+        self.spin_project = True
+        self.ipea_basis = 'natural'
+        self.e_corr = None
+        self.e_class = None
+        self.timing = {}
+
+    # ---------------------------------------------------- setup
+    def _reference(self, mo_coeff=None, ci=None):
+        mc = self.mc
+        mo = mc.mo_coeff if mo_coeff is None else mo_coeff
+        ci = mc.ci if ci is None else ci
+        e_ref = mc.e_tot
+        if isinstance(ci, (list, tuple)):
+            ci = ci[self.root]
+            e_ref = mc.e_states[self.root] if hasattr(mc, 'e_states') \
+                else e_ref
+        return np.asarray(mo), np.asarray(ci), e_ref
+
+    def _fock(self, mo, ci):
+        """Spin-averaged Fock f = h + J - K/2 of the reference density, and
+        the frozen-core dressed h, in the MO basis."""
+        mc = self.mc
+        ncore, ncas, nf = mc.ncore, mc.ncas, self.nfrozen
+        nocc = ncore + ncas
+        dm1 = fci.direct_spin1.make_rdm1(ci, ncas, mc.nelecas)
+        cc = mo[:, :ncore]
+        ca = mo[:, ncore:nocc]
+        dm = 2 * cc @ cc.T + ca @ dm1 @ ca.T
+        dms = [dm]
+        if nf:
+            dms.append(2 * mo[:, :nf] @ mo[:, :nf].T)
+        vj, vk = self._jk(np.asarray(dms))
+        vj = cp.asnumpy(vj) if isinstance(vj, cp.ndarray) else vj
+        vk = cp.asnumpy(vk) if isinstance(vk, cp.ndarray) else vk
+        hcore = mc.get_hcore()
+        f = mo.T @ (hcore + vj[0] - .5 * vk[0]) @ mo
+        h = hcore + (vj[1] - .5 * vk[1] if nf else 0.)
+        return f, mo.T @ h @ mo
+
+    def _ipea_orbitals(self, dm1, ea, cact, tol=1e-4):
+        """U (canonical -> IPEA active basis): natural orbitals (or the
+        canonical ones), with every set of degenerate orbitals oriented
+        deterministically -- the IPEA shift is not invariant to rotations
+        among them (N2's pi pairs: 1e-5 Eh run to run otherwise).  Ties
+        in occupation are broken by the active Fock, then by the second
+        moment x^2 + 2 y^2 + 3 z^2 about the nuclear charge centre."""
+        n = len(ea)
+        if self.ipea_basis == 'natural':
+            occ, u = np.linalg.eigh(dm1)
+            occ, u = occ[::-1], u[:, ::-1]
+        elif self.ipea_basis == 'canonical':
+            occ, u = np.diag(dm1).copy(), np.eye(n)
+        else:
+            raise ValueError(self.ipea_basis)
+        m_ao = _second_moment(self.mol)
+        return _orient(u, [occ], (np.diag(ea), cact.T @ m_ao @ cact), tol)
+
+    def _use_df(self):
+        return _is_df(self.mc) if self.density_fit is None \
+            else self.density_fit
+
+    def _gpudf(self):
+        from electrolites.casscf_gpu import GPUDF
+        gdf = getattr(self.mc, 'with_df', None)
+        if not isinstance(gdf, GPUDF):
+            aux = self.auxbasis or getattr(gdf, 'auxbasis', None)
+            gdf = GPUDF(self.mol, aux)
+        return gdf
+
+    def _jk(self, dms):
+        """J, K with the integrals of the right-hand side (exact or DF)."""
+        mc = self.mc
+        if self._use_df() == _is_df(mc):
+            return mc.get_jk(self.mol, dms)
+        if self._use_df():
+            return self._gpudf().get_jk(dms)
+        from pyscf import scf
+        return scf.hf.get_jk(self.mol, dms)
+
+    def canonicalize(self, mo, ci):
+        """Rotate core (correlated), active and virtual orbitals to make
+        the Fock blocks diagonal; the CI vector follows the active
+        rotation.  Returns (mo, ci, f, h): f the Fock matrix, h the
+        frozen-core dressed one-electron integrals (MO basis)."""
+        mc = self.mc
+        ncore, ncas, nf = mc.ncore, mc.ncas, self.nfrozen
+        nocc = ncore + ncas
+        f, _ = self._fock(mo, ci)
+        mo = mo.copy()
+        m_ao = None
+        for a, b in ((nf, ncore), (ncore, nocc), (nocc, mo.shape[1])):
+            if b > a:
+                e, u = np.linalg.eigh(f[a:b, a:b])
+                if np.any(np.diff(e) < 1e-5):
+                    # degenerate orbitals in a fixed orientation (only the
+                    # IPEA shift depends on it)
+                    if m_ao is None:
+                        m_ao = _second_moment(self.mol)
+                    c = mo[:, a:b]
+                    u = _orient(u, [e], (c.T @ m_ao @ c,), 1e-5)
+                mo[:, a:b] = mo[:, a:b] @ u
+                if a == ncore:
+                    ci = fci.addons.transform_ci_for_orbital_rotation(
+                        ci, ncas, mc.nelecas, u)
+        f, h = self._fock(mo, ci)
+        return mo, ci, f, h
+
+    # ---------------------------------------------------- kernel
+    def kernel(self, mo_coeff=None, ci=None):
+        log = logger.new_logger(self)
+        t0 = time.perf_counter()
+        mc = self.mc
+        ncore, ncas, nf = mc.ncore, mc.ncas, self.nfrozen
+        nocc = ncore + ncas
+        nelec = mc.nelecas
+        mo, ci, e_ref = self._reference(mo_coeff, ci)
+        if self.spin_project:
+            ci, removed = spin_project(ci, ncas, nelec)
+            log.info('CASPT2: spin contamination removed from the CAS '
+                     'vector: %.2e', removed)
+        mo, ci, f, h = self.canonicalize(mo, ci)
+        nmo = mo.shape[1]
+        nc, n, nv = ncore - nf, ncas, nmo - nocc
+        corr = slice(nf, nmo)
+        fc = f[corr, corr]
+        eps = np.diag(fc)
+        ec, ea, ev = eps[:nc], eps[nc:nc + n], eps[nc + n:]
+        self.mo_coeff, self.ci, self.mo_energy = mo, ci, np.diag(f)
+        tm = self.timing
+        t1 = time.perf_counter()
+        strings = active_strings(ci, ea, n, nelec)
+        tm['strings'] = time.perf_counter() - t1
+        dm1 = cp.asnumpy(strings['E',])
+        # active basis of the IPEA shift (it is not invariant to active
+        # rotations): natural orbitals (ORCA) or the canonical ones
+        if self.ipea:
+            unat = self._ipea_orbitals(dm1, ea, mo[:, ncore:nocc])
+            docc = np.einsum('pt,pq,qt->t', unat, dm1, unat)
+        else:
+            unat, docc = None, np.diag(dm1)
+        self._unat = unat
+
+        # ---- integrals for the right-hand side and couplings
+        t1 = time.perf_counter()
+        dims = {'c': nc, 'a': n, 'v': nv}
+        off = {'c': 0, 'a': nc, 'v': nc + n}
+        tens = {'f': cp.asarray(fc), 'h1': cp.asarray(h[corr, corr])}
+        if self._use_df():
+            gdf = self._gpudf()
+            blocks = {'c': mo[:, nf:ncore], 'a': mo[:, ncore:nocc],
+                      'v': mo[:, nocc:]}
+            data = _Data(dims, off, tens, strings, L=_DFERI(gdf, blocks))
+        else:
+            data = _Data(dims, off, tens, strings,
+                         eri=_ExactERI(self.mol, mo[:, corr]).eri)
+        tm['integrals'] = time.perf_counter() - t1
+
+        # ---- right-hand side, raw (flat per pattern)
+        t1 = time.perf_counter()
+        V = {}
+        for cls in CLASSES:
+            for P in PATTERNS[cls]:
+                if 0 in _shape(P, dims):
+                    V[P] = cp.zeros(0)
+                    continue
+                V[P] = M.contract_terms(_rhs_terms(P), _free(P, 'b'),
+                                        data).ravel()
+        tm['rhs'] = time.perf_counter() - t1
+
+        # ---- sub-cases: orthonormal eigenbasis of the diagonal blocks
+        t1 = time.perf_counter()
+        lindep = self._lindep()
+        subs = []
+        for cls in CLASSES:
+            S, B = _model_blocks(cls, strings, ea, n)
+            mc_, mv_ = _MODEL[cls]
+            model = _subcases(cls, n, mc_, mv_)
+            real = _subcases(cls, n, nc, nv)
+            for sm, sr in zip(model, real):
+                if sr.next == 0:
+                    continue
+                rows = []
+                for P, idx, into, out in sm.groups:
+                    rows.append((P, idx[:, 0], into, out))
+                ss = np.block([[S[P, Q][np.ix_(ip, iq)]
+                                for Q, iq, _, _ in rows]
+                               for P, ip, _, _ in rows])
+                bb = np.block([[B[P, Q][np.ix_(ip, iq)]
+                                for Q, iq, _, _ in rows]
+                               for P, ip, _, _ in rows])
+                sh = np.concatenate([
+                    docc[into].sum(1) + (2 - docc[out]).sum(1)
+                    for _, _, into, out in rows])
+                # the IPEA shift depends on the raw basis it is added in
+                tr, lead = self._raw_transform(sr, n)
+                ss = tr @ ss @ tr.T
+                bb = tr @ bb @ tr.T
+                if self.ipea:
+                    bb = self._apply_ipea(bb, ss, .5 * self.ipea * sh[lead])
+                x = orthonormal_basis(ss, *lindep)
+                bt = x.T @ bb @ x
+                bt = .5 * (bt + bt.T)
+                w, u = np.linalg.eigh(bt)
+                sr.W = cp.asarray(tr.T @ x @ u)
+                sr.b = w
+                sr.rank = len(w)
+                dl = ev[sr.parts].sum(1) - ec[sr.holes].sum(1)
+                sr.D = cp.asarray(w[:, None] + dl[None, :])
+                subs.append(sr)
+        tm['metric'] = time.perf_counter() - t1
+        self._subs = subs
+        self._data = data
+
+        # ---- first-order equations
+        t1 = time.perf_counter()
+        vt = [s.W.T @ self._gather(V, s) for s in subs]
+        den = []
+        for s in subs:
+            d = s.D + self.shift
+            if self.imag_shift:
+                d = d + self.imag_shift ** 2 / d
+            den.append(d)
+        x = [-v / d for v, d in zip(vt, den)]
+        e_d = self._energies(subs, vt, x)
+        log.info('CASPT2-D E2 = %.12f', sum(e_d.values()))
+        if self.coupled:
+            x = self._pcg(subs, vt, den, x, log)
+            e_cl = self._energies(subs, vt, x)
+        else:
+            e_cl = e_d
+        tm['solve'] = time.perf_counter() - t1
+        self.e_class = e_cl
+        self.e_class_d = e_d
+        self.e_corr = sum(e_cl.values())
+        self.norm = float(sum(cp.sum(a * a) for a in x))
+        self.e_ref = e_ref
+        self.e_tot = e_ref + self.e_corr
+        self.amplitudes = x
+        tm['total'] = time.perf_counter() - t0
+        for cls in CLASSES:
+            log.info('  class %s (%-7s) E2 = %.12f', cls, ORCA_NAMES[cls],
+                     e_cl[cls])
+        log.note('CASPT2 E2 = %.12f  E = %.12f  (reference weight %.6f)',
+                 self.e_corr, self.e_tot, 1 / (1 + self.norm))
+        log.info('CASPT2 timings: %s',
+                 ' '.join('%s %.2f s' % kv for kv in tm.items()))
+        return self.e_corr
+
+    # ---------------------------------------------------- pieces
+    _METRICS = {'orca': (1e-6, False, 0.), 'molcas': (1e-8, True, 1e-10)}
+
+    def _lindep(self):
+        """(thresh, scaled, dthresh) for ``orthonormal_basis``."""
+        th, sc, dth = self._METRICS[self.metric]
+        return (th if self.thresh is None else self.thresh,
+                sc if self.scaled is None else self.scaled,
+                dth if self.dthresh is None else self.dthresh)
+
+    # what reproduces ORCA 6.1's IPEA-shifted classes (CH2 triplet
+    # CAS(4,4), STO-3G and cc-pVDZ): E, G as +- pairs (exact), B and F
+    # pairs plain and their i = j / a = b blocks without the duplicates
+    # (B, F to 4e-7 Eh; Molcas-like 'pm-tu' B/F pairs are 2e-4 off in
+    # F).  Normal-ordered C (E_at E_uv - d_tu E_av) or E_au E_ti in D
+    # were tried and are further off.
+    raw_basis = {'B diag': 'sym-tu', 'F diag': 'sym-tu', 'E pair': 'pm-w',
+                 'G pair': 'pm-w', 'H pair-pair': 'pm-w'}
+
+    def _raw_transform(self, sub, n):
+        """(T, lead): the raw functions the H0 blocks are set up in, T @
+        (this module's raw functions), and for each the function whose
+        indices label it (IPEA shift).  Only the IPEA shift depends on
+        it: Molcas' +- combinations of the pair classes, and active
+        indices in the IPEA basis (``ipea_basis``)."""
+        tr, lead = self._raw_transform_pm(sub, n)
+        u = self._unat
+        if u is None or not self.ipea:
+            return tr, lead
+        # f_new[t..] = sum U[t', t] ... f_old[t'..] for every active slot
+        rot = []
+        for P, idx, _, _ in sub.groups:
+            k = sum(1 for x in _free(P, '') if x[1] == 'a')
+            r = np.ones((1, 1))
+            for _ in range(k):
+                r = np.kron(r, u.T)
+            rot.append(r)
+        from scipy.linalg import block_diag
+        return tr @ block_diag(*rot), lead
+
+    def _raw_transform_pm(self, sub, n):
+        m = sub.m
+        mode = self.raw_basis.get(sub.name)
+        eye = np.eye(m)
+        if mode is None:
+            return eye, np.arange(m)
+        if mode == 'pm-tu':           # f_tu +- f_ut  (B, F pairs)
+            t, u = np.indices((n, n)).reshape(2, -1)
+            rows, lead = [], []
+            for sign, sel in ((1, t >= u), (-1, t > u)):
+                for k in np.nonzero(sel)[0]:
+                    r = eye[k].copy()
+                    r[u[k] * n + t[k]] += sign
+                    rows.append(r)
+                    lead.append(k)
+            return np.array(rows), np.array(lead)
+        if mode == 'sym-tu':          # f_tu, t >= u only (B, F diagonal)
+            t, u = np.indices((n, n)).reshape(2, -1)
+            k = np.nonzero(t >= u)[0]
+            return eye[k], k
+        if mode == 'pm-w':            # f0 +- f1 (E, G, H pairs)
+            h = m // 2
+            i = np.eye(h)
+            return (np.block([[i, i], [i, -i]]),
+                    np.concatenate([np.arange(h), np.arange(h)]))
+        raise ValueError(mode)
+
+    @staticmethod
+    def _apply_ipea(bb, ss, sh):
+        """B_ll += sh_l S_ll on the raw functions."""
+        bb = bb.copy()
+        bb[np.diag_indices_from(bb)] += sh * np.diag(ss)
+        return bb
+
+    @staticmethod
+    def _gather(raw, s):
+        return cp.concatenate([raw[P][cp.asarray(idx)]
+                               for P, idx, _, _ in s.groups])
+
+    @staticmethod
+    def _scatter(raw, s, val):
+        r0 = 0
+        for P, idx, _, _ in s.groups:
+            m = idx.shape[0]
+            raw[P][cp.asarray(idx)] += val[r0:r0 + m]
+            r0 += m
+
+    def _energies(self, subs, vt, x):
+        e = {cls: 0. for cls in CLASSES}
+        for s, v, c in zip(subs, vt, x):
+            d = s.D + self.shift
+            val = float(cp.sum(v * c))
+            val -= self.shift * float(cp.sum(c * c))
+            if self.imag_shift:
+                val -= self.imag_shift ** 2 * float(cp.sum(c * c / d))
+            e[s.cls] += val
+        return e
+
+    def _sigma_coupling(self, subs, x):
+        """W^T <P| F |Q> W x over the inter-class blocks."""
+        data = self._data
+        dims = data.dims
+        raw = {P: cp.zeros(int(np.prod(_shape(P, dims))))
+               for cls in CLASSES for P in PATTERNS[cls]}
+        for s, c in zip(subs, x):
+            self._scatter(raw, s, s.W @ c)
+        sig = {P: cp.zeros_like(v) for P, v in raw.items()}
+        for X in CLASSES:
+            for Y in CLASSES:
+                if X == Y:
+                    continue
+                for P in PATTERNS[X]:
+                    if sig[P].size == 0:
+                        continue
+                    for Q in PATTERNS[Y]:
+                        if raw[Q].size == 0:
+                            continue
+                        terms = _fock_terms(P, Q)
+                        if not terms:
+                            continue
+                        tq = raw[Q].reshape(_shape(Q, dims))
+                        sig[P] += M.contract_terms(
+                            terms, _free(P, 'b'), data,
+                            inputs=[(_free(Q, 'k'), tq)]).ravel()
+        return [s.W.T @ self._gather(sig, s) for s in subs]
+
+    def _pcg(self, subs, vt, den, x, log):
+        def apply(c):
+            out = self._sigma_coupling(subs, c)
+            return [o + d * ci for o, d, ci in zip(out, den, c)]
+
+        def dot(a, b):
+            return float(sum(cp.sum(p * q) for p, q in zip(a, b)))
+        ax = apply(x)
+        r = [-v - a for v, a in zip(vt, ax)]
+        z = [ri / d for ri, d in zip(r, den)]
+        p = [zi.copy() for zi in z]
+        rz = dot(r, z)
+        bnorm = np.sqrt(dot(vt, vt))
+        for it in range(self.max_cycle):
+            rn = np.sqrt(dot(r, r))
+            log.debug('  PCG %3d  |r| = %.3e', it, rn)
+            if rn < self.conv_tol * max(bnorm, 1e-30):
+                break
+            ap = apply(p)
+            alpha = rz / dot(p, ap)
+            x = [xi + alpha * pi for xi, pi in zip(x, p)]
+            r = [ri - alpha * a for ri, a in zip(r, ap)]
+            z = [ri / d for ri, d in zip(r, den)]
+            rz_new = dot(r, z)
+            p = [zi + (rz_new / rz) * pi for zi, pi in zip(z, p)]
+            rz = rz_new
+        else:
+            log.warn('CASPT2 PCG not converged: |r| = %.3e', rn)
+        self.cycles = it
+        log.info('CASPT2 PCG converged in %d iterations', it)
+        return x

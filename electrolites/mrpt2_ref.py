@@ -318,8 +318,11 @@ def solve(S, B, V, classes=CLASSES, thresh=1e-10, scaled=True,
     Returns (E2 total, {class: E2 of the class}).  With ``coupled=False``
     (CASPT2-D, or NEVPT2 whose H0 has no inter-class blocks) each class is
     solved alone.  ``shift``/``imag_shift``: a real level shift or an
-    imaginary one (Forsberg-Malmqvist), with the usual energy correction
-    -- only for the uncoupled case here."""
+    imaginary one (Forsberg-Malmqvist; uncoupled case only here), the
+    energy being the Hylleraas functional with the unshifted H0:
+    V.c - shift |c|^2, V.c - eps^2 sum c^2 / D (ORCA's 'corrected' E2;
+    the corrections are negative).  The per-class energies of the
+    coupled case do not include the shift correction."""
     X = {k: orthonormal_basis(S[k], thresh, scaled) for k in classes}
     vt = {k: X[k].T @ V[k] for k in classes}
     if not coupled:
@@ -334,10 +337,10 @@ def solve(S, B, V, classes=CLASSES, thresh=1e-10, scaled=True,
             if imag_shift:
                 den = w + imag_shift ** 2 / w
                 c = -r / den
-                e[k] = float(r @ c + imag_shift ** 2 * np.sum(c ** 2 / w))
+                e[k] = float(r @ c - imag_shift ** 2 * np.sum(c ** 2 / w))
             else:
                 c = -r / (w + shift)
-                e[k] = float(r @ c + shift * np.sum(c ** 2))
+                e[k] = float(r @ c - shift * np.sum(c ** 2))
         return sum(e.values()), e
     dims = [X[k].shape[1] for k in classes]
     off = np.concatenate([[0], np.cumsum(dims)])
@@ -355,5 +358,5 @@ def solve(S, B, V, classes=CLASSES, thresh=1e-10, scaled=True,
          for a, k in enumerate(classes)}
     etot = float(rhs @ c)
     if shift:
-        etot += shift * float(c @ c)
+        etot -= shift * float(c @ c)
     return etot, e

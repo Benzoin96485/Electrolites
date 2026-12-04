@@ -61,6 +61,8 @@ ORCA 默认设置和我们不一致的地方，对照时必须改掉 `[V]`（来
   “CI space truncated: 19 -> 9 CFGs”）。要逐位比较，就设为 0。
 * `D4Step`：默认是“PS approximation (factorized)”。
 * `NThresh 1e-6`：去线性相关的阈值，Molcas 默认要小得多 `[?]`。
+  **订正（§8）**：ORCA 6.1.1 实际按**未缩放**度量矩阵的本征值 < 1e-6 删除，
+  `NThresh`、`CASPT2_thresh`、`DThresh` 都改变不了它 `[V]`。
 * 轨道：“canonical for each state”。
 
 旧的 NEVPT2 对照里单重态差了 1.4e-6，很可能就是前两条造成的 `[?]`。
@@ -195,9 +197,9 @@ CASPT2 时间不超过同一 CAS 的 NEVPT2。
 
 1. **公式量大。** 13 个 case 的 S/B 加上约二十个耦合块，推导出错的概率高。
    办法是每一块都和 §5.1 的暴力参考比；参考程序只用来对照约定（阈值、轨道、IPEA 的定义）。
-2. **线性相关阈值的约定不同。** ORCA 默认 1e-6，与 Molcas 不同，会造成 1e-6 Eh 量级的
+2. **线性相关阈值的约定不同。** ORCA 实际用未缩放度量 1e-6（§8），与 Molcas 不同，会造成 1e-6 Eh 量级的
    差别。对照时阈值必须一致。
-3. **IPEA 移动依赖活性轨道的选取。** 默认跟 ORCA 一样用各态的 canonical 轨道
+3. **IPEA 移动依赖活性轨道的选取。** （订正见 §8：ORCA 用的是自然轨道，不是 canonical 轨道。）原计划：默认跟 ORCA 一样用各态的 canonical 轨道
    （活性块对角化后，用 `transform_ci_for_orbital_rotation` 旋转 CI）。通用 f_tu 的写法留作内部自检。
 4. **大分子的 H/G/E 内存。** 见 §3.3；方案在读完 Song–Martínez 之后再定。
 5. **CASPT2 解析梯度不在本计划内。** 如果以后要做 CASPT2 层次的 MECP 或优化，要另立
@@ -241,3 +243,72 @@ CASPT2 时间不超过同一 CAS 的 NEVPT2。
 19. “Efficient multireference perturbation theory without high-order reduced density matrices”, *J. Chem. Phys.* **153**, 164120 (2020)。doi:10.1063/5.0023353（arXiv:2008.00220；作者未核实 `[?]`）
 20. A. Yu. Sokolov 的综述 “Multireference perturbation theories based on the Dyall Hamiltonian”, arXiv:2401.11262
 21. CASPT2 解析梯度：MacLeod & Shiozaki (arXiv:1501.02780)，Vlaisavljevich & Shiozaki (arXiv:1606.01273)
+
+---
+
+## 8. 进展（2026-12-04）
+
+### 8.1 R0 完成 `[V]`
+
+* `electrolites/mrpt2_ref.py`：全轨道行列式空间的暴力参考（FIC-CASPT2、FIC-NEVPT2，
+  CASPT2-D 按类）。与 ORCA 一致到 ≤ 9e-9（`tests/test_mrpt2_ref.py`）。实/虚能级移动的
+  能量修正**符号订正为负**（Hylleraas 泛函：V·c − ε|c|²，V·c − ε² Σ c²/D）——ORCA 打印的
+  “Real/Im. shift correction” 都是负的。
+* `electrolites/mrpt2_sym.py`：不含自旋的算符代数，把 ⟨P|Ô|Q⟩ 化成活性空间算符串乘外部积分；
+  S、CASPT2 的 H0（81 个类对，含耦合）、Dyall H0、右端项都与暴力参考一致到 ≤ 2e-13
+  （`tests/test_mrpt2_sym.py`）。新增 `contract_terms`：把化简结果直接用 numpy/cupy einsum
+  收缩（δ 合并成共享指标，DF 时 (pq|rs) = Σ_P L L），生产代码就跑它，不再手写公式。
+
+### 8.2 R2 + R3 完成：`electrolites/caspt2_gpu.py` `[V]`
+
+`CASPT2(mc).kernel()`，参考可以是 PySCF 或 `casscf_gpu` 的 CASSCF/CASCI（SA 用 `root`）。
+
+* 活性算符串（`active_strings`）：canonical 活性轨道下 F̂ = Σ ε_w E_ww 在行列式上是对角的，
+  所以 {1, E, EE, EEE, F, FE, FEE, EFE, EFEE} 全部是点积或每个 (r,s) 一次 GEMM：
+  ⟨T_pq|E_rs|V_k⟩，V ∈ {T, D·T}。
+* 类内 S 和 H0 − E0 只通过 Δ = Σε_粒子 − Σε_空穴 依赖外部指标：在一个外部“模型空间”
+  （1–2 个芯/虚轨道、外部 Fock 为 0）上用 `contract_terms` 算一次活性矩阵，再按子情形
+  （A、C、D；B/F/E/G 的不同对与相同指标；H 的四种）对角化。
+* 右端项、耦合 σ（f_ti、f_at、f_ai）都是 `contract_terms` 作用在原始振幅数组上；
+  耦合方程在各子情形的正交本征基里用 PCG 求解，CASPT2-D 解作初值，5–12 次迭代收敛。
+* 精确积分（小体系，全 MO ERI）或 DF（`GPUDF.lmo` 给各空间对的 L）。
+
+验证（`tests/test_caspt2_gpu.py`，0 失败）：
+
+| 对照 | 结果 |
+|---|---|
+| 暴力参考，CH₄ CASCI(4,4) 单/三重态 | CASPT2-D 每类 ≤ 1e-15，耦合 CASPT2 ≤ 1.5e-12，实移动（耦合）、实/虚移动（CASPT2-D）≤ 1e-12 |
+| ORCA，CH₂ 三重态 CAS(4,4)/STO-3G | 无移动 3.5e-9，实移动 0.2 2.9e-9，虚移动 0.2 3.5e-9，IPEA 0.25 −3.8e-7 |
+| ORCA，CH₂ 三重态 CAS(4,4)/cc-pVDZ | 无移动 7e-9，IPEA −7.0e-7 |
+| ORCA，N₂ CAS(6,6)/cc-pVDZ | 无移动 3.5e-9，IPEA 1.6e-6（ORCA 自己的 π 轨道朝向是任意的） |
+| ORCA FrozenCore（N₂ 冻 2 个，CH₂/cc-pVDZ 冻 1 个） | 5e-10，8e-9 |
+| DF vs 精确积分（同一组轨道，JK-fit 辅助基） | 1.3e-5 |
+
+ORCA 对照中查清的约定（都写进了模块文档）：
+
+1. **去线性相关**：ORCA 删除未缩放度量矩阵本征值 < 1e-6 的方向，与 `NThresh` 无关
+   （N₂ 的 A/C 秩 194 与 ORCA 打印的 “Skipped” 一致，能量差 5e-9）。默认 `metric='orca'`；
+   `metric='molcas'` 是缩放度量 1e-8 加范数 1e-10。
+2. **自旋投影**：行列式 CI 的自旋污染（~1e-7）会落进近零方向，三重态 A 类差到 1e-5 Eh，
+   而且随 CASSCF 收敛程度跳动。CASPT2 前先把 CAS 向量投影到目标自旋（`spin_project`），
+   之后与 ORCA 一致，也不再随收敛阈值变化。
+3. **IPEA**：
+   * 活性指标用**自然轨道**（ORCA 的 CASSCF 末轨道），不用 canonical 轨道（差 2e-5）；
+   * 移动加在原始函数的对角上，结果依赖原始基：E、G 用 ± 组合（精确一致），B、F 的不同对用
+     普通基、相同指标块去掉重复函数（B、F 差 ≤ 4e-7；Molcas 式 ± 的 F 差 2e-4）；
+   * 简并轨道（N₂ 的 π）旋转会让 IPEA 能量每次运行差 1e-5：现在按 occupation → Fock →
+     二阶矩 x²+2y²+3z² 固定朝向，随机旋转活性空间后结果逐位相同。
+
+计时（A100-40GB，login 节点，DF）：N₂ CAS(6,6)/cc-pVDZ 1.3 s，N₂ CAS(10,10)/cc-pVTZ 2.1 s，
+苯 CAS(6,6)/cc-pVTZ（264 个基函数）4.4 s。
+
+### 8.3 还没做
+
+* **R1 FIC-NEVPT2**：Dyall H0 需要 EHE、EHEE 和 EEEE 型串（A、C 类），要给引擎加 V 组
+  （与 `nevpt2_gpu` 的 Y、Z 同构）；S、右端项、子情形和求解直接复用。
+* **R4 多态**（MS/XMS-CASPT2、QD-NEVPT2）：要跃迁串。
+* **R5 规模**：H 类现在是稠密 o²v² 数组，E/G 也是整块；耦合 σ 每项一次 einsum。
+  大分子要分块或消元（§3.3）。CAS ≥ 14 的 n⁶ 串和 n³×n³ 本征分解也要再看。
+* SA 参考目前用该根自己的密度
+  构造 Fock。
+* **R6 接入**：`features.py`、`isc` 的 `refine='caspt2'`。
