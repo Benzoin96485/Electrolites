@@ -24,14 +24,17 @@ Y_fx = sum_y E_xy W_fy, Z_fx = sum_y E_yx W_fy, W_fy = sum (wz|fy) E_wz
 SC-NEVPT2 (strongly contracted) is the same sub-cases with one function
 per external index set, the projection of H|0> onto them:
 E2 = -sum_e N_e^2 / sum_k (b_k + Delta_e) v_ek^2, N_e = sum_k v_ek^2
-(v the right-hand side in the orthonormal eigenbasis).
+(v the right-hand side in the orthonormal eigenbasis).  The projection
+needs (nearly) the full range of the metric -- SC codes (PySCF, ORCA)
+never invert it -- so SC uses its own eigenbasis with ``sc_thresh``
+(1e-10, raw metric): with FIC's 1e-6, the F class of H4's second state
+is 1e-7 Eh off ORCA's SC-NEVPT2, with 1e-8-1e-10 it agrees to 1e-8.
 """
 import functools
 import time
 
 import numpy as np
 import cupy as cp
-from pyscf import fci
 from pyscf.lib import logger
 
 from electrolites import mrpt2_sym as M
@@ -49,14 +52,17 @@ class FICNEVPT2(C.CASPT2):
     ``casscf_gpu``).
 
     Attributes as ``caspt2_gpu.CASPT2`` (nfrozen, root, metric, thresh,
-    spin_project, density_fit); no level shifts.  After ``kernel``:
-    e_corr, e_tot, e_class (FIC) and e_corr_sc, e_tot_sc, e_class_sc.
+    spin_project, density_fit); no level shifts.  ``sc_thresh``: the
+    eigenvalue threshold (raw metric) of the SC projection.  After
+    ``kernel``: e_corr, e_tot, e_class (FIC) and e_corr_sc, e_tot_sc,
+    e_class_sc.
     """
 
     def __init__(self, mc, nfrozen=0, root=0, density_fit=None,
                  auxbasis=None):
         C.CASPT2.__init__(self, mc, nfrozen, root, density_fit, auxbasis)
         self.coupled = False
+        self.sc_thresh = 1e-10
         self.e_corr_sc = None
         self.e_class_sc = None
 
@@ -73,7 +79,7 @@ class FICNEVPT2(C.CASPT2):
         else:
             g = data.eri[a, a, a, a]
         g = cp.asnumpy(g)
-        dm1 = fci.direct_spin1.make_rdm1(ci, n, nelec)
+        dm1 = self._fock_dm1(self.mo_coeff, ci)
         f = cp.asnumpy(data.tensors['f'][a, a])
         # f = h_core-dressed + J(D_act) - K(D_act)/2 over the actives
         h = f - np.einsum('rs,pqrs->pq', dm1, g) \
@@ -101,17 +107,25 @@ class FICNEVPT2(C.CASPT2):
         self._prepare(mo_coeff, ci, log)
         t1 = time.perf_counter()
         subs = self._subs = self._subspaces()
+        subs_sc = self._subs_sc = self._subspaces(
+            (self.sc_thresh, False, 0.))
         tm['metric'] = time.perf_counter() - t1
 
         t1 = time.perf_counter()
         e_fic = {cls: 0. for cls in CLASSES}
         e_sc = {cls: 0. for cls in CLASSES}
         x = []
+        self._vt = []
         for s in subs:
             v = s.W.T @ self._gather(self._V, s)        # (rank, n_ext)
+            self._vt.append(v)
             c = -v / s.D
             x.append(c)
             e_fic[s.cls] += float(cp.sum(v * c))
+        self._vt_sc = []
+        for s in subs_sc:
+            v = s.W.T @ self._gather(self._V, s)
+            self._vt_sc.append(v)
             nrm = cp.sum(v * v, axis=0)
             den = cp.sum(s.D * v * v, axis=0)
             ok = nrm > 1e-30

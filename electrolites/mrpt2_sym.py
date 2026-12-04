@@ -407,14 +407,18 @@ def fold_g4(terms):
     return simplify(out)
 
 
-def dyall_terms(P, Q):
+def dyall_terms(P, Q, h_eigen=False):
     """<P| H |Q> with the active Hamiltonian H (core-dressed one-electron
     integrals 'h', active ERIs 'g'), 4-E terms folded (``fold_g4``).
     Dyall's H0 - E0 is this - eH <P|Q> + (Delta of the external Fock)
-    <P|Q> for canonical core and virtual orbitals."""
+    <P|Q> for canonical core and virtual orbitals.  Unless ``h_eigen``,
+    an H next to |0> is kept (strings <H E..>) rather than replaced by
+    eH: a CI vector converged to 1e-6 in the residual otherwise moves an
+    excited state's E2 by 1e-7 Eh."""
     bra, _ = class_pattern(P, 'b')
     ket, _ = class_pattern(Q, 'k')
-    return fold_g4(simplify(matrix_element(bra, [('H',)], ket)))
+    return fold_g4(simplify(matrix_element(bra, [("H",)], ket,
+                                           h_eigen=h_eigen)))
 
 
 _LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
@@ -429,7 +433,9 @@ def contract_terms(terms, out, data, inputs=()):
     ``data`` provides: xp (numpy or cupy), dims {space: n}, off {space:
     offset in the correlated orbitals}, tensors {'f', 'h1', 'h': array},
     eH, string(kinds) -> active tensor, and optionally eri (full) or
-    L(sp1, sp2) -> (n1, n2, naux)."""
+    L(sp1, sp2) -> (n1, n2, naux).  Strings between two states carry
+    their overlap under the key () (``data.strings``), multiplied into
+    the terms without active operators."""
     xp = data.xp
     dims = data.dims
     result = xp.zeros([dims[x[1]] for x in out])
@@ -508,6 +514,9 @@ def contract_terms(terms, out, data, inputs=()):
         if kinds:
             subs.append(''.join(L(x) for x in eidx))
             arrs.append(data.string(kinds))
+        elif () in getattr(data, 'strings', ()):     # <bra|ket> != 1
+            subs.append('')
+            arrs.append(xp.asarray(data.string(())))
         for ix, arr in inputs:
             subs.append(''.join(L(x) for x in ix))
             arrs.append(arr)

@@ -26,10 +26,12 @@ times external integrals; this module only supplies numbers:
 The coupled equations are solved by preconditioned conjugate gradients in
 the orthonormal eigenbasis of the diagonal blocks.  ``fic_nevpt2_gpu``
 reuses all of it with Dyall's H0 (``dyall_strings``: <E H E>, <E H E E>
-from vectors H T_pq, and the Y/Z vectors of ``mrpt2_sym.fold_g4``).  Shifts follow
-Roos-Andersson (real), Forsberg-Malmqvist (imaginary: D -> D + eps^2/D)
-and Ghigo-Roos-Malmqvist (IPEA: B_ll += S_ll eps/2 [sum_{into p} D_pp +
-sum_{out of p} (2 - D_pp)] on raw functions, active indices in natural
+from vectors H T_pq, and the Y/Z vectors of ``mrpt2_sym.fold_g4``), and
+``mrpt2_multistate`` adds the right-hand side between states
+(``transition_strings``).  Shifts follow Roos-Andersson (real),
+Forsberg-Malmqvist (imaginary: D -> D + eps^2/D) and Ghigo-Roos-Malmqvist
+(IPEA: B_ll += S_ll eps/2 [sum_{into p} D_pp + sum_{out of p}
+(2 - D_pp)] on raw functions, active indices in natural
 orbitals); the reported energy is the Hylleraas functional with the
 unshifted H0 (ORCA's and Molcas' 'corrected' E2).
 
@@ -187,6 +189,31 @@ def active_strings(civec, eps, norb, nelec, max_bytes=None):
     return s
 
 
+def transition_strings(ci_bra, ci_ket, norb, nelec, max_bytes=None):
+    """<bra| E..E |ket> with up to three E's (keys as ``active_strings``;
+    key () is the overlap <bra|ket>): what the right-hand side between
+    states, <P_bra| H |ket> with P_bra = E E |bra>, needs (multistate
+    effective Hamiltonians)."""
+    if isinstance(nelec, (int, np.integer)):
+        nelec = (nelec // 2, nelec - nelec // 2)
+    n = norb
+    ex = _Excitations(norb, nelec)
+    na, nb = ex.na, ex.nb
+    nd = na * nb
+    cb = cp.asarray(ci_bra, dtype=np.float64).reshape(1, na, nb)
+    ck = cp.asarray(ci_ket, dtype=np.float64).reshape(1, na, nb)
+    tb = _t_vectors(ex, cb, n)
+    tk = _t_vectors(ex, ck, n)
+    tb2, tk2 = tb.reshape(n * n, nd), tk.reshape(n * n, nd)
+    s = {(): float(cb.ravel() @ ck.ravel())}
+    s['E',] = (tk2 @ cb.ravel()).reshape(n, n)
+    # <bra| E_ab E_cd |ket> = <E_ba bra| E_cd ket>
+    s['E', 'E'] = _pair(tb2 @ tk2.T, n)
+    r_t, = _r_strings(ex, tb, [tk2], max_bytes)
+    s['E', 'E', 'E'] = cp.ascontiguousarray(r_t.transpose(1, 0, 2, 3, 4, 5))
+    return s
+
+
 def _apply_h(vecs, h1, g, norb, nelec):
     """H vecs for the active Hamiltonian (one-electron h1, ERIs g),
     vecs (m, na, nb) on the device: the GPU sigma build of ``fci_gpu``
@@ -210,8 +237,9 @@ def _apply_h(vecs, h1, g, norb, nelec):
 
 def dyall_strings(civec, h1, g, norb, nelec, max_bytes=None):
     """The FIC-NEVPT2 (Dyall H0) active strings: 1, 2, 3-RDMs, <E H E>,
-    <E H E E> (H the active Hamiltonian: core-dressed h1, active ERIs g)
-    and ``mrpt2_sym.fold_g4``'s <E E Y>, <E E Z>.  All 6-index ones are
+    <E H E E>, <H>, <H E>, <H E E> (H the active Hamiltonian: core-dressed
+    h1, active ERIs g; c is not assumed to be its eigenvector) and
+    ``mrpt2_sym.fold_g4``'s <E E Y>, <E E Z>.  All 6-index ones are
     <T_pq| E_rs |V> with V in {T, H T, Y|c>, Z|c>} (``_r_strings``).
     Returns (strings, eH = <c|H|c>)."""
     if isinstance(nelec, (int, np.integer)):
@@ -230,6 +258,13 @@ def dyall_strings(civec, h1, g, norb, nelec, max_bytes=None):
     s['E',] = (t2 @ c1).reshape(n, n)
     s['E', 'E'] = _pair(t2 @ t2.T, n)
     s['E', 'H', 'E'] = _pair(t2 @ ht.T, n)
+    # H at the left edge (c need not be an exact eigenvector of H):
+    # <Hc| E_ab |c>, <Hc| E_ab E_cd |c> = <E_ba Hc| T_cd>
+    s['H',] = float(c1 @ hc)
+    s['H', 'E'] = (t2 @ hc).reshape(n, n)
+    th = _t_vectors(ex, hc.reshape(1, na, nb), n).reshape(n * n, nd)
+    s['H', 'E', 'E'] = _pair(th @ t2.T, n)
+    th = None
     # W[f, y] = sum_wz (wz|fy) T_wz; Y_fx = sum_y E_xy W_fy;
     # Z_fx = sum_y E_yx W_fy (one y column of W at a time)
     gd = cp.asarray(g, dtype=np.float64).reshape(n * n, n, n)
@@ -272,6 +307,15 @@ class _Data:
             return self.strings[kinds]
         except KeyError:
             raise NotImplementedError('active string %s' % (kinds,))
+
+    def transition(self, strings):
+        """The same integrals with strings between two states (key ()
+        the overlap, which ``contract_terms`` then multiplies into terms
+        without active operators)."""
+        out = _Data(self.dims, self.off, self.tensors, strings, L=self.L,
+                    eri=self.eri)
+        out.eH = self.eH
+        return out
 
 
 # ------------------------------------------------------------ sub-cases
@@ -583,6 +627,10 @@ class CASPT2(lib.StreamObject):
             'natural' (default, ORCA) or 'canonical'.
         density_fit : None = as the reference.
         root : the CAS state (state-averaged references).
+        fock_dm_ao : active-space density (AO basis) the Fock operator is
+            built from; None (default) = the state's own (what ORCA does
+            for each state of a state-averaged reference); XMS-CASPT2
+            sets the state average.
     """
 
     def __init__(self, mc, nfrozen=0, root=0, density_fit=None,
@@ -607,6 +655,7 @@ class CASPT2(lib.StreamObject):
         self.max_cycle = 100
         self.spin_project = True
         self.ipea_basis = 'natural'
+        self.fock_dm_ao = None
         self.e_corr = None
         self.e_class = None
         self.timing = {}
@@ -620,8 +669,18 @@ class CASPT2(lib.StreamObject):
         if isinstance(ci, (list, tuple)):
             ci = ci[self.root]
             e_ref = mc.e_states[self.root] if hasattr(mc, 'e_states') \
-                else e_ref
+                else np.atleast_1d(e_ref)[self.root]
         return np.asarray(mo), np.asarray(ci), e_ref
+
+    def _fock_dm1(self, mo, ci):
+        """The active 1-RDM (basis: mo's active orbitals) of the Fock
+        operator."""
+        mc = self.mc
+        if self.fock_dm_ao is None:
+            return fci.direct_spin1.make_rdm1(ci, mc.ncas, mc.nelecas)
+        ca = mo[:, mc.ncore:mc.ncore + mc.ncas]
+        sc = self.mol.intor_symmetric('int1e_ovlp') @ ca
+        return sc.T @ self.fock_dm_ao @ sc
 
     def _fock(self, mo, ci):
         """Spin-averaged Fock f = h + J - K/2 of the reference density, and
@@ -629,7 +688,7 @@ class CASPT2(lib.StreamObject):
         mc = self.mc
         ncore, ncas, nf = mc.ncore, mc.ncas, self.nfrozen
         nocc = ncore + ncas
-        dm1 = fci.direct_spin1.make_rdm1(ci, ncas, mc.nelecas)
+        dm1 = self._fock_dm1(mo, ci)
         cc = mo[:, :ncore]
         ca = mo[:, ncore:nocc]
         dm = 2 * cc @ cc.T + ca @ dm1 @ ca.T
@@ -687,14 +746,16 @@ class CASPT2(lib.StreamObject):
     def canonicalize(self, mo, ci):
         """Rotate core (correlated), active and virtual orbitals to make
         the Fock blocks diagonal; the CI vector follows the active
-        rotation.  Returns (mo, ci, f, h): f the Fock matrix, h the
-        frozen-core dressed one-electron integrals (MO basis)."""
+        rotation (kept as ``_uact``: new active orbitals = old @ _uact).
+        Returns (mo, ci, f, h): f the Fock matrix, h the frozen-core
+        dressed one-electron integrals (MO basis)."""
         mc = self.mc
         ncore, ncas, nf = mc.ncore, mc.ncas, self.nfrozen
         nocc = ncore + ncas
         f, _ = self._fock(mo, ci)
         mo = mo.copy()
         m_ao = None
+        self._uact = np.eye(ncas)
         for a, b in ((nf, ncore), (ncore, nocc), (nocc, mo.shape[1])):
             if b > a:
                 e, u = np.linalg.eigh(f[a:b, a:b])
@@ -709,6 +770,7 @@ class CASPT2(lib.StreamObject):
                 if a == ncore:
                     ci = fci.addons.transform_ci_for_orbital_rotation(
                         ci, ncas, mc.nelecas, u)
+                    self._uact = u
         f, h = self._fock(mo, ci)
         return mo, ci, f, h
 
@@ -721,6 +783,7 @@ class CASPT2(lib.StreamObject):
         nocc = ncore + ncas
         nelec = mc.nelecas
         mo, ci, e_ref = self._reference(mo_coeff, ci)
+        self._block_cache = {}
         if self.spin_project:
             ci, removed = spin_project(ci, ncas, nelec)
             log.info('%s: spin contamination removed from the CAS '
@@ -779,9 +842,10 @@ class CASPT2(lib.StreamObject):
         data = _model_data(cls, self.mc.ncas, st, f_act=np.diag(self._eps[1]))
         return _model_blocks(cls, data, _fock_terms, float(st['F',]))
 
-    def _subspaces(self):
+    def _subspaces(self, lindep=None):
         """The sub-cases with their orthonormal eigenbasis W of the
-        diagonal blocks, eigenvalues b and denominators D = b + Delta."""
+        diagonal blocks, eigenvalues b and denominators D = b + Delta
+        (``lindep``: (thresh, scaled, dthresh), default ``_lindep()``)."""
         ec, ea, ev = self._eps
         n = self.mc.ncas
         nc, nv = len(ec), len(ev)
@@ -796,10 +860,14 @@ class CASPT2(lib.StreamObject):
         else:
             unat, docc = None, np.diag(dm1)
         self._unat = unat
-        lindep = self._lindep()
+        if lindep is None:
+            lindep = self._lindep()
+        cache = self.__dict__.setdefault('_block_cache', {})
         subs = []
         for cls in CLASSES:
-            S, B = self._model_blocks(cls)
+            if cls not in cache:
+                cache[cls] = self._model_blocks(cls)
+            S, B = cache[cls]
             mc_, mv_ = _MODEL[cls]
             model = _subcases(cls, n, mc_, mv_)
             real = _subcases(cls, n, nc, nv)
@@ -847,7 +915,7 @@ class CASPT2(lib.StreamObject):
 
         # ---- first-order equations
         t1 = time.perf_counter()
-        vt = [s.W.T @ self._gather(self._V, s) for s in subs]
+        vt = self._vt = [s.W.T @ self._gather(self._V, s) for s in subs]
         den = []
         for s in subs:
             d = s.D + self.shift

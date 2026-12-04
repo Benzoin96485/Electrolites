@@ -317,7 +317,12 @@ SC-NEVPT2（`e_corr_sc`）。除 H0 外全部复用 `caspt2_gpu`：一阶空间�
 * `caspt2_gpu.dyall_strings`：所有 6 指标串都是 ⟨T_pq|E_rs|V⟩，V ∈ {T, H·T, Y|c⟩, Z|c⟩}
   （H·T 用 `fci_gpu` 的 GPU σ）。
 * SC-NEVPT2 是同一组子情形里每个外部指标组合只取一个函数（H|0⟩ 的投影）：
-  E2 = −Σ_e N_e² / Σ_k (b_k + Δ_e) v_ek²。
+  E2 = −Σ_e N_e² / Σ_k (b_k + Δ_e) v_ek²。投影要用到度量矩阵几乎全部的值域（PySCF、ORCA
+  的 SC 都不求逆），所以 SC 用自己的本征基，阈值 `sc_thresh = 1e-10`（未缩放）：沿用 FIC
+  的 1e-6 时，H₄ 第二个态的 F 类与 ORCA 差 1e-7。
+* 不假定 CAS 向量是 H_act 的精确本征矢：紧挨 |0⟩ 的 H 保留成 ⟨H E…⟩ 串（`dyall_terms`
+  默认 `h_eigen=False`），否则 CI 残差 ~1e-6 的激发态 E2 会差 1e-7（多根 CASCI 的暴力对照
+  里发现的）。
 
 验证（`tests/test_fic_nevpt2_gpu.py`，0 失败；`tests/test_mrpt2_sym.py` 加了折叠后的 Dyall 块，
 ≤ 1.7e-13）：
@@ -340,11 +345,38 @@ SC-NEVPT2（`e_corr_sc`）。除 H0 外全部复用 `caspt2_gpu`：一阶空间�
 
 计时（A100-40GB，DF）：N₂ CAS(10,10)/cc-pVTZ 1.2 s，苯 CAS(6,6)/cc-pVTZ 1.7 s。
 
-### 8.4 还没做
+### 8.4 R4 完成：`electrolites/mrpt2_multistate.py` `[V]`
 
-* **R4 多态**（MS/XMS-CASPT2、QD-NEVPT2）：要跃迁串。
+* `MSCASPT2(mc)`：MS-CASPT2（Finley 1998）。各态自己的单态 CASPT2（该态的 Fock 和 canonical
+  轨道），H_eff[I,J] = E_J δ_IJ + ⟨I|H|Ψ_J^(1)⟩，再对称化。
+* `MSCASPT2(mc, xms=True)`：XMS-CASPT2（Shiozaki 2011，单态单参考收缩，与 Molcas 相同）。
+  先在模型空间里对角化态平均 Fock 来旋转参考态，各态 H0 都用态平均密度，
+  H_eff[K,L] = ⟨K̃|H|L̃⟩ + ⟨K̃|H|Ψ_L^(1)⟩。
+* `QDNEVPT2(mc)`：QD-NEVPT2（Angeli 2004）Van Vleck 形式，H_eff = diag(E) + (B + Bᵀ)/2，
+  B[I,J] = Σ_μ ⟨I|H|μ_J⟩⟨μ_J|H|J⟩/(E_J⁰ − E_μJ)。默认用 SC 微扰函数（= ORCA 的
+  `QDType QD_VanVleck`），`contraction='fic'` 用 FIC 一阶波函数。
+* 非对角元全是“态间右端项”⟨P_J|H|I⟩：`caspt2_gpu.transition_strings`（跃迁 1–3 RDM）加
+  单态同一套 `rhs_terms`，在 J 的轨道里算，|I⟩ 先转到 J 的活性轨道（`CASPT2._uact`）。
+  `CASPT2.fock_dm_ao` 可以指定构造 Fock 的活性密度（XMS 用态平均）。
+
+验证（`tests/test_mrpt2_multistate.py`，0 失败）：
+
+| 对照 | 结果 |
+|---|---|
+| 暴力参考（全空间一阶波函数，⟨I|H|Ψ_J^(1)⟩ 用全空间 σ），CH₄ 三根 CASCI(4,4) | MS-CASPT2 4.5e-12，XMS-CASPT2 4.6e-12，QD-NEVPT2(FIC) 1.8e-13 |
+| ORCA，CH₂ 单重态 SA-3 CASSCF(4,4)/cc-pVDZ，逐根单态 CASPT2 / FIC / SC | ≤ 2e-8 |
+| ORCA QD-NEVPT2（SC），CH₂ 两个几何、近正方形 H₄ SA-2（非对角元 4e-3 Eh） | 能量 ≤ 2e-8；非对角元与 ORCA 打印的 6 位小数一致 |
+
+* ORCA 对态平均参考的每个态都重新 canonical 化（“canonical for each state”），我们默认
+  也是这样，逐根一致到 2e-8。
+* ORCA 6.1.1 的 FIC_CASPT2 没有 MS/XMS（`QDType` 只接受 SC-NEVPT2；`XMS_CASPT2` 这个值
+  在 FIC_CASPT2 下报错），所以 MS/XMS-CASPT2 只有暴力参考对照。要外部对照可以装 OpenMolcas。
+* PySCF 的 SA-CASSCF 在 H₄ 上会落到比 ORCA 高的解；测试里用最小基 CASSCF 投影作初猜。
+
+### 8.5 还没做
+
 * **R5 规模**：H 类现在是稠密 o²v² 数组，E/G 也是整块；耦合 σ 每项一次 einsum。
   大分子要分块或消元（§3.3）。CAS ≥ 14 的 n⁶ 串和 n³×n³ 本征分解也要再看；
   `dyall_strings` 同时存 T、H·T、Y、Z 四组 n²·N_det 向量（CAS(14,14) 每组 18 GB）。
-* SA 参考目前用该根自己的密度构造 Fock。
+* RMS/XDW-CASPT2（Battaglia–Lindh 2020）、XMS 的 MS-MR 收缩（BAGEL/Molpro）没做。
 * **R6 接入**：`features.py`、`isc` 的 `refine='caspt2'`。

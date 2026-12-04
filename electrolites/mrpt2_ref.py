@@ -23,7 +23,7 @@ Only for a few dozen orbitals at most: the vectors live on the host.
 """
 import numpy as np
 
-from pyscf import ao2mo, fci, lib
+from pyscf import ao2mo, fci
 from pyscf.fci import cistring, direct_spin1
 
 
@@ -172,7 +172,7 @@ class Reference:
     """
 
     def __init__(self, mol, mo, ci, ncore, ncas, nelecas, nfrozen=0,
-                 h1ao=None):
+                 h1ao=None, fock_dm1=None):
         if isinstance(nelecas, (int, np.integer)):
             nelecas = (nelecas - nelecas // 2, nelecas // 2)
         self.ncore, self.ncas, self.nelecas = ncore, ncas, tuple(nelecas)
@@ -206,8 +206,13 @@ class Reference:
         d[s, s] = dm1a + dm1b
         self.dm1 = d
         g = self.eri
-        self.fock = (self.h1 + np.einsum('rs,pqrs->pq', d, g)
-                     - .5 * np.einsum('rs,prsq->pq', d, g))
+        # the Fock operator's density: the state's own, or e.g. the state
+        # average (XMS-CASPT2); E0 = <0|F|0> with the state's density
+        df = d.copy()
+        if fock_dm1 is not None:
+            df[s, s] = fock_dm1
+        self.fock = (self.h1 + np.einsum('rs,pqrs->pq', df, g)
+                     - .5 * np.einsum('rs,prsq->pq', df, g))
         self.e0_fock = np.einsum('pq,pq', self.fock, d)
 
     def full_space(self):
@@ -309,6 +314,31 @@ def orthonormal_basis(s, thresh=1e-10, scaled=True):
     w, u = np.linalg.eigh(ss)
     m = w > thresh
     return dinv[:, None] * u[:, m] / np.sqrt(w[m])
+
+
+def first_order(S, B, V, vec, classes=CLASSES, thresh=1e-10, scaled=True,
+                coupled=True):
+    """The first-order wave function sum_P c_P |P> (full-space vector)
+    from the blocks of :meth:`Reference.build` and its ``vectors()``."""
+    X = {k: orthonormal_basis(S[k], thresh, scaled) for k in classes}
+    dims = [X[k].shape[1] for k in classes]
+    off = np.concatenate([[0], np.cumsum(dims)]).astype(int)
+    n = off[-1]
+    bt = np.zeros((n, n))
+    rhs = np.zeros(n)
+    for a, k in enumerate(classes):
+        rhs[off[a]:off[a + 1]] = X[k].T @ V[k]
+        for b, l in enumerate(classes):
+            if coupled or k == l:
+                bt[off[a]:off[a + 1], off[b]:off[b + 1]] = \
+                    X[k].T @ B[k, l] @ X[l]
+    bt = .5 * (bt + bt.T)
+    c = np.linalg.solve(bt, -rhs)
+    psi = 0.
+    for a, k in enumerate(classes):
+        if dims[a]:
+            psi = psi + vec[k].T @ (X[k] @ c[off[a]:off[a + 1]])
+    return psi
 
 
 def solve(S, B, V, classes=CLASSES, thresh=1e-10, scaled=True,
