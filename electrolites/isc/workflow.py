@@ -39,7 +39,10 @@ inputs have not changed:
     single-point energies of each state at its minimum and of both at the
     MECP at a higher level -- ``'nevpt2'`` (state-specific CASSCF +
     SC-NEVPT2, on the GPU; ``refine_active='avas'``: one balanced CAS(N, N)
-    at every point and for both states) or ``'command'``
+    at every point and for both states), ``'fic-nevpt2'`` or ``'caspt2'``
+    (the same CASSCF, then FIC-NEVPT2 / FIC-CASPT2 of
+    :mod:`electrolites.fic_nevpt2_gpu` / :mod:`electrolites.caspt2_gpu`)
+    or ``'command'``
     (any program through a JSON in / JSON out command, e.g.
     ``refine_dlpno.py`` for DLPNO-CCSD(T)); the kinetics then take their
     barrier from these energies and the ZPEs from the DFT frequencies;
@@ -147,10 +150,10 @@ class Spec:
     nbins: int = None
     sigma: object = 1.0                 # reaction-path degeneracy or 'auto'
     kinetics: K.Options = field(default_factory=K.Options)
-    refine: str = None                  # 'nevpt2' or 'command' (SI8)
+    refine: str = None                  # 'nevpt2', 'fic-nevpt2', 'caspt2', 'command'
     refine_command: str = None          # with {input} {output} ({isc}: this dir)
-    refine_options: dict = None         # passed to the command / NEVPT2
-    refine_active: object = 'somo'      # NEVPT2: 'somo', 'avas', ('avas', nelecas, ncas)
+    refine_options: dict = None         # passed to the command / CASSCF + PT2
+    refine_active: object = 'somo'      # PT2: 'somo', 'avas', ('avas', nelecas, ncas)
                                         # or (ncas, nelecas)
     refine_basis: object = None         # default: method.basis
     refine_mecp: bool = False           # the MECP again at the refine level
@@ -388,6 +391,14 @@ class _Shifted:
         return getattr(self.f, 'last', None)
 
 
+#: refine levels done in-process: CASSCF + this second-order theory
+REFINE_MRPT2 = ('nevpt2', 'fic-nevpt2', 'caspt2')
+
+
+def _refine_mrpt2(how):
+    return (how or '').lower() in REFINE_MRPT2
+
+
 def _refine_avas(a):
     """refine_active 'avas' or ('avas', nelecas, ncas)?"""
     if isinstance(a, str):
@@ -399,7 +410,7 @@ def _refine_avas(a):
 #: active natural occupations beyond these mark an orbital that is active in
 #: name only (Mn(CO)5Br's singlet in AVAS CAS(8,6): 1.9993, no metal weight):
 #: its rotations with the core barely change the energy, and the CASSCF
-#: wanders (see :meth:`Workflow._refine_nevpt2`)
+#: wanders (see :meth:`Workflow._refine_mrpt2`)
 REFINE_OCC_WARN = (0.002, 1.998)
 
 
@@ -533,7 +544,7 @@ class Workflow:
                          cmd=sp.refine_command, opt=sp.refine_options,
                          act=sp.refine_active, basis=sp.refine_basis,
                          tol=sp.refine_mecp_tol_cm1, it=sp.refine_mecp_maxiter)
-            if sp.refine == 'nevpt2' and _refine_avas(sp.refine_active):
+            if _refine_mrpt2(sp.refine) and _refine_avas(sp.refine_active):
                 parts['avas'] = [sp.soc_avas_labels, sp.soc_avas_thresh, 'fixed']
         elif step == 'crossing':
             parts = dict(up=self.fingerprint(self._mecp_step()), w=sp.heff_weights,
@@ -553,7 +564,7 @@ class Workflow:
                          how=sp.refine, cmd=sp.refine_command,
                          opt=sp.refine_options, act=sp.refine_active,
                          basis=sp.refine_basis)
-            if sp.refine == 'nevpt2' and _refine_avas(sp.refine_active):
+            if _refine_mrpt2(sp.refine) and _refine_avas(sp.refine_active):
                 # 'fixed': one CAS(N, N) for every point and state (since
                 # 2026-12-03; before, AVAS ran per point on the high-spin ROHF)
                 parts['avas'] = [sp.soc_avas_labels, sp.soc_avas_thresh, 'fixed']
@@ -1303,7 +1314,11 @@ class Workflow:
         density-fitted when the method is; an S^2 penalty only if it lands
         on another spin or does not converge; ``refine_options`` casscf_conv_tol (1e-10),
         casscf_max_cycle (100)) and SC-NEVPT2
-        (:mod:`electrolites.nevpt2_gpu` on a GPU method); ``'command'`` -- ``refine_command`` run once per
+        (:mod:`electrolites.nevpt2_gpu` on a GPU method); ``'fic-nevpt2'``,
+        ``'caspt2'`` -- the same CASSCF, then FIC-NEVPT2 or FIC-CASPT2 on the
+        GPU (``refine_options`` caspt2_ipea, caspt2_shift, caspt2_imag_shift:
+        default 0, ORCA's defaults; caspt2_nfrozen / nevpt2_nfrozen: core
+        orbitals left uncorrelated, default 0); ``'command'`` -- ``refine_command`` run once per
         point and state, ``{input}`` / ``{output}`` replaced by JSON paths
         (input: symbols, coords_bohr, charge, spin = 2S, basis, ecp, point,
         state, options = ``refine_options``; output: ``energy`` in Eh and
@@ -1323,8 +1338,9 @@ class Workflow:
         if r is not None:
             return r
         how = sp.refine.lower()
-        if how not in ('nevpt2', 'command'):
-            raise ValueError(f'refine {sp.refine!r}: nevpt2 or command')
+        if how not in REFINE_MRPT2 + ('command',):
+            raise ValueError(f'refine {sp.refine!r}: one of '
+                             f'{", ".join(REFINE_MRPT2)} or command')
         if how == 'command' and not sp.refine_command:
             raise ValueError("refine='command' needs refine_command")
         geo = {'minimum_low': self.minimum_low(), 'minimum_high': self.minimum_high(),
@@ -1397,8 +1413,8 @@ class Workflow:
 
     def _refine_one(self, point, role, x):
         t1 = time.time()
-        if self.spec.refine.lower() == 'nevpt2':
-            out = self._refine_nevpt2(role, x)
+        if _refine_mrpt2(self.spec.refine):
+            out = self._refine_mrpt2(role, x, self.spec.refine.lower())
         else:
             out = self._refine_command(point, role, x)
         out['seconds'] = time.time() - t1
@@ -1491,8 +1507,10 @@ class Workflow:
             got = self._refine_nn = (n, n)
         return got
 
-    def _refine_nevpt2(self, role, x):
-        """State-specific CASSCF + SC-NEVPT2 of ``role``'s state at ``x``."""
+    def _refine_mrpt2(self, role, x, how='nevpt2'):
+        """State-specific CASSCF + SC-NEVPT2 (``how`` 'nevpt2'), FIC-NEVPT2
+        ('fic-nevpt2') or FIC-CASPT2 ('caspt2') of ``role``'s state at
+        ``x``."""
         from pyscf import fci, mcscf, mrpt
         from pyscf import scf as cpu_scf
         from electrolites.isc import active
@@ -1579,11 +1597,33 @@ class Workflow:
                      'active in name only, so the energy is nearly flat in their '
                      'rotations with the core/virtual space (slow or no convergence); '
                      "use a balanced space (refine_active 'avas' = CAS(N, N))")
-        pt = nevpt2_gpu.NEVPT(mc) if gpu else mrpt.NEVPT(mc)
-        pt.verbose = 0
-        e2 = float(pt.kernel())
+        extra = {}
+        if how == 'nevpt2':
+            pt = nevpt2_gpu.NEVPT(mc) if gpu else mrpt.NEVPT(mc)
+            pt.verbose = 0
+            e2 = float(pt.kernel())
+            extra['e_nevpt2'] = e2
+        elif how == 'fic-nevpt2':
+            from electrolites import fic_nevpt2_gpu
+            pt = fic_nevpt2_gpu.FICNEVPT2(
+                mc, nfrozen=opts.get('nevpt2_nfrozen', 0))
+            pt.verbose = 0
+            e2 = float(pt.kernel())
+            extra['e_sc_nevpt2'] = float(pt.e_corr_sc)
+        else:
+            from electrolites import caspt2_gpu
+            pt = caspt2_gpu.CASPT2(mc, nfrozen=opts.get('caspt2_nfrozen', 0))
+            pt.verbose = 0
+            pt.ipea = opts.get('caspt2_ipea', 0.)
+            pt.shift = opts.get('caspt2_shift', 0.)
+            pt.imag_shift = opts.get('caspt2_imag_shift', 0.)
+            e2 = float(pt.kernel())
+            extra.update(reference_weight=1 / (1 + pt.norm),
+                         ipea=pt.ipea, shift=pt.shift,
+                         imag_shift=pt.imag_shift)
         e_cas = float(el._np(mc.e_tot))
-        out = dict(energy=e_cas + e2, e_casscf=e_cas, e_nevpt2=e2,
+        out = dict(energy=e_cas + e2, e_casscf=e_cas, e_pt2=e2, pt2=how,
+                   **extra,
                    cas=[nelecas, ncas], casscf_converged=bool(mc.converged),
                    s2=ss, s2_penalty=penalty, rohf_energy=float(mf.e_tot),
                    natural_occupations=nat.tolist())

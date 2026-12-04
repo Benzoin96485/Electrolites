@@ -24,6 +24,10 @@ numbers are pinned here:
   leaves energies and rates unchanged and runs only the refine and kinetics
   steps; ``refine='nevpt2'`` gives the triplet minimum's CASSCF(2,2) +
   SC-NEVPT2 energy that PySCF gives by hand, and the barrier from it;
+  ``refine='caspt2'`` (IPEA 0.25) and ``'fic-nevpt2'`` the FIC-CASPT2 and
+  FIC-NEVPT2 energies of :mod:`electrolites.caspt2_gpu` /
+  :mod:`electrolites.fic_nevpt2_gpu` on that CASSCF by hand, the FIC run's
+  SC-NEVPT2 that of ``refine='nevpt2'`` (GPU only);
   ``refine_active='avas'`` (C 2p labels) one CAS(N, N) at every point and
   state, the fixed-count AVAS + CASSCF + NEVPT2 energy by hand, and
   ``active.avas`` with a threshold is PySCF's AVAS; ``refine_mecp``
@@ -344,6 +348,61 @@ report('NEVPT2 triplet minimum == PySCF by hand; barrier from refined E',
        f'{rf7["adiabatic_gap_cm1"]:.0f} cm-1 (HF {rf7["adiabatic_gap_dft_cm1"]:.0f}), '
        f'MECP gap {rf7["mecp_gap_cm1"]:.0f} cm-1, threshold {kin7["threshold_cm1"]:.0f} '
        f'(HF {R["kinetics"]["threshold_cm1"]:.0f}) cm-1')
+
+# refine='caspt2' / 'fic-nevpt2': the same CASSCF(2,2), then FIC-CASPT2
+# (IPEA 0.25 here) or FIC-NEVPT2 -- against the same modules by hand on the
+# triplet minimum's CASSCF(2,2) above; the FIC run's SC-NEVPT2 is
+# refine='nevpt2''s.  The FIC engine needs a GPU (CuPy) even when the
+# workflow runs on the CPU.
+try:
+    import cupy as _cp
+    _cp.cuda.runtime.getDeviceCount()
+    _has_gpu = True
+except Exception:
+    _has_gpu = False
+if _has_gpu:
+    from electrolites import caspt2_gpu as _c2, fic_nevpt2_gpu as _fn  # noqa: E402
+    inp10 = dict(inp, refine='caspt2', refine_options={'caspt2_ipea': 0.25})
+    R10 = W.Workflow(W.Spec.from_input(inp10), tmp, log=False).run()
+    rf10 = R10['refine']
+    p10 = rf10['points']['minimum_high/high']
+    pt_ = _c2.CASPT2(mct)
+    pt_.verbose = 0
+    pt_.ipea = 0.25
+    e_c = mct.e_tot + float(pt_.kernel())
+    kin10 = R10['kinetics']
+    ex = 0.5 * (rf10['energies']['mecp']['low'] + rf10['energies']['mecp']['high'])
+    er = rf10['energies'][f'minimum_{kin10["reference"]}'][kin10['reference']]
+    report('CASPT2 triplet minimum == caspt2_gpu by hand; barrier',
+           abs(p10['energy'] - e_c) < 1e-8 and p10['pt2'] == 'caspt2'
+           and p10['ipea'] == 0.25 and 0.8 < p10['reference_weight'] < 1
+           and abs(kin10['barrier_electronic_eh'] - (ex - er)) < 1e-12
+           and all(v['casscf_converged'] for v in rf10['points'].values()),
+           f'dE {p10["energy"] - e_c:.1e}; weight {p10["reference_weight"]:.4f}; '
+           f'CASPT2 adiabatic gap {rf10["adiabatic_gap_cm1"]:.0f} cm-1, MECP gap '
+           f'{rf10["mecp_gap_cm1"]:.0f} cm-1')
+    inp11 = dict(inp, refine='fic-nevpt2')
+    R11 = W.Workflow(W.Spec.from_input(inp11), tmp, log=False).run()
+    rf11 = R11['refine']
+    pf_ = _fn.FICNEVPT2(mct)
+    pf_.verbose = 0
+    e_f = mct.e_tot + float(pf_.kernel())
+    d_sc = max(abs(rf11['points'][k]['e_sc_nevpt2'] - rf7['points'][k]['e_nevpt2'])
+               for k in rf7['points'])
+    p11 = rf11['points']['minimum_high/high']
+    report('FIC-NEVPT2 == by hand; its SC part == refine=nevpt2',
+           abs(p11['energy'] - e_f) < 1e-8 and d_sc < 1e-8 and p11['pt2'] == 'fic-nevpt2',
+           f'dE {p11["energy"] - e_f:.1e}; SC vs nevpt2 at all points {d_sc:.1e}; '
+           f'FIC adiabatic gap {rf11["adiabatic_gap_cm1"]:.0f} cm-1')
+    try:
+        W.Workflow(W.Spec.from_input(dict(inp, refine='mp2')), tmp, log=False).refine()
+        bad = None
+    except ValueError as e:
+        bad = str(e)
+    report('refine: an unknown level is refused', bad is not None and 'caspt2' in bad,
+           repr(bad))
+else:
+    print('  skip refine caspt2 / fic-nevpt2 (no GPU)')
 
 # refine_active='avas' (C 2p here: no metal): one CAS(N, N) at every point
 # and for both states, N = the larger AVAS (threshold 0.2) active-electron

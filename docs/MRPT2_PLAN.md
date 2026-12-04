@@ -430,7 +430,27 @@ solve 从 3.2 s 变成 5.2 s。
 CAS(14,14) 的活性串（随机 CI，N_det = 1.2e7）：CASPT2 75 s，峰值 44 GB；Dyall
 147 s，峰值 50 GB。原来的写法 CASPT2 要同时存 3 族（55 GB），Dyall 要存 4 族（74 GB）再加工作区。
 
-### 8.6 还没做
+### 8.6 R6 接入 `[V]`
+
+* `features.py` 注册 `caspt2`、`fic_nevpt2`、`mrpt2_multistate`。
+* `isc` 流程的单点修正多了 `refine='caspt2'` 和 `'fic-nevpt2'`：CASSCF 与 `'nevpt2'` 完全
+  相同（活性空间 SOMO / AVAS CAS(N,N) / 手给，S² 惩罚的回退也一样），之后接 FIC-CASPT2 或
+  FIC-NEVPT2。`refine_options` 新增 caspt2_ipea、caspt2_shift、caspt2_imag_shift（默认 0，
+  即 ORCA 默认）和 caspt2_nfrozen / nevpt2_nfrozen。输出多了 `e_pt2`、`pt2`；CASPT2 还给
+  参考权重和所用的移动值，FIC-NEVPT2 顺带给 `e_sc_nevpt2`。
+* 验证（`tests/test_isc_workflow.py`）：CH₂ 三重态极小点上流程的 CASPT2（IPEA 0.25）和
+  FIC-NEVPT2 与同一 CASSCF 上手算一致；FIC 那一遍的 SC-NEVPT2 在所有点上与 `refine='nevpt2'`
+  一致；能垒由修正后的能量给出。
+* 同一测试里原有的 `refine_active='avas'` 那一项时过时不过（5 次运行 3 次失败），与这次改动
+  无关（CASSCF 这段代码自 c5631e5 没动过）。原因如下。
+  * CH₂ 单重态在 MECP 上用的是 CAS(6,6)，N = 6 来自三重态的 AVAS 数。这要 3 个活性虚轨道，
+    但单重态 RHF 只有 2 个虚轨道带 C 2p 权重。
+  * 截断处权重并列（`avas_margin` = 2.6e-16），第 3 个活性虚轨道取的是 eigh 在零权重简并块
+    里的任意向量，随线程数等变化。
+  * CASSCF 于是落到不同的解（−38.9515 / −38.9413 Eh），或者 100 次宏迭代不收敛。
+  * 要修得在零权重的轨道里定一个确定的选法（例如按轨道能量），这是 ISC 那边的设计决定。
+
+### 8.7 还没做
 
 * **R5 剩下的**
   * 与 ORCA CPU 的计时对比（二茂铁、Mn(CO)₅Br、Fe 卟啉），以及 p-benzyne 的 CAS(14,14)
@@ -438,4 +458,6 @@ CAS(14,14) 的活性串（随机 CI，N_det = 1.2e7）：CASPT2 75 s，峰值 44
   * G 类（n·o·v²）仍然整块存；DF 的 L_vv 整块存。
   * 存储模式下 H 的真实子情形下标数组构造较慢（萘 1.5 s）。
 * RMS/XDW-CASPT2（Battaglia–Lindh 2020）、XMS 的 MS-MR 收缩（BAGEL/Molpro）没做。
-* **R6 接入**：`features.py`、`isc` 的 `refine='caspt2'`。
+* `isc` 的高水平 MECP（`refine_mecp`）走同一个单点函数，所以 `'caspt2'` 也能用，但只在
+  `'command'`（MP2）上测过。MS-CASPT2 / QD-NEVPT2 没接进流程：MECP 上的两个态自旋不同，
+  各自用单态理论就够。
