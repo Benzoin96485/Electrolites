@@ -24,7 +24,9 @@ times external integrals; this module only supplies numbers:
   raw amplitude arrays.
 
 The coupled equations are solved by preconditioned conjugate gradients in
-the orthonormal eigenbasis of the diagonal blocks.  Shifts follow
+the orthonormal eigenbasis of the diagonal blocks.  ``fic_nevpt2_gpu``
+reuses all of it with Dyall's H0 (``dyall_strings``: <E H E>, <E H E E>
+from vectors H T_pq, and the Y/Z vectors of ``mrpt2_sym.fold_g4``).  Shifts follow
 Roos-Andersson (real), Forsberg-Malmqvist (imaginary: D -> D + eps^2/D)
 and Ghigo-Roos-Malmqvist (IPEA: B_ll += S_ll eps/2 [sum_{into p} D_pp +
 sum_{out of p} (2 - D_pp)] on raw functions, active indices in natural
@@ -103,6 +105,45 @@ def _occupations(norb, ne):
     return ((s[:, None] >> np.arange(norb)[None, :]) & 1).astype(np.float64)
 
 
+def _t_vectors(ex, c, n):
+    """T_pq = E_pq |c> as (n*n, na, nb)."""
+    t = cp.zeros((n * n, ex.na, ex.nb))
+    for p in range(n):
+        for q in range(n):
+            ex.apply(p, q, c, out=t[p * n + q:p * n + q + 1])
+    return t
+
+
+def _r_strings(ex, t, sets, max_bytes=None):
+    """R[p, q, r, s, k, l] = <T_pq| E_rs |V_kl> for each V of ``sets``
+    ((n*n, N_det) each): for every (r, s), E_sr applied once to the T
+    vectors (in blocks) and one GEMM per set.  Returns a list of
+    (n,)*6 arrays."""
+    n = ex.norb
+    nd = ex.na * ex.nb
+    nv = len(sets) * n * n
+    res = cp.empty((n * n, n, n, nv))
+    if max_bytes is None:
+        max_bytes = int(0.25 * (cp.cuda.runtime.memGetInfo()[0]
+                                + cp.get_default_memory_pool().free_bytes()))
+    blk = max(1, min(n * n, max_bytes // (nd * 8 * 2)))
+    for r in range(n):
+        for s_ in range(n):
+            for b0 in range(0, n * n, blk):
+                b1 = min(n * n, b0 + blk)
+                w = ex.apply(s_, r, t[b0:b1]).reshape(b1 - b0, nd)
+                for k, v in enumerate(sets):
+                    res[b0:b1, r, s_, k * n * n:(k + 1) * n * n] = w @ v.T
+                w = None
+    res = res.reshape(n, n, n, n, len(sets), n, n)
+    return [res[:, :, :, :, k] for k in range(len(sets))]
+
+
+def _pair(x, n):
+    """[(b a), (c d)] -> [a, b, c, d]."""
+    return x.reshape(n, n, n, n).transpose(1, 0, 2, 3)
+
+
 def active_strings(civec, eps, norb, nelec, max_bytes=None):
     """The CASPT2 active strings <c| O_1 ... O_k |c> (O = E_pq or F =
     sum_w eps_w E_ww, canonical active orbitals) as cupy arrays keyed by
@@ -119,57 +160,98 @@ def active_strings(civec, eps, norb, nelec, max_bytes=None):
     dia = cp.asarray(_occupations(n, nelec[0]) @ eps)
     dib = cp.asarray(_occupations(n, nelec[1]) @ eps)
     dd = (dia[:, None] + dib[None, :]).ravel()          # F on determinants
-    t = cp.zeros((n * n, na, nb))
-    for p in range(n):
-        for q in range(n):
-            ex.apply(p, q, c, out=t[p * n + q:p * n + q + 1])
+    t = _t_vectors(ex, c, n)
     t2 = t.reshape(n * n, nd)
     c1 = c.ravel()
     dc = dd * c1
-    u = cp.zeros((n * n, na, nb))
-    dcr = dc.reshape(1, na, nb)
-    for p in range(n):
-        for q in range(n):
-            ex.apply(p, q, dcr, out=u[p * n + q:p * n + q + 1])
+    u = _t_vectors(ex, dc.reshape(1, na, nb), n)
     u2 = u.reshape(n * n, nd)
     u = None
-
-    def pair(x):            # [(b a), (c d)] -> [a, b, c, d]
-        return x.reshape(n, n, n, n).transpose(1, 0, 2, 3)
     s = {}
     s['E',] = (t2 @ c1).reshape(n, n)
-    s['E', 'E'] = pair(t2 @ t2.T)
+    s['E', 'E'] = _pair(t2 @ t2.T, n)
     s['F',] = c1 @ dc
     s['F', 'E'] = (t2 @ dc).reshape(n, n)
     s['E', 'F'] = s['F', 'E'].T
-    s['F', 'E', 'E'] = pair(u2 @ t2.T)
+    s['F', 'E', 'E'] = _pair(u2 @ t2.T, n)
     s['E', 'E', 'F'] = s['F', 'E', 'E'].transpose(3, 2, 1, 0)
-    s['E', 'F', 'E'] = pair((t2 * dd) @ t2.T)
+    s['E', 'F', 'E'] = _pair((t2 * dd) @ t2.T, n)
     u2 = None
     # R[p, q, r, s, k] = <T_pq| E_rs |V_k>, V = [T, D T]
-    sets = [t2, t2 * dd]
-    nv = 2 * n * n
-    res = cp.empty((n * n, n, n, nv))
-    if max_bytes is None:
-        max_bytes = int(0.25 * (cp.cuda.runtime.memGetInfo()[0]
-                                + cp.get_default_memory_pool().free_bytes()))
-    blk = max(1, min(n * n, max_bytes // (nd * 8 * 2)))
-    for r in range(n):
-        for s_ in range(n):
-            for b0 in range(0, n * n, blk):
-                b1 = min(n * n, b0 + blk)
-                w = ex.apply(s_, r, t[b0:b1]).reshape(b1 - b0, nd)
-                for k, v in enumerate(sets):
-                    res[b0:b1, r, s_, k * n * n:(k + 1) * n * n] = w @ v.T
-                w = None
-    res = res.reshape(n, n, n, n, 2, n, n)
+    r_t, r_d = _r_strings(ex, t, [t2, t2 * dd], max_bytes)
     # dm3[a..f] = <T_ba| E_cd |T_ef>; EFEE[a..f] = <T_ef| E_dc |D T_ba>
-    s['E', 'E', 'E'] = cp.ascontiguousarray(
-        res[:, :, :, :, 0].transpose(1, 0, 2, 3, 4, 5))
+    s['E', 'E', 'E'] = cp.ascontiguousarray(r_t.transpose(1, 0, 2, 3, 4, 5))
     s['E', 'F', 'E', 'E'] = cp.ascontiguousarray(
-        res[:, :, :, :, 1].transpose(5, 4, 3, 2, 0, 1))
+        r_d.transpose(5, 4, 3, 2, 0, 1))
     s['E', 'E', 'F', 'E'] = s['E', 'F', 'E', 'E'].transpose(5, 4, 3, 2, 1, 0)
     return s
+
+
+def _apply_h(vecs, h1, g, norb, nelec):
+    """H vecs for the active Hamiltonian (one-electron h1, ERIs g),
+    vecs (m, na, nb) on the device: the GPU sigma build of ``fci_gpu``
+    per vector (PySCF's host one for very long strings)."""
+    from pyscf.fci import direct_spin1
+    from electrolites import fci_gpu
+    eri = direct_spin1.absorb_h1e(np.asarray(h1), np.asarray(g), norb,
+                                  nelec, .5)
+    tb = fci_gpu._tables(norb, nelec)
+    out = cp.empty_like(vecs)
+    if tb.sigma_ok:
+        eri_d = cp.asarray(eri)
+        for k in range(vecs.shape[0]):
+            out[k] = fci_gpu._contract_2e_dev(eri_d, vecs[k], norb, nelec)
+    else:
+        for k in range(vecs.shape[0]):
+            out[k] = cp.asarray(direct_spin1.contract_2e(
+                eri, cp.asnumpy(vecs[k]), norb, nelec))
+    return out
+
+
+def dyall_strings(civec, h1, g, norb, nelec, max_bytes=None):
+    """The FIC-NEVPT2 (Dyall H0) active strings: 1, 2, 3-RDMs, <E H E>,
+    <E H E E> (H the active Hamiltonian: core-dressed h1, active ERIs g)
+    and ``mrpt2_sym.fold_g4``'s <E E Y>, <E E Z>.  All 6-index ones are
+    <T_pq| E_rs |V> with V in {T, H T, Y|c>, Z|c>} (``_r_strings``).
+    Returns (strings, eH = <c|H|c>)."""
+    if isinstance(nelec, (int, np.integer)):
+        nelec = (nelec // 2, nelec - nelec // 2)
+    n = norb
+    ex = _Excitations(norb, nelec)
+    na, nb = ex.na, ex.nb
+    nd = na * nb
+    c = cp.asarray(civec, dtype=np.float64).reshape(1, na, nb)
+    c1 = c.ravel()
+    t = _t_vectors(ex, c, n)
+    t2 = t.reshape(n * n, nd)
+    ht = _apply_h(t, h1, g, n, nelec).reshape(n * n, nd)
+    hc = _apply_h(c, h1, g, n, nelec).ravel()
+    s = {}
+    s['E',] = (t2 @ c1).reshape(n, n)
+    s['E', 'E'] = _pair(t2 @ t2.T, n)
+    s['E', 'H', 'E'] = _pair(t2 @ ht.T, n)
+    # W[f, y] = sum_wz (wz|fy) T_wz; Y_fx = sum_y E_xy W_fy;
+    # Z_fx = sum_y E_yx W_fy (one y column of W at a time)
+    gd = cp.asarray(g, dtype=np.float64).reshape(n * n, n, n)
+    y = cp.zeros((n, n, na, nb))
+    z = cp.zeros((n, n, na, nb))
+    for j in range(n):
+        wj = (cp.ascontiguousarray(gd[:, :, j]).T @ t2).reshape(n, na, nb)
+        for x in range(n):
+            y[:, x] += ex.apply(x, j, wj)
+            z[:, x] += ex.apply(j, x, wj)
+        wj = None
+    r_t, r_h, r_y, r_z = _r_strings(
+        ex, t, [t2, ht, y.reshape(n * n, nd), z.reshape(n * n, nd)],
+        max_bytes)
+    y = z = None
+    s['E', 'E', 'E'] = cp.ascontiguousarray(r_t.transpose(1, 0, 2, 3, 4, 5))
+    # <E_ab H E_cd E_ef> = <T_ef| E_dc |H T_ba>
+    s['E', 'H', 'E', 'E'] = cp.ascontiguousarray(
+        r_h.transpose(5, 4, 3, 2, 0, 1))
+    s['E', 'E', 'Y'] = cp.ascontiguousarray(r_y.transpose(1, 0, 2, 3, 4, 5))
+    s['E', 'E', 'Z'] = cp.ascontiguousarray(r_z.transpose(1, 0, 2, 3, 4, 5))
+    return s, float(c1 @ hc)
 
 
 class _Data:
@@ -333,17 +415,39 @@ def orthonormal_basis(s, thresh=1e-10, scaled=True, dthresh=1e-10):
     return dinv[:, None] * u[:, m] / np.sqrt(w[m])
 
 
-def _model_blocks(cls, strings, eps_act, n):
-    """The within-class S and H0 - E0 of class ``cls`` on its model
-    external space (zero external Fock): {(P, Q): 2D array over the flat
-    raw indices of patterns P (rows) and Q (columns)}."""
+def _model_data(cls, n, strings, f_act=None, h_act=None, g_act=None,
+                eh=0.):
+    """``contract_terms`` data on the model external space of ``cls``
+    (1-2 core / virtual orbitals, zero external Fock and integrals): the
+    within-class matrices depend on the external indices only through
+    Delta, so they are evaluated here once."""
     mc, mv = _MODEL[cls]
+    m = mc + n + mv
     dims = {'c': mc, 'a': n, 'v': mv}
     off = {'c': 0, 'a': mc, 'v': mc + n}
-    f = cp.zeros((mc + n + mv,) * 2)
-    f[mc:mc + n, mc:mc + n] = cp.diag(cp.asarray(eps_act))
-    data = _Data(dims, off, {'f': f}, strings)
-    ef = float(strings['F',])
+    act = slice(mc, mc + n)
+    tens = {}
+    if f_act is not None:
+        f = cp.zeros((m, m))
+        f[act, act] = cp.asarray(f_act)
+        tens['f'] = f
+    if h_act is not None:
+        tens['h'] = cp.asarray(h_act)
+    eri = None
+    if g_act is not None:
+        eri = cp.zeros((m,) * 4)
+        eri[act, act, act, act] = cp.asarray(g_act)
+    data = _Data(dims, off, tens, strings, eri=eri)
+    data.eH = eh
+    return data
+
+
+def _model_blocks(cls, data, terms_fn, e_ref):
+    """The within-class S and H0 - E0 = <P|O|Q> - e_ref <P|Q> (O from
+    ``terms_fn``) of class ``cls`` on its model space (``_model_data``):
+    {(P, Q): 2D array over the flat raw indices of patterns P (rows) and
+    Q (columns)}."""
+    dims = data.dims
     S, B = {}, {}
     for P in PATTERNS[cls]:
         for Q in PATTERNS[cls]:
@@ -351,9 +455,9 @@ def _model_blocks(cls, strings, eps_act, n):
             sp = int(np.prod(_shape(P, dims)))
             sq = int(np.prod(_shape(Q, dims)))
             s = M.contract_terms(_overlap_terms(P, Q), out, data)
-            b = M.contract_terms(_fock_terms(P, Q), out, data)
+            b = M.contract_terms(terms_fn(P, Q), out, data)
             S[P, Q] = cp.asnumpy(s).reshape(sp, sq)
-            B[P, Q] = cp.asnumpy(b).reshape(sp, sq) - ef * S[P, Q]
+            B[P, Q] = cp.asnumpy(b).reshape(sp, sq) - e_ref * S[P, Q]
     return S, B
 
 
@@ -609,9 +713,9 @@ class CASPT2(lib.StreamObject):
         return mo, ci, f, h
 
     # ---------------------------------------------------- kernel
-    def kernel(self, mo_coeff=None, ci=None):
-        log = logger.new_logger(self)
-        t0 = time.perf_counter()
+    def _prepare(self, mo_coeff, ci, log):
+        """Reference, canonical orbitals, integrals, active strings and
+        the raw right-hand side; sets the attributes the solvers use."""
         mc = self.mc
         ncore, ncas, nf = mc.ncore, mc.ncas, self.nfrozen
         nocc = ncore + ncas
@@ -619,29 +723,18 @@ class CASPT2(lib.StreamObject):
         mo, ci, e_ref = self._reference(mo_coeff, ci)
         if self.spin_project:
             ci, removed = spin_project(ci, ncas, nelec)
-            log.info('CASPT2: spin contamination removed from the CAS '
-                     'vector: %.2e', removed)
+            log.info('%s: spin contamination removed from the CAS '
+                     'vector: %.2e', self.__class__.__name__, removed)
         mo, ci, f, h = self.canonicalize(mo, ci)
         nmo = mo.shape[1]
         nc, n, nv = ncore - nf, ncas, nmo - nocc
         corr = slice(nf, nmo)
         fc = f[corr, corr]
         eps = np.diag(fc)
-        ec, ea, ev = eps[:nc], eps[nc:nc + n], eps[nc + n:]
+        self._eps = (eps[:nc], eps[nc:nc + n], eps[nc + n:])
         self.mo_coeff, self.ci, self.mo_energy = mo, ci, np.diag(f)
+        self.e_ref = e_ref
         tm = self.timing
-        t1 = time.perf_counter()
-        strings = active_strings(ci, ea, n, nelec)
-        tm['strings'] = time.perf_counter() - t1
-        dm1 = cp.asnumpy(strings['E',])
-        # active basis of the IPEA shift (it is not invariant to active
-        # rotations): natural orbitals (ORCA) or the canonical ones
-        if self.ipea:
-            unat = self._ipea_orbitals(dm1, ea, mo[:, ncore:nocc])
-            docc = np.einsum('pt,pq,qt->t', unat, dm1, unat)
-        else:
-            unat, docc = None, np.diag(dm1)
-        self._unat = unat
 
         # ---- integrals for the right-hand side and couplings
         t1 = time.perf_counter()
@@ -652,11 +745,16 @@ class CASPT2(lib.StreamObject):
             gdf = self._gpudf()
             blocks = {'c': mo[:, nf:ncore], 'a': mo[:, ncore:nocc],
                       'v': mo[:, nocc:]}
-            data = _Data(dims, off, tens, strings, L=_DFERI(gdf, blocks))
+            data = _Data(dims, off, tens, {}, L=_DFERI(gdf, blocks))
         else:
-            data = _Data(dims, off, tens, strings,
+            data = _Data(dims, off, tens, {},
                          eri=_ExactERI(self.mol, mo[:, corr]).eri)
+        self._data = data
         tm['integrals'] = time.perf_counter() - t1
+
+        t1 = time.perf_counter()
+        data.strings = self._strings(ci, n, nelec)
+        tm['strings'] = time.perf_counter() - t1
 
         # ---- right-hand side, raw (flat per pattern)
         t1 = time.perf_counter()
@@ -668,14 +766,40 @@ class CASPT2(lib.StreamObject):
                     continue
                 V[P] = M.contract_terms(_rhs_terms(P), _free(P, 'b'),
                                         data).ravel()
+        self._V = V
         tm['rhs'] = time.perf_counter() - t1
 
-        # ---- sub-cases: orthonormal eigenbasis of the diagonal blocks
-        t1 = time.perf_counter()
+    def _strings(self, ci, n, nelec):
+        return active_strings(ci, self._eps[1], n, nelec)
+
+    def _model_blocks(self, cls):
+        """{(P, Q): S}, {(P, Q): H0 - E0} of class ``cls`` on its model
+        external space."""
+        st = self._data.strings
+        data = _model_data(cls, self.mc.ncas, st, f_act=np.diag(self._eps[1]))
+        return _model_blocks(cls, data, _fock_terms, float(st['F',]))
+
+    def _subspaces(self):
+        """The sub-cases with their orthonormal eigenbasis W of the
+        diagonal blocks, eigenvalues b and denominators D = b + Delta."""
+        ec, ea, ev = self._eps
+        n = self.mc.ncas
+        nc, nv = len(ec), len(ev)
+        dm1 = cp.asnumpy(self._data.strings['E',])
+        # active basis of the IPEA shift (it is not invariant to active
+        # rotations): natural orbitals (ORCA) or the canonical ones
+        if self.ipea:
+            ncore = self.mc.ncore
+            unat = self._ipea_orbitals(dm1, ea,
+                                       self.mo_coeff[:, ncore:ncore + n])
+            docc = np.einsum('pt,pq,qt->t', unat, dm1, unat)
+        else:
+            unat, docc = None, np.diag(dm1)
+        self._unat = unat
         lindep = self._lindep()
         subs = []
         for cls in CLASSES:
-            S, B = _model_blocks(cls, strings, ea, n)
+            S, B = self._model_blocks(cls)
             mc_, mv_ = _MODEL[cls]
             model = _subcases(cls, n, mc_, mv_)
             real = _subcases(cls, n, nc, nv)
@@ -710,13 +834,20 @@ class CASPT2(lib.StreamObject):
                 dl = ev[sr.parts].sum(1) - ec[sr.holes].sum(1)
                 sr.D = cp.asarray(w[:, None] + dl[None, :])
                 subs.append(sr)
+        return subs
+
+    def kernel(self, mo_coeff=None, ci=None):
+        log = logger.new_logger(self)
+        t0 = time.perf_counter()
+        tm = self.timing
+        self._prepare(mo_coeff, ci, log)
+        t1 = time.perf_counter()
+        subs = self._subs = self._subspaces()
         tm['metric'] = time.perf_counter() - t1
-        self._subs = subs
-        self._data = data
 
         # ---- first-order equations
         t1 = time.perf_counter()
-        vt = [s.W.T @ self._gather(V, s) for s in subs]
+        vt = [s.W.T @ self._gather(self._V, s) for s in subs]
         den = []
         for s in subs:
             d = s.D + self.shift
@@ -736,8 +867,7 @@ class CASPT2(lib.StreamObject):
         self.e_class_d = e_d
         self.e_corr = sum(e_cl.values())
         self.norm = float(sum(cp.sum(a * a) for a in x))
-        self.e_ref = e_ref
-        self.e_tot = e_ref + self.e_corr
+        self.e_tot = self.e_ref + self.e_corr
         self.amplitudes = x
         tm['total'] = time.perf_counter() - t0
         for cls in CLASSES:

@@ -81,7 +81,8 @@ class Term:
         f = ''.join('%s[%s]' % (n, ','.join(x[0] for x in ix))
                     for n, ix in self.factors)
         o = ' '.join(op[0] if len(op) == 1 else
-                     'E%s%s' % (op[1][0], op[2][0]) for op in self.ops)
+                     '%s%s%s' % (op[0], op[1][0], op[2][0])
+                     for op in self.ops)
         return '%+.6g %s%s <%s>' % (self.coef, d, f, o)
 
 
@@ -322,6 +323,100 @@ def free_indices(P, tag):
     return class_pattern(P, tag)[1]
 
 
+# ------------------------------------------------- Dyall H0 (FIC-NEVPT2)
+def _swap(t, k):
+    """ops[k] ops[k+1] = ops[k+1] ops[k] + [ops[k], ops[k+1]] (E's)."""
+    ops = t.ops
+    t1 = t.copy()
+    t1.ops = ops[:k] + [ops[k + 1], ops[k]] + ops[k + 2:]
+    out = [t1]
+    for c, dl, fac, new in _comm(ops[k], ops[k + 1]):
+        t2 = t.copy()
+        t2.coef *= c
+        t2.ops = ops[:k] + new + ops[k + 2:]
+        t2.factors += fac
+        if all(t2.delta(a, b) for a, b in dl):
+            out.append(t2)
+    return out
+
+
+def _fold_one(t):
+    """A 4-E term with one ERI factor whose three summed indices sit on
+    two of the operators -> terms with at most three E's plus one with
+    the opaque two-index operator Y or Z (``fold_g4``)."""
+    (gname, gi), = [f for f in t.factors if f[0] == 'g']
+    gd = {x for x in gi if is_dummy(x)}
+    inner = [k for k, o in enumerate(t.ops) if gd & set(o[1:])]
+    if len(gd) != 3 or len(inner) != 2:
+        raise NotImplementedError('4-E term %s' % (t,))
+    # move the two ERI-carrying operators to the right end
+    k = next((k for k in range(3) if k in inner and k + 1 not in inner),
+             None)
+    if k is not None:
+        out = []
+        for a in _swap(t, k):
+            out += _fold_one(a) if len(a.ops) == 4 else [a]
+        return out
+    ops = t.ops
+    if set(ops[2][1:]) <= gd:          # W op on the left: swap the pair
+        out = []
+        for a in _swap(t, 2):
+            out += _fold_one(a) if len(a.ops) == 4 else [a]
+        return out
+    xop, wop = ops[2], ops[3]
+    w, x = wop[1], wop[2]
+    if not {w, x} <= gd:
+        raise NotImplementedError('4-E term %s' % (t,))
+    if {gi[0], gi[1]} == {w, x}:
+        rest = gi[2:]
+    elif {gi[2], gi[3]} == {w, x}:
+        rest = gi[:2]
+    else:
+        raise NotImplementedError('exchange-type ERI in %s' % (t,))
+    y = next(z for z in rest if z in gd)
+    f = next(z for z in rest if z != y)
+    if is_dummy(f):
+        raise NotImplementedError('4-E term %s' % (t,))
+    out = t.copy()
+    out.factors = [fc for fc in t.factors if fc[0] != 'g']
+    if xop[2] == y and not is_dummy(xop[1]):      # E_{x y}: Y
+        out.ops = ops[:2] + [('Y', f, xop[1])]
+    elif xop[1] == y and not is_dummy(xop[2]):    # E_{y x}: Z
+        out.ops = ops[:2] + [('Z', f, xop[2])]
+    else:
+        raise NotImplementedError('4-E term %s' % (t,))
+    return [out]
+
+
+def fold_g4(terms):
+    """Rewrite terms <E E E E> g with the ERI summed over three indices of
+    two of the E's (Dyall H0, classes A and C) as <E E E> g terms plus
+    <E_ab E_cd Y_{f x}> or <E_ab E_cd Z_{f x}> with (real orbitals)
+
+        Y_{f x} = sum_y E_{x y} W_{f y},   Z_{f x} = sum_y E_{y x} W_{f y},
+        W_{f y} = sum_{w z} (w z|f y) E_{w z},
+
+    so that no 4-RDM is needed: the strings are <T_ba| E_cd |V> with the
+    vectors V = Y|c>, Z|c> (the f3ca/f3ac intermediates of SC-NEVPT2)."""
+    out = []
+    for t in terms:
+        if len(t.ops) >= 4 and any(f[0] == 'g' for f in t.factors):
+            out += _fold_one(t)
+        else:
+            out.append(t)
+    return simplify(out)
+
+
+def dyall_terms(P, Q):
+    """<P| H |Q> with the active Hamiltonian H (core-dressed one-electron
+    integrals 'h', active ERIs 'g'), 4-E terms folded (``fold_g4``).
+    Dyall's H0 - E0 is this - eH <P|Q> + (Delta of the external Fock)
+    <P|Q> for canonical core and virtual orbitals."""
+    bra, _ = class_pattern(P, 'b')
+    ket, _ = class_pattern(Q, 'k')
+    return fold_g4(simplify(matrix_element(bra, [('H',)], ket)))
+
+
 _LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
 
 
@@ -409,7 +504,7 @@ def contract_terms(terms, out, data, inputs=()):
                 subs.append(''.join(L(x) for x in ix))
                 arrs.append(full[sl])
         kinds = tuple(o[0] for o in t.ops)
-        eidx = [x for o in t.ops if o[0] == 'E' for x in o[1:]]
+        eidx = [x for o in t.ops for x in o[1:]]
         if kinds:
             subs.append(''.join(L(x) for x in eidx))
             arrs.append(data.string(kinds))
@@ -458,17 +553,31 @@ class ActiveData:
                         'h1': h1 if h1 is not None else fock}
         self._cache = {}
 
+    def _pair_op(self, k):
+        """E_pq, or ``fold_g4``'s Y_fx / Z_fx, as (n, n, nd, nd)."""
+        if k == 'E':
+            return self.Emat
+        if k not in self._cache:
+            s = slice(self.off['a'], self.off['a'] + self.dims['a'])
+            g = self.tensors['g'][s, s, s, s]
+            em = self.Emat
+            # W_fy = sum_wz (wz|fy) E_wz
+            w = np.einsum('wzfy,wzij->fyij', g, em)
+            sub = 'xyij,fyjk->fxik' if k == 'Y' else 'yxij,fyjk->fxik'
+            self._cache[k] = np.einsum(sub, em, w)
+        return self._cache[k]
+
     def string(self, kinds):
-        """<c| O_1 ... O_k |c> as a tensor over the E indices, for kinds
-        a tuple of 'E', 'F', 'H'."""
+        """<c| O_1 ... O_k |c> as a tensor over the operators' indices,
+        for kinds a tuple of 'E', 'F', 'H', 'Y', 'Z'."""
         if kinds in self._cache:
             return self._cache[kinds]
         n = self.dims['a']
         v = self.c[None, :]          # (index tuples..., nd)
         shape = []
         for k in reversed(kinds):
-            if k == 'E':
-                v = np.einsum('pqij,...j->...pqi', self.Emat, v)
+            if k in 'EYZ':
+                v = np.einsum('pqij,...j->...pqi', self._pair_op(k), v)
                 v = np.moveaxis(v, (-3, -2), (0, 1))
                 shape = [n, n] + shape
             else:
@@ -511,7 +620,7 @@ def evaluate(terms, free, data):
             subs.append(''.join(L(x) for x in ix))
             arrs.append(full[sl])
         kinds = tuple(o[0] for o in t.ops)
-        eidx = [x for o in t.ops if o[0] == 'E' for x in o[1:]]
+        eidx = [x for o in t.ops for x in o[1:]]
         subs.append(''.join(L(x) for x in eidx))
         arrs.append(data.string(kinds))
         used = set(''.join(subs))

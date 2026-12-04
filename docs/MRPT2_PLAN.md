@@ -302,13 +302,49 @@ ORCA 对照中查清的约定（都写进了模块文档）：
 计时（A100-40GB，login 节点，DF）：N₂ CAS(6,6)/cc-pVDZ 1.3 s，N₂ CAS(10,10)/cc-pVTZ 2.1 s，
 苯 CAS(6,6)/cc-pVTZ（264 个基函数）4.4 s。
 
-### 8.3 还没做
+### 8.3 R1 完成：`electrolites/fic_nevpt2_gpu.py` `[V]`
 
-* **R1 FIC-NEVPT2**：Dyall H0 需要 EHE、EHEE 和 EEEE 型串（A、C 类），要给引擎加 V 组
-  （与 `nevpt2_gpu` 的 Y、Z 同构）；S、右端项、子情形和求解直接复用。
+`FICNEVPT2(mc).kernel()` 给出 FIC-NEVPT2（= ORCA 的 FIC-NEVPT2 / PC-NEVPT2），顺带给出
+SC-NEVPT2（`e_corr_sc`）。除 H0 外全部复用 `caspt2_gpu`：一阶空间、右端项、子情形、
+去线性相关、模型空间求类内矩阵。
+
+* Dyall H0 没有类间块；canonical 芯/虚轨道下
+  ⟨P|H_D − E0|Q⟩ = ⟨P|H_act|Q⟩ − e_H⟨P|Q⟩ + Δ⟨P|Q⟩。
+* `mrpt2_sym.dyall_terms` 把 ⟨P|H_act|Q⟩ 化成 ⟨E H E⟩、⟨E H E E⟩ 和 A、C 类里带 ERI 的
+  4-E 串。后者由 `fold_g4` 改写成 3-E 串加 ⟨E E Y⟩、⟨E E Z⟩：
+  Y_fx = Σ_y E_xy W_fy，Z_fx = Σ_y E_yx W_fy，W_fy = Σ (wz|fy) E_wz（就是 SC-NEVPT2 的
+  f3ca/f3ac 中间量），**不需要 4-RDM**。
+* `caspt2_gpu.dyall_strings`：所有 6 指标串都是 ⟨T_pq|E_rs|V⟩，V ∈ {T, H·T, Y|c⟩, Z|c⟩}
+  （H·T 用 `fci_gpu` 的 GPU σ）。
+* SC-NEVPT2 是同一组子情形里每个外部指标组合只取一个函数（H|0⟩ 的投影）：
+  E2 = −Σ_e N_e² / Σ_k (b_k + Δ_e) v_ek²。
+
+验证（`tests/test_fic_nevpt2_gpu.py`，0 失败；`tests/test_mrpt2_sym.py` 加了折叠后的 Dyall 块，
+≤ 1.7e-13）：
+
+| 对照 | 结果 |
+|---|---|
+| 暴力参考，CH₄ CASCI(4,4) 单/三重态 | 每类 ≤ 5e-17 |
+| SC 部分 vs PySCF `mrpt.NEVPT` | CH₄ 4e-16，CH₂ 三重态 cc-pVDZ 2e-9 |
+| ORCA FIC-NEVPT2，STO-3G：CH₂ 三重态 CAS(2,2)/(4,4)，H₂O CAS(2,2) | 2e-10、6e-9、5e-9 |
+| ORCA FIC-NEVPT2，CH₂ 三重态 CAS(4,4)/cc-pVDZ | 1.1e-8 |
+| ORCA FIC-NEVPT2，N₂ CAS(6,6)/cc-pVDZ，全相关 / FrozenCore | 6e-9 / 6e-9 |
+| DF vs 精确积分 | 1.0e-5 |
+
+* ORCA 的 FIC-NEVPT2 用的去线性相关约定与 CASPT2 相同（未缩放度量 1e-6）：换成缩放
+  度量，CH₂ 的 F 类差 1.5e-5。
+* 与 ORCA 的分类能量差到 5e-8（正负抵消，总能量 ≤ 1.1e-8）。CASPT2-D 的分类值也差这么多，
+  而 H 类只依赖轨道，所以是两边 CASSCF 轨道的细微差别，不是公式问题。
+* 对称分子上 SC 的数值依赖简并芯/虚轨道的朝向（SC 的微扰函数按外部轨道定义，对简并轨道
+  的旋转不是不变的）：N₂ 上 PySCF、`nevpt2_gpu` 和这里三者两两差 5e-7–3e-6。FIC 没有这个问题。
+
+计时（A100-40GB，DF）：N₂ CAS(10,10)/cc-pVTZ 1.2 s，苯 CAS(6,6)/cc-pVTZ 1.7 s。
+
+### 8.4 还没做
+
 * **R4 多态**（MS/XMS-CASPT2、QD-NEVPT2）：要跃迁串。
 * **R5 规模**：H 类现在是稠密 o²v² 数组，E/G 也是整块；耦合 σ 每项一次 einsum。
-  大分子要分块或消元（§3.3）。CAS ≥ 14 的 n⁶ 串和 n³×n³ 本征分解也要再看。
-* SA 参考目前用该根自己的密度
-  构造 Fock。
+  大分子要分块或消元（§3.3）。CAS ≥ 14 的 n⁶ 串和 n³×n³ 本征分解也要再看；
+  `dyall_strings` 同时存 T、H·T、Y、Z 四组 n²·N_det 向量（CAS(14,14) 每组 18 GB）。
+* SA 参考目前用该根自己的密度构造 Fock。
 * **R6 接入**：`features.py`、`isc` 的 `refine='caspt2'`。

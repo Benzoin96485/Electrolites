@@ -1,8 +1,9 @@
 """The symbolic reduction (``electrolites.mrpt2_sym``) against the
 brute-force blocks of ``electrolites.mrpt2_ref``: overlap, CASPT2 and
-Dyall H0 blocks (including CASPT2's inter-class couplings) and the
-right-hand side, class by class, on CASCI references (closed and open
-shell) with three core, four active and two virtual orbitals.
+Dyall H0 blocks (including CASPT2's inter-class couplings; Dyall also
+with the 4-E terms folded, ``fold_g4``) and the right-hand side, class
+by class, on CASCI references (closed and open shell) with three core,
+four active and two virtual orbitals.
 
     python tests/test_mrpt2_sym.py
 """
@@ -81,13 +82,16 @@ def symbolic_block(kind, P, Q, data, e0):
         for fac, ops in M.fock_pieces():
             terms += M.matrix_element(bra, ops, ket, factors=fac)
         terms += M.matrix_element(bra, [], ket, coef=-e0)
-    elif kind == 'D':
+    elif kind in ('D', 'Dfold'):
         terms = []
         for sp in 'cv':
             p, q = M.dummy(sp), M.dummy(sp)
             terms += M.matrix_element(bra, [M.E(p, q)], ket,
                                       factors=[('f', (p, q))])
-        terms += M.matrix_element(bra, [('H',)], ket)
+        if kind == 'D':
+            terms += M.matrix_element(bra, [('H',)], ket)
+        else:       # 4-E ERI terms folded into <E E Y>, <E E Z>
+            terms += M.dyall_terms(P, Q)
         terms += M.matrix_element(bra, [], ket, coef=-e0)
     terms = M.simplify(terms)
     return M.evaluate(terms, fb + fk, data), len(terms)
@@ -144,14 +148,14 @@ for label, spin, nelecas in (('CH4 CASCI(4,4) singlet', 0, (2, 2)),
         return m[np.ix_(sp_, sq)], rp, rq
 
     for kind, blocks, e0 in (('S', Sb, 0.), ('F', Bf, ref.e0_fock),
-                             ('D', Bd, e0d)):
+                             ('D', Bd, e0d), ('Dfold', Bd, e0d)):
         worst = 0.
         nterm = 0
         t0 = time.time()
         pairs = [(P, P) for P in SUB] if kind == 'S' else \
             list(itertools.product(SUB, SUB))
         for P, Q in pairs:
-            if kind == 'D' and P[0] != Q[0]:
+            if kind in ('D', 'Dfold') and P[0] != Q[0]:
                 continue
             ref_m, rp, rq = brute(blocks, P, Q)
             sym, nt = symbolic_block(kind, P, Q, data, e0)
@@ -162,7 +166,8 @@ for label, spin, nelecas in (('CH4 CASCI(4,4) singlet', 0, (2, 2)),
             if err > 1e-10:
                 print(f'     {kind} {P}-{Q}: max err {err:.2e}')
         name = {'S': 'overlap', 'F': 'CASPT2 H0 (incl. couplings)',
-                'D': 'Dyall H0'}[kind]
+                'D': 'Dyall H0',
+                'Dfold': 'Dyall H0, 4-E terms folded'}[kind]
         report(f'{name}, all blocks', worst < 1e-10,
                f'{worst:.1e}  ({nterm} terms, {time.time() - t0:.1f} s)')
     worst = 0.

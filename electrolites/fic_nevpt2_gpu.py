@@ -1,0 +1,138 @@
+"""Fully internally contracted NEVPT2 (Angeli, Cimiraglia, Evangelisti,
+Leininger, Malrieu 2001; Angeli, Cimiraglia, Malrieu 2002: the
+'partially contracted' PC-NEVPT2, ORCA's FIC-NEVPT2) on the GPU, and
+SC-NEVPT2 from the same blocks (docs/MRPT2_PLAN.md stage R1).
+
+It shares everything but H0 with ``caspt2_gpu``: the first-order space
+E_pq E_rs |0> in the classes A-H, the right-hand side, the sub-cases,
+linear-dependence removal and the model-space evaluation of the
+within-class matrices.  H0 is Dyall's,
+
+    H_D = sum_{ij in core} f_ij E_ij + sum_{ab in virt} f_ab E_ab + H_act,
+
+H_act the CAS Hamiltonian (core-dressed one-electron integrals, active
+ERIs), which has no inter-class blocks: each sub-case is solved by one
+division in its eigenbasis.  With canonical core and virtual orbitals,
+<P|H_D - E0|Q> = <P|H_act|Q> - eH <P|Q> + Delta <P|Q>, eH = <c|H_act|c>.
+
+``mrpt2_sym.dyall_terms`` reduces <P|H_act|Q> to active strings
+<E H E>, <E H E E> (``caspt2_gpu.dyall_strings``: vectors H T_pq) and,
+for the 4-E ERI terms of classes A and C, <E E Y>, <E E Z> with
+Y_fx = sum_y E_xy W_fy, Z_fx = sum_y E_yx W_fy, W_fy = sum (wz|fy) E_wz
+(``mrpt2_sym.fold_g4``) -- no 4-RDM.
+
+SC-NEVPT2 (strongly contracted) is the same sub-cases with one function
+per external index set, the projection of H|0> onto them:
+E2 = -sum_e N_e^2 / sum_k (b_k + Delta_e) v_ek^2, N_e = sum_k v_ek^2
+(v the right-hand side in the orthonormal eigenbasis).
+"""
+import functools
+import time
+
+import numpy as np
+import cupy as cp
+from pyscf import fci
+from pyscf.lib import logger
+
+from electrolites import mrpt2_sym as M
+from electrolites import caspt2_gpu as C
+from electrolites.caspt2_gpu import CLASSES, ORCA_NAMES
+
+
+@functools.lru_cache(maxsize=None)
+def _dyall_terms(P, Q):
+    return M.dyall_terms(P, Q)
+
+
+class FICNEVPT2(C.CASPT2):
+    """FIC-NEVPT2 (and SC-NEVPT2) on a CASSCF/CASCI reference (PySCF or
+    ``casscf_gpu``).
+
+    Attributes as ``caspt2_gpu.CASPT2`` (nfrozen, root, metric, thresh,
+    spin_project, density_fit); no level shifts.  After ``kernel``:
+    e_corr, e_tot, e_class (FIC) and e_corr_sc, e_tot_sc, e_class_sc.
+    """
+
+    def __init__(self, mc, nfrozen=0, root=0, density_fit=None,
+                 auxbasis=None):
+        C.CASPT2.__init__(self, mc, nfrozen, root, density_fit, auxbasis)
+        self.coupled = False
+        self.e_corr_sc = None
+        self.e_class_sc = None
+
+    def _active_hamiltonian(self, ci):
+        """(h, g, dm1): core-dressed one-electron integrals and ERIs over
+        the active orbitals, consistent with the right-hand side's
+        integrals (exact or fitted)."""
+        data = self._data
+        n, nelec = self.mc.ncas, self.mc.nelecas
+        a = slice(data.off['a'], data.off['a'] + n)
+        if data.L is not None:
+            la = data.L('a', 'a')
+            g = cp.einsum('pqP,rsP->pqrs', la, la)
+        else:
+            g = data.eri[a, a, a, a]
+        g = cp.asnumpy(g)
+        dm1 = fci.direct_spin1.make_rdm1(ci, n, nelec)
+        f = cp.asnumpy(data.tensors['f'][a, a])
+        # f = h_core-dressed + J(D_act) - K(D_act)/2 over the actives
+        h = f - np.einsum('rs,pqrs->pq', dm1, g) \
+            + .5 * np.einsum('rs,prsq->pq', dm1, g)
+        return h, g, dm1
+
+    def _strings(self, ci, n, nelec):
+        h, g, _ = self._active_hamiltonian(ci)
+        st, eh = C.dyall_strings(ci, h, g, n, nelec)
+        self._hact, self._gact, self._eh = h, g, eh
+        return st
+
+    def _model_blocks(self, cls):
+        data = C._model_data(cls, self.mc.ncas, self._data.strings,
+                             h_act=self._hact, g_act=self._gact,
+                             eh=self._eh)
+        return C._model_blocks(cls, data, _dyall_terms, self._eh)
+
+    def kernel(self, mo_coeff=None, ci=None):
+        if self.shift or self.imag_shift or self.ipea:
+            raise ValueError('NEVPT2 has no level shifts')
+        log = logger.new_logger(self)
+        t0 = time.perf_counter()
+        tm = self.timing
+        self._prepare(mo_coeff, ci, log)
+        t1 = time.perf_counter()
+        subs = self._subs = self._subspaces()
+        tm['metric'] = time.perf_counter() - t1
+
+        t1 = time.perf_counter()
+        e_fic = {cls: 0. for cls in CLASSES}
+        e_sc = {cls: 0. for cls in CLASSES}
+        x = []
+        for s in subs:
+            v = s.W.T @ self._gather(self._V, s)        # (rank, n_ext)
+            c = -v / s.D
+            x.append(c)
+            e_fic[s.cls] += float(cp.sum(v * c))
+            nrm = cp.sum(v * v, axis=0)
+            den = cp.sum(s.D * v * v, axis=0)
+            ok = nrm > 1e-30
+            e_sc[s.cls] -= float(cp.sum(nrm[ok] ** 2 / den[ok]))
+        tm['solve'] = time.perf_counter() - t1
+        self.amplitudes = x
+        self.e_class = e_fic
+        self.e_class_sc = e_sc
+        self.e_corr = sum(e_fic.values())
+        self.e_corr_sc = sum(e_sc.values())
+        self.e_tot = self.e_ref + self.e_corr
+        self.e_tot_sc = self.e_ref + self.e_corr_sc
+        self.norm = float(sum(cp.sum(a * a) for a in x))
+        tm['total'] = time.perf_counter() - t0
+        for cls in CLASSES:
+            log.info('  class %s (%-7s) FIC E2 = %.12f  SC E2 = %.12f',
+                     cls, ORCA_NAMES[cls], e_fic[cls], e_sc[cls])
+        log.note('FIC-NEVPT2 E2 = %.12f  E = %.12f  (reference weight '
+                 '%.6f)', self.e_corr, self.e_tot, 1 / (1 + self.norm))
+        log.note('SC-NEVPT2  E2 = %.12f  E = %.12f', self.e_corr_sc,
+                 self.e_tot_sc)
+        log.info('FIC-NEVPT2 timings: %s',
+                 ' '.join('%s %.2f s' % kv for kv in tm.items()))
+        return self.e_corr
