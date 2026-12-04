@@ -52,26 +52,45 @@ def _states(mc, states):
     return roots, [np.asarray(ci[r]) for r in roots], e[roots]
 
 
-def transition_vt(pt, ci_ket, subs=None):
-    """W^T <P_J| H |ket> for each sub-case (``subs``, default
-    ``pt._subs``) of a solved single-state object ``pt`` (state J),
-    ``ci_ket`` in the reference's orbitals."""
+def transition_data(pt, ci_ket):
+    """Integrals and <J| ... |ket> strings of a solved single-state
+    object ``pt`` (state J), ``ci_ket`` in the reference's orbitals."""
     mc = pt.mc
     n, nelec = mc.ncas, mc.nelecas
     ck = fci.addons.transform_ci_for_orbital_rotation(ci_ket, n, nelec,
                                                        pt._uact)
-    data = pt._data.transition(C.transition_strings(pt.ci, ck, n, nelec))
+    return pt._data.transition(C.transition_strings(pt.ci, ck, n, nelec))
+
+
+def transition_vt(pt, ci_ket, subs=None, data=None):
+    """W^T <P_J| H |ket> for each sub-case (``subs``, default
+    ``pt._subs``) of a solved single-state object ``pt`` (state J),
+    ``ci_ket`` in the reference's orbitals (or ``data`` from
+    ``transition_data``)."""
+    subs = pt._subs if subs is None else subs
+    if data is None:
+        data = transition_data(pt, ci_ket)
     dims = data.dims
     V = {}
     for cls in C.CLASSES:
         for P in C.PATTERNS[cls]:
+            if P == 'H' and subs.h is not None:     # H by blocks
+                continue
             if 0 in C._shape(P, dims):
                 V[P] = cp.zeros(0)
                 continue
             V[P] = M.contract_terms(C._rhs_terms(P), C._free(P, 'b'),
                                     data).ravel()
-    return [s.W.T @ pt._gather(V, s)
-            for s in (pt._subs if subs is None else subs)]
+    return [s.W.T @ pt._gather(V, s) for s in subs]
+
+
+def transition_dot(pt, ci_ket):
+    """<ket| H |Psi_J^(1)> = sum (W^T <P_J|H|ket>) . x_J (FIC)."""
+    data = transition_data(pt, ci_ket)
+    e = _dot(transition_vt(pt, ci_ket, data=data), pt.amplitudes)
+    if pt._subs.h is not None:
+        e += pt.h_transition([data])[0]
+    return e
 
 
 def _dot(a, b):
@@ -174,8 +193,7 @@ class MSCASPT2(_MultiState):
             heff[j, j] += pt.e_corr
             for i in range(m):
                 if i != j:
-                    heff[i, j] += _dot(transition_vt(pt, cis[i]),
-                                       pt.amplitudes)
+                    heff[i, j] += transition_dot(pt, cis[i])
         return self._finish(heff, log, 'XMS-CASPT2' if self.xms
                             else 'MS-CASPT2')
 
@@ -213,13 +231,15 @@ class QDNEVPT2(_MultiState):
                     b[j, j] = pt.e_corr_sc if sc else pt.e_corr
                     continue
                 if sc:
-                    vt = transition_vt(pt, cis[i], pt._subs_sc)
+                    data = transition_data(pt, cis[i])
+                    vt = transition_vt(pt, cis[i], pt._subs_sc, data)
                     b[i, j] = float(sum(
                         cp.sum(cp.sum(a * v, axis=0) * f)
                         for a, v, f in zip(vt, pt._vt_sc, fac)))
+                    if pt._subs.h is not None:
+                        b[i, j] += pt.h_transition([data], sc=True)[0]
                 else:
-                    b[i, j] = _dot(transition_vt(pt, cis[i]),
-                                   pt.amplitudes)
+                    b[i, j] = transition_dot(pt, cis[i])
         self.b = b
         heff = np.diag(e_cas) + .5 * (b + b.T)
         return self._finish(heff, log, 'QD-NEVPT2 (%s)' % self.contraction)

@@ -98,6 +98,49 @@ class FICNEVPT2(C.CASPT2):
                              eh=self._eh)
         return C._model_blocks(cls, data, _dyall_terms, self._eh)
 
+    # ------------------------------------------------ the H class by blocks
+    def _h_blocks(self, datas=()):
+        """(a0, a1, v_H, [transition v_H]) per block of first virtuals."""
+        for a0, a1 in self._h_ranges:
+            yield (a0, a1, self._h_rhs(a0, a1),
+                   [self._h_rhs(a0, a1, d) for d in datas])
+
+    def _h_block_terms(self, a0, a1, v, ve, sc=None):
+        """One H block: FIC E2, SC E2, FIC |x|^2 and, for transition
+        right-hand sides ``ve``, sum (W^T ve) . x (FIC; ``sc``: the SC
+        functions' sum_e (sum_k ve_k v_k) (-N_e / sum_k D_k v_k^2))."""
+        hb, hs = self._subs.h, self._subs_sc.h
+        masks = hb.masks(a0, a1)
+        cv = hb.coords(v, masks)
+        u = [-c / d for c, d in zip(cv, hb.energies(a0, a1, masks))]
+        ef = sum(float(cp.sum(c * x)) for c, x in zip(cv, u))
+        nn = sum(float(cp.sum(x * x)) for x in u)
+        cs = hs.coords(v, masks)
+        ds = hs.energies(a0, a1, masks)
+        nrm = cs[0] ** 2 + cs[1] ** 2
+        den = ds[0] * cs[0] ** 2 + ds[1] * cs[1] ** 2
+        ok = nrm > 1e-30
+        fac = cp.where(ok, -nrm / cp.where(ok, den, 1.), 0.)
+        es = float(cp.sum(fac * nrm))
+        dots = []
+        for w in ve:
+            if sc:
+                ca = hs.coords(w, masks)
+                dots.append(float(cp.sum((ca[0] * cs[0] + ca[1] * cs[1])
+                                         * fac)))
+            else:
+                ca = hb.coords(w, masks)
+                dots.append(sum(float(cp.sum(a * x)) for a, x in zip(ca, u)))
+        return ef, es, nn, dots
+
+    def h_transition(self, datas, sc=False):
+        """With the H class in blocks: its part of the QD-NEVPT2
+        coupling for transition data of each state I (FIC, or SC)."""
+        out = np.zeros(len(datas))
+        for a0, a1, v, ve in self._h_blocks(datas):
+            out += self._h_block_terms(a0, a1, v, ve, sc)[3]
+        return out
+
     @C._pooled
     def kernel(self, mo_coeff=None, ci=None):
         if self.shift or self.imag_shift or self.ipea:
@@ -131,6 +174,14 @@ class FICNEVPT2(C.CASPT2):
             den = cp.sum(s.D * v * v, axis=0)
             ok = nrm > 1e-30
             e_sc[s.cls] -= float(cp.sum(nrm[ok] ** 2 / den[ok]))
+        norm_h = 0.
+        if subs.h is not None:
+            e_fic['H'] = e_sc['H'] = 0.
+            for blk in self._h_blocks():
+                ef, es, nn, _ = self._h_block_terms(*blk)
+                e_fic['H'] += ef
+                e_sc['H'] += es
+                norm_h += nn
         tm['solve'] = time.perf_counter() - t1
         self.amplitudes = x
         self.e_class = e_fic
@@ -139,7 +190,7 @@ class FICNEVPT2(C.CASPT2):
         self.e_corr_sc = sum(e_sc.values())
         self.e_tot = self.e_ref + self.e_corr
         self.e_tot_sc = self.e_ref + self.e_corr_sc
-        self.norm = float(sum(cp.sum(a * a) for a in x))
+        self.norm = float(sum(cp.sum(a * a) for a in x)) + norm_h
         tm['total'] = time.perf_counter() - t0
         for cls in CLASSES:
             log.info('  class %s (%-7s) FIC E2 = %.12f  SC E2 = %.12f',

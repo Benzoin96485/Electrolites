@@ -9,7 +9,10 @@
 3. QD-NEVPT2 (SC, Van Vleck) against ORCA 6.1.1 (``PTMethod SC_NEVPT2,
    QDType QD_VanVleck``): CH2 singlets SA-3 CASSCF(4,4) at two
    geometries, near-square H4 SA-2 CASSCF(4,4) (off-diagonals 4e-3 Eh).
-   ORCA prints the unsymmetrized diag(E) + B to 6 decimals.
+   ORCA prints the unsymmetrized diag(E) + B to 6 decimals;
+4. the H class in blocks of virtuals (``h_class='blocks'``) on a
+   distorted formaldehyde, three-root CASCI(4,4) (no symmetry, all
+   couplings nonzero): same H_eff for MS/XMS-CASPT2 and QD-NEVPT2.
 
 ORCA 6.1.1 has no MS/XMS-CASPT2 for FIC_CASPT2 (``QDType`` is accepted
 only with SC-NEVPT2), so those are checked against the brute force only.
@@ -182,6 +185,35 @@ for label, atom, nroots, guess, e_ref, offd in QD:
     # ORCA's printed matrix is diag(E) + B, B up to the CI phases
     err = max(abs(abs(qd.b[k]) - v) for k, v in offd.items())
     report('off-diagonal |B| (6 decimals)', err < 6e-7, f'{err:.1e}')
+
+# ------------------------------------------------ 4. H class in blocks
+print('H2CO (distorted) CASCI(4,4)/cc-pVDZ, 3 roots: H class in blocks')
+H2CO = '''C 0.02 0.01 -0.53
+O -0.03 0.02 0.68
+H 0.05 0.95 -1.12
+H -0.08 -0.92 -1.15'''
+mol = gto.M(atom=H2CO, basis='cc-pvdz', verbose=0)
+mf = scf.RHF(mol).run(conv_tol=1e-12)
+mc = mcscf.CASCI(mf, 4, 4)
+mc.fcisolver.nroots = 3
+mc.fcisolver.conv_tol = 1e-13
+mc.kernel()
+for label, make in (
+        ('MS-CASPT2', lambda **k: MS.MSCASPT2(mc, conv_tol=1e-11, **k)),
+        ('XMS-CASPT2', lambda **k: MS.MSCASPT2(mc, xms=True,
+                                               conv_tol=1e-11, **k)),
+        ('QD-NEVPT2 (SC)', lambda **k: MS.QDNEVPT2(mc, **k)),
+        ('QD-NEVPT2 (FIC)', lambda **k: MS.QDNEVPT2(mc, contraction='fic',
+                                                    **k))):
+    hs = make()
+    hb = make(h_class='blocks', h_block_size=4)
+    for o in (hs, hb):
+        o.verbose = 0
+        o.kernel()
+    err = abs(hs.heff_raw - hb.heff_raw).max()
+    off = abs(hs.heff_raw - np.diag(np.diag(hs.heff_raw))).max()
+    report(f'{label} H_eff, H in blocks', err < 1e-11 and off > 1e-6,
+           f'{err:.1e}  (largest coupling {off:.1e})')
 
 print(f'\n{len(fails)} failure(s)'
       + (': ' + ', '.join(fails) if fails else ''))

@@ -13,7 +13,9 @@
    degenerate core or virtual orbitals, so symmetric molecules differ
    by ~1e-6 between codes);
 4. the density-fitted path on a GPU DF-CASSCF reference, also with
-   every GPU term through cuTENSOR (``mrpt2_sym.CUTENSOR_MIN = 0``).
+   every GPU term through cuTENSOR (``mrpt2_sym.CUTENSOR_MIN = 0``);
+5. the H class in blocks of virtuals (``h_class='blocks'``) on every
+   ORCA case and the DF case: same FIC and SC class energies.
 
     python tests/test_fic_nevpt2_gpu.py
 """
@@ -115,6 +117,12 @@ for label, atom, basis, spin, cas, e_cas, cases in ORCA:
         report(f'FIC-NEVPT2' + (f' (nfrozen {nf})' if nf else ''),
                abs(pt.e_corr - e_ref) < tol,
                f'{pt.e_corr - e_ref:+.1e}  ({time.time() - t0:.1f} s)')
+        pb = run(mc, nfrozen=nf, h_class='blocks', h_block_size=2)
+        err = max(max(abs(pb.e_class[k] - pt.e_class[k]),
+                      abs(pb.e_class_sc[k] - pt.e_class_sc[k]))
+                  for k in pt.e_class)
+        report('  same with H in blocks (FIC, SC per class)', err < 1e-12,
+               f'{err:.1e}')
     if label.startswith('CH2 triplet CAS(4,4)/cc'):
         mc_ch2dz, pt_ch2dz = mc, pt
 
@@ -142,6 +150,9 @@ pc = run(mc)
 M.CUTENSOR_MIN = cut
 err = max(abs(pc.e_corr - pt.e_corr), abs(pc.e_corr_sc - pt.e_corr_sc))
 report('DF, all terms via cuTENSOR (FIC and SC)', err < 1e-11, f'{err:.1e}')
+pb = run(mc, h_class='blocks', h_block_size=5)
+err = max(abs(pb.e_corr - pt.e_corr), abs(pb.e_corr_sc - pt.e_corr_sc))
+report('DF, H in blocks (FIC and SC)', err < 1e-12, f'{err:.1e}')
 
 print(f'\n{len(fails)} failure(s)'
       + (': ' + ', '.join(fails) if fails else ''))

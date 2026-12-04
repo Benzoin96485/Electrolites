@@ -10,7 +10,13 @@
    core frozen (ORCA FrozenCore);
 3. the density-fitted path on a GPU DF-CASSCF reference;
 4. every GPU term through cuTENSOR (``mrpt2_sym.CUTENSOR_MIN = 0``) on
-   the brute-force and DF cases: same energies as the einsum path.
+   the brute-force and DF cases: same energies as the einsum path;
+5. the H class in blocks of virtuals (``h_class='blocks'``, eliminated
+   from the equations) on every ORCA case and the DF case: same class
+   energies as with it stored;
+6. the active strings streamed in many blocks (small ``max_bytes``) equal
+   the one-block ones: CASPT2, Dyall and transition strings, random
+   CAS(6,6) and CAS(7,7) vectors.
 
     python tests/test_caspt2_gpu.py
 """
@@ -124,6 +130,12 @@ for label, atom, basis, spin, (ne, no), ecas, runs in ORCA:
         name = ', '.join(f'{k} {v}' for k, v in opts.items()) or 'no shift'
         report(f'E2 ({name})', abs(pt.e_corr - e2) < tol,
                f'{pt.e_corr - e2:+.1e}  ({time.time() - t0:.1f} s)')
+        pb = run(mc, h_class='blocks', h_block_size=2, conv_tol=1e-11,
+                 **opts)
+        ps = run(mc, conv_tol=1e-11, **opts)
+        err = max(abs(pb.e_class[k] - ps.e_class[k]) for k in C.CLASSES)
+        report('  same with H in blocks (per class)', err < 1e-11,
+               f'{err:.1e}')
 
 # ------------------------------------------------ 3. density fitting
 print('N2 CAS(6,6)/cc-pVDZ, GPU DF-CASSCF reference')
@@ -144,6 +156,38 @@ pc = run(mc)
 M.CUTENSOR_MIN = cut
 report('DF, all terms via cuTENSOR', abs(pc.e_corr - pd.e_corr) < 1e-11,
        f'{pc.e_corr - pd.e_corr:.1e}')
+pb = run(mc, h_class='blocks', h_block_size=5)
+report('DF, H in blocks', abs(pb.e_corr - pd.e_corr) < 1e-11
+       and abs(pb.norm - pd.norm) < 1e-11, f'{pb.e_corr - pd.e_corr:.1e}')
+
+# ------------------------------------------------ 6. streamed strings
+print('active strings in many blocks vs one')
+import numpy as np                     # noqa: E402
+import cupy as cp                      # noqa: E402
+from pyscf.fci import cistring         # noqa: E402
+rng = np.random.default_rng(3)
+for n, nelec in ((6, (3, 3)), (7, (4, 3))):
+    na, nb = (cistring.num_strings(n, k) for k in nelec)
+    c, c2 = (x / np.linalg.norm(x) for x in rng.standard_normal((2, na, nb)))
+    eps = np.sort(rng.standard_normal(n))
+    h1 = rng.standard_normal((n, n))
+    h1 = h1 + h1.T
+    g = rng.standard_normal((n,) * 4)
+    g = g + g.transpose(1, 0, 2, 3)
+    g = g + g.transpose(0, 1, 3, 2)
+    g = g + g.transpose(2, 3, 0, 1)
+    small = 3 * 8 * na * nb * 6          # a few vectors per block
+    for label, fn in (
+            ('CASPT2', lambda mb: C.active_strings(c, eps, n, nelec, mb)),
+            ('Dyall', lambda mb: C.dyall_strings(c, h1, g, n, nelec, mb)[0]),
+            ('transition',
+             lambda mb: C.transition_strings(c, c2, n, nelec, mb))):
+        a, b = fn(None), fn(small)
+        err = max(float(abs(cp.asarray(a[k]) - cp.asarray(b[k])).max()
+                        / max(1., float(abs(cp.asarray(a[k])).max())))
+                  for k in a)
+        report(f'CAS({sum(nelec)},{n}) {label} strings, blocked',
+               err < 1e-13, f'{err:.1e}')
 
 print(f'\n{len(fails)} failure(s)'
       + (': ' + ', '.join(fails) if fails else ''))

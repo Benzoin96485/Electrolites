@@ -373,10 +373,69 @@ SC-NEVPT2（`e_corr_sc`）。除 H0 外全部复用 `caspt2_gpu`：一阶空间�
   在 FIC_CASPT2 下报错），所以 MS/XMS-CASPT2 只有暴力参考对照。要外部对照可以装 OpenMolcas。
 * PySCF 的 SA-CASSCF 在 H₄ 上会落到比 ORCA 高的解；测试里用最小基 CASSCF 投影作初猜。
 
-### 8.5 还没做
+### 8.5 R5 规模（部分完成）`[V]`
 
-* **R5 规模**：H 类现在是稠密 o²v² 数组，E/G 也是整块；耦合 σ 每项一次 einsum。
-  大分子要分块或消元（§3.3）。CAS ≥ 14 的 n⁶ 串和 n³×n³ 本征分解也要再看；
-  `dyall_strings` 同时存 T、H·T、Y、Z 四组 n²·N_det 向量（CAS(14,14) 每组 18 GB）。
+**耦合 σ 走 cuTENSOR**（`mrpt2_sym.contract_terms`）。每项里最大的张量直接交给一次 cuTENSOR
+收缩（beta = 1，累加进结果），其余小张量先用 einsum 收缩。这样不再为 o²v² 张量做转置拷贝，
+也不产生结果大小的临时数组。缺某个输出指标的项先算小张量，再广播进结果；外积型的项按 flop
+判据退回 einsum。另加了两个参数：`result=` 原地累加，`restrict=` 把某个指标限定在一个区间
+（H 类分块要用）。
+
+**设置和内存池。** 子情形的下标数组缓存在 GPU 上（int32），真实子情形跨 `_subspaces` 调用
+复用（SC 那一遍不用重建），能量分母在 GPU 上算。kernel 运行期间所有分配都走 CuPy 内存池：
+gpu4pyscf 把大于 100 MB 的块直接交给 cudaMalloc/cudaFree，这两个调用会同步。
+
+**H 类按虚轨道分块，并从方程里消掉**（`h_class='blocks'`）。默认 `'auto'`：存 H 要超过空闲
+显存一半时自动分块。
+
+* 消元：x_H = −D_H⁻¹(v_H + C_HR x_R)。PCG 只解其余类的 Schur 补方程
+  (A_RR − C_RH D_H⁻¹ C_HR) x_R = −(v_R − C_RH D_H⁻¹ v_H)。
+* 每次 σ 按第一个虚指标 a 分块扫一遍 H。右端项和 C_HR x 都用 `restrict` 只算当前块；H 的
+  子情形（a<b 或 a=b，乘 i<j 或 i=j）在稠密块上按区域逐元素做 W D⁻¹ Wᵀ，然后 C_RH 回传。
+  H 的 o²v² 向量一个都不存。
+* FIC/SC-NEVPT2 的 H 类也分块直接求和。MS/XMS-CASPT2 和 QD-NEVPT2 的 H 部分（跃迁右端项
+  点乘 x_H）同样在分块扫描里算。
+
+**活性串流式计算**（`caspt2_gpu._string_engine`）。⟨T_pq|E_rs|V_kl⟩ 的 V 按 kl 分块现算
+（CASPT2 是 T、D·T；Dyall 是 T、H·T、Y、Z），bra 的 T 每块重建。这样任何时候都不用同时
+存一整族 n²×N_det 向量（CAS(14,14) 每族 18.5 GB）。小 CAS 一块就装下，做法和原来相同。
+
+**简并芯/虚轨道的朝向。** 二阶矩 x²+2y²+3z² 之后，再用四阶矩 x⁴+2y⁴+3z⁴（分开 δ 对）和
+带权 AO 算符（分开剩下的，例如 φ 对）。
+
+* 原来 N₂ 的 δ 虚轨道朝向是随机的，SC-NEVPT2 的 F 类每次运行差约 1e-7；现在逐位重复。
+  FIC 只因去线性相关阈值动了 2e-8。
+* PySCF 的 Srs(−2) 即使用我们这组轨道、CI 收敛到 1e-16，每次运行也差约 2e-6（它自己
+  canonical 化时的朝向），其余各类与我们一致到 1e-9。
+
+验证（四个测试文件全部 0 失败）：
+
+| 对照 | 结果 |
+|---|---|
+| 全部项走 cuTENSOR（`CUTENSOR_MIN = 0`）vs einsum：CASPT2 暴力参考体系（含移动）、DF N₂；NEVPT2 DF N₂ | ≤ 1e-14 |
+| H 类分块 vs 存储：所有 ORCA 体系（含实/虚/IPEA 移动、冻芯）和 DF N₂，CASPT2 与 FIC/SC-NEVPT2 | CASPT2 每类 ≤ 6e-14（DF N₂ 4e-13），NEVPT2 ≤ 1.3e-16 |
+| H 类分块：MS/XMS-CASPT2、QD-NEVPT2（SC/FIC），扭曲甲醛三根 CASCI(4,4)，耦合 2–4e-5 Eh | H_eff ≤ 1.7e-13 |
+| 流式串（强制多块）vs 一块：随机 CI，CAS(6,6)、(7,7)，CASPT2/Dyall/跃迁串 | 相对 ≤ 1.4e-15 |
+
+计时（A100-80GB 独占，两边用同一个 CASSCF）：萘 CAS(10,10)/cc-pVTZ，412 个基函数，DF。
+
+| | R4 | R5 |
+|---|---|---|
+| CASPT2（13 次 PCG） | 44.5 s（solve 35.1 s） | 6.3 s（solve 3.0 s） |
+| FIC+SC-NEVPT2 | 7.7 s | 3.2 s |
+
+两边能量一致到 1e-10。H 类分块（每块 32 个虚轨道）时，CASPT2 峰值显存从 21 GB 降到 12 GB，
+solve 从 3.2 s 变成 5.2 s。
+
+CAS(14,14) 的活性串（随机 CI，N_det = 1.2e7）：CASPT2 75 s，峰值 44 GB；Dyall
+147 s，峰值 50 GB。原来的写法 CASPT2 要同时存 3 族（55 GB），Dyall 要存 4 族（74 GB）再加工作区。
+
+### 8.6 还没做
+
+* **R5 剩下的**
+  * 与 ORCA CPU 的计时对比（二茂铁、Mn(CO)₅Br、Fe 卟啉），以及 p-benzyne 的 CAS(14,14)
+    端到端计算。
+  * G 类（n·o·v²）仍然整块存；DF 的 L_vv 整块存。
+  * 存储模式下 H 的真实子情形下标数组构造较慢（萘 1.5 s）。
 * RMS/XDW-CASPT2（Battaglia–Lindh 2020）、XMS 的 MS-MR 收缩（BAGEL/Molpro）没做。
 * **R6 接入**：`features.py`、`isc` 的 `refine='caspt2'`。
