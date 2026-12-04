@@ -1,0 +1,243 @@
+# CASPT2 与 NEVPT2：现状与实现计划
+
+2026-12-04 初稿，基于 `main` 123e348。标记沿用 KT §0：`[V]` 表示读源码或运行确认过；
+`[?]` 表示凭记忆或推断，**写代码前要按 §7 的文献核对**。
+
+参考程序：ORCA 6.1.1（`/global/common/software/m4787/orca_6_1_1_linux_x86-64_shared_openmpi418_avx2`），
+PySCF 2.13.0 / GPU4PySCF 1.8.1（`barw-dev`）。
+
+---
+
+## 0. 结论
+
+1. **NEVPT2 已经有了，但只有一种。** `electrolites/nevpt2_gpu.py`（M7）是**单态 SC-NEVPT2**：
+   3-RDM 和 4-RDM×ERI 收缩在 GPU 上（从不显式构造 4-RDM），8 个微扰子空间也在 GPU 上，
+   比 CPU PySCF 快 15–24 倍；CAS(14,14) 用 209 s，是一张 80 GB 卡的上限 `[V]`。
+   没有的部分：PC/FIC-NEVPT2、QD-NEVPT2、CAS(16,16) 及以上。
+2. **CASPT2 完全没有。** 仓库里找不到，PySCF 2.13 和 GPU4PySCF 里也没有 `[V]`。
+   我们手上的 TeraChem 构建也没有 CASPT2（`lib/` 里查不到相关字符串）`[V]`。
+3. **订正 FEATURE_TARGETS 里的一句话。** §15（Phase 4 的局限一节）写的是“QD-NEVPT2 … 走 PySCF 的代码”，但 PySCF 2.13 的
+   `mrpt/` 里只有 `nevpt2.py` 和 `dfnevpt2.py`，**根本没有 QD-NEVPT2**：只能对每个根分别做
+   SC-NEVPT2 `[V]`。
+4. **最关键的设计判断：两种方法共用一套 FIC 引擎。**
+   * FIC-CASPT2 和 FIC/PC-NEVPT2 的一阶空间都是 8 类（算上 ± 是 13 个 case）内收缩激发
+     Ê_P|0⟩，度量矩阵 S 也**完全相同**。两者只有零阶哈密顿量 H0 不同：CASPT2 用广义
+     Fock 算符，NEVPT2 用 Dyall 哈密顿量。所以 S 矩阵、去线性相关、右端项和外部类积分只需
+     写一次。
+   * CASPT2 最贵的中间量是 Fock 收缩的 4-RDM（Molcas 叫 F3）：
+     F3 ~ ⟨E_tu E_vx F̂ E_yz⟩ = ⟨E_ut T_xv | F̂ T_yz⟩，其中 T_pq = E_pq|c⟩。
+     这和 `make_dm123_f3` 里 f3ca/f3ac 的结构 ⟨E_32 T_10 | V_45⟩ 一模一样，只是把 V 换成
+     F̂T `[?]`。现有 GPU 内核直接复用。CASPT2 只要两组 V（T 和 F̂T），NEVPT2 要三组，所以
+     CAS(14,14) 能装下，时间也应该不超过 NEVPT2。
+   * FIC-NEVPT2 中最难的两类（V(−1)_a 和 V(+1)_i，即 CASPT2 的 C 和 A）要用的 n³×n³
+     Dyall 矩阵，就是 PySCF `make_a16`/`make_a22` 算出来的那两个 6 指标张量 `[?]`。
+     SC 变体是把它们和积分向量收缩，FIC 变体则对它们做广义本征分解。这两个张量
+     `nevpt2_gpu` 已经在 GPU 上算好了。
+5. **验证有可靠的参考。**
+   * ORCA 6.1.1 能做的：FIC-CASPT2（实/虚能级移动、IPEA 移动）、按类给出的 CASPT2-D
+     能量、MS-CASPT2、XMS-CASPT2，以及 SC/FIC/QD-NEVPT2（MS 和 QD-FIC 只有 NoRI）`[V]`。
+     在 H₂O/def2-SVP CAS(4,4) 上试跑过，1 s 出结果，打印了 8 类各自的 CASPT2-D 贡献 `[V]`。
+   * 另外为微小体系写一个**行列式空间的暴力参考**（§5.1），不依赖任何公式推导。
+6. **推荐顺序：** R0 基础 → R1 FIC-NEVPT2 → R2 CASPT2-D → R3 完整 CASPT2 → R4 多态
+   → R5 大体系和大 CAS → R6 接入。FIC-NEVPT2 的 H0 在各类之间是块对角的，不用迭代求解，
+   所以先用它把共享的 S、右端项、外部积分验证掉；CASPT2 在此基础上再加 Fock B 矩阵、
+   类间耦合和 PCG 求解。
+
+---
+
+## 1. 现状 `[V]`
+
+| 组件 | 文件 | 状态 |
+|---|---|---|
+| GPU CASSCF/CASCI（DF 或精确积分，开壳层，SA） | `casscf_gpu.py`（`CASSCF`, `CASCI`, `GPUDF`） | 已有；`GPUDF.lmo(c1, c2)` 直接给出拟合因子 L[p,q,P]（已乘 V^-1/2） |
+| E_rs 作用于 CI 向量块（无原子操作）、⟨T\|E\|V⟩ GEMM | `nevpt2_gpu._Excitations`, `make_dm123_f3` | 已有，行列式（α/β 字符串）表示，na ≠ nb 也行 |
+| SC-NEVPT2（各子空间、DF 积分、Sijrs 用 (cv\|Q)） | `nevpt2_gpu.NEVPT` | 已有；和 PySCF 差 ≤ 1.5e-13 Eh，和 ORCA 差 3e-9（三重态）/1.4e-6（单重态） |
+| ISC 流程中的 NEVPT2 单点修正 | `isc/workflow.py`（`refine='nevpt2'`） | 已有 |
+| CASPT2、FIC-NEVPT2、QD-NEVPT2、MS/XMS | — | **没有** |
+
+ORCA 默认设置和我们不一致的地方，对照时必须改掉 `[V]`（来自 `orca_casscf` 的字符串和输出）：
+
+* `D3TPre 1e-14`、`D4TPre 1e-12`：截断 CI 向量后再算 D3 和 D4 中间量（H₂O 试跑里
+  “CI space truncated: 19 -> 9 CFGs”）。要逐位比较，就设为 0。
+* `D4Step`：默认是“PS approximation (factorized)”。
+* `NThresh 1e-6`：去线性相关的阈值，Molcas 默认要小得多 `[?]`。
+* 轨道：“canonical for each state”。
+
+旧的 NEVPT2 对照里单重态差了 1.4e-6，很可能就是前两条造成的 `[?]`。
+
+---
+
+## 2. 理论要点（实现时要用到的部分）
+
+记号：i, j 是非活性（core）轨道，t, u, v, x, y, z 是活性轨道，a, b 是虚轨道；
+o、n、v 分别是三类轨道的数目。
+
+### 2.1 一阶空间：13 个 case
+
+| case | 激发算符 | 振幅数 | S/B 块的维数 | 要用到的 RDM `[?]` | ORCA/NEVPT 名字 |
+|---|---|---|---|---|---|
+| A | E_ti E_uv | o·n³ | n³ × n³ | G1–G3，F1–F3 | ITUV / V(+1)_i |
+| B± | E_ti E_uj | ~o²n²/4 ×2 | ~n²/2 | G1–G2，F1–F2 | IJTU / V(+2)_ij |
+| C | E_at E_uv | v·n³ | n³ × n³ | G1–G3，F1–F3 | TUVA / V(−1)_a |
+| D | E_ai E_tu，E_ti E_au | 2·o·v·n² | 2n² × 2n² | G1–G2，F1–F2 | ITUA/ITAU / V(0)_ia |
+| E± | E_ti E_aj | ~o²vn/2 ×2 | n | G1，F1 | IJTA / V(+1)_ija |
+| F± | E_at E_bu | ~v²n²/4 ×2 | ~n²/2 | G1–G2，F1–F2 | TUAB / V(−2)_ab |
+| G± | E_ai E_bt | ~v²on/2 ×2 | n | G1，F1 | ITAB / V(−1)_iab |
+| H± | E_ai E_bj | ~o²v²/4 ×2 | 1 | — | IJAB / V(0)_ijab |
+
+* **右端项。** V|0⟩ 本身可以写成 Σ_Q W_Q Ê_Q|0⟩，所以 ⟨Φ_P|Ĥ|0⟩ = Σ_Q S_PQ W_Q，
+  其中 W 只是积分的线性组合 `[?]`。各类要的积分：(ti|uv)、(ti|uj)、(at|uv)、
+  (ai|tu) 和 (ti|au)、(ai|tj)、(at|bu)、(ai|bt)、(ai|bj)。都可以从 DF 张量 (pq|Q) 拼出来。
+* **CASPT2 的 H0。** H0 = Σ_P P F̂ P，F̂ 是自旋平均的广义 Fock 算符：
+  f = h + Σ_i(2J_i − K_i) + Σ_tu D_tu (J_tu − ½K_tu)。
+  * 每个 case 内部的块是 B_P = ⟨Φ_P|(F̂ − E0)|Φ_Q⟩。
+  * 不同 case 之间通过 f_ti、f_at、f_ai 耦合（约二十个耦合块，见 Andersson 1992 和 Molcas 的
+    SGM 例程）`[?]`。
+  * CASSCF 收敛时 f_ai = 0，但 **CASCI 参考（ISC 流程里常用）f_ai ≠ 0**，所以要按一般
+    情形实现。
+* **求解。** 先去线性相关：S 的特征值低于阈值的方向丢掉，把 B 变换到正交基里对角化，
+  这一步给出 CASPT2-D（只保留对角）。在这个基里，带类间耦合的完整方程
+  (H0 − E0)Ψ1 = −V|0⟩ 用 PCG 解，以对角部分作预条件。
+* **移动（shift）。**
+  * 实能级移动：分母加 ε，再对能量做 ε⟨Ψ1|Ψ1⟩ 校正（Roos–Andersson 1995）。
+  * 虚能级移动：D → D + ε²/D（Forsberg–Malmqvist 1997）。
+  * IPEA 移动：按活性轨道占据数修改 B 的对角元（Ghigo 2004），这个定义依赖活性空间
+    取什么轨道基 `[?]`。
+* **开壳层。** 参考态是自旋纯态，E_pq 不含自旋，一阶波函数自动自旋匹配。Fock 用自旋平均
+  形式（IPEA 移动就是为了缓解这种做法对开壳层的系统偏差）。现有引擎本来就支持 na ≠ nb。
+
+### 2.2 FIC-NEVPT2
+
+* S 矩阵与 CASPT2 相同。H0 是 Dyall 哈密顿量，它在各类之间块对角，所以每类只需解一次
+  广义本征问题，不用迭代。
+* A 和 C 两类的 K 矩阵要用到 4-RDM×ERI，也就是 f3ca/f3ac，已经有了；其余各类最多到 3-RDM。
+* PC-NEVPT2（Angeli 2002）和 ORCA 的 FIC-NEVPT2 在部分子空间的处理上可能有差别 `[?]`。
+  以 ORCA 为对照，同时记录这个差别。
+
+### 2.3 多态
+
+* MS-CASPT2：用各态自己的 CASPT2 波函数构造 H_eff。
+* XMS-CASPT2：先在模型空间里对角化 F̂ 来旋转参考态，再用同一个 H0。
+* QD-NEVPT2：Angeli 2004。
+* 这几种都要**态间跃迁 RDM**（G1–G3，以及 F3 或 4-RDM×ERI 的跃迁版本）。引擎要支持
+  bra ≠ ket：把 T 换成 E_pq|c_I⟩，V 由 |c_J⟩ 构造。
+
+---
+
+## 3. GPU 设计
+
+1. **活性空间算符串引擎**（从 `make_dm123_f3` 泛化）。
+   * 输入：一组 bra 向量 T 和任意多组 V。
+   * 输出：⟨E_sr T_pq | V_k⟩。
+   * 内置的 V 有：T 本身、F̂T（CASPT2）、Σ_j E_xj W_aj 和 Σ_j E_jx W_aj（NEVPT2），以及
+     跃迁版本。
+   * 为 CAS(16,16) 加分块模式：T 和 V 按第二个指标分块，每块重新施加 E 算符。
+2. **S/B 矩阵和线性代数。** n³×n³ 块到 n = 20 也只有 8000²，cupy 的 `eigh` 足够；
+   G3/F3 在 n = 20 时每个约 0.5 GB。
+3. **外部类（E、G、H 以及 D 的外部部分）。**
+   * 积分和 σ 向量都在 GPU 上用 DF 现算（复用 `GPUDF.lmo` 和 `fastdfmp2` 的分块方式）。
+   * H 类振幅有 o²v² 个，大分子装不进一张卡（o = 100、v = 1400 时约 157 GB）。H 类只通过
+     f_ti/f_at 和 E/G 耦合，对角元又只是轨道能差，所以可以消掉，只留下“修饰”后的 E/G
+     方程，也就是 Song–Martínez 的 supporting subspace 思路 `[?]`。G、E 类同样分块处理。
+     读完 Song 2018/2020/2024 再定。
+4. **PCG 求解器。** 在正交化基里迭代，每轮的 σ 由类内对角部分加类间耦合 GEMM 组成；
+   收敛以残差和 Hylleraas 能量为准（与 ORCA 打印的量一致）。
+5. **多 GPU（之后再做）。** 引擎的 (r, s) 循环可以按 GPU 切分，外部类按 i 或 a 分块。
+
+---
+
+## 4. 阶段与验收
+
+| 阶段 | 内容 | 验收 |
+|---|---|---|
+| **R0** 基础 | 泛化引擎（F̂T、跃迁、分块）；暴力参考（§5.1）；配好 ORCA 精确对照的输入模板 | 引擎在随机 CI 和 Fock 上与 PySCF `fci.rdm` 的显式 4-RDM 收缩一致到 1e-12 |
+| **R1** FIC-NEVPT2 | 13 个 case 的 S，去线性相关，右端项，Dyall K 矩阵；单态 | 与暴力参考一致到 1e-10；与 ORCA FIC_NEVPT2（NoRI，D3/D4TPre = 0）一致到 1e-8；SC 部分与现有 `nevpt2_gpu` 一致 |
+| **R2** CASPT2-D | Fock B 矩阵（G1–G3、F1–F3）；不含类间耦合 | 每一类的 dE 与 ORCA 打印的 CASPT2-D 分类值一致到 1e-8 |
+| **R3** CASPT2 | 类间耦合、PCG、实/虚/IPEA 移动；精确积分和 DF 两种；闭壳层和开壳层 | 与暴力参考一致到 1e-10；与 ORCA FIC_CASPT2 一致到 1e-8（IPEA 取 0 和 0.25，各种移动都测）；CH₂ 单/三重态，Cr₂ 测能级移动 |
+| **R4** 多态 | 跃迁 RDM，MS/XMS-CASPT2，QD-NEVPT2（SC 和 FIC）；SA-CASSCF 参考 | 与 ORCA MS/XMS/QD-NEVPT2（NoRI）一致到 1e-8 |
+| **R5** 规模 | 外部类的 DF 分块和消元，CAS(16,16) 分块，剖析之后把剩下的主机 einsum（a3–a25）搬到 GPU | 计时表（见下）；内存曲线 |
+| **R6** 接入 | `features.py` 注册 `caspt2`；`isc` 增加 `refine='caspt2'`；README 和本文档的结果节 | ISC 的 CH₂ 流程测试通过 |
+
+计时体系，覆盖有机分子和过渡金属（遵守“优化要在不同体系上都成立”）：
+
+* p-benzyne：CAS(10,10)、(12,12)、(14,14)；
+* 二茂铁：CAS(10,10)；
+* Mn(CO)₅Br：CAS(8,8)（ISC 的例子），def2-SVP 和 def2-TZVP；
+* 一个 Fe(II) 卟啉模型的自旋态。
+
+对照对象是 ORCA 6.1.1 的 CPU 计算（32 和 128 核，RI 与 NoRI 都跑）。目标是 CAS(14,14) 的
+CASPT2 时间不超过同一 CAS 的 NEVPT2。
+
+---
+
+## 5. 验证
+
+### 5.1 行列式空间的暴力参考（只用于测试）
+
+用于微小体系，例如 H₂O/STO-3G、N₂/6-31G 加冻芯、CH₂/6-31G，全部轨道不超过约 12 个。
+
+1. 对每个 case 的每个激发算符，在**全部轨道**的 FCI 行列式空间里显式构造 Ê_P|0⟩。
+   E_pq 用 PySCF 的 `fci` 字符串工具施加。
+2. 直接算出 S = ⟨Φ|Φ⟩、B = ⟨Φ|(F̂ − E0)|Φ⟩ 和 ⟨Φ|Ĥ|0⟩，然后求解。
+3. 把 F̂ 换成 Dyall 哈密顿量就得到 FIC-NEVPT2；只保留每个类的对角块就得到 CASPT2-D。
+
+这样得到的是不依赖任何公式推导的标准答案，每一类、每一个耦合块都能单独对照。
+
+### 5.2 ORCA
+
+* 统一使用 NoRI、`D3TPre 0`、`D4TPre 0`，`NThresh` 与我们的阈值一致，冻芯设置也一致。
+* 用 ORCA 打印的 CASPT2-D 分类能量逐类定位问题。
+* 如果还想要一个独立的参考，可以用 conda-forge 装 OpenMolcas。这一项可选，要不要装由你决定。
+
+---
+
+## 6. 风险与未定事项
+
+1. **公式量大。** 13 个 case 的 S/B 加上约二十个耦合块，推导出错的概率高。
+   办法是每一块都和 §5.1 的暴力参考比；参考程序只用来对照约定（阈值、轨道、IPEA 的定义）。
+2. **线性相关阈值的约定不同。** ORCA 默认 1e-6，与 Molcas 不同，会造成 1e-6 Eh 量级的
+   差别。对照时阈值必须一致。
+3. **IPEA 移动依赖活性轨道的选取。** 默认跟 ORCA 一样用各态的 canonical 轨道
+   （活性块对角化后，用 `transform_ci_for_orbital_rotation` 旋转 CI）。通用 f_tu 的写法留作内部自检。
+4. **大分子的 H/G/E 内存。** 见 §3.3；方案在读完 Song–Martínez 之后再定。
+5. **CASPT2 解析梯度不在本计划内。** 如果以后要做 CASPT2 层次的 MECP 或优化，要另立
+   计划（相关文献见 §7 P2）。
+
+---
+
+## 7. 需要的文献
+
+建议放在 `~/vibeqc/papers/mrpt2/`。DOI 都已在网上核对过，标 `[?]` 的除外。
+
+**P0：开始写 R1–R3 之前必须要**
+
+1. K. Andersson, P.-Å. Malmqvist, B. O. Roos, A. J. Sadlej, K. Wolinski, *J. Phys. Chem.* **94**, 5483 (1990)。doi:10.1021/j100377a012
+2. K. Andersson, P.-Å. Malmqvist, B. O. Roos, *J. Chem. Phys.* **96**, 1218 (1992)。doi:10.1063/1.462209
+   （各 case 的 S、B 和耦合公式）
+3. C. Kollmar, K. Sivalingam, Y. Guo, F. Neese, *J. Chem. Phys.* **155**, 234104 (2021)。doi:10.1063/5.0072129
+   （ORCA 实现，避免高阶 RDM；ORCA 是我们的对照）
+4. C. Angeli, R. Cimiraglia, J.-P. Malrieu, *J. Chem. Phys.* **117**, 9138 (2002)。doi:10.1063/1.1515317
+   （不含自旋的 SC/PC-NEVPT2 公式）
+5. G. Ghigo, B. O. Roos, P.-Å. Malmqvist, *Chem. Phys. Lett.* **396**, 142 (2004)。doi:10.1016/j.cplett.2004.08.032（IPEA 移动）
+6. N. Forsberg, P.-Å. Malmqvist, *Chem. Phys. Lett.* **274**, 196 (1997)（虚能级移动；DOI 未核实 `[?]`）
+7. B. O. Roos, K. Andersson, *Chem. Phys. Lett.* **245**, 215 (1995)（实能级移动；DOI 未核实 `[?]`）
+
+**P1：R4（多态）和 R5（大体系）之前要**
+
+8. J. Finley, P.-Å. Malmqvist, B. O. Roos, L. Serrano-Andrés, *Chem. Phys. Lett.* **288**, 299 (1998)。doi:10.1016/S0009-2614(98)00252-8（MS-CASPT2）
+9. T. Shiozaki, W. Győrffy, P. Celani, H.-J. Werner, *J. Chem. Phys.* **135**, 081106 (2011)（XMS-CASPT2；DOI 未核实 `[?]`）
+10. A. A. Granovsky, *J. Chem. Phys.* **134**, 214113 (2011)（XMCQDPT2；DOI 未核实 `[?]`）
+11. S. Battaglia, R. Lindh, *J. Chem. Theory Comput.* **16**, 1555 (2020)。doi:10.1021/acs.jctc.9b01129（XDW/RMS-CASPT2）
+12. C. Angeli, S. Borini, M. Cestari, R. Cimiraglia, *J. Chem. Phys.* **121**, 4043 (2004)。doi:10.1063/1.1778711（QD-NEVPT2）
+13. C. Angeli, R. Cimiraglia, S. Evangelisti, T. Leininger, J.-P. Malrieu, *J. Chem. Phys.* **114**, 10252 (2001)。doi:10.1063/1.1361246（NEVPT2 原始文献，Dyall H0）
+14. C. Song, T. J. Martínez, *J. Chem. Phys.* **149**, 044108 (2018)。doi:10.1063/1.5037283（supporting subspace + THC）
+15. C. Song, T. J. Martínez, XMS-CASPT2 的 supporting subspace 版本 (2020)。doi:10.1063/5.0007417
+16. C. Song, 不含自旋的 supporting subspace XMS-CASPT2, *J. Chem. Phys.* (2024)。doi:10.1063/5.0192478
+
+**P2：可选**
+
+17. C. Kollmar, K. Sivalingam, F. Neese, *J. Chem. Phys.* **152**, 214110 (2020)。doi:10.1063/5.0010019（CASPT2-K）
+18. P. Celani, H.-J. Werner, *J. Chem. Phys.* **112**, 5546 (2000)（Molpro 的 RS2C，可以解释 Molpro 与 Molcas 的 CASPT2 为什么不同）
+19. “Efficient multireference perturbation theory without high-order reduced density matrices”, *J. Chem. Phys.* **153**, 164120 (2020)。doi:10.1063/5.0023353（arXiv:2008.00220；作者未核实 `[?]`）
+20. A. Yu. Sokolov 的综述 “Multireference perturbation theories based on the Dyall Hamiltonian”, arXiv:2401.11262
+21. CASPT2 解析梯度：MacLeod & Shiozaki (arXiv:1501.02780)，Vlaisavljevich & Shiozaki (arXiv:1606.01273)
