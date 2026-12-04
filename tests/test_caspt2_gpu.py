@@ -8,7 +8,9 @@
    imaginary (0.2) and IPEA (0.25) shifts; CH2 triplet CAS(4,4) and N2
    CAS(6,6) in cc-pVDZ, with and without the IPEA shift and with the
    core frozen (ORCA FrozenCore);
-3. the density-fitted path on a GPU DF-CASSCF reference.
+3. the density-fitted path on a GPU DF-CASSCF reference;
+4. every GPU term through cuTENSOR (``mrpt2_sym.CUTENSOR_MIN = 0``) on
+   the brute-force and DF cases: same energies as the einsum path.
 
     python tests/test_caspt2_gpu.py
 """
@@ -17,6 +19,7 @@ import time
 from pyscf import gto, scf, mcscf
 
 from electrolites import caspt2_gpu as C
+from electrolites import mrpt2_sym as M
 from electrolites import mrpt2_ref as R
 
 fails = []
@@ -71,6 +74,12 @@ for label, spin, nelecas in (('CH4 CASCI(4,4) singlet', 0, (2, 2)),
         pt = run(mc, coupled=False, **{sh: 0.3}, **BF)
         report(f'CASPT2-D, {sh} 0.3', abs(pt.e_corr - e2) < 1e-11,
                f'{pt.e_corr - e2:.1e}')
+    cut, M.CUTENSOR_MIN = M.CUTENSOR_MIN, 0
+    pt = run(mc, shift=0.3, imag_shift=0.1, **BF)
+    M.CUTENSOR_MIN = cut
+    pe = run(mc, shift=0.3, imag_shift=0.1, **BF)
+    report('all terms via cuTENSOR (shifts 0.3/0.1i)',
+           abs(pt.e_corr - pe.e_corr) < 1e-12, f'{pt.e_corr - pe.e_corr:.1e}')
 
 # ------------------------------------------------ 2. ORCA
 CH2 = """C 0.0 0.0 0.1
@@ -130,6 +139,11 @@ report('DF vs exact integrals (same orbitals)',
        abs(pd.e_corr - pe.e_corr) < 1e-4, f'{pd.e_corr - pe.e_corr:.1e}')
 report('reference weight in (0.9, 1)', 0.9 < 1 / (1 + pd.norm) < 1,
        f'{1 / (1 + pd.norm):.4f}')
+cut, M.CUTENSOR_MIN = M.CUTENSOR_MIN, 0
+pc = run(mc)
+M.CUTENSOR_MIN = cut
+report('DF, all terms via cuTENSOR', abs(pc.e_corr - pd.e_corr) < 1e-11,
+       f'{pc.e_corr - pd.e_corr:.1e}')
 
 print(f'\n{len(fails)} failure(s)'
       + (': ' + ', '.join(fails) if fails else ''))

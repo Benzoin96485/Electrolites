@@ -422,13 +422,78 @@ def dyall_terms(P, Q, h_eigen=False):
 
 
 _LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+# terms whose largest operand or output has at least this many elements
+# go through cuTENSOR (``_accumulate``); 0 sends every cupy term there
+CUTENSOR_MIN = 1 << 18
+_FLOP_RATIO = 256
 
 
-def contract_terms(terms, out, data, inputs=()):
+def _cutensor():
+    """(cupyx.cutensor, minimal-workspace preference) or None."""
+    try:
+        from cupy_backends.cuda.libs import cutensor as lib
+        from cupyx import cutensor
+    except ImportError:
+        return None
+    return cutensor, lib.WORKSPACE_MIN
+
+
+def _accumulate(result, coef, subs, arrs, out):
+    """result[out] += coef * einsum(subs -> out, arrs) on the GPU: the
+    largest operand goes to one cuTENSOR contraction (beta = 1) against
+    the einsum of the others, so it is never transposed and no
+    temporary of the result's size is made.  False if the term does not
+    fit: diagonal of the large operand, nothing else, more than
+    ``_FLOP_RATIO`` flops per element moved (the einsum of the others
+    an outer product the large one could have been contracted with
+    first), cupy without cuTENSOR."""
+    import cupy as cp
+    if len(arrs) < 2 or not out:
+        return False
+    arrs = [cp.asarray(a) for a in arrs]
+    k = max(range(len(arrs)), key=lambda i: arrs[i].size)
+    big, sb = arrs[k], subs[k]
+    if big.size == 0 or result.size == 0:       # adds nothing
+        return True
+    moved = big.size + result.size
+    if moved < CUTENSOR_MIN or len(set(sb)) != len(sb):
+        return False
+    rest = [i for i in range(len(arrs)) if i != k]
+    have = ''.join(subs[i] for i in rest)
+    need = set(out) | set(sb)
+    s_out = ''.join(sorted(set(have) & need, key=have.index))
+    if not s_out or set(out) - set(s_out) - set(sb):
+        return False
+    dim = {c: n for sx, a in zip(subs, arrs) for c, n in zip(sx, a.shape)}
+    if np.prod([float(dim[c]) for c in set(s_out) | set(sb) | set(out)]) \
+            > _FLOP_RATIO * moved:
+        return False
+    if _cutensor() is None:
+        return False
+    ct, ws = _cutensor()
+    if len(rest) == 1 and subs[rest[0]] == s_out:
+        small = arrs[rest[0]]
+    else:
+        small = cp.einsum(','.join(subs[i] for i in rest) + '->' + s_out,
+                          *[arrs[i] for i in rest], optimize=True)
+    # cuTENSOR takes strided operands: a cut slice of the large one is
+    # used in place
+    ct.contraction(float(coef), cp.ascontiguousarray(small), tuple(s_out),
+                   big, tuple(sb), 1.0, result, tuple(out), ws_pref=ws)
+    return True
+
+
+def contract_terms(terms, out, data, inputs=(), result=None, restrict=None):
     """sum over ``terms`` as a dense tensor over the ``out`` indices, with
     each (indices, array) of ``inputs`` multiplied in and its indices
-    summed.  Kronecker deltas become shared einsum letters; an ERI factor
-    is (pq|rs) = sum_P L_pq^P L_rs^P when ``data.L`` is given.
+    summed (added to ``result`` in place if given).  Kronecker deltas
+    become shared einsum letters; an ERI factor is (pq|rs) = sum_P
+    L_pq^P L_rs^P when ``data.L`` is given.
+
+    ``restrict`` {index: slice} limits output or input indices to a
+    range: ``result`` and the inputs come with those axes already cut;
+    every other tensor, and an output axis tied to a restricted index by
+    a delta, is cut here (the H class a block of virtuals at a time).
 
     ``data`` provides: xp (numpy or cupy), dims {space: n}, off {space:
     offset in the correlated orbitals}, tensors {'f', 'h1', 'h': array},
@@ -438,7 +503,14 @@ def contract_terms(terms, out, data, inputs=()):
     the terms without active operators."""
     xp = data.xp
     dims = data.dims
-    result = xp.zeros([dims[x[1]] for x in out])
+    restrict = restrict or {}
+
+    def size(x):
+        if x in restrict:
+            return len(range(*restrict[x].indices(dims[x[1]])))
+        return dims[x[1]]
+    if result is None:
+        result = xp.zeros([size(x) for x in out])
     out_set = set(out)
     for t in terms:
         parent = {}
@@ -517,17 +589,50 @@ def contract_terms(terms, out, data, inputs=()):
         elif () in getattr(data, 'strings', ()):     # <bra|ket> != 1
             subs.append('')
             arrs.append(xp.asarray(data.string(())))
+        n_own = len(subs)
         for ix, arr in inputs:
             subs.append(''.join(L(x) for x in ix))
             arrs.append(arr)
+        res_t = result
+        if restrict:
+            cut = {}
+            for x, sl in restrict.items():
+                c = LO(x) if x in out_set else L(x)
+                if cut.setdefault(c, sl) != sl:
+                    raise NotImplementedError('two ranges on one index')
+            for k, sx in enumerate(subs):
+                pre = inputs[k - n_own][0] if k >= n_own else ()
+                sel = tuple(cut[c] if c in cut and not
+                            (pre and pre[p] in restrict) else slice(None)
+                            for p, c in enumerate(sx))
+                if any(c in cut for c in sx):
+                    arrs[k] = arrs[k][sel]
+            res_t = result[tuple(
+                cut[out_lab[k]] if out_lab[k] in cut and x not in restrict
+                else slice(None) for k, x in enumerate(out))]
         used = set(''.join(subs))
+        keep = [k for k in range(len(out)) if out_lab[k] in used]
+        if xp is not np and keep:
+            # on the GPU a term without some output indices goes to a
+            # smaller tensor, broadcast into the result afterwards
+            if len(keep) == len(out):
+                if _accumulate(res_t, t.coef, subs, arrs,
+                               ''.join(out_lab)):
+                    continue
+            else:
+                tmp = xp.zeros([res_t.shape[k] for k in keep])
+                if _accumulate(tmp, t.coef, subs, arrs,
+                               ''.join(out_lab[k] for k in keep)):
+                    res_t += tmp.reshape([res_t.shape[k] if k in keep
+                                          else 1 for k in range(len(out))])
+                    continue
         for k, x in enumerate(out):
             if out_lab[k] not in used:      # the term does not depend on x
                 subs.append(out_lab[k])
-                arrs.append(xp.ones(dims[x[1]]))
+                arrs.append(xp.ones(res_t.shape[k]))
         res = xp.einsum(','.join(subs) + '->' + ''.join(out_lab), *arrs,
                         optimize=True) if subs else xp.asarray(1.)
-        result += t.coef * res
+        res_t += t.coef * res
     return result
 
 

@@ -49,6 +49,7 @@ Conventions that matter beyond 1e-8 Eh (all checked against ORCA 6.1.1,
   orbitals in a fixed orientation (``_orient``).  ORCA then agrees to
   ~1e-6 Eh (exact in A, C, D, E, G, H; B, F to 4e-7).
 """
+import copy
 import functools
 import time
 
@@ -318,6 +319,26 @@ class _Data:
         return out
 
 
+def _pooled(fn):
+    """Run ``fn`` with every allocation from CuPy's pool.  gpu4pyscf
+    sends blocks over 100 MB straight to cudaMalloc/cudaFree, which
+    synchronise; the solver re-makes its o^2 v^2 vectors every
+    iteration.  The cached blocks are released afterwards."""
+    @functools.wraps(fn)
+    def run(*args, **kwargs):
+        try:        # it sets the global allocator on import: not inside
+            import gpu4pyscf  # noqa: F401
+        except ImportError:
+            pass
+        pool = cp.get_default_memory_pool()
+        try:
+            with cp.cuda.using_allocator(pool.malloc):
+                return fn(*args, **kwargs)
+        finally:
+            pool.free_all_blocks()
+    return run
+
+
 # ------------------------------------------------------------ sub-cases
 def _grid(n, k):
     if k == 0:
@@ -339,6 +360,30 @@ class _Sub:
         self.parts = parts
         self.m = sum(g[1].shape[0] for g in groups)
         self.next = groups[0][1].shape[1]
+        self._dev = {}              # shared by copy.copy (one per solve)
+
+    def device_idx(self):
+        """The flat raw indices on the GPU (int32 when they fit)."""
+        if 'idx' not in self._dev:
+            out = []
+            for _, idx, _, _ in self.groups:
+                dt = np.int32 if idx.size == 0 or idx.max() < 2 ** 31 \
+                    else np.int64
+                out.append(cp.asarray(idx.astype(dt, copy=False)))
+            self._dev['idx'] = out
+        return self._dev['idx']
+
+    def delta(self, ec, ev):
+        """sum eps_parts - sum eps_holes per external combination, on
+        the GPU (kept for the last orbital energies)."""
+        key = (ec.tobytes(), ev.tobytes())
+        if self._dev.get('delta', (None,))[0] != key:
+            d = cp.zeros(self.next)
+            for ix, e, sgn in ((self.parts, ev, 1.), (self.holes, ec, -1.)):
+                if ix.shape[1]:
+                    d += sgn * cp.asarray(e)[cp.asarray(ix)].sum(1)
+            self._dev['delta'] = (key, d)
+        return self._dev['delta'][1]
 
 
 def _subcases(cls, n, nc, nv):
@@ -868,10 +913,9 @@ class CASPT2(lib.StreamObject):
             if cls not in cache:
                 cache[cls] = self._model_blocks(cls)
             S, B = cache[cls]
-            mc_, mv_ = _MODEL[cls]
-            model = _subcases(cls, n, mc_, mv_)
-            real = _subcases(cls, n, nc, nv)
+            model, real = self._subcase_pair(cls, n, nc, nv)
             for sm, sr in zip(model, real):
+                sr = copy.copy(sr)          # W, b, D below are per call
                 if sr.next == 0:
                     continue
                 rows = []
@@ -899,11 +943,22 @@ class CASPT2(lib.StreamObject):
                 sr.W = cp.asarray(tr.T @ x @ u)
                 sr.b = w
                 sr.rank = len(w)
-                dl = ev[sr.parts].sum(1) - ec[sr.holes].sum(1)
-                sr.D = cp.asarray(w[:, None] + dl[None, :])
+                sr.D = cp.asarray(w)[:, None] + sr.delta(ec, ev)[None, :]
                 subs.append(sr)
         return subs
 
+    def _subcase_pair(self, cls, n, nc, nv):
+        """(model, real) sub-cases of ``cls``, kept across calls (the
+        real ones hold o^2 v^2 index arrays for H)."""
+        cache = self.__dict__.setdefault('_subcase_cache', {})
+        key = (cls, n, nc, nv)
+        if key not in cache:
+            mc_, mv_ = _MODEL[cls]
+            cache[key] = (_subcases(cls, n, mc_, mv_),
+                          _subcases(cls, n, nc, nv))
+        return cache[key]
+
+    @_pooled
     def kernel(self, mo_coeff=None, ci=None):
         log = logger.new_logger(self)
         t0 = time.perf_counter()
@@ -1023,15 +1078,15 @@ class CASPT2(lib.StreamObject):
 
     @staticmethod
     def _gather(raw, s):
-        return cp.concatenate([raw[P][cp.asarray(idx)]
-                               for P, idx, _, _ in s.groups])
+        return cp.concatenate([raw[g[0]][ix] for g, ix
+                               in zip(s.groups, s.device_idx())])
 
     @staticmethod
     def _scatter(raw, s, val):
         r0 = 0
-        for P, idx, _, _ in s.groups:
-            m = idx.shape[0]
-            raw[P][cp.asarray(idx)] += val[r0:r0 + m]
+        for g, ix in zip(s.groups, s.device_idx()):
+            m = ix.shape[0]
+            raw[g[0]][ix] += val[r0:r0 + m]
             r0 += m
 
     def _energies(self, subs, vt, x):
@@ -1068,9 +1123,10 @@ class CASPT2(lib.StreamObject):
                         if not terms:
                             continue
                         tq = raw[Q].reshape(_shape(Q, dims))
-                        sig[P] += M.contract_terms(
+                        M.contract_terms(
                             terms, _free(P, 'b'), data,
-                            inputs=[(_free(Q, 'k'), tq)]).ravel()
+                            inputs=[(_free(Q, 'k'), tq)],
+                            result=sig[P].reshape(_shape(P, dims)))
         return [s.W.T @ self._gather(sig, s) for s in subs]
 
     def _pcg(self, subs, vt, den, x, log):

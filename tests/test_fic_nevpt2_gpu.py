@@ -12,7 +12,8 @@
    degenerate orbitals: SC is not invariant to rotations among
    degenerate core or virtual orbitals, so symmetric molecules differ
    by ~1e-6 between codes);
-4. the density-fitted path on a GPU DF-CASSCF reference.
+4. the density-fitted path on a GPU DF-CASSCF reference, also with
+   every GPU term through cuTENSOR (``mrpt2_sym.CUTENSOR_MIN = 0``).
 
     python tests/test_fic_nevpt2_gpu.py
 """
@@ -21,6 +22,7 @@ import time
 from pyscf import gto, scf, mcscf, mrpt
 
 from electrolites import fic_nevpt2_gpu as N
+from electrolites import mrpt2_sym as M
 from electrolites import mrpt2_ref as R
 
 fails = []
@@ -130,10 +132,16 @@ mf = scf.RHF(mol).density_fit().run(conv_tol=1e-12)
 mc = casscf_gpu.CASSCF(mf, 6, 6)
 mc.conv_tol = 1e-11
 mc.kernel()
-e_df = run(mc).e_corr
+pt = run(mc)
+e_df = pt.e_corr
 e_ex = run(mc, density_fit=False).e_corr
 report('DF vs exact integrals (same orbitals)', abs(e_df - e_ex) < 1e-4,
        f'{e_df - e_ex:+.1e}')
+cut, M.CUTENSOR_MIN = M.CUTENSOR_MIN, 0
+pc = run(mc)
+M.CUTENSOR_MIN = cut
+err = max(abs(pc.e_corr - pt.e_corr), abs(pc.e_corr_sc - pt.e_corr_sc))
+report('DF, all terms via cuTENSOR (FIC and SC)', err < 1e-11, f'{err:.1e}')
 
 print(f'\n{len(fails)} failure(s)'
       + (': ' + ', '.join(fails) if fails else ''))

@@ -98,6 +98,7 @@ class FICNEVPT2(C.CASPT2):
                              eh=self._eh)
         return C._model_blocks(cls, data, _dyall_terms, self._eh)
 
+    @C._pooled
     def kernel(self, mo_coeff=None, ci=None):
         if self.shift or self.imag_shift or self.ipea:
             raise ValueError('NEVPT2 has no level shifts')
