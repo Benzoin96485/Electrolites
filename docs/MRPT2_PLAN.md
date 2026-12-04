@@ -430,6 +430,22 @@ solve 从 3.2 s 变成 5.2 s。
 CAS(14,14) 的活性串（随机 CI，N_det = 1.2e7）：CASPT2 75 s，峰值 44 GB；Dyall
 147 s，峰值 50 GB。原来的写法 CASPT2 要同时存 3 族（55 GB），Dyall 要存 4 族（74 GB）再加工作区。
 
+p-benzyne CAS(14,14)/def2-SVP 端到端：104 个基函数，DF，参考是 RHF 轨道上的 GPU CASCI，
+A100-80GB。
+
+| | 时间 | 峰值显存 |
+|---|---|---|
+| FIC-CASPT2 | 93 s（其中串 72 s） | 45 GB |
+| FIC+SC-NEVPT2 | 173 s（其中串 148 s） | 50 GB |
+| `nevpt2_gpu` 的 SC-NEVPT2（对照） | 211 s | — |
+
+SC 部分与 `nevpt2_gpu` 差 2.0e-8，几乎全在 C 类（PySCF 的 Sr(−1)′，2.85e-8）。
+
+* 原因是 CI 收敛。默认 `conv_tol` 1e-10 时残差阈值是 1e-5；PySCF 的 Sr 公式假定 CAS 向量是
+  H_act 的精确本征矢，我们不假定（§8.3）。
+* CI 收紧到残差 1e-9 后，C 类差 1.5e-11，总量差 1.4e-9。
+* 同样收紧 CI，我们的 C 类只动了 1.2e-8，PySCF 的动了 4.1e-8。
+
 ### 8.6 R6 接入 `[V]`
 
 * `features.py` 注册 `caspt2`、`fic_nevpt2`、`mrpt2_multistate`。
@@ -453,8 +469,9 @@ CAS(14,14) 的活性串（随机 CI，N_det = 1.2e7）：CASPT2 75 s，峰值 44
 ### 8.7 还没做
 
 * **R5 剩下的**
-  * 与 ORCA CPU 的计时对比（二茂铁、Mn(CO)₅Br、Fe 卟啉），以及 p-benzyne 的 CAS(14,14)
-    端到端计算。
+  * 与 ORCA CPU 的计时对比（二茂铁、Mn(CO)₅Br、Fe 卟啉）。
+  * CAS(14,14) 的时间几乎全在活性串上（CASPT2 72 s，Dyall 148 s）。可以利用串的对称性，
+    或者减少 V 族的个数。
   * G 类（n·o·v²）仍然整块存；DF 的 L_vv 整块存。
   * 存储模式下 H 的真实子情形下标数组构造较慢（萘 1.5 s）。
 * RMS/XDW-CASPT2（Battaglia–Lindh 2020）、XMS 的 MS-MR 收缩（BAGEL/Molpro）没做。
