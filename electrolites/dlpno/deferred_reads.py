@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 import numpy as np
+import os
 from . import reverse as ad
 
 _capture=ContextVar('dlpno_resident_read_capture',default=None)
@@ -51,14 +52,29 @@ class EncodedRead:
 
     def evaluate(self,sources):
         xp=ad._xp(sources)
+        # Keep index metadata on the same device for both the forward gather
+        # and every pullback of this record. Ownership follows the record;
+        # there is no global GPU cache spanning devices or private pools.
+        parts=self.parts
+        if (xp is not np and os.environ.get('DLPNO_DEFERRED_DEVICE_INDICES','0')=='1'
+                and all(isinstance(ad.primal(source),xp.ndarray) for source in sources)):
+            converted={}
+            def device_key(key):
+                if isinstance(key,tuple):return tuple(device_key(x) for x in key)
+                if isinstance(key,np.ndarray):
+                    token=id(key)
+                    if token not in converted:converted[token]=xp.asarray(key)
+                    return converted[token]
+                return key
+            parts=tuple((device_key(local),device_key(output)) for local,output in parts)
         value=xp.empty(self.cartesian_shape,dtype=np.float64)
-        for source,(local,output) in zip(sources,self.parts):
+        for source,(local,output) in zip(sources,parts):
             raw=ad.primal(source)
             value[output]=raw if local is None else raw[local]
         def reverse(bar,needed):
             bar=bar.reshape(self.cartesian_shape)
             return tuple((bar[output] if local is None else ad.IndexedCotangent(shape,local,bar[output])) if need else None
-                for shape,(local,output),need in zip(self.source_shapes,self.parts,needed))
+                for shape,(local,output),need in zip(self.source_shapes,parts,needed))
         return ad.operation(value.reshape(self.output_shape),sources,
             lambda bar:reverse(bar,[True]*len(sources)),reverse)
 

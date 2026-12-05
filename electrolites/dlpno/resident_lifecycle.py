@@ -22,7 +22,7 @@ def owns(pool):
 
 
 @contextmanager
-def gradient_scope(gradient):
+def _gradient_scope(gradient):
     pools=[];token=_current.set(pools);failure=None
     try:
         yield
@@ -40,3 +40,42 @@ def gradient_scope(gradient):
             if failure is not None:
                 for error in errors:failure.add_note('Resident cleanup: '+repr(error))
             else:raise errors[0]
+
+
+@contextmanager
+def collection_scope(gradient):
+    """Bound automatic old-generation scans; explicit pressure GC stays active.
+
+    The option affects only this process. Young-generation thresholds and
+    the enabled/disabled state remain unchanged. Final collection is timed
+    before returning, including on errors. Serialize opt-in scopes because
+    CPython's thresholds are process-global.
+    """
+    import os
+    if os.environ.get('DLPNO_SCOPED_GENERATION_GC','0')!='1':
+        yield
+        return
+    import gc
+    with _collection_lock:
+        previous=gc.get_threshold()
+        try:
+            gc.set_threshold(previous[0],previous[1],max(previous[2],100))
+            yield
+        finally:
+            begin=time.perf_counter()
+            try:
+                gc.collect(2)
+            finally:
+                gc.set_threshold(*previous)
+                gradient._record('final_cyclic_collection',begin)
+
+
+import threading
+_collection_lock=threading.RLock()
+
+
+@contextmanager
+def gradient_scope(gradient):
+    with collection_scope(gradient):
+        with _gradient_scope(gradient):
+            yield

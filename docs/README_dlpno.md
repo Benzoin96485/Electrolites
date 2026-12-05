@@ -1,5 +1,11 @@
 # DLPNO-CCSD(T) on the GPU (`electrolites/dlpno`)
 
+For the current closed-shell analytic-gradient API, shared energy/gradient
+forward, multi-GPU configuration and 104/120-atom validation, start with the
+[gradient usage and validation guide](DLPNO_MULTIGPU_VALIDATED.md).
+The dense response implementation described below remains a small-system
+accuracy oracle; the local adjoint is the production gradient path.
+
 GPU4PySCF has no local correlation method.  This package adds DLPNO-CCSD
 with semicanonical (T0) and iterative (T) triples, for closed shells and for
 high-spin open shells, at the Loose / Normal / Tight (and VeryTight) PNO

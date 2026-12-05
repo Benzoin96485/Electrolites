@@ -130,14 +130,62 @@ class _Shard:
             scatter3p(term, batch['target_offsets'], batch['target_sizes'], -batch['f'], result)
         return result
 
+    def _capture_memory(self):
+        return cp.cuda.runtime.memGetInfo()
+
+
+    def _uncaptured_policy(self, reason, **details):
+        previous = None
+        if self.transpose_replay is not None:
+            self.transpose_replay.release()
+            previous = dict(self.transpose_replay.statistics)
+            self.transpose_replay = None
+        self.transpose_replay_statistics = dict(
+            device=self.device, mode='uncaptured', reason=reason, calls=0,
+            released=False, live_bytes=0, reserved_bytes=0,
+            exact_operator=True, previous_capture=previous, **details)
+
+
     def transpose(self, seed):
         from .cuda_graph_replay import Replay, enabled
         seed = cp.asarray(seed)
-        if enabled():
-            if self.transpose_replay is None:
-                self.transpose_replay = Replay(lambda xs: [self._transpose(xs[0])], [seed])
-            return self.transpose_replay([seed])[0]
-        return self._transpose(seed)
+        adaptive = os.environ.get('DLPNO_TRIPLES_CAPTURE_ADMISSION', '0') == '1'
+        policy = self.transpose_replay_statistics
+        if enabled() and not (adaptive and policy is not None
+                              and policy.get('mode') == 'uncaptured'):
+            if adaptive and self.transpose_replay is None:
+                free, total = self._capture_memory()
+                # Capture retains an extra full input and output in a private
+                # pool, a BLAS workspace, and batch temporaries. Cached blocks
+                # in another pool cannot satisfy these allocations. This is
+                # conservative admission, not a guarantee against concurrent
+                # workers allocating memory after the snapshot.
+                workspace = max((int(b['workspace_bound']) for b in self.batches), default=0)
+                required = 2*seed.nbytes+(4 << 20)+workspace
+                if free < required:
+                    self._uncaptured_policy('insufficient_physical_headroom',
+                        free_bytes=int(free), total_bytes=int(total),
+                        estimated_additional_capture_bytes=int(required))
+            policy = self.transpose_replay_statistics
+            if not (adaptive and policy is not None and policy.get('mode') == 'uncaptured'):
+                try:
+                    if self.transpose_replay is None:
+                        self.transpose_replay = Replay(lambda xs: [self._transpose(xs[0])], [seed])
+                    return self.transpose_replay([seed])[0]
+                except cp.cuda.memory.OutOfMemoryError as error:
+                    if not adaptive:
+                        raise
+                    # Replay.__init__ releases partial capture allocations on
+                    # failure. A previously complete capture is released here.
+                    # Leave the except block before the exact retry so the
+                    # failed frame cannot retain temporary device arrays.
+                    self._uncaptured_policy('capture_allocation_failed', error=str(error))
+        result = self._transpose(seed)
+        policy = self.transpose_replay_statistics
+        if adaptive and policy is not None and policy.get('mode') == 'uncaptured':
+            policy['calls'] += 1
+        return result
+
 
     def _transpose(self, seed):
         seed = cp.asarray(seed)
@@ -205,7 +253,11 @@ class _Shard:
             self.transpose_replay.release()
             self.transpose_replay_statistics = self.transpose_replay.statistics
             self.transpose_replay = None
+        if (self.transpose_replay_statistics is not None
+                and self.transpose_replay_statistics.get('mode') == 'uncaptured'):
+            self.transpose_replay_statistics['released'] = True
         return self.transpose_replay_statistics
+
 
     def release(self):
         replay_stats = self.release_transpose()

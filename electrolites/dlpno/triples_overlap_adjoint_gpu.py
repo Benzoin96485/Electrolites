@@ -5,6 +5,7 @@ embedding the B[p] into a common column domain gives S = (A.T M) B.
 The shared projection and its reverse are evaluated once per bounded batch.
 The metric need not be symmetric, and coefficient rows may be repeated.
 """
+import os
 import numpy as np
 import cupy as cp
 
@@ -87,8 +88,14 @@ def common_left_batch(metric, left, coefficients, positions, *, reuse_workspace=
     offsets = np.cumsum([0]+list(ranks))
     unique = tuple(len(np.unique(pos)) == len(pos) for pos in positions)
     host_right = all(xp is np for xp in backends[2:])
+    fused = None
+    if os.environ.get('DLPNO_OVERLAP_FUSED_INDEXING', '0') == '1':
+        from .overlap_indexing_gpu import make_plan
+        fused = make_plan(xs, positions, offsets, unique)
 
     def embedded():
+        if fused is not None:
+            return fused.embedded(u, int(offsets[-1]))
         xp = np if host_right else cp
         b = xp.zeros((u, int(offsets[-1])))
         for x, pos, first, last, is_unique in zip(xs, positions, offsets[:-1],
@@ -102,7 +109,7 @@ def common_left_batch(metric, left, coefficients, positions, *, reuse_workspace=
                 xp.add.at(part, xp.asarray(pos), xp.asarray(x))
         return cp.asarray(b)
 
-    from .local_read_plans import OPTIONS
+    from .light_read_options import OPTIONS
     reuse = OPTIONS.get('overlap_replay', False) if reuse_workspace is None else bool(reuse_workspace)
     workspace_key = object()
 
@@ -132,12 +139,14 @@ def common_left_batch(metric, left, coefficients, positions, *, reuse_workspace=
             if primals is None:
                 h = cp.asarray(a).T @ cp.asarray(matrix)
             gb = h.T @ z
+            fused_bars = None if fused is None else fused.gather(gb)
             if host_right:
                 gb = cp.asnumpy(gb)
             for i, (pos, first, last, need, xp) in enumerate(zip(
                     positions, offsets[:-1], offsets[1:], needed[2:], backends[2:])):
                 if need:
-                    block = gb[pos, first:last].copy()
+                    block = (gb[pos, first:last].copy() if fused_bars is None
+                             else fused_bars[i])
                     result[i+2] = block if host_right else restore(block, xp)
         return tuple(result)
 

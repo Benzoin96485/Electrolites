@@ -274,6 +274,31 @@ class LocalGradients:
             raise FloatingPointError('Nonfinite local DLPNO gradient')
         return self.de
 
+    def energy_and_gradient(self, atmlst=None):
+        """Return total energy and analytic gradient from one correlated forward.
+
+        Requires a fresh local driver with a converged RHF reference. The
+        complete differentiable energy graph (including all subspace and
+        metric dependencies) is immediately consumed by the same adjoint
+        sweep as kernel(). No independent primal-energy comparison is
+        implied; callers can validate against the ordinary energy path.
+        No partial amplitude state is published into the energy driver.
+        """
+        if self._response_restart is not None or not isinstance(self.base, LocalDLPNO):
+            raise ValueError('Shared forward requires a fresh local DLPNO driver')
+        if self.base.e:
+            raise ValueError('Shared forward requires a driver without a prior correlated energy')
+        if getattr(self, '_shared_forward', False):
+            raise RuntimeError('Shared-forward evaluation is already active')
+        self._shared_forward = True
+        self.energy = None
+        self.energy_components = {}
+        try:
+            gradient = self.kernel(atmlst)
+            return self.energy, gradient
+        finally:
+            self._shared_forward = False
+
     def kernel(self, atmlst=None):
         import os
         if os.environ.get('DLPNO_RESIDENT_OVERLAP_LIFECYCLE','0')=='1':
@@ -302,7 +327,14 @@ class LocalGradients:
             if base.solver is None:
                 base.kernel()
             base = base.solver
-        if not base.e:
+        shared_forward = getattr(self, '_shared_forward', False)
+        if shared_forward:
+            # Set up reference orbitals, supports and integral envelopes once.
+            # The following tracked kernel supplies both energy and gradient.
+            t = time.perf_counter()
+            base.setup()
+            self._record('shared_reference_setup', t)
+        elif not base.e:
             base.kernel()
         mf = validate_reference(base)
         atoms = list(range(base.mol.natm)) if atmlst is None else list(atmlst)
@@ -324,7 +356,7 @@ class LocalGradients:
             import cupy
             cupy.get_default_memory_pool().free_all_blocks()
         gc.collect()
-        prepare_storage = getattr(base, 'prepare_gradient_storage', None)
+        prepare_storage = None if shared_forward else getattr(base, 'prepare_gradient_storage', None)
         primal_storage = None if prepare_storage is None else prepare_storage()
         self._record('release_energy_cache', t)
         t = time.perf_counter()
@@ -340,10 +372,18 @@ class LocalGradients:
                                   checkpoint_pnos=self.checkpoint_pnos)
         energy = state.kernel()
         target = 'lmp2' if self.level == 'mp2' else ('ccsd' if self.level == 'ccsd' else 'corr')
-        error = float(energy.v)-base.e[target]
-        if abs(error) > self.energy_tolerance:
-            raise RuntimeError(f'Local adjoint energy differs from {target} by {error:.3e} Eh; '
-                               'use the same coefficient supports for energy and gradient')
+        if shared_forward:
+            from .adjoint import host
+            self.energy_components = {key: float(host(value)) for key, value in state.e.items()}
+            self.energy = float(mf.e_tot) + float(host(energy))
+            self.energy_components['tot'] = self.energy
+            # No tautological "energy parity" check against this same graph.
+            error = None
+        else:
+            error = float(energy.v)-base.e[target]
+            if abs(error) > self.energy_tolerance:
+                raise RuntimeError(f'Local adjoint energy differs from {target} by {error:.3e} Eh; '
+                                   'use the same coefficient supports for energy and gradient')
         self._record('energy_graph', t)
         t = time.perf_counter()
         primitive_statistics = provider.statistics()['blocks']
@@ -376,7 +416,8 @@ class LocalGradients:
                                                   fock=None if reference is None else reference.potential)
         self.relaxed_densities = relaxed
         self._record('orbital_adjoint', t)
-        self.diagnostics = dict(energy_error=error, amplitudes=amplitude_info,
+        self.diagnostics = dict(energy_error=error, shared_forward=shared_forward,
+                                independent_energy_check=not shared_forward, amplitudes=amplitude_info,
                                 orbitals=orbital_info, integrals=provider.statistics(),
                                 released_energy_cache_bytes=released_cache,
                                 primal_storage=primal_storage)

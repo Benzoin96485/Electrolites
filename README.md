@@ -192,6 +192,14 @@ exchange kernel, and the Hessian's second-derivative ERI kernels.  Without
 
 ## Use
 
+Closed-shell **DLPNO-MP2/CCSD/(T0)/(T1) analytic gradients** are available,
+including a shared energy/gradient forward and explicit multi-GPU profiles.
+See the [usage and validation guide](docs/DLPNO_MULTIGPU_VALIDATED.md),
+[shared-forward API](docs/DLPNO_SHARED_FORWARD.md), and
+[DLPNO energy documentation](docs/README_dlpno.md).
+The guide records the 104-atom one/four-GPU comparison and 120-atom selected
+finite differences, including memory requirements and accuracy limitations.
+
 ```python
 import electrolites
 electrolites.patch_all()

@@ -309,7 +309,9 @@ def triples(state,save=False):
     groups=source_batches(state,max_count=count,max_bytes=workspace)
     with capture_reads(os.environ.get('DLPNO_RESIDENT_DEFER_READS','0')=='1') as deferred:
         prepared=[prepare_task(state,group,not save,workspace,True) for group in groups]
-    for group,(spec,_) in zip(groups,prepared):spec['resident_cost']=workspace_bytes([_layout(state,t) for t in group])
+    for group,(spec,_) in zip(groups,prepared):
+        spec['resident_cost']=workspace_bytes([_layout(state,t) for t in group])
+        spec['prescreen_cache_hint']=bool(getattr(state,'_resident_prescreen_cache_hint',False))
     plan=_plan(prepared,_pool(state),state);plan.statistics['deferred_reads']=deferred
     output=plan.bridge();stride=4 if save else 1
     energies=[None]*len(state.trip)
@@ -332,6 +334,17 @@ def configure(state):
         pool=_pool(state)
         if not hasattr(pool,'prestart'):raise ValueError('Early start requires the shared resident store')
         pool.prestart()
+        if os.environ.get('DLPNO_EARLY_T1_PEER','0')=='1':
+            # Workers import and warm their isolated contexts while the parent
+            # establishes the same peer links later required by ResidentTriples.
+            # The later idempotent enable_peer call is retained unchanged.
+            from .triples_resident_gpu import configured_devices
+            from .mgpu import enable_peer
+            devices=configured_devices()
+            begin=time.perf_counter()
+            if len(devices)>1:enable_peer(devices)
+            pool.statistics['early_t1_peer']=dict(devices=list(devices),seconds=time.perf_counter()-begin)
+
 
 
 def finish(state):

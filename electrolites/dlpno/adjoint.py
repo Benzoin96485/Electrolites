@@ -578,6 +578,9 @@ class AdjointDLPNO(RefDLPNO):
                 matrix = getattr(state.orb, name)
                 indices = np.ix_(*(np.arange(n) for n in matrix.shape))
                 setattr(state.orb, name, host(matrix[indices]))
+            if os.environ.get('DLPNO_CCSD_TRANSPORT_INITIAL', '0') == '1':
+                from .amplitude_initial import install
+                self.diagnostics['ccsd_initial_transport'] = install(state, self._base)
             solver = CCSDGPU(state, None)
             state.e_lccsd, state.de_weak = solver.kernel(verbose=False)
             state.T = solver.T.to_list()

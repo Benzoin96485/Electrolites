@@ -13,9 +13,7 @@ from . import reverse as ad
 from .deferred_reads import DeferredRead,active as deferred_active
 from .local_blocks import ReferenceBlocks, _key_token
 
-OPTIONS = json.loads(os.environ.get('DLPNO_READ_SCREEN_OPTIONS', '{}'))
-if set(OPTIONS)-{'ri_fused', 'ri_plan', 'orbital_plan', 'overlap_replay'}:
-    raise ValueError('Unknown local-read screening option')
+from .light_read_options import OPTIONS
 
 
 def _bytes(value):

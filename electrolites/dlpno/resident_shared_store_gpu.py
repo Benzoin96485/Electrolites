@@ -9,7 +9,7 @@ across devices. No amplitude, metric, orbital or subspace response is frozen.
 from concurrent.futures import ThreadPoolExecutor,ProcessPoolExecutor,Future
 from itertools import count
 from dataclasses import replace
-import atexit,multiprocessing,os,threading,time,weakref
+import atexit,multiprocessing,os,threading,time,weakref,sys
 import numpy as np
 import cupy as cp
 from . import reverse as ad
@@ -65,11 +65,15 @@ class _Region:
         token=ad._replay_workspaces.set(self.workspaces if bank.recording else None)
         try:
             if spec.get('kind')=='pno_integrals':
-                from .ref_rhf import RefDLPNO
-                from .adjoint import _names
-                from .reference_cpu import rebind
-                from .resident_regions_gpu import _flatten_pair
-                evaluate=rebind(RefDLPNO._pno_pair_integrals,**dict(_names,np=ad.Numpy(cp)))
+                if os.environ.get('DLPNO_LIGHT_SOURCE_WORKER','0')=='1':
+                    from .light_pno import evaluator,_flatten_pair
+                    evaluate=evaluator(cp)
+                else:
+                    from .ref_rhf import RefDLPNO
+                    from .adjoint import _names
+                    from .reference_cpu import rebind
+                    from .resident_regions_gpu import _flatten_pair
+                    evaluate=rebind(RefDLPNO._pno_pair_integrals,**dict(_names,np=ad.Numpy(cp)))
                 outputs=[];self.layout=[]
                 for p,encoded in spec['views']:
                     flat,layout=_flatten_pair(evaluate(_decode(encoded,bank),p))
@@ -232,8 +236,11 @@ class _Store:
 
 
 def _initialize(device,budget,logical_device=None):
-    import pyscf.__config__ as config
-    config.num_devices=1
+    if os.environ.get('DLPNO_LIGHT_SOURCE_WORKER','0')!='1':
+        import pyscf.__config__ as config
+        config.num_devices=1
+    elif 'pyscf.__config__' in sys.modules:
+        sys.modules['pyscf.__config__'].num_devices=1
     _local.device=device
     _local.logical_device=device if logical_device is None else logical_device
     with cp.cuda.Device(device):
@@ -255,13 +262,20 @@ def _task(method,*args):
         elif method=='prepare':
             # Import and initialize libraries while primary PNO/MP2 work runs.
             # The worker was already isolated to its assigned physical device.
-            from . import adjoint,triples_source_batch_gpu,resident_subspaces_gpu
+            from . import triples_source_batch_gpu,resident_subspaces_gpu
+            if os.environ.get('DLPNO_LIGHT_SOURCE_WORKER','0')!='1':
+                from . import adjoint
             a=cp.eye(2,dtype=cp.float64)
             cp.linalg.eigh(a);cp.linalg.cholesky(a);a@a
             result=None
         elif method=='ready':result=None
         else:result=getattr(_local.store,method)(*args)
         _local.stream.synchronize()
+        if os.environ.get('DLPNO_LIGHT_SOURCE_WORKER','0')=='1':
+            imported='pyscf' in sys.modules
+            _local.store.statistics['light_worker_pyscf_imported']=imported
+            if method!='close' and _local.logical_device!=0 and imported:
+                raise RuntimeError('Light source worker imported PySCF unexpectedly')
         return result,dict(device=_local.logical_device,local_device=_local.device,
             cuda_visible_devices=os.environ.get('CUDA_VISIBLE_DEVICES'),pid=os.getpid(),seconds=time.perf_counter()-begin,
             live_bytes=_local.pool.used_bytes(),reserved_bytes=_local.pool.total_bytes(),

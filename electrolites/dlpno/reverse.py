@@ -11,11 +11,15 @@ from itertools import count
 from types import SimpleNamespace
 from contextvars import ContextVar
 
+import os
 import numpy as np
 from numpy.lib.mixins import NDArrayOperatorsMixin
 
 from .dual import array_module, eigenvalue_tolerance
 
+
+# Only primitives whose pullbacks allocate disjoint writable arrays opt in.
+_OWNED_PRIMITIVE_COTANGENTS = os.environ.get('DLPNO_OWNED_PRIMITIVE_BARS', '0') == '1'
 
 _ids = count()
 _replay_workspaces = ContextVar('dlpno_checkpoint_replay_workspaces', default=None)
@@ -318,11 +322,13 @@ class Variable(NDArrayOperatorsMixin):
             return operation(a-b, inputs, lambda g: (g, -g))
         if name == 'multiply':
             return operation(a*b, inputs, lambda g: (g*b, g*a),
-                             lambda g, need: (g*b if need[0] else None, g*a if need[1] else None))
+                             lambda g, need: (g*b if need[0] else None, g*a if need[1] else None),
+                             owns_cotangents=_OWNED_PRIMITIVE_COTANGENTS)
         if name in ('divide', 'true_divide'):
             return operation(a/b, inputs, lambda g: (g/b, -g*a/b**2),
                              lambda g, need: (g/b if need[0] else None,
-                                              -g*a/b**2 if need[1] else None))
+                                              -g*a/b**2 if need[1] else None),
+                             owns_cotangents=_OWNED_PRIMITIVE_COTANGENTS)
         if name == 'matmul':
             av = a
             if a.ndim == 1:
@@ -344,22 +350,23 @@ class Variable(NDArrayOperatorsMixin):
                     gb = xp.squeeze(gb, -1)
                 return ga, gb
 
-            return operation(_matmul(a,b), inputs, reverse, reverse)
+            return operation(_matmul(a,b), inputs, reverse, reverse,
+                             owns_cotangents=_OWNED_PRIMITIVE_COTANGENTS)
         if name == 'power':
             if isinstance(inputs[1], Variable) and inputs[1]._record.tracked:
                 return operation(a**b, inputs, lambda g: (g*b*a**(b-1), g*a**b*xp.log(a)))
             return operation(a**b, inputs, lambda g: (g*b*a**(b-1), xp.zeros_like(b)))
         if name == 'negative':
-            return operation(-a, inputs, lambda g: (-g,))
+            return operation(-a, inputs, lambda g: (-g,), owns_cotangents=_OWNED_PRIMITIVE_COTANGENTS)
         if name == 'positive':
             return operation(a, inputs, lambda g: (g,))
         if name in ('absolute', 'fabs'):
-            return operation(abs(a), inputs, lambda g: (g*xp.sign(a),))
+            return operation(abs(a), inputs, lambda g: (g*xp.sign(a),), owns_cotangents=_OWNED_PRIMITIVE_COTANGENTS)
         if name == 'sqrt':
             value = xp.sqrt(a)
-            return operation(value, inputs, lambda g: (g/(2*value),))
+            return operation(value, inputs, lambda g: (g/(2*value),), owns_cotangents=_OWNED_PRIMITIVE_COTANGENTS)
         if name == 'square':
-            return operation(a*a, inputs, lambda g: (2*g*a,))
+            return operation(a*a, inputs, lambda g: (2*g*a,), owns_cotangents=_OWNED_PRIMITIVE_COTANGENTS)
         if name in ('less', 'less_equal', 'greater', 'greater_equal', 'equal', 'not_equal', 'isfinite'):
             return getattr(xp, name)(*values)
         return NotImplemented

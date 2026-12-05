@@ -13,7 +13,7 @@ from types import MethodType, SimpleNamespace
 import numpy as np
 from . import reverse as ad
 from .deferred_reads import DeferredRead,EncodedRead
-from .local_blocks import _key_token
+from .light_source_keys import _key_token
 
 
 @dataclass(frozen=True)

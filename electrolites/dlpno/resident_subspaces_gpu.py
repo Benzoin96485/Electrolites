@@ -121,6 +121,7 @@ def pno_stage(state,kind,*,items=None):
         for first in range(0,len(group),count):
             local,chunk=_localize(inputs,group[first:first+count],fields)
             spec=dict(kind='pno_subspace',subspace=kind,p=p,r=r,rows=chunk,options=dict(state.opt),
+                prescreen_cache_hint=kind=='sc_mp2',
                 resident_cost=len(aux)**3+len(chunk)*(r**3+len(aux)*p*r))
             prepared.append((spec,local));order.extend(row['item'] for row in chunk)
     if not prepared:return {}
@@ -131,6 +132,8 @@ def pno_stage(state,kind,*,items=None):
 def tno_stage(state,cut):
     from .tno_batch_gpu import _prepare
     begin=time.perf_counter();count,memory=_options('TNO')
+    # Equal thresholds may also bypass a useful cache; exact replay remains available.
+    state._resident_prescreen_cache_hint=bool(cut==state.opt.get('T_CUT_TNO_PRE'))
     if not hasattr(state,'_tno_basis_cache'):state._tno_basis_cache={}
     inputs,rows=_prepare(state,cut,state._tno_basis_cache);buckets={}
     for row in rows:buckets.setdefault((row['p'],row['r']),[]).append(row)
@@ -138,7 +141,8 @@ def tno_stage(state,cut):
     for (p,r),group in buckets.items():
         for first in range(0,len(group),count):
             local,chunk=_localize(inputs,group[first:first+count],('xp','ep'),('x','t','s'))
-            spec=dict(kind='tno_subspace',p=p,r=r,rows=chunk,minimum=state.opt['MIN_TNOS'],resident_cost=len(chunk)*r**3)
+            spec=dict(kind='tno_subspace',p=p,r=r,rows=chunk,minimum=state.opt['MIN_TNOS'],resident_cost=len(chunk)*r**3,
+                prescreen_cache_hint=state._resident_prescreen_cache_hint)
             prepared.append((spec,local));order.extend(row['item'] for row in chunk)
     if not prepared:return [],[]
     plan=_plan(state,prepared,memory,'tno',begin)

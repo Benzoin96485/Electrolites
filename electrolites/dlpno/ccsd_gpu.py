@@ -821,7 +821,9 @@ class CCSDGPU:
         f = ref.orb.F_lmo
         self.F = cp.asarray(f)
         self.T = Ragged.from_list(self.LP, ref.T)
-        self.T1 = Ragged(self.LT1)
+        initial_t1 = getattr(ref, '_gradient_ccsd_initial_t1', None)
+        self.T1 = (Ragged(self.LT1) if initial_t1 is None else
+                   Ragged.from_list(self.LT1, [np.asarray(t).reshape(-1, 1) for t in initial_t1]))
         fd = np.diag(f)
         D2 = []
         for g, m in enumerate(self.LP.members):

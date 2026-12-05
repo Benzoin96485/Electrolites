@@ -21,8 +21,10 @@ class Blocks(ReferenceBlocks):
     local_integrals=SimpleNamespace(column_envelopes={('qia',a):(np.arange(4),np.arange(6)) for a in range(3)}))
 
 
+@pytest.mark.parametrize('device_indices',['0','1'])
 @pytest.mark.parametrize('case',['ri_identity','ri_reordered_repeat','orbital_reordered_repeat'])
-def test_production_read_plan(case):
+def test_production_read_plan(case,device_indices,monkeypatch):
+ monkeypatch.setenv("DLPNO_DEFERRED_DEVICE_INDICES",device_indices)
  import cupy as cp
  rng=np.random.default_rng(24970)
  arrays=dict(qia=rng.normal(size=(8,4,6)),s_pao=rng.normal(size=(7,7)))

@@ -17,7 +17,7 @@ import numpy as np
 import cupy as cp
 from . import reverse as ad
 from .deferred_reads import DeferredRead
-from .local_blocks import _key_token
+from .light_source_keys import _key_token
 
 _worker_state = threading.local()
 _pools = {}

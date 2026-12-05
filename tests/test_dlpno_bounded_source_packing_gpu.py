@@ -150,10 +150,119 @@ def test_headroom_skips_plan_with_aliased_repeated_and_indexed_bars(monkeypatch,
 def test_headroom_counts_gather_volume_and_existing_pool(monkeypatch,host_bytes,bar_bytes,used,expected):
     # No allocation is necessary to check the conservative decision boundary.
     saved=dict(shared._local.__dict__)
-    shared._local.pool=SimpleNamespace(get_limit=lambda:32<<20,used_bytes=lambda:used)
+    shared._local.pool=SimpleNamespace(get_limit=lambda:32<<20,used_bytes=lambda:used,total_bytes=lambda:used)
     try:
         store=object.__new__(CheckpointStore);store.host_bytes=host_bytes
         store.host_inputs={0:None};store.statistics={}
         assert store._legacy_pack_has_headroom([(('read',0),SimpleNamespace(nbytes=bar_bytes))]) is expected
+    finally:
+        shared._local.__dict__.clear();shared._local.__dict__.update(saved)
+
+
+@pytest.mark.parametrize('fast_guard',[False,True])
+def test_fragmented_pool_retries_pack_without_partial_host_accumulation(monkeypatch,fast_guard):
+    import gc
+    import cupy as cp
+    monkeypatch.setenv('DLPNO_RESIDENT_INPUT_CACHE_MIB','0')
+    monkeypatch.setenv('DLPNO_RESIDENT_COTANGENT_FAST_GUARD','1' if fast_guard else '0')
+    pool=cp.cuda.MemoryPool();pool.set_limit(size=32<<20)
+    saved=dict(shared._local.__dict__);shared._local.pool=pool
+    keep=[];arrays=[];bars=[]
+    try:
+        with cp.cuda.using_allocator(pool.malloc):
+            # Pin alternating 1MiB pieces of one 32MiB allocation. All free
+            # bytes belong to split blocks and cannot form a 4MiB packed bar.
+            slab=cp.empty(32<<20,dtype=cp.uint8);del slab
+            chunks=[cp.empty(1<<20,dtype=cp.uint8) for _ in range(32)]
+            keep=chunks[1::2];del chunks
+            assert pool.total_bytes()==32<<20 and pool.used_bytes()==16<<20
+            store=CheckpointStore();n=(1<<20)//8
+            host=[np.arange(n,dtype=np.float64)*.125+k for k in range(4)]
+            store.host_inputs={k:(x,True) for k,x in enumerate(host)}
+            store.host_bytes=sum(x.nbytes for x in host)
+            arrays=[cp.asarray(x) for x in host]
+            bars=[(('input',k),x) for k,x in enumerate(arrays)]
+            bars.append((('input',0),arrays[0][::-1]))
+            needed=set(range(4));groups=store._cotangent_groups(bars,needed)
+            assert pool.used_bytes()==20<<20
+            # Deliberately admit a known fragmented pack to exercise the
+            # independent recovery barrier after an optimistic admission.
+            monkeypatch.setattr(store,'_requires_chunking',lambda groups:False)
+            if fast_guard:monkeypatch.setattr(store,'_legacy_pack_has_headroom',lambda bars:True)
+            monkeypatch.setenv('DLPNO_RESIDENT_COTANGENT_CHUNKED','0')
+            with pytest.raises(cp.cuda.memory.OutOfMemoryError):
+                store._accumulate_bars(bars,needed,{})
+            gc.collect();assert pool.used_bytes()==20<<20
+            monkeypatch.setenv('DLPNO_RESIDENT_COTANGENT_CHUNKED','1')
+            expected=[host[0]+host[0][::-1],*host[1:]]
+            actual={k:np.full_like(x,3.25) for k,x in enumerate(expected)}
+            for repeat in range(2):
+                store._accumulate_bars(bars,needed,actual)
+                for k in needed:assert np.array_equal(actual[k],3.25+(repeat+1)*expected[k])
+                assert pool.used_bytes()==20<<20
+            assert store.statistics['pack_oom_fallbacks']==2
+            assert store.statistics['pack_oom_recoveries']==2
+            assert store.statistics['chunked_reverse_regions']==2
+            for k in needed:assert np.array_equal(cp.asnumpy(arrays[k]),host[k])
+            bars.clear();arrays.clear();groups.clear();keep.clear();store.close()
+        pool.free_all_blocks();assert pool.used_bytes()==pool.total_bytes()==0
+    finally:
+        bars.clear();arrays.clear();keep.clear()
+        shared._local.__dict__.clear();shared._local.__dict__.update(saved)
+
+def test_split_reserved_blocks_reproduce_pack_oom(monkeypatch):
+    import cupy as cp
+    monkeypatch.setenv('DLPNO_RESIDENT_INPUT_CACHE_MIB','0')
+    monkeypatch.setenv('DLPNO_RESIDENT_COTANGENT_FAST_GUARD','1')
+    pool=cp.cuda.MemoryPool();pool.set_limit(size=32<<20)
+    saved=dict(shared._local.__dict__);shared._local.pool=pool
+    try:
+        with cp.cuda.using_allocator(pool.malloc):
+            # Hold six 1 MiB pins between six free 2 MiB pieces of one
+            # 26 MiB slab. Its live tail contains four 2 MiB source bars.
+            slab=cp.empty((26<<20)//8,dtype=cp.float64);del slab
+            pins=[];holes=[]
+            for _ in range(6):
+                pins.append(cp.empty((1<<20)//8,dtype=cp.float64))
+                holes.append(cp.empty((2<<20)//8,dtype=cp.float64))
+            arrays=[cp.full((2<<20)//8,k+.125,dtype=cp.float64) for k in range(4)]
+            holes.clear()
+            assert pool.used_bytes()==14<<20
+            assert pool.total_bytes()==26<<20
+            pool.free_all_blocks()
+            assert pool.total_bytes()==26<<20
+            store=CheckpointStore()
+            store.host_inputs={k:(np.empty(a.shape),True) for k,a in enumerate(arrays)}
+            store.host_bytes=8<<20
+            bars=[(('input',k),a) for k,a in enumerate(arrays)]
+            groups=store._cotangent_groups(bars,set(range(4)))
+            # The old live-byte bound said the full pack would fit.
+            assert pool.used_bytes()+2*store.host_bytes+(2<<20)<=pool.get_limit()
+            monkeypatch.setenv('DLPNO_RESIDENT_COTANGENT_CHUNKED','0')
+            with pytest.raises(cp.cuda.memory.OutOfMemoryError):
+                store._accumulate_bars(bars,set(range(4)),{})
+            assert pool.used_bytes()==14<<20
+            assert store._requires_chunking(groups)
+            monkeypatch.setenv('DLPNO_RESIDENT_COTANGENT_CHUNKED','1')
+            result={};store._accumulate_bars(bars,set(range(4)),result)
+            for k in range(4):
+                assert np.array_equal(result[k],cp.asnumpy(arrays[k]))
+                assert bool(cp.all(arrays[k]==k+.125))
+            assert store.statistics['chunked_reverse_regions']==1
+            assert store.statistics['largest_chunked_pool_bytes']<=16<<20
+            groups.clear();bars.clear();arrays.clear();pins.clear();store.close()
+        pool.free_all_blocks();assert pool.used_bytes()==pool.total_bytes()==0
+    finally:
+        shared._local.__dict__.clear();shared._local.__dict__.update(saved)
+
+
+def test_fast_guard_counts_reserved_split_blocks():
+    saved=dict(shared._local.__dict__)
+    shared._local.pool=SimpleNamespace(get_limit=lambda:32<<20,
+        used_bytes=lambda:1<<20,total_bytes=lambda:20<<20)
+    try:
+        store=object.__new__(CheckpointStore);store.host_bytes=1024
+        store.host_inputs={0:None};store.statistics={}
+        assert not store._legacy_pack_has_headroom([(('input',0),SimpleNamespace(nbytes=1024))])
     finally:
         shared._local.__dict__.clear();shared._local.__dict__.update(saved)

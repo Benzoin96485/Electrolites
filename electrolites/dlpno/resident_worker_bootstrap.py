@@ -11,8 +11,9 @@ def initialize(selector,logical_device,budget):
     if 'gpu4pyscf.__config__' in sys.modules:
         raise RuntimeError('Worker CUDA isolation must precede GPU4PySCF imports')
     os.environ['CUDA_VISIBLE_DEVICES']=selector
-    import pyscf.__config__ as config
-    config.num_devices=1
+    if os.environ.get('DLPNO_LIGHT_SOURCE_WORKER','0')!='1':
+        import pyscf.__config__ as config
+        config.num_devices=1
     from .resident_shared_store_gpu import _initialize
     import cupy as cp
     if cp.cuda.runtime.getDeviceCount()!=1:
