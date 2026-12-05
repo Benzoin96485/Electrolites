@@ -57,7 +57,11 @@ MODULES = (
 # unrestricted path, and the only symptom is that an open-shell run is as fast
 # as an unpatched one.  ``benchmarks/coverage_probe.py`` counts which entry
 # points a given calculation actually reaches.
+# Research policies that a labeling application can opt into for all of its jobs.
+_OPTIONAL = ('adaptive_scf',)
+
 _TARGETS = {
+    'adaptive_scf': (('gpu4pyscf.dft.rks', 'RKS.kernel'), ('gpu4pyscf.dft.uks', 'UKS.kernel')),
     'fastk': ('gpu4pyscf.scf.jk', '_VHFOpt.get_k'),
     'fastj': ('gpu4pyscf.scf.j_engine', '_VHFOpt.get_j'),
     'fastxc': (('gpu4pyscf.dft.numint', 'NumInt.nr_rks'),
@@ -334,7 +338,7 @@ def patch(*names, strict=True):
              ((group,) if isinstance(group, str) else group)]
     unknown = [n for n in names if n not in _TARGETS]
     if unknown:
-        raise ValueError(f'unknown module(s) {unknown}; known: {list(MODULES)}')
+        raise ValueError(f'unknown module(s) {unknown}; known: {list(MODULES + _OPTIONAL)}')
     missing = {k: v for k, v in check_targets(names).items() if v}
     if missing:
         msg = (f'GPU4PySCF {gpu4pyscf_version()} does not expose the entry '
@@ -353,7 +357,7 @@ def patch(*names, strict=True):
 def patch_all(only=None, strict=True):
     """Patch every module (or ``only`` a subset), in dependency order."""
     names = list(only) if only else list(MODULES)
-    return patch([n for n in MODULES if n in names], strict=strict)
+    return patch([n for n in MODULES + _OPTIONAL if n in names], strict=strict)
 
 
 def patched():

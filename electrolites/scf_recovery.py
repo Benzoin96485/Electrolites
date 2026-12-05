@@ -39,9 +39,9 @@ def _temporary(mf, **changes):
                 setattr(mf, key, value)
 
 
-def continue_tight(mf, dm, max_cycle, *, history=None, shift=0.0, callback=None, full_fock=False):
-    """Rebuild the seed at full precision. full_fock also rebuilds every subsequent update."""
-    diis = history if history is not None else bool(mf.diis)
+@contextmanager
+def strict_builds(mf, full_fock=False):
+    """Use the target integral threshold and optionally discard every incremental potential."""
     changes = {}
     if full_fock:
         original = mf.get_veff
@@ -50,8 +50,15 @@ def continue_tight(mf, dm, max_cycle, *, history=None, shift=0.0, callback=None,
             return original(mol, dm, None, None, hermi)
 
         changes["get_veff"] = rebuild
-    with _temporary(mf, _fastscfscreen_tight_only=True, diis=diis,
-                    max_cycle=max_cycle, level_shift=shift, callback=callback, **changes):
+    with _temporary(mf, _fastscfscreen_tight_only=True, **changes):
+        yield
+
+
+def continue_tight(mf, dm, max_cycle, *, history=None, shift=0.0, callback=None, full_fock=False):
+    """Rebuild the seed at full precision. full_fock also rebuilds every subsequent update."""
+    diis = history if history is not None else bool(mf.diis)
+    with strict_builds(mf, full_fock), _temporary(
+            mf, diis=diis, max_cycle=max_cycle, level_shift=shift, callback=callback):
         return mf.kernel(dm0=dm)
 
 

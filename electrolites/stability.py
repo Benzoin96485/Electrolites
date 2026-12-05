@@ -54,7 +54,7 @@ LAST = {}
 
 
 def _davidson(hop, hdiag, x0_main, nroots, tol, log, max_cycle=200,
-              hermitian=True, max_space=64, nguess=None):
+              hermitian=True, max_space=64, nguess=None, diagnostics=None):
     """Lowest ``nroots`` eigenpairs of ``hop`` (a batched product: rows in,
     rows out) by a block Davidson on the device.
 
@@ -114,6 +114,10 @@ def _davidson(hop, hdiag, x0_main, nroots, tol, log, max_cycle=200,
         AV = cp.vstack([AV, hop(new)])
     else:
         log.warn('stability Davidson not converged, |r| %s', rnorm)
+    if diagnostics is not None:
+        diagnostics.update(eigenvalues=w.tolist(), residuals=rnorm.tolist(),
+                           residual_tolerance=float(tol_r),
+                           converged=bool(len(w) == nroots and numpy.all(rnorm < tol_r)))
     return numpy.asarray(w), X
 
 
@@ -149,7 +153,9 @@ def _occ_vir(mo_occ):
 
 def _fock_mo(mf):
     dm0 = mf.make_rdm1(mf.mo_coeff, mf.mo_occ)
-    return mf.get_hcore() + mf.get_veff(mf.mol, dm0)
+    # PCM attaches its potential to veff and adds it in get_fock.
+    vhf = mf.get_veff(mf.mol, dm0)
+    return mf.get_fock(mf.get_hcore(), mf.get_ovlp(), vhf, dm0)
 
 
 def _rotate(mo_coeff, mo_occ, v):
@@ -188,7 +194,7 @@ def _rhf_product(vresp, orbo, orbv, foo, fvv, sign, scale):
 
 
 def rhf_internal(mf, verbose=None, return_status=False,
-                 nroots=STAB_NROOTS, tol=STAB_TOL):
+                 nroots=STAB_NROOTS, tol=STAB_TOL, diagnostics=None):
     log = logger.new_logger(mf, verbose)
     mo, occ, orbo, orbv, foo, fvv, fvo = _rhf_blocks(mf)
     vresp = mf.gen_response(mo, occ, singlet=None, hermi=1, with_nlc=False)
@@ -198,7 +204,7 @@ def rhf_internal(mf, verbose=None, return_status=False,
     hdiag = ((fvv.diagonal()[:, None] - foo.diagonal()) * 4).ravel()
     x0 = cp.zeros_like(g)
     x0[g != 0] = 1. / hdiag[g != 0]
-    e, v = _davidson(hop, hdiag, x0, nroots, tol, log)
+    e, v = _davidson(hop, hdiag, x0, nroots, tol, log, diagnostics=diagnostics)
     log.info('rhf_internal: lowest eigs of H = %s', e)
     LAST['rhf_internal'] = e
     stable = not (e[0] < _THRESHOLD)
@@ -257,7 +263,7 @@ def _uhf_blocks(mf):
 
 
 def uhf_internal(mf, verbose=None, return_status=False,
-                 nroots=STAB_NROOTS, tol=STAB_TOL):
+                 nroots=STAB_NROOTS, tol=STAB_TOL, diagnostics=None):
     log = logger.new_logger(mf, verbose)
     mo, occ, (a, b) = _uhf_blocks(mf)
     vresp = mf.gen_response(mf.mo_coeff, mf.mo_occ, hermi=1, with_nlc=False)
@@ -286,7 +292,7 @@ def uhf_internal(mf, verbose=None, return_status=False,
                        (b['fvv'].diagonal()[:, None] - b['foo'].diagonal()).ravel()]) * 2
     x0 = cp.zeros_like(g)
     x0[g != 0] = 1. / hdiag[g != 0]
-    e, v = _davidson(hop, hdiag, x0, nroots, tol, log)
+    e, v = _davidson(hop, hdiag, x0, nroots, tol, log, diagnostics=diagnostics)
     log.info('uhf_internal: lowest eigs of H = %s', e)
     LAST['uhf_internal'] = e
     stable = not (e[0] < _THRESHOLD)
@@ -393,7 +399,7 @@ def uhf_external(mf, verbose=None, return_status=False,
 
 
 def rohf_internal(mf, verbose=None, return_status=False,
-                  nroots=STAB_NROOTS, tol=STAB_TOL):
+                  nroots=STAB_NROOTS, tol=STAB_TOL, diagnostics=None):
     """ROHF/ROKS internal: GPU4PySCF's single-vector ``gen_g_hop_rohf``
     (PySCF's), applied vector by vector."""
     from gpu4pyscf.scf.soscf import gen_g_hop_rohf
@@ -407,7 +413,7 @@ def rohf_internal(mf, verbose=None, return_status=False,
 
     x0 = cp.zeros_like(g)
     x0[g != 0] = 1. / hdiag[g != 0]
-    e, v = _davidson(hop, hdiag, x0, nroots, tol, log)
+    e, v = _davidson(hop, hdiag, x0, nroots, tol, log, diagnostics=diagnostics)
     log.info('rohf_internal: lowest eigs of H = %s', e)
     LAST['rohf_internal'] = e
     stable = not (e[0] < _THRESHOLD)
@@ -421,10 +427,12 @@ def rohf_internal(mf, verbose=None, return_status=False,
 
 def _driver(internal_fn, external_fn):
     def stability(mf, internal=True, external=False, verbose=None,
-                  return_status=False, nroots=STAB_NROOTS, tol=STAB_TOL):
+                  return_status=False, nroots=STAB_NROOTS, tol=STAB_TOL,
+                  internal_diagnostics=None):
         mo_i = mo_e = stable_i = stable_e = None
         if internal:
-            mo_i, stable_i = internal_fn(mf, verbose, True, nroots, tol)
+            kwargs = {} if internal_diagnostics is None else dict(diagnostics=internal_diagnostics)
+            mo_i, stable_i = internal_fn(mf, verbose, True, nroots, tol, **kwargs)
         if external:
             if external_fn is None:
                 raise NotImplementedError('ROHF/ROKS external stability '
