@@ -1,0 +1,62 @@
+import numpy as np
+import pytest
+from types import SimpleNamespace
+from electrolites.dlpno.amplitude_initial import rotate_pair,install
+
+
+def fixture():
+    rng=np.random.default_rng(713)
+    a=rng.normal(size=(6,6));metric=a@a.T+np.eye(6)
+    q=np.linalg.qr(rng.normal(size=(6,6)))[0]
+    full=np.linalg.solve(np.linalg.cholesky(metric).T,q)
+    return rng,metric,full
+
+@pytest.mark.parametrize('kind',['sign','rotation'])
+def test_transport_preserves_ao_amplitudes(kind):
+    rng,metric,full=fixture();old=full[:,:3]
+    rotation=np.diag([-1.,1.,-1.]) if kind=='sign' else np.linalg.qr(rng.normal(size=(3,3)))[0]
+    new=old@rotation;t=rng.normal(size=(3,3));single=rng.normal(size=3)
+    transported,u=rotate_pair(new,old,metric,t)
+    np.testing.assert_allclose(new@transported@new.T,old@t@old.T,atol=2e-14)
+    np.testing.assert_allclose(new@(u@single),old@single,atol=2e-14)
+    np.testing.assert_allclose(u,rotation.T,atol=2e-14)
+
+@pytest.mark.parametrize('kind',['different_subspace','rank_change','nonorthogonal','nonfinite'])
+def test_refuse_invalid_transport(kind):
+    rng,metric,full=fixture();old=full[:,:3];new=old.copy();t=np.eye(3)
+    if kind=='different_subspace':new[:,2]=full[:,3]
+    if kind=='rank_change':new=new[:,:2]
+    if kind=='nonorthogonal':new*=2
+    if kind=='nonfinite':t[0,0]=np.nan
+    assert rotate_pair(new,old,metric,t) is None
+
+
+def test_install_and_fallback_without_mutating_reference():
+    rng,metric,full=fixture();old=full[:,:3];rotation=np.linalg.qr(rng.normal(size=(3,3)))[0]
+    orb=SimpleNamespace(C_lmo=np.ones((6,1)),C_pao=np.eye(6),S_pao=metric)
+    pl=SimpleNamespace(pairs=np.array([[0,0]]),ij={(0,0):0})
+    t=rng.normal(size=(3,3));single=rng.normal(size=3)
+    base=SimpleNamespace(orb=orb,pl=pl,pao=[np.arange(6)],X=[old],T=[t.copy()],T1=[single.copy()])
+    state=SimpleNamespace(orb=orb,pl=pl,n=1,strong=np.ones(1,dtype=bool),pao=[np.arange(6)],X=[old@rotation],T=[np.zeros((3,3))])
+    report=install(state,base);assert report['transported_pairs']==report['transported_singles']==1
+    np.testing.assert_allclose(state.T[0],rotation.T@t@rotation,atol=2e-14)
+    np.testing.assert_allclose(state._gradient_ccsd_initial_t1[0],rotation.T@single,atol=2e-14)
+    np.testing.assert_array_equal(base.T[0],t);np.testing.assert_array_equal(base.T1[0],single)
+    state.X=[full[:,[0,1,3]]];state.T=[np.zeros((3,3))]
+    report=install(state,base);assert report['fallback_pairs']==1
+    np.testing.assert_array_equal(state.T[0],np.zeros((3,3)))
+    state.orb=SimpleNamespace(**vars(orb));state.orb.C_lmo=-orb.C_lmo
+    report=install(state,base);assert report['transported_pairs']==0 and 'reason' in report
+
+
+def test_weak_pairs_keep_current_mp2_values():
+    rng,metric,full=fixture();old=full[:,:3]
+    orb=SimpleNamespace(C_lmo=np.ones((6,1)),C_pao=np.eye(6),S_pao=metric)
+    pl=SimpleNamespace(pairs=np.array([[0,0]]),ij={(0,0):0})
+    base=SimpleNamespace(orb=orb,pl=pl,pao=[np.arange(6)],X=[old],T=[np.eye(3)*77],T1=[np.ones(3)])
+    original=rng.normal(size=(3,3))
+    state=SimpleNamespace(orb=orb,pl=pl,n=1,strong=np.zeros(1,dtype=bool),pao=[np.arange(6)],X=[old],T=[original])
+    report=install(state,base)
+    assert report['transported_pairs']==0 and report['preserved_weak_pairs']==1
+    assert state.T[0] is original
+    np.testing.assert_array_equal(state._gradient_ccsd_initial_t1[0],np.zeros(3))
