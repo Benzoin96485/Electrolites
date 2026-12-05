@@ -115,10 +115,15 @@ def _occupations(norb, ne):
     return ((s[:, None] >> np.arange(norb)[None, :]) & 1).astype(np.float64)
 
 
-def _t_block(ex, c, k0, k1):
-    """T_pq = E_pq |c> for pq = k0 .. k1-1 (pq = p n + q), (k1-k0, na, nb)."""
+def _t_block(ex, c, k0, k1, out=None):
+    """T_pq = E_pq |c> for pq = k0 .. k1-1 (pq = p n + q), (k1-k0, na, nb)
+    (into ``out`` if given)."""
     n = ex.norb
-    out = cp.zeros((k1 - k0, ex.na, ex.nb))
+    if out is None:
+        out = cp.zeros((k1 - k0, ex.na, ex.nb))
+    else:
+        out = out.reshape(k1 - k0, ex.na, ex.nb)
+        out[...] = 0.
     for k in range(k0, k1):
         ex.apply(k // n, k % n, c, out=out[k - k0:k - k0 + 1])
     return out
@@ -129,8 +134,12 @@ def _free_bytes():
         cp.get_default_memory_pool().free_bytes()
 
 
+# fraction of the free GPU memory the string engine's blocks may take
+STRING_MEMORY = .75
+
+
 def _string_engine(ex, cbra, vfun, nsets, nr, dots=(), align=1,
-                   max_bytes=None):
+                   max_bytes=None, sym=None):
     """The 6-index active strings without any n^2 x N_det family in
     memory (CAS(14,14): 18 GB each):
 
@@ -139,26 +148,38 @@ def _string_engine(ex, cbra, vfun, nsets, nr, dots=(), align=1,
         TD_m[pq] = <T_pq| x_m>                             (``dots``)
 
     with T_pq = E_pq |cbra>.  The ``nsets`` families V come in blocks of
-    their k'l index from ``vfun(k0, k1)`` (list of (k1-k0, nd) arrays;
-    blocks start at multiples of ``align``); for each, T is rebuilt in
-    blocks of pq and E_sr applied to it once per (r, s), one GEMM per
-    set.  Everything fits in one V block for small CAS.  Returns (R
-    list of (n,)*6, TV list of (n*n, n*n), TD (len(dots), n*n))."""
+    their k'l index from ``vfun(k0, k1)`` as (Vr, others): Vr the first
+    ``nr`` stacked, (nr, k1-k0, nd) contiguous (one GEMM for all of them
+    per (r, s)), others a list of (k1-k0, nd) arrays; blocks start at
+    multiples of ``align``.  For each, T is rebuilt in blocks of pq and
+    E_sr applied to it once per (r, s).  With ``sym`` only r <= s is
+    computed and ``sym(R)`` fills r > s (the R families' symmetry under
+    pq <-> k'l, r <-> s: half the applications and GEMMs).  Everything
+    fits in one V block for small CAS.  Returns (R as (nr, n,..,n),
+    TV list of (n*n, n*n), TD (len(dots), n*n))."""
     n = ex.norb
     n2 = n * n
     nd = ex.na * ex.nb
     per = 8. * nd
-    budget = .5 * _free_bytes() if max_bytes is None else max_bytes
-    # V block (+ one family-sized temporary inside vfun), then 2 T blocks
+    budget = STRING_MEMORY * _free_bytes() if max_bytes is None \
+        else max_bytes
+    # V block (+ one family-sized temporary inside vfun), then 2 T blocks;
+    # blocks of equal size
     ck = int(.6 * budget // ((nsets + 1) * per))
     ck = min(n2, max(align, ck // align * align))
+    nk = -(-n2 // ck)
+    ck = min(n2, -(-(-(-n2 // nk)) // align) * align)
     cb = min(n2, max(1, int(.4 * budget // (2 * per))))
+    cb = -(-n2 // -(-n2 // cb))
     R = cp.zeros((nr, n2, n, n, n2)) if nr else None
     TV = cp.zeros((nsets, n2, n2))
     TD = cp.zeros((len(dots), n2))
     for k0 in range(0, n2, ck):
         k1 = min(n2, k0 + ck)
-        V = vfun(k0, k1)
+        kk = k1 - k0
+        vr, vo = vfun(k0, k1)
+        V = (list(vr) if nr else []) + list(vo)
+        vr = vr.reshape(nr * kk, nd) if nr else None
         for b0 in range(0, n2, cb):
             b1 = min(n2, b0 + cb)
             t = _t_block(ex, cbra, b0, b1)
@@ -169,15 +190,34 @@ def _string_engine(ex, cbra, vfun, nsets, nr, dots=(), align=1,
                 for m, x in enumerate(dots):
                     TD[m, b0:b1] = t2 @ x
             for r in range(n if nr else 0):
-                for s_ in range(n):
+                for s_ in range(r if sym else 0, n):
                     w = ex.apply(s_, r, t).reshape(b1 - b0, nd)
-                    for k in range(nr):
-                        R[k, b0:b1, r, s_, k0:k1] = w @ V[k].T
-                    w = None
+                    g = w @ vr.T
+                    R[:, b0:b1, r, s_, k0:k1] = \
+                        g.reshape(b1 - b0, nr, kk).transpose(1, 0, 2)
+                    w = g = None
             t = t2 = None
-        V = None
+        V = vr = vo = None
+    if nr and sym:
+        sym(R)
     out = [] if not nr else list(R.reshape(nr, n, n, n, n, n, n))
     return out, list(TV), TD
+
+
+def _transpose_fill(R, eps=None):
+    """R[k][kl, s, r, pq] from R[k][pq, r, s, kl] for r < s: for <T_pq|
+    E_rs |T_kl> its transpose; with ``eps`` also the second family
+    <T_pq| E_rs D |T_kl> (D = F on the determinants, F = sum_w eps_w
+    E_ww): <T_kl| E_sr D |T_pq> = <T_pq| D E_rs |T_kl> = R_D + (eps_r -
+    eps_s) R_T."""
+    n = R.shape[2]
+    ri, si = np.triu_indices(n, 1)
+    x = R[0][:, ri, si, :]
+    if eps is not None:
+        e = cp.asarray(np.asarray(eps)[ri] - np.asarray(eps)[si])
+        R[1][:, si, ri, :] = (R[1][:, ri, si, :] + e[None, :, None] * x
+                              ).transpose(2, 1, 0)
+    R[0][:, si, ri, :] = x.transpose(2, 1, 0)
 
 
 def _pair(x, n):
@@ -205,12 +245,15 @@ def active_strings(civec, eps, norb, nelec, max_bytes=None):
     dc = dd * c1
 
     def vfun(k0, k1):           # V = T, D T and U_pq = E_pq D|c>
-        t = _t_block(ex, c, k0, k1).reshape(k1 - k0, nd)
+        vr = cp.empty((2, k1 - k0, nd))
+        _t_block(ex, c, k0, k1, out=vr[0])
+        cp.multiply(vr[0], dd, out=vr[1])
         u = _t_block(ex, dc.reshape(1, na, nb), k0, k1).reshape(k1 - k0, nd)
-        return [t, t * dd, u]
+        return vr, [u]
     # R[p, q, r, s, k] = <T_pq| E_rs |V_k>, V = [T, D T]
     (r_t, r_d), (tv_t, tv_d, tv_u), td = _string_engine(
-        ex, c, vfun, 3, 2, dots=(c1, dc), max_bytes=max_bytes)
+        ex, c, vfun, 3, 2, dots=(c1, dc), max_bytes=max_bytes,
+        sym=lambda R: _transpose_fill(R, eps))
     s = {}
     s['E',] = td[0].reshape(n, n)
     s['E', 'E'] = _pair(tv_t, n)
@@ -229,12 +272,12 @@ def active_strings(civec, eps, norb, nelec, max_bytes=None):
 
 
 def _half_transition_strings(ci_bra, ci_ket, eps, norb, nelec,
-                             max_bytes=None):
+                             max_bytes=None, same=False):
     """``active_strings`` between two states, <bra| O_1 ... O_k |ket>,
     except those with F leftmost (FE, FEE, EFEE: the reversed pair's EF,
     EEF, EEFE, see ``transition_active_strings``); key () is <bra|ket>.
     One string-engine run: T_pq = E_pq|bra>, V = [T^ket, D T^ket,
-    E_pq D|ket>]."""
+    E_pq D|ket>] (``same``: bra is ket, half of it)."""
     if isinstance(nelec, (int, np.integer)):
         nelec = (nelec // 2, nelec - nelec // 2)
     n = norb
@@ -251,11 +294,14 @@ def _half_transition_strings(ci_bra, ci_ket, eps, norb, nelec,
     dk = dd * k1v
 
     def vfun(k0, k1):
-        t = _t_block(ex, ck, k0, k1).reshape(k1 - k0, nd)
+        vr = cp.empty((2, k1 - k0, nd))
+        _t_block(ex, ck, k0, k1, out=vr[0])
+        cp.multiply(vr[0], dd, out=vr[1])
         u = _t_block(ex, dk.reshape(1, na, nb), k0, k1).reshape(k1 - k0, nd)
-        return [t, t * dd, u]
+        return vr, [u]
     (r_t, r_d), (tv_t, tv_d, tv_u), td = _string_engine(
-        ex, cb, vfun, 3, 2, dots=(k1v, dk), max_bytes=max_bytes)
+        ex, cb, vfun, 3, 2, dots=(k1v, dk), max_bytes=max_bytes,
+        sym=(lambda R: _transpose_fill(R, eps)) if same else None)
     s = {(): float(cb.ravel() @ k1v), ('F',): cb.ravel() @ dk}
     # <bra| E_pq |ket> = <T_qp| ket>, <bra| E_pq F |ket> = <T_qp| D ket>
     s['E',] = cp.ascontiguousarray(td[0].reshape(n, n).T)
@@ -304,7 +350,7 @@ def transition_strings(ci_bra, ci_ket, norb, nelec, max_bytes=None):
     ck = cp.asarray(ci_ket, dtype=np.float64).reshape(1, na, nb)
 
     def vfun(k0, k1):
-        return [_t_block(ex, ck, k0, k1).reshape(k1 - k0, nd)]
+        return _t_block(ex, ck, k0, k1).reshape(1, k1 - k0, nd), []
     (r_t,), (tv,), td = _string_engine(ex, cb, vfun, 1, 1,
                                        dots=(ck.ravel(),),
                                        max_bytes=max_bytes)
@@ -317,16 +363,18 @@ def transition_strings(ci_bra, ci_ket, norb, nelec, max_bytes=None):
     return s
 
 
-def _apply_h(vecs, h1, g, norb, nelec):
+def _apply_h(vecs, h1, g, norb, nelec, out=None):
     """H vecs for the active Hamiltonian (one-electron h1, ERIs g),
     vecs (m, na, nb) on the device: the GPU sigma build of ``fci_gpu``
-    per vector (PySCF's host one for very long strings)."""
+    per vector (PySCF's host one for very long strings); into ``out``
+    if given."""
     from pyscf.fci import direct_spin1
     from electrolites import fci_gpu
     eri = direct_spin1.absorb_h1e(np.asarray(h1), np.asarray(g), norb,
                                   nelec, .5)
     tb = fci_gpu._tables(norb, nelec)
-    out = cp.empty_like(vecs)
+    if out is None:
+        out = cp.empty_like(vecs)
     if tb.sigma_ok:
         eri_d = cp.asarray(eri)
         for k in range(vecs.shape[0]):
@@ -358,10 +406,13 @@ def dyall_strings(civec, h1, g, norb, nelec, max_bytes=None):
     gd = cp.asarray(g, dtype=np.float64).reshape(n2, n * n)    # [wz, (f y)]
 
     def vfun(k0, k1):
-        """T, H T, Y, Z (index f x = k0..k1-1) and U_pq = E_pq H|c>."""
-        t = _t_block(ex, c, k0, k1)
-        ht = _apply_h(t, h1, g, n, nelec).reshape(k1 - k0, nd)
-        u = _t_block(ex, hc.reshape(1, na, nb), k0, k1).reshape(k1 - k0, nd)
+        """T, H T, Y, Z (index f x = k0..k1-1; stacked) and U_pq =
+        E_pq H|c>."""
+        kk = k1 - k0
+        vr = cp.empty((4, kk, nd))
+        t = _t_block(ex, c, k0, k1, out=vr[0])
+        _apply_h(t, h1, g, n, nelec, out=vr[1].reshape(kk, na, nb))
+        u = _t_block(ex, hc.reshape(1, na, nb), k0, k1).reshape(kk, nd)
         # W[f, y] = sum_wz (wz|fy) T_wz over all wz (T rebuilt in blocks)
         f0, f1 = k0 // n, k1 // n
         nf = f1 - f0
@@ -374,16 +425,17 @@ def dyall_strings(civec, h1, g, norb, nelec, max_bytes=None):
             tb = None
         w = w.reshape(nf, n, na, nb)
         # Y_fx = sum_y E_xy W_fy; Z_fx = sum_y E_yx W_fy
-        y = cp.zeros((nf, n, na, nb))
-        z = cp.zeros((nf, n, na, nb))
+        y = vr[2].reshape(nf, n, na, nb)
+        z = vr[3].reshape(nf, n, na, nb)
+        y[...] = 0.
+        z[...] = 0.
         for j in range(n):
             wj = cp.ascontiguousarray(w[:, j])
             for x in range(n):
                 y[:, x] += ex.apply(x, j, wj)
                 z[:, x] += ex.apply(j, x, wj)
         w = wj = None
-        return [t.reshape(k1 - k0, nd), ht, y.reshape(k1 - k0, nd),
-                z.reshape(k1 - k0, nd), u]
+        return vr, [u]
     (r_t, r_h, r_y, r_z), (tv_t, tv_h, _, _, tv_u), td = _string_engine(
         ex, c, vfun, 5, 4, dots=(c1, hc), align=n, max_bytes=max_bytes)
     s = {}
@@ -500,7 +552,10 @@ class _Sub:
         return self._dev['delta'][1]
 
 
-def _subcases(cls, n, nc, nv):
+def _subcases(cls, n, nc, nv, xp=np):
+    """The sub-cases of ``cls`` for nc core and nv virtual orbitals; the
+    index arrays built with ``xp`` (cupy for the real ones: H's are o^2
+    v^2 long)."""
     dims = {'a': n, 'c': nc, 'v': nv}
 
     def group(P, ext):
@@ -508,91 +563,88 @@ def _subcases(cls, n, nc, nv):
         act = [x for x in names if x in 'tuv']
         g, m = _grid(n, len(act))
         a = dict(zip(act, g))
-        full = []
-        for x in names:
-            if x in a:
-                full.append(a[x][:, None])
-            else:
-                full.append(np.asarray(ext[x])[None, :])
-        full = np.broadcast_arrays(*full)
-        idx = np.ravel_multi_index(full, _shape(P, dims)) if full[0].size \
-            else np.zeros((m, 0), dtype=np.int64)
+        idx = xp.zeros((1, 1), dtype=np.int64)
+        for x, size in zip(names, _shape(P, dims)):
+            col = xp.asarray(a[x])[:, None] if x in a else \
+                xp.asarray(ext[x], dtype=np.int64)[None, :]
+            idx = idx * size + col
+        idx = xp.broadcast_to(idx, (m, idx.shape[1]))
         into = np.array([a[x] for x in _INTO[P]], dtype=int).reshape(-1, m).T
         out = np.array([a[x] for x in _OUT[P]], dtype=int).reshape(-1, m).T
-        return (P, idx.reshape(m, -1), into, out)
+        return (P, xp.ascontiguousarray(idx), into, out)
 
-    ci, cv = np.arange(nc), np.arange(nv)
-    I, J = np.triu_indices(nc, 1)
-    A_, B_ = np.triu_indices(nv, 1)
+    ci, cv = xp.arange(nc), xp.arange(nv)
+    I, J = xp.triu_indices(nc, 1)
+    A_, B_ = xp.triu_indices(nv, 1)
     subs = []
     if cls == 'A':
         subs.append(_Sub('A', 'A', [group('A', {'i': ci})], ci[:, None],
-                         np.zeros((nc, 0), int)))
+                         xp.zeros((nc, 0), int)))
     elif cls == 'C':
         subs.append(_Sub('C', 'C', [group('C', {'a': cv})],
-                         np.zeros((nv, 0), int), cv[:, None]))
+                         xp.zeros((nv, 0), int), cv[:, None]))
     elif cls == 'D':
-        a, i = (x.ravel() for x in np.meshgrid(cv, ci, indexing='ij'))
+        a, i = (x.ravel() for x in xp.meshgrid(cv, ci, indexing='ij'))
         e = {'a': a, 'i': i}
         subs.append(_Sub('D', 'D', [group('D1', e), group('D2', e)],
                          i[:, None], a[:, None]))
     elif cls == 'B':
         subs.append(_Sub('B pair', 'B', [group('B', {'i': I, 'j': J})],
-                         np.stack([I, J], 1), np.zeros((len(I), 0), int)))
+                         xp.stack([I, J], 1), xp.zeros((len(I), 0), int)))
         subs.append(_Sub('B diag', 'B', [group('B', {'i': ci, 'j': ci})],
-                         np.stack([ci, ci], 1), np.zeros((nc, 0), int)))
+                         xp.stack([ci, ci], 1), xp.zeros((nc, 0), int)))
     elif cls == 'F':
         subs.append(_Sub('F pair', 'F', [group('F', {'a': A_, 'b': B_})],
-                         np.zeros((len(A_), 0), int), np.stack([A_, B_], 1)))
+                         xp.zeros((len(A_), 0), int), xp.stack([A_, B_], 1)))
         subs.append(_Sub('F diag', 'F', [group('F', {'a': cv, 'b': cv})],
-                         np.zeros((nv, 0), int), np.stack([cv, cv], 1)))
+                         xp.zeros((nv, 0), int), xp.stack([cv, cv], 1)))
     elif cls == 'E':
-        a = np.repeat(cv, len(I))
-        i, j = np.tile(I, nv), np.tile(J, nv)
+        a = xp.repeat(cv, len(I))
+        i, j = xp.tile(I, nv), xp.tile(J, nv)
         subs.append(_Sub('E pair', 'E',
                          [group('E', {'a': a, 'i': i, 'j': j}),
                           group('E', {'a': a, 'i': j, 'j': i})],
-                         np.stack([i, j], 1), a[:, None]))
-        a = np.repeat(cv, nc)
-        k = np.tile(ci, nv)
+                         xp.stack([i, j], 1), a[:, None]))
+        a = xp.repeat(cv, nc)
+        k = xp.tile(ci, nv)
         subs.append(_Sub('E diag', 'E', [group('E', {'a': a, 'i': k, 'j': k})],
-                         np.stack([k, k], 1), a[:, None]))
+                         xp.stack([k, k], 1), a[:, None]))
     elif cls == 'G':
-        i = np.repeat(ci, len(A_))
-        a, b = np.tile(A_, nc), np.tile(B_, nc)
+        i = xp.repeat(ci, len(A_))
+        a, b = xp.tile(A_, nc), xp.tile(B_, nc)
         subs.append(_Sub('G pair', 'G',
                          [group('G', {'i': i, 'a': a, 'b': b}),
                           group('G', {'i': i, 'a': b, 'b': a})],
-                         i[:, None], np.stack([a, b], 1)))
-        i = np.repeat(ci, nv)
-        k = np.tile(cv, nc)
+                         i[:, None], xp.stack([a, b], 1)))
+        i = xp.repeat(ci, nv)
+        k = xp.tile(cv, nc)
         subs.append(_Sub('G diag', 'G', [group('G', {'i': i, 'a': k, 'b': k})],
-                         i[:, None], np.stack([k, k], 1)))
+                         i[:, None], xp.stack([k, k], 1)))
     elif cls == 'H':
-        a, i = (x.ravel() for x in np.meshgrid(np.arange(len(A_)),
-                                               np.arange(len(I)),
+        a, i = (x.ravel() for x in xp.meshgrid(xp.arange(len(A_)),
+                                               xp.arange(len(I)),
                                                indexing='ij'))
         aa, bb, ii, jj = A_[a], B_[a], I[i], J[i]
         subs.append(_Sub('H pair-pair', 'H',
                          [group('H', {'a': aa, 'i': ii, 'b': bb, 'j': jj}),
                           group('H', {'a': aa, 'i': jj, 'b': bb, 'j': ii})],
-                         np.stack([ii, jj], 1), np.stack([aa, bb], 1)))
-        a, k = (x.ravel() for x in np.meshgrid(np.arange(len(A_)), ci,
+                         xp.stack([ii, jj], 1), xp.stack([aa, bb], 1)))
+        a, k = (x.ravel() for x in xp.meshgrid(xp.arange(len(A_)), ci,
                                                indexing='ij'))
         aa, bb = A_[a], B_[a]
         subs.append(_Sub('H pair-diag', 'H',
                          [group('H', {'a': aa, 'i': k, 'b': bb, 'j': k})],
-                         np.stack([k, k], 1), np.stack([aa, bb], 1)))
-        k, i = (x.ravel() for x in np.meshgrid(cv, np.arange(len(I)),
+                         xp.stack([k, k], 1), xp.stack([aa, bb], 1)))
+        k, i = (x.ravel() for x in xp.meshgrid(cv, xp.arange(len(I)),
                                                indexing='ij'))
         ii, jj = I[i], J[i]
         subs.append(_Sub('H diag-pair', 'H',
                          [group('H', {'a': k, 'i': ii, 'b': k, 'j': jj})],
-                         np.stack([ii, jj], 1), np.stack([k, k], 1)))
-        k, l_ = (x.ravel() for x in np.meshgrid(cv, ci, indexing='ij'))
+                         xp.stack([ii, jj], 1), xp.stack([k, k], 1)))
+        k, l_ = (x.ravel() for x in xp.meshgrid(cv, ci, indexing='ij'))
         subs.append(_Sub('H diag-diag', 'H',
                          [group('H', {'a': k, 'i': l_, 'b': k, 'j': l_})],
-                         np.stack([l_, l_], 1), np.stack([k, k], 1)))
+                         xp.stack([l_, l_], 1), xp.stack([k, k], 1)))
     return subs
 
 
@@ -1164,7 +1216,7 @@ class CASPT2(lib.StreamObject):
             S, B = cache[cls]
             model = self._subcase_list(cls, n, *_MODEL[cls])
             real = model if cls == 'H' and blocks else \
-                self._subcase_list(cls, n, nc, nv)
+                self._subcase_list(cls, n, nc, nv, cp)
             for sm, sr in zip(model, real):
                 sr = copy.copy(sr)          # W, b, D below are per call
                 if sr.next == 0:
@@ -1203,13 +1255,14 @@ class CASPT2(lib.StreamObject):
             subs.h = _HBlock(hbasis, ec, ev)
         return subs
 
-    def _subcase_list(self, cls, n, nc, nv):
+    def _subcase_list(self, cls, n, nc, nv, xp=np):
         """Sub-cases of ``cls`` for nc core and nv virtual orbitals,
-        kept across calls (the real H ones hold o^2 v^2 index arrays)."""
+        kept across calls (the real H ones hold o^2 v^2 index arrays: built
+        on the GPU, ``xp`` = cupy)."""
         cache = self.__dict__.setdefault('_subcase_cache', {})
-        key = (cls, n, nc, nv)
+        key = (cls, n, nc, nv, xp.__name__)
         if key not in cache:
-            cache[key] = _subcases(cls, n, nc, nv)
+            cache[key] = _subcases(cls, n, nc, nv, xp)
         return cache[key]
 
     # ------------------------------------------------ the H class by blocks

@@ -16,7 +16,10 @@
    energies as with it stored;
 6. the active strings streamed in many blocks (small ``max_bytes``) equal
    the one-block ones: CASPT2, Dyall and transition strings, random
-   CAS(6,6) and CAS(7,7) vectors.
+   CAS(6,6) and CAS(7,7) vectors; the CAS(6,6) CASPT2 strings (only
+   r <= s of <T|E_rs|V> computed, the rest by symmetry) and the
+   multistate transition strings with F (``transition_active_strings``)
+   against dense CI-space matrices.
 
     python tests/test_caspt2_gpu.py
 """
@@ -188,6 +191,40 @@ for n, nelec in ((6, (3, 3)), (7, (4, 3))):
                   for k in a)
         report(f'CAS({sum(nelec)},{n}) {label} strings, blocked',
                err < 1e-13, f'{err:.1e}')
+    if n != 6:
+        continue
+    # dense: E_pq and F = sum_w eps_w E_ww as CI-space matrices
+    sp = R.FullSpace(n, nelec)
+    nd = na * nb
+    eye = np.eye(nd).reshape(nd, na, nb)
+    em = np.zeros((n, n, nd, nd))
+    for p in range(n):
+        for q in range(n):
+            em[p, q] = sp.apply(p, q, eye).reshape(nd, nd).T
+    fm = np.einsum('w,wwij->ij', eps, em)
+
+    def dense(bra, kinds, ket):
+        v, shape = ket.ravel()[None], []
+        for k in reversed(kinds):
+            if k == 'E':
+                v = np.moveaxis(np.tensordot(v, em, axes=([-1], [3])),
+                                (-3, -2), (0, 1))
+                shape = [n, n] + shape
+            else:
+                v = v @ fm.T
+        return np.einsum('...i,i->...', v, bra.ravel()).reshape(shape)
+    st = C.transition_active_strings(
+        {(i, j): C._half_transition_strings(x, y, eps, n, nelec, small,
+                                            same=i == j)
+         for i, x in enumerate((c, c2)) for j, y in enumerate((c, c2))})
+    act = C.active_strings(c, eps, n, nelec, small)
+    err = max(float(abs(cp.asnumpy(cp.asarray(act[k])) - dense(c, k, c)).max())
+              for k in act)
+    err2 = max(float(abs(cp.asnumpy(cp.asarray(st[i, j][k]))
+                         - dense((c, c2)[i], k, (c, c2)[j])).max())
+               for i in range(2) for j in range(2) for k in st[i, j] if k)
+    report(f'CAS({sum(nelec)},{n}) strings vs dense (single, transition)',
+           max(err, err2) < 1e-13, f'{err:.1e} {err2:.1e}')
 
 print(f'\n{len(fails)} failure(s)'
       + (': ' + ', '.join(fails) if fails else ''))

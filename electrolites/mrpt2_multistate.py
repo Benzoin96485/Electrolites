@@ -344,7 +344,7 @@ class _MSMR(C.CASPT2):
         for a in range(m):
             for b in range(m):
                 halves[a, b] = C._half_transition_strings(
-                    cs[a], cs[b], eps, n, nelec)
+                    cs[a], cs[b], eps, n, nelec, same=a == b)
         st = C.transition_active_strings(halves)
         del halves
         data = self._data
@@ -529,7 +529,8 @@ class _MSMR(C.CASPT2):
                         cls, data, C._fock_terms,
                         self.e0_act[0] if hcls else 0.)
             model = self._subcase_list(cls, n, *C._MODEL[cls])
-            real = model if hcls else self._subcase_list(cls, n, nc, nv)
+            real = model if hcls else self._subcase_list(cls, n, nc, nv,
+                                                         cp)
             for sm, sr in zip(model, real):
                 sr = copy.copy(sr)
                 if sr.next == 0:
