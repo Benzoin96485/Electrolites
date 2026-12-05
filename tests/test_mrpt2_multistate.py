@@ -1,7 +1,8 @@
 """Multistate CASPT2 / NEVPT2 (``electrolites.mrpt2_multistate``):
 
-1. MS-CASPT2, XMS-CASPT2 and FIC QD-NEVPT2 effective Hamiltonians
-   against the brute force in the full determinant space
+1. MS-, XMS-, XDW- (zeta 5 Eh^-2) and RMS-CASPT2 and FIC QD-NEVPT2
+   effective Hamiltonians against the brute force in the full determinant
+   space
    (``mrpt2_ref``: first-order wave functions as vectors, <I|H|Psi_J^(1)>
    by a full-space sigma) on a three-root CASCI(4,4) of CH4;
 2. per-root single-state CASPT2 / FIC- / SC-NEVPT2 of a state-averaged
@@ -59,8 +60,10 @@ mo = mc.mo_coeff
 
 def brute(states, kind='caspt2', fock_dm1=None, coupled=True):
     """B[I, J] = <I| H |Psi_J^(1)> in the full space."""
-    refs = [R.Reference(mol, mo, c, nc, na, ne, fock_dm1=fock_dm1)
-            for c in states]
+    if not isinstance(fock_dm1, (list, tuple)):
+        fock_dm1 = [fock_dm1] * len(states)
+    refs = [R.Reference(mol, mo, c, nc, na, ne, fock_dm1=d)
+            for c, d in zip(states, fock_dm1)]
     sp = refs[0].full_space()
     m = len(states)
     b = np.zeros((m, m))
@@ -100,6 +103,29 @@ err = abs(abs(xms.heff) - abs(heff)).max()
 report('XMS-CASPT2 |H_eff|', err < 1e-10, f'{err:.1e}')
 err = abs(xms.e_tot - np.linalg.eigvalsh(heff)).max()
 report('XMS-CASPT2 energies', err < 1e-10, f'{err:.1e}')
+
+# XDW: the XMS rotation, each rotated state's Fock from the weighted
+# densities sum_L w_KL D~_L (zeta 5 Eh^-2 here: off-diagonal weights
+# 0.02-0.49 for these roots); RMS: zeta = inf, each its own density
+dl = [fci.direct_spin1.make_rdm1(c, na, ne) for c in rot]
+for zeta, name in ((5., 'XDW'), (np.inf, 'RMS')):
+    hd = np.diag(h0)
+    w = np.exp(-zeta * np.subtract.outer(hd, hd) ** 2) if np.isfinite(zeta) \
+        else np.eye(3)
+    w /= w.sum(axis=1, keepdims=True)
+    b = brute(rot, fock_dm1=[sum(w[k, l] * dl[l] for l in range(3))
+                             for k in range(3)])
+    heff = h0 + .5 * (b + b.T)
+    xdw = MS.MSCASPT2(mc, zeta=zeta, **BF)
+    xdw.verbose = 0
+    xdw.kernel()
+    err = max(abs(abs(xdw.heff) - abs(heff)).max(),
+              abs(xdw.e_tot - np.linalg.eigvalsh(heff)).max())
+    wd = '' if not np.isfinite(zeta) else \
+        f', off-diagonal weights {w[~np.eye(3, dtype=bool)].min():.2f}-' \
+        f'{w[~np.eye(3, dtype=bool)].max():.2f}'
+    report(f'{name}-CASPT2 |H_eff| and energies', err < 1e-10
+           and abs(xdw.xdw_weights - w).max() < 1e-12, f'{err:.1e}{wd}')
 
 b = brute(cis, kind='dyall', coupled=False)
 heff = np.diag(E) + .5 * (b + b.T)

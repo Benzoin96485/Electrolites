@@ -13,6 +13,17 @@
   model space, every state's H0 is built from the state-averaged
   density, and H_eff[K, L] = <K~|H|L~> + <K~|H|Psi_L^(1)>, symmetrized.
 
+* XDW-CASPT2 (Battaglia, Lindh 2020): the XMS rotation, then MS-CASPT2
+  on the rotated states with state-specific Fock operators built from
+  the dynamically weighted densities
+
+      D_K = sum_L w_KL D~_L,
+      w_KL = exp(-zeta d_KL^2) / sum_M exp(-zeta d_KM^2),
+      d_KL = <K~|H|K~> - <L~|H|L~>.
+
+  zeta -> 0 is XMS-CASPT2, zeta = inf RMS-CASPT2 (each rotated state's
+  own density).
+
 * QD-NEVPT2 (Angeli, Borini, Cestari, Cimiraglia 2004), Van Vleck form,
   on the strongly contracted perturbers of every state (ORCA's
   ``PTMethod SC_NEVPT2, QDType QD_VanVleck``) or on the FIC first-order
@@ -145,12 +156,35 @@ class _MultiState(lib.StreamObject):
         return e
 
 
-class MSCASPT2(_MultiState):
-    """MS-CASPT2 (``xms=False``) or XMS-CASPT2 (``xms=True``)."""
+def xdw_weights(h_diag, zeta):
+    """XDW weights w[K, L] (rows sum to 1) from the rotated states'
+    energies <K~|H|K~>; ``zeta`` in Eh^-2, ``inf`` = RMS (equal weights
+    only among exactly degenerate states)."""
+    d2 = np.subtract.outer(h_diag, h_diag) ** 2
+    if np.isinf(zeta):
+        w = (d2 == 0).astype(float)
+    else:
+        w = np.exp(-zeta * (d2 - d2.min(axis=1, keepdims=True)))
+    return w / w.sum(axis=1, keepdims=True)
 
-    def __init__(self, mc, states=None, nfrozen=0, xms=False, **options):
+
+class MSCASPT2(_MultiState):
+    """MS-CASPT2 (default), XMS-CASPT2 (``xms=True``) or XDW-CASPT2
+    (``zeta`` in Eh^-2, e.g. 50; ``zeta=inf`` is RMS-CASPT2).  After
+    ``kernel`` also ``u_xms`` (rotation, columns) and, for XDW,
+    ``xdw_weights``."""
+
+    def __init__(self, mc, states=None, nfrozen=0, xms=False, zeta=None,
+                 **options):
         _MultiState.__init__(self, mc, states, nfrozen, **options)
         self.xms = xms
+        self.zeta = zeta
+
+    @property
+    def label(self):
+        if self.zeta is not None:
+            return 'RMS-CASPT2' if np.isinf(self.zeta) else 'XDW-CASPT2'
+        return 'XMS-CASPT2' if self.xms else 'MS-CASPT2'
 
     def _rotate(self, cis, e_cas):
         """XMS: SA active density (AO), rotated CI vectors, <K~|H|L~>."""
@@ -180,7 +214,18 @@ class MSCASPT2(_MultiState):
         roots, cis, e_cas = _states(self.mc, self.states)
         cis = self._project(cis)
         m = len(roots)
-        if self.xms:
+        if self.zeta is not None:
+            _, cis, h0 = self._rotate(cis, e_cas)
+            w = self.xdw_weights = xdw_weights(np.diag(h0), self.zeta)
+            mc = self.mc
+            n, nelec, ncore = mc.ncas, mc.nelecas, mc.ncore
+            ca = np.asarray(mc.mo_coeff)[:, ncore:ncore + n]
+            dms = [ca @ fci.direct_spin1.make_rdm1(c, n, nelec) @ ca.T
+                   for c in cis]
+            pts = [self._single(C.CASPT2, ci=c, fock_dm_ao=sum(
+                w[k, l] * dms[l] for l in range(m)))
+                for k, c in enumerate(cis)]
+        elif self.xms:
             dm_ao, cis, h0 = self._rotate(cis, e_cas)
             pts = [self._single(C.CASPT2, ci=c, fock_dm_ao=dm_ao)
                    for c in cis]
@@ -194,8 +239,7 @@ class MSCASPT2(_MultiState):
             for i in range(m):
                 if i != j:
                     heff[i, j] += transition_dot(pt, cis[i])
-        return self._finish(heff, log, 'XMS-CASPT2' if self.xms
-                            else 'MS-CASPT2')
+        return self._finish(heff, log, self.label)
 
 
 class QDNEVPT2(_MultiState):
