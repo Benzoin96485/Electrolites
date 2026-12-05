@@ -228,6 +228,67 @@ def active_strings(civec, eps, norb, nelec, max_bytes=None):
     return s
 
 
+def _half_transition_strings(ci_bra, ci_ket, eps, norb, nelec,
+                             max_bytes=None):
+    """``active_strings`` between two states, <bra| O_1 ... O_k |ket>,
+    except those with F leftmost (FE, FEE, EFEE: the reversed pair's EF,
+    EEF, EEFE, see ``transition_active_strings``); key () is <bra|ket>.
+    One string-engine run: T_pq = E_pq|bra>, V = [T^ket, D T^ket,
+    E_pq D|ket>]."""
+    if isinstance(nelec, (int, np.integer)):
+        nelec = (nelec // 2, nelec - nelec // 2)
+    n = norb
+    ex = _Excitations(norb, nelec)
+    na, nb = ex.na, ex.nb
+    nd = na * nb
+    cb = cp.asarray(ci_bra, dtype=np.float64).reshape(1, na, nb)
+    ck = cp.asarray(ci_ket, dtype=np.float64).reshape(1, na, nb)
+    eps = np.asarray(eps, dtype=np.float64)
+    dia = cp.asarray(_occupations(n, nelec[0]) @ eps)
+    dib = cp.asarray(_occupations(n, nelec[1]) @ eps)
+    dd = (dia[:, None] + dib[None, :]).ravel()
+    k1v = ck.ravel()
+    dk = dd * k1v
+
+    def vfun(k0, k1):
+        t = _t_block(ex, ck, k0, k1).reshape(k1 - k0, nd)
+        u = _t_block(ex, dk.reshape(1, na, nb), k0, k1).reshape(k1 - k0, nd)
+        return [t, t * dd, u]
+    (r_t, r_d), (tv_t, tv_d, tv_u), td = _string_engine(
+        ex, cb, vfun, 3, 2, dots=(k1v, dk), max_bytes=max_bytes)
+    s = {(): float(cb.ravel() @ k1v), ('F',): cb.ravel() @ dk}
+    # <bra| E_pq |ket> = <T_qp| ket>, <bra| E_pq F |ket> = <T_qp| D ket>
+    s['E',] = cp.ascontiguousarray(td[0].reshape(n, n).T)
+    s['E', 'F'] = cp.ascontiguousarray(td[1].reshape(n, n).T)
+    # <bra| E_ab E_cd (F) |ket> = <T_ba| E_cd (D) ket>, EFE = <T_ba| D T_cd>
+    s['E', 'E'] = _pair(tv_t, n)
+    s['E', 'F', 'E'] = _pair(tv_d, n)
+    s['E', 'E', 'F'] = _pair(tv_u, n)
+    # <bra| E_ab E_cd (F) E_ef |ket> = <T_ba| E_cd |(D) T_ef>
+    s['E', 'E', 'E'] = cp.ascontiguousarray(r_t.transpose(1, 0, 2, 3, 4, 5))
+    s['E', 'E', 'F', 'E'] = cp.ascontiguousarray(
+        r_d.transpose(1, 0, 2, 3, 4, 5))
+    return s
+
+
+def transition_active_strings(halves):
+    """All ``active_strings`` kinds between every pair of states from
+    ``_half_transition_strings`` of each ordered pair ({(M, L): <M|..|L>
+    half}): <M| F E_pq |L> = <L| E_qp F |M>, <M| F E_ab E_cd |L> =
+    <L| E_dc E_ba F |M>, <M| E_ab F E_cd E_ef |L> = <L| E_fe E_dc F E_ba
+    |M>.  Returns {(M, L): strings}."""
+    out = {}
+    for (m, l), h in halves.items():
+        r = halves[l, m]
+        s = dict(h)
+        s['F', 'E'] = r['E', 'F'].T
+        s['F', 'E', 'E'] = r['E', 'E', 'F'].transpose(3, 2, 1, 0)
+        s['E', 'F', 'E', 'E'] = r['E', 'E', 'F', 'E'].transpose(
+            5, 4, 3, 2, 1, 0)
+        out[m, l] = s
+    return out
+
+
 def transition_strings(ci_bra, ci_ket, norb, nelec, max_bytes=None):
     """<bra| E..E |ket> with up to three E's (keys as ``active_strings``;
     key () is the overlap <bra|ket>): what the right-hand side between
@@ -569,8 +630,9 @@ class _HBlock:
         return self.basis.get(name, (np.zeros((1, 0)), np.zeros(0)))
 
     def coords(self, x, masks):
-        """[U0, U1] = W^T x region by region (zero outside)."""
-        xt = x.transpose(0, 3, 2, 1)            # f(a, j, b, i)
+        """[U0, U1] = W^T x region by region (zero outside); x may have
+        leading axes (multistate)."""
+        xt = x.swapaxes(-3, -1)                 # f(a, j, b, i)
         u = [cp.zeros_like(x), cp.zeros_like(x)]
         for name, m in masks.items():
             w, _ = self._w(name)
@@ -594,7 +656,19 @@ class _HBlock:
             if w.shape[0] == 2:
                 z += cp.where(m, sum(w[1, k] * u[k]
                                      for k in range(w.shape[1])), 0.)
-        return y + z.transpose(0, 3, 2, 1)
+        return y + z.swapaxes(-3, -1)
+
+    def present(self, masks):
+        """[P0, P1]: where coordinate k exists."""
+        out = []
+        for k in range(2):
+            p = None
+            for name, m in masks.items():
+                if self._w(name)[0].shape[1] > k:
+                    p = m if p is None else p | m
+            out.append(cp.zeros_like(next(iter(masks.values())))
+                       if p is None else p)
+        return out
 
     def energies(self, a0, a1, masks):
         """[D0, D1] = b_k + Delta (1 where coordinate k does not exist)."""

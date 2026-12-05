@@ -483,7 +483,8 @@ def _accumulate(result, coef, subs, arrs, out):
     return True
 
 
-def contract_terms(terms, out, data, inputs=(), result=None, restrict=None):
+def contract_terms(terms, out, data, inputs=(), result=None, restrict=None,
+                   pair=None):
     """sum over ``terms`` as a dense tensor over the ``out`` indices, with
     each (indices, array) of ``inputs`` multiplied in and its indices
     summed (added to ``result`` in place if given).  Kronecker deltas
@@ -500,7 +501,12 @@ def contract_terms(terms, out, data, inputs=(), result=None, restrict=None):
     eH, string(kinds) -> active tensor, and optionally eri (full) or
     L(sp1, sp2) -> (n1, n2, naux).  Strings between two states carry
     their overlap under the key () (``data.strings``), multiplied into
-    the terms without active operators."""
+    the terms without active operators.
+
+    ``pair`` (bra, ket), two indices of a space of states: every string
+    of ``data`` carries two leading state axes (and () the overlap
+    matrix), labelled with them -- all pairs of states in one call
+    (multistate, ``mrpt2_multistate``)."""
     xp = data.xp
     dims = data.dims
     restrict = restrict or {}
@@ -583,11 +589,13 @@ def contract_terms(terms, out, data, inputs=(), result=None, restrict=None):
                 arrs.append(full[sl])
         kinds = tuple(o[0] for o in t.ops)
         eidx = [x for o in t.ops for x in o[1:]]
+        sp = '' if pair is None else L(pair[0]) + L(pair[1])
         if kinds:
-            subs.append(''.join(L(x) for x in eidx))
+            subs.append(sp + ''.join(L(x) for x in eidx))
             arrs.append(data.string(kinds))
-        elif () in getattr(data, 'strings', ()):     # <bra|ket> != 1
-            subs.append('')
+        elif pair is not None or () in getattr(data, 'strings', ()):
+            # <bra|ket> != 1
+            subs.append(sp)
             arrs.append(xp.asarray(data.string(())))
         n_own = len(subs)
         for ix, arr in inputs:

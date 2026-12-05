@@ -1,10 +1,12 @@
 """Multistate CASPT2 / NEVPT2 (``electrolites.mrpt2_multistate``):
 
-1. MS-, XMS-, XDW- (zeta 5 Eh^-2) and RMS-CASPT2 and FIC QD-NEVPT2
-   effective Hamiltonians against the brute force in the full determinant
-   space
+1. MS-, XMS-, XDW- (zeta 5 Eh^-2) and RMS-CASPT2, XMS-CASPT2 with the
+   MS-MR contraction (also with a real shift and as CASPT2-D) and FIC
+   QD-NEVPT2 effective Hamiltonians against the brute force in the full
+   determinant space
    (``mrpt2_ref``: first-order wave functions as vectors, <I|H|Psi_J^(1)>
-   by a full-space sigma) on a three-root CASCI(4,4) of CH4;
+   by a full-space sigma; MS-MR: the union of all rotated states'
+   functions) on a three-root CASCI(4,4) of CH4;
 2. per-root single-state CASPT2 / FIC- / SC-NEVPT2 of a state-averaged
    CASSCF against ORCA 6.1.1 ('canonical for each state');
 3. QD-NEVPT2 (SC, Van Vleck) against ORCA 6.1.1 (``PTMethod SC_NEVPT2,
@@ -13,7 +15,8 @@
    ORCA prints the unsymmetrized diag(E) + B to 6 decimals;
 4. the H class in blocks of virtuals (``h_class='blocks'``) on a
    distorted formaldehyde, three-root CASCI(4,4) (no symmetry, all
-   couplings nonzero): same H_eff for MS/XMS-CASPT2 and QD-NEVPT2.
+   couplings nonzero): same H_eff for MS/XMS-CASPT2 (also MS-MR, with an
+   imaginary shift) and QD-NEVPT2.
 
 ORCA 6.1.1 has no MS/XMS-CASPT2 for FIC_CASPT2 (``QDType`` is accepted
 only with SC-NEVPT2), so those are checked against the brute force only.
@@ -127,6 +130,60 @@ for zeta, name in ((5., 'XDW'), (np.inf, 'RMS')):
     report(f'{name}-CASPT2 |H_eff| and energies', err < 1e-10
            and abs(xdw.xdw_weights - w).max() < 1e-12, f'{err:.1e}{wd}')
 
+
+
+def brute_msmr(states, fock_dm1, shift=0., coupled=True):
+    """MS-MR: B[I, J] = <I| H |Psi_J^(1)>, Psi_J^(1) in the union of every
+    state's FIC functions, H0 - E0_J = f - <J|f|J> (Shiozaki 2011 Eq. 9);
+    diagonal with the shift correction - shift <Psi_J^(1)|Psi_J^(1)>."""
+    refs = [R.Reference(mol, mo, c, nc, na, ne, fock_dm1=fock_dm1)
+            for c in states]
+    sp = refs[0].full_space()
+    vecs = [r.vectors() for r in refs]
+    X = {k: np.vstack([v[k] for v in vecs]) for k in R.CLASSES}
+    FX = {k: sp.apply_1e(refs[0].fock, X[k].reshape(-1, sp.na, sp.nb))
+          .reshape(X[k].shape) for k in R.CLASSES}
+    Xo = {k: R.orthonormal_basis(X[k] @ X[k].T) for k in R.CLASSES}
+    off = np.cumsum([0] + [Xo[k].shape[1] for k in R.CLASSES])
+    m = len(states)
+    b = np.zeros((m, m))
+    for j, r in enumerate(refs):
+        hc = sp.apply_2e(r.h1, r.eri, r.c0).ravel()
+        bt = np.zeros((off[-1], off[-1]))
+        rhs = np.zeros(off[-1])
+        for p, k in enumerate(R.CLASSES):
+            rhs[off[p]:off[p + 1]] = Xo[k].T @ X[k] @ hc
+            for q, l_ in enumerate(R.CLASSES):
+                if coupled or k == l_:
+                    bt[off[p]:off[p + 1], off[q]:off[q + 1]] = Xo[k].T @ (
+                        X[k] @ FX[l_].T - r.e0_fock * X[k] @ X[l_].T) @ Xo[l_]
+        c = np.linalg.solve(.5 * (bt + bt.T) + shift * np.eye(len(rhs)),
+                            -rhs)
+        psi = sum(X[k].T @ (Xo[k] @ c[off[p]:off[p + 1]])
+                  for p, k in enumerate(R.CLASSES))
+        hpsi = sp.apply_2e(r.h1, r.eri, psi.reshape(1, sp.na, sp.nb)).ravel()
+        for i in range(m):
+            b[i, j] = refs[i].c0.ravel() @ hpsi
+        b[j, j] -= shift * c @ c
+    return b
+
+
+for kw, name in ((dict(), ''), (dict(shift=0.2), ', shift 0.2'),
+                 (dict(coupled=False), ', CASPT2-D')):
+    b = brute_msmr(rot, dsa, **kw)
+    heff = h0 + .5 * (b + b.T)
+    mr = MS.MSCASPT2(mc, xms=True, msmr=True, conv_tol=1e-11, **BF, **kw)
+    mr.verbose = 0
+    mr.kernel()
+    err = max(abs(abs(mr.heff) - abs(heff)).max(),
+              abs(mr.e_tot - np.linalg.eigvalsh(heff)).max())
+    report(f'XMS-CASPT2 MS-MR |H_eff| and energies{name}', err < 1e-10,
+           f'{err:.1e}')
+    if not kw:
+        dmr = abs(mr.e_tot - xms.e_tot).max()
+        report('  (MS-MR differs from SS-SR XMS)', dmr > 1e-6,
+               f'{dmr:.1e} Eh')
+
 b = brute(cis, kind='dyall', coupled=False)
 heff = np.diag(E) + .5 * (b + b.T)
 qd = MS.QDNEVPT2(mc, contraction='fic', **BF)
@@ -228,6 +285,8 @@ for label, make in (
         ('MS-CASPT2', lambda **k: MS.MSCASPT2(mc, conv_tol=1e-11, **k)),
         ('XMS-CASPT2', lambda **k: MS.MSCASPT2(mc, xms=True,
                                                conv_tol=1e-11, **k)),
+        ('XMS-CASPT2 MS-MR', lambda **k: MS.MSCASPT2(
+            mc, xms=True, msmr=True, conv_tol=1e-11, imag_shift=0.1, **k)),
         ('QD-NEVPT2 (SC)', lambda **k: MS.QDNEVPT2(mc, **k)),
         ('QD-NEVPT2 (FIC)', lambda **k: MS.QDNEVPT2(mc, contraction='fic',
                                                     **k))):

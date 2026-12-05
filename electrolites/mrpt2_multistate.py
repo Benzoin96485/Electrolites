@@ -24,6 +24,23 @@
   zeta -> 0 is XMS-CASPT2, zeta = inf RMS-CASPT2 (each rotated state's
   own density).
 
+* XMS-CASPT2 with the multistate-multireference (MS-MR) contraction
+  (Shiozaki et al. 2011 Eqs. 6-10, BAGEL's default; ``msmr=True``): the
+  first-order space of every state is the union of the FIC functions
+  E_P|M~> of all rotated states, H0 = sum_N |N~> f_NN <N~| + Q f Q with
+  the state-averaged Fock operator, and for each state N
+
+      <E_P L~| f - E0_N |Psi_N^(1)> + <E_P L~| H |N~> = 0,
+      E0_N = <N~|f|N~>,
+      H_eff[M, N] = <M~|H|N~> + (<M~|H|Psi_N^(1)> + <Psi_M^(1)|H|N~>)/2
+                    - d_MN shift <Psi_N^(1)|Psi_N^(1)>.
+
+  Within a class the union's overlap and <E_P M~|f|E_Q L~> are the
+  single-state formulas with transition strings (``caspt2_gpu.
+  transition_active_strings``), so a sub-case is diagonalized once for
+  all states (m times as many functions) and only E0_N differs per
+  state.
+
 * QD-NEVPT2 (Angeli, Borini, Cestari, Cimiraglia 2004), Van Vleck form,
   on the strongly contracted perturbers of every state (ORCA's
   ``PTMethod SC_NEVPT2, QDType QD_VanVleck``) or on the FIC first-order
@@ -42,6 +59,9 @@ with J's solution: ``caspt2_gpu.transition_strings`` (transition 1-3
 RDMs) and the same ``mrpt2_sym.rhs_terms`` as the single-state code, in
 J's orbitals with |I> rotated into them.
 """
+import copy
+import time
+
 import numpy as np
 import cupy as cp
 from pyscf import fci, lib
@@ -175,15 +195,18 @@ class MSCASPT2(_MultiState):
     ``xdw_weights``."""
 
     def __init__(self, mc, states=None, nfrozen=0, xms=False, zeta=None,
-                 **options):
+                 msmr=False, **options):
         _MultiState.__init__(self, mc, states, nfrozen, **options)
         self.xms = xms
         self.zeta = zeta
+        self.msmr = msmr
 
     @property
     def label(self):
         if self.zeta is not None:
             return 'RMS-CASPT2' if np.isinf(self.zeta) else 'XDW-CASPT2'
+        if self.msmr:
+            return 'XMS-CASPT2 (MS-MR)'
         return 'XMS-CASPT2' if self.xms else 'MS-CASPT2'
 
     def _rotate(self, cis, e_cas):
@@ -214,6 +237,21 @@ class MSCASPT2(_MultiState):
         roots, cis, e_cas = _states(self.mc, self.states)
         cis = self._project(cis)
         m = len(roots)
+        if self.msmr:
+            if self.zeta is not None or not self.xms:
+                raise ValueError('the MS-MR contraction is for XMS-CASPT2 '
+                                 '(xms=True, no zeta)')
+            dm_ao, cis, h0 = self._rotate(cis, e_cas)
+            pt = _MSMR(self.mc, nfrozen=self.nfrozen)
+            pt.verbose = self.verbose
+            pt.stdout = self.stdout
+            for k, v in self.options.items():
+                setattr(pt, k, v)
+            pt.spin_project = False         # done above
+            pt.fock_dm_ao = dm_ao
+            b = pt.kernel(cis)
+            self.pts = [pt]
+            return self._finish(h0 + b, log, self.label)
         if self.zeta is not None:
             _, cis, h0 = self._rotate(cis, e_cas)
             w = self.xdw_weights = xdw_weights(np.diag(h0), self.zeta)
@@ -240,6 +278,430 @@ class MSCASPT2(_MultiState):
                 if i != j:
                     heff[i, j] += transition_dot(pt, cis[i])
         return self._finish(heff, log, self.label)
+
+
+_SA, _SB, _SN = ('#sa', 's'), ('#sb', 's'), ('#sn', 's')
+
+
+class _MSMR(C.CASPT2):
+    """The MS-MR first-order equations of XMS-CASPT2 (``MSCASPT2(msmr=
+    True)``) for all rotated states at once, on the single-state engine.
+    The orbitals are canonicalized with the state-averaged Fock operator
+    (``fock_dm_ao``), common to all states, so F = sum_w e_w E_ww is
+    diagonal on the determinants of every state.  Every sub-case gets one
+    orthonormal eigenbasis W of the union of its raw functions over the
+    states (rows: state M, then raw function), with eigenvalues b of the
+    active Fock part; state N's denominators are b + Delta - <N~|F|N~>.
+
+    All states are solved together: amplitudes are (N, rank, external)
+    per sub-case, raw arrays (N, M, raw), and every right-hand side and
+    coupling is one ``contract_terms`` over all state pairs (``pair``:
+    strings stacked as (M, L, ...)); the conjugate gradients run per
+    state.  The H class (no active index: S and F block diagonal in the
+    states, <M~|F|L~> = F_MM d_ML after the XMS rotation) may be
+    eliminated a block of virtuals at a time as in the single-state
+    solver, with denominators shifted by F_MM - F_NN.
+
+    ``kernel(cis)`` (rotated CI vectors in the reference orbitals)
+    returns b[M, N] = <M~|H|Psi_N^(1)> (diagonal: the shift-corrected E2)
+    and sets ``e_corr_ms``, ``e_class_ms``, ``norm_ms`` and
+    ``amplitudes_ms``.  No IPEA shift.
+    """
+
+    def _h_plan(self, nc, nv):
+        """As the single-state plan, with the m^2 larger arrays."""
+        m = getattr(self, '_nstates', 1)
+        free = C._free_bytes()
+        size = 8. * nc * nc * nv * nv * m * m
+        mode = self.h_class
+        if mode not in ('auto', 'store', 'blocks'):
+            raise ValueError('h_class: %r' % mode)
+        if mode == 'store' or (mode == 'auto' and 12 * size < .5 * free) \
+                or nc * nv == 0:
+            return None
+        ca = self.h_block_size or int(
+            .25 * free // (16 * 8 * nc * nc * nv * m * m))
+        ca = max(1, min(nv, ca))
+        return [(a0, min(a0 + ca, nv)) for a0 in range(0, nv, ca)]
+
+    def kernel(self, cis):
+        log = logger.new_logger(self)
+        if self.ipea:
+            raise NotImplementedError('IPEA shift with the MS-MR contraction')
+        t0 = time.perf_counter()
+        tm = self.timing
+        mc = self.mc
+        n, nelec = mc.ncas, mc.nelecas
+        m = self._nstates = len(cis)
+        self._prepare(None, np.asarray(cis[0]), log)
+        cs = [self.ci] + [
+            fci.addons.transform_ci_for_orbital_rotation(
+                np.asarray(c), n, nelec, self._uact) for c in cis[1:]]
+        self.ci_ms = cs
+        t1 = time.perf_counter()
+        eps = self._eps[1]
+        halves = {}
+        for a in range(m):
+            for b in range(m):
+                halves[a, b] = C._half_transition_strings(
+                    cs[a], cs[b], eps, n, nelec)
+        st = C.transition_active_strings(halves)
+        del halves
+        data = self._data
+        stacked = {k: cp.stack([cp.stack([cp.asarray(st[a, b][k])
+                                          for b in range(m)])
+                                for a in range(m)]) for k in st[0, 0]}
+        del st
+        self._pairs = pd = C._Data(dict(data.dims, s=m), data.off,
+                                   data.tensors, stacked, L=data.L,
+                                   eri=data.eri)
+        self.e0_act = cp.asnumpy(cp.diagonal(stacked['F',]))
+        tm['strings'] += time.perf_counter() - t1
+
+        t1 = time.perf_counter()
+        subs = self._subs = self._subspaces()
+        hb = subs.h
+        tm['metric'] = time.perf_counter() - t1
+
+        # right-hand sides V[N, M, P] = <E_P M~| H |N~>
+        t1 = time.perf_counter()
+        dims = data.dims
+        V = {}
+        for cls in C.CLASSES:
+            for P in C.PATTERNS[cls]:
+                if P == 'H' and hb is not None:
+                    continue
+                shp = C._shape(P, dims)
+                if 0 in shp:
+                    V[P] = cp.zeros((m, m, 0))
+                    continue
+                v = M.contract_terms(C._rhs_terms(P), [_SA, _SB] +
+                                     C._free(P, 'b'), pd, pair=(_SA, _SB))
+                V[P] = cp.ascontiguousarray(v.reshape(m, m, -1)
+                                            .swapaxes(0, 1))
+        vt = [cp.matmul(s.W.T, self._ugather(V, s)) for s in subs]
+        del V
+        tm['rhs'] += time.perf_counter() - t1
+
+        t1 = time.perf_counter()
+        e0 = cp.asarray(self.e0_act)[:, None, None]
+        dn = [s.D[None] - e0 for s in subs]
+        den = []
+        for d in dn:
+            d = d + self.shift
+            if self.imag_shift:
+                d = d + self.imag_shift ** 2 / d
+            den.append(d)
+        vr = vt
+        e_hd = None
+        if hb is not None and self.coupled:
+            # CASPT2-D part of H, and v_R - C_RH D_H^-1 v_H
+            back = self._raw_zero_ms()
+            e_hd = np.zeros(m)
+            for a0, a1, masks, cv, _, _, D in self._h_sweep_ms(hb):
+                u = [-c / d for c, d in zip(cv, self._h_den(D))]
+                e_hd += self._h_energy_ms(cv, u, D)[0]
+                self._h_back_ms(hb, u, a0, a1, masks, back)
+            vr = [v + cp.matmul(s.W.T, self._ugather(back, s))
+                  for v, s in zip(vt, subs)]
+            del back
+        x = [-v / d for v, d in zip(vt, den)]
+        e_d = self._energies_ms(subs, vt, x, dn)
+        if self.coupled:
+            x = [-v / d for v, d in zip(vr, den)]
+            x = self._pcg_ms(subs, vr, den, x, log)
+        e_cl = self._energies_ms(subs, vt, x, dn)
+        norm = cp.asnumpy(self._dot(x, x))
+        b = cp.asnumpy(cp.einsum('mrk,nrk->mn', vt[0], x[0])) if subs \
+            else np.zeros((m, m))
+        for v, c in zip(vt[1:], x[1:]):
+            b += cp.asnumpy(cp.einsum('mrk,nrk->mn', v, c))
+        if hb is not None:          # x_H = -D^-1 (v_H + C_HR x_R)
+            raws = None
+            if self.coupled:
+                raws = self._raw_zero_ms()
+                for s, c in zip(subs, x):
+                    self._uscatter(raws, s, cp.matmul(s.W, c))
+            e_cl['H'] = np.zeros(m)
+            for _, _, _, cv, cr, va, D in self._h_sweep_ms(hb, raws=raws):
+                u = [-(c + r if cr is not None else c) / d
+                     for c, r, d in zip(cv, cr or cv, self._h_den(D))]
+                e, uu = self._h_energy_ms(cv, u, D)
+                e_cl['H'] += e
+                norm += uu
+                # <K~|H|E_H a> u[N, a]
+                for p, q in zip(va, u):
+                    b += cp.asnumpy(cp.einsum('akx,nax->kn',
+                                              p.reshape(m, m, -1),
+                                              q.reshape(m, m, -1)))
+            del raws
+            e_d['H'] = e_hd if self.coupled else e_cl['H']
+        tm['solve'] = time.perf_counter() - t1
+        e2 = sum(e_cl.values())
+        b[np.diag_indices(m)] = e2
+        self.amplitudes_ms = x
+        self.e_class_ms = [{k: float(v[nn]) for k, v in e_cl.items()}
+                           for nn in range(m)]
+        self.e_class_d_ms = [{k: float(v[nn]) for k, v in e_d.items()}
+                             for nn in range(m)]
+        self.e_corr_ms = np.array(e2)
+        self.norm_ms = norm
+        self.b = b
+        tm['total'] = time.perf_counter() - t0
+        for nn in range(m):
+            log.info('MS-MR state %d  E2 = %.12f  (CASPT2-D %.12f)', nn,
+                     e2[nn], sum(v[nn] for v in e_d.values()))
+        log.info('MS-MR CASPT2 timings: %s',
+                 ' '.join('%s %.2f s' % kv for kv in tm.items()))
+        return b
+
+    # ---------------------------------------------------- pieces
+    @staticmethod
+    def _dot(a, b):
+        """Per state N: sum over sub-cases of a[N] . b[N]."""
+        out = 0.
+        for p, q in zip(a, b):
+            out = out + cp.sum(p * q, axis=(1, 2))
+        return out
+
+    def _energies_ms(self, subs, vt, x, dn):
+        """Per-class E2 of every state (``_energies`` with its D)."""
+        m = self._nstates
+        e = {cls: np.zeros(m) for cls in C.CLASSES}
+        for s, v, c, d in zip(subs, vt, x, dn):
+            val = cp.sum(v * c - self.shift * c * c, axis=(1, 2))
+            if self.imag_shift:
+                val -= self.imag_shift ** 2 * cp.sum(
+                    c * c / (d + self.shift), axis=(1, 2))
+            e[s.cls] += cp.asnumpy(val)
+        return e
+
+    def _raw_zero_ms(self, skip_h=True):
+        dims = self._data.dims
+        m = self._nstates
+        return {P: cp.zeros((m, m, int(np.prod(C._shape(P, dims)))))
+                for cls in C.CLASSES for P in C.PATTERNS[cls]
+                if not (skip_h and P == 'H')}
+
+    @staticmethod
+    def _ugather(raw, s):
+        """(N, M x raw function of the sub-case, external)."""
+        g = cp.concatenate([raw[gr[0]][:, :, ix] for gr, ix
+                            in zip(s.groups, s.device_idx())], axis=2)
+        return g.reshape(g.shape[0], -1, g.shape[3])
+
+    @staticmethod
+    def _uscatter(raw, s, val):
+        val = val.reshape(val.shape[0], -1, s.m, val.shape[2])
+        r0 = 0
+        for gr, ix in zip(s.groups, s.device_idx()):
+            k = ix.shape[0]
+            raw[gr[0]][:, :, ix] += val[:, :, r0:r0 + k]
+            r0 += k
+
+    def _subspaces(self, lindep=None):
+        """Union sub-cases: W over (state, raw function), b the
+        eigenvalues of the active Fock part, D = b + Delta (state N's
+        denominators are D - <N~|F|N~>).  With the H class in blocks its
+        basis is the single-state one (``_HBlock``, b of F - F_00 on
+        state 0's functions)."""
+        ec, ea, ev = self._eps
+        n = self.mc.ncas
+        nc, nv = len(ec), len(ev)
+        m = self._nstates
+        st = self._pairs.strings
+        self._unat = None
+        if lindep is None:
+            lindep = self._lindep()
+        hblocks = self._h_ranges is not None
+        subs = C._Subs()
+        hbasis = {}
+        for cls in C.CLASSES:
+            hcls = cls == 'H' and hblocks
+            mm = 1 if hcls else m
+            blocks = {}
+            for a in range(mm):
+                for b in range(a, mm):
+                    data = C._model_data(cls, n, {k: v[a, b] for k, v
+                                                  in st.items()},
+                                         f_act=np.diag(ea))
+                    blocks[a, b] = C._model_blocks(
+                        cls, data, C._fock_terms,
+                        self.e0_act[0] if hcls else 0.)
+            model = self._subcase_list(cls, n, *C._MODEL[cls])
+            real = model if hcls else self._subcase_list(cls, n, nc, nv)
+            for sm, sr in zip(model, real):
+                sr = copy.copy(sr)
+                if sr.next == 0:
+                    continue
+                rows = [(P, idx[:, 0]) for P, idx, _, _ in sm.groups]
+                tr, _ = self._raw_transform(sr, n)
+                k = tr.shape[0]
+                ss = np.zeros((mm * k, mm * k))
+                aa = np.zeros((mm * k, mm * k))
+                for (a, b), (S, A) in blocks.items():
+                    for big, mat in ((ss, S), (aa, A)):
+                        blk = tr @ np.block([[mat[P, Q][np.ix_(ip, iq)]
+                                              for Q, iq in rows]
+                                             for P, ip in rows]) @ tr.T
+                        big[a * k:(a + 1) * k, b * k:(b + 1) * k] = blk
+                        big[b * k:(b + 1) * k, a * k:(a + 1) * k] = blk.T
+                x = C.orthonormal_basis(ss, *lindep)
+                at = x.T @ aa @ x
+                w, u = np.linalg.eigh(.5 * (at + at.T))
+                if hcls:
+                    hbasis[sr.name] = (tr.T @ x @ u, w)
+                    continue
+                sr.W = cp.asarray(np.kron(np.eye(m), tr).T @ x @ u)
+                sr.b = w
+                sr.rank = len(w)
+                sr.D = cp.asarray(w)[:, None] + sr.delta(ec, ev)[None, :]
+                subs.append(sr)
+        if hblocks:
+            subs.h = C._HBlock(hbasis, ec, ev)
+        return subs
+
+    def _sigma_coupling(self, subs, x):
+        """W^T <E_P M~| f |E_Q L~> W x[N] over the inter-class blocks
+        (and - C_RH D_H^-1 C_HR x with H in blocks), all N at once."""
+        dims = self._data.dims
+        m = self._nstates
+        hb = subs.h
+        raws = self._raw_zero_ms(skip_h=hb is not None)
+        for s, c in zip(subs, x):
+            self._uscatter(raws, s, cp.matmul(s.W, c))
+        sigs = {P: cp.zeros_like(v) for P, v in raws.items()}
+        for X in C.CLASSES:
+            for Y in C.CLASSES:
+                if X == Y:
+                    continue
+                for P in C.PATTERNS[X]:
+                    if P not in sigs or sigs[P].size == 0:
+                        continue
+                    for Q in C.PATTERNS[Y]:
+                        if Q not in raws or raws[Q].size == 0:
+                            continue
+                        terms = C._fock_terms(P, Q)
+                        if not terms:
+                            continue
+                        M.contract_terms(
+                            terms, [_SN, _SA] + C._free(P, 'b'), self._pairs,
+                            inputs=[([_SN, _SB] + C._free(Q, 'k'), raws[Q]
+                                     .reshape((m, m) + C._shape(Q, dims)))],
+                            result=sigs[P].reshape((m, m) +
+                                                   C._shape(P, dims)),
+                            pair=(_SA, _SB))
+        if hb is not None:
+            for a0, a1, masks, _, cr, _, D in self._h_sweep_ms(
+                    hb, raws=raws, rhs=False):
+                u = [-c / d for c, d in zip(cr, self._h_den(D))]
+                self._h_back_ms(hb, u, a0, a1, masks, sigs)
+        return [cp.matmul(s.W.T, self._ugather(sigs, s)) for s in subs]
+
+    def _pcg_ms(self, subs, vt, den, x, log):
+        """``_pcg`` for every state at once (own step lengths each)."""
+        def apply(c):
+            out = self._sigma_coupling(subs, c)
+            return [o + d * ci for o, d, ci in zip(out, den, c)]
+
+        def col(v):
+            return cp.asarray(v)[:, None, None]
+        ax = apply(x)
+        r = [-v - a for v, a in zip(vt, ax)]
+        z = [ri / d for ri, d in zip(r, den)]
+        p = [zi.copy() for zi in z]
+        rz = cp.asnumpy(self._dot(r, z))
+        bnorm = np.sqrt(cp.asnumpy(self._dot(vt, vt)))
+        for it in range(self.max_cycle):
+            rn = np.sqrt(cp.asnumpy(self._dot(r, r)))
+            log.debug('  PCG %3d  |r| = %s', it, rn)
+            if np.all(rn < self.conv_tol * np.maximum(bnorm, 1e-30)):
+                break
+            ap = apply(p)
+            pap = cp.asnumpy(self._dot(p, ap))
+            alpha = col(np.where(pap > 0, rz / np.where(pap > 0, pap, 1),
+                                 0.))
+            x = [xi + alpha * pi for xi, pi in zip(x, p)]
+            r = [ri - alpha * a for ri, a in zip(r, ap)]
+            z = [ri / d for ri, d in zip(r, den)]
+            rz_new = cp.asnumpy(self._dot(r, z))
+            beta = col(np.where(rz > 0, rz_new / np.where(rz > 0, rz, 1),
+                                0.))
+            p = [zi + beta * pi for zi, pi in zip(z, p)]
+            rz = rz_new
+        else:
+            log.warn('MS-MR CASPT2 PCG not converged: |r| = %s', rn)
+        self.cycles = it
+        log.info('MS-MR CASPT2 PCG converged in %d iterations', it)
+        return x
+
+    # ------------------------------------------------ the H class by blocks
+    def _h_sweep_ms(self, hb, raws=None, rhs=True):
+        """Per block of first virtuals: (a0, a1, masks, cv, cr, va, D):
+        coordinates [N, M, ...] of <E_H M~|H|N~> (None unless ``rhs``)
+        and of sum_L <E_H M~|f|E_Q L~> raws[Q][N, L] (None without
+        ``raws``), va[M, K, ...] = <E_H M~|H|K~> (= cv swapped), and the
+        denominators [D0, D1] [N, M, ...] (b + Delta + F_MM - F_NN)."""
+        pd = self._pairs
+        dims = self._data.dims
+        nc, nv = dims['c'], dims['v']
+        m = self._nstates
+        fb = C._free('H', 'b')
+        off = cp.asarray(self.e0_act[None, :] - self.e0_act[:, None])
+        off = off.reshape(m, m, 1, 1, 1, 1)
+        for a0, a1 in self._h_ranges:
+            sl = {fb[0]: slice(a0, a1)}
+            masks = hb.masks(a0, a1)
+            va = cv = None
+            if rhs:
+                va = hb.coords(M.contract_terms(
+                    C._rhs_terms('H'), [_SA, _SB] + fb, pd, restrict=sl,
+                    pair=(_SA, _SB)), masks)
+                cv = [c.swapaxes(0, 1) for c in va]
+            cr = None
+            if raws is not None:
+                r = cp.zeros((m, m, a1 - a0, nc, nv, nc))
+                for Q in C._h_partners():
+                    if raws[Q].size:
+                        M.contract_terms(
+                            C._fock_terms('H', Q), [_SN, _SA] + fb, pd,
+                            inputs=[([_SN, _SB] + C._free(Q, 'k'), raws[Q]
+                                     .reshape((m, m) + C._shape(Q, dims)))],
+                            result=r, restrict=sl, pair=(_SA, _SB))
+                cr = hb.coords(r, masks)
+                del r
+            D = [cp.where(p, d + off, 1.) for p, d in
+                 zip(hb.present(masks), hb.energies(a0, a1, masks))]
+            yield a0, a1, masks, cv, cr, va, D
+
+    def _h_energy_ms(self, cv, u, D):
+        """``_h_energy`` per state N (axis 0)."""
+        ax = tuple(range(1, cv[0].ndim))
+        e = sum(cp.sum(c * x, axis=ax) for c, x in zip(cv, u))
+        uu = sum(cp.sum(x * x, axis=ax) for x in u)
+        e = e - self.shift * uu
+        if self.imag_shift:
+            e -= self.imag_shift ** 2 * sum(
+                cp.sum(x * x / (d + self.shift), axis=ax)
+                for x, d in zip(u, D))
+        return cp.asnumpy(e), cp.asnumpy(uu)
+
+    def _h_back_ms(self, hb, u, a0, a1, masks, sigs):
+        """sigs[Q][N, L] += sum_M <E_Q L~| f |E_H M~> W u[N, M] for the H
+        block a0 <= a < a1."""
+        dims = self._data.dims
+        m = self._nstates
+        y = hb.raw(u, masks)
+        fk = C._free('H', 'k')
+        for Q in C._h_partners():
+            if sigs[Q].size:
+                M.contract_terms(C._fock_terms(Q, 'H'),
+                                 [_SN, _SB] + C._free(Q, 'b'), self._pairs,
+                                 inputs=[([_SN, _SA] + fk, y)],
+                                 result=sigs[Q].reshape(
+                                     (m, m) + C._shape(Q, dims)),
+                                 restrict={fk[0]: slice(a0, a1)},
+                                 pair=(_SB, _SA))
 
 
 class QDNEVPT2(_MultiState):
