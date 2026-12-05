@@ -466,15 +466,154 @@ SC 部分与 `nevpt2_gpu` 差 2.0e-8，几乎全在 C 类（PySCF 的 Sr(−1)�
   * CASSCF 于是落到不同的解（−38.9515 / −38.9413 Eh），或者 100 次宏迭代不收敛。
   * 要修得在零权重的轨道里定一个确定的选法（例如按轨道能量），这是 ISC 那边的设计决定。
 
-### 8.7 还没做
+### 8.7 第二轮：原 §8.7 的剩余项 `[V]`
 
-* **R5 剩下的**
-  * 与 ORCA CPU 的计时对比（二茂铁、Mn(CO)₅Br、Fe 卟啉）。
-  * CAS(14,14) 的时间几乎全在活性串上（CASPT2 72 s，Dyall 148 s）。可以利用串的对称性，
-    或者减少 V 族的个数。
-  * G 类（n·o·v²）仍然整块存；DF 的 L_vv 整块存。
-  * 存储模式下 H 的真实子情形下标数组构造较慢（萘 1.5 s）。
-* RMS/XDW-CASPT2（Battaglia–Lindh 2020）、XMS 的 MS-MR 收缩（BAGEL/Molpro）没做。
-* `isc` 的高水平 MECP（`refine_mecp`）走同一个单点函数，所以 `'caspt2'` 也能用，但只在
-  `'command'`（MP2）上测过。MS-CASPT2 / QD-NEVPT2 没接进流程：MECP 上的两个态自旋不同，
-  各自用单态理论就够。
+**XDW-CASPT2 / RMS-CASPT2**（Battaglia–Lindh 2020，`MSCASPT2(mc, xms=True, zeta=...)`）。
+
+* 先做 XMS 旋转，再在旋转后的态上做 MS-CASPT2。每个态的 Fock 用动态加权密度
+  D_K = Σ_L w_KL D̃_L，其中 w_KL = exp(−ζ d_KL²) / Σ_M exp(−ζ d_KM²)，d_KL = ⟨K̃|H|K̃⟩ − ⟨L̃|H|L̃⟩。
+* ζ → 0 是 XMS-CASPT2。`zeta=np.inf` 是 RMS-CASPT2：每个旋转态用自己的密度，只有严格简并的态才平分权重。
+* ζ 的单位是 Eh⁻²，Battaglia–Lindh 推荐 50。
+
+**XMS-CASPT2 的 MS-MR 收缩**（Shiozaki 2011 式 6–10，BAGEL 的默认，`MSCASPT2(mc, xms=True, msmr=True)`）。
+
+* 一阶空间是所有旋转参考态的 FIC 函数 E_P|M̃⟩ 的并集，H0 = Σ_N |Ñ⟩f_NN⟨Ñ| + QfQ，f 是态平均 Fock。
+  态 N 的方程是 ⟨E_P L̃|f − E0_N|Ψ_N^(1)⟩ + ⟨E_P L̃|H|Ñ⟩ = 0，其中 E0_N = ⟨Ñ|f|Ñ⟩。
+* 有效哈密顿量是 H_eff[M,N] = ⟨M̃|H|Ñ⟩ + (⟨M̃|H|Ψ_N^(1)⟩ + ⟨Ψ_M^(1)|H|Ñ⟩)/2 − δ_MN·shift·⟨Ψ_N^(1)|Ψ_N^(1)⟩。
+* 所有态共用态平均 Fock 的 canonical 轨道，所以活性 Fock Σ ε_w E_ww 在行列式上对每个态都是对角的。
+  每个子情形的并集（函数个数是单态的 m 倍）只对角化一次；各态只差分母里的 E0_N。
+* 并集内的 S 和 ⟨E_P M̃|f|E_Q L̃⟩ 就是单态公式，只是把串换成跃迁串。
+  * `_half_transition_strings(bra, ket)` 给出 E、EE、EF、EEF、EFE、EEE、EEFE、F 和重叠。
+  * 反过来的那一半用转置得到：FE = (EF^{LM})ᵀ，FEE、EFEE 同理。
+  * `transition_active_strings` 把它们拼成带前导 (m, m) 态指标的整套。
+* `contract_terms(pair=(bra, ket))` 给每个串加上前导态指标，右端项和类间 σ 都对所有态对一次收缩完。
+* 所有态在一次 PCG 里一起解，每个态有自己的 α、β。
+* H 类在态之间块对角（S = δ，F = F_MM δ），所以照样分块消元。态对 (N, M) 的分母多一个偏移 E0_M − E0_N。
+* 只做了 XMS（不带 ζ）。IPEA 移动会报 `NotImplementedError`，因为 IPEA 依赖各态的密度。
+
+验证（`tests/test_mrpt2_multistate.py`，0 失败）：
+
+| 对照 | 结果 |
+|---|---|
+| 暴力参考，CH₄ 三根 CASCI(4,4)：XDW 按定义逐态求解；MS-MR 每类取并集、正交化后在全空间求解 | XDW 9.3e-12（非对角权重 0.02–0.49），RMS 3.1e-12；MS-MR 9.2e-14，实移动 0.2 时 1.2e-13，CASPT2-D 1.4e-14 |
+| MS-MR 与 SS-SR XMS 的差 | 4.6e-5 Eh，确认两种收缩确实不同 |
+| H 类分块 vs 存储：MS-MR 加虚移动 0.1，扭曲甲醛三根 CASCI(4,4) | H_eff 7.1e-14（耦合 4.2e-5 Eh） |
+
+**活性串提速**（`caspt2_gpu._string_engine`）。
+
+* **转置对称。** R_T[kl,s,r,pq] = R_T[pq,r,s,kl]。由 [F, E_rs] = (ε_r − ε_s)E_rs 可得
+  R_D[kl,s,r,pq] = R_D[pq,r,s,kl] + (ε_r − ε_s) R_T[pq,r,s,kl]。
+  所以只算 r ≤ s，另一半由 `_transpose_fill` 填上。CASPT2 串和同一个态的半跃迁串都用这个对称。
+* **一次 GEMM。** 各 V 族叠成一个 (n_fam·kk, N_det) 矩阵，⟨T_pq|E_rs|·⟩ 对所有族一次 GEMM 算完。
+  V 直接写进这个矩阵（`_t_block(out=)`、`_apply_h(out=)`）。
+* **块大小。** 串最多用空闲显存的 75%（`STRING_MEMORY`），各块大小相等。
+* Dyall 串的 Y、Z 族没有这种对称，只拿到合并 GEMM 的好处。
+* 验证：与旧引擎比，随机 CI、CAS(8,8)、一块和强制多块，差 ≤ 1.4e-14。
+  `tests/test_caspt2_gpu.py` 新增 CAS(6,6) 上与稠密 E_pq 矩阵的直接对照：单态串 1.3e-15，跃迁串 1.8e-15。
+
+CAS(14,14) 随机 CI（N_det = 1.2e7，A100-80GB，CuPy 内存池）：
+
+| | §8.5 | 现在 |
+|---|---|---|
+| CASPT2 串 | 75 s，峰值 44 GB | 29 s，峰值 47 GB |
+| Dyall 串 | 147 s，峰值 50 GB | 113 s，峰值 62 GB |
+
+p-benzyne CAS(14,14)/def2-SVP 端到端，设置同 §8.5。能量逐位不变：CASPT2 E2 −0.7518489917；
+FIC-NEVPT2 −0.7250400699，SC −0.7214423132。
+
+| | §8.5 | 现在 |
+|---|---|---|
+| FIC-CASPT2 | 93 s（串 72 s），45 GB | 49 s（串 29 s），52 GB |
+| FIC+SC-NEVPT2 | 173 s（串 148 s），50 GB | 139 s（串 114 s），62 GB |
+
+峰值显存变高，是因为块变大了。块大小按空闲显存定，所以 40 GB 卡上会自动切成更多块。
+
+**子情形下标在 GPU 上构造**（`_subcases(..., xp=cp)`）。按萘 CAS(10,10)/cc-pVTZ 的尺寸（nc 29，nv 373）：
+
+* H 类从 0.91 s 降到 0.25 s，G 类从 0.45 s 降到 0.16 s。
+* 下标数组与原来逐个相同。
+* MS-MR 的并集子情形也用这套。
+
+**订正：L_vv 从来没有构造过。** 用钩子记录 `_DFERI` 的调用：CASPT2 和 FIC-NEVPT2 只取
+L_aa、L_ac、L_ca、L_cc、L_va、L_vc。外部类的 (ai|bj) 型积分都用 L_va、L_vc 现算。
+最大的块是 L_vc（nv·nc·naux）。原 §8.7 那句是错的。
+
+**G 类没有分块，仍然整块存。**
+
+* H 能从方程里消掉，是因为 H 在自己的子情形基里是对角的，而且只和别的类耦合。
+* H 和 G 通过芯–活性 Fock f_ti 耦合。H 的第一个虚指标 a 的那一块，要用到 G 里 a 出现在任一位置的元素（a↔b 交换）。
+* 要把 G 也消掉，G+H 联合块就不再对角，得做内层迭代，并不比现在省。
+* G 的大小是 H 的 n/o 倍（n 活性，o 芯）。萘 CAS(10,10)/cc-pVTZ 上一个 G 向量（±合计）是 0.32 GB。
+  到 100 个芯轨道、1000 个虚轨道、CAS(14,14) 时是 11 GB，PCG 要存约 5 个这样的向量。
+* 再往大走，要把 PCG 向量的 G 部分放到主存（pinned），逐块搬上 GPU。
+
+**ISC 的 `refine_mecp` 配 `refine='caspt2'`**（`tests/test_isc_workflow.py`，GPU 才跑）。
+
+* 用平移后的 HF 面找 CASSCF(2,2) + FIC-CASPT2 的交叉点，体系是 CH₂ 的单重态/三重态。
+* 结果：3 个点，CASPT2 能隙从 4574 cm⁻¹ 收敛到 6.8 cm⁻¹，终点离 HF MECP 0.203 bohr。
+* 在终点上用 `caspt2_gpu` 手算两个态（三重态 ROHF 轨道上做 CASSCF(2,2)，单重态加 S² 约束），
+  能量与流程给出的相差 6.1e-10 Eh，能隙同为 6.8 cm⁻¹。
+* 没有 CASPT2 梯度，所以真正的 CASPT2 MECP 无法对照。
+
+**DF 的 Fock 一律走 `GPUDF`。**
+
+* 参考是 PySCF CPU 的 DF CASCI 时，原来调用它自己的 get_jk，也就是主机上的 DF J/K。Fe 卟啉 FIC-NEVPT2 的 10.8 s 里有 7.4 s 花在这里。
+* 现在 3.3 s，E2 不变。同一个 `GPUDF` 也给右端项积分用。
+* `casscf_gpu` 的参考本来就在 GPU 上，不受影响。
+
+**与 ORCA CPU 的计时对照。**
+
+设置：
+
+* ORCA 6.1.1 跑在一个 Perlmutter CPU 节点上（2× EPYC 7763，128 核），`%pal nprocs` 取 128 或 32，`NoFrozenCore`，其余用 ORCA 默认值。
+  * NoRI 是精确积分。
+  * RI 是 CASSCF 用 RIJCOSX + def2/J，PT2 用 `TrafoStep RI`（def2-SVP/C）。
+* 我们用同一组 ORCA CASSCF 轨道（`orca_2json` 导出），在一张 A100-80GB 上跑。
+  * 导入后的 CASCI 能量与 ORCA 差 ≤ 3e-7。
+  * DF 用 def2-universal-jkfit。
+* 计时口径：
+  * 我们的是第二次调用 `kernel()` 的墙钟时间，不含 JIT 编译。FIC-NEVPT2 一列是 FIC 和 SC 一起算的时间。
+  * ORCA 的是输出里的 “CASPT2 time” / “NEVPT2 time”，不含 CASSCF。
+* ORCA 的 PT2 在 CASSCF 不收敛时直接报错。为了让所有体系都能跑下去，CASSCF 判据放宽到 ETol 1e-5、GTol 3e-3。
+* ORCA 的输入和输出在 `$PSCRATCH/mrpt2_timing/<体系>/`。
+
+| 体系 | 基函数 | CAS | ORCA CASPT2：NoRI 128 核 / 32 核；RI 128 核 | 我们 CASPT2 | ORCA FIC-NEVPT2：NoRI / RI，128 核 | 我们 FIC+SC-NEVPT2 |
+|---|---|---|---|---|---|---|
+| p-benzyne | 104 | (10,10) | 300 s / 45 s；295 s | DF 1.6 s，精确 3.5 s | 21.9 s / 9.7 s | DF 1.5 s，精确 3.3 s |
+| 二茂铁 | 221 | (10,10) | 736 s / 166 s；797 s | DF 3.3 s | 70.1 s / 13.1 s | DF 1.7 s |
+| Mn(CO)₅Br | 203 | (6,6) | 514 s / 101 s；428 s | DF 2.2 s | 52.8 s / 7.4 s | DF 0.8 s |
+| p-benzyne | 104 | (12,12) | — / 98 s；— | DF 4.2 s，精确 6.0 s | 66.9 s / 52.9 s | DF 6.8 s，精确 8.7 s |
+| Fe 卟啉（五重态） | 427 | (6,5) | 2510 s / 789 s；2392 s（三次都是 50 次迭代未收敛） | DF 106 s | 242 s / 19.5 s | DF 3.3 s |
+
+结论：
+
+* **ORCA 的 CASPT2 在 128 核上反而慢。** 四个体系用 32 核都比 128 核快 3.2–6.7 倍，下面的加速比都按 ORCA 最快的那次算。
+* **CASPT2 快 23–50 倍，Fe 卟啉只快 7 倍。** p-benzyne CAS(10,10) 28 倍（精确积分 13 倍），CAS(12,12) 23 倍（精确 16 倍），二茂铁 50 倍，Mn(CO)₅Br 46 倍。
+  * Fe 卟啉：ORCA 迭代 50 次都没收敛就停了，残差 3e-4（NoRI）和 2e-3（RI）。
+  * 我们的 PCG 收敛到相对 1e-9，用了 74 次迭代（106 s），对 ORCA 32 核是 7.4 倍。
+  * `conv_tol=1e-6` 时 36 次迭代、约 55 s，是 14 倍（见 §8.8）。
+* **FIC-NEVPT2 快 6–9 倍**（对 ORCA RI 128 核）。ORCA 的 FIC-NEVPT2 不用迭代，RI 版本身就很快。我们这一列还多算了 SC。
+* **能量。**
+  * 我们 DF 与 ORCA NoRI 差 2.8–3.4e-4（二茂铁、Mn；Fe 卟啉的 FIC-NEVPT2 和 CASPT2 都是 3.2e-4）。
+  * ORCA RI 与 NoRI 的差：FIC-NEVPT2 是 6e-4–1.3e-3，CASPT2 是 8e-3（二茂铁）和 1.3e-2（Mn）。不过 ORCA 的 RI 跑法会用 RIJCOSX 重新优化 CASSCF，E0 也变了 2–9e-4。
+  * p-benzyne CAS(10,10) 上我们 DF 与精确积分差 1.8e-5（CASPT2）、2.5e-5（NEVPT2）。
+* **ORCA 在没收敛的 CASSCF 上和我们差得多。** 在上面的 GTol 3e-3 轨道上比精确积分：p-benzyne CAS(10,10) 的 CASPT2 差 1.0e-5，FIC-NEVPT2 差 4.2e-5；CAS(12,12) 分别差 5.1e-6 和 9.0e-6。
+  * 把 D3TPre/D4TPre 设成 0 只改变 ORCA 1e-7。
+  * 把 CASSCF 收紧到 GTol 1e-7、D3TPre = D4TPre = 0 后，CASPT2 差 7.8e-8，FIC-NEVPT2 差 2.6e-7，E0 差 3.1e-8。剩下的差别在 json 导出轨道的精度（正交性 6e-8）上。
+  * 我们的公式不假定 Brillouin 条件，CASCI 参考的暴力对照一致到 1e-12。所以 ORCA 的 PT2 大概用到了 CASSCF 收敛的条件 `[?]`。
+* Mn(CO)₅Br 原来用 CAS(8,8)，ORCA 的 CASSCF 在两个活性空间之间来回振荡（±7 mEh）。
+  * 原因：MP2 自然轨道里，三个 t2g 轨道（占据 1.874–1.888）和三个配对轨道（0.125–0.136）两边都有明显的间隙，但第 4 对（1.931 / 0.059）和旁边的轨道（1.936 / 0.058）几乎简并。
+  * 改用这 6 个轨道做 CAS(6,6)，从 MP2 自然轨道出发 138 s 就收敛了。
+
+### 8.8 还没做
+
+* G 类整块存（见 §8.7）。
+* MS-MR 不支持 IPEA 移动和 XDW 权重。
+* MS-CASPT2 / QD-NEVPT2 没接进 `isc` 流程：MECP 上的两个态自旋不同，各自用单态理论就够。
+* CAS(14,14) 剩下的大头是 Dyall 串（113 s）：Y、Z 族没有转置对称。
+* **PCG 的收敛判据偏紧。** 默认 `conv_tol` 是相对 |v| 的 1e-9。Fe 卟啉（见上表）要 74 次迭代，每次约 1.3 s，
+  其中 H 类分 6 块。
+  * 改成 1e-6 后只要 36 次，solve 从 103 s 降到 53 s，E2 只变 4.4e-8 Eh。
+  * ORCA 在同一体系上也收敛得很慢：RI 版 50 次迭代后残差还在 2e-3，没收敛。
+  * 报出的 E2 = v·x 对残差是线性的。换成 Hylleraas 泛函后误差变成二次的，可以放宽判据而不丢精度。
+    但 MS/XMS 的非对角元仍是线性的。

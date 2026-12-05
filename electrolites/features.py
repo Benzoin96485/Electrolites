@@ -223,7 +223,8 @@ register('fic_nevpt2', 'fic_nevpt2_gpu',
          doc='[R1] FIC- (= PC-) and SC-NEVPT2 on the FIC engine '
              '(fic_nevpt2_gpu.FICNEVPT2), ORCA-validated')
 register('mrpt2_multistate', 'mrpt2_multistate',
-         doc='[R4] MS-/XMS-CASPT2 and QD-NEVPT2 (SC or FIC) '
+         doc='[R4] MS-/XMS-/XDW-/RMS-CASPT2, XMS-CASPT2 with the MS-MR '
+             'contraction, and QD-NEVPT2 (SC or FIC) '
              '(mrpt2_multistate.MSCASPT2, QDNEVPT2)')
 register('rpa', 'rpa_gpu',
          doc='[P8] direct RPA correlation energy on the GPU (rpa_gpu.RPA)')
