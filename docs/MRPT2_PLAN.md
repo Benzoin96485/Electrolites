@@ -1,619 +1,705 @@
-# CASPT2 与 NEVPT2：现状与实现计划
+# CASPT2 and NEVPT2: status and implementation plan
 
-2026-12-04 初稿，基于 `main` 123e348。标记沿用 KT §0：`[V]` 表示读源码或运行确认过；
-`[?]` 表示凭记忆或推断，**写代码前要按 §7 的文献核对**。
+First draft 2026-12-04, based on `main` 123e348. Markers follow KT §0: `[V]` means confirmed by reading source or by running;
+`[?]` means from memory or inference, **to be checked against the §7 literature before writing code**.
 
-参考程序：ORCA 6.1.1（`/global/common/software/m4787/orca_6_1_1_linux_x86-64_shared_openmpi418_avx2`），
-PySCF 2.13.0 / GPU4PySCF 1.8.1（`barw-dev`）。
-
----
-
-## 0. 结论
-
-1. **NEVPT2 已经有了，但只有一种。** `electrolites/nevpt2_gpu.py`（M7）是**单态 SC-NEVPT2**：
-   3-RDM 和 4-RDM×ERI 收缩在 GPU 上（从不显式构造 4-RDM），8 个微扰子空间也在 GPU 上，
-   比 CPU PySCF 快 15–24 倍；CAS(14,14) 用 209 s，是一张 80 GB 卡的上限 `[V]`。
-   没有的部分：PC/FIC-NEVPT2、QD-NEVPT2、CAS(16,16) 及以上。
-2. **CASPT2 完全没有。** 仓库里找不到，PySCF 2.13 和 GPU4PySCF 里也没有 `[V]`。
-   我们手上的 TeraChem 构建也没有 CASPT2（`lib/` 里查不到相关字符串）`[V]`。
-3. **订正 FEATURE_TARGETS 里的一句话。** §15（Phase 4 的局限一节）写的是“QD-NEVPT2 … 走 PySCF 的代码”，但 PySCF 2.13 的
-   `mrpt/` 里只有 `nevpt2.py` 和 `dfnevpt2.py`，**根本没有 QD-NEVPT2**：只能对每个根分别做
-   SC-NEVPT2 `[V]`。
-4. **最关键的设计判断：两种方法共用一套 FIC 引擎。**
-   * FIC-CASPT2 和 FIC/PC-NEVPT2 的一阶空间都是 8 类（算上 ± 是 13 个 case）内收缩激发
-     Ê_P|0⟩，度量矩阵 S 也**完全相同**。两者只有零阶哈密顿量 H0 不同：CASPT2 用广义
-     Fock 算符，NEVPT2 用 Dyall 哈密顿量。所以 S 矩阵、去线性相关、右端项和外部类积分只需
-     写一次。
-   * CASPT2 最贵的中间量是 Fock 收缩的 4-RDM（Molcas 叫 F3）：
-     F3 ~ ⟨E_tu E_vx F̂ E_yz⟩ = ⟨E_ut T_xv | F̂ T_yz⟩，其中 T_pq = E_pq|c⟩。
-     这和 `make_dm123_f3` 里 f3ca/f3ac 的结构 ⟨E_32 T_10 | V_45⟩ 一模一样，只是把 V 换成
-     F̂T `[?]`。现有 GPU 内核直接复用。CASPT2 只要两组 V（T 和 F̂T），NEVPT2 要三组，所以
-     CAS(14,14) 能装下，时间也应该不超过 NEVPT2。
-   * FIC-NEVPT2 中最难的两类（V(−1)_a 和 V(+1)_i，即 CASPT2 的 C 和 A）要用的 n³×n³
-     Dyall 矩阵，就是 PySCF `make_a16`/`make_a22` 算出来的那两个 6 指标张量 `[?]`。
-     SC 变体是把它们和积分向量收缩，FIC 变体则对它们做广义本征分解。这两个张量
-     `nevpt2_gpu` 已经在 GPU 上算好了。
-5. **验证有可靠的参考。**
-   * ORCA 6.1.1 能做的：FIC-CASPT2（实/虚能级移动、IPEA 移动）、按类给出的 CASPT2-D
-     能量、MS-CASPT2、XMS-CASPT2，以及 SC/FIC/QD-NEVPT2（MS 和 QD-FIC 只有 NoRI）`[V]`。
-     在 H₂O/def2-SVP CAS(4,4) 上试跑过，1 s 出结果，打印了 8 类各自的 CASPT2-D 贡献 `[V]`。
-   * 另外为微小体系写一个**行列式空间的暴力参考**（§5.1），不依赖任何公式推导。
-6. **推荐顺序：** R0 基础 → R1 FIC-NEVPT2 → R2 CASPT2-D → R3 完整 CASPT2 → R4 多态
-   → R5 大体系和大 CAS → R6 接入。FIC-NEVPT2 的 H0 在各类之间是块对角的，不用迭代求解，
-   所以先用它把共享的 S、右端项、外部积分验证掉；CASPT2 在此基础上再加 Fock B 矩阵、
-   类间耦合和 PCG 求解。
+Reference programs: ORCA 6.1.1 (`/global/common/software/m4787/orca_6_1_1_linux_x86-64_shared_openmpi418_avx2`),
+PySCF 2.13.0 / GPU4PySCF 1.8.1 (`barw-dev`).
 
 ---
 
-## 1. 现状 `[V]`
+## 0. Conclusions
 
-| 组件 | 文件 | 状态 |
+1. **NEVPT2 already exists, but only one variant.** `electrolites/nevpt2_gpu.py` (M7) is **single-state SC-NEVPT2**:
+   the 3-RDM and the 4-RDM×ERI contraction run on the GPU (the 4-RDM is never built explicitly), and so do the 8 perturber subspaces;
+   it is 15–24× faster than CPU PySCF. CAS(14,14) takes 209 s and is the limit of one 80 GB card `[V]`.
+   Missing: PC/FIC-NEVPT2, QD-NEVPT2, CAS(16,16) and larger.
+2. **CASPT2 does not exist at all.** It is not in the repository, and not in PySCF 2.13 or GPU4PySCF either `[V]`.
+   The TeraChem build we have has no CASPT2 either (no related strings in `lib/`) `[V]`.
+3. **Correction to one sentence in FEATURE_TARGETS.** §15 (the Phase 4 limitations section) says "QD-NEVPT2 … goes through PySCF code", but PySCF 2.13's
+   `mrpt/` contains only `nevpt2.py` and `dfnevpt2.py` and **has no QD-NEVPT2 at all**: one can only run
+   SC-NEVPT2 separately for each root `[V]`.
+4. **The key design decision: both methods share one FIC engine.**
+   * The first-order spaces of FIC-CASPT2 and FIC/PC-NEVPT2 are both the 8 classes (13 cases counting ±) of internally contracted excitations
+     Ê_P|0⟩, and the metric S is **exactly the same**. The two differ only in the zeroth-order Hamiltonian H0: CASPT2 uses the generalized
+     Fock operator, NEVPT2 uses the Dyall Hamiltonian. So the S matrix, linear-dependency removal, right-hand side and external-class integrals need to be
+     written only once.
+   * The most expensive intermediate in CASPT2 is the Fock-contracted 4-RDM (Molcas calls it F3):
+     F3 ~ ⟨E_tu E_vx F̂ E_yz⟩ = ⟨E_ut T_xv | F̂ T_yz⟩, where T_pq = E_pq|c⟩.
+     This has exactly the same structure as f3ca/f3ac in `make_dm123_f3`, ⟨E_32 T_10 | V_45⟩, except that V is replaced by
+     F̂T `[?]`. The existing GPU kernels are reused directly. CASPT2 needs only two sets of V (T and F̂T), NEVPT2 needs three, so
+     CAS(14,14) fits, and the time should be no more than for NEVPT2.
+   * The two hardest classes in FIC-NEVPT2 (V(−1)_a and V(+1)_i, i.e. CASPT2's C and A) need the n³×n³
+     Dyall matrices, which are the two 6-index tensors computed by PySCF `make_a16`/`make_a22` `[?]`.
+     The SC variant contracts them with integral vectors; the FIC variant does a generalized eigendecomposition of them. These two tensors
+     are already computed on the GPU in `nevpt2_gpu`.
+5. **There are reliable references for validation.**
+   * What ORCA 6.1.1 can do: FIC-CASPT2 (real/imaginary level shift, IPEA shift), per-class CASPT2-D
+     energies, MS-CASPT2, XMS-CASPT2, and SC/FIC/QD-NEVPT2 (MS and QD-FIC only with NoRI) `[V]`.
+     A trial run on H₂O/def2-SVP CAS(4,4) gave results in 1 s and printed the CASPT2-D contribution of each of the 8 classes `[V]`.
+   * In addition, write a **brute-force reference in determinant space** for tiny systems (§5.1). It does not depend on any formula derivation.
+6. **Recommended order:** R0 foundations → R1 FIC-NEVPT2 → R2 CASPT2-D → R3 full CASPT2 → R4 multistate
+   → R5 large systems and large CAS → R6 integration. The H0 of FIC-NEVPT2 is block-diagonal between classes and needs no iterative solve,
+   so use it first to validate the shared S, right-hand side and external integrals. CASPT2 then adds the Fock B matrix,
+   inter-class coupling and the PCG solver on top.
+
+---
+
+## 1. Current status `[V]`
+
+| Component | File | Status |
 |---|---|---|
-| GPU CASSCF/CASCI（DF 或精确积分，开壳层，SA） | `casscf_gpu.py`（`CASSCF`, `CASCI`, `GPUDF`） | 已有；`GPUDF.lmo(c1, c2)` 直接给出拟合因子 L[p,q,P]（已乘 V^-1/2） |
-| E_rs 作用于 CI 向量块（无原子操作）、⟨T\|E\|V⟩ GEMM | `nevpt2_gpu._Excitations`, `make_dm123_f3` | 已有，行列式（α/β 字符串）表示，na ≠ nb 也行 |
-| SC-NEVPT2（各子空间、DF 积分、Sijrs 用 (cv\|Q)） | `nevpt2_gpu.NEVPT` | 已有；和 PySCF 差 ≤ 1.5e-13 Eh，和 ORCA 差 3e-9（三重态）/1.4e-6（单重态） |
-| ISC 流程中的 NEVPT2 单点修正 | `isc/workflow.py`（`refine='nevpt2'`） | 已有 |
-| CASPT2、FIC-NEVPT2、QD-NEVPT2、MS/XMS | — | **没有** |
+| GPU CASSCF/CASCI (DF or exact integrals, open shell, SA) | `casscf_gpu.py` (`CASSCF`, `CASCI`, `GPUDF`) | Exists; `GPUDF.lmo(c1, c2)` directly gives the fitted factors L[p,q,P] (already multiplied by V^-1/2) |
+| E_rs acting on blocks of CI vectors (no atomics), ⟨T\|E\|V⟩ GEMM | `nevpt2_gpu._Excitations`, `make_dm123_f3` | Exists, determinant (α/β string) representation, na ≠ nb also works |
+| SC-NEVPT2 (all subspaces, DF integrals, Sijrs with (cv\|Q)) | `nevpt2_gpu.NEVPT` | Exists; differs from PySCF by ≤ 1.5e-13 Eh, from ORCA by 3e-9 (triplet)/1.4e-6 (singlet) |
+| NEVPT2 single-point correction in the ISC workflow | `isc/workflow.py` (`refine='nevpt2'`) | Exists |
+| CASPT2, FIC-NEVPT2, QD-NEVPT2, MS/XMS | — | **Missing** |
 
-ORCA 默认设置和我们不一致的地方，对照时必须改掉 `[V]`（来自 `orca_casscf` 的字符串和输出）：
+ORCA defaults that differ from ours and must be changed for comparisons `[V]` (from strings in `orca_casscf` and its output):
 
-* `D3TPre 1e-14`、`D4TPre 1e-12`：截断 CI 向量后再算 D3 和 D4 中间量（H₂O 试跑里
-  “CI space truncated: 19 -> 9 CFGs”）。要逐位比较，就设为 0。
-* `D4Step`：默认是“PS approximation (factorized)”。
-* `NThresh 1e-6`：去线性相关的阈值，Molcas 默认要小得多 `[?]`。
-  **订正（§8）**：ORCA 6.1.1 实际按**未缩放**度量矩阵的本征值 < 1e-6 删除，
-  `NThresh`、`CASPT2_thresh`、`DThresh` 都改变不了它 `[V]`。
-* 轨道：“canonical for each state”。
+* `D3TPre 1e-14`, `D4TPre 1e-12`: the CI vector is truncated before the D3 and D4 intermediates are computed (the H₂O trial run prints
+  "CI space truncated: 19 -> 9 CFGs"). For digit-by-digit comparison, set them to 0.
+* `D4Step`: the default is "PS approximation (factorized)".
+* `NThresh 1e-6`: the threshold for linear-dependency removal. The Molcas default is much smaller `[?]`.
+  **Correction (§8)**: ORCA 6.1.1 actually removes directions with eigenvalue < 1e-6 of the **unscaled** metric,
+  and none of `NThresh`, `CASPT2_thresh`, `DThresh` changes this `[V]`.
+* Orbitals: "canonical for each state".
 
-旧的 NEVPT2 对照里单重态差了 1.4e-6，很可能就是前两条造成的 `[?]`。
+The 1.4e-6 singlet difference in the old NEVPT2 comparison is most likely caused by the first two items `[?]`.
 
 ---
 
-## 2. 理论要点（实现时要用到的部分）
+## 2. Theory essentials (the parts needed for implementation)
 
-记号：i, j 是非活性（core）轨道，t, u, v, x, y, z 是活性轨道，a, b 是虚轨道；
-o、n、v 分别是三类轨道的数目。
+Notation: i, j are inactive (core) orbitals, t, u, v, x, y, z are active orbitals, a, b are virtual orbitals;
+o, n, v are the numbers of orbitals of these three kinds.
 
-### 2.1 一阶空间：13 个 case
+### 2.1 First-order space: 13 cases
 
-| case | 激发算符 | 振幅数 | S/B 块的维数 | 要用到的 RDM `[?]` | ORCA/NEVPT 名字 |
+| case | Excitation operator | Number of amplitudes | Dimension of the S/B block | RDMs needed `[?]` | ORCA/NEVPT name |
 |---|---|---|---|---|---|
-| A | E_ti E_uv | o·n³ | n³ × n³ | G1–G3，F1–F3 | ITUV / V(+1)_i |
-| B± | E_ti E_uj | ~o²n²/4 ×2 | ~n²/2 | G1–G2，F1–F2 | IJTU / V(+2)_ij |
-| C | E_at E_uv | v·n³ | n³ × n³ | G1–G3，F1–F3 | TUVA / V(−1)_a |
-| D | E_ai E_tu，E_ti E_au | 2·o·v·n² | 2n² × 2n² | G1–G2，F1–F2 | ITUA/ITAU / V(0)_ia |
-| E± | E_ti E_aj | ~o²vn/2 ×2 | n | G1，F1 | IJTA / V(+1)_ija |
-| F± | E_at E_bu | ~v²n²/4 ×2 | ~n²/2 | G1–G2，F1–F2 | TUAB / V(−2)_ab |
-| G± | E_ai E_bt | ~v²on/2 ×2 | n | G1，F1 | ITAB / V(−1)_iab |
+| A | E_ti E_uv | o·n³ | n³ × n³ | G1–G3, F1–F3 | ITUV / V(+1)_i |
+| B± | E_ti E_uj | ~o²n²/4 ×2 | ~n²/2 | G1–G2, F1–F2 | IJTU / V(+2)_ij |
+| C | E_at E_uv | v·n³ | n³ × n³ | G1–G3, F1–F3 | TUVA / V(−1)_a |
+| D | E_ai E_tu, E_ti E_au | 2·o·v·n² | 2n² × 2n² | G1–G2, F1–F2 | ITUA/ITAU / V(0)_ia |
+| E± | E_ti E_aj | ~o²vn/2 ×2 | n | G1, F1 | IJTA / V(+1)_ija |
+| F± | E_at E_bu | ~v²n²/4 ×2 | ~n²/2 | G1–G2, F1–F2 | TUAB / V(−2)_ab |
+| G± | E_ai E_bt | ~v²on/2 ×2 | n | G1, F1 | ITAB / V(−1)_iab |
 | H± | E_ai E_bj | ~o²v²/4 ×2 | 1 | — | IJAB / V(0)_ijab |
 
-* **右端项。** V|0⟩ 本身可以写成 Σ_Q W_Q Ê_Q|0⟩，所以 ⟨Φ_P|Ĥ|0⟩ = Σ_Q S_PQ W_Q，
-  其中 W 只是积分的线性组合 `[?]`。各类要的积分：(ti|uv)、(ti|uj)、(at|uv)、
-  (ai|tu) 和 (ti|au)、(ai|tj)、(at|bu)、(ai|bt)、(ai|bj)。都可以从 DF 张量 (pq|Q) 拼出来。
-* **CASPT2 的 H0。** H0 = Σ_P P F̂ P，F̂ 是自旋平均的广义 Fock 算符：
-  f = h + Σ_i(2J_i − K_i) + Σ_tu D_tu (J_tu − ½K_tu)。
-  * 每个 case 内部的块是 B_P = ⟨Φ_P|(F̂ − E0)|Φ_Q⟩。
-  * 不同 case 之间通过 f_ti、f_at、f_ai 耦合（约二十个耦合块，见 Andersson 1992 和 Molcas 的
-    SGM 例程）`[?]`。
-  * CASSCF 收敛时 f_ai = 0，但 **CASCI 参考（ISC 流程里常用）f_ai ≠ 0**，所以要按一般
-    情形实现。
-* **求解。** 先去线性相关：S 的特征值低于阈值的方向丢掉，把 B 变换到正交基里对角化，
-  这一步给出 CASPT2-D（只保留对角）。在这个基里，带类间耦合的完整方程
-  (H0 − E0)Ψ1 = −V|0⟩ 用 PCG 解，以对角部分作预条件。
-* **移动（shift）。**
-  * 实能级移动：分母加 ε，再对能量做 ε⟨Ψ1|Ψ1⟩ 校正（Roos–Andersson 1995）。
-  * 虚能级移动：D → D + ε²/D（Forsberg–Malmqvist 1997）。
-  * IPEA 移动：按活性轨道占据数修改 B 的对角元（Ghigo 2004），这个定义依赖活性空间
-    取什么轨道基 `[?]`。
-* **开壳层。** 参考态是自旋纯态，E_pq 不含自旋，一阶波函数自动自旋匹配。Fock 用自旋平均
-  形式（IPEA 移动就是为了缓解这种做法对开壳层的系统偏差）。现有引擎本来就支持 na ≠ nb。
+* **Right-hand side.** V|0⟩ itself can be written as Σ_Q W_Q Ê_Q|0⟩, so ⟨Φ_P|Ĥ|0⟩ = Σ_Q S_PQ W_Q,
+  where W is just a linear combination of integrals `[?]`. Integrals needed per class: (ti|uv), (ti|uj), (at|uv),
+  (ai|tu) and (ti|au), (ai|tj), (at|bu), (ai|bt), (ai|bj). All of them can be assembled from the DF tensor (pq|Q).
+* **CASPT2 H0.** H0 = Σ_P P F̂ P, where F̂ is the spin-averaged generalized Fock operator:
+  f = h + Σ_i(2J_i − K_i) + Σ_tu D_tu (J_tu − ½K_tu).
+  * The block within each case is B_P = ⟨Φ_P|(F̂ − E0)|Φ_Q⟩.
+  * Different cases couple through f_ti, f_at, f_ai (about twenty coupling blocks; see Andersson 1992 and the Molcas
+    SGM routines) `[?]`.
+  * At CASSCF convergence f_ai = 0, but **for a CASCI reference (common in the ISC workflow) f_ai ≠ 0**, so the general
+    case must be implemented.
+* **Solution.** First remove linear dependencies: drop the directions where the eigenvalues of S are below the threshold, transform B into the orthogonal basis and diagonalize it.
+  This step gives CASPT2-D (diagonal only). In this basis, the full equations with inter-class coupling,
+  (H0 − E0)Ψ1 = −V|0⟩, are solved with PCG, using the diagonal part as the preconditioner.
+* **Shifts.**
+  * Real level shift: add ε to the denominator, then apply an ε⟨Ψ1|Ψ1⟩ correction to the energy (Roos–Andersson 1995).
+  * Imaginary level shift: D → D + ε²/D (Forsberg–Malmqvist 1997).
+  * IPEA shift: modify the diagonal elements of B according to the active-orbital occupation numbers (Ghigo 2004). This definition depends on which orbital basis
+    is chosen for the active space `[?]`.
+* **Open shell.** The reference is a pure spin state and E_pq is spin-free, so the first-order wavefunction is automatically spin-adapted. The Fock uses the spin-averaged
+  form (the IPEA shift exists to mitigate the systematic bias this causes for open shells). The existing engine already supports na ≠ nb.
 
 ### 2.2 FIC-NEVPT2
 
-* S 矩阵与 CASPT2 相同。H0 是 Dyall 哈密顿量，它在各类之间块对角，所以每类只需解一次
-  广义本征问题，不用迭代。
-* A 和 C 两类的 K 矩阵要用到 4-RDM×ERI，也就是 f3ca/f3ac，已经有了；其余各类最多到 3-RDM。
-* PC-NEVPT2（Angeli 2002）和 ORCA 的 FIC-NEVPT2 在部分子空间的处理上可能有差别 `[?]`。
-  以 ORCA 为对照，同时记录这个差别。
+* The S matrix is the same as for CASPT2. H0 is the Dyall Hamiltonian. It is block-diagonal between classes, so each class needs only one
+  generalized eigenvalue problem and no iteration.
+* The K matrices of classes A and C need the 4-RDM×ERI, i.e. f3ca/f3ac, which already exist. The other classes need at most the 3-RDM.
+* PC-NEVPT2 (Angeli 2002) and ORCA's FIC-NEVPT2 may differ in how some subspaces are treated `[?]`.
+  Use ORCA as the reference, and record this difference.
 
-### 2.3 多态
+### 2.3 Multistate
 
-* MS-CASPT2：用各态自己的 CASPT2 波函数构造 H_eff。
-* XMS-CASPT2：先在模型空间里对角化 F̂ 来旋转参考态，再用同一个 H0。
-* QD-NEVPT2：Angeli 2004。
-* 这几种都要**态间跃迁 RDM**（G1–G3，以及 F3 或 4-RDM×ERI 的跃迁版本）。引擎要支持
-  bra ≠ ket：把 T 换成 E_pq|c_I⟩，V 由 |c_J⟩ 构造。
-
----
-
-## 3. GPU 设计
-
-1. **活性空间算符串引擎**（从 `make_dm123_f3` 泛化）。
-   * 输入：一组 bra 向量 T 和任意多组 V。
-   * 输出：⟨E_sr T_pq | V_k⟩。
-   * 内置的 V 有：T 本身、F̂T（CASPT2）、Σ_j E_xj W_aj 和 Σ_j E_jx W_aj（NEVPT2），以及
-     跃迁版本。
-   * 为 CAS(16,16) 加分块模式：T 和 V 按第二个指标分块，每块重新施加 E 算符。
-2. **S/B 矩阵和线性代数。** n³×n³ 块到 n = 20 也只有 8000²，cupy 的 `eigh` 足够；
-   G3/F3 在 n = 20 时每个约 0.5 GB。
-3. **外部类（E、G、H 以及 D 的外部部分）。**
-   * 积分和 σ 向量都在 GPU 上用 DF 现算（复用 `GPUDF.lmo` 和 `fastdfmp2` 的分块方式）。
-   * H 类振幅有 o²v² 个，大分子装不进一张卡（o = 100、v = 1400 时约 157 GB）。H 类只通过
-     f_ti/f_at 和 E/G 耦合，对角元又只是轨道能差，所以可以消掉，只留下“修饰”后的 E/G
-     方程，也就是 Song–Martínez 的 supporting subspace 思路 `[?]`。G、E 类同样分块处理。
-     读完 Song 2018/2020/2024 再定。
-4. **PCG 求解器。** 在正交化基里迭代，每轮的 σ 由类内对角部分加类间耦合 GEMM 组成；
-   收敛以残差和 Hylleraas 能量为准（与 ORCA 打印的量一致）。
-5. **多 GPU（之后再做）。** 引擎的 (r, s) 循环可以按 GPU 切分，外部类按 i 或 a 分块。
+* MS-CASPT2: build H_eff from each state's own CASPT2 wavefunction.
+* XMS-CASPT2: first diagonalize F̂ in the model space to rotate the reference states, then use the same H0.
+* QD-NEVPT2: Angeli 2004.
+* All of these need **inter-state transition RDMs** (G1–G3, and transition versions of F3 or of the 4-RDM×ERI). The engine must support
+  bra ≠ ket: replace T with E_pq|c_I⟩, and build V from |c_J⟩.
 
 ---
 
-## 4. 阶段与验收
+## 3. GPU design
 
-| 阶段 | 内容 | 验收 |
+1. **Active-space operator-string engine** (generalized from `make_dm123_f3`).
+   * Input: one set of bra vectors T and any number of sets of V.
+   * Output: ⟨E_sr T_pq | V_k⟩.
+   * Built-in V: T itself, F̂T (CASPT2), Σ_j E_xj W_aj and Σ_j E_jx W_aj (NEVPT2), and
+     transition versions.
+   * Add a blocked mode for CAS(16,16): T and V are split into blocks over the second index, and the E operators are reapplied for each block.
+2. **S/B matrices and linear algebra.** The n³×n³ blocks are only 8000² even at n = 20, so cupy `eigh` is sufficient;
+   G3/F3 are about 0.5 GB each at n = 20.
+3. **External classes (E, G, H and the external part of D).**
+   * Integrals and σ vectors are computed on the fly on the GPU with DF (reusing the blocking of `GPUDF.lmo` and `fastdfmp2`).
+   * Class H has o²v² amplitudes, which do not fit on one card for large molecules (about 157 GB at o = 100, v = 1400). Class H couples to E/G only through
+     f_ti/f_at, and its diagonal elements are just orbital-energy differences, so it can be eliminated, leaving only "dressed" E/G
+     equations. This is the supporting-subspace idea of Song–Martínez `[?]`. Classes G and E are handled in blocks as well.
+     Decide after reading Song 2018/2020/2024.
+4. **PCG solver.** Iterate in the orthogonalized basis. Each iteration's σ consists of the intra-class diagonal part plus inter-class coupling GEMMs.
+   Convergence is judged by the residual and the Hylleraas energy (consistent with the quantities ORCA prints).
+5. **Multi-GPU (later).** The engine's (r, s) loop can be split across GPUs, and the external classes in blocks over i or a.
+
+---
+
+## 4. Phases and acceptance
+
+| Phase | Content | Acceptance |
 |---|---|---|
-| **R0** 基础 | 泛化引擎（F̂T、跃迁、分块）；暴力参考（§5.1）；配好 ORCA 精确对照的输入模板 | 引擎在随机 CI 和 Fock 上与 PySCF `fci.rdm` 的显式 4-RDM 收缩一致到 1e-12 |
-| **R1** FIC-NEVPT2 | 13 个 case 的 S，去线性相关，右端项，Dyall K 矩阵；单态 | 与暴力参考一致到 1e-10；与 ORCA FIC_NEVPT2（NoRI，D3/D4TPre = 0）一致到 1e-8；SC 部分与现有 `nevpt2_gpu` 一致 |
-| **R2** CASPT2-D | Fock B 矩阵（G1–G3、F1–F3）；不含类间耦合 | 每一类的 dE 与 ORCA 打印的 CASPT2-D 分类值一致到 1e-8 |
-| **R3** CASPT2 | 类间耦合、PCG、实/虚/IPEA 移动；精确积分和 DF 两种；闭壳层和开壳层 | 与暴力参考一致到 1e-10；与 ORCA FIC_CASPT2 一致到 1e-8（IPEA 取 0 和 0.25，各种移动都测）；CH₂ 单/三重态，Cr₂ 测能级移动 |
-| **R4** 多态 | 跃迁 RDM，MS/XMS-CASPT2，QD-NEVPT2（SC 和 FIC）；SA-CASSCF 参考 | 与 ORCA MS/XMS/QD-NEVPT2（NoRI）一致到 1e-8 |
-| **R5** 规模 | 外部类的 DF 分块和消元，CAS(16,16) 分块，剖析之后把剩下的主机 einsum（a3–a25）搬到 GPU | 计时表（见下）；内存曲线 |
-| **R6** 接入 | `features.py` 注册 `caspt2`；`isc` 增加 `refine='caspt2'`；README 和本文档的结果节 | ISC 的 CH₂ 流程测试通过 |
+| **R0** Foundations | Generalized engine (F̂T, transitions, blocks); brute-force reference (§5.1); input templates set up for exact ORCA comparisons | Engine agrees with explicit 4-RDM contractions from PySCF `fci.rdm` on random CI and Fock to 1e-12 |
+| **R1** FIC-NEVPT2 | S for the 13 cases, linear-dependency removal, right-hand side, Dyall K matrices; single state | Agrees with the brute-force reference to 1e-10; agrees with ORCA FIC_NEVPT2 (NoRI, D3/D4TPre = 0) to 1e-8; SC part agrees with the existing `nevpt2_gpu` |
+| **R2** CASPT2-D | Fock B matrix (G1–G3, F1–F3); no inter-class coupling | dE of each class agrees with the per-class CASPT2-D values printed by ORCA to 1e-8 |
+| **R3** CASPT2 | Inter-class coupling, PCG, real/imaginary/IPEA shifts; both exact integrals and DF; closed and open shell | Agrees with the brute-force reference to 1e-10; agrees with ORCA FIC_CASPT2 to 1e-8 (IPEA 0 and 0.25, all shifts tested); CH₂ singlet/triplet, Cr₂ to test level shifts |
+| **R4** Multistate | Transition RDMs, MS/XMS-CASPT2, QD-NEVPT2 (SC and FIC); SA-CASSCF reference | Agrees with ORCA MS/XMS/QD-NEVPT2 (NoRI) to 1e-8 |
+| **R5** Scale | DF blocking and elimination of the external classes, CAS(16,16) blocking, after profiling move the remaining host einsums (a3–a25) to the GPU | Timing table (see below); memory curves |
+| **R6** Integration | Register `caspt2` in `features.py`; add `refine='caspt2'` to `isc`; README and the results section of this document | ISC CH₂ workflow test passes |
 
-计时体系，覆盖有机分子和过渡金属（遵守“优化要在不同体系上都成立”）：
+Timing systems, covering organic molecules and transition metals (following the rule "optimizations must hold across different systems"):
 
-* p-benzyne：CAS(10,10)、(12,12)、(14,14)；
-* 二茂铁：CAS(10,10)；
-* Mn(CO)₅Br：CAS(8,8)（ISC 的例子），def2-SVP 和 def2-TZVP；
-* 一个 Fe(II) 卟啉模型的自旋态。
+* p-benzyne: CAS(10,10), (12,12), (14,14);
+* ferrocene: CAS(10,10);
+* Mn(CO)₅Br: CAS(8,8) (the ISC example), def2-SVP and def2-TZVP;
+* spin states of an Fe(II) porphyrin model.
 
-对照对象是 ORCA 6.1.1 的 CPU 计算（32 和 128 核，RI 与 NoRI 都跑）。目标是 CAS(14,14) 的
-CASPT2 时间不超过同一 CAS 的 NEVPT2。
+The comparison is against ORCA 6.1.1 CPU runs (32 and 128 cores, both RI and NoRI). The goal is that the CASPT2 time for CAS(14,14)
+does not exceed the NEVPT2 time for the same CAS.
 
 ---
 
-## 5. 验证
+## 5. Validation
 
-### 5.1 行列式空间的暴力参考（只用于测试）
+### 5.1 Brute-force reference in determinant space (tests only)
 
-用于微小体系，例如 H₂O/STO-3G、N₂/6-31G 加冻芯、CH₂/6-31G，全部轨道不超过约 12 个。
+For tiny systems, e.g. H₂O/STO-3G, N₂/6-31G with frozen core, CH₂/6-31G, with no more than about 12 orbitals in total.
 
-1. 对每个 case 的每个激发算符，在**全部轨道**的 FCI 行列式空间里显式构造 Ê_P|0⟩。
-   E_pq 用 PySCF 的 `fci` 字符串工具施加。
-2. 直接算出 S = ⟨Φ|Φ⟩、B = ⟨Φ|(F̂ − E0)|Φ⟩ 和 ⟨Φ|Ĥ|0⟩，然后求解。
-3. 把 F̂ 换成 Dyall 哈密顿量就得到 FIC-NEVPT2；只保留每个类的对角块就得到 CASPT2-D。
+1. For each excitation operator of each case, build Ê_P|0⟩ explicitly in the FCI determinant space over **all orbitals**.
+   E_pq is applied with PySCF's `fci` string utilities.
+2. Compute S = ⟨Φ|Φ⟩, B = ⟨Φ|(F̂ − E0)|Φ⟩ and ⟨Φ|Ĥ|0⟩ directly, then solve.
+3. Replacing F̂ by the Dyall Hamiltonian gives FIC-NEVPT2. Keeping only the diagonal block of each class gives CASPT2-D.
 
-这样得到的是不依赖任何公式推导的标准答案，每一类、每一个耦合块都能单独对照。
+This gives a reference answer that does not depend on any formula derivation. Every class and every coupling block can be compared separately.
 
 ### 5.2 ORCA
 
-* 统一使用 NoRI、`D3TPre 0`、`D4TPre 0`，`NThresh` 与我们的阈值一致，冻芯设置也一致。
-* 用 ORCA 打印的 CASPT2-D 分类能量逐类定位问题。
-* 如果还想要一个独立的参考，可以用 conda-forge 装 OpenMolcas。这一项可选，要不要装由你决定。
+* Always use NoRI, `D3TPre 0`, `D4TPre 0`, `NThresh` equal to our threshold, and the same frozen-core settings.
+* Use the per-class CASPT2-D energies printed by ORCA to locate problems class by class.
+* If an independent reference is also wanted, OpenMolcas can be installed from conda-forge. This is optional; whether to install it is your decision.
 
 ---
 
-## 6. 风险与未定事项
+## 6. Risks and open questions
 
-1. **公式量大。** 13 个 case 的 S/B 加上约二十个耦合块，推导出错的概率高。
-   办法是每一块都和 §5.1 的暴力参考比；参考程序只用来对照约定（阈值、轨道、IPEA 的定义）。
-2. **线性相关阈值的约定不同。** ORCA 实际用未缩放度量 1e-6（§8），与 Molcas 不同，会造成 1e-6 Eh 量级的
-   差别。对照时阈值必须一致。
-3. **IPEA 移动依赖活性轨道的选取。** （订正见 §8：ORCA 用的是自然轨道，不是 canonical 轨道。）原计划：默认跟 ORCA 一样用各态的 canonical 轨道
-   （活性块对角化后，用 `transform_ci_for_orbital_rotation` 旋转 CI）。通用 f_tu 的写法留作内部自检。
-4. **大分子的 H/G/E 内存。** 见 §3.3；方案在读完 Song–Martínez 之后再定。
-5. **CASPT2 解析梯度不在本计划内。** 如果以后要做 CASPT2 层次的 MECP 或优化，要另立
-   计划（相关文献见 §7 P2）。
-
----
-
-## 7. 需要的文献
-
-建议放在 `~/vibeqc/papers/mrpt2/`。DOI 都已在网上核对过，标 `[?]` 的除外。
-
-**P0：开始写 R1–R3 之前必须要**
-
-1. K. Andersson, P.-Å. Malmqvist, B. O. Roos, A. J. Sadlej, K. Wolinski, *J. Phys. Chem.* **94**, 5483 (1990)。doi:10.1021/j100377a012
-2. K. Andersson, P.-Å. Malmqvist, B. O. Roos, *J. Chem. Phys.* **96**, 1218 (1992)。doi:10.1063/1.462209
-   （各 case 的 S、B 和耦合公式）
-3. C. Kollmar, K. Sivalingam, Y. Guo, F. Neese, *J. Chem. Phys.* **155**, 234104 (2021)。doi:10.1063/5.0072129
-   （ORCA 实现，避免高阶 RDM；ORCA 是我们的对照）
-4. C. Angeli, R. Cimiraglia, J.-P. Malrieu, *J. Chem. Phys.* **117**, 9138 (2002)。doi:10.1063/1.1515317
-   （不含自旋的 SC/PC-NEVPT2 公式）
-5. G. Ghigo, B. O. Roos, P.-Å. Malmqvist, *Chem. Phys. Lett.* **396**, 142 (2004)。doi:10.1016/j.cplett.2004.08.032（IPEA 移动）
-6. N. Forsberg, P.-Å. Malmqvist, *Chem. Phys. Lett.* **274**, 196 (1997)（虚能级移动；DOI 未核实 `[?]`）
-7. B. O. Roos, K. Andersson, *Chem. Phys. Lett.* **245**, 215 (1995)（实能级移动；DOI 未核实 `[?]`）
-
-**P1：R4（多态）和 R5（大体系）之前要**
-
-8. J. Finley, P.-Å. Malmqvist, B. O. Roos, L. Serrano-Andrés, *Chem. Phys. Lett.* **288**, 299 (1998)。doi:10.1016/S0009-2614(98)00252-8（MS-CASPT2）
-9. T. Shiozaki, W. Győrffy, P. Celani, H.-J. Werner, *J. Chem. Phys.* **135**, 081106 (2011)（XMS-CASPT2；DOI 未核实 `[?]`）
-10. A. A. Granovsky, *J. Chem. Phys.* **134**, 214113 (2011)（XMCQDPT2；DOI 未核实 `[?]`）
-11. S. Battaglia, R. Lindh, *J. Chem. Theory Comput.* **16**, 1555 (2020)。doi:10.1021/acs.jctc.9b01129（XDW/RMS-CASPT2）
-12. C. Angeli, S. Borini, M. Cestari, R. Cimiraglia, *J. Chem. Phys.* **121**, 4043 (2004)。doi:10.1063/1.1778711（QD-NEVPT2）
-13. C. Angeli, R. Cimiraglia, S. Evangelisti, T. Leininger, J.-P. Malrieu, *J. Chem. Phys.* **114**, 10252 (2001)。doi:10.1063/1.1361246（NEVPT2 原始文献，Dyall H0）
-14. C. Song, T. J. Martínez, *J. Chem. Phys.* **149**, 044108 (2018)。doi:10.1063/1.5037283（supporting subspace + THC）
-15. C. Song, T. J. Martínez, XMS-CASPT2 的 supporting subspace 版本 (2020)。doi:10.1063/5.0007417
-16. C. Song, 不含自旋的 supporting subspace XMS-CASPT2, *J. Chem. Phys.* (2024)。doi:10.1063/5.0192478
-
-**P2：可选**
-
-17. C. Kollmar, K. Sivalingam, F. Neese, *J. Chem. Phys.* **152**, 214110 (2020)。doi:10.1063/5.0010019（CASPT2-K）
-18. P. Celani, H.-J. Werner, *J. Chem. Phys.* **112**, 5546 (2000)（Molpro 的 RS2C，可以解释 Molpro 与 Molcas 的 CASPT2 为什么不同）
-19. “Efficient multireference perturbation theory without high-order reduced density matrices”, *J. Chem. Phys.* **153**, 164120 (2020)。doi:10.1063/5.0023353（arXiv:2008.00220；作者未核实 `[?]`）
-20. A. Yu. Sokolov 的综述 “Multireference perturbation theories based on the Dyall Hamiltonian”, arXiv:2401.11262
-21. CASPT2 解析梯度：MacLeod & Shiozaki (arXiv:1501.02780)，Vlaisavljevich & Shiozaki (arXiv:1606.01273)
+1. **Large volume of formulas.** S/B for 13 cases plus about twenty coupling blocks make derivation errors likely.
+   The remedy is to compare every block with the §5.1 brute-force reference. Reference programs are used only to check conventions (thresholds, orbitals, the IPEA definition).
+2. **Different conventions for the linear-dependency threshold.** ORCA actually uses 1e-6 on the unscaled metric (§8). This differs from Molcas and causes differences
+   of order 1e-6 Eh. Thresholds must match for comparisons.
+3. **The IPEA shift depends on the choice of active orbitals.** (Correction in §8: ORCA uses natural orbitals, not canonical orbitals.) Original plan: by default, follow ORCA and use each state's canonical orbitals
+   (after diagonalizing the active block, rotate the CI with `transform_ci_for_orbital_rotation`). The general f_tu formulation is kept as an internal self-check.
+4. **H/G/E memory for large molecules.** See §3.3. The scheme will be decided after reading Song–Martínez.
+5. **CASPT2 analytic gradients are not part of this plan.** If CASPT2-level MECPs or optimizations are needed later, a separate
+   plan is required (relevant literature in §7 P2).
 
 ---
 
-## 8. 进展（2026-12-04）
+## 7. Literature needed
 
-### 8.1 R0 完成 `[V]`
+Suggested location: `~/vibeqc/papers/mrpt2/`. All DOIs have been checked online, except those marked `[?]`.
 
-* `electrolites/mrpt2_ref.py`：全轨道行列式空间的暴力参考（FIC-CASPT2、FIC-NEVPT2，
-  CASPT2-D 按类）。与 ORCA 一致到 ≤ 9e-9（`tests/test_mrpt2_ref.py`）。实/虚能级移动的
-  能量修正**符号订正为负**（Hylleraas 泛函：V·c − ε|c|²，V·c − ε² Σ c²/D）——ORCA 打印的
-  “Real/Im. shift correction” 都是负的。
-* `electrolites/mrpt2_sym.py`：不含自旋的算符代数，把 ⟨P|Ô|Q⟩ 化成活性空间算符串乘外部积分；
-  S、CASPT2 的 H0（81 个类对，含耦合）、Dyall H0、右端项都与暴力参考一致到 ≤ 2e-13
-  （`tests/test_mrpt2_sym.py`）。新增 `contract_terms`：把化简结果直接用 numpy/cupy einsum
-  收缩（δ 合并成共享指标，DF 时 (pq|rs) = Σ_P L L），生产代码就跑它，不再手写公式。
+**P0: required before starting R1–R3**
 
-### 8.2 R2 + R3 完成：`electrolites/caspt2_gpu.py` `[V]`
+1. K. Andersson, P.-Å. Malmqvist, B. O. Roos, A. J. Sadlej, K. Wolinski, *J. Phys. Chem.* **94**, 5483 (1990). doi:10.1021/j100377a012
+2. K. Andersson, P.-Å. Malmqvist, B. O. Roos, *J. Chem. Phys.* **96**, 1218 (1992). doi:10.1063/1.462209
+   (S, B and coupling formulas for each case)
+3. C. Kollmar, K. Sivalingam, Y. Guo, F. Neese, *J. Chem. Phys.* **155**, 234104 (2021). doi:10.1063/5.0072129
+   (ORCA implementation, avoids high-order RDMs; ORCA is our reference)
+4. C. Angeli, R. Cimiraglia, J.-P. Malrieu, *J. Chem. Phys.* **117**, 9138 (2002). doi:10.1063/1.1515317
+   (spin-free SC/PC-NEVPT2 formulas)
+5. G. Ghigo, B. O. Roos, P.-Å. Malmqvist, *Chem. Phys. Lett.* **396**, 142 (2004). doi:10.1016/j.cplett.2004.08.032 (IPEA shift)
+6. N. Forsberg, P.-Å. Malmqvist, *Chem. Phys. Lett.* **274**, 196 (1997) (imaginary level shift; DOI not verified `[?]`)
+7. B. O. Roos, K. Andersson, *Chem. Phys. Lett.* **245**, 215 (1995) (real level shift; DOI not verified `[?]`)
 
-`CASPT2(mc).kernel()`，参考可以是 PySCF 或 `casscf_gpu` 的 CASSCF/CASCI（SA 用 `root`）。
+**P1: needed before R4 (multistate) and R5 (large systems)**
 
-* 活性算符串（`active_strings`）：canonical 活性轨道下 F̂ = Σ ε_w E_ww 在行列式上是对角的，
-  所以 {1, E, EE, EEE, F, FE, FEE, EFE, EFEE} 全部是点积或每个 (r,s) 一次 GEMM：
-  ⟨T_pq|E_rs|V_k⟩，V ∈ {T, D·T}。
-* 类内 S 和 H0 − E0 只通过 Δ = Σε_粒子 − Σε_空穴 依赖外部指标：在一个外部“模型空间”
-  （1–2 个芯/虚轨道、外部 Fock 为 0）上用 `contract_terms` 算一次活性矩阵，再按子情形
-  （A、C、D；B/F/E/G 的不同对与相同指标；H 的四种）对角化。
-* 右端项、耦合 σ（f_ti、f_at、f_ai）都是 `contract_terms` 作用在原始振幅数组上；
-  耦合方程在各子情形的正交本征基里用 PCG 求解，CASPT2-D 解作初值，5–12 次迭代收敛。
-* 精确积分（小体系，全 MO ERI）或 DF（`GPUDF.lmo` 给各空间对的 L）。
+8. J. Finley, P.-Å. Malmqvist, B. O. Roos, L. Serrano-Andrés, *Chem. Phys. Lett.* **288**, 299 (1998). doi:10.1016/S0009-2614(98)00252-8 (MS-CASPT2)
+9. T. Shiozaki, W. Győrffy, P. Celani, H.-J. Werner, *J. Chem. Phys.* **135**, 081106 (2011) (XMS-CASPT2; DOI not verified `[?]`)
+10. A. A. Granovsky, *J. Chem. Phys.* **134**, 214113 (2011) (XMCQDPT2; DOI not verified `[?]`)
+11. S. Battaglia, R. Lindh, *J. Chem. Theory Comput.* **16**, 1555 (2020). doi:10.1021/acs.jctc.9b01129 (XDW/RMS-CASPT2)
+12. C. Angeli, S. Borini, M. Cestari, R. Cimiraglia, *J. Chem. Phys.* **121**, 4043 (2004). doi:10.1063/1.1778711 (QD-NEVPT2)
+13. C. Angeli, R. Cimiraglia, S. Evangelisti, T. Leininger, J.-P. Malrieu, *J. Chem. Phys.* **114**, 10252 (2001). doi:10.1063/1.1361246 (original NEVPT2 paper, Dyall H0)
+14. C. Song, T. J. Martínez, *J. Chem. Phys.* **149**, 044108 (2018). doi:10.1063/1.5037283 (supporting subspace + THC)
+15. C. Song, T. J. Martínez, supporting-subspace version of XMS-CASPT2 (2020). doi:10.1063/5.0007417
+16. C. Song, spin-free supporting-subspace XMS-CASPT2, *J. Chem. Phys.* (2024). doi:10.1063/5.0192478
 
-验证（`tests/test_caspt2_gpu.py`，0 失败）：
+**P2: optional**
 
-| 对照 | 结果 |
+17. C. Kollmar, K. Sivalingam, F. Neese, *J. Chem. Phys.* **152**, 214110 (2020). doi:10.1063/5.0010019 (CASPT2-K)
+18. P. Celani, H.-J. Werner, *J. Chem. Phys.* **112**, 5546 (2000) (Molpro's RS2C; it can explain why Molpro and Molcas CASPT2 differ)
+19. "Efficient multireference perturbation theory without high-order reduced density matrices", *J. Chem. Phys.* **153**, 164120 (2020). doi:10.1063/5.0023353 (arXiv:2008.00220; authors not verified `[?]`)
+20. Review by A. Yu. Sokolov, "Multireference perturbation theories based on the Dyall Hamiltonian", arXiv:2401.11262
+21. CASPT2 analytic gradients: MacLeod & Shiozaki (arXiv:1501.02780), Vlaisavljevich & Shiozaki (arXiv:1606.01273)
+
+---
+
+## 8. Progress (2026-12-04)
+
+### 8.1 R0 done `[V]`
+
+* `electrolites/mrpt2_ref.py`: brute-force reference in the all-orbital determinant space (FIC-CASPT2, FIC-NEVPT2,
+  per-class CASPT2-D). Agrees with ORCA to ≤ 9e-9 (`tests/test_mrpt2_ref.py`). The **sign of the energy correction for real/imaginary level shifts
+  is corrected to negative** (Hylleraas functional: V·c − ε|c|², V·c − ε² Σ c²/D) — the
+  "Real/Im. shift correction" values printed by ORCA are all negative.
+* `electrolites/mrpt2_sym.py`: spin-free operator algebra that reduces ⟨P|Ô|Q⟩ to active-space operator strings times external integrals.
+  S, the CASPT2 H0 (81 class pairs, including coupling), the Dyall H0 and the right-hand side all agree with the brute-force reference to ≤ 2e-13
+  (`tests/test_mrpt2_sym.py`). New `contract_terms`: contracts the reduced result directly with numpy/cupy einsum
+  (δ merged into shared indices; with DF, (pq|rs) = Σ_P L L). Production code runs this; formulas are no longer written by hand.
+
+### 8.2 R2 + R3 done: `electrolites/caspt2_gpu.py` `[V]`
+
+`CASPT2(mc).kernel()`. The reference can be a CASSCF/CASCI from PySCF or from `casscf_gpu` (for SA, use `root`).
+
+* Active strings (`active_strings`): with canonical active orbitals, F̂ = Σ ε_w E_ww is diagonal on determinants,
+  so {1, E, EE, EEE, F, FE, FEE, EFE, EFEE} are all dot products or one GEMM per (r,s):
+  ⟨T_pq|E_rs|V_k⟩, V ∈ {T, D·T}.
+* The intra-class S and H0 − E0 depend on the external indices only through Δ = Σε_particle − Σε_hole. So the active matrices are computed once with `contract_terms` on an external "model space"
+  (1–2 core/virtual orbitals, external Fock zero), then diagonalized per sub-case
+  (A, C, D; distinct pairs and equal indices for B/F/E/G; the four kinds of H).
+* The right-hand side and the coupling σ (f_ti, f_at, f_ai) are all `contract_terms` acting on the raw amplitude arrays.
+  The coupled equations are solved with PCG in the orthogonal eigenbasis of each sub-case, starting from the CASPT2-D solution, and converge in 5–12 iterations.
+* Exact integrals (small systems, full MO ERI) or DF (`GPUDF.lmo` gives L for each pair of spaces).
+
+Validation (`tests/test_caspt2_gpu.py`, 0 failures):
+
+| Comparison | Result |
 |---|---|
-| 暴力参考，CH₄ CASCI(4,4) 单/三重态 | CASPT2-D 每类 ≤ 1e-15，耦合 CASPT2 ≤ 1.5e-12，实移动（耦合）、实/虚移动（CASPT2-D）≤ 1e-12 |
-| ORCA，CH₂ 三重态 CAS(4,4)/STO-3G | 无移动 3.5e-9，实移动 0.2 2.9e-9，虚移动 0.2 3.5e-9，IPEA 0.25 −3.8e-7 |
-| ORCA，CH₂ 三重态 CAS(4,4)/cc-pVDZ | 无移动 7e-9，IPEA −7.0e-7 |
-| ORCA，N₂ CAS(6,6)/cc-pVDZ | 无移动 3.5e-9，IPEA 1.6e-6（ORCA 自己的 π 轨道朝向是任意的） |
-| ORCA FrozenCore（N₂ 冻 2 个，CH₂/cc-pVDZ 冻 1 个） | 5e-10，8e-9 |
-| DF vs 精确积分（同一组轨道，JK-fit 辅助基） | 1.3e-5 |
+| Brute-force reference, CH₄ CASCI(4,4) singlet/triplet | CASPT2-D per class ≤ 1e-15, coupled CASPT2 ≤ 1.5e-12, real shift (coupled), real/imaginary shift (CASPT2-D) ≤ 1e-12 |
+| ORCA, CH₂ triplet CAS(4,4)/STO-3G | no shift 3.5e-9, real shift 0.2 2.9e-9, imaginary shift 0.2 3.5e-9, IPEA 0.25 −3.8e-7 |
+| ORCA, CH₂ triplet CAS(4,4)/cc-pVDZ | no shift 7e-9, IPEA −7.0e-7 |
+| ORCA, N₂ CAS(6,6)/cc-pVDZ | no shift 3.5e-9, IPEA 1.6e-6 (ORCA's own π orbital orientation is arbitrary) |
+| ORCA FrozenCore (N₂ with 2 frozen, CH₂/cc-pVDZ with 1 frozen) | 5e-10, 8e-9 |
+| DF vs exact integrals (same orbitals, JK-fit auxiliary basis) | 1.3e-5 |
 
-ORCA 对照中查清的约定（都写进了模块文档）：
+Conventions clarified in the ORCA comparisons (all written into the module docs):
 
-1. **去线性相关**：ORCA 删除未缩放度量矩阵本征值 < 1e-6 的方向，与 `NThresh` 无关
-   （N₂ 的 A/C 秩 194 与 ORCA 打印的 “Skipped” 一致，能量差 5e-9）。默认 `metric='orca'`；
-   `metric='molcas'` 是缩放度量 1e-8 加范数 1e-10。
-2. **自旋投影**：行列式 CI 的自旋污染（~1e-7）会落进近零方向，三重态 A 类差到 1e-5 Eh，
-   而且随 CASSCF 收敛程度跳动。CASPT2 前先把 CAS 向量投影到目标自旋（`spin_project`），
-   之后与 ORCA 一致，也不再随收敛阈值变化。
-3. **IPEA**：
-   * 活性指标用**自然轨道**（ORCA 的 CASSCF 末轨道），不用 canonical 轨道（差 2e-5）；
-   * 移动加在原始函数的对角上，结果依赖原始基：E、G 用 ± 组合（精确一致），B、F 的不同对用
-     普通基、相同指标块去掉重复函数（B、F 差 ≤ 4e-7；Molcas 式 ± 的 F 差 2e-4）；
-   * 简并轨道（N₂ 的 π）旋转会让 IPEA 能量每次运行差 1e-5：现在按 occupation → Fock →
-     二阶矩 x²+2y²+3z² 固定朝向，随机旋转活性空间后结果逐位相同。
+1. **Linear-dependency removal**: ORCA removes directions with eigenvalue < 1e-6 of the unscaled metric, independent of `NThresh`
+   (the A/C rank of 194 for N₂ matches the "Skipped" count printed by ORCA; energy difference 5e-9). Default `metric='orca'`;
+   `metric='molcas'` is the scaled metric at 1e-8 plus a norm threshold of 1e-10.
+2. **Spin projection**: spin contamination of the determinant CI (~1e-7) leaks into near-zero directions. The triplet class A then differs by up to 1e-5 Eh,
+   and the value jumps with the degree of CASSCF convergence. Before CASPT2 the CAS vector is projected onto the target spin (`spin_project`).
+   After that it agrees with ORCA and no longer changes with the convergence threshold.
+3. **IPEA**:
+   * Active indices use **natural orbitals** (ORCA's final CASSCF orbitals), not canonical orbitals (difference 2e-5);
+   * The shift is added on the diagonal of the raw functions, so the result depends on the raw basis: E and G use ± combinations (exact agreement); the distinct pairs of B and F use
+     the plain basis, and the equal-index blocks drop duplicate functions (B, F differ by ≤ 4e-7; Molcas-style ± makes F differ by 2e-4);
+   * Rotations of degenerate orbitals (the π of N₂) make the IPEA energy differ by 1e-5 between runs. The orientation is now fixed by occupation → Fock →
+     second moment x²+2y²+3z², and after random rotations of the active space the results are bitwise identical.
 
-计时（A100-40GB，login 节点，DF）：N₂ CAS(6,6)/cc-pVDZ 1.3 s，N₂ CAS(10,10)/cc-pVTZ 2.1 s，
-苯 CAS(6,6)/cc-pVTZ（264 个基函数）4.4 s。
+Timing (A100-40GB, login node, DF): N₂ CAS(6,6)/cc-pVDZ 1.3 s, N₂ CAS(10,10)/cc-pVTZ 2.1 s,
+benzene CAS(6,6)/cc-pVTZ (264 basis functions) 4.4 s.
 
-### 8.3 R1 完成：`electrolites/fic_nevpt2_gpu.py` `[V]`
+### 8.3 R1 done: `electrolites/fic_nevpt2_gpu.py` `[V]`
 
-`FICNEVPT2(mc).kernel()` 给出 FIC-NEVPT2（= ORCA 的 FIC-NEVPT2 / PC-NEVPT2），顺带给出
-SC-NEVPT2（`e_corr_sc`）。除 H0 外全部复用 `caspt2_gpu`：一阶空间、右端项、子情形、
-去线性相关、模型空间求类内矩阵。
+`FICNEVPT2(mc).kernel()` gives FIC-NEVPT2 (= ORCA's FIC-NEVPT2 / PC-NEVPT2) and also
+SC-NEVPT2 (`e_corr_sc`). Everything except H0 reuses `caspt2_gpu`: the first-order space, right-hand side, sub-cases,
+linear-dependency removal, and the model space used for the intra-class matrices.
 
-* Dyall H0 没有类间块；canonical 芯/虚轨道下
-  ⟨P|H_D − E0|Q⟩ = ⟨P|H_act|Q⟩ − e_H⟨P|Q⟩ + Δ⟨P|Q⟩。
-* `mrpt2_sym.dyall_terms` 把 ⟨P|H_act|Q⟩ 化成 ⟨E H E⟩、⟨E H E E⟩ 和 A、C 类里带 ERI 的
-  4-E 串。后者由 `fold_g4` 改写成 3-E 串加 ⟨E E Y⟩、⟨E E Z⟩：
-  Y_fx = Σ_y E_xy W_fy，Z_fx = Σ_y E_yx W_fy，W_fy = Σ (wz|fy) E_wz（就是 SC-NEVPT2 的
-  f3ca/f3ac 中间量），**不需要 4-RDM**。
-* `caspt2_gpu.dyall_strings`：所有 6 指标串都是 ⟨T_pq|E_rs|V⟩，V ∈ {T, H·T, Y|c⟩, Z|c⟩}
-  （H·T 用 `fci_gpu` 的 GPU σ）。
-* SC-NEVPT2 是同一组子情形里每个外部指标组合只取一个函数（H|0⟩ 的投影）：
-  E2 = −Σ_e N_e² / Σ_k (b_k + Δ_e) v_ek²。投影要用到度量矩阵几乎全部的值域（PySCF、ORCA
-  的 SC 都不求逆），所以 SC 用自己的本征基，阈值 `sc_thresh = 1e-10`（未缩放）：沿用 FIC
-  的 1e-6 时，H₄ 第二个态的 F 类与 ORCA 差 1e-7。
-* 不假定 CAS 向量是 H_act 的精确本征矢：紧挨 |0⟩ 的 H 保留成 ⟨H E…⟩ 串（`dyall_terms`
-  默认 `h_eigen=False`），否则 CI 残差 ~1e-6 的激发态 E2 会差 1e-7（多根 CASCI 的暴力对照
-  里发现的）。
+* The Dyall H0 has no inter-class blocks. With canonical core/virtual orbitals,
+  ⟨P|H_D − E0|Q⟩ = ⟨P|H_act|Q⟩ − e_H⟨P|Q⟩ + Δ⟨P|Q⟩.
+* `mrpt2_sym.dyall_terms` reduces ⟨P|H_act|Q⟩ to ⟨E H E⟩, ⟨E H E E⟩ and, in classes A and C, 4-E strings with ERIs.
+  `fold_g4` rewrites the latter as 3-E strings plus ⟨E E Y⟩, ⟨E E Z⟩:
+  Y_fx = Σ_y E_xy W_fy, Z_fx = Σ_y E_yx W_fy, W_fy = Σ (wz|fy) E_wz (these are the f3ca/f3ac intermediates of
+  SC-NEVPT2). **No 4-RDM is needed**.
+* `caspt2_gpu.dyall_strings`: all 6-index strings are ⟨T_pq|E_rs|V⟩, V ∈ {T, H·T, Y|c⟩, Z|c⟩} (Z dropped since §8.8)
+  (H·T uses the GPU σ from `fci_gpu`).
+* SC-NEVPT2 uses the same sub-cases but takes only one function per combination of external indices (the projection of H|0⟩):
+  E2 = −Σ_e N_e² / Σ_k (b_k + Δ_e) v_ek². The projection needs almost the full range of the metric (the SC codes of PySCF and ORCA
+  do not invert it), so SC uses its own eigenbasis with threshold `sc_thresh = 1e-10` (unscaled). With FIC's
+  1e-6, class F of the second state of H₄ differs from ORCA by 1e-7.
+* The CAS vector is not assumed to be an exact eigenvector of H_act: the H right next to |0⟩ is kept as a ⟨H E…⟩ string (`dyall_terms`
+  defaults to `h_eigen=False`). Otherwise E2 of excited states with CI residual ~1e-6 differs by 1e-7 (found in the brute-force comparison
+  for multi-root CASCI).
 
-验证（`tests/test_fic_nevpt2_gpu.py`，0 失败；`tests/test_mrpt2_sym.py` 加了折叠后的 Dyall 块，
-≤ 1.7e-13）：
+Validation (`tests/test_fic_nevpt2_gpu.py`, 0 failures; `tests/test_mrpt2_sym.py` now includes the folded Dyall blocks,
+≤ 1.7e-13):
 
-| 对照 | 结果 |
+| Comparison | Result |
 |---|---|
-| 暴力参考，CH₄ CASCI(4,4) 单/三重态 | 每类 ≤ 5e-17 |
-| SC 部分 vs PySCF `mrpt.NEVPT` | CH₄ 4e-16，CH₂ 三重态 cc-pVDZ 2e-9 |
-| ORCA FIC-NEVPT2，STO-3G：CH₂ 三重态 CAS(2,2)/(4,4)，H₂O CAS(2,2) | 2e-10、6e-9、5e-9 |
-| ORCA FIC-NEVPT2，CH₂ 三重态 CAS(4,4)/cc-pVDZ | 1.1e-8 |
-| ORCA FIC-NEVPT2，N₂ CAS(6,6)/cc-pVDZ，全相关 / FrozenCore | 6e-9 / 6e-9 |
-| DF vs 精确积分 | 1.0e-5 |
+| Brute-force reference, CH₄ CASCI(4,4) singlet/triplet | per class ≤ 5e-17 |
+| SC part vs PySCF `mrpt.NEVPT` | CH₄ 4e-16, CH₂ triplet cc-pVDZ 2e-9 |
+| ORCA FIC-NEVPT2, STO-3G: CH₂ triplet CAS(2,2)/(4,4), H₂O CAS(2,2) | 2e-10, 6e-9, 5e-9 |
+| ORCA FIC-NEVPT2, CH₂ triplet CAS(4,4)/cc-pVDZ | 1.1e-8 |
+| ORCA FIC-NEVPT2, N₂ CAS(6,6)/cc-pVDZ, all electrons correlated / FrozenCore | 6e-9 / 6e-9 |
+| DF vs exact integrals | 1.0e-5 |
 
-* ORCA 的 FIC-NEVPT2 用的去线性相关约定与 CASPT2 相同（未缩放度量 1e-6）：换成缩放
-  度量，CH₂ 的 F 类差 1.5e-5。
-* 与 ORCA 的分类能量差到 5e-8（正负抵消，总能量 ≤ 1.1e-8）。CASPT2-D 的分类值也差这么多，
-  而 H 类只依赖轨道，所以是两边 CASSCF 轨道的细微差别，不是公式问题。
-* 对称分子上 SC 的数值依赖简并芯/虚轨道的朝向（SC 的微扰函数按外部轨道定义，对简并轨道
-  的旋转不是不变的）：N₂ 上 PySCF、`nevpt2_gpu` 和这里三者两两差 5e-7–3e-6。FIC 没有这个问题。
+* ORCA's FIC-NEVPT2 uses the same linear-dependency convention as its CASPT2 (unscaled metric, 1e-6). With the scaled
+  metric, class F of CH₂ differs by 1.5e-5.
+* Per-class energies differ from ORCA by up to 5e-8 (with cancelling signs; total energy ≤ 1.1e-8). The per-class CASPT2-D values differ by the same amount,
+  and class H depends only on the orbitals, so this is a small difference between the CASSCF orbitals of the two codes, not a formula problem.
+* On symmetric molecules the SC values depend on the orientation of degenerate core/virtual orbitals (the SC perturber functions are defined per external orbital and are
+  not invariant under rotations of degenerate orbitals). On N₂, PySCF, `nevpt2_gpu` and this code differ pairwise by 5e-7–3e-6. FIC does not have this problem.
 
-计时（A100-40GB，DF）：N₂ CAS(10,10)/cc-pVTZ 1.2 s，苯 CAS(6,6)/cc-pVTZ 1.7 s。
+Timing (A100-40GB, DF): N₂ CAS(10,10)/cc-pVTZ 1.2 s, benzene CAS(6,6)/cc-pVTZ 1.7 s.
 
-### 8.4 R4 完成：`electrolites/mrpt2_multistate.py` `[V]`
+### 8.4 R4 done: `electrolites/mrpt2_multistate.py` `[V]`
 
-* `MSCASPT2(mc)`：MS-CASPT2（Finley 1998）。各态自己的单态 CASPT2（该态的 Fock 和 canonical
-  轨道），H_eff[I,J] = E_J δ_IJ + ⟨I|H|Ψ_J^(1)⟩，再对称化。
-* `MSCASPT2(mc, xms=True)`：XMS-CASPT2（Shiozaki 2011，单态单参考收缩，与 Molcas 相同）。
-  先在模型空间里对角化态平均 Fock 来旋转参考态，各态 H0 都用态平均密度，
-  H_eff[K,L] = ⟨K̃|H|L̃⟩ + ⟨K̃|H|Ψ_L^(1)⟩。
-* `QDNEVPT2(mc)`：QD-NEVPT2（Angeli 2004）Van Vleck 形式，H_eff = diag(E) + (B + Bᵀ)/2，
-  B[I,J] = Σ_μ ⟨I|H|μ_J⟩⟨μ_J|H|J⟩/(E_J⁰ − E_μJ)。默认用 SC 微扰函数（= ORCA 的
-  `QDType QD_VanVleck`），`contraction='fic'` 用 FIC 一阶波函数。
-* 非对角元全是“态间右端项”⟨P_J|H|I⟩：`caspt2_gpu.transition_strings`（跃迁 1–3 RDM）加
-  单态同一套 `rhs_terms`，在 J 的轨道里算，|I⟩ 先转到 J 的活性轨道（`CASPT2._uact`）。
-  `CASPT2.fock_dm_ao` 可以指定构造 Fock 的活性密度（XMS 用态平均）。
+* `MSCASPT2(mc)`: MS-CASPT2 (Finley 1998). Each state runs its own single-state CASPT2 (with that state's Fock and canonical
+  orbitals); H_eff[I,J] = E_J δ_IJ + ⟨I|H|Ψ_J^(1)⟩, then symmetrized.
+* `MSCASPT2(mc, xms=True)`: XMS-CASPT2 (Shiozaki 2011, single-state single-reference contraction, same as Molcas).
+  First the state-averaged Fock is diagonalized in the model space to rotate the reference states; the H0 of every state uses the state-averaged density;
+  H_eff[K,L] = ⟨K̃|H|L̃⟩ + ⟨K̃|H|Ψ_L^(1)⟩.
+* `QDNEVPT2(mc)`: QD-NEVPT2 (Angeli 2004) in Van Vleck form, H_eff = diag(E) + (B + Bᵀ)/2,
+  B[I,J] = Σ_μ ⟨I|H|μ_J⟩⟨μ_J|H|J⟩/(E_J⁰ − E_μJ). It uses SC perturber functions by default (= ORCA's
+  `QDType QD_VanVleck`); `contraction='fic'` uses the FIC first-order wavefunction.
+* The off-diagonal elements are all "inter-state right-hand sides" ⟨P_J|H|I⟩: `caspt2_gpu.transition_strings` (transition 1–3 RDMs) plus
+  the same single-state `rhs_terms`, evaluated in the orbitals of J, with |I⟩ first transformed to the active orbitals of J (`CASPT2._uact`).
+  `CASPT2.fock_dm_ao` can set the active density used to build the Fock (XMS uses the state-averaged one).
 
-验证（`tests/test_mrpt2_multistate.py`，0 失败）：
+Validation (`tests/test_mrpt2_multistate.py`, 0 failures):
 
-| 对照 | 结果 |
+| Comparison | Result |
 |---|---|
-| 暴力参考（全空间一阶波函数，⟨I|H|Ψ_J^(1)⟩ 用全空间 σ），CH₄ 三根 CASCI(4,4) | MS-CASPT2 4.5e-12，XMS-CASPT2 4.6e-12，QD-NEVPT2(FIC) 1.8e-13 |
-| ORCA，CH₂ 单重态 SA-3 CASSCF(4,4)/cc-pVDZ，逐根单态 CASPT2 / FIC / SC | ≤ 2e-8 |
-| ORCA QD-NEVPT2（SC），CH₂ 两个几何、近正方形 H₄ SA-2（非对角元 4e-3 Eh） | 能量 ≤ 2e-8；非对角元与 ORCA 打印的 6 位小数一致 |
+| Brute-force reference (full-space first-order wavefunction, ⟨I|H|Ψ_J^(1)⟩ with full-space σ), CH₄ three-root CASCI(4,4) | MS-CASPT2 4.5e-12, XMS-CASPT2 4.6e-12, QD-NEVPT2(FIC) 1.8e-13 |
+| ORCA, CH₂ singlet SA-3 CASSCF(4,4)/cc-pVDZ, single-state CASPT2 / FIC / SC root by root | ≤ 2e-8 |
+| ORCA QD-NEVPT2 (SC), CH₂ at two geometries, near-square H₄ SA-2 (off-diagonal 4e-3 Eh) | energies ≤ 2e-8; off-diagonal elements agree with the 6 decimals printed by ORCA |
 
-* ORCA 对态平均参考的每个态都重新 canonical 化（“canonical for each state”），我们默认
-  也是这样，逐根一致到 2e-8。
-* ORCA 6.1.1 的 FIC_CASPT2 没有 MS/XMS（`QDType` 只接受 SC-NEVPT2；`XMS_CASPT2` 这个值
-  在 FIC_CASPT2 下报错），所以 MS/XMS-CASPT2 只有暴力参考对照。要外部对照可以装 OpenMolcas。
-* PySCF 的 SA-CASSCF 在 H₄ 上会落到比 ORCA 高的解；测试里用最小基 CASSCF 投影作初猜。
+* ORCA re-canonicalizes every state of a state-averaged reference ("canonical for each state"). We do the same by default,
+  and agree root by root to 2e-8.
+* ORCA 6.1.1's FIC_CASPT2 has no MS/XMS (`QDType` accepts only SC-NEVPT2; the value `XMS_CASPT2`
+  gives an error under FIC_CASPT2), so MS/XMS-CASPT2 is compared only against the brute-force reference. For an external comparison, OpenMolcas can be installed.
+* PySCF's SA-CASSCF lands on a higher solution than ORCA on H₄. The tests use a projected minimal-basis CASSCF as the initial guess.
 
-### 8.5 R5 规模（部分完成）`[V]`
+### 8.5 R5 scale (partly done) `[V]`
 
-**耦合 σ 走 cuTENSOR**（`mrpt2_sym.contract_terms`）。每项里最大的张量直接交给一次 cuTENSOR
-收缩（beta = 1，累加进结果），其余小张量先用 einsum 收缩。这样不再为 o²v² 张量做转置拷贝，
-也不产生结果大小的临时数组。缺某个输出指标的项先算小张量，再广播进结果；外积型的项按 flop
-判据退回 einsum。另加了两个参数：`result=` 原地累加，`restrict=` 把某个指标限定在一个区间
-（H 类分块要用）。
+**Coupling σ goes through cuTENSOR** (`mrpt2_sym.contract_terms`). The largest tensor in each term is handed directly to one cuTENSOR
+contraction (beta = 1, accumulated into the result). The remaining small tensors are contracted first with einsum. This removes the transpose copies of o²v² tensors,
+and no result-sized temporary arrays are created. For terms that lack an output index, the small tensors are computed first and then broadcast into the result. Outer-product-type terms fall back to einsum by a flop
+criterion. Two parameters were added: `result=` accumulates in place, and `restrict=` restricts one index to a range
+(needed for blocking class H).
 
-**设置和内存池。** 子情形的下标数组缓存在 GPU 上（int32），真实子情形跨 `_subspaces` 调用
-复用（SC 那一遍不用重建），能量分母在 GPU 上算。kernel 运行期间所有分配都走 CuPy 内存池：
-gpu4pyscf 把大于 100 MB 的块直接交给 cudaMalloc/cudaFree，这两个调用会同步。
+**Setup and memory pool.** The sub-case index arrays are cached on the GPU (int32). The actual sub-cases are reused across `_subspaces` calls
+(the SC pass does not rebuild them). Energy denominators are computed on the GPU. During a kernel run all allocations go through the CuPy memory pool:
+gpu4pyscf hands blocks larger than 100 MB directly to cudaMalloc/cudaFree, and these two calls synchronize.
 
-**H 类按虚轨道分块，并从方程里消掉**（`h_class='blocks'`）。默认 `'auto'`：存 H 要超过空闲
-显存一半时自动分块。
+**Class H is blocked over virtual orbitals and eliminated from the equations** (`h_class='blocks'`). The default is `'auto'`: blocking switches on automatically when storing H would take more than half of the free
+device memory.
 
-* 消元：x_H = −D_H⁻¹(v_H + C_HR x_R)。PCG 只解其余类的 Schur 补方程
-  (A_RR − C_RH D_H⁻¹ C_HR) x_R = −(v_R − C_RH D_H⁻¹ v_H)。
-* 每次 σ 按第一个虚指标 a 分块扫一遍 H。右端项和 C_HR x 都用 `restrict` 只算当前块；H 的
-  子情形（a<b 或 a=b，乘 i<j 或 i=j）在稠密块上按区域逐元素做 W D⁻¹ Wᵀ，然后 C_RH 回传。
-  H 的 o²v² 向量一个都不存。
-* FIC/SC-NEVPT2 的 H 类也分块直接求和。MS/XMS-CASPT2 和 QD-NEVPT2 的 H 部分（跃迁右端项
-  点乘 x_H）同样在分块扫描里算。
+* Elimination: x_H = −D_H⁻¹(v_H + C_HR x_R). PCG solves only the Schur-complement equations of the remaining classes,
+  (A_RR − C_RH D_H⁻¹ C_HR) x_R = −(v_R − C_RH D_H⁻¹ v_H).
+* Each σ sweeps over H once, in blocks over the first virtual index a. The right-hand side and C_HR x use `restrict` to compute only the current block. The H
+  sub-cases (a<b or a=b, times i<j or i=j) apply W D⁻¹ Wᵀ elementwise by region on the dense block, and C_RH then maps the result back.
+  None of the o²v² vectors of H is stored.
+* Class H of FIC/SC-NEVPT2 is also summed directly in blocks. The H part of MS/XMS-CASPT2 and QD-NEVPT2 (transition right-hand side
+  dotted with x_H) is also computed in the blocked sweep.
 
-**活性串流式计算**（`caspt2_gpu._string_engine`）。⟨T_pq|E_rs|V_kl⟩ 的 V 按 kl 分块现算
-（CASPT2 是 T、D·T；Dyall 是 T、H·T、Y、Z），bra 的 T 每块重建。这样任何时候都不用同时
-存一整族 n²×N_det 向量（CAS(14,14) 每族 18.5 GB）。小 CAS 一块就装下，做法和原来相同。
+**Streaming active strings** (`caspt2_gpu._string_engine`). The V of ⟨T_pq|E_rs|V_kl⟩ is computed on the fly in blocks over kl
+(T, D·T for CASPT2; T, H·T, Y, Z for Dyall), and the bra T is rebuilt for each block. So a whole family of n²×N_det vectors never has to be
+stored at once (18.5 GB per family for CAS(14,14)). A small CAS fits in one block, and then it works as before.
 
-**简并芯/虚轨道的朝向。** 二阶矩 x²+2y²+3z² 之后，再用四阶矩 x⁴+2y⁴+3z⁴（分开 δ 对）和
-带权 AO 算符（分开剩下的，例如 φ 对）。
+**Orientation of degenerate core/virtual orbitals.** After the second moment x²+2y²+3z², the fourth moment x⁴+2y⁴+3z⁴ (separates δ pairs) and
+a weighted AO operator (separates the rest, e.g. φ pairs) are used.
 
-* 原来 N₂ 的 δ 虚轨道朝向是随机的，SC-NEVPT2 的 F 类每次运行差约 1e-7；现在逐位重复。
-  FIC 只因去线性相关阈值动了 2e-8。
-* PySCF 的 Srs(−2) 即使用我们这组轨道、CI 收敛到 1e-16，每次运行也差约 2e-6（它自己
-  canonical 化时的朝向），其余各类与我们一致到 1e-9。
+* Before, the orientation of the δ virtual orbitals of N₂ was random, and class F of SC-NEVPT2 differed by about 1e-7 between runs. It is now bitwise reproducible.
+  FIC moved by 2e-8, only because of the linear-dependency threshold.
+* PySCF's Srs(−2) differs by about 2e-6 between runs even with our orbitals and the CI converged to 1e-16 (from the orientation in its own
+  canonicalization). The other classes agree with ours to 1e-9.
 
-验证（四个测试文件全部 0 失败）：
+Validation (all four test files, 0 failures):
 
-| 对照 | 结果 |
+| Comparison | Result |
 |---|---|
-| 全部项走 cuTENSOR（`CUTENSOR_MIN = 0`）vs einsum：CASPT2 暴力参考体系（含移动）、DF N₂；NEVPT2 DF N₂ | ≤ 1e-14 |
-| H 类分块 vs 存储：所有 ORCA 体系（含实/虚/IPEA 移动、冻芯）和 DF N₂，CASPT2 与 FIC/SC-NEVPT2 | CASPT2 每类 ≤ 6e-14（DF N₂ 4e-13），NEVPT2 ≤ 1.3e-16 |
-| H 类分块：MS/XMS-CASPT2、QD-NEVPT2（SC/FIC），扭曲甲醛三根 CASCI(4,4)，耦合 2–4e-5 Eh | H_eff ≤ 1.7e-13 |
-| 流式串（强制多块）vs 一块：随机 CI，CAS(6,6)、(7,7)，CASPT2/Dyall/跃迁串 | 相对 ≤ 1.4e-15 |
+| All terms through cuTENSOR (`CUTENSOR_MIN = 0`) vs einsum: CASPT2 brute-force reference systems (with shifts), DF N₂; NEVPT2 DF N₂ | ≤ 1e-14 |
+| Class H blocked vs stored: all ORCA systems (with real/imaginary/IPEA shifts, frozen core) and DF N₂, CASPT2 and FIC/SC-NEVPT2 | CASPT2 per class ≤ 6e-14 (DF N₂ 4e-13), NEVPT2 ≤ 1.3e-16 |
+| Class H blocked: MS/XMS-CASPT2, QD-NEVPT2 (SC/FIC), distorted formaldehyde three-root CASCI(4,4), coupling 2–4e-5 Eh | H_eff ≤ 1.7e-13 |
+| Streaming strings (forced multiple blocks) vs one block: random CI, CAS(6,6), (7,7), CASPT2/Dyall/transition strings | relative ≤ 1.4e-15 |
 
-计时（A100-80GB 独占，两边用同一个 CASSCF）：萘 CAS(10,10)/cc-pVTZ，412 个基函数，DF。
+Timing (exclusive A100-80GB, the same CASSCF for both): naphthalene CAS(10,10)/cc-pVTZ, 412 basis functions, DF.
 
 | | R4 | R5 |
 |---|---|---|
-| CASPT2（13 次 PCG） | 44.5 s（solve 35.1 s） | 6.3 s（solve 3.0 s） |
+| CASPT2 (13 PCG iterations) | 44.5 s (solve 35.1 s) | 6.3 s (solve 3.0 s) |
 | FIC+SC-NEVPT2 | 7.7 s | 3.2 s |
 
-两边能量一致到 1e-10。H 类分块（每块 32 个虚轨道）时，CASPT2 峰值显存从 21 GB 降到 12 GB，
-solve 从 3.2 s 变成 5.2 s。
+The energies of the two agree to 1e-10. With class H blocked (32 virtual orbitals per block), the CASPT2 peak device memory drops from 21 GB to 12 GB,
+and solve goes from 3.2 s to 5.2 s.
 
-CAS(14,14) 的活性串（随机 CI，N_det = 1.2e7）：CASPT2 75 s，峰值 44 GB；Dyall
-147 s，峰值 50 GB。原来的写法 CASPT2 要同时存 3 族（55 GB），Dyall 要存 4 族（74 GB）再加工作区。
+Active strings for CAS(14,14) (random CI, N_det = 1.2e7): CASPT2 75 s, peak 44 GB; Dyall
+147 s, peak 50 GB. The old code had to store 3 families at once for CASPT2 (55 GB), and 4 families (74 GB) plus workspace for Dyall.
 
-p-benzyne CAS(14,14)/def2-SVP 端到端：104 个基函数，DF，参考是 RHF 轨道上的 GPU CASCI，
-A100-80GB。
+p-benzyne CAS(14,14)/def2-SVP end to end: 104 basis functions, DF, the reference is a GPU CASCI on RHF orbitals,
+A100-80GB.
 
-| | 时间 | 峰值显存 |
+| | Time | Peak device memory |
 |---|---|---|
-| FIC-CASPT2 | 93 s（其中串 72 s） | 45 GB |
-| FIC+SC-NEVPT2 | 173 s（其中串 148 s） | 50 GB |
-| `nevpt2_gpu` 的 SC-NEVPT2（对照） | 211 s | — |
+| FIC-CASPT2 | 93 s (strings 72 s) | 45 GB |
+| FIC+SC-NEVPT2 | 173 s (strings 148 s) | 50 GB |
+| SC-NEVPT2 from `nevpt2_gpu` (for comparison) | 211 s | — |
 
-SC 部分与 `nevpt2_gpu` 差 2.0e-8，几乎全在 C 类（PySCF 的 Sr(−1)′，2.85e-8）。
+The SC part differs from `nevpt2_gpu` by 2.0e-8, almost all of it in class C (PySCF's Sr(−1)′, 2.85e-8).
 
-* 原因是 CI 收敛。默认 `conv_tol` 1e-10 时残差阈值是 1e-5；PySCF 的 Sr 公式假定 CAS 向量是
-  H_act 的精确本征矢，我们不假定（§8.3）。
-* CI 收紧到残差 1e-9 后，C 类差 1.5e-11，总量差 1.4e-9。
-* 同样收紧 CI，我们的 C 类只动了 1.2e-8，PySCF 的动了 4.1e-8。
+* The cause is CI convergence. With the default `conv_tol` of 1e-10 the residual threshold is 1e-5. PySCF's Sr formula assumes that the CAS vector is
+  an exact eigenvector of H_act; we do not (§8.3).
+* With the CI tightened to residual 1e-9, class C differs by 1.5e-11 and the total by 1.4e-9.
+* Under the same CI tightening, our class C moved by only 1.2e-8, and PySCF's by 4.1e-8.
 
-### 8.6 R6 接入 `[V]`
+### 8.6 R6 integration `[V]`
 
-* `features.py` 注册 `caspt2`、`fic_nevpt2`、`mrpt2_multistate`。
-* `isc` 流程的单点修正多了 `refine='caspt2'` 和 `'fic-nevpt2'`：CASSCF 与 `'nevpt2'` 完全
-  相同（活性空间 SOMO / AVAS CAS(N,N) / 手给，S² 惩罚的回退也一样），之后接 FIC-CASPT2 或
-  FIC-NEVPT2。`refine_options` 新增 caspt2_ipea、caspt2_shift、caspt2_imag_shift（默认 0，
-  即 ORCA 默认）和 caspt2_nfrozen / nevpt2_nfrozen。输出多了 `e_pt2`、`pt2`；CASPT2 还给
-  参考权重和所用的移动值，FIC-NEVPT2 顺带给 `e_sc_nevpt2`。
-* 验证（`tests/test_isc_workflow.py`）：CH₂ 三重态极小点上流程的 CASPT2（IPEA 0.25）和
-  FIC-NEVPT2 与同一 CASSCF 上手算一致；FIC 那一遍的 SC-NEVPT2 在所有点上与 `refine='nevpt2'`
-  一致；能垒由修正后的能量给出。
-* 同一测试里原有的 `refine_active='avas'` 那一项时过时不过（5 次运行 3 次失败），与这次改动
-  无关（CASSCF 这段代码自 c5631e5 没动过）。原因如下。
-  * CH₂ 单重态在 MECP 上用的是 CAS(6,6)，N = 6 来自三重态的 AVAS 数。这要 3 个活性虚轨道，
-    但单重态 RHF 只有 2 个虚轨道带 C 2p 权重。
-  * 截断处权重并列（`avas_margin` = 2.6e-16），第 3 个活性虚轨道取的是 eigh 在零权重简并块
-    里的任意向量，随线程数等变化。
-  * CASSCF 于是落到不同的解（−38.9515 / −38.9413 Eh），或者 100 次宏迭代不收敛。
-  * 要修得在零权重的轨道里定一个确定的选法（例如按轨道能量），这是 ISC 那边的设计决定。
+* `features.py` registers `caspt2`, `fic_nevpt2`, `mrpt2_multistate`.
+* The single-point correction of the `isc` workflow gains `refine='caspt2'` and `'fic-nevpt2'`. The CASSCF is exactly the same as for `'nevpt2'`
+  (active space SOMO / AVAS CAS(N,N) / user-given, and the same S² penalty fallback), followed by FIC-CASPT2 or
+  FIC-NEVPT2. `refine_options` gains caspt2_ipea, caspt2_shift, caspt2_imag_shift (default 0,
+  i.e. the ORCA default) and caspt2_nfrozen / nevpt2_nfrozen. The output gains `e_pt2`, `pt2`. CASPT2 also reports
+  the reference weight and the shift values used, and FIC-NEVPT2 also reports `e_sc_nevpt2`.
+* Validation (`tests/test_isc_workflow.py`): at the CH₂ triplet minimum, the workflow's CASPT2 (IPEA 0.25) and
+  FIC-NEVPT2 agree with hand calculations on the same CASSCF. The SC-NEVPT2 from the FIC pass agrees with `refine='nevpt2'`
+  at all points. The barrier is given by the corrected energies.
+* The existing `refine_active='avas'` case in the same test is flaky (3 failures in 5 runs). This is unrelated to this change
+  (the CASSCF code has not been touched since c5631e5). The reasons are as follows.
+  * The CH₂ singlet at the MECP uses CAS(6,6), with N = 6 taken from the AVAS count of the triplet. This needs 3 active virtual orbitals,
+    but the singlet RHF has only 2 virtual orbitals with C 2p weight.
+  * The weights tie at the cutoff (`avas_margin` = 2.6e-16), so the 3rd active virtual orbital is an arbitrary vector from eigh within the zero-weight degenerate
+    block. It varies with the number of threads and similar factors.
+  * The CASSCF then lands on different solutions (−38.9515 / −38.9413 Eh), or does not converge in 100 macro-iterations.
+  * The fix needs a deterministic choice among the zero-weight orbitals (e.g. by orbital energy). That is a design decision on the ISC side.
 
-### 8.7 第二轮：原 §8.7 的剩余项 `[V]`
+### 8.7 Second round: the remaining items of the original §8.7 `[V]`
 
-**XDW-CASPT2 / RMS-CASPT2**（Battaglia–Lindh 2020，`MSCASPT2(mc, xms=True, zeta=...)`）。
+**XDW-CASPT2 / RMS-CASPT2** (Battaglia–Lindh 2020, `MSCASPT2(mc, xms=True, zeta=...)`).
 
-* 先做 XMS 旋转，再在旋转后的态上做 MS-CASPT2。每个态的 Fock 用动态加权密度
-  D_K = Σ_L w_KL D̃_L，其中 w_KL = exp(−ζ d_KL²) / Σ_M exp(−ζ d_KM²)，d_KL = ⟨K̃|H|K̃⟩ − ⟨L̃|H|L̃⟩。
-* ζ → 0 是 XMS-CASPT2。`zeta=np.inf` 是 RMS-CASPT2：每个旋转态用自己的密度，只有严格简并的态才平分权重。
-* ζ 的单位是 Eh⁻²，Battaglia–Lindh 推荐 50。
+* First do the XMS rotation, then MS-CASPT2 on the rotated states. Each state's Fock uses the dynamically weighted density
+  D_K = Σ_L w_KL D̃_L, where w_KL = exp(−ζ d_KL²) / Σ_M exp(−ζ d_KM²), d_KL = ⟨K̃|H|K̃⟩ − ⟨L̃|H|L̃⟩.
+* ζ → 0 is XMS-CASPT2. `zeta=np.inf` is RMS-CASPT2: each rotated state uses its own density, and only strictly degenerate states share the weight equally.
+* ζ is in units of Eh⁻². Battaglia–Lindh recommend 50.
 
-**XMS-CASPT2 的 MS-MR 收缩**（Shiozaki 2011 式 6–10，BAGEL 的默认，`MSCASPT2(mc, xms=True, msmr=True)`）。
+**MS-MR contraction for XMS-CASPT2** (Shiozaki 2011 Eqs. 6–10, the BAGEL default, `MSCASPT2(mc, xms=True, msmr=True)`).
 
-* 一阶空间是所有旋转参考态的 FIC 函数 E_P|M̃⟩ 的并集，H0 = Σ_N |Ñ⟩f_NN⟨Ñ| + QfQ，f 是态平均 Fock。
-  态 N 的方程是 ⟨E_P L̃|f − E0_N|Ψ_N^(1)⟩ + ⟨E_P L̃|H|Ñ⟩ = 0，其中 E0_N = ⟨Ñ|f|Ñ⟩。
-* 有效哈密顿量是 H_eff[M,N] = ⟨M̃|H|Ñ⟩ + (⟨M̃|H|Ψ_N^(1)⟩ + ⟨Ψ_M^(1)|H|Ñ⟩)/2 − δ_MN·shift·⟨Ψ_N^(1)|Ψ_N^(1)⟩。
-* 所有态共用态平均 Fock 的 canonical 轨道，所以活性 Fock Σ ε_w E_ww 在行列式上对每个态都是对角的。
-  每个子情形的并集（函数个数是单态的 m 倍）只对角化一次；各态只差分母里的 E0_N。
-* 并集内的 S 和 ⟨E_P M̃|f|E_Q L̃⟩ 就是单态公式，只是把串换成跃迁串。
-  * `_half_transition_strings(bra, ket)` 给出 E、EE、EF、EEF、EFE、EEE、EEFE、F 和重叠。
-  * 反过来的那一半用转置得到：FE = (EF^{LM})ᵀ，FEE、EFEE 同理。
-  * `transition_active_strings` 把它们拼成带前导 (m, m) 态指标的整套。
-* `contract_terms(pair=(bra, ket))` 给每个串加上前导态指标，右端项和类间 σ 都对所有态对一次收缩完。
-* 所有态在一次 PCG 里一起解，每个态有自己的 α、β。
-* H 类在态之间块对角（S = δ，F = F_MM δ），所以照样分块消元。态对 (N, M) 的分母多一个偏移 E0_M − E0_N。
-* 只做了 XMS（不带 ζ）。IPEA 移动会报 `NotImplementedError`，因为 IPEA 依赖各态的密度。
+* The first-order space is the union of the FIC functions E_P|M̃⟩ of all rotated reference states. H0 = Σ_N |Ñ⟩f_NN⟨Ñ| + QfQ, where f is the state-averaged Fock.
+  The equation for state N is ⟨E_P L̃|f − E0_N|Ψ_N^(1)⟩ + ⟨E_P L̃|H|Ñ⟩ = 0, where E0_N = ⟨Ñ|f|Ñ⟩.
+* The effective Hamiltonian is H_eff[M,N] = ⟨M̃|H|Ñ⟩ + (⟨M̃|H|Ψ_N^(1)⟩ + ⟨Ψ_M^(1)|H|Ñ⟩)/2 − δ_MN·shift·⟨Ψ_N^(1)|Ψ_N^(1)⟩.
+* All states share the canonical orbitals of the state-averaged Fock, so the active Fock Σ ε_w E_ww is diagonal on determinants for every state.
+  The union for each sub-case (m times as many functions as for a single state) is diagonalized only once. The states differ only in E0_N in the denominator.
+* S and ⟨E_P M̃|f|E_Q L̃⟩ within the union are just the single-state formulas, with the strings replaced by transition strings.
+  * `_half_transition_strings(bra, ket)` gives E, EE, EF, EEF, EFE, EEE, EEFE, F and the overlap.
+  * The other half is obtained by transposition: FE = (EF^{LM})ᵀ, and likewise for FEE and EFEE.
+  * `transition_active_strings` assembles them into a full set with leading (m, m) state indices.
+* `contract_terms(pair=(bra, ket))` adds a leading state index to each string, so the right-hand side and the inter-class σ are contracted for all state pairs at once.
+* All states are solved together in one PCG, each state with its own α, β.
+* Class H is block-diagonal between states (S = δ, F = F_MM δ), so it is still eliminated in blocks. The denominator for state pair (N, M) gains an offset E0_M − E0_N.
+* Only XMS (without ζ) is done. The IPEA shift raises `NotImplementedError`, because IPEA depends on the density of each state.
 
-验证（`tests/test_mrpt2_multistate.py`，0 失败）：
+Validation (`tests/test_mrpt2_multistate.py`, 0 failures):
 
-| 对照 | 结果 |
+| Comparison | Result |
 |---|---|
-| 暴力参考，CH₄ 三根 CASCI(4,4)：XDW 按定义逐态求解；MS-MR 每类取并集、正交化后在全空间求解 | XDW 9.3e-12（非对角权重 0.02–0.49），RMS 3.1e-12；MS-MR 9.2e-14，实移动 0.2 时 1.2e-13，CASPT2-D 1.4e-14 |
-| MS-MR 与 SS-SR XMS 的差 | 4.6e-5 Eh，确认两种收缩确实不同 |
-| H 类分块 vs 存储：MS-MR 加虚移动 0.1，扭曲甲醛三根 CASCI(4,4) | H_eff 7.1e-14（耦合 4.2e-5 Eh） |
+| Brute-force reference, CH₄ three-root CASCI(4,4): XDW solved state by state from the definition; MS-MR takes the union per class, orthogonalizes it and solves in the full space | XDW 9.3e-12 (off-diagonal weights 0.02–0.49), RMS 3.1e-12; MS-MR 9.2e-14, 1.2e-13 with real shift 0.2, CASPT2-D 1.4e-14 |
+| Difference between MS-MR and SS-SR XMS | 4.6e-5 Eh, confirming that the two contractions really differ |
+| Class H blocked vs stored: MS-MR with imaginary shift 0.1, distorted formaldehyde three-root CASCI(4,4) | H_eff 7.1e-14 (coupling 4.2e-5 Eh) |
 
-**活性串提速**（`caspt2_gpu._string_engine`）。
+**Active-string speedups** (`caspt2_gpu._string_engine`).
 
-* **转置对称。** R_T[kl,s,r,pq] = R_T[pq,r,s,kl]。由 [F, E_rs] = (ε_r − ε_s)E_rs 可得
-  R_D[kl,s,r,pq] = R_D[pq,r,s,kl] + (ε_r − ε_s) R_T[pq,r,s,kl]。
-  所以只算 r ≤ s，另一半由 `_transpose_fill` 填上。CASPT2 串和同一个态的半跃迁串都用这个对称。
-* **一次 GEMM。** 各 V 族叠成一个 (n_fam·kk, N_det) 矩阵，⟨T_pq|E_rs|·⟩ 对所有族一次 GEMM 算完。
-  V 直接写进这个矩阵（`_t_block(out=)`、`_apply_h(out=)`）。
-* **块大小。** 串最多用空闲显存的 75%（`STRING_MEMORY`），各块大小相等。
-* Dyall 串的 Y、Z 族没有这种对称，只拿到合并 GEMM 的好处。
-* 验证：与旧引擎比，随机 CI、CAS(8,8)、一块和强制多块，差 ≤ 1.4e-14。
-  `tests/test_caspt2_gpu.py` 新增 CAS(6,6) 上与稠密 E_pq 矩阵的直接对照：单态串 1.3e-15，跃迁串 1.8e-15。
+* **Transpose symmetry.** R_T[kl,s,r,pq] = R_T[pq,r,s,kl]. From [F, E_rs] = (ε_r − ε_s)E_rs it follows that
+  R_D[kl,s,r,pq] = R_D[pq,r,s,kl] + (ε_r − ε_s) R_T[pq,r,s,kl].
+  So only r ≤ s is computed, and `_transpose_fill` fills in the other half. The CASPT2 strings and the half-transition strings of the same state both use this symmetry.
+* **One GEMM.** The V families are stacked into one (n_fam·kk, N_det) matrix, and ⟨T_pq|E_rs|·⟩ is computed for all families in one GEMM.
+  V is written directly into this matrix (`_t_block(out=)`, `_apply_h(out=)`).
+* **Block size.** Strings use at most 75% of free device memory (`STRING_MEMORY`), and all blocks have equal size.
+* The Y and Z families of the Dyall strings have no such symmetry and get only the benefit of the merged GEMM (Z was removed in §8.8).
+* Validation: against the old engine, with random CI, CAS(8,8), one block and forced multiple blocks, the difference is ≤ 1.4e-14.
+  `tests/test_caspt2_gpu.py` adds a direct comparison against dense E_pq matrices on CAS(6,6): single-state strings 1.3e-15, transition strings 1.8e-15.
 
-CAS(14,14) 随机 CI（N_det = 1.2e7，A100-80GB，CuPy 内存池）：
+CAS(14,14) random CI (N_det = 1.2e7, A100-80GB, CuPy memory pool):
 
-| | §8.5 | 现在 |
+| | §8.5 | Now |
 |---|---|---|
-| CASPT2 串 | 75 s，峰值 44 GB | 29 s，峰值 47 GB |
-| Dyall 串 | 147 s，峰值 50 GB | 113 s，峰值 62 GB |
+| CASPT2 strings | 75 s, peak 44 GB | 29 s, peak 47 GB |
+| Dyall strings | 147 s, peak 50 GB | 113 s, peak 62 GB |
 
-p-benzyne CAS(14,14)/def2-SVP 端到端，设置同 §8.5。能量逐位不变：CASPT2 E2 −0.7518489917；
-FIC-NEVPT2 −0.7250400699，SC −0.7214423132。
+p-benzyne CAS(14,14)/def2-SVP end to end, same setup as §8.5. The energies are bitwise unchanged: CASPT2 E2 −0.7518489917;
+FIC-NEVPT2 −0.7250400699, SC −0.7214423132.
 
-| | §8.5 | 现在 |
+| | §8.5 | Now |
 |---|---|---|
-| FIC-CASPT2 | 93 s（串 72 s），45 GB | 49 s（串 29 s），52 GB |
-| FIC+SC-NEVPT2 | 173 s（串 148 s），50 GB | 139 s（串 114 s），62 GB |
+| FIC-CASPT2 | 93 s (strings 72 s), 45 GB | 49 s (strings 29 s), 52 GB |
+| FIC+SC-NEVPT2 | 173 s (strings 148 s), 50 GB | 139 s (strings 114 s), 62 GB |
 
-峰值显存变高，是因为块变大了。块大小按空闲显存定，所以 40 GB 卡上会自动切成更多块。
+Peak device memory is higher because the blocks are larger. Block size is set from free device memory, so on a 40 GB card the work is split into more blocks automatically.
 
-**子情形下标在 GPU 上构造**（`_subcases(..., xp=cp)`）。按萘 CAS(10,10)/cc-pVTZ 的尺寸（nc 29，nv 373）：
+**Sub-case indices built on the GPU** (`_subcases(..., xp=cp)`). At the size of naphthalene CAS(10,10)/cc-pVTZ (nc 29, nv 373):
 
-* H 类从 0.91 s 降到 0.25 s，G 类从 0.45 s 降到 0.16 s。
-* 下标数组与原来逐个相同。
-* MS-MR 的并集子情形也用这套。
+* Class H drops from 0.91 s to 0.25 s, and class G from 0.45 s to 0.16 s.
+* The index arrays are identical to the old ones, element by element.
+* The MS-MR union sub-cases use the same code.
 
-**订正：L_vv 从来没有构造过。** 用钩子记录 `_DFERI` 的调用：CASPT2 和 FIC-NEVPT2 只取
-L_aa、L_ac、L_ca、L_cc、L_va、L_vc。外部类的 (ai|bj) 型积分都用 L_va、L_vc 现算。
-最大的块是 L_vc（nv·nc·naux）。原 §8.7 那句是错的。
+**Correction: L_vv was never built.** A hook recording the `_DFERI` calls shows that CASPT2 and FIC-NEVPT2 fetch only
+L_aa, L_ac, L_ca, L_cc, L_va, L_vc. The (ai|bj)-type integrals of the external classes are all computed on the fly from L_va and L_vc.
+The largest block is L_vc (nv·nc·naux). The sentence in the original §8.7 was wrong.
 
-**G 类没有分块，仍然整块存。**
+**Class G is not blocked and is still stored whole.**
 
-* H 能从方程里消掉，是因为 H 在自己的子情形基里是对角的，而且只和别的类耦合。
-* H 和 G 通过芯–活性 Fock f_ti 耦合。H 的第一个虚指标 a 的那一块，要用到 G 里 a 出现在任一位置的元素（a↔b 交换）。
-* 要把 G 也消掉，G+H 联合块就不再对角，得做内层迭代，并不比现在省。
-* G 的大小是 H 的 n/o 倍（n 活性，o 芯）。萘 CAS(10,10)/cc-pVTZ 上一个 G 向量（±合计）是 0.32 GB。
-  到 100 个芯轨道、1000 个虚轨道、CAS(14,14) 时是 11 GB，PCG 要存约 5 个这样的向量。
-* 再往大走，要把 PCG 向量的 G 部分放到主存（pinned），逐块搬上 GPU。
+* H can be eliminated from the equations because H is diagonal in its own sub-case basis and couples only to other classes.
+* H and G couple through the core–active Fock f_ti. The block of H for its first virtual index a needs the elements of G in which a appears in either position (a↔b exchange).
+* To eliminate G as well, the joint G+H block would no longer be diagonal and would need inner iterations. That would save nothing compared with the current approach.
+* G is n/o times the size of H (n active, o core). On naphthalene CAS(10,10)/cc-pVTZ one G vector (± combined) is 0.32 GB.
+  At 100 core orbitals, 1000 virtual orbitals and CAS(14,14) it is 11 GB, and PCG has to store about 5 such vectors.
+* Going larger requires putting the G part of the PCG vectors in host memory (pinned) and moving it to the GPU block by block.
 
-**ISC 的 `refine_mecp` 配 `refine='caspt2'`**（`tests/test_isc_workflow.py`，GPU 才跑）。
+**ISC `refine_mecp` with `refine='caspt2'`** (`tests/test_isc_workflow.py`, runs only on GPU).
 
-* 用平移后的 HF 面找 CASSCF(2,2) + FIC-CASPT2 的交叉点，体系是 CH₂ 的单重态/三重态。
-* 结果：3 个点，CASPT2 能隙从 4574 cm⁻¹ 收敛到 6.8 cm⁻¹，终点离 HF MECP 0.203 bohr。
-* 在终点上用 `caspt2_gpu` 手算两个态（三重态 ROHF 轨道上做 CASSCF(2,2)，单重态加 S² 约束），
-  能量与流程给出的相差 6.1e-10 Eh，能隙同为 6.8 cm⁻¹。
-* 没有 CASPT2 梯度，所以真正的 CASPT2 MECP 无法对照。
+* The shifted HF surfaces are used to find the CASSCF(2,2) + FIC-CASPT2 crossing point. The system is the singlet/triplet pair of CH₂.
+* Result: 3 points; the CASPT2 gap converges from 4574 cm⁻¹ to 6.8 cm⁻¹, and the end point is 0.203 bohr from the HF MECP.
+* At the end point, both states were computed by hand with `caspt2_gpu` (CASSCF(2,2) on triplet ROHF orbitals, with an S² constraint for the singlet).
+  The energies differ from the workflow's by 6.1e-10 Eh, and the gap is the same 6.8 cm⁻¹.
+* There is no CASPT2 gradient, so a true CASPT2 MECP cannot be compared.
 
-**DF 的 Fock 一律走 `GPUDF`。**
+**The DF Fock always goes through `GPUDF`.**
 
-* 参考是 PySCF CPU 的 DF CASCI 时，原来调用它自己的 get_jk，也就是主机上的 DF J/K。Fe 卟啉 FIC-NEVPT2 的 10.8 s 里有 7.4 s 花在这里。
-* 现在 3.3 s，E2 不变。同一个 `GPUDF` 也给右端项积分用。
-* `casscf_gpu` 的参考本来就在 GPU 上，不受影响。
+* When the reference was a PySCF CPU DF CASCI, the code used to call its own get_jk, i.e. DF J/K on the host. Of the 10.8 s for Fe porphyrin FIC-NEVPT2, 7.4 s were spent there.
+* Now it takes 3.3 s, with E2 unchanged. The same `GPUDF` also provides the right-hand-side integrals.
+* References from `casscf_gpu` were already on the GPU and are not affected.
 
-**与 ORCA CPU 的计时对照。**
+**Timing comparison with ORCA on CPU.**
 
-设置：
+Setup:
 
-* ORCA 6.1.1 跑在一个 Perlmutter CPU 节点上（2× EPYC 7763，128 核），`%pal nprocs` 取 128 或 32，`NoFrozenCore`，其余用 ORCA 默认值。
-  * NoRI 是精确积分。
-  * RI 是 CASSCF 用 RIJCOSX + def2/J，PT2 用 `TrafoStep RI`（def2-SVP/C）。
-* 我们用同一组 ORCA CASSCF 轨道（`orca_2json` 导出），在一张 A100-80GB 上跑。
-  * 导入后的 CASCI 能量与 ORCA 差 ≤ 3e-7。
-  * DF 用 def2-universal-jkfit。
-* 计时口径：
-  * 我们的是第二次调用 `kernel()` 的墙钟时间，不含 JIT 编译。FIC-NEVPT2 一列是 FIC 和 SC 一起算的时间。
-  * ORCA 的是输出里的 “CASPT2 time” / “NEVPT2 time”，不含 CASSCF。
-* ORCA 的 PT2 在 CASSCF 不收敛时直接报错。为了让所有体系都能跑下去，CASSCF 判据放宽到 ETol 1e-5、GTol 3e-3。
-* ORCA 的输入和输出在 `$PSCRATCH/mrpt2_timing/<体系>/`。
+* ORCA 6.1.1 runs on one Perlmutter CPU node (2× EPYC 7763, 128 cores), with `%pal nprocs` 128 or 32, `NoFrozenCore`, and ORCA defaults otherwise.
+  * NoRI means exact integrals.
+  * RI means RIJCOSX + def2/J for CASSCF, and `TrafoStep RI` (def2-SVP/C) for PT2.
+* We use the same ORCA CASSCF orbitals (exported with `orca_2json`) and run on one A100-80GB.
+  * After import, the CASCI energy differs from ORCA by ≤ 3e-7.
+  * DF uses def2-universal-jkfit.
+* What is timed:
+  * Ours is the wall time of the second `kernel()` call, excluding JIT compilation. The FIC-NEVPT2 column is the time for FIC and SC together.
+  * ORCA's is "CASPT2 time" / "NEVPT2 time" from the output, excluding CASSCF.
+* ORCA's PT2 stops with an error when CASSCF does not converge. To let all systems run, the CASSCF criteria were loosened to ETol 1e-5, GTol 3e-3.
+* The ORCA inputs and outputs are in `$PSCRATCH/mrpt2_timing/<system>/`.
 
-| 体系 | 基函数 | CAS | ORCA CASPT2：NoRI 128 核 / 32 核；RI 128 核 | 我们 CASPT2 | ORCA FIC-NEVPT2：NoRI / RI，128 核 | 我们 FIC+SC-NEVPT2 |
+| System | Basis functions | CAS | ORCA CASPT2: NoRI 128 cores / 32 cores; RI 128 cores | Our CASPT2 | ORCA FIC-NEVPT2: NoRI / RI, 128 cores | Our FIC+SC-NEVPT2 |
 |---|---|---|---|---|---|---|
-| p-benzyne | 104 | (10,10) | 300 s / 45 s；295 s | DF 1.6 s，精确 3.5 s | 21.9 s / 9.7 s | DF 1.5 s，精确 3.3 s |
-| 二茂铁 | 221 | (10,10) | 736 s / 166 s；797 s | DF 3.3 s | 70.1 s / 13.1 s | DF 1.7 s |
-| Mn(CO)₅Br | 203 | (6,6) | 514 s / 101 s；428 s | DF 2.2 s | 52.8 s / 7.4 s | DF 0.8 s |
-| p-benzyne | 104 | (12,12) | — / 98 s；— | DF 4.2 s，精确 6.0 s | 66.9 s / 52.9 s | DF 6.8 s，精确 8.7 s |
-| Fe 卟啉（五重态） | 427 | (6,5) | 2510 s / 789 s；2392 s（三次都是 50 次迭代未收敛） | DF 106 s | 242 s / 19.5 s | DF 3.3 s |
+| p-benzyne | 104 | (10,10) | 300 s / 45 s; 295 s | DF 1.6 s, exact 3.5 s | 21.9 s / 9.7 s | DF 1.5 s, exact 3.3 s |
+| ferrocene | 221 | (10,10) | 736 s / 166 s; 797 s | DF 3.3 s | 70.1 s / 13.1 s | DF 1.7 s |
+| Mn(CO)₅Br | 203 | (6,6) | 514 s / 101 s; 428 s | DF 2.2 s | 52.8 s / 7.4 s | DF 0.8 s |
+| p-benzyne | 104 | (12,12) | — / 98 s; — | DF 4.2 s, exact 6.0 s | 66.9 s / 52.9 s | DF 6.8 s, exact 8.7 s |
+| Fe porphyrin (quintet) | 427 | (6,5) | 2510 s / 789 s; 2392 s (all three unconverged after 50 iterations) | DF 106 s | 242 s / 19.5 s | DF 3.3 s |
 
-结论：
+Conclusions:
 
-* **ORCA 的 CASPT2 在 128 核上反而慢。** 四个体系用 32 核都比 128 核快 3.2–6.7 倍，下面的加速比都按 ORCA 最快的那次算。
-* **CASPT2 快 23–50 倍，Fe 卟啉只快 7 倍。** p-benzyne CAS(10,10) 28 倍（精确积分 13 倍），CAS(12,12) 23 倍（精确 16 倍），二茂铁 50 倍，Mn(CO)₅Br 46 倍。
-  * Fe 卟啉：ORCA 迭代 50 次都没收敛就停了，残差 3e-4（NoRI）和 2e-3（RI）。
-  * 我们的 PCG 收敛到相对 1e-9，用了 74 次迭代（106 s），对 ORCA 32 核是 7.4 倍。
-  * `conv_tol=1e-6` 时 36 次迭代、约 55 s，是 14 倍（见 §8.8）。
-* **FIC-NEVPT2 快 6–9 倍**（对 ORCA RI 128 核）。ORCA 的 FIC-NEVPT2 不用迭代，RI 版本身就很快。我们这一列还多算了 SC。
-* **能量。**
-  * 我们 DF 与 ORCA NoRI 差 2.8–3.4e-4（二茂铁、Mn；Fe 卟啉的 FIC-NEVPT2 和 CASPT2 都是 3.2e-4）。
-  * ORCA RI 与 NoRI 的差：FIC-NEVPT2 是 6e-4–1.3e-3，CASPT2 是 8e-3（二茂铁）和 1.3e-2（Mn）。不过 ORCA 的 RI 跑法会用 RIJCOSX 重新优化 CASSCF，E0 也变了 2–9e-4。
-  * p-benzyne CAS(10,10) 上我们 DF 与精确积分差 1.8e-5（CASPT2）、2.5e-5（NEVPT2）。
-* **ORCA 在没收敛的 CASSCF 上和我们差得多。** 在上面的 GTol 3e-3 轨道上比精确积分：p-benzyne CAS(10,10) 的 CASPT2 差 1.0e-5，FIC-NEVPT2 差 4.2e-5；CAS(12,12) 分别差 5.1e-6 和 9.0e-6。
-  * 把 D3TPre/D4TPre 设成 0 只改变 ORCA 1e-7。
-  * 把 CASSCF 收紧到 GTol 1e-7、D3TPre = D4TPre = 0 后，CASPT2 差 7.8e-8，FIC-NEVPT2 差 2.6e-7，E0 差 3.1e-8。剩下的差别在 json 导出轨道的精度（正交性 6e-8）上。
-  * 我们的公式不假定 Brillouin 条件，CASCI 参考的暴力对照一致到 1e-12。所以 ORCA 的 PT2 大概用到了 CASSCF 收敛的条件 `[?]`。
-* Mn(CO)₅Br 原来用 CAS(8,8)，ORCA 的 CASSCF 在两个活性空间之间来回振荡（±7 mEh）。
-  * 原因：MP2 自然轨道里，三个 t2g 轨道（占据 1.874–1.888）和三个配对轨道（0.125–0.136）两边都有明显的间隙，但第 4 对（1.931 / 0.059）和旁边的轨道（1.936 / 0.058）几乎简并。
-  * 改用这 6 个轨道做 CAS(6,6)，从 MP2 自然轨道出发 138 s 就收敛了。
+* **ORCA's CASPT2 is slower on 128 cores, not faster.** For all four systems, 32 cores are 3.2–6.7× faster than 128 cores. The speedups below are all relative to ORCA's fastest run.
+* **CASPT2 is 23–50× faster; Fe porphyrin only 7× faster.** p-benzyne CAS(10,10) 28× (exact integrals 13×), CAS(12,12) 23× (exact 16×), ferrocene 50×, Mn(CO)₅Br 46×.
+  * Fe porphyrin: ORCA stopped after 50 iterations without converging, with residuals of 3e-4 (NoRI) and 2e-3 (RI).
+  * Our PCG converged to relative 1e-9 in 74 iterations (106 s), which is 7.4× faster than ORCA on 32 cores.
+  * With `conv_tol=1e-6` it takes 36 iterations, about 55 s, which is 14× faster (see §8.8).
+* **FIC-NEVPT2 is 6–9× faster** (vs ORCA RI on 128 cores). ORCA's FIC-NEVPT2 is non-iterative, and the RI version is fast on its own. Our column also includes the SC calculation.
+* **Energies.**
+  * Our DF differs from ORCA NoRI by 2.8–3.4e-4 (ferrocene, Mn; for Fe porphyrin both FIC-NEVPT2 and CASPT2 differ by 3.2e-4).
+  * ORCA RI vs NoRI: 6e-4–1.3e-3 for FIC-NEVPT2, and 8e-3 (ferrocene) and 1.3e-2 (Mn) for CASPT2. However, ORCA's RI run reoptimizes the CASSCF with RIJCOSX, so E0 also changes by 2–9e-4.
+  * On p-benzyne CAS(10,10), our DF differs from exact integrals by 1.8e-5 (CASPT2) and 2.5e-5 (NEVPT2).
+* **On unconverged CASSCF, ORCA differs from us much more.** On the GTol 3e-3 orbitals above, comparing exact integrals: for p-benzyne CAS(10,10), CASPT2 differs by 1.0e-5 and FIC-NEVPT2 by 4.2e-5; for CAS(12,12), by 5.1e-6 and 9.0e-6 respectively.
+  * Setting D3TPre/D4TPre to 0 changes ORCA by only 1e-7.
+  * With the CASSCF tightened to GTol 1e-7 and D3TPre = D4TPre = 0, CASPT2 differs by 7.8e-8, FIC-NEVPT2 by 2.6e-7, and E0 by 3.1e-8. The remaining difference is at the precision of the json-exported orbitals (orthogonality 6e-8).
+  * Our formulas do not assume the Brillouin condition, and the brute-force comparison with a CASCI reference agrees to 1e-12. So ORCA's PT2 probably relies on conditions that hold at CASSCF convergence `[?]`.
+* Mn(CO)₅Br originally used CAS(8,8), and ORCA's CASSCF oscillated between two active spaces (±7 mEh).
+  * Cause: in the MP2 natural orbitals, the three t2g orbitals (occupations 1.874–1.888) and the three paired orbitals (0.125–0.136) have clear gaps on both sides, but the 4th pair (1.931 / 0.059) is nearly degenerate with the neighboring orbitals (1.936 / 0.058).
+  * After switching to CAS(6,6) with these 6 orbitals, the CASSCF converged in 138 s starting from MP2 natural orbitals.
 
-### 8.8 还没做
+### 8.8 Third round: the items left in §8.7 (2026-12-05) `[V]`
 
-* G 类整块存（见 §8.7）。
-* MS-MR 不支持 IPEA 移动和 XDW 权重。
-* MS-CASPT2 / QD-NEVPT2 没接进 `isc` 流程：MECP 上的两个态自旋不同，各自用单态理论就够。
-* CAS(14,14) 剩下的大头是 Dyall 串（113 s）：Y、Z 族没有转置对称。
-* **PCG 的收敛判据偏紧。** 默认 `conv_tol` 是相对 |v| 的 1e-9。Fe 卟啉（见上表）要 74 次迭代，每次约 1.3 s，
-  其中 H 类分 6 块。
-  * 改成 1e-6 后只要 36 次，solve 从 103 s 降到 53 s，E2 只变 4.4e-8 Eh。
-  * ORCA 在同一体系上也收敛得很慢：RI 版 50 次迭代后残差还在 2e-3，没收敛。
-  * 报出的 E2 = v·x 对残差是线性的。换成 Hylleraas 泛函后误差变成二次的，可以放宽判据而不丢精度。
-    但 MS/XMS 的非对角元仍是线性的。
+Commits 717831e and 4e73ea3. `tests/test_caspt2_gpu.py`, `test_fic_nevpt2_gpu.py`, `test_mrpt2_multistate.py`, `test_mrpt2_sym.py`
+and `test_isc_workflow.py` all pass (0 failures).
+
+**PCG: Hylleraas energy and a looser default tolerance.**
+
+* E2 is now the Hylleraas functional E2 = v·x − x·r, where r is the residual of the equations the PCG solves.
+  * The error is second order in the error of x. The old v·x was first order.
+  * The formula also holds with class H eliminated: the total E2 is linear in x_R through the reduced right-hand side
+    v_R − C_RH D_H⁻¹ v_H, so r is the residual of the reduced equations.
+* With a real or imaginary shift, the reported energy is the unshifted Hylleraas functional at the shifted solution x_s.
+  * That functional is not stationary at x_s (its gradient there is −2·shift·x_s), so the shift terms −shift·|x|² and −ε²Σx²/D keep a first-order error.
+  * It is corrected to first order with x_s − x ≈ r/den, the preconditioner in place of the inverse. Class H's share of this correction is left out.
+* Defaults:
+  * `conv_tol=None` means 1e-6 relative to |v|, or 1e-7 when a real or imaginary shift is set (`CASPT2.pcg_tol()`).
+  * The multistate drivers keep 1e-9 (`mrpt2_multistate.MS_CONV_TOL`, which `options` can override). The off-diagonal ⟨I|H|Ψ_J^(1)⟩ is linear in the error.
+  * Per-class energies and the norm |x|² are also only linear in the error; the tests compare those at 1e-10.
+* The PCG keeps four vectors (x, r, p, Ap) and updates them in place:
+  * z = r/den exists only one class at a time;
+  * den is D itself when there is no shift;
+  * the old code also held old and new copies while updating.
+  * Ferrocene with H stored (amplitudes 0.36 GB): peak GPU memory 8.13 → 6.35 GB, five amplitude-sized arrays fewer.
+
+Tolerance scan: the systems of the §8.7 table, DF, A100-40GB. Each entry gives PCG iterations, then the error of the Hylleraas E2, then (in brackets) the error of the old v·x. Errors are against conv_tol 1e-10.
+
+| System | 1e-8 | 1e-7 | 1e-6 | 1e-5 | 1e-4 |
+|---|---|---|---|---|---|
+| p-benzyne CAS(10,10) (11 it at 1e-10) | 9; 1e-16 (4e-10) | 7; 1e-14 (2e-8) | 6; 3e-13 (2e-8) | 5; 1e-11 (6e-7) | 4; 3e-10 (4e-9) |
+| ferrocene (23 it) | 18; 0 (7e-11) | 15; 1e-14 (1e-8) | 12; 2e-12 (7e-10) | 10; 8e-11 (3e-8) | 7; 2e-8 (3e-5) |
+| Mn(CO)₅Br (16 it) | 12; 0 (3e-11) | 10; 2e-14 (9e-10) | 8; 2e-12 (4e-8) | 6; 3e-10 (1e-7) | 5; 4e-9 (1e-5) |
+| Fe porphyrin (81 it, 141 s) | 68, 114 s; 0 (3e-10) | 50, 86 s; 3e-14 (1e-9) | 36, 64 s; 2e-13 (4e-8) | 19, 38 s; 4e-11 (6e-7) | 16, 33 s; 2e-8 (3e-6) |
+
+With a shift (errors against 1e-11, without / with the first-order correction):
+
+| System | shift 0.2, 1e-7 | shift 0.2, 1e-6 | imag. 0.1, 1e-7 | imag. 0.1, 1e-6 |
+|---|---|---|---|---|
+| ferrocene | 2.0e-10 / 7.7e-11 | 2.5e-10 / 3.4e-11 | 1.5e-11 / 2.5e-12 | 2.8e-11 / 4.8e-11 |
+| Mn(CO)₅Br | 6.9e-10 / 9.3e-12 | 1.2e-8 / 1.4e-9 | 1.1e-11 / 4.8e-12 | 1.8e-10 / 1.0e-10 |
+| Fe porphyrin | 3.5e-10 / 1.8e-11 | 8.5e-9 / 1.8e-11 | 2.4e-10 / 6.7e-11 | 2.8e-9 / 7.2e-10 |
+
+* At the new default every case is within 2e-12 Eh unshifted and within 8e-11 Eh with a shift.
+* Fe porphyrin unshifted: 36 iterations instead of 74 at 1e-9 (§8.7), about half the solve time.
+  * With shift 0.2 it converges in 14 iterations even at 1e-11.
+  * The slow unshifted convergence comes from near-singular denominators, which a shift lifts.
+
+**Dyall strings: the Z family is gone.**
+
+* `fold_g4` transposes every term that would fold to Z.
+  * ⟨c|A B E_yx W_fy|c⟩ = ⟨c|W_fy E_xy B† A†|c⟩, for real c and orbitals; W_fy† = W_fy because (wz|fy) = (zw|fy).
+  * Folded again, the pair arrives as E_xy W_fy, which is a Y string ⟨B† A† Y_fx⟩, plus 3-E terms from the commutators.
+  * The diagonal Dyall blocks had one Y and one Z string in all; now both are Y strings.
+  * `fold_g4(z_ok=True)` keeps the old form.
+  * The brute-force check (`test_mrpt2_sym`, Dyall H0 folded, all blocks) is unchanged at 1.1e-13.
+* `dyall_strings` therefore stacks three V families (T, H·T, Y) instead of four.
+  * T, which has the transpose symmetry, is computed for r ≤ s only (`_string_engine(nsym=1)`). For r > s the GEMM covers only H·T and Y.
+* Symmetry for H·T or Y does not exist without the 4-RDM:
+  * transposing ⟨T|E_rs|H T⟩ leaves ⟨T|[H, E_rs]|T⟩, a 4-E string whose W is not next to |c⟩;
+  * [H, E_kl]|c⟩ = Z_kl − Y_lk + one-body terms only trades Z for the family E_kl H|c⟩, at the same cost.
+* Block lengths: `_string_blocks` picks the V-block and T-block lengths that minimize the modeled traffic, n_Vblocks · n_Tblocks · (4 c_T + n_R c_V) vectors.
+  * Every (V block, T block) pair costs n² applications of E_sr and n² GEMMs, all memory bound.
+  * The old fixed 60/40 split rounded the V block down to a multiple of n.
+  * CAS(14,14) on 40 GB: 7 → 5 V blocks; on 80 GB: 3 → 2.
+* Profile, CAS(14,14) Dyall strings before the block change (A100-40GB, 142 s): excitation applications (E_sr on T blocks, the Y build, T rebuilds) 66 s in 8428 calls, the H·T σ 11 s, and GEMMs plus the W build most of the remaining 66 s.
+
+CAS(14,14), random CI, both versions on the same A100-40GB (the §8.7 numbers were on an 80 GB card):
+
+| | Committed (c6e5bdc) | Now |
+|---|---|---|
+| CASPT2 strings | 45.1 s | 45.1 s |
+| Dyall strings | 159.8 s, peak 34 GB | 110.2 s, peak 38 GB |
+
+**Class G.** It is still one GPU vector per PCG array.
+
+* Its own H0 block is diagonal, as H's is.
+  * G couples to H through f_ti within the same virtual pair, and to the other classes too.
+  * Eliminating G together with H would need the joint G+H block of every virtual pair, which is dense: 2 n_c n_a + n_c².
+* The workable route is host-resident (pinned) G vectors in the PCG, with G's inter-class σ computed a block of virtuals at a time, as for H. Not done.
+* Sizes:
+  * Fe porphyrin/def2-SVP (n_c 90, n_a 5, n_v 332): G is 0.4 GB, H 7.1 GB (H in blocks).
+  * About ten amplitude-sized arrays remain at the PCG peak: raw right-hand side, D, v, reduced v, x, r, p, Ap, and σ's raw input and output.
+  * So on 80 GB, G reaches the limit at about n_v²·n_c·n_a ≈ 7e8 (e.g. n_c 100, n_a 10, n_v ≈ 850).
+
+**MS-MR with IPEA or XDW: not done, by choice.**
+
+* The IPEA shift depends on the active density.
+  * In the MS-MR space (the union over states, one state-averaged Fock), the natural choice would be the state-averaged density.
+  * We have no program to check that definition against: ORCA has no MS/XMS for FIC-CASPT2, and the BAGEL-type MS-MR formulation has no IPEA `[?]`.
+* XDW gives each state its own Fock operator. MS-MR rests on one common Fock and one canonical basis for all states, so the two do not combine without a new definition.
+  * Battaglia–Lindh's XDW is state-specific (SS-SR) contraction, which is what `MSCASPT2(zeta=...)` does.
+* MS-CASPT2 / QD-NEVPT2 in `isc` stays unconnected: the two states at an MECP have different spins, so each state's single-state theory is enough.
+
+### 8.9 Not done yet
+
+* Class G is stored whole on the GPU (see §8.8 for the sizes and the host-resident route).
+* MS-MR with the IPEA shift or XDW weights needs a definition first (§8.8).
+* The CAS(14,14) Dyall strings (110 s on 40 GB) remain the largest cost of FIC-NEVPT2 there.
+  * Most of it is n² applications of E_sr per (V block, T block) pair for the H·T and Y families, which have no transpose symmetry.
