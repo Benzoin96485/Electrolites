@@ -194,10 +194,10 @@ def _rhf_product(vresp, orbo, orbv, foo, fvv, sign, scale):
 
 
 def rhf_internal(mf, verbose=None, return_status=False,
-                 nroots=STAB_NROOTS, tol=STAB_TOL, diagnostics=None):
+                 nroots=STAB_NROOTS, tol=STAB_TOL, diagnostics=None, with_nlc=False):
     log = logger.new_logger(mf, verbose)
     mo, occ, orbo, orbv, foo, fvv, fvo = _rhf_blocks(mf)
-    vresp = mf.gen_response(mo, occ, singlet=None, hermi=1, with_nlc=False)
+    vresp = mf.gen_response(mo, occ, singlet=None, hermi=1, with_nlc=with_nlc)
     # newton_ah's h_op is 2 x the product, stability doubles it again
     hop = _rhf_product(vresp, orbo, orbv, foo, fvv, +1, 4.)
     g = (fvo * 2).ravel()
@@ -263,10 +263,10 @@ def _uhf_blocks(mf):
 
 
 def uhf_internal(mf, verbose=None, return_status=False,
-                 nroots=STAB_NROOTS, tol=STAB_TOL, diagnostics=None):
+                 nroots=STAB_NROOTS, tol=STAB_TOL, diagnostics=None, with_nlc=False):
     log = logger.new_logger(mf, verbose)
     mo, occ, (a, b) = _uhf_blocks(mf)
-    vresp = mf.gen_response(mf.mo_coeff, mf.mo_occ, hermi=1, with_nlc=False)
+    vresp = mf.gen_response(mf.mo_coeff, mf.mo_occ, hermi=1, with_nlc=with_nlc)
     na, va = a['orbo'].shape[1], a['orbv'].shape[1]
     nb, vb = b['orbo'].shape[1], b['orbv'].shape[1]
     sa = na * va
@@ -428,10 +428,14 @@ def rohf_internal(mf, verbose=None, return_status=False,
 def _driver(internal_fn, external_fn):
     def stability(mf, internal=True, external=False, verbose=None,
                   return_status=False, nroots=STAB_NROOTS, tol=STAB_TOL,
-                  internal_diagnostics=None):
+                  internal_diagnostics=None, internal_with_nlc=False):
         mo_i = mo_e = stable_i = stable_e = None
         if internal:
             kwargs = {} if internal_diagnostics is None else dict(diagnostics=internal_diagnostics)
+            if internal_with_nlc:
+                if internal_fn is rohf_internal:
+                    raise NotImplementedError('NLC response in ROHF/ROKS internal stability')
+                kwargs['with_nlc'] = True
             mo_i, stable_i = internal_fn(mf, verbose, True, nroots, tol, **kwargs)
         if external:
             if external_fn is None:

@@ -172,18 +172,20 @@ def _audit(mf, trace, grad_tol):
 def _internal(mf):
     from . import enable
     enable('stability')
+    from .stability import _THRESHOLD
     info = {}
     if not any(bool(cp.any(row > 0) and cp.any(row == 0)) for row in cp.atleast_2d(mf.mo_occ)):
         return mf.mo_coeff, dict(converged=True, stable=True, orbital_rotation_dimension=0)
     # The solvent wrapper enables the static response for unfrozen solvent.
-    options = dict(external=False, return_status=True, nroots=1, internal_diagnostics=info)
+    nlc = bool(mf.do_nlc())
+    options = dict(external=False, return_status=True, nroots=1,
+                   internal_diagnostics=info, internal_with_nlc=nlc)
     rotated, _, stable, _ = mf.stability(**options)
-    from .stability import _THRESHOLD
     if info['converged'] and abs(info['eigenvalues'][0] - _THRESHOLD) <= info['residuals'][0]:
         rotated, _, stable, _ = mf.stability(tol=1e-10, **options)
         if abs(info['eigenvalues'][0] - _THRESHOLD) <= info['residuals'][0]:
             info['converged'] = False
-    info.update(stable=bool(stable), includes_nlc_response=False)
+    info.update(stable=bool(stable), includes_nlc_response=nlc)
     return rotated, info
 
 
