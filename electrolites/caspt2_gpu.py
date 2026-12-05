@@ -1048,20 +1048,28 @@ class CASPT2(lib.StreamObject):
             else self.density_fit
 
     def _gpudf(self):
+        """GPU DF object of the right-hand side: the reference's own
+        ``GPUDF``, or one built once with its auxiliary basis."""
         from electrolites.casscf_gpu import GPUDF
         gdf = getattr(self.mc, 'with_df', None)
-        if not isinstance(gdf, GPUDF):
+        if isinstance(gdf, GPUDF):
+            return gdf
+        cached = getattr(self, '_gdf', None)
+        if cached is None:
             aux = self.auxbasis or getattr(gdf, 'auxbasis', None)
-            gdf = GPUDF(self.mol, aux)
-        return gdf
+            cached = self._gdf = GPUDF(self.mol, aux)
+        return cached
 
     def _jk(self, dms):
-        """J, K with the integrals of the right-hand side (exact or DF)."""
+        """J, K with the integrals of the right-hand side (exact or DF).
+        DF always goes through ``GPUDF`` (a PySCF CPU reference's own
+        get_jk is host DF: 7.4 of 10.8 s of FIC-NEVPT2 on Fe porphyrin,
+        427 functions)."""
         mc = self.mc
-        if self._use_df() == _is_df(mc):
-            return mc.get_jk(self.mol, dms)
         if self._use_df():
             return self._gpudf().get_jk(dms)
+        if not _is_df(mc):
+            return mc.get_jk(self.mol, dms)
         from pyscf import scf
         return scf.hf.get_jk(self.mol, dms)
 
