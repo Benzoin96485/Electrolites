@@ -43,6 +43,9 @@ def report(label, ok, detail=''):
 def run(mc, **kw):
     pt = C.CASPT2(mc)
     pt.verbose = 0
+    # per-class energies and norms are linear in the PCG error (only the
+    # total E2 is a Hylleraas functional): tight unless asked otherwise
+    pt.conv_tol = 1e-10
     for k, v in kw.items():
         setattr(pt, k, v)
     pt.kernel()
@@ -162,6 +165,19 @@ report('DF, all terms via cuTENSOR', abs(pc.e_corr - pd.e_corr) < 1e-11,
 pb = run(mc, h_class='blocks', h_block_size=5)
 report('DF, H in blocks', abs(pb.e_corr - pd.e_corr) < 1e-11
        and abs(pb.norm - pd.norm) < 1e-11, f'{pb.e_corr - pd.e_corr:.1e}')
+# default PCG tolerance (1e-6; 1e-7 with a shift) and a loose one: the
+# Hylleraas E2 (and the first-order shift correction) against 1e-10
+for name, kw, tol in (
+        ('', {}, 1e-11),
+        (', H in blocks', {'h_class': 'blocks', 'h_block_size': 5}, 1e-11),
+        (', shift 0.2', {'shift': .2}, 1e-10),
+        (', imag_shift 0.1', {'imag_shift': .1}, 1e-10),
+        ('', {'conv_tol': 1e-4}, 1e-8)):
+    ref = run(mc, **{k: v for k, v in kw.items() if k != 'conv_tol'})
+    pl = run(mc, **{'conv_tol': None, **kw})
+    err = pl.e_corr - ref.e_corr
+    report(f'E2 at PCG tol {pl.pcg_tol():.0e}{name} vs 1e-10',
+           abs(err) < tol, f'{err:.1e}  ({pl.cycles} vs {ref.cycles} it)')
 
 # ------------------------------------------------ 6. streamed strings
 print('active strings in many blocks vs one')

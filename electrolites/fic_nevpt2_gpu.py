@@ -17,9 +17,10 @@ division in its eigenbasis.  With canonical core and virtual orbitals,
 
 ``mrpt2_sym.dyall_terms`` reduces <P|H_act|Q> to active strings
 <E H E>, <E H E E> (``caspt2_gpu.dyall_strings``: vectors H T_pq) and,
-for the 4-E ERI terms of classes A and C, <E E Y>, <E E Z> with
-Y_fx = sum_y E_xy W_fy, Z_fx = sum_y E_yx W_fy, W_fy = sum (wz|fy) E_wz
-(``mrpt2_sym.fold_g4``) -- no 4-RDM.
+for the 4-E ERI terms of classes A and C, <E E Y> with Y_fx = sum_y
+E_xy W_fy, W_fy = sum (wz|fy) E_wz (``mrpt2_sym.fold_g4``; the pairs
+that would fold to Z_fx = sum_y E_yx W_fy are transposed first) -- no
+4-RDM.
 
 SC-NEVPT2 (strongly contracted) is the same sub-cases with one function
 per external index set, the projection of H|0> onto them:

@@ -26,7 +26,7 @@ times external integrals; this module only supplies numbers:
 The coupled equations are solved by preconditioned conjugate gradients in
 the orthonormal eigenbasis of the diagonal blocks.  ``fic_nevpt2_gpu``
 reuses all of it with Dyall's H0 (``dyall_strings``: <E H E>, <E H E E>
-from vectors H T_pq, and the Y/Z vectors of ``mrpt2_sym.fold_g4``), and
+from vectors H T_pq, and the Y vectors of ``mrpt2_sym.fold_g4``), and
 ``mrpt2_multistate`` adds the right-hand side between states
 (``transition_strings``).  Shifts follow Roos-Andersson (real),
 Forsberg-Malmqvist (imaginary: D -> D + eps^2/D) and Ghigo-Roos-Malmqvist
@@ -139,7 +139,7 @@ STRING_MEMORY = .75
 
 
 def _string_engine(ex, cbra, vfun, nsets, nr, dots=(), align=1,
-                   max_bytes=None, sym=None):
+                   max_bytes=None, sym=None, nsym=None):
     """The 6-index active strings without any n^2 x N_det family in
     memory (CAS(14,14): 18 GB each):
 
@@ -153,8 +153,9 @@ def _string_engine(ex, cbra, vfun, nsets, nr, dots=(), align=1,
     per (r, s)), others a list of (k1-k0, nd) arrays; blocks start at
     multiples of ``align``.  For each, T is rebuilt in blocks of pq and
     E_sr applied to it once per (r, s).  With ``sym`` only r <= s is
-    computed and ``sym(R)`` fills r > s (the R families' symmetry under
-    pq <-> k'l, r <-> s: half the applications and GEMMs).  Everything
+    computed for the first ``nsym`` (default all) R families and
+    ``sym(R)`` fills r > s (their symmetry under pq <-> k'l, r <-> s:
+    half their GEMMs, and half the applications if all have it).  Everything
     fits in one V block for small CAS.  Returns (R as (nr, n,..,n),
     TV list of (n*n, n*n), TD (len(dots), n*n))."""
     n = ex.norb
@@ -171,6 +172,7 @@ def _string_engine(ex, cbra, vfun, nsets, nr, dots=(), align=1,
     ck = min(n2, -(-(-(-n2 // nk)) // align) * align)
     cb = min(n2, max(1, int(.4 * budget // (2 * per))))
     cb = -(-n2 // -(-n2 // cb))
+    ns = nr if nsym is None else nsym
     R = cp.zeros((nr, n2, n, n, n2)) if nr else None
     TV = cp.zeros((nsets, n2, n2))
     TD = cp.zeros((len(dots), n2))
@@ -190,11 +192,12 @@ def _string_engine(ex, cbra, vfun, nsets, nr, dots=(), align=1,
                 for m, x in enumerate(dots):
                     TD[m, b0:b1] = t2 @ x
             for r in range(n if nr else 0):
-                for s_ in range(r if sym else 0, n):
+                for s_ in range(r if sym and ns == nr else 0, n):
+                    m0 = ns if sym and s_ < r else 0    # families done
                     w = ex.apply(s_, r, t).reshape(b1 - b0, nd)
-                    g = w @ vr.T
-                    R[:, b0:b1, r, s_, k0:k1] = \
-                        g.reshape(b1 - b0, nr, kk).transpose(1, 0, 2)
+                    g = w @ vr[m0 * kk:].T
+                    R[m0:, b0:b1, r, s_, k0:k1] = \
+                        g.reshape(b1 - b0, nr - m0, kk).transpose(1, 0, 2)
                     w = g = None
             t = t2 = None
         V = vr = vo = None
@@ -390,9 +393,9 @@ def dyall_strings(civec, h1, g, norb, nelec, max_bytes=None):
     """The FIC-NEVPT2 (Dyall H0) active strings: 1, 2, 3-RDMs, <E H E>,
     <E H E E>, <H>, <H E>, <H E E> (H the active Hamiltonian: core-dressed
     h1, active ERIs g; c is not assumed to be its eigenvector) and
-    ``mrpt2_sym.fold_g4``'s <E E Y>, <E E Z>.  All 6-index ones are
-    <T_pq| E_rs |V> with V in {T, H T, Y|c>, Z|c>} (``_string_engine``,
-    V built a block at a time).  Returns (strings, eH = <c|H|c>)."""
+    ``mrpt2_sym.fold_g4``'s <E E Y>.  All 6-index ones are
+    <T_pq| E_rs |V> with V in {T, H T, Y|c>} (``_string_engine``, V
+    built a block at a time).  Returns (strings, eH = <c|H|c>)."""
     if isinstance(nelec, (int, np.integer)):
         nelec = (nelec // 2, nelec - nelec // 2)
     n = norb
@@ -406,10 +409,10 @@ def dyall_strings(civec, h1, g, norb, nelec, max_bytes=None):
     gd = cp.asarray(g, dtype=np.float64).reshape(n2, n * n)    # [wz, (f y)]
 
     def vfun(k0, k1):
-        """T, H T, Y, Z (index f x = k0..k1-1; stacked) and U_pq =
+        """T, H T, Y (index f x = k0..k1-1; stacked) and U_pq =
         E_pq H|c>."""
         kk = k1 - k0
-        vr = cp.empty((4, kk, nd))
+        vr = cp.empty((3, kk, nd))
         t = _t_block(ex, c, k0, k1, out=vr[0])
         _apply_h(t, h1, g, n, nelec, out=vr[1].reshape(kk, na, nb))
         u = _t_block(ex, hc.reshape(1, na, nb), k0, k1).reshape(kk, nd)
@@ -424,20 +427,19 @@ def dyall_strings(civec, h1, g, norb, nelec, max_bytes=None):
             w += gf[b0:b1].T @ tb.reshape(b1 - b0, nd)
             tb = None
         w = w.reshape(nf, n, na, nb)
-        # Y_fx = sum_y E_xy W_fy; Z_fx = sum_y E_yx W_fy
+        # Y_fx = sum_y E_xy W_fy
         y = vr[2].reshape(nf, n, na, nb)
-        z = vr[3].reshape(nf, n, na, nb)
         y[...] = 0.
-        z[...] = 0.
         for j in range(n):
             wj = cp.ascontiguousarray(w[:, j])
             for x in range(n):
                 y[:, x] += ex.apply(x, j, wj)
-                z[:, x] += ex.apply(j, x, wj)
         w = wj = None
         return vr, [u]
-    (r_t, r_h, r_y, r_z), (tv_t, tv_h, _, _, tv_u), td = _string_engine(
-        ex, c, vfun, 5, 4, dots=(c1, hc), align=n, max_bytes=max_bytes)
+    # only the T family has the transpose symmetry (r <= s)
+    (r_t, r_h, r_y), (tv_t, tv_h, _, tv_u), td = _string_engine(
+        ex, c, vfun, 4, 3, dots=(c1, hc), align=n, max_bytes=max_bytes,
+        sym=_transpose_fill, nsym=1)
     s = {}
     s['E',] = td[0].reshape(n, n)
     s['E', 'E'] = _pair(tv_t, n)
@@ -452,7 +454,6 @@ def dyall_strings(civec, h1, g, norb, nelec, max_bytes=None):
     s['E', 'H', 'E', 'E'] = cp.ascontiguousarray(
         r_h.transpose(5, 4, 3, 2, 0, 1))
     s['E', 'E', 'Y'] = cp.ascontiguousarray(r_y.transpose(1, 0, 2, 3, 4, 5))
-    s['E', 'E', 'Z'] = cp.ascontiguousarray(r_z.transpose(1, 0, 2, 3, 4, 5))
     return s, float(c1 @ hc)
 
 
@@ -948,6 +949,15 @@ class CASPT2(lib.StreamObject):
             storing would take over half the free GPU memory).
         h_block_size : first virtuals per H block (default: a quarter
             of the free GPU memory).
+        conv_tol, max_cycle : PCG stops at |r| < conv_tol |v| (default
+            None: 1e-6, or 1e-7 with a real or imaginary shift).  E2 is
+            the Hylleraas functional v.x - x.r, second order in the
+            error of x (unshifted, 1e-6: E2 within 2e-12 Eh of 1e-10 on
+            p-benzyne, ferrocene, Mn(CO)5Br and Fe porphyrin); the
+            shift terms are first order, corrected to first order with
+            x_conv - x ~ r / den (shift 0.2 or imaginary 0.1, 1e-7:
+            within 1e-10).  The multistate drivers use 1e-9: the
+            off-diagonal <I|H|Psi_J^1> are linear in the error.
 
     With the H class in blocks ``amplitudes`` and ``_vt`` hold the other
     classes only.
@@ -971,7 +981,7 @@ class CASPT2(lib.StreamObject):
         self.thresh = None
         self.dthresh = None
         self.scaled = None
-        self.conv_tol = 1e-9
+        self.conv_tol = None
         self.max_cycle = 100
         self.spin_project = True
         self.ipea_basis = 'natural'
@@ -1383,7 +1393,7 @@ class CASPT2(lib.StreamObject):
         vt = self._vt = [s.W.T @ self._gather(self._V, s) for s in subs]
         den = []
         for s in subs:
-            d = s.D + self.shift
+            d = s.D + self.shift if self.shift else s.D     # read only
             if self.imag_shift:
                 d = d + self.imag_shift ** 2 / d
             den.append(d)
@@ -1415,6 +1425,22 @@ class CASPT2(lib.StreamObject):
             x = [-v / d for v, d in zip(vr, den)]
             x = self._pcg(subs, vr, den, x, log)
             e_cl = self._energies(subs, vt, x)
+            # Hylleraas functional: v.x - x.r (r the PCG residual of the
+            # equations solved, reduced ones with H eliminated) is second
+            # order in the error of x, v.x alone first order
+            for s, c, r, d in zip(subs, x, self._resid, den):
+                e_cl[s.cls] -= float(cp.sum(c * r))
+                if self.shift or self.imag_shift:
+                    # the shift terms are not stationary at the solution
+                    # x_s: -2 shift x_s.(x_s - x) [+ the imaginary
+                    # shift's], with x_s - x ~ r / den
+                    z = r / d
+                    e = self.shift * float(cp.sum(c * z))
+                    if self.imag_shift:
+                        e += self.imag_shift ** 2 * float(
+                            cp.sum(c * z / (s.D + self.shift)))
+                    e_cl[s.cls] -= 2 * e
+                    z = None
             if hb is not None:          # x_H = -D^-1 (v_H + C_HR x_R)
                 raw = self._raw_zero()
                 for s, c in zip(subs, x):
@@ -1578,34 +1604,57 @@ class CASPT2(lib.StreamObject):
                 self._h_back(hb, u, a0, a1, masks, sig)
         return [s.W.T @ self._gather(sig, s) for s in subs]
 
+    def pcg_tol(self):
+        """The PCG tolerance: ``conv_tol``, or by default 1e-6 (1e-7 with
+        a shift, whose energy terms are first order in the error)."""
+        if self.conv_tol is not None:
+            return self.conv_tol
+        return 1e-7 if self.shift or self.imag_shift else 1e-6
+
     def _pcg(self, subs, vt, den, x, log):
+        """Preconditioned CG for (C + den) x = -vt (C the inter-class
+        coupling), from x (updated in place).  Four vectors (x, r, p,
+        A p) and no z = r / den beyond one class at a time: the G class
+        alone is n_core n_act n_virt^2 per vector."""
         def apply(c):
             out = self._sigma_coupling(subs, c)
-            return [o + d * ci for o, d, ci in zip(out, den, c)]
+            for o, d, ci in zip(out, den, c):
+                o += d * ci
+            return out
 
         def dot(a, b):
             return float(sum(cp.sum(p * q) for p, q in zip(a, b)))
-        ax = apply(x)
-        r = [-v - a for v, a in zip(vt, ax)]
-        z = [ri / d for ri, d in zip(r, den)]
-        p = [zi.copy() for zi in z]
-        rz = dot(r, z)
+
+        def rz_of(r):
+            return float(sum(cp.sum(ri * ri / d) for ri, d in zip(r, den)))
+        r = apply(x)
+        for ri, v in zip(r, vt):
+            ri += v
+            ri *= -1.
+        p = [ri / d for ri, d in zip(r, den)]
+        rz = rz_of(r)
         bnorm = np.sqrt(dot(vt, vt))
+        tol = self.pcg_tol()
         for it in range(self.max_cycle):
             rn = np.sqrt(dot(r, r))
             log.debug('  PCG %3d  |r| = %.3e', it, rn)
-            if rn < self.conv_tol * max(bnorm, 1e-30):
+            if rn < tol * max(bnorm, 1e-30):
                 break
             ap = apply(p)
             alpha = rz / dot(p, ap)
-            x = [xi + alpha * pi for xi, pi in zip(x, p)]
-            r = [ri - alpha * a for ri, a in zip(r, ap)]
-            z = [ri / d for ri, d in zip(r, den)]
-            rz_new = dot(r, z)
-            p = [zi + (rz_new / rz) * pi for zi, pi in zip(z, p)]
+            for xi, ri, pi, a in zip(x, r, p, ap):
+                xi += alpha * pi
+                ri -= alpha * a
+            ap = None
+            rz_new = rz_of(r)
+            beta = rz_new / rz
+            for pi, ri, d in zip(p, r, den):
+                pi *= beta
+                pi += ri / d
             rz = rz_new
         else:
             log.warn('CASPT2 PCG not converged: |r| = %.3e', rn)
         self.cycles = it
+        self._resid = r
         log.info('CASPT2 PCG converged in %d iterations', it)
         return x

@@ -340,10 +340,10 @@ def _swap(t, k):
     return out
 
 
-def _fold_one(t):
+def _fold_one(t, z_ok=False, flipped=False):
     """A 4-E term with one ERI factor whose three summed indices sit on
     two of the operators -> terms with at most three E's plus one with
-    the opaque two-index operator Y or Z (``fold_g4``)."""
+    the opaque two-index operator Y (or Z with ``z_ok``; ``fold_g4``)."""
     (gname, gi), = [f for f in t.factors if f[0] == 'g']
     gd = {x for x in gi if is_dummy(x)}
     inner = [k for k, o in enumerate(t.ops) if gd & set(o[1:])]
@@ -355,13 +355,13 @@ def _fold_one(t):
     if k is not None:
         out = []
         for a in _swap(t, k):
-            out += _fold_one(a) if len(a.ops) == 4 else [a]
+            out += _fold_one(a, z_ok, flipped) if len(a.ops) == 4 else [a]
         return out
     ops = t.ops
     if set(ops[2][1:]) <= gd:          # W op on the left: swap the pair
         out = []
         for a in _swap(t, 2):
-            out += _fold_one(a) if len(a.ops) == 4 else [a]
+            out += _fold_one(a, z_ok, flipped) if len(a.ops) == 4 else [a]
         return out
     xop, wop = ops[2], ops[3]
     w, x = wop[1], wop[2]
@@ -381,27 +381,38 @@ def _fold_one(t):
     out.factors = [fc for fc in t.factors if fc[0] != 'g']
     if xop[2] == y and not is_dummy(xop[1]):      # E_{x y}: Y
         out.ops = ops[:2] + [('Y', f, xop[1])]
-    elif xop[1] == y and not is_dummy(xop[2]):    # E_{y x}: Z
+    elif xop[1] == y and not is_dummy(xop[2]) and z_ok:     # E_{y x}: Z
         out.ops = ops[:2] + [('Z', f, xop[2])]
+    elif xop[1] == y and not is_dummy(xop[2]) and not flipped:
+        # <c| A B E_yx W_fy |c> = <c| W_fy E_xy B+ A+ |c> (real c and
+        # orbitals, W_fy+ = W_fy): refolded, the pair arrives as E_xy W_fy,
+        # a Y string; the commutators on the way are 3-E terms
+        t2 = t.copy()
+        t2.ops = dagger(ops)
+        return _fold_one(t2, flipped=True)
     else:
         raise NotImplementedError('4-E term %s' % (t,))
     return [out]
 
 
-def fold_g4(terms):
+def fold_g4(terms, z_ok=False):
     """Rewrite terms <E E E E> g with the ERI summed over three indices of
     two of the E's (Dyall H0, classes A and C) as <E E E> g terms plus
-    <E_ab E_cd Y_{f x}> or <E_ab E_cd Z_{f x}> with (real orbitals)
+    <E_ab E_cd Y_{f x}> with (real orbitals)
 
         Y_{f x} = sum_y E_{x y} W_{f y},   Z_{f x} = sum_y E_{y x} W_{f y},
         W_{f y} = sum_{w z} (w z|f y) E_{w z},
 
-    so that no 4-RDM is needed: the strings are <T_ba| E_cd |V> with the
-    vectors V = Y|c>, Z|c> (the f3ca/f3ac intermediates of SC-NEVPT2)."""
+    so that no 4-RDM is needed: the strings are <T_ba| E_cd |Y> with the
+    vectors Y|c> (the f3ca/f3ac intermediates of SC-NEVPT2).  A pair that
+    folds to Z, <c| A B Z_fx |c>, is transposed first, <c| W_fy E_xy B+
+    A+ |c>, and comes out as <B+ A+ Y_fx> (plus 3-E terms): one family of
+    vectors fewer for ``caspt2_gpu.dyall_strings``.  ``z_ok`` keeps the
+    Z strings instead."""
     out = []
     for t in terms:
         if len(t.ops) >= 4 and any(f[0] == 'g' for f in t.factors):
-            out += _fold_one(t)
+            out += _fold_one(t, z_ok)
         else:
             out.append(t)
     return simplify(out)

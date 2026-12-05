@@ -71,6 +71,9 @@ from electrolites import mrpt2_sym as M
 from electrolites import caspt2_gpu as C
 from electrolites import fic_nevpt2_gpu as N
 
+# PCG tolerance of the first-order equations here (``options`` override)
+MS_CONV_TOL = 1e-9
+
 
 def _states(mc, states):
     """(roots, CI vectors, CAS energies) of the reference."""
@@ -133,8 +136,9 @@ class _MultiState(lib.StreamObject):
 
     Attributes: states (roots; default all), nfrozen, and ``options``
     (attributes set on every single-state object, e.g. shift, ipea,
-    metric).  After ``kernel``: heff, e_tot (eigenvalues), si (H_eff
-    eigenvectors, columns), e_single (diagonal of H_eff), pts.
+    metric; conv_tol defaults to ``MS_CONV_TOL``).  After ``kernel``:
+    heff, e_tot (eigenvalues), si (H_eff eigenvectors, columns),
+    e_single (diagonal of H_eff), pts.
     """
 
     def __init__(self, mc, states=None, nfrozen=0, **options):
@@ -144,7 +148,10 @@ class _MultiState(lib.StreamObject):
         self.stdout = mc.stdout
         self.states = states
         self.nfrozen = nfrozen
-        self.options = options
+        # the off-diagonal <I|H|Psi_J^(1)> are linear in the error of the
+        # first-order functions (the diagonal is a Hylleraas functional):
+        # a tighter PCG than the single-state default
+        self.options = {'conv_tol': MS_CONV_TOL, **options}
         self.spin_project = options.get('spin_project', True)
 
     def _single(self, cls, root=0, ci=None, fock_dm_ao=None):
@@ -613,10 +620,11 @@ class _MSMR(C.CASPT2):
         p = [zi.copy() for zi in z]
         rz = cp.asnumpy(self._dot(r, z))
         bnorm = np.sqrt(cp.asnumpy(self._dot(vt, vt)))
+        tol = MS_CONV_TOL if self.conv_tol is None else self.conv_tol
         for it in range(self.max_cycle):
             rn = np.sqrt(cp.asnumpy(self._dot(r, r)))
             log.debug('  PCG %3d  |r| = %s', it, rn)
-            if np.all(rn < self.conv_tol * np.maximum(bnorm, 1e-30)):
+            if np.all(rn < tol * np.maximum(bnorm, 1e-30)):
                 break
             ap = apply(p)
             pap = cp.asnumpy(self._dot(p, ap))
