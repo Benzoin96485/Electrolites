@@ -10,13 +10,32 @@ from math import cos, isfinite, radians, sin
 
 import cupy as cp
 from gpu4pyscf.dft import rks, uks
-from gpu4pyscf.scf import hf, uhf
+from gpu4pyscf.scf import diis, hf, uhf
 
 from .scf_recovery import Plateau, _temporary, strict_builds
 
 
 class _Switch(Exception):
     """Leave native DIIS at a completed iteration with its orbitals intact."""
+
+
+class _RelativeCDIIS(diis.CDIIS):
+    """Use the same Pulay coefficients at different overall error scales."""
+    def extrapolate(self, nd=None):
+        if nd is None:
+            nd = self.get_num_vec()
+        if nd:
+            scaled = self._H.copy()
+            gram = scaled[1:nd+1, 1:nd+1]
+            scale = abs(gram).max()
+            if scale > 0:
+                # The constraint is sum(c)=1. A common scale does not change
+                # the minimizer, but keeps the native absolute rank test useful
+                # when all orbital residuals have fallen below 1e-7.
+                gram /= scale
+                with _temporary(self, _H=scaled):
+                    return super().extrapolate(nd)
+        return super().extrapolate(nd)
 
 
 def _frontiers(coeff, occ, overlap, previous):
@@ -67,8 +86,9 @@ class _Iterations:
         self.stage = stage
         self.offset = offset
         self.callback = mf.callback
+        self.callback_failed = False
         self.plateau = Plateau()
-        self.gradients = deque(maxlen=8)
+        self.gradients = deque(maxlen=16)
         self.best_norm = float('inf')
         self.best = self.frontiers = None
         self.count = 0
@@ -87,7 +107,11 @@ class _Iterations:
         self.delta = abs(energy - float(env['last_hf_e']))
         self.last_energy = energy
         if self.callback is not None:
-            self.callback(dict(env, cycle=self.offset+cycle, adaptive_stage=self.stage))
+            try:
+                self.callback(dict(env, cycle=self.offset+cycle, adaptive_stage=self.stage))
+            except Exception:
+                self.callback_failed = True
+                raise
         if newton:
             return
         if isfinite(energy) and grad < self.best_norm:
@@ -105,10 +129,13 @@ class _Iterations:
             self.best = (env['mo_energy'], env['mo_coeff'], env['mo_occ'], energy)
             raise _Switch
         self.gradients.append(grad)
-        if self.count < 12:
+        if len(self.gradients) < self.gradients.maxlen:
             return
         g = list(self.gradients)
-        stalled = min(g[4:]) >= 0.75 * min(g[:4])
+        # Near the target, ordinary DIIS can still make slow, steady progress.
+        # Compare two windows, allowing even a small improvement near the gate.
+        ratio = 0.95 if grad < 4 * env['conv_tol_grad'] else 0.75
+        stalled = min(g[8:]) >= ratio * min(g[:8])
         if stalled and self.frontiers is not None:
             _, self.retention = _frontiers(env['mo_coeff'], env['mo_occ'],
                                             env['s1e'], self.frontiers)
@@ -149,8 +176,13 @@ def _internal(mf):
     if not any(bool(cp.any(row > 0) and cp.any(row == 0)) for row in cp.atleast_2d(mf.mo_occ)):
         return mf.mo_coeff, dict(converged=True, stable=True, orbital_rotation_dimension=0)
     # The solvent wrapper enables the static response for unfrozen solvent.
-    rotated, _, stable, _ = mf.stability(external=False, return_status=True,
-                                         nroots=1, internal_diagnostics=info)
+    options = dict(external=False, return_status=True, nroots=1, internal_diagnostics=info)
+    rotated, _, stable, _ = mf.stability(**options)
+    from .stability import _THRESHOLD
+    if info['converged'] and abs(info['eigenvalues'][0] - _THRESHOLD) <= info['residuals'][0]:
+        rotated, _, stable, _ = mf.stability(tol=1e-10, **options)
+        if abs(info['eigenvalues'][0] - _THRESHOLD) <= info['residuals'][0]:
+            info['converged'] = False
     info.update(stable=bool(stable), includes_nlc_response=False)
     return rotated, info
 
@@ -171,6 +203,8 @@ def _solve(mf, native, dm0, kwargs):
         used.add(stage)
         if stage in ('diis', 'rotated'):
             limit = min(remaining, max(12, (remaining*2)//3))
+        elif stage == 'restart':
+            limit = min(remaining, 8)
         elif stage == 'polish':
             limit = remaining
         else:
@@ -179,6 +213,8 @@ def _solve(mf, native, dm0, kwargs):
         if stage != 'diis':
             # Native 1.8 calls an extra undamped step for even a zero shift.
             settings.update(diis=bool(mf.diis), level_shift=None)
+        if stage in ('restart', 'full_fock', 'polish') and mf.DIIS is diis.CDIIS:
+            settings['DIIS'] = _RelativeCDIIS
         if stage == 'stabilized':
             settings.update(damp=0.35, diis_start_cycle=5, level_shift=0.3)
         if stage == 'full_fock':
@@ -195,8 +231,14 @@ def _solve(mf, native, dm0, kwargs):
                 try:
                     with response:
                         solver = mf.newton()
+                        # GPU CIAH starts Davidson with the unnormalized orbital
+                        # gradient. Its squared norm enters the overlap metric.
+                        # Keep a target-sized trial vector above the rank cutoff.
+                        solver.ah_lindep = min(solver.ah_lindep, (grad_tol * 0.1)**2)
                         solver.kernel(mf.mo_coeff, mf.mo_occ)
                 except NotImplementedError as exc:
+                    if trace.callback_failed:
+                        raise
                     # An unsupported response kernel still permits first-order recovery.
                     trace.reason = 'response_unavailable'
                     event['detail'] = str(exc)
@@ -228,7 +270,13 @@ def _solve(mf, native, dm0, kwargs):
             audit = event['audit'] = _audit(mf, trace, grad_tol)
             if audit['passed']:
                 mf.e_tot = audit['energy']
-                rotated, stability = _internal(mf)
+                try:
+                    rotated, stability = _internal(mf)
+                except NotImplementedError as exc:
+                    report['status'] = 'stability_unavailable'
+                    event['detail'] = str(exc)
+                    mf.converged = False
+                    break
                 event['internal_stability'] = stability
                 if not stability.get('converged'):
                     report['status'] = 'stability_unresolved'
@@ -254,6 +302,8 @@ def _solve(mf, native, dm0, kwargs):
         choices = []
         if direct and event['reason'] in ('energy_plateau', 'fresh_check_failed'):
             choices.append('full_fock')
+        if event['reason'] == 'fresh_check_failed' or trace.best_norm <= 10 * grad_tol:
+            choices.append('restart')
         if trace.reason == 'occupation_change' or (trace.best_norm > 0.05 and stage == 'diis'):
             choices.append('stabilized')
         choices.extend(('newton', 'stabilized', 'polish'))
@@ -274,10 +324,17 @@ def _wrap(native, occupation):
         # and non-iterative evaluations retain their original semantics.
         if (mf.max_cycle <= 0 or getattr(mf.get_occ, '__func__', None) is not occupation
                 or callable(mf.check_convergence)):
+            mf.adaptive_scf_report = dict(status='bypassed', stages=[])
             return native(mf, dm0=dm0, **kwargs)
-        return _solve(mf, native, dm0, kwargs)
+        try:
+            return _solve(mf, native, dm0, kwargs)
+        except Exception:
+            mf.converged = False
+            mf.adaptive_scf_report['status'] = 'interrupted'
+            raise
     return run
 
 
 for _cls, _occ in ((rks.RKS, hf.RHF.get_occ), (uks.UKS, uhf.UHF.get_occ)):
+    _cls._keys = _cls._keys | {'adaptive_scf_report'}
     _cls.kernel = _cls.scf = _wrap(_cls.kernel, _occ)
