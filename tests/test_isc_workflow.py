@@ -33,7 +33,10 @@ numbers are pinned here:
   ``active.avas`` with a threshold is PySCF's AVAS; ``refine_mecp``
   (MP2 through the command route) finds the MP2 MECP on shifted HF
   surfaces: on the MP2 seam, within a few cm-1 of the true MP2 MECP (MP2
-  gradients), and crossing, SOC and refine run there;
+  gradients), and crossing, SOC and refine run there; with
+  ``refine='caspt2'`` (GPU only) the shifted-surface search closes the
+  CASSCF(2,2) + FIC-CASPT2 gap, and CASPT2 by hand at the point it ends
+  on gives the same energies of both states;
 * the DFT Hessian of a Br compound at level-3 grids: with grid response
   (:func:`electronic.hessian`'s default) it obeys the translational sum
   rule and equals a finite-difference Hessian of the grid-response
@@ -513,6 +516,51 @@ report('MP2 MECP from shifted HF surfaces == true MP2 MECP',
        f'{len(mr9["iterations"])} points: MP2 gap {it0["gap_cm1"]:.0f} -> '
        f'{mr9["gap_refined_cm1"]:.1f} cm-1; E_X {(ex9 - ex_true) * W.AUTOCM:.1f} cm-1 above '
        f'the true MP2 MECP, max |dx| {dx:.3f} bohr ({mr9["max_displacement_bohr"]:.3f} from HF)')
+
+# refine_mecp with refine='caspt2': the same shifted-surface search with
+# CASSCF(2,2) + FIC-CASPT2 single points (each state on the triplet's
+# ROHF orbitals); no CASPT2 gradient exists to locate the true CASPT2
+# MECP, so: the CASPT2 gap closes, the point moved from the HF MECP, and
+# caspt2_gpu by hand at the final point reproduces both refined energies.
+if _has_gpu:
+    print('SI8 refine_mecp with refine=caspt2')
+    tmp12 = tempfile.mkdtemp(prefix='isc_wf_caspt2_')
+    for fn in os.listdir(tmp):
+        if fn.split('.')[0] in ('minimum_low', 'minimum_high', 'scan', 'mecp'):
+            shutil.copy(os.path.join(tmp, fn), tmp12)
+    inp12 = dict(inp, refine='caspt2', refine_mecp=True, refine_mecp_tol_cm1=10.0)
+    wf12 = W.Workflow(W.Spec.from_input(inp12), tmp12, log=False)
+    mr12 = wf12.mecp_refined()
+    x12 = np.asarray(wf12._mecp_point()['coords'])
+    mh = _gto.M(atom=list(zip(wf.spec.symbols, x12)), unit='Bohr', basis='def2-svp',
+                spin=2, verbose=0)
+    mfh = _scf.ROHF(mh).run(conv_tol=1e-12)
+    e_hand = {}
+    for role, (na_, nb_) in (('low', (1, 1)), ('high', (2, 0))):
+        m_ = mh.copy()
+        m_.spin = na_ - nb_
+        m_.build()
+        mf_ = _scf.ROHF(m_)
+        mf_.mo_coeff, mf_.mo_occ = mfh.mo_coeff, mfh.mo_occ
+        mf_.e_tot, mf_.converged = mfh.e_tot, True
+        mc_ = _mcscf.CASSCF(mf_, 2, (na_, nb_))
+        mc_.conv_tol = 1e-10
+        if role == 'low':           # the M_S = 0 triplet is degenerate here
+            mc_.fix_spin_(ss=0)
+        mc_.kernel(mfh.mo_coeff)
+        pt_ = _c2.CASPT2(mc_)
+        pt_.verbose = 0
+        e_hand[role] = mc_.e_tot + float(pt_.kernel())
+    de = max(abs(e_hand[r] - mr12['e_refined'][r]) for r in e_hand)
+    gap_hand = (e_hand['high'] - e_hand['low']) * W.AUTOCM
+    it0 = mr12['iterations'][0]
+    report('CASPT2 MECP from shifted HF surfaces; CASPT2 by hand there',
+           mr12['converged'] and abs(mr12['gap_refined_cm1']) < 10.0
+           and abs(gap_hand) < 10.0 and de < 1e-7 and abs(it0['gap_cm1']) > 100
+           and mr12['max_displacement_bohr'] > 0.01,
+           f'{len(mr12["iterations"])} points: CASPT2 gap {it0["gap_cm1"]:.0f} -> '
+           f'{mr12["gap_refined_cm1"]:.1f} cm-1 (by hand {gap_hand:.1f}), max |dE| {de:.1e} '
+           f'Eh, {mr12["max_displacement_bohr"]:.3f} bohr from the HF MECP')
 
 # --- DFT Hessian: grid response; the translational sum rule ----------------
 print('DFT Hessian with and without grid response (HOBr, B3LYP5/def2-SVP, level-3 grids)')
