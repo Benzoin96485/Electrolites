@@ -145,3 +145,11 @@ for early persistent occupation changes are energy DIIS and a second, atom-based
 initial guess. These are candidates for a subsequent controlled experiment.
 [Kudin, Scuseria and Cancès, 2002](https://doi.org/10.1063/1.1470195) and
 [Lehtola, 2019](https://doi.org/10.1021/acs.jctc.8b01089).
+
+### Further plateau validation
+
+On eight additional geometries selected from stalled gradients, the native
+worker accepted 0/8 and the frozen adaptive worker accepted 4/8. Matched
+checkpoint continuations tested a full-response local orbital solve, and
+two nuclear displacement sizes checked the recovered Fe quintet gradient.
+[Stall classification, per-geometry outcomes and follow-up experiments](SCF_STALL_VALIDATION.md).
