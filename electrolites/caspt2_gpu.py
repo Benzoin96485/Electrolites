@@ -138,6 +138,37 @@ def _free_bytes():
 STRING_MEMORY = .75
 
 
+def _string_blocks(n2, room, nsets, nr, align):
+    """(ck, cb): V-block and T-block lengths (in vectors of N_det) for
+    ``_string_engine`` with room for ``room`` vectors: a V block takes
+    ``nsets`` per index (+ 1 for temporaries; + 2 while ``vfun`` builds
+    it), a T block 2 (T and E_sr T).  Every (V block, T block) pair
+    costs n^2 applications of E_sr to the T block and n^2 GEMMs against
+    the nr R families, both memory bound: ~ 4 cb + nr ck vectors moved.
+    The V blocks start at multiples of ``align``; blocks of equal
+    size.  (A fixed 60/40 split of the room, with ck rounded down to
+    ``align`` = n, made CAS(14,14) take 7 V blocks where 5 fit.)"""
+    def even(c, a):           # equal blocks of at most c, multiples of a
+        nb = -(-n2 // c)
+        return min(n2, -(-(-(-n2 // nb)) // a) * a), nb
+    best = None
+    for c in range(align, n2 + align, align):
+        c = min(c, n2)
+        b = (room - (nsets + 1) * c) // 2
+        if b < 1 or (nsets + 2) * c > room:
+            break
+        ck, nkb = even(c, align)
+        cb, ntb = even(min(b, n2), 1)
+        cost = nkb * ntb * (4 * cb + nr * ck)
+        if best is None or cost < best[0]:
+            best = (cost, ck, cb)
+        if c == n2:
+            break
+    if best is None:            # does not fit: smallest blocks
+        return min(n2, align), 1
+    return best[1], best[2]
+
+
 def _string_engine(ex, cbra, vfun, nsets, nr, dots=(), align=1,
                    max_bytes=None, sym=None, nsym=None):
     """The 6-index active strings without any n^2 x N_det family in
@@ -164,14 +195,7 @@ def _string_engine(ex, cbra, vfun, nsets, nr, dots=(), align=1,
     per = 8. * nd
     budget = STRING_MEMORY * _free_bytes() if max_bytes is None \
         else max_bytes
-    # V block (+ one family-sized temporary inside vfun), then 2 T blocks;
-    # blocks of equal size
-    ck = int(.6 * budget // ((nsets + 1) * per))
-    ck = min(n2, max(align, ck // align * align))
-    nk = -(-n2 // ck)
-    ck = min(n2, -(-(-(-n2 // nk)) // align) * align)
-    cb = min(n2, max(1, int(.4 * budget // (2 * per))))
-    cb = -(-n2 // -(-n2 // cb))
+    ck, cb = _string_blocks(n2, int(budget // per), nsets, nr, align)
     ns = nr if nsym is None else nsym
     R = cp.zeros((nr, n2, n, n, n2)) if nr else None
     TV = cp.zeros((nsets, n2, n2))
