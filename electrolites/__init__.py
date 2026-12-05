@@ -25,6 +25,7 @@ Which module replaces what, and what it declines, is in README.md.
 """
 import importlib
 import inspect
+import os
 
 __version__ = '0.1.0'
 
@@ -46,6 +47,9 @@ MODULES = (
     'gridresp_on', 'guards', 'fixes',
 )
 
+# Research policies that a labeling application can opt into for all of its jobs.
+_OPTIONAL = ('adaptive_scf',)
+
 # What each module replaces: one ``(module path, dotted attribute)`` pair, or a
 # tuple of them where a module patches more than one entry point -- checked
 # before anything patches, so a GPU4PySCF whose API moved fails loudly here
@@ -57,9 +61,6 @@ MODULES = (
 # unrestricted path, and the only symptom is that an open-shell run is as fast
 # as an unpatched one.  ``benchmarks/coverage_probe.py`` counts which entry
 # points a given calculation actually reaches.
-# Research policies that a labeling application can opt into for all of its jobs.
-_OPTIONAL = ('adaptive_scf',)
-
 _TARGETS = {
     'adaptive_scf': (('gpu4pyscf.dft.rks', 'RKS.kernel'), ('gpu4pyscf.dft.uks', 'UKS.kernel')),
     'fastk': ('gpu4pyscf.scf.jk', '_VHFOpt.get_k'),
@@ -357,6 +358,8 @@ def patch(*names, strict=True):
 def patch_all(only=None, strict=True):
     """Patch every module (or ``only`` a subset), in dependency order."""
     names = list(only) if only else list(MODULES)
+    if not only and os.environ.get('ELECTROLITES_ADAPTIVE_SCF') == '1':
+        names.append('adaptive_scf')
     return patch([n for n in MODULES + _OPTIONAL if n in names], strict=strict)
 
 

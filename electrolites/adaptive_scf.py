@@ -113,18 +113,20 @@ class _Iterations:
                 self.callback_failed = True
                 raise
         if newton:
+            if isfinite(energy) and isfinite(grad):
+                self.best_norm = min(self.best_norm, grad)
             return
         if isfinite(energy) and grad < self.best_norm:
             self.best_norm = grad
             self.best = (env['mo_energy'], env['mo_coeff'], env['mo_occ'], energy)
-        if self.stage != 'diis':
+        if self.stage not in ('diis', 'restart'):
             return
         if not (isfinite(grad) and isfinite(energy)):
             self.reason = 'nonfinite_iteration'
             raise _Switch
         if grad < env['conv_tol_grad'] and self.delta < env['conv_tol']:
             return  # let the native solver finish and run the fresh audit
-        if self.direct and self.plateau(env):
+        if self.stage == 'diis' and self.direct and self.plateau(env):
             self.reason = 'energy_plateau'
             self.best = (env['mo_energy'], env['mo_coeff'], env['mo_occ'], energy)
             raise _Switch
@@ -136,6 +138,11 @@ class _Iterations:
         # Compare two windows, allowing even a small improvement near the gate.
         ratio = 0.95 if grad < 4 * env['conv_tol_grad'] else 0.75
         stalled = min(g[8:]) >= ratio * min(g[:8])
+        if self.stage == 'restart':
+            if stalled:
+                self.reason = 'gradient_stall'
+                raise _Switch
+            return
         if stalled and self.frontiers is not None:
             _, self.retention = _frontiers(env['mo_coeff'], env['mo_occ'],
                                             env['s1e'], self.frontiers)
@@ -206,7 +213,7 @@ def _solve(mf, native, dm0, kwargs):
         if stage in ('diis', 'rotated'):
             limit = min(remaining, max(12, (remaining*2)//3))
         elif stage == 'restart':
-            limit = min(remaining, 8)
+            limit = min(remaining, 32)
         elif stage == 'polish':
             limit = remaining
         else:
@@ -304,11 +311,17 @@ def _solve(mf, native, dm0, kwargs):
         choices = []
         if direct and event['reason'] in ('energy_plateau', 'fresh_check_failed'):
             choices.append('full_fock')
-        if event['reason'] == 'fresh_check_failed' or trace.best_norm <= 10 * grad_tol:
+        # A native error Gram matrix near its absolute rank cutoff can stall
+        # smoothly, even several decades away from a tight labeling threshold.
+        near = trace.best_norm <= max(1e-6, 10 * grad_tol)
+        if event['reason'] == 'fresh_check_failed' or near:
             choices.append('restart')
         if trace.reason == 'occupation_change' or (trace.best_norm > 0.05 and stage == 'diis'):
             choices.append('stabilized')
-        choices.extend(('newton', 'stabilized', 'polish'))
+        choices.append('newton')
+        if not near:
+            choices.append('stabilized')
+        choices.append('polish')
         stage = next((s for s in choices if s not in used), None)
         if stage is None:
             break

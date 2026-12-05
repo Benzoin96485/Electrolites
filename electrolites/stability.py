@@ -29,6 +29,9 @@ internal (PySCF has no ROHF external).  Point-group symmetry restrictions
 (``with_symmetry`` on a symmetric molecule) are not applied, which only
 widens the search; GPU4PySCF drops symmetry anyway (FEATURE_TARGETS D11).
 
+For RKS and UKS, ``internal_with_nlc=True`` includes the nonlocal correlation
+kernel in the internal orbital Hessian. The default follows PySCF's convention.
+
     import electrolites
     electrolites.enable('stability')
     mo_i, mo_e, stable_i, stable_e = mf.stability(external=True,

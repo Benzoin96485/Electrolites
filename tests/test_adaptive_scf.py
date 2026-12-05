@@ -1,5 +1,6 @@
 """GPU regressions for adaptive molecular SCF. Run as a standalone script."""
 import math
+import os
 from unittest.mock import patch
 
 import cupy as cp
@@ -11,6 +12,15 @@ from gpu4pyscf.scf import hf
 import electrolites
 
 electrolites.patch('adaptive_scf')
+
+
+def test_batch_selection():
+    with patch.object(electrolites, 'patch', side_effect=lambda names, **kw: names):
+        with patch.dict(os.environ, ELECTROLITES_ADAPTIVE_SCF='0'):
+            assert 'adaptive_scf' not in electrolites.patch_all()
+        with patch.dict(os.environ, ELECTROLITES_ADAPTIVE_SCF='1'):
+            assert 'adaptive_scf' in electrolites.patch_all()
+            assert electrolites.patch_all(only=['fastxc']) == ['fastxc']
 
 
 def build(atom, spin=0, charge=0):
@@ -126,6 +136,7 @@ def test_pcm_fock():
 
 
 if __name__ == '__main__':
+    test_batch_selection()
     test_relative_diis()
     test_control()
     test_budget()
