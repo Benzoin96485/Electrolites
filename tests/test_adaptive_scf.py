@@ -1,6 +1,7 @@
 """GPU regressions for adaptive molecular SCF. Run as a standalone script."""
 import math
 import os
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import cupy as cp
@@ -68,6 +69,31 @@ def test_budget():
     mf.scf()
     assert not mf.converged and mf.adaptive_scf_report['status'] == 'budget_exhausted'
     assert mf.cycles == mf.max_cycle == 1 and mf.level_shift == 0.25
+
+
+def test_direct_plateau():
+    from electrolites.adaptive_scf import _Iterations, _Switch
+    from electrolites.scf_recovery import strict_builds
+    mf = SimpleNamespace(callback=None, conv_tol=1e-12, direct_scf=True)
+    # A small gradient and energy increments just above tolerance should only
+    # request full J/K when the backend actually accumulates direct updates.
+    env = dict(mf=mf, norm_gorb=2e-9, e_tot=-10., last_hf_e=-10.+2e-10,
+               conv_tol=mf.conv_tol, conv_tol_grad=1e-8,
+               mo_energy=None, mo_coeff=None, mo_occ=None)
+    for use_df in (False, True):
+        mf.with_df = object() if use_df else None
+        tracker = _Iterations(mf, 'diis', 0)
+        try:
+            for cycle in range(12):
+                tracker(dict(env, cycle=cycle))
+        except _Switch:
+            assert not use_df and tracker.reason == 'energy_plateau' and tracker.count == 12
+        else:
+            assert use_df
+    build = mf.get_veff = lambda mol, dm, dm_last, vhf_last, hermi: (dm_last, vhf_last)
+    with strict_builds(mf, full_fock=True):
+        assert mf.get_veff(None, 'current', 'previous', 'cached', 1) == (None, None)
+    assert mf.get_veff is build
 
 
 def test_uks_instability():
@@ -138,6 +164,7 @@ def test_pcm_fock():
 if __name__ == '__main__':
     test_batch_selection()
     test_relative_diis()
+    test_direct_plateau()
     test_control()
     test_budget()
     test_uks_instability()

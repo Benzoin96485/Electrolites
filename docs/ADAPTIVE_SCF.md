@@ -82,9 +82,66 @@ protocol. [Seeger and Pople, 1977](https://doi.org/10.1063/1.434318).
 ## Validation
 
 `python tests/test_adaptive_scf.py` exercises a closed-shell control, a warm
-restart, the cycle budget, Pulay weights for tiny errors and an internally
+restart, the cycle budget, the direct versus density-fitted plateau trigger,
+Pulay weights for tiny errors and an internally
 unstable stretched H₂ UKS singlet. On H₂O⁺ it checks the solvent-inclusive
 orbital derivative by central energy differences and an element of the full
 ωB97M-V + PCM orbital Hessian by central differences of that derivative.
 `python tests/test_stability.py` compares the existing stability operations
 with CPU PySCF.
+
+### Matched OMol labeling pilot
+
+The ordinary and adaptive arms used Electrolites `5298f0a` and `9457a2b`,
+GPU4PySCF 1.8.1, PySCF 2.13.0 and one A100-SXM4-80GB per calculation.
+Each pair read the same hashed input through the labeling worker, with
+ωB97M-V/def2-TZVPD, its original auxiliary basis and ECP, density fitting,
+level-3 XC and VV10 grids, and the production energy and orbital-gradient
+tolerances of `1e-12` and `1e-8` in atomic units. The dataset supplied C-PCM
+at ε = 4 for the eight challenging metal structures and vacuum for the two
+controls. The outer-iteration cap was 200 except for the Tl control's original
+cap of 600. The adaptive arm used the same batch setting for every sample.
+V and Cr were added after the controller was frozen.
+
+| System | AO | Baseline cycles | Adaptive cycles | Fresh orbital gradient | Baseline / adaptive seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Closed-shell control | 370 | 25 | 25 | 6.56e-09 | 13.2 / 23.9 |
+| Tl doublet control | 314 | 66 | 66 | 7.48e-09 | 21.9 / 30.4 |
+| Fe quintet | 444 | 200 (failed) | 111 | 9.79e-09 | 88.0 / 189.3 |
+| Fe sextet | 637 | 200 (failed) | 85 | 3.81e-09 | 177.6 / 138.1 |
+| Co quintet | 703 | 200 (failed) | 200 (failed) | — | 176.5 / 210.6 |
+| Ni triplet | 115 | 200 (failed) | 98 | 6.96e-09 | 27.4 / 21.0 |
+| Ti₂Br⁺ septet | 153 | 200 (failed) | 200 (failed) | — | 26.6 / 67.1 |
+| Cu triplet | 199 | 200 (failed) | 77 | 7.89e-09 | 30.1 / 19.1 |
+| V triplet | 233 | 200 (failed) | 200 (failed) | — | 36.9 / 126.4 |
+| Cr quintet | 292 | 200 (failed) | 64 | 8.96e-09 | 57.6 / 47.6 |
+
+The baseline passed 2/10 and the adaptive policy passed 7/10. Each
+accepted result also passed the labeling worker's independent fresh-gradient
+check and produced a finite Cartesian gradient. Across the two controls,
+the largest absolute energy difference was 3.41e-13 Eh and the largest
+Cartesian gradient component difference was 1.23e-08 Eh/Bohr. Wall times cover
+the synchronized labeling call, including analytic gradients on successful
+runs. They are single observations. The targeted historical failures and
+controls measure recovery on this particular selection.
+
+The Ti and V cases reached the strict stationarity gate but had lowest internal
+curvatures of -0.07556 and -0.0001048, respectively. Both used up their budgets
+after automatic rotations. Co's best final-stage orbital gradient was
+1.60e-8. All three runs returned a failed label and omitted the nuclear gradient.
+
+The largest Cartesian gradient component of the recovered Ni label was atom
+1 (x), -0.040636834 Eh/Bohr. Two-sided nuclear displacements of
+0.002 and 0.001 Bohr gave absolute errors of
+7.90e-08 and 1.69e-08 Eh/Bohr. Each of the four displaced
+solutions passed the same SCF and stability gates, starting from the central
+density. The smallest occupied-space singular value across the two spin
+channels and four cross-geometry AO overlaps was 0.999488.
+
+For the remaining metal cases the next comparisons are an automatic two-sided
+energy search along a negative mode (Ti, V) and a high-accuracy local orbital
+solve when the gradient stalls near tolerance (Co). Two literature alternatives
+for early persistent occupation changes are energy DIIS and a second, atom-based
+initial guess. These are candidates for a subsequent controlled experiment.
+[Kudin, Scuseria and Cancès, 2002](https://doi.org/10.1063/1.1470195) and
+[Lehtola, 2019](https://doi.org/10.1021/acs.jctc.8b01089).
