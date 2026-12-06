@@ -17,6 +17,9 @@ electrolites.patch('adaptive_scf')
 
 def test_batch_selection():
     with patch.object(electrolites, 'patch', side_effect=lambda names, **kw: names):
+        with patch.dict(os.environ):
+            os.environ.pop('ELECTROLITES_ADAPTIVE_SCF', None)
+            assert 'adaptive_scf' not in electrolites.patch_all()
         with patch.dict(os.environ, ELECTROLITES_ADAPTIVE_SCF='0'):
             assert 'adaptive_scf' not in electrolites.patch_all()
         with patch.dict(os.environ, ELECTROLITES_ADAPTIVE_SCF='1'):

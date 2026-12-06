@@ -215,8 +215,9 @@ e = mf.kernel()
 de = mf.nuc_grad_method().kernel()
 ```
 
-For molecular RKS/UKS labeling, set `ELECTROLITES_ADAPTIVE_SCF=1` in workers
-that already use `patch_all()`, or call `electrolites.patch('adaptive_scf')`.
+Adaptive SCF for molecular RKS/UKS labeling is off by default. To enable it,
+set `ELECTROLITES_ADAPTIVE_SCF=1` in workers that call `patch_all()`, or call
+`electrolites.patch('adaptive_scf')` explicitly.
 The usual `mf.kernel()` then selects
 restarts from the iteration history and checks the final density and internal
 stability. The [adaptive SCF guide](docs/ADAPTIVE_SCF.md) describes the acceptance

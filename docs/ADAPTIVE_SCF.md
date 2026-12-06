@@ -1,6 +1,6 @@
 # Automatic SCF recovery for molecular labeling
 
-Enable the research policy once, at worker startup. It applies to ordinary
+Adaptive SCF is off by default. Enable it once at worker startup for ordinary
 integer-occupation GPU4PySCF molecular RKS and UKS, including their density-fitted
 and C-PCM wrappers. For an existing worker that calls `electrolites.patch_all()`,
 set `ELECTROLITES_ADAPTIVE_SCF=1` in the job environment. For a Python worker
