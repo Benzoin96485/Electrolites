@@ -1,0 +1,4865 @@
+{
+  "purpose": "Prespecified independent regression on historically successful production DFT labels",
+  "references": {
+    "main": "5298f0a181659a7c5fd5346119fcb1e8e2c6261c",
+    "off": "fa3e37ce4d925dbf95ee538817287c080187b4f8",
+    "on": "fa3e37ce4d925dbf95ee538817287c080187b4f8"
+  },
+  "selection": {
+    "source_successful_jobs": 4257,
+    "geometry_count": 24,
+    "policy": "One geometry per combination of d-block presence (Sc-Zn, Y-Cd, Hf-Hg), open/closed shell, gas/PCM and AO-size tertile within the stratum. Hash order breaks ties. No geometry from previous pilot panels.",
+    "cohort": "OMol representative_bulk_8g_20261119",
+    "hash_order": "SHA256(Electrolites-premerge-20261205:<inventory_id>)",
+    "manifest_sha256": "b0bc84577d5a17cf82133d4709e09b3a795d6a1cd6cde371c4d7601c304f7d91"
+  },
+  "protocol": {
+    "xc": "wb97m-v",
+    "basis": "def2-tzvpd",
+    "ao_representation": "spherical",
+    "auxbasis": "def2-universal-jkfit",
+    "density_fit": true,
+    "xc_grid_level": 3,
+    "nlc_grid_level": 3,
+    "spin": "as input",
+    "init_guess": "minao",
+    "cold_arms_per_geometry": 3,
+    "max_scf_cycles": 200,
+    "scf_energy_tolerance_ha": 1e-12,
+    "scf_orbital_gradient_tolerance": 1e-08,
+    "internal_stability_threshold": -1e-05,
+    "max_abs_delta_energy_ha": 1e-08,
+    "max_abs_force_component_difference_ha_bohr": 1e-06,
+    "descriptive_occupied_singular_screen": 0.999,
+    "descriptive_abs_spin_squared_screen": 0.001,
+    "df_density_update": "full_density",
+    "gradient_grid_response": true,
+    "auxbasis_response": true,
+    "pcm": "as specified in original archive input; equilibrium solvent response for internal curvature",
+    "experimental_unit": "one GPU per geometry triplet, independent processes; six arm orders each used four times",
+    "timing": "synchronized production worker (SCF and analytic gradient upon acceptance); post-run forensics excluded"
+  },
+  "software": {
+    "pyscf": "2.13.0",
+    "gpu4pyscf": "1.8.1",
+    "gpu": "NVIDIA A100-SXM4-80GB"
+  },
+  "primary_allocation": {
+    "slurm_job_id": "62733194",
+    "wall_seconds": 1077,
+    "allocated_gpus": 8,
+    "allocated_gpu_hours": 2.3933333333333335
+  },
+  "harness_sha256": {
+    "run_case.py": "1728d36682659e366c74456f7e9f0c33f4280e98bf6fccb625e5f8b9afc5df0e",
+    "dispatch.py": "b42a41b954fd1e2cb13e116c8c9ba65a35e97c299ef7c7f389f51af2cc19ff05",
+    "compare.py": "1a1cabe521a17ccf6a21d8979087300a53430f55ebd8c704e5c05edb38e7d7f5",
+    "witness.py": "2132c72e17bf569367f2865511ea444853f960d1c41fa2f334846c1d018c2017",
+    "aggregate.py": "6318391a120b4c19a2dd956efa7607d2ae094a6b26499a457ada62be0f16a4c0",
+    "repeat_native.sh": "526b22025bcec3a8b6ce11f728a748bac1bc64a3d881adf9eec7670050f67e8e",
+    "cu_extension.sh": "4804d77cd44248af438ca67db36eb2f6359f5e826f3ac5d7eb830483f2f9f30e",
+    "cu_hash_controls.sh": "7bc0f3440c18da223ab6cb8e2fd8410f03476032751bde8a7dad5ad4e1a51dff"
+  },
+  "aggregates": {
+    "arm_totals": {
+      "main": {
+        "accepted": 24,
+        "attempts": 24,
+        "total_gpu_hours": 0.5597790599630551,
+        "gpu_seconds_per_accepted_label": 83.96685899445826,
+        "median_worker_seconds": 63.768251494388096,
+        "max_worker_seconds": 203.36956044612452,
+        "cycles": 1763
+      },
+      "off": {
+        "accepted": 24,
+        "attempts": 24,
+        "total_gpu_hours": 0.5421996059103145,
+        "gpu_seconds_per_accepted_label": 81.32994088654716,
+        "median_worker_seconds": 59.64076638256665,
+        "max_worker_seconds": 200.26487579313107,
+        "cycles": 1699
+      },
+      "on": {
+        "accepted": 24,
+        "attempts": 24,
+        "total_gpu_hours": 0.7508832222545364,
+        "gpu_seconds_per_accepted_label": 112.63248333818046,
+        "median_worker_seconds": 105.22611471253913,
+        "max_worker_seconds": 249.40113635081798,
+        "cycles": 1405
+      }
+    },
+    "pairs": {
+      "main_off": {
+        "both_accepted": 24,
+        "close_state": 24,
+        "all_label_pairs_within_gate": 24,
+        "missing_labels": [],
+        "different_end_states": [],
+        "out_of_gate_labels": [],
+        "max_abs_energy_close_state": 1.2732925824820995e-11,
+        "max_abs_energy_case": 13,
+        "max_force_close_state": 9.339531736873852e-08,
+        "max_force_case": 10,
+        "min_occupied_singular_close_state": 0.9999999999999928,
+        "max_abs_spin_squared_difference_close_state": 9.19571618851478e-09
+      },
+      "main_on": {
+        "both_accepted": 24,
+        "close_state": 24,
+        "all_label_pairs_within_gate": 24,
+        "missing_labels": [],
+        "different_end_states": [],
+        "out_of_gate_labels": [],
+        "max_abs_energy_close_state": 9.094947017729282e-12,
+        "max_abs_energy_case": 20,
+        "max_force_close_state": 3.8386177791949194e-08,
+        "max_force_case": 3,
+        "min_occupied_singular_close_state": 0.9999999999998579,
+        "max_abs_spin_squared_difference_close_state": 1.3154760836187052e-08
+      },
+      "off_on": {
+        "both_accepted": 24,
+        "close_state": 24,
+        "all_label_pairs_within_gate": 24,
+        "missing_labels": [],
+        "different_end_states": [],
+        "out_of_gate_labels": [],
+        "max_abs_energy_close_state": 9.094947017729282e-12,
+        "max_abs_energy_case": 13,
+        "max_force_close_state": 7.754858338121506e-08,
+        "max_force_case": 10,
+        "min_occupied_singular_close_state": 0.9999999999998497,
+        "max_abs_spin_squared_difference_close_state": 2.235047702470183e-08
+      }
+    },
+    "stage_end_reasons": {
+      "accepted": 24,
+      "fresh_check_failed": 10,
+      "gradient_stall": 5,
+      "stage_limit": 1
+    },
+    "smallest_accepted_adaptive_ritz": {
+      "case": 15,
+      "value": 0.008485542295358918,
+      "residual": 0.0009051772353327671
+    },
+    "max_accepted_adaptive_fresh_gradient": 9.560610506041302e-09,
+    "archive_to_pinned_main_out_of_gate": [],
+    "archived_success_not_reproduced_by_main": []
+  },
+  "cases": [
+    {
+      "case": 1,
+      "inventory_id": "bf0cbfc8b4ba80302a223edfd01c496de8ad9026bcfc433796a78cb527ac988f",
+      "input_sha256": "6392cba8578edb80ec17c72053c76cde60a83374abad5d70b6355835f468dfe1",
+      "geometry_sha256": "8269970f1abb94134ce72f20da22c1451b723ee37fce757b211ac4a5e9b69eaa",
+      "ao": 353,
+      "charge": 0,
+      "multiplicity": 1,
+      "d_block": [],
+      "pcm_epsilon": null,
+      "size_tertile": 1,
+      "historical_scf_cycles": 26,
+      "n_atoms": 14,
+      "n_ecp_electrons": 0,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 26,
+          "error": null,
+          "label_seconds": 10.786037856014445,
+          "fresh_orbital_gradient": 4.753181377048134e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            57.999999999999986
+          ],
+          "state_sha256": "14dcb7c3b2eb717ab9539d301a87af0eee1232b4a4b92b8660cbc75243cfdaf7"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 26,
+          "error": null,
+          "label_seconds": 10.786855273880064,
+          "fresh_orbital_gradient": 4.753247447217588e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            57.99999999999997
+          ],
+          "state_sha256": "a964494c6bd826d3aba6fa76897fe2b0ae81aa18a21149a337a0dedddddf40a0"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 26,
+          "error": null,
+          "label_seconds": 26.276947528123856,
+          "fresh_orbital_gradient": 4.753173985068876e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            57.999999999999986
+          ],
+          "state_sha256": "1cb862a3100bc22fbc9ee9db91b85a0268495699d4296290f7078bd43e3c4c9d",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 26,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 7.275020905789246e-09,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 4.7531738346491e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 1.1368683772161603e-13,
+                "electrons": [
+                  57.999999999999986
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.8773779834657495
+                ],
+                "residuals": [
+                  0.0006892657529519672
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": 3.410605131648481e-13,
+            "max_abs_force_ha_bohr": 2.2989073755752543e-08,
+            "rms_force_ha_bohr": 5.6690980372854564e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999992
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": 3.410605131648481e-13,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": 0.0,
+            "max_abs_force_ha_bohr": 2.688699751729473e-08,
+            "rms_force_ha_bohr": 6.654634178616385e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999991
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": 0.0,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": -3.410605131648481e-13,
+            "max_abs_force_ha_bohr": 2.5231519984458828e-08,
+            "rms_force_ha_bohr": 6.1818538663068195e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999987
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": -3.410605131648481e-13,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": 0.0,
+        "max_abs_force_ha_bohr": 1.7823449383058687e-08,
+        "rms_force_ha_bohr": 5.086598613713544e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 2,
+      "inventory_id": "e4346cb5f1e18ff10da7165fd8f28bf4126edf6dc783825e21ae1d328e7a79d2",
+      "input_sha256": "93f6c13bc645a0ed5c6ac01f8d035d72bf408dfed6ee61daacfce61062084583",
+      "geometry_sha256": "bc4f2b0c89bf6b4892226ea068b51a5f42d1fe322e37df588193c999ff69d537",
+      "ao": 706,
+      "charge": 1,
+      "multiplicity": 1,
+      "d_block": [],
+      "pcm_epsilon": null,
+      "size_tertile": 2,
+      "historical_scf_cycles": 29,
+      "n_atoms": 36,
+      "n_ecp_electrons": 0,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 27,
+          "error": null,
+          "label_seconds": 42.634192782919854,
+          "fresh_orbital_gradient": 4.497427726491231e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            114.0
+          ],
+          "state_sha256": "18ccc7dbc824ac3eb8cc0f7ea7f725542e2088f472a928b5eeacfee16731d57e"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 27,
+          "error": null,
+          "label_seconds": 39.529359676875174,
+          "fresh_orbital_gradient": 4.4998164537598965e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            113.99999999999999
+          ],
+          "state_sha256": "a1b154ce6bf72bc7777c290e1e0c52d61f18a7f4b00a14cdbb40fe55e729441b"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 28,
+          "error": null,
+          "label_seconds": 77.68442380591296,
+          "fresh_orbital_gradient": 3.939804991458817e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            114.00000000000001
+          ],
+          "state_sha256": "c6d7d48439c2ca3e44be98190c75d40adda594d0aace2e8132bea9b627c52196",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 27,
+              "reason": "fresh_check_failed",
+              "native_converged": true,
+              "best_gradient_norm": 6.782222443957169e-09,
+              "audit": {
+                "passed": false,
+                "gradient_norm": 4.495885255633021e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 1.3642420526593924e-12,
+                "electrons": [
+                  113.99999999999997
+                ],
+                "integer_occupations": true
+              }
+            },
+            {
+              "stage": "restart",
+              "cycles": 1,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 3.939805478727143e-09,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 3.939804663776583e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 4.547473508864641e-13,
+                "electrons": [
+                  114.00000000000001
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.8835379565767796
+                ],
+                "residuals": [
+                  0.0008833641219162692
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": 4.547473508864641e-13,
+            "max_abs_force_ha_bohr": 1.536120919354289e-08,
+            "rms_force_ha_bohr": 4.09587899013657e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999989
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": 4.547473508864641e-13,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": 6.821210263296962e-13,
+            "max_abs_force_ha_bohr": 1.5597786173771055e-08,
+            "rms_force_ha_bohr": 4.840124649449629e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999981
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": 6.821210263296962e-13,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": 2.2737367544323206e-13,
+            "max_abs_force_ha_bohr": 1.7660165330113387e-08,
+            "rms_force_ha_bohr": 4.425785818367185e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999989
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": 2.2737367544323206e-13,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": -1.1368683772161603e-12,
+        "max_abs_force_ha_bohr": 1.5957626775531253e-08,
+        "rms_force_ha_bohr": 4.0773407240470976e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 3,
+      "inventory_id": "44d735bbe30cd69b9abb396662d76e2964c191a0870aa8bf39a5ade6068097f3",
+      "input_sha256": "084164a8d8e5ede7d87511bbeb44c8710edb30224e62cf73eccfe801f39ddd58",
+      "geometry_sha256": "d2ff3b4ec9926f9950ad9a706e2d3f8b8f91f1f254bb7aff12b0cb93527ed578",
+      "ao": 811,
+      "charge": -2,
+      "multiplicity": 1,
+      "d_block": [],
+      "pcm_epsilon": null,
+      "size_tertile": 3,
+      "historical_scf_cycles": 37,
+      "n_atoms": 29,
+      "n_ecp_electrons": 0,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 32,
+          "error": null,
+          "label_seconds": 54.5101114041172,
+          "fresh_orbital_gradient": 5.6199265690907576e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            80.00000000000001,
+            79.99999999999999
+          ],
+          "state_sha256": "5226d221931477aba5bf3aba8e04a4a6200d52f7d682dbe3de35ac63225482c2"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 34,
+          "error": null,
+          "label_seconds": 58.9501472231932,
+          "fresh_orbital_gradient": 4.983634550855497e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": -2.842170943040401e-14,
+          "integer_occupations": true,
+          "electron_counts": [
+            80.00000000000001,
+            79.99999999999999
+          ],
+          "state_sha256": "ff67fcf614b6169dd330816a74df86f3c5f915495cc9c47245d6edbdf13a0099"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 36,
+          "error": null,
+          "label_seconds": 142.4082875761669,
+          "fresh_orbital_gradient": 5.798006695459521e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 1.4210854715202004e-14,
+          "integer_occupations": true,
+          "electron_counts": [
+            79.99999999999997,
+            80.00000000000003
+          ],
+          "state_sha256": "326e5b118b2426c5afba198f7f906b372dacb535d32a33504010ebe9ad25abc9",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 35,
+              "reason": "fresh_check_failed",
+              "native_converged": true,
+              "best_gradient_norm": 5.992547543789988e-09,
+              "audit": {
+                "passed": false,
+                "gradient_norm": 4.791925788600835e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 1.8189894035458565e-12,
+                "electrons": [
+                  79.99999999999997,
+                  79.99999999999997
+                ],
+                "integer_occupations": true
+              }
+            },
+            {
+              "stage": "restart",
+              "cycles": 1,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 5.798006521530365e-09,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 5.7980064571858714e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 9.094947017729282e-13,
+                "electrons": [
+                  79.99999999999997,
+                  80.00000000000003
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.09067510103704901
+                ],
+                "residuals": [
+                  0.0007345329997316519
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": 2.7284841053187847e-12,
+            "max_abs_force_ha_bohr": 2.369222329434706e-08,
+            "rms_force_ha_bohr": 6.29281502992279e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.999999999999999,
+            0.9999999999999989
+          ],
+          "delta_spin_squared": -2.842170943040401e-14,
+          "endpoint_delta_energy_ha": 2.7284841053187847e-12,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": -9.094947017729282e-13,
+            "max_abs_force_ha_bohr": 3.8386177791949194e-08,
+            "rms_force_ha_bohr": 7.61212409061854e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999987,
+            0.9999999999999988
+          ],
+          "delta_spin_squared": 1.4210854715202004e-14,
+          "endpoint_delta_energy_ha": -9.094947017729282e-13,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": -3.637978807091713e-12,
+            "max_abs_force_ha_bohr": 2.457550074552728e-08,
+            "rms_force_ha_bohr": 7.104155930549733e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999988,
+            0.9999999999999989
+          ],
+          "delta_spin_squared": 4.263256414560601e-14,
+          "endpoint_delta_energy_ha": -3.637978807091713e-12,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": -2.7284841053187847e-12,
+        "max_abs_force_ha_bohr": 4.034111178441435e-08,
+        "rms_force_ha_bohr": 9.4105480937501e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 4,
+      "inventory_id": "6b2bfcc2d2b31bea1e0accd24e86730e544e561c4a359f59352051407a98f181",
+      "input_sha256": "9de860bd8e5e9430656c7d3561858ed91fc3ae0e325074c35a49728689b4041c",
+      "geometry_sha256": "85d3d08ba84f64012097bc5c24f459658cb5f1ef9a2533cbf9137f6ab5671f22",
+      "ao": 224,
+      "charge": 0,
+      "multiplicity": 1,
+      "d_block": [],
+      "pcm_epsilon": 2.0,
+      "size_tertile": 1,
+      "historical_scf_cycles": 26,
+      "n_atoms": 9,
+      "n_ecp_electrons": 0,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 26,
+          "error": null,
+          "label_seconds": 6.8994628130458295,
+          "fresh_orbital_gradient": 6.321811596280724e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            38.000000000000014
+          ],
+          "state_sha256": "86f4c0522bf1a2834276a6b0bfb6f319cae7cff8224242265773e7c0e770a05e"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 26,
+          "error": null,
+          "label_seconds": 6.701405290979892,
+          "fresh_orbital_gradient": 6.321814775279197e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            38.00000000000002
+          ],
+          "state_sha256": "ade6b13d3b037e803868d03109a83808ec2eeb0da148a3e52c6e499c360fee8d"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 26,
+          "error": null,
+          "label_seconds": 10.71261387411505,
+          "fresh_orbital_gradient": 6.3218271364016005e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            38.000000000000014
+          ],
+          "state_sha256": "392871bc820dd83d58e8226e0ba06909be39ff6bc0524d162ce2b973947e8b4b",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 26,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 9.297905777113284e-09,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 6.321827309317713e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 3.410605131648481e-13,
+                "electrons": [
+                  38.000000000000014
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.5946997527433987
+                ],
+                "residuals": [
+                  0.0006812536002031659
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": 0.0,
+            "max_abs_force_ha_bohr": 5.749569497587315e-09,
+            "rms_force_ha_bohr": 2.0964394445426417e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999993
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": 0.0,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": 0.0,
+            "max_abs_force_ha_bohr": 4.5384660335434646e-09,
+            "rms_force_ha_bohr": 1.7684986363039519e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999993
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": 0.0,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": 0.0,
+            "max_abs_force_ha_bohr": 4.33918863687599e-09,
+            "rms_force_ha_bohr": 1.4935938191876365e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999992
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": 0.0,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": 0.0,
+        "max_abs_force_ha_bohr": 4.386471352813004e-09,
+        "rms_force_ha_bohr": 1.6695555847512253e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 5,
+      "inventory_id": "266620c124bc06394dfd3311cca249445a0959a933a077383066e59c698a9594",
+      "input_sha256": "9d3fed9913e80a17f4b5e7eb4031c4efa209bedcd4c6c38774b0e94d2bd6b441",
+      "geometry_sha256": "53ea85999735c264f181d0c9506292b0485b1c1328d6385dc04c300a2c09435a",
+      "ao": 414,
+      "charge": 0,
+      "multiplicity": 1,
+      "d_block": [],
+      "pcm_epsilon": 16.0,
+      "size_tertile": 2,
+      "historical_scf_cycles": 27,
+      "n_atoms": 18,
+      "n_ecp_electrons": 0,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 27,
+          "error": null,
+          "label_seconds": 16.249061989132315,
+          "fresh_orbital_gradient": 8.652286137204689e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            66.0
+          ],
+          "state_sha256": "1c335117150973deb8bef2e6cd2a2825a713cbf8d3912cc785dc6924051ee19d"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 27,
+          "error": null,
+          "label_seconds": 15.166775831952691,
+          "fresh_orbital_gradient": 8.652678659890927e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            66.0
+          ],
+          "state_sha256": "17451c343b84ea5717f08da0476d940a2f8a2fdaa89f94a4997abf9b42d65408"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 27,
+          "error": null,
+          "label_seconds": 24.948211662005633,
+          "fresh_orbital_gradient": 8.652232270727752e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            65.99999999999999
+          ],
+          "state_sha256": "71cfef954225a4771727ff46118376eb01396862f40e206a97deaa78bb61e74a",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 27,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 9.463647683513701e-09,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 8.652231122996416e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 2.2737367544323206e-13,
+                "electrons": [
+                  65.99999999999999
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.5697492471972687
+                ],
+                "residuals": [
+                  0.0007667844720847731
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": 1.1368683772161603e-13,
+            "max_abs_force_ha_bohr": 1.195628840378049e-08,
+            "rms_force_ha_bohr": 4.083179536309473e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999989
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": 1.1368683772161603e-13,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": -2.2737367544323206e-13,
+            "max_abs_force_ha_bohr": 2.1139785671975275e-08,
+            "rms_force_ha_bohr": 4.629619454880958e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999988
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": -2.2737367544323206e-13,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": -3.410605131648481e-13,
+            "max_abs_force_ha_bohr": 2.9764801456888534e-08,
+            "rms_force_ha_bohr": 5.447107730176913e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999989
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": -3.410605131648481e-13,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": -2.2737367544323206e-13,
+        "max_abs_force_ha_bohr": 1.702966226369007e-08,
+        "rms_force_ha_bohr": 3.881052436369937e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 6,
+      "inventory_id": "6e50f0d6a4eebfaf5d22742e7b4e67f21d4b2717a3ca1c1faa65746e4131e6d2",
+      "input_sha256": "8d1343ebe261094d72b4e894e557cfddf2d7db20985052eeebf7a93a7f894095",
+      "geometry_sha256": "27eb67ce69b86819500aed86ae2620f889fa1a9ee6294d52af15c379641066b4",
+      "ao": 876,
+      "charge": 0,
+      "multiplicity": 1,
+      "d_block": [],
+      "pcm_epsilon": 4.0,
+      "size_tertile": 3,
+      "historical_scf_cycles": 38,
+      "n_atoms": 40,
+      "n_ecp_electrons": 0,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 33,
+          "error": null,
+          "label_seconds": 66.84672041190788,
+          "fresh_orbital_gradient": 3.567646585101794e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            144.00000000000003
+          ],
+          "state_sha256": "7cdc308a4b10cabd06042799bda0d6181a1e9b444e6be8c3825bea0cffb36d7a"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 30,
+          "error": null,
+          "label_seconds": 62.721534706884995,
+          "fresh_orbital_gradient": 4.523572244202633e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            144.00000000000003
+          ],
+          "state_sha256": "26e015235816bc3c11465c51e56ec8a473b6c968848b26d66e975eb794d64d7e"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 33,
+          "error": null,
+          "label_seconds": 138.8128834371455,
+          "fresh_orbital_gradient": 7.357597703392063e-10,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            143.99999999999997
+          ],
+          "state_sha256": "185577a86092ac38abde6e18515dc4b12c948d431083c86f08f5d7c64c569cd3",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 30,
+              "reason": "fresh_check_failed",
+              "native_converged": true,
+              "best_gradient_norm": 5.581326774337216e-09,
+              "audit": {
+                "passed": false,
+                "gradient_norm": 4.523710655522762e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 7.275957614183426e-12,
+                "electrons": [
+                  143.99999999999983
+                ],
+                "integer_occupations": true
+              }
+            },
+            {
+              "stage": "restart",
+              "cycles": 3,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 7.357595171068529e-10,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 7.357387882530673e-10,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 0.0,
+                "electrons": [
+                  143.99999999999997
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.6772767831654777
+                ],
+                "residuals": [
+                  0.0009501690835054806
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": -5.002220859751105e-12,
+            "max_abs_force_ha_bohr": 2.0353418180019123e-08,
+            "rms_force_ha_bohr": 6.52570540836973e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999988
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": -5.002220859751105e-12,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": -1.8189894035458565e-12,
+            "max_abs_force_ha_bohr": 2.221374649502561e-08,
+            "rms_force_ha_bohr": 7.237562925581805e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999988
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": -1.8189894035458565e-12,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": 3.183231456205249e-12,
+            "max_abs_force_ha_bohr": 3.246442337526134e-08,
+            "rms_force_ha_bohr": 8.159711512756896e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999988
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": 3.183231456205249e-12,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": 5.4569682106375694e-12,
+        "max_abs_force_ha_bohr": 3.299047857466264e-08,
+        "rms_force_ha_bohr": 7.62010395759493e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 7,
+      "inventory_id": "938291db1fd40e908daaf2c60c81d1a23e66c5e3bdd91e9c9e3fcdbf8c769610",
+      "input_sha256": "3ba8abbc5fa9f2dc9954503c425fd119dbf96b376c9686c27630b19b93d95e9d",
+      "geometry_sha256": "4083aca9208ee6451b4b09480c54a24208d39ff2b5db627990dda22d8b43ba04",
+      "ao": 260,
+      "charge": 0,
+      "multiplicity": 2,
+      "d_block": [],
+      "pcm_epsilon": null,
+      "size_tertile": 1,
+      "historical_scf_cycles": 72,
+      "n_atoms": 13,
+      "n_ecp_electrons": 0,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 72,
+          "error": null,
+          "label_seconds": 21.305630176095292,
+          "fresh_orbital_gradient": 8.567877131886653e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.7549896541288703,
+          "integer_occupations": true,
+          "electron_counts": [
+            21.0,
+            20.0
+          ],
+          "state_sha256": "ce935cd180cb32d633ef67daf875e63a0bddd01e27d229924ad1671bd0953b8d"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 72,
+          "error": null,
+          "label_seconds": 20.674497734056786,
+          "fresh_orbital_gradient": 8.567882782090979e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.754989654128881,
+          "integer_occupations": true,
+          "electron_counts": [
+            20.999999999999993,
+            19.999999999999993
+          ],
+          "state_sha256": "6b44adf7d4582cdfc83e79aa75164c4a8d0bacffbe9e010049ce7bfe7cac878e"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 72,
+          "error": null,
+          "label_seconds": 26.61521364096552,
+          "fresh_orbital_gradient": 8.567872748751329e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.7549896541288632,
+          "integer_occupations": true,
+          "electron_counts": [
+            21.0,
+            20.0
+          ],
+          "state_sha256": "d2d1f7c4ef52d39c5cb3f06bebfab557243b508ff2f3ca06a4f9e5113b136170",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 72,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 9.879309226379648e-09,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 8.567872711668124e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 1.1368683772161603e-13,
+                "electrons": [
+                  21.0,
+                  20.0
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.009157976507707458
+                ],
+                "residuals": [
+                  0.0008573495179921384
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": 0.0,
+            "max_abs_force_ha_bohr": 9.689877344953857e-09,
+            "rms_force_ha_bohr": 2.549994910950323e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999984,
+            0.9999999999999989
+          ],
+          "delta_spin_squared": 1.0658141036401503e-14,
+          "endpoint_delta_energy_ha": 0.0,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": 0.0,
+            "max_abs_force_ha_bohr": 6.146909647952725e-09,
+            "rms_force_ha_bohr": 1.5650109516115365e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999987,
+            0.9999999999999987
+          ],
+          "delta_spin_squared": -7.105427357601002e-15,
+          "endpoint_delta_energy_ha": 0.0,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": 0.0,
+            "max_abs_force_ha_bohr": 7.892218434335518e-09,
+            "rms_force_ha_bohr": 1.9164214695340244e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999983,
+            0.9999999999999988
+          ],
+          "delta_spin_squared": -1.7763568394002505e-14,
+          "endpoint_delta_energy_ha": 0.0,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": 0.0,
+        "max_abs_force_ha_bohr": 4.031186051633995e-09,
+        "rms_force_ha_bohr": 1.1019309125667248e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 8,
+      "inventory_id": "9026f62be4eacfab9bee9d9f0a5602b8501219363865933bdb97d6bb8dc5643f",
+      "input_sha256": "d73e01cf589df67f65a4ad188457477951d1b130f07263910f771bfcdd14ca19",
+      "geometry_sha256": "b8560ee9917576862716044a417cc426191880fcd0bc8b82cfc4c04e240deba2",
+      "ao": 613,
+      "charge": 0,
+      "multiplicity": 3,
+      "d_block": [],
+      "pcm_epsilon": null,
+      "size_tertile": 2,
+      "historical_scf_cycles": 188,
+      "n_atoms": 25,
+      "n_ecp_electrons": 0,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 190,
+          "error": null,
+          "label_seconds": 162.90080840792507,
+          "fresh_orbital_gradient": 9.07947987655833e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 2.014626771170292,
+          "integer_occupations": true,
+          "electron_counts": [
+            58.000000000000014,
+            56.0
+          ],
+          "state_sha256": "4bf2ee4339171d13ca34c3018635868318bbbbc1dbc0041230a3b7da0c0f3f8a"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 189,
+          "error": null,
+          "label_seconds": 158.13475628313608,
+          "fresh_orbital_gradient": 9.204191750118335e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 2.014626771187281,
+          "integer_occupations": true,
+          "electron_counts": [
+            58.00000000000002,
+            55.999999999999964
+          ],
+          "state_sha256": "c5ae8b66d1bded8ee1384c3ee403aaaabb42566fade8567eca1a39b65c6134a7"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 73,
+          "error": null,
+          "label_seconds": 104.99921134207398,
+          "fresh_orbital_gradient": 9.560610506041302e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 2.0146267671698723,
+          "integer_occupations": true,
+          "electron_counts": [
+            57.99999999999997,
+            56.000000000000014
+          ],
+          "state_sha256": "3ad27728dd261c4cf426e10147b7a3371d092efe23dfa631850e860e4bd6b7fb",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 66,
+              "reason": "gradient_stall",
+              "native_converged": false,
+              "frontier_retention": 0.9999999999999976,
+              "best_gradient_norm": 6.272655762299666e-08
+            },
+            {
+              "stage": "restart",
+              "cycles": 7,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 9.560610814267974e-09,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 9.560610989331346e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 4.547473508864641e-13,
+                "electrons": [
+                  57.99999999999997,
+                  56.000000000000014
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.031686725671546005
+                ],
+                "residuals": [
+                  0.0009127176214339149
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": -4.547473508864641e-13,
+            "max_abs_force_ha_bohr": 9.08796238263676e-09,
+            "rms_force_ha_bohr": 2.7927693855467677e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999988,
+            0.9999999999999991
+          ],
+          "delta_spin_squared": 1.6989076812023995e-11,
+          "endpoint_delta_energy_ha": -4.547473508864641e-13,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": -1.3642420526593924e-12,
+            "max_abs_force_ha_bohr": 2.2756823980785157e-08,
+            "rms_force_ha_bohr": 5.140565074801808e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999911,
+            0.9999999999999662
+          ],
+          "delta_spin_squared": -4.0004195511755825e-09,
+          "endpoint_delta_energy_ha": -1.3642420526593924e-12,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": -9.094947017729282e-13,
+            "max_abs_force_ha_bohr": 2.0532283429020026e-08,
+            "rms_force_ha_bohr": 4.455928622188823e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999931,
+            0.9999999999999611
+          ],
+          "delta_spin_squared": -4.0174086279876065e-09,
+          "endpoint_delta_energy_ha": -9.094947017729282e-13,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": -4.547473508864641e-13,
+        "max_abs_force_ha_bohr": 8.652211391790843e-09,
+        "rms_force_ha_bohr": 3.1636204457306016e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 9,
+      "inventory_id": "733fa5241446c6f9ab5eafe7b85dfcb838c223e048fc8d89794eaca2f2c01bfc",
+      "input_sha256": "4e5b617c8b5adaa5f21e10e3fc7864de0702764ef38d7082af48357b192f3f4a",
+      "geometry_sha256": "61d22b669db9a3113e5132b02aabdb8313445e80b50fca497e7fd451bfde589c",
+      "ao": 733,
+      "charge": 0,
+      "multiplicity": 2,
+      "d_block": [],
+      "pcm_epsilon": null,
+      "size_tertile": 3,
+      "historical_scf_cycles": 67,
+      "n_atoms": 37,
+      "n_ecp_electrons": 0,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 66,
+          "error": null,
+          "label_seconds": 108.35088364686817,
+          "fresh_orbital_gradient": 7.991694983852776e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.7505157222581289,
+          "integer_occupations": true,
+          "electron_counts": [
+            68.00000000000003,
+            66.99999999999996
+          ],
+          "state_sha256": "8636f644598be1d507cef875e369fe69c29caab7fe8d38520c88d63554eede2d"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 68,
+          "error": null,
+          "label_seconds": 110.3343452711124,
+          "fresh_orbital_gradient": 7.267388480672274e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.7505157222501992,
+          "integer_occupations": true,
+          "electron_counts": [
+            68.0,
+            67.00000000000004
+          ],
+          "state_sha256": "34dff127a300321a836dd7b205ce4ee79323f9dd62d9abfa164686b4c577403f"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 68,
+          "error": null,
+          "label_seconds": 155.4013257289771,
+          "fresh_orbital_gradient": 6.148242779382811e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.7505157222379779,
+          "integer_occupations": true,
+          "electron_counts": [
+            67.99999999999999,
+            67.00000000000001
+          ],
+          "state_sha256": "0ef575ad07db8f03c933d456272796aac072f729c449fa05a102fe51d5535023",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 67,
+              "reason": "fresh_check_failed",
+              "native_converged": true,
+              "best_gradient_norm": 9.491056215799175e-09,
+              "audit": {
+                "passed": false,
+                "gradient_norm": 7.620454713436213e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 3.637978807091713e-12,
+                "electrons": [
+                  68.00000000000006,
+                  67.00000000000003
+                ],
+                "integer_occupations": true
+              }
+            },
+            {
+              "stage": "restart",
+              "cycles": 1,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 6.148242872962591e-09,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 6.1482427674597656e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 9.094947017729282e-13,
+                "electrons": [
+                  67.99999999999999,
+                  67.00000000000001
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.03321843969807491
+                ],
+                "residuals": [
+                  0.0008257738991540017
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": 4.547473508864641e-13,
+            "max_abs_force_ha_bohr": 1.5660634566927456e-08,
+            "rms_force_ha_bohr": 3.5215776850175504e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999992,
+            0.9999999999999991
+          ],
+          "delta_spin_squared": -7.929656931082718e-12,
+          "endpoint_delta_energy_ha": 4.547473508864641e-13,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": -1.8189894035458565e-12,
+            "max_abs_force_ha_bohr": 8.65103366720632e-09,
+            "rms_force_ha_bohr": 2.4953558914649944e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999993,
+            0.9999999999999986
+          ],
+          "delta_spin_squared": -2.015099198615644e-11,
+          "endpoint_delta_energy_ha": -1.8189894035458565e-12,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": -2.2737367544323206e-12,
+            "max_abs_force_ha_bohr": 1.3295226253262626e-08,
+            "rms_force_ha_bohr": 3.938424928080976e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999993,
+            0.9999999999999992
+          ],
+          "delta_spin_squared": -1.2221335055073723e-11,
+          "endpoint_delta_energy_ha": -2.2737367544323206e-12,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": 4.547473508864641e-13,
+        "max_abs_force_ha_bohr": 1.6127008173327795e-08,
+        "rms_force_ha_bohr": 3.086590402943101e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 10,
+      "inventory_id": "007a3f8a8e1792844bb1d4ac091d241f336f5097e5106144612c8d5bde025c99",
+      "input_sha256": "354b575bb701a2b89a75e712f1bf4efeb6c708777dddf5c103eb8b27f4a003c2",
+      "geometry_sha256": "4959c56ba09a8d5c87001985ff333904dcfb8339427d501b4dac3d157f84aa89",
+      "ao": 361,
+      "charge": -2,
+      "multiplicity": 2,
+      "d_block": [],
+      "pcm_epsilon": 1.5,
+      "size_tertile": 1,
+      "historical_scf_cycles": 78,
+      "n_atoms": 18,
+      "n_ecp_electrons": 0,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 78,
+          "error": null,
+          "label_seconds": 35.94588834699243,
+          "fresh_orbital_gradient": 8.307388879144197e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.7505896635591327,
+          "integer_occupations": true,
+          "electron_counts": [
+            30.0,
+            28.999999999999996
+          ],
+          "state_sha256": "72afc8968588cb7ed033fc049e5eb2903e0618cee46118a44dd09154edfc3bcb"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 78,
+          "error": null,
+          "label_seconds": 35.969635248184204,
+          "fresh_orbital_gradient": 8.307797363097847e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.7505896635591114,
+          "integer_occupations": true,
+          "electron_counts": [
+            29.99999999999998,
+            28.999999999999993
+          ],
+          "state_sha256": "8d910b233489d44801d2857002b9ea6d98398b5999316720a40a5754850b7459"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 78,
+          "error": null,
+          "label_seconds": 50.29416862200014,
+          "fresh_orbital_gradient": 8.308174807674011e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.7505896635591114,
+          "integer_occupations": true,
+          "electron_counts": [
+            29.999999999999964,
+            29.0
+          ],
+          "state_sha256": "7b433cf2ff67865f90363782db0458426fcf0bdb2591652e66f16a28835fbee3",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 78,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 9.873293561605331e-09,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 8.308117244193353e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 3.410605131648481e-13,
+                "electrons": [
+                  29.999999999999964,
+                  29.0
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.043640397232367234
+                ],
+                "residuals": [
+                  0.0008417921684080474
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": -4.547473508864641e-13,
+            "max_abs_force_ha_bohr": 9.339531736873852e-08,
+            "rms_force_ha_bohr": 2.2713298741297333e-08,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999928,
+            0.9999999999999984
+          ],
+          "delta_spin_squared": -2.1316282072803006e-14,
+          "endpoint_delta_energy_ha": -4.547473508864641e-13,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": -3.410605131648481e-13,
+            "max_abs_force_ha_bohr": 3.6406833527069526e-08,
+            "rms_force_ha_bohr": 1.453694417172765e-08,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999682,
+            0.9999999999999982
+          ],
+          "delta_spin_squared": -2.1316282072803006e-14,
+          "endpoint_delta_energy_ha": -3.410605131648481e-13,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": 1.1368683772161603e-13,
+            "max_abs_force_ha_bohr": 7.754858338121506e-08,
+            "rms_force_ha_bohr": 2.0635090351461788e-08,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999574,
+            0.9999999999999984
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": 1.1368683772161603e-13,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": 5.684341886080801e-13,
+        "max_abs_force_ha_bohr": 8.138825832726404e-08,
+        "rms_force_ha_bohr": 1.8114410965857006e-08,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 11,
+      "inventory_id": "126bf2bb64cb26e0d864f4cdca3f18ade2a37a9631d52ee963dfb896212f80f5",
+      "input_sha256": "919b8875ae143d9e9b37106fa90328ecebbf71dfc50c4dab9c197803221ec974",
+      "geometry_sha256": "7b5411f38be626e39ddb2df42630a84b653bb7653421e61c1f9deb693d4a99b0",
+      "ao": 577,
+      "charge": 0,
+      "multiplicity": 2,
+      "d_block": [],
+      "pcm_epsilon": 16.0,
+      "size_tertile": 2,
+      "historical_scf_cycles": 41,
+      "n_atoms": 21,
+      "n_ecp_electrons": 0,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 32,
+          "error": null,
+          "label_seconds": 31.068625214044005,
+          "fresh_orbital_gradient": 7.077051474462806e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.7539485627703542,
+          "integer_occupations": true,
+          "electron_counts": [
+            52.999999999999936,
+            52.0
+          ],
+          "state_sha256": "773c777c25226a68747e82e28a27b4ff094039d07679cf3233de5765a95418f6"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 43,
+          "error": null,
+          "label_seconds": 38.85778117994778,
+          "fresh_orbital_gradient": 2.0806315438353916e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.7539485626396925,
+          "integer_occupations": true,
+          "electron_counts": [
+            53.0,
+            51.999999999999986
+          ],
+          "state_sha256": "11437529d8a8d6a5e6b0a064461004ed301bbeb4858e95ba3ecd3231861f8b0c"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 34,
+          "error": null,
+          "label_seconds": 54.98097455594689,
+          "fresh_orbital_gradient": 8.835847103950384e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.7539485626524325,
+          "integer_occupations": true,
+          "electron_counts": [
+            52.999999999999986,
+            52.00000000000001
+          ],
+          "state_sha256": "056e351f09634770f9cbda178d0345c03a61c4e3e1914b3df2cceb8044a241b4",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 32,
+              "reason": "fresh_check_failed",
+              "native_converged": true,
+              "best_gradient_norm": 9.76466753442929e-09,
+              "audit": {
+                "passed": false,
+                "gradient_norm": 7.077096442306737e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 2.7284841053187847e-12,
+                "electrons": [
+                  53.00000000000001,
+                  51.999999999999986
+                ],
+                "integer_occupations": true
+              }
+            },
+            {
+              "stage": "restart",
+              "cycles": 2,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 7.280389972253838e-09,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 8.835848434660056e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 9.094947017729282e-13,
+                "electrons": [
+                  52.999999999999986,
+                  52.00000000000001
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.24191389093182702
+                ],
+                "residuals": [
+                  0.000690364919869661
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": -9.094947017729282e-13,
+            "max_abs_force_ha_bohr": 1.3400784943523592e-08,
+            "rms_force_ha_bohr": 3.6796845132349606e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999976,
+            0.9999999999999986
+          ],
+          "delta_spin_squared": -1.3066170367892482e-10,
+          "endpoint_delta_energy_ha": -9.094947017729282e-13,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": 4.547473508864641e-13,
+            "max_abs_force_ha_bohr": 1.432247551114152e-08,
+            "rms_force_ha_bohr": 4.067759740418475e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999978,
+            0.9999999999999984
+          ],
+          "delta_spin_squared": -1.1792167242674623e-10,
+          "endpoint_delta_energy_ha": 4.547473508864641e-13,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": 1.3642420526593924e-12,
+            "max_abs_force_ha_bohr": 1.0946344337903202e-08,
+            "rms_force_ha_bohr": 3.3123465857028293e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999974,
+            0.9999999999999986
+          ],
+          "delta_spin_squared": 1.2740031252178596e-11,
+          "endpoint_delta_energy_ha": 1.3642420526593924e-12,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": 1.8189894035458565e-12,
+        "max_abs_force_ha_bohr": 1.1022130513849149e-08,
+        "rms_force_ha_bohr": 3.758800243750069e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 12,
+      "inventory_id": "b931e31286b6599c3ef675da20640b5c66141cb10eb07327c2a8b97c84ec9212",
+      "input_sha256": "4374a1318327db743120730c748bfa22e8ee4154767ec74315ed09c57adcfd5a",
+      "geometry_sha256": "cce1a7440f5143df08d9a98ee554996095c0e7472e9123fc119dc49d8b01567f",
+      "ao": 823,
+      "charge": 2,
+      "multiplicity": 2,
+      "d_block": [],
+      "pcm_epsilon": 4.0,
+      "size_tertile": 3,
+      "historical_scf_cycles": 91,
+      "n_atoms": 36,
+      "n_ecp_electrons": 0,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 88,
+          "error": null,
+          "label_seconds": 149.00061936397105,
+          "fresh_orbital_gradient": 9.133461056080941e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.7695640299193798,
+          "integer_occupations": true,
+          "electron_counts": [
+            70.00000000000006,
+            69.00000000000003
+          ],
+          "state_sha256": "4da10ed62c911b98d63814e4a539fc824bb5fd63cea3cc02696b0003d4d17823"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 88,
+          "error": null,
+          "label_seconds": 149.3020396558568,
+          "fresh_orbital_gradient": 9.133476062429673e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.7695640299194082,
+          "integer_occupations": true,
+          "electron_counts": [
+            69.99999999999997,
+            69.0
+          ],
+          "state_sha256": "7c6e6112060656d62919152ad765ec98d8dc7ee8a59a51e0e2dfc4947d7411be"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 96,
+          "error": null,
+          "label_seconds": 224.35945285996422,
+          "fresh_orbital_gradient": 8.921868088282495e-10,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.7695640173983804,
+          "integer_occupations": true,
+          "electron_counts": [
+            69.99999999999999,
+            69.0
+          ],
+          "state_sha256": "71ea7232195d61223fce24a0c6470b3f727758e69b9bf9cb34140af9a084ebab",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 91,
+              "reason": "fresh_check_failed",
+              "native_converged": true,
+              "best_gradient_norm": 9.410666515086335e-09,
+              "audit": {
+                "passed": false,
+                "gradient_norm": 8.61282970187774e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 3.183231456205249e-12,
+                "electrons": [
+                  70.00000000000006,
+                  69.0
+                ],
+                "integer_occupations": true
+              }
+            },
+            {
+              "stage": "restart",
+              "cycles": 5,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 8.921965034530704e-10,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 8.921931427851162e-10,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 0.0,
+                "electrons": [
+                  69.99999999999999,
+                  69.0
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.046065332711691845
+                ],
+                "residuals": [
+                  0.0006834060851592722
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": -4.547473508864641e-13,
+            "max_abs_force_ha_bohr": 1.5565416441876145e-08,
+            "rms_force_ha_bohr": 2.869970868069231e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999996,
+            0.9999999999999991
+          ],
+          "delta_spin_squared": 2.842170943040401e-14,
+          "endpoint_delta_energy_ha": -4.547473508864641e-13,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": -9.094947017729282e-13,
+            "max_abs_force_ha_bohr": 3.83736165447679e-08,
+            "rms_force_ha_bohr": 6.453728152082035e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.999999999999999,
+            0.9999999999999588
+          ],
+          "delta_spin_squared": -1.2520999348453188e-08,
+          "endpoint_delta_energy_ha": -9.094947017729282e-13,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": -4.547473508864641e-13,
+            "max_abs_force_ha_bohr": 3.6808324499482126e-08,
+            "rms_force_ha_bohr": 6.1051887937110365e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999992,
+            0.9999999999999624
+          ],
+          "delta_spin_squared": -1.2521027770162618e-08,
+          "endpoint_delta_energy_ha": -4.547473508864641e-13,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": 4.547473508864641e-12,
+        "max_abs_force_ha_bohr": 1.563556351058537e-08,
+        "rms_force_ha_bohr": 3.4315073083701966e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 13,
+      "inventory_id": "9edba547e0459bd347e23e74f97fc1c65ab06d089eaecf21ecf9277be7e7ce91",
+      "input_sha256": "2a1dad578a61b70e32a875feac819a4b3bbab7495a37e9ca21fdbf1852c74d1c",
+      "geometry_sha256": "e8127f0bfdf2cd549db13e2c902d348d0c1880e6cb8371efb03708e6e84c2eec",
+      "ao": 616,
+      "charge": 0,
+      "multiplicity": 1,
+      "d_block": [
+        29
+      ],
+      "pcm_epsilon": null,
+      "size_tertile": 1,
+      "historical_scf_cycles": 33,
+      "n_atoms": 19,
+      "n_ecp_electrons": 0,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 34,
+          "error": null,
+          "label_seconds": 34.76003935281187,
+          "fresh_orbital_gradient": 5.356775248691299e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            82.00000000000004,
+            82.00000000000004
+          ],
+          "state_sha256": "1e9c2cc86b4471f677e5c2474bea9b840612763dfc2b1f7427120e4899dd3544"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 30,
+          "error": null,
+          "label_seconds": 32.04911421099678,
+          "fresh_orbital_gradient": 6.268534288570414e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": -5.684341886080802e-14,
+          "integer_occupations": true,
+          "electron_counts": [
+            82.0,
+            82.00000000000003
+          ],
+          "state_sha256": "c880da6cdb1983fe971d4e8e9e8721db04ca7069b5545ca63468af72eebeca22"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 38,
+          "error": null,
+          "label_seconds": 68.34839475201443,
+          "fresh_orbital_gradient": 2.8993924795908714e-10,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": -5.684341886080802e-14,
+          "integer_occupations": true,
+          "electron_counts": [
+            82.00000000000003,
+            81.99999999999997
+          ],
+          "state_sha256": "20d86c0a18cf6b026a3f66f8111fb4aff52277e9372e0280fecf8942472808f4",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 31,
+              "reason": "fresh_check_failed",
+              "native_converged": true,
+              "best_gradient_norm": 5.308800423136982e-09,
+              "audit": {
+                "passed": false,
+                "gradient_norm": 8.081294294330833e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 4.547473508864641e-12,
+                "electrons": [
+                  82.00000000000004,
+                  81.99999999999997
+                ],
+                "integer_occupations": true
+              }
+            },
+            {
+              "stage": "restart",
+              "cycles": 7,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 2.8993965400520473e-10,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 2.8993947389552453e-10,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 0.0,
+                "electrons": [
+                  82.00000000000003,
+                  81.99999999999997
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.175086431136642
+                ],
+                "residuals": [
+                  0.0008611653621914033
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": -1.2732925824820995e-11,
+            "max_abs_force_ha_bohr": 1.7538152263796292e-08,
+            "rms_force_ha_bohr": 5.539194356132991e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999994,
+            0.9999999999999992
+          ],
+          "delta_spin_squared": -5.684341886080802e-14,
+          "endpoint_delta_energy_ha": -1.2732925824820995e-11,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": -3.637978807091713e-12,
+            "max_abs_force_ha_bohr": 1.4358064959196781e-08,
+            "rms_force_ha_bohr": 5.851306262295806e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999991,
+            0.9999999999999993
+          ],
+          "delta_spin_squared": -5.684341886080802e-14,
+          "endpoint_delta_energy_ha": -3.637978807091713e-12,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": 9.094947017729282e-12,
+            "max_abs_force_ha_bohr": 1.6202481134541813e-08,
+            "rms_force_ha_bohr": 5.937871141729406e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999996,
+            0.9999999999999994
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": 9.094947017729282e-12,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": 9.094947017729282e-13,
+        "max_abs_force_ha_bohr": 3.027579964509641e-08,
+        "rms_force_ha_bohr": 7.081939719780687e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 14,
+      "inventory_id": "2fb166e1c12f0d921a4aa138fe31f5bb5cfb21bded6a4b724f5e134a85366dc6",
+      "input_sha256": "3329cb333b0c6ed99646873c1285f7e0acbca9615fdcbc697c92cd8e3d81e5d9",
+      "geometry_sha256": "2dd52ef4324c0b1724998c7c2fd4f5c70ffa6402299ca81d4724edf8cc13b1f5",
+      "ao": 678,
+      "charge": 0,
+      "multiplicity": 1,
+      "d_block": [
+        78
+      ],
+      "pcm_epsilon": null,
+      "size_tertile": 2,
+      "historical_scf_cycles": 57,
+      "n_atoms": 27,
+      "n_ecp_electrons": 60,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 61,
+          "error": null,
+          "label_seconds": 69.27954540308565,
+          "fresh_orbital_gradient": 6.207414738029188e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": -2.842170943040401e-14,
+          "integer_occupations": true,
+          "electron_counts": [
+            62.00000000000008,
+            62.000000000000014
+          ],
+          "state_sha256": "98180318c4b23f16606163d34db7191239c87ff402693cdd92b998ef18b24ffb"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 58,
+          "error": null,
+          "label_seconds": 66.13451430597343,
+          "fresh_orbital_gradient": 7.473092873370335e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": -5.684341886080802e-14,
+          "integer_occupations": true,
+          "electron_counts": [
+            62.00000000000003,
+            62.00000000000005
+          ],
+          "state_sha256": "bdf4547510b227ab7cecc41d19e5c0c0d7251b6978bea8cc995f5360b858f63f"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 60,
+          "error": null,
+          "label_seconds": 105.59487530705519,
+          "fresh_orbital_gradient": 6.463576261922211e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": -5.684341886080802e-14,
+          "integer_occupations": true,
+          "electron_counts": [
+            61.999999999999986,
+            62.00000000000005
+          ],
+          "state_sha256": "1ad4b1c97af6b6b216d706e5be8f4a3cf7ed85bc4cfd47533c4974dd78c3ec21",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 60,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 7.936461208251061e-09,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 6.4635763176606475e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 9.094947017729282e-13,
+                "electrons": [
+                  61.999999999999986,
+                  62.00000000000005
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.03306339680663096
+                ],
+                "residuals": [
+                  0.0009356542382428531
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": 9.094947017729282e-13,
+            "max_abs_force_ha_bohr": 3.028367778767915e-08,
+            "rms_force_ha_bohr": 5.61470448834052e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999991,
+            0.9999999999999983
+          ],
+          "delta_spin_squared": -2.842170943040401e-14,
+          "endpoint_delta_energy_ha": 9.094947017729282e-13,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": -9.094947017729282e-13,
+            "max_abs_force_ha_bohr": 1.6431277671813405e-08,
+            "rms_force_ha_bohr": 4.405402604892575e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999994,
+            0.9999999999999991
+          ],
+          "delta_spin_squared": -2.842170943040401e-14,
+          "endpoint_delta_energy_ha": -9.094947017729282e-13,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": -1.8189894035458565e-12,
+            "max_abs_force_ha_bohr": 1.434086094320719e-08,
+            "rms_force_ha_bohr": 4.131885644215403e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.999999999999999,
+            0.999999999999999
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": -1.8189894035458565e-12,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": -5.4569682106375694e-12,
+        "max_abs_force_ha_bohr": 1.78129226924284e-08,
+        "rms_force_ha_bohr": 5.748785584272703e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 15,
+      "inventory_id": "2217f80051d75e887acad2d554dec56c39e33614567f6bbc260d756f45bd812f",
+      "input_sha256": "687a429786c07a1b3c35d204d422505d677962eef19932d0f2f7879ed923f37f",
+      "geometry_sha256": "fabb906413d36b9974713f4a4d22833b1ea2f66f8a4ddeabcba2004e3192f80a",
+      "ao": 950,
+      "charge": 0,
+      "multiplicity": 1,
+      "d_block": [
+        76
+      ],
+      "pcm_epsilon": null,
+      "size_tertile": 3,
+      "historical_scf_cycles": 78,
+      "n_atoms": 28,
+      "n_ecp_electrons": 60,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 88,
+          "error": null,
+          "label_seconds": 148.75748908193782,
+          "fresh_orbital_gradient": 5.824740959203511e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 2.842170943040401e-14,
+          "integer_occupations": true,
+          "electron_counts": [
+            98.0,
+            97.99999999999999
+          ],
+          "state_sha256": "ff655b3dcce8ff6e7484733248e06287f9de9ffb34a71542e9ea89129bd93e4f"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 79,
+          "error": null,
+          "label_seconds": 135.87693784502335,
+          "fresh_orbital_gradient": 8.059116785323942e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 5.684341886080802e-14,
+          "integer_occupations": true,
+          "electron_counts": [
+            97.99999999999999,
+            98.0
+          ],
+          "state_sha256": "92dc79a54d213c98dbf82a3aec1d0ecbf23cc34e18db801fb995b9b8b5a7dfcd"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 81,
+          "error": null,
+          "label_seconds": 201.9421542729251,
+          "fresh_orbital_gradient": 6.5876933614739206e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 2.842170943040401e-14,
+          "integer_occupations": true,
+          "electron_counts": [
+            97.99999999999994,
+            97.99999999999997
+          ],
+          "state_sha256": "b73601b747cb0cbcda93739399a3355596e7e2dc03dcd75e9ece035322f55236",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 80,
+              "reason": "fresh_check_failed",
+              "native_converged": true,
+              "best_gradient_norm": 9.176054742165171e-09,
+              "audit": {
+                "passed": false,
+                "gradient_norm": 7.770264204153669e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 9.094947017729282e-12,
+                "electrons": [
+                  98.00000000000001,
+                  98.0
+                ],
+                "integer_occupations": true
+              }
+            },
+            {
+              "stage": "restart",
+              "cycles": 1,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 6.587693467685211e-09,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 6.587693304989946e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 0.0,
+                "electrons": [
+                  97.99999999999994,
+                  97.99999999999997
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.008485542295358918
+                ],
+                "residuals": [
+                  0.0009051772353327671
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": 6.366462912410498e-12,
+            "max_abs_force_ha_bohr": 2.6733593117000964e-08,
+            "rms_force_ha_bohr": 8.609482510239779e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999989,
+            0.9999999999999992
+          ],
+          "delta_spin_squared": 2.842170943040401e-14,
+          "endpoint_delta_energy_ha": 6.366462912410498e-12,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": 5.4569682106375694e-12,
+            "max_abs_force_ha_bohr": 3.7488330661972213e-08,
+            "rms_force_ha_bohr": 9.081690743685806e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999984,
+            0.9999999999999976
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": 5.4569682106375694e-12,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": -9.094947017729282e-13,
+            "max_abs_force_ha_bohr": 4.287510613210088e-08,
+            "rms_force_ha_bohr": 8.596883353170116e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999988,
+            0.9999999999999984
+          ],
+          "delta_spin_squared": -2.842170943040401e-14,
+          "endpoint_delta_energy_ha": -9.094947017729282e-13,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": -1.8189894035458565e-12,
+        "max_abs_force_ha_bohr": 3.26520535054442e-08,
+        "rms_force_ha_bohr": 9.917068480127921e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 16,
+      "inventory_id": "d61b37410bf35058c660e11ae96744e5eb82e8d66f309ed53da65d08b28eb52e",
+      "input_sha256": "3556925dfa5b8ff71d326f9cc5597a722fb61c295e2799a46a7a6c9f198d13d8",
+      "geometry_sha256": "2137af8350124ef4797483c3f182a3331fed7484be596c68c109d1a3f6a2b632",
+      "ao": 609,
+      "charge": 0,
+      "multiplicity": 1,
+      "d_block": [
+        47
+      ],
+      "pcm_epsilon": 4.0,
+      "size_tertile": 1,
+      "historical_scf_cycles": 41,
+      "n_atoms": 22,
+      "n_ecp_electrons": 28,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 37,
+          "error": null,
+          "label_seconds": 40.68641395913437,
+          "fresh_orbital_gradient": 6.414425076552571e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 1.4210854715202004e-14,
+          "integer_occupations": true,
+          "electron_counts": [
+            60.99999999999999,
+            61.0
+          ],
+          "state_sha256": "974f9c09fd6cb0a5a7252b31bcec736f317cce6dc7d8225265369fded2ffdd79"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 34,
+          "error": null,
+          "label_seconds": 49.32314483192749,
+          "fresh_orbital_gradient": 5.623335338065698e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 2.842170943040401e-14,
+          "integer_occupations": true,
+          "electron_counts": [
+            60.99999999999999,
+            60.99999999999998
+          ],
+          "state_sha256": "a6071e0f382389bf978c8612e046670f1513164b8cc7b48a1160f6ad6e8f079c"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 39,
+          "error": null,
+          "label_seconds": 67.0243505758699,
+          "fresh_orbital_gradient": 8.84803435622899e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 4.263256414560601e-14,
+          "integer_occupations": true,
+          "electron_counts": [
+            60.999999999999964,
+            61.0
+          ],
+          "state_sha256": "9b4ed3ee5e8b493b3eab2b96330e0ec9034b1e4e6d6ef26cef9e06932a1dd739",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 37,
+              "reason": "fresh_check_failed",
+              "native_converged": true,
+              "best_gradient_norm": 7.098212780940361e-09,
+              "audit": {
+                "passed": false,
+                "gradient_norm": 6.414425942386973e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 4.092726157978177e-12,
+                "electrons": [
+                  61.00000000000001,
+                  61.00000000000003
+                ],
+                "integer_occupations": true
+              }
+            },
+            {
+              "stage": "restart",
+              "cycles": 2,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 6.998189515797811e-09,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 8.848033855608448e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 4.547473508864641e-13,
+                "electrons": [
+                  60.999999999999964,
+                  61.0
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.21049964131866933
+                ],
+                "residuals": [
+                  0.0009293562522277738
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": 1.3642420526593924e-12,
+            "max_abs_force_ha_bohr": 2.0415893500075333e-08,
+            "rms_force_ha_bohr": 5.855067032517145e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.999999999999997,
+            0.9999999999999986
+          ],
+          "delta_spin_squared": 1.4210854715202004e-14,
+          "endpoint_delta_energy_ha": 1.3642420526593924e-12,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": 4.547473508864641e-13,
+            "max_abs_force_ha_bohr": 1.8600142958832833e-08,
+            "rms_force_ha_bohr": 4.5962528707609874e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.999999999999996,
+            0.9999999999999978
+          ],
+          "delta_spin_squared": 2.842170943040401e-14,
+          "endpoint_delta_energy_ha": 4.547473508864641e-13,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": -9.094947017729282e-13,
+            "max_abs_force_ha_bohr": 2.206357664451264e-08,
+            "rms_force_ha_bohr": 5.895664510947747e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999966,
+            0.999999999999997
+          ],
+          "delta_spin_squared": 1.4210854715202004e-14,
+          "endpoint_delta_energy_ha": -9.094947017729282e-13,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": -1.3642420526593924e-12,
+        "max_abs_force_ha_bohr": 1.0746146989620842e-08,
+        "rms_force_ha_bohr": 3.7254616315782446e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 17,
+      "inventory_id": "e8b89876e5c1608ed4e50ccf601c1d45e24a6ac8c0199a8c26d7ea6fb9b6f31a",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "geometry_sha256": "77a041992a77af6b5dfef81b52f521f08fdcfd49f39f13373b569bd1b0d5ef0c",
+      "ao": 707,
+      "charge": -1,
+      "multiplicity": 1,
+      "d_block": [
+        29
+      ],
+      "pcm_epsilon": 1.5,
+      "size_tertile": 2,
+      "historical_scf_cycles": 52,
+      "n_atoms": 23,
+      "n_ecp_electrons": 0,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 83,
+          "error": null,
+          "label_seconds": 80.78973302687518,
+          "fresh_orbital_gradient": 3.976463728551209e-10,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            181.99999999999983
+          ],
+          "state_sha256": "1c9ed11d6e078fc4a7c247dcea1ae62eb5add38bc26c91fef56bbe9e32d0ad91"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 49,
+          "error": null,
+          "label_seconds": 50.11884663696401,
+          "fresh_orbital_gradient": 6.635182632481634e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            181.99999999999997
+          ],
+          "state_sha256": "e05e4edcd57dee5f773220a3f1f1542ad1d3895016a16cfbfb5bb4fe678ab563"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 48,
+          "error": null,
+          "label_seconds": 105.45301808300428,
+          "fresh_orbital_gradient": 2.590738240220554e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            182.00000000000003
+          ],
+          "state_sha256": "c29dd6f3d462a36b0731bfaa4b51ee0f4f51f4409640048e34f8f47394de3b24",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 45,
+              "reason": "fresh_check_failed",
+              "native_converged": true,
+              "best_gradient_norm": 8.917547710862555e-09,
+              "audit": {
+                "passed": false,
+                "gradient_norm": 1.0888956312067252e-08,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 4.547473508864641e-12,
+                "electrons": [
+                  182.0
+                ],
+                "integer_occupations": true
+              }
+            },
+            {
+              "stage": "restart",
+              "cycles": 3,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 2.590738854508155e-09,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 2.5907369146357408e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 0.0,
+                "electrons": [
+                  182.00000000000003
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.37547880370041886
+                ],
+                "residuals": [
+                  0.0007367365643772988
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": -6.366462912410498e-12,
+            "max_abs_force_ha_bohr": 1.5941338117608783e-08,
+            "rms_force_ha_bohr": 4.597870898795252e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999989
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": -6.366462912410498e-12,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": -9.094947017729282e-13,
+            "max_abs_force_ha_bohr": 9.814757069570579e-09,
+            "rms_force_ha_bohr": 3.1176685250420472e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999988
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": -9.094947017729282e-13,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": 5.4569682106375694e-12,
+            "max_abs_force_ha_bohr": 1.745015461296351e-08,
+            "rms_force_ha_bohr": 5.404526791885198e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999987
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": 5.4569682106375694e-12,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": 3.637978807091713e-12,
+        "max_abs_force_ha_bohr": 1.432998598602242e-08,
+        "rms_force_ha_bohr": 3.815971657003375e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 18,
+      "inventory_id": "969ed0b898eb024925e83de013c8ef9359a84a3cd040415a719793c929451b81",
+      "input_sha256": "c46684212e2543ff2d37f0d39f6c3ebe1bc89f77f2b86667b082cdadcdff3804",
+      "geometry_sha256": "2dfc0a70a5a99ef765c9ec8c061ab32eb51543f91bac635dd7add42a8aa2e863",
+      "ao": 839,
+      "charge": 4,
+      "multiplicity": 1,
+      "d_block": [
+        40
+      ],
+      "pcm_epsilon": 200.0,
+      "size_tertile": 3,
+      "historical_scf_cycles": 141,
+      "n_atoms": 25,
+      "n_ecp_electrons": 28,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 143,
+          "error": null,
+          "label_seconds": 147.01741536799818,
+          "fresh_orbital_gradient": 8.434845563806436e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            182.00000000000003
+          ],
+          "state_sha256": "ecdb20deb6406a58de3360f60b687d196c91ff2cc6d34612cfd180b39e8012ea"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 141,
+          "error": null,
+          "label_seconds": 145.1547361521516,
+          "fresh_orbital_gradient": 8.780132797175457e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            181.99999999999997
+          ],
+          "state_sha256": "df861150d34275ff2d07c91c64c07bd4c35c517dfd65948a114c54569a5ce70a"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 73,
+          "error": null,
+          "label_seconds": 133.67861980688758,
+          "fresh_orbital_gradient": 3.2947843876580777e-10,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.0,
+          "integer_occupations": true,
+          "electron_counts": [
+            182.00000000000009
+          ],
+          "state_sha256": "f053555b445e62111bab415a7c8ff551af243a78c130df3b812021a07f9fddae",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 57,
+              "reason": "gradient_stall",
+              "native_converged": false,
+              "frontier_retention": 0.9999999999999969,
+              "best_gradient_norm": 5.757324944461497e-08
+            },
+            {
+              "stage": "restart",
+              "cycles": 16,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 3.2950703733231867e-10,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 3.294842157159081e-10,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 9.094947017729282e-13,
+                "electrons": [
+                  182.00000000000009
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.06633088838415423
+                ],
+                "residuals": [
+                  0.00048722197816885833
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": 1.8189894035458565e-12,
+            "max_abs_force_ha_bohr": 1.536577037830611e-08,
+            "rms_force_ha_bohr": 5.743522368937045e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999987
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": 1.8189894035458565e-12,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": 4.547473508864641e-12,
+            "max_abs_force_ha_bohr": 1.112801836788968e-08,
+            "rms_force_ha_bohr": 4.80587304949524e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999734
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": 4.547473508864641e-12,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": 2.7284841053187847e-12,
+            "max_abs_force_ha_bohr": 2.293629984551071e-08,
+            "rms_force_ha_bohr": 4.816082361757389e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999709
+          ],
+          "delta_spin_squared": 0.0,
+          "endpoint_delta_energy_ha": 2.7284841053187847e-12,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": -7.275957614183426e-12,
+        "max_abs_force_ha_bohr": 2.945501184625776e-08,
+        "rms_force_ha_bohr": 7.348728318131651e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 19,
+      "inventory_id": "a6e076202ecb4244c7ea67d12de5823c5e835a3551684885add6f08129ba5f97",
+      "input_sha256": "68b238cd403ae05b74e1821d758c43b51975f3c2182ce56a192ce31b09454d53",
+      "geometry_sha256": "3047ffbc44be482cbf8d1b65ce7b8e806f0c8205fcdd1e5e821507f681e0b535",
+      "ao": 512,
+      "charge": 3,
+      "multiplicity": 6,
+      "d_block": [
+        26
+      ],
+      "pcm_epsilon": null,
+      "size_tertile": 1,
+      "historical_scf_cycles": 33,
+      "n_atoms": 25,
+      "n_ecp_electrons": 0,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 33,
+          "error": null,
+          "label_seconds": 31.58990940498188,
+          "fresh_orbital_gradient": 7.897152672848809e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 8.754751210666377,
+          "integer_occupations": true,
+          "electron_counts": [
+            53.99999999999999,
+            49.000000000000014
+          ],
+          "state_sha256": "82f22dbcf2ea675d618ed1e6fd8c012823c4eb4f0f094f7fa98abab1125cae42"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 33,
+          "error": null,
+          "label_seconds": 31.42379356897436,
+          "fresh_orbital_gradient": 7.897240891806e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 8.754751210666406,
+          "integer_occupations": true,
+          "electron_counts": [
+            54.000000000000014,
+            48.999999999999986
+          ],
+          "state_sha256": "bd15c87cc76adc8f12c03051b7d31ff945c421b4e551dcfc03f5e65f50bc4a48"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 34,
+          "error": null,
+          "label_seconds": 69.7103730191011,
+          "fresh_orbital_gradient": 6.1535273573256926e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 8.754751210666797,
+          "integer_occupations": true,
+          "electron_counts": [
+            54.0,
+            48.999999999999986
+          ],
+          "state_sha256": "f79cea6ac39d16cf51f0b41fb508956b310984d20dd6543080fdd3bb6b4e4e0d",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 34,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 8.568589460009502e-09,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 6.153527542846017e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 9.094947017729282e-13,
+                "electrons": [
+                  54.0,
+                  48.999999999999986
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.1921165541817662
+                ],
+                "residuals": [
+                  0.0008160507053263673
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": 0.0,
+            "max_abs_force_ha_bohr": 3.3376297281506595e-09,
+            "rms_force_ha_bohr": 1.2819573003234443e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999986,
+            0.9999999999999977
+          ],
+          "delta_spin_squared": 2.842170943040401e-14,
+          "endpoint_delta_energy_ha": 0.0,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": 0.0,
+            "max_abs_force_ha_bohr": 3.342432108865978e-09,
+            "rms_force_ha_bohr": 1.2170870968999974e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999982,
+            0.9999999999999962
+          ],
+          "delta_spin_squared": 4.192202140984591e-13,
+          "endpoint_delta_energy_ha": 0.0,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": 0.0,
+            "max_abs_force_ha_bohr": 4.64157423607503e-09,
+            "rms_force_ha_bohr": 1.3620373395097246e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999981,
+            0.9999999999999963
+          ],
+          "delta_spin_squared": 3.907985046680551e-13,
+          "endpoint_delta_energy_ha": 0.0,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": -1.3642420526593924e-12,
+        "max_abs_force_ha_bohr": 4.1694008245940495e-09,
+        "rms_force_ha_bohr": 1.198042794118496e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 20,
+      "inventory_id": "3ab8a791b70e03b9bd570d8a8b15984eb62af9cc2b89535f5404b43fa8711cb5",
+      "input_sha256": "f2def0ac2d350cc11c514ec6f55d62a4329444e161cd1eb8d728a3d39ceeca81",
+      "geometry_sha256": "aef027b36729e98955831e1995f2b77056fcd99d0d4bdd23296405df12ec13b9",
+      "ao": 751,
+      "charge": 2,
+      "multiplicity": 2,
+      "d_block": [
+        23
+      ],
+      "pcm_epsilon": null,
+      "size_tertile": 2,
+      "historical_scf_cycles": 125,
+      "n_atoms": 26,
+      "n_ecp_electrons": 0,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 135,
+          "error": null,
+          "label_seconds": 155.93983538798057,
+          "fresh_orbital_gradient": 5.54192595812788e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.7827722842094289,
+          "integer_occupations": true,
+          "electron_counts": [
+            82.00000000000003,
+            81.00000000000003
+          ],
+          "state_sha256": "fbd1013dc68d0bd1950bfbc4c462942bb1faf6966f0903923229270a1aff3c72"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 123,
+          "error": null,
+          "label_seconds": 144.5441847150214,
+          "fresh_orbital_gradient": 8.327067942415399e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.7827722750137127,
+          "integer_occupations": true,
+          "electron_counts": [
+            81.99999999999997,
+            81.00000000000004
+          ],
+          "state_sha256": "c15275c3e9fae9e995d8f941673fb44c12a4479230b78d5c5067ee062c846c5d"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 92,
+          "error": null,
+          "label_seconds": 149.64992570714094,
+          "fresh_orbital_gradient": 3.582864736127507e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 0.7827722973641897,
+          "integer_occupations": true,
+          "electron_counts": [
+            82.00000000000006,
+            80.99999999999999
+          ],
+          "state_sha256": "0aa3c4cd621e21c6a2021baa5fb9f7cd8a604d9128991d1717c7aee7b31481ed",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 84,
+              "reason": "gradient_stall",
+              "native_converged": false,
+              "frontier_retention": 0.9999999999999993,
+              "best_gradient_norm": 4.3160490530849234e-08
+            },
+            {
+              "stage": "restart",
+              "cycles": 8,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 3.5828641387864433e-09,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 3.5828640147262747e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 9.094947017729282e-13,
+                "electrons": [
+                  82.00000000000006,
+                  80.99999999999999
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.035660853194557404
+                ],
+                "residuals": [
+                  0.0009393504895175597
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": -2.7284841053187847e-12,
+            "max_abs_force_ha_bohr": 2.345560190519791e-08,
+            "rms_force_ha_bohr": 5.711148115139619e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.999999999999999,
+            0.9999999999999988
+          ],
+          "delta_spin_squared": -9.19571618851478e-09,
+          "endpoint_delta_energy_ha": -2.7284841053187847e-12,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": -9.094947017729282e-12,
+            "max_abs_force_ha_bohr": 1.4646856172362277e-08,
+            "rms_force_ha_bohr": 4.34809928436684e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999989,
+            0.9999999999999993
+          ],
+          "delta_spin_squared": 1.3154760836187052e-08,
+          "endpoint_delta_energy_ha": -9.094947017729282e-12,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": -6.366462912410498e-12,
+            "max_abs_force_ha_bohr": 2.3899263013049676e-08,
+            "rms_force_ha_bohr": 6.90594325455901e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999983,
+            0.9999999999999982
+          ],
+          "delta_spin_squared": 2.235047702470183e-08,
+          "endpoint_delta_energy_ha": -6.366462912410498e-12,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": 9.094947017729282e-13,
+        "max_abs_force_ha_bohr": 2.4361174411069442e-08,
+        "rms_force_ha_bohr": 7.301522067883851e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 21,
+      "inventory_id": "f680e21a735237c9877f0809e761bf5c01ea9971dbb4ef4b5b4bb9265f823777",
+      "input_sha256": "c40e3ec12ea96cfd98f66262f98e003b8fb4935ca9aecdd2787cae815d317937",
+      "geometry_sha256": "e93b483a6272b6a9b20bb00598681390ac643a25e41307c3d1f49d0c691b6dd2",
+      "ao": 773,
+      "charge": 1,
+      "multiplicity": 3,
+      "d_block": [
+        43
+      ],
+      "pcm_epsilon": null,
+      "size_tertile": 3,
+      "historical_scf_cycles": 97,
+      "n_atoms": 30,
+      "n_ecp_electrons": 56,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 101,
+          "error": null,
+          "label_seconds": 152.82993619912304,
+          "fresh_orbital_gradient": 5.078915974991638e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 2.0212717170696806,
+          "integer_occupations": true,
+          "electron_counts": [
+            88.99999999999999,
+            86.99999999999997
+          ],
+          "state_sha256": "a0ebbe2df21bcf375a330b78f4880dc1e0dee5cbb6d1479343922bd27d293472"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 94,
+          "error": null,
+          "label_seconds": 144.09131289902143,
+          "fresh_orbital_gradient": 6.5421481180131615e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 2.0212717162594345,
+          "integer_occupations": true,
+          "electron_counts": [
+            88.99999999999999,
+            87.00000000000003
+          ],
+          "state_sha256": "3254c65368dfb77f7516e71577dd39a307d8a2b17c33161be9266a3ba847a5f5"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 117,
+          "error": null,
+          "label_seconds": 249.40113635081798,
+          "fresh_orbital_gradient": 2.894476152457144e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 2.021271718090503,
+          "integer_occupations": true,
+          "electron_counts": [
+            88.99999999999996,
+            87.0
+          ],
+          "state_sha256": "15030858fe70aebda620e500abbb630b639684315b9573409782b996ba56c28c",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 117,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 3.384514403521793e-09,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 2.8944761028575787e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 0.0,
+                "electrons": [
+                  88.99999999999996,
+                  87.0
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.0747173887795742
+                ],
+                "residuals": [
+                  0.0009382248902559193
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": 1.8189894035458565e-12,
+            "max_abs_force_ha_bohr": 2.097221951657957e-08,
+            "rms_force_ha_bohr": 5.048578828289639e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999964,
+            0.9999999999999977
+          ],
+          "delta_spin_squared": -8.102460924419574e-10,
+          "endpoint_delta_energy_ha": 1.8189894035458565e-12,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": -9.094947017729282e-13,
+            "max_abs_force_ha_bohr": 2.5135332037962144e-08,
+            "rms_force_ha_bohr": 6.418491832959117e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999973,
+            0.9999999999999957
+          ],
+          "delta_spin_squared": 1.0208225376118207e-09,
+          "endpoint_delta_energy_ha": -9.094947017729282e-13,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": -2.7284841053187847e-12,
+            "max_abs_force_ha_bohr": 1.6669091440491002e-08,
+            "rms_force_ha_bohr": 4.881161012709325e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.999999999999997,
+            0.9999999999999976
+          ],
+          "delta_spin_squared": 1.8310686300537782e-09,
+          "endpoint_delta_energy_ha": -2.7284841053187847e-12,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": 7.275957614183426e-12,
+        "max_abs_force_ha_bohr": 2.0410666934367327e-08,
+        "rms_force_ha_bohr": 6.040059644135226e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 22,
+      "inventory_id": "d056e0314caf2601c6cdf01f3d34aac7c42c62cb16fb3c342201f587f9f30e5b",
+      "input_sha256": "8b3747296ed7e4e787b29231fd0afb7e49aaf86fdd33f84a7e13e886b0f3ba83",
+      "geometry_sha256": "b879a55420edbaf03fbafb8ceec015d9ef785bc7a269e6886959a47e18dd4ee3",
+      "ao": 599,
+      "charge": 0,
+      "multiplicity": 4,
+      "d_block": [
+        43
+      ],
+      "pcm_epsilon": 16.0,
+      "size_tertile": 1,
+      "historical_scf_cycles": 69,
+      "n_atoms": 18,
+      "n_ecp_electrons": 56,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 66,
+          "error": null,
+          "label_seconds": 60.68978257686831,
+          "fresh_orbital_gradient": 6.01845410076454e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 3.7807075405877697,
+          "integer_occupations": true,
+          "electron_counts": [
+            83.0,
+            80.00000000000003
+          ],
+          "state_sha256": "3e12a3794fe756ed6ff10331a1fc73f5d869110a6e7c4890ee404cb22cb4c4c3"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 65,
+          "error": null,
+          "label_seconds": 60.33138554194011,
+          "fresh_orbital_gradient": 6.651599966900068e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 3.7807075405214334,
+          "integer_occupations": true,
+          "electron_counts": [
+            83.00000000000001,
+            80.00000000000006
+          ],
+          "state_sha256": "461daeffb5cee0621e89d9fa1eb75e060354d5023197b2fbd88faaf2c5c98b28"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 63,
+          "error": null,
+          "label_seconds": 94.62984774494544,
+          "fresh_orbital_gradient": 7.353397389551621e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 3.7807075403868566,
+          "integer_occupations": true,
+          "electron_counts": [
+            82.99999999999994,
+            80.0
+          ],
+          "state_sha256": "edaaf9276f3cf2fb06d0c2e70312905d73146d64d2cd2eb0dcbd23ec835119d1",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 63,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 8.627987456217192e-09,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 7.353397723513107e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 0.0,
+                "electrons": [
+                  82.99999999999994,
+                  80.0
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.11655463868980742
+                ],
+                "residuals": [
+                  0.0008553744794198141
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": -9.094947017729282e-13,
+            "max_abs_force_ha_bohr": 1.0293855240428584e-08,
+            "rms_force_ha_bohr": 4.26532675907637e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.999999999999999,
+            0.9999999999999986
+          ],
+          "delta_spin_squared": -6.633626981056295e-11,
+          "endpoint_delta_energy_ha": -9.094947017729282e-13,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": -4.547473508864641e-12,
+            "max_abs_force_ha_bohr": 1.175891124749473e-08,
+            "rms_force_ha_bohr": 4.459756660849933e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999992,
+            0.9999999999999991
+          ],
+          "delta_spin_squared": -2.0091306396352593e-10,
+          "endpoint_delta_energy_ha": -4.547473508864641e-12,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": -3.637978807091713e-12,
+            "max_abs_force_ha_bohr": 1.1053922381598635e-08,
+            "rms_force_ha_bohr": 4.161616528242587e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.999999999999999,
+            0.9999999999999988
+          ],
+          "delta_spin_squared": -1.3457679415296298e-10,
+          "endpoint_delta_energy_ha": -3.637978807091713e-12,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": 8.185452315956354e-12,
+        "max_abs_force_ha_bohr": 9.532416689328471e-09,
+        "rms_force_ha_bohr": 3.5253433360833715e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 23,
+      "inventory_id": "8aad4a70fe0ccaecf322bbc117dd56545f9bd5e97bf8984b44f0abff9009478b",
+      "input_sha256": "e6bfc7a48fe0c7fce51f6d38ab50261655158a16f6aa1c1691454761ed15eed1",
+      "geometry_sha256": "28abd3cb99f05774a95f2b147e39e7004d1b0857dcfea3a709b378cad712980e",
+      "ao": 701,
+      "charge": 4,
+      "multiplicity": 5,
+      "d_block": [
+        46
+      ],
+      "pcm_epsilon": 80.0,
+      "size_tertile": 2,
+      "historical_scf_cycles": 150,
+      "n_atoms": 31,
+      "n_ecp_electrons": 28,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 152,
+          "error": null,
+          "label_seconds": 203.36956044612452,
+          "fresh_orbital_gradient": 9.040478400213698e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 6.089279342080232,
+          "integer_occupations": true,
+          "electron_counts": [
+            72.0,
+            68.00000000000006
+          ],
+          "state_sha256": "4a2583027f110c7d252b9fec2ef5e2aab4944136d792dc66e71e4c2ebf836c2d"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 150,
+          "error": null,
+          "label_seconds": 200.26487579313107,
+          "fresh_orbital_gradient": 9.29887449421915e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 6.089279341751023,
+          "integer_occupations": true,
+          "electron_counts": [
+            71.99999999999999,
+            68.00000000000001
+          ],
+          "state_sha256": "4619bc2610ed17d1d74ffa592699f6c5aece1ef18569c913d545e4125efad7c7"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 68,
+          "error": null,
+          "label_seconds": 207.3970581830945,
+          "fresh_orbital_gradient": 3.5883806488278456e-10,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 6.089279351574191,
+          "integer_occupations": true,
+          "electron_counts": [
+            72.00000000000006,
+            67.99999999999996
+          ],
+          "state_sha256": "804d5d13a807183617da3d910dea4a70baa794b305146c0ff7238b42744e7771",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 21,
+              "reason": "gradient_stall",
+              "native_converged": false,
+              "frontier_retention": 0.9851870280436041,
+              "best_gradient_norm": 0.006539812717735761
+            },
+            {
+              "stage": "newton",
+              "cycles": 24,
+              "reason": "stage_limit",
+              "native_converged": false,
+              "best_gradient_norm": 3.694851753862823e-07
+            },
+            {
+              "stage": "restart",
+              "cycles": 23,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 3.5882375656022744e-10,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 3.588341899904095e-10,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 9.094947017729282e-13,
+                "electrons": [
+                  72.00000000000006,
+                  67.99999999999996
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.0287536316592263
+                ],
+                "residuals": [
+                  0.0009099272597123796
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": -6.821210263296962e-12,
+            "max_abs_force_ha_bohr": 1.8577865801283622e-08,
+            "rms_force_ha_bohr": 4.326226572579217e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999989,
+            0.9999999999999989
+          ],
+          "delta_spin_squared": -3.292086603323696e-10,
+          "endpoint_delta_energy_ha": -6.821210263296962e-12,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": -4.092726157978177e-12,
+            "max_abs_force_ha_bohr": 1.9717223576076748e-08,
+            "rms_force_ha_bohr": 4.497734750167813e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999943,
+            0.9999999999998579
+          ],
+          "delta_spin_squared": 9.493959396422724e-09,
+          "endpoint_delta_energy_ha": -4.092726157978177e-12,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": 2.7284841053187847e-12,
+            "max_abs_force_ha_bohr": 1.9030339082348746e-08,
+            "rms_force_ha_bohr": 5.68353781790356e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999899,
+            0.9999999999998497
+          ],
+          "delta_spin_squared": 9.823168056755094e-09,
+          "endpoint_delta_energy_ha": 2.7284841053187847e-12,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": 2.7284841053187847e-12,
+        "max_abs_force_ha_bohr": 1.6099955035819846e-08,
+        "rms_force_ha_bohr": 3.904186578632436e-09,
+        "within_gate": true
+      }
+    },
+    {
+      "case": 24,
+      "inventory_id": "f24f78e014a01d44e8a8e0a74c5954b8df346872ec6504ed726fa7d7c15104d3",
+      "input_sha256": "c172670d01125c19c76931f992c79582b553703860b469f3df338cd649c1f8e2",
+      "geometry_sha256": "5f8e25767cca1691bb29a1cb38cde2c000ebd58a8d15494722d519b132532c03",
+      "ao": 769,
+      "charge": 3,
+      "multiplicity": 6,
+      "d_block": [
+        26
+      ],
+      "pcm_epsilon": 16.0,
+      "size_tertile": 3,
+      "historical_scf_cycles": 133,
+      "n_atoms": 30,
+      "n_ecp_electrons": 0,
+      "arms": {
+        "main": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 133,
+          "error": null,
+          "label_seconds": 182.99691324704327,
+          "fresh_orbital_gradient": 9.235762417604348e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 8.847692036157724,
+          "integer_occupations": true,
+          "electron_counts": [
+            74.00000000000004,
+            68.99999999999999
+          ],
+          "state_sha256": "0b7b6b4000f57aa6711ad0651d17302f8d1996422085151b943c9172a96e043a"
+        },
+        "off": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 135,
+          "error": null,
+          "label_seconds": 185.47660139994696,
+          "fresh_orbital_gradient": 8.992496347732206e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 8.847692036203185,
+          "integer_occupations": true,
+          "electron_counts": [
+            74.0,
+            68.99999999999996
+          ],
+          "state_sha256": "d6eee6edbfaf1f2efc85a6213cf50d20093b9f95422edb9160711638724c706e"
+        },
+        "on": {
+          "ok": true,
+          "scf_converged": true,
+          "cycles": 95,
+          "error": null,
+          "label_seconds": 212.85613168007694,
+          "fresh_orbital_gradient": 2.8624546947406273e-09,
+          "fresh_energy_rebuild_error_ha": 0.0,
+          "spin_squared": 8.84769204023668,
+          "integer_occupations": true,
+          "electron_counts": [
+            73.99999999999997,
+            69.00000000000006
+          ],
+          "state_sha256": "7502f30a58b53a093f3f373a6a9501ece803568644ebc8a532720bc9510b29b1",
+          "policy_status": "accepted",
+          "stages": [
+            {
+              "stage": "diis",
+              "cycles": 83,
+              "reason": "gradient_stall",
+              "native_converged": false,
+              "frontier_retention": 0.9999999999997634,
+              "best_gradient_norm": 1.7138080941351716e-07
+            },
+            {
+              "stage": "restart",
+              "cycles": 12,
+              "reason": "accepted",
+              "native_converged": true,
+              "best_gradient_norm": 2.8624575558110498e-09,
+              "audit": {
+                "passed": true,
+                "gradient_norm": 2.862444084653367e-09,
+                "energy_rebuild_error": 0.0,
+                "energy_step": 9.094947017729282e-13,
+                "electrons": [
+                  73.99999999999997,
+                  69.00000000000006
+                ],
+                "integer_occupations": true
+              },
+              "internal_stability": {
+                "eigenvalues": [
+                  0.029104061861460494
+                ],
+                "residuals": [
+                  0.0005887290923201567
+                ],
+                "residual_tolerance": 0.001,
+                "converged": true,
+                "stable": true,
+                "includes_nlc_response": true
+              }
+            }
+          ]
+        }
+      },
+      "pairs": {
+        "main_off": {
+          "labels": {
+            "delta_energy_ha": 7.275957614183426e-12,
+            "max_abs_force_ha_bohr": 4.8605644786814395e-08,
+            "rms_force_ha_bohr": 1.0894771421768329e-08,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999989,
+            0.9999999999999983
+          ],
+          "delta_spin_squared": 4.546052423393121e-11,
+          "endpoint_delta_energy_ha": 7.275957614183426e-12,
+          "close_occupied_space": true
+        },
+        "main_on": {
+          "labels": {
+            "delta_energy_ha": 2.2737367544323206e-12,
+            "max_abs_force_ha_bohr": 3.365486479778301e-08,
+            "rms_force_ha_bohr": 8.108458959637902e-09,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999989,
+            0.999999999999859
+          ],
+          "delta_spin_squared": 4.078955839759146e-09,
+          "endpoint_delta_energy_ha": 2.2737367544323206e-12,
+          "close_occupied_space": true
+        },
+        "off_on": {
+          "labels": {
+            "delta_energy_ha": -5.002220859751105e-12,
+            "max_abs_force_ha_bohr": 5.2624172630633126e-08,
+            "rms_force_ha_bohr": 1.3619589811047864e-08,
+            "within_gate": true
+          },
+          "occupied_min_singular_by_spin": [
+            0.9999999999999977,
+            0.9999999999998648
+          ],
+          "delta_spin_squared": 4.033495315525215e-09,
+          "endpoint_delta_energy_ha": -5.002220859751105e-12,
+          "close_occupied_space": true
+        }
+      },
+      "historical_to_main_labels": {
+        "delta_energy_ha": -2.2737367544323206e-12,
+        "max_abs_force_ha_bohr": 2.2677531158477038e-08,
+        "rms_force_ha_bohr": 5.829158911194966e-09,
+        "within_gate": true
+      }
+    }
+  ],
+  "supplemental_cold_starts": [
+    {
+      "case": 17,
+      "arm": "main",
+      "replicate": "rep1",
+      "job": "62733473",
+      "node": "nid200265",
+      "visible_gpu": "0",
+      "cycles": 57,
+      "accepted": true,
+      "python_hash_seed": null,
+      "native_scf_converged": true,
+      "error": null,
+      "spin_squared": 0.0,
+      "fresh_orbital_gradient": 2.7361270534548543e-09,
+      "candidate_status": null,
+      "state_sha256": "423cf658d53395ae0874121e9675fe1e96e776d3b3174160af133944f54928de",
+      "source": "5298f0a181659a7c5fd5346119fcb1e8e2c6261c",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "original_cycles": 83,
+      "last_macro_gradient": 3.2105284792410994e-09,
+      "last_macro_delta_energy_ha": 0.0,
+      "versus_primary": {
+        "labels": {
+          "delta_energy_ha": -3.637978807091713e-12,
+          "max_abs_force_ha_bohr": 8.590589427315276e-09,
+          "rms_force_ha_bohr": 3.3061186024168403e-09,
+          "within_gate": true
+        },
+        "endpoint_delta_energy_ha": -3.637978807091713e-12,
+        "delta_spin_squared": 0.0,
+        "occupied_min_singular_by_spin": [
+          0.9999999999999988
+        ]
+      }
+    },
+    {
+      "case": 17,
+      "arm": "off",
+      "replicate": "rep1",
+      "job": "62733473",
+      "node": "nid200265",
+      "visible_gpu": "0",
+      "cycles": 45,
+      "accepted": false,
+      "python_hash_seed": null,
+      "native_scf_converged": true,
+      "error": "Fresh full-density state fails the requested orbital-gradient threshold",
+      "spin_squared": 0.0,
+      "fresh_orbital_gradient": 1.0888898183135938e-08,
+      "candidate_status": null,
+      "state_sha256": "11266040a3112e01e1814603ea58f7407e662cb4f762f2f92869f4ba4a9dd3ca",
+      "source": "fa3e37ce4d925dbf95ee538817287c080187b4f8",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "original_cycles": 49,
+      "last_macro_gradient": 8.91754525717078e-09,
+      "last_macro_delta_energy_ha": 0.0,
+      "versus_primary": {
+        "labels": null,
+        "endpoint_delta_energy_ha": 2.7284841053187847e-12,
+        "delta_spin_squared": 0.0,
+        "occupied_min_singular_by_spin": [
+          0.9999999999999987
+        ]
+      }
+    },
+    {
+      "case": 17,
+      "arm": "main",
+      "replicate": "rep2",
+      "job": "62733473",
+      "node": "nid200265",
+      "visible_gpu": "0",
+      "cycles": 50,
+      "accepted": true,
+      "python_hash_seed": null,
+      "native_scf_converged": true,
+      "error": null,
+      "spin_squared": 0.0,
+      "fresh_orbital_gradient": 6.849053399143528e-09,
+      "candidate_status": null,
+      "state_sha256": "4e084181d9fd326e4b984a05e048f52394ecdbb26dc88df0bceebf8764373755",
+      "source": "5298f0a181659a7c5fd5346119fcb1e8e2c6261c",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "original_cycles": 83,
+      "last_macro_gradient": 6.144553673021814e-09,
+      "last_macro_delta_energy_ha": -9.094947017729282e-13,
+      "versus_primary": {
+        "labels": {
+          "delta_energy_ha": 2.7284841053187847e-12,
+          "max_abs_force_ha_bohr": 1.0475156568545696e-08,
+          "rms_force_ha_bohr": 3.6259951726547103e-09,
+          "within_gate": true
+        },
+        "endpoint_delta_energy_ha": 2.7284841053187847e-12,
+        "delta_spin_squared": 0.0,
+        "occupied_min_singular_by_spin": [
+          0.9999999999999982
+        ]
+      }
+    },
+    {
+      "case": 17,
+      "arm": "off",
+      "replicate": "rep2",
+      "job": "62733473",
+      "node": "nid200265",
+      "visible_gpu": "0",
+      "cycles": 44,
+      "accepted": false,
+      "python_hash_seed": null,
+      "native_scf_converged": true,
+      "error": "Fresh full-density state fails the requested orbital-gradient threshold",
+      "spin_squared": 0.0,
+      "fresh_orbital_gradient": 1.0522982391296062e-08,
+      "candidate_status": null,
+      "state_sha256": "a65cef8c41437cd802c1c12d4c88b2b5be020302716dfb9f36f9915065c79a40",
+      "source": "fa3e37ce4d925dbf95ee538817287c080187b4f8",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "original_cycles": 49,
+      "last_macro_gradient": 9.622894080924642e-09,
+      "last_macro_delta_energy_ha": 0.0,
+      "versus_primary": {
+        "labels": null,
+        "endpoint_delta_energy_ha": 1.8189894035458565e-12,
+        "delta_spin_squared": 0.0,
+        "occupied_min_singular_by_spin": [
+          0.9999999999999984
+        ]
+      }
+    },
+    {
+      "case": 17,
+      "arm": "main",
+      "replicate": "rep3",
+      "job": "62733586",
+      "node": "nid200293",
+      "visible_gpu": "0",
+      "cycles": 53,
+      "accepted": true,
+      "python_hash_seed": null,
+      "native_scf_converged": true,
+      "error": null,
+      "spin_squared": 0.0,
+      "fresh_orbital_gradient": 3.286084704485939e-09,
+      "candidate_status": null,
+      "state_sha256": "74ab1f2a297cd1bdf53fcf3f3ff88a4ab2f04e6bd0ce5680afb3578471f48e28",
+      "source": "5298f0a181659a7c5fd5346119fcb1e8e2c6261c",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "original_cycles": 83,
+      "last_macro_gradient": 4.317908163692555e-09,
+      "last_macro_delta_energy_ha": 9.094947017729282e-13,
+      "versus_primary": {
+        "labels": {
+          "delta_energy_ha": -9.094947017729282e-12,
+          "max_abs_force_ha_bohr": 8.236536341854617e-09,
+          "rms_force_ha_bohr": 2.680660413404208e-09,
+          "within_gate": true
+        },
+        "endpoint_delta_energy_ha": -9.094947017729282e-12,
+        "delta_spin_squared": 0.0,
+        "occupied_min_singular_by_spin": [
+          0.9999999999999989
+        ]
+      }
+    },
+    {
+      "case": 17,
+      "arm": "off",
+      "replicate": "rep3",
+      "job": "62733586",
+      "node": "nid200293",
+      "visible_gpu": "0",
+      "cycles": 52,
+      "accepted": true,
+      "python_hash_seed": null,
+      "native_scf_converged": true,
+      "error": null,
+      "spin_squared": 0.0,
+      "fresh_orbital_gradient": 3.505642997732302e-09,
+      "candidate_status": null,
+      "state_sha256": "857d9f6df4559ae45e956f7990ec12376df69dbdc7a9f18606a9ae2aae18f67b",
+      "source": "fa3e37ce4d925dbf95ee538817287c080187b4f8",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "original_cycles": 49,
+      "last_macro_gradient": 4.6801340758076895e-09,
+      "last_macro_delta_energy_ha": 9.094947017729282e-13,
+      "versus_primary": {
+        "labels": {
+          "delta_energy_ha": 2.7284841053187847e-12,
+          "max_abs_force_ha_bohr": 1.115721824564847e-08,
+          "rms_force_ha_bohr": 4.626158413719268e-09,
+          "within_gate": true
+        },
+        "endpoint_delta_energy_ha": 2.7284841053187847e-12,
+        "delta_spin_squared": 0.0,
+        "occupied_min_singular_by_spin": [
+          0.9999999999999989
+        ]
+      }
+    },
+    {
+      "case": 17,
+      "arm": "on",
+      "replicate": "rep3",
+      "job": "62733586",
+      "node": "nid200293",
+      "visible_gpu": "0",
+      "cycles": 67,
+      "accepted": true,
+      "python_hash_seed": null,
+      "native_scf_converged": true,
+      "error": null,
+      "spin_squared": 0.0,
+      "fresh_orbital_gradient": 4.28940660161792e-11,
+      "candidate_status": "accepted",
+      "state_sha256": "cc121b4da8d6da2e6e69fa13c16fe14a90d9cb419c6c3110ed00b4778f62111b",
+      "source": "fa3e37ce4d925dbf95ee538817287c080187b4f8",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "original_cycles": 48,
+      "last_macro_gradient": 4.2858431481224665e-11,
+      "last_macro_delta_energy_ha": -9.094947017729282e-13,
+      "versus_primary": {
+        "labels": {
+          "delta_energy_ha": 9.094947017729282e-13,
+          "max_abs_force_ha_bohr": 2.483699386435223e-08,
+          "rms_force_ha_bohr": 5.774990749040395e-09,
+          "within_gate": true
+        },
+        "endpoint_delta_energy_ha": 9.094947017729282e-13,
+        "delta_spin_squared": 0.0,
+        "occupied_min_singular_by_spin": [
+          0.999999999999999
+        ]
+      }
+    },
+    {
+      "case": 17,
+      "arm": "main",
+      "replicate": "rep4",
+      "job": "62733586",
+      "node": "nid200293",
+      "visible_gpu": "0",
+      "cycles": 52,
+      "accepted": true,
+      "python_hash_seed": null,
+      "native_scf_converged": true,
+      "error": null,
+      "spin_squared": 0.0,
+      "fresh_orbital_gradient": 3.5055500378881235e-09,
+      "candidate_status": null,
+      "state_sha256": "39858aab99a99c3c75303947dca2fd5bdd58634fe55acfa4812c8cac3a708c77",
+      "source": "5298f0a181659a7c5fd5346119fcb1e8e2c6261c",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "original_cycles": 83,
+      "last_macro_gradient": 4.6800857822374995e-09,
+      "last_macro_delta_energy_ha": 9.094947017729282e-13,
+      "versus_primary": {
+        "labels": {
+          "delta_energy_ha": -1.8189894035458565e-12,
+          "max_abs_force_ha_bohr": 1.2279142043436497e-08,
+          "rms_force_ha_bohr": 3.5448622527390585e-09,
+          "within_gate": true
+        },
+        "endpoint_delta_energy_ha": -1.8189894035458565e-12,
+        "delta_spin_squared": 0.0,
+        "occupied_min_singular_by_spin": [
+          0.9999999999999983
+        ]
+      }
+    },
+    {
+      "case": 17,
+      "arm": "off",
+      "replicate": "rep4",
+      "job": "62733586",
+      "node": "nid200293",
+      "visible_gpu": "0",
+      "cycles": 45,
+      "accepted": false,
+      "python_hash_seed": null,
+      "native_scf_converged": true,
+      "error": "Fresh full-density state fails the requested orbital-gradient threshold",
+      "spin_squared": 0.0,
+      "fresh_orbital_gradient": 1.0888732817768873e-08,
+      "candidate_status": null,
+      "state_sha256": "2d10269175d9d319d91de5253b370ca966f038c0e1719add378e3daf7305290a",
+      "source": "fa3e37ce4d925dbf95ee538817287c080187b4f8",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "original_cycles": 49,
+      "last_macro_gradient": 8.917544835212613e-09,
+      "last_macro_delta_energy_ha": 9.094947017729282e-13,
+      "versus_primary": {
+        "labels": null,
+        "endpoint_delta_energy_ha": 4.547473508864641e-12,
+        "delta_spin_squared": 0.0,
+        "occupied_min_singular_by_spin": [
+          0.9999999999999984
+        ]
+      }
+    },
+    {
+      "case": 17,
+      "arm": "on",
+      "replicate": "rep4",
+      "job": "62733586",
+      "node": "nid200293",
+      "visible_gpu": "0",
+      "cycles": 69,
+      "accepted": true,
+      "python_hash_seed": null,
+      "native_scf_converged": true,
+      "error": null,
+      "spin_squared": 0.0,
+      "fresh_orbital_gradient": 3.1414751314819727e-11,
+      "candidate_status": "accepted",
+      "state_sha256": "445b729b31ff85ed67db9e510082a9cdab46336531a33bbc9c88de7e2d27c23c",
+      "source": "fa3e37ce4d925dbf95ee538817287c080187b4f8",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "original_cycles": 48,
+      "last_macro_gradient": 3.134917625475299e-11,
+      "last_macro_delta_energy_ha": -9.094947017729282e-13,
+      "versus_primary": {
+        "labels": {
+          "delta_energy_ha": 1.3642420526593924e-11,
+          "max_abs_force_ha_bohr": 1.23365428705835e-08,
+          "rms_force_ha_bohr": 3.6300142060892587e-09,
+          "within_gate": true
+        },
+        "endpoint_delta_energy_ha": 1.3642420526593924e-11,
+        "delta_spin_squared": 0.0,
+        "occupied_min_singular_by_spin": [
+          0.9999999999999986
+        ]
+      }
+    },
+    {
+      "case": 17,
+      "arm": "main",
+      "replicate": "rep5",
+      "job": "62733827",
+      "node": "nid200313",
+      "visible_gpu": "0",
+      "cycles": 44,
+      "accepted": false,
+      "python_hash_seed": 0,
+      "native_scf_converged": true,
+      "error": "Fresh full-density state fails the requested orbital-gradient threshold",
+      "spin_squared": 0.0,
+      "fresh_orbital_gradient": 1.0522765003745373e-08,
+      "candidate_status": null,
+      "state_sha256": "05c1b2f2bd38b1747a5d42629d141d39817396d63d9b1f19ade500103aca4568",
+      "source": "5298f0a181659a7c5fd5346119fcb1e8e2c6261c",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "original_cycles": 83,
+      "last_macro_gradient": 9.622875693707903e-09,
+      "last_macro_delta_energy_ha": -9.094947017729282e-13,
+      "versus_primary": {
+        "labels": null,
+        "endpoint_delta_energy_ha": -1.2732925824820995e-11,
+        "delta_spin_squared": 0.0,
+        "occupied_min_singular_by_spin": [
+          0.9999999999999986
+        ]
+      }
+    },
+    {
+      "case": 17,
+      "arm": "off",
+      "replicate": "rep5",
+      "job": "62733827",
+      "node": "nid200313",
+      "visible_gpu": "0",
+      "cycles": 44,
+      "accepted": false,
+      "python_hash_seed": 0,
+      "native_scf_converged": true,
+      "error": "Fresh full-density state fails the requested orbital-gradient threshold",
+      "spin_squared": 0.0,
+      "fresh_orbital_gradient": 1.0523093996330461e-08,
+      "candidate_status": null,
+      "state_sha256": "68f3e83dfff54b9745ddfc5e0e69570fa725c81bd390a17e4ef18ddb2ed14e83",
+      "source": "fa3e37ce4d925dbf95ee538817287c080187b4f8",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "original_cycles": 49,
+      "last_macro_gradient": 9.622938786199095e-09,
+      "last_macro_delta_energy_ha": -9.094947017729282e-13,
+      "versus_primary": {
+        "labels": null,
+        "endpoint_delta_energy_ha": 2.7284841053187847e-12,
+        "delta_spin_squared": 0.0,
+        "occupied_min_singular_by_spin": [
+          0.999999999999999
+        ]
+      }
+    },
+    {
+      "case": 17,
+      "arm": "main",
+      "replicate": "rep6",
+      "job": "62733827",
+      "node": "nid200313",
+      "visible_gpu": "0",
+      "cycles": 46,
+      "accepted": true,
+      "python_hash_seed": 0,
+      "native_scf_converged": true,
+      "error": null,
+      "spin_squared": 0.0,
+      "fresh_orbital_gradient": 7.379977342773569e-09,
+      "candidate_status": null,
+      "state_sha256": "27784531f8c8440e96e40c240ea1c5cd9efd00146b492bc748985e24d12bcfb7",
+      "source": "5298f0a181659a7c5fd5346119fcb1e8e2c6261c",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "original_cycles": 83,
+      "last_macro_gradient": 7.602790462734638e-09,
+      "last_macro_delta_energy_ha": 9.094947017729282e-13,
+      "versus_primary": {
+        "labels": {
+          "delta_energy_ha": -1.2732925824820995e-11,
+          "max_abs_force_ha_bohr": 1.1276187733555432e-08,
+          "rms_force_ha_bohr": 3.3961986358483516e-09,
+          "within_gate": true
+        },
+        "endpoint_delta_energy_ha": -1.2732925824820995e-11,
+        "delta_spin_squared": 0.0,
+        "occupied_min_singular_by_spin": [
+          0.9999999999999984
+        ]
+      }
+    },
+    {
+      "case": 17,
+      "arm": "off",
+      "replicate": "rep6",
+      "job": "62733827",
+      "node": "nid200313",
+      "visible_gpu": "0",
+      "cycles": 49,
+      "accepted": true,
+      "python_hash_seed": 0,
+      "native_scf_converged": true,
+      "error": null,
+      "spin_squared": 0.0,
+      "fresh_orbital_gradient": 6.635254069898077e-09,
+      "candidate_status": null,
+      "state_sha256": "23169087e85404a3d6a82ef81427170cbdd42b12095bce7e65829c4045cf1561",
+      "source": "fa3e37ce4d925dbf95ee538817287c080187b4f8",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "original_cycles": 49,
+      "last_macro_gradient": 6.433078726608526e-09,
+      "last_macro_delta_energy_ha": -9.094947017729282e-13,
+      "versus_primary": {
+        "labels": {
+          "delta_energy_ha": 2.7284841053187847e-12,
+          "max_abs_force_ha_bohr": 1.3064392491435317e-08,
+          "rms_force_ha_bohr": 4.606757649477799e-09,
+          "within_gate": true
+        },
+        "endpoint_delta_energy_ha": 2.7284841053187847e-12,
+        "delta_spin_squared": 0.0,
+        "occupied_min_singular_by_spin": [
+          0.9999999999999987
+        ]
+      }
+    },
+    {
+      "case": 17,
+      "arm": "main",
+      "replicate": "rep7",
+      "job": "62733827",
+      "node": "nid200313",
+      "visible_gpu": "0",
+      "cycles": 44,
+      "accepted": false,
+      "python_hash_seed": 0,
+      "native_scf_converged": true,
+      "error": "Fresh full-density state fails the requested orbital-gradient threshold",
+      "spin_squared": 0.0,
+      "fresh_orbital_gradient": 1.0523277009687129e-08,
+      "candidate_status": null,
+      "state_sha256": "d46a2d345034ab96ab18f08d45fb0d16058ccda4ccea72f06190748c502453d7",
+      "source": "5298f0a181659a7c5fd5346119fcb1e8e2c6261c",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "original_cycles": 83,
+      "last_macro_gradient": 9.622937978967943e-09,
+      "last_macro_delta_energy_ha": 0.0,
+      "versus_primary": {
+        "labels": null,
+        "endpoint_delta_energy_ha": -9.094947017729282e-12,
+        "delta_spin_squared": 0.0,
+        "occupied_min_singular_by_spin": [
+          0.9999999999999984
+        ]
+      }
+    },
+    {
+      "case": 17,
+      "arm": "off",
+      "replicate": "rep7",
+      "job": "62733827",
+      "node": "nid200313",
+      "visible_gpu": "0",
+      "cycles": 56,
+      "accepted": true,
+      "python_hash_seed": 0,
+      "native_scf_converged": true,
+      "error": null,
+      "spin_squared": 0.0,
+      "fresh_orbital_gradient": 3.808449890505202e-09,
+      "candidate_status": null,
+      "state_sha256": "d11022c5b03b90a4a8924e7e717536cc36eadeac4c5629e404e8efb479210e57",
+      "source": "fa3e37ce4d925dbf95ee538817287c080187b4f8",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "original_cycles": 49,
+      "last_macro_gradient": 3.630993840776631e-09,
+      "last_macro_delta_energy_ha": 9.094947017729282e-13,
+      "versus_primary": {
+        "labels": {
+          "delta_energy_ha": 1.8189894035458565e-12,
+          "max_abs_force_ha_bohr": 1.785932934525447e-08,
+          "rms_force_ha_bohr": 5.710298218063374e-09,
+          "within_gate": true
+        },
+        "endpoint_delta_energy_ha": 1.8189894035458565e-12,
+        "delta_spin_squared": 0.0,
+        "occupied_min_singular_by_spin": [
+          0.999999999999999
+        ]
+      }
+    },
+    {
+      "case": 17,
+      "arm": "main",
+      "replicate": "rep8",
+      "job": "62733827",
+      "node": "nid200313",
+      "visible_gpu": "0",
+      "cycles": 65,
+      "accepted": true,
+      "python_hash_seed": 0,
+      "native_scf_converged": true,
+      "error": null,
+      "spin_squared": 0.0,
+      "fresh_orbital_gradient": 1.8908468270801406e-09,
+      "candidate_status": null,
+      "state_sha256": "c05dba3228663c38db099e19a2292fc7857fdacf1a98d6c6a6f32424b1879aa2",
+      "source": "5298f0a181659a7c5fd5346119fcb1e8e2c6261c",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "original_cycles": 83,
+      "last_macro_gradient": 1.8445401583893336e-09,
+      "last_macro_delta_energy_ha": -9.094947017729282e-13,
+      "versus_primary": {
+        "labels": {
+          "delta_energy_ha": -2.7284841053187847e-12,
+          "max_abs_force_ha_bohr": 1.5805116670292163e-08,
+          "rms_force_ha_bohr": 4.159566544904538e-09,
+          "within_gate": true
+        },
+        "endpoint_delta_energy_ha": -2.7284841053187847e-12,
+        "delta_spin_squared": 0.0,
+        "occupied_min_singular_by_spin": [
+          0.9999999999999988
+        ]
+      }
+    },
+    {
+      "case": 17,
+      "arm": "off",
+      "replicate": "rep8",
+      "job": "62733827",
+      "node": "nid200313",
+      "visible_gpu": "0",
+      "cycles": 54,
+      "accepted": true,
+      "python_hash_seed": 0,
+      "native_scf_converged": true,
+      "error": null,
+      "spin_squared": 0.0,
+      "fresh_orbital_gradient": 4.284611192457937e-09,
+      "candidate_status": null,
+      "state_sha256": "fbf657bc223e747131c62eab10d0c8ed4e69892da8e0998a1dabf4820148005e",
+      "source": "fa3e37ce4d925dbf95ee538817287c080187b4f8",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "original_cycles": 49,
+      "last_macro_gradient": 4.2064563280363054e-09,
+      "last_macro_delta_energy_ha": 9.094947017729282e-13,
+      "versus_primary": {
+        "labels": {
+          "delta_energy_ha": -6.366462912410498e-12,
+          "max_abs_force_ha_bohr": 1.5266731816232504e-08,
+          "rms_force_ha_bohr": 5.068422439581861e-09,
+          "within_gate": true
+        },
+        "endpoint_delta_energy_ha": -6.366462912410498e-12,
+        "delta_spin_squared": 0.0,
+        "occupied_min_singular_by_spin": [
+          0.999999999999999
+        ]
+      }
+    }
+  ],
+  "checkpoint_curvatures": [
+    {
+      "case": 8,
+      "arm": "main",
+      "job": "62733394",
+      "node": "nid200293",
+      "source": "fa3e37ce4d925dbf95ee538817287c080187b4f8",
+      "input_sha256": "d73e01cf589df67f65a4ad188457477951d1b130f07263910f771bfcdd14ca19",
+      "state_sha256": "4bf2ee4339171d13ca34c3018635868318bbbbc1dbc0041230a3b7da0c0f3f8a",
+      "energy_reproduction_error_ha": 0.0,
+      "fresh_orbital_gradient": 9.079479940735426e-09,
+      "spin_squared": 2.014626771170292,
+      "curvature": {
+        "eigenvalues": [
+          0.03168672757817787
+        ],
+        "residuals": [
+          0.0009127177630008748
+        ],
+        "residual_tolerance": 0.001,
+        "converged": true,
+        "stable": true,
+        "includes_nlc_response": true
+      },
+      "stability_seconds": 37.11142985196784,
+      "checkpoint_run": "primary"
+    },
+    {
+      "case": 17,
+      "arm": "main",
+      "job": "62733924",
+      "node": "nid200257",
+      "source": "fa3e37ce4d925dbf95ee538817287c080187b4f8",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "state_sha256": "05c1b2f2bd38b1747a5d42629d141d39817396d63d9b1f19ade500103aca4568",
+      "energy_reproduction_error_ha": 0.0,
+      "fresh_orbital_gradient": 1.0522761670247411e-08,
+      "spin_squared": 0.0,
+      "curvature": {
+        "eigenvalues": [
+          0.37547880676304984
+        ],
+        "residuals": [
+          0.0007367363764984847
+        ],
+        "residual_tolerance": 0.001,
+        "converged": true,
+        "stable": true,
+        "includes_nlc_response": true
+      },
+      "stability_seconds": 45.41431977809407,
+      "checkpoint_run": "rep5"
+    },
+    {
+      "case": 17,
+      "arm": "main",
+      "job": "62733550",
+      "node": "nid200293",
+      "source": "fa3e37ce4d925dbf95ee538817287c080187b4f8",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "state_sha256": "1c9ed11d6e078fc4a7c247dcea1ae62eb5add38bc26c91fef56bbe9e32d0ad91",
+      "energy_reproduction_error_ha": 0.0,
+      "fresh_orbital_gradient": 3.9758455830908616e-10,
+      "spin_squared": 0.0,
+      "curvature": {
+        "eigenvalues": [
+          0.3754788038965779
+        ],
+        "residuals": [
+          0.0007367366502048987
+        ],
+        "residual_tolerance": 0.001,
+        "converged": true,
+        "stable": true,
+        "includes_nlc_response": true
+      },
+      "stability_seconds": 45.09092789120041,
+      "checkpoint_run": "primary"
+    },
+    {
+      "case": 17,
+      "arm": "off",
+      "job": "62733550",
+      "node": "nid200293",
+      "source": "fa3e37ce4d925dbf95ee538817287c080187b4f8",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "state_sha256": "11266040a3112e01e1814603ea58f7407e662cb4f762f2f92869f4ba4a9dd3ca",
+      "energy_reproduction_error_ha": 0.0,
+      "fresh_orbital_gradient": 1.0888895608029512e-08,
+      "spin_squared": 0.0,
+      "curvature": {
+        "eigenvalues": [
+          0.3754788085395663
+        ],
+        "residuals": [
+          0.0007367364097476812
+        ],
+        "residual_tolerance": 0.001,
+        "converged": true,
+        "stable": true,
+        "includes_nlc_response": true
+      },
+      "stability_seconds": 44.990904500940815,
+      "checkpoint_run": "rep1"
+    },
+    {
+      "case": 17,
+      "arm": "off",
+      "job": "62733669",
+      "node": "nid200281",
+      "source": "fa3e37ce4d925dbf95ee538817287c080187b4f8",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "state_sha256": "a65cef8c41437cd802c1c12d4c88b2b5be020302716dfb9f36f9915065c79a40",
+      "energy_reproduction_error_ha": 0.0,
+      "fresh_orbital_gradient": 1.0522982182109452e-08,
+      "spin_squared": 0.0,
+      "curvature": {
+        "eigenvalues": [
+          0.37547880676315265
+        ],
+        "residuals": [
+          0.0007367363765261337
+        ],
+        "residual_tolerance": 0.001,
+        "converged": true,
+        "stable": true,
+        "includes_nlc_response": true
+      },
+      "stability_seconds": 45.20311759202741,
+      "checkpoint_run": "rep2"
+    },
+    {
+      "case": 17,
+      "arm": "off",
+      "job": "62733924",
+      "node": "nid200257",
+      "source": "fa3e37ce4d925dbf95ee538817287c080187b4f8",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "state_sha256": "68f3e83dfff54b9745ddfc5e0e69570fa725c81bd390a17e4ef18ddb2ed14e83",
+      "energy_reproduction_error_ha": 0.0,
+      "fresh_orbital_gradient": 1.052309100203788e-08,
+      "spin_squared": 0.0,
+      "curvature": {
+        "eigenvalues": [
+          0.3754788067631574
+        ],
+        "residuals": [
+          0.0007367363764784841
+        ],
+        "residual_tolerance": 0.001,
+        "converged": true,
+        "stable": true,
+        "includes_nlc_response": true
+      },
+      "stability_seconds": 45.49604023480788,
+      "checkpoint_run": "rep5"
+    },
+    {
+      "case": 23,
+      "arm": "main",
+      "job": "62733394",
+      "node": "nid200293",
+      "source": "fa3e37ce4d925dbf95ee538817287c080187b4f8",
+      "input_sha256": "e6bfc7a48fe0c7fce51f6d38ab50261655158a16f6aa1c1691454761ed15eed1",
+      "state_sha256": "4a2583027f110c7d252b9fec2ef5e2aab4944136d792dc66e71e4c2ebf836c2d",
+      "energy_reproduction_error_ha": 0.0,
+      "fresh_orbital_gradient": 9.040479406609566e-09,
+      "spin_squared": 6.089279342080232,
+      "curvature": {
+        "eigenvalues": [
+          0.028753632012230447
+        ],
+        "residuals": [
+          0.0009099250609517303
+        ],
+        "residual_tolerance": 0.001,
+        "converged": true,
+        "stable": true,
+        "includes_nlc_response": true
+      },
+      "stability_seconds": 49.921282201074064,
+      "checkpoint_run": "primary"
+    }
+  ],
+  "main_fixed_density_rebuilds": [
+    {
+      "case": 17,
+      "arm": "off",
+      "replicate": "rep1",
+      "source": "5298f0a181659a7c5fd5346119fcb1e8e2c6261c",
+      "state_sha256": "11266040a3112e01e1814603ea58f7407e662cb4f762f2f92869f4ba4a9dd3ca",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "job": "62733669",
+      "fresh_orbital_gradient": 1.0888896949594318e-08,
+      "within_worker_gradient_gate": false,
+      "spin_squared": 0.0,
+      "energy_reproduction_error_ha": 0.0
+    },
+    {
+      "case": 17,
+      "arm": "off",
+      "replicate": "rep2",
+      "source": "5298f0a181659a7c5fd5346119fcb1e8e2c6261c",
+      "state_sha256": "a65cef8c41437cd802c1c12d4c88b2b5be020302716dfb9f36f9915065c79a40",
+      "input_sha256": "6015bc267d923a41f09207479985674cbe87509d7ad07a28942e400e14bbe27f",
+      "job": "62733669",
+      "fresh_orbital_gradient": 1.0522980528578604e-08,
+      "within_worker_gradient_gate": false,
+      "spin_squared": 0.0,
+      "energy_reproduction_error_ha": 0.0
+    }
+  ],
+  "native_entry_check": {
+    "case": 17,
+    "source_sha256": "d2f3ddf1b54601609c0f3b7285589224bc55e7c5ff5cb1f4b22817dfe9251892",
+    "fingerprints_identical": true,
+    "active_patches": [
+      "fastk",
+      "fastj",
+      "fastxc",
+      "fastrsh",
+      "fastxcnlc",
+      "fastnlc",
+      "fast1e",
+      "fastejk",
+      "fastgrad",
+      "fastxcgrad",
+      "fastgradh",
+      "fastxchess",
+      "fastxcfxc",
+      "fastfnlc",
+      "fastvv10ft",
+      "fastvnlch",
+      "fastjk",
+      "fastejk2",
+      "fastdf",
+      "fastdfj",
+      "fastdfj3c",
+      "fastdfgrad",
+      "fastdfcderi",
+      "fastdffp32",
+      "fastdfhess",
+      "fastdfhessip",
+      "fastdfrsh",
+      "planguard",
+      "fastcphf",
+      "fastir",
+      "fastnacms",
+      "fastnmr",
+      "fasttdejk",
+      "fastdfmp2",
+      "fastc6",
+      "fastqmmm",
+      "fastpbcgrad",
+      "fastmcfun",
+      "fastfftk",
+      "fastgridresp",
+      "fastjkip1",
+      "fastsfxc",
+      "fastpcmbatch",
+      "fastscfscreen",
+      "fastmp2",
+      "fastccsd",
+      "fastrshresp",
+      "fastpbcdf",
+      "gridresp_on",
+      "guards",
+      "fixes"
+    ],
+    "implementations_checked": 22,
+    "method_resolution_order": [
+      "gpu4pyscf.solvent._attach_solvent.PCMDFRKS",
+      "gpu4pyscf.solvent._attach_solvent.SCFWithSolvent",
+      "gpu4pyscf.solvent._attach_solvent._Solvation",
+      "gpu4pyscf.df.df_jk.DFRKS",
+      "gpu4pyscf.df.df_jk._DFHF",
+      "gpu4pyscf.dft.rks.RKS",
+      "gpu4pyscf.dft.rks.KohnShamDFT",
+      "pyscf.dft.rks.KohnShamDFT",
+      "gpu4pyscf.scf.hf.RHF",
+      "gpu4pyscf.scf.hf.SCF",
+      "pyscf.lib.misc.StreamObject",
+      "builtins.object"
+    ],
+    "joint_digest": "faf32f7a1e83310ee9d8999b04431579511f88b435cb25436bf31243a653c236"
+  }
+}

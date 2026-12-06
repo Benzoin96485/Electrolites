@@ -153,3 +153,12 @@ worker accepted 0/8 and the frozen adaptive worker accepted 4/8. Matched
 checkpoint continuations tested a full-response local orbital solve, and
 two nuclear displacement sizes checked the recovered Fe quintet gradient.
 [Stall classification, per-geometry outcomes and follow-up experiments](SCF_STALL_VALIDATION.md).
+
+### Independent regression on successful labels
+
+On 24 additional geometries with historical production labels, main and the
+research branch with the policy disabled or enabled each accepted 24/24.
+The largest main-to-adaptive force-component difference was 3.84e-8 Eh/Bohr.
+Targeted cold repeats on a solvated Cu singlet also tested how the native
+solver behaves at the production orbital-gradient threshold.
+[Three-way regression, electronic-state comparisons and GPU timings](SCF_POSITIVE_REGRESSION.md).
