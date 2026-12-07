@@ -405,11 +405,21 @@ approximation more than the TNO truncation: iterative (T) recovers 99.3%
 reference is the fully density-fitted canonical CCSD(T), the limit of both
 DLPNO codes (same auxiliary basis); ORCA's canonical QRO-UHF-CCSD(T)
 (`%mdci UseQROs true`) is the same quantity (CH3 / cc-pVDZ, exact integrals,
-all electrons: 1e-9 Eh).  Against ORCA's exact-integral canonical CCSD of
-phenyl (0.54 mEh above the RI one: the RI error) the CCSD parts are +0.23
-(ORCA) and -0.39 mEh (default): the difference is in (T0).  ORCA's
-full-LMP2 PNO guess (its closed-shell TightPNO default; ignored for open
-shells) brings its benzonitrile CCSD part to +0.30 mEh, (T) stays +4.74.
+all electrons: 1e-9 Eh).  ORCA's exact-integral canonical CCSD(T) (no RI,
+same frozen core) lies above the RI one by 0.54 / 0.78 mEh in the CCSD
+correlation energy (phenyl / benzonitrile: the RI error) and by 0.02 / 0.03
+mEh in (T).  Against it (CCSD / (T) / total, mEh):
+
+| | benzonitrile | phenyl radical |
+|---|---|---|
+| ORCA 6.1 | +0.03 / +4.96 / +4.99 | +0.23 / +3.50 / +3.72 |
+| default | -0.93 / +1.92 / +0.99 | -0.39 / +1.44 / +1.04 |
+
+ORCA's CCSD parts are closer only because its PNO truncation error
+cancels the RI error; the totals keep the order above, and the difference
+is in (T0).  ORCA's full-LMP2 PNO guess (its closed-shell TightPNO default;
+ignored for open shells) brings its benzonitrile CCSD part to +0.30 mEh
+against the RI reference, (T) stays +4.74.
 
 The two open-shell SCF solutions are not the same state as ORCA's (Ni:
 ours 9 mEh lower; Cu: ORCA's 49 mEh lower), so only the timings compare.
