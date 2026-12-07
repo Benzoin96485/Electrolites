@@ -27,12 +27,16 @@ def pooled():
 def free_pinned():
     """return the cached free pinned blocks to the OS.  GPU4PySCF installs its
     own pinned pool (``gpu4pyscf.lib.cupy_helper.pinned_memory_pool``) as the
-    allocator, so freeing CuPy's default pool alone releases nothing."""
-    cp.get_default_pinned_memory_pool().free_all_blocks()
+    allocator, so freeing CuPy's default pool alone releases nothing.  Never
+    imports GPU4PySCF (whose import needs a device: the host reference runs
+    without one); its pool holds blocks only once it is in use."""
+    import sys
     try:
-        from gpu4pyscf.lib import cupy_helper
-        cupy_helper.pinned_memory_pool.free_all_blocks()
-    except (ImportError, AttributeError):
+        cp.get_default_pinned_memory_pool().free_all_blocks()
+        helper = sys.modules.get('gpu4pyscf.lib.cupy_helper')
+        if helper is not None:
+            helper.pinned_memory_pool.free_all_blocks()
+    except (AttributeError, cp.cuda.runtime.CUDARuntimeError):
         pass
 
 
