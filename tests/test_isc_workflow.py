@@ -24,12 +24,19 @@ numbers are pinned here:
   leaves energies and rates unchanged and runs only the refine and kinetics
   steps; ``refine='nevpt2'`` gives the triplet minimum's CASSCF(2,2) +
   SC-NEVPT2 energy that PySCF gives by hand, and the barrier from it;
+  ``refine='caspt2'`` (IPEA 0.25) and ``'fic-nevpt2'`` the FIC-CASPT2 and
+  FIC-NEVPT2 energies of :mod:`electrolites.caspt2_gpu` /
+  :mod:`electrolites.fic_nevpt2_gpu` on that CASSCF by hand, the FIC run's
+  SC-NEVPT2 that of ``refine='nevpt2'`` (GPU only);
   ``refine_active='avas'`` (C 2p labels) one CAS(N, N) at every point and
   state, the fixed-count AVAS + CASSCF + NEVPT2 energy by hand, and
   ``active.avas`` with a threshold is PySCF's AVAS; ``refine_mecp``
   (MP2 through the command route) finds the MP2 MECP on shifted HF
   surfaces: on the MP2 seam, within a few cm-1 of the true MP2 MECP (MP2
-  gradients), and crossing, SOC and refine run there;
+  gradients), and crossing, SOC and refine run there; with
+  ``refine='caspt2'`` (GPU only) the shifted-surface search closes the
+  CASSCF(2,2) + FIC-CASPT2 gap, and CASPT2 by hand at the point it ends
+  on gives the same energies of both states;
 * the DFT Hessian of a Br compound at level-3 grids: with grid response
   (:func:`electronic.hessian`'s default) it obeys the translational sum
   rule and equals a finite-difference Hessian of the grid-response
@@ -345,6 +352,61 @@ report('NEVPT2 triplet minimum == PySCF by hand; barrier from refined E',
        f'MECP gap {rf7["mecp_gap_cm1"]:.0f} cm-1, threshold {kin7["threshold_cm1"]:.0f} '
        f'(HF {R["kinetics"]["threshold_cm1"]:.0f}) cm-1')
 
+# refine='caspt2' / 'fic-nevpt2': the same CASSCF(2,2), then FIC-CASPT2
+# (IPEA 0.25 here) or FIC-NEVPT2 -- against the same modules by hand on the
+# triplet minimum's CASSCF(2,2) above; the FIC run's SC-NEVPT2 is
+# refine='nevpt2''s.  The FIC engine needs a GPU (CuPy) even when the
+# workflow runs on the CPU.
+try:
+    import cupy as _cp
+    _cp.cuda.runtime.getDeviceCount()
+    _has_gpu = True
+except Exception:
+    _has_gpu = False
+if _has_gpu:
+    from electrolites import caspt2_gpu as _c2, fic_nevpt2_gpu as _fn  # noqa: E402
+    inp10 = dict(inp, refine='caspt2', refine_options={'caspt2_ipea': 0.25})
+    R10 = W.Workflow(W.Spec.from_input(inp10), tmp, log=False).run()
+    rf10 = R10['refine']
+    p10 = rf10['points']['minimum_high/high']
+    pt_ = _c2.CASPT2(mct)
+    pt_.verbose = 0
+    pt_.ipea = 0.25
+    e_c = mct.e_tot + float(pt_.kernel())
+    kin10 = R10['kinetics']
+    ex = 0.5 * (rf10['energies']['mecp']['low'] + rf10['energies']['mecp']['high'])
+    er = rf10['energies'][f'minimum_{kin10["reference"]}'][kin10['reference']]
+    report('CASPT2 triplet minimum == caspt2_gpu by hand; barrier',
+           abs(p10['energy'] - e_c) < 1e-8 and p10['pt2'] == 'caspt2'
+           and p10['ipea'] == 0.25 and 0.8 < p10['reference_weight'] < 1
+           and abs(kin10['barrier_electronic_eh'] - (ex - er)) < 1e-12
+           and all(v['casscf_converged'] for v in rf10['points'].values()),
+           f'dE {p10["energy"] - e_c:.1e}; weight {p10["reference_weight"]:.4f}; '
+           f'CASPT2 adiabatic gap {rf10["adiabatic_gap_cm1"]:.0f} cm-1, MECP gap '
+           f'{rf10["mecp_gap_cm1"]:.0f} cm-1')
+    inp11 = dict(inp, refine='fic-nevpt2')
+    R11 = W.Workflow(W.Spec.from_input(inp11), tmp, log=False).run()
+    rf11 = R11['refine']
+    pf_ = _fn.FICNEVPT2(mct)
+    pf_.verbose = 0
+    e_f = mct.e_tot + float(pf_.kernel())
+    d_sc = max(abs(rf11['points'][k]['e_sc_nevpt2'] - rf7['points'][k]['e_nevpt2'])
+               for k in rf7['points'])
+    p11 = rf11['points']['minimum_high/high']
+    report('FIC-NEVPT2 == by hand; its SC part == refine=nevpt2',
+           abs(p11['energy'] - e_f) < 1e-8 and d_sc < 1e-8 and p11['pt2'] == 'fic-nevpt2',
+           f'dE {p11["energy"] - e_f:.1e}; SC vs nevpt2 at all points {d_sc:.1e}; '
+           f'FIC adiabatic gap {rf11["adiabatic_gap_cm1"]:.0f} cm-1')
+    try:
+        W.Workflow(W.Spec.from_input(dict(inp, refine='mp2')), tmp, log=False).refine()
+        bad = None
+    except ValueError as e:
+        bad = str(e)
+    report('refine: an unknown level is refused', bad is not None and 'caspt2' in bad,
+           repr(bad))
+else:
+    print('  skip refine caspt2 / fic-nevpt2 (no GPU)')
+
 # refine_active='avas' (C 2p here: no metal): one CAS(N, N) at every point
 # and for both states, N = the larger AVAS (threshold 0.2) active-electron
 # count of the two states' own ROHFs at the MECP; each state's CASSCF starts
@@ -454,6 +516,51 @@ report('MP2 MECP from shifted HF surfaces == true MP2 MECP',
        f'{len(mr9["iterations"])} points: MP2 gap {it0["gap_cm1"]:.0f} -> '
        f'{mr9["gap_refined_cm1"]:.1f} cm-1; E_X {(ex9 - ex_true) * W.AUTOCM:.1f} cm-1 above '
        f'the true MP2 MECP, max |dx| {dx:.3f} bohr ({mr9["max_displacement_bohr"]:.3f} from HF)')
+
+# refine_mecp with refine='caspt2': the same shifted-surface search with
+# CASSCF(2,2) + FIC-CASPT2 single points (each state on the triplet's
+# ROHF orbitals); no CASPT2 gradient exists to locate the true CASPT2
+# MECP, so: the CASPT2 gap closes, the point moved from the HF MECP, and
+# caspt2_gpu by hand at the final point reproduces both refined energies.
+if _has_gpu:
+    print('SI8 refine_mecp with refine=caspt2')
+    tmp12 = tempfile.mkdtemp(prefix='isc_wf_caspt2_')
+    for fn in os.listdir(tmp):
+        if fn.split('.')[0] in ('minimum_low', 'minimum_high', 'scan', 'mecp'):
+            shutil.copy(os.path.join(tmp, fn), tmp12)
+    inp12 = dict(inp, refine='caspt2', refine_mecp=True, refine_mecp_tol_cm1=10.0)
+    wf12 = W.Workflow(W.Spec.from_input(inp12), tmp12, log=False)
+    mr12 = wf12.mecp_refined()
+    x12 = np.asarray(wf12._mecp_point()['coords'])
+    mh = _gto.M(atom=list(zip(wf.spec.symbols, x12)), unit='Bohr', basis='def2-svp',
+                spin=2, verbose=0)
+    mfh = _scf.ROHF(mh).run(conv_tol=1e-12)
+    e_hand = {}
+    for role, (na_, nb_) in (('low', (1, 1)), ('high', (2, 0))):
+        m_ = mh.copy()
+        m_.spin = na_ - nb_
+        m_.build()
+        mf_ = _scf.ROHF(m_)
+        mf_.mo_coeff, mf_.mo_occ = mfh.mo_coeff, mfh.mo_occ
+        mf_.e_tot, mf_.converged = mfh.e_tot, True
+        mc_ = _mcscf.CASSCF(mf_, 2, (na_, nb_))
+        mc_.conv_tol = 1e-10
+        if role == 'low':           # the M_S = 0 triplet is degenerate here
+            mc_.fix_spin_(ss=0)
+        mc_.kernel(mfh.mo_coeff)
+        pt_ = _c2.CASPT2(mc_)
+        pt_.verbose = 0
+        e_hand[role] = mc_.e_tot + float(pt_.kernel())
+    de = max(abs(e_hand[r] - mr12['e_refined'][r]) for r in e_hand)
+    gap_hand = (e_hand['high'] - e_hand['low']) * W.AUTOCM
+    it0 = mr12['iterations'][0]
+    report('CASPT2 MECP from shifted HF surfaces; CASPT2 by hand there',
+           mr12['converged'] and abs(mr12['gap_refined_cm1']) < 10.0
+           and abs(gap_hand) < 10.0 and de < 1e-7 and abs(it0['gap_cm1']) > 100
+           and mr12['max_displacement_bohr'] > 0.01,
+           f'{len(mr12["iterations"])} points: CASPT2 gap {it0["gap_cm1"]:.0f} -> '
+           f'{mr12["gap_refined_cm1"]:.1f} cm-1 (by hand {gap_hand:.1f}), max |dE| {de:.1e} '
+           f'Eh, {mr12["max_displacement_bohr"]:.3f} bohr from the HF MECP')
 
 # --- DFT Hessian: grid response; the translational sum rule ----------------
 print('DFT Hessian with and without grid response (HOBr, B3LYP5/def2-SVP, level-3 grids)')
