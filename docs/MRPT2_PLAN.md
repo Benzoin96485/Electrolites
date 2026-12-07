@@ -489,7 +489,7 @@ The SC part differs from `nevpt2_gpu` by 2.0e-8, almost all of it in class C (Py
 * `contract_terms(pair=(bra, ket))` adds a leading state index to each string, so the right-hand side and the inter-class σ are contracted for all state pairs at once.
 * All states are solved together in one PCG, each state with its own α, β.
 * Class H is block-diagonal between states (S = δ, F = F_MM δ), so it is still eliminated in blocks. The denominator for state pair (N, M) gains an offset E0_M − E0_N.
-* Only XMS (without ζ) is done. The IPEA shift raises `NotImplementedError`, because IPEA depends on the density of each state.
+* Only XMS (without ζ) is done. The IPEA shift raised `NotImplementedError` here, because IPEA depends on the density of each state (added with the state-averaged density in §8.8).
 
 Validation (`tests/test_mrpt2_multistate.py`, 0 failures):
 
@@ -688,18 +688,27 @@ CAS(14,14), random CI, both versions on the same A100-40GB (the §8.7 numbers we
   * About ten amplitude-sized arrays remain at the PCG peak: raw right-hand side, D, v, reduced v, x, r, p, Ap, and σ's raw input and output.
   * So on 80 GB, G reaches the limit at about n_v²·n_c·n_a ≈ 7e8 (e.g. n_c 100, n_a 10, n_v ≈ 850).
 
-**MS-MR with IPEA or XDW: not done, by choice.**
+**MS-MR with the IPEA shift (2026-12-06; user decision: use the state-averaged density).**
 
-* The IPEA shift depends on the active density.
-  * In the MS-MR space (the union over states, one state-averaged Fock), the natural choice would be the state-averaged density.
-  * We have no program to check that definition against: ORCA has no MS/XMS for FIC-CASPT2, and the BAGEL-type MS-MR formulation has no IPEA `[?]`.
-* XDW gives each state its own Fock operator. MS-MR rests on one common Fock and one canonical basis for all states, so the two do not combine without a new definition.
-  * Battaglia–Lindh's XDW is state-specific (SS-SR) contraction, which is what `MSCASPT2(zeta=...)` does.
+* Definition (`_MSMR`, our own; no program offers MS-MR with an IPEA shift):
+  * sh_l = ipea/2 [Σ_into D_pp + Σ_out (2 − D_pp)], with D the state-averaged active density (the one the common Fock operator is built from), in its natural orbitals (`ipea_basis`).
+  * It multiplies the norm² of the label-l part of a function, |Σ_M x_Ml E_l|M̃⟩|²: B[(M,l),(N,l)] += sh_l S[(M,l),(N,l)] for every state pair.
+  * This form is invariant to rotations among the reference states. Adding the shift only on the diagonal M = N is not invariant, and dilutes the shift where the states' functions overlap.
+* Single-state CASPT2 gained `ipea_density='fock'`: the IPEA shift from the density the Fock operator is built from (`fock_dm_ao`, the state average in XMS). The default `'state'` keeps each state's own density, as ORCA does for a single state.
+* Validation (`tests/test_mrpt2_multistate.py`, 0 failures):
+  * One state alone equals single-state IPEA-CASPT2, itself checked against ORCA: 0 and 2.1e-14 Eh for roots 0 and 2 of the CH₄ CASCI(4,4). IPEA moves those E2 by 2.6e-4 and 3.2e-3.
+  * H in blocks vs H stored, distorted formaldehyde: H_eff 2.6e-13.
+* Caveat, measured: with three states, MS-MR and SS-SR XMS differ by 1.8e-3 Eh with IPEA 0.25 (same state-averaged IPEA density; 1.7e-3 with each state's own), against 4.6e-5 without the shift.
+  * The difference is spread over every class with active indices (A, C, D 3–6e-4 each on the excited states), and MS-MR is always lower.
+  * Cause: the single-state shift already depends on the raw functions. In the union, one determinant-space function can come from different labels on different states, which carry different shifts.
+  * So the multistate result is a convention more than a prediction. `_MSMR` logs a warning when the shift is on.
+* XDW with MS-MR stays undefined. XDW gives each state its own Fock operator, while MS-MR rests on one common Fock and one canonical basis for all states.
+  * Battaglia–Lindh's XDW uses state-specific (SS-SR) contraction, which is what `MSCASPT2(zeta=...)` does.
 * MS-CASPT2 / QD-NEVPT2 in `isc` stays unconnected: the two states at an MECP have different spins, so each state's single-state theory is enough.
 
 ### 8.9 Not done yet
 
 * Class G is stored whole on the GPU (see §8.8 for the sizes and the host-resident route).
-* MS-MR with the IPEA shift or XDW weights needs a definition first (§8.8).
+* MS-MR with XDW weights needs a definition first; MS-MR with the IPEA shift is a convention of ours that differs from SS-SR XMS by 2e-3 Eh on CH₄ (§8.8).
 * The CAS(14,14) Dyall strings (110 s on 40 GB) remain the largest cost of FIC-NEVPT2 there.
   * Most of it is n² applications of E_sr per (V block, T block) pair for the H·T and Y families, which have no transpose symmetry.

@@ -960,6 +960,10 @@ class CASPT2(lib.StreamObject):
             (``spin_project``; default True).
         ipea_basis : active orbitals the IPEA shift is defined in,
             'natural' (default, ORCA) or 'canonical'.
+        ipea_density : the active density of the IPEA shift, 'state'
+            (default: the state's own) or 'fock' (the one the Fock
+            operator is built from, ``fock_dm_ao``, e.g. the state
+            average in XMS: what the MS-MR contraction uses).
         density_fit : None = as the reference.
         root : the CAS state (state-averaged references).
         fock_dm_ao : active-space density (AO basis) the Fock operator is
@@ -1009,6 +1013,7 @@ class CASPT2(lib.StreamObject):
         self.max_cycle = 100
         self.spin_project = True
         self.ipea_basis = 'natural'
+        self.ipea_density = 'state'
         self.fock_dm_ao = None
         self.h_class = 'auto'
         self.h_block_size = None
@@ -1240,8 +1245,13 @@ class CASPT2(lib.StreamObject):
         # rotations): natural orbitals (ORCA) or the canonical ones
         if self.ipea:
             ncore = self.mc.ncore
-            unat = self._ipea_orbitals(dm1, ea,
-                                       self.mo_coeff[:, ncore:ncore + n])
+            cact = self.mo_coeff[:, ncore:ncore + n]
+            if self.ipea_density == 'fock' and self.fock_dm_ao is not None:
+                sc = self.mol.intor_symmetric('int1e_ovlp') @ cact
+                dm1 = sc.T @ np.asarray(self.fock_dm_ao) @ sc
+            elif self.ipea_density not in ('state', 'fock'):
+                raise ValueError('ipea_density: %r' % self.ipea_density)
+            unat = self._ipea_orbitals(dm1, ea, cact)
             docc = np.einsum('pt,pq,qt->t', unat, dm1, unat)
         else:
             unat, docc = None, np.diag(dm1)

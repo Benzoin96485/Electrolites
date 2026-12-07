@@ -312,7 +312,21 @@ class _MSMR(C.CASPT2):
     ``kernel(cis)`` (rotated CI vectors in the reference orbitals)
     returns b[M, N] = <M~|H|Psi_N^(1)> (diagonal: the shift-corrected E2)
     and sets ``e_corr_ms``, ``e_class_ms``, ``norm_ms`` and
-    ``amplitudes_ms``.  No IPEA shift.
+    ``amplitudes_ms``.
+
+    IPEA shift (``ipea``), our definition (no other program has the
+    MS-MR contraction with an IPEA shift): sh_l = ipea/2 [sum_into D_pp
+    + sum_out (2 - D_pp)] from the state-averaged active density D (the
+    one the common Fock operator is built from), in its natural orbitals
+    (``ipea_basis``), times the norm^2 of the label-l part of the
+    function, |sum_M x_Ml E_l|M~>|^2: B[(M, l), (N, l)] += sh_l S[(M, l),
+    (N, l)] for every state pair.  One state: the single-state IPEA
+    shift.  This is invariant to rotations among the reference states
+    (the diagonal M = N alone is not), but like the single-state shift it
+    depends on the raw functions, and the union's functions of different
+    states overlap: on a three-root CH4 CASCI(4,4) MS-MR and SS-SR XMS
+    with the same shift (``ipea_density='fock'``) differ by 2e-3 Eh
+    against 5e-5 without it.
     """
 
     def _h_plan(self, nc, nv):
@@ -334,7 +348,10 @@ class _MSMR(C.CASPT2):
     def kernel(self, cis):
         log = logger.new_logger(self)
         if self.ipea:
-            raise NotImplementedError('IPEA shift with the MS-MR contraction')
+            log.warn('IPEA shift with the MS-MR contraction: own definition '
+                     '(state-averaged density), no reference program; it '
+                     'moves MS-MR away from SS-SR XMS by more than the '
+                     'contraction alone (see _MSMR)')
         t0 = time.perf_counter()
         tm = self.timing
         mc = self.mc
@@ -517,7 +534,21 @@ class _MSMR(C.CASPT2):
         nc, nv = len(ec), len(ev)
         m = self._nstates
         st = self._pairs.strings
-        self._unat = None
+        # IPEA shift from the state-averaged density, in its natural
+        # orbitals (with the common state-averaged Fock, the one density
+        # every state's functions share): B[(M, l), (M, l)] += S[(M, l),
+        # (M, l)] ipea/2 [sum_into D_pp + sum_out (2 - D_pp)]
+        if self.ipea:
+            dm1 = np.mean([cp.asnumpy(st['E',][a, a]) for a in range(m)],
+                          axis=0)
+            dm1 = .5 * (dm1 + dm1.T)
+            ncore = self.mc.ncore
+            self._unat = self._ipea_orbitals(
+                dm1, ea, self.mo_coeff[:, ncore:ncore + n])
+            docc = np.einsum('pt,pq,qt->t', self._unat, dm1, self._unat)
+            self.ipea_dm1 = dm1
+        else:
+            self._unat = None
         if lindep is None:
             lindep = self._lindep()
         hblocks = self._h_ranges is not None
@@ -543,7 +574,7 @@ class _MSMR(C.CASPT2):
                 if sr.next == 0:
                     continue
                 rows = [(P, idx[:, 0]) for P, idx, _, _ in sm.groups]
-                tr, _ = self._raw_transform(sr, n)
+                tr, lead = self._raw_transform(sr, n)
                 k = tr.shape[0]
                 ss = np.zeros((mm * k, mm * k))
                 aa = np.zeros((mm * k, mm * k))
@@ -554,6 +585,20 @@ class _MSMR(C.CASPT2):
                                              for P, ip in rows]) @ tr.T
                         big[a * k:(a + 1) * k, b * k:(b + 1) * k] = blk
                         big[b * k:(b + 1) * k, a * k:(a + 1) * k] = blk.T
+                if self.ipea:
+                    # sh_l |sum_M x_Ml E_l|M~>|^2: the same-label block
+                    # over all state pairs, not only the diagonal (that
+                    # would depend on the reference states' basis, and
+                    # dilute the shift where the states' functions
+                    # overlap)
+                    sh = .5 * self.ipea * np.concatenate([
+                        docc[into].sum(1) + (2 - docc[out]).sum(1)
+                        for _, _, into, out in sm.groups])[lead]
+                    ix = np.arange(k)
+                    for a in range(mm):
+                        for b in range(mm):
+                            r, c = a * k + ix, b * k + ix
+                            aa[r, c] += sh * ss[r, c]
                 x = C.orthonormal_basis(ss, *lindep)
                 at = x.T @ aa @ x
                 w, u = np.linalg.eigh(.5 * (at + at.T))

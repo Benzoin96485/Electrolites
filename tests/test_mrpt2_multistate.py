@@ -3,7 +3,8 @@
 1. MS-, XMS-, XDW- (zeta 5 Eh^-2) and RMS-CASPT2, XMS-CASPT2 with the
    MS-MR contraction (also with a real shift and as CASPT2-D) and FIC
    QD-NEVPT2 effective Hamiltonians against the brute force in the full
-   determinant space
+   determinant space (MS-MR with the IPEA shift: one state against the
+   single-state IPEA-CASPT2, there is no brute force of the IPEA shift)
    (``mrpt2_ref``: first-order wave functions as vectors, <I|H|Psi_J^(1)>
    by a full-space sigma; MS-MR: the union of all rotated states'
    functions) on a three-root CASCI(4,4) of CH4;
@@ -184,6 +185,39 @@ for kw, name in ((dict(), ''), (dict(shift=0.2), ', shift 0.2'),
         report('  (MS-MR differs from SS-SR XMS)', dmr > 1e-6,
                f'{dmr:.1e} Eh')
 
+# MS-MR with the IPEA shift (state-averaged density): one state is the
+# single-state IPEA-CASPT2 (itself checked against ORCA); three states
+# differ from SS-SR XMS with the same shift by about as much as without
+for root in (0, 2):
+    mr1 = MS.MSCASPT2(mc, states=[root], xms=True, msmr=True, ipea=0.25,
+                      conv_tol=1e-11, **BF)
+    mr1.verbose = 0
+    mr1.kernel()
+    e1 = []
+    for ipea in (0.25, 0.):
+        p1 = C.CASPT2(mc, root=root)
+        p1.verbose = 0
+        for k_, v_ in dict(BF, ipea=ipea, conv_tol=1e-11).items():
+            setattr(p1, k_, v_)
+        e1.append(p1.kernel())
+    err = abs(mr1.e_tot[0] - (E[root] + e1[0]))
+    report(f'MS-MR IPEA 0.25, root {root} alone == single-state IPEA',
+           err < 1e-10, f'{err:.1e}  (IPEA moves E2 by {e1[0] - e1[1]:.1e})')
+mri = MS.MSCASPT2(mc, xms=True, msmr=True, ipea=0.25, conv_tol=1e-11, **BF)
+xmi = {d: MS.MSCASPT2(mc, xms=True, ipea=0.25, ipea_density=d,
+                      conv_tol=1e-11, **BF) for d in ('fock', 'state')}
+for o in [mri] + list(xmi.values()):
+    o.verbose = 0
+    o.kernel()
+# (no reference for several states: the shift lives on the raw functions,
+# and the union's functions of different states overlap -- the MS-MR and
+# SS-SR XMS energies differ by 2e-3 Eh here, 4.6e-5 without the shift)
+dmi = {d: abs(mri.e_tot - o.e_tot).max() for d, o in xmi.items()}
+report('MS-MR IPEA 0.25 (3 states) vs SS-SR XMS, same IPEA density',
+       dmi['fock'] < 5e-3,
+       f'{dmi["fock"]:.1e} Eh (without IPEA {dmr:.1e}; SS-SR with each '
+       f'state\'s own density {dmi["state"]:.1e})')
+
 b = brute(cis, kind='dyall', coupled=False)
 heff = np.diag(E) + .5 * (b + b.T)
 qd = MS.QDNEVPT2(mc, contraction='fic', **BF)
@@ -287,6 +321,8 @@ for label, make in (
                                                conv_tol=1e-11, **k)),
         ('XMS-CASPT2 MS-MR', lambda **k: MS.MSCASPT2(
             mc, xms=True, msmr=True, conv_tol=1e-11, imag_shift=0.1, **k)),
+        ('XMS-CASPT2 MS-MR, IPEA', lambda **k: MS.MSCASPT2(
+            mc, xms=True, msmr=True, conv_tol=1e-11, ipea=0.25, **k)),
         ('QD-NEVPT2 (SC)', lambda **k: MS.QDNEVPT2(mc, **k)),
         ('QD-NEVPT2 (FIC)', lambda **k: MS.QDNEVPT2(mc, contraction='fic',
                                                     **k))):
