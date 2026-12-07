@@ -169,6 +169,9 @@ def doi_grid(mol, grid=(25, 50)):
     with zero weight (padding, < 1e-22) dropped."""
     try:
         from gpu4pyscf.dft import gen_grid as ggrid
+    except Exception:          # absent, or no device (its import counts them)
+        ggrid = None
+    if ggrid is not None:
         h = ggrid.Grids(mol)
         h.atom_grid = grid
         h.radi_method = radi.treutler
@@ -178,8 +181,6 @@ def doi_grid(mol, grid=(25, 50)):
         c, w = h.coords.get(), h.weights.get()
         nz = w != 0
         return np.ascontiguousarray(c[nz]), np.ascontiguousarray(w[nz])
-    except ImportError:
-        pass
     g = gen_grid.Grids(mol)
     g.atom_grid = grid
     g.radi_method = radi.treutler
