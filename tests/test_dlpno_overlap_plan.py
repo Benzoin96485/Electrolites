@@ -57,7 +57,7 @@ def test_gpu_overlap_compact_scatter_against_dense_products(extra, path, monkeyp
     coeff = [rng.normal(size=(len(p)+extra, n)) for p, n in zip(pao, (2, 3, 1, 4, 2))]
     left = np.array([4, 2, 0, 3, 1, 4, 0, 3])
     right = np.array([0, 2, 1, 4, 3, 1, 0, 2])
-    gen = OverlapGen(cp.asarray(metric), pao, coeff, ne=extra, max_bytes=5000)
+    gen = OverlapGen(cp.asarray(metric), pao, coeff, ne=extra, max_bytes=2000)   # several chunks
     layout = Layout(gen.nv[left], gen.nv[right])
     out = Ragged(layout)
     plans = gen.prepare(left, right, out_layout=layout, out_idx=np.arange(len(left)))

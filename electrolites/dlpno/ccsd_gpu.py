@@ -1393,7 +1393,7 @@ class _DeviceDIIS:
             # mimochrome quintet ran out of device memory in iteration 5)
             self.host = (2 * self.nvec * v.nbytes > min(0.1 * free, 0.05 * tot, 1 << 30)
                          or os.environ.get('DLPNO_DIIS_HOST') == '1')       # testing
-            from electrolites.dlpno.dfints import _host_available, scratch_dir
+            from electrolites.dlpno.devmem import _host_available, scratch_dir
             env = os.environ.get('DLPNO_DIIS_DISK', 'auto')
             if self.host and (env == '1' or (env == 'auto' and 2 * self.nvec * v.nbytes
                                              > 0.25 * _host_available())):

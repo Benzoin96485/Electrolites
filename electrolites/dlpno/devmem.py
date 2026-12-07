@@ -6,6 +6,7 @@ iterations allocate and release large batched temporaries many times per
 iteration, so inside them the plain CuPy memory pool is used instead.
 """
 import contextlib
+import os
 
 import numpy as np
 
@@ -49,6 +50,38 @@ def trim_host():
         ctypes.CDLL('libc.so.6').malloc_trim(0)
     except (OSError, AttributeError):
         pass
+
+
+def _host_available():
+    """MemAvailable of the node (bytes)."""
+    try:
+        for line in open('/proc/meminfo'):
+            if line.startswith('MemAvailable:'):
+                return float(line.split()[1]) * 1024.
+    except OSError:
+        pass
+    return 0.
+
+
+def scratch_dir(tag):
+    """a fresh directory for bulk run data on the scratch file system
+    (DLPNO_SCRATCH, else $PSCRATCH/dlpno_scratch, else $SCRATCH); never in
+    the home directory."""
+    import tempfile
+    base = os.environ.get('DLPNO_SCRATCH')
+    if not base:
+        for v in ('PSCRATCH', 'SCRATCH'):
+            if os.environ.get(v):
+                base = os.path.join(os.environ[v], 'dlpno_scratch')
+                break
+    if not base:
+        raise RuntimeError('no scratch file system: set DLPNO_SCRATCH (bulk integral data '
+                           'is not written to the home directory)')
+    home = os.path.realpath(os.path.expanduser('~'))
+    if os.path.realpath(base).startswith(home):
+        raise RuntimeError(f'DLPNO_SCRATCH={base} is inside the home directory')
+    os.makedirs(base, exist_ok=True)
+    return tempfile.mkdtemp(prefix=f'{tag}_{os.getpid()}_', dir=base)
 
 
 class SpillRef:
@@ -198,7 +231,6 @@ class SpillStore:
 
     def __init__(self, tag):
         import threading
-        from electrolites.dlpno.dfints import scratch_dir
         self.dir = scratch_dir(tag)
         self._f = {}
         self._lock = threading.Lock()

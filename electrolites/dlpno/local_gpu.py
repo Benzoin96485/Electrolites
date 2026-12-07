@@ -38,11 +38,23 @@ def project_local_triplet_pairs(source, pair_tables, bidx, pidx, max_bytes=1 << 
         block = metric[left[:, :, None], right[:, None, :]]
         block *= pair_tables['dmk'][p][:, :, None]*mask[b][:, None, :]
         projected = cp.matmul(block, coefficients[b])
-        out[start:start+step] = cp.matmul(pair_tables['X'][p].transpose(0, 2, 1), projected)
+        if 'xoff' in pair_tables:
+            # TriplesGPU._pair_tables: flat row blocks of the PNOs at element
+            # offsets; rows past a pair's domain meet the masked zero rows
+            from .gather import xT_z_by_pointer
+            out[start:start+step] = xT_z_by_pointer(pair_tables['X'], p, projected,
+                                                    offs=pair_tables['xoff'], VP=vp)
+        else:
+            out[start:start+step] = cp.matmul(pair_tables['X'][p].transpose(0, 2, 1), projected)
     return out
 
 
 class LocalDFInts(DFInts):
+    # The dense driver's storage modes (DFInts.__init__, not called here) are
+    # all off: every block comes from the local provider (get / qab_get).
+    qab_direct = qia_direct = qia_sparse = qia_spread = qij_sparse = False
+    _regions = _region_qia = _disk = None
+
     def __init__(self, base, ext):
         self.provider, self.ext = base.local_integrals, ext
         self.mol, self.auxmol = base.mol, base.auxmol
@@ -129,6 +141,11 @@ class LocalDFInts(DFInts):
             self._local_bytes[dev] = used
             self.cache_stats['bytes'] += block.nbytes
         return block
+
+    def cache_budget(self):
+        """device bytes the (Q|uv) block cache may hold (``qab_get``): the
+        provider's budget, not the dense driver's free-memory rule."""
+        return float(self.provider.budget)
 
     def metric_chol(self, atoms):
         key = cp.cuda.Device().id, tuple(map(int, atoms))

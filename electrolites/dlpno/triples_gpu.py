@@ -327,7 +327,8 @@ class TriplesGPU:
         from electrolites.dlpno import mgpu
         # a large fitting metric (8 GB at 32k aux functions) is gathered from
         # the home device rather than copied
-        big_j = getattr(self.dfi, 'J2c', None) is not None and self.dfi.J2c.nbytes > 2e9
+        # (a lazily evaluated metric, the local driver's, has no size)
+        big_j = getattr(getattr(self.dfi, 'J2c', None), 'nbytes', 0) > 2e9
         v = mgpu.device_view(self, ('S_pao_d', 'F_pao_d'),
                              sub={'dfi': ('qia', 'qij', 'C_pao_d', 'C_lmo_d', 'mask_uv_d')
                                   + (() if big_j else ('J2c',))})

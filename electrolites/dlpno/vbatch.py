@@ -220,6 +220,11 @@ def _base(rag):
 def _ptrs(rag, op):
     """device array of element pointers for an operand (cached per buffer
     addresses: persistent buffers cost nothing after the first call)."""
+    from .reverse import _capture_backend
+    if _capture_backend.get() is not None:
+        # inside a CUDA Graph warm-up / capture the array comes from the
+        # graph's private pool: caching it would outlive the graph
+        return _base(rag)[op.gg] + op.goff * 8
     key = tuple(d.data.ptr for d in rag.data)
     c = op.__dict__.setdefault('_pc', {})
     p = c.get(key)

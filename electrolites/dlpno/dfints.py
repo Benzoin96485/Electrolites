@@ -17,7 +17,7 @@ from collections import OrderedDict
 import numpy as np
 import cupy as cp
 
-from electrolites.dlpno.devmem import to_pinned
+from electrolites.dlpno.devmem import to_pinned, _host_available, scratch_dir  # noqa: F401
 
 from pyscf import gto
 from gpu4pyscf.df import int3c2e_bdiv
@@ -354,17 +354,6 @@ class BlockQ:
         return self if (self.host or self.split) else self._with(cp.asarray(self.buf))
 
 
-def _host_available():
-    """MemAvailable of the node (bytes)."""
-    try:
-        for line in open('/proc/meminfo'):
-            if line.startswith('MemAvailable:'):
-                return float(line.split()[1]) * 1024.
-    except OSError:
-        pass
-    return 0.
-
-
 def _decide_qia_direct(nbytes, host):
     """(Q|i u) evaluated with the direct (Q|uv) regions from the same AO
     integrals (no stored tensor) when the block-sparse tensor goes to the host
@@ -417,27 +406,6 @@ def _decide_qab_direct(nbytes, host):
     if env != 'auto':
         return env == '1'
     return bool(host) and nbytes > 0.4 * _host_available()
-
-
-def scratch_dir(tag):
-    """a fresh directory for bulk run data on the scratch file system
-    (DLPNO_SCRATCH, else $PSCRATCH/dlpno_scratch, else $SCRATCH); never in
-    the home directory."""
-    import tempfile
-    base = os.environ.get('DLPNO_SCRATCH')
-    if not base:
-        for v in ('PSCRATCH', 'SCRATCH'):
-            if os.environ.get(v):
-                base = os.path.join(os.environ[v], 'dlpno_scratch')
-                break
-    if not base:
-        raise RuntimeError('no scratch file system: set DLPNO_SCRATCH (bulk integral data '
-                           'is not written to the home directory)')
-    home = os.path.realpath(os.path.expanduser('~'))
-    if os.path.realpath(base).startswith(home):
-        raise RuntimeError(f'DLPNO_SCRATCH={base} is inside the home directory')
-    os.makedirs(base, exist_ok=True)
-    return tempfile.mkdtemp(prefix=f'{tag}_{os.getpid()}_', dir=base)
 
 
 class QabDiskStore:
