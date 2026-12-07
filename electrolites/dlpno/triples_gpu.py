@@ -143,12 +143,16 @@ class TriplesGPU:
         nv = np.array([x.shape[1] for x in self.X])
         npo = np.array([len(p) for p in self.pao])
         VP, PP = int(padded(nv.max())), int(padded(npo.max()))
-        Xp = np.zeros((npair, PP, VP))
+        # PNO coefficients: row blocks (npao_p, VP) back to back (pointer
+        # offsets) instead of padded to the largest PAO domain; a zero tail
+        # of PP rows keeps the padded reads of the last block in bounds
+        xoff = np.concatenate([[0], np.cumsum(npo * VP)]).astype(np.uint64)
+        Xp = np.zeros(int(xoff[-1]) + PP * VP)
         dom = np.zeros((npair, PP), np.int64)
         dmk = np.zeros((npair, PP))
         Tp = np.zeros((npair, VP, VP))
         for p in range(npair):
-            Xp[p, :npo[p], :nv[p]] = self.X[p]
+            Xp[int(xoff[p]):int(xoff[p + 1])].reshape(npo[p], VP)[:, :nv[p]] = self.X[p]
             dom[p, :npo[p]] = self.pao[p]
             dmk[p, :npo[p]] = 1.
             Tp[p, :nv[p], :nv[p]] = self.T[p]
@@ -160,8 +164,11 @@ class TriplesGPU:
         T1 = np.zeros((self.n, VP))
         for i in range(self.n):
             T1[i, :len(self.T1[i])] = self.T1[i]
-        self._pt = dict(VP=VP, PP=PP, X=cp.asarray(Xp), dom=cp.asarray(dom),
+        self._pt = dict(VP=VP, PP=PP, X=cp.asarray(Xp), xoff=cp.asarray(xoff[:-1]), dom=cp.asarray(dom),
                         dmk=cp.asarray(dmk), T=Tp_d, D=Dp, T1=cp.asarray(T1))
+        if getattr(self, 'verbose', 0) >= 2:
+            print(f'[mem] (T) pair table: {npair} pairs padded to {PP} PAOs x {VP} PNOs, '
+                  f'{(Xp.nbytes + 2 * Tp.nbytes) / 1e9:.1f} GB on the home device', flush=True)
 
     def _projection_source(self, metric, indices, mask, coefficients):
         """Reference full-AO projection; the local driver overrides this."""
@@ -174,15 +181,15 @@ class TriplesGPU:
         n = len(pidx)
         PP, VP, V = pt['PP'], pt['VP'], Z.shape[2]
         step = max(1, int((1 << 28) // (8 * PP * (VP + V))))
-        if n <= step:
-            Zg = Z[bidx[:, None], pt['dom'][pidx]] * pt['dmk'][pidx][:, :, None]
-            return cp.matmul(pt['X'][pidx].transpose(0, 2, 1), Zg)
-        # bounded temporaries: the gathered PAO rows are (couples, PP, VP + V)
+        from electrolites.dlpno.gather import gather_rows, xT_z_by_pointer
+        bidx, pidx = cp.asarray(bidx), cp.asarray(pidx)
+        # one row-gather pass and a pointer-batched GEMM on the pair table;
+        # bounded temporaries: the gathered PAO rows are (couples, PP, V)
         out = cp.empty((n, VP, V))
         for c0 in range(0, n, step):
             b_, p_ = bidx[c0:c0 + step], pidx[c0:c0 + step]
-            Zg = Z[b_[:, None], pt['dom'][p_]] * pt['dmk'][p_][:, :, None]
-            out[c0:c0 + step] = cp.matmul(pt['X'][p_].transpose(0, 2, 1), Zg)
+            Zg = gather_rows(Z, b_, pt['dom'][p_], pt['dmk'][p_])
+            out[c0:c0 + step] = xT_z_by_pointer(pt['X'], p_, Zg, offs=pt['xoff'], VP=VP)
         return out
 
     # ---- TNOs ------------------------------------------------------------
@@ -255,6 +262,8 @@ class TriplesGPU:
 
     def lccsd_t0(self, save=False):
         """TNOs and (T0) energy of every triplet, chunk by chunk."""
+        self.dfi.cache_clear()
+        cp.get_default_memory_pool().free_all_blocks()
         self._pair_tables()
         if getattr(self, 'F_pao_d', None) is None:
             self.F_pao_d = cp.asarray(self.orb.F_pao)
@@ -285,17 +294,52 @@ class TriplesGPU:
             if len(devs) > 1:
                 step = max(1, min(step, -(-len(sel) // (2 * len(devs)))))
             items += [(Pv, sel[c0:c0 + step]) for c0 in range(0, len(sel), step)]
-        # largest chunks first (load balance of the device queue)
-        items.sort(key=lambda it: -len(it[1]) * it[0] ** 2)
-        mgpu.run_queue(items, lambda w, it: w._t0_item(*it, save=save), devs,
-                       setup=lambda d: self._dev_view())
+        twork = lambda w, it: w._t0_item(*it, save=save)
+        run = lambda its: mgpu.run_queue(its, twork, devs, setup=lambda d: self._dev_view())
+        if getattr(dfi, 'qab_direct', False):
+            # direct (Q|uv): spatial order, regions evaluated once per atom
+            order = dfi.spatial_order([np.unique(np.concatenate([self.t_riatoms[t] for t in it[1]]))
+                                       for it in items])
+            items = [items[k] for k in order]
+            needs, lneeds = [], []
+            for _, ch in items:
+                nd, ld = {}, {}
+                for t in ch:
+                    lm = np.asarray(self.trip[t], np.int64)
+                    for a in self.t_riatoms[t]:
+                        nd.setdefault(int(a), []).append(self.t_paos[t])
+                        ld.setdefault(int(a), []).append(lm)
+                needs.append({a: np.concatenate(v) for a, v in nd.items()})
+                lneeds.append({a: (np.concatenate(ld[a]), needs[-1][a]) for a in nd})
+            dfi.run_regions(items, needs, twork, lambda d: self._dev_view(), devs,
+                            getattr(self, 'verbose', 0), item_lneeds=lneeds)
+        else:
+            # largest chunks first (load balance of the device queue)
+            items.sort(key=lambda it: -len(it[1]) * it[0] ** 2)
+            run(items)
         return float(self.e_ijk.sum())
 
     def _dev_view(self):
-        """this object with its device tables on the current device."""
+        """this object with its device tables on the current device.  The
+        padded PNO table of all pairs (``_pt['X']``, the largest) is read from
+        the home device by the pointer-batched GEMMs (peer access) instead of
+        being copied to every device."""
         from electrolites.dlpno import mgpu
-        return mgpu.device_view(self, ('_pt', 'S_pao_d', 'F_pao_d'),
-                                sub={'dfi': ('qia', 'qij', 'J2c')})
+        # a large fitting metric (8 GB at 32k aux functions) is gathered from
+        # the home device rather than copied
+        big_j = getattr(self.dfi, 'J2c', None) is not None and self.dfi.J2c.nbytes > 2e9
+        v = mgpu.device_view(self, ('S_pao_d', 'F_pao_d'),
+                             sub={'dfi': ('qia', 'qij', 'C_pao_d', 'C_lmo_d', 'mask_uv_d')
+                                  + (() if big_j else ('J2c',))})
+        if big_j:
+            mgpu.enable_peer(mgpu.devices())
+        pt = getattr(self, '_pt', None)
+        if pt is not None and isinstance(pt.get('X'), cp.ndarray) and pt['X'].device.id != cp.cuda.Device().id:
+            mgpu.enable_peer(mgpu.devices())
+            v._pt = {k: (x if k == 'X' else mgpu.replicate(x)) for k, x in pt.items()}
+        else:
+            v._pt = pt
+        return v
 
     def _t0_item(self, Pv, ch, save):
         nbf = self.orb.nbf
@@ -377,13 +421,13 @@ class TriplesGPU:
             qvv = cp.zeros((B, A, V, V))
             atoms = sorted({int(a) for t in ch for a in self.t_riatoms[t]})
             for a in atoms:
-                qa = dfi.qab_get(a)
+                rows = np.array([s for s, t in enumerate(ch) if a in offs[s]], np.int64)
+                off = np.array([offs[s][a] for s in rows], np.int64)
+                qa, pmap = dfi.qab_block(a, [pidx[rows][pm[rows] > 0]])
                 if qa is None:
                     continue
                 na = qa.shape[0]
-                rows = np.array([s for s, t in enumerate(ch) if a in offs[s]], np.int64)
-                off = np.array([offs[s][a] for s in rows], np.int64)
-                pos = ext.pao_pos[a][pidx[rows]]
+                pos = pmap[pidx[rows]]
                 pos = np.where(pm[rows] > 0, pos, 0)
                 assert (pos >= 0).all(), 'triplet PAO outside the extended domain'
                 gr = cp.asarray(rows)

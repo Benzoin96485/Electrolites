@@ -45,6 +45,112 @@ def _wsum(w, M):
     g, A = M.shape[:2]
     return cp.matmul(w[:, None, :], M.reshape(g, A, -1)).reshape((g,) + M.shape[2:])
 
+
+def _rnorm(*Rs):
+    """residual measures of the residual blocks ``Rs``: (largest per-pair
+    RMS -- Psi4's measure, largest absolute element -- ORCA's "max.
+    residuum")."""
+    rms = max(float(R.rms_per_item().max()) for R in Rs)
+    mx = [cp.abs(d).max() for R in Rs for d in R.data if d.size]
+    return rms, (float(cp.stack(mx).max()) if mx else 0.)
+
+
+def _converged(de, rn, opt):
+    """CC convergence: |dE| < E_CONVERGENCE and the residual criterion of
+    R_NORM -- 'rms' (Psi4: per-pair RMS < R_CONVERGENCE), 'max' (ORCA:
+    largest element < R_CONVERGENCE_MAX) or 'both' (default, the tighter
+    of the two: both must hold)."""
+    mode = opt.get('R_NORM', 'both')
+    ok_rms = rn[0] < opt['R_CONVERGENCE']
+    ok_max = rn[1] < opt.get('R_CONVERGENCE_MAX', 1e-5)
+    ok = {'rms': ok_rms, 'max': ok_max, 'both': ok_rms and ok_max}[mode]
+    return abs(de) < opt['E_CONVERGENCE'] and ok
+
+
+_PAD = cp.RawKernel(r'''
+extern "C" __global__ void pad_members(const double* src, const long long* off, const int* dims,
+                                       double* out, int X, int Y, int Z) {
+    // member m = blockIdx.y: its (x, y, z) block at src + off[m] into out[m, :x, :y, :z]
+    int m = blockIdx.y;
+    int x = dims[3 * m], y = dims[3 * m + 1], z = dims[3 * m + 2];
+    long long n = (long long)x * y * z;
+    const double* s = src + off[m];
+    double* o = out + (long long)m * X * Y * Z;
+    for (long long t = (long long)blockIdx.x * blockDim.x + threadIdx.x; t < n;
+         t += (long long)gridDim.x * blockDim.x) {
+        int c = t % z, b = (t / z) % y, a = t / ((long long)z * y);
+        o[((long long)a * Y + b) * Z + c] = s[t];
+    }
+}
+''', 'pad_members')
+
+
+class _Packed:
+    """host-resident group tensor without padding: the members' blocks back to
+    back in pinned memory; ``device()`` uploads them and pads to the group's
+    shape (members, [sub,] A, R, C) on the current device."""
+
+    def __init__(self, blocks, shape, sub=1, store=None):
+        from electrolites.dlpno.devmem import pinned_empty, as_host
+        dims = np.array([(b.shape + (1,) * (3 - b.ndim)) for b in blocks], np.int32).reshape(-1, 3)
+        sz = dims.astype(np.int64).prod(axis=1)
+        self.off = np.concatenate([[0], np.cumsum(sz)[:-1]]).astype(np.int64)
+        # store: the packed buffer in a file on the scratch file system, read
+        # back at every use (host memory too small for the CC's DF tensors)
+        buf = np.empty(int(sz.sum())) if store is not None else pinned_empty(int(sz.sum()))
+        for b, o, n in zip(blocks, self.off, sz):
+            buf[o:o + n] = as_host(b).ravel()
+        self.ref = store.put(buf) if store is not None else None
+        self.buf = buf if store is None else None
+        nbytes = buf.nbytes
+        del buf
+        self.dims = dims
+        self.shape = (len(blocks) // sub,) + ((sub,) if sub > 1 else ()) + tuple(shape)
+        self.inner = (tuple(shape) + (1,))[:3]
+        self.nbytes = nbytes
+
+    def device(self):
+        X, Y, Z = self.inner
+        m = len(self.dims)
+        out = cp.zeros(self.shape)
+        nmax = int(self.dims.astype(np.int64).prod(axis=1).max()) if m else 0
+        if nmax:
+            if self.ref is None:
+                src = cp.asarray(self.buf)
+            else:
+                pf = getattr(self, 'prefetch', None)
+                src = cp.asarray(pf.get(self.ref) if pf is not None else self.ref.load())
+            _PAD((min(1024, -(-nmax // 256)), m), (256,),
+                 (src, cp.asarray(self.off), cp.asarray(self.dims.ravel()), out,
+                  np.int32(X), np.int32(Y), np.int32(Z)))
+        return out
+
+
+def _malloc_trim():
+    try:
+        import ctypes
+        ctypes.CDLL('libc.so.6').malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
+
+
+_SWS = {}      # device -> overlap workspace of the chunked plans (shared)
+_KEPT = {}     # device -> [(chunk, budget, bytes)] of kept regenerated overlaps
+_NOKEEP = set()  # devices that stopped keeping after an eviction
+
+
+def _evict(dev):
+    """drop the kept overlaps of a device (regenerated from now on)."""
+    for ch, bud, nb in _KEPT.pop(dev, []):
+        ch.pop('S', None)
+        if bud is not None:
+            with bud.lock:
+                bud.left[dev] = bud.left.get(dev, 0) + nb
+    _NOKEEP.add(dev)
+    _SWS.pop(dev, None)
+    cp.get_default_memory_pool().free_all_blocks()
+
+
 class _ChunkedPlan:
     """A chain (or dot) plan whose PNO-overlap operands (layout ``LS``) are
     generated on the device per chunk of terms (``ovgen``) instead of being
@@ -61,6 +167,11 @@ class _ChunkedPlan:
     def __init__(self, gens, LS, cp_, cq_, nv, out_layout, out_idx, operands, out_row=None, left=None,
                  devs=None, budget=None, store=None):
         self.store = store
+        if store is None and 'MAX_BYTES' not in self.__dict__ and type(self).MAX_BYTES == (1 << 29):
+            # large systems: fewer, larger chunks (each builds a plan and a
+            # generator chunk); 6% of the free device memory, 0.5 .. 4 GB
+            fr = cp.cuda.runtime.memGetInfo()[0] + cp.get_default_memory_pool().free_bytes()
+            self.MAX_BYTES = int(min(4 << 30, max(1 << 29, 0.06 * fr)))
         n = len(out_idx) if left is None else len(left[0].idx)
         self.n = self.nterms = n
         self.gens = gens if callable(gens) else (lambda d, g=gens: g)
@@ -136,17 +247,62 @@ class _ChunkedPlan:
             return S
         if self.store is not None:
             return self.store.gather(ch['LS'], ch['preps'])
-        S = Ragged(ch['LS'])
+        nb = ch['LS'].nbytes()
+        keep = False
+        if self.budget is not None:
+            # kept only while a quarter of the device stays free: the budget was
+            # set at the build, before the replicas and the DF groups' temporaries
+            # (memory not yet taken by the pool: cached pool blocks are
+            # fragmented and may not serve the temporaries)
+            fr, tot = cp.cuda.runtime.memGetInfo()
+            keep = ch['dev'] not in _NOKEEP and \
+                fr - nb > float(os.environ.get('DLPNO_S_KEEP_FREE', '0.4')) * tot \
+                and self.budget.take(ch['dev'], nb)
+        if keep:
+            S = Ragged(ch['LS'])
+        else:
+            # regenerated every use: one zeroed workspace per device, shared by
+            # all the plans (they run one after another on a device), no
+            # allocation per chunk and iteration
+            ws_ = _SWS
+            n = ch['LS'].nbytes() // 8
+            w = ws_.get(ch['dev'])
+            if w is None or w.size < n:
+                ws_.pop(ch['dev'], None)
+                w = None
+                cp.get_default_memory_pool().free_all_blocks()
+                w = ws_[ch['dev']] = cp.empty(max(n, 1))
+            w[:n].fill(0.)
+            data, off = [], 0
+            for m, (r, c) in zip(ch['LS'].members, ch['LS'].shapes):
+                k = len(m) * r * c
+                data.append(w[off:off + k].reshape(len(m), r, c))
+                off += k
+            S = Ragged(ch['LS'], data)
         for P in ch['preps']:
             ch['gen'].run(P, S)
-        if self.budget is not None and self.budget.take(ch['dev'], ch['LS'].nbytes()):
+        if keep:
             ch['S'] = S                   # kept: this chunk's overlaps are not regenerated
+            _KEPT.setdefault(ch['dev'], []).append((ch, self.budget, nb))
         return S
 
     def _run_chunks(self, chunks, out, rags, w, alpha, dot):
         res = []
         for ch in chunks:
-            S = self._S(ch)
+            # the kept overlaps must not crowd out the temporaries (they grew
+            # after the build): when the plan's largest temporary set would
+            # not fit, this device drops them and regenerates from now on
+            need = 8. * max((sum(c[3]) for c in getattr(ch['plan'], 'chunks', [])), default=0)
+            fr = cp.cuda.runtime.memGetInfo()[0]
+            if _KEPT.get(ch['dev']) and fr < 1.5 * need + 2e9:
+                _evict(ch['dev'])
+            try:
+                S = self._S(ch)
+            except cp.cuda.memory.OutOfMemoryError:
+                if not _KEPT.get(ch['dev']):
+                    raise
+                _evict(ch['dev'])          # nothing written yet: retry
+                S = self._S(ch)
             r = [S if i in self.s_ops else x for i, x in enumerate(rags)]
             if dot:
                 res.append((ch, ch['plan'].run(out, r)))
@@ -211,7 +367,7 @@ class _SStore:
     the GPUs (contiguous couple ranges); ``tables`` / ``gather`` assemble a
     chunk's overlaps from (possibly remote) blocks by pointer."""
 
-    def __init__(self, S_pao, pao, X, cp_, cq_, nv, devs):
+    def __init__(self, S_pao, pao, X, cp_, cq_, nv, devs, ne=0):
         from electrolites.dlpno.ovgen import OverlapGen
         n = len(cp_)
         byt = 8. * nv[cp_] * nv[cq_]
@@ -227,7 +383,7 @@ class _SStore:
 
         def build(d):                      # every device generates its range concurrently
             a, b = rng[d]
-            gen = OverlapGen(cp.asarray(S_pao), pao, X, max_bytes=1 << 31)
+            gen = OverlapGen(cp.asarray(S_pao), pao, X, ne=ne, max_bytes=1 << 31)
             idx = np.arange(a, b)
             lay = Layout(nv[cp_[idx]], nv[cq_[idx]])
             R = Ragged(lay)
@@ -500,7 +656,10 @@ class CCSDGPU:
             # store the overlaps when they fit comfortably, else regenerate them;
             # several GPUs: always chunked, the chunks (and their overlaps) spread
             need = float(np.sum(8. * nv[cp_] * nv[cq_]))
-            onfly = need > 0.5 * free or len(devs) > 1
+            # pooled free blocks are fragmented after the PNO integrals: only
+            # half of them is counted (the store needs large contiguous groups)
+            free_c = cp.cuda.runtime.memGetInfo()[0] + 0.5 * cp.get_default_memory_pool().free_bytes()
+            onfly = need > 0.5 * free_c or len(devs) > 1
         else:
             onfly = mode == '1'
         self.onfly_s = onfly
@@ -513,7 +672,9 @@ class CCSDGPU:
             def gen(d):
                 if d not in gens:
                     with cp.cuda.Device(d):
-                        gens[d] = OverlapGen(cp.asarray(ref.orb.S_pao), ref.pao, ref.X)
+                        fr = cp.cuda.runtime.memGetInfo()[0] + cp.get_default_memory_pool().free_bytes()
+                        gens[d] = OverlapGen(cp.asarray(ref.orb.S_pao), ref.pao, ref.X,
+                                             max_bytes=int(min(4 << 30, max(1 << 29, 0.1 * fr))))
                 return gens[d]
             frac = float(os.environ.get('DLPNO_S_KEEP', '0.45' if len(devs) > 1 else '0.3'))
             per = {}
@@ -524,11 +685,27 @@ class CCSDGPU:
             sbud = _SBudget(per) if mode != '1' else None
             self.S = None
             store = None
+            cdevs = devs
             need = float(np.sum(8. * nv[cp_] * nv[cq_]))
             if len(devs) > 1 and mode != '1' and need < sum(per.values()):
-                store = _SStore(ref.orb.S_pao, ref.pao, ref.X, cp_, cq_, nv, devs)
+                # the home device keeps the PNO integrals and the plans: the
+                # store goes to the other devices when they can hold it
+                others = [d for d in devs if d != home]
+                sdevs = others if need < sum(per[d] for d in others) else devs
+                store = _SStore(ref.orb.S_pao, ref.pao, ref.X, cp_, cq_, nv, sdevs)
                 sbud = None
+                if sdevs == others and os.environ.get('DLPNO_CC_HOME_CHUNKS', 'auto') != '1':
+                    # the home device is the fullest (integrals, amplitudes):
+                    # the chunks (gathered overlaps, plan tables) run on the others
+                    cdevs = others
                 cp.cuda.Device(home).use()
+            hc = os.environ.get('DLPNO_CC_HOME_CHUNKS', 'auto')
+            if store is None and len(devs) > 2 and hc != '1':
+                # overlaps regenerated per chunk: the chunks leave the home
+                # device too
+                # (decided before the CC's own home-device data arrive: always,
+                # crambin's home device went from half to full in the iterations)
+                cdevs = [d for d in devs if d != home]
             if getattr(ref, 'verbose', 0) >= 2:
                 print(f'[mem] PNO overlaps {need / 1e9:.1f} GB:',
                       'stored over the GPUs' if store is not None else 'regenerated per chunk', flush=True)
@@ -541,12 +718,12 @@ class CCSDGPU:
         def P(out_layout, out_idx, operands, out_row=None):
             if onfly and any(o.layout is LS for o in operands):
                 return _ChunkedPlan(gen, LS, cp_, cq_, nv, out_layout, out_idx, operands, out_row=out_row,
-                                    devs=devs, budget=sbud, store=store)
+                                    devs=cdevs, budget=sbud, store=store)
             return ChainPlan(out_layout, out_idx, operands, out_row=out_row)
 
         def DotPlan_(left, right):
             if onfly and any(o.layout is LS for o in right):
-                return _ChunkedPlan(gen, LS, cp_, cq_, nv, None, None, right, left=left, devs=devs, budget=sbud,
+                return _ChunkedPlan(gen, LS, cp_, cq_, nv, None, None, right, left=left, devs=cdevs, budget=sbud,
                                     store=store)
             return DotPlan(left, right)
         self._P = P
@@ -646,7 +823,9 @@ class CCSDGPU:
             for s, p in enumerate(m):
                 v = self.nv[p]
                 buf[s, :v, :v, :v] = cp.asarray(ref.K_ivvv[p]).reshape(v, v, v)
-            self.K3.append(cp.asarray(buf))
+                ref.K_ivvv[p] = None          # grouped now: the per-pair copy goes
+            self.K3.append(buf)
+            cp.get_default_memory_pool().free_all_blocks()
         # non-projected integrals, per (strong p, k in lmos[p])
         pk_p, pk_k, pk_r = [], [], []
         for p in np.where(self.strong)[0]:
@@ -675,6 +854,9 @@ class CCSDGPU:
         self._load_df()
         for name in ('Qma', 'Qab', 'iQk', 'iQa'):
             setattr(ref, name, [None] * len(getattr(ref, name)))
+        if getattr(ref, '_df_spill', None) is not None:
+            ref._df_spill.close()          # grouped: the scratch files go
+            ref._df_spill = None
         cp.get_default_memory_pool().free_all_blocks()
 
     def _load_df(self):
@@ -685,6 +867,15 @@ class CCSDGPU:
         ref = self.ref
         sel = np.where(self.strong & self.canon)[0]
         naux = np.array([ref.Qma[p].shape[0] for p in sel], np.int64)
+        # spilled pair DF tensors: the packed groups stay on the scratch file
+        # system too and are read at every iteration (DLPNO_CC_DF_DISK=auto|0|1)
+        import os
+        env = os.environ.get('DLPNO_CC_DF_DISK', 'auto')
+        self._df_store = None
+        if getattr(ref, 'df_offload', False) and (env == '1' or (
+                env == 'auto' and getattr(ref, '_df_spill', None) is not None)):
+            from electrolites.dlpno.devmem import SpillStore
+            self._df_store = SpillStore('ccdf')
         bk = lambda n, q: np.maximum(q, -(-np.asarray(n) // q) * q)
         Ab, Lb, Vb = bk(naux, 128), bk(self.nl[sel], 16), bk(self.nv[sel], 32)
         key = np.stack([Ab, Lb, Vb], 1)
@@ -703,6 +894,16 @@ class CCSDGPU:
         self.devs = mgpu.devices()
         load = np.zeros(len(self.devs))
         home = cp.cuda.Device().id
+        off = getattr(ref, 'df_offload', False)
+        dbg = os.environ.get('DLPNO_DEBUG_HOST') == '1'
+
+        def rss():
+            for l_ in open('/proc/self/status'):
+                if l_.startswith('VmRSS'):
+                    return int(l_.split()[1]) / 1e6
+        if dbg:
+            nb0 = sum(x.nbytes for nm in ('Qma', 'Qab', 'iQk', 'iQa') for x in getattr(ref, nm) if x is not None)
+            print(f'[debug] before DF grouping: RSS {rss():.2f} GB, per-pair lists {nb0 / 1e9:.2f} GB (with dups)', flush=True)
         for A, Lp, Vp, mem in chunks:
             g = len(mem)
             # several GPUs: the groups (and their DF tensors) are spread
@@ -710,6 +911,19 @@ class CCSDGPU:
             load[r] += g * A * (Vp * Vp + Lp * Vp)
             with cp.cuda.Device(self.devs[r]):
                 self._load_df_group(mem, A, Lp, Vp, g)
+            if off:
+                # the released per-pair host copies back to the OS (the C heap
+                # keeps freed blocks), so that they make room for the groups
+                _malloc_trim()
+        if dbg:
+            left = sum(1 for nm in ('Qma', 'Qab') for x in getattr(ref, nm) if x is not None)
+            print(f'[debug] after DF grouping: RSS {rss():.2f} GB, per-pair arrays left {left}', flush=True)
+        if self._df_store is not None:
+            self._df_store.flush()
+        if off and getattr(ref, 'verbose', 0) >= 2:
+            nb = sum(sum(d[k].nbytes for k in ('Qma', 'Qab', 'Qk', 'Qa')) for d in self.df)
+            where = f'on scratch ({self._df_store.dir})' if self._df_store is not None else 'in pinned host memory'
+            print(f'[mem] CC DF groups {where}: {nb / 1e9:.1f} GB', flush=True)
         self.df_dev = sorted({d['dev'] for d in self.df})
         cp.cuda.Device(home).use()
 
@@ -742,35 +956,35 @@ class CCSDGPU:
     def _load_df_group(self, mem, A, Lp, Vp, g):
         ref = self.ref
         off = getattr(ref, 'df_offload', False)
+        q = self.ji[mem]
         if off:
-            from electrolites.dlpno.devmem import pinned_empty
-
-            def _z(shape):
-                a_ = pinned_empty(shape)
-                a_[...] = 0.
-                return a_
-            Qma, Qab = _z((g, A, Lp, Vp)), _z((g, A, Vp, Vp))
-            Qk, Qa = _z((g, 2, A, Lp)), _z((g, 2, A, Vp))
-            cv = lambda x: x if isinstance(x, np.ndarray) else cp.asnumpy(x)
+            # host memory: the members' blocks back to back (no padding), padded
+            # on the device when the group is used
+            st = getattr(self, '_df_store', None)
+            Qma = _Packed([ref.Qma[p] for p in mem], (A, Lp, Vp), store=st)
+            Qab = _Packed([ref.Qab[p] for p in mem], (A, Vp, Vp), store=st)
+            Qk = _Packed([x for p, r in zip(mem, q) for x in (ref.iQk[p], ref.iQk[r])], (A, Lp), 2, store=st)
+            Qa = _Packed([x for p, r in zip(mem, q) for x in (ref.iQa[p], ref.iQa[r])], (A, Vp), 2, store=st)
+            for p, r in zip(mem, q):
+                ref.Qma[p] = ref.Qab[p] = ref.iQk[p] = ref.iQa[p] = None
+                ref.Qma[r] = ref.Qab[r] = ref.iQk[r] = ref.iQa[r] = None
         else:
             Qma = cp.zeros((g, A, Lp, Vp))
             Qab = cp.zeros((g, A, Vp, Vp))
             Qk = cp.zeros((g, 2, A, Lp))
             Qa = cp.zeros((g, 2, A, Vp))
-            cv = cp.asarray
-        for s, p in enumerate(mem):
-            q = self.ji[p]
-            na, nl, nv = ref.Qma[p].shape
-            Qma[s, :na, :nl, :nv] = cv(ref.Qma[p])
-            Qab[s, :na, :nv, :nv] = cv(ref.Qab[p])
-            Qk[s, 0, :na, :nl] = cv(ref.iQk[p])
-            Qk[s, 1, :na, :nl] = cv(ref.iQk[q])
-            Qa[s, 0, :na, :nv] = cv(ref.iQa[p])
-            Qa[s, 1, :na, :nv] = cv(ref.iQa[q])
-            # release the per-pair copies as soon as they are grouped
-            ref.Qma[p] = ref.Qab[p] = ref.iQk[p] = ref.iQa[p] = None
-            ref.Qma[q] = ref.Qab[q] = ref.iQk[q] = ref.iQa[q] = None
-        q = self.ji[mem]
+            for s, p in enumerate(mem):
+                r = q[s]
+                na, nl, nv = ref.Qma[p].shape
+                Qma[s, :na, :nl, :nv] = cp.asarray(ref.Qma[p])
+                Qab[s, :na, :nv, :nv] = cp.asarray(ref.Qab[p])
+                Qk[s, 0, :na, :nl] = cp.asarray(ref.iQk[p])
+                Qk[s, 1, :na, :nl] = cp.asarray(ref.iQk[r])
+                Qa[s, 0, :na, :nv] = cp.asarray(ref.iQa[p])
+                Qa[s, 1, :na, :nv] = cp.asarray(ref.iQa[r])
+                # release the per-pair copies as soon as they are grouped
+                ref.Qma[p] = ref.Qab[p] = ref.iQk[p] = ref.iQa[p] = None
+                ref.Qma[r] = ref.Qab[r] = ref.iQk[r] = ref.iQa[r] = None
         pos = ref.lmo_pos
         dmask = self.pi[mem] == self.pj[mem]
         ev = np.zeros((g, Vp))
@@ -945,10 +1159,13 @@ class CCSDGPU:
         self.p_d1.run(Dl, [Tn, self.Jijmb], alpha=1.)
         for g in range(LP.ngroups):
             if Dl.data[g].shape[0]:
-                Kq = K3[g][ps[g]]
-                tiv = TiP.data[g][:, :, 0]
-                Dl.data[g] += 2 * _mv(Kq, tiv).transpose(0, 2, 1)
-                Dl.data[g] -= _wsum(tiv, Kq)
+                # K3[ji(p)] contracted with t_p: the partner map is an
+                # involution, so permute the vectors and results instead of
+                # gathering a copy of the (large) 3-external group
+                pg = ps[g]
+                tivp = TiP.data[g][:, :, 0][pg]
+                Dl.data[g] += 2 * _mv(K3[g], tivp)[pg].transpose(0, 2, 1)
+                Dl.data[g] -= _wsum(tivp, K3[g])[pg]
         self.p_d3.run(Dl, [S, T1, T1, S, self.Lij, S], alpha=-1.)
         self.p_d4.run(Dl, [S, Tt, S, self.Lij, S], alpha=.5)
         Fdd = Fkj.copy()
@@ -1002,7 +1219,8 @@ class CCSDGPU:
             Tnq = gat(Tn, d['Nq'], g, Lb, Vb)
             Tp = gat(T, d['P'], g, Vb, Vb)
             Tq = gat(T, d['Pq'], g, Vb, Vb)
-            Qma, Qab, Qk, Qa = (cp.asarray(d[k_]) for k_ in ('Qma', 'Qab', 'Qk', 'Qa'))
+            Qma, Qab, Qk, Qa = (d[k_].device() if isinstance(d[k_], _Packed) else d[k_]
+                                for k_ in ('Qma', 'Qab', 'Qk', 'Qa'))
             ar = cp.arange(len(d['p']))
             ti = Tnp[ar, d['ri']]
             tj = Tnq[ar, d['rj']]
@@ -1078,30 +1296,63 @@ class CCSDGPU:
     def kernel(self, verbose=True):
         opt = self.ref.opt
         self.init_state()
+        # DLPNO_CC_AMP=<file on scratch>: the amplitudes are saved after every
+        # iteration and, when the file exists, read as the starting point
+        # (CC restarts across allocations; the DIIS history is saved next to
+        # it, ``<file>.diis``, and continued; DLPNO_CC_DIIS_RESUME=0 restarts it)
+        amp = os.environ.get('DLPNO_CC_AMP')
+        if amp and os.path.exists(amp):
+            z = np.load(amp)
+            self.T1.set_flat(cp.asarray(z['t1']))
+            self.T.set_flat(cp.asarray(z['t2']))
+            print(f'  CC amplitudes read from {amp} (iteration {int(z["it"])})', flush=True)
         diis = _DeviceDIIS(opt['DIIS_MAX_VECS'])
+        if amp and os.path.exists(amp) and 'tok' in z and os.environ.get('DLPNO_CC_DIIS_RESUME', '1') == '1':
+            if diis.load(amp + '.diis', float(z['tok']), int(self.T1.flat().size + self.T.flat().size)):
+                print(f'  DIIS history read ({len(diis.x)} vectors)', flush=True)
         e_prev = 0.
         weak = cp.asarray(~self.strong)
+        if getattr(self.ref, 'verbose', 0) >= 2:
+            from electrolites.dlpno import mgpu
+            used = {}
+            for d in mgpu.devices():
+                with cp.cuda.Device(d):
+                    fr, tot = cp.cuda.runtime.memGetInfo()
+                    used[d] = (round((tot - fr) / 1e9, 1),
+                               round(cp.get_default_memory_pool().free_bytes() / 1e9, 1))
+            print('[mem] device GB (used, pool free) before the CC iterations:', used, flush=True)
         for it in range(1, opt['MAXITER'] + 1):
             t0 = time.perf_counter()
             R1, R2 = self.residuals()
-            r1 = float(R1.rms_per_item().max())
-            r2 = float(R2.rms_per_item().max())
-            self.T1 = self.T1 - R1 / self.D1
-            self.T = self.T - R2 / self.D2
+            rn = _rnorm(R1, R2)
+            s1, s2 = R1 / self.D1, R2 / self.D2
+            self.T1 = self.T1 - s1
+            self.T = self.T - s2
             n1 = self.T1.flat().size
-            x = diis.update(cp.concatenate([self.T1.flat(), self.T.flat()]),
-                            cp.concatenate([R1.flat(), R2.flat()]))
+            # DIIS error: the residual, or the (preconditioned) amplitude step,
+            # which weighs small-denominator components fairly
+            err = (cp.concatenate([s1.flat(), s2.flat()]) if _diis_step(opt)
+                   else cp.concatenate([R1.flat(), R2.flat()]))
+            del s1, s2
+            x = diis.update(cp.concatenate([self.T1.flat(), self.T.flat()]), err)
+            del err
             self.T1.set_flat(x[:n1])
             self.T.set_flat(x[n1:])
             e = self.energy()
-            if it % 10 == 0:
+            if amp:
+                tmp = amp + '.tmp.npz'
+                tok = time.time()
+                diis.save(amp + '.diis', tok)
+                np.savez(tmp, t1=cp.asnumpy(self.T1.flat()), t2=cp.asnumpy(self.T.flat()), it=it, tok=tok)
+                os.replace(tmp, amp)
+            if it % 10 == 0 or (it <= 2 and os.environ.get('DLPNO_PROF') == '1'):
                 self._prof.report()
             e_cur = float(e.sum())
             e_weak = float(e[weak].sum())
             if verbose:
                 print(f'  GPU LCCSD iter {it:3d} {e_cur:.12f} {e_cur - e_prev:.3e} '
-                      f'{r1:.3e} {r2:.3e}  {time.perf_counter() - t0:.2f}s', flush=True)
-            if abs(e_cur - e_prev) < opt['E_CONVERGENCE'] and max(r1, r2) < opt['R_CONVERGENCE']:
+                      f'{rn[0]:.3e} {rn[1]:.3e}  {time.perf_counter() - t0:.2f}s', flush=True)
+            if _converged(e_cur - e_prev, rn, opt):
                 break
             e_prev = e_cur
         else:
@@ -1109,34 +1360,169 @@ class CCSDGPU:
         return e_cur - e_weak, e_weak
 
 
+def _diis_step(opt):
+    """DIIS error vector of the CC iterations: 'step' (amplitude update R/D)
+    or 'residual' (DIIS_ERR option, env DLPNO_DIIS_ERR)."""
+    return os.environ.get('DLPNO_DIIS_ERR', opt.get('DIIS_ERR', 'residual')) == 'step'
+
+
 class _DeviceDIIS:
     """DIIS on device vectors.  The Gram matrix of the error vectors is kept
     on the host and extended by one row per update; the extrapolation is
     accumulated vector by vector (no stacked copies of the history).  When
-    the history would take more than a quarter of the free device memory it
-    is kept in pinned host memory."""
+    the history would take more than 10% of the free device memory (5% of the device) it
+    is kept in pinned host memory, and when it would take more than 25% of
+    the host's available memory, in files on scratch (memory-mapped, read
+    slice by slice; DLPNO_DIIS_DISK=auto|0|1)."""
 
     def __init__(self, nvec=6):
         self.nvec = nvec
         self.x, self.e = [], []
         self.G = np.zeros((0, 0))
         self.host = None
+        self.disk = None
 
     def _keep(self, v):
         if self.host is None:
-            free = cp.cuda.runtime.memGetInfo()[0] + cp.get_default_memory_pool().free_bytes()
-            self.host = 2 * self.nvec * v.nbytes > 0.25 * free
+            free, tot = cp.cuda.runtime.memGetInfo()
+            free += cp.get_default_memory_pool().free_bytes()
+            # the history grows over the first iterations, after the plans
+            # have taken their share: on the device only when it is small
+            # (also above 1 GB: the history grows by two vectors an iteration
+            # after the other stores have taken the device; the 309-atom
+            # mimochrome quintet ran out of device memory in iteration 5)
+            self.host = (2 * self.nvec * v.nbytes > min(0.1 * free, 0.05 * tot, 1 << 30)
+                         or os.environ.get('DLPNO_DIIS_HOST') == '1')       # testing
+            from electrolites.dlpno.dfints import _host_available, scratch_dir
+            env = os.environ.get('DLPNO_DIIS_DISK', 'auto')
+            if self.host and (env == '1' or (env == 'auto' and 2 * self.nvec * v.nbytes
+                                             > 0.25 * _host_available())):
+                self.disk = scratch_dir('diis')
+                self._nfile = 0
+        if self.disk is not None:
+            fn = os.path.join(self.disk, f'v{self._nfile}.npy')
+            self._nfile += 1
+            m = np.lib.format.open_memmap(fn, mode='w+', dtype=v.dtype, shape=v.shape)
+            S = self.SEG
+            for i in range(0, v.size, S):
+                m[i:i + S] = cp.asnumpy(v[i:i + S])
+            m.flush()
+            del m
+            return np.load(fn, mmap_mode='r')
         if self.host:
             from electrolites.dlpno.devmem import to_pinned
             return to_pinned(v)
         return v.copy()
 
+    def _drop(self, v):
+        if self.disk is not None and isinstance(v, np.memmap):
+            fn = v.filename
+            del v
+            try:
+                os.remove(fn)
+            except OSError:
+                pass
+
+    def close(self):
+        if self.disk is not None:
+            import shutil
+            self.x, self.e = [], []
+            shutil.rmtree(self.disk, ignore_errors=True)
+            self.disk = None
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
+
     @staticmethod
     def _dev(v):
         return v if isinstance(v, cp.ndarray) else cp.asarray(v)
 
+    # --- the history in files next to the saved amplitudes (DLPNO_CC_AMP),
+    # so that a restart in another allocation continues the extrapolation
+    # instead of starting it afresh (each new pair is written once)
+
+    def save(self, d, tok):
+        os.makedirs(d, exist_ok=True)
+        ids = self.__dict__.setdefault('_ids', [])
+        done = self.__dict__.setdefault('_written', set())
+        S = self.SEG
+        for i, x, e in zip(ids, self.x, self.e):
+            if i in done:
+                continue
+            for nm, v in (('x', x), ('e', e)):
+                m = np.lib.format.open_memmap(os.path.join(d, f'{nm}{i}.npy'), mode='w+',
+                                              dtype=np.float64, shape=(v.size,))
+                for a in range(0, v.size, S):
+                    m[a:a + S] = cp.asnumpy(v[a:a + S]) if isinstance(v, cp.ndarray) else v[a:a + S]
+                m.flush()
+                del m
+            done.add(i)
+        tmp = os.path.join(d, 'index.tmp.npz')
+        np.savez(tmp, ids=np.array(ids, np.int64), G=self.G, tok=tok, nxt=self.__dict__.get('_next', 0))
+        os.replace(tmp, os.path.join(d, 'index.npz'))
+        for i in sorted(done - set(ids)):
+            for nm in ('x', 'e'):
+                try:
+                    os.remove(os.path.join(d, f'{nm}{i}.npy'))
+                except OSError:
+                    pass
+            done.discard(i)
+
+    def load(self, d, tok, size):
+        """the history saved with amplitudes ``tok`` (vectors of ``size``
+        elements); False when there is none that matches."""
+        fn = os.path.join(d, 'index.npz')
+        if not os.path.exists(fn):
+            return False
+        z = np.load(fn)
+        if float(z['tok']) != float(tok):
+            return False
+        ids = [int(i) for i in z['ids']]
+        vs = []
+        for i in ids:
+            pair = []
+            for nm in ('x', 'e'):
+                p = os.path.join(d, f'{nm}{i}.npy')
+                if not os.path.exists(p):
+                    return False
+                v = np.load(p, mmap_mode='r')
+                if v.size != size:
+                    return False
+                pair.append(v)
+            vs.append(pair)
+        for x, e in vs:
+            for v, lst in ((x, self.x), (e, self.e)):
+                lst.append(self._restore(v))
+        self.G = np.array(z['G'])
+        self._ids = ids
+        self._next = int(z['nxt'])
+        self._written = set(ids)
+        return True
+
+    def _restore(self, v):
+        """a saved history vector (memory-mapped) into this DIIS's storage"""
+        if self.host is None:
+            free, tot = cp.cuda.runtime.memGetInfo()
+            free += cp.get_default_memory_pool().free_bytes()
+            self.host = (2 * self.nvec * v.nbytes > min(0.1 * free, 0.05 * tot, 1 << 30)
+                         or os.environ.get('DLPNO_DIIS_HOST') == '1')
+        if not self.host:
+            return cp.asarray(np.ascontiguousarray(v))
+        return self._keep(v)
+
+    SEG = 1 << 26        # elements per host -> device slice (512 MB)
+
+    def _dot(self, e, v):
+        if isinstance(v, cp.ndarray):
+            return float(cp.dot(e, v))
+        S = self.SEG
+        return sum(float(cp.dot(e[i:i + S], cp.asarray(v[i:i + S]))) for i in range(0, v.size, S))
+
     def update(self, x, e):
-        g = np.array([float(cp.dot(e, self._dev(v))) for v in self.e] + [float(cp.dot(e, e))])
+        g = np.array([self._dot(e, v) for v in self.e] + [float(cp.dot(e, e))])
         n0 = len(self.e)
         G = np.zeros((n0 + 1, n0 + 1))
         G[:n0, :n0] = self.G
@@ -1144,9 +1530,16 @@ class _DeviceDIIS:
         self.G = G
         self.x.append(self._keep(x))
         self.e.append(self._keep(e))
+        ids = self.__dict__.setdefault('_ids', [])
+        ids.append(self.__dict__.get('_next', 0))
+        self._next = ids[-1] + 1
         if len(self.x) > self.nvec:
             k = int(np.argmax(np.diag(self.G)))
-            del self.x[k], self.e[k]
+            ids.pop(k)
+            xk, ek = self.x.pop(k), self.e.pop(k)
+            self._drop(xk)
+            self._drop(ek)
+            del xk, ek
             self.G = np.delete(np.delete(self.G, k, 0), k, 1)
         n = len(self.x)
         if n < 2:
@@ -1160,7 +1553,17 @@ class _DeviceDIIS:
             c = np.linalg.solve(B, rhs)[:n]
         except np.linalg.LinAlgError:
             return x
-        out = self._dev(self.x[0]) * c[0]
-        for ci, v in zip(c[1:], self.x[1:]):
-            out += ci * self._dev(v)
-        return out
+        if not self.host:
+            out = self.x[0] * c[0]
+            for ci, v in zip(c[1:], self.x[1:]):
+                out += ci * v
+            return out
+        # host history: the extrapolation slice by slice (no full-size device
+        # temporaries per vector), written over x
+        S = self.SEG
+        for i in range(0, x.size, S):
+            seg = x[i:i + S]
+            seg[...] = cp.asarray(self.x[0][i:i + S]) * c[0]
+            for ci, v in zip(c[1:], self.x[1:]):
+                seg += ci * cp.asarray(v[i:i + S])
+        return x

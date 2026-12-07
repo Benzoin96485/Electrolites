@@ -2,14 +2,13 @@
 step (SI8), as its ``refine_command``:
 
     'refine': 'command',
-    'refine_command': 'env PYTHONPATH=/path/to/dlpno-gpu/checkout '
-                      'python {isc}/refine_dlpno.py {input} {output}',
+    'refine_command': 'python {isc}/refine_dlpno.py {input} {output}',
     'refine_options': {'pno': 'tight', 'triples': 't0'}
 
-The DLPNO code (``electrolites.dlpno``, ``mf.DLPNO_CCSD_T``) lives on the
-``dlpno-gpu`` branch; this script imports nothing of ``electrolites.isc``,
-so it runs from that checkout, in its own process and on its own GPU
-memory.  ``{isc}`` is this file's directory, filled in by the workflow.
+The DLPNO code is ``electrolites.dlpno`` (``mf.DLPNO_CCSD_T``); this script
+imports nothing of ``electrolites.isc``, so it runs in its own process and
+on its own GPU memory.  ``{isc}`` is this file's directory, filled in by the
+workflow.
 When the PNO integrals do not fit on the GPU (Mn(CO)5Br/def2-TZVP, Tight:
 21 GB of Qma + Qab), put ``DLPNO_OFFLOAD=1`` in the command's ``env``.
 

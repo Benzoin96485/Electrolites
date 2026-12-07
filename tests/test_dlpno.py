@@ -118,3 +118,26 @@ def test_feature_entry_point():
     e = solver.kernel()
     assert solver.e['ccsd'] < 0 and solver.e['t'] < 0
     assert abs(e - (mf.e_tot + solver.e_corr)) < 1e-8
+
+
+def test_uhf_stability_following():
+    """stretched H2 as a UHF singlet: the spin-restricted solution of the
+    default guess is a saddle point; following the negative Hessian
+    direction reaches the broken-symmetry minimum (GPU and CPU paths)."""
+    from gpu4pyscf import scf as gscf
+    from electrolites.dlpno import uhf_ref
+    mol = gto.M(atom='H 0 0 0; H 0 0 2.5', basis='cc-pvdz', verbose=0)
+    for mf in (gscf.UHF(mol), scf.UHF(mol)):
+        mf.conv_tol = 1e-10
+        mf.kernel()
+        e0 = mf.e_tot
+        assert abs(mf.spin_square()[0]) < 1e-6              # restricted solution
+        eig, _ = uhf_ref.uhf_internal(mf)
+        assert eig < -1e-3
+        m = uhf_ref.follow_instabilities(mf)
+        assert m.e_tot < e0 - 1e-3
+        assert m.uhf_hessian_eig > -1e-5
+        assert float(m.spin_square()[0]) > 0.5               # broken symmetry
+    best = uhf_ref.lowest_uhf(mol, guesses=('minao', 'atom'), kicks=2)
+    assert abs(best.e_tot - m.e_tot) < 1e-7
+    assert len(best.uhf_candidates) >= 2 + 4                 # two guesses, then +- two kicks

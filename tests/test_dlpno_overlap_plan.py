@@ -30,16 +30,25 @@ def test_overlap_plan_has_no_global_pair_or_ao_rows():
     assert overlap_chunks([], [], 0, [], []) == []
 
 
+@pytest.mark.parametrize('path', ['union', 'wgather', 'direct'])
 @pytest.mark.parametrize('extra', [0, 2])
-def test_gpu_overlap_compact_scatter_against_dense_products(extra):
+def test_gpu_overlap_compact_scatter_against_dense_products(extra, path, monkeypatch):
+    # The three OverlapGen paths: S_UU X_U over the union of a chunk's PAO
+    # domains (no W tables), chunks gathering rows of the per-pair W tables,
+    # and one direct launch over all couples from the W tables.
     cp = pytest.importorskip('cupy')
     try:
         if not cp.cuda.runtime.getDeviceCount():
             pytest.skip('No CUDA device')
     except cp.cuda.runtime.CUDARuntimeError:
         pytest.skip('No CUDA device')
+    import weakref
+    from electrolites.dlpno import ovgen
     from electrolites.dlpno.ovgen import OverlapGen
     from electrolites.dlpno.ragged import Layout, Ragged
+    monkeypatch.setattr(ovgen, '_WCACHE', weakref.WeakValueDictionary())
+    monkeypatch.setenv('DLPNO_OVGEN_W', '0' if path == 'union' else 'auto')
+    monkeypatch.setenv('DLPNO_OVGEN_DIRECT', '1' if path == 'direct' else '0')
     rng = np.random.default_rng(321)
     nbf = 101
     a = rng.normal(size=(nbf, nbf))
@@ -52,9 +61,15 @@ def test_gpu_overlap_compact_scatter_against_dense_products(extra):
     layout = Layout(gen.nv[left], gen.nv[right])
     out = Ragged(layout)
     plans = gen.prepare(left, right, out_layout=layout, out_idx=np.arange(len(left)))
-    assert len(plans) > 1
+    if path == 'direct':
+        assert len(plans) == 1 and plans[0]['direct']
+    else:
+        assert len(plans) > 1
+        for plan in plans:
+            # a chunk embeds its pairs into the union of their PAO domains only
+            union = np.unique(np.concatenate([pao[p] for p in plan['inv']]))
+            assert np.array_equal(np.sort(cp.asnumpy(plan['U'])), union)
     for plan in plans:
-        assert plan['rows'].size == sum(len(pao[p]) for p in plan['inv'])
         gen.run(plan, out)
     for index, (p, q) in enumerate(zip(left, right)):
         exact = coeff[p][:len(pao[p])].T@metric[np.ix_(pao[p], pao[q])]@coeff[q][:len(pao[q])]

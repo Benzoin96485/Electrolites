@@ -14,6 +14,7 @@ metric (cached per domain) where Psi4 uses its inverse square root; every
 quantity contracts two fitted factors over the auxiliary index, so the two
 are the same up to rounding.
 """
+import os
 import time
 
 import numpy as np
@@ -50,6 +51,11 @@ class DLPNO(PNOIntsGPU, LMP2GPU, TriplesGPU, RefDLPNO):
         from electrolites.dlpno.devmem import pooled
         with pooled():
             return super().kernel()
+
+    def resume_cc(self):
+        from electrolites.dlpno.devmem import pooled
+        with pooled():
+            return super().resume_cc()
 
     def setup(self):
         t = time.perf_counter()
@@ -97,7 +103,8 @@ class DLPNO(PNOIntsGPU, LMP2GPU, TriplesGPU, RefDLPNO):
         self.dfi = DFInts(mol, auxmol, orb.C_lmo, orb.C_pao, self.ext, self.doi_uv,
                           opt['T_CUT_DO_UV'], self.ribf_atom, self.atom_ribfs)
         if self.verbose >= 2:
-            print('[mem] DF ints GB:', {k: round(v / 1e9, 2) for k, v in self.dfi.nbytes.items()}, flush=True)
+            print('[mem] DF ints GB:', {k: round(v / 1e9, 2) for k, v in self.dfi.nbytes.items()},
+                  'AO-screened build:', getattr(self.dfi, 'df_screen_frac', None), flush=True)
         self.J2c = self.dfi.J2c
         self.S_pao_d = cp.asarray(orb.S_pao)
         t = self._tick('df_ints', t)
@@ -170,6 +177,11 @@ class DLPNO(PNOIntsGPU, LMP2GPU, TriplesGPU, RefDLPNO):
                 nv, nl = self.X[p].shape[1], len(self.lmos[p])
                 nb += 8. * A * (nv * nv + nl * nv + 2 * nl + 2 * nv)
         free = cp.cuda.runtime.memGetInfo()[0] + cp.get_default_memory_pool().free_bytes()
+        # host / peer (Q|uv): its device LRU cache shares the device with the
+        # integrals being built
+        if (getattr(self.dfi, 'qab_host', False) or getattr(self.dfi, '_shard', None)
+                or getattr(self.dfi, 'qab_direct', False)):
+            free -= self.dfi.cache_budget()
         return nb > free / 3.
 
     def pno_integrals(self):
@@ -233,11 +245,11 @@ class DLPNO(PNOIntsGPU, LMP2GPU, TriplesGPU, RefDLPNO):
                 self.K_ivvv[q] = q_jv.T @ q_vv.reshape(na, -1)
             if self.strong[p]:
                 if self.df_offload:
-                    # the strong pairs' DF tensors wait in pinned host memory
-                    from electrolites.dlpno.devmem import to_pinned
-                    q_io, q_iv, q_ov, q_vv = (to_pinned(x) for x in (q_io, q_iv, q_ov, q_vv))
+                    # the strong pairs' DF tensors wait in host memory (pageable:
+                    # released to the OS when the CC driver has grouped them)
+                    q_io, q_iv, q_ov, q_vv = (cp.asnumpy(x) for x in (q_io, q_iv, q_ov, q_vv))
                     if q != p:
-                        q_jo, q_jv = to_pinned(q_jo), to_pinned(q_jv)
+                        q_jo, q_jv = cp.asnumpy(q_jo), cp.asnumpy(q_jv)
                 self.iQk[p], self.iQa[p] = q_io, q_iv
                 self.Qma[p], self.Qab[p] = q_ov, q_vv
                 if q != p:
@@ -253,14 +265,41 @@ class DLPNO(PNOIntsGPU, LMP2GPU, TriplesGPU, RefDLPNO):
         t0 = time.perf_counter()
         # the (Q|uv) device cache is not needed again before the triples
         self.dfi.cache_clear()
+        # a large device (Q|ij) (block-sparse, read by the triples only) waits
+        # in pinned host memory: the CC needs the home device
+        from electrolites.dlpno.dfints import BlockQ
+        qij = self.dfi.qij
+        if (isinstance(qij, BlockQ) and not qij.host and not qij.split
+                and qij.nbytes > float(os.environ.get('DLPNO_QIJ_CC_HOST_GB', '4')) * 1e9):
+            self.dfi.qij = qij.to_host()
+            del qij
         cp.get_default_memory_pool().free_all_blocks()
         self.cc = cc = CCSDGPU(self, None)
         self.timings['cc_build'] = time.perf_counter() - t0
-        self.e_lccsd, self.de_weak = cc.kernel(verbose=self.verbose >= 4)
+        try:
+            self.e_lccsd, self.de_weak = cc.kernel(verbose=self.verbose >= 2)
+        finally:
+            if getattr(cc, '_df_store', None) is not None:
+                cc._df_store.close()       # the CC's DF groups on scratch
+            from electrolites.dlpno import ccsd_gpu as _cg
+            _cg._SWS.clear()
+            _cg._KEPT.clear()
+            _cg._NOKEEP.clear()
         self.T = cc.T.to_list()
         self.T1 = [t.ravel() for t in cc.T1.to_list()]
         # the CC stores are not needed by (T)
         self.cc = cc = None
         import gc
         gc.collect()
-        cp.get_default_memory_pool().free_all_blocks()
+        # the CC stores (PNO overlaps, DF groups) lived on every device
+        from electrolites.dlpno import mgpu
+        from electrolites.dlpno.devmem import free_pinned
+        free_pinned()                    # the packed DF groups (pinned)
+        used = {}
+        for d in mgpu.devices():
+            with cp.cuda.Device(d):
+                cp.get_default_memory_pool().free_all_blocks()
+                fr, tot = cp.cuda.runtime.memGetInfo()
+                used[d] = round((tot - fr) / 1e9, 1)
+        if self.verbose >= 2:
+            print('[mem] device GB in use after the CC:', used, flush=True)

@@ -17,8 +17,15 @@
 presets, ``electrolites.dlpno.options``); any threshold can be overridden
 by keyword (``T_CUT_PNO=1e-8``).  ``triples=None`` stops after the CCSD.
 Results: ``.e`` (component dictionary), ``.e_tot``, ``.e_corr``.
+
+A UHF mean field is checked for internal instabilities first
+(``uhf_stability='check'``: a warning when it is not a minimum;
+``'follow'``: followed to a minimum, ``self.mf`` replaced; ``None``: no
+check).  Several UHF minima can exist: ``electrolites.dlpno.uhf_ref.
+lowest_uhf`` tries several starting points.
 """
 import numpy as np
+from pyscf.lib import logger
 
 from gpu4pyscf.scf import hf
 
@@ -27,7 +34,10 @@ from electrolites.features import attach
 
 class DLPNO_CCSD_T:
     def __init__(self, mf, pno='normal', triples='t0', auxbasis=None,
-                 frozen_core=True, integral_backend='dense', **opts):
+                 frozen_core=True, integral_backend='dense', uhf_stability='check', **opts):
+        if uhf_stability not in ('check', 'follow', None):
+            raise ValueError(f"uhf_stability: 'check', 'follow' or None, not {uhf_stability!r}")
+        self.uhf_stability = uhf_stability
         self.mf = mf
         self.pno, self.triples, self.auxbasis = pno, triples, auxbasis
         self.frozen_core = frozen_core
@@ -42,7 +52,23 @@ class DLPNO_CCSD_T:
         mf = self.mf
         return mf.to_cpu() if hasattr(mf, 'to_cpu') else mf
 
+    def _check_uhf(self):
+        mf = self.mf
+        if not self.uhf_stability or len(getattr(mf.mo_occ, 'shape', ())) != 2:
+            return
+        from electrolites.dlpno import uhf_ref
+        if self.uhf_stability == 'follow':
+            self.mf = uhf_ref.follow_instabilities(mf)
+            return
+        e, _ = uhf_ref.uhf_internal(mf)
+        mf.uhf_hessian_eig = e
+        if e < -1e-5:
+            logger.warn(mf, 'DLPNO_CCSD_T: the UHF is not a minimum (lowest orbital Hessian eigenvalue '
+                        '%.3e): its QRO reference is not the lowest one.  Pass uhf_stability="follow", '
+                        'or use electrolites.dlpno.uhf_ref.lowest_uhf', e)
+
     def build_solver(self):
+        self._check_uhf()
         mf = self._cpu_mf()
         occ = np.asarray(mf.mo_occ)
         kw = dict(pno=self.pno, triples=self.triples, auxbasis=self.auxbasis,

@@ -36,6 +36,7 @@ class PNOIntsGPU:
                 self._ext[p] = su.union(self.pao[p], *[self.dom.lmo_paos[k] for k in self.lmos[p]])
         npao = np.array([len(self.pao[p]) for p in canon])
         P = padded(npao)
+        cap = self.MAX_INT_CHUNK_BYTES
         chunks = []
         for Pv in np.unique(P):
             sel = [p for p, pv in zip(canon, P) if pv == Pv]
@@ -52,7 +53,7 @@ class PNOIntsGPU:
                     E = int(padded(len(self._ext[p])))
                     per += 4 * L * V * E + 2 * A * L * E
                 per *= 8
-                if ch and tot + per > self.MAX_INT_CHUNK_BYTES:
+                if ch and tot + per > cap:
                     chunks.append((ch, int(Pv)))
                     ch, tot = [], 0
                 ch.append(p)
@@ -61,9 +62,55 @@ class PNOIntsGPU:
                 chunks.append((ch, int(Pv)))
         return chunks
 
+    def _decide_df_spill(self):
+        """the strong pairs' DF tensors (host-offloaded) to the scratch file
+        system until the CC groups them, when they would take more than 30% of
+        the available host memory (DLPNO_DF_SPILL=auto|0|1)."""
+        import os
+        env = os.environ.get('DLPNO_DF_SPILL', 'auto')
+        if env == '0':
+            return None
+        nb = 0.
+        for p, (i, j) in enumerate(self.pl.pairs):
+            if i <= j and self.strong[p]:
+                A = sum(len(self.dfi.atom_ribfs[a]) for a in self.riatoms[p])
+                nv, nl = self.X[p].shape[1], len(self.lmos[p])
+                nb += 8. * A * (nl * nv + nl + nv) * (1 if self.pl.ji[p] == p else 2)
+        from electrolites.dlpno.dfints import _host_available
+        if env == 'auto' and nb < 0.3 * _host_available():
+            return None
+        from electrolites.dlpno.devmem import SpillStore
+        st = SpillStore('dfspill')
+        if getattr(self, 'verbose', 0) >= 2:
+            print(f'[mem] pair DF tensors (~{nb / 1e9:.0f} GB) spilled to {st.dir}', flush=True)
+        return st
+
+    def _decide_atom_mode(self, needs, devs):
+        """atom-major (Q|uv) contributions when the regions would evaluate each
+        aux atom's AO integrals many times (DLPNO_PNOINT_ATOM=auto|0|1; auto:
+        more than 4 times on average); needs a stored (Q|iu)."""
+        import os
+        env = os.environ.get('DLPNO_PNOINT_ATOM', 'auto')
+        if env == '0' or getattr(self.dfi, 'qia_direct', False):
+            return False
+        if env == '1':
+            return True
+        free = []
+        for d in devs:
+            with cp.cuda.Device(d):
+                free.append(cp.cuda.runtime.memGetInfo()[0] + cp.get_default_memory_pool().free_bytes())
+        regions = self.dfi.plan_regions(needs, 0.25 * min(free))
+        evals = sum(len(nd) for _, nd, _ in regions)
+        atoms = len({a for nd in needs for a in nd})
+        if getattr(self, 'verbose', 0) >= 2:
+            print(f'[mem] PNO integrals: {len(regions)} regions, {evals} atom blocks for {atoms} atoms',
+                  flush=True)
+        return evals > 4 * atoms
+
     def pno_integrals_batched(self):
         from electrolites.dlpno import mgpu
         self.df_offload = self._decide_df_offload()
+        self._df_spill = self._decide_df_spill() if self.df_offload else None
         npair = len(self.pl)
         for name in ('K_mibj', 'J_ijmb', 'K_ivvv', 'L_iajb', 'J_ikac', 'K_iakc',
                      'iQk', 'iQa', 'Qma', 'Qab'):
@@ -72,9 +119,14 @@ class PNOIntsGPU:
         devs = mgpu.devices()
         home = cp.cuda.Device().id
 
+        atom_mode = [False]
+
         def work(w, it):
-            out = w._pno_chunk(*it)
+            out = w._pno_chunk(*it, atom_mode=atom_mode[0])
             if cp.cuda.Device().id != home:
+                # outputs complete before the home device copies them (the copy
+                # runs on the home device's stream)
+                cp.cuda.Device().synchronize()
                 # the CC driver reads the pair integrals on the home device; the
                 # strong pairs' DF tensors stay here (their DF groups are spread
                 # over the devices anyway)
@@ -85,16 +137,95 @@ class PNOIntsGPU:
                 lst = getattr(self, name)
                 for p, v in d.items():
                     lst[p] = v
-        chunks.sort(key=lambda c: -len(c[0]))
-        ctxs = mgpu.run_queue(chunks, work, devs, setup=lambda d: mgpu.device_view(
-            self, ('S_pao_d',), sub={'dfi': ('qia', 'qij', 'J2c')}))
+        setup = lambda d: mgpu.device_view(
+            self, ('S_pao_d',), sub={'dfi': ('qia', 'qij', 'J2c', 'C_pao_d', 'C_lmo_d', 'mask_uv_d')})
+        ctxs = []
+        if getattr(self.dfi, 'qab_direct', False):
+            # direct (Q|uv): chunks in spatial order, grouped into regions whose
+            # (Q|uv) blocks are evaluated once per atom
+            order = self.dfi.spatial_order([np.unique(np.concatenate([self.riatoms[p] for p in c[0]]))
+                                            for c in chunks])
+            chunks = [chunks[k] for k in order]
+            # (Q_a|uv) blocks: rows over the pair PAOs, columns over the pair
+            # PAOs and, strong pairs, their extended domains (rectangular:
+            # the extended x extended part is never read)
+            needs, lneeds = [], []
+            for ch, _ in chunks:
+                nr, nc, ld = {}, {}, {}
+                for p in ch:
+                    u = self.pao[p] if not self.strong[p] else np.union1d(self.pao[p], self._ext[p])
+                    lm = np.concatenate([np.asarray(self.pl.pairs[p], np.int64), self.lmos[p]])
+                    for a in self.riatoms[p]:
+                        nr.setdefault(int(a), []).append(self.pao[p])
+                        nc.setdefault(int(a), []).append(u)
+                        ld.setdefault(int(a), []).append(lm)
+                needs.append({a: (np.unique(np.concatenate(nr[a])), np.unique(np.concatenate(nc[a])))
+                              for a in nr})
+                lneeds.append({a: (np.concatenate(ld[a]), needs[-1][a][1]) for a in nr})
+            if self._decide_atom_mode(needs, devs):
+                # atom-major: the pair-major pass without (Q|uv), then one
+                # (Q_a|uv) block per aux atom and device (``pnoatom``)
+                from electrolites.dlpno.pnoatom import pno_atom_pass
+                atom_mode[0] = True
+                for name in ('aQiv', 'aQjv', 'aQio', 'aQjo'):
+                    setattr(self, name, [None] * npair)
+                ctxs = mgpu.run_queue(chunks, work, devs, setup=setup)
+                for c in ctxs:
+                    if getattr(c, '_prof', None) is not None:
+                        c._prof.report()
+                ctxs = []
+                if getattr(self, 'verbose', 0) >= 2:
+                    rss = next((int(l.split()[1]) / 1e6 for l in open('/proc/self/status')
+                                if l.startswith('VmRSS')), 0.)
+                    print(f'[mem] PNO integrals: pair-major pass done, host RSS {rss:.1f} GB', flush=True)
+                if getattr(self.dfi, 'qia_spread', False):
+                    # the atom pass reads no (Q|iu): its host / device memory
+                    # goes to the raw (Q|ab) rows and the accumulators
+                    from electrolites.dlpno.devmem import free_pinned
+                    import gc
+                    self.dfi.qia = None
+                    self.dfi.qia_spread, self.dfi.qia_direct = False, True
+                    gc.collect()
+                    free_pinned()
+                    for d in devs:
+                        with cp.cuda.Device(d):
+                            cp.get_default_memory_pool().free_all_blocks()
+                pno_atom_pass(self, devs, getattr(self, 'verbose', 0))
+                for name in ('aQiv', 'aQjv', 'aQio', 'aQjo'):
+                    setattr(self, name, None)
+            else:
+                ctxs = self.dfi.run_regions(chunks, needs, work, setup, devs, getattr(self, 'verbose', 0),
+                                            item_lneeds=lneeds)
+        else:
+            chunks.sort(key=lambda c: -len(c[0]))
+            ctxs = mgpu.run_queue(chunks, work, devs, setup=setup)
         for c in ctxs:
             if getattr(c, '_prof', None) is not None:
                 c._prof.report()
         self._ext = None
+        if getattr(self, '_df_spill', None) is not None:
+            self._df_spill.flush()
         if getattr(self, 'verbose', 0) >= 2:
-            if getattr(self.dfi, 'qab_host', False) or getattr(self.dfi, '_shard', None):
-                print('[mem] (Q|uv) cache', self.dfi.cache_stats, flush=True)
+            if (getattr(self.dfi, 'qab_host', False) or getattr(self.dfi, '_shard', None)
+                    or getattr(self.dfi, 'qab_direct', False)):
+                print('[mem] (Q|uv) cache', {k: (round(v, 1) if isinstance(v, float) else v)
+                                            for k, v in self.dfi.cache_stats.items()}, flush=True)
+        # the CC build does not read (Q|uv): the device cache (up to a quarter
+        # of the device) is refilled by the triples
+        self.dfi.cache_clear()
+        if getattr(self.dfi, 'qia_spread', False):
+            # (Q|iu) spread over the devices and the host: its memory goes to
+            # the CC; the triples evaluate theirs per region
+            from electrolites.dlpno.devmem import free_pinned
+            ctxs = None                    # the device views hold it too
+            self.dfi.qia = None
+            self.dfi.qia_spread, self.dfi.qia_direct = False, True
+            import gc
+            gc.collect()
+            free_pinned()
+        for d in devs:
+            with cp.cuda.Device(d):
+                cp.get_default_memory_pool().free_all_blocks()
             sz = {}
             for name in ('K_mibj', 'J_ijmb', 'K_ivvv', 'J_ikac', 'K_iakc', 'iQk', 'iQa', 'Qma', 'Qab'):
                 seen, tot = set(), 0
@@ -113,9 +244,11 @@ class PNOIntsGPU:
                 if q != p:
                     self.L_iajb[q] = self.L_iajb[p].T
 
-    def _pno_chunk(self, ch, P):
+    def _pno_chunk(self, ch, P, atom_mode=False):
         """PNO-basis integrals of the canonical pairs ``ch`` (padded PAO
-        domain P).  Returns {list name: {pair: array}}."""
+        domain P).  Returns {list name: {pair: array}}.  ``atom_mode``: only
+        what needs no (Q|uv) block, plus the fitted (Q|ia), (Q|ik) factors the
+        atom-major pass (``_pno_atom_pass``) contracts its (Q|uv) blocks with."""
         pl, dfi, ext = self.pl, self.dfi, self.dfi.ext
         B = len(ch)
         from electrolites.dlpno.devmem import Prof
@@ -186,29 +319,38 @@ class PNOIntsGPU:
                 e_ = self._ext[ch[s]]
                 eidx[r, :len(e_)], emk[r, :len(e_)] = e_, 1.
             gem = cp.asarray(emk)
-            Kio = cp.zeros((ns, L, V, E))
-            Kjo = cp.zeros((ns, L, V, E))
-        q_vv = cp.zeros((B, A, V, V))
-        atoms = sorted({a for o_ in offs for a in o_})
+            Kio = Kjo = None
+            if not atom_mode:
+                Kio = cp.zeros((ns, L, V, E))
+                Kjo = cp.zeros((ns, L, V, E))
+        q_vv = cp.zeros((B, A, V, V)) if not atom_mode else None
+        atoms = sorted({a for o_ in offs for a in o_}) if not atom_mode else []
         for a in atoms:
+            rows = np.array([r for r in range(B) if a in offs[r]], np.int64)
+            off = np.array([offs[r][a] for r in rows], np.int64)
+            need = [pidx[rows][pm[rows] > 0]]
+            cols = list(need)
+            if ns:
+                sr_ = srank[rows[st[rows]]]
+                cols.append(eidx[sr_][emk[sr_] > 0])
             prof('qab_get')
-            qa = dfi.qab_get(a)
+            qa, pmap, cmap = dfi.qab_block_rect(a, need, cols)
             prof('vv')
             if qa is None:
                 continue
             na = qa.shape[0]
-            rows = np.array([r for r in range(B) if a in offs[r]], np.int64)
-            off = np.array([offs[r][a] for r in rows], np.int64)
-            pos = ext.pao_pos[a][pidx[rows]]
+            pos = pmap[pidx[rows]]
             pos = np.where(pm[rows] > 0, pos, 0)
             assert (pos >= 0).all(), 'pair PAO outside the extended domain'
-            gr, gpos = cp.asarray(rows), cp.asarray(pos)
+            cpos = cmap[pidx[rows]]
+            cpos = np.where(pm[rows] > 0, cpos, 0)
+            gr, gpos, gcpos = cp.asarray(rows), cp.asarray(pos), cp.asarray(cpos)
             step = max(1, int((1 << 28) // (8 * na * P * P)))
             for r0 in range(0, len(rows), step):
                 sl = slice(r0, r0 + step)
                 g_ = gr[sl]
                 # (b, u, q, v) layout: both contractions are single large GEMMs
-                blk = gather_blocks(qa, gpos[sl], gpos[sl], gpm[g_], gpm[g_], ru=True)
+                blk = gather_blocks(qa, gpos[sl], gcpos[sl], gpm[g_], gpm[g_], ru=True)
                 b_ = blk.shape[0]
                 xr = X[g_]
                 Y = cp.matmul(_tr(xr), blk.reshape(b_, P, na * P))                  # (b, V, na*P)
@@ -223,9 +365,9 @@ class PNOIntsGPU:
             prof('Kio')
             soff = np.array([offs[r][a] for r in srows], np.int64)
             sr = srank[srows]
-            ppos = ext.pao_pos[a][pidx[srows]]
+            ppos = pmap[pidx[srows]]
             ppos = np.where(pm[srows] > 0, ppos, 0)
-            epos = ext.pao_pos[a][eidx[sr]]
+            epos = cmap[eidx[sr]]
             epos = np.where(emk[sr] > 0, epos, 0)
             assert (epos >= 0).all(), 'extended PAO outside the aux atom domain'
             gsr, gpp, gep, gsr2 = cp.asarray(srows), cp.asarray(ppos), cp.asarray(epos), cp.asarray(sr)
@@ -243,6 +385,22 @@ class PNOIntsGPU:
                 Kjo[s_] += cp.matmul(_tr(q_jo_c[g_[:, None], oo]), ve).reshape(b_, L, V, E)
                 del ve
         prof('rest')
+        extra = {}
+        if atom_mode:
+            # fitted factors for the atom pass: (Q|ia), (Q|ja) of every pair,
+            # (Q|ik), (Q|jk) of the strong ones (host)
+            q_ivc_all, q_jvc_all = C(q_iv), C(q_jv)
+            extra = {'aQiv': {}, 'aQjv': {}, 'aQio': {}, 'aQjo': {}}
+            for s_, p in enumerate(ch):
+                na_, nl_, nv_ = len(auxs[s_]), nla[s_], nva[s_]
+                extra['aQiv'][p] = cp.asnumpy(q_ivc_all[s_, :na_, :nv_])
+                if pl.ji[p] != p:
+                    extra['aQjv'][p] = cp.asnumpy(q_jvc_all[s_, :na_, :nv_])
+                if ns and st[s_]:
+                    extra['aQio'][p] = cp.asnumpy(q_io_c[s_, :na_, :nl_])
+                    if pl.ji[p] != p:
+                        extra['aQjo'][p] = cp.asnumpy(q_jo_c[s_, :na_, :nl_])
+            del q_ivc_all, q_jvc_all
         if ns:
             del q_io_c, q_jo_c
             # (k a'| i a) with a' over the extended domain
@@ -257,16 +415,20 @@ class PNOIntsGPU:
             Kovjv = cp.matmul(_tr(q_ovx), q_jv_c).reshape(ns, L, E, V)
             del q_ovx, q_iv_c, q_jv_c
         q_pair = H(q_pair[:, :, None])[:, :, 0]
-        q_io, q_jo, q_iv, q_jv, q_ov, q_vv = (H(x) for x in (q_io, q_jo, q_iv, q_jv, q_ov, q_vv))
+        q_io, q_jo, q_iv, q_jv, q_ov = (H(x) for x in (q_io, q_jo, q_iv, q_jv, q_ov))
+        if not atom_mode:
+            q_vv = H(q_vv)
         K_mibj = cp.matmul(_tr(q_io), q_jv)                         # (B, L, V)
         K_mjbi = cp.matmul(_tr(q_jo), q_iv)
         J_ijmb = cp.einsum('bA,bAlv->blv', q_pair, q_ov)
-        K_ivvv = cp.matmul(_tr(q_iv), q_vv.reshape(B, A, V * V)).reshape(B, V, V, V)
-        K_jvvv = cp.matmul(_tr(q_jv), q_vv.reshape(B, A, V * V)).reshape(B, V, V, V)
+        if not atom_mode:
+            K_ivvv = cp.matmul(_tr(q_iv), q_vv.reshape(B, A, V * V)).reshape(B, V, V, V)
+            K_jvvv = cp.matmul(_tr(q_jv), q_vv.reshape(B, A, V * V)).reshape(B, V, V, V)
         prof('out')
         proj = self._proj_chunk(ch, st, srank, nla, nva, Kio, Koviv, Kjo, Kovjv) if ns else {}
         names = ('K_mibj', 'J_ijmb', 'K_ivvv', 'J_ikac', 'K_iakc', 'iQk', 'iQa', 'Qma', 'Qab')
         out = {k: {} for k in names}
+        out.update(extra)
         cc = cp.ascontiguousarray
         for s, p in enumerate(ch):
             i, j = pl.pairs[p]
@@ -274,23 +436,31 @@ class PNOIntsGPU:
             na_, nl, nv = len(auxs[s]), nla[s], nva[s]
             out['K_mibj'][p] = cc(K_mibj[s, :nl, :nv])
             out['J_ijmb'][p] = cc(J_ijmb[s, :nl, :nv])
-            out['K_ivvv'][p] = cc(K_ivvv[s, :nv, :nv, :nv]).reshape(nv, nv * nv)
+            if not atom_mode:
+                out['K_ivvv'][p] = cc(K_ivvv[s, :nv, :nv, :nv]).reshape(nv, nv * nv)
             if q != p:
                 out['K_mibj'][q] = cc(K_mjbi[s, :nl, :nv])
                 out['J_ijmb'][q] = out['J_ijmb'][p]
-                out['K_ivvv'][q] = cc(K_jvvv[s, :nv, :nv, :nv]).reshape(nv, nv * nv)
+                if not atom_mode:
+                    out['K_ivvv'][q] = cc(K_jvvv[s, :nv, :nv, :nv]).reshape(nv, nv * nv)
             if not st[s]:
                 continue
             out['J_ikac'][p], out['K_iakc'][p] = proj[(p, 0)]
             if q != p:
                 out['J_ikac'][q], out['K_iakc'][q] = proj[(p, 1)]
             vals = [cc(q_io[s, :na_, :nl]), cc(q_iv[s, :na_, :nv]), cc(q_ov[s, :na_, :nl, :nv]),
-                    cc(q_vv[s, :na_, :nv, :nv])]
+                    cc(q_vv[s, :na_, :nv, :nv]) if not atom_mode else None]
             vq = [cc(q_jo[s, :na_, :nl]), cc(q_jv[s, :na_, :nv])]
             if self.df_offload:
-                from electrolites.dlpno.devmem import to_pinned
-                vals = [to_pinned(x) for x in vals]
-                vq = [to_pinned(x) for x in vq]
+                # pageable host copies: freed pinned memory is not returned to
+                # the OS (CUDA keeps it for reuse), so the grouped copies the CC
+                # driver makes (pinned) would add to these instead of replacing them;
+                # with a spill store: files on the scratch file system until the
+                # CC groups them
+                sp = getattr(self, '_df_spill', None)
+                put = sp.put if sp is not None else cp.asnumpy
+                vals = [None if x is None else put(x) for x in vals]
+                vq = [put(x) for x in vq]
             out['iQk'][p], out['iQa'][p], out['Qma'][p], out['Qab'][p] = vals
             if q != p:
                 out['iQk'][q], out['iQa'][q] = vq
@@ -349,8 +519,8 @@ class PNOIntsGPU:
             return out
         n_t = np.array([len(self.pao[it[4]]) for it in items])
         v_t = np.array([self.X[it[4]].shape[1] for it in items])
-        E = Kio.shape[3]
-        V = Kio.shape[2]
+        E = Koviv.shape[2]
+        V = Koviv.shape[3]
         Pq, Vq = int(n_t.max()), int(v_t.max())
         step = max(1, int((1 << 29) // (8 * (V * E + 2 * Pq * (V + Vq) + E * V))))
         res = [None] * len(items)
@@ -376,14 +546,17 @@ class PNOIntsGPU:
             kk = cp.asarray(np.array([it[3] for it in its], np.int64))
             sd = np.array([it[1] for it in its])
             s1 = cp.asarray(sd == 1)
-            Ka = cp.where(s1[:, None, None], Kjo[rr, kk], Kio[rr, kk])                   # (m, V, E)
             Kb = cp.where(s1[:, None, None], Kovjv[rr, kk], Koviv[rr, kk])               # (m, E, V)
-            A = cp.take_along_axis(Ka, gc[:, None, :], axis=2) * gm[:, None, :]         # (m, V, Pq)
-            J = cp.matmul(A, X)                                                          # (m, V, Vq)
+            J = None
+            if Kio is not None:
+                Ka = cp.where(s1[:, None, None], Kjo[rr, kk], Kio[rr, kk])               # (m, V, E)
+                A = cp.take_along_axis(Ka, gc[:, None, :], axis=2) * gm[:, None, :]     # (m, V, Pq)
+                J = cp.matmul(A, X)                                                      # (m, V, Vq)
             B = cp.take_along_axis(Kb, gc[:, :, None], axis=1) * gm[:, :, None]         # (m, Pq, V)
             K = cp.matmul(X.transpose(0, 2, 1), B).transpose(0, 2, 1)                    # (m, V, Vq)
             for r_, it in enumerate(its):
-                res[c0 + r_] = (J[r_, :it[6], :v_t[c0 + r_]], K[r_, :it[6], :v_t[c0 + r_]])
+                res[c0 + r_] = (None if J is None else J[r_, :it[6], :v_t[c0 + r_]],
+                                K[r_, :it[6], :v_t[c0 + r_]])
         for it, (Jm, Km) in zip(items, res):
             key = (it[0], it[1])
             if key not in out:

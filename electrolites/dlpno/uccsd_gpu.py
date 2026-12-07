@@ -17,6 +17,7 @@ Integrals: every pair keeps its exchange blocks (x V^s|y V^t), 1-external
 keep their DF tensors per spin and the non-projected ring integrals, and
 their T1-dressed DF quantities are rebuilt per spin every iteration.
 """
+import os
 import time
 
 import numpy as np
@@ -25,7 +26,7 @@ import cupyx
 
 from electrolites.dlpno.ragged import Layout, Ragged, op
 from electrolites.dlpno.vbatch import VChainPlan, VDotPlan
-from electrolites.dlpno.ccsd_gpu import _DeviceDIIS
+from electrolites.dlpno.ccsd_gpu import _DeviceDIIS, _rnorm, _converged, _diis_step
 
 
 class _Reg:
@@ -51,9 +52,15 @@ class _Terms:
     """Column store of a term list.  ``add`` appends a row (all calls use the
     same keyword order); columns are materialised on first read."""
 
+    #: row tuples are converted to a float64 block every BLOCK rows (Python
+    #: tuples take ~10x the memory: hundreds of GB for a 500-atom open shell)
+    BLOCK = 1 << 20
+
     def __init__(self):
         self._keys = None
         self._rows = []
+        self._blocks = []
+        self._first = None
         self._cols = None
         self._np = {}
 
@@ -62,26 +69,60 @@ class _Terms:
             self._keys = tuple(kw)
         if self._cols is not None:
             for k, v in kw.items():
-                self._cols[k].append(v)
+                c = self._cols[k]
+                if isinstance(c, np.ndarray):
+                    c = self._cols[k] = c.tolist()
+                c.append(v)
             self._np = {}
         else:
-            self._rows.append(tuple(kw.values()))
+            r = tuple(kw.values())
+            if self._first is None:
+                self._first = r
+            self._rows.append(r)
+            if len(self._rows) >= self.BLOCK:
+                self._blocks.append(np.array(self._rows, dtype=np.float64))
+                self._rows = []
 
     def _mat(self):
         if self._cols is None:
             if self._keys is None:
                 self._cols = {}
+            elif not self._rows and not self._blocks:
+                self._cols = {k: [] for k in self._keys}
             else:
-                cols = list(zip(*self._rows)) if self._rows else [() for _ in self._keys]
-                self._cols = {k: list(c) for k, c in zip(self._keys, cols)}
+                # C-level conversion of the row tuples, then numpy columns
+                # (integer columns exact: indices < 2**53)
+                first = self._first
+                if self._rows:
+                    self._blocks.append(np.array(self._rows, dtype=np.float64))
+                M = self._blocks[0] if len(self._blocks) == 1 else np.concatenate(self._blocks)
+                self._blocks = []
+                self._cols = {}
+                for j, k in enumerate(self._keys):
+                    v = first[j]
+                    if isinstance(v, (bool, np.bool_)):
+                        self._cols[k] = M[:, j].astype(bool)
+                    elif isinstance(v, (int, np.integer)):
+                        self._cols[k] = M[:, j].astype(np.int64)
+                    else:
+                        self._cols[k] = M[:, j].copy()
             self._rows = None
         return self._cols
 
     def __getitem__(self, k):
         return self._mat()[k]
 
+    @classmethod
+    def from_columns(cls, **cols):
+        """a term list from numpy columns (no row tuples)."""
+        t = cls()
+        t._keys = tuple(cols)
+        t._rows = None
+        t._cols = {k: np.asarray(v) for k, v in cols.items()}
+        return t
+
     def __setitem__(self, k, v):
-        self._mat()[k] = list(v)
+        self._mat()[k] = np.asarray(v) if isinstance(v, np.ndarray) else list(v)
         self._np = {}
 
     def __contains__(self, k):
@@ -113,7 +154,7 @@ class _Terms:
         if getattr(self, '_n', None) is not None:
             return self._n
         if self._cols is None:
-            return len(self._rows)
+            return len(self._rows) + sum(len(b) for b in self._blocks)
         return len(next(iter(self._cols.values()))) if self._cols else 0
 
     def compact(self, keep=('w',)):
@@ -129,6 +170,18 @@ class _Terms:
 
 def _set_items(rag, items, mats):
     lay = rag.layout
+    items = np.asarray(list(items), np.int64)
+    dev = cp.cuda.Device().id
+    if len(items) > 8 and all(isinstance(M, cp.ndarray) and M.device.id == dev for M in mats):
+        # device items: one copy kernel per layout group
+        from electrolites.dlpno.ragged import _gather_items
+        mats = list(mats)
+        gg = lay.group[items]
+        for g in np.unique(gg):
+            sel = np.where(gg == g)[0]
+            _gather_items(rag.data[g], [mats[k] for k in sel], lay.rows[items[sel]], lay.cols[items[sel]],
+                          slots=lay.slot[items[sel]])
+        return
     for it, M in zip(items, mats):
         g, s = lay.group[it], lay.slot[it]
         M = M.reshape(lay.rows[it], lay.cols[it])
@@ -168,9 +221,20 @@ class _SpinPlan:
         spin_cols = [s for (k, c, s, t) in specs if s is not None]
         if dot_left is not None and dot_left[2] is not None:
             spin_cols = [dot_left[2]] + spin_cols
-        keys = list(zip(*[terms[c] for c in spin_cols])) if spin_cols else [()] * n
-        for key in sorted(set(keys)):
-            sel = np.array([i for i, k in enumerate(keys) if k == key], np.int64)
+        if spin_cols:
+            km = np.stack([terms.a(c) for c in spin_cols], 1)
+            # spins are 0 / 1: one integer code per term (np.unique on rows is slow)
+            code = (km << np.arange(km.shape[1], dtype=np.int64)[None, :]).sum(axis=1)
+            ucode, inv = np.unique(code, return_inverse=True)
+            ukeys = (ucode[:, None] >> np.arange(km.shape[1], dtype=np.int64)[None, :]) & 1
+            inv = inv.reshape(-1)
+            order = np.argsort(inv, kind='stable')
+            bounds = np.searchsorted(inv[order], np.arange(len(ukeys) + 1))
+            groups = [(tuple(int(x) for x in ukeys[g]), order[bounds[g]:bounds[g + 1]])
+                      for g in range(len(ukeys))]
+        else:
+            groups = [((), np.arange(n, dtype=np.int64))]
+        for key, sel in groups:
             it = iter(key)
             if dot_left is not None and dot_left[2] is not None:
                 lspin = next(it)
@@ -205,6 +269,127 @@ class _SpinPlan:
             r = self._rags(stores, kinds)
             out[sel] = plan.run(r[:1], r[1:])
         return out
+
+
+class _AmpSaver:
+    """writes the amplitudes (host copies) and the new DIIS vectors to
+    scratch in a background thread while the next iteration runs: on the
+    mimochrome quintet the ~4 GB a save took 13-50 s of each iteration (the
+    DF prefetch reads the same file system meanwhile).  One save at a time;
+    ``join`` re-raises its error.  ``fp``: the PNO fingerprint saved with
+    them (a restart uses them only with the same PNOs)."""
+
+    def __init__(self, fp=None):
+        self.th = None
+        self.err = None
+        self.fp = fp
+
+    def start(self, amp, diis, t1, t2, it):
+        import threading
+        self.join()
+        dev = cp.cuda.Device().id
+
+        def run():
+            try:
+                with cp.cuda.Device(dev):
+                    tmp = amp + '.tmp.npz'
+                    tok = time.time()
+                    diis.save(amp + '.diis', tok)
+                    extra = {} if self.fp is None else dict(fp=self.fp)
+                    np.savez(tmp, t1=t1, t2=t2, it=it, tok=tok, **extra)
+                    os.replace(tmp, amp)
+            except BaseException as e:     # noqa: B902 - re-raised by join
+                self.err = e
+        self.th = threading.Thread(target=run, daemon=True)
+        self.th.start()
+        if os.environ.get('DLPNO_CC_SAVE_ASYNC', '1') != '1':
+            self.join()
+
+    def join(self):
+        if self.th is not None:
+            self.th.join()
+            self.th = None
+        if self.err is not None:
+            e, self.err = self.err, None
+            raise e
+
+
+def _rss():
+    try:
+        for l in open('/proc/self/status'):
+            if l.startswith('VmRSS'):
+                return int(l.split()[1]) / 1e6
+    except OSError:
+        pass
+    return 0.
+
+
+def _trim_heap():
+    """hand the heap memory freed by a build step back to the system (the
+    10^8-row numpy temporaries of the term lists otherwise stay resident)."""
+    try:
+        import ctypes
+        ctypes.CDLL('libc.so.6').malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
+
+
+def _host_report(g):
+    """host bytes held by the attributes of the CC object and of its owner
+    (numpy arrays incl. pinned, mapped device views; memory maps apart)."""
+    def walk(x, seen, acc):
+        if id(x) in seen:
+            return
+        seen.add(id(x))
+        if isinstance(x, np.ndarray):
+            b = x
+            while isinstance(b.base, np.ndarray):
+                b = b.base
+            if id(b) in seen and b is not x:
+                return
+            seen.add(id(b))
+            acc[1 if isinstance(b, np.memmap) else 0] += b.nbytes
+        elif isinstance(x, cp.ndarray):
+            if isinstance(x.data.mem, cp.cuda.memory.UnownedMemory):
+                acc[0] += x.nbytes
+        elif isinstance(x, (list, tuple, set)):
+            for y in x:
+                walk(y, seen, acc)
+        elif isinstance(x, dict):
+            for y in list(x.values()):
+                walk(y, seen, acc)
+        elif hasattr(x, '__dict__') and not isinstance(x, type) and \
+                (type(x).__module__ or '').startswith('electrolites'):
+            for y in list(vars(x).values()):
+                walk(y, seen, acc)
+    rows, seen = [], {id(g), id(g.u)}
+    for name, obj in (('g', g), ('u', g.u)):
+        for k, v in list(vars(obj).items()):
+            acc = [0, 0]
+            walk(v, seen, acc)
+            if acc[0] > (1 << 28) or acc[1] > (1 << 28):
+                rows.append((acc[0], acc[1], f'{name}.{k}'))
+    rows.sort(reverse=True)
+    print('[mem] host: ' + ', '.join(f'{k} {h / 1e9:.1f}' + (f' (+{m / 1e9:.1f} mmap)' if m else '')
+                                     for h, m, k in rows[:16]), flush=True)
+
+
+def _build_report(g, name):
+    """build step done: its time and the process's resident host memory."""
+    rss = _rss()
+    # the build's largest resident set so far: what the CC's own stores took
+    # at their peak (the DF group placement allows for them coming back)
+    g._rss_peak = max(getattr(g, '_rss_peak', 0.), rss)
+    _trim_heap()
+    if getattr(g.u, 'verbose', 0) < 2:
+        return
+    print(f'[build] {name}: {g.t_build.get(name, 0.):.0f} s, host RSS {rss:.1f} GB '
+          f'({_rss():.1f} GB after trim)', flush=True)
+    if os.environ.get('DLPNO_MEM_REPORT') == '1':
+        try:
+            _host_report(g)
+        except Exception as e:          # a report only
+            print('[mem] host report failed:', e, flush=True)
 
 
 class UCCSDGPU:
@@ -251,22 +436,35 @@ class UCCSDGPU:
         pinned host memory when they would take more than a third of the
         free device memory (env DLPNO_OFFLOAD=0/1 forces it)."""
         import os
-        env = os.environ.get('DLPNO_OFFLOAD')
-        if env is not None:
-            return env == '1'
         u = self.u
-        nb = 0.
+        nk3 = ndf = 0.
         for c in self.canon_sp:
             na, nb_ = self.nvs[c]
             nz = 2 if self.pl.pairs[c][0] != self.pl.pairs[c][1] else 1
-            nb += 8. * nz * 2 * (na ** 3 + nb_ ** 3 + na * nb_ * (na + nb_)) / 2
+            nk3 += 8. * nz * 2 * (na ** 3 + nb_ ** 3 + na * nb_ * (na + nb_)) / 2
             if self.strong_sp[c]:
                 A = len(u.ribfs[c])
                 R = [len(self.rows[c][s]) for s in (0, 1)]
-                nb += 8. * A * (na * na + nb_ * nb_ + R[0] * na + R[1] * nb_)
+                ndf += 8. * A * (na * na + nb_ * nb_ + R[0] * na + R[1] * nb_)
         free = cp.cuda.runtime.memGetInfo()[0] + cp.get_default_memory_pool().free_bytes()
-        self.offload_bytes = nb
-        return nb > free / 3.
+        from electrolites.dlpno import mgpu
+        nd = len(mgpu.devices())
+        self.offload_bytes = nk3 + ndf
+        self._df_bytes, self._ndev, self._k3_bytes = ndf, nd, nk3
+        if getattr(u, 'verbose', 0) >= 2:
+            cs = np.asarray(self.canon_sp, np.int64)
+            st = np.array([bool(self.strong_sp[c]) for c in cs])
+            nv = self.nvs[cs]
+            A = np.array([len(u.ribfs[c]) for c in cs[st]])
+            print(f'[mem] open CC: {len(cs)} pairs ({int(st.sum())} strong), PNOs a/b mean {nv[:, 0].mean():.0f}/'
+                  f'{nv[:, 1].mean():.0f} max {nv.max()}, aux mean {A.mean() if len(A) else 0:.0f}; '
+                  f'3-external {nk3 / 1e9:.1f} GB, DF {ndf / 1e9:.1f} GB, free {free / 1e9:.1f} GB', flush=True)
+        # (the sizes above are wanted by the DF placement when it is forced too)
+        env = os.environ.get('DLPNO_OFFLOAD')
+        if env is not None:
+            return env == '1'
+        # the DF groups are spread over the GPUs, the 3-external tensors stay home
+        return nk3 + ndf / nd > free / 3.
 
     def tb(self, K, L, a, b):
         sK, sL = self.spin[K], self.spin[L]
@@ -286,6 +484,7 @@ class UCCSDGPU:
             t0 = time.perf_counter()
             fn()
             self.t_build[name] = time.perf_counter() - t0
+            _build_report(self, name)
 
     def _terms(self):
         u, pl = self.u, self.pl
@@ -506,12 +705,89 @@ class UCCSDGPU:
             self.Sd.append(S)
 
     # ------------------------------------------------------------------
+    def _np_mapped(self, u):
+        """the non-projected ring integrals of a large system (compact
+        proteins: tens of GB) in mapped pinned host memory, each block added
+        in as it is computed (no list of the blocks on the host or the home
+        device); False when the store fits the device."""
+        keys = self.np_reg.keys
+        nr = np.array([u.nva(k[0]) if k[3] == 0 else u.nvb(k[0]) for k in keys], np.int64)
+        nc = np.array([u.nva(k[5]) if k[4] == 0 else u.nvb(k[5]) for k in keys], np.int64)
+        nb = 8. * float(np.dot(nr, nc))
+        free = cp.cuda.runtime.memGetInfo()[0] + cp.get_default_memory_pool().free_bytes()
+        mapped = nb > 0.15 * free or os.environ.get('DLPNO_NP_HOST') == '1'          # testing
+        if getattr(u, 'verbose', 0) >= 2:
+            print(f'[mem] non-projected ring integrals {nb / 1e9:.1f} GB'
+                  + (' (host, mapped)' if mapped else ''), flush=True)
+        if not mapped:
+            return False
+        from electrolites.dlpno.devmem import mapped_zeros
+        self.LNP = lay = Layout(nr, nc)
+        data, host = zip(*[mapped_zeros((len(m), r, c)) for m, (r, c) in zip(lay.members, lay.shapes)])
+
+        # DLPNO_NP_FILE: a directory caching the store between restarts of the
+        # same checkpoint (its build is an hour on mimochrome); used only when
+        # the layout and a fingerprint of the PNOs match (the PNOs of a fresh
+        # run are not those of the cache: signs, degenerate rotations)
+        cache = os.environ.get('DLPNO_NP_FILE')
+
+        def _fp(X):
+            X = np.asarray(X.get() if hasattr(X, 'get') else X)
+            return float(X.sum(0) @ (1. + np.arange(X.shape[1]))) if X.size else 0.
+        tag = np.concatenate([nr, nc, [_fp(u.Xa[q]) for q in range(len(u.Xa))],
+                              [_fp(u.Xb[q]) for q in range(len(u.Xb))]]).astype(np.float64)
+
+        def compute(sub, put):
+            u.gpu_ring_np([keys[n] for n in sub], sink=lambda i, v: put(sub[i], cp.asnumpy(v)))
+
+        hit = False
+        if cache and os.path.exists(os.path.join(cache, 'tag.npy')):
+            old = np.load(os.path.join(cache, 'tag.npy'))
+            hit = old.shape == tag.shape and np.array_equal(old, tag)
+            if getattr(u, 'verbose', 0) >= 2:
+                print(f'[mem] non-projected ring integrals cache {cache}: '
+                      + ('read' if hit else 'other PNOs, recomputed'), flush=True)
+            if hit:
+                for g, h in enumerate(host):
+                    fn = os.path.join(cache, f'np{g}.npy')
+                    m = np.load(fn, mmap_mode='r')
+                    for i in range(0, len(h), 64):
+                        h[i:i + 64] = m[i:i + 64]
+                    del m
+                    try:        # not through the page cache (cgroup limit)
+                        fd = os.open(fn, os.O_RDONLY)
+                        os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+                        os.close(fd)
+                    except (AttributeError, OSError):
+                        pass
+        if not hit:
+            def put(n, v):
+                assert v.shape == (nr[n], nc[n])
+                host[lay.group[n]][lay.slot[n], :nr[n], :nc[n]] += v
+            compute(list(range(len(keys))), put)
+            if cache:
+                os.makedirs(cache, exist_ok=True)
+                if os.path.exists(os.path.join(cache, 'tag.npy')):
+                    os.remove(os.path.join(cache, 'tag.npy'))
+                for g, h in enumerate(host):
+                    np.save(os.path.join(cache, f'np{g}.npy'), h)
+                np.save(os.path.join(cache, 'tag.npy'), tag)           # last: complete
+        self.NP = Ragged(lay, list(data))
+        return True
+
     def _load_ints(self):
         u, pl = self.u, self.pl
         si = u.so_index
         self.fix = [None] * self.npair
         if hasattr(u, 'gpu_pair_ints'):
             self.offload = self._decide_offload()
+            # the per-pair blocks themselves on scratch when the host could
+            # not hold them next to the assembled groups (DLPNO_CC_DF_DISK)
+            env = os.environ.get('DLPNO_CC_DF_DISK', 'auto')
+            from electrolites.dlpno.dfints import _host_available
+            if self.offload and (env == '1' or (env == 'auto' and self.offload_bytes > 0.35 * _host_available())):
+                from electrolites.dlpno.devmem import SpillStore
+                u._pair_spill = SpillStore('upair')
             rows_of = {c: self.rows[c] for c in self.canon_sp}
             strong_of = {c: bool(self.strong_sp[c]) for c in self.canon_sp}
             if hasattr(u, 'gpu_pair_ints_many'):
@@ -587,16 +863,22 @@ class UCCSDGPU:
                 M = M - self.fix[p]['Kx'][(y, x, a, a)]
             mats.append(M)
         _set_items(self.G, range(len(self.sop)), mats)
-        mats = u.gpu_ring_np(self.np_reg.keys) if hasattr(u, 'gpu_ring_np') else []
+        self.NP = None
+        if hasattr(u, 'gpu_ring_np') and self._np_mapped(u):
+            mats = []
+        else:
+            mats = u.gpu_ring_np(self.np_reg.keys) if hasattr(u, 'gpu_ring_np') else []
         for (p, K, Q, bp, c_, pk) in ([] if hasattr(u, 'gpu_ring_np') else self.np_reg.keys):
             Nd = cp.asarray(u._ring_np(p, K, Q, pk))
             ra = slice(0, u.nva(p)) if bp == 0 else slice(u.nva(p), u.nv(p))
             ca = slice(0, u.nva(pk)) if c_ == 0 else slice(u.nva(pk), u.nv(pk))
             mats.append(Nd[ra, ca])
-        self.LNP = Layout(np.array([m.shape[0] for m in mats], np.int64),
-                          np.array([m.shape[1] for m in mats], np.int64))
-        self.NP = Ragged(self.LNP)
-        _set_items(self.NP, range(len(mats)), mats)
+        if getattr(self, 'NP', None) is None:
+            self.LNP = Layout(np.array([m.shape[0] for m in mats], np.int64),
+                              np.array([m.shape[1] for m in mats], np.int64))
+            self.NP = Ragged(self.LNP)
+            _set_items(self.NP, range(len(mats)), mats)
+        mats = None
         ij = self.pl.ij
         zq = [ij[self.lmo[J_], self.lmo[K]] for (J_, K, b, c) in self.z_reg.keys]
         self.LZ = Layout(np.array([self.nvs[q, k[2]] for q, k in zip(zq, self.z_reg.keys)], np.int64),
@@ -988,9 +1270,91 @@ class UCCSDGPU:
                 Ew += e
         return E + ef, Ew
 
+    def _dev_report(self):
+        """the device stores held by the CC object at the first iteration
+        (largest first; mapped host stores apart)."""
+        def walk(x, seen, acc):
+            if id(x) in seen:
+                return
+            seen.add(id(x))
+            if isinstance(x, cp.ndarray):
+                mapped = isinstance(x.data.mem, cp.cuda.memory.UnownedMemory)
+                acc[1 if mapped else 0] += x.nbytes
+            elif isinstance(x, (list, tuple)):
+                for y in x:
+                    walk(y, seen, acc)
+            elif isinstance(x, dict):
+                for y in x.values():
+                    walk(y, seen, acc)
+            elif hasattr(x, '__dict__') and not isinstance(x, type) and \
+                    (type(x).__module__ or '').startswith('electrolites'):
+                for y in vars(x).values():
+                    walk(y, seen, acc)
+        rows, seen = [], {id(self), id(self.u)}
+        for k, v in vars(self).items():
+            acc = [0, 0]
+            walk(v, seen, acc)
+            if acc[0] or acc[1]:
+                rows.append((acc[0], acc[1], k))
+        rows.sort(reverse=True)
+        fr, tot = cp.cuda.runtime.memGetInfo()
+        pool = cp.get_default_memory_pool()
+        print(f'[mem] CC device: free {fr / 1e9:.1f} of {tot / 1e9:.1f} GB, pool used {pool.used_bytes() / 1e9:.1f} '
+              f'held {pool.total_bytes() / 1e9:.1f} GB; largest: '
+              + ', '.join(f'{k} {d / 1e9:.1f}' + (f' (+{m / 1e9:.1f} mapped)' if m else '')
+                          for d, m, k in rows[:12]), flush=True)
+        from electrolites.dlpno import mgpu
+        per = []
+        for d in mgpu.devices():
+            with cp.cuda.Device(d):
+                f_, t_ = cp.cuda.runtime.memGetInfo()
+                per.append(f'GPU {d} free {f_ / 1e9:.1f} pool used {pool.used_bytes() / 1e9:.1f} '
+                           f'held {pool.total_bytes() / 1e9:.1f}')
+        print('[mem] per device: ' + '; '.join(per), flush=True)
+
+    def _ovgen_report(self):
+        """per iteration work of the overlaps generated on the fly, from the
+        prepared chunks of every plan: chunks, union rows, W = S_UU X_U flops,
+        overlap bytes (each plan regenerates its own)."""
+        rows = []
+        for k, v in vars(self).items():
+            plans = v if isinstance(v, (list, tuple)) else [v]
+            n = nU2 = fl = by = 0
+            uniq = set()
+            for pl in plans:
+                chs = getattr(pl, 'chunks', None)
+                for ch in chs if isinstance(chs, list) else []:
+                    if not isinstance(ch, dict) or 'preps' not in ch:
+                        continue
+                    by += sum(L.nbytes() for L in ch['LS'])
+                    for P in [P for ps in ch['preps'] for P in ps]:
+                        if P.get('direct'):
+                            n += 1
+                            continue
+                        nv = sum(len(m) * c for m, (r, c) in zip(P['LXu'].members, P['LXu'].shapes))
+                        n += 1
+                        nU2 += P['nU']
+                        fl += 2. * P['LXu'].shapes[0][0] ** 2 * nv
+            if n:
+                rows.append((fl, k, n, nU2 / n, by))
+        rows.sort(reverse=True)
+        tot = sum(r[0] for r in rows)
+        print(f'[ovgen] per iteration: W GEMM {tot / 1e12:.0f} TF, overlaps '
+              f'{sum(r[4] for r in rows) / 1e9:.0f} GB; ' + ', '.join(
+                  f'{k} {fl / 1e12:.0f} TF ({n} chunks, union {u_:.0f}, {by / 1e9:.0f} GB)'
+                  for fl, k, n, u_, by in rows[:10]), flush=True)
+
     def kernel(self, verbose=True):
         u = self.u
         opt = u.opt
+        if getattr(u, 'verbose', 0) >= 2:
+            try:
+                self._dev_report()
+                self._ovgen_report()
+            except Exception as e:          # a report only
+                print('[mem] CC device report failed:', e, flush=True)
+            if __import__('os').environ.get('DLPNO_STOP_BEFORE_CC') == '1':          # profiling aid
+                raise SystemExit(0)
         T = Ragged(self.LT)
         if hasattr(u, 'T2b'):
             init = [cp.asarray(u.T2b[k]) for k in self.sop]
@@ -1000,28 +1364,106 @@ class UCCSDGPU:
                     for n, k in enumerate(self.sop)]
         _set_items(T, range(len(self.sop)), init)
         T1 = Ragged(self.LT1)
+        # DLPNO_CC_AMP=<file on scratch>: amplitudes saved after every
+        # iteration and read back when present (restarts across allocations;
+        # the DIIS history is saved next to it, ``<file>.diis``, and continued;
+        # DLPNO_CC_DIIS_RESUME=0 restarts it)
+        import os
+        amp = os.environ.get('DLPNO_CC_AMP')
+        fp = self._pno_fingerprint() if amp else None
+        z = None
+        if amp and os.path.exists(amp):
+            z = np.load(amp)
+            if 'fp' in z and (z['fp'].shape != fp.shape or not np.allclose(z['fp'], fp, rtol=1e-8, atol=1e-10)):
+                # the PNOs of a run that recomputed them may differ (signs,
+                # rotations: batch-dependent eigensolvers); amplitudes in another
+                # PNO basis made the resumed iterations stall
+                print(f'  CC amplitudes in {amp} belong to other PNOs: not used', flush=True)
+                z = None
+        if z is not None:
+            T1.set_flat(cp.asarray(z['t1']))
+            T.set_flat(cp.asarray(z['t2']))
+            print(f'  CC amplitudes read from {amp} (iteration {int(z["it"])})', flush=True)
         diis = _DeviceDIIS(opt['DIIS_MAX_VECS'])
+        if z is not None and 'tok' in z and os.environ.get('DLPNO_CC_DIIS_RESUME', '1') == '1':
+            if diis.load(amp + '.diis', float(z['tok']), int(T1.flat().size + T.flat().size)):
+                print(f'  DIIS history read ({len(diis.x)} vectors)', flush=True)
         e_prev = 0.
         ci = np.array([self.sidx[k] for k in self.canon], np.int64)
+        saver = _AmpSaver(fp)
+        try:
+            return self._iterate(T, T1, diis, amp, saver, e_prev, opt, verbose)
+        finally:
+            saver.join()
+
+    def _pno_fingerprint(self):
+        """(npair, 2) sign-sensitive checksums of every pair's PNO
+        coefficients per spin, saved with the amplitudes"""
+        u = self.u
+        vals = []
+        for p in range(self.npair):
+            for X in (u.Xa[p], u.Xb[p]):
+                X = cp.asarray(X)
+                r = cp.cos(.7 * cp.arange(X.shape[0]))
+                c = cp.arange(1., X.shape[1] + 1.)
+                vals.append(r @ X @ c)
+        return cp.asnumpy(cp.stack(vals)).reshape(self.npair, 2) if vals else np.zeros((0, 2))
+
+    def _iterate(self, T, T1, diis, amp, saver, e_prev, opt, verbose):
+        from electrolites.dlpno.devmem import Prof
+        sprof = Prof('ULCCSD step')
         for it in range(1, opt['MAXITER'] + 1):
             t0 = time.perf_counter()
+            sprof('residual')
             R1, R = self.residuals(T, T1)
-            r1 = float(R1.rms_per_item().max())
-            r2 = float(R.rms_per_item().max())
-            T1 = T1 - R1 / self.D1
-            T = T - R / self.D2
+            sprof('update')
+            rn = _rnorm(R1, R)
+            # the update makes several amplitude-sized temporaries: the pool's
+            # cached blocks (fragmented by the residual) back to the driver
+            # first (the full mimochrome quintet ran out of memory here)
+            cp.get_default_memory_pool().free_all_blocks()
+            if os.environ.get('DLPNO_DEBUG_R1'):
+                rr = R1.rms_per_item().get()
+                top = np.argsort(rr)[::-1][:4]
+                print('   r1 top:', [(int(I), self.so[I], bool(self.u.is_somo[self.so[I][0]]), f'{rr[I]:.2e}',
+                                     f'D1min {float(cp.min(cp.abs(_get(self.D1, I)))):.3f}') for I in top], flush=True)
+            s1, s2 = R1 / self.D1, R / self.D2
+            T1 = T1 - s1
+            T = T - s2
             T = self._symmetrize(T)
             n1 = T1.flat().size
-            x = diis.update(cp.concatenate([T1.flat(), T.flat()]), cp.concatenate([R1.flat(), R.flat()]))
+            err = (cp.concatenate([s1.flat(), s2.flat()]) if _diis_step(opt)
+                   else cp.concatenate([R1.flat(), R.flat()]))
+            del s1, s2
+            sprof('diis')
+            saver.join()                  # the previous save reads the history
+            x = diis.update(cp.concatenate([T1.flat(), T.flat()]), err)
+            del err
             T1.set_flat(x[:n1])
             T.set_flat(x[n1:])
+            sprof('energy')
             e, ew = self.energy(T, T1)
-            if getattr(self, '_prof', None) is not None and it % 10 == 0:
+            sprof('save')
+            if amp:
+                saver.start(amp, diis, cp.asnumpy(T1.flat()), cp.asnumpy(T.flat()), it)
+            sprof(None)
+            every = int(os.environ.get('DLPNO_PROF_EVERY', '10'))
+            if getattr(self, '_prof', None) is not None and (it <= 2 or it % every == 0):
                 self._prof.report()
+                sprof.report()
+                from electrolites.dlpno import ovgen
+                ovgen.stats_report()
+                # the device report walks every store (~200 s on the mimochrome
+                # quintet, 40% of an iteration): after the first iteration only
+                if it == 1:
+                    try:
+                        self._dev_report()
+                    except Exception as ex:          # a report only
+                        print('[mem] CC device report failed:', ex, flush=True)
             if verbose:
-                print(f'  GPU ULCCSD iter {it:3d} {e:.12f} {e - e_prev:.3e} {r1:.3e} {r2:.3e} '
+                print(f'  GPU ULCCSD iter {it:3d} {e:.12f} {e - e_prev:.3e} {rn[0]:.3e} {rn[1]:.3e} '
                       f'{time.perf_counter() - t0:.2f}s', flush=True)
-            if abs(e - e_prev) < opt['E_CONVERGENCE'] and max(r1, r2) < opt['R_CONVERGENCE']:
+            if _converged(e - e_prev, rn, opt):
                 break
             e_prev = e
         else:

@@ -19,6 +19,7 @@ form one batch.  TNOs, the metric, the three-index integrals in the TNO
 basis and the projected pair amplitudes are batched over the chunk.
 """
 import itertools
+import os
 
 import numpy as np
 import cupy as cp
@@ -31,6 +32,25 @@ from electrolites.dlpno.linalg import eigh_batched, orthonormal_domain
 
 _OCC = [((0, 1, 2), 1.), ((1, 0, 2), -1.), ((2, 1, 0), -1.)]
 _VIR = _OCC
+
+
+def _place_tables(sizes, devs):
+    """device of each (T) pair table (element counts): the largest first, each
+    on the device with the most free memory left (DLPNO_T_TABLES_HOME=1: all
+    on the current one)."""
+    home = cp.cuda.Device().id
+    if len(devs) == 1 or os.environ.get('DLPNO_T_TABLES_HOME') == '1':
+        return {k: home for k in sizes}
+    free = {}
+    for d in devs:
+        with cp.cuda.Device(d):
+            free[d] = cp.cuda.runtime.memGetInfo()[0] + cp.get_default_memory_pool().free_bytes()
+    place = {}
+    for k in sorted(sizes, key=lambda k: -sizes[k]):
+        d = max(devs, key=lambda x: free[x])
+        place[k] = d
+        free[d] -= 8. * sizes[k]
+    return place
 
 
 class UTriplesGPU:
@@ -81,40 +101,88 @@ class UTriplesGPU:
         npo = np.array([len(p) for p in self.pao[:npair]])
         npn = np.array([self.Xpno[p].shape[1] for p in range(npair)])
         VA, VB, PP, VN = (int(padded(x.max())) for x in (nva, nvb, npo, npn))
-        XA = np.zeros((npair, PP, VA))
-        XB = np.zeros((npair, PP + ns, VB))
-        XN = np.zeros((npair, PP, VN))
-        DN = np.zeros((npair, VN, VN))
+        # PNO coefficients as row blocks back to back (pointer offsets; the
+        # closed-shell layout) instead of padded to the largest PAO domain
+        # (mimochrome's quintet: 33418 pairs x 1800 rows x 160 columns, ~77 GB
+        # each); beta blocks are their PAO rows followed by the SOMO rows, a
+        # zero tail keeps the padded reads of the last block in bounds
+        offA = np.concatenate([[0], np.cumsum(npo * VA)]).astype(np.uint64)
+        offB = np.concatenate([[0], np.cumsum((npo + ns) * VB)]).astype(np.uint64)
+        offN = np.concatenate([[0], np.cumsum(npo * VN)]).astype(np.uint64)
+        sop = list(self.T2b)
+        VM = max(VA, VB)
+        # the large tables are spread over the devices and read in place (peer
+        # access) by the per-device (T0) workers instead of replicated
+        from electrolites.dlpno import mgpu
+        sizes = dict(XA=int(offA[-1]) + PP * VA, XB=int(offB[-1]) + (PP + ns) * VB,
+                     XN=int(offN[-1]) + PP * VN, TS=len(sop) * VM * VM, DN=npair * VN * VN)
+        place = _place_tables(sizes, mgpu.devices())
+
+        def zeros_on(name, shape):
+            with cp.cuda.Device(place[name]):
+                return cp.zeros(shape)
+        XA = zeros_on('XA', sizes['XA'])
+        XB = zeros_on('XB', sizes['XB'])
+        XN = zeros_on('XN', sizes['XN'])
         dom = np.zeros((npair, PP), np.int64)
         dmk = np.zeros((npair, PP))
+        # beta rows: the pair's PAO rows, then the SOMO rows (nbf + s), then
+        # masked padding (the row order of the compact beta blocks)
+        domB = np.zeros((npair, PP + ns), np.int64)
+        dmkB = np.zeros((npair, PP + ns))
+        # the pair densities depend on the amplitudes only: computed once and
+        # kept for the later (T0) passes (and shipped to worker processes)
+        dc = getattr(self, '_dn_cache', None)
+        fresh = dc is None or (not getattr(self, '_dn_frozen', False) and dc[0] is not self.T2b)
+        if fresh:
+            DN = np.zeros((npair, VN, VN))
+        else:
+            DN = dc[1]
+        nbf = self.orb.nbf
+        for tab, off, V, src, cols, extra in ((XA, offA, VA, self.Xa, nva, 0), (XB, offB, VB, self.Xb, nvb, ns),
+                                              (XN, offN, VN, self.Xpno, npn, 0)):
+            with cp.cuda.Device(tab.device.id):
+                for p in range(npair):
+                    x = src[p].get() if hasattr(src[p], 'get') else np.asarray(src[p])
+                    tab[int(off[p]):int(off[p + 1])].reshape(npo[p] + extra, V)[:, :cols[p]] = cp.asarray(x)
         for p in range(npair):
             n_ = npo[p]
-            XA[p, :n_, :nva[p]] = self.Xa[p]
-            XB[p, :n_, :nvb[p]] = self.Xb[p][:n_]
-            XB[p, PP:, :nvb[p]] = self.Xb[p][n_:]
-            XN[p, :n_, :npn[p]] = self.Xpno[p]
             dom[p, :n_] = self.pao[p]
             dmk[p, :n_] = 1.
-            if pl.pairs[p][0] <= pl.pairs[p][1]:
+            domB[p, :n_] = self.pao[p]
+            domB[p, n_:n_ + ns] = nbf + np.arange(ns)
+            dmkB[p, :n_ + ns] = 1.
+            if fresh and pl.pairs[p][0] <= pl.pairs[p][1]:
                 DN[p, :npn[p], :npn[p]] = self._pair_density_blocks(p)
-        for p in range(npair):
-            if pl.pairs[p][0] > pl.pairs[p][1]:
-                DN[p] = DN[pl.ji[p]]
-        sop = list(self.T2b)
+        if fresh:
+            for p in range(npair):
+                if pl.pairs[p][0] > pl.pairs[p][1]:
+                    DN[p] = DN[pl.ji[p]]
+            self._dn_cache = (self.T2b, DN)
         self._tsidx = {k: n for n, k in enumerate(sop)}
-        VM = max(VA, VB)
-        TS = np.zeros((len(sop), VM, VM))
-        for n, k in enumerate(sop):
-            M = self.T2b[k]
-            TS[n, :M.shape[0], :M.shape[1]] = M
+        TS = zeros_on('TS', (len(sop), VM, VM))
+        with cp.cuda.Device(TS.device.id):
+            for n, k in enumerate(sop):
+                M = self.T2b[k]
+                TS[n, :M.shape[0], :M.shape[1]] = cp.asarray(M.get() if hasattr(M, 'get') else M)
+        with cp.cuda.Device(place['DN']):
+            DNd = cp.asarray(DN)
         T1 = np.zeros((len(self.so), VM))
         for I, (x, s) in enumerate(self.so):
             dd = pl.ij[x, x]
             t = self.T1[I][self._vslice(dd, s)]
             T1[I, :len(t)] = t
-        self._pt = dict(VA=VA, VB=VB, PP=PP, VN=VN, XA=cp.asarray(XA), XB=cp.asarray(XB),
-                        XN=cp.asarray(XN), DN=cp.asarray(DN), dom=cp.asarray(dom),
-                        dmk=cp.asarray(dmk), TS=cp.asarray(TS), T1=cp.asarray(T1))
+        self._pt = dict(VA=VA, VB=VB, PP=PP, VN=VN, XA=mgpu.Shared(XA), XB=mgpu.Shared(XB),
+                        XN=mgpu.Shared(XN), DN=mgpu.Shared(DNd), dom=cp.asarray(dom),
+                        dmk=cp.asarray(dmk), TS=mgpu.Shared(TS), T1=cp.asarray(T1),
+                        offA=cp.asarray(offA[:-1]), offB=cp.asarray(offB[:-1]), offN=cp.asarray(offN[:-1]),
+                        domB=cp.asarray(domB), dmkB=cp.asarray(dmkB), nrow=(npo, npo + ns))
+        if getattr(self, 'verbose', 0) >= 2:
+            nb = sum(v.nbytes for v in self._pt.values() if isinstance(v, cp.ndarray))
+            print(f'[mem] (T) pair tables: {npair} pairs, {len(sop)} spin pairs, PAO pad {PP}, '
+                  f'PNOs {VA}/{VB}/{VN}: ' + ', '.join(f'{k} {8e-9 * v:.1f} GB on GPU {place[k]}'
+                                                        for k, v in sizes.items())
+                  + f', other {nb / 1e9:.1f} GB', flush=True)
         self.Fa_lp_d, self.Fb_lp_d = cp.asarray(self.Fa_lp), cp.asarray(self.Fb_lp)
 
     def _pair_density_blocks(self, p):
@@ -144,9 +212,18 @@ class UTriplesGPU:
             D *= .5
         return D
 
+    def _nvs_tab(self):
+        """(npair, 2) alpha / beta virtual counts of every pair (cached)."""
+        t = getattr(self, '_nvs_cache', None)
+        if t is None or len(t) != len(self.pl):
+            t = self._nvs_cache = np.array([[self.nva(p), self.nvb(p)] for p in range(len(self.pl))], np.int64)
+        return t
+
     def _proj(self, Z, s, bidx, pidx):
         """S(triplet b, pair p)^T for spin s: (n, VP_s, V_s) = X_p^T Z_b[rows of p]."""
         pt = self._pt
+        if os.environ.get('DLPNO_T_PROJ_BUCKET', '1') == '1':
+            return self._proj_buckets(Z, s, bidx, pidx)
         bidx = cp.asarray(bidx)
         pidx = cp.asarray(pidx)
         n = len(pidx)
@@ -156,16 +233,56 @@ class UTriplesGPU:
             # bounded temporaries: the gathered PAO rows are (couples, PP, VP + V)
             parts = [self._proj(Z, s, bidx[c0:c0 + step], pidx[c0:c0 + step]) for c0 in range(0, n, step)]
             return cp.concatenate(parts, axis=0)
-        dom, dmk = pt['dom'][pidx], pt['dmk'][pidx]
+        from electrolites.dlpno.gather import gather_rows, xT_z_by_pointer
         if s == 0:
-            Zg = Z[0][bidx[:, None], dom] * dmk[:, :, None]
-            return cp.matmul(pt['XA'][pidx].transpose(0, 2, 1), Zg)
-        nbf = self.orb.nbf
-        Zg = Z[1][bidx[:, None], dom] * dmk[:, :, None]
-        if self.ns:
-            Zs = Z[1][bidx, nbf:]                                     # (n, ns, V)
-            Zg = cp.concatenate([Zg, Zs], axis=1)
-        return cp.matmul(pt['XB'][pidx].transpose(0, 2, 1), Zg)
+            Zg = gather_rows(Z[0], bidx, pt['dom'][pidx], pt['dmk'][pidx])
+            return xT_z_by_pointer(pt['XA'].a, pidx, Zg, offs=pt['offA'], VP=pt['VA'])
+        # the SOMO rows of the beta virtuals follow each pair's PAO rows
+        Zg = gather_rows(Z[1], bidx, pt['domB'][pidx], pt['dmkB'][pidx])
+        return xT_z_by_pointer(pt['XB'].a, pidx, Zg, offs=pt['offB'], VP=pt['VB'])
+
+    def _proj_buckets(self, Z, s, bidx, pidx):
+        """_proj with the couples bucketed by their pair's own PAO rows and
+        PNO count (coarse levels): the padded form ran every
+        couple over the largest domain and PNO count of the system (mimochrome:
+        688 rows, 160 PNOs, vs a few hundred and ~20), and these projections
+        were the largest part of the (T0) time.  Columns beyond a pair's
+        bucket stay zero (the padded tables are zero there)."""
+        from electrolites.dlpno.gather import gather_rows, xT_z_by_pointer
+        pt = self._pt
+        ph = cp.asnumpy(pidx) if isinstance(pidx, cp.ndarray) else np.asarray(pidx, np.int64)
+        bd = cp.asarray(bidx)
+        n = len(ph)
+        V_ = Z[s].shape[2]
+        VPm = pt['VA'] if s == 0 else pt['VB']
+        out = cp.zeros((n, VPm, V_))
+        if n == 0:
+            return out
+        rows_t, mask_t = (pt['dom'], pt['dmk']) if s == 0 else (pt['domB'], pt['dmkB'])
+        tab, offs = (pt['XA'].a, pt['offA']) if s == 0 else (pt['XB'].a, pt['offB'])
+        cap = rows_t.shape[1]
+        # a few coarse levels: every bucket is ~15 launches, and the (T0)
+        # worker threads share one interpreter lock (rounding to 64 rows / 16
+        # PNOs gave ~100 buckets per call and made the mimochrome (T0) slower)
+        Pl = np.unique(np.minimum(-(-np.array([cap / 4., cap / 2., cap]) // 64) * 64, cap).astype(np.int64))
+        Vl = np.unique(np.minimum(np.array([32, 64, VPm]), VPm))
+        Pb = Pl[np.minimum(np.searchsorted(Pl, pt['nrow'][s][ph]), len(Pl) - 1)]
+        Vb = Vl[np.minimum(np.searchsorted(Vl, self._nvs_tab()[ph, s]), len(Vl) - 1)]
+        key = Pb * (VPm + 1) + Vb
+        o = np.argsort(key, kind='stable')
+        uk, st = np.unique(key[o], return_index=True)
+        for k, a, b in zip(uk, st, np.r_[st[1:], n]):
+            P_, VP_ = int(k // (VPm + 1)), int(k % (VPm + 1))
+            if VP_ == 0 or P_ == 0:
+                continue
+            q = o[a:b]
+            step = max(1, int((1 << 28) // (8 * P_ * (VP_ + V_))))
+            for c0 in range(0, len(q), step):
+                gq = cp.asarray(q[c0:c0 + step])
+                pq = cp.asarray(ph[q[c0:c0 + step]])
+                Zg = gather_rows(Z[s], bd[gq], rows_t[pq, :P_], mask_t[pq, :P_])
+                out[gq, :VP_] = xT_z_by_pointer(tab, pq, Zg, offs=offs, VP=VP_, ld=VPm)
+        return out
 
     # ------------------------------------------------------------------
     def tno_transform(self, t_cut):
@@ -187,19 +304,25 @@ class UTriplesGPU:
         gi, m = cp.asarray(idx), cp.asarray(msk)
         mm = m[:, :, None] * m[:, None, :]
         St = S_d[gi[:, :, None], gi[:, None, :]] * mm
+        prof = self._prof if getattr(self, '_prof', None) is not None else (lambda k: None)
+        prof('tno:ortho')
         X, keep = orthonormal_domain(St, npao, opt['S_CUT'], getattr(self, 'PAO_ORTHO', 'pivchol'))
+        prof('tno:dt')
         Z = cp.matmul(S_d[:, gi].transpose(1, 0, 2) * m[:, None, :], X)      # (b, nbf, Pv)
         Dt = cp.zeros((b, Pv, Pv))
         tr = trip[ch]
         for (a, c) in ((0, 1), (1, 2), (0, 2)):
             pp = cp.asarray(pl.ij[tr[:, a], tr[:, c]])
             Zg = Z[cp.arange(b)[:, None], pt['dom'][pp]] * pt['dmk'][pp][:, :, None]
-            sp = cp.matmul(pt['XN'][pp].transpose(0, 2, 1), Zg)              # (b, VN, Pv)
-            Dt += cp.matmul(sp.transpose(0, 2, 1), cp.matmul(pt['DN'][pp], sp))
+            from electrolites.dlpno.gather import xT_z_by_pointer
+            sp = xT_z_by_pointer(pt['XN'].a, pp, Zg, offs=pt['offN'], VP=pt['VN'])   # (b, VN, Pv)
+            Dt += cp.matmul(sp.transpose(0, 2, 1), cp.matmul(pt['DN'].a[pp], sp))
         del Z
         Dt /= 3.
         Dt -= cp.eye(Pv)[None] * (~keep)[:, :, None]
+        prof('tno:eig')
         occ, Vt = eigh_batched(Dt)
+        prof('tno:semi')
         occ, Vt = occ[:, ::-1], Vt[:, :, ::-1]
         nkeep = keep.sum(axis=1)
         cut = cp.asarray(self.tno_scale[ch] * t_cut)
@@ -207,6 +330,8 @@ class UTriplesGPU:
         nkeep, cnt = nkeep.get(), cnt.get()
         nfin = np.maximum(1, np.maximum(cnt, np.minimum(opt['MIN_TNOS'], nkeep)))
         Nt = int(nfin.max())
+        if os.environ.get('DLPNO_DBG_PADMAX'):
+            Nt = min(Pv, max(Nt, int(os.environ['DLPNO_DBG_PADMAX'])))
         cm = (cp.arange(Nt)[None, :] < cp.asarray(nfin)[:, None]).astype(cp.float64)
         Uq = cp.matmul(X, Vt[:, :, :Nt]) * cm[:, None, :]
         tr_ = lambda Y: Y.transpose(0, 2, 1)
@@ -264,7 +389,41 @@ class UTriplesGPU:
                 out.append(pat)
         return out
 
+    def t0_mp_devs(self):
+        """the devices of the process-per-GPU (T0) passes, None for threads."""
+        import os
+        from electrolites.dlpno import mgpu
+        devs = mgpu.devices()
+        mpdevs = os.environ.get('DLPNO_MP_DEVS')       # testing: e.g. "0,0" on one GPU
+        if mpdevs:
+            devs = [int(x) for x in mpdevs.split(',')]
+        dfi_ = getattr(self, 'dfi', None)
+        if any(getattr(getattr(dfi_, x, None), 'host', False) for x in ('qia', 'qij')):
+            return None                 # host (Q|i u) / (Q|i j) pinned in this process: threads
+        if getattr(getattr(self, 'dfi', None), 'qab_direct', False):
+            return None                 # direct (Q|uv): regions of this process, threads
+        if (len(devs) > 1 or os.environ.get('DLPNO_MP_FORCE')) and os.environ.get('DLPNO_MP', '1') == '1':
+            return devs
+        return None
+
+    def t0_pool_start(self):
+        """start the (T0) worker processes ahead of time (their interpreter
+        start and imports then overlap the CC iterations)."""
+        devs = self.t0_mp_devs()
+        if devs is not None:
+            from electrolites.dlpno import mgpu
+            mgpu.mp_pool(devs, warm=('electrolites.dlpno.utriples_gpu', 'electrolites.dlpno.uhf'))
+
     def lccsd_t0(self, save=False):
+        # the (Q|uv) device caches and pooled blocks of the previous pass go first
+        self.dfi.cache_clear()
+        self._pt = None                   # the previous pass's pair tables
+        import gc
+        gc.collect()
+        cp.get_default_memory_pool().free_all_blocks()
+        if getattr(self, 'verbose', 0) >= 2:
+            free, tot = cp.cuda.runtime.memGetInfo()
+            print(f'[mem] (T0) pass start: device used {(tot - free) / 1e9:.1f} GB', flush=True)
         self._upair_tables()
         ntrip = len(self.trip)
         self.e_ijk = np.zeros(ntrip)
@@ -286,26 +445,93 @@ class UTriplesGPU:
             Pv = int(Pv)
             per = 8 * (12 * Pv * Pv + 2 * nbf * Pv)
             step = max(1, int(self._chunk_bytes() // per))
-            if len(devs) > 1:
-                step = max(1, min(step, -(-len(sel) // (2 * len(devs)))))
+            nsp = int(os.environ.get('DLPNO_DBG_T0_SPLIT', len(devs)))
+            if nsp > 1:
+                step = max(1, min(step, -(-len(sel) // (2 * nsp))))
             items += [(Pv, sel[c0:c0 + step]) for c0 in range(0, len(sel), step)]
         items.sort(key=lambda it: -len(it[1]) * it[0] ** 2)
-        mgpu.run_queue(items, lambda w, it: w._ut0_item(*it, save=save), devs,
-                       setup=lambda d: mgpu.device_view(
-                           self, ('_pt', 'S_pao_d', 'Fa_pao_d', 'Fb_pao_d', 'Fa_lp_d', 'Fb_lp_d'),
-                           sub={'dfi': ('qia', 'qij', 'J2c')}))
+        mpdevs = self.t0_mp_devs()
+        if not save and mpdevs is not None:
+            devs = mpdevs
+            # one process per GPU: the triplet chunks are Python / launch bound
+            # and threads would share one interpreter lock
+            busy = {}
+
+            def collect(res):
+                ch_, e_, dv, dt = res
+                self.e_ijk[ch_] = e_
+                b = busy.setdefault(dv, [0, 0., 0])
+                b[0] += 1
+                b[1] += dt
+                b[2] += len(ch_)
+            ctx = _T0Ctx.from_driver(self)
+            # the workers build their own device tables: release ours (and the
+            # pooled blocks on every device) first
+            self._pt = None
+            self.dfi.cache_clear()
+            import gc
+            gc.collect()
+            used = []
+            for d_ in sorted(set(devs)):
+                with cp.cuda.Device(d_):
+                    cp.get_default_memory_pool().free_all_blocks()
+                    fr, tt = cp.cuda.runtime.memGetInfo()
+                    used.append(round((tt - fr) / 1e9, 1))
+            if getattr(self, 'verbose', 0) >= 2:
+                print('[mem] (T0) workers start; parent device use (GB):', used, flush=True)
+            import time
+            t_mp = time.perf_counter()
+            mgpu.run_queue_mp(items, ctx, '_mp_setup', '_mp_work', devs, collect)
+            if getattr(self, 'verbose', 0) >= 2:
+                print(f'[mp] (T0) {time.perf_counter() - t_mp:.1f} s; per device (chunks, busy s, triplets):',
+                      {k: (v[0], round(v[1], 1), v[2]) for k, v in sorted(busy.items())}, flush=True)
+            return float(self.e_ijk.sum())
+        twork = lambda w, it: w._ut0_item(*it, save=save)
+        tsetup = lambda d: mgpu.device_view(
+                                  self, ('_pt', 'S_pao_d', 'Fa_pao_d', 'Fb_pao_d', 'Fa_lp_d', 'Fb_lp_d'),
+                                  sub={'dfi': ('qia', 'qij', 'J2c', 'C_pao_d', 'mask_uv_d')})
+        if getattr(self.dfi, 'qab_direct', False):
+            order = self.dfi.spatial_order([np.unique(np.concatenate([self.t_riatoms[t] for t in it[1]]))
+                                            for it in items])
+            items = [items[k] for k in order]
+            needs = []
+            for _, ch in items:
+                nd = {}
+                for t in ch:
+                    for a in self.t_riatoms[t]:
+                        nd.setdefault(int(a), []).append(self.t_paos[t])
+                needs.append({a: np.concatenate(v) for a, v in nd.items()})
+            ctxs = self.dfi.run_regions(items, needs, twork, tsetup, devs, getattr(self, 'verbose', 0))
+            for c in ctxs:
+                if getattr(c, '_prof', None) is not None:
+                    c._prof.report()
+            return float(self.e_ijk.sum())
+        ctxs = mgpu.run_queue(items, lambda w, it: w._ut0_item(*it, save=save), devs,
+                              setup=lambda d: mgpu.device_view(
+                                  self, ('_pt', 'S_pao_d', 'Fa_pao_d', 'Fb_pao_d', 'Fa_lp_d', 'Fb_lp_d'),
+                                  sub={'dfi': ('qia', 'qij', 'J2c', 'C_pao_d', 'mask_uv_d')}))
+        for c in ctxs:
+            if getattr(c, '_prof', None) is not None:
+                c._prof.report()
         return float(self.e_ijk.sum())
 
     def _ut0_item(self, Pv, ch, save):
         nbf = self.orb.nbf
+        from electrolites.dlpno.devmem import Prof
+        self.__dict__.setdefault('_prof', Prof('U(T0)'))('tno')
         tn = self._tno_chunk(ch, Pv, self._t_cut_tno)
         Va, Vb = tn['Xa'].shape[2], tn['Xbp'].shape[2]
         A = int(-(-self._naux_t[ch].max() // 32) * 32)
         L = int(padded(max(1, self._nl_t[ch].max())))
         Vm = max(Va, Vb)
-        per = 8 * (2 * A * A + 14 * A * Vm + 18 * Vm ** 3
-                   + 8 * L * Vm * Vm + 2 * nbf * Vm + 4 * A * Pv
-                   + 4 * L * self._pt["PP"] * Vm)
+        VP = max(self._pt['VA'], self._pt['VB'])
+        # live for the whole sub-chunk: metric, fitted (Q|r a), (Q|r l), K3,
+        # projected TNO basis, the pair projections kept per chunk
+        common = (2 * A * A + 14 * A * Vm + 12 * Vm ** 3 + 2 * nbf * Vm + 4 * A * Pv
+                  + 6 * L * VP * Vm)
+        # the K3 phase (raw (Q|ab)) and the W phase (W, V, T, D and the
+        # pattern caches) do not overlap
+        per = 8 * (common + max(2 * A * Vm * Vm, 8 * Vm ** 3 + 8 * L * Vm * Vm))
         sub = max(1, int(self._chunk_bytes() // per))
         for s0 in range(0, len(ch), sub):
             sl = slice(s0, s0 + sub)
@@ -314,6 +540,9 @@ class UTriplesGPU:
 
     # ------------------------------------------------------------------
     def _ut0_chunk(self, ch, tn, save):
+        from electrolites.dlpno.devmem import Prof
+        prof = self.__dict__.setdefault('_prof', Prof('U(T0)'))
+        prof('setup')
         pl, dfi, ns = self.pl, self.dfi, self.ns
         ext = dfi.ext
         pt = self._pt
@@ -326,6 +555,9 @@ class UTriplesGPU:
         nlv = self._nl_t
         L = int(padded(max(1, nlv[ch].max())))
         A = int(-(-self._naux_t[ch].max() // 32) * 32)
+        if os.environ.get('DLPNO_DBG_PADMAX'):          # chunk-independent padding
+            L = int(padded(max(1, nlv.max())))
+            A = int(-(-self._naux_t.max() // 32) * 32)
         lidx = np.zeros((B, L), np.int64)
         lmk = np.zeros((B, L))
         aidx = np.zeros((B, A), np.int64)
@@ -372,17 +604,19 @@ class UTriplesGPU:
         # fitting step is needed.
         wq = [[cp.matmul(Linv.transpose(0, 2, 1), qv[r][t]) for t in (0, 1)] for r in range(3)]
         r_spins = [(0,) if np.all(self.is_somo[ijk[:, r]]) else (0, 1) for r in range(3)]
-        K3 = {(r, s_, t): cp.zeros((B, Vs[s_], Vs[s_], Vs[t]))
-              for r in range(3) for s_ in (0, 1) for t in r_spins[r]}
+        # raw (Q|e y) per spin over the triplet's aux functions, filled atom by
+        # atom, then every K3 block is one batched GEMM with K = A
+        qvv = [cp.zeros((B, A, Va, Va)), cp.zeros((B, A, Vb, Vb))]
+        prof('k3')
         atoms = sorted({int(a) for t in ch for a in self.t_riatoms[t]})
         for a in atoms:
-            qa_ = dfi.qab_get(a)
+            rows = np.array([s for s, t in enumerate(ch) if a in offs[s]], np.int64)
+            off = np.array([offs[s][a] for s in rows], np.int64)
+            qa_, pmap = dfi.qab_block(a, [pidx[rows][pm[rows] > 0]])
             if qa_ is None:
                 continue
             na = qa_.shape[0]
-            rows = np.array([s for s, t in enumerate(ch) if a in offs[s]], np.int64)
-            off = np.array([offs[s][a] for s in rows], np.int64)
-            pos = ext.pao_pos[a][pidx[rows]]
+            pos = pmap[pidx[rows]]
             pos = np.where(pm[rows] > 0, pos, 0)
             assert (pos >= 0).all(), 'triplet PAO outside the extended domain'
             gr, gpos = cp.asarray(rows), cp.asarray(pos)
@@ -391,18 +625,11 @@ class UTriplesGPU:
             for r0 in range(0, len(rows), step):
                 sl = slice(r0, r0 + step)
                 g_ = gr[sl]
-                nr = len(rows[sl])
                 blk = gather_blocks(qa_, gpos[sl], gpos[sl], mrow[sl], mrow[sl], ru=True)
                 oo = cp.asarray(off[sl])[:, None] + cp.arange(na)[None, :]
                 for s_, Xs in ((0, Xa), (1, Xbp)):
                     xr = Xs[g_]
-                    q_ = xtbx(blk, xr, xr)                                            # (nr, na, V, V)
-                    q_ = q_.reshape(nr, na, -1).transpose(0, 2, 1)                     # (nr, V*V, na)
-                    for (r, s2, t), K in K3.items():
-                        if s2 != s_:
-                            continue
-                        w = wq[r][t][g_[:, None], oo]                                  # (nr, na, Vt)
-                        K[g_] += cp.matmul(q_, w).reshape(nr, Vs[s_], Vs[s_], Vs[t])
+                    qvv[s_][g_[:, None], oo] = xtbx(blk, xr, xr)                    # (nr, na, V, V)
                 del blk
         if ns:
             # SOMO parts of the beta (Q|ab): (Q|u s), (Q|s t), dense in Q
@@ -414,12 +641,15 @@ class UTriplesGPU:
                 qss = dfi.qij[ga_[:, :, None, None], so_idx[None, None, :, None], so_idx[None, None, None, :]]
                 qss = qss * gam_[:, :, None, None]
                 m1 = cp.matmul(cp.matmul(tr(Xbp)[:, None], tr(qsu)), Xbs[:, None])
-                mq = m1 + tr(m1) + cp.matmul(cp.matmul(tr(Xbs)[:, None], qss), Xbs[:, None])
-                nq = mq.shape[1]
-                mq = mq.reshape(B, nq, -1).transpose(0, 2, 1)
-                for (r, s2, t), K in K3.items():
-                    if s2 == 1:
-                        K += cp.matmul(mq, wq[r][t][:, qs_]).reshape(B, Vb, Vb, Vs[t])
+                qvv[1][:, qs_] += m1 + tr(m1) + cp.matmul(cp.matmul(tr(Xbs)[:, None], qss), Xbs[:, None])
+        K3 = {}
+        for r in range(3):
+            for s_ in (0, 1):
+                qt = qvv[s_].reshape(B, A, -1).transpose(0, 2, 1)                          # (B, V*V, A)
+                for t in r_spins[r]:
+                    K3[(r, s_, t)] = cp.matmul(qt, wq[r][t]).reshape(B, Vs[s_], Vs[s_], Vs[t])
+        del qvv
+        prof('w')
         # ---- Fock (occupied position r -> triplet virtuals) and singles -----
         nbf = self.orb.nbf
         Zt = [cp.matmul(self.S_pao_d[:, gp].transpose(1, 0, 2) * gpm[:, None, :], Xa),
@@ -443,6 +673,24 @@ class UTriplesGPU:
             for pat in self._patterns(t):
                 pats.setdefault(pat, []).append(s)
         si = self.so_index
+        # projections onto pair PNO spaces, for the whole chunk: shared by all
+        # spin patterns of a triplet (a pattern selects its rows)
+        ccache = {}
+        Ball = np.arange(B)
+
+        def chunk_lproj(rA, sp_):
+            kp = ('P', rA, sp_)
+            if kp not in ccache:
+                pil_all = np.where(lmk > 0, pl.ij[ijk[:, rA][:, None], lidx], 0)
+                S = self._proj(Zt, sp_, np.repeat(Ball, L), pil_all.reshape(-1))
+                ccache[kp] = S.reshape((B, L) + S.shape[1:])
+            return ccache[kp]
+
+        def chunk_pproj(rB, rC, sp_):
+            kp = ('Q', rB, rC, sp_) if os.environ.get('DLPNO_DBG_QORD') else ('Q', min(rB, rC), max(rB, rC), sp_)
+            if kp not in ccache:
+                ccache[kp] = self._proj(Zt, sp_, Ball, pl.ij[ijk[:, rB], ijk[:, rC]])
+            return ccache[kp]
         for pat, sb_l in pats.items():
             sb = np.array(sb_l, np.int64)
             gsb = cp.asarray(sb)
@@ -458,6 +706,7 @@ class UTriplesGPU:
                 key = ('t', rB, rC, s1, s2)
                 if key in cache:
                     return cache[key]
+                prof('w:tproj')
                 sB, sC = pat[rB], pat[rC]
                 KB, KC = Oarr[:, rB], Oarr[:, rC]
                 if (s1, s2) == (sB, sC):
@@ -471,9 +720,13 @@ class UTriplesGPU:
                 signs = np.where(ok, sg, 0.)
                 items = np.where(ok, items, 0)
                 pp = pl.ij[lm3[:, rB], lm3[:, rC]]
-                S1 = self._proj(Zt, s1, gsb, pp)                       # (n, VP1, V1)
-                S2 = self._proj(Zt, s2, gsb, pp)
-                Tm = pt['TS'][cp.asarray(items)][:, :S1.shape[1], :S2.shape[1]]
+
+                def pproj(sp_):
+                    # (B, C) and (C, B) share their PNO space: one projection per spin
+                    return chunk_pproj(rB, rC, sp_)[gsb]
+                S1 = pproj(s1)                                          # (n, VP1, V1)
+                S2 = pproj(s2)
+                Tm = pt['TS'].a[cp.asarray(items)][:, :S1.shape[1], :S2.shape[1]]
                 v = cp.matmul(tr(S1), cp.matmul(Tm, S2)) * cp.asarray(signs)[:, None, None]
                 cache[key] = v
                 return v
@@ -482,6 +735,7 @@ class UTriplesGPU:
                 key = ('l', rA, sm, s1, s2)
                 if key in cache:
                     return cache[key]
+                prof('w:tal')
                 sA = pat[rA]
                 if (s1, s2) == (sA, sm):
                     rev, sg = False, 1.
@@ -502,12 +756,44 @@ class UTriplesGPU:
                     return None
                 signs = np.where(ok, sg, 0.)
                 items = np.where(ok, items, 0)
-                pil = np.where(ok, pl.ij[lm3[:, rA][:, None], lmo_l], 0)
+                pil = np.where(lmk[sb] > 0, pl.ij[lm3[:, rA][:, None], lmo_l], 0)
                 bb = np.repeat(sb, L)
-                S1 = self._proj(Zt, s1, bb, pil.reshape(-1))
-                S2 = self._proj(Zt, s2, bb, pil.reshape(-1))
-                Tm = pt['TS'][cp.asarray(items.reshape(-1))][:, :S1.shape[1], :S2.shape[1]]
-                v = cp.matmul(tr(S1), cp.matmul(Tm, S2)) * cp.asarray(signs.reshape(-1))[:, None, None]
+
+                def lproj(sp_):
+                    # projections onto the (A, l) pairs depend on A and the spin only
+                    S = chunk_lproj(rA, sp_)[gsb]
+                    return S.reshape((n * L,) + S.shape[2:])
+                S1 = lproj(s1)
+                S2 = lproj(s2)
+                prof('w:talmm')
+                # only the couples that exist, bucketed by their pair's PNO
+                # count (the pair tables are padded to the largest pair)
+                okf = ok.reshape(-1)
+                pf = pil.reshape(-1)
+                nvt = self._nvs_tab()
+                # bucket key: the two spins' PNO counts rounded up to a few
+                # coarse levels (16, 32, 64, all: each bucket is a few launches
+                # and the worker threads share the GIL; alpha and beta spaces
+                # differ by the SOMOs)
+                lv1 = np.unique(np.minimum([16, 32, 64, S1.shape[1]], S1.shape[1]))
+                lv2 = np.unique(np.minimum([16, 32, 64, S2.shape[1]], S2.shape[1]))
+                n1 = lv1[np.minimum(np.searchsorted(lv1, nvt[pf, s1]), len(lv1) - 1)]
+                n2 = lv2[np.minimum(np.searchsorted(lv2, nvt[pf, s2]), len(lv2) - 1)]
+                if os.environ.get('DLPNO_DBG_NOBUCKET'):
+                    n1 = np.full_like(n1, S1.shape[1])
+                    n2 = np.full_like(n2, S2.shape[1])
+                bkt = np.where(okf, n1 * (S2.shape[1] + 1) + n2, -1)
+                itf = items.reshape(-1)
+                sgf = signs.reshape(-1)
+                v = cp.zeros((n * L, S1.shape[2], S2.shape[2]))
+                for key_ in np.unique(bkt[bkt >= 0]):
+                    q = np.flatnonzero(bkt == key_)
+                    gq = cp.asarray(q)
+                    v1, v2 = int(n1[q[0]]), int(n2[q[0]])
+                    a1 = S1[gq, :v1]
+                    a2 = S2[gq, :v2]
+                    Tq = pt['TS'].a[cp.asarray(itf[q]), :v1, :v2]
+                    v[gq] = cp.matmul(tr(a1), cp.matmul(Tq, a2)) * cp.asarray(sgf[q])[:, None, None]
                 v = v.reshape(n, L, S1.shape[2], S2.shape[2])
                 cache[key] = v
                 return v
@@ -554,6 +840,7 @@ class UTriplesGPU:
                         t = tproj(oB, oC, sx, se)
                         if t is not None:
                             if se == sy and sA == sz:
+                                prof('w:k3c')
                                 Y = cp.matmul(t, k3(oA, sy, sA).reshape(n, Vs[se], ny * nz)).reshape(n, nx, ny, nz)
                                 X = Y if X is None else X + Y
                             if se == sz and sA == sy:
@@ -563,6 +850,7 @@ class UTriplesGPU:
                     if sx == sC:
                         tl = tal(oA, sB, sy, sz)
                         if tl is not None:
+                            prof('w:ovc')
                             Y = cp.matmul(tr(kov(oB, oC, sx) * glm[gsb][:, :, None]),
                                           tl.reshape(n, L, ny * nz)).reshape(n, nx, ny, nz)
                             X = -Y if X is None else X - Y
@@ -587,11 +875,13 @@ class UTriplesGPU:
                         if tbc is not None:
                             Y = fov[(oA, sx)][gsb][:, :, None, None] * tbc[:, None]
                             Xv = Y if Xv is None else Xv + Y
+                    prof('w:acc')
                     back = (0,) + tuple(int(a) + 1 for a in np.argsort(rho))
                     if X is not None:
                         Wt += (eo * ev_) * X.transpose(back)
                     if Xv is not None:
                         Vt += (eo * ev_) * Xv.transpose(back)
+            prof('w:energy')
             fs = cp.asarray(np.array([sum(fdiag[pat[r]][lm3[q, r]] for r in range(3)) for q in range(n)]))
             e = [tn['ea'][gsb], tn['eb'][gsb]]
             Dn = (fs[:, None, None, None] - e[pat[0]][:, :, None, None]
@@ -617,6 +907,7 @@ class UTriplesGPU:
                 na_, nb_ = int(tn['nfa'][s]), int(tn['nfb'][s])
                 self.tno[t] = dict(Xa=Xa[s, :, :na_], Xb=cp.concatenate([Xbp[s, :, :nb_], Xbs[s, :, :nb_]], axis=0),
                                    pidx=pidx[s][:self._npao_t[t]])
+        prof(None)
 
     # ------------------------------------------------------------------
     def lccsd_t_iterations(self):
@@ -895,3 +1186,120 @@ class UTriplesGPU:
         else:
             raise RuntimeError('(T) iterations did not converge')
         return E
+
+
+class _Orb:
+    def __init__(self, nbf):
+        self.nbf = nbf
+
+
+from electrolites.dlpno.dfints import BlockQ  # noqa: E402
+
+
+class _T0Ctx(UTriplesGPU):
+    """The (T0) inputs of a driver, host only and picklable, for the worker
+    processes of ``mgpu.run_queue_mp``."""
+
+    ATTRS = ('t_riatoms', 'Xa', 'Xb', 'Xpno', 'pao', 'T2b', 'T1', 'Fa_lp', 'Fb_lp', 'pl', 'ns', '_npao_t', '_trip_arr', 'trip', 't_ribfs', 'S_pao_d',
+             '_nl_t', '_naux_t', 't_paos', 't_lmos', '_t_cut_tno', 'somo_idx', 'is_somo', 'Fa_lmo',
+             'Fb_lmo', 'tno_scale', 'so_index', 'ribf_atom', 'opt', 'Fb_ss', 'Fb_ps', 'Fa_pao_d',
+             'Fb_pao_d', 'Fa_lp_d', 'Fb_lp_d', 'so', '_tsidx', 'MAX_CHUNK_BYTES', 'verbose')
+
+    @classmethod
+    def from_driver(cls, d):
+        import copy
+        from electrolites.dlpno import mgpu
+        import pickle
+        c = object.__new__(cls)
+        skip = {'mf', 'mol', 'auxmol', 'ucc', 'cc', 'dfi', 'orb', '_prof', 'T2', 'G_lmp2', 'st', 'tno',
+                '_ring_gens', '_xq_dev', '_chol', '_pt', '_dn_cache', 'Fa_lp_d', 'Fb_lp_d'}
+        def size(v):
+            if isinstance(v, (np.ndarray, cp.ndarray)):
+                return v.nbytes
+            if isinstance(v, dict):
+                return sum(size(x) for x in v.values())
+            if isinstance(v, (list, tuple)):
+                return sum(size(x) for x in v)
+            return 0
+        for a, v in d.__dict__.items():
+            if a in skip:
+                continue
+            # the tables (T0) needs, plus everything small (scalars, maps)
+            if a not in cls.ATTRS and size(v) > (16 << 20):
+                continue
+            v = mgpu.to_host(v)
+            try:
+                if not isinstance(v, np.ndarray):
+                    pickle.dumps(v, protocol=pickle.HIGHEST_PROTOCOL)
+            except Exception:
+                continue
+            setattr(c, a, v)
+        c.orb = _Orb(d.orb.nbf)
+        c.orb.S_pao = d.orb.S_pao
+        # the pair densities are shipped; the padded device tables are rebuilt
+        # by every worker (_mp_setup)
+        c._dn_cache = (None, d._dn_cache[1])
+        c._dn_frozen = True
+        c._nva = np.array([d.nva(p) for p in range(len(d.pl))], np.int64)
+        c._nvb = np.array([d.nvb(p) for p in range(len(d.pl))], np.int64)
+        f = copy.copy(d.dfi)
+        if not getattr(d.dfi, 'qab_direct', False):
+            f.mol = f.auxmol = None                 # (direct (Q|uv) evaluates integrals)
+        for a in ('C_pao_d', 'mask_uv_d'):
+            if getattr(d.dfi, a, None) is not None:
+                setattr(f, a, cp.asnumpy(getattr(d.dfi, a)))
+        f._ao_cache, f._ao_bytes = {}, {}
+        for a in ('qia', 'qij', 'J2c'):
+            x = getattr(d.dfi, a)
+            setattr(f, a, x.to_host() if isinstance(x, BlockQ) else cp.asnumpy(x))
+        f.qab = [None if q is None else (q if isinstance(q, np.ndarray) else cp.asnumpy(q)) for q in d.dfi.qab]
+        f._cache, f._cache_bytes, f._chol = {}, {}, {}
+        f.cache_stats = dict(hit=0, miss=0, bytes=0.)
+        c.dfi = f
+        c.e_ijk = np.zeros(len(d.trip))
+        return c
+
+    def nva(self, p):
+        return int(self._nva[p])
+
+    def nvb(self, p):
+        return int(self._nvb[p])
+
+    def log(self, *a):
+        pass
+
+    def _vslice(self, p, s):
+        na = self.nva(p)
+        return slice(0, na) if s == 0 else slice(na, na + self.nvb(p))
+
+    def _mp_setup(self):
+        from electrolites.dlpno import mgpu
+        self._upair_tables()
+        for a in ('S_pao_d', 'Fa_pao_d', 'Fb_pao_d'):
+            if hasattr(self, a):
+                setattr(self, a, mgpu.to_device(getattr(self, a)))
+        f = self.dfi
+        for a in ('C_pao_d', 'mask_uv_d'):
+            if getattr(f, a, None) is not None:
+                setattr(f, a, cp.asarray(getattr(f, a)))
+        for a in ('qia', 'qij', 'J2c'):
+            x = getattr(f, a)
+            setattr(f, a, x.to_device() if isinstance(x, BlockQ) else cp.asarray(x))
+        nab = sum(q.nbytes for q in f.qab if q is not None)
+        free = cp.cuda.runtime.memGetInfo()[0]
+        if nab < 0.25 * free:
+            f.qab = [None if q is None else cp.asarray(q) for q in f.qab]
+            f.qab_host = False
+        else:
+            from electrolites.dlpno.devmem import to_pinned
+            f.qab = [None if q is None else to_pinned(q) for q in f.qab]
+            f.qab_host = True
+
+    def _mp_work(self, it):
+        import time
+        t0 = time.perf_counter()
+        Pv, ch = it
+        self._ut0_item(Pv, ch, save=False)
+        e = self.e_ijk[ch].copy()
+        self.e_ijk[ch] = 0.
+        return ch, e, cp.cuda.Device().id, time.perf_counter() - t0

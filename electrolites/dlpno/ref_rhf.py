@@ -125,6 +125,11 @@ class RefDLPNO:
     # ------------------------------------------------------------------
     def _tick(self, key, t0):
         self.timings[key] = self.timings.get(key, 0.) + time.perf_counter() - t0
+        try:
+            from electrolites.dlpno.devmem import trim_host
+            trim_host()                    # phase temporaries back to the OS
+        except ImportError:
+            pass
         if getattr(self, 'verbose', 0) >= 2:
             _phase_log(key, self.timings[key])
         return time.perf_counter()
@@ -1038,7 +1043,7 @@ class RefDLPNO:
                           else float(np.sum(self.dip_e[~mask])))
         t = time.perf_counter()
         # crude prescreening
-        self.set_pairs(mask, self.domains(opt['T_CUT_MKN'] * 100, opt['T_CUT_DO'] * 2))
+        self.set_pairs(mask, self.domains(opt['T_CUT_MKN_PRE'], opt['T_CUT_DO'] * 2))
         e_crude = self.sc_mp2_pair_energies()
         keep = su.empty_mask_like(mask)
         self.de_lmp2_eliminated = 0.
@@ -1050,17 +1055,44 @@ class RefDLPNO:
         t = self._tick('crude_prescreen', t)
         # refined prescreening
         self.set_pairs(keep, self.domains(opt['T_CUT_MKN'], opt['T_CUT_DO']))
-        self.lmp2_pnos()
-        e_ij = self.lmp2_iterations()
+        semi = opt['LMP2_MODE'] == 'semicanonical'
+        if semi:
+            # ORCA: no LMP2 iterations; the CC PNOs come straight from the
+            # semicanonical amplitudes, pairs classified by those energies
+            e_ij = self.sc_pnos()
+        else:
+            self.lmp2_pnos()
+            e_ij = self.lmp2_iterations()
         pl = self.pl
         self.strong = np.array([abs(e_ij[p]) >= opt['T_CUT_PAIRS'] or i == j
                                 for p, (i, j) in enumerate(pl.pairs)])
         self.e['lmp2'] = (self.e_lmp2 + self.de_lmp2_eliminated + self.de_dipole
                           + self.de_pno_total)
+        if self.verbose >= 2:
+            print(f'[lmp2] E = {self.e["lmp2"]:.10f} (iterative {self.e_lmp2:.10f}, eliminated pairs '
+                  f'{self.de_lmp2_eliminated:.10f}, dipole {self.de_dipole:.10f}, PNO {self.de_pno_total:.10f})', flush=True)
         t = self._tick('lmp2', t)
-        self.recompute_pnos()
+        if not semi:
+            self.recompute_pnos()
         self.pno_integrals()
         t = self._tick('pno_ints', t)
+        import os
+        ck = os.environ.get('DLPNO_CKPT_PNO')
+        if ck:
+            # state after the PNO integrals (restart of the CC: resume_cc)
+            from electrolites.dlpno import checkpoint
+            checkpoint.save(self, ck)
+            self.log(f'  checkpoint written to {ck}')
+            t = self._tick('checkpoint', t)
+        return self._after_pno_ints(t)
+
+    def resume_cc(self):
+        """continue a run restored from a checkpoint written after the PNO
+        integrals (``checkpoint.load``)."""
+        return self._after_pno_ints(time.perf_counter())
+
+    def _after_pno_ints(self, t):
+        opt = self.opt
         self.lccsd_iterations()
         t = self._tick('lccsd', t)
         e_corr = (self.e_lccsd + self.de_weak + self.de_lmp2_eliminated
@@ -1071,8 +1103,11 @@ class RefDLPNO:
         if self.triples:
             self.triples_sparsity(True)
             self.tno_transform(opt['T_CUT_TNO_PRE'])
+            self.log(f'  (T0) prescreening over {len(self.trip)} triplets')
             self.lccsd_t0()
+            t = self._tick('t0_prescreen', t)
             self.triples_sparsity(False)
+            self.log(f'  (T0) over {len(self.trip)} triplets')
             self.tno_transform(opt['T_CUT_TNO'])
             e_t0 = self.lccsd_t0()
             e_t = e_t0 + self.de_t_screened

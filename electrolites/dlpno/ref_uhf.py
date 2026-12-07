@@ -35,6 +35,7 @@ Spin-orbital storage: every spin-orbital pair (I, J) keeps a dense
 zero.  That is wasteful but makes every term the canonical spin-orbital
 formula; the GPU code stores the blocks.
 """
+import os
 import time
 
 import numpy as np
@@ -1382,8 +1383,26 @@ class RefUDLPNO:
         self.strong = np.array([abs(e_ij[p]) >= opt['T_CUT_PAIRS'] or i == j
                                 for p, (i, j) in enumerate(pl.pairs)])
         self.e['lmp2'] = self.e_lmp2 + self.de_lmp2_eliminated + self.de_dipole + self.de_pno_total
+        if self.verbose >= 2:
+            print(f'[lmp2] E = {self.e["lmp2"]:.10f} (iterative {self.e_lmp2:.10f}, eliminated pairs '
+                  f'{self.de_lmp2_eliminated:.10f}, dipole {self.de_dipole:.10f}, PNO {self.de_pno_total:.10f})', flush=True)
         self.recompute_pnos()
         t = self._tick('recompute_pnos', t)
+        ck = os.environ.get('DLPNO_CKPT_PNO')
+        if ck:
+            # state after the CC PNOs (restart of the CC: resume_cc)
+            from electrolites.dlpno import checkpoint
+            checkpoint.save(self, ck)
+            t = self._tick('checkpoint', t)
+        return self._after_pnos(t)
+
+    def resume_cc(self):
+        """continue a run restored from a checkpoint written after the CC
+        PNOs (``checkpoint.load``)."""
+        return self._after_pnos(time.perf_counter())
+
+    def _after_pnos(self, t):
+        opt = self.opt
         self.lccsd_iterations()
         t = self._tick('lccsd', t)
         e_corr = (self.e_lccsd + self.de_weak + self.de_lmp2_eliminated
@@ -1394,8 +1413,11 @@ class RefUDLPNO:
         if self.triples:
             self.triples_sparsity(True)
             self.tno_transform(opt['T_CUT_TNO_PRE'])
+            self.log(f'  (T0) prescreening over {len(self.trip)} triplets')
             self.lccsd_t0()
+            t = self._tick('t0_prescreen', t)
             self.triples_sparsity(False)
+            self.log(f'  (T0) over {len(self.trip)} triplets')
             self.tno_transform(opt['T_CUT_TNO'])
             e_t0 = self.lccsd_t0()
             e_t = e_t0 + self.de_t_screened

@@ -12,8 +12,11 @@ The association order of a chain (left-to-right or right-to-left) is chosen
 once per plan from the mean term shapes, which matters for chains that end
 in a vector (S T S^T t).
 """
+import os
+
 import numpy as np
 import cupy as cp
+import cupyx
 
 from electrolites.dlpno.ragged import padded
 
@@ -123,10 +126,31 @@ def _shapes(lay):
     return sh
 
 
+#: a plan's index tables stay on the host (uploaded chunk by chunk when it
+#: runs) once building it on the device would leave less than this fraction
+#: of the device free (compact proteins: 10^8 open-shell CC terms)
+HOST_HEADROOM = float(os.environ.get('DLPNO_PLAN_HEADROOM', '0.5'))
+
+
+def _host_plan(nbytes):
+    env = os.environ.get('DLPNO_PLAN_HOST', 'auto')
+    if env in ('0', '1'):                               # testing
+        return env == '1'
+    # whatever its size: the open-shell CC builds 10^5 small chunk plans
+    free = cp.cuda.runtime.memGetInfo()[0] + cp.get_default_memory_pool().free_bytes()
+    return free - nbytes < HOST_HEADROOM * cp.cuda.Device().mem_info[1]
+
+
+def _pinned(a):
+    out = cupyx.empty_pinned(a.shape, a.dtype)
+    out[...] = a
+    return out
+
+
 class _Op:
     """Static description of one chain operand over the term list."""
 
-    def __init__(self, o):
+    def __init__(self, o, host=False):
         lay = o.layout
         idx = o.idx
         self.trans = bool(o.trans)
@@ -143,8 +167,23 @@ class _Op:
         self.m = cols if self.trans else rows   # effective shape
         self.n = rows if self.trans else cols
         self.ngroups = lay.ngroups
-        self.goff = cp.asarray(off)
-        self.gg = cp.asarray(self.group)
+        if host:
+            self.off, self.group = _pinned(off), _pinned(self.group.astype(np.int32))
+            self.goff = self.gg = None
+        else:
+            self.goff = cp.asarray(off)
+            self.gg = cp.asarray(self.group)
+
+    def trim(self):
+        """drop what only a plan's construction needs (host memory of
+        10^8-term plans): the shapes, and the host tables of a device plan"""
+        self.m = self.n = self.ld = None
+        if self.gg is not None:
+            self.group = self.off = None
+
+    def ptrs(self, rag, sl):
+        """element pointers of terms sl of a host-resident operand"""
+        return _base(rag)[cp.asarray(self.group[sl])] + cp.asarray(self.off[sl]) * 8
 
 
 _BASE = {}
@@ -170,7 +209,7 @@ def _base(rag):
         return b
     b = _BASE.get(key)
     if b is None:
-        if len(_BASE) > 4096:
+        if len(_BASE) > int(os.environ.get('DLPNO_BASE_MAX', '4096')):
             _BASE.clear()
         with cp.cuda.using_allocator(_BASE_POOL.malloc):
             b = cp.asarray(np.array(key, np.int64))
@@ -179,19 +218,31 @@ def _base(rag):
 
 
 def _ptrs(rag, op):
-    """device array of element pointers for an operand."""
-    return _base(rag)[op.gg] + op.goff * 8
+    """device array of element pointers for an operand (cached per buffer
+    addresses: persistent buffers cost nothing after the first call)."""
+    key = tuple(d.data.ptr for d in rag.data)
+    c = op.__dict__.setdefault('_pc', {})
+    p = c.get(key)
+    if p is None:
+        if len(c) >= 2:
+            c.clear()
+        p = c[key] = _base(rag)[op.gg] + op.goff * 8
+    return p
 
 
 class VChainPlan:
     #: largest total of chain intermediates per launch (doubles)
     MAX_TMP = 1 << 27
 
-    def __init__(self, out_layout, out_idx, operands, out_row=None, order=None):
+    def __init__(self, out_layout, out_idx, operands, out_row=None, order=None, host=None):
         self.out_layout = out_layout
         out_idx = np.asarray(out_idx, np.int64)
         self.nterms = nt = len(out_idx)
-        self.ops = [_Op(o) for o in operands]
+        k = len(operands)
+        if host is None:
+            host = _host_plan(nt * (16. * k + 16 + 32 * max(k - 1, 0)))
+        self.host = bool(host) and nt > 0
+        self.ops = [_Op(o, self.host) for o in operands]
         if nt == 0:
             return
         for a, b in zip(self.ops[:-1], self.ops[1:]):
@@ -204,7 +255,7 @@ class VChainPlan:
         off = lay.slot[out_idx] * pr * pc
         if out_row is not None:
             off = off + np.asarray(out_row, np.int64) * pc
-        self.out = (cp.asarray(g), cp.asarray(off), pc)
+        self.out = (_pinned(g.astype(np.int32)), _pinned(off), pc) if self.host else (cp.asarray(g), cp.asarray(off), pc)
         self.out_row = out_row is not None
         m_out, n_out = self.ops[0].m, self.ops[-1].n
         if self.out_row:
@@ -238,18 +289,26 @@ class VChainPlan:
         sizes = [st[1] * st[2] for st in self.steps[:-1]]
         # terms run in chunks whose intermediates fit MAX_TMP doubles
         per = np.sum(sizes, axis=0) if sizes else np.zeros(nt, np.int64)
+        # (greedy: a chunk ends before the term that takes its total over
+        # MAX_TMP; searchsorted on the running total, not a loop over 10^8 terms)
+        cap = (1 << 22) if self.host else nt + 1     # host tables: bounded uploads
+        csum = np.cumsum(np.asarray(per, np.int64))
         bounds = [0]
-        acc = 0
-        for t_, v in enumerate(per):
-            if acc + v > self.MAX_TMP and t_ > bounds[-1]:
-                bounds.append(t_)
-                acc = 0
-            acc += int(v)
+        while True:
+            t0_ = bounds[-1]
+            base = int(csum[t0_ - 1]) if t0_ else 0
+            t_ = int(np.searchsorted(csum, base + self.MAX_TMP, side='right'))
+            t_ = min(max(t_, t0_ + 1), t0_ + cap)
+            if t_ >= nt:
+                break
+            bounds.append(t_)
         bounds.append(nt)
         self.chunks = []
         for t0, t1 in zip(bounds[:-1], bounds[1:]):
-            offs = [cp.asarray(np.concatenate([[0], np.cumsum(sz[t0:t1])[:-1]]).astype(np.int64) * 8)
+            offs = [np.concatenate([[0], np.cumsum(sz[t0:t1])[:-1]]).astype(np.int64) * 8
                     for sz in sizes]
+            if not self.host:
+                offs = [cp.asarray(o_) for o_ in offs]
             self.chunks.append((t0, t1, offs, [int(sz[t0:t1].sum()) for sz in sizes]))
         self.dims = []
         self.tiles = []
@@ -266,19 +325,28 @@ class VChainPlan:
                 ldc = np.ones_like(nn) if np.all(nn == 1) else pc
             d = np.stack([nm, nn, kk, np.broadcast_to(lda, nm.shape),
                           np.broadcast_to(ldb, nm.shape), np.broadcast_to(ldc, nm.shape)], 1)
-            self.dims.append(cp.asarray(d.astype(np.int32)))
+            d = d.astype(np.int32)
+            self.dims.append(_pinned(d) if self.host else cp.asarray(d))
             tn = int(((nn + 31) // 32).max())
             tm = int(((nm + 31) // 32).max())
             self.tiles.append((tm, tn))
         if self.out_row and np.all(self.steps[-1][2] == 1):
             # product is a column (m x 1); write it as a row: stride 1 along m
-            d = self.dims[-1].get()
-            d[:, 5] = 1
-            self.dims[-1] = cp.asarray(d)
+            if self.host:
+                self.dims[-1][:, 5] = 1
+            else:
+                d = self.dims[-1].get()
+                d[:, 5] = 1
+                self.dims[-1] = cp.asarray(d)
+        self.steps = [(st[0], None, None, None) for st in self.steps]
+        for o in self.ops:
+            o.trim()
 
     def run(self, out, rags, w=None, alpha=1.):
         if self.nterms == 0:
             return out
+        if self.host:
+            return self._run_host(out, rags, w, alpha)
         kern = _kern('vgemm')
         nt = self.nterms
         ptrs = [_ptrs(r, o) for r, o in zip(rags, self.ops)]
@@ -319,6 +387,40 @@ class VChainPlan:
                 tm, tn = self.tiles[q]
                 kern((t1 - t0, tm * tn), (16, 16),
                      (A, B, C, self.dims[q][sl], (al if q == last else ones)[sl], np.int32(tn),
+                      np.int32(ta), np.int32(tb), np.int32(1 if q == last else 0)))
+        return out
+
+
+    def _run_host(self, out, rags, w, alpha):
+        """run() with the index tables on the host: each chunk's slice
+        uploaded (and its pointers formed) right before its launches."""
+        kern = _kern('vgemm')
+        og, ooff, _ = self.out
+        bo = _base(out)
+        k = len(self.ops)
+        last = len(self.steps) - 1
+        for t0, t1, offs, tots in self.chunks:
+            sl = slice(t0, t1)
+            n_ = t1 - t0
+            ptrs = [o.ptrs(r, sl) for r, o in zip(rags, self.ops)]
+            optr = bo[cp.asarray(og[sl])] + cp.asarray(ooff[sl]) * 8
+            al = cp.full(n_, float(alpha)) if w is None else (w[sl] * alpha).astype(cp.float64)
+            ones = cp.ones(n_)
+            tmps = [cp.empty(max(t, 1)) for t in tots]
+            tptr = [tmps[q].data.ptr + cp.asarray(offs[q]) for q in range(len(tmps))]
+            for q, (s, nm, nn, kk) in enumerate(self.steps):
+                if self.order == 'l2r':
+                    A = ptrs[0] if q == 0 else tptr[q - 1]
+                    ta = self.ops[0].trans if q == 0 else False
+                    B, tb = ptrs[s], self.ops[s].trans
+                else:
+                    A, ta = ptrs[s], self.ops[s].trans
+                    B = ptrs[k - 1] if q == 0 else tptr[q - 1]
+                    tb = self.ops[k - 1].trans if q == 0 else False
+                C = optr if q == last else tptr[q]
+                tm, tn = self.tiles[q]
+                kern((n_, tm * tn), (16, 16),
+                     (A, B, C, cp.asarray(self.dims[q][sl]), (al if q == last else ones), np.int32(tn),
                       np.int32(ta), np.int32(tb), np.int32(1 if q == last else 0)))
         return out
 

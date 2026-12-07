@@ -39,9 +39,47 @@ def overlaps_chunked(S_pao_d, pao, Xp, cp_, cq_, LS, Xs=None, max_bytes=1 << 29)
         h = lambda a: a.get() if hasattr(a, 'get') else np.asarray(a)
         X = [np.vstack([h(a), h(b)]) for a, b in zip(Xp, Xs)]
         ne = Xs[0].shape[0]
-    gen = OverlapGen(S_pao_d, pao, X, ne=ne, max_bytes=max_bytes)
-    for P in gen.prepare(cp_, cq_, out_layout=LS, out_idx=np.arange(len(cp_))):
-        gen.run(P, S)
+    from electrolites.dlpno import mgpu
+    devs = mgpu.devices()
+    home = cp.cuda.Device().id
+    if len(devs) == 1 or len(cp_) < 10000:
+        gen = OverlapGen(S_pao_d, pao, X, ne=ne, max_bytes=max_bytes)
+        for P in gen.prepare(cp_, cq_, out_layout=LS, out_idx=np.arange(len(cp_))):
+            gen.run(P, S)
+        return S
+    # several GPUs: every device generates a share of the couples, then the
+    # home device gathers them into the result by pointer (peer reads)
+    from electrolites.dlpno.gather import gather2d
+    nv = np.array([x.shape[1] for x in X], np.int64)
+    devs = [d for d in devs if d != home]          # the home device only receives
+    parts = np.array_split(np.arange(len(cp_)), len(devs))
+    ptr = np.zeros(len(cp_), np.int64)
+    ld = np.zeros(len(cp_), np.int32)
+    keep = []
+
+    def build(d):
+        idx = parts[devs.index(d)]
+        if not len(idx):
+            return
+        gen = OverlapGen(cp.asarray(S_pao_d), pao, X, ne=ne, max_bytes=max_bytes)
+        lay = Layout(nv[cp_[idx]], nv[cq_[idx]])
+        R = Ragged(lay)
+        for P in gen.prepare(cp_[idx], cq_[idx], out_layout=lay, out_idx=np.arange(len(idx))):
+            gen.run(P, R)
+        shp = np.array(lay.shapes, np.int64).reshape(-1, 2)
+        base = np.array([x.data.ptr for x in R.data], np.int64)
+        ptr[idx] = base[lay.group] + 8 * lay.slot * shp[lay.group, 0] * shp[lay.group, 1]
+        ld[idx] = shp[lay.group, 1]
+        keep.append(R)
+    mgpu.run_per_device(build, devs)
+    with cp.cuda.Device(home):
+        for g, m in enumerate(LS.members):
+            if len(m):
+                pr, pc = LS.shapes[g]
+                gather2d(cp.asarray(ptr[m]), cp.asarray(ld[m]), cp.asarray(LS.rows[m].astype(np.int32)),
+                         cp.asarray(LS.cols[m].astype(np.int32)), pr, pc, out=S.data[g])
+        cp.cuda.Device(home).synchronize()
+    del keep
     return S
 
 
@@ -256,9 +294,29 @@ class LMP2GPU:
     def _run_chunks(self, chunks, work):
         """work(view, chunk) for every pair chunk, over the visible GPUs."""
         from electrolites.dlpno import mgpu
+        setup = lambda d: mgpu.device_view(
+            self, ('S_pao_d', 'F_pao_d'), sub={'dfi': ('qia', 'qij', 'J2c', 'C_pao_d', 'C_lmo_d', 'mask_uv_d')})
+        dfi = self.dfi
+        if getattr(dfi, 'qia_direct', False):
+            # (Q|iu) evaluated per region of neighbouring chunks
+            pl = self.pl
+            order = dfi.spatial_order([np.unique(np.concatenate([self.riatoms[p] for p in c])) for c in chunks])
+            chunks = [chunks[k] for k in order]
+            lneeds = []
+            for c in chunks:
+                nd = {}
+                for p in c:
+                    lm = np.asarray(pl.pairs[p], np.int64)
+                    for a in self.riatoms[p]:
+                        x = nd.setdefault(int(a), ([], []))
+                        x[0].append(lm)
+                        x[1].append(self.pao[p])
+                lneeds.append({a: (np.concatenate(l_), np.concatenate(u)) for a, (l_, u) in nd.items()})
+            dfi.run_regions(chunks, [{}] * len(chunks), work, setup, mgpu.devices(),
+                            getattr(self, 'verbose', 0), item_lneeds=lneeds)
+            return
         chunks = sorted(chunks, key=lambda c: -len(c))
-        mgpu.run_queue(chunks, work, setup=lambda d: mgpu.device_view(
-            self, ('S_pao_d', 'F_pao_d'), sub={'dfi': ('qia', 'qij', 'J2c')}))
+        mgpu.run_queue(chunks, work, setup=setup)
 
     def _prep_dev(self):
         if getattr(self, 'F_pao_d', None) is None:
@@ -282,6 +340,38 @@ class LMP2GPU:
                 self._store_pair(p, X, ep, K, T)
         self._run_chunks(self._pair_chunks(self._canon_pairs()), work)
         self.de_pno_total = self.de_pno.sum()
+
+    def sc_pnos(self):
+        """ORCA-style (LMP2_MODE='semicanonical'): semicanonical amplitudes
+        in the full PAO domains, PNOs truncated at the CC thresholds right
+        away (no LMP2 iterations, no recomputed PNOs).  Returns the
+        semicanonical pair energies (full domains); the PNO truncation error
+        of each pair goes to de_pno."""
+        self._prep_dev()
+        opt, pl = self.opt, self.pl
+        npair = len(pl)
+        self.X = [None] * npair
+        self.e_pno = [None] * npair
+        self.K = [None] * npair
+        self.T = [None] * npair
+        self.de_pno = np.zeros(npair)
+        e_sc = np.zeros(npair)
+        self._lag = False
+        pno = (opt['T_CUT_PNO'], opt['T_CUT_TRACE'], opt['T_CUT_ENERGY'])
+
+        def work(w, ch):
+            e_h, res = w._sc_chunk(ch, pno)
+            e_sc[ch] = e_h
+            e_sc[pl.ji[ch]] = e_h
+            for p, X, ep, K, T, de in res:
+                self.de_pno[p] = de
+                self.de_pno[pl.ji[p]] = de
+                self._store_pair(p, X, ep, K, T)
+        self._run_chunks(self._pair_chunks(self._canon_pairs()), work)
+        self.de_pno_total = self.de_pno.sum()
+        self.e_lmp2 = float(e_sc.sum() - self.de_pno_total)
+        self.de_weak = 0.
+        return e_sc
 
     # ------------------------------------------------------------------
     def lmp2_iterations(self):
@@ -327,10 +417,13 @@ class LMP2GPU:
             if not len(sel_d):
                 continue
             with cp.cuda.Device(d):
-                gen = OverlapGen(cp.asarray(self.S_pao_d), self.pao, self.X)
                 cp_d, cq_d = cps[sel_d], cqs[sel_d]
                 need = float(np.sum(8. * nv[cp_d] * nv[cq_d]))
                 free = cp.cuda.runtime.memGetInfo()[0] + cp.get_default_memory_pool().free_bytes()
+                # large systems: few large chunks (every chunk builds a plan and
+                # regenerates its overlaps per iteration)
+                mb = int(min(4 << 30, max(1 << 29, 0.1 * free)))
+                gen = OverlapGen(cp.asarray(self.S_pao_d), self.pao, self.X, max_bytes=mb)
                 onfly = (need > 0.5 * free) if mode == 'auto' else mode == '1'
                 if onfly:
                     ch = gen.prepare(cp_d, cq_d)
@@ -353,7 +446,7 @@ class LMP2GPU:
         def coupling(R, T):
             if cdevs in ([home], []):
                 for P in chunks:
-                    Sc = P['S'] if 'S' in P else P['gen'].run(P)
+                    Sc = P['S'] if 'S' in P else P['gen'].run_tmp(P)
                     P['res'].run(R, [Sc, T, Sc], w=P['w'])
                 return
             outs = {}
@@ -365,7 +458,7 @@ class LMP2GPU:
                     R_, T_ = Ragged(R.layout), Ragged(T.layout, mgpu.replicate(T.data))
                 for P in chunks:
                     if P['dev'] == d:
-                        Sc = P['S'] if 'S' in P else P['gen'].run(P)
+                        Sc = P['S'] if 'S' in P else P['gen'].run_tmp(P)
                         P['res'].run(R_, [Sc, T_, Sc], w=P['w'])
                 outs[d] = R_
             mgpu.run_per_device(work, cdevs)
