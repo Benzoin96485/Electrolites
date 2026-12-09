@@ -1,0 +1,245 @@
+# Electrolites development roadmap
+
+The next release should turn existing GPU solvers into complete, usable methods. Start with population and state analysis, standalone DLPNO-MP2, and basic magnetic properties. Then develop open-shell correlation and analytic derivatives, multistate spin–orbit coupling, and local energy decomposition. These capabilities provide the densities, response equations, and state and fragment definitions needed for the later work.
+
+The roadmap covers all 95 rows of the [ORCA 7 gap analysis](https://github.com/Benzoin96485/Electrolites/blob/30b9ceec7cb1f0dab401610fd24f2858c8236af6/docs/ORCA7_COMPARISON_ORCA_ONLY.md). The analysis used Electrolites at `0f13575` with GPU4PySCF 1.8.1. Commit `30b9cee` added the two comparison documents without changing the implementation baseline. The roadmap records proposed work and acceptance criteria. The [companion comparison](https://github.com/Benzoin96485/Electrolites/blob/30b9ceec7cb1f0dab401610fd24f2858c8236af6/docs/ORCA7_COMPARISON_ELECTROLITES_ONLY.md) records existing capabilities.
+
+## Implementation evidence
+
+| Existing implementation or measurement | Development implication |
+|---|---|
+| The DLPNO drivers already have an LMP2 stage, including an RHF gradient level and an LMP2 stage in the high-spin ROHF/QRO driver. | Expose a standalone method and verify that its normal entry point skips CCSD and triples. |
+| Canonical CCSD has Λ and density matrices. The current 2-RDM stores a dense four-index array and a virtual-space intermediate. | Build blocked derivative contractions, orbital response, and energy-weighted densities before scaling canonical CC gradients. |
+| The ISC code already builds SOMF operators and spin-projection-resolved matrix elements. Its public interface couples roots from two multiplicities. | Reuse the operator and matrix elements to build a general state-interaction Hamiltonian and transform properties into the mixed-state basis. |
+| GPU ADC(2) explicitly disables transition properties. The double-hybrid gradient path currently limits the XC and exchange forms it accepts. | Validate transition amplitudes and normalization before enabling ADC properties. Add the missing double-hybrid response and derivative terms before extending the functional catalogue. |
+| Existing MRPT2 avoids materializing the full 4-RDM. It still has determinant-space intermediates and a resident class-G amplitude bottleneck. | Design the larger active-space solver and the corresponding PT2 contractions together. Profile both exact-CI and large-external-space limits. |
+| An unscreened GPU seminumerical exchange prototype was 33–240 times slower than the exact GPU K build on the cases tested. | Revisit COSX when a screened design has a measurable end-to-end case. Compare against the current best GPU exact-exchange path. |
+
+Implementation references: [DLPNO guide](README_dlpno.md), [DLPNO gradient validation](DLPNO_MULTIGPU_VALIDATED.md), [MRPT2 plan, §§8.8–8.9](MRPT2_PLAN.md), [PySCF feature targets, §14.3](FEATURE_TARGETS_PYSCF_2.13.md), [CCSD densities](../electrolites/ccsd_rdm_gpu.py), [ADC](../electrolites/adc_gpu.py), and [SOMF](../electrolites/isc/soc.py).
+
+## Priorities and milestones
+
+Prioritize capabilities that reuse existing kernels, unlock several methods, address established workloads in transition-metal chemistry and local correlation, and have an independent numerical reference. Record the Hamiltonian, reference, approximation, and backend explicitly. Distinguish external interfaces, CPU-backed methods, and native GPU stages in the capability matrix.
+
+| Milestone | Priority | Deliverable and exit criterion |
+|---|---|---|
+| M0 | P0 | Verify the capability matrix by reference, Hamiltonian, functional, fitting, solvent, derivative order, and property. Give each first-release task a method definition, a reference input, and explicit handling of unsupported combinations. |
+| M1 | P1 | Deliver usable analysis and state interfaces, standalone DLPNO-MP2, basic magnetic quantities, ΔSCF, and ADC transition properties. Verify results and execution paths through public entry points. |
+| M2 | P1 | Develop three independent tracks for correlation and derivatives, magnetic properties and state mixing, and fragment-based local correlation. Each track needs a small-system reference and a representative performance and memory case. |
+| M3 | P2 | Extend correlated solvation, excited-state derivatives and spectroscopy, EOM, and electric and magnetic response. Validate each model and derivative under its stated reference and state conventions. |
+| M4 | P2 | Expand the exact active-space backend, choose an initial selected-CI or DMRG backend, and provide compatible PT2 contractions. Demonstrate progress beyond the existing CAS(14,14) practical baseline under a stated resource budget and characterize approximation convergence. Start the literature and capacity work during M0. |
+| M5 | P3 | Develop higher-order CC and MR methods, F12, local EOM/STEOM, and advanced properties. Validate the algebra independently on small problems and measure memory before scaling. |
+| M6 | P4 | Evaluate specialized methods, alternative Hamiltonians, and compatibility features against specific scientific use cases. Require a method definition, usable parameters, and a reference before implementation. Apply a performance and accuracy gate to replacement algorithms. |
+
+## First implementation queue
+
+| Order | Task | Scope and acceptance |
+|---|---|---|
+| 1 | Capability probes and numerical references | Audit actual backend entry points, including finite-nucleus support, existing orbital analysis, and NTO helpers. Track energy, gradient, and property support separately. |
+| 2 | Population analysis, NTOs, and FOD | Reuse orbital localization projectors, density and grid functions, and transition densities. Start with Mulliken, Löwdin, Mayer, spin populations, and TDA/TDDFT NTOs. Check charge and spin sums, the AO metric, and transition-density reconstruction. State the FOD occupation and temperature convention. Follow with Hirshfeld, MBIS, and local spin. |
+| 3 | Public AVAS, UNO/UCO/QRO, and orbital tracking | Reuse the ISC and DLPNO implementations. Preserve SOMOs, report projection weights at the active-space boundary, and track subspace overlap across geometries and references. Add APC and DMET-CAS subsequently. |
+| 4 | Standalone DLPNO-MP2 | Expose RHF energy and the existing analytic gradient level. Expose energy on the existing high-spin ROHF/QRO route. Verify weak and distant pair corrections, tight-threshold comparison to canonical MP2, and absence of CCSD and triples from the call path. |
+| 5 | EFG, FC/SD hyperfine, and broken-symmetry exchange | Specify tensor units, isotope conventions, the spin Hamiltonian, and the projection formula. Provide the electronic EFG and hyperfine contributions. Add calibrated Mössbauer shifts, higher-order SOC terms, and property gradients as separate deliverables. |
+| 6 | MOM/IMOM ΔSCF and state tracking | Support user-specified occupations and report overlap, occupation, and spin contamination. Check state retention across initial guesses and displaced geometries. Follow with state search, spin purification, nonorthogonal transition densities and dipoles, and generalized Mulliken–Hush couplings. |
+
+Complete M1 with ADC(2) transition amplitudes and strengths and basic ECD. Validate normalization and CPU/GPU agreement separately for EE transition moments and IP/EA spectral weights. For ECD, start with supported closed-shell TD states and an explicit gauge.
+
+## M2 implementation tracks
+
+**Correlation and derivatives.** Implement DF-UMP2 relaxed densities and analytic gradients, then high-spin ROHF-MP2 gradients. Validate the three spin blocks, frozen core, semicanonical orbitals, and orbital response. Expand double hybrids from defined global-GGA SCS/SOS parameters to meta-GGA, range separation, and open shells. Record the SCF exchange split, PT2 interaction, coefficients, and dispersion convention for each functional.
+
+Implement RCCSD analytic gradients with the existing Λ equations, blocked density contractions, an orbital Z-vector, energy-weighted density, and frozen-core response. Extend to CCSD(T) after validating CCSD. Develop canonical UCCSD and UCCSD(T) alongside the gradient effort, then add Λ, densities, EOM, and derivatives. Distinguish UHF and semicanonical ROHF references and use the closed-shell limit as a regression check.
+
+**Magnetic properties and state mixing.** Extract the reusable SOMF operator with explicit mean-field density, units, and complex tensor conventions. Preserve the exact, RI-J with one-center exchange, and one-electron options. Assemble the CAS state-interaction Hamiltonian on a common orbital basis, including the required within- and between-multiplicity matrix elements. Validate spin-free CAS energies first, then offer explicitly labeled diagonal PT2 energy corrections. Transform operators into the mixed-state basis.
+
+Develop the SCF response and CAS/QDPT routes to the g-tensor separately. Report the spin–spin and SOC contributions to ZFS individually. Extend from SOC-TDA to full SOC-TDDFT after checking state phases, normalization, and mixed-state intensities. For quantitative heavy-element targets, validate finite-nucleus and property-specific X2C picture-change treatments before release. Build ligand-field and temperature- or field-dependent magnetic properties on the resulting state and operator interfaces.
+
+**Local correlation and interaction analysis.** Define fragments, localized orbital assignments, and an energy ledger. Implement ground-state multi-level DLPNO with explicit rules for cross-fragment pairs, triples, and domain merging. Check the uniform-threshold limit and accuracy as thresholds tighten. Implement closed-shell LED, then high-spin open-shell and fragment-pairwise LED. Check reference, preparation, dispersion, nondispersion, and triples contributions and verify that they reconstruct the interaction energy. Add covalent fragmentation, dispersion interaction density, HFLD, and atomic decomposition as separate extensions.
+
+## Dependencies for later work
+
+**Solvation.** Start with an equilibrium reaction field inside the CASSCF variational problem. Define MP2 and double-hybrid total energies and relaxed-density coupling before their derivatives. Continue with RPA and CC, followed by nonequilibrium or state-specific excited-state models and local-correlation solvent response. Label calculations that evaluate a gas-phase correlation expression on solvated SCF orbitals by that approximation. Define MRPT2 reaction-field and density conventions separately. Track SMD nonelectrostatic terms and their derivatives independently. Treat openCOSMO-RS, MOIST, and DRACO as distinct method projects.
+
+**Excited states and spectroscopy.** Implement closed-shell-reference triplet TDA gradients before full TDDFT gradients. Start analytic TDA Hessians with a small supported HF/DFT set, then add CPCM and more functionals. Use numerical Hessians as references. Add unrestricted IP/EA/EE EOM after UCCSD. Develop CVS, Dyson orbitals, and state tracking on the corresponding EOM formulations before EOM gradients. Develop ROHF-CIS/TDA before ROCIS and PNO-ROCIS. Start vibronic spectra with harmonic Franck–Condon and Duschinsky terms, then add Herzberg–Teller, phosphorescence, resonance Raman, CPL, and golden-rule rates with their respective inputs. Retain separate model names for golden-rule and curve-crossing ISC rates.
+
+**Large active spaces.** Profile string indexing, Davidson vectors, transition densities, determinant-space operator intermediates, and external amplitudes independently. Address known bottlenecks such as resident class-G storage. Define the backend contract for multiple roots, ordinary and transition RDMs, and selected higher-order contracted operators. Compare selected CI and DMRG on shared chemistry cases under the same resource budget and choose one initial production backend. Verify CASSCF capacity and subsequent PT2 capacity as separate milestones. Benchmark SC, FIC/PC, and uncontracted NEVPT2 under their respective definitions. Specify approximation controls for MPS and time-dependent calculations.
+
+**Higher-order correlation.** Reuse existing symbolic and contraction infrastructure where the algebra is shared. Prototype residual, Λ, and response generation for CC2 and other tractable increments, then move to CC3/CCSDT-1, CCSDT, and higher orders. Validate energy, densities and response, and derivatives at each applicable level. For F12, begin with RI-MP2-F12, CABS, and the required integrals, then add canonical CC, DLPNO, and MR variants. Start local IP/EA-EOM after canonical EOM, state handling, and localization controls are stable, then add STEOM and bt-PNO variants.
+
+**Specialized methods.** Reopen COSX and COS-BUPO/J with an explicit screening and memory design and measured accuracy and performance benefits on the target workload. Prioritize X2C property consistency until a specific application calls for DKH or ZORA. Establish definitions and usable parameters before extending 3c, xTB, Skala, ADFT, σ-functionals, and NEVPTS. Count NBO and MRCC as external interfaces where applicable. Keep TDDFT-ris and sTDA/sTD-DFT as distinct methods.
+
+## Acceptance and testing
+
+| Area | Evidence required |
+|---|---|
+| Algebra and energies | Use an independent CPU implementation or small determinant-space reference. Compare components under matched reference orbitals, Hamiltonian, frozen core, and fitting or PNO choices. Use about 1e-8 Eh as a starting numerical tolerance where the reference supports it. Report errors from different approximations separately. |
+| Analytic gradients | Recompute the electronic state and relevant orbital or local-space solutions at displaced geometries. Use at least two appropriate finite-difference steps. A starting target is about 1e-6 Eh/bohr, refined against response and grid error. Record any change in discrete domains, ranks, or screening decisions. |
+| Properties | Check units, nuclear data, symmetry, rotation covariance, and applicable origin or gauge behavior. Use finite fields where suitable. Set absolute and relative tolerances per observable. |
+| Excited states and SOC | Track roots and near-degenerate subspaces. Check normalization, phase invariance, Hermiticity, the zero-SOC limit, and time-reversal or Kramers behavior where applicable. Compare degenerate subspaces through invariant quantities. |
+| Scope and scale | Use two sizes and two applicable chemical classes for each major release. Include a closed-shell metal complex for restricted-only features and an appropriate radical or transition-metal complex for open-shell methods. |
+| Execution and performance | Verify expensive steps through the real call path. Report end-to-end wall time, stage timings, peak device and host memory, hardware, CPU threads, and cold or warm runs. Use the best existing GPU method as the baseline for alternative algorithms. Log backend fallbacks and unsupported input combinations. |
+
+Preserve the established DLPNO gradient validation scope in regression reports. The documented production gradient uses RHF, real orbitals, Boys localization, and a nonrelativistic all-electron Hamiltonian. The 120-atom case includes a full analytic gradient and finite differences for two components at two step sizes. See the [validation record](DLPNO_MULTIGPU_VALIDATED.md).
+
+## Literature needed before implementation
+
+| Topic | Timing and questions |
+|---|---|
+| Magnetic response, QDPT, and relativistic properties | Before freezing M2 formulas, establish all g-tensor and spin–spin terms, mean-field densities, spin-projection conventions, and finite-nucleus and picture-change operators. [Neese, JCP 122, 034107 (2005)](https://doi.org/10.1063/1.1829047) is a starting point for SOMF. |
+| LED and multi-level DLPNO | Before defining the M2 ledger, confirm HF/QRO reference and preparation energies, weak and strong pairs, triples, fragment association, and covalent partitioning. See [Schneider et al., JCTC 12, 4778–4792 (2016)](https://doi.org/10.1021/acs.jctc.6b00523) and the [ORCA LED documentation](https://orca-manual.mpi-muelheim.mpg.de/contents/spectroscopyproperties/led.html). |
+| Large active spaces and PT2 | Start during M0. Compare backend operator contracts and methods that avoid higher-order density matrices or expensive determinant-space intermediates. See [Sokolov et al.](https://arxiv.org/abs/1703.10830) and [NEVPT2/CASPT2 without higher-order density matrices](https://doi.org/10.1063/5.0072129). |
+| OO/regularized MP2, double hybrids, and correlated PCM | Before freezing the relevant M2/M3 model, establish the effect of regularization on derivatives, each range-separated PT2 interaction, and coupling to variational or relaxed densities. |
+| F12, higher-order CC/MR, and advanced vibronic models | Before the first M5 prototype, identify the exact approximation, required operators or integrals, independent numerical reference, and memory requirements. |
+
+Each implementation task should cite its scientific definition, list supported inputs and reused entry points, provide a reproducible numerical reference, and document validation, resource use, and failure behavior. Update the corresponding comparison entries as each subcapability ships.
+
+## Coverage of the 95 ORCA comparison rows
+
+IDs below use the section letter and row number in the [original comparison](ORCA7_COMPARISON_ORCA_ONLY.md). M0 checks the definition and current status of every row. Milestones indicate the order of subcapabilities within a row. Repeated items share one implementation.
+
+### A. SCF, integral approximations, and DFT
+
+| ID | Capability | Milestone | Order and scope |
+|---|---|---|---|
+| A01 | COSX, RIJCOSX, COSX26, COS-BUPO/J | M6 | Benchmark screened K first, then gradients and range separation. Evaluate the Coulomb path separately. |
+| A02 | Point-group symmetry in SCF and CASSCF | M4 | Add orbital irreps and occupation constraints, block SCF, then extend to CI and CASSCF. Check the C1 limit and degenerate rotations. |
+| A03 | TRAH, SmartSCF, frozen and anti-core orbitals | M1, M3, M6 | Start with occupation and orbital constraints and recovery diagnostics. Use an actual SCF failure set to justify trust-region or BFGS work. Verify named ORCA solver equivalence separately. |
+| A04 | Skala energies and gradients | M6 | Confirm model definition, parameters, inference, and derivatives before adding support. |
+| A05 | Double hybrids, open shells, gradients, TD and magnetic properties | M2, M3, M5 | Add SCS/SOS, then meta-GGA, RSH and open-shell derivatives, CIS(D)/DH-TD, and correlated NMR and g-tensors. Specify each PT2 operator. |
+| A06 | HF-3c, PBEh-3c, B3LYP-3c | M6 | Match basis and empirical corrections. Validate total energies and complete gradients. |
+| A07 | ADFT and RI-RPA@ADFT | M6 | Implement the fitted XC representation and energy, its derivatives, then RPA coupling. |
+| A08 | ΔSCF and associated properties | M1, M3 | MOM/IMOM, automatic search, spin purification, nonorthogonal densities and strengths, then GMH. |
+| A09 | SGS-DFT for X-ray spectroscopy | M3, M6 | Reuse core-state occupation control and spectrum output. Implement the specific SGS-DFT model. |
+| A10 | HFLD | M3 | Implement after LED and fragment conventions. Share the work with J04. |
+| A11 | FOD | M1 | Define occupation and temperature, form the grid density, and verify integration. |
+| A12 | NDDO/NDO/ZINDO and GFN0/1/2-xTB | M6 | Select a first method family and validate parameters, energies and gradients, then extend to ZINDO-CIS or ALPB. Document external and native backends. |
+| A13 | Finite quadrupolar fields | M1, M3 | Define operator, origin and components, then finite-field energies and quadrupolar response. Share with I11. |
+| A14 | ROHF Fock variants and UNO/UCO/QRO | M1, M3 | Expose orbital analysis first, then match each Fock and semicanonical convention to the correlation methods. |
+
+### B. Relativity and spin–orbit coupling
+
+| ID | Capability | Milestone | Order and scope |
+|---|---|---|---|
+| B01 | DKH2 and ZORA | M6 | Implement the requested scalar Hamiltonian with matched nuclear and basis conventions, followed by gradients and properties. |
+| B02 | Finite nuclei and picture-change corrections | M0, M2, M3 | Audit backend support, validate finite nuclei, then property-specific X2C operators and response. |
+| B03 | SOMF, QDPT, SOC-TDDFT/ROCIS/STEOM | M2, M3, M5 | Share SOMF operators across CAS-QDPT, SOC-TDA/TDDFT, ROCIS and STEOM. Validate effective-charge, RI-JK, and RIJCOSX options separately. |
+
+### C. Solvation and pressure
+
+| ID | Capability | Milestone | Order and scope |
+|---|---|---|---|
+| C01 | openCOSMO-RS | M6 | Start with σ-profiles and moments, then parameterized statistical thermodynamics and free energies. An external adapter is a valid first delivery. |
+| C02 | MOIST potentials, cavities, and GSOLV | M6 | Implement cavity definitions and derivatives, then distinct LPB, SLIC, DPCM, and nonlocal models, followed by GSOLV. |
+| C03 | DRACO dynamic radii | M6 | Establish parameters and charge or density dependence, then iteration and solvent-consistent derivatives. |
+| C04 | ALPB, ddCOSMO, CPCM-X for xTB | M6 | Select the xTB backend under A12 and match each solvent model's parameterization. |
+| C05 | pV and GOSTSHYP | M6 | Define cavity and pressure energy for a specific high-pressure application, then derivatives. |
+| C06 | Continuum models beyond SCF and TDDFT | M3, M5 | CAS equilibrium, MP2/DH, RPA/CC, EDA-NOCV, STEOM and IH-FSMR. Specify reaction field, correlated density, and state model. |
+
+### D. MP2 and single-reference perturbation theory
+
+| ID | Capability | Milestone | Order and scope |
+|---|---|---|---|
+| D01 | UHF and high-spin ROHF RI-MP2 gradients | M2 | DF-UMP2 density and Z-vector, gradient, then ROHF. Test supported SCF fitting choices individually. |
+| D02 | RIJCOSX-RI-MP2 gradients | M6 | Requires COSX energy, derivative integrals, and exchange response from A01. |
+| D03 | Orbital-optimized and regularized MP2 | M3 | Define energy and regularization, then consistent density, orbital gradient and solver, and nuclear gradients. |
+| D04 | MP2/DH electric and magnetic response | M3, M5 | Relaxed densities, static and dynamic electric response, then magnetic response with the required equations. |
+| D05 | Standalone, multi-level, and open-shell DLPNO-MP2 | M1, M2, M5 | RHF energies and gradients and existing ROHF/QRO energies, multi-level thresholds, general UHF, and second-order properties. |
+| D06 | MP2, CC, DLPNO and NEVPT2 F12 | M5 | Share CABS and F12 integrals. Implement MP2-F12, canonical CC-F12, then local and MR variants. |
+| D07 | Arbitrary-CSF ROPT2 | M5 | Define CSF reference, metric, and spin conventions, then contractions and an independent small-space reference. |
+| D08 | MP3/MP4/MP5 and gradients | M5 | Validate MP3 energy and generated algebra first, then higher orders, densities, and derivatives. |
+| D09 | dRPA densities, gradients, σ-functionals and solvation | M3, M6 | Extend unrestricted energy, relaxed density, gradient, then PCM. Treat Görling σ-functionals as a distinct model. |
+
+### E. Canonical coupled cluster and CI
+
+| ID | Capability | Milestone | Order and scope |
+|---|---|---|---|
+| E01 | UHF/ROHF CCSD and CCSD(T) | M2 | UCCSD, UCCSD(T), then semicanonical ROHF conventions. Check spin blocks, frozen core, and the restricted limit. |
+| E02 | QCISD(T), CCD, BCCD, CEPA, CPF, ACPF, AQCC, pCC, OOCCD, CISD/CISDT | M3, M5 | Start with CCD, QCISD, and selected CISD work. Follow with the remaining variants and generated higher-excitation algebra. |
+| E03 | CC2, CC3, CCSDT-n, CCSDT, CCSDTQ | M5 | Prototype CC2/CC3 and resource use, then proceed by excitation rank. Extend the spin algebra for unrestricted variants. |
+| E04 | Analytic CC and CEPA gradients | M2, M5 | RCCSD, CCSD(T) and UCC, then the Lagrangian for each higher-order method. Require blocked densities for the scalable implementation. |
+| E05 | CC electric, magnetic and second-order response | M3, M5 | Static, then dynamic electric response, followed by NMR/EPR/HFC/ZFS/FC-J and CC2/CC3 second-order response. Check gauge and nuclear-orbit terms. |
+| E06 | CIM-MP2, CIM-CC and CIM-DLPNO | M5 | Define fragments, buffers and energy reconstruction, then adapt each correlation backend. |
+| E07 | MRCC interface | M6 | Validate external invocation, input and result conventions, and version or failure handling. |
+
+### F. Local correlation
+
+| ID | Capability | Milestone | Order and scope |
+|---|---|---|---|
+| F01 | Broader open-shell DLPNO-(T)/(T1) | M0, M2, M5 | Distinguish existing ROHF/QRO, genuine UHF, broken-symmetry single references, and cases requiring multireference treatment. Use E01 as the independent canonical reference. |
+| F02 | DLPNO-F12 C and D approximations | M5 | Share D06 infrastructure, then add local C/D definitions and matching thresholds. |
+| F03 | Ground- and excited-state multi-level DLPNO | M2, M5 | Ground-state threshold rules, derivative or property consistency, then IP/EA-EOM threshold assignments. |
+| F04 | LED, pairwise LED, CovaLED, DID, ADLD | M2, M3, M5 | Closed-shell, high-spin open-shell, and fragment pairwise LED. Add covalent cuts, automatic fragmentation, DID and ADLD by definition. Share with J04. |
+| F05 | DLPNO-HFC1/2 | M5 | Validate correlated spin density or response, local truncation, and each preset definition. |
+| F06 | Local IP/EA-EOM, bt-PNO and STEOM, Dyson orbitals | M5 | Canonical left and right vectors, local spaces and state tracking, Dyson orbitals, then STEOM/bt-PNO. UHF depends on E01/G09. |
+| F07 | DLPNO-NEVPT2 | M5 | Connect the M4 contracted active-space backend to a local external space. Measure both truncation errors. |
+
+### G. Single-reference excited states
+
+| ID | Capability | Milestone | Order and scope |
+|---|---|---|---|
+| G01 | Analytic TDA Hessians, including CPCM | M3 | Start with restricted HF and selected DFT. Add XC and solvent terms and validate against numerical derivatives. |
+| G02 | Triplet gradients on closed-shell references | M2, M3 | TDA first, then full TDDFT. Validate spin channel, normalization, and XC response. |
+| G03 | ROHF-CIS/TDA/RPA, ROCIS, PNO-ROCIS, L-edge and RIXS | M3, M5 | ROHF response, ROCIS definitions, SOC and core spectra, then PNO truncation. |
+| G04 | sTDA and sTD-DFT | M6 | Add specific methods when reproducibility or a target application warrants them. Retain TDDFT-ris as a separate approximation. |
+| G05 | CIS(D) and DH-TD doubles corrections | M3 | Validate CIS(D) numerically, then spin and denominator conventions and each double-hybrid parameterization. |
+| G06 | TDDFT core-window XAS and transient spectra | M3 | Core restrictions and selection, strengths and energy scales, then a defined transient initial state. |
+| G07 | SOC-TDDFT and spin-mixed spectra | M2, M3 | SOC-TDA, full TDDFT, and transformed strengths. Share B03. |
+| G08 | ECD/MCD and multipolar or velocity-gauge strengths | M1, M3, M5 | Basic ECD, MCD and magnetic response, then additional multipolar and gauge formulations. |
+| G09 | Unrestricted EOM, CCSD(2), CVS and Dyson orbitals | M3, M5 | UHF IP/EA/EE after E01. Develop CVS and Dyson support on mature EOM. Validate CCSD(2) as its own approximation. |
+| G10 | EOM analytic gradients and root tracking | M1, M3, M5 | Shared state tracking, left and right vectors and EOM Lagrangian, then gradients. |
+| G11 | STEOM, IH-FSMR, solvent, SOC and core variants | M5 | Start with STEOM and IH-FSMR, then attach validated solvent, SOC and core models. |
+| G12 | ADC(2) transition moments | M1 | Compute transition amplitudes and intensities or weights. State the return values and approximation order for EE, IP and EA. |
+| G13 | DFT/MRCI | M5 | Specify parameterization and configuration selection, then the Hamiltonian, spectra and properties. |
+| G14 | ESD/ASA vibronic spectra, rates, resonance Raman and CPL/CD | M3, M5 | Harmonic FC/Duschinsky, HT and fluorescence, then SOC phosphorescence/ISC, IC, Raman and CPL/CD. Add line-shape and profile fitting later. |
+| G15 | NTOs and excited-state population analysis | M1 | Start with TDA/TDDFT and extend to ADC/EOM. Label the density as transition, difference, or relaxed. |
+
+### H. Multireference methods
+
+| ID | Capability | Milestone | Order and scope |
+|---|---|---|---|
+| H01 | RAS and ORMAS CASSCF | M4 | Restricted configuration space and σ/RDM operations, then orbital optimization, state averaging, and transition quantities. |
+| H02 | ICE/CIPSI, DMRG, and corresponding SCF/PT2 methods | M0, M4 | Compare candidate backends early. Define a shared contract, then deliver the first backend, SCF, and compatible PT2. Track external and native stages. |
+| H03 | Active-space selection, symmetry, CPCM | M1, M3, M4 | AVAS, DMET-CAS and APC in stages. Use A02 for symmetry and C06 for solvation. |
+| H04 | CASPT2-K | M4 | Establish the revised zeroth-order Hamiltonian, then reuse the FIC engine for state-specific energies and perturber validation. |
+| H05 | AC0 and NEVPTS | M4, M5 | Confirm each method definition, prototype response and contractions, and then characterize scaling. |
+| H06 | NEVPT3, NEVPT4(SD), NEVPTX | M5 | Build on FIC intermediates with a resource model, then extend energies and properties by order. |
+| H07 | FIC-MRCI/CEPA/ACPF/MRCC and RIC-MRCC | M5 | Choose the first FIC target, define residual and metric, then energy, unrelaxed densities and natural orbitals. Validate RIC separately. |
+| H08 | Uncontracted MRCI/MRPT, SORCI and DDCI with SOC | M5 | Establish selection and σ action, validate a first MRCI+Q or other chosen model, then the remaining corrections and SOC adapters. |
+| H09 | MR-EOM and MR-EOM-CCPT | M5 | Requires a validated MR reference and metric and CC response. Use independent small-space diagonalization. |
+| H10 | DCD-CAS | M5 | Define the dressed Hamiltonian, connect the CAS solver, and check energies, states, and densities. |
+| H11 | ct-MC-PDFT and variational long-range CAS/short-range DFT | M4, M5 | Extend translated on-top functional evaluation, then develop variational short-range coupling and response separately. |
+| H12 | MC-RPA, XAS, NTOs and electric response | M4 | CAS orbital and CI response, excitations and transition densities, polarizability, then core spectra. |
+| H13 | QDPT magnetism and correlated energies | M2, M4, M5 | CAS state mixing, g/ZFS and magnetic observables, then NEVPT2 and higher-level energy adapters. Distinguish diagonal shifts from full correlated SOC. |
+| H14 | AILFT and ESAILFT | M4 | Define the multistate mapping and subspace, then one-shell and two-shell models. Check rotations and Hamiltonian reconstruction. |
+| H15 | CAS/RAS XAS, RIXS and XES | M4, M5 | Core spaces and operators, XAS and XES, then RIXS intermediate states and broadening. RAS depends on H01. |
+| H16 | NEVPT2 unrelaxed densities and natural orbitals | M4 | Define perturbative normalization and density, implement blocked contractions, then natural orbitals. |
+
+### I. Electric, magnetic, and spectroscopic properties
+
+| ID | Capability | Milestone | Order and scope |
+|---|---|---|---|
+| I01 | SCF, CC and QDPT g-tensors | M2, M5 | Establish independent SCF response and QDPT routes, validate relativistic treatments, and extend to CC response. |
+| I02 | Hyperfine, SOC0, FC/SD derivatives and EFG | M1, M2, M5 | FC/SD and EFG, PSO/SOC, SOC0, then coupling derivatives. Report included contributions. |
+| I03 | Spin–spin and SOC ZFS, CP and QDPT | M2, M3 | Validate each component, then total D and independent CP and QDPT comparisons where applicable. |
+| I04 | Magnetizability with meta-GGA, PCM and ECPs | M3 | Second-order GIAO and response, then HF/GGA, meta-GGA, solvent and ECP cases. |
+| I05 | NMR meta-GGA/RSH, NICS, paramagnetic shifts, decomposition and spectra | M1, M3, M5 | Audit ghost/probe NICS, add meta-GGA/RSH response, then paramagnetic NMR and decomposition or spectra. |
+| I06 | Spin-rotation constants | M3 | Define nuclear and rotational conventions and use an independent response reference. |
+| I07 | RSH spin–spin coupling and unrestricted/CC FC-J | M3, M5 | RSH two-electron and XC response, then UHF/UKS and CC. Share CC work with E05. |
+| I08 | Mössbauer shifts and quadrupole splitting | M1, M3 | Electronic density at the nucleus and EFG first, then isotope and calibration under the specified Hamiltonian. |
+| I09 | Broken-symmetry exchange and decomposition | M1, M3 | Document two-center projection and Hamiltonian signs, then multicenter fitting and decomposition. Report states and their energies. |
+| I10 | SINGLE/POLY_ANISO, magnetic relaxation and MCD | M4, M5 | Single-ion states and moments, then coupled centers, MCD, and a relaxation model with defined couplings. |
+| I11 | Higher-multipole, velocity-gauge and atomic polarizabilities | M1, M3 | Quadrupolar operators, mixed and quadrupolar real- and imaginary-frequency response, then velocity gauge and atomic partitioning. |
+| I12 | General SCF first hyperpolarizability | M3 | Extend meta-GGA and RSH higher-order response and spin cases. Test against finite fields and permutation symmetries. |
+| I13 | VCD, NRVS, Raman, NEARIR, VPT2/GVPT2 | M3, M5 | Start with solvent Raman and NRVS. Add magnetic derivatives for VCD, excited response for resonance Raman, and higher force constants and resonance treatment for anharmonic properties. |
+
+### J. Population, bonding, and energy decomposition
+
+| ID | Capability | Milestone | Order and scope |
+|---|---|---|---|
+| J01 | Population, bond order, local spin and UNO | M1, M3 | Mulliken, Löwdin, Mayer and spin populations, then Hirshfeld, MBIS and RDM-dependent local spin. Share orbital analysis with A14. |
+| J02 | NBO/NPA, deletions and chemical shielding | M6 | External interface and density/orbital exchange, then a deletion round trip and shielding integration. |
+| J03 | EDA-NOCV/ETS, BSSE, PCM, DH and ADLD | M3, M5 | Define fragments, reference and antisymmetrization, then ETS-NOCV, BSSE, validated solvent and double-hybrid models, and ADLD. |
+| J04 | LED, HFLD and ADLD(D/NL) | M2, M3, M5 | Share F04 and A10. Validate D and NL atomic partitioning individually. |
+| J05 | Polar surface area | M1 | Establish the electron-density surface definition and threshold, then use existing surface and grid infrastructure. |
+
+Review priorities after M1. Allocate more M2 effort to SOC and M4 state analysis if transition-metal spectroscopy is the primary workload. Emphasize correlation derivatives, multi-level DLPNO and LED for larger interaction and structure calculations. Bring forward the first active-space backend and PT2 contracts if CAS capacity already limits a target application. Advance M6 items when a real workload or measured accuracy, speed, or capacity gain supports the change.
