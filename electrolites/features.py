@@ -316,6 +316,13 @@ register('fod', 'fod',
              'Fermi-smeared SCF, N_FOD, rho_FOD and its per-atom Mulliken '
              'partition on the GPU (fod.fod, fod.cube)')
 
+register('active_space', 'active_space',
+         doc='[roadmap M1-3] UHF natural (UNO), corresponding (UCO) and '
+             'quasi-restricted (QRO) orbitals, AVAS on RHF/ROHF/QRO orbitals '
+             'with SOMOs kept and boundary weights reported, and orbital / '
+             'active-space tracking across geometries and references '
+             '(active_space.uno, uco, qro, avas, track)')
+
 register('dlpno', 'dlpno_ccsd_t',
          absent=[('gpu4pyscf.scf.hf', 'SCF.DLPNO_CCSD_T')],
          doc='[P1x] DLPNO-CCSD(T0)/(T) on the GPU, closed shell (Psi4 1.11 '

@@ -50,6 +50,7 @@ Complete M1 with ADC(2) transition amplitudes and strengths and basic ECD. Valid
 |---|---|---|
 | 1 | Done. Baseline matrix of 198 probes; finite nucleus, ROHF/ROKS Hessians, mGGA/RSH NMR and ROKS TD are the open gaps. | [CAPABILITY_PROBE_M0.md](CAPABILITY_PROBE_M0.md) |
 | 2 | Done: Mulliken, meta-Löwdin, Löwdin, Mayer and spin populations, NTOs and FOD, on the GPU. Next: Hirshfeld, MBIS and local spin. | [M1_POPULATION_NTO_FOD.md](M1_POPULATION_NTO_FOD.md) |
+| 3 | Done: UNO, UCO, QRO, AVAS with SOMOs and boundary weights, and subspace tracking. Next: APC and DMET-CAS. | [M1_ACTIVE_SPACE.md](M1_ACTIVE_SPACE.md) |
 
 ## M2 implementation tracks
 
