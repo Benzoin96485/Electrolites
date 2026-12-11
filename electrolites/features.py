@@ -291,6 +291,31 @@ register('ccsd_t', 'ccsd_t',
          absent=[('gpu4pyscf.cc.ccsd_incore', 'CCSDBase.ccsd_t')],
          doc='[P1] closed-shell (T) on the device')
 
+register('population', 'population',
+         absent=[('gpu4pyscf.scf.hf', 'SCF.mulliken_pop'),
+                 ('gpu4pyscf.scf.hf', 'SCF.mulliken_meta'),
+                 ('gpu4pyscf.scf.hf', 'SCF.pop'),
+                 ('gpu4pyscf.scf.uhf', 'UHF.mulliken_spin_pop'),
+                 ('gpu4pyscf.scf.uhf', 'UHF.mulliken_meta_spin'),
+                 ('gpu4pyscf.scf.rohf', 'ROHF.mulliken_pop'),
+                 ('gpu4pyscf.scf.rohf', 'ROHF.mulliken_meta')],
+         doc='[roadmap M1-2] Mulliken, meta-Löwdin and spin populations on '
+             'the GPU (mf.mulliken_pop/mulliken_meta/pop/mulliken_spin_pop/'
+             'mulliken_meta_spin), plus Löwdin populations and bond orders '
+             'and Mayer bond orders/valences (population.lowdin_pop, '
+             'lowdin_bond_order, mayer, analyze)')
+
+register('nto', 'nto_gpu',
+         doc='[roadmap M1-2] natural transition orbitals (X or X+Y) and AO '
+             'transition densities of RHF/RKS and UHF/UKS TDA/TDDFT states '
+             'on the GPU (nto_gpu.get_nto, transition_dm, '
+             'nto_transition_dm, analyze)')
+
+register('fod', 'fod',
+         doc='[roadmap M1-2] FOD analysis (Grimme-Hansen; ORCA T_el rule): '
+             'Fermi-smeared SCF, N_FOD, rho_FOD and its per-atom Mulliken '
+             'partition on the GPU (fod.fod, fod.cube)')
+
 register('dlpno', 'dlpno_ccsd_t',
          absent=[('gpu4pyscf.scf.hf', 'SCF.DLPNO_CCSD_T')],
          doc='[P1x] DLPNO-CCSD(T0)/(T) on the GPU, closed shell (Psi4 1.11 '

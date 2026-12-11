@@ -347,6 +347,7 @@ the CPU code, or against finite differences where there is none
 | `kmp2` | k-point MP2 (KRHF, GDF) | **11–39x** (diamond, 3×3×3 and 4×4×4 meshes); 3x on an 8-atom cell at 2×2×2 |
 | `x2c_grad` | spin-free X2C (sfX2C1e) nuclear gradients, RHF/RKS/UHF/UKS; also makes GPU4PySCF's X2C SCF run | **22x** (Pt(II) complex, UKS PBE, all-electron) |
 | `ghf_td` | GHF TDA and TDHF (Hartree–Fock) | TDA **4–6x**, TDHF **2x** (alanine dipeptide and penicillin V cations) |
+| `population`, `nto`, `fod` | Mulliken, meta-Löwdin and spin populations (`mf.mulliken_pop`, `pop`, `mulliken_spin_pop`, …; `NotImplemented` in GPU4PySCF 1.8.1), Löwdin and Mayer bond orders and valences, NTOs and transition densities of TDA/TDDFT states, and FOD analysis with ORCA's temperature rule (`docs/M1_POPULATION_NTO_FOD.md`) | not timed against the CPU node; replaces `NotImplemented` slots and host fallbacks. PySCF agreement ≤ 3e-13; ORCA 6.1.1 agreement at its printed precision |
 
 ## Tests
 

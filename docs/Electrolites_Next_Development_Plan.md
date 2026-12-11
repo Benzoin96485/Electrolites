@@ -44,6 +44,13 @@ Prioritize capabilities that reuse existing kernels, unlock several methods, add
 
 Complete M1 with ADC(2) transition amplitudes and strengths and basic ECD. Validate normalization and CPU/GPU agreement separately for EE transition moments and IP/EA spectral weights. For ECD, start with supported closed-shell TD states and an explicit gauge.
 
+### M1 status (branch `feat/roadmap-m1`)
+
+| Order | Status | Write-up |
+|---|---|---|
+| 1 | Done. Baseline matrix of 198 probes; finite nucleus, ROHF/ROKS Hessians, mGGA/RSH NMR and ROKS TD are the open gaps. | [CAPABILITY_PROBE_M0.md](CAPABILITY_PROBE_M0.md) |
+| 2 | Done: Mulliken, meta-Löwdin, Löwdin, Mayer and spin populations, NTOs and FOD, on the GPU. Next: Hirshfeld, MBIS and local spin. | [M1_POPULATION_NTO_FOD.md](M1_POPULATION_NTO_FOD.md) |
+
 ## M2 implementation tracks
 
 **Correlation and derivatives.** Implement DF-UMP2 relaxed densities and analytic gradients, then high-spin ROHF-MP2 gradients. Validate the three spin blocks, frozen core, semicanonical orbitals, and orbital response. Expand double hybrids from defined global-GGA SCS/SOS parameters to meta-GGA, range separation, and open shells. Record the SCF exchange split, PT2 interaction, coefficients, and dispersion convention for each functional.
