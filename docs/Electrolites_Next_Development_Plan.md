@@ -52,6 +52,7 @@ Complete M1 with ADC(2) transition amplitudes and strengths and basic ECD. Valid
 | 2 | Done: Mulliken, meta-Löwdin, Löwdin, Mayer and spin populations, NTOs and FOD, on the GPU. Next: Hirshfeld, MBIS and local spin. | [M1_POPULATION_NTO_FOD.md](M1_POPULATION_NTO_FOD.md) |
 | 3 | Done: UNO, UCO, QRO, AVAS with SOMOs and boundary weights, and subspace tracking. Next: APC and DMET-CAS. | [M1_ACTIVE_SPACE.md](M1_ACTIVE_SPACE.md) |
 | 4 | Done: RHF energy and analytic gradient; ROHF/QRO energy with the RMP2 singles; no CC stage in the call path. | [M1_DLPNO_MP2.md](M1_DLPNO_MP2.md) |
+| 5 | Done: electronic EFG with signed quadrupole moments and the 57Fe quadrupole splitting, FC + SD hyperfine tensors, and broken-symmetry J (Noodleman, Bencini, Yamaguchi). Next: calibrated isomer shifts, the SOC (PSO) hyperfine terms and property gradients. | [M1_EFG_HFC_BS.md](M1_EFG_HFC_BS.md) |
 
 ## M2 implementation tracks
 

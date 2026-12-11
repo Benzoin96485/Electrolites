@@ -329,6 +329,18 @@ register('dlpno_mp2', 'dlpno_mp2',
              'energy and analytic gradient, high-spin ROHF/QRO energy with '
              'the RMP2 singles (dlpno_mp2.DLPNO_MP2, mf.DLPNO_MP2)')
 
+register('efg_hfc', 'efg_hfc',
+         doc='[roadmap M1-5] electric field gradients (a.u., eta, C_Q, 57Fe '
+             'quadrupole splitting) and Fermi-contact + spin-dipolar '
+             'hyperfine tensors (MHz) at all nuclei in one device integral '
+             '(efg_hfc.efg, efg_hfc.hfc)')
+
+register('broken_symmetry', 'broken_symmetry',
+         doc='[roadmap M1-5] broken-symmetry exchange couplings: fragment '
+             'spin-flip guess, HS/BS UHF/UKS on the GPU, J1/J2/J3 '
+             '(Noodleman/Bencini/Yamaguchi, H = -2J SA.SB) '
+             '(broken_symmetry.broken_symmetry, exchange_couplings)')
+
 register('dlpno', 'dlpno_ccsd_t',
          absent=[('gpu4pyscf.scf.hf', 'SCF.DLPNO_CCSD_T')],
          doc='[P1x] DLPNO-CCSD(T0)/(T) on the GPU, closed shell (Psi4 1.11 '
