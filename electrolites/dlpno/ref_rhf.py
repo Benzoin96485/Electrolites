@@ -1072,6 +1072,14 @@ class RefDLPNO:
             print(f'[lmp2] E = {self.e["lmp2"]:.10f} (iterative {self.e_lmp2:.10f}, eliminated pairs '
                   f'{self.de_lmp2_eliminated:.10f}, dipole {self.de_dipole:.10f}, PNO {self.de_pno_total:.10f})', flush=True)
         t = self._tick('lmp2', t)
+        if getattr(self, 'stop_after', None) == 'mp2':
+            # standalone DLPNO-MP2 (dlpno_mp2.DLPNO_MP2): no CC PNOs, CCSD
+            # or triples
+            self.e.update(corr=self.e['lmp2'], lmp2_iter=self.e_lmp2,
+                          sc_lmp2=self.de_lmp2_eliminated,
+                          dipole=self.de_dipole, pno_trunc=self.de_pno_total)
+            self.e['tot'] = self.mf.e_tot + self.e['lmp2']
+            return self.e['tot']
         if not semi:
             self.recompute_pnos()
         self.pno_integrals()

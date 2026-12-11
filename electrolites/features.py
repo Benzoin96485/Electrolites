@@ -323,6 +323,12 @@ register('active_space', 'active_space',
              'active-space tracking across geometries and references '
              '(active_space.uno, uco, qro, avas, track)')
 
+register('dlpno_mp2', 'dlpno_mp2',
+         absent=[('gpu4pyscf.scf.hf', 'SCF.DLPNO_MP2')],
+         doc='[roadmap M1-4] standalone DLPNO-MP2 (no CCSD/triples): RHF '
+             'energy and analytic gradient, high-spin ROHF/QRO energy with '
+             'the RMP2 singles (dlpno_mp2.DLPNO_MP2, mf.DLPNO_MP2)')
+
 register('dlpno', 'dlpno_ccsd_t',
          absent=[('gpu4pyscf.scf.hf', 'SCF.DLPNO_CCSD_T')],
          doc='[P1x] DLPNO-CCSD(T0)/(T) on the GPU, closed shell (Psi4 1.11 '
