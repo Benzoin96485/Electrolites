@@ -211,7 +211,7 @@ register('dfmp2_grad', 'dfmp2_grad',
          absent=[('gpu4pyscf.mp.dfmp2', 'DFMP2.make_rdm1_relaxed')],
          doc='[P3, M2] DF-MP2 relaxed density and nuclear gradient (RHF/RKS and UHF)')
 register('dhdft', 'dhdft',
-         doc='[P4] double-hybrid DFT energies and gradients (DoubleHybrid)')
+         doc='[P4, M2] double-hybrid DFT energies and gradients, RKS and UKS (DoubleHybrid)')
 register('mcpdft', 'mcpdft_gpu',
          doc='[M8] MC-PDFT energies on the GPU CASSCF (mcpdft_gpu.MCPDFT)')
 register('nevpt2', 'nevpt2_gpu',

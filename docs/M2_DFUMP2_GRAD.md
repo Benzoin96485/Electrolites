@@ -30,7 +30,9 @@ HF part, as in PySCF `dfump2_native.make_rdm1(relaxed=True)`.
 
 The following references raise `NotImplementedError` with a message:
 
-- UKS (open-shell double hybrids; planned next in this track);
+- UKS with a meta-GGA, NLC or range-separated parent (LDA/GGA global
+  hybrids are supported since item 2,
+  [M2_DH_UKS_GRAD.md](M2_DH_UKS_GRAD.md));
 - ROHF;
 - frozen virtual orbitals;
 - solvent models.
@@ -239,9 +241,8 @@ from the projected def2-SVP density (`--guess-basis def2-svp`).
 
 ## Limits and next steps
 
-- UKS references (open-shell double hybrids): the XC kernel in the
-  response and the XC cross term per spin. This is the next item in the
-  track.
+- UKS references (open-shell double hybrids) are done in item 2,
+  [M2_DH_UKS_GRAD.md](M2_DH_UKS_GRAD.md).
 - High-spin ROHF-MP2 gradients (the second half of D01): semicanonical
   orbitals and the ROHF orbital response.
 - Frozen-core counts are taken from `mp.frozen` per spin. Only equal α/β

@@ -8,13 +8,14 @@ MP2 on its orbitals -- has no gradient anywhere (PySCF's ``grad/mp2.py`` on a
 KS reference is not a double-hybrid gradient: its Z-vector uses the HF
 response).  Here:
 
-* the energy is a GPU RKS with the functional's DFT part, then GPU4PySCF's
-  DF-MP2 on its orbitals, scaled per spin component:
-  E = E_KS + c_os E_os + c_ss E_ss;
-* the gradient is ``electrolites.dfmp2_grad`` on that RKS: the KS response
-  (fxc and the scaled exact exchange) in the Z-vector, the XC skeleton
-  derivative contracted with the relaxed density, and the scaled amplitudes
-  throughout.  Global hybrids, LDA/GGA parts; DF or exact SCF.
+* the energy is a GPU RKS (UKS for open shells) with the functional's DFT
+  part, then GPU4PySCF's DF-MP2 (DF-UMP2) on its orbitals, scaled per spin
+  component: E = E_KS + c_os E_os + c_ss E_ss;
+* the gradient is ``electrolites.dfmp2_grad`` on that RKS/UKS. It has the
+  KS response (fxc and the scaled exact exchange) in the Z-vector, the XC
+  skeleton derivative contracted with the relaxed density, and the scaled
+  amplitudes throughout. Global hybrids with LDA/GGA parts, DF or exact
+  SCF.
 
     from electrolites.dhdft import DoubleHybrid
     dh = DoubleHybrid(mol, 'B2PLYP').run()
@@ -45,11 +46,15 @@ PARAMETERS = {
 
 
 class DoubleHybrid(lib.StreamObject):
-    """A double-hybrid calculation: ``_scf`` (GPU RKS), ``mp`` (GPU DF-MP2 on
-    its orbitals), ``e_tot``, ``e_corr`` (the scaled MP2 part)."""
+    """A double-hybrid calculation with these attributes:
+
+    - ``_scf``: the GPU RKS, or the UKS when ``unrestricted`` (default: when
+      ``mol.spin != 0``);
+    - ``mp``: the GPU DF-MP2 or DF-UMP2 on its orbitals;
+    - ``e_tot`` and ``e_corr`` (the scaled MP2 part)."""
 
     def __init__(self, mol, xc='B2PLYP', density_fit=True, auxbasis=None,
-                 ri_auxbasis=None, frozen=None):
+                 ri_auxbasis=None, frozen=None, unrestricted=None):
         from gpu4pyscf import dft
         if isinstance(xc, str):
             key = xc.upper().replace('-', '').replace('_', '')
@@ -65,7 +70,10 @@ class DoubleHybrid(lib.StreamObject):
         self.mol = mol
         self.verbose = mol.verbose
         self.stdout = mol.stdout
-        mf = dft.RKS(mol, xc=xc_dft)
+        if unrestricted is None:
+            unrestricted = mol.spin != 0
+        self.unrestricted = bool(unrestricted)
+        mf = (dft.UKS if self.unrestricted else dft.RKS)(mol, xc=xc_dft)
         if density_fit:
             mf = mf.density_fit(auxbasis=auxbasis)
         self._scf = mf
@@ -75,11 +83,12 @@ class DoubleHybrid(lib.StreamObject):
         self.e_corr = None
 
     def kernel(self):
-        from gpu4pyscf.mp import dfmp2
+        from gpu4pyscf.mp import dfmp2, dfump2
         mf = self._scf
         if mf.mo_coeff is None or not mf.converged:
             mf.kernel()
-        mp = dfmp2.DFMP2(mf, frozen=self.frozen, auxbasis=self.ri_auxbasis)
+        cls = dfump2.DFUMP2 if self.unrestricted else dfmp2.DFMP2
+        mp = cls(mf, frozen=self.frozen, auxbasis=self.ri_auxbasis)
         mp.ps, mp.pt = self.c_os, self.c_ss
         mp.kernel()
         self.mp = mp

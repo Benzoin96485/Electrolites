@@ -474,6 +474,68 @@ def xc_cross_grad(mf, dm0, p):
     return -2 * _reduce_to_atom(smol, exc1)
 
 
+def xc_cross_grad_u(mf, dm0, p):
+    """UKS counterpart of ``xc_cross_grad``: per-atom d/dX of
+    sum_s p_s . Vxc_s[dm0_a, dm0_b] at fixed spin densities dm0 and p
+    (2, nao, nao). The two parts are:
+
+    - the AO derivatives of each Vxc_s's basis functions, contracted with
+      p_s;
+    - those of rho_dm0_t under w_t = sum_s fxc[s, t] rho_p_s, contracted
+      with dm0_t.
+
+    In the closed-shell limit (p_s = p/2, f_aa + f_ab = 2 f) this is
+    ``xc_cross_grad`` of the spin sums. There is no grid response, as in
+    GPU4PySCF's default KS gradient. LDA and GGA."""
+    from gpu4pyscf.dft import numint
+    from gpu4pyscf.grad.rks import _gga_grad_sum_, _d1_dot_, _reduce_to_atom
+    from gpu4pyscf.lib.cupy_helper import take_last2d, contract
+    ni = mf._numint
+    mol = mf.mol
+    grids = mf.grids
+    if grids.coords is None:
+        grids.build(sort_grids=True)
+    xctype = ni._xc_type(mf.xc)
+    if xctype not in ('LDA', 'GGA'):
+        raise NotImplementedError(f'DF-MP2 gradient: {xctype} functionals')
+    if mf.do_nlc():
+        raise NotImplementedError('DF-MP2 gradient: NLC functionals')
+    opt = getattr(ni, 'gdftopt', None)
+    if opt is None:
+        ni.build(mol, grids.coords)
+        opt = ni.gdftopt
+    smol = opt._sorted_mol
+    nao = mol.nao
+    dm0 = opt.sort_orbitals(cp.asarray(dm0), axis=[1, 2])
+    p = opt.sort_orbitals(cp.asarray(p), axis=[1, 2])
+    exc1 = cp.zeros((nao, 3))
+    lda = xctype == 'LDA'
+    ao_deriv = 1 if lda else 2
+    for ao, idx, weight, _ in ni.block_loop(smol, grids, nao, ao_deriv):
+        d0 = [take_last2d(dm0[s], idx) for s in (0, 1)]
+        pm = [take_last2d(p[s], idx) for s in (0, 1)]
+        a0 = ao[0] if lda else ao[:4]
+        rho = cp.stack([numint.eval_rho(smol, a0, d0[s], xctype=xctype,
+                                        hermi=1) for s in (0, 1)])
+        rhop = cp.stack([numint.eval_rho(smol, a0, pm[s], xctype=xctype,
+                                         hermi=1) for s in (0, 1)])
+        if lda:
+            rho, rhop = rho[:, None], rhop[:, None]
+        vxc, fxc = ni.eval_xc_eff(mf.xc, rho, 2, xctype=xctype,
+                                  spin=1)[1:3]
+        for t in (0, 1):
+            w = sum(contract('yg,xyg->xg', rhop[s], fxc[t, :, s])
+                    for s in (0, 1))
+            for wv, dm in ((vxc[t] * weight, pm[t]), (w * weight, d0[t])):
+                if lda:
+                    v = _d1_dot_(ao[1:4], (ao[0] * wv[0]).T)
+                else:
+                    wv[0] *= .5
+                    v = _gga_grad_sum_(ao, cp.ascontiguousarray(wv))
+                exc1[idx] += contract('nij,ij->in', v, dm)
+    return -2 * _reduce_to_atom(smol, exc1)
+
+
 def _hybrid(mf):
     """(is_ks, hyb); range-separated hybrids are not supported."""
     if not mf.istype('KohnShamDFT'):
@@ -915,10 +977,14 @@ def _jk_cross_u(mf, g, D, P, hyb, P_mo):
 
 
 def grad_elec_uhf(mp, z_tol=1e-7, verbose=None, with_grad=True):
-    """``grad_elec`` on a UHF reference (exact or density-fitted), with
-    frozen core and spin-component scaling (``mp.ps`` opposite spin,
-    ``mp.pt`` same spin).  Returns ([prel_a, prel_b] relaxed difference
-    densities in the MO basis, the electronic gradient, E2).
+    """``grad_elec`` on a UHF or a (global-hybrid or pure, LDA/GGA) UKS
+    reference, exact or density-fitted, with frozen core and spin-component
+    scaling (``mp.ps`` opposite spin, ``mp.pt`` same spin). On a UKS this is
+    the open-shell double-hybrid correlation gradient. G_s is then the KS
+    response (fxc, hybrid-scaled K), and the XC skeleton derivative is
+    contracted with the relaxed density (``xc_cross_grad_u``). Returns
+    ([prel_a, prel_b] relaxed difference densities in the MO basis, the
+    electronic gradient, E2).
 
     Per spin s, with Gamma_s the three-index two-particle density
     (E2 = 1/4 sum_s Gamma_s . (ia|P)_s), Y_s[r, i] = sum_aP (ra|P)
@@ -939,12 +1005,15 @@ def grad_elec_uhf(mp, z_tol=1e-7, verbose=None, with_grad=True):
     cp.cuda.Stream.null.synchronize()
     _T[0] = time.perf_counter()
     t0 = log.init_timer()
-    if mf.istype('KohnShamDFT'):
-        raise NotImplementedError(
-            'DF-MP2 gradient: UKS references (open-shell double hybrids) '
-            'are not supported yet; use a UHF reference')
     if getattr(mf, 'with_solvent', None) is not None:
         raise NotImplementedError('DF-MP2 gradient: solvent models')
+    is_ks, hyb = _hybrid(mf)
+    if is_ks:                       # fail before the amplitudes, not after
+        xctype = mf._numint._xc_type(mf.xc)
+        if xctype not in ('LDA', 'GGA') or mf.do_nlc():
+            raise NotImplementedError(
+                f'DF-MP2 gradient: {xctype}{" + NLC" if mf.do_nlc() else ""}'
+                ' functionals (LDA and GGA double hybrids only)')
     ps = getattr(mp, 'ps', 1.)
     pt = getattr(mp, 'pt', 1.)
     C = [cp.asarray(mf.mo_coeff[s]) for s in (0, 1)]
@@ -1075,8 +1144,11 @@ def grad_elec_uhf(mp, z_tol=1e-7, verbose=None, with_grad=True):
     de = cp.asnumpy(g.grad_elec())                 # the SCF's own, at D
     de += cp.asnumpy(g._hcore_energy(prel_ao[0] + prel_ao[1], -W))
     t0 = _stage(log, 'SCF gradient + h1/S terms', t0)
-    de += _jk_cross_u(mf, g, D, prel_ao, 1., prel)
+    de += _jk_cross_u(mf, g, D, prel_ao, hyb, prel)
     t0 = _stage(log, 'J/K cross terms', t0)
+    if is_ks:
+        de += xc_cross_grad_u(mf, D, prel_ao)
+        t0 = _stage(log, 'XC cross terms', t0)
     for s in (0, 1):
         de += k3.grad(Ca[s], Cv[s], .5 * gamk[s], gtk[s])
     _stage(log, 'three-index derivatives', t0)

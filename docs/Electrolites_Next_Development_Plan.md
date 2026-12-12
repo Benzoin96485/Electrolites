@@ -72,7 +72,8 @@ Develop the SCF response and CAS/QDPT routes to the g-tensor separately. Report 
 
 | track item | status | write-up |
 |---|---|---|
-| Correlation 1: DF-UMP2 relaxed densities and gradients (D01, UHF half) | Done: UHF reference (exact or DF SCF), frozen core, SCS. Densities agree with PySCF `dfump2_native` to about 1e-12; the correlation gradient agrees with finite differences to 3e-10 or better. Also fixes a DF-response precision floor in the RHF path. Next: UKS (open-shell double hybrids), then high-spin ROHF. | [M2_DFUMP2_GRAD.md](M2_DFUMP2_GRAD.md) |
+| Correlation 1: DF-UMP2 relaxed densities and gradients (D01, UHF half) | Done: UHF reference (exact or DF SCF), frozen core, SCS. Densities agree with PySCF `dfump2_native` to about 1e-12; the correlation gradient agrees with finite differences to 3e-10 or better. Also fixes a DF-response precision floor in the RHF path. Merged in PR #5. | [M2_DFUMP2_GRAD.md](M2_DFUMP2_GRAD.md) |
+| Correlation 2: open-shell double hybrids (A05, open-shell gradients) | Done: UKS reference (global-hybrid or pure LDA/GGA parent) with the KS response, the XC cross term and frozen core; `DoubleHybrid` picks UKS for open shells. Closed-shell limit 1e-11; relaxed density against finite fields and gradient against frozen-grid finite differences to 2e-10 or better (correlation part, including FeCl4⁻). Next: high-spin ROHF-MP2 gradients, then meta-GGA and RSH parents. | [M2_DH_UKS_GRAD.md](M2_DH_UKS_GRAD.md) |
 
 ## Dependencies for later work
 
