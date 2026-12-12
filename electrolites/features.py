@@ -341,6 +341,12 @@ register('broken_symmetry', 'broken_symmetry',
              '(Noodleman/Bencini/Yamaguchi, H = -2J SA.SB) '
              '(broken_symmetry.broken_symmetry, exchange_couplings)')
 
+register('delta_scf', 'delta_scf',
+         doc='[roadmap M1-6] ΔSCF excited and ionised states with MOM/IMOM '
+             'occupations on the GPU SCF, ZRB spin-purified singlets, state '
+             'diagnostics and tracking across geometries '
+             '(delta_scf.excite, singlet, track, mom)')
+
 register('dlpno', 'dlpno_ccsd_t',
          absent=[('gpu4pyscf.scf.hf', 'SCF.DLPNO_CCSD_T')],
          doc='[P1x] DLPNO-CCSD(T0)/(T) on the GPU, closed shell (Psi4 1.11 '
