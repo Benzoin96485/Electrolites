@@ -291,6 +291,69 @@ register('ccsd_t', 'ccsd_t',
          absent=[('gpu4pyscf.cc.ccsd_incore', 'CCSDBase.ccsd_t')],
          doc='[P1] closed-shell (T) on the device')
 
+register('population', 'population',
+         absent=[('gpu4pyscf.scf.hf', 'SCF.mulliken_pop'),
+                 ('gpu4pyscf.scf.hf', 'SCF.mulliken_meta'),
+                 ('gpu4pyscf.scf.hf', 'SCF.pop'),
+                 ('gpu4pyscf.scf.uhf', 'UHF.mulliken_spin_pop'),
+                 ('gpu4pyscf.scf.uhf', 'UHF.mulliken_meta_spin'),
+                 ('gpu4pyscf.scf.rohf', 'ROHF.mulliken_pop'),
+                 ('gpu4pyscf.scf.rohf', 'ROHF.mulliken_meta')],
+         doc='[roadmap M1-2] Mulliken, meta-Löwdin and spin populations on '
+             'the GPU (mf.mulliken_pop/mulliken_meta/pop/mulliken_spin_pop/'
+             'mulliken_meta_spin), plus Löwdin populations and bond orders '
+             'and Mayer bond orders/valences (population.lowdin_pop, '
+             'lowdin_bond_order, mayer, analyze)')
+
+register('nto', 'nto_gpu',
+         doc='[roadmap M1-2] natural transition orbitals (X or X+Y) and AO '
+             'transition densities of RHF/RKS and UHF/UKS TDA/TDDFT states '
+             'on the GPU (nto_gpu.get_nto, transition_dm, '
+             'nto_transition_dm, analyze)')
+
+register('fod', 'fod',
+         doc='[roadmap M1-2] FOD analysis (Grimme-Hansen; ORCA T_el rule): '
+             'Fermi-smeared SCF, N_FOD, rho_FOD and its per-atom Mulliken '
+             'partition on the GPU (fod.fod, fod.cube)')
+
+register('active_space', 'active_space',
+         doc='[roadmap M1-3] UHF natural (UNO), corresponding (UCO) and '
+             'quasi-restricted (QRO) orbitals, AVAS on RHF/ROHF/QRO orbitals '
+             'with SOMOs kept and boundary weights reported, and orbital / '
+             'active-space tracking across geometries and references '
+             '(active_space.uno, uco, qro, avas, track)')
+
+register('dlpno_mp2', 'dlpno_mp2',
+         absent=[('gpu4pyscf.scf.hf', 'SCF.DLPNO_MP2')],
+         doc='[roadmap M1-4] standalone DLPNO-MP2 (no CCSD/triples): RHF '
+             'energy and analytic gradient, high-spin ROHF/QRO energy with '
+             'the RMP2 singles (dlpno_mp2.DLPNO_MP2, mf.DLPNO_MP2)')
+
+register('efg_hfc', 'efg_hfc',
+         doc='[roadmap M1-5] electric field gradients (a.u., eta, C_Q, 57Fe '
+             'quadrupole splitting) and Fermi-contact + spin-dipolar '
+             'hyperfine tensors (MHz) at all nuclei in one device integral '
+             '(efg_hfc.efg, efg_hfc.hfc)')
+
+register('broken_symmetry', 'broken_symmetry',
+         doc='[roadmap M1-5] broken-symmetry exchange couplings: fragment '
+             'spin-flip guess, HS/BS UHF/UKS on the GPU, J1/J2/J3 '
+             '(Noodleman/Bencini/Yamaguchi, H = -2J SA.SB) '
+             '(broken_symmetry.broken_symmetry, exchange_couplings)')
+
+register('delta_scf', 'delta_scf',
+         doc='[roadmap M1-6] ΔSCF excited and ionised states with MOM/IMOM '
+             'occupations on the GPU SCF, ZRB spin-purified singlets, state '
+             'diagnostics and tracking across geometries '
+             '(delta_scf.excite, singlet, track, mom)')
+
+register('ecd', 'ecd',
+         doc='[roadmap M1-7] ECD rotatory strengths of RHF/RKS TDA/TDDFT '
+             'states, length and velocity gauge, explicit gauge origin '
+             '(ecd.rotatory_strengths, spectrum); ADC(2) EE oscillator '
+             'strengths and IP/EA spectroscopic factors come with the adc '
+             'feature (RADC(compute_properties=True))')
+
 register('dlpno', 'dlpno_ccsd_t',
          absent=[('gpu4pyscf.scf.hf', 'SCF.DLPNO_CCSD_T')],
          doc='[P1x] DLPNO-CCSD(T0)/(T) on the GPU, closed shell (Psi4 1.11 '

@@ -44,6 +44,18 @@ Prioritize capabilities that reuse existing kernels, unlock several methods, add
 
 Complete M1 with ADC(2) transition amplitudes and strengths and basic ECD. Validate normalization and CPU/GPU agreement separately for EE transition moments and IP/EA spectral weights. For ECD, start with supported closed-shell TD states and an explicit gauge.
 
+### M1 status (branch `feat/roadmap-m1`)
+
+| Order | Status | Write-up |
+|---|---|---|
+| 1 | Done. Baseline matrix of 198 probes; finite nucleus, ROHF/ROKS Hessians, mGGA/RSH NMR and ROKS TD are the open gaps. | [CAPABILITY_PROBE_M0.md](CAPABILITY_PROBE_M0.md) |
+| 2 | Done: Mulliken, meta-Löwdin, Löwdin, Mayer and spin populations, NTOs and FOD, on the GPU. Next: Hirshfeld, MBIS and local spin. | [M1_POPULATION_NTO_FOD.md](M1_POPULATION_NTO_FOD.md) |
+| 3 | Done: UNO, UCO, QRO, AVAS with SOMOs and boundary weights, and subspace tracking. Next: APC and DMET-CAS. | [M1_ACTIVE_SPACE.md](M1_ACTIVE_SPACE.md) |
+| 4 | Done: RHF energy and analytic gradient; ROHF/QRO energy with the RMP2 singles; no CC stage in the call path. | [M1_DLPNO_MP2.md](M1_DLPNO_MP2.md) |
+| 5 | Done: electronic EFG with signed quadrupole moments and the 57Fe quadrupole splitting, FC + SD hyperfine tensors, and broken-symmetry J (Noodleman, Bencini, Yamaguchi). Next: calibrated isomer shifts, the SOC (PSO) hyperfine terms and property gradients. | [M1_EFG_HFC_BS.md](M1_EFG_HFC_BS.md) |
+| 6 | Done: IMOM/MOM ΔSCF from user-specified occupations, with overlap, collapse and spin diagnostics, ZRB singlet purification, gradients, and tracking across geometries. Next: state search, NOCI transition densities and Mulliken–Hush couplings. | [M1_DELTA_SCF.md](M1_DELTA_SCF.md) |
+| 7 | Done: ADC(2) EE oscillator strengths and transition densities and IP/EA spectroscopic factors on the GPU; ECD rotatory strengths (length and velocity gauge, explicit origin) for RHF/RKS TDA/TDDFT. | [M1_ADC_PROPERTIES_ECD.md](M1_ADC_PROPERTIES_ECD.md) |
+
 ## M2 implementation tracks
 
 **Correlation and derivatives.** Implement DF-UMP2 relaxed densities and analytic gradients, then high-spin ROHF-MP2 gradients. Validate the three spin blocks, frozen core, semicanonical orbitals, and orbital response. Expand double hybrids from defined global-GGA SCS/SOS parameters to meta-GGA, range separation, and open shells. Record the SCF exchange split, PT2 interaction, coefficients, and dispersion convention for each functional.
