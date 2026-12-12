@@ -44,7 +44,7 @@ Prioritize capabilities that reuse existing kernels, unlock several methods, add
 
 Complete M1 with ADC(2) transition amplitudes and strengths and basic ECD. Validate normalization and CPU/GPU agreement separately for EE transition moments and IP/EA spectral weights. For ECD, start with supported closed-shell TD states and an explicit gauge.
 
-### M1 status (branch `feat/roadmap-m1`)
+### M1 status (merged to `main` in PR #4)
 
 | Order | Status | Write-up |
 |---|---|---|
@@ -67,6 +67,12 @@ Implement RCCSD analytic gradients with the existing Λ equations, blocked densi
 Develop the SCF response and CAS/QDPT routes to the g-tensor separately. Report the spin–spin and SOC contributions to ZFS individually. Extend from SOC-TDA to full SOC-TDDFT after checking state phases, normalization, and mixed-state intensities. For quantitative heavy-element targets, validate finite-nucleus and property-specific X2C picture-change treatments before release. Build ligand-field and temperature- or field-dependent magnetic properties on the resulting state and operator interfaces.
 
 **Local correlation and interaction analysis.** Define fragments, localized orbital assignments, and an energy ledger. Implement ground-state multi-level DLPNO with explicit rules for cross-fragment pairs, triples, and domain merging. Check the uniform-threshold limit and accuracy as thresholds tighten. Implement closed-shell LED, then high-spin open-shell and fragment-pairwise LED. Check reference, preparation, dispersion, nondispersion, and triples contributions and verify that they reconstruct the interaction energy. Add covalent fragmentation, dispersion interaction density, HFLD, and atomic decomposition as separate extensions.
+
+### M2 status (branch `feat/roadmap-m2`)
+
+| track item | status | write-up |
+|---|---|---|
+| Correlation 1: DF-UMP2 relaxed densities and gradients (D01, UHF half) | Done: UHF reference (exact or DF SCF), frozen core, SCS. Densities agree with PySCF `dfump2_native` to about 1e-12; the correlation gradient agrees with finite differences to 3e-10 or better. Also fixes a DF-response precision floor in the RHF path. Next: UKS (open-shell double hybrids), then high-spin ROHF. | [M2_DFUMP2_GRAD.md](M2_DFUMP2_GRAD.md) |
 
 ## Dependencies for later work
 
