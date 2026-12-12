@@ -270,6 +270,23 @@ def excited_states():
         a.kernel(nroots=2)
     probe('td', 'RHF ADC(2) EE with properties', adc_props)
 
+    def adc_ip_props():
+        from electrolites import adc_gpu
+        hf = build('RHF').run()
+        adc_gpu.RADC(hf, method_type='ip', compute_properties=True).kernel(2)
+    probe('td', 'RHF ADC(2) IP with spectroscopic factors', adc_ip_props)
+
+    def ecd_r():
+        td = rks.TDA().set(nstates=3)
+        td.kernel()
+        _el('ecd').rotatory_strengths(td, verbose=0)
+    probe('td', 'RKS TDA ECD rotatory strengths (ecd, E)', ecd_r)
+
+    def dscf():
+        uks = build('UKS').run()
+        _el('delta_scf').excite(uks, [('a', 'HOMO', 'LUMO')], verbose=0)
+    probe('td', 'UKS ΔSCF IMOM HOMO->LUMO (delta_scf, E)', dscf)
+
 
 def properties():
     from gpu4pyscf.properties import ir, raman

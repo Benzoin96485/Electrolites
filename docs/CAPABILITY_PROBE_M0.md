@@ -70,7 +70,7 @@ through Electrolites. The meta-GGA and RSH NMR gaps belong to plan item I05.
 | ROKS TDA/TDDFT | **raises** (neither GPU4PySCF nor PySCF has an ROKS TD; use UKS) |
 | RKS/UKS TDA `get_nto`, `analyze` | **cpu** (GPU4PySCF calls `to_cpu`) → **M1**: `nto_gpu.get_nto` / `transition_dm` stay on the device |
 | RKS/UKS `mf.analyze` | **cpu** (GPU4PySCF calls `to_cpu`) → **M1**: `population.analyze` |
-| RHF ADC(2) EE with properties | **cpu** (PySCF ADC on the host; M1 item 7) |
+| RHF ADC(2) EE with properties | **cpu** (PySCF ADC on the host; M1 item 7) → **M1**: `adc_gpu.RADC(compute_properties=True)` computes the properties on the device; the row stays **cpu** because `RADC` holds a host copy of the mean field |
 
 ## Properties
 
@@ -111,6 +111,33 @@ milestones M2 and M3.
 | standalone DLPNO-MP2 | **raises** in the baseline → **M1**: `dlpno_mp2.DLPNO_MP2`, with an RHF energy and gradient and an ROHF/QRO energy |
 | UCCSD on a UHF reference | **raises** (GPU CCSD is RHF only; the host UCCSD is named in the message) |
 
+## Re-run after the M1 first queue
+
+The same probe, run on 2026-12-11 after M1 items 2–7 landed on
+`feat/roadmap-m1`, now has 207 probes (41 features enabled): **172 gpu,
+11 cpu, 24 raises**. The baseline was 198 probes: 165, 6 and 27.
+
+| status | M1 rows |
+|---|---|
+| gpu | UKS EFG and FC+SD hyperfine, UHF broken-symmetry J, UNO/UCO/QRO, AVAS on QROs, `nto_gpu.get_nto` + `transition_dm` (RKS and UKS TDDFT), `population.analyze` (Löwdin + Mayer), FOD, ECD rotatory strengths, UKS ΔSCF IMOM |
+| cpu (by the probe's rule) | standalone DLPNO-MP2 (RHF energy, RHF gradient, ROHF energy, UHF→QRO energy), RHF ADC(2) EE with properties, RHF ADC(2) IP with spectroscopic factors |
+| still cpu | GPU4PySCF's own `td.get_nto`, `td.analyze` and `mf.analyze`, which call `to_cpu`. The device replacements are the `nto_gpu` and `population` rows. |
+
+The DLPNO-MP2 and ADC rows count as **cpu** only because their drivers keep
+a host copy of the mean field: `DLPNO_CCSD_T` and the gradient helpers call
+`mf.to_cpu()` for host bookkeeping, and `adc_gpu.RADC` holds a PySCF mean
+field for the PySCF-side ADC object. The DLPNO stages, the ADC Davidson and
+the ADC transition properties run on the device. The remaining `raises`
+rows are the open gaps recorded above:
+
+- ROHF/ROKS Hessians;
+- mGGA and range-separated NMR;
+- ROKS TD;
+- g-tensor, ZFS and magnetizability;
+- the finite nucleus (B02);
+- the DF-UMP2 gradient;
+- UCCSD.
+
 ## Numerical references for the M1 items
 
 Each M1 item has a test script under `tests/`. Each script checks against
@@ -125,3 +152,5 @@ the parsed values are embedded in the tests.
 | UNO/UCO/QRO, AVAS, tracking | `tests/test_active_space.py` | PySCF `make_natural_orbitals`, AVAS, `spin_square`; DLPNO host QRO | UCO overlaps |
 | DLPNO-MP2 | `tests/test_dlpno_mp2.py` | PySCF DF-RMP2; semicanonical ROMP2 from PySCF UCCSD first-order amplitudes | n/a |
 | EFG, hyperfine, BS | `tests/test_efg_hfc.py` | pyscf-properties `efg`, `hfc` | `%eprnmr` aiso/adip/fgrad; `BrokenSym` J1–J3 |
+| ΔSCF | `tests/test_delta_scf.py` | PySCF `scf.addons.mom_occ` (IMOM) | `DeltaSCF` (water, CuCl2) |
+| ADC(2) properties, ECD | `tests/test_adc_ecd.py` | PySCF `RADC` properties; exact CIS by full diagonalisation | CIS `docd` (methyloxirane, alanine dipeptide, D5 ferrocene) |
