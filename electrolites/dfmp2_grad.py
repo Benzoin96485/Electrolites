@@ -534,6 +534,34 @@ def _jk_cross(mf, g, D, P, hyb, log, P_mo=None):
     return ej - .5 * hyb * ek
 
 
+def _rhf_response(mf, C, Co, Cv):
+    """(gop, vop) for an RHF/RKS reference.
+
+    - gop(dm) = C^T G[C dm C^T] C, for a symmetric MO density.
+    - vop(x) = Cv^T G[Cv x Co^T + c.c.] Co.
+
+    G is ``mf.gen_response(hermi=1)``. On a density-fitted SCF the densities
+    are passed as exact factors (see ``_uhf_response`` for why)."""
+    from gpu4pyscf.df.df_jk import _DFHF, _make_factorized_dm
+    vresp = mf.gen_response(C, mf.mo_occ, hermi=1)
+    if not isinstance(mf, _DFHF):
+        def gop(dm):
+            return C.T @ vresp(C @ dm @ C.T) @ C
+
+        def vop(x):
+            dm = Cv @ x @ Co.T
+            return Cv.T @ vresp(dm + dm.T) @ Co
+        return gop, vop
+
+    def gop(dm):
+        return C.T @ vresp(_make_factorized_dm(C @ dm, C, symmetrize=0)) @ C
+
+    def vop(x):
+        return Cv.T @ vresp(_make_factorized_dm(Cv @ x, Co,
+                                                symmetrize=1)) @ Co
+    return gop, vop
+
+
 def grad_elec(mp, z_tol=1e-7, verbose=None, with_grad=True):
     """(relaxed MP2 difference density in the MO basis, electronic gradient
     without the nuclear repulsion, E2) for a GPU4PySCF DF-MP2.
@@ -556,9 +584,11 @@ def grad_elec(mp, z_tol=1e-7, verbose=None, with_grad=True):
     cp.cuda.Stream.null.synchronize()
     _T[0] = time.perf_counter()
     t0 = log.init_timer()
-    if not mf.istype('RHF'):
+    if mf.istype('UHF'):
+        return grad_elec_uhf(mp, z_tol, verbose, with_grad)
+    if not mf.istype('RHF') or mf.istype('ROHF'):
         raise NotImplementedError(
-            f'DF-MP2 gradient: restricted references only (got '
+            f'DF-MP2 gradient: RHF/RKS or UHF references only (got '
             f'{type(mf).__name__})')
     is_ks, hyb = _hybrid(mf)
     cos = getattr(mp, 'ps', 1.)
@@ -593,10 +623,7 @@ def grad_elec(mp, z_tol=1e-7, verbose=None, with_grad=True):
     Y, Z = k3.yz(C, Ca, Cv, gamk)          # Y[r, i active], Z[r, a]
     t0 = _stage(log, 'Y, Z', t0)
 
-    vresp = mf.gen_response(C, mf.mo_occ, hermi=1)
-
-    def gop(dm):
-        return C.T @ vresp(dm) @ C
+    gop, vop = _rhf_response(mf, C, Co, Cv)
 
     P = cp.zeros((nmo, nmo))
     P[act[:, None], act] = paa
@@ -605,14 +632,13 @@ def grad_elec(mp, z_tol=1e-7, verbose=None, with_grad=True):
     if len(fro):
         Zf[fro[:, None], act] = 2 * Y[fro] / (e[fro][:, None] - ea[None, :])
     Zfs = .5 * (Zf + Zf.T)
-    Gp = gop(C @ (P - Zfs) @ C.T)
+    Gp = gop(P - Zfs)
     L = 4 * Gp[nocc:, :nocc] - 2 * Z[:nocc].T
     L[:, act] += 2 * Y[nocc:]
     dia = ev[:, None] - eo[None, :]
 
     def aop(x):
-        dm = Cv @ x @ Co.T
-        return dia * x + 2 * (Cv.T @ vresp(dm + dm.T) @ Co)
+        return dia * x + 2 * vop(x)
     z, nit = _pcg(aop, L, 1 / dia, tol=z_tol, log=log)
     log.debug('Z-vector converged in %d iterations', nit)
     STATS['z iterations'] = nit
@@ -626,14 +652,14 @@ def grad_elec(mp, z_tol=1e-7, verbose=None, with_grad=True):
         return prel_mo, None, e2
     X = cp.zeros((nmo, nmo))
     X[act[:, None], act] = -paa * ea[:, None]
-    X[:nocc, :nocc] -= 2 * gop(C @ P @ C.T)[:nocc, :nocc]
+    X[:nocc, :nocc] -= 2 * gop(P)[:nocc, :nocc]
     X[act[:, None], act] -= Y[act]
     X[nocc:, nocc:] = -pvv * ev[:, None] - Z[nocc:]
     X[:nocc, nocc:] -= 2 * Z[:nocc]
     X[nocc:, :nocc] += z * eo[None, :]
     if len(fro):
         X[fro[:, None], act] += Zf[fro[:, None], act] * ea[None, :]
-    X[:nocc, :nocc] += 2 * gop(C @ (Zs + Zfs) @ C.T)[:nocc, :nocc]
+    X[:nocc, :nocc] += 2 * gop(Zs + Zfs)[:nocc, :nocc]
     W = C @ X @ C.T
     W = .5 * (W + W.T)
     t0 = _stage(log, 'Lagrangian', t0)
@@ -652,6 +678,409 @@ def grad_elec(mp, z_tol=1e-7, verbose=None, with_grad=True):
     de += k3.grad(Ca, Cv, gamk, gtk)
     _stage(log, 'three-index derivatives', t0)
     return prel_mo, de, e2
+
+
+# ------------------------------------------------------------ unrestricted
+# t[i, a, j, b] = k / (e_i + e_j - e_a - e_b) for an (i block, a, j block, b)
+# amplitude block whose two pairs may belong to different spins
+_DIV_DEN2 = cp.ElementwiseKernel(
+    'raw float64 k, raw float64 eo1, raw float64 ev1, raw float64 eo2, '
+    'raw float64 ev2, int64 nv1, int64 nj, int64 nv2', 'float64 t',
+    """
+    long long b = i % nv2;
+    long long j = (i / nv2) % nj;
+    long long a = (i / (nv2 * nj)) % nv1;
+    long long ii = i / (nv2 * nj * nv1);
+    t = k[i] / (eo1[ii] + eo2[j] - ev1[a] - ev2[b]);
+    """, 'electrolites_dfump2_div_den')
+
+
+def _os_terms(B1, c1, eo1, ev1, B2, c2, eo2, ev2, ps=1.):
+    """Opposite-spin DF-UMP2 terms, spin 1 holding (i, a) and spin 2 (j, b),
+    t[i,a,j,b] = (ia|jb) / D (PySCF ``dfump2_native``'s conventions):
+
+        E_os = ps sum t K
+        P_ab(1) = ps sum_ijb t t,       P_ij(1) = -ps sum_ajb t t
+        Gamma1[i,a,P] = 2 ps sum_jb t c2[j,b,P]
+        Gamma2[j,b,P] = 2 ps sum_ia c1[i,a,P] t      (and likewise for 2)
+
+    Blocked over i.  P_ij(1) pairs two i blocks, so when spin 1 needs more
+    than one block it is formed in a second pass blocked over j."""
+    no1, nv1, naux = B1.shape
+    no2, nv2, _ = B2.shape
+    poo1, pvv1 = cp.zeros((no1, no1)), cp.zeros((nv1, nv1))
+    poo2, pvv2 = cp.zeros((no2, no2)), cp.zeros((nv2, nv2))
+    gam1 = cp.zeros((no1, nv1, naux))
+    gam2 = cp.zeros((no2 * nv2, naux))
+    if no1 * nv1 * no2 * nv2 == 0:
+        return 0., poo1, pvv1, gam1, poo2, pvv2, gam2.reshape(no2, nv2, naux)
+    per_i = nv1 * no2 * nv2 * 8 * 3 + nv1 * no2 * no2 * 8
+    blk = max(1, min(no1, int(.5 * _free() // per_i)))
+    B2m = B2.reshape(no2 * nv2, naux)
+    c2m = c2.reshape(no2 * nv2, naux)
+    c1m = c1.reshape(no1 * nv1, naux)
+    e = 0.
+    for i0 in range(0, no1, blk):
+        i1 = min(no1, i0 + blk)
+        ni = i1 - i0
+        k = (B1[i0:i1].reshape(ni * nv1, naux) @ B2m.T).reshape(
+            ni, nv1, no2, nv2)
+        t = cp.empty_like(k)
+        _DIV_DEN2(k, cp.ascontiguousarray(eo1[i0:i1]), ev1, eo2, ev2,
+                  nv1, no2, nv2, t)
+        e += float(cp.vdot(t, k))
+        k = None
+        t3 = t.reshape(ni, nv1, no2 * nv2)
+        for ii in range(ni):
+            pvv1 += t3[ii] @ t3[ii].T
+        t2 = t.reshape(ni * nv1 * no2, nv2)
+        pvv2 += t2.T @ t2
+        t3 = t.reshape(ni * nv1, no2, nv2)
+        poo2 -= cp.matmul(t3, t3.transpose(0, 2, 1)).sum(axis=0)
+        tm = t.reshape(ni * nv1, no2 * nv2)
+        gam1[i0:i1] = (tm @ c2m).reshape(ni, nv1, naux)
+        gam2 += tm.T @ c1m[i0 * nv1:i1 * nv1]
+        if ni == no1:
+            t1 = t.reshape(no1, nv1 * no2 * nv2)
+            poo1 -= t1 @ t1.T
+        t = t2 = t3 = tm = t1 = None
+    if blk < no1:
+        per_j = no1 * nv1 * nv2 * 8 * 3
+        jblk = max(1, min(no2, int(.5 * _free() // per_j)))
+        B1m = B1.reshape(no1 * nv1, naux)
+        for j0 in range(0, no2, jblk):
+            j1 = min(no2, j0 + jblk)
+            nj = j1 - j0
+            k = (B1m @ B2[j0:j1].reshape(nj * nv2, naux).T).reshape(
+                no1, nv1, nj, nv2)
+            t = cp.empty_like(k)
+            _DIV_DEN2(k, eo1, ev1, cp.ascontiguousarray(eo2[j0:j1]), ev2,
+                      nv1, nj, nv2, t)
+            k = None
+            t1 = t.reshape(no1, nv1 * nj * nv2)
+            poo1 -= t1 @ t1.T
+            t = t1 = None
+    for x in (poo1, pvv1, poo2, pvv2):
+        x *= ps
+    gam1 *= 2 * ps
+    gam2 *= 2 * ps
+    return (ps * e, poo1, pvv1, gam1, poo2, pvv2,
+            gam2.reshape(no2, nv2, naux))
+
+
+def _ss_terms(B, c, eo, ev, pt=1.):
+    """Same-spin DF-UMP2 terms, t[i,a,j,b] = ((ia|jb) - (ib|ja)) / D:
+    E_ss = pt/2 sum t K, P_ab = pt/2 sum_ijb t t, P_ij = -pt/2 sum_ajb t t,
+    Gamma[i,a,P] = 2 pt sum_jb t c[j,b,P].  Blocked over i; P_ij from the
+    pair symmetry t[i,a,j,b] = t[j,b,i,a] (as ``_amplitude_terms``)."""
+    no, nv, naux = B.shape
+    poo, pvv = cp.zeros((no, no)), cp.zeros((nv, nv))
+    gam = cp.zeros((no, nv, naux))
+    if no * nv == 0:
+        return 0., poo, pvv, gam
+    per_i = no * nv * nv * 8 * 3 + nv * no * no * 8
+    blk = max(1, min(no, int(.5 * _free() // per_i)))
+    B2 = B.reshape(no * nv, naux)
+    c2 = c.reshape(no * nv, naux)
+    e = 0.
+    for i0 in range(0, no, blk):
+        i1 = min(no, i0 + blk)
+        ni = i1 - i0
+        k = (B[i0:i1].reshape(ni * nv, naux) @ B2.T).reshape(ni, nv, no, nv)
+        t0 = cp.empty_like(k)
+        _DIV_DEN(k, cp.ascontiguousarray(eo[i0:i1]), eo, ev, nv, no, t0)
+        t = _make_tt(t0, 1., 1.)          # D is symmetric under a <-> b
+        t0 = None
+        e += float(cp.vdot(t, k))
+        k = None
+        t3 = t.reshape(ni, nv, no * nv)
+        for ii in range(ni):
+            pvv += t3[ii] @ t3[ii].T
+        t3 = t.reshape(ni * nv, no, nv)
+        poo -= cp.matmul(t3, t3.transpose(0, 2, 1)).sum(axis=0)
+        gam[i0:i1] = (t.reshape(ni * nv, no * nv) @ c2).reshape(ni, nv, naux)
+        t = t3 = None
+    pvv *= .5 * pt
+    poo *= .5 * pt
+    gam *= 2 * pt
+    return .5 * pt * e, poo, pvv, gam
+
+
+def _factored_dm(ls, rs, symmetrize):
+    """sum_s-resolved density l_s r_s^T (+ transpose when symmetrize=1) as
+    a GPU4PySCF factorised density, alpha/beta factors zero-padded to a
+    common width, shape (2, 1, nao, nao)."""
+    from gpu4pyscf.df.df_jk import _make_factorized_dm
+    nao = ls[0].shape[0]
+    n = max(1, max(x.shape[1] for x in ls))
+    L = cp.zeros((2, 1, nao, n))
+    R = cp.zeros((2, nao, n))
+    for s in (0, 1):
+        L[s, 0, :, :ls[s].shape[1]] = ls[s]
+        R[s, :, :rs[s].shape[1]] = rs[s]
+    return _make_factorized_dm(L, R, symmetrize=symmetrize)
+
+
+def _uhf_response(mf, C, Co, Cv):
+    """(gop, vop) for a UHF reference.
+
+    - gop(dms): C_s^T G_s[C dms C^T] C_s for spin-resolved symmetric MO
+      densities.
+    - vop(xs): Cv_s^T G_s[Cv x Co^T + c.c.] Co_s.
+
+    G_s is the UHF Fock response: J of the total minus K of spin s.
+
+    On a density-fitted SCF the densities go to GPU4PySCF as exact factors.
+    Its DF K would otherwise eigendecompose a plain density and drop
+    eigenvalues below 1e-8 in absolute value. That cut is nonlinear: the
+    small late PCG directions lose part of their K, and the true Z-vector
+    residual stalls near 1e-7 while the recursive one keeps falling."""
+    from gpu4pyscf.df.df_jk import _DFHF
+    vresp = mf.gen_response(mf.mo_coeff, mf.mo_occ, hermi=1)
+    if not isinstance(mf, _DFHF):
+        def gop(dms):
+            v = vresp(cp.stack([C[s] @ dms[s] @ C[s].T for s in (0, 1)]))
+            return [C[s].T @ v[s] @ C[s] for s in (0, 1)]
+
+        def vop(xs):
+            dm = cp.stack([Cv[s] @ xs[s] @ Co[s].T for s in (0, 1)])
+            v = vresp(dm + dm.transpose(0, 2, 1))
+            return [Cv[s].T @ v[s] @ Co[s] for s in (0, 1)]
+        return gop, vop
+
+    def gop(dms):
+        v = vresp(_factored_dm([C[s] @ dms[s] for s in (0, 1)], C, 0))[:, 0]
+        return [C[s].T @ v[s] @ C[s] for s in (0, 1)]
+
+    def vop(xs):
+        v = vresp(_factored_dm([Cv[s] @ xs[s] for s in (0, 1)], Co,
+                               1))[:, 0]
+        return [Cv[s].T @ v[s] @ Co[s] for s in (0, 1)]
+    return gop, vop
+
+
+def _frozen_occ_u(mp, nocc):
+    masks = [~cp.asnumpy(m) for m in mp.get_frozen_mask()]
+    out = []
+    for s in (0, 1):
+        if masks[s][nocc[s]:].any():
+            raise NotImplementedError(
+                'DF-MP2 gradient: frozen virtual orbitals')
+        out.append(masks[s][:nocc[s]])
+    return out
+
+
+def _jk_cross_u(mf, g, D, P, hyb, P_mo):
+    """Per-atom skeleton derivative of sum_s P_s . (J[D_a + D_b] - hyb
+    K[D_s]) for spin-resolved D and P (2, nao, nao)."""
+    from gpu4pyscf.df.df_jk import _DFHF
+    if not isinstance(mf, _DFHF):
+        f = dict(j_factor=1, k_factor=hyb, hermi=1)
+        return (cp.asnumpy(g.jk_energy_per_atom(D + P, **f))
+                - cp.asnumpy(g.jk_energy_per_atom(D, **f))
+                - cp.asnumpy(g.jk_energy_per_atom(P, **f)))
+    t = time.perf_counter()
+    # J by polarisation (it sees only the total density); GPU4PySCF's DF
+    # UHF kernel takes spin-resolved stacks
+    f = dict(j_factor=1, k_factor=0, hermi=1)
+    ej = .5 * (cp.asnumpy(g.jk_energy_per_atom(D + P, **f))
+               - cp.asnumpy(g.jk_energy_per_atom(D - P, **f)))
+    cp.cuda.Stream.null.synchronize()
+    STATS['..J cross'] = STATS.get('..J cross', 0.) + time.perf_counter() - t
+    if hyb == 0:
+        return ej
+    t = time.perf_counter()
+    mol = mf.mol
+    ri = _RI(mol, mf.with_df.auxmol)
+    k = _AO3c(mol, ri.auxmol)
+    ek = 0.
+    for s in (0, 1):
+        C = cp.asarray(mf.mo_coeff[s])
+        Co = C[:, cp.asarray(mf.mo_occ[s]) > 0]
+        if Co.shape[1] == 0:
+            continue
+        _, c = ri.fit(ri.raw(C, Co))                       # (p, i, P)
+        nmo, no, naux = c.shape
+        # sum_i sum_pq P_pq (pi|qi): gam = P c, gt = c^T gam
+        gam = (P_mo[s] @ c.reshape(nmo, -1)).reshape(nmo, no, naux)
+        gt = c.reshape(-1, naux).T @ gam.reshape(-1, naux)
+        c = None
+        gamk = k.to_kernel(cp.ascontiguousarray(gam.transpose(2, 0, 1)))
+        gam = None
+        gtk = k.to_kernel(k.to_kernel(gt).T).T
+        ek = ek + k.grad(C, Co, gamk, gtk)
+    cp.cuda.Stream.null.synchronize()
+    STATS['..K cross'] = STATS.get('..K cross', 0.) + time.perf_counter() - t
+    return ej - hyb * ek
+
+
+def grad_elec_uhf(mp, z_tol=1e-7, verbose=None, with_grad=True):
+    """``grad_elec`` on a UHF reference (exact or density-fitted), with
+    frozen core and spin-component scaling (``mp.ps`` opposite spin,
+    ``mp.pt`` same spin).  Returns ([prel_a, prel_b] relaxed difference
+    densities in the MO basis, the electronic gradient, E2).
+
+    Per spin s, with Gamma_s the three-index two-particle density
+    (E2 = 1/4 sum_s Gamma_s . (ia|P)_s), Y_s[r, i] = sum_aP (ra|P)
+    Gamma_s[i,a,P], Z_s[r, a] = sum_iP (ri|P) Gamma_s[i,a,P] and G_s[d] the
+    UHF Fock response (J of the total, K of spin s):
+
+        L_s = 2 G_s[P - Zf]_vo + Y_s,vo - Z_s,ov^T
+        (e_a - e_i) z_s + G_s[Cv z Co^T + c.c.]_vo = L_s
+        prel_s = P_s - sym(z_s) - sym(Zf_s),  Zf_s[f, i] = Y_s[f,i]/(e_f-e_i)
+
+    the closed-shell limit of every term is half of ``grad_elec``'s
+    spin-summed one (``tests/test_dfump2_grad.py`` checks it)."""
+    from gpu4pyscf.lib import logger
+    mf = mp._scf
+    mol = mp.mol
+    log = logger.new_logger(mp, verbose)
+    STATS.clear()
+    cp.cuda.Stream.null.synchronize()
+    _T[0] = time.perf_counter()
+    t0 = log.init_timer()
+    if mf.istype('KohnShamDFT'):
+        raise NotImplementedError(
+            'DF-MP2 gradient: UKS references (open-shell double hybrids) '
+            'are not supported yet; use a UHF reference')
+    if getattr(mf, 'with_solvent', None) is not None:
+        raise NotImplementedError('DF-MP2 gradient: solvent models')
+    ps = getattr(mp, 'ps', 1.)
+    pt = getattr(mp, 'pt', 1.)
+    C = [cp.asarray(mf.mo_coeff[s]) for s in (0, 1)]
+    e = [cp.asarray(mf.mo_energy[s]) for s in (0, 1)]
+    occ = cp.asnumpy(mf.mo_occ)
+    nocc = [int(np.count_nonzero(occ[s] > 0)) for s in (0, 1)]
+    nmo = C[0].shape[1]
+    frz = _frozen_occ_u(mp, nocc)
+    act = [np.where(~f)[0] for f in frz]
+    fro = [np.where(f)[0] for f in frz]
+    Co = [C[s][:, :nocc[s]] for s in (0, 1)]
+    Cv = [C[s][:, nocc[s]:] for s in (0, 1)]
+    Ca = [C[s][:, act[s]] for s in (0, 1)]
+    eo = [e[s][:nocc[s]] for s in (0, 1)]
+    ev = [e[s][nocc[s]:] for s in (0, 1)]
+    ea = [e[s][act[s]] for s in (0, 1)]
+
+    ri = _RI(mol, mp.auxmol)
+    B, cf = [], []
+    for s in (0, 1):
+        b, c = ri.fit(ri.raw(Ca[s], Cv[s]))
+        B.append(b)
+        cf.append(c)
+    e_os, poo_a, pvv_a, gam_a, poo_b, pvv_b, gam_b = _os_terms(
+        B[0], cf[0], ea[0], ev[0], B[1], cf[1], ea[1], ev[1], ps)
+    poo, pvv, gam, e_ss = [poo_a, poo_b], [pvv_a, pvv_b], [gam_a, gam_b], []
+    gam_a = gam_b = None
+    for s in (0, 1):
+        es, po, pv, ga = _ss_terms(B[s], cf[s], ea[s], ev[s], pt)
+        e_ss.append(es)
+        poo[s] += po
+        pvv[s] += pv
+        gam[s] += ga
+        po = pv = ga = None
+    e2 = e_os + e_ss[0] + e_ss[1]
+    naux = gam[0].shape[2]
+    gt = [.5 * cf[s].reshape(-1, naux).T @ gam[s].reshape(-1, naux)
+          for s in (0, 1)]
+    B = cf = None
+    t0 = _stage(log, 'amplitudes, P, Gamma', t0)
+
+    k3 = _AO3c(mol, ri.auxmol)
+    gamk, gtk, Y, Z = [], [], [], []
+    for s in (0, 1):
+        gamk.append(k3.to_kernel(cp.ascontiguousarray(
+            gam[s].transpose(2, 0, 1))))
+        gam[s] = None
+        gtk.append(k3.to_kernel(k3.to_kernel(gt[s]).T).T)
+        gt[s] = None
+        y, z_ = k3.yz(C[s], Ca[s], Cv[s], gamk[s])
+        Y.append(y)
+        Z.append(z_)
+    t0 = _stage(log, 'Y, Z', t0)
+
+    gop, vop = _uhf_response(mf, C, Co, Cv)
+
+    P, Zf, Zfs = [], [], []
+    for s in (0, 1):
+        p = cp.zeros((nmo, nmo))
+        p[act[s][:, None], act[s]] = poo[s]
+        p[nocc[s]:, nocc[s]:] = pvv[s]
+        P.append(p)
+        zf = cp.zeros((nmo, nmo))
+        if len(fro[s]):
+            zf[fro[s][:, None], act[s]] = Y[s][fro[s]] / (
+                e[s][fro[s]][:, None] - ea[s][None, :])
+        Zf.append(zf)
+        Zfs.append(.5 * (zf + zf.T))
+    Gp = gop([P[s] - Zfs[s] for s in (0, 1)])
+    L, dia = [], []
+    for s in (0, 1):
+        l_ = 2 * Gp[s][nocc[s]:, :nocc[s]] - Z[s][:nocc[s]].T
+        l_[:, act[s]] += Y[s][nocc[s]:]
+        L.append(l_)
+        dia.append(ev[s][:, None] - eo[s][None, :])
+    shapes = [x.shape for x in L]
+    sizes = [x.size for x in L]
+
+    def pack(xs):
+        return cp.concatenate([x.ravel() for x in xs])
+
+    def unpack(x):
+        return [x[:sizes[0]].reshape(shapes[0]),
+                x[sizes[0]:].reshape(shapes[1])]
+
+    def aop(x):
+        xs = unpack(x)
+        v = vop(xs)
+        return pack([dia[s] * xs[s] + v[s] for s in (0, 1)])
+    zv, nit = _pcg(aop, pack(L), pack([1 / d for d in dia]), tol=z_tol,
+                   log=log)
+    z = unpack(zv)
+    log.debug('Z-vector converged in %d iterations', nit)
+    STATS['z iterations'] = nit
+    t0 = _stage(log, 'Z-vector', t0)
+
+    Zs, prel = [], []
+    for s in (0, 1):
+        zd = cp.zeros((nmo, nmo))
+        zd[nocc[s]:, :nocc[s]] = z[s]
+        Zs.append(.5 * (zd + zd.T))
+        prel.append(P[s] - Zs[s] - Zfs[s])
+    if not with_grad:
+        return prel, None, e2
+    GP = gop(P)
+    GZ = gop([Zs[s] + Zfs[s] for s in (0, 1)])
+    W = 0
+    for s in (0, 1):
+        no = nocc[s]
+        a_, f_ = act[s], fro[s]
+        X = cp.zeros((nmo, nmo))
+        X[a_[:, None], a_] = -poo[s] * ea[s][:, None]
+        X[:no, :no] -= GP[s][:no, :no]
+        X[a_[:, None], a_] -= .5 * Y[s][a_]
+        X[no:, no:] = -pvv[s] * ev[s][:, None] - .5 * Z[s][no:]
+        X[:no, no:] -= Z[s][:no]
+        X[no:, :no] += z[s] * eo[s][None, :]
+        if len(f_):
+            X[f_[:, None], a_] += Zf[s][f_[:, None], a_] * ea[s][None, :]
+        X[:no, :no] += GZ[s][:no, :no]
+        W = W + C[s] @ X @ C[s].T
+    W = .5 * (W + W.T)
+    t0 = _stage(log, 'Lagrangian', t0)
+
+    g = mf.nuc_grad_method()
+    D = cp.asarray(mf.make_rdm1())
+    prel_ao = cp.stack([C[s] @ prel[s] @ C[s].T for s in (0, 1)])
+    de = cp.asnumpy(g.grad_elec())                 # the SCF's own, at D
+    de += cp.asnumpy(g._hcore_energy(prel_ao[0] + prel_ao[1], -W))
+    t0 = _stage(log, 'SCF gradient + h1/S terms', t0)
+    de += _jk_cross_u(mf, g, D, prel_ao, 1., prel)
+    t0 = _stage(log, 'J/K cross terms', t0)
+    for s in (0, 1):
+        de += k3.grad(Ca[s], Cv[s], .5 * gamk[s], gtk[s])
+    _stage(log, 'three-index derivatives', t0)
+    return prel, de, e2
 
 
 class Gradients(lib.StreamObject):
@@ -689,12 +1118,23 @@ class Gradients(lib.StreamObject):
         return self.base.e_tot
 
 
-def make_rdm1_relaxed(mp, ao_repr=False):
+def make_rdm1_relaxed(mp, ao_repr=False, z_tol=1e-7):
     """The relaxed DF-MP2 one-particle density (spin-traced, the HF part
     included), PySCF ``dfmp2_native``'s ``make_rdm1(relaxed=True)``; on the
-    device."""
+    device.  On a UHF reference, the (2, nmo, nmo) alpha and beta densities
+    of PySCF ``dfump2_native``."""
+    if mp._scf.istype('UHF'):
+        occ = cp.asnumpy(mp._scf.mo_occ)
+        dm = cp.stack(grad_elec(mp, z_tol, with_grad=False)[0])
+        for s in (0, 1):
+            no = int(np.count_nonzero(occ[s] > 0))
+            dm[s, cp.arange(no), cp.arange(no)] += 1
+        if ao_repr:
+            C = cp.asarray(mp._scf.mo_coeff)
+            dm = cp.stack([C[s] @ dm[s] @ C[s].T for s in (0, 1)])
+        return dm
     nocc = int(np.count_nonzero(cp.asnumpy(mp._scf.mo_occ) > 0))
-    dm = grad_elec(mp, with_grad=False)[0]
+    dm = grad_elec(mp, z_tol, with_grad=False)[0]
     dm[cp.arange(nocc), cp.arange(nocc)] += 2
     if ao_repr:
         C = cp.asarray(mp._scf.mo_coeff)
