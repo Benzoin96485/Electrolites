@@ -108,6 +108,7 @@ milestones M2 and M3.
 |---|---|
 | DF-UMP2 energy | gpu |
 | DF-UMP2 gradient | **raises** (GPU DF-MP2 gradient is restricted only) → **M2**: gpu (`dfmp2_grad` on UHF, [M2_DFUMP2_GRAD.md](M2_DFUMP2_GRAD.md)) |
+| ROHF-MP2 (RMP2) energy and gradient | **absent** (GPU4PySCF's ROHF has no MP2 and no gradient) → **M2**: gpu (`dfromp2.DFROMP2`, [M2_ROMP2_GRAD.md](M2_ROMP2_GRAD.md)) |
 | standalone DLPNO-MP2 | **raises** in the baseline → **M1**: `dlpno_mp2.DLPNO_MP2`, with an RHF energy and gradient and an ROHF/QRO energy |
 | UCCSD on a UHF reference | **raises** (GPU CCSD is RHF only; the host UCCSD is named in the message) |
 

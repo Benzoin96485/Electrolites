@@ -178,8 +178,8 @@ This is the same for UHF references, so prefer DF SCFs.
 
 ## Limits and next steps
 
-- **High-spin ROHF-MP2 gradients.** The second half of D01, and the next
-  item.
+- **High-spin ROHF-MP2 gradients.** The second half of D01, done in
+  item 3 ([M2_ROMP2_GRAD.md](M2_ROMP2_GRAD.md)).
 - **Meta-GGA and range-separated parents** (PWPB95, DSD-PBEB95, ωB2PLYP,
   RSX-QIDH) need the meta-GGA XC cross term and kernel, and the RSH K
   response and cross term. These are row A05's remaining parents.
