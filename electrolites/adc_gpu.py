@@ -16,11 +16,34 @@ run (alanine dipeptide: 400 of 425 s in its subspace projections).  The MO integ
 ``fastmp2``'s half transformation (exact, as PySCF's incore ones).
 
 ADC(2) for EE (singlets), IP and EA.  ADC(2)-x and ADC(3) need the vvvv
-ladder and are not enabled here; nor are the transition properties
-(``compute_properties`` is off).
+ladder in the ADC matrix and are not enabled here.
+
+Transition properties (``compute_properties=True``; roadmap M1, first queue
+item 7) are PySCF's, evaluated on the device after the Davidson:
+
+* EE: ``P`` = oscillator strengths (length gauge, singlets,
+  ``f = 2/3 * 2 * E |<0|r|n>|^2``) and ``X`` = the MO transition density
+  matrices ``T_pq`` of each root (``P_n = 4/3 E_n |sum_pq r_qp T_pq|^2``);
+* IP / EA: ``P`` = spectroscopic factors ``2 sum_p |X_pn|^2``, summed over
+  the two spin components of the spin-adapted root (0 < P <= 2; the pole
+  strength is ``P / 2``, 1 for a Koopmans ionisation), and ``X`` = the
+  spectroscopic amplitudes ``X_pn`` (one per MO and root).
+
+Order of the transition moments (PySCF's intermediate state
+representation, ISR): ``approx_trans_moments=False`` uses the full
+second-order ADC(2) ISR moments, with the second-order doubles amplitudes
+``t2_2`` that need the vvvv ladder on the MP1 amplitudes (one (vv|vv)
+integral block, ``8 v^4`` bytes on the device);
+``approx_trans_moments=True`` drops ``t2_2`` (PySCF's approximation).  For
+EE the default (``None``) takes the full moments when the vvvv block fits in
+40 % of the free device memory, else the approximation, with a warning.
+IP/EA moments need only the second-order singles ``t1_2`` (no vvvv) and are
+always full by default.  Energies do not depend on this choice.
 
     from electrolites import adc_gpu
     e, v, p, x = adc_gpu.RADC(gpu_mf, method_type='ee').kernel(nroots=5)
+    a = adc_gpu.RADC(gpu_mf, method_type='ip', compute_properties=True)
+    e, v, spec_factors, amplitudes = a.kernel(nroots=5)
 """
 import inspect
 import types
@@ -143,9 +166,10 @@ EA = _transplant(_ea, _extra)
 
 
 class _ERIs:
-    """oooo, ovoo, oovv, ovvo, ovvv (unpacked) on the device."""
+    """oooo, ovoo, oovv, ovvo, ovvv (unpacked) on the device; vvvv in
+    PySCF's ``(ac, bd)`` layout when ``with_vvvv``."""
 
-    def __init__(self, adc):
+    def __init__(self, adc, with_vvvv=False):
         from electrolites import fastmp2
         mo = cp.asarray(adc.mo_coeff)
         no = adc._nocc
@@ -163,6 +187,14 @@ class _ERIs:
         self.oovv = cp.ascontiguousarray(oonn[:, :, no:, no:])
         oonn = None
         self.vvvv = None
+        if with_vvvv:
+            nv = orbv.shape[1]
+            vvvv = cp.asarray(fastmp2.get_int4c2e_ovpq(mol, orbv, orbv, orbv,
+                                                       orbv))
+            self.vvvv = cp.ascontiguousarray(
+                vvvv.reshape(nv, nv, nv, nv).transpose(0, 2, 1, 3)
+            ).reshape(nv * nv, nv * nv)
+            vvvv = None
         self.Lov = self.Lvv = None
 
 
@@ -171,8 +203,6 @@ def _es_class(kind):
     base = getattr(mod, 'RADC' + kind.upper())
 
     class GPU(base):
-        compute_properties = False
-
         def kernel(self, nroots=1, guess=None, eris=None):
             return _es_kernel(self, nroots, guess, eris)
 
@@ -190,8 +220,13 @@ def _davidson(matvec, x0, diag, nroots, tol, tol_residual, max_cycle,
     (energy change < tol and residual < tol_residual) and diagonal
     preconditioner."""
     def orth(vs, basis):
+        # normalise first, so that the 1e-7 test below measures linear
+        # dependence, not the size of the correction: an absolute test
+        # dropped the corrections of roots with |r| ~ 1e-8 and the
+        # residuals stalled there (glycine EE, all 50 cycles)
         out = []
         for v in vs:
+            v = v / cp.linalg.norm(v)
             for _ in range(2):
                 if basis is not None and len(basis):
                     v = v - basis.T @ (basis @ v)
@@ -293,12 +328,25 @@ def _es_kernel_impl(es, nroots, guess, eris):
         max_space = room
     conv, e, U = _davidson(sigma, x0, diag, nroots, es.conv_tol,
                            es.tol_residual, es.max_cycle, max_space, log)
-    es.E, es.U = e, U.T.copy()
+    es.E, es.U, es.conv = e, U.T.copy(), conv
     es.P = es.X = None
+    if es.compute_properties:
+        # PySCF's get_properties on device arrays (it renormalises U in
+        # place in the spin-adapted doubles metric)
+        es.U = cp.asarray(es.U)
+        es.E = cp.asarray(e)
+        P, X = es.get_properties(nroots)
+        es.P, es.X = cp.asnumpy(P).real, cp.asnumpy(X)
+        es.U, es.E = cp.asnumpy(es.U), e
     for n in range(nroots):
+        extra = ''
+        if es.P is not None:
+            extra = ('  |  %s = %10.8f' % ('Osc. strength' if
+                                           es.method_type == 'ee' else
+                                           'Spec. factor', es.P[n]))
         log.info('%s root %d  |  Energy (Eh) = %14.10f  |  Energy (eV) = '
-                 '%12.8f  |  conv = %s', es.method, n, e[n],
-                 e[n] * HARTREE2EV, conv[n])
+                 '%12.8f%s  |  conv = %s', es.method, n, e[n],
+                 e[n] * HARTREE2EV, extra, conv[n])
     if not conv.all():
         log.warn('ADC Davidson: %d root(s) did not converge',
                  int((~conv).sum()))
@@ -312,22 +360,45 @@ class RADC(_radc.RADC):
     compute_amplitudes = AMP.compute_amplitudes
     compute_energy = AMP.compute_energy
 
-    def __init__(self, mf, frozen=None, method_type='ee', method='adc(2)'):
+    def __init__(self, mf, frozen=None, method_type='ee', method='adc(2)',
+                 compute_properties=False, approx_trans_moments=None):
         if getattr(mf, 'device', 'cpu') == 'gpu':
             mf = mf.to_cpu()
         _radc.RADC.__init__(self, mf, frozen=frozen)
         self.method_type = method_type
         self.method = method
-        self.compute_properties = False
-        self.approx_trans_moments = True
+        self.compute_properties = compute_properties
+        self.approx_trans_moments = approx_trans_moments
+
+    def _full_moments(self, log):
+        """resolve ``approx_trans_moments=None``: full ADC(2) moments when
+        the vvvv block fits in 40 % of the free device memory."""
+        if not self.compute_properties:
+            return False
+        if self.approx_trans_moments is not None:
+            return not self.approx_trans_moments
+        if self.method_type.lower() != 'ee':
+            return True          # IP/EA: only the second-order singles
+        nv = self._nvir
+        free = cp.cuda.runtime.memGetInfo()[0] + \
+            cp.get_default_memory_pool().free_bytes()
+        if 8. * nv**4 < .4 * free:
+            return True
+        log.warn('ADC(2) properties: the vvvv block (%.1f GB) does not fit; '
+                 'transition moments without the second-order doubles '
+                 '(approx_trans_moments=True)', 8. * nv**4 / 1e9)
+        return False
 
     def kernel(self, nroots=1, guess=None, eris=None):
         self.method = self.method.lower()
         if self.method != 'adc(2)':
             raise NotImplementedError('GPU ADC: adc(2) only')
         log = logger.new_logger(self)
+        user_approx = self.approx_trans_moments
+        full = self._full_moments(log)
+        self.approx_trans_moments = not full
         if eris is None:
-            eris = _ERIs(self)
+            eris = _ERIs(self, with_vvvv=full and self.method_type == 'ee')
         host_e = self.mo_energy
         self.mo_energy = cp.asarray(host_e)
         try:
@@ -337,9 +408,11 @@ class RADC(_radc.RADC):
             log.note('MP2 correlation energy of reference state (a.u.) = '
                      '%.8f', self.e_corr)
             es = _es_class(self.method_type.lower())(self)
-            es.compute_properties = False
+            es.compute_properties = self.compute_properties
             e, v, p, x = es.kernel(nroots, guess, eris)
         finally:
             self.mo_energy = host_e
+            self.approx_trans_moments = (user_approx if user_approx is not None
+                                         else self.approx_trans_moments)
         self._adc_es = es
         return e, v, p, x

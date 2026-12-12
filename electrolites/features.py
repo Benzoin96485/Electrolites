@@ -347,6 +347,13 @@ register('delta_scf', 'delta_scf',
              'diagnostics and tracking across geometries '
              '(delta_scf.excite, singlet, track, mom)')
 
+register('ecd', 'ecd',
+         doc='[roadmap M1-7] ECD rotatory strengths of RHF/RKS TDA/TDDFT '
+             'states, length and velocity gauge, explicit gauge origin '
+             '(ecd.rotatory_strengths, spectrum); ADC(2) EE oscillator '
+             'strengths and IP/EA spectroscopic factors come with the adc '
+             'feature (RADC(compute_properties=True))')
+
 register('dlpno', 'dlpno_ccsd_t',
          absent=[('gpu4pyscf.scf.hf', 'SCF.DLPNO_CCSD_T')],
          doc='[P1x] DLPNO-CCSD(T0)/(T) on the GPU, closed shell (Psi4 1.11 '

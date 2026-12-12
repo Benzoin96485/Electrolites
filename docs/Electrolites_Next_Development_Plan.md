@@ -54,6 +54,7 @@ Complete M1 with ADC(2) transition amplitudes and strengths and basic ECD. Valid
 | 4 | Done: RHF energy and analytic gradient; ROHF/QRO energy with the RMP2 singles; no CC stage in the call path. | [M1_DLPNO_MP2.md](M1_DLPNO_MP2.md) |
 | 5 | Done: electronic EFG with signed quadrupole moments and the 57Fe quadrupole splitting, FC + SD hyperfine tensors, and broken-symmetry J (Noodleman, Bencini, Yamaguchi). Next: calibrated isomer shifts, the SOC (PSO) hyperfine terms and property gradients. | [M1_EFG_HFC_BS.md](M1_EFG_HFC_BS.md) |
 | 6 | Done: IMOM/MOM ΔSCF from user-specified occupations, with overlap, collapse and spin diagnostics, ZRB singlet purification, gradients, and tracking across geometries. Next: state search, NOCI transition densities and Mulliken–Hush couplings. | [M1_DELTA_SCF.md](M1_DELTA_SCF.md) |
+| 7 | Done: ADC(2) EE oscillator strengths and transition densities and IP/EA spectroscopic factors on the GPU; ECD rotatory strengths (length and velocity gauge, explicit origin) for RHF/RKS TDA/TDDFT. | [M1_ADC_PROPERTIES_ECD.md](M1_ADC_PROPERTIES_ECD.md) |
 
 ## M2 implementation tracks
 
