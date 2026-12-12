@@ -317,7 +317,9 @@ g3 = mp.nuc_grad_method().kernel()
 report('DFUMP2.Gradients() / nuc_grad_method() == dfmp2_grad',
        max(abs(g1 - g2).max(), abs(g1 - g3).max()) < 1e-10,
        f'{max(abs(g1 - g2).max(), abs(g1 - g3).max()):.1e}')
-for name, mk in (('UKS', lambda: dft.UKS(mol, xc='b3lyp').run()),
+# UKS with LDA/GGA global hybrids is supported (tests/test_dhdft_uks.py)
+for name, mk in (('UKS meta-GGA (TPSSh)',
+                  lambda: dft.UKS(mol, xc='tpssh').run()),
                  ('ROHF', lambda: scf.ROHF(mol).run())):
     try:
         m = mk()

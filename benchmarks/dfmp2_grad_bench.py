@@ -100,6 +100,7 @@ else:
     g, t_g = sync_time(lambda: mp.Gradients().kernel())
     e_tot = mp.e_tot
 pool_gb = cp.get_default_memory_pool().total_bytes() / 1e9
+unres = a.uhf or (bool(a.dh) and mol.spin != 0)
 t_host = None
 if a.uhf and a.host:
     from pyscf.mp import dfump2_native
@@ -111,11 +112,11 @@ if a.uhf and a.host:
     ref.make_rdm1(relaxed=True)
     t_host = time.perf_counter() - t
 rec = dict(xyz=a.xyz, basis=a.basis, natm=mol.natm, nao=mol.nao,
-           nocc=list(mol.nelec) if a.uhf else mol.nelectron // 2, frozen=frozen, naux=mp.auxmol.nao,
+           nocc=list(mol.nelec) if unres else mol.nelectron // 2, frozen=frozen, naux=mp.auxmol.nao,
            scf_s=t_scf, guess_scf_s=t_guess, scf_grad_s=t_scfg, mp2_energy_s=t_e,
            mp2_grad_s=t_g, stages=dict(dfmp2_grad.STATS), uhf=a.uhf,
            host_relaxed_rdm1_s=t_host, pool_gb_after_grad=pool_gb,
-           s2=float(mf.spin_square()[0]) if a.uhf else None,
+           s2=float(mf.spin_square()[0]) if unres else None,
            e_tot=float(e_tot), dh=a.dh, grad_norm=float(np.linalg.norm(g)),
            gpu=cp.cuda.runtime.getDeviceProperties(0)['name'].decode())
 print(f"[{os.path.basename(a.xyz)}/{a.basis}{'/' + a.dh if a.dh else ''}] nao={mol.nao} naux={rec['naux']} "

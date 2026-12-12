@@ -32,7 +32,7 @@ That document also gives the full scope and ground rules.
 | Point-group symmetry (D2h and its subgroups) in SCF and CASSCF | 272–280 | **absent**. GPU4PySCF's `hf_symm` is only an alias | — |
 | SCF solvers TRAH, SmartSCF, SmartSCF(AH) and SmartSCF(BFGS); frozen and anti-core orbitals in the SCF | 65–89, 1740 | **partial**: DIIS, SOSCF/CIAH [G] and adaptive SCF recovery [E, opt-in] | — |
 | Skala functional (energy and gradient) | 320 | **absent** | — |
-| A broad double-hybrid library with analytic gradients: range-separated parents (ωB2PLYP, RSX-QIDH), meta-GGA parents (PWPB95, DSD-PBEB95), SCS/SOS families and open-shell use; DH NMR shifts and g-tensors; DH-TDDFT doubles correction | 307–312, 372, 965 | **partial**: closed-shell RKS only [E `dhdft`]. Gradients follow the DF-MP2 gradient's limits (LDA/GGA global-hybrid parents; meta-GGA and RSH raise). There are no DH properties | — |
+| A broad double-hybrid library with analytic gradients: range-separated parents (ωB2PLYP, RSX-QIDH), meta-GGA parents (PWPB95, DSD-PBEB95), SCS/SOS families and open-shell use; DH NMR shifts and g-tensors; DH-TDDFT doubles correction | 307–312, 372, 965 | **partial**: RKS, and since M2 UKS for open shells [E `dhdft`]. Gradients follow the DF-MP2 gradient's limits (LDA/GGA global-hybrid parents; meta-GGA and RSH raise). There are no DH properties | — |
 | 3c composites HF-3c, PBEh-3c and B3LYP-3c | 351–355 | **partial**: B97-3c, r²SCAN-3c and ωB97X-3c exist [G] | — |
 | ADFT (analytic DFT), including RI-RPA@ADFT | 355–357 | **absent** | — |
 | DeltaSCF: excited-state SCF, AutoDeltaSCF, spin purification, transition densities between non-orthogonal states, TDMs and oscillator strengths, generalised Mulliken–Hush couplings | 1258–1272 | **absent** | partial (S8, `mom_occ`) |
@@ -66,7 +66,7 @@ That document also gives the full scope and ground rules.
 
 | ORCA 7.0 capability | pp. | Electrolites | CPU PySCF |
 |---|---|---|---|
-| Open-shell MP2 gradients: UHF and high-spin ROHF RI-MP2 and RIJK-MP2 | 363–371 | **absent**. The DF-MP2 gradient is RHF or RKS (global hybrid) only [E] | — |
+| Open-shell MP2 gradients: UHF and high-spin ROHF RI-MP2 and RIJK-MP2 | 363–371 | **partial**: since M2, UHF RI-MP2 gradients with exact or density-fitted (RIJK) SCF integrals, frozen core and SCS [E `dfmp2_grad`, docs/M2_DFUMP2_GRAD.md]. High-spin ROHF is absent | — |
 | RIJCOSX-RI-MP2 gradients | 370 | **absent**. There is no COSX at all | — |
 | Orbital-optimised MP2 (OO-RI-MP2, OO-RIJK-MP2) and regularised MP2 | 386–389 | **absent** | — |
 | MP2 and double-hybrid response properties: polarisability, NMR shielding, EPR | 371–372, 1191 | **absent** | — |
