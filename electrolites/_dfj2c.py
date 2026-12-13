@@ -148,7 +148,8 @@ def _fingerprint(cell):
 
     The basis structure and the coordinates, which is ``_atm``, ``_bas`` and
     ``_env``, plus whether the shells are Cartesian -- **except** the one
-    word of ``_env`` that holds ``omega``.
+    word of ``_env`` that holds ``omega``.  A sorted basis also needs its
+    original output representation and shell order.
 
     That exception is the whole reason a range-separated functional gets
     anything out of this.  ``mol.omega`` is not an attribute, it is
@@ -169,6 +170,12 @@ def _fingerprint(cell):
     for arr in (cell._atm, cell._bas, env):
         h.update(np.ascontiguousarray(arr).tobytes())
     h.update(bytes([bool(cell.cart)]))
+    if isinstance(cell, SortedGTO):
+        # The integral kernel always sees Cartesian shells.  The cached
+        # opt.cell.apply_CT_mat_C also performs the *output* transformation,
+        # which uses the original molecule even on an optimiser cache hit.
+        h.update(bytes([bool(cell.mol.cart)]))
+        h.update(np.ascontiguousarray(cell.mol._bas).tobytes())
     return h.digest()
 
 

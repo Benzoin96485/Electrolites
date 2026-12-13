@@ -97,8 +97,7 @@ from electrolites import _dfpin as PIN
 from electrolites import _dfstore as STORE
 from electrolites._dfaux import (                     # noqa: F401
     _contract_aux, _sparse_ctr_coeff, _spmult, _orig_aggregate, _SPMULT)
-from gpu4pyscf.lib.cupy_helper import (
-    asarray, cholesky, get_avail_mem, ndarray)
+from gpu4pyscf.lib.cupy_helper import asarray, get_avail_mem, ndarray
 
 _OFF = bool(os.environ.get('FASTDFCDERI_OFF'))
 #: how each block's metric contraction is done.
@@ -193,7 +192,8 @@ def _decompose_j2c(auxmol, aux_sorting=None, omega=None, keep_factor=False,
             j2c += a_full * J2C.int2c2e(auxmol, omega=None)
     cd_low = None
     try:
-        cd_low = cholesky(j2c)
+        # Share the DF-specific policy with the gradient's _decompose_j2c.
+        cd_low = DFMOD.cholesky(j2c)
         if keep_factor:
             aux_coef = None
         else:
