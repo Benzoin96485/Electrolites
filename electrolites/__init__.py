@@ -48,7 +48,7 @@ MODULES = (
 )
 
 # Research policies that a labeling application can opt into for all of its jobs.
-_OPTIONAL = ('adaptive_scf',)
+_OPTIONAL = ('adaptive_scf', 'df_metric_guard')
 
 # What each module replaces: one ``(module path, dotted attribute)`` pair, or a
 # tuple of them where a module patches more than one entry point -- checked
@@ -63,6 +63,11 @@ _OPTIONAL = ('adaptive_scf',)
 # points a given calculation actually reaches.
 _TARGETS = {
     'adaptive_scf': (('gpu4pyscf.dft.rks', 'RKS.kernel'), ('gpu4pyscf.dft.uks', 'UKS.kernel')),
+    'df_metric_guard': (('gpu4pyscf.df.df', 'cholesky'),
+                        ('gpu4pyscf.df.df', 'LINEAR_DEP_THR'),
+                        ('gpu4pyscf.df.df', 'DF.get_jk'),
+                        ('gpu4pyscf.df.grad.rhf', 'cholesky'),
+                        ('gpu4pyscf.lib.cusolver', 'LinAlgError')),
     'fastk': ('gpu4pyscf.scf.jk', '_VHFOpt.get_k'),
     'fastj': ('gpu4pyscf.scf.j_engine', '_VHFOpt.get_j'),
     'fastxc': (('gpu4pyscf.dft.numint', 'NumInt.nr_rks'),
@@ -358,8 +363,10 @@ def patch(*names, strict=True):
 def patch_all(only=None, strict=True):
     """Patch every module (or ``only`` a subset), in dependency order."""
     names = list(only) if only else list(MODULES)
-    if not only and os.environ.get('ELECTROLITES_ADAPTIVE_SCF') == '1':
-        names.append('adaptive_scf')
+    if not only:
+        for name in _OPTIONAL:
+            if os.environ.get('ELECTROLITES_' + name.upper()) == '1':
+                names.append(name)
     return patch([n for n in MODULES + _OPTIONAL if n in names], strict=strict)
 
 

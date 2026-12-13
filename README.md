@@ -223,6 +223,11 @@ restarts from the iteration history and checks the final density and internal
 stability. The [adaptive SCF guide](docs/ADAPTIVE_SCF.md) describes the acceptance
 criteria and matched GPU pilot.
 
+For molecular density fitting, set `ELECTROLITES_DF_METRIC_GUARD=1` before
+`patch_all()` or call `electrolites.patch('df_metric_guard')` before building
+the first DF object. This opt-in [metric check](docs/DF_METRIC_GUARD.md)
+detects near dependence even when the Cholesky factorization succeeds.
+
 `patch_all()` refuses to patch if the installed GPU4PySCF does not expose an
 entry point it replaces, naming which one — it never patches silently.
 
@@ -246,6 +251,7 @@ rather than shadowed (`electrolites/features.py`,
 
 | module | replaces | round |
 |---|---|---|
+| `df_metric_guard` (optional) | molecular DF and gradient Cholesky aliases, direct J in `DF.get_jk` | [guide](docs/DF_METRIC_GUARD.md) |
 | `fastk` | `scf.jk._VHFOpt.get_k` | `docs/README_fastk.md` |
 | `fastj` | `scf.j_engine._VHFOpt.get_j` | `docs/README_fastj.md` |
 | `fastjk` | `scf.jk._VHFOpt.get_jk` — the **fused** build the response path takes | `docs/README_fastjk.md` |
