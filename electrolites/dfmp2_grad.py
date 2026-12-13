@@ -232,16 +232,34 @@ def _free():
 
 
 class _RI:
-    """The RI integrals of one DF-MP2: the bdiv integral optimiser, the
-    Cholesky factor of the metric, raw MO three-index blocks."""
+    """The RI integrals of one DF-MP2 (or of one DF exchange term): the bdiv
+    integral optimiser, the factor of the metric, raw MO three-index
+    blocks.
+
+    The metric is factorised as GPU4PySCF's SCF does
+    (``gpu4pyscf.df.df._decompose_j2c``): Cholesky, or, when that fails,
+    the eigenvectors above ``gpu4pyscf.df.df.LINEAR_DEP_THR`` (both looked
+    up at call time, so ``electrolites.df_metric_guard`` applies here too).
+    The eigen path is what a long-range (erf) metric takes: its smallest
+    eigenvalues are round-off, and Cholesky fails. Fitting with the
+    retained space only keeps the gradient's exchange terms consistent
+    with the SCF's."""
 
     def __init__(self, mol, auxmol):
         from gpu4pyscf.df.int3c2e_bdiv import Int3c2eOpt
+        from gpu4pyscf.df import df as gdf
         from gpu4pyscf.mp import dfmp2_addons
         self.mol, self.auxmol = mol, auxmol
         self.opt = Int3c2eOpt(mol, auxmol).build()
         self.j2c = cp.asarray(dfmp2_addons.get_j2c_bdiv(self.opt))
-        self.low = cp.linalg.cholesky(self.j2c)
+        self._u = None
+        try:
+            self.low = gdf.cholesky(self.j2c)
+        except RuntimeError:
+            w, v = cp.linalg.eigh(self.j2c)
+            keep = w > gdf.LINEAR_DEP_THR
+            self._u = v[:, keep] / cp.sqrt(w[keep])     # B = x u
+            self.low = v[:, keep] * cp.sqrt(w[keep])    # x P = B low^T
 
     def raw(self, c1, c2):
         """(i j|P), raw auxiliary index, (n1, n2, naux)."""
@@ -259,6 +277,10 @@ class _RI:
         """B = L^-1 x and c = V^-1 x for x[..., P]."""
         from cupyx.scipy.linalg import solve_triangular
         shp = x.shape
+        if self._u is not None:
+            b = x.reshape(-1, shp[-1]) @ self._u
+            c = b @ self._u.T
+            return b.reshape(*shp[:-1], -1), c.reshape(shp)
         b = solve_triangular(self.low, x.reshape(-1, shp[-1]).T, lower=True)
         c = solve_triangular(self.low.T, b, lower=False)
         return (cp.ascontiguousarray(b.T).reshape(shp),
@@ -420,20 +442,16 @@ def xc_cross_grad(mf, dm0, p):
     contracted with p, plus those of rho_dm0 under fxc . rho_p contracted
     with dm0 -- GPU4PySCF's ``grad.rks`` XC-gradient kernels on both
     potentials.  No grid response (as GPU4PySCF's default KS gradient).
-    LDA and GGA."""
+    LDA, GGA and meta-GGA (tau, no Laplacian)."""
     from gpu4pyscf.dft import numint
-    from gpu4pyscf.grad.rks import _gga_grad_sum_, _d1_dot_, _reduce_to_atom
+    from gpu4pyscf.grad.rks import _d1_dot_, _reduce_to_atom
     from gpu4pyscf.lib.cupy_helper import take_last2d, contract
     ni = mf._numint
     mol = mf.mol
     grids = mf.grids
     if grids.coords is None:
         grids.build(sort_grids=True)
-    xctype = ni._xc_type(mf.xc)
-    if xctype not in ('LDA', 'GGA'):
-        raise NotImplementedError(f'DF-MP2 gradient: {xctype} functionals')
-    if mf.do_nlc():
-        raise NotImplementedError('DF-MP2 gradient: NLC functionals')
+    xctype = _xc_check(mf)
     opt = getattr(ni, 'gdftopt', None)
     if opt is None:
         ni.build(mol, grids.coords)
@@ -459,19 +477,53 @@ def xc_cross_grad(mf, dm0, p):
             v = _d1_dot_(ao[1:4], (ao[0] * wv).T)
             exc1[idx] += contract('nij,ij->in', v, d0)
         else:
-            rho = numint.eval_rho(smol, ao[:4], d0, xctype=xctype, hermi=1)
-            rhop = numint.eval_rho(smol, ao[:4], pm, xctype=xctype, hermi=1)
+            rho = _eval_rho(smol, ao, d0, xctype)
+            rhop = _eval_rho(smol, ao, pm, xctype)
             vxc, fxc = ni.eval_xc_eff(mf.xc, rho, 2, xctype=xctype,
                                       spin=0)[1:3]
-            wv = vxc * weight
-            wv[0] *= .5
-            v = _gga_grad_sum_(ao, cp.ascontiguousarray(wv))
+            v = _vxc_ao_deriv(ao, vxc * weight, xctype)
             exc1[idx] += contract('nij,ij->in', v, pm)
             wv = contract('yg,xyg->xg', rhop, fxc) * weight
-            wv[0] *= .5
-            v = _gga_grad_sum_(ao, cp.ascontiguousarray(wv))
+            v = _vxc_ao_deriv(ao, wv, xctype)
             exc1[idx] += contract('nij,ij->in', v, d0)
     return -2 * _reduce_to_atom(smol, exc1)
+
+
+def _xc_check(mf):
+    """The functional's xctype; NLC raises. (Laplacian-dependent meta-GGAs
+    do not reach here: GPU4PySCF's XC evaluation refuses them.)"""
+    ni = mf._numint
+    xctype = ni._xc_type(mf.xc)
+    if xctype not in ('LDA', 'GGA', 'MGGA'):
+        raise NotImplementedError(f'DF-MP2 gradient: {xctype} functionals')
+    if mf.do_nlc():
+        raise NotImplementedError('DF-MP2 gradient: NLC functionals')
+    return xctype
+
+
+def _eval_rho(smol, ao, dm, xctype):
+    """rho, grad rho (and tau for a meta-GGA) of one symmetric density."""
+    from gpu4pyscf.dft import numint
+    if xctype == 'MGGA':
+        return numint.eval_rho(smol, ao[:4], dm, xctype=xctype, hermi=1,
+                               with_lapl=False)
+    return numint.eval_rho(smol, ao[:4], dm, xctype=xctype, hermi=1)
+
+
+def _vxc_ao_deriv(ao, wv, xctype):
+    """v[x, m, n]: the AO-derivative matrix whose contraction with a
+    density dm gives sum_mn dm_mn d/dX_m <m|w|n> for a weighted GGA or
+    meta-GGA potential wv (rho, grad rho[, tau] components), as in
+    GPU4PySCF's ``grad.rks.get_vxc``."""
+    from gpu4pyscf.grad.rks import _gga_grad_sum_, _tau_grad_dot_
+    wv = cp.array(wv, copy=True)
+    wv[0] *= .5
+    if xctype == 'MGGA':
+        wv[4] *= .5                     # tau = 1/2 sum |grad phi|^2
+        v = _gga_grad_sum_(ao, cp.ascontiguousarray(wv[:4]))
+        return _tau_grad_dot_(ao, cp.ascontiguousarray(wv[4]),
+                              accumulate=True, out=v)
+    return _gga_grad_sum_(ao, cp.ascontiguousarray(wv))
 
 
 def xc_cross_grad_u(mf, dm0, p):
@@ -486,20 +538,16 @@ def xc_cross_grad_u(mf, dm0, p):
 
     In the closed-shell limit (p_s = p/2, f_aa + f_ab = 2 f) this is
     ``xc_cross_grad`` of the spin sums. There is no grid response, as in
-    GPU4PySCF's default KS gradient. LDA and GGA."""
+    GPU4PySCF's default KS gradient. LDA, GGA and meta-GGA."""
     from gpu4pyscf.dft import numint
-    from gpu4pyscf.grad.rks import _gga_grad_sum_, _d1_dot_, _reduce_to_atom
+    from gpu4pyscf.grad.rks import _d1_dot_, _reduce_to_atom
     from gpu4pyscf.lib.cupy_helper import take_last2d, contract
     ni = mf._numint
     mol = mf.mol
     grids = mf.grids
     if grids.coords is None:
         grids.build(sort_grids=True)
-    xctype = ni._xc_type(mf.xc)
-    if xctype not in ('LDA', 'GGA'):
-        raise NotImplementedError(f'DF-MP2 gradient: {xctype} functionals')
-    if mf.do_nlc():
-        raise NotImplementedError('DF-MP2 gradient: NLC functionals')
+    xctype = _xc_check(mf)
     opt = getattr(ni, 'gdftopt', None)
     if opt is None:
         ni.build(mol, grids.coords)
@@ -514,13 +562,18 @@ def xc_cross_grad_u(mf, dm0, p):
     for ao, idx, weight, _ in ni.block_loop(smol, grids, nao, ao_deriv):
         d0 = [take_last2d(dm0[s], idx) for s in (0, 1)]
         pm = [take_last2d(p[s], idx) for s in (0, 1)]
-        a0 = ao[0] if lda else ao[:4]
-        rho = cp.stack([numint.eval_rho(smol, a0, d0[s], xctype=xctype,
-                                        hermi=1) for s in (0, 1)])
-        rhop = cp.stack([numint.eval_rho(smol, a0, pm[s], xctype=xctype,
-                                         hermi=1) for s in (0, 1)])
         if lda:
+            rho = cp.stack([numint.eval_rho(smol, ao[0], d0[s], xctype=xctype,
+                                            hermi=1) for s in (0, 1)])
+            rhop = cp.stack([numint.eval_rho(smol, ao[0], pm[s],
+                                             xctype=xctype, hermi=1)
+                             for s in (0, 1)])
             rho, rhop = rho[:, None], rhop[:, None]
+        else:
+            rho = cp.stack([_eval_rho(smol, ao, d0[s], xctype)
+                            for s in (0, 1)])
+            rhop = cp.stack([_eval_rho(smol, ao, pm[s], xctype)
+                             for s in (0, 1)])
         vxc, fxc = ni.eval_xc_eff(mf.xc, rho, 2, xctype=xctype,
                                   spin=1)[1:3]
         for t in (0, 1):
@@ -530,31 +583,85 @@ def xc_cross_grad_u(mf, dm0, p):
                 if lda:
                     v = _d1_dot_(ao[1:4], (ao[0] * wv[0]).T)
                 else:
-                    wv[0] *= .5
-                    v = _gga_grad_sum_(ao, cp.ascontiguousarray(wv))
+                    v = _vxc_ao_deriv(ao, wv, xctype)
                 exc1[idx] += contract('nij,ij->in', v, dm)
     return -2 * _reduce_to_atom(smol, exc1)
 
 
 def _hybrid(mf):
-    """(is_ks, hyb); range-separated hybrids are not supported."""
+    """(is_ks, kterms): the exchange of the reference as
+    sum_t c_t K(omega_t), K(0) the full-range and K(omega) the long-range
+    (erf) exchange. In PySCF's convention a range-separated hybrid has
+    hyb K + (alpha - hyb) K_LR(omega)."""
     if not mf.istype('KohnShamDFT'):
-        return False, 1.
+        return False, ((1., 0.),)
     omega, alpha, hyb = mf._numint.rsh_and_hybrid_coeff(mf.xc, spin=0)
-    if omega != 0:
-        raise NotImplementedError('DF-MP2 gradient: range-separated hybrids')
-    return True, hyb
+    if omega < 0:
+        raise NotImplementedError(
+            'DF-MP2 gradient: short-range-only exchange (omega < 0)')
+    terms = [(float(hyb), 0.)]
+    if omega != 0 and alpha != hyb:
+        terms.append((float(alpha - hyb), float(omega)))
+    return True, tuple((c, w) for c, w in terms if c != 0)
+
+
+def _kterms(hyb):
+    """A float hyb (global hybrid) or ((c, omega), ...) as kterms."""
+    if np.ndim(hyb) == 0:
+        return ((float(hyb), 0.),) if hyb != 0 else ()
+    return tuple(hyb)
+
+
+def _with_omega(mol, omega):
+    """A copy of mol whose two-electron integrals use erf(omega r)/r."""
+    if omega == 0:
+        return mol
+    mol = mol.copy()
+    mol.omega = omega
+    return mol
+
+
+def _polarise(g, D, P, **f):
+    """E_G(D + P) - E_G(D) - E_G(P) of GPU4PySCF's jk_energy_per_atom: the
+    skeleton derivative of the bilinear cross term at fixed D and P."""
+    return (cp.asnumpy(g.jk_energy_per_atom(D + P, **f))
+            - cp.asnumpy(g.jk_energy_per_atom(D, **f))
+            - cp.asnumpy(g.jk_energy_per_atom(P, **f)))
+
+
+def _k_cross_df(mol, auxmol, C, Co, P_mo, fac, omega):
+    """Per-atom skeleton derivative of fac sum_i sum_pq P_pq (pi|qi) with
+    density-fitted (erf-attenuated for omega > 0) integrals, through the
+    general three-index kernel with D's occupied factor Co, so that the
+    full-rank P is never factorised."""
+    mol, auxmol = _with_omega(mol, omega), _with_omega(auxmol, omega)
+    ri = _RI(mol, auxmol)
+    _, c = ri.fit(ri.raw(C, Co))                          # (p, i, P), MO
+    nmo, no, naux = c.shape
+    gam = fac * (P_mo @ c.reshape(nmo, -1)).reshape(nmo, no, naux)
+    gt = c.reshape(-1, naux).T @ gam.reshape(-1, naux)
+    c = None
+    k = _AO3c(mol, ri.auxmol)
+    gamk = k.to_kernel(cp.ascontiguousarray(gam.transpose(2, 0, 1)))
+    gam = None
+    gtk = k.to_kernel(k.to_kernel(gt).T).T
+    return k.grad(C, Co, gamk, gtk)
 
 
 def _jk_cross(mf, g, D, P, hyb, log, P_mo=None):
-    """Per-atom skeleton derivative of P . (J[D] - hyb/2 K[D])."""
+    """Per-atom skeleton derivative of P . (J[D] - 1/2 sum_t c_t
+    K_t[D]), hyb a float (global hybrid) or ``_hybrid``'s kterms."""
     from gpu4pyscf.df.df_jk import _DFHF
+    kterms = _kterms(hyb)
+    k0 = sum(c for c, w in kterms if w == 0)
     if not isinstance(mf, _DFHF):
         # exact integrals: polarisation, E_G(D+P) - E_G(D) - E_G(P)
-        f = dict(j_factor=1, k_factor=hyb, hermi=1)
-        return (cp.asnumpy(g.jk_energy_per_atom(D + P, **f))
-                - cp.asnumpy(g.jk_energy_per_atom(D, **f))
-                - cp.asnumpy(g.jk_energy_per_atom(P, **f)))
+        de = _polarise(g, D, P, j_factor=1, k_factor=k0, hermi=1)
+        for c, w in kterms:
+            if w != 0:
+                de += _polarise(g, D, P, j_factor=0, k_factor=c, omega=w,
+                                hermi=1)
+        return de
     # DF: J by polarisation (J costs the same for any density); K through
     # the general three-index kernel with D's occupied factor, so that the
     # full-rank P is never factorised
@@ -568,32 +675,20 @@ def _jk_cross(mf, g, D, P, hyb, log, P_mo=None):
     ej = .5 * (cp.asnumpy(g.jk_energy_per_atom(D + P, **f))
                - cp.asnumpy(g.jk_energy_per_atom(D - P, **f)))
     t = sub('..J cross', t)
-    if hyb == 0:
+    if not kterms:
         return ej
-    mol = mf.mol
     C = cp.asarray(mf.mo_coeff)
     occ = cp.asarray(mf.mo_occ) > 0
     Co = C[:, occ]
-    ri = _RI(mol, mf.with_df.auxmol)
-    _, c = ri.fit(ri.raw(C, Co))                          # (p, i, P), MO
-    t = sub('..K cross: (pi|P) and fit', t)
-    nmo, no, naux = c.shape
     # E_Kc = P . K[D] = 2 sum_i sum_pq P_pq (pi|qi) in the MO basis
     if P_mo is None:
         sc = cp.asarray(mf.get_ovlp()) @ C
         P_mo = sc.T @ P @ sc
-    pmo = P_mo
-    gam = 2 * (pmo @ c.reshape(nmo, -1)).reshape(nmo, no, naux)
-    gt = c.reshape(-1, naux).T @ gam.reshape(-1, naux)
-    c = None
-    k = _AO3c(mol, ri.auxmol)
-    gamk = k.to_kernel(cp.ascontiguousarray(gam.transpose(2, 0, 1)))
-    gam = None
-    gtk = k.to_kernel(k.to_kernel(gt).T).T
-    t = sub('..K cross: Gamma', t)
-    ek = k.grad(C, Co, gamk, gtk)
-    sub('..K cross: derivative kernel', t)
-    return ej - .5 * hyb * ek
+    for c, w in kterms:
+        ej = ej - .5 * c * _k_cross_df(mf.mol, mf.with_df.auxmol, C, Co,
+                                       P_mo, 2., w)
+    sub('..K cross', t)
+    return ej
 
 
 def _rhf_response(mf, C, Co, Cv):
@@ -657,6 +752,8 @@ def grad_elec(mp, z_tol=1e-7, verbose=None, with_grad=True):
             f'DF-MP2 gradient: RHF/RKS or UHF/UKS references only (got '
             f'{type(mf).__name__})')
     is_ks, hyb = _hybrid(mf)
+    if is_ks:                       # fail before the amplitudes, not after
+        _xc_check(mf)
     cos = getattr(mp, 'ps', 1.)
     css = getattr(mp, 'pt', 1.)
     C = cp.asarray(mf.mo_coeff)
@@ -937,14 +1034,19 @@ def _frozen_occ_u(mp, nocc):
 
 
 def _jk_cross_u(mf, g, D, P, hyb, P_mo):
-    """Per-atom skeleton derivative of sum_s P_s . (J[D_a + D_b] - hyb
-    K[D_s]) for spin-resolved D and P (2, nao, nao)."""
+    """Per-atom skeleton derivative of sum_s P_s . (J[D_a + D_b] -
+    sum_t c_t K_t[D_s]) for spin-resolved D and P (2, nao, nao), hyb a
+    float (global hybrid) or ``_hybrid``'s kterms."""
     from gpu4pyscf.df.df_jk import _DFHF
+    kterms = _kterms(hyb)
+    k0 = sum(c for c, w in kterms if w == 0)
     if not isinstance(mf, _DFHF):
-        f = dict(j_factor=1, k_factor=hyb, hermi=1)
-        return (cp.asnumpy(g.jk_energy_per_atom(D + P, **f))
-                - cp.asnumpy(g.jk_energy_per_atom(D, **f))
-                - cp.asnumpy(g.jk_energy_per_atom(P, **f)))
+        de = _polarise(g, D, P, j_factor=1, k_factor=k0, hermi=1)
+        for c, w in kterms:
+            if w != 0:
+                de += _polarise(g, D, P, j_factor=0, k_factor=c, omega=w,
+                                hermi=1)
+        return de
     t = time.perf_counter()
     # J by polarisation (it sees only the total density); GPU4PySCF's DF
     # UHF kernel takes spin-resolved stacks
@@ -953,31 +1055,21 @@ def _jk_cross_u(mf, g, D, P, hyb, P_mo):
                - cp.asnumpy(g.jk_energy_per_atom(D - P, **f)))
     cp.cuda.Stream.null.synchronize()
     STATS['..J cross'] = STATS.get('..J cross', 0.) + time.perf_counter() - t
-    if hyb == 0:
+    if not kterms:
         return ej
     t = time.perf_counter()
-    mol = mf.mol
-    ri = _RI(mol, mf.with_df.auxmol)
-    k = _AO3c(mol, ri.auxmol)
-    ek = 0.
     for s in (0, 1):
         C = cp.asarray(mf.mo_coeff[s])
         Co = C[:, cp.asarray(mf.mo_occ[s]) > 0]
         if Co.shape[1] == 0:
             continue
-        _, c = ri.fit(ri.raw(C, Co))                       # (p, i, P)
-        nmo, no, naux = c.shape
-        # sum_i sum_pq P_pq (pi|qi): gam = P c, gt = c^T gam
-        gam = (P_mo[s] @ c.reshape(nmo, -1)).reshape(nmo, no, naux)
-        gt = c.reshape(-1, naux).T @ gam.reshape(-1, naux)
-        c = None
-        gamk = k.to_kernel(cp.ascontiguousarray(gam.transpose(2, 0, 1)))
-        gam = None
-        gtk = k.to_kernel(k.to_kernel(gt).T).T
-        ek = ek + k.grad(C, Co, gamk, gtk)
+        # sum_i sum_pq P_pq (pi|qi) per spin
+        for c, w in kterms:
+            ej = ej - c * _k_cross_df(mf.mol, mf.with_df.auxmol, C, Co,
+                                      P_mo[s], 1., w)
     cp.cuda.Stream.null.synchronize()
     STATS['..K cross'] = STATS.get('..K cross', 0.) + time.perf_counter() - t
-    return ej - hyb * ek
+    return ej
 
 
 def grad_elec_uhf(mp, z_tol=1e-7, verbose=None, with_grad=True):
@@ -1013,11 +1105,7 @@ def grad_elec_uhf(mp, z_tol=1e-7, verbose=None, with_grad=True):
         raise NotImplementedError('DF-MP2 gradient: solvent models')
     is_ks, hyb = _hybrid(mf)
     if is_ks:                       # fail before the amplitudes, not after
-        xctype = mf._numint._xc_type(mf.xc)
-        if xctype not in ('LDA', 'GGA') or mf.do_nlc():
-            raise NotImplementedError(
-                f'DF-MP2 gradient: {xctype}{" + NLC" if mf.do_nlc() else ""}'
-                ' functionals (LDA and GGA double hybrids only)')
+        _xc_check(mf)
     ps = getattr(mp, 'ps', 1.)
     pt = getattr(mp, 'pt', 1.)
     C = [cp.asarray(mf.mo_coeff[s]) for s in (0, 1)]

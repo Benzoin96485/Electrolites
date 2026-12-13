@@ -135,6 +135,7 @@ GPU4PySCF's own KS gradient against the FD of E_KS.
 - An open-shell `DoubleHybrid` builds a UKS and a `DFUMP2`, and its
   `Gradients()` equals `dh.mp.Gradients()` to 4e-15.
 - A meta-GGA (TPSS) parent and a range-separated (CAM-B3LYP) parent raise.
+  Item 4 lifted both refusals; the test now checks that NLC raises.
 
 `tests/test_dhdft.py` (RKS), `tests/test_dfump2_grad.py quick` (UHF) and
 `tests/test_dfmp2_grad.py` still pass.
@@ -180,9 +181,8 @@ This is the same for UHF references, so prefer DF SCFs.
 
 - **High-spin ROHF-MP2 gradients.** The second half of D01, done in
   item 3 ([M2_ROMP2_GRAD.md](M2_ROMP2_GRAD.md)).
-- **Meta-GGA and range-separated parents** (PWPB95, DSD-PBEB95, ωB2PLYP,
-  RSX-QIDH) need the meta-GGA XC cross term and kernel, and the RSH K
-  response and cross term. These are row A05's remaining parents.
+- **Meta-GGA and range-separated parents.** Done in item 4
+  ([M2_DH_MGGA_RSH_GRAD.md](M2_DH_MGGA_RSH_GRAD.md)).
 - **Grid response** is missing for double-hybrid gradients, closed- and
   open-shell, as for GPU4PySCF's default KS gradient.
 - **Dispersion corrections** (for example B2PLYP-D3) are not added by

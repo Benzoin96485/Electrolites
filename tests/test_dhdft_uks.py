@@ -315,9 +315,9 @@ g2 = dh.mp.Gradients().kernel()
 report('DoubleHybrid(open shell) -> UKS + DFUMP2; Gradients() agree',
        dh.unrestricted and dh._scf.istype('UKS')
        and abs(g1 - g2).max() < 1e-10, f'{abs(g1 - g2).max():.1e}')
-for name, xc in (('meta-GGA (TPSS) part', ('0.5*HF + 0.5*TPSS, TPSS',
-                                            .25, .25)),
-                 ('range-separated part', ('CAMB3LYP', .25, .25))):
+# meta-GGA and range-separated parts are supported since M2 item 4
+# (tests/test_dhdft_mgga_rsh.py)
+for name, xc in (('NLC (wB97X-V) part', ('WB97X_V', .25, .25)),):
     try:
         d = DoubleHybrid(mol, xc, auxbasis='cc-pvdz-jkfit',
                          ri_auxbasis='cc-pvdz-ri')

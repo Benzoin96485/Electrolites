@@ -301,6 +301,7 @@ upstream's, in an upstream report.
 | D11 | `hf_symm` is an alias that silently drops point-group symmetry; `RKS(symmetric mol).to_gpu()` raises `ModuleNotFoundError gpu4pyscf.dft.rks_symm` | G `scf/hf_symm.py` (survey probe) |
 | D12 | setting `_numint.libxc = xcfun` is silently ignored; the GPU always resolves libxc IDs | G `dft/numint.py:1903-1914` (survey probe) |
 | D13 | `[X]` this repository's `electrolites/fastdfmp2.py:24` docstring says `with_t2` is "on by default"; GPU4PySCF's default is `False` | G `mp/dfmp2_addons.py:57` |
+| D16 | the device libxc functionals ignore the omega of a composed range-separated xc string (`'0.47*ITYH + 0.53*HF + 0.47*LR_HF(0.3), 0.73*LYP'`): the short-range DFT exchange keeps libxc's default omega while K uses the requested one, a **silently** wrong SCF (0.24 Eh for water). Fixed in `electrolites.xc_omega` (applied by `fixes` and by `DoubleHybrid`) | G `dft/numint.py:1903` (`_init_xcfuns` passes no external parameters); M2 correlation item 4 |
 
 ### 3.4 Corrections to KT
 
