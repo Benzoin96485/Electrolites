@@ -648,9 +648,13 @@ def grad_elec(mp, z_tol=1e-7, verbose=None, with_grad=True):
     t0 = log.init_timer()
     if mf.istype('UHF'):
         return grad_elec_uhf(mp, z_tol, verbose, with_grad)
+    if mf.istype('ROHF') and not mf.istype('KohnShamDFT'):
+        raise NotImplementedError(
+            'DF-MP2 gradient: for ROHF references use '
+            'electrolites.dfromp2.DFROMP2 (RMP2, semicanonical with singles)')
     if not mf.istype('RHF') or mf.istype('ROHF'):
         raise NotImplementedError(
-            f'DF-MP2 gradient: RHF/RKS or UHF references only (got '
+            f'DF-MP2 gradient: RHF/RKS or UHF/UKS references only (got '
             f'{type(mf).__name__})')
     is_ks, hyb = _hybrid(mf)
     cos = getattr(mp, 'ps', 1.)

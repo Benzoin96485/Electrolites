@@ -66,7 +66,7 @@ That document also gives the full scope and ground rules.
 
 | ORCA 7.0 capability | pp. | Electrolites | CPU PySCF |
 |---|---|---|---|
-| Open-shell MP2 gradients: UHF and high-spin ROHF RI-MP2 and RIJK-MP2 | 363–371 | **partial**: since M2, UHF RI-MP2 gradients with exact or density-fitted (RIJK) SCF integrals, frozen core and SCS [E `dfmp2_grad`, docs/M2_DFUMP2_GRAD.md]. High-spin ROHF is absent | — |
+| Open-shell MP2 gradients: UHF and high-spin ROHF RI-MP2 and RIJK-MP2 | 363–371 | **done** since M2: UHF [E `dfmp2_grad`, docs/M2_DFUMP2_GRAD.md] and high-spin ROHF (RMP2, ORCA's ROMP2 conventions; energies match ORCA 6.1.1) [E `dfromp2`, docs/M2_ROMP2_GRAD.md] RI-MP2 gradients. Both run with exact or density-fitted (RIJK) SCF integrals, frozen core and SCS | — |
 | RIJCOSX-RI-MP2 gradients | 370 | **absent**. There is no COSX at all | — |
 | Orbital-optimised MP2 (OO-RI-MP2, OO-RIJK-MP2) and regularised MP2 | 386–389 | **absent** | — |
 | MP2 and double-hybrid response properties: polarisability, NMR shielding, EPR | 371–372, 1191 | **absent** | — |

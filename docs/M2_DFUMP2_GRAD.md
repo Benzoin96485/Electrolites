@@ -33,7 +33,8 @@ The following references raise `NotImplementedError` with a message:
 - UKS with a meta-GGA, NLC or range-separated parent (LDA/GGA global
   hybrids are supported since item 2,
   [M2_DH_UKS_GRAD.md](M2_DH_UKS_GRAD.md));
-- ROHF;
+- ROHF (use `electrolites.dfromp2.DFROMP2`, item 3,
+  [M2_ROMP2_GRAD.md](M2_ROMP2_GRAD.md));
 - frozen virtual orbitals;
 - solvent models.
 
@@ -243,8 +244,8 @@ from the projected def2-SVP density (`--guess-basis def2-svp`).
 
 - UKS references (open-shell double hybrids) are done in item 2,
   [M2_DH_UKS_GRAD.md](M2_DH_UKS_GRAD.md).
-- High-spin ROHF-MP2 gradients (the second half of D01): semicanonical
-  orbitals and the ROHF orbital response.
+- High-spin ROHF-MP2 gradients (the second half of D01) are done in
+  item 3, [M2_ROMP2_GRAD.md](M2_ROMP2_GRAD.md).
 - Frozen-core counts are taken from `mp.frozen` per spin. Only equal α/β
   counts are tested (the PySCF reference needs them). The frozen counts in
   the tables are PySCF's chemical core (`chemcore`).
