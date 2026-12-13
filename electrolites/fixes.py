@@ -39,6 +39,14 @@ performance change; each is checked in `tests/test_fixes.py`.
   point-charge kernel for Gaussian ones.  All three now use PySCF's
   erf-screened nucleus-MM interaction (``qmmm/itrf.py``); point charges are
   unchanged.
+* **D16 omega of a composed range-separated functional.**  The device
+  libxc functionals are built without external parameters, so in an xc
+  string such as ``'0.47*ITYH + 0.53*HF + 0.47*LR_HF(0.3), 0.73*LYP'`` the
+  short-range DFT exchange keeps libxc's default omega while K uses the
+  requested one: a silently wrong SCF energy (0.24 Eh for water).
+  ``electrolites.xc_omega`` sets libxc's ``_omega`` on every device
+  functional that has it, as PySCF does on the host (PySCF's energy to
+  1e-12).
 * **D14 sfX2C1e SCF.**  The X2C one-electron Hamiltonian's generalised
   eigensolver raises a ``LinAlgError`` class its own fallback does not
   catch, so no sfX2C1e SCF ran; it now falls back to a Cholesky reduction
@@ -364,6 +372,9 @@ def _x2c_eigh(h, s=None, *args, **kwargs):
         e, y = cupy.linalg.eigh(Li @ h @ Li.conj().T)
         return e, Li.conj().T @ y
 
+
+from electrolites import xc_omega as _xc_omega          # noqa: E402
+_xc_omega.apply()
 
 if not getattr(_x2c_gpu.eigh, '_electrolites', False):
     _x2c_eigh._electrolites = True

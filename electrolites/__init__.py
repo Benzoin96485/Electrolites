@@ -304,7 +304,8 @@ _TARGETS = {
               ('gpu4pyscf.scf.rohf', 'ROHF.get_init_guess'),
               ('gpu4pyscf.cc.ccsd_incore', 'CCSDBase.to_cpu'),
               ('gpu4pyscf.mp.dfmp2', 'DFMP2._kernel_impl'),
-              ('gpu4pyscf.mp.dfump2', 'DFUMP2._kernel_impl')),
+              ('gpu4pyscf.mp.dfump2', 'DFUMP2._kernel_impl'),
+              ('gpu4pyscf.dft.numint', '_init_xcfuns')),
 }
 
 _patched = []

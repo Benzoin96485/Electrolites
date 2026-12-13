@@ -317,9 +317,10 @@ g3 = mp.nuc_grad_method().kernel()
 report('DFUMP2.Gradients() / nuc_grad_method() == dfmp2_grad',
        max(abs(g1 - g2).max(), abs(g1 - g3).max()) < 1e-10,
        f'{max(abs(g1 - g2).max(), abs(g1 - g3).max()):.1e}')
-# UKS with LDA/GGA global hybrids is supported (tests/test_dhdft_uks.py)
-for name, mk in (('UKS meta-GGA (TPSSh)',
-                  lambda: dft.UKS(mol, xc='tpssh').run()),
+# UKS with LDA/GGA/meta-GGA, global or range-separated hybrids is supported
+# (tests/test_dhdft_uks.py, tests/test_dhdft_mgga_rsh.py); NLC is not
+for name, mk in (('UKS NLC (wB97X-V)',
+                  lambda: dft.UKS(mol, xc='wb97x-v').run()),
                  ('ROHF', lambda: scf.ROHF(mol).run())):
     try:
         m = mk()

@@ -126,5 +126,19 @@ for rad in (None, np.array([0.8, 0.5, 0.5])):
            'QM and MM gradients', de < 1e-9 and dq < 5e-7 and dm_ < 1e-7,
            f'{de:.1e} {dq:.1e} {dm_:.1e}')
 
+print('D16 omega of a composed range-separated functional')
+from electrolites import xc_omega                                # noqa: E402
+wat = gto.M(atom='O 0 0 0.117; H 0 0.757 -0.467; H 0 -0.757 -0.467',
+            basis='def2-svp', verbose=0)
+for xc in ('0.47*ITYH + 0.53*HF + 0.47*LR_HF(0.3), 0.73*LYP',
+           '0.31*GGA_X_ITYH_PBE + 0.69*HF + 0.31*LR_HF(0.27), 0.67*PBE',
+           'CAMB3LYP'):
+    ec = cdft.RKS(wat, xc=xc).run(conv_tol=1e-11).e_tot
+    eg = dft.RKS(wat, xc=xc).run(conv_tol=1e-11).e_tot
+    eu = dft.UKS(wat, xc=xc).run(conv_tol=1e-11).e_tot
+    report(f'{xc.split(",")[0][:40]}: GPU RKS, UKS vs PySCF',
+           max(abs(eg - ec), abs(eu - ec)) < 1e-9 and bool(xc_omega._applied),
+           f'{abs(eg - ec):.1e} {abs(eu - ec):.1e}')
+
 print('FAILED: ' + ', '.join(fails) if fails else 'all passed')
 sys.exit(1 if fails else 0)

@@ -128,10 +128,12 @@ report('DFMP2.Gradients().kernel() == dfmp2_grad.Gradients',
 mol = gto.M(atom=WATER, basis='cc-pvdz', unit='Bohr', verbose=0)
 try:
     from gpu4pyscf import dft
-    dfmp2.DFMP2(dft.RKS(mol, xc='wb97x').run()).Gradients().kernel()
-    report('range-separated RKS reference raises', False)
+    # range-separated and meta-GGA references are supported since M2
+    # item 4 (tests/test_dhdft_mgga_rsh.py); NLC is not
+    dfmp2.DFMP2(dft.RKS(mol, xc='wb97x-v').run()).Gradients().kernel()
+    report('NLC RKS reference raises', False)
 except NotImplementedError:
-    report('range-separated RKS reference raises', True)
+    report('NLC RKS reference raises', True)
 
 print('FAILED: ' + ', '.join(fails) if fails else 'all passed')
 sys.exit(1 if fails else 0)
