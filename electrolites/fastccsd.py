@@ -113,6 +113,10 @@ def _direct_ovvv_vvvv(mycc, t1, t2):
     blksize = max(ci.BLKMIN, int(min((nao_cart + 3) / 4, blksize,
                                      max(0, (mem_avail - Ht2_mem) * .5
                                          / 8 / nao_cart**2)**.5)))
+    cap = getattr(mycc, '_fastccsd_block_bytes', None)
+    if cap:     # dfccsd: its fitted integrals take device memory too
+        blksize = max(ci.BLKMIN, min(blksize, int((cap / 8
+                                                   / nao_cart**2)**.5)))
 
     vhfopt = getattr(mycc, '_fastccsd_vhfopt', None)
     if vhfopt is None or vhfopt._fastccsd_blk != blksize:
@@ -269,7 +273,14 @@ def _fill(mycc, eri, strides, offsets, vhfopt, group_id):
     """``_fill_eri_block``, retried after handing the pool's free blocks
     back and then after dropping the integral cache: the high-l
     ``GINTfill_int2e`` launches need driver local memory outside the pool,
-    which fails as a CUDA error rather than as a pool allocation."""
+    which fails as a CUDA error rather than as a pool allocation.
+
+    A density-fitted CCSD (``electrolites.dfccsd``) carries its fitted
+    integrals as ``mycc._df``; the block is then filled from them, so the
+    same AO-direct loops give the DF-CCSD (and its Λ and EOM) ladders."""
+    df = getattr(mycc, '_df', None)
+    if df is not None:
+        return df.fill(eri, strides, offsets, vhfopt, group_id)
     from gpu4pyscf.cc import ccsd_incore as ci
     pool = cp.get_default_memory_pool()
     lmem = getattr(mycc, '_fastccsd_lmem', 0)
