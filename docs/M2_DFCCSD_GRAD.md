@@ -221,10 +221,9 @@ whose largest arrays are o²v² and three-index.
 
 ## Limits and next steps
 
-- **CCSD(T) gradient.** `DFCCSD.ccsd_t()` gives the DF-CCSD(T) energy
-  (it matches PySCF to 1e-14), but there is no (T) gradient yet. It needs
-  the (T) terms in the Λ equations and the triples densities, batched over
-  (i, j, k) like the energy kernel. This is the next step on E04.
+- **CCSD(T) gradient.** Done in item 6: `mycc.Gradients(ccsd_t=True)`
+  adds the (T) source terms to Λ and the triples densities to γ and g^P
+  ([M2_DFCCSD_T_GRAD.md](M2_DFCCSD_T_GRAD.md)).
 - **Open shells.** UCCSD and UCCSD(T), with Λ, densities and gradients, on
   UHF and semicanonical ROHF references, are the rest of the item.
 - **Frozen virtuals** are refused by the gradient.

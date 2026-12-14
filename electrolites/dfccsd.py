@@ -169,7 +169,7 @@ class DFCCSD(_ccsd_class()):
     ``pyscf.cc.dfccsd``)."""
 
     _keys = {'auxbasis', 'auxmol', 'converged_lambda', '_gscf',
-             '_fastccsd_block_bytes'}
+             '_fastccsd_block_bytes', '_lambda_kind', 'e_t'}
 
     def __init__(self, mf, frozen=None, auxbasis=None, **kwargs):
         from pyscf.cc import ccsd
@@ -230,6 +230,7 @@ class DFCCSD(_ccsd_class()):
         self.converged_lambda, self.l1, self.l2 = ccsd_lambda_gpu.kernel(
             self, t1, t2, l1, l2, max_cycle=self.max_cycle,
             tol=self.conv_tol_normt, verbose=self.verbose)
+        self._lambda_kind = 'ccsd'
         return self.l1, self.l2
 
     def ccsd_t(self, t1=None, t2=None, eris=None):
@@ -239,8 +240,12 @@ class DFCCSD(_ccsd_class()):
         self._build_df()
         return ccsd_t.kernel(self, t1, t2, self.verbose)
 
-    def Gradients(self):
-        return Gradients(self)
+    def Gradients(self, ccsd_t=False):
+        """The DF-CCSD gradient, or with ``ccsd_t=True`` the DF-CCSD(T)
+        gradient (``dfccsd_t``)."""
+        g = Gradients(self)
+        g.ccsd_t = ccsd_t
+        return g
 
     nuc_grad_method = Gradients
 
@@ -261,15 +266,19 @@ def _densities(mycc):
     return cp.asarray(gam), cp.asarray(Gam)
 
 
-def _gamma1(mycc, t1, t2, l1, l2):
+def _gamma1(mycc, t1, t2, l1, l2, tri=None):
     from electrolites import ccsd_rdm_gpu
     m = ccsd_rdm_gpu._mod()
     d1 = m._gamma1_intermediates(mycc, t1, t2, l1, l2)
+    if tri is not None:     # (T): ccsd_t_rdm_slow, for_grad=True
+        doo, dov, dvo, dvv = d1
+        d1 = (doo - .5 * tri['goo'], dov, dvo + tri['dvo'],
+              dvv + .5 * tri['gvv'])
     return cp.asarray(m._make_rdm1(mycc, d1, with_frozen=False,
                                    with_mf=False))
 
 
-def _gamma_P(mycc, t1, t2, l1, l2, c, log=None):
+def _gamma_P(mycc, t1, t2, l1, l2, c, log=None, tri=None):
     """g^P_pq = sum_rs Gamma_pqrs c^P_rs over the active MOs, (n, n, P), and
     the response 1-RDM, without forming the 2-RDM.
 
@@ -289,7 +298,11 @@ def _gamma_P(mycc, t1, t2, l1, l2, c, log=None):
              + dooov^T c_oo + dovvv c_vv;
       h_vv = W + W' + U + U' + 2 (V + V'),  W = doovv^T c_oo,
              U = dovvv^T c_ov,  V = dvvvv c_vv,
-    where ' swaps the two orbital indices and ^T swaps the index pairs."""
+    where ' swaps the two orbital indices and ^T swaps the index pairs.
+
+    ``tri`` (``dfccsd_t.lagrangian``) adds the (T) increments: dovov and
+    dooov before their contraction, and dovvv already contracted (h_ov,
+    u)."""
     ein = cp.einsum
     no, nv = t1.shape
     naux = c.shape[-1]
@@ -326,6 +339,8 @@ def _gamma_P(mycc, t1, t2, l1, l2, c, log=None):
     gooov -= ein('jkba,ib->jkia', l2, t1)
     dooov = gooov.transpose(0, 2, 1, 3) * 2 - gooov.transpose(1, 2, 0, 3)
     gooov = None
+    if tri is not None:
+        dooov += tri['dooov']
 
     y = cp.ascontiguousarray(doooo).reshape(no * no, no * no) @ coo
     doooo = None
@@ -372,6 +387,8 @@ def _gamma_P(mycc, t1, t2, l1, l2, c, log=None):
     goovv += ein('dlia,jlbd->ijab', pvoOV + pvOOv * .5, t2)
     dovov = goovv.transpose(0, 2, 1, 3) * 2 - goovv.transpose(1, 2, 0, 3)
     goovv = None
+    if tri is not None:
+        dovov += tri['dovov']
     dovov = cp.ascontiguousarray(dovov).reshape(no * nv, no * nv)
     h_ov += ((dovov + dovov.T) @ cov).reshape(no, nv, naux)
     dovov = None
@@ -409,6 +426,9 @@ def _gamma_P(mycc, t1, t2, l1, l2, c, log=None):
         h_ov += ein('ixay,ayP->ixP', dvp, cvv[p0:p1])
         u[p0:p1] = ein('ixay,ixP->ayP', dvp, cov3)
         dvp = None
+    if tri is not None:
+        h_ov += tri['h_ov']
+        u += tri['u']
     h_vv += u + sw(u) + 2 * (vv + sw(vv))
     u = vv = None
     g = cp.empty((no + nv, no + nv, naux))
@@ -419,7 +439,24 @@ def _gamma_P(mycc, t1, t2, l1, l2, c, log=None):
     return g
 
 
-def grad_elec(mycc, z_tol=1e-8, verbose=None):
+def _triples(mycc, c, log):
+    """``dfccsd_t.lagrangian`` on the fitted integrals, with dovvv
+    contracted with c."""
+    from electrolites import dfccsd_t
+    from electrolites.ccsd_t import _fock_mo
+    from electrolites.eom_gpu import _on_pool
+    df = mycc._build_df()
+    no = mycc.nocc
+    o, v = slice(0, no), slice(no, df.nact)
+    t1, t2 = cp.asarray(mycc.t1), cp.asarray(mycc.t2)
+    fock = _fock_mo(mycc, df.C)
+    return _on_pool(dfccsd_t.lagrangian)(
+        t1, t2, df.mo4(o, v, v, v), df.mo4(o, v, o, o), df.mo4(o, v, o, v),
+        fock, c_ov=cp.ascontiguousarray(c[o, v]),
+        c_vv=cp.ascontiguousarray(c[v, v]), log=log)
+
+
+def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False):
     """(relaxed correlation density in the MO basis, electronic gradient
     without the nuclear repulsion) of a DF-CCSD.
 
@@ -435,7 +472,16 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None):
     The energy is invariant to occupied-occupied and virtual-virtual
     rotations within the active and frozen spaces, so only the
     virtual-occupied rotations (Z-vector) and the frozen-active occupied
-    ones (kept canonical) need responses."""
+    ones (kept canonical) need responses.
+
+    With ``ccsd_t`` the energy is E_CCSD + E(T): ``dfccsd_t.lagrangian``
+    gives the (T) sources of the Λ equations (solved again, from the
+    current λ, when ``mycc.l1`` is not already the CCSD(T) one) and the
+    (T) increments of γ and of the 2-RDM blocks. The full oo and vv
+    blocks of the (T) γ carry the dependence on the off-diagonal Fock
+    elements of the orbital-invariant (T), so the invariance above still
+    holds. The same orbital response then
+    applies; ``mycc.e_t`` is set."""
     import time
     from gpu4pyscf.lib import logger as glog
     mf = mycc._gscf
@@ -447,10 +493,24 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None):
     if not getattr(mf, 'converged', True):
         log.warn('DF-CCSD gradient: the SCF is not converged; the gradient '
                  'assumes a stationary reference')
-    if mycc.l1 is None:
-        mycc.solve_lambda()
-        ts = _stage('lambda', ts)
     df = mycc._build_df()
+    tri = None
+    if ccsd_t:
+        Ca0 = df.C
+        _, c0 = df.ri.fit(df.ri.raw(Ca0, Ca0))
+        tri = _triples(mycc, c0, log)
+        c0 = None
+        mycc.e_t = float(tri['e_t'])
+        ts = _stage('triples', ts)
+    kind = 'ccsd_t' if ccsd_t else 'ccsd'
+    if mycc.l1 is None or getattr(mycc, '_lambda_kind', 'ccsd') != kind:
+        from electrolites import ccsd_lambda_gpu
+        src = (tri['l1_src'], tri['l2_src']) if ccsd_t else None
+        mycc.converged_lambda, mycc.l1, mycc.l2 = ccsd_lambda_gpu.kernel(
+            mycc, None, None, mycc.l1, mycc.l2, max_cycle=mycc.max_cycle,
+            tol=mycc.conv_tol_normt, verbose=mycc.verbose, source=src)
+        mycc._lambda_kind = kind
+        ts = _stage('lambda', ts)
     C = cp.asarray(mf.mo_coeff)
     e = cp.asarray(mf.mo_energy)
     occ = cp.asnumpy(mf.mo_occ)
@@ -470,8 +530,9 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None):
     raw = ri.raw(Ca, Ca)                                   # (pq|P) raw
     _, c = ri.fit(raw)
     naux = c.shape[-1]
-    gam_a = _gamma1(mycc, t1, t2, l1, l2)
+    gam_a = _gamma1(mycc, t1, t2, l1, l2, tri)
     if getattr(mycc, '_grad_dense', False):              # tests only
+        assert tri is None, 'the dense route has no (T) terms'
         _, Gam = _densities(mycc)
         na = len(act)
         g = (Gam.reshape(na * na, na * na) @ c.reshape(na * na, naux))
@@ -481,7 +542,8 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None):
         # on CuPy's pool: GPU4PySCF's allocator sends the GB-sized slice
         # temporaries to cudaMalloc/cudaFree, which tripled this stage
         from electrolites.eom_gpu import _on_pool
-        g = _on_pool(_gamma_P)(mycc, t1, t2, l1, l2, c, log)
+        g = _on_pool(_gamma_P)(mycc, t1, t2, l1, l2, c, log, tri)
+    tri = None
     t1 = t2 = l1 = l2 = None
     g = .5 * (g + g.transpose(1, 0, 2))
     t0 = log.timer('CCSD three-index density', *t0)
@@ -567,9 +629,12 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None):
 
 
 class Gradients(lib.StreamObject):
-    """DF-CCSD nuclear gradient (``mycc.Gradients()``)."""
+    """DF-CCSD nuclear gradient (``mycc.Gradients()``); with
+    ``ccsd_t = True`` the DF-CCSD(T) gradient (``mycc.Gradients(True)``):
+    the (T) source terms enter the Λ equations and the (T) density
+    increments the densities (``dfccsd_t``)."""
 
-    _keys = {'z_tol', 'de'}
+    _keys = {'z_tol', 'de', 'ccsd_t'}
 
     def __init__(self, mycc):
         self.base = mycc
@@ -577,13 +642,14 @@ class Gradients(lib.StreamObject):
         self.verbose = mycc.verbose
         self.stdout = mycc.stdout
         self.z_tol = 1e-8
+        self.ccsd_t = False
         self.de = None
 
     def kernel(self):
         mycc = self.base
         if mycc.t2 is None:
             mycc.kernel()
-        _, de = grad_elec(mycc, self.z_tol, self.verbose)
+        _, de = grad_elec(mycc, self.z_tol, self.verbose, self.ccsd_t)
         self.de = de + self.base._gscf.nuc_grad_method().grad_nuc()
         return self.de
 

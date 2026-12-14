@@ -198,6 +198,10 @@ def _lambda_const(imds, mycc):
     c1 -= _ein('bija,jb->ia', voov, t1)
     c2 = voov.transpose(1, 2, 0, 3) * .5
     c2 = c2 + c2.transpose(1, 0, 3, 2)
+    src = getattr(imds, '_lambda_src', None)
+    if src is not None:         # CCSD(T): the (T) source terms (dfccsd_t)
+        c1 = c1 + src[0]
+        c2 = c2 + src[1]
     imds._lambda_const = (c1, c2)
     return c1, c2
 
@@ -342,13 +346,19 @@ def kernel(*args, **kwargs):
 
 
 def _kernel(mycc, t1=None, t2=None, l1=None, l2=None, max_cycle=50,
-           tol=1e-8, verbose=None):
+           tol=1e-8, verbose=None, source=None):
     """Solve the Λ equations; returns (converged, l1, l2) as host arrays
-    (and sets ``mycc.l1``, ``mycc.l2``)."""
+    (and sets ``mycc.l1``, ``mycc.l2``).
+
+    ``source`` = (s1, s2) adds λ-independent terms to the update before its
+    division by the orbital-energy differences: the CCSD(T) Λ equations
+    (PySCF ``ccsd_t_lambda_slow``: s1 = l1_t D1, s2 = l2_t D2)."""
     from electrolites.eom_gpu import _Imds
     from gpu4pyscf.lib.diis import DIIS
     log = logger.new_logger(mycc, verbose)
     imds = _Imds(mycc)
+    if source is not None:
+        imds._lambda_src = tuple(cp.asarray(x) for x in source)
     if t1 is not None:
         imds.t1 = cp.asarray(t1)
     if t2 is not None:

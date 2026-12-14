@@ -3,9 +3,11 @@
 with the stage breakdown of ``dfccsd.STATS``.
 
     python benchmarks/dfccsd_grad_bench.py --xyz benchmarks/molecules/x.xyz \\
-        --basis def2-svp [--frozen -1] [--exact] [--t] [--host]
+        --basis def2-svp [--frozen -1] [--exact] [--t] [--tgrad] [--host]
 
---t also times the DF-CCSD(T) energy; --host times PySCF's CPU
+--t also times the DF-CCSD(T) energy; --tgrad the DF-CCSD(T) gradient
+after the CCSD one (the (T) Lagrangian, the CCSD(T) Λ restarted from the
+CCSD λ, the densities and assembly: ``dfccsd_t``); --host times PySCF's CPU
 ``pyscf.cc.dfccsd`` energy and Λ from the same orbitals (same RI basis),
 which have no analytic gradient to compare with.
 """
@@ -23,6 +25,8 @@ ap.add_argument('--frozen', type=int, default=-1,
 ap.add_argument('--exact', action='store_true',
                 help='exact-integral RHF instead of DF-RHF')
 ap.add_argument('--t', action='store_true', help='time DF-CCSD(T) too')
+ap.add_argument('--tgrad', action='store_true',
+                help='time the DF-CCSD(T) gradient too')
 ap.add_argument('--host', action='store_true',
                 help="time PySCF's CPU DF-CCSD energy and Λ")
 a = ap.parse_args()
@@ -66,6 +70,15 @@ _, t_l = sync_time(mc.solve_lambda)
 cp.get_default_memory_pool().free_all_blocks()
 g, t_g = sync_time(lambda: mc.Gradients().kernel())
 pool_gb = cp.get_default_memory_pool().total_bytes() / 1e9
+stages = dict(dfccsd.STATS)
+t_tg = stages_t = None
+if a.tgrad:
+    from electrolites import dfccsd_t
+    cp.get_default_memory_pool().free_all_blocks()
+    gt, t_tg = sync_time(lambda: mc.Gradients(ccsd_t=True).kernel())
+    stages_t = dict(dfccsd.STATS, nb=dfccsd_t.STATS.get('nb'))
+    if e_t is not None:
+        print(f'E(T) Lagrangian - ccsd_t {mc.e_t - e_t:.2e}')
 t_host = None
 if a.host:
     from pyscf.cc import dfccsd as hdfccsd
@@ -83,7 +96,8 @@ rec = dict(xyz=a.xyz, basis=a.basis, natm=mol.natm, nao=mol.nao,
            nocc=mol.nelectron // 2, frozen=frozen, nact_occ=no,
            nvir=int(mc.nmo) - no, naux=mc.auxmol.nao, exact_scf=a.exact,
            scf_s=t_scf, scf_grad_s=t_scfg, ccsd_s=t_cc, ccsd_t_s=t_t,
-           lambda_s=t_l, grad_s=t_g, stages=dict(dfccsd.STATS),
+           lambda_s=t_l, grad_s=t_g, stages=stages,
+           tgrad_s=t_tg, stages_t=stages_t,
            host_ccsd_lambda_s=t_host, pool_gb_after_grad=pool_gb,
            e_tot=float(mc.e_tot), e_t=None if e_t is None else float(e_t),
            grad_norm=float(np.linalg.norm(g)),
@@ -92,6 +106,9 @@ print(f"[{os.path.basename(a.xyz)}/{a.basis}] nao={mol.nao} "
       f"naux={rec['naux']} o={no} v={rec['nvir']} SCF {t_scf:.1f} s  "
       f"CCSD {t_cc:.1f} s  " + (f"(T) {t_t:.1f} s  " if t_t else '')
       + f"Λ {t_l:.1f} s  gradient {t_g:.1f} s  "
+      + (f"(T) gradient {t_tg:.1f} s  " if t_tg else '')
       + (f"host CCSD+Λ {t_host:.1f} s  " if t_host else '')
-      + '  '.join(f'{k} {v:.1f}' for k, v in dfccsd.STATS.items()))
+      + '  '.join(f'{k} {v:.1f}' for k, v in stages.items())
+      + ('  | (T): ' + '  '.join(f'{k} {v:.1f}' for k, v in stages_t.items())
+         if stages_t else ''))
 print('RESULT ' + json.dumps(rec))
