@@ -224,8 +224,9 @@ five o³v arrays does not fit next to ovvv. In practice the unblocked GPU
 
 ## Limits and next steps
 
-- **Closed shells only.** UCCSD(T) and the semicanonical ROHF variant,
-  with Λ, densities and gradients, are the rest of E04.
+- **Closed shells only.** The UCCSD(T) and semicanonical ROHF-CCSD(T)
+  energies are item 7 ([M2_DFUCCSD.md](M2_DFUCCSD.md)); their Λ,
+  densities and gradients are the rest of E04.
 - **Frozen virtuals** are refused by the gradient, as in item 5.
 - **Memory.** The full ovvv sits on the device next to the slab arrays,
   as in the (T) energy kernel. The Λ limit of item 5 applies unchanged:
