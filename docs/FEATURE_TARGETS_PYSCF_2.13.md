@@ -163,7 +163,7 @@ already has.  The two rows where it changes the picture are noted.
 | `mcpdft` | MC-PDFT, L-PDFT, MS/CMS/XMS-PDFT and their gradients | **absent** | M8 |
 | `ao2mo` | general four-index transforms | **absent**. G `scf/int4c2e.py:191` builds a dense nao⁴ tensor that nothing outside tests calls; `electrolites/fastmp2.py` builds ovov | Z2 |
 | `mp` | RMP2/UMP2/GMP2 and DF variants, RDMs, natural orbitals, gradients | RMP2 and DF-RMP2/DF-UMP2 energies (Electrolites: `fastmp2`, `fastdfmp2`). Conventional UMP2/GMP2 raise. RDMs and gradients **absent** | P3, P5 |
-| `cc` | RCCSD/UCCSD/GCCSD, (T), Λ, RDMs, gradients, EOM, DF-CCSD, QCISD(T), CCSDT(Q) | RCCSD energy only (Electrolites: `fastccsd`, device-resident). `ccsd_t`, Λ, EOM, RDMs, gradients **stub** (G `cc/ccsd_incore.py:574-591`). UCCSD **absent**. DF-CCSD silently runs conventional. Electrolites `dfccsd` (M2 correlation 5): closed-shell DF-CCSD energy, Λ, (T) and analytic gradients | P1, P2, P6, P7 |
+| `cc` | RCCSD/UCCSD/GCCSD, (T), Λ, RDMs, gradients, EOM, DF-CCSD, QCISD(T), CCSDT(Q) | RCCSD energy only (Electrolites: `fastccsd`, device-resident). `ccsd_t`, Λ, EOM, RDMs, gradients **stub** (G `cc/ccsd_incore.py:574-591`). UCCSD **absent**. DF-CCSD silently runs conventional. Electrolites `dfccsd` (M2 correlation 5, 6): closed-shell DF-CCSD energy, Λ, (T), and CCSD and CCSD(T) analytic gradients (`dfccsd_t`: the (T) Λ sources and densities) | P1, P2, P6, P7 |
 | `ci` | CISD, UCISD and gradients | **absent** | §5.4 |
 | `gw` | G0W0 (AC, CD, exact), RPA, URPA | **absent** | P8, P9 |
 | `adc` | RADC/UADC IP/EA/EE at (2), (2)-X, (3), CVS | **absent** | P10 |
@@ -529,7 +529,7 @@ statistics** with replacement kernels (06's B10 rule):
 
 | entry | reason |
 |---|---|
-| conventional CC / CISD / MP2 gradients | a non-separable four-centre derivative contraction (an AO 2-PDM of nao⁴/2 on disk in PySCF, P `grad/ccsd.py:80`); the DF route (P3) gets the same users. Built for CCSD as the DF route: `electrolites.dfccsd` (`docs/M2_DFCCSD_GRAD.md`) |
+| conventional CC / CISD / MP2 gradients | a non-separable four-centre derivative contraction (an AO 2-PDM of nao⁴/2 on disk in PySCF, P `grad/ccsd.py:80`); the DF route (P3) gets the same users. Built for CCSD and CCSD(T) as the DF route: `electrolites.dfccsd`, `electrolites.dfccsd_t` (`docs/M2_DFCCSD_GRAD.md`, `docs/M2_DFCCSD_T_GRAD.md`) |
 | CCSDT, CCSDTQ, GCCSD(T), CISD, AGF2, `gw_exact` | small-molecule or niche; T3 alone is o³v³/6, ≈ 85 GB at o = 20, v = 200 `[?]` |
 | UCASSCF, selected CI (M9) | low demand / irregular greenfield |
 | ddCOSMO/ddPCM (V1) | the PCM family covers it |

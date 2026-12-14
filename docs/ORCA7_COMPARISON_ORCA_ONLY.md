@@ -83,7 +83,7 @@ That document also gives the full scope and ground rules.
 | Open-shell canonical CC: UHF and ROHF CCSD and CCSD(T) | 394–444, 446 | **absent**. GPU CCSD and (T) are RHF only [E] | yes (P7, UCCSD/UCCSD(T)) |
 | QCISD and QCISD(T), CCD, Brueckner CC, CEPA/n, NCEPA, CPF/NCPF, ACPF/NACPF, AQCC, pCCSD, orbital-optimised CCD, CISD/CISDT | 442–443, 446 | **absent** | partial (P2, QCISD(T), CCD, BCCD) |
 | CC2, CC3, CCSDT, CCSDT-1 to -4, UHF CCSDTQ (AUTOCI) | 446 | **absent** | — |
-| **Analytic CC gradients** (AUTOCI, RHF and UHF): CCSD, CCSD(T), CC2, CC3, CCSDT, CEPA(0) | 446–448 | **partial**: since M2 item 5, closed-shell DF-CCSD analytic gradients on RHF references (exact or DF SCF, frozen core) [E `dfccsd`]. There are no CCSD(T), UHF/ROHF or higher-order CC gradients | — |
+| **Analytic CC gradients** (AUTOCI, RHF and UHF): CCSD, CCSD(T), CC2, CC3, CCSDT, CEPA(0) | 446–448 | **partial**: closed-shell DF-CCSD (M2 item 5) and DF-CCSD(T) (M2 item 6) analytic gradients on RHF references (exact or DF SCF, frozen core) [E `dfccsd`, `dfccsd_t`]. There are no UHF/ROHF, CC2/CC3/CCSDT or CEPA gradients | — |
 | **CC response properties** (AUTOCI): polarisabilities, CC GIAO-NMR shieldings, EPR g-tensor, hyperfine (with nuclear-orbit term), ZFS spin–spin term, J-coupling (FC); CC2 and CC3 second-order response | 448–453, 12 | **absent** | — |
 | Cluster-in-molecule (CIM-RI-MP2, CIM-CCSD(T), CIM-DLPNO-CCSD(T)) | 417–418 | **absent** | — |
 | Arbitrary-order CC through the MRCC interface (external program) | 472 | **absent** | — |

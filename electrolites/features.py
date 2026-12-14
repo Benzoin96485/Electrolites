@@ -215,7 +215,7 @@ register('dfromp2', 'dfromp2',
 register('dhdft', 'dhdft',
          doc='[P4, M2] double-hybrid DFT energies and gradients, RKS and UKS (DoubleHybrid)')
 register('dfccsd', 'dfccsd',
-         doc='[P1, E04, M2] closed-shell DF-CCSD energy, Λ, (T) and nuclear gradient (DFCCSD)')
+         doc='[P1, E04, M2] closed-shell DF-CCSD energy, Λ, (T), CCSD and CCSD(T) nuclear gradients (DFCCSD)')
 register('mcpdft', 'mcpdft_gpu',
          doc='[M8] MC-PDFT energies on the GPU CASSCF (mcpdft_gpu.MCPDFT)')
 register('nevpt2', 'nevpt2_gpu',
