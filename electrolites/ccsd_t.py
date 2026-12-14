@@ -200,7 +200,13 @@ def kernel(mycc, t1=None, t2=None, verbose=None, k_batch=None):
     eo, ev = cp.ascontiguousarray(e[:no]), cp.ascontiguousarray(e[no:])
     fvo = cp.ascontiguousarray(fock[no:, :no])          # (v, o)
 
-    ovvv, ovoo, ovov = _mo_integrals(mol, orbo, orbv)
+    df = getattr(mycc, '_df', None)
+    if df is not None:              # electrolites.dfccsd: fitted integrals
+        o, v = slice(0, no), slice(no, no + nv)
+        ovvv, ovoo, ovov = df.mo4(o, v, v, v), df.mo4(o, v, o, o), \
+            df.mo4(o, v, o, v)
+    else:
+        ovvv, ovoo, ovov = _mo_integrals(mol, orbo, orbv)
     cp.cuda.Stream.null.synchronize()
     t1s = time.perf_counter()
     STATS['integrals_s'] += t1s - t0

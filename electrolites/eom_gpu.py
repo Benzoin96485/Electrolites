@@ -73,6 +73,17 @@ class _Imds:
         mol = mycc.mol
         self.t1, self.t2 = t1, t2
         self.fock = _fock_mo(mycc, mo)
+        self.nocc, self.nvir = no, nv
+        df = getattr(mycc, '_df', None)
+        if df is not None:              # electrolites.dfccsd: fitted (pq|rs)
+            o, v = slice(0, no), slice(no, no + nv)
+            self.ovvv = df.mo4(o, v, v, v)
+            self.ovoo = df.mo4(o, v, o, o)
+            self.ovov = df.mo4(o, v, o, v)
+            self.oooo = df.mo4(o, o, o, o)
+            self.oovv = df.mo4(o, o, v, v)
+            self.ovvo = self.ovov.transpose(0, 1, 3, 2)
+            return
         self.ovvv = cp.asarray(fastmp2.get_int4c2e_ovpq(mol, orbo, orbv,
                                                         orbv, orbv))
         ovon = cp.asarray(fastmp2.get_int4c2e_ovpq(mol, orbo, orbv, orbo,
@@ -363,6 +374,14 @@ def _vvvv_mo(mycc, nv):
         return key[1]
     if getattr(mycc, '_eom_ao_ladder', False):
         return None
+    df = getattr(mycc, '_df', None)
+    if df is not None and nv ** 4 * 8 < .45 * _avail():
+        no = df.nact - nv
+        v = slice(no, no + nv)
+        W = cp.ascontiguousarray(df.mo4(v, v, v, v).transpose(0, 2, 1, 3))
+        W = W.reshape(nv * nv, nv * nv)
+        mycc._eom_vvvv = (nv, W)
+        return W
     # the v^4 array is built in slices of its first index straight into
     # its final [(a,b), (c,d)] layout, so the peak is v^4 plus one slice
     # (a full (ac|bd) build and its transposed copy, 3 v^4 with the
