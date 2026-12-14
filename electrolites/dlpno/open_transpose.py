@@ -1,4 +1,4 @@
-"""Matrix-free local occupied-Fock transpose products for open shells.
+"""Matrix-free local occupied-Fock products for open shells.
 
 For LMP2 we inject the seed into the allowed upper triangle and extract
 the antisymmetric difference. For iterative triples the spin projection
@@ -47,12 +47,50 @@ class OverlapTranspose:
     def _link(self, source, target, overlap, weight):
         self.groups[overlap.shape].append((source, target, overlap.T, weight))
 
-    def build(self, xp):
-        return _Action(self, xp)
+    def build(self, xp, *, forward=False):
+        if forward and self.order != 3:
+            raise ValueError('Forward overlap batches require triples spin masks')
+        return _Action(self, xp, forward)
+
+    def solve_triples(self, state, masks, xp):
+        """Simultaneous Jacobi steps from the tight T0 guess.
+
+        Only convergence scalars and the final amplitudes leave the device.
+        The host tape independently evaluates the residual at the root.
+        """
+        def pack(blocks):
+            return xp.asarray(np.concatenate([blocks[k][m] for k, m in masks.items()]))
+
+        opt = state.opt
+        x, w = pack(state.T3), pack(state.W3)
+        energy_weights = (w + pack(state.V3)) / 6.
+        # Reference RMS includes the spin-forbidden zero entries.
+        sizes = xp.asarray([m.size for m in masks.values()])
+        groups = xp.asarray(np.repeat(np.arange(len(masks)), [m.sum() for m in masks.values()]))
+        previous = 0.
+        action = self.build(xp, forward=True)
+        try:
+            for _ in range(opt['MAXITER']):
+                r = w + action.apply(x)
+                x = x - r / action.diagonal
+                norms = xp.zeros(len(masks))
+                xp.add.at(norms, groups, r*r)
+                rms = xp.sqrt(xp.max(norms / sizes))
+                energy = energy_weights @ x
+                done = (rms < opt['R_CONVERGENCE']) & (abs(energy-previous) < opt['E_CONVERGENCE'])
+                if bool(done):
+                    action.statistics.update(rms=float(rms), energy_change=float(energy-previous))
+                    return x if xp is np else x.get(), action.statistics
+                previous = energy
+        finally:
+            action.close()
+        # Simultaneous updates need not converge for every Fock coupling.
+        # Leave the initial T0 state untouched for the sequential solver.
+        return None, action.statistics
 
 
 class _Action:
-    def __init__(self, plan, xp):
+    def __init__(self, plan, xp, forward):
         self.xp = xp
         self.order = plan.order
         self.indices = xp.asarray(plan.indices)
@@ -67,17 +105,24 @@ class _Action:
             batch = max(1, (32 << 20) // (32 * max(n, m)**self.order))
             for begin in range(0, len(group), batch):
                 src, dst, matrices, weights = zip(*group[begin:begin+batch])
+                if forward:
+                    src, dst = dst, src
+                    matrices = [s.T for s in matrices]
                 self.batches.append((xp.asarray(src), xp.asarray(dst),
                                      xp.asarray(np.stack(matrices)), xp.asarray(weights)))
-        self.statistics = dict(backend=xp.__name__, kind='overlap_transpose',
+        kind = 'overlap_forward' if forward else 'overlap_transpose'
+        self.statistics = dict(backend=xp.__name__, kind=kind,
                                order=self.order, calls=0, batches=len(self.batches),
                                links=sum(map(len, plan.groups.values())),
                                expanded_size=plan.size)
 
     def __call__(self, vector):
+        result = self.apply(self.xp.asarray(vector))
+        return result if self.xp is np else result.get()
+
+    def apply(self, seed):
         xp = self.xp
         self.statistics['calls'] += 1
-        seed = xp.asarray(vector)
         # Unselected entries in the source remain zero across calls.
         self.source[self.indices] = seed
         self.target.fill(0.)
@@ -94,7 +139,7 @@ class _Action:
         result = self.diagonal*seed + self.target[self.indices]
         if self.reverse_indices is not None:
             result -= self.target[self.reverse_indices]
-        return result if xp is np else result.get()
+        return result
 
     def close(self):
         self.batches.clear()

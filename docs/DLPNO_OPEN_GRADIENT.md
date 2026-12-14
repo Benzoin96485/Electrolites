@@ -5,8 +5,9 @@ The gradient differentiates the spin-orbital energy equations in
 [ref_uhf2.py](../electrolites/dlpno/ref_uhf2.py). It returns the derivative
 of the total energy in Hartree/bohr. Forces have the opposite sign.
 The dense CPU reference accepts a GPU energy parent. The experimental
-local implementation can move three-center integrals, their derivatives
-and repeated amplitude transpose products to one GPU. Validation so far
+local implementation can move three-center integrals, their derivatives,
+the forward iterative triples solve and repeated amplitude transpose
+products to one GPU. Validation so far
 covers small systems.
 
 ## Getting started
@@ -74,8 +75,9 @@ The following settings apply to high-spin references.
 | `integral_backend="local"` on the energy | Use host amplitudes and on-demand correlation RI blocks. The gradient inherits these settings. |
 | `integral_backend="local"` on the gradient of an existing dense energy | Rebuild RI blocks with full coefficient supports. The energy driver keeps its original implementation. |
 | `ri_backend="gpu"` with local RI | Generate, transform and differentiate the three-center blocks on the GPU. The metric and cache stay on the host. Defaults to the parent's RI device or CPU. |
+| `ri_pair_cut=0.` on a local energy | Positive values below one screen AO center pairs by Gaussian product attenuation. The default keeps every pair in the coefficient support. |
 | `ri_tile_ao=64` on the local gradient | Stream AO shell tiles of the integral derivative. A single shell can exceed the tile size. Zero restores explicit AO and auxiliary-center derivatives. |
-| `backend="cupy"` on the gradient | Apply the LMP2, CCSD and iterative triples amplitude Jacobian transposes on the GPU. SciPy GMRES, the converged primal equations, final source sweep and orbital response run on the host. |
+| `backend="cupy"` on the gradient | Run the forward iterative triples solve and LMP2, CCSD and triples Jacobian transposes on the GPU. The CCSD root check or refinement, triples source construction, SciPy GMRES, final source sweep and orbital response run on the host. |
 
 For example, with the converged UHF and settings above, the following
 uses the same spatial and coefficient selections for the energy and
@@ -99,6 +101,24 @@ hierarchical dipole tail replaces the all-pairs distant sum.
 `local_screening_options={}` enables spatial DOI and population screening
 and requires the hierarchical tail. The gradient checks the coefficient
 supports against the parent and uses the same tree and exclusions.
+
+For the optional AO pair screen let $a_i$ be the smallest Gaussian
+exponent on atom $i$. The retained pairs satisfy
+
+$$
+\exp[-R_{ij}^2/(1/a_i+1/a_j)]\geq \texttt{ri\_pair\_cut}.
+$$
+
+Distances use bohr. A spatial tree supplies candidate neighbors. A
+single symmetric selection covers all shells on the two atoms. CPU
+integrals use rectangular shell slices, and the GPU filters sorted
+shell pairs before evaluating the integrals. This applies to energy
+blocks, both coefficient derivatives and nuclear derivatives. Changing
+the atom lists between energy and replay raises an error. Each displaced
+energy in the probe independently constructs its lists and checks them.
+The attenuation omits normalization, contraction coefficients and
+angular polynomials. Treat it as an approximation and compare with
+zero cutoff for the system and basis of interest.
 
 The local reverse sweep stops at the LMO, PAO, reference and AO inputs.
 The RI pullback contracts each auxiliary atom's density with the
@@ -135,6 +155,18 @@ the two unchanged occupied orbitals. For each link the
 transposed overlap along each virtual axis. LMP2 subtracts the reversed
 virtual ordering when extracting independent amplitudes.
 
+For iterative triples, reversing the same directed links and transposing
+their overlap matrices gives the forward operator $J$. Its diagonal is
+$-D$. Starting from $W/D$, the replay performs simultaneous updates
+$t \leftarrow t - (W+Jt)/\mathrm{diag}(J)$ and checks both the maximum
+triplet RMS and the energy change. The RMS counts spin-forbidden zeros
+as in the sequential equations. The CuPy solver transfers only convergence
+scalars and the final vector back to the host. Exhausting the iteration
+limit restarts the sequential solver from the original guess. The host
+always checks the final projected residual independently. Inspect
+`diagnostics["triples"]["forward"]` or set `DLPNO_OPEN_TRIPLES_BATCH=0`
+to use the sequential implementation.
+
 The local CCSD replay uses the converged energy amplitudes as an
 [initial guess](../electrolites/dlpno/amplitude_initial.py). The alpha
 and beta spaces use separate overlap rotations. The beta metric includes
@@ -142,8 +174,26 @@ an identity block for the SOMOs. With $U=U_\alpha\oplus U_\beta$, the
 initial values are $U t_1$ and $U t_2 U^T$. The reference frame, pair
 list and classes must match. Inconsistent domains or subspaces keep
 their LMP2 guess. Weak pairs retain the replay's projected LMP2 values.
-The solver still evaluates the original residuals and convergence tests.
-Use `DLPNO_OPEN_CCSD_WARM_START=0` to start the replay from scratch.
+With complete transport the replay checks every singles and strong
+doubles residual block against the tightened RMS tolerance, the maximum
+independent residual against 1e-8 and the CC energy including weak pairs
+against the parent at the tightened energy tolerance. Only a passing
+root skips numerical iterations. The differentiable residual and
+adjoint are still built. The `ccsd` diagnostics include `root_check`,
+`reused_root` and `primal_iterations`. Incomplete or rejected transport
+uses the numerical solver. Set `DLPNO_OPEN_CCSD_SHARE=0` for numerical
+refinement of the transported guess or `DLPNO_OPEN_CCSD_WARM_START=0`
+to start from LMP2.
+
+The local implementation gathers RI columns by spatial orbital and
+projects the two spins separately. All spin pairs of one spatial
+pair share its virtual Fock intermediate and projected occupied
+ladder blocks. The two occupied permutations contribute equally
+because both $T_{LK}=-T_{KL}$ and $W_{LK}=-W_{KL}$. Spin conservation
+eliminates ladder terms with a different number of beta electrons.
+Consecutive triples reuse half-fitted tensors only for the same TNO
+space and occupied list, with the cache cleared between TNO passes.
+Set `DLPNO_OPEN_GROUP_SPIN=0` for the original spin loops.
 
 The [CCSD transpose plan](../electrolites/dlpno/open_ccsd_batch.py) follows
 the paths between the independent amplitudes and the converged residual
@@ -374,10 +424,10 @@ selections, and fails on changed selections or a maximum error above
 The [tests](../tests/test_dlpno_open_gradient.py) also isolate standalone
 singles, weak pairs, crude elimination and dipole screening.
 
-### Locality and device checks
+### Earlier locality and device checks
 
 The [probe](../benchmarks/dlpno_open_local.py) and
-[latest measurements](../benchmarks/data/dlpno_open_blocks_20261214.json)
+[initial measurements](../benchmarks/data/dlpno_open_blocks_20261214.json)
 cover two separate questions. All rows use iterative (T), one BLAS thread,
 the spatial screen, a hierarchical tail and 1e-5 coefficient cutoffs.
 
@@ -452,6 +502,93 @@ each gradient. Independent `--fd` runs also apply the requested
 `--ri-backend` to each energy. The probe's small explicit ROHF
 Newton refinement only helps converge the disconnected reference and
 is excluded from the gradient measurement.
+
+### Shared CCSD root, spatial spin blocks and forward triples
+
+The [forward measurements](../benchmarks/data/dlpno_open_forward_20261214.json)
+use one A100-SXM4-40GB, one BLAS thread and a common undisplaced CPU energy
+per system. A device warm-up preceded three rotations of the previous
+GPU, updated GPU and updated CPU gradients. The table gives medians
+in seconds including plan setup. The previous configuration keeps
+the tiled RI derivative, transported CCSD guess, batched CCSD transpose
+and CUDA Graph. It disables root sharing, spatial spin grouping and
+the batched forward triples solve. Both GPU modes use the same hardware
+and coefficient cutoffs of 1e-5, with AO pair screening off. The earlier
+`--compare` script passed the coefficient cutoff as a displacement of
+1e-5 bohr. The updated probe passes it by keyword.
+
+| System | Previous GPU | Updated GPU | Speedup | Updated CPU | GPU CCSD replay before → after | GPU triples stages before → after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| CH₂⁺, DF-UHF/QRO, 6-31G | 3.625 | 2.391 | 1.52× | 3.152 | 0.943 → 0.367 | 0.805 → 0.454 |
+| CH₂⁺ + H₂, 3 Å, ROHF, STO-3G | 6.401 | 3.952 | 1.62× | 7.016 | 2.268 → 1.057 | 1.292 → 0.664 |
+
+The timings cover a gradient after the energy. Each stage includes its
+host work. Both systems passed the CCSD root check, saving two numerical
+iterations. On the five-atom system the number of shared RI reads fell
+from 2,519 to 490 and the CCSD transpose used 5,728 matrix products per
+call, down from 8,064. The maximum gradient change across timed runs was
+2.36e-13 Hartree/bohr. The combined speedups include all three changes.
+
+Independent GPU energies and gradients gave errors of 1.20e-9, 3.00e-9
+and 1.31e-9 Hartree/bohr on one H $z$ component each for CH₂⁺ and for
+one and two H₂ spectators at 3 Å. Only the seven-atom case used the
+optional `ri_pair_cut=1e-4`. Each forward triples solve took five GPU
+updates. All nine components of CH₂⁺ agree with the archived `9fb8481`
+finite differences within 2.38e-9 Hartree/bohr.
+
+### AO product screening and locality limits
+
+These CPU runs at 3 Å compare default AO pair supports with a cutoff
+of 1e-4. Counts are scalar outputs of the ordered AO derivative tiles,
+including three directions. Gradient changes compare all components
+against the same calculation with `ri_pair_cut=0`.
+
+| Atoms | Default elements | Screened elements | Largest screened tile, bytes | Max gradient change, Hartree/bohr |
+| ---: | ---: | ---: | ---: | ---: |
+| 5 | 17,280 | 17,280 | 41,472 | 0 |
+| 7 | 37,224 | 28,332 | 25,344 | 1.89e-10 |
+| 9 | 67,392 | 41,400 | 25,344 | 1.72e-10 |
+| 11 | 109,800 | 56,484 | 25,344 | 1.85e-10 |
+
+At 11 atoms the largest tile fell from 172,800 to 25,344 bytes.
+Screening alone gave no consistent end-to-end speedup in these small
+systems. The CPU seven-atom screened derivative agreed with a newly
+displaced terminal H $z$ component to 2.66e-9 Hartree/bohr.
+
+As a second check, neutral ROHF/STO-3G doublet hydrogen chains with
+alternating 1.30 and 0.80 Å spacings along $x$ and small transverse
+offsets retained 10, 35 and 83 spin triples for H₅, H₇ and H₉.
+H₉ used 75 triplet RI builds for 249 requests across the three passes.
+With the 1e-4 screen, terminal $x$ derivatives for H₅ and H₇ agreed with
+fresh central differences to 1.79e-9 and 1.75e-9 Hartree/bohr,
+respectively. H₉ shows why a cutoff should
+be checked against unscreened forces even if finite differences agree.
+
+| H₉ pair cutoff | Derivative elements | Max gradient change, Hartree/bohr |
+| ---: | ---: | ---: |
+| 0 | 27,216 | 0 |
+| 1e-6 | 25,200 | 8.57e-11 |
+| 1e-4 | 23,184 | 7.96e-9 |
+
+At fixed basis, positive cutoff and bounded spatial density, the AO
+neighbor count is bounded. The calculation still visits each auxiliary
+atom's local AO union and restores the raw value block there. For H₉
+each union contains all nine atoms, and all 25 ordered spatial pairs
+survive. Bounding AO neighbors alone cannot establish linear scaling
+of the RI or correlation stages. Global reference and orbital response
+remain separate costs.
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m benchmarks.dlpno_open_local --dimers 0 1 --spacing 3 --compare 3 --forward
+python -m benchmarks.dlpno_open_local --dimers 1 2 3 4 --spacing 3 --ri-pair-cut 1e-4
+python -m benchmarks.dlpno_open_local --dimers 2 --spacing 3 --ri-pair-cut 1e-4 --fd
+DLPNO_ADJOINT_CUDA_GRAPH=1 python -m benchmarks.dlpno_open_local --dimers 2 --spacing 3 --ri-pair-cut 1e-4 --backend cupy --ri-backend gpu --fd
+python -m benchmarks.dlpno_open_local --chain 5 7 9 --ri-pair-cut 1e-4
+python -m benchmarks.dlpno_open_local --chain 5 7 --ri-pair-cut 1e-4 --fd
+python -m benchmarks.dlpno_open_local --chain 7 9
+python -m benchmarks.dlpno_open_local --chain 9 --ri-pair-cut 1e-6
+```
 
 ## Scope and failure modes
 

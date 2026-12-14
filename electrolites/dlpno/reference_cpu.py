@@ -3,6 +3,7 @@
 The GPU production driver is unchanged.  This small independent setup is
 useful for response verification on machines without a CUDA device.
 """
+import os
 from types import FunctionType, SimpleNamespace
 
 import numpy as np
@@ -246,12 +247,12 @@ class CPUUDLPNO(RefUDLPNO2):
     setup = rebind(RefUDLPNO2.setup, su=_open_setup)
 
     def __init__(self, *args, integral_backend='dense', ri_backend='cpu',
-                 lmo_cut=0., pao_cut=0., cache_bytes=64 << 20,
+                 lmo_cut=0., pao_cut=0., cache_bytes=64 << 20, ri_pair_cut=0.,
                  dipole_tail_options=None, local_screening_options=None, **kwargs):
         super().__init__(*args, **kwargs)
         if integral_backend not in ('dense', 'local') or ri_backend not in ('cpu', 'gpu'):
             raise ValueError('Expected dense/local integrals and cpu/gpu RI evaluation')
-        if integral_backend == 'dense' and (ri_backend != 'cpu' or lmo_cut or pao_cut):
+        if integral_backend == 'dense' and (ri_backend != 'cpu' or lmo_cut or pao_cut or ri_pair_cut):
             raise ValueError('RI screening or GPU blocks require integral_backend="local"')
         if not all(np.isfinite(c) and c >= 0 for c in (lmo_cut, pao_cut)):
             raise ValueError('Coefficient cutoffs must be finite and nonnegative')
@@ -259,7 +260,9 @@ class CPUUDLPNO(RefUDLPNO2):
             raise ValueError('cache_bytes must be nonnegative')
         self.integral_backend, self.ri_backend = integral_backend, ri_backend
         self.sparse_pairs = integral_backend == 'local'
-        self.local_ri_options = dict(lmo_cut=lmo_cut, pao_cut=pao_cut, cache_bytes=cache_bytes)
+        self._group_spin_blocks = self.sparse_pairs and os.environ.get('DLPNO_OPEN_GROUP_SPIN', '1') == '1'
+        self.local_ri_options = dict(lmo_cut=lmo_cut, pao_cut=pao_cut, cache_bytes=cache_bytes,
+                                     ri_pair_cut=ri_pair_cut)
         if local_screening_options is not None and dipole_tail_options is None:
             raise ValueError('Local DOI screening requires dipole_tail_options')
         if dipole_tail_options is not None and not self.sparse_pairs:

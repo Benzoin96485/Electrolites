@@ -58,7 +58,7 @@ class CCSDPlan:
     def __init__(self, state, x, residual, singles, doubles):
         self.topology = {k: getattr(state, k) for k in (
             'pl', 'so', 'so_index', 'spin_neighbors', 'lmos', 'pairs_for_lmo',
-            'Xa', 'Xb', 'sop')}
+            'Xa', 'Xb', 'sop', '_group_spin_blocks')}
         self.blocks = state.cc
         self.overlaps, self.ring = state._S, state._np
         self.weak = {k: v for k, v in state.T2.items()

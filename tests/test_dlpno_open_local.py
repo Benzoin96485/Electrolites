@@ -90,7 +90,11 @@ def test_local_exact_limit_and_no_global_correlation_ri(monkeypatch):
     g = method.kernel()
     assert set(calls) == {'int3c2e_ip1'}
     assert method.diagnostics['ccsd']['initial_guess']['doubles'] > 0
-    assert method.diagnostics['ccsd']['primal_iterations'] < d.ccsd_iterations
+    assert method.diagnostics['ccsd']['reused_root']
+    assert method.diagnostics['ccsd']['primal_iterations'] == 0
+    assert method.diagnostics['ccsd']['root_check']['rms'] < TIGHT['R_CONVERGENCE']
+    assert method.diagnostics['triplet_ri']['hits'] > 0
+    assert not method.diagnostics['triples']['forward']['fallback']
     np.testing.assert_allclose(g, _baseline(), atol=2e-9, rtol=0.)
     assert method.profile['integral_backend'] == 'local'
     assert method.profile['ri']['integral_blocks']['ri_backtransform_atoms'] == 3
@@ -119,9 +123,73 @@ def test_replay_requires_parent_coefficient_supports():
         d.nuc_grad_method(ri_tile_ao=-1).kernel()
     with pytest.raises(ValueError, match='local RI replay'):
         d.nuc_grad_method(integral_backend='dense').kernel()
+    d.local_ri_options.update(ri_pair_cut=1e-4)
+    with pytest.raises(ValueError, match='AO pair supports differ'):
+        d.nuc_grad_method().kernel()
+    d.local_ri_options.update(ri_pair_cut=0.)
     d.local_ri_options.update(lmo_cut=0., pao_cut=0.)
     with pytest.raises(ValueError, match='supports differ'):
         d.nuc_grad_method().kernel()
+
+
+def test_bad_cc_root_is_refined(monkeypatch):
+    d = driver()
+    d.kernel()
+    # Simulate a stale parent root whose dimensions and gauges still match.
+    d.T1[0][0] += 1.e-5
+    before = d.T1[0].copy()
+    monkeypatch.setenv('DLPNO_OPEN_CCSD_SHARE', '1')
+    method = d.nuc_grad_method()
+    np.testing.assert_allclose(method.kernel(), _baseline(), rtol=0., atol=2e-9)
+    report = method.diagnostics['ccsd']
+    assert report['root_check']['rms'] > TIGHT['R_CONVERGENCE']
+    assert not report['reused_root'] and report['primal_iterations'] > 0
+    assert report['primal_residual'] < 1e-8
+    np.testing.assert_array_equal(before, d.T1[0])
+
+
+def test_forward_and_transpose_with_rectangular_overlaps():
+    from types import SimpleNamespace
+    from electrolites.dlpno.open_transpose import OverlapTranspose
+    rng = np.random.default_rng(742)
+    masks = {0: rng.random((2,)*3) < .6, 1: rng.random((3,)*3) < .6}
+    overlap = rng.normal(size=(2, 3))
+    # Exercise one-way coupling. Even a sign or orientation mistake on
+    # a rectangular link must be visible independently of a root solve.
+    state = SimpleNamespace(tp=[0, 1], _sot_trip={0: 0, 1: 1},
+                            _triples_links=lambda k, _: [(1, -.3)] if k == 0 else [],
+                            S=lambda p, q: overlap)
+    diagonal = rng.random(sum(m.sum() for m in masks.values()))
+    plan = OverlapTranspose(state, masks, diagonal, order=3)
+    x, y = rng.normal(size=(2, len(diagonal)))
+    t = np.zeros(masks[1].shape)
+    k = masks[0].sum()
+    t[masks[1]] = x[k:]
+    expected = diagonal*x
+    expected[:k] += .3*np.einsum('aA,bB,cC,ABC->abc', overlap, overlap, overlap, t)[masks[0]]
+    np.testing.assert_allclose(plan.build(np, forward=True)(x), expected, atol=1e-13)
+    np.testing.assert_allclose(x @ plan.build(np)(y), expected @ y, atol=1e-13)
+
+
+def test_ao_product_screen_matches_explicit_mask():
+    from pyscf import gto
+    from electrolites.dlpno.local_integrals import LocalRIBlocks, ao_pair_neighbors
+    mol = gto.M(atom='O 0 0 0; H 0 0 1; H 0 0 6', basis='sto-3g', verbose=0)
+    aux = df.addons.make_auxmol(mol, df.make_auxbasis(mol, mp2fit=True))
+    block = object.__new__(LocalRIBlocks)
+    block.counts = {'integral_calls': 0}
+    assert ao_pair_neighbors(mol, 0.) is None
+    with pytest.raises(ValueError, match='ri_pair_cut'):
+        ao_pair_neighbors(mol, 1.)
+    block.ao_neighbors = ao_pair_neighbors(mol, 1e-3)
+    pairs = block._pair_mask(np.arange(mol.natm))
+    assert np.array_equal(pairs, pairs.T) and not pairs[0, 2]
+    owner = np.repeat(mol._bas[:, gto.ATOM_OF], np.diff(mol.ao_loc_nr()))
+    mask = pairs[owner[:, None], owner]
+    for intor, comp in [('int3c2e', 1), ('int3c2e_ip1', 3), ('int3c2e_ip2', 3)]:
+        expected = df.incore.aux_e2(mol, aux, intor=intor, comp=comp)*mask[..., None]
+        actual = block._evaluate_raw(mol, aux, intor, comp, pairs)
+        np.testing.assert_allclose(actual, expected, rtol=0., atol=2e-12)
 
 
 def _spin_linearization():
@@ -163,6 +231,8 @@ def test_triplet_replay_and_real_ccsd_batch(monkeypatch):
     d.kernel()
     initial = [t.copy() for t in d.T1]
     monkeypatch.setenv('DLPNO_OPEN_CCSD_WARM_START', '0')
+    monkeypatch.setenv('DLPNO_OPEN_GROUP_SPIN', '0')
+    monkeypatch.setenv('DLPNO_OPEN_TRIPLES_BATCH', '0')
     cold = d.nuc_grad_method(ri_tile_ao=0)
     reference = cold.kernel()
     original = open_adjoint.implicit
@@ -179,6 +249,8 @@ def test_triplet_replay_and_real_ccsd_batch(monkeypatch):
         return original(name, x, residual, *args, **kwargs)
 
     monkeypatch.setenv('DLPNO_OPEN_CCSD_WARM_START', '1')
+    monkeypatch.setenv('DLPNO_OPEN_GROUP_SPIN', '1')
+    monkeypatch.setenv('DLPNO_OPEN_TRIPLES_BATCH', '1')
     monkeypatch.setattr(open_adjoint, 'implicit', check)
     warm = d.nuc_grad_method(ri_tile_ao=3)
     np.testing.assert_allclose(warm.kernel(), reference, atol=2e-9, rtol=0.)
@@ -213,7 +285,8 @@ def test_gpu_batched_pullback_changes_seeds(cuda_graph):
     assert action.statistics['graph']['released']
 
 
-def test_gpu_shell_tiles_match_explicit_center_derivatives(cuda_graph):
+@pytest.mark.parametrize('screen', [False, True])
+def test_gpu_shell_tiles_match_explicit_center_derivatives(cuda_graph, screen):
     from types import SimpleNamespace
     from pyscf import gto
     import cupy as cp
@@ -227,6 +300,12 @@ def test_gpu_shell_tiles_match_explicit_center_derivatives(cuda_graph):
     block.counts = dict(integral_calls=0, largest_integral_bytes=0,
                         gpu_integral_calls=0, gpu_largest_integral_bytes=0)
     block.derivative_tile_ao = 4
+    if screen:
+        # Deliberately omit non-negligible pairs to detect masking errors,
+        # including permutations of sorted Cartesian shells.
+        block.ao_neighbors = ((0, 2), (1,), (0, 2))
+    pairs = block._pair_mask(np.arange(mol.natm))
+    owner = np.repeat(mol._bas[:, gto.ATOM_OF], np.diff(mol.ao_loc_nr()))
     for atom in (0, 1):
         q = compact_molecule(aux, [atom])
         a = rng.normal(size=(mol.nao, 4))
@@ -234,6 +313,15 @@ def test_gpu_shell_tiles_match_explicit_center_derivatives(cuda_graph):
         gamma = .5*np.einsum('mi,Qni->mnQ', a, b)
         ip1 = df.incore.aux_e2(mol, q, 'int3c2e_ip1', comp=3)
         ip2 = df.incore.aux_e2(mol, q, 'int3c2e_ip2', comp=3)
+        if screen:
+            mask = pairs[owner[:, None], owner, None]
+            ip1 *= mask
+            ip2 *= mask
+            value = df.incore.aux_e2(mol, q)*mask
+            for name, comp, target in [('int3c2e', 1, value), ('int3c2e_ip1', 3, ip1),
+                                       ('int3c2e_ip2', 3, ip2)]:
+                actual = block._evaluate_raw(mol, q, name, comp, pairs)
+                np.testing.assert_allclose(actual, target, rtol=0., atol=2e-11)
         centers = -np.einsum('mnQ,xmnQ->mx', gamma+gamma.swapaxes(0, 1), ip1)
         ref = np.array([centers[i:j].sum(0) for _, _, i, j in mol.aoslice_by_atom()])
         ref[atom] -= np.einsum('mnQ,xmnQ->x', gamma, ip2)
@@ -254,6 +342,10 @@ def test_local_gpu_transposes_and_integrals(cuda_graph):
     ri = method.profile['ri']['integral_blocks']
     assert ri['gpu_integral_calls'] > 0
     assert ri['gpu_backtransform_atoms'] == 3
+    assert method.diagnostics['ccsd']['reused_root']
+    forward = method.diagnostics['triples']['forward']
+    assert forward['backend'] == 'cupy' and not forward['fallback']
+    assert forward['calls'] > 1 and forward['links'] == method.diagnostics['triples']['operator']['links']
     assert d.solver.local_integrals.statistics()['integral_blocks']['gpu_integral_calls'] > 0
     for name in ('lmp2', 'ccsd', 'triples'):
         info = method.diagnostics[name]

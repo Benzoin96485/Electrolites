@@ -69,13 +69,28 @@ def reference(dimers, spacing, dz=0.):
     return mf
 
 
-def driver(dimers=0, spacing=9., dz=0., cut=1e-5, ri_backend='cpu'):
-    mf = reference(dimers, spacing, dz)
-    return CPUUDLPNO(mf, reference='rohf' if dimers else 'qro', triples='t1',
+def _hydrogen_chain(count, dx):
+    """Alternating 1.30/0.80 Å links. Displace the last H along the chain."""
+    xyz = [[2.1*(i//2)+1.30*(i%2), .05*np.sin(i), .11*np.cos(i)] for i in range(count)]
+    mol = gto.M(atom=[('H', r) for r in xyz], spin=1, basis='sto-3g', verbose=0)
+    if dx:
+        coords = mol.atom_coords()
+        coords[-1, 0] += dx
+        mol.set_geom_(coords, unit='Bohr')
+    mf = scf.ROHF(mol).run(conv_tol=1e-13, conv_tol_grad=1e-10, max_cycle=160)
+    if not mf.converged:
+        raise RuntimeError('Chain SCF did not converge')
+    return mf
+
+
+def driver(dimers=0, spacing=9., dz=0., cut=1e-5, ri_backend='cpu', ri_pair_cut=0., *, chain=None):
+    mf = _hydrogen_chain(chain, dz) if chain else reference(dimers, spacing, dz)
+    rohf = bool(dimers or chain)
+    return CPUUDLPNO(mf, reference='rohf' if rohf else 'qro', triples='t1',
                       integral_backend='local', ri_backend=ri_backend,
-                      local_screening_options={}, lmo_cut=cut, pao_cut=cut,
+                      local_screening_options={}, lmo_cut=cut, pao_cut=cut, ri_pair_cut=ri_pair_cut,
                       dipole_tail_options=dict(order=6, theta=.25, leaf_width=4.),
-                      verbose=0, **TIGHT, **({} if dimers else CUTS))
+                      verbose=0, **TIGHT, **({} if rohf else CUTS))
 
 
 def signature(d):
@@ -84,12 +99,13 @@ def signature(d):
     return (rows(d.pl.pairs), tuple(d.strong), rows(d.pao), rows(d.ribfs),
             tuple(x.shape[1] for x in d.Xpno), rows(d.trip), tuple(d.tno_scale),
             rows(d.local_integrals.maps.atoms['lmo']), rows(d.local_integrals.maps.atoms['pao']),
-            d._dipole_tail_tree.signature)
+            d.local_integrals.ao_neighbors, d._dipole_tail_tree.signature)
 
 
-def probe(dimers, spacing, cut, backend, ri_backend, fd=False, ri_tile_ao=64):
+def probe(dimers, spacing, cut, backend, ri_backend, fd=False, ri_tile_ao=64, ri_pair_cut=0.,
+          *, chain=None):
     def solve(dz):
-        d = driver(dimers, spacing, dz, cut, ri_backend)
+        d = driver(dimers, spacing, dz, cut, ri_backend, ri_pair_cut, chain=chain)
         d.kernel()
         return d
 
@@ -108,38 +124,55 @@ def probe(dimers, spacing, cut, backend, ri_backend, fd=False, ri_tile_ao=64):
                   envelopes=ri['ao_envelopes'],
                   largest_integral_bytes=ri['integral_blocks']['largest_integral_bytes'],
                   ri_tile_ao=ri_tile_ao,
+                  ri_pair_cut=ri_pair_cut,
+                  integral_elements=ri['integral_blocks']['integral_elements'],
+                  screened_elements=ri['integral_blocks'].get('screened_integral_elements', 0),
                   derivative_elements=ri['integral_blocks'].get('derivative_elements', 0),
                   largest_derivative_bytes=ri['integral_blocks'].get('largest_derivative_bytes', 0),
                   ri_elements=sum(v['elements'] for v in ri['blocks'].values()),
                   diagnostics=method.diagnostics, timings=method.profile['timings'])
+    if chain:
+        result.update(hydrogen_chain=chain, dimers=None, spacing_angstrom=None)
     if fd:
         h = 1e-4
         plus, minus = solve(h), solve(-h)
         if not signature(plus) == signature(d) == signature(minus):
             raise RuntimeError('Discrete selections changed at a displacement')
         value = (plus.e['tot']-minus.e['tot'])/(2*h)
-        atom = d.mol.natm-1 if dimers else 1
-        result.update(fd_atom=atom, fd_axis=2, step_bohr=h, finite_difference=value,
-                      fd_error=g[atom, 2]-value)
+        atom = d.mol.natm-1 if dimers or chain else 1
+        axis = 0 if chain else 2
+        result.update(fd_atom=atom, fd_axis=axis, step_bohr=h, finite_difference=value,
+                      fd_error=g[atom, axis]-value)
     return result
 
 
-def compare(dimers, spacing, cut, repeat):
+def compare(dimers, spacing, cut, repeat, *, forward=False):
     """Same CPU energy, alternating CPU/GPU gradients, including plan setup."""
     import cupy as cp
-    d = driver(dimers, spacing, cut)
+    d = driver(dimers, spacing, cut=cut)
     d.kernel()
     rows = []
     ref = None
-    # One legacy measurement per device, followed by alternating runs.
-    order = ['legacy_cpu', 'legacy_gpu']
-    for i in range(repeat):
-        order.extend(('gpu', 'cpu') if i % 2 == 0 else ('cpu', 'gpu'))
+    if forward:
+        # Compare the previous tiled, warm-started, batched code to the
+        # current defaults. Include setup in every run after warming CUDA.
+        modes = ('previous_gpu', 'gpu', 'cpu')
+        order = ['warm_gpu']
+        for i in range(repeat):
+            order.extend(modes[i % 3:] + modes[:i % 3])
+    else:
+        modes = ('cpu', 'gpu')
+        order = ['legacy_cpu', 'legacy_gpu']
+        for i in range(repeat):
+            order.extend(('gpu', 'cpu') if i % 2 == 0 else ('cpu', 'gpu'))
     for mode in order:
         device = mode.endswith('gpu')
         legacy = mode.startswith('legacy')
         op = '0' if legacy else '1'
+        newer = '0' if legacy or mode.startswith('previous') else '1'
         with patch.dict(os.environ, DLPNO_OPEN_CCSD_BATCH=op, DLPNO_OPEN_CCSD_WARM_START=op,
+                        DLPNO_OPEN_CCSD_SHARE=newer, DLPNO_OPEN_GROUP_SPIN=newer,
+                        DLPNO_OPEN_TRIPLES_BATCH=newer,
                         DLPNO_ADJOINT_CUDA_GRAPH='1'):
             cp.cuda.get_current_stream().synchronize()
             start = time.perf_counter()
@@ -155,7 +188,15 @@ def compare(dimers, spacing, cut, repeat):
         if error > 2e-9:
             raise RuntimeError(f'{mode} gradient error {error:.3e} Eh/bohr')
         info = method.diagnostics['ccsd']
+        integral = method.profile['ri']['integral_blocks']
         rows.append(dict(mode=mode, seconds=seconds, error=error,
+                         shared_reads=sum(integral.get('shared_'+name+'_reads', 0)
+                                          for name in ('qia', 'qij', 'qab')),
+                         root_check=info['root_check'], reused_root=info['reused_root'],
+                         triplet_ri=method.diagnostics.get('triplet_ri'),
+                         triples_forward=method.diagnostics['triples'].get('forward'),
+                         triples_seconds=sum(method.profile['timings'][name]
+                                             for name in ('t0_prescreen', 'triples')),
                          primal_iterations=info['primal_iterations'],
                          ccsd_seconds=method.profile['timings']['lccsd'],
                          setup_seconds=info['operator_setup_seconds'],
@@ -166,32 +207,42 @@ def compare(dimers, spacing, cut, repeat):
                 gpu=cp.cuda.runtime.getDeviceProperties(cp.cuda.Device().id)['name'].decode(),
                 reference_gradient=ref, rows=rows,
                 median_seconds={m: np.median([r['seconds'] for r in rows if r['mode'] == m])
-                                for m in ('cpu', 'gpu')})
+                                for m in modes})
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--dimers', type=int, nargs='+', default=[0], choices=range(5))
+    systems = parser.add_mutually_exclusive_group()
+    systems.add_argument('--dimers', type=int, nargs='+', default=[0], choices=range(5))
+    systems.add_argument('--chain', type=int, nargs='+', choices=[5, 7, 9],
+                         help='ROHF H chains with fixed alternating x spacings, FD along x')
     parser.add_argument('--spacing', type=float, default=9.)
     parser.add_argument('--cut', type=float, default=1e-5)
+    parser.add_argument('--ri-pair-cut', type=float, default=0.)
     parser.add_argument('--backend', choices=['numpy', 'cupy'], default='numpy')
     parser.add_argument('--ri-backend', choices=['cpu', 'gpu'], default='cpu')
     parser.add_argument('--ri-tile-ao', type=int, default=64, help='0 uses both explicit derivatives')
     parser.add_argument('--compare', type=int, metavar='REPEATS',
                         help='Run matched CPU and GPU gradients on a shared parent')
+    parser.add_argument('--forward', action='store_true',
+                        help='With --compare, time the forward changes against the previous GPU code')
     parser.add_argument('--fd', action='store_true')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
+    if args.forward and args.compare is None:
+        parser.error('--forward requires --compare')
     if args.compare is not None and (args.compare < 1 or args.fd or args.backend != 'numpy'
-                                     or args.ri_backend != 'cpu' or args.ri_tile_ao != 64):
+                                     or args.ri_backend != 'cpu' or args.ri_tile_ao != 64
+                                     or args.ri_pair_cut or args.chain):
         parser.error('--compare needs positive repeats and chooses its own backends and tile sizes')
     results = []
-    for n in args.dimers:
+    for n in args.chain or args.dimers:
         if args.compare:
-            data = compare(n, args.spacing, args.cut, args.compare)
+            data = compare(n, args.spacing, args.cut, args.compare, forward=args.forward)
         else:
-            data = probe(n, args.spacing, args.cut, args.backend, args.ri_backend, args.fd,
-                         args.ri_tile_ao)
+            data = probe(0 if args.chain else n, args.spacing, args.cut,
+                         args.backend, args.ri_backend, args.fd, args.ri_tile_ao,
+                         args.ri_pair_cut, chain=n if args.chain else None)
         print(json.dumps(data, default=native), flush=True)
         results.append(data)
         if args.output:

@@ -39,6 +39,33 @@ def compact_molecule(mol, atoms):
                  spin=nuclear_charge % 2, charge=0, verbose=0)
 
 
+def ao_pair_neighbors(mol, cutoff):
+    """Symmetric atom lists for an optional Gaussian product screen.
+
+    Retain a center pair if its most diffuse primitives have product
+    attenuation >= cutoff. This estimate omits contraction coefficients
+    and normalization. Keep all angular components.
+    """
+    if not np.isfinite(cutoff) or not 0 <= cutoff < 1:
+        raise ValueError('ri_pair_cut must be finite and in [0, 1)')
+    if not cutoff:
+        return None
+    from scipy.spatial import cKDTree
+    inv = np.zeros(mol.natm)
+    for sh in range(mol.nbas):
+        i = mol.bas_atom(sh)
+        inv[i] = max(inv[i], 1./min(mol.bas_exp(sh)))
+    xyz = mol.atom_coords()
+    scale = -np.log(cutoff)
+    tree = cKDTree(xyz)
+    neighbors = []
+    for i, row in enumerate(tree.query_ball_point(xyz, np.sqrt(scale*(inv+inv.max())))):
+        js = np.asarray(row, dtype=int)
+        dist2 = np.sum((xyz[js]-xyz[i])**2, axis=1)
+        neighbors.append(tuple(sorted(map(int, js[dist2 <= scale*(inv[i]+inv[js])]))))
+    return tuple(neighbors)
+
+
 class CoefficientMaps:
     """Atom-complete supports of individual LMO and PAO columns."""
 
@@ -152,6 +179,26 @@ def shell_tiles(loc, limit, omit=None):
         yield start, len(loc)-1
 
 
+def shell_rectangles(mol, limit, pairs, omit=None):
+    """Group adjacent shells with the same allowed ket centers."""
+    loc = mol.ao_loc_nr()
+    owner = mol._bas[:, gto.ATOM_OF]
+    for start, stop in shell_tiles(loc, limit, omit):
+        i = start
+        while i < stop:
+            j = stop
+            excluded = None
+            if pairs is not None:
+                allowed = pairs[owner[i]]
+                j = i+1
+                while j < stop and np.array_equal(allowed, pairs[owner[j]]):
+                    j += 1
+                excluded = ~allowed[owner]
+            for k, l in shell_tiles(loc, limit, excluded):
+                yield i, j, k, l
+            i = j
+
+
 def symmetric_density(coeff, h, left, right):
     """Return the (Q, left, right) block of Gamma + Gamma.T."""
     result = 0.
@@ -166,15 +213,19 @@ def symmetric_density(coeff, h, left, right):
 class LocalRIBlocks(ReferenceBlocks):
     """On-demand transformed integrals without global qia/qij/qab arrays."""
 
+    ao_neighbors = None
+
     def __init__(self, base, lmo_cut=None, pao_cut=None, cache_bytes=64 << 20,
                  reuse_envelopes=True, reuse_transforms=True, orbital_tile_size=128,
-                 derivative_tile_ao=0):
+                 derivative_tile_ao=0, ri_pair_cut=0.):
         self.base = base
         self.orb = getattr(base, '_orbital_reference', base.orb)
         self.leaves, self.selections = {}, {}
         lmo_cut = base.opt['T_CUT_CLMO'] if lmo_cut is None else lmo_cut
         pao_cut = base.opt['T_CUT_CPAO'] if pao_cut is None else pao_cut
         self.maps = CoefficientMaps(base, lmo_cut, pao_cut)
+        self.ri_pair_cut = float(ri_pair_cut)
+        self.ao_neighbors = ao_pair_neighbors(base.mol, self.ri_pair_cut)
         self.pao_pair_mask = getattr(base, 'pao_pair_mask', base.doi_uv > base.opt['T_CUT_DO_UV'])
         naux, n, nbf = base.auxmol.nao, base.n, self.orb.nbf
         self.shapes = dict(qia=(naux, n, nbf), qij=(naux, n, n), qab=(naux, nbf, nbf),
@@ -245,6 +296,8 @@ class LocalRIBlocks(ReferenceBlocks):
     def validate_energy_support(self):
         """A close replay energy cannot certify identical derivative masks."""
         parent = getattr(self.base, 'local_integrals', None)
+        if self.ao_neighbors != getattr(parent, 'ao_neighbors', None):
+            raise ValueError('AO pair supports differ from the parent energy')
         for kind, supports in self.maps.atoms.items():
             expected = (parent.maps.atoms[kind] if parent is not None else
                         [np.arange(self.base.mol.natm)]*len(supports))
@@ -283,8 +336,26 @@ class LocalRIBlocks(ReferenceBlocks):
             self.counts['cache_peak_bytes'] = max(self.counts['cache_peak_bytes'], self.used)
         return value
 
-    def _evaluate_raw(self, mol, aux, intor, comp):
-        return df.incore.aux_e2(mol, aux, intor=intor, aosym='s1', comp=comp)
+    def _pair_mask(self, atoms):
+        if self.ao_neighbors is None:
+            return None
+        selected = np.array([np.isin(atoms, self.ao_neighbors[a]) for a in atoms])
+        return None if selected.all() else selected
+
+    def _evaluate_raw(self, mol, aux, intor, comp, pairs=None):
+        if pairs is None:
+            return df.incore.aux_e2(mol, aux, intor=intor, aosym='s1', comp=comp)
+        loc = mol.ao_loc_nr()
+        shape = (mol.nao, mol.nao, aux.nao)
+        result = np.zeros(shape if comp == 1 else (comp,)+shape)
+        calls = 0
+        for i, j, k, l in shell_rectangles(mol, mol.nao, pairs):
+            result[..., loc[i]:loc[j], loc[k]:loc[l], :] = df.incore.aux_e2(
+                mol, aux, intor=intor, aosym='s1', comp=comp,
+                shls_slice=(i, j, k, l, 0, aux.nbas))
+            calls += 1
+        self.counts['integral_calls'] += calls-1
+        return result
 
     def _transform_raw(self, raw, left, right):
         return np.einsum('mnQ,mi,nj->Qij', raw, left, right, optimize=True)
@@ -317,12 +388,19 @@ class LocalRIBlocks(ReferenceBlocks):
         else:
             mol = compact_molecule(self.base.mol, envelope)
             aux = compact_molecule(self.base.auxmol, aux_atoms)
-            value = self._evaluate_raw(mol, aux, intor, comp)
+            pairs = self._pair_mask(envelope)
+            value = self._evaluate_raw(mol, aux, intor, comp, pairs)
             self.counts['integral_calls'] += 1
             # Count evaluated scalars including both derivative centers,
             # all three directions and any cache regenerations.
             field = 'derivative_elements' if intor.startswith('int3c2e_ip') else 'integral_elements'
-            self.counts[field] = self.counts.get(field, 0) + value.size
+            skipped = 0
+            if pairs is not None:
+                sizes = np.array([len(self.base.atom_bfs[a]) for a in envelope])
+                skipped = int(sizes @ (~pairs) @ sizes) * aux.nao * comp
+                counter = 'screened_'+field
+                self.counts[counter] = self.counts.get(counter, 0) + skipped
+            self.counts[field] = self.counts.get(field, 0) + value.size-skipped
             if field == 'derivative_elements':
                 self.counts['largest_derivative_bytes'] = max(
                     self.counts.get('largest_derivative_bytes', 0), value.nbytes)
@@ -435,6 +513,7 @@ class LocalRIBlocks(ReferenceBlocks):
             sizes = [sum(len(self.base.atom_bfs[int(a)]) for a in domain) for domain in domains]
             support[kind] = dict(columns=len(sizes), total_ao=sum(sizes), largest_ao=max(sizes, default=0))
         stats.update(producer='local_ao', coefficient_cutoffs=self.maps.cutoffs,
+                      ri_pair_cut=self.ri_pair_cut,
                       pao_pair_screen=getattr(self.base, 'pao_screen', 'component'),
                       primitive_integral_global_storage_bytes=0, integral_blocks=self.counts,
                       coefficient_support=support,
@@ -730,20 +809,20 @@ class LocalRIBlocks(ReferenceBlocks):
         owner = ao_atoms[mol._bas[:, gto.ATOM_OF]]
         rows = np.repeat(owner, np.diff(loc))
         limit = self.derivative_tile_ao
-        for i, j in shell_tiles(loc, limit, owner == atom):
+        pairs = self._pair_mask(ao_atoms)
+        for i, j, k, l in shell_rectangles(mol, limit, pairs, owner == atom):
             left = slice(loc[i], loc[j])
-            for k, l in shell_tiles(loc, limit):
-                right = slice(loc[k], loc[l])
-                density = symmetric_density(coefficients, h, left, right)
-                if not np.any(density):
-                    continue
-                block = df.incore.aux_e2(mol, aux, intor='int3c2e_ip1', comp=3,
-                                         shls_slice=(i, j, k, l, 0, aux.nbas))
-                self._count_tile(block, density, h)
-                values = -np.einsum('Qmn,xmnQ->mx', density, block)
-                np.add.at(force, rows[left], values)
-                force[atom] -= values.sum(axis=0)
-                del block
+            right = slice(loc[k], loc[l])
+            density = symmetric_density(coefficients, h, left, right)
+            if not np.any(density):
+                continue
+            block = df.incore.aux_e2(mol, aux, intor='int3c2e_ip1', comp=3,
+                                     shls_slice=(i, j, k, l, 0, aux.nbas))
+            self._count_tile(block, density, h)
+            values = -np.einsum('Qmn,xmnQ->mx', density, block)
+            np.add.at(force, rows[left], values)
+            force[atom] -= values.sum(axis=0)
+            del block
 
 
 def dipole_objective(base, orb, r, weights):

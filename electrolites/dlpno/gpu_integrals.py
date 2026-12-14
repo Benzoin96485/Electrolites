@@ -17,8 +17,33 @@ from gpu4pyscf.df.int3c2e_bdiv import (
 from .local_integrals import LocalRIBlocks, compact_molecule, shell_tiles, symmetric_density
 
 
+def _screen_pairs(opt, pairs):
+    """Apply the energy's symmetric mask after shell sorting, before Rys."""
+    if pairs is None:
+        return
+    owner = cp.asarray(opt.mol._bas[:, gto.ATOM_OF])
+    allowed = cp.asarray(pairs)
+    for key, codes in opt.bas_ij_cache.items():
+        i, j = divmod(codes, opt.mol.nbas)
+        opt.bas_ij_cache[key] = codes[allowed[owner[i], owner[j]]]
+
+
+def _screened_values(mol, aux, pairs):
+    opt = Int3c2eOpt(mol, aux).build()
+    _screen_pairs(opt, pairs)
+    evaluate, sorting = opt.int3c2e_evaluator(reorder_aux=True, cart=mol.cart)[:2]
+    coeff = cp.empty_like(opt.aux_coeff)
+    coeff[sorting] = opt.aux_coeff
+    address = opt.pair_and_diag_indices(cart=mol.cart)[0]
+    rows, cols = divmod(address, mol.nao)
+    block = evaluate() @ coeff
+    values = cp.zeros((mol.nao, mol.nao, aux.nao))
+    values[rows, cols] = values[cols, rows] = block
+    return values
+
+
 class GPULocalRIBlocks(LocalRIBlocks):
-    def _evaluate_raw(self, mol, aux, intor, comp):
+    def _evaluate_raw(self, mol, aux, intor, comp, pairs=None):
         kinds = {'int3c2e': ('', 1), 'int3c2e_ip1': ('ip1', 3),
                  'int3c2e_ip2': ('ip2', 3)}
         if intor not in kinds or kinds[intor][1] != comp:
@@ -28,9 +53,9 @@ class GPULocalRIBlocks(LocalRIBlocks):
         # tables. Legacy VHFOpt incorrectly aliases their atom numbers
         # for independently compacted local domains.
         if comp == 1:
-            value = aux_e2(mol, aux)
+            value = aux_e2(mol, aux) if pairs is None else _screened_values(mol, aux, pairs)
         else:
-            value = self._derivative(mol, aux, intor)
+            value = self._derivative(mol, aux, intor, pairs)
         result = value.get()
         self.counts['gpu_integral_calls'] = self.counts.get('gpu_integral_calls', 0)+1
         self.counts['gpu_integral_seconds'] = self.counts.get('gpu_integral_seconds', 0.)+time.perf_counter()-start
@@ -38,10 +63,11 @@ class GPULocalRIBlocks(LocalRIBlocks):
         return result
 
     @staticmethod
-    def _derivative(mol, aux, intor):
+    def _derivative(mol, aux, intor, pairs=None):
         # ip1 is not symmetric in its AO indices. Request both shell
         # orientations, then restore contractions and spherical order.
         opt = Int3c2eOpt(mol, aux).build(cutoff=1e-14, tril=False)
+        _screen_pairs(opt, pairs)
         # fill_int3c2e_ip1/ipaux have GOUT_IP1_WIDTH=27. The helper's
         # default omits this bound and leaves high-l output unwritten.
         scheme, kernel = ((int3c2e_scheme_ip1(gout_width=27), 'fill_int3c2e_ip1')
@@ -134,6 +160,7 @@ class GPULocalRIBlocks(LocalRIBlocks):
         mol = compact_molecule(self.base.mol, ao_atoms)
         aux = compact_molecule(self.base.auxmol, [atom])
         opt = Int3c2eOpt(mol, aux).build(cutoff=1e-14, tril=False)
+        _screen_pairs(opt, self._pair_mask(ao_atoms))
         loc = opt.mol.ao_loc
         owner = ao_atoms[opt.mol._bas[:, gto.ATOM_OF]]
         if np.all(owner == atom):

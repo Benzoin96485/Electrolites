@@ -453,6 +453,22 @@ class RefUDLPNO:
         aux = self.ribfs[p]
         out = np.zeros((len(aux), len(occ_so), self.nv(q)))
         pq = self.pao[q]
+        if getattr(self, '_group_spin_blocks', False) and len(occ_so):
+            # The two spins read the same spatial RI sources. Avoid a
+            # separate gather and a full tensor assignment per spin orbital.
+            spatial, spin = np.array([self.so[m] for m in occ_so]).T
+            unique, inverse = np.unique(spatial, return_inverse=True)
+            ov = self.qia[np.ix_(aux, unique, pq)]
+            for s in (0, 1):
+                rows = np.flatnonzero(spin == s)
+                if not len(rows):
+                    continue
+                Xp, Xs = self._vir_coef(q, s)
+                v = ov[:, inverse[rows]] @ Xp
+                if Xs is not None and self.ns:
+                    v = v + self.qij[np.ix_(aux, spatial[rows], self.somo_idx)] @ Xs
+                out[:, rows, self._vslice(q, s)] = v
+            return self._half(p, out)
         for r, M in enumerate(occ_so):
             m, s = self.so[M]
             Xp, Xs = self._vir_coef(q, s)
@@ -468,13 +484,16 @@ class RefUDLPNO:
         out = np.zeros((len(aux), self.nv(q1), self.nv(q2)))
         p1, p2 = self.pao[q1], self.pao[q2]
         so = self.somo_idx
+        grouped = getattr(self, '_group_spin_blocks', False)
         for s in (0, 1):
+            if not grouped or s == 0:
+                vv = self.qab[np.ix_(aux, p1, p2)]
             X1, S1 = self._vir_coef(q1, s)
             X2, S2 = self._vir_coef(q2, s)
-            blk = lib.einsum('ua,Quv,vb->Qab', X1, self.qab[np.ix_(aux, p1, p2)], X2)
+            blk = lib.einsum('ua,Quv,vb->Qab', X1, vv, X2)
             if s == 1 and self.ns:
                 qsu1 = self.qia[np.ix_(aux, so, p1)]            # (Q| s u)
-                qsu2 = self.qia[np.ix_(aux, so, p2)]
+                qsu2 = qsu1 if grouped and q1 == q2 else self.qia[np.ix_(aux, so, p2)]
                 blk += lib.einsum('ua,Qsu,sb->Qab', X1, qsu1, S2)
                 blk += lib.einsum('sa,Qsv,vb->Qab', S1, qsu2, X2)
                 blk += lib.einsum('sa,Qst,tb->Qab', S1, self.qij[np.ix_(aux, so, so)], S2)
@@ -484,6 +503,12 @@ class RefUDLPNO:
     def _B_oo(self, p, occ_so):
         aux = self.ribfs[p]
         o = len(occ_so)
+        if getattr(self, '_group_spin_blocks', False) and o:
+            spatial, spin = np.array([self.so[m] for m in occ_so]).T
+            unique, inverse = np.unique(spatial, return_inverse=True)
+            oo = self.qij[np.ix_(aux, unique, unique)]
+            out = oo[:, inverse[:, None], inverse] * (spin[:, None] == spin)
+            return self._half(p, out)
         out = np.zeros((len(aux), o, o))
         for r, M in enumerate(occ_so):
             for c, N in enumerate(occ_so):
@@ -813,6 +838,9 @@ class RefUDLPNO:
 
     def _mixed(self, p, q):
         """undressed (Q_p | M, C_q) and (Q_p | B_p, C_q) for the ring terms."""
+        if getattr(self, '_group_spin_blocks', False) and p == q:
+            d = self.cc[p]
+            return d['Bov'], d['B'][:, d['o']:, d['o']:]
         key = (p, q)
         v = self._mix.get(key)
         if v is None:
@@ -950,6 +978,16 @@ class RefUDLPNO:
         pl = self.pl
         Fp = self._Fp_oo(dr, Gu)
         R = {}
+        grouped = getattr(self, '_group_spin_blocks', False)
+        if grouped:
+            # Both spatial orders use identical pair spaces and domains.
+            # Keep the temporary ladder projections for just one pair.
+            pairs = {}
+            for key in strong:
+                p = self._sp(key)
+                pairs.setdefault(min(p, pl.ji[p]), []).append(key)
+            strong = (key for group in pairs.values() for key in group)
+        last = None
         for (I, J) in strong:
             p = self._sp((I, J))
             x, y = self.so[I][0], self.so[J][0]
@@ -966,16 +1004,22 @@ class RefUDLPNO:
             Bvv = Bt[:, o:, o:]
             r += lib.einsum('Qac,cd,Qbd->ab', Bvv, t, Bvv)
             # F'_vv
-            Fv = dp['Ft'][o:, o:].copy()
-            for K in d['occ']:
-                for L in d['occ']:
-                    if K == L:
-                        continue
-                    kl = pl.ij[self.so[K][0], self.so[L][0]]
-                    if kl < 0:
-                        continue
-                    sm = self.S(kl, p)
-                    Fv -= .5 * sm.T @ (self.T2[(K, L)] @ Gu[(K, L)].T) @ sm
+            pair = min(p, pl.ji[p])
+            if not grouped or pair != last:
+                last = pair
+                ladder = {}
+                Fv = dp['Ft'][o:, o:].copy()
+                for K in d['occ']:
+                    for L in d['occ']:
+                        if K == L or (grouped and K > L):
+                            continue
+                        kl = pl.ij[self.so[K][0], self.so[L][0]]
+                        if kl < 0:
+                            continue
+                        sm = self.S(kl, p)
+                        # T_LK = -T_KL and G_LK = -G_KL.
+                        factor = 1. if grouped else .5
+                        Fv -= factor * sm.T @ (self.T2[(K, L)] @ Gu[(K, L)].T) @ sm
             r += t @ Fv.T + Fv @ t
             # occupied Fock terms
             for K in sorted(d['occ']):
@@ -990,19 +1034,29 @@ class RefUDLPNO:
             # oooo ladder
             Bo = Bt[:, :o, :o]
             Bc = d['Bov']
+            spin = self.so[I][1]+self.so[J][1]
             for K in d['occ']:
                 for L in d['occ']:
                     if K == L:
+                        continue
+                    if grouped and (K > L or self.so[K][1]+self.so[L][1] != spin):
                         continue
                     kl = pl.ij[self.so[K][0], self.so[L][0]]
                     if kl < 0:
                         continue
                     pk, pl_ = d['pos'][K], d['pos'][L]
                     W = (Bo[:, pk, pi] @ Bo[:, pl_, pj] - Bo[:, pk, pj] @ Bo[:, pl_, pi])
-                    Gc = Bc[:, pk].T @ Bc[:, pl_] - Bc[:, pl_].T @ Bc[:, pk]
+                    if (K, L) in ladder:
+                        Gc, projected = ladder[K, L]
+                    else:
+                        Gc = Bc[:, pk].T @ Bc[:, pl_] - Bc[:, pl_].T @ Bc[:, pk]
+                        sm = self.S(kl, p)
+                        projected = sm.T @ self.T2[(K, L)] @ sm
+                        if grouped:
+                            ladder[K, L] = Gc, projected
                     W += .5 * np.sum(Gc * t)
-                    sm = self.S(kl, p)
-                    r += .5 * W * (sm.T @ self.T2[(K, L)] @ sm)
+                    # W_LK = -W_KL, so one orientation suffices here too.
+                    r += (1. if grouped else .5) * W * projected
             # ring
             XIJ = self._ring_X(dr, Gu, p, I, J)
             XJI = self._ring_X(dr, Gu, p, J, I)
@@ -1241,7 +1295,18 @@ class RefUDLPNO:
         occ = sorted({self.so_index[(m, s)] for m in lm for s in (0, 1) if (m, s) in self.so_index}
                      | {I, J, K})
         pos = {M: r for r, M in enumerate(occ)}
-        return q, occ, pos, self._B_ov(q, occ, q), self._B_vv(q, q, q), self._B_oo(q, occ)
+        # Consecutive spin triples may have the same spatial TNO domain.
+        # Cache only that domain, never across independent TNO passes.
+        if getattr(self, '_group_spin_blocks', False):
+            last = getattr(self, '_last_triplet_ri', None)
+            if last is not None and last[0] == q and last[1] == occ:
+                self.triplet_ri_hits += 1
+                return last
+        result = q, occ, pos, self._B_ov(q, occ, q), self._B_vv(q, q, q), self._B_oo(q, occ)
+        if getattr(self, '_group_spin_blocks', False) and hasattr(self, 'triplet_ri_builds'):
+            self._last_triplet_ri = result
+            self.triplet_ri_builds += 1
+        return result
 
     def _w_ordered(self, t, q, occ, pos, Bov, Bvv, Boo, I, J, K):
         """w_ijk[a,b,c] = sum_e t_jk^ae <ei||bc> - sum_m t_im^bc <ma||jk>."""
@@ -1302,6 +1367,7 @@ class RefUDLPNO:
 
     def lccsd_t0(self, save=False):
         E = 0.
+        self._last_triplet_ri = None
         e_ijk = [0.] * len(self.trip)
         if save:
             self.W3, self.V3, self.T3, self.D3 = {}, {}, {}, {}
@@ -1313,6 +1379,7 @@ class RefUDLPNO:
             E += e
             if save:
                 self.W3[key], self.V3[key], self.T3[key], self.D3[key] = W, V, T3, D
+        self._last_triplet_ri = None
         self.e_ijk = np.array(e_ijk)
         self._sot_trip = {key: t for t, key in self.sot}
         return E
@@ -1468,6 +1535,7 @@ class RefUDLPNO:
                       sc_lmp2=self.de_lmp2_eliminated, dipole=self.de_dipole,
                       pno_trunc=self.de_pno_total, ref=self.e_ref)
         if self.triples:
+            self.triplet_ri_builds = self.triplet_ri_hits = 0
             self.triples_sparsity(True)
             self.tno_transform(opt['T_CUT_TNO_PRE'])
             self.log(f'  (T0) prescreening over {len(self.trip)} triplets')

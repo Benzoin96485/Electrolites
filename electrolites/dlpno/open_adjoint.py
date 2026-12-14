@@ -88,8 +88,8 @@ class OpenAdjoint(RefUDLPNO2):
     _response_replay = True
 
     def __init__(self, base, level, diagnostics, *, ri=None, backend='numpy'):
-        # Only the input data of the reference setup survive. In particular
-        # none of the converged amplitude or overlap caches are shared.
+        # Rebuild the differentiable orbital and integral state. A local
+        # replay can test a transported numerical root of the parent.
         for key in ('mf', 'mol', 'reference', 'n', 'nda', 'ncore', 'ns',
                     'so', 'so_index', 'is_somo', 'somo_idx', 'bf_atom',
                     'atom_bfs', 'atom_ribfs', 'doi_iu', 'doi_ij', 'doi_uv',
@@ -107,6 +107,7 @@ class OpenAdjoint(RefUDLPNO2):
         self.ri = ri
         self.backend = backend
         self.sparse_pairs = ri is not None
+        self._group_spin_blocks = self.sparse_pairs and os.environ.get('DLPNO_OPEN_GROUP_SPIN', '1') == '1'
         self.inputs = OrbitalInputs(base, diagnostics, dense_ri=ri is None)
 
     def setup(self):
@@ -156,13 +157,30 @@ class OpenAdjoint(RefUDLPNO2):
         state = object.__new__(RefUDLPNO2)
         skip = {'inputs', 'diagnostics', 'ri', '_S', '_Lcache', '_mix', '_np',
                 '_Z', 'cc', 'ints'}
-        if hasattr(self, 'T3'):
-            skip.update(('qij', 'qia', 'qab', 'J2c', 'T1', 'T2'))
         state.__dict__ = {k: values(v) for k, v in vars(self).items() if k not in skip}
         state._S, state._Lcache = {}, {}
         return state
 
-    def _pair_root(self, state, g, *, cc):
+    def _triples_state(self):
+        """Borrow immutable numerical blocks and replace only T3 dictionary entries.
+
+        The local overlap plan and sequential solver need no CC, RI or PNO
+        copies. The host tape continues to own all differentiable values.
+        """
+        state = object.__new__(RefUDLPNO2)
+        for name in ('opt', 'verbose', 'so', 'pl', 'dom_so', 'trip', 'sot',
+                     '_sot_trip', 'tp', 'pao'):
+            setattr(state, name, getattr(self, name))
+        state._S = {}
+        state.orb = SimpleNamespace(S_pao=ad.primal(self.orb.S_pao))
+        state.Fa_lmo, state.Fb_lmo = ad.primal(self.Fa_lmo), ad.primal(self.Fb_lmo)
+        state.Xa = {q: ad.primal(self.Xa[q]) for q in self.tp}
+        state.Xb = {q: ad.primal(self.Xb[q]) for q in self.tp}
+        for name in ('T3', 'D3', 'W3', 'V3'):
+            setattr(state, name, {k: ad.primal(v) for k, v in getattr(self, name).items()})
+        return state
+
+    def _pair_root(self, state, g, *, cc, check=None):
         """Independent spin blocks with I < J and A < B.
 
         The weak CC doubles are projections of LMP2. They keep their own
@@ -192,7 +210,18 @@ class OpenAdjoint(RefUDLPNO2):
         diag = np.concatenate(diagonal)
         transpose = None
         if cc:
-            residual = self._cc_rows(g, singles, doubles)
+            residual = self._cc_rows(g, singles, doubles, check=check)
+            if check is not None:
+                # A small energy difference alone says little about the
+                # residual. Require the tightened full-block RMS test too.
+                parent = self.ri.base.e
+                e = float(ad.primal(self.cc_energy(g)[0]))
+                check.update(energy_error=e-(parent['lccsd']+parent['weak']),
+                             residual_max=float(np.max(abs(residual.v), initial=0.)))
+                if not (check['rms'] < self.opt['R_CONVERGENCE']
+                        and abs(check['energy_error']) < self.opt['E_CONVERGENCE']
+                        and check['residual_max'] <= 1e-8):
+                    return False
             if self.backend == 'cupy':
                 if os.environ.get('DLPNO_OPEN_CCSD_BATCH', '1') == '1':
                     from .open_ccsd_gpu import BatchedTranspose
@@ -204,19 +233,20 @@ class OpenAdjoint(RefUDLPNO2):
         else:
             residual = ad.concatenate([self._mp2_residual(*k, g)[ix]
                                        for k, ix in doubles.items()])
-            transpose = self._overlap_action(state, doubles, diag, 2)
+            plan, xp = self._overlap_plan(state, doubles, diag, 2)
+            transpose = None if plan is None else lambda _: plan.build(xp)
         solution = implicit('ccsd' if cc else 'lmp2', x, residual, diag,
                             self.diagnostics, transpose=transpose)
         self._assign_pairs(solution, singles, doubles)
+        return True
 
-    def _overlap_action(self, state, entries, diag, order):
+    def _overlap_plan(self, state, entries, diag, order):
         if self.backend == 'numpy' and self.ri is None:
-            return None
+            return None, np
         xp = np
         if self.backend == 'cupy':
             import cupy as xp
-        plan = OverlapTranspose(state, entries, diag, order=order)
-        return lambda _: plan.build(xp)
+        return OverlapTranspose(state, entries, diag, order=order), xp
 
     def _assign_pairs(self, vector, singles, doubles):
         numeric = ad.Numpy(self.xp)
@@ -237,13 +267,16 @@ class OpenAdjoint(RefUDLPNO2):
             self.T2[j, i] = -self.T2[i, j]
             off += size
 
-    def _cc_rows(self, g, singles, doubles):
+    def _cc_rows(self, g, singles, doubles, *, check=None):
         dr, self._Z = {}, {}
         for p, (i, j) in enumerate(self.pl.pairs):
             if i <= j:
                 dr[p] = dr[self.pl.ji[p]] = self._dress(p)
         r1 = self._R1(dr)
         r2 = self._R2(dr, g, doubles)
+        if check is not None:
+            from .ref_rhf import _rms
+            check['rms'] = float(np.max([_rms(ad.primal(r)) for r in (*r1, *r2.values())]))
         rows = [r[sl] for r, sl in zip(r1, singles)]
         rows.extend(r2[k][ix] for k, ix in doubles.items())
         return ad.concatenate(rows)
@@ -264,12 +297,27 @@ class OpenAdjoint(RefUDLPNO2):
         if self.ri is not None and os.environ.get('DLPNO_OPEN_CCSD_WARM_START', '1') == '1':
             from .amplitude_initial import install_open
             initial = install_open(state, self.ri.base)
-        state.lccsd_iterations()
         self.cc_integrals()
         g = {k: self._G_cc(k) for k in self.sop}
-        self._pair_root(state, g, cc=True)
+        check = None
+        reused = False
+        if (initial and initial['singles'] == len(self.so) and not initial['fallback']
+                and initial['doubles'] == sum(i < j and self.strong[self._sp((i, j))]
+                                               for i, j in self.sop)
+                and os.environ.get('DLPNO_OPEN_CCSD_SHARE', '1') == '1'
+                and (self.backend != 'cupy' or os.environ.get('DLPNO_OPEN_CCSD_BATCH', '1') == '1')):
+            # The legacy device plan needs the numerical solver's caches.
+            state.T1 = state._gradient_ccsd_initial_t1
+            check = {}
+            reused = self._pair_root(state, g, cc=True, check=check)
+        if not reused:
+            # Only strong coordinates were overwritten by the check.
+            # The weak MP2 paths and undressed integral caches remain valid.
+            state.lccsd_iterations()
+            self._pair_root(state, g, cc=True)
         if 'ccsd' in self.diagnostics:
-            self.diagnostics['ccsd'].update(primal_iterations=state.ccsd_iterations,
+            self.diagnostics['ccsd'].update(primal_iterations=0 if reused else state.ccsd_iterations,
+                                            reused_root=reused, root_check=check,
                                             initial_guess=initial)
         e, self.de_weak = self.cc_energy(g)
         self.e_lccsd = e-self.de_weak
@@ -278,9 +326,18 @@ class OpenAdjoint(RefUDLPNO2):
         keys = list(self.T3)
         if not keys:
             return 0.
-        state = self._primal()
-        state.lccsd_t_iterations()
+        state = self._triples_state()
         masks = {k: state.D3[k] != 1. for k in keys}
+        diag = np.concatenate([-state.D3[k][m] for k, m in masks.items()])
+        plan, xp = self._overlap_plan(state, masks, diag, 3)
+        transpose = None if plan is None else lambda _: plan.build(xp)
+        root = forward = None
+        if plan is not None and os.environ.get('DLPNO_OPEN_TRIPLES_BATCH', '1') == '1':
+            root, forward = plan.solve_triples(state, masks, xp)
+            forward['fallback'] = root is None
+        if root is None:
+            state.lccsd_t_iterations()
+            root = np.concatenate([state.T3[k][m] for k, m in masks.items()])
 
         def assign(vector):
             off = 0
@@ -291,18 +348,20 @@ class OpenAdjoint(RefUDLPNO2):
                 self.T3[k] = t
                 off += size
 
-        x = ad.Variable(np.concatenate([state.T3[k][m] for k, m in masks.items()]))
+        x = ad.Variable(root)
         assign(x)
         keyset = set(keys)
         residual = ad.concatenate([self._triples_residual(k, keyset)[m]
                                    for k, m in masks.items()])
-        diag = np.concatenate([-state.D3[k][m] for k, m in masks.items()])
-        transpose = self._overlap_action(state, masks, diag, 3)
         assign(implicit('triples', x, residual, diag, self.diagnostics, transpose=transpose))
+        if forward is not None and 'triples' in self.diagnostics:
+            self.diagnostics['triples']['forward'] = forward
         return sum((self.T3[k]*(self.W3[k]+self.V3[k])).sum()/6. for k in keys)
 
     def total_energy(self, singles=False):
         energy = self.kernel()
+        if self.triples and self._group_spin_blocks:
+            self.diagnostics['triplet_ri'] = dict(builds=self.triplet_ri_builds, hits=self.triplet_ri_hits)
         if singles:
             energy = energy + _singles(self.inputs, self.ncore)
         return energy
