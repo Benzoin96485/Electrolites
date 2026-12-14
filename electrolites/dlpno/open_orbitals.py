@@ -37,7 +37,7 @@ def implicit(name, x, residual, diagonal, diagnostics, *, limit=1e-8, transpose=
         start = time.perf_counter()
         action = None
         if transpose is not None and np.linalg.norm(seed) > 1e-12:
-            action = transpose()
+            action = transpose(linear)
             info['operator'] = action.statistics
         info['operator_setup_seconds'] = time.perf_counter()-start
         start = time.perf_counter()

@@ -139,11 +139,36 @@ def _atom_row_slices(indices, atom_map):
         yield int(atom), selection
 
 
+def shell_tiles(loc, limit, omit=None):
+    """Contiguous whole-shell ranges. A single shell can exceed the AO limit."""
+    start = 0
+    for i in range(len(loc)-1):
+        skip = omit is not None and omit[i]
+        if skip or loc[i+1]-loc[start] > limit:
+            if start < i:
+                yield start, i
+            start = i+1 if skip else i
+    if start < len(loc)-1:
+        yield start, len(loc)-1
+
+
+def symmetric_density(coeff, h, left, right):
+    """Return the (Q, left, right) block of Gamma + Gamma.T."""
+    result = 0.
+    for kind, c in coeff.items():
+        b = h[kind]
+        result += c[left] @ b[:, right].swapaxes(1, 2)
+        result += b[:, left] @ c[right].T
+    result *= .5
+    return result
+
+
 class LocalRIBlocks(ReferenceBlocks):
     """On-demand transformed integrals without global qia/qij/qab arrays."""
 
     def __init__(self, base, lmo_cut=None, pao_cut=None, cache_bytes=64 << 20,
-                 reuse_envelopes=True, reuse_transforms=True, orbital_tile_size=128):
+                 reuse_envelopes=True, reuse_transforms=True, orbital_tile_size=128,
+                 derivative_tile_ao=0):
         self.base = base
         self.orb = getattr(base, '_orbital_reference', base.orb)
         self.leaves, self.selections = {}, {}
@@ -167,6 +192,9 @@ class LocalRIBlocks(ReferenceBlocks):
         if not isinstance(orbital_tile_size, (int, np.integer)) or orbital_tile_size < 0:
             raise ValueError('orbital_tile_size must be a nonnegative integer')
         self.orbital_tile_size = int(orbital_tile_size)
+        if not isinstance(derivative_tile_ao, (int, np.integer)) or derivative_tile_ao < 0:
+            raise ValueError('derivative_tile_ao must be a nonnegative integer')
+        self.derivative_tile_ao = int(derivative_tile_ao)
         self.budget = cache_bytes
         self.reuse_envelopes = reuse_envelopes
         self.reuse_transforms = reuse_transforms
@@ -295,6 +323,9 @@ class LocalRIBlocks(ReferenceBlocks):
             # all three directions and any cache regenerations.
             field = 'derivative_elements' if intor.startswith('int3c2e_ip') else 'integral_elements'
             self.counts[field] = self.counts.get(field, 0) + value.size
+            if field == 'derivative_elements':
+                self.counts['largest_derivative_bytes'] = max(
+                    self.counts.get('largest_derivative_bytes', 0), value.nbytes)
             self.counts['largest_ao'] = max(self.counts['largest_ao'], mol.nao)
             self.counts['largest_aux'] = max(self.counts['largest_aux'], aux.nao)
             self.counts['largest_integral_bytes'] = max(self.counts['largest_integral_bytes'], value.nbytes)
@@ -655,21 +686,64 @@ class LocalRIBlocks(ReferenceBlocks):
             h[kind1][:, :, p1] += np.einsum('nj,Qij->Qni', coefficients[kind2][:, p2], density)
             h[kind2][:, :, p2] += np.einsum('mi,Qij->Qmj', coefficients[kind1][:, p1], density)
         raw = self.raw(ao_atoms, [atom])
-        gamma = np.zeros_like(raw)
+        gamma = None if self.derivative_tile_ao else np.zeros_like(raw)
         self.counts['largest_backtransform_ao'] = max(self.counts.get('largest_backtransform_ao', 0), len(rows))
         self.counts['peak_local_density_bytes'] = max(self.counts.get('peak_local_density_bytes', 0),
-                                                     gamma.nbytes+sum(v.nbytes for v in h.values()))
+                                                     (0 if gamma is None else gamma.nbytes)
+                                                     + sum(v.nbytes for v in h.values()))
         for kind, selected in columns.items():
             gradient = np.einsum('mnQ,Qni->mi', raw, h[kind], optimize=True)
             gradient *= self.maps.mask(kind, selected, rows)
             coefficient_bars[kind][np.ix_(rows, selected)] += gradient
-            gamma += .5*np.einsum('mi,Qni->mnQ', coefficients[kind], h[kind], optimize=True)
+            if gamma is not None:
+                gamma += .5*np.einsum('mi,Qni->mnQ', coefficients[kind], h[kind], optimize=True)
+        if gamma is None:
+            self._contract_ip1(atom, ao_atoms, coefficients, h, force)
+            return
         derivative = self.raw(ao_atoms, [atom], 'int3c2e_ip1', 3)
         centers = -np.einsum('mnQ,xmnQ->xm', gamma+gamma.transpose(1, 0, 2), derivative)
         for xyz in range(3):
             np.add.at(force[:, xyz], base.bf_atom[rows], centers[xyz])
         derivative = self.raw(ao_atoms, [atom], 'int3c2e_ip2', 3)
         force[atom] -= np.einsum('mnQ,xmnQ->x', gamma, derivative)
+
+    def _count_tile(self, block, density, h):
+        stats = self.counts
+        stats['integral_calls'] += 1
+        stats['derivative_tiles'] = stats.get('derivative_tiles', 0)+1
+        stats['derivative_elements'] = stats.get('derivative_elements', 0)+block.size
+        stats['largest_derivative_bytes'] = max(stats.get('largest_derivative_bytes', 0), block.nbytes)
+        stats['largest_integral_bytes'] = max(stats['largest_integral_bytes'], block.nbytes)
+        stats['peak_local_density_bytes'] = max(stats.get('peak_local_density_bytes', 0),
+                                                density.nbytes + sum(v.nbytes for v in h.values()))
+
+    def _contract_ip1(self, atom, ao_atoms, coefficients, h, force):
+        """Stream rectangular AO shell tiles. The omitted center follows by translation.
+
+        For each primitive (mn|Q), d_Q = -d_m - d_n. Symmetry combines
+        d_m and d_n into one ordered ip1 contraction. An AO on the same
+        atom as Q cancels its own contribution exactly.
+        """
+        mol = compact_molecule(self.base.mol, ao_atoms)
+        aux = compact_molecule(self.base.auxmol, [atom])
+        loc = mol.ao_loc_nr()
+        owner = ao_atoms[mol._bas[:, gto.ATOM_OF]]
+        rows = np.repeat(owner, np.diff(loc))
+        limit = self.derivative_tile_ao
+        for i, j in shell_tiles(loc, limit, owner == atom):
+            left = slice(loc[i], loc[j])
+            for k, l in shell_tiles(loc, limit):
+                right = slice(loc[k], loc[l])
+                density = symmetric_density(coefficients, h, left, right)
+                if not np.any(density):
+                    continue
+                block = df.incore.aux_e2(mol, aux, intor='int3c2e_ip1', comp=3,
+                                         shls_slice=(i, j, k, l, 0, aux.nbas))
+                self._count_tile(block, density, h)
+                values = -np.einsum('Qmn,xmnQ->mx', density, block)
+                np.add.at(force, rows[left], values)
+                force[atom] -= values.sum(axis=0)
+                del block
 
 
 def dipole_objective(base, orb, r, weights):

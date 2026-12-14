@@ -121,3 +121,93 @@ class _CCSDAction:
             if self.graph is not None:
                 self.graph.release()
             self.linear = None
+
+
+_SCATTER = cp.RawKernel(r"""
+extern "C" __global__ void weighted_scatter(double *work, const int *src,
+        const int *dst, const double *weights, const long long size) {
+    long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < size) atomicAdd(work + dst[i], weights[i] * work[src[i]]);
+}
+""", 'weighted_scatter')
+
+
+class BatchedTranspose:
+    """One device allocation per table, one schedule reused by every GMRES step."""
+
+    def __init__(self, linear):
+        from . import cuda_graph_replay, vbatch
+        from .open_ccsd_batch import BatchPlan
+
+        plan = BatchPlan(linear)
+        self.statistics = dict(backend='cupy', kind='batched_ccsd_transpose',
+                               calls=0, **linear.statistics, **plan.statistics)
+        self.stream = cp.cuda.Stream(non_blocking=True)
+        self.graph = None
+        self.steps = []
+        with self.stream:
+            self.work = cp.empty(plan.size)
+            self.fixed = cp.asarray(plan.constants)
+            self.seed = self.work[int(plan.seed[0]):int(plan.seed[-1])+1]
+            self.result = self.work[int(plan.result[0]):int(plan.result[-1])+1]
+            gemm = vbatch._kern('vgemm')
+            for level in range(plan.depth):
+                if level in plan.scatters:
+                    src, dst, w = plan.scatters[level]
+                    args = self.work, cp.asarray(src), cp.asarray(dst), cp.asarray(w), np.int64(src.size)
+                    self.steps.append((_SCATTER, ((src.size+255)//256,), (256,), args))
+                # Group by tile count to keep wide DF blocks separate
+                # from tiny pair projections. No padded multiplication.
+                groups = {}
+                for left, v, c, out, m, n, k in plan.products.get(level, ()):
+                    a = self.work.data.ptr+8*v
+                    b = self.fixed.data.ptr+8*c
+                    if not left:
+                        a, b = b, a
+                    tiles = ((m+31)//32, (n+31)//32)
+                    groups.setdefault(tiles, []).append((a, b, self.work.data.ptr+8*out,
+                                                         m, n, k, k, n, n))
+                for (tm, tn), group in groups.items():
+                    table = np.asarray(group, dtype=np.int64)
+                    args = tuple(cp.asarray(np.ascontiguousarray(x)) for x in table[:, :3].T)
+                    dims = cp.asarray(table[:, 3:].astype(np.int32, order='C'))
+                    # Each temporary product owns its output. The next
+                    # scatter sums contributions to shared pair blocks.
+                    args += (dims, cp.ones(len(group)), np.int32(tn),
+                             np.int32(0), np.int32(0), np.int32(0))
+                    self.steps.append((gemm, (len(group), tm*tn), (16, 16), args))
+            self.statistics['kernel_launches'] = len(self.steps)
+            self.work.fill(0.)
+            self._run()
+            self.stream.synchronize()
+            if cuda_graph_replay.enabled():
+                self.stream.begin_capture()
+                try:
+                    self._run()
+                finally:
+                    self.graph = self.stream.end_capture()
+                self.statistics['graph'] = dict(released=False, calls=0)
+
+    def _run(self):
+        for kernel, grid, block, args in self.steps:
+            kernel(grid, block, args)
+
+    def __call__(self, vector):
+        self.statistics['calls'] += 1
+        with self.stream:
+            self.work.fill(0.)
+            self.seed.set(np.ascontiguousarray(vector))
+            if self.graph is None:
+                self._run()
+            else:
+                self.graph.launch(self.stream)
+                self.statistics['graph']['calls'] += 1
+            return self.result.get()
+
+    def close(self):
+        self.stream.synchronize()
+        if self.graph is not None:
+            self.graph = None
+            self.statistics['graph']['released'] = True
+        self.steps.clear()
+        self.seed = self.result = self.work = self.fixed = None

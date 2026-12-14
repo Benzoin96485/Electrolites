@@ -843,7 +843,9 @@ class RefUDLPNO:
         opt, pl = self.opt, self.pl
         self.cc_integrals()
         nso = len(self.so)
-        self.T1 = [np.zeros(self.nv(pl.ij[x, x])) for (x, s) in self.so]
+        self.T1 = self.__dict__.pop('_gradient_ccsd_initial_t1', None)
+        if self.T1 is None:
+            self.T1 = [np.zeros(self.nv(pl.ij[x, x])) for (x, s) in self.so]
         strong_sp = self.strong
         canon = [k for k in self.sop if k[0] < k[1]]
         strong = [k for k in canon if strong_sp[self._sp(k)]]
@@ -890,6 +892,7 @@ class RefUDLPNO:
             e_prev = e_cur
         else:
             raise RuntimeError('LCCSD did not converge')
+        self.ccsd_iterations = it
         self.e_lccsd = e_cur - e_weak
         self.de_weak = e_weak
 

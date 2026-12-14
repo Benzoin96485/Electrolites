@@ -67,13 +67,14 @@ returned rows follow the requested order.
 
 ## Local integrals and single-GPU execution
 
-The three controls are independent. They apply to high-spin references.
+The following settings apply to high-spin references.
 
 | Setting | Effect |
 | --- | --- |
 | `integral_backend="local"` on the energy | Use host amplitudes and on-demand correlation RI blocks. The gradient inherits these settings. |
 | `integral_backend="local"` on the gradient of an existing dense energy | Rebuild RI blocks with full coefficient supports. The energy driver keeps its original implementation. |
 | `ri_backend="gpu"` with local RI | Generate, transform and differentiate the three-center blocks on the GPU. The metric and cache stay on the host. Defaults to the parent's RI device or CPU. |
+| `ri_tile_ao=64` on the local gradient | Stream AO shell tiles of the integral derivative. A single shell can exceed the tile size. Zero restores explicit AO and auxiliary-center derivatives. |
 | `backend="cupy"` on the gradient | Apply the LMP2, CCSD and iterative triples amplitude Jacobian transposes on the GPU. SciPy GMRES, the converged primal equations, final source sweep and orbital response run on the host. |
 
 For example, with the converged UHF and settings above, the following
@@ -100,11 +101,31 @@ and requires the hierarchical tail. The gradient checks the coefficient
 supports against the parent and uses the same tree and exclusions.
 
 The local reverse sweep stops at the LMO, PAO, reference and AO inputs.
-The RI pullback contracts each auxiliary atom's density with both
+The RI pullback contracts each auxiliary atom's density with the
 three-center derivatives and adds the LMO and PAO coefficient derivatives
 to the direct sources. Only then does the orbital sweep solve the
 localization and reference responses. This avoids a global correlation
 three-center tensor and keeps one solve per implicit stage.
+
+For $B_{mnQ}=(mn|Q)$ let $D_m$, $D_n$, $D_Q$ denote derivatives with
+respect to the three centers. Translating all three together gives
+$D_Q B=-(D_m+D_n)B$. Let $\Gamma$ be the primitive RI density and let
+$A(m)$ denote the atom carrying AO $m$. For one auxiliary atom $P$,
+the contribution to the derivative on atom $A$ is
+
+$$
+\sum_{Q\in P,mn}(\delta_{A,A(m)}-\delta_{A,P})
+  (\Gamma_{mnQ}+\Gamma_{nmQ})D_m B_{mnQ}.
+$$
+
+Rows on $P$ cancel exactly. The code applies the nuclear sign of
+`int3c2e_ip1`, adds each row to its AO center and subtracts it from
+$P$. It forms the symmetric density from the one-index intermediates
+on each tile. The CPU uses rectangular shell slices. The GPU groups
+the integral engine's selected Cartesian shell pairs and contracts them
+in that order on the device. The same energy supports are used. The
+tile size bounds the derivative workspace per block. The forward
+integral cache and coefficient sources still depend on the AO union.
 
 LMP2 visits the union of occupied neighbors, since either replacement
 pair can survive. The CCSD singles equation uses an inverted list of
@@ -112,13 +133,36 @@ pair domains. Triples replacements come from the common neighbors of
 the two unchanged occupied orbitals. For each link the
 [overlap transpose](../electrolites/dlpno/open_transpose.py) applies a
 transposed overlap along each virtual axis. LMP2 subtracts the reversed
-virtual ordering when extracting independent amplitudes. The
-[CCSD device graph](../electrolites/dlpno/open_ccsd_gpu.py) differentiates
-only independent amplitudes and checks its residual against the host
-within 1e-9. All three solved adjoints are checked again with the original
-host transpose to 1e-8. `DLPNO_ADJOINT_CUDA_GRAPH=1` opts into CCSD
-capture and replay. Its preparation cost is paid once per gradient.
-The default keeps capture off.
+virtual ordering when extracting independent amplitudes.
+
+The local CCSD replay uses the converged energy amplitudes as an
+[initial guess](../electrolites/dlpno/amplitude_initial.py). The alpha
+and beta spaces use separate overlap rotations. The beta metric includes
+an identity block for the SOMOs. With $U=U_\alpha\oplus U_\beta$, the
+initial values are $U t_1$ and $U t_2 U^T$. The reference frame, pair
+list and classes must match. Inconsistent domains or subspaces keep
+their LMP2 guess. Weak pairs retain the replay's projected LMP2 values.
+The solver still evaluates the original residuals and convergence tests.
+Use `DLPNO_OPEN_CCSD_WARM_START=0` to start the replay from scratch.
+
+The [CCSD transpose plan](../electrolites/dlpno/open_ccsd_batch.py) follows
+the paths between the independent amplitudes and the converged residual
+in the host graph. It traces each local pullback once using cotangent
+addresses. Views with one consumer can pass through without copying.
+Each dependency level groups weighted scatters and variable-size matrix
+products. The [GPU action](../electrolites/dlpno/open_ccsd_gpu.py) reuses
+the [batched GEMM kernel](../electrolites/dlpno/vbatch.py) used by the
+closed-shell adjoint. Fixed factors and address tables stay resident
+across GMRES iterations. The plan uses 32-bit cotangent indices and
+requires the workspace, coefficients and scatter tables to fit on one GPU.
+Their byte counts appear in `diagnostics["ccsd"]["operator"]`.
+
+The original host transpose checks the solved adjoints to 1e-8.
+`DLPNO_OPEN_CCSD_BATCH=0` selects the previous GPU implementation, which
+separately reconstructs and checks the device residual to 1e-9.
+`DLPNO_ADJOINT_CUDA_GRAPH=1` opts into capture and replay for either
+implementation. Preparation is paid once per gradient. Capture stays
+off by default.
 
 ## What is differentiated
 
@@ -333,64 +377,79 @@ singles, weak pairs, crude elimination and dipole screening.
 ### Locality and device checks
 
 The [probe](../benchmarks/dlpno_open_local.py) and
-[recorded data](../benchmarks/data/dlpno_open_local_20261214.json) cover
-two separate questions. All rows use iterative (T), one BLAS thread,
+[latest measurements](../benchmarks/data/dlpno_open_blocks_20261214.json)
+cover two separate questions. All rows use iterative (T), one BLAS thread,
 the spatial screen, a hierarchical tail and 1e-5 coefficient cutoffs.
 
 First, add one through four H₂ molecules to doublet CH₂⁺ at successive
 offsets along x, with ROHF/STO-3G. The counts include ordered spatial
-pairs. The derivative count sums the actual sizes of all three-center
-derivative arrays evaluated, including both center types, Cartesian
-directions and cache regenerations. Peak block bytes refer to one
-integral array, excluding the rest of the gradient.
+pairs. The CPU derivative count sums the sizes of the evaluated three-center
+derivative arrays over Cartesian directions and cache regenerations.
+The explicit calculation uses both AO and auxiliary derivatives. The
+streamed calculation sets `ri_tile_ao=64`. The largest difference in
+any gradient component was 1.12e-16 Hartree/bohr.
 
-| Spacing | Atoms | Pairs | Largest AO support | Largest block, bytes | Derivative elements |
+| Spacing | Atoms | Pairs | Largest AO union | Explicit elements | Streamed elements |
 | --- | --- | --- | --- | --- | --- |
-| 9 Å | 5 / 7 / 9 / 11 | 10 / 11 / 12 / 13 | 9 / 9 / 9 / 9 | 56,448 throughout | 35,952 / 49,560 / 63,168 / 76,776 |
-| 3 Å | 5 / 7 / 9 / 11 | 16 / 19 / 22 / 25 | 9 / 11 / 13 / 15 | 93,312 / 139,392 / 194,688 / 259,200 | 50,544 / 95,832 / 162,240 / 253,800 |
+| 9 Å | 5 / 7 / 9 / 11 | 10 / 11 / 12 / 13 | 9 / 9 / 9 / 9 | 35,952 / 49,560 / 63,168 / 76,776 | 11,592 / 17,640 / 23,688 / 29,736 |
+| 3 Å | 5 / 7 / 9 / 11 | 16 / 19 / 22 / 25 | 9 / 11 / 13 / 15 | 50,544 / 95,832 / 162,240 / 253,800 | 17,280 / 37,224 / 67,392 / 109,800 |
 
-At 9 Å each extra H₂ added 13,608 derivative elements. At 3 Å the
-auxiliary-atom unions still covered every AO. Both series retained
+At 9 Å each extra H₂ added 6,048 streamed derivative elements. At
+3 Å the auxiliary-atom unions still covered every AO. For 11 atoms at
+3 Å, the largest CPU derivative array used 259,200 bytes with explicit
+derivatives, 172,800 bytes at tile size 64 and 18,432 bytes at size 4.
+These sizes exclude the rest of the gradient. The smaller tile added
+overhead. The GPU counts packed Cartesian pairs, so its counters use
+a different layout from these CPU numbers. Both series retained
 only ten spin triples, so these spectator tests provide little information
 about triples scaling in a connected molecule. At five atoms the terminal
 H z derivative agreed with fresh central differences at 1e-4 bohr to
 6.71e-9 and 1.26e-9 Hartree/bohr for 9 and 3 Å respectively.
 
-Second, on one A100-SXM4-80GB, the truncated DF-UHF/QRO CH₂⁺/6-31G case
-used the same local CPU energy for all modes. Each row is one full
-gradient timed after the energy, including device preparation. The runs
-were executed in the order shown without averaging. Each CCSD solve
-took 17 GMRES iterations.
+Second, each system used a single local CPU energy for all gradient
+timings on the same A100-SXM4-40GB node. One GPU ran the three-center
+work and amplitude transposes with CUDA Graph enabled. Times include
+per-gradient setup and exclude the SCF and parent energy. The benchmark
+first ran the earlier implementation once on CPU and once on GPU.
+It then alternated three runs on each backend with the new defaults.
+The table gives medians for the new code. The initial device warm-up
+can affect the single earlier GPU measurement.
 
-| RI and amplitude transpose mode | CCSD operator setup, s | CCSD Krylov, s | Gradient, s |
-| --- | ---: | ---: | ---: |
-| Host | <0.001 | 1.89 | 6.39 |
-| GPU with CCSD CUDA Graph | 3.81 | 0.84 | 11.46 |
-| GPU with eager CCSD | 0.82 | 10.22 | 15.26 |
+| System | CPU gradient, s | GPU gradient, s | CPU / GPU | GPU CCSD setup, s | GPU CCSD Krylov, s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CH₂⁺, truncated DF-UHF/QRO, 6-31G | 4.80 | 3.78 | 1.27× | 0.355 | 0.036 |
+| CH₂⁺ + H₂, 3 Å, ROHF, STO-3G | 11.05 | 6.46 | 1.71× | 0.665 | 0.044 |
 
-GPU gradients agreed with the archived dense gradient to 1.13e-14 and
-with all nine archived finite differences to 2.38e-9 Hartree/bohr.
-A fresh local energy difference along the first H z coordinate agreed
-to 1.24e-9 Hartree/bohr. The largest amplitude adjoint residual was
-below 2.55e-12. Capture
-reduced the CCSD iteration time, but preparation and the remaining
-host work kept the CPU gradient faster on this case.
+For the five-atom system the GPU replay needed two CCSD iterations with
+transported amplitudes and 36 with the previous guess. All three weak
+pairs retained the current MP2 amplitudes. A single CCSD transpose
+applied 8,064 small matrix products plus weighted scatters in 53 kernel
+launches. The full gradient changed by at most 5.20e-13 Hartree/bohr
+relative to the earlier CPU calculation across these runs.
+
+A separate GPU energy and gradient check rebuilt the displaced energies
+at 1e-4 bohr. Errors were 1.20e-9 Hartree/bohr on the first H z coordinate
+of CH₂⁺ and 1.62e-9 on the terminal H z coordinate of CH₂⁺ + H₂.
+All nine CH₂⁺ components also agreed with the archived finite differences
+to 2.38e-9 Hartree/bohr. See the [earlier pilot](../benchmarks/data/dlpno_open_local_20261214.json)
+for the original unbatched runs on a different GPU node.
 
 ```bash
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 python -m pytest -q tests/test_dlpno_open_local.py
 python -m benchmarks.dlpno_open_local --dimers 1 2 3 4 --spacing 9
 python -m benchmarks.dlpno_open_local --dimers 1 2 3 4 --spacing 3
+python -m benchmarks.dlpno_open_local --dimers 4 --spacing 3 --ri-tile-ao 4
+python -m benchmarks.dlpno_open_local --dimers 4 --spacing 3 --ri-tile-ao 0
 python -m benchmarks.dlpno_open_local --dimers 1 --spacing 3 --fd
 python -m benchmarks.dlpno_open_local --fd
-DLPNO_ADJOINT_CUDA_GRAPH=1 python -m benchmarks.dlpno_open_local --backend cupy --ri-backend gpu
+python -m benchmarks.dlpno_open_local --dimers 0 1 --spacing 3 --compare 3
+DLPNO_ADJOINT_CUDA_GRAPH=1 python -m benchmarks.dlpno_open_local --dimers 0 1 --spacing 3 --backend cupy --ri-backend gpu --fd
 ```
 
-For a timing comparison with a shared energy, call `driver()` from the
-probe once and run `d.kernel()`. Reuse `d` and pass `backend` and
-`ri_backend` to each `d.nuc_grad_method(...)` call. Synchronize the
-current CUDA stream on both sides of the timed section. The CLI also
-applies `--ri-backend` to its energy. The probe's small explicit ROHF
+The `--compare` option synchronizes the CUDA stream before and after
+each gradient. Independent `--fd` runs also apply the requested
+`--ri-backend` to each energy. The probe's small explicit ROHF
 Newton refinement only helps converge the disconnected reference and
 is excluded from the gradient measurement.
 

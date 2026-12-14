@@ -36,6 +36,7 @@ def _host_inputs(solver, *, dense_ri=True):
     base = copy(solver)
     base.orb = copy(solver.orb)
     l = base.orb.C_lmo
+    base._energy_lmo = l
     base.orb.C_lmo = np.hstack([stationary_boys(base.mol, block)
                                 for block in (l[:, :base.nda], l[:, base.nda:])])
     if hasattr(base, '_orbital_reference'):
@@ -70,7 +71,7 @@ class OpenShellGradients:
     """
 
     def __init__(self, base, level='auto', backend='numpy', energy_tolerance=2e-8,
-                 *, integral_backend=None, ri_backend=None):
+                 *, integral_backend=None, ri_backend=None, ri_tile_ao=64):
         if level not in ('auto', 'mp2', 'ccsd', 't0', 't1', 't'):
             raise ValueError("Expected 'auto', 'mp2', 'ccsd', 't0', 't' or 't1'")
         if backend not in ('numpy', 'cupy'):
@@ -83,6 +84,7 @@ class OpenShellGradients:
         if ri_backend not in (None, 'cpu', 'gpu'):
             raise ValueError("ri_backend must be 'cpu' or 'gpu'")
         self.integral_backend, self.ri_backend = integral_backend, ri_backend
+        self.ri_tile_ao = ri_tile_ao
         self.energy_tolerance = energy_tolerance
         self.energy = self.de = None
         self.diagnostics = {}
@@ -100,7 +102,7 @@ class OpenShellGradients:
             # An existing GPU energy uses unscreened orbital coefficients.
             # Never introduce a new coefficient cutoff in its derivative.
             opts = (solver.local_ri_options if local_parent else dict(lmo_cut=0., pao_cut=0.))
-            ri = _ri_provider(base, backend=self.ri_backend, **opts)
+            ri = _ri_provider(base, backend=self.ri_backend, derivative_tile_ao=self.ri_tile_ao, **opts)
             ri.validate_energy_support()
         self.profile['integral_backend'] = kind
         return OpenAdjoint(base, level, self.diagnostics, ri=ri, backend=self.backend)

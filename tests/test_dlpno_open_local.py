@@ -10,6 +10,8 @@ from pyscf import df
 from benchmarks.dlpno_open_gradient_check import CUTS, TIGHT
 from benchmarks.dlpno_open_local import driver, probe, reference
 from electrolites.dlpno import open_orbitals
+from electrolites.dlpno import reverse as ad
+from electrolites.dlpno.open_ccsd_batch import BatchPlan
 from electrolites.dlpno.reference_cpu import CPUUDLPNO
 from electrolites.dlpno.setup import PairList
 
@@ -69,9 +71,13 @@ def test_local_exact_limit_and_no_global_correlation_ri(monkeypatch):
     d = CPUUDLPNO(mf, reference='qro', triples='t1', integral_backend='local',
                    verbose=0, **TIGHT, **CUTS)
     aux_e2 = df.incore.aux_e2
+    calls = []
 
     def compact(mol, auxmol, *args, **kwargs):
         assert auxmol.natm < mf.mol.natm
+        if kwargs.get('comp') == 3:
+            calls.append(kwargs['intor'])
+            assert 'shls_slice' in kwargs
         return aux_e2(mol, auxmol, *args, **kwargs)
 
     def unexpected(*args, **kwargs):
@@ -79,8 +85,12 @@ def test_local_exact_limit_and_no_global_correlation_ri(monkeypatch):
 
     monkeypatch.setattr(df.incore, 'aux_e2', compact)
     monkeypatch.setattr(open_orbitals, 'three_center_derivatives', unexpected)
-    method = d.nuc_grad_method()
+    monkeypatch.setenv('DLPNO_OPEN_CCSD_WARM_START', '1')
+    method = d.nuc_grad_method(ri_tile_ao=4)
     g = method.kernel()
+    assert set(calls) == {'int3c2e_ip1'}
+    assert method.diagnostics['ccsd']['initial_guess']['doubles'] > 0
+    assert method.diagnostics['ccsd']['primal_iterations'] < d.ccsd_iterations
     np.testing.assert_allclose(g, _baseline(), atol=2e-9, rtol=0.)
     assert method.profile['integral_backend'] == 'local'
     assert method.profile['ri']['integral_blocks']['ri_backtransform_atoms'] == 3
@@ -105,11 +115,77 @@ def test_replay_requires_parent_coefficient_supports():
     d = driver(dimers=1)
     d.stop_after = 'mp2'
     d.kernel()
+    with pytest.raises(ValueError, match='derivative_tile_ao'):
+        d.nuc_grad_method(ri_tile_ao=-1).kernel()
     with pytest.raises(ValueError, match='local RI replay'):
         d.nuc_grad_method(integral_backend='dense').kernel()
     d.local_ri_options.update(lmo_cut=0., pao_cut=0.)
     with pytest.raises(ValueError, match='supports differ'):
         d.nuc_grad_method().kernel()
+
+
+def _spin_linearization():
+    """Exercise a projected pair, DF ladder, repeated gathers and scalar weights."""
+    rng = np.random.default_rng(335)
+    x = ad.Variable(rng.normal(size=22))
+    t = x[:16].reshape(4, 4)
+    y = x[16:]
+    s = rng.normal(size=(6, 4))
+    b = rng.normal(size=(9, 4, 4))
+    z = ad.Numpy().zeros((4, 4))
+    z[1:3, :] = t[[0, 0]]
+    z[2, :] = t[1]
+    w = ad.einsum('Qac,cd,Qbd->ab', b, t, b)
+    r = w + z - t.T*(y @ y)
+    v = s @ (r @ (s.T @ y)) - t.sum()*y
+    return ad.Linearization([ad.concatenate([r.ravel(), v])], [x])
+
+
+def test_batched_pullback_matches_host_with_independent_seeds():
+    linear = _spin_linearization()
+    plan = BatchPlan(linear)
+    assert plan.statistics['gemms'] > 0
+    rng = np.random.default_rng(713)
+    for _ in range(3):
+        seed = rng.normal(size=22)
+        np.testing.assert_allclose(plan.apply_numpy(seed), linear([seed])[0],
+                                   rtol=1e-12, atol=1e-11)
+
+
+def test_triplet_replay_and_real_ccsd_batch(monkeypatch):
+    from pyscf import gto, scf
+    from benchmarks.dlpno_open_gradient_check import GEOMETRY
+    from electrolites.dlpno import open_adjoint
+    mol = gto.M(atom=GEOMETRY, basis='sto-3g', spin=2, verbose=0)
+    mf = scf.ROHF(mol).run(conv_tol=1e-13, conv_tol_grad=1e-10)
+    d = CPUUDLPNO(mf, triples='t1', reference='rohf', integral_backend='local',
+                   verbose=0, **TIGHT)
+    d.kernel()
+    initial = [t.copy() for t in d.T1]
+    monkeypatch.setenv('DLPNO_OPEN_CCSD_WARM_START', '0')
+    cold = d.nuc_grad_method(ri_tile_ao=0)
+    reference = cold.kernel()
+    original = open_adjoint.implicit
+    checks = []
+
+    def check(name, x, residual, *args, **kwargs):
+        if name == 'ccsd':
+            linear = ad.Linearization([residual], [x])
+            plan = BatchPlan(linear)
+            seed = np.random.default_rng(731).normal(size=x.size)
+            np.testing.assert_allclose(plan.apply_numpy(seed), linear([seed])[0],
+                                       rtol=0., atol=1e-10)
+            checks.append(plan.statistics['gemms'])
+        return original(name, x, residual, *args, **kwargs)
+
+    monkeypatch.setenv('DLPNO_OPEN_CCSD_WARM_START', '1')
+    monkeypatch.setattr(open_adjoint, 'implicit', check)
+    warm = d.nuc_grad_method(ri_tile_ao=3)
+    np.testing.assert_allclose(warm.kernel(), reference, atol=2e-9, rtol=0.)
+    assert len(checks) == 1 and checks[0] > 0
+    assert warm.diagnostics['ccsd']['initial_guess']['singles'] == len(d.so)
+    for before, after in zip(initial, d.T1):
+        np.testing.assert_array_equal(before, after)
 
 
 @pytest.fixture
@@ -121,6 +197,51 @@ def cuda_graph(monkeypatch):
     except cp.cuda.runtime.CUDARuntimeError:
         pytest.skip('CUDA device required')
     monkeypatch.setenv('DLPNO_ADJOINT_CUDA_GRAPH', '1')
+    monkeypatch.setenv('DLPNO_OPEN_CCSD_BATCH', '1')
+
+
+def test_gpu_batched_pullback_changes_seeds(cuda_graph):
+    from electrolites.dlpno.open_ccsd_gpu import BatchedTranspose
+    linear = _spin_linearization()
+    action = BatchedTranspose(linear)
+    try:
+        rng = np.random.default_rng(418)
+        for seed in (rng.normal(size=22), np.zeros(22), rng.normal(size=22)):
+            np.testing.assert_allclose(action(seed), linear([seed])[0], rtol=1e-12, atol=1e-11)
+    finally:
+        action.close()
+    assert action.statistics['graph']['released']
+
+
+def test_gpu_shell_tiles_match_explicit_center_derivatives(cuda_graph):
+    from types import SimpleNamespace
+    from pyscf import gto
+    import cupy as cp
+    from electrolites.dlpno.gpu_integrals import GPULocalRIBlocks
+    from electrolites.dlpno.local_integrals import compact_molecule
+    mol = gto.M(atom='C 0 0 0; H .14 .97 .36; H -.09 -.85 .63', basis='6-31g*', verbose=0)
+    aux = df.addons.make_auxmol(mol, df.make_auxbasis(mol, mp2fit=True))
+    rng = np.random.default_rng(31)
+    block = object.__new__(GPULocalRIBlocks)
+    block.base = SimpleNamespace(mol=mol, auxmol=aux)
+    block.counts = dict(integral_calls=0, largest_integral_bytes=0,
+                        gpu_integral_calls=0, gpu_largest_integral_bytes=0)
+    block.derivative_tile_ao = 4
+    for atom in (0, 1):
+        q = compact_molecule(aux, [atom])
+        a = rng.normal(size=(mol.nao, 4))
+        b = rng.normal(size=(q.nao, mol.nao, 4))
+        gamma = .5*np.einsum('mi,Qni->mnQ', a, b)
+        ip1 = df.incore.aux_e2(mol, q, 'int3c2e_ip1', comp=3)
+        ip2 = df.incore.aux_e2(mol, q, 'int3c2e_ip2', comp=3)
+        centers = -np.einsum('mnQ,xmnQ->mx', gamma+gamma.swapaxes(0, 1), ip1)
+        ref = np.array([centers[i:j].sum(0) for _, _, i, j in mol.aoslice_by_atom()])
+        ref[atom] -= np.einsum('mnQ,xmnQ->x', gamma, ip2)
+        actual = np.zeros_like(ref)
+        block._contract_ip1(atom, np.arange(mol.natm), {'lmo': cp.asarray(a)},
+                            {'lmo': cp.asarray(b)}, actual)
+        np.testing.assert_allclose(actual, ref, rtol=0., atol=2e-9)
+    assert block.counts['derivative_tiles'] > 2
 
 
 def test_local_gpu_transposes_and_integrals(cuda_graph):
@@ -139,7 +260,11 @@ def test_local_gpu_transposes_and_integrals(cuda_graph):
         assert info['operator']['backend'] == 'cupy'
         assert info['operator']['calls'] > 0
         assert info['adjoint_residual'] < 1e-8
-    assert method.diagnostics['ccsd']['operator']['graph']['released']
+    op = method.diagnostics['ccsd']['operator']
+    assert op['graph']['released']
+    assert op['kind'] == 'batched_ccsd_transpose'
+    assert op['kernel_launches'] < op['gemms']
+    assert ri['derivative_tiles'] > 0
 
 
 def test_local_gpu_screened_tail_difference(cuda_graph):

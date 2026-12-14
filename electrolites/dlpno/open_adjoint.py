@@ -3,6 +3,7 @@
 Reuse the actual pair, PNO and triples contractions under a local numeric
 namespace. Only converged residuals are recorded, never DIIS iterations.
 """
+import os
 import time
 from types import SimpleNamespace
 
@@ -193,8 +194,13 @@ class OpenAdjoint(RefUDLPNO2):
         if cc:
             residual = self._cc_rows(g, singles, doubles)
             if self.backend == 'cupy':
-                from .open_ccsd_gpu import CCSDPlan
-                transpose = CCSDPlan(state, x.v, residual.v, singles, doubles).build
+                if os.environ.get('DLPNO_OPEN_CCSD_BATCH', '1') == '1':
+                    from .open_ccsd_gpu import BatchedTranspose
+                    transpose = BatchedTranspose
+                else:
+                    from .open_ccsd_gpu import CCSDPlan
+                    plan = CCSDPlan(state, x.v, residual.v, singles, doubles)
+                    transpose = lambda _: plan.build()
         else:
             residual = ad.concatenate([self._mp2_residual(*k, g)[ix]
                                        for k, ix in doubles.items()])
@@ -210,7 +216,7 @@ class OpenAdjoint(RefUDLPNO2):
         if self.backend == 'cupy':
             import cupy as xp
         plan = OverlapTranspose(state, entries, diag, order=order)
-        return lambda: plan.build(xp)
+        return lambda _: plan.build(xp)
 
     def _assign_pairs(self, vector, singles, doubles):
         numeric = ad.Numpy(self.xp)
@@ -254,10 +260,17 @@ class OpenAdjoint(RefUDLPNO2):
 
     def lccsd_iterations(self):
         state = self._primal()
+        initial = None
+        if self.ri is not None and os.environ.get('DLPNO_OPEN_CCSD_WARM_START', '1') == '1':
+            from .amplitude_initial import install_open
+            initial = install_open(state, self.ri.base)
         state.lccsd_iterations()
         self.cc_integrals()
         g = {k: self._G_cc(k) for k in self.sop}
         self._pair_root(state, g, cc=True)
+        if 'ccsd' in self.diagnostics:
+            self.diagnostics['ccsd'].update(primal_iterations=state.ccsd_iterations,
+                                            initial_guess=initial)
         e, self.de_weak = self.cc_energy(g)
         self.e_lccsd = e-self.de_weak
 

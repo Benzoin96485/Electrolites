@@ -2,6 +2,35 @@ import numpy as np
 import pytest
 from types import SimpleNamespace
 from electrolites.dlpno.amplitude_initial import rotate_pair,install
+from electrolites.dlpno.amplitude_initial import install_open
+
+
+def test_open_transport_keeps_weak_pairs_and_separate_spin_gauges():
+    from scipy.linalg import block_diag
+    rng = np.random.default_rng(75)
+    orb = SimpleNamespace(C_lmo=np.eye(3)[:, :2], C_pao=np.eye(3), S_pao=np.eye(3))
+    pl = SimpleNamespace(pairs=[(0, 0), (0, 1), (1, 0), (1, 1)], ij=np.arange(4).reshape(2, 2))
+    so = [(0, 0), (1, 0), (0, 1)]
+    common = dict(orb=orb, pl=pl, so=so, strong=[True, False, False, True],
+                  pao=[np.arange(3)]*4)
+    xa, xb = np.eye(3)[:, :2], np.eye(4)[:, [0, 1, 3]]
+    singles = [rng.normal(size=5) for _ in so]
+    t = rng.normal(size=(5, 5))
+    old = SimpleNamespace(**common, Xa=[xa]*4, Xb=[xb]*4, T1=singles, T2={(0, 2): t})
+    ua, ub = np.diag([-1., 1.]), np.linalg.qr(rng.normal(size=(3, 3)))[0]
+    u = block_diag(ua, ub)
+    weak = rng.normal(size=(5, 5))
+    state = SimpleNamespace(**common, so_index={k: i for i, k in enumerate(so)},
+                            Xa=[xa@ua]*4, Xb=[xb@ub]*4, sop_of={0: [(0, 2), (2, 0)]},
+                            ns=1, nv=lambda p: 5, T2={(0, 1): weak})
+    report = install_open(state, old)
+    assert (report['weak'], report['doubles'], report['singles']) == (1, 1, 3)
+    assert state.T2[0, 1] is weak
+    np.testing.assert_allclose(state.T2[0, 2], u.T @ t @ u, atol=1e-14)
+    np.testing.assert_array_equal(state.T2[2, 0], -state.T2[0, 2])
+    np.testing.assert_allclose(state._gradient_ccsd_initial_t1[2], u.T @ singles[2])
+    state.Xb[0] = np.eye(4)[:, :3]
+    assert install_open(state, old)['fallback'] == 1
 
 
 def fixture():

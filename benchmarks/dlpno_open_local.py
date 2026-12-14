@@ -6,8 +6,10 @@ reference, screening and amplitudes at each displacement.
 """
 import argparse
 import json
+import os
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 from pyscf import gto, scf
@@ -85,7 +87,7 @@ def signature(d):
             d._dipole_tail_tree.signature)
 
 
-def probe(dimers, spacing, cut, backend, ri_backend, fd=False):
+def probe(dimers, spacing, cut, backend, ri_backend, fd=False, ri_tile_ao=64):
     def solve(dz):
         d = driver(dimers, spacing, dz, cut, ri_backend)
         d.kernel()
@@ -93,7 +95,7 @@ def probe(dimers, spacing, cut, backend, ri_backend, fd=False):
 
     d = solve(0.)
     t = time.perf_counter()
-    method = d.nuc_grad_method(backend=backend)
+    method = d.nuc_grad_method(backend=backend, ri_tile_ao=ri_tile_ao)
     g = method.kernel()
     elapsed = time.perf_counter()-t
     ri = method.profile['ri']
@@ -105,7 +107,9 @@ def probe(dimers, spacing, cut, backend, ri_backend, fd=False):
                   far_cell_pairs=d.dipole_tail_diagnostics['far_cell_pairs'],
                   envelopes=ri['ao_envelopes'],
                   largest_integral_bytes=ri['integral_blocks']['largest_integral_bytes'],
-                  derivative_elements=ri['integral_blocks']['derivative_elements'],
+                  ri_tile_ao=ri_tile_ao,
+                  derivative_elements=ri['integral_blocks'].get('derivative_elements', 0),
+                  largest_derivative_bytes=ri['integral_blocks'].get('largest_derivative_bytes', 0),
                   ri_elements=sum(v['elements'] for v in ri['blocks'].values()),
                   diagnostics=method.diagnostics, timings=method.profile['timings'])
     if fd:
@@ -120,6 +124,51 @@ def probe(dimers, spacing, cut, backend, ri_backend, fd=False):
     return result
 
 
+def compare(dimers, spacing, cut, repeat):
+    """Same CPU energy, alternating CPU/GPU gradients, including plan setup."""
+    import cupy as cp
+    d = driver(dimers, spacing, cut)
+    d.kernel()
+    rows = []
+    ref = None
+    # One legacy measurement per device, followed by alternating runs.
+    order = ['legacy_cpu', 'legacy_gpu']
+    for i in range(repeat):
+        order.extend(('gpu', 'cpu') if i % 2 == 0 else ('cpu', 'gpu'))
+    for mode in order:
+        device = mode.endswith('gpu')
+        legacy = mode.startswith('legacy')
+        op = '0' if legacy else '1'
+        with patch.dict(os.environ, DLPNO_OPEN_CCSD_BATCH=op, DLPNO_OPEN_CCSD_WARM_START=op,
+                        DLPNO_ADJOINT_CUDA_GRAPH='1'):
+            cp.cuda.get_current_stream().synchronize()
+            start = time.perf_counter()
+            method = d.nuc_grad_method(backend='cupy' if device else 'numpy',
+                                       ri_backend='gpu' if device else 'cpu',
+                                       ri_tile_ao=0 if legacy else 64)
+            g = method.kernel()
+            cp.cuda.get_current_stream().synchronize()
+            seconds = time.perf_counter()-start
+        if ref is None:
+            ref = g
+        error = np.max(abs(g-ref))
+        if error > 2e-9:
+            raise RuntimeError(f'{mode} gradient error {error:.3e} Eh/bohr')
+        info = method.diagnostics['ccsd']
+        rows.append(dict(mode=mode, seconds=seconds, error=error,
+                         primal_iterations=info['primal_iterations'],
+                         ccsd_seconds=method.profile['timings']['lccsd'],
+                         setup_seconds=info['operator_setup_seconds'],
+                         krylov_seconds=info['krylov_seconds'],
+                         adjoint_residual=info['adjoint_residual'],
+                         operator=info.get('operator')))
+    return dict(dimers=dimers, spacing_angstrom=spacing, cut=cut,
+                gpu=cp.cuda.runtime.getDeviceProperties(cp.cuda.Device().id)['name'].decode(),
+                reference_gradient=ref, rows=rows,
+                median_seconds={m: np.median([r['seconds'] for r in rows if r['mode'] == m])
+                                for m in ('cpu', 'gpu')})
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dimers', type=int, nargs='+', default=[0], choices=range(5))
@@ -127,12 +176,22 @@ def main():
     parser.add_argument('--cut', type=float, default=1e-5)
     parser.add_argument('--backend', choices=['numpy', 'cupy'], default='numpy')
     parser.add_argument('--ri-backend', choices=['cpu', 'gpu'], default='cpu')
+    parser.add_argument('--ri-tile-ao', type=int, default=64, help='0 uses both explicit derivatives')
+    parser.add_argument('--compare', type=int, metavar='REPEATS',
+                        help='Run matched CPU and GPU gradients on a shared parent')
     parser.add_argument('--fd', action='store_true')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
+    if args.compare is not None and (args.compare < 1 or args.fd or args.backend != 'numpy'
+                                     or args.ri_backend != 'cpu' or args.ri_tile_ao != 64):
+        parser.error('--compare needs positive repeats and chooses its own backends and tile sizes')
     results = []
     for n in args.dimers:
-        data = probe(n, args.spacing, args.cut, args.backend, args.ri_backend, args.fd)
+        if args.compare:
+            data = compare(n, args.spacing, args.cut, args.compare)
+        else:
+            data = probe(n, args.spacing, args.cut, args.backend, args.ri_backend, args.fd,
+                         args.ri_tile_ao)
         print(json.dumps(data, default=native), flush=True)
         results.append(data)
         if args.output:

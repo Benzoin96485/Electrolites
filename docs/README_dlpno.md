@@ -37,7 +37,11 @@ parent uses the dense CPU adjoint. The [open-shell gradient guide](DLPNO_OPEN_GR
 also describes experimental local RI, spatial screening and GPU options.
 Use `dl.nuc_grad_method(integral_backend='local', ri_backend='gpu', backend='cupy').kernel()`
 to run the three-center work and amplitude transpose products on one GPU.
-Amplitude convergence and orbital response still use the CPU.
+The local gradient transports the parent CCSD amplitudes into the
+recomputed spin spaces and streams shell tiles of the RI derivatives.
+Amplitude convergence and orbital response still use the CPU. See the
+[matched CPU/GPU runs](DLPNO_OPEN_GRADIENT.md#locality-and-device-checks)
+for the measured small-system speedups and limits on locality.
 
 For the closed-shell local-integral energy and coordinate-independent adjoint,
 use `mf.DLPNO_CCSD_T(integral_backend='local', triples='t1')`, then
