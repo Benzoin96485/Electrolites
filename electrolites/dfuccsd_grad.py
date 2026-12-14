@@ -684,10 +684,13 @@ def solve_lambda(mycc, eris, t1, t2, l1=None, l2=None, max_cycle=50,
 
 
 # ------------------------------------------------------------ densities
-def gamma1(t1, t2, l1, l2):
+def gamma1(t1, t2, l1, l2, tri=None):
     """The response 1-RDMs (alpha, beta) over the active MOs, without the
     reference: PySCF's ``uccsd_rdm._gamma1_intermediates`` and
-    ``_make_rdm1(with_frozen=False, with_mf=False)``."""
+    ``_make_rdm1(with_frozen=False, with_mf=False)``. ``tri``
+    (``dfuccsd_t_grad.lagrangian``) adds the (T) increments of
+    ``uccsd_t_rdm._gamma1_intermediates(for_grad=True)``: the full oo and
+    vv blocks (doo -= goo, dvv += gvv) and dvo += gvo."""
     t1a, t1b = t1
     t2aa, t2ab, t2bb = t2
     l1a, l1b = l1
@@ -726,6 +729,14 @@ def gamma1(t1, t2, l1, l2):
         d[no:, :no] = d[:no, no:].T
         d[no:, no:] = .5 * (dvv + dvv.T)
         out.append(d)
+    if tri is not None:
+        for s, d in enumerate(out):
+            no = tri['goo'][s].shape[0]
+            goo, gvv, gvo = tri['goo'][s], tri['gvv'][s], tri['gvo'][s]
+            d[:no, :no] -= .5 * (goo + goo.T)
+            d[:no, no:] += .5 * gvo.T
+            d[no:, :no] += .5 * gvo
+            d[no:, no:] += .5 * (gvv + gvv.T)
     return out
 
 
@@ -795,7 +806,7 @@ def _ovvv_blk(no, per):
     return max(1, int(min(no, .1 * _avail() / max(1, 5 * 8 * per))))
 
 
-def gamma_P(t1, t2, l1, l2, c):
+def gamma_P(t1, t2, l1, l2, c, tri=None):
     """(g_a, g_b), g^P_s,pq = sum_{s' rs} Gamma^{s s'}_pqrs c^P_{s' rs} over
     the active MOs (n_s, n_s, naux), from PySCF's
     ``uccsd_rdm._gamma2_outcore`` without forming the 2-RDM.
@@ -806,7 +817,14 @@ def gamma_P(t1, t2, l1, l2, c):
     built in slices of their occupied index, their v^4 terms rewritten as
     o^3 v^3 contractions of tau with l2 . t1. Gamma excludes the separable
     (reference and 1-RDM) part: E_corr = sum_s f_s . gamma_s +
-    1/2 sum_s (pq|P)_s . g_s."""
+    1/2 sum_s (pq|P)_s . g_s.
+
+    ``tri`` (``dfuccsd_t_grad.lagrangian``) adds the (T) increments of
+    ``uccsd_t_rdm._gamma2_intermediates``: dovov-type blocks
+    (pair-symmetrised; PySCF adds them unsymmetrised, which changes no
+    energy but would change the three-index derivative terms) and
+    dooov-type blocks before their contraction, the o v^3 ones already
+    contracted with c (``h``, ``u``)."""
     t1a, t1b = t1
     t2aa, t2ab, t2bb = t2
     l1a, l1b = l1
@@ -890,13 +908,21 @@ def gamma_P(t1, t2, l1, l2, c):
 
     dovov = goovv.transpose(0, 2, 1, 3) - goovv.transpose(0, 3, 1, 2)
     dovov = (dovov + dovov.transpose(2, 3, 0, 1)) * .5
+    if tri is not None:
+        x = tri['dovov'][0]
+        dovov += .5 * (x + x.transpose(2, 3, 0, 1))
     put(0, 0, 'ovov', dovov)
     put(0, 0, 'vovo', dovov.transpose(1, 0, 3, 2))
     dOVOV = gOOVV.transpose(0, 2, 1, 3) - gOOVV.transpose(0, 3, 1, 2)
     dOVOV = (dOVOV + dOVOV.transpose(2, 3, 0, 1)) * .5
+    if tri is not None:
+        x = tri['dovov'][1]
+        dOVOV += .5 * (x + x.transpose(2, 3, 0, 1))
     put(1, 1, 'ovov', dOVOV)
     put(1, 1, 'vovo', dOVOV.transpose(1, 0, 3, 2))
     dovOV = goOvV.transpose(0, 2, 1, 3)
+    if tri is not None:
+        dovOV = dovOV + tri['dovOV']
     put(0, 1, 'ovov', dovOV)
     put(0, 1, 'vovo', dovOV.transpose(1, 0, 3, 2))
     goovv = goOvV = gOOVV = dovov = dOVOV = dovOV = None
@@ -943,12 +969,17 @@ def gamma_P(t1, t2, l1, l2, c):
     gOOOV += _ein('jkab,ib->jkia', l2bb, .25 * t1b)
     for s, g in ((0, gooov), (1, gOOOV)):
         d = g.transpose(0, 2, 1, 3) - g.transpose(1, 2, 0, 3)
+        if tri is not None:
+            d = d + tri['dooov'][s]
         put(s, s, 'ooov', d)
         put(s, s, 'ovoo', d.transpose(2, 3, 0, 1))
         put(s, s, 'oovo', d.transpose(1, 0, 3, 2))
         put(s, s, 'vooo', d.transpose(3, 2, 1, 0))
     dooOV = goOoV.transpose(0, 2, 1, 3)
     dOOov = gOoOv.transpose(0, 2, 1, 3)
+    if tri is not None:
+        dooOV = dooOV + tri['dooOV']
+        dOOov = dOOov + tri['dOOov']
     put(0, 1, 'ooov', dooOV)
     put(0, 1, 'ovoo', dOOov.transpose(2, 3, 0, 1))
     put(0, 1, 'oovo', dooOV.transpose(1, 0, 3, 2))
@@ -1105,31 +1136,43 @@ def gamma_P(t1, t2, l1, l2, c):
                 put(0, 1, 'vvvo', d.transpose(3, 2, 1, 0), (i0, i1))
                 d = None
     xaa = xab = xba = xbb = None
+    if tri is not None:     # the (T) o v^3 increments, contracted with c
+        for s in (0, 1):
+            h, u = tri['h'][s], tri['u'][s]
+            acc.add(s, 'ov', h)
+            acc.add(s, 'vo', h.transpose(1, 0, 2))
+            acc.add(s, 'vv', u + u.transpose(1, 0, 2))
     g = acc.g
     return [.5 * (x + x.transpose(1, 0, 2)) for x in g]
 
 
 # -------------------------------------------------------------- gradient
-def _lambda(mycc, log):
-    """Λ of ``mycc`` (solved here when ``mycc.l1`` is None)."""
-    if mycc.l1 is None:
+def _lambda(mycc, log, tri=None):
+    """Λ of ``mycc``: solved here when ``mycc.l1`` is None or of the other
+    kind (CCSD, or CCSD(T) with ``tri``'s sources), from ``mycc.l1`` when
+    there is one."""
+    kind = 'ccsd' if tri is None else 'ccsd_t'
+    if mycc.l1 is None or getattr(mycc, '_lambda_kind', 'ccsd') != kind:
         from electrolites.eom_gpu import _on_pool
+        src = None if tri is None else (tri['l1_src'], tri['l2_src'])
 
         def run():
             return solve_lambda(mycc, mycc.ao2mo(), mycc.t1, mycc.t2,
+                                mycc.l1, mycc.l2,
                                 max_cycle=mycc.max_cycle,
                                 tol=mycc.conv_tol_normt,
-                                verbose=mycc.verbose)
+                                verbose=mycc.verbose, source=src)
         conv, l1, l2 = _on_pool(run)()
         mycc.converged_lambda = conv
         if not conv:
             log.warn('DF-UCCSD: the Λ equations did not converge')
         mycc.l1 = tuple(cp.asnumpy(x) for x in l1)
         mycc.l2 = tuple(cp.asnumpy(x) for x in l2)
+        mycc._lambda_kind = kind
     return mycc.l1, mycc.l2
 
 
-def grad_elec(mycc, z_tol=1e-8, verbose=None):
+def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False):
     """(relaxed correlation densities [prel_a, prel_b] over all MOs,
     electronic gradient without the nuclear repulsion) of a DF-UCCSD on a
     UHF reference (exact or DF SCF; frozen core).
@@ -1145,7 +1188,15 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None):
     own). The Z-vector equation couples the spins through G:
     (e_a - e_i) z_s,ai + G_s[z]_ai = X_s,ai - X_s,ia (minus the
     frozen-core term). Every term is spin-resolved ``dfccsd.grad_elec``;
-    its closed-shell limit is half the RHF one per spin."""
+    its closed-shell limit is half the RHF one per spin.
+
+    With ``ccsd_t`` the energy is E_CCSD + E(T) (item 9):
+    ``dfuccsd_t_grad.lagrangian`` gives the (T) sources of the Λ
+    equations (solved again from the current λ unless it is already the
+    CCSD(T) one) and the (T) increments of gamma and g. Its full oo and vv
+    blocks carry the off-diagonal Fock dependence of the
+    orbital-invariant (T), so the invariance used above still holds;
+    ``mycc.e_t`` is set."""
     from gpu4pyscf.lib import logger as glog
     from electrolites.eom_gpu import _on_pool
     mf = mycc._gscf
@@ -1168,7 +1219,26 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None):
         raise NotImplementedError('DF-UCCSD gradient: frozen virtuals')
     act = [np.where(m)[0] for m in masks]
     fro = [np.where(~masks[s][:nocc[s]])[0] for s in (0, 1)]
-    l1, l2 = _lambda(mycc, log)
+    tri = None
+    if ccsd_t:
+        from electrolites import dfuccsd_t_grad
+        eris = mycc.ao2mo()
+        ints = eris.ints
+        Ca0 = mycc._active()
+        c0 = []
+        for s in (0, 1):
+            cf = ints.ri.fit(ints.ri.raw(Ca0[s], Ca0[s]))[1]
+            no = ints.nocc[s]
+            c0.append((cp.ascontiguousarray(cf[:no, no:]),
+                       cp.ascontiguousarray(cf[no:, no:])))
+            cf = None
+        tri = _on_pool(dfuccsd_t_grad.lagrangian)(eris, mycc.t1, mycc.t2,
+                                                  c0, log)
+        c0 = eris = None
+        mycc.e_t = float(tri['e_t'])
+        STATS['triples_detail'] = dict(dfuccsd_t_grad.STATS)
+        ts = _stage('triples', ts)
+    l1, l2 = _lambda(mycc, log, tri)
     if mycc._eris is not None:      # the cached MO blocks are not needed now
         mycc._eris.drop()
     ts = _stage('lambda', ts)
@@ -1185,15 +1255,15 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None):
     t2 = tuple(cp.asarray(x) for x in mycc.t2)
     l1 = tuple(cp.asarray(x) for x in l1)
     l2 = tuple(cp.asarray(x) for x in l2)
-    gam_a = gamma1(t1, t2, l1, l2)
+    gam_a = gamma1(t1, t2, l1, l2, tri)
     raw, cfit = [], []
     for s in (0, 1):
         r = ri.raw(Ca[s], Ca[s])
         raw.append(r)
         cfit.append(ri.fit(r)[1])
     r = None
-    g = _on_pool(gamma_P)(t1, t2, l1, l2, cfit)
-    t1 = t2 = l1 = l2 = None
+    g = _on_pool(gamma_P)(t1, t2, l1, l2, cfit, tri)
+    t1 = t2 = l1 = l2 = tri = None
     naux = g[0].shape[-1]
     t0 = log.timer('UCCSD three-index densities', *t0)
     ts = _stage('densities', ts)
@@ -1318,10 +1388,11 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None):
 
 class Gradients(lib.StreamObject):
     """DF-UCCSD nuclear gradient (``mycc.Gradients()``) on a UHF
-    reference."""
+    reference; with ``ccsd_t = True`` (``mycc.Gradients(ccsd_t=True)``)
+    the DF-UCCSD(T) gradient."""
 
     _keys = {'base', 'mol', 'verbose', 'stdout', 'atmlst', 'de', 'z_tol',
-             'prel'}
+             'prel', 'ccsd_t'}
 
     def __init__(self, mycc):
         self.base = mycc
@@ -1332,13 +1403,14 @@ class Gradients(lib.StreamObject):
         self.de = None
         self.z_tol = 1e-8
         self.prel = None
+        self.ccsd_t = False
 
     def kernel(self, atmlst=None):
         mycc = self.base
         if mycc.t1 is None:
             mycc.kernel()
         self.prel, de = grad_elec(mycc, z_tol=self.z_tol,
-                                  verbose=self.verbose)
+                                  verbose=self.verbose, ccsd_t=self.ccsd_t)
         mf = mycc._gscf
         de = de + cp.asnumpy(mf.nuc_grad_method().grad_nuc())
         if atmlst is not None:
