@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "electrolites"
 version = "0.1.0"
-description = "Drop-in GPU kernel replacements for GPU4PySCF: exchange, Coulomb, XC, VV10 and the analytic gradient"
+description = "GPU electronic structure on GPU4PySCF: faster kernels, coupled-cluster, DLPNO and multireference methods with analytic gradients, properties and workflows"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
 authors = [{ name = "Weiliang Luo" }]
-keywords = ["quantum chemistry", "GPU", "CUDA", "DFT", "GPU4PySCF"]
+keywords = ["quantum chemistry", "GPU", "CUDA", "DFT", "GPU4PySCF", "coupled cluster", "DLPNO", "CASPT2", "NEVPT2"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Science/Research",

@@ -1,10 +1,11 @@
-"""Electrolites -- drop-in GPU kernel replacements for GPU4PySCF.
+"""Electrolites -- GPU electronic structure on GPU4PySCF: kernel replacements
+(``patch``), added methods (``enable``, see ``features.py``) and workflows.
 
-Importing one of the modules below monkey-patches the corresponding GPU4PySCF
-entry point in place.  Whatever a module does not cover -- an angular-momentum
-class, an open-shell density, a functional it declines -- falls through to
-GPU4PySCF's own code, so a patched run computes the same quantity as an
-unpatched one.
+Importing one of the patch modules below monkey-patches the corresponding
+GPU4PySCF entry point in place.  Whatever a module does not cover -- an
+angular-momentum class, an open-shell density, a functional it declines --
+falls through to GPU4PySCF's own code, so a patched run computes the same
+quantity as an unpatched one.
 
     import electrolites
     electrolites.patch_all()                     # every applicable module
@@ -21,7 +22,8 @@ is how the ablations in ``docs/`` were measured.  There is no unpatch: the
 patches are global and the benchmarks compare separate processes, which is the
 only honest way to A/B them.
 
-Which module replaces what, and what it declines, is in README.md.
+Which module replaces what, and what it declines, is in
+docs/GPU4PYSCF_KERNELS.md; README.md is the overview of the whole package.
 """
 import importlib
 import inspect
