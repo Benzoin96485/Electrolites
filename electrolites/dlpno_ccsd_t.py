@@ -18,6 +18,9 @@ presets, ``electrolites.dlpno.options``); any threshold can be overridden
 by keyword (``T_CUT_PNO=1e-8``).  ``triples=None`` stops after the CCSD.
 Results: ``.e`` (component dictionary), ``.e_tot``, ``.e_corr``.
 
+For high-spin ROHF and UHF/QRO, ``.nuc_grad_method().kernel()`` uses
+the dense CPU adjoint. See docs/DLPNO_OPEN_GRADIENT.md for its scope.
+
 A UHF mean field is checked for internal instabilities first
 (``uhf_stability='check'``: a warning when it is not a minimum;
 ``'follow'``: followed to a minimum, ``self.mf`` replaced; ``None``: no
@@ -104,6 +107,13 @@ class DLPNO_CCSD_T:
     run = kernel
 
     def nuc_grad_method(self, method='auto', **kwargs):
+        if self.mf.mol.spin or getattr(self.mf.mo_occ, 'ndim', 0) == 2:
+            if self.integral_backend != 'dense':
+                raise NotImplementedError('Open-shell gradients require the dense backend')
+            if method not in ('auto', 'adjoint'):
+                raise ValueError('Open-shell DLPNO gradients require the adjoint method')
+            from electrolites.dlpno.open_gradient import OpenShellGradients
+            return OpenShellGradients(self, **kwargs)
         if method == 'auto':
             method = 'adjoint' if self.integral_backend == 'local' else 'direct'
         if method == 'adjoint':

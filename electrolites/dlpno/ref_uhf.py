@@ -557,6 +557,28 @@ class RefUDLPNO:
             d = dict(Bov=Bov, pos={I: r for r, I in enumerate(occ)})
             self.ints[p] = self.ints[pl.ji[p]] = d
 
+    def _mp2_residual(self, I, J, G):
+        """One ordered pair of the converged LMP2 equations."""
+        opt, pl = self.opt, self.pl
+        p = self._sp((I, J))
+        (x, s), (y, t) = self.so[I], self.so[J]
+        e = self._evec(p)
+        D = e[:, None] + e[None, :] - self._fdiag(I) - self._fdiag(J)
+        r = G[(I, J)] + D * self.T2[(I, J)]
+        for K in range(len(self.so)):
+            k = self.so[K][0]
+            ik, kj = pl.ij[x, k], pl.ij[k, y]
+            f = self._fock_oo(K, J)
+            if K != J and K != I and ik >= 0 and abs(f) > opt['F_CUT']:
+                sm = self.S(p, ik)
+                r -= f * (sm @ self.T2[(I, K)] @ sm.T)
+            f = self._fock_oo(K, I)
+            if K != I and K != J and kj >= 0 and abs(f) > opt['F_CUT']:
+                sm = self.S(p, kj)
+                r -= f * (sm @ self.T2[(K, J)] @ sm.T)
+        r *= self._spin_mask(p, s, t)
+        return r
+
     def lmp2_iterations(self):
         opt, pl = self.opt, self.pl
         self._pair_mp2_ints()
@@ -571,23 +593,7 @@ class RefUDLPNO:
             R = {}
             rms = 0.
             for (I, J) in canon:
-                p = self._sp((I, J))
-                (x, s), (y, t) = self.so[I], self.so[J]
-                e = self._evec(p)
-                D = e[:, None] + e[None, :] - self._fdiag(I) - self._fdiag(J)
-                r = G[(I, J)] + D * self.T2[(I, J)]
-                for K in range(len(self.so)):
-                    k = self.so[K][0]
-                    ik, kj = pl.ij[x, k], pl.ij[k, y]
-                    f = self._fock_oo(K, J)
-                    if K != J and K != I and ik >= 0 and abs(f) > opt['F_CUT']:
-                        sm = self.S(p, ik)
-                        r -= f * (sm @ self.T2[(I, K)] @ sm.T)
-                    f = self._fock_oo(K, I)
-                    if K != I and K != J and kj >= 0 and abs(f) > opt['F_CUT']:
-                        sm = self.S(p, kj)
-                        r -= f * (sm @ self.T2[(K, J)] @ sm.T)
-                r *= self._spin_mask(p, s, t)
+                r = self._mp2_residual(I, J, G)
                 R[(I, J)] = r
                 rms = max(rms, _rms(r))
             for (I, J) in canon:
@@ -1288,17 +1294,8 @@ class RefUDLPNO:
             if e / e_total > 0.9:
                 break
 
-    def lccsd_t_iterations(self):
-        """(T) with the occupied Fock couplings (Jiang Eq. 111), spin orbital."""
-        import itertools
-        opt = self.opt
-        nso = len(self.so)
-        keys = [key for (t, key) in self.sot]
-        keyset = set(keys)
-        e_old = {k: 0. for k in keys}
-        e_cur = {k: np.sum(self.T3[k] * (self.W3[k] + self.V3[k])) / 6. for k in keys}
-        e_prev = 0.
-
+    def _triples_residual(self, key, keyset):
+        """Spin-orbital residual before projection onto allowed virtual spins."""
         def t3_of(L, J, K, q):
             """t_{LJK} in triplet space q (permuted and projected)."""
             ids = (L, J, K)
@@ -1306,37 +1303,48 @@ class RefUDLPNO:
             if key not in keyset:
                 return None
             perm = [key.index(x) for x in ids]       # position of each index in the key
-            sign = np.linalg.det(np.eye(3)[perm])
+            sign = float(np.linalg.det(np.eye(3)[perm]))
             # antisymmetry in the occupied indices alone (virtuals stay put)
             T = self.T3[key]
             qk = self.tp[self._sot_trip[key]]
             s = self.S(q, qk)
             T = lib.einsum('aA,bB,cC,ABC->abc', s, s, s, T)
             return sign * T
+        t = self._sot_trip[key]
+        q = self.tp[t]
+        D = self.D3[key]                     # f_ii+f_jj+f_kk - e_a-e_b-e_c
+        R = self.W3[key] - D * self.T3[key]
+        for L in range(len(self.so)):
+            if L in key:
+                continue
+            for pos_, X in enumerate(key):
+                f = self._fock_oo(L, X)
+                if abs(f) < self.opt['F_CUT_T']:
+                    continue
+                ids = list(key)
+                ids[pos_] = L
+                Tl = t3_of(*ids, q)
+                if Tl is None:
+                    continue
+                R -= f * Tl
+        return R
+
+    def lccsd_t_iterations(self):
+        """(T) with the occupied Fock couplings (Jiang Eq. 111), spin orbital."""
+        opt = self.opt
+        keys = [key for (t, key) in self.sot]
+        keyset = set(keys)
+        e_old = {k: 0. for k in keys}
+        e_cur = {k: np.sum(self.T3[k] * (self.W3[k] + self.V3[k])) / 6. for k in keys}
+        e_prev = 0.
+
         for it in range(1, opt['MAXITER'] + 1):
             rms = 0.
             for key in keys:
                 if abs(e_cur[key] - e_old[key]) < abs(e_old[key] * opt['T_CUT_ITER']):
                     continue
-                I, J, K = key
-                t = self._sot_trip[key]
-                q = self.tp[t]
-                D = self.D3[key]                     # f_ii+f_jj+f_kk - e_a-e_b-e_c
-                R = self.W3[key] - D * self.T3[key]
-                for L in range(nso):
-                    for (pos_, other) in ((0, (J, K)), (1, (I, K)), (2, (I, J))):
-                        X = (I, J, K)[pos_]
-                        if L == X or L in key:
-                            continue
-                        f = self._fock_oo(L, X)
-                        if abs(f) < opt['F_CUT_T']:
-                            continue
-                        ids = list(key)
-                        ids[pos_] = L
-                        Tl = t3_of(*ids, q)
-                        if Tl is None:
-                            continue
-                        R -= f * Tl
+                D = self.D3[key]
+                R = self._triples_residual(key, keyset)
                 msk = D != 1.
                 R = R * msk
                 self.T3[key] = self.T3[key] + R / D * msk
@@ -1356,13 +1364,16 @@ class RefUDLPNO:
         return E
 
     # ------------------------------------------------------------------
+    def _dipole_correction(self, mask):
+        return float(np.sum(self.dip_e[~mask]))
+
     def kernel(self):
         opt = self.opt
         self.setup()
         n = self.n
         mask = ((self.doi_ij > opt['T_CUT_DO_IJ']) | (np.abs(self.dip_b) > opt['T_CUT_PRE'])
                 | np.eye(n, dtype=bool))
-        self.de_dipole = float(np.sum(self.dip_e[~mask]))
+        self.de_dipole = self._dipole_correction(mask)
         t = time.perf_counter()
         self.set_pairs(mask, self.domains(opt['T_CUT_MKN'] * 100, opt['T_CUT_DO'] * 2))
         e_crude = self.sc_mp2_pair_energies()
@@ -1398,7 +1409,7 @@ class RefUDLPNO:
         self.recompute_pnos()
         t = self._tick('recompute_pnos', t)
         ck = os.environ.get('DLPNO_CKPT_PNO')
-        if ck:
+        if ck and not getattr(self, '_response_replay', False):
             # state after the CC PNOs (restart of the CC: resume_cc)
             from electrolites.dlpno import checkpoint
             checkpoint.save(self, ck)

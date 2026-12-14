@@ -15,7 +15,7 @@ electrolites.enable('dlpno_mp2')
 from electrolites.dlpno_mp2 import DLPNO_MP2
 
 e = DLPNO_MP2(mf, pno='normal').kernel()   # or mf.DLPNO_MP2(pno='tight').kernel()
-g = DLPNO_MP2(mf).nuc_grad_method().kernel()   # RHF only
+g = DLPNO_MP2(mf).nuc_grad_method().kernel()   # RHF or high-spin ROHF/QRO
 ```
 
 ## Energy
@@ -68,8 +68,7 @@ DF-MP2 is still cheap.
 
 ## Limits
 
-- There is no open-shell gradient, because the DLPNO open-shell gradient
-  does not exist yet.
+- The [high-spin gradient](DLPNO_OPEN_GRADIENT.md) runs on the CPU with
+  dense integrals and includes the singles term when requested.
 - The RHF gradient has the same scope as the DLPNO-CCSD(T) gradient: no
   ECP, X2C or solvent.
-- Nothing falls back to the CPU.

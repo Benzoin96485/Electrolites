@@ -30,7 +30,13 @@ generations, TNOs and continuous screening corrections.  It requires
 tightly converged RHF and stationary Boys orbitals.  See the
 [derivation, preparation example and validation](DLPNO_ANALYTIC_GRADIENT.md)
 for the supported scope and the current dense, per-coordinate response
-cost.  Open-shell energy support does not extend to gradients yet.
+cost.
+
+For small high-spin ROHF or UHF/QRO systems, use
+`dl.nuc_grad_method().kernel()` with the dense energy driver. The
+[open-shell gradient guide](DLPNO_OPEN_GRADIENT.md) gives convergence
+settings, equations and finite-difference checks. The open-shell adjoint
+runs on the CPU, including for a GPU energy parent.
 
 For the shared local-integral energy and coordinate-independent adjoint,
 use `mf.DLPNO_CCSD_T(integral_backend='local', triples='t1')`, then

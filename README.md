@@ -38,7 +38,7 @@ each one.
 | | |
 |---|---|
 | **DLPNO-CCSD(T0) on proteins and long chains** | Crambin (642 atoms, 6177 basis functions, def2-SVP) runs on one 4×A100-80GB node. C300H602/def2-TZVP (12 912 functions) takes 2291 s after the SCF on 4 GPUs. Trp-cage (304 atoms) takes 1939 s on 4 GPUs. ORCA 6.1.1 takes about 2290 s on 64 cores and runs out of memory on 128 |
-| **DLPNO-CCSD(T) analytic gradients** | Closed shell, at the LMP2, CCSD, (T0) and iterative (T) levels. The full gradient of a 120-atom water cluster takes 47 min on 4 GPUs and agrees with finite differences to 1.1e-7 Eh/bohr. The ORCA 7 manual documents no DLPNO-CC gradient |
+| **DLPNO-CCSD(T) analytic gradients** | LMP2, CCSD, (T0) and iterative (T). The closed-shell gradient of a 120-atom water cluster takes 47 min on 4 GPUs, with two components checked against finite differences to 1.1e-7 Eh/bohr. A [dense CPU adjoint](docs/DLPNO_OPEN_GRADIENT.md) supports small high-spin ROHF and UHF/QRO systems. |
 | **Canonical coupled cluster with gradients** | DF-CCSD(T) analytic gradients (RHF) and DF-UCCSD analytic gradients (UHF). DF-UCCSD(T) energies on UHF and high-spin ROHF references; the DF-UCCSD is 48x faster than PySCF on 16 threads. EOM-EE-CCSD is up to 118x faster than a 128-core CPU node |
 | **Rank-reduced EOM-CCSD** | Reproduces TeraChem's RR-CCSD / RR-EOM-CCSD on 22 transition-metal complexes, with a median deviation of 3.1 meV and a median 6.7x shorter wall time |
 | **Multireference** | The GPU CASSCF is 32–60x faster per macro-iteration than PySCF on a CPU node. FIC-CASPT2 agrees with ORCA 6.1.1 to 1e-8 Eh and is 14–50x faster than ORCA's fastest CPU-node run. MS-, XMS-, XDW- and RMS-CASPT2 and QD-NEVPT2 are also available |
@@ -165,8 +165,8 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | Double hybrids (25 named) | RKS, UKS | [E] | [E] | — |
 | DF-CCSD, DF-CCSD(T) | RHF | [E] | [E] | — |
 | DF-UCCSD, DF-UCCSD(T) | UHF, high-spin ROHF | [E] | [E] DF-UCCSD on UHF | — |
-| DLPNO-MP2 | RHF; ROHF / QRO | [E] | [E] RHF | — |
-| DLPNO-CCSD(T0), DLPNO-CCSD(T) | RHF; ROHF / QRO | [E] | [E] RHF | — |
+| DLPNO-MP2 | RHF, ROHF / QRO | [E] | [E] RHF, ROHF / QRO (CPU) | — |
+| DLPNO-CCSD(T0), DLPNO-CCSD(T) | RHF, ROHF / QRO | [E] | [E] RHF, ROHF / QRO (CPU) | — |
 | CASSCF, SA-CASSCF (DF) | any spin | [E] | [E], with SA-CASSCF NACs | — |
 | MC-PDFT, NEVPT2, CASPT2 and multistate variants | CASSCF / CASCI | [E] | — | — |
 | EOM-CCSD, RR-EOM-CCSD, ADC(2) | RHF | [E] | — | — |
@@ -213,7 +213,8 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | capability | how |
 |---|---|
 | DLPNO-CCSD(T0) and DLPNO-CCSD(T), closed and open shell | `enable('dlpno')`, `mf.DLPNO_CCSD_T(pno=..., triples='t0' or 't1')` |
-| Standalone DLPNO-MP2: RHF energy and gradient, ROHF/QRO energy | `enable('dlpno_mp2')`, `mf.DLPNO_MP2()` |
+| Standalone DLPNO-MP2 energy and gradient, including optional ROHF/QRO singles | `enable('dlpno_mp2')`, `mf.DLPNO_MP2()` |
+| [High-spin ROHF and UHF/QRO analytic gradients](docs/DLPNO_OPEN_GRADIENT.md) with a dense CPU adjoint for small systems | `mf.DLPNO_CCSD_T(triples='t1').nuc_grad_method()` |
 | Analytic gradients (RHF) of LMP2, CCSD, (T0) and iterative (T), from a shared energy/gradient forward pass | `electrolites.dlpno.local.LocalDLPNO(...).nuc_grad_method()` |
 | All GPUs of a node, with tiers in host memory and scratch, and restarts from the PNO stage or from the CC amplitudes | `DLPNO_NGPU`, `DLPNO_CKPT_PNO`, `DLPNO_CC_AMP` |
 | Search for the lowest UHF of a radical by following instabilities | `electrolites.dlpno.uhf_ref.lowest_uhf` |
@@ -231,6 +232,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 [gradient usage and validation](docs/DLPNO_MULTIGPU_VALIDATED.md),
 [shared-forward API](docs/DLPNO_SHARED_FORWARD.md),
 [analytic derivation](docs/DLPNO_ANALYTIC_GRADIENT.md),
+[open-shell derivation and validation](docs/DLPNO_OPEN_GRADIENT.md),
 [local adjoint](docs/DLPNO_LOCAL_ADJOINT.md),
 [standalone DLPNO-MP2](docs/M1_DLPNO_MP2.md).
 
@@ -437,7 +439,7 @@ lifted ip2 kernels, which are correct but were measured not to pay off).
   and PySCF 2.13. The measurements here were made on NVIDIA A100 nodes
   (40 GB and 80 GB cards, four per node).
 * **Devices.** Every patch module except `fast1e` asserts a single device.
-  DLPNO energies and gradients use all GPUs of a node.
+  DLPNO energies and local closed-shell gradients use all GPUs of a node.
 * **Roadmap.**
   [docs/Electrolites_Next_Development_Plan.md](docs/Electrolites_Next_Development_Plan.md)
   plans the work in milestones M0–M6. M1 is merged (PR #4): analysis, active

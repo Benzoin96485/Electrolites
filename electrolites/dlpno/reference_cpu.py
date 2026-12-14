@@ -13,6 +13,7 @@ from scipy.sparse.linalg import LinearOperator, minres, eigsh
 
 from . import setup as su
 from .ref_rhf import RefDLPNO
+from .ref_uhf2 import RefUDLPNO2
 
 
 def rebind(function, **names):
@@ -218,3 +219,28 @@ _setup.dipole_pair_energies = dipole_pair_energies
 
 class CPUDLPNO(RefDLPNO):
     setup = rebind(RefDLPNO.setup, su=_setup)
+
+
+def _localize_open(mol, coefficients, method, conv_tol, mf):
+    """Polish each occupied block separately, retaining its Boys basin."""
+    if method.lower() not in ('boys', 'fb'):
+        raise NotImplementedError('The open-shell CPU reference supports Boys localization')
+    if coefficients.shape[1] < 2:
+        return coefficients
+    loc = lo.Boys(mol, coefficients)
+    loc.init_guess = None
+    loc.conv_tol = conv_tol
+    loc.conv_tol_grad = min(1e-9, np.sqrt(conv_tol * .1))
+    loc.max_cycle = 200
+    loc.verbose = 0
+    return stationary_boys(mol, loc.kernel())
+
+
+_open_setup = SimpleNamespace(**vars(_setup))
+_open_setup.Orbitals = su.Orbitals
+_open_setup.localize = _localize_open
+
+
+class CPUUDLPNO(RefUDLPNO2):
+    """Small-system ROHF or UHF/QRO energy oracle with CPU DOI and dipoles."""
+    setup = rebind(RefUDLPNO2.setup, su=_open_setup)

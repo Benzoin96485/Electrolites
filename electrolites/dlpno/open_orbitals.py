@@ -1,0 +1,277 @@
+"""Open-shell reference and orbital adjoints for the dense DLPNO oracle.
+
+All orbital charts below are *first-order* charts at the supplied solution.
+Only rotations between different occupation blocks enter the SCF solve.
+Internal rotations are fixed by the frozen-core and Boys conditions.
+"""
+import numpy as np
+from scipy.sparse.linalg import LinearOperator, gmres
+from pyscf import scf
+
+from . import reverse as ad
+from .orbital_response import one_center_derivatives, three_center_derivatives
+
+
+def implicit(name, x, residual, diagonal, diagnostics, *, limit=1e-8):
+    """Replace independent coordinates by a root of R(x, p) = 0.
+
+    Solve R_x.T lambda = -incoming once per reverse sweep. Attaching the
+    solution to R includes its dependence on every upstream quantity
+    and skips the initial guess and iteration history.
+    """
+    err = float(np.max(abs(residual.v), initial=0.))
+    if not np.isfinite(err) or err > limit:
+        raise RuntimeError(f'{name} residual {err:.3e} exceeds {limit:.1e}. '
+                           'Tighten SCF, localization or amplitude convergence')
+    if not x.size:
+        return x
+    linear = ad.Linearization([residual], [x])
+    info = diagnostics[name] = dict(variables=x.size, primal_residual=err,
+                                    lambda_solves=0)
+    diag = np.asarray(diagonal).ravel()
+    diag = np.where(abs(diag) > 1e-9, diag, 1.)
+
+    def pullback(seed):
+        def apply(v):
+            return linear([v])[0]
+        op = LinearOperator((x.size, x.size), matvec=apply, dtype=float)
+        pre = LinearOperator(op.shape, matvec=lambda v: v/diag, dtype=float)
+        iterations = []
+        lam, status = gmres(op, -seed, M=pre, atol=1e-12, rtol=1e-10,
+                            maxiter=60, restart=min(50, x.size),
+                            callback=iterations.append, callback_type='pr_norm')
+        error = float(np.max(abs(apply(lam)+seed), initial=0.))
+        if status or not np.isfinite(error) or error > 1e-8:
+            raise RuntimeError(f'{name} adjoint failed (status {status}, error {error:.3e})')
+        info.update(adjoint_residual=error, iterations=len(iterations),
+                    lambda_solves=info['lambda_solves']+1)
+        return (lam,)
+
+    return ad.operation(x.v, [residual], pullback)
+
+
+def _skew(size, indices, vector):
+    lower = ad.Numpy().zeros((size, size))
+    lower[indices] = vector
+    return lower-lower.T
+
+
+def _transport(c, s):
+    """Metric-compatible frame with zero antisymmetric connection."""
+    return c - .5*c @ (c.T @ (s-s.v) @ c)
+
+
+def _density(c, n):
+    return c[:, :n] @ c[:, :n].T
+
+
+def _fock(mf, fixed, densities):
+    """Explicit Fock leaf + linearized self-adjoint spin J/K action."""
+    def vjp(bar):
+        potential = mf.get_veff(mf.mol, (bar+bar.transpose(0, 2, 1))*.5)
+        return (bar, *np.asarray(potential))
+    return ad.operation(fixed.v, [fixed, *densities], vjp)
+
+
+def _rohf(c0, s, mf, fixed, n, diagnostics):
+    na, nb = n
+    # DOMO-SOMO, DOMO-virtual, SOMO-virtual each occur exactly once.
+    occ = (np.arange(c0.shape[1]) < na).astype(int) + (np.arange(c0.shape[1]) < nb)
+    a, i = np.where(occ[:, None] < occ[None, :])
+    wa = (a >= na).astype(float)
+    wb = (i < nb).astype(float)
+    frame = _transport(c0, s)
+
+    def orbitals(k):
+        return frame + c0 @ _skew(len(occ), (a, i), k)
+
+    x = ad.Variable(np.zeros(len(a)))
+    c = orbitals(x)
+    f = _fock(mf, fixed, [_density(c, no) for no in n])
+    fa, fb = (c.T @ f[spin] @ c for spin in (0, 1))
+    residual = wa*fa[a, i] + wb*fb[a, i]
+    diag = wa*(fa.v[a, a]-fa.v[i, i]) + wb*(fb.v[a, a]-fb.v[i, i])
+    k = implicit('rohf', x, residual, diag, diagnostics)
+    return orbitals(k)
+
+
+def _uhf(coeff, s, mf, fixed, n, diagnostics):
+    frames = [_transport(c, s) for c in coeff]
+    indices = []
+    for c, no in zip(coeff, n):
+        a, i = np.indices((c.shape[1]-no, no))
+        indices.append(((a+no).ravel(), i.ravel()))
+    sizes = [len(a) for a, i in indices]
+
+    def orbitals(k):
+        return [frame + c @ _skew(c.shape[1], ix, part)
+                for c, frame, ix, part in zip(coeff, frames, indices,
+                                               (k[:sizes[0]], k[sizes[0]:]))]
+
+    x = ad.Variable(np.zeros(sum(sizes)))
+    cs = orbitals(x)
+    f = _fock(mf, fixed, [_density(c, no) for c, no in zip(cs, n)])
+    residual, diag = [], []
+    for spin, (c, (a, i)) in enumerate(zip(cs, indices)):
+        mo = c.T @ f[spin] @ c
+        residual.append(mo[a, i])
+        diag.append(mo.v[a, a]-mo.v[i, i])
+    k = implicit('uhf', x, ad.concatenate(residual), np.concatenate(diag), diagnostics)
+    densities = [_density(c, no) for c, no in zip(orbitals(k), n)]
+    return densities, _fock(mf, fixed, densities)
+
+
+def _separate_blocks(matrix, rows, cols, *, tolerance, name):
+    """Off-block eigenvector response in arbitrary intrablock frames.
+
+    Solve A_rr K - K A_cc = -dA_rc without dividing by *within*-block
+    splittings. The value is zero since matrix is block diagonal at R0.
+    """
+    a, b = matrix.v[rows, rows], matrix.v[cols, cols]
+    e, u = np.linalg.eigh(a)
+    f, v = np.linalg.eigh(b)
+    gap = f[None, :]-e[:, None]
+    if np.min(abs(gap), initial=np.inf) < tolerance:
+        raise ValueError(f'{name} gap closes across a retained subspace boundary')
+    block = matrix[rows, cols]
+    if np.max(abs(block.v), initial=0.) > 1e-8:
+        raise RuntimeError(f'{name} frame is not stationary')
+    return u @ ((u.T @ (block-block.v) @ v)/gap) @ v.T
+
+
+def _quasi_restricted(c0, s, densities, n):
+    """Response of the three natural-occupation subspaces of Da + Db."""
+    na, nb = n
+    frame = _transport(c0, s)
+    matrix = frame.T @ s @ (densities[0]+densities[1]) @ s @ frame
+    blocks = (slice(0, nb), slice(nb, na), slice(na, c0.shape[1]))
+    k = ad.Numpy().zeros(matrix.shape)
+    for p, rows in enumerate(blocks):
+        for cols in blocks[:p]:
+            k[rows, cols] = _separate_blocks(matrix, rows, cols,
+                                              tolerance=1e-8, name='QRO occupation')
+    return frame + c0 @ (k-k.T)
+
+
+def _freeze(c, f, nc, nd):
+    if not nc or nc == nd:
+        return c
+    matrix = c.T @ ((f[0]+f[1])*.5) @ c
+    core, active = slice(0, nc), slice(nc, nd)
+    k = ad.Numpy().zeros(matrix.shape)
+    k[active, core] = _separate_blocks(matrix, active, core, tolerance=1e-9,
+                                        name='Frozen core')
+    return c + c.v @ (k-k.T)
+
+
+def _boys(mol, c, lmo, s, r, name, diagnostics):
+    """Rotate one occupied block subject to stationary Boys conditions."""
+    size = lmo.shape[1]
+    rotation = c.v.T @ s.v @ lmo
+    if np.max(abs(c.v @ rotation-lmo), initial=0.) > 1e-8:
+        raise ValueError(f'Inconsistent {name} orbital span')
+    frame = c @ rotation
+    if size < 2:
+        return frame
+    ij = np.tril_indices(size, -1)
+    dip = ad.einsum('mi,xmn,nj->xij', frame, r, frame)
+    idx = np.arange(size)
+    g0 = ad.einsum('xi,xip->pi', dip[:, idx, idx], dip)
+    residual = -2*(g0-g0.T)[ij]
+    # Use the same Newton operator as the energy localizer. Project any
+    # continuous localization degeneracy, reporting the discarded source.
+    from pyscf import lo
+    loc = lo.Boys(mol, lmo)
+    g, hop, _ = loc.gen_g_hop(np.eye(size))
+    if max(abs(g)) > 1e-8 or max(abs(residual.v-g)) > 1e-8:
+        raise RuntimeError(f'{name} Boys orbitals are not stationary')
+    h = np.column_stack([hop(v) for v in np.eye(len(g))])
+    w, u = np.linalg.eigh((h+h.T)*.5)
+    keep = abs(w) > 1e-9
+    info = diagnostics[name] = dict(stationary_residual=float(max(abs(g))),
+                                    nullity=int(sum(~keep)), lambda_solves=0)
+
+    def vjp(bar):
+        projected = u.T @ bar
+        discarded = float(np.linalg.norm(projected[~keep]))
+        if discarded > 1e-8:
+            raise RuntimeError(f'{name} gradient depends on an unresolved Boys rotation')
+        lam = -u[:, keep] @ (projected[keep]/w[keep])
+        error = float(np.max(abs(h.T @ lam+bar), initial=0.))
+        if not np.isfinite(error) or error > 1e-8:
+            raise RuntimeError(f'{name} Boys adjoint residual {error:.3e} exceeds 1e-8')
+        info.update(null_source=discarded, adjoint_residual=error, lambda_solves=1)
+        return (lam,)
+
+    k = ad.operation(np.zeros(len(g)), [residual], vjp)
+    return frame + lmo @ _skew(size, ij, k)
+
+
+class OrbitalInputs:
+    """Primitive AO inputs and contractions of their relaxed derivatives."""
+
+    def __init__(self, base, diagnostics):
+        from pyscf import df
+        mol, mf = base.mol, base.mf
+        self.mol = mol
+        self.auxmol = base.auxmol
+        self.n = na, nb = mol.nelec
+        mu = self.mu = scf.UHF(mol)
+        if getattr(mf, 'with_df', None) is not None:
+            mu = self.mu = mu.density_fit(auxbasis=mf.with_df.auxbasis)
+        c0 = np.asarray(base.C_ref)
+        self.det_coeff = np.stack((c0, c0))
+        self.occ = np.array([np.arange(c0.shape[1]) < no for no in self.n], dtype=float)
+        self.det_dm = np.array([_density(c0, no) for no in self.n])
+        s = ad.Variable(np.asarray(mf.get_ovlp()))
+        fixed = ad.Variable(np.stack([base.Fa_ao, base.Fb_ao]))
+        with mol.with_common_orig((0., 0., 0.)):
+            r = ad.Variable(mol.intor('int1e_r', comp=3))
+        self.leaves = dict(s=s, f=fixed, r=r, b=ad.Variable(df.incore.aux_e2(
+            mol, self.auxmol, 'int3c2e')), m=ad.Variable(base.J2c))
+        if base.reference == 'qro':
+            self.uhf_coeff = np.asarray(mf.mo_coeff)
+            uf = ad.Variable(np.asarray(mf.get_fock(dm=mf.make_rdm1())))
+            self.leaves['uf'] = uf
+            densities, canonical = _uhf(self.uhf_coeff, s, mu, uf, self.n, diagnostics)
+            c = _quasi_restricted(c0, s, densities, self.n)
+        else:
+            c = _rohf(c0, s, mu, fixed, self.n, diagnostics)
+            canonical = _fock(mu, fixed, [_density(c, no) for no in self.n])
+        self.c = c = _freeze(c, canonical, base.ncore, nb)
+        dm = [_density(c, no) for no in self.n]
+        self.f = _fock(mu, fixed, dm)
+        # E_ref is the QRO determinant energy, generally nonstationary
+        # with respect to the underlying UHF orbital variables.
+        self.energy = base.e_ref + sum(((d-d.v)*f).sum() for d, f in zip(dm, fixed.v))
+        self.lmo = ad.concatenate([
+            _boys(mol, c[:, base.ncore:nb], base.orb.C_lmo[:, :base.nda], s, r,
+                  'boys_domo', diagnostics),
+            _boys(mol, c[:, nb:na], base.orb.C_lmo[:, base.nda:], s, r,
+                  'boys_somo', diagnostics)], axis=1)
+
+    def contract(self, bars, atoms):
+        """Contract explicit Fock, overlap, dipole and correlation RI terms."""
+        hess = self.mu.Hessian()
+        if hasattr(hess, 'auxbasis_response'):
+            hess.auxbasis_response = 2
+        hcore = self.mu.nuc_grad_method().hcore_generator(self.mol)
+        h1 = hess.make_h1(self.det_coeff, self.occ, atmlst=atoms)
+        if 'uf' in bars:
+            u1 = hess.make_h1(self.uhf_coeff, self.occ, atmlst=atoms)
+        grad = self.mu.nuc_grad_method().grad_nuc(atmlst=atoms)
+        row = {atom: i for i, atom in enumerate(atoms)}
+        for atom in atoms:
+            f1 = np.asarray([h1[spin][atom] for spin in (0, 1)])
+            grad[row[atom]] += .5*np.einsum('sxij,sij->x', f1+hcore(atom), self.det_dm)
+            grad[row[atom]] += np.einsum('sxij,sij->x', f1, bars['f'])
+            if 'uf' in bars:
+                uf1 = np.asarray([u1[spin][atom] for spin in (0, 1)])
+                grad[row[atom]] += np.einsum('sxij,sij->x', uf1, bars['uf'])
+        for atom, axis, ds, dr in one_center_derivatives(self.mol):
+            if atom in row:
+                grad[row[atom], axis] += np.sum(ds*bars['s']) + np.sum(dr*bars['r'])
+        for atom, axis, db, dm in three_center_derivatives(self.mol, self.auxmol):
+            if atom in row:
+                grad[row[atom], axis] += np.sum(db*bars['b']) + np.sum(dm*bars['m'])
+        return grad

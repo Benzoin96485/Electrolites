@@ -26,6 +26,15 @@ from electrolites.dlpno.ref_uhf import RefUDLPNO
 
 class RefUDLPNO2(RefUDLPNO):
 
+    def nuc_grad_method(self, method='adjoint', **kwargs):
+        """Relaxed open-shell gradient of this projection convention."""
+        if method not in ('auto', 'adjoint'):
+            raise ValueError('Open-shell DLPNO gradients require the adjoint method')
+        from .open_gradient import OpenShellGradients
+        return OpenShellGradients(self, **kwargs)
+
+    Gradients = nuc_grad_method
+
     def _Kx(self, K, L):
         """plain exchange (K C|L D) in pair (k, l)'s dense space."""
         q = self.pl.ij[self.so[K][0], self.so[L][0]]
