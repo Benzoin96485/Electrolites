@@ -1,10 +1,13 @@
 """Time the GPU DF-UCCSD and UCCSD(T) energies (``electrolites.dfuccsd``,
 ``electrolites.uccsd_t_gpu``) on a DF-UHF or DF-ROHF reference (exact
-integrals with --exact), with the stage breakdown of ``dfuccsd.STATS``.
+integrals with --exact), with the stage breakdown of ``dfuccsd.STATS``;
+with --grad also the UHF DF-UCCSD Λ and analytic gradient
+(``electrolites.dfuccsd_grad``, stages in ``dfuccsd_grad.STATS``).
 
     python benchmarks/dfuccsd_bench.py --xyz benchmarks/molecules/x.xyz \\
         --basis def2-svp --charge 1 --spin 1 [--rohf] [--frozen -1] \\
-        [--exact] [--t] [--host] [--host-t]
+        [--exact] [--t] [--grad [--lambda-direct]] [--host] [--host-t] \\
+        [--host-lambda]
 
 --host times PySCF's CPU ``pyscf.cc.dfuccsd`` energy from the same
 orbitals and RI basis; --host-t also PySCF's CPU UCCSD(T) on the GPU
@@ -35,11 +38,17 @@ ap.add_argument('--host', action='store_true',
                 help="time PySCF's CPU DF-UCCSD energy")
 ap.add_argument('--host-t', action='store_true',
                 help="time PySCF's CPU UCCSD(T) on the GPU amplitudes")
+ap.add_argument('--grad', action='store_true',
+                help='time the Λ equations and the analytic gradient (UHF)')
+ap.add_argument('--lambda-direct', action='store_true',
+                help="Λ without the stored W_vvvo (the large-system path)")
+ap.add_argument('--host-lambda', action='store_true',
+                help="time PySCF's CPU DF-UCCSD Λ on the GPU amplitudes")
 a = ap.parse_args()
 
 import cupy as cp                                              # noqa: E402
 from pyscf import scf as hscf, lib                            # noqa: E402
-from electrolites import dfuccsd, uccsd_t_gpu                  # noqa: E402
+from electrolites import dfuccsd, uccsd_t_gpu, dfuccsd_grad    # noqa: E402
 
 
 def sync_time(fn):
@@ -87,8 +96,17 @@ if a.t:
     cp.get_default_memory_pool().free_all_blocks()
     e_t, t_t = sync_time(mc.ccsd_t)
 pool_gb = cp.get_default_memory_pool().total_bytes() / 1e9
-t_host = t_host_t = None
-if a.host or a.host_t:
+t_grad = gstages = None
+if a.grad:
+    cp.get_default_memory_pool().free_all_blocks()
+    if a.lambda_direct:
+        mc._lambda_direct = True
+    gr = mc.Gradients()
+    _, t_grad = sync_time(gr.kernel)
+    gstages = dict(dfuccsd_grad.STATS)
+    pool_gb = max(pool_gb, cp.get_default_memory_pool().total_bytes() / 1e9)
+t_host = t_host_t = t_host_l = None
+if a.host or a.host_t or a.host_lambda:
     from pyscf.cc import dfuccsd as hdfuccsd
     from pyscf import df
     mfc = mfh if not a.rohf else hscf.addons.convert_to_uhf(mfh)
@@ -110,6 +128,18 @@ if a.host or a.host_t:
         t_host_t = time.perf_counter() - t
         if e_t is not None:
             print(f'host E(T) diff {e_t - et_h:.2e}')
+    if a.host_lambda:
+        from pyscf.cc import uccsd_lambda
+        eris = ref.ao2mo()
+        t = time.perf_counter()
+        _, l1h, l2h = uccsd_lambda.kernel(ref, eris, mc.t1, mc.t2,
+                                          max_cycle=a.max_cycle,
+                                          tol=a.normt, verbose=0)
+        t_host_l = time.perf_counter() - t
+        if mc.l1 is not None:
+            d = max(abs(x - y).max() for x, y in zip(mc.l1 + mc.l2,
+                                                    l1h + l2h))
+            print(f'host lambda max diff {d:.2e}')
 na, nb = mc.nocc
 rec = dict(xyz=a.xyz, basis=a.basis, charge=a.charge, spin=a.spin,
            reference='ROHF' if a.rohf else 'UHF', natm=mol.natm,
@@ -120,6 +150,7 @@ rec = dict(xyz=a.xyz, basis=a.basis, charge=a.charge, spin=a.spin,
            converged=bool(mc.converged), diis_space=a.diis_space,
            conv_tol_normt=a.normt,
            stages=stages, ccsd_t_s=t_t, t_parts=dict(uccsd_t_gpu.STATS),
+           grad_s=t_grad, grad_stages=gstages, host_lambda_s=t_host_l,
            host_ccsd_s=t_host, host_t_s=t_host_t,
            host_threads=lib.num_threads(), pool_gb=pool_gb,
            e_tot=float(mc.e_tot), e_corr=float(mc.e_corr),
@@ -129,6 +160,9 @@ print(f"[{os.path.basename(a.xyz)}/{a.basis} {rec['reference']}] "
       f"nao={mol.nao} naux={rec['naux']} o={rec['nocc']} v={rec['nvir']} "
       f"CCSD {t_cc:.1f} s ({stages.get('cycles')} cycles)  "
       + (f"(T) {t_t:.1f} s  " if t_t else '')
+      + (f"Λ+gradient {t_grad:.1f} s ({gstages.get('lambda_cycles')} Λ "
+         f"cycles)  " if t_grad else '')
+      + (f"host Λ {t_host_l:.1f} s  " if t_host_l else '')
       + (f"host CCSD {t_host:.1f} s  " if t_host else '')
       + (f"host (T) {t_host_t:.1f} s  " if t_host_t else '')
       + '  '.join(f'{k} {v:.1f}' for k, v in stages.items()

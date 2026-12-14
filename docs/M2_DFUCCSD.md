@@ -256,9 +256,10 @@ not fit on the device.
 
 ## Limits and next steps
 
-- **Energies only.** UCCSD Λ, densities and gradients, and the (T)
-  Lagrangian (items 5–6 for open shells), are the rest of E04. EOM-UCCSD
-  is G09.
+- **Energies only here.** UCCSD Λ, densities and UHF gradients are
+  item 8 ([M2_DFUCCSD_GRAD.md](M2_DFUCCSD_GRAD.md)). The (T) Lagrangian
+  (item 6 for open shells) and ROHF gradients are the rest of E04.
+  EOM-UCCSD is G09.
 - **Memory.** B, the o²v² blocks and the amplitudes stay on the device;
   the (T) needs about 3 o v³ doubles more. Ferrocenium/def2-TZVP
   (v = 367) peaked at 68.3 GB of the A100's 80 GB, so it is about the
