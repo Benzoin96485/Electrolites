@@ -80,10 +80,10 @@ That document also gives the full scope and ground rules.
 
 | ORCA 7.0 capability | pp. | Electrolites | CPU PySCF |
 |---|---|---|---|
-| Open-shell canonical CC: UHF and ROHF CCSD and CCSD(T) | 394–444, 446 | **done** since M2 item 7 (energies): density-fitted UCCSD and UCCSD(T) on UHF and semicanonical high-spin ROHF references, frozen core [E `dfuccsd`, docs/M2_DFUCCSD.md]. The CC integrals are fitted in the RI basis; ORCA's UHF CC keeps the four-external integrals exact. PySCF's UCCSD(T), the reference, matches ORCA 7's conventional UHF-CCSD(T) to 1e-10. ORCA 7's MDCI refuses canonical ROHF-CCSD. Open-shell Λ, densities, EOM and gradients are still missing | yes (P7, UCCSD/UCCSD(T)) |
+| Open-shell canonical CC: UHF and ROHF CCSD and CCSD(T) | 394–444, 446 | **done** since M2 item 7 (energies): density-fitted UCCSD and UCCSD(T) on UHF and semicanonical high-spin ROHF references, frozen core [E `dfuccsd`, docs/M2_DFUCCSD.md]. The CC integrals are fitted in the RI basis; ORCA's UHF CC keeps the four-external integrals exact. PySCF's UCCSD(T), the reference, matches ORCA 7's conventional UHF-CCSD(T) to 1e-10. ORCA 7's MDCI refuses canonical ROHF-CCSD. Since M2 item 8, the UCCSD Λ, response densities and UHF DF-UCCSD analytic gradients [E `dfuccsd_grad`, docs/M2_DFUCCSD_GRAD.md]. Open-shell EOM and the UCCSD(T) and ROHF-CCSD gradients are still missing | yes (P7, UCCSD/UCCSD(T)) |
 | QCISD and QCISD(T), CCD, Brueckner CC, CEPA/n, NCEPA, CPF/NCPF, ACPF/NACPF, AQCC, pCCSD, orbital-optimised CCD, CISD/CISDT | 442–443, 446 | **absent** | partial (P2, QCISD(T), CCD, BCCD) |
 | CC2, CC3, CCSDT, CCSDT-1 to -4, UHF CCSDTQ (AUTOCI) | 446 | **absent** | — |
-| **Analytic CC gradients** (AUTOCI, RHF and UHF): CCSD, CCSD(T), CC2, CC3, CCSDT, CEPA(0) | 446–448 | **partial**: closed-shell DF-CCSD (M2 item 5) and DF-CCSD(T) (M2 item 6) analytic gradients on RHF references (exact or DF SCF, frozen core) [E `dfccsd`, `dfccsd_t`]. There are no UHF/ROHF, CC2/CC3/CCSDT or CEPA gradients | — |
+| **Analytic CC gradients** (AUTOCI, RHF and UHF): CCSD, CCSD(T), CC2, CC3, CCSDT, CEPA(0) | 446–448 | **partial**: closed-shell DF-CCSD (M2 item 5) and DF-CCSD(T) (M2 item 6) analytic gradients on RHF references (exact or DF SCF, frozen core) [E `dfccsd`, `dfccsd_t`], and since M2 item 8 DF-UCCSD analytic gradients on UHF references [E `dfuccsd_grad`]. There are no UHF-CCSD(T), ROHF, CC2/CC3/CCSDT or CEPA gradients | — |
 | **CC response properties** (AUTOCI): polarisabilities, CC GIAO-NMR shieldings, EPR g-tensor, hyperfine (with nuclear-orbit term), ZFS spin–spin term, J-coupling (FC); CC2 and CC3 second-order response | 448–453, 12 | **absent** | — |
 | Cluster-in-molecule (CIM-RI-MP2, CIM-CCSD(T), CIM-DLPNO-CCSD(T)) | 417–418 | **absent** | — |
 | Arbitrary-order CC through the MRCC interface (external program) | 472 | **absent** | — |
@@ -178,7 +178,7 @@ Counted by row, ORCA's lead is greatest in five areas:
 1. **Magnetic and EPR properties** (§I): g-tensors, hyperfine couplings, ZFS, magnetisability,
    QDPT magnetism and the ANISO modules. Electrolites has none of these on the GPU. PySCF
    (pyscf-properties) already covers several on the CPU.
-2. **Methods beyond CCSD(T) and CASPT2/NEVPT2** (§E, §H): open-shell CC gradients, the AUTOCI
+2. **Methods beyond CCSD(T) and CASPT2/NEVPT2** (§E, §H): open-shell CCSD(T) and ROHF CC gradients, the AUTOCI
    hierarchy (CC2, CC3, CCSDT, MPn) with gradients and response, the FIC/RIC-MR families,
    MR-EOM, and large-active-space solvers (ICE, DMRG).
 3. **Excited-state breadth** (§G): STEOM and IH-FSMR, ROCIS, MC-RPA, DFT/MRCI, SOC-TDDFT,

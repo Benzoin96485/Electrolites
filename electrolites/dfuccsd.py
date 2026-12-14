@@ -795,8 +795,29 @@ class DFUCCSD(pyscf_uccsd.UCCSD):
 
     uccsd_t = ccsd_t
 
-    def solve_lambda(self, *args, **kwargs):
-        raise NotImplementedError('DFUCCSD: Λ equations (next E04 step)')
+    def solve_lambda(self, t1=None, t2=None, l1=None, l2=None, eris=None):
+        """The UCCSD Λ equations on the device (``dfuccsd_grad``); sets
+        and returns host ``l1``, ``l2``."""
+        from electrolites import dfuccsd_grad
+        from electrolites.eom_gpu import _on_pool
+        if t1 is None:
+            t1 = self.t1
+        if t2 is None:
+            t2 = self.t2
+
+        def run():
+            return dfuccsd_grad.solve_lambda(
+                self, self.ao2mo(), t1, t2, l1, l2,
+                max_cycle=self.max_cycle, tol=self.conv_tol_normt,
+                verbose=self.verbose)
+        conv, l1d, l2d = _on_pool(run)()
+        self.converged_lambda = conv
+        self.l1 = tuple(cp.asnumpy(x) for x in l1d)
+        self.l2 = tuple(cp.asnumpy(x) for x in l2d)
+        return self.l1, self.l2
 
     def nuc_grad_method(self):
-        raise NotImplementedError('DFUCCSD: gradients (next E04 step)')
+        from electrolites import dfuccsd_grad
+        return dfuccsd_grad.Gradients(self)
+
+    Gradients = nuc_grad_method
