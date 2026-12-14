@@ -94,7 +94,18 @@ class LocalDLPNO(RefDLPNO):
         self.auxmol = df.addons.make_auxmol(mol, auxbasis)
         (self.bf_atom, self.ribf_atom, self.atom_bfs,
          self.atom_ribfs) = su.basis_maps(mol, self.auxmol)
-        t = self._tick('orbitals', t)
+        self._tick('orbitals', t)
+        self._prepare_screening()
+        t = time.perf_counter()
+        self.local_integrals = _ri_provider(self, **self.local_ri_options)
+        self.local_integrals.attach(self, tracked=False)
+        self._tick('df_provider', t)
+
+    def _prepare_screening(self):
+        """Spatial DOI, domains and dipole tail shared with high-spin references."""
+        mol, opt, orb = self.mol, self.opt, self.orb
+        s = orb.S
+        t = time.perf_counter()
         if self.local_screening_options is not None:
             from .local_screening import compute_local_screening
             (self.doi_ij, self.doi_iu, self.doi_uv, self.mkn,
@@ -162,7 +173,7 @@ class LocalDLPNO(RefDLPNO):
             self.dip_e, self.dip_b = dipole_pair_energies(
                 orb, self.doi_iu, opt['T_CUT_DO_PRE'], opt['S_CUT'], self.bf_atom, self.atom_bfs)
             self._dipole_reference = self.dip_e
-        t = self._tick('dipole', t)
+        self._tick('dipole', t)
         if self.local_screening_options is None:
             self.mkn = su.mulliken_atom_pops(mol, s, orb.C_lmo)
             if self.screen_storage == 'sparse':
@@ -171,9 +182,6 @@ class LocalDLPNO(RefDLPNO):
             self.screening_diagnostics = dict(storage=self.screen_storage, producer='dense_exact_grid',
                 linear_producer=False, entries={name: getattr(getattr(self, name), 'nnz', getattr(self, name).shape[0]*getattr(self, name).shape[1])
                                                 for name in ('doi_ij', 'doi_iu', 'doi_uv', 'mkn')})
-        self.local_integrals = _ri_provider(self, **self.local_ri_options)
-        self.local_integrals.attach(self, tracked=False)
-        self._tick('df_provider', t)
 
     def nuc_grad_method(self, method='adjoint', **kwargs):
         if method != 'adjoint':

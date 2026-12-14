@@ -291,6 +291,10 @@ class LocalRIBlocks(ReferenceBlocks):
             aux = compact_molecule(self.base.auxmol, aux_atoms)
             value = self._evaluate_raw(mol, aux, intor, comp)
             self.counts['integral_calls'] += 1
+            # Count evaluated scalars including both derivative centers,
+            # all three directions and any cache regenerations.
+            field = 'derivative_elements' if intor.startswith('int3c2e_ip') else 'integral_elements'
+            self.counts[field] = self.counts.get(field, 0) + value.size
             self.counts['largest_ao'] = max(self.counts['largest_ao'], mol.nao)
             self.counts['largest_aux'] = max(self.counts['largest_aux'], aux.nao)
             self.counts['largest_integral_bytes'] = max(self.counts['largest_integral_bytes'], value.nbytes)
@@ -535,7 +539,7 @@ class LocalRIBlocks(ReferenceBlocks):
         self.counts['shared_'+name+'_reads'] = self.counts.get('shared_'+name+'_reads', 0)+1
         return value.reshape(index_arrays(key, self.shapes[name])[0].shape)
 
-    def pullback(self, bars):
+    def pullback(self, bars, *, coefficients_only=False):
         """Local RI/metric forces and sources for the orbital adjoints.
 
         No AO three-center density is formed over the full molecule.
@@ -546,7 +550,8 @@ class LocalRIBlocks(ReferenceBlocks):
         start = time.perf_counter()
         force = np.zeros((base.mol.natm, 3))
         coefficient_bars = {kind: np.zeros_like(matrix) for kind, matrix in self.maps.coefficients.items()}
-        orbital_bars = {name: np.zeros_like(value) for name, value in self.orbital_sources.items()}
+        orbital_bars = {} if coefficients_only else {
+            name: np.zeros_like(value) for name, value in self.orbital_sources.items()}
         ri_terms, metric_terms = {}, {}
         for token, bar in bars.items():
             if not np.any(bar):
@@ -610,6 +615,10 @@ class LocalRIBlocks(ReferenceBlocks):
                                     shls_slice=(int(first), int(last), 0, aux.nbas))
             force[atom] -= np.einsum('PQ,xPQ->x', density, derivative)
         self.counts['local_ri_backtransform_seconds'] = time.perf_counter()-start
+        if coefficients_only:
+            # The open-shell tape owns the spin Fock, PAO and Boys
+            # transformations. Return both coefficient sources to it.
+            return coefficient_bars, force
         start = time.perf_counter()
         sources = orbital_pullback(base, coefficient_bars, orbital_bars)
         self.counts['orbital_source_seconds'] = time.perf_counter()-start

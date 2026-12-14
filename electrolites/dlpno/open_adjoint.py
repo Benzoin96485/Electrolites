@@ -1,8 +1,9 @@
-"""Dense spin-orbital reverse sweep for the RefUDLPNO2 equations.
+"""Spin-orbital reverse sweep for the RefUDLPNO2 equations.
 
 Reuse the actual pair, PNO and triples contractions under a local numeric
 namespace. Only converged residuals are recorded, never DIIS iterations.
 """
+import time
 from types import SimpleNamespace
 
 import numpy as np
@@ -11,6 +12,7 @@ from scipy.linalg import solve_sylvester
 from . import reverse as ad, setup as su
 from .adjoint import AdjointDLPNO, orthocanonicalize, values
 from .open_orbitals import OrbitalInputs, implicit
+from .open_transpose import OverlapTranspose
 from .ref_uhf2 import RefUDLPNO2
 from .reference_cpu import rebind
 
@@ -84,7 +86,7 @@ class OpenAdjoint(RefUDLPNO2):
     _dipole_energy = AdjointDLPNO._dipole_energy
     _response_replay = True
 
-    def __init__(self, base, level, diagnostics):
+    def __init__(self, base, level, diagnostics, *, ri=None, backend='numpy'):
         # Only the input data of the reference setup survive. In particular
         # none of the converged amplitude or overlap caches are shared.
         for key in ('mf', 'mol', 'reference', 'n', 'nda', 'ncore', 'ns',
@@ -101,13 +103,15 @@ class OpenAdjoint(RefUDLPNO2):
                         R_CONVERGENCE=min(1e-10, self.opt['R_CONVERGENCE']),
                         MAXITER=max(150, self.opt['MAXITER']), T_CUT_ITER=0.)
         self.diagnostics = diagnostics
-        self.inputs = OrbitalInputs(base, diagnostics)
+        self.ri = ri
+        self.backend = backend
+        self.sparse_pairs = ri is not None
+        self.inputs = OrbitalInputs(base, diagnostics, dense_ri=ri is None)
 
     def setup(self):
         inputs = self.inputs
         self.e_ref = inputs.energy
-        s, b, r = (inputs.leaves[k] for k in ('s', 'b', 'r'))
-        self.J2c = inputs.leaves['m']
+        s, r = inputs.leaves['s'], inputs.leaves['r']
         co = inputs.c[:, :inputs.n[0]]
         l = inputs.lmo
         p = np.eye(len(s)) - co @ (co.T @ s)
@@ -121,7 +125,21 @@ class OpenAdjoint(RefUDLPNO2):
         self.Fa_lp, self.Fb_lp = l.T @ fa @ p, l.T @ fb @ p
         ls = l[:, self.nda:]
         self.Fb_ps, self.Fb_ss = p.T @ fb @ ls, ls.T @ fb @ ls
-        self.dip_e = self._dipole_energy(r)
+        if self.ri is not None and hasattr(self.ri.base, '_initial_pair_mask'):
+            from .dipole_tail import orbital_inputs
+            base = self.ri.base
+            self._initial_pair_mask = base._initial_pair_mask
+            orb = dict(s=s, cl=l, p=p, sp=self.orb.S_pao, fp=self.orb.F_pao,
+                       fl=self.orb.F_lmo)
+            dip = orbital_inputs(base, orb, r, einsum=ad.einsum, canonicalize=orthocanonicalize)
+            self._distant_tail_energy = base.dipole_tail_driver.energy_ad(
+                *dip, exclusions=base._dipole_tail_exclusions, tree=base._dipole_tail_tree)
+        else:
+            self.dip_e = self._dipole_energy(r)
+        if self.ri is not None:
+            self.ri.attach_ri(self)
+            return
+        b, self.J2c = inputs.leaves['b'], inputs.leaves['m']
         tmp = ad.einsum('mnQ,mi->Qin', b, l)
         self.qij = ad.einsum('Qin,nj->Qij', tmp, l)
         self.qia = ad.einsum('Qin,nu->Qiu', tmp, p)
@@ -135,7 +153,7 @@ class OpenAdjoint(RefUDLPNO2):
         # Reuse the numerical solver with detached inputs. Copy mutable
         # amplitude dictionaries so that the weak-pair graph stays intact.
         state = object.__new__(RefUDLPNO2)
-        skip = {'inputs', 'diagnostics', '_S', '_Lcache', '_mix', '_np',
+        skip = {'inputs', 'diagnostics', 'ri', '_S', '_Lcache', '_mix', '_np',
                 '_Z', 'cc', 'ints'}
         if hasattr(self, 'T3'):
             skip.update(('qij', 'qia', 'qab', 'J2c', 'T1', 'T2'))
@@ -168,39 +186,61 @@ class OpenAdjoint(RefUDLPNO2):
             e = state._evec(p)
             diagonal.append(e[ix[0]]+e[ix[1]]-state._fdiag(i)-state._fdiag(j))
 
-        def assign(vector):
-            off = 0
-            self.T1 = []
-            for i, sl in enumerate(singles):
-                t = ad.Numpy().zeros(state.T1[i].shape)
-                size = sl.stop-sl.start
-                t[sl] = vector[off:off+size]
-                self.T1.append(t)
-                off += size
-            for (i, j), ix in doubles.items():
-                t = ad.Numpy().zeros(state.T2[i, j].shape)
-                size = len(ix[0])
-                t[ix] = vector[off:off+size]
-                self.T2[i, j] = t-t.T
-                self.T2[j, i] = -self.T2[i, j]
-                off += size
-
         x = ad.Variable(np.concatenate(amplitudes))
-        assign(x)
+        self._assign_pairs(x, singles, doubles)
+        diag = np.concatenate(diagonal)
+        transpose = None
         if cc:
-            dr, self._Z = {}, {}
-            for p, (i, j) in enumerate(self.pl.pairs):
-                if i <= j:
-                    dr[p] = dr[self.pl.ji[p]] = self._dress(p)
-            r1 = self._R1(dr)
-            r2 = self._R2(dr, g, pairs)
-            rows = [r[sl] for r, sl in zip(r1, singles)]
+            residual = self._cc_rows(g, singles, doubles)
+            if self.backend == 'cupy':
+                from .open_ccsd_gpu import CCSDPlan
+                transpose = CCSDPlan(state, x.v, residual.v, singles, doubles).build
         else:
-            r2 = {k: self._mp2_residual(*k, g) for k in pairs}
-            rows = []
+            residual = ad.concatenate([self._mp2_residual(*k, g)[ix]
+                                       for k, ix in doubles.items()])
+            transpose = self._overlap_action(state, doubles, diag, 2)
+        solution = implicit('ccsd' if cc else 'lmp2', x, residual, diag,
+                            self.diagnostics, transpose=transpose)
+        self._assign_pairs(solution, singles, doubles)
+
+    def _overlap_action(self, state, entries, diag, order):
+        if self.backend == 'numpy' and self.ri is None:
+            return None
+        xp = np
+        if self.backend == 'cupy':
+            import cupy as xp
+        plan = OverlapTranspose(state, entries, diag, order=order)
+        return lambda: plan.build(xp)
+
+    def _assign_pairs(self, vector, singles, doubles):
+        numeric = ad.Numpy(self.xp)
+        off = 0
+        self.T1 = []
+        for i, sl in enumerate(singles):
+            x = self.so[i][0]
+            t = numeric.zeros(self.nv(self.pl.ij[x, x]))
+            size = sl.stop-sl.start
+            t[sl] = vector[off:off+size]
+            self.T1.append(t)
+            off += size
+        for (i, j), ix in doubles.items():
+            t = numeric.zeros((self.nv(self._sp((i, j))),)*2)
+            size = len(ix[0])
+            t[ix] = vector[off:off+size]
+            self.T2[i, j] = t-t.T
+            self.T2[j, i] = -self.T2[i, j]
+            off += size
+
+    def _cc_rows(self, g, singles, doubles):
+        dr, self._Z = {}, {}
+        for p, (i, j) in enumerate(self.pl.pairs):
+            if i <= j:
+                dr[p] = dr[self.pl.ji[p]] = self._dress(p)
+        r1 = self._R1(dr)
+        r2 = self._R2(dr, g, doubles)
+        rows = [r[sl] for r, sl in zip(r1, singles)]
         rows.extend(r2[k][ix] for k, ix in doubles.items())
-        assign(implicit('ccsd' if cc else 'lmp2', x, ad.concatenate(rows),
-                        np.concatenate(diagonal), self.diagnostics))
+        return ad.concatenate(rows)
 
     def lmp2_iterations(self):
         state = self._primal()
@@ -244,7 +284,8 @@ class OpenAdjoint(RefUDLPNO2):
         residual = ad.concatenate([self._triples_residual(k, keyset)[m]
                                    for k, m in masks.items()])
         diag = np.concatenate([-state.D3[k][m] for k, m in masks.items()])
-        assign(implicit('triples', x, residual, diag, self.diagnostics))
+        transpose = self._overlap_action(state, masks, diag, 3)
+        assign(implicit('triples', x, residual, diag, self.diagnostics, transpose=transpose))
         return sum((self.T3[k]*(self.W3[k]+self.V3[k])).sum()/6. for k in keys)
 
     def total_energy(self, singles=False):
@@ -255,14 +296,40 @@ class OpenAdjoint(RefUDLPNO2):
 
     def gradient(self, energy, atoms):
         leaves = self.inputs.leaves
-        bars = ad.gradients(energy, list(leaves.values()))
-        return self.inputs.contract(dict(zip(leaves, bars)), atoms)
+        start = time.perf_counter()
+        if self.ri is None:
+            bars = ad.gradients(energy, list(leaves.values()))
+            force = 0.
+        else:
+            # Stop before the spin, PAO and localized-orbital response.
+            # Both explicit and integral-induced coefficient sources must
+            # arrive before any of these implicit equations is solved.
+            boundary = [self.orb.C_lmo, self.orb.C_pao, self.inputs.c,
+                        self.inputs.f, self.e_ref, leaves['s'], leaves['r']]
+            blocks = self.ri.leaves
+            linear = ad.Linearization([energy], boundary + list(blocks.values()))
+            gradients = linear([np.ones_like(energy.v)], release_graph=True)
+            seeds = gradients[:len(boundary)]
+            self._tick('correlation_reverse', start)
+            coefficients, local = self.ri.pullback(
+                dict(zip(blocks, gradients[len(boundary):])), coefficients_only=True)
+            seeds[0] += coefficients['lmo']
+            seeds[1] += coefficients['pao']
+            force = local[atoms]
+            del gradients, linear, coefficients
+            self.ri.clear_cache()
+            start_orb = time.perf_counter()
+            bars = ad.Linearization(boundary, list(leaves.values()))(seeds)
+            self._tick('orbital_reverse', start_orb)
+        start = self._tick('reverse', start)
+        result = self.inputs.contract(dict(zip(leaves, bars)), atoms) + force
+        self._tick('nuclear_contraction', start)
+        return result
 
 
 # Keep the production NumPy, SciPy and PySCF modules untouched.
 _numeric = _OpenNumpy()
 _numeric.linalg.cholesky = _cholesky
-_numeric.linalg.det = np.linalg.det
 _setup = SimpleNamespace(**vars(su))
 _setup.orthocanonicalize = orthocanonicalize
 _linalg = SimpleNamespace(solve=ad.solve, solve_triangular=ad.solve,

@@ -1,11 +1,13 @@
 # Analytic gradients of high-spin DLPNO-MP2 and DLPNO-CCSD(T)
 
-This is a small-system, dense CPU implementation for the spin-orbital
-energy equations in [ref_uhf.py](../electrolites/dlpno/ref_uhf.py) and
-[ref_uhf2.py](../electrolites/dlpno/ref_uhf2.py). It accepts a GPU energy
-parent. The gradient replays the host equations and performs all adjoint
-solves and nuclear contractions on the CPU. It returns the derivative of
-the total energy in Hartree/bohr. Forces have the opposite sign.
+The gradient differentiates the spin-orbital energy equations in
+[ref_uhf.py](../electrolites/dlpno/ref_uhf.py) and
+[ref_uhf2.py](../electrolites/dlpno/ref_uhf2.py). It returns the derivative
+of the total energy in Hartree/bohr. Forces have the opposite sign.
+The dense CPU reference accepts a GPU energy parent. The experimental
+local implementation can move three-center integrals, their derivatives
+and repeated amplitude transpose products to one GPU. Validation so far
+covers small systems.
 
 ## Getting started
 
@@ -60,8 +62,63 @@ The energy parent must have computed the requested level. Standalone
 `DLPNO_MP2` supports `level="mp2"`. Its default includes singles. The
 low-level CPU driver stops at doubles-only MP2 with `cc.stop_after = "mp2"`
 set before `cc.kernel()`. The open-shell method accepts `method="auto"` or
-`"adjoint"` with `backend="numpy"`. Atom indices are zero-based and the
+`"adjoint"` with `backend="numpy"` or `"cupy"`. Atom indices are zero-based and the
 returned rows follow the requested order.
+
+## Local integrals and single-GPU execution
+
+The three controls are independent. They apply to high-spin references.
+
+| Setting | Effect |
+| --- | --- |
+| `integral_backend="local"` on the energy | Use host amplitudes and on-demand correlation RI blocks. The gradient inherits these settings. |
+| `integral_backend="local"` on the gradient of an existing dense energy | Rebuild RI blocks with full coefficient supports. The energy driver keeps its original implementation. |
+| `ri_backend="gpu"` with local RI | Generate, transform and differentiate the three-center blocks on the GPU. The metric and cache stay on the host. Defaults to the parent's RI device or CPU. |
+| `backend="cupy"` on the gradient | Apply the LMP2, CCSD and iterative triples amplitude Jacobian transposes on the GPU. SciPy GMRES, the converged primal equations, final source sweep and orbital response run on the host. |
+
+For example, with the converged UHF and settings above, the following
+uses the same spatial and coefficient selections for the energy and
+gradient. The low-level `CPUUDLPNO` also accepts these local options.
+
+```python
+local = DLPNO_CCSD_T(mf, integral_backend="local", ri_backend="gpu",
+                    lmo_cut=1e-5, pao_cut=1e-5, local_screening_options={},
+                    dipole_tail_options={}, **settings)
+local.kernel()
+method = local.nuc_grad_method(backend="cupy")
+g = method.kernel()
+print(method.profile["ri"], method.diagnostics["ccsd"])
+```
+
+For the exact local RI limit relative to the host equations, omit both
+screening dictionaries and leave both coefficient cutoffs at zero. This
+can still involve every AO. Positive cutoffs change the energy and its
+derivative. Refine them against the target accuracy. The optional
+hierarchical dipole tail replaces the all-pairs distant sum.
+`local_screening_options={}` enables spatial DOI and population screening
+and requires the hierarchical tail. The gradient checks the coefficient
+supports against the parent and uses the same tree and exclusions.
+
+The local reverse sweep stops at the LMO, PAO, reference and AO inputs.
+The RI pullback contracts each auxiliary atom's density with both
+three-center derivatives and adds the LMO and PAO coefficient derivatives
+to the direct sources. Only then does the orbital sweep solve the
+localization and reference responses. This avoids a global correlation
+three-center tensor and keeps one solve per implicit stage.
+
+LMP2 visits the union of occupied neighbors, since either replacement
+pair can survive. The CCSD singles equation uses an inverted list of
+pair domains. Triples replacements come from the common neighbors of
+the two unchanged occupied orbitals. For each link the
+[overlap transpose](../electrolites/dlpno/open_transpose.py) applies a
+transposed overlap along each virtual axis. LMP2 subtracts the reversed
+virtual ordering when extracting independent amplitudes. The
+[CCSD device graph](../electrolites/dlpno/open_ccsd_gpu.py) differentiates
+only independent amplitudes and checks its residual against the host
+within 1e-9. All three solved adjoints are checked again with the original
+host transpose to 1e-8. `DLPNO_ADJOINT_CUDA_GRAPH=1` opts into CCSD
+capture and replay. Its preparation cost is paid once per gradient.
+The default keeps capture off.
 
 ## What is differentiated
 
@@ -273,6 +330,70 @@ selections, and fails on changed selections or a maximum error above
 The [tests](../tests/test_dlpno_open_gradient.py) also isolate standalone
 singles, weak pairs, crude elimination and dipole screening.
 
+### Locality and device checks
+
+The [probe](../benchmarks/dlpno_open_local.py) and
+[recorded data](../benchmarks/data/dlpno_open_local_20261214.json) cover
+two separate questions. All rows use iterative (T), one BLAS thread,
+the spatial screen, a hierarchical tail and 1e-5 coefficient cutoffs.
+
+First, add one through four H₂ molecules to doublet CH₂⁺ at successive
+offsets along x, with ROHF/STO-3G. The counts include ordered spatial
+pairs. The derivative count sums the actual sizes of all three-center
+derivative arrays evaluated, including both center types, Cartesian
+directions and cache regenerations. Peak block bytes refer to one
+integral array, excluding the rest of the gradient.
+
+| Spacing | Atoms | Pairs | Largest AO support | Largest block, bytes | Derivative elements |
+| --- | --- | --- | --- | --- | --- |
+| 9 Å | 5 / 7 / 9 / 11 | 10 / 11 / 12 / 13 | 9 / 9 / 9 / 9 | 56,448 throughout | 35,952 / 49,560 / 63,168 / 76,776 |
+| 3 Å | 5 / 7 / 9 / 11 | 16 / 19 / 22 / 25 | 9 / 11 / 13 / 15 | 93,312 / 139,392 / 194,688 / 259,200 | 50,544 / 95,832 / 162,240 / 253,800 |
+
+At 9 Å each extra H₂ added 13,608 derivative elements. At 3 Å the
+auxiliary-atom unions still covered every AO. Both series retained
+only ten spin triples, so these spectator tests provide little information
+about triples scaling in a connected molecule. At five atoms the terminal
+H z derivative agreed with fresh central differences at 1e-4 bohr to
+6.71e-9 and 1.26e-9 Hartree/bohr for 9 and 3 Å respectively.
+
+Second, on one A100-SXM4-80GB, the truncated DF-UHF/QRO CH₂⁺/6-31G case
+used the same local CPU energy for all modes. Each row is one full
+gradient timed after the energy, including device preparation. The runs
+were executed in the order shown without averaging. Each CCSD solve
+took 17 GMRES iterations.
+
+| RI and amplitude transpose mode | CCSD operator setup, s | CCSD Krylov, s | Gradient, s |
+| --- | ---: | ---: | ---: |
+| Host | <0.001 | 1.89 | 6.39 |
+| GPU with CCSD CUDA Graph | 3.81 | 0.84 | 11.46 |
+| GPU with eager CCSD | 0.82 | 10.22 | 15.26 |
+
+GPU gradients agreed with the archived dense gradient to 1.13e-14 and
+with all nine archived finite differences to 2.38e-9 Hartree/bohr.
+A fresh local energy difference along the first H z coordinate agreed
+to 1.24e-9 Hartree/bohr. The largest amplitude adjoint residual was
+below 2.55e-12. Capture
+reduced the CCSD iteration time, but preparation and the remaining
+host work kept the CPU gradient faster on this case.
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m pytest -q tests/test_dlpno_open_local.py
+python -m benchmarks.dlpno_open_local --dimers 1 2 3 4 --spacing 9
+python -m benchmarks.dlpno_open_local --dimers 1 2 3 4 --spacing 3
+python -m benchmarks.dlpno_open_local --dimers 1 --spacing 3 --fd
+python -m benchmarks.dlpno_open_local --fd
+DLPNO_ADJOINT_CUDA_GRAPH=1 python -m benchmarks.dlpno_open_local --backend cupy --ri-backend gpu
+```
+
+For a timing comparison with a shared energy, call `driver()` from the
+probe once and run `d.kernel()`. Reuse `d` and pass `backend` and
+`ri_backend` to each `d.nuc_grad_method(...)` call. Synchronize the
+current CUDA stream on both sides of the timed section. The CLI also
+applies `--ri-backend` to its energy. The probe's small explicit ROHF
+Newton refinement only helps converge the disconnected reference and
+is excluded from the gradient measurement.
+
 ## Scope and failure modes
 
 - Use real, high-spin, occupied-first ROHF or UHF orbitals with integer
@@ -290,9 +411,10 @@ singles, weak pairs, crude elimination and dipole screening.
   classes against the parent. A default total-energy discrepancy above
   2e-8 Hartree or a primal or adjoint residual above 1e-8 causes an error.
   Inspect `grad.diagnostics` and tighten the energy calculation first.
-- Dense AO integrals, materialized spin tensors, a dense Boys Hessian and
-  the reverse graph limit system size. Atom subsets reduce the final
-  contractions only. The [closed-shell local GPU implementation](DLPNO_LOCAL_ADJOINT.md)
-  has separate scaling and memory characteristics. Open-shell local
-  linear scaling, GPU gradient throughput and multi-GPU speedup remain
-  unverified.
+- The reference still uses global AO and orbital matrices and a dense
+  Boys Hessian. The spin tensors and host reverse graph limit system
+  size. All SOMOs enter the beta virtual space. Their count and the
+  union of AO supports can grow. Atom subsets reduce only part of the
+  final contraction. The [closed-shell local GPU implementation](DLPNO_LOCAL_ADJOINT.md)
+  has separate scaling and memory characteristics. No open-shell
+  multi-GPU gradient or connected-system linear scaling has been validated.

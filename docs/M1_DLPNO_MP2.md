@@ -68,7 +68,8 @@ DF-MP2 is still cheap.
 
 ## Limits
 
-- The [high-spin gradient](DLPNO_OPEN_GRADIENT.md) runs on the CPU with
-  dense integrals and includes the singles term when requested.
+- The [high-spin gradient](DLPNO_OPEN_GRADIENT.md) includes the requested
+  singles term with dense or local integrals. The local three-center
+  integrals and LMP2 transpose products can run on a single GPU.
 - The RHF gradient has the same scope as the DLPNO-CCSD(T) gradient: no
   ECP, X2C or solvent.

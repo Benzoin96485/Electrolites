@@ -242,5 +242,36 @@ _open_setup.localize = _localize_open
 
 
 class CPUUDLPNO(RefUDLPNO2):
-    """Small-system ROHF or UHF/QRO energy oracle with CPU DOI and dipoles."""
+    """ROHF or UHF/QRO host amplitudes with dense or local correlation RI."""
     setup = rebind(RefUDLPNO2.setup, su=_open_setup)
+
+    def __init__(self, *args, integral_backend='dense', ri_backend='cpu',
+                 lmo_cut=0., pao_cut=0., cache_bytes=64 << 20,
+                 dipole_tail_options=None, local_screening_options=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if integral_backend not in ('dense', 'local') or ri_backend not in ('cpu', 'gpu'):
+            raise ValueError('Expected dense/local integrals and cpu/gpu RI evaluation')
+        if integral_backend == 'dense' and (ri_backend != 'cpu' or lmo_cut or pao_cut):
+            raise ValueError('RI screening or GPU blocks require integral_backend="local"')
+        if not all(np.isfinite(c) and c >= 0 for c in (lmo_cut, pao_cut)):
+            raise ValueError('Coefficient cutoffs must be finite and nonnegative')
+        if cache_bytes < 0:
+            raise ValueError('cache_bytes must be nonnegative')
+        self.integral_backend, self.ri_backend = integral_backend, ri_backend
+        self.sparse_pairs = integral_backend == 'local'
+        self.local_ri_options = dict(lmo_cut=lmo_cut, pao_cut=pao_cut, cache_bytes=cache_bytes)
+        if local_screening_options is not None and dipole_tail_options is None:
+            raise ValueError('Local DOI screening requires dipole_tail_options')
+        if dipole_tail_options is not None and not self.sparse_pairs:
+            raise ValueError('The hierarchical dipole tail requires local integrals')
+        self.dipole_tail_options = None if dipole_tail_options is None else dict(dipole_tail_options)
+        self.local_screening_options = None if local_screening_options is None else dict(local_screening_options)
+        self.screen_storage = 'sparse' if dipole_tail_options is not None else 'dense'
+        self.pao_screen = 'component'
+
+    def _setup_ri(self):
+        if self.integral_backend == 'dense':
+            return super()._setup_ri()
+        from .local import _ri_provider
+        self.local_integrals = _ri_provider(self, **self.local_ri_options)
+        self.local_integrals.attach_ri(self, tracked=False)

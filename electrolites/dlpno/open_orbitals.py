@@ -1,9 +1,11 @@
-"""Open-shell reference and orbital adjoints for the dense DLPNO oracle.
+"""Open-shell reference and orbital adjoints shared by both RI backends.
 
 All orbital charts below are *first-order* charts at the supplied solution.
 Only rotations between different occupation blocks enter the SCF solve.
 Internal rotations are fixed by the frozen-core and Boys conditions.
 """
+import time
+
 import numpy as np
 from scipy.sparse.linalg import LinearOperator, gmres
 from pyscf import scf
@@ -12,7 +14,7 @@ from . import reverse as ad
 from .orbital_response import one_center_derivatives, three_center_derivatives
 
 
-def implicit(name, x, residual, diagonal, diagnostics, *, limit=1e-8):
+def implicit(name, x, residual, diagonal, diagnostics, *, limit=1e-8, transpose=None):
     """Replace independent coordinates by a root of R(x, p) = 0.
 
     Solve R_x.T lambda = -incoming once per reverse sweep. Attaching the
@@ -32,15 +34,31 @@ def implicit(name, x, residual, diagonal, diagnostics, *, limit=1e-8):
     diag = np.where(abs(diag) > 1e-9, diag, 1.)
 
     def pullback(seed):
+        start = time.perf_counter()
+        action = None
+        if transpose is not None and np.linalg.norm(seed) > 1e-12:
+            action = transpose()
+            info['operator'] = action.statistics
+        info['operator_setup_seconds'] = time.perf_counter()-start
+        start = time.perf_counter()
+
         def apply(v):
-            return linear([v])[0]
+            return linear([v])[0] if action is None else action(v)
+
         op = LinearOperator((x.size, x.size), matvec=apply, dtype=float)
         pre = LinearOperator(op.shape, matvec=lambda v: v/diag, dtype=float)
         iterations = []
-        lam, status = gmres(op, -seed, M=pre, atol=1e-12, rtol=1e-10,
-                            maxiter=60, restart=min(50, x.size),
-                            callback=iterations.append, callback_type='pr_norm')
-        error = float(np.max(abs(apply(lam)+seed), initial=0.))
+        try:
+            lam, status = gmres(op, -seed, M=pre, atol=1e-12, rtol=1e-10,
+                                maxiter=60, restart=min(50, x.size),
+                                callback=iterations.append, callback_type='pr_norm')
+        finally:
+            if action is not None:
+                action.close()
+        info['krylov_seconds'] = time.perf_counter()-start
+        # Always verify the result against the original host graph, including
+        # when the repeated transpose products were evaluated on a device.
+        error = float(np.max(abs(linear([lam])[0]+seed), initial=0.))
         if status or not np.isfinite(error) or error > 1e-8:
             raise RuntimeError(f'{name} adjoint failed (status {status}, error {error:.3e})')
         info.update(adjoint_residual=error, iterations=len(iterations),
@@ -210,7 +228,7 @@ def _boys(mol, c, lmo, s, r, name, diagnostics):
 class OrbitalInputs:
     """Primitive AO inputs and contractions of their relaxed derivatives."""
 
-    def __init__(self, base, diagnostics):
+    def __init__(self, base, diagnostics, *, dense_ri=True):
         from pyscf import df
         mol, mf = base.mol, base.mf
         self.mol = mol
@@ -227,8 +245,10 @@ class OrbitalInputs:
         fixed = ad.Variable(np.stack([base.Fa_ao, base.Fb_ao]))
         with mol.with_common_orig((0., 0., 0.)):
             r = ad.Variable(mol.intor('int1e_r', comp=3))
-        self.leaves = dict(s=s, f=fixed, r=r, b=ad.Variable(df.incore.aux_e2(
-            mol, self.auxmol, 'int3c2e')), m=ad.Variable(base.J2c))
+        self.leaves = dict(s=s, f=fixed, r=r)
+        if dense_ri:
+            self.leaves.update(b=ad.Variable(df.incore.aux_e2(
+                mol, self.auxmol, 'int3c2e')), m=ad.Variable(base.J2c))
         if base.reference == 'qro':
             self.uhf_coeff = np.asarray(mf.mo_coeff)
             uf = ad.Variable(np.asarray(mf.get_fock(dm=mf.make_rdm1())))
@@ -271,7 +291,8 @@ class OrbitalInputs:
         for atom, axis, ds, dr in one_center_derivatives(self.mol):
             if atom in row:
                 grad[row[atom], axis] += np.sum(ds*bars['s']) + np.sum(dr*bars['r'])
-        for atom, axis, db, dm in three_center_derivatives(self.mol, self.auxmol):
-            if atom in row:
-                grad[row[atom], axis] += np.sum(db*bars['b']) + np.sum(dm*bars['m'])
+        if 'b' in bars:
+            for atom, axis, db, dm in three_center_derivatives(self.mol, self.auxmol):
+                if atom in row:
+                    grad[row[atom], axis] += np.sum(db*bars['b']) + np.sum(dm*bars['m'])
         return grad

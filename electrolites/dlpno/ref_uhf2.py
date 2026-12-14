@@ -123,7 +123,7 @@ class RefUDLPNO2(RefUDLPNO):
             d, dp = self.cc[dd], dr[dd]
             o = d['o']
             r = dp['Ft'][o:, d['pos'][I]].copy()
-            for K in range(len(self.so)):
+            for K in self.spin_neighbors[x]:
                 if K == I:
                     continue
                 k = self.so[K][0]
@@ -160,7 +160,8 @@ class RefUDLPNO2(RefUDLPNO):
                     # (l C|K D) = exchange of pair (k, l) as (K D|L C)
                     r -= tl * np.sum(self._Kx(K, L).T * tp)
             # B: -sum_KL (KI|LC)~ t_KL^AC (unchanged: pair (k,l)'s own integrals)
-            for kl, (k, l) in enumerate(pl.pairs):
+            for kl in self.pairs_for_lmo[x]:
+                k, l = pl.pairs[kl]
                 dk, dpk = self.cc[kl], dr[kl]
                 if I not in dk['pos']:
                     continue

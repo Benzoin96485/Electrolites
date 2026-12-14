@@ -36,7 +36,7 @@ restricted open-shell MP2 (RMP2, Knowles et al. 1991) adds the singles
 ``sum_sigma sum_ia |f_ia|^2 / (e_i - e_a)`` in semicanonical orbitals;
 ``singles=True`` (default) adds that term exactly (canonical, O(o v)) as
 ``e['singles']``.  Total energy = E(ROHF/QRO determinant) + ``corr``.
-The dense open-shell CPU adjoint includes the chosen singles correction.
+The dense and local open-shell adjoints include the chosen singles correction.
 
     from electrolites.dlpno_mp2 import DLPNO_MP2
     e = DLPNO_MP2(mf, pno='tight').kernel()

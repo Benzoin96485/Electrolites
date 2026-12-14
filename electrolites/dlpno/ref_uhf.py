@@ -168,9 +168,23 @@ class RefUDLPNO:
         self.auxmol = auxmol = df.addons.make_auxmol(mol, auxbasis)
         (self.bf_atom, self.ribf_atom, self.atom_bfs,
          self.atom_ribfs) = su.basis_maps(mol, auxmol)
-        self.doi_ij, self.doi_iu, self.doi_uv = su.compute_doi(mol, L, P, opt['DOI_GRID'])
-        self.dip_e, self.dip_b = su.dipole_pair_energies(
-            orb, self.doi_iu, opt['T_CUT_DO_PRE'], opt['S_CUT'], self.bf_atom, self.atom_bfs)
+        if getattr(self, 'dipole_tail_options', None) is not None:
+            from .local import LocalDLPNO
+            self._orbital_reference = orb
+            LocalDLPNO._prepare_screening(self)
+        else:
+            self.doi_ij, self.doi_iu, self.doi_uv = su.compute_doi(mol, L, P, opt['DOI_GRID'])
+            self.dip_e, self.dip_b = su.dipole_pair_energies(
+                orb, self.doi_iu, opt['T_CUT_DO_PRE'], opt['S_CUT'], self.bf_atom, self.atom_bfs)
+            self.mkn = su.mulliken_atom_pops(mol, S, L)
+        self._setup_ri()
+        # spin orbitals of the active occupied space: (lmo, spin)
+        self.so = [(x, 0) for x in range(n)] + [(x, 1) for x in range(self.nda)]
+        self.so_index = {k: I for I, k in enumerate(self.so)}
+
+    def _setup_ri(self):
+        mol, auxmol, opt = self.mol, self.auxmol, self.opt
+        L, P = self.orb.C_lmo, self.orb.C_pao
         self.J2c = auxmol.intor('int2c2e')
         int3c = df.incore.aux_e2(mol, auxmol, 'int3c2e')
         tmp = lib.einsum('mnQ,mi->Qin', int3c, L)
@@ -178,18 +192,13 @@ class RefUDLPNO:
         self.qia = lib.einsum('Qin,nu->Qiu', tmp, P)
         qab = lib.einsum('mnQ,mu,nv->Quv', int3c, P, P)
         self.qab = qab * (self.doi_uv > opt['T_CUT_DO_UV'])[None]
-        del int3c, tmp
-        self.mkn = su.mulliken_atom_pops(mol, S, L)
-        # spin orbitals of the active occupied space: (lmo, spin)
-        self.so = [(x, 0) for x in range(n)] + [(x, 1) for x in range(self.nda)]
-        self.so_index = {k: I for I, k in enumerate(self.so)}
 
     def domains(self, mkn, do):
         return su.Domains(self.mkn, self.doi_iu, mkn, do, self.bf_atom, self.atom_bfs,
                           self.atom_ribfs)
 
     def set_pairs(self, mask, dom):
-        self.pl = pl = su.PairList(self.n, mask)
+        self.pl = pl = su.PairList(self.n, mask, sparse=getattr(self, 'sparse_pairs', False))
         self.dom = dom
         self.pao = [su.union(dom.lmo_paos[i], dom.lmo_paos[j]) for (i, j) in pl.pairs]
         self.ribfs = [su.union(dom.lmo_ribfs[i], dom.lmo_ribfs[j]) for (i, j) in pl.pairs]
@@ -295,12 +304,14 @@ class RefUDLPNO:
 
     def sc_mp2_pair_energies(self):
         pl = self.pl
-        e = np.zeros(len(pl))
+        # Assemble scalar lists once. A mutable tracked vector would keep
+        # a full copy of the pair list for every scalar update.
+        e = [0.] * len(pl)
         for p, (x, y) in enumerate(pl.pairs):
             if x <= y:
                 e[p] = self._sc_pair(p)
                 e[pl.ji[p]] = e[p]
-        return e
+        return np.array(e)
 
     # ------------------------------------------------------------------
     # PNO virtual spaces of a spatial pair
@@ -362,8 +373,12 @@ class RefUDLPNO:
     def _so_pairs(self):
         """ordered spin-orbital pairs (I, J), I != J, on valid spatial pairs."""
         pl = self.pl
+        # Preserve the original I,J order without testing all SO pairs.
+        self.spin_neighbors = [
+            sorted(self.so_index[y, t] for y in pl.neighbors(x) for t in (0, 1)
+                   if (y, t) in self.so_index) for x in range(self.n)]
         self.sop = [(I, J) for I, (x, s) in enumerate(self.so)
-                    for J, (y, t) in enumerate(self.so) if I != J and pl.ij[x, y] >= 0]
+                    for J in self.spin_neighbors[x] if I != J]
         self.sop_of = {}                       # spatial pair -> its spin-orbital pairs
         for (I, J) in self.sop:
             p = pl.ij[self.so[I][0], self.so[J][0]]
@@ -508,7 +523,7 @@ class RefUDLPNO:
         npair = len(pl)
         self.Xpno = [None] * npair
         self.Xa, self.ea, self.Xb, self.eb = ([None] * npair for _ in range(4))
-        self.de_pno = np.zeros(npair)
+        corrections = [0.] * npair
         self._S = {}
         self._Lcache = {}
         sc = {}
@@ -518,8 +533,9 @@ class RefUDLPNO:
                 continue
             e, Xp, de, amps, extra = self._sc_pair(p, pno)
             self._store_spaces(p, Xp)
-            self.de_pno[p] = self.de_pno[pl.ji[p]] = de
+            corrections[p] = corrections[pl.ji[p]] = de
             sc[p] = (amps, extra)
+        self.de_pno = np.array(corrections)
         self.de_pno_total = self.de_pno.sum()
         self._so_pairs()
         letter = 'ab'
@@ -557,25 +573,31 @@ class RefUDLPNO:
             d = dict(Bov=Bov, pos={I: r for r, I in enumerate(occ)})
             self.ints[p] = self.ints[pl.ji[p]] = d
 
-    def _mp2_residual(self, I, J, G):
-        """One ordered pair of the converged LMP2 equations."""
+    def _mp2_links(self, I, J):
+        """Ordered occupied replacements, including one-sided neighbors."""
         opt, pl = self.opt, self.pl
-        p = self._sp((I, J))
-        (x, s), (y, t) = self.so[I], self.so[J]
-        e = self._evec(p)
-        D = e[:, None] + e[None, :] - self._fdiag(I) - self._fdiag(J)
-        r = G[(I, J)] + D * self.T2[(I, J)]
-        for K in range(len(self.so)):
+        x, y = self.so[I][0], self.so[J][0]
+        # Either ik or kj may survive, even if the other pair is absent.
+        for K in sorted(set(self.spin_neighbors[x]).union(self.spin_neighbors[y])):
             k = self.so[K][0]
             ik, kj = pl.ij[x, k], pl.ij[k, y]
             f = self._fock_oo(K, J)
             if K != J and K != I and ik >= 0 and abs(f) > opt['F_CUT']:
-                sm = self.S(p, ik)
-                r -= f * (sm @ self.T2[(I, K)] @ sm.T)
+                yield (I, K), ik, f
             f = self._fock_oo(K, I)
             if K != I and K != J and kj >= 0 and abs(f) > opt['F_CUT']:
-                sm = self.S(p, kj)
-                r -= f * (sm @ self.T2[(K, J)] @ sm.T)
+                yield (K, J), kj, f
+
+    def _mp2_residual(self, I, J, G):
+        """One ordered pair of the converged LMP2 equations."""
+        p = self._sp((I, J))
+        s, t = self.so[I][1], self.so[J][1]
+        e = self._evec(p)
+        D = e[:, None] + e[None, :] - self._fdiag(I) - self._fdiag(J)
+        r = G[(I, J)] + D * self.T2[(I, J)]
+        for key, q, f in self._mp2_links(I, J):
+            sm = self.S(p, q)
+            r -= f * (sm @ self.T2[key] @ sm.T)
         r *= self._spin_mask(p, s, t)
         return r
 
@@ -626,15 +648,16 @@ class RefUDLPNO:
         return self.pl.ij[self.so[k[0]][0], self.so[k[1]][0]]
 
     def _mp2_pair_energies(self, G):
-        e = np.zeros(len(self.pl))
+        e = [0.] * len(self.pl)
         for k in self.sop:
             e[self._sp(k)] += .25 * np.sum(G[k] * self.T2[k])
-        return e
+        return np.array(e)
 
     def recompute_pnos(self):
         """CC PNOs from the LMP2 amplitudes of each spatial pair."""
         opt, pl = self.opt, self.pl
         G_old = {k: self._G(self._sp(k), *k) for k in self.sop}
+        corrections = list(self.de_pno)
         newX = {}
         dens = {}
         for p, (x, y) in enumerate(pl.pairs):
@@ -696,9 +719,9 @@ class RefUDLPNO:
             nfin = self._truncate(occ, ecum, e_tot, scale * opt['T_CUT_PNO'],
                                   opt['T_CUT_TRACE'], opt['T_CUT_ENERGY'], False)
             Xnew = Xo @ V[:, :nfin]
-            self.de_pno[p] += e_tot - ecum[nfin]
+            corrections[p] += e_tot - ecum[nfin]
             if q != p:
-                self.de_pno[q] = self.de_pno[p]
+                corrections[q] = corrections[p]
             newX[p] = Xnew
         # new spaces and amplitudes projected into them
         self._somo_singles_spaces(dens, newX)
@@ -715,6 +738,7 @@ class RefUDLPNO:
             R = scipy.linalg.block_diag(Ra, Rb)
             self.T2[k] = R.T @ self.T2[k] @ R
         self._S = {}
+        self.de_pno = np.array(corrections)
         self.de_pno_total = self.de_pno.sum()
 
     def _somo_singles_spaces(self, dens, newX):
@@ -730,8 +754,9 @@ class RefUDLPNO:
             paos = self.pao[p]
             X0, _ = su.orthocanonicalize(S[np.ix_(paos, paos)], self.Fa_pao[np.ix_(paos, paos)], opt['S_CUT'])
             acc, cnt = 0., 0
-            for q, (a, b) in enumerate(pl.pairs):
-                if a > b or q == p or x not in (a, b) or q not in dens:
+            for other in pl.neighbors(x):
+                q = pl.ij[min(x, other), max(x, other)]
+                if q == p or q not in dens:
                     continue
                 Xo, D = dens[q]
                 s = Xo.T @ S[np.ix_(self.pao[q], paos)] @ X0
@@ -753,6 +778,11 @@ class RefUDLPNO:
     # ------------------------------------------------------------------
     def cc_integrals(self):
         pl = self.pl
+        # Invert membership once for the occupied-pair part of R1.
+        self.pairs_for_lmo = [[] for _ in range(self.n)]
+        for p, members in enumerate(self.lmos):
+            for m in members:
+                self.pairs_for_lmo[m].append(p)
         self.cc = [None] * len(pl)
         self._mix = {}
         self._np = {}
@@ -945,7 +975,7 @@ class RefUDLPNO:
                     Fv -= .5 * sm.T @ (self.T2[(K, L)] @ Gu[(K, L)].T) @ sm
             r += t @ Fv.T + Fv @ t
             # occupied Fock terms
-            for K in range(len(self.so)):
+            for K in sorted(d['occ']):
                 k = self.so[K][0]
                 ik, kj = pl.ij[x, k], pl.ij[k, y]
                 if ik >= 0 and K != I and (K, J) in Fp:
@@ -1118,7 +1148,7 @@ class RefUDLPNO:
         return D
 
     def triples_sparsity(self, prescreen):
-        opt, pl, n = self.opt, self.pl, self.n
+        opt, pl = self.opt, self.pl
         if prescreen:
             trip = []
             for p, (i, j) in enumerate(pl.pairs):
@@ -1144,7 +1174,7 @@ class RefUDLPNO:
                         for (i, j, k) in self.trip]
         self.t_paos = [su.union(dom.lmo_paos[i], dom.lmo_paos[j], dom.lmo_paos[k])
                        for (i, j, k) in self.trip]
-        self.t_lmos = [np.where((pl.ij[i] >= 0) & (pl.ij[j] >= 0) & (pl.ij[k] >= 0))[0]
+        self.t_lmos = [np.intersect1d(self.lmos[pl.ij[i, j]], pl.neighbors(k), assume_unique=True)
                        for (i, j, k) in self.trip]
         self.tno_scale = np.ones(len(self.trip))
         # spin-orbital triples I < J < K of every spatial triplet
@@ -1269,17 +1299,18 @@ class RefUDLPNO:
 
     def lccsd_t0(self, save=False):
         E = 0.
-        self.e_ijk = np.zeros(len(self.trip))
+        e_ijk = [0.] * len(self.trip)
         if save:
             self.W3, self.V3, self.T3, self.D3 = {}, {}, {}, {}
         for (t, key) in self.sot:
             W, V, D = self._wv(t, *key)
             T3 = W / D
             e = np.sum(T3 * (W + V)) / 6.
-            self.e_ijk[t] += e
+            e_ijk[t] += e
             E += e
             if save:
                 self.W3[key], self.V3[key], self.T3[key], self.D3[key] = W, V, T3, D
+        self.e_ijk = np.array(e_ijk)
         self._sot_trip = {key: t for t, key in self.sot}
         return E
 
@@ -1294,27 +1325,15 @@ class RefUDLPNO:
             if e / e_total > 0.9:
                 break
 
-    def _triples_residual(self, key, keyset):
-        """Spin-orbital residual before projection onto allowed virtual spins."""
-        def t3_of(L, J, K, q):
-            """t_{LJK} in triplet space q (permuted and projected)."""
-            ids = (L, J, K)
-            key = tuple(sorted(ids))
-            if key not in keyset:
-                return None
-            perm = [key.index(x) for x in ids]       # position of each index in the key
-            sign = float(np.linalg.det(np.eye(3)[perm]))
-            # antisymmetry in the occupied indices alone (virtuals stay put)
-            T = self.T3[key]
-            qk = self.tp[self._sot_trip[key]]
-            s = self.S(q, qk)
-            T = lib.einsum('aA,bB,cC,ABC->abc', s, s, s, T)
-            return sign * T
-        t = self._sot_trip[key]
-        q = self.tp[t]
-        D = self.D3[key]                     # f_ii+f_jj+f_kk - e_a-e_b-e_c
-        R = self.W3[key] - D * self.T3[key]
-        for L in range(len(self.so)):
+    def _triples_links(self, key, keyset):
+        """Occupied replacements and permutation signs in the triples equations."""
+        # A replacement must pair with both unchanged occupied orbitals.
+        # It need not be a neighbor of the orbital being replaced.
+        a, b, c = (self.so[i][0] for i in key)
+        candidates = set()
+        for i, j in ((a, b), (a, c), (b, c)):
+            candidates.update(self.dom_so[self.pl.ij[i, j]])
+        for L in sorted(candidates):
             if L in key:
                 continue
             for pos_, X in enumerate(key):
@@ -1323,10 +1342,21 @@ class RefUDLPNO:
                     continue
                 ids = list(key)
                 ids[pos_] = L
-                Tl = t3_of(*ids, q)
-                if Tl is None:
+                other = tuple(sorted(ids))
+                if other not in keyset:
                     continue
-                R -= f * Tl
+                # Only occupied indices are permuted. The virtual indices stay put.
+                sign = -1 if abs(other.index(L)-pos_) % 2 else 1
+                yield other, sign*f
+
+    def _triples_residual(self, key, keyset):
+        """Spin-orbital residual before projection onto allowed virtual spins."""
+        q = self.tp[self._sot_trip[key]]
+        D = self.D3[key]
+        R = self.W3[key] - D * self.T3[key]
+        for other, f in self._triples_links(key, keyset):
+            s = self.S(q, self.tp[self._sot_trip[other]])
+            R -= f * lib.einsum('aA,bB,cC,ABC->abc', s, s, s, self.T3[other])
         return R
 
     def lccsd_t_iterations(self):
@@ -1371,14 +1401,18 @@ class RefUDLPNO:
         opt = self.opt
         self.setup()
         n = self.n
-        mask = ((self.doi_ij > opt['T_CUT_DO_IJ']) | (np.abs(self.dip_b) > opt['T_CUT_PRE'])
-                | np.eye(n, dtype=bool))
-        self.de_dipole = self._dipole_correction(mask)
+        if hasattr(self, '_initial_pair_mask'):
+            mask = self._initial_pair_mask
+            self.de_dipole = self._distant_tail_energy
+        else:
+            mask = ((self.doi_ij > opt['T_CUT_DO_IJ']) | (np.abs(self.dip_b) > opt['T_CUT_PRE'])
+                    | np.eye(n, dtype=bool))
+            self.de_dipole = self._dipole_correction(mask)
         t = time.perf_counter()
         self.set_pairs(mask, self.domains(opt['T_CUT_MKN'] * 100, opt['T_CUT_DO'] * 2))
         e_crude = self.sc_mp2_pair_energies()
         t = self._tick('crude_prescreen', t)
-        keep = np.zeros((n, n), bool)
+        keep = su.empty_mask_like(mask)
         self.de_lmp2_eliminated = 0.
         for p, (i, j) in enumerate(self.pl.pairs):
             if abs(e_crude[p]) >= opt['T_CUT_PAIRS_MP2'] or i == j:

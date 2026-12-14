@@ -38,7 +38,7 @@ each one.
 | | |
 |---|---|
 | **DLPNO-CCSD(T0) on proteins and long chains** | Crambin (642 atoms, 6177 basis functions, def2-SVP) runs on one 4×A100-80GB node. C300H602/def2-TZVP (12 912 functions) takes 2291 s after the SCF on 4 GPUs. Trp-cage (304 atoms) takes 1939 s on 4 GPUs. ORCA 6.1.1 takes about 2290 s on 64 cores and runs out of memory on 128 |
-| **DLPNO-CCSD(T) analytic gradients** | LMP2, CCSD, (T0) and iterative (T). The closed-shell gradient of a 120-atom water cluster takes 47 min on 4 GPUs, with two components checked against finite differences to 1.1e-7 Eh/bohr. A [dense CPU adjoint](docs/DLPNO_OPEN_GRADIENT.md) supports small high-spin ROHF and UHF/QRO systems. |
+| **DLPNO-CCSD(T) analytic gradients** | LMP2, CCSD, (T0) and iterative (T). The closed-shell gradient of a 120-atom water cluster takes 47 min on 4 GPUs, with two components checked against finite differences to 1.1e-7 Eh/bohr. [High-spin ROHF and UHF/QRO gradients](docs/DLPNO_OPEN_GRADIENT.md) have a dense CPU reference and experimental local RI and single-GPU options. |
 | **Canonical coupled cluster with gradients** | DF-CCSD(T) analytic gradients (RHF) and DF-UCCSD analytic gradients (UHF). DF-UCCSD(T) energies on UHF and high-spin ROHF references; the DF-UCCSD is 48x faster than PySCF on 16 threads. EOM-EE-CCSD is up to 118x faster than a 128-core CPU node |
 | **Rank-reduced EOM-CCSD** | Reproduces TeraChem's RR-CCSD / RR-EOM-CCSD on 22 transition-metal complexes, with a median deviation of 3.1 meV and a median 6.7x shorter wall time |
 | **Multireference** | The GPU CASSCF is 32–60x faster per macro-iteration than PySCF on a CPU node. FIC-CASPT2 agrees with ORCA 6.1.1 to 1e-8 Eh and is 14–50x faster than ORCA's fastest CPU-node run. MS-, XMS-, XDW- and RMS-CASPT2 and QD-NEVPT2 are also available |
@@ -214,7 +214,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 |---|---|
 | DLPNO-CCSD(T0) and DLPNO-CCSD(T), closed and open shell | `enable('dlpno')`, `mf.DLPNO_CCSD_T(pno=..., triples='t0' or 't1')` |
 | Standalone DLPNO-MP2 energy and gradient, including optional ROHF/QRO singles | `enable('dlpno_mp2')`, `mf.DLPNO_MP2()` |
-| [High-spin ROHF and UHF/QRO analytic gradients](docs/DLPNO_OPEN_GRADIENT.md) with a dense CPU adjoint for small systems | `mf.DLPNO_CCSD_T(triples='t1').nuc_grad_method()` |
+| [High-spin ROHF and UHF/QRO analytic gradients](docs/DLPNO_OPEN_GRADIENT.md) with optional local RI and GPU transpose products | `mf.DLPNO_CCSD_T(triples='t1').nuc_grad_method(integral_backend='local')` |
 | Analytic gradients (RHF) of LMP2, CCSD, (T0) and iterative (T), from a shared energy/gradient forward pass | `electrolites.dlpno.local.LocalDLPNO(...).nuc_grad_method()` |
 | All GPUs of a node, with tiers in host memory and scratch, and restarts from the PNO stage or from the CC amplitudes | `DLPNO_NGPU`, `DLPNO_CKPT_PNO`, `DLPNO_CC_AMP` |
 | Search for the lowest UHF of a radical by following instabilities | `electrolites.dlpno.uhf_ref.lowest_uhf` |

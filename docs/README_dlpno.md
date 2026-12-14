@@ -32,13 +32,14 @@ tightly converged RHF and stationary Boys orbitals.  See the
 for the supported scope and the current dense, per-coordinate response
 cost.
 
-For small high-spin ROHF or UHF/QRO systems, use
-`dl.nuc_grad_method().kernel()` with the dense energy driver. The
-[open-shell gradient guide](DLPNO_OPEN_GRADIENT.md) gives convergence
-settings, equations and finite-difference checks. The open-shell adjoint
-runs on the CPU, including for a GPU energy parent.
+For high-spin ROHF or UHF/QRO, the default gradient of a dense energy
+parent uses the dense CPU adjoint. The [open-shell gradient guide](DLPNO_OPEN_GRADIENT.md)
+also describes experimental local RI, spatial screening and GPU options.
+Use `dl.nuc_grad_method(integral_backend='local', ri_backend='gpu', backend='cupy').kernel()`
+to run the three-center work and amplitude transpose products on one GPU.
+Amplitude convergence and orbital response still use the CPU.
 
-For the shared local-integral energy and coordinate-independent adjoint,
+For the closed-shell local-integral energy and coordinate-independent adjoint,
 use `mf.DLPNO_CCSD_T(integral_backend='local', triples='t1')`, then
 `dl.nuc_grad_method(backend='cupy').kernel()`.  The
 [local adjoint derivation and scaling audit](DLPNO_LOCAL_ADJOINT.md) describe

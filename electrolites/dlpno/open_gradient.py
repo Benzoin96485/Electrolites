@@ -1,4 +1,4 @@
-"""Relaxed high-spin DLPNO gradients, dense host reference implementation."""
+"""Relaxed high-spin DLPNO gradients with dense or local RI integrals."""
 from copy import copy
 
 import numpy as np
@@ -31,15 +31,18 @@ def _validate(mf, localizer):
         raise NotImplementedError('Mixed DF-J and exact exchange response is unsupported')
 
 
-def _host_inputs(solver):
+def _host_inputs(solver, *, dense_ri=True):
     """Keep the energy driver's domains and the selected localization basin."""
     base = copy(solver)
     base.orb = copy(solver.orb)
     l = base.orb.C_lmo
     base.orb.C_lmo = np.hstack([stationary_boys(base.mol, block)
                                 for block in (l[:, :base.nda], l[:, base.nda:])])
+    if hasattr(base, '_orbital_reference'):
+        base._orbital_reference = base.orb
     # Rebuild in PySCF AO ordering, independent of device storage/parking.
-    base.J2c = base.auxmol.intor('int2c2e')
+    if dense_ri:
+        base.J2c = base.auxmol.intor('int2c2e')
     return base
 
 
@@ -59,27 +62,52 @@ def _check_selection(solver, response, level):
 
 
 class OpenShellGradients:
-    """Dense CPU adjoint for high-spin ROHF and UHF-derived QRO energies.
+    """Adjoint for high-spin ROHF and UHF-derived QRO energies.
 
     By default follow the converged parent, including its choice of MP2
     singles. A CC parent's level='mp2' is always its doubles-only LMP2
     stage. Return total nuclear energy derivatives in Hartree/Bohr.
     """
 
-    def __init__(self, base, level='auto', backend='numpy', energy_tolerance=2e-8):
+    def __init__(self, base, level='auto', backend='numpy', energy_tolerance=2e-8,
+                 *, integral_backend=None, ri_backend=None):
         if level not in ('auto', 'mp2', 'ccsd', 't0', 't1', 't'):
             raise ValueError("Expected 'auto', 'mp2', 'ccsd', 't0', 't' or 't1'")
-        if backend != 'numpy':
-            raise NotImplementedError('Open-shell gradients currently run on the CPU (numpy)')
+        if backend not in ('numpy', 'cupy'):
+            raise ValueError("backend must be 'numpy' or 'cupy'")
         if not np.isfinite(energy_tolerance) or energy_tolerance < 0:
             raise ValueError('energy_tolerance must be finite and nonnegative')
         self.base, self.level, self.backend = base, level, backend
+        if integral_backend not in (None, 'dense', 'local'):
+            raise ValueError("integral_backend must be 'dense' or 'local'")
+        if ri_backend not in (None, 'cpu', 'gpu'):
+            raise ValueError("ri_backend must be 'cpu' or 'gpu'")
+        self.integral_backend, self.ri_backend = integral_backend, ri_backend
         self.energy_tolerance = energy_tolerance
         self.energy = self.de = None
         self.diagnostics = {}
+        self.profile = {}
+
+    def _response(self, solver, level):
+        local_parent = hasattr(solver, 'local_integrals')
+        kind = self.integral_backend or ('local' if local_parent or self.ri_backend else 'dense')
+        if kind == 'dense' and (local_parent or self.ri_backend):
+            raise ValueError('A local energy or explicit ri_backend requires a local RI replay')
+        base = _host_inputs(solver, dense_ri=kind == 'dense')
+        ri = None
+        if kind == 'local':
+            from .local import _ri_provider
+            # An existing GPU energy uses unscreened orbital coefficients.
+            # Never introduce a new coefficient cutoff in its derivative.
+            opts = (solver.local_ri_options if local_parent else dict(lmo_cut=0., pao_cut=0.))
+            ri = _ri_provider(base, backend=self.ri_backend, **opts)
+            ri.validate_energy_support()
+        self.profile['integral_backend'] = kind
+        return OpenAdjoint(base, level, self.diagnostics, ri=ri, backend=self.backend)
 
     def kernel(self, atmlst=None):
         parent = self.base
+        self.profile = {}
         self.energy = self.de = None
         self.diagnostics = {}
         wrapped = hasattr(parent, 'build_solver')
@@ -114,18 +142,27 @@ class OpenShellGradients:
         if standalone or self.level == 'auto':
             expected = parent.e['tot']
         self.diagnostics.update(reference=solver.reference, level=level, singles=singles)
-        response = OpenAdjoint(_host_inputs(solver), level, self.diagnostics)
+        response = self._response(solver, level)
         energy = response.total_energy(singles=singles)
         _check_selection(solver, response, level)
-        error = float(energy.v-expected)
+        replay_energy = float(energy.v)
+        error = replay_energy-expected
         self.diagnostics['energy_error'] = error
         if not np.isfinite(error) or abs(error) > self.energy_tolerance:
             raise RuntimeError(f'Open-shell response energy differs by {error:.3e} Eh. '
                                'Check convergence, cutoffs and the localization basin')
         result = response.gradient(energy, atoms)
+        self.profile.update(timings=response.timings, spatial_pairs=len(response.pl),
+                            spin_pairs=len(response.sop), spin_triples=len(getattr(response, 'sot', ())))
+        if response.ri is not None:
+            self.profile['ri'] = response.ri.statistics()
+            for key in ('screening_diagnostics', 'dipole_tail_diagnostics',
+                        'dipole_prescreen_diagnostics', 'dipole_preparation_diagnostics'):
+                if hasattr(solver, key):
+                    self.profile[key] = getattr(solver, key)
         if not np.isfinite(result).all():
             raise FloatingPointError('Nonfinite open-shell DLPNO gradient')
-        self.energy = float(energy.v)
+        self.energy = replay_energy
         self.de = result
         return result
 

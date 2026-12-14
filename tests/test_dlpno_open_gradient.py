@@ -127,8 +127,8 @@ def test_mp2_singles_and_subset_order():
 def test_open_guards_and_parent_energy():
     d = CPUUDLPNO(_mf('rohf'), reference='rohf', triples=None, verbose=0, **TIGHT)
     d.stop_after = 'mp2'
-    with pytest.raises(NotImplementedError, match='CPU'):
-        d.nuc_grad_method(backend='cupy')
+    with pytest.raises(ValueError, match='backend'):
+        d.nuc_grad_method(backend='invalid')
     with pytest.raises(ValueError, match='adjoint'):
         d.nuc_grad_method(method='direct')
     with pytest.raises(ValueError, match='atmlst'):
@@ -174,3 +174,6 @@ def test_open_gpu_parent(reference, level):
     assert abs(method.energy-d.e_tot) < 2e-8
     fd = (parent(STEP).kernel()-parent(-STEP).kernel())/(2*STEP)
     assert abs(g[0, 2]-fd) < 2e-7
+    local = d.nuc_grad_method(integral_backend='local', ri_backend='gpu')
+    np.testing.assert_allclose(local.kernel([1]), g, atol=2e-9, rtol=0.)
+    assert local.profile['ri']['integral_blocks']['gpu_integral_calls'] > 0
