@@ -30,7 +30,7 @@ import numpy as np
 import electrolites
 electrolites.enable('dlpno_mp2')
 
-from pyscf import gto, scf, cc, mp                              # noqa: E402
+from pyscf import gto, scf, cc, lib, mp                         # noqa: E402
 from pyscf.data import elements                                 # noqa: E402
 from electrolites.dlpno_mp2 import DLPNO_MP2                    # noqa: E402
 
@@ -58,7 +58,7 @@ def canonical_rmp2(mf, aux):
     return m.e_corr
 
 
-def canonical_romp2(mf, nc, aux):
+def canonical_romp2(mf, nc, aux, *, check_cc=False):
     """semicanonical doubles + singles of the ROHF determinant (PySCF)."""
     mu = scf.addons.convert_to_uhf(mf)
     F = mu.get_fock(dm=mu.make_rdm1())
@@ -76,12 +76,26 @@ def canonical_romp2(mf, nc, aux):
         Cs.append(np.hstack(blocks))
     mu.mo_coeff = np.array(Cs)
     mu.mo_occ = np.array([np.sort(occ[0])[::-1], np.sort(occ[1])[::-1]])
-    mycc = cc.UCCSD(mu, frozen=nc).density_fit(auxbasis=aux)
-    eris = mycc.ao2mo()
-    e2, (t1a, t1b), _ = mycc.init_amps(eris)
-    na, nb = t1a.shape[0], t1b.shape[0]
-    e1 = (np.einsum('ia,ia', t1a, eris.focka[:na, na:])
-          + np.einsum('ia,ia', t1b, eris.fockb[:nb, nb:]))
+    # The large Ni check only needs (ia|jb). Building all CC integral
+    # classes, in particular (ia|bc), dominated this MP2 regression.
+    fock = [c.T @ f @ c for c, f in zip(Cs, F)]
+    mu.mo_energy = np.array([np.diag(f) for f in fock])
+    pt = mp.UMP2(mu, frozen=nc).density_fit(auxbasis=aux)
+    # PySCF subtracts the entire process RSS, including the live DLPNO
+    # solver and CUDA host allocations, from the MP2 workspace budget.
+    pt.max_memory = max(pt.max_memory, lib.current_memory()[0] + 2048)
+    e2, _ = pt.kernel(with_t2=False)
+    e1 = 0.
+    for f, e, n in zip(fock, mu.mo_energy, mu.mol.nelec):
+        e1 += np.sum(f[nc:n, n:]**2 / (e[nc:n, None]-e[None, n:]))
+    if check_cc:
+        mycc = cc.UCCSD(mu, frozen=nc).density_fit(auxbasis=aux)
+        eris = mycc.ao2mo()
+        e_cc, (t1a, t1b), _ = mycc.init_amps(eris)
+        na, nb = t1a.shape[0], t1b.shape[0]
+        singles = (np.einsum('ia,ia', t1a, eris.focka[:na, na:])
+                   + np.einsum('ia,ia', t1b, eris.fockb[:nb, nb:]))
+        np.testing.assert_allclose((e2, e1), (e_cc, singles), atol=1e-10, rtol=0.)
     return e2, e1
 
 
@@ -124,7 +138,7 @@ def section1():
         conv_tol=1e-11)
     d = DLPNO_MP2(mf, auxbasis='cc-pvdz-ri', verbose=0, **FULL)
     d.kernel()
-    e2, e1 = canonical_romp2(mf, d.solver.ncore, 'cc-pvdz-ri')
+    e2, e1 = canonical_romp2(mf, d.solver.ncore, 'cc-pvdz-ri', check_cc=True)
     report('CH3 ROHF: doubles = semicanonical UMP2 doubles',
            abs(d.e['lmp2'] - e2) < 1e-8, f'{d.e["lmp2"] - e2:+.1e}')
     report('CH3 ROHF: singles = semicanonical sum t1 f',
