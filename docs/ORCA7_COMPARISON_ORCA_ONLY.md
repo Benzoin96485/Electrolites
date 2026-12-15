@@ -37,7 +37,7 @@ That document also gives the full scope and ground rules.
 | ADFT (analytic DFT), including RI-RPA@ADFT | 355–357 | **absent** | — |
 | DeltaSCF: excited-state SCF, AutoDeltaSCF, spin purification, transition densities between non-orthogonal states, TDMs and oscillator strengths, generalised Mulliken–Hush couplings | 1258–1272 | **absent** | partial (S8, `mom_occ`) |
 | SGS-DFT (static ground-state DFT for X-ray spectra) | 1318–1332 | **absent** | — |
-| HFLD (HF plus London dispersion) | 1312 | **partial**. [Projected HFLD](M3_HFLD.md) supports RHF, high-spin ROHF, UHF/HFLD and QRO/HFLD. Strong-pair energies differ from ORCA 7. | — |
+| HFLD (HF plus London dispersion) | 1312 | **partial**. [Projected HFLD](M3_HFLD.md) supports RHF, high-spin ROHF, UHF/HFLD and QRO/HFLD. Experimental [RHF pair domains](M3_HFLD_PAIR_DOMAINS.md) match 18/20 strong energies and 14/20 final dispersion energies at 1e-8 Eh. | — |
 | FOD (fractional-occupation-weighted density) analysis | 873–879 | **absent**. Fermi smearing exists [G] | — |
 | Semiempirical NDDO and NDO methods: MNDO, AM1, PM3, CNDO/INDO, ZINDO/1,2 and ZINDO/S (with CIS); native GFN0-, GFN1- and GFN2-xTB with ALPB | 333–343 | **absent**. Only PM6 [G], which is still under development | — |
 | Finite *quadrupolar* electric fields | 251–253 | **partial**: a uniform dipolar field exists [G `qmmm/external_field`] | — |
@@ -166,7 +166,7 @@ That document also gives the full scope and ground rules.
 | Mulliken, Löwdin, Mayer, Hirshfeld and MBIS populations, local spin, UNO populations | 847–862 | **absent on the GPU**. GPU4PySCF's `mulliken_pop` is `NotImplemented`; ESP/RESP and CHELPG charges exist [G] | Mulliken and meta-Löwdin in PySCF |
 | NBO and NPA (through NBO), NBO deletions, natural chemical shielding | 862–873 | **absent** | — |
 | EDA-NOCV / ETS-NOCV, with BSSE, solvation, double hybrids and ADLD | 1273–1288 | **absent**. ALMO-EDA2 exists instead [G] | — |
-| LED family, HFLD, ADLD(D/NL) | 1288–1317 | **partial**. [LED and fp-LED](M2_LED.md) as in §F. [Projected HFLD](M3_HFLD.md) as in §A. Both ADLD partitions remain open. | — |
+| LED family, HFLD, ADLD(D/NL) | 1288–1317 | **partial**. [LED and fp-LED](M2_LED.md) as in §F. [HFLD models](M3_HFLD.md) as in §A. Both ADLD partitions remain open. | — |
 | Polar surface area | 879 | **absent** (trivial) | — |
 
 ---

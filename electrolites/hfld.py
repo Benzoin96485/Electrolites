@@ -44,10 +44,18 @@ class HFLD:
     and each fragment is a subsystem. Set ``led=True`` to decompose the HF
     determinant too. With UHF, dispersion always uses the QRO determinant.
     The additive energy uses UHF unless ``reference='qro'`` is requested.
+    The default ``strong_model='projected'`` retains the ordinary integrals.
+    Experimental RHF ``'pair_domain'`` screens CC couplings by the graph of
+    strong inter-subsystem pairs. See docs/M3_HFLD.md for the comparisons.
     """
 
     def __init__(self, mf, fragments='auto', *, subsystems=None, reference='scf',
-                 led=False, pno=None, **opts):
+                 led=False, pno=None, strong_model='projected', **opts):
+        if strong_model not in ('projected', 'pair_domain'):
+            raise ValueError("strong_model must be 'projected' or 'pair_domain'")
+        if strong_model == 'pair_domain' and (mf.mol.spin or getattr(mf.mo_occ, 'ndim', 1) != 1):
+            raise NotImplementedError("strong_model='pair_domain' requires RHF")
+        self.strong_model = strong_model
         if reference not in ('scf', 'qro'):
             raise ValueError("reference must be 'scf' or 'qro'")
         if 'triples' in opts or 'no_triples_fragments' in opts:
@@ -55,6 +63,9 @@ class HFLD:
         if pno is None:
             pno = 'normal'
             opts.setdefault('T_CUT_PAIRS', 1e-5)
+        if strong_model == 'pair_domain':
+            opts.setdefault('ORCA_COMPAT', True)
+            opts.setdefault('MIN_PNOS', 1)
         opts.setdefault('localizer', 'boys_checked')
         self._cc = DLPNO_CCSD_T(mf, fragments=fragments, pno=pno, triples=None, **opts)
         self.fragments = self._cc.opts.get('fragments')
@@ -77,7 +88,7 @@ class HFLD:
             if os.environ.get(key):
                 raise NotImplementedError(f'{key} checkpoints do not encode the HFLD partition')
         s = self._cc.build_solver()
-        s.fragment_plan.restrict_doubles(self.subsystems)
+        s.fragment_plan.restrict_doubles(self.subsystems, strong_model=self.strong_model)
         return s
 
     def kernel(self):

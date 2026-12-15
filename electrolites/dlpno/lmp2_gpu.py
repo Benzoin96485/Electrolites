@@ -399,10 +399,8 @@ class LMP2GPU:
             q = pl.ij[kk, other[pp_]] if side == 0 else pl.ij[other[pp_], kk]
             weight = f[x[pp_], kk]
             ok = (q >= 0) & (kk != x[pp_]) & (np.abs(weight) > opt['F_CUT'])
-            if hasattr(self, 'doubles_mask'):
-                # Auxiliary pairs supply PNO spaces only. Decouple their
-                # LMP2 equations from those used for inter-subsystem pairs.
-                ok &= self.doubles_mask[pp_] == self.doubles_mask[q]
+            if getattr(self, 'lmp2_mask', None) is not None:
+                ok &= self.lmp2_mask[pp_] == self.lmp2_mask[q]
             cps.append(pp_[ok])
             cqs.append(q[ok])
             ws.append(-weight[ok])
@@ -555,9 +553,11 @@ class LMP2GPU:
                     scale *= opt['T_CUT_PNO_CORE_SCALE']
                 o = occ_h[s, :self.X[p].shape[1]]
                 plan = getattr(self, 'fragment_plan', None)
-                cfg = opt if plan is None else plan.pair_options[p]
-                args = (et_h[s], o.sum(), scale * cfg['T_CUT_PNO'], cfg['T_CUT_TRACE'],
-                        cfg['T_CUT_ENERGY'], opt['MIN_PNOS'], False)
+                if plan is None:
+                    cut, trace, energy = opt['T_CUT_PNO'], opt['T_CUT_TRACE'], opt['T_CUT_ENERGY']
+                else:
+                    cut, trace, energy = plan.pno_cuts(p, mp2=False)
+                args = (et_h[s], o.sum(), scale * cut, trace, energy, opt['MIN_PNOS'], False)
                 # CC variant: the energy tested includes the PNO itself
                 nf = _truncate(o, ecum_h[s], *args)
                 if nf is None:

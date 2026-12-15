@@ -108,6 +108,8 @@ class RefDLPNO:
 
     triples: None, 't0' (semicanonical) or 't' / 't1' (iterative)."""
 
+    pair_domains = None
+
     def __init__(self, mf, pno='normal', triples='t0', auxbasis=None,
                  frozen_core=True, localizer='boys', c_lmo=None, verbose=None,
                  fragments=None, pair_levels=None, no_triples_fragments=None, **opts):
@@ -267,11 +269,24 @@ class RefDLPNO:
             self._store_pair(p, X, e, K, T)
         self.de_pno_total = self.de_pno.sum()
 
+    def sc_pnos(self):
+        """Build CC PNOs directly from semicanonical amplitudes on the host."""
+        self.lmp2_pnos()
+        pair = np.array([np.sum(k * (2*t-t.T)) for k, t in zip(self.K, self.T)])
+        self.e_lmp2 = pair.sum()
+        self.de_weak = 0.
+        return pair + self.de_pno
 
     def _lmp2_pno_pair(self, p):
         """Pure semicanonical MP2-to-PNO transformation for one pair."""
         plan = getattr(self, 'fragment_plan', None)
         opt = self.opt if plan is None else plan.pair_options[p]
+        mp2 = opt['LMP2_MODE'] != 'semicanonical'
+        if plan is None:
+            suffix = '_MP2' if mp2 else ''
+            cut, trace, energy = (opt[k + suffix] for k in ('T_CUT_PNO', 'T_CUT_TRACE', 'T_CUT_ENERGY'))
+        else:
+            cut, trace, energy = plan.pno_cuts(p, mp2)
         i, j = self.pl.pairs[p]
         X, e, K, T = self._K_pao(p)
         Tt = 2 * T - T.T
@@ -293,13 +308,16 @@ class RefDLPNO:
         a_curr = []
         nfin = 0
         for a in range(len(occ)):
-            if (abs(occ[a]) >= scale * opt['T_CUT_PNO_MP2']
-                    or occ_pno / occ_total < opt['T_CUT_TRACE_MP2']
-                    or abs(e_pno) < opt['T_CUT_ENERGY_MP2'] * abs(e_ij)
+            if (abs(occ[a]) >= scale * cut
+                    or occ_pno < trace * occ_total
+                    or abs(e_pno) < energy * abs(e_ij)
                     or a < opt['MIN_PNOS']):
-                e_pno = np.sum(Kn[np.ix_(a_curr, a_curr)] * Ttn[np.ix_(a_curr, a_curr)])
-                occ_pno += occ[a]
                 a_curr.append(a)
+                # The iterative MP2 completeness test lags by one PNO.
+                selected = a_curr[:-1] if mp2 else a_curr
+                ix = np.ix_(selected, selected)
+                e_pno = np.sum(Kn[ix] * Ttn[ix])
+                occ_pno += occ[a]
                 nfin += 1
         nfin = max(1, nfin)
         U = U[:, :nfin]
@@ -334,7 +352,7 @@ class RefDLPNO:
 
     def lmp2_iterations(self):
         opt, pl = self.opt, self.pl
-        active = getattr(self, 'doubles_mask', None)
+        active = getattr(self, 'lmp2_mask', None)
         f = self.orb.F_lmo
         npair = len(pl)
         ec, rc = 0.01 * opt['E_CONVERGENCE'], 0.01 * opt['R_CONVERGENCE']
@@ -396,6 +414,9 @@ class RefDLPNO:
                 continue
             if plan is not None:
                 opt = plan.pair_options[p]
+                cut, trace, energy = plan.pno_cuts(p, mp2=False)
+            else:
+                cut, trace, energy = opt['T_CUT_PNO'], opt['T_CUT_TRACE'], opt['T_CUT_ENERGY']
             T = self.T[p]
             K = self.K[p]
             Tt = 2 * T - T.T
@@ -418,9 +439,9 @@ class RefDLPNO:
             a_curr = []
             nfin = 0
             for a in range(len(occ)):
-                if (abs(occ[a]) >= scale * opt['T_CUT_PNO']
-                        or occ_pno / occ_total < opt['T_CUT_TRACE']
-                        or abs(e_pno) < opt['T_CUT_ENERGY'] * abs(e_tot)
+                if (abs(occ[a]) >= scale * cut
+                        or occ_pno < trace * occ_total
+                        or abs(e_pno) < energy * abs(e_tot)
                         or a < opt['MIN_PNOS']):
                     a_curr.append(a)
                     e_pno = np.sum(Kn[np.ix_(a_curr, a_curr)] * Ttn[np.ix_(a_curr, a_curr)])
@@ -563,7 +584,8 @@ class RefDLPNO:
         for p, (i, j) in enumerate(pl.pairs):
             q = pl.ji[p]
             Tn = self.T_n[p]
-            Fij_bar[i, j] += 2 * np.sum(Tn * self.J_ijmb[p]) - np.sum(Tn * self.K_mibj[q])
+            if self.pair_domains is None or self.pair_domains.edges[p]:
+                Fij_bar[i, j] += 2 * np.sum(Tn * self.J_ijmb[p]) - np.sum(Tn * self.K_mibj[q])
             if i > j or not self.strong[p]:
                 continue
             Qma, Qab = self.Qma[p], self.Qab[p]
@@ -575,8 +597,14 @@ class RefDLPNO:
             Fkc_bar[p], Fab_bar[p] = fkc, fab
             if i == j:
                 Qia, Qik = self.iQa[p], self.iQk[p]
-                lam = lib.einsum('qae,me->qam', Qab, Tn)
-                Fai_bar[i] = 2 * g @ Qia - lib.einsum('qam,qm->a', lam, Qik)
+                if self.pair_domains is None:
+                    lam = lib.einsum('qae,me->qam', Qab, Tn)
+                    Fai_bar[i] = 2 * g @ Qia - lib.einsum('qam,qm->a', lam, Qik)
+                else:
+                    # No diagonal vv block. The direct response uses only
+                    # neighbors joined to i by a retained doubles pair.
+                    keep = self.pair_domains.edges[pl.ij[i, self.lmos[p]]]
+                    Fai_bar[i] = 2 * lib.einsum('qme,me->q', Qma, Tn * keep[:, None]) @ Qia
         self.Fkj = Fij_bar.copy()
         self.Fkc = [None] * npair
         self.Fab = [None] * npair
@@ -745,6 +773,9 @@ class RefDLPNO:
         D = np.zeros_like(self.T[p])
         for kk, k in enumerate(lm):
             ki, kj, ik, jk = pl.ij[k, i], pl.ij[k, j], pl.ij[i, k], pl.ij[j, k]
+            if self.pair_domains is not None and not (
+                    self.pair_domains.edges[ik] and self.pair_domains.edges[kj]):
+                continue
             gt = self.J_ikac[p][kk] + self.S(p, ki) @ gamma[ki] @ self.S(ki, kj)
             C -= gt @ self.T[kj].T @ self.S(kj, p)
             dt = 2 * self.K_iakc[p][kk] - self.J_ikac[p][kk]
@@ -795,6 +826,11 @@ class RefDLPNO:
             for p, (i, j) in enumerate(pl.pairs):
                 if active is not None and not active[p]:
                     pair_energies[p] = 0.
+                    continue
+                if self.pair_domains is not None and not self.strong[p]:
+                    pair_energies[p] = self.pair_domains.weak[p]
+                    e_cur += pair_energies[p]
+                    e_weak += pair_energies[p]
                     continue
                 ti = self.S(p, pl.ij[i, i]) @ self.T1[i]
                 tj = self.S(p, pl.ij[j, j]) @ self.T1[j]
@@ -1083,6 +1119,8 @@ class RefDLPNO:
         if plan is not None and plan.subsystem is not None:
             plan.project_cc(self)
         self.pno_integrals()
+        if self.pair_domains is not None:
+            self.pair_domains.screen_integrals(self)
         t = self._tick('pno_ints', t)
         import os
         ck = os.environ.get('DLPNO_CKPT_PNO')
