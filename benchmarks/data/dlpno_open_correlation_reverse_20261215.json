@@ -1,0 +1,958 @@
+{
+  "date_utc": "2026-12-15",
+  "method": "Local ROHF DLPNO-CCSD(T1), alkyl terminal doublets, all-electron STO-3G",
+  "source": "4ee8f75 on feat/dlpno-open-gradient-20261214, changes relative to 9de4cef",
+  "parameters": {
+    "geometry": "benchmarks.dlpno_open_capacity.molecule",
+    "blas_threads": 1,
+    "ri_cache_MiB": 1024,
+    "fitted_cache_MiB": 512,
+    "triples_source_workspace_MiB": 1024,
+    "cuda_graph": true
+  },
+  "units": {
+    "energy": "Hartree",
+    "gradient": "Hartree/bohr",
+    "time": "seconds"
+  },
+  "protocol": "One response per fresh process from a shared converged CPU parent. Gradient time excludes CPU parent, loading and final garbage collection. Before and after on the same device after a C3 warm-up. Other reverse subtracts the CCSD and iterative triples adjoints only. Peaks are process samples at 200 ms intervals.",
+  "c5": {
+    "case": "c5",
+    "atoms": 16,
+    "nao": 36,
+    "aux": 394,
+    "pairs": 238,
+    "strong": 146,
+    "triples": 373,
+    "spin_triples": 2133,
+    "min_tnos": 1,
+    "basis": "sto-3g",
+    "parent_job": "63279303",
+    "total_energy": -193.72699424303585,
+    "parent_seconds": 200.64005696802633,
+    "gpu": "NVIDIA A100-SXM4-80GB",
+    "node": "nid200436",
+    "before_flags": {
+      "DLPNO_OPEN_PROJECT_VJP": 0,
+      "DLPNO_OPEN_STRONG_DRESS": 0
+    },
+    "after_flags": "defaults",
+    "before": {
+      "job": "63280922",
+      "seconds": 138.1186305230076,
+      "reverse_s": 79.82030193199171,
+      "other_reverse_s": 53.879188604914816,
+      "ccsd_adjoint_s": 16.296466694038827,
+      "triples_adjoint_s": 9.644646633038064,
+      "host_peak_MiB": 27064.58203125,
+      "device_peaks_MiB": [
+        11484
+      ],
+      "device_plan_bytes": 10323389040,
+      "graph": {
+        "records": 880941,
+        "value_elements": 2623911547,
+        "value_bytes": 20991292376
+      },
+      "energy_replay_error": -1.7053025658242404e-13,
+      "translation_max": 6.1374516580059435e-15,
+      "max_residual": 7.783405864270065e-12,
+      "gradient": [
+        [
+          -0.005319916932704234,
+          -0.002755879361488814,
+          -0.00028962111366465765
+        ],
+        [
+          0.019122017625809805,
+          0.013603069449023755,
+          5.359411988617837e-06
+        ],
+        [
+          -0.0007199222823737878,
+          0.0019302859729616872,
+          -8.218330594411102e-05
+        ],
+        [
+          -0.001837293641135317,
+          -0.001467633402194822,
+          6.64669090438395e-05
+        ],
+        [
+          -0.00046194191892010364,
+          -0.0007048466461941072,
+          -0.00011895464025051024
+        ],
+        [
+          0.011513046209344707,
+          -0.0033033802433816047,
+          0.00012775473366352183
+        ],
+        [
+          0.0021665163322289478,
+          0.01160047951220474,
+          0.00012630479321612393
+        ],
+        [
+          6.244294729689545e-05,
+          -0.017798559373735093,
+          -0.013708943464226082
+        ],
+        [
+          -0.0004501964776525828,
+          -0.01761288125154878,
+          0.01416247481997044
+        ],
+        [
+          -0.00012335539654097845,
+          0.015169067487018358,
+          0.012774452291789057
+        ],
+        [
+          0.00024270323866513956,
+          0.015173369386480607,
+          -0.01280160310357023
+        ],
+        [
+          0.0002443392325766686,
+          -0.015130200109892182,
+          -0.012975347414481496
+        ],
+        [
+          1.7175275282998732e-05,
+          -0.015329059584648377,
+          0.012694315128846723
+        ],
+        [
+          -0.016303575989180363,
+          -0.006521376244756395,
+          -6.740307395933016e-05
+        ],
+        [
+          -0.0040588971574965355,
+          0.011642236801625825,
+          -0.012431789936626664
+        ],
+        [
+          -0.0040931410651968494,
+          0.011505307608519064,
+          0.012518717964201391
+        ]
+      ],
+      "fitted_blocks": {
+        "builds": 4753,
+        "hits": 13852,
+        "cache_bytes": 536490560,
+        "evictions": 2689,
+        "fallbacks": 471,
+        "spatial_overrides": 2072,
+        "gpu_vv": 0,
+        "host_vv": 0,
+        "projected_vv": 0,
+        "projected_ov": 0
+      },
+      "timings": {
+        "crude_prescreen": 1.3030013970274013,
+        "lmp2_pnos": 1.4545365409867372,
+        "lmp2_iter": 4.929099381988635,
+        "recompute_pnos": 0.6284656730131246,
+        "lccsd": 16.986972578975838,
+        "t0_prescreen": 5.427572501008399,
+        "triples": 18.31790050797281,
+        "correlation_reverse": 79.82030193199171,
+        "orbital_reverse": 5.593428185995435,
+        "reverse": 86.49730040997383,
+        "nuclear_contraction": 1.6290283410053235
+      },
+      "ccsd": {
+        "variables": 11890,
+        "iterations": 21,
+        "verification_seconds": 4.559088406007504,
+        "operator_setup_seconds": 10.73475739301648,
+        "krylov_seconds": 1.002620895014843
+      },
+      "indexed_add_all_phases_s": 6.920544286782388,
+      "ccsd_plan": {
+        "workspace_bytes": 4601502528,
+        "fixed_bytes": 2569424328,
+        "scatter_bytes": 3137236848,
+        "table_bytes": 15225336,
+        "device_bytes": 10323389040
+      }
+    },
+    "after": {
+      "job": "63280922",
+      "seconds": 130.6498451650259,
+      "reverse_s": 73.22097049900913,
+      "other_reverse_s": 49.27477756998269,
+      "ccsd_adjoint_s": 14.193044075043872,
+      "triples_adjoint_s": 9.753148853982566,
+      "host_peak_MiB": 25021.2265625,
+      "device_peaks_MiB": [
+        9164
+      ],
+      "device_plan_bytes": 7906410880,
+      "graph": {
+        "records": 870599,
+        "value_elements": 2357334072,
+        "value_bytes": 18858672576
+      },
+      "energy_replay_error": -1.7053025658242404e-13,
+      "translation_max": 6.310924005603624e-15,
+      "max_residual": 7.783405864270065e-12,
+      "max_gradient_change": 2.963009340922057e-14,
+      "gradient": [
+        [
+          -0.005319916932702375,
+          -0.0027558793614642536,
+          -0.0002896211136660068
+        ],
+        [
+          0.019122017625791195,
+          0.013603069449032779,
+          5.359412017584412e-06
+        ],
+        [
+          -0.0007199222823868171,
+          0.001930285972948918,
+          -8.218330593939605e-05
+        ],
+        [
+          -0.0018372936411349399,
+          -0.0014676334021843512,
+          6.646690903775148e-05
+        ],
+        [
+          -0.00046194191893014595,
+          -0.0007048466461820214,
+          -0.00011895464028014034
+        ],
+        [
+          0.011513046209342528,
+          -0.003303380243377771,
+          0.00012775473366113743
+        ],
+        [
+          0.002166516332234302,
+          0.011600479512177901,
+          0.00012630479321370583
+        ],
+        [
+          6.244294730395805e-05,
+          -0.01779855937373857,
+          -0.013708943464232043
+        ],
+        [
+          -0.0004501964776521913,
+          -0.01761288125155025,
+          0.014162474819960233
+        ],
+        [
+          -0.0001233553965340993,
+          0.015169067487015485,
+          0.0127744522917888
+        ],
+        [
+          0.00024270323866341622,
+          0.015173369386482803,
+          -0.01280160310357438
+        ],
+        [
+          0.0002443392325817827,
+          -0.01513020010989577,
+          -0.012975347414487165
+        ],
+        [
+          1.717527529433374e-05,
+          -0.01532905958465319,
+          0.01269431512885838
+        ],
+        [
+          -0.01630357598919057,
+          -0.006521376244767448,
+          -6.74030739595384e-05
+        ],
+        [
+          -0.004058897157491721,
+          0.011642236801622935,
+          -0.012431789936617574
+        ],
+        [
+          -0.004093141065184169,
+          0.011505307608526492,
+          0.012518717964215262
+        ]
+      ],
+      "fitted_blocks": {
+        "builds": 4753,
+        "hits": 13852,
+        "cache_bytes": 536490560,
+        "evictions": 2689,
+        "fallbacks": 471,
+        "spatial_overrides": 2072,
+        "gpu_vv": 0,
+        "host_vv": 3222,
+        "projected_vv": 471,
+        "projected_ov": 0
+      },
+      "timings": {
+        "crude_prescreen": 1.3015612679882906,
+        "lmp2_pnos": 1.4811100509832613,
+        "lmp2_iter": 5.015412981010741,
+        "recompute_pnos": 0.646961819002172,
+        "lccsd": 17.139158189995214,
+        "t0_prescreen": 5.020916576002492,
+        "triples": 17.752556616003858,
+        "correlation_reverse": 73.22097049900913,
+        "orbital_reverse": 5.5600259990023915,
+        "reverse": 79.871622502018,
+        "nuclear_contraction": 1.62585439500981
+      },
+      "ccsd": {
+        "variables": 11890,
+        "iterations": 21,
+        "verification_seconds": 3.124127765011508,
+        "operator_setup_seconds": 10.243712632014649,
+        "krylov_seconds": 0.825203678017715
+      },
+      "indexed_add_all_phases_s": 5.118831864965614,
+      "ccsd_plan": {
+        "workspace_bytes": 3270788360,
+        "fixed_bytes": 2256992232,
+        "scatter_bytes": 2363413912,
+        "table_bytes": 15216376,
+        "device_bytes": 7906410880
+      }
+    },
+    "speedup": {
+      "seconds": 1.0571664309938351,
+      "reverse_s": 1.090128980645946,
+      "other_reverse_s": 1.0934435681296115,
+      "ccsd_adjoint_s": 1.1482009502593933
+    }
+  },
+  "exploratory_c5": {
+    "control": {
+      "job": "63279790",
+      "seconds": 139.8624569070089,
+      "reverse_s": 80.77929590600252,
+      "other_reverse_s": 54.34712682600366,
+      "ccsd_adjoint_s": 16.518978241991135,
+      "triples_adjoint_s": 9.913190838007722,
+      "host_peak_MiB": 27066.84765625,
+      "device_peaks_MiB": [
+        11484
+      ],
+      "device_plan_bytes": 10323389040,
+      "graph": {
+        "records": 880941,
+        "value_elements": 2623911547,
+        "value_bytes": 20991292376
+      },
+      "energy_replay_error": -1.7053025658242404e-13,
+      "translation_max": 6.342149028171207e-15,
+      "max_residual": 7.783419742057873e-12,
+      "max_gradient_change": 4.781374948747974e-14,
+      "fitted_builds": 4753,
+      "gpu_vv": 0,
+      "panel_pairs": 0
+    },
+    "spin_projection_host": {
+      "job": "63279790",
+      "seconds": 136.12621303299966,
+      "reverse_s": 78.07216743199388,
+      "other_reverse_s": 51.76423700898886,
+      "ccsd_adjoint_s": 16.486863439000444,
+      "triples_adjoint_s": 9.821066984004574,
+      "host_peak_MiB": 26357.26171875,
+      "device_peaks_MiB": [
+        11484
+      ],
+      "device_plan_bytes": 10323389040,
+      "graph": {
+        "records": 873405,
+        "value_elements": 2409203523,
+        "value_bytes": 19273628184
+      },
+      "energy_replay_error": -1.7053025658242404e-13,
+      "translation_max": 6.3352101342672995e-15,
+      "max_residual": 7.783405864270065e-12,
+      "max_gradient_change": 1.2125734715363184e-13,
+      "fitted_builds": 4753,
+      "gpu_vv": 0,
+      "panel_pairs": 0
+    },
+    "spin_projection_gpu_65536": {
+      "job": "63279790",
+      "seconds": 143.42931061000854,
+      "reverse_s": 78.92230007798935,
+      "other_reverse_s": 52.88372889699531,
+      "ccsd_adjoint_s": 16.170304639003007,
+      "triples_adjoint_s": 9.868266541991034,
+      "host_peak_MiB": 26311.234375,
+      "device_peaks_MiB": [
+        11484
+      ],
+      "device_plan_bytes": 10323389040,
+      "graph": {
+        "records": 873405,
+        "value_elements": 2409203523,
+        "value_bytes": 19273628184
+      },
+      "energy_replay_error": -1.7053025658242404e-13,
+      "translation_max": 6.356026815979021e-15,
+      "max_residual": 7.783391986482258e-12,
+      "max_gradient_change": 1.0083475937908148e-13,
+      "fitted_builds": 4753,
+      "gpu_vv": 2991,
+      "panel_pairs": 0
+    },
+    "overlap_control": {
+      "job": "63280278",
+      "seconds": 139.13726958999177,
+      "reverse_s": 80.19324578801752,
+      "other_reverse_s": 54.186688563990174,
+      "ccsd_adjoint_s": 16.305272037017858,
+      "triples_adjoint_s": 9.70128518700949,
+      "host_peak_MiB": 26947.5703125,
+      "device_peaks_MiB": [
+        11484
+      ],
+      "device_plan_bytes": 10323389040,
+      "graph": {
+        "records": 880941,
+        "value_elements": 2623911547,
+        "value_bytes": 20991292376
+      },
+      "energy_replay_error": -1.7053025658242404e-13,
+      "translation_max": 6.609296443471635e-15,
+      "max_residual": 7.78341280316397e-12,
+      "max_gradient_change": 3.716734493959539e-14,
+      "fitted_builds": 4753,
+      "gpu_vv": 0,
+      "panel_pairs": 0
+    },
+    "spin_projection_host_with_overlap_panels": {
+      "job": "63280278",
+      "seconds": 139.09692021799856,
+      "reverse_s": 77.68325275799725,
+      "other_reverse_s": 51.560132546001114,
+      "ccsd_adjoint_s": 16.306869633001043,
+      "triples_adjoint_s": 9.816250578995096,
+      "host_peak_MiB": 26206.48828125,
+      "device_peaks_MiB": [
+        11484
+      ],
+      "device_plan_bytes": 10323389040,
+      "graph": {
+        "records": 827401,
+        "value_elements": 2409203523,
+        "value_bytes": 19273628184
+      },
+      "energy_replay_error": -1.7053025658242404e-13,
+      "translation_max": 6.50868248186498e-15,
+      "max_residual": 7.783391986482258e-12,
+      "max_gradient_change": 1.0594127029632527e-13,
+      "fitted_builds": 4753,
+      "gpu_vv": 0,
+      "panel_pairs": 48183
+    },
+    "ri_dressing_and_panels": {
+      "job": "63280429",
+      "seconds": 138.8811620310007,
+      "reverse_s": 75.44058040100208,
+      "other_reverse_s": 50.66808581001533,
+      "ccsd_adjoint_s": 14.69638995497371,
+      "triples_adjoint_s": 10.076104636013042,
+      "host_peak_MiB": 24758.7421875,
+      "device_peaks_MiB": [
+        9302
+      ],
+      "device_plan_bytes": 8045397536,
+      "graph": {
+        "records": 825081,
+        "value_elements": 2408011574,
+        "value_bytes": 19264092592
+      },
+      "energy_replay_error": -1.7053025658242404e-13,
+      "translation_max": 6.498274141009119e-15,
+      "max_residual": 7.78337810869445e-12,
+      "max_gradient_change": 1.4169115642066743e-13,
+      "fitted_builds": 4753,
+      "gpu_vv": 0,
+      "panel_pairs": 48183
+    },
+    "ri_dressing_and_panels_control": {
+      "job": "63280429",
+      "seconds": 141.03204811300384,
+      "reverse_s": 81.1293146579992,
+      "other_reverse_s": 54.440634994985885,
+      "ccsd_adjoint_s": 16.610675875999732,
+      "triples_adjoint_s": 10.078003787013586,
+      "host_peak_MiB": 26947.9921875,
+      "device_peaks_MiB": [
+        11484
+      ],
+      "device_plan_bytes": 10323389040,
+      "graph": {
+        "records": 880941,
+        "value_elements": 2623911547,
+        "value_bytes": 20991292376
+      },
+      "energy_replay_error": -1.7053025658242404e-13,
+      "translation_max": 6.529499163576702e-15,
+      "max_residual": 7.783419742057873e-12,
+      "max_gradient_change": 3.8344327712991344e-14,
+      "fitted_builds": 4753,
+      "gpu_vv": 0,
+      "panel_pairs": 0
+    },
+    "ri_dressing_no_panels_4096_MiB_cache": {
+      "job": "63280691",
+      "seconds": 139.64320167398546,
+      "reverse_s": 76.8890150510124,
+      "other_reverse_s": 52.460798604937736,
+      "ccsd_adjoint_s": 14.391290138068143,
+      "triples_adjoint_s": 10.036926308006514,
+      "host_peak_MiB": 24909.47265625,
+      "device_peaks_MiB": [
+        9302
+      ],
+      "device_plan_bytes": 8045397536,
+      "graph": {
+        "records": 871039,
+        "value_elements": 2406842854,
+        "value_bytes": 19254742832
+      },
+      "energy_replay_error": -1.7053025658242404e-13,
+      "translation_max": 6.473988012345444e-15,
+      "max_residual": 7.783398925376162e-12,
+      "max_gradient_change": 1.5808681403869929e-13,
+      "fitted_builds": 4707,
+      "gpu_vv": 0,
+      "panel_pairs": 0
+    },
+    "joint_fock_before_layout_change": {
+      "job": "63280691",
+      "seconds": 130.8502361520077,
+      "reverse_s": 73.2692335289903,
+      "other_reverse_s": 49.207842868054286,
+      "ccsd_adjoint_s": 14.308806293003727,
+      "triples_adjoint_s": 9.752584367932286,
+      "host_peak_MiB": 25176.37890625,
+      "device_peaks_MiB": [
+        9564
+      ],
+      "device_plan_bytes": 8326120112,
+      "graph": {
+        "records": 870599,
+        "value_elements": 2357334072,
+        "value_bytes": 18858672576
+      },
+      "energy_replay_error": -1.7053025658242404e-13,
+      "translation_max": 6.3178628995075314e-15,
+      "max_residual": 7.783405864270065e-12,
+      "max_gradient_change": 8.929215331542062e-14,
+      "fitted_builds": 4753,
+      "gpu_vv": 0,
+      "panel_pairs": 0
+    }
+  },
+  "regression": {
+    "job": "63281146",
+    "tests_passed": 103,
+    "cuda_devices": 2,
+    "files": [
+      "tests/test_dlpno_open*.py",
+      "tests/test_dlpno_amplitude_initial.py",
+      "tests/test_dlpno_async_reverse.py",
+      "tests/test_dlpno_reverse_mixed_backend.py"
+    ]
+  },
+  "exploratory_notes": "Intermediate implementations, including discarded overlap panels. The first process on a node includes initialization. These are not replicates for the final comparison. The 4096 MiB experiment increased only the fitted lookup budget.",
+  "c3": {
+    "case": "c3",
+    "atoms": 10,
+    "nao": 22,
+    "aux": 242,
+    "pairs": 100,
+    "strong": 80,
+    "triples": 164,
+    "spin_triples": 821,
+    "min_tnos": 1,
+    "basis": "sto-3g",
+    "parent_job": "63279303",
+    "total_energy": -116.43299514374577,
+    "parent_seconds": 65.10692054696847,
+    "gpu": "NVIDIA A100-SXM4-40GB",
+    "one_gpu": {
+      "job": "63281395",
+      "seconds": 37.72844296900439,
+      "reverse_s": 18.760082227003295,
+      "other_reverse_s": 13.07483054100885,
+      "ccsd_adjoint_s": 4.169225591991562,
+      "triples_adjoint_s": 1.516026094002882,
+      "host_peak_MiB": 6359.30078125,
+      "device_peaks_MiB": [
+        2842,
+        416
+      ],
+      "device_plan_bytes": 2071785448,
+      "graph": {
+        "records": 279841,
+        "value_elements": 461684434,
+        "value_bytes": 3693475472
+      },
+      "energy_replay_error": 9.947598300641403e-14,
+      "translation_max": 4.191091917959966e-15,
+      "max_residual": 6.354441177078025e-12,
+      "gradient": [
+        [
+          -0.005249663779104836,
+          -0.002762765149561062,
+          -0.0003337046651666944
+        ],
+        [
+          0.017204606481356015,
+          0.013649856302810015,
+          6.871706543102437e-05
+        ],
+        [
+          -0.0011536251871957833,
+          -8.110469772105913e-05,
+          7.270460825774705e-06
+        ],
+        [
+          0.011419266040511654,
+          -0.0033304873019173314,
+          0.00011728615501599013
+        ],
+        [
+          0.0021220223409768634,
+          0.011591947405859518,
+          0.00010946961982474476
+        ],
+        [
+          0.00020016640356711863,
+          -0.017742757953581743,
+          -0.013665868791764152
+        ],
+        [
+          -0.00034822671040057645,
+          -0.017592891575637145,
+          0.014174271423864682
+        ],
+        [
+          -0.016214887614654068,
+          -0.006696944319159022,
+          -0.00014436960122138093
+        ],
+        [
+          -0.00382473248247896,
+          0.011352982753079825,
+          -0.012580678435501022
+        ],
+        [
+          -0.004154925492576406,
+          0.011612164535823814,
+          0.012247606768691008
+        ]
+      ],
+      "fitted_blocks": {
+        "builds": 1266,
+        "hits": 6574,
+        "cache_bytes": 136374400,
+        "evictions": 0,
+        "fallbacks": 39,
+        "spatial_overrides": 730,
+        "gpu_vv": 0,
+        "host_vv": 1253,
+        "projected_vv": 39,
+        "projected_ov": 0
+      },
+      "timings": {
+        "crude_prescreen": 1.8103830680192914,
+        "lmp2_pnos": 0.4140075299947057,
+        "lmp2_iter": 1.2574908880051225,
+        "recompute_pnos": 0.24389636001433246,
+        "lccsd": 3.96126506300061,
+        "t0_prescreen": 1.6708244809997268,
+        "triples": 4.089196226996137,
+        "correlation_reverse": 18.760082227003295,
+        "orbital_reverse": 0.8939343099773396,
+        "reverse": 20.14155410497915,
+        "nuclear_contraction": 0.2832028130069375
+      },
+      "ccsd": {
+        "variables": 5304,
+        "iterations": 21,
+        "verification_seconds": 0.9298612150014378,
+        "operator_setup_seconds": 2.964646954991622,
+        "krylov_seconds": 0.2747174219985027
+      },
+      "indexed_add_all_phases_s": 1.109757045400329,
+      "ccsd_plan": {
+        "workspace_bytes": 854054344,
+        "fixed_bytes": 605261872,
+        "scatter_bytes": 607890112,
+        "table_bytes": 4579120,
+        "device_bytes": 2071785448
+      }
+    },
+    "two_gpu": {
+      "job": "63281395",
+      "seconds": 31.50536050600931,
+      "reverse_s": 17.09617775399238,
+      "other_reverse_s": 10.91146559396293,
+      "ccsd_adjoint_s": 4.677406325004995,
+      "triples_adjoint_s": 1.5073058350244537,
+      "host_peak_MiB": 5246.25390625,
+      "device_peaks_MiB": [
+        2214,
+        1546
+      ],
+      "device_plan_bytes": 2582232504,
+      "graph": {
+        "records": 281651,
+        "value_elements": 461620164,
+        "value_bytes": 3692961312
+      },
+      "energy_replay_error": 9.947598300641403e-14,
+      "translation_max": 4.073130721593543e-15,
+      "max_residual": 6.354441183854288e-12,
+      "max_gradient_change": 4.163336342344337e-16,
+      "gradient": [
+        [
+          -0.005249663779104713,
+          -0.002762765149561164,
+          -0.00033370466516668957
+        ],
+        [
+          0.01720460648135615,
+          0.013649856302810431,
+          6.871706543082032e-05
+        ],
+        [
+          -0.0011536251871959273,
+          -8.110469772121959e-05,
+          7.270460825899009e-06
+        ],
+        [
+          0.011419266040511529,
+          -0.0033304873019173106,
+          0.00011728615501597862
+        ],
+        [
+          0.0021220223409768317,
+          0.01159194740585949,
+          0.00010946961982471318
+        ],
+        [
+          0.00020016640356709347,
+          -0.017742757953581795,
+          -0.013665868791764152
+        ],
+        [
+          -0.0003482267104005643,
+          -0.01759289157563736,
+          0.01417427142386489
+        ],
+        [
+          -0.016214887614653957,
+          -0.006696944319158866,
+          -0.00014436960122140815
+        ],
+        [
+          -0.0038247324824789326,
+          0.011352982753079909,
+          -0.012580678435501078
+        ],
+        [
+          -0.004154925492576396,
+          0.01161216453582381,
+          0.012247606768691029
+        ]
+      ],
+      "fitted_blocks": {
+        "builds": 1266,
+        "hits": 6574,
+        "cache_bytes": 136374400,
+        "evictions": 0,
+        "fallbacks": 39,
+        "spatial_overrides": 730,
+        "gpu_vv": 0,
+        "host_vv": 1253,
+        "projected_vv": 39,
+        "projected_ov": 0
+      },
+      "timings": {
+        "crude_prescreen": 0.6819091450015549,
+        "lmp2_pnos": 0.41781711601652205,
+        "lmp2_iter": 1.224405899993144,
+        "recompute_pnos": 0.24105957901338115,
+        "lccsd": 3.974180499004433,
+        "t0_prescreen": 1.4894129960157443,
+        "triples": 3.9929076379921753,
+        "correlation_reverse": 17.09617775399238,
+        "orbital_reverse": 0.8985294360027183,
+        "reverse": 18.43763406400103,
+        "nuclear_contraction": 0.28142669299268164
+      },
+      "ccsd": {
+        "variables": 5304,
+        "iterations": 21,
+        "verification_seconds": 0.9442371879995335,
+        "operator_setup_seconds": 3.4784599780105054,
+        "krylov_seconds": 0.25470915899495594
+      },
+      "indexed_add_all_phases_s": 1.1116062809014693,
+      "shard_count": 2
+    },
+    "directional_difference": {
+      "direction": [
+        [
+          -0.1966574333744472,
+          0.06624901713405341,
+          -0.14513604033615968
+        ],
+        [
+          0.1288918635982327,
+          -0.23312055543771684,
+          -0.02180473556066118
+        ],
+        [
+          0.1536360475793324,
+          0.028264531201285546,
+          0.4841329452160363
+        ],
+        [
+          -0.16836504656169032,
+          -0.0126534755513361,
+          0.1593631774970832
+        ],
+        [
+          0.042391702093984775,
+          -0.09659368764242252,
+          -0.04762627387854519
+        ],
+        [
+          -0.15924677158310163,
+          0.40322312915873887,
+          -0.22978991336045046
+        ],
+        [
+          -0.2618971807089938,
+          -0.024224609084931684,
+          -0.05728189611481589
+        ],
+        [
+          0.17416223229596547,
+          0.1591435718884755,
+          0.058067361949001195
+        ],
+        [
+          0.259805242980991,
+          -0.1668090685729441,
+          0.03196712781891934
+        ],
+        [
+          0.027279343679726578,
+          -0.12347885309320188,
+          -0.23189175323040756
+        ]
+      ],
+      "step": 0.0001,
+      "plus": -116.43299704781066,
+      "minus": -116.43299323649923,
+      "analytical": -0.01905655791422914,
+      "finite_difference": -0.0190565571500656,
+      "error": -7.641635380029044e-10,
+      "seed": 472,
+      "sides": [
+        {
+          "sign": 1,
+          "job": "63281063",
+          "signature": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "passes": [
+            true,
+            true,
+            true
+          ],
+          "overlap": 0.999999999304057,
+          "energies": {
+            "lmp2": -0.13999968843670574,
+            "ccsd": -0.19598055438581838,
+            "lccsd": -0.1955263792220226,
+            "weak": -0.0004226727163846846,
+            "sc_lmp2": 0.0,
+            "dipole": 0.0,
+            "pno_trunc": -3.1502447411087865e-05,
+            "ref": -116.23609181213641,
+            "t0": -0.0009050985790319759,
+            "t_screened": 0.0,
+            "t0_crude": -0.0009039943215326517,
+            "t_iter": -0.0009235770309358087,
+            "t": -0.0009246812884351329,
+            "corr": -0.1969052356742535,
+            "tot": -116.43299704781066
+          }
+        },
+        {
+          "sign": -1,
+          "job": "63281063",
+          "signature": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "passes": [
+            true,
+            true,
+            true
+          ],
+          "overlap": 0.9999999993040569,
+          "energies": {
+            "lmp2": -0.13999696837237754,
+            "ccsd": -0.19597654896268926,
+            "lccsd": -0.19552236966481185,
+            "weak": -0.00042267807371218144,
+            "sc_lmp2": 0.0,
+            "dipole": 0.0,
+            "pno_trunc": -3.1501224165240836e-05,
+            "ref": -116.2360920520175,
+            "t0": -0.0009050543907018634,
+            "t_screened": 0.0,
+            "t0_crude": -0.0009039501812940751,
+            "t_iter": -0.0009235313096390392,
+            "t": -0.0009246355190468276,
+            "corr": -0.1969011844817361,
+            "tot": -116.43299323649923
+          }
+        }
+      ],
+      "two_gpu_error": -7.641635796362678e-10
+    }
+  }
+}
