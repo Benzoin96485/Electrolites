@@ -337,6 +337,12 @@ register('dlpno_mp2', 'dlpno_mp2',
              'energy and analytic gradient, high-spin ROHF/QRO energy with '
              'the RMP2 singles (dlpno_mp2.DLPNO_MP2, mf.DLPNO_MP2)')
 
+register('somf', 'somf',
+         doc='[B03, M2] Spin-orbit mean-field AO operators with an explicit total density')
+register('qdpt', 'qdpt',
+         doc='[H13, I01, I03, M2] CASCI spin-orbit state interaction, diagonal SC-NEVPT2, '
+             'mixed-state operators, effective g, SOC zero-field splitting and magnetic response')
+
 register('efg_hfc', 'efg_hfc',
          doc='[roadmap M1-5] electric field gradients (a.u., eta, C_Q, 57Fe '
              'quadrupole splitting) and Fermi-contact + spin-dipolar '
