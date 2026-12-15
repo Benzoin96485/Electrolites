@@ -13,6 +13,7 @@ from scipy.linalg import solve_sylvester
 from . import reverse as ad, setup as su
 from .adjoint import AdjointDLPNO, orthocanonicalize, values
 from .open_orbitals import OrbitalInputs, implicit
+from .open_overlap import spin_overlap, triples_residual
 from .open_transpose import OverlapTranspose
 from .ref_uhf2 import RefUDLPNO2
 from .reference_cpu import rebind
@@ -105,10 +106,12 @@ class OpenAdjoint(RefUDLPNO2):
                         MAXITER=max(150, self.opt['MAXITER']), T_CUT_ITER=0.)
         self.diagnostics = diagnostics
         self.ri = ri
+        self._fitted = None
         self.backend = backend
         self.sparse_pairs = ri is not None
         self.somo_hops = getattr(base, 'somo_hops', None)
         self._group_spin_blocks = self.sparse_pairs and os.environ.get('DLPNO_OPEN_GROUP_SPIN', '1') == '1'
+        self._compact_overlap = self.sparse_pairs and os.environ.get('DLPNO_OPEN_OVERLAP', '1') == '1'
         self.inputs = OrbitalInputs(base, diagnostics, dense_ri=ri is None)
 
     def setup(self):
@@ -161,6 +164,21 @@ class OpenAdjoint(RefUDLPNO2):
         state.__dict__ = {k: values(v) for k, v in vars(self).items() if k not in skip}
         state._S, state._Lcache = {}, {}
         return state
+
+    def S(self, p, q):
+        if not self._compact_overlap:
+            return self._reference_overlap(p, q)
+        # _store_spaces installs the very same coefficients for ij and ji.
+        # TNO spaces follow the pair list and have no reversed alias.
+        n = len(self.pl)
+        if p < n:
+            p = min(p, self.pl.ji[p])
+        if q < n:
+            q = min(q, self.pl.ji[q])
+        key = (p, q)
+        if key not in self._S:
+            self._S[key] = spin_overlap(self, p, q)
+        return self._S[key]
 
     def _triples_state(self):
         """Borrow immutable numerical blocks and replace only T3 dictionary entries.
@@ -273,8 +291,15 @@ class OpenAdjoint(RefUDLPNO2):
         for p, (i, j) in enumerate(self.pl.pairs):
             if i <= j:
                 dr[p] = dr[self.pl.ji[p]] = self._dress(p)
-        r1 = self._R1(dr)
-        r2 = self._R2(dr, g, doubles)
+        if (hasattr(self, '_cc_sources')
+                and os.environ.get('DLPNO_OPEN_CCSD_GROUPS', '1') == '1'):
+            from .open_ccsd_groups import OccupiedGroups
+            self._cc_groups = OccupiedGroups(self)
+        try:
+            r1 = self._R1(dr)
+            r2 = self._R2(dr, g, doubles)
+        finally:
+            self._cc_groups = None
         if check is not None:
             from .ref_rhf import _rms
             check['rms'] = float(np.max([_rms(ad.primal(r)) for r in (*r1, *r2.values())]))
@@ -291,6 +316,21 @@ class OpenAdjoint(RefUDLPNO2):
         e = self._mp2_pair_energies(g)
         self.e_lmp2 = e.sum()
         return .5*(e+e[self.pl.ji])
+
+    def _B_oo(self, p, occ):
+        if self._fitted is not None and len(occ):
+            return self._fitted.oo(self, p, occ)
+        return self._reference_oo(p, occ)
+
+    def _B_ov(self, p, occ, q):
+        if self._fitted is not None and len(occ):
+            return self._fitted.ov(self, p, occ, q)
+        return self._reference_ov(p, occ, q)
+
+    def _B_vv(self, p, q, r):
+        if self._fitted is not None:
+            return self._fitted.vv(self, p, q, r)
+        return self._reference_vv(p, q, r)
 
     def _Kx(self, k, l):
         if hasattr(self, '_cc_sources'):
@@ -309,6 +349,9 @@ class OpenAdjoint(RefUDLPNO2):
             from .amplitude_initial import install_open
             polar = os.environ.get('DLPNO_OPEN_CCSD_POLAR', '1') == '1'
             initial = install_open(state, self.ri.base, polar=polar)
+        if self._group_spin_blocks and os.environ.get('DLPNO_OPEN_FITTED', '1') == '1':
+            from .open_fitted import FittedBlocks
+            self._fitted = FittedBlocks(self.diagnostics)
         self.cc_integrals()
         if (self.ri is not None and self._group_spin_blocks
                 and os.environ.get('DLPNO_OPEN_CCSD_SOURCES', '1') == '1'):
@@ -389,9 +432,11 @@ class OpenAdjoint(RefUDLPNO2):
 
         x = ad.Variable(root)
         assign(x)
-        keyset = set(keys)
-        residual = ad.concatenate([self._triples_residual(k, keyset)[m]
-                                   for k, m in masks.items()])
+        if self.ri is not None and os.environ.get('DLPNO_OPEN_TRIPLES_LINKS', '1') == '1':
+            residual = triples_residual(self, state, masks)
+        else:
+            residual = ad.concatenate([self._triples_residual(k, masks)[m]
+                                       for k, m in masks.items()])
         assign(implicit('triples', x, residual, diag, self.diagnostics, transpose=transpose))
         if forward is not None and 'triples' in self.diagnostics:
             self.diagnostics['triples']['forward'] = forward
@@ -399,6 +444,7 @@ class OpenAdjoint(RefUDLPNO2):
 
     def total_energy(self, singles=False):
         energy = self.kernel()
+        self._fitted = None
         if self.triples and self._group_spin_blocks:
             self.diagnostics['triplet_ri'] = dict(builds=self.triplet_ri_builds, hits=self.triplet_ri_hits)
             if self._triples_batch:
@@ -424,6 +470,7 @@ class OpenAdjoint(RefUDLPNO2):
                         self.inputs.f, self.e_ref, leaves['s'], leaves['r']]
             blocks = self.ri.leaves
             linear = ad.Linearization([energy], boundary + list(blocks.values()))
+            self.diagnostics['correlation_graph'] = dict(linear.statistics)
             gradients = linear([np.ones_like(energy.v)], release_graph=True)
             seeds = gradients[:len(boundary)]
             self._tick('correlation_reverse', start)
@@ -453,8 +500,8 @@ _linalg = SimpleNamespace(solve=ad.solve, solve_triangular=ad.solve,
 _namespace = dict(np=_numeric, lib=SimpleNamespace(einsum=ad.einsum),
                   scipy=SimpleNamespace(linalg=_linalg), su=_setup)
 for _name in (
-        '_sc_pair', 'sc_mp2_pair_energies', '_pair_spaces', 'S', '_dense',
-        '_evec', '_halfL', '_half', '_B_ov', '_B_vv', '_B_oo', '_f_ov',
+        '_sc_pair', 'sc_mp2_pair_energies', '_pair_spaces', '_dense',
+        '_evec', '_halfL', '_half', '_f_ov',
         'lmp2_pnos', '_mp2_pair_energies', 'recompute_pnos',
         '_somo_singles_spaces', 'cc_integrals', '_dress', 'cc_energy',
         '_Fp_oo', '_R2', '_ring_np', '_ring_Z', '_ring_X', '_R1',
@@ -462,4 +509,8 @@ for _name in (
         '_triples_residual'):
     setattr(OpenAdjoint, _name, rebind(getattr(RefUDLPNO2, _name), **_namespace))
 OpenAdjoint._reference_t0 = rebind(RefUDLPNO2.lccsd_t0, **_namespace)
+OpenAdjoint._reference_overlap = rebind(RefUDLPNO2.S, **_namespace)
+OpenAdjoint._reference_oo = rebind(RefUDLPNO2._B_oo, **_namespace)
+OpenAdjoint._reference_ov = rebind(RefUDLPNO2._B_ov, **_namespace)
+OpenAdjoint._reference_vv = rebind(RefUDLPNO2._B_vv, **_namespace)
 OpenAdjoint._reference_density = rebind(RefUDLPNO2._pair_density_pno, **_namespace)

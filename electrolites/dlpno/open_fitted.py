@@ -1,0 +1,138 @@
+"""Reuse half-fitted spatial RI blocks across PNO and TNO projections."""
+from collections import OrderedDict
+
+import numpy as np
+
+from . import reverse as ad
+
+
+class FittedBlocks:
+    """A per-response cache of L^-1 (P|ij), (P|iu) and (P|uv).
+
+    Keys include the complete ordered auxiliary and orbital selections.
+    Entries are differentiable. The limit bounds the lookup cache only.
+    """
+    def __init__(self, diagnostics, limit=64 << 20):
+        self.limit = limit
+        self.blocks = OrderedDict()
+        self.stats = diagnostics['fitted_blocks'] = dict(
+            builds=0, hits=0, cache_bytes=0, evictions=0, fallbacks=0)
+
+    def get(self, state, kind, p, i, j):
+        aux = state.ribfs[p]
+        key = kind, tuple(aux), tuple(i), tuple(j)
+        cache = self.blocks
+        if key in cache:
+            self.stats['hits'] += 1
+            cache.move_to_end(key)
+            return cache[key]
+        raw = getattr(state, kind)[np.ix_(aux, np.asarray(i), np.asarray(j))]
+        block = state._half(p, raw)
+        self.stats['builds'] += 1
+        size = block.v.nbytes
+        if size <= self.limit:
+            while self.stats['cache_bytes']+size > self.limit:
+                self.stats['cache_bytes'] -= cache.popitem(last=False)[1].v.nbytes
+                self.stats['evictions'] += 1
+            self.stats['cache_bytes'] += size
+            cache[key] = block
+        return block
+
+    def vv(self, state, p, q, r):
+        u, v = state.pao[q], state.pao[r]
+        i, j = state._somos(q), state._somos(r)
+        # Keep the existing projected solve for strongly compressed spaces.
+        if (len(u)+len(i))*(len(v)+len(j)) > 2*state.nv(q)*state.nv(r):
+            self.stats['fallbacks'] += 1
+            return state._reference_vv(p, q, r)
+        args = (self.get(state, 'qab', p, u, v),
+                self.get(state, 'qia', p, i, v) if len(i) else None,
+                self.get(state, 'qia', p, j, u) if len(j) else None,
+                self.get(state, 'qij', p, i, j) if len(i) and len(j) else None,
+                state.Xa[q], state.Xa[r], state.Xb[q], state.Xb[r])
+        return _vv(*args)
+
+    def ov(self, state, p, occ, q):
+        u, i = state.pao[q], state._somos(q)
+        labels, spin = np.asarray([state.so[k] for k in occ]).T
+        spatial, pos = np.unique(labels, return_inverse=True)
+        if len(spatial)*(len(u)+len(i)) > 2*len(occ)*state.nv(q):
+            self.stats['fallbacks'] += 1
+            return state._reference_ov(p, occ, q)
+        ov = self.get(state, 'qia', p, spatial, u)
+        ib = np.flatnonzero(spin == 1)
+        occ_somo = self.get(state, 'qij', p, labels[ib], i) if len(i) and len(ib) else None
+        return _ov(ov, occ_somo, state.Xa[q], state.Xb[q], pos, spin)
+
+    def oo(self, state, p, occ):
+        labels, spin = np.asarray([state.so[k] for k in occ]).T
+        spatial, pos = np.unique(labels, return_inverse=True)
+        block = self.get(state, 'qij', p, spatial, spatial)
+        return block[:, pos[:, None], pos] * (spin[:, None] == spin)
+
+
+def _vv(vv, sv, vs, ss, a, c, b, d):
+    """Both spin channels share vv. Only beta contains extra SOMO rows."""
+    inputs = (vv, sv, vs, ss, a, c, b, d)
+    vv, sv, vs, ss, a, c, b, d = map(ad.primal, inputs)
+    aux, u, v = vv.shape
+    m, n = a.shape[1], c.shape[1]
+
+    def augmented():
+        if sv is None and vs is None:
+            return vv
+        q = np.empty((aux, b.shape[0], d.shape[0]))
+        q[:, :u, :v] = vv
+        if sv is not None:
+            q[:, u:, :v] = sv
+        if vs is not None:
+            q[:, :u, v:] = vs.transpose(0, 2, 1)
+        if ss is not None:
+            q[:, u:, v:] = ss
+        return q
+
+    value = np.zeros((aux, m+b.shape[1], n+d.shape[1]))
+    value[:, :m, :n] = a.T @ vv @ c
+    value[:, m:, n:] = b.T @ augmented() @ d
+
+    def pull(x, q, y, z):
+        xz = x @ z
+        dx = ((q @ y) @ z.transpose(0, 2, 1)).sum(axis=0)
+        dy = (q.transpose(0, 2, 1) @ xz).sum(axis=0)
+        return dx, xz @ y.T, dy
+
+    def reverse(seed):
+        da, dvv, dc = pull(a, vv, c, seed[:, :m, :n])
+        db, dq, dd = pull(b, augmented(), d, seed[:, m:, n:])
+        dvv += dq[:, :u, :v]
+        return (dvv, dq[:, u:, :v], dq[:, :u, v:].transpose(0, 2, 1), dq[:, u:, v:],
+                da, dc, db, dd)
+
+    return ad.operation(value, inputs, reverse)
+
+
+def _ov(ov, occ_somo, a, b, pos, spin):
+    inputs = (ov, occ_somo, a, b)
+    ov, occ_somo, a, b = map(ad.primal, inputs)
+    ia, ib = np.flatnonzero(spin == 0), np.flatnonzero(spin == 1)
+    n, u = a.shape[1], ov.shape[2]
+    value = np.zeros((len(ov), len(pos), n+b.shape[1]))
+    value[:, ia, :n] = ov[:, pos[ia]] @ a
+    value[:, ib, n:] = ov[:, pos[ib]] @ b[:u]
+    if occ_somo is not None:
+        value[:, ib, n:] += occ_somo @ b[u:]
+
+    def reverse(seed):
+        dov, db = np.zeros_like(ov), np.zeros_like(b)
+        za, zb = seed[:, ia, :n], seed[:, ib, n:]
+        # The occupied list contains each spin orbital once. Alpha and
+        # beta can refer to the same spatial orbital on separate lines.
+        dov[:, pos[ia]] += za @ a.T
+        dov[:, pos[ib]] += zb @ b[:u].T
+        da = (ov[:, pos[ia]].transpose(0, 2, 1) @ za).sum(axis=0)
+        db[:u] = (ov[:, pos[ib]].transpose(0, 2, 1) @ zb).sum(axis=0)
+        if occ_somo is not None:
+            db[u:] = (occ_somo.transpose(0, 2, 1) @ zb).sum(axis=0)
+        return dov, (zb @ b[u:].T if occ_somo is not None else None), da, db
+
+    return ad.operation(value, inputs, reverse)

@@ -78,7 +78,7 @@ The following settings apply to high-spin references.
 | `ri_backend="gpu"` with local RI | Generate, transform and differentiate the three-center blocks on the GPU. The metric and cache stay on the host. Defaults to the parent's RI device or CPU. |
 | `ri_pair_cut=0.` on a local energy | Positive values below one screen AO center pairs by Gaussian product attenuation. The default keeps every pair in the coefficient support. |
 | `ri_tile_ao=64` on the local gradient | Stream AO shell tiles of the integral derivative. A single shell can exceed the tile size. Zero restores explicit AO and auxiliary-center derivatives. |
-| `backend="cupy"` on the local gradient | Run the forward iterative triples solve, CCSD and triples source batches in both directions and LMP2, CCSD and triples Jacobian transposes on the GPU. The host handles root checks, CCSD refinement, TNO rotations, half-fitted block assembly, the occupied-link Fock and overlap derivatives, SciPy GMRES and orbital response. |
+| `backend="cupy"` on the local gradient | Run the forward iterative triples solve, CCSD and triples source batches in both directions, the batched triples link derivatives and LMP2, CCSD and triples Jacobian transposes on the GPU. The host handles root checks, CCSD refinement, TNO rotations, half-fitted block assembly, overlap construction, SciPy GMRES and orbital response. |
 | `somo_hops=None` on `CPUUDLPNO` with local RI | Keep every SOMO. A positive integer restricts the beta basis by occupied graph distance. |
 | `ensure_minimum=True` on `CPUUDLPNO` | Check Boys curvature and repair saddles separately in the doubly and singly occupied blocks. |
 
@@ -205,9 +205,31 @@ pair share its virtual Fock intermediate and projected occupied
 ladder blocks. The two occupied permutations contribute equally
 because both $T_{LK}=-T_{KL}$ and $W_{LK}=-W_{KL}$. Spin conservation
 eliminates ladder terms with a different number of beta electrons.
-Consecutive triples reuse half-fitted tensors only for the same TNO
-space and occupied list, with the cache cleared between TNO passes.
+Consecutive triples reuse the final projected tensors for the same TNO
+space and occupied list, with that cache cleared between TNO passes.
 Set `DLPNO_OPEN_GROUP_SPIN=0` for the original spin loops.
+
+The [spatial integral cache](../electrolites/dlpno/open_fitted.py) uses
+the fact that the auxiliary Cholesky solve and the orbital projection
+act on different axes. For $LL^T=J$, raw integrals $Q$ and left and
+right orbital matrices $X,Y$, it forms
+
+$$
+H=L^{-1}Q,\qquad B_P=X^T H_P Y,\qquad
+\bar H_P \mathrel{+}= X\bar B_P Y^T .
+$$
+
+Each use contributes to both orbital derivatives. The graph sums
+$\bar H$ before differentiating the shared solve, including its metric
+dependence. The two spins share spatial integrals, with the extra SOMO
+rows and columns included only for beta. A cache hit requires identical
+integral type, ordered auxiliary basis and ordered spatial orbital lists.
+Different PNO and TNO rotations can therefore use the same $H$ from CCSD
+through all triples passes. When a raw OV or VV block has more than
+twice as many elements as the projected output, projection precedes
+the solve. The 64 MiB limit applies to cached values. The graph can
+still hold earlier values after eviction. Inspect `fitted_blocks` or
+set `DLPNO_OPEN_FITTED=0` to project before every solve.
 
 The [CCSD source contractions](../electrolites/dlpno/open_ccsd_sources.py)
 depend on orbitals and fitted integrals and stay fixed during the
@@ -227,6 +249,24 @@ target is 64 MiB for inputs, input adjoints and outputs, excluding address
 tables. A single product can exceed that target. The host retains the AD
 graph and the packed outputs. Set `DLPNO_OPEN_CCSD_SOURCES=0` for the
 original contractions. Counts appear in `diagnostics["ccsd_sources"]`.
+
+With these sources enabled the [occupied sums](../electrolites/dlpno/open_ccsd_groups.py)
+group neighboring pairs by virtual rank and the ladder by the number
+of beta spins. The virtual Fock and occupied ladder terms share
+$S^T T_{KL}$. The doubles contribution to the ring uses
+
+$$
+\tfrac12 \sum_L S_{q,JL}\, T_{JL}
+       \left(S_{JL,KL}\,G_{KL}^{T}\,S_{KL,q}\right).
+$$
+
+Only the middle amplitude varies in the CCSD Jacobian action. The
+full reverse pass also differentiates all three overlaps and the
+integral factor. Projected exchange and singles intermediates are
+shared within one residual evaluation. `diagnostics["ccsd_groups"]`
+reports counts and `DLPNO_OPEN_CCSD_GROUPS=0` restores individual sums.
+The local operations scale linearly in the number of retained targets
+only if neighborhood sizes and local ranks remain bounded.
 
 The [CCSD transpose plan](../electrolites/dlpno/open_ccsd_batch.py) follows
 the paths between the independent amplitudes and the converged residual
@@ -419,6 +459,36 @@ $$
 
 Both evaluations on the reclassified TNO spaces enter with opposite
 signs. The prescreened energy of discarded triples remains differentiable.
+
+For a directed replacement let $c=-\operatorname{sgn}(\pi)$,
+$P=S^{\otimes 3}T$ and $Z$ be the incoming residual derivative.
+The [link pullback](../electrolites/dlpno/open_overlap.py) computes
+
+$$
+\bar f \mathrel{+}= c \langle Z,P\rangle,\qquad
+\bar T \mathrel{+}= cf (S^T)^{\otimes 3} Z,\qquad
+\bar S_{aA} \mathrel{+}= cf\sum_{d=1}^3
+ \left\langle Z,\left(\bigotimes_{r=1}^3
+ M_r^{(d,aA)}\right)T\right\rangle ,
+$$
+
+where $M_d^{(d,aA)}$ has one unit entry at $(a,A)$ and the other
+two factors are $S$. The three contributions are evaluated separately.
+Contracting the last projection's unweighted matrix derivative with
+$S$ gives the scalar pairing even at $f=0$. The host checks the
+amplitude transpose independently. In the final reverse pass CuPy
+can contract the overlap and Fock derivatives in batches with equal
+source and destination ranks. Each batch has at most 256 directed
+links and an estimated 64 MiB workspace target. A single oversized
+link uses the host scalar expression. See `diagnostics["triples_links"]`
+and `DLPNO_OPEN_TRIPLES_LINKS=0` for the scalar comparison.
+
+Each ordered overlap uses one graph operation for both spin channels.
+It accumulates the PAO metric derivative on the selected rows and
+columns. The beta SOMO part matches global labels in the two domains.
+Reversing the occupied indices within a pair leaves its coefficients
+unchanged. The cache keeps $S_{pq}$ and $S_{qp}$ distinct.
+`DLPNO_OPEN_OVERLAP=0` restores the individual products.
 
 For an incoming scalar derivative $z$ of one spin triple's diagonal
 energy, set $A=zT_3^0/6$ and $B=z(W+V)/(6D)$. Elementwise reverse
@@ -953,6 +1023,89 @@ connected-system scaling and accuracy in larger basis sets open.
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 python -m benchmarks.dlpno_open_triples --control --hydrogen-gradient --output controls.json
 python -m benchmarks.dlpno_open_triples --gpu --cases ch3 ch2plus ch3_dz --fd --repeat 3 --source-devices 3 --output triples.json
+```
+
+### Occupied sums, triples links and the correlation reverse pass
+
+The [paired benchmark](../benchmarks/dlpno_open_reverse.py) starts from
+the batched triples sources in `07ad6a7`. Both settings use the same
+converged local CPU energy, CCSD and triples source batches, GPU RI,
+batched CCSD transpose and CUDA graph replay. The updated setting
+enables the overlap, triples link, occupied sum and fitted integral
+changes together. The [raw data](../benchmarks/data/dlpno_open_reverse_20261214.json)
+include gradients, individual timings, adjoint residuals and displaced
+energies. Job 63202575 used one A100-SXM4-80GB and one BLAS thread.
+One updated warm-up preceded three pairs of runs, alternating which
+setting ran first. Times below are medians in seconds.
+
+| ROHF doublet | Spin triples | Directed links | Isolated (T) reverse | Correlation reverse | Full gradient | Full speedup |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| CH₃, 6-31G | 35 | 140 | 0.567 → 0.282 | 2.508 → 1.548 | 5.164 → 3.021 | 1.71× |
+| C₂H₅, STO-3G | 285 | 3,930 | 4.552 → 1.162 | 16.963 → 7.252 | 35.578 → 15.563 | 2.29× |
+
+The isolated (T) reverse time measures three applications of the
+same graph up to the inputs of the prescreen and any new primitive
+leaves. It includes the triples adjoint. Earlier shared RI operations
+receive the accumulated derivative in the full correlation reverse,
+which also includes the CCSD and LMP2 adjoints. The full gradient
+includes graph construction, the correlation reverse, orbital
+response and nuclear contraction. It excludes the initial energy
+calculation. The three timing columns overlap.
+
+For ethyl the number of matrix products in the CCSD transpose fell
+from 65,675 to 37,945 and its setup time fell from 5.040 to 2.135 s.
+The correlation graph went from 378,195 records to 144,874. The sum
+of their value sizes went from 2.68 to 1.17 GB. This diagnostic
+includes shared views and excludes workspaces and allocator pools.
+It cannot establish a change in peak memory. In an earlier run
+without the fitted integral cache on a different A100-SXM4-40GB
+(job 63201939), ethyl took 34.889 → 18.824 s for the full gradient.
+Only results within each job are paired.
+
+Both ROHF radicals use the local thresholds of the methyl test above.
+The methyl probe retains `MIN_TNOS=1`. Ethyl uses `ensure_minimum=True`.
+With the default Boys initialization the positive displacement changed
+the pair classification and TNO selections, so that difference was
+discarded. The minimum check gives consistent selections at all three
+geometries. Each displacement rebuilds the energy and checks the pair
+classes, coefficient supports, domains and ranks in every TNO pass.
+Both cases use a translation-free unit direction with seed 472 and
+step $10^{-4}$ bohr. For methyl a separate CPU calculation also checked
+all 12 Cartesian components using 24 displaced energies.
+
+The absolute errors below are in Hartree/bohr. The (T) and iterative
+columns subtract the CCSD and (T0) gradients, respectively. Across all
+timed gradients the maximum Cartesian difference from the updated
+warm-up result was 7.60e-15 Hartree/bohr. The largest reported
+adjoint residual was below 4.4e-12.
+
+| Comparison | Total | (T) | (T) − (T0) |
+| --- | ---: | ---: | ---: |
+| CH₃, one direction | 5.96e-11 | 9.55e-13 | 1.50e-13 |
+| CH₃, Cartesian maximum | 2.02e-9 | 2.30e-11 | 1.31e-12 |
+| C₂H₅, one direction | 1.57e-10 | 3.83e-13 | 1.18e-13 |
+
+The ethyl timing contains 47 strong pairs out of 49 ordered pairs.
+Both timing probes have dense occupied neighborhoods. They test the
+cost of the local contractions and agreement with derivatives of the
+same energy model. These two cases cannot determine the scaling
+exponent or the accuracy of the truncations relative to FCI.
+
+For the QRO CH₂⁺ control, seven CPU runs enabled each of the four
+optimizations separately and disabled each of three earlier grouping
+options in turn. The largest Cartesian change from the previous
+implementation was 5.14e-16 Hartree/bohr.
+The [source tests](../tests/test_dlpno_open_reverse.py) compare
+independent derivatives of the grouped and scalar equations, including
+off-root CCSD amplitudes, unequal virtual dimensions, repeated labels,
+zero Fock factors, partial SOMO domains and cache eviction. To repeat
+the timing and nuclear derivative checks, run the first command inside
+a single-GPU allocation. The second calculation needs only the CPU.
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 DLPNO_NGPU=1
+python -m benchmarks.dlpno_open_reverse --cases ch3_dz ethyl --repeat 3 --fd --output reverse.json
+python -m benchmarks.dlpno_open_reverse --cartesian-from reverse.json --cases ch3_dz --output methyl-fd.json
 ```
 
 ## Scope and failure modes

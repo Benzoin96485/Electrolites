@@ -1018,6 +1018,7 @@ class RefUDLPNO:
         Fp = self._Fp_oo(dr, Gu)
         R = {}
         grouped = getattr(self, '_group_spin_blocks', False)
+        blocks = getattr(self, '_cc_groups', None)
         if grouped:
             # Both spatial orders use identical pair spaces and domains.
             # Keep the temporary ladder projections for just one pair.
@@ -1044,7 +1045,10 @@ class RefUDLPNO:
             r += lib.einsum('Qac,cd,Qbd->ab', Bvv, t, Bvv)
             # F'_vv
             pair = min(p, pl.ji[p])
-            if not grouped or pair != last:
+            if blocks is not None and pair != last:
+                last = pair
+                Fv, ladder = blocks.ladder(p, dr, Gu)
+            elif not grouped or pair != last:
                 last = pair
                 ladder = {}
                 Fv = dp['Ft'][o:, o:].copy()
@@ -1074,31 +1078,34 @@ class RefUDLPNO:
             Bo = Bt[:, :o, :o]
             Bc = d['Bov']
             spin = self.so[I][1]+self.so[J][1]
-            for K in d['occ']:
-                for L in d['occ']:
-                    if K == L:
-                        continue
-                    if grouped and (K > L or self.so[K][1]+self.so[L][1] != spin):
-                        continue
-                    kl = pl.ij[self.so[K][0], self.so[L][0]]
-                    if kl < 0:
-                        continue
-                    pk, pl_ = d['pos'][K], d['pos'][L]
-                    W = (Bo[:, pk, pi] @ Bo[:, pl_, pj] - Bo[:, pk, pj] @ Bo[:, pl_, pi])
-                    if (K, L) in ladder:
-                        Gc, projected = ladder[K, L]
-                    else:
-                        if 'exchange' in d:
-                            Gc = d['exchange'][K, L] - d['exchange'][L, K]
+            if blocks is not None:
+                r += blocks.occupied(ladder, Bo, spin, pi, pj, t)
+            else:
+                for K in d['occ']:
+                    for L in d['occ']:
+                        if K == L:
+                            continue
+                        if grouped and (K > L or self.so[K][1]+self.so[L][1] != spin):
+                            continue
+                        kl = pl.ij[self.so[K][0], self.so[L][0]]
+                        if kl < 0:
+                            continue
+                        pk, pl_ = d['pos'][K], d['pos'][L]
+                        W = (Bo[:, pk, pi] @ Bo[:, pl_, pj] - Bo[:, pk, pj] @ Bo[:, pl_, pi])
+                        if (K, L) in ladder:
+                            Gc, projected = ladder[K, L]
                         else:
-                            Gc = Bc[:, pk].T @ Bc[:, pl_] - Bc[:, pl_].T @ Bc[:, pk]
-                        sm = self.S(kl, p)
-                        projected = sm.T @ self.T2[(K, L)] @ sm
-                        if grouped:
-                            ladder[K, L] = Gc, projected
-                    W += .5 * np.sum(Gc * t)
-                    # W_LK = -W_KL, so one orientation suffices here too.
-                    r += (1. if grouped else .5) * W * projected
+                            if 'exchange' in d:
+                                Gc = d['exchange'][K, L] - d['exchange'][L, K]
+                            else:
+                                Gc = Bc[:, pk].T @ Bc[:, pl_] - Bc[:, pl_].T @ Bc[:, pk]
+                            sm = self.S(kl, p)
+                            projected = sm.T @ self.T2[(K, L)] @ sm
+                            if grouped:
+                                ladder[K, L] = Gc, projected
+                        W += .5 * np.sum(Gc * t)
+                        # W_LK = -W_KL, so one orientation suffices here too.
+                        r += (1. if grouped else .5) * W * projected
             # ring
             XIJ = self._ring_X(dr, Gu, p, I, J)
             XJI = self._ring_X(dr, Gu, p, J, I)
@@ -1452,7 +1459,7 @@ class RefUDLPNO:
             if e / e_total > 0.9:
                 break
 
-    def _triples_links(self, key, keyset):
+    def _triples_links(self, key, keyset, *, indexed=False):
         """Occupied replacements and permutation signs in the triples equations."""
         # A replacement must pair with both unchanged occupied orbitals.
         # It need not be a neighbor of the orbital being replaced.
@@ -1474,7 +1481,7 @@ class RefUDLPNO:
                     continue
                 # Only occupied indices are permuted. The virtual indices stay put.
                 sign = -1 if abs(other.index(L)-pos_) % 2 else 1
-                yield other, sign*f
+                yield other, (sign, L, X) if indexed else sign*f
 
     def _triples_residual(self, key, keyset):
         """Spin-orbital residual before projection onto allowed virtual spins."""

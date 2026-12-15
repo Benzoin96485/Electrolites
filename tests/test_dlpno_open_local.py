@@ -318,6 +318,8 @@ def test_triplet_replay_and_real_ccsd_batch(monkeypatch):
     monkeypatch.setenv('DLPNO_OPEN_GROUP_SPIN', '0')
     monkeypatch.setenv('DLPNO_OPEN_CCSD_SOURCES', '0')
     monkeypatch.setenv('DLPNO_OPEN_TRIPLES_BATCH', '0')
+    monkeypatch.setenv('DLPNO_OPEN_OVERLAP', '0')
+    monkeypatch.setenv('DLPNO_OPEN_TRIPLES_LINKS', '0')
     cold = d.nuc_grad_method(ri_tile_ao=0)
     reference = cold.kernel()
     original = open_adjoint.implicit
@@ -337,11 +339,15 @@ def test_triplet_replay_and_real_ccsd_batch(monkeypatch):
     monkeypatch.setenv('DLPNO_OPEN_GROUP_SPIN', '1')
     monkeypatch.setenv('DLPNO_OPEN_CCSD_SOURCES', '1')
     monkeypatch.setenv('DLPNO_OPEN_TRIPLES_BATCH', '1')
+    monkeypatch.setenv('DLPNO_OPEN_OVERLAP', '1')
+    monkeypatch.setenv('DLPNO_OPEN_TRIPLES_LINKS', '1')
     monkeypatch.setattr(open_adjoint, 'implicit', check)
     warm = d.nuc_grad_method(ri_tile_ao=3)
     np.testing.assert_allclose(warm.kernel(), reference, atol=2e-9, rtol=0.)
     assert len(checks) == 1 and checks[0] > 0
     assert warm.diagnostics['ccsd_sources']['reverse_products'] > 0
+    assert warm.diagnostics['ccsd_groups']['ladder_pairs'] > 0
+    assert warm.diagnostics['fitted_blocks']['hits'] > 0
     sources = warm.diagnostics['triples_sources']
     assert sources['shared_t0']
     assert sources['reverse_spin_triples'] > 0
@@ -441,6 +447,10 @@ def test_local_gpu_transposes_and_integrals(cuda_graph):
     forward = method.diagnostics['triples']['forward']
     assert forward['backend'] == 'cupy' and not forward['fallback']
     assert forward['calls'] > 1 and forward['links'] == method.diagnostics['triples']['operator']['links']
+    links = method.diagnostics['triples_links']
+    assert links['backend'] == 'cupy'
+    assert links['links'] == links['reverse_links'] == forward['links'] > 0
+    assert method.diagnostics['fitted_blocks']['hits'] > 0
     assert d.solver.local_integrals.statistics()['integral_blocks']['gpu_integral_calls'] > 0
     for name in ('lmp2', 'ccsd', 'triples'):
         info = method.diagnostics[name]

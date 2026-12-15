@@ -19,6 +19,8 @@ from benchmarks.dlpno_open_local import CPUUDLPNO, _hydrogen_chain, driver, sign
 from benchmarks.dlpno_open_spatial import displacement
 
 METHYL = 'C 0 0 0; H .10 .17 1.078; H .9 .02 -.6; H -.94 -.09 -.49'
+ETHYL = ('C 0 0 0; C 1.494 .03 -.01; H -.34 .19 1.018; H -.39 .812 -.626; '
+         'H -.35 -1.019 -.30; H 2.045 .95 .168; H 2.030 -.867 -.282')
 FULL = dict(T_CUT_PNO=0., T_CUT_PNO_MP2=0., T_CUT_DO=0., T_CUT_MKN=0.,
             T_CUT_PAIRS=0., T_CUT_DO_IJ=-1., T_CUT_PRE=0., T_CUT_PAIRS_MP2=0.,
             MIN_PNOS=10000, T_CUT_DO_UV=-1., T_CUT_TNO=0., T_CUT_TNO_PRE=0.,
@@ -157,20 +159,29 @@ def _check_hydrogen(case, center, gradients):
                 fci_energies=energies, fci_gradient=ref, max_error_vs_fci=deviation)
 
 
-def model(case, step=0.):
+def model(case, step=0., *, component=None):
     if case == 'ch2plus':
+        if component is not None:
+            raise ValueError('The QRO driver only displaces the first hydrogen along z')
         d = driver(dz=step)
         direction = np.zeros((3, 3))
         direction[1, 2] = 1.
     else:
-        basis = 'sto-3g' if case == 'ch3' else '6-31g'
-        mol = gto.M(atom=METHYL, spin=1, basis=basis, verbose=0)
-        direction = displacement(mol.natm, seed=472)
+        basis = '6-31g' if case == 'ch3_dz' else 'sto-3g'
+        mol = gto.M(atom=ETHYL if case == 'ethyl' else METHYL, spin=1, basis=basis, verbose=0)
+        if component is None:
+            direction = displacement(mol.natm, seed=472)
+        else:
+            direction = np.zeros((mol.natm, 3))
+            direction[component] = 1.
         if step:
             mol.set_geom_(mol.atom_coords()+step*direction, unit='Bohr')
         # In 6-31G the default minimum of nine cuts a five-dimensional
         # numerical nullspace in the prescreen. Choose by occupation here.
         options = dict(MIN_TNOS=1) if case == 'ch3_dz' else {}
+        if case == 'ethyl':
+            # The default Boys seed can switch stationary branches at +h.
+            options['ensure_minimum'] = True
         d = _local(_rohf(mol), **options)
     _solve(d)
     return d, direction
@@ -214,7 +225,7 @@ def _timed_gradient(d, level, gpu, batched):
                    triples_residual=diag.get('triples', {}).get('adjoint_residual'))
 
 
-def _isolated_reverse(d, gpu, batched):
+def _isolated_reverse(d, gpu, batched, *, repeat=1):
     """Time one VJP of the triples correction up to the pre-triples inputs.
 
     Stop at all earlier records and any new primitive leaves. This includes
@@ -249,14 +260,17 @@ def _isolated_reverse(d, gpu, batched):
             else:
                 todo.extend(node.parents)
         linear = ad.Linearization([energy], boundary)
-        t = time.perf_counter()
-        bars = linear([np.ones_like(energy.v)])
-        elapsed = time.perf_counter()-t
-        if not all(np.isfinite(bar).all() for bar in bars):
-            raise FloatingPointError('Nonfinite triples source')
+        times = []
+        for _ in range(repeat):
+            t = time.perf_counter()
+            bars = linear([np.ones_like(energy.v)])
+            times.append(time.perf_counter()-t)
+            if not all(np.isfinite(bar).all() for bar in bars):
+                raise FloatingPointError('Nonfinite triples source')
+            del bars
         if state.diagnostics['ccsd']['lambda_solves']:
             raise RuntimeError('Isolated VJP crossed the CCSD boundary')
-        return dict(seconds=elapsed, **linear.statistics)
+        return dict(seconds=median(times), samples=times, **linear.statistics)
 
 
 def check(case, gpu):
@@ -347,7 +361,7 @@ def compare_source_devices(case, repeat):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cases', nargs='+', default=['ch3', 'ch2plus'],
-                        choices=['ch3', 'ch3_dz', 'ch2plus'])
+                        choices=['ch3', 'ch3_dz', 'ch2plus', 'ethyl'])
     parser.add_argument('--gpu', action='store_true')
     parser.add_argument('--repeat', type=int, default=0)
     parser.add_argument('--source-devices', type=int, default=0, metavar='REPEATS',

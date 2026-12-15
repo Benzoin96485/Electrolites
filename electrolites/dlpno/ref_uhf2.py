@@ -96,6 +96,11 @@ class RefUDLPNO2(RefUDLPNO):
         KJlC = np.einsum('Q,Qlc->lc', B[:, pk, pj], B[:, :o, o:])
         Z += tau @ KJlC
         # - tau_Bl t_J^d (KC|ld) + tau_Bl t_J^d (Kd|lC), (K.|l.) of pair (k, l)
+        blocks = getattr(self, '_cc_groups', None)
+        if blocks is not None:
+            Z += blocks.ring_terms(q, J, K, tau, tJ, Gu)
+            self._Z[key] = Z
+            return Z
         for r, L in enumerate(d['occ']):
             l = self.so[L][0]
             kl = pl.ij[k, l]
@@ -117,6 +122,7 @@ class RefUDLPNO2(RefUDLPNO):
     # 3./4. singles -------------------------------------------------------
     def _R1(self, dr):
         pl = self.pl
+        blocks = getattr(self, '_cc_groups', None)
         R1 = []
         for I, (x, s) in enumerate(self.so):
             dd = pl.ij[x, x]
@@ -135,6 +141,11 @@ class RefUDLPNO2(RefUDLPNO):
                 pk = dk['pos'][K]
                 t = self.T2[(I, K)]
                 sm = self.S(dd, ik)
+                if blocks is not None:
+                    r += blocks.singles_terms(ik, dd, K, t, sm)
+                    B = dk['B']
+                    r += sm @ lib.einsum('Qd,Qac,cd->a', B[:, pk, ok:], B[:, ok:, ok:], t)
+                    continue
                 # C: F~_KC t_IK^AC with F~_KC = f_KC + sum_L S(ik,kl) <KL||CD> S(kl,ll) t_L
                 fkc = dk['f'][pk, ok:].copy()
                 for L in dk['occ']:
