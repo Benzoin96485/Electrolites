@@ -142,7 +142,7 @@ ADC(2) and Electrolites' are both closed-shell only (ORCA p. 892).
 | TDDFT-ris [G] vs sTDA/sTD-DFT (ORCA p. 959) | Different simplified-TDDFT approximations for the same purpose |
 | Adaptive SCF recovery [E] vs TRAH/SmartSCF (ORCA pp. 65–89) | Different SCF-convergence strategies |
 | RIJONX (DF-J with exact K) [E repaired] | ORCA RIJONX (p. 130) |
-| sfX2C1e gradients [E], ROHF/ROKS gradients [E], DF-MP2 gradients and relaxed density [E], double-hybrid energies and gradients [E], dRPA [E], ADC(2) [E], EOM-IP/EA/EE-CCSD [E], CCSD(T) [E], UHF and ROHF CCSD(T) energies [E `dfuccsd`], CCSD Λ and RDMs [E], UHF-CCSD Λ and gradients [E `dfuccsd_grad`] | ORCA has all of these, usually with wider scope (Part 2) |
+| sfX2C1e gradients [E], ROHF/ROKS gradients [E], DF-MP2 gradients and relaxed density [E], double-hybrid energies and gradients [E], dRPA [E], ADC(2) [E], EOM-IP/EA/EE-CCSD [E], CCSD(T) [E], UHF and ROHF CCSD(T) energies [E `dfuccsd`], CCSD Λ and RDMs [E], UHF-CCSD Λ and gradients [E `dfuccsd_grad`], UHF-CCSD(T) gradients [E `dfuccsd_t_grad`] | ORCA has all of these, usually with wider scope (Part 2) |
 | UKS NMR shielding [E], NMR spin–spin couplings [E], UKS IR and Raman [E], static first hyperpolarisability [E] | ORCA has them for HF/DFT (static β: p. 1152) |
 | MC-PDFT [E], CASPT2 and NEVPT2 [E], FCI [G+E], orbital localisation (Boys, PM, IBO) [E] | ORCA has them. Electrolites' DF Edmiston–Ruedenberg localisation has no ORCA documentation, which is minor |
 | C-PCM, COSMO, IEF-PCM, SS(V)PE and SMD with gradients and Hessians, and LR-PCM TDDFT [G] | ORCA has them, and more (Part 2) |

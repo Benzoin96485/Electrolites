@@ -701,7 +701,7 @@ class DFUCCSD(pyscf_uccsd.UCCSD):
     arrays after ``kernel``."""
 
     _keys = {'auxbasis', 'auxmol', '_gscf', '_ints', '_eris', '_fao',
-             'e_t', 'reference'}
+             'e_t', 'reference', '_lambda_kind'}
 
     def __init__(self, mf, frozen=None, auxbasis=None):
         if mf.istype('KohnShamDFT'):
@@ -814,10 +814,15 @@ class DFUCCSD(pyscf_uccsd.UCCSD):
         self.converged_lambda = conv
         self.l1 = tuple(cp.asnumpy(x) for x in l1d)
         self.l2 = tuple(cp.asnumpy(x) for x in l2d)
+        self._lambda_kind = 'ccsd'
         return self.l1, self.l2
 
-    def nuc_grad_method(self):
+    def nuc_grad_method(self, ccsd_t=False):
+        """The DF-UCCSD gradient, or with ``ccsd_t=True`` the DF-UCCSD(T)
+        gradient (``dfuccsd_t_grad``)."""
         from electrolites import dfuccsd_grad
-        return dfuccsd_grad.Gradients(self)
+        g = dfuccsd_grad.Gradients(self)
+        g.ccsd_t = ccsd_t
+        return g
 
     Gradients = nuc_grad_method
