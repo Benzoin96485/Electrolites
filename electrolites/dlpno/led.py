@@ -86,6 +86,10 @@ def _boys(dipoles, tol=1e-11, max_sweeps=96):
             a = np.sum(d*d-o*o, axis=0)
             b = 2*np.sum(d*o, axis=0)
             gain += .25*np.sum(np.hypot(a, b)-a)
+            # At a negative real argument the two optimal +/- pi/4
+            # rotations differ by a signed permutation. Give roundoff
+            # on this branch cut a consistent sign, including -0.0.
+            b[(a < 0.) & (np.abs(b) <= 64*np.finfo(float).eps*np.abs(a))] = 0.
             phi = .25*np.arctan2(b, a)
             c, s = np.cos(phi), np.sin(phi)
             for x in (u, r, r.swapaxes(1, 2)):

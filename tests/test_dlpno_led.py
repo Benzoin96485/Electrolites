@@ -140,6 +140,15 @@ def test_no_silent_loss_on_singular_weights():
         interaction(ref).fp_led(weights='unknown')
 
 
+def test_boys_quarter_turn_has_a_deterministic_sign():
+    r = np.zeros((3, 2, 2))
+    r[0, 0, 1] = r[0, 1, 0] = .5
+    r[0, 0, 0] = 2e-16
+    first = led._boys(r)
+    r[0, 0, 0] *= -1
+    close(led._boys(r), first, 1e-14)
+
+
 def test_projected_monomer_guess_is_invariant_to_canonical_rotations():
     mol = gto.M(atom='O 0 0 0; H 0 0 .96; H .93 0 -.24', basis='6-31g', verbose=0)
     mf = scf.RHF(mol).run(conv_tol=1e-12)
