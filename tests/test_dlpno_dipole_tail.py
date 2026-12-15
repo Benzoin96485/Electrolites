@@ -53,6 +53,34 @@ def test_screened_transition_dipoles_translation_and_all_input_derivatives():
     assert abs(analytic-fd) < 2e-6
 
 
+def test_covered_orbital_has_no_transition_or_gap_response():
+    from types import SimpleNamespace
+    from electrolites.dlpno.dipole_tail import orbital_inputs
+    from electrolites.dlpno.dipole_prescreen import select_dipole_pairs
+
+    # Orbital 0 has a negative gap. Only the 1,2 pair is in the tail.
+    base = SimpleNamespace(n=3, bf_atom=np.arange(3), atom_bfs=[np.array([i]) for i in range(3)],
+                           doi_iu=np.ones((3, 3)), opt=dict(T_CUT_DO_PRE=.1, S_CUT=1e-10))
+    data = dict(cl=np.eye(3), p=np.eye(3), sp=np.eye(3),
+                fp=np.diag([1., 2., 3.]), fl=np.diag([1.5, -1., -2.]))
+    r = np.random.default_rng(121).normal(size=(3, 3, 3))
+    x, ds, gs = orbital_inputs(base, data, r)
+    with pytest.raises(ValueError, match='Positive finite'):
+        select_dipole_pairs(x, ds, gs, 1.e-6)
+    base._covered_dipole_centers = {0}
+    y, ts, es = orbital_inputs(base, data, r)
+    np.testing.assert_array_equal(y, x)
+    assert es[0].size == ts[0].size == 0
+    driver = DipoleTail()
+    out = driver.evaluate(y, ts, es, exclusions=[(0, 1), (0, 2)])
+    ref = exact_pair(ds[1], gs[1], ds[2], gs[2], x[1]-x[2])
+    assert abs(out[0]-ref[0]) < 1.e-12
+    for i, offset in [(1, 1), (2, 3)]:
+        np.testing.assert_allclose(out[1][i], ref[offset], atol=1.e-12)
+        np.testing.assert_allclose(out[2][i], ref[offset+1], atol=1.e-12)
+    np.testing.assert_allclose(out[3], [np.zeros(3), ref[5], -ref[5]], atol=1.e-12)
+
+
 def test_full_tail_exact_near_ragged_gaps_and_derivative():
     rng = np.random.default_rng(941)
     centers = np.array([[.2, .3, .4], [1.5, .5, .7], [.3, 20.2, .5], [1.4, 20.4, .9],

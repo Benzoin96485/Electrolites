@@ -73,6 +73,35 @@ def test_coupled_singles_step():
     np.testing.assert_allclose(result[:size] @ rhs, seed[:size] @ delta, atol=2.e-11)
     np.testing.assert_allclose(result[size:], seed[size:]/diagonal[size:])
 
+    # Exercise the soft-mode guard independently of the raw singular values.
+    d.singles_floor = 10.
+    damped = coupled_singles(d)(residual)
+    delta = np.concatenate([damped[i][a] for i, a in enumerate(singles)])
+    result = singles_transpose(d, singles)(seed, diagonal)
+    assert np.linalg.norm(delta) <= (1.+1.e-12)*np.linalg.norm(rhs)/d.singles_floor
+    np.testing.assert_allclose(result[:size] @ rhs, seed[:size] @ delta, atol=2.e-11)
+
+
+def test_batched_parent_and_weak_dressing_match_scalar(monkeypatch):
+    from benchmarks.dlpno_open_triples import model
+    outputs = []
+    for setting in ('0', '1'):
+        for flag in ('PRIMAL_BLOCKS', 'COMPACT_RING', 'WEAK_DRESS'):
+            monkeypatch.setenv('DLPNO_OPEN_'+flag, setting)
+        d, _ = model('ch3')
+        assert any(x != y and not d.strong[p] for p, (x, y) in enumerate(d.pl.pairs))
+        grad = d.nuc_grad_method()
+        g = grad.kernel()
+        outputs.append((d, g))
+        if setting == '1':
+            assert d.diagnostics['ccsd_sources']['omitted_occupied_columns'] > 0
+            assert grad.diagnostics['ccsd_sources']['omitted_occupied_columns'] > 0
+    (old, ref), (new, g) = outputs
+    assert abs(old.e['tot']-new.e['tot']) < 1.e-11
+    for key in old.T2:
+        np.testing.assert_allclose(old.T2[key], new.T2[key], atol=2.e-10, rtol=0.)
+    np.testing.assert_allclose(ref, g, atol=2.e-9, rtol=0.)
+
 
 def test_sparse_replacements_match_unrestricted_spin_scan():
     # Two overlapping triangles. A replacement can be absent from the

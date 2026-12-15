@@ -51,14 +51,22 @@ def _jacobian(state, columns, size):
 
 
 def _factors(state, limit):
+    floor = getattr(state, 'singles_floor', 0.)
     for columns, size in _groups(state, limit):
         h = _jacobian(state, columns, size)
-        if np.linalg.cond(h) < 1.e12:
-            yield columns, lu_factor(h)
+        if floor:
+            # Bound the inverse along soft modes without changing the
+            # singular vectors or the equations whose root is sought.
+            u, s, vt = np.linalg.svd(h, full_matrices=False)
+            if s[-1] < floor:
+                h = (u*np.maximum(s, floor)) @ vt
+        elif np.linalg.cond(h) >= 1.e12:
+            continue
+        yield columns, lu_factor(h)
 
 
 def coupled_singles(state, limit=256):
-    """Factor once. Singular and oversized blocks keep the diagonal update."""
+    """Factor once. Oversized and unregularized singular blocks use the diagonal."""
     blocks = list(_factors(state, limit))
 
     def solve(residuals):

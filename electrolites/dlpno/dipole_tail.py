@@ -109,11 +109,10 @@ def orbital_inputs(base, orb, position_integrals, *, einsum=np.einsum, canonical
                       numerical_approximation=True, coefficient_cut=maps.cutoffs,
                       maximum_ao=0, maximum_pao=0, ao_square_pao_work=0)
     ds, gs = [], []
+    covered = getattr(base, '_covered_dipole_centers', ())
     for i in range(base.n):
         domain = su.contract_to_atoms(su.row_above(base.doi_iu, i, opt['T_CUT_DO_PRE']),
                                       base.bf_atom, base.atom_bfs)
-        x, e = canonicalize(orb['sp'][np.ix_(domain, domain)],
-                             orb['fp'][np.ix_(domain, domain)], opt['S_CUT'])
         if maps is None:
             transition = lp[i][:, domain]
         else:
@@ -131,6 +130,14 @@ def orbital_inputs(base, orb, position_integrals, *, einsum=np.einsum, canonical
             counts['maximum_ao'] = max(counts['maximum_ao'], len(rows))
             counts['maximum_pao'] = max(counts['maximum_pao'], len(domain))
             counts['ao_square_pao_work'] += len(rows)**2*len(domain)
+        if i in covered:
+            # No B_ij decision or tail term can use this center's transitions.
+            # Retain its position in the tree and the same support on replay.
+            ds.append(np.empty((3, 0)))
+            gs.append(np.empty(0))
+            continue
+        x, e = canonicalize(orb['sp'][np.ix_(domain, domain)],
+                            orb['fp'][np.ix_(domain, domain)], opt['S_CUT'])
         ds.append(transition@x)
         gs.append(e-orb['fl'][i, i])
     if maps is not None:

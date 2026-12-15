@@ -921,7 +921,17 @@ class RefUDLPNO:
         strong_sp = self.strong
         canon = [k for k in self.sop if k[0] < k[1]]
         strong = [k for k in canon if strong_sp[self._sp(k)]]
-        Gu = {k: self._G_cc(k) for k in self.sop}
+        batched = (getattr(self, '_group_spin_blocks', False) and hasattr(self, '_Kx')
+                   and os.environ.get('DLPNO_OPEN_PRIMAL_BLOCKS', '1') == '1')
+        if batched:
+            from .open_ccsd_blocks import BlockResidual, weak_dress
+            from .open_ccsd_sources import prepare
+            if not hasattr(self, 'diagnostics'):
+                self.diagnostics = {}
+            Gu = prepare(self, numeric=True, external=True)
+        else:
+            Gu = {k: self._G_cc(k) for k in self.sop}
+        compact_weak = batched and os.environ.get('DLPNO_OPEN_WEAK_DRESS', '1') == '1'
         solve_singles = None
         if getattr(self, 'coupled_singles', False):
             from .open_singles import coupled_singles
@@ -933,9 +943,18 @@ class RefUDLPNO:
             self._Z = {}
             for p, (x, y) in enumerate(pl.pairs):
                 if x <= y:
-                    dr[p] = dr[pl.ji[p]] = self._dress(p)
-            R1 = self._R1(dr)
-            R2 = self._R2(dr, Gu, strong)
+                    if compact_weak and x != y and not self.strong[p]:
+                        dr[p] = dr[pl.ji[p]] = weak_dress(self, p)
+                    else:
+                        dr[p] = dr[pl.ji[p]] = self._dress(p)
+            if batched:
+                self._cc_groups = BlockResidual(self)
+            try:
+                R1 = self._R1(dr)
+                R2 = self._R2(dr, Gu, strong)
+            finally:
+                if batched:
+                    del self._cc_groups
             r1 = max(_rms(r) for r in R1)
             r2 = max((_rms(R2[k]) for k in strong), default=0.)
             steps = solve_singles(R1) if solve_singles is not None else {}

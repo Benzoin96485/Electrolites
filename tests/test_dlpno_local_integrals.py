@@ -27,11 +27,11 @@ def test_stationary_boys_saddle_is_repaired():
     assert np.max(abs(repaired@repaired.T-original@original.T)) < 1e-12
 
 
-@pytest.mark.parametrize('case', ['mn1', 'cu2'])
+@pytest.mark.parametrize('case', ['mn1', 'cu2', 'mn2f2'])
 def test_aqua_occupied_minima(case):
     from benchmarks.dlpno_open_metals import extended_reference, molecule, reference
     from benchmarks.dlpno_open_triples import _local
-    mf = reference(molecule(case))
+    mf = reference(molecule(case), second_order=case == 'mn2f2')
     assert mf.converged
     assert np.linalg.norm(mf.get_grad(mf.mo_coeff, mf.mo_occ)) < 1.e-10
     if np.finfo(np.longdouble).nmant > np.finfo(float).nmant:
@@ -39,12 +39,32 @@ def test_aqua_occupied_minima(case):
     d = _local(mf, ensure_minimum=True, MIN_TNOS=1)
     d.setup()
     assert 'domo' in d.localization_info
-    if case == 'mn1':
+    if case.startswith('mn'):
         assert 'somo' in d.localization_info
+    if case == 'mn2f2':
+        assert set(d.somo_idx) <= d._covered_dipole_centers
+        assert d._distant_tail_energy == 0.
     for info in d.localization_info.values():
         assert info['verified_minimum']
         assert info['stationary_residual'] < 1.e-10
         assert info['scaled_curvature'] >= -1.e-8
+
+
+@pytest.mark.parametrize('case,spin,charge', [('mn4f', 5, -2), ('cu4f', 1, -2),
+                                              ('cu2f2', 1, 0), ('cu4', 1, 2),
+                                              ('mn2f2', 5, 0), ('mn4', 5, 2)])
+def test_four_coordinate_metal_inputs(case, spin, charge):
+    from benchmarks.dlpno_open_metals import molecule
+    from benchmarks.dlpno_open_spatial import displacement
+    mol = molecule(case)
+    assert mol.spin == spin and mol.charge == charge
+    donors = [i for i in range(1, mol.natm) if mol.atom_symbol(i) in ('O', 'F')]
+    assert len(donors) == 4
+    lengths = np.linalg.norm(mol.atom_coords(unit='Angstrom')[donors], axis=1)
+    assert min(lengths) > 1.7 and max(lengths) < 2.3
+    xyz = molecule(case, 2.e-4).atom_coords()
+    np.testing.assert_allclose(xyz-mol.atom_coords(), 2.e-4*displacement(mol.natm, seed=472),
+                               atol=1.e-13, rtol=0.)
 
 
 def test_metal_displacements_require_empty_tail_for_changed_tree(monkeypatch):
@@ -57,12 +77,16 @@ def test_metal_displacements_require_empty_tail_for_changed_tree(monkeypatch):
                     direct_pairs=0, far_cell_pairs=0, represented_pairs=0)
         return SimpleNamespace(n=2, mol=None, orb=SimpleNamespace(C_lmo=np.eye(2)),
                                _dipole_tail_tree=tree, dipole_tail_diagnostics=info,
-                               _benchmark_passes=[1], e={'dipole': 0.})
+                               _benchmark_mp2=((0, 1, 5),), _benchmark_passes=[1], e={'dipole': 0.})
 
     monkeypatch.setattr(metals, 'signature', lambda d: (d.n, d._dipole_tail_tree.signature))
     monkeypatch.setattr(metals.gto, 'intor_cross', lambda *args: np.eye(2))
     left, right = point('a'), point('b')
     assert metals.compare_branches(left, right) == 1.
+    right._benchmark_mp2 = ((0, 1, 6),)
+    with pytest.raises(RuntimeError, match='selections'):
+        metals.compare_branches(left, right)
+    right = point('b')
     right.dipole_tail_diagnostics['represented_pairs'] = 1
     with pytest.raises(RuntimeError, match='selections'):
         metals.compare_branches(left, right)

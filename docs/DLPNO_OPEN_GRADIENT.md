@@ -1454,7 +1454,7 @@ the process. The 200 ms GPU samples can miss short-lived allocations.
 #### Metal test protocol
 
 The [driver](../benchmarks/dlpno_open_metals.py) specifies asymmetric
-geometries, charge +2, fixed spin, frozen cores, local RI, normal PNO
+geometries, charge +2 for the aqua ions, fixed spin, frozen cores, local RI, normal PNO
 settings and a minimum TNO count of one. These numerical tests do not
 establish the ground state, basis convergence or the accuracy of the
 single-reference model for a metal. Each displaced energy starts with
@@ -1564,6 +1564,174 @@ Use only `--fd` for the ordinary check at the selected step.
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 DLPNO_NGPU=1
 python -m benchmarks.dlpno_open_metals --case mn1 --fd --output mn.json
 python -m benchmarks.dlpno_open_metals --case cu2 --fd --audit-reference --output cu.json
+```
+
+### Four-coordinate ROHF models and CCSD optimization
+
+The [measurements](../benchmarks/data/dlpno_open_four_coordinate_20261215.json)
+include the geometries, reference and correlation energies, gradients,
+solver residuals, step controls and Slurm jobs. Each geometry fixes the
+spin and the stoichiometry. Mn uses a distorted tetrahedron and Cu a
+distorted square plane. All six STO-3G models passed the ROHF, occupied
+localization and LMP2 checks. The mixed neutral complexes with two F
+and two water ligands were screened only through MP2. These models
+probe numerical sensitivity. Ligand, geometry, basis and electronic
+state can all affect a comparison with the one- and two-water cases.
+
+#### Reference and selection checks
+
+* Both hydrated Mn models gave internally unstable stationary points
+  after the ordinary SCF procedure. Optimizing the occupied subspaces
+  directly with PySCF second-order SCF, polishing and rerunning second-order
+  SCF gave lower, internally stable sextets. All points must still have
+  ordered integer occupations and a gradient norm below 1e-10.
+  The fluoride-only Mn case uses a Hückel guess.
+* Both the MINAO and core-Hamiltonian guesses for four waters on Cu
+  produced internally stable doublets. The core guess gave a lower
+  ROHF energy by 0.011783 Hartree. The smallest singular value over
+  the 256-coordinate singles blocks increased from 0.000709 to 0.0214.
+  The first three unregularized MINAO iterations reached a singles
+  block RMS of 2.736. With the guard below, MINAO still exceeded 1e-3
+  at step 32 and the center had a singles RMS of 6.58e-11 at step
+  180, above the 1e-11 target. The negative displacement missed the
+  energy criterion at the 200-step cap, ending the MINAO control.
+  The core guess with that guard converged at all three points in 32 steps.
+  Relative ROHF energies and convergence do not establish the physical
+  ground state.
+* In [Mn(H₂O)₄]²⁺ four local dipole gaps fell below the fixed Laplace
+  interval. In MnF₂(H₂O)₂ all five SOMO centers had negative minimum
+  gaps. An occupied center whose entire DOI row **and** column are
+  already selected cannot contribute to a dipole decision or to the
+  distant energy. Keep that center in the tree with an empty transition
+  space on both the energy and reverse passes. This gives exactly zero
+  transition and gap sources for that center. The same positivity
+  and quadrature checks still apply to every remaining space. Testing
+  coverage costs O(N + nnz) on the sparse mask.
+* On the four-water Cu solution the negative displacement changed the
+  **initial LMP2 PNO rank** of pair (5,14) and its reverse from 5 to 6
+  at both 2e-4 and 1e-4 bohr. Later CCSD ranks, TNO selections and LMO
+  overlap checks alone missed this switch. The absolute errors were
+  2.68e-4 and 5.36e-4 Hartree/bohr. The driver now compares ordered
+  MP2 pairs and ranks as soon as these spaces are available, before
+  the expensive displaced solve. The failed points are retained in
+  the data file.
+
+#### Numerical blocks and reverse equations
+
+For a strong-pair ring term with mixed domains $(p,q)$ only the
+occupied columns $K$ actually referenced by the grouped $(K,J)$
+requests are projected. The local spatial RI factors can be reused
+across spin projections. When spatial dimensions would normally cause
+a projected solve, reuse is allowed for CCSD blocks of at most 8 MiB
+with the default 64 MiB lookup cache. The cache limit excludes arrays
+still needed by the reverse graph.
+
+For an off-diagonal weak pair let $R$ contain the spin orbitals of
+the two endpoints, $t_{lc}$ be the full single amplitudes projected
+into the pair space and $B^Q$ the pair RI matrix. Define
+
+$$
+\gamma_Q = \sum_{lc} B^Q_{lc}t_{lc},\qquad
+A^Q_{Kl} = \sum_c B^Q_{Kc} t_{lc}.
+$$
+
+The singles and occupied Fock terms need only
+
+$$
+\widetilde B^Q_{Kl} = B^Q_{Kl}+A^Q_{Kl},\qquad
+F^D_{KJ}=F_{KJ}+\sum_Q\left(\gamma_Q B^Q_{KJ}
+                         -\sum_l A^Q_{Kl}B^Q_{lJ}\right),
+\quad K,J\in R.
+$$
+
+The $l$ and $c$ sums remain complete within the pair. The ring uses
+the full projected singles. Strong and diagonal pairs retain the full
+dressing. The reverse pass differentiates these contractions, including
+the dependence of $\gamma$ on the occupied-virtual slice of $B$.
+The CPU parent now uses the same grouped residual contractions as
+the reverse implementation, evaluated with ordinary NumPy arrays.
+
+Set `DLPNO_OPEN_PRIMAL_BLOCKS=0` for the scalar CPU solver,
+`DLPNO_OPEN_COMPACT_RING=0` for the earlier ring projections and
+`DLPNO_OPEN_WEAK_DRESS=0` for full weak-pair dressing. The latter two
+also affect the analytic replay. With coupled singles the optional
+`singles_floor` replaces $\sigma_i$ by $\max(\sigma_i,s)$ in the
+approximate Jacobian before factorization. It bounds the block inverse
+norm by $1/s$ and supplies the corresponding transpose. The default
+is zero. The two four-coordinate Cu gradient runs use $s=0.05$ Hartree
+and 48 DIIS vectors. The CCSD equations and acceptance tolerances
+are unchanged.
+
+#### Timing and derivative checks
+
+For [MnF₄]²⁻ the CPU control and optimized solver used the same node,
+one BLAS thread, 24 DIIS vectors and 22 CCSD iterations. The GPU
+control and optimized gradient used one converged parent on the same
+80 GB A100, with a short ethyl warm-up followed by the optimized
+gradient and then the control. All entries are single observations.
+
+| Stage | Control, s | Optimized, s | Ratio |
+| --- | ---: | ---: | ---: |
+| CPU CCSD including setup | 270.00 | 65.53 | 4.12× |
+| CPU single point including reference and (T) | 288.59 | 95.96 | 3.01× |
+| CCSD source preparation during gradient | 15.91 | 5.97 | 2.67× |
+| CCSD adjoint | 24.47 | 12.93 | 1.89× |
+| Full analytic gradient after the single point | 154.63 | 117.07 | 1.32× |
+
+The CPU totals agreed to the last stored bit. Maximum absolute
+changes were 1.18e-16 in CCSD amplitudes and 1.88e-16 Hartree/bohr
+in the gradient. The CCSD transpose plan fell from 19.49 to 6.23 GB.
+The largest 200 ms GPU memory samples were 19,368 and 6,724 MiB.
+These samples include allocator reservations and can miss short peaks.
+The stages overlap and should not be added. All six systems had
+complete DOI coverage at the initial screen. These small, dense
+neighborhoods provide no evidence of asymptotic scaling.
+
+One normalized direction (seed 472) per molecule was checked with
+fresh ROHF energies at each displacement. The table uses ordinary
+total-energy central differences and an absolute limit of 2e-8
+Hartree/bohr. Gradient time excludes the CPU parent. The minimum absolute
+diagonal LMO overlap and all three TNO passes are checked separately from the MP2
+ranks. The archived independent MP2 replays compare early ranks and
+energies against the full calculations.
+
+| Model | CCSD steps | CPU parent, s | GPU gradient, s | Step, bohr | Analytic | Difference quotient | Absolute error |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [MnF₄]²⁻ | 22 | 95.96 | 117.07 | 2e-4 | −0.010141197752 | −0.010141196185 | 1.57e-9 |
+| [Mn(H₂O)₄]²⁺ | 17 | 167.63 | 244.93 | 2e-4 | 0.037767971338 | 0.037767973708 | 2.37e-9 |
+| [CuF₄]²⁻ | 67 | 440.93 | 246.59 | 2e-4 | −0.013539355428 | −0.013539353745 | 1.68e-9 |
+| [Cu(H₂O)₄]²⁺ | 32 | 324.78 | 344.77 | 7e-5 | 0.008219387906 | 0.008219371596 | 1.63e-8 |
+
+On [CuF₄]²⁻ an initial calculation with 24 DIIS vectors and no floor
+required 84, 84 and 83 CCSD steps at the center and two displaced
+points. Its absolute directional error was 1.53e-8. Using the guarded
+48-vector solver took 67 steps at each point. Tightening CCSD and
+triples convergence to 1e-14 in energy and 1e-13 in residual on a
+restart reproduced the latter total-energy difference quotient at
+stored precision. MP2 convergence was held fixed. The guarded
+preconditioner increased the GPU CCSD adjoint iterations from 67
+to 74. The two gradients agreed within 2.31e-11 Hartree/bohr.
+
+For [Cu(H₂O)₄]²⁺, a same-branch step of 5e-5 bohr gave absolute
+errors of 1.81e-8 using ordinary energies and 1.20e-8 using the
+extended reference control. The corresponding signed errors have
+opposite signs. Among four additional candidates (6, 7, 8 and 9
+times 1e-5 bohr) all retained the initial MP2 ranks. The driver
+uses 7e-5, selected by the smallest disagreement between ordinary
+and extended ROHF differences before computing those CCSD(T)
+displacements. Its extended-reference error was 1.15e-8. Both
+steps leave a small margin to the threshold. A single direction
+does not validate all Cartesian components.
+
+Use one GPU and the single-thread settings above. The screening
+command only needs a CPU.
+
+```bash
+python -m benchmarks.dlpno_open_metals --case mn2f2 --screen --output mixed.json
+for model in mn4f mn4 cu4f cu4
+do
+    python -m benchmarks.dlpno_open_metals --case "$model" --fd --output "$model.json"
+done
 ```
 
 ## Scope and failure modes

@@ -1,4 +1,4 @@
-"""Run small ROHF metal aqua complexes on fixed, asymmetric geometries.
+"""Run small ROHF metal aqua and fluoride complexes on fixed, asymmetric geometries.
 
 These are numerical derivative tests with specified spin and basis. They
 do not assign a ground state or assess the quality of a basis set.
@@ -30,16 +30,56 @@ CASES = {
 }
 
 
-def reference(mol):
+def four_coordinate(metal, fluorides):
+    """Distorted tetrahedral Mn or nearly square-planar Cu with four ligands."""
+    if metal == 'Mn':
+        axes = [[1, 1.03, 1.09], [1, -.92, -1.04], [-1, 1., -1.05], [-.97, -1.095, 1.]]
+        radii = [2.137, 2.179, 2.21, 2.154]
+    else:
+        axes = [[1, .05, .035], [-.08, 1, -.05], [-1, .023, .11], [.025, -1, -.062]]
+        radii = [1.971, 2.012, 1.952, 2.035]
+    coords = [(metal, [0., 0., 0.])]
+    for k, (r, axis, phi) in enumerate(zip(radii, axes, [23., -41., 57., 15.])):
+        unit = np.asarray(axis)/np.linalg.norm(axis)
+        if fluorides == 4 or (fluorides == 2 and k in (0, 2)):
+            coords.append(('F', (r-.17)*unit))
+            continue
+        oxygen = r*unit
+        a = np.cross(unit, [0., 0., 1.])
+        a /= np.linalg.norm(a)
+        angle = np.deg2rad(phi)
+        t = np.cos(angle)*a + np.sin(angle)*np.cross(unit, a)
+        coords.extend([('O', oxygen), ('H', oxygen+.586*unit+.757*t),
+                       ('H', oxygen+.586*unit-.757*t)])
+    return '; '.join(e+' '+' '.join(f'{x:.12f}' for x in p) for e, p in coords)
+
+
+CHARGE = {}
+for metal, spin in [('Mn', 5), ('Cu', 1)]:
+    for suffix, count in [('4', 0), ('2f2', 2), ('4f', 4)]:
+        key = metal.lower()+suffix
+        CHARGE[key] = 2-count
+        CASES[key] = (four_coordinate(metal, count), spin, 'sto-3g')
+
+
+def reference(mol, *, guess='minao', second_order=False):
     """Refine a nearly converged ROHF determinant, then rerun PySCF SCF."""
-    mf = scf.ROHF(mol).run(max_cycle=130, conv_tol=1.e-13, conv_tol_grad=1.e-10)
-    c, occ = mf.mo_coeff, mf.mo_occ
+    mf = scf.ROHF(mol).set(max_cycle=130, conv_tol=1.e-13, conv_tol_grad=1.e-10, init_guess=guess)
+    if second_order:
+        # Diagonalization can reorder open and virtual orbitals on the
+        # hydrated Mn models. Optimize the three subspaces directly.
+        opt = mf.newton().set(max_cycle=80, conv_tol_grad=1.e-9)
+        opt.kernel()
+        c, occ = opt.mo_coeff, opt.mo_occ
+    else:
+        mf.kernel()
+        c, occ = mf.mo_coeff, mf.mo_occ
     if np.any(np.diff(occ) > 0):
         raise RuntimeError('Expected doubly occupied, singly occupied and virtual blocks')
-    if not mf.converged:
+    if second_order or not mf.converged:
         # ROHF has one independent rotation per unequal-occupation pair.
         # Keep the wavefunction and all normal SCF convergence tests.
-        for _ in range(10):
+        for _ in range(30):
             g, hop, diagonal = gen_g_hop_rohf(mf, c, occ)
             if np.linalg.norm(g) < 2.e-12:
                 break
@@ -54,7 +94,12 @@ def reference(mol):
             c = c @ expm(rotation-rotation.T)
         else:
             raise RuntimeError('ROHF polishing did not reach stationarity')
-        mf.kernel(dm0=mf.make_rdm1(c, occ))
+        if second_order:
+            opt = mf.newton().set(max_cycle=30, conv_tol=1.e-13, conv_tol_grad=1.e-10)
+            opt.kernel(c, occ)
+            mf = opt.undo_soscf()
+        else:
+            mf.kernel(dm0=mf.make_rdm1(c, occ))
     norm = np.linalg.norm(mf.get_grad(mf.mo_coeff, mf.mo_occ))
     if (not mf.converged or not np.isfinite(norm) or norm > 1.e-10
             or np.any(np.diff(mf.mo_occ) > 0)):
@@ -66,21 +111,44 @@ def reference(mol):
 
 def molecule(case, offset=0.):
     geometry, spin, basis = CASES[case]
-    mol = gto.M(atom=geometry, basis=basis, charge=2, spin=spin, verbose=0)
+    mol = gto.M(atom=geometry, basis=basis, charge=CHARGE.get(case, 2), spin=spin, verbose=0)
     if offset:
         xyz = mol.atom_coords()+offset*displacement(mol.natm, seed=472)
         mol.set_geom_(xyz, unit='Bohr')
     return mol
 
 
-def parent(case, offset=0.):
+def mp2_selection(d):
+    """The later CCSD PNO construction overwrites this first set of ranks."""
+    return tuple((int(i), int(j), x.shape[1]) for (i, j), x in zip(d.pl.pairs, d.Xpno))
+
+
+def parent(case, offset=0., *, screen=False, match=None):
     start = time.perf_counter()
-    mf = reference(molecule(case, offset))
-    d = _local(mf, ensure_minimum=True, MIN_TNOS=1, coupled_singles=case == 'cu2',
-               DIIS_MAX_VECS=24 if case == 'cu2' else 6)
-    _solve(d)
+    guess = {'mn4f': 'huckel', 'cu4': '1e'}.get(case, 'minao')
+    second_order = case in ('mn4', 'mn2f2')
+    mf = reference(molecule(case, offset), guess=guess, second_order=second_order)
+    guarded = case in ('cu4', 'cu4f')
+    history = 6 if case == 'mn1' else (48 if guarded else 24)
+    d = _local(mf, ensure_minimum=True, MIN_TNOS=1, coupled_singles=case != 'mn1',
+               DIIS_MAX_VECS=history, singles_floor=.05 if guarded else 0.)
+    if screen:
+        d.stop_after = 'mp2'
+    build_pnos = d.lmp2_pnos
+
+    def record_mp2():
+        build_pnos()
+        d._benchmark_mp2 = mp2_selection(d)
+        if match is not None and d._benchmark_mp2 != match._benchmark_mp2:
+            raise RuntimeError('MP2 pair selections or PNO ranks changed across a displacement')
+
+    with patch.object(d, 'lmp2_pnos', record_mp2):
+        _solve(d)
     return d, dict(wall=time.perf_counter()-start, energy=d.e, timings=d.timings,
-                   iterations=d.ccsd_iterations, basis=mf.mol.basis, ncore=d.ncore,
+                   iterations=getattr(d, 'ccsd_iterations', None), basis=mf.mol.basis, ncore=d.ncore,
+                   charge=mf.mol.charge, spin=mf.mol.spin, init_guess=guess,
+                   second_order=second_order, singles_floor=d.singles_floor,
+                   diis_max_vecs=history, dipole_prescreen=d.dipole_prescreen_diagnostics,
                    scf_norm=np.linalg.norm(mf.get_grad(mf.mo_coeff, mf.mo_occ)),
                    stable=True, localization=d.localization_info, job=os.getenv('SLURM_JOB_ID'))
 
@@ -97,7 +165,8 @@ def empty_tail(d):
 
 def compare_branches(center, shifted):
     left, right = signature(center), signature(shifted)
-    if (left[:-1] != right[:-1] or shifted._benchmark_passes != center._benchmark_passes
+    if (left[:-1] != right[:-1] or shifted._benchmark_mp2 != center._benchmark_mp2
+            or shifted._benchmark_passes != center._benchmark_passes
             or (left[-1] != right[-1] and not (empty_tail(center) and empty_tail(shifted)))):
         raise RuntimeError('Discrete selections changed across a displacement')
     s = gto.intor_cross('int1e_ovlp', center.mol, shifted.mol)
@@ -142,7 +211,7 @@ def _displaced(case, d, h, audit):
     energies, overlaps, topology = [], [], [d._dipole_tail_tree.signature]
     extended = []
     for offset in (h, -h):
-        shifted, _ = parent(case, offset)
+        shifted, _ = parent(case, offset, match=d)
         overlaps.append(compare_branches(d, shifted))
         topology.append(shifted._dipole_tail_tree.signature)
         energies.append(shifted.e)
@@ -152,13 +221,15 @@ def _displaced(case, d, h, audit):
                 raise RuntimeError('Independent ROHF reference energy failed')
             extended.append(ref)
         del shifted
-    info = dict(min_lmo_overlap=min(overlaps), unchanged_passes=len(d._benchmark_passes),
+    info = dict(min_lmo_overlap=min(overlaps), unchanged_mp2_pairs=len(d._benchmark_mp2),
+                unchanged_passes=len(d._benchmark_passes),
                 dipole_topologies=topology, empty_tail=empty_tail(d))
     return energies, extended, info
 
 
 def finite_difference(case, d, gradient, audit=False):
-    h = 2.e-4 if case == 'cu2' else 1.e-4
+    # On the 1e Cu aqua solution the (5,14) MP2 rank changes at -1e-4.
+    h = {'mn1': 1.e-4, 'cu4': 7*1.e-5}.get(case, 2.e-4)
     direction = displacement(d.mol.natm, seed=472)
     energies, extended, info = _displaced(case, d, h, audit)
     result = check_derivative(gradient, direction, energies[0]['tot'], energies[1]['tot'], h)
@@ -185,13 +256,21 @@ def finite_difference(case, d, gradient, audit=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--case', choices=CASES, required=True)
+    parser.add_argument('--screen', action='store_true', help='CPU ROHF, Boys and MP2 only')
     parser.add_argument('--fd', action='store_true')
     parser.add_argument('--audit-reference', action='store_true',
                         help='Also compare extended precision and half the displacement (two extra solves)')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    d, energy = parent(args.case)
+    if args.screen and (args.fd or args.audit_reference):
+        parser.error('--screen runs only the undisplaced CPU calculation')
+    d, energy = parent(args.case, screen=args.screen)
     args.output.parent.mkdir(parents=True, exist_ok=True)
+    if args.screen:
+        data = dict(case=args.case, level='mp2', pairs=len(d.pl),
+                    strong=int(d.strong.sum()), energy=energy)
+        args.output.write_text(json.dumps(data, default=native, indent=2, allow_nan=False)+'\n')
+        return
     with patch.dict(os.environ, DLPNO_ADJOINT_CUDA_GRAPH='1',
                     DLPNO_OPEN_TRIPLES_SOURCE_WORKSPACE_MIB='1024'):
         data = run(args.case, d, energy, 1, args.output)

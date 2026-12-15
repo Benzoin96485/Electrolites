@@ -13,6 +13,8 @@ from . import reverse as ad
 
 def _stack(blocks):
     # Slices also work with symbolic cotangent addresses in BatchPlan.
+    if not any(isinstance(x, ad.Variable) for x in blocks):
+        return np.stack(blocks)
     n = len(blocks)
     return ad.operation(np.stack([ad.primal(x) for x in blocks]), blocks,
                         lambda z: tuple(z[i] for i in range(n)))
@@ -64,7 +66,7 @@ class OccupiedGroups:
                 t = _stack([st.T2[k, l] for k, l, kl in chunk])
                 g = _stack([gu[k, l] for k, l, kl in chunk])
                 left = _tr(s) @ t
-                fv -= (left @ (_tr(g) @ s)).sum(axis=0)
+                fv = fv - (left @ (_tr(g) @ s)).sum(axis=0)
                 projected = (left @ s).reshape(len(chunk), v*v)
                 exchange = _stack([d['exchange'][k, l] for k, l, kl in chunk])
                 gc = (exchange-_tr(exchange)).reshape(len(chunk), v*v)

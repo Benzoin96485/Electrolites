@@ -6,6 +6,7 @@ sum of their cotangents. Only one tile of scratch is resident on the GPU.
 """
 
 from collections import defaultdict
+import os
 
 import numpy as np
 
@@ -121,9 +122,14 @@ def products(requests, device, stats, limit=64 << 20):
     return result
 
 
-def prepare(state, *, external=False):
+def prepare(state, *, external=False, numeric=False):
     """Build only the pair, ladder and ring blocks used by the spin equations."""
     pl = state.pl
+    compact = os.environ.get('DLPNO_OPEN_COMPACT_RING', '1') == '1'
+    fitted = None
+    if numeric and compact:
+        from .open_fitted import FittedBlocks
+        fitted = FittedBlocks(state.diagnostics, reuse_spatial=True)
     canonical = np.minimum(np.arange(len(pl)), pl.ji)
     rings = defaultdict(lambda: defaultdict(list))
     for i, j in state.sop:
@@ -178,23 +184,40 @@ def prepare(state, *, external=False):
 
         for (p, q), group in rings.items():
             d = state.cc[p]
-            ov, vv = state._mixed(p, q)
+            labels = sorted({k for k, _ in group})
+            if compact and p != q:
+                if fitted is None:
+                    ov = state._B_ov(p, labels, q)
+                    vv = state._B_vv(p, p, q)
+                else:
+                    ov = ad.primal(fitted.ov(state, p, labels, q))
+                    vv = ad.primal(fitted.vv(state, p, p, q))
+                locations = {k: i for i, k in enumerate(labels)}
+                stats['omitted_occupied_columns'] += len(d['occ'])-len(labels)
+            else:
+                ov, vv = state._mixed(p, q)
+                locations = d['pos']
             pk, pj = np.array([(d['pos'][k], d['pos'][j]) for k, j in group]).T
             # One contraction for all direct terms sharing the mixed Bvv.
             yield (p, q), d['B'][:, pk, pj], vv.reshape(vv.shape[0], -1)
-            other = {k: ov[:, d['pos'][k]] for k in {k for k, _ in group}}
+            other = {k: ov[:, locations[k]] for k in labels}
             for k, j in group:
                 yield (p, q, k, j), column(p, j), other[k]
 
     stats = state.diagnostics['ccsd_sources'] = dict(
-        backend=state.backend, tiles=0, products=0, reverse_products=0,
+        backend='numpy' if numeric else state.backend, tiles=0, products=0, reverse_products=0,
+        omitted_occupied_columns=0,
         largest_tile_bytes=0, mixed_domains=len(rings), external_fallbacks=0,
         external_bytes=0, external_blocks=0)
-    blocks = products(requests(), state.backend == 'cupy', stats)
+    if numeric:
+        blocks = {key: a.T @ b for key, a, b in requests()}
+        stats['products'] = len(blocks)
+    else:
+        blocks = products(requests(), state.backend == 'cupy', stats)
     for p, occ in external_rows.items():
         v = state.nv(p)
         c = blocks['external', p].reshape(v, v, len(occ), v)
-        stats['external_bytes'] += c.v.nbytes
+        stats['external_bytes'] += ad.primal(c).nbytes
         stats['external_blocks'] += len(occ)
         state.cc[p]['external'] = {k: c[:, :, row] for row, k in enumerate(occ)}
     for key, d in exchange.items():

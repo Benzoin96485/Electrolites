@@ -81,7 +81,7 @@ class RefUDLPNO2(RefUDLPNO):
         d, dq = self.cc[q], dr[q]
         o = d['o']
         B = d['B']
-        tau = dq['tau'][o:, :o]                    # tau[B, l] = T_n[l, B]
+        tau = dq['Tn'].T                           # tau[B, l] = T_n[l, B]
         pk, pj = d['pos'][K], d['pos'][J]
         tJ = dq['Tn'][pj]                          # t_J projected into q
         BKv = B[:, pk, o:]                         # (Q| K C)

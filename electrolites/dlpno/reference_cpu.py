@@ -265,7 +265,7 @@ class CPUUDLPNO(RefUDLPNO2):
     def __init__(self, *args, integral_backend='dense', ri_backend='cpu',
                  lmo_cut=0., pao_cut=0., cache_bytes=64 << 20, ri_pair_cut=0.,
                  dipole_tail_options=None, local_screening_options=None, somo_hops=None,
-                 ensure_minimum=False, coupled_singles=False, **kwargs):
+                 ensure_minimum=False, coupled_singles=False, singles_floor=0., **kwargs):
         super().__init__(*args, **kwargs)
         if integral_backend not in ('dense', 'local') or ri_backend not in ('cpu', 'gpu'):
             raise ValueError('Expected dense/local integrals and cpu/gpu RI evaluation')
@@ -282,6 +282,9 @@ class CPUUDLPNO(RefUDLPNO2):
             raise ValueError('somo_hops requires a positive integer and local RI')
         self.somo_hops = somo_hops
         self.ensure_minimum = ensure_minimum
+        if not np.isfinite(singles_floor) or singles_floor < 0. or (singles_floor and not coupled_singles):
+            raise ValueError('singles_floor must be nonnegative and requires coupled_singles')
+        self.singles_floor = float(singles_floor)
         self.coupled_singles = coupled_singles
         self._group_spin_blocks = self.sparse_pairs and os.environ.get('DLPNO_OPEN_GROUP_SPIN', '1') == '1'
         self.local_ri_options = dict(lmo_cut=lmo_cut, pao_cut=pao_cut, cache_bytes=cache_bytes,

@@ -138,8 +138,14 @@ class LocalDLPNO(RefDLPNO):
         if self.dipole_tail_options is not None:
             from .dipole_tail import DipoleTail, orbital_inputs
             from .dipole_tree import MutualTree
-            from .dipole_prescreen import select_dipole_pairs
+            from .dipole_prescreen import covered_centers, select_dipole_pairs
             self.dipole_tail_driver = DipoleTail(**self.dipole_tail_options)
+            mask = self.doi_ij > opt['T_CUT_DO_IJ']
+            if self.screen_storage == 'sparse':
+                mask.add_diagonal()
+            else:
+                mask |= np.eye(self.n, dtype=bool)
+            self._covered_dipole_centers = covered_centers(mask)
             with mol.with_common_orig((0., 0., 0.)):
                 position = mol.intor('int1e_r', comp=3)
             inputs = orbital_inputs(self, dict(s=s, cl=orb.C_lmo, p=orb.C_pao, sp=orb.S_pao,
@@ -148,11 +154,7 @@ class LocalDLPNO(RefDLPNO):
                 *inputs, threshold=opt['T_CUT_PRE'])
             # Both dense-oracle and local spatial DOI tables support
             # this union without enumerating distant dipole pairs.
-            mask = self.doi_ij > opt['T_CUT_DO_IJ']
-            if self.screen_storage == 'sparse':
-                mask.add_diagonal()
-            else:
-                mask |= np.eye(self.n, dtype=bool)
+            self.dipole_prescreen_diagnostics['doi_covered_centers'] = len(self._covered_dipole_centers)
             for i, j in selected:
                 mask[i, j] = mask[j, i] = True
             self._initial_pair_mask = mask

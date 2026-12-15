@@ -12,6 +12,30 @@ from . import reverse as ad
 from .open_ccsd_groups import OccupiedGroups, _chunks, _stack, _tr
 
 
+def weak_dress(st, p):
+    """Only the pair's occupied rows enter the singles and occupied Fock terms.
+
+    The ring needs the full projected T1 but no dressed virtual block.
+    Off-diagonal weak pairs have no CCSD doubles residual of their own.
+    """
+    d = st.cc[p]
+    x, y = st.pl.pairs[p]
+    b, o = d['B'], d['o']
+    occ = d['occ']
+    tn = _stack([st.S(p, st._sp((k, k))) @ st.T1[k] for k in occ])
+    labels = [k for k in occ if st.so[k][0] in (x, y)]
+    rows = np.asarray([d['pos'][k] for k in labels], dtype=int)
+    q, n = b.shape[0], len(labels)
+    slots = np.ix_(rows, rows)
+    # Keep the derivative on B even when Bov agrees with its ov slice.
+    gam = b[:, :o, o:].reshape(q, -1) @ tn.ravel()
+    inc = (b[:, rows, o:].reshape(q*n, -1) @ tn.T).reshape(q, n, o)
+    coulomb = (gam @ b[:, rows[:, None], rows].reshape(q, n*n)).reshape(n, n)
+    exchange = inc.transpose(1, 0, 2).reshape(n, q*o) @ b[:, :o, rows].reshape(q*o, n)
+    return dict(Tn=tn, occupied=b[:, rows, :o]+inc, FD=d['f'][slots]+(coulomb-exchange),
+                selected={k: r for r, k in enumerate(labels)})
+
+
 def virtual_fock(st, p, occ):
     """Gather the occupied rows of each spin, including beta SOMO columns."""
     labels, spin = np.asarray([st.so[k] for k in occ]).T
@@ -78,7 +102,7 @@ def _collect(target, keys, blocks, signs=None):
         rows = z[ix]
         return (rows if signs is None else rows*signs,)
 
-    total = ad.operation(y, (blocks,), reverse)
+    total = ad.operation(y, (blocks,), reverse) if isinstance(blocks, ad.Variable) else y
     for key, pos in slots.items():
         t = total[pos]
         target[key] = target[key]+t if key in target else t
@@ -110,7 +134,10 @@ class BlockResidual(OccupiedGroups):
                 if a != x and a != y:
                     continue
                 b = y if a == x else x
-                left = dr[p]['Bt'][:, d['pos'][k], :o]
+                if 'selected' in dr[p]:
+                    left = dr[p]['occupied'][:, dr[p]['selected'][k]]
+                else:
+                    left = dr[p]['Bt'][:, d['pos'][k], :o]
                 for l in d['occ']:
                     if l == k or st.so[l][0] != b:
                         continue
@@ -137,7 +164,8 @@ class BlockResidual(OccupiedGroups):
                 k, j = st.so_index.get((x, spin)), st.so_index.get((y, spin))
                 if k not in d['pos'] or j not in d['pos']:
                     continue
-                fp[k, j] = (dr[p]['FD'][d['pos'][k], d['pos'][j]]
+                pos = dr[p].get('selected', d['pos'])
+                fp[k, j] = (dr[p]['FD'][pos[k], pos[j]]
                             + dr[jj]['FD'][dj['pos'][k], dj['o']:] @ st.T1[j])
                 for l in d['occ']:
                     if l == k or l == j:

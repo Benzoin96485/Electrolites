@@ -12,11 +12,23 @@ class FittedBlocks:
     Keys include the complete ordered auxiliary and orbital selections.
     Entries are differentiable. The limit bounds the lookup cache only.
     """
-    def __init__(self, diagnostics, limit=64 << 20):
+    def __init__(self, diagnostics, limit=64 << 20, *, reuse_spatial=False):
         self.limit = limit
+        self.reuse_spatial = reuse_spatial
         self.blocks = OrderedDict()
         self.stats = diagnostics['fitted_blocks'] = dict(
-            builds=0, hits=0, cache_bytes=0, evictions=0, fallbacks=0)
+            builds=0, hits=0, cache_bytes=0, evictions=0, fallbacks=0, spatial_overrides=0)
+
+    def _project_first(self, state, p, spatial, projected):
+        if spatial <= 2*projected:
+            return False
+        # A ring requests many projections of the same spatial block.
+        # Keep room for other entries and avoid full PAO solves on large domains.
+        if self.reuse_spatial and 8*len(state.ribfs[p])*spatial <= self.limit//8:
+            self.stats['spatial_overrides'] += 1
+            return False
+        self.stats['fallbacks'] += 1
+        return True
 
     def get(self, state, kind, p, i, j):
         aux = state.ribfs[p]
@@ -29,10 +41,10 @@ class FittedBlocks:
         raw = getattr(state, kind)[np.ix_(aux, np.asarray(i), np.asarray(j))]
         block = state._half(p, raw)
         self.stats['builds'] += 1
-        size = block.v.nbytes
+        size = ad.primal(block).nbytes
         if size <= self.limit:
             while self.stats['cache_bytes']+size > self.limit:
-                self.stats['cache_bytes'] -= cache.popitem(last=False)[1].v.nbytes
+                self.stats['cache_bytes'] -= ad.primal(cache.popitem(last=False)[1]).nbytes
                 self.stats['evictions'] += 1
             self.stats['cache_bytes'] += size
             cache[key] = block
@@ -42,9 +54,8 @@ class FittedBlocks:
         u, v = state.pao[q], state.pao[r]
         i, j = state._somos(q), state._somos(r)
         # Keep the existing projected solve for strongly compressed spaces.
-        if (len(u)+len(i))*(len(v)+len(j)) > 2*state.nv(q)*state.nv(r):
-            self.stats['fallbacks'] += 1
-            return state._reference_vv(p, q, r)
+        if self._project_first(state, p, (len(u)+len(i))*(len(v)+len(j)), state.nv(q)*state.nv(r)):
+            return getattr(state, '_reference_vv', state._B_vv)(p, q, r)
         args = (self.get(state, 'qab', p, u, v),
                 self.get(state, 'qia', p, i, v) if len(i) else None,
                 self.get(state, 'qia', p, j, u) if len(j) else None,
@@ -56,9 +67,8 @@ class FittedBlocks:
         u, i = state.pao[q], state._somos(q)
         labels, spin = np.asarray([state.so[k] for k in occ]).T
         spatial, pos = np.unique(labels, return_inverse=True)
-        if len(spatial)*(len(u)+len(i)) > 2*len(occ)*state.nv(q):
-            self.stats['fallbacks'] += 1
-            return state._reference_ov(p, occ, q)
+        if self._project_first(state, p, len(spatial)*(len(u)+len(i)), len(occ)*state.nv(q)):
+            return getattr(state, '_reference_ov', state._B_ov)(p, occ, q)
         ov = self.get(state, 'qia', p, spatial, u)
         ib = np.flatnonzero(spin == 1)
         occ_somo = self.get(state, 'qij', p, labels[ib], i) if len(i) and len(ib) else None
