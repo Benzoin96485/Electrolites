@@ -33,7 +33,9 @@ assert abs(sum(x.components.values()) - x.e_bind) < 1e-8
 
 GPU4PySCF mean fields can use `mf.DLPNO_CCSD_T(...)` after
 `electrolites.enable('dlpno')`. The atom groups and fragment indices start
-at zero. Give every atom exactly once. Use `triples=None` for CCSD or
+at zero. Give every atom exactly once or use `fragments='auto'` for
+[connected components](M3_HFLD.md#fragments-and-subsystems). Check
+the inferred partition before computing energies. Use `triples=None` for CCSD or
 `'t1'` for iterative triples. [Multi-level rules](M2_MULTILEVEL_DLPNO.md)
 carry over to LED. Semicanonical PNOs require uniform RHF CC thresholds.
 Standalone MP2, the local integral backend and fragment gradients are
@@ -84,8 +86,8 @@ For fragments with additional electrons the CC equations are solved. The
 caller must choose the appropriate electronic minimum and relaxed
 structure. No geometry optimization or counterpoise correction is implied.
 The current scope is real all-electron HF with point nuclei in vacuum.
-Covalent cuts, automatic fragmentation, mixed spin coupling between
-radicals, HFLD, DID and ADLD need additional definitions.
+[Projected HFLD](M3_HFLD.md) has its own driver and energy convention.
+Covalent cuts, mixed spin coupling between radicals, DID and ADLD remain open.
 
 ## Energy partition
 

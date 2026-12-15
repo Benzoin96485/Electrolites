@@ -53,6 +53,11 @@ class DLPNO_CCSD_T:
         if integral_backend not in ('dense', 'local'):
             raise ValueError("integral_backend must be 'dense' or 'local'")
         self.integral_backend = integral_backend
+        if isinstance(fragments, str):
+            if fragments != 'auto':
+                raise ValueError("fragments must be an atom partition or 'auto'")
+            from electrolites.dlpno.fragments import auto_fragments
+            fragments = auto_fragments(mf.mol)
         if any(x is not None for x in (fragments, pair_levels, no_triples_fragments)):
             if integral_backend == 'local':
                 raise NotImplementedError('fragment rules require the standard integral backend')

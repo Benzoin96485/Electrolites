@@ -334,6 +334,7 @@ class RefDLPNO:
 
     def lmp2_iterations(self):
         opt, pl = self.opt, self.pl
+        active = getattr(self, 'doubles_mask', None)
         f = self.orb.F_lmo
         npair = len(pl)
         ec, rc = 0.01 * opt['E_CONVERGENCE'], 0.01 * opt['R_CONVERGENCE']
@@ -349,10 +350,12 @@ class RefDLPNO:
                 r = self.K[p] + (e[:, None] + e[None, :] - f[i, i] - f[j, j]) * self.T[p]
                 for k in np.union1d(pl.neighbors(i), pl.neighbors(j)):
                     kj, ik = pl.ij[k, j], pl.ij[i, k]
-                    if kj >= 0 and i != k and abs(f[i, k]) > opt['F_CUT']:
+                    if (kj >= 0 and i != k and abs(f[i, k]) > opt['F_CUT']
+                            and (active is None or active[p] == active[kj])):
                         s = self.S(p, kj)
                         r -= f[i, k] * (s @ self.T[kj] @ s.T)
-                    if ik >= 0 and j != k and abs(f[k, j]) > opt['F_CUT']:
+                    if (ik >= 0 and j != k and abs(f[k, j]) > opt['F_CUT']
+                            and (active is None or active[p] == active[ik])):
                         s = self.S(p, ik)
                         r -= f[k, j] * (s @ self.T[ik] @ s.T)
                 R[p] = r
@@ -757,6 +760,7 @@ class RefDLPNO:
 
     def lccsd_iterations(self):
         opt, pl, n = self.opt, self.pl, self.n
+        active = getattr(self, 'doubles_mask', None)
         f = self.orb.F_lmo
         plan = getattr(self, 'fragment_plan', None)
         if plan is not None:
@@ -770,6 +774,9 @@ class RefDLPNO:
             self._t1_fock()
             R1 = self._R1()
             R2 = self._R2()
+            if active is not None:
+                for p in np.flatnonzero(~active):
+                    R2[p].fill(0.)
             r1 = max(_rms(r) for r in R1)
             r2 = max(_rms(r) for r in R2)
             for i in range(n):
@@ -786,6 +793,9 @@ class RefDLPNO:
             self.T1, self.T = mats[:n], mats[n:]
             e_cur = e_weak = 0.
             for p, (i, j) in enumerate(pl.pairs):
+                if active is not None and not active[p]:
+                    pair_energies[p] = 0.
+                    continue
                 ti = self.S(p, pl.ij[i, i]) @ self.T1[i]
                 tj = self.S(p, pl.ij[j, j]) @ self.T1[j]
                 eij = np.sum((self.T[p] + np.outer(ti, tj)) * self.L_iajb[p])
@@ -1051,9 +1061,7 @@ class RefDLPNO:
             e_ij = self.lmp2_iterations()
         pl = self.pl
         if plan is not None:
-            self.strong = plan.select(e_ij, 'T_CUT_PAIRS')
-            if getattr(self, 'stop_after', None) == 'mp2':
-                plan.record_mp2(self, e_ij)
+            plan.classify(self, e_ij)
         else:
             self.strong = np.array([abs(e_ij[p]) >= opt['T_CUT_PAIRS'] or i == j
                                     for p, (i, j) in enumerate(pl.pairs)])
@@ -1063,9 +1071,8 @@ class RefDLPNO:
             print(f'[lmp2] E = {self.e["lmp2"]:.10f} (iterative {self.e_lmp2:.10f}, eliminated pairs '
                   f'{self.de_lmp2_eliminated:.10f}, dipole {self.de_dipole:.10f}, PNO {self.de_pno_total:.10f})', flush=True)
         t = self._tick('lmp2', t)
-        if getattr(self, 'stop_after', None) == 'mp2':
-            # standalone DLPNO-MP2 (dlpno_mp2.DLPNO_MP2): no CC PNOs, CCSD
-            # or triples
+        if getattr(self, 'stop_after', None) == 'mp2' or (plan is not None and plan.weak_only):
+            # Standalone MP2 or HFLD without strong inter-subsystem pairs.
             self.e.update(corr=self.e['lmp2'], lmp2_iter=self.e_lmp2,
                           sc_lmp2=self.de_lmp2_eliminated,
                           dipole=self.de_dipole, pno_trunc=self.de_pno_total)
@@ -1073,6 +1080,8 @@ class RefDLPNO:
             return self.e['tot']
         if not semi:
             self.recompute_pnos()
+        if plan is not None and plan.subsystem is not None:
+            plan.project_cc(self)
         self.pno_integrals()
         t = self._tick('pno_ints', t)
         import os

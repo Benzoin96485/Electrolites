@@ -692,6 +692,8 @@ class UCCSDGPUv(UCCSDGPU):
             en_t.add(n=n, pi=self.preg((I, p)), pj=self.preg((J, p)), o=self.sidx[(I, J)])
         self.en_t = en_t
         mult = np.array([1. if sp[I] == sp[J] else 2. for (I, J) in self.canon])
+        if hasattr(self.u, 'doubles_mask'):
+            mult *= self.u.doubles_mask[self.sp_of[ci]]
         same = np.array([1. if sp[I] == sp[J] else 0. for (I, J) in self.canon])
         weak = np.array([0. if self.strong_sp[self.sp_of[self.sidx[k]]] else 1. for k in self.canon])
         self.e_mult, self.e_same, self.e_weak = (cp.asarray(x) for x in (mult, same, weak))

@@ -634,6 +634,9 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
             ok = ((Kall[None, :] != CI[:, None]) & (Kall[None, :] != CJ[:, None]) & (pr >= 0)
                   & (np.abs(F) > opt['F_CUT']))
             r, K = np.nonzero(ok)
+            if hasattr(self, 'doubles_mask'):
+                use = self.doubles_mask[CP[r]] == self.doubles_mask[pr[r, K]]
+                r, K = r[use], K[use]
             tt = SIDX[CI[r], K] if side == 0 else SIDX[K, CJ[r]]
             parts_.append((r, pr[r, K], tt, -F[r, K]))
         rr = np.concatenate([q[0] for q in parts_])

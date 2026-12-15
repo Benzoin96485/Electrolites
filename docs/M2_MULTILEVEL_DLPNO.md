@@ -27,7 +27,9 @@ print(parts.pairs, parts.triple_terms)
 assert abs(parts.e_tot - cc.e_tot) < 1e-10
 ```
 
-Indices start at zero. Every atom must occur exactly once. Fragment
+Indices start at zero. Every atom must occur exactly once. Both public
+drivers also accept `fragments='auto'` for [connected components](M3_HFLD.md#fragments-and-subsystems).
+Inspect the inferred groups before assigning rules. Fragment
 pairs are unordered and may include a diagonal. Omitted pairs inherit
 `pno`. A rule can name `loose`, `normal`, `tight` or `very_tight`.
 For RHF standalone MP2, `'hf'` removes that pair from the initial

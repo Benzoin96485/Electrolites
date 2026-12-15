@@ -988,6 +988,8 @@ class UCCSDGPU:
         self.strong_mask = np.zeros(len(self.sop), bool)
         for k in self.strong:
             self.strong_mask[self.sidx[k]] = True
+        if hasattr(self.u, 'doubles_mask'):
+            self.strong_mask &= self.u.doubles_mask[self.sp_of]
 
     # ------------------------------------------------------------------
     # per-iteration pieces
@@ -1258,6 +1260,8 @@ class UCCSDGPU:
         for (I, J) in self.canon:
             o = self.sidx[(I, J)]
             p = self.sp_of[o]
+            if hasattr(self.u, 'doubles_mask') and not self.u.doubles_mask[p]:
+                continue
             ti = _get(Pt, self.preg.ids[(I, p)]).ravel()
             tj = _get(Pt, self.preg.ids[(J, p)]).ravel()
             tau = _get(T, o) + cp.outer(ti, tj)
