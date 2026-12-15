@@ -106,13 +106,76 @@ def test_local_exact_limit_and_no_global_correlation_ri(monkeypatch):
 
 
 def test_local_tail_and_screened_nuclear_difference():
-    data = probe(1, 9., 1e-5, 'numpy', 'cpu', fd=True)
+    data = probe(1, 9., 1e-5, 'numpy', 'cpu', fd=True, somo_hops=2)
+    assert data['somo']['kept'] < data['somo']['full']
     assert data['far_cell_pairs'] > 0
     assert data['envelopes']['total'] < data['nao']*data['atoms']
     assert data['derivative_elements'] > 0
     assert data['translation_max'] < 1e-9
     assert abs(data['fd_error']) < 2e-8
     assert data['pairs'] == 10
+
+
+def test_verified_boys_adjoint_matches_spectral(monkeypatch):
+    from benchmarks.dlpno_open_spatial import energy
+    d = energy(0, 10., 2, 1e-4)
+    assert d.localization_info['domo']['scaled_curvature'] > 1e-8
+    gr = d.nuc_grad_method()
+    actual = gr.kernel()
+    assert gr.diagnostics['boys_domo']['solver'] == 'minres'
+    assert gr.diagnostics['boys_domo']['adjoint_residual'] < 1e-8
+    monkeypatch.setattr(d, 'localization_info', {})
+    dense = d.nuc_grad_method()
+    np.testing.assert_allclose(dense.kernel(), actual, atol=2e-10, rtol=0.)
+    assert dense.diagnostics['boys_domo']['solver'] == 'spectral'
+
+
+def test_mixed_somo_overlap_by_label():
+    from types import SimpleNamespace
+    rng = np.random.default_rng(410)
+    d = object.__new__(CPUUDLPNO)
+    d._S = {}
+    d.orb = SimpleNamespace(S_pao=np.eye(3))
+    d.pao = [np.array([0, 1]), np.array([1, 2])]
+    d.somo_domains = [np.array([4, 5]), np.array([5, 6])]
+    d.Xa = [rng.normal(size=(2, n)) for n in (1, 2)]
+    d.Xb = [rng.normal(size=(4, n)) for n in (3, 4)]
+    # Only PAO 1 and SOMO 5 occur on both sides of this rectangular link.
+    left, right = d.Xb
+    ref = left[[1, 3]].T @ right[[0, 2]]
+    np.testing.assert_allclose(d.S(0, 1)[1:, 2:], ref, atol=1e-14)
+    np.testing.assert_allclose(d.S(1, 0), d.S(0, 1).T, atol=1e-14)
+
+
+def _check_ccsd_sources(device, limit):
+    from electrolites.dlpno.open_ccsd_sources import products
+    rng = np.random.default_rng(90210)
+    inputs = [ad.Variable(rng.normal(size=s)) for s in ((53, 7), (53, 37), (9, 2))]
+    pairs = [(0, 1), (1, 1), (1, 0), (2, 2)]
+    stats = dict(tiles=0, products=0, reverse_products=0, largest_tile_bytes=0)
+    requests = [(k, inputs[i], inputs[j]) for k, (i, j) in enumerate(pairs)]
+    actual = products(requests, device, stats, limit=limit)
+    expected = [x.T @ y for _, x, y in requests]
+    for k, ref in enumerate(expected):
+        np.testing.assert_allclose(actual[k].v, ref.v, atol=2e-12, rtol=1e-13)
+    reverse = ad.Linearization(list(actual.values()), inputs)
+    reference = ad.Linearization(expected, inputs)
+    for _ in range(2):
+        seeds = [rng.normal(size=x.shape) for x in expected]
+        for x, y in zip(reverse(seeds), reference(seeds)):
+            np.testing.assert_allclose(x, y, atol=2e-12, rtol=1e-13)
+    assert stats['tiles'] == (1 if limit > 1 else len(pairs))
+    assert stats['products'] == len(pairs)
+    assert stats['reverse_products'] == 4*len(pairs)
+
+
+@pytest.mark.parametrize('limit', [1, 64 << 20])
+def test_ccsd_source_tiles(limit):
+    _check_ccsd_sources(False, limit)
+
+
+def test_gpu_ccsd_source_tiles(cuda_graph):
+    _check_ccsd_sources(True, 64 << 20)
 
 
 def test_replay_requires_parent_coefficient_supports():
@@ -130,6 +193,11 @@ def test_replay_requires_parent_coefficient_supports():
     d.local_ri_options.update(lmo_cut=0., pao_cut=0.)
     with pytest.raises(ValueError, match='supports differ'):
         d.nuc_grad_method().kernel()
+    for hops in (0, -1, True, 1.2):
+        with pytest.raises(ValueError, match='somo_hops'):
+            CPUUDLPNO(d.mf, integral_backend='local', somo_hops=hops)
+    with pytest.raises(ValueError, match='somo_hops'):
+        CPUUDLPNO(d.mf, somo_hops=1)
 
 
 def test_bad_cc_root_is_refined(monkeypatch):
@@ -232,6 +300,7 @@ def test_triplet_replay_and_real_ccsd_batch(monkeypatch):
     initial = [t.copy() for t in d.T1]
     monkeypatch.setenv('DLPNO_OPEN_CCSD_WARM_START', '0')
     monkeypatch.setenv('DLPNO_OPEN_GROUP_SPIN', '0')
+    monkeypatch.setenv('DLPNO_OPEN_CCSD_SOURCES', '0')
     monkeypatch.setenv('DLPNO_OPEN_TRIPLES_BATCH', '0')
     cold = d.nuc_grad_method(ri_tile_ao=0)
     reference = cold.kernel()
@@ -250,11 +319,13 @@ def test_triplet_replay_and_real_ccsd_batch(monkeypatch):
 
     monkeypatch.setenv('DLPNO_OPEN_CCSD_WARM_START', '1')
     monkeypatch.setenv('DLPNO_OPEN_GROUP_SPIN', '1')
+    monkeypatch.setenv('DLPNO_OPEN_CCSD_SOURCES', '1')
     monkeypatch.setenv('DLPNO_OPEN_TRIPLES_BATCH', '1')
     monkeypatch.setattr(open_adjoint, 'implicit', check)
     warm = d.nuc_grad_method(ri_tile_ao=3)
     np.testing.assert_allclose(warm.kernel(), reference, atol=2e-9, rtol=0.)
     assert len(checks) == 1 and checks[0] > 0
+    assert warm.diagnostics['ccsd_sources']['reverse_products'] > 0
     assert warm.diagnostics['ccsd']['initial_guess']['singles'] == len(d.so)
     for before, after in zip(initial, d.T1):
         np.testing.assert_array_equal(before, after)
@@ -342,6 +413,9 @@ def test_local_gpu_transposes_and_integrals(cuda_graph):
     ri = method.profile['ri']['integral_blocks']
     assert ri['gpu_integral_calls'] > 0
     assert ri['gpu_backtransform_atoms'] == 3
+    sources = method.diagnostics['ccsd_sources']
+    assert sources['backend'] == 'cupy'
+    assert sources['reverse_products'] == 2*sources['products'] > 0
     assert method.diagnostics['ccsd']['reused_root']
     forward = method.diagnostics['triples']['forward']
     assert forward['backend'] == 'cupy' and not forward['fallback']
@@ -360,7 +434,8 @@ def test_local_gpu_transposes_and_integrals(cuda_graph):
 
 
 def test_local_gpu_screened_tail_difference(cuda_graph):
-    data = probe(1, 9., 1e-5, 'cupy', 'gpu', fd=True)
+    data = probe(1, 9., 1e-5, 'cupy', 'gpu', fd=True, somo_hops=2)
+    assert data['somo']['kept'] < data['somo']['full']
     assert data['far_cell_pairs'] > 0
     assert data['translation_max'] < 1e-9
     assert abs(data['fd_error']) < 2e-8

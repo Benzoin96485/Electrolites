@@ -5,6 +5,22 @@ from electrolites.dlpno.amplitude_initial import rotate_pair,install
 from electrolites.dlpno.amplitude_initial import install_open
 
 
+def test_open_rotation_rechecks_nearly_dependent_paos_before_polar():
+    from electrolites.dlpno.amplitude_initial import _spin_rotation, _rotation
+    overlap = 1.-1e-9
+    metric = np.array([[1., overlap], [overlap, 1.]])
+    old = np.array([[1.], [-1.]]) / np.sqrt(2*(1-overlap))
+    info = dict(precision_recoveries=0)
+    if np.finfo(np.longdouble).eps < np.finfo(np.float64).eps:
+        recover = _rotation(-old, old, metric, 1e-9) is None
+        u = _spin_rotation(-old, old, metric, 1e-9, info)
+        np.testing.assert_allclose(u, [[-1.]], rtol=0., atol=1e-14)
+        assert info['precision_recoveries'] == int(recover)
+    # Polar projection alone could hide a normalization or subspace error.
+    for bad in (2*old, np.array([[1.], [1.]])/np.sqrt(2*(1+overlap))):
+        assert _spin_rotation(bad, old, metric, 1e-9, info) is None
+
+
 def test_open_transport_keeps_weak_pairs_and_separate_spin_gauges():
     from scipy.linalg import block_diag
     rng = np.random.default_rng(75)

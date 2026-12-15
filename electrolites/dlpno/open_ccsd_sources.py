@@ -1,0 +1,195 @@
+"""Batch the amplitude-independent DF products of a high-spin CCSD residual.
+
+A tile computes A.T @ B over an auxiliary index. The same address table
+drives both pullbacks. Equal input records share storage and receive the
+sum of their cotangents. Only one tile of scratch is resident on the GPU.
+"""
+
+from collections import defaultdict
+
+import numpy as np
+
+from . import reverse as ad
+
+
+def _device_product(x, table, output_size, seed=None):
+    """Variable-size Q reductions and their adjoints via the closed-shell kernel."""
+    import cupy as cp
+    from .vbatch import _kern
+
+    kernel = _kern('vgemm')
+    inputs = cp.asarray(x)
+    reverse = seed is not None
+    if reverse:
+        bars = cp.zeros_like(inputs)
+        outputs = cp.asarray(seed)
+    else:
+        outputs = cp.empty(output_size, dtype=cp.float64)
+
+    def launch(a, b, c, offsets, dims, ta, tb):
+        pointers = np.array([v.data.ptr for v in (a, b, c)], dtype=np.int64) + 8*offsets
+        # Avoid a grid set by the largest local rank in a heterogeneous batch.
+        tiles = (dims[:, :2]+31)//32
+        groups = defaultdict(list)
+        for i, shape in enumerate(map(tuple, tiles)):
+            groups[shape].append(i)
+        for (tm, tn), selected in groups.items():
+            ptr = pointers[selected]
+            args = tuple(cp.asarray(np.ascontiguousarray(col)) for col in ptr.T)
+            args += (cp.asarray(dims[selected], dtype=cp.int32), cp.ones(len(selected)),
+                     np.int32(tn), np.int32(ta), np.int32(tb), np.int32(reverse))
+            kernel((len(selected), int(tm*tn)), (16, 16), args)
+
+    # Table rows contain flat offsets followed by (Q,m,n). All arrays
+    # have C layout, including each local block within a packed buffer.
+    if reverse:
+        # dA = B dY.T and dB = A dY. Different pairs may share A or B.
+        launch(inputs, outputs, bars, table[:, [1, 2, 0]], table[:, [3, 4, 5, 5, 5, 4]], 0, 1)
+        launch(inputs, outputs, bars, table[:, [0, 2, 1]], table[:, [3, 5, 4, 4, 5, 5]], 0, 0)
+        return bars.get()
+    launch(inputs, inputs, outputs, table[:, :3], table[:, [4, 5, 3, 4, 5, 5]], 1, 0)
+    return outputs.get()
+
+
+def _tile(inputs, tasks, output_size, device, stats):
+    table = np.asarray(tasks, dtype=np.int64)
+    values = [ad.primal(x) for x in inputs]
+    bounds = np.cumsum([0]+[a.size for a in values])
+
+    def evaluate(seed=None):
+        packed = np.concatenate([a.ravel() for a in values])
+        if device:
+            return _device_product(packed, table, output_size, seed)
+        y = np.empty(output_size) if seed is None else seed
+        if seed is not None:
+            bars = np.zeros_like(packed)
+        for a, b, c, q, m, n in tasks:
+            left = packed[a:a+q*m].reshape(q, m)
+            right = packed[b:b+q*n].reshape(q, n)
+            out = y[c:c+m*n].reshape(m, n)
+            if seed is None:
+                out[:] = left.T @ right
+            else:
+                bars[a:a+q*m].reshape(q, m)[:] += right @ out.T
+                bars[b:b+q*n].reshape(q, n)[:] += left @ out
+        return y if seed is None else bars
+
+    def reverse(seed):
+        result = evaluate(seed)
+        stats['reverse_products'] += 2*len(tasks)
+        return tuple(result[lo:hi].reshape(a.shape)
+                     for lo, hi, a in zip(bounds, bounds[1:], values))
+
+    stats['tiles'] += 1
+    stats['products'] += len(tasks)
+    stats['largest_tile_bytes'] = max(stats['largest_tile_bytes'],
+                                       int(8*(2*bounds[-1]+output_size)))
+    return ad.operation(evaluate(), inputs, reverse)
+
+
+def products(requests, device, stats, limit=64 << 20):
+    """Return keyed 2D blocks, splitting at the estimated reverse workspace."""
+    result = {}
+    offsets, inputs, tasks, keys = {}, [], [], []
+    size = output_size = 0
+
+    def flush():
+        out = _tile(inputs, tasks, output_size, device, stats)
+        for key, (_, _, start, _, m, n) in zip(keys, tasks):
+            result[key] = out[start:start+m*n].reshape(m, n)
+
+    for key, a, b in requests:
+        q, m = a.shape
+        n = b.shape[1]
+        if b.shape[0] != q or not min(q, m, n) or a.dtype != np.float64 or b.dtype != np.float64:
+            raise ValueError('Expected nonempty FP64 matrices with a common auxiliary dimension')
+        extra = sum(x.size for x in (a, b) if x._record not in offsets)
+        if tasks and 8*(2*(size+extra)+output_size+m*n) > limit:
+            flush()
+            offsets, inputs, tasks, keys = {}, [], [], []
+            size = output_size = 0
+        for x in (a, b):
+            if x._record not in offsets:
+                offsets[x._record] = size
+                inputs.append(x)
+                size += x.size
+        tasks.append((offsets[a._record], offsets[b._record], output_size, q, m, n))
+        keys.append(key)
+        output_size += m*n
+    if tasks:
+        flush()
+    return result
+
+
+def prepare(state):
+    """Build only the pair, ladder and ring blocks used by the spin equations."""
+    pl = state.pl
+    canonical = np.minimum(np.arange(len(pl)), pl.ji)
+    rings = defaultdict(lambda: defaultdict(list))
+    for i, j in state.sop:
+        if i > j:
+            continue
+        p = state._sp((i, j))
+        if not state.strong[p]:
+            continue
+        for u, v in ((i, j), (j, i)):
+            for k in state.cc[p]['occ']:
+                if k != u:
+                    q = state._sp((u, k))
+                    rings[canonical[p], canonical[q]][k, v].append((p, k, v, q))
+
+    exchange = {}
+    def requests():
+        columns = {}
+        def column(p, k):
+            if (p, k) not in columns:
+                d = state.cc[p]
+                columns[p, k] = d['Bov'][:, d['pos'][k]]
+            return columns[p, k]
+
+        for p in range(len(pl)):
+            if p != canonical[p]:
+                continue
+            d = state.cc[p]
+            d['exchange'] = {}
+            for k in d['occ']:
+                for l in d['occ']:
+                    if k >= l:
+                        continue
+                    kl = state._sp((k, l))
+                    if kl < 0 or (not state.strong[p] and canonical[kl] != p):
+                        continue
+                    exchange[p, k, l] = d
+                    yield (p, k, l), column(p, k), column(p, l)
+
+        for (p, q), group in rings.items():
+            d = state.cc[p]
+            ov, vv = state._mixed(p, q)
+            pk, pj = np.array([(d['pos'][k], d['pos'][j]) for k, j in group]).T
+            # One contraction for all direct terms sharing the mixed Bvv.
+            yield (p, q), d['B'][:, pk, pj], vv.reshape(vv.shape[0], -1)
+            other = {k: ov[:, d['pos'][k]] for k in {k for k, _ in group}}
+            for k, j in group:
+                yield (p, q, k, j), column(p, j), other[k]
+
+    stats = state.diagnostics['ccsd_sources'] = dict(
+        backend=state.backend, tiles=0, products=0, reverse_products=0,
+        largest_tile_bytes=0, mixed_domains=len(rings))
+    blocks = products(requests(), state.backend == 'cupy', stats)
+    for key, d in exchange.items():
+        _, k, l = key
+        d['exchange'][k, l] = blocks[key]
+        d['exchange'][l, k] = blocks[key].T
+    for (p, q), group in rings.items():
+        for r, ((k, j), keys) in enumerate(group.items()):
+            term = blocks[p, q, k, j]
+            integral = term - blocks[p, q][r].reshape(term.shape)
+            for key in keys:
+                state._np[key] = integral
+    g = {}
+    for i, j in state.sop:
+        if i < j:
+            d = state.cc[state._sp((i, j))]
+            g[i, j] = d['exchange'][i, j] - d['exchange'][j, i]
+            g[j, i] = -g[i, j]
+    return g

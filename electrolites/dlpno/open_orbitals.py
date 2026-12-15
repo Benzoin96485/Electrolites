@@ -182,7 +182,7 @@ def _freeze(c, f, nc, nd):
     return c + c.v @ (k-k.T)
 
 
-def _boys(mol, c, lmo, s, r, name, diagnostics):
+def _boys(mol, c, lmo, s, r, name, diagnostics, minimum=None):
     """Rotate one occupied block subject to stationary Boys conditions."""
     size = lmo.shape[1]
     rotation = c.v.T @ s.v @ lmo
@@ -200,14 +200,27 @@ def _boys(mol, c, lmo, s, r, name, diagnostics):
     # continuous localization degeneracy, reporting the discarded source.
     from pyscf import lo
     loc = lo.Boys(mol, lmo)
-    g, hop, _ = loc.gen_g_hop(np.eye(size))
+    g, hop, diagonal = loc.gen_g_hop(np.eye(size))
     if max(abs(g)) > 1e-8 or max(abs(residual.v-g)) > 1e-8:
         raise RuntimeError(f'{name} Boys orbitals are not stationary')
+    info = diagnostics[name] = dict(stationary_residual=float(max(abs(g))),
+                                    variables=len(g), lambda_solves=0)
+    if minimum and minimum['verified_minimum'] and minimum['scaled_curvature'] > 1e-8:
+        from .orbital_adjoint import solve_boys_adjoint
+        info.update(solver='minres', nullity=0)
+
+        def solve(bar):
+            lam, error = solve_boys_adjoint(hop, bar, diagonal)
+            info.update(null_source=0., adjoint_residual=error, lambda_solves=1)
+            return (lam,)
+
+        k = ad.operation(np.zeros(len(g)), [residual], solve)
+        return frame + lmo @ _skew(size, ij, k)
+
     h = np.column_stack([hop(v) for v in np.eye(len(g))])
     w, u = np.linalg.eigh((h+h.T)*.5)
     keep = abs(w) > 1e-9
-    info = diagnostics[name] = dict(stationary_residual=float(max(abs(g))),
-                                    nullity=int(sum(~keep)), lambda_solves=0)
+    info.update(solver='spectral', nullity=int(sum(~keep)))
 
     def vjp(bar):
         projected = u.T @ bar
@@ -264,11 +277,12 @@ class OrbitalInputs:
         # E_ref is the QRO determinant energy, generally nonstationary
         # with respect to the underlying UHF orbital variables.
         self.energy = base.e_ref + sum(((d-d.v)*f).sum() for d, f in zip(dm, fixed.v))
+        minimum = getattr(base, 'localization_info', {})
         self.lmo = ad.concatenate([
             _boys(mol, c[:, base.ncore:nb], base.orb.C_lmo[:, :base.nda], s, r,
-                  'boys_domo', diagnostics),
+                  'boys_domo', diagnostics, minimum.get('domo')),
             _boys(mol, c[:, nb:na], base.orb.C_lmo[:, base.nda:], s, r,
-                  'boys_somo', diagnostics)], axis=1)
+                  'boys_somo', diagnostics, minimum.get('somo'))], axis=1)
 
     def contract(self, bars, atoms):
         """Contract explicit Fock, overlap, dipole and correlation RI terms."""

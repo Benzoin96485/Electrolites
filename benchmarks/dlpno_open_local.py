@@ -83,11 +83,12 @@ def _hydrogen_chain(count, dx):
     return mf
 
 
-def driver(dimers=0, spacing=9., dz=0., cut=1e-5, ri_backend='cpu', ri_pair_cut=0., *, chain=None):
+def driver(dimers=0, spacing=9., dz=0., cut=1e-5, ri_backend='cpu', ri_pair_cut=0., *,
+           chain=None, somo_hops=None):
     mf = _hydrogen_chain(chain, dz) if chain else reference(dimers, spacing, dz)
     rohf = bool(dimers or chain)
     return CPUUDLPNO(mf, reference='rohf' if rohf else 'qro', triples='t1',
-                      integral_backend='local', ri_backend=ri_backend,
+                      integral_backend='local', ri_backend=ri_backend, somo_hops=somo_hops,
                       local_screening_options={}, lmo_cut=cut, pao_cut=cut, ri_pair_cut=ri_pair_cut,
                       dipole_tail_options=dict(order=6, theta=.25, leaf_width=4.),
                       verbose=0, **TIGHT, **({} if rohf else CUTS))
@@ -99,13 +100,15 @@ def signature(d):
     return (rows(d.pl.pairs), tuple(d.strong), rows(d.pao), rows(d.ribfs),
             tuple(x.shape[1] for x in d.Xpno), rows(d.trip), tuple(d.tno_scale),
             rows(d.local_integrals.maps.atoms['lmo']), rows(d.local_integrals.maps.atoms['pao']),
+            rows(d.somo_domains) if d.somo_domains is not None else None,
             d.local_integrals.ao_neighbors, d._dipole_tail_tree.signature)
 
 
 def probe(dimers, spacing, cut, backend, ri_backend, fd=False, ri_tile_ao=64, ri_pair_cut=0.,
-          *, chain=None):
+          *, chain=None, somo_hops=None):
     def solve(dz):
-        d = driver(dimers, spacing, dz, cut, ri_backend, ri_pair_cut, chain=chain)
+        d = driver(dimers, spacing, dz, cut, ri_backend, ri_pair_cut,
+                   chain=chain, somo_hops=somo_hops)
         d.kernel()
         return d
 
@@ -122,6 +125,7 @@ def probe(dimers, spacing, cut, backend, ri_backend, fd=False, ri_tile_ao=64, ri
                   spin_pairs=len(d.sop), spin_triples=len(d.sot),
                   far_cell_pairs=d.dipole_tail_diagnostics['far_cell_pairs'],
                   envelopes=ri['ao_envelopes'],
+                  somo=method.profile['somo'],
                   largest_integral_bytes=ri['integral_blocks']['largest_integral_bytes'],
                   ri_tile_ao=ri_tile_ao,
                   ri_pair_cut=ri_pair_cut,
@@ -146,14 +150,19 @@ def probe(dimers, spacing, cut, backend, ri_backend, fd=False, ri_tile_ao=64, ri
     return result
 
 
-def compare(dimers, spacing, cut, repeat, *, forward=False):
+def compare(dimers, spacing, cut, repeat, *, forward=False, sources=False):
     """Same CPU energy, alternating CPU/GPU gradients, including plan setup."""
     import cupy as cp
     d = driver(dimers, spacing, cut=cut)
     d.kernel()
     rows = []
     ref = None
-    if forward:
+    if sources:
+        modes = ('original_gpu', 'gpu')
+        order = ['warm_gpu']
+        for i in range(repeat):
+            order.extend(modes[::-1] if i % 2 == 0 else modes)
+    elif forward:
         # Compare the previous tiled, warm-started, batched code to the
         # current defaults. Include setup in every run after warming CUDA.
         modes = ('previous_gpu', 'gpu', 'cpu')
@@ -172,6 +181,8 @@ def compare(dimers, spacing, cut, repeat, *, forward=False):
         newer = '0' if legacy or mode.startswith('previous') else '1'
         with patch.dict(os.environ, DLPNO_OPEN_CCSD_BATCH=op, DLPNO_OPEN_CCSD_WARM_START=op,
                         DLPNO_OPEN_CCSD_SHARE=newer, DLPNO_OPEN_GROUP_SPIN=newer,
+                        DLPNO_OPEN_CCSD_SOURCES=str(int(sources and mode != 'original_gpu')),
+                        DLPNO_OPEN_CCSD_POLAR='0',
                         DLPNO_OPEN_TRIPLES_BATCH=newer,
                         DLPNO_ADJOINT_CUDA_GRAPH='1'):
             cp.cuda.get_current_stream().synchronize()
@@ -198,6 +209,8 @@ def compare(dimers, spacing, cut, repeat, *, forward=False):
                          triples_seconds=sum(method.profile['timings'][name]
                                              for name in ('t0_prescreen', 'triples')),
                          primal_iterations=info['primal_iterations'],
+                         ccsd_sources=method.diagnostics.get('ccsd_sources'),
+                         correlation_reverse_seconds=method.profile['timings']['correlation_reverse'],
                          ccsd_seconds=method.profile['timings']['lccsd'],
                          setup_seconds=info['operator_setup_seconds'],
                          krylov_seconds=info['krylov_seconds'],
@@ -219,30 +232,35 @@ def main():
     parser.add_argument('--spacing', type=float, default=9.)
     parser.add_argument('--cut', type=float, default=1e-5)
     parser.add_argument('--ri-pair-cut', type=float, default=0.)
+    parser.add_argument('--somo-hops', type=int, help='Restrict beta SOMOs by occupied pair graph distance')
     parser.add_argument('--backend', choices=['numpy', 'cupy'], default='numpy')
     parser.add_argument('--ri-backend', choices=['cpu', 'gpu'], default='cpu')
     parser.add_argument('--ri-tile-ao', type=int, default=64, help='0 uses both explicit derivatives')
     parser.add_argument('--compare', type=int, metavar='REPEATS',
                         help='Run matched CPU and GPU gradients on a shared parent')
-    parser.add_argument('--forward', action='store_true',
-                        help='With --compare, time the forward changes against the previous GPU code')
+    changes = parser.add_mutually_exclusive_group()
+    changes.add_argument('--forward', action='store_true',
+                         help='With --compare, time the forward changes against the previous GPU code')
+    changes.add_argument('--sources', action='store_true',
+                         help='With --compare, toggle batching of the CCSD RI source terms')
     parser.add_argument('--fd', action='store_true')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
-    if args.forward and args.compare is None:
-        parser.error('--forward requires --compare')
+    if (args.forward or args.sources) and args.compare is None:
+        parser.error('--forward and --sources require --compare')
     if args.compare is not None and (args.compare < 1 or args.fd or args.backend != 'numpy'
                                      or args.ri_backend != 'cpu' or args.ri_tile_ao != 64
-                                     or args.ri_pair_cut or args.chain):
+                                     or args.ri_pair_cut or args.chain or args.somo_hops is not None):
         parser.error('--compare needs positive repeats and chooses its own backends and tile sizes')
     results = []
     for n in args.chain or args.dimers:
         if args.compare:
-            data = compare(n, args.spacing, args.cut, args.compare, forward=args.forward)
+            data = compare(n, args.spacing, args.cut, args.compare, forward=args.forward,
+                           sources=args.sources)
         else:
             data = probe(0 if args.chain else n, args.spacing, args.cut,
                          args.backend, args.ri_backend, args.fd, args.ri_tile_ao,
-                         args.ri_pair_cut, chain=n if args.chain else None)
+                         args.ri_pair_cut, chain=n if args.chain else None, somo_hops=args.somo_hops)
         print(json.dumps(data, default=native), flush=True)
         results.append(data)
         if args.output:

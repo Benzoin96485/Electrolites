@@ -107,6 +107,7 @@ class OpenAdjoint(RefUDLPNO2):
         self.ri = ri
         self.backend = backend
         self.sparse_pairs = ri is not None
+        self.somo_hops = getattr(base, 'somo_hops', None)
         self._group_spin_blocks = self.sparse_pairs and os.environ.get('DLPNO_OPEN_GROUP_SPIN', '1') == '1'
         self.inputs = OrbitalInputs(base, diagnostics, dense_ri=ri is None)
 
@@ -169,7 +170,7 @@ class OpenAdjoint(RefUDLPNO2):
         """
         state = object.__new__(RefUDLPNO2)
         for name in ('opt', 'verbose', 'so', 'pl', 'dom_so', 'trip', 'sot',
-                     '_sot_trip', 'tp', 'pao'):
+                     '_sot_trip', 'tp', 'pao', 'somo_idx', 'somo_domains'):
             setattr(state, name, getattr(self, name))
         state._S = {}
         state.orb = SimpleNamespace(S_pao=ad.primal(self.orb.S_pao))
@@ -291,14 +292,30 @@ class OpenAdjoint(RefUDLPNO2):
         self.e_lmp2 = e.sum()
         return .5*(e+e[self.pl.ji])
 
+    def _Kx(self, k, l):
+        if hasattr(self, '_cc_sources'):
+            return self.cc[self._sp((k, l))]['exchange'][k, l]
+        return super()._Kx(k, l)
+
+    def _Gkl(self, k, l):
+        if hasattr(self, '_cc_sources'):
+            return self._cc_sources[k, l]
+        return super()._Gkl(k, l)
+
     def lccsd_iterations(self):
         state = self._primal()
         initial = None
         if self.ri is not None and os.environ.get('DLPNO_OPEN_CCSD_WARM_START', '1') == '1':
             from .amplitude_initial import install_open
-            initial = install_open(state, self.ri.base)
+            polar = os.environ.get('DLPNO_OPEN_CCSD_POLAR', '1') == '1'
+            initial = install_open(state, self.ri.base, polar=polar)
         self.cc_integrals()
-        g = {k: self._G_cc(k) for k in self.sop}
+        if (self.ri is not None and self._group_spin_blocks
+                and os.environ.get('DLPNO_OPEN_CCSD_SOURCES', '1') == '1'):
+            from .open_ccsd_sources import prepare
+            g = self._cc_sources = prepare(self)
+        else:
+            g = {k: self._G_cc(k) for k in self.sop}
         check = None
         reused = False
         if (initial and initial['singles'] == len(self.so) and not initial['fallback']

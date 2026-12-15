@@ -248,7 +248,8 @@ class CPUUDLPNO(RefUDLPNO2):
 
     def __init__(self, *args, integral_backend='dense', ri_backend='cpu',
                  lmo_cut=0., pao_cut=0., cache_bytes=64 << 20, ri_pair_cut=0.,
-                 dipole_tail_options=None, local_screening_options=None, **kwargs):
+                 dipole_tail_options=None, local_screening_options=None, somo_hops=None,
+                 ensure_minimum=False, **kwargs):
         super().__init__(*args, **kwargs)
         if integral_backend not in ('dense', 'local') or ri_backend not in ('cpu', 'gpu'):
             raise ValueError('Expected dense/local integrals and cpu/gpu RI evaluation')
@@ -260,6 +261,11 @@ class CPUUDLPNO(RefUDLPNO2):
             raise ValueError('cache_bytes must be nonnegative')
         self.integral_backend, self.ri_backend = integral_backend, ri_backend
         self.sparse_pairs = integral_backend == 'local'
+        if somo_hops is not None and (not self.sparse_pairs or isinstance(somo_hops, bool)
+                                      or not isinstance(somo_hops, (int, np.integer)) or somo_hops < 1):
+            raise ValueError('somo_hops requires a positive integer and local RI')
+        self.somo_hops = somo_hops
+        self.ensure_minimum = ensure_minimum
         self._group_spin_blocks = self.sparse_pairs and os.environ.get('DLPNO_OPEN_GROUP_SPIN', '1') == '1'
         self.local_ri_options = dict(lmo_cut=lmo_cut, pao_cut=pao_cut, cache_bytes=cache_bytes,
                                      ri_pair_cut=ri_pair_cut)
@@ -271,6 +277,17 @@ class CPUUDLPNO(RefUDLPNO2):
         self.local_screening_options = None if local_screening_options is None else dict(local_screening_options)
         self.screen_storage = 'sparse' if dipole_tail_options is not None else 'dense'
         self.pao_screen = 'component'
+
+    def _minimum_boys(self, coefficients, block):
+        if self.localizer.lower() not in ('boys', 'fb'):
+            raise NotImplementedError('The open-shell CPU reference supports Boys localization')
+        # Separated fragments can give delocalized canonical orbitals at
+        # a stationary saddle. Reuse the curvature-tested Jacobi localizer.
+        seed = lo.Boys(self.mol, coefficients).get_init_guess('atomic')
+        localized, info = minimum_boys(self.mol, coefficients @ seed)
+        self.localization_info[block] = info
+        # Keep labels stable under changes to the canonical orbital ordering.
+        return localized[:, np.argsort(np.argmax(abs(localized), axis=0), kind='stable')]
 
     def _setup_ri(self):
         if self.integral_backend == 'dense':

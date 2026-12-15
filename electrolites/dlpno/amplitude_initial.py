@@ -29,14 +29,34 @@ def _rotation(new, old, metric, tolerance):
     return u
 
 
-def install_open(state, base, tolerance=1e-9):
+def _spin_rotation(new, old, metric, tolerance, info):
+    """Check the two frames before extracting an orthogonal gauge."""
+    u = _rotation(new, old, metric, tolerance)
+    if (u is None and new.shape == old.shape
+            and np.finfo(np.longdouble).eps < np.finfo(np.float64).eps):
+        # Near-dependent PAOs can yield large coefficients. Cancellation
+        # in X.T @ S @ X can fail the gauge test even for matching frames.
+        # Re-evaluate the three original defects at the original tolerance.
+        u = _rotation(new.astype(np.longdouble), old.astype(np.longdouble),
+                      metric.astype(np.longdouble), tolerance)
+        if u is not None:
+            info['precision_recoveries'] += 1
+    if u is None:
+        return None
+    # Only an accepted frame can reach the polar decomposition. The
+    # orthogonal factor rotates amplitudes without scaling their norms.
+    left, _, right = np.linalg.svd(np.asarray(u, dtype=np.float64), full_matrices=False)
+    return left @ right
+
+
+def install_open(state, base, tolerance=1e-9, *, polar=True):
     """Transport converged high-spin amplitudes only into the numerical solve.
 
     The alpha PNOs and the beta PNOs plus SOMOs have separate gauges.
     Missing or inconsistent spaces retain the ordinary LMP2 guess.
     """
     from scipy.linalg import block_diag
-    info = dict(singles=0, doubles=0, weak=0, fallback=0)
+    info = dict(singles=0, doubles=0, weak=0, fallback=0, precision_recoveries=0)
     if (not hasattr(base, 'T1') or not isinstance(getattr(base, 'T2', None), dict)
             or not np.array_equal(base.pl.pairs, state.pl.pairs)
             or not np.array_equal(base.strong, state.strong)
@@ -47,6 +67,12 @@ def install_open(state, base, tolerance=1e-9):
         info['reason'] = 'Missing parent amplitudes or changed orbital frame or pair list'
         return info
     singles = [np.zeros(state.nv(state.pl.ij[x, x])) for x, _ in state.so]
+
+    def rotation(new, old, metric):
+        if polar:
+            return _spin_rotation(new, host(old), metric, tolerance, info)
+        return _rotation(new, host(old), metric, tolerance)
+
     for p, (x, y) in enumerate(state.pl.pairs):
         if x > y:
             continue
@@ -54,13 +80,16 @@ def install_open(state, base, tolerance=1e-9):
             info['weak'] += 1
             continue
         pao = state.pao[p]
-        if not np.array_equal(pao, base.pao[p]):
+        restricted = getattr(state, 'somo_domains', None) is not None
+        if (not np.array_equal(pao, base.pao[p])
+                or restricted != (getattr(base, 'somo_domains', None) is not None)
+                or (restricted and not np.array_equal(state.somo_domains[p], base.somo_domains[p]))):
             info['fallback'] += 1
             continue
         metric = state.orb.S_pao[np.ix_(pao, pao)]
-        ua = _rotation(state.Xa[p], host(base.Xa[p]), metric, tolerance)
-        ub = _rotation(state.Xb[p], host(base.Xb[p]),
-                       block_diag(metric, np.eye(state.ns)), tolerance)
+        ua = rotation(state.Xa[p], base.Xa[p], metric)
+        ns = len(state.somo_domains[p]) if restricted else state.ns
+        ub = rotation(state.Xb[p], base.Xb[p], block_diag(metric, np.eye(ns)))
         if ua is None or ub is None:
             info['fallback'] += 1
             continue

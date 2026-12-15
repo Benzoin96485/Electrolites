@@ -51,6 +51,10 @@ def _check_selection(solver, response, level):
     if (not np.array_equal(solver.pl.pairs, response.pl.pairs)
             or not np.array_equal(solver.strong, response.strong)):
         raise RuntimeError('Pair selection changed in the open-shell response replay')
+    if response.somo_domains is not None or getattr(solver, 'somo_domains', None) is not None:
+        for p in range(len(response.pao)):
+            if p >= len(solver.pao) or not np.array_equal(response._somos(p), solver._somos(p)):
+                raise RuntimeError(f'SOMO selection changed for space {p}')
     # A CC parent no longer holds the first-generation LMP2 PNOs.
     if level != 'mp2' or getattr(solver, 'stop_after', None) == 'mp2':
         for p in range(len(solver.pl)):
@@ -157,6 +161,10 @@ class OpenShellGradients:
         self.profile.update(timings=response.timings, spatial_pairs=len(response.pl),
                             spin_pairs=len(response.sop), spin_triples=len(getattr(response, 'sot', ())))
         if response.ri is not None:
+            sizes = [len(response._somos(p)) for p in range(len(response.pao))]
+            self.profile['somo'] = dict(hops=response.somo_hops, spaces=len(sizes),
+                                        kept=sum(sizes), full=len(sizes)*response.ns,
+                                        maximum=max(sizes, default=0))
             self.profile['ri'] = response.ri.statistics()
             for key in ('screening_diagnostics', 'dipole_tail_diagnostics',
                         'dipole_prescreen_diagnostics', 'dipole_preparation_diagnostics'):

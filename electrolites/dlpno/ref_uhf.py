@@ -146,8 +146,15 @@ class RefUDLPNO:
         self.ncore = nfc
         c_d = C[:, nfc:nd]
         c_s = C[:, nd:nd + ns]
-        L_d = su.localize(mol, c_d, self.localizer, opt['LOCAL_CONVERGENCE'], mf)
-        L_s = su.localize(mol, c_s, self.localizer, opt['LOCAL_CONVERGENCE'], mf) if ns > 1 else c_s
+        self.localization_info = {}
+
+        def localize(coefficients, block):
+            if getattr(self, 'ensure_minimum', False) and coefficients.shape[1] > 1:
+                return self._minimum_boys(coefficients, block)
+            return su.localize(mol, coefficients, self.localizer, opt['LOCAL_CONVERGENCE'], mf)
+
+        L_d = localize(c_d, 'domo')
+        L_s = localize(c_s, 'somo') if ns > 1 else c_s
         L = np.hstack([L_d, L_s])
         self.nda = L_d.shape[1]                 # active DOMOs
         self.n = n = L.shape[1]
@@ -203,6 +210,27 @@ class RefUDLPNO:
         self.pao = [su.union(dom.lmo_paos[i], dom.lmo_paos[j]) for (i, j) in pl.pairs]
         self.ribfs = [su.union(dom.lmo_ribfs[i], dom.lmo_ribfs[j]) for (i, j) in pl.pairs]
         self.lmos = [pl.lmos(p) for p in range(len(pl))]
+        self.somo_domains = None
+        hops = getattr(self, 'somo_hops', None)
+        if hops is not None:
+            # Use the same undirected occupied graph as the energy.
+            # Build a neighborhood once per LMO and join the endpoints.
+            domains = []
+            for i in range(self.n):
+                seen = frontier = {i}
+                for _ in range(hops):
+                    frontier = {j for k in frontier for j in pl.neighbors(k)} - seen
+                    if not frontier:
+                        break
+                    seen = seen | frontier
+                domains.append(np.asarray(sorted(j for j in seen if j >= self.nda), dtype=int))
+            self.somo_domains = [np.union1d(domains[i], domains[j]) for i, j in pl.pairs]
+
+    def _somos(self, p):
+        """Global occupied labels of the beta SOMO basis for this space."""
+        if getattr(self, 'somo_domains', None) is None:
+            return self.somo_idx
+        return self.somo_domains[p]
 
     # ------------------------------------------------------------------
     # semicanonical spin-orbital MP2 in the PAO domain
@@ -324,12 +352,13 @@ class RefUDLPNO:
         Fa = Xpno.T @ self.Fa_pao[np.ix_(paos, paos)] @ Xpno
         ea, Ua = np.linalg.eigh(Fa)
         Xa = Xpno @ Ua
-        nv, ns = Xpno.shape[1], self.ns
+        selected = self._somos(p)-self.nda
+        nv, ns = Xpno.shape[1], len(selected)
         Fb = np.zeros((nv + ns, nv + ns))
         Fb[:nv, :nv] = Xpno.T @ self.Fb_pao[np.ix_(paos, paos)] @ Xpno
-        Fb[:nv, nv:] = Xpno.T @ self.Fb_ps[paos]
+        Fb[:nv, nv:] = Xpno.T @ self.Fb_ps[np.ix_(paos, selected)]
         Fb[nv:, :nv] = Fb[:nv, nv:].T
-        Fb[nv:, nv:] = self.Fb_ss
+        Fb[nv:, nv:] = self.Fb_ss[np.ix_(selected, selected)]
         eb, Ub = np.linalg.eigh(Fb)
         Xb = np.zeros((len(paos) + ns, nv + ns))
         Xb[:len(paos)] = Xpno @ Ub[:nv]
@@ -353,7 +382,14 @@ class RefUDLPNO:
             Sab = self.orb.S_pao[np.ix_(self.pao[p], self.pao[q])]
             sa = self.Xa[p].T @ Sab @ self.Xa[q]
             npp, nq = len(self.pao[p]), len(self.pao[q])
-            sb = self.Xb[p][:npp].T @ Sab @ self.Xb[q][:nq] + self.Xb[p][npp:].T @ self.Xb[q][nq:]
+            sb = self.Xb[p][:npp].T @ Sab @ self.Xb[q][:nq]
+            sp, sq = self.Xb[p][npp:], self.Xb[q][nq:]
+            if getattr(self, 'somo_domains', None) is not None:
+                # SOMOs are orthonormal. Only matching global labels overlap.
+                _, i, j = np.intersect1d(self._somos(p), self._somos(q),
+                                         assume_unique=True, return_indices=True)
+                sp, sq = sp[i], sq[j]
+            sb = sb + sp.T @ sq
             s = scipy.linalg.block_diag(sa, sb)
             self._S[key] = s
         return s
@@ -465,16 +501,16 @@ class RefUDLPNO:
                     continue
                 Xp, Xs = self._vir_coef(q, s)
                 v = ov[:, inverse[rows]] @ Xp
-                if Xs is not None and self.ns:
-                    v = v + self.qij[np.ix_(aux, spatial[rows], self.somo_idx)] @ Xs
+                if Xs is not None and len(Xs):
+                    v = v + self.qij[np.ix_(aux, spatial[rows], self._somos(q))] @ Xs
                 out[:, rows, self._vslice(q, s)] = v
             return self._half(p, out)
         for r, M in enumerate(occ_so):
             m, s = self.so[M]
             Xp, Xs = self._vir_coef(q, s)
             v = self.qia[np.ix_(aux, [m], pq)][:, 0] @ Xp
-            if Xs is not None and self.ns:
-                v = v + self.qij[np.ix_(aux, [m], self.somo_idx)][:, 0] @ Xs
+            if Xs is not None and len(Xs):
+                v = v + self.qij[np.ix_(aux, [m], self._somos(q))][:, 0] @ Xs
             out[:, r, self._vslice(q, s)] = v
         return self._half(p, out)
 
@@ -483,7 +519,7 @@ class RefUDLPNO:
         aux = self.ribfs[p]
         out = np.zeros((len(aux), self.nv(q1), self.nv(q2)))
         p1, p2 = self.pao[q1], self.pao[q2]
-        so = self.somo_idx
+        so1, so2 = self._somos(q1), self._somos(q2)
         grouped = getattr(self, '_group_spin_blocks', False)
         for s in (0, 1):
             if not grouped or s == 0:
@@ -491,12 +527,14 @@ class RefUDLPNO:
             X1, S1 = self._vir_coef(q1, s)
             X2, S2 = self._vir_coef(q2, s)
             blk = lib.einsum('ua,Quv,vb->Qab', X1, vv, X2)
-            if s == 1 and self.ns:
-                qsu1 = self.qia[np.ix_(aux, so, p1)]            # (Q| s u)
-                qsu2 = qsu1 if grouped and q1 == q2 else self.qia[np.ix_(aux, so, p2)]
+            if s == 1 and len(so2):
+                qsu1 = self.qia[np.ix_(aux, so2, p1)]
                 blk += lib.einsum('ua,Qsu,sb->Qab', X1, qsu1, S2)
+            if s == 1 and len(so1):
+                qsu2 = qsu1 if grouped and q1 == q2 else self.qia[np.ix_(aux, so1, p2)]
                 blk += lib.einsum('sa,Qsv,vb->Qab', S1, qsu2, X2)
-                blk += lib.einsum('sa,Qst,tb->Qab', S1, self.qij[np.ix_(aux, so, so)], S2)
+            if s == 1 and len(so1) and len(so2):
+                blk += lib.einsum('sa,Qst,tb->Qab', S1, self.qij[np.ix_(aux, so1, so2)], S2)
             out[:, self._vslice(q1, s), self._vslice(q2, s)] = blk
         return self._half(p, out)
 
@@ -528,8 +566,8 @@ class RefUDLPNO:
                 v = self.Fa_lp[m, pp] @ Xp
             else:
                 v = self.Fb_lp[m, pp] @ Xp
-                if self.ns:
-                    v = v + self.Fb_lmo[m, self.somo_idx] @ Xs
+                if len(Xs):
+                    v = v + self.Fb_lmo[m, self._somos(p)] @ Xs
             out[r, self._vslice(p, s)] = v
         return out
 
@@ -721,8 +759,9 @@ class RefUDLPNO:
             scale = opt['T_CUT_PNO_DIAG_SCALE'] if x == y else 1.
             # pair energy (spin summed, both orders) kept by the first m PNOs
             ks = self.sop_of.get(p, []) + (self.sop_of.get(q, []) if q != p else [])
-            Vfull = scipy.linalg.block_diag(V, V, np.eye(self.ns))
-            nfull = 2 * npn + self.ns
+            ns = len(self._somos(p))
+            Vfull = scipy.linalg.block_diag(V, V, np.eye(ns))
+            nfull = 2 * npn + ns
             terms = []
             for k in ks:
                 T = Vfull.T @ (W @ self.T2[k] @ W.T) @ Vfull
@@ -1049,7 +1088,10 @@ class RefUDLPNO:
                     if (K, L) in ladder:
                         Gc, projected = ladder[K, L]
                     else:
-                        Gc = Bc[:, pk].T @ Bc[:, pl_] - Bc[:, pl_].T @ Bc[:, pk]
+                        if 'exchange' in d:
+                            Gc = d['exchange'][K, L] - d['exchange'][L, K]
+                        else:
+                            Gc = Bc[:, pk].T @ Bc[:, pl_] - Bc[:, pl_].T @ Bc[:, pk]
                         sm = self.S(kl, p)
                         projected = sm.T @ self.T2[(K, L)] @ sm
                         if grouped:
@@ -1257,6 +1299,8 @@ class RefUDLPNO:
         npair = len(pl)
         del self.Xa[npair:], self.Xb[npair:], self.ea[npair:], self.eb[npair:]
         del self.pao[npair:], self.ribfs[npair:], self.Xpno[npair:]
+        if getattr(self, 'somo_domains', None) is not None:
+            del self.somo_domains[npair:]
         self._S = {k: v for k, v in self._S.items() if k[0] < npair and k[1] < npair}
         self._mix = {}
         self.tp = []
@@ -1280,6 +1324,9 @@ class RefUDLPNO:
             self.pao.append(paos)
             self.ribfs.append(self.t_ribfs[t])
             self.Xpno.append(Xt)
+            if getattr(self, 'somo_domains', None) is not None:
+                self.somo_domains.append(su.union(self._somos(pl.ij[i, j]),
+                                                  self._somos(pl.ij[j, k])))
             Xa, ea, Xb, eb = self._pair_spaces(q, Xt)
             self.Xa.append(Xa)
             self.ea.append(ea)
