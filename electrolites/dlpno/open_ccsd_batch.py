@@ -8,6 +8,7 @@ without traversing the pair equations again or forming a Jacobian.
 from collections import Counter, defaultdict
 from itertools import combinations
 from math import prod
+import os
 from types import SimpleNamespace
 
 import numpy as np
@@ -42,6 +43,22 @@ def pair_owners(state, doubles, count):
         owners.update((key, group) for key in keys)
         load += weight
     return owners
+
+
+def partition_rows(state, singles, doubles, count):
+    """Choose the grouping for both residual construction and its transpose.
+
+    The singles depend on occupied rows from almost every spatial pair.
+    Keeping them together avoids duplicating those paths across shards.
+    On four devices their footprint can approach that of a third of
+    the doubles, so give them their own device in that case.
+    """
+    dedicated = (count == 4 and len(singles) > 0
+                 and os.environ.get('DLPNO_OPEN_CCSD_SEPARATE_SINGLES', '1') == '1')
+    owners = pair_owners(state, doubles, count-int(dedicated))
+    if dedicated:
+        owners = {k: d+1 for k, d in owners.items()}
+    return owners, [0]*len(singles)+[owners[k] for k in doubles]
 
 
 def row_shards(linear, owners):
@@ -190,6 +207,8 @@ class BatchPlan:
         # deduplication but never packs tables or allocates a device workspace.
         self.estimate = estimate
         self.scatter_elements = self.gemms = 0
+        self.unit_scatter = os.environ.get('DLPNO_OPEN_CCSD_UNIT_SCATTER', '1') == '1'
+        self.unit_counts = defaultdict(lambda: [0, 0])
         self.size = 0
         self.scatters = defaultdict(list)
         self.products = defaultdict(list)
@@ -227,8 +246,10 @@ class BatchPlan:
                 bars[p].ready = max(bars[p].ready, part.ready+1)
         self.depth = bars[target].ready
         del self._fixed
+        units = sum(sum(counts) for counts in self.unit_counts.values())
         self.statistics = dict(layers=self.depth, workspace_bytes=8*self.size,
-                               fixed_bytes=8*self.fixed_size, scatter_bytes=16*self.scatter_elements,
+                               fixed_bytes=8*self.fixed_size, unit_scatter_elements=units,
+                               scatter_bytes=16*self.scatter_elements-8*units,
                                gemms=self.gemms, scatter_elements=self.scatter_elements,
                                table_bytes=56*self.gemms)
         # Per GEMM, vbatch stores three pointers, six int32 dimensions
@@ -241,8 +262,15 @@ class BatchPlan:
         # Pack one level at a time so packed and unpacked tables do not
         # coexist for the entire schedule. All negative sentinels are gone.
         for level, items in self.scatters.items():
-            self.scatters[level] = tuple(np.concatenate(parts, dtype=dtype, casting='unsafe')
-                for parts, dtype in zip(zip(*items), (np.uint32, np.uint32, np.float64)))
+            # All updates in a level are independent atomic additions.
+            # Put +1, then -1 contributions first. Only the remaining
+            # address pairs need a coefficient in the FP64 weight array.
+            items.sort(key=lambda x: x[2] if isinstance(x[2], int) else 2)
+            src, dst = (np.concatenate([row[k] for row in items], dtype=np.uint32,
+                                        casting='unsafe') for k in (0, 1))
+            weights = [row[2] for row in items if not isinstance(row[2], int)]
+            self.scatters[level] = (src, dst, np.concatenate(weights, dtype=np.float64)
+                                    if weights else np.empty(0, dtype=np.float64))
 
     def alloc(self, shape):
         start = self.size
@@ -260,12 +288,20 @@ class BatchPlan:
         if src.size != dst.size:
             raise ValueError('Inconsistent CCSD cotangent map')
         keep = src >= 0
-        self.scatter_elements += int(np.count_nonzero(keep))
+        count = int(np.count_nonzero(keep))
+        self.scatter_elements += count
+        unit = (self.unit_scatter and np.ndim(bar.weight) == 0
+                and bar.weight in (1., -1.))
+        if unit:
+            sign = int(bar.weight == -1.)
+            self.unit_counts[bar.ready][sign] += count
         if self.estimate:
             return
-        w = np.broadcast_to(bar.weight, bar.shape).ravel()
-        if not keep.all():
-            src, dst, w = src[keep], dst[keep], w[keep]
+        w = sign if unit else np.broadcast_to(bar.weight, bar.shape).ravel()
+        if count != src.size:
+            src, dst = src[keep], dst[keep]
+            if not unit:
+                w = w[keep]
         if src.size:
             self.scatters[bar.ready].append((src, dst, w))
 
@@ -313,7 +349,11 @@ class BatchPlan:
         for level in range(self.depth):
             if level in self.scatters:
                 src, dst, weights = self.scatters[level]
-                np.add.at(work, dst, work[src]*weights)
+                pos, neg = self.unit_counts[level]
+                split = pos+neg
+                np.add.at(work, dst[:pos], work[src[:pos]])
+                np.add.at(work, dst[pos:split], -work[src[pos:split]])
+                np.add.at(work, dst[split:], work[src[split:]]*weights)
             for left, v, c, out, m, n, k in self.products.get(level, ()):
                 a, b = (work[v:], self.constants[c:]) if left else (self.constants[c:], work[v:])
                 work[out:out+m*n] += (a[:m*k].reshape(m, k) @ b[:k*n].reshape(k, n)).ravel()

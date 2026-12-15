@@ -24,7 +24,7 @@ class FittedBlocks:
             return False
         # A ring requests many projections of the same spatial block.
         # Keep room for other entries and avoid full PAO solves on large domains.
-        if self.reuse_spatial and 8*len(state.ribfs[p])*spatial <= self.limit//8:
+        if self.reuse_spatial and 8*len(state.ribfs[p])*spatial <= min(8 << 20, self.limit//8):
             self.stats['spatial_overrides'] += 1
             return False
         self.stats['fallbacks'] += 1
@@ -38,8 +38,13 @@ class FittedBlocks:
             self.stats['hits'] += 1
             cache.move_to_end(key)
             return cache[key]
-        raw = getattr(state, kind)[np.ix_(aux, np.asarray(i), np.asarray(j))]
-        block = state._half(p, raw)
+        from .open_ri import OpenRISelection
+        source = getattr(state, kind)
+        selection = np.ix_(aux, np.asarray(i), np.asarray(j))
+        if isinstance(source, OpenRISelection):
+            block = source.read(selection, state._halfL(p))
+        else:
+            block = state._half(p, source[selection])
         self.stats['builds'] += 1
         size = ad.primal(block).nbytes
         if size <= self.limit:
@@ -74,11 +79,16 @@ class FittedBlocks:
         occ_somo = self.get(state, 'qij', p, labels[ib], i) if len(i) and len(ib) else None
         return _ov(ov, occ_somo, state.Xa[q], state.Xb[q], pos, spin)
 
-    def oo(self, state, p, occ):
+    def oo(self, state, p, occ, columns=None):
         labels, spin = np.asarray([state.so[k] for k in occ]).T
         spatial, pos = np.unique(labels, return_inverse=True)
-        block = self.get(state, 'qij', p, spatial, spatial)
-        return block[:, pos[:, None], pos] * (spin[:, None] == spin)
+        if columns is None:
+            right, col, other = spatial, pos, spin
+        else:
+            indices, other = np.asarray([state.so[k] for k in columns]).T
+            right, col = np.unique(indices, return_inverse=True)
+        block = self.get(state, 'qij', p, spatial, right)
+        return block[:, pos[:, None], col] * (spin[:, None] == other)
 
 
 def _vv(vv, sv, vs, ss, a, c, b, d):

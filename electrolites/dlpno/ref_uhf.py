@@ -1388,13 +1388,16 @@ class RefUDLPNO:
             self.eb.append(eb)
             self.tp.append(q)
 
+    def _triplet_occupied(self, t, I, J, K):
+        lm = self.t_lmos[t]
+        return sorted({self.so_index[(m, s)] for m in lm for s in (0, 1) if (m, s) in self.so_index}
+                      | {I, J, K})
+
     def _t_spaces_ints(self, t, I, J, K):
         """DF integrals in triplet t's space for the spin orbitals of the
         triplet domain (incl. I, J, K)."""
         q = self.tp[t]
-        lm = self.t_lmos[t]
-        occ = sorted({self.so_index[(m, s)] for m in lm for s in (0, 1) if (m, s) in self.so_index}
-                     | {I, J, K})
+        occ = self._triplet_occupied(t, I, J, K)
         pos = {M: r for r, M in enumerate(occ)}
         # Consecutive spin triples may have the same spatial TNO domain.
         # Cache only that domain, never across independent TNO passes.

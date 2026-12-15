@@ -20,6 +20,31 @@ def _compare(actual, reference, inputs, rng, atol=3e-12):
             np.testing.assert_allclose(x, y, atol=atol, rtol=2e-12)
 
 
+@pytest.mark.parametrize('compiled', [False, True])
+def test_fused_ri_half_fit_repeated_columns_and_selected_pullback(compiled):
+    from electrolites.dlpno.deferred_reads import DeferredRead
+    from electrolites.dlpno.open_adjoint import _cholesky, _half_solve
+    from electrolites.dlpno.open_ri import _project
+
+    rng = np.random.default_rng(1327)
+    a = rng.normal(size=(6, 6))
+    metric = ad.Variable(a @ a.T + np.eye(6))
+    factor = _cholesky(metric)
+    left = ad.Variable(rng.normal(size=(4, 5, 6)))
+    right = ad.Variable(rng.normal(size=(3, 3, 2)))
+    index = np.ix_([2, 0, 2], [1, 3, 1], [5, 5])
+    # Exercise a full atom, a noncontiguous row selection and repeated labels.
+    parts = [(index, np.array([1, 3, 5])), (None, slice(0, 6, 2))]
+    read = DeferredRead([left, right], parts, (6, 3, 2), (6, 3, 2))
+    raw = ad.concatenate([right, left[index]])[[0, 3, 1, 4, 2, 5]]
+    _compare(_project(read, compiled=compiled), raw, [left, right], rng)
+    reference = _half_solve(factor, raw.reshape(6, -1), lower=True).reshape(raw.shape)
+    fitted = _project(read, factor, compiled=compiled)
+    assert fitted._record.parents == (factor._record, left._record, right._record)
+    for inputs in ([left, right, metric], [left], [metric]):
+        _compare(fitted, reference, inputs, rng)
+
+
 @pytest.mark.parametrize('aux, v, use', [(13, 6, True), (11, 6, False), (132, 65, False)])
 def test_three_virtual_source_selection(aux, v, use):
     from electrolites.dlpno.open_ccsd_sources import prepare

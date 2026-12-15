@@ -106,7 +106,7 @@ def parent(case, basis='sto-3g', *, screen=False, ccsd_only=False, ri_cache_mib=
 def probe(solver, count, *, execute=False):
     """Trace the CCSD root on CPU or check its resident GPU transpose."""
     from electrolites.dlpno import open_adjoint as oa, reverse as ad
-    from electrolites.dlpno.open_ccsd_batch import BatchPlan, pair_owners, row_shards
+    from electrolites.dlpno.open_ccsd_batch import BatchPlan, partition_rows, row_shards
 
     class Done(Exception):
         pass
@@ -123,8 +123,7 @@ def probe(solver, count, *, execute=False):
         if check is not None:
             result['root_check'] = check
         if count > 1 and not execute:
-            state._cc_owners = pair_owners(state, doubles, count)
-            owners[:] = [0]*len(singles)+[state._cc_owners[k] for k in doubles]
+            state._cc_owners, owners[:] = partition_rows(state, singles, doubles, count)
         return rows(state, g, singles, doubles, **kwargs)
 
     def trace(name, x, residual, *args, **kwargs):

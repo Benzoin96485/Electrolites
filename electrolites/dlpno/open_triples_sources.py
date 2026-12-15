@@ -24,7 +24,7 @@ class _Domain:
     q: int
     active: list
     occ: list
-    pos: dict
+    pos: dict | None
     ov: object
     vv: object
     oo: object
@@ -33,18 +33,40 @@ class _Domain:
 
 
 def _domains(state, triples):
+    # The source contractions use OV only on active rows and OO only
+    # on active columns. Avoid constructing a full occupied square,
+    # retaining it for reverse and then scattering mostly zero bars.
+    compact = (getattr(state, '_fitted', None) is not None and
+               os.environ.get('DLPNO_OPEN_TRIPLES_RECTANGULAR', '1') == '1')
+
     def blocks():
         for t, key in triples:
-            yield t, key, state._t_spaces_ints(t, *key)
+            if compact:
+                yield t, key, (state.tp[t], state._triplet_occupied(t, *key))
+            else:
+                yield t, key, state._t_spaces_ints(t, *key)
 
     # Group only identical half-fitted inputs. In particular, an occupied
     # domain augmented by a missing member of the spin triple can differ.
     for _, chunk in groupby(blocks(), key=lambda x: (x[0], x[2][1])):
         members = list(chunk)
-        t, _, (q, occ, pos, ov, vv, oo) = members[0]
+        t, _, data = members[0]
+        q, occ = data[:2]
         keys = [key for _, key, _ in members]
         active = sorted({i for key in keys for i in key})
         rest = [m for m in occ if m not in active]
+        if compact:
+            pos = None
+            ov = state._B_ov(q, active, q)
+            vv = state._B_vv(q, q, q)
+            oo = state._fitted.oo(state, q, active+rest, columns=active)
+            state.triplet_ri_builds += 1
+            state.triplet_ri_hits += len(keys)-1
+            stats = state.diagnostics['triples_sources']
+            skipped = len(rest)*ov.shape[0]*(ov.shape[2]+len(occ))
+            stats['omitted_ri_elements'] = stats.get('omitted_ri_elements', 0)+skipped
+        else:
+            pos, ov, vv, oo = data[2:]
         pmax = max(state.nv(p) for i in active for m in occ
                    if (p := state._sp((i, m))) >= 0)
         yield _Domain(t, keys, q, active, active+rest, pos, ov, vv, oo, pmax, state.nva(q))
@@ -95,10 +117,14 @@ def _pack(state, batch):
 
     for r, d in enumerate(batch):
         na, no, nq = len(d.active), len(d.occ), d.ov.shape[0]
-        cols = np.asarray([d.pos[h] for h in d.occ])
-        add('ov', (r, slice(nq), slice(na)), d.ov[:, cols[:na]])
+        if d.pos is None:
+            ov, oo = d.ov, d.oo
+        else:
+            cols = np.asarray([d.pos[h] for h in d.occ])
+            ov, oo = d.ov[:, cols[:na]], d.oo[:, cols[:, None], cols[:na]]
+        add('ov', (r, slice(nq), slice(na)), ov)
         add('vv', (r, slice(nq)), d.vv)
-        add('oo', (r, slice(nq), slice(no), slice(na)), d.oo[:, cols[:, None], cols[:na]])
+        add('oo', (r, slice(nq), slice(no), slice(na)), oo)
         add('f', slice(r*a, r*a+na), state._f_ov(d.q, d.active))
         add('e', r, state._evec(d.q))
         labels = {h: r*a+l for l, h in enumerate(d.active)}

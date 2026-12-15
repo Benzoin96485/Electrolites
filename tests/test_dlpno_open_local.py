@@ -11,7 +11,7 @@ from benchmarks.dlpno_open_gradient_check import CUTS, TIGHT
 from benchmarks.dlpno_open_local import driver, probe, reference
 from electrolites.dlpno import open_orbitals
 from electrolites.dlpno import reverse as ad
-from electrolites.dlpno.open_ccsd_batch import BatchPlan, pair_owners, row_shards
+from electrolites.dlpno.open_ccsd_batch import BatchPlan, partition_rows, row_shards
 from electrolites.dlpno.reference_cpu import CPUUDLPNO
 from electrolites.dlpno.setup import PairList
 
@@ -456,6 +456,23 @@ def test_batched_pullback_matches_host_with_independent_seeds():
                                    linear([seed])[0], rtol=1e-12, atol=1e-11)
 
 
+def test_batch_implicit_unit_weights(monkeypatch):
+    linear = _spin_linearization()
+    monkeypatch.setenv('DLPNO_OPEN_CCSD_UNIT_SCATTER', '0')
+    plain = BatchPlan(linear)
+    monkeypatch.setenv('DLPNO_OPEN_CCSD_UNIT_SCATTER', '1')
+    compact = BatchPlan(linear)
+    assert compact.statistics == BatchPlan(linear, estimate=True).statistics
+    count = compact.statistics['unit_scatter_elements']
+    assert 0 < count < compact.statistics['scatter_elements']
+    assert plain.statistics['device_bytes'] - compact.statistics['device_bytes'] == 8*count
+    for level, (src, dst, weights) in compact.scatters.items():
+        assert src.size == dst.size == sum(compact.unit_counts[level])+weights.size
+    seed = np.random.default_rng(941).normal(size=22)
+    np.testing.assert_allclose(compact.apply_numpy(seed), plain.apply_numpy(seed),
+                               rtol=1e-12, atol=1e-11)
+
+
 def test_batch_addresses_above_signed_range():
     from electrolites.dlpno.open_ccsd_batch import _Bar
     plan = BatchPlan(_spin_linearization())
@@ -473,7 +490,8 @@ def test_batch_addresses_above_signed_range():
         plan.alloc((1,))
 
 
-def test_triplet_replay_and_real_ccsd_batch(monkeypatch):
+@pytest.mark.parametrize('devices', [2, 4])
+def test_triplet_replay_and_real_ccsd_batch(monkeypatch, devices):
     from pyscf import gto, scf
     from benchmarks.dlpno_open_gradient_check import GEOMETRY
     from electrolites.dlpno import open_adjoint
@@ -489,6 +507,7 @@ def test_triplet_replay_and_real_ccsd_batch(monkeypatch):
     monkeypatch.setenv('DLPNO_OPEN_TRIPLES_BATCH', '0')
     monkeypatch.setenv('DLPNO_OPEN_OVERLAP', '0')
     monkeypatch.setenv('DLPNO_OPEN_TRIPLES_LINKS', '0')
+    monkeypatch.setenv('DLPNO_OPEN_FUSED_RI', '0')
     cold = d.nuc_grad_method(ri_tile_ao=0)
     reference = cold.kernel()
     original = open_adjoint.implicit
@@ -497,8 +516,10 @@ def test_triplet_replay_and_real_ccsd_batch(monkeypatch):
     checks = []
 
     def partition(self, g, singles, doubles, **kwargs):
-        self._cc_owners = pair_owners(self, doubles, 2)
-        owners[:] = [0]*len(singles)+[self._cc_owners[k] for k in doubles]
+        self._cc_owners, owners[:] = partition_rows(self, singles, doubles, devices)
+        if devices == 4:
+            assert set(self._cc_owners.values()) == {1, 2, 3}
+            assert owners[:len(singles)] == [0]*len(singles)
         return rows(self, g, singles, doubles, **kwargs)
 
     def check(name, x, residual, *args, **kwargs):
@@ -519,6 +540,9 @@ def test_triplet_replay_and_real_ccsd_batch(monkeypatch):
     monkeypatch.setenv('DLPNO_OPEN_TRIPLES_BATCH', '1')
     monkeypatch.setenv('DLPNO_OPEN_OVERLAP', '1')
     monkeypatch.setenv('DLPNO_OPEN_TRIPLES_LINKS', '1')
+    monkeypatch.setenv('DLPNO_OPEN_FUSED_RI', '1')
+    monkeypatch.setenv('DLPNO_OPEN_TRIPLES_RECTANGULAR', '1')
+    monkeypatch.setenv('DLPNO_OPEN_CCSD_SEPARATE_SINGLES', '1')
     monkeypatch.setattr(open_adjoint, 'implicit', check)
     monkeypatch.setattr(open_adjoint.OpenAdjoint, '_cc_rows', partition)
     warm = d.nuc_grad_method(ri_tile_ao=3)
@@ -531,6 +555,7 @@ def test_triplet_replay_and_real_ccsd_batch(monkeypatch):
     assert warm.diagnostics['fitted_blocks']['hits'] > 0
     sources = warm.diagnostics['triples_sources']
     assert sources['shared_t0']
+    assert 'omitted_ri_elements' in sources
     assert sources['reverse_spin_triples'] > 0
     assert warm.diagnostics['ccsd']['initial_guess']['singles'] == len(d.so)
     for before, after in zip(initial, d.T1):

@@ -164,6 +164,10 @@ class OpenAdjoint(RefUDLPNO2):
             self.dip_e = self._dipole_energy(r)
         if self.ri is not None:
             self.ri.attach_ri(self)
+            if os.environ.get('DLPNO_OPEN_FUSED_RI', '1') == '1':
+                from .open_ri import OpenRISelection
+                for name in ('qia', 'qij', 'qab'):
+                    setattr(self, name, OpenRISelection(self.ri, name))
             return
         b, self.J2c = inputs.leaves['b'], inputs.leaves['m']
         tmp = ad.einsum('mnQ,mi->Qin', b, l)
@@ -254,9 +258,8 @@ class OpenAdjoint(RefUDLPNO2):
                     from .open_ccsd_gpu import BatchedTranspose, ShardedTranspose, ccsd_devices
                     devices = ccsd_devices()
                     if devices:
-                        from .open_ccsd_batch import pair_owners
-                        self._cc_owners = pair_owners(self, doubles, len(devices))
-                        owners = [0]*len(singles)+[self._cc_owners[k] for k in doubles]
+                        from .open_ccsd_batch import partition_rows
+                        self._cc_owners, owners = partition_rows(self, singles, doubles, len(devices))
                         transpose = lambda linear: ShardedTranspose(linear, devices, owners)
                     else:
                         transpose = BatchedTranspose
@@ -410,7 +413,8 @@ class OpenAdjoint(RefUDLPNO2):
             initial = install_open(state, self.ri.base, polar=polar)
         if self._group_spin_blocks and os.environ.get('DLPNO_OPEN_FITTED', '1') == '1':
             from .open_fitted import FittedBlocks
-            self._fitted = FittedBlocks(self.diagnostics, reuse_spatial=(
+            cache = int(os.environ.get('DLPNO_OPEN_FITTED_CACHE_MIB', '512'))
+            self._fitted = FittedBlocks(self.diagnostics, limit=cache << 20, reuse_spatial=(
                 os.environ.get('DLPNO_OPEN_COMPACT_RING', '1') == '1'))
         self.cc_integrals()
         if (self.ri is not None and self._group_spin_blocks
