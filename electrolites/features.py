@@ -317,7 +317,8 @@ register('population', 'population',
 register('stockholder', 'stockholder',
          doc='[roadmap J01] Hirshfeld and MBIS populations, spin and '
              'atom-centered multipoles. CPU or GPU density and partition, '
-             'host Becke grids and neutral spherical HF reference atoms.')
+             'host Becke grids, ORCA 7 calibrated Hirshfeld weights for H '
+             'through Kr and optional spherical HF reference atoms.')
 
 register('local_spin', 'local_spin',
          doc='[roadmap J01] Clark–Davidson fragment spin correlations on '

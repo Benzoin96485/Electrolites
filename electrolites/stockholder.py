@@ -1,13 +1,14 @@
 """Real-space Hirshfeld and MBIS populations and atom-centered moments.
 
 The molecular AO density is evaluated once, on its native NumPy or CuPy
-backend. PySCF provides the Becke grid and the neutral spherical atomic HF
-references for Hirshfeld. MBIS fits normalized Slater shells to the total
+backend. Hirshfeld uses ORCA 7 calibrated radial profiles for H through Kr
+or explicit spherical HF atoms. MBIS fits normalized Slater shells to the total
 density, with identical stockholder weights for the two spin channels.
 See docs/M3_POPULATION.md for conventions and checks.
 """
 from itertools import combinations_with_replacement, permutations
 from numbers import Integral
+import warnings
 
 import numpy as np
 from pyscf.data.elements import CONFIGURATION
@@ -15,6 +16,22 @@ from pyscf.data.elements import CONFIGURATION
 from ._population import host, spin_dm
 
 __all__ = ['analyze', 'hirshfeld', 'mbis']
+
+
+def _check_basis(mol):
+    z = mol.atom_charges()
+    if (mol.has_ecp() or mol.cart or getattr(mol, '_pseudo', None)
+            or np.any(z <= 0) or np.any(z >= len(CONFIGURATION))):
+        raise NotImplementedError('requires all-electron spherical bases without ghost atoms')
+    return z
+
+
+def _ao_evaluator(xp):
+    if xp is np:
+        from pyscf.dft.numint import eval_ao
+    else:
+        from gpu4pyscf.dft.numint import eval_ao
+    return eval_ao
 
 
 def _grid(mol, grids, level, xp):
@@ -33,7 +50,7 @@ def _grid(mol, grids, level, xp):
     return coords, weights
 
 
-def _proatoms(mol, xp):
+def _hf_atoms(mol, xp):
     from pyscf import gto
     from pyscf.scf.atom_hf import AtomHF1e, AtomSphAverageRHF
     refs = {}
@@ -57,6 +74,36 @@ def _proatoms(mol, xp):
             refs[key] = xp.asarray((c * occ) @ c.T)
         atoms.append((slice(start, stop), refs[key]))
     return atoms
+
+
+def _hirshfeld_weights(mol, centers, proatoms, xp):
+    """Select one common pro-atom convention for the entire molecule."""
+    from ._hirshfeld import radial_weights
+    charges = mol.atom_charges()
+    available = bool(np.all((charges >= 1) & (charges <= 36)))
+    if proatoms == 'auto':
+        proatoms = 'orca7' if available else 'spherical_hf'
+        if not available:
+            warnings.warn('ORCA 7 profiles cover H through Kr. Using spherical HF '
+                          'pro-atoms for the entire molecule.', RuntimeWarning, stacklevel=3)
+    if proatoms == 'orca7':
+        if not available:
+            raise NotImplementedError('ORCA 7 Hirshfeld profiles cover H through Kr')
+        evaluate = radial_weights(charges, xp)
+
+        def radial(ao, coords):
+            return evaluate(_radii(centers, coords, xp))
+
+        return proatoms, radial
+    if proatoms != 'spherical_hf':
+        raise ValueError("proatoms must be 'auto', 'orca7' or 'spherical_hf'")
+    atoms = _hf_atoms(mol, xp)
+
+    def spherical(ao, coords):
+        ref = xp.stack([xp.einsum('gi,gi->g', ao[:, sl] @ p, ao[:, sl]) for sl, p in atoms])
+        return _partition(ref, xp)
+
+    return proatoms, spherical
 
 
 def _initial_shells(charges):
@@ -176,7 +223,7 @@ class _Accumulator:
 
 
 def analyze(mf, dm=None, *, methods=('hirshfeld', 'mbis'), grids=None, level=3,
-            block_size=65536, tol=1e-8, max_cycle=2000, moments=True):
+            block_size=65536, tol=1e-8, max_cycle=2000, moments=True, proatoms='auto'):
     """Partition a real molecular density on a common quadrature.
 
     Returns a dict keyed by method. Each entry gives atomic populations,
@@ -188,6 +235,10 @@ def analyze(mf, dm=None, *, methods=('hirshfeld', 'mbis'), grids=None, level=3,
     valence-shell data. Both shell populations and widths must converge.
 
     Supply a built grid in bohr or use a fresh PySCF grid at the given level.
+    proatoms='auto' uses ORCA 7 calibrated weights for H through Kr and
+    warns before falling back to spherical HF for other molecules.
+    Use 'orca7' to require the profiles or 'spherical_hf' to reproduce
+    the original neutral atomic HF convention. MBIS is independent of this.
     The AO density selects NumPy or CuPy. Calculations use all-electron
     spherical bases and real restricted or spin-resolved densities.
     """
@@ -200,28 +251,22 @@ def analyze(mf, dm=None, *, methods=('hirshfeld', 'mbis'), grids=None, level=3,
     if not np.isfinite(tol) or tol <= 0:
         raise ValueError('tol must be positive and finite')
     mol = mf.mol
-    z = mol.atom_charges()
-    if (mol.has_ecp() or mol.cart or getattr(mol, '_pseudo', None)
-            or np.any(z <= 0) or np.any(z >= len(CONFIGURATION))):
-        raise NotImplementedError('requires all-electron spherical bases without ghost atoms')
+    z = _check_basis(mol)
     xp, d = spin_dm(mf, dm)
     centers = xp.asarray(mol.atom_coords())
     coords, weights = _grid(mol, grids, level, xp)
-    if xp is np:
-        from pyscf.dft.numint import eval_ao
-    else:
-        from gpu4pyscf.dft.numint import eval_ao
+    eval_ao = _ao_evaluator(xp)
     ao_traces = host(xp.einsum('sij,ij->s', d, xp.asarray(mol.intor_symmetric('int1e_ovlp'))))
     accum = {key: _Accumulator(xp, mol.natm, moments) for key in methods}
-    atoms = _proatoms(mol, xp) if 'hirshfeld' in accum else None
+    if 'hirshfeld' in accum:
+        model, partition = _hirshfeld_weights(mol, centers, proatoms, xp)
     rho, spin = xp.empty(len(coords)), xp.empty(len(coords))
     for b in _blocks(len(coords), block_size):
         ao = eval_ao(mol, coords[b])
         a, beta = [xp.einsum('gi,gi->g', ao @ matrix, ao) for matrix in d]
         rho[b], spin[b] = (a + beta) * weights[b], (a - beta) * weights[b]
-        if atoms is not None:
-            ref = xp.stack([xp.einsum('gi,gi->g', ao[:, sl] @ p, ao[:, sl]) for sl, p in atoms])
-            accum['hirshfeld'].add(_partition(ref, xp), rho[b], spin[b], centers, coords[b])
+        if 'hirshfeld' in accum:
+            accum['hirshfeld'].add(partition(ao, coords[b]), rho[b], spin[b], centers, coords[b])
     totals = host(xp.stack([rho.sum(), spin.sum()]))
     diagnostics = dict(electrons=totals[0], total_spin=totals[1], ngrid=len(coords),
                        electron_error=totals[0]-ao_traces.sum(),
@@ -237,6 +282,8 @@ def analyze(mf, dm=None, *, methods=('hirshfeld', 'mbis'), grids=None, level=3,
             pro = atom_map @ _slaters(r, n, width, xp)
             accum['mbis'].add(pro, rho[b], spin[b], centers, coords[b])
     result = {key: dict(value.result(z, totals), **diagnostics) for key, value in accum.items()}
+    if 'hirshfeld' in result:
+        result['hirshfeld']['proatoms'] = model
     if 'mbis' in result:
         last = np.cumsum(np.bincount(owner)) - 1
         n, width = host(n), host(width)
@@ -247,7 +294,7 @@ def analyze(mf, dm=None, *, methods=('hirshfeld', 'mbis'), grids=None, level=3,
 
 
 def hirshfeld(mf, dm=None, **kwargs):
-    """Stockholder partition with neutral spherical HF atomic densities."""
+    """Stockholder partition with calibrated or spherical HF references."""
     return analyze(mf, dm, methods=('hirshfeld',), **kwargs)['hirshfeld']
 
 

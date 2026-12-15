@@ -28,6 +28,10 @@ def system(name):
 
 def reference(name, gpu=False):
     mol, groups = system(name)
+    return converge(mol, gpu), groups
+
+
+def converge(mol, gpu=False):
     mf = (scf.UHF if mol.spin else scf.RHF)(mol)
     if gpu:
         mf = mf.to_gpu()
@@ -39,8 +43,8 @@ def reference(name, gpu=False):
         mf.level_shift = 0
         mf.kernel(dm0=mf.make_rdm1())
     if not mf.converged:
-        raise RuntimeError(f'SCF failed for {name}')
-    return mf, groups
+        raise RuntimeError(f'SCF failed for {mol.atom}')
+    return mf
 
 
 def errors(values, ref):
@@ -78,6 +82,7 @@ def run(name, gpu=False, level=3, repeats=1):
             stats['stockholder_s'] = perf_counter()-start
             for k in ('mbis', 'hirshfeld'):
                 stats[k] = errors(result[k], ref[k])
+            stats['proatoms'] = result['hirshfeld']['proatoms']
             m = result['mbis']
             stats.update({k: m[k] for k in ('ngrid', 'iterations', 'electron_error', 'spin_error')})
             assert m['backend'] == ('gpu' if gpu else 'cpu')

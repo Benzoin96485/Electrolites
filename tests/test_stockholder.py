@@ -33,7 +33,8 @@ def test_hirshfeld_direct_spherical_atoms_and_spin():
     grid = dft.gen_grid.Grids(mol)
     grid.level = 1
     grid.build()
-    x = stockholder.hirshfeld(mf, grids=grid, block_size=1079)
+    x = stockholder.hirshfeld(mf, grids=grid, block_size=1079, proatoms='spherical_hf')
+    assert x['proatoms'] == 'spherical_hf'
     # Independently contract the unsplit grid with occupied atomic and
     # molecular orbitals. O and H have the same ground and SAD occupations.
     refs = get_atm_nrhf(mol)
@@ -57,6 +58,9 @@ def test_molecular_sums_and_grid_dipoles(name, water):
     mf = water if name == 'water' else reference(name)[0]
     mol = mf.mol
     data = stockholder.analyze(mf)
+    assert data['hirshfeld']['proatoms'] == 'orca7'
+    err = errors(data['hirshfeld'], CASES[name]['hirshfeld'])
+    assert max(err.values()) < 3e-5, err
     diff = errors(data['mbis'], CASES[name]['mbis'])
     assert max(diff['charges'], diff['spin']) < 1e-4, diff
     dipole = mf.dip_moment(unit='AU', verbose=0)
@@ -152,3 +156,52 @@ def test_decline_ecp_and_cartesian():
     mol = gto.M(atom='He 0 0 0', basis='cc-pvdz', cart=True, verbose=0)
     with pytest.raises(NotImplementedError, match='spherical'):
         stockholder.hirshfeld(scf.RHF(mol))
+
+
+def test_orca_profiles_all_elements_and_asymptotes():
+    from electrolites._hirshfeld import radial_weights
+    # Compare each profile to an H center fixed at the reference radius.
+    z = np.arange(1, 37)
+    r = np.geomspace(1e-6, 30., 4096)
+    weights = radial_weights(np.r_[1, z], np)
+    p = weights(np.vstack((np.full_like(r, 1.5), np.tile(r, (len(z), 1)))))
+    ratio = p[1:]/p[:1]
+    np.testing.assert_allclose(p.sum(axis=0), 1., atol=2e-15, rtol=0)
+    assert np.all(np.isfinite(ratio)) and np.all(ratio > 0)
+    assert np.all(np.diff(ratio, axis=1) <= 1e-10)
+    # Even where every unnormalized density underflows, equal distances
+    # from identical atoms give equal fractions.
+    far = radial_weights(np.array([1, 1]), np)(np.full((2, 3), 1000.))
+    np.testing.assert_array_equal(far, .5)
+
+
+def test_proatom_choice(water, monkeypatch):
+    kwargs = dict(level=1, moments=False)
+    a = stockholder.hirshfeld(water, proatoms='orca7', **kwargs)
+    b = stockholder.hirshfeld(water, proatoms='spherical_hf', **kwargs)
+    assert abs(a['charges'][0]-b['charges'][0]) > .02
+    with pytest.raises(ValueError, match='proatoms'):
+        stockholder.hirshfeld(water, proatoms='unknown', **kwargs)
+    # Do not mix conventions on molecules containing unsupported elements.
+    mol = SimpleNamespace(atom_charges=lambda: np.array([1, 37]))
+    with pytest.raises(NotImplementedError, match='through Kr'):
+        stockholder._hirshfeld_weights(mol, None, 'orca7', np)
+    monkeypatch.setattr(stockholder, '_hf_atoms', lambda mol, xp: [])
+    with pytest.warns(RuntimeWarning, match='entire molecule'):
+        model, _ = stockholder._hirshfeld_weights(mol, None, 'auto', np)
+    assert model == 'spherical_hf'
+
+
+@pytest.mark.parametrize('name', ['cucl2', 'fecl4', 'cuf', 'glycine', 'h2co', 'kbr', 'lif',
+                                  'nh2', 'ph3', 'so2', 'water', 'zncl2'])
+def test_independent_orca7_profiles(name):
+    from benchmarks.atomic_properties import compare, molecule
+    from benchmarks.population_analysis import converge
+    row = compare(converge(molecule(name)), name, level=5)
+    assert abs(row['energy_error']) < 1e-8, row
+    assert abs(row['electron_error']) < 2e-6, row
+    assert row['spin_error'] < 5e-6, row
+    # Preserve the absolute (unnormalized) residuals on the three salts
+    # where ORCA's own molecular quadrature loses 4.8e-5 to 2.12e-4 e.
+    limit = {'cuf': 5e-5, 'lif': 1.6e-4, 'kbr': 2.2e-4}.get(name, 4e-6)
+    assert row['charge_error'] < limit, row

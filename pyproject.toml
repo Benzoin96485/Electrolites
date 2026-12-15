@@ -47,6 +47,7 @@ include = ["electrolites*"]
 
 [tool.setuptools.package-data]
 electrolites = [
+  "data/hirshfeld_orca7.json",
   "kernels/*.cu",
   "kernels/*.json",
   "kernels/data/*.npz",
