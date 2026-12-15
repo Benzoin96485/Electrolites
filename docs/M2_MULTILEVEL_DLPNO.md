@@ -179,3 +179,22 @@ python benchmarks/dlpno_multilevel.py cucl2_minus --method t0
 The benchmark also prints the SCF, localization and per-stage timings.
 Use the system names in [the driver](../benchmarks/dlpno_multilevel.py)
 to repeat the other cases.
+
+### Open-shell host reference cost
+
+For two terms of the spin-orbital CC ring intermediate, the host code
+now contracts the singles vector first. This reduces the work from
+O(Q v³) to O(Q v²) for Q auxiliary functions and v virtuals.
+[`test_dlpno_ring_singles.py`](../tests/test_dlpno_ring_singles.py)
+checks the original direct expressions on strided nonsymmetric tensors.
+
+A one-thread microbenchmark with Q = 196, v = 60 and 15 occupied
+columns took 70.6 ms for the direct sums and 0.63 ms for the factored
+form (five-call medians). The largest absolute difference was 2.85e-13.
+The full water–OH check took 390 s before and 239 s after on two
+different Perlmutter nodes with one A100 and two CPU threads each.
+Both jobs included SCF, mixed GPU CCSD with iterative triples, the
+matched host reference, and a second GPU solve excluding all triplets.
+The largest change among the host energy components was 8.53e-14 Eh.
+These are single observations of a validation workflow. Only the
+host reference code changed in this comparison.

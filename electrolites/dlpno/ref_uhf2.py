@@ -24,6 +24,13 @@ from pyscf import lib
 from electrolites.dlpno.ref_uhf import RefUDLPNO
 
 
+def _ring_singles(BKv, Bvv, tJ):
+    """Contract t_J before the auxiliary index, avoiding an O(Q v^3) sum."""
+    direct = np.einsum('Qbd,d->Qb', Bvv, tJ).T @ BKv
+    exchange = np.einsum('Q,Qbc->bc', BKv @ tJ, Bvv)
+    return direct - exchange
+
+
 class RefUDLPNO2(RefUDLPNO):
 
     def _Kx(self, K, L):
@@ -81,8 +88,7 @@ class RefUDLPNO2(RefUDLPNO):
         Z = -tau @ KClJ
         # + t_J^d (KC|Bd)  - t_J^d (Kd|BC)
         Bvv = B[:, o:, o:]
-        Z += np.einsum('Qc,Qbd,d->bc', BKv, Bvv, tJ)
-        Z -= np.einsum('Qd,d,Qbc->bc', BKv, tJ, Bvv)
+        Z += _ring_singles(BKv, Bvv, tJ)
         # + tau_Bl (KJ|lC)
         KJlC = np.einsum('Q,Qlc->lc', B[:, pk, pj], B[:, :o, o:])
         Z += tau @ KJlC
