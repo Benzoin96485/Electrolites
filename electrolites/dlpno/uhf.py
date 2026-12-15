@@ -634,8 +634,8 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
             ok = ((Kall[None, :] != CI[:, None]) & (Kall[None, :] != CJ[:, None]) & (pr >= 0)
                   & (np.abs(F) > opt['F_CUT']))
             r, K = np.nonzero(ok)
-            if hasattr(self, 'doubles_mask'):
-                use = self.doubles_mask[CP[r]] == self.doubles_mask[pr[r, K]]
+            if getattr(self, 'lmp2_mask', None) is not None:
+                use = self.lmp2_mask[CP[r]] == self.lmp2_mask[pr[r, K]]
                 r, K = r[use], K[use]
             tt = SIDX[CI[r], K] if side == 0 else SIDX[K, CJ[r]]
             parts_.append((r, pr[r, K], tt, -F[r, K]))
@@ -1138,6 +1138,8 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
             ga, gl = cp.asarray(aux), cp.asarray(np.asarray(lm, np.int64))
             Boo = _half(L, self.dfi.qij[ga[:, None, None], gl[None, :, None], gl[None, None, :]])
             Qvv = [_half(L, v) for v in self._q_vv_blocks(c, c, c)]
+        if getattr(self, 'pair_domains', None) is not None and not self.pair_domains.external[c]:
+            Qvv = [cp.zeros_like(q) for q in Qvv]
         ent = dict(lm=lm, lpos=lpos, Kx={}, K1={}, K3={}, J1={})
         for (z1, z2) in {(x, y), (y, x)}:
             for s in (0, 1):
@@ -1442,12 +1444,19 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
             pairs = np.zeros(len(self.pl))
             np.add.at(pairs, g.dii, g.fragment_singles.get())
             np.add.at(pairs, g.sp_of[g.e_ci.get()], g.fragment_doubles.get())
+            if g.pair_domains is not None:
+                pairs += g.pair_domains.weak
+                self.de_weak = float(g.pair_domains.weak.sum())
             self.fragment_plan.record_cc(self, pairs)
             if getattr(self.fragment_plan, 'led_requested', False):
-                # Retain only canonical strong spin blocks for the final
-                # PNO localization. The full CC stores are released below.
-                self.fragment_plan.led_integrals = {
-                    k: g.G.get(g.sidx[k]).get() for k in g.strong}
+                # Retain the ordered Coulomb blocks for LED. Antisymmetrizing
+                # both factors would lose the local/crossed distinction.
+                self.fragment_plan.led_integrals = {}
+                for i, j in g.strong:
+                    x, a = self.so[i]
+                    y, b = self.so[j]
+                    p = self.pl.ij[x, y]
+                    self.fragment_plan.led_integrals[i, j] = g.fix[p]['Kx'][x, y, a, b].get()
         # amplitudes back for the triples (blocks and dense host copies)
         Th = g.T.to_list()
         self.T2b = {k: Th[n] for n, k in enumerate(g.sop)}

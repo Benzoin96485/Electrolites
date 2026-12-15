@@ -601,10 +601,14 @@ class RefDLPNO:
                     lam = lib.einsum('qae,me->qam', Qab, Tn)
                     Fai_bar[i] = 2 * g @ Qia - lib.einsum('qam,qm->a', lam, Qik)
                 else:
-                    # No diagonal vv block. The direct response uses only
-                    # neighbors joined to i by a retained doubles pair.
-                    keep = self.pair_domains.edges[pl.ij[i, self.lmos[p]]]
-                    Fai_bar[i] = 2 * lib.einsum('qme,me->q', Qma, Tn * keep[:, None]) @ Qia
+                    # Project each singles vector through the retained ik
+                    # PNOs on both sides of the direct Coulomb interaction.
+                    Fai_bar[i] = np.zeros_like(self.T1[i])
+                    for k in self.lmos[p]:
+                        ik = pl.ij[i, k]
+                        if self.pair_domains.edges[ik]:
+                            tk = self.S(ik, pl.ij[k, k]) @ self.T1[k]
+                            Fai_bar[i] += 2 * (self.S(p, ik) @ (self.K[ik] @ tk))
         self.Fkj = Fij_bar.copy()
         self.Fkc = [None] * npair
         self.Fab = [None] * npair

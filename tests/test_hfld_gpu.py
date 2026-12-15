@@ -175,8 +175,8 @@ def test_grouping_changes_remaining_pairs_and_hf_subtraction():
 
 def test_uhf_qro_and_rohf():
     mf = make_case('oh')
-    with pytest.raises(NotImplementedError, match='requires RHF'):
-        HFLD(mf, strong_model='pair_domain', **KW)
+    with pytest.raises(NotImplementedError, match='iterative LMP2'):
+        HFLD(mf, strong_model='pair_domain', LMP2_MODE='semicanonical', **KW).kernel()
     d = HFLD(mf, led=True, **KW)
     d.kernel()
     check_exclusion(d)
@@ -372,3 +372,65 @@ def test_full_open_shell_against_projected_dfuccsd(factory):
     ref, disp = full_uhf(d.solver)
     close(d.solver.e['lccsd'], ref)
     close(d.e_corr, disp)
+
+
+@pytest.mark.parametrize('name, localizer', [('water', 'boys'), ('water_limit', 'boys_scdm')])
+def test_water_interfragment_mechanisms(name, localizer):
+    from benchmarks.hfld_pair_domains import inputs
+
+    mf, groups, _, options = inputs(name)
+    d = HFLD(mf, groups, strong_model='pair_domain', led_localizer=localizer, **options)
+    d.kernel()
+    x = d.excitations
+    assert len(x.interfragment) == 16
+    close(x.local_dipole + x.cross, x.dispersion, 1e-11)
+    close(d.e_corr, CASES[name]['dispersion'])
+    close(d.solver.e['lccsd'], CASES[name]['cc']['strong'])
+    if name == 'water':
+        assert sum(map(len, d.solver.T1)) == 162
+
+
+@pytest.mark.parametrize('rohf', [True, False])
+def test_open_shell_interfragment_mechanisms(rohf):
+    mf = make_case('oh', rohf=rohf)
+    d = HFLD(mf, led_localizer='boys_scdm', **KW)
+    d.kernel()
+    x = d.excitations
+    assert x.interfragment and abs(x.singles.sum()) > 0
+    close(x.dispersion, x.local_dipole + x.cross, 1e-11)
+    close(x.pairs.sum(), sum(p.energy for p in x.interfragment.values()) + x.singles.sum())
+    close(d.e_corr, x.dispersion.sum() + d.weak.sum())
+
+
+@pytest.mark.parametrize('name', ['heh', 'hehshort', 'heh2', 'water_limit_pm', 'water_pm'])
+def test_pair_domain_orca_components(name):
+    from benchmarks.hfld_led import run
+
+    row = run(name, gpu=True)
+    assert row['components_passed'], row['errors']
+
+
+@pytest.mark.parametrize('rohf, cut, count', [
+    (True, 0., 3), (False, 0., 3), (True, 2e-4, 1), (False, 2e-4, 1), (False, 1., 0),
+])
+def test_open_shell_pair_graph_against_host(rohf, cut, count):
+    from benchmarks.hfld_led import calculate, inputs
+
+    mf, _, opts = inputs('heh2', rohf=rohf)
+    opts['T_CUT_PAIRS'] = cut
+    groups = [[0], [1], [2]]
+    host, ref, energy = calculate(mf, groups, opts, gpu=False, localizer='boys')
+    s, x, ld = calculate(mf, groups, opts, gpu=True, localizer='boys')
+    close(ld, energy)
+    close(x.pairs, ref.pairs)
+    close(x.local_dipole, ref.local_dipole)
+    close(x.cross, ref.cross)
+    close(s.fragment_plan.weak_dispersion, host.fragment_plan.weak_dispersion)
+    assert s.fragment_plan.weak_only == (count == 0)
+    if count:
+        assert s.pair_domains.edges.sum() == 2*count
+        assert s.pair_domains.external.sum() == (6 if count == 3 else 0)
+        close(s.e['weak'], s.pair_domains.weak.sum(), 1e-12)
+        close(s.e['lccsd'], host.e['lccsd'])
+    else:
+        close(ld, s.e['lmp2'], 1e-12)

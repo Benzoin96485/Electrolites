@@ -1,0 +1,226 @@
+"""Collinear multicenter exchange for H = E0 - 2 sum_ij J_ij S_i . S_j.
+
+Each signed product state has <S_i . S_j> = sign_i sign_j S_i S_j.
+SCF determinants provide approximate product-state energies. This mapping
+does not apply the two-center Yamaguchi spin projection to a network.
+"""
+from copy import copy
+from dataclasses import dataclass
+from itertools import combinations
+from numbers import Integral
+
+import numpy as np
+from pyscf.data.nist import HARTREE2WAVENUMBER
+
+
+@dataclass
+class ExchangeFit:
+    """Couplings in cm^-1. All state energies and residuals are in hartree."""
+    spins: np.ndarray
+    signs: np.ndarray
+    pairs: tuple
+    energies: np.ndarray
+    offset: float
+    couplings: np.ndarray
+    residuals: np.ndarray
+    singular_values: np.ndarray
+
+    @property
+    def J(self):
+        """Symmetric matrix with zeros on omitted bonds and the diagonal."""
+        matrix = np.zeros((len(self.spins),)*2)
+        for (i, j), value in zip(self.pairs, self.couplings):
+            matrix[i, j] = matrix[j, i] = value
+        return matrix
+
+    @property
+    def pair_energies(self):
+        """Signed contributions in the same state and bond order as the fit."""
+        return _products(self.spins, self.signs, self.pairs) * (self.couplings / HARTREE2WAVENUMBER)
+
+    @property
+    def fitted(self):
+        return self.offset + self.pair_energies.sum(axis=1)
+
+    @property
+    def dof(self):
+        return len(self.signs) - len(self.pairs) - 1
+
+
+def _model(spins, pairs):
+    s = np.asarray(spins, dtype=float)
+    if (s.ndim != 1 or len(s) < 2 or not np.isfinite(s).all()
+            or np.any(s <= 0) or np.any(2*s != np.rint(2*s))):
+        raise ValueError('give positive integer or half-integer spins for at least two centers')
+    if pairs is None:
+        pairs = combinations(range(len(s)), 2)
+    bonds = []
+    for i, j in pairs:
+        if (any(isinstance(k, bool) or not isinstance(k, Integral) or not 0 <= k < len(s)
+                for k in (i, j)) or i == j):
+            raise ValueError('each pair needs two different center indices')
+        bonds.append(tuple(sorted((int(i), int(j)))))
+    if not bonds or len(set(bonds)) != len(bonds):
+        raise ValueError('give a nonempty list of unique pairs')
+    return s, tuple(bonds)
+
+
+def _products(spins, signs, pairs):
+    i, j = np.array(pairs).T
+    m = spins * signs
+    return -2 * m[:, i] * m[:, j]
+
+
+def _design(spins, signs, pairs, weights):
+    signs = np.asarray(signs)
+    if (signs.ndim != 2 or signs.shape[1] != len(spins)
+            or not np.isin(signs, [-1, 1]).all() or not len(signs)):
+        raise ValueError('signs must have one row per state and one +1 or -1 per center')
+    signs = signs.astype(int)
+    x = np.column_stack((np.ones(len(signs)), _products(spins, signs, pairs)))
+    w = np.ones(len(x)) if weights is None else np.asarray(weights, dtype=float)
+    if w.shape != (len(x),) or not np.isfinite(w).all() or np.any(w <= 0.):
+        raise ValueError('weights must be finite and positive, one per state')
+    return signs, x, np.sqrt(w / w.max())
+
+
+def fit_exchange(spins, signs, energies, *, pairs=None, weights=None):
+    """Fit a common constant and independent couplings by weighted least squares.
+
+    Spins are nominal local S values, signs are collinear orientations and
+    energies are comparable total energies in Eh. Pairs use zero-based center
+    indices. Omitted bonds are constrained to zero. Weights multiply squared
+    errors. Global spin reversal supplies no new independent equation.
+    """
+    spins, pairs = _model(spins, pairs)
+    signs, x, w = _design(spins, signs, pairs, weights)
+    energies = np.asarray(energies, dtype=float)
+    if energies.shape != (len(x),) or not np.isfinite(energies).all():
+        raise ValueError('give one finite energy per state')
+    # Subtract a common energy before the solve to retain small splittings.
+    delta = energies - energies[0]
+    beta, _, rank, sv = np.linalg.lstsq(w[:, None]*x, w*delta, rcond=None)
+    if rank != x.shape[1]:
+        raise ValueError(f'rank-deficient spin configurations ({rank} of {x.shape[1]})')
+    return ExchangeFit(spins.copy(), signs, pairs, energies.copy(), float(energies[0]+beta[0]),
+                       HARTREE2WAVENUMBER*beta[1:], delta-x@beta, sv)
+
+
+@dataclass
+class ExchangeCalculation:
+    """Diagnostics for each determinant in fit.signs order."""
+    fit: ExchangeFit
+    centers: tuple
+    spin_square: np.ndarray
+    spin_populations: np.ndarray
+
+
+def _orientations(spins, bonds):
+    # Single flips and the double flip for ij isolate its coefficient by
+    # inclusion-exclusion. Remove duplicate configurations under reversal.
+    rows = {}
+    for flips in [(), *((k,) for k in range(len(spins))), *bonds]:
+        row = np.ones(len(spins), dtype=int)
+        row[list(flips)] = -1
+        m = row @ spins
+        if m < 0 or (m == 0 and row[0] < 0):
+            row = -row
+        rows[tuple(row)] = None
+    return np.array(list(rows))
+
+
+def _flip_blocks(mol, density, atoms):
+    """Exchange both spin blocks on the union of the selected rows and columns."""
+    idx = np.concatenate([np.arange(a, b) for _, _, a, b in mol.aoslice_by_atom()[list(atoms)]])
+    flipped = density.copy()
+    flipped[:, idx, :] = density[::-1, idx, :]
+    flipped[:, :, idx] = density[::-1, :, idx]
+    return flipped
+
+
+def _fresh_state(mf, spin):
+    # A shallow solver copy would reset the parent's grids and DF objects.
+    mol = mf.mol.copy()
+    mol.spin = spin
+    mol.build(False, False)
+    state = mf.copy()
+    for name in ('grids', 'nlcgrids', 'cphf_grids', '_numint', 'with_df'):
+        obj = getattr(mf, name, None)
+        if obj is not None:
+            setattr(state, name, copy(obj))
+    state.reset(mol)
+    state.nelec = None
+    state.mo_occ = state.mo_coeff = state.mo_energy = state.chkfile = None
+    state.converged = False
+    return state
+
+
+def multicenter_exchange(mf_hs, centers, spins, *, pairs=None, signs=None,
+                         conv_tol=1e-10, max_cycle=200, min_spin=0.):
+    """Run collinear UHF/UKS spin flips on a converged high-spin reference.
+
+    Each center is a disjoint list of zero-based atom indices. Unassigned
+    atoms are spectators. By default compute the HS, single and pair flips,
+    dropping global reversals. Negative total projections are solved in
+    the spin-reversed orientation. Reject nonconvergence and determinants
+    that lost a requested local spin sign. min_spin is a lower bound on
+    the magnitude of each summed Mulliken spin population (alpha - beta).
+    """
+    from pyscf.scf.uhf import UHF
+    if not isinstance(mf_hs, UHF):
+        try:
+            from gpu4pyscf.scf.uhf import UHF as GPUUHF
+        except ImportError:
+            raise TypeError('multicenter exchange requires UHF or UKS') from None
+        if not isinstance(mf_hs, GPUUHF):
+            raise TypeError('multicenter exchange requires UHF or UKS')
+    mol = mf_hs.mol
+    spins, bonds = _model(spins, pairs)
+    if not mf_hs.converged or mol.spin != 2*spins.sum() or tuple(mf_hs.nelec) != tuple(mol.nelec):
+        raise ValueError('a converged high-spin determinant with 2 sum(S) = mol.spin is required')
+    if not np.isfinite(min_spin) or min_spin < 0:
+        raise ValueError('min_spin must be finite and nonnegative')
+    centers = tuple(tuple(c) for c in centers)
+    atoms = [a for c in centers for a in c]
+    if (len(centers) != len(spins) or not all(centers)
+            or any(isinstance(a, bool) or not isinstance(a, Integral) or not 0 <= a < mol.natm
+                   for a in atoms) or len(set(atoms)) != len(atoms)):
+        raise ValueError('supply one nonempty, disjoint group of atom indices per center')
+    if signs is None:
+        signs = _orientations(spins, bonds)
+    signs, x, _ = _design(spins, signs, bonds, None)
+    if np.linalg.matrix_rank(x) != x.shape[1]:
+        raise ValueError('rank-deficient spin configurations')
+    signs[signs @ spins < 0] *= -1
+    high = mf_hs.make_rdm1()
+    if hasattr(high, 'get'):
+        import cupy as xp
+    else:
+        xp = np
+    # Drop the HS orbital tags, which would describe the wrong density.
+    high = xp.asarray(high)
+    overlap = mf_hs.get_ovlp()
+    energies, s2, pops = [], [], []
+    for row in signs:
+        flip = [a for bit, center in zip(row, centers) if bit < 0 for a in center]
+        if flip:
+            state = _fresh_state(mf_hs, int(2*(row @ spins)))
+            state.conv_tol, state.max_cycle = conv_tol, max_cycle
+            state.kernel(dm0=_flip_blocks(mol, high, flip))
+            if not state.converged:
+                raise RuntimeError(f'SCF failed for spin configuration {row.tolist()}')
+        else:
+            state = mf_hs
+        da, db = state.make_rdm1()
+        ao = ((da-db)*overlap.T).real.sum(axis=1)
+        if hasattr(ao, 'get'):
+            ao = ao.get()
+        atom = np.array([ao[a:b].sum() for _, _, a, b in mol.aoslice_by_atom()])
+        pop = np.array([atom[list(c)].sum() for c in centers])
+        if not np.all(row*pop > min_spin):
+            raise RuntimeError(f'lost spin configuration {row.tolist()}, populations {pop}')
+        pops.append(pop)
+        energies.append(float(state.e_tot))
+        s2.append(float(state.spin_square()[0]))
+    fit = fit_exchange(spins, signs, energies, pairs=bonds)
+    return ExchangeCalculation(fit, centers, np.array(s2), np.array(pops))

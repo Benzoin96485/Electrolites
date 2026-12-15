@@ -37,7 +37,7 @@ That document also gives the full scope and ground rules.
 | ADFT (analytic DFT), including RI-RPA@ADFT | 355–357 | **absent** | — |
 | DeltaSCF: excited-state SCF, AutoDeltaSCF, spin purification, transition densities between non-orthogonal states, TDMs and oscillator strengths, generalised Mulliken–Hush couplings | 1258–1272 | **absent** | partial (S8, `mom_occ`) |
 | SGS-DFT (static ground-state DFT for X-ray spectra) | 1318–1332 | **absent** | — |
-| HFLD (HF plus London dispersion) | 1312 | **partial**. [Projected HFLD](M3_HFLD.md) supports RHF, high-spin ROHF, UHF/HFLD and QRO/HFLD. Experimental [RHF pair domains](M3_HFLD_PAIR_DOMAINS.md) match 18/20 strong energies and 14/20 final dispersion energies at 1e-8 Eh. | — |
+| HFLD (HF plus London dispersion) | 1312 | **partial**. [Projected HFLD](M3_HFLD.md) and [experimental pair domains](M3_HFLD_LED.md) support RHF, high-spin ROHF and UHF-derived QRO. Of 20 RHF controls, 19 match strong energies and 15 also match LD and pair counts with default Boys, 16 with an SCDM start. Five of eight additional QRO controls match LD at 1e-8 Eh and three match all components. All three water–OH controls miss LD. | — |
 | FOD (fractional-occupation-weighted density) analysis | 873–879 | **absent**. Fermi smearing exists [G] | — |
 | Semiempirical NDDO and NDO methods: MNDO, AM1, PM3, CNDO/INDO, ZINDO/1,2 and ZINDO/S (with CIS); native GFN0-, GFN1- and GFN2-xTB with ALPB | 333–343 | **absent**. Only PM6 [G], which is still under development | — |
 | Finite *quadrupolar* electric fields | 251–253 | **partial**: a uniform dipolar field exists [G `qmmm/external_field`] | — |
@@ -95,7 +95,7 @@ That document also gives the full scope and ground rules.
 | DLPNO-CCSD(T) and (T1) for general open shells | 418–437 | **partial**: high-spin ROHF or QRO (from UHF) references, energies only [E] | — |
 | DLPNO with F12 (C and D approximations) | 445 | **absent** | — |
 | Multi-level DLPNO, with different PNO thresholds per fragment, including for IP/EA-EOM | 437–442 | **partial**. M2 supports [fragment pair thresholds and triplet exclusions](M2_MULTILEVEL_DLPNO.md) for RHF and high-spin ROHF/QRO MP2 and CCSD(T) energies. IP/EA-EOM and gradients remain open. | — |
-| Local energy decomposition: closed- and open-shell LED, fragment-pairwise LED, CovaLED (open-shell CovaLED is new in 7.0), dispersion interaction density, automatic fragmentation, ADLD | 1288–1317 | **partial**. M2 supports [LED and fp-LED](M2_LED.md) on noncovalent RHF and high-spin ROHF/QRO fragments. M3 adds [connected components](M3_HFLD.md#fragments-and-subsystems). CovaLED, DID and ADLD remain open. | — |
+| Local energy decomposition: closed- and open-shell LED, fragment-pairwise LED, CovaLED (open-shell CovaLED is new in 7.0), dispersion interaction density, automatic fragmentation, ADLD | 1288–1317 | **partial**. M2 supports [LED and fp-LED](M2_LED.md) on noncovalent RHF and high-spin ROHF/QRO fragments. M3 adds [connected components](M3_HFLD.md#fragments-and-subsystems), [pair mechanisms and particle localization choices](M3_HFLD_LED.md). CovaLED, DID and ADLD remain open. | — |
 | DLPNO-CCSD hyperfine couplings (DLPNO-HFC1/2 presets) | 445 | **absent** | — |
 | DLPNO excited and charged states: IP/EA-EOM-DLPNO (RHF; UHF IP-EOM-DLPNO with Dyson orbitals is new in 7.0), bt-PNO-EOM and bt-PNO-STEOM, DLPNO-STEOM | 897–901, 1043–1046, 1739 | **absent** | — |
 | DLPNO-NEVPT2 | 590 | **absent** | — |
@@ -153,7 +153,7 @@ That document also gives the full scope and ground rules.
 | Spin-rotation constants | 1170 | **absent** | yes (O5, `nsr`) |
 | Spin–spin couplings with range-separated hybrids, and the CC-level Fermi-contact J (AUTOCI, UHF-based) | 1161–1163, 448 | **partial**: RHF/RKS DSO, PSO, FC and FC+SD [E]; RSH raises; no open-shell or correlated SSC | — |
 | Mössbauer isomer shift and quadrupole splitting | 1197–1199 | **partial** since M1. ⁵⁷Fe quadrupole splitting from EFG [E `efg_hfc`]. Isomer shifts require calibration. | partial (O5, EFG) |
-| Broken-symmetry exchange coupling J (with approximate spin projection) and decomposition of J | 1204–1208 | **partial** since M1. Noodleman, Bencini and Yamaguchi exchange estimates [E `broken_symmetry`]. No decomposition of J. | — |
+| Broken-symmetry exchange coupling J (with approximate spin projection) and decomposition of J | 1204–1208 | **partial**. Noodleman, Bencini and Yamaguchi estimates plus [multicenter collinear UHF/UKS fits](M3_MULTICENTER_EXCHANGE.md) with state diagnostics. Orbital decomposition of J remains open. | — |
 | SINGLE_ANISO, POLY_ANISO, magnetic relaxation (orca_magrelax), MCD simulation | 1220–1258 | **absent** | — |
 | Dynamic dipole–quadrupole and quadrupole–quadrupole polarisabilities (real or imaginary frequency); static velocity-gauge α; atomic dipole moments and polarisabilities | 1144–1155 | **partial**: static and frequency-dependent dipole–dipole α [E] | — |
 | Static first hyperpolarisability β for SCF methods in general ("HF, DFT") | 1152 | **partial**: RHF/RKS/UHF/UKS β for LDA, GGA and global hybrids [E]; meta-GGA and RSH raise | — |
@@ -166,7 +166,7 @@ That document also gives the full scope and ground rules.
 | Mulliken, Löwdin, Mayer, Hirshfeld and MBIS populations, local spin, UNO populations | 847–862 | **absent on the GPU**. GPU4PySCF's `mulliken_pop` is `NotImplemented`; ESP/RESP and CHELPG charges exist [G] | Mulliken and meta-Löwdin in PySCF |
 | NBO and NPA (through NBO), NBO deletions, natural chemical shielding | 862–873 | **absent** | — |
 | EDA-NOCV / ETS-NOCV, with BSSE, solvation, double hybrids and ADLD | 1273–1288 | **absent**. ALMO-EDA2 exists instead [G] | — |
-| LED family, HFLD, ADLD(D/NL) | 1288–1317 | **partial**. [LED and fp-LED](M2_LED.md) as in §F. [HFLD models](M3_HFLD.md) as in §A. Both ADLD partitions remain open. | — |
+| LED family, HFLD, ADLD(D/NL) | 1288–1317 | **partial**. [LED and fp-LED](M2_LED.md) as in §F. [Pair mechanisms and HFLD models](M3_HFLD_LED.md) as in §A. Both ADLD partitions remain open. | — |
 | Polar surface area | 879 | **absent** (trivial) | — |
 
 ---

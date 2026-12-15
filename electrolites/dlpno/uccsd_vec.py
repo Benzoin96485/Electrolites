@@ -545,7 +545,7 @@ class UCCSDGPUv(UCCSDGPU):
             self.u._pair_spill = None
         cp.get_default_memory_pool().free_all_blocks()
         # term lists are only needed through their plans now
-        lists = [self.fp, self.rg, self.zq, self.fkc, self.r1c, self.r1a2, self.uq, self.r1b, self.a1,
+        lists = [self.fp, self.rg, self.zq, self.fkc, self.direct, self.r1c, self.r1a2, self.uq, self.r1b, self.a1,
                  *self.ring_np, *self.ring_z, *self.zkx, *self.tn, self.zk1_terms, self.zj1_terms]
         for t_ in lists:
             t_.compact()
@@ -605,6 +605,8 @@ class UCCSDGPUv(UCCSDGPU):
         self.F0 = cp.asarray(np.array([(u.Fa_lmo, u.Fb_lmo)[sp[K]][lmo[K], lmo[J]] for (K, J) in keys]))
         cpk = np.array([self.cpos[self.cmap[ij[lmo[K], lmo[J]]]] for (K, J) in keys], np.int64)
         self.fj1_idx = cp.asarray(cpk)
+        if self.pair_domains is not None:
+            self.fock_edges = cp.asarray(self.pair_domains.edges[np.asarray(cs)[cpk]])
         # K1 term: dot(Tn[s] item, K1[(j,k,s)][rowsp[s]])
         self.fk1 = []
         for s in (0, 1):
@@ -692,7 +694,10 @@ class UCCSDGPUv(UCCSDGPU):
             en_t.add(n=n, pi=self.preg((I, p)), pj=self.preg((J, p)), o=self.sidx[(I, J)])
         self.en_t = en_t
         mult = np.array([1. if sp[I] == sp[J] else 2. for (I, J) in self.canon])
-        if hasattr(self.u, 'doubles_mask'):
+        if self.pair_domains is not None:
+            # Fixed weak MP2 energies enter the spatial ledger after CC.
+            mult *= self.pair_domains.edges[self.sp_of[ci]]
+        elif hasattr(self.u, 'doubles_mask'):
             mult *= self.u.doubles_mask[self.sp_of[ci]]
         same = np.array([1. if sp[I] == sp[J] else 0. for (I, J) in self.canon])
         weak = np.array([0. if self.strong_sp[self.sp_of[self.sidx[k]]] else 1. for k in self.canon])
@@ -856,6 +861,8 @@ class UCCSDGPUv(UCCSDGPU):
         whose plans read the global overlap store."""
         L = [(self.tn[0], 's', 0), (self.tn[1], 's', 1)]
         L += [(self.fp, 'sa', 'a'), (self.fp, 'sb', 'b'), (self.rg, 's1', 'a'), (self.rg, 's2', 'b')]
+        if self.pair_domains is not None:
+            L += [(self.direct, 's1', 'a'), (self.direct, 's2', 'b')]
         for tr in (0, 1):
             L += [(self.ring_np[tr], 's1', 'a'), (self.ring_z[tr], 's1', 'a'),
                   (self.ring_z[tr], 's2', 'c'), (self.ring_z[tr], 's3', 'b')]
@@ -1616,6 +1623,12 @@ class UCCSDGPUv(UCCSDGPU):
             gX = self.LT1.group[Xs]
             d['diag'].append(dict(s=s, m=cp.asarray(mm), X=np.array(Xs), rX=cp.asarray(np.array([t[3] for t in ds])),
                                   foo=cp.asarray(foo), gX=gX, sX=self.LT1.slot[Xs]))
+            if self.pair_domains is not None:
+                keep = np.zeros(foo.shape, bool)
+                for r, t in enumerate(ds):
+                    idx = self.pl.ij[lmo[t[2]], t[4]]
+                    keep[r, :len(idx)] = self.pair_domains.edges[idx]
+                d['diag'][-1]['keep'] = cp.asarray(keep)
         return d
 
     def _rowpos(self, c):
@@ -1662,6 +1675,9 @@ class UCCSDGPUv(UCCSDGPU):
             if self.fk1[s] is not None:
                 sel, its, lay, K1 = self.fk1[s]
                 Fpp[sel] -= gather_like(Tn[s], its, lay).vdot_items(K1)
+        if self.pair_domains is not None:
+            Fpp = cp.where(self.fock_edges, Fpp, self.F0)
+        for s in (0, 1):
             lay, plan, sel, ent = self.fbt[s]
             col = plan.run(self._tmp(('fbt', s), lay), [Fbov[s], T1])
             Fpp[sel] += ent(col)
@@ -1699,6 +1715,8 @@ class UCCSDGPUv(UCCSDGPU):
                 self.p_ring_z[tr].run(R, st, w=self.ring_z[tr].fd('w'))
         # R1
         prof('r1')
+        if self.pair_domains is not None:
+            self.p_direct.run(R1, st)
         Fk = self.Fk0.copy()
         st['Fk'] = Fk
         if self.p_fkc.n:
@@ -2036,6 +2054,9 @@ class UCCSDGPUv(UCCSDGPU):
                      - cp.einsum('gAae,gme,gAm->ga', Qvv[s][m], Tc[s][m], Qmx))
             Fb_oi = (dg['foo'] + cp.einsum('gA,gAk->gk', gam[m], Qmx)
                      - cp.einsum('gAke,gme,gAm->gk', Qov[s][m], Tc[s][m], Qmx))
+            if self.pair_domains is not None:
+                Fb_ai = fvo  # The direct response is projected through ik in p_direct.
+                Fb_oi = cp.where(dg['keep'], Fb_oi, dg['foo'])
             fai = (Fb_ai + cp.einsum('gab,gb->ga', Fbv[s][m], tx)
                    - cp.einsum('gka,gk->ga', Tc[s][m], Fb_oi)
                    - cp.einsum('gka,gk->ga', Tc[s][m], cp.einsum('gkb,gb->gk', Fbo[s][m], tx)))

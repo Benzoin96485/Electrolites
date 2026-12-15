@@ -53,7 +53,7 @@ def compare_host(d, kwargs):
     start = perf_counter()
     ref = solver(s.mf, c_lmo=s.orb.C_lmo, **kwargs)
     ref.kernel()
-    r = led.decompose(ref)
+    r = led.decompose(ref, led_localizer=d.led.strong.localizer)
     err = {}
     for key, a, b in [('e_corr', d.led.e_corr, r.e_corr),
                       ('reference', d.led.reference.pairs, r.reference.pairs),
@@ -61,6 +61,8 @@ def compare_host(d, kwargs):
                       ('strong', d.led.strong.pairs, r.strong.pairs),
                       ('weak', d.led.weak, r.weak),
                       ('dispersion', d.led.dispersion, r.dispersion),
+                      ('local_dipole', d.led.strong.local_dipole, r.strong.local_dipole),
+                      ('cross', d.led.strong.cross, r.strong.cross),
                       ('ct', d.led.strong.charge_transfer, r.strong.charge_transfer)]:
         err[key] = float(np.max(np.abs(a-b)))
     for key, a, b in [('excitations', d.led.strong.terms, r.strong.terms),
@@ -96,7 +98,7 @@ def reference(name):
     return mf, groups, charges, scf_time
 
 
-def run(name, method, pno, repeats, semicanonical, mixed=False, host=False):
+def run(name, method, pno, repeats, semicanonical, mixed=False, host=False, led_localizer='boys'):
     mf, groups, charges, scf_time = reference(name)
     mol = mf.mol
     kw = dict(fragments=groups, pno=pno, auxbasis='def2-svp-ri',
@@ -111,7 +113,7 @@ def run(name, method, pno, repeats, semicanonical, mixed=False, host=False):
         cp.get_default_memory_pool().free_all_blocks()
         cp.cuda.Device().synchronize()
         tic = perf_counter()
-        d = DLPNO_CCSD_T(mf, led=True, **kw)
+        d = DLPNO_CCSD_T(mf, led=True, led_localizer=led_localizer, **kw)
         d.kernel()
         cp.cuda.Device().synchronize()
         t1 = perf_counter()
@@ -134,6 +136,8 @@ def run(name, method, pno, repeats, semicanonical, mixed=False, host=False):
               t=float(d.e.get('t', 0.)), e_fit=fit.energy, fit_intra=fit.intra.tolist(),
               fit_es=fit.electrostatic[pair].tolist(), fit_ex=fit.exchange[pair].tolist(),
               nspaces=r.strong.nspaces, populations=r.strong.min_population,
+              led_localizer=led_localizer, local_dipole=r.strong.local_dipole[pair].tolist(),
+              cross=r.strong.cross[pair].tolist(),
               electrons=r.reference.electrons.tolist(), strong_disp=r.strong.dispersion[pair].tolist(),
               weak_disp=r.weak[pair].tolist(), ct=r.strong.charge_transfer.tolist(),
               e_int=x.e_int, components=x.components, three_center=sum(x.three_center.values()),
@@ -154,9 +158,11 @@ if __name__ == '__main__':
     parser.add_argument('--pno', default='tight')
     parser.add_argument('--repeats', type=int, default=1)
     parser.add_argument('--semicanonical', action='store_true')
+    parser.add_argument('--led-localizer', choices=['boys', 'boys_scdm', 'pipek_mezey'], default='boys')
     parser.add_argument('--mixed', action='store_true', help='Loose on fragment 0, Tight on (0,1), omit (0,0,0) triples')
     parser.add_argument('--host', action='store_true', help='check the first repeat against unbatched host CC')
     args = parser.parse_args()
     if args.repeats < 1 or (args.semicanonical and (args.mixed or args.host)):
         parser.error('Choose positive repeats and iterative LMP2 for mixed or host comparisons')
-    run(args.system, args.method, args.pno, args.repeats, args.semicanonical, args.mixed, args.host)
+    run(args.system, args.method, args.pno, args.repeats, args.semicanonical, args.mixed, args.host,
+        args.led_localizer)

@@ -1,0 +1,190 @@
+{
+  "program": "ORCA 7.0.0",
+  "method": "UHF/def2-SVP",
+  "units": "hartree",
+  "cases": {
+    "h3": {
+      "high_spin_input": "! UHF def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  MaxIter 200\n  ConvCheckMode 0\n  TolG 1.e-8\n  TolE 1.e-12\nend\n* xyz 0 4\nH 0 0 0\nH 0 0 2.4\nH 2.35 0 1.1\n*\n",
+      "states": [
+        {
+          "scf_insert": "",
+          "energy": -1.491585299425,
+          "spin_square": 3.75,
+          "mulliken": [
+            1.000018,
+            1.000004,
+            0.999978
+          ]
+        },
+        {
+          "scf_insert": "  FlipSpin 0\n  FinalMs 0.5\n",
+          "energy": -1.497923378687,
+          "spin_square": 1.707974,
+          "mulliken": [
+            -0.990858,
+            0.994027,
+            0.996831
+          ]
+        },
+        {
+          "scf_insert": "  FlipSpin 1\n  FinalMs 0.5\n",
+          "energy": -1.497312118368,
+          "spin_square": 1.711887,
+          "mulliken": [
+            0.994064,
+            -0.991724,
+            0.997659
+          ]
+        },
+        {
+          "scf_insert": "  FlipSpin 2\n  FinalMs 0.5\n",
+          "energy": -1.49530283227,
+          "spin_square": 1.724833,
+          "mulliken": [
+            0.996934,
+            0.997723,
+            -0.994657
+          ]
+        }
+      ]
+    },
+    "li3": {
+      "high_spin_input": "! UHF def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  MaxIter 200\n  ConvCheckMode 0\n  TolG 1.e-8\n  TolE 1.e-12\nend\n* xyz 0 4\nLi 0 0 0\nLi 0 0 5.3\nLi 4.8 0 2.1\n*\n",
+      "states": [
+        {
+          "scf_insert": "",
+          "energy": -22.274523130216,
+          "spin_square": 3.750006,
+          "mulliken": [
+            1.000101,
+            0.999937,
+            0.999963
+          ]
+        },
+        {
+          "scf_insert": "  FlipSpin 0\n  FinalMs 0.5\n",
+          "energy": -22.276021033627,
+          "spin_square": 1.688475,
+          "mulliken": [
+            -0.984003,
+            0.99243,
+            0.991573
+          ]
+        },
+        {
+          "scf_insert": "  FlipSpin 1\n  FinalMs 0.5\n",
+          "energy": -22.275497429839,
+          "spin_square": 1.707914,
+          "mulliken": [
+            0.992556,
+            -0.989427,
+            0.996871
+          ]
+        },
+        {
+          "scf_insert": "  FlipSpin 2\n  FinalMs 0.5\n",
+          "energy": -22.275579457976,
+          "spin_square": 1.704879,
+          "mulliken": [
+            0.991699,
+            0.996868,
+            -0.988566
+          ]
+        }
+      ]
+    },
+    "h4": {
+      "high_spin_input": "! UHF def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  MaxIter 200\n  ConvCheckMode 0\n  TolG 1.e-8\n  TolE 1.e-12\nend\n* xyz 0 5\nH 0 0 0\nH 0 0 2.4\nH 2.35 0 1.1\nH 2.4 0 3.75\n*\n",
+      "states": [
+        {
+          "scf_insert": "",
+          "energy": -1.988254147941,
+          "spin_square": 6.0,
+          "mulliken": [
+            1.00001,
+            1.000004,
+            0.999998,
+            0.999988
+          ]
+        },
+        {
+          "scf_insert": "  FlipSpin 0\n  FinalMs 1.0\n",
+          "energy": -1.994737192406,
+          "spin_square": 2.957159,
+          "mulliken": [
+            -0.990503,
+            0.993946,
+            0.996769,
+            0.999789
+          ]
+        },
+        {
+          "scf_insert": "  FlipSpin 1\n  FinalMs 1.0\n",
+          "energy": -1.995225780262,
+          "spin_square": 2.953569,
+          "mulliken": [
+            0.993999,
+            -0.989862,
+            0.997956,
+            0.997907
+          ]
+        },
+        {
+          "scf_insert": "  FlipSpin 2\n  FinalMs 1.0\n",
+          "energy": -1.993791521909,
+          "spin_square": 2.962713,
+          "mulliken": [
+            0.996877,
+            0.997988,
+            -0.991981,
+            0.997115
+          ]
+        },
+        {
+          "scf_insert": "  FlipSpin 3\n  FinalMs 1.0\n",
+          "energy": -1.991683365721,
+          "spin_square": 2.976863,
+          "mulliken": [
+            0.999807,
+            0.997872,
+            0.997089,
+            -0.994768
+          ]
+        },
+        {
+          "scf_insert": "  FlipSpin 1,2\n  FinalMs 0.0\n",
+          "energy": -1.997967026687,
+          "spin_square": 1.936633,
+          "mulliken": [
+            0.990986,
+            -0.99211,
+            -0.994141,
+            0.995266
+          ]
+        },
+        {
+          "scf_insert": "  FlipSpin 1,3\n  FinalMs 0.0\n",
+          "energy": -1.995805134829,
+          "spin_square": 1.949712,
+          "mulliken": [
+            0.993962,
+            -0.992121,
+            0.995238,
+            -0.997079
+          ]
+        },
+        {
+          "scf_insert": "  FlipSpin 2,3\n  FinalMs 0.0\n",
+          "energy": -1.993216765554,
+          "spin_square": 1.966388,
+          "mulliken": [
+            0.996814,
+            0.996094,
+            -0.995071,
+            -0.997837
+          ]
+        }
+      ]
+    }
+  }
+}

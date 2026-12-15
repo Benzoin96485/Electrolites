@@ -52,7 +52,7 @@ Complete M1 with ADC(2) transition amplitudes and strengths and basic ECD. Valid
 | 2 | Done: Mulliken, meta-Löwdin, Löwdin, Mayer and spin populations, NTOs and FOD, on the GPU. Next: Hirshfeld, MBIS and local spin. | [M1_POPULATION_NTO_FOD.md](M1_POPULATION_NTO_FOD.md) |
 | 3 | Done: UNO, UCO, QRO, AVAS with SOMOs and boundary weights, and subspace tracking. Next: APC and DMET-CAS. | [M1_ACTIVE_SPACE.md](M1_ACTIVE_SPACE.md) |
 | 4 | Done: RHF energy and analytic gradient; ROHF/QRO energy with the RMP2 singles; no CC stage in the call path. | [M1_DLPNO_MP2.md](M1_DLPNO_MP2.md) |
-| 5 | Done: electronic EFG with signed quadrupole moments and the 57Fe quadrupole splitting, FC + SD hyperfine tensors, and broken-symmetry J (Noodleman, Bencini, Yamaguchi). Next: calibrated isomer shifts, the SOC (PSO) hyperfine terms and property gradients. | [M1_EFG_HFC_BS.md](M1_EFG_HFC_BS.md) |
+| 5 | Electronic EFG, signed quadrupole moments, 57Fe quadrupole splitting, FC + SD hyperfine tensors and two-center J estimates are available. [Multicenter exchange](M3_MULTICENTER_EXCHANGE.md) adds signed spin configurations and residuals. Calibrated isomer shifts, SOC hyperfine terms, J decomposition and gradients remain open. | [M1_EFG_HFC_BS.md](M1_EFG_HFC_BS.md) |
 | 6 | Done: IMOM/MOM ΔSCF from user-specified occupations, with overlap, collapse and spin diagnostics, ZRB singlet purification, gradients, and tracking across geometries. Next: state search, NOCI transition densities and Mulliken–Hush couplings. | [M1_DELTA_SCF.md](M1_DELTA_SCF.md) |
 | 7 | Done: ADC(2) EE oscillator strengths and transition densities and IP/EA spectroscopic factors on the GPU; ECD rotatory strengths (length and velocity gauge, explicit origin) for RHF/RKS TDA/TDDFT. | [M1_ADC_PROPERTIES_ECD.md](M1_ADC_PROPERTIES_ECD.md) |
 
@@ -94,7 +94,9 @@ Develop the SCF response and CAS/QDPT routes to the g-tensor separately. Report 
 | Track | Status and evidence | Record |
 |---|---|---|
 | Local correlation 3 — projected HFLD (A10 and J04 in part) | Merged in [PR #19](https://github.com/Benzoin96485/Electrolites/pull/19). RHF, high-spin ROHF and UHF-derived QRO, explicit or automatically detected fragments, subsystem groups, optional HF/LED and HF subsystem subtraction. The full-space projected CC equations have an independent PySCF check. The largest default LD difference from ORCA 7 on seven inputs was 1.71e-4 Eh. | [M3_HFLD.md](M3_HFLD.md) |
-| Local correlation 4 — RHF HFLD strong pairs (A10 and J04 in part) | The opt-in pair-domain model screens CC terms by the strong-pair graph. At 1e-8 Eh, 18 of 20 ORCA 7 controls match the strong correlation energy and 14 also match LD and pair counts. All 14 small-cutoff strong energies pass. Water LD, localization sensitivity, incomplete external domains and open-shell extensions remain open. | [M3_HFLD_PAIR_DOMAINS.md](M3_HFLD_PAIR_DOMAINS.md) |
+| Local correlation 4 — RHF HFLD strong pairs (A10 and J04 in part) | Merged in [PR #20](https://github.com/Benzoin96485/Electrolites/pull/20). The first pair-domain model matched 18 of 20 strong energies and 14 complete pair-count and LD checks at 1e-8 Eh. | [M3_HFLD_PAIR_DOMAINS.md](M3_HFLD_PAIR_DOMAINS.md) |
+| Local correlation 5 — pair-resolved LED and open-shell HFLD (A10, F04 and J04 in part) | Occupied-pair mechanisms, selected-column Boys starts, Pipek–Mezey particles and ROHF/QRO pair domains. The original RHF controls now match 19/20 strong energies and 15/20 complete checks with default Boys or 16/20 with the SCDM start. Of 15 additional HFLD controls, 12 pass LD and 10 pass all eleven terms. Water–OH still misses LD at zero PNO cutoff. Ordinary CCSD water dispersion passes with the SCDM start. Some intra-fragment and charge-transfer terms remain outside tolerance. | [M3_HFLD_LED.md](M3_HFLD_LED.md) |
+| Magnetic 4 — multicenter exchange (I09 in part) | UHF and UKS spin configurations on CPU and GPU, weighted network fits, spin populations and residuals. Checked 16 ORCA 7 UHF determinants. The H₄ model residual reaches 24.35 µEh. Orbital decomposition and multicenter spin projection remain open. | [M3_MULTICENTER_EXCHANGE.md](M3_MULTICENTER_EXCHANGE.md) |
 
 ## Dependencies for later work
 
@@ -150,7 +152,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | A07 | ADFT and RI-RPA@ADFT | M6 | Implement the fitted XC representation and energy, its derivatives, then RPA coupling. |
 | A08 | ΔSCF and associated properties | M1, M3 | MOM/IMOM, automatic search, spin purification, nonorthogonal densities and strengths, then GMH. |
 | A09 | SGS-DFT for X-ray spectroscopy | M3, M6 | Reuse core-state occupation control and spectrum output. Implement the specific SGS-DFT model. |
-| A10 | HFLD | M3 | Projected solver, HF subtraction and experimental RHF pair domains. Resolve water singles and the LD partition. Compare partially populated external domains and open-shell couplings against matched ORCA 7 calculations. See J04. |
+| A10 | HFLD | M3 | Projected solver, HF subtraction and experimental RHF, ROHF and QRO pair domains. Resolve the water–OH partition, H₂···H and OH singles and strong doubles, Ne···He pair selection and partially occupied external domains. See [controls](M3_HFLD_LED.md) and J04. |
 | A11 | FOD | M1 | Define occupation and temperature, form the grid density, and verify integration. |
 | A12 | NDDO/NDO/ZINDO and GFN0/1/2-xTB | M6 | Select a first method family and validate parameters, energies and gradients, then extend to ZINDO-CIS or ALPB. Document external and native backends. |
 | A13 | Finite quadrupolar fields | M1, M3 | Define operator, origin and components, then finite-field energies and quadrupolar response. Share with I11. |
@@ -208,7 +210,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | F01 | Broader open-shell DLPNO-(T)/(T1) | M0, M2, M5 | Distinguish existing ROHF/QRO, genuine UHF, broken-symmetry single references, and cases requiring multireference treatment. Use E01 as the independent canonical reference. |
 | F02 | DLPNO-F12 C and D approximations | M5 | Share D06 infrastructure, then add local C/D definitions and matching thresholds. |
 | F03 | Ground- and excited-state multi-level DLPNO | M2, M5 | Ground-state threshold rules, derivative or property consistency, then IP/EA-EOM threshold assignments. |
-| F04 | LED, pairwise LED, CovaLED, DID, ADLD | M2, M3, M5 | Closed-shell, high-spin open-shell, and fragment pairwise LED. Automatic connected components are available. Add covalent cuts, DID and ADLD by definition. Share with J04. |
+| F04 | LED, pairwise LED, CovaLED, DID, ADLD | M2, M3, M5 | Noncovalent RHF and high-spin ROHF/QRO LED and fp-LED, automatic connected components, directed transfers and local versus crossed excitations. Resolve residual water transfer and TightPNO differences. Add covalent cuts, DID and ADLD by definition. Share with J04. |
 | F05 | DLPNO-HFC1/2 | M5 | Validate correlated spin density or response, local truncation, and each preset definition. |
 | F06 | Local IP/EA-EOM, bt-PNO and STEOM, Dyson orbitals | M5 | Canonical left and right vectors, local spaces and state tracking, Dyson orbitals, then STEOM/bt-PNO. UHF depends on E01/G09. |
 | F07 | DLPNO-NEVPT2 | M5 | Connect the M4 contracted active-space backend to a local external space. Measure both truncation errors. |
@@ -266,7 +268,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | I06 | Spin-rotation constants | M3 | Define nuclear and rotational conventions and use an independent response reference. |
 | I07 | RSH spin–spin coupling and unrestricted/CC FC-J | M3, M5 | RSH two-electron and XC response, then UHF/UKS and CC. Share CC work with E05. |
 | I08 | Mössbauer shifts and quadrupole splitting | M1, M3 | Electronic density at the nucleus and EFG first, then isotope and calibration under the specified Hamiltonian. |
-| I09 | Broken-symmetry exchange and decomposition | M1, M3 | Document two-center projection and Hamiltonian signs, then multicenter fitting and decomposition. Report states and their energies. |
+| I09 | Broken-symmetry exchange and decomposition | M1, M3 | Two-center estimates and [multicenter product-state fits](M3_MULTICENTER_EXCHANGE.md) with state checks. Validate transition-metal networks, spin projection and orbital decomposition separately. |
 | I10 | SINGLE/POLY_ANISO, magnetic relaxation and MCD | M4, M5 | Single-ion states and moments, then coupled centers, MCD, and a relaxation model with defined couplings. |
 | I11 | Higher-multipole, velocity-gauge and atomic polarizabilities | M1, M3 | Quadrupolar operators, mixed and quadrupolar real- and imaginary-frequency response, then velocity gauge and atomic partitioning. |
 | I12 | General SCF first hyperpolarizability | M3 | Extend meta-GGA and RSH higher-order response and spin cases. Test against finite fields and permutation symmetries. |
@@ -279,7 +281,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | J01 | Population, bond order, local spin and UNO | M1, M3 | Mulliken, Löwdin, Mayer and spin populations, then Hirshfeld, MBIS and RDM-dependent local spin. Share orbital analysis with A14. |
 | J02 | NBO/NPA, deletions and chemical shielding | M6 | External interface and density/orbital exchange, then a deletion round trip and shielding integration. |
 | J03 | EDA-NOCV/ETS, BSSE, PCM, DH and ADLD | M3, M5 | Define fragments, reference and antisymmetrization, then ETS-NOCV, BSSE, validated solvent and double-hybrid models, and ADLD. |
-| J04 | LED, HFLD and ADLD(D/NL) | M2, M3, M5 | See F04 and the HFLD models in A10. Validate D and NL atomic partitioning individually. |
+| J04 | LED, HFLD and ADLD(D/NL) | M2, M3, M5 | [LED mechanisms and HFLD comparisons](M3_HFLD_LED.md) are shared with F04 and A10. Test additional open-shell localizations. Validate D and NL atomic partitioning independently. |
 | J05 | Polar surface area | M1 | Establish the electron-density surface definition and threshold, then use existing surface and grid infrastructure. |
 
 Review priorities after M1. Allocate more M2 effort to SOC and M4 state analysis if transition-metal spectroscopy is the primary workload. Emphasize correlation derivatives, multi-level DLPNO and LED for larger interaction and structure calculations. Bring forward the first active-space backend and PT2 contracts if CAS capacity already limits a target application. Advance M6 items when a real workload or measured accuracy, speed, or capacity gain supports the change.

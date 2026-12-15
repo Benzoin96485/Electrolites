@@ -90,7 +90,7 @@ def axial_lmos(mf):
     return c @ u @ led._boys(u.T @ dip @ u, tol=1e-13, max_sweeps=240)
 
 
-def run(name, gpu=False, model='pair_domain', axial=False):
+def run(name, gpu=False, model='pair_domain', axial=False, led_localizer='boys'):
     mf, groups, subsystems, opts = inputs(name)
     if axial:
         if name not in ('nehe', 'nehe_limit'):
@@ -101,9 +101,11 @@ def run(name, gpu=False, model='pair_domain', axial=False):
     start = perf_counter()
     if gpu:
         from electrolites.hfld import HFLD
-        d = HFLD(mf, groups, subsystems=subsystems, strong_model=model, **opts)
+        d = HFLD(mf, groups, subsystems=subsystems, strong_model=model,
+                 led_localizer=led_localizer, **opts)
         d.kernel()
         s, ld = d.solver, d.e_corr
+        excitation = d.excitations
     else:
         s = Probe(mf, fragments=groups, triples=None, **opts)
         s.fragment_plan.restrict_doubles(subsystems, strong_model=model)
@@ -111,17 +113,24 @@ def run(name, gpu=False, model='pair_domain', axial=False):
         plan = s.fragment_plan
         ld = plan.weak_dispersion.sum()
         if not plan.weak_only:
-            ld += led._strong(s, s.mol.intor_symmetric('int1e_r', comp=3)).dispersion.sum()
+            excitation = led._strong(s, s.mol.intor_symmetric('int1e_r', comp=3),
+                                     led_localizer=led_localizer)
+            ld += excitation.dispersion.sum()
     pairs = int(np.count_nonzero(s.doubles_mask & s.strong)) // 2
     strong = float(s.e.get('lccsd', 0.))
     loc = DATA['localization_control']['cases'][name]
     error = dict(strong=strong-ref['strong'], ld=float(ld)-case['dispersion'])
     tight = dict(strong=strong-loc['strong'], ld=float(ld)-loc['dispersion'])
-    result = dict(system=name, model=model, axial=axial, wall=perf_counter()-start, pairs=pairs,
+    result = dict(system=name, model=model, axial=axial, led_localizer=led_localizer,
+                  wall=perf_counter()-start, pairs=pairs,
                   orca_pairs=ref['pairs'], orca_ext1_mean=ref['ext1_mean'],
                   strong=strong, ld=float(ld), errors=error, tight_led_errors=tight,
                   passed=pairs == ref['pairs'] and max(map(abs, error.values())) <= TOL)
     if pairs:
+        result.update(local_dipole=float(excitation.local_dipole.sum()),
+                      cross=float(excitation.cross.sum()),
+                      charge_transfer=excitation.charge_transfer.tolist())
+        result['singles_ranks'] = sorted(map(len, s.T1))
         result['singles_norm'] = float(np.linalg.norm(np.concatenate(s.T1)))
         result['pno_counts'] = sorted(len(s.e_pno[p]) for p in np.flatnonzero(
             s.doubles_mask & s.strong & (s.fragment_plan.i < s.fragment_plan.j)))
@@ -139,13 +148,15 @@ if __name__ == '__main__':
     parser.add_argument('--gpu', action='store_true')
     parser.add_argument('--axial', action='store_true', help='use an axial Boys start for Ne–He')
     parser.add_argument('--model', choices=['pair_domain', 'projected'], default='pair_domain')
+    parser.add_argument('--led-localizer', choices=['boys', 'boys_scdm'], default='boys',
+                        help='Boys starting orbitals for the Foster-Boys ORCA fixtures')
     parser.add_argument('--check', action='store_true', help='fail on any unmatched comparison')
     args = parser.parse_args()
     failed = []
     for name in args.systems or (['nehe', 'nehe_limit'] if args.axial else CASES):
         if name not in CASES:
             parser.error(f'unknown RHF fixture {name!r}')
-        row = run(name, args.gpu, args.model, args.axial)
+        row = run(name, args.gpu, args.model, args.axial, args.led_localizer)
         print('RESULT', json.dumps(row), flush=True)
         if not row['passed']:
             failed.append(name)

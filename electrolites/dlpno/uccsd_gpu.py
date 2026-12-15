@@ -409,6 +409,7 @@ class UCCSDGPU:
         self.npair = npair = len(pl)
         self.nvs = np.array([[u.nva(p), u.nvb(p)] for p in range(npair)], dtype=np.int64)
         self.strong_sp = np.asarray(u.strong, bool)
+        self.pair_domains = getattr(u, 'pair_domains', None)
         self.sop = list(u.sop)
         self.sidx = {k: n for n, k in enumerate(self.sop)}
         I = np.array([k[0] for k in self.sop])
@@ -581,6 +582,10 @@ class UCCSDGPU:
                         continue
                     k = lmo[K]
                     pk, qk = ij[xp, k], ij[xq, k]
+                    if self.pair_domains is not None and not (
+                            self.pair_domains.edges[p] and self.pair_domains.edges[pk]
+                            and self.pair_domains.edges[qk]):
+                        continue
                     for c_ in (0, 1):
                         t = tb(P, K, ap, c_)
                         if t is None:
@@ -616,6 +621,7 @@ class UCCSDGPU:
                                     s3=S(kl, q, c_), b=b_, d=d, c=c_, w=.5 * t[1] * g[1])
         # singles
         self.fkc_reg, self.u_reg, self.kx_reg = _Reg(), _Reg(), _Reg()
+        self.direct = _Terms()
         self.fkc, self.r1c, self.r1a2, self.uq, self.r1b = (_Terms() for _ in range(5))
         self.r1a1 = []
         for I in range(self.nso):
@@ -631,6 +637,9 @@ class UCCSDGPU:
                 t = tb(I, K, a, sp[K])
                 if t is None:
                     continue
+                if self.pair_domains is not None and self.pair_domains.edges[ik]:
+                    self.direct.add(i=I, s1=S(ii, ik, a), kx=self.kx_reg((ik, I, K)),
+                                    s2=S(ik, self.dii[K], sp[K]), K=K, a=a, b=sp[K])
                 self.r1c.add(i=I, s1=S(ii, ik, a), t=t[0], fk=self.fkc_reg((K, ik)), a=a, w=t[1])
                 self.r1a1.append((I, K, ik, t[0], t[1]))
                 for L in u.dom_so[ik]:
@@ -846,6 +855,13 @@ class UCCSDGPU:
                 ent['Qaz'] = {(z, s): B[:, vs[s], pos[si[(z, s)]]]
                               for z in {x, y} for s in (0, 1) if (z, s) in si}
             self.fix[c] = self.fix[pl.ji[c]] = ent
+        if self.pair_domains is not None:
+            # Match the RHF projection of pair exchange. Preserve Qov for
+            # T1 dressing, including the diagonal singles spaces.
+            for c in self.canon_sp:
+                if not self.pair_domains.edges[c]:
+                    for block in self.fix[c]['Kx'].values():
+                        block.fill(0.)
         # stores of fixed blocks used by plans
         mats = [self.fix[kl]['Kx'][(self.lmo[K], self.lmo[L], self.spin[K], self.spin[L])]
                 for (kl, K, L) in self.kx_reg.keys]
@@ -970,6 +986,10 @@ class UCCSDGPU:
                                                     ('S', 's3', 'c', False)])
         self.p_fkc = SP(lays, self.LFk, self.fkc, 'f', [('S', 's1', 'a', False), ('G', 'g', None, False),
                                                        ('S', 's2', 'b', False), ('T1', 'L', None, False)])
+        if self.pair_domains is not None:
+            self.p_direct = SP(lays, LT1, self.direct, 'i', [
+                ('S', 's1', 'a', False), ('Kx', 'kx', None, False),
+                ('S', 's2', 'b', False), ('T1', 'K', None, False)])
         self.p_r1c = SP(lays, LT1, self.r1c, 'i', [('S', 's1', 'a', False), ('T', 't', None, False),
                                                   ('Fk', 'fk', None, False)])
         self.p_r1a2_w = SP(lays, None, self.r1a2, None, [('S', 'sa', 'aK', False), ('T', 't', None, True),

@@ -585,7 +585,7 @@ class RefUDLPNO:
 
     def lmp2_iterations(self):
         opt, pl = self.opt, self.pl
-        active = getattr(self, 'doubles_mask', None)
+        active = getattr(self, 'lmp2_mask', None)
         self._pair_mp2_ints()
         G = {k: self._G(pl.ij[self.so[k[0]][0], self.so[k[1]][0]], *k) for k in self.sop}
         canon = [k for k in self.sop if k[0] < k[1]]
@@ -790,6 +790,8 @@ class RefUDLPNO:
             o, v = len(occ), self.nv(p)
             Bov = self._B_ov(p, occ, p)
             Bvv = self._B_vv(p, p, p)
+            if getattr(self, 'pair_domains', None) is not None and not self.pair_domains.external[p]:
+                Bvv.fill(0.)
             Boo = self._B_oo(p, occ)
             na = Bov.shape[0]
             B = np.zeros((na, o + v, o + v))
@@ -833,6 +835,27 @@ class RefUDLPNO:
         Bt = lib.einsum('pr,Qrs,sq->Qpq', Lm, B, Rm)
         gam = np.einsum('Qkc,kc->Q', B[:, :o, o:], Tn)
         Dl = np.einsum('Q,Qpq->pq', gam, B) - lib.einsum('Qpc,kc,Qkq->pq', B[:, :, o:], Tn, B[:, :o, :])
+        graph = getattr(self, 'pair_domains', None)
+        if graph is not None:
+            i, j = self.pl.pairs[p]
+            if i != j and not graph.edges[p]:
+                # Only the endpoints of p read its occupied Fock element.
+                Dl[:o, :o] = 0.
+            if i == j:
+                for r, si in enumerate(d['occ']):
+                    if self.so[si][0] != i:
+                        continue
+                    Dl[o:, r] = 0.
+                    for t, K in enumerate(d['occ']):
+                        k = self.so[K][0]
+                        ik = self.pl.ij[i, k]
+                        if not graph.edges[ik]:
+                            Dl[t, r] = 0.
+                            continue
+                        pair = self.cc[ik]
+                        bi, bk = (pair['Bov'][:, pair['pos'][v]] for v in (si, K))
+                        tk = self.S(ik, self.pl.ij[k, k]) @ self.T1[K]
+                        Dl[o:, r] += self.S(p, ik) @ (bi.T @ (bk @ tk))
         Ft = Lm @ (d['f'] + Dl) @ Rm
         return dict(Bt=Bt, Ft=Ft, Tn=Tn, tau=tau, FD=d['f'] + Dl)
 
@@ -894,6 +917,9 @@ class RefUDLPNO:
 
     def _G_cc(self, k):
         p = self._sp(k)
+        graph = getattr(self, 'pair_domains', None)
+        if graph is not None and not graph.edges[p]:
+            return np.zeros((self.nv(p),)*2)
         d = self.cc[p]
         return self._G(p, k[0], k[1], d['Bov'], d['pos'])
 
@@ -910,11 +936,18 @@ class RefUDLPNO:
             e += single
             if plan is not None:
                 pairs[dd] += single
+        graph = getattr(self, 'pair_domains', None)
+        if graph is not None:
+            pairs += graph.weak
+            ew = float(graph.weak.sum())
+            e += ew
         for k in self.sop:
             if k[0] > k[1]:
                 continue
             I, J = k
             p = self._sp(k)
+            if graph is not None and not graph.edges[p]:
+                continue
             if hasattr(self, 'doubles_mask') and not self.doubles_mask[p]:
                 continue
             ti = self.S(p, pl.ij[self.so[I][0], self.so[I][0]]) @ self.T1[I]
@@ -1072,6 +1105,9 @@ class RefUDLPNO:
                 continue
             k = self.so[K][0]
             ik, jk = pl.ij[x, k], pl.ij[y, k]
+            graph = getattr(self, 'pair_domains', None)
+            if graph is not None and not (graph.edges[ik] and graph.edges[jk]):
+                continue
             W = self._ring_np(p, K, J, ik) + self.S(p, jk) @ self._ring_Z(dr, Gu, J, K) @ self.S(jk, ik)
             X += self.S(p, ik) @ self.T2[(I, K)] @ W.T
         return X

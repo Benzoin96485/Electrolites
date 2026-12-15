@@ -22,6 +22,24 @@ def test_boys_saddle_and_origin():
     close(led._boys(r + np.arange(3)[:, None, None]*np.eye(2)), u)
 
 
+def test_orca_virtual_localization_controls():
+    from benchmarks.led_localization import CASES, DATA
+
+    controls = DATA['localization_controls']
+    for name, ref in CASES.items():
+        tight = controls[name+'_tight_led']
+        assert tight['input'].replace('  LocTolLed 1e-12\n', '') == ref['input']
+        close(tight['ccsd'], ref['ccsd'])
+    for v in controls.values():
+        total = v['strong_disp'] + sum(v['strong_intra']) + sum(v['ct'])
+        close(total, v['ccsd'], 3.1e-9)  # 5 terms and CCSD rounded to nEh
+    water = controls['water_tight_led']
+    full = controls['water_nopno_tight_led']
+    assert water['input'].replace('TCutPNO 1e-14', 'TCutPNO 0') == full['input']
+    assert full['mean_pnos'] == 38 and water['mean_pnos'] == 37
+    assert abs(full['ccsd']-water['ccsd']) > 1e-8
+
+
 @pytest.mark.parametrize('n', [5, 6])
 def test_boys_stationarity(n):
     gen = np.random.default_rng(n)
@@ -53,6 +71,21 @@ def test_space_assignment_checks_all_linear_combinations():
     assert list(f) == [0, 0]
 
 
+@pytest.mark.parametrize('localizer', ['boys', 'boys_scdm', 'pipek_mezey'])
+def test_particle_localization_in_rotated_and_empty_spaces(localizer):
+    frag = np.array([0, 0, 1, 1])
+    r = np.zeros((3, 4, 4))
+    r[0] = np.diag([-2., -1., 1., 2.])
+    c, _ = np.linalg.qr(np.random.default_rng(958).normal(size=(4, 4)))
+    for space in (c, c[:, :0]):
+        u, f, pop = led._particle_orbitals(space, np.eye(4), frag, 2, r, localizer=localizer,
+                                           bf_atom=np.arange(4), sqrt_s=np.eye(4))
+        close(u.T @ u, np.eye(space.shape[1]))
+        close(pop.max(axis=0), np.ones(len(f)))
+        if len(f):
+            assert sorted(f) == [0, 0, 1, 1]
+
+
 def test_reference_against_four_index_mo_integrals():
     mol = gto.M(atom='Li 0 0 0; He 0 0 2.55', spin=1, basis='6-31g', verbose=0)
     mf = scf.ROHF(mol).run(conv_tol=1e-12)
@@ -76,7 +109,11 @@ def test_reference_against_four_index_mo_integrals():
 
 def test_excitation_classes_and_transfer_direction():
     x = led.Excitations({}, np.array([0., 0., .5]))
-    x.add((1, 0), [0, 1], [0, 1, 2], np.array([[1., 2., 3.], [4., 5., 6.]]))
+    x.add((1, 0), [0, 1], [0, 1, 2], np.array([[1., 2., 3.], [4., 5., 6.]]), orbitals=(3, 0))
+    p = x.interfragment[0, 3]
+    assert p.fragments == (0, 1)
+    close([p.local_dipole, p.cross, p.to_a, p.to_b, p.other, p.energy], [4, 2, 1, 5, 9, 21])
+    close(x.local_dipole + x.cross, x.dispersion)
     x.add((0, 0), [0, 1], [0, 1], np.array([[7., 8.], [9., 10.]]))
     x.add((0, 0), [1], [2], np.array([[11.]]))
     close(x.intra, [7, 0, 0])
