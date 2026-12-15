@@ -110,6 +110,7 @@ class OpenAdjoint(RefUDLPNO2):
         self.backend = backend
         self.sparse_pairs = ri is not None
         self.somo_hops = getattr(base, 'somo_hops', None)
+        self.coupled_singles = getattr(base, 'coupled_singles', False)
         self._group_spin_blocks = self.sparse_pairs and os.environ.get('DLPNO_OPEN_GROUP_SPIN', '1') == '1'
         self._compact_overlap = self.sparse_pairs and os.environ.get('DLPNO_OPEN_OVERLAP', '1') == '1'
         self._block_sources = (self._compact_overlap and self._group_spin_blocks
@@ -258,8 +259,12 @@ class OpenAdjoint(RefUDLPNO2):
                                        for k, ix in doubles.items()])
             plan, xp = self._overlap_plan(state, doubles, diag, 2)
             transpose = None if plan is None else lambda _: plan.build(xp)
+        precondition = None
+        if cc and self.coupled_singles:
+            from .open_singles import singles_transpose
+            precondition = singles_transpose(self, singles)
         solution = implicit('ccsd' if cc else 'lmp2', x, residual, diag,
-                            self.diagnostics, transpose=transpose)
+                            self.diagnostics, transpose=transpose, precondition=precondition)
         self._assign_pairs(solution, singles, doubles)
         return True
 

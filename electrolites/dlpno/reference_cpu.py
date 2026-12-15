@@ -53,6 +53,10 @@ def orbitals(mol, s, f, c, nocc, ncore, localizer='boys', c_lmo=None,
     return result
 
 
+class _BoysPolishingError(RuntimeError):
+    """The current occupied rotation could not be polished by Newton steps."""
+
+
 def stationary_boys(mol, coefficients, tol=1e-10):
     """Polish the final CIAH orbitals using the actual final gradient.
 
@@ -71,11 +75,11 @@ def stationary_boys(mol, coefficients, tol=1e-10):
         h = LinearOperator((len(g), len(g)), matvec=hop, rmatvec=hop, dtype=float)
         step, status = minres(h, -g, rtol=1e-11, maxiter=1000)
         if status or np.max(abs(hop(step)+g)) > max(tol*.1, 1e-11):
-            raise RuntimeError('Boys polishing Hessian solve did not converge')
+            raise _BoysPolishingError('Boys polishing Hessian solve did not converge')
         if np.max(abs(step), initial=0.) > .1:
-            raise RuntimeError('Boys polishing is outside the local stationary basin')
+            raise _BoysPolishingError('Boys polishing is outside the local stationary basin')
         c = c @ expm(loc.unpack_uniq_var(step))
-    raise RuntimeError('Boys polishing did not reach its gradient tolerance')
+    raise _BoysPolishingError('Boys polishing did not reach its gradient tolerance')
 
 
 def boys_curvature(mol, coefficients):
@@ -156,7 +160,19 @@ def minimum_boys(mol, coefficients, tol=1e-10):
                     rotation[:, ids] = rotation[:, ids]@pair_rotation
             if largest < 1e-8:
                 break
-        c = stationary_boys(mol, c@rotation, tol=tol)
+        c = c @ rotation
+        try:
+            c = stationary_boys(mol, c, tol=tol)
+        except _BoysPolishingError:
+            # Nearly coincident orbital centers can leave a soft collective
+            # rotation after the Jacobi sweeps. Seek a better stationary
+            # basin with CIAH, keeping the same gradient and curvature tests.
+            retry = lo.Boys(mol, c)
+            retry.init_guess = None
+            retry.conv_tol = 1.e-14
+            retry.conv_tol_grad = min(tol, 1.e-10)
+            retry.max_cycle = 300
+            c = stationary_boys(mol, retry.kernel(), tol=tol)
     raise AssertionError('unreachable')
 
 
@@ -249,7 +265,7 @@ class CPUUDLPNO(RefUDLPNO2):
     def __init__(self, *args, integral_backend='dense', ri_backend='cpu',
                  lmo_cut=0., pao_cut=0., cache_bytes=64 << 20, ri_pair_cut=0.,
                  dipole_tail_options=None, local_screening_options=None, somo_hops=None,
-                 ensure_minimum=False, **kwargs):
+                 ensure_minimum=False, coupled_singles=False, **kwargs):
         super().__init__(*args, **kwargs)
         if integral_backend not in ('dense', 'local') or ri_backend not in ('cpu', 'gpu'):
             raise ValueError('Expected dense/local integrals and cpu/gpu RI evaluation')
@@ -266,6 +282,7 @@ class CPUUDLPNO(RefUDLPNO2):
             raise ValueError('somo_hops requires a positive integer and local RI')
         self.somo_hops = somo_hops
         self.ensure_minimum = ensure_minimum
+        self.coupled_singles = coupled_singles
         self._group_spin_blocks = self.sparse_pairs and os.environ.get('DLPNO_OPEN_GROUP_SPIN', '1') == '1'
         self.local_ri_options = dict(lmo_cut=lmo_cut, pao_cut=pao_cut, cache_bytes=cache_bytes,
                                      ri_pair_cut=ri_pair_cut)

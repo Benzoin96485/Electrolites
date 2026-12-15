@@ -14,7 +14,8 @@ from . import reverse as ad
 from .orbital_response import one_center_derivatives, three_center_derivatives
 
 
-def implicit(name, x, residual, diagonal, diagnostics, *, limit=1e-8, transpose=None):
+def implicit(name, x, residual, diagonal, diagnostics, *, limit=1e-8, transpose=None,
+             precondition=None):
     """Replace independent coordinates by a root of R(x, p) = 0.
 
     Solve R_x.T lambda = -incoming once per reverse sweep. Attaching the
@@ -45,8 +46,11 @@ def implicit(name, x, residual, diagonal, diagnostics, *, limit=1e-8, transpose=
         def apply(v):
             return linear([v])[0] if action is None else action(v)
 
+        def inverse(v):
+            return v/diag if precondition is None else precondition(v, diag)
+
         op = LinearOperator((x.size, x.size), matvec=apply, dtype=float)
-        pre = LinearOperator(op.shape, matvec=lambda v: v/diag, dtype=float)
+        pre = LinearOperator(op.shape, matvec=inverse, dtype=float)
         iterations = []
         try:
             lam, status = gmres(op, -seed, M=pre, atol=1e-12, rtol=1e-10,

@@ -8,8 +8,8 @@ The dense CPU reference accepts a GPU energy parent. The experimental
 local implementation can move three-center integrals, their derivatives,
 the iterative triples solve, CCSD integral products, spin-resolved
 triples sources and their derivatives, and repeated amplitude transpose
-products to one GPU. Validation covers
-small molecules and separated hydrogen fragments up to 41 atoms.
+products to one GPU. Validation covers small organic radicals, metal
+aqua ions and separated hydrogen fragments up to 41 atoms.
 
 ## Getting started
 
@@ -533,6 +533,18 @@ source and destination ranks. Each batch has at most 256 directed
 links and an estimated 64 MiB workspace target. A single oversized
 link uses the host scalar expression. See `diagnostics["triples_links"]`
 and `DLPNO_OPEN_TRIPLES_LINKS=0` for the scalar comparison.
+
+The host residual and its independent amplitude transpose use
+$S=\operatorname{diag}(S_\alpha,S_\beta)$. For each nonempty destination
+sector $(s_1,s_2,s_3)$, the three rectangular products use
+$S_{s_1}\otimes S_{s_2}\otimes S_{s_3}$. The transpose scatters the
+masked seed into the corresponding sector and applies each transposed
+factor. All permutations present in the mask are retained. Accumulating
+into a single tensor per destination avoids recording one cubic result
+per link or tile. This implementation is independent of the iterative
+transpose solver. The overlap and Fock derivatives still use the full
+three-axis product, including variations outside the diagonal blocks.
+Set `DLPNO_OPEN_TRIPLES_SPIN_BLOCKS=0` to use the previous tiled path.
 
 Each ordered overlap uses one graph operation for both spin channels.
 It accumulates the PAO metric derivative on the selected rows and
@@ -1410,6 +1422,149 @@ and restores the caller's setting. Both variants also time an explicit
 collection after the gradient. The library keeps its normal collection
 policy. The profiling hooks and 200 ms per-process GPU memory sampler
 are for diagnostics.
+
+### Spin-resolved triples residual and metal aqua ions
+
+The [measurements](../benchmarks/data/dlpno_open_metals_20261215.json)
+include the gradients, residuals and individual finite-difference energies.
+The first CPU test used 130 spin triples from propyl/6-31G with 1,770
+directed replacements, randomized amplitudes and reverse seeds. The
+amplitude transpose took 4.46–4.63 s with the previous tiled code and
+0.93 s with spin blocks. The largest difference was 2.67e-15 or less.
+
+For a full gradient we reused the same converged propyl/6-31G parent on
+one A100 40 GB. After an ethyl warm-up, the new path ran once and the
+previous path ran once, in that order, with one BLAS thread, CUDA graphs
+and a 1024 MiB triples source budget. These are individual observations.
+The first two timers are nested within the full calculation.
+
+| Propyl/6-31G, 17,458 replacements | Previous tiled path | Spin blocks |
+| --- | ---: | ---: |
+| Triples residual construction, s | 21.87 | 6.85 |
+| Independent triples adjoint verification, s | 30.58 | 7.70 |
+| Correlation reverse pass, s | 125.05 | 92.27 |
+| Full gradient after the energy solve, s | 203.94 | 160.82 |
+| Process host high-water mark, GiB | 48.54 | 34.57 |
+| Peak sampled process GPU memory, GiB | 12.68 | 12.68 |
+
+The full gradient speedup was 1.27× and the largest Cartesian change
+was 5.69e-15 Hartree/bohr. The host high-water mark is cumulative within
+the process. The 200 ms GPU samples can miss short-lived allocations.
+
+#### Metal test protocol
+
+The [driver](../benchmarks/dlpno_open_metals.py) specifies asymmetric
+geometries, charge +2, fixed spin, frozen cores, local RI, normal PNO
+settings and a minimum TNO count of one. These numerical tests do not
+establish the ground state, basis convergence or the accuracy of the
+single-reference model for a metal. Each displaced energy starts with
+a fresh ROHF calculation. A small Newton correction is available for
+an unconverged reference. The driver reruns SCF, checks its orbital
+gradient norm against 1e-10 and tests internal ROHF stability.
+
+For [Mn(H₂O)]²⁺ (sextet, 3-21G), the occupied localization encountered
+negative curvature and the subsequent short Newton polishing failed.
+After the Jacobi sweeps, the localizer now retries these specific
+polishing failures with PySCF's augmented Hessian optimizer in the
+same occupied space. The original stationarity and curvature checks
+still apply to each block. The final scaled minimum curvatures for
+doubly and singly occupied orbitals were 4.88e-5 and 6.46e-9.
+
+The comparison uses a normalized direction with translation removed
+(seed 472). All populated selection masks and all three sets of TNO
+domains and ranks must agree. One displaced Mn geometry changed the
+dipole tree subdivision. All three geometries explicitly excluded all
+78 unordered pairs from the tail, with zero direct and far interactions
+and zero tail energy. The metal driver allows a different tree hash only
+when both sums are provably empty. It retains the hashes in the report.
+The smallest absolute diagonal Mn LMO overlap exceeded 0.9999999875.
+
+#### Coupled singles in the Cu doublet
+
+For [Cu(H₂O)₂]²⁺ (doublet, STO-3G) the default diagonal CCSD update
+with six DIIS vectors stalled. The energy stopped changing in the
+printed history but the largest singles block RMS was still 2.11e-4
+at iteration 106. With 24 vectors it was 1.39e-5 at iteration 76.
+The diagonal controls were stopped early. Their energies are unsuitable
+for derivatives.
+
+The CPU parent accepts `coupled_singles=True` to approximate the
+singles Jacobian by differentiating the dressed Fock term at zero
+amplitudes. For destination $i$ in its diagonal pair space $p=ii$,
+the block from $j$ in $q=jj$ is
+
+$$
+H_{ia,jb}=\sum_{c\in p}
+\left[(ai|jc)_p-(ac|ji)_p-\delta_{ac} F_{ji}
+      +\delta_{ij} F_{ac}\right] S^{pq}_{cb}.
+$$
+
+The [preconditioner](../electrolites/dlpno/open_singles.py) packs
+spin-allowed singles in spatial orbital order, using only occupied
+neighbors in each diagonal domain. A block holds up to 256 coordinates.
+Oversized individual orbital spaces and blocks with condition number
+at least $10^{12}$ retain the diagonal update. The cap bounds storage
+and factorization work per block. For Cu all 192 coordinates fit into
+one block. Its LU factors give the singles step $-H^{-1}R_1$. The
+adjoint builds the corresponding transposed preconditioner, gathering
+from the alpha-first packed order. The full CCSD residual, DIIS error
+vectors, convergence thresholds and independent adjoint check are
+unchanged. This option is off by default.
+
+With 24 DIIS vectors and coupled singles, the center and both displaced
+CCSD solves converged in 30 iterations. The largest singles and doubles
+block RMS at the center were 1.43e-12 and 2.37e-12, respectively.
+
+#### Metal gradients and sensitivity to the displacement
+
+Each row compares a single total derivative in Hartree/bohr. The step
+is in bohr. The time covers the gradient after the CPU energy solve.
+
+| Ion | A100 | AOs | Spin triples | Gradient, s | Step | Analytic | Central difference | Absolute error |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Mn(H₂O)]²⁺ | 40 GB | 40 | 412 | 103.65 | 1e-4 | 0.013719061218 | 0.013719059098 | 2.12e-9 |
+| [Cu(H₂O)₂]²⁺ | 80 GB | 32 | 374 | 134.20 | 2e-4 | −0.003082660956 | −0.003082660669 | 2.87e-10 |
+
+The center CPU solves took 233.29 and 277.41 s, respectively. The
+largest MP2, CCSD or triples adjoint residual was below 5.63e-12.
+The Mn and Cu triples adjoints took 1.54 and 0.44 s. CCSD residual
+construction and integral preparation together took 25.66 and 41.43 s.
+The remaining correlation reverse work after the CCSD and triples
+adjoint timers was 40.89 and 41.21 s. The metal runs used different
+devices and basis sets, so these timings do not measure scaling.
+
+The Cu step was chosen from a preliminary MP2 step scan. At 1e-4 bohr,
+the ordinary MP2 error was 2.30e-8, including a reference error of
+2.36e-8. At 2e-4 bohr, the MP2 error was 2.96e-10. The archive includes
+the larger steps of 4e-4 and 8e-4, where the MP2 differences were less
+accurate and branch continuity was not checked.
+
+We also repeated Cu CCSD(T) at 1e-4 bohr. The ordinary total difference
+**failed** the 2e-8 threshold with an error of 2.018e-8. The correlation
+contribution differed by −2.57e-9, while the ROHF difference alone
+differed by +2.365e-8. Both pairs of displacements preserved all tracked
+selections. The 2e-4 trial used the coupled update prototype and the
+half step used the integrated implementation. The independent centers
+agreed in total energy and within 1.53e-14 in the amplitudes.
+
+For an independent numerical check, we used the same occupied subspaces,
+removed roundoff in their overlap metric, and accumulated the HF energy
+with extended precision from double-precision AO integrals. Adding the
+correlation difference separately gave absolute total errors of 4.28e-9
+at 1e-4 bohr and 3.18e-9 at 2e-4 bohr. This control changes the
+reference arithmetic and integral evaluation, so it cannot isolate a
+single source of roundoff. It uses a dense four-index integral tensor
+only in the optional benchmark audit, restricted to at most 48 AOs.
+
+Run the following commands on a single GPU. The Cu audit includes two
+extra displaced energies and requires extended-precision long double.
+Use only `--fd` for the ordinary check at the selected step.
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 DLPNO_NGPU=1
+python -m benchmarks.dlpno_open_metals --case mn1 --fd --output mn.json
+python -m benchmarks.dlpno_open_metals --case cu2 --fd --audit-reference --output cu.json
+```
 
 ## Scope and failure modes
 

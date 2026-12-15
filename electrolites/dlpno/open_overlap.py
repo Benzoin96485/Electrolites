@@ -1,6 +1,8 @@
 """Projections and their adjoints in local open-shell virtual spaces."""
 
 from collections import defaultdict
+from itertools import product
+import os
 import time
 
 import numpy as np
@@ -114,6 +116,106 @@ def _tile(rows, device, stats):
     return keys, ad.operation(out, inputs, reverse, reverse)
 
 
+def _axis_product(a, b, c, x):
+    """Three rectangular GEMMs without moving an axis of a cubic array."""
+    y = (a @ x.reshape(a.shape[1], -1)).reshape(a.shape[0], *x.shape[1:])
+    return (b @ y) @ c.T
+
+
+def _spin_links(state, masks, batches, stats):
+    """Accumulate all occupied replacements into one masked residual.
+
+    Only the host value and amplitude VJP use the spin-diagonal overlap.
+    The S and Fock derivatives still use the unrestricted three-axis
+    product, including off-block derivatives for arbitrary input triples.
+    """
+    keys = list(masks)
+    positions = {k: i for i, k in enumerate(keys)}
+    slots = {}
+    sectors = []
+    for key in keys:
+        q = state.tp[state._sot_trip[key]]
+        if q not in slots:
+            slots[q] = (state._vslice(q, 0), state._vslice(q, 1))
+        sectors.append([bits for bits in product((0, 1), repeat=3)
+                        if masks[key][tuple(slots[q][i] for i in bits)].any()])
+
+    # Retain a single reference per input, even when an orbital replacement
+    # appears in several tiles. No per-link cubic values survive the sweep.
+    pairs, fock, tiles = {}, {}, []
+    for rows in batches:
+        tile = []
+        for k, other, p, q, l, i, sign in rows:
+            si = pairs.setdefault((p, q), len(pairs))
+            fi = fock.setdefault((l, i), len(fock))
+            tile.append((positions[k], positions[other], si, fi, sign))
+        tiles.append(tile)
+    inputs = ([state.T3[k] for k in keys] + [state.S(p, q) for p, q in pairs]
+              + [state._fock_oo(l, i) for l, i in fock])
+    nt, ns = len(keys), len(pairs)
+    values = list(map(ad.primal, inputs))
+    amplitudes, matrices, factors = values[:nt], values[nt:nt+ns], values[nt+ns:]
+    slices = [(slots[p], slots[q]) for p, q in pairs]
+    device = state.backend == 'cupy'
+    masks = list(masks.values())
+
+    def apply(blocks, transpose):
+        # Independent from the flattened overlap operator used by GMRES.
+        outputs = [np.zeros_like(t) for t in amplitudes]
+        for tile in tiles:
+            for dst, src, si, fi, sign in tile:
+                left, right = slices[si]
+                matrix = matrices[si]
+                sa, sb = matrix[left[0], right[0]], matrix[left[1], right[1]]
+                i, j = dst, src
+                if transpose:
+                    i, j = j, i
+                    left, right = right, left
+                    sa, sb = sa.T, sb.T
+                spin = (sa, sb)
+                weight = sign*factors[fi]
+                for a, b, c in sectors[dst]:
+                    x = blocks[j][right[a], right[b], right[c]]
+                    if x.size:
+                        outputs[i][left[a], left[b], left[c]] += weight*_axis_product(
+                            spin[a], spin[b], spin[c], x)
+        return outputs
+
+    def reverse(seed, needed=None):
+        blocks, offset = [], 0
+        for mask in masks:
+            block = np.zeros(mask.shape)
+            end = offset + np.count_nonzero(mask)
+            block[mask] = seed[offset:end]
+            blocks.append(block)
+            offset = end
+        dt = apply(blocks, True) if needed is None or any(needed[:nt]) else [None]*nt
+        if needed is not None and not any(needed[nt:]):
+            return dt + [None]*(ns+len(factors))
+        start = time.perf_counter()
+        ds = [np.zeros_like(s) for s in matrices]
+        df = np.zeros(len(factors))
+        for tile in tiles:
+            s = np.stack([matrices[r[2]] for r in tile])
+            t = np.stack([amplitudes[r[1]] for r in tile])
+            z = np.stack([blocks[r[0]] for r in tile])
+            if device:
+                import cupy as cp
+                u, v = _link_bars(cp.asarray(s), cp.asarray(t), cp.asarray(z))
+                u, v = u.get(), v.get()
+            else:
+                u, v = _link_bars(s, t, z)
+            for (_, _, si, fi, sign), du, dv in zip(tile, u, v):
+                ds[si] += (sign*factors[fi])*du
+                df[fi] += sign*dv
+        stats['reverse_seconds'] += time.perf_counter()-start
+        stats['reverse_links'] += stats['links']
+        return [*dt, *ds, *df]
+
+    value = np.concatenate([x[m] for x, m in zip(apply(amplitudes, False), masks)])
+    return ad.operation(value, inputs, reverse, reverse)
+
+
 def triples_residual(state, numeric, masks, limit=64 << 20):
     """Grouped overlap part of the spin-resolved residual on the converged T3."""
     stats = state.diagnostics['triples_links'] = dict(
@@ -122,6 +224,8 @@ def triples_residual(state, numeric, masks, limit=64 << 20):
     result = {k: state.W3[k] - state.D3[k]*state.T3[k] for k in masks}
     groups = defaultdict(list)
     fock = {}
+    packed = os.environ.get('DLPNO_OPEN_TRIPLES_SPIN_BLOCKS', '1') == '1'
+    batches = []
 
     def flush(rows):
         keys, values = _tile(rows, state.backend == 'cupy', stats)
@@ -142,6 +246,12 @@ def triples_residual(state, numeric, masks, limit=64 << 20):
     for (m, n), entries in groups.items():
         per_link = 8*(14*max(n, m)**3 + 6*m*n + 8)
         count = min(256, limit//per_link)
+        if packed and count:
+            batches.extend(entries[i:i+count] for i in range(0, len(entries), count))
+            stats['links'] += len(entries)
+            stats['estimated_peak_bytes'] = max(stats['estimated_peak_bytes'],
+                                                per_link*min(count, len(entries)))
+            continue
         rows = []
         for k, other, p, q, l, i, sign in entries:
             if (l, i) not in fock:
@@ -158,4 +268,9 @@ def triples_residual(state, numeric, masks, limit=64 << 20):
                 rows = []
         if rows:
             flush(rows)
-    return ad.concatenate([result[k][mask] for k, mask in masks.items()])
+    value = ad.concatenate([result[k][mask] for k, mask in masks.items()])
+    if batches:
+        stats['tiles'] = len(batches)
+        stats['spin_block_links'] = stats['links']
+        value = value + _spin_links(state, masks, batches, stats)
+    return value

@@ -27,6 +27,51 @@ def test_stationary_boys_saddle_is_repaired():
     assert np.max(abs(repaired@repaired.T-original@original.T)) < 1e-12
 
 
+@pytest.mark.parametrize('case', ['mn1', 'cu2'])
+def test_aqua_occupied_minima(case):
+    from benchmarks.dlpno_open_metals import extended_reference, molecule, reference
+    from benchmarks.dlpno_open_triples import _local
+    mf = reference(molecule(case))
+    assert mf.converged
+    assert np.linalg.norm(mf.get_grad(mf.mo_coeff, mf.mo_occ)) < 1.e-10
+    if np.finfo(np.longdouble).nmant > np.finfo(float).nmant:
+        assert abs(extended_reference(mf)-mf.e_tot) < 1.e-10
+    d = _local(mf, ensure_minimum=True, MIN_TNOS=1)
+    d.setup()
+    assert 'domo' in d.localization_info
+    if case == 'mn1':
+        assert 'somo' in d.localization_info
+    for info in d.localization_info.values():
+        assert info['verified_minimum']
+        assert info['stationary_residual'] < 1.e-10
+        assert info['scaled_curvature'] >= -1.e-8
+
+
+def test_metal_displacements_require_empty_tail_for_changed_tree(monkeypatch):
+    from types import SimpleNamespace
+    from benchmarks import dlpno_open_metals as metals
+
+    def point(label):
+        tree = SimpleNamespace(signature=label, exclusions={(0, 1)})
+        info = dict(sources=2, exclusions=1, topology_sha256=label,
+                    direct_pairs=0, far_cell_pairs=0, represented_pairs=0)
+        return SimpleNamespace(n=2, mol=None, orb=SimpleNamespace(C_lmo=np.eye(2)),
+                               _dipole_tail_tree=tree, dipole_tail_diagnostics=info,
+                               _benchmark_passes=[1], e={'dipole': 0.})
+
+    monkeypatch.setattr(metals, 'signature', lambda d: (d.n, d._dipole_tail_tree.signature))
+    monkeypatch.setattr(metals.gto, 'intor_cross', lambda *args: np.eye(2))
+    left, right = point('a'), point('b')
+    assert metals.compare_branches(left, right) == 1.
+    right.dipole_tail_diagnostics['represented_pairs'] = 1
+    with pytest.raises(RuntimeError, match='selections'):
+        metals.compare_branches(left, right)
+    right = point('b')
+    right._benchmark_passes = [2]
+    with pytest.raises(RuntimeError, match='selections'):
+        metals.compare_branches(left, right)
+
+
 def test_normalized_cholesky_roundoff_ties_are_deterministic():
     from electrolites.dlpno.setup import pivoted_cholesky
     matrix = np.array([[1., .8, .2], [.8, 1., .4], [.2, .4, 1.]])

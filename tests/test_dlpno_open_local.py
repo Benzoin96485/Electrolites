@@ -23,6 +23,57 @@ def _baseline():
     return np.array(record['t1_gradient'])
 
 
+def test_coupled_singles_step():
+    from electrolites.dlpno.open_singles import _groups, coupled_singles, singles_transpose
+    rng = np.random.default_rng(472)
+    original = driver()
+    original.kernel()
+    d = driver()
+    d.coupled_singles = True
+    d.kernel()
+    for key in ('ccsd', 't', 'tot'):
+        assert abs(d.e[key]-original.e[key]) < 2e-10
+    np.testing.assert_allclose(d.nuc_grad_method().kernel(), original.nuc_grad_method().kernel(),
+                               rtol=0., atol=2e-9)
+
+    # A directional difference of the actual dressed Fock term should
+    # return the input after applying the unpartitioned preconditioner.
+    (columns, size), = _groups(d, 256)
+    assert size > 1
+    direction = [np.zeros_like(t) for t in d.T1]
+    for i, (_, active, _) in columns.items():
+        direction[i][active] = rng.normal(size=direction[i][active].shape)
+
+    def fock(h):
+        d.T1 = [h*t for t in direction]
+        result = []
+        for i, (x, _) in enumerate(d.so):
+            p = d.pl.ij[x, x]
+            result.append(d._dress(p)['Ft'][d.cc[p]['o']:, d.cc[p]['pos'][i]])
+        return result
+
+    h = 1.e-5
+    residual = [(p-m)/(2*h) for p, m in zip(fock(h), fock(-h))]
+    steps = coupled_singles(d)(residual)
+    for i in columns:
+        np.testing.assert_allclose(steps[i], direction[i], atol=2.e-8, rtol=1.e-8)
+    assert coupled_singles(d, limit=0)(residual) == {}
+    blocks = list(_groups(d, max(a.stop-a.start for _, a, _ in columns.values())))
+    assert len(blocks) > 1
+    assert sum(n for _, n in blocks) == size
+
+    # The adjoint packs all alpha singles first, then all beta singles.
+    # Check both packing and transpose on a nonsymmetric local Jacobian.
+    singles = [columns[i][1] for i in range(len(d.so))]
+    seed = rng.normal(size=size+3)
+    diagonal = rng.uniform(.5, 2., len(seed))
+    result = singles_transpose(d, singles)(seed, diagonal)
+    rhs = np.concatenate([r[a] for r, a in zip(residual, singles)])
+    delta = np.concatenate([steps[i][a] for i, a in enumerate(singles)])
+    np.testing.assert_allclose(result[:size] @ rhs, seed[:size] @ delta, atol=2.e-11)
+    np.testing.assert_allclose(result[size:], seed[size:]/diagonal[size:])
+
+
 def test_sparse_replacements_match_unrestricted_spin_scan():
     # Two overlapping triangles. A replacement can be absent from the
     # neighborhood of the orbital that leaves the pair or triple.

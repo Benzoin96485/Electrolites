@@ -7,7 +7,7 @@ import pytest
 from benchmarks.dlpno_open_local import driver
 from electrolites.dlpno import reverse as ad
 from electrolites.dlpno.open_adjoint import OpenAdjoint
-from electrolites.dlpno.open_overlap import _tile, spin_overlap, triples_residual
+from electrolites.dlpno.open_overlap import _spin_links, _tile, spin_overlap, triples_residual
 
 
 def _compare(actual, reference, inputs, rng, atol=3e-12):
@@ -59,6 +59,41 @@ def test_spin_overlap_rectangular_sparse_metric(labels):
     _compare(spin_overlap(state, 0, 0), state._reference_overlap(0, 0), inputs, rng)
 
 
+def test_spin_resolved_links_with_rectangular_blocks():
+    # Neither T nor its cotangent has any permutation symmetry. Even at a
+    # spin-diagonal S the unrestricted off-diagonal derivatives can be nonzero.
+    rng = np.random.default_rng(199)
+    ranks = [(2, 3), (1, 2), (3, 2)]
+    dims = list(map(sum, ranks))
+    t = [ad.Variable(rng.normal(size=(d,)*3)) for d in dims]
+    masks = {i: rng.random(x.shape) < .6 for i, x in enumerate(t)}
+    masks[0][:2, :2, :2] = False
+    masks[1][1:, :1, 1:] = False
+    f = {(1, 0): ad.Variable(.4), (2, 0): ad.Variable(0.)}
+    s = {}
+    for i, j in [(0, 1), (2, 1), (1, 2)]:
+        x = rng.normal(size=(dims[i], dims[j]))
+        a, b = ranks[i][0], ranks[j][0]
+        x[:a, b:] = x[a:, :b] = 0.
+        s[i, j] = ad.Variable(x)
+    rows = [[(0, 1, 0, 1, 1, 0, -1), (2, 1, 2, 1, 1, 0, 1)],
+            [(0, 1, 0, 1, 2, 0, 1)], [(1, 2, 1, 2, 1, 0, -1)]]
+    st = SimpleNamespace(T3=t, tp=range(3), _sot_trip=range(3), backend='numpy',
+                         _vslice=lambda q, b: (slice(None, ranks[q][0]), slice(ranks[q][0], None))[b],
+                         S=lambda p, q: s[p, q], _fock_oo=lambda l, i: f[l, i])
+    stats = dict(links=4, reverse_links=0, reverse_seconds=0.)
+    actual = _spin_links(st, masks, rows, stats)
+    expected = [0.]*3
+    for tile in rows:
+        for dst, src, p, q, l, i, sign in tile:
+            a = s[p, q]
+            expected[dst] += sign*f[l, i]*ad.einsum('aA,bB,cC,ABC->abc', a, a, a, t[src])
+    reference = ad.concatenate([expected[i][m] for i, m in masks.items()])
+    sources = [*s.values(), *f.values()]
+    for inputs in (t, sources, t+sources):
+        _compare(actual, reference, inputs, rng)
+
+
 def _check_links(device):
     rng = np.random.default_rng(180)
     for m, n in ((2, 4), (4, 3)):
@@ -104,10 +139,12 @@ def test_grouped_residuals_match_scalar_sources(monkeypatch):
     masks = {k: block.v != 1. for k, block in state.D3.items()}
     numeric = state._triples_state()
     reference = ad.concatenate([state._triples_residual(k, masks)[m] for k, m in masks.items()])
-    for limit in (1, 64 << 20):
+    for limit, spin in ((1, '1'), (64 << 20, '0'), (64 << 20, '1')):
+        monkeypatch.setenv('DLPNO_OPEN_TRIPLES_SPIN_BLOCKS', spin)
         actual = triples_residual(state, numeric, masks, limit=limit)
         info = state.diagnostics['triples_links']
         assert info['scalar_links' if limit == 1 else 'links'] > 0
+        assert ('spin_block_links' in info) == (limit > 1 and spin == '1')
         inputs = [state.Fa_lmo, state.Fb_lmo, *state.T3.values(), *state.W3.values(),
                   *state.D3.values(), *state._S.values()]
         _compare(actual, reference, inputs, rng)

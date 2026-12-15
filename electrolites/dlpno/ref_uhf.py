@@ -922,6 +922,10 @@ class RefUDLPNO:
         canon = [k for k in self.sop if k[0] < k[1]]
         strong = [k for k in canon if strong_sp[self._sp(k)]]
         Gu = {k: self._G_cc(k) for k in self.sop}
+        solve_singles = None
+        if getattr(self, 'coupled_singles', False):
+            from .open_singles import coupled_singles
+            solve_singles = coupled_singles(self)
         diis = DIIS(opt['DIIS_MAX_VECS'])
         e_prev = 0.
         for it in range(1, opt['MAXITER'] + 1):
@@ -934,7 +938,11 @@ class RefUDLPNO:
             R2 = self._R2(dr, Gu, strong)
             r1 = max(_rms(r) for r in R1)
             r2 = max((_rms(R2[k]) for k in strong), default=0.)
+            steps = solve_singles(R1) if solve_singles is not None else {}
             for I in range(nso):
+                if I in steps:
+                    self.T1[I] = self.T1[I] - steps[I]
+                    continue
                 x, s = self.so[I]
                 dd = pl.ij[x, x]
                 e = self._evec(dd) - self._fdiag(I)
