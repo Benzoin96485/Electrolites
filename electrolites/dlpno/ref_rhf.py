@@ -792,6 +792,9 @@ class RefDLPNO:
     # ------------------------------------------------------------------
     def triples_sparsity(self, prescreen):
         opt, pl, n = self.opt, self.pl, self.n
+        # Only the screened correction depends on the preliminary energies.
+        # Keep their individual graph edges until this filter has run.
+        self._split_screen = prescreen and getattr(self, '_split_t0_sources', False)
         if prescreen:
             trip = []
             for p, (i, j) in enumerate(pl.pairs):
@@ -926,7 +929,7 @@ class RefDLPNO:
                 self.W3.append(W)
                 self.V3.append(V)
                 self.T3.append(T3)
-        self.e_ijk = np.array(energies)
+        self.e_ijk = energies if getattr(self, '_split_screen', False) else np.array(energies)
         return E
 
     @staticmethod

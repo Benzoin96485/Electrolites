@@ -14,7 +14,7 @@ from scipy.linalg import solve_sylvester, solve_triangular
 from . import reverse as ad, setup as su
 from .adjoint import AdjointDLPNO, orthocanonicalize, values
 from .open_orbitals import OrbitalInputs, implicit
-from .open_overlap import spin_overlap, triples_residual
+from .open_overlap import mp2_row, spin_overlap, triples_residual
 from .open_source_window import source_window
 from .open_transpose import OverlapTranspose
 from .ref_uhf2 import RefUDLPNO2
@@ -288,8 +288,11 @@ class OpenAdjoint(RefUDLPNO2):
                 plan = CCSDPlan(state, x.v, residual.v, singles, doubles)
                 transpose = lambda _: plan.build()
         else:
-            residual = ad.concatenate([self._mp2_residual(*k, g)[ix]
-                                       for k, ix in doubles.items()])
+            if self.sparse_pairs and os.environ.get('DLPNO_OPEN_FUSE_MP2', '1') == '1':
+                residual = ad.concatenate([mp2_row(self, k, ix, g[k]) for k, ix in doubles.items()])
+            else:
+                residual = ad.concatenate([self._mp2_residual(*k, g)[ix]
+                                           for k, ix in doubles.items()])
             plan, xp = self._overlap_plan(state, doubles, diag, 2)
             transpose = None if plan is None else lambda _: plan.build(xp)
         precondition = None
@@ -346,12 +349,13 @@ class OpenAdjoint(RefUDLPNO2):
                 else:
                     dr[p] = dr[self.pl.ji[p]] = self._dress(p)
         if grouped:
+            fuse = os.environ.get('DLPNO_OPEN_FUSE_GROUPS', '1') == '1'
             if self._block_sources:
                 from .open_ccsd_blocks import BlockResidual
-                self._cc_groups = BlockResidual(self)
+                self._cc_groups = BlockResidual(self, fuse=fuse)
             else:
                 from .open_ccsd_groups import OccupiedGroups
-                self._cc_groups = OccupiedGroups(self)
+                self._cc_groups = OccupiedGroups(self, fuse=fuse)
         try:
             r1 = self._R1(dr)
             r2 = self._R2(dr, g, doubles)
@@ -471,8 +475,33 @@ class OpenAdjoint(RefUDLPNO2):
             self._triples_batch = (self.ri is not None and self._group_spin_blocks
                                    and os.environ.get('DLPNO_OPEN_TRIPLES_SOURCES', '1') == '1')
             self._tno_density = {}
+            self._share_tno = (self._triples_batch
+                               and os.environ.get('DLPNO_OPEN_SHARE_TNO', '1') == '1')
+            self._tno_bases, self._tno_spectra = {}, {}
+            self._tno_hits = 0
+        self._prescreen = prescreen
         self._reuse_tno_sources = self._triples_batch and not prescreen and self.triples in ('t', 't1')
         return super().triples_sparsity(prescreen)
+
+    def _tno_basis(self, paos):
+        if not self._share_tno:
+            return self._reference_tno_basis(paos)
+        key = self.opt['S_CUT'], tuple(paos)
+        if key not in self._tno_bases:
+            self._tno_bases[key] = self._reference_tno_basis(paos)
+        return self._tno_bases[key]
+
+    def _tno_spectrum(self, i, j, k, paos):
+        # The final two passes use the same CC root and pair spaces. Only
+        # the cut changes. Prescreen domains can differ and are short-lived.
+        if not self._share_tno or not self._reuse_tno_sources:
+            return self._reference_tno_spectrum(i, j, k, paos)
+        key = i, j, k, self.opt['S_CUT'], tuple(paos)
+        if key not in self._tno_spectra:
+            self._tno_spectra[key] = self._reference_tno_spectrum(i, j, k, paos)
+        else:
+            self._tno_hits += 1
+        return self._tno_spectra[key]
 
     def _pair_density_pno(self, p):
         # CC pair spaces and amplitudes are fixed across all TNO passes.
@@ -534,8 +563,11 @@ class OpenAdjoint(RefUDLPNO2):
             if self._triples_batch:
                 self.diagnostics['triples_sources'].update(
                     pair_densities=len(self._tno_density),
+                    unique_tno_bases=len(self._tno_bases), reused_spectra=self._tno_hits,
                     shared_t0=self._shared_t0)
                 self._tno_density.clear()
+                self._tno_bases.clear()
+                self._tno_spectra.clear()
         if singles:
             energy = energy + _singles(self.inputs, self.ncore)
         return energy
@@ -596,6 +628,8 @@ for _name in (
         '_triples_residual'):
     setattr(OpenAdjoint, _name, rebind(getattr(RefUDLPNO2, _name), **_namespace))
 OpenAdjoint._reference_t0 = rebind(RefUDLPNO2.lccsd_t0, **_namespace)
+OpenAdjoint._reference_tno_basis = rebind(RefUDLPNO2._tno_basis, **_namespace)
+OpenAdjoint._reference_tno_spectrum = rebind(RefUDLPNO2._tno_spectrum, **_namespace)
 OpenAdjoint._reference_overlap = rebind(RefUDLPNO2.S, **_namespace)
 OpenAdjoint._reference_oo = rebind(RefUDLPNO2._B_oo, **_namespace)
 OpenAdjoint._reference_ov = rebind(RefUDLPNO2._B_ov, **_namespace)

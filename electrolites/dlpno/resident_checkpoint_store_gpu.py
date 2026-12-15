@@ -70,7 +70,7 @@ class CheckpointStore(_Store):
         self.statistics.update(checkpointed_graphs=True,host_input_bytes=0,
             device_input_cache_limit_bytes=requested,device_input_cache_bytes=0,
             device_input_uploads=0,device_input_upload_bytes=0,input_evictions=0,
-            region_replays=0,verified_replays=0,retained_graphs=0,
+            region_replays=0,verified_replays=0,retained_graphs=0,zero_energy_batches_skipped=0,
             largest_region_pool_bytes=0,forward_checksums=True,
             primal_only_forward=self.primal_only_forward,primal_only_forward_regions=0,
             primal_only_forward_records=0,reverse_traced_records=0)
@@ -216,6 +216,19 @@ class CheckpointStore(_Store):
         return packed,rows
 
     def reverse(self,tasks,needed_keys,consume):
+        # A resident stage has one packed output. A nonzero screened term
+        # in one task must not trigger a replay of every other T0 batch.
+        # Keep omitted recipes intact for a later, differently seeded VJP.
+        active=[]
+        for key,seed in tasks:
+            if self.regions[key].spec.get('energy_only') and not np.any(seed):
+                self.statistics['zero_energy_batches_skipped']+=1
+                if consume:
+                    if key in self.graphs:self._drop_cached(key)
+                    del self.regions[key]
+            else:
+                active.append((key,seed))
+        tasks=active
         if self.cotangent_limit:
             return self._reverse_cached(tasks,needed_keys,consume)
         needed_keys=set(needed_keys);accumulated={}

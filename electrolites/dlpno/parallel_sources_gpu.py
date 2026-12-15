@@ -272,11 +272,15 @@ def task_window(prepared, *, devices, kind, pool=None, prepare_start=None, extra
 
     def run(seed=None, needed=None):
         begin = time.perf_counter()
-        tasks = []
+        tasks, active = [], []
         for i, (spec, mapping) in enumerate(zip(specs, mappings)):
+            part = None if seed is None else seed[task_offsets[i]:task_offsets[i+1]]
+            if part is not None and spec.get('energy_only') and not np.any(part):
+                info['zero_energy_batches_skipped'] = info.get('zero_energy_batches_skipped', 0)+1
+                continue
+            active.append(i)
             flags = [False]*len(mapping) if needed is None else [needed[j] for j in mapping]
-            tasks.append((spec, tuple(values[j] for j in mapping),
-                          None if seed is None else seed[task_offsets[i]:task_offsets[i+1]], flags))
+            tasks.append((spec, tuple(values[j] for j in mapping), part, flags))
         outputs = pool.run(tasks)
         phase = 'forward' if seed is None else 'reverse'
         info[phase+'_seconds'] += time.perf_counter()-begin
@@ -284,7 +288,10 @@ def task_window(prepared, *, devices, kind, pool=None, prepare_start=None, extra
             key = str(evidence['device'])
             info['device_task_counts'][key] = info['device_task_counts'].get(key, 0)+1
             info['largest_live_worker_device_bytes'] = max(info['largest_live_worker_device_bytes'], evidence['live_worker_device_bytes'])
-        return [value for value, _ in outputs]
+        parts = [()]*len(specs)
+        for i, (value, _) in zip(active, outputs, strict=True):
+            parts[i] = value
+        return parts
 
     forward = run()
     task_offsets = np.cumsum([0]+[packed.size for packed, _ in forward])

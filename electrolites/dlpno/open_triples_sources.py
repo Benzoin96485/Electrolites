@@ -359,6 +359,14 @@ def triples_sources(state, save, limit=None):
         if save:
             _, state.W3[key], state.V3[key], state.D3[key] = term
             state.T3[key] = state.W3[key]/state.D3[key]
-    state.e_ijk = ad.Numpy().array(by_triplet)
+    # Only discarded triplets contribute this pass to the final energy.
+    # A packed vector would connect even an empty discarded spin sector to
+    # every retained source tile. The reference filter iterates the entries.
+    separate_screen = getattr(state, '_prescreen', False) and getattr(state, '_share_tno', False)
+    state.e_ijk = by_triplet if separate_screen else ad.Numpy().array(by_triplet)
+    if separate_screen:
+        cut = state.opt['T_CUT_TRIPLES_WEAK']
+        stats['screened_source_triplets'] = sum(
+            isinstance(x, ad.Variable) and bool(abs(ad.primal(x)) < cut) for x in by_triplet)
     state._sot_trip = {key: t for t, key in state.sot}
     return total

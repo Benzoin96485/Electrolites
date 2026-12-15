@@ -1343,6 +1343,23 @@ class RefUDLPNO:
                             seen.add(key)
                             self.sot.append((t, key))
 
+    def _tno_basis(self, paos):
+        sd = self.orb.S_pao[np.ix_(paos, paos)]
+        xo, _ = su.orthocanonicalize(sd, self.Fa_pao[np.ix_(paos, paos)], self.opt['S_CUT'])
+        return xo
+
+    def _tno_spectrum(self, i, j, k, paos):
+        """Untruncated triplet space, independent of the TNO cutoff and scale."""
+        xo = self._tno_basis(paos)
+        density = 0.
+        for a, b in ((i, j), (j, k), (i, k)):
+            p = self.pl.ij[a, b]
+            s = self.Xpno[p].T @ self.orb.S_pao[np.ix_(self.pao[p], paos)] @ xo
+            density = density + s.T @ self._pair_density_pno(p) @ s
+        density /= 3.
+        occ, u = np.linalg.eigh(density)
+        return xo, occ[::-1], u[:, ::-1]
+
     def tno_transform(self, t_cut):
         """TNOs per spatial triplet; stored as extra 'pairs' after the real
         ones so that S(), _B_ov() etc. serve triplets too."""
@@ -1358,16 +1375,7 @@ class RefUDLPNO:
         self._same_tno_ranks = getattr(self, '_reuse_tno_sources', False)
         for t, (i, j, k) in enumerate(self.trip):
             paos = self.t_paos[t]
-            Sd = self.orb.S_pao[np.ix_(paos, paos)]
-            Xo, _ = su.orthocanonicalize(Sd, self.Fa_pao[np.ix_(paos, paos)], opt['S_CUT'])
-            D = 0.
-            for a, b in ((i, j), (j, k), (i, k)):
-                p = pl.ij[a, b]
-                s = self.Xpno[p].T @ self.orb.S_pao[np.ix_(self.pao[p], paos)] @ Xo
-                D = D + s.T @ self._pair_density_pno(p) @ s
-            D /= 3.
-            occ, U = np.linalg.eigh(D)
-            occ, U = occ[::-1], U[:, ::-1]
+            Xo, occ, U = self._tno_spectrum(i, j, k, paos)
             nfin = sum(1 for a in range(len(occ))
                        if abs(occ[a]) >= self.tno_scale[t] * t_cut or a < opt['MIN_TNOS'])
             nfin = max(1, nfin)

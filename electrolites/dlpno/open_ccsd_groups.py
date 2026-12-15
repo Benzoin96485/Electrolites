@@ -9,6 +9,68 @@ from collections import defaultdict
 import numpy as np
 
 from . import reverse as ad
+from .local_projection import projection_bars
+
+
+def _projections(rows, *, exchange=False):
+    """Stack S G S^T, or S^T K^T S, for a ragged occupied neighborhood."""
+    inputs = [x for row in rows for x in row]
+    if exchange:
+        terms = [(ad.primal(s).T, ad.primal(k).T) for s, k in rows]
+    else:
+        terms = [(ad.primal(s), ad.primal(k)) for s, k in rows]
+    value = np.stack([s @ k @ s.T for s, k in terms])
+
+    def reverse(seed):
+        bars = []
+        for (s, k), z in zip(terms, seed):
+            ds, dk, _ = projection_bars(s, k, z)
+            bars.extend((ds.T, dk.T) if exchange else (ds, dk))
+        return bars
+
+    return ad.operation(value, inputs, reverse, owns_cotangents=True)
+
+
+def _ring_right(rows):
+    """Stack A G^T B, where the inner virtual ranks can vary by row."""
+    inputs = [x for row in rows for x in row]
+    terms = [tuple(map(ad.primal, row)) for row in rows]
+    value = np.stack([a @ g.T @ b for a, g, b in terms])
+
+    def reverse(seed):
+        bars = []
+        for (a, g, b), z in zip(terms, seed):
+            dz = z @ b.T
+            bars.extend((dz @ g, dz.T @ a, g @ (a.T @ z)))
+        return bars
+
+    return ad.operation(value, inputs, reverse, owns_cotangents=True)
+
+
+def _project_vectors(rows, initial=None):
+    """Stack local singles projections or sum them into a Fock row."""
+    inputs = [x for row in rows for x in row]
+    terms = [(ad.primal(s), ad.primal(v)) for s, v in rows]
+    if initial is None:
+        value = np.stack([s @ v for s, v in terms])
+    else:
+        inputs.append(initial)
+        value = ad.primal(initial).copy()
+        for s, v in terms:
+            value += s @ v
+
+    def reverse(seed, needed):
+        # Keep the amplitude transpose traceable by the GPU BatchPlan.
+        bars = []
+        for i, (s, v) in enumerate(terms):
+            z = seed if initial is not None else seed[i]
+            bars.append(z[:, None]*v if needed[2*i] else None)
+            bars.append((s.T @ z.reshape(-1, 1)).reshape(-1) if needed[2*i+1] else None)
+        if initial is not None:
+            bars.append(seed)
+        return bars
+
+    return ad.operation(value, inputs, None, reverse)
 
 
 def _stack(blocks):
@@ -34,8 +96,9 @@ def _chunks(rows, width):
 class OccupiedGroups:
     """Short-lived caches valid for just one evaluation of the CC residual."""
 
-    def __init__(self, state):
+    def __init__(self, state, *, fuse=False):
         self.state = state
+        self.fuse = fuse
         self.local_fock = {}
         self.singles = {}
         self.diagonal = {}
@@ -92,7 +155,7 @@ class OccupiedGroups:
         if key not in self.local_fock:
             d = st.cc[ik]
             fkc = d['f'][d['pos'][k], d['o']:]
-            exchange, labels = [], []
+            exchange, labels, projections = [], [], []
             for l in d['occ']:
                 kl = st._sp((k, l))
                 if k == l or kl < 0:
@@ -100,19 +163,31 @@ class OccupiedGroups:
                 ll = st._sp((l, l))
                 if (k, l) not in self.singles:
                     self.singles[k, l] = st._Gkl(k, l) @ (st.S(kl, ll) @ st.T1[l])
-                fkc = fkc + st.S(ik, kl) @ self.singles[k, l]
+                left = st.S(ik, kl)
+                if self.fuse:
+                    projections.append((left, self.singles[k, l]))
+                else:
+                    fkc = fkc + left @ self.singles[k, l]
                 # Pull the exchange into ik before taking its inner
                 # product with t_IK. Both occurrences of s are active.
                 s = st.S(kl, ik)
-                exchange.append(s.T @ st._Kx(k, l).T @ s)
+                matrix = st._Kx(k, l)
+                exchange.append((s, matrix) if self.fuse else s.T @ matrix.T @ s)
                 labels.append(l)
-            self.local_fock[key] = fkc, labels, (_stack(exchange) if labels else None)
+            if projections:
+                fkc = _project_vectors(projections, fkc)
+                block = _projections(exchange, exchange=True)
+            else:
+                block = _stack(exchange) if labels else None
+            self.local_fock[key] = fkc, labels, block
         fkc, labels, exchange = self.local_fock[key]
         result = sm @ (t @ fkc)
         if labels:
             pair = (dd, tuple(labels))
             if pair not in self.diagonal:
-                self.diagonal[pair] = _stack([st.S(dd, st._sp((l, l))) @ st.T1[l] for l in labels])
+                rows = [(st.S(dd, st._sp((l, l))), st.T1[l]) for l in labels]
+                self.diagonal[pair] = (_project_vectors(rows) if self.fuse else
+                                       _stack([s @ t for s, t in rows]))
             weights = exchange.reshape(len(labels), -1) @ t.ravel()
             result -= weights @ self.diagonal[pair]
         return result
@@ -138,9 +213,10 @@ class OccupiedGroups:
                 if k == l or kl < 0:
                     continue
                 s = st.S(q, kl)
-                exch.append(s @ gu[k, l] @ s.T)
+                exch.append((s, gu[k, l]) if self.fuse else s @ gu[k, l] @ s.T)
                 ix.append(r)
-            self.ring[q, k] = (ix, _stack(exch) if ix else None)
+            project = _projections if self.fuse else _stack
+            self.ring[q, k] = (ix, project(exch) if ix else None)
         ix, exch = self.ring[q, k]
         z = 0.
         v = st.nv(q)
@@ -161,7 +237,8 @@ class OccupiedGroups:
                 left = _stack([st.S(q, jl) for l, jl, kl in chunk])
                 amp = _stack([st.T2[j, l] for l, jl, kl in chunk])
                 # Only the middle factor depends on the amplitudes.
-                right = _stack([st.S(jl, kl) @ gu[k, l].T @ st.S(kl, q)
-                                for l, jl, kl in chunk])
+                terms = [(st.S(jl, kl), gu[k, l], st.S(kl, q)) for l, jl, kl in chunk]
+                right = (_ring_right(terms) if self.fuse else
+                         _stack([a @ g.T @ b for a, g, b in terms]))
                 z = z + .5*(left @ amp @ right).sum(axis=0)
         return z

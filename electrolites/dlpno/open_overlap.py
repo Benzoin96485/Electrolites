@@ -8,7 +8,54 @@ import time
 import numpy as np
 
 from . import reverse as ad
+from .local_projection import projection_bars
 from .open_ri import CartesianBar
+
+
+def mp2_row(state, key, ix, integral):
+    """One selected local MP2 residual row and its complete source VJP.
+
+    ix contains the allowed, unique upper-triangle coordinates of this
+    spin pair. Keep ordered neighbor amplitudes as separate operands.
+    """
+    i, j = key
+    p = state._sp(key)
+    inputs = [integral, state.T2[key], state.ea[p], state.eb[p],
+              state._fdiag(i), state._fdiag(j)]
+    g, t, ea, eb, fi, fj = map(ad.primal, inputs)
+    e = np.concatenate((ea, eb))
+    diagonal = e[:, None] + e[None, :] - fi - fj
+    value = g + diagonal*t
+    terms = []
+    for other, q, f in state._mp2_links(i, j):
+        row = state.S(p, q), state.T2[other], f
+        inputs.extend(row)
+        s, u, w = map(ad.primal, row)
+        value -= w*(s @ u @ s.T)
+        terms.append((s, u, w))
+
+    def reverse(seed, needed):
+        z = np.zeros_like(g)
+        z[ix] = seed
+        bars = [z, diagonal*z if needed[1] else None]
+        if any(needed[2:6]):
+            h = z*t
+            de = h.sum(axis=0) + h.sum(axis=1)
+            df = -h.sum()
+            bars.extend((de[:len(ea)], de[len(ea):], df, df))
+        else:
+            bars.extend((None,)*4)
+        for off, (s, u, w) in enumerate(terms):
+            pos = 6+3*off
+            ds, du, dw = projection_bars(s, u, z, *needed[pos:pos+3])
+            if ds is not None:
+                ds *= -w
+            if du is not None:
+                du *= -w
+            bars.extend((ds, du, -dw if dw is not None else None))
+        return bars
+
+    return ad.operation(value[ix], inputs, None, reverse)
 
 
 def spin_overlap(state, p, q):

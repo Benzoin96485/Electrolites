@@ -192,8 +192,8 @@ def _collect(target, keys, blocks, signs=None):
 class BlockResidual(OccupiedGroups):
     """Local projections shared across the spin orientations of a pair."""
 
-    def __init__(self, state):
-        super().__init__(state)
+    def __init__(self, state, *, fuse=False):
+        super().__init__(state, fuse=fuse)
         self.counts = state.diagnostics['ccsd_blocks'] = dict(
             singles_rows=0, singles_products=0, fock_terms=0, fock_tiles=0,
             ring_terms=0, ring_tiles=0)

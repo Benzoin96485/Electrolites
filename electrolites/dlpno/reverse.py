@@ -66,7 +66,7 @@ class IndexedCotangent:
         # issuing an unbuffered scatter for every element. Keep add.at for
         # advanced indices (including repeated orbital labels) and aliases.
         if (type(target) is np.ndarray and type(self.values) is np.ndarray
-                and self.values.size >= 256
+                and (self.values.size >= 256 or type(self.key) in (slice, int))
                 and (target.flags.c_contiguous or target.flags.f_contiguous)):
             keys = self.key if isinstance(self.key, tuple) else (self.key,)
             if (all(type(k) in (int, slice) or isinstance(k, np.integer)

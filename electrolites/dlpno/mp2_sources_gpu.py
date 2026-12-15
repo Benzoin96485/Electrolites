@@ -10,6 +10,7 @@ import gc,os,time,weakref
 import numpy as np
 import cupy as cp
 from . import reverse as ad
+from .local_projection import projection_bars
 
 
 def host(x):
@@ -73,17 +74,13 @@ def _projection_value(s,t,w):
 
 def _projection_pullback(s,t,w,seed,needed):
     # t may be None for the amplitude-only transpose: its value is unused.
-    transpose=lambda x:x.transpose(0,2,1)
-    gs=gt=gw=None
+    gs,gt,gw=projection_bars(s,t,seed,*needed)
     if needed[0]:
-        gs=(seed@s)@transpose(t)
-        gs+=(transpose(seed)@s)@t
         gs*=-w[:,None,None]
     if needed[1]:
-        gt=(transpose(s)@seed)@s
         gt*=-w[:,None,None]
     if needed[2]:
-        gw=-(seed*((s@t)@transpose(s))).sum(axis=(1,2))
+        gw=-gw
     return gs,gt,gw
 
 

@@ -88,6 +88,25 @@ def _tile(inputs, tasks, output_size, device, stats):
     return ad.operation(evaluate(), inputs, reverse)
 
 
+def _matrix_view(tile, offset, m, n):
+    """Extract one product without tracing a flat slice and a reshape."""
+    key = slice(offset, offset+m*n)
+    shape = tile.shape
+    value = tile.v[key].reshape(m, n)
+    return ad.operation(value, [tile],
+                        lambda z: (ad.IndexedCotangent(shape, key, z.reshape(-1)),))
+
+
+def _ring_difference(exchange, direct, row):
+    shape = direct.shape
+    value = exchange.v - direct.v[row].reshape(exchange.shape)
+
+    def reverse(z):
+        return z, ad.IndexedCotangent(shape, row, -z.reshape(-1))
+
+    return ad.operation(value, [exchange, direct], reverse)
+
+
 def products(requests, device, stats, limit=64 << 20):
     """Return keyed 2D blocks, splitting at the estimated reverse workspace."""
     result = {}
@@ -97,7 +116,7 @@ def products(requests, device, stats, limit=64 << 20):
     def flush():
         out = _tile(inputs, tasks, output_size, device, stats)
         for key, (_, _, start, _, m, n) in zip(keys, tasks):
-            result[key] = out[start:start+m*n].reshape(m, n)
+            result[key] = _matrix_view(out, start, m, n)
 
     for key, a, b in requests:
         q, m = a.shape
@@ -261,7 +280,8 @@ def prepare(state, *, external=False, numeric=False):
     for (p, q), group in rings.items():
         for r, ((k, j), keys) in enumerate(group.items()):
             term = blocks[p, q, k, j]
-            integral = term - blocks[p, q][r].reshape(term.shape)
+            integral = (term - blocks[p, q][r].reshape(term.shape) if numeric else
+                        _ring_difference(term, blocks[p, q], r))
             for key in keys:
                 state._np[key] = integral
     g = {}
