@@ -86,6 +86,10 @@ def _boys(dipoles, tol=1e-11, max_sweeps=96):
             a = np.sum(d*d-o*o, axis=0)
             b = 2*np.sum(d*o, axis=0)
             gain += .25*np.sum(np.hypot(a, b)-a)
+            # At a negative real argument the two optimal +/- pi/4
+            # rotations differ by a signed permutation. Give roundoff
+            # on this branch cut a consistent sign, including -0.0.
+            b[(a < 0.) & (np.abs(b) <= 64*np.finfo(float).eps*np.abs(a))] = 0.
             phi = .25*np.arctan2(b, a)
             c, s = np.cos(phi), np.sin(phi)
             for x in (u, r, r.swapaxes(1, 2)):
@@ -148,8 +152,8 @@ def _validate(mf):
         raise NotImplementedError('LED requires real all-electron HF with point nuclei in vacuum')
 
 
-def _reference(solver, dipoles, *, correlation_fit=False):
-    """Spin-resolved HF energy of the same determinant as the correlation driver."""
+def _occupied(solver, dipoles):
+    """Localize the frozen core and count both spins in each fragment."""
     s, mf, plan = solver, solver.mf, solver.fragment_plan
     mol, orb = s.mol, s.orb
     _validate(mf)
@@ -166,16 +170,25 @@ def _reference(solver, dipoles, *, correlation_fit=False):
     f = np.r_[fc, plan.lmo_fragments]
     nd = nc + getattr(s, 'nda', s.n)
     _check(c.T @ orb.S @ c, np.eye(c.shape[1]), 'occupied orthogonality')
-    dm = np.zeros((nf, 2, mol.nao, mol.nao))
     electrons = np.zeros((nf, 2), dtype=int)
+    for spin, stop in enumerate((c.shape[1], nd)):
+        electrons[:, spin] = np.bincount(f[:stop], minlength=nf)
+        _check(c[:, :stop] @ c[:, :stop].T, c0[:, :stop] @ c0[:, :stop].T,
+               'occupied subspace')
+    _check(electrons.sum(axis=0), np.asarray(mol.nelec), 'electron counts')
+    return c, f, nd, electrons, pop
+
+
+def _reference(solver, dipoles, *, correlation_fit=False):
+    """Spin-resolved HF energy of the same determinant as the correlation driver."""
+    s, mf, plan = solver, solver.mf, solver.fragment_plan
+    mol, nf, atom = s.mol, plan.nfrag, plan.atom_fragment
+    c, f, nd, electrons, pop = _occupied(s, dipoles)
+    dm = np.zeros((nf, 2, mol.nao, mol.nao))
     for spin, stop in enumerate((c.shape[1], nd)):
         for frag in range(nf):
             x = c[:, :stop][:, f[:stop] == frag]
             dm[frag, spin] = x @ x.T
-            electrons[frag, spin] = x.shape[1]
-        _check(dm[:, spin].sum(axis=0), c0[:, :stop] @ c0[:, :stop].T,
-               'occupied subspace')
-    _check(electrons.sum(axis=0), np.asarray(mol.nelec), 'electron counts')
     total = dm.sum(axis=1)
     kinetic = np.einsum('xij,ij->x', total, mol.intor_symmetric('int1e_kin'))
     nuclear = np.zeros((nf, nf))
@@ -347,7 +360,7 @@ def _strong(s, dipoles):
             p = pl.ij[i, i]
             out.singles[frag[i]] += float(s._f_ov(p, [si])[0] @ s.T1[si])
     for p, (i, j) in enumerate(pl.pairs):
-        if i > j or not s.strong[p]:
+        if i > j or not s.strong[p] or (hasattr(s, 'doubles_mask') and not s.doubles_mask[p]):
             continue
         space = _virtual(s, p, dipoles, out)
         for q in ((p,) if i == j else (p, pl.ji[p])):
@@ -412,6 +425,10 @@ class Decomposition:
         return self.reference.energy + self.e_corr
 
 
+def _weak(plan):
+    return sum(plan.pair_terms[k] for k in ('weak', 'sc_lmp2', 'dipole', 'pno_trunc'))
+
+
 def decompose(solver):
     """Analyze a completed fragment CC calculation, checking each energy sum."""
     start = perf_counter()
@@ -423,7 +440,7 @@ def decompose(solver):
     ref = _reference(s, dipoles)
     t1 = perf_counter()
     strong = _strong(s, dipoles)
-    weak = sum(plan.pair_terms[k] for k in ('weak', 'sc_lmp2', 'dipole', 'pno_trunc'))
+    weak = _weak(plan)
     triples = {}
     for terms in plan.triple_terms.values():
         for k, e in terms.items():
@@ -538,6 +555,32 @@ def _projected_lmos(s, f, mf, tol):
     return np.column_stack(result) if result else c[:, :0]
 
 
+def _isolated_scf(s, atoms, charge, spin, threads):
+    """Same-geometry, own-basis HF calculation for a fragment or subsystem."""
+    from pyscf import gto, lib, scf
+
+    mol = s.mol
+    frag = gto.M(atom=[(mol.atom_symbol(i), mol.atom_coord(i)) for i in atoms],
+                 unit='Bohr', basis=mol.basis, cart=mol.cart, charge=int(charge), spin=spin,
+                 verbose=mol.verbose, max_memory=mol.max_memory)
+    if spin:
+        factory = scf.UHF if s.reference == 'qro' else scf.ROHF
+    else:
+        factory = scf.RHF
+    mf = factory(frag)
+    if getattr(s.mf, 'with_df', None) is not None:
+        mf = mf.density_fit(auxbasis=s.mf.with_df.auxbasis)
+    mf.max_cycle = max(s.mf.max_cycle, 150)
+    mf.conv_tol = min(s.mf.conv_tol, 1e-12)
+    mf.conv_tol_grad = s.mf.conv_tol_grad
+    # Parallel SCF reductions can select different nearly degenerate minima.
+    with lib.with_omp_threads(threads):
+        mf.kernel()
+    if not mf.converged:
+        raise RuntimeError(f'isolated fragment SCF did not converge for atoms {atoms}')
+    return mf
+
+
 def isolated(driver, charges, *, scf_threads=1):
     """Run isolated fragments at the complex geometry in their own basis.
 
@@ -548,7 +591,6 @@ def isolated(driver, charges, *, scf_threads=1):
     to inherit PySCF's current thread count.
     """
     from numbers import Integral
-    from pyscf import gto, lib, scf
 
     s, r = driver.solver, driver.led
     if r is None:
@@ -568,26 +610,8 @@ def isolated(driver, charges, *, scf_threads=1):
     for f, q in enumerate(charges):
         atoms, opt, triples = _fragment(s, f)
         spin = int(ne[f, 0] - ne[f, 1])
-        frag = gto.M(atom=[(mol.atom_symbol(i), mol.atom_coord(i)) for i in atoms],
-                     unit='Bohr', basis=mol.basis, cart=mol.cart, charge=int(q), spin=spin,
-                     verbose=mol.verbose, max_memory=mol.max_memory)
-        if spin:
-            factory = scf.UHF if s.reference == 'qro' else scf.ROHF
-        else:
-            factory = scf.RHF
-        mf = factory(frag)
-        if getattr(s.mf, 'with_df', None) is not None:
-            mf = mf.density_fit(auxbasis=s.mf.with_df.auxbasis)
-        mf.max_cycle = max(s.mf.max_cycle, 150)
-        mf.conv_tol = min(s.mf.conv_tol, 1e-12)
-        mf.conv_tol_grad = s.mf.conv_tol_grad
-        # Roundoff from parallel SCF reductions can select a different
-        # minimum in a nearly degenerate monomer Boys space. Restore the
-        # caller's thread count before the GPU correlation calculation.
-        with lib.with_omp_threads(scf_threads):
-            mf.kernel()
-        if not mf.converged:
-            raise RuntimeError(f'isolated fragment {f} SCF did not converge')
+        mf = _isolated_scf(s, atoms, q, spin, scf_threads)
+        frag = mf.mol
         if frag.nelectron <= 1:
             # The isolated Hamiltonian has no electron pair. Even an open
             # fragment (e.g. H) has exactly zero CC and triples correlation.

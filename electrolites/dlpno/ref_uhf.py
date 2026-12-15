@@ -585,6 +585,7 @@ class RefUDLPNO:
 
     def lmp2_iterations(self):
         opt, pl = self.opt, self.pl
+        active = getattr(self, 'doubles_mask', None)
         self._pair_mp2_ints()
         G = {k: self._G(pl.ij[self.so[k[0]][0], self.so[k[1]][0]], *k) for k in self.sop}
         canon = [k for k in self.sop if k[0] < k[1]]
@@ -606,11 +607,13 @@ class RefUDLPNO:
                     k = self.so[K][0]
                     ik, kj = pl.ij[x, k], pl.ij[k, y]
                     f = self._fock_oo(K, J)
-                    if K != J and K != I and ik >= 0 and abs(f) > opt['F_CUT']:
+                    if (K != J and K != I and ik >= 0 and abs(f) > opt['F_CUT']
+                            and (active is None or active[p] == active[ik])):
                         sm = self.S(p, ik)
                         r -= f * (sm @ self.T2[(I, K)] @ sm.T)
                     f = self._fock_oo(K, I)
-                    if K != I and K != J and kj >= 0 and abs(f) > opt['F_CUT']:
+                    if (K != I and K != J and kj >= 0 and abs(f) > opt['F_CUT']
+                            and (active is None or active[p] == active[kj])):
                         sm = self.S(p, kj)
                         r -= f * (sm @ self.T2[(K, J)] @ sm.T)
                 r *= self._spin_mask(p, s, t)
@@ -839,6 +842,8 @@ class RefUDLPNO:
         nso = len(self.so)
         self.T1 = [np.zeros(self.nv(pl.ij[x, x])) for (x, s) in self.so]
         strong_sp = self.strong
+        if hasattr(self, 'doubles_mask'):
+            strong_sp = strong_sp & self.doubles_mask
         canon = [k for k in self.sop if k[0] < k[1]]
         strong = [k for k in canon if strong_sp[self._sp(k)]]
         Gu = {k: self._G_cc(k) for k in self.sop}
@@ -910,6 +915,8 @@ class RefUDLPNO:
                 continue
             I, J = k
             p = self._sp(k)
+            if hasattr(self, 'doubles_mask') and not self.doubles_mask[p]:
+                continue
             ti = self.S(p, pl.ij[self.so[I][0], self.so[I][0]]) @ self.T1[I]
             tj = self.S(p, pl.ij[self.so[J][0], self.so[J][0]]) @ self.T1[J]
             tau = self.T2[k] + np.outer(ti, tj) - np.outer(tj, ti)
@@ -1392,9 +1399,7 @@ class RefUDLPNO:
         t = self._tick('lmp2_iter', t)
         pl = self.pl
         if plan is not None:
-            self.strong = plan.select(e_ij, 'T_CUT_PAIRS')
-            if getattr(self, 'stop_after', None) == 'mp2':
-                plan.record_mp2(self, e_ij)
+            plan.classify(self, e_ij)
         else:
             self.strong = np.array([abs(e_ij[p]) >= opt['T_CUT_PAIRS'] or i == j
                                     for p, (i, j) in enumerate(pl.pairs)])
@@ -1402,9 +1407,8 @@ class RefUDLPNO:
         if self.verbose >= 2:
             print(f'[lmp2] E = {self.e["lmp2"]:.10f} (iterative {self.e_lmp2:.10f}, eliminated pairs '
                   f'{self.de_lmp2_eliminated:.10f}, dipole {self.de_dipole:.10f}, PNO {self.de_pno_total:.10f})', flush=True)
-        if getattr(self, 'stop_after', None) == 'mp2':
-            # standalone DLPNO-MP2 (dlpno_mp2.DLPNO_MP2): doubles only, no
-            # CC PNOs, CCSD or triples
+        if getattr(self, 'stop_after', None) == 'mp2' or (plan is not None and plan.weak_only):
+            # Standalone MP2 or HFLD without strong inter-subsystem pairs.
             self.e.update(corr=self.e['lmp2'], lmp2_iter=self.e_lmp2,
                           sc_lmp2=self.de_lmp2_eliminated,
                           dipole=self.de_dipole, pno_trunc=self.de_pno_total,
@@ -1412,6 +1416,8 @@ class RefUDLPNO:
             self.e['tot'] = self.e_ref + self.e['lmp2']
             return self.e['tot']
         self.recompute_pnos()
+        if plan is not None and plan.subsystem is not None:
+            plan.project_cc(self)
         t = self._tick('recompute_pnos', t)
         ck = os.environ.get('DLPNO_CKPT_PNO')
         if ck:

@@ -399,6 +399,10 @@ class LMP2GPU:
             q = pl.ij[kk, other[pp_]] if side == 0 else pl.ij[other[pp_], kk]
             weight = f[x[pp_], kk]
             ok = (q >= 0) & (kk != x[pp_]) & (np.abs(weight) > opt['F_CUT'])
+            if hasattr(self, 'doubles_mask'):
+                # Auxiliary pairs supply PNO spaces only. Decouple their
+                # LMP2 equations from those used for inter-subsystem pairs.
+                ok &= self.doubles_mask[pp_] == self.doubles_mask[q]
             cps.append(pp_[ok])
             cqs.append(q[ok])
             ws.append(-weight[ok])

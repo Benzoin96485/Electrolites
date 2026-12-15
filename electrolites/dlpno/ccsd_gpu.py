@@ -558,6 +558,10 @@ class CCSDGPU:
         self.pi, self.pj = pi, pj
         strong = np.asarray(ref.strong, dtype=bool)
         self.strong = strong
+        self.iterated = strong
+        if hasattr(ref, 'doubles_mask'):
+            self.iterated = strong & ref.doubles_mask
+            self.active_pairs = cp.asarray(ref.doubles_mask)
         canon = pi <= pj
         self.canon = canon
 
@@ -1203,7 +1207,7 @@ class CCSDGPU:
         Rn = Cm * .5 + Cm.T() + Dm * .5
         self.p_rg.run(Rn, [S, T, S], w=Fdd.ravel()[self.rg_f], alpha=-1.)
         R = R + Rn + self.swapT(Rn)
-        R = self.masked(R, self.strong)
+        R = self.masked(R, self.iterated)
         prof(None)
         self.last = dict(Fkj=Fkj, Fdd=Fdd, G=G, Dl=Dl, beta=beta, Fai=Fai, Tn=Tn)
         return R1, R
@@ -1339,6 +1343,8 @@ class CCSDGPU:
             self.T1.set_flat(x[:n1])
             self.T.set_flat(x[n1:])
             e = self.energy()
+            if hasattr(self, 'active_pairs'):
+                e *= self.active_pairs
             if amp:
                 tmp = amp + '.tmp.npz'
                 tok = time.time()

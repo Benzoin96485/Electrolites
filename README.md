@@ -50,7 +50,7 @@ each one.
 | layer | entry point | what it does | protection against upstream changes |
 |---|---|---|---|
 | Kernel replacements | `electrolites.patch_all()`, `patch(name, ...)` | 51 modules. Most replace a GPU4PySCF entry point with a faster kernel that computes the same quantity. The last three are not kernels: `gridresp_on` adds the grid response to DFT Hessians, `guards` makes wrong answers raise, and `fixes` repairs crashes | `check_targets()` refuses to patch if an entry point it replaces has moved |
-| Added methods | `electrolites.enable(name)`, `enable_all()`, or the module's class | 49 features. Some are bound where PySCF binds its own methods (`mf.CASSCF`, `mf.stability`, `mf.DLPNO_CCSD_T`, `mycc.ipccsd`, …). Others are new classes (`DFCCSD`, `DFUCCSD`, `CASPT2`, `DoubleHybrid`, …) | `check_absent()` refuses to shadow a method that GPU4PySCF has since added |
+| Added methods | `electrolites.enable(name)`, `enable_all()`, or the module's class | 50 features. Some are bound where PySCF binds its own methods (`mf.CASSCF`, `mf.stability`, `mf.DLPNO_CCSD_T`, `mycc.ipccsd`, …). Others are new classes (`DFCCSD`, `DFUCCSD`, `CASPT2`, `DoubleHybrid`, …) | `check_absent()` refuses to shadow a method that GPU4PySCF has since added |
 | Packages and workflows | `electrolites.dlpno`, `electrolites.isc`, `electrolites.rreom_gpu`, `electrolites.warmup` | Multi-stage drivers with checkpoints and restarts | — |
 | Opt-in policies | `ELECTROLITES_ADAPTIVE_SCF=1`, `ELECTROLITES_DF_METRIC_GUARD=1` | SCF recovery for labeling runs, and a rank check on the DF metric | Off by default |
 
@@ -155,6 +155,19 @@ x = led.interaction(dl, charges=[0, 0])
 print(x.components, x.e_int, x.fp_led().total)
 ```
 
+For [Hartree–Fock plus London dispersion](docs/M3_HFLD.md), review
+the detected fragments or supply your own. The driver projects out
+intra-subsystem doubles during CC iterations. Its strong-pair energies
+differ from ORCA 7.
+
+```python
+electrolites.enable('hfld')
+ld = mf.HFLD(fragments='auto')
+print(ld.fragments)
+ld.kernel()
+print(ld.e_tot, ld.dispersion, ld.interaction(charges=[0, 0]).e_int)
+```
+
 Spin-forbidden kinetics, from a geometry to k(T):
 
 ```bash
@@ -243,6 +256,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | DLPNO-CCSD(T0) and DLPNO-CCSD(T), closed and open shell | `enable('dlpno')`, `mf.DLPNO_CCSD_T(pno=..., triples='t0' or 't1')` |
 | Standalone DLPNO-MP2: RHF energy and gradient, ROHF/QRO energy | `enable('dlpno_mp2')`, `mf.DLPNO_MP2()` |
 | [LED and fragment-pairwise LED](docs/M2_LED.md) for RHF and high-spin ROHF/QRO | `mf.DLPNO_CCSD_T(fragments=..., led=True)`, then `led.interaction`. GPU correlation with host analysis |
+| [Projected HFLD](docs/M3_HFLD.md) with automatic or explicit noncovalent fragments, subsystem grouping, UHF or QRO reference energy and optional HF/LED | `enable('hfld')`, `mf.HFLD(fragments=..., led=True)` |
 | Analytic gradients (RHF) of LMP2, CCSD, (T0) and iterative (T), from a shared energy/gradient forward pass | `electrolites.dlpno.local.LocalDLPNO(...).nuc_grad_method()` |
 | All GPUs of a node, with tiers in host memory and scratch, and restarts from the PNO stage or from the CC amplitudes | `DLPNO_NGPU`, `DLPNO_CKPT_PNO`, `DLPNO_CC_AMP` |
 | Search for the lowest UHF of a radical by following instabilities | `electrolites.dlpno.uhf_ref.lowest_uhf` |
@@ -501,7 +515,7 @@ lifted ip2 kernels, which are correct but were measured not to pay off).
 |---|---|
 | Kernel replacements | [GPU4PYSCF_KERNELS](docs/GPU4PYSCF_KERNELS.md), the `README_fast*.md` rounds, `README_gridresp_on`, `README_mgga_repro`, PARI fitting (`README_dflocal*`), `DIRECT_SURVEY`, `UPGRADE_1.8.1`, `ROUND2_1.8.1`, `ROUND3_B4A`, `ROUND4_B4B`, `HESSIAN_1.8.1`, `RESPONSE_1.8.1`, `DF_WORK_LIST`, `OPENSHELL_*`, `VV10_OPENSHELL`, `KERNEL_TARGETS_1.8.1`, `CATALOGUE_06_STATUS`, `PRIM_PAIR_AND_JIT` |
 | Added methods | [FEATURE_TARGETS_PYSCF_2.13](docs/FEATURE_TARGETS_PYSCF_2.13.md) (the catalogue and the write-up of each phase), `CPU_BASELINE`, `M1_*`, `M2_*` |
-| Local correlation | `README_dlpno`, `DLPNO_MULTIGPU_VALIDATED`, `DLPNO_SHARED_FORWARD`, `DLPNO_ANALYTIC_GRADIENT`, `DLPNO_LOCAL_ADJOINT`, `DLPNO_MULTIGPU_HISTORY`, `M1_DLPNO_MP2` |
+| Local correlation | `README_dlpno`, `DLPNO_MULTIGPU_VALIDATED`, `DLPNO_SHARED_FORWARD`, `DLPNO_ANALYTIC_GRADIENT`, `DLPNO_LOCAL_ADJOINT`, `DLPNO_MULTIGPU_HISTORY`, `M1_DLPNO_MP2`, `M2_MULTILEVEL_DLPNO`, `M2_LED`, `M3_HFLD` |
 | Multireference | [MRPT2_PLAN](docs/MRPT2_PLAN.md) |
 | Spin-crossing kinetics | [SPIN_CROSSING_PLAN](docs/SPIN_CROSSING_PLAN.md) |
 | SCF policies | `ADAPTIVE_SCF`, `SCF_STALL_VALIDATION`, `SCF_POSITIVE_REGRESSION`, `DF_METRIC_GUARD` |

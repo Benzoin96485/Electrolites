@@ -41,7 +41,8 @@ QROs, and the total energy is E(determinant) + `corr`.
 
 ## Validation
 
-Run with `python tests/test_dlpno_mp2.py` on an A100-80GB.
+Run with `python tests/test_dlpno_mp2.py`. The original measurements
+below used an A100-80GB.
 
 | check | result |
 |---|---|
@@ -61,10 +62,23 @@ Thresholds against canonical MP2:
 
 Errors are in Eh, with the fraction of the canonical correlation energy
 recovered in parentheses. The ROHF singles of the Ni case (−2.66e-3 Eh)
-match the canonical value exactly. For a 20-atom molecule the GPU time is
-the fixed cost of localisation, PNO set-up and the DF integrals.
-DLPNO-MP2 only pays off for systems well beyond the range where canonical
-DF-MP2 is still cheap.
+match the canonical value within 1e-9 Eh. The 922 s reference used the
+initial amplitudes of DF-UCCSD, including integral transformations that
+MP2 alone can skip.
+
+The regression now computes the semicanonical doubles directly with
+PySCF DF-UMP2 and evaluates the singles separately. The CH3 check
+also evaluates the original UCCSD reference and requires both terms
+to agree within 1e-10 Eh. The test reserves 2048 MB of additional
+PySCF workspace above the resident solver when necessary. This affects
+only the reference calculation in the test.
+
+On the 2026-12-15 rerun with eight CPU threads and one A100-40GB,
+the direct Ni reference took 29.8 s. The Loose, Normal and Tight
+errors were +3.04e-3, +1.62e-3 and +9.38e-4 Eh, respectively.
+Tight recovered 99.9724% of the canonical energy. These runs
+recomputed the SCF and occupied localization. The historical and
+current timings use different hardware and reference paths.
 
 ## Limits
 

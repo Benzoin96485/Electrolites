@@ -71,7 +71,7 @@ def compare_host(d, kwargs):
         raise RuntimeError('LED differs from the matched host solution')
 
 
-def run(name, method, pno, repeats, semicanonical, mixed=False, host=False):
+def reference(name):
     geom, groups, charges, spin = inputs(name)
     start = perf_counter()
     mol = gto.M(atom=geom, charge=sum(charges), spin=spin, basis='def2-svp', verbose=0)
@@ -93,6 +93,12 @@ def run(name, method, pno, repeats, semicanonical, mixed=False, host=False):
         raise RuntimeError('SCF did not converge')
     scf_time = perf_counter()-start
     print('SCF', name, mol.nao, mf.e_tot, scf_time, flush=True)
+    return mf, groups, charges, scf_time
+
+
+def run(name, method, pno, repeats, semicanonical, mixed=False, host=False):
+    mf, groups, charges, scf_time = reference(name)
+    mol = mf.mol
     kw = dict(fragments=groups, pno=pno, auxbasis='def2-svp-ri',
               triples=None if method == 'ccsd' else method, ORCA_COMPAT=semicanonical,
               E_CONVERGENCE=1e-10, R_CONVERGENCE=1e-8, MAXITER=100)

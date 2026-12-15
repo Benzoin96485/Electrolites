@@ -26,6 +26,68 @@ def _index(i, n, name):
     return int(i)
 
 
+def _partition(n, groups, name):
+    labels = np.full(n, -1, dtype=int)
+    for f, members in enumerate(groups):
+        if not len(members):
+            raise ValueError(f'empty {name} group')
+        for a in members:
+            a = _index(a, n, name)
+            if labels[a] >= 0:
+                raise ValueError(f'{name} {a} appears more than once')
+            labels[a] = f
+    if np.any(labels < 0):
+        raise ValueError(f'every {name} must belong to one group')
+    return labels
+
+
+def auto_fragments(mol, scale=1.2, *, connect=(), disconnect=()):
+    """Connected components using scaled PySCF covalent radii, in atom order.
+
+    Review the partition for unusual bonds, short contacts and metal complexes.
+    The optional zero-based atom pairs override the distance criterion.
+    """
+    from pyscf.data import radii
+    from scipy.spatial import cKDTree
+
+    if isinstance(scale, bool) or not isinstance(scale, Real) or not np.isfinite(scale) or scale <= 0:
+        raise ValueError('scale must be a positive finite number')
+    z = mol.atom_charges()
+    if not len(z) or mol.has_ecp() or np.any((z <= 0) | (z >= len(radii.COVALENT))):
+        raise ValueError('automatic fragmentation needs all-electron atoms with covalent radii')
+    r = radii.COVALENT[z] * scale
+    xyz = mol.atom_coords()
+    bonds = {(i, j) for i, j in cKDTree(xyz).query_pairs(2*r.max())
+             if np.linalg.norm(xyz[i]-xyz[j]) <= r[i]+r[j]}
+
+    def edges(pairs):
+        result = set()
+        for a, b in pairs:
+            i, j = sorted(_index(k, len(z), 'atom') for k in (a, b))
+            if i == j:
+                raise ValueError('a bond needs two different atoms')
+            result.add((i, j))
+        return result
+
+    add, remove = edges(connect), edges(disconnect)
+    if add & remove:
+        raise ValueError('conflicting bond overrides')
+    parent = list(range(len(z)))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, j in (bonds | add) - remove:
+        parent[root(i)] = root(j)
+    groups = {}
+    for i in range(len(z)):
+        groups.setdefault(root(i), []).append(i)
+    return list(groups.values())
+
+
 def make_plan(natm, opt, overrides, fragments, pair_levels, no_triples_fragments):
     if fragments is None:
         if pair_levels is not None or no_triples_fragments is not None:
@@ -63,20 +125,12 @@ class FragmentPlan:
     """One calculation's atom partition and resolved, symmetric pair rules."""
 
     def __init__(self, natm, opt, overrides, fragments, levels, no_triples):
-        self.atom_fragment = np.full(natm, -1, dtype=int)
         self.nfrag = n = len(fragments)
         if not n:
             raise ValueError('fragments must be a nonempty partition of the atoms')
-        for f, atoms in enumerate(fragments):
-            if not len(atoms):
-                raise ValueError('empty fragment')
-            for a in atoms:
-                a = _index(a, natm, 'atom')
-                if self.atom_fragment[a] >= 0:
-                    raise ValueError(f'atom {a} appears more than once')
-                self.atom_fragment[a] = f
-        if np.any(self.atom_fragment < 0):
-            raise ValueError('every atom must belong to one fragment')
+        self.atom_fragment = _partition(natm, fragments, 'atom')
+        self.subsystem = None
+        self.weak_only = False
         self.no_triples = frozenset(_index(i, n, 'fragment') for i in
                                     (() if no_triples is None else no_triples))
         self.levels = np.full((n, n), opt['PNO'], dtype=object)
@@ -113,6 +167,55 @@ class FragmentPlan:
             self.levels[i, j] = self.levels[j, i] = name
         self.keys = sorted(set(self.levels.flat) - {'hf'}) or [opt['PNO']]
         self.active = [self.options[k] for k in self.keys]
+
+    def restrict_doubles(self, subsystems=None):
+        """HFLD correlates only pairs spanning two distinct subsystems."""
+        if subsystems is None:
+            subsystems = [[i] for i in range(self.nfrag)]
+        if len(subsystems) < 2:
+            raise ValueError('HFLD needs at least two subsystems')
+        self.subsystem = _partition(self.nfrag, subsystems, 'fragment')
+        self.led_requested = True
+
+    def project_cc(self, solver):
+        # Keep the diagonal PNOs and their integrals for T1, and the neighbor
+        # lists for CC couplings. Auxiliary MP2 amplitudes must never enter CC.
+        active = solver.doubles_mask
+        solver.strong &= active | (self.i == self.j)
+        solver.de_pno[~active] = 0.
+        solver.de_pno_total = solver.de_pno.sum()
+        strong = active & solver.strong
+        self.weak_dispersion += self._matrix(self.i[strong], self.j[strong], solver.de_pno[strong])
+        if hasattr(solver, 'sop'):
+            blocks = solver.T2b if hasattr(solver, 'T2b') else solver.T2
+            for k, t in blocks.items():
+                if not active[solver._sp(k)]:
+                    t.fill(0.)
+        else:
+            for p in np.flatnonzero(~active):
+                solver.T[p].fill(0.)
+
+    def classify(self, solver, energies):
+        solver.strong = self.select(energies, 'T_CUT_PAIRS')
+        if self.subsystem is not None:
+            active = solver.doubles_mask
+            solver.de_pno[~active] = 0.
+            solver.de_pno_total = solver.de_pno.sum()
+            solver.e_lmp2 = float(energies[active].sum())
+            self.weak_only = not np.any(active & solver.strong)
+            weak = active & ~solver.strong
+            mp2 = energies[weak]
+            # Semicanonical energies are returned before PNO truncation.
+            if solver.opt['LMP2_MODE'] == 'semicanonical':
+                solver.e_lmp2 -= solver.de_pno_total
+            else:
+                mp2 = mp2 + solver.de_pno[weak]
+            # A weak pair contributes its fixed MP2 energy exactly once.
+            # Do not charge it for disconnected CC singles products.
+            self.weak_dispersion = (self.pair_terms['dipole'] + self.pair_terms['sc_lmp2']
+                                    + self._matrix(self.i[weak], self.j[weak], mp2))
+        elif getattr(solver, 'stop_after', None) == 'mp2':
+            self.record_mp2(solver, energies)
 
     def check_method(self, solver, *, open_shell):
         mp2 = getattr(solver, 'stop_after', None) == 'mp2'
@@ -154,6 +257,8 @@ class FragmentPlan:
             self.mask[i, omitted] = False
             weights = np.where(self.mask[i] | omitted, 0., solver.dip_e[i])
             tail[a] += np.bincount(f, weights=weights, minlength=self.nfrag)
+        if self.subsystem is not None:
+            tail[self.subsystem[:, None] == self.subsystem] = 0.
         self.pair_terms['dipole'] = np.triu(tail) + np.tril(tail, -1).T
 
     def set_pairs(self, solver, mask, *, crude):
@@ -184,6 +289,9 @@ class FragmentPlan:
             if hasattr(solver, 'riatoms'):
                 solver.riatoms[p] = union(dom.lmo_riatoms[i], dom.lmo_riatoms[j])
         self.i, self.j = np.asarray(solver.pl.pairs, dtype=int).reshape(-1, 2).T
+        if self.subsystem is not None:
+            sub = self.subsystem[f]
+            solver.doubles_mask = sub[self.i] != sub[self.j]
 
     def pno_cuts(self, p, mp2=True):
         c = self.pair_options[p]
@@ -195,16 +303,22 @@ class FragmentPlan:
         cut = np.fromiter((c[key] for c in self.pair_options), dtype=float)
         return (np.abs(energies) >= cut) | (self.i == self.j)
 
-    def _add_pairs(self, name, i, j, values):
+    def _matrix(self, i, j, values):
         a, b = self.lmo_fragments[i], self.lmo_fragments[j]
-        out = self.pair_terms[name] = np.zeros((self.nfrag, self.nfrag))
+        out = np.zeros((self.nfrag, self.nfrag))
         np.add.at(out, (np.minimum(a, b), np.maximum(a, b)), values)
+        return out
+
+    def _add_pairs(self, name, i, j, values):
+        out = self.pair_terms[name] = self._matrix(i, j, values)
         return float(out.sum())
 
     def prescreen(self, solver):
         self.set_pairs(solver, self.mask, crude=True)
         crude = solver.sc_mp2_pair_energies() if len(solver.pl) else np.zeros(0)
         keep = self.select(crude, 'T_CUT_PAIRS_MP2')
+        if self.subsystem is not None:
+            crude[~solver.doubles_mask] = 0.
         solver.de_lmp2_eliminated = self._add_pairs('sc_lmp2', self.i[~keep], self.j[~keep],
                                                    crude[~keep])
         mask = np.zeros_like(self.mask)
