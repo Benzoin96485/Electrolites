@@ -9,6 +9,7 @@ for a (T0) pass. All physical inputs remain connected to the host graph.
 from collections import defaultdict
 from dataclasses import dataclass
 from itertools import groupby
+import os
 import time
 
 import numpy as np
@@ -280,15 +281,27 @@ def _source_tile(state, batch, save, stats):
     return result
 
 
-def triples_sources(state, save, limit=128 << 20):
-    """Attach a complete local source pullback for a single TNO pass."""
+def triples_sources(state, save, limit=None):
+    """Attach a local source pullback. An explicit limit is in bytes.
+
+    Budget one tile, including all spin triples sharing a domain. This
+    estimate excludes the persistent graph and the amplitude transpose.
+    """
+    if limit is None:
+        limit = int(os.environ.get('DLPNO_OPEN_TRIPLES_SOURCE_WORKSPACE_MIB', '128')) << 20
+    if limit <= 0:
+        raise ValueError('Open-shell triples source workspace must be positive')
     stats = state.diagnostics.setdefault('triples_sources', dict(
         backend=state.backend, tiles=0, reverse_tiles=0, spin_triples=0,
         reverse_spin_triples=0, scalar_spin_triples=0, estimated_peak_tile_bytes=0,
+        workspace_limit_bytes=limit, largest_domain_bytes=0,
         forward_seconds=0., reverse_seconds=0.))
     state._last_triplet_ri = None
     terms = {}
     for batch in _batches(state, limit):
+        # Include oversized domains here even when no tile was launched.
+        largest = max(_estimate([d]) for d in batch)
+        stats['largest_domain_bytes'] = max(stats['largest_domain_bytes'], largest)
         if _estimate(batch) > limit:
             for d in batch:
                 for key in d.keys:

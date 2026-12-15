@@ -568,9 +568,16 @@ groups equal total virtual ranks. Spin triples on a common spatial
 domain with identical occupied lists share fitted products and amplitude
 projections. Each domain retains its own alpha and beta dimensions.
 Repeated indices accumulate into common derivatives. Each tile holds
-up to 24 domains with an estimated 128 MiB workspace budget. A single
-oversized domain uses the scalar equations. The budget excludes the
-host graph, persistent triples, allocator pools and library workspaces.
+up to 24 domains. The estimated workspace budget defaults to 128 MiB.
+Set `DLPNO_OPEN_TRIPLES_SOURCE_WORKSPACE_MIB` to a positive integer
+to change the budget. An explicit `limit` argument to `triples_sources`
+takes precedence and uses bytes. A single oversized domain uses the
+scalar equations. Compare `largest_domain_bytes` with
+`workspace_limit_bytes` in `diagnostics["triples_sources"]`.
+The former includes domains that fell back to the scalar equations.
+The budget excludes the host graph, persistent triples, allocator pools
+and library workspaces. A smaller budget can increase host memory use
+when the scalar reverse graph retains intermediate cubic tensors.
 The reverse pass recomputes the contractions within a tile. Only the
 pass feeding the iterative solve keeps the cubic outputs $W,V,D$.
 
@@ -1223,6 +1230,186 @@ check the three-virtual reuse and DF fallback paths.
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 DLPNO_NGPU=1
 python -m benchmarks.dlpno_open_reverse --ccsd-blocks --cases ch3_dz ethyl --repeat 3 --fd --output blocks.json
 ```
+
+### Connected alkyl radicals and a larger virtual space
+
+The [alkyl profiles](../benchmarks/data/dlpno_open_alkyl_20261214.json)
+compare neutral ROHF doublets on one A100-SXM4-40GB. The reference
+geometries are fixed timing inputs. Ethyl uses the geometry above.
+The [propyl](../benchmarks/data/open_alkyl/c3.xyz) and
+[butyl](../benchmarks/data/open_alkyl/c4.xyz) inputs are straight-chain
+radicals with a terminal CH₂. They were built with RDKit ETKDGv3
+(seed 472) and UFF. Small independent Gaussian coordinate perturbations
+(standard deviation 0.004 Å, NumPy seeds 703 and 704) break symmetry.
+No geometry optimization is part of the timing.
+
+All cases use local RI, a curvature-checked Boys minimum, LMO and PAO
+coefficient cutoffs of `1e-5`, the tight solver settings from the previous
+tests and iterative triples. The common `MIN_TNOS=1` setting leaves the
+occupation thresholds in control. At the default floor of nine, the
+butyl prescreen split three degenerate eigenvalue blocks. The derivative
+correctly stopped in job 63205971. Both the energy and all displacements
+were recomputed with the common floor. The degeneracy check remains enabled.
+
+CPU job 63206844 solved the central energies with one BLAS thread per
+case. GPU job 63207027 reused the converged amplitudes, selections,
+coefficient supports and RI column envelopes. The replay rebuilt the
+integrals. A separate early control omitted the envelopes and is labeled
+`unshared_control` in the data. That control used an 80 GB A100 and
+provides a numerical comparison only.
+
+The gradient wall time includes the host graph, device work, independent
+residual checks, orbital response and nuclear contractions. The CPU
+energy is separate. For each STO-3G molecule, the first pass warms up the
+process, the second gives the reported time and a third probes deferred
+cyclic garbage collection. The driver synchronizes the GPU around the
+whole gradient. Subroutine times can overlap, especially across asynchronous
+device calls. Only `seconds_by_stage` partitions the wall time.
+
+| STO-3G, warm gradient in seconds | C₂H₅ | n-C₃H₇ | n-C₄H₉ |
+| --- | ---: | ---: | ---: |
+| Atoms / AO functions | 7 / 15 | 10 / 22 | 13 / 29 |
+| Retained ordered pairs / strong pairs | 49 / 47 | 100 / 78 | 169 / 111 |
+| Spin triples per pass | 285 | 804 | 1,460 |
+| CPU parent energy, separate | 26.62 | 105.94 | 278.56 |
+| CCSD graph and root check | 2.63 | 12.29 | 28.61 |
+| Triples prescreen and forward | 2.71 | 11.37 | 27.90 |
+| CCSD adjoint, including setup and check | 1.52 | 4.89 | 10.17 |
+| Triples adjoint, including setup and check | 0.18 | 1.92 | 7.52 |
+| Rest of correlation reverse, including LMP2 | 3.36 | 17.87 | 58.40 |
+| Local RI pullback and cleanup | 0.22 | 0.42 | 0.74 |
+| Screening, MP2, orbital response and other work | 1.33 | 4.95 | 12.32 |
+| **Full gradient** | **11.94** | **53.70** | **145.65** |
+
+Correlation reverse rose from 42% to 52% of the gradient (5.06, 24.67
+and 76.09 s). The CCSD and triples Krylov iterations together took
+0.19, 1.18 and 3.85 s, respectively. Their iteration counts changed
+from 20 and 10 on ethyl to 21 and 11 on both larger radicals.
+On butyl, the timed reverse contractions for triples sources and
+overlap links took 3.46 and 1.34 s. Indexed cotangent accumulation
+across the full driver took 15.76 s, up from 0.63 s on ethyl.
+These inclusive measurements overlap the table above.
+
+| Storage, warm run | C₂H₅ | n-C₃H₇ | n-C₄H₉ |
+| --- | ---: | ---: | ---: |
+| Correlation graph records | 108,676 | 331,970 | 681,423 |
+| Sum of graph array sizes, GiB | 1.05 | 8.41 | 28.16 |
+| CCSD transpose workspace, coefficients and scatter tables, GiB | 0.84 | 3.57 | 9.01 |
+| Process host high-water mark, GiB | 2.83 | 10.87 | 29.87 |
+| Largest sampled process GPU memory, GiB | 1.72 | 5.56 | 10.82 |
+
+Graph array sizes can double-count views. The transpose sum excludes
+other device allocations. Linux peak RSS includes earlier passes in
+the same process. GPU samples include allocator reservations and may
+miss transient peaks. All ordered spatial pairs survived at these sizes.
+The measurements expose dense local neighborhoods and provide no
+asymptotic scaling or multi-GPU evidence.
+
+| Cyclic collection experiment, seconds | C₂H₅ | n-C₃H₇ | n-C₄H₉ |
+| --- | ---: | ---: | ---: |
+| Inside automatic collection during the warm gradient | 2.97 | 11.58 | 24.33 |
+| Normal gradient plus final collection | 11.97 | 53.74 | 145.71 |
+| Deferred collection including final collection | 9.15 | 42.04 | 121.26 |
+| Observed ratio | 1.31× | 1.28× | 1.20× |
+
+These are single paired observations in a fixed order. On butyl the
+CCSD and triples forward stages fell from 56.51 to 35.57 s together.
+Correlation reverse stayed near 76 s. Deferring collection helps graph
+construction and does little for the remaining reverse contractions.
+Across all STO-3G repetitions the largest component change from the first
+run was below 4.4e-15 Hartree/bohr.
+
+In a separate NumPy experiment on propyl, the same contributions were
+applied twice during the consuming correlation sweep. We alternated
+the order, restored each destination and checked both results for exact
+equality. Direct addition for 47,170 simple slices and integer indices
+took 0.30 s versus 1.61 s for `add.at`. On 48,254 Cartesian products,
+checking that each integer axis was nonnegative and strictly increasing
+before the direct update cost more overall (1.45 versus 0.93 s).
+These isolated measurements exclude the surrounding gather and
+restoration. The production scatter still handles repeated indices.
+
+#### Effect of enlarging the propyl basis
+
+The 6-31G stress case used the same propyl geometry. Moving from 22 to
+41 AO functions raised the spin-triple count from 804 to 866. The
+maximum total TNO dimension on the unscaled pass rose from 19 to 57.
+Using each domain's actual ranks and occupied and auxiliary sizes,
+the 128 MiB estimator predicts scalar fallback for 756, 864 and 820
+spin triples in the three passes. That is 2,440 out of 2,598 **visits**
+to spin triples. Maximum single-domain estimates were 642.86, 970.53
+and 878.27 MiB, respectively. The maximum across all three STO-3G
+radicals was 118.00 MiB.
+
+The larger basis was run once with a 1,024 MiB triples source budget.
+There is no full 128 MiB timing for this basis. The default fallback
+counts come from domain sizes and the same estimator as the source
+driver. The benchmark CLI defaults to 1,024 MiB for `c3-dz` only and
+respects an explicit environment value. No numerical selection or
+convergence threshold changes with this workspace setting.
+
+| Propyl | STO-3G warm | 6-31G single pass |
+| --- | ---: | ---: |
+| Independent T3 coordinates | 1,600,984 | 26,312,124 |
+| Triples overlap links / tiles | 15,688 / 187 | 17,458 / 3,688 |
+| CPU energy, s | 105.94 | 541.30 |
+| Full GPU-assisted gradient, s | 53.70 | 210.97 |
+| Triples prescreen and forward, s | 11.37 | 52.40 |
+| Correlation reverse, s | 24.67 | 131.04 |
+| Triples adjoint within correlation reverse, s | 1.92 | 46.88 |
+| Of which Krylov iterations, s | 0.76 | 15.29 |
+| Of which independent host verification, s | 1.12 | 31.17 |
+| Process host high-water mark, GiB | 10.87 | 46.25 |
+| Largest sampled process GPU memory, GiB | 5.56 | 12.68 |
+
+All 2,598 visits ran in 280 source tiles with matching reverse tiles
+and no scalar fallback. The 6-31G triples source reverse contractions
+took 3.04 s. The host residual check and the 22.33 s construction of
+the triples residual are larger optimization targets. Any replacement
+for the host check must still verify the adjoint independently of the
+repeated transpose operator. Indexed accumulation across the driver
+took 32.76 s and overlaps the host check. These two propyl measurements
+use different workspace budgets and warm-up histories.
+
+#### Derivative checks
+
+We rebuilt both displaced energies independently for a normalized
+direction with translation removed (seed 472, step $10^{-4}$ bohr).
+The direction and individual energies are in the data file. The checks
+compare the total directional derivative. The CPU comparisons cover
+every Cartesian component of the STO-3G gradients.
+
+| Absolute error in Hartree/bohr | C₂H₅ | n-C₃H₇ | n-C₄H₉ |
+| --- | ---: | ---: | ---: |
+| STO-3G, CPU versus warm GPU maximum | 2.23e-14 | 7.98e-14 | 6.03e-14 |
+| STO-3G, one central difference | 1.99e-10 | 1.14e-9 | 9.30e-10 |
+
+For propyl with 6-31G, the directional derivative was
+−0.025240900589 Hartree/bohr and the finite difference was
+−0.025240898012 Hartree/bohr (absolute error 2.58e-9). All four cases
+passed the 2e-8 Hartree/bohr directional tolerance. Both displacements
+preserved the selection signatures and all three sets of TNO domains
+and ranks. The smallest absolute diagonal overlap between central and
+displaced LMOs exceeded 0.999999998. Across the ten GPU measurements
+the maximum adjoint residual was 1.13e-11 or less. The largest absolute
+energy replay error was below 1.71e-13 Hartree.
+
+#### Reproduction
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 DLPNO_NGPU=1
+python -m benchmarks.dlpno_open_alkyl --cases c2 c3 c4 --repeat 2 --probe-gc --fd --output alkyl
+DLPNO_OPEN_TRIPLES_SOURCE_WORKSPACE_MIB=1024 python -m benchmarks.dlpno_open_alkyl \
+    --cases c3-dz --repeat 1 --fd --output alkyl
+```
+
+The CLI builds the CPU energies in-process and accepts `--unshared-ri`
+for the control. Use a dedicated single-threaded process for `--probe-gc`.
+It temporarily defers automatic cyclic collection for one extra measurement
+and restores the caller's setting. Both variants also time an explicit
+collection after the gradient. The library keeps its normal collection
+policy. The profiling hooks and 200 ms per-process GPU memory sampler
+are for diagnostics.
 
 ## Scope and failure modes
 

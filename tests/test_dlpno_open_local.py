@@ -110,6 +110,7 @@ def test_local_exact_limit_and_no_global_correlation_ri(monkeypatch):
 
 def test_oversized_triples_source_falls_back(monkeypatch):
     from electrolites.dlpno import open_triples_sources
+    monkeypatch.setenv('DLPNO_OPEN_TRIPLES_SOURCE_WORKSPACE_MIB', '1024')
     original = open_triples_sources.triples_sources
     monkeypatch.setattr(open_triples_sources, 'triples_sources',
                         lambda state, save: original(state, save, limit=1))
@@ -119,6 +120,23 @@ def test_oversized_triples_source_falls_back(monkeypatch):
     np.testing.assert_allclose(method.kernel(), _baseline(), atol=2e-9, rtol=0.)
     stats = method.diagnostics['triples_sources']
     assert stats['scalar_spin_triples'] > 0 and stats['tiles'] == 0
+    assert stats['workspace_limit_bytes'] == 1 < stats['largest_domain_bytes']
+
+
+def test_configurable_triples_workspace(monkeypatch):
+    d = driver()
+    d.kernel()
+    monkeypatch.setenv('DLPNO_OPEN_TRIPLES_SOURCE_WORKSPACE_MIB', '1024')
+    method = d.nuc_grad_method()
+    np.testing.assert_allclose(method.kernel(), _baseline(), atol=2e-9, rtol=0.)
+    stats = method.diagnostics['triples_sources']
+    assert stats['workspace_limit_bytes'] == (1024 << 20)
+    assert 0 < stats['largest_domain_bytes'] <= stats['estimated_peak_tile_bytes']
+    assert stats['estimated_peak_tile_bytes'] <= stats['workspace_limit_bytes']
+    assert stats['scalar_spin_triples'] == 0
+    monkeypatch.setenv('DLPNO_OPEN_TRIPLES_SOURCE_WORKSPACE_MIB', '0')
+    with pytest.raises(ValueError, match='workspace must be positive'):
+        d.nuc_grad_method().kernel()
 
 
 def test_local_tail_and_screened_nuclear_difference():
