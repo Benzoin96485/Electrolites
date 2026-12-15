@@ -49,7 +49,7 @@ That document also gives the full scope and ground rules.
 |---|---|---|---|
 | DKH2 and ZORA (with the one-centre approximation) | 153–158 | **absent** | — |
 | Finite-nucleus model; picture-change corrections for properties | 160–162 | **absent** as supported features. Only sfX2C1e energies [G] and gradients [E] exist; no picture-change-corrected properties | — |
-| SOMF in property and excited-state codes: SOC-TDDFT (QDPT), CASSCF/MRCI/ROCIS QDPT, STEOM SOC; effective-nuclear-charge SOC; RI-JK and RIJCOSX SOMF | 967, 1200–1204, 643 | **partial**: SOMF (exact, RI-J + one-centre exchange, 1e) only between the CASCI roots of two multiplicities in `isc/` [E]. There is no spin–orbit state diagonalisation and no SOC-TDDFT | — |
+| SOMF in property and excited-state codes: SOC-TDDFT (QDPT), CASSCF/MRCI/ROCIS QDPT, STEOM SOC; effective-nuclear-charge SOC; RI-JK and RIJCOSX SOMF | 967, 1200–1204, 643 | **partial** since M2. Exact, RI-J with one-centre exchange, and one-electron SOMF serve ISC, CASCI and restricted TD state interaction [E `somf`, `qdpt`, `soc_td`]. ROCIS and STEOM SOC remain open. | — |
 
 ## C. Implicit solvation and pressure
 
@@ -80,7 +80,7 @@ That document also gives the full scope and ground rules.
 
 | ORCA 7.0 capability | pp. | Electrolites | CPU PySCF |
 |---|---|---|---|
-| Open-shell canonical CC: UHF and ROHF CCSD and CCSD(T) | 394–444, 446 | **done** since M2 item 7 (energies): density-fitted UCCSD and UCCSD(T) on UHF and semicanonical high-spin ROHF references, frozen core [E `dfuccsd`, docs/M2_DFUCCSD.md]. The CC integrals are fitted in the RI basis; ORCA's UHF CC keeps the four-external integrals exact. PySCF's UCCSD(T), the reference, matches ORCA 7's conventional UHF-CCSD(T) to 1e-10. ORCA 7's MDCI refuses canonical ROHF-CCSD. Since M2 item 8, the UCCSD Λ, response densities and UHF DF-UCCSD analytic gradients [E `dfuccsd_grad`, docs/M2_DFUCCSD_GRAD.md], since item 9 the UHF DF-UCCSD(T) gradient [E `dfuccsd_t_grad`, docs/M2_DFUCCSD_T_GRAD.md], and since item 10 the ROHF-CCSD and ROHF-CCSD(T) gradients [E `dfuccsd_grad`, docs/M2_ROCCSD_GRAD.md], which ORCA 7 lacks. Open-shell EOM is still missing | yes (P7, UCCSD/UCCSD(T)) |
+| Open-shell canonical CC: UHF and ROHF CCSD and CCSD(T) | 394–444, 446 | **done** since M2 item 7 (energies): density-fitted UCCSD and UCCSD(T) on UHF and semicanonical high-spin ROHF references, frozen core [E `dfuccsd`, docs/M2_DFUCCSD.md]. The CC integrals are fitted in the RI basis; ORCA's UHF CC keeps the four-external integrals exact. PySCF's UCCSD(T), the reference, matches ORCA 7's conventional UHF-CCSD(T) to 1e-10. ORCA 7's MDCI refuses canonical ROHF-CCSD. Since M2 item 8, the UCCSD Λ, response densities and UHF DF-UCCSD analytic gradients [E `dfuccsd_grad`, docs/M2_DFUCCSD_GRAD.md], since item 9 the UHF DF-UCCSD(T) gradient [E `dfuccsd_t_grad`, docs/M2_DFUCCSD_T_GRAD.md], and since item 10 the ROHF-CCSD and ROHF-CCSD(T) gradients [E `dfuccsd_grad`, docs/M2_ROCCSD_GRAD.md], which ORCA 7 lacks. Since item 11, open-shell EOM-IP/EA/EE-CCSD and spin-flip EOM-CCSD on those references [E `dfueom`, docs/M2_DFUEOM.md] | yes (P7, UCCSD/UCCSD(T)) |
 | QCISD and QCISD(T), CCD, Brueckner CC, CEPA/n, NCEPA, CPF/NCPF, ACPF/NACPF, AQCC, pCCSD, orbital-optimised CCD, CISD/CISDT | 442–443, 446 | **absent** | partial (P2, QCISD(T), CCD, BCCD) |
 | CC2, CC3, CCSDT, CCSDT-1 to -4, UHF CCSDTQ (AUTOCI) | 446 | **absent** | — |
 | **Analytic CC gradients** (AUTOCI, RHF and UHF): CCSD, CCSD(T), CC2, CC3, CCSDT, CEPA(0) | 446–448 | **partial**: closed-shell DF-CCSD (M2 item 5) and DF-CCSD(T) (M2 item 6) analytic gradients on RHF references (exact or DF SCF, frozen core) [E `dfccsd`, `dfccsd_t`], since M2 item 8 DF-UCCSD analytic gradients on UHF references [E `dfuccsd_grad`], since M2 item 9 DF-UCCSD(T) analytic gradients on UHF references [E `dfuccsd_t_grad`, docs/M2_DFUCCSD_T_GRAD.md], and since M2 item 10 ROHF-CCSD and ROHF-CCSD(T) gradients, which AUTOCI does not have [E `dfuccsd_grad`, docs/M2_ROCCSD_GRAD.md]. There are no CC2/CC3/CCSDT or CEPA gradients | — |
@@ -110,9 +110,9 @@ That document also gives the full scope and ground rules.
 | sTDA and sTD-DFT | 959–965 | **partial**: TDDFT-ris [G] plays the same role with a different approximation | — |
 | CIS(D) and the double-hybrid doubles correction | 965–967 | **absent** | — |
 | TDDFT XAS (core-excitation windows); transient spectra | 973–979 | **absent** | — |
-| SOC-TDDFT (SOMF and QDPT), with spin–orbit-mixed spectra | 967 | **absent** | — |
+| SOC-TDDFT (SOMF and QDPT), with spin–orbit-mixed spectra | 967 | **partial** since M2. Closed-shell SOC-TDA and projected TDHF/TDDFT with length-gauge absorption [E `soc_td`, [tests](M2_SOC_TD.md)]. Some weak TDHF lines differ substantially. Solvent is unsupported. | — |
 | ECD and MCD spectra from TDDFT and CIS; full semiclassical multipolar and velocity-gauge intensities (One Photon Spectroscopy) | 993, 1046–1055, 1226–1230 | **absent**. Transition dipoles exist [G]; rotatory strengths are not printed | — |
-| EOM-CCSD beyond RHF: UHF EE/IP/EA, the CCSD(2) approximation, core-level CVS-EOM (RHF and UHF; XPS and XAS), Dyson orbitals (UHF IP-EOM, new in 7.0) | 1025–1033, 1055–1068 | **partial**: RCCSD EOM-IP/EA (right and left vectors) and EE (singlet, triplet, M_s-changing); oscillator strengths for singlet EE only [E] | partial (P6, EOM-UCCSD) |
+| EOM-CCSD beyond RHF: UHF EE/IP/EA, the CCSD(2) approximation, core-level CVS-EOM (RHF and UHF; XPS and XAS), Dyson orbitals (UHF IP-EOM, new in 7.0) | 1025–1033, 1055–1068 | **partial**: RCCSD EOM-IP/EA (right and left vectors) and EE (singlet, triplet, M_s-changing); oscillator strengths for singlet EE only [E]. Since M2 item 11, DF EOM-IP/EA/EE-CCSD and spin-flip EOM-CCSD on UHF and high-spin ROHF references, right vectors [E `dfueom`, docs/M2_DFUEOM.md]. Missing: CCSD(2), CVS-EOM, Dyson orbitals, open-shell left vectors and transition moments | partial (P6, EOM-UCCSD) |
 | EOM-CCSD analytic gradients and root tracking (AUTOCI) | 453–458, 12 | **absent** | — |
 | STEOM-CCSD (with solvation, SOC and core variants), IH-FSMR-CCSD | 1033–1043 | **absent** | — |
 | ADC(2) transition moments | 890–892 | **partial**: ADC(2) EE, IP and EA energies, closed shell; the properties are switched off [E] | partial (P10, ADC(2)-X, ADC(3)) |
@@ -136,7 +136,7 @@ That document also gives the full scope and ground rules.
 | DCD-CAS (dynamic-correlation-dressed CAS) | 695–699 | **absent** | — |
 | CAS + DFT hybrids: complex-translated MC-PDFT (ctLDA, ctPBE, ctPBE0) and variational long-range CASSCF / short-range DFT (srDFT) | 609–613 | **partial**: translated (t-) MC-PDFT energies with state averaging only [E] | partial (M8, L-PDFT, CMS/XMS-PDFT) |
 | CASSCF linear response (MC-RPA) for excitation energies, XAS and NTOs, and for response properties (polarisabilities etc.) | 1017–1024, 1192–1196 | **absent** | — |
-| CASSCF properties through QDPT: SOC/SSC state mixing, g-tensors, ZFS, magnetisation, susceptibility and MCD, also with NEVPT2/NEVPT3/NEVPT4(SD)/MRCI energies | 529–531, 1208–1220 | **absent** | — |
+| CASSCF properties through QDPT: SOC/SSC state mixing, g-tensors, ZFS, magnetisation, susceptibility and MCD, also with NEVPT2/NEVPT3/NEVPT4(SD)/MRCI energies | 529–531, 1208–1220 | **partial** since M2. Common-orbital CASCI with SOC and dipolar SSC, optional diagonal SC-NEVPT2, projected g and D, field-dependent moments and differential susceptibility [E `qdpt`, [scope](M2_CAS_QDPT.md)]. Missing MCD and the other correlated-energy models. | — |
 | Ab initio ligand-field theory (1- and 2-shell AILFT, ESAILFT) | 531–552 | **absent** | — |
 | CAS-CI and RAS-CI core spectra (XAS, RIXS, XES) | 552–558 | **absent** | — |
 | NEVPT2 unrelaxed densities and natural orbitals | 596 | **absent** as a built-in | — |
@@ -145,15 +145,15 @@ That document also gives the full scope and ground rules.
 
 | ORCA 7.0 capability | pp. | Electrolites | CPU PySCF |
 |---|---|---|---|
-| EPR g-tensor (SCF, CC, QDPT) | 1174–1178 | **absent** | yes (O5, `gtensor`) |
-| Hyperfine A-tensor, including second-order SOC (SOC0), analytic gradients of FC and SD couplings, and quadrupole coupling (EFG) | 1178–1183, 12 | **absent** | yes (O5, `hfc`, `efg`) |
-| Zero-field splitting D (spin–spin and SOC; CP, QDPT) | 1183–1191 | **absent** | yes (O5, `zfs`) |
+| EPR g-tensor (SCF, CC, QDPT) | 1174–1178 | **partial** since M2. Effective g magnitudes for an isolated CAS Kramers pair, L + gₑ S only [E `qdpt`]. Missing mass and gauge corrections and SCF and CC response. | yes (O5, `gtensor`) |
+| Hyperfine A-tensor, including second-order SOC (SOC0), analytic gradients of FC and SD couplings, and quadrupole coupling (EFG) | 1178–1183, 12 | **partial** since M1. FC and SD hyperfine and electronic EFG [E `efg_hfc`]. SOC and property gradients remain open. | yes (O5, `hfc`, `efg`) |
+| Zero-field splitting D (spin–spin and SOC; CP, QDPT) | 1183–1191 | **partial** since M2. SOC-only, direct dipolar SSC and joint SOC + SSC on a CAS multiplet [E `qdpt`, [conventions](M2_CAS_SSC.md)]. The CP route remains open. | yes (O5, `zfs`) |
 | Magnetisability (HF and DFT including meta-GGA, CPCM, ECP) | 1160 | **absent** | yes (O4) |
 | NMR shielding for meta-GGA and range-separated hybrids; NICS; paramagnetic NMR; shielding orbital decomposition; spectrum simulation | 1156–1170 | **partial**: GIAO shielding for RKS/UKS with LDA/GGA/HF [G+E]. Meta-GGA and RSH raise | — |
 | Spin-rotation constants | 1170 | **absent** | yes (O5, `nsr`) |
 | Spin–spin couplings with range-separated hybrids, and the CC-level Fermi-contact J (AUTOCI, UHF-based) | 1161–1163, 448 | **partial**: RHF/RKS DSO, PSO, FC and FC+SD [E]; RSH raises; no open-shell or correlated SSC | — |
-| Mössbauer isomer shift and quadrupole splitting | 1197–1199 | **absent** | partial (O5, EFG) |
-| Broken-symmetry exchange coupling J (with approximate spin projection) and decomposition of J | 1204–1208 | **absent** as built-ins. A BS UKS SCF can be set up [G], but J is not evaluated | — |
+| Mössbauer isomer shift and quadrupole splitting | 1197–1199 | **partial** since M1. ⁵⁷Fe quadrupole splitting from EFG [E `efg_hfc`]. Isomer shifts require calibration. | partial (O5, EFG) |
+| Broken-symmetry exchange coupling J (with approximate spin projection) and decomposition of J | 1204–1208 | **partial** since M1. Noodleman, Bencini and Yamaguchi exchange estimates [E `broken_symmetry`]. No decomposition of J. | — |
 | SINGLE_ANISO, POLY_ANISO, magnetic relaxation (orca_magrelax), MCD simulation | 1220–1258 | **absent** | — |
 | Dynamic dipole–quadrupole and quadrupole–quadrupole polarisabilities (real or imaginary frequency); static velocity-gauge α; atomic dipole moments and polarisabilities | 1144–1155 | **partial**: static and frequency-dependent dipole–dipole α [E] | — |
 | Static first hyperpolarisability β for SCF methods in general ("HF, DFT") | 1152 | **partial**: RHF/RKS/UHF/UKS β for LDA, GGA and global hybrids [E]; meta-GGA and RSH raise | — |
@@ -176,12 +176,12 @@ That document also gives the full scope and ground rules.
 Counted by row, ORCA's lead is greatest in five areas:
 
 1. **Magnetic and EPR properties** (§I): g-tensors, hyperfine couplings, ZFS, magnetisability,
-   QDPT magnetism and the ANISO modules. Electrolites has none of these on the GPU. PySCF
-   (pyscf-properties) already covers several on the CPU.
+   QDPT magnetism and the ANISO modules. M1 added EFG, FC/SD hyperfine and exchange.
+   M2 adds CAS spin–orbit and dipolar spin–spin interactions. Full response remains open.
 2. **Methods beyond CCSD(T) and CASPT2/NEVPT2** (§E, §H): the AUTOCI
    hierarchy (CC2, CC3, CCSDT, MPn) with gradients and response, the FIC/RIC-MR families,
    MR-EOM, and large-active-space solvers (ICE, DMRG).
-3. **Excited-state breadth** (§G): STEOM and IH-FSMR, ROCIS, MC-RPA, DFT/MRCI, SOC-TDDFT,
+3. **Excited-state breadth** (§G): STEOM and IH-FSMR, ROCIS, MC-RPA, DFT/MRCI, SOC-TDDFT with solvent,
    TDDFT Hessians, and vibronic spectroscopy (ESD and ASA).
 4. **Relativistic and solvation infrastructure** (§B, §C): DKH, ZORA, picture-change corrections,
    openCOSMO-RS, MOIST and pressure models.

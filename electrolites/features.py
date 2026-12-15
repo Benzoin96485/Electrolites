@@ -217,7 +217,9 @@ register('dhdft', 'dhdft',
 register('dfccsd', 'dfccsd',
          doc='[P1, E04, M2] closed-shell DF-CCSD energy, Λ, (T), CCSD and CCSD(T) nuclear gradients (DFCCSD)')
 register('dfuccsd', 'dfuccsd',
-         doc='[P7, E01, E04, M2] open-shell DF-UCCSD and UCCSD(T) energies, UHF and semicanonical ROHF; UCCSD Λ and UHF DF-UCCSD nuclear gradients (DFUCCSD, dfuccsd_grad)')
+         doc='[P7, E01, E04, M2] open-shell DF-UCCSD and UCCSD(T) energies, Λ and gradients on UHF and semicanonical ROHF')
+register('dfueom', 'dfueom',
+         doc='[G09, M2] DF-UCCSD right EOM-IP, EA, spin-conserving EE and spin-flip EE on UHF and high-spin ROHF')
 register('mcpdft', 'mcpdft_gpu',
          doc='[M8] MC-PDFT energies on the GPU CASSCF (mcpdft_gpu.MCPDFT)')
 register('nevpt2', 'nevpt2_gpu',
@@ -334,6 +336,18 @@ register('dlpno_mp2', 'dlpno_mp2',
          doc='[roadmap M1-4] standalone DLPNO-MP2 (no CCSD/triples): RHF '
              'energy and analytic gradient, high-spin ROHF/QRO energy with '
              'the RMP2 singles (dlpno_mp2.DLPNO_MP2, mf.DLPNO_MP2)')
+
+register('somf', 'somf',
+         doc='[B03, M2] Spin-orbit mean-field AO operators with an explicit total density')
+register('qdpt', 'qdpt',
+         doc='[H13, I01, I03, M2] CASCI spin-orbit state interaction, diagonal SC-NEVPT2, '
+             'mixed-state operators, effective g, zero-field splitting and magnetic response')
+register('spin_spin', 'spin_spin',
+         doc='[H13, I03, M2] Dipolar electron spin-spin coupling in the CAS basis, '
+             'first-order splitting and joint spin-orbit plus spin-spin state interaction')
+register('soc_td', 'soc_td',
+         doc='[B03, G07, M2] Restricted SOC-TDA and SOC-TDHF/TDDFT state interaction '
+             'and length-gauge absorption strengths')
 
 register('efg_hfc', 'efg_hfc',
          doc='[roadmap M1-5] electric field gradients (a.u., eta, C_Q, 57Fe '
