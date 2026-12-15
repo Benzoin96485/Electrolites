@@ -72,6 +72,9 @@ class DLPNO_MP2(DLPNO_CCSD_T):
     preset ``'loose' | 'normal' | 'tight' | 'very_tight'``, ``auxbasis``,
     ``frozen_core``, threshold overrides such as ``T_CUT_PNO_MP2=1e-10``),
     plus ``singles`` for open shells (see the module docstring).
+    ``fragments`` and ``pair_levels`` apply to RHF and ROHF/QRO doubles.
+    The pair level ``'hf'`` excludes an RHF pair, including its dipolar tail.
+    Open-shell singles remain global. Fragment gradients are unavailable.
     """
 
     def __init__(self, mf, pno='normal', auxbasis=None, frozen_core=True,
@@ -99,6 +102,7 @@ class DLPNO_MP2(DLPNO_CCSD_T):
                                         s.Fb_ao, s.ncore)
             e['corr'] = e['lmp2'] + e['singles']
             e['tot'] = s.e_ref + e['corr']
+        self._collect_fragments()
         return self.e_tot
 
     run = kernel

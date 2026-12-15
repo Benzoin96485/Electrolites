@@ -1357,6 +1357,9 @@ class CCSDGPU:
             e_prev = e_cur
         else:
             raise RuntimeError('LCCSD did not converge')
+        plan = getattr(self.ref, 'fragment_plan', None)
+        if plan is not None:
+            plan.record_cc(self.ref, e.get())
         return e_cur - e_weak, e_weak
 
 

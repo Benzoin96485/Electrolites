@@ -95,14 +95,7 @@ class DLPNO(PNOIntsGPU, LMP2GPU, TriplesGPU, RefDLPNO):
         self.mkn = su.mulliken_atom_pops(mol, S, orb.C_lmo)
         # extended domains large enough for every later step
         n = self.n
-        mask = ((self.doi_ij > opt['T_CUT_DO_IJ']) | (np.abs(self.dip_b) > opt['T_CUT_PRE'])
-                | np.eye(n, dtype=bool))
-        mkn = min(opt['T_CUT_MKN'], opt['T_CUT_MKN_PRE'])
-        do = opt['T_CUT_DO']
-        if self.triples:
-            mkn = min(mkn, opt['T_CUT_MKN_TRIPLES'], opt['T_CUT_MKN_TRIPLES_PRE'])
-            do = min(do, opt['T_CUT_DO_TRIPLES'], opt['T_CUT_DO_TRIPLES_PRE'])
-        dom = self.domains(mkn, do)
+        mask, dom = su.extended_domains(self)
         pairs = [(i, j) for i in range(n) for j in range(n) if mask[i, j]]
         self.ext = ExtDomains(mol.natm, dom.lmo_riatoms, dom.lmo_paos, pairs, orb.nbf)
         self.dfi = DFInts(mol, auxmol, orb.C_lmo, orb.C_pao, self.ext, self.doi_uv,

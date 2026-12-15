@@ -18,6 +18,12 @@ presets, ``electrolites.dlpno.options``); any threshold can be overridden
 by keyword (``T_CUT_PNO=1e-8``).  ``triples=None`` stops after the CCSD.
 Results: ``.e`` (component dictionary), ``.e_tot``, ``.e_corr``.
 
+For RHF and ROHF/QRO energies, pass a zero-based atom partition via ``fragments`` and
+overrides such as ``pair_levels={(0, 1): 'tight'}``. The pair keys are
+unordered. Unspecified pairs use ``pno``. Triples entirely inside
+``no_triples_fragments`` are excluded. After ``kernel()``,
+``.fragment_energies`` holds a correlation breakdown in Hartree.
+
 A UHF mean field is checked for internal instabilities first
 (``uhf_stability='check'``: a warning when it is not a minimum;
 ``'follow'``: followed to a minimum, ``self.mf`` replaced; ``None``: no
@@ -34,7 +40,8 @@ from electrolites.features import attach
 
 class DLPNO_CCSD_T:
     def __init__(self, mf, pno='normal', triples='t0', auxbasis=None,
-                 frozen_core=True, integral_backend='dense', uhf_stability='check', **opts):
+                 frozen_core=True, integral_backend='dense', uhf_stability='check',
+                 fragments=None, pair_levels=None, no_triples_fragments=None, **opts):
         if uhf_stability not in ('check', 'follow', None):
             raise ValueError(f"uhf_stability: 'check', 'follow' or None, not {uhf_stability!r}")
         self.uhf_stability = uhf_stability
@@ -44,7 +51,13 @@ class DLPNO_CCSD_T:
         if integral_backend not in ('dense', 'local'):
             raise ValueError("integral_backend must be 'dense' or 'local'")
         self.integral_backend = integral_backend
+        if any(x is not None for x in (fragments, pair_levels, no_triples_fragments)):
+            if integral_backend == 'local':
+                raise NotImplementedError('fragment rules require the standard integral backend')
+            opts.update(fragments=fragments, pair_levels=pair_levels,
+                        no_triples_fragments=no_triples_fragments)
         self.opts = opts
+        self.fragment_energies = None
         self.solver = None
         self.e = {}
 
@@ -91,7 +104,14 @@ class DLPNO_CCSD_T:
         self.solver = s = self.build_solver()
         s.kernel()
         self.e = dict(s.e)
+        self._collect_fragments()
         return self.e_tot
+
+    def _collect_fragments(self):
+        s = self.solver
+        if getattr(s, 'fragment_plan', None) is not None:
+            ref = s.e_ref if hasattr(s, 'e_ref') else s.mf.e_tot
+            self.fragment_energies = s.fragment_plan.result(ref, self.e)
 
     @property
     def e_corr(self):
@@ -104,6 +124,8 @@ class DLPNO_CCSD_T:
     run = kernel
 
     def nuc_grad_method(self, method='auto', **kwargs):
+        if 'fragments' in self.opts:
+            raise NotImplementedError('fragment-dependent DLPNO gradients are not implemented')
         if method == 'auto':
             method = 'adjoint' if self.integral_backend == 'local' else 'direct'
         if method == 'adjoint':

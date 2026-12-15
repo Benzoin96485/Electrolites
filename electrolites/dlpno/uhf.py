@@ -153,14 +153,7 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
             orb, self.doi_iu, opt['T_CUT_DO_PRE'], opt['S_CUT'], self.bf_atom, self.atom_bfs)
         self.mkn = su.mulliken_atom_pops(mol, S, L)
         t = self._tick('dipole', t)
-        mask = ((self.doi_ij > opt['T_CUT_DO_IJ']) | (np.abs(self.dip_b) > opt['T_CUT_PRE'])
-                | np.eye(n, dtype=bool))
-        mkn = min(opt['T_CUT_MKN'], opt['T_CUT_MKN_PRE'])
-        do = opt['T_CUT_DO']
-        if self.triples:
-            mkn = min(mkn, opt['T_CUT_MKN_TRIPLES'], opt['T_CUT_MKN_TRIPLES_PRE'])
-            do = min(do, opt['T_CUT_DO_TRIPLES'], opt['T_CUT_DO_TRIPLES_PRE'])
-        dom = self.domains(mkn, do)
+        mask, dom = su.extended_domains(self)
         pairs = [(i, j) for i in range(n) for j in range(n) if mask[i, j]]
         self.ext = ExtDomains(mol.natm, dom.lmo_riatoms, dom.lmo_paos, pairs, orb.nbf,
                               extra_lmos=np.arange(self.nda, n))
@@ -400,6 +393,8 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
         occ_h, ecum_h, e_h = occ.get(), ecum.get(), e_pair.get()
         nfin = np.zeros(B, np.int64)
         for s, p in enumerate(ch):
+            if self.fragment_plan is not None:
+                cut, trace, energy = self.fragment_plan.pno_cuts(p)
             scale = opt['T_CUT_PNO_DIAG_SCALE'] if xx[s] == yy[s] else 1.
             o = occ_h[s, :nval[s]]
             nfin[s] = self._truncate(o, ecum_h[s], e_h[s], scale * cut, trace, energy, lag)
@@ -859,6 +854,8 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
         for p, (x, y) in enumerate(pl.pairs):
             if x > y:
                 continue
+            if self.fragment_plan is not None:
+                opt = self.fragment_plan.pair_options[p]
             q = pl.ji[p]
             paos = self.pao[p]
             npo = len(paos)
@@ -1436,6 +1433,13 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
         self.log('  CC stores (GB):', getattr(g, 'mem_report', None))
         self.mem_cc = getattr(g, 'mem_report', None)
         self.e_lccsd, self.de_weak = g.kernel(verbose=self.verbose >= 2)
+        if getattr(self, 'fragment_plan', None) is not None:
+            # Sum spin pairs and the occupied-virtual Fock contribution
+            # on spatial pairs. Only transfer the converged energy vectors.
+            pairs = np.zeros(len(self.pl))
+            np.add.at(pairs, g.dii, g.fragment_singles.get())
+            np.add.at(pairs, g.sp_of[g.e_ci.get()], g.fragment_doubles.get())
+            self.fragment_plan.record_cc(self, pairs)
         # amplitudes back for the triples (blocks and dense host copies)
         Th = g.T.to_list()
         self.T2b = {k: Th[n] for n, k in enumerate(g.sop)}

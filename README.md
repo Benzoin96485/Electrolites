@@ -131,6 +131,17 @@ dl = mf.DLPNO_CCSD_T(pno='normal', triples='t0')   # 't0', 't1' or None
 e_tot = dl.kernel(); dl.e                     # components: lmp2, ccsd, t0, ...
 ```
 
+For [multi-level DLPNO energies](docs/M2_MULTILEVEL_DLPNO.md), supply a
+zero-based atom partition and pair rules to either `DLPNO_MP2` or
+`DLPNO_CCSD_T`. For example, on a water dimer ordered by molecule,
+
+```python
+dl = mf.DLPNO_CCSD_T(fragments=[[0, 1, 2], [3, 4, 5]],
+                     pair_levels={(0, 1): 'tight'}, pno='normal')
+dl.kernel()
+print(dl.fragment_energies.pairs)  # both pair orders included
+```
+
 Spin-forbidden kinetics, from a geometry to k(T):
 
 ```bash
@@ -453,10 +464,13 @@ lifted ip2 kernels, which are correct but were measured not to pay off).
   properties with ECD. The M2 correlation track, items 1–10, is merged (PRs
   #5, #6, #8–#13, #15 and #16): open-shell MP2 gradients, open-shell, meta-GGA and range-separated
   double hybrids, DF-CCSD(T) gradients, DF-UCCSD(T), and DF-UCCSD and DF-UCCSD(T)
-  gradients on UHF and ROHF references. Item 11, open-shell EOM-CCSD, is on
-  `feat/roadmap-m2` along with [CAS spin–orbit state interaction](docs/M2_CAS_QDPT.md),
+  gradients on UHF and ROHF references. [PR #17](https://github.com/Benzoin96485/Electrolites/pull/17)
+  merged item 11, open-shell EOM-CCSD, along with
+  [CAS spin–orbit state interaction](docs/M2_CAS_QDPT.md),
   [dipolar spin–spin coupling](docs/M2_CAS_SSC.md), and
   [restricted SOC-TDA and SOC-TDHF/TDDFT](docs/M2_SOC_TD.md).
+  The local correlation track adds
+  [multi-level ground-state DLPNO](docs/M2_MULTILEVEL_DLPNO.md).
 * **Against ORCA 7.0.**
   [Part 1](docs/ORCA7_COMPARISON_ELECTROLITES_ONLY.md) lists what
   Electrolites has and ORCA does not, and
