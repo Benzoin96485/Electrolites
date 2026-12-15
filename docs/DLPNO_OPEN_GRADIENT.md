@@ -193,9 +193,27 @@ Nearly dependent PAOs can give large coefficients in $U=X_{\rm new}^T
 S X_{\rm old}$. Each spin block checks both self overlaps and
 $UU^T$ against the identity at 1e-9. Failed blocks retry these same
 tests in `longdouble` where it has extra precision. A successful
-retry increments `initial_guess["precision_recoveries"]`. Only after
-the tests pass do we extract the orthogonal polar factor to rotate
-amplitudes. This prevents small overlap errors from rescaling a root.
+retry increments `initial_guess["precision_recoveries"]`.
+
+If each frame passes its self-overlap check, a small common error can
+still enter the cross-overlap test twice. For example, if both frames
+are $X$ and $X^T S X=I+D$, then $UU^T-I=D+D^T+DD^T$. On failure we
+try the actual coordinate maps in both directions,
+
+$$
+ U_*=(X_n^T S X_n)^{-1}X_n^T S X_o,\qquad
+ V_*=(X_o^T S X_o)^{-1}X_o^T S X_n.
+$$
+
+Here $n$ and $o$ denote the new and old frames. We solve the two
+linear systems and require both self metrics, both rotation metrics
+and $U_*V_*$ to agree with the identity to $10^{-9}$ elementwise.
+For the orthogonal polar factor $R$ of $U_*$ we also require
+$\max|\Delta^T S\Delta|\le 10^{-18}$ where $\Delta=X_nR-X_o$.
+This checks the reconstructed orbitals before using the rotation.
+The diagnostic `initial_guess["dual_frame_recoveries"]` counts the
+accepted spin blocks. Failed tests retain the LMP2 initial guess.
+The polar factor keeps small overlap errors from rescaling a root.
 `DLPNO_OPEN_CCSD_POLAR=0` selects the original transport. Both modes
 apply the full CCSD residual and energy checks.
 
@@ -327,9 +345,13 @@ Each dependency level groups weighted scatters and variable-size matrix
 products. The [GPU action](../electrolites/dlpno/open_ccsd_gpu.py) reuses
 the [batched GEMM kernel](../electrolites/dlpno/vbatch.py) used by the
 closed-shell adjoint. Fixed factors and address tables stay resident
-across GMRES iterations. The plan uses 32-bit cotangent indices and
-requires the workspace, coefficients and scatter tables to fit on one GPU.
-Their byte counts appear in `diagnostics["ccsd"]["operator"]`.
+across GMRES iterations. Each resident shard uses unsigned 32-bit
+cotangent addresses, allowing up to $2^{32}$ FP64 elements (32 GiB)
+in its workspace. Fixed coefficients, scatter and GEMM tables require
+additional memory. The byte counts in `diagnostics["ccsd"]["operator"]`
+exclude allocator, driver and unrelated device storage. The default
+uses one GPU. See [capacity measurements](#open-shell-capacity-and-multiple-gpus)
+for the opt-in row partition.
 
 The original host transpose checks the solved adjoints to 1e-8.
 `DLPNO_OPEN_CCSD_BATCH=0` selects the previous GPU implementation, which
@@ -1339,7 +1361,10 @@ took 0.30 s versus 1.61 s for `add.at`. On 48,254 Cartesian products,
 checking that each integer axis was nonnegative and strictly increasing
 before the direct update cost more overall (1.45 versus 0.93 s).
 These isolated measurements exclude the surrounding gather and
-restoration. The production scatter still handles repeated indices.
+restoration. The subsequent capacity work uses a direct NumPy update
+for basic slices with at least 256 values on a contiguous target when
+the source and destination do not alias. Advanced indices, including
+repeated labels, retain the original scatter.
 
 #### Effect of enlarging the propyl basis
 
@@ -1734,6 +1759,247 @@ do
 done
 ```
 
+### Open-shell capacity and multiple GPUs
+
+The [capacity benchmark](../benchmarks/dlpno_open_capacity.py) builds
+connected zigzag chains with a terminal CH₂ radical. The doublet
+$C_nH_{2n+1}$ series exercises the open-shell equations. The
+[neutral alkane benchmark](../benchmarks/dlpno_adjoint_scaling.py)
+uses closed-shell $C_nH_{2n+2}$. The metal cases are slightly distorted
+six-coordinate ROHF models of Mn(II) in a sextet and Cu(II) in a
+doublet. The geometries, multiplicities and small basis are numerical
+test choices. No ground state or equilibrium geometry is inferred.
+
+Set `DLPNO_OPEN_CCSD_DEVICES=0,1` to use two CUDA-visible ordinals
+for the batched CCSD transpose. Keep `DLPNO_NGPU=1` for the main
+gradient and RI path. The first shard owns the singles residuals.
+All spin orientations of a strong spatial pair share a shard.
+For pair $p$ the weight is its spin-block count times
+$v_p^2(Q_p+o_p^2)$, using virtual, auxiliary and occupied sizes.
+The solver partitions the ordered list into contiguous groups and
+keeps the grouped ring contractions within those boundaries.
+
+If $P_d$ gathers the residual rows assigned to device $d$, the host
+Krylov solver applies
+
+$$
+J^T v = \sum_d (P_d J)^T (P_d v).
+$$
+
+Each GPU stores its own transpose plan. The driver enqueues independent
+streams before waiting and sums the returned FP64 amplitude vectors in
+device order. This preserves derivatives crossing shard boundaries.
+The existing full host transpose verifies the solution. A shared
+intermediate can appear on several devices, increasing aggregate memory
+and setup time. Triples, RI, orbital response and the final host sweep
+remain on their original paths.
+
+#### Reproduction and scope
+
+Use a fresh process per case with one BLAS thread. Commands that execute
+an operator or gradient with `--devices 0,1` require two visible GPUs.
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m benchmarks.dlpno_open_capacity c20 --mode mp2 --output c20-mp2.json
+python -m benchmarks.dlpno_open_capacity c16 --mode plan --ri-cache-mib 512 --output c16-plan.json
+python -m benchmarks.dlpno_open_capacity c20 --mode plan --ri-cache-mib 512 --output c20-plan.json
+python -m benchmarks.dlpno_open_capacity c20 --mode plan --devices 0,1 --ri-cache-mib 512 --output c20-plan-two.json
+python -m benchmarks.dlpno_open_capacity mn6n --mode gradient --output mn6n.json
+python -m benchmarks.dlpno_open_capacity c8 --mode gradient --output c8-one.json
+python -m benchmarks.dlpno_open_capacity c16 --mode operator --ri-cache-mib 512 --output c16-action.json
+python -m benchmarks.dlpno_open_capacity c20 --mode operator --devices 0,1 --ri-cache-mib 512 --output c20-action.json
+python -m benchmarks.dlpno_open_capacity c8 --mode gradient --devices 0,1 --output c8-two.json
+python -m benchmarks.dlpno_open_capacity c12 --mode gradient --devices 0,1 --output c12-two.json
+```
+
+`mp2` stops at the local pair screen. `energy` runs through iterative
+triples. `plan` stops at the CCSD root and traces the amplitude
+pullbacks on CPU without packing the large tables. It still needs
+memory for the host graph. `operator` constructs the resident GPU
+transpose and compares two independent seeds against that host graph.
+`gradient` runs the full iterative-triples analytic derivative, with
+CUDA graph replay, a 1024 MiB triples source budget and cyclic collection
+deferred until the end of the sample. `--ri-cache-mib` changes the host
+integral cache budget. Neither a completed plan nor an operator check
+validates a nuclear derivative.
+
+#### Measurements
+
+The [machine-readable record](../benchmarks/data/dlpno_open_capacity_20261215.json)
+contains job IDs, energies, plan sizes, gradients and checks. The GPU
+measurements use A100-SXM4-80GB devices and STO-3G. Each C₈ or C₁₂
+comparison shares one converged CPU parent across runs. The benchmark
+reloaded the parent with temporary energy tensors removed, retaining
+the RI column envelopes.
+Times start after the parent solve and exclude final cyclic collection.
+These are single observations on different nodes. Memory samples use
+the benchmark process ID, at 200 ms intervals for the maximum and
+500 ms intervals for the separate device peaks in the first comparison.
+
+| Case | Atoms | Spin triples | Gradient (s) | Peak GPU memory per device (GiB) | Peak host RSS (GiB) |
+|---|---:|---:|---:|---:|---:|
+| C₈H₁₇·, one GPU | 25 | 4,137 | 573.28 | 31.22 | 106.67 |
+| C₈H₁₇·, two GPUs | 25 | 4,137 | 569.78 | 23.87, 16.92 | 102.06 |
+| C₁₂H₂₅·, one GPU | 37 | 6,809 | 1,451.24 | 55.10 | 205.16 |
+| C₁₂H₂₅·, two GPUs and dual-frame transport | 37 | 6,809 | 1,086.75 | 41.82, 29.59 | 190.89 |
+| [Mn(NH₃)₆]²⁺, one GPU | 25 | 392 | 641.25 | 29.59 | 156.58 |
+| [Cu(H₂O)₆]²⁺, two GPUs | 19 | 1,524 | 1,112.67 | 36.20, 23.28 | 254.39 |
+
+The maximum change across all 75 C₈ components was $1.10\times10^{-12}$
+Hartree/bohr. The largest sampled per-device footprint fell by 23.6%.
+The 1.006 wall-time ratio provides no evidence of a useful speedup.
+The CCSD Krylov iterations took 2.52 and 2.37 s, while operator setup
+took 28.00 and 36.40 s. The original single-GPU run spent 279.69 s
+in the rest of the correlation reverse sweep after subtracting the
+CCSD and triples adjoints. Indexed accumulation, including calls in
+other phases, accounted for 79.65 s on C₈ and 114.99 s on the Mn model.
+These capacity runs test energy replay, residuals and net translation.
+The C₈ comparison also tests consistency across devices. They do not
+provide new finite differences.
+
+The connected chain shows how the screened work grows. The counts
+include both orientations of a spatial pair. A dash denotes a stage
+omitted from the parent solve.
+
+| Carbon atoms | Atoms | Retained pairs | Strong pairs | Spin triples |
+|---:|---:|---:|---:|---:|
+| 8 | 25 | 453 | 245 | 4,137 |
+| 10 | 31 | 595 | 311 | 5,473 |
+| 12 | 37 | 737 | 377 | 6,809 |
+| 14 | 43 | 879 | 443 | 8,145 |
+| 16 | 49 | 1,021 | 509 | — |
+| 20 | 61 | 1,305 | 641 | — |
+
+Over this series each additional pair of carbon atoms contributes
+142 retained pairs and 66 strong pairs. The four iterative-triples
+samples add 1,336 spin triples per two carbons. This is evidence of
+locality in the selected lists at fixed geometry type, basis and
+thresholds. The cost of construction, response and reverse accumulation
+must be measured separately before drawing a timing conclusion.
+
+C₁₂ and Cu used the later host changes described below. The original
+C₁₂ run exercised an **18.84 GiB cotangent workspace**. The final
+diagonal pair failed the transport check, triggering 20 CCSD iterations.
+With dual-frame transport the replay recovered both spin blocks, passed
+the full energy and residual checks, and required zero additional CCSD
+iterations. Across all 111 components, the maximum gradient change was
+$3.57\times10^{-12}$ Hartree/bohr. The largest sampled per-device
+footprint fell by 24.1%.
+
+| C₁₂ gradient stage (s) | Original one GPU | Two GPUs with dual-frame transport |
+|---|---:|---:|
+| CCSD forward | 490.36 | 128.55 |
+| Triples forward including prescreen | 135.42 | 132.15 |
+| Correlation reverse including both adjoints | 678.38 | 679.89 |
+| CCSD transpose setup within reverse | 51.91 | 63.89 |
+| CCSD Krylov iterations within reverse | 3.85 | 3.59 |
+| Other correlation reverse outside both adjoints | 554.86 | 545.57 |
+
+The 1.335× total ratio includes both changes. The forward stage alone
+accounts for 361.81 of the 364.50 s saved. The CCSD transpose is only
+one part of the reverse computation. In the second run, the remaining
+correlation reverse work outside both adjoints still accounted for
+50.2% of the gradient time. The different transport paths also preclude
+inferring a scaling exponent from the C₈ and C₁₂ wall times.
+
+The Cu calculation used two shards with 34.64 and 22.83 GiB of
+planned storage.
+The single-device CPU trace predicted 42.42 GiB for the same parent.
+There is no matched single-GPU Cu timing. The two metal calculations
+had maximum LMP2, CCSD and triples residuals below $1.6\times10^{-11}$
+and net gradients below $6\times10^{-14}$ Hartree/bohr. The Cu(II)
+water calculation used a second-order ROHF solve with a one-electron
+guess. Different guesses produced distinct internally stable reference
+energies. The selected branch matters when comparing results.
+The six-ammine Cu(II) parent exhausted its 55-minute allocation at
+CCSD iteration 126 without satisfying the convergence criteria.
+Only the water complex has a Cu gradient in this series.
+
+The later host changes also exploit the triangular factor in the local
+RI fit. For $X=L^{-1}B$, the right-hand-side contribution is
+$Y=L^{-T}\bar X$ and the factor contribution is $-Y X^T$. The Cholesky
+pullback performs the triangular projection. Both solves reuse $L$.
+This changes neither the fitting domain nor the screening thresholds.
+With these changes, a separate C₈ replay agreed with the original
+gradient to $1.21\times10^{-12}$ Hartree/bohr. The CCSD forward time
+fell from 77.45 to 63.37 s and the indexed additions from 79.65 to
+68.68 s. This run also experienced an anomalously slow triples phase
+with intrusive profiling. It took 806.19 s in total, so the stage
+timings do not support an end-to-end speed claim.
+
+#### Capacity beyond the full-gradient tests
+
+The C₁₄H₂₉· parent converged through iterative triples with 443 strong
+ordered pairs and 8,145 spin triples. The C₁₆ and C₂₀ probes stopped at
+CCSD. They used the same connected radical series and a 512 MiB host RI
+cache. The operator checks apply the transpose to two independent
+random vectors and compare every amplitude against the unpartitioned
+CPU pullback. The seed generator starts at 617.
+
+| Case | Atoms | CCSD variables | Planned storage (GiB) | GPU process peaks (GiB) | Host RSS (GiB) | Max absolute error |
+|---|---:|---:|---:|---:|---:|---:|
+| C₁₆H₃₃·, one GPU | 49 | 49,002 | 77.31 | 78.19 | 265.60 | 1.95 × 10⁻¹⁴ |
+| C₂₀H₄₁·, two GPUs | 61 | 62,508 | 74.80, 53.96 | 75.58, 54.43 | 300.43 | 2.75 × 10⁻¹⁴ |
+
+The planner counts the FP64 workspace, fixed operands, scatter arrays
+and batched GEMM tables. Runtime allocations and CUDA context overhead
+are excluded. On C₁₆ the CPU prediction and the actual tables agreed
+to the byte. The CUDA-reported device capacity was 79.25 GiB. The
+27.14 GiB workspace used unsigned 32-bit indices into FP64 elements.
+This raises the per-shard workspace limit from 16 to 32 GiB. A dry
+trace can report larger plans so that the user can choose a partition
+before attempting device allocation.
+
+For C₂₀ the unpartitioned CPU trace counted **100.92 GiB** of storage,
+including a 35.43 GiB workspace. This exceeds both the CUDA capacity
+and the per-shard workspace index range. No single-GPU allocation was
+attempted. The two shards have 27.01 and 18.39 GiB workspaces. Their
+largest plan is 25.9% smaller than the original. Their combined
+128.76 GiB includes intermediates present on both devices, adding
+27.6% to total plan storage. The imbalance between devices limits
+further growth even when their aggregate free memory is large.
+
+Building the two resident plans took 107.53 s. The two subsequent
+applications took 0.244 and 0.245 s, excluding the CPU
+checks. The entire probe took 1,220.19 s including host replay, packing
+and verification. These timings illustrate the cost of constructing
+the operator even with fast device execution. A full gradient also has
+to keep the triples and other derivative data alive.
+
+The measured C₂₀ GPU operator and the unpartitioned CPU trace used
+numerical refinement of the CCSD root. A subsequent two-shard CPU
+trace recovered both spin blocks of the last diagonal pair with the
+dual-frame rotation. It accepted all
+121 singles blocks and 1,210 doubles blocks. The RMS residual was
+$1.44\times 10^{-12}$, the maximum residual $5.30\times 10^{-12}$
+and the absolute energy mismatch $1.23\times 10^{-13}$ Hartree.
+The workspace, fixed operands, scatter arrays and GEMM table sizes
+matched the executed operator byte for byte on each device.
+
+For larger chains the 64 MiB host RI cache can repeatedly evict the
+integrals needed to build CCSD sources. On C₁₆ the first CCSD iteration
+finished after 230.85 s with a 512 MiB budget and after 2,303.29 s
+with 64 MiB. Iteration two then cost 19.03 and 18.87 s, respectively.
+The entire CPU parent solve took 708.38 and 2,776.61 s, respectively
+(3.92×). Both converged in 26 iterations with all recorded energy
+components equal, including the total of −618.8321371529638 Hartree.
+These jobs ran on separate CPU nodes with different contention. This
+ratio concerns CCSD preparation and the parent solve only. The cache
+budget leaves the screening thresholds unchanged.
+
+The C₁₈H₃₇· control with 64 MiB passed LMP2 and PNO reconstruction
+but did not finish the first CCSD iteration in its 58-minute
+allocation. Two CPU estimates for C₂₀ started late in the same
+allocation and ran out of time. The C₂₀ parent had already converged
+with 512 MiB. The timeouts give no evidence of a GPU memory limit.
+
+The final two-device regression run passed 84 tests covering
+`test_dlpno_open*.py`, amplitude transport, asynchronous reverse
+and the mixed backend. Separate C₂H₅· CLI runs reproduced the two
+estimated table sizes exactly on GPU. Both vector checks agreed with
+the CPU reference to $8.89\times 10^{-15}$ or better.
+
 ## Scope and failure modes
 
 - Use real, high-spin, occupied-first ROHF or UHF orbitals with integer
@@ -1757,5 +2023,6 @@ done
   system size. With the default full SOMO space its size and the
   union of AO supports can grow. Atom subsets reduce only part of the
   final contraction. The [closed-shell local GPU implementation](DLPNO_LOCAL_ADJOINT.md)
-  has separate scaling and memory characteristics. No open-shell
-  multi-GPU gradient or connected-system linear scaling has been validated.
+  has separate scaling and memory characteristics. Only the open-shell
+  CCSD amplitude transpose has been split across GPUs. Connected-system
+  linear scaling of the full open-shell gradient remains unverified.
