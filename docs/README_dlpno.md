@@ -1,5 +1,10 @@
 # DLPNO-CCSD(T) on the GPU (`electrolites/dlpno`)
 
+For pair-dependent thresholds, triplet exclusions and correlation terms,
+see [multi-level DLPNO energies](M2_MULTILEVEL_DLPNO.md). For standalone
+MP2 storage and the open-shell singles convention, see
+[DLPNO-MP2](M1_DLPNO_MP2.md).
+
 For the current closed-shell analytic-gradient API, shared energy/gradient
 forward, multi-GPU configuration and 104/120-atom validation, start with the
 [gradient usage and validation guide](DLPNO_MULTIGPU_VALIDATED.md).

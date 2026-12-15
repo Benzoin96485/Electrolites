@@ -45,7 +45,8 @@ from pyscf import lib, df, scf
 
 from electrolites.dlpno import setup as su
 from electrolites.dlpno.options import make_options
-from electrolites.dlpno.ref_rhf import DIIS, _rms
+from electrolites.dlpno.fragments import make_plan
+from electrolites.dlpno.ref_rhf import DIIS, _rms, _run_triples, _screen_pairs
 
 
 def qro(mf_uhf):
@@ -93,14 +94,18 @@ def _phase_log(key, dt):
 class RefUDLPNO:
     def __init__(self, mf, pno='normal', triples='t0', auxbasis=None,
                  frozen_core=True, localizer='boys', reference='rohf',
-                 verbose=None, **opts):
+                 verbose=None, c_lmo=None,
+                 fragments=None, pair_levels=None, no_triples_fragments=None, **opts):
         self.mf = mf
         self.mol = mf.mol
         self.opt = make_options(pno, **opts)
+        self.fragment_plan = make_plan(self.mol.natm, self.opt, opts, fragments,
+                                       pair_levels, no_triples_fragments)
         self.triples = None if triples is None else triples.lower()
         self.auxbasis = auxbasis
         self.frozen_core = frozen_core
         self.localizer = localizer
+        self.c_lmo = c_lmo
         self.reference = reference
         self.verbose = self.mol.verbose if verbose is None else verbose
         self.timings = {}
@@ -117,6 +122,27 @@ class RefUDLPNO:
         return time.perf_counter()
 
     # ------------------------------------------------------------------
+    def _localize_occupied(self, C, S, nfc, nd, ns):
+        """Localize doubly and singly occupied orbitals without mixing the two spaces."""
+        mol, opt, mf = self.mol, self.opt, self.mf
+        if self.c_lmo is not None:
+            L = su.asnumpy(self.c_lmo)
+            if L.shape != (mol.nao, nd + ns - nfc) or not np.isrealobj(L):
+                raise ValueError('c_lmo must contain the active DOMOs followed by the SOMOs')
+            if not np.allclose(L.T @ S @ L, np.eye(L.shape[1]), rtol=0, atol=1e-8):
+                raise ValueError('c_lmo must be orthonormal in the AO metric')
+            for start, end in ((nfc, nd), (nd, nd + ns)):
+                ref = C[:, start:end]
+                occ = L[:, start-nfc:end-nfc]
+                if not np.allclose(ref @ (ref.T @ S @ occ), occ, rtol=0, atol=1e-8):
+                    raise ValueError('c_lmo must preserve the separate DOMO and SOMO spaces')
+            return L
+        c_d = C[:, nfc:nd]
+        c_s = C[:, nd:nd + ns]
+        L_d = su.localize(mol, c_d, self.localizer, opt['LOCAL_CONVERGENCE'], mf)
+        L_s = su.localize(mol, c_s, self.localizer, opt['LOCAL_CONVERGENCE'], mf) if ns > 1 else c_s
+        return np.hstack([L_d, L_s])
+
     def setup(self):
         mf, mol, opt = self.mf, self.mol, self.opt
         S = su.asnumpy(mf.get_ovlp())
@@ -144,12 +170,8 @@ class RefUDLPNO:
         nfc = su.count_frozen_core(mol) if self.frozen_core else 0
         assert nfc <= nd
         self.ncore = nfc
-        c_d = C[:, nfc:nd]
-        c_s = C[:, nd:nd + ns]
-        L_d = su.localize(mol, c_d, self.localizer, opt['LOCAL_CONVERGENCE'], mf)
-        L_s = su.localize(mol, c_s, self.localizer, opt['LOCAL_CONVERGENCE'], mf) if ns > 1 else c_s
-        L = np.hstack([L_d, L_s])
-        self.nda = L_d.shape[1]                 # active DOMOs
+        L = self._localize_occupied(C, S, nfc, nd, ns)
+        self.nda = nd - nfc
         self.n = n = L.shape[1]
         self.is_somo = np.arange(n) >= self.nda
         Fav = .5 * (Fa + Fb)
@@ -180,6 +202,8 @@ class RefUDLPNO:
         self.qab = qab * (self.doi_uv > opt['T_CUT_DO_UV'])[None]
         del int3c, tmp
         self.mkn = su.mulliken_atom_pops(mol, S, L)
+        if self.fragment_plan is not None:
+            self.fragment_plan.bind(self)
         # spin orbitals of the active occupied space: (lmo, spin)
         self.so = [(x, 0) for x in range(n)] + [(x, 1) for x in range(self.nda)]
         self.so_index = {k: I for I, k in enumerate(self.so)}
@@ -243,6 +267,8 @@ class RefUDLPNO:
         if pno is None:
             return e_pair
         cut, trace, energy, lag = pno
+        if self.fragment_plan is not None:
+            cut, trace, energy = self.fragment_plan.pno_cuts(p)
         D = .5 * (taa @ taa.T + Bm @ Bm.T) + .5 * (O @ O.T + O.T @ O + Op @ Op.T + Op.T @ Op)
         if x == y:
             D *= .5
@@ -634,6 +660,8 @@ class RefUDLPNO:
         for p, (x, y) in enumerate(pl.pairs):
             if x > y:
                 continue
+            if self.fragment_plan is not None:
+                opt = self.fragment_plan.pair_options[p]
             q = pl.ji[p]
             paos = self.pao[p]
             npo = len(paos)
@@ -736,6 +764,8 @@ class RefUDLPNO:
                 continue
             occ, V = np.linalg.eigh(acc / cnt)
             occ, V = occ[::-1], V[:, ::-1]
+            if self.fragment_plan is not None:
+                opt = self.fragment_plan.pair_options[p]
             cut = opt['T_CUT_PNO'] * opt['T_CUT_PNO_DIAG_SCALE']
             nfin = max(int(np.count_nonzero(occ >= cut)), min(opt['MIN_PNOS'], len(occ)), 1)
             while nfin < len(occ) and abs(occ[nfin] - occ[nfin - 1]) <= 1e-9 * abs(occ[nfin - 1]):
@@ -865,10 +895,16 @@ class RefUDLPNO:
     def cc_energy(self, Gu):
         pl = self.pl
         e = ew = 0.
+        plan = self.fragment_plan
+        if plan is not None:
+            pairs = np.zeros(len(pl))
         for I, (x, s) in enumerate(self.so):
             dd = pl.ij[x, x]
             d = self.cc[dd]
-            e += self.T1[I] @ d['f'][d['pos'][I], d['o']:]
+            single = self.T1[I] @ d['f'][d['pos'][I], d['o']:]
+            e += single
+            if plan is not None:
+                pairs[dd] += single
         for k in self.sop:
             if k[0] > k[1]:
                 continue
@@ -879,8 +915,12 @@ class RefUDLPNO:
             tau = self.T2[k] + np.outer(ti, tj) - np.outer(tj, ti)
             eij = .5 * np.sum(Gu[k] * tau)
             e += eij
+            if plan is not None:
+                pairs[p] += eij
             if not self.strong[p]:
                 ew += eij
+        if plan is not None:
+            plan.record_cc(self, pairs)
         return e, ew
 
     def _Fp_oo(self, dr, Gu):
@@ -1113,24 +1153,7 @@ class RefUDLPNO:
 
     def triples_sparsity(self, prescreen):
         opt, pl, n = self.opt, self.pl, self.n
-        if prescreen:
-            trip = []
-            for p, (i, j) in enumerate(pl.pairs):
-                if i > j:
-                    continue
-                for k in self.lmos[p]:
-                    if i > k or j > k or (i == j == k):
-                        continue
-                    nweak = sum(not self.strong[pl.ij[a, b]] for a, b in ((i, j), (i, k), (k, j)))
-                    if nweak > opt['TRIPLES_MAX_WEAK_PAIRS']:
-                        continue
-                    trip.append((i, j, k))
-            self.trip = trip
-            self.de_t_screened = 0.
-        else:
-            keep = [t for t, e in zip(self.trip, self.e_ijk) if abs(e) >= opt['T_CUT_TRIPLES_WEAK']]
-            self.de_t_screened = sum(e for e in self.e_ijk if abs(e) < opt['T_CUT_TRIPLES_WEAK'])
-            self.trip = keep
+        su.select_triplets(self, prescreen)
         mkn = opt['T_CUT_MKN_TRIPLES_PRE'] if prescreen else opt['T_CUT_MKN_TRIPLES']
         do = opt['T_CUT_DO_TRIPLES_PRE'] if prescreen else opt['T_CUT_DO_TRIPLES']
         dom = self.domains(mkn, do)
@@ -1358,30 +1381,23 @@ class RefUDLPNO:
     # ------------------------------------------------------------------
     def kernel(self):
         opt = self.opt
+        plan = getattr(self, 'fragment_plan', None)
+        if plan is not None:
+            plan.check_method(self, open_shell=True)
         self.setup()
-        n = self.n
-        mask = ((self.doi_ij > opt['T_CUT_DO_IJ']) | (np.abs(self.dip_b) > opt['T_CUT_PRE'])
-                | np.eye(n, dtype=bool))
-        self.de_dipole = float(np.sum(self.dip_e[~mask]))
-        t = time.perf_counter()
-        self.set_pairs(mask, self.domains(opt['T_CUT_MKN'] * 100, opt['T_CUT_DO'] * 2))
-        e_crude = self.sc_mp2_pair_energies()
-        t = self._tick('crude_prescreen', t)
-        keep = np.zeros((n, n), bool)
-        self.de_lmp2_eliminated = 0.
-        for p, (i, j) in enumerate(self.pl.pairs):
-            if abs(e_crude[p]) >= opt['T_CUT_PAIRS_MP2'] or i == j:
-                keep[i, j] = True
-            else:
-                self.de_lmp2_eliminated += e_crude[p]
-        self.set_pairs(keep, self.domains(opt['T_CUT_MKN'], opt['T_CUT_DO']))
+        t = _screen_pairs(self, plan)
         self.lmp2_pnos()
         t = self._tick('lmp2_pnos', t)
         e_ij = self.lmp2_iterations()
         t = self._tick('lmp2_iter', t)
         pl = self.pl
-        self.strong = np.array([abs(e_ij[p]) >= opt['T_CUT_PAIRS'] or i == j
-                                for p, (i, j) in enumerate(pl.pairs)])
+        if plan is not None:
+            self.strong = plan.select(e_ij, 'T_CUT_PAIRS')
+            if getattr(self, 'stop_after', None) == 'mp2':
+                plan.record_mp2(self, e_ij)
+        else:
+            self.strong = np.array([abs(e_ij[p]) >= opt['T_CUT_PAIRS'] or i == j
+                                    for p, (i, j) in enumerate(pl.pairs)])
         self.e['lmp2'] = self.e_lmp2 + self.de_lmp2_eliminated + self.de_dipole + self.de_pno_total
         if self.verbose >= 2:
             print(f'[lmp2] E = {self.e["lmp2"]:.10f} (iterative {self.e_lmp2:.10f}, eliminated pairs '
@@ -1411,7 +1427,6 @@ class RefUDLPNO:
         return self._after_pnos(time.perf_counter())
 
     def _after_pnos(self, t):
-        opt = self.opt
         self.lccsd_iterations()
         t = self._tick('lccsd', t)
         e_corr = (self.e_lccsd + self.de_weak + self.de_lmp2_eliminated
@@ -1420,27 +1435,7 @@ class RefUDLPNO:
                       sc_lmp2=self.de_lmp2_eliminated, dipole=self.de_dipole,
                       pno_trunc=self.de_pno_total, ref=self.e_ref)
         if self.triples:
-            self.triples_sparsity(True)
-            self.tno_transform(opt['T_CUT_TNO_PRE'])
-            self.log(f'  (T0) prescreening over {len(self.trip)} triplets')
-            self.lccsd_t0()
-            t = self._tick('t0_prescreen', t)
-            self.triples_sparsity(False)
-            self.log(f'  (T0) over {len(self.trip)} triplets')
-            self.tno_transform(opt['T_CUT_TNO'])
-            e_t0 = self.lccsd_t0()
-            e_t = e_t0 + self.de_t_screened
-            self.e.update(t0=e_t, t_screened=self.de_t_screened)
-            if self.triples in ('t', 't1'):
-                self.sort_triplets(e_t0)
-                self.tno_transform(opt['T_CUT_TNO'])
-                e_t0_crude = self.lccsd_t0(save=True)
-                e_titer = self.lccsd_t_iterations()
-                e_t += e_titer - e_t0_crude
-                self.e.update(t0_crude=e_t0_crude, t_iter=e_titer)
-            self.e['t'] = e_t
-            e_corr += e_t
-            t = self._tick('triples', t)
+            e_corr += _run_triples(self, t)
         self.e['corr'] = e_corr
         self.e['tot'] = self.e_ref + e_corr
         return self.e['tot']

@@ -148,10 +148,11 @@ class ResponseDLPNO(RefDLPNO):
                                    nbf=len(s), ncore=base.orb.ncore, naocc=self.n, mol=self.mol)
         b = self._dual(r.int3c, d.db)
         self.J2c = self._dual(r.metric, d.dm)
-        self.qij = einsum('mnQ,mi,nj->Qij', b, cl, cl, optimize=True)
         self.qia = einsum('mnQ,mi,nu->Qiu', b, cl, p, optimize=True)
-        self.qab = einsum('mnQ,mu,nv->Quv', b, p, p, optimize=True)
-        self.qab *= (base.doi_uv > self.opt['T_CUT_DO_UV'])[None]
+        if self.level != 'mp2':
+            self.qij = einsum('mnQ,mi,nj->Qij', b, cl, cl, optimize=True)
+            self.qab = einsum('mnQ,mu,nv->Quv', b, p, p, optimize=True)
+            self.qab *= (base.doi_uv > self.opt['T_CUT_DO_UV'])[None]
         self._S = {}
         self.dip_e = self._dipole_energy(self._dual(r.r, d.dr))
 
@@ -333,7 +334,7 @@ class ResponseDLPNO(RefDLPNO):
                  | np.eye(self.n, dtype=bool)))
         self.de_dipole = (self._distant_tail_energy if hasattr(self, '_distant_tail_energy')
                           else np.sum(self.dip_e[~mask]))
-        self.set_pairs(mask, self.domains(opt['T_CUT_MKN'] * 100, opt['T_CUT_DO'] * 2))
+        self.set_pairs(mask, self.domains(opt['T_CUT_MKN_PRE'], opt['T_CUT_DO'] * 2))
         crude = self.sc_mp2_pair_energies()
         keep = su.empty_mask_like(mask)
         self.de_lmp2_eliminated = 0.

@@ -84,8 +84,9 @@ class DLPNO(PNOIntsGPU, LMP2GPU, TriplesGPU, RefDLPNO):
         (self.bf_atom, self.ribf_atom, self.atom_bfs,
          self.atom_ribfs) = su.basis_maps(mol, auxmol)
         t = self._tick('orbitals', t)
+        cc = getattr(self, 'stop_after', None) != 'mp2'
         self.doi_ij, self.doi_iu, self.doi_uv = su.compute_doi(
-            mol, orb.C_lmo, orb.C_pao, opt['DOI_GRID'])
+            mol, orb.C_lmo, orb.C_pao, opt['DOI_GRID'], need_uv=cc)
         t = self._tick('doi', t)
         self.dip_e, self.dip_b = su.dipole_pair_energies(
             orb, self.doi_iu, opt['T_CUT_DO_PRE'], opt['S_CUT'],
@@ -94,14 +95,12 @@ class DLPNO(PNOIntsGPU, LMP2GPU, TriplesGPU, RefDLPNO):
         self.mkn = su.mulliken_atom_pops(mol, S, orb.C_lmo)
         # extended domains large enough for every later step
         n = self.n
-        mask = ((self.doi_ij > opt['T_CUT_DO_IJ']) | (np.abs(self.dip_b) > opt['T_CUT_PRE'])
-                | np.eye(n, dtype=bool))
-        dom = self.domains(min(opt['T_CUT_MKN'], opt['T_CUT_MKN_TRIPLES']),
-                           min(opt['T_CUT_DO'], opt['T_CUT_DO_TRIPLES']))
+        mask, dom = su.extended_domains(self)
         pairs = [(i, j) for i in range(n) for j in range(n) if mask[i, j]]
         self.ext = ExtDomains(mol.natm, dom.lmo_riatoms, dom.lmo_paos, pairs, orb.nbf)
         self.dfi = DFInts(mol, auxmol, orb.C_lmo, orb.C_pao, self.ext, self.doi_uv,
-                          opt['T_CUT_DO_UV'], self.ribf_atom, self.atom_ribfs)
+                          opt['T_CUT_DO_UV'], self.ribf_atom, self.atom_ribfs,
+                          need_ab=cc, need_ij=cc)
         if self.verbose >= 2:
             print('[mem] DF ints GB:', {k: round(v / 1e9, 2) for k, v in self.dfi.nbytes.items()},
                   'AO-screened build:', getattr(self.dfi, 'df_screen_frac', None), flush=True)

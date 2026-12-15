@@ -131,6 +131,30 @@ dl = mf.DLPNO_CCSD_T(pno='normal', triples='t0')   # 't0', 't1' or None
 e_tot = dl.kernel(); dl.e                     # components: lmp2, ccsd, t0, ...
 ```
 
+For [multi-level DLPNO energies](docs/M2_MULTILEVEL_DLPNO.md), supply a
+zero-based atom partition and pair rules to either `DLPNO_MP2` or
+`DLPNO_CCSD_T`. For example, on a water dimer ordered by molecule,
+
+```python
+dl = mf.DLPNO_CCSD_T(fragments=[[0, 1, 2], [3, 4, 5]],
+                     pair_levels={(0, 1): 'tight'}, pno='normal')
+dl.kernel()
+print(dl.fragment_energies.pairs)  # both pair orders included
+```
+
+For [local energy decomposition](docs/M2_LED.md) on noncovalent
+fragments, request `led=True` on the CC driver. Supply isolated
+calculations or specify integer charges to run them at the complex geometry.
+
+```python
+from electrolites.dlpno import led
+
+dl = mf.DLPNO_CCSD_T(fragments=[[0, 1, 2], [3, 4, 5]], led=True)
+dl.kernel()
+x = led.interaction(dl, charges=[0, 0])
+print(x.components, x.e_int, x.fp_led().total)
+```
+
 Spin-forbidden kinetics, from a geometry to k(T):
 
 ```bash
@@ -218,6 +242,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 |---|---|
 | DLPNO-CCSD(T0) and DLPNO-CCSD(T), closed and open shell | `enable('dlpno')`, `mf.DLPNO_CCSD_T(pno=..., triples='t0' or 't1')` |
 | Standalone DLPNO-MP2: RHF energy and gradient, ROHF/QRO energy | `enable('dlpno_mp2')`, `mf.DLPNO_MP2()` |
+| [LED and fragment-pairwise LED](docs/M2_LED.md) for RHF and high-spin ROHF/QRO | `mf.DLPNO_CCSD_T(fragments=..., led=True)`, then `led.interaction`. GPU correlation with host analysis |
 | Analytic gradients (RHF) of LMP2, CCSD, (T0) and iterative (T), from a shared energy/gradient forward pass | `electrolites.dlpno.local.LocalDLPNO(...).nuc_grad_method()` |
 | All GPUs of a node, with tiers in host memory and scratch, and restarts from the PNO stage or from the CC amplitudes | `DLPNO_NGPU`, `DLPNO_CKPT_PNO`, `DLPNO_CC_AMP` |
 | Search for the lowest UHF of a radical by following instabilities | `electrolites.dlpno.uhf_ref.lowest_uhf` |
@@ -453,10 +478,13 @@ lifted ip2 kernels, which are correct but were measured not to pay off).
   properties with ECD. The M2 correlation track, items 1–10, is merged (PRs
   #5, #6, #8–#13, #15 and #16): open-shell MP2 gradients, open-shell, meta-GGA and range-separated
   double hybrids, DF-CCSD(T) gradients, DF-UCCSD(T), and DF-UCCSD and DF-UCCSD(T)
-  gradients on UHF and ROHF references. Item 11, open-shell EOM-CCSD, is on
-  `feat/roadmap-m2` along with [CAS spin–orbit state interaction](docs/M2_CAS_QDPT.md),
+  gradients on UHF and ROHF references. [PR #17](https://github.com/Benzoin96485/Electrolites/pull/17)
+  merged item 11, open-shell EOM-CCSD, along with
+  [CAS spin–orbit state interaction](docs/M2_CAS_QDPT.md),
   [dipolar spin–spin coupling](docs/M2_CAS_SSC.md), and
   [restricted SOC-TDA and SOC-TDHF/TDDFT](docs/M2_SOC_TD.md).
+  The local correlation track adds
+  [multi-level ground-state DLPNO](docs/M2_MULTILEVEL_DLPNO.md).
 * **Against ORCA 7.0.**
   [Part 1](docs/ORCA7_COMPARISON_ELECTROLITES_ONLY.md) lists what
   Electrolites has and ORCA does not, and

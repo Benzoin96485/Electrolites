@@ -127,12 +127,8 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
         self.Fa_ao, self.Fb_ao = Fa, Fb
         nfc = su.count_frozen_core(mol) if self.frozen_core else 0
         self.ncore = nfc
-        c_d = C[:, nfc:nd]
-        c_s = C[:, nd:nd + ns]
-        L_d = su.localize(mol, c_d, self.localizer, opt['LOCAL_CONVERGENCE'], mf)
-        L_s = su.localize(mol, c_s, self.localizer, opt['LOCAL_CONVERGENCE'], mf) if ns > 1 else c_s
-        L = np.hstack([L_d, L_s])
-        self.nda = L_d.shape[1]
+        L = self._localize_occupied(C, S, nfc, nd, ns)
+        self.nda = nd - nfc
         self.n = n = L.shape[1]
         self.is_somo = np.arange(n) >= self.nda
         orb = su.Orbitals(mol, S, .5 * (Fa + Fb), C, nd + ns, nfc, c_lmo=L)
@@ -150,16 +146,14 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
         (self.bf_atom, self.ribf_atom, self.atom_bfs,
          self.atom_ribfs) = su.basis_maps(mol, auxmol)
         t = self._tick('orbitals', t)
-        self.doi_ij, self.doi_iu, self.doi_uv = su.compute_doi(mol, L, P, opt['DOI_GRID'])
+        cc = getattr(self, 'stop_after', None) != 'mp2'
+        self.doi_ij, self.doi_iu, self.doi_uv = su.compute_doi(mol, L, P, opt['DOI_GRID'], need_uv=cc)
         t = self._tick('doi', t)
         self.dip_e, self.dip_b = su.dipole_pair_energies(
             orb, self.doi_iu, opt['T_CUT_DO_PRE'], opt['S_CUT'], self.bf_atom, self.atom_bfs)
         self.mkn = su.mulliken_atom_pops(mol, S, L)
         t = self._tick('dipole', t)
-        mask = ((self.doi_ij > opt['T_CUT_DO_IJ']) | (np.abs(self.dip_b) > opt['T_CUT_PRE'])
-                | np.eye(n, dtype=bool))
-        dom = self.domains(min(opt['T_CUT_MKN'], opt['T_CUT_MKN_TRIPLES']),
-                           min(opt['T_CUT_DO'], opt['T_CUT_DO_TRIPLES']))
+        mask, dom = su.extended_domains(self)
         pairs = [(i, j) for i in range(n) for j in range(n) if mask[i, j]]
         self.ext = ExtDomains(mol.natm, dom.lmo_riatoms, dom.lmo_paos, pairs, orb.nbf,
                               extra_lmos=np.arange(self.nda, n))
@@ -169,7 +163,7 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
         self.dfi = DFInts(mol, auxmol, L, P, self.ext, self.doi_uv, opt['T_CUT_DO_UV'],
                           self.ribf_atom, self.atom_ribfs,
                           sparse_ij=os.environ.get('DLPNO_OPEN_SPARSE_IJ', '1') == '1', direct_ok=False,
-                          qia_home_share=0.)   # the home device keeps the LMP2 / CC stores
+                          qia_home_share=0., need_ab=cc)  # beta virtuals include SOMOs, so keep (Q|ij)
         if self.verbose >= 2:
             print('[mem] DF ints GB:', {k: round(v / 1e9, 2) for k, v in self.dfi.nbytes.items()}, flush=True)
         self.J2c = self.dfi.J2c
@@ -399,6 +393,8 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
         occ_h, ecum_h, e_h = occ.get(), ecum.get(), e_pair.get()
         nfin = np.zeros(B, np.int64)
         for s, p in enumerate(ch):
+            if self.fragment_plan is not None:
+                cut, trace, energy = self.fragment_plan.pno_cuts(p)
             scale = opt['T_CUT_PNO_DIAG_SCALE'] if xx[s] == yy[s] else 1.
             o = occ_h[s, :nval[s]]
             nfin[s] = self._truncate(o, ecum_h[s], e_h[s], scale * cut, trace, energy, lag)
@@ -858,6 +854,8 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
         for p, (x, y) in enumerate(pl.pairs):
             if x > y:
                 continue
+            if self.fragment_plan is not None:
+                opt = self.fragment_plan.pair_options[p]
             q = pl.ji[p]
             paos = self.pao[p]
             npo = len(paos)
@@ -1435,6 +1433,18 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
         self.log('  CC stores (GB):', getattr(g, 'mem_report', None))
         self.mem_cc = getattr(g, 'mem_report', None)
         self.e_lccsd, self.de_weak = g.kernel(verbose=self.verbose >= 2)
+        if getattr(self, 'fragment_plan', None) is not None:
+            # Sum spin pairs and the occupied-virtual Fock contribution
+            # on spatial pairs. Only transfer the converged energy vectors.
+            pairs = np.zeros(len(self.pl))
+            np.add.at(pairs, g.dii, g.fragment_singles.get())
+            np.add.at(pairs, g.sp_of[g.e_ci.get()], g.fragment_doubles.get())
+            self.fragment_plan.record_cc(self, pairs)
+            if getattr(self.fragment_plan, 'led_requested', False):
+                # Retain only canonical strong spin blocks for the final
+                # PNO localization. The full CC stores are released below.
+                self.fragment_plan.led_integrals = {
+                    k: g.G.get(g.sidx[k]).get() for k in g.strong}
         # amplitudes back for the triples (blocks and dense host copies)
         Th = g.T.to_list()
         self.T2b = {k: Th[n] for n, k in enumerate(g.sop)}

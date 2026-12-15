@@ -113,7 +113,7 @@ def localize(mol, c_act, method='boys', conv_tol=1e-12, mf=None):
     from pyscf import lo
     if c_act.shape[1] == 0:
         return c_act
-    if method.lower() in ('boys', 'fb'):
+    if method.lower() in ('boys', 'fb', 'boys_checked'):
         # PySCF's CIAH Boys with the dipole tensors on the device
         # (electrolites.lo_gpu): same objective and driver, no per-step AO work
         try:
@@ -129,7 +129,19 @@ def localize(mol, c_act, method='boys', conv_tol=1e-12, mf=None):
     loc.init_guess = None
     loc.conv_tol = conv_tol
     loc.verbose = 0
-    return loc.kernel()
+    c = loc.kernel()
+    if method.lower() == 'boys_checked' and c.shape[1] > 1:
+        # Symmetric dimers can have exactly zero Boys gradient in the
+        # delocalized canonical basis. Test finite pair rotations as well.
+        from .led import _boys
+        with mol.with_common_orig(mol.atom_coords().mean(axis=0)):
+            r = c.T @ mol.intor_symmetric('int1e_r', comp=3) @ c
+        u = _boys(r, tol=conv_tol)
+        before = np.sum(np.diagonal(r, axis1=1, axis2=2)**2)
+        after = np.sum(np.diagonal(u.T @ r @ u, axis1=1, axis2=2)**2)
+        if after-before > conv_tol*max(1., before):
+            c = c @ u
+    return c
 
 
 class Orbitals:
@@ -432,3 +444,55 @@ class PairList:
 
     def neighbors(self, i):
         return self._neighbors[i]
+
+
+def extended_domains(solver):
+    """Initial pair mask and union of all fitting and PAO domains needed by DF."""
+    opt = solver.opt
+    plan = getattr(solver, 'fragment_plan', None)
+    if plan is not None:
+        plan.bind(solver)
+        # Include the partners' own blocks in the sparse RI store even
+        # when their diagonal pairs are omitted from the MP2 energy.
+        mask = plan.mask | np.eye(solver.n, dtype=bool)
+        active = plan.active
+    else:
+        mask = ((solver.doi_ij > opt['T_CUT_DO_IJ']) | (np.abs(solver.dip_b) > opt['T_CUT_PRE'])
+                | np.eye(solver.n, dtype=bool))
+        active = [opt]
+    mkn = min(min(c['T_CUT_MKN'], c['T_CUT_MKN_PRE']) for c in active)
+    do = min(c['T_CUT_DO'] for c in active)
+    if solver.triples:
+        mkn = min(mkn, opt['T_CUT_MKN_TRIPLES'], opt['T_CUT_MKN_TRIPLES_PRE'])
+        do = min(do, opt['T_CUT_DO_TRIPLES'], opt['T_CUT_DO_TRIPLES_PRE'])
+    dom = solver.domains(mkn, do)
+    return mask, dom
+
+
+def select_triplets(solver, prescreen):
+    """Select spatial triplets before spin expansion in either driver."""
+    opt, pl = solver.opt, solver.pl
+    if prescreen:
+        plan = getattr(solver, 'fragment_plan', None)
+        excluded = None if plan is None else plan.exclude_triples
+        trip = []
+        for p, (i, j) in enumerate(pl.pairs):
+            if i > j:
+                continue
+            for k in solver.lmos[p]:
+                if i > k or j > k or (i == j == k):
+                    continue
+                if excluded is not None and excluded[i] and excluded[j] and excluded[k]:
+                    continue
+                nweak = sum(not solver.strong[pl.ij[a, b]] for a, b in ((i, j), (i, k), (k, j)))
+                if nweak > opt['TRIPLES_MAX_WEAK_PAIRS']:
+                    continue
+                trip.append((i, j, k))
+        solver.trip = trip
+        solver.de_t_screened = 0.
+    else:
+        keep = [t for t, e in zip(solver.trip, solver.e_ijk)
+                if abs(e) >= opt['T_CUT_TRIPLES_WEAK']]
+        solver.de_t_screened = sum(e for e in solver.e_ijk
+                                 if abs(e) < opt['T_CUT_TRIPLES_WEAK'])
+        solver.trip = keep

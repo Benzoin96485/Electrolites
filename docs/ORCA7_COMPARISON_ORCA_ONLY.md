@@ -70,7 +70,7 @@ That document also gives the full scope and ground rules.
 | RIJCOSX-RI-MP2 gradients | 370 | **absent**. There is no COSX at all | — |
 | Orbital-optimised MP2 (OO-RI-MP2, OO-RIJK-MP2) and regularised MP2 | 386–389 | **absent** | — |
 | MP2 and double-hybrid response properties: polarisability, NMR shielding, EPR | 371–372, 1191 | **absent** | — |
-| DLPNO-MP2 as a standalone method: UHF DLPNO-MP2, multi-level DLPNO-MP2, DLPNO-MP2 second derivatives (polarisability, NMR) | 373–382 | **partial**: LMP2 runs inside DLPNO-CC and is a gradient level [E]. There is no option to stop after LMP2 and no response properties | — |
+| DLPNO-MP2 as a standalone method: UHF DLPNO-MP2, multi-level DLPNO-MP2, DLPNO-MP2 second derivatives (polarisability, NMR) | 373–382 | **partial**. M1 added standalone RHF energy and gradient and high-spin ROHF/QRO energy. M2 adds [multi-level ground-state energies](M2_MULTILEVEL_DLPNO.md). Direct UHF doubles and second-order properties remain open. | — |
 | Explicitly correlated F12: F12-MP2 and F12-CCSD(T), DLPNO-CCSD(T)-F12, NEVPT2-F12 | 382, 411–414, 445, 592 | **absent** | — |
 | CSF-ROPT2 (restricted open-shell PT2 for arbitrary CSF references) | 390–393 | **absent** | — |
 | MP3, MP4, MP4(SDQ) and MP5 with gradients (AUTOCI) | 446 | **absent** | — |
@@ -94,8 +94,8 @@ That document also gives the full scope and ground rules.
 |---|---|---|---|
 | DLPNO-CCSD(T) and (T1) for general open shells | 418–437 | **partial**: high-spin ROHF or QRO (from UHF) references, energies only [E] | — |
 | DLPNO with F12 (C and D approximations) | 445 | **absent** | — |
-| Multi-level DLPNO, with different PNO thresholds per fragment, including for IP/EA-EOM | 437–442 | **absent** | — |
-| Local energy decomposition: closed- and open-shell LED, fragment-pairwise LED, CovaLED (open-shell CovaLED is new in 7.0), dispersion interaction density, automatic fragmentation, ADLD | 1288–1317 | **absent** | — |
+| Multi-level DLPNO, with different PNO thresholds per fragment, including for IP/EA-EOM | 437–442 | **partial**. M2 supports [fragment pair thresholds and triplet exclusions](M2_MULTILEVEL_DLPNO.md) for RHF and high-spin ROHF/QRO MP2 and CCSD(T) energies. IP/EA-EOM and gradients remain open. | — |
+| Local energy decomposition: closed- and open-shell LED, fragment-pairwise LED, CovaLED (open-shell CovaLED is new in 7.0), dispersion interaction density, automatic fragmentation, ADLD | 1288–1317 | **partial**. M2 supports [LED and fp-LED](M2_LED.md) on user-defined noncovalent RHF and high-spin ROHF/QRO fragments. CovaLED, DID, automatic fragmentation and ADLD remain open. | — |
 | DLPNO-CCSD hyperfine couplings (DLPNO-HFC1/2 presets) | 445 | **absent** | — |
 | DLPNO excited and charged states: IP/EA-EOM-DLPNO (RHF; UHF IP-EOM-DLPNO with Dyson orbitals is new in 7.0), bt-PNO-EOM and bt-PNO-STEOM, DLPNO-STEOM | 897–901, 1043–1046, 1739 | **absent** | — |
 | DLPNO-NEVPT2 | 590 | **absent** | — |
@@ -166,7 +166,7 @@ That document also gives the full scope and ground rules.
 | Mulliken, Löwdin, Mayer, Hirshfeld and MBIS populations, local spin, UNO populations | 847–862 | **absent on the GPU**. GPU4PySCF's `mulliken_pop` is `NotImplemented`; ESP/RESP and CHELPG charges exist [G] | Mulliken and meta-Löwdin in PySCF |
 | NBO and NPA (through NBO), NBO deletions, natural chemical shielding | 862–873 | **absent** | — |
 | EDA-NOCV / ETS-NOCV, with BSSE, solvation, double hybrids and ADLD | 1273–1288 | **absent**. ALMO-EDA2 exists instead [G] | — |
-| LED family, HFLD, ADLD(D/NL) | 1288–1317 | **absent** (see §F) | — |
+| LED family, HFLD, ADLD(D/NL) | 1288–1317 | **partial**. [LED and fp-LED](M2_LED.md) as in §F. HFLD and both ADLD partitions remain open. | — |
 | Polar surface area | 879 | **absent** (trivial) | — |
 
 ---

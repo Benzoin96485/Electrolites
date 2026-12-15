@@ -921,6 +921,11 @@ class UTriplesGPU:
         keys = list(self.st)
         ent = [self.st[k] for k in keys]
         self.st = None
+        if not keys:
+            # Prescreening (or fragment exclusions) can leave no spin
+            # triplets. There is then no overlap plan or iterative term.
+            self.e_ijk = np.zeros(len(self.trip))
+            return 0.
         okey = lambda O: tuple(sorted(O, key=lambda I: (so[I][0], so[I][1])))
         where = {okey(e['O']): n for n, e in enumerate(ent)}
         bk0 = {}

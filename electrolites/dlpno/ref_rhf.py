@@ -27,6 +27,7 @@ from pyscf.lib import logger
 
 from electrolites.dlpno import setup as su
 from electrolites.dlpno.options import make_options
+from electrolites.dlpno.fragments import make_plan
 
 
 
@@ -109,10 +110,12 @@ class RefDLPNO:
 
     def __init__(self, mf, pno='normal', triples='t0', auxbasis=None,
                  frozen_core=True, localizer='boys', c_lmo=None, verbose=None,
-                 **opts):
+                 fragments=None, pair_levels=None, no_triples_fragments=None, **opts):
         self.mf = mf
         self.mol = mf.mol
         self.opt = make_options(pno, **opts)
+        self.fragment_plan = make_plan(self.mol.natm, self.opt, opts, fragments,
+                                       pair_levels, no_triples_fragments)
         self.triples = None if triples is None else triples.lower()
         self.auxbasis = auxbasis
         self.frozen_core = frozen_core
@@ -139,6 +142,8 @@ class RefDLPNO:
             print(*args, flush=True)
 
     def nuc_grad_method(self, method='direct', **kwargs):
+        if getattr(self, 'fragment_plan', None) is not None:
+            raise NotImplementedError('fragment-dependent DLPNO gradients are not implemented')
         if method == 'adjoint':
             from .local import LocalGradients
             return LocalGradients(self, **kwargs)
@@ -192,6 +197,8 @@ class RefDLPNO:
         self.qab = qab * (self.doi_uv > opt['T_CUT_DO_UV'])[None]
         del int3c, tmp
         self.mkn = su.mulliken_atom_pops(mol, S, L)
+        if self.fragment_plan is not None:
+            self.fragment_plan.bind(self)
         t = self._tick('df_ints', t)
 
     def domains(self, t_cut_mkn, t_cut_do):
@@ -263,7 +270,8 @@ class RefDLPNO:
 
     def _lmp2_pno_pair(self, p):
         """Pure semicanonical MP2-to-PNO transformation for one pair."""
-        opt = self.opt
+        plan = getattr(self, 'fragment_plan', None)
+        opt = self.opt if plan is None else plan.pair_options[p]
         i, j = self.pl.pairs[p]
         X, e, K, T = self._K_pao(p)
         Tt = 2 * T - T.T
@@ -379,9 +387,12 @@ class RefDLPNO:
 
     def recompute_pnos(self):
         opt, pl = self.opt, self.pl
+        plan = getattr(self, 'fragment_plan', None)
         for p, (i, j) in enumerate(pl.pairs):
             if i > j:
                 continue
+            if plan is not None:
+                opt = plan.pair_options[p]
             T = self.T[p]
             K = self.K[p]
             Tt = 2 * T - T.T
@@ -747,6 +758,9 @@ class RefDLPNO:
     def lccsd_iterations(self):
         opt, pl, n = self.opt, self.pl, self.n
         f = self.orb.F_lmo
+        plan = getattr(self, 'fragment_plan', None)
+        if plan is not None:
+            pair_energies = np.empty(len(pl))
         self.T1 = [np.zeros(self.X[pl.ij[i, i]].shape[1]) for i in range(n)]
         diis = DIIS(opt['DIIS_MAX_VECS'])
         e_prev = 0.
@@ -776,6 +790,8 @@ class RefDLPNO:
                 tj = self.S(p, pl.ij[j, j]) @ self.T1[j]
                 eij = np.sum((self.T[p] + np.outer(ti, tj)) * self.L_iajb[p])
                 e_cur += eij
+                if plan is not None:
+                    pair_energies[p] = eij
                 if not self.strong[p]:
                     e_weak += eij
             self.log(f'  LCCSD iter {it:3d} {e_cur:.12f} {e_cur - e_prev:.3e} {r1:.3e} {r2:.3e}')
@@ -786,32 +802,15 @@ class RefDLPNO:
             raise RuntimeError('LCCSD did not converge')
         self.e_lccsd = e_cur - e_weak
         self.de_weak = e_weak
+        if plan is not None:
+            plan.record_cc(self, pair_energies)
 
     # ------------------------------------------------------------------
     # (T)
     # ------------------------------------------------------------------
     def triples_sparsity(self, prescreen):
         opt, pl, n = self.opt, self.pl, self.n
-        if prescreen:
-            trip = []
-            for p, (i, j) in enumerate(pl.pairs):
-                if i > j:
-                    continue
-                for k in self.lmos[p]:
-                    if i > k or j > k or (i == j == k):
-                        continue
-                    nweak = sum(not self.strong[pl.ij[a, b]] for a, b in ((i, j), (i, k), (k, j)))
-                    if nweak > opt['TRIPLES_MAX_WEAK_PAIRS']:
-                        continue
-                    trip.append((i, j, k))
-            self.trip = trip
-            self.de_t_screened = 0.
-        else:
-            keep = [t for t, e in zip(self.trip, self.e_ijk)
-                    if abs(e) >= opt['T_CUT_TRIPLES_WEAK']]
-            self.de_t_screened = sum(e for e in self.e_ijk
-                                     if abs(e) < opt['T_CUT_TRIPLES_WEAK'])
-            self.trip = keep
+        su.select_triplets(self, prescreen)
         self.trip_idx = {}
         for t, (i, j, k) in enumerate(self.trip):
             for perm in ((i, j, k), (i, k, j), (j, i, k), (j, k, i), (k, i, j), (k, j, i)):
@@ -1033,30 +1032,17 @@ class RefDLPNO:
     # ------------------------------------------------------------------
     def kernel(self):
         opt = self.opt
-        t = time.perf_counter()
+        plan = getattr(self, 'fragment_plan', None)
+        if plan is not None:
+            plan.check_method(self, open_shell=False)
         self.setup()
-        n = self.n
-        mask = (self._initial_pair_mask if hasattr(self, '_initial_pair_mask') else
-                ((self.doi_ij > opt['T_CUT_DO_IJ']) | (np.abs(self.dip_b) > opt['T_CUT_PRE'])
-                 | np.eye(n, dtype=bool)))
-        self.de_dipole = (float(self._distant_tail_energy) if hasattr(self, '_distant_tail_energy')
-                          else float(np.sum(self.dip_e[~mask])))
-        t = time.perf_counter()
-        # crude prescreening
-        self.set_pairs(mask, self.domains(opt['T_CUT_MKN_PRE'], opt['T_CUT_DO'] * 2))
-        e_crude = self.sc_mp2_pair_energies()
-        keep = su.empty_mask_like(mask)
-        self.de_lmp2_eliminated = 0.
-        for p, (i, j) in enumerate(self.pl.pairs):
-            if abs(e_crude[p]) >= opt['T_CUT_PAIRS_MP2'] or i == j:
-                keep[i, j] = True
-            else:
-                self.de_lmp2_eliminated += e_crude[p]
-        t = self._tick('crude_prescreen', t)
-        # refined prescreening
-        self.set_pairs(keep, self.domains(opt['T_CUT_MKN'], opt['T_CUT_DO']))
+        t = _screen_pairs(self, plan)
         semi = opt['LMP2_MODE'] == 'semicanonical'
-        if semi:
+        if plan is not None and not len(self.pl):
+            # A closed-shell MP2 selection can exclude every pair.
+            self.de_pno = e_ij = np.zeros(0)
+            self.e_lmp2 = self.de_pno_total = 0.
+        elif semi:
             # ORCA: no LMP2 iterations; the CC PNOs come straight from the
             # semicanonical amplitudes, pairs classified by those energies
             e_ij = self.sc_pnos()
@@ -1064,8 +1050,13 @@ class RefDLPNO:
             self.lmp2_pnos()
             e_ij = self.lmp2_iterations()
         pl = self.pl
-        self.strong = np.array([abs(e_ij[p]) >= opt['T_CUT_PAIRS'] or i == j
-                                for p, (i, j) in enumerate(pl.pairs)])
+        if plan is not None:
+            self.strong = plan.select(e_ij, 'T_CUT_PAIRS')
+            if getattr(self, 'stop_after', None) == 'mp2':
+                plan.record_mp2(self, e_ij)
+        else:
+            self.strong = np.array([abs(e_ij[p]) >= opt['T_CUT_PAIRS'] or i == j
+                                    for p, (i, j) in enumerate(pl.pairs)])
         self.e['lmp2'] = (self.e_lmp2 + self.de_lmp2_eliminated + self.de_dipole
                           + self.de_pno_total)
         if self.verbose >= 2:
@@ -1100,7 +1091,6 @@ class RefDLPNO:
         return self._after_pno_ints(time.perf_counter())
 
     def _after_pno_ints(self, t):
-        opt = self.opt
         self.lccsd_iterations()
         t = self._tick('lccsd', t)
         e_corr = (self.e_lccsd + self.de_weak + self.de_lmp2_eliminated
@@ -1109,27 +1099,77 @@ class RefDLPNO:
                       sc_lmp2=self.de_lmp2_eliminated, dipole=self.de_dipole,
                       pno_trunc=self.de_pno_total)
         if self.triples:
-            self.triples_sparsity(True)
-            self.tno_transform(opt['T_CUT_TNO_PRE'])
-            self.log(f'  (T0) prescreening over {len(self.trip)} triplets')
-            self.lccsd_t0()
-            t = self._tick('t0_prescreen', t)
-            self.triples_sparsity(False)
-            self.log(f'  (T0) over {len(self.trip)} triplets')
-            self.tno_transform(opt['T_CUT_TNO'])
-            e_t0 = self.lccsd_t0()
-            e_t = e_t0 + self.de_t_screened
-            self.e.update(t0=e_t, t_screened=self.de_t_screened)
-            if self.triples in ('t', 't1'):
-                self.sort_triplets(e_t0)
-                self.tno_transform(opt['T_CUT_TNO'])
-                e_t0_crude = self.lccsd_t0(save=True)
-                e_titer = self.lccsd_t_iterations()
-                e_t += e_titer - e_t0_crude
-                self.e.update(t0_crude=e_t0_crude, t_iter=e_titer)
-            self.e['t'] = e_t
-            e_corr += e_t
-            t = self._tick('triples', t)
+            e_corr += _run_triples(self, t)
         self.e['corr'] = e_corr
         self.e['tot'] = self.mf.e_tot + e_corr
         return self.e['tot']
+
+
+def _run_triples(self, t):
+    """Shared spatial-triplet accounting for the RHF and ROHF/QRO drivers."""
+    opt = self.opt
+    plan = getattr(self, 'fragment_plan', None)
+    self.triples_sparsity(True)
+    self.tno_transform(opt['T_CUT_TNO_PRE'])
+    self.log(f'  (T0) prescreening over {len(self.trip)} triplets')
+    self.lccsd_t0()
+    t = self._tick('t0_prescreen', t)
+    if plan is not None:
+        dropped = np.flatnonzero(np.abs(self.e_ijk) < opt['T_CUT_TRIPLES_WEAK'])
+        plan.record_triples('t_screened', (self.trip[t] for t in dropped),
+                            self.e_ijk[dropped])
+    self.triples_sparsity(False)
+    self.log(f'  (T0) over {len(self.trip)} triplets')
+    self.tno_transform(opt['T_CUT_TNO'])
+    e_t0 = self.lccsd_t0()
+    if plan is not None:
+        plan.record_triples('t0_kept', self.trip, self.e_ijk)
+    e_t = e_t0 + self.de_t_screened
+    self.e.update(t0=e_t, t_screened=self.de_t_screened)
+    if self.triples in ('t', 't1'):
+        self.sort_triplets(e_t0)
+        self.tno_transform(opt['T_CUT_TNO'])
+        e_t0_crude = self.lccsd_t0(save=True)
+        if plan is not None:
+            crude = self.e_ijk.copy()
+        e_titer = self.lccsd_t_iterations()
+        if plan is not None:
+            plan.record_triples('iterative_correction', self.trip, self.e_ijk - crude)
+        e_t += e_titer - e_t0_crude
+        self.e.update(t0_crude=e_t0_crude, t_iter=e_titer)
+    self.e['t'] = e_t
+    self._tick('triples', t)
+    return e_t
+
+
+def _screen_pairs(self, plan):
+    """Build the refined pair list and retain both prescreening corrections."""
+    opt = self.opt
+    if plan is not None:
+        self.de_dipole = float(plan.pair_terms['dipole'].sum())
+        t = time.perf_counter()
+        keep = plan.prescreen(self)
+        t = self._tick('crude_prescreen', t)
+        plan.set_pairs(self, keep, crude=False)
+    else:
+        n = self.n
+        mask = (self._initial_pair_mask if hasattr(self, '_initial_pair_mask') else
+                ((self.doi_ij > opt['T_CUT_DO_IJ']) | (np.abs(self.dip_b) > opt['T_CUT_PRE'])
+                 | np.eye(n, dtype=bool)))
+        self.de_dipole = (float(self._distant_tail_energy) if hasattr(self, '_distant_tail_energy')
+                          else float(np.sum(self.dip_e[~mask])))
+        t = time.perf_counter()
+        # crude prescreening
+        self.set_pairs(mask, self.domains(opt['T_CUT_MKN_PRE'], opt['T_CUT_DO'] * 2))
+        e_crude = self.sc_mp2_pair_energies()
+        keep = su.empty_mask_like(mask)
+        self.de_lmp2_eliminated = 0.
+        for p, (i, j) in enumerate(self.pl.pairs):
+            if abs(e_crude[p]) >= opt['T_CUT_PAIRS_MP2'] or i == j:
+                keep[i, j] = True
+            else:
+                self.de_lmp2_eliminated += e_crude[p]
+        t = self._tick('crude_prescreen', t)
+        # refined prescreening
+        self.set_pairs(keep, self.domains(opt['T_CUT_MKN'], opt['T_CUT_DO']))
+    return t

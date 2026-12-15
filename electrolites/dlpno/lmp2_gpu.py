@@ -232,6 +232,7 @@ class LMP2GPU:
         if pno is None:
             return e_ij.get()
         cut, trace, energy = pno
+        plan = getattr(self, 'fragment_plan', None)
         D = cp.matmul(Tt, T.transpose(0, 2, 1)) + cp.matmul(Tt.transpose(0, 2, 1), T)
         dmask = cp.asarray(ii == jj)
         D[dmask] *= .5
@@ -252,6 +253,8 @@ class LMP2GPU:
                 scale *= opt['T_CUT_PNO_DIAG_SCALE']
             if i < self.ncore_scale or j < self.ncore_scale:
                 scale *= opt['T_CUT_PNO_CORE_SCALE']
+            if plan is not None:
+                cut, trace, energy = plan.pno_cuts(p, self._lag)
             o = occ_h[s, :nval[s]]
             args = (e_h[s], o.sum(), scale * cut, trace, energy, opt['MIN_PNOS'], self._lag)
             nf = _truncate(o, ecum_h[s], *args)
@@ -547,8 +550,10 @@ class LMP2GPU:
                 if i < self.ncore_scale or j < self.ncore_scale:
                     scale *= opt['T_CUT_PNO_CORE_SCALE']
                 o = occ_h[s, :self.X[p].shape[1]]
-                args = (et_h[s], o.sum(), scale * opt['T_CUT_PNO'], opt['T_CUT_TRACE'],
-                        opt['T_CUT_ENERGY'], opt['MIN_PNOS'], False)
+                plan = getattr(self, 'fragment_plan', None)
+                cfg = opt if plan is None else plan.pair_options[p]
+                args = (et_h[s], o.sum(), scale * cfg['T_CUT_PNO'], cfg['T_CUT_TRACE'],
+                        cfg['T_CUT_ENERGY'], opt['MIN_PNOS'], False)
                 # CC variant: the energy tested includes the PNO itself
                 nf = _truncate(o, ecum_h[s], *args)
                 if nf is None:

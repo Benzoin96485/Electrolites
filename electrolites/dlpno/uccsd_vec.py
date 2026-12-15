@@ -2046,14 +2046,16 @@ class UCCSDGPUv(UCCSDGPU):
     def energy(self, T, T1):
         st = self.stores(T, T1)
         Pt = self.p_pt.run(Ragged(self.LPt), st)
-        ef = float(T1.vdot_items(self.F1).sum())
+        ef = T1.vdot_items(self.F1)
         gt = self.G.vdot_items(T)[self.e_ci]
         d1 = self.p_en1.run([Pt], [self.G, Pt])
         d2 = cp.zeros(len(gt))
         if self.p_en2 is not None:
             d2[self.en2_sel] = self.p_en2.run([Pt], [self.G, Pt])
         e = .5 * self.e_mult * (gt + d1 - d2)
-        return float(e.sum()) + ef, float((e * self.e_weak).sum())
+        if getattr(self.u, 'fragment_plan', None) is not None:
+            self.fragment_singles, self.fragment_doubles = ef, e
+        return float(e.sum()) + float(ef.sum()), float((e * self.e_weak).sum())
 
     def _symmetrize(self, T):
         return transpose_items(T, self.sym_src, self.sym_dst)
