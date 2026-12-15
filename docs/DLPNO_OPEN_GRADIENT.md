@@ -268,6 +268,57 @@ reports counts and `DLPNO_OPEN_CCSD_GROUPS=0` restores individual sums.
 The local operations scale linearly in the number of retained targets
 only if neighborhood sizes and local ranks remain bounded.
 
+The [CCSD block contractions](../electrolites/dlpno/open_ccsd_blocks.py)
+use the same directed pairs, including projected weak-pair amplitudes.
+The local RI and Fock matrices are assembled once per pair, with the
+derivatives of both off-diagonal blocks accumulated into the same OV
+source. For fixed spatial pair $p$ and all target spin orbitals $I$ in
+its domain, the singles contribution is
+
+$$
+U_{IA}^{p}=\sum_{KL\in p,C,Q}\widetilde B^p_{QKI}
+             B^p_{QLC}T_{KL}^{AC},\qquad
+R_I \mathrel{-}= S_{II,p} (U^p_{I,:})^T .
+$$
+
+Both occupied orders enter the sum exactly once. The first matrix
+product contracts $Q$ for all $I$ at once. The occupied Fock correction
+uses $\langle G,S T S^T\rangle=\langle S^T G S,T\rangle$, so the
+transformed coefficient stays fixed during the amplitude solve.
+
+For a strong pair $p=IJ$, group the ring links by the three ranks
+of $p$, $IK$ and $JK$ and by the presence and order of the Fock term.
+Each link computes
+
+$$
+U=S_{p,IK} T_{IK},\qquad
+W=W_{\rm bare}+S_{p,JK} Z_{JK} S_{JK,IK},\qquad X=U W^T .
+$$
+
+The ring contributes $X-X^T$ with opposite signs for the two occupied
+orders. The first Fock term shares $U$ and subtracts
+$F'_{KJ} U S_{p,IK}^T$. The other subtracts the corresponding
+projection of $T_{KJ}$, retaining its own ordered source even when
+$T_{KJ}=-T_{JK}$ at the solution. The transpose of summing repeated
+destinations gathers each destination seed with its permutation sign.
+`diagnostics["ccsd_blocks"]` reports the link and batch counts.
+`DLPNO_OPEN_CCSD_BLOCKS=0` restores the earlier grouped implementation.
+These changes require the grouped spin, source, occupied sum and
+compact overlap paths.
+
+The same batched RI kernel also builds
+$C^K_{acd}=\sum_Q B_{Qac}B_{QKd}$ for the occupied endpoints of each
+pair. Singles use $\sum_{cd} C^K_{acd}T_{IK}^{cd}$ and the ring uses
+$\sum_d(C^K_{bdc}-C^K_{bcd})t_J^d$. Their derivatives accumulate into
+one source before it is differentiated. The code keeps the original DF
+expressions if the virtual rank exceeds 64, the combined cubic output
+exceeds 16 MiB per pair or its size exceeds that of the pair's $B_{Qac}$.
+The packed output lives on the host. GPU workspaces for the RI products
+are tiled and the coefficients needed by GMRES remain on the GPU.
+See `external_blocks`, `external_fallbacks` and `external_bytes` in
+`diagnostics["ccsd_sources"]`. `DLPNO_OPEN_CCSD_EXTERNAL=0` disables
+this reuse independently.
+
 The [CCSD transpose plan](../electrolites/dlpno/open_ccsd_batch.py) follows
 the paths between the independent amplitudes and the converged residual
 in the host graph. It traces each local pullback once using cotangent
@@ -1106,6 +1157,71 @@ a single-GPU allocation. The second calculation needs only the CPU.
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 DLPNO_NGPU=1
 python -m benchmarks.dlpno_open_reverse --cases ch3_dz ethyl --repeat 3 --fd --output reverse.json
 python -m benchmarks.dlpno_open_reverse --cartesian-from reverse.json --cases ch3_dz --output methyl-fd.json
+```
+
+### CCSD block contractions and three-virtual integral reuse
+
+Job 63203030 compared the `18bff24` path against the block equations
+on one A100-SXM4-80GB. Both settings enable all four optimizations
+from the preceding section. The [recorded runs](../benchmarks/data/dlpno_open_ccsd_blocks_20261214.json)
+use the same geometries, basis sets, localization and TNO settings.
+The benchmark uses a single BLAS thread, a common converged CPU energy,
+one warm-up and three alternating pairs per molecule. Times are medians
+in seconds, excluding the initial energy solve. Preparation of the CCSD
+transpose, the iterative solve and the independent host verification
+are included in the correlation reverse time.
+
+| Stage | CH₃, 6-31G | C₂H₅, STO-3G |
+| --- | ---: | ---: |
+| CCSD graph and root check | 0.528 → 0.336 | 4.456 → 2.627 |
+| CCSD transpose preparation | 0.473 → 0.339 | 2.147 → 1.038 |
+| CCSD GMRES | 0.064 → 0.061 | 0.131 → 0.111 |
+| CCSD host verification | 0.167 → 0.113 | 0.771 → 0.365 |
+| Correlation reverse | 1.553 → 1.226 | 7.230 → 4.716 |
+| Triples prescreen and forward replay | 0.234 → 0.370 | 2.250 → 1.719 |
+| Full gradient | 3.013 → 2.639 | 15.472 → 10.608 |
+| Full gradient speedup | 1.14× | 1.46× |
+
+The forward triples stage slowed down on methyl. These runs timed the
+whole correlation reverse and did not isolate the triples pullback.
+For ethyl, 2,028 singles rows used 156 products over the auxiliary
+index. The 948 occupied Fock terms used four tiles and the 1,824
+directed ring terms used 24 tiles. The CCSD amplitude transpose graph
+shrank from 48,582 to 19,845 records. The complete correlation reverse
+graph shrank from 144,874 to 100,517 records.
+
+| Ethyl CCSD transpose storage, decimal MB | Previous | Updated |
+| --- | ---: | ---: |
+| Workspace | 325.4 | 319.2 |
+| Fixed coefficients | 237.2 | 178.4 |
+| Scatter tables | 397.6 | 400.3 |
+| Sum | 960.1 | 897.9 |
+
+The corresponding sum for methyl fell from 256.7 to 225.9 MB.
+These sums exclude pointer tables, other GPU allocations and allocator
+pools. Peak GPU memory was not measured. The host held 1.31 MB of new
+three-virtual outputs for methyl and 1.29 MB for ethyl.
+
+Both independent directional differences were recomputed at
+$h=10^{-4}$ bohr. The Cartesian check reuses the 24 methyl energies
+from the [previous run](../benchmarks/data/dlpno_open_reverse_20261214.json).
+The absolute errors are in Hartree/bohr.
+
+| Comparison | Total | (T) | (T) − (T0) |
+| --- | ---: | ---: | ---: |
+| CH₃, one direction | 5.96e-11 | 9.55e-13 | 1.50e-13 |
+| CH₃, Cartesian maximum | 2.02e-9 | 2.30e-11 | 1.31e-12 |
+| C₂H₅, one direction | 1.57e-10 | 3.83e-13 | 1.18e-13 |
+
+All timed Cartesian gradients agreed with their updated warm-up
+within 6.25e-16 Hartree/bohr. The largest adjoint residual was below
+4.4e-12. The [source tests](../tests/test_dlpno_open_reverse.py)
+also vary the two ordered weak-pair amplitudes independently and
+check the three-virtual reuse and DF fallback paths.
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 DLPNO_NGPU=1
+python -m benchmarks.dlpno_open_reverse --ccsd-blocks --cases ch3_dz ethyl --repeat 3 --fd --output blocks.json
 ```
 
 ## Scope and failure modes

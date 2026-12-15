@@ -121,7 +121,7 @@ def products(requests, device, stats, limit=64 << 20):
     return result
 
 
-def prepare(state):
+def prepare(state, *, external=False):
     """Build only the pair, ladder and ring blocks used by the spin equations."""
     pl = state.pl
     canonical = np.minimum(np.arange(len(pl)), pl.ji)
@@ -138,7 +138,7 @@ def prepare(state):
                     q = state._sp((u, k))
                     rings[canonical[p], canonical[q]][k, v].append((p, k, v, q))
 
-    exchange = {}
+    exchange, external_rows = {}, {}
     def requests():
         columns = {}
         def column(p, k):
@@ -161,6 +161,20 @@ def prepare(state):
                         continue
                     exchange[p, k, l] = d
                     yield (p, k, l), column(p, k), column(p, l)
+            if external:
+                # C_ac,Kd = (ac|Kd) is shared by singles and the ring.
+                # Keep the DF form when compression would increase memory
+                # or when a cubic block would exceed the local tile budget.
+                x, y = pl.pairs[p]
+                occ = [k for k in d['occ'] if state.so[k][0] in (x, y)]
+                q, o, v = d['B'].shape[0], d['o'], state.nv(p)
+                if v*len(occ) > q or v > 64 or 8*len(occ)*v**3 > (16 << 20):
+                    stats['external_fallbacks'] += 1
+                    continue
+                external_rows[p] = occ
+                pos = [d['pos'][k] for k in occ]
+                yield ('external', p), d['B'][:, o:, o:].reshape(q, v*v), (
+                    d['B'][:, pos, o:].reshape(q, len(occ)*v))
 
         for (p, q), group in rings.items():
             d = state.cc[p]
@@ -174,8 +188,15 @@ def prepare(state):
 
     stats = state.diagnostics['ccsd_sources'] = dict(
         backend=state.backend, tiles=0, products=0, reverse_products=0,
-        largest_tile_bytes=0, mixed_domains=len(rings))
+        largest_tile_bytes=0, mixed_domains=len(rings), external_fallbacks=0,
+        external_bytes=0, external_blocks=0)
     blocks = products(requests(), state.backend == 'cupy', stats)
+    for p, occ in external_rows.items():
+        v = state.nv(p)
+        c = blocks['external', p].reshape(v, v, len(occ), v)
+        stats['external_bytes'] += c.v.nbytes
+        stats['external_blocks'] += len(occ)
+        state.cc[p]['external'] = {k: c[:, :, row] for row, k in enumerate(occ)}
     for key, d in exchange.items():
         _, k, l = key
         d['exchange'][k, l] = blocks[key]

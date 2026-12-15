@@ -17,17 +17,18 @@ import numpy as np
 from .dlpno_open_triples import _isolated_reverse, model, native, signature
 
 
-def settings(on):
-    flag = str(int(on))
+def settings(on, *, blocks=False):
+    flag = str(int(on or blocks))
     return dict(DLPNO_OPEN_OVERLAP=flag, DLPNO_OPEN_TRIPLES_LINKS=flag, DLPNO_OPEN_FITTED=flag,
                 DLPNO_OPEN_CCSD_GROUPS=flag, DLPNO_OPEN_CCSD_SOURCES='1',
                 DLPNO_OPEN_TRIPLES_SOURCES='1', DLPNO_OPEN_GROUP_SPIN='1',
+                DLPNO_OPEN_CCSD_BLOCKS=str(int(blocks and on)),
                 DLPNO_OPEN_CCSD_BATCH='1', DLPNO_ADJOINT_CUDA_GRAPH='1')
 
 
-def measure(parent, on, level='t1'):
+def measure(parent, on, level='t1', *, blocks=False):
     import cupy as cp
-    with patch.dict(os.environ, **settings(on)):
+    with patch.dict(os.environ, **settings(on, blocks=blocks)):
         gc.collect()
         cp.cuda.get_current_stream().synchronize()
         start = time.perf_counter()
@@ -43,28 +44,31 @@ def measure(parent, on, level='t1'):
                ccsd_replay=t['lccsd'], triples_replay=t.get('t0_prescreen', 0.)+t.get('triples', 0.),
                ccsd_setup=info['ccsd']['operator_setup_seconds'],
                ccsd_krylov=info['ccsd']['krylov_seconds'],
+               ccsd_verify=info['ccsd']['verification_seconds'],
+               blocks=info.get('ccsd_blocks'), sources=info.get('ccsd_sources'),
                graph=info['correlation_graph'], ccsd=info['ccsd']['operator'],
                groups=info.get('ccsd_groups'), links=info.get('triples_links'),
                fitted=info.get('fitted_blocks'),
                energy_error=info['energy_error'],
                residuals={k: info[k]['adjoint_residual'] for k in ('lmp2','ccsd','triples')
                           if k in info})
-    if (bool(row['groups']) != on or bool(row['fitted']) != on
-            or (level == 't1' and bool(row['links']) != on)):
+    if (bool(row['groups']) != (on or blocks) or bool(row['fitted']) != (on or blocks)
+            or bool(row['blocks']) != (on and blocks)
+            or (level == 't1' and bool(row['links']) != (on or blocks))):
         raise RuntimeError('Unexpected replay settings')
     return g, row
 
 
-def compare(case, repeat, *, fd=False):
+def compare(case, repeat, *, fd=False, blocks=False):
     d, v = model(case)
     print(case, 'parent', d.e['tot'], len(d.sot), flush=True)
-    g, _ = measure(d, True)
+    g, _ = measure(d, True, blocks=blocks)
     result = dict(case=case, atoms=d.mol.natm, spatial_pairs=len(d.pl), strong=int(sum(d.strong)),
                   spin_triples=len(d.sot), energy=d.e['tot'], gradient=g, direction=v,
-                  timings=[], medians={}, isolated_reverse={})
+                  timings=[], medians={})
     for rep in range(repeat):
         for on in ((False, True) if rep % 2 == 0 else (True, False)):
-            actual, row = measure(d, on)
+            actual, row = measure(d, on, blocks=blocks)
             row['max_change'] = np.max(abs(g-actual))
             if row['max_change'] > 2e-9:
                 raise RuntimeError(f'Gradient mismatch {row["max_change"]}')
@@ -75,15 +79,18 @@ def compare(case, repeat, *, fd=False):
         rows = [r for r in result['timings'] if r['updated'] == on]
         result['medians'][label] = {k: median(r[k] for r in rows)
                                     for k in ('seconds', 'correlation_reverse', 'ccsd_replay',
-                                              'triples_replay', 'ccsd_setup', 'ccsd_krylov')}
+                                              'triples_replay', 'ccsd_setup', 'ccsd_krylov',
+                                              'ccsd_verify')}
+        if blocks:
+            continue
         with patch.dict(os.environ, **settings(on)):
             gc.collect()
             reverse = _isolated_reverse(d, True, True, repeat=repeat)
-        result['isolated_reverse'][label] = reverse
+        result.setdefault('isolated_reverse', {})[label] = reverse
         print('isolated', case, label, reverse, flush=True)
     if fd:
-        gcc, _ = measure(d, True, 'ccsd')
-        g0, _ = measure(d, True, 't0')
+        gcc, _ = measure(d, True, 'ccsd', blocks=blocks)
+        g0, _ = measure(d, True, 't0', blocks=blocks)
         result['ccsd_gradient'] = gcc
         result['t0_gradient'] = g0
         h = 1e-4
@@ -148,6 +155,8 @@ def main():
                         help="Cases for timing, defaults to ch3_dz and ethyl")
     parser.add_argument('--repeat', type=int, default=3)
     parser.add_argument('--fd', action='store_true')
+    parser.add_argument('--ccsd-blocks', action='store_true',
+                        help='Keep earlier reverse optimizations on and compare CCSD blocks')
     parser.add_argument('--cartesian-from', type=Path,
                         help="Check one case from a previous --fd file on CPU, defaults to ch3_dz")
     parser.add_argument('--output', type=Path)
@@ -171,9 +180,10 @@ def main():
         parser.error('--repeat must be positive')
     import cupy as cp
     device = cp.cuda.runtime.getDeviceProperties(cp.cuda.Device().id)['name'].decode()
-    data = dict(job=os.environ.get('SLURM_JOB_ID'), device=device, cases=[])
+    data = dict(job=os.environ.get('SLURM_JOB_ID'), device=device, cases=[],
+                ccsd_blocks=args.ccsd_blocks)
     for case in args.cases or ['ch3_dz', 'ethyl']:
-        row = compare(case, args.repeat, fd=args.fd)
+        row = compare(case, args.repeat, fd=args.fd, blocks=args.ccsd_blocks)
         print(case, row['medians'], row.get('fd', {}).get('checks'), flush=True)
         data['cases'].append(row)
         if args.output:

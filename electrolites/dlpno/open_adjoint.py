@@ -112,6 +112,10 @@ class OpenAdjoint(RefUDLPNO2):
         self.somo_hops = getattr(base, 'somo_hops', None)
         self._group_spin_blocks = self.sparse_pairs and os.environ.get('DLPNO_OPEN_GROUP_SPIN', '1') == '1'
         self._compact_overlap = self.sparse_pairs and os.environ.get('DLPNO_OPEN_OVERLAP', '1') == '1'
+        self._block_sources = (self._compact_overlap and self._group_spin_blocks
+                               and os.environ.get('DLPNO_OPEN_CCSD_SOURCES', '1') == '1'
+                               and os.environ.get('DLPNO_OPEN_CCSD_GROUPS', '1') == '1'
+                               and os.environ.get('DLPNO_OPEN_CCSD_BLOCKS', '1') == '1')
         self.inputs = OrbitalInputs(base, diagnostics, dense_ri=ri is None)
 
     def setup(self):
@@ -293,8 +297,12 @@ class OpenAdjoint(RefUDLPNO2):
                 dr[p] = dr[self.pl.ji[p]] = self._dress(p)
         if (hasattr(self, '_cc_sources')
                 and os.environ.get('DLPNO_OPEN_CCSD_GROUPS', '1') == '1'):
-            from .open_ccsd_groups import OccupiedGroups
-            self._cc_groups = OccupiedGroups(self)
+            if self._block_sources:
+                from .open_ccsd_blocks import BlockResidual
+                self._cc_groups = BlockResidual(self)
+            else:
+                from .open_ccsd_groups import OccupiedGroups
+                self._cc_groups = OccupiedGroups(self)
         try:
             r1 = self._R1(dr)
             r2 = self._R2(dr, g, doubles)
@@ -332,6 +340,18 @@ class OpenAdjoint(RefUDLPNO2):
             return self._fitted.vv(self, p, q, r)
         return self._reference_vv(p, q, r)
 
+    def _cc_matrices(self, p, occ, oo, ov, vv):
+        if self._block_sources:
+            from .open_ccsd_blocks import pair_matrices
+            return pair_matrices(self, p, occ, oo, ov, vv)
+        return self._reference_matrices(p, occ, oo, ov, vv)
+
+    def _f_ov(self, p, occ):
+        if self._block_sources and len(occ):
+            from .open_ccsd_blocks import virtual_fock
+            return virtual_fock(self, p, occ)
+        return self._reference_fov(p, occ)
+
     def _Kx(self, k, l):
         if hasattr(self, '_cc_sources'):
             return self.cc[self._sp((k, l))]['exchange'][k, l]
@@ -356,7 +376,8 @@ class OpenAdjoint(RefUDLPNO2):
         if (self.ri is not None and self._group_spin_blocks
                 and os.environ.get('DLPNO_OPEN_CCSD_SOURCES', '1') == '1'):
             from .open_ccsd_sources import prepare
-            g = self._cc_sources = prepare(self)
+            external = self._block_sources and os.environ.get('DLPNO_OPEN_CCSD_EXTERNAL', '1') == '1'
+            g = self._cc_sources = prepare(self, external=external)
         else:
             g = {k: self._G_cc(k) for k in self.sop}
         check = None
@@ -501,7 +522,7 @@ _namespace = dict(np=_numeric, lib=SimpleNamespace(einsum=ad.einsum),
                   scipy=SimpleNamespace(linalg=_linalg), su=_setup)
 for _name in (
         '_sc_pair', 'sc_mp2_pair_energies', '_pair_spaces', '_dense',
-        '_evec', '_halfL', '_half', '_f_ov',
+        '_evec', '_halfL', '_half',
         'lmp2_pnos', '_mp2_pair_energies', 'recompute_pnos',
         '_somo_singles_spaces', 'cc_integrals', '_dress', 'cc_energy',
         '_Fp_oo', '_R2', '_ring_np', '_ring_Z', '_ring_X', '_R1',
@@ -513,4 +534,6 @@ OpenAdjoint._reference_overlap = rebind(RefUDLPNO2.S, **_namespace)
 OpenAdjoint._reference_oo = rebind(RefUDLPNO2._B_oo, **_namespace)
 OpenAdjoint._reference_ov = rebind(RefUDLPNO2._B_ov, **_namespace)
 OpenAdjoint._reference_vv = rebind(RefUDLPNO2._B_vv, **_namespace)
+OpenAdjoint._reference_fov = rebind(RefUDLPNO2._f_ov, **_namespace)
+OpenAdjoint._reference_matrices = rebind(RefUDLPNO2._cc_matrices, **_namespace)
 OpenAdjoint._reference_density = rebind(RefUDLPNO2._pair_density_pno, **_namespace)

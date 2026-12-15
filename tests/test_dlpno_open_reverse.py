@@ -20,6 +20,30 @@ def _compare(actual, reference, inputs, rng, atol=3e-12):
             np.testing.assert_allclose(x, y, atol=atol, rtol=2e-12)
 
 
+@pytest.mark.parametrize('aux, v, use', [(13, 6, True), (11, 6, False), (132, 65, False)])
+def test_three_virtual_source_selection(aux, v, use):
+    from electrolites.dlpno.open_ccsd_sources import prepare
+    from electrolites.dlpno.setup import PairList
+    rng = np.random.default_rng(88)
+    st = object.__new__(OpenAdjoint)
+    st.pl = PairList(1, np.ones((1, 1), dtype=bool), sparse=True)
+    st.so, st.sop, st.strong = [(0, 0), (0, 1)], [(0, 1), (1, 0)], [False]
+    st.backend, st.diagnostics = 'numpy', {}
+    st.nv = lambda p: v
+    b = ad.Variable(rng.normal(size=(aux, 2+v, 2+v)))
+    d = dict(occ=[0, 1], o=2, pos={0: 0, 1: 1}, B=b, Bov=b[:, :2, 2:])
+    st.cc = [d]
+    prepare(st, external=True)
+    info = st.diagnostics['ccsd_sources']
+    assert ('external' in d) == use
+    assert info['external_fallbacks'] == int(not use)
+    assert info['external_bytes'] == (16*v**3 if use else 0)
+    if use:
+        for k in d['occ']:
+            ref = ad.einsum('Qac,Qd->acd', b[:, 2:, 2:], b[:, k, 2:])
+            _compare(d['external'][k], ref, [b], rng)
+
+
 @pytest.mark.parametrize('labels', [None, [[3, 7], [7, 5]], [[3, 7], [5, 6]]])
 def test_spin_overlap_rectangular_sparse_metric(labels):
     rng = np.random.default_rng(173)
@@ -88,6 +112,59 @@ def test_grouped_residuals_match_scalar_sources(monkeypatch):
                   *state.D3.values(), *state._S.values()]
         _compare(actual, reference, inputs, rng)
 
+    _check_cc_sources(state, rng, monkeypatch)
+
+
+@pytest.mark.parametrize('external', [True, False])
+def test_independent_weak_pair_sources(monkeypatch, external):
+    from benchmarks.dlpno_open_triples import model
+    monkeypatch.setenv('DLPNO_OPEN_CCSD_EXTERNAL', str(int(external)))
+    parent, _ = model('ch3')
+    state = parent.nuc_grad_method()._response(parent, 'ccsd')
+    state.total_energy()
+    assert bool(state.diagnostics['ccsd_sources']['external_blocks']) == external
+    rng = np.random.default_rng(435)
+    weak = [k for k in state.sop if not state.strong[state._sp(k)]]
+    assert weak
+    # Treat each projected MP2 amplitude as an independent input. A
+    # mistaken use of T_KJ = -T_JK would cancel after the MP2 pullback.
+    for k in weak:
+        state.T2[k] = ad.Variable(rng.normal(scale=.08, size=state.T2[k].shape))
+    _check_cc_sources(state, rng, monkeypatch)
+
+
+@pytest.mark.parametrize('occ, somo', [
+    ([3, 1, 2, 0], [4, 2]), ([2, 0], []), ([3, 1], [2]), ([1, 2], [])])
+def test_joint_fock_and_ri_assembly(occ, somo):
+    """Match unstructured seeds for both off-diagonal blocks and arbitrary spins."""
+    from electrolites.dlpno.open_ccsd_blocks import pair_matrices, virtual_fock
+    rng = np.random.default_rng(913)
+    state = object.__new__(OpenAdjoint)
+    state._block_sources = False
+    state.so = [(0, 0), (1, 1), (2, 0), (0, 1)]
+    state.pao = [np.array([3, 2, 6, 0])]
+    state.somo_domains = [np.array(somo, dtype=int)]
+
+    def rand(*shape):
+        return ad.Variable(rng.normal(size=shape))
+
+    state.Fa_lmo, state.Fb_lmo = rand(5, 5), rand(5, 5)
+    state.Fa_lp, state.Fb_lp = rand(5, 7), rand(5, 7)
+    state.Xa, state.Xb = [rand(4, 2)], [rand(4+len(somo), 3)]
+    state.ea, state.eb = [rand(2)], [rand(3)]
+    inputs = [state.Fa_lmo, state.Fb_lmo, state.Fa_lp, state.Fb_lp,
+              *state.Xa, *state.Xb, *state.ea, *state.eb]
+    _compare(virtual_fock(state, 0, occ), state._f_ov(0, occ), inputs, rng)
+    o, v = len(occ), state.nv(0)
+    blocks = rand(13, o, o), rand(13, o, v), rand(13, v, v)
+    reference = state._cc_matrices(0, occ, *blocks)
+    state._block_sources = True
+    actual = pair_matrices(state, 0, occ, *blocks)
+    _compare(actual[0], reference[0], blocks, rng)
+    _compare(actual[1], reference[1], inputs, rng)
+
+
+def _check_cc_sources(state, rng, monkeypatch):
     # An off-root amplitude vector prevents cancellations at convergence.
     singles = [state._vslice(state.pl.ij[p, p], spin) for p, spin in state.so]
     doubles = {}
@@ -102,8 +179,10 @@ def test_grouped_residuals_match_scalar_sources(monkeypatch):
     monkeypatch.setenv('DLPNO_OPEN_CCSD_GROUPS', '0')
     ref = state._cc_rows(state._cc_sources, singles, doubles)
     monkeypatch.setenv('DLPNO_OPEN_CCSD_GROUPS', '1')
+    monkeypatch.setenv('DLPNO_OPEN_CCSD_BLOCKS', '1')
     out = state._cc_rows(state._cc_sources, singles, doubles)
     inputs = [x, *state._S.values(), *state._np.values()]
+    inputs.extend(state.T2[k] for k in state.sop if not state.strong[state._sp(k)])
     for block in state.cc:
         inputs.extend([block['B'], block['f']])
         inputs.extend(a for (k, l), a in block['exchange'].items() if k < l)
@@ -111,6 +190,10 @@ def test_grouped_residuals_match_scalar_sources(monkeypatch):
     _compare(out, ref, inputs, rng, atol=2e-11)
     assert state.diagnostics['ccsd_groups']['ladder_pairs'] > 0
     assert state.diagnostics['ccsd_groups']['ring_pairs'] > 0
+    blocks = state.diagnostics['ccsd_blocks']
+    assert blocks['singles_rows'] > blocks['singles_products'] > 0
+    assert blocks['ring_terms'] > blocks['ring_tiles'] > 0
+    assert blocks['fock_terms'] > 0
 
 
 @pytest.mark.parametrize('somos', [([1, 3], [3]), ([], [2]), ([3], []), ([], [])])

@@ -115,6 +115,17 @@ class OccupiedGroups:
             result -= weights @ self.diagonal[pair]
         return result
 
+    @staticmethod
+    def external_ring(d, kpos, jpos, k, tau, tj):
+        """Combine the two occupied and the two three-virtual products."""
+        b, o = d['B'], d['o']
+        q, v = b.shape[0], tj.shape[0]
+        y = b[:, kpos, jpos] @ b[:, :o, o:].reshape(q, -1)
+        y = y.reshape(o, v) - b[:, :o, jpos].T @ b[:, kpos, o:]
+        c = d['external'][k]
+        exchange = (c.transpose(0, 2, 1)-c).reshape(v*v, v)
+        return tau @ y + (exchange @ tj).reshape(v, v)
+
     def ring_terms(self, q, j, k, tau, tj, gu):
         """Occupied exchange and doubles dressing of Z_JK."""
         st = self.state

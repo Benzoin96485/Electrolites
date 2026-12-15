@@ -854,26 +854,31 @@ class RefUDLPNO:
             if x > y:
                 continue
             occ = self.dom_so[p]
-            o, v = len(occ), self.nv(p)
+            o = len(occ)
             Bov = self._B_ov(p, occ, p)
             Bvv = self._B_vv(p, p, p)
             Boo = self._B_oo(p, occ)
-            na = Bov.shape[0]
-            B = np.zeros((na, o + v, o + v))
-            B[:, :o, :o] = Boo
-            B[:, :o, o:] = Bov
-            B[:, o:, :o] = Bov.transpose(0, 2, 1)
-            B[:, o:, o:] = Bvv
-            f = np.zeros((o + v, o + v))
-            for r, M in enumerate(occ):
-                for c, N in enumerate(occ):
-                    f[r, c] = self._fock_oo(M, N)
-            fov = self._f_ov(p, occ)
-            f[:o, o:] = fov
-            f[o:, :o] = fov.T
-            f[o:, o:] = np.diag(self._evec(p))
+            B, f = self._cc_matrices(p, occ, Boo, Bov, Bvv)
             d = dict(B=B, f=f, o=o, occ=occ, pos={I: r for r, I in enumerate(occ)}, Bov=Bov)
             self.cc[p] = self.cc[pl.ji[p]] = d
+
+    def _cc_matrices(self, p, occ, Boo, Bov, Bvv):
+        o, v = len(occ), self.nv(p)
+        na = Bov.shape[0]
+        B = np.zeros((na, o + v, o + v))
+        B[:, :o, :o] = Boo
+        B[:, :o, o:] = Bov
+        B[:, o:, :o] = Bov.transpose(0, 2, 1)
+        B[:, o:, o:] = Bvv
+        f = np.zeros((o + v, o + v))
+        for r, M in enumerate(occ):
+            for c, N in enumerate(occ):
+                f[r, c] = self._fock_oo(M, N)
+        fov = self._f_ov(p, occ)
+        f[:o, o:] = fov
+        f[o:, :o] = fov.T
+        f[o:, o:] = np.diag(self._evec(p))
+        return B, f
 
     def _mixed(self, p, q):
         """undressed (Q_p | M, C_q) and (Q_p | B_p, C_q) for the ring terms."""
@@ -1015,10 +1020,12 @@ class RefUDLPNO:
 
     def _R2(self, dr, Gu, strong):
         pl = self.pl
-        Fp = self._Fp_oo(dr, Gu)
         R = {}
         grouped = getattr(self, '_group_spin_blocks', False)
         blocks = getattr(self, '_cc_groups', None)
+        coupled = blocks.coupled(dr, Gu, strong) if hasattr(blocks, 'coupled') else None
+        if coupled is None:
+            Fp = self._Fp_oo(dr, Gu)
         if grouped:
             # Both spatial orders use identical pair spaces and domains.
             # Keep the temporary ladder projections for just one pair.
@@ -1065,7 +1072,7 @@ class RefUDLPNO:
                         Fv -= factor * sm.T @ (self.T2[(K, L)] @ Gu[(K, L)].T) @ sm
             r += t @ Fv.T + Fv @ t
             # occupied Fock terms
-            for K in sorted(d['occ']):
+            for K in sorted(d['occ']) if coupled is None else ():
                 k = self.so[K][0]
                 ik, kj = pl.ij[x, k], pl.ij[k, y]
                 if ik >= 0 and K != I and (K, J) in Fp:
@@ -1107,9 +1114,12 @@ class RefUDLPNO:
                         # W_LK = -W_KL, so one orientation suffices here too.
                         r += (1. if grouped else .5) * W * projected
             # ring
-            XIJ = self._ring_X(dr, Gu, p, I, J)
-            XJI = self._ring_X(dr, Gu, p, J, I)
-            r += XIJ - XJI - XIJ.T + XJI.T
+            if coupled is None:
+                XIJ = self._ring_X(dr, Gu, p, I, J)
+                XJI = self._ring_X(dr, Gu, p, J, I)
+                r += XIJ - XJI - XIJ.T + XJI.T
+            else:
+                r += coupled[I, J]
             r *= self._spin_mask(p, self.so[I][1], self.so[J][1])
             R[(I, J)] = r
         return R

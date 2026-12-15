@@ -58,7 +58,9 @@ def implicit(name, x, residual, diagonal, diagnostics, *, limit=1e-8, transpose=
         info['krylov_seconds'] = time.perf_counter()-start
         # Always verify the result against the original host graph, including
         # when the repeated transpose products were evaluated on a device.
+        start = time.perf_counter()
         error = float(np.max(abs(linear([lam])[0]+seed), initial=0.))
+        info['verification_seconds'] = time.perf_counter()-start
         if status or not np.isfinite(error) or error > 1e-8:
             raise RuntimeError(f'{name} adjoint failed (status {status}, error {error:.3e})')
         info.update(adjoint_residual=error, iterations=len(iterations),

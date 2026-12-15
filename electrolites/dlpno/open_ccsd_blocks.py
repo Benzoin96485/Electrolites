@@ -1,0 +1,201 @@
+"""Rank-batched occupied contributions to the open-shell CCSD residual.
+
+Every coefficient is differentiable in the final source sweep. Only the
+amplitude-dependent paths enter the batched transpose used during GMRES.
+"""
+
+from collections import defaultdict
+
+import numpy as np
+
+from . import reverse as ad
+from .open_ccsd_groups import OccupiedGroups, _chunks, _stack, _tr
+
+
+def virtual_fock(st, p, occ):
+    """Gather the occupied rows of each spin, including beta SOMO columns."""
+    labels, spin = np.asarray([st.so[k] for k in occ]).T
+    ia, ib = np.flatnonzero(spin == 0), np.flatnonzero(spin == 1)
+    pao, somo = st.pao[p], st._somos(p)
+    ka, kb, ks = np.ix_(labels[ia], pao), np.ix_(labels[ib], pao), np.ix_(labels[ib], somo)
+    inputs = st.Fa_lp, st.Fb_lp, st.Fb_lmo, st.Xa[p], st.Xb[p]
+    fa, fb, fs, a, b = map(ad.primal, inputs)
+    m, n = len(pao), a.shape[1]
+    val = np.zeros((len(occ), n+b.shape[1]))
+    val[ia, :n] = fa[ka] @ a
+    val[ib, n:] = fb[kb] @ b[:m] + fs[ks] @ b[m:]
+
+    def reverse(z):
+        za, zb = z[ia, :n], z[ib, n:]
+        db = np.concatenate((fb[kb].T @ zb, fs[ks].T @ zb))
+        return (ad.IndexedCotangent(fa.shape, ka, za @ a.T),
+                ad.IndexedCotangent(fb.shape, kb, zb @ b[:m].T),
+                ad.IndexedCotangent(fs.shape, ks, zb @ b[m:].T),
+                fa[ka].T @ za, db)
+
+    return ad.operation(val, inputs, reverse, owns_cotangents=True)
+
+
+def pair_matrices(st, p, occ, oo, ov, vv):
+    """Assemble each spatial pair without recording every Fock assignment."""
+    q, o, v = ov.shape
+    b = np.empty((q, o+v, o+v))
+    b[:, :o, :o], b[:, o:, o:] = ad.primal(oo), ad.primal(vv)
+    b[:, :o, o:], b[:, o:, :o] = ad.primal(ov), _tr(ad.primal(ov))
+
+    def split(z):
+        return z[:, :o, :o], z[:, :o, o:]+_tr(z[:, o:, :o]), z[:, o:, o:]
+
+    labels, spin = np.asarray([st.so[k] for k in occ]).T
+    rows = [np.flatnonzero(spin == s) for s in (0, 1)]
+    keys = [np.ix_(labels[ix], labels[ix]) for ix in rows]
+    slots = [np.ix_(ix, ix) for ix in rows]
+    inputs = st.Fa_lmo, st.Fb_lmo, st._f_ov(p, occ), st._evec(p)
+    fa, fb, fov, ev = map(ad.primal, inputs)
+    f = np.zeros((o+v, o+v))
+    f[slots[0]], f[slots[1]] = fa[keys[0]], fb[keys[1]]
+    f[:o, o:], f[o:, :o], f[o:, o:] = fov, fov.T, np.diag(ev)
+
+    def reverse(z):
+        return (ad.IndexedCotangent(fa.shape, keys[0], z[slots[0]]),
+                ad.IndexedCotangent(fb.shape, keys[1], z[slots[1]]),
+                z[:o, o:]+z[o:, :o].T, np.diag(z[o:, o:]))
+
+    return ad.operation(b, (oo, ov, vv), split), ad.operation(f, inputs, reverse)
+
+
+def _collect(target, keys, blocks, signs=None):
+    """Accumulate rows with repeated destinations. The transpose is a gather."""
+    slots = {}
+    ix = np.asarray([slots.setdefault(key, len(slots)) for key in keys])
+    x = ad.primal(blocks)
+    if signs is not None:
+        signs = np.reshape(signs, (-1,) + (1,)*(x.ndim-1))
+    y = np.zeros((len(slots), *x.shape[1:]))
+    np.add.at(y, ix, x if signs is None else signs*x)
+
+    def reverse(z):
+        rows = z[ix]
+        return (rows if signs is None else rows*signs,)
+
+    total = ad.operation(y, (blocks,), reverse)
+    for key, pos in slots.items():
+        t = total[pos]
+        target[key] = target[key]+t if key in target else t
+
+
+class BlockResidual(OccupiedGroups):
+    """Local projections shared across the spin orientations of a pair."""
+
+    def __init__(self, state):
+        super().__init__(state)
+        self.counts = state.diagnostics['ccsd_blocks'] = dict(
+            singles_rows=0, singles_products=0, fock_terms=0, fock_tiles=0,
+            ring_terms=0, ring_tiles=0)
+
+    def singles_b(self, dr):
+        """For fixed KL, contract the dressed (KI|LC) for every I together."""
+        st = self.state
+        out = {}
+        for p, (x, y) in enumerate(st.pl.pairs):
+            if x > y:
+                continue
+            d = st.cc[p]
+            o = d['o']
+            # Both orders of a spatial pair use this same dressed block.
+            # Include both ordered spin pairs even for x == y.
+            u = None
+            for k in d['occ']:
+                a = st.so[k][0]
+                if a != x and a != y:
+                    continue
+                b = y if a == x else x
+                left = dr[p]['Bt'][:, d['pos'][k], :o]
+                for l in d['occ']:
+                    if l == k or st.so[l][0] != b:
+                        continue
+                    right = d['B'][:, d['pos'][l], o:]
+                    term = (left.T @ right) @ st.T2[k, l].T
+                    u = term if u is None else u+term
+                    self.counts['singles_rows'] += o
+                    self.counts['singles_products'] += 1
+            if u is not None:
+                for i in d['occ']:
+                    dd = st._sp((i, i))
+                    t = st.S(dd, p) @ u[d['pos'][i]]
+                    out[i] = out[i]+t if i in out else t
+        return out
+
+    def fock(self, dr, gu):
+        """Move the two fixed projections onto G before contracting with T."""
+        st, groups, fp = self.state, defaultdict(list), {}
+        for p, (x, y) in enumerate(st.pl.pairs):
+            d = st.cc[p]
+            jj = st.pl.ij[y, y]
+            dj = st.cc[jj]
+            for spin in (0, 1):
+                k, j = st.so_index.get((x, spin)), st.so_index.get((y, spin))
+                if k not in d['pos'] or j not in d['pos']:
+                    continue
+                fp[k, j] = (dr[p]['FD'][d['pos'][k], d['pos'][j]]
+                            + dr[jj]['FD'][dj['pos'][k], dj['o']:] @ st.T1[j])
+                for l in d['occ']:
+                    if l == k or l == j:
+                        continue
+                    kl, jl = st._sp((k, l)), st._sp((j, l))
+                    groups[st.nv(kl), st.nv(jl)].append((k, j, l, kl, jl))
+        for ranks, terms in groups.items():
+            for rows in _chunks(terms, max(ranks)):
+                self.counts['fock_terms'] += len(rows)
+                self.counts['fock_tiles'] += 1
+                s = _stack([st.S(kl, jl) for k, j, l, kl, jl in rows])
+                g = _stack([gu[k, l] for k, j, l, kl, jl in rows])
+                t = _stack([st.T2[j, l] for k, j, l, kl, jl in rows])
+                values = .5*((_tr(s) @ g @ s)*t).sum(axis=(1, 2))
+                _collect(fp, [(k, j) for k, j, l, kl, jl in rows], values)
+        return fp
+
+    def coupled(self, dr, gu, strong):
+        """Share S(p,ik) T_IK between the ring and occupied Fock terms."""
+        st, groups, result = self.state, defaultdict(list), {}
+        fp = self.fock(dr, gu)
+        for a, b in strong:
+            p = st._sp((a, b))
+            for i, j, sign in ((a, b, 1), (b, a, -1)):
+                for k in st.cc[p]['occ']:
+                    if k == i:
+                        continue
+                    ik, jk = st._sp((i, k)), st._sp((j, k))
+                    ranks = st.nv(p), st.nv(ik), st.nv(jk)
+                    direction = sign if (k, j) in fp else 0
+                    groups[ranks, direction].append(((a, b), sign, p, i, j, k, ik, jk))
+
+        for (ranks, direction), terms in groups.items():
+            for rows in _chunks(terms, max(ranks)):
+                self.counts['ring_terms'] += len(rows)
+                self.counts['ring_tiles'] += 1
+                keys, signs, s, t, a, z, b, w = ([] for _ in range(8))
+                for key, sign, p, i, j, k, ik, jk in rows:
+                    keys.append(key)
+                    signs.append(sign)
+                    s.append(st.S(p, ik))
+                    t.append(st.T2[i, k])
+                    a.append(st.S(p, jk))
+                    z.append(st._ring_Z(dr, gu, j, k))
+                    b.append(st.S(jk, ik))
+                    w.append(st._ring_np(p, k, j, ik))
+                s = _stack(s)
+                u = s @ _stack(t)
+                w = _stack(w) + _stack(a) @ _stack(z) @ _stack(b)
+                ring = u @ _tr(w)
+                value = ring-_tr(ring)
+                if direction:
+                    # The ring reverses sign on swapping I and J, but both
+                    # Fock terms enter with a minus. Keep the ordered weak
+                    # amplitude inputs independent even before the MP2 VJP.
+                    f = _stack([fp[k, j] for _, _, _, i, j, k, _, _ in rows])
+                    if direction < 0:
+                        u = s @ _stack([st.T2[k, i] for _, _, _, i, j, k, _, _ in rows])
+                    value -= (u @ _tr(s))*(direction*f).reshape(-1, 1, 1)
+                _collect(result, keys, value, signs)
+        return result
