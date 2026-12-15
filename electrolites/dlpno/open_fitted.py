@@ -66,7 +66,9 @@ class FittedBlocks:
             cache[key] = block
         return block
 
-    def vv(self, state, p, q, r):
+    def vv(self, state, p, q, r, *, weights=None):
+        if weights is not None and not self.compact:
+            raise ValueError('Weighted ring projection requires compact fitted blocks')
         u, v = state.pao[q], state.pao[r]
         i, j = state._somos(q), state._somos(r)
         # Keep the existing projected solve for strongly compressed spaces.
@@ -85,11 +87,18 @@ class FittedBlocks:
         args = (vv, sv, vs, read('qij', i, j) if len(i) and len(j) else None,
                 state.Xa[q], state.Xa[r], state.Xb[q], state.Xb[r])
         if self.compact:
-            from .open_projection import vv_projection
+            from .open_projection import ring_projection, vv_projection
             self.stats['projected_vv'] += int(project)
+            factor = state._halfL(p) if project else None
+            window = getattr(state, '_source_window', None)
+            if weights is not None:
+                return ring_projection(*args, factor, weights, self.stats, window)
             device = self.min_elements is not None and vv.size >= self.min_elements
-            return vv_projection(*args, state._halfL(p) if project else None,
-                                 device=device, stats=self.stats)
+            block = vv_projection(*args, factor, device=device, stats=self.stats)
+            if window is not None and not device and block.size >= 8192:
+                width = max(len(u)+len(i), state.nv(q))*max(len(v)+len(j), state.nv(r))
+                window.register(block, 8*len(vv)*(10*width+2*len(vv)))
+            return block
         return _vv(*args)
 
     def ov(self, state, p, occ, q):
@@ -110,8 +119,13 @@ class FittedBlocks:
             occ_somo = self.get(state, 'qij', p, labels[ib], i) if len(i) and len(ib) else None
         if self.compact:
             from .open_projection import ov_projection
-            return ov_projection(ov, occ_somo, state.Xa[q], state.Xb[q], pos, spin,
-                                 state._halfL(p) if project else None)
+            block = ov_projection(ov, occ_somo, state.Xa[q], state.Xb[q], pos, spin,
+                                  state._halfL(p) if project else None)
+            window = getattr(state, '_source_window', None)
+            if window is not None and block.size >= 16384:
+                width = len(occ)*max(len(u)+len(i), state.nv(q))
+                window.register(block, 8*len(ov)*(8*width+2*len(ov)))
+            return block
         return _ov(ov, occ_somo, state.Xa[q], state.Xb[q], pos, spin)
 
     def oo(self, state, p, occ, columns=None):

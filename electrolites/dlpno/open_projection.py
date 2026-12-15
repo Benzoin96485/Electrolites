@@ -4,10 +4,15 @@ Only the alpha-alpha and beta-beta rectangles enter the fit. Keep all
 SOMO derivatives even if both arguments refer to the same spatial pair.
 The input and output of each operation remain in the host graph.
 """
+from threading import Lock
+
 import numpy as np
 from scipy.linalg import solve_triangular
 
 from . import reverse as ad
+
+
+_counter_lock = Lock()
 
 
 def _pack(a, b):
@@ -62,6 +67,37 @@ def _device_vv(a, c, b, d, q, za, zb):
         start += x.size
 
 
+def _contract_auxiliary(block, weights):
+    """Sum over Q before virtual projection, including both source bars."""
+    x, w = ad.primal(block), ad.primal(weights)
+    flat = x.reshape(len(x), -1)
+    value = (w.T @ flat).reshape(w.shape[1], *x.shape[1:])
+
+    def reverse(seed):
+        z = seed.reshape(len(seed), -1)
+        return (w @ z).reshape(x.shape), flat @ z.T
+
+    return ad.operation(value, (block, weights), reverse, owns_cotangents=True)
+
+
+def ring_projection(vv, sv, vs, ss, a, c, b, d, factor, weights, stats, window=None):
+    """Contract mixed OO–VV ring terms on the smaller occupied label axis.
+
+    For a raw spatial block, move the fit from Q to the weights using
+    W.T L^-1 Q = (L^-T W).T Q. Cached spatial blocks are already fitted.
+    Both branches retain the Cholesky response. The beta-only rectangles
+    are reduced independently, before adding the SOMO rows and columns.
+    """
+    if factor is not None:
+        from .open_adjoint import _half_solve
+        weights = _half_solve(factor.T, weights, lower=False)
+    blocks = [_contract_auxiliary(x, weights) if x is not None else None
+              for x in (vv, sv, vs, ss)]
+    if window is not None and vv.size >= 32768:
+        window.register(blocks[0], 16*(vv.size+weights.size+blocks[0].size))
+    return vv_projection(*blocks, a, c, b, d, None, device=False, stats=stats)
+
+
 def vv_projection(vv, sv, vs, ss, a, c, b, d, factor, *, device, stats):
     inputs = (vv, sv, vs, ss, a, c, b, d, factor)
     vv, sv, vs, ss, a, c, b, d, l = map(ad.primal, inputs)
@@ -94,7 +130,9 @@ def vv_projection(vv, sv, vs, ss, a, c, b, d, factor, *, device, stats):
             da, dvv, dc = _pull(a, vv, c, za)
             db, dq, dd = _pull(b, augmented(), d, zb)
             dq[:, :u, :v] += dvv
-            stats['host_vv'] += 1
+            # Independent host projections can run in the source pool.
+            with _counter_lock:
+                stats['host_vv'] += 1
         return (dq[:, :u, :v], dq[:, u:, :v], dq[:, :u, v:].swapaxes(1, 2),
                 dq[:, u:, v:], da, dc, db, dd, dl)
 

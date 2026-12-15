@@ -145,6 +145,10 @@ def prepare(state, *, external=False, numeric=False):
     """Build only the pair, ladder and ring blocks used by the spin equations."""
     pl = state.pl
     compact = os.environ.get('DLPNO_OPEN_COMPACT_RING', '1') == '1'
+    projection = getattr(state, '_fitted', None)
+    reduce_ring = (not numeric and compact and projection is not None and projection.compact
+                   and projection.min_elements is None
+                   and os.environ.get('DLPNO_OPEN_RING_REDUCE', '0') == '1')
     fitted = None
     if numeric and compact:
         from .open_fitted import FittedBlocks
@@ -163,7 +167,7 @@ def prepare(state, *, external=False, numeric=False):
                     q = state._sp((u, k))
                     rings[canonical[p], canonical[q]][k, v].append((p, k, v, q))
 
-    exchange, external_rows = {}, {}
+    exchange, external_rows, reduced = {}, {}, {}
     def requests():
         columns = {}
         def column(p, k):
@@ -204,10 +208,21 @@ def prepare(state, *, external=False, numeric=False):
         for (p, q), group in rings.items():
             d = state.cc[p]
             labels = sorted({k for k, _ in group})
+            pk, pj = np.array([(d['pos'][k], d['pos'][j]) for k, j in group]).T
+            weights = d['B'][:, pk, pj]
+            # Only a few occupied pairs usually share the same mixed space.
+            # Self blocks already exist and are also used by the residual.
+            early = reduce_ring and p != q and len(group) < len(weights)
             if compact and p != q:
                 if fitted is None:
                     ov = state._B_ov(p, labels, q)
-                    vv = state._B_vv(p, p, q)
+                    if early:
+                        out = projection.vv(state, p, p, q, weights=weights)
+                        reduced[p, q] = out.reshape(len(group), -1)
+                        stats['reduced_domains'] += 1
+                        stats['omitted_vv_elements'] += (len(weights)-len(group))*state.nv(p)*state.nv(q)
+                    else:
+                        vv = state._B_vv(p, p, q)
                 else:
                     ov = ad.primal(fitted.ov(state, p, labels, q))
                     vv = ad.primal(fitted.vv(state, p, p, q))
@@ -216,9 +231,8 @@ def prepare(state, *, external=False, numeric=False):
             else:
                 ov, vv = state._mixed(p, q)
                 locations = d['pos']
-            pk, pj = np.array([(d['pos'][k], d['pos'][j]) for k, j in group]).T
-            # One contraction for all direct terms sharing the mixed Bvv.
-            yield (p, q), d['B'][:, pk, pj], vv.reshape(vv.shape[0], -1)
+            if not early:
+                yield (p, q), weights, vv.reshape(vv.shape[0], -1)
             other = {k: ov[:, locations[k]] for k in labels}
             for k, j in group:
                 yield (p, q, k, j), column(p, j), other[k]
@@ -227,12 +241,13 @@ def prepare(state, *, external=False, numeric=False):
         backend='numpy' if numeric else state.backend, tiles=0, products=0, reverse_products=0,
         omitted_occupied_columns=0,
         largest_tile_bytes=0, mixed_domains=len(rings), external_fallbacks=0,
-        external_bytes=0, external_blocks=0)
+        external_bytes=0, external_blocks=0, reduced_domains=0, omitted_vv_elements=0)
     if numeric:
         blocks = {key: a.T @ b for key, a, b in requests()}
         stats['products'] = len(blocks)
     else:
         blocks = products(requests(), state.backend == 'cupy', stats)
+        blocks.update(reduced)
     for p, occ in external_rows.items():
         v = state.nv(p)
         c = blocks['external', p].reshape(v, v, len(occ), v)

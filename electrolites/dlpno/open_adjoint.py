@@ -3,6 +3,7 @@
 Reuse the actual pair, PNO and triples contractions under a local numeric
 namespace. Only converged residuals are recorded, never DIIS iterations.
 """
+from contextlib import nullcontext
 import os
 import time
 from types import SimpleNamespace
@@ -14,6 +15,7 @@ from . import reverse as ad, setup as su
 from .adjoint import AdjointDLPNO, orthocanonicalize, values
 from .open_orbitals import OrbitalInputs, implicit
 from .open_overlap import spin_overlap, triples_residual
+from .open_source_window import source_window
 from .open_transpose import OverlapTranspose
 from .ref_uhf2 import RefUDLPNO2
 from .reference_cpu import rebind
@@ -121,6 +123,7 @@ class OpenAdjoint(RefUDLPNO2):
         self.diagnostics = diagnostics
         self.ri = ri
         self._fitted = None
+        self._source_window = source_window(diagnostics, backend) if ri is not None else None
         self.backend = backend
         self.sparse_pairs = ri is not None
         self.somo_hops = getattr(base, 'somo_hops', None)
@@ -167,7 +170,7 @@ class OpenAdjoint(RefUDLPNO2):
             if os.environ.get('DLPNO_OPEN_FUSED_RI', '1') == '1':
                 from .open_ri import OpenRISelection
                 for name in ('qia', 'qij', 'qab'):
-                    setattr(self, name, OpenRISelection(self.ri, name))
+                    setattr(self, name, OpenRISelection(self.ri, name, window=self._source_window))
             return
         b, self.J2c = inputs.leaves['b'], inputs.leaves['m']
         tmp = ad.einsum('mnQ,mi->Qin', b, l)
@@ -183,7 +186,7 @@ class OpenAdjoint(RefUDLPNO2):
         # Reuse the numerical solver with detached inputs. Copy mutable
         # amplitude dictionaries so that the weak-pair graph stays intact.
         state = object.__new__(RefUDLPNO2)
-        skip = {'inputs', 'diagnostics', 'ri', '_S', '_Lcache', '_mix', '_np',
+        skip = {'inputs', 'diagnostics', 'ri', '_S', '_Lcache', '_mix', '_np', '_source_window',
                 '_Z', 'cc', 'ints'}
         state.__dict__ = {k: values(v) for k, v in vars(self).items() if k not in skip}
         state._S, state._Lcache = {}, {}
@@ -552,7 +555,10 @@ class OpenAdjoint(RefUDLPNO2):
             blocks = self.ri.leaves
             linear = ad.Linearization([energy], boundary + list(blocks.values()))
             self.diagnostics['correlation_graph'] = dict(linear.statistics)
-            gradients = linear([np.ones_like(energy.v)], release_graph=True)
+            with self._source_window or nullcontext() as window:
+                gradients = linear([np.ones_like(energy.v)], release_graph=True, source_window=window)
+            if window is not None:
+                self.diagnostics['correlation_graph']['source_window'] = dict(window.stats)
             seeds = gradients[:len(boundary)]
             self._tick('correlation_reverse', start)
             coefficients, local = self.ri.pullback(

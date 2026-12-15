@@ -8,11 +8,14 @@ import time
 import numpy as np
 
 from . import reverse as ad
+from .open_ri import CartesianBar
 
 
 def spin_overlap(state, p, q):
     """One graph record for both spins, with a sparse PAO metric derivative."""
     key = np.ix_(state.pao[p], state.pao[q])
+    bar_type = (CartesianBar if getattr(getattr(state, 'qia', None), 'compiled', False)
+                else ad.IndexedCotangent)
     inputs = (state.orb.S_pao, state.Xa[p], state.Xa[q], state.Xb[p], state.Xb[q])
     metric, a, c, b, d = map(ad.primal, inputs)
     m = metric[key]
@@ -36,7 +39,7 @@ def spin_overlap(state, p, q):
         db, dd = np.zeros_like(b), np.zeros_like(d)
         db[:l], dd[:r] = m @ (d[:r] @ v.T), m.T @ bv
         db[i], dd[j] = d[j] @ v.T, b[i] @ v
-        return (ad.IndexedCotangent(metric.shape, key, dm), m @ (c @ u.T), m.T @ au, db, dd)
+        return (bar_type(metric.shape, key, dm), m @ (c @ u.T), m.T @ au, db, dd)
 
     return ad.operation(result, inputs, reverse, owns_cotangents=True)
 

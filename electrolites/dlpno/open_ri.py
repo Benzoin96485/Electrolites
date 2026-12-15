@@ -25,6 +25,7 @@ def _add_columns(target, values, q, i, j):
 
 
 _add = None
+_SINGLE_PLANE = np.zeros(1, dtype=np.intp)
 
 
 def _compiled_add():
@@ -39,12 +40,19 @@ def _compiled_add():
     return _add
 
 
-class _ColumnBar(ad.IndexedCotangent):
+class CartesianBar(ad.IndexedCotangent):
+    """Duplicate-safe scatter for a PAO metric or a three-index RI block."""
+
     def add_to(self, target):
         if (type(target) is np.ndarray and type(self.values) is np.ndarray
                 and target.dtype == self.values.dtype == np.float64
                 and not np.may_share_memory(target, self.values) and _compiled_add()):
-            _add(target, self.values, *(axis.ravel() for axis in self.key))
+            if target.ndim == 2:
+                # Reuse the RI kernel and its compiled signature.
+                i, j = self.key
+                _add(target[None], self.values[None], _SINGLE_PLANE, i.ravel(), j.ravel())
+            else:
+                _add(target, self.values, *(axis.ravel() for axis in self.key))
         else:
             super().add_to(target)
 
@@ -66,15 +74,17 @@ def _project(read, factor=None, *, compiled=True):
         inputs = (factor, *inputs)
     else:
         value = raw.reshape(read.shape)
-    bar_type = _ColumnBar if compiled else ad.IndexedCotangent
+    bar_type = CartesianBar if compiled else ad.IndexedCotangent
 
     def reverse(seed, needed):
         prefix = ()
         if fitted:
             y = solve_triangular(l, seed.reshape(len(l), -1), lower=True, trans='T')
-            prefix = (-y @ x.T if needed[0] else None,)
+            prefix = (-(y @ x.T) if needed[0] else None,)
             needed = needed[1:]
-            seed = y
+            # LAPACK returns Fortran order. A single contiguous copy makes
+            # the innermost orbital index unit-stride for all atom scatters.
+            seed = np.ascontiguousarray(y) if compiled else y
         seed = seed.reshape(shape)
         return prefix + tuple(
             (seed[rows] if local is None else bar_type(source_shape, local, seed[rows]))
@@ -87,8 +97,9 @@ def _project(read, factor=None, *, compiled=True):
 class OpenRISelection(SelectionTensor):
     """Keep the numerical primal reader independent of the derivative graph."""
 
-    def __init__(self, blocks, name):
+    def __init__(self, blocks, name, *, window=None):
         self.blocks, self.name = blocks, name
+        self.window = window
         self.compiled = os.environ.get('DLPNO_OPEN_RI_SCATTER', '1') == '1'
         super().__init__(blocks.shapes[name], partial(blocks.read, name))
 
@@ -110,4 +121,7 @@ class OpenRISelection(SelectionTensor):
         if factor is not None:
             counts['fused_half_reads'] = counts.get('fused_half_reads', 0)+1
             counts['fused_half_input_bytes'] = counts.get('fused_half_input_bytes', 0)+read.nbytes
-        return _project(read, factor, compiled=self.compiled)
+        block = _project(read, factor, compiled=self.compiled)
+        if self.window is not None and factor is not None and read.nbytes >= 65536:
+            self.window.register(block, 4*read.nbytes+2*ad.primal(factor).nbytes)
+        return block

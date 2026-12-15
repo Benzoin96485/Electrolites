@@ -69,12 +69,14 @@ def test_three_virtual_source_selection(aux, v, use):
             _compare(d['external'][k], ref, [b], rng)
 
 
+@pytest.mark.parametrize('compiled', [False, True])
 @pytest.mark.parametrize('labels', [None, [[3, 7], [7, 5]], [[3, 7], [5, 6]]])
-def test_spin_overlap_rectangular_sparse_metric(labels):
+def test_spin_overlap_rectangular_sparse_metric(labels, compiled):
     rng = np.random.default_rng(173)
     state = object.__new__(OpenAdjoint)
     state.somo_domains = labels
-    state.pao = [np.array([0, 2, 4]), np.array([4, 1])]
+    state.qia = SimpleNamespace(compiled=compiled)
+    state.pao = [np.array([0, 2, 4]), np.array([4, 4 if compiled else 1])]
     state._S = {}
     state.orb = SimpleNamespace(S_pao=ad.Variable(rng.normal(size=(5, 5))))
     state.Xa = [ad.Variable(rng.normal(size=s)) for s in ((3, 2), (2, 1))]
@@ -166,6 +168,37 @@ def test_rectangular_dressing_sources_and_amplitude_transpose(o, v):
             z = rng.normal(size=new.shape)
             expected, = ad.Linearization([ref], [tn])([z])
             np.testing.assert_allclose(plan.apply_numpy(z), expected, atol=2e-12, rtol=2e-13)
+
+
+@pytest.mark.parametrize('fit', [False, True])
+@pytest.mark.parametrize('s,t', [(0, 0), (1, 0), (0, 2), (2, 3)])
+def test_reduce_mixed_ring_before_projection(fit, s, t):
+    from electrolites.dlpno.open_adjoint import _cholesky, _half_solve
+    from electrolites.dlpno.open_fitted import _vv
+    from electrolites.dlpno.open_projection import ring_projection
+    rng = np.random.default_rng(392)
+    q, u, v = 18, 5, 7
+
+    def variable(*shape):
+        return ad.Variable(rng.normal(size=shape)) if all(shape) else None
+
+    xs = (variable(q, u, v), variable(q, s, v), variable(q, t, u), variable(q, s, t),
+          variable(u, 4), variable(v, 3), variable(u+s, 5), variable(v+t, 6))
+    x = rng.normal(size=(q, q))
+    metric = ad.Variable(x @ x.T + np.eye(q))
+    weights = variable(q, 4)
+    # The primal OO spin mask can zero an entire column. Its derivative
+    # as an independent operand must still survive the reordering.
+    weights.v[:, 0] = 0.
+    factor = _cholesky(metric) if fit else None
+    full = _vv(*xs).reshape(q, -1)
+    if fit:
+        full = _half_solve(factor, full, lower=True)
+    ref = weights.T @ full
+    new = ring_projection(*xs, factor, weights, dict(host_vv=0)).reshape(4, -1)
+    inputs = [x for x in xs if x is not None]+[weights, metric]
+    _compare(new, ref, inputs, rng)
+    _compare(new, ref, [weights, metric], rng)
 
 
 def test_gpu_triples_link_sources():
