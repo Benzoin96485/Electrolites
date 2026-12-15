@@ -41,7 +41,7 @@ That document also gives the full scope and ground rules.
 | FOD (fractional-occupation-weighted density) analysis | 873–879 | **absent**. Fermi smearing exists [G] | — |
 | Semiempirical NDDO and NDO methods: MNDO, AM1, PM3, CNDO/INDO, ZINDO/1,2 and ZINDO/S (with CIS); native GFN0-, GFN1- and GFN2-xTB with ALPB | 333–343 | **absent**. Only PM6 [G], which is still under development | — |
 | Finite *quadrupolar* electric fields | 251–253 | **partial**: a uniform dipolar field exists [G `qmmm/external_field`] | — |
-| ROHF variants and options (Fock-operator choices, UNO/UCO/QRO generation) | 291–295 | **partial**: ROHF/ROKS energies [G] and gradients [E]; QROs inside DLPNO [E] | — |
+| ROHF variants and options (Fock-operator choices, UNO/UCO/QRO generation) | 291–295 | **partial**. ROHF/ROKS energies [G] and gradients [E], public [UNO/UCO/QRO](M1_ACTIVE_SPACE.md) and [UNO populations](M3_POPULATION.md). Additional ROHF Fock variants remain open. | — |
 
 ## B. Relativistic Hamiltonians and spin–orbit coupling
 
@@ -126,7 +126,7 @@ That document also gives the full scope and ground rules.
 |---|---|---|---|
 | RAS and ORMAS CASSCF | 473–491 | **absent** | — |
 | Large active spaces: ICE-CI / CIPSI and ICE-SCF; DMRG (DMRG-SCF and DMRG-NEVPT2); ICE-NEVPT2 | 561–586, 595 | **absent**. The GPU FCI solver falls back to PySCF's σ above 65 535 strings per spin. The practical PT2 limit is about CAS(14,14) on 80 GB | partial (M9, selected CI) |
-| Automatic active spaces (AVAS) as a CASSCF guess; CASSCF with symmetry; CASSCF with CPCM | 498–510, 1741 | **partial**: fixed-count AVAS inside `isc/` only [E] | yes (M9, AVAS/DMET-CAS/APC) |
+| Automatic active spaces (AVAS) as a CASSCF guess, CASSCF with symmetry and with CPCM | 498–510, 1741 | **partial**. Public [AVAS](M1_ACTIVE_SPACE.md) and [DMET-CAS and APC-N](M3_ACTIVE_SELECTION.md). Symmetry adaptation and CPCM remain open. | yes (M9, AVAS/DMET-CAS/APC) |
 | CASPT2-K (revised H0) | 603–607 | **absent** | — |
 | AC0 (linearised adiabatic connection) and NEVPTS | 608–609 | **absent** | — |
 | Higher-order FIC theories: NEVPT3, NEVPT4(SD) and NEVPTX (AUTOCI) | 464–467, 12 | **absent** | — |
@@ -163,7 +163,7 @@ That document also gives the full scope and ground rules.
 
 | ORCA 7.0 capability | pp. | Electrolites | CPU PySCF |
 |---|---|---|---|
-| Mulliken, Löwdin, Mayer, Hirshfeld and MBIS populations, local spin, UNO populations | 847–862 | **absent on the GPU**. GPU4PySCF's `mulliken_pop` is `NotImplemented`; ESP/RESP and CHELPG charges exist [G] | Mulliken and meta-Löwdin in PySCF |
+| Mulliken, Löwdin, Mayer, Hirshfeld and MBIS populations, local spin, UNO populations | 847–862 | **partial**. [AO populations and bond orders](M1_POPULATION_NTO_FOD.md), [Hirshfeld and MBIS with spin and moments, SCF/CAS local spin and per-UNO populations](M3_POPULATION.md). Spherical HF Hirshfeld references differ from ORCA’s fitted atoms. | Mulliken, meta-Löwdin and FCI local spin |
 | NBO and NPA (through NBO), NBO deletions, natural chemical shielding | 862–873 | **absent** | — |
 | EDA-NOCV / ETS-NOCV, with BSSE, solvation, double hybrids and ADLD | 1273–1288 | **absent**. ALMO-EDA2 exists instead [G] | — |
 | LED family, HFLD, ADLD(D/NL) | 1288–1317 | **partial**. [LED and fp-LED](M2_LED.md) as in §F. [Pair mechanisms and HFLD models](M3_HFLD_LED.md) as in §A. Both ADLD partitions remain open. | — |

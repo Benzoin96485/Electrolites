@@ -304,6 +304,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | FIC-CASPT2 with real, imaginary and IPEA shifts and frozen core, with exact or DF integrals | `caspt2_gpu.CASPT2(mc)` [E] | Agrees with ORCA 6.1.1 to 1e-8 Eh (1e-6 with IPEA). 23–50x faster than ORCA's fastest CPU-node run (Fe porphyrin: 14x). Naphthalene CAS(10,10)/cc-pVTZ takes 6.3 s |
 | FIC- (= PC-) and SC-NEVPT2 on the same engine | `fic_nevpt2_gpu.FICNEVPT2` [E] | 6–9x faster than ORCA 6.1.1 |
 | MS-, XMS-, XDW- and RMS-CASPT2, XMS-CASPT2 with the MS-MR contraction, and QD-NEVPT2 (SC or FIC) | `mrpt2_multistate.MSCASPT2`, `QDNEVPT2` [E] | MS- and XMS-CASPT2 agree with a determinant-space brute force to 5e-12 Eh. QD-NEVPT2 (SC) agrees with ORCA 6.1.1 to 2e-8 Eh ([plan and results](docs/MRPT2_PLAN.md)) |
+| [DMET-CAS and APC-N active-space selection](docs/M3_ACTIVE_SELECTION.md) | `active_select.dmet_cas`, `active_select.apc` [E] | 12 active spaces checked against PySCF |
 | UNO, UCO and QRO orbitals. AVAS that keeps the SOMOs and reports boundary weights, and active-space tracking across geometries | `enable('active_space')` [E] | 0.64 s on a 515-AO Cu complex |
 
 ### Properties and analysis
@@ -320,6 +321,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | Electric field gradients (η, C_Q, ⁵⁷Fe quadrupole splitting) and FC + SD hyperfine tensors | `enable('efg_hfc')` [E] | Agrees with pyscf-properties to 2e-9 |
 | Broken-symmetry exchange couplings J1/J2/J3 | `enable('broken_symmetry')` [E] | Agrees with ORCA 6.1.1 to 2e-4 cm⁻¹ |
 | C6 coefficients from the full TDDFT spectrum | `patch_all()` (`fastc6`) [G+E] | — |
+| [Hirshfeld and MBIS with spin and multipoles, local spins for SCF and CAS, and UNO compositions](docs/M3_POPULATION.md) | `stockholder.analyze`, `local_spin.from_cas`, `population.uno_populations` [E] | Six ORCA 7 controls. Hirshfeld pro-atoms differ |
 | Mulliken, meta-Löwdin, Löwdin and spin populations, Löwdin and Mayer bond orders, and FOD analysis | `enable('population', 'fod')` [E] | Agrees with PySCF to 3e-13 |
 | Orbital localisation: Foster–Boys, Pipek–Mezey, density-fitted Edmiston–Ruedenberg, IBO | `enable('lo')` [E] | PM is 14–23x and IBO 6–37x faster. ER takes 0.7 s, against 32 min on the CPU |
 | Density, orbital and electrostatic-potential cube files | `enable('cubegen')` [E] | ESP is 345x faster |

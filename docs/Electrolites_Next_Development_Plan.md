@@ -49,8 +49,8 @@ Complete M1 with ADC(2) transition amplitudes and strengths and basic ECD. Valid
 | Order | Status | Write-up |
 |---|---|---|
 | 1 | Done. Baseline matrix of 198 probes; finite nucleus, ROHF/ROKS Hessians, mGGA/RSH NMR and ROKS TD are the open gaps. | [CAPABILITY_PROBE_M0.md](CAPABILITY_PROBE_M0.md) |
-| 2 | Done: Mulliken, meta-Löwdin, Löwdin, Mayer and spin populations, NTOs and FOD, on the GPU. Next: Hirshfeld, MBIS and local spin. | [M1_POPULATION_NTO_FOD.md](M1_POPULATION_NTO_FOD.md) |
-| 3 | Done: UNO, UCO, QRO, AVAS with SOMOs and boundary weights, and subspace tracking. Next: APC and DMET-CAS. | [M1_ACTIVE_SPACE.md](M1_ACTIVE_SPACE.md) |
+| 2 | Done: Mulliken, meta-Löwdin, Löwdin, Mayer and spin populations, NTOs and FOD, on the GPU. [M3](M3_POPULATION.md) adds Hirshfeld, MBIS, local spin and UNO compositions. | [M1_POPULATION_NTO_FOD.md](M1_POPULATION_NTO_FOD.md) |
+| 3 | Done: UNO, UCO, QRO, AVAS with SOMOs and boundary weights, and subspace tracking. [M3](M3_ACTIVE_SELECTION.md) adds APC-N and DMET-CAS. | [M1_ACTIVE_SPACE.md](M1_ACTIVE_SPACE.md) |
 | 4 | Done: RHF energy and analytic gradient; ROHF/QRO energy with the RMP2 singles; no CC stage in the call path. | [M1_DLPNO_MP2.md](M1_DLPNO_MP2.md) |
 | 5 | Electronic EFG, signed quadrupole moments, 57Fe quadrupole splitting, FC + SD hyperfine tensors and two-center J estimates are available. [Multicenter exchange](M3_MULTICENTER_EXCHANGE.md) adds signed spin configurations and residuals. Calibrated isomer shifts, SOC hyperfine terms, J decomposition and gradients remain open. | [M1_EFG_HFC_BS.md](M1_EFG_HFC_BS.md) |
 | 6 | Done: IMOM/MOM ΔSCF from user-specified occupations, with overlap, collapse and spin diagnostics, ZRB singlet purification, gradients, and tracking across geometries. Next: state search, NOCI transition densities and Mulliken–Hush couplings. | [M1_DELTA_SCF.md](M1_DELTA_SCF.md) |
@@ -95,8 +95,10 @@ Develop the SCF response and CAS/QDPT routes to the g-tensor separately. Report 
 |---|---|---|
 | Local correlation 3 — projected HFLD (A10 and J04 in part) | Merged in [PR #19](https://github.com/Benzoin96485/Electrolites/pull/19). RHF, high-spin ROHF and UHF-derived QRO, explicit or automatically detected fragments, subsystem groups, optional HF/LED and HF subsystem subtraction. The full-space projected CC equations have an independent PySCF check. The largest default LD difference from ORCA 7 on seven inputs was 1.71e-4 Eh. | [M3_HFLD.md](M3_HFLD.md) |
 | Local correlation 4 — RHF HFLD strong pairs (A10 and J04 in part) | Merged in [PR #20](https://github.com/Benzoin96485/Electrolites/pull/20). The first pair-domain model matched 18 of 20 strong energies and 14 complete pair-count and LD checks at 1e-8 Eh. | [M3_HFLD_PAIR_DOMAINS.md](M3_HFLD_PAIR_DOMAINS.md) |
-| Local correlation 5 — pair-resolved LED and open-shell HFLD (A10, F04 and J04 in part) | Occupied-pair mechanisms, selected-column Boys starts, Pipek–Mezey particles and ROHF/QRO pair domains. The original RHF controls now match 19/20 strong energies and 15/20 complete checks with default Boys or 16/20 with the SCDM start. Of 15 additional HFLD controls, 12 pass LD and 10 pass all eleven terms. Water–OH still misses LD at zero PNO cutoff. Ordinary CCSD water dispersion passes with the SCDM start. Some intra-fragment and charge-transfer terms remain outside tolerance. | [M3_HFLD_LED.md](M3_HFLD_LED.md) |
-| Magnetic 4 — multicenter exchange (I09 in part) | UHF and UKS spin configurations on CPU and GPU, weighted network fits, spin populations and residuals. Checked 16 ORCA 7 UHF determinants. The H₄ model residual reaches 24.35 µEh. Orbital decomposition and multicenter spin projection remain open. | [M3_MULTICENTER_EXCHANGE.md](M3_MULTICENTER_EXCHANGE.md) |
+| Local correlation 5 — pair-resolved LED and open-shell HFLD (A10, F04 and J04 in part) | Merged in [PR #21](https://github.com/Benzoin96485/Electrolites/pull/21). Occupied-pair mechanisms, selected-column Boys starts, Pipek–Mezey particles and ROHF/QRO pair domains. The original RHF controls now match 19/20 strong energies and 15/20 complete checks with default Boys or 16/20 with the SCDM start. Of 15 additional HFLD controls, 12 pass LD and 10 pass all eleven terms. Water–OH still misses LD at zero PNO cutoff. Ordinary CCSD water dispersion passes with the SCDM start. Some intra-fragment and charge-transfer terms remain outside tolerance. | [M3_HFLD_LED.md](M3_HFLD_LED.md) |
+| Magnetic 4 — multicenter exchange (I09 in part) | Merged in [PR #21](https://github.com/Benzoin96485/Electrolites/pull/21). UHF and UKS spin configurations on CPU and GPU, weighted network fits, spin populations and residuals. Checked 16 ORCA 7 UHF determinants. The H₄ model residual reaches 24.35 µEh. Orbital decomposition and multicenter spin projection remain open. | [M3_MULTICENTER_EXCHANGE.md](M3_MULTICENTER_EXCHANGE.md) |
+| Population and local spin (J01) | CPU and GPU Hirshfeld and MBIS populations, spin and multipoles, Clark–Davidson fragment correlations for SCF and CAS roots, and GPU UNO compositions. Six ORCA 7 controls. HF pro-atoms differ from ORCA's fitted Hirshfeld references. | [M3_POPULATION.md](M3_POPULATION.md) |
+| Active-space selection (H03 in part) | DMET-CAS and APC-N selectors on CPU and GPU. Six SCF references, including closed- and open-shell metal complexes, gave the same 12 orbital subspaces as PySCF. Water checks continue through GPU CASCI. | [M3_ACTIVE_SELECTION.md](M3_ACTIVE_SELECTION.md) |
 
 ## Dependencies for later work
 
@@ -241,7 +243,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 |---|---|---|---|
 | H01 | RAS and ORMAS CASSCF | M4 | Restricted configuration space and σ/RDM operations, then orbital optimization, state averaging, and transition quantities. |
 | H02 | ICE/CIPSI, DMRG, and corresponding SCF/PT2 methods | M0, M4 | Compare candidate backends early. Define a shared contract, then deliver the first backend, SCF, and compatible PT2. Track external and native stages. |
-| H03 | Active-space selection, symmetry, CPCM | M1, M3, M4 | AVAS, DMET-CAS and APC in stages. Use A02 for symmetry and C06 for solvation. |
+| H03 | Active-space selection, symmetry, CPCM | M1, M3, M4 | [AVAS](M1_ACTIVE_SPACE.md), [DMET-CAS and APC-N](M3_ACTIVE_SELECTION.md) available. Point-group adaptation (A02) and variational solvent coupling (C06) remain open. |
 | H04 | CASPT2-K | M4 | Establish the revised zeroth-order Hamiltonian, then reuse the FIC engine for state-specific energies and perturber validation. |
 | H05 | AC0 and NEVPTS | M4, M5 | Confirm each method definition, prototype response and contractions, and then characterize scaling. |
 | H06 | NEVPT3, NEVPT4(SD), NEVPTX | M5 | Build on FIC intermediates with a resource model, then extend energies and properties by order. |
@@ -278,7 +280,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
-| J01 | Population, bond order, local spin and UNO | M1, M3 | Mulliken, Löwdin, Mayer and spin populations, then Hirshfeld, MBIS and RDM-dependent local spin. Share orbital analysis with A14. |
+| J01 | Population, bond order, local spin and UNO | M1, M3 | [M1 AO partitions](M1_POPULATION_NTO_FOD.md) and [stockholder analysis, SCF/CAS local spin and UNO populations](M3_POPULATION.md) available. Hirshfeld reference-density equivalence remains open. |
 | J02 | NBO/NPA, deletions and chemical shielding | M6 | External interface and density/orbital exchange, then a deletion round trip and shielding integration. |
 | J03 | EDA-NOCV/ETS, BSSE, PCM, DH and ADLD | M3, M5 | Define fragments, reference and antisymmetrization, then ETS-NOCV, BSSE, validated solvent and double-hybrid models, and ADLD. |
 | J04 | LED, HFLD and ADLD(D/NL) | M2, M3, M5 | [LED mechanisms and HFLD comparisons](M3_HFLD_LED.md) are shared with F04 and A10. Test additional open-shell localizations. Validate D and NL atomic partitioning independently. |

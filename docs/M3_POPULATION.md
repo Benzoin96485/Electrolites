@@ -148,6 +148,12 @@ For the CAS comparisons PySCF solves the orbitals on CPU, then each
 backend contracts the RDMs. The six total energies agree within 3e-9 Eh.
 Matched-density GPU tests also cover ROHF and UKS.
 
+One run of the older ORCA 6.1.1 FeCl₄⁻ Mulliken comparison gave a
+maximum charge error of 2.1e-6 e against its 2e-6 e gate. An independent
+SCF run gave 1.9605e-6 e. For this second density, the code at
+`0f8ec62`, the new implementation and PySCF returned identical charges.
+The first run's threshold miss remains recorded. The gate is unchanged.
+
 On one A100 80 GB with four CPU threads, the first water analysis took
 3.22 s. The four HF solves in table order took 15.17, 180.02, 41.61
 and 21.52 s. The largest sampled CuPy pool reservation was 542 MiB
