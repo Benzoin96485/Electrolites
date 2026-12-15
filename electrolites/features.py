@@ -217,7 +217,9 @@ register('dhdft', 'dhdft',
 register('dfccsd', 'dfccsd',
          doc='[P1, E04, M2] closed-shell DF-CCSD energy, Λ, (T), CCSD and CCSD(T) nuclear gradients (DFCCSD)')
 register('dfuccsd', 'dfuccsd',
-         doc='[P7, E01, E04, M2] open-shell DF-UCCSD and UCCSD(T) energies, UHF and semicanonical ROHF; UCCSD Λ and UHF DF-UCCSD nuclear gradients (DFUCCSD, dfuccsd_grad)')
+         doc='[P7, E01, E04, M2] open-shell DF-UCCSD and UCCSD(T) energies, Λ and gradients on UHF and semicanonical ROHF')
+register('dfueom', 'dfueom',
+         doc='[G09, M2] DF-UCCSD right EOM-IP, EA, spin-conserving EE and spin-flip EE on UHF and high-spin ROHF')
 register('mcpdft', 'mcpdft_gpu',
          doc='[M8] MC-PDFT energies on the GPU CASSCF (mcpdft_gpu.MCPDFT)')
 register('nevpt2', 'nevpt2_gpu',

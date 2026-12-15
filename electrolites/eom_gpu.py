@@ -225,9 +225,20 @@ def _make_ea(imds, mycc):
     mask = mycc.get_frozen_mask()
     mo = cp.asarray(mycc.mo_coeff)[:, cp.asarray(mask)]
     orbv = mo[:, no:]
-    jt = orbv @ t1.T                                          # (nao, o)
-    bjac = cp.asarray(fastmp2.get_int4c2e_ovpq(mycc.mol, jt, orbv, orbv,
-                                               orbv))         # (j~ b|a c)
+    df = getattr(mycc, '_df', None)
+    if df is not None:
+        # electrolites.dfccsd: the fitted (j~ b|a c), as every other block
+        # (the exact integrals here put 2e-7 Eh into the EA roots)
+        bv = df.B[no:no + nv, no:no + nv]                     # (v, v, P)
+        naux = bv.shape[-1]
+        bjb = _ein('jd,dbP->jbP', t1, bv)
+        bjac = (bjb.reshape(-1, naux) @ bv.reshape(-1, naux).T).reshape(
+            no, nv, nv, nv)
+        bjb = bv = None
+    else:
+        jt = orbv @ t1.T                                      # (nao, o)
+        bjac = cp.asarray(fastmp2.get_int4c2e_ovpq(
+            mycc.mol, jt, orbv, orbv, orbv))                  # (j~ b|a c)
     W += bjac.transpose(2, 1, 3, 0)
     bjac = None
     g = _ein('kcld,jd->kclj', ovov, t1)
@@ -460,7 +471,7 @@ def _ip_sigma(imds, r1, r2):
 
 
 def _ip_diag(imds):
-    no, nv = imds.nocc, imds.nvir
+    no = imds.nocc
     Loo, Lvv = imds.Loo, imds.Lvv
     t2 = imds.t2
     Hr1 = -cp.diag(Loo)
@@ -513,7 +524,7 @@ def _ea_sigma(imds, mycc, r1, r2):
 
 
 def _ea_diag(imds):
-    no, nv = imds.nocc, imds.nvir
+    nv = imds.nvir
     Lvv, Loo, t2 = imds.Lvv, imds.Loo, imds.t2
     Hr1 = cp.diag(Lvv)
     dv = cp.diag(Lvv)
@@ -992,15 +1003,48 @@ def _unpack_singlet(v, no, nv):
     return v[:, :nov].reshape(n, no, nv), r2
 
 
+def _ritz_real(H, nwant, target_overlap=None):
+    """The lowest ``nwant`` real Ritz pairs of the subspace matrix H, as
+    PySCF's ``pick_real_eigs``: eigenvalues with |imag| < 1e-3; a nearly
+    real complex pair (a degenerate pair split by round-off, e.g. the alpha
+    and beta attachments of a closed-shell UHF) gives two roots, the real
+    and the imaginary part of its eigenvector (the real part of both was
+    one vector twice, so one member used to be dropped -- and with it one
+    root of every degenerate pair)."""
+    w, c = np.linalg.eig(H)
+    real = np.where(abs(w.imag) < 1e-3)[0]
+    if not len(real):
+        raise RuntimeError('EOM Davidson: no real Ritz values in the subspace')
+    idx = real[np.argsort(w[real].real, kind='stable')]
+    w, c = w[idx], c[:, idx]
+    c = np.where(w.imag < 0, c.imag, c.real)
+    if target_overlap is not None:
+        # <guess|V> c is tiny even when V spans many GB. Rank normalized
+        # vectors, including the two real directions of a conjugate pair.
+        score = np.linalg.norm(target_overlap @ c, axis=0) / np.linalg.norm(c, axis=0)
+        keep = np.sort(np.argsort(-score, kind='stable')[:nwant])
+        w, c = w[keep], c[:, keep]
+    return w.real[:nwant], np.ascontiguousarray(c[:, :nwant])
+
+
 def _davidson_nosym(matvec, x0, diag, nroots, tol, tol_residual, max_cycle,
-                    max_space, log, ckpt=None):
+                    max_space, log, ckpt=None, target=False):
     """Block Davidson for the lowest roots of a non-symmetric operator on
     the device, with a batched ``matvec`` ((n, dim) -> (n, dim)); PySCF's
     convergence test (energy change < tol, residual < tol_residual), real
-    roots only, spare guess vectors kept but not expanded."""
+    roots only, spare guess vectors kept but not expanded. With target=True
+    select Ritz vectors by overlap with the input guesses."""
     def orth(vs, basis):
+        # unit vectors in, so that the 1e-7 test is relative: a nearly
+        # converged root's correction (|r| ~ 1e-7) is a direction, not a
+        # dependency (an absolute test dropped it and ended the run with
+        # the root unconverged)
         out = []
         for v in vs:
+            n0 = cp.linalg.norm(v)
+            if n0 == 0:
+                continue
+            v = v / n0
             for _ in range(2):
                 if basis is not None and len(basis):
                     v = v - basis.T @ (basis @ v)
@@ -1021,7 +1065,7 @@ def _davidson_nosym(matvec, x0, diag, nroots, tol, tol_residual, max_cycle,
                  'for %d vectors of %.2f GB)', max(room, 0), vbytes / 1e9)
         return _davidson_nosym_host(matvec, x0, diag, nroots, tol,
                                     tol_residual, max_cycle, max_space, log,
-                                    ckpt)
+                                    ckpt, target)
     x0 = cp.asarray(x0)
     V0 = cp.stack(orth(list(x0), None))
     # the first sigma batch builds the persistent pieces (MO vvvv or the AO
@@ -1030,6 +1074,7 @@ def _davidson_nosym(matvec, x0, diag, nroots, tol, tol_residual, max_cycle,
     # V and AV buffers, X and AX (= R) of nwant rows; half the free memory,
     # the rest for the sigma intermediates
     room = int((.5 * _avail() - 2 * nwant * vbytes) // (2 * vbytes))
+    max_space = max(max_space, 2 * nwant)
     if room < max_space:
         log.warn('EOM Davidson: subspace capped at %d vectors (memory)', room)
         max_space = max(room, 2 * nwant)
@@ -1044,14 +1089,8 @@ def _davidson_nosym(matvec, x0, diag, nroots, tol, tol_residual, max_cycle,
     for it in range(max_cycle):
         V, AV = Vb[:k], AVb[:k]
         H = cp.asnumpy(V @ AV.T)
-        w, c = np.linalg.eig(H)
-        # real roots only; of a nearly real complex pair keep one member --
-        # both have the same real part of the eigenvector, and keeping the
-        # two put identical rows in X
-        real = np.where((abs(w.imag) < 1e-3) & (w.imag >= 0))[0]
-        w, c = w[real].real, c[:, real].real
-        order = np.argsort(w)[:nwant]
-        w, c = w[order], c[:, order]
+        overlap = cp.asnumpy(x0 @ V.T) if target else None
+        w, c = _ritz_real(H, nwant, overlap)
         cd = cp.asarray(c)
         X = cd.T @ V
         R = cd.T @ AV
@@ -1069,7 +1108,7 @@ def _davidson_nosym(matvec, x0, diag, nroots, tol, tol_residual, max_cycle,
         log.debug('EOM Davidson %d  space %d  |r| %s  dE %s', it, k,
                   rnorm[:nroots], de[:nroots])
         e_last = w
-        if conv[:nroots].all():
+        if len(w) >= nroots and conv[:nroots].all():
             break
         new = []
         for j in np.where(~conv[:nroots])[0]:
@@ -1090,12 +1129,18 @@ def _davidson_nosym(matvec, x0, diag, nroots, tol, tol_residual, max_cycle,
             k = m
         new = orth(new, Vb[:k])
         if not new:
+            # An exact starting vector has no correction. Re-evaluate
+            # the stationary space once to check the energy change.
+            if len(w) >= nroots and (rnorm[:nroots] < tol_residual).all():
+                continue
             break
         n = min(len(new), max_space - k)
         Vb[k:k + n] = cp.stack(new[:n])
         new = None
         AVb[k:k + n] = matvec(Vb[k:k + n])
         k += n
+    if len(e_last) < nroots:
+        raise RuntimeError('EOM Davidson: fewer real Ritz values than requested roots')
     return conv[:nroots], e_last[:nroots], X[:nroots]
 
 
@@ -1133,7 +1178,7 @@ class _HostRows:
 
 
 def _davidson_nosym_host(matvec, x0, diag, nroots, tol, tol_residual,
-                         max_cycle, max_space, log, ckpt=None):
+                         max_cycle, max_space, log, ckpt=None, target=False):
     """``_davidson_nosym`` with the subspace (V, AV) in pinned host memory,
     for vectors too long to keep a subspace on the device (Pt EWANIZ,
     o 66, v 288: 1.45 GB per singlet vector).  The device holds the
@@ -1158,12 +1203,16 @@ def _davidson_nosym_host(matvec, x0, diag, nroots, tol, tol_residual,
     R = _HostRows(nroots, dim, cs)
     nb = len(V.cols)
     H = np.zeros((max_space, max_space))
+    overlaps = np.zeros((nwant, max_space)) if target else None
     diag = cp.asarray(diag)
     k = 0
 
     def project_out(B):
         """B (n, dim) on the device: two classical Gram-Schmidt passes
-        against V[:k], then among the rows of B; drops dependent rows."""
+        against V[:k], then among the rows of B; drops dependent rows
+        (relative to the row's own norm, as ``_davidson_nosym``)."""
+        n0 = cp.linalg.norm(B, axis=1)
+        B /= cp.where(n0 == 0, 1., n0)[:, None]
         for _ in range(2):
             if k:
                 P = cp.zeros((k, len(B)))
@@ -1205,6 +1254,10 @@ def _davidson_nosym_host(matvec, x0, diag, nroots, tol, tol_residual,
             Vc = Ac = None
         H[:kn, k:kn] = Hc
         H[k:kn, :k] = Hr
+        if target:
+            overlaps[:, k:kn] = 0.
+            for b, (c0, c1) in enumerate(V.cols):
+                overlaps[:, k:kn] += x0[:, c0:c1] @ V.blk[b][k:kn].T
         k = kn
 
     x0 = np.asarray(x0.get() if isinstance(x0, cp.ndarray) else x0)
@@ -1221,11 +1274,8 @@ def _davidson_nosym_host(matvec, x0, diag, nroots, tol, tol_residual,
     conv = np.zeros(nwant, dtype=bool)
     xnrm = np.ones(nwant)
     for it in range(max_cycle):
-        w, c = np.linalg.eig(H[:k, :k])
-        real = np.where((abs(w.imag) < 1e-3) & (w.imag >= 0))[0]
-        w, c = w[real].real, c[:, real].real
-        order = np.argsort(w)[:nwant]
-        w, c = w[order], c[:, order]
+        w, c = _ritz_real(H[:k, :k], nwant,
+                          overlaps[:, :k] if target else None)
         nw = len(w)
         nr = min(nroots, nw)
         cd = cp.asarray(c)
@@ -1256,7 +1306,7 @@ def _davidson_nosym_host(matvec, x0, diag, nroots, tol, tol_residual,
             np.save(ckpt + '.tmp.npy', np.asarray(
                 [X.host_row(i) / xnrm[i] for i in range(nw)]))
             os.replace(ckpt + '.tmp.npy', ckpt)
-        if conv[:nroots].all():
+        if nw >= nroots and conv[:nroots].all():
             break
         todo = np.where(~conv[:nr])[0]
         B = cp.empty((len(todo), dim))
@@ -1275,14 +1325,20 @@ def _davidson_nosym_host(matvec, x0, diag, nroots, tol, tol_residual,
                 V.put_chunk(b, 0, m, Ud.T @ V.chunk(b, 0, k))
                 AV.put_chunk(b, 0, m, Ud.T @ AV.chunk(b, 0, k))
             H[:m, :m] = U.T @ H[:k, :k] @ U
+            if target:
+                overlaps[:, :m] = overlaps[:, :k] @ U
             k = m
         B = project_out(B)
         n = min(len(B), max_space - k)
         if not n:
+            if nw >= nroots and (rnorm[:nroots] < tol_residual).all():
+                continue
             break
         V.set_rows(k, B[:n])
         B = None
         add(n)
+    if len(e_last) < nroots:
+        raise RuntimeError('EOM Davidson: fewer real Ritz values than requested roots')
     Xr = np.asarray([X.host_row(i) / xnrm[i] for i in range(nroots)])
     return conv[:nroots], e_last[:nroots], Xr
 

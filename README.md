@@ -50,7 +50,7 @@ each one.
 | layer | entry point | what it does | protection against upstream changes |
 |---|---|---|---|
 | Kernel replacements | `electrolites.patch_all()`, `patch(name, ...)` | 51 modules. Most replace a GPU4PySCF entry point with a faster kernel that computes the same quantity. The last three are not kernels: `gridresp_on` adds the grid response to DFT Hessians, `guards` makes wrong answers raise, and `fixes` repairs crashes | `check_targets()` refuses to patch if an entry point it replaces has moved |
-| Added methods | `electrolites.enable(name)`, `enable_all()`, or the module's class | 44 features. Some are bound where PySCF binds its own methods (`mf.CASSCF`, `mf.stability`, `mf.DLPNO_CCSD_T`, `mycc.ipccsd`, …). Others are new classes (`DFCCSD`, `DFUCCSD`, `CASPT2`, `DoubleHybrid`, …) | `check_absent()` refuses to shadow a method that GPU4PySCF has since added |
+| Added methods | `electrolites.enable(name)`, `enable_all()`, or the module's class | 45 features. Some are bound where PySCF binds its own methods (`mf.CASSCF`, `mf.stability`, `mf.DLPNO_CCSD_T`, `mycc.ipccsd`, …). Others are new classes (`DFCCSD`, `DFUCCSD`, `CASPT2`, `DoubleHybrid`, …) | `check_absent()` refuses to shadow a method that GPU4PySCF has since added |
 | Packages and workflows | `electrolites.dlpno`, `electrolites.isc`, `electrolites.rreom_gpu`, `electrolites.warmup` | Multi-stage drivers with checkpoints and restarts | — |
 | Opt-in policies | `ELECTROLITES_ADAPTIVE_SCF=1`, `ELECTROLITES_DF_METRIC_GUARD=1` | SCF recovery for labeling runs, and a rank check on the DF metric | Off by default |
 
@@ -170,6 +170,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | CASSCF, SA-CASSCF (DF) | any spin | [E] | [E], with SA-CASSCF NACs | — |
 | MC-PDFT, NEVPT2, CASPT2 and multistate variants | CASSCF / CASCI | [E] | — | — |
 | EOM-CCSD, RR-EOM-CCSD, ADC(2) | RHF | [E] | — | — |
+| EOM-IP/EA/EE-CCSD, spin-flip EOM-CCSD (DF) | UHF, high-spin ROHF | [E] | — | — |
 
 ### SCF and DFT
 
@@ -202,6 +203,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | UCCSD Λ and DF-UCCSD analytic gradients, UHF reference | `DFUCCSD(mf).Gradients()` [E] | Agrees with finite differences to 3.3e-10. Λ is 52–60x faster than PySCF on 16 threads ([M2_DFUCCSD_GRAD](docs/M2_DFUCCSD_GRAD.md)) |
 | DF-UCCSD(T) analytic gradients, UHF reference | `DFUCCSD(mf).Gradients(ccsd_t=True)` [E] | Agrees with finite differences to 3.2e-10; PySCF's `grad.uccsd_t` is off by 2.6e-4. The (T) Lagrangian is built from slabs, never o³v³. The (T) gradient takes 148 s ([Fe(H2O)6]³⁺/def2-SVP) and 399 s (ferrocenium/def2-SVP) ([M2_DFUCCSD_T_GRAD](docs/M2_DFUCCSD_T_GRAD.md)) |
 | ROHF-CCSD and ROHF-CCSD(T) analytic gradients, semicanonical high-spin ROHF reference | `DFUCCSD(rohf).Gradients(ccsd_t=...)` [E] | Agrees with finite differences to 1.0e-9 ([Fe(H2O)6]³⁺; ≤ 5e-12 on NH2 and CH2); neither PySCF nor ORCA 7 has ROHF-CC gradients. The ROHF orbital response adds under 0.6 s, so the timings match the UHF ones: the (T) gradient takes 148 s ([Fe(H2O)6]³⁺/def2-SVP) and 1946 s (def2-TZVP) ([M2_ROCCSD_GRAD](docs/M2_ROCCSD_GRAD.md)) |
+| Open-shell EOM-IP/EA/EE-CCSD and spin-flip EOM-CCSD on UHF or high-spin ROHF | `DFUCCSD(mf).run()`, then `.ipccsd()`, `.eaccsd()`, `.eomee_ccsd()`, `.eomsf_ccsd()` or `.eeccsd()` [E] | Right eigenvectors. PySCF sigma vectors agree to 7.1e-12 relative across six references. The test requires four converged roots and CPU residuals below 1e-8 Eh. The 19-atom [Fe(H2O)6]³⁺ benchmark takes 384 s from SCF through all four sectors on an A100-40GB ([M2_DFUEOM](docs/M2_DFUEOM.md)). |
 
 ### Local correlation: DLPNO (`electrolites/dlpno`)
 
@@ -444,10 +446,11 @@ lifted ip2 kernels, which are correct but were measured not to pay off).
   [docs/Electrolites_Next_Development_Plan.md](docs/Electrolites_Next_Development_Plan.md)
   plans the work in milestones M0–M6. M1 is merged (PR #4): analysis, active
   spaces, standalone DLPNO-MP2, EFG/HFC and broken-symmetry J, ΔSCF, and ADC
-  properties with ECD. The M2 correlation track, items 1–9, is merged (PRs
-  #5, #6, #8–#13 and #15): open-shell MP2 gradients, open-shell, meta-GGA and range-separated
+  properties with ECD. The M2 correlation track, items 1–10, is merged (PRs
+  #5, #6, #8–#13, #15 and #16): open-shell MP2 gradients, open-shell, meta-GGA and range-separated
   double hybrids, DF-CCSD(T) gradients, DF-UCCSD(T), and DF-UCCSD and DF-UCCSD(T)
-  gradients. Item 10, ROHF-CCSD(T) gradients, is on `feat/roadmap-m2`.
+  gradients on UHF and ROHF references. Item 11, open-shell EOM-CCSD, is on
+  `feat/roadmap-m2`.
 * **Against ORCA 7.0.**
   [Part 1](docs/ORCA7_COMPARISON_ELECTROLITES_ONLY.md) lists what
   Electrolites has and ORCA does not, and
@@ -455,8 +458,8 @@ lifted ip2 kernels, which are correct but were measured not to pay off).
   written at `0f13575`, before M1 and M2. The roadmap's status tables record
   which Part 2 rows have shipped since.
 * **Not available yet**, among others: COSX/RIJCOSX, point-group symmetry,
-  open-shell DLPNO gradients, open-shell
-  EOM-CCSD, SOC-TDDFT and spin–orbit state mixing, F12, and LED.
+  open-shell DLPNO gradients, open-shell EOM properties (left vectors,
+  transition moments), SOC-TDDFT and spin–orbit state mixing, F12, and LED.
 
 ## Documentation map
 

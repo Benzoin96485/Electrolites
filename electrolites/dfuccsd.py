@@ -35,6 +35,7 @@ term, on device arrays. Only the integrals are handled differently:
     from electrolites.dfuccsd import DFUCCSD
     mycc = DFUCCSD(mf, frozen=ncore).run()      # mf: GPU4PySCF UHF or ROHF
     e_t = mycc.ccsd_t()
+    e_ip, v_ip = mycc.ipccsd(nroots=4)           # see docs/M2_DFUEOM.md
 """
 import time
 
@@ -816,6 +817,47 @@ class DFUCCSD(pyscf_uccsd.UCCSD):
         self.l2 = tuple(cp.asnumpy(x) for x in l2d)
         self._lambda_kind = 'ccsd'
         return self.l1, self.l2
+
+    # EOM-CCSD on the device (``dfueom``, item 11): PySCF's UHF EOM
+    # equations, fitted integrals and ladders, device Davidson
+    def EOMIP(self):
+        from electrolites import dfueom
+        return dfueom.EOMIP(self)
+
+    def EOMEA(self):
+        from electrolites import dfueom
+        return dfueom.EOMEA(self)
+
+    def EOMEESpinKeep(self):
+        from electrolites import dfueom
+        return dfueom.EOMEESpinKeep(self)
+
+    def EOMEESpinFlip(self):
+        from electrolites import dfueom
+        return dfueom.EOMEESpinFlip(self)
+
+    def EOMEE(self):
+        from electrolites import dfueom
+        return dfueom.EOMEE(self)
+
+    eomip_method, eomea_method, eomee_method = EOMIP, EOMEA, EOMEE
+
+    def ipccsd(self, nroots=1, left=False, koopmans=False, guess=None,
+               partition=None, eris=None):
+        return self.EOMIP().kernel(nroots, left, koopmans, guess, partition, eris)
+
+    def eaccsd(self, nroots=1, left=False, koopmans=False, guess=None,
+               partition=None, eris=None):
+        return self.EOMEA().kernel(nroots, left, koopmans, guess, partition, eris)
+
+    def eomee_ccsd(self, nroots=1, koopmans=False, guess=None, eris=None):
+        return self.EOMEESpinKeep().kernel(nroots, koopmans, guess, eris)
+
+    def eomsf_ccsd(self, nroots=1, koopmans=False, guess=None, eris=None):
+        return self.EOMEESpinFlip().kernel(nroots, koopmans, guess, eris)
+
+    def eeccsd(self, nroots=1, koopmans=False, guess=None, eris=None):
+        return self.EOMEE().kernel(nroots, koopmans, guess, eris)
 
     def nuc_grad_method(self, ccsd_t=False):
         """The DF-UCCSD gradient, or with ``ccsd_t=True`` the DF-UCCSD(T)
