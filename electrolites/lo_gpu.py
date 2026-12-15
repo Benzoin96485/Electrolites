@@ -86,6 +86,10 @@ def _congruence(u, t):
 class Boys(_DeviceMixin, boys.Boys):
     """Foster-Boys: maximise sum_i |<i|r|i>|^2."""
 
+    # For the optional DLPNO stability check. The final PySCF orbital
+    # permutation does not change the set of pairwise curvatures.
+    save_dipoles = False
+
     def _build(self, mo):
         mol = self.mol
         z = mol.atom_charges()
@@ -134,6 +138,8 @@ class Boys(_DeviceMixin, boys.Boys):
         if u is None:
             u = np.eye(self.mo_coeff.shape[1])
         dip = self._dip(u)
+        if self.save_dipoles:
+            self.last_dipoles = dip
         return self._r2 - float(cp.einsum('xii,xii->', dip, dip))
 
 

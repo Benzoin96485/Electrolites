@@ -9,6 +9,22 @@ from electrolites.dlpno.local_boys import (
 from electrolites.dlpno.reference_cpu import rebind
 
 
+def test_default_boys_escapes_symmetric_occupied_saddle():
+    from electrolites.dlpno.setup import _boys_unstable, localize
+
+    mol = gto.M(atom='He 0 0 -2; He 0 0 2', basis='sto-3g', verbose=0)
+    mf = scf.RHF(mol).run(conv_tol=1e-13)
+    c = mf.mo_coeff
+    r = mol.intor_symmetric('int1e_r', comp=3)
+    for shift in [0., 37.]:
+        dip = c.T @ r @ c + shift*np.eye(2)
+        assert _boys_unstable(dip, 1e-12)
+    v = localize(mol, c)
+    np.testing.assert_allclose(v @ v.T, c @ c.T, atol=1e-10, rtol=0.)
+    assert not _boys_unstable(v.T @ r @ v, 1e-12)
+    assert np.min(np.abs(np.diag(v.T @ r[2] @ v))) > 3.
+
+
 def reference_action(dipoles):
     # The molecular integral is replaced, not the reference Hessian code.
     n = dipoles.shape[1]

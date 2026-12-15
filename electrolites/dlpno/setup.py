@@ -107,6 +107,18 @@ def count_frozen_core(mol):
     return int(elements.chemcore(mol))
 
 
+def _boys_unstable(r, tol):
+    """Can a 45-degree rotation of any two orbitals reduce their spread?"""
+    centers = np.diagonal(r, axis1=1, axis2=2)
+    centers = centers - centers.mean(axis=1, keepdims=True)
+    norm = np.einsum('xi,xi->i', centers, centers)
+    # Twice the objective gain is 4 |r_ij|^2 - |r_ii - r_jj|^2.
+    gain = 4*np.einsum('xij,xij->ij', r, r) + 2*centers.T @ centers
+    gain -= norm[:, None] + norm[None, :]
+    np.fill_diagonal(gain, 0.)
+    return gain.max() > 2*tol*max(1., norm.sum())
+
+
 def localize(mol, c_act, method='boys', conv_tol=1e-12, mf=None):
     """Localise the active occupied orbitals (host).  Starting guess is the
     canonical orbitals themselves, as in Psi4."""
@@ -121,6 +133,8 @@ def localize(mol, c_act, method='boys', conv_tol=1e-12, mf=None):
         except ImportError:
             Boys = lo.Boys
         loc = Boys(mol, c_act)
+        if hasattr(loc, 'save_dipoles') and method.lower() != 'boys_checked':
+            loc.save_dipoles = True
     elif method.lower() in ('pm', 'pipek', 'pipek_mezey'):
         loc = lo.PM(mol, c_act, mf)
         loc.pop_method = 'mulliken'
@@ -130,12 +144,18 @@ def localize(mol, c_act, method='boys', conv_tol=1e-12, mf=None):
     loc.conv_tol = conv_tol
     loc.verbose = 0
     c = loc.kernel()
-    if method.lower() == 'boys_checked' and c.shape[1] > 1:
+    if method.lower() in ('boys', 'fb', 'boys_checked') and c.shape[1] > 1:
         # Symmetric dimers can have exactly zero Boys gradient in the
-        # delocalized canonical basis. Test finite pair rotations as well.
-        from .led import _boys
+        # delocalized canonical basis. Ordinary Boys needs an extra
+        # Jacobi solve only if a finite pair rotation improves the result.
+        cached = getattr(loc, 'last_dipoles', None)
+        if cached is not None and not _boys_unstable(asnumpy(cached), conv_tol):
+            return c
         with mol.with_common_orig(mol.atom_coords().mean(axis=0)):
             r = c.T @ mol.intor_symmetric('int1e_r', comp=3) @ c
+        if method.lower() != 'boys_checked' and cached is None and not _boys_unstable(r, conv_tol):
+            return c
+        from .led import _boys
         u = _boys(r, tol=conv_tol)
         before = np.sum(np.diagonal(r, axis1=1, axis2=2)**2)
         after = np.sum(np.diagonal(u.T @ r @ u, axis1=1, axis2=2)**2)

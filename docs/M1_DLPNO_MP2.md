@@ -53,6 +53,13 @@ below used an A100-80GB.
 | water dimer at 9 Å: decomposition | dipole term −1.06e-6, total error vs canonical −4.5e-7 |
 | RHF analytic gradient vs central differences (h = 1e-3, 5e-4) | 1.4e-7 and 4.0e-8 Eh/bohr; 1.6 s |
 
+On a symmetric dimer the occupied Boys gradient can vanish with
+orbitals centered between the two molecules. A finite 45-degree
+rotation test now triggers Jacobi refinement when a pair can lower
+the spread. The 9 Å case reproduced the dipole and total error above
+with one, two and four CPU threads driving the GPU. This check tests
+individual rotations and does not rule out a collective instability.
+
 Thresholds against canonical MP2:
 
 | system | Loose | Normal | Tight | GPU time | canonical reference |
