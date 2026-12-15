@@ -39,7 +39,7 @@ each one.
 |---|---|
 | **DLPNO-CCSD(T0) on proteins and long chains** | Crambin (642 atoms, 6177 basis functions, def2-SVP) runs on one 4×A100-80GB node. C300H602/def2-TZVP (12 912 functions) takes 2291 s after the SCF on 4 GPUs. Trp-cage (304 atoms) takes 1939 s on 4 GPUs. ORCA 6.1.1 takes about 2290 s on 64 cores and runs out of memory on 128 |
 | **DLPNO-CCSD(T) analytic gradients** | LMP2, CCSD, (T0) and iterative (T). The closed-shell gradient of a 120-atom water cluster takes 47 min on 4 GPUs, with two components checked against finite differences to 1.1e-7 Eh/bohr. [High-spin ROHF and UHF/QRO gradients](docs/DLPNO_OPEN_GRADIENT.md) have a dense CPU reference and experimental local RI and single-GPU options. |
-| **Canonical coupled cluster with gradients** | DF-CCSD(T) analytic gradients (RHF) and DF-UCCSD analytic gradients (UHF). DF-UCCSD(T) energies on UHF and high-spin ROHF references; the DF-UCCSD is 48x faster than PySCF on 16 threads. EOM-EE-CCSD is up to 118x faster than a 128-core CPU node |
+| **Canonical coupled cluster with gradients** | DF-CCSD(T) analytic gradients (RHF) and DF-UCCSD(T) analytic gradients (UHF). DF-UCCSD(T) energies on UHF and high-spin ROHF references; the DF-UCCSD is 48x faster than PySCF on 16 threads. EOM-EE-CCSD is up to 118x faster than a 128-core CPU node |
 | **Rank-reduced EOM-CCSD** | Reproduces TeraChem's RR-CCSD / RR-EOM-CCSD on 22 transition-metal complexes, with a median deviation of 3.1 meV and a median 6.7x shorter wall time |
 | **Multireference** | The GPU CASSCF is 32–60x faster per macro-iteration than PySCF on a CPU node. FIC-CASPT2 agrees with ORCA 6.1.1 to 1e-8 Eh and is 14–50x faster than ORCA's fastest CPU-node run. MS-, XMS-, XDW- and RMS-CASPT2 and QD-NEVPT2 are also available |
 | **DFT at scale** | A 284-atom B3LYP SCF is 2.31x faster than GPU4PySCF. Density-fitted Hessians at 113 atoms and density-fitted gradients at 284 atoms run on one card, where GPU4PySCF cannot run them |
@@ -164,7 +164,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | ROHF-MP2 (RMP2) | high-spin ROHF | [E] | [E] | — |
 | Double hybrids (25 named) | RKS, UKS | [E] | [E] | — |
 | DF-CCSD, DF-CCSD(T) | RHF | [E] | [E] | — |
-| DF-UCCSD, DF-UCCSD(T) | UHF, high-spin ROHF | [E] | [E] DF-UCCSD on UHF | — |
+| DF-UCCSD, DF-UCCSD(T) | UHF, high-spin ROHF | [E] | [E] DF-UCCSD and DF-UCCSD(T) on UHF | — |
 | DLPNO-MP2 | RHF, ROHF / QRO | [E] | [E] RHF, ROHF / QRO (CPU) | — |
 | DLPNO-CCSD(T0), DLPNO-CCSD(T) | RHF, ROHF / QRO | [E] | [E] RHF, ROHF / QRO (CPU) | — |
 | CASSCF, SA-CASSCF (DF) | any spin | [E] | [E], with SA-CASSCF NACs | — |
@@ -200,6 +200,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | DF-CCSD and DF-CCSD(T) analytic gradients, RHF reference | `electrolites.dfccsd.DFCCSD` [E] | Agrees with PySCF to 1e-13 and with finite differences to 3.7e-10. CCSD + Λ is 38x faster than PySCF on 16 cores. The (T) gradient takes 36 s (alanine dipeptide) and 19 min (ferrocene/def2-TZVP) ([M2_DFCCSD_GRAD](docs/M2_DFCCSD_GRAD.md), [M2_DFCCSD_T_GRAD](docs/M2_DFCCSD_T_GRAD.md)) |
 | DF-UCCSD and UCCSD(T), UHF and semicanonical high-spin ROHF | `electrolites.dfuccsd.DFUCCSD` [E] | Agrees with PySCF to 3e-12. It is 48x faster than PySCF on 16 threads. Ferrocenium/def2-TZVP takes 797 s for the CCSD and 642 s for the (T) ([M2_DFUCCSD](docs/M2_DFUCCSD.md)) |
 | UCCSD Λ and DF-UCCSD analytic gradients, UHF reference | `DFUCCSD(mf).Gradients()` [E] | Agrees with finite differences to 3.3e-10. Λ is 52–60x faster than PySCF on 16 threads ([M2_DFUCCSD_GRAD](docs/M2_DFUCCSD_GRAD.md)) |
+| DF-UCCSD(T) analytic gradients, UHF reference | `DFUCCSD(mf).Gradients(ccsd_t=True)` [E] | Agrees with finite differences to 3.2e-10; PySCF's `grad.uccsd_t` is off by 2.6e-4. The (T) Lagrangian is built from slabs, never o³v³. The (T) gradient takes 148 s ([Fe(H2O)6]³⁺/def2-SVP) and 399 s (ferrocenium/def2-SVP) ([M2_DFUCCSD_T_GRAD](docs/M2_DFUCCSD_T_GRAD.md)) |
 
 ### Local correlation: DLPNO (`electrolites/dlpno`)
 
