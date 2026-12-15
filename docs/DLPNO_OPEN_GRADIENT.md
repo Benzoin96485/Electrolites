@@ -2393,6 +2393,161 @@ Tests include arbitrary nonsymmetric seeds, independent source-only
 and amplitude-only pullbacks, and screened nuclear differences with
 both host and device VV projections.
 
+### Overlapping local sources in the remaining correlation reverse
+
+The `other_correlation_reverse` timer covers the construction and
+consumption of the correlation graph, including MP2 response and
+local integral, orbital and subspace sources. It subtracts the CCSD
+and T₁ adjoint setup, Krylov and verification timers. The separate
+orbital response and final contraction are outside this timer.
+
+The [closed-shell implementation](DLPNO_MULTIGPU_VALIDATED.md)
+already batches sources and can distribute resident regions and
+overlap independent device pullbacks. The open-shell implementation
+below schedules NumPy work inside one process. It leaves the existing
+CCSD row partition and the triples GPU kernels in place. Both shells
+use the same reverse evaluator. Its direct single-parent path and
+same-shape NumPy fast path avoid building unnecessary temporary
+objects. Mixed backends and broadcast derivatives retain their
+conversion and reduction rules.
+
+#### Host scheduling and local storage
+
+The [source window](../electrolites/dlpno/open_source_window.py)
+accepts selected large auxiliary half fits and host OV and VV
+projections during a consuming correlation sweep. A worker sees its
+own seed and fixed primal arrays. The caller merges contributions
+in submission order, draining the queue before a parent can be read
+or released. Synchronous operations remain free to finish between
+submissions and merges, which can change summation roundoff. The
+caller also owns all indexed updates. Off-diagonal PAO overlap sources
+now reuse the duplicate-safe RI scatter with a singleton auxiliary axis.
+Full and partial reads preserve the original ordered orbital labels.
+
+`DLPNO_OPEN_SOURCE_WINDOW` bounds the number of unmerged tasks
+(default 16). `DLPNO_OPEN_SOURCE_MIB` bounds their estimated array
+workspace (default 256 MiB). Oversized blocks run synchronously.
+These limits exclude the rest of the graph, library scratch space
+and device allocations. Neither the number of queued tasks nor the
+workspace budget grows with the number of atoms. This does not
+establish linear scaling for the full calculation.
+
+#### Optional mixed ring contraction
+
+Let the columns of $W$ be the occupied products belonging to one
+mixed ring domain. With $H$ a spatial three-index block flattened
+over its two orbital indices, reduce $U=W^T H$ before the virtual
+projection. This is useful when only a few occupied products need
+the same pair of virtual spaces. The pullback is
+
+$$
+\bar H=W\bar U,\qquad \bar W=H\bar U^T.
+$$
+
+For an unfitted $H$, first replace $W$ by $L^{-T}W$. This implements
+$W^T L^{-1} H=(L^{-T}W)^T H$ and differentiates the solve, including
+its metric response. The beta SOMO rectangles are reduced separately.
+The code keeps every weight derivative, even if a spin mask made
+the current weight zero. Diagonal domains reuse the existing VV block.
+The optimization requires compact host projection and fewer occupied
+products than auxiliary functions. It is disabled for explicit device
+projection experiments.
+
+#### Configuration and measurement
+
+For a local GPU response with at least four available CPU slots and
+`OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS` and `MKL_NUM_THREADS` each
+set to 1, the automatic setting uses three workers. Other environments
+default to the serial sweep. An explicit `DLPNO_OPEN_SOURCE_WORKERS`
+overrides this choice. Set it to zero to disable the pool. The pool
+does not change the process-wide BLAS configuration.
+
+The following commands use the same thresholds and CPU parent settings
+as the [paired measurements](../benchmarks/data/dlpno_open_source_sweep_20261215.json).
+The measured responses used the same saved converged CPU parent,
+job 63279303, in separate fresh processes. Each comparison used a C₃
+warm-up and then both C₅ responses on one A100 80 GB. The reference
+was commit `a33e237`. Response times exclude solving and loading the
+parent and the final garbage collection. Each table row is one run.
+The timings do not isolate the effects of individual switches.
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+export DLPNO_OPEN_SOURCE_WORKERS=3 DLPNO_OPEN_SOURCE_WINDOW=16 DLPNO_OPEN_SOURCE_MIB=256
+export DLPNO_OPEN_TRIPLES_SOURCE_WORKSPACE_MIB=1024 DLPNO_ADJOINT_CUDA_GRAPH=1
+unset DLPNO_OPEN_PROJECT_GPU_ELEMENTS
+DLPNO_OPEN_RING_REDUCE=0 DLPNO_OWNED_PRIMITIVE_BARS=0 \
+  python -m benchmarks.dlpno_open_capacity c5 --mode gradient --ri-cache-mib 1024 --devices 0 --output parallel.json
+DLPNO_OPEN_RING_REDUCE=1 DLPNO_OWNED_PRIMITIVE_BARS=1 \
+  python -m benchmarks.dlpno_open_capacity c5 --mode gradient --ri-cache-mib 1024 --devices 0 --output reduced.json
+```
+
+| Job and response | Other reverse (s) | Correlation reverse (s) | Gradient (s) | Graph values (GiB) | Host peak (GiB) |
+|---|---:|---:|---:|---:|---:|
+| 63283614 reference | 49.48 | 73.63 | 131.62 | 17.56 | 24.52 |
+| 63283614 parallel | 42.52 | 66.25 | 125.40 | 17.56 | 24.58 |
+| 63282974 reference | 49.30 | 73.40 | 131.60 | 17.56 | 24.38 |
+| 63282974 reduced ring and primitive ownership, parallel | 39.87 | 63.53 | 120.19 | 15.69 | 23.65 |
+
+The parallel configuration matches the automatic choice in this
+environment. It improved the target stage by 1.164× and the gradient
+by 1.050×. With both optional switches enabled the corresponding
+speedups were 1.237× and 1.095×. `DLPNO_OWNED_PRIMITIVE_BARS` is an
+existing process-wide option that lets selected primitive operations
+transfer disjoint output arrays to the accumulator. It remains opt-in,
+as does `DLPNO_OPEN_RING_REDUCE`. The early contraction applied to 1,976 of
+2,056 mixed domains and avoided 126,392,946 dense VV entries. The
+number of packed CCSD source tiles fell from 44 to 13. Graph values
+sum recorded array sizes and can include views. The measured process
+peak is reported separately.
+
+Both jobs ran on the same physical device. For the parallel and
+reduced-ring configurations, the maximum differences over all 48
+gradient components from the corresponding reference were
+$4.27\times10^{-14}$ and $5.93\times10^{-14}$ Hartree/bohr. The
+source window processed 6,087 and 6,083 tasks, respectively. The
+reduced-ring run reserved at most 214.40 MiB for pending tasks.
+The paired results cover C₅H₁₁· in STO-3G. No larger molecule or
+closed-shell speedup is inferred from these runs.
+
+A separate sampled run (63284026) selected three workers automatically.
+Main-thread stack samples attributed about 8.6 s to traversal, release
+and accumulation in the evaluator, another 4.7 s to operation wrappers
+and about 5.6 s to general and Cartesian indexed additions combined.
+Waiting for workers took 4.14 s by direct timer. Sampling does not
+measure the concurrent CPU time of worker threads. These estimates
+include profiling overhead and cannot be added to the paired timings.
+Reducing the number of small graph operations and combining their
+indexed additions remains a larger target than adding more workers.
+
+#### Independent derivative and multi-GPU checks
+
+Job 63283526 computed all 30 components of C₃H₇· using one and two
+A100 40 GB devices with three source workers. The two-device CCSD
+transpose used two row partitions. The maximum component change was
+$1.55\times10^{-15}$ Hartree/bohr or less. The one-device reduced-ring
+run with primitive buffer ownership enabled differed from the
+ordinary one-device run by at most $1.12\times10^{-15}$ Hartree/bohr.
+
+The three gradients were projected onto the normalized, translation-free
+direction with seed 472. The check reused the two independently
+converged displaced CPU energies from job 63281063, with step
+$10^{-4}$ bohr. Both sides preserved the central selections and all
+three TNO passes. The minimum absolute occupied-orbital overlap
+exceeded 0.999999999. The projected analytic value was
+−0.0190565579142 Hartree/bohr and the central difference was
+−0.0190565571501 Hartree/bohr. The maximum discrepancy for the three
+runs was below $7.65\times10^{-10}$ Hartree/bohr in this one direction.
+The check covers one direction and verifies the device partition.
+
+Slurm step `63283526.0` completed successfully with **282 tests passed**.
+The tests cover open-shell response, closed-shell nuclear differences
+and implicit adjoints, asynchronous schedules, ownership and reuse of
+derivative buffers, and GPU source regions. The unused allocation was
+released after the step exited. Slurm therefore lists the parent
+allocation as cancelled. The [measurement record](../benchmarks/data/dlpno_open_source_sweep_20261215.json)
+lists the test modules and separate step status.
+
 ## Scope and failure modes
 
 - Use real, high-spin, occupied-first ROHF or UHF orbitals with integer
