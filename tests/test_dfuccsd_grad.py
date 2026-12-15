@@ -27,7 +27,8 @@ PySCF has a CPU DF-UCCSD energy and Λ (``pyscf.cc.dfuccsd``,
    and second metal complex. Translational invariance is checked too.
 4. **Closed-shell limit.** On a closed-shell UHF the DF-UCCSD gradient
    equals the restricted ``DFCCSD`` one (item 5).
-5. **Refusals.** ROHF references; frozen virtual orbitals.
+5. **Refusals.** Frozen virtual orbitals. (ROHF references are
+   item 10, ``tests/test_dfuccsd_rohf_grad.py``.)
 
     python tests/test_dfuccsd_grad.py [quick]   # quick: no [Fe(H2O)6]3+
 """
@@ -316,16 +317,6 @@ report('water cc-pVDZ DF-SCF fc: UCCSD vs RCCSD gradient', d < 1e-9,
 # ------------------------------------------------------------------ 5
 print('5. Refusals')
 mol = gto.M(atom=NH2, basis='sto-3g', spin=1, verbose=0)
-mrohf = hscf.ROHF(mol)
-mrohf.kernel()
-mc = DFUCCSD(mrohf.to_gpu())
-mc.verbose = 0
-mc.kernel()
-try:
-    mc.Gradients().kernel()
-    report('ROHF reference refused', False)
-except NotImplementedError:
-    report('ROHF reference refused', True)
 mf = host_uhf(mol)
 mc = DFUCCSD(mf.to_gpu(), frozen=[[0, 6], [0, 6]])
 mc.verbose = 0

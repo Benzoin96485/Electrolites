@@ -20,8 +20,12 @@ reference. Its gradient is item 5's (``dfccsd.grad_elec``), spin-resolved:
 - **Orbital response.** Per spin, as ``dfccsd.grad_elec`` with the UHF
   Fock response (``dfmp2_grad._uhf_response``): J of the total density,
   K of the spin's own.
+- **ROHF references** (item 10, `docs/M2_ROCCSD_GRAD.md`): the same Λ and
+  densities on item 7's semicanonical ROHF orbitals (their f_ov terms
+  included), with item 3's exact ROHF Z-vector and a frozen core fixed by
+  the Roothaan Fock matrix (``_grad_rohf``).
 
-    mycc = DFUCCSD(mf, frozen=ncore).run()     # mf: GPU4PySCF UHF
+    mycc = DFUCCSD(mf, frozen=ncore).run()     # mf: GPU4PySCF UHF or ROHF
     g = mycc.Gradients().kernel()
 """
 import time
@@ -1175,7 +1179,8 @@ def _lambda(mycc, log, tri=None):
 def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False):
     """(relaxed correlation densities [prel_a, prel_b] over all MOs,
     electronic gradient without the nuclear repulsion) of a DF-UCCSD on a
-    UHF reference (exact or DF SCF; frozen core).
+    UHF reference (exact or DF SCF; frozen core). On an ROHF reference the
+    densities are the same and the orbital response is ``_grad_rohf``'s.
 
     Per spin s, with f_s the SCF Fock matrix, gamma_s the response 1-RDM,
     c_s = V^-1 (Q|rs)_s and g_s the three-index 2-RDM (``gamma_P``),
@@ -1205,14 +1210,13 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False):
     t0 = log.init_timer()
     STATS.clear()
     ts = time.perf_counter()
-    if getattr(mycc, 'reference', 'UHF') != 'UHF':
-        raise NotImplementedError('DF-UCCSD gradient: UHF references only')
+    rohf = getattr(mycc, 'reference', 'UHF') == 'ROHF'
     if getattr(mf, 'with_solvent', None) is not None:
         raise NotImplementedError('DF-UCCSD gradient: solvent models')
     if not getattr(mf, 'converged', True):
         log.warn('DF-UCCSD gradient: the SCF is not converged; the '
                  'gradient assumes a stationary reference')
-    occ = cp.asnumpy(mf.mo_occ)
+    occ = [np.asarray(cp.asnumpy(mycc.mo_occ[s])) for s in (0, 1)]
     nocc = [int(np.count_nonzero(occ[s] > 0)) for s in (0, 1)]
     masks = [np.asarray(m) for m in mycc.get_frozen_mask()]
     if any(np.any(~masks[s][nocc[s]:]) for s in (0, 1)):
@@ -1243,8 +1247,7 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False):
         mycc._eris.drop()
     ts = _stage('lambda', ts)
 
-    C = [cp.asarray(mf.mo_coeff[s]) for s in (0, 1)]
-    e = [cp.asarray(mf.mo_energy[s]) for s in (0, 1)]
+    C = [cp.asarray(mycc.mo_coeff[s]) for s in (0, 1)]
     nmo = C[0].shape[1]
     Ca = [C[s][:, act[s]] for s in (0, 1)]
     Co = [C[s][:, :nocc[s]] for s in (0, 1)]
@@ -1272,7 +1275,7 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False):
           for s in (0, 1)]
     raw = cfit = None
 
-    Y, gamma, f = [], [], []
+    Y, gamma = [], []
     for s in (0, 1):
         rawt = ri.raw(C[s], Ca[s])
         y = cp.zeros((nmo, nmo))
@@ -1281,8 +1284,12 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False):
         gm = cp.zeros((nmo, nmo))
         gm[act[s][:, None], act[s]] = gam_a[s]
         gamma.append(gm)
-        f.append(cp.diag(e[s]))
     rawt = None
+    if rohf:
+        return _grad_rohf(mycc, log, ts, z_tol, C, nocc, act, fro, gamma, Y,
+                          g, gt, ev, ri)
+    e = [cp.asarray(mf.mo_energy[s]) for s in (0, 1)]
+    f = [cp.diag(e[s]) for s in (0, 1)]
     gop, vop = dfmp2_grad._uhf_response(mf, C, Co, Cv)
     Gg = gop(gamma)
     X = []
@@ -1386,10 +1393,169 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False):
     return prel, de
 
 
+def _grad_rohf(mycc, log, ts, z_tol, C, nocc, act, fro, gamma, Y, g, gt, ev,
+               ri):
+    """The ROHF tail of ``grad_elec``: item 7's high-spin ROHF reference
+    ([d | s | v] ROHF orbitals, the lowest ``frozen`` of them frozen, the
+    active occupied and virtual blocks of each spin semicanonical).
+
+    The Lagrangian is L = E_ROHF + E_c + 2 lambda . c + zeta . F_c, with c
+    the ROHF stationarity conditions (item 3, ``dfromp2._rohf_z``) and
+    F_c = (F_a + F_b)/2 the Roothaan Fock matrix of the doubly occupied
+    block, whose frozen-active elements vanish for the ROHF canonical
+    orbitals that define the frozen core.
+
+    - Per spin, in the CC basis, E_c couples to the full spin Fock matrix
+      F_s (including its ov block) through gamma_s, and to the integrals
+      through g^P_s (Y_s). E_c is invariant to the rotations within each
+      spin's active occupied, virtual and frozen blocks (the (T) through
+      its full oo and vv blocks, as in item 9).
+    - X_s = 2 F_s Q_s + 2 Y_s + [p occ] 2 G_s[Q]_tp; the orbital gradient
+      of the spin-summed Lagrangian is sum_s U_s (X_s - X_s^T) U_s^T in the
+      ROHF basis (C_s = C_R U_s).
+    - Frozen core: Zr_fi = A_fi / (2 (e_f - e_i)) over the frozen f and the
+      active doubly occupied i, A the orbital gradient of E_c and e the
+      diagonal of F_c; Q_s = gamma_s - U_s^T sym(Zr)/2 U_s (half to each
+      spin, as F_c = (F_a + F_b)/2).
+    - The [vd, vs, sd] blocks of the spin-summed orbital gradient (beta's
+      vo blocks and, with a frozen core, alpha's (s, frozen d) block)
+      solve item 3's exact ROHF Z-vector, and
+      Q_s += U_s^T Zr_s(lambda) U_s is the relaxed density. With W =
+      1/4 sum_s C_s (X_s + X_s^T) C_s^T the gradient is the ROHF gradient
+      plus Q . (h, J - K)^x + g^P . (pq|P)^x - W . S^x."""
+    from electrolites import dfromp2
+    mf = mycc._gscf
+    mol = mycc.mol
+    t0 = log.init_timer()
+    CR, _, nd, ns = dfromp2._ordered(mf)
+    nmo = CR.shape[1]
+    if nocc != [nd + ns, nd]:
+        raise RuntimeError('DF-UCCSD gradient: ROHF occupations')
+    FA = [cp.asarray(x) for x in mycc._fao]
+    S = cp.asarray(mol.intor_symmetric('int1e_ovlp'))
+    U = [CR.T @ S @ C[s] for s in (0, 1)]
+    F = [C[s].T @ FA[s] @ C[s] for s in (0, 1)]
+    FR = [CR.T @ FA[s] @ CR for s in (0, 1)]
+    e = [cp.diag(F[s]) for s in (0, 1)]
+    umf = dfromp2._uhf_like(mf, C, e, nocc)
+    Co = [C[s][:, :nocc[s]] for s in (0, 1)]
+    Cv = [C[s][:, nocc[s]:] for s in (0, 1)]
+    gop, _ = dfmp2_grad._uhf_response(umf, C, Co, Cv)
+
+    def xmat(Q):
+        GQ = gop(Q)
+        out = []
+        for s in (0, 1):
+            x = 2 * F[s] @ Q[s] + 2 * Y[s]
+            x[:, :nocc[s]] += 2 * GQ[s][:, :nocc[s]]
+            out.append(x)
+        return out
+
+    ef = sum(float(cp.vdot(F[s], gamma[s])) for s in (0, 1))
+    log.debug('DF-UCCSD (ROHF): E_c from densities %.12f (f %.12f, V '
+              '%.12f)', ef + ev, ef, ev)
+    mycc._grad_ecorr = ef + ev
+    # frozen-active doubly occupied rotations: F_c stays diagonal there
+    QE = [x.copy() for x in gamma]
+    nf = len(fro[0])
+    if nf:
+        X0 = xmat(gamma)
+        if not (np.array_equal(fro[0], np.arange(nf))
+                and np.array_equal(fro[1], np.arange(nf))):
+            raise NotImplementedError('DF-UCCSD gradient (ROHF): the frozen '
+                                      'core must be the lowest ROHF orbitals')
+        Fc = .5 * (FR[0] + FR[1])
+        off = float(abs(Fc[:nf, nf:nd]).max()) if nd > nf else 0.
+        STATS['max |F_c frozen-active|'] = off
+        if off > 1e-6:
+            log.warn('DF-UCCSD gradient (ROHF): the frozen core is not '
+                     'canonical in the Roothaan Fock matrix (max |F_c,fi| '
+                     '%.1e)', off)
+        A = sum(U[s] @ (X0[s] - X0[s].T) @ U[s].T for s in (0, 1))
+        ec = cp.diag(Fc)
+        zr = cp.zeros((nmo, nmo))
+        zr[:nf, nf:nd] = A[:nf, nf:nd] / (2 * (ec[:nf, None]
+                                               - ec[None, nf:nd]))
+        zr = .5 * (zr + zr.T)
+        for s in (0, 1):
+            QE[s] -= U[s].T @ zr @ U[s]
+        A = zr = X0 = None
+    XE = xmat(QE)
+    # the spin-summed orbital gradient in the ROHF basis: with a frozen
+    # core of ROHF orbitals, alpha's (s, frozen d) rotations are not
+    # redundant and enter the sd block next to beta's vo part
+    AE = sum(U[s] @ (XE[s] - XE[s].T) @ U[s].T for s in (0, 1))
+    d_, s_, v_ = dfromp2._spatial(nd, ns, nmo)
+    rhs = [AE[v_, d_], AE[v_, s_], AE[s_, d_]]
+    XE = AE = None
+    ts = _stage('lagrangian', ts)
+    ZR, nit = dfromp2._rohf_z(umf, CR, FA, nd, ns, None, z_tol, log,
+                              'DF-UCCSD', rhs=rhs)
+    STATS['z_iterations'] = nit
+    STATS['max |ROHF orbital gradient|'] = \
+        dfmp2_grad.STATS.get('max |ROHF orbital gradient|')
+    t0 = log.timer('Z-vector', *t0)
+    ts = _stage('z_vector', ts)
+    Q = [QE[s] + U[s].T @ ZR[s] @ U[s] for s in (0, 1)]
+    X = xmat(Q)
+    Wao = 0
+    Xr = 0
+    for s in (0, 1):
+        Wao = Wao + C[s] @ X[s] @ C[s].T
+        Xr = Xr + U[s] @ X[s] @ U[s].T
+    # stationarity: the antisymmetric part of the total X over the
+    # non-redundant (vd, vs, sd) and the redundant rotations
+    Aa = Xr - Xr.T
+    nrm = float(cp.linalg.norm(Xr))
+    nonred = float(cp.sqrt(cp.linalg.norm(Aa[v_, d_]) ** 2
+                           + cp.linalg.norm(Aa[v_, s_]) ** 2
+                           + cp.linalg.norm(Aa[s_, d_]) ** 2))
+    STATS['|X - X^T|/|X| non-redundant'] = nonred / nrm
+    STATS['|X - X^T|/|X| redundant'] = float(cp.sqrt(max(
+        .5 * float(cp.linalg.norm(Aa)) ** 2 - nonred ** 2, 0.))) / nrm
+    Aa = Xr = X = None
+    Wao = .25 * (Wao + Wao.T)
+    t0 = log.timer('Lagrangian', *t0)
+
+    # the ROHF gradient: a UHF-like object in fully semicanonical orbitals
+    # (energy-weighted density sum_s D_s F_s D_s, item 3)
+    Cf, ef_ = [], []
+    for s in (0, 1):
+        u = cp.eye(nmo)
+        ee = cp.zeros(nmo)
+        for b0, b1 in ((0, nocc[s]), (nocc[s], nmo)):
+            if b1 > b0:
+                ee[b0:b1], u[b0:b1, b0:b1] = cp.linalg.eigh(
+                    FR[s][b0:b1, b0:b1])
+        Cf.append(CR @ u)
+        ef_.append(ee)
+    umf_scf = dfromp2._uhf_like(mf, Cf, ef_, nocc)
+    gs = umf_scf.nuc_grad_method()
+    D = cp.asarray(umf_scf.make_rdm1())
+    prel_ao = cp.stack([C[s] @ Q[s] @ C[s].T for s in (0, 1)])
+    _, hyb = dfmp2_grad._hybrid(umf)
+    de = cp.asnumpy(gs.grad_elec())
+    de += cp.asnumpy(gs._hcore_energy(prel_ao[0] + prel_ao[1], Wao))
+    de += dfmp2_grad._jk_cross_u(umf, gs, D, prel_ao, hyb, Q)
+    k3 = dfmp2_grad._AO3c(mol, ri.auxmol)
+    Ca = [C[s][:, act[s]] for s in (0, 1)]
+    for s in (0, 1):
+        gamk = k3.to_kernel(cp.ascontiguousarray(.5 * g[s].transpose(2, 0,
+                                                                     1)))
+        g[s] = None
+        gtk = k3.to_kernel(k3.to_kernel(.5 * gt[s]).T).T
+        gt[s] = None
+        de += k3.grad(Ca[s], Ca[s], gamk, gtk)
+        gamk = gtk = None
+    log.timer('gradient terms', *t0)
+    _stage('derivative_integrals', ts)
+    return Q, de
+
+
 class Gradients(lib.StreamObject):
-    """DF-UCCSD nuclear gradient (``mycc.Gradients()``) on a UHF
-    reference; with ``ccsd_t = True`` (``mycc.Gradients(ccsd_t=True)``)
-    the DF-UCCSD(T) gradient."""
+    """DF-UCCSD nuclear gradient (``mycc.Gradients()``) on a UHF or
+    semicanonical high-spin ROHF reference; with ``ccsd_t = True``
+    (``mycc.Gradients(ccsd_t=True)``) the DF-UCCSD(T) gradient."""
 
     _keys = {'base', 'mol', 'verbose', 'stdout', 'atmlst', 'de', 'z_tol',
              'prel', 'ccsd_t'}
@@ -1411,8 +1577,8 @@ class Gradients(lib.StreamObject):
             mycc.kernel()
         self.prel, de = grad_elec(mycc, z_tol=self.z_tol,
                                   verbose=self.verbose, ccsd_t=self.ccsd_t)
-        mf = mycc._gscf
-        de = de + cp.asnumpy(mf.nuc_grad_method().grad_nuc())
+        from pyscf.grad import rhf as rhf_grad
+        de = de + rhf_grad.grad_nuc(mycc.mol)
         if atmlst is not None:
             de = de[atmlst]
         self.de = de
