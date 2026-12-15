@@ -13,6 +13,7 @@ held whole.
 """
 import os
 from collections import OrderedDict
+from threading import Lock
 
 import numpy as np
 import cupy as cp
@@ -46,7 +47,17 @@ def sub_mol_shells(mol, shells):
     return sub, ao
 
 
-_QCOND = {}
+_QCOND = OrderedDict()
+_QCOND_LOCK = Lock()
+
+
+def _screening_key(mol, precision, tile, tril):
+    # The AO Schwarz test depends on every centre and contraction. Geometry
+    # sums alias even very different bond lengths for a centred molecule.
+    # Snapshot the sorted primary molecule only, so auxiliary atom blocks
+    # still share the expensive table. _env includes the range parameter.
+    return (mol._atm.tobytes(), mol._bas.tobytes(), mol._env.tobytes(),
+            mol.cart, precision, tile, tril, cp.cuda.Device().id)
 
 
 def _memo_qcond():
@@ -60,14 +71,18 @@ def _memo_qcond():
     orig = m._cache_q_cond_and_non0pairs
 
     def memo(mol, rys_envs, precision=1e-14, tile=4, tril=True):
-        key = (mol.natm, mol.nbas, round(float(np.asarray(mol.atom_coords()).sum()), 8),
-               hash(np.asarray(mol._bas).tobytes()), precision, tile, tril, cp.cuda.Device().id)
-        r = _QCOND.get(key)
-        if r is None:
-            if len(_QCOND) > 16:              # sub-molecules of the AO-screened regions (used once)
-                _QCOND.pop(next(iter(_QCOND)))
-            r = _QCOND[key] = orig(mol, rys_envs, precision, tile, tril)
-        return r
+        key = _screening_key(mol, precision, tile, tril)
+        with _QCOND_LOCK:
+            if key in _QCOND:
+                _QCOND.move_to_end(key)
+                return _QCOND[key]
+        # Keep GPU builds on distinct devices independent.
+        result = orig(mol, rys_envs, precision, tile, tril)
+        with _QCOND_LOCK:
+            _QCOND[key] = result
+            if len(_QCOND) > 16:
+                _QCOND.popitem(last=False)
+        return result
     m._cache_q_cond_and_non0pairs = memo
     m._dlpno_qcond_memo = True
 
@@ -936,7 +951,8 @@ class DFInts:
               del Jg
             groups = []
             # one sub-molecule per aux atom: their screening tables are not reused
-            _QCOND.clear()
+            with _QCOND_LOCK:
+                _QCOND.clear()
             cp.get_default_memory_pool().free_all_blocks()
         for atoms in groups:
             idx = np.concatenate([atom_ribfs[a] for a in atoms])
