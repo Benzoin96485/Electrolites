@@ -2548,6 +2548,123 @@ released after the step exited. Slurm therefore lists the parent
 allocation as cancelled. The [measurement record](../benchmarks/data/dlpno_open_source_sweep_20261215.json)
 lists the test modules and separate step status.
 
+### Local projection and TNO source reuse (2026-12-15)
+
+The [paired measurements and gradients](../benchmarks/data/dlpno_coarse_projections_20261215.json)
+compare `c57521a` with `ebbddae`. The optimization targets the
+remaining correlation reverse time after subtracting operator setup,
+Krylov iteration and residual verification for CCSD and iterative triples.
+The LMP2 response stays inside this time.
+
+#### Projection derivatives
+
+For $Y=S T S^\mathsf{T}$, let $Z$ be its incoming derivative,
+$Q=ZS$ and $U=ST$. The shared open- and closed-shell pullback uses
+
+$$
+\bar S=Q T^\mathsf{T}+Z^\mathsf{T} U,\quad
+\bar T=S^\mathsf{T} Q,\quad
+\langle Z,Y\rangle_F=\langle Q,U\rangle_F.
+$$
+
+For a contribution $-wY$, multiply the first two derivatives by $-w$
+and take the negative pairing for $\bar w$. This uses five matrix
+products for all three derivatives, down from eight. It needs only two
+when the solver requests the amplitude transpose alone. The formulas
+allow rectangular overlaps, independent ordered amplitudes and arbitrary
+real seeds.
+
+In the C₃H₇· profile, CCSD ring and singles terms accounted for 36,449
+and 26,803 graph records. Product extraction added 20,662 and the
+LMP2 residual added 15,138. The local adjoint now records a selected
+LMP2 row or a group of ragged CCSD projections as one operation.
+The GPU amplitude schedule can still trace the singles transpose.
+A tile view contributes one indexed derivative. Repeated orbital labels
+still use scatter addition. The profiled graph fell from 279,841 to
+196,090 records after these changes, then to 164,712 with TNO reuse.
+The profiling runs are excluded from timing comparisons.
+
+#### Prescreen and TNO boundaries
+
+Only discarded preliminary T0 energies enter the screened correction.
+Keeping those scalars separate avoids connecting one discarded term to
+every retained source via a packed vector. The two final passes share
+the differentiable, untruncated density eigensystem when the ordered
+triplet, PAO list and overlap cutoff coincide. The orthocanonical basis
+also uses the ordered PAO list and cutoff. The caches live within one
+energy graph. Each pass still selects its own rank and checks its own
+eigenvalue boundary. Sharing a complete T0 source additionally requires
+the existing rank equality check.
+
+The C₅H₁₁· calculation kept 373 spatial triplets, with 2,133 spin
+triplets per pass. The new run reused 373 spectra and built 62 distinct
+PAO bases. Neither final T0 source was elided. The number of reversed
+tiles fell from 122 to 88 and the number of spin contributions from
+6,399 to 4,266. This case had no nonempty discarded spin sector.
+The CH₂⁺ test below separately exercises nonzero discarded terms.
+
+`DLPNO_OPEN_FUSE_MP2`, `DLPNO_OPEN_FUSE_GROUPS` and
+`DLPNO_OPEN_SHARE_TNO` default to 1 on the corresponding local paths.
+Set them individually to 0 for the original MP2 rows, the uncombined
+CCSD projections or independent TNO construction with a packed
+prescreen. The tile view and shared projection algebra are independent
+of these switches. Use the baseline commit for an exact comparison.
+The command lines in the preceding configuration section apply to
+both revisions.
+
+#### Matched C₅H₁₁· gradients
+
+Each row used a single physical A100, a C₃ warm-up, then a fresh
+process per C₅ response on the same converged ROHF/STO-3G parent from
+job 63279303. The two optional switches are `DLPNO_OPEN_RING_REDUCE`
+and `DLPNO_OWNED_PRIMITIVE_BARS`. Both were off for the default pairs
+and on for both sides of the optional pair. All pairs used three source
+workers. Time includes the full nuclear gradient from the saved parent,
+excluding the parent solve, loading and final garbage collection.
+Columns show baseline → candidate regardless of execution order.
+
+| Job, order and configuration | Other reverse (s) | Correlation reverse (s) | Gradient (s) | Gradient speedup | Host peak (GiB) |
+|---|---:|---:|---:|---:|---:|
+| 63285804 baseline first, projections only | 41.64 → 38.94 | 65.46 → 62.15 | 123.35 → 122.24 | 1.009× | 24.61 → 23.68 |
+| 63286046 baseline first, default | 42.00 → 34.38 | 65.85 → 57.56 | 123.98 → 111.08 | 1.116× | 24.59 → 22.75 |
+| 63287204 candidate first, default | 42.40 → 34.83 | 66.08 → 57.97 | 124.16 → 111.11 | 1.117× | 24.54 → 22.76 |
+| 63286589 candidate first, optional | 40.44 → 32.86 | 64.31 → 55.88 | 122.33 → 108.51 | 1.127× | 23.69 → 21.87 |
+
+The first pair used an intermediate revision before the TNO changes.
+The default graph shrank from 870,599 to 481,905 records. The sum of
+recorded array sizes, including views, fell from 17.56 to 16.00 GiB.
+The sampled GPU peak in job 63286046 stayed at 9,164 MiB. The
+optional pair ran on a 40 GB card and the other pairs on 80 GB cards.
+The two default pairs improved the target stage by 1.222× and 1.217×.
+Both exceeded 1.10× for the full response. Across the three final
+pairs, the largest change over 48 gradient components was
+$4.22\times10^{-14}$ Hartree/bohr or less.
+These runs measure small radicals. They do not establish the savings
+at the capacity limit or change the multi-GPU scaling estimates.
+
+#### Derivative checks
+
+- Job 63286350 compared all 30 C₃H₇· components on one and two A100s.
+  The maximum difference was $8.90\times10^{-16}$ Hartree/bohr. With
+  the independent displaced energies from job 63281063, both projections
+  agreed with the central difference within $7.65\times10^{-10}$
+  Hartree/bohr. The normalized translation-free direction used seed 472
+  and a step of $10^{-4}$ bohr. Both displacements preserved the
+  selections and all TNO passes.
+- The UHF/QRO CH₂⁺ test set `T_CUT_TRIPLES_WEAK=3e-5`. Two nonempty
+  discarded triplets supplied $-4.39266\times10^{-5}$ Hartree.
+  Different final ranks prevented full T0 reuse. Switching TNO sharing
+  on changed the gradient by at most $1.88\times10^{-16}$ Hartree/bohr.
+  The last two TNO rank lists were (6, 7, 6) and (5, 4, 6).
+  All three passes retained their selections at both displacements.
+  The hydrogen z derivative agreed with independently displaced
+  energies within $1.20\times10^{-9}$ Hartree/bohr at the same step.
+- See the [RHF checks](DLPNO_MULTIGPU_VALIDATED.md#闭壳层局域反传优化)
+  for the shared MP2 derivative, partial screening and two-device replay.
+  Job 63286350 passed 296 tests before the RHF screening change.
+  Job 63287010 then passed five sparse-seed tests and a 144-test
+  regression with the new RHF code. The regression suites overlap.
+
 ## Scope and failure modes
 
 - Use real, high-spin, occupied-first ROHF or UHF orbitals with integer

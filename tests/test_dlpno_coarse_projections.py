@@ -95,12 +95,13 @@ def test_ragged_singles_symbolic_transpose(total):
 
 def test_screened_triplets_keep_nonzero_sources_and_distinct_rank_cuts(monkeypatch):
     from benchmarks.dlpno_open_local import driver, signature
+    from benchmarks.dlpno_open_triples import _solve
 
     def solve(shift):
         parent = driver(dz=shift)
         # Two nonempty screened triplets and two empty spin sectors.
         parent.opt['T_CUT_TRIPLES_WEAK'] = 3.e-5
-        parent.kernel()
+        _solve(parent)
         return parent
 
     center = solve(0.)
@@ -119,6 +120,9 @@ def test_screened_triplets_keep_nonzero_sources_and_distinct_rank_cuts(monkeypat
     h = 1.e-4
     plus, minus = solve(h), solve(-h)
     assert signature(center) == signature(plus) == signature(minus)
+    assert center._benchmark_passes == plus._benchmark_passes == minus._benchmark_passes
+    _, unscaled, scaled = center._benchmark_passes
+    assert [row[-1] for row in unscaled] != [row[-1] for row in scaled]
     fd = (plus.e['tot']-minus.e['tot'])/(2*h)
     assert abs(g[1, 2]-fd) < 2.e-8
 
