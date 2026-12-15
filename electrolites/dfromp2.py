@@ -205,6 +205,98 @@ def _spatial(nd, ns, nmo):
     return slice(0, nd), slice(nd, nd + ns), slice(nd + ns, nmo)
 
 
+def _rohf_z(umf, CR, FA, nd, ns, LR, z_tol, log, tag, rhs=None):
+    """The ROHF Z-vector of a Lagrangian L = E_ROHF + E_c + 2 lambda . c,
+    c the ROHF stationarity conditions (F_a + F_b)_vd, (F_a)_vs, (F_b)_sd
+    in the [d | s | v] ROHF orbitals ``CR``. ``LR`` holds per spin the
+    vo block of E_c's orbital gradient X - X^T in the ROHF basis (rows:
+    that spin's virtuals, columns: its occupieds). lambda solves
+
+        J lambda = -1/2 P^T LR,  J x = sum_s ([F_s, Zr_s(x)] + G_s[Zr]_vo),
+
+    the exact Jacobian of c (PySCF's ROHF Newton Hessian, P^T H_UHF P,
+    lacks the vs <-> sd couplings, which are proportional to F_a,vd and do
+    not vanish at ROHF stationarity). Returns (Zr per spin: lambda embedded
+    symmetrically in that spin's ov blocks of the ROHF basis, PCG
+    iterations). The ROHF residual max |c| goes to ``STATS`` and is warned
+    about above 1e-5.
+
+    ``rhs`` replaces LR by the [vd, vs, sd] blocks of the spin-summed
+    orbital gradient sum_s U_s (X_s - X_s^T) U_s^T in the ROHF basis. The
+    two agree when E_c is invariant to every spin's oo and vv rotations;
+    a frozen core of ROHF orbitals breaks that for alpha's (s, frozen d)
+    rotations, which are occupied-occupied for alpha but enter the sd
+    block."""
+    STATS = _g.STATS
+    nmo = CR.shape[1]
+    nocc = [nd + ns, nd]
+    d_, s_, v_ = _spatial(nd, ns, nmo)
+    nv = nmo - nd - ns
+    if rhs is None:
+        rhs = [LR[0][:, :nd] + LR[1][ns:], LR[0][:, nd:], LR[1][:ns]]
+    shapes = [(nv, nd), (nv, ns), (ns, nd)]
+    sizes = [a * b for a, b in shapes]
+
+    def pack(xs):
+        return cp.concatenate([x.ravel() for x in xs])
+
+    def unpack(x):
+        out, i = [], 0
+        for sh, n in zip(shapes, sizes):
+            out.append(x[i:i + n].reshape(sh))
+            i += n
+        return out
+
+    FR = [CR.T @ FA[s] @ CR for s in (0, 1)]
+    # the Lagrangian assumes a stationary ROHF; its residual shows up in
+    # the redundant-rotation asymmetry of X below
+    c_max = max(float(abs(x).max()) if x.size else 0. for x in (
+        FR[0][v_, d_] + FR[1][v_, d_], FR[0][v_, s_], FR[1][s_, d_]))
+    STATS['max |ROHF orbital gradient|'] = c_max
+    if c_max > 1e-5:
+        log.warn('%s gradient: the ROHF is not converged (max |orbital '
+                 'gradient| %.1e); the gradient error is of that order', tag,
+                 c_max)
+    CoR = [CR[:, :nocc[s]] for s in (0, 1)]
+    CvR = [CR[:, nocc[s]:] for s in (0, 1)]
+    _, vopR = _g._uhf_response(umf, [CR, CR], CoR, CvR)
+
+    def spin_blocks(xvd, xvs, xsd):
+        return [cp.concatenate([xvd, xvs], axis=1),
+                cp.concatenate([xsd, xvd], axis=0)]
+
+    def zr(xs):
+        out = []
+        for s in (0, 1):
+            no = nocc[s]
+            z = cp.zeros((nmo, nmo))
+            z[no:, :no] = xs[s]
+            z[:no, no:] = xs[s].T
+            out.append(z)
+        return out
+
+    def jop(x):
+        xs = spin_blocks(*unpack(x))
+        gv = vopR(xs)
+        A = 0
+        for s, z in enumerate(zr(xs)):
+            a = FR[s] @ z - z @ FR[s]
+            a[nocc[s]:, :nocc[s]] += gv[s]
+            A = A + a
+        return pack([A[v_, d_], A[v_, s_], A[s_, d_]])
+
+    dg = [cp.diag(f) for f in FR]
+    diag = pack([dg[0][v_][:, None] - dg[0][d_][None, :]
+                 + dg[1][v_][:, None] - dg[1][d_][None, :],
+                 dg[0][v_][:, None] - dg[0][s_][None, :],
+                 dg[1][s_][:, None] - dg[1][d_][None, :]])
+    prec = 1 / cp.maximum(diag, 1e-2)
+    lam, nit = _g._pcg(jop, -.5 * pack(rhs), prec, tol=z_tol,
+                       max_cycle=300, log=log)
+    log.debug('%s Z-vector converged in %d iterations', tag, nit)
+    return zr(spin_blocks(*unpack(lam))), nit
+
+
 def grad_elec_rohf(romp, z_tol=1e-7, verbose=None, with_grad=True):
     """Electronic RMP2 gradient. Returns ([Q_a, Q_b] relaxed difference
     densities in the semicanonical MO bases, the gradient, E2).
@@ -332,72 +424,10 @@ def grad_elec_rohf(romp, z_tol=1e-7, verbose=None, with_grad=True):
         x[:, :no] += 2 * GE[s][:, :no]
         lvo = x[no:, :no] - x[:no, no:].T
         LR.append(U[s][no:, no:] @ lvo @ U[s][:no, :no].T)
-    d_, s_, v_ = _spatial(nd, ns, nmo)
-    nv = nmo - nd - ns
-    rhs = [LR[0][:, :nd] + LR[1][ns:], LR[0][:, nd:], LR[1][:ns]]
-    shapes = [(nv, nd), (nv, ns), (ns, nd)]
-    sizes = [a * b for a, b in shapes]
-
-    def pack(xs):
-        return cp.concatenate([x.ravel() for x in xs])
-
-    def unpack(x):
-        out, i = [], 0
-        for sh, n in zip(shapes, sizes):
-            out.append(x[i:i + n].reshape(sh))
-            i += n
-        return out
-
-    FR = [CR.T @ FA[s] @ CR for s in (0, 1)]
-    # the Lagrangian assumes a stationary ROHF; its residual shows up in
-    # the redundant-rotation asymmetry of X below
-    c_max = max(float(abs(x).max()) if x.size else 0. for x in (
-        FR[0][v_, d_] + FR[1][v_, d_], FR[0][v_, s_], FR[1][s_, d_]))
-    STATS['max |ROHF orbital gradient|'] = c_max
-    if c_max > 1e-5:
-        log.warn('RMP2 gradient: the ROHF is not converged (max |orbital '
-                 'gradient| %.1e); the gradient error is of that order', c_max)
-    CoR = [CR[:, :nocc[s]] for s in (0, 1)]
-    CvR = [CR[:, nocc[s]:] for s in (0, 1)]
-    _, vopR = _g._uhf_response(umf, [CR, CR], CoR, CvR)
-
-    def spin_blocks(xvd, xvs, xsd):
-        return [cp.concatenate([xvd, xvs], axis=1),
-                cp.concatenate([xsd, xvd], axis=0)]
-
-    def zr(xs):
-        out = []
-        for s in (0, 1):
-            no = nocc[s]
-            z = cp.zeros((nmo, nmo))
-            z[no:, :no] = xs[s]
-            z[:no, no:] = xs[s].T
-            out.append(z)
-        return out
-
-    def jop(x):
-        xs = spin_blocks(*unpack(x))
-        gv = vopR(xs)
-        A = 0
-        for s, z in enumerate(zr(xs)):
-            a = FR[s] @ z - z @ FR[s]
-            a[nocc[s]:, :nocc[s]] += gv[s]
-            A = A + a
-        return pack([A[v_, d_], A[v_, s_], A[s_, d_]])
-
-    dg = [cp.diag(f) for f in FR]
-    diag = pack([dg[0][v_][:, None] - dg[0][d_][None, :]
-                 + dg[1][v_][:, None] - dg[1][d_][None, :],
-                 dg[0][v_][:, None] - dg[0][s_][None, :],
-                 dg[1][s_][:, None] - dg[1][d_][None, :]])
-    prec = 1 / cp.maximum(diag, 1e-2)
-    lam, nit = _g._pcg(jop, -.5 * pack(rhs), prec, tol=z_tol,
-                       max_cycle=300, log=log)
-    log.debug('RMP2 Z-vector converged in %d iterations', nit)
+    ZR, nit = _rohf_z(umf, CR, FA, nd, ns, LR, z_tol, log, 'RMP2')
     STATS['z iterations'] = nit
     t0 = _g._stage(log, 'Z-vector', t0)
-
-    ZR = zr(spin_blocks(*unpack(lam)))
+    d_, s_, v_ = _spatial(nd, ns, nmo)
     Q = [QE[s] + U[s].T @ ZR[s] @ U[s] for s in (0, 1)]
     if not with_grad:
         return Q, None, e2

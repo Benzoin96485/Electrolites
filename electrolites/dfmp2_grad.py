@@ -386,9 +386,21 @@ def _amplitude_terms(B, c, eo, ev, cos=1., css=1., low=None):
 
 def _pcg(aop, b, prec, tol=1e-7, max_cycle=60, log=None):
     """Preconditioned conjugate gradients for the symmetric positive definite
-    Z-vector equation, to |r| < tol |b|."""
+    Z-vector equation, to |r| < tol |b|.
+
+    The operator is applied to unit-norm vectors and the result rescaled.
+    An exact-integral (direct SCF) response screens integral-density
+    products against an absolute threshold (GPU4PySCF's direct_scf_tol,
+    1e-13). Fed the shrinking late search directions as they are, it
+    drops a growing fraction of them, and the true residual stalls near
+    1e-9 relative: 300 iterations without reaching 1e-10 on NH2/6-31G
+    exact ROHF, against 11 with unit-norm inputs."""
+    def apply(v):
+        n = float(cp.linalg.norm(v))
+        return n * aop(v / n) if n > 0 else aop(v)
+
     x = b * prec
-    r = b - aop(x)
+    r = b - apply(x)
     z = r * prec
     p = z
     rz = float(cp.vdot(r, z))
@@ -399,7 +411,7 @@ def _pcg(aop, b, prec, tol=1e-7, max_cycle=60, log=None):
             log.debug('Z-vector PCG %d  |r|/|b| = %.3e', it, nr / nb)
         if nr < tol * nb:
             return x, it
-        ap = aop(p)
+        ap = apply(p)
         alpha = rz / float(cp.vdot(p, ap))
         x = x + alpha * p
         r = r - alpha * ap

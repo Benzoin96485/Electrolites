@@ -182,9 +182,15 @@ UHF-like object) with PySCF's host ROHF gradient.
 
 | system | comps | corr | total | ROHF floor | max \|g\| | z iter. | vs PySCF ROHF grad |
 |---|---|---|---|---|---|---|---|
-| NH2, exact ROHF, frozen core | 9 | 3.9e-11 | 7.4e-11 | 5.3e-11 | 0.044 | 60 | 1.8e-13 |
+| NH2, exact ROHF, frozen core | 9 | 3.9e-11 | 7.4e-11 | 5.3e-11 | 0.044 | 60 (13)¹ | 1.8e-13 |
 | CH2 triplet, DF-ROHF, frozen core, SCS | 9 | 4.4e-11 | 5.0e-11 | 4.0e-11 | 0.061 | 14 | 2.3e-12 |
 | [Fe(H2O)₆]³⁺, DF-ROHF, frozen core | 6 | 9.3e-10 | 5.7e-9 | 5.3e-9 | 0.050 | 16 | 1.6e-9 |
+
+¹ Since M2 item 10 the shared PCG applies the response to unit-norm
+vectors ([M2_ROCCSD_GRAD.md](M2_ROCCSD_GRAD.md)). The exact-integral
+response had been losing part of the small late search directions to its
+absolute screening; NH2 now converges in 13 iterations, with the
+correlation gradient 1.4e-11 from finite differences.
 
 The correlation gradient is within 1e-9 of finite differences on all
 three. The Fe(H2O)₆³⁺ totals are bounded by the FD noise of its ROHF.
@@ -246,8 +252,8 @@ basis as item 1's UHF table, so the two can be read side by side.
   open-shell TM ROHFs may need a Newton polish on the GPU (`mf.newton()`),
   and some (FeCl4⁻) only reach max |g| ~ 1e-9 by any solver.
 - With exact SCF integrals, each Z-vector iteration is a direct J/K
-  build (NH2: 60 iterations at z_tol 1e-10, 25 s). Use DF SCF integrals
-  for anything larger.
+  build (NH2: 13 iterations at z_tol 1e-10 since item 10's PCG fix, 60
+  before). DF SCF integrals are much cheaper for anything larger.
 - No solvent models.
 - D01 is now complete. The plan's next correlation items are the meta-GGA
   and range-separated double-hybrid parents (A05).

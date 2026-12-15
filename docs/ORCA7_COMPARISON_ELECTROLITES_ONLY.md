@@ -62,6 +62,7 @@ embedded-cluster model.
 |---|---|---|
 | **Analytic nuclear gradients of DLPNO-CCSD, DLPNO-CCSD(T0) and DLPNO-CCSD with iterative (T)**, closed shell, with LMP2 also available as a gradient level. The dense "oracle" path covers small systems and the local-adjoint path production runs. Selected finite-difference checks reach 120 atoms (`docs/DLPNO_MULTIGPU_VALIDATED.md`) | [E] | The only DLPNO gradient is for RHF DLPNO-MP2; "no gradient is presently implemented for the UHF-DLPNO-MP2 variant" (p. 377). No DLPNO-CCSD or DLPNO-CCSD(T) gradient is documented |
 | **Multi-GPU DLPNO** energies and gradients within one node; checkpoint and restart after the PNO stage and from CC amplitudes | [E] | DLPNO runs on CPU/MPI only |
+| **ROHF-CCSD and ROHF-CCSD(T) analytic nuclear gradients** on semicanonical high-spin ROHF references (f_ov terms kept), density-fitted CC integrals, exact or DF SCF, frozen core; they match finite differences to ≤ 1.0e-9 | [E] (`dfuccsd_grad`, docs/M2_ROCCSD_GRAD.md) | AUTOCI's analytic CC gradients cover RHF and UHF references only; its one ROHF method is a CISD energy (pp. 446–447), and MDCI refuses canonical ROHF-CCSD |
 | **Rank-reduced CC**: RR-CCSD, RR-Λ and RR-EOM-CCSD (the TeraChem scheme), with transition properties, closed-shell singlets | [E] | No rank-reduced or THC coupled cluster |
 | **G0W0** quasiparticle energies (analytic continuation, diagonal Σ), closed shell | [E] | No GW of any kind |
 
