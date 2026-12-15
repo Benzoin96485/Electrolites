@@ -43,7 +43,8 @@ from electrolites.features import attach
 class DLPNO_CCSD_T:
     def __init__(self, mf, pno='normal', triples='t0', auxbasis=None,
                  frozen_core=True, integral_backend='dense', uhf_stability='check',
-                 fragments=None, pair_levels=None, no_triples_fragments=None, led=False, **opts):
+                 fragments=None, pair_levels=None, no_triples_fragments=None, led=False,
+                 led_localizer='boys', **opts):
         if uhf_stability not in ('check', 'follow', None):
             raise ValueError(f"uhf_stability: 'check', 'follow' or None, not {uhf_stability!r}")
         self.uhf_stability = uhf_stability
@@ -64,6 +65,10 @@ class DLPNO_CCSD_T:
             opts.update(fragments=fragments, pair_levels=pair_levels,
                         no_triples_fragments=no_triples_fragments)
         self.opts = opts
+        from electrolites.dlpno.led import _check_localizer
+        self.led_localizer = _check_localizer(led_localizer)
+        if not led and led_localizer != 'boys':
+            raise ValueError('led_localizer requires led=True')
         if led and (fragments is None or len(fragments) < 2):
             raise ValueError('LED needs at least two fragments')
         if led:
@@ -124,7 +129,7 @@ class DLPNO_CCSD_T:
         try:
             s.kernel()
             if self._want_led:
-                self.led = led.decompose(s)
+                self.led = led.decompose(s, led_localizer=self.led_localizer)
         finally:
             if self._want_led:
                 vars(s.fragment_plan).pop('led_integrals', None)

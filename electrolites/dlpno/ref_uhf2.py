@@ -36,6 +36,9 @@ class RefUDLPNO2(RefUDLPNO):
     def _Kx(self, K, L):
         """plain exchange (K C|L D) in pair (k, l)'s dense space."""
         q = self.pl.ij[self.so[K][0], self.so[L][0]]
+        graph = getattr(self, 'pair_domains', None)
+        if graph is not None and not graph.edges[q]:
+            return np.zeros((self.nv(q),)*2)
         d = self.cc[q]
         Bov, pos = d['Bov'], d['pos']
         return Bov[:, pos[K]].T @ Bov[:, pos[L]]
@@ -179,6 +182,4 @@ class RefUDLPNO2(RefUDLPNO):
 
     def _Gkl(self, K, L):
         """<KL||CD> in pair (k, l)'s space."""
-        q = self.pl.ij[self.so[K][0], self.so[L][0]]
-        d = self.cc[q]
-        return self._G(q, K, L, d['Bov'], d['pos'])
+        return self._G_cc((K, L))

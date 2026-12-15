@@ -6,7 +6,7 @@ in the upper triangle. The electron-nucleus and charge-transfer matrices
 are directional.
 """
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from time import perf_counter
 
 import numpy as np
@@ -56,12 +56,17 @@ def _polish(r):
 
 
 def _boys(dipoles, tol=1e-11, max_sweeps=96):
-    """Jacobi maximization of the sum of squared orbital centroids.
+    """Jacobi maximization of the sum of squared orbital centroids."""
+    return _joint_diagonalize(dipoles, tol, max_sweeps, 'Boys')
+
+
+def _joint_diagonalize(operators, tol, max_sweeps, name):
+    """Maximize the sum of squared diagonal elements of real symmetric matrices.
 
     One cyclic sweep visits each unordered pair once. Disjoint rotations
     commute, so a round of up to n/2 rotations is done simultaneously.
     """
-    r = np.array(dipoles, dtype=float, copy=True)
+    r = np.array(operators, dtype=float, copy=True)
     n = r.shape[1]
     u = np.eye(n)
     if n < 2:
@@ -102,7 +107,7 @@ def _boys(dipoles, tol=1e-11, max_sweeps=96):
             v = _polish(r)
             u = u @ v
             r = v.T @ r @ v
-    raise RuntimeError(f'Boys localization failed for {n} orbitals, last gain {gain:.3g}')
+    raise RuntimeError(f'{name} localization failed for {n} orbitals, last gain {gain:.3g}')
 
 
 def _assign(c, overlap, bf_frag, nf):
@@ -234,6 +239,29 @@ def fitted_reference(driver):
 
 
 @dataclass
+class InterfragmentPair:
+    """Excitations of one unordered occupied pair, with fragments A < B.
+
+    The two charge-transfer fields name the *destination* fragment.
+    Other terms contain at least one particle outside A and B.
+    """
+    fragments: tuple
+    local_dipole: float = 0.
+    cross: float = 0.
+    to_a: float = 0.
+    to_b: float = 0.
+    other: float = 0.
+
+    @property
+    def dispersion(self):
+        return self.local_dipole + self.cross
+
+    @property
+    def energy(self):
+        return self.dispersion + self.to_a + self.to_b + self.other
+
+
+@dataclass
 class Excitations:
     """Strong pairs indexed by sorted occupied and sorted particle fragments.
 
@@ -245,9 +273,15 @@ class Excitations:
     singles: np.ndarray
     nspaces: int = 0
     min_population: float = 1.
+    interfragment: dict = field(default_factory=dict)
+    localizer: str = 'boys'
 
-    def add(self, holes, left, right, energies):
+    def add(self, holes, left, right, energies, *, orbitals=None):
         a, b = sorted(holes)
+        pair = None
+        if a != b and orbitals is not None:
+            key = tuple(sorted(orbitals))
+            pair = self.interfragment.setdefault(key, InterfragmentPair((int(a), int(b))))
         # Reduce the two virtual axes separately. Only populated fragments
         # of this pair enter the temporary matrix.
         idx, x = np.unique(left, return_inverse=True)
@@ -256,9 +290,39 @@ class Excitations:
         mat = np.bincount(order.ravel(), weights=energies.ravel(),
                           minlength=len(idx)*len(idy)).reshape(len(idx), len(idy))
         for (i, j), e in np.ndenumerate(mat):
-            c, d = sorted((int(idx[i]), int(idy[j])))
+            targets = int(idx[i]), int(idy[j])
+            c, d = sorted(targets)
             key = (int(a), int(b), c, d)
             self.terms[key] = self.terms.get(key, 0.) + float(e)
+            if pair is not None:
+                # Resolve orientation before sorting the particle labels.
+                if (c, d) == (a, b):
+                    if targets == tuple(holes):
+                        pair.local_dipole += float(e)
+                    else:
+                        pair.cross += float(e)
+                elif c == d == a:
+                    pair.to_a += float(e)
+                elif c == d == b:
+                    pair.to_b += float(e)
+                else:
+                    pair.other += float(e)
+
+    def _pair_matrix(self, term):
+        matrix = np.zeros((len(self.singles),)*2)
+        for pair in self.interfragment.values():
+            matrix[pair.fragments] += getattr(pair, term)
+        return matrix
+
+    @property
+    def local_dipole(self):
+        """Interfragment i(A) -> a(A), j(B) -> b(B), upper triangle."""
+        return self._pair_matrix('local_dipole')
+
+    @property
+    def cross(self):
+        """Interfragment i(A) -> a(B), j(B) -> b(A), upper triangle."""
+        return self._pair_matrix('cross')
 
     @property
     def pairs(self):
@@ -307,34 +371,74 @@ class Excitations:
         return {k: e for k, e in self.terms.items() if len(set(k)) > 2}
 
 
-def _particle_orbitals(c, overlap, bf_frag, nf, dipoles):
-    """Skip rotations if every vector in the space has the same assignment."""
-    if c.shape[1]:
-        # A gross population is a Rayleigh quotient of the symmetrized
-        # fragment projector. Check the least favorable direction against
-        # every other fragment, since signed populations may be negative.
-        sc = overlap @ c
-        labels = np.unique(bf_frag)
-        def projector(f):
-            select = bf_frag == f
-            q = c[select].T @ sc[select]
-            return .5*(q + q.T)
+def _check_localizer(name):
+    if name not in ('boys', 'boys_scdm', 'pipek_mezey'):
+        raise ValueError("led_localizer must be 'boys', 'boys_scdm' or 'pipek_mezey'")
+    return name
 
-        f = labels[np.argmax([np.sum(c[bf_frag == a]*sc[bf_frag == a]) for a in labels])]
-        q = projector(f)
-        if all(np.linalg.eigvalsh(q-projector(a))[0] > 1e-10 for a in labels if a != f):
-            return np.eye(c.shape[1]), *_assign(c, overlap, bf_frag, nf)
-    u = _boys(c.T @ dipoles @ c)
+
+def _particle_orbitals(c, overlap, bf_frag, nf, dipoles, *, localizer='boys',
+                       bf_atom=None, sqrt_s=None):
+    """Skip rotations if every vector in the space has the same assignment."""
+    if not c.shape[1]:
+        return np.eye(0), *_assign(c, overlap, bf_frag, nf)
+    # A gross population is a Rayleigh quotient of the symmetrized
+    # fragment projector. Check the least favorable direction against
+    # every other fragment, since signed populations may be negative.
+    sc = overlap @ c
+    labels = np.unique(bf_frag)
+
+    def projector(f):
+        select = bf_frag == f
+        q = c[select].T @ sc[select]
+        return .5*(q + q.T)
+
+    f = labels[np.argmax([np.sum(c[bf_frag == a]*sc[bf_frag == a]) for a in labels])]
+    q = projector(f)
+    if all(np.linalg.eigvalsh(q-projector(a))[0] > 1e-10 for a in labels if a != f):
+        return np.eye(c.shape[1]), *_assign(c, overlap, bf_frag, nf)
+    if localizer == 'pipek_mezey':
+        # A sum over atomic Mulliken projectors. Fragment populations are
+        # used only for the final assignment, never as localization centers.
+        projectors = []
+        for atom in np.unique(bf_atom):
+            mask = bf_atom == atom
+            q = c[mask].T @ sc[mask]
+            if np.any(q):
+                projectors.append(.5*(q+q.T))
+        matrices = np.asarray(projectors)
+        u = _joint_diagonalize(matrices, 1e-13, 240, 'Pipek-Mezey')
+        if c.shape[1] > 2:
+            # The Jacobi sweep order can select a different local maximum.
+            # Try both directions and compare the actual atomic populations.
+            v = _joint_diagonalize(matrices[:, ::-1, ::-1], 1e-13, 240, 'Pipek-Mezey')[::-1]
+
+            def objective(rotation):
+                diagonal = np.einsum('ai,kai->ki', rotation, matrices @ rotation)
+                return np.sum(diagonal**2)
+
+            if objective(v) > objective(u) + 1e-12:
+                u = v
+    elif localizer == 'boys_scdm':
+        from scipy.linalg import qr
+        # QR with column pivoting in a symmetric orthogonal AO basis.
+        # Select localized columns without forming the full pair projector.
+        q, _, _ = qr((sqrt_s @ c).T, mode='economic', pivoting=True)
+        v = c @ q
+        u = q @ _boys(v.T @ dipoles @ v)
+    else:
+        u = _boys(c.T @ dipoles @ c)
     return u, *_assign(c @ u, overlap, bf_frag, nf)
 
 
-def _virtual(s, p, dipoles, out):
+def _virtual(s, p, dipoles, out, sqrt_s=None):
     """One spatial localization per unordered pair, preserving SOMO identity."""
     plan, orb = s.fragment_plan, s.orb
     pao = orb.C_pao[:, s.pao[p]]
     spin = hasattr(s, 'Xpno')
     c = pao @ (s.Xpno if spin else s.X)[p]
-    u, f, pop = _particle_orbitals(c, orb.S, plan.atom_fragment[s.bf_atom], plan.nfrag, dipoles)
+    u, f, pop = _particle_orbitals(c, orb.S, plan.atom_fragment[s.bf_atom], plan.nfrag, dipoles,
+                                   localizer=out.localizer, bf_atom=s.bf_atom, sqrt_s=sqrt_s)
     v = c @ u
     out.nspaces += 1
     if len(f):
@@ -350,10 +454,14 @@ def _virtual(s, p, dipoles, out):
     return [(a, f), (b, np.r_[f, plan.lmo_fragments[s.nda:]])]
 
 
-def _strong(s, dipoles):
+def _strong(s, dipoles, *, led_localizer='boys'):
     plan, pl = s.fragment_plan, s.pl
     frag = plan.lmo_fragments
-    out = Excitations({}, np.zeros(plan.nfrag))
+    out = Excitations({}, np.zeros(plan.nfrag), localizer=_check_localizer(led_localizer))
+    sqrt_s = None
+    if led_localizer == 'boys_scdm':
+        e, u = np.linalg.eigh(s.orb.S)
+        sqrt_s = (u*np.sqrt(np.maximum(e, 0.))) @ u.T
     spin = hasattr(s, 'Xpno')
     if spin:
         for si, (i, _) in enumerate(s.so):
@@ -362,7 +470,7 @@ def _strong(s, dipoles):
     for p, (i, j) in enumerate(pl.pairs):
         if i > j or not s.strong[p] or (hasattr(s, 'doubles_mask') and not s.doubles_mask[p]):
             continue
-        space = _virtual(s, p, dipoles, out)
+        space = _virtual(s, p, dipoles, out, sqrt_s)
         for q in ((p,) if i == j else (p, pl.ji[p])):
             x, y = pl.pairs[q]
             ix, iy = pl.ij[x, x], pl.ij[y, y]
@@ -371,7 +479,7 @@ def _strong(s, dipoles):
                 ti, tj = s.S(q, ix) @ s.T1[x], s.S(q, iy) @ s.T1[y]
                 tau = s.T[q] + np.outer(ti, tj)
                 values = (u.T @ s.L_iajb[q] @ u)*(u.T @ tau @ u)
-                out.add((frag[x], frag[y]), f, f, values)
+                out.add((frag[x], frag[y]), f, f, values, orbitals=(x, y))
                 continue
             for si, sj in s.sop_of.get(q, ()):
                 if si >= sj:
@@ -388,9 +496,16 @@ def _strong(s, dipoles):
                 if hasattr(plan, 'led_integrals'):
                     integral = plan.led_integrals[si, sj]
                 else:
-                    integral = s._G_cc((si, sj))[sa, sb]
+                    block = s.cc[q]
+                    b_ov, pos = block['Bov'], block['pos']
+                    integral = b_ov[:, pos[si], sa].T @ b_ov[:, pos[sj], sb]
+                # The same-spin amplitude is already antisymmetric. Using
+                # half the antisymmetrized integral here would split its
+                # energy equally across local and crossed excitations.
                 values = (u.T @ integral @ v)*(u.T @ tau @ v)
-                out.add((frag[x], frag[y]), f, g, (.5 if a == b else 1.)*values)
+                out.add((frag[x], frag[y]), f, g, values, orbitals=(x, y))
+    _check(out.local_dipole + out.cross, out.dispersion, 'dispersion mechanisms', 1e-10)
+    _check(out._pair_matrix('energy'), np.triu(out.pairs, 1), 'interfragment pairs', 1e-10)
     _check(out.pairs, plan.pair_terms['lccsd'], 'strong pairs', 1e-9)
     partition = (out.intra.sum() + out.dispersion.sum() + out.charge_transfer.sum()
                  + sum(out.multicenter.values()) + out.singles.sum())
@@ -429,7 +544,7 @@ def _weak(plan):
     return sum(plan.pair_terms[k] for k in ('weak', 'sc_lmp2', 'dipole', 'pno_trunc'))
 
 
-def decompose(solver):
+def decompose(solver, *, led_localizer='boys'):
     """Analyze a completed fragment CC calculation, checking each energy sum."""
     start = perf_counter()
     s, plan = solver, solver.fragment_plan
@@ -439,7 +554,7 @@ def decompose(solver):
         dipoles = s.mol.intor_symmetric('int1e_r', comp=3)
     ref = _reference(s, dipoles)
     t1 = perf_counter()
-    strong = _strong(s, dipoles)
+    strong = _strong(s, dipoles, led_localizer=led_localizer)
     weak = _weak(plan)
     triples = {}
     for terms in plan.triple_terms.values():

@@ -5,7 +5,10 @@ This is the noncovalent part of F04 and J04 in the
 RHF, high-spin ROHF and a quasi-restricted determinant derived from UHF
 (QRO). The CC driver runs on the GPU. Fragment J/K, orbital rotations,
 the contraction into excitation classes and pairwise preparation run
-on the host. The analysis is opt-in.
+on the host. The analysis is opt-in. The [M3 update](M3_HFLD_LED.md)
+adds pair-resolved local and crossed excitations, a selected-column
+Boys start, Pipek–Mezey particle localization and seven additional
+ORCA controls for ordinary DLPNO-CCSD.
 
 ## Water dimer
 
@@ -120,15 +123,15 @@ basis, screening and CC equations.
    reference sum using the solver's J/K model. For QRO the energy target
    is the determinant used by CC, which can differ from the UHF minimum.
 3. **Strong pairs.** Localize the common spatial PNOs of each unordered
-   pair by maximizing squared centroids. Simultaneous Jacobi rotations
+   pair by maximizing squared centroids by default. Simultaneous Jacobi rotations
    alternate with preconditioned L-BFGS steps on an orthogonal Cayley
    transform. Convergence uses the actual Jacobi gain. A rotation can
    be skipped when the smallest eigenvalues of all fragment population
    differences prove that every linear combination has the same label.
    Rotate both the integral and amplitude tensors before multiplying
    elementwise. RHF contracts both pair orders of `2K − Kᵀ` against
-   `T₂ + t₁t₁`. Open shells use canonical spin pairs, antisymmetrized
-   same-spin products with factor one half and full opposite-spin products.
+   `T₂ + t₁t₁`. Open shells use canonical spin pairs, ordered Coulomb
+   integrals and amplitudes antisymmetrized in same-spin blocks.
    The beta virtuals also include the localized SOMOs. The occupied–virtual
    Fock term stays on its hole fragment. Only the required strong spin
    integrals are copied back for LED and released after the calculation.
@@ -140,6 +143,9 @@ basis, screening and CC equations.
    two labels remain in `multicenter`. The separate `transfers` view
    cancels spectator labels to report net charge changes. The entire
    strong contribution is checked against the CC pair matrix.
+   `r.strong.interfragment` retains the occupied orbital indices.
+   The matrices `r.strong.local_dipole` and `r.strong.cross` add up to
+   the strong dispersion.
 5. **Weak and triples terms.** The weak channel includes weak-pair
    energies, crude-screen and distant dipole terms, and the solver's
    PNO truncation correction. Its off-diagonal part counts as dispersion.
@@ -265,7 +271,10 @@ There are three separate comparisons.
   criterion. With very small cutoffs, the He₂ and (H₂)₂ CCSD energies
   and strong dispersion agree with ORCA within 3e-9 Eh. In the water
   dimer the residual differences are 7.85e-8 Eh for CCSD and 3.47e-8 Eh
-  for dispersion. Full numerical ORCA equivalence remains open.
+  for dispersion with the default start. The [fixed-amplitude
+  comparison](M3_HFLD_LED.md#ordinary-dlpno-ccsd-with-very-small-cutoffs)
+  brings the latter to 3.45e-9 Eh and isolates the PNO-rank effect
+  on the former. Full numerical ORCA equivalence remains open.
 
 For the two water contacts, independent ORCA runs on the donor water,
 acceptor water and OH give a direct check of monomer subtraction.

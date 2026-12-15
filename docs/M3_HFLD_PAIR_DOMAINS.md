@@ -1,5 +1,11 @@
 # HFLD strong pairs on closed-shell references
 
+This page records the baseline merged in [PR #20](https://github.com/Benzoin96485/Electrolites/pull/20).
+For the current equations, open-shell extension, updated results and
+reproduction commands see [HFLD and LED controls](M3_HFLD_LED.md).
+The numerical comparisons below refer to the baseline implementation
+at commit `a087abf`.
+
 The [projected HFLD solver](M3_HFLD.md) agrees with an independent
 occupied-space projection of canonical DF-CCSD. It gives substantially
 more negative dispersion than ORCA 7 on the original small dimers.
@@ -35,14 +41,14 @@ if graph is not None:
 print(d.e['strong'], d.e['weak'], d.e_corr, d.e_tot)
 ```
 
-The original `strong_model='projected'` remains the default. The new
-model requires RHF and uses `ORCA_COMPAT=True` and `MIN_PNOS=1` unless
+The original `strong_model='projected'` remains the default. The
+RHF pair-domain model uses `ORCA_COMPAT=True` and `MIN_PNOS=1` unless
 overridden. This selects semicanonical PNOs with occupation-based cuts
 on a uniform calculation. Specify `LMP2_MODE='iterative'` for the full
 LMP2 guess, including couplings to intra-subsystem pairs before the CC
 step. As with the other uniform semicanonical runs, use iterative LMP2
 for mixed PNO levels. The all-weak case returns before building the CC
-graph. Open-shell HFLD continues to use the projected equations.
+graph. The subsequent open-shell implementation uses iterative LMP2.
 
 ## Where the two calculations separate
 
@@ -86,9 +92,9 @@ ladder everywhere fails on trimers.
    In the He₂ and (H₂)₂ semicanonical controls the printed non-diagonal
    PNO occupations are twice the eigenvalues of the ordered density
    used here. For example the leading He₂ values are 0.000013509 and
-   0.0000067545. Apply this normalization to non-diagonal CC PNOs.
-   The diagonal singles space and preliminary MP2 cuts keep their own
-   conventions.
+   0.0000067545. PR #20 applied this normalization to non-diagonal
+   CC PNOs. The updated model also applies it to diagonal singles
+   spaces. Preliminary MP2 cuts keep their own conventions.
 2. Retain a graph edge for each strong inter-subsystem pair. Save
    weak MP2 energies including their PNO losses once and clear weak
    and excluded doubles and their corresponding exchange matrices.

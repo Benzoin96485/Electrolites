@@ -45,17 +45,17 @@ class HFLD:
     determinant too. With UHF, dispersion always uses the QRO determinant.
     The additive energy uses UHF unless ``reference='qro'`` is requested.
     The default ``strong_model='projected'`` retains the ordinary integrals.
-    Experimental RHF ``'pair_domain'`` screens CC couplings by the graph of
-    strong inter-subsystem pairs. See docs/M3_HFLD.md for the comparisons.
+    Experimental ``'pair_domain'`` screens CC couplings by the graph of
+    strong inter-subsystem pairs. The led_localizer argument selects particle
+    localization independently of the occupied orbitals. See docs/M3_HFLD.md.
     """
 
     def __init__(self, mf, fragments='auto', *, subsystems=None, reference='scf',
-                 led=False, pno=None, strong_model='projected', **opts):
+                 led=False, pno=None, strong_model='projected', led_localizer='boys', **opts):
         if strong_model not in ('projected', 'pair_domain'):
             raise ValueError("strong_model must be 'projected' or 'pair_domain'")
-        if strong_model == 'pair_domain' and (mf.mol.spin or getattr(mf.mo_occ, 'ndim', 1) != 1):
-            raise NotImplementedError("strong_model='pair_domain' requires RHF")
         self.strong_model = strong_model
+        self.led_localizer = analysis._check_localizer(led_localizer)
         if reference not in ('scf', 'qro'):
             raise ValueError("reference must be 'scf' or 'qro'")
         if 'triples' in opts or 'no_triples_fragments' in opts:
@@ -66,6 +66,8 @@ class HFLD:
         if strong_model == 'pair_domain':
             opts.setdefault('ORCA_COMPAT', True)
             opts.setdefault('MIN_PNOS', 1)
+            if mf.mol.spin or getattr(mf.mo_occ, 'ndim', 1) == 2:
+                opts.setdefault('LMP2_MODE', 'iterative')
         opts.setdefault('localizer', 'boys_checked')
         self._cc = DLPNO_CCSD_T(mf, fragments=fragments, pno=pno, triples=None, **opts)
         self.fragments = self._cc.opts.get('fragments')
@@ -101,10 +103,10 @@ class HFLD:
                 dipoles = s.mol.intor_symmetric('int1e_r', comp=3)
             weak = plan.weak_dispersion
             if plan.weak_only:
-                excitation = analysis.Excitations({}, np.zeros(plan.nfrag))
+                excitation = analysis.Excitations({}, np.zeros(plan.nfrag), localizer=self.led_localizer)
                 analysis._check(weak.sum(), s.e['lmp2'], 'weak dispersion', 1e-10)
             else:
-                excitation = analysis._strong(s, dipoles)
+                excitation = analysis._strong(s, dipoles, led_localizer=self.led_localizer)
                 analysis._check(excitation.pairs.sum()+analysis._weak(plan).sum(),
                                 s.e['ccsd'], 'projected CCSD')
             if self._want_led:

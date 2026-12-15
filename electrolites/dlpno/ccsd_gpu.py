@@ -745,6 +745,12 @@ class CCSDGPU:
         self.p_e1 = P(L11, allp, [op(LV, allp, True), op(LP, allp), op(LV, allp)])
         self.p_fkc = P(LV, fkc['p'], [op(LS, fkc['s1']), op(LP, fkc['ik']),
                                       op(LS, fkc['s2']), op(LT1, fkc['k'])])
+        if self.pair_domains is not None:
+            # Same overlaps as Fkc, restricted to ii <- ik <- kk.
+            keep = (Il == Jl) & self.pair_domains.edges[ik_]
+            self.p_direct = P(LT1, Il[keep], [
+                op(LS, fkc['s1'][keep]), op(LP, ik_[keep]),
+                op(LS, fkc['s2'][keep]), op(LT1, Ll[keep])])
         jj = dii[pj]
         rowj = np.array([pos[jj[p]][pi[p]] for p in range(npair)], dtype=np.int64)
         self.p_fkj = P(L11, allp, [op(LN, jj, row=rowj), op(LT1, pj)])
@@ -998,10 +1004,6 @@ class CCSDGPU:
             ev[s, :self.nv[p]] = ref.e_pno[p]
             lm_idx[s, :self.nl[p]] = ref.lmos[p]
             lm_msk[s, :self.nl[p]] = 1.
-        direct = None
-        if self.pair_domains is not None and dmask.any():
-            idx = self.ij[self.pi[mem][dmask, None], lm_idx[dmask]]
-            direct = cp.asarray(self.pair_domains.edges[idx] & (lm_msk[dmask] != 0))
         it = self._items
         self.df.append(dict(
             p=mem, q=q, A=A, Lb=Lp, Vb=Vp,
@@ -1009,7 +1011,7 @@ class CCSDGPU:
             L=it(self.LL, mem), Lq=it(self.LL, q),
             ri=cp.asarray([pos[p][self.pi[p]] for p in mem]),
             rj=cp.asarray([pos[p][self.pj[p]] for p in mem]),
-            dsel=cp.asarray(np.where(dmask)[0]), di=self.pi[mem][dmask], direct=direct,
+            dsel=cp.asarray(np.where(dmask)[0]), di=self.pi[mem][dmask],
             ev=cp.asarray(ev), lm_idx=cp.asarray(lm_idx), lm_msk=cp.asarray(lm_msk),
             Qma=Qma, Qab=Qab, Qk=Qk, Qa=Qa, dev=cp.cuda.Device().id))
 
@@ -1153,6 +1155,8 @@ class CCSDGPU:
                    - cp.einsum('gka,gk->ga', Tnd, col))
             for k, (g, s) in enumerate(zip(g1, sl1)):
                 Fai.data[g][s, :, 0] = fai[k, :LT1.shapes[g][0]]
+        if self.pair_domains is not None:
+            self.p_direct.run(Fai, [S, self.K, S, T1], alpha=2.)
         # ---- gamma, delta, F'' ------------------------------------------------
         prof('gamma_delta')
         K3 = self.K3
@@ -1259,11 +1263,12 @@ class CCSDGPU:
             put(Rsym, d['P'], Kij + A, add=True)
             if len(d['di']):
                 ds = d['dsel']
-                direct = gam[ds]
-                if d['direct'] is not None:
-                    direct = _dot2(Qma[ds], Tnp[ds] * d['direct'][:, :, None])
-                fai = 2 * cp.einsum('gA,gAa->ga', direct, Qa[ds, 0])
-                fai -= cp.einsum('gAam,gAm->ga', Y[ds], Qk[ds, 0])
+                if self.pair_domains is None:
+                    fai = 2 * cp.einsum('gA,gAa->ga', gam[ds], Qa[ds, 0])
+                    fai -= cp.einsum('gAam,gAm->ga', Y[ds], Qk[ds, 0])
+                else:
+                    # No diagonal vv block. Add the direct term via p_direct.
+                    fai = cp.zeros_like(Tnp[ds, 0])
                 diag_items.append((d, ds, fai, fab[ds], fkc[ds], Tnp[ds]))
         return diag_items
 

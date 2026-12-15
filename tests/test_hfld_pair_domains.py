@@ -61,12 +61,12 @@ def test_unordered_cutoffs_are_scoped_to_pair_domain_cc():
     p.classify(s, pair)
     assert s.strong.all()
     assert p.pno_cuts(1, False)[0] == opt['T_CUT_PNO']/2
-    assert p.pno_cuts(0, False)[0] == opt['T_CUT_PNO']
+    assert p.pno_cuts(0, False)[0] == opt['T_CUT_PNO']/2
     assert p.pno_cuts(1, True)[0] == opt['T_CUT_PNO_MP2']
     with pytest.raises(ValueError, match='strong_model'):
         p.restrict_doubles(strong_model='unknown')
-    with pytest.raises(NotImplementedError, match='RHF'):
-        p.check_method(None, open_shell=True)
+    with pytest.raises(NotImplementedError, match='iterative LMP2'):
+        p.check_method(SimpleNamespace(opt={'LMP2_MODE': 'semicanonical'}), open_shell=True)
 
 
 @pytest.mark.parametrize('name', ['he2', 'hydrogen', 'water'])

@@ -3,10 +3,12 @@
 The default `strong_model='projected'` implements an inter-subsystem
 doubles projection for [A10 and J04](Electrolites_Next_Development_Plan.md).
 The independent full-space checks below validate these equations.
-An opt-in [RHF pair-domain model](M3_HFLD_PAIR_DOMAINS.md) screens the
-CC contractions as well. It reproduces the ORCA 7 strong correlation
-energy to 1e-8 Eh in 18 of 20 closed-shell comparisons. The final
-dispersion passes in 14. Both models have outstanding differences.
+The opt-in [pair-domain model](M3_HFLD_PAIR_DOMAINS.md) also screens
+CC contractions. The [updated model and component tests](M3_HFLD_LED.md)
+cover RHF, high-spin ROHF and QRO. Of the original 20 RHF cases,
+19 match ORCA 7 strong correlation energy to 1e-8 Eh. Pair counts and
+dispersion also match in 15 with default Boys and 16 with an SCDM start.
+Both models have outstanding differences.
 
 ## A water dimer
 
@@ -40,6 +42,9 @@ This selects semicanonical PNOs by default. See the [pair-domain
 equations and controls](M3_HFLD_PAIR_DOMAINS.md) for the unordered pair
 thresholds and the full iterative guess. The projection and its defaults
 below still apply when `strong_model` is omitted.
+The open-shell pair-domain option uses iterative LMP2. In either model,
+`led_localizer` selects `'boys'`, `'boys_scdm'` or `'pipek_mezey'`.
+Use `d.excitations.interfragment` for occupied-pair mechanisms.
 
 ## Fragments and subsystems
 

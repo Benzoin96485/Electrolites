@@ -123,7 +123,7 @@ class FragmentEnergies:
 
 @dataclass
 class PairDomains:
-    """Experimental RHF HFLD graph, indexed by ordered occupied pairs.
+    """Experimental HFLD graph, indexed by ordered spatial occupied pairs.
 
     Diagonal PNO spaces still carry singles. Only strong inter-subsystem
     doubles are edges. A pair has an external domain if both ends share
@@ -230,6 +230,12 @@ class FragmentPlan:
             # Only the retained strong pairs participate in the CC residual.
             solver.de_pno[~strong] = 0.
             solver.de_pno_total = solver.de_pno.sum()
+            if hasattr(solver, 'sop'):
+                blocks = solver.T2b if hasattr(solver, 'T2b') else solver.T2
+                for k, t in blocks.items():
+                    if not strong[solver._sp(k)]:
+                        t.fill(0.)
+                return
             for p in np.flatnonzero(~strong):
                 solver.K[p].fill(0.)
                 solver.T[p].fill(0.)
@@ -273,8 +279,6 @@ class FragmentPlan:
             self.record_mp2(solver, energies)
 
     def check_method(self, solver, *, open_shell):
-        if open_shell and self.strong_model == 'pair_domain':
-            raise NotImplementedError("strong_model='pair_domain' requires RHF")
         mp2 = getattr(solver, 'stop_after', None) == 'mp2'
         if self.no_triples and (mp2 or not solver.triples):
             raise ValueError('no_triples_fragments requires a triples calculation')
@@ -288,11 +292,15 @@ class FragmentPlan:
                 raise NotImplementedError('fragment rules require iterative LMP2 except for uniform RHF CC')
 
     def bind(self, solver):
-        # Signed gross Mulliken populations, distinct from the absolute
-        # population measure used for building the RI fitting domains.
+        # Assign each LMO by its signed gross population. The pair-domain
+        # model also uses these atomic populations for the RI screening.
         c = solver.orb.C_lmo
         self.populations = pop = np.zeros((self.nfrag, solver.n))
-        np.add.at(pop, self.atom_fragment[solver.bf_atom], c * (solver.orb.S @ c))
+        gross = c * (solver.orb.S @ c)
+        np.add.at(pop, self.atom_fragment[solver.bf_atom], gross)
+        if self.strong_model == 'pair_domain':
+            solver.mkn = np.zeros((len(self.atom_fragment), solver.n))
+            np.add.at(solver.mkn, solver.bf_atom, gross)
         self.lmo_fragments = f = pop.argmax(axis=0)
         self.exclude_triples = np.isin(f, list(self.no_triples))
         self.pair_terms, self.triple_terms = {}, {}
@@ -358,9 +366,10 @@ class FragmentPlan:
         if mp2:
             return c['T_CUT_PNO_MP2'], c['T_CUT_TRACE_MP2'], c['T_CUT_ENERGY_MP2']
         cut = c['T_CUT_PNO']
-        if self.strong_model == 'pair_domain' and self.i[p] != self.j[p]:
-            # Non-diagonal RHF occupations of the unordered pair are twice
-            # the eigenvalues of the ordered density used by both solvers.
+        if self.strong_model == 'pair_domain':
+            # Both the diagonal singles space and the unordered doubles
+            # space use twice the eigenvalues of our ordered RHF density.
+            # The separate diagonal scale still applies in the PNO builder.
             cut *= .5
         return cut, c['T_CUT_TRACE'], c['T_CUT_ENERGY']
 

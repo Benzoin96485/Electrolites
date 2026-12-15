@@ -146,7 +146,8 @@ def test_small_cutoffs_against_canonical_ccsd(name):
     from pyscf import cc
 
     mf, groups = make_case(name)
-    case = json.loads(DATA.read_text())['small_cutoffs'][name]
+    data = json.loads(DATA.read_text())
+    case = data['small_cutoffs'][name]
     cuts = dict(T_CUT_PNO=1e-14, T_CUT_PNO_MP2=1e-15, T_CUT_PAIRS=0., T_CUT_PAIRS_MP2=0.,
                 T_CUT_DO=0., T_CUT_DO_IJ=0., T_CUT_PRE=0., T_CUT_MKN=0., T_CUT_MKN_PRE=0.,
                 F_CUT=1e-12, T_CUT_DO_UV=0., T_CUT_CLMO=0., T_CUT_CPAO=0., T_CUT_DO_PRE=0.)
@@ -163,6 +164,25 @@ def test_small_cutoffs_against_canonical_ccsd(name):
     if name != 'water':
         close(d.e_corr, case['ccsd'])
         close(d.led.strong.dispersion[0, 1], case['strong_disp'])
+
+    # Reuse exactly the same amplitudes. Compare against the original
+    # dispersion and independently against a tighter ORCA localization.
+    with mf.mol.with_common_orig(mf.mol.atom_coords().mean(axis=0)):
+        dipoles = mf.mol.intor_symmetric('int1e_r', comp=3)
+    x = led._strong(d.solver, dipoles, led_localizer='boys_scdm')
+    close(x.pairs, d.led.strong.pairs, 1e-10)
+    close(x.dispersion[0, 1], case['strong_disp'])
+    tight = data['localization_controls'][name+'_tight_led']
+    close(x.dispersion[0, 1], tight['strong_disp'])
+    if name == 'water':
+        # ORCA drops a PNO in some pairs at 1e-14. The independent
+        # zero-cutoff control has the same virtual ranks as this run.
+        full = data['localization_controls']['water_nopno_tight_led']
+        assert all(a.shape[1] == full['mean_pnos'] for a in d.solver.X)
+        close(d.e_corr, full['ccsd'])
+    else:
+        close(x.intra, tight['strong_intra'])
+        close(x.charge_transfer[[0, 1], [1, 0]], tight['ct'])
 
     # Independent full-space contraction in one common virtual basis,
     # without pair transformations, pair screens or the LED class reducer.
@@ -201,3 +221,16 @@ def test_public_gpu4pyscf_entry_point():
     result = led.interaction(d, charges=[0, 0])
     close(d.led.e_tot, d.e_tot)
     close(result.fp_led().total.sum(), result.e_int, 1e-10)
+
+
+@pytest.mark.parametrize('name, localizer', [('he2', 'pipek_mezey'), ('oh', 'boys_scdm')])
+def test_localizer_preserves_interfragment_ledger(name, localizer):
+    mf, groups = make_case(name)
+    d = DLPNO_CCSD_T(mf, fragments=groups, led=True, triples=None,
+                     led_localizer=localizer, **KW)
+    d.kernel()
+    x = d.led.strong
+    assert x.localizer == localizer and x.interfragment
+    close(x.local_dipole + x.cross, x.dispersion, 1e-11)
+    close(sum(pair.energy for pair in x.interfragment.values()), x.pairs[0, 1], 1e-11)
+    close(d.led.e_tot, d.e_tot)
