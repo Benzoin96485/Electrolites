@@ -298,6 +298,33 @@ class CPUUDLPNO(RefUDLPNO2):
         self.screen_storage = 'sparse' if dipole_tail_options is not None else 'dense'
         self.pao_screen = 'component'
 
+    def lccsd_t_iterations(self):
+        """Reuse the fixed occupied links only within this numerical (T) solve."""
+        if not self.sparse_pairs or os.environ.get('DLPNO_OPEN_PARENT_T_LINKS', '1') != '1':
+            return super().lccsd_t_iterations()
+        self._parent_t_links = {}
+        try:
+            return super().lccsd_t_iterations()
+        finally:
+            del self._parent_t_links
+
+    def _triples_residual(self, key, keyset):
+        links = getattr(self, '_parent_t_links', None)
+        if links is None:
+            return super()._triples_residual(key, keyset)
+        if key not in links:
+            q = self.tp[self._sot_trip[key]]
+            links[key] = [(other, f, self.S(q, self.tp[self._sot_trip[other]]))
+                          for other, f in self._triples_links(key, keyset)]
+        residual = self.W3[key] - self.D3[key] * self.T3[key]
+        for other, f, s in links[key]:
+            # Fetch the current amplitude in the original Gauss-Seidel order.
+            # Transform the A index, then B and C by two batched products.
+            m, n = s.shape
+            u = (s @ self.T3[other].reshape(n, n*n)).reshape(m, n, n)
+            residual -= f * ((s @ u) @ s.T)
+        return residual
+
     def _minimum_boys(self, coefficients, block):
         if self.localizer.lower() not in ('boys', 'fb'):
             raise NotImplementedError('The open-shell CPU reference supports Boys localization')

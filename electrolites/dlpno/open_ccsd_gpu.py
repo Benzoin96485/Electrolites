@@ -137,13 +137,13 @@ class _CCSDAction:
 
 
 _SCATTER = cp.RawKernel(r"""
-extern "C" __global__ void weighted_scatter(double *work, const unsigned int *src,
+extern "C" __global__ void weighted_scatter(const double *input, double *output, const unsigned int *src,
         const unsigned int *dst, const double *weights, const long long size,
         const long long positive, const long long units) {
     long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x;
     if (i < size) {
         const double w = i < positive ? 1. : (i < units ? -1. : weights[i-units]);
-        atomicAdd(work + dst[i], w * work[src[i]]);
+        atomicAdd(output + dst[i], w * input[src[i]]);
     }
 }
 """, 'weighted_scatter')
@@ -173,10 +173,8 @@ class BatchedTranspose:
             self.result = self.work[int(plan.result[0]):int(plan.result[-1])+1]
             gemm = vbatch._kern('vgemm')
             for level in range(plan.depth):
-                if level in plan.scatters:
-                    src, dst, w = plan.scatters[level]
-                    pos, neg = plan.unit_counts[level]
-                    args = (self.work, cp.asarray(src), cp.asarray(dst), cp.asarray(w),
+                for s, d, src, dst, w, pos, neg in plan.scatter_groups(level):
+                    args = (self.work[s:], self.work[d:], cp.asarray(src), cp.asarray(dst), cp.asarray(w),
                             np.int64(src.size), np.int64(pos), np.int64(pos+neg))
                     self.steps.append((_SCATTER, ((src.size+255)//256,), (256,), args))
                 # Group by tile count to keep wide DF blocks separate

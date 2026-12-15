@@ -419,6 +419,40 @@ def test_ao_product_screen_matches_explicit_mask():
         np.testing.assert_allclose(actual, expected, rtol=0., atol=2e-12)
 
 
+def test_parent_triples_reuses_links_only_during_solve(monkeypatch):
+    d = driver()
+    monkeypatch.setenv('DLPNO_OPEN_PARENT_T_LINKS', '0')
+    d.kernel()
+    reference = d.T3.copy()
+    energy = d.e_ijk.copy()
+    start = {k: d.W3[k]/d.D3[k] for k in reference}
+    assert any(np.max(abs(start[k]-v)) > 1e-10 for k, v in reference.items())
+    original = d._triples_links
+    visits = []
+
+    def observed(key, keyset):
+        visits.append(key)
+        return original(key, keyset)
+
+    monkeypatch.setattr(d, '_triples_links', observed)
+    monkeypatch.setenv('DLPNO_OPEN_PARENT_T_LINKS', '1')
+    d.T3 = start.copy()
+    with monkeypatch.context() as m:
+        m.setitem(d.opt, 'MAXITER', 1)
+        with pytest.raises(RuntimeError, match='did not converge'):
+            d.lccsd_t_iterations()
+    assert not hasattr(d, '_parent_t_links')
+    visits.clear()
+    d.T3 = start.copy()
+    e = d.lccsd_t_iterations()
+    assert not hasattr(d, '_parent_t_links')
+    assert len(visits) == len(reference) == len(set(visits))
+    assert abs(e-d.e['t_iter']) < 1e-13
+    np.testing.assert_allclose(d.e_ijk, energy, atol=1e-13, rtol=0.)
+    for key, value in reference.items():
+        np.testing.assert_allclose(d.T3[key], value, atol=1e-12, rtol=0.)
+
+
 def _spin_linearization():
     """Exercise a projected pair, DF ladder, repeated gathers and scalar weights."""
     rng = np.random.default_rng(335)
@@ -436,9 +470,14 @@ def _spin_linearization():
     return ad.Linearization([ad.concatenate([r.ravel(), v])], [x])
 
 
-def test_batched_pullback_matches_host_with_independent_seeds():
+@pytest.mark.parametrize('window', [2**32, 37])
+def test_batched_pullback_matches_host_with_independent_seeds(monkeypatch, window):
+    monkeypatch.setattr(BatchPlan, 'WINDOW', window)
     linear = _spin_linearization()
     plan = BatchPlan(linear)
+    assert (plan.statistics['workspace_windows'] > 1) == (window == 37)
+    assert all(src.max() < window and dst.max() < window
+               for src, dst, _ in plan.scatters.values())
     estimate = BatchPlan(linear, estimate=True)
     assert estimate.statistics == plan.statistics
     assert not estimate.products and not estimate.scatters and not estimate.constants
@@ -466,8 +505,8 @@ def test_batch_implicit_unit_weights(monkeypatch):
     count = compact.statistics['unit_scatter_elements']
     assert 0 < count < compact.statistics['scatter_elements']
     assert plain.statistics['device_bytes'] - compact.statistics['device_bytes'] == 8*count
-    for level, (src, dst, weights) in compact.scatters.items():
-        assert src.size == dst.size == sum(compact.unit_counts[level])+weights.size
+    for key, (src, dst, weights) in compact.scatters.items():
+        assert src.size == dst.size == sum(compact.unit_counts[key])+weights.size
     seed = np.random.default_rng(941).normal(size=22)
     np.testing.assert_allclose(compact.apply_numpy(seed), plain.apply_numpy(seed),
                                rtol=1e-12, atol=1e-11)
@@ -481,13 +520,19 @@ def test_batch_addresses_above_signed_range():
     bar = _Bar(plan, index, plan.depth+1)
     bar[1] = 0.
     plan.scatter(bar, plan.alloc((3,)))
-    src, dst, _ = plan.scatters[bar.ready][0]
+    src, dst, _ = plan.scatters[bar.ready, 0, 0][0]
     np.testing.assert_array_equal(src.astype(np.uint32), [2**31-1, 2**31+1])
     np.testing.assert_array_equal(dst.astype(np.uint32), [2**31+2, 2**31+4])
-    plan.size = 2**32-1
-    assert plan.alloc((1,))[0] == 2**32-1
-    with pytest.raises(MemoryError, match='per device'):
-        plan.alloc((1,))
+    span = 2**32
+    plan.size = span-2
+    index = plan.alloc((4,))
+    bar = _Bar(plan, index, plan.depth+2, np.array([3., 4., 5., 6.]))
+    plan.scatter(bar, index[::-1])
+    for s, d, expected in ((0, span, [3., 4.]), (span, 0, [5., 6.])):
+        src, dst, weights = plan.scatters[bar.ready, s, d][0]
+        np.testing.assert_array_equal(src, [0, 1] if s else [span-2, span-1])
+        np.testing.assert_array_equal(dst, [1, 0] if d else [span-1, span-2])
+        np.testing.assert_array_equal(weights, expected)
 
 
 @pytest.mark.parametrize('devices', [2, 4])
@@ -574,8 +619,10 @@ def cuda_graph(monkeypatch):
     monkeypatch.setenv('DLPNO_OPEN_CCSD_BATCH', '1')
 
 
-def test_gpu_batched_pullback_changes_seeds(cuda_graph):
+@pytest.mark.parametrize('window', [2**32, 37])
+def test_gpu_batched_pullback_changes_seeds(cuda_graph, monkeypatch, window):
     from electrolites.dlpno.open_ccsd_gpu import BatchedTranspose
+    monkeypatch.setattr(BatchPlan, 'WINDOW', window)
     linear = _spin_linearization()
     action = BatchedTranspose(linear)
     try:

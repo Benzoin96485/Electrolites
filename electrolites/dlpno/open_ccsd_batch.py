@@ -202,6 +202,10 @@ def _contract(spec, *operands):
 class BatchPlan:
     """Schedule the already selected host pullbacks in reverse dependency order."""
 
+    # A GPU scatter uses one source and one destination base pointer. Only
+    # offsets within their respective windows are stored for each update.
+    WINDOW = 2**32
+
     def __init__(self, linear, *, estimate=False):
         # A dry trace includes the same contractions, masks and constant
         # deduplication but never packs tables or allocates a device workspace.
@@ -209,6 +213,7 @@ class BatchPlan:
         self.scatter_elements = self.gemms = 0
         self.unit_scatter = os.environ.get('DLPNO_OPEN_CCSD_UNIT_SCATTER', '1') == '1'
         self.unit_counts = defaultdict(lambda: [0, 0])
+        self._unit_elements = 0
         self.size = 0
         self.scatters = defaultdict(list)
         self.products = defaultdict(list)
@@ -246,8 +251,9 @@ class BatchPlan:
                 bars[p].ready = max(bars[p].ready, part.ready+1)
         self.depth = bars[target].ready
         del self._fixed
-        units = sum(sum(counts) for counts in self.unit_counts.values())
+        units = self._unit_elements
         self.statistics = dict(layers=self.depth, workspace_bytes=8*self.size,
+                               workspace_windows=(self.size+self.WINDOW-1)//self.WINDOW,
                                fixed_bytes=8*self.fixed_size, unit_scatter_elements=units,
                                scatter_bytes=16*self.scatter_elements-8*units,
                                gemms=self.gemms, scatter_elements=self.scatter_elements,
@@ -261,7 +267,7 @@ class BatchPlan:
         self.constants = np.concatenate(self.constants, dtype=np.float64) if self.constants else np.empty(0)
         # Pack one level at a time so packed and unpacked tables do not
         # coexist for the entire schedule. All negative sentinels are gone.
-        for level, items in self.scatters.items():
+        for key, items in self.scatters.items():
             # All updates in a level are independent atomic additions.
             # Put +1, then -1 contributions first. Only the remaining
             # address pairs need a coefficient in the FP64 weight array.
@@ -269,15 +275,12 @@ class BatchPlan:
             src, dst = (np.concatenate([row[k] for row in items], dtype=np.uint32,
                                         casting='unsafe') for k in (0, 1))
             weights = [row[2] for row in items if not isinstance(row[2], int)]
-            self.scatters[level] = (src, dst, np.concatenate(weights, dtype=np.float64)
-                                    if weights else np.empty(0, dtype=np.float64))
+            self.scatters[key] = (src, dst, np.concatenate(weights, dtype=np.float64)
+                                  if weights else np.empty(0, dtype=np.float64))
 
     def alloc(self, shape):
         start = self.size
         self.size += prod(shape)
-        if self.size > 2**32 and not self.estimate:
-            raise MemoryError('Open CCSD batch exceeds 32-bit unsigned addresses per device. '
-                              'Split the residual with DLPNO_OPEN_CCSD_DEVICES.')
         # Symbolic indices include -1 for overwritten values. Promote only
         # the part above the signed range before packing unsigned addresses.
         dtype = np.int32 if self.size <= 2**31 else np.int64
@@ -294,7 +297,7 @@ class BatchPlan:
                 and bar.weight in (1., -1.))
         if unit:
             sign = int(bar.weight == -1.)
-            self.unit_counts[bar.ready][sign] += count
+            self._unit_elements += count
         if self.estimate:
             return
         w = sign if unit else np.broadcast_to(bar.weight, bar.shape).ravel()
@@ -302,8 +305,38 @@ class BatchPlan:
             src, dst = src[keep], dst[keep]
             if not unit:
                 w = w[keep]
-        if src.size:
-            self.scatters[bar.ready].append((src, dst, w))
+        if not src.size:
+            return
+        if self.size <= self.WINDOW:
+            self._append(bar.ready, 0, 0, src, dst, w)
+            return
+        # Most arrays fit a single window, even beyond 32 GiB. Only split
+        # a selection when it actually straddles a boundary.
+        span = self.WINDOW
+        s, d = int(src.min())//span, int(dst.min())//span
+        if int(src.max())//span == s and int(dst.max())//span == d:
+            self._append(bar.ready, s*span, d*span, src, dst, w)
+            return
+        banks = np.column_stack((src.astype(np.int64)//span, dst.astype(np.int64)//span))
+        for i, j in np.unique(banks, axis=0):
+            mask = (banks[:, 0] == i) & (banks[:, 1] == j)
+            self._append(bar.ready, int(i)*span, int(j)*span,
+                         src[mask], dst[mask], w if unit else w[mask])
+
+    def _append(self, level, s, d, src, dst, weight):
+        key = level, s, d
+        if isinstance(weight, int):
+            self.unit_counts[key][weight] += src.size
+        if s:
+            src = (src-s).astype(np.uint32)
+        if d:
+            dst = (dst-d).astype(np.uint32)
+        self.scatters[key].append((src, dst, weight))
+
+    def scatter_groups(self, level):
+        for key, (src, dst, weights) in self.scatters.items():
+            if key[0] == level:
+                yield key[1], key[2], src, dst, weights, *self.unit_counts[key]
 
     def gemm(self, a, b):
         left = isinstance(a, _Bar)
@@ -347,13 +380,11 @@ class BatchPlan:
         work = np.zeros(self.size)
         work[self.seed] = vector
         for level in range(self.depth):
-            if level in self.scatters:
-                src, dst, weights = self.scatters[level]
-                pos, neg = self.unit_counts[level]
+            for s, d, src, dst, weights, pos, neg in self.scatter_groups(level):
                 split = pos+neg
-                np.add.at(work, dst[:pos], work[src[:pos]])
-                np.add.at(work, dst[pos:split], -work[src[pos:split]])
-                np.add.at(work, dst[split:], work[src[split:]]*weights)
+                np.add.at(work[d:], dst[:pos], work[s:][src[:pos]])
+                np.add.at(work[d:], dst[pos:split], -work[s:][src[pos:split]])
+                np.add.at(work[d:], dst[split:], work[s:][src[split:]]*weights)
             for left, v, c, out, m, n, k in self.products.get(level, ()):
                 a, b = (work[v:], self.constants[c:]) if left else (self.constants[c:], work[v:])
                 work[out:out+m*n] += (a[:m*k].reshape(m, k) @ b[:k*n].reshape(k, n)).ravel()

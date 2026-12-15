@@ -12,7 +12,7 @@ import time
 from unittest.mock import patch
 
 import numpy as np
-from pyscf import gto
+from pyscf import gto, lib
 
 
 def _unit(x):
@@ -78,14 +78,24 @@ def molecule(case, basis='sto-3g'):
     return gto.M(atom=atoms, basis=basis, charge=charge, spin=spin, verbose=0)
 
 
-def parent(case, basis='sto-3g', *, screen=False, ccsd_only=False, ri_cache_mib=64):
+def parent(case, basis='sto-3g', *, screen=False, ccsd_only=False, ri_cache_mib=64,
+           scf_threads=None, scf_memory_mb=None):
     from benchmarks.dlpno_open_metals import reference
     from benchmarks.dlpno_open_triples import _local, _solve
     start = time.perf_counter()
     mol = molecule(case, basis)
     cu, mn = case.startswith('cu'), case.startswith('mn')
     guess = '1e' if case == 'cu6' else 'minao'
-    mf = reference(mol, guess=guess, second_order=cu or mn)
+    if scf_memory_mb is not None:
+        mol.max_memory = scf_memory_mb
+    with lib.with_omp_threads(scf_threads):
+        mf = reference(mol, guess=guess, second_order=cu or mn)
+        scf_norm = np.linalg.norm(mf.get_grad(mf.mo_coeff, mf.mo_occ))
+        actual_threads = lib.num_threads()
+    scf_seconds = time.perf_counter()-start
+    if scf_memory_mb is not None:
+        # Release in-core AO integrals before building local RI blocks.
+        mf._eri = None
     d = _local(mf, ensure_minimum=True, MIN_TNOS=1, cache_bytes=ri_cache_mib << 20,
                DIIS_MAX_VECS=48 if cu else 24 if mn else 6,
                coupled_singles=cu or mn, singles_floor=.05 if cu else 0.)
@@ -96,7 +106,8 @@ def parent(case, basis='sto-3g', *, screen=False, ccsd_only=False, ri_cache_mib=
     _solve(d)
     return d, dict(case=case, basis=basis, atoms=mol.natm, nao=mol.nao,
                    charge=mol.charge, spin=mol.spin, reference=mf.e_tot, guess=guess,
-                   scf_norm=np.linalg.norm(mf.get_grad(mf.mo_coeff, mf.mo_occ)),
+                   scf_norm=scf_norm, scf_threads=actual_threads, scf_seconds=scf_seconds,
+                   scf_memory_mb=mf.max_memory,
                    wall=time.perf_counter()-start, timings=d.timings, energy=d.e,
                    ri_cache_mib=ri_cache_mib, ri_counts=dict(d.local_integrals.counts),
                    spatial=d.n, pairs=len(d.pl), strong=int(d.strong.sum()),
@@ -168,7 +179,8 @@ def probe(solver, count, *, execute=False):
         except Done:
             if not execute:
                 result.update(shards=plans, peak_device_plan_bytes=max(p['device_bytes'] for p in plans),
-                              addressable=all(p['workspace_bytes'] <= 8*2**32 for p in plans))
+                              single_window=all(p['workspace_windows'] <= 1 for p in plans),
+                              addressable=all(p['workspace_bytes'] <= np.iinfo(np.intp).max for p in plans))
             return result
     raise RuntimeError('No CCSD root found')
 
@@ -178,11 +190,15 @@ def main():
     parser.add_argument('case', help='cN for a terminal radical, mn6/cu6 for water, mn6n/cu6n for ammonia')
     parser.add_argument('--basis', default='sto-3g')
     parser.add_argument('--ri-cache-mib', type=int, default=64, help='Host local RI cache budget')
+    parser.add_argument('--scf-threads', type=int, help='OpenMP threads during ROHF and stability checks')
+    parser.add_argument('--scf-memory-mb', type=int, help='PySCF max_memory for the reference (MB)')
     parser.add_argument('--mode', choices=('mp2', 'energy', 'plan', 'operator', 'gradient'),
                         default='mp2')
     parser.add_argument('--devices', default='0', help='CUDA-visible ordinals for the CCSD transpose')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
+    if any(x is not None and x < 1 for x in (args.scf_threads, args.scf_memory_mb)):
+        parser.error('SCF thread count and memory budget must be positive')
     devices = tuple(int(x) for x in args.devices.split(','))
     if min(devices) < 0 or len(devices) != len(set(devices)):
         parser.error('Expected distinct, non-negative GPU ordinals')
@@ -195,7 +211,8 @@ def main():
         os.environ.setdefault('DLPNO_ADJOINT_CUDA_GRAPH', '1')
     from benchmarks.dlpno_open_triples import native
     d, info = parent(args.case, args.basis, screen=args.mode == 'mp2',
-                     ccsd_only=args.mode in ('plan', 'operator'), ri_cache_mib=args.ri_cache_mib)
+                     ccsd_only=args.mode in ('plan', 'operator'), ri_cache_mib=args.ri_cache_mib,
+                     scf_threads=args.scf_threads, scf_memory_mb=args.scf_memory_mb)
     print(args.case, 'parent', info['wall'], 's', info['strong'], 'strong pairs', flush=True)
     if args.mode == 'gradient':
         from benchmarks.dlpno_open_alkyl import run
