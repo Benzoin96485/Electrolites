@@ -115,6 +115,13 @@ def probe(solver, count, *, execute=False):
     owners, plans = [], []
 
     def partition(state, g, singles, doubles, **kwargs):
+        # _pair_root fills this dictionary after evaluating the rows and
+        # before passing a verified root to implicit(). A numerical retry
+        # invokes this function again with check=None.
+        check = kwargs.get('check')
+        result['reused_root'] = check is not None
+        if check is not None:
+            result['root_check'] = check
         if count > 1 and not execute:
             state._cc_owners = pair_owners(state, doubles, count)
             owners[:] = [0]*len(singles)+[state._cc_owners[k] for k in doubles]
@@ -133,6 +140,8 @@ def probe(solver, count, *, execute=False):
             action = kwargs['transpose'](linear)
             try:
                 result.update(operator=action.statistics, setup_seconds=time.perf_counter()-start)
+                if len(action.statistics.get('shards', [action.statistics])) != count:
+                    raise RuntimeError('CCSD transpose device count differs from requested probe')
                 rng = np.random.default_rng(617)
                 for _ in range(2):
                     seed = rng.normal(size=x.size)
@@ -195,16 +204,20 @@ def main():
         return
     report = dict(mode=args.mode, job=os.getenv('SLURM_JOB_ID'), parent=info)
     if args.mode in ('plan', 'operator'):
+        from benchmarks.dlpno_open_alkyl import _device_memory, _host_peak
         enabled = gc.isenabled()
         try:
             gc.disable()
+            start = time.perf_counter()
             if args.mode == 'operator':
-                from benchmarks.dlpno_open_alkyl import _device_memory, _host_peak
+                import cupy as cp
                 with _device_memory() as memory:
                     report['ccsd'] = probe(d, len(devices), execute=True)
-                report.update(device_memory=memory, host_peak_MiB=_host_peak())
+                report.update(device_memory=memory, gpu_bytes=[
+                    cp.cuda.runtime.getDeviceProperties(i)['totalGlobalMem'] for i in devices])
             else:
                 report['ccsd'] = probe(d, len(devices))
+            report.update(devices=devices, seconds=time.perf_counter()-start, host_peak_MiB=_host_peak())
         finally:
             gc.collect()
             if enabled:

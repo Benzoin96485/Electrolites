@@ -21,6 +21,28 @@ def test_open_rotation_rechecks_nearly_dependent_paos_before_polar():
         assert _spin_rotation(bad, old, metric, 1e-9, info) is None
 
 
+def test_dual_frame_rotation_distinguishes_normalization_from_subspace_change():
+    from electrolites.dlpno.amplitude_initial import _spin_rotation, _rotation
+    # The two self metrics pass, but their common normalization defect
+    # enters twice when the overlap is used directly as a rotation.
+    metric = np.diag([1.-7.e-10, 1.-7.e-10, 1.])
+    new = np.eye(3)[:, :2]
+    transform = np.array([[.6, -.8], [.8, .6]])
+    old = new @ transform
+    assert _rotation(new, old, metric, 1.e-9) is None
+    info = dict(precision_recoveries=0)
+    actual = _spin_rotation(new, old, metric, 1.e-9, info)
+    np.testing.assert_allclose(actual, transform, atol=1.e-14, rtol=0.)
+    assert info['dual_frame_recoveries'] == 1
+    # The additional component passes the Gram tests but the frames no
+    # longer reconstruct one another to the specified metric tolerance.
+    shifted = old.copy()
+    shifted[2, 0] = 1.e-7
+    for bad in (shifted, old * (1.+2.e-9), np.full_like(old, np.nan)):
+        assert _spin_rotation(new, bad, metric, 1.e-9, info) is None
+    assert info['dual_frame_recoveries'] == 1
+
+
 def test_open_transport_keeps_weak_pairs_and_separate_spin_gauges():
     from scipy.linalg import block_diag
     rng = np.random.default_rng(75)

@@ -29,6 +29,35 @@ def _rotation(new, old, metric, tolerance):
     return u
 
 
+def _dual_frame_rotation(new, old, metric, tolerance):
+    """Resolve small normalization errors without relaxing the frame tests."""
+    if new.shape != old.shape or not all(np.isfinite(x).all() for x in (new, old, metric)):
+        return None
+    # For identical frames with X.T S X = I + D, using the overlap as a
+    # rotation gives a spurious 2D term in U U.T - I. Use the dual basis
+    # of the new frame to recover the actual change of coordinates.
+    new_s, old_s = new.T @ metric, old.T @ metric
+    gn, go = new_s @ new, old_s @ old
+    identity = np.eye(new.shape[1])
+
+    def small(a, limit=tolerance):
+        return np.max(abs(a), initial=0.) <= limit
+
+    if not (small(gn-identity) and small(go-identity)):
+        return None
+    u = np.linalg.solve(np.asarray(gn, float), np.asarray(new_s @ old, float))
+    v = np.linalg.solve(np.asarray(go, float), np.asarray(old_s @ new, float))
+    if not (small(u @ u.T-identity) and small(v @ v.T-identity) and small(u @ v-identity)):
+        return None
+    left, _, right = np.linalg.svd(u, full_matrices=False)
+    rotation = left @ right
+    # Reject a change of subspace even when the polar factor looks good.
+    delta = new @ rotation - old
+    if small(delta.T @ metric @ delta, tolerance**2):
+        return rotation
+    return None
+
+
 def _spin_rotation(new, old, metric, tolerance, info):
     """Check the two frames before extracting an orthogonal gauge."""
     u = _rotation(new, old, metric, tolerance)
@@ -37,12 +66,15 @@ def _spin_rotation(new, old, metric, tolerance, info):
         # Near-dependent PAOs can yield large coefficients. Cancellation
         # in X.T @ S @ X can fail the gauge test even for matching frames.
         # Re-evaluate the three original defects at the original tolerance.
-        u = _rotation(new.astype(np.longdouble), old.astype(np.longdouble),
-                      metric.astype(np.longdouble), tolerance)
+        new, old, metric = (a.astype(np.longdouble) for a in (new, old, metric))
+        u = _rotation(new, old, metric, tolerance)
         if u is not None:
             info['precision_recoveries'] += 1
     if u is None:
-        return None
+        rotation = _dual_frame_rotation(new, old, metric, tolerance)
+        if rotation is not None:
+            info['dual_frame_recoveries'] = info.get('dual_frame_recoveries', 0)+1
+        return rotation
     # Only an accepted frame can reach the polar decomposition. The
     # orthogonal factor rotates amplitudes without scaling their norms.
     left, _, right = np.linalg.svd(np.asarray(u, dtype=np.float64), full_matrices=False)
@@ -56,7 +88,8 @@ def install_open(state, base, tolerance=1e-9, *, polar=True):
     Missing or inconsistent spaces retain the ordinary LMP2 guess.
     """
     from scipy.linalg import block_diag
-    info = dict(singles=0, doubles=0, weak=0, fallback=0, precision_recoveries=0)
+    info = dict(singles=0, doubles=0, weak=0, fallback=0, precision_recoveries=0,
+                dual_frame_recoveries=0)
     if (not hasattr(base, 'T1') or not isinstance(getattr(base, 'T2', None), dict)
             or not np.array_equal(base.pl.pairs, state.pl.pairs)
             or not np.array_equal(base.strong, state.strong)
