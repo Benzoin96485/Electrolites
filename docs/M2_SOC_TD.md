@@ -130,6 +130,11 @@ values preceding each spin sector's excited-state summary. Read the
 triplet–triplet triples, the ground stabilization, the mixed levels
 and the 16 length-gauge strengths. The comparisons use Cartesian
 magnitudes to remove root signs. The tests need no ORCA installation.
+To extract a single record from a fresh ORCA output, run
+`python benchmarks/extract_soc_td.py vtda.out`. This checks both
+convergence messages, the energy summaries and root ordering. We
+verified the extracted records against all ten archived inputs and
+sets of scalar results, including the four PBE0 calculations below.
 
 Maximum absolute differences in a 16-thread run on 15 December 2026
 are shown below. ST and TT are reduced SOC components and the levels
@@ -160,9 +165,56 @@ unequal root counts, failed roots and incompatible references.
 On identical RHF orbitals, forcing both GPU response and GPU SOMF
 gave maximum mixed-energy and strength differences below 5.5e-13 Eh
 and 4.0e-13 against CPU for the six cases. Water also checks the
-iterative GPU solver. PBE0 water uses independent native PySCF TDA
-and TDDFT singlet energies and transition dipoles and a CPU/GPU
-comparison of the mixed spectrum. It has no ORCA reference here.
+iterative GPU solver.
+
+### PBE0 and the effect of the spin-free diagonal
+
+```bash
+python tests/test_soc_td.py gpu pbe0
+```
+
+This separate test includes the more expensive
+[PBE0 ORCA 7.0.0 cases](../benchmarks/data/soc_td_pbe0_orca7.json).
+Water in the regular suite and formaldehyde in the PBE0 suite check
+native PySCF singlet energies and transition dipoles and compare mixed
+spectra on the **same** level-1 PBE0 grid and orbitals on CPU and GPU.
+All four mixed-energy differences are below 2e-13 Eh. The tests retain
+the 1e-8 Eh threshold for the matched calculations.
+
+The external tests use separate SCFs and different quadratures.
+[ORCA's grid settings](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/numericalintegration.html)
+distinguish the response grid from the SCF grid. A first comparison
+using ORCA DefGrid3 and PySCF level 3 gave level differences up to
+1.68 cm⁻¹ on water and 2.33 cm⁻¹ on formaldehyde. For the fixtures we
+set both ORCA angular grids to 7, IntAcc and IntAccXC to 8, disabled
+pruning, and used the libxc PBE constants in the input. PySCF uses
+an unpruned (150, 974) grid. Changing several settings at once does
+not isolate their individual effects.
+
+| PBE0 / def2-SVP | Spin-free Eh | ST | TT | Mixed levels | Levels on ORCA diagonal | Strength |
+|---|---:|---:|---:|---:|---:|---:|
+| H2O TDA | 5.43e-9 | 4.88e-3 | 4.94e-3 | 4.58e-3 | 4.28e-3 | 1.90e-6 |
+| H2O TDDFT | 5.47e-9 | 4.94e-3 | 4.95e-3 | 5.30e-3 | 4.64e-3 | 2.64e-7 |
+| H2CO TDA | 8.50e-8 | 4.85e-3 | 4.50e-3 | 2.10e-2 | 4.51e-3 | 1.08e-6 |
+| H2CO TDDFT | 8.46e-8 | 4.70e-3 | 4.75e-3 | 2.08e-2 | 5.03e-3 | 1.06e-6 |
+
+The units are the same as in the HF table. The mixed levels and
+strengths use the independently solved PBE0 response on the GPU.
+The additional column replaces *only* the spin-free excitation energies
+by the ORCA values before diagonalization. This diagnostic separates
+the effect of the input energies from discrepancies in the SOC matrix.
+The independent H2CO excitations exceed 1e-8 Eh in both models. We
+record them separately with external limits of 1e-7 Eh for spin-free
+energies and 0.025 cm⁻¹ for mixed levels. Both the reduced SOC entries
+and the levels with a common diagonal must agree within 0.0052 cm⁻¹.
+The 24 predominantly triplet PBE0 TDA lines agree within 5e-10 in
+absolute strength. The weak-line caution applies to TDDFT as well.
+
+As a sensitivity check, increasing both ORCA radial accuracies from 8
+to 10 on H2CO changed the largest spin-free energy difference against
+Electrolites from 8.50e-8 to 7.23e-8 Eh for TDA and from 8.46e-8 to
+7.18e-8 Eh for TDDFT. No printed reduced SOC component changed. This
+shows some grid sensitivity but leaves a residual spin-free discrepancy.
 
 ## Timing and memory
 

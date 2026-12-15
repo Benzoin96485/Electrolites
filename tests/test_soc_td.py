@@ -1,5 +1,7 @@
-"""Restricted SOC-TDA and SOC-TDHF/TDDFT. Run with optional gpu argument."""
+"""Restricted SOC-TDA and SOC-TDHF/TDDFT. Add 'pbe0' for the large-grid ORCA tests."""
 from copy import copy
+import json
+from pathlib import Path
 import sys
 
 import numpy as np
@@ -86,7 +88,7 @@ def components(out):
     return abs(st.reshape(-1, 3))*CM, abs(tt[np.triu_indices(4)])*CM
 
 
-def compare(out, ref, label):
+def compare(out, ref, label, *, energy_tol=1.5e-8, soc_tol=.0052, level_tol=.009):
     st, tt = components(out)
     ds = np.max(abs(st-abs(np.array(ref['st_cm']))))
     dt = np.max(abs(tt-abs(np.array(ref['tt_cm']))))
@@ -95,10 +97,9 @@ def compare(out, ref, label):
     df = max(abs(out.oscillator_strengths-ref['strengths']))
     print(f'{label} ORCA 7  spin-free={de:.2e} Eh  ST={ds:.2e} TT={dt:.2e}  '
           f'levels={dl:.2e} cm^-1  df={df:.2e}')
-    metal = label.startswith('tiocl2')
-    assert de < (2e-7 if metal else 1.5e-8)
-    assert max(ds, dt) < (.01 if metal else .0052)
-    assert dl < (.05 if metal else .009)
+    assert de < energy_tol
+    assert max(ds, dt) < soc_tol
+    assert dl < level_tol
     assert df < 5e-6
     close(out.energies[0]*CM, ref['stabilization_cm'], 6e-5)
     close(out.soc, out.soc.conj().T)
@@ -162,8 +163,8 @@ def check_controls():
     print('ok  origin, phases, SOMF methods, unequal roots, convergence and reference guards')
 
 
-def check_ks(gpu):
-    rhf, _ = reference('h2o')
+def check_ks(gpu, name='h2o'):
+    rhf, _ = reference(name)
     mf = dft.RKS(rhf.mol, xc='pbe0')
     mf.grids.level = 1
     mf.kernel()
@@ -179,12 +180,39 @@ def check_ks(gpu):
         # Undo state mixing and check the response transition moments.
         mu = out.vectors @ out.dipoles @ out.vectors.conj().T
         close(abs(mu[:, 0, 1:4].T), abs(s.transition_dipole()), 1e-6)
-        print(f'PBE0 tda={tda}  singlets vs PySCF', max(abs(out.spin_free[1:4]-s.e)))
+        print(f'{name} PBE0 tda={tda}  singlets vs PySCF', max(abs(out.spin_free[1:4]-s.e)))
         if gpu:
             dev = soc_td.run(mf.to_gpu(), 3, tda=tda)
             print('  GPU PBE0 dE', max(abs(dev.energies-out.energies)))
             close(dev.energies, out.energies, 1e-8)
             close(dev.oscillator_strengths, out.oscillator_strengths, 1e-7)
+
+
+def check_ks_orca(gpu):
+    """Separate the KS diagonal error from the SOC matrix comparison."""
+    path = Path(__file__).resolve().parents[1] / 'benchmarks/data/soc_td_pbe0_orca7.json'
+    for name, refs in json.loads(path.read_text()).items():
+        atom = refs['tda']['input'].split('xyz 0 1')[1].split('*')[0]
+        mol = gto.M(atom=atom, basis='def2-svp', verbose=0)
+        mf = dft.RKS(mol, xc='pbe0')
+        mf.grids.atom_grid, mf.grids.prune = (150, 974), None
+        mf.conv_tol, mf.conv_tol_grad, mf.max_cycle = 1e-12, 1e-8, 150
+        mf.kernel()
+        assert mf.converged
+        for tag, ref in refs.items():
+            close(mf.e_tot, ref['scf_e'], 1e-7)
+            r = soc_td.run(mf.to_gpu() if gpu else mf, 4, tda=tag == 'tda')
+            # Independent quadratures differ even after matching the PBE
+            # constants. Keep the tighter same-grid test in check_ks().
+            compare(r, ref, f'{name} PBE0 {tag}', energy_tol=1e-7, level_tol=.025)
+            # This second calculation isolates the off-diagonal model.
+            # Keep the independent diagonal for the primary checks above.
+            e = ref['energies']
+            d = np.r_[0., e[:4], np.repeat(e[4:], 3)]
+            w = np.linalg.eigvalsh(r.soc + np.diag(d))
+            delta = (w-w[0])*CM - ref['levels_cm']
+            print('  levels on the ORCA diagonal, cm^-1', max(abs(delta)))
+            close(delta, 0., .0052)
 
 
 def check_model(name, gpu):
@@ -193,7 +221,8 @@ def check_model(name, gpu):
         tda = tag == 'tda'
         host = soc_td.run(mf, 4, tda=tda)
         assert host.metadata['solver'] == 'dense'
-        compare(host, ref, f'{name} {tag}')
+        tolerances = dict(energy_tol=2e-7, soc_tol=.01, level_tol=.05) if name == 'tiocl2' else {}
+        compare(host, ref, f'{name} {tag}', **tolerances)
         if gpu:
             dev = soc_td.run(mf.to_gpu(), 4, tda=tda, solver='dense', somf_device='gpu')
             assert dev.metadata['backend'] == dev.metadata['somf_device'] == 'gpu'
@@ -208,9 +237,14 @@ def check_model(name, gpu):
 
 
 if __name__ == '__main__':
-    gpu = sys.argv[1:] == ['gpu']
-    if sys.argv[1:] and not gpu:
-        raise SystemExit('usage: python tests/test_soc_td.py [gpu]')
+    gpu = 'gpu' in sys.argv[1:]
+    if set(sys.argv[1:]) - {'gpu', 'pbe0'}:
+        raise SystemExit('usage: python tests/test_soc_td.py [gpu] [pbe0]')
+    if 'pbe0' in sys.argv[1:]:
+        check_ks(gpu, 'h2co')
+        check_ks_orca(gpu)
+        print('large-grid PBE0 checks passed')
+        sys.exit(0)
     determinant_test()
     check_controls()
     for name in ('h2o', 'h2co', 'tiocl2'):

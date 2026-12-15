@@ -146,6 +146,13 @@ python tests/test_isc_soc.py
 python tests/test_isc_gpu.py
 ```
 
+The ISC regression also checks `RemoteState` when launched with two
+visible GPUs. On CH2 the local and remote energies and gradients agreed
+to 7.1e-15 Eh and 2.2e-12 Eh/bohr. Serial and two-device crossing
+searches each took nine steps, with a maximum coordinate difference
+of 6.2e-12 bohr. This checks compatibility of the existing ISC driver.
+The CAS state-interaction benchmarks below use a single device.
+
 The [ORCA 7.0.0 fixture](../benchmarks/data/qdpt_orca7.json) contains
 input decks, coordinates, occupied and active MO columns, and scalar
 reference data. Run `rohf.inp` first, export with
