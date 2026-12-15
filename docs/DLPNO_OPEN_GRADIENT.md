@@ -6,8 +6,9 @@ The gradient differentiates the spin-orbital energy equations in
 of the total energy in Hartree/bohr. Forces have the opposite sign.
 The dense CPU reference accepts a GPU energy parent. The experimental
 local implementation can move three-center integrals, their derivatives,
-the forward iterative triples solve, CCSD residual integral products
-and repeated amplitude transpose products to one GPU. Validation covers
+the iterative triples solve, CCSD integral products, spin-resolved
+triples sources and their derivatives, and repeated amplitude transpose
+products to one GPU. Validation covers
 small molecules and separated hydrogen fragments up to 41 atoms.
 
 ## Getting started
@@ -77,7 +78,7 @@ The following settings apply to high-spin references.
 | `ri_backend="gpu"` with local RI | Generate, transform and differentiate the three-center blocks on the GPU. The metric and cache stay on the host. Defaults to the parent's RI device or CPU. |
 | `ri_pair_cut=0.` on a local energy | Positive values below one screen AO center pairs by Gaussian product attenuation. The default keeps every pair in the coefficient support. |
 | `ri_tile_ao=64` on the local gradient | Stream AO shell tiles of the integral derivative. A single shell can exceed the tile size. Zero restores explicit AO and auxiliary-center derivatives. |
-| `backend="cupy"` on the local gradient | Run the forward iterative triples solve, CCSD source batches in both directions and LMP2, CCSD and triples Jacobian transposes on the GPU. The host handles root checks, CCSD refinement, triples sources, SciPy GMRES, the rest of the reverse graph and orbital response. |
+| `backend="cupy"` on the local gradient | Run the forward iterative triples solve, CCSD and triples source batches in both directions and LMP2, CCSD and triples Jacobian transposes on the GPU. The host handles root checks, CCSD refinement, TNO rotations, half-fitted block assembly, the occupied-link Fock and overlap derivatives, SciPy GMRES and orbital response. |
 | `somo_hops=None` on `CPUUDLPNO` with local RI | Keep every SOMO. A positive integer restricts the beta basis by occupied graph distance. |
 | `ensure_minimum=True` on `CPUUDLPNO` | Check Boys curvature and repair saddles separately in the doubly and singly occupied blocks. |
 
@@ -418,6 +419,52 @@ $$
 
 Both evaluations on the reclassified TNO spaces enter with opposite
 signs. The prescreened energy of discarded triples remains differentiable.
+
+For an incoming scalar derivative $z$ of one spin triple's diagonal
+energy, set $A=zT_3^0/6$ and $B=z(W+V)/(6D)$. Elementwise reverse
+accumulation on the allowed spin blocks gives
+
+$$
+\bar W \mathrel{+}= A+B,\qquad
+\bar V \mathrel{+}= A,\qquad
+\bar D \mathrel{-}= T_3^0\odot B .
+$$
+
+The final pass also receives the direct derivatives of the iterative
+energy and the implicit residual derivatives through the converged
+triples adjoint. The masked denominator is constant on forbidden
+blocks. The virtual antisymmetrizer $1-P_{ab}-P_{ac}$ is self-adjoint.
+The three occupied permutations $IJK,JIK,KJI$ scatter their derivatives
+with signs $+,-,-$. For every projected amplitude $U=S T S^T$,
+
+$$
+\bar T \mathrel{+}= S^T\bar U S,\qquad
+\bar S \mathrel{+}= \bar U S T^T + \bar U^T S T .
+$$
+
+The [triples source implementation](../electrolites/dlpno/open_triples_sources.py)
+groups equal total virtual ranks. Spin triples on a common spatial
+domain with identical occupied lists share fitted products and amplitude
+projections. Each domain retains its own alpha and beta dimensions.
+Repeated indices accumulate into common derivatives. Each tile holds
+up to 24 domains with an estimated 128 MiB workspace budget. A single
+oversized domain uses the scalar equations. The budget excludes the
+host graph, persistent triples, allocator pools and library workspaces.
+The reverse pass recomputes the contractions within a tile. Only the
+pass feeding the iterative solve keeps the cubic outputs $W,V,D$.
+
+The pair densities are constant across the TNO passes for a given
+CCSD solution. Before classification the replay checks both possible
+TNO cutoff multipliers for every retained spatial triplet. If both keep
+the same prefix of each eigensystem as the unscaled cutoff, the last
+two diagonal terms cancel and one set of $W,V,D$ serves both passes.
+Otherwise it reconstructs the classified spaces and both energies.
+The prescreen remains separate. Inspect `diagnostics["triples_sources"]`
+for the backend, tile and fallback counts, estimated bytes and
+`shared_t0`. Set `DLPNO_OPEN_TRIPLES_SOURCES=0` to use the scalar
+source graph without density or diagonal reuse. This switch is
+independent of the forward iterative solver switch.
+
 The final contractions use relaxed derivatives with respect to overlap,
 dipoles, both spin Fock matrices, RI tensors and the metric. See
 [open_adjoint.py](../electrolites/dlpno/open_adjoint.py) and
@@ -759,6 +806,153 @@ python -m benchmarks.dlpno_open_spatial --fragments 1 --spacing 8.5 --gpu --warm
 python -m benchmarks.dlpno_open_spatial --fragments 3 --gpu --warmup --compare --fd
 python -m benchmarks.dlpno_open_spatial --fragments 6 --gpu --warmup --compare --fd --fd-atom 40
 python -m benchmarks.dlpno_open_spatial --fragments 6 --gpu --warmup --fd --fd-seed 4106
+```
+
+### Open-shell triples pullback and hydrogen-chain controls
+
+The [benchmark](../benchmarks/dlpno_open_triples.py) compares the scalar
+source graph with the batched implementation in the same single-GPU
+gradient. The [measurements](../benchmarks/data/dlpno_open_triples_20261214.json)
+include raw timings, gradients, displaced energies and orbital occupations.
+Each timing is a median of three alternating runs after a warm-up.
+Both modes used one A100-SXM4-80GB, one CPU BLAS thread, GPU RI and
+the same converged CPU energy. Jobs 63198583 and 63198800 timed the
+initial implementation. A subsequent change buckets integer triplet
+labels before building the half-fitted blocks to avoid retaining every
+domain while scheduling tiles.
+
+| Doublet | Spin triples | Reverse records | (T) reverse, s | Speedup | Gradient after energy, s | Speedup |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ROHF CH₃, STO-3G | 34 | 53,179 → 10,270 | 0.803 → 0.248 | 3.24× | 6.825 → 4.721 | 1.45× |
+| ROHF CH₃, 6-31G | 35 | 55,268 → 14,929 | 1.228 → 0.565 | 2.18× | 7.429 → 5.157 | 1.44× |
+| DF-UHF/QRO CH₂⁺, 6-31G | 10 | 14,261 → 4,701 | 0.257 → 0.165 | 1.56× | 2.277 → 2.114 | 1.08× |
+
+The isolated reverse measurement times one application of the derivative
+of the entire triples correction, including the triples adjoint and TNO
+paths. It stops at inputs computed before the prescreen and primitive
+leaves. It excludes graph construction and the CCSD adjoint. The full
+gradient includes construction, all response solves and nuclear contraction.
+Only CH₃/STO-3G shared the unscaled and classified diagonal passes.
+CH₂⁺ has few triples and its individual full-gradient times overlap.
+
+Job 63198892 repeated the three finite-difference checks after the
+scheduling change. In a separate comparison on that A100-SXM4-40GB,
+only the array backend of the batched $W,V,D$ operation varied. Its
+forward and reverse times include packing and transfers within the
+operation. All other parts of the hybrid gradient used the same
+backend in both runs.
+
+| Doublet | Source reverse NumPy, ms | Source reverse CuPy, ms | Full gradient NumPy → CuPy sources, s |
+| --- | ---: | ---: | ---: |
+| CH₃, STO-3G | 10.4 | 11.9 | 3.509 → 3.534 |
+| CH₃, 6-31G | 167.6 | 69.6 | 5.263 → 5.018 |
+| CH₂⁺, 6-31G | 14.5 | 43.9 | 1.792 → 1.836 |
+
+The 6-31G methyl reverse contractions ran 2.41× faster on the GPU.
+For the other two probes the host was faster at this step. Most of
+the gain over the original scalar source graph therefore comes from
+batching and reuse on these small systems. The full gradients from
+the two source backends differed by at most 9.1e-16 Hartree/bohr.
+
+The 6-31G methyl calculation exposed a degenerate selection in the
+default prescreen. For zero-based triplet 8 the five smallest occupations
+of ten were below 9e-20 in magnitude. The minimum of nine TNOs split
+this numerical nullspace and the scalar derivative raised an exception.
+This benchmark sets `MIN_TNOS=1` at all three geometries, giving rank
+four for that triplet in the prescreen and final ranks 9–10. The
+production default and degeneracy check are unchanged. CH₂⁺ uses the
+existing truncated QRO test thresholds.
+
+The two methyl tests use a translation-free unit direction with seed
+472. CH₂⁺ displaces the first H along $z$. A central difference
+rebuilds the CPU energy at each of $R \pm 10^{-4} v$ bohr. It checks
+selection consistency, including the ranks and domains of all three
+TNO passes. The following errors from the initial checks are absolute
+values in Hartree/bohr.
+The triples column subtracts the CCSD gradient and the iterative
+column subtracts the (T0) gradient before projection.
+
+| Doublet | Total | (T) | (T) − (T0) |
+| --- | ---: | ---: | ---: |
+| CH₃, STO-3G | 5.07e-11 | 2.54e-13 | 1.56e-15 |
+| CH₃, 6-31G | 5.96e-11 | 9.55e-13 | 1.50e-13 |
+| CH₂⁺, 6-31G | 1.23e-9 | 1.21e-13 | 6.67e-15 |
+
+These are individual projections. Full Cartesian arrays from the
+scalar and batched gradient paths agreed to 2.3e-16 Hartree/bohr in
+the three initial checks. [Independent source tests](../tests/test_dlpno_open_triples_sources.py)
+differentiate each input block separately, compare arbitrary adjoints
+to the scalar equations in unequal TNO spaces and reseed the GPU
+contractions.
+
+#### What the hydrogen chains measure
+
+The STO-3G H₇ control has alternating 1.30 and 0.80 Å spacings
+along $x$ with transverse offsets. Stretching multiplies every coordinate
+by 1.6. Both chains and frozen-C-1s methyl have seven electrons in
+seven active orbitals. Valence FCI used the ROHF orbitals and exact
+two-electron integrals in that basis. All three roots have
+$\langle S^2\rangle=0.75$. The squared reference coefficient depends on
+the orbital basis. The spin-summed occupations below are the third
+and fifth largest, bracketing the singly occupied orbital.
+
+| Doublet | ROHF weight | Occupations | Strong / retained ordered pairs | Local | Allow weak triples | All strong | Full RI CC − FCI |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| CH₃ | 0.9604 | 1.9753, 0.0280 | 14/16 | +856.2 | +854.1 | −0.9 | +75.6 |
+| H₇ | 0.9510 | 1.9636, 0.0415 | 16/16 | +2.2 | +2.2 | +2.2 | +61.3 |
+| H₇ stretched | 0.7972 | 1.8457, 0.1615 | 10/16 | +511.4 | +510.6 | −2.6 | +138.7 |
+
+Energy differences are in microhartree. The first three energy columns
+subtract the same dense RI spin-orbital CCSD(T) calculation with
+local truncations disabled. The final column compares that calculation
+to FCI and includes RI and coupled-cluster approximations. The local
+model uses normal thresholds and 1e-5 orbital coefficient cutoffs.
+The second model admits up to three weak pairs per triplet. The third
+promotes every retained pair to the CCSD solve while holding both
+earlier pair cutoffs fixed. That change also affects the downstream
+triples. It accounts for most of the local energy difference on
+stretched H₇ and methyl in these tests.
+
+For H₇ the benchmark also rebuilt the valence FCI energy at two
+displacements per Cartesian coordinate, using a step of 1e-4 bohr.
+It compared all 21 components with the three analytic gradients.
+The table lists the maximum absolute differences from that FCI
+gradient, in Hartree/bohr. Atom indices start at zero.
+
+| H₇ | Local | All strong | Full RI CC | Largest local deviation |
+| --- | ---: | ---: | ---: | --- |
+| Original | 1.21e-4 | 1.21e-4 | 9.42e-5 | H3, $x$ |
+| Stretched | 2.09e-3 | 1.86e-4 | 1.70e-4 | H1, $x$ |
+
+The terminal H6 $x$ component alone gave local errors of 5.27e-5
+and 5.22e-5 Hartree/bohr relative to FCI. This projection missed
+the much larger effect of stretching elsewhere on the chain.
+For each geometry the terminal and largest-deviation components
+were also checked against displacements of each CC model's own
+energy. All twelve comparisons were within 8.62e-9 Hartree/bohr.
+In particular the stretched local H1 $x$ gradient agreed with its
+own finite difference to 1.81e-10 Hartree/bohr. The 2.09e-3
+discrepancy from FCI on that component therefore reflects the
+energy model. Treating all retained pairs as strong reduced the
+largest error across the whole gradient by a factor of 11.2.
+
+The larger fractional occupations on stretching indicate greater
+multiconfigurational character. The original H₇ retains all ordered
+pairs and offers little information about sparsity in larger bonded
+systems. These controls separate the quality of the reference from
+the sensitivity to truncation. The [hydrogen-chain benchmark by Motta
+et al.](https://arxiv.org/abs/1705.01608) studies uniform chains as a
+function of spacing. Its geometry differs from this alternating-chain
+stress test.
+
+For locality and timing studies use the chains as stress tests
+alongside chemically bonded radicals. These measurements leave
+connected-system scaling and accuracy in larger basis sets open.
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m benchmarks.dlpno_open_triples --control --hydrogen-gradient --output controls.json
+python -m benchmarks.dlpno_open_triples --gpu --cases ch3 ch2plus ch3_dz --fd --repeat 3 --source-devices 3 --output triples.json
 ```
 
 ## Scope and failure modes

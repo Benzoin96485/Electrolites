@@ -183,6 +183,7 @@ def compare(dimers, spacing, cut, repeat, *, forward=False, sources=False):
                         DLPNO_OPEN_CCSD_SHARE=newer, DLPNO_OPEN_GROUP_SPIN=newer,
                         DLPNO_OPEN_CCSD_SOURCES=str(int(sources and mode != 'original_gpu')),
                         DLPNO_OPEN_CCSD_POLAR='0',
+                        DLPNO_OPEN_TRIPLES_SOURCES='0',
                         DLPNO_OPEN_TRIPLES_BATCH=newer,
                         DLPNO_ADJOINT_CUDA_GRAPH='1'):
             cp.cuda.get_current_stream().synchronize()

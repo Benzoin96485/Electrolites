@@ -339,6 +339,28 @@ class OpenAdjoint(RefUDLPNO2):
         e, self.de_weak = self.cc_energy(g)
         self.e_lccsd = e-self.de_weak
 
+    def triples_sparsity(self, prescreen):
+        if prescreen:
+            self._triples_batch = (self.ri is not None and self._group_spin_blocks
+                                   and os.environ.get('DLPNO_OPEN_TRIPLES_SOURCES', '1') == '1')
+            self._tno_density = {}
+        self._reuse_tno_sources = self._triples_batch and not prescreen and self.triples in ('t', 't1')
+        return super().triples_sparsity(prescreen)
+
+    def _pair_density_pno(self, p):
+        # CC pair spaces and amplitudes are fixed across all TNO passes.
+        if not self._triples_batch:
+            return self._reference_density(p)
+        if p not in self._tno_density:
+            self._tno_density[p] = self._reference_density(p)
+        return self._tno_density[p]
+
+    def lccsd_t0(self, save=False):
+        if self._triples_batch:
+            from .open_triples_sources import triples_sources
+            return triples_sources(self, save)
+        return self._reference_t0(save)
+
     def lccsd_t_iterations(self):
         keys = list(self.T3)
         if not keys:
@@ -379,6 +401,11 @@ class OpenAdjoint(RefUDLPNO2):
         energy = self.kernel()
         if self.triples and self._group_spin_blocks:
             self.diagnostics['triplet_ri'] = dict(builds=self.triplet_ri_builds, hits=self.triplet_ri_hits)
+            if self._triples_batch:
+                self.diagnostics['triples_sources'].update(
+                    pair_densities=len(self._tno_density),
+                    shared_t0=self._shared_t0)
+                self._tno_density.clear()
         if singles:
             energy = energy + _singles(self.inputs, self.ncore)
         return energy
@@ -431,6 +458,8 @@ for _name in (
         'lmp2_pnos', '_mp2_pair_energies', 'recompute_pnos',
         '_somo_singles_spaces', 'cc_integrals', '_dress', 'cc_energy',
         '_Fp_oo', '_R2', '_ring_np', '_ring_Z', '_ring_X', '_R1',
-        '_pair_density_pno', 'tno_transform', '_w_ordered', '_wv',
-        'lccsd_t0', '_triples_residual'):
+        'tno_transform', '_w_ordered', '_wv',
+        '_triples_residual'):
     setattr(OpenAdjoint, _name, rebind(getattr(RefUDLPNO2, _name), **_namespace))
+OpenAdjoint._reference_t0 = rebind(RefUDLPNO2.lccsd_t0, **_namespace)
+OpenAdjoint._reference_density = rebind(RefUDLPNO2._pair_density_pno, **_namespace)

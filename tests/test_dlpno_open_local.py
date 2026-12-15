@@ -94,6 +94,9 @@ def test_local_exact_limit_and_no_global_correlation_ri(monkeypatch):
     assert method.diagnostics['ccsd']['primal_iterations'] == 0
     assert method.diagnostics['ccsd']['root_check']['rms'] < TIGHT['R_CONVERGENCE']
     assert method.diagnostics['triplet_ri']['hits'] > 0
+    sources = method.diagnostics['triples_sources']
+    assert not sources['shared_t0']  # truncated TNO ranks need the third pass
+    assert sources['reverse_tiles'] > 0 and sources['scalar_spin_triples'] == 0
     assert not method.diagnostics['triples']['forward']['fallback']
     np.testing.assert_allclose(g, _baseline(), atol=2e-9, rtol=0.)
     assert method.profile['integral_backend'] == 'local'
@@ -103,6 +106,19 @@ def test_local_exact_limit_and_no_global_correlation_ri(monkeypatch):
         assert info['operator']['order'] == order
         assert info['operator']['links'] > 0
         assert info['adjoint_residual'] < 1e-8
+
+
+def test_oversized_triples_source_falls_back(monkeypatch):
+    from electrolites.dlpno import open_triples_sources
+    original = open_triples_sources.triples_sources
+    monkeypatch.setattr(open_triples_sources, 'triples_sources',
+                        lambda state, save: original(state, save, limit=1))
+    d = driver()
+    d.kernel()
+    method = d.nuc_grad_method()
+    np.testing.assert_allclose(method.kernel(), _baseline(), atol=2e-9, rtol=0.)
+    stats = method.diagnostics['triples_sources']
+    assert stats['scalar_spin_triples'] > 0 and stats['tiles'] == 0
 
 
 def test_local_tail_and_screened_nuclear_difference():
@@ -326,6 +342,9 @@ def test_triplet_replay_and_real_ccsd_batch(monkeypatch):
     np.testing.assert_allclose(warm.kernel(), reference, atol=2e-9, rtol=0.)
     assert len(checks) == 1 and checks[0] > 0
     assert warm.diagnostics['ccsd_sources']['reverse_products'] > 0
+    sources = warm.diagnostics['triples_sources']
+    assert sources['shared_t0']
+    assert sources['reverse_spin_triples'] > 0
     assert warm.diagnostics['ccsd']['initial_guess']['singles'] == len(d.so)
     for before, after in zip(initial, d.T1):
         np.testing.assert_array_equal(before, after)
@@ -417,6 +436,8 @@ def test_local_gpu_transposes_and_integrals(cuda_graph):
     assert sources['backend'] == 'cupy'
     assert sources['reverse_products'] == 2*sources['products'] > 0
     assert method.diagnostics['ccsd']['reused_root']
+    assert method.diagnostics['triples_sources']['backend'] == 'cupy'
+    assert method.diagnostics['triples_sources']['reverse_tiles'] > 0
     forward = method.diagnostics['triples']['forward']
     assert forward['backend'] == 'cupy' and not forward['fallback']
     assert forward['calls'] > 1 and forward['links'] == method.diagnostics['triples']['operator']['links']

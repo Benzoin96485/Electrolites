@@ -215,7 +215,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 |---|---|
 | DLPNO-CCSD(T0) and DLPNO-CCSD(T), closed and open shell | `enable('dlpno')`, `mf.DLPNO_CCSD_T(pno=..., triples='t0' or 't1')` |
 | Standalone DLPNO-MP2 energy and gradient, including optional ROHF/QRO singles | `enable('dlpno_mp2')`, `mf.DLPNO_MP2()` |
-| [High-spin ROHF and UHF/QRO analytic gradients](docs/DLPNO_OPEN_GRADIENT.md) with optional local RI and GPU transpose products | `mf.DLPNO_CCSD_T(triples='t1').nuc_grad_method(integral_backend='local')` |
+| [High-spin ROHF and UHF/QRO analytic gradients](docs/DLPNO_OPEN_GRADIENT.md) with optional local RI, GPU triples derivatives and Jacobian transpose products | `mf.DLPNO_CCSD_T(triples='t1').nuc_grad_method(integral_backend='local', backend='cupy', ri_backend='gpu')` |
 | Analytic gradients (RHF) of LMP2, CCSD, (T0) and iterative (T), from a shared energy/gradient forward pass | `electrolites.dlpno.local.LocalDLPNO(...).nuc_grad_method()` |
 | All GPUs of a node, with tiers in host memory and scratch, and restarts from the PNO stage or from the CC amplitudes | `DLPNO_NGPU`, `DLPNO_CKPT_PNO`, `DLPNO_CC_AMP` |
 | Search for the lowest UHF of a radical by following instabilities | `electrolites.dlpno.uhf_ref.lowest_uhf` |

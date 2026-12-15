@@ -1304,6 +1304,7 @@ class RefUDLPNO:
         self._S = {k: v for k, v in self._S.items() if k[0] < npair and k[1] < npair}
         self._mix = {}
         self.tp = []
+        self._same_tno_ranks = getattr(self, '_reuse_tno_sources', False)
         for t, (i, j, k) in enumerate(self.trip):
             paos = self.t_paos[t]
             Sd = self.orb.S_pao[np.ix_(paos, paos)]
@@ -1319,6 +1320,15 @@ class RefUDLPNO:
             nfin = sum(1 for a in range(len(occ))
                        if abs(occ[a]) >= self.tno_scale[t] * t_cut or a < opt['MIN_TNOS'])
             nfin = max(1, nfin)
+            if self._same_tno_ranks:
+                # Classification takes place after the unscaled energy.
+                # Reuse only if BOTH possible scales give exactly this cut.
+                for scale in (opt['T_CUT_TNO_STRONG_SCALE'], opt['T_CUT_TNO_WEAK_SCALE']):
+                    count = sum(1 for a in range(len(occ))
+                                if abs(occ[a]) >= scale*t_cut or a < opt['MIN_TNOS'])
+                    if max(1, count) != nfin:
+                        self._same_tno_ranks = False
+                        break
             Xt = Xo @ U[:, :nfin]
             q = len(self.pao)
             self.pao.append(paos)
@@ -1591,13 +1601,18 @@ class RefUDLPNO:
             self.triples_sparsity(False)
             self.log(f'  (T0) over {len(self.trip)} triplets')
             self.tno_transform(opt['T_CUT_TNO'])
-            e_t0 = self.lccsd_t0()
+            shared = self.triples in ('t', 't1') and getattr(self, '_same_tno_ranks', False)
+            self._shared_t0 = shared
+            e_t0 = self.lccsd_t0(save=True) if shared else self.lccsd_t0()
             e_t = e_t0 + self.de_t_screened
             self.e.update(t0=e_t, t_screened=self.de_t_screened)
             if self.triples in ('t', 't1'):
                 self.sort_triplets(e_t0)
-                self.tno_transform(opt['T_CUT_TNO'])
-                e_t0_crude = self.lccsd_t0(save=True)
+                if shared:
+                    e_t0_crude = e_t0
+                else:
+                    self.tno_transform(opt['T_CUT_TNO'])
+                    e_t0_crude = self.lccsd_t0(save=True)
                 e_titer = self.lccsd_t_iterations()
                 e_t += e_titer - e_t0_crude
                 self.e.update(t0_crude=e_t0_crude, t_iter=e_titer)
