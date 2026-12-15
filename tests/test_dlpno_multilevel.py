@@ -4,6 +4,7 @@ import pytest
 from pyscf import gto, scf
 
 pytest.importorskip('cupy')
+from electrolites.dlpno import led  # noqa: E402
 from electrolites.dlpno.ref_rhf import RefDLPNO  # noqa: E402
 from electrolites.dlpno.ref_uhf2 import RefUDLPNO2  # noqa: E402
 from electrolites.dlpno_ccsd_t import DLPNO_CCSD_T  # noqa: E402
@@ -44,7 +45,7 @@ def test_mixed_against_host(method, spin):
         d = DLPNO_MP2(mf, **kw)
     else:
         kw.update(no_triples_fragments=[0], T_CUT_TRIPLES_WEAK=1e-6)
-        d = DLPNO_CCSD_T(mf, triples=method, **kw)
+        d = DLPNO_CCSD_T(mf, triples=method, led=True, **kw)
     d.kernel()
     ledger = check_ledger(d)
     ref = (RefUDLPNO2 if spin else RefDLPNO)(
@@ -63,6 +64,20 @@ def test_mixed_against_host(method, spin):
         assert (1, 1, 1) in ledger.triple_terms['t0_kept']
         assert any(len(set(k)) > 1 for k in ledger.triple_terms['t0_kept'])
         assert abs(d.e['t_screened']) > 0.
+        # Resolve the unbatched host integrals and T1/T2 into the same
+        # excitation classes, including open-shell Fock singles.
+        expected = led.decompose(ref)
+        for actual, target in ((d.led.reference.pairs, expected.reference.pairs),
+                               (d.led.weak, expected.weak),
+                               (d.led.strong.singles, expected.strong.singles),
+                               (d.led.strong.pairs, expected.strong.pairs),
+                               (d.led.dispersion, expected.dispersion)):
+            np.testing.assert_allclose(actual, target, rtol=0., atol=1e-8)
+        assert d.led.strong.terms == pytest.approx(expected.strong.terms, abs=1e-8, rel=0.)
+        assert not hasattr(d.solver.fragment_plan, 'led_integrals')
+        x = led.interaction(d, charges=[0, 0])
+        assert x.monomers[0].triples == 0.
+        assert abs(x.fp_led().total.sum()-x.e_int) < 1e-10
 
 
 def test_pao_ri_and_pno_spaces(monkeypatch):

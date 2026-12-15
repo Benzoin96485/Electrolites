@@ -1440,6 +1440,11 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
             np.add.at(pairs, g.dii, g.fragment_singles.get())
             np.add.at(pairs, g.sp_of[g.e_ci.get()], g.fragment_doubles.get())
             self.fragment_plan.record_cc(self, pairs)
+            if getattr(self.fragment_plan, 'led_requested', False):
+                # Retain only canonical strong spin blocks for the final
+                # PNO localization. The full CC stores are released below.
+                self.fragment_plan.led_integrals = {
+                    k: g.G.get(g.sidx[k]).get() for k in g.strong}
         # amplitudes back for the triples (blocks and dense host copies)
         Th = g.T.to_list()
         self.T2b = {k: Th[n] for n, k in enumerate(g.sop)}

@@ -379,7 +379,8 @@ register('dlpno', 'dlpno_ccsd_t',
          absent=[('gpu4pyscf.scf.hf', 'SCF.DLPNO_CCSD_T')],
          doc='[P1x] DLPNO-CCSD(T0)/(T) on the GPU, closed shell (Psi4 1.11 '
              'algorithm) and high-spin open shell (ROHF / QRO), Loose / Normal '
-             '/ Tight PNO and multi-level energies via fragments and pair_levels '
+             '/ Tight PNO, multi-level energies via fragments and pair_levels, '
+             'and local energy decomposition via led=True '
              '(dlpno_ccsd_t.DLPNO_CCSD_T, mf.DLPNO_CCSD_T)')
 
 __all__ = ['FEATURES', 'register', 'check_absent', 'enable', 'enable_all',

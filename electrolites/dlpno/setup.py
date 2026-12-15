@@ -113,7 +113,7 @@ def localize(mol, c_act, method='boys', conv_tol=1e-12, mf=None):
     from pyscf import lo
     if c_act.shape[1] == 0:
         return c_act
-    if method.lower() in ('boys', 'fb'):
+    if method.lower() in ('boys', 'fb', 'boys_checked'):
         # PySCF's CIAH Boys with the dipole tensors on the device
         # (electrolites.lo_gpu): same objective and driver, no per-step AO work
         try:
@@ -129,7 +129,19 @@ def localize(mol, c_act, method='boys', conv_tol=1e-12, mf=None):
     loc.init_guess = None
     loc.conv_tol = conv_tol
     loc.verbose = 0
-    return loc.kernel()
+    c = loc.kernel()
+    if method.lower() == 'boys_checked' and c.shape[1] > 1:
+        # Symmetric dimers can have exactly zero Boys gradient in the
+        # delocalized canonical basis. Test finite pair rotations as well.
+        from .led import _boys
+        with mol.with_common_orig(mol.atom_coords().mean(axis=0)):
+            r = c.T @ mol.intor_symmetric('int1e_r', comp=3) @ c
+        u = _boys(r, tol=conv_tol)
+        before = np.sum(np.diagonal(r, axis1=1, axis2=2)**2)
+        after = np.sum(np.diagonal(u.T @ r @ u, axis1=1, axis2=2)**2)
+        if after-before > conv_tol*max(1., before):
+            c = c @ u
+    return c
 
 
 class Orbitals:

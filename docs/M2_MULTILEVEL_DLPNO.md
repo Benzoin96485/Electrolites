@@ -73,8 +73,9 @@ The fragment rules are motivated by the ORCA 7 manual for
 and [MDCI, §3.12.11](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/mdci.html).
 The equations, localizers and presets are Electrolites' existing
 DLPNO implementation. There is no claim of numerical equivalence to
-ORCA. The current scope is the standard RI backend with iterative
-LMP2. The local integral backend, semicanonical-only mode and fragment
+ORCA. Pair-specific rules require the standard RI backend with iterative
+LMP2. Uniform RHF CC calculations also support fragment accounting
+with semicanonical PNOs. The local integral backend and fragment
 gradients are rejected. Per-fragment frozen cores, mixing MP2-only
 pairs into CC, unrestricted doubles without QROs, and IP/EA-EOM
 assignments remain open.
@@ -98,9 +99,9 @@ orders. `pairs` sums those matrices.
 `e_corr` sums the pair matrices, global singles and triple terms.
 `e_tot` adds the reference. The driver checks reconstruction on return.
 Cross-fragment correlation alone cannot be interpreted as an interaction
-or dispersion energy. Physical [LED](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/led.html)
-also needs fragment reference states, preparation terms and a defined
-dispersion partition. Covalent cuts need additional conventions.
+or dispersion energy. Use [LED](M2_LED.md) for fragment reference
+states, preparation terms and excitation-resolved dispersion. Covalent
+cuts need additional conventions.
 
 ## Validation and cost
 

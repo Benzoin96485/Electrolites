@@ -121,7 +121,11 @@ class FragmentPlan:
         if 'hf' in self.levels and (open_shell or not mp2):
             raise NotImplementedError("the 'hf' pair level requires closed-shell DLPNO_MP2")
         if solver.opt['LMP2_MODE'] != 'iterative':
-            raise NotImplementedError('fragment rules require iterative LMP2')
+            # The closed-shell semicanonical PNO builder uses global cuts.
+            # Uniform fragment accounting does not change those cuts.
+            if (solver.opt['LMP2_MODE'] != 'semicanonical' or open_shell or mp2
+                    or not hasattr(solver, 'sc_pnos') or np.any(self.levels != solver.opt['PNO'])):
+                raise NotImplementedError('fragment rules require iterative LMP2 except for uniform RHF CC')
 
     def bind(self, solver):
         # Signed gross Mulliken populations, distinct from the absolute

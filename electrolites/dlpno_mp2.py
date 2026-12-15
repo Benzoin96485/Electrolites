@@ -79,6 +79,8 @@ class DLPNO_MP2(DLPNO_CCSD_T):
 
     def __init__(self, mf, pno='normal', auxbasis=None, frozen_core=True,
                  singles=True, **kw):
+        if kw.get('led'):
+            raise NotImplementedError('LED requires DLPNO-CCSD or DLPNO-CCSD(T)')
         kw.pop('triples', None)
         super().__init__(mf, pno=pno, triples=None, auxbasis=auxbasis,
                          frozen_core=frozen_core, **kw)

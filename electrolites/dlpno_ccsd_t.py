@@ -23,6 +23,8 @@ overrides such as ``pair_levels={(0, 1): 'tight'}``. The pair keys are
 unordered. Unspecified pairs use ``pno``. Triples entirely inside
 ``no_triples_fragments`` are excluded. After ``kernel()``,
 ``.fragment_energies`` holds a correlation breakdown in Hartree.
+For CCSD with at least two fragments, ``led=True`` also resolves the
+reference and strong-pair excitation types in ``.led`` (docs/M2_LED.md).
 
 A UHF mean field is checked for internal instabilities first
 (``uhf_stability='check'``: a warning when it is not a minimum;
@@ -41,7 +43,7 @@ from electrolites.features import attach
 class DLPNO_CCSD_T:
     def __init__(self, mf, pno='normal', triples='t0', auxbasis=None,
                  frozen_core=True, integral_backend='dense', uhf_stability='check',
-                 fragments=None, pair_levels=None, no_triples_fragments=None, **opts):
+                 fragments=None, pair_levels=None, no_triples_fragments=None, led=False, **opts):
         if uhf_stability not in ('check', 'follow', None):
             raise ValueError(f"uhf_stability: 'check', 'follow' or None, not {uhf_stability!r}")
         self.uhf_stability = uhf_stability
@@ -57,6 +59,12 @@ class DLPNO_CCSD_T:
             opts.update(fragments=fragments, pair_levels=pair_levels,
                         no_triples_fragments=no_triples_fragments)
         self.opts = opts
+        if led and (fragments is None or len(fragments) < 2):
+            raise ValueError('LED needs at least two fragments')
+        if led:
+            self.opts.setdefault('localizer', 'boys_checked')
+        self._want_led = led
+        self.led = None
         self.fragment_energies = None
         self.solver = None
         self.e = {}
@@ -101,8 +109,20 @@ class DLPNO_CCSD_T:
         return DLPNO(mf, **kw)
 
     def kernel(self):
+        self.e, self.led, self.fragment_energies, self.solver = {}, None, None, None
+        if self._want_led:
+            from electrolites.dlpno import led
+            led._validate(self.mf)
         self.solver = s = self.build_solver()
-        s.kernel()
+        if self._want_led:
+            s.fragment_plan.led_requested = True
+        try:
+            s.kernel()
+            if self._want_led:
+                self.led = led.decompose(s)
+        finally:
+            if self._want_led:
+                vars(s.fragment_plan).pop('led_integrals', None)
         self.e = dict(s.e)
         self._collect_fragments()
         return self.e_tot

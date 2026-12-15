@@ -142,6 +142,19 @@ dl.kernel()
 print(dl.fragment_energies.pairs)  # both pair orders included
 ```
 
+For [local energy decomposition](docs/M2_LED.md) on noncovalent
+fragments, request `led=True` on the CC driver. Supply isolated
+calculations or specify integer charges to run them at the complex geometry.
+
+```python
+from electrolites.dlpno import led
+
+dl = mf.DLPNO_CCSD_T(fragments=[[0, 1, 2], [3, 4, 5]], led=True)
+dl.kernel()
+x = led.interaction(dl, charges=[0, 0])
+print(x.components, x.e_int, x.fp_led().total)
+```
+
 Spin-forbidden kinetics, from a geometry to k(T):
 
 ```bash
@@ -229,6 +242,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 |---|---|
 | DLPNO-CCSD(T0) and DLPNO-CCSD(T), closed and open shell | `enable('dlpno')`, `mf.DLPNO_CCSD_T(pno=..., triples='t0' or 't1')` |
 | Standalone DLPNO-MP2: RHF energy and gradient, ROHF/QRO energy | `enable('dlpno_mp2')`, `mf.DLPNO_MP2()` |
+| [LED and fragment-pairwise LED](docs/M2_LED.md) for RHF and high-spin ROHF/QRO | `mf.DLPNO_CCSD_T(fragments=..., led=True)`, then `led.interaction`. GPU correlation with host analysis |
 | Analytic gradients (RHF) of LMP2, CCSD, (T0) and iterative (T), from a shared energy/gradient forward pass | `electrolites.dlpno.local.LocalDLPNO(...).nuc_grad_method()` |
 | All GPUs of a node, with tiers in host memory and scratch, and restarts from the PNO stage or from the CC amplitudes | `DLPNO_NGPU`, `DLPNO_CKPT_PNO`, `DLPNO_CC_AMP` |
 | Search for the lowest UHF of a radical by following instabilities | `electrolites.dlpno.uhf_ref.lowest_uhf` |
