@@ -61,6 +61,19 @@ class IndexedCotangent:
         self.shape, self.key, self.values = shape, key, values
 
     def add_to(self, target):
+        # Basic indexing visits each destination at most once. In particular
+        # a large local block can be added as a strided array instead of
+        # issuing an unbuffered scatter for every element. Keep add.at for
+        # advanced indices (including repeated orbital labels) and aliases.
+        if (type(target) is np.ndarray and type(self.values) is np.ndarray
+                and self.values.size >= 256
+                and (target.flags.c_contiguous or target.flags.f_contiguous)):
+            keys = self.key if isinstance(self.key, tuple) else (self.key,)
+            if (all(type(k) in (int, slice) or isinstance(k, np.integer)
+                    or k is None or k is Ellipsis for k in keys)
+                    and not np.may_share_memory(target, self.values)):
+                target[self.key] += self.values
+                return
         _xp([target]).add.at(target, self.key, self.values)
 
 

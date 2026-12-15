@@ -1,4 +1,4 @@
-"""Open-shell local RI, sparse topology and single-device adjoint checks."""
+"""Open-shell local RI, sparse topology and adjoint checks."""
 import json
 from itertools import combinations, permutations
 from pathlib import Path
@@ -11,7 +11,7 @@ from benchmarks.dlpno_open_gradient_check import CUTS, TIGHT
 from benchmarks.dlpno_open_local import driver, probe, reference
 from electrolites.dlpno import open_orbitals
 from electrolites.dlpno import reverse as ad
-from electrolites.dlpno.open_ccsd_batch import BatchPlan
+from electrolites.dlpno.open_ccsd_batch import BatchPlan, pair_owners, row_shards
 from electrolites.dlpno.reference_cpu import CPUUDLPNO
 from electrolites.dlpno.setup import PairList
 
@@ -21,6 +21,51 @@ def _baseline():
     record, = [r for r in json.loads(path.read_text())['cases']
                if r['reference'] == 'qro' and r['spin'] == 1 and r['truncated']]
     return np.array(record['t1_gradient'])
+
+
+def test_open_capacity_geometries():
+    from benchmarks.dlpno_open_capacity import molecule
+    for case, natm, charge, spin in [('c20', 61, 0, 1), ('mn6n', 25, 2, 5), ('cu6', 19, 2, 1)]:
+        mol = molecule(case)
+        assert (mol.natm, mol.charge, mol.spin) == (natm, charge, spin)
+        xyz = mol.atom_coords(unit='Angstrom')
+        d = np.linalg.norm(xyz[:, None]-xyz, axis=2)
+        assert d[np.triu_indices(natm, 1)].min() > .9
+        if charge:
+            assert np.count_nonzero((mol.atom_charges() > 1) & (d[0] > 0) & (d[0] < 2.5)) == 6
+        else:
+            np.testing.assert_allclose(np.diag(d[:20, :20], k=1), 1.53)
+            assert np.count_nonzero(d[0, 20:] < 1.2) == 2
+            assert np.count_nonzero(d[19, 20:] < 1.2) == 3
+
+
+def test_half_fit_factor_and_rhs_pullback():
+    from electrolites.dlpno.open_adjoint import _cholesky, _half_solve
+    rng = np.random.default_rng(597)
+    a = rng.normal(size=(11, 11))
+    metric = ad.Variable(a @ a.T+np.eye(len(a)))
+    rhs = ad.Variable(rng.normal(size=(11, 30)))
+    factor = _cholesky(metric)
+    value = _half_solve(factor, rhs, lower=True)
+    reference = ad.solve(factor, rhs)
+    np.testing.assert_allclose(value.v, reference.v, rtol=0., atol=1.e-13)
+    seed = rng.normal(size=value.shape)
+    for leaves in ([metric, rhs], [metric], [rhs]):
+        for actual, expected in zip(ad.Linearization([value], leaves)([seed]),
+                                    ad.Linearization([reference], leaves)([seed])):
+            np.testing.assert_allclose(actual, expected, rtol=0., atol=1.e-12)
+
+
+def test_large_slice_and_repeated_scatter():
+    rng = np.random.default_rng(550)
+    for key in (np.s_[1:5, ::-1], np.s_[np.int64(1), :], np.s_[..., 1::2],
+                np.s_[None, :, :], np.s_[[2, 2, 5], :], np.s_[[1, -5], :]):
+        target = rng.normal(size=(6, 512))
+        values = rng.normal(size=target[key].shape)
+        expected = target.copy()
+        np.add.at(expected, key, values)
+        ad.IndexedCotangent(target.shape, key, values).add_to(target)
+        np.testing.assert_array_equal(target, expected)
 
 
 def test_coupled_singles_step():
@@ -394,12 +439,38 @@ def _spin_linearization():
 def test_batched_pullback_matches_host_with_independent_seeds():
     linear = _spin_linearization()
     plan = BatchPlan(linear)
+    estimate = BatchPlan(linear, estimate=True)
+    assert estimate.statistics == plan.statistics
+    assert not estimate.products and not estimate.scatters and not estimate.constants
+    assert plan.statistics['device_bytes'] == (
+        8*plan.size+plan.constants.nbytes+sum(a.nbytes for s in plan.scatters.values() for a in s)
+        +56*sum(map(len, plan.products.values())))
     assert plan.statistics['gemms'] > 0
+    parts = [(ix, BatchPlan(view)) for ix, view in row_shards(linear, [1, 0])]
     rng = np.random.default_rng(713)
     for _ in range(3):
         seed = rng.normal(size=22)
         np.testing.assert_allclose(plan.apply_numpy(seed), linear([seed])[0],
                                    rtol=1e-12, atol=1e-11)
+        np.testing.assert_allclose(sum(p.apply_numpy(seed[ix]) for ix, p in parts),
+                                   linear([seed])[0], rtol=1e-12, atol=1e-11)
+
+
+def test_batch_addresses_above_signed_range():
+    from electrolites.dlpno.open_ccsd_batch import _Bar
+    plan = BatchPlan(_spin_linearization())
+    plan.size = 2**31-1
+    index = plan.alloc((3,))
+    bar = _Bar(plan, index, plan.depth+1)
+    bar[1] = 0.
+    plan.scatter(bar, plan.alloc((3,)))
+    src, dst, _ = plan.scatters[bar.ready][0]
+    np.testing.assert_array_equal(src.astype(np.uint32), [2**31-1, 2**31+1])
+    np.testing.assert_array_equal(dst.astype(np.uint32), [2**31+2, 2**31+4])
+    plan.size = 2**32-1
+    assert plan.alloc((1,))[0] == 2**32-1
+    with pytest.raises(MemoryError, match='per device'):
+        plan.alloc((1,))
 
 
 def test_triplet_replay_and_real_ccsd_batch(monkeypatch):
@@ -421,7 +492,14 @@ def test_triplet_replay_and_real_ccsd_batch(monkeypatch):
     cold = d.nuc_grad_method(ri_tile_ao=0)
     reference = cold.kernel()
     original = open_adjoint.implicit
+    rows = open_adjoint.OpenAdjoint._cc_rows
+    owners = []
     checks = []
+
+    def partition(self, g, singles, doubles, **kwargs):
+        self._cc_owners = pair_owners(self, doubles, 2)
+        owners[:] = [0]*len(singles)+[self._cc_owners[k] for k in doubles]
+        return rows(self, g, singles, doubles, **kwargs)
 
     def check(name, x, residual, *args, **kwargs):
         if name == 'ccsd':
@@ -430,6 +508,8 @@ def test_triplet_replay_and_real_ccsd_batch(monkeypatch):
             seed = np.random.default_rng(731).normal(size=x.size)
             np.testing.assert_allclose(plan.apply_numpy(seed), linear([seed])[0],
                                        rtol=0., atol=1e-10)
+            partials = [BatchPlan(v).apply_numpy(seed[ix]) for ix, v in row_shards(linear, owners)]
+            np.testing.assert_allclose(sum(partials), linear([seed])[0], rtol=0., atol=1e-10)
             checks.append(plan.statistics['gemms'])
         return original(name, x, residual, *args, **kwargs)
 
@@ -440,6 +520,7 @@ def test_triplet_replay_and_real_ccsd_batch(monkeypatch):
     monkeypatch.setenv('DLPNO_OPEN_OVERLAP', '1')
     monkeypatch.setenv('DLPNO_OPEN_TRIPLES_LINKS', '1')
     monkeypatch.setattr(open_adjoint, 'implicit', check)
+    monkeypatch.setattr(open_adjoint.OpenAdjoint, '_cc_rows', partition)
     warm = d.nuc_grad_method(ri_tile_ao=3)
     np.testing.assert_allclose(warm.kernel(), reference, atol=2e-9, rtol=0.)
     assert len(checks) == 1 and checks[0] > 0
@@ -479,6 +560,29 @@ def test_gpu_batched_pullback_changes_seeds(cuda_graph):
     finally:
         action.close()
     assert action.statistics['graph']['released']
+
+
+def test_gpu_sharded_pullback_changes_seeds(cuda_graph, monkeypatch):
+    import cupy as cp
+    from electrolites.dlpno.open_ccsd_gpu import ShardedTranspose, ccsd_devices
+    monkeypatch.setenv('DLPNO_OPEN_CCSD_DEVICES', '0,0')
+    with pytest.raises(ValueError, match='distinct'):
+        ccsd_devices()
+    if cp.cuda.runtime.getDeviceCount() < 2:
+        pytest.skip('Two visible CUDA devices required')
+    monkeypatch.setenv('DLPNO_OPEN_CCSD_DEVICES', '1,0')
+    current = cp.cuda.Device().id
+    linear = _spin_linearization()
+    action = ShardedTranspose(linear, ccsd_devices(), [1, 0])
+    try:
+        rng = np.random.default_rng(419)
+        for seed in (rng.normal(size=22), np.zeros(22), rng.normal(size=22)):
+            np.testing.assert_allclose(action(seed), linear([seed])[0], rtol=1e-12, atol=1e-11)
+            assert cp.cuda.Device().id == current
+    finally:
+        action.close()
+    assert cp.cuda.Device().id == current
+    assert all(s['graph']['released'] and s['calls'] == 3 for s in action.statistics['shards'])
 
 
 @pytest.mark.parametrize('screen', [False, True])

@@ -82,7 +82,7 @@ def _device_memory():
         return
     with tempfile.TemporaryFile(mode='w+') as stream:
         monitor = subprocess.Popen(
-            ['nvidia-smi', '--query-compute-apps=pid,used_memory',
+            ['nvidia-smi', '--query-compute-apps=pid,gpu_uuid,used_memory',
              '--format=csv,noheader,nounits', '-lms', str(report['interval_ms'])],
             stdout=stream, stderr=subprocess.DEVNULL)
         try:
@@ -91,12 +91,14 @@ def _device_memory():
             monitor.terminate()
             monitor.wait()
             stream.seek(0)
-            sizes = []
+            peaks = {}
             for line in stream:
-                pid, _, value = line.partition(',')
+                pid, _, fields = line.partition(',')
+                uuid, _, value = fields.partition(',')
                 if pid.strip() == str(os.getpid()) and value.strip().isdigit():
-                    sizes.append(int(value))
-            report.update(samples=len(sizes), max_MiB=max(sizes, default=None))
+                    report['samples'] += 1
+                    peaks[uuid.strip()] = max(peaks.get(uuid.strip(), 0), int(value))
+            report.update(max_MiB=max(peaks.values(), default=None), per_gpu_MiB=peaks)
 
 
 def _host_peak():
@@ -240,9 +242,9 @@ def _sample(solver, defer):
             gc.enable()
 
 
-def run(case, solver, energy, repeat, output=None, *, probe_gc=False):
+def run(case, solver, energy, repeat, output=None, *, probe_gc=False, defer_gc=False):
     import cupy as cp
-    if probe_gc and not gc.isenabled():
+    if probe_gc and (defer_gc or not gc.isenabled()):
         raise RuntimeError('Enable automatic cyclic collection for the reference run')
     device = cp.cuda.runtime.getDeviceProperties(cp.cuda.Device().id)
     data = dict(case=case, job=os.environ.get('SLURM_JOB_ID'),
@@ -256,7 +258,7 @@ def run(case, solver, energy, repeat, output=None, *, probe_gc=False):
                 tno_sizes=[solver.nv(q) for q in solver.tp], runs=[])
     print(case, data['gpu'], data['spin_triples'], flush=True)
     for i in range(repeat+int(probe_gc)):
-        row = _sample(solver, i == repeat)
+        row = _sample(solver, defer_gc or i == repeat)
         shared = sum(row['integrals'].get(f'shared_{key}_reads', 0) for key in ('qij', 'qia', 'qab'))
         if data['ri_envelopes'] and not shared:
             raise RuntimeError('No parent RI columns were shared during replay')

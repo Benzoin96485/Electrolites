@@ -1,9 +1,10 @@
-"""Single-device CCSD amplitude transpose for high-spin DLPNO.
+"""CCSD amplitude transpose for high-spin DLPNO on one or more GPUs.
 
 Only the independent amplitudes require cotangents here. The host graph
 still propagates derivatives into weak pairs, orbitals and RI primitives
 in the final sweep. No Jacobian is materialized.
 """
+import os
 from types import SimpleNamespace
 
 import cupy as cp
@@ -14,6 +15,18 @@ from .cuda_graph_blas import CaptureBLAS
 from .open_adjoint import OpenAdjoint
 from .reference_cpu import rebind
 from .ref_uhf2 import RefUDLPNO2
+
+
+def ccsd_devices():
+    """Return explicit CUDA-visible device ordinals, or use the current device."""
+    raw = os.environ.get('DLPNO_OPEN_CCSD_DEVICES', '').strip()
+    if not raw:
+        return ()
+    devices = tuple(int(x) for x in raw.split(','))
+    if (len(set(devices)) != len(devices) or min(devices) < 0
+            or max(devices) >= cp.cuda.runtime.getDeviceCount()):
+        raise ValueError('DLPNO_OPEN_CCSD_DEVICES must list distinct visible CUDA devices')
+    return () if devices == (cp.cuda.Device().id,) else devices
 
 
 class _SpinBLAS(CaptureBLAS):
@@ -124,8 +137,8 @@ class _CCSDAction:
 
 
 _SCATTER = cp.RawKernel(r"""
-extern "C" __global__ void weighted_scatter(double *work, const int *src,
-        const int *dst, const double *weights, const long long size) {
+extern "C" __global__ void weighted_scatter(double *work, const unsigned int *src,
+        const unsigned int *dst, const double *weights, const long long size) {
     long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x;
     if (i < size) atomicAdd(work + dst[i], weights[i] * work[src[i]]);
 }
@@ -141,7 +154,11 @@ class BatchedTranspose:
 
         plan = BatchPlan(linear)
         self.statistics = dict(backend='cupy', kind='batched_ccsd_transpose',
-                               calls=0, **linear.statistics, **plan.statistics)
+                               device=cp.cuda.Device().id, calls=0,
+                               **linear.statistics, **plan.statistics)
+        if plan.statistics['device_bytes'] > cp.cuda.runtime.memGetInfo()[1]:
+            raise MemoryError('CCSD transpose tables exceed device capacity. '
+                              'Split the residual with DLPNO_OPEN_CCSD_DEVICES.')
         self.stream = cp.cuda.Stream(non_blocking=True)
         self.graph = None
         self.steps = []
@@ -192,17 +209,21 @@ class BatchedTranspose:
         for kernel, grid, block, args in self.steps:
             kernel(grid, block, args)
 
-    def __call__(self, vector):
+    def _enqueue(self, vector):
         self.statistics['calls'] += 1
         with self.stream:
             self.work.fill(0.)
-            self.seed.set(np.ascontiguousarray(vector))
+            self.seed.set(vector)
             if self.graph is None:
                 self._run()
             else:
                 self.graph.launch(self.stream)
                 self.statistics['graph']['calls'] += 1
-            return self.result.get()
+
+    def __call__(self, vector):
+        vector = np.ascontiguousarray(vector)
+        self._enqueue(vector)
+        return self.result.get(stream=self.stream)
 
     def close(self):
         self.stream.synchronize()
@@ -211,3 +232,59 @@ class BatchedTranspose:
             self.statistics['graph']['released'] = True
         self.steps.clear()
         self.seed = self.result = self.work = self.fixed = None
+
+
+def _pinned(size):
+    return np.frombuffer(cp.cuda.alloc_pinned_memory(8*size), dtype=np.float64, count=size)
+
+
+class ShardedTranspose:
+    """Apply the sum of row-block VJPs during a single host Krylov solve."""
+
+    def __init__(self, linear, devices, owners):
+        from .open_ccsd_batch import row_shards
+        if set(owners) != set(range(len(devices))):
+            raise ValueError('Each CCSD device needs its own residual rows')
+        self.parts = []
+        stats = []
+        try:
+            for device, (ix, view) in zip(devices, row_shards(linear, owners), strict=True):
+                with cp.cuda.Device(device):
+                    seed = _pinned(ix.size)
+                    result = _pinned(linear.inputs[0].value.size)
+                    action = BatchedTranspose(view)
+                    self.parts.append((device, ix, action, seed, result))
+                    action.statistics['seed_elements'] = ix.size
+                    stats.append(action.statistics)
+        except BaseException:
+            self.close()
+            raise
+        totals = {k: sum(s[k] for s in stats) for k in (
+            'workspace_bytes', 'fixed_bytes', 'scatter_bytes', 'gemms', 'scatter_elements',
+            'table_bytes', 'device_bytes', 'kernel_launches')}
+        self.statistics = dict(backend='cupy', kind='batched_ccsd_transpose', calls=0,
+                               partition='spatial_pairs', devices=devices, shards=stats,
+                               peak_device_plan_bytes=max(s['device_bytes'] for s in stats),
+                               **linear.statistics, **totals)
+
+    def __call__(self, vector):
+        self.statistics['calls'] += 1
+        # Reuse pinned buffers. Enqueue all graphs and transfers before the
+        # first wait, then sum in fixed device order. No peer access required.
+        for device, ix, action, seed, result in self.parts:
+            with cp.cuda.Device(device):
+                np.take(vector, ix, out=seed)
+                action._enqueue(seed)
+                action.result.get(stream=action.stream, out=result, blocking=False)
+        total = np.zeros_like(vector)
+        for device, _, action, _, result in self.parts:
+            with cp.cuda.Device(device):
+                action.stream.synchronize()
+            total += result
+        return total
+
+    def close(self):
+        for device, _, action, _, _ in self.parts:
+            with cp.cuda.Device(device):
+                action.close()
+        self.parts.clear()

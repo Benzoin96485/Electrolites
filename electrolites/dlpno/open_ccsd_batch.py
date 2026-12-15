@@ -8,11 +8,80 @@ without traversing the pair equations again or forming a Jacobian.
 from collections import Counter, defaultdict
 from itertools import combinations
 from math import prod
+from types import SimpleNamespace
 
 import numpy as np
 from numpy.lib.mixins import NDArrayOperatorsMixin
 
 from .reverse import IndexedCotangent
+
+
+def pair_owners(state, doubles, count):
+    """Keep spin orientations together and divide the spatial pair list by work."""
+    pairs = defaultdict(list)
+    for key in doubles:
+        p = state._sp(key)
+        pairs[min(p, state.pl.ji[p])].append(key)
+    if count < 1 or count > len(pairs):
+        raise ValueError('Need at least one strong spatial pair per CCSD device')
+    # DF ladder and occupied contractions both act on the full pair space.
+    # Contiguous groups preserve locality in the shared ring intermediates.
+    weights = []
+    for p, keys in pairs.items():
+        d = state.cc[p]
+        weights.append(len(keys)*state.nv(p)**2*(d['B'].shape[0]+d['o']**2))
+    owners = {}
+    remaining, group, load = sum(weights), 0, 0
+    for i, (keys, weight) in enumerate(zip(pairs.values(), weights)):
+        left = count-group
+        if left > 1 and i > group and (len(pairs)-i == left-1 or
+                                       load+weight/2 >= remaining/left):
+            remaining -= load
+            group += 1
+            load = 0
+        owners.update((key, group) for key in keys)
+        load += weight
+    return owners
+
+
+def row_shards(linear, owners):
+    """Restrict the concatenated CC residual to one row set at a time.
+
+    Each shard has all input amplitudes but only its own output seeds.
+    Summing their transposes includes shared intermediates exactly once
+    per incoming path, including couplings across device boundaries.
+    """
+    from . import reverse as ad
+    source, = linear.outputs
+    if len(owners) != len(source.parents) or source.value.ndim != 1:
+        raise ValueError('Expected one owner per tracked CCSD residual row')
+    indices = source.pullback(np.arange(source.value.size))
+    if not np.array_equal(np.concatenate(indices), np.arange(source.value.size)):
+        raise ValueError('CCSD row partition requires a flat concatenation')
+    for device in range(max(owners)+1):
+        rows = [i for i, owner in enumerate(owners) if owner == device]
+        if not rows:
+            raise ValueError('Empty CCSD residual shard')
+        ix = np.concatenate([indices[i] for i in rows])
+        root = ad.concatenate([ad.Variable._from_record(source.parents[i]) for i in rows])._record
+        # Walk only the already active amplitude paths. Rebuilding from
+        # scratch would revisit the complete orbital and integral graph.
+        active = {root}
+        todo = [root]
+        while todo:
+            node = todo.pop()
+            if node not in linear.stops:
+                for parent in node.parents:
+                    if parent in linear.active and parent not in active:
+                        active.add(parent)
+                        todo.append(parent)
+        records = [r for r in linear.records if r in active] + [root]
+        if not ix.size or not all(r in active for r in linear.inputs):
+            raise ValueError('CCSD residual shard has no active amplitudes')
+        stats = dict(records=len(records), value_elements=sum(r.value.size for r in records),
+                     value_bytes=sum(r.value.nbytes for r in records))
+        yield ix, SimpleNamespace(outputs=[root], inputs=linear.inputs, stops=linear.stops,
+                                  active=active, records=records, statistics=stats)
 
 
 class _Bar(NDArrayOperatorsMixin):
@@ -116,7 +185,11 @@ def _contract(spec, *operands):
 class BatchPlan:
     """Schedule the already selected host pullbacks in reverse dependency order."""
 
-    def __init__(self, linear):
+    def __init__(self, linear, *, estimate=False):
+        # A dry trace includes the same contractions, masks and constant
+        # deduplication but never packs tables or allocates a device workspace.
+        self.estimate = estimate
+        self.scatter_elements = self.gemms = 0
         self.size = 0
         self.scatters = defaultdict(list)
         self.products = defaultdict(list)
@@ -154,29 +227,43 @@ class BatchPlan:
                 bars[p].ready = max(bars[p].ready, part.ready+1)
         self.depth = bars[target].ready
         del self._fixed
-        self.constants = np.concatenate(self.constants, dtype=np.float64) if self.constants else np.empty(0)
-        self.scatters = {level: tuple(np.concatenate(parts, dtype=dtype)
-                                      for parts, dtype in zip(zip(*items), (np.int32, np.int32, np.float64)))
-                         for level, items in self.scatters.items()}
         self.statistics = dict(layers=self.depth, workspace_bytes=8*self.size,
-                               fixed_bytes=self.constants.nbytes,
-                               scatter_bytes=sum(a.nbytes for s in self.scatters.values() for a in s),
-                               gemms=sum(len(group) for group in self.products.values()),
-                               scatter_elements=sum(s[0].size for s in self.scatters.values()))
+                               fixed_bytes=8*self.fixed_size, scatter_bytes=16*self.scatter_elements,
+                               gemms=self.gemms, scatter_elements=self.scatter_elements,
+                               table_bytes=56*self.gemms)
+        # Per GEMM, vbatch stores three pointers, six int32 dimensions
+        # and one FP64 coefficient. Exclude allocator and driver overhead.
+        self.statistics['device_bytes'] = sum(self.statistics[k] for k in
+            ('workspace_bytes', 'fixed_bytes', 'scatter_bytes', 'table_bytes'))
+        if estimate:
+            return
+        self.constants = np.concatenate(self.constants, dtype=np.float64) if self.constants else np.empty(0)
+        # Pack one level at a time so packed and unpacked tables do not
+        # coexist for the entire schedule. All negative sentinels are gone.
+        for level, items in self.scatters.items():
+            self.scatters[level] = tuple(np.concatenate(parts, dtype=dtype, casting='unsafe')
+                for parts, dtype in zip(zip(*items), (np.uint32, np.uint32, np.float64)))
 
     def alloc(self, shape):
         start = self.size
         self.size += prod(shape)
-        if self.size > np.iinfo(np.int32).max:
-            raise MemoryError('Open CCSD batch exceeds 32-bit cotangent address space')
-        return np.arange(start, self.size, dtype=np.int32).reshape(shape)
+        if self.size > 2**32 and not self.estimate:
+            raise MemoryError('Open CCSD batch exceeds 32-bit unsigned addresses per device. '
+                              'Split the residual with DLPNO_OPEN_CCSD_DEVICES.')
+        # Symbolic indices include -1 for overwritten values. Promote only
+        # the part above the signed range before packing unsigned addresses.
+        dtype = np.int32 if self.size <= 2**31 else np.int64
+        return np.arange(start, self.size, dtype=dtype).reshape(shape)
 
     def scatter(self, bar, dest):
         src, dst = bar.index.ravel(), np.asarray(dest).ravel()
         if src.size != dst.size:
             raise ValueError('Inconsistent CCSD cotangent map')
-        w = np.broadcast_to(bar.weight, bar.shape).ravel()
         keep = src >= 0
+        self.scatter_elements += int(np.count_nonzero(keep))
+        if self.estimate:
+            return
+        w = np.broadcast_to(bar.weight, bar.shape).ravel()
         if not keep.all():
             src, dst, w = src[keep], dst[keep], w[keep]
         if src.size:
@@ -196,7 +283,7 @@ class BatchPlan:
         src, level = bar.index.ravel(), bar.ready
         start = int(src[0])
         if (np.ndim(bar.weight) or bar.weight != 1. or start < 0
-                or not np.array_equal(src, np.arange(start, start+src.size, dtype=np.int32))):
+                or not np.array_equal(src, np.arange(start, start+src.size, dtype=src.dtype))):
             tmp = self.alloc(bar.shape)
             self.scatter(bar, tmp)
             start, level = int(tmp.flat[0]), level+1
@@ -205,8 +292,12 @@ class BatchPlan:
         key = (fixed.ctypes.data, fixed.shape, fixed.strides, fixed.dtype)
         if key not in self._fixed:
             self._fixed[key] = (self.fixed_size, fixed)
-            self.constants.append(fixed.ravel())
+            if not self.estimate:
+                self.constants.append(fixed.ravel())
             self.fixed_size += fixed.size
+        self.gemms += prod(shape[:-2])
+        if self.estimate:
+            return _Bar(self, out, level+1)
         offset = self._fixed[key][0]
         for slot in range(prod(shape[:-2])):
             self.products[level].append((left, start+slot*prod(bar.shape[-2:]),
@@ -215,6 +306,8 @@ class BatchPlan:
 
     def apply_numpy(self, vector):
         """Reference execution of the same address tables for CPU regression tests."""
+        if self.estimate:
+            raise RuntimeError('Cannot execute an estimated CCSD plan')
         work = np.zeros(self.size)
         work[self.seed] = vector
         for level in range(self.depth):

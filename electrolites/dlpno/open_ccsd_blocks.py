@@ -187,8 +187,10 @@ class BlockResidual(OccupiedGroups):
         """Share S(p,ik) T_IK between the ring and occupied Fock terms."""
         st, groups, result = self.state, defaultdict(list), {}
         fp = self.fock(dr, gu)
+        owners = getattr(st, '_cc_owners', {})
         for a, b in strong:
             p = st._sp((a, b))
+            owner = owners.get((a, b), 0)
             for i, j, sign in ((a, b, 1), (b, a, -1)):
                 for k in st.cc[p]['occ']:
                     if k == i:
@@ -196,9 +198,10 @@ class BlockResidual(OccupiedGroups):
                     ik, jk = st._sp((i, k)), st._sp((j, k))
                     ranks = st.nv(p), st.nv(ik), st.nv(jk)
                     direction = sign if (k, j) in fp else 0
-                    groups[ranks, direction].append(((a, b), sign, p, i, j, k, ik, jk))
+                    # Do not fuse projections belonging to different shards.
+                    groups[ranks, direction, owner].append(((a, b), sign, p, i, j, k, ik, jk))
 
-        for (ranks, direction), terms in groups.items():
+        for (ranks, direction, _), terms in groups.items():
             for rows in _chunks(terms, max(ranks)):
                 self.counts['ring_terms'] += len(rows)
                 self.counts['ring_tiles'] += 1

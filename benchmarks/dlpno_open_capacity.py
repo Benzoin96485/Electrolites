@@ -1,0 +1,216 @@
+"""Connected doublet radicals and six-coordinate ROHF capacity probes.
+
+Run with python -m benchmarks.dlpno_open_capacity c8 --mode gradient --devices 0,1.
+Only the batched CCSD transpose is partitioned. The plan mode needs no GPU.
+"""
+import argparse
+import gc
+import json
+import os
+from pathlib import Path
+import time
+from unittest.mock import patch
+
+import numpy as np
+from pyscf import gto
+
+
+def _unit(x):
+    return x / np.linalg.norm(x)
+
+
+def alkyl(n):
+    """Extended zigzag C_n H_(2n+1), terminal CH2 radical, in angstrom."""
+    if n < 2:
+        raise ValueError('At least two carbons are required')
+    a = np.deg2rad(34.)
+    z = np.array([0., 0., 1.])
+    bonds = np.array([[np.cos(a), (-1)**i*np.sin(a), .018*np.sin(i+.2)]
+                      for i in range(n-1)])
+    carbons = np.vstack([np.zeros(3), 1.53*np.cumsum([_unit(v) for v in bonds], axis=0)])
+    atoms = [('C', p) for p in carbons]
+    for k, origin in enumerate(carbons):
+        if k == 0:
+            x = _unit(-bonds[0])
+            y = _unit(np.cross(z, x))
+            directions = [.5*x + sign*np.sqrt(.75)*y for sign in (-1, 1)]
+        elif k == n-1:
+            x = _unit(bonds[-1])
+            y = _unit(np.cross(z, x))
+            directions = [x/3 + np.sqrt(8)/3*(np.cos(phi)*y+np.sin(phi)*np.cross(x, y))
+                          for phi in np.arange(3)*2*np.pi/3]
+        else:
+            x = _unit(_unit(bonds[k-1])-_unit(bonds[k]))
+            y = _unit(np.cross(bonds[k-1], bonds[k]))
+            directions = [x/np.sqrt(3) + sign*np.sqrt(2/3)*y for sign in (-1, 1)]
+        atoms.extend(('H', origin+1.09*v) for v in directions)
+    return atoms
+
+
+def octahedral(metal, ligand):
+    """Slightly distorted six-coordinate water or ammonia test geometry."""
+    axes = np.array([[1, .025, .032], [-1, .04, -.02], [.036, 1, -.054],
+                     [.02, -1, .013], [-.033, .014, 1], [.027, -.048, -1]])
+    atoms = [(metal, np.zeros(3))]
+    for i, axis in enumerate(axes):
+        x = _unit(axis)
+        y = _unit(np.cross(x, np.eye(3)[(i//2+1)%3]))
+        length = (2.18 if metal == 'Mn' else (1.99 if i < 4 else 2.32))
+        origin = (length + .032*np.cos(i*2.4) + .05*(ligand == 'N'))*x
+        atoms.append((ligand, origin))
+        for j in range(2 if ligand == 'O' else 3):
+            angle = .31 + .74*i + j*2*np.pi/(2 if ligand == 'O' else 3)
+            radial = np.cos(angle)*y + np.sin(angle)*np.cross(x, y)
+            v = .586*x + .757*radial if ligand == 'O' else .38*x + .94*radial
+            atoms.append(('H', origin+v))
+    return atoms
+
+
+def molecule(case, basis='sto-3g'):
+    if case.startswith('c') and case[1:].isdigit():
+        atoms, charge, spin = alkyl(int(case[1:])), 0, 1
+    elif case in ('mn6', 'mn6n', 'cu6', 'cu6n'):
+        metal = 'Mn' if case.startswith('mn') else 'Cu'
+        atoms = octahedral(metal, 'N' if case.endswith('n') else 'O')
+        charge, spin = 2, 5 if metal == 'Mn' else 1
+    else:
+        raise ValueError(f'Unknown capacity case {case}')
+    return gto.M(atom=atoms, basis=basis, charge=charge, spin=spin, verbose=0)
+
+
+def parent(case, basis='sto-3g', *, screen=False, ccsd_only=False, ri_cache_mib=64):
+    from benchmarks.dlpno_open_metals import reference
+    from benchmarks.dlpno_open_triples import _local, _solve
+    start = time.perf_counter()
+    mol = molecule(case, basis)
+    cu, mn = case.startswith('cu'), case.startswith('mn')
+    guess = '1e' if case == 'cu6' else 'minao'
+    mf = reference(mol, guess=guess, second_order=cu or mn)
+    d = _local(mf, ensure_minimum=True, MIN_TNOS=1, cache_bytes=ri_cache_mib << 20,
+               DIIS_MAX_VECS=48 if cu else 24 if mn else 6,
+               coupled_singles=cu or mn, singles_floor=.05 if cu else 0.)
+    if screen:
+        d.stop_after = 'mp2'
+    if ccsd_only:
+        d.triples = None
+    _solve(d)
+    return d, dict(case=case, basis=basis, atoms=mol.natm, nao=mol.nao,
+                   charge=mol.charge, spin=mol.spin, reference=mf.e_tot, guess=guess,
+                   scf_norm=np.linalg.norm(mf.get_grad(mf.mo_coeff, mf.mo_occ)),
+                   wall=time.perf_counter()-start, timings=d.timings, energy=d.e,
+                   ri_cache_mib=ri_cache_mib, ri_counts=dict(d.local_integrals.counts),
+                   spatial=d.n, pairs=len(d.pl), strong=int(d.strong.sum()),
+                   spin_triples=len(getattr(d, 'sot', ())), aux=d.auxmol.nao)
+
+
+def probe(solver, count, *, execute=False):
+    """Trace the CCSD root on CPU or check its resident GPU transpose."""
+    from electrolites.dlpno import open_adjoint as oa, reverse as ad
+    from electrolites.dlpno.open_ccsd_batch import BatchPlan, pair_owners, row_shards
+
+    class Done(Exception):
+        pass
+
+    rows, implicit = oa.OpenAdjoint._cc_rows, oa.implicit
+    owners, plans = [], []
+
+    def partition(state, g, singles, doubles, **kwargs):
+        if count > 1 and not execute:
+            state._cc_owners = pair_owners(state, doubles, count)
+            owners[:] = [0]*len(singles)+[state._cc_owners[k] for k in doubles]
+        return rows(state, g, singles, doubles, **kwargs)
+
+    def trace(name, x, residual, *args, **kwargs):
+        if name != 'ccsd':
+            return implicit(name, x, residual, *args, **kwargs)
+        error = float(np.max(abs(residual.v), initial=0.))
+        if not np.isfinite(error) or error > 1.e-8:
+            raise RuntimeError(f'CCSD residual {error} exceeds tolerance')
+        result.update(variables=x.size, primal_residual=error)
+        linear = ad.Linearization([residual], [x])
+        if execute:
+            start = time.perf_counter()
+            action = kwargs['transpose'](linear)
+            try:
+                result.update(operator=action.statistics, setup_seconds=time.perf_counter()-start)
+                rng = np.random.default_rng(617)
+                for _ in range(2):
+                    seed = rng.normal(size=x.size)
+                    start = time.perf_counter()
+                    actual = action(seed)
+                    elapsed = time.perf_counter()-start
+                    delta = float(np.max(abs(actual-linear([seed])[0])))
+                    if not np.isfinite(delta) or delta > 1.e-9:
+                        raise RuntimeError(f'GPU amplitude transpose disagrees with host by {delta}')
+                    result['checks'].append(dict(seconds=elapsed, max_error=delta))
+            finally:
+                action.close()
+            raise Done
+        views = row_shards(linear, owners) if count > 1 else [(None, linear)]
+        for _, view in views:
+            plans.append(BatchPlan(view, estimate=True).statistics)
+        raise Done
+
+    result = dict(checks=[])
+    with patch.object(oa, 'implicit', trace), patch.object(oa.OpenAdjoint, '_cc_rows', partition):
+        method = (solver.nuc_grad_method(level='ccsd', backend='cupy', ri_backend='gpu')
+                  if execute else solver.nuc_grad_method(level='ccsd', backend='numpy'))
+        try:
+            method._response(solver, 'ccsd').total_energy()
+        except Done:
+            if not execute:
+                result.update(shards=plans, peak_device_plan_bytes=max(p['device_bytes'] for p in plans),
+                              addressable=all(p['workspace_bytes'] <= 8*2**32 for p in plans))
+            return result
+    raise RuntimeError('No CCSD root found')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('case', help='cN for a terminal radical, mn6/cu6 for water, mn6n/cu6n for ammonia')
+    parser.add_argument('--basis', default='sto-3g')
+    parser.add_argument('--ri-cache-mib', type=int, default=64, help='Host local RI cache budget')
+    parser.add_argument('--mode', choices=('mp2', 'energy', 'plan', 'operator', 'gradient'),
+                        default='mp2')
+    parser.add_argument('--devices', default='0', help='CUDA-visible ordinals for the CCSD transpose')
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    devices = tuple(int(x) for x in args.devices.split(','))
+    if min(devices) < 0 or len(devices) != len(set(devices)):
+        parser.error('Expected distinct, non-negative GPU ordinals')
+    if args.mode in ('gradient', 'operator'):
+        from pyscf import __config__
+        __config__.num_devices = 1
+        os.environ['DLPNO_NGPU'] = '1'
+        os.environ['DLPNO_OPEN_CCSD_DEVICES'] = args.devices
+        os.environ.setdefault('DLPNO_OPEN_TRIPLES_SOURCE_WORKSPACE_MIB', '1024')
+        os.environ.setdefault('DLPNO_ADJOINT_CUDA_GRAPH', '1')
+    from benchmarks.dlpno_open_triples import native
+    d, info = parent(args.case, args.basis, screen=args.mode == 'mp2',
+                     ccsd_only=args.mode in ('plan', 'operator'), ri_cache_mib=args.ri_cache_mib)
+    print(args.case, 'parent', info['wall'], 's', info['strong'], 'strong pairs', flush=True)
+    if args.mode == 'gradient':
+        from benchmarks.dlpno_open_alkyl import run
+        run(args.case, d, info, 1, args.output, defer_gc=True)
+        return
+    report = dict(mode=args.mode, job=os.getenv('SLURM_JOB_ID'), parent=info)
+    if args.mode in ('plan', 'operator'):
+        enabled = gc.isenabled()
+        try:
+            gc.disable()
+            if args.mode == 'operator':
+                from benchmarks.dlpno_open_alkyl import _device_memory, _host_peak
+                with _device_memory() as memory:
+                    report['ccsd'] = probe(d, len(devices), execute=True)
+                report.update(device_memory=memory, host_peak_MiB=_host_peak())
+            else:
+                report['ccsd'] = probe(d, len(devices))
+        finally:
+            gc.collect()
+            if enabled:
+                gc.enable()
+    args.output.write_text(json.dumps(report, indent=2, default=native, allow_nan=False)+'\n')
+
+
+if __name__ == '__main__':
+    main()

@@ -8,7 +8,7 @@ import time
 from types import SimpleNamespace
 
 import numpy as np
-from scipy.linalg import solve_sylvester
+from scipy.linalg import solve_sylvester, solve_triangular
 
 from . import reverse as ad, setup as su
 from .adjoint import AdjointDLPNO, orthocanonicalize, values
@@ -53,11 +53,25 @@ def _cholesky(a):
         # dL = L Phi(L^-1 dA L^-T), Phi keeps half the diagonal.
         b = np.tril(l.T @ bar)
         b[np.diag_indices(len(l))] *= .5
-        b = np.linalg.solve(l.T, b)
-        b = np.linalg.solve(l.T, b.T)
+        b = solve_triangular(l, b, lower=True, trans='T')
+        b = solve_triangular(l, b.T, lower=True, trans='T')
         return ((b+b.T)*.5,)
 
     return ad.operation(l, [a], reverse)
+
+
+def _half_solve(l, rhs, *, lower):
+    """Half-fit against an existing Cholesky factor, including its response."""
+    factor, x = ad.primal(l), ad.primal(rhs)
+    value = solve_triangular(factor, x, lower=lower)
+
+    def reverse(bar, needed=(True, True)):
+        y = solve_triangular(factor, bar, lower=lower, trans='T')
+        # The solve is the restriction of the dense solve to a Cholesky
+        # factor. Its pullback projects onto the lower triangle in _cholesky.
+        return (-y @ value.T if needed[0] else None, y if needed[1] else None)
+
+    return ad.operation(value, (l, rhs), reverse, reverse)
 
 
 def _singles(inputs, ncore):
@@ -235,7 +249,23 @@ class OpenAdjoint(RefUDLPNO2):
         diag = np.concatenate(diagonal)
         transpose = None
         if cc:
-            residual = self._cc_rows(g, singles, doubles, check=check)
+            if self.backend == 'cupy':
+                if os.environ.get('DLPNO_OPEN_CCSD_BATCH', '1') == '1':
+                    from .open_ccsd_gpu import BatchedTranspose, ShardedTranspose, ccsd_devices
+                    devices = ccsd_devices()
+                    if devices:
+                        from .open_ccsd_batch import pair_owners
+                        self._cc_owners = pair_owners(self, doubles, len(devices))
+                        owners = [0]*len(singles)+[self._cc_owners[k] for k in doubles]
+                        transpose = lambda linear: ShardedTranspose(linear, devices, owners)
+                    else:
+                        transpose = BatchedTranspose
+                elif os.environ.get('DLPNO_OPEN_CCSD_DEVICES'):
+                    raise ValueError('DLPNO_OPEN_CCSD_DEVICES requires the batched CCSD transpose')
+            try:
+                residual = self._cc_rows(g, singles, doubles, check=check)
+            finally:
+                vars(self).pop('_cc_owners', None)
             if check is not None:
                 # A small energy difference alone says little about the
                 # residual. Require the tightened full-block RMS test too.
@@ -247,14 +277,10 @@ class OpenAdjoint(RefUDLPNO2):
                         and abs(check['energy_error']) < self.opt['E_CONVERGENCE']
                         and check['residual_max'] <= 1e-8):
                     return False
-            if self.backend == 'cupy':
-                if os.environ.get('DLPNO_OPEN_CCSD_BATCH', '1') == '1':
-                    from .open_ccsd_gpu import BatchedTranspose
-                    transpose = BatchedTranspose
-                else:
-                    from .open_ccsd_gpu import CCSDPlan
-                    plan = CCSDPlan(state, x.v, residual.v, singles, doubles)
-                    transpose = lambda _: plan.build()
+            if self.backend == 'cupy' and transpose is None:
+                from .open_ccsd_gpu import CCSDPlan
+                plan = CCSDPlan(state, x.v, residual.v, singles, doubles)
+                transpose = lambda _: plan.build()
         else:
             residual = ad.concatenate([self._mp2_residual(*k, g)[ix]
                                        for k, ix in doubles.items()])
@@ -532,7 +558,7 @@ _numeric = _OpenNumpy()
 _numeric.linalg.cholesky = _cholesky
 _setup = SimpleNamespace(**vars(su))
 _setup.orthocanonicalize = orthocanonicalize
-_linalg = SimpleNamespace(solve=ad.solve, solve_triangular=ad.solve,
+_linalg = SimpleNamespace(solve=ad.solve, solve_triangular=_half_solve,
                           block_diag=_block_diag)
 _namespace = dict(np=_numeric, lib=SimpleNamespace(einsum=ad.einsum),
                   scipy=SimpleNamespace(linalg=_linalg), su=_setup)
