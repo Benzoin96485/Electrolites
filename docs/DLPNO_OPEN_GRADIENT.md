@@ -6,9 +6,9 @@ The gradient differentiates the spin-orbital energy equations in
 of the total energy in Hartree/bohr. Forces have the opposite sign.
 The dense CPU reference accepts a GPU energy parent. The experimental
 local implementation can move three-center integrals, their derivatives,
-the forward iterative triples solve and repeated amplitude transpose
-products to one GPU. Validation so far
-covers small systems.
+the forward iterative triples solve, CCSD residual integral products
+and repeated amplitude transpose products to one GPU. Validation covers
+small molecules and separated hydrogen fragments up to 41 atoms.
 
 ## Getting started
 
@@ -77,7 +77,9 @@ The following settings apply to high-spin references.
 | `ri_backend="gpu"` with local RI | Generate, transform and differentiate the three-center blocks on the GPU. The metric and cache stay on the host. Defaults to the parent's RI device or CPU. |
 | `ri_pair_cut=0.` on a local energy | Positive values below one screen AO center pairs by Gaussian product attenuation. The default keeps every pair in the coefficient support. |
 | `ri_tile_ao=64` on the local gradient | Stream AO shell tiles of the integral derivative. A single shell can exceed the tile size. Zero restores explicit AO and auxiliary-center derivatives. |
-| `backend="cupy"` on the gradient | Run the forward iterative triples solve and LMP2, CCSD and triples Jacobian transposes on the GPU. The CCSD root check or refinement, triples source construction, SciPy GMRES, final source sweep and orbital response run on the host. |
+| `backend="cupy"` on the local gradient | Run the forward iterative triples solve, CCSD source batches in both directions and LMP2, CCSD and triples Jacobian transposes on the GPU. The host handles root checks, CCSD refinement, triples sources, SciPy GMRES, the rest of the reverse graph and orbital response. |
+| `somo_hops=None` on `CPUUDLPNO` with local RI | Keep every SOMO. A positive integer restricts the beta basis by occupied graph distance. |
+| `ensure_minimum=True` on `CPUUDLPNO` | Check Boys curvature and repair saddles separately in the doubly and singly occupied blocks. |
 
 For example, with the converged UHF and settings above, the following
 uses the same spatial and coefficient selections for the energy and
@@ -94,7 +96,8 @@ print(method.profile["ri"], method.diagnostics["ccsd"])
 ```
 
 For the exact local RI limit relative to the host equations, omit both
-screening dictionaries and leave both coefficient cutoffs at zero. This
+screening dictionaries and leave all coefficient and AO pair cutoffs
+at zero with the default full SOMO space. This
 can still involve every AO. Positive cutoffs change the energy and its
 derivative. Refine them against the target accuracy. The optional
 hierarchical dipole tail replaces the all-pairs distant sum.
@@ -185,6 +188,16 @@ uses the numerical solver. Set `DLPNO_OPEN_CCSD_SHARE=0` for numerical
 refinement of the transported guess or `DLPNO_OPEN_CCSD_WARM_START=0`
 to start from LMP2.
 
+Nearly dependent PAOs can give large coefficients in $U=X_{\rm new}^T
+S X_{\rm old}$. Each spin block checks both self overlaps and
+$UU^T$ against the identity at 1e-9. Failed blocks retry these same
+tests in `longdouble` where it has extra precision. A successful
+retry increments `initial_guess["precision_recoveries"]`. Only after
+the tests pass do we extract the orthogonal polar factor to rotate
+amplitudes. This prevents small overlap errors from rescaling a root.
+`DLPNO_OPEN_CCSD_POLAR=0` selects the original transport. Both modes
+apply the full CCSD residual and energy checks.
+
 The local implementation gathers RI columns by spatial orbital and
 projects the two spins separately. All spin pairs of one spatial
 pair share its virtual Fock intermediate and projected occupied
@@ -194,6 +207,25 @@ eliminates ladder terms with a different number of beta electrons.
 Consecutive triples reuse half-fitted tensors only for the same TNO
 space and occupied list, with the cache cleared between TNO passes.
 Set `DLPNO_OPEN_GROUP_SPIN=0` for the original spin loops.
+
+The [CCSD source contractions](../electrolites/dlpno/open_ccsd_sources.py)
+depend on orbitals and fitted integrals and stay fixed during the
+amplitude solve. Pair exchange, the occupied ladder and the direct and
+exchange parts of the ring use one list of local products. For each
+$Y=A^T B$ with a common auxiliary dimension, reverse accumulation gives
+
+$$
+\bar A \mathrel{+}= B\bar Y^T,\qquad
+\bar B \mathrel{+}= A\bar Y.
+$$
+
+Both traversals use the closed-shell variable-size GEMM kernel on the
+CuPy path. Products sharing an input accumulate into the same address
+within a tile. The CPU path uses the same plan with NumPy. The tile
+target is 64 MiB for inputs, input adjoints and outputs, excluding address
+tables. A single product can exceed that target. The host retains the AD
+graph and the packed outputs. Set `DLPNO_OPEN_CCSD_SOURCES=0` for the
+original contractions. Counts appear in `diagnostics["ccsd_sources"]`.
 
 The [CCSD transpose plan](../electrolites/dlpno/open_ccsd_batch.py) follows
 the paths between the independent amplitudes and the converged residual
@@ -298,6 +330,16 @@ solve propagates the source into both the orbital frame and AO dipoles.
 An unresolved source in a continuous null space raises an error.
 See [open_orbitals.py](../electrolites/dlpno/open_orbitals.py).
 
+For separated fragments, canonical orbitals can be stationary at a
+Boys saddle. `CPUUDLPNO(..., ensure_minimum=True)` starts from projected
+atomic orbitals, applies the closed-shell Jacobi and curvature checks
+to each nontrivial block and orders its orbitals by dominant AO. The
+diagnostics are in `localization_info`. For a verified minimum with
+lowest scaled curvature above 1e-8 the adjoint uses the shared
+matrix-free MINRES solver with diagonal scaling. It checks the original
+unscaled residual to 1e-8. The spectral solver handles unverified or
+nearly singular blocks and checks the discarded source explicitly.
+
 ### Pair spaces, MP2 and CCSD
 
 The normalized projected AO basis is constructed from
@@ -308,6 +350,24 @@ and SOMO contributions to the pair overlaps and RI integrals all vary
 with geometry. The reverse sweep includes PAO normalization, the retained
 pivot columns, both generations of PNOs, the SOMO singles spaces, TNOs,
 RI three-center tensors and the two-center fitting metric.
+
+`CPUUDLPNO(..., integral_backend="local", somo_hops=h)` optionally
+restricts the beta SOMO basis. For each occupied endpoint $i$ collect
+the singly occupied orbitals reached in at most $h$ edges of the
+retained spatial pair graph, including $i$ itself. A pair or triplet
+uses the union over its endpoints. This changes both the energy and its
+derivative. The default `None` keeps all SOMOs. Each displacement must
+retain the same selections for a smooth derivative.
+
+If $X^\beta_p=(P_p,S_p)$ denotes the vertical stack of PAO and SOMO
+coefficient rows, the beta overlap uses
+$P_p^T S^{\rm PAO}_{pq} P_q + S_p^T J_{pq} S_q$. The rectangular
+$J_{pq}$ matches identical global SOMO labels. RI contractions select
+the two sets of rows independently. Empty or disjoint sets give a zero
+SOMO overlap. The amplitude transport and replay compare these labels
+as well as PAO domains. `grad.profile["somo"]` reports totals over
+ordered pair and final triplet spaces. With bounded degree and fixed
+$h$, the number of SOMOs per local space is bounded.
 
 For each unordered occupied spin pair $I<J$, use independent allowed
 entries $A<B$ of an antisymmetric virtual matrix and reconstruct the
@@ -590,6 +650,117 @@ python -m benchmarks.dlpno_open_local --chain 7 9
 python -m benchmarks.dlpno_open_local --chain 9 --ri-pair-cut 1e-6
 ```
 
+### CCSD source batching and spatial domains
+
+The [spatial measurements](../benchmarks/data/dlpno_open_spatial_20261214.json)
+include all timings below. For the source comparison, one A100-SXM4-80GB
+ran a warm-up and three timed gradients per mode on a common host
+energy. The medians in seconds include setup and synchronization.
+The only change was batching of the residual integral products and
+their reverse contractions. The largest change over all gradient
+components was 6.11e-16 Hartree/bohr.
+
+| System | Original | Batched | Speedup | CCSD replay | Correlation reverse |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CH₂⁺, DF-UHF/QRO, 6-31G | 2.383 | 2.188 | 1.09× | 0.348 → 0.272 | 1.059 → 0.939 |
+| CH₂⁺ + H₂, 3 Å, ROHF, STO-3G | 3.925 | 3.440 | 1.14× | 1.027 → 0.737 | 1.729 → 1.567 |
+
+For CH₂⁺ with four H₂ spectators spaced 3 Å apart, one and two hops
+kept 23 and 26 of 30 SOMO entries. The maximum gradient changes were
+5.69e-9 and 6.91e-12 Hartree/bohr relative to all SOMOs. Both still
+needed 56,484 CPU derivative elements. A separate seven-atom check
+using GPU RI for energy and gradient with one hop agreed with a fresh
+terminal H $z$ difference to 4.32e-9 Hartree/bohr.
+
+The [spatial probe](../benchmarks/dlpno_open_spatial.py) places a
+neutral H₅ doublet near the origin and adds neutral H₆ chains at
+successive positive and negative Cartesian axes. This synthetic
+ROHF/STO-3G series grows both the spin triples and the RI work.
+All runs use coefficient cutoffs of 1e-5, `ri_pair_cut=1e-4` and
+the same verified Boys minimum for both modes. The control includes
+every SOMO and uses the original source contractions. The local mode
+uses two hops and batched sources. Both use CPU energy calculations
+and CuPy gradients with GPU RI. Times exclude the energy. Job 63197916
+ran each mode once on one A100-SXM4-80GB after a five-atom warm-up,
+local first, with the original transport and spectral Boys response.
+
+| Atoms | Center spacing, Å | Spin triples | SOMO entries | GPU derivative elements, control → local | Gradient seconds, control → local | Maximum change, Hartree/bohr |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 11 | 8.5 | 26 | 31/32 | 30,150 → 30,150 | 6.70 → 6.30 | 2.36e-10 |
+| 11 | 10 | 26 | 24/30 | 25,920 → 25,920 | 5.74 → 5.33 | 8.60e-14 |
+| 23 | 10 | 58 | 24/58 | 55,620 → 42,120 | 14.07 → 12.71 | 8.60e-14 |
+| 41 | 10 | 106 | 24/100 | 124,245 → 84,555 | 31.05 → 29.63 | 1.11e-9 |
+
+At 10 Å the largest AO unions in local mode contained 11, 11 and
+15 functions. CPU and GPU tile counts use different shell layouts.
+The table compares GPU counts only. These are comparisons to the
+same screened RI model. Single wall times are sensitive to host load.
+This series alone cannot determine the asymptotic cost for a connected
+system or a larger basis.
+
+Independent central differences used a step of 1e-4 bohr and rebuilt
+both displaced energies. Absolute errors for H0 $x$ were 4.05e-11
+and 2.26e-11 Hartree/bohr at the two 11-atom spacings and 2.65e-11
+at 23 atoms. Job 63198004 checked H40 $x$ at 41 atoms to 1.51e-9
+Hartree/bohr. These are individual components. The matrix-free Boys
+result in that job differed from the spectral gradient by at most
+1.05e-14 Hartree/bohr over all 123 components.
+
+The 41-atom case exposed five failed pair transports with PAO metric
+condition numbers around 3e12. Both initial runs spent 24 iterations
+reconverging CCSD. The current probe also enables the polar transport
+in local mode and retains the original transport for the control.
+
+Job 63198128 measured the combined changes on the 41-atom model.
+One A100-SXM4-40GB ran both modes after an H₅ warm-up, one measurement
+per mode, local first. Both used the matrix-free Boys response.
+The control kept all SOMOs, the original CCSD sources and the original
+transport. Seven spin spaces passed the extended-precision recheck in
+local mode. This recovered five spatial pair transports. All 41 singles
+and 76 strong doubles blocks were available for the CCSD root check.
+Its maximum block RMS was 3.86e-13, maximum independent residual was
+1.53e-12 and absolute energy discrepancy was 2.19e-14 Hartree.
+
+| Quantity | Control | Local |
+| --- | ---: | ---: |
+| CCSD refinement iterations | 24 | 0 |
+| CCSD replay, s | 11.56 | 4.89 |
+| Triples prescreen and triples, s | 5.69 | 6.71 |
+| Correlation reverse, s | 10.05 | 7.80 |
+| Full gradient after energy, s | 32.27 | 24.69 |
+| Energy plus gradient after SCF, s | 40.81 | 32.53 |
+
+The full gradient was 1.31× faster, including a 1.02 s increase in
+the triples stages. The combined energy and gradient speedup was 1.25×.
+The largest difference from the control was 1.11e-9 Hartree/bohr.
+With the same two-hop model, the change from the fully iterated
+gradient of job 63198004 was 1.30e-13 Hartree/bohr. The final H40
+$x$ component agreed with the displaced energies from that job to
+1.51e-9 Hartree/bohr. The linked data contain the three full gradients
+and both displaced energies. Timing scatter and the increased triples
+time warrant separate tests before extrapolating to other systems.
+
+Job 63198232 rebuilt the energy at the center and at two further
+displacements of all 41 atoms. The direction $v$ came from a Gaussian
+draw with seed 4106, with translation removed and unit Euclidean norm.
+The recorded pair, domain, rank, support and tree selections agreed
+at all three geometries. For $h=10^{-4}$ bohr, $g^T v$ was
+−0.004639719295 and $[E(R+hv)-E(R-hv)]/(2h)$ was −0.004639719062
+Hartree/bohr. The absolute error was 2.33e-10 Hartree/bohr. This
+checks one projection that includes all 123 entries. The data include
+the direction for independent recomputation.
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+export DLPNO_ADJOINT_CUDA_GRAPH=1
+python -m benchmarks.dlpno_open_local --dimers 0 1 --spacing 3 --compare 3 --sources
+python -m benchmarks.dlpno_open_local --dimers 2 --spacing 3 --ri-pair-cut 1e-4 --somo-hops 1 --backend cupy --ri-backend gpu --fd
+python -m benchmarks.dlpno_open_spatial --fragments 1 --spacing 8.5 --gpu --warmup --compare --fd
+python -m benchmarks.dlpno_open_spatial --fragments 3 --gpu --warmup --compare --fd
+python -m benchmarks.dlpno_open_spatial --fragments 6 --gpu --warmup --compare --fd --fd-atom 40
+python -m benchmarks.dlpno_open_spatial --fragments 6 --gpu --warmup --fd --fd-seed 4106
+```
+
 ## Scope and failure modes
 
 - Use real, high-spin, occupied-first ROHF or UHF orbitals with integer
@@ -607,9 +778,10 @@ python -m benchmarks.dlpno_open_local --chain 9 --ri-pair-cut 1e-6
   classes against the parent. A default total-energy discrepancy above
   2e-8 Hartree or a primal or adjoint residual above 1e-8 causes an error.
   Inspect `grad.diagnostics` and tighten the energy calculation first.
-- The reference still uses global AO and orbital matrices and a dense
-  Boys Hessian. The spin tensors and host reverse graph limit system
-  size. All SOMOs enter the beta virtual space. Their count and the
+- The reference still uses global AO and orbital matrices. The spectral
+  Boys solver builds a dense Hessian when a nonsingular minimum has
+  not been verified. The spin tensors and host reverse graph limit
+  system size. With the default full SOMO space its size and the
   union of AO supports can grow. Atom subsets reduce only part of the
   final contraction. The [closed-shell local GPU implementation](DLPNO_LOCAL_ADJOINT.md)
   has separate scaling and memory characteristics. No open-shell

@@ -1,0 +1,2219 @@
+{
+  "units": "Hartree, bohr, seconds, KiB for process RSS, angstrom for fragment spacing. Atom indices start at zero.",
+  "source_device": "NVIDIA A100-SXM4-80GB",
+  "blas_threads": 1,
+  "cuda_graph": true,
+  "method": "high-spin DLPNO-CCSD(T) with iterative triples and local RI",
+  "source_comparison": {
+    "job": "63197661",
+    "controls": "Identical parent, full SOMOs, ri_pair_cut=0, only the source batching switch varies. Warm up once, then six timed runs.",
+    "cases": [
+      {
+        "atoms": 3,
+        "warmup_seconds": 11.814732309001556,
+        "trials": [
+          {
+            "sources": true,
+            "gradient_seconds": 2.194591700001183,
+            "change": 4.0245584642661925e-16,
+            "ccsd": 0.2722893099999055,
+            "correlation_reverse": 0.9337799300010374
+          },
+          {
+            "sources": false,
+            "gradient_seconds": 2.4892254450023756,
+            "change": 6.106226635438361e-16,
+            "ccsd": 0.3344001969999226,
+            "correlation_reverse": 1.0490383750002366
+          },
+          {
+            "sources": false,
+            "gradient_seconds": 2.3832387039983587,
+            "change": 4.215378046623641e-16,
+            "ccsd": 0.3599341209992417,
+            "correlation_reverse": 1.0590798619996349
+          },
+          {
+            "sources": true,
+            "gradient_seconds": 2.100120531998982,
+            "change": 3.5388358909926865e-16,
+            "ccsd": 0.25908283200260485,
+            "correlation_reverse": 0.9387920019980811
+          },
+          {
+            "sources": true,
+            "gradient_seconds": 2.1877496580018487,
+            "change": 2.706168622523819e-16,
+            "ccsd": 0.2806307509999897,
+            "correlation_reverse": 0.9404832610016456
+          },
+          {
+            "sources": false,
+            "gradient_seconds": 2.327152132002084,
+            "change": 4.718447854656915e-16,
+            "ccsd": 0.3480430699964927,
+            "correlation_reverse": 1.0594419019980705
+          }
+        ],
+        "ccsd_sources": {
+          "backend": "cupy",
+          "tiles": 1,
+          "products": 141,
+          "reverse_products": 282,
+          "largest_tile_bytes": 4196096,
+          "mixed_domains": 19
+        },
+        "control": {
+          "gradient_seconds": 2.3832387039983587,
+          "ccsd": 0.3480430699964927,
+          "correlation_reverse": 1.0590798619996349
+        },
+        "batched": {
+          "gradient_seconds": 2.1877496580018487,
+          "ccsd": 0.2722893099999055,
+          "correlation_reverse": 0.9387920019980811
+        }
+      },
+      {
+        "atoms": 5,
+        "warmup_seconds": 3.580015411000204,
+        "trials": [
+          {
+            "sources": true,
+            "gradient_seconds": 3.5185534239972185,
+            "change": 3.3306690738754696e-16,
+            "ccsd": 0.8080727399974421,
+            "correlation_reverse": 1.5942459780017089
+          },
+          {
+            "sources": false,
+            "gradient_seconds": 3.7963800449979317,
+            "change": 2.0816681711721685e-16,
+            "ccsd": 0.8957148640001833,
+            "correlation_reverse": 1.7294717229997332
+          },
+          {
+            "sources": false,
+            "gradient_seconds": 3.925280359999306,
+            "change": 2.1423834928313568e-16,
+            "ccsd": 1.0267537899999297,
+            "correlation_reverse": 1.721351116997539
+          },
+          {
+            "sources": true,
+            "gradient_seconds": 3.4402006290001736,
+            "change": 3.885780586188048e-16,
+            "ccsd": 0.7365215050012921,
+            "correlation_reverse": 1.5666545259991835
+          },
+          {
+            "sources": true,
+            "gradient_seconds": 3.3637363699999696,
+            "change": 3.885780586188048e-16,
+            "ccsd": 0.7058033370012708,
+            "correlation_reverse": 1.5567737810015387
+          },
+          {
+            "sources": false,
+            "gradient_seconds": 3.9612662689978606,
+            "change": 3.0531133177191805e-16,
+            "ccsd": 1.038702439996996,
+            "correlation_reverse": 1.731052944000112
+          }
+        ],
+        "ccsd_sources": {
+          "backend": "cupy",
+          "tiles": 1,
+          "products": 290,
+          "reverse_products": 580,
+          "largest_tile_bytes": 4779912,
+          "mixed_domains": 31
+        },
+        "control": {
+          "gradient_seconds": 3.925280359999306,
+          "ccsd": 1.0267537899999297,
+          "correlation_reverse": 1.7294717229997332
+        },
+        "batched": {
+          "gradient_seconds": 3.4402006290001736,
+          "ccsd": 0.7365215050012921,
+          "correlation_reverse": 1.5666545259991835
+        }
+      }
+    ]
+  },
+  "cpu_somo_probes_before_source_batching": {
+    "model": "CH2+ and H2 at 3 angstrom intervals, STO-3G, ri_pair_cut=1e-4",
+    "cases": [
+      {
+        "atoms": 7,
+        "somo": {
+          "hops": 1,
+          "spaces": 24,
+          "kept": 23,
+          "full": 24,
+          "maximum": 1
+        },
+        "derivative_elements": 28332,
+        "envelopes": {
+          "enabled": true,
+          "count": 7,
+          "maximum": 11,
+          "total": 77
+        },
+        "fd_error": 2.6094091609696335e-09,
+        "energy_change": 5.06055641835701e-10,
+        "max_gradient_change": 5.678563782390844e-09
+      },
+      {
+        "atoms": 7,
+        "somo": {
+          "hops": 2,
+          "spaces": 24,
+          "kept": 24,
+          "full": 24,
+          "maximum": 1
+        },
+        "derivative_elements": 28332,
+        "envelopes": {
+          "enabled": true,
+          "count": 7,
+          "maximum": 11,
+          "total": 77
+        },
+        "energy_change": 0.0,
+        "max_gradient_change": 0.0
+      },
+      {
+        "atoms": 11,
+        "somo": {
+          "hops": 1,
+          "spaces": 30,
+          "kept": 23,
+          "full": 30,
+          "maximum": 1
+        },
+        "derivative_elements": 56484,
+        "envelopes": {
+          "enabled": true,
+          "count": 11,
+          "maximum": 15,
+          "total": 165
+        },
+        "energy_change": 5.068869768365403e-10,
+        "max_gradient_change": 5.694551882123866e-09
+      },
+      {
+        "atoms": 11,
+        "somo": {
+          "hops": 2,
+          "spaces": 30,
+          "kept": 26,
+          "full": 30,
+          "maximum": 1
+        },
+        "derivative_elements": 56484,
+        "envelopes": {
+          "enabled": true,
+          "count": 11,
+          "maximum": 15,
+          "total": 165
+        },
+        "energy_change": 6.750155989720952e-13,
+        "max_gradient_change": 6.9139017427888305e-12
+      }
+    ]
+  },
+  "spatial": {
+    "model": "H5 doublet plus neutral H6 chains, ROHF/STO-3G. Fresh CPU energy. CuPy gradient with GPU RI after H5 warm-up. Single run per mode, local first. Spectral Boys adjoint in both modes.",
+    "controls": "Same verified Boys minimum and pair cutoff. All SOMOs and unbatched sources for control. Two hops and batched sources for local.",
+    "cases": [
+      {
+        "fragments": 1,
+        "spacing": 8.5,
+        "pair_cut": 0.0001,
+        "slurm_job": "63197916",
+        "scf_seconds": 0.0849520530027803,
+        "max_gradient_change": 2.364884676975265e-10,
+        "energy_change": 6.362999016573667e-11,
+        "step_bohr": 0.0001,
+        "plus_minus": [
+          -6.063745022422896,
+          -6.063748439813644
+        ],
+        "fd_atom": 0,
+        "fd_axis": 0,
+        "finite_difference": 0.01708695373636715,
+        "fd_error": 4.052753965755329e-11,
+        "analytic": 0.01708695377689469,
+        "speedup": 1.0641308547726827,
+        "derivative_reduction": 0.0,
+        "local": {
+          "atoms": 11,
+          "device": "NVIDIA A100-SXM4-80GB",
+          "sources": true,
+          "energy": -6.063746731167259,
+          "energy_seconds": 2.4809528189944103,
+          "spatial_pairs": 22,
+          "spin_triples": 26,
+          "boys": {
+            "domo": {
+              "scaled_curvature": 0.9997916860422245,
+              "mode_curvature": 45.60944136695056,
+              "residual": 1.2212453270876722e-15,
+              "stationary_residual": 3.201251939115395e-12,
+              "verified_minimum": true,
+              "saddle_repairs": 1
+            }
+          },
+          "gradient_seconds": 6.300620838999748,
+          "translation_max": 2.7755575615628914e-16,
+          "timings": {
+            "crude_prescreen": 0.20953632600139827,
+            "lmp2_pnos": 0.08788362698396668,
+            "lmp2_iter": 0.1586269550025463,
+            "recompute_pnos": 0.10787016298854724,
+            "lccsd": 1.2665231660066638,
+            "t0_prescreen": 0.5929761879961006,
+            "triples": 0.9574318260129075,
+            "correlation_reverse": 2.514431053015869,
+            "orbital_reverse": 0.011114844994153827,
+            "reverse": 2.7406219610129483,
+            "nuclear_contraction": 0.03693296801066026
+          },
+          "somo": {
+            "hops": 2,
+            "spaces": 32,
+            "kept": 31,
+            "full": 32,
+            "maximum": 1
+          },
+          "envelopes": {
+            "enabled": true,
+            "count": 11,
+            "maximum": 11,
+            "total": 121
+          },
+          "peak_process_rss_kib": 1881400,
+          "pool_bytes_after": 599795200,
+          "blocks": {
+            "integral_elements": 10318,
+            "derivative_elements": 30150,
+            "largest_derivative_bytes": 8928,
+            "largest_backtransform_ao": 11,
+            "gpu_integral_calls": 66
+          },
+          "ccsd": {
+            "initial_guess": {
+              "singles": 11,
+              "doubles": 21,
+              "weak": 3,
+              "fallback": 0
+            },
+            "root_check": {
+              "rms": 1.704394550334532e-12,
+              "energy_error": -6.217248937900877e-15,
+              "residual_max": 5.1747633955656624e-12
+            },
+            "reused_root": true,
+            "primal_iterations": 0,
+            "operator_setup_seconds": 0.695821283996338,
+            "krylov_seconds": 0.041351352992933244
+          },
+          "adjoint_residuals": {
+            "rohf": 5.246433645053443e-14,
+            "boys_domo": 2.7136818047659647e-19,
+            "lmp2": 1.1386247847355868e-13,
+            "ccsd": 5.768420463514445e-12,
+            "triples": 1.8009465446722217e-14
+          },
+          "ccsd_sources": {
+            "backend": "cupy",
+            "tiles": 1,
+            "products": 396,
+            "reverse_products": 792,
+            "largest_tile_bytes": 4652904,
+            "mixed_domains": 44
+          },
+          "boys_domo": {
+            "stationary_residual": 3.201251939115395e-12,
+            "nullity": 0,
+            "lambda_solves": 1,
+            "null_source": 0.0,
+            "adjoint_residual": 2.7136818047659647e-19
+          },
+          "polar": false
+        },
+        "control": {
+          "atoms": 11,
+          "device": "NVIDIA A100-SXM4-80GB",
+          "sources": false,
+          "energy": -6.063746731230889,
+          "energy_seconds": 2.4996907640015706,
+          "spatial_pairs": 22,
+          "spin_triples": 26,
+          "boys": {
+            "domo": {
+              "scaled_curvature": 0.9997916860422245,
+              "mode_curvature": 45.60944136695056,
+              "residual": 1.2212453270876722e-15,
+              "stationary_residual": 3.201251939115395e-12,
+              "verified_minimum": true,
+              "saddle_repairs": 1
+            }
+          },
+          "gradient_seconds": 6.70468503900338,
+          "translation_max": 2.3592239273284576e-16,
+          "timings": {
+            "crude_prescreen": 0.1917689960100688,
+            "lmp2_pnos": 0.08755688200471923,
+            "lmp2_iter": 0.20890050800517201,
+            "recompute_pnos": 0.04804577899631113,
+            "lccsd": 1.4555530739889946,
+            "t0_prescreen": 0.6070802689937409,
+            "triples": 0.94753676399705,
+            "correlation_reverse": 2.7478829890023917,
+            "orbital_reverse": 0.01134899101452902,
+            "reverse": 2.976657534018159,
+            "nuclear_contraction": 0.037119270011316985
+          },
+          "somo": {
+            "hops": null,
+            "spaces": 32,
+            "kept": 32,
+            "full": 32,
+            "maximum": 1
+          },
+          "envelopes": {
+            "enabled": true,
+            "count": 11,
+            "maximum": 11,
+            "total": 121
+          },
+          "peak_process_rss_kib": 1881400,
+          "pool_bytes_after": 666781184,
+          "blocks": {
+            "integral_elements": 10318,
+            "derivative_elements": 30150,
+            "largest_derivative_bytes": 8928,
+            "largest_backtransform_ao": 11,
+            "gpu_integral_calls": 66
+          },
+          "ccsd": {
+            "initial_guess": {
+              "singles": 11,
+              "doubles": 21,
+              "weak": 3,
+              "fallback": 0
+            },
+            "root_check": {
+              "rms": 1.7044207849449633e-12,
+              "energy_error": -6.4254157550180935e-15,
+              "residual_max": 5.174666251051008e-12
+            },
+            "reused_root": true,
+            "primal_iterations": 0,
+            "operator_setup_seconds": 0.7079484290152323,
+            "krylov_seconds": 0.040958378987852484
+          },
+          "adjoint_residuals": {
+            "rohf": 4.716870340495949e-14,
+            "boys_domo": 2.7136818047659647e-19,
+            "lmp2": 1.1386985104833158e-13,
+            "ccsd": 5.7687882248913525e-12,
+            "triples": 1.8009465446722217e-14
+          },
+          "boys_domo": {
+            "stationary_residual": 3.201251939115395e-12,
+            "nullity": 0,
+            "lambda_solves": 1,
+            "null_source": 0.0,
+            "adjoint_residual": 2.7136818047659647e-19
+          },
+          "polar": false
+        }
+      },
+      {
+        "fragments": 1,
+        "spacing": 10,
+        "pair_cut": 0.0001,
+        "slurm_job": "63197916",
+        "scf_seconds": 0.07976516100461595,
+        "max_gradient_change": 8.597289546941056e-14,
+        "energy_change": 1.9539925233402755e-14,
+        "step_bohr": 0.0001,
+        "plus_minus": [
+          -6.0637378410710525,
+          -6.063741258820071
+        ],
+        "fd_atom": 0,
+        "fd_axis": 0,
+        "finite_difference": 0.01708874509454006,
+        "fd_error": 2.260421710920113e-11,
+        "analytic": 0.017088745117144276,
+        "speedup": 1.0758055337224761,
+        "derivative_reduction": 0.0,
+        "local": {
+          "atoms": 11,
+          "device": "NVIDIA A100-SXM4-80GB",
+          "sources": true,
+          "energy": -6.063739549994548,
+          "energy_seconds": 1.9088123299879953,
+          "spatial_pairs": 20,
+          "spin_triples": 26,
+          "boys": {
+            "domo": {
+              "scaled_curvature": 0.9997916800275215,
+              "mode_curvature": 45.607602864853746,
+              "residual": 1.6653345369377348e-16,
+              "stationary_residual": 2.607340375882445e-12,
+              "verified_minimum": true,
+              "saddle_repairs": 1
+            }
+          },
+          "gradient_seconds": 5.333549058006611,
+          "translation_max": 3.3029134982598407e-15,
+          "timings": {
+            "crude_prescreen": 0.16985952900722623,
+            "lmp2_pnos": 0.07646561198635027,
+            "lmp2_iter": 0.11268467002082616,
+            "recompute_pnos": 0.04060517100151628,
+            "lccsd": 0.9267761080118362,
+            "t0_prescreen": 0.5042527260084171,
+            "triples": 0.8535468530026264,
+            "correlation_reverse": 2.1820892989926506,
+            "orbital_reverse": 0.010072417004266754,
+            "reverse": 2.395372402999783,
+            "nuclear_contraction": 0.03266390101634897
+          },
+          "somo": {
+            "hops": 2,
+            "spaces": 30,
+            "kept": 24,
+            "full": 30,
+            "maximum": 1
+          },
+          "envelopes": {
+            "enabled": true,
+            "count": 11,
+            "maximum": 11,
+            "total": 115
+          },
+          "peak_process_rss_kib": 1038428,
+          "pool_bytes_after": 66154496,
+          "blocks": {
+            "integral_elements": 8946,
+            "derivative_elements": 25920,
+            "largest_derivative_bytes": 8352,
+            "largest_backtransform_ao": 11,
+            "gpu_integral_calls": 66
+          },
+          "ccsd": {
+            "initial_guess": {
+              "singles": 11,
+              "doubles": 21,
+              "weak": 2,
+              "fallback": 0
+            },
+            "root_check": {
+              "rms": 2.4473845436349165e-12,
+              "energy_error": -7.854827899222983e-15,
+              "residual_max": 5.323255725109277e-12
+            },
+            "reused_root": true,
+            "primal_iterations": 0,
+            "operator_setup_seconds": 0.6474599899956957,
+            "krylov_seconds": 0.030950055981520563
+          },
+          "adjoint_residuals": {
+            "rohf": 3.3168603361935153e-13,
+            "boys_domo": 1.1059272440935972e-18,
+            "lmp2": 1.3136627202703366e-13,
+            "ccsd": 5.7290006072463484e-12,
+            "triples": 1.831813780522884e-14
+          },
+          "ccsd_sources": {
+            "backend": "cupy",
+            "tiles": 1,
+            "products": 341,
+            "reverse_products": 682,
+            "largest_tile_bytes": 2475840,
+            "mixed_domains": 40
+          },
+          "boys_domo": {
+            "stationary_residual": 2.607340375882445e-12,
+            "nullity": 0,
+            "lambda_solves": 1,
+            "null_source": 0.0,
+            "adjoint_residual": 1.1059272440935972e-18
+          },
+          "polar": false
+        },
+        "control": {
+          "atoms": 11,
+          "device": "NVIDIA A100-SXM4-80GB",
+          "sources": false,
+          "energy": -6.063739549994567,
+          "energy_seconds": 1.9586736039782409,
+          "spatial_pairs": 20,
+          "spin_triples": 26,
+          "boys": {
+            "domo": {
+              "scaled_curvature": 0.9997916800275215,
+              "mode_curvature": 45.607602864853746,
+              "residual": 1.6653345369377348e-16,
+              "stationary_residual": 2.607340375882445e-12,
+              "verified_minimum": true,
+              "saddle_repairs": 1
+            }
+          },
+          "gradient_seconds": 5.737861590983812,
+          "translation_max": 3.406996906818449e-15,
+          "timings": {
+            "crude_prescreen": 0.1584254140034318,
+            "lmp2_pnos": 0.11955340401618741,
+            "lmp2_iter": 0.11455037101404741,
+            "recompute_pnos": 0.04215792298782617,
+            "lccsd": 1.1567753500130493,
+            "t0_prescreen": 0.5155374229943845,
+            "triples": 0.8698111709963996,
+            "correlation_reverse": 2.3025387639936525,
+            "orbital_reverse": 0.01021120700170286,
+            "reverse": 2.5178000679879915,
+            "nuclear_contraction": 0.03265057600219734
+          },
+          "somo": {
+            "hops": null,
+            "spaces": 30,
+            "kept": 30,
+            "full": 30,
+            "maximum": 1
+          },
+          "envelopes": {
+            "enabled": true,
+            "count": 11,
+            "maximum": 11,
+            "total": 115
+          },
+          "peak_process_rss_kib": 1066660,
+          "pool_bytes_after": 103066112,
+          "blocks": {
+            "integral_elements": 8946,
+            "derivative_elements": 25920,
+            "largest_derivative_bytes": 8352,
+            "largest_backtransform_ao": 11,
+            "gpu_integral_calls": 66
+          },
+          "ccsd": {
+            "initial_guess": {
+              "singles": 11,
+              "doubles": 21,
+              "weak": 2,
+              "fallback": 0
+            },
+            "root_check": {
+              "rms": 2.447395027579757e-12,
+              "energy_error": -7.91033905045424e-15,
+              "residual_max": 5.323283480684893e-12
+            },
+            "reused_root": true,
+            "primal_iterations": 0,
+            "operator_setup_seconds": 0.6119656040100381,
+            "krylov_seconds": 0.03072842600522563
+          },
+          "adjoint_residuals": {
+            "rohf": 3.32046674837304e-13,
+            "boys_domo": 1.1059338615384976e-18,
+            "lmp2": 1.3136757306964064e-13,
+            "ccsd": 5.7289901989054925e-12,
+            "triples": 1.8318083595120216e-14
+          },
+          "boys_domo": {
+            "stationary_residual": 2.607340375882445e-12,
+            "nullity": 0,
+            "lambda_solves": 1,
+            "null_source": 0.0,
+            "adjoint_residual": 1.1059338615384976e-18
+          },
+          "polar": false
+        }
+      },
+      {
+        "fragments": 3,
+        "spacing": 10,
+        "pair_cut": 0.0001,
+        "slurm_job": "63197916",
+        "scf_seconds": 0.10240870699635707,
+        "max_gradient_change": 8.602840662064182e-14,
+        "energy_change": 1.9539925233402755e-14,
+        "step_bohr": 0.0001,
+        "plus_minus": [
+          -12.789455146944272,
+          -12.789458564590579
+        ],
+        "fd_atom": 0,
+        "fd_axis": 0,
+        "finite_difference": 0.01708823153201422,
+        "fd_error": -2.652196517960448e-11,
+        "analytic": 0.017088231505492255,
+        "speedup": 1.1064928093167234,
+        "derivative_reduction": 0.24271844660194175,
+        "local": {
+          "atoms": 23,
+          "device": "NVIDIA A100-SXM4-80GB",
+          "sources": true,
+          "energy": -12.789456855816418,
+          "energy_seconds": 4.037632824998582,
+          "spatial_pairs": 38,
+          "spin_triples": 58,
+          "boys": {
+            "domo": {
+              "scaled_curvature": 0.9982122668133372,
+              "mode_curvature": 734.6207423035788,
+              "residual": 9.487688887028882e-15,
+              "stationary_residual": 4.0317691819357445e-12,
+              "verified_minimum": true,
+              "saddle_repairs": 1
+            }
+          },
+          "gradient_seconds": 12.713033891021041,
+          "translation_max": 7.464515117128201e-15,
+          "timings": {
+            "crude_prescreen": 0.3471561379847117,
+            "lmp2_pnos": 0.15473359101451933,
+            "lmp2_iter": 0.2688671000069007,
+            "recompute_pnos": 0.08099492499604821,
+            "lccsd": 2.465422220993787,
+            "t0_prescreen": 1.0147110690013506,
+            "triples": 2.7220976109965704,
+            "correlation_reverse": 4.32832375500584,
+            "orbital_reverse": 0.022432894998928532,
+            "reverse": 4.758758031006437,
+            "nuclear_contraction": 0.17135998897720128
+          },
+          "somo": {
+            "hops": 2,
+            "spaces": 58,
+            "kept": 24,
+            "full": 58,
+            "maximum": 1
+          },
+          "envelopes": {
+            "enabled": true,
+            "count": 23,
+            "maximum": 11,
+            "total": 187
+          },
+          "peak_process_rss_kib": 1265508,
+          "pool_bytes_after": 171805184,
+          "blocks": {
+            "integral_elements": 14994,
+            "derivative_elements": 42120,
+            "largest_derivative_bytes": 8352,
+            "largest_backtransform_ao": 11,
+            "gpu_integral_calls": 138
+          },
+          "ccsd": {
+            "initial_guess": {
+              "singles": 23,
+              "doubles": 43,
+              "weak": 4,
+              "fallback": 0
+            },
+            "root_check": {
+              "rms": 6.69162802173137e-13,
+              "energy_error": -1.7708057242771247e-14,
+              "residual_max": 1.720373843383527e-12
+            },
+            "reused_root": true,
+            "primal_iterations": 0,
+            "operator_setup_seconds": 1.2485641649982426,
+            "krylov_seconds": 0.03321977300220169
+          },
+          "adjoint_residuals": {
+            "rohf": 9.649933304690939e-14,
+            "boys_domo": 7.404935201475838e-17,
+            "lmp2": 1.3394233638885922e-13,
+            "ccsd": 6.315673678480849e-12,
+            "triples": 1.8638140076437937e-14
+          },
+          "ccsd_sources": {
+            "backend": "cupy",
+            "tiles": 1,
+            "products": 693,
+            "reverse_products": 1386,
+            "largest_tile_bytes": 4924672,
+            "mixed_domains": 78
+          },
+          "boys_domo": {
+            "stationary_residual": 4.0317691819357445e-12,
+            "nullity": 0,
+            "lambda_solves": 1,
+            "null_source": 0.0,
+            "adjoint_residual": 7.404935201475838e-17
+          },
+          "polar": false
+        },
+        "control": {
+          "atoms": 23,
+          "device": "NVIDIA A100-SXM4-80GB",
+          "sources": false,
+          "energy": -12.789456855816438,
+          "energy_seconds": 4.319271833985113,
+          "spatial_pairs": 38,
+          "spin_triples": 58,
+          "boys": {
+            "domo": {
+              "scaled_curvature": 0.9982122668133372,
+              "mode_curvature": 734.6207423035788,
+              "residual": 9.487688887028882e-15,
+              "stationary_residual": 4.0317691819357445e-12,
+              "verified_minimum": true,
+              "saddle_repairs": 1
+            }
+          },
+          "gradient_seconds": 14.066880585014587,
+          "translation_max": 7.455841499748317e-15,
+          "timings": {
+            "crude_prescreen": 0.35636261201580055,
+            "lmp2_pnos": 0.15601107600377873,
+            "lmp2_iter": 0.23370506800711155,
+            "recompute_pnos": 0.0792824020027183,
+            "lccsd": 2.8224576209904626,
+            "t0_prescreen": 1.0592527190165129,
+            "triples": 2.9556847689964343,
+            "correlation_reverse": 5.05299878801452,
+            "orbital_reverse": 0.022338341979775578,
+            "reverse": 5.500997066003038,
+            "nuclear_contraction": 0.17225365800550207
+          },
+          "somo": {
+            "hops": null,
+            "spaces": 58,
+            "kept": 58,
+            "full": 58,
+            "maximum": 1
+          },
+          "envelopes": {
+            "enabled": true,
+            "count": 23,
+            "maximum": 11,
+            "total": 247
+          },
+          "peak_process_rss_kib": 1377148,
+          "pool_bytes_after": 252491776,
+          "blocks": {
+            "integral_elements": 19194,
+            "derivative_elements": 55620,
+            "largest_derivative_bytes": 8352,
+            "largest_backtransform_ao": 11,
+            "gpu_integral_calls": 138
+          },
+          "ccsd": {
+            "initial_guess": {
+              "singles": 23,
+              "doubles": 43,
+              "weak": 4,
+              "fallback": 0
+            },
+            "root_check": {
+              "rms": 6.691625042248985e-13,
+              "energy_error": -1.7819079545233762e-14,
+              "residual_max": 1.7203911906182867e-12
+            },
+            "reused_root": true,
+            "primal_iterations": 0,
+            "operator_setup_seconds": 1.3432408579974435,
+            "krylov_seconds": 0.033766816020943224
+          },
+          "adjoint_residuals": {
+            "rohf": 9.612848169381072e-14,
+            "boys_domo": 7.404935201475907e-17,
+            "lmp2": 1.339445047932042e-13,
+            "ccsd": 6.315680617374753e-12,
+            "triples": 1.8637950341057752e-14
+          },
+          "boys_domo": {
+            "stationary_residual": 4.0317691819357445e-12,
+            "nullity": 0,
+            "lambda_solves": 1,
+            "null_source": 0.0,
+            "adjoint_residual": 7.404935201475907e-17
+          },
+          "polar": false
+        }
+      },
+      {
+        "fragments": 6,
+        "spacing": 10,
+        "pair_cut": 0.0001,
+        "slurm_job": "63197916",
+        "scf_seconds": 0.23751138398074545,
+        "max_gradient_change": 1.1081754403008404e-09,
+        "energy_change": 2.5072566245398775e-10,
+        "speedup": 1.0482108739494533,
+        "derivative_reduction": 0.31944947482796093,
+        "local": {
+          "atoms": 41,
+          "device": "NVIDIA A100-SXM4-80GB",
+          "sources": true,
+          "energy": -22.875134243848446,
+          "energy_seconds": 7.825316236005165,
+          "spatial_pairs": 65,
+          "spin_triples": 106,
+          "boys": {
+            "domo": {
+              "scaled_curvature": 0.9982122790938,
+              "mode_curvature": 734.620805631418,
+              "residual": 5.688575981014461e-12,
+              "stationary_residual": 9.326879518047785e-12,
+              "verified_minimum": true,
+              "saddle_repairs": 1
+            }
+          },
+          "gradient_seconds": 29.625376559008146,
+          "translation_max": 1.1930560706030491e-14,
+          "timings": {
+            "crude_prescreen": 0.597633308992954,
+            "lmp2_pnos": 0.3288027209928259,
+            "lmp2_iter": 0.4374825389822945,
+            "recompute_pnos": 0.3287191989948042,
+            "lccsd": 9.770158295985311,
+            "t0_prescreen": 1.865005869010929,
+            "triples": 5.023443912010407,
+            "correlation_reverse": 7.747503532998962,
+            "orbital_reverse": 0.08598732700920664,
+            "reverse": 8.566275302000577,
+            "nuclear_contraction": 0.685472420998849
+          },
+          "somo": {
+            "hops": 2,
+            "spaces": 100,
+            "kept": 24,
+            "full": 100,
+            "maximum": 1
+          },
+          "envelopes": {
+            "enabled": true,
+            "count": 41,
+            "maximum": 15,
+            "total": 380
+          },
+          "peak_process_rss_kib": 1660928,
+          "pool_bytes_after": 379792384,
+          "blocks": {
+            "integral_elements": 29736,
+            "derivative_elements": 84555,
+            "largest_derivative_bytes": 10944,
+            "largest_backtransform_ao": 15,
+            "gpu_integral_calls": 246
+          },
+          "ccsd": {
+            "initial_guess": {
+              "singles": 38,
+              "doubles": 67,
+              "weak": 7,
+              "fallback": 5
+            },
+            "root_check": null,
+            "reused_root": false,
+            "primal_iterations": 24,
+            "operator_setup_seconds": 2.210497040010523,
+            "krylov_seconds": 0.03832829199382104
+          },
+          "adjoint_residuals": {
+            "rohf": 1.997941742604148e-13,
+            "boys_domo": 1.3300921000534038e-16,
+            "lmp2": 1.3808919285818178e-13,
+            "ccsd": 6.404158453543474e-12,
+            "triples": 1.855690622866446e-14
+          },
+          "ccsd_sources": {
+            "backend": "cupy",
+            "tiles": 1,
+            "products": 1221,
+            "reverse_products": 2442,
+            "largest_tile_bytes": 9224288,
+            "mixed_domains": 135
+          },
+          "boys_domo": {
+            "stationary_residual": 9.326879518047785e-12,
+            "nullity": 0,
+            "lambda_solves": 1,
+            "null_source": 0.0,
+            "adjoint_residual": 1.3300921000534038e-16
+          },
+          "polar": false
+        },
+        "control": {
+          "atoms": 41,
+          "device": "NVIDIA A100-SXM4-80GB",
+          "sources": false,
+          "energy": -22.875134244099172,
+          "energy_seconds": 8.516473826020956,
+          "spatial_pairs": 65,
+          "spin_triples": 106,
+          "boys": {
+            "domo": {
+              "scaled_curvature": 0.9982122790938,
+              "mode_curvature": 734.620805631418,
+              "residual": 5.688575981014461e-12,
+              "stationary_residual": 9.326879518047785e-12,
+              "verified_minimum": true,
+              "saddle_repairs": 1
+            }
+          },
+          "gradient_seconds": 31.05364185399958,
+          "translation_max": 1.1933162791244456e-14,
+          "timings": {
+            "crude_prescreen": 0.6584673990146257,
+            "lmp2_pnos": 0.27715467498637736,
+            "lmp2_iter": 0.4191859209968243,
+            "recompute_pnos": 0.14029972901334986,
+            "lccsd": 11.425566029996844,
+            "t0_prescreen": 2.1720659880083986,
+            "triples": 3.617890516004991,
+            "correlation_reverse": 8.779538167989813,
+            "orbital_reverse": 0.0874112079909537,
+            "reverse": 9.648938968981383,
+            "nuclear_contraction": 0.6849760040058754
+          },
+          "somo": {
+            "hops": null,
+            "spaces": 100,
+            "kept": 100,
+            "full": 100,
+            "maximum": 1
+          },
+          "envelopes": {
+            "enabled": true,
+            "count": 41,
+            "maximum": 15,
+            "total": 574
+          },
+          "peak_process_rss_kib": 1881400,
+          "pool_bytes_after": 533465600,
+          "blocks": {
+            "integral_elements": 42084,
+            "derivative_elements": 124245,
+            "largest_derivative_bytes": 10944,
+            "largest_backtransform_ao": 15,
+            "gpu_integral_calls": 246
+          },
+          "ccsd": {
+            "initial_guess": {
+              "singles": 38,
+              "doubles": 67,
+              "weak": 7,
+              "fallback": 5
+            },
+            "root_check": null,
+            "reused_root": false,
+            "primal_iterations": 24,
+            "operator_setup_seconds": 2.293812909978442,
+            "krylov_seconds": 0.03979903299477883
+          },
+          "adjoint_residuals": {
+            "rohf": 1.997421325561355e-13,
+            "boys_domo": 1.330092100003341e-16,
+            "lmp2": 1.3809092758165775e-13,
+            "ccsd": 6.4041688618843295e-12,
+            "triples": 1.855690622866446e-14
+          },
+          "boys_domo": {
+            "stationary_residual": 9.326879518047785e-12,
+            "nullity": 0,
+            "lambda_solves": 1,
+            "null_source": 0.0,
+            "adjoint_residual": 1.330092100003341e-16
+          },
+          "polar": false
+        }
+      }
+    ]
+  },
+  "gpu_energy_probe": {
+    "atoms": 7,
+    "energy": -40.419304378612,
+    "somo": {
+      "hops": 1,
+      "spaces": 24,
+      "kept": 23,
+      "full": 24,
+      "maximum": 1
+    },
+    "ri_pair_cut": 0.0001,
+    "translation_max": 1.7980408828499606e-15,
+    "fd_error": 4.3147293793399655e-09,
+    "fd_atom": 6,
+    "fd_axis": 2,
+    "finite_difference": 0.008775790227844027,
+    "step_bohr": 0.0001,
+    "slurm_job": "63198004",
+    "system": "CH2+ with two H2 spectators at 3 angstrom intervals, ROHF/STO-3G, GPU RI, one hop"
+  },
+  "independent_fd_41": {
+    "fragments": 6,
+    "spacing": 10.0,
+    "pair_cut": 0.0001,
+    "slurm_job": "63198004",
+    "scf_seconds": 0.25633467599982396,
+    "step_bohr": 0.0001,
+    "plus_minus": [
+      -22.87512952713748,
+      -22.87513895760522
+    ],
+    "fd_atom": 40,
+    "fd_axis": 0,
+    "finite_difference": 0.047152338691347495,
+    "fd_error": 1.5062530112075478e-09,
+    "analytic": 0.047152340197600506,
+    "local": {
+      "atoms": 41,
+      "device": "NVIDIA A100-SXM4-80GB",
+      "sources": true,
+      "energy": -22.875134243848446,
+      "energy_seconds": 7.797566156998073,
+      "spatial_pairs": 65,
+      "spin_triples": 106,
+      "boys": {
+        "domo": {
+          "scaled_curvature": 0.9982122790938,
+          "mode_curvature": 734.620805631418,
+          "residual": 5.688575981014461e-12,
+          "stationary_residual": 9.326879518047785e-12,
+          "verified_minimum": true,
+          "saddle_repairs": 1
+        }
+      },
+      "gradient_seconds": 29.136738247998437,
+      "translation_max": 1.195311211121819e-14,
+      "timings": {
+        "crude_prescreen": 0.641612122002698,
+        "lmp2_pnos": 0.3666075440014538,
+        "lmp2_iter": 0.3305693020010949,
+        "recompute_pnos": 0.3135228350001853,
+        "lccsd": 9.601187158998073,
+        "t0_prescreen": 1.758365715999389,
+        "triples": 4.803572404001898,
+        "correlation_reverse": 7.777455893003207,
+        "orbital_reverse": 0.08840242899896111,
+        "reverse": 8.603172267001355,
+        "nuclear_contraction": 0.6924448459976702
+      },
+      "somo": {
+        "hops": 2,
+        "spaces": 100,
+        "kept": 24,
+        "full": 100,
+        "maximum": 1
+      },
+      "envelopes": {
+        "enabled": true,
+        "count": 41,
+        "maximum": 15,
+        "total": 380
+      },
+      "peak_process_rss_kib": 1673480,
+      "pool_bytes_after": 234192384,
+      "blocks": {
+        "integral_elements": 29736,
+        "derivative_elements": 84555,
+        "largest_derivative_bytes": 10944,
+        "largest_backtransform_ao": 15,
+        "gpu_integral_calls": 246
+      },
+      "ccsd": {
+        "initial_guess": {
+          "singles": 38,
+          "doubles": 67,
+          "weak": 7,
+          "fallback": 5
+        },
+        "root_check": null,
+        "reused_root": false,
+        "primal_iterations": 24,
+        "operator_setup_seconds": 2.2245971800002735,
+        "krylov_seconds": 0.03851234300236683
+      },
+      "adjoint_residuals": {
+        "rohf": 1.9979070481346284e-13,
+        "boys_domo": 8.126789849795604e-16,
+        "lmp2": 1.3808832549644379e-13,
+        "ccsd": 6.404141106308714e-12,
+        "triples": 1.855690622866446e-14
+      },
+      "ccsd_sources": {
+        "backend": "cupy",
+        "tiles": 1,
+        "products": 1221,
+        "reverse_products": 2442,
+        "largest_tile_bytes": 9224288,
+        "mixed_domains": 135
+      },
+      "boys_domo": {
+        "stationary_residual": 9.326879518047785e-12,
+        "variables": 190,
+        "lambda_solves": 1,
+        "solver": "minres",
+        "nullity": 0,
+        "null_source": 0.0,
+        "adjoint_residual": 8.126789849795604e-16
+      },
+      "gradient": [
+        [
+          0.017088452294961965,
+          0.00037461490232182804,
+          -0.0012727579200660006
+        ],
+        [
+          -0.043952260011327016,
+          -0.00044648050338803245,
+          0.006448983370947654
+        ],
+        [
+          0.0586099154349719,
+          -0.0008689425589362789,
+          -0.006579918422204872
+        ],
+        [
+          -0.07400900454173721,
+          0.0035653891103680107,
+          -0.001429284692936554
+        ],
+        [
+          0.04226224817461034,
+          -0.0026245924942586815,
+          0.0028329613495177096
+        ],
+        [
+          -0.04387000222194058,
+          -0.002395408507622604,
+          0.0018270312590150592
+        ],
+        [
+          0.07610646099736618,
+          0.002229182143500742,
+          -0.004316172650852197
+        ],
+        [
+          -0.0726217479765913,
+          0.003000951691323321,
+          0.007246611830364199
+        ],
+        [
+          0.07314176606848136,
+          -0.003805024191358894,
+          -0.004137926792791873
+        ],
+        [
+          -0.07873463465543512,
+          0.0006477175556101852,
+          -0.007260202981978826
+        ],
+        [
+          0.04597971840804593,
+          0.00032259304459087215,
+          0.006640724006589995
+        ],
+        [
+          -0.04433624348941288,
+          -0.0019462249775508008,
+          0.0009968534313143272
+        ],
+        [
+          0.07672792407893664,
+          0.0015336418500591575,
+          -0.0033974501291898357
+        ],
+        [
+          -0.07401881149212672,
+          0.003513216472747869,
+          0.007866080749219424
+        ],
+        [
+          0.07450555737451078,
+          -0.0038981348384975263,
+          -0.0051803932089742434
+        ],
+        [
+          -0.07913941419613499,
+          -0.00022607642476328745,
+          -0.0066656252793373845
+        ],
+        [
+          0.0462610287740411,
+          0.0010238131945054531,
+          0.0063805323217707025
+        ],
+        [
+          -0.04419015940381624,
+          -0.001359532761048777,
+          0.00013931492880527312
+        ],
+        [
+          0.07660745390791782,
+          0.000698946837995709,
+          -0.002416714340751932
+        ],
+        [
+          -0.07476204242279944,
+          0.0038625562809838335,
+          0.008335502108368083
+        ],
+        [
+          0.07531490460663406,
+          -0.003778570797661744,
+          -0.00610264311973666
+        ],
+        [
+          -0.07938651341470424,
+          -0.001102218598671516,
+          -0.005966188015626707
+        ],
+        [
+          0.04641638294647183,
+          0.0016788191275147065,
+          0.006010951619945042
+        ],
+        [
+          -0.04459053424155394,
+          -0.0007171663314226094,
+          -0.0007211670665599559
+        ],
+        [
+          0.07710814755834891,
+          -0.00014773865857004476,
+          -0.0013912784941422546
+        ],
+        [
+          -0.07564904880167492,
+          0.003989908973232711,
+          0.008674018007550178
+        ],
+        [
+          0.07616404748438696,
+          -0.0034501664799733126,
+          -0.006942924702939911
+        ],
+        [
+          -0.07968143339954417,
+          -0.0019224370212945867,
+          -0.0051554098200066855
+        ],
+        [
+          0.04664775628268813,
+          0.0022475771331658366,
+          0.005536698662698191
+        ],
+        [
+          -0.04517809392466563,
+          -2.6757373451981255e-05,
+          -0.0015856681145200381
+        ],
+        [
+          0.07780857363224658,
+          -0.0009988014072501163,
+          -0.0003252721931637421
+        ],
+        [
+          -0.07640412543212388,
+          0.0038960157060850937,
+          0.008857334070686848
+        ],
+        [
+          0.07683813413017614,
+          -0.0029266398312745106,
+          -0.007660171886025103
+        ],
+        [
+          -0.07996127921449565,
+          -0.0026451992036678543,
+          -0.004251107126748098
+        ],
+        [
+          0.04689683565502678,
+          0.0027011687366174358,
+          0.004964883859395164
+        ],
+        [
+          -0.04594721640310451,
+          0.0006828868688689314,
+          -0.002447337952013062
+        ],
+        [
+          0.07869888102659046,
+          -0.0018161946916310564,
+          0.0007705291453167186
+        ],
+        [
+          -0.07703503282449961,
+          0.003583343454565388,
+          0.008878728195154069
+        ],
+        [
+          0.07734269260147406,
+          -0.0022331730233611236,
+          -0.008235671690223979
+        ],
+        [
+          -0.08021162356779957,
+          -0.0032324382135705044,
+          -0.003270341887003381
+        ],
+        [
+          0.047152340197600506,
+          0.003015575805165813,
+          0.004303889571146611
+        ]
+      ],
+      "polar": false
+    },
+    "max_difference_from_initial_local": 1.0432626984524518e-14,
+    "max_difference_from_initial_control": 1.1081848078076106e-09
+  },
+  "transport_comparison_41": {
+    "fragments": 6,
+    "spacing": 10.0,
+    "pair_cut": 0.0001,
+    "slurm_job": "63198128",
+    "fd_reference_job": "63198004",
+    "fd_reference_error": 1.5062593117232126e-09,
+    "scf_seconds": 0.27519105101237074,
+    "max_gradient_change": 1.1082687476071662e-09,
+    "energy_change": 2.5072566245398775e-10,
+    "speedup": 1.3070951381115863,
+    "derivative_reduction": 0.31944947482796093,
+    "local": {
+      "atoms": 41,
+      "device": "NVIDIA A100-SXM4-40GB",
+      "sources": true,
+      "polar": true,
+      "energy": -22.875134243848446,
+      "energy_seconds": 7.847792031010613,
+      "spatial_pairs": 65,
+      "spin_triples": 106,
+      "boys": {
+        "domo": {
+          "scaled_curvature": 0.9982122790938,
+          "mode_curvature": 734.620805631418,
+          "residual": 5.688575981014461e-12,
+          "stationary_residual": 9.326879518047785e-12,
+          "verified_minimum": true,
+          "saddle_repairs": 1
+        }
+      },
+      "gradient_seconds": 24.686491067986935,
+      "translation_max": 1.198520449552376e-14,
+      "timings": {
+        "crude_prescreen": 0.6117266590008512,
+        "lmp2_pnos": 0.33387112797936425,
+        "lmp2_iter": 0.43583280002349056,
+        "recompute_pnos": 0.33066702299402095,
+        "lccsd": 4.894824330986012,
+        "t0_prescreen": 1.8045002090220805,
+        "triples": 4.904493517999072,
+        "correlation_reverse": 7.8042518949951045,
+        "orbital_reverse": 0.08699041602085344,
+        "reverse": 8.629395515017677,
+        "nuclear_contraction": 0.6913838140026201
+      },
+      "somo": {
+        "hops": 2,
+        "spaces": 100,
+        "kept": 24,
+        "full": 100,
+        "maximum": 1
+      },
+      "envelopes": {
+        "enabled": true,
+        "count": 41,
+        "maximum": 15,
+        "total": 380
+      },
+      "peak_process_rss_kib": 1643608,
+      "pool_bytes_after": 158870528,
+      "blocks": {
+        "integral_elements": 29736,
+        "derivative_elements": 84555,
+        "largest_derivative_bytes": 10944,
+        "largest_backtransform_ao": 15,
+        "gpu_integral_calls": 246
+      },
+      "ccsd": {
+        "initial_guess": {
+          "singles": 41,
+          "doubles": 76,
+          "weak": 7,
+          "fallback": 0,
+          "precision_recoveries": 7
+        },
+        "root_check": {
+          "rms": 3.862753753973765e-13,
+          "energy_error": -2.1926904736346842e-14,
+          "residual_max": 1.5308657119739166e-12
+        },
+        "reused_root": true,
+        "primal_iterations": 0,
+        "operator_setup_seconds": 2.2706904829829,
+        "krylov_seconds": 0.03924910500063561
+      },
+      "adjoint_residuals": {
+        "rohf": 1.9979243953693882e-13,
+        "boys_domo": 8.126976197044e-16,
+        "lmp2": 1.3809092758165775e-13,
+        "ccsd": 6.40415151464957e-12,
+        "triples": 1.8556824913501524e-14
+      },
+      "ccsd_sources": {
+        "backend": "cupy",
+        "tiles": 1,
+        "products": 1221,
+        "reverse_products": 2442,
+        "largest_tile_bytes": 9224288,
+        "mixed_domains": 135
+      },
+      "boys_domo": {
+        "stationary_residual": 9.326879518047785e-12,
+        "variables": 190,
+        "lambda_solves": 1,
+        "solver": "minres",
+        "nullity": 0,
+        "null_source": 0.0,
+        "adjoint_residual": 8.126976197044e-16
+      },
+      "gradient": [
+        [
+          0.01708845229504233,
+          0.0003746149023249025,
+          -0.0012727579200686686
+        ],
+        [
+          -0.043952260011337604,
+          -0.00044648050339117604,
+          0.006448983370937019
+        ],
+        [
+          0.05860991543484261,
+          -0.0008689425589350415,
+          -0.006579918422187887
+        ],
+        [
+          -0.07400900454164917,
+          0.0035653891103651332,
+          -0.0014292846929406422
+        ],
+        [
+          0.042262248174571276,
+          -0.002624592494257006,
+          0.002832961349517842
+        ],
+        [
+          -0.04387000222193938,
+          -0.0023954085076225654,
+          0.0018270312590150072
+        ],
+        [
+          0.07610646099736709,
+          0.002229182143500743,
+          -0.0043161726508522775
+        ],
+        [
+          -0.0726217479765564,
+          0.0030009516913212034,
+          0.007246611830360997
+        ],
+        [
+          0.07314176606844563,
+          -0.0038050241913568632,
+          -0.004137926792788564
+        ],
+        [
+          -0.07873463465540981,
+          0.0006477175556102761,
+          -0.007260202981975461
+        ],
+        [
+          0.04597971840801959,
+          0.0003225930445908288,
+          0.006640724006586669
+        ],
+        [
+          -0.04433624348938039,
+          -0.0019462249775498413,
+          0.0009968534313131601
+        ],
+        [
+          0.0767279240789038,
+          0.0015336418500583432,
+          -0.00339745012918852
+        ],
+        [
+          -0.07401881149202007,
+          0.0035132164727413413,
+          0.007866080749208063
+        ],
+        [
+          0.07450555737440527,
+          -0.003898134838491052,
+          -0.005180393208962702
+        ],
+        [
+          -0.07913941419612402,
+          -0.00022607642476331607,
+          -0.00666562527933664
+        ],
+        [
+          0.046261028774029364,
+          0.0010238131945053928,
+          0.006380532321769637
+        ],
+        [
+          -0.044190159403829136,
+          -0.0013595327610489293,
+          0.00013931492880564175
+        ],
+        [
+          0.07660745390793296,
+          0.0006989468379957437,
+          -0.0024167143407525615
+        ],
+        [
+          -0.07476204242285261,
+          0.003862556280986931,
+          0.008335502108373955
+        ],
+        [
+          0.0753149046066893,
+          -0.0037785707976648658,
+          -0.006102643119742433
+        ],
+        [
+          -0.07938651341472984,
+          -0.0011022185986717904,
+          -0.005966188015628459
+        ],
+        [
+          0.04641638294649307,
+          0.0016788191275151285,
+          0.006010951619946967
+        ],
+        [
+          -0.04459053424156004,
+          -0.0007171663314225259,
+          -0.0007211670665597075
+        ],
+        [
+          0.07710814755835714,
+          -0.00014773865857027526,
+          -0.0013912784941428147
+        ],
+        [
+          -0.07564904880172564,
+          0.00398990897323551,
+          0.008674018007556041
+        ],
+        [
+          0.07616404748444089,
+          -0.003450166479976014,
+          -0.006942924702945496
+        ],
+        [
+          -0.07968143339958754,
+          -0.0019224370212958927,
+          -0.005155409820010088
+        ],
+        [
+          0.04664775628273679,
+          0.0022475771331672226,
+          0.0055366986627018965
+        ],
+        [
+          -0.04517809392470149,
+          -2.6757373451753518e-05,
+          -0.0015856681145205846
+        ],
+        [
+          0.07780857363228622,
+          -0.0009988014072504809,
+          -0.0003252721931634433
+        ],
+        [
+          -0.07640412543216477,
+          0.003896015706087142,
+          0.008857334070691676
+        ],
+        [
+          0.0768381341302159,
+          -0.0029266398312765675,
+          -0.007660171886030049
+        ],
+        [
+          -0.07996127921448577,
+          -0.002645199203666921,
+          -0.004251107126746257
+        ],
+        [
+          0.04689683565501411,
+          0.0027011687366166456,
+          0.00496488385939369
+        ],
+        [
+          -0.04594721640310037,
+          0.0006828868688688487,
+          -0.002447337952012946
+        ],
+        [
+          0.07869888102658873,
+          -0.0018161946916310486,
+          0.0007705291453165447
+        ],
+        [
+          -0.07703503282445276,
+          0.003583343454563184,
+          0.00887872819514748
+        ],
+        [
+          0.07734269260142768,
+          -0.0022331730233587366,
+          -0.008235671690217244
+        ],
+        [
+          -0.08021162356780873,
+          -0.003232438213571003,
+          -0.003270341887004018
+        ],
+        [
+          0.04715234019760681,
+          0.003015575805166195,
+          0.004303889571147161
+        ]
+      ]
+    },
+    "control": {
+      "atoms": 41,
+      "device": "NVIDIA A100-SXM4-40GB",
+      "sources": false,
+      "polar": false,
+      "energy": -22.875134244099172,
+      "energy_seconds": 8.53898714800016,
+      "spatial_pairs": 65,
+      "spin_triples": 106,
+      "boys": {
+        "domo": {
+          "scaled_curvature": 0.9982122790938,
+          "mode_curvature": 734.620805631418,
+          "residual": 5.688575981014461e-12,
+          "stationary_residual": 9.326879518047785e-12,
+          "verified_minimum": true,
+          "saddle_repairs": 1
+        }
+      },
+      "gradient_seconds": 32.26759245200083,
+      "translation_max": 1.1952244749480201e-14,
+      "timings": {
+        "crude_prescreen": 0.6256758679810446,
+        "lmp2_pnos": 0.2776995569874998,
+        "lmp2_iter": 0.4154023939918261,
+        "recompute_pnos": 0.14020308898761868,
+        "lccsd": 11.561770516011165,
+        "t0_prescreen": 2.1303758329886477,
+        "triples": 3.5599839900096413,
+        "correlation_reverse": 10.045006547996309,
+        "orbital_reverse": 0.08770702901529148,
+        "reverse": 10.910507877997588,
+        "nuclear_contraction": 0.680886977002956
+      },
+      "somo": {
+        "hops": null,
+        "spaces": 100,
+        "kept": 100,
+        "full": 100,
+        "maximum": 1
+      },
+      "envelopes": {
+        "enabled": true,
+        "count": 41,
+        "maximum": 15,
+        "total": 574
+      },
+      "peak_process_rss_kib": 1863580,
+      "pool_bytes_after": 312543744,
+      "blocks": {
+        "integral_elements": 42084,
+        "derivative_elements": 124245,
+        "largest_derivative_bytes": 10944,
+        "largest_backtransform_ao": 15,
+        "gpu_integral_calls": 246
+      },
+      "ccsd": {
+        "initial_guess": {
+          "singles": 38,
+          "doubles": 67,
+          "weak": 7,
+          "fallback": 5,
+          "precision_recoveries": 0
+        },
+        "root_check": null,
+        "reused_root": false,
+        "primal_iterations": 24,
+        "operator_setup_seconds": 3.515161318005994,
+        "krylov_seconds": 0.04028198798187077
+      },
+      "adjoint_residuals": {
+        "rohf": 1.997421325561355e-13,
+        "boys_domo": 8.126959256385055e-16,
+        "lmp2": 1.3809222862426473e-13,
+        "ccsd": 6.404189678566041e-12,
+        "triples": 1.855690622866446e-14
+      },
+      "boys_domo": {
+        "stationary_residual": 9.326879518047785e-12,
+        "variables": 190,
+        "lambda_solves": 1,
+        "solver": "minres",
+        "nullity": 0,
+        "null_source": 0.0,
+        "adjoint_residual": 8.126959256385055e-16
+      },
+      "gradient": [
+        [
+          0.01708845304877682,
+          0.00037461490492760594,
+          -0.001272757899885431
+        ],
+        [
+          -0.043952260035908464,
+          -0.00044648050467349605,
+          0.006448983370552444
+        ],
+        [
+          0.05860991545771962,
+          -0.0008689425577972338,
+          -0.006579918423751075
+        ],
+        [
+          -0.07400900454425291,
+          0.0035653891101985868,
+          -0.001429284692037065
+        ],
+        [
+          0.04226224817944784,
+          -0.0026245924943361035,
+          0.0028329613490314185
+        ],
+        [
+          -0.043870002221847865,
+          -0.0023954085076223534,
+          0.001827031259009273
+        ],
+        [
+          0.07610646099728074,
+          0.002229182143506833,
+          -0.0043161726508375384
+        ],
+        [
+          -0.07262174797641087,
+          0.0030009516913060475,
+          0.007246611830346672
+        ],
+        [
+          0.07314176606832326,
+          -0.0038050241913483948,
+          -0.004137926792790001
+        ],
+        [
+          -0.07873463465541797,
+          0.0006477175556137572,
+          -0.007260202981961917
+        ],
+        [
+          0.04597971840805518,
+          0.0003225930445884432,
+          0.00664072400658155
+        ],
+        [
+          -0.04433624348941845,
+          -0.0019462249775339842,
+          0.000996853431316573
+        ],
+        [
+          0.07672792407894632,
+          0.0015336418500382777,
+          -0.0033974501291945207
+        ],
+        [
+          -0.07401881149213263,
+          0.0035132164727606453,
+          0.007866080749221347
+        ],
+        [
+          0.07450555737452838,
+          -0.003898134838505391,
+          -0.005180393208969619
+        ],
+        [
+          -0.07913941419616907,
+          -0.0002260764247694905,
+          -0.006665625279347821
+        ],
+        [
+          0.04626102877405888,
+          0.0010238131945126661,
+          0.006380532321777153
+        ],
+        [
+          -0.044190159403833223,
+          -0.0013595327610472763,
+          0.00013931492882338688
+        ],
+        [
+          0.0766074539079386,
+          0.0006989468379918762,
+          -0.0024167143407750956
+        ],
+        [
+          -0.07476204242281591,
+          0.0038625562809880658,
+          0.008335502108383205
+        ],
+        [
+          0.07531490460666254,
+          -0.0037785707976625703,
+          -0.006102643119743311
+        ],
+        [
+          -0.07938651341469853,
+          -0.0011022185986736188,
+          -0.00596618801563842
+        ],
+        [
+          0.046416382946449765,
+          0.0016788191275157606,
+          0.006010951619954781
+        ],
+        [
+          -0.04459053423693991,
+          -0.0007171663316028176,
+          -0.0007211670669716231
+        ],
+        [
+          0.0771081475545762,
+          -0.00014773865825443307,
+          -0.0013912784934927759
+        ],
+        [
+          -0.07564904873726416,
+          0.003989908970358344,
+          0.008674018001787326
+        ],
+        [
+          0.07616404737849468,
+          -0.0034501664777444106,
+          -0.006942924699039581
+        ],
+        [
+          -0.07968143300504058,
+          -0.0019224370086345477,
+          -0.005155409786944954
+        ],
+        [
+          0.04664775517446804,
+          0.002247577118802651,
+          0.005536698612607323
+        ],
+        [
+          -0.04517809392470798,
+          -2.6757373466875428e-05,
+          -0.0015856681145176468
+        ],
+        [
+          0.07780857363229543,
+          -0.0009988014072351333,
+          -0.00032527219317037264
+        ],
+        [
+          -0.07640412543213335,
+          0.003896015706080615,
+          0.008857334070692911
+        ],
+        [
+          0.07683813413019196,
+          -0.0029266398312685635,
+          -0.0076601718860239195
+        ],
+        [
+          -0.07996127921446257,
+          -0.0026451992036674843,
+          -0.004251107126751122
+        ],
+        [
+          0.046896835654980235,
+          0.002701168736613587,
+          0.004964883859395178
+        ],
+        [
+          -0.04594721640310061,
+          0.0006828868688695956,
+          -0.0024473379520266983
+        ],
+        [
+          0.07869888102659185,
+          -0.0018161946916326636,
+          0.00077052914532762
+        ],
+        [
+          -0.07703503282444255,
+          0.003583343454563273,
+          0.008878728195147748
+        ],
+        [
+          0.0773426926014247,
+          -0.002233173023356245,
+          -0.008235671690211784
+        ],
+        [
+          -0.08021162356778404,
+          -0.0032324382135727097,
+          -0.0032703418870077853
+        ],
+        [
+          0.04715234019757154,
+          0.003015575805166225,
+          0.00430388957114612
+        ]
+      ]
+    },
+    "max_difference_from_initial_local": 1.3355982986240633e-13,
+    "max_difference_from_initial_control": 1.1082334702705587e-09,
+    "max_difference_from_fd_job_gradient": 1.2928547121759948e-13,
+    "fd_atom": 40,
+    "fd_axis": 0,
+    "analytic": 0.04715234019760681,
+    "finite_difference": 0.047152338691347495,
+    "method": "Verified Boys orbitals, matrix-free Boys response, CPU energies. Control uses all SOMOs, unbatched sources and original transport. Local uses two hops, batched sources and checked polar transport. One gradient per mode after H5 warm-up."
+  },
+  "memory": "Peak process RSS is cumulative within a job. CuPy pool bytes report the allocation after the gradient. Device peaks were not sampled.",
+  "directional_fd_41": {
+    "slurm_job": "63198232",
+    "gradient_job": "63198128",
+    "direction": [
+      [
+        0.0347926323871014,
+        -0.034906238693471286,
+        0.013021679499834295
+      ],
+      [
+        0.048812227573004074,
+        0.029158217643975505,
+        -0.010738685542230534
+      ],
+      [
+        -0.06644543826022135,
+        -0.04744519612211559,
+        -0.017749133230340632
+      ],
+      [
+        -0.0352721336633743,
+        0.05794087673342479,
+        -0.18558075858548156
+      ],
+      [
+        0.0643195410279043,
+        -0.08259704627799186,
+        0.012529430432670047
+      ],
+      [
+        0.01959564314535577,
+        0.03424274659245154,
+        -0.1306306939303583
+      ],
+      [
+        0.0626260340706098,
+        0.07415993455839885,
+        -0.056190881775089276
+      ],
+      [
+        -0.1076048726292974,
+        -0.016454826300053176,
+        -0.07566586631363632
+      ],
+      [
+        -0.1426589356595365,
+        -0.02929878214169578,
+        -0.034104297343066484
+      ],
+      [
+        0.08780272541478673,
+        0.005291162997106521,
+        0.06467592396498081
+      ],
+      [
+        -0.027258168723691245,
+        0.03253847067401372,
+        0.06942534930776992
+      ],
+      [
+        -0.06327541593031454,
+        -0.01386175609053595,
+        0.10837608449846946
+      ],
+      [
+        -0.038086804835865816,
+        -0.10737203208199446,
+        0.09071565804711221
+      ],
+      [
+        0.07815514864836642,
+        -0.05356147932743998,
+        0.06364309063436714
+      ],
+      [
+        -0.12264065185014031,
+        -0.09957966257653086,
+        -0.00436468529607203
+      ],
+      [
+        -0.031275621224264465,
+        -0.026432302859497606,
+        -0.1202966254665268
+      ],
+      [
+        0.007722885357697598,
+        0.031556570738861714,
+        0.13334980349669787
+      ],
+      [
+        -0.07162785174586149,
+        -0.16584869458035179,
+        -0.020508316701479557
+      ],
+      [
+        0.0595509659897934,
+        0.10372339047725213,
+        -0.005792271468988434
+      ],
+      [
+        0.09069217539327634,
+        -0.007140784396064401,
+        0.1499046062165825
+      ],
+      [
+        0.06316800883828678,
+        -0.027445959873042932,
+        0.023429943110467706
+      ],
+      [
+        0.12862844148467398,
+        0.15477507116371989,
+        0.026993783585774336
+      ],
+      [
+        -0.06299867334647657,
+        -0.040015551840198796,
+        -0.1654979626412616
+      ],
+      [
+        0.04813471242204659,
+        -0.16055538085679885,
+        -0.0378289876373652
+      ],
+      [
+        0.043353229085846996,
+        -0.00550007560309445,
+        0.10310313204982502
+      ],
+      [
+        0.013003047160516278,
+        0.1451620938072809,
+        0.06430247163869088
+      ],
+      [
+        -0.08435543098120848,
+        0.0033874825877213692,
+        0.02721271931666803
+      ],
+      [
+        0.037687443939522614,
+        0.003650065934601069,
+        0.021533943426894873
+      ],
+      [
+        0.09941876971368434,
+        0.10625125138827081,
+        0.07429521193968407
+      ],
+      [
+        -0.04284462315905163,
+        0.2805077596934499,
+        0.021862821091264334
+      ],
+      [
+        0.18212898046086853,
+        0.08071510369794066,
+        0.06231953598128833
+      ],
+      [
+        -0.08004578956788498,
+        -0.10278318252306796,
+        -0.29580684347227293
+      ],
+      [
+        -0.08047800494919854,
+        0.07111640925523788,
+        0.029268953097007264
+      ],
+      [
+        -0.10411386645805071,
+        0.03588103051693891,
+        -0.007850663832877433
+      ],
+      [
+        0.04307191081166703,
+        -0.10560489826251727,
+        0.07278900319602766
+      ],
+      [
+        0.063320519896475,
+        -0.26579143986910136,
+        -0.11042397464838162
+      ],
+      [
+        -0.026272149174253828,
+        0.0848904893840596,
+        0.0682831225106094
+      ],
+      [
+        -0.002485035271782965,
+        0.16880333255964683,
+        0.15623944199044193
+      ],
+      [
+        0.0010812851358144666,
+        -0.13723036271630815,
+        -0.11082713932021983
+      ],
+      [
+        -0.0372104073513096,
+        0.027120403532742428,
+        -0.11523463732073348
+      ],
+      [
+        -0.05011645317551366,
+        -0.0014462109452224978,
+        0.047816715493253864
+      ]
+    ],
+    "fd_seed": 4106,
+    "step_bohr": 0.0001,
+    "analytic": -0.004639719295257644,
+    "plus_minus": [
+      -22.87513470725175,
+      -22.875133779307937
+    ],
+    "center": -22.875134243848446,
+    "finite_difference": -0.004639719062282666,
+    "fd_error": -2.3297497871860307e-10,
+    "selections_unchanged": true
+  }
+}

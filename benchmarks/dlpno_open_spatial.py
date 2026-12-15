@@ -2,7 +2,7 @@
 
 Place a neutral H5 doublet at the origin and add neutral H6 chains along
 the three axes. A small transverse offset breaks fragment symmetries.
-This is a synthetic model for domain growth, not a molecular benchmark.
+This synthetic series tests domain growth in separated fragments.
 """
 
 import argparse
@@ -19,7 +19,18 @@ from pyscf import gto, scf
 from benchmarks.dlpno_open_local import CPUUDLPNO, TIGHT, native, signature, _polish
 
 
-def reference(fragments, spacing, dx, fd_atom=0):
+def displacement(atoms, atom=0, seed=None):
+    """One Cartesian coordinate or a unit vector with translation removed."""
+    if seed is None:
+        v = np.zeros((atoms, 3))
+        v[atom, 0] = 1.
+        return v
+    v = np.random.default_rng(seed).normal(size=(atoms, 3))
+    v -= v.mean(axis=0)
+    return v/np.linalg.norm(v)
+
+
+def reference(fragments, spacing, dx, fd_atom=0, fd_seed=None):
     directions = np.vstack((np.eye(3), -np.eye(3)))
     xyz = []
     for j in range(fragments+1):
@@ -32,7 +43,7 @@ def reference(fragments, spacing, dx, fd_atom=0):
     mol = gto.M(atom=[('H', r) for r in xyz], spin=1, basis='sto-3g', verbose=0)
     if dx:
         coords = mol.atom_coords()
-        coords[fd_atom, 0] += dx
+        coords += dx*displacement(mol.natm, fd_atom, fd_seed)
         mol.set_geom_(coords, unit='Bohr')
     mf = scf.ROHF(mol).run(conv_tol=1e-13, conv_tol_grad=1e-10, max_cycle=160)
     if not mf.converged:
@@ -42,9 +53,9 @@ def reference(fragments, spacing, dx, fd_atom=0):
     return mf
 
 
-def energy(fragments, spacing, hops, pair_cut, dx=0., mf=None, fd_atom=0):
+def energy(fragments, spacing, hops, pair_cut, dx=0., mf=None, fd_atom=0, fd_seed=None):
     if mf is None:
-        mf = reference(fragments, spacing, dx, fd_atom)
+        mf = reference(fragments, spacing, dx, fd_atom, fd_seed)
     d = CPUUDLPNO(mf, reference='rohf', triples='t1', integral_backend='local',
                   lmo_cut=1e-5, pao_cut=1e-5, ri_pair_cut=pair_cut, somo_hops=hops,
                   ensure_minimum=True,
@@ -80,7 +91,7 @@ def gradient(d, gpu, sources, polar):
 
 
 def probe(fragments, *, spacing=10., hops=2, pair_cut=1e-4, gpu=False, compare=False,
-          fd=False, fd_atom=0):
+          fd=False, fd_atom=0, fd_seed=None):
     t = time.perf_counter()
     mf = reference(fragments, spacing, 0.)
     result = dict(fragments=fragments, spacing=spacing, pair_cut=pair_cut,
@@ -108,7 +119,7 @@ def probe(fragments, *, spacing=10., hops=2, pair_cut=1e-4, gpu=False, compare=F
         h = 1e-4
         displaced = []
         for dx in (h, -h):
-            d = energy(fragments, spacing, hops, pair_cut, dx=dx, fd_atom=fd_atom)
+            d = energy(fragments, spacing, hops, pair_cut, dx=dx, fd_atom=fd_atom, fd_seed=fd_seed)
             labels = ('pairs', 'strong', 'PAOs', 'RI domains', 'ranks', 'triples',
                       'TNO scales', 'LMO support', 'PAO support', 'SOMOs', 'AO pairs', 'tail')
             changed = [name for name, l, r in zip(labels, selection, signature(d), strict=True)
@@ -117,9 +128,15 @@ def probe(fragments, *, spacing=10., hops=2, pair_cut=1e-4, gpu=False, compare=F
                 raise RuntimeError(f'Discrete selections changed at {dx:+g} bohr: {changed}')
             displaced.append(d.e['tot'])
         diff = (displaced[0]-displaced[1])/(2*h)
-        err = result['local']['gradient'][fd_atom, 0]-diff
-        result.update(step_bohr=h, plus_minus=displaced, fd_atom=fd_atom % mf.mol.natm, fd_axis=0,
+        direction = displacement(mf.mol.natm, fd_atom, fd_seed)
+        analytic = np.sum(result['local']['gradient']*direction)
+        err = analytic-diff
+        result.update(step_bohr=h, plus_minus=displaced, analytic=analytic,
                       finite_difference=diff, fd_error=err)
+        if fd_seed is None:
+            result.update(fd_atom=fd_atom % mf.mol.natm, fd_axis=0)
+        else:
+            result.update(fd_seed=fd_seed, direction=direction)
         print('FD error', err, flush=True)
         if not np.isfinite(err) or abs(err) > 2e-8:
             raise RuntimeError('Central difference outside tolerance')
@@ -136,7 +153,9 @@ def main():
     parser.add_argument('--warmup', action='store_true', help='Run H5 before timing')
     parser.add_argument('--compare', action='store_true')
     parser.add_argument('--fd', action='store_true')
-    parser.add_argument('--fd-atom', type=int, default=0, help='Zero-based atom for an x displacement')
+    direction = parser.add_mutually_exclusive_group()
+    direction.add_argument('--fd-atom', type=int, default=0, help='Zero-based atom for an x displacement')
+    direction.add_argument('--fd-seed', type=int, help='Use a seeded displacement of all atoms')
     parser.add_argument('--output', type=Path)
     args = vars(parser.parse_args())
     path = args.pop('output')
