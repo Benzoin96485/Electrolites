@@ -337,7 +337,7 @@ register('fod', 'fod',
 register('active_space', 'active_space',
          doc='[roadmap M1-3] UHF natural (UNO), corresponding (UCO) and '
              'quasi-restricted (QRO) orbitals, AVAS on RHF/ROHF/QRO orbitals '
-             'with SOMOs kept and boundary weights reported, and orbital / '
+             'with SOMOs kept, DMET-CAS and APC-N selection, and orbital / '
              'active-space tracking across geometries and references '
              '(active_space.uno, uco, qro, avas, track)')
 

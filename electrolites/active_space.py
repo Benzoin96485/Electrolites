@@ -34,7 +34,9 @@ GPU4PySCF (or PySCF) mean fields with the matrix work on the device:
   maximum-overlap assignment of individual orbitals, and the core / active
   / virtual blocks of two active-space results compared together.
 
-APC and DMET-CAS selection are separate follow-ups (roadmap).
+* :func:`dmet_cas`, :func:`apc` -- impurity/bath and ranked-orbital
+  selection with the same core | active | virtual layout. Both preserve
+  the input array backend. See ``electrolites.active_select``.
 """
 import numpy as np
 import cupy as cp
@@ -43,8 +45,10 @@ import scipy.optimize
 from pyscf import gto
 from pyscf.lib import logger
 
+from .active_select import apc, dmet_cas
+
 __all__ = ['uno', 'uco', 'qro', 'avas', 'cross_overlap', 'subspace_overlap',
-           'match_orbitals', 'track']
+           'match_orbitals', 'track', 'dmet_cas', 'apc']
 
 
 def _dev(x):
