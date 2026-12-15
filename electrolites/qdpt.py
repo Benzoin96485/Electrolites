@@ -5,7 +5,7 @@ The spin-free basis is ordered by input root, then M = S, ..., -S.
 The magnetic operators use a common gauge origin in bohr. See
 docs/M2_CAS_QDPT.md for the Hamiltonian, tests and scope.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import comb
 from time import perf_counter
 
@@ -112,7 +112,7 @@ def _magnetic_response(e, zeeman, temperature, field):
 
 @dataclass
 class ZeroFieldSplitting:
-    """SOC contribution in cm^-1. Columns of axes are lab-frame x, y, z."""
+    """Splitting in cm^-1. Columns of axes are lab-frame x, y, z."""
     tensor_cm: np.ndarray
     D_cm: float
     E_cm: float
@@ -164,6 +164,7 @@ class Interaction:
     active: np.ndarray | None = None
     core: np.ndarray | None = None
     mol: object = None
+    ssc: np.ndarray | None = None
 
     @property
     def energies(self):
@@ -284,8 +285,47 @@ class Interaction:
         g2, axes = np.linalg.eigh(gg)
         return np.sqrt(np.maximum(0, g2)), axes
 
+    def with_spin_spin(self, *, backend='cpu', coupling='same_spin',
+                       g_factor=nist.G_ELECTRON):
+        """Return the SOC + dipolar SSC eigensystem on the same CAS roots.
+
+        'same_spin' keeps all SSC transitions of equal multiplicity,
+        including inter-root terms. 'full' also couples different spins
+        allowed by the rank-two selection rule. The original SOC-only
+        object is unchanged. The backend controls the spatial integrals.
+        """
+        from electrolites import spin_spin
+        if self.ssc is not None:
+            raise ValueError('spin-spin coupling already included')
+        if self.mol is None or self.active is None:
+            raise ValueError('spin-spin integrals require the CASCI orbital information')
+        if coupling not in ('same_spin', 'full'):
+            raise ValueError("coupling must be 'same_spin' or 'full'")
+        start = perf_counter()
+        v = spin_spin.integrals(self.mol, self.active, backend=backend, g_factor=g_factor)
+        middle = perf_counter()
+        ssc = spin_spin._matrix(self.states, v, same_spin=coupling == 'same_spin')
+        h = self.hamiltonian + ssc
+        levels, u = np.linalg.eigh(h)
+        info = dict(self.metadata, ssc_backend=backend, ssc_coupling=coupling,
+                    ssc_g_factor=float(g_factor), ssc_integrals_s=middle-start,
+                    ssc_interaction_s=perf_counter()-middle)
+        return replace(self, ssc=ssc, hamiltonian=h, vectors=u, relative_energies=levels,
+                       metadata=info)
+
+    def spin_spin_zfs(self, parent=0):
+        """First-order SSC of one spin-free parent, without state mixing (cm^-1)."""
+        if self.ssc is None:
+            raise ValueError('call with_spin_spin() first')
+        if (not isinstance(parent, (int, np.integer)) or not 0 <= parent < len(self.states)
+                or self.states[parent].s < 1):
+            raise ValueError('select a spin-free parent with S >= 1')
+        rows = [i for i, (r, _, _) in enumerate(self.labels) if r == parent]
+        heff = self.ssc[np.ix_(rows, rows)] * nist.HARTREE2WAVENUMBER
+        return _fit_zfs(_spin(self.states[parent].s), heff, 1.)
+
     def zfs(self, parent=0, first=0, tol=1e-9):
-        """SOC-only splitting of an isolated spin multiplet, in cm^-1.
+        """Splitting of an isolated multiplet for the current Hamiltonian, in cm^-1.
 
         Project 2S+1 consecutive mixed states from index first onto the
         spin-free root parent. Symmetric orthogonalization gives a unitary

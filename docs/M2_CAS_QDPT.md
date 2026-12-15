@@ -119,7 +119,9 @@ origins are in bohr. Origin dependence can remain in a truncated space.
   E = (Dxx − Dyy) / 2. Inspect the minimum squared singular value
   (`min_weight`) and the Frobenius residual (`residual_cm`). A poorly
   represented parent or higher-rank terms can invalidate a quadratic
-  spin model. Only SOC is included. Spin–spin ZFS is still open.
+  spin model. The default calculation includes only SOC. Use
+  [`with_spin_spin()`](M2_CAS_SSC.md) for the direct dipolar term and
+  the joint SOC + SSC model.
 - `magnetic_response(T, field)` diagonalizes H + μB B·A in the finite
   manifold, with T in K and the Cartesian field in tesla. It returns
   populations, field levels and free energy relative to the zero-field

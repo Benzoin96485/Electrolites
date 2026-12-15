@@ -341,7 +341,10 @@ register('somf', 'somf',
          doc='[B03, M2] Spin-orbit mean-field AO operators with an explicit total density')
 register('qdpt', 'qdpt',
          doc='[H13, I01, I03, M2] CASCI spin-orbit state interaction, diagonal SC-NEVPT2, '
-             'mixed-state operators, effective g, SOC zero-field splitting and magnetic response')
+             'mixed-state operators, effective g, zero-field splitting and magnetic response')
+register('spin_spin', 'spin_spin',
+         doc='[H13, I03, M2] Dipolar electron spin-spin coupling in the CAS basis, '
+             'first-order splitting and joint spin-orbit plus spin-spin state interaction')
 
 register('efg_hfc', 'efg_hfc',
          doc='[roadmap M1-5] electric field gradients (a.u., eta, C_Q, 57Fe '

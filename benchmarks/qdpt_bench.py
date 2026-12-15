@@ -43,6 +43,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('system', choices=['ch2', 'h2cn', 'fecl4'])
     parser.add_argument('--backend', choices=['gpu', 'cpu'], default='cpu')
+    parser.add_argument('--spin-spin', choices=['same_spin', 'full'])
     parser.add_argument('--reps', type=int, default=2)
     args = parser.parse_args()
     if args.reps <= 0:
@@ -55,8 +56,13 @@ def main():
     for run in range(args.reps):
         start = perf_counter()
         r = qdpt.casci(mf, n, n, roots, backend=args.backend, somf_device=args.backend)
+        if args.spin_spin:
+            r = r.with_spin_spin(backend=args.backend, coupling=args.spin_spin)
         t1 = perf_counter()
         props = {}
+        if args.spin_spin:
+            direct = r.spin_spin_zfs()
+            props.update(D_ss_cm=direct.D_cm, E_ss_cm=direct.E_cm)
         if args.system in ('ch2', 'fecl4'):
             d = r.zfs()
             props.update(D_cm=d.D_cm, E_cm=d.E_cm, residual_cm=d.residual_cm,

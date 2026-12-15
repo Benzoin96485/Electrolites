@@ -136,7 +136,7 @@ That document also gives the full scope and ground rules.
 | DCD-CAS (dynamic-correlation-dressed CAS) | 695–699 | **absent** | — |
 | CAS + DFT hybrids: complex-translated MC-PDFT (ctLDA, ctPBE, ctPBE0) and variational long-range CASSCF / short-range DFT (srDFT) | 609–613 | **partial**: translated (t-) MC-PDFT energies with state averaging only [E] | partial (M8, L-PDFT, CMS/XMS-PDFT) |
 | CASSCF linear response (MC-RPA) for excitation energies, XAS and NTOs, and for response properties (polarisabilities etc.) | 1017–1024, 1192–1196 | **absent** | — |
-| CASSCF properties through QDPT: SOC/SSC state mixing, g-tensors, ZFS, magnetisation, susceptibility and MCD, also with NEVPT2/NEVPT3/NEVPT4(SD)/MRCI energies | 529–531, 1208–1220 | **partial** since M2. Common-orbital CASCI with SOC, optional diagonal SC-NEVPT2, projected g and SOC-only D, field-dependent moments and differential susceptibility [E `qdpt`, [scope](M2_CAS_QDPT.md)]. Missing SSC, MCD and the other correlated-energy models. | — |
+| CASSCF properties through QDPT: SOC/SSC state mixing, g-tensors, ZFS, magnetisation, susceptibility and MCD, also with NEVPT2/NEVPT3/NEVPT4(SD)/MRCI energies | 529–531, 1208–1220 | **partial** since M2. Common-orbital CASCI with SOC and dipolar SSC, optional diagonal SC-NEVPT2, projected g and D, field-dependent moments and differential susceptibility [E `qdpt`, [scope](M2_CAS_QDPT.md)]. Missing MCD and the other correlated-energy models. | — |
 | Ab initio ligand-field theory (1- and 2-shell AILFT, ESAILFT) | 531–552 | **absent** | — |
 | CAS-CI and RAS-CI core spectra (XAS, RIXS, XES) | 552–558 | **absent** | — |
 | NEVPT2 unrelaxed densities and natural orbitals | 596 | **absent** as a built-in | — |
@@ -147,7 +147,7 @@ That document also gives the full scope and ground rules.
 |---|---|---|---|
 | EPR g-tensor (SCF, CC, QDPT) | 1174–1178 | **partial** since M2. Effective g magnitudes for an isolated CAS Kramers pair, L + gₑ S only [E `qdpt`]. Missing mass and gauge corrections and SCF and CC response. | yes (O5, `gtensor`) |
 | Hyperfine A-tensor, including second-order SOC (SOC0), analytic gradients of FC and SD couplings, and quadrupole coupling (EFG) | 1178–1183, 12 | **partial** since M1. FC and SD hyperfine and electronic EFG [E `efg_hfc`]. SOC and property gradients remain open. | yes (O5, `hfc`, `efg`) |
-| Zero-field splitting D (spin–spin and SOC; CP, QDPT) | 1183–1191 | **partial** since M2. SOC contribution from projection onto an isolated CAS spin multiplet, including the tensor fit residual [E `qdpt`]. The spin–spin and CP routes remain open. | yes (O5, `zfs`) |
+| Zero-field splitting D (spin–spin and SOC; CP, QDPT) | 1183–1191 | **partial** since M2. SOC-only, direct dipolar SSC and joint SOC + SSC on a CAS multiplet [E `qdpt`, [conventions](M2_CAS_SSC.md)]. The CP route remains open. | yes (O5, `zfs`) |
 | Magnetisability (HF and DFT including meta-GGA, CPCM, ECP) | 1160 | **absent** | yes (O4) |
 | NMR shielding for meta-GGA and range-separated hybrids; NICS; paramagnetic NMR; shielding orbital decomposition; spectrum simulation | 1156–1170 | **partial**: GIAO shielding for RKS/UKS with LDA/GGA/HF [G+E]. Meta-GGA and RSH raise | — |
 | Spin-rotation constants | 1170 | **absent** | yes (O5, `nsr`) |
@@ -177,7 +177,7 @@ Counted by row, ORCA's lead is greatest in five areas:
 
 1. **Magnetic and EPR properties** (§I): g-tensors, hyperfine couplings, ZFS, magnetisability,
    QDPT magnetism and the ANISO modules. M1 added EFG, FC/SD hyperfine and exchange.
-   M2 adds a CAS spin–orbit model. Full response and spin–spin terms remain open.
+   M2 adds CAS spin–orbit and dipolar spin–spin interactions. Full response remains open.
 2. **Methods beyond CCSD(T) and CASPT2/NEVPT2** (§E, §H): the AUTOCI
    hierarchy (CC2, CC3, CCSDT, MPn) with gradients and response, the FIC/RIC-MR families,
    MR-EOM, and large-active-space solvers (ICE, DMRG).
