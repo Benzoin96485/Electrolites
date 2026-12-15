@@ -14,6 +14,20 @@ def test_orca_mechanism_ledger():
         assert abs(ref['hf'] + ref['dispersion'] - ref['total']) < 1e-9
 
 
+def test_water_hydroxyl_screening_controls():
+    normal, small, full = [CASES['water_oh_'+k] for k in ('fixed', 'limit', 'nopno')]
+    assert small['input'].replace('TCutPNO 1e-14', 'TCutPNO 0') == full['input']
+    assert normal['weak'] < -1e-5
+    for term in ('strong', 'singles', 'weak', 'dispersion'):
+        assert abs(small[term]-full[term]) < 1e-9
+    # The ROHF guess must reach the UHF solution used by the ORCA control.
+    mf, groups, opts = inputs('water_oh_nopno')
+    assert abs(mf.e_tot-full['hf']) < 1e-8
+    assert groups == [[0, 1, 2], [3, 4]]
+    assert opts['LMP2_MODE'] == 'iterative'
+    assert opts['T_CUT_PNO'] == opts['T_CUT_PNO_MP2'] == 0.
+
+
 @pytest.mark.parametrize('name', [
     'water_fixed', 'water_limit_fixed', 'water_dm',
     'he2_limit_pm', 'hydrogen_limit_pm', 'water_limit_pm', 'water_pm', 'heh', 'hehshort', 'heh2',

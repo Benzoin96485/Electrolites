@@ -184,6 +184,48 @@
       "weak": -0.0,
       "dispersion": -0.000172582,
       "total": -78.179128415521
+    },
+    "water_oh_fixed": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  LocTolLed 1e-12\n  LocRandom 0\n  LocTolRel 1e-12\n  LocTol 1e-12\nend\n* xyz 0 2\nO(1)  0 0 0\nH(1)  0 0 .96\nH(1)  .93 0 -.24\nO(2)  0 0 2.9\nH(2)  .8 .4 3.3\n*\n",
+      "hf": -151.2893020774177,
+      "reference": -151.285248952,
+      "strong": -0.001706409508,
+      "singles": -0.002823331177,
+      "local_dipole": -0.000867368,
+      "cross": -2.2647e-05,
+      "to_second": -0.000182994,
+      "to_first": -0.0006334,
+      "weak": -8.7646e-05,
+      "dispersion": -0.000977661,
+      "total": -151.290279738296
+    },
+    "water_oh_limit": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  LocTolLed 1e-12\n  LocRandom 0\n  LocTolRel 1e-12\n  LocTol 1e-12\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 2\nO(1)  0 0 0\nH(1)  0 0 .96\nH(1)  .93 0 -.24\nO(2)  0 0 2.9\nH(2)  .8 .4 3.3\n*\n",
+      "hf": -151.2893020774177,
+      "reference": -151.285248952,
+      "strong": -0.001803716596,
+      "singles": -0.002827485764,
+      "local_dipole": -0.000769149,
+      "cross": -3.2601e-05,
+      "to_second": -0.000224523,
+      "to_first": -0.000777443,
+      "weak": -0.0,
+      "dispersion": -0.000801751,
+      "total": -151.290103828007
+    },
+    "water_oh_nopno": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  LocTolLed 1e-12\n  LocRandom 0\n  LocTolRel 1e-12\n  LocTol 1e-12\n  TCutPairs 0\n  TCutPNO 0\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 2\nO(1)  0 0 0\nH(1)  0 0 .96\nH(1)  .93 0 -.24\nO(2)  0 0 2.9\nH(2)  .8 .4 3.3\n*\n",
+      "hf": -151.2893020774177,
+      "reference": -151.285248952,
+      "strong": -0.001803716596,
+      "singles": -0.002827485764,
+      "local_dipole": -0.000769149,
+      "cross": -3.2601e-05,
+      "to_second": -0.000224523,
+      "to_first": -0.000777443,
+      "weak": -0.0,
+      "dispersion": -0.000801751,
+      "total": -151.290103828007
     }
   }
 }

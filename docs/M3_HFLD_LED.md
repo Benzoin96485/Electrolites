@@ -160,12 +160,14 @@ energy or LD was below 8e-11 Eh.
 
 ### Additional two-fragment HFLD controls
 
-The [12 inputs](../benchmarks/data/hfld_led_orca7.json) use tight
+The [15 inputs](../benchmarks/data/hfld_led_orca7.json) use tight
 localization. The Boys cases below use the SCDM start. PM denotes
 Pipek–Mezey with matching ORCA `LED 1`. Strong denotes **interfragment
 doubles**. On an open shell the singles also enter `s.e['lccsd']`.
 The determinant in the correlation calculation is QRO while the
-additive HF energy is UHF. Both are compared separately.
+additive HF energy is UHF. Both are compared separately. The table
+reports host errors. The largest host/GPU difference over all eleven
+terms and all 15 inputs was 1.64e-11 Eh.
 
 | Case | ΔStrong (nEh) | ΔSingles (nEh) | ΔLD (nEh) | All 11 terms pass |
 |---|---:|---:|---:|:---:|
@@ -178,20 +180,57 @@ additive HF energy is UHF. Both are compared separately.
 | (H₂)₂, small cutoffs, PM | 0.00 | 0 | 0.45 | yes |
 | He···H | 0.01 | 0.00 | −0.01 | yes |
 | He···H, shorter distance | 2.02 | −0.52 | 0.04 | yes |
-| H₂···H | 87.32 | −32.38 | 4.31 | no |
+| H₂···H | 87.22 | −32.43 | 4.29 | no |
 | He₂···H | 0.56 | −0.14 | −0.95 | yes |
-| He···OH | 21.00 | 1256.08 | 8.63 | no |
+| He···OH | 21.00 | 1256.08 | 8.59 | no |
+| H₂O···OH, normal cutoffs | −860.96 | 1617.37 | −69969.69 | no |
+| H₂O···OH, small cutoffs | 117.85 | 1252.65 | 58.41 | no |
+| H₂O···OH, zero PNO cutoff | 117.85 | 1252.65 | 58.41 | no |
 
 The eleven terms are the two reference energies, strong doubles,
 singles, local dipole, crossed excitations, two directed transfers,
-weak dispersion, total LD and final energy. LD passes in all 12.
-H₂···H also misses a directed transfer by 74.84 nEh. The He···OH
-singles error is the largest discrepancy. These failures are retained
-in the benchmark. CPU and GPU differ by less than 5e-11 Eh on these
-terms. Tests also cover a three-fragment ROHF/QRO triangle, mixed
-strong and weak edges and the all-weak limit. The open-shell controls
-use Boys particle localization. No external open-shell PM accuracy
-claim is made.
+weak dispersion, total LD and final energy. LD passes in 12 of 15
+cases and all eleven terms pass in 10. H₂···H also misses a directed
+transfer by 74.79 nEh. Tests cover a three-fragment ROHF/QRO triangle,
+mixed strong and weak edges and the all-weak limit. The open-shell
+controls use Boys particle localization. No external open-shell PM
+accuracy claim is made.
+
+### Water–OH and larger systems
+
+At normal cutoffs, switching from the projected model to pair domains
+reduces the magnitude of the water–OH LD error from 151.66 to 69.97 µEh
+against the original ORCA reference. The tighter ORCA localization
+alone changes the reference by only 0.003 µEh. Against that control
+the local, crossed and weak dispersion errors are −64.52, +3.42 and
+−8.86 µEh. The two directed transfer errors are +55.86 and +4.38 µEh.
+This cancellation explains why the strong energy error alone greatly
+understates the partition error.
+
+Reducing the cutoffs brings the LD error to +0.058 µEh. Removing the
+last 1e-14 PNO cutoff leaves the printed ORCA energies unchanged. The
+remaining singles error of +1.253 µEh is close to the He···OH result.
+This suggests checking the OH singles equations separately. It does
+not identify the missing term. The normal-cutoff ORCA output reports an
+UMP guess in NEV-PNO space and an 87.6461 µEh UMP2 truncation loss.
+The current iterative LMP2 model gives a 96.51 µEh weak contribution.
+A matched open-shell pair-density and singles-space comparison is still
+needed. The small-cutoff controls isolate sources of error. Normal-cutoff accuracy remains open.
+
+Using identical occupied orbitals and the same iterative LMP2 settings,
+GPU and host water–OH calculations agreed within 2.1e-11 Eh for both
+QRO and high-spin ROHF. The benchmark passes the ROHF initial density
+directly to the UHF kernel and checks SCF convergence. The following
+72-AO metal contacts check repeatability only. No ORCA metal result
+is used. The times cover the complex on one A100 after one warm-up
+with four CPU threads. The interaction uses isolated HF subtraction.
+
+| System | Active pairs | Strong pairs | LD (Eh) | Interaction (Eh) | Warm time (s) |
+|---|---:|---:|---:|---:|---:|
+| CuCl₂···He, ROHF | 10 | 4 | −0.000232283 | 0.000908932 | 7.07 |
+| CuCl₂⁻···He, RHF | 17 | 4 | −0.000230009 | 0.001072742 | 3.65 |
+
+Both interaction energies reproduced within 1e-12 Eh over two runs.
 
 ## Reproduction
 
@@ -206,6 +245,8 @@ python benchmarks/hfld_pair_domains.py --led-localizer boys_scdm
 python benchmarks/hfld_led.py --scdm
 python benchmarks/hfld_led.py --scdm --check heh hehshort heh2 water_fixed water_limit_fixed water_dm water_pm he2_limit_pm hydrogen_limit_pm water_limit_pm
 python benchmarks/dlpno_led.py water --method ccsd --host --led-localizer boys_scdm
+python benchmarks/dlpno_hfld.py qro --host --strong-model pair_domain --led-localizer boys_scdm
+python benchmarks/dlpno_hfld.py cucl2 --repeats 2 --strong-model pair_domain --led-localizer boys_scdm
 python -m pytest -q tests/test_dlpno_led.py tests/test_hfld_led.py tests/test_hfld_pair_domains.py
 python -m pytest -q tests/test_dlpno_led_gpu.py tests/test_hfld_gpu.py
 ```

@@ -37,7 +37,7 @@ That document also gives the full scope and ground rules.
 | ADFT (analytic DFT), including RI-RPA@ADFT | 355–357 | **absent** | — |
 | DeltaSCF: excited-state SCF, AutoDeltaSCF, spin purification, transition densities between non-orthogonal states, TDMs and oscillator strengths, generalised Mulliken–Hush couplings | 1258–1272 | **absent** | partial (S8, `mom_occ`) |
 | SGS-DFT (static ground-state DFT for X-ray spectra) | 1318–1332 | **absent** | — |
-| HFLD (HF plus London dispersion) | 1312 | **partial**. [Projected HFLD](M3_HFLD.md) and [experimental pair domains](M3_HFLD_LED.md) support RHF, high-spin ROHF and UHF-derived QRO. Of 20 RHF controls, 19 match strong energies and 15 also match LD and pair counts with default Boys, 16 with an SCDM start. All five additional QRO controls match LD at 1e-8 Eh, three match all components. | — |
+| HFLD (HF plus London dispersion) | 1312 | **partial**. [Projected HFLD](M3_HFLD.md) and [experimental pair domains](M3_HFLD_LED.md) support RHF, high-spin ROHF and UHF-derived QRO. Of 20 RHF controls, 19 match strong energies and 15 also match LD and pair counts with default Boys, 16 with an SCDM start. Five of eight additional QRO controls match LD at 1e-8 Eh and three match all components. All three water–OH controls miss LD. | — |
 | FOD (fractional-occupation-weighted density) analysis | 873–879 | **absent**. Fermi smearing exists [G] | — |
 | Semiempirical NDDO and NDO methods: MNDO, AM1, PM3, CNDO/INDO, ZINDO/1,2 and ZINDO/S (with CIS); native GFN0-, GFN1- and GFN2-xTB with ALPB | 333–343 | **absent**. Only PM6 [G], which is still under development | — |
 | Finite *quadrupolar* electric fields | 251–253 | **partial**: a uniform dipolar field exists [G `qmmm/external_field`] | — |

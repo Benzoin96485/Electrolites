@@ -29,8 +29,16 @@ def two_fragment_input(name, deck, rohf=False):
     atoms = re.sub(r'\(\d+\)', '', ';'.join(xyz[1:-1]))
     mol = gto.M(atom=atoms, basis='def2-svp', spin=spin, verbose=0)
     mf = (scf.ROHF if rohf else scf.UHF if spin else scf.RHF)(mol)
-    dm = scf.ROHF(mol).run(conv_tol=1e-11).make_rdm1() if spin and not rohf else None
-    mf.run(dm0=dm, conv_tol=1e-12, conv_tol_grad=1e-8, max_cycle=150)
+    dm = None
+    if spin and not rohf:
+        initial = scf.ROHF(mol).run(conv_tol=1e-11)
+        if not initial.converged:
+            raise RuntimeError(f'{name} ROHF initial guess did not converge')
+        dm = initial.make_rdm1()
+    # PySCF's run() installs keyword arguments as attributes. Pass the
+    # starting density to kernel() so the UHF calculation actually uses it.
+    mf.set(conv_tol=1e-12, conv_tol_grad=1e-8, max_cycle=150)
+    mf.kernel(dm0=dm)
     if not mf.converged:
         raise RuntimeError(f'{name} SCF did not converge')
     opts = dict(ORCA_COMPAT=True, MIN_PNOS=1, localizer='boys_checked',
@@ -38,8 +46,11 @@ def two_fragment_input(name, deck, rohf=False):
                 R_CONVERGENCE=1e-9, MAXITER=100)
     if 'TCutMKN 0' in deck:
         opts.update(T_CUT_MKN=0., T_CUT_DO=0.)
-    if 'TCutPNO 1e-14' in deck:
-        opts.update(T_CUT_PAIRS=0., T_CUT_PNO=1e-14, T_CUT_PNO_MP2=1e-15, T_CUT_PAIRS_MP2=0.,
+    if spin:
+        opts['LMP2_MODE'] = 'iterative'
+    if 'TCutPNO 1e-14' in deck or 'TCutPNO 0' in deck:
+        cut = 0. if 'TCutPNO 0' in deck else 1e-14
+        opts.update(T_CUT_PAIRS=0., T_CUT_PNO=cut, T_CUT_PNO_MP2=cut/10, T_CUT_PAIRS_MP2=0.,
                     T_CUT_DO_IJ=0., T_CUT_PRE=0., T_CUT_MKN_PRE=0., S_CUT=1e-10, F_CUT=1e-9,
                     T_CUT_DO_UV=0., T_CUT_CLMO=0., T_CUT_CPAO=0., T_CUT_DO_PRE=0.,
                     LMP2_MODE='iterative')
