@@ -12,6 +12,87 @@ from . import reverse as ad
 from .open_ccsd_groups import OccupiedGroups, _chunks, _stack, _tr
 
 
+def _dress_ri(b, tn):
+    """(I - tau) B (I + tau), where tau has only a vo rectangle.
+
+    The two uses of Tn are separate parents. Their bars can each be
+    traced as one linear product when building the CCSD transpose.
+    """
+    x, t = ad.primal(b), ad.primal(tn)
+    o, v = t.shape
+    value = x.copy()
+    value[:, :, :o] += x[:, :, o:] @ t.T
+    value[:, o:] -= t.T @ value[:, :o]
+
+    def reverse(z, need):
+        dx = dl = dr = None
+        if need[0]:
+            # B is independent of the CC amplitudes. This branch is only
+            # visited by the final source sweep, with a numerical seed.
+            dx = z.copy()
+            dx[:, :o] -= t @ z[:, o:]
+            dx[:, :, o:] += dx[:, :, :o] @ t
+        if need[1]:
+            # The occupied rows of B R and virtual columns of L B are
+            # both already present in L B R. Do not retain B R or L B.
+            dl = -np.einsum('Qkq,Qpq->kp', value[:, :o], z[:, o:], optimize=True)
+        if need[2]:
+            rows = len(x)*(o+v)
+            dr = z[:, :, :o].reshape(rows, o).transpose() @ value[:, :, o:].reshape(rows, v)
+        return dx, dl, dr
+
+    return ad.operation(value, (b, tn, tn), None, reverse, owns_cotangents=True)
+
+
+def _dress_fock(b, tn):
+    """Coulomb and exchange increments with one joint RI cotangent.
+
+    The occupied and virtual selections overlap in the ov rectangle,
+    which receives contributions from all three appearances of B.
+    """
+    x, t = ad.primal(b), ad.primal(tn)
+    o, v = t.shape
+    q, n = len(x), o+v
+    ov = x[:, :o, o:].reshape(q, o*v)
+    xv, xo = x[:, :, o:], x[:, :o]
+    gam = ov @ t.ravel()
+    inc = xv @ t.T
+    value = (gam @ x.reshape(q, n*n)).reshape(n, n)
+    value -= inc.transpose(1, 0, 2).reshape(n, q*o) @ xo.reshape(q*o, n)
+
+    def reverse(z, need):
+        dg = x.reshape(q, n*n) @ z.reshape(n*n, 1)
+        # Produce (k,Qp) directly. The amplitude transpose then only
+        # needs a permutation of z, not a scatter of Q*n*o elements.
+        du = (xo.transpose(1, 0, 2).reshape(o*q, n) @ z.transpose()).reshape(o, q*n)
+        dx = dc = de = None
+        if need[0]:
+            dx = gam[:, None, None]*z
+            dx[:, :o, o:] += dg[:, :, None]*t
+            dx[:, :, o:] -= (t.T @ du).reshape(v, q, n).transpose(1, 2, 0)
+            dx[:, :o] -= (xv @ t.T).transpose(0, 2, 1) @ z
+        if need[1]:
+            dc = (dg.transpose() @ ov).reshape(o, v)
+        if need[2]:
+            de = -(du @ xv.reshape(q*n, v))
+        return dx, dc, de
+
+    return ad.operation(value, (b, tn, tn), None, reverse, owns_cotangents=True)
+
+
+def strong_dress(st, p):
+    """T1 dressing for a tracked pair with a full doubles residual."""
+    d = st.cc[p]
+    b, o = d['B'], d['o']
+    tn = _stack([st.S(p, st._sp((k, k))) @ st.T1[k] for k in d['occ']])
+    tau = ad.Numpy().zeros(d['f'].shape)
+    tau[o:, :o] = tn.T
+    identity = np.eye(len(tau))
+    fd = d['f'] + _dress_fock(b, tn)
+    ft = (identity-tau) @ fd @ (identity+tau)
+    return dict(Bt=_dress_ri(b, tn), Ft=ft, Tn=tn, tau=tau, FD=fd)
+
+
 def weak_dress(st, p):
     """Only the pair's occupied rows enter the singles and occupied Fock terms.
 

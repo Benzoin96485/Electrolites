@@ -326,16 +326,20 @@ class OpenAdjoint(RefUDLPNO2):
             off += size
 
     def _cc_rows(self, g, singles, doubles, *, check=None):
-        from .open_ccsd_blocks import weak_dress
+        from .open_ccsd_blocks import strong_dress, weak_dress
         dr, self._Z = {}, {}
         grouped = (hasattr(self, '_cc_sources')
                    and os.environ.get('DLPNO_OPEN_CCSD_GROUPS', '1') == '1')
         compact = (self._block_sources and grouped
                    and os.environ.get('DLPNO_OPEN_WEAK_DRESS', '1') == '1')
+        rectangular = (self._block_sources and grouped
+                       and os.environ.get('DLPNO_OPEN_STRONG_DRESS', '1') == '1')
         for p, (i, j) in enumerate(self.pl.pairs):
             if i <= j:
                 if compact and i != j and not self.strong[p]:
                     dr[p] = dr[self.pl.ji[p]] = weak_dress(self, p)
+                elif rectangular:
+                    dr[p] = dr[self.pl.ji[p]] = strong_dress(self, p)
                 else:
                     dr[p] = dr[self.pl.ji[p]] = self._dress(p)
         if grouped:
@@ -415,8 +419,9 @@ class OpenAdjoint(RefUDLPNO2):
         if self._group_spin_blocks and os.environ.get('DLPNO_OPEN_FITTED', '1') == '1':
             from .open_fitted import FittedBlocks
             cache = int(os.environ.get('DLPNO_OPEN_FITTED_CACHE_MIB', '512'))
-            self._fitted = FittedBlocks(self.diagnostics, limit=cache << 20, reuse_spatial=(
-                os.environ.get('DLPNO_OPEN_COMPACT_RING', '1') == '1'))
+            self._fitted = FittedBlocks(
+                self.diagnostics, limit=cache << 20, backend=self.backend,
+                reuse_spatial=os.environ.get('DLPNO_OPEN_COMPACT_RING', '1') == '1')
         self.cc_integrals()
         if (self.ri is not None and self._group_spin_blocks
                 and os.environ.get('DLPNO_OPEN_CCSD_SOURCES', '1') == '1'):

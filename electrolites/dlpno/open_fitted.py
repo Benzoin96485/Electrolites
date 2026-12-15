@@ -1,5 +1,6 @@
 """Reuse half-fitted spatial RI blocks across PNO and TNO projections."""
 from collections import OrderedDict
+import os
 
 import numpy as np
 
@@ -12,12 +13,22 @@ class FittedBlocks:
     Keys include the complete ordered auxiliary and orbital selections.
     Entries are differentiable. The limit bounds the lookup cache only.
     """
-    def __init__(self, diagnostics, limit=64 << 20, *, reuse_spatial=False):
+    def __init__(self, diagnostics, limit=64 << 20, *, reuse_spatial=False, backend=None):
         self.limit = limit
         self.reuse_spatial = reuse_spatial
         self.blocks = OrderedDict()
         self.stats = diagnostics['fitted_blocks'] = dict(
             builds=0, hits=0, cache_bytes=0, evictions=0, fallbacks=0, spatial_overrides=0)
+        self.compact = backend is not None and os.environ.get('DLPNO_OPEN_PROJECT_VJP', '1') == '1'
+        # Individual host/device round trips did not pay off on the
+        # alkyl pilot. Device projection is an explicit size experiment.
+        self.min_elements = None
+        threshold = os.environ.get('DLPNO_OPEN_PROJECT_GPU_ELEMENTS')
+        if self.compact and backend == 'cupy' and threshold is not None:
+            self.min_elements = int(threshold)
+            if self.min_elements < 0:
+                raise ValueError('DLPNO_OPEN_PROJECT_GPU_ELEMENTS must be nonnegative')
+        self.stats.update(gpu_vv=0, host_vv=0, projected_vv=0, projected_ov=0)
 
     def _project_first(self, state, p, spatial, projected):
         if spatial <= 2*projected:
@@ -59,24 +70,48 @@ class FittedBlocks:
         u, v = state.pao[q], state.pao[r]
         i, j = state._somos(q), state._somos(r)
         # Keep the existing projected solve for strongly compressed spaces.
-        if self._project_first(state, p, (len(u)+len(i))*(len(v)+len(j)), state.nv(q)*state.nv(r)):
+        project = self._project_first(state, p, (len(u)+len(i))*(len(v)+len(j)), state.nv(q)*state.nv(r))
+        if project and not self.compact:
             return getattr(state, '_reference_vv', state._B_vv)(p, q, r)
-        args = (self.get(state, 'qab', p, u, v),
-                self.get(state, 'qia', p, i, v) if len(i) else None,
-                self.get(state, 'qia', p, j, u) if len(j) else None,
-                self.get(state, 'qij', p, i, j) if len(i) and len(j) else None,
+
+        def read(kind, x, y):
+            if project:
+                return getattr(state, kind)[np.ix_(state.ribfs[p], x, y)]
+            return self.get(state, kind, p, x, y)
+
+        vv = read('qab', u, v)
+        sv = read('qia', i, v) if len(i) else None
+        vs = sv if project and q == r else (read('qia', j, u) if len(j) else None)
+        args = (vv, sv, vs, read('qij', i, j) if len(i) and len(j) else None,
                 state.Xa[q], state.Xa[r], state.Xb[q], state.Xb[r])
+        if self.compact:
+            from .open_projection import vv_projection
+            self.stats['projected_vv'] += int(project)
+            device = self.min_elements is not None and vv.size >= self.min_elements
+            return vv_projection(*args, state._halfL(p) if project else None,
+                                 device=device, stats=self.stats)
         return _vv(*args)
 
     def ov(self, state, p, occ, q):
         u, i = state.pao[q], state._somos(q)
         labels, spin = np.asarray([state.so[k] for k in occ]).T
         spatial, pos = np.unique(labels, return_inverse=True)
-        if self._project_first(state, p, len(spatial)*(len(u)+len(i)), len(occ)*state.nv(q)):
+        project = self._project_first(state, p, len(spatial)*(len(u)+len(i)), len(occ)*state.nv(q))
+        if project and not self.compact:
             return getattr(state, '_reference_ov', state._B_ov)(p, occ, q)
-        ov = self.get(state, 'qia', p, spatial, u)
         ib = np.flatnonzero(spin == 1)
-        occ_somo = self.get(state, 'qij', p, labels[ib], i) if len(i) and len(ib) else None
+        if project:
+            self.stats['projected_ov'] += 1
+            aux = state.ribfs[p]
+            ov = state.qia[np.ix_(aux, spatial, u)]
+            occ_somo = state.qij[np.ix_(aux, labels[ib], i)] if len(i) and len(ib) else None
+        else:
+            ov = self.get(state, 'qia', p, spatial, u)
+            occ_somo = self.get(state, 'qij', p, labels[ib], i) if len(i) and len(ib) else None
+        if self.compact:
+            from .open_projection import ov_projection
+            return ov_projection(ov, occ_somo, state.Xa[q], state.Xb[q], pos, spin,
+                                 state._halfL(p) if project else None)
         return _ov(ov, occ_somo, state.Xa[q], state.Xb[q], pos, spin)
 
     def oo(self, state, p, occ, columns=None):

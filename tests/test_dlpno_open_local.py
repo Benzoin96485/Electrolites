@@ -632,6 +632,34 @@ def cuda_graph(monkeypatch):
     monkeypatch.setenv('DLPNO_OPEN_CCSD_BATCH', '1')
 
 
+@pytest.mark.parametrize('fit', [False, True])
+def test_spin_projection_device_reverse(cuda_graph, fit):
+    from electrolites.dlpno.open_adjoint import _half_solve
+    from electrolites.dlpno.open_fitted import _vv
+    from electrolites.dlpno.open_projection import vv_projection
+    rng = np.random.default_rng(710)
+    inputs = [ad.Variable(rng.normal(size=shape)) for shape in
+              ((37, 9, 11), (37, 2, 11), (37, 1, 9), (37, 2, 1),
+               (9, 4), (11, 7), (11, 6), (12, 8))]
+    factor = None
+    ref = _vv(*inputs)
+    if fit:
+        x = rng.normal(size=(37, 37))
+        factor = ad.Variable(np.linalg.cholesky(x @ x.T + np.eye(37)))
+        ref = _half_solve(factor, ref.reshape(37, -1), lower=True).reshape(ref.shape)
+    stats = dict(gpu_vv=0, host_vv=0)
+    out = vv_projection(*inputs, factor, device=True, stats=stats)
+    np.testing.assert_allclose(out.v, ref.v, atol=3e-13, rtol=1e-13)
+    parents = inputs + ([factor] if fit else [])
+    host = ad.Linearization([ref], parents)
+    gpu = ad.Linearization([out], parents)
+    for _ in range(2):
+        seed = rng.normal(size=out.shape)
+        for x, y in zip(gpu([seed]), host([seed]), strict=True):
+            np.testing.assert_allclose(x, y, atol=1e-11, rtol=1e-12)
+    assert stats['gpu_vv'] == 2 and not stats['host_vv']
+
+
 @pytest.mark.parametrize('window', [2**32, 37])
 def test_gpu_batched_pullback_changes_seeds(cuda_graph, monkeypatch, window):
     from electrolites.dlpno.open_ccsd_gpu import BatchedTranspose
@@ -778,8 +806,17 @@ def test_local_gpu_transposes_and_integrals(cuda_graph):
     assert ri['derivative_tiles'] > 0
 
 
-def test_local_gpu_screened_tail_difference(cuda_graph):
+@pytest.mark.parametrize('gpu_projection', [False, True])
+def test_local_gpu_screened_tail_difference(cuda_graph, monkeypatch, gpu_projection):
+    monkeypatch.setenv('DLPNO_OPEN_PROJECT_VJP', '1')
+    if gpu_projection:
+        monkeypatch.setenv('DLPNO_OPEN_PROJECT_GPU_ELEMENTS', '0')
+    else:
+        monkeypatch.delenv('DLPNO_OPEN_PROJECT_GPU_ELEMENTS', raising=False)
     data = probe(1, 9., 1e-5, 'cupy', 'gpu', fd=True, somo_hops=2)
+    fits = data['diagnostics']['fitted_blocks']
+    assert fits['gpu_vv' if gpu_projection else 'host_vv'] > 0
+    assert fits['host_vv' if gpu_projection else 'gpu_vv'] == 0
     assert data['somo']['kept'] < data['somo']['full']
     assert data['far_cell_pairs'] > 0
     assert data['translation_max'] < 1e-9

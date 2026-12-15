@@ -143,6 +143,31 @@ def test_triples_link_sources():
     _check_links(False)
 
 
+@pytest.mark.parametrize('o,v', [(4, 7), (6, 2)])
+def test_rectangular_dressing_sources_and_amplitude_transpose(o, v):
+    from electrolites.dlpno.open_ccsd_batch import BatchPlan
+    from electrolites.dlpno.open_ccsd_blocks import _dress_fock, _dress_ri
+    rng = np.random.default_rng(53)
+    # Deliberately nonsymmetric RI blocks and independent incoming seeds.
+    b = ad.Variable(rng.normal(size=(13, o+v, o+v)))
+    tn = ad.Variable(rng.normal(size=(o, v)))
+    tau = ad.Numpy().zeros((o+v, o+v))
+    tau[o:, :o] = tn.T
+    eye = np.eye(o+v)
+    ri = ad.einsum('pr,Qrs,sq->Qpq', eye-tau, b, eye+tau)
+    gam = ad.einsum('Qkc,kc->Q', b[:, :o, o:], tn)
+    fock = (ad.einsum('Q,Qpq->pq', gam, b)
+            - ad.einsum('Qpc,kc,Qkq->pq', b[:, :, o:], tn, b[:, :o, :]))
+    for new, ref in ((_dress_ri(b, tn), ri), (_dress_fock(b, tn), fock)):
+        for inputs in ([tn], [b], [b, tn]):
+            _compare(new, ref, inputs, rng)
+        plan = BatchPlan(ad.Linearization([new], [tn]))
+        for _ in range(2):
+            z = rng.normal(size=new.shape)
+            expected, = ad.Linearization([ref], [tn])([z])
+            np.testing.assert_allclose(plan.apply_numpy(z), expected, atol=2e-12, rtol=2e-13)
+
+
 def test_gpu_triples_link_sources():
     cp = pytest.importorskip('cupy')
     try:
@@ -258,8 +283,9 @@ def _check_cc_sources(state, rng, monkeypatch):
     assert blocks['fock_terms'] > 0
 
 
+@pytest.mark.parametrize('backend', [None, 'numpy'])
 @pytest.mark.parametrize('somos', [([1, 3], [3]), ([], [2]), ([3], []), ([], [])])
-def test_spatial_fitted_blocks_match_projected_solve(somos):
+def test_spatial_fitted_blocks_match_projected_solve(somos, backend):
     """Different PAO, auxiliary and SOMO domains, without integral symmetries."""
     from electrolites.dlpno.open_fitted import FittedBlocks
     rng = np.random.default_rng(103)
@@ -282,7 +308,7 @@ def test_spatial_fitted_blocks_match_projected_solve(somos):
     metric = rng.normal(size=(7, 7))
     st.J2c = ad.Variable(metric @ metric.T + np.eye(7))
     inputs = [st.qia, st.qij, st.qab, st.J2c, *st.Xa, *st.Xb]
-    st._fitted = FittedBlocks({})
+    st._fitted = FittedBlocks({}, backend=backend)
     for p in (0, 1):
         _compare(st._B_ov(p, occ, 1), st._reference_ov(p, occ, 1), inputs, rng)
         _compare(st._B_oo(p, occ), st._reference_oo(p, occ), inputs, rng)
@@ -290,7 +316,7 @@ def test_spatial_fitted_blocks_match_projected_solve(somos):
             _compare(st._B_vv(p, 0, q), st._reference_vv(p, 0, q), inputs, rng)
     assert st._fitted.stats['hits'] >= 2
     assert not st._fitted.stats['fallbacks']
-    st._fitted = FittedBlocks({}, limit=400)
+    st._fitted = FittedBlocks({}, limit=400, backend=backend)
     _compare(st._B_vv(0, 0, 1), st._reference_vv(0, 0, 1), inputs, rng)
     _compare(st._B_oo(1, occ), st._reference_oo(1, occ), inputs, rng)
     assert st._fitted.stats['evictions'] > 0
@@ -301,9 +327,16 @@ def test_spatial_fitted_blocks_match_projected_solve(somos):
     st.pao[0] = np.arange(5)
     st.Xa[0] = variable(5, 1)
     st.Xb[0] = variable(5+len(somos[0]), 1)
-    st._fitted = FittedBlocks({})
-    inputs = [st.qia, st.qij, st.qab, st.J2c, st.Xa[0], st.Xb[0]]
+    st._fitted = FittedBlocks({}, backend=backend)
+    inputs = [st.qia, st.qij, st.qab, st.J2c, *st.Xa, *st.Xb]
     _compare(st._B_ov(1, [1, 2], 0), st._reference_ov(1, [1, 2], 0), inputs, rng)
     _compare(st._B_vv(1, 0, 0), st._reference_vv(1, 0, 0), inputs, rng)
     assert st._fitted.stats['fallbacks'] == 2
     assert st._fitted.stats['builds'] == 0
+    if st._fitted.compact:
+        # Nonzero beta-SOMO derivative, empty alpha list, repeated q/r.
+        _compare(st._B_ov(1, [3, 4], 0), st._reference_ov(1, [3, 4], 0), inputs, rng)
+        _compare(st._B_vv(1, 0, 1), st._reference_vv(1, 0, 1), inputs, rng)
+        _compare(st._B_vv(1, 1, 0), st._reference_vv(1, 1, 0), inputs, rng)
+        _compare(st._B_ov(1, occ, 0), st._reference_ov(1, occ, 0), inputs, rng)
+        assert st._fitted.stats['host_vv'] >= 2
