@@ -50,7 +50,7 @@ each one.
 | layer | entry point | what it does | protection against upstream changes |
 |---|---|---|---|
 | Kernel replacements | `electrolites.patch_all()`, `patch(name, ...)` | 51 modules. Most replace a GPU4PySCF entry point with a faster kernel that computes the same quantity. The last three are not kernels: `gridresp_on` adds the grid response to DFT Hessians, `guards` makes wrong answers raise, and `fixes` repairs crashes | `check_targets()` refuses to patch if an entry point it replaces has moved |
-| Added methods | `electrolites.enable(name)`, `enable_all()`, or the module's class | 48 features. Some are bound where PySCF binds its own methods (`mf.CASSCF`, `mf.stability`, `mf.DLPNO_CCSD_T`, `mycc.ipccsd`, …). Others are new classes (`DFCCSD`, `DFUCCSD`, `CASPT2`, `DoubleHybrid`, …) | `check_absent()` refuses to shadow a method that GPU4PySCF has since added |
+| Added methods | `electrolites.enable(name)`, `enable_all()`, or the module's class | 49 features. Some are bound where PySCF binds its own methods (`mf.CASSCF`, `mf.stability`, `mf.DLPNO_CCSD_T`, `mycc.ipccsd`, …). Others are new classes (`DFCCSD`, `DFUCCSD`, `CASPT2`, `DoubleHybrid`, …) | `check_absent()` refuses to shadow a method that GPU4PySCF has since added |
 | Packages and workflows | `electrolites.dlpno`, `electrolites.isc`, `electrolites.rreom_gpu`, `electrolites.warmup` | Multi-stage drivers with checkpoints and restarts | — |
 | Opt-in policies | `ELECTROLITES_ADAPTIVE_SCF=1`, `ELECTROLITES_DF_METRIC_GUARD=1` | SCF recovery for labeling runs, and a rank check on the DF metric | Off by default |
 
@@ -271,6 +271,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 
 | capability | how | validation and timing |
 |---|---|---|
+| Restricted SOC-TDA and SOC-TDHF/TDDFT | `soc_td.run(mf, nroots=4, tda=True)`, `soc_td.mix(singlets, triplets)` [E] | Mixed levels and length-gauge strengths. Full response uses projected singles. [ORCA 7 tests and weak-line limits](docs/M2_SOC_TD.md) |
 | CAS magnetic observables from mixed states | `kramers_g()`, `zfs()`, `magnetic_response()`, `powder_moment()` [E] | Common-origin L + gₑ S, projected ZFS and finite-manifold magnetic response. The fitted SOC-only CH2 D is 0.021041 cm⁻¹. [Scope, field tests and timing](docs/M2_CAS_QDPT.md) |
 | Dipolar electron spin–spin coupling in CAS state interaction | `so.with_spin_spin()`, `spin_spin_zfs()` [E] | CPU or GPU integrals. CH2 CAS(2,2) direct D is 0.765052 cm⁻¹ and the joint SOC + SSC D is 0.786093 cm⁻¹. [Conventions and ORCA 7 tests](docs/M2_CAS_SSC.md) |
 | GIAO NMR shielding for UHF/UKS, with the GIAO two-electron term on the GPU (also for RKS) | `enable('nmr_uks')` [E], `patch_all()` (`fastnmr`) [G+E] | UKS is 1.6–4.1x faster and RKS 1.4–3.3x faster |
@@ -453,8 +454,9 @@ lifted ip2 kernels, which are correct but were measured not to pay off).
   #5, #6, #8–#13, #15 and #16): open-shell MP2 gradients, open-shell, meta-GGA and range-separated
   double hybrids, DF-CCSD(T) gradients, DF-UCCSD(T), and DF-UCCSD and DF-UCCSD(T)
   gradients on UHF and ROHF references. Item 11, open-shell EOM-CCSD, is on
-  `feat/roadmap-m2` along with [CAS spin–orbit state interaction](docs/M2_CAS_QDPT.md)
-  and [dipolar spin–spin coupling](docs/M2_CAS_SSC.md).
+  `feat/roadmap-m2` along with [CAS spin–orbit state interaction](docs/M2_CAS_QDPT.md),
+  [dipolar spin–spin coupling](docs/M2_CAS_SSC.md), and
+  [restricted SOC-TDA and SOC-TDHF/TDDFT](docs/M2_SOC_TD.md).
 * **Against ORCA 7.0.**
   [Part 1](docs/ORCA7_COMPARISON_ELECTROLITES_ONLY.md) lists what
   Electrolites has and ORCA does not, and
@@ -463,7 +465,7 @@ lifted ip2 kernels, which are correct but were measured not to pay off).
   which Part 2 rows have shipped since.
 * **Not available yet**, among others: COSX/RIJCOSX, point-group symmetry,
   open-shell DLPNO gradients, open-shell EOM properties (left vectors,
-  transition moments), SOC-TDDFT, coupled-perturbed ZFS, full EPR g-tensors, F12, and LED.
+  transition moments), SOC-TDDFT with solvent, coupled-perturbed ZFS, full EPR g-tensors, F12, and LED.
 
 ## Documentation map
 

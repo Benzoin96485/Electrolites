@@ -49,7 +49,7 @@ That document also gives the full scope and ground rules.
 |---|---|---|---|
 | DKH2 and ZORA (with the one-centre approximation) | 153–158 | **absent** | — |
 | Finite-nucleus model; picture-change corrections for properties | 160–162 | **absent** as supported features. Only sfX2C1e energies [G] and gradients [E] exist; no picture-change-corrected properties | — |
-| SOMF in property and excited-state codes: SOC-TDDFT (QDPT), CASSCF/MRCI/ROCIS QDPT, STEOM SOC; effective-nuclear-charge SOC; RI-JK and RIJCOSX SOMF | 967, 1200–1204, 643 | **partial** since M2. Exact, RI-J with one-centre exchange, and one-electron SOMF serve ISC and general CASCI state interaction [E `somf`, `qdpt`]. SOC-TDDFT, ROCIS and STEOM SOC remain open. | — |
+| SOMF in property and excited-state codes: SOC-TDDFT (QDPT), CASSCF/MRCI/ROCIS QDPT, STEOM SOC; effective-nuclear-charge SOC; RI-JK and RIJCOSX SOMF | 967, 1200–1204, 643 | **partial** since M2. Exact, RI-J with one-centre exchange, and one-electron SOMF serve ISC, CASCI and restricted TD state interaction [E `somf`, `qdpt`, `soc_td`]. ROCIS and STEOM SOC remain open. | — |
 
 ## C. Implicit solvation and pressure
 
@@ -110,7 +110,7 @@ That document also gives the full scope and ground rules.
 | sTDA and sTD-DFT | 959–965 | **partial**: TDDFT-ris [G] plays the same role with a different approximation | — |
 | CIS(D) and the double-hybrid doubles correction | 965–967 | **absent** | — |
 | TDDFT XAS (core-excitation windows); transient spectra | 973–979 | **absent** | — |
-| SOC-TDDFT (SOMF and QDPT), with spin–orbit-mixed spectra | 967 | **absent** | — |
+| SOC-TDDFT (SOMF and QDPT), with spin–orbit-mixed spectra | 967 | **partial** since M2. Closed-shell SOC-TDA and projected TDHF/TDDFT with length-gauge absorption [E `soc_td`, [tests](M2_SOC_TD.md)]. Some weak TDHF lines differ substantially. Solvent is unsupported. | — |
 | ECD and MCD spectra from TDDFT and CIS; full semiclassical multipolar and velocity-gauge intensities (One Photon Spectroscopy) | 993, 1046–1055, 1226–1230 | **absent**. Transition dipoles exist [G]; rotatory strengths are not printed | — |
 | EOM-CCSD beyond RHF: UHF EE/IP/EA, the CCSD(2) approximation, core-level CVS-EOM (RHF and UHF; XPS and XAS), Dyson orbitals (UHF IP-EOM, new in 7.0) | 1025–1033, 1055–1068 | **partial**: RCCSD EOM-IP/EA (right and left vectors) and EE (singlet, triplet, M_s-changing); oscillator strengths for singlet EE only [E]. Since M2 item 11, DF EOM-IP/EA/EE-CCSD and spin-flip EOM-CCSD on UHF and high-spin ROHF references, right vectors [E `dfueom`, docs/M2_DFUEOM.md]. Missing: CCSD(2), CVS-EOM, Dyson orbitals, open-shell left vectors and transition moments | partial (P6, EOM-UCCSD) |
 | EOM-CCSD analytic gradients and root tracking (AUTOCI) | 453–458, 12 | **absent** | — |
@@ -181,7 +181,7 @@ Counted by row, ORCA's lead is greatest in five areas:
 2. **Methods beyond CCSD(T) and CASPT2/NEVPT2** (§E, §H): the AUTOCI
    hierarchy (CC2, CC3, CCSDT, MPn) with gradients and response, the FIC/RIC-MR families,
    MR-EOM, and large-active-space solvers (ICE, DMRG).
-3. **Excited-state breadth** (§G): STEOM and IH-FSMR, ROCIS, MC-RPA, DFT/MRCI, SOC-TDDFT,
+3. **Excited-state breadth** (§G): STEOM and IH-FSMR, ROCIS, MC-RPA, DFT/MRCI, SOC-TDDFT with solvent,
    TDDFT Hessians, and vibronic spectroscopy (ESD and ASA).
 4. **Relativistic and solvation infrastructure** (§B, §C): DKH, ZORA, picture-change corrections,
    openCOSMO-RS, MOIST and pressure models.

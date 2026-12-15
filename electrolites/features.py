@@ -345,6 +345,9 @@ register('qdpt', 'qdpt',
 register('spin_spin', 'spin_spin',
          doc='[H13, I03, M2] Dipolar electron spin-spin coupling in the CAS basis, '
              'first-order splitting and joint spin-orbit plus spin-spin state interaction')
+register('soc_td', 'soc_td',
+         doc='[B03, G07, M2] Restricted SOC-TDA and SOC-TDHF/TDDFT state interaction '
+             'and length-gauge absorption strengths')
 
 register('efg_hfc', 'efg_hfc',
          doc='[roadmap M1-5] electric field gradients (a.u., eta, C_Q, 57Fe '
