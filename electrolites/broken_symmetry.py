@@ -29,7 +29,10 @@ import cupy as cp
 from pyscf.data import nist
 from pyscf.lib import logger
 
-__all__ = ['exchange_couplings', 'flip_guess', 'broken_symmetry']
+from .exchange import _flip_blocks, fit_exchange, multicenter_exchange
+
+__all__ = ['exchange_couplings', 'flip_guess', 'broken_symmetry',
+           'fit_exchange', 'multicenter_exchange']
 
 
 def exchange_couplings(e_hs, e_bs, s2_hs, s2_bs, s_max):
@@ -44,16 +47,7 @@ def flip_guess(mol, dm_hs, flip_atoms):
     """BS starting density: the HS ``(dm_a, dm_b)`` with the alpha and beta
     blocks exchanged on every AO pair that involves a flipped atom (the
     flipped fragment's own block and its coupling to the rest)."""
-    dm = cp.asarray(dm_hs).copy()
-    idx = np.concatenate([np.arange(p0, p1) for ia, (_, _, p0, p1)
-                          in enumerate(mol.aoslice_by_atom())
-                          if ia in set(flip_atoms)])
-    idx = cp.asarray(idx)
-    a, b = dm[0].copy(), dm[1].copy()
-    for src, dst in ((b, dm[0]), (a, dm[1])):
-        dst[idx, :] = src[idx, :]
-        dst[:, idx] = src[:, idx]
-    return dm
+    return _flip_blocks(mol, cp.asarray(dm_hs), flip_atoms)
 
 
 def _run(mf, dm0, conv_tol, max_cycle):

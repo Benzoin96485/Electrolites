@@ -1,5 +1,7 @@
 # M1-5: EFG, Fermi-contact/spin-dipolar hyperfine and broken-symmetry exchange
 
+For networks of magnetic centers see [multicenter exchange](M3_MULTICENTER_EXCHANGE.md).
+
 This is item 5 of the M1 first implementation queue in the
 [development plan](Electrolites_Next_Development_Plan.md), covering rows I05,
 I06 and I13. Two features provide it:

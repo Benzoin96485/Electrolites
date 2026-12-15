@@ -360,7 +360,8 @@ register('broken_symmetry', 'broken_symmetry',
          doc='[roadmap M1-5] broken-symmetry exchange couplings: fragment '
              'spin-flip guess, HS/BS UHF/UKS on the GPU, J1/J2/J3 '
              '(Noodleman/Bencini/Yamaguchi, H = -2J SA.SB) '
-             '(broken_symmetry.broken_symmetry, exchange_couplings)')
+             'and collinear multicenter fits (broken_symmetry.broken_symmetry, '
+             'exchange_couplings, fit_exchange, multicenter_exchange)')
 
 register('delta_scf', 'delta_scf',
          doc='[roadmap M1-6] ΔSCF excited and ionised states with MOM/IMOM '
