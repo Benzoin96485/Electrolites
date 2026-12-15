@@ -93,7 +93,7 @@ def _phase_log(key, dt):
 class RefUDLPNO:
     def __init__(self, mf, pno='normal', triples='t0', auxbasis=None,
                  frozen_core=True, localizer='boys', reference='rohf',
-                 verbose=None, **opts):
+                 verbose=None, c_lmo=None, **opts):
         self.mf = mf
         self.mol = mf.mol
         self.opt = make_options(pno, **opts)
@@ -101,6 +101,7 @@ class RefUDLPNO:
         self.auxbasis = auxbasis
         self.frozen_core = frozen_core
         self.localizer = localizer
+        self.c_lmo = c_lmo
         self.reference = reference
         self.verbose = self.mol.verbose if verbose is None else verbose
         self.timings = {}
@@ -117,6 +118,27 @@ class RefUDLPNO:
         return time.perf_counter()
 
     # ------------------------------------------------------------------
+    def _localize_occupied(self, C, S, nfc, nd, ns):
+        """Localize doubly and singly occupied orbitals without mixing the two spaces."""
+        mol, opt, mf = self.mol, self.opt, self.mf
+        if self.c_lmo is not None:
+            L = su.asnumpy(self.c_lmo)
+            if L.shape != (mol.nao, nd + ns - nfc) or not np.isrealobj(L):
+                raise ValueError('c_lmo must contain the active DOMOs followed by the SOMOs')
+            if not np.allclose(L.T @ S @ L, np.eye(L.shape[1]), rtol=0, atol=1e-8):
+                raise ValueError('c_lmo must be orthonormal in the AO metric')
+            for start, end in ((nfc, nd), (nd, nd + ns)):
+                ref = C[:, start:end]
+                occ = L[:, start-nfc:end-nfc]
+                if not np.allclose(ref @ (ref.T @ S @ occ), occ, rtol=0, atol=1e-8):
+                    raise ValueError('c_lmo must preserve the separate DOMO and SOMO spaces')
+            return L
+        c_d = C[:, nfc:nd]
+        c_s = C[:, nd:nd + ns]
+        L_d = su.localize(mol, c_d, self.localizer, opt['LOCAL_CONVERGENCE'], mf)
+        L_s = su.localize(mol, c_s, self.localizer, opt['LOCAL_CONVERGENCE'], mf) if ns > 1 else c_s
+        return np.hstack([L_d, L_s])
+
     def setup(self):
         mf, mol, opt = self.mf, self.mol, self.opt
         S = su.asnumpy(mf.get_ovlp())
@@ -144,12 +166,8 @@ class RefUDLPNO:
         nfc = su.count_frozen_core(mol) if self.frozen_core else 0
         assert nfc <= nd
         self.ncore = nfc
-        c_d = C[:, nfc:nd]
-        c_s = C[:, nd:nd + ns]
-        L_d = su.localize(mol, c_d, self.localizer, opt['LOCAL_CONVERGENCE'], mf)
-        L_s = su.localize(mol, c_s, self.localizer, opt['LOCAL_CONVERGENCE'], mf) if ns > 1 else c_s
-        L = np.hstack([L_d, L_s])
-        self.nda = L_d.shape[1]                 # active DOMOs
+        L = self._localize_occupied(C, S, nfc, nd, ns)
+        self.nda = nd - nfc
         self.n = n = L.shape[1]
         self.is_somo = np.arange(n) >= self.nda
         Fav = .5 * (Fa + Fb)
@@ -1364,7 +1382,7 @@ class RefUDLPNO:
                 | np.eye(n, dtype=bool))
         self.de_dipole = float(np.sum(self.dip_e[~mask]))
         t = time.perf_counter()
-        self.set_pairs(mask, self.domains(opt['T_CUT_MKN'] * 100, opt['T_CUT_DO'] * 2))
+        self.set_pairs(mask, self.domains(opt['T_CUT_MKN_PRE'], opt['T_CUT_DO'] * 2))
         e_crude = self.sc_mp2_pair_energies()
         t = self._tick('crude_prescreen', t)
         keep = np.zeros((n, n), bool)

@@ -73,3 +73,42 @@ DF-MP2 is still cheap.
 - The RHF gradient has the same scope as the DLPNO-CCSD(T) gradient: no
   ECP, X2C or solvent.
 - Nothing falls back to the CPU.
+
+## Standalone integral storage and reproducible comparisons
+
+The standard GPU driver skips the PAO–PAO differential overlap and
+`(Q|uv)` in standalone MP2. RHF also skips `(Q|ij)`. ROHF and QRO still
+need that block because singly occupied orbitals are beta virtuals. The
+RHF direct and adjoint MP2 response paths skip the same CC transforms.
+The crude fitting domain in the open-shell solver and RHF response now
+respects an explicit `T_CUT_MKN_PRE`. Sparse storage covers both crude
+and refined domains.
+
+Use `c_lmo=previous.solver.orb.C_lmo` to hold the localization fixed on
+the same determinant. On open shells supply the active doubly occupied
+columns followed by the singly occupied columns. Both subspaces and AO
+orthonormality are checked. This matters for CuCl2, where re-localizing
+the same UHF/QRO reference changed the local correlation energy by up
+to 1.39e-5 Eh in a pilot. The storage comparison below holds the LMOs
+fixed. It does not establish uniqueness of the localization.
+
+`python benchmarks/dlpno_mp2_storage.py alanine_dipeptide --reps 4`
+alternates full CC integral setup and standalone setup, then solves the
+same MP2 equations. Use `tmc_cucl2` for UHF/QRO and add `--rohf` for
+ROHF. Perlmutter, one A100 40 GB, 16 CPU threads, def2-SVP,
+def2-universal-jkfit SCF, def2-SVP-RI correlation. Times are medians
+of three warm solves after one warm-up pair, excluding SCF and Boys.
+MiB counts stored three-index blocks, not peak process memory.
+
+| System | Full → MP2 MiB | Full → MP2 wall s | Max absolute Δ correlation (Eh) |
+|---|---:|---:|---:|
+| Alanine dipeptide RHF | 230.59 → 28.67 | 1.353 → 1.312 | 0 at printed precision |
+| CuCl2 ROHF | 12.05 → 2.91 | 0.838 → 0.830 | 6.8e-15 |
+| CuCl2 UHF/QRO | 12.05 → 2.91 | 1.091 → 1.064 | 1.3e-14 |
+
+The main benefit here is storage. These short runs do not resolve a
+reliable wall-time speedup. See `tests/test_dlpno_mp2_storage.py` for
+dense, screened, and regional direct comparisons, the open-shell storage
+contract and two-step finite differences with explicit prescreening.
+The canonical-limit RHF water gradient differed from central differences
+by 1.4e-7 and 4.0e-8 Eh/bohr at steps of 0.001 and 0.0005 bohr.

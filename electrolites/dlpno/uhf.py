@@ -127,12 +127,8 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
         self.Fa_ao, self.Fb_ao = Fa, Fb
         nfc = su.count_frozen_core(mol) if self.frozen_core else 0
         self.ncore = nfc
-        c_d = C[:, nfc:nd]
-        c_s = C[:, nd:nd + ns]
-        L_d = su.localize(mol, c_d, self.localizer, opt['LOCAL_CONVERGENCE'], mf)
-        L_s = su.localize(mol, c_s, self.localizer, opt['LOCAL_CONVERGENCE'], mf) if ns > 1 else c_s
-        L = np.hstack([L_d, L_s])
-        self.nda = L_d.shape[1]
+        L = self._localize_occupied(C, S, nfc, nd, ns)
+        self.nda = nd - nfc
         self.n = n = L.shape[1]
         self.is_somo = np.arange(n) >= self.nda
         orb = su.Orbitals(mol, S, .5 * (Fa + Fb), C, nd + ns, nfc, c_lmo=L)
@@ -150,7 +146,8 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
         (self.bf_atom, self.ribf_atom, self.atom_bfs,
          self.atom_ribfs) = su.basis_maps(mol, auxmol)
         t = self._tick('orbitals', t)
-        self.doi_ij, self.doi_iu, self.doi_uv = su.compute_doi(mol, L, P, opt['DOI_GRID'])
+        cc = getattr(self, 'stop_after', None) != 'mp2'
+        self.doi_ij, self.doi_iu, self.doi_uv = su.compute_doi(mol, L, P, opt['DOI_GRID'], need_uv=cc)
         t = self._tick('doi', t)
         self.dip_e, self.dip_b = su.dipole_pair_energies(
             orb, self.doi_iu, opt['T_CUT_DO_PRE'], opt['S_CUT'], self.bf_atom, self.atom_bfs)
@@ -158,8 +155,12 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
         t = self._tick('dipole', t)
         mask = ((self.doi_ij > opt['T_CUT_DO_IJ']) | (np.abs(self.dip_b) > opt['T_CUT_PRE'])
                 | np.eye(n, dtype=bool))
-        dom = self.domains(min(opt['T_CUT_MKN'], opt['T_CUT_MKN_TRIPLES']),
-                           min(opt['T_CUT_DO'], opt['T_CUT_DO_TRIPLES']))
+        mkn = min(opt['T_CUT_MKN'], opt['T_CUT_MKN_PRE'])
+        do = opt['T_CUT_DO']
+        if self.triples:
+            mkn = min(mkn, opt['T_CUT_MKN_TRIPLES'], opt['T_CUT_MKN_TRIPLES_PRE'])
+            do = min(do, opt['T_CUT_DO_TRIPLES'], opt['T_CUT_DO_TRIPLES_PRE'])
+        dom = self.domains(mkn, do)
         pairs = [(i, j) for i in range(n) for j in range(n) if mask[i, j]]
         self.ext = ExtDomains(mol.natm, dom.lmo_riatoms, dom.lmo_paos, pairs, orb.nbf,
                               extra_lmos=np.arange(self.nda, n))
@@ -169,7 +170,7 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
         self.dfi = DFInts(mol, auxmol, L, P, self.ext, self.doi_uv, opt['T_CUT_DO_UV'],
                           self.ribf_atom, self.atom_ribfs,
                           sparse_ij=os.environ.get('DLPNO_OPEN_SPARSE_IJ', '1') == '1', direct_ok=False,
-                          qia_home_share=0.)   # the home device keeps the LMP2 / CC stores
+                          qia_home_share=0., need_ab=cc)  # beta virtuals include SOMOs, so keep (Q|ij)
         if self.verbose >= 2:
             print('[mem] DF ints GB:', {k: round(v / 1e9, 2) for k, v in self.dfi.nbytes.items()}, flush=True)
         self.J2c = self.dfi.J2c

@@ -1,8 +1,10 @@
 """The AO-pair screen must follow the primary molecule across calls."""
 import numpy as np
+import pytest
 from pyscf import df, gto
 
-from electrolites.dlpno import dfints
+pytest.importorskip("cupy")
+from electrolites.dlpno import dfints  # noqa: E402
 
 
 def test_geometry_and_basis():

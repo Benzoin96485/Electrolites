@@ -406,10 +406,11 @@ class AdjointDLPNO(RefDLPNO):
                                    F_pao=p.T@f@p, F_lmo=cl.T@f@cl,
                                    nbf=len(s), ncore=self._base.orb.ncore, naocc=self.n, mol=self.mol)
         self.J2c = m
-        self.qij = ad.einsum('mnQ,mi,nj->Qij', b, cl, cl, optimize=True)
         self.qia = ad.einsum('mnQ,mi,nu->Qiu', b, cl, p, optimize=True)
-        self.qab = ad.einsum('mnQ,mu,nv->Quv', b, p, p, optimize=True)
-        self.qab *= (self._base.doi_uv > self.opt['T_CUT_DO_UV'])[None]
+        if self.level != 'mp2':
+            self.qij = ad.einsum('mnQ,mi,nj->Qij', b, cl, cl, optimize=True)
+            self.qab = ad.einsum('mnQ,mu,nv->Quv', b, p, p, optimize=True)
+            self.qab *= (self._base.doi_uv > self.opt['T_CUT_DO_UV'])[None]
         self._S = {}
         self.dip_e = self._dipole_energy(r)
 

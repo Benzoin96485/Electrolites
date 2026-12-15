@@ -684,7 +684,7 @@ class DFInts:
 
     def __init__(self, mol, auxmol, C_lmo, C_pao, ext, doi_uv, t_cut_do_uv,
                  ribf_atom, atom_ribfs, group_mem=2 << 30, need_ab=True, sparse_ij=True,
-                 direct_ok=True, qia_home_share=0.5):
+                 direct_ok=True, qia_home_share=0.5, need_ij=True):
         self.mol, self.auxmol = mol, auxmol
         nao = mol.nao
         naux = auxmol.nao
@@ -711,7 +711,7 @@ class DFInts:
             # and the PNO integrals, then dropped: the triples evaluate theirs
             # per region), else per region throughout (direct)
             # (open shell: no direct (Q|iu); spread when it would not fit the host)
-            big = need_ab and _decide_qia_direct(nb_ia, host_ia)
+            big = _decide_qia_direct(nb_ia, host_ia)
             self.qia_direct = sparse_ij and direct_ok and big
             place = _qia_placement(nb_ia, qia_home_share) if (big or os.environ.get('DLPNO_QIA_SPREAD') == '1') \
                 and os.environ.get('DLPNO_QIA_SPREAD') != '0' and not (self.qia_direct and os.environ.get('DLPNO_QIA_DIRECT') == '1') else None
@@ -749,7 +749,10 @@ class DFInts:
         else:
             qij_host = envh == '1'
         self._qij_lmos = None
-        if self.qij_sparse:
+        if not need_ij:
+            self.qij_sparse = False
+            self.qij = None
+        elif self.qij_sparse:
             self.qij = BlockQ(naux, n, n, ribf_atom, atom_ribfs, ext.lmos, ext.lmos)
         elif qij_host:
             allm = np.arange(n, dtype=np.int64)
@@ -831,6 +834,10 @@ class DFInts:
         # (mean below 60% of the AOs; DLPNO_DF_SCREEN=auto|0|1); compact
         # molecules keep the grouped full-AO evaluation (fewer, larger calls).
         env_s = os.environ.get('DLPNO_DF_SCREEN', 'auto')
+        if self.qia_direct and not need_ij and not need_ab:
+            # Closed-shell MP2 evaluates the sole required tensor per region.
+            groups = []
+            env_s = '0'
         sups = None
         if self._pao_sup is not None and env_s != '0':
             Lh = np.abs(np.asarray(C_lmo))
@@ -876,7 +883,7 @@ class DFInts:
                 self.qia = None
                 self.qia = cp.zeros((naux, n, nbf))
             do_ia = self.qia is not None
-            if not self.qij_sparse:
+            if need_ij and not self.qij_sparse:
                 self.qij = None
                 self.qij = cp.zeros((naux, n, n))
             for g_atoms, g_sup in sgroups:
@@ -910,14 +917,14 @@ class DFInts:
                         else:
                             self.qia[ga_[:, None, None], gla[None, :, None], cp.asarray(pa)[None, None, :]] = q
                         del q
-                    if lj is la:
+                    if need_ij and lj is la:
                         q = cp.matmul(t, Ls)
                     else:
                         q = None
                     del t
                 else:
                     q = None
-                if q is None and len(lj):
+                if need_ij and q is None and len(lj):
                     glj = cp.asarray(lj)
                     Lj = Lr[:, glj]
                     tj = cp.matmul(Lj.T, J.reshape(nd, nd * na)).reshape(len(lj), nd, na).transpose(2, 0, 1)
@@ -988,7 +995,7 @@ class DFInts:
                         gla = cp.asarray(la)
                         self.qij.set_block(a, cp.matmul(t[off:off + na][:, gla], L[:, gla]))
                     off += na
-            else:
+            elif need_ij:
                 self.qij[gi] = cp.matmul(t, L)
             del t
             if need_ab and not self.qab_direct:
@@ -1033,7 +1040,8 @@ class DFInts:
                 del j3c, t
             self.qij = _CheckedQ(self.qij, dense)
         self.J2c = cp.asarray(auxmol.intor('int2c2e'))
-        self.nbytes = dict(ia=self.qia.nbytes if self.qia is not None else 0., ij=self.qij.nbytes,
+        self.nbytes = dict(ia=self.qia.nbytes if self.qia is not None else 0.,
+                           ij=self.qij.nbytes if self.qij is not None else 0.,
                            ab=sum(q.nbytes for q in self.qab if q is not None))
         self.ribf_atom = ribf_atom
         self.atom_ribfs = atom_ribfs
