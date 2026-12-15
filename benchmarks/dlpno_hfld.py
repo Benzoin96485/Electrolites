@@ -1,4 +1,4 @@
-"""Time projected HFLD, HF/LED and fixed-geometry subsystem HF subtraction."""
+"""Time HFLD, HF/LED and fixed-geometry subsystem HF subtraction."""
 import argparse
 import gc
 import json
@@ -30,7 +30,7 @@ def compare_host(d, options):
         kw['reference'] = s.reference
     t = perf_counter()
     h = cls(s.mf, **kw)
-    h.fragment_plan.restrict_doubles(d.subsystems)
+    h.fragment_plan.restrict_doubles(d.subsystems, strong_model=d.strong_model)
     h.kernel()
     terms = {}
     if not h.fragment_plan.weak_only:
@@ -42,10 +42,10 @@ def compare_host(d, options):
                                default=0.))
     print('HOST', json.dumps(dict(wall=perf_counter()-t, errors=err)), flush=True)
     if max(err.values()) > 1e-8:
-        raise RuntimeError('projected HFLD differs from the matched host solution')
+        raise RuntimeError('HFLD differs from the matched host solution')
 
 
-def run(name, repeats, host):
+def run(name, repeats, host, strong_model='projected'):
     mf, groups, charges, scf_time = reference('trimer' if name == 'two' else name)
     subsystems = None
     if name == 'two':
@@ -53,12 +53,15 @@ def run(name, repeats, host):
     case = CASES.get('oh' if name == 'qro' else name) if name != 'oh' else None
     options = dict(auxbasis='def2-svp-ri', E_CONVERGENCE=1e-10,
                    R_CONVERGENCE=1e-8, MAXITER=100)
+    if strong_model == 'pair_domain':
+        options.update(ORCA_COMPAT=True, MIN_PNOS=1)
     for rep in range(repeats):
         gc.collect()
         cp.get_default_memory_pool().free_all_blocks()
         cp.cuda.Device().synchronize()
         start = perf_counter()
-        d = HFLD(mf, groups, subsystems=subsystems, led=True, uhf_stability=None, **options)
+        d = HFLD(mf, groups, subsystems=subsystems, led=True, uhf_stability=None,
+                 strong_model=strong_model, **options)
         d.kernel()
         cp.cuda.Device().synchronize()
         t1 = perf_counter()
@@ -69,7 +72,8 @@ def run(name, repeats, host):
         idx = np.triu_indices(len(groups), 1)
         if abs(x.e_int-(d.e_tot-x.isolated.sum())) > 1e-8:
             raise RuntimeError('interaction components do not sum')
-        result = dict(system=name, nao=mf.mol.nao, rep=rep, scf=scf_time, complex=t1-start,
+        result = dict(system=name, strong_model=strong_model, nao=mf.mol.nao, rep=rep,
+                      scf=scf_time, complex=t1-start,
                       isolated=t2-t1, e_int=x.e_int, delta_hf=x.hf, electrons=d.electrons.tolist(),
                       active=int((s.doubles_mask & (p.i < p.j)).sum()),
                       strong_count=int((s.strong & s.doubles_mask & (p.i < p.j)).sum()),
@@ -93,7 +97,8 @@ if __name__ == '__main__':
                                            'nehe', 'qro', 'oh', 'cucl2', 'cucl2_minus'])
     parser.add_argument('--repeats', type=int, default=1)
     parser.add_argument('--host', action='store_true')
+    parser.add_argument('--strong-model', choices=['projected', 'pair_domain'], default='projected')
     args = parser.parse_args()
     if args.repeats < 1:
         parser.error('Choose positive repeats')
-    run(args.system, args.repeats, args.host)
+    run(args.system, args.repeats, args.host, args.strong_model)

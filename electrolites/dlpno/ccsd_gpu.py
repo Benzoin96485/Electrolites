@@ -559,6 +559,10 @@ class CCSDGPU:
         strong = np.asarray(ref.strong, dtype=bool)
         self.strong = strong
         self.iterated = strong
+        self.pair_domains = getattr(ref, 'pair_domains', None)
+        if self.pair_domains is not None:
+            self.fixed_weak = cp.asarray(self.pair_domains.weak)
+            self.fock_edges = cp.asarray(self.pair_domains.edges)
         if hasattr(ref, 'doubles_mask'):
             self.iterated = strong & ref.doubles_mask
             self.active_pairs = cp.asarray(ref.doubles_mask)
@@ -631,10 +635,13 @@ class CCSDGPU:
         m_ = klr >= 0
         rb = T(p=pa[m_], s=C(klr[m_], pa[m_]), kl=klr[m_], bflat=fa[m_])
         ms = strong[Pl]
+        if self.pair_domains is not None:
+            edges = self.pair_domains.edges
+            ms &= edges[Pl] & edges[ik_] & edges[ij[Jl, Ll]]
         Ps, Ks, Is, Js = Pl[ms], Ll[ms], Il[ms], Jl[ms]
         ki_, kj_, ik2, jk_ = ij[Ks, Is], ij[Ks, Js], ij[Is, Ks], ij[Js, Ks]
         neg = np.full(len(Ps), -1)
-        rc = T(p=Ps, jk_cpl=neg, kj=kj_, s1=C(Ps, ki_), ki=ki_, s2=C(ki_, kj_), s3=C(kj_, Ps))
+        rc = T(p=Ps, row=Rl[ms], jk_cpl=neg, kj=kj_, s1=C(Ps, ki_), ki=ki_, s2=C(ki_, kj_), s3=C(kj_, Ps))
         rd = T(p=Ps, jk_cpl=neg, jk=jk_, s1=C(Ps, ik2), ik=ik2, s2=C(ik2, jk_), s3=C(jk_, Ps))
         sp_ = np.where(strong)[0]
         adjacent = [np.asarray(pl.neighbors(pi[p]), dtype=np.int64) for p in sp_]
@@ -831,15 +838,8 @@ class CCSDGPU:
             self.K3.append(buf)
             cp.get_default_memory_pool().free_all_blocks()
         # non-projected integrals, per (strong p, k in lmos[p])
-        pk_p, pk_k, pk_r = [], [], []
-        for p in np.where(self.strong)[0]:
-            for kk, k in enumerate(ref.lmos[p]):
-                pk_p.append(p)
-                pk_k.append(k)
-                pk_r.append(kk)
-        pk_p = np.array(pk_p, np.int64)
-        pk_k = np.array(pk_k, np.int64)
-        kj = self.ij[pk_k, self.pj[pk_p]]
+        # Use exactly the same rows for the bare and dressed mixed terms.
+        pk_p, pk_r, kj = rc['p'], rc['row'], rc['kj']
         LJ = self.LJ = Layout(self.nv[pk_p], self.nv[kj])
         self.Jikac = Ragged.from_list(LJ, [ref.J_ikac[p][r] for p, r in zip(pk_p, pk_r)])
         self.Kiakc = Ragged.from_list(LJ, [ref.K_iakc[p][r] for p, r in zip(pk_p, pk_r)])
@@ -998,6 +998,10 @@ class CCSDGPU:
             ev[s, :self.nv[p]] = ref.e_pno[p]
             lm_idx[s, :self.nl[p]] = ref.lmos[p]
             lm_msk[s, :self.nl[p]] = 1.
+        direct = None
+        if self.pair_domains is not None and dmask.any():
+            idx = self.ij[self.pi[mem][dmask, None], lm_idx[dmask]]
+            direct = cp.asarray(self.pair_domains.edges[idx] & (lm_msk[dmask] != 0))
         it = self._items
         self.df.append(dict(
             p=mem, q=q, A=A, Lb=Lp, Vb=Vp,
@@ -1005,7 +1009,7 @@ class CCSDGPU:
             L=it(self.LL, mem), Lq=it(self.LL, q),
             ri=cp.asarray([pos[p][self.pi[p]] for p in mem]),
             rj=cp.asarray([pos[p][self.pj[p]] for p in mem]),
-            dsel=cp.asarray(np.where(dmask)[0]), di=self.pi[mem][dmask],
+            dsel=cp.asarray(np.where(dmask)[0]), di=self.pi[mem][dmask], direct=direct,
             ev=cp.asarray(ev), lm_idx=cp.asarray(lm_idx), lm_msk=cp.asarray(lm_msk),
             Qma=Qma, Qab=Qab, Qk=Qk, Qa=Qa, dev=cp.cuda.Device().id))
 
@@ -1120,6 +1124,8 @@ class CCSDGPU:
         TjP = self.p_tj.run(Ragged(LV), [S, T1])
         # ---- T1-dressed Fock matrices and the DF terms -------------------------
         sc = 2 * Tn.vdot_items(self.Jijmb) - Tn.vdot_items(self.swap(self.Kmibj))
+        if self.pair_domains is not None:
+            sc *= self.fock_edges
         pij = cp.asarray(self.pi * n + self.pj)
         Fij_bar = self.F.copy()
         cupyx.scatter_add(Fij_bar.ravel(), pij, sc)
@@ -1253,7 +1259,10 @@ class CCSDGPU:
             put(Rsym, d['P'], Kij + A, add=True)
             if len(d['di']):
                 ds = d['dsel']
-                fai = 2 * cp.einsum('gA,gAa->ga', gam[ds], Qa[ds, 0])
+                direct = gam[ds]
+                if d['direct'] is not None:
+                    direct = _dot2(Qma[ds], Tnp[ds] * d['direct'][:, :, None])
+                fai = 2 * cp.einsum('gA,gAa->ga', direct, Qa[ds, 0])
                 fai -= cp.einsum('gAam,gAm->ga', Y[ds], Qk[ds, 0])
                 diag_items.append((d, ds, fai, fab[ds], fkc[ds], Tnp[ds]))
         return diag_items
@@ -1345,6 +1354,8 @@ class CCSDGPU:
             e = self.energy()
             if hasattr(self, 'active_pairs'):
                 e *= self.active_pairs
+            if self.pair_domains is not None:
+                e += self.fixed_weak
             if amp:
                 tmp = amp + '.tmp.npz'
                 tok = time.time()

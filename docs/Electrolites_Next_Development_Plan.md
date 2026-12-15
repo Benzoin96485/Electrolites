@@ -93,7 +93,8 @@ Develop the SCF response and CAS/QDPT routes to the g-tensor separately. Report 
 
 | Track | Status and evidence | Record |
 |---|---|---|
-| Local correlation 3 — projected HFLD (A10 and J04 in part) | RHF, high-spin ROHF and UHF-derived QRO, explicit or automatically detected fragments, subsystem groups, optional HF/LED and HF subsystem subtraction. The full-space projected CC equations have an independent PySCF check. Strong-pair dispersion differs from ORCA 7 even at small cutoffs. The largest default difference on seven inputs was 1.71e-4 Eh. | [M3_HFLD.md](M3_HFLD.md) |
+| Local correlation 3 — projected HFLD (A10 and J04 in part) | Merged in [PR #19](https://github.com/Benzoin96485/Electrolites/pull/19). RHF, high-spin ROHF and UHF-derived QRO, explicit or automatically detected fragments, subsystem groups, optional HF/LED and HF subsystem subtraction. The full-space projected CC equations have an independent PySCF check. The largest default LD difference from ORCA 7 on seven inputs was 1.71e-4 Eh. | [M3_HFLD.md](M3_HFLD.md) |
+| Local correlation 4 — RHF HFLD strong pairs (A10 and J04 in part) | The opt-in pair-domain model screens CC terms by the strong-pair graph. At 1e-8 Eh, 18 of 20 ORCA 7 controls match the strong correlation energy and 14 also match LD and pair counts. All 14 small-cutoff strong energies pass. Water LD, localization sensitivity, incomplete external domains and open-shell extensions remain open. | [M3_HFLD_PAIR_DOMAINS.md](M3_HFLD_PAIR_DOMAINS.md) |
 
 ## Dependencies for later work
 
@@ -149,7 +150,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | A07 | ADFT and RI-RPA@ADFT | M6 | Implement the fitted XC representation and energy, its derivatives, then RPA coupling. |
 | A08 | ΔSCF and associated properties | M1, M3 | MOM/IMOM, automatic search, spin purification, nonorthogonal densities and strengths, then GMH. |
 | A09 | SGS-DFT for X-ray spectroscopy | M3, M6 | Reuse core-state occupation control and spectrum output. Implement the specific SGS-DFT model. |
-| A10 | HFLD | M3 | The projected solver and HF subtraction are available. Resolve the strong-pair differences with ORCA 7 and extend the reference and domain checks. See J04. |
+| A10 | HFLD | M3 | Projected solver, HF subtraction and experimental RHF pair domains. Resolve water singles and the LD partition. Compare partially populated external domains and open-shell couplings against matched ORCA 7 calculations. See J04. |
 | A11 | FOD | M1 | Define occupation and temperature, form the grid density, and verify integration. |
 | A12 | NDDO/NDO/ZINDO and GFN0/1/2-xTB | M6 | Select a first method family and validate parameters, energies and gradients, then extend to ZINDO-CIS or ALPB. Document external and native backends. |
 | A13 | Finite quadrupolar fields | M1, M3 | Define operator, origin and components, then finite-field energies and quadrupolar response. Share with I11. |
@@ -278,7 +279,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | J01 | Population, bond order, local spin and UNO | M1, M3 | Mulliken, Löwdin, Mayer and spin populations, then Hirshfeld, MBIS and RDM-dependent local spin. Share orbital analysis with A14. |
 | J02 | NBO/NPA, deletions and chemical shielding | M6 | External interface and density/orbital exchange, then a deletion round trip and shielding integration. |
 | J03 | EDA-NOCV/ETS, BSSE, PCM, DH and ADLD | M3, M5 | Define fragments, reference and antisymmetrization, then ETS-NOCV, BSSE, validated solvent and double-hybrid models, and ADLD. |
-| J04 | LED, HFLD and ADLD(D/NL) | M2, M3, M5 | See F04 and the projected HFLD model in A10. Validate D and NL atomic partitioning individually. |
+| J04 | LED, HFLD and ADLD(D/NL) | M2, M3, M5 | See F04 and the HFLD models in A10. Validate D and NL atomic partitioning individually. |
 | J05 | Polar surface area | M1 | Establish the electron-density surface definition and threshold, then use existing surface and grid infrastructure. |
 
 Review priorities after M1. Allocate more M2 effort to SOC and M4 state analysis if transition-metal spectroscopy is the primary workload. Emphasize correlation derivatives, multi-level DLPNO and LED for larger interaction and structure calculations. Bring forward the first active-space backend and PT2 contracts if CAS capacity already limits a target application. Advance M6 items when a real workload or measured accuracy, speed, or capacity gain supports the change.

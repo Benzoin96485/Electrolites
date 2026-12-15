@@ -1,11 +1,12 @@
 # Hartree–Fock plus London dispersion
 
-This implements the inter-subsystem doubles projection for [A10 and
-J04](Electrolites_Next_Development_Plan.md). The independent full-space
-checks below validate this choice of equations. **The strong-pair
-dispersion differs from ORCA 7**, including in small-cutoff calculations.
-Use the implementation as a projected HFLD model. ORCA numerical
-equivalence remains open.
+The default `strong_model='projected'` implements an inter-subsystem
+doubles projection for [A10 and J04](Electrolites_Next_Development_Plan.md).
+The independent full-space checks below validate these equations.
+An opt-in [RHF pair-domain model](M3_HFLD_PAIR_DOMAINS.md) screens the
+CC contractions as well. It reproduces the ORCA 7 strong correlation
+energy to 1e-8 Eh in 18 of 20 closed-shell comparisons. The final
+dispersion passes in 14. Both models have outstanding differences.
 
 ## A water dimer
 
@@ -32,6 +33,13 @@ GPU4PySCF references also support `mf.HFLD(...)` after
 Occupied and pair-virtual localization, the final excitation partition,
 optional HF decomposition and isolated subsystem SCFs run on the CPU.
 All energies are in hartree.
+
+To run the experimental model on the same RHF complex, use
+`HFLD(mf, strong_model='pair_domain', auxbasis='def2-svp-ri')`.
+This selects semicanonical PNOs by default. See the [pair-domain
+equations and controls](M3_HFLD_PAIR_DOMAINS.md) for the unordered pair
+thresholds and the full iterative guess. The projection and its defaults
+below still apply when `strong_model` is omitted.
 
 ## Fragments and subsystems
 
@@ -151,7 +159,7 @@ different sources of error.
   the projected energy, 1.6e-14 Eh in weak dispersion and 1.2e-10 Eh
   in any strong excitation class.
 
-## ORCA 7.0.0 comparison
+## ORCA 7.0.0 comparison for the projected model
 
 The [fixture](../benchmarks/data/hfld_orca7.json) contains the actual
 input decks and reported energies. All calculations use explicit
@@ -177,8 +185,9 @@ dispersion match ORCA within 1e-8 Eh. With all interfragment pairs
 strong and very small PNO cutoffs (`*_limit`), their LD differences
 are still −23.408 and −24.265 microhartree. The corresponding water
 dimer difference is −326.569 microhartree. These cases rule out
-ordinary PNO truncation as the sole cause. Exact agreement of the
-strong-pair equations and localization conventions remains unresolved.
+ordinary PNO truncation as the sole cause. The [follow-up
+study](M3_HFLD_PAIR_DOMAINS.md) isolates the first CC update, domain
+construction, weak-pair treatment and localization sensitivity.
 
 ## Timing and memory
 

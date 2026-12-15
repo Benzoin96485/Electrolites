@@ -121,6 +121,40 @@ class FragmentEnergies:
         return self.reference + self.e_corr
 
 
+@dataclass
+class PairDomains:
+    """Experimental RHF HFLD graph, indexed by ordered occupied pairs.
+
+    Diagonal PNO spaces still carry singles. Only strong inter-subsystem
+    doubles are edges. A pair has an external domain if both ends share
+    a neighbor in the retained graph.
+    """
+    edges: np.ndarray
+    external: np.ndarray
+    weak: np.ndarray
+
+    @classmethod
+    def build(cls, solver, edges, weak):
+        pl = solver.pl
+        external = np.zeros_like(edges)
+        for p in np.flatnonzero(edges):
+            i, j = pl.pairs[p]
+            # lmos[p] already intersects the two prescreened neighbor lists.
+            k = solver.lmos[p]
+            external[p] = np.any(edges[pl.ij[i, k]] & edges[pl.ij[j, k]])
+        return cls(edges, external, weak)
+
+    def screen_integrals(self, solver):
+        # An empty external domain removes the *bare* vv factor and ovvv
+        # integral. Keep the remaining T1 dressing, including the ooov terms.
+        # Broadcast zeros also work for read-only, disk-backed DF blocks.
+        zero = np.zeros(())
+        for p in np.flatnonzero(~self.external):
+            solver.K_ivvv[p] = np.broadcast_to(zero, solver.K_ivvv[p].shape)
+            if solver.strong[p]:
+                solver.Qab[p] = np.broadcast_to(zero, solver.Qab[p].shape)
+
+
 class FragmentPlan:
     """One calculation's atom partition and resolved, symmetric pair rules."""
 
@@ -130,6 +164,7 @@ class FragmentPlan:
             raise ValueError('fragments must be a nonempty partition of the atoms')
         self.atom_fragment = _partition(natm, fragments, 'atom')
         self.subsystem = None
+        self.strong_model = 'projected'
         self.weak_only = False
         self.no_triples = frozenset(_index(i, n, 'fragment') for i in
                                     (() if no_triples is None else no_triples))
@@ -168,13 +203,16 @@ class FragmentPlan:
         self.keys = sorted(set(self.levels.flat) - {'hf'}) or [opt['PNO']]
         self.active = [self.options[k] for k in self.keys]
 
-    def restrict_doubles(self, subsystems=None):
+    def restrict_doubles(self, subsystems=None, *, strong_model='projected'):
         """HFLD correlates only pairs spanning two distinct subsystems."""
+        if strong_model not in ('projected', 'pair_domain'):
+            raise ValueError("strong_model must be 'projected' or 'pair_domain'")
         if subsystems is None:
             subsystems = [[i] for i in range(self.nfrag)]
         if len(subsystems) < 2:
             raise ValueError('HFLD needs at least two subsystems')
         self.subsystem = _partition(self.nfrag, subsystems, 'fragment')
+        self.strong_model = strong_model
         self.led_requested = True
 
     def project_cc(self, solver):
@@ -186,6 +224,16 @@ class FragmentPlan:
         solver.de_pno_total = solver.de_pno.sum()
         strong = active & solver.strong
         self.weak_dispersion += self._matrix(self.i[strong], self.j[strong], solver.de_pno[strong])
+        if self.strong_model == 'pair_domain':
+            solver.pair_domains = PairDomains.build(solver, strong, self.fixed_weak)
+            # The fixed MP2 ledger already includes all weak-pair PNO losses.
+            # Only the retained strong pairs participate in the CC residual.
+            solver.de_pno[~strong] = 0.
+            solver.de_pno_total = solver.de_pno.sum()
+            for p in np.flatnonzero(~strong):
+                solver.K[p].fill(0.)
+                solver.T[p].fill(0.)
+            return
         if hasattr(solver, 'sop'):
             blocks = solver.T2b if hasattr(solver, 'T2b') else solver.T2
             for k, t in blocks.items():
@@ -196,7 +244,11 @@ class FragmentPlan:
                 solver.T[p].fill(0.)
 
     def classify(self, solver, energies):
-        solver.strong = self.select(energies, 'T_CUT_PAIRS')
+        selection = energies
+        if self.strong_model == 'pair_domain':
+            # Classify ij and ji together even at a floating-point cutoff.
+            selection = energies + energies[solver.pl.ji]
+        solver.strong = self.select(selection, 'T_CUT_PAIRS')
         if self.subsystem is not None:
             active = solver.doubles_mask
             solver.de_pno[~active] = 0.
@@ -210,6 +262,9 @@ class FragmentPlan:
                 solver.e_lmp2 -= solver.de_pno_total
             else:
                 mp2 = mp2 + solver.de_pno[weak]
+            if self.strong_model == 'pair_domain':
+                self.fixed_weak = np.zeros_like(energies)
+                self.fixed_weak[weak] = mp2
             # A weak pair contributes its fixed MP2 energy exactly once.
             # Do not charge it for disconnected CC singles products.
             self.weak_dispersion = (self.pair_terms['dipole'] + self.pair_terms['sc_lmp2']
@@ -218,6 +273,8 @@ class FragmentPlan:
             self.record_mp2(solver, energies)
 
     def check_method(self, solver, *, open_shell):
+        if open_shell and self.strong_model == 'pair_domain':
+            raise NotImplementedError("strong_model='pair_domain' requires RHF")
         mp2 = getattr(solver, 'stop_after', None) == 'mp2'
         if self.no_triples and (mp2 or not solver.triples):
             raise ValueError('no_triples_fragments requires a triples calculation')
@@ -292,12 +349,20 @@ class FragmentPlan:
         if self.subsystem is not None:
             sub = self.subsystem[f]
             solver.doubles_mask = sub[self.i] != sub[self.j]
+            # The pair-domain model allows a full iterative LMP2 guess.
+            # Apply its inter-subsystem restriction at the CC boundary.
+            solver.lmp2_mask = solver.doubles_mask if self.strong_model == 'projected' else None
 
     def pno_cuts(self, p, mp2=True):
         c = self.pair_options[p]
         if mp2:
             return c['T_CUT_PNO_MP2'], c['T_CUT_TRACE_MP2'], c['T_CUT_ENERGY_MP2']
-        return c['T_CUT_PNO'], c['T_CUT_TRACE'], c['T_CUT_ENERGY']
+        cut = c['T_CUT_PNO']
+        if self.strong_model == 'pair_domain' and self.i[p] != self.j[p]:
+            # Non-diagonal RHF occupations of the unordered pair are twice
+            # the eigenvalues of the ordered density used by both solvers.
+            cut *= .5
+        return cut, c['T_CUT_TRACE'], c['T_CUT_ENERGY']
 
     def select(self, energies, key):
         cut = np.fromiter((c[key] for c in self.pair_options), dtype=float)

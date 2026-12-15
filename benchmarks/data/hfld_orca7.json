@@ -13,7 +13,16 @@
       ],
       "weak_pairs": [
         -0.0
-      ]
+      ],
+      "cc": {
+        "pairs": 1,
+        "ext1_mean": 0.0,
+        "guess": -0.000113618,
+        "iter0": -0.000113618,
+        "iter1": -0.000108579,
+        "strong": -0.000108643728,
+        "singles_norm": 5.8168e-05
+      }
     },
     "hydrogen": {
       "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\nend\n* xyz 0 1\nH(1)  -.37 0 0\nH(1)  .37 0 0\nH(2)  0 -.37 2.9\nH(2)  0 .37 2.9\n*\n",
@@ -26,7 +35,16 @@
       ],
       "weak_pairs": [
         -1.428e-06
-      ]
+      ],
+      "cc": {
+        "pairs": 1,
+        "ext1_mean": 0.0,
+        "guess": -0.000105284,
+        "iter0": -0.000103864,
+        "iter1": -9.8114e-05,
+        "strong": -9.8089312e-05,
+        "singles_norm": 5.8404e-05
+      }
     },
     "water": {
       "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\nend\n* xyz 0 1\nO(1)  0 0 0\nH(1)  0 0 .96\nH(1)  .93 0 -.24\nO(2)  0 0 2.9\nH(2)  .8 .4 3.3\nH(2)  -.8 .4 3.3\n*\n",
@@ -39,7 +57,16 @@
       ],
       "weak_pairs": [
         -5.2134e-05
-      ]
+      ],
+      "cc": {
+        "pairs": 16,
+        "ext1_mean": 0.0,
+        "guess": -0.002027121,
+        "iter0": -0.001975395,
+        "iter1": -0.001984068,
+        "strong": -0.001994105786,
+        "singles_norm": 0.000964596
+      }
     },
     "trimer": {
       "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\nend\n* xyz 0 1\nH(1)  -.37 0 0\nH(1)  .37 0 0\nH(2)  0 -.37 2.9\nH(2)  0 .37 2.9\nH(3)  0.01 2.5 1.100\nH(3)  0.01 2.5 1.840\n*\n",
@@ -56,7 +83,16 @@
         -1.586e-06,
         -2.623e-06,
         -2.996e-06
-      ]
+      ],
+      "cc": {
+        "pairs": 3,
+        "ext1_mean": 30.0,
+        "guess": -0.000513504,
+        "iter0": -0.000506339,
+        "iter1": -0.000422285,
+        "strong": -0.000430890015,
+        "singles_norm": 0.000500158
+      }
     },
     "two": {
       "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  HFFragInter {1 2}\nend\n* xyz 0 1\nH(1)  -.37 0 0\nH(1)  .37 0 0\nH(2)  0 -.37 2.9\nH(2)  0 .37 2.9\nH(3)  0.01 2.5 1.100\nH(3)  0.01 2.5 1.840\n*\n",
@@ -73,7 +109,16 @@
         0.0,
         -2.623e-06,
         -2.996e-06
-      ]
+      ],
+      "cc": {
+        "pairs": 2,
+        "ext1_mean": 0.0,
+        "guess": -0.000406295,
+        "iter0": -0.000400707,
+        "iter1": -0.000372811,
+        "strong": -0.000372873039,
+        "singles_norm": 0.000356138
+      }
     },
     "nehe": {
       "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\nend\n* xyz 0 1\nNe(1)  .1 .0 .0\nHe(2)  0 0 2.8\n*\n",
@@ -86,7 +131,16 @@
       ],
       "weak_pairs": [
         -2.2326e-05
-      ]
+      ],
+      "cc": {
+        "pairs": 1,
+        "ext1_mean": 0.0,
+        "guess": -2.9966e-05,
+        "iter0": -7.714e-06,
+        "iter1": -7.488e-06,
+        "strong": -7.488974e-06,
+        "singles_norm": 8.927e-06
+      }
     },
     "oh": {
       "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\nend\n* xyz 0 2\nO(1)  0 0 0\nH(1)  0 0 .96\nH(1)  .93 0 -.24\nO(2)  0 0 2.9\nH(2)  .8 .4 3.3\n*\n",
@@ -112,7 +166,16 @@
       ],
       "weak_pairs": [
         0.0
-      ]
+      ],
+      "cc": {
+        "pairs": 1,
+        "ext1_mean": 0.0,
+        "guess": -0.000117126,
+        "iter0": -0.000113618,
+        "iter1": -0.000108579,
+        "strong": -0.000108645114,
+        "singles_norm": 6.0398e-05
+      }
     },
     "hydrogen_limit": {
       "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nH(1)  -.37 0 0\nH(1)  .37 0 0\nH(2)  0 -.37 2.9\nH(2)  0 .37 2.9\n*\n",
@@ -125,7 +188,16 @@
       ],
       "weak_pairs": [
         0.0
-      ]
+      ],
+      "cc": {
+        "pairs": 1,
+        "ext1_mean": 0.0,
+        "guess": -0.00010837,
+        "iter0": -0.000105284,
+        "iter1": -9.9495e-05,
+        "strong": -9.9471059e-05,
+        "singles_norm": 6.0653e-05
+      }
     },
     "water_limit": {
       "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nO(1)  0 0 0\nH(1)  0 0 .96\nH(1)  .93 0 -.24\nO(2)  0 0 2.9\nH(2)  .8 .4 3.3\nH(2)  -.8 .4 3.3\n*\n",
@@ -138,7 +210,16 @@
       ],
       "weak_pairs": [
         0.0
-      ]
+      ],
+      "cc": {
+        "pairs": 16,
+        "ext1_mean": 0.0,
+        "guess": -0.002182802,
+        "iter0": -0.002027052,
+        "iter1": -0.002039818,
+        "strong": -0.002054350059,
+        "singles_norm": 0.000994588
+      }
     },
     "he2_scweak": {
       "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  TCutPairs 1e-3\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess false\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nHe(1)  0 0 0\nHe(2)  0 0 2.1\n*\n",
@@ -157,6 +238,524 @@
       "hf": -151.9273363465709,
       "dispersion": -0.002027043,
       "total": -151.929363389445
+    },
+    "trimer_limit": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nH(1)  -.37 0 0\nH(1)  .37 0 0\nH(2)  0 -.37 2.9\nH(2)  0 .37 2.9\nH(3)  0.01 2.5 1.100\nH(3)  0.01 2.5 1.840\n*\n",
+      "hf": -3.38450205006813,
+      "dispersion": -0.000305786,
+      "total": -3.38480783559,
+      "determinant": -3.38450205,
+      "strong_pairs": [
+        -6.2491e-05,
+        -7.5955e-05,
+        -0.00016734
+      ],
+      "weak_pairs": [
+        -0.0,
+        -0.0,
+        0.0
+      ],
+      "cc": {
+        "pairs": 3,
+        "ext1_mean": 30.0,
+        "guess": -0.000522281,
+        "iter0": -0.00051365,
+        "iter1": -0.000426962,
+        "strong": -0.000436846355,
+        "singles_norm": 0.000704073
+      }
+    },
+    "two_limit": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\n  HFFragInter {1 2}\nend\n* xyz 0 1\nH(1)  -.37 0 0\nH(1)  .37 0 0\nH(2)  0 -.37 2.9\nH(2)  0 .37 2.9\nH(3)  0.01 2.5 1.100\nH(3)  0.01 2.5 1.840\n*\n",
+      "hf": -3.38450205006813,
+      "dispersion": -0.00026194,
+      "total": -3.384763990305,
+      "determinant": -3.38450205,
+      "strong_pairs": [
+        0.0,
+        -8.0313e-05,
+        -0.000181627
+      ],
+      "weak_pairs": [
+        0.0,
+        -0.0,
+        -0.0
+      ],
+      "cc": {
+        "pairs": 2,
+        "ext1_mean": 0.0,
+        "guess": -0.000412163,
+        "iter0": -0.000406429,
+        "iter1": -0.000378363,
+        "strong": -0.000378432725,
+        "singles_norm": 0.000359564
+      }
+    },
+    "nehe_limit": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nNe(1)  .1 .0 .0\nHe(2)  0 0 2.8\n*\n",
+      "hf": -131.23157471242067,
+      "dispersion": -2.5549e-05,
+      "total": -131.231600261871,
+      "determinant": -131.231574712,
+      "strong_pairs": [
+        -2.5549e-05
+      ],
+      "weak_pairs": [
+        0.0
+      ],
+      "cc": {
+        "pairs": 4,
+        "ext1_mean": 0.0,
+        "guess": -3.0877e-05,
+        "iter0": -2.9966e-05,
+        "iter1": -2.9713e-05,
+        "strong": -2.978257e-05,
+        "singles_norm": 1.7562e-05
+      }
+    },
+    "he3_limit": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nHe(1) 0 0 0\nHe(2) 0 0 2.1\nHe(3) 0 1.8 1.3\n*\n",
+      "hf": -8.5613575414032,
+      "dispersion": -0.000239118,
+      "total": -8.561596659015,
+      "determinant": -8.561357541,
+      "strong_pairs": [
+        -7.5202e-05,
+        -5.387e-05,
+        -0.000110045
+      ],
+      "weak_pairs": [
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      "cc": {
+        "pairs": 3,
+        "ext1_mean": 15.0,
+        "guess": -0.000376074,
+        "iter0": -0.00036556,
+        "iter1": -0.000321837,
+        "strong": -0.000326139807,
+        "singles_norm": 0.000244956
+      }
+    },
+    "he3_grouped_limit": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\n  HFFragInter {1 2}\nend\n* xyz 0 1\nHe(1) 0 0 0\nHe(2) 0 0 2.1\nHe(3) 0 1.8 1.3\n*\n",
+      "hf": -8.5613575414032,
+      "dispersion": -0.000171746,
+      "total": -8.561529287376,
+      "determinant": -8.561357541,
+      "strong_pairs": [
+        0.0,
+        -5.6275e-05,
+        -0.000115471
+      ],
+      "weak_pairs": [
+        0.0,
+        -0.0,
+        -0.0
+      ],
+      "cc": {
+        "pairs": 2,
+        "ext1_mean": 0.0,
+        "guess": -0.000258731,
+        "iter0": -0.000251346,
+        "iter1": -0.000239788,
+        "strong": -0.000239975447,
+        "singles_norm": 0.000105128
+      }
+    },
+    "he3_one_weak_limit": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  TCutPairs 1e-4\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nHe(1) 0 0 0\nHe(2) 0 0 2.1\nHe(3) 0 1.8 1.3\n*\n",
+      "hf": -8.5613575414032,
+      "dispersion": -0.000274456,
+      "total": -8.561631997781,
+      "determinant": -8.561357541,
+      "strong_pairs": [
+        -7.8707e-05,
+        0.0,
+        -0.000115471
+      ],
+      "weak_pairs": [
+        0.0,
+        -8.0278e-05,
+        -0.0
+      ],
+      "cc": {
+        "pairs": 2,
+        "ext1_mean": 0.0,
+        "guess": -0.000376074,
+        "iter0": -0.000287125,
+        "iter1": -0.000273771,
+        "strong": -0.000273992668,
+        "singles_norm": 0.000113654
+      }
+    },
+    "he3_two_weak_limit": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  TCutPairs 1.4e-4\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nHe(1) 0 0 0\nHe(2) 0 0 2.1\nHe(3) 0 1.8 1.3\n*\n",
+      "hf": -8.5613575414032,
+      "dispersion": -0.000313159,
+      "total": -8.561670700427,
+      "determinant": -8.561357541,
+      "strong_pairs": [
+        0.0,
+        0.0,
+        -0.000115469
+      ],
+      "weak_pairs": [
+        -0.000117411,
+        -8.0278e-05,
+        -0.0
+      ],
+      "cc": {
+        "pairs": 1,
+        "ext1_mean": 0.0,
+        "guess": -0.000376074,
+        "iter0": -0.000172911,
+        "iter1": -0.000164682,
+        "strong": -0.000164821035,
+        "singles_norm": 8.5897e-05
+      }
+    },
+    "mix_limit": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nH(1)  -.37 0 0\nH(1)  .37 0 0\nHe(2) 0.5 .3 2.1\n*\n",
+      "hf": -3.98089099288528,
+      "dispersion": -0.000155364,
+      "total": -3.981046356917,
+      "determinant": -3.980890993,
+      "strong_pairs": [
+        -0.000155364
+      ],
+      "weak_pairs": [
+        0.0
+      ],
+      "cc": {
+        "pairs": 1,
+        "ext1_mean": 0.0,
+        "guess": -0.000245696,
+        "iter0": -0.00023768,
+        "iter1": -0.000224753,
+        "strong": -0.000224935247,
+        "singles_norm": 0.00012721
+      }
+    },
+    "he4_limit": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nHe(1) 0 0 0\nHe(2) 0 0 2.1\nHe(3) 0 1.8 1.3\nHe(4) 1.7 1.1 1.4\n*\n",
+      "hf": -11.41149080246999,
+      "dispersion": -0.000496599,
+      "total": -11.411987401914,
+      "determinant": -11.411490802,
+      "strong_pairs": [
+        -7.508e-05,
+        -5.3705e-05,
+        -0.000109414,
+        -2.8972e-05,
+        -6.6308e-05,
+        -0.000163119
+      ],
+      "weak_pairs": [
+        -0.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "cc": {
+        "pairs": 6,
+        "ext1_mean": 20.0,
+        "guess": -0.000789791,
+        "iter0": -0.000768946,
+        "iter1": -0.000674402,
+        "strong": -0.000683962201,
+        "singles_norm": 0.000381461
+      }
+    },
+    "he2_short_limit": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nHe(1)  0 0 0\nHe(2)  0 0 1.45\n*\n",
+      "hf": -5.68630768679871,
+      "dispersion": -0.00065356,
+      "total": -5.686961246437,
+      "determinant": -5.686307687,
+      "strong_pairs": [
+        -0.00065356
+      ],
+      "weak_pairs": [
+        0.0
+      ],
+      "cc": {
+        "pairs": 1,
+        "ext1_mean": 0.0,
+        "guess": -0.000973276,
+        "iter0": -0.000944434,
+        "iter1": -0.000883617,
+        "strong": -0.000886030064,
+        "singles_norm": 0.000371313
+      }
+    },
+    "hydrogen_short_limit": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nH(1)  -.37 0 0\nH(1)  .37 0 0\nH(2)  0 -.37 1.9\nH(2)  0 .37 1.9\n*\n",
+      "hf": -2.24082688674961,
+      "dispersion": -0.000739455,
+      "total": -2.24156634164,
+      "determinant": -2.240826887,
+      "strong_pairs": [
+        -0.000739455
+      ],
+      "weak_pairs": [
+        -0.0
+      ],
+      "cc": {
+        "pairs": 1,
+        "ext1_mean": 0.0,
+        "guess": -0.001238065,
+        "iter0": -0.001214013,
+        "iter1": -0.001115981,
+        "strong": -0.001118897391,
+        "singles_norm": 0.000575761
+      }
     }
-  }
+  },
+  "controls": {
+    "he2_sc_limit": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 5\n  DoLEDHF True\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess false\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nHe(1)  0 0 0\nHe(2)  0 0 2.1\n*\n",
+      "cc": {
+        "pairs": 1,
+        "ext1_mean": 0.0,
+        "guess": -0.000113618,
+        "iter0": -0.000113618,
+        "iter1": -0.000108579,
+        "strong": -0.000108645114,
+        "singles_norm": 6.0398e-05
+      },
+      "dispersion": -7.8849e-05
+    },
+    "he2_cc_limit": {
+      "input": "! DLPNO-CCSD LED def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 4\n  HFFragInter {1 1} {2 2}\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nHe(1)  0 0 0\nHe(2)  0 0 2.1\n*\n",
+      "cc": {
+        "pairs": 1,
+        "ext1_mean": 0.0,
+        "guess": -0.000117126,
+        "iter0": -0.000113618,
+        "iter1": -0.000108579,
+        "strong": -0.000108645114,
+        "singles_norm": 6.0398e-05
+      },
+      "dispersion": -7.8849e-05
+    },
+    "hydrogen_sc_limit": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 5\n  DoLEDHF True\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess false\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nH(1)  -.37 0 0\nH(1)  .37 0 0\nH(2)  0 -.37 2.9\nH(2)  0 .37 2.9\n*\n",
+      "cc": {
+        "pairs": 1,
+        "ext1_mean": 0.0,
+        "guess": -0.000105284,
+        "iter0": -0.000105284,
+        "iter1": -9.9495e-05,
+        "strong": -9.9471059e-05,
+        "singles_norm": 6.0653e-05
+      },
+      "dispersion": -6.6155e-05
+    },
+    "hydrogen_cc_limit": {
+      "input": "! DLPNO-CCSD LED def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 4\n  HFFragInter {1 1} {2 2}\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nH(1)  -.37 0 0\nH(1)  .37 0 0\nH(2)  0 -.37 2.9\nH(2)  0 .37 2.9\n*\n",
+      "cc": {
+        "pairs": 1,
+        "ext1_mean": 0.0,
+        "guess": -0.00010837,
+        "iter0": -0.000105284,
+        "iter1": -9.9495e-05,
+        "strong": -9.9471059e-05,
+        "singles_norm": 6.0653e-05
+      },
+      "dispersion": -6.6155e-05
+    },
+    "water_sc_limit": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 5\n  DoLEDHF True\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess false\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nO(1)  0 0 0\nH(1)  0 0 .96\nH(1)  .93 0 -.24\nO(2)  0 0 2.9\nH(2)  .8 .4 3.3\nH(2)  -.8 .4 3.3\n*\n",
+      "cc": {
+        "pairs": 16,
+        "ext1_mean": 0.0,
+        "guess": -0.002027047,
+        "iter0": -0.002027047,
+        "iter1": -0.002039818,
+        "strong": -0.002054349958,
+        "singles_norm": 0.000994588
+      },
+      "dispersion": -0.000994345
+    },
+    "water_cc_limit": {
+      "input": "! DLPNO-CCSD LED def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 4\n  HFFragInter {1 1} {2 2}\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nO(1)  0 0 0\nH(1)  0 0 .96\nH(1)  .93 0 -.24\nO(2)  0 0 2.9\nH(2)  .8 .4 3.3\nH(2)  -.8 .4 3.3\n*\n",
+      "cc": {
+        "pairs": 16,
+        "ext1_mean": 0.0,
+        "guess": -0.002182801,
+        "iter0": -0.002027046,
+        "iter1": -0.002039818,
+        "strong": -0.002054349958,
+        "singles_norm": 0.000994588
+      },
+      "dispersion": -0.000994345
+    },
+    "water_stol": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  STol 1e-10\nend\n* xyz 0 1\nO(1)  0 0 0\nH(1)  0 0 .96\nH(1)  .93 0 -.24\nO(2)  0 0 2.9\nH(2)  .8 .4 3.3\nH(2)  -.8 .4 3.3\n*\n",
+      "strong": -0.001994106744,
+      "dispersion": -0.001169266,
+      "total": -151.928505613069
+    },
+    "water_fixed": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  LocTolLed 1e-12\n  LocRandom 0\n  LocTolRel 1e-12\n  LocTol 1e-12\nend\n* xyz 0 1\nO(1)  0 0 0\nH(1)  0 0 .96\nH(1)  .93 0 -.24\nO(2)  0 0 2.9\nH(2)  .8 .4 3.3\nH(2)  -.8 .4 3.3\n*\n",
+      "strong": -0.001994105938,
+      "dispersion": -0.001169267,
+      "total": -151.928505613545
+    },
+    "water_limit_fixed": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  LocTolLed 1e-12\n  LocRandom 0\n  LocTolRel 1e-12\n  LocTol 1e-12\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nO(1)  0 0 0\nH(1)  0 0 .96\nH(1)  .93 0 -.24\nO(2)  0 0 2.9\nH(2)  .8 .4 3.3\nH(2)  -.8 .4 3.3\n*\n",
+      "strong": -0.002054349957,
+      "dispersion": -0.000994348,
+      "total": -151.928330694723
+    },
+    "nehe_fixed": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  LocTolLed 1e-12\n  LocRandom 0\n  LocTolRel 1e-12\n  LocTol 1e-12\nend\n* xyz 0 1\nNe(1)  .1 .0 .0\nHe(2)  0 0 2.8\n*\n",
+      "strong": -8.087969e-06,
+      "dispersion": -2.9773e-05,
+      "total": -131.23160448502
+    },
+    "nehe_limit_fixed": {
+      "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  PrintLevel 3\n  DoLEDHF True\n  LocTolLed 1e-12\n  LocRandom 0\n  LocTolRel 1e-12\n  LocTol 1e-12\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nNe(1)  .1 .0 .0\nHe(2)  0 0 2.8\n*\n",
+      "strong": -2.9780701e-05,
+      "dispersion": -2.555e-05,
+      "total": -131.231600262052
+    }
+  },
+  "localization_control": {
+    "insert_after": "  DoLEDHF True",
+    "line": "  LocTolLed 1e-12",
+    "cases": {
+      "he2": {
+        "strong": -0.000108643728,
+        "dispersion": -7.8851e-05,
+        "total": -5.709154629366
+      },
+      "hydrogen": {
+        "strong": -9.8089312e-05,
+        "dispersion": -6.9286e-05,
+        "total": -2.257174244746
+      },
+      "water": {
+        "strong": -0.001994105535,
+        "dispersion": -0.001169268,
+        "total": -151.928505614856
+      },
+      "trimer": {
+        "strong": -0.000430890015,
+        "dispersion": -0.000327205,
+        "total": -3.384829255459
+      },
+      "two": {
+        "strong": -0.000372873039,
+        "dispersion": -0.000276601,
+        "total": -3.384778651154
+      },
+      "nehe": {
+        "strong": -7.320501e-06,
+        "dispersion": -2.9804e-05,
+        "total": -131.231604516069
+      },
+      "he2_limit": {
+        "strong": -0.000108645114,
+        "dispersion": -7.8851e-05,
+        "total": -5.709154629923
+      },
+      "hydrogen_limit": {
+        "strong": -9.9471059e-05,
+        "dispersion": -6.6154e-05,
+        "total": -2.257171112949
+      },
+      "water_limit": {
+        "strong": -0.002054349938,
+        "dispersion": -0.000994348,
+        "total": -151.928330694718
+      },
+      "trimer_limit": {
+        "strong": -0.000436846355,
+        "dispersion": -0.000305786,
+        "total": -3.384807836103
+      },
+      "two_limit": {
+        "strong": -0.000378432725,
+        "dispersion": -0.000261941,
+        "total": -3.384763990786
+      },
+      "nehe_limit": {
+        "strong": -2.977949e-05,
+        "dispersion": -2.555e-05,
+        "total": -131.231600262048
+      },
+      "he3_limit": {
+        "strong": -0.000326139807,
+        "dispersion": -0.000239125,
+        "total": -8.561596666281
+      },
+      "he3_grouped_limit": {
+        "strong": -0.000239975447,
+        "dispersion": -0.000171756,
+        "total": -8.561529297689
+      },
+      "he3_one_weak_limit": {
+        "strong": -0.000273992668,
+        "dispersion": -0.000274464,
+        "total": -8.561632005254
+      },
+      "he3_two_weak_limit": {
+        "strong": -0.000164821035,
+        "dispersion": -0.000313169,
+        "total": -8.561670710267
+      },
+      "mix_limit": {
+        "strong": -0.000224935247,
+        "dispersion": -0.000155364,
+        "total": -3.981046356797
+      },
+      "he4_limit": {
+        "strong": -0.000683962201,
+        "dispersion": -0.000496609,
+        "total": -11.41198741175
+      },
+      "he2_short_limit": {
+        "strong": -0.000886030064,
+        "dispersion": -0.000653561,
+        "total": -5.686961247377
+      },
+      "hydrogen_short_limit": {
+        "strong": -0.001118897391,
+        "dispersion": -0.000739455,
+        "total": -2.241566341432
+      }
+    }
+  },
+  "nehe_repeats": [
+    {
+      "pairs": 1,
+      "strong": -7.353352e-06,
+      "dispersion": -2.9804e-05,
+      "total": -131.231604516527
+    },
+    {
+      "pairs": 1,
+      "strong": -7.510323e-06,
+      "dispersion": -2.9796e-05,
+      "total": -131.231604508458
+    },
+    {
+      "pairs": 0,
+      "strong": 0,
+      "dispersion": -2.9971e-05,
+      "total": -131.231604683589
+    },
+    {
+      "pairs": 1,
+      "strong": -7.659491e-06,
+      "dispersion": -2.9791e-05,
+      "total": -131.231604503307
+    }
+  ]
 }

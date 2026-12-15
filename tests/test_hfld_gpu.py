@@ -175,6 +175,8 @@ def test_grouping_changes_remaining_pairs_and_hf_subtraction():
 
 def test_uhf_qro_and_rohf():
     mf = make_case('oh')
+    with pytest.raises(NotImplementedError, match='requires RHF'):
+        HFLD(mf, strong_model='pair_domain', **KW)
     d = HFLD(mf, led=True, **KW)
     d.kernel()
     check_exclusion(d)
@@ -203,6 +205,10 @@ def test_uhf_qro_and_rohf():
 
 def test_guards_and_restart(monkeypatch):
     mf = make_case('he2')
+    with pytest.raises(ValueError, match='converged'):
+        HFLD(scf.RHF(mf.mol), strong_model='pair_domain').kernel()
+    with pytest.raises(ValueError, match='strong_model'):
+        HFLD(mf, strong_model='unknown')
     with pytest.raises(ValueError, match='two fragments'):
         HFLD(mf, [[0, 1]])
     with pytest.raises(ValueError, match='triples'):
@@ -224,6 +230,54 @@ def test_guards_and_restart(monkeypatch):
     mf.converged = False
     with pytest.raises(ValueError, match='converged'):
         d.kernel()
+
+
+@pytest.mark.parametrize('name', ['he2', 'hydrogen', 'trimer', 'two'])
+def test_rhf_pair_domain_defaults(name):
+    groups = [[0, 1], [2]] if name == 'two' else None
+    d = HFLD(make_case(name), subsystems=groups, strong_model='pair_domain', **KW)
+    d.kernel()
+    check_exclusion(d)
+    s = d.solver
+    assert s.opt['LMP2_MODE'] == 'semicanonical'
+    close(s.e['lccsd'], CASES[name]['cc']['strong'])
+    close(d.e_corr, CASES[name]['dispersion'])
+    close(d.e_tot, CASES[name]['total'])
+    assert s.pair_domains.external.any() == (name == 'trimer')
+
+
+@pytest.mark.parametrize('name', ['he3_one_weak_limit', 'he3_two_weak_limit', 'water_limit'])
+def test_pair_domain_full_guess_and_fixed_weak_energy(name):
+    from benchmarks.hfld_pair_domains import inputs, run
+
+    mf, groups, subsystems, options = inputs(name)
+    d = HFLD(mf, groups, subsystems=subsystems, strong_model='pair_domain', **options)
+    d.kernel()
+    check_exclusion(d)
+    s = d.solver
+    graph = s.pair_domains
+    assert not graph.external.any()
+    assert graph.edges.sum() == 2*CASES[name]['cc']['pairs']
+    for p in np.flatnonzero(~graph.edges):
+        close(s.T[p], 0., 1e-14)
+    close(s.e['lccsd'], CASES[name]['cc']['strong'])
+    close(s.e['weak'], graph.weak.sum(), 1e-12)
+    close(d.e['weak'], sum(CASES[name]['weak_pairs']))
+    close(d.e_corr, run(name)['ld'])
+    if name.startswith('he3'):
+        close(d.e_corr, json.loads(DATA.read_text())['localization_control']['cases'][name]['dispersion'])
+
+
+def test_pair_domain_all_weak_and_projected_reuse():
+    mf = make_case('he2')
+    d = HFLD(mf, strong_model='pair_domain', T_CUT_PAIRS=1e-3, **KW, **FULL)
+    d.kernel()
+    assert d.solver.fragment_plan.weak_only and 'ccsd' not in d.solver.e
+    close(d.e_corr, CASES['he2_scweak']['dispersion'])
+    projected = HFLD(mf, T_CUT_PAIRS=0., **KW, **FULL)
+    projected.kernel()
+    assert projected.solver.pair_domains is None
+    close(projected.solver.e['lccsd'], projected_cc(projected.solver)[0])
 
 
 @pytest.mark.parametrize('term, cuts', [('dipole', dict(T_CUT_DO_IJ=1., T_CUT_PRE=1.)),
