@@ -359,18 +359,31 @@ def test_replay_requires_parent_coefficient_supports():
         CPUUDLPNO(d.mf, somo_hops=1)
 
 
-def test_bad_cc_root_is_refined(monkeypatch):
+@pytest.mark.parametrize('reuse', [False, True])
+def test_bad_cc_root_is_refined(monkeypatch, reuse):
+    from electrolites.dlpno import open_ccsd_sources
     d = driver()
     d.kernel()
     # Simulate a stale parent root whose dimensions and gauges still match.
     d.T1[0][0] += 1.e-5
     before = d.T1[0].copy()
     monkeypatch.setenv('DLPNO_OPEN_CCSD_SHARE', '1')
+    monkeypatch.setenv('DLPNO_OPEN_REUSE_CCSD_SOURCES', str(int(reuse)))
+    builds = []
+    original = open_ccsd_sources.prepare
+
+    def count(*args, **kwargs):
+        builds.append(kwargs.get('numeric', False))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(open_ccsd_sources, 'prepare', count)
     method = d.nuc_grad_method()
     np.testing.assert_allclose(method.kernel(), _baseline(), rtol=0., atol=2e-9)
     report = method.diagnostics['ccsd']
     assert report['root_check']['rms'] > TIGHT['R_CONVERGENCE']
     assert not report['reused_root'] and report['primal_iterations'] > 0
+    assert report['reused_sources'] is reuse
+    assert builds == ([False] if reuse else [False, True])
     assert report['primal_residual'] < 1e-8
     np.testing.assert_array_equal(before, d.T1[0])
 
@@ -702,6 +715,29 @@ def test_gpu_shell_tiles_match_explicit_center_derivatives(cuda_graph, screen):
                             {'lmo': cp.asarray(b)}, actual)
         np.testing.assert_allclose(actual, ref, rtol=0., atol=2e-9)
     assert block.counts['derivative_tiles'] > 2
+
+
+def test_local_gpu_forced_numerical_refinement(cuda_graph, monkeypatch):
+    from electrolites.dlpno import amplitude_initial
+    d = driver()
+    d.kernel()
+    original = amplitude_initial._spin_rotation
+    calls = []
+
+    def fail_first(*args):
+        calls.append(1)
+        return None if len(calls) == 1 else original(*args)
+
+    monkeypatch.setattr(amplitude_initial, '_spin_rotation', fail_first)
+    monkeypatch.setenv('DLPNO_OPEN_CCSD_REFINE_GUESS', '1')
+    monkeypatch.setenv('DLPNO_OPEN_REUSE_CCSD_SOURCES', '1')
+    method = d.nuc_grad_method(backend='cupy', ri_backend='gpu')
+    np.testing.assert_allclose(method.kernel(), _baseline(), atol=2e-9, rtol=0.)
+    report = method.diagnostics['ccsd']
+    assert report['initial_guess']['refinement_guesses'] == 1
+    assert report['root_check'] is None and not report['reused_root']
+    assert report['primal_iterations'] > 0 and report['reused_sources']
+    assert report['primal_residual'] < 1e-8
 
 
 def test_local_gpu_transposes_and_integrals(cuda_graph):

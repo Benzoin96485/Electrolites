@@ -29,8 +29,12 @@ def _rotation(new, old, metric, tolerance):
     return u
 
 
-def _dual_frame_rotation(new, old, metric, tolerance):
-    """Resolve small normalization errors without relaxing the frame tests."""
+def _dual_frame_rotation(new, old, metric, tolerance, *, refinement=False):
+    """Check a change of basis in both directions before taking its polar part.
+
+    For a numerical guess only, the two frames can share a normalization
+    defect. Such a guess must not be used for direct root reuse.
+    """
     if new.shape != old.shape or not all(np.isfinite(x).all() for x in (new, old, metric)):
         return None
     # For identical frames with X.T S X = I + D, using the overlap as a
@@ -43,10 +47,19 @@ def _dual_frame_rotation(new, old, metric, tolerance):
     def small(a, limit=tolerance):
         return np.max(abs(a), initial=0.) <= limit
 
-    if not (small(gn-identity) and small(go-identity)):
+    if refinement:
+        if not small(gn-go):
+            return None
+    elif not (small(gn-identity) and small(go-identity)):
         return None
-    u = np.linalg.solve(np.asarray(gn, float), np.asarray(new_s @ old, float))
-    v = np.linalg.solve(np.asarray(go, float), np.asarray(old_s @ new, float))
+    try:
+        if refinement:
+            for gram in (gn, go):
+                np.linalg.cholesky(np.asarray((gram+gram.T)*.5, float))
+        u = np.linalg.solve(np.asarray(gn, float), np.asarray(new_s @ old, float))
+        v = np.linalg.solve(np.asarray(go, float), np.asarray(old_s @ new, float))
+    except np.linalg.LinAlgError:
+        return None
     if not (small(u @ u.T-identity) and small(v @ v.T-identity) and small(u @ v-identity)):
         return None
     left, _, right = np.linalg.svd(u, full_matrices=False)
@@ -81,7 +94,7 @@ def _spin_rotation(new, old, metric, tolerance, info):
     return left @ right
 
 
-def install_open(state, base, tolerance=1e-9, *, polar=True):
+def install_open(state, base, tolerance=1e-9, *, polar=True, refine_guess=False):
     """Transport converged high-spin amplitudes only into the numerical solve.
 
     The alpha PNOs and the beta PNOs plus SOMOs have separate gauges.
@@ -89,7 +102,7 @@ def install_open(state, base, tolerance=1e-9, *, polar=True):
     """
     from scipy.linalg import block_diag
     info = dict(singles=0, doubles=0, weak=0, fallback=0, precision_recoveries=0,
-                dual_frame_recoveries=0)
+                dual_frame_recoveries=0, refinement_guesses=0)
     if (not hasattr(base, 'T1') or not isinstance(getattr(base, 'T2', None), dict)
             or not np.array_equal(base.pl.pairs, state.pl.pairs)
             or not np.array_equal(base.strong, state.strong)
@@ -105,6 +118,10 @@ def install_open(state, base, tolerance=1e-9, *, polar=True):
         if polar:
             return _spin_rotation(new, host(old), metric, tolerance, info)
         return _rotation(new, host(old), metric, tolerance)
+
+    def guess(new, old, metric):
+        arrays = (np.asarray(x, dtype=np.longdouble) for x in (new, host(old), metric))
+        return _dual_frame_rotation(*arrays, tolerance, refinement=True)
 
     for p, (x, y) in enumerate(state.pl.pairs):
         if x > y:
@@ -122,10 +139,21 @@ def install_open(state, base, tolerance=1e-9, *, polar=True):
         metric = state.orb.S_pao[np.ix_(pao, pao)]
         ua = rotation(state.Xa[p], base.Xa[p], metric)
         ns = len(state.somo_domains[p]) if restricted else state.ns
-        ub = rotation(state.Xb[p], base.Xb[p], block_diag(metric, np.eye(ns)))
+        beta_metric = block_diag(metric, np.eye(ns))
+        ub = rotation(state.Xb[p], base.Xb[p], beta_metric)
         if ua is None or ub is None:
+            # Keep the failed pair counted even if a useful initial guess
+            # exists. The caller must refine the entire root numerically.
             info['fallback'] += 1
-            continue
+            if not (polar and refine_guess):
+                continue
+            if ua is None:
+                ua = guess(state.Xa[p], base.Xa[p], metric)
+            if ub is None:
+                ub = guess(state.Xb[p], base.Xb[p], beta_metric)
+            if ua is None or ub is None:
+                continue
+            info['refinement_guesses'] += 1
         u = block_diag(ua, ub)
         if x == y:
             for spin in (0, 1):

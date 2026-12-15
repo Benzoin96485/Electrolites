@@ -122,6 +122,25 @@ def products(requests, device, stats, limit=64 << 20):
     return result
 
 
+def refinement_inputs(state, g):
+    """Borrow only amplitude-independent values for a numerical CCSD retry.
+
+    The host iteration reads B, f, Bov and the precomputed exchange, ring
+    and external blocks. It owns its mutable dictionaries and all amplitudes.
+    The tracked values stay alive for the subsequent source pullback.
+    """
+    def numeric(mapping):
+        return {k: ad.primal(v) for k, v in mapping.items()}
+
+    blocks = {}
+    for d in state.cc:
+        if id(d) not in blocks:
+            blocks[id(d)] = {k: numeric(v) if isinstance(v, dict) else ad.primal(v)
+                             for k, v in d.items()}
+    return ([blocks[id(d)] for d in state.cc], state.pairs_for_lmo,
+            numeric(state._np), numeric(g))
+
+
 def prepare(state, *, external=False, numeric=False):
     """Build only the pair, ladder and ring blocks used by the spin equations."""
     pl = state.pl

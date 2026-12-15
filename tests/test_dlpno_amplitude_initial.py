@@ -67,8 +67,29 @@ def test_open_transport_keeps_weak_pairs_and_separate_spin_gauges():
     np.testing.assert_allclose(state.T2[0, 2], u.T @ t @ u, atol=1e-14)
     np.testing.assert_array_equal(state.T2[2, 0], -state.T2[0, 2])
     np.testing.assert_allclose(state._gradient_ccsd_initial_t1[2], u.T @ singles[2])
+    # Matching frames with a common metric defect must force a solve.
+    state.Xa[0] = xa @ ua * (1.+1.e-9)
+    old.Xa[0] = xa * (1.+1.e-9)
+    failed = install_open(state, old)
+    assert failed['fallback'] == 1 and not failed['refinement_guesses']
+    state.T2[0, 2] = np.zeros_like(t)
+    report = install_open(state, old, refine_guess=True)
+    assert report['fallback'] == report['refinement_guesses'] == 1
+    np.testing.assert_allclose(state.T2[0, 2], u.T @ t @ u, atol=1e-14)
     state.Xb[0] = np.eye(4)[:, :3]
-    assert install_open(state, old)['fallback'] == 1
+    report = install_open(state, old, refine_guess=True)
+    assert report['fallback'] == 1 and not report['refinement_guesses']
+
+
+def test_refinement_guess_rejects_singular_or_shifted_frames():
+    from electrolites.dlpno.amplitude_initial import _dual_frame_rotation
+    metric = np.eye(3)
+    singular = np.ones((3, 2))
+    old = np.eye(3)[:, :2] * (1.+1e-9)
+    shifted = old.copy()
+    shifted[2, 0] = 1e-7
+    for x, y in [(singular, singular), (old, shifted), (old, 2*old)]:
+        assert _dual_frame_rotation(x, y, metric, 1e-9, refinement=True) is None
 
 
 def fixture():

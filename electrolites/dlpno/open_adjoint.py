@@ -410,7 +410,8 @@ class OpenAdjoint(RefUDLPNO2):
         if self.ri is not None and os.environ.get('DLPNO_OPEN_CCSD_WARM_START', '1') == '1':
             from .amplitude_initial import install_open
             polar = os.environ.get('DLPNO_OPEN_CCSD_POLAR', '1') == '1'
-            initial = install_open(state, self.ri.base, polar=polar)
+            initial = install_open(state, self.ri.base, polar=polar, refine_guess=(
+                os.environ.get('DLPNO_OPEN_CCSD_REFINE_GUESS', '1') == '1'))
         if self._group_spin_blocks and os.environ.get('DLPNO_OPEN_FITTED', '1') == '1':
             from .open_fitted import FittedBlocks
             cache = int(os.environ.get('DLPNO_OPEN_FITTED_CACHE_MIB', '512'))
@@ -437,14 +438,22 @@ class OpenAdjoint(RefUDLPNO2):
             state.T1 = state._gradient_ccsd_initial_t1
             check = {}
             reused = self._pair_root(state, g, cc=True, check=check)
+        prepared = None
         if not reused:
             # Only strong coordinates were overwritten by the check.
             # The weak MP2 paths and undressed integral caches remain valid.
-            state.lccsd_iterations()
+            if (hasattr(self, '_cc_sources') and self._block_sources
+                    and os.environ.get('DLPNO_OPEN_PRIMAL_BLOCKS', '1') == '1'
+                    and os.environ.get('DLPNO_OPEN_REUSE_CCSD_SOURCES', '1') == '1'
+                    and (self.backend != 'cupy' or os.environ.get('DLPNO_OPEN_CCSD_BATCH', '1') == '1')):
+                from .open_ccsd_sources import refinement_inputs
+                prepared = refinement_inputs(self, g)
+            state.lccsd_iterations(prepared=prepared)
             self._pair_root(state, g, cc=True)
         if 'ccsd' in self.diagnostics:
             self.diagnostics['ccsd'].update(primal_iterations=0 if reused else state.ccsd_iterations,
-                                            reused_root=reused, root_check=check,
+                                            reused_root=reused, reused_sources=prepared is not None,
+                                            root_check=check,
                                             initial_guess=initial)
         e, self.de_weak = self.cc_energy(g)
         self.e_lccsd = e-self.de_weak

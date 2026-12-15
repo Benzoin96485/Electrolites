@@ -911,9 +911,13 @@ class RefUDLPNO:
         Ft = Lm @ (d['f'] + Dl) @ Rm
         return dict(Bt=Bt, Ft=Ft, Tn=Tn, tau=tau, FD=d['f'] + Dl)
 
-    def lccsd_iterations(self):
+    def lccsd_iterations(self, *, prepared=None):
         opt, pl = self.opt, self.pl
-        self.cc_integrals()
+        if prepared is None:
+            self.cc_integrals()
+        else:
+            self.cc, self.pairs_for_lmo, self._np, Gu = prepared
+            self._mix = {}
         nso = len(self.so)
         self.T1 = self.__dict__.pop('_gradient_ccsd_initial_t1', None)
         if self.T1 is None:
@@ -928,8 +932,11 @@ class RefUDLPNO:
             from .open_ccsd_sources import prepare
             if not hasattr(self, 'diagnostics'):
                 self.diagnostics = {}
-            Gu = prepare(self, numeric=True, external=True)
+            if prepared is None:
+                Gu = prepare(self, numeric=True, external=True)
         else:
+            if prepared is not None:
+                raise ValueError('Prepared CCSD inputs require the grouped numerical solver')
             Gu = {k: self._G_cc(k) for k in self.sop}
         compact_weak = batched and os.environ.get('DLPNO_OPEN_WEAK_DRESS', '1') == '1'
         solve_singles = None
