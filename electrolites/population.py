@@ -32,6 +32,9 @@ default (ORCA 7.0 manual §5.1.1--5.1.4):
   (= ``sum_{mu, nu in A} (RS)_{mu nu} (RS)_{nu mu}``, zero for a closed
   shell);
 * :func:`analyze` -- all of these for one SCF object, as one dict.
+  Pass ``methods=('hirshfeld', 'mbis')`` to include grid-based partitions.
+* :func:`uno_populations` -- Mulliken and Löwdin contributions by atom and
+  natural orbital, before and after occupation weighting.
 
 Conventions: ``dm`` is the AO density in PySCF's form, ``(nao, nao)`` total
 for a closed shell or ``(2, nao, nao)`` alpha/beta.  Charges are
@@ -54,7 +57,7 @@ PRE_ORTH_METHOD = getattr(__config__, 'scf_analyze_pre_orth_method', 'ANO')
 __all__ = ['mulliken_pop', 'mulliken_pop_ab', 'mulliken_spin_pop',
            'mulliken_meta', 'mulliken_meta_ab', 'mulliken_meta_spin',
            'orth_ao_meta_lowdin', 'lowdin_pop', 'lowdin_bond_order', 'mayer',
-           'analyze']
+           'uno_populations', 'analyze']
 
 
 # ------------------------------------------------------------------ helpers
@@ -345,18 +348,52 @@ def mayer(mol, dm, s=None, verbose=logger.NOTE):
     return out
 
 
+def uno_populations(mf, dm=None, thresh=.02):
+    """Compute UNO compositions and population contributions on the GPU.
+
+    Extends active_space.uno's result. For each of 'mulliken' and 'lowdin',
+    columns of the host (natm, nmo) 'composition' sum to one. The columns
+    of 'population' sum to the corresponding natural occupations. Within
+    degenerate blocks compare sums over the block, not individual orbitals.
+    """
+    from .active_space import uno
+    result = uno(mf, thresh=thresh, dm=dm)
+    c = result['mo']
+    s = cp.asarray(mf.get_ovlp())
+    by_atom = _atom_indicator(mf.mol).T
+    orth = _sqrt_s(s) @ c
+    for key, ao in [('mulliken', c * (s @ c)), ('lowdin', orth * orth)]:
+        weights = cp.asnumpy(by_atom @ ao)
+        result[key] = dict(composition=weights, population=weights*result['occ'])
+    return result
+
+
 def analyze(mf, dm=None, s=None, methods=('mulliken', 'lowdin',
                                            'meta_lowdin', 'mayer'),
-            verbose=logger.NOTE):
+            verbose=logger.NOTE, *, stockholder_options=None):
     """Population analyses of one SCF (GPU4PySCF or PySCF object) as a dict
-    keyed by method; every entry has ``charges`` and ``spin`` per atom."""
+    keyed by method. Every entry has ``charges`` and ``spin`` per atom.
+    Hirshfeld and MBIS are opt-in and share one density evaluation.
+    Pass their grid and convergence options via ``stockholder_options``.
+    """
     mol = mf.mol
+    methods = (methods,) if isinstance(methods, str) else tuple(methods)
+    real_space = [m for m in methods if m in ('hirshfeld', 'mbis')]
     if dm is None:
+        if real_space and not getattr(mf, 'converged', True):
+            raise ValueError('converge the SCF or supply an explicit density')
         dm = mf.make_rdm1()
-    s = _ovlp(mol, s if s is not None else mf.get_ovlp())
+    if real_space:
+        from .stockholder import analyze as partition
+        grid_results = partition(mf, cp.asarray(dm), methods=real_space,
+                                 **(stockholder_options or {}))
+    if len(real_space) != len(methods):
+        s = _ovlp(mol, s if s is not None else mf.get_ovlp())
     out = {}
     for m in methods:
-        if m == 'mulliken':
+        if m in real_space:
+            out[m] = grid_results[m]
+        elif m == 'mulliken':
             (pa, pb), chg = mulliken_pop_ab(mol, dm, s, verbose=0)
             out[m] = dict(ao_pop=(pa, pb), charges=chg,
                           spin=_atom_sum(mol, pa - pb))

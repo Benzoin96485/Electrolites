@@ -311,7 +311,17 @@ register('population', 'population',
              'the GPU (mf.mulliken_pop/mulliken_meta/pop/mulliken_spin_pop/'
              'mulliken_meta_spin), plus Löwdin populations and bond orders '
              'and Mayer bond orders/valences (population.lowdin_pop, '
-             'lowdin_bond_order, mayer, analyze)')
+             'lowdin_bond_order, mayer, analyze) and per-UNO compositions '
+             '(uno_populations)')
+
+register('stockholder', 'stockholder',
+         doc='[roadmap J01] Hirshfeld and MBIS populations, spin and '
+             'atom-centered multipoles. CPU or GPU density and partition, '
+             'host Becke grids and neutral spherical HF reference atoms.')
+
+register('local_spin', 'local_spin',
+         doc='[roadmap J01] Clark–Davidson fragment spin correlations on '
+             'CPU or GPU for determinants and spin-summed CAS density matrices.')
 
 register('nto', 'nto_gpu',
          doc='[roadmap M1-2] natural transition orbitals (X or X+Y) and AO '

@@ -120,6 +120,6 @@ it the meta-Löwdin orthogonalisation.
   Use `population.analyze` and `nto_gpu.get_nto` instead.
 - `fod` refuses ROHF/ROKS, because a smeared ROHF is not defined.
   `nto_gpu` refuses frozen orbitals and spin-flip TD.
-- Hirshfeld, MBIS and RDM-based local spin are the next J01 step. ORCA
-  reference outputs for Hirshfeld and MBIS on the same four HF systems are
-  already kept under `$PSCRATCH/roadmap_m1/orca_pop`.
+- [J01 real-space populations and local spins](M3_POPULATION.md) covers
+  Hirshfeld, MBIS, determinant and CAS local spin, and UNO compositions.
+  The new controls use ORCA 7.0.0.
