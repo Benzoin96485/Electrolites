@@ -1,0 +1,146 @@
+{
+  "version": "ORCA 7.0.0",
+  "units": "hartree, electrons",
+  "cases": {
+    "tda-h2co": {
+      "input": "! RHF def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart\n%tddft nroots 3 iroot 2 TDA true UPop true RTol 1e-9 ETol 1e-12 end\n* xyz 0 1\nC 0 0 0\nO 0 0 1.210\nH 0 .939 -.588\nH 0 -.939 -.588\n*\n",
+      "scf_energy": -113.77785691732349,
+      "excitation": 0.3607363250364841,
+      "state": 2,
+      "mulliken": {
+        "charges": [-0.118107, -0.011625, 0.064866, 0.064866],
+        "spin": [0.0, 0.0, 0.0, 0.0]
+      },
+      "lowdin": {
+        "charges": [-0.176386, 0.150423, 0.012982, 0.012982],
+        "spin": [0.0, 0.0, 0.0, 0.0]
+      }
+    },
+    "tda-nh2": {
+      "input": "! UHF def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart\n%tddft nroots 3 iroot 1 TDA true UPop true RTol 1e-9 ETol 1e-12 end\n* xyz 0 2\nN 0 0 -.1\nH 0 .801 .547\nH 0 -.801 .547\n*\n",
+      "scf_energy": -55.51723059453881,
+      "excitation": 0.09322301808080624,
+      "state": 1,
+      "mulliken": {
+        "charges": [-0.308974, 0.154487, 0.154487],
+        "spin": [1.043611, -0.021806, -0.021806]
+      },
+      "lowdin": {
+        "charges": [-0.126986, 0.063493, 0.063493],
+        "spin": [0.98835, 0.005825, 0.005825]
+      }
+    },
+    "tda-water": {
+      "input": "! RHF def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart\n%tddft nroots 3 iroot 1 TDA true UPop true RTol 1e-9 ETol 1e-12 end\n* xyz 0 1\nO 0 0 0.1173\nH 0 0.7572 -0.4692\nH 0 -0.7572 -0.4692\n*\n",
+      "scf_energy": -75.96098398673428,
+      "excitation": 0.34169493539927487,
+      "state": 1,
+      "mulliken": {
+        "charges": [0.674658, -0.337329, -0.337329],
+        "spin": [0.0, 0.0, 0.0]
+      },
+      "lowdin": {
+        "charges": [0.628232, -0.314116, -0.314116],
+        "spin": [0.0, 0.0, 0.0]
+      }
+    },
+    "tdhf-h2co": {
+      "input": "! RHF def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart\n%tddft nroots 3 iroot 2 TDA false UPop true RTol 1e-9 ETol 1e-12 end\n* xyz 0 1\nC 0 0 0\nO 0 0 1.210\nH 0 .939 -.588\nH 0 -.939 -.588\n*\n",
+      "scf_energy": -113.77785691732349,
+      "excitation": 0.3517061146744851,
+      "state": 2,
+      "mulliken": {
+        "charges": [-0.122971, -0.006387, 0.064679, 0.064679],
+        "spin": [0.0, 0.0, 0.0, 0.0]
+      },
+      "lowdin": {
+        "charges": [-0.18072, 0.155248, 0.012736, 0.012736],
+        "spin": [0.0, 0.0, 0.0, 0.0]
+      }
+    },
+    "tdhf-nh2": {
+      "input": "! UHF def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart\n%tddft nroots 3 iroot 1 TDA false UPop true RTol 1e-9 ETol 1e-12 end\n* xyz 0 2\nN 0 0 -.1\nH 0 .801 .547\nH 0 -.801 .547\n*\n",
+      "scf_energy": -55.51723059453881,
+      "excitation": 0.08938019303180766,
+      "state": 1,
+      "mulliken": {
+        "charges": [-0.306219, 0.15311, 0.15311],
+        "spin": [1.046172, -0.023086, -0.023086]
+      },
+      "lowdin": {
+        "charges": [-0.125555, 0.062777, 0.062777],
+        "spin": [0.989704, 0.005148, 0.005148]
+      }
+    },
+    "tdhf-water": {
+      "input": "! RHF def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart\n%tddft nroots 3 iroot 1 TDA false UPop true RTol 1e-9 ETol 1e-12 end\n* xyz 0 1\nO 0 0 0.1173\nH 0 0.7572 -0.4692\nH 0 -0.7572 -0.4692\n*\n",
+      "scf_energy": -75.96098398673428,
+      "excitation": 0.33955184604027977,
+      "state": 1,
+      "mulliken": {
+        "charges": [0.674028, -0.337014, -0.337014],
+        "spin": [0.0, 0.0, 0.0]
+      },
+      "lowdin": {
+        "charges": [0.627817, -0.313908, -0.313908],
+        "spin": [0.0, 0.0, 0.0]
+      }
+    },
+    "pbe-tda-nh2": {
+      "input": "! PBE DefGrid3 def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart\n%tddft nroots 3 iroot 1 TDA true UPop true RTol 1e-9 ETol 1e-11\n OrbWin[0] = 0,-1,-1,-1\n OrbWin[1] = 0,-1,-1,-1\n end\n* xyz 0 2\nN 0 0 -.1\nH 0 .801 .547\nH 0 -.801 .547\n*\n",
+      "scf_energy": -55.75606826184681,
+      "excitation": 0.09356725390781406,
+      "state": 1,
+      "mulliken": {
+        "charges": [-0.288426, 0.144213, 0.144213],
+        "spin": [0.963868, 0.018066, 0.018066]
+      },
+      "lowdin": {
+        "charges": [-0.126248, 0.063124, 0.063124],
+        "spin": [0.951172, 0.024414, 0.024414]
+      }
+    },
+    "pbe-tda-water": {
+      "input": "! PBE DefGrid3 def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart\n%tddft nroots 3 iroot 1 TDA true UPop true RTol 1e-9 ETol 1e-11\n OrbWin[0] = 0,-1,-1,-1\n end\n* xyz 0 1\nO 0 0 0.1173\nH 0 0.7572 -0.4692\nH 0 -0.7572 -0.4692\n*\n",
+      "scf_energy": -76.27201488054537,
+      "excitation": 0.2694734373603751,
+      "state": 1,
+      "mulliken": {
+        "charges": [0.779187, -0.389593, -0.389593],
+        "spin": [0.0, 0.0, 0.0]
+      },
+      "lowdin": {
+        "charges": [0.667102, -0.333551, -0.333551],
+        "spin": [0.0, 0.0, 0.0]
+      }
+    },
+    "pbe-tddft-nh2": {
+      "input": "! PBE DefGrid3 def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart\n%tddft nroots 3 iroot 1 TDA false UPop true RTol 1e-9 ETol 1e-11\n OrbWin[0] = 0,-1,-1,-1\n OrbWin[1] = 0,-1,-1,-1\n end\n* xyz 0 2\nN 0 0 -.1\nH 0 .801 .547\nH 0 -.801 .547\n*\n",
+      "scf_energy": -55.75606826184681,
+      "excitation": 0.09037665751481683,
+      "state": 1,
+      "mulliken": {
+        "charges": [-0.28653, 0.143265, 0.143265],
+        "spin": [0.965571, 0.017215, 0.017215]
+      },
+      "lowdin": {
+        "charges": [-0.125354, 0.062677, 0.062677],
+        "spin": [0.952005, 0.023998, 0.023998]
+      }
+    },
+    "pbe-tddft-water": {
+      "input": "! PBE DefGrid3 def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart\n%tddft nroots 3 iroot 1 TDA false UPop true RTol 1e-9 ETol 1e-11\n OrbWin[0] = 0,-1,-1,-1\n end\n* xyz 0 1\nO 0 0 0.1173\nH 0 0.7572 -0.4692\nH 0 -0.7572 -0.4692\n*\n",
+      "scf_energy": -76.27201488054537,
+      "excitation": 0.26844003178537434,
+      "state": 1,
+      "mulliken": {
+        "charges": [0.779435, -0.389718, -0.389718],
+        "spin": [0.0, 0.0, 0.0]
+      },
+      "lowdin": {
+        "charges": [0.667136, -0.333568, -0.333568],
+        "spin": [0.0, 0.0, 0.0]
+      }
+    }
+  }
+}

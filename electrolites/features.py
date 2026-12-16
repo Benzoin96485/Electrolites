@@ -335,6 +335,11 @@ register('nto', 'nto_gpu',
              'on the GPU (nto_gpu.get_nto, transition_dm, '
              'nto_transition_dm, analyze)')
 
+register('excited_population', 'excited_population',
+         doc='[roadmap G15] Unrelaxed TDA and TDHF/TDDFT populations, '
+             'transition and difference densities, attachment and detachment '
+             'on CPU or GPU with Mulliken, Löwdin and Hirshfeld partitions.')
+
 register('fod', 'fod',
          doc='[roadmap M1-2] FOD analysis (Grimme-Hansen; ORCA T_el rule): '
              'Fermi-smeared SCF, N_FOD, rho_FOD and its per-atom Mulliken '
