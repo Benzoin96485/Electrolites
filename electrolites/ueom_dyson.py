@@ -51,13 +51,13 @@ def _pair(er, right, el, left):
 
     if not all(np.isrealobj(x) and np.isfinite(x).all()
                for x in (er, right, el, left)):
-        raise ValueError('Dyson orbitals require finite real eigenpairs')
+        raise ValueError('EOM properties require finite real eigenpairs')
     gap = abs(er[:, None] - el[None, :])
     # Match identical energies as a subspace. Do not rotate separated roots
     # to hide inaccurate or missing solutions.
     _, order = linear_sum_assignment(gap)
     if np.max(abs(er - el[order])) > 1e-7:
-        raise RuntimeError('IP/EA left and right energies do not match')
+        raise RuntimeError('EOM left and right energies do not match')
     left = left[order].copy()
     remaining = np.ones(len(er), dtype=bool)
     for i in np.argsort(er):
@@ -71,7 +71,7 @@ def _pair(er, right, el, left):
         left[block] = np.linalg.solve(overlap, left[block])
         remaining[block] = False
     if np.max(abs(left @ right.T - np.eye(len(er)))) > 1e-5:
-        raise RuntimeError('IP/EA roots are not biorthogonal, check convergence')
+        raise RuntimeError('EOM roots are not biorthogonal, check convergence')
     return left
 
 
@@ -127,7 +127,8 @@ def _orbitals(cc, sector, energies, right, left, rows):
                          ao(charged), ao(ground))
 
 
-def dyson_orbitals(cc, sector='IP', nroots=1, koopmans=False, guess=None):
+def dyson_orbitals(cc, sector='IP', nroots=1, koopmans=False, guess=None,
+                   *, core=None, spin=None):
     """Solve a matched pair of real IP or EA problems and contract on device."""
     import cupy as cp
     from electrolites import dfueom
@@ -138,6 +139,13 @@ def dyson_orbitals(cc, sector='IP', nroots=1, koopmans=False, guess=None):
     dfueom._check_nroots(nroots)
     if not cc.converged:
         raise RuntimeError('converge DFUCCSD before computing Dyson orbitals')
+    if spin is not None and core is None:
+        raise ValueError('spin selection requires a CVS core')
+    if core is not None:
+        from electrolites import cvs
+        if sector != 'IP':
+            raise ValueError('core selection requires IP')
+        projection = cvs.space(cc, core, sector, spin)
     if (getattr(cc, '_lambda_kind', None) != 'ccsd'
             or not cc.converged_lambda or cc.l1 is None or cc.l2 is None):
         cc.solve_lambda()
@@ -149,15 +157,23 @@ def dyson_orbitals(cc, sector='IP', nroots=1, koopmans=False, guess=None):
     # Energies can stabilize well before the transition amplitudes do.
     eom.conv_tol_residual = 1e-9
     h = eom.make_imds()
-    er, right = eom.kernel(nroots, koopmans=koopmans, guess=guess, imds=h)
-    if not np.all(eom.converged):
-        raise RuntimeError('right EOM roots did not converge')
-    er, right = np.atleast_1d(er), np.atleast_2d(right)
-    el, left = eom.kernel(len(er), left=True, guess=right, imds=h)
-    if not np.all(eom.converged):
-        raise RuntimeError('left EOM roots did not converge')
-    del h
-    left = _pair(er, right, np.atleast_1d(el), np.atleast_2d(left))
+
+    def solve(n, left, target, guesses):
+        if core is None:
+            w, v = eom.kernel(n, left=left, koopmans=target, guess=guesses, imds=h)
+            conv = eom.converged
+        else:
+            result = dfueom._on_pool(cvs._run)(eom, projection, n, left, target, guesses, h)
+            w, v, conv = result.energies, result.vectors, result.converged
+        if not np.all(conv):
+            side = 'left' if left else 'right'
+            raise RuntimeError(f'{side} EOM roots did not converge')
+        return np.atleast_1d(w), np.atleast_2d(v)
+
+    er, right = solve(nroots, False, koopmans, guess)
+    el, left = solve(len(er), True, False, right)
+    h = None
+    left = _pair(er, right, el, left)
     l1 = tuple(cp.asarray(x) for x in cc.l1)
     l2 = tuple(cp.asarray(x) for x in cc.l2)
     rows = []

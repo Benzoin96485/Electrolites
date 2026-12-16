@@ -1,0 +1,142 @@
+{
+  "ch2": {
+    "charge": 0,
+    "spin": 2,
+    "atom": "C 0 0 0\nH .05 .95 .52\nH 0 -.96 .50",
+    "roots": [
+      {
+        "core": 0,
+        "channel": "alpha",
+        "eh": 10.918808,
+        "singles_percent": 83.38
+      },
+      {
+        "core": 0,
+        "channel": "beta",
+        "eh": 10.851971,
+        "singles_percent": 82.49
+      }
+    ]
+  },
+  "h2co": {
+    "charge": 0,
+    "spin": 0,
+    "atom": "C 0 0 0\nO 0 0 1.21\nH 0 .94 -.59\nH 0 -.94 -.59",
+    "roots": [
+      {
+        "core": 0,
+        "channel": "restricted",
+        "eh": 19.978547,
+        "singles_percent": 82.45
+      },
+      {
+        "core": 1,
+        "channel": "restricted",
+        "eh": 10.927579,
+        "singles_percent": 81.16
+      }
+    ]
+  },
+  "hf": {
+    "charge": 0,
+    "spin": 0,
+    "atom": "F 0 0 0\nH 0 0 .92",
+    "roots": [
+      {
+        "core": 0,
+        "channel": "restricted",
+        "eh": 25.651333,
+        "singles_percent": 85.36
+      }
+    ]
+  },
+  "nh": {
+    "charge": 0,
+    "spin": 2,
+    "atom": "N 0 0 0\nH 0 0 1.035",
+    "roots": [
+      {
+        "core": 0,
+        "channel": "alpha",
+        "eh": 15.222294,
+        "singles_percent": 84.22
+      },
+      {
+        "core": 0,
+        "channel": "beta",
+        "eh": 15.139157,
+        "singles_percent": 83.62
+      }
+    ]
+  },
+  "nh2": {
+    "charge": 0,
+    "spin": 1,
+    "atom": "N 0 0 0\nH .03 .8 .62\nH 0 -.82 .59",
+    "roots": [
+      {
+        "core": 0,
+        "channel": "alpha",
+        "eh": 15.119732,
+        "singles_percent": 83.42
+      },
+      {
+        "core": 0,
+        "channel": "beta",
+        "eh": 15.07853,
+        "singles_percent": 83.19
+      }
+    ]
+  },
+  "oh": {
+    "charge": 0,
+    "spin": 1,
+    "atom": "O 0 0 0\nH 0 0 .97",
+    "roots": [
+      {
+        "core": 0,
+        "channel": "alpha",
+        "eh": 20.109423,
+        "singles_percent": 84.82
+      },
+      {
+        "core": 0,
+        "channel": "beta",
+        "eh": 20.059492,
+        "singles_percent": 84.64
+      }
+    ]
+  },
+  "water": {
+    "charge": 0,
+    "spin": 0,
+    "atom": "O 0 0 0\nH 0 .757 .587\nH .015 -.757 .587",
+    "roots": [
+      {
+        "core": 0,
+        "channel": "restricted",
+        "eh": 19.966718,
+        "singles_percent": 83.79
+      }
+    ]
+  },
+  "waterp": {
+    "charge": 1,
+    "spin": 1,
+    "atom": "O 0 0 0\nH 0 .757 .587\nH .015 -.757 .587",
+    "roots": [
+      {
+        "core": 0,
+        "channel": "alpha",
+        "eh": 20.635407,
+        "singles_percent": 85.35
+      },
+      {
+        "core": 0,
+        "channel": "beta",
+        "eh": 20.581858,
+        "singles_percent": 85.23
+      }
+    ]
+  }
+}

@@ -219,7 +219,11 @@ register('dfccsd', 'dfccsd',
 register('dfuccsd', 'dfuccsd',
          doc='[P7, E01, E04, M2] open-shell DF-UCCSD and UCCSD(T) energies, Λ and gradients on UHF and semicanonical ROHF')
 register('dfueom', 'dfueom',
-         doc='[G09, M2] DF-UCCSD right EOM-IP, EA, spin-conserving EE and spin-flip EE on UHF and high-spin ROHF')
+         doc='[G09, M2/M3] DF-UCCSD IP/EA left and right vectors and Dyson orbitals, '
+             'spin-conserving and spin-flip EE right vectors on UHF and high-spin ROHF')
+register('cvs', 'cvs',
+         doc='[G09, M3] CVS-EOM-IP and EE with selected core holes on RHF, UHF and '
+             'high-spin ROHF, including RHF singlet absorption')
 register('mcpdft', 'mcpdft_gpu',
          doc='[M8] MC-PDFT energies on the GPU CASSCF (mcpdft_gpu.MCPDFT)')
 register('nevpt2', 'nevpt2_gpu',

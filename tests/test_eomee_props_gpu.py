@@ -4,6 +4,8 @@ the full determinant space: H̄ = e^-T H e^T and mū = e^-T mu e^T built as
 dense matrices from the converged T (no spin adaptation, no Λ code), its
 left and right eigenvectors in the reference + singles + doubles
 determinant space, <0|(1+Λ) mū R_k|0> and <0|L_k mū|0>.
+The CVS check restricts the excited determinants by occupation and
+retains the full ground-state bra.
 
     python tests/test_eomee_props_gpu.py
 """
@@ -17,7 +19,7 @@ from gpu4pyscf import scf
 from gpu4pyscf.cc import ccsd_incore
 
 import electrolites
-from electrolites import eom_gpu
+from electrolites import cvs, eom_gpu
 
 electrolites.patch_all()
 fails = []
@@ -40,7 +42,7 @@ def string_ops(norb, nel):
     return E
 
 
-def reference(mol, mf, mycc, nroots):
+def reference(mol, mf, mycc, cvs_core=None):
     """Exact-in-the-SD-space EOM-CCSD from the converged amplitudes."""
     C = np.asarray(mf.mo_coeff.get())
     norb = C.shape[1]
@@ -73,7 +75,7 @@ def reference(mol, mf, mycc, nroots):
                     for i in range(no)])                 # (o, v, dim, dim)
     T1 = np.einsum('ia,iaxy->xy', t1, Eai)
     X = np.einsum('ijab,jbxy->iaxy', t2, Eai)
-    T2 = .5 * np.einsum('iaxy,iayz->xz', Eai, X)
+    T2 = .5 * sum(Eai[i, a] @ X[i, a] for i in range(no) for a in range(nv))
     T = T1 + T2
     eT = scipy.linalg.expm(T)
     emT = scipy.linalg.expm(-T)
@@ -104,18 +106,38 @@ def reference(mol, mf, mycc, nroots):
     orig = charges @ mol.atom_coords() / charges.sum()
     with mol.with_common_orig(orig):
         d = np.einsum('xuv,up,vq->xpq', mol.intor('int1e_r', comp=3), C, C)
-    mub = [emT @ spin_sum(np.einsum('pq,pqxy->xy', d[x], Es)) @ eT
+    # Transform once for both spectra, retaining only the SD submatrices.
+    mub = [(emT[P] @ spin_sum(np.einsum('pq,pqxy->xy', d[x], Es))) @ eT[:, P]
            for x in range(3)]
-    out = []
-    for k in range(len(w)):
-        if k == g:
-            continue
-        r, lk = vr[:, k], vl[:, k]
-        lk = lk / (lk @ r)
-        m0k = np.array([L0 @ (mub[x][np.ix_(P, P)] @ r) for x in range(3)])
-        mk0 = np.array([lk @ mub[x][np.ix_(P, P)][:, i0] for x in range(3)])
-        out.append((w[k] - ecc, m0k, mk0, r[i0]))
-    return resid, sorted(out, key=lambda x: x[0])
+
+    def spectrum(values, left, right, skip=None):
+        out = []
+        for k, energy in enumerate(values):
+            if k == skip:
+                continue
+            r, lk = right[:, k], left[:, k]
+            lk = lk / (lk @ r)
+            m0k = np.array([L0 @ mu @ r for mu in mub])
+            mk0 = np.array([lk @ mu[:, i0] for mu in mub])
+            out.append((energy - ecc, m0k, mk0, r[i0]))
+        return sorted(out, key=lambda x: x[0])
+
+    full = spectrum(w, vl, vr, skip=g)
+    projected = None
+    if cvs_core is not None:
+        # Select determinants directly from alpha and beta bit strings.
+        # Both spins occupied at the chosen MO means no core hole.
+        occ_both = strs[P // ns] & strs[P % ns]
+        idx = np.flatnonzero((occ_both & (1 << cvs_core)) == 0)
+        wc, lc, rc = scipy.linalg.eig(HP[np.ix_(idx, idx)], left=True, right=True)
+        real = abs(wc.imag) < 1e-10
+        w = wc[real].real
+        vr = np.zeros((len(P), len(w)))
+        vl = np.zeros_like(vr)
+        vl[idx], vr[idx] = lc[:, real].real, rc[:, real].real
+        vr[i0] = -(L0 @ vr)
+        projected = spectrum(w, vl, vr)
+    return resid, full, projected
 
 
 cases = (
@@ -136,7 +158,8 @@ for name, atom, basis, frozen in cases:
     mycc.kernel()
     nroots = 4
     eom, props = eom_gpu.eomee_singlet_properties(mycc, nroots, conv_tol=1e-10)
-    resid, ref = reference(mol, mf, mycc, nroots)
+    core = 0 if frozen is None and atom.startswith(('O ', 'Li ')) else None
+    resid, ref, exact = reference(mol, mf, mycc, cvs_core=core)
     # the batched λ-linear operator: a batch equals its vectors one by one,
     # and λ (H̄ - E) + D λ + η equals the Λ update before the division
     import cupy as cp
@@ -175,6 +198,18 @@ for name, atom, basis, frozen in cases:
         ok = de < 1e-7 and abs(f_new - f_ref) < 1e-7 + 1e-6 * abs(f_ref)
         report(f'{name}: root {k} energy and f == brute force', ok,
                f'dE {de:.1e}  f {f_new:.8f} ref {f_ref:.8f}')
+
+    if core is not None:
+        roots, spec = cvs.absorption(mycc, core=core, nroots=3)
+        energies = np.array([x[0] for x in exact])
+        for k, w in enumerate(roots.energies):
+            group = np.flatnonzero(abs(energies-w) < 1e-7)
+            matched = abs(roots.energies-w) < 1e-7
+            f = sum(2 / 3 * exact[j][0] * (exact[j][1] @ exact[j][2]) for j in group)
+            err = abs(spec['f'][matched].sum() - f)
+            report(f'{name} CVS root {k} energy and f vs determinants',
+                   len(group) > 0 and err < 1e-7,
+                   f'dE {min(abs(energies-w)):.2e}  f {f:.8f}  df {err:.2e}')
 
 print('FAILED: ' + ', '.join(fails) if fails else 'all passed')
 sys.exit(1 if fails else 0)
