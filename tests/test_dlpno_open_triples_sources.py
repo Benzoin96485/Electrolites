@@ -96,3 +96,60 @@ def test_gpu_repeated_source_seeds():
             for name in fields:
                 np.testing.assert_allclose(bars[name].get(), ref[name],
                                            rtol=0., atol=2e-11, err_msg=name)
+
+
+def _check_projected_sources(devices):
+    from benchmarks.dlpno_open_local import driver
+    from electrolites.dlpno import reverse as ad
+    from electrolites.dlpno.open_triples_projected import projected_sources
+    from electrolites.dlpno.open_triples_sources import _batches, _source_tile
+    d = driver()
+    d.kernel()
+    st = d.nuc_grad_method()._response(d, 't1')
+    st.total_energy()
+    limit = 256 << 20
+    batches = list(_batches(st, limit))
+    assert len(batches) >= 2
+    rng = np.random.default_rng(267)
+    for save in (False, True):
+        st._share_tno = True
+        st._prescreen = not save
+        stats = dict(tiles=0, spin_triples=0, estimated_peak_tile_bytes=0, forward_seconds=0.,
+                     reverse_seconds=0., reverse_tiles=0, reverse_spin_triples=0)
+        baseline = [_source_tile(st, group, save, dict(stats)) for group in batches]
+        actual = [out for _, out in projected_sources(st, batches, save, limit, stats, devices)]
+        assert stats['unprojected_tiles'] == 0
+        for x, y in zip(actual, baseline, strict=True):
+            np.testing.assert_allclose(x.v, y.v, atol=2e-12, rtol=0.)
+        inputs = [*st.T1, *st.T2.values(), st.orb.S_pao, *st.Xa, *st.Xb, *st.ea, *st.eb,
+                  st.Fa_lp, st.Fb_lp, st.Fb_lmo, st.Fa_lmo,
+                  *(x for group in batches for b in group for x in (b.vv, b.ov, b.oo))]
+        inputs = list({x._record: x for x in inputs if isinstance(x, ad.Variable)}.values())
+        if not save:
+            # A screened energy in one tile must not backpropagate through
+            # a retained tile on the other device.
+            ad.Linearization(actual[:1], inputs)([np.ones(actual[0].shape)])
+            assert stats['reverse_tiles'] == 1
+        new = ad.Linearization(actual, inputs)
+        old = ad.Linearization(baseline, inputs)
+        for _ in range(2):
+            seeds = [rng.normal(size=x.shape) for x in actual]
+            for x, y in zip(new(seeds), old(seeds), strict=True):
+                np.testing.assert_allclose(x, y, atol=2e-11, rtol=2e-12)
+        assert all(s['reverse_rows'] >= 2*s['forward_rows'] > 0 for s in stats['shards'])
+
+
+def test_projected_source_bars():
+    _check_projected_sources(())
+
+
+def test_gpu_projected_source_bars():
+    cp = pytest.importorskip('cupy')
+    try:
+        if cp.cuda.runtime.getDeviceCount() < 2:
+            pytest.skip('Two GPUs required')
+    except cp.cuda.runtime.CUDARuntimeError:
+        pytest.skip('CUDA device required')
+    current = cp.cuda.Device().id
+    _check_projected_sources((1, 0))
+    assert cp.cuda.Device().id == current

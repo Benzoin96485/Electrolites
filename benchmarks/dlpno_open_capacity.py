@@ -197,6 +197,7 @@ def main():
     parser.add_argument('--devices', default='0', help='CUDA-visible ordinals for the CCSD transpose')
     parser.add_argument('--triples-devices', help='CUDA-visible ordinals for (T1) spin sectors')
     parser.add_argument('--ring-devices', help='CUDA-visible ordinals for mixed CCSD ring sources')
+    parser.add_argument('--triples-source-devices', help='CUDA-visible ordinals for TNO projections and W/V')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     if any(x is not None and x < 1 for x in (args.scf_threads, args.scf_memory_mb)):
@@ -210,6 +211,10 @@ def main():
         if args.mode != 'gradient':
             parser.error('--ring-devices requires --mode gradient')
         os.environ['DLPNO_OPEN_RING_DEVICES'] = args.ring_devices
+    if args.triples_source_devices is not None:
+        if args.mode != 'gradient':
+            parser.error('--triples-source-devices requires --mode gradient')
+        os.environ['DLPNO_OPEN_TRIPLES_SOURCE_DEVICES'] = args.triples_source_devices
     if min(devices) < 0 or len(devices) != len(set(devices)):
         parser.error('Expected distinct, non-negative GPU ordinals')
     if args.mode in ('gradient', 'operator'):
@@ -222,6 +227,9 @@ def main():
         if args.mode == 'gradient' and os.environ.get('DLPNO_OPEN_RING_DEVICES'):
             from electrolites.dlpno.open_ring_parallel import ring_devices
             ring_devices()
+        if args.mode == 'gradient' and os.environ.get('DLPNO_OPEN_TRIPLES_SOURCE_DEVICES'):
+            from electrolites.dlpno.open_source_devices import source_devices
+            source_devices('DLPNO_OPEN_TRIPLES_SOURCE_DEVICES')
         os.environ['DLPNO_OPEN_CCSD_DEVICES'] = args.devices
         os.environ.setdefault('DLPNO_OPEN_TRIPLES_SOURCE_WORKSPACE_MIB', '1024')
         os.environ.setdefault('DLPNO_ADJOINT_CUDA_GRAPH', '1')

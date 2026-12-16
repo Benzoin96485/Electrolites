@@ -194,11 +194,15 @@ def _cuda(devices):
     return cp
 
 
-def test_gpu_joint_ccsd_and_triples_gradient(monkeypatch):
+@pytest.mark.parametrize('sources', [False, True])
+def test_gpu_joint_ccsd_and_triples_gradient(monkeypatch, sources):
     from benchmarks.dlpno_open_local import driver
     cp = _cuda((0, 1))
     monkeypatch.setenv('DLPNO_OPEN_CCSD_DEVICES', '0,1')
     monkeypatch.setenv('DLPNO_OPEN_TRIPLES_DEVICES', '0,1')
+    if sources:
+        monkeypatch.setenv('DLPNO_OPEN_RING_DEVICES', '0,1')
+        monkeypatch.setenv('DLPNO_OPEN_TRIPLES_SOURCE_DEVICES', '1,0')
     d = driver()
     d.kernel()
     expected = d.nuc_grad_method(backend='numpy', ri_backend='cpu').kernel()
@@ -210,6 +214,11 @@ def test_gpu_joint_ccsd_and_triples_gradient(monkeypatch):
     for name in ('forward', 'operator'):
         assert len(gr.diagnostics['triples'][name]['shards']) == 2
     assert len(gr.diagnostics['triples_links']['source_shards']) == 2
+    if sources:
+        assert gr.diagnostics['ccsd_sources']['mixed_ring']['domains']
+        stats = gr.diagnostics['triples_sources']
+        assert len(stats['shards']) == 2
+        assert sum(s['reverse_rows'] for s in stats['shards']) == stats['reverse_spin_triples']
     assert gr.diagnostics['triples']['adjoint_residual'] < 1e-8
 
 

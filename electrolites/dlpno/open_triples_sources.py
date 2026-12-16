@@ -102,7 +102,7 @@ def _batches(state, limit):
             yield batch
 
 
-def _pack(state, batch):
+def _pack(state, batch, *, project=False):
     """Expose every projection, Fock and RI operand to the reverse tape."""
     g, b, n, a, m, q, p = _dimensions(batch)
     shapes = dict(ov=(g, q, a, n), vv=(g, q, n, n), oo=(g, q, m, a),
@@ -135,12 +135,13 @@ def _pack(state, batch):
                 if pair < 0:
                     continue
                 size = slice(state.nv(pair))
-                sm = state.S(d.q, pair)
                 if i == other:
-                    add('ss', (label, slice(None), size), sm)
+                    if not project:
+                        add('ss', (label, slice(None), size), state.S(d.q, pair))
                     add('t1', (label, size, 0), state.T1[i])
                 else:
-                    add('s', (label, j, slice(None), size), sm)
+                    if not project:
+                        add('s', (label, j, slice(None), size), state.S(d.q, pair))
                     add('t', (label, j, size, size), state.T2[i, other])
         for key in d.keys:
             i, j, k = (labels[h] for h in key)
@@ -307,6 +308,19 @@ def _source_tile(state, batch, save, stats):
     return result
 
 
+def _source_tiles(state, save, limit, stats):
+    batches = _batches(state, limit)
+    if state.backend == 'cupy':
+        from .open_source_devices import source_devices
+        devices = source_devices('DLPNO_OPEN_TRIPLES_SOURCE_DEVICES')
+        if devices:
+            from .open_triples_projected import projected_sources
+            yield from projected_sources(state, batches, save, limit, stats, devices)
+            return
+    for batch in batches:
+        yield batch, (_source_tile(state, batch, save, stats) if _estimate(batch) <= limit else None)
+
+
 def triples_sources(state, save, limit=None):
     """Attach a local source pullback. An explicit limit is in bytes.
 
@@ -324,11 +338,11 @@ def triples_sources(state, save, limit=None):
         forward_seconds=0., reverse_seconds=0.))
     state._last_triplet_ri = None
     terms = {}
-    for batch in _batches(state, limit):
+    for batch, out in _source_tiles(state, save, limit, stats):
         # Include oversized domains here even when no tile was launched.
         largest = max(_estimate([d]) for d in batch)
         stats['largest_domain_bytes'] = max(stats['largest_domain_bytes'], largest)
-        if _estimate(batch) > limit:
+        if out is None:
             for d in batch:
                 for key in d.keys:
                     w, v, denom = state._wv(d.t, *key)
@@ -336,7 +350,6 @@ def triples_sources(state, save, limit=None):
                     terms[key] = (energy, w, v, denom) if save else (energy,)
                     stats['scalar_spin_triples'] += 1
             continue
-        out = _source_tile(state, batch, save, stats)
         _, count, n, *_ = _dimensions(batch)
         if save:
             blocks = out[count:].reshape(3, count, n, n, n)

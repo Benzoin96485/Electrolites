@@ -8,22 +8,15 @@ within the current tile is needed. The outer response graph stays on the host.
 from collections import defaultdict
 from math import prod
 import os
-import time
 
 import numpy as np
 
 from . import reverse as ad
+from .open_source_devices import source_devices, source_wave
 
 
 def ring_devices():
-    value = os.environ.get('DLPNO_OPEN_RING_DEVICES', '').strip()
-    if not value:
-        return ()
-    import cupy as cp
-    ids = tuple(int(i) for i in value.split(','))
-    if min(ids) < 0 or max(ids) >= cp.cuda.runtime.getDeviceCount() or len(set(ids)) != len(ids):
-        raise ValueError('DLPNO_OPEN_RING_DEVICES requires distinct visible CUDA devices')
-    return ids
+    return source_devices('DLPNO_OPEN_RING_DEVICES')
 
 
 def _union(groups):
@@ -56,6 +49,7 @@ class RingTile:
         self.shapes = ((a, a), (a, r+h*m), (a, u, v), (a, k, v), (u, m), (g, v, n))
         self.offsets = np.cumsum([0]+[prod(s) for s in self.shapes])
         self.out = (r, m, n)
+        self.rows = r
         self.size = prod(self.out)
         # Include simultaneous primals, bars, triangular-solve copies, gathers,
         # masks, products and flat I/O buffers. CUDA library workspaces are extra.
@@ -166,58 +160,9 @@ class RingTile:
         return xp.concatenate([t.ravel() for t in (dl, drhs, w @ dg, col @ de, dx, dy)])
 
 
-def _execute(tiles, values, seeds, devices):
-    """Issue every device's work before the first host result is consumed."""
-    if not devices:
-        return [tile.evaluate(np, tile.pack(x), z) for tile, x, z in zip(tiles, values, seeds)]
-    import cupy as cp
-    streams, outputs = [], []
-    try:
-        for device, tile, x, z in zip(devices, tiles, values, seeds):
-            with cp.cuda.Device(device):
-                stream = cp.cuda.Stream(non_blocking=True)
-                streams.append((device, stream))
-                with stream:
-                    data = cp.asarray(tile.pack(x))
-                    seed = None if z is None else cp.asarray(z)
-                    out = tile.evaluate(cp, data, seed)
-                    buf = np.frombuffer(cp.cuda.alloc_pinned_memory(out.nbytes),
-                                        dtype=np.float64, count=out.size)
-                    out.get(out=buf, blocking=False)
-                    outputs.append(buf)
-                    del data, seed, out
-    finally:
-        for device, stream in streams:
-            with cp.cuda.Device(device):
-                stream.synchronize()
-    return outputs
-
-
 def _wave(state, tiles, devices, stats):
     operands = [tile.operands(state) for tile in tiles]
-    values = [tuple(map(ad.primal, row)) for row in operands]
-    offsets = np.cumsum([0]+[t.size for t in tiles])
-    shards = stats['shards']
-
-    def run(seed=None):
-        phase = 'forward' if seed is None else 'reverse'
-        start = time.perf_counter()
-        seeds = ([None]*len(tiles) if seed is None else
-                 [seed[lo:hi] for lo, hi in zip(offsets, offsets[1:])])
-        outputs = _execute(tiles, values, seeds, devices)
-        stats[phase+'_seconds'] += time.perf_counter()-start
-        for shard, tile in zip(shards, tiles):
-            shard[phase+'_tiles'] += 1
-            shard[phase+'_rows'] += tile.out[0]
-        return outputs
-
-    def reverse(seed):
-        outs = run(seed)
-        # Release pinned host transfer storage before returning to the graph.
-        return tuple(bar for t, y, x in zip(tiles, outs, values) for bar in t.unpack(y.copy(), x))
-
-    out = ad.operation(np.concatenate(run()), [x for row in operands for x in row], reverse,
-                       owns_cotangents=True)
+    out = source_wave(tiles, operands, devices, stats)
     start = 0
     for tile in tiles:
         _, m, n = tile.out
@@ -287,5 +232,5 @@ def mixed_rings(state, rings, devices, *, limit=None):
                 rings.pop((tile.p, q))
         _wave(state, wave, devices, stats)
         stats['waves'] += 1
-    stats['fallback_domains'] = sum(p != q for p, q in rings)
+    stats['fallback_domains'] = sum(1 for p, q in rings if p != q)
     return stats
