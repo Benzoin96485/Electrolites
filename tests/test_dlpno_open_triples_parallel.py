@@ -10,6 +10,47 @@ from electrolites.dlpno.open_transpose import OverlapTranspose
 from electrolites.dlpno.open_triples_parallel import SpinTriples
 
 
+def test_saved_spin_sector_gradients_and_displaced_energies():
+    import json
+    from itertools import combinations
+    from pathlib import Path
+    from benchmarks.dlpno_open_alkyl import check_derivative
+    from benchmarks.dlpno_open_capacity import molecule
+    from benchmarks.dlpno_open_spatial import displacement
+
+    path = Path(__file__).parents[1] / 'benchmarks/data/dlpno_open_spin_parallel_20261216.json'
+    data = json.loads(path.read_text())
+    for case, seeds in [('c3', [472]), ('c5', [472, None])]:
+        record = data['cases'][case]
+        mol = molecule(case)
+        np.testing.assert_allclose(mol.atom_coords(), record['geometry_bohr'], atol=1e-12, rtol=0.)
+        runs = record['runs']
+        assert {'base', 'one', 'dual'} <= runs.keys()
+        joint = runs['jointwarm' if case == 'c3' else 'both']
+        assert len(joint['ccsd_shards']) == 2
+        for run in (joint, runs['dual']):
+            for stage in ('forward', 'operator'):
+                shards = run['triples'][stage]['shards']
+                assert len(shards) == 2
+                assert sum(x['variables'] for x in shards) == run['triples']['variables']
+                assert len({tuple(s) for x in shards for s in x['sectors']}) == 8
+            assert len(run['links']['source_shards']) == 2
+            assert run['max_solver_residual'] < 1e-8
+        gradients = [np.asarray(x['gradient']) for x in runs.values()]
+        for g, other in combinations(gradients, 2):
+            np.testing.assert_allclose(g, other, atol=2e-9, rtol=0.)
+        assert [x['seed'] for x in record['fd']] == seeds
+        for check in record['fd']:
+            c, p, m = (check[k] for k in ('center', 'plus', 'minus'))
+            assert p['delta'] == -m['delta'] == 1e-4 and c['delta'] == 0.
+            for key in ('crude_prescreen', 'lmp2_pnos', 'mp2_ranks', 'signature', 'pivots', 'tno_passes'):
+                assert p[key] == c[key] == m[key]
+            assert all(s['scf_stable'] and s['min_overlap'] > .999 for s in (c, p, m))
+            v = displacement(mol.natm, seed=check['seed'])
+            for g in gradients:
+                check_derivative(g, v, p['energy']['tot'], m['energy']['tot'], p['delta'])
+
+
 def _example(large=False):
     rng = np.random.default_rng(218)
     keys = [(0, 1, 2), (0, 1, 3), (0, 2, 4), (0, 3, 4)]

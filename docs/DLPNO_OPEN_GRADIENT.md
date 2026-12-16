@@ -8,7 +8,9 @@ The dense CPU reference accepts a GPU energy parent. The experimental
 local implementation can move three-center integrals, their derivatives,
 the iterative triples solve, CCSD integral products, spin-resolved
 triples sources and their derivatives, and repeated amplitude transpose
-products to one GPU. Validation covers small organic radicals, metal
+products to one GPU. The CCSD transpose and the
+[iterative triples couplings](#open-shell-t3-spin-sectors-on-multiple-gpus)
+can also use independent lists of GPUs. Validation covers small organic radicals, metal
 aqua ions and separated hydrogen fragments up to 41 atoms.
 
 ## Getting started
@@ -1795,8 +1797,9 @@ streams before waiting and sums the returned FP64 amplitude vectors in
 device order. This preserves derivatives crossing shard boundaries.
 The existing full host transpose verifies the solution. A shared
 intermediate can appear on several devices, increasing aggregate memory
-and setup time. Triples, RI, orbital response and the final host sweep
-remain on their original paths.
+and setup time. This list controls only the CCSD transpose. Use
+`DLPNO_OPEN_TRIPLES_DEVICES` to distribute iterative triples separately.
+RI, orbital response and the final host sweep remain on their original paths.
 
 #### Reproduction and scope
 
@@ -2109,8 +2112,8 @@ compact implementation from two to four devices reduced the largest
 sampled GPU footprint by 43%. The gradient changed by at most
 $1.59\times10^{-12}$ Hartree/bohr. The CCSD Krylov time fell from
 3.42 to 2.18 s, while setup rose from 52.66 to 54.05 s. Total times
-were indistinguishable at this precision. Only the CCSD amplitude
-transpose is distributed. The remaining correlation sweep took roughly
+were indistinguishable at this precision. These runs distributed only
+the CCSD amplitude transpose. The remaining correlation sweep took roughly
 375 s outside the CCSD and triples adjoint solves in either run.
 
 For C₂₀H₄₁· the same converged CCSD root was traced twice on CPU.
@@ -2824,6 +2827,170 @@ Run the saved comparisons without a GPU or a new electronic structure solve.
 python -m pytest -q tests/test_dlpno_open_local.py -k 'c12_saved or same_rank_pao'
 ```
 
+### Open-shell T3 spin sectors on multiple GPUs
+
+The optional path in `open_triples_parallel.py` partitions the iterative
+(T1) forward solve, the adjoint solve and the occupied-link derivatives
+of the overlaps and Fock elements. It runs in the gradient replay with
+local integrals and the CuPy backend. It leaves the CPU energy driver,
+T0 screening, W/V construction and the other correlation sources on
+their existing paths. The CCSD device list and the triples device list
+are independent.
+
+| Setting | Action |
+|---|---|
+| `DLPNO_OPEN_TRIPLES_DEVICES` unset | Original overlap batches and host GMRES |
+| `DLPNO_OPEN_TRIPLES_DEVICES=0` | Compact spin blocks on device 0 |
+| `DLPNO_OPEN_TRIPLES_DEVICES=0,1` | Assign disjoint sectors to two visible devices |
+| `DLPNO_OPEN_TRIPLES_HOST_CHECK=0` | Use the original NumPy implementation of the mandatory host check |
+
+The defaults for `DLPNO_OPEN_TRIPLES_BATCH`, `DLPNO_OPEN_TRIPLES_LINKS`
+and `DLPNO_OPEN_TRIPLES_SPIN_BLOCKS` enable all three stages. With
+Numba available, the host check uses a compiled contraction and
+partitions destinations among the configured source workers and one
+additional worker. Each destination keeps its original link order.
+Without Numba it uses the NumPy contraction. First use can include
+compilation time.
+
+#### Partition and derivative
+
+Label a virtual triple by the ordered spin tuple $b=(b_1,b_2,b_3)$.
+An occupied Fock replacement preserves the number of beta orbitals.
+Reordering the occupied labels supplies the permutation sign. It leaves
+the virtual axes fixed. Each local overlap is block diagonal in spin.
+For an occupied link $q\to p$ with signed Fock factor $w$, its
+contribution to the residual in sector $b$ is
+
+$$
+R_{p,b} \mathrel{+}= w K_b T_{q,b},\qquad
+K_b = S^{b_1}_{pq}\otimes S^{b_2}_{pq}\otimes S^{b_3}_{pq}.
+$$
+
+Thus each ordered spin sector is closed under both $K$ and $K^T$.
+The planner checks the masks, packs complete rectangular blocks and
+assigns up to eight sectors greedily by the estimated scalar products
+of their forward and transpose links. Only active sectors consume a
+device. Large blocks are split into batches using global scratch when
+the two intermediate tensors exceed the shared-memory tile. All
+amplitude and derivative arithmetic uses FP64.
+
+With incoming seed $Z$, the amplitude contribution is $wK_b^T Z$ and
+the derivative with respect to $w$ is $\langle Z,K_bT\rangle$ even
+when $w=0$. The overlap derivative sums three terms, one for each
+factor in $K_b$. An off-diagonal spin variation on just one axis
+changes the beta count and gives zero for the physical masked seed
+and amplitude. The unrestricted reference remains available for
+arbitrary tensors. Shared overlap and Fock derivatives are added
+across devices in the specified device order. Within a device the
+kernels use atomic additions, so the last bits can vary.
+
+The forward Jacobi updates keep amplitudes resident. Each step sums
+the squared residuals over all spin permutations **before** dividing
+by the original full cube size and taking the maximum RMS. Only
+per-triple sums and energy scalars return to the host during iteration.
+The adjoint uses the transpose links and the original unpreconditioned
+norm target $\max(10^{-12},10^{-10}\,\|b_{\rm rhs}\|_2)$.
+Unconverged forward iterations return to the sequential solver.
+An unsuccessful transpose iteration returns to GMRES after at most
+60 updates. The host graph checks both roots, with the existing
+maximum absolute residual limit of 1e-8. The historical
+`krylov_seconds` field times the adjoint iteration for both solvers.
+See `diagnostics["triples"]["operator"]["solver"]` for the chosen method.
+
+#### Small-system results on A100 (2026-12-16)
+
+The [measurement record](../benchmarks/data/dlpno_open_spin_parallel_20261216.json)
+includes the raw timings, gradients, displaced energies, domain hashes,
+solver residuals and device assignments. Revision `7e46ff4` contains
+both paths. The control leaves the triples device list unset.
+All gradients use a converged ROHF/STO-3G CPU parent, a 1 GiB RI cache,
+a 1 GiB T0 source workspace, three host source workers and deferred
+cyclic collection. Timers exclude the original parent solve, loading
+the parent and the final garbage collection.
+
+Job 63294151 used C₅H₁₁· with 8,158,753 active T3 coordinates and
+48,756 directed occupied links. The two shards held 4,073,986 and
+4,084,767 coordinates. A synthetic vector was held on device for
+12 applications per sample, five samples per configuration, with
+device order 1, 2, 2, 1. The median forward time per application
+fell from 12.27 to 6.24 ms (1.97×) and the transpose from 14.72 to
+7.53 ms (1.95×). The maximum difference from the original expanded
+operator was below 1.3e-14 in job 63294012. Timings that include
+per-call host transfers and packing are recorded separately.
+
+Job 63294263 kept CCSD on device 0 throughout. It measured C₅ in
+the order original, two devices, one device after a C₃ warm-up. The
+second C₃ series used one device, original, two devices. Each listed
+case and mode was measured once in this process.
+
+| Case | T3 mode | Couplings (s) | Correlation reverse (s) | Response (s) | Speedup |
+|---|---|---:|---:|---:|---:|
+| C₃H₇· | Original | 3.87 | 12.02 | 23.21 | 1.000× |
+| C₃H₇· | One device | 1.30 | 10.40 | 20.62 | 1.126× |
+| C₃H₇· | Two devices | 1.40 | 10.43 | 20.69 | 1.122× |
+| C₅H₁₁· | Original | 22.61 | 56.60 | 107.80 | 1.000× |
+| C₅H₁₁· | One device | 5.52 | 43.03 | 86.02 | 1.253× |
+| C₅H₁₁· | Two devices | 5.50 | 42.70 | 86.80 | 1.242× |
+
+“Couplings” sums the T3 iteration method, adjoint setup, iterations,
+host verification and the S/F link pullback. It includes part of
+correlation reverse. On C₅, the S/F pullback took 2.48, 0.21 and
+0.25 s in the three table rows. Independent host adjoint verification
+took 4.34 s with the original implementation and 1.03 s with the new
+two-device implementation. The per-solve setup, host packing and
+verification consume most of the time remaining after acceleration.
+The second GPU did not improve the full response in this comparison.
+
+Job 63295171 ran a fresh process on the same node and CPU cores,
+after a joint two-device C₃ warm-up. For C₅ it ran both CCSD and
+triples on two devices, then both on device 0, then the original
+single-device implementation. Response times in that order were
+91.30, 87.61 and 102.18 s. The two new single-device measurements
+gave 1.166× and 1.253× speedups relative to their respective controls.
+
+The joint split lowered the maximum sampled process memory on any
+one GPU from 9,786 to 6,928 MiB (29.2%). The second GPU used 5,408
+MiB. Samples were taken every 200 ms. CCSD transpose setup took 10.12 s
+on two devices and 9.22 s on one. The CCSD Krylov iterations took 0.72
+and 0.80 s. Other correlation reverse took 30.88 s in each run. Order,
+compilation, caching and host load can affect differences of this size.
+These small-system results support the new algorithm and the device
+memory savings. The full-response speedup from adding a second GPU
+did not meet the 1.10× gate for a larger parallel experiment.
+
+Job 63294912 independently rebuilt the two centers and six displaced
+energies on the CPU. A central step of 1e-4 bohr preserved the occupied
+branch, preliminary and retained domains, MP2 ranks, PAO pivot sets
+and three TNO passes at all six endpoints. Maximum absolute errors
+across the tested gradients were 7.64e-10 Hartree/bohr for the C₃
+translation-free random direction (seed 472), 1.82e-9 for the C₅
+direction with the same seed and 9.05e-10 for carbon 0 x in C₅.
+The limit was 2e-8 Hartree/bohr. These are directional checks.
+All Cartesian components were also compared between implementations.
+The largest difference over the runs and the archived gradients was
+2.12e-13 Hartree/bohr. Both forward and transpose iterations converged
+on the compact paths without fallback. The GPU regression in job
+63295171 included a combined CCSD and T3 calculation on CH₂⁺,
+compared with the NumPy gradient.
+
+#### Running the comparison
+
+Use a GPU allocation with two CUDA-visible devices. The benchmark
+constructs the parent for each command. The response time is in
+`runs[0].seconds`. For a warm comparison first exercise both devices
+on C₃, then alternate order on the same hardware.
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+export DLPNO_OPEN_SOURCE_WORKERS=3 DLPNO_NGPU=1
+unset DLPNO_OPEN_TRIPLES_DEVICES
+python -m benchmarks.dlpno_open_capacity c5 --mode gradient --ri-cache-mib 1024 --devices 0 --output original.json
+python -m benchmarks.dlpno_open_capacity c5 --mode gradient --ri-cache-mib 1024 --devices 0 --triples-devices 0 --output one.json
+python -m benchmarks.dlpno_open_capacity c5 --mode gradient --ri-cache-mib 1024 --devices 0 --triples-devices 0,1 --output split-t3.json
+python -m benchmarks.dlpno_open_capacity c5 --mode gradient --ri-cache-mib 1024 --devices 0,1 --triples-devices 0,1 --output split-both.json
+python -m pytest -q tests/test_dlpno_open_triples_parallel.py
+```
+
 ## Scope and failure modes
 
 - Use real, high-spin, occupied-first ROHF or UHF orbitals with integer
@@ -2847,6 +3014,7 @@ python -m pytest -q tests/test_dlpno_open_local.py -k 'c12_saved or same_rank_pa
   system size. With the default full SOMO space its size and the
   union of AO supports can grow. Atom subsets reduce only part of the
   final contraction. The [closed-shell local GPU implementation](DLPNO_LOCAL_ADJOINT.md)
-  has separate scaling and memory characteristics. Only the open-shell
-  CCSD amplitude transpose has been split across GPUs. Connected-system
+  has separate scaling and memory characteristics. Open-shell GPU
+  partitioning covers the CCSD amplitude transpose, iterative T3
+  couplings and their overlap and Fock derivatives. Connected-system
   linear scaling of the full open-shell gradient remains unverified.
