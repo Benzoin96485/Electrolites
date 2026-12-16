@@ -13,7 +13,10 @@ CASES = json.loads(Path(__file__).with_name('data').joinpath('xas_orca7.json').r
 
 
 def reference(name, gpu=False, level=5):
-    case = CASES[name]
+    return build_reference(CASES[name], gpu, level)
+
+
+def build_reference(case, gpu=False, level=5):
     atoms = case['input'].split('* xyz ')[1].splitlines()[1:-1]
     mol = gto.M(atom=';'.join(atoms), basis='def2-svp', verbose=0)
     hf = case['xc'] == 'rhf'
