@@ -51,7 +51,7 @@ AVAS tie" case noted for the ISC refinement test.
 
 ## Limits
 
-- APC and DMET-CAS selection are separate follow-ups (roadmap E15).
+- [DMET-CAS and APC-N](M3_ACTIVE_SELECTION.md) are available under H03.
 - AVAS on a UHF is defined here through QROs. PySCF instead takes the α
   orbitals of a UHF, so the two differ for UHF input by design.
 - These are host-side calls on device arrays: one SVD or eigensolve per

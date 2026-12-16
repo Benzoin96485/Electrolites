@@ -311,13 +311,50 @@ register('population', 'population',
              'the GPU (mf.mulliken_pop/mulliken_meta/pop/mulliken_spin_pop/'
              'mulliken_meta_spin), plus Löwdin populations and bond orders '
              'and Mayer bond orders/valences (population.lowdin_pop, '
-             'lowdin_bond_order, mayer, analyze)')
+             'lowdin_bond_order, mayer, analyze) and per-UNO compositions '
+             '(uno_populations)')
+
+register('stockholder', 'stockholder',
+         doc='[roadmap J01] Hirshfeld and MBIS populations, spin and '
+             'atom-centered multipoles. CPU or GPU density and partition, '
+             'host Becke grids, ORCA 7 calibrated Hirshfeld weights for H '
+             'through Kr and optional spherical HF reference atoms.')
+
+register('atomic_response', 'atomic_response',
+         doc='[roadmap I11] Common-origin atomic dipoles, quadrupoles, '
+             'static polarizabilities and charge responses from fixed '
+             'Hirshfeld weights and CPU or GPU CPHF/CPKS.')
+
+register('local_spin', 'local_spin',
+         doc='[roadmap J01] Clark–Davidson fragment spin correlations on '
+             'CPU or GPU for determinants and spin-summed CAS density matrices.')
 
 register('nto', 'nto_gpu',
          doc='[roadmap M1-2] natural transition orbitals (X or X+Y) and AO '
              'transition densities of RHF/RKS and UHF/UKS TDA/TDDFT states '
              'on the GPU (nto_gpu.get_nto, transition_dm, '
              'nto_transition_dm, analyze)')
+
+register('excited_population', 'excited_population',
+         doc='[roadmap G15] TDA and TDHF/TDDFT populations, transition and '
+             'difference densities, attachment and detachment with Mulliken, '
+             'Löwdin and Hirshfeld partitions. Optional orbital relaxation '
+             'for conventional closed-shell references on CPU or GPU.')
+
+register('triplet_grad', 'triplet_grad',
+         doc='[roadmap G02] Analytic triplet TDA and TDHF/TDDFT gradients '
+             'from conventional molecular RHF/RKS on CPU or GPU, including '
+             'the motion of KS quadrature points and weights.')
+
+register('cis_d', 'cis_d',
+         doc='[roadmap G05] Spin-resolved RI-CIS(D) excitation energies '
+             'for singlet and triplet RHF CIS roots with optional frozen cores on CPU or GPU. '
+             'Independent same- and opposite-spin T and U coefficients.')
+
+register('dh_td', 'dh_td',
+         doc='[roadmap G05/A05] Global and long-range corrected double-hybrid TDA and TDDFT '
+             'excitation energies with RI doubles on CPU or GPU, including '
+             'spin-component and opposite-spin scaling and frozen cores.')
 
 register('fod', 'fod',
          doc='[roadmap M1-2] FOD analysis (Grimme-Hansen; ORCA T_el rule): '
@@ -327,7 +364,7 @@ register('fod', 'fod',
 register('active_space', 'active_space',
          doc='[roadmap M1-3] UHF natural (UNO), corresponding (UCO) and '
              'quasi-restricted (QRO) orbitals, AVAS on RHF/ROHF/QRO orbitals '
-             'with SOMOs kept and boundary weights reported, and orbital / '
+             'with SOMOs kept, DMET-CAS and APC-N selection, and orbital / '
              'active-space tracking across geometries and references '
              '(active_space.uno, uco, qro, avas, track)')
 

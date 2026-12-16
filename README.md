@@ -289,6 +289,10 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | EOM-IP/EA-CCSD (right and left), and singlet, triplet and spin-flip EOM-EE-CCSD. Singlet left vectors and oscillator strengths | `enable('eom')`, `mycc.ipccsd()`, `eomee_ccsd_singlet()`, `eomsf_ccsd()` [E] | IP is 7–18x, EA 11–39x and EE 49–118x faster. Properties are checked against a determinant-space reference |
 | Rank-reduced CCSD, Λ and EOM-EE-CCSD (TeraChem's scheme), with transition properties | `electrolites.rreom_gpu.run(mycc, nroots)` [E] | On 22 TM complexes, it is 3.1 meV (median) from TeraChem and takes a median 6.7x less wall time. The largest case (o 66, v 288) runs on one A100-80GB |
 | ADC(2) excitation, ionisation and attachment energies, EE oscillator strengths and IP/EA spectroscopic factors | `enable('adc')` [E] | EE is 19x, IP 2–7x and EA 5–14x faster |
+| [RI-CIS(D) for RHF singlets and triplets](docs/M3_CIS_D.md) with independent scaling of the four spin components | `enable('cis_d')`, `cis_d.analyze`, `cis_d.rescale` [E] | 84 excitation energies on CPU and GPU agree with ORCA 7 to within 4.56e-7 Eh |
+| [Nine global double hybrids for TDA and full TDDFT](docs/M3_DH_TD.md), including SCS and SOS singlets and triplets | `enable('dh_td')`, `dh_td.reference`, `dh_td.analyze`, `dh_td.reweight` [E] | 240 corrected excitation energies on CPU and GPU agree with ORCA 7 to within 7.6e-7 Eh |
+| [15 long-range corrected double hybrids](docs/M3_DH_TD_LC.md) for singlet and triplet TDA and full TDDFT | `dh_td.reference`, `dh_td.analyze`, `dh_td.reweight` [E] | 768 corrected energies within 4.43e-6 Eh of matched ORCA 7.0.0 NoRI and RIJONX controls, CPU and GPU within 3.48e-9 Eh |
+| [Frozen occupied cores for CIS(D) and TD double hybrids](docs/M3_FROZEN_TD.md) | `cis_d.solve_frozen`, `dh_td.solve_frozen` [E] | 168 corrected energies within 4.43e-6 Eh of ORCA 7. CPU and GPU agree within 2.55e-9 Eh |
 | ECD rotatory strengths (length and velocity gauge) for RHF/RKS TDA/TDDFT | `enable('ecd')` [E] | Agrees with exact CIS to 2.4e-10 a.u. |
 | Natural transition orbitals and transition densities | `enable('nto')` [E] | — |
 
@@ -304,6 +308,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | FIC-CASPT2 with real, imaginary and IPEA shifts and frozen core, with exact or DF integrals | `caspt2_gpu.CASPT2(mc)` [E] | Agrees with ORCA 6.1.1 to 1e-8 Eh (1e-6 with IPEA). 23–50x faster than ORCA's fastest CPU-node run (Fe porphyrin: 14x). Naphthalene CAS(10,10)/cc-pVTZ takes 6.3 s |
 | FIC- (= PC-) and SC-NEVPT2 on the same engine | `fic_nevpt2_gpu.FICNEVPT2` [E] | 6–9x faster than ORCA 6.1.1 |
 | MS-, XMS-, XDW- and RMS-CASPT2, XMS-CASPT2 with the MS-MR contraction, and QD-NEVPT2 (SC or FIC) | `mrpt2_multistate.MSCASPT2`, `QDNEVPT2` [E] | MS- and XMS-CASPT2 agree with a determinant-space brute force to 5e-12 Eh. QD-NEVPT2 (SC) agrees with ORCA 6.1.1 to 2e-8 Eh ([plan and results](docs/MRPT2_PLAN.md)) |
+| [DMET-CAS and APC-N active-space selection](docs/M3_ACTIVE_SELECTION.md) | `active_select.dmet_cas`, `active_select.apc` [E] | 12 active spaces checked against PySCF |
 | UNO, UCO and QRO orbitals. AVAS that keeps the SOMOs and reports boundary weights, and active-space tracking across geometries | `enable('active_space')` [E] | 0.64 s on a 515-AO Cu complex |
 
 ### Properties and analysis
@@ -320,6 +325,10 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | Electric field gradients (η, C_Q, ⁵⁷Fe quadrupole splitting) and FC + SD hyperfine tensors | `enable('efg_hfc')` [E] | Agrees with pyscf-properties to 2e-9 |
 | Broken-symmetry exchange couplings J1/J2/J3 | `enable('broken_symmetry')` [E] | Agrees with ORCA 6.1.1 to 2e-4 cm⁻¹ |
 | C6 coefficients from the full TDDFT spectrum | `patch_all()` (`fastc6`) [G+E] | — |
+| [Hirshfeld and MBIS with spin and multipoles, local spins for SCF and CAS, and UNO compositions](docs/M3_POPULATION.md) | `stockholder.analyze`, `local_spin.from_cas`, `population.uno_populations` [E] | Calibrated Hirshfeld profiles for H–Kr, 12 HF and 4 PBE controls |
+| [Atomic dipoles, quadrupoles and static polarizabilities](docs/M3_ATOMIC_RESPONSE.md) | `atomic_response.analyze` [E] | HF and KS response on CPU and GPU, finite fields and six ORCA 7 controls |
+| [Triplet TDA and TDHF/TDDFT analytic gradients](docs/M3_TRIPLET_GRAD.md) | `triplet_grad.analyze`, `triplet_grad.kernel` [E] | Conventional RHF/RKS in vacuum on CPU or GPU, including grid response |
+| [TDA and TDHF/TDDFT populations and transition densities](docs/M3_EXCITED_POPULATION.md) | `excited_population.analyze`, `excited_population.densities` [E] | Mulliken, Löwdin and Hirshfeld partitions. Optional orbital relaxation for RHF/RKS singlets and triplets |
 | Mulliken, meta-Löwdin, Löwdin and spin populations, Löwdin and Mayer bond orders, and FOD analysis | `enable('population', 'fod')` [E] | Agrees with PySCF to 3e-13 |
 | Orbital localisation: Foster–Boys, Pipek–Mezey, density-fitted Edmiston–Ruedenberg, IBO | `enable('lo')` [E] | PM is 14–23x and IBO 6–37x faster. ER takes 0.7 s, against 32 min on the CPU |
 | Density, orbital and electrostatic-potential cube files | `enable('cubegen')` [E] | ESP is 345x faster |

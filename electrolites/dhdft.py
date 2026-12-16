@@ -36,9 +36,6 @@ Eh in the KS part, from ORCA's own short-range B88 and PBE exchange). No entry i
 dispersion correction: the DSD/revDSD entries are the parameter sets
 fitted without one.
 """
-import numpy as np
-import cupy as cp
-
 from pyscf import lib
 from pyscf.lib import logger
 

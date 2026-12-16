@@ -1,0 +1,277 @@
+{
+  "version": "ORCA 7.0.0",
+  "units": "hartree, hartree/bohr and e bohr",
+  "cases": {
+    "h2co-pbe-rpa": {
+      "input": "! PBE def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad DefGrid3\n%tddft\n  NRoots 4\n  MaxDim 25\n  TDA false\n  Triplets true\n  IRootMult Triplet\n  IRoot 1\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nC 0 0 0\nO .02 .01 1.21\nH .94 .1 -.57\nH -.93 .0 -.54\n*\n",
+      "relaxed_dipole": [-0.004557725, 0.053008127, -0.524156416],
+      "scf_energy": -114.28044271912839,
+      "excitation": 0.11121456865038226,
+      "state": 1,
+      "gradient": [
+        [-0.014050470103, 0.007476035157, 0.125248777512],
+        [-0.002390219892, -0.003065143275, -0.13714692718],
+        [-0.003341073328, -0.00235261319, 0.001146156144],
+        [0.019780956733, -0.002058247411, 0.010756948571]
+      ]
+    },
+    "h2co-pbe-tda": {
+      "input": "! PBE def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad DefGrid3\n%tddft\n  NRoots 4\n  MaxDim 25\n  TDA true\n  Triplets true\n  IRootMult Triplet\n  IRoot 1\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nC 0 0 0\nO .02 .01 1.21\nH .94 .1 -.57\nH -.93 .0 -.54\n*\n",
+      "relaxed_dipole": [-0.005057189, 0.051852248, -0.535369277],
+      "scf_energy": -114.28044271912839,
+      "excitation": 0.11325128799138895,
+      "state": 1,
+      "gradient": [
+        [-0.014058741831, 0.007120804505, 0.122330831874],
+        [-0.002350375393, -0.002914876216, -0.135158943622],
+        [-0.003783382475, -0.002276876121, 0.001629386244],
+        [0.020191722491, -0.001929022785, 0.01120367957]
+      ]
+    },
+    "h2co-pbe0-rpa": {
+      "input": "! PBE0 def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad DefGrid3\n%tddft\n  NRoots 4\n  MaxDim 25\n  TDA false\n  Triplets true\n  IRootMult Triplet\n  IRoot 1\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nC 0 0 0\nO .02 .01 1.21\nH .94 .1 -.57\nH -.93 .0 -.54\n*\n",
+      "relaxed_dipole": [-0.004532138, 0.056555104, -0.514126028],
+      "scf_energy": -114.28168237195979,
+      "excitation": 0.11330644131379586,
+      "state": 1,
+      "gradient": [
+        [-0.014737004486, 0.00593874226, 0.109882462488],
+        [-0.001943745429, -0.002641077142, -0.115314281436],
+        [0.001277026604, -0.001554107272, -0.002157881558],
+        [0.015403025441, -0.001743482325, 0.007594580168]
+      ]
+    },
+    "h2co-pbe0-tda": {
+      "input": "! PBE0 def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad DefGrid3\n%tddft\n  NRoots 4\n  MaxDim 25\n  TDA true\n  Triplets true\n  IRootMult Triplet\n  IRoot 1\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nC 0 0 0\nO .02 .01 1.21\nH .94 .1 -.57\nH -.93 .0 -.54\n*\n",
+      "relaxed_dipole": [-0.004890743, 0.05523076, -0.534386695],
+      "scf_energy": -114.28168237195979,
+      "excitation": 0.1163663891367861,
+      "state": 1,
+      "gradient": [
+        [-0.014741960182, 0.005521838713, 0.106581369674],
+        [-0.001908422952, -0.002475301433, -0.112708551222],
+        [0.000868610967, -0.001453442115, -0.001801770446],
+        [0.015781105225, -0.001593021669, 0.007933824507]
+      ]
+    },
+    "h2co-rhf-rpa": {
+      "input": "! RHF def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad \n%tddft\n  NRoots 4\n  MaxDim 25\n  TDA false\n  Triplets true\n  IRootMult Triplet\n  IRoot 1\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nC 0 0 0\nO .02 .01 1.21\nH .94 .1 -.57\nH -.93 .0 -.54\n*\n",
+      "relaxed_dipole": [0.027918848, 0.109099104, 3.070358462],
+      "scf_energy": -113.77692950934991,
+      "excitation": 0.04895486444191022,
+      "state": 1,
+      "gradient": [
+        [0.001602823431, 0.057221837511, 1.250251265376],
+        [-0.018554375588, -0.026323609112, -1.204774876986],
+        [0.021903183915, -0.014012770405, -0.026983568616],
+        [-0.004951631757, -0.016885457995, -0.018492819775]
+      ]
+    },
+    "h2co-rhf-tda": {
+      "input": "! RHF def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad \n%tddft\n  NRoots 4\n  MaxDim 25\n  TDA true\n  Triplets true\n  IRootMult Triplet\n  IRoot 1\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nC 0 0 0\nO .02 .01 1.21\nH .94 .1 -.57\nH -.93 .0 -.54\n*\n",
+      "relaxed_dipole": [-0.005212022, 0.064188729, -0.470934006],
+      "scf_energy": -113.77692950934991,
+      "excitation": 0.13481405938591706,
+      "state": 1,
+      "gradient": [
+        [-0.016063780678, 0.003510225137, 0.071530411137],
+        [-0.001021914163, -0.001867110109, -0.067852758748],
+        [0.007135846652, -0.000421697927, -0.006812845167],
+        [0.009949848189, -0.0012214171, 0.003135192779]
+      ]
+    },
+    "h2s-rhf-rpa": {
+      "input": "! RHF def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad \n%tddft\n  NRoots 4\n  MaxDim 25\n  TDA false\n  Triplets true\n  IRootMult Triplet\n  IRoot 2\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nS 0 0 0\nH .06 1.01 .89\nH -.08 -1.05 .8\n*\n",
+      "relaxed_dipole": [0.077227812, 1.092129069, -0.246495352],
+      "scf_energy": -398.5653154623657,
+      "excitation": 0.2348712862586808,
+      "state": 2,
+      "gradient": [
+        [-0.010356266134, -0.135535832445, 0.106168472234],
+        [0.001050483914, 0.015214383458, -0.000947097256],
+        [0.009305782219, 0.120321448987, -0.105221374977]
+      ]
+    },
+    "h2s-rhf-tda": {
+      "input": "! RHF def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad \n%tddft\n  NRoots 4\n  MaxDim 25\n  TDA true\n  Triplets true\n  IRootMult Triplet\n  IRoot 2\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nS 0 0 0\nH .06 1.01 .89\nH -.08 -1.05 .8\n*\n",
+      "relaxed_dipole": [0.077386547, 1.093822306, -0.250694807],
+      "scf_energy": -398.5653154623657,
+      "excitation": 0.24024021831667142,
+      "state": 2,
+      "gradient": [
+        [-0.010550760455, -0.138158009212, 0.107648406982],
+        [0.00104805887, 0.015238273029, -0.000549547063],
+        [0.009502701585, 0.122919736183, -0.10709885992]
+      ]
+    },
+    "tiocl2-rhf-rpa": {
+      "input": "! RHF def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad \n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 4\n  MaxDim 25\n  MaxIter 180\n  TDA false\n  Triplets true\n  IRootMult Triplet\n  IRoot 1\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nTi 0.0 0.0 0.0\nO 0.02 0.05 1.61\nCl 1.86 0.03 -1.1\nCl -1.82 .18 -1.14\n*\n",
+      "relaxed_dipole": [-0.032445565, -0.146475776, 3.62342952],
+      "scf_energy": -1841.9399279069235,
+      "excitation": 0.07229971547349123,
+      "state": 1,
+      "gradient": [
+        [0.005004816375, 0.029320036847, 0.530824350161],
+        [-0.006836527459, -0.020547741249, -0.58881927307],
+        [-0.066808113869, -0.001506930674, 0.027597825441],
+        [0.068639824918, -0.007265364926, 0.030397097468]
+      ]
+    },
+    "tiocl2-rhf-tda": {
+      "input": "! RHF def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad \n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%tddft\n  NRoots 4\n  MaxDim 25\n  MaxIter 180\n  TDA true\n  Triplets true\n  IRootMult Triplet\n  IRoot 1\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nTi 0.0 0.0 0.0\nO 0.02 0.05 1.61\nCl 1.86 0.03 -1.1\nCl -1.82 .18 -1.14\n*\n",
+      "relaxed_dipole": [-0.049216421, -0.199282089, 0.947079637],
+      "scf_energy": -1841.9399279069235,
+      "excitation": 0.16294075436439925,
+      "state": 1,
+      "gradient": [
+        [-0.001582830657, 0.009170887605, 0.153278025942],
+        [-0.001115428859, -0.005868586104, -0.186883220788],
+        [-0.036317532737, -4.179884e-06, 0.01591703545],
+        [0.039015792221, -0.003298121618, 0.017688159395]
+      ]
+    },
+    "water-pbe-rpa": {
+      "input": "! PBE def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad DefGrid3\n%tddft\n  NRoots 4\n  MaxDim 25\n  TDA false\n  Triplets true\n  IRootMult Triplet\n  IRoot 1\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nO 0 0 0\nH .05 .76 .60\nH 0 -.81 .56\n*\n",
+      "relaxed_dipole": [-0.008123692, 0.09412181, -0.247900089],
+      "scf_energy": -76.27187445959854,
+      "excitation": 0.23755679725952916,
+      "state": 1,
+      "gradient": [
+        [0.004822143488, -0.001429939695, 0.109540598315],
+        [-0.004792882771, -0.072384282626, -0.057847389494],
+        [-2.9268443e-05, 0.073816106641, -0.051691830107]
+      ]
+    },
+    "water-pbe-tda": {
+      "input": "! PBE def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad DefGrid3\n%tddft\n  NRoots 4\n  MaxDim 25\n  TDA true\n  Triplets true\n  IRootMult Triplet\n  IRoot 1\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nO 0 0 0\nH .05 .76 .60\nH 0 -.81 .56\n*\n",
+      "relaxed_dipole": [-0.008082997, 0.093177987, -0.246330562],
+      "scf_energy": -76.27187445959854,
+      "excitation": 0.2385320309815313,
+      "state": 1,
+      "gradient": [
+        [0.004792868859, -0.001271379817, 0.108774919531],
+        [-0.004759815643, -0.071820959759, -0.057494540639],
+        [-3.3077258e-05, 0.073094205747, -0.051278913563]
+      ]
+    },
+    "water-pbe0-rpa": {
+      "input": "! PBE0 def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad DefGrid3\n%tddft\n  NRoots 4\n  MaxDim 25\n  TDA false\n  Triplets true\n  IRootMult Triplet\n  IRoot 1\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nO 0 0 0\nH .05 .76 .60\nH 0 -.81 .56\n*\n",
+      "relaxed_dipole": [-0.007174522, 0.107205967, -0.235589076],
+      "scf_energy": -76.27538364328977,
+      "excitation": 0.2590385647527711,
+      "state": 1,
+      "gradient": [
+        [0.004537494323, -0.003381877119, 0.104483197301],
+        [-0.004565167901, -0.06984267944, -0.054477251555],
+        [2.7617384e-05, 0.073226288505, -0.050004736347]
+      ]
+    },
+    "water-pbe0-tda": {
+      "input": "! PBE0 def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad DefGrid3\n%tddft\n  NRoots 4\n  MaxDim 25\n  TDA true\n  Triplets true\n  IRootMult Triplet\n  IRoot 1\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nO 0 0 0\nH .05 .76 .60\nH 0 -.81 .56\n*\n",
+      "relaxed_dipole": [-0.007142951, 0.105748506, -0.233870231],
+      "scf_energy": -76.27538364328977,
+      "excitation": 0.26051997151077444,
+      "state": 1,
+      "gradient": [
+        [0.004497181795, -0.003126701859, 0.103402591361],
+        [-0.004518260336, -0.069023371336, -0.05398986876],
+        [2.1006228e-05, 0.07215178685, -0.049411427497]
+      ]
+    },
+    "water-rhf-rpa": {
+      "input": "! RHF def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad \n%tddft\n  NRoots 4\n  MaxDim 25\n  TDA false\n  Triplets true\n  IRootMult Triplet\n  IRoot 1\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nO 0 0 0\nH .05 .76 .60\nH 0 -.81 .56\n*\n",
+      "relaxed_dipole": [-0.004904572, 0.136403052, -0.204698856],
+      "scf_energy": -75.9588667478969,
+      "excitation": 0.2952932915909088,
+      "state": 1,
+      "gradient": [
+        [0.003830208259, -0.007894997688, 0.091670985946],
+        [-0.004038478135, -0.064758720854, -0.046129174224],
+        [0.000208269876, 0.072653718542, -0.045541811723]
+      ]
+    },
+    "water-rhf-tda": {
+      "input": "! RHF def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad \n%tddft\n  NRoots 4\n  MaxDim 25\n  TDA true\n  Triplets true\n  IRootMult Triplet\n  IRoot 1\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nO 0 0 0\nH .05 .76 .60\nH 0 -.81 .56\n*\n",
+      "relaxed_dipole": [-0.004835031, 0.129466116, -0.198337623],
+      "scf_energy": -75.9588667478969,
+      "excitation": 0.3005143800959047,
+      "state": 1,
+      "gradient": [
+        [0.003690639428, -0.006681802228, 0.087690728385],
+        [-0.00387994419, -0.062041781226, -0.04443916824],
+        [0.000189304762, 0.068723583454, -0.043251560145]
+      ]
+    }
+  },
+  "singlet_input": "Replace Triplets true with Triplets false and IRootMult Triplet with IRootMult Singlet in the corresponding input.",
+  "singlets": {
+    "h2co-pbe-rpa": {
+      "relaxed_dipole": [-0.007594046, 0.044868225, -0.587120064]
+    },
+    "h2co-pbe-tda": {
+      "relaxed_dipole": [-0.007831471, 0.04387761, -0.589280645]
+    },
+    "h2co-pbe0-rpa": {
+      "relaxed_dipole": [-0.007303707, 0.048314009, -0.592341923]
+    },
+    "h2co-pbe0-tda": {
+      "relaxed_dipole": [-0.007554321, 0.047454854, -0.597367215]
+    },
+    "h2co-rhf-rpa": {
+      "relaxed_dipole": [-0.007771174, 0.056425593, -0.515696237]
+    },
+    "h2co-rhf-tda": {
+      "relaxed_dipole": [-0.007906037, 0.055661326, -0.557646562]
+    },
+    "water-pbe-rpa": {
+      "relaxed_dipole": [-0.009394293, 0.086901046, -0.271508973]
+    },
+    "water-pbe-tda": {
+      "relaxed_dipole": [-0.009560257, 0.087579374, -0.275716071]
+    },
+    "water-pbe0-rpa": {
+      "relaxed_dipole": [-0.008459, 0.101286988, -0.260410334]
+    },
+    "water-pbe0-tda": {
+      "relaxed_dipole": [-0.00854979, 0.101733126, -0.262763911]
+    },
+    "water-rhf-rpa": {
+      "relaxed_dipole": [-0.006090757, 0.140622254, -0.234315016]
+    },
+    "water-rhf-tda": {
+      "relaxed_dipole": [-0.005962142, 0.135677833, -0.228001669]
+    }
+  },
+  "h2s_rhf_rpa_fd": {
+    "input": "! RHF def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad \n%scf\n ConvCheckMode 0\n TolE 1.e-11\n TolG 2.e-9\n TolX 2.e-9\n TolMaxP 2.e-9\n TolRMSP 1.e-9\n Thresh 1.e-14\n Tcut 1.e-15\n MaxIter 200\nend\n%tddft\n  NRoots 4\n  MaxDim 25\n  TDA false\n  Triplets true\n  IRootMult Triplet\n  IRoot 2\n  OrbWin[0] = 0,-1,-1,-1\n  ETol 1.e-12\n  RTol 1.e-9\nend\n* xyz 0 1\nS 0 0.000000000000000 0\nH .06 1.01 .89\nH -.08 -1.05 .8\n*\n",
+    "unit": "bohr",
+    "step": 0.0001,
+    "offsets": [
+      -2,
+      -1,
+      0,
+      1,
+      2
+    ],
+    "S_y": {
+      "energies": [
+        -398.330416239817,
+        -398.330430227846,
+        -398.33044421238,
+        -398.330458193417,
+        -398.330472170959
+      ],
+      "gradient": -0.135535992157
+    },
+    "H1_y": {
+      "energies": [
+        -398.330447273288,
+        -398.330445744687,
+        -398.33044421238,
+        -398.330442676373,
+        -398.330441136679
+      ],
+      "gradient": 0.015214483973
+    }
+  }
+}

@@ -14,6 +14,7 @@ That document also gives the full scope and ground rules.
 * **What the status column means.**
   * **absent**: Electrolites has nothing for it, and neither does the GPU4PySCF 1.8.1 it runs on.
   * **partial**: something related exists, described in the cell.
+  * **done** marks a subsequent implementation within the reference and model stated in that row. The original comparison predates these updates.
 
   Tags [E] and [G] mark where an existing partial capability comes from: this repository or
   GPU4PySCF upstream.
@@ -32,16 +33,16 @@ That document also gives the full scope and ground rules.
 | Point-group symmetry (D2h and its subgroups) in SCF and CASSCF | 272–280 | **absent**. GPU4PySCF's `hf_symm` is only an alias | — |
 | SCF solvers TRAH, SmartSCF, SmartSCF(AH) and SmartSCF(BFGS); frozen and anti-core orbitals in the SCF | 65–89, 1740 | **partial**: DIIS, SOSCF/CIAH [G] and adaptive SCF recovery [E, opt-in] | — |
 | Skala functional (energy and gradient) | 320 | **absent** | — |
-| A broad double-hybrid library with analytic gradients: range-separated parents (ωB2PLYP, RSX-QIDH), meta-GGA parents (PWPB95, DSD-PBEB95), SCS/SOS families and open-shell use; DH NMR shifts and g-tensors; DH-TDDFT doubles correction | 307–312, 372, 965 | **partial**: RKS, and since M2 UKS for open shells [E `dhdft`]. Since M2 item 4, gradients cover LDA/GGA, meta-GGA (r2SCAN, B95) and range-separated parents, and 25 named functionals reproduce ORCA 6.1.1's energies (DSD-PBEB95, ωB2PLYP, RSX-QIDH, the r2SCAN DHs; not PWPB95). NLC parents raise. There are no DH properties | — |
+| A broad double-hybrid library with analytic gradients: range-separated parents (ωB2PLYP, RSX-QIDH), meta-GGA parents (PWPB95, DSD-PBEB95), SCS/SOS families and open-shell use; DH NMR shifts and g-tensors; DH-TDDFT doubles correction | 307–312, 372, 965 | **partial**: RKS, and since M2 UKS for open shells [E `dhdft`]. Since M2 item 4, gradients cover LDA/GGA, meta-GGA (r2SCAN, B95) and range-separated parents, and 25 named functionals reproduce ORCA 6.1.1's energies (DSD-PBEB95, ωB2PLYP, RSX-QIDH, the r2SCAN DHs; not PWPB95). NLC parents raise. [Nine global](M3_DH_TD.md) and [15 long-range corrected](M3_DH_TD_LC.md) TD double hybrids support singlets and triplets. DH magnetic properties remain open. | — |
 | 3c composites HF-3c, PBEh-3c and B3LYP-3c | 351–355 | **partial**: B97-3c, r²SCAN-3c and ωB97X-3c exist [G] | — |
 | ADFT (analytic DFT), including RI-RPA@ADFT | 355–357 | **absent** | — |
-| DeltaSCF: excited-state SCF, AutoDeltaSCF, spin purification, transition densities between non-orthogonal states, TDMs and oscillator strengths, generalised Mulliken–Hush couplings | 1258–1272 | **absent** | partial (S8, `mom_occ`) |
+| DeltaSCF: excited-state SCF, AutoDeltaSCF, spin purification, transition densities between non-orthogonal states, TDMs and oscillator strengths, generalised Mulliken–Hush couplings | 1258–1272 | **partial**. [MOM and IMOM](M1_DELTA_SCF.md), singlet spin purification and geometry tracking [E]. Automatic search, nonorthogonal transition properties and GMH remain open. | partial (S8, `mom_occ`) |
 | SGS-DFT (static ground-state DFT for X-ray spectra) | 1318–1332 | **absent** | — |
 | HFLD (HF plus London dispersion) | 1312 | **partial**. [Projected HFLD](M3_HFLD.md) and [experimental pair domains](M3_HFLD_LED.md) support RHF, high-spin ROHF and UHF-derived QRO. Of 20 RHF controls, 19 match strong energies and 15 also match LD and pair counts with default Boys, 16 with an SCDM start. Five of eight additional QRO controls match LD at 1e-8 Eh and three match all components. All three water–OH controls miss LD. | — |
-| FOD (fractional-occupation-weighted density) analysis | 873–879 | **absent**. Fermi smearing exists [G] | — |
+| FOD (fractional-occupation-weighted density) analysis | 873–879 | **done**. [Fermi smearing, FOD densities and atomic populations](M1_POPULATION_NTO_FOD.md) [E]. | — |
 | Semiempirical NDDO and NDO methods: MNDO, AM1, PM3, CNDO/INDO, ZINDO/1,2 and ZINDO/S (with CIS); native GFN0-, GFN1- and GFN2-xTB with ALPB | 333–343 | **absent**. Only PM6 [G], which is still under development | — |
 | Finite *quadrupolar* electric fields | 251–253 | **partial**: a uniform dipolar field exists [G `qmmm/external_field`] | — |
-| ROHF variants and options (Fock-operator choices, UNO/UCO/QRO generation) | 291–295 | **partial**: ROHF/ROKS energies [G] and gradients [E]; QROs inside DLPNO [E] | — |
+| ROHF variants and options (Fock-operator choices, UNO/UCO/QRO generation) | 291–295 | **partial**. ROHF/ROKS energies [G] and gradients [E], public [UNO/UCO/QRO](M1_ACTIVE_SPACE.md) and [UNO populations](M3_POPULATION.md). Additional ROHF Fock variants remain open. | — |
 
 ## B. Relativistic Hamiltonians and spin–orbit coupling
 
@@ -105,20 +106,20 @@ That document also gives the full scope and ground rules.
 | ORCA 7.0 capability | pp. | Electrolites | CPU PySCF |
 |---|---|---|---|
 | TDDFT **analytic excited-state Hessians** (TDA; HF and DFT; CPCM) | 982, 11 | **absent** | — |
-| Triplet TDDFT gradients from a closed-shell reference | 885, 979 | **absent**. TD-RKS gradients are singlets only [G] | — |
+| Triplet TDDFT gradients from a closed-shell reference | 885, 979 | **done** for [conventional RHF/RKS in vacuum](M3_TRIPLET_GRAD.md) [E]. TDA and full response on CPU and GPU include moving grids. Frozen orbitals and density fitting are excluded. | — |
 | General ROHF-based CIS/TDA and RPA (new in 7.0); ROCIS, DFT/ROCIS and PNO-ROCIS; L-edge and RIXS spectra from ROCIS | 994–1016, 11 | **absent**. ROHF/ROKS TDA raises [E `guards`] | — |
 | sTDA and sTD-DFT | 959–965 | **partial**: TDDFT-ris [G] plays the same role with a different approximation | — |
-| CIS(D) and the double-hybrid doubles correction | 965–967 | **absent** | — |
+| CIS(D) and the double-hybrid doubles correction | 965–967 | **partial**. [RI-CIS(D)](M3_CIS_D.md) for conventional RHF and [nine global](M3_DH_TD.md) and [15 long-range corrected](M3_DH_TD_LC.md) double hybrids for RKS TDA and full TDDFT [E]. Both spin sectors on CPU and GPU with optional [frozen occupied cores](M3_FROZEN_TD.md). Open-shell references remain open. | — |
 | TDDFT XAS (core-excitation windows); transient spectra | 973–979 | **absent** | — |
 | SOC-TDDFT (SOMF and QDPT), with spin–orbit-mixed spectra | 967 | **partial** since M2. Closed-shell SOC-TDA and projected TDHF/TDDFT with length-gauge absorption [E `soc_td`, [tests](M2_SOC_TD.md)]. Some weak TDHF lines differ substantially. Solvent is unsupported. | — |
-| ECD and MCD spectra from TDDFT and CIS; full semiclassical multipolar and velocity-gauge intensities (One Photon Spectroscopy) | 993, 1046–1055, 1226–1230 | **absent**. Transition dipoles exist [G]; rotatory strengths are not printed | — |
+| ECD and MCD spectra from TDDFT and CIS; full semiclassical multipolar and velocity-gauge intensities (One Photon Spectroscopy) | 993, 1046–1055, 1226–1230 | **partial**. [Length- and velocity-gauge ECD rotatory strengths](M1_ADC_PROPERTIES_ECD.md) for RHF/RKS singlet TDA and TDHF/TDDFT [E]. MCD and higher multipoles remain open. | — |
 | EOM-CCSD beyond RHF: UHF EE/IP/EA, the CCSD(2) approximation, core-level CVS-EOM (RHF and UHF; XPS and XAS), Dyson orbitals (UHF IP-EOM, new in 7.0) | 1025–1033, 1055–1068 | **partial**: RCCSD EOM-IP/EA (right and left vectors) and EE (singlet, triplet, M_s-changing); oscillator strengths for singlet EE only [E]. Since M2 item 11, DF EOM-IP/EA/EE-CCSD and spin-flip EOM-CCSD on UHF and high-spin ROHF references, right vectors [E `dfueom`, docs/M2_DFUEOM.md]. Missing: CCSD(2), CVS-EOM, Dyson orbitals, open-shell left vectors and transition moments | partial (P6, EOM-UCCSD) |
 | EOM-CCSD analytic gradients and root tracking (AUTOCI) | 453–458, 12 | **absent** | — |
 | STEOM-CCSD (with solvation, SOC and core variants), IH-FSMR-CCSD | 1033–1043 | **absent** | — |
-| ADC(2) transition moments | 890–892 | **partial**: ADC(2) EE, IP and EA energies, closed shell; the properties are switched off [E] | partial (P10, ADC(2)-X, ADC(3)) |
+| ADC(2) transition moments | 890–892 | **done** for [closed-shell ADC(2)](M1_ADC_PROPERTIES_ECD.md) [E]. EE transition densities and strengths, IP/EA amplitudes and spectroscopic factors. | partial (P10, ADC(2)-X, ADC(3)) |
 | DFT/MRCI | 1272 | **absent** | — |
 | Excited-state dynamics (ESD): vibronic absorption and fluorescence, fluorescence and phosphorescence rates, ISC and IC rates, resonance Raman, CPL and CD; orca_asa band-shape and resonance-Raman profile fitting | 901–945, 1069–1121 | **absent**. The spin-crossing kinetics in `isc/` [E] are a different, curve-crossing rate theory (Part 1 §7) | — |
-| Natural transition orbitals and excited-state population analysis | 957, 968 | **absent** as built-ins | — |
+| Natural transition orbitals and excited-state population analysis | 957, 968 | **partial**. [NTOs](M1_POPULATION_NTO_FOD.md) and [TDA and TDHF/TDDFT populations](M3_EXCITED_POPULATION.md) [E]. Includes relaxed RHF/RKS singlets and triplets. Unrestricted relaxation and ADC/EOM populations remain open. | — |
 
 ## H. Multireference
 
@@ -126,7 +127,7 @@ That document also gives the full scope and ground rules.
 |---|---|---|---|
 | RAS and ORMAS CASSCF | 473–491 | **absent** | — |
 | Large active spaces: ICE-CI / CIPSI and ICE-SCF; DMRG (DMRG-SCF and DMRG-NEVPT2); ICE-NEVPT2 | 561–586, 595 | **absent**. The GPU FCI solver falls back to PySCF's σ above 65 535 strings per spin. The practical PT2 limit is about CAS(14,14) on 80 GB | partial (M9, selected CI) |
-| Automatic active spaces (AVAS) as a CASSCF guess; CASSCF with symmetry; CASSCF with CPCM | 498–510, 1741 | **partial**: fixed-count AVAS inside `isc/` only [E] | yes (M9, AVAS/DMET-CAS/APC) |
+| Automatic active spaces (AVAS) as a CASSCF guess, CASSCF with symmetry and with CPCM | 498–510, 1741 | **partial**. Public [AVAS](M1_ACTIVE_SPACE.md) and [DMET-CAS and APC-N](M3_ACTIVE_SELECTION.md). Symmetry adaptation and CPCM remain open. | yes (M9, AVAS/DMET-CAS/APC) |
 | CASPT2-K (revised H0) | 603–607 | **absent** | — |
 | AC0 (linearised adiabatic connection) and NEVPTS | 608–609 | **absent** | — |
 | Higher-order FIC theories: NEVPT3, NEVPT4(SD) and NEVPTX (AUTOCI) | 464–467, 12 | **absent** | — |
@@ -155,7 +156,7 @@ That document also gives the full scope and ground rules.
 | Mössbauer isomer shift and quadrupole splitting | 1197–1199 | **partial** since M1. ⁵⁷Fe quadrupole splitting from EFG [E `efg_hfc`]. Isomer shifts require calibration. | partial (O5, EFG) |
 | Broken-symmetry exchange coupling J (with approximate spin projection) and decomposition of J | 1204–1208 | **partial**. Noodleman, Bencini and Yamaguchi estimates plus [multicenter collinear UHF/UKS fits](M3_MULTICENTER_EXCHANGE.md) with state diagnostics. Orbital decomposition of J remains open. | — |
 | SINGLE_ANISO, POLY_ANISO, magnetic relaxation (orca_magrelax), MCD simulation | 1220–1258 | **absent** | — |
-| Dynamic dipole–quadrupole and quadrupole–quadrupole polarisabilities (real or imaginary frequency); static velocity-gauge α; atomic dipole moments and polarisabilities | 1144–1155 | **partial**: static and frequency-dependent dipole–dipole α [E] | — |
+| Dynamic dipole–quadrupole and quadrupole–quadrupole polarisabilities (real or imaginary frequency), static velocity-gauge α, atomic dipole moments and polarisabilities | 1144–1155 | **partial**. Static and frequency-dependent dipole–dipole α and [atomic moments and static polarizabilities](M3_ATOMIC_RESPONSE.md) [E]. | — |
 | Static first hyperpolarisability β for SCF methods in general ("HF, DFT") | 1152 | **partial**: RHF/RKS/UHF/UKS β for LDA, GGA and global hybrids [E]; meta-GGA and RSH raise | — |
 | Vibrational spectroscopy beyond harmonic IR and Raman: VCD; NRVS; resonance Raman; NEARIR overtones and combination bands; VPT2/GVPT2 anharmonic analysis and vibrational corrections to properties; Raman with solvent | 1121–1144 | **absent**. Harmonic IR and Raman exist for RHF/RKS/UHF/UKS [G+E]; Raman raises with solvent | — |
 
@@ -163,7 +164,7 @@ That document also gives the full scope and ground rules.
 
 | ORCA 7.0 capability | pp. | Electrolites | CPU PySCF |
 |---|---|---|---|
-| Mulliken, Löwdin, Mayer, Hirshfeld and MBIS populations, local spin, UNO populations | 847–862 | **absent on the GPU**. GPU4PySCF's `mulliken_pop` is `NotImplemented`; ESP/RESP and CHELPG charges exist [G] | Mulliken and meta-Löwdin in PySCF |
+| Mulliken, Löwdin, Mayer, Hirshfeld and MBIS populations, local spin, UNO populations | 847–862 | **partial**. [AO populations and bond orders](M1_POPULATION_NTO_FOD.md), [Hirshfeld and MBIS with spin and moments, SCF/CAS local spin and per-UNO populations](M3_POPULATION.md). Calibrated H–Kr Hirshfeld profiles. The original spherical HF option remains available. | Mulliken, meta-Löwdin and FCI local spin |
 | NBO and NPA (through NBO), NBO deletions, natural chemical shielding | 862–873 | **absent** | — |
 | EDA-NOCV / ETS-NOCV, with BSSE, solvation, double hybrids and ADLD | 1273–1288 | **absent**. ALMO-EDA2 exists instead [G] | — |
 | LED family, HFLD, ADLD(D/NL) | 1288–1317 | **partial**. [LED and fp-LED](M2_LED.md) as in §F. [Pair mechanisms and HFLD models](M3_HFLD_LED.md) as in §A. Both ADLD partitions remain open. | — |

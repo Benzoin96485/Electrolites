@@ -1,0 +1,139 @@
+"""Global and long-range corrected double-hybrid TDA and TDDFT on CPU or GPU.
+
+Solve the hybrid RKS and response first, then apply the four spin-resolved
+RI doubles terms. See docs/M3_DH_TD.md for conventions and controls.
+"""
+import numpy as np
+
+from .cis_d import _evaluate, solve_frozen
+from .dhdft import PARAMETERS
+
+__all__ = ['reference', 'analyze', 'reweight', 'solve_frozen', 'MODELS']
+
+# Only the hybrid parent is shared with the ground-state code. In
+# particular the two MP2 spin scales cannot specify four TD scales.
+_LC = ('WB2PLYP', 'WB2GP-PLYP', 'RSX-QIDH', 'RSX-0DH', 'WB88PP86', 'WPBEPP86')
+_PARENTS = {name: PARAMETERS[name][0] for name in ('B2PLYP', 'B2GPPLYP', 'PBE0-DH', *_LC)}
+_PARENTS['PBE-QIDH-ORCA7'] = '0.69*HF + 0.31*PBE, 0.67*PBE'
+# ORCA 7 changed the local part of P86 to PZ81. Preserve the ORCA 6
+# ground-state parameters in dhdft.
+for _name in ('WB88PP86', 'WPBEPP86'):
+    _PARENTS[_name] = _PARENTS[_name].replace('GGA_C_P86VWN', 'GGA_C_P86')
+
+# ORCA 7.0, §§3.3 and 5.7.10. CTss, CTos, CUss, CUos.
+_MODELS = {
+    'B2PLYP': ('B2PLYP', (.27,)*4),
+    'B2GP-PLYP': ('B2GPPLYP', (.36,)*4),
+    'PBE0-DH': ('PBE0-DH', (.125,)*4),
+    'PBE-QIDH-ORCA7': ('PBE-QIDH-ORCA7', (.33,)*4),
+    'SCS/SOS-B2PLYP21': ('B2PLYP', (0., .334, 0., .283)),
+    'SCS-B2GP-PLYP21': ('B2GPPLYP', (.018, .475, 0., .468)),
+    'SOS-B2GP-PLYP21': ('B2GPPLYP', (0., .489, 0., .484)),
+    'SCS-PBE-QIDH': ('PBE-QIDH-ORCA7', (.07, .515, .096, .524)),
+    'SOS-PBE-QIDH': ('PBE-QIDH-ORCA7', (0., .547, 0., .573)),
+    # Full Coulomb doubles and the Casanova-Paez & Goerigk spin scales.
+    'WB2PLYP': ('WB2PLYP', (.27,)*4),
+    'WB2GP-PLYP': ('WB2GP-PLYP', (.36,)*4),
+    'RSX-QIDH': ('RSX-QIDH', (.33,)*4),
+    'RSX-0DH': ('RSX-0DH', (.125,)*4),
+    'WB88PP86': ('WB88PP86', (.42,)*4),
+    'WPBEPP86': ('WPBEPP86', (.48,)*4),
+    'SCS/SOS-WB2PLYP': ('WB2PLYP', (0., .433, 0., .460)),
+    'SCS-WB2GP-PLYP': ('WB2GP-PLYP', (0., .571, .135, .558)),
+    'SOS-WB2GP-PLYP': ('WB2GP-PLYP', (0., .570, 0., .610)),
+    'SCS-RSX-QIDH': ('RSX-QIDH', (.174, .541, .586, .424)),
+    'SOS-RSX-QIDH': ('RSX-QIDH', (0., .632, 0., .714)),
+    'SCS-WB88PP86': ('WB88PP86', (0., .557, .092, .545)),
+    'SOS-WB88PP86': ('WB88PP86', (0., .559, 0., .599)),
+    'SCS-WPBEPP86': ('WPBEPP86', (0., .610, .297, .540)),
+    'SOS-WPBEPP86': ('WPBEPP86', (0., .613, 0., .669)),
+}
+MODELS = tuple(_MODELS)
+
+
+def _model(name):
+    name = name.upper()
+    if name == 'B2GPPLYP':
+        name = 'B2GP-PLYP'
+    if name not in _MODELS:
+        raise ValueError(f'unknown TD double hybrid {name!r}, choose one of {MODELS}')
+    parent, weights = _MODELS[name]
+    return name, _PARENTS[parent], np.asarray(weights)
+
+
+def reference(mol, model, *, gpu=False, jfit=None):
+    """Build an unrun RKS parent. For LC models jfit selects RI-J with exact K."""
+    from pyscf import dft
+    name, xc, _ = _model(model)
+    lc = _MODELS[name][0] in _LC
+    if jfit is not None and not lc:
+        raise NotImplementedError('jfit is supported for LC models only')
+    if mol.spin:
+        raise NotImplementedError('TD double hybrids require a closed shell')
+    mf = dft.RKS(mol, xc=xc)
+    if gpu:
+        if lc:
+            # The device semilocal exchange and the long-range K operator
+            # must use the same omega before the very first SCF build.
+            from . import xc_omega
+            xc_omega.apply()
+        mf = mf.to_gpu()
+        if jfit is not None:
+            from . import patch
+            patch('fastdfj')
+    if jfit is not None:
+        mf = mf.density_fit(auxbasis=jfit, only_dfj=True)
+    return mf
+
+
+def reweight(result, model):
+    """Reuse unscaled terms for a model with the identical hybrid parent."""
+    name, xc, scale = _model(model)
+    if result['parent_xc'] != xc:
+        raise ValueError('new model requires a different RKS parent and response solve')
+    if result.get('doubles') == 'orca7-nori' and name == 'WB2GP-PLYP':
+        # The literal ORCA 7.0.0 keyword prints and applies 1.0000.
+        # This exception does not apply to its SCS and SOS variants.
+        scale = np.ones(4)
+    shift = result['components'] @ scale
+    return dict(result, model=name, scaling=scale, correction=shift,
+                excitation=result['uncorrected']+shift)
+
+
+def analyze(td, model, *, auxbasis=None, block_size=4, denom_tol=1e-8, root_tol=1e-6,
+            projection='x+y', doubles='coulomb'):
+    """Correct all converged singlet or triplet roots in input order, in Eh.
+
+    Use reference(mol, model, gpu=...) to construct the RKS parent.
+    Full TDDFT defaults to response-normalized X+Y as measured in ORCA 7.
+    Set projection='x' for the forward-only form described by Grimme and
+    Neese. TDA gives the same result in both modes. Neither option changes
+    the response solution or subtracts another ground-state MP2 energy.
+
+    By default the doubles use full Coulomb integrals. For LC models
+    doubles='orca7-nori' reproduces the observed ORCA 7.0.0 NoRI path,
+    including mixed three-centre integrals and unit WB2GP-PLYP scaling.
+    """
+    name, xc, _ = _model(model)
+    if projection not in ('x+y', 'x'):
+        raise ValueError("projection must be 'x+y' or 'x'")
+    lc = _MODELS[name][0] in _LC
+    if doubles != 'coulomb' and not (lc and doubles == 'orca7-nori'):
+        raise ValueError("use doubles='coulomb' or, for LC models only, 'orca7-nori'")
+    mf = td._scf
+    if (getattr(mf, 'xc', None) != xc or getattr(mf, 'disp', None)
+            or getattr(mf, 'omega', None) or mf.do_nlc()):
+        raise ValueError(f'{name} requires the RKS parent built by dh_td.reference')
+    df = getattr(mf, 'with_df', None)
+    if df is not None and not (lc and getattr(mf, 'only_dfj', False) and doubles == 'coulomb'):
+        raise NotImplementedError('RI-J requires an LC parent, exact K and Coulomb doubles')
+    omega, long_range, hf = mf._numint.rsh_and_hybrid_coeff(xc, spin=0)
+    if lc and (omega <= 0 or not np.isclose(long_range, 1.)):
+        raise ValueError('expected full long-range exchange')
+    rs = (omega, hf) if doubles == 'orca7-nori' else None
+    result = _evaluate(td, auxbasis, block_size, denom_tol, root_tol, ks=True,
+                       projection=projection, rs=rs)
+    result.update(projection=projection, doubles=doubles, parent_xc=xc,
+                  jfit=getattr(df, 'auxbasis', None),
+                  omega=omega, hf=hf)
+    return reweight(result, name)
