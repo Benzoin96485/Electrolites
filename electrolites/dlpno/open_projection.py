@@ -15,6 +15,34 @@ from . import reverse as ad
 _counter_lock = Lock()
 
 
+def occupied_projection(block, pos, col, spin, other):
+    """Expand spatial OO factors and gather both spin bars back to each label."""
+    from .open_ri import CartesianBar
+    x = ad.primal(block)
+    mask = spin[:, None] == other
+    value = x[:, pos[:, None], col]*mask
+    index = np.ix_(np.arange(len(x)), pos, col)
+
+    def reverse(z):
+        return (CartesianBar(x.shape, index, z*mask),)
+
+    return ad.operation(value, (block,), reverse)
+
+
+def antisymmetric_ov(block, i, j):
+    """Differentiate the antisymmetrized product of two RI columns."""
+    x = ad.primal(block)
+    a, b = x[:, i], x[:, j]
+    ab = a.T @ b
+
+    def reverse(z):
+        h = z-z.T
+        return (ad.IndexedCotangent(x.shape, (slice(None), i), b @ h.T),
+                ad.IndexedCotangent(x.shape, (slice(None), j), a @ h))
+
+    return ad.operation(ab-ab.T, (block, block), reverse)
+
+
 def _pack(a, b):
     return np.concatenate((a.reshape(len(a), -1), b.reshape(len(b), -1)), axis=1)
 

@@ -205,6 +205,7 @@ def _spin_links(state, masks, batches, stats, spin_plan=None):
         from .open_overlap_panels import link_overlaps
         grouped = link_overlaps(state, pairs, spin_plan.devices, stats)
     if grouped is None:
+        pack_bars = None
         overlaps = [state.S(p, q) for p, q in pairs]
         matrices = list(map(ad.primal, overlaps))
     else:
@@ -260,7 +261,7 @@ def _spin_links(state, masks, batches, stats, spin_plan=None):
             # At a physical T3 root both T and its seed have a fixed total
             # spin. A single off-diagonal spin flip cannot connect the two.
             ds, df = spin_plan.source_bars(amplitudes, blocks, pairs, fock, matrices, stats)
-            if grouped is not None:
+            if pack_bars is not None:
                 ds = pack_bars(ds)
             stats['reverse_seconds'] += time.perf_counter()-start
             stats['reverse_links'] += stats['links']

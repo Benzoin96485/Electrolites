@@ -17,6 +17,25 @@ def _compare(y, ref, parents, rng):
             np.testing.assert_allclose(g, e, atol=2e-11, rtol=1e-13)
 
 
+def test_occupied_projection_repeated_spatial_labels():
+    from electrolites.dlpno.open_projection import occupied_projection
+    rng = np.random.default_rng(328)
+    block = ad.Variable(rng.normal(size=(5, 4, 3)))
+    pos, col = np.array([1, 3, 1, 2]), np.array([2, 2, 0])
+    spin, other = np.array([1, 0, 0, 1]), np.array([1, 0, 0])
+    ref = block[:, pos[:, None], col]*(spin[:, None] == other)
+    _compare(occupied_projection(block, pos, col, spin, other), ref, [block], rng)
+
+
+@pytest.mark.parametrize('j', [1, 2])
+def test_antisymmetric_ov_shared_factor(j):
+    from electrolites.dlpno.open_projection import antisymmetric_ov
+    rng = np.random.default_rng(329)
+    block = ad.Variable(rng.normal(size=(13, 4, 6)))
+    a, b = block[:, 1], block[:, j]
+    _compare(antisymmetric_ov(block, 1, j), a.T @ b-b.T @ a, [block], rng)
+
+
 def test_ring_group_repeated_rows():
     rng = np.random.default_rng(321)
     b = ad.Variable(rng.normal(size=(17, 8, 8)))
@@ -171,3 +190,39 @@ def test_gpu_link_residence(monkeypatch, budget):
         assert shard['forward_rows'] and shard['resident_bytes'] <= budget << 20
         assert bool(shard['resident_bytes']) == bool(budget)
     assert cp.cuda.Device().id == dev
+
+
+def test_ragged_ring_sum_with_repeated_input():
+    from electrolites.dlpno.open_ccsd_fused import ring_sum
+    rng = np.random.default_rng(737)
+    v, n = 5, 3
+    x = ad.Variable(rng.normal(size=2*n*n))
+    links, parents = [], [x]
+    for i, m in enumerate((3, 7, 4)):
+        left, a, g, b = [ad.Variable(rng.normal(size=shape))
+                         for shape in ((v, n), (n, m), (m, m), (m, v))]
+        t = x[:n*n].reshape(n, n) if i != 1 else x[n*n:].reshape(n, n)
+        links.append((left, t, a, g, b))
+        parents.extend((left, a, g, b))
+    ref = sum(.5*(l @ t @ (a @ g.T @ b)) for l, t, a, g, b in links)
+    y = ring_sum(links)
+    _compare(y, ref, parents, rng)
+    z = rng.normal(size=v*v)
+    plan = BatchPlan(ad.Linearization([y.ravel()], [x]))
+    expected = ad.Linearization([ref.ravel()], [x])([z])[0]
+    np.testing.assert_allclose(plan.apply_numpy(z), expected, atol=2e-11, rtol=1e-13)
+
+
+def test_fock_pairs_rectangular():
+    from electrolites.dlpno.open_ccsd_fused import fock_pairs
+    rng = np.random.default_rng(740)
+    s, g, x = [ad.Variable(rng.normal(size=shape))
+               for shape in ((4, 3, 5), (4, 3, 3), (100,))]
+    t = x.reshape(4, 5, 5)
+    ref = .5*((s.transpose(0, 2, 1) @ g @ s)*t).sum(axis=(1, 2))
+    y = fock_pairs(s, g, t)
+    _compare(y, ref, [s, g, x], rng)
+    z = rng.normal(size=4)
+    plan = BatchPlan(ad.Linearization([y], [x]))
+    expected = ad.Linearization([ref], [x])([z])[0]
+    np.testing.assert_allclose(plan.apply_numpy(z), expected, atol=2e-11, rtol=1e-13)

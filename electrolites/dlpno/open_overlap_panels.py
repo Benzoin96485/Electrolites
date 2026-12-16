@@ -143,8 +143,6 @@ def link_overlaps(state, pairs, devices, stats, *, limit=64 << 20, width=32):
     sizes = [x.size for x in inputs]
 
     def pack_bars(bars):
-        if bars[0] is None:
-            return [None]*len(sizes)
         packed = [np.zeros(n) for n in sizes]
         for pos, lo, hi, m, n, index in slots:
             z = bars[index]

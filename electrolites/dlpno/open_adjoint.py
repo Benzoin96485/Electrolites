@@ -133,6 +133,8 @@ class OpenAdjoint(RefUDLPNO2):
         self._compact_overlap = self.sparse_pairs and os.environ.get('DLPNO_OPEN_OVERLAP', '1') == '1'
         self._share_overlap = (self._compact_overlap and
                                os.environ.get('DLPNO_OPEN_OVERLAP_GROUPS', '0') == '1')
+        self._spin_ri = (self.sparse_pairs and
+                         os.environ.get('DLPNO_OPEN_SPIN_RI_PULLBACK', '0') == '1')
         self._block_sources = (self._compact_overlap and self._group_spin_blocks
                                and os.environ.get('DLPNO_OPEN_CCSD_SOURCES', '1') == '1'
                                and os.environ.get('DLPNO_OPEN_CCSD_GROUPS', '1') == '1'
@@ -369,7 +371,9 @@ class OpenAdjoint(RefUDLPNO2):
             if self._block_sources:
                 from .open_ccsd_blocks import BlockResidual
                 fused_vjp = os.environ.get('DLPNO_OPEN_CCSD_FUSED_VJP', '0') == '1'
-                self._cc_groups = BlockResidual(self, fuse=fuse, fused_vjp=fused_vjp)
+                fuse_ring = os.environ.get('DLPNO_OPEN_CCSD_FUSED_RING', '0') == '1'
+                self._cc_groups = BlockResidual(self, fuse=fuse, fused_vjp=fused_vjp,
+                                                fuse_ring=fuse_ring)
             else:
                 from .open_ccsd_groups import OccupiedGroups
                 self._cc_groups = OccupiedGroups(self, fuse=fuse)
@@ -384,6 +388,14 @@ class OpenAdjoint(RefUDLPNO2):
         rows = [r[sl] for r, sl in zip(r1, singles)]
         rows.extend(r2[k][ix] for k, ix in doubles.items())
         return ad.concatenate(rows)
+
+    def _G(self, p, I, J, Bov=None, pos=None):
+        if Bov is None:
+            Bov, pos = self.ints[p]['Bov'], self.ints[p]['pos']
+        if not self._spin_ri or not isinstance(Bov, ad.Variable):
+            return super()._G(p, I, J, Bov, pos)
+        from .open_projection import antisymmetric_ov
+        return antisymmetric_ov(Bov, pos[I], pos[J])
 
     def lmp2_iterations(self):
         state = self._primal()

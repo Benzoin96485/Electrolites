@@ -137,6 +137,10 @@ class FittedBlocks:
             indices, other = np.asarray([state.so[k] for k in columns]).T
             right, col = np.unique(indices, return_inverse=True)
         block = self.get(state, 'qij', p, spatial, right)
+        if (getattr(state, '_spin_ri', False) and isinstance(block, ad.Variable)
+                and getattr(state.qij, 'compiled', False)):
+            from .open_projection import occupied_projection
+            return occupied_projection(block, pos, col, spin, other)
         return block[:, pos[:, None], col] * (spin[:, None] == other)
 
 

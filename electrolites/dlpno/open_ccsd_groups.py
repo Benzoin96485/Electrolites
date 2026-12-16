@@ -234,6 +234,12 @@ class OccupiedGroups:
             for chunk in _chunks(rows, max(n, v)):
                 self.stats['ring_batches'] += 1
                 self.stats['ring_pairs'] += len(chunk)
+                if getattr(self, 'fuse_ring', False):
+                    from .open_ccsd_fused import ring_sum
+                    links = [(st.S(q, jl), st.T2[j, l], st.S(jl, kl), gu[k, l], st.S(kl, q))
+                             for l, jl, kl in chunk]
+                    z = z + ring_sum(links)
+                    continue
                 left = _stack([st.S(q, jl) for l, jl, kl in chunk])
                 amp = _stack([st.T2[j, l] for l, jl, kl in chunk])
                 # Only the middle factor depends on the amplitudes.

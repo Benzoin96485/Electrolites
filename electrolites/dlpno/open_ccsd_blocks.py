@@ -10,7 +10,7 @@ import numpy as np
 
 from . import reverse as ad
 from .open_ccsd_groups import OccupiedGroups, _chunks, _stack, _tr
-from .open_ccsd_fused import occupied_term, ring_columns, virtual_ladder
+from .open_ccsd_fused import fock_pairs, occupied_term, ring_columns, virtual_ladder
 
 
 def _dress_ri(b, tn):
@@ -193,13 +193,15 @@ def _collect(target, keys, blocks, signs=None):
 class BlockResidual(OccupiedGroups):
     """Local projections shared across the spin orientations of a pair."""
 
-    def __init__(self, state, *, fuse=False, fused_vjp=False):
+    def __init__(self, state, *, fuse=False, fused_vjp=False, fuse_ring=False):
         super().__init__(state, fuse=fuse)
         self.fused_vjp = fused_vjp
+        self.fuse_ring = fuse_ring
         self.ring_columns = {}
         self.counts = state.diagnostics['ccsd_blocks'] = dict(
             singles_rows=0, singles_products=0, fock_terms=0, fock_tiles=0,
-            ring_terms=0, ring_tiles=0, fused_vjp=fused_vjp, ring_column_groups=0)
+            ring_terms=0, ring_tiles=0, fused_vjp=fused_vjp, ring_column_groups=0,
+            fused_ring=fuse_ring)
 
     virtual_ladder = staticmethod(virtual_ladder)
 
@@ -284,7 +286,10 @@ class BlockResidual(OccupiedGroups):
                 s = _stack([st.S(kl, jl) for k, j, l, kl, jl in rows])
                 g = _stack([gu[k, l] for k, j, l, kl, jl in rows])
                 t = _stack([st.T2[j, l] for k, j, l, kl, jl in rows])
-                values = .5*((_tr(s) @ g @ s)*t).sum(axis=(1, 2))
+                if self.fuse_ring:
+                    values = fock_pairs(s, g, t)
+                else:
+                    values = .5*((_tr(s) @ g @ s)*t).sum(axis=(1, 2))
                 _collect(fp, [(k, j) for k, j, l, kl, jl in rows], values)
         return fp
 
