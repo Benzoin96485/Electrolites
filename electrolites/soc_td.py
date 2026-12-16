@@ -109,6 +109,22 @@ def _bilinear(a, b, op, sign, xp):
     return xp.stack(vals)
 
 
+def _one_body(s, t, transition, op, xp):
+    """Hermitian, spin-independent operator relative to the reference.
+
+    The singlet reference column uses the supplied transition amplitudes.
+    Excited-state blocks use unit singles projections in both spin sectors.
+    """
+    k, o = len(s)+1, s.shape[1]
+    n = k+3*len(t)
+    out = xp.zeros((3, n, n), dtype=complex)
+    out[:, 1:k, 0] = np.sqrt(2.) * xp.einsum('sia,cai->cs', transition.conj(), op[:, o:, :o])
+    out[:, 0, 1:k] = out[:, 1:k, 0].conj()
+    out[:, 1:k, 1:k] = _bilinear(s, s, op, -1., xp)
+    out[:, k:, k:] = xp.kron(_bilinear(t, t, op, -1., xp), xp.eye(3))
+    return out
+
+
 def _assemble(es, et, s, t, transition, z, r, xp):
     """Spin-adapted Slater–Condon matrix elements for normalized singles.
 
@@ -135,11 +151,7 @@ def _assemble(es, et, s, t, transition, z, r, xp):
     so[k:, k:] = 1j * xp.einsum('cij,cab->iajb', tt, xp.asarray(_spin(1))).reshape(3*nt, 3*nt)
 
     # A common permanent dipole times the identity cancels in transitions.
-    mu = xp.zeros((3, len(levels), len(levels)), dtype=complex)
-    mu[:, 1:k, 0] = -np.sqrt(2.) * xp.einsum('sia,cai->cs', transition.conj(), r[:, o:, :o])
-    mu[:, 0, 1:k] = mu[:, 1:k, 0].conj()
-    mu[:, 1:k, 1:k] = -_bilinear(s, s, r, -1., xp)
-    mu[:, k:, k:] = -xp.kron(_bilinear(t, t, r, -1., xp), xp.eye(3))
+    mu = -_one_body(s, t, transition, r, xp)
     so, mu = _host(so), _host(mu)
     if (not np.allclose(so, so.conj().T, atol=1e-11, rtol=0)
             or not np.allclose(mu, mu.conj().transpose(0, 2, 1), atol=1e-10, rtol=0)):
@@ -311,6 +323,14 @@ def run(mf, nroots=4, *, tda=True, solver='auto', conv_tol=1e-9, max_cycle=200,
     The dense method requires a stable reference. Both solvers require
     every requested root to converge.
     """
+    channels, info = _solve_channels(mf, nroots, tda, solver, conv_tol, max_cycle, lindep)
+    result = mix(*channels, **options)
+    result.metadata.update(info)
+    return result
+
+
+def _solve_channels(mf, nroots, tda, solver, conv_tol, max_cycle, lindep):
+    """Solve matching spin blocks, also used by the magnetic spectra driver."""
     _, occ, o = _reference(mf)
     v = len(occ)-o
     gpu = hasattr(mf.mo_coeff, 'get')
@@ -355,9 +375,8 @@ def run(mf, nroots=4, *, tda=True, solver='auto', conv_tol=1e-9, max_cycle=200,
             raise RuntimeError(f'{name} response converged {int(flags.sum())}/{nroots} roots')
         channels.append(td)
     end = perf_counter()
-    result = mix(*channels, **options)
-    result.metadata.update(response_s=end-start, response_backend='gpu' if gpu else 'cpu',
-                           solver=solver, conv_tol=conv_tol)
+    info = dict(response_s=end-start, response_backend='gpu' if gpu else 'cpu',
+                solver=solver, conv_tol=conv_tol)
     if solver == 'iterative':
-        result.metadata.update(lindep=lindep, max_cycle=max_cycle)
-    return result
+        info.update(lindep=lindep, max_cycle=max_cycle)
+    return channels, info

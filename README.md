@@ -322,6 +322,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | capability | how | validation and timing |
 |---|---|---|
 | Restricted SOC-TDA and SOC-TDHF/TDDFT | `soc_td.run(mf, nroots=4, tda=True)`, `soc_td.mix(singlets, triplets)` [E] | Mixed levels and length-gauge strengths. Full response uses projected singles. [ORCA 7 tests and weak-line limits](docs/M2_SOC_TD.md) |
+| [Magnetic circular dichroism](docs/M3_MCD.md) from restricted TD or CAS spin–orbit states | `mcd.run`, `mcd.from_cas`, `mcd.analyze`, `mcd.spectrum` [E] | Signed fields, Boltzmann weights, oriented and powder spectra in two dipole gauges and with plane waves. 37 ORCA 7 inputs and 24 broadened spectra. Use `convention='orca7'` for the TD comparison. |
 | CAS magnetic observables from mixed states | `kramers_g()`, `zfs()`, `magnetic_response()`, `powder_moment()` [E] | Common-origin L + gₑ S, projected ZFS and finite-manifold magnetic response. The fitted SOC-only CH2 D is 0.021041 cm⁻¹. [Scope, field tests and timing](docs/M2_CAS_QDPT.md) |
 | Dipolar electron spin–spin coupling in CAS state interaction | `so.with_spin_spin()`, `spin_spin_zfs()` [E] | CPU or GPU integrals. CH2 CAS(2,2) direct D is 0.765052 cm⁻¹ and the joint SOC + SSC D is 0.786093 cm⁻¹. [Conventions and ORCA 7 tests](docs/M2_CAS_SSC.md) |
 | GIAO NMR shielding for UHF/UKS, with the GIAO two-electron term on the GPU (also for RKS) | `enable('nmr_uks')` [E], `patch_all()` (`fastnmr`) [G+E] | UKS is 1.6–4.1x faster and RKS 1.4–3.3x faster |

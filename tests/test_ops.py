@@ -91,7 +91,12 @@ def test_shift_rotation_and_reference_difference():
 def test_existing_response_and_spectra():
     case = CASES['water-o-rhf-tda-valence']
     mf = build_reference(case)
-    td = response(mf, case).set(lindep=1e-18, max_cycle=150).run()
+    td = response(mf, case).set(lindep=1e-18, max_cycle=150)
+    # Supply reproducible starting vectors for this small spectrum.
+    # With orbital gaps alone PySCF sometimes loses a root on restart.
+    a, _ = td.get_ab()
+    n = a.shape[0]*a.shape[1]
+    td.kernel(x0=np.linalg.eigh(a.reshape(n, n))[1][:, :td.nstates].T.copy())
     a = ops.analyze(td, semiclassical=True)
     neg = copy.copy(td)
     neg.xy = [(-x, y) for x, y in td.xy]

@@ -224,9 +224,10 @@ AOs, conventional SCF integrals and integer occupations, with occupied
 and virtual orbitals in both spin channels. No additional frozen or
 symmetry masks are supported. For pure UKS full response, instantiate
 `tdscf.uks.TDDFT(mf)` from the corresponding backend to obtain the X,Y
-operator. The reduced Casida form, spin flips, spin–orbit edges, MCD
-and full quadratic response between excited states are outside this
-implementation. The dense window solve stores matrices quadratic in the
+operator. The reduced Casida form, spin flips, spin–orbit edges and
+full quadratic response between excited states are outside this
+implementation. [MCD](M3_MCD.md) uses restricted TD roots or a CAS
+interaction. The dense window solve stores matrices quadratic in the
 sum of active occupied–virtual pairs. Keep windows compact.
 
 ```bash

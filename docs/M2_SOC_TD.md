@@ -5,6 +5,8 @@ the [roadmap](Electrolites_Next_Development_Plan.md). It combines the
 restricted reference, singlet excitations and triplet excitations with
 the [SOMF operator](M2_CAS_QDPT.md). The outputs include mixed energies,
 spin-free root weights and length-gauge absorption strengths.
+The [finite-field MCD driver](M3_MCD.md) also accepts these spin-free
+TD roots and adds magnetic response and velocity-gauge spectra.
 [ORCA 7 §5.7.11](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/tddft.html)
 describes the singlet–triplet state-interaction calculation. The full
 response projection below is our model, tested against the printed
