@@ -320,6 +320,11 @@ register('stockholder', 'stockholder',
              'host Becke grids, ORCA 7 calibrated Hirshfeld weights for H '
              'through Kr and optional spherical HF reference atoms.')
 
+register('atomic_response', 'atomic_response',
+         doc='[roadmap I11] Common-origin atomic dipoles, quadrupoles, '
+             'static polarizabilities and charge responses from fixed '
+             'Hirshfeld weights and CPU or GPU CPHF/CPKS.')
+
 register('local_spin', 'local_spin',
          doc='[roadmap J01] Clark–Davidson fragment spin correlations on '
              'CPU or GPU for determinants and spin-summed CAS density matrices.')
