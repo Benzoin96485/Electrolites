@@ -1,4 +1,8 @@
 """CPU checks for the host side of the sharded CCSD transpose."""
+import hashlib
+from itertools import combinations
+import json
+from pathlib import Path
 import threading
 
 import numpy as np
@@ -97,3 +101,56 @@ def test_product_offsets_above_32_bits():
         [base, 2*base, 3*base], [base+21, 2*base+35, 3*base+15],
         [4*base, base, 5*base], [4*base+15, base+10, 5*base+6],
         [4*base+30, base+20, 5*base+12]])
+
+
+@pytest.mark.parametrize('case', ['c3', 'c5'])
+def test_saved_pipeline_responses(case):
+    from benchmarks.dlpno_open_alkyl import check_derivative
+    from benchmarks.dlpno_open_capacity import molecule
+    from benchmarks.dlpno_open_spatial import displacement
+
+    folder = Path(__file__).parents[1]/'benchmarks/data'
+    data = json.loads((folder/'dlpno_open_ccsd_pipeline_20261216.json').read_text())
+    protocol = data['protocol']
+    path = folder/protocol['energy_record']
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == protocol['energy_record_sha256']
+    ref = json.loads(path.read_text())['cases'][case]
+    mol = molecule(case)
+    np.testing.assert_allclose(mol.atom_coords(), ref['geometry_bohr'], atol=1e-12, rtol=0.)
+    case_data = data['cases'][case]
+    for probe in case_data['build_probe']:
+        assert len(probe['errors']) == 2 and max(probe['errors']) < 1e-9
+
+    runs = case_data['runs']
+    all_gradients = [np.asarray(ref['runs']['one']['gradient'])]
+    assert {r['mode'] for r in runs.values()} == {'original', 'serial', 'pipeline', 'early'}
+    if case == 'c5':
+        assert runs['solo']['devices'] == 1
+        assert all(runs[k]['devices'] == 2 for k in ('old2', 'serial2', 'line2'))
+    for run in runs.values():
+        op = run['operator']
+        assert abs(run['energy_error']) < 2e-8
+        assert all(max(r.values()) < 1e-8 for r in run['residuals'].values())
+        if run['devices'] == 2:
+            for field in ('gemms', 'scatter_elements', 'device_bytes', 'kernel_launches'):
+                assert op[field] == runs['early_base']['operator'][field]
+        if run['mode'] == 'pipeline':
+            build = op['build']
+            assert build['pipeline'] and 0 < build['install_overlap_seconds'] <= build['overlap_seconds']
+            assert build['overlap_seconds'] <= build['wall_seconds'] <= run['seconds']['ccsd_setup']
+        elif 'build' in op:
+            assert not op['build']['pipeline'] and op['build']['overlap_seconds'] == 0
+        g = np.array(run['gradient'])
+        assert g.shape == (mol.natm, 3)
+        all_gradients.append(g)
+        assert np.max(abs(g.sum(axis=0))) < 1e-8
+        for check, error in zip(ref['fd'], run['fd_errors'], strict=True):
+            center, plus, minus = (check[k] for k in ('center', 'plus', 'minus'))
+            assert center['parent_sha256'] == case_data['parent_sha256']
+            assert check['branches_match'] and plus['delta'] == -minus['delta'] == 1e-4
+            direction = displacement(mol.natm, seed=check['seed'])
+            result = check_derivative(g, direction, plus['energy']['tot'], minus['energy']['tot'],
+                                      plus['delta'])
+            assert abs(result['error']-error) < 1.e-13
+    change = max(np.max(abs(a-b)) for a, b in combinations(all_gradients, 2))
+    assert change == case_data['max_abs_change'] and change < 2e-9

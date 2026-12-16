@@ -3185,6 +3185,129 @@ python -m pytest -q tests/test_dlpno_open_ring_parallel.py tests/test_dlpno_open
     tests/test_dlpno_open_triples_parallel.py
 ```
 
+### Building the multi-GPU CCSD transpose
+
+The [host scheduler](../electrolites/dlpno/open_ccsd_batch.py) stores
+one record per strided matrix product batch. For matrices of shapes
+$(m,k)$ and $(k,n)$, batch member $j$ adds $jmk$, $jkn$ and $jmn$
+elements to the left, right and output offsets. Either operand can be
+the varying cotangent. NumPy expands one launch group at a time with
+64-bit offsets. The [GPU implementation](../electrolites/dlpno/open_ccsd_gpu.py)
+then adds the device base pointers. This applies to both the single
+and sharded operators. The per-product GPU tables, the scatter windows
+and the independent host check of the solved adjoint are unchanged.
+
+With `DLPNO_OPEN_CCSD_PIPELINE=1` and multiple CCSD devices, the
+calling thread traces the first shard. One worker then traces shard
+$i+1$ while the caller packs shard $i$, transfers it to the GPU,
+warms up the kernels and captures the CUDA graph. At most two host
+plans are live. The worker only reads the amplitude graph, and all
+CUDA calls stay on the caller. Both threads finish before the first
+Krylov product. An error joins the worker and closes the in-progress
+and previously installed device operators. The default is serial
+construction (`DLPNO_OPEN_CCSD_PIPELINE=0`).
+
+For a sharded run, `diagnostics['ccsd']['operator']['build']` gives
+elapsed build time (`wall_seconds`) and the sums of individual trace,
+pack and install durations. `overlap_seconds` measures the time that
+the next trace ran concurrently with work on the preceding shard.
+`install_overlap_seconds` restricts that interval to device setup,
+which also includes CPU work such as pointer generation and driver
+calls. Neither field measures GPU busy time or net speedup. The
+benchmark's `ccsd_host_plan` sums the individual trace and pack timers,
+excluding row selection. Compare `runs[0].seconds` for the full response.
+
+#### Controlled build and overlap experiments (2026-12-16 UTC)
+
+The [measurement record](../benchmarks/data/dlpno_open_ccsd_pipeline_20261216.json)
+contains the two-vector checks, build timings and full gradients. Jobs
+used two A100 80 GB GPUs, one BLAS thread, three source workers and
+the same ROHF/STO-3G terminal radicals as the source partition runs.
+Each response reloaded an identical converged CPU parent. Timings
+exclude that parent solve, deserialization and final garbage collection.
+All four device lists above were set to `0,1` for dual-GPU responses.
+
+* Job 63299554 built the two shards from one CCSD linearization per
+  molecule using the previous implementation at `fc5f9bf`. One thread
+  per device took 3.13 s on C₃ versus 2.85 s serially. On C₅ it took
+  9.04 s versus 8.52 s after warm-up. The two C₅ symbolic traces alone
+  grew from 3.79 and 2.49 s to 7.60 and 6.01 s when run together.
+  The maximum error against two independent host products per case
+  was below 2e-14. The CPU profile in job 63299738 recorded 84,415
+  calls to schedule 310,611 matrix products and 208,488 scatter calls.
+  At the measured serial costs of 4.95 and 3.43 s per shard, perfect
+  overlap of just those two builds would save 3.43 s. With the other
+  stages fixed, that would bring a 73.31 s response to 69.88 s (1.05×).
+* Job 63299700 launched one worker at the accepted CCSD root. It
+  built both host plans during triples replay and kept them until the
+  adjoint needed them. C₅ setup visible to the solver fell from 8.63 s
+  to 0.98 s, but triples replay grew from 13.14 s to 20.04 s. The two
+  early runs took 72.22 and 72.60 s against a warm serial run of 73.31 s.
+  On C₃ the corresponding times were 18.56 and 18.62 s. Early construction
+  also increased the process RSS high-water mark during the first C₅
+  comparison from 17,802 to 25,747 MiB. These marks are cumulative.
+  Both experiments above were isolated probes.
+
+Job 63300344 compared the grouped products from `0c4f6e5` with the
+previous operator from `fc5f9bf` in the same process. C₃ responses took
+18.47 s with grouped serial construction and 18.68 s with the pipeline.
+The table lists C₅ in execution order. Setup, Krylov and the final host
+residual check all refer to the CCSD adjoint. GPU peaks are process
+memory samples every 200 ms, omitting idle devices.
+
+| Mode | Setup (s) | Krylov (s) | Check (s) | Response (s) | GPU peaks (MiB) |
+|---|---:|---:|---:|---:|---:|
+| Original, first C₅ | 10.02 | 0.71 | 2.74 | 76.98 | 6778, 5944 |
+| Grouped, serial | 7.76 | 0.71 | 2.79 | 73.40 | 6778, 5944 |
+| Grouped, pipelined | 7.80 | 0.75 | 2.74 | 72.92 | 6778, 5944 |
+| Grouped, pipelined | 7.10 | 0.71 | 2.77 | 72.43 | 6778, 5944 |
+| Grouped, serial | 7.62 | 0.72 | 2.81 | 72.92 | 6778, 5944 |
+| Original, warm | 8.72 | 0.71 | 2.80 | 74.24 | 6778, 5944 |
+| Grouped, single GPU | 8.31 | 0.81 | 2.76 | 73.66 | 9642 |
+
+The first C₅ response included cold allocation. Relative to the warm
+original run, grouped serial setup took 7.69 s on average
+(1.134×). The mean response was 73.16 s
+(1.015×). With the pipeline, a mean 1.65 s of tracing
+overlapped packing and installation, including 0.54 s during
+installation. Trace and pack durations increased under concurrency.
+The mean setup was 7.45 s and the mean response was 72.67 s,
+or 1.007× relative to grouped serial construction.
+With all four device lists reduced to one GPU, the response took
+73.66 s. The two-GPU ratios against that run were
+1.007× for grouped serial setup and 1.014× for the pipeline.
+Splitting the work reduced the largest per-device peak from 9,642 to
+6,778 MiB (29.7%). The two samples per variant and single warm original
+do not establish a reliable response speedup. Neither dual-GPU mode cleared the 1.10×
+gate for a larger run.
+
+The C₅ dual-GPU schedules retained 310,611 products, 307,510,007 scatter
+updates and a combined device plan size of 9,946,608,936 bytes. Across
+all recorded gradients and the prior single-device reference, the largest
+component change was below 2.98e-13 Hartree/bohr. Rechecking the independent
+CPU energies from job 63294912 at ±1e-4 bohr gave maximum errors below
+7.65e-10 for the C₃ random direction, 1.83e-9 for the C₅ random direction
+and 9.06e-10 Hartree/bohr for C₅ carbon 0 x. The same parent hashes,
+SCF branches and discrete selections were verified. These checks cover
+three directions. The largest primal or adjoint residual was below 8e-12.
+
+To exercise both schedules with the thread and workspace settings above,
+run the following on a node with two visible GPUs. These commands rebuild
+the parent in each process. Use the response timer for comparisons and
+account for cold setup.
+
+```bash
+for pipeline in 0 1
+do
+    DLPNO_OPEN_CCSD_PIPELINE=$pipeline python -m benchmarks.dlpno_open_capacity c5 \
+        --mode gradient --ri-cache-mib 1024 --devices 0,1 --triples-devices 0,1 \
+        --ring-devices 0,1 --triples-source-devices 0,1 --output "ccsd-$pipeline.json"
+done
+python -m pytest -q tests/test_dlpno_open_ccsd_pipeline.py
+python -m pytest -q tests/test_dlpno_open_local.py tests/test_dlpno_open_triples_parallel.py \
+    -k 'gpu_batched_pullback or gpu_sharded or gpu_joint_ccsd'
+```
+
 ## Scope and failure modes
 
 - Use real, high-spin, occupied-first ROHF or UHF orbitals with integer
