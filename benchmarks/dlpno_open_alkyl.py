@@ -173,13 +173,17 @@ def _instrument(report):
                        'lccsd_t_iterations'):
             stack.enter_context(timer(oa.OpenAdjoint, method, method))
         stack.enter_context(timer(open_ccsd_sources, 'prepare', 'ccsd_sources'))
-        stack.enter_context(timer(BatchPlan, '__init__', 'ccsd_host_plan'))
+        stack.enter_context(timer(BatchPlan, '_trace', 'ccsd_trace'))
+        stack.enter_context(timer(BatchPlan, '_pack', 'ccsd_pack'))
         stack.enter_context(timer(OverlapTranspose, 'solve_triples', 'triples_solve'))
         stack.enter_context(timer(SpinTriples, 'solve_triples', 'triples_solve'))
         stack.enter_context(timer(oa, 'triples_residual', 'triples_residual'))
         stack.enter_context(timer(LocalRIBlocks, 'pullback', 'ri_pullback'))
         stack.enter_context(timer(IndexedCotangent, 'add_to', 'indexed_add'))
         yield
+    # Sum CPU task durations. With pipelining the next trace can run
+    # during packing and device setup, so this is not elapsed wall time.
+    methods['ccsd_host_plan'] = methods['ccsd_trace']+methods['ccsd_pack']
     report['gc_seconds'] = pauses[1]
 
 

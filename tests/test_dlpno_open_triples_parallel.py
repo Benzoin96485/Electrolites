@@ -199,6 +199,7 @@ def test_gpu_joint_ccsd_and_triples_gradient(monkeypatch, sources):
     from benchmarks.dlpno_open_local import driver
     cp = _cuda((0, 1))
     monkeypatch.setenv('DLPNO_OPEN_CCSD_DEVICES', '0,1')
+    monkeypatch.setenv('DLPNO_OPEN_CCSD_PIPELINE', '1' if sources else '0')
     monkeypatch.setenv('DLPNO_OPEN_TRIPLES_DEVICES', '0,1')
     if sources:
         monkeypatch.setenv('DLPNO_OPEN_RING_DEVICES', '0,1')
@@ -211,6 +212,7 @@ def test_gpu_joint_ccsd_and_triples_gradient(monkeypatch, sources):
     np.testing.assert_allclose(gr.kernel(), expected, atol=2e-9, rtol=0.)
     assert cp.cuda.Device().id == current
     assert len(gr.diagnostics['ccsd']['operator']['shards']) == 2
+    assert gr.diagnostics['ccsd']['operator']['build']['pipeline'] == sources
     for name in ('forward', 'operator'):
         assert len(gr.diagnostics['triples'][name]['shards']) == 2
     assert len(gr.diagnostics['triples_links']['source_shards']) == 2

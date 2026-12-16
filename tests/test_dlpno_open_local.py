@@ -604,7 +604,7 @@ def test_batched_pullback_matches_host_with_independent_seeds(monkeypatch, windo
     assert not estimate.products and not estimate.scatters and not estimate.constants
     assert plan.statistics['device_bytes'] == (
         8*plan.size+plan.constants.nbytes+sum(a.nbytes for s in plan.scatters.values() for a in s)
-        +56*sum(map(len, plan.products.values())))
+        +56*sum(len(group) for i in range(plan.depth) for _, _, group in plan.product_groups(i)))
     assert plan.statistics['gemms'] > 0
     parts = [(ix, BatchPlan(view)) for ix, view in row_shards(linear, [1, 0])]
     rng = np.random.default_rng(713)
@@ -783,7 +783,8 @@ def test_gpu_batched_pullback_changes_seeds(cuda_graph, monkeypatch, window):
     assert action.statistics['graph']['released']
 
 
-def test_gpu_sharded_pullback_changes_seeds(cuda_graph, monkeypatch):
+@pytest.mark.parametrize('pipeline', [False, True])
+def test_gpu_sharded_pullback_changes_seeds(cuda_graph, monkeypatch, pipeline):
     import cupy as cp
     from electrolites.dlpno.open_ccsd_gpu import ShardedTranspose, ccsd_devices
     monkeypatch.setenv('DLPNO_OPEN_CCSD_DEVICES', '0,0')
@@ -792,10 +793,12 @@ def test_gpu_sharded_pullback_changes_seeds(cuda_graph, monkeypatch):
     if cp.cuda.runtime.getDeviceCount() < 2:
         pytest.skip('Two visible CUDA devices required')
     monkeypatch.setenv('DLPNO_OPEN_CCSD_DEVICES', '1,0')
+    monkeypatch.setenv('DLPNO_OPEN_CCSD_PIPELINE', str(int(pipeline)))
     current = cp.cuda.Device().id
     linear = _spin_linearization()
     action = ShardedTranspose(linear, ccsd_devices(), [1, 0])
     try:
+        assert action.statistics['build']['pipeline'] == pipeline
         rng = np.random.default_rng(419)
         for seed in (rng.normal(size=22), np.zeros(22), rng.normal(size=22)):
             np.testing.assert_allclose(action(seed), linear([seed])[0], rtol=1e-12, atol=1e-11)
@@ -804,6 +807,30 @@ def test_gpu_sharded_pullback_changes_seeds(cuda_graph, monkeypatch):
         action.close()
     assert cp.cuda.Device().id == current
     assert all(s['graph']['released'] and s['calls'] == 3 for s in action.statistics['shards'])
+
+
+def test_gpu_sharded_build_failure_closes_both_devices(cuda_graph, monkeypatch):
+    import cupy as cp
+    from electrolites.dlpno.open_ccsd_gpu import BatchedTranspose, ShardedTranspose
+    if cp.cuda.runtime.getDeviceCount() < 2:
+        pytest.skip('Two visible CUDA devices required')
+    current = cp.cuda.Device().id
+    monkeypatch.setenv('DLPNO_OPEN_CCSD_PIPELINE', '1')
+    original = BatchedTranspose._install
+    actions = []
+
+    def install(self, plan):
+        actions.append(self)
+        original(self, plan)
+        if len(actions) == 2:
+            raise RuntimeError('failed second upload')
+
+    monkeypatch.setattr(BatchedTranspose, '_install', install)
+    with pytest.raises(RuntimeError, match='failed second upload'):
+        ShardedTranspose(_spin_linearization(), (1, 0), [1, 0])
+    assert cp.cuda.Device().id == current
+    assert len(actions) == 2
+    assert all(a.statistics['graph']['released'] and a.work is None and not a.steps for a in actions)
 
 
 @pytest.mark.parametrize('screen', [False, True])

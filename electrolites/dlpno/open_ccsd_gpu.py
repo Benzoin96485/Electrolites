@@ -152,11 +152,11 @@ extern "C" __global__ void weighted_scatter(const double *input, double *output,
 class BatchedTranspose:
     """One device allocation per table, one schedule reused by every GMRES step."""
 
-    def __init__(self, linear):
-        from . import cuda_graph_replay, vbatch
+    def __init__(self, linear, *, plan=None):
         from .open_ccsd_batch import BatchPlan
 
-        plan = BatchPlan(linear)
+        if plan is None:
+            plan = BatchPlan(linear)
         self.statistics = dict(backend='cupy', kind='batched_ccsd_transpose',
                                device=cp.cuda.Device().id, calls=0,
                                **linear.statistics, **plan.statistics)
@@ -166,6 +166,14 @@ class BatchedTranspose:
         self.stream = cp.cuda.Stream(non_blocking=True)
         self.graph = None
         self.steps = []
+        try:
+            self._install(plan)
+        except BaseException:
+            self.close()
+            raise
+
+    def _install(self, plan):
+        from . import cuda_graph_replay, vbatch
         with self.stream:
             self.work = cp.empty(plan.size)
             self.fixed = cp.asarray(plan.constants)
@@ -177,21 +185,13 @@ class BatchedTranspose:
                     args = (self.work[s:], self.work[d:], cp.asarray(src), cp.asarray(dst), cp.asarray(w),
                             np.int64(src.size), np.int64(pos), np.int64(pos+neg))
                     self.steps.append((_SCATTER, ((src.size+255)//256,), (256,), args))
-                # Group by tile count to keep wide DF blocks separate
-                # from tiny pair projections. No padded multiplication.
-                groups = {}
-                for left, v, c, out, m, n, k in plan.products.get(level, ()):
+                for tm, tn, group in plan.product_groups(level):
+                    left, v, c, out, m, n, k = group.T
                     a = self.work.data.ptr+8*v
                     b = self.fixed.data.ptr+8*c
-                    if not left:
-                        a, b = b, a
-                    tiles = ((m+31)//32, (n+31)//32)
-                    groups.setdefault(tiles, []).append((a, b, self.work.data.ptr+8*out,
-                                                         m, n, k, k, n, n))
-                for (tm, tn), group in groups.items():
-                    table = np.asarray(group, dtype=np.int64)
-                    args = tuple(cp.asarray(np.ascontiguousarray(x)) for x in table[:, :3].T)
-                    dims = cp.asarray(table[:, 3:].astype(np.int32, order='C'))
+                    args = (cp.asarray(np.where(left, a, b)), cp.asarray(np.where(left, b, a)),
+                            cp.asarray(self.work.data.ptr+8*out))
+                    dims = cp.asarray(np.column_stack((m, n, k, k, n, n)).astype(np.int32))
                     # Each temporary product owns its output. The next
                     # scatter sums contributions to shared pair blocks.
                     args += (dims, cp.ones(len(group)), np.int32(tn),
@@ -233,7 +233,8 @@ class BatchedTranspose:
         self.stream.synchronize()
         if self.graph is not None:
             self.graph = None
-            self.statistics['graph']['released'] = True
+            if 'graph' in self.statistics:
+                self.statistics['graph']['released'] = True
         self.steps.clear()
         self.seed = self.result = self.work = self.fixed = None
 
@@ -246,20 +247,25 @@ class ShardedTranspose:
     """Apply the sum of row-block VJPs during a single host Krylov solve."""
 
     def __init__(self, linear, devices, owners):
-        from .open_ccsd_batch import row_shards
+        from .open_ccsd_batch import build_shards
         if set(owners) != set(range(len(devices))):
             raise ValueError('Each CCSD device needs its own residual rows')
         self.parts = []
         stats = []
+
+        def install(i, ix, view, plan):
+            device = devices[i]
+            with cp.cuda.Device(device):
+                seed = _pinned(ix.size)
+                result = _pinned(linear.inputs[0].value.size)
+                action = BatchedTranspose(view, plan=plan)
+                self.parts.append((device, ix, action, seed, result))
+                action.statistics['seed_elements'] = ix.size
+                stats.append(action.statistics)
+
         try:
-            for device, (ix, view) in zip(devices, row_shards(linear, owners), strict=True):
-                with cp.cuda.Device(device):
-                    seed = _pinned(ix.size)
-                    result = _pinned(linear.inputs[0].value.size)
-                    action = BatchedTranspose(view)
-                    self.parts.append((device, ix, action, seed, result))
-                    action.statistics['seed_elements'] = ix.size
-                    stats.append(action.statistics)
+            pipeline = os.environ.get('DLPNO_OPEN_CCSD_PIPELINE', '0') == '1'
+            build = build_shards(linear, owners, install, pipeline=pipeline)
         except BaseException:
             self.close()
             raise
@@ -268,7 +274,7 @@ class ShardedTranspose:
             'unit_scatter_elements',
             'table_bytes', 'device_bytes', 'kernel_launches')}
         self.statistics = dict(backend='cupy', kind='batched_ccsd_transpose', calls=0,
-                               partition='spatial_pairs', devices=devices, shards=stats,
+                               partition='spatial_pairs', devices=devices, shards=stats, build=build,
                                peak_device_plan_bytes=max(s['device_bytes'] for s in stats),
                                **linear.statistics, **totals)
 

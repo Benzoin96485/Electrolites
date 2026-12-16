@@ -6,9 +6,12 @@ The result is a sequence of independent GEMMs and weighted scatters,
 without traversing the pair equations again or forming a Jacobian.
 """
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from itertools import combinations
 from math import prod
 import os
+from time import perf_counter
 from types import SimpleNamespace
 
 import numpy as np
@@ -101,8 +104,51 @@ def row_shards(linear, owners):
                                   active=active, records=records, statistics=stats)
 
 
+def build_shards(linear, owners, install, *, pipeline):
+    """Overlap the next symbolic trace with packing and installing this shard.
+
+    Only one thread walks the read-only host graph at a time. The caller
+    owns every device operation, including graph capture. Stop at one
+    lookahead so the number of live host plans stays bounded on four GPUs.
+    """
+    views = row_shards(linear, owners)
+    count = max(owners)+1
+
+    def trace():
+        start = perf_counter()
+        ix, view = next(views)
+        plan = BatchPlan(view, defer_pack=True)
+        return ix, view, plan, start, perf_counter()
+
+    enabled = pipeline and count > 1
+    timings = dict(pipeline=enabled, trace_seconds=0., pack_seconds=0.,
+                   install_seconds=0., overlap_seconds=0., install_overlap_seconds=0.)
+    start = upload = previous_end = perf_counter()
+    executor = ThreadPoolExecutor(1, thread_name_prefix='ccsd-plan') if enabled else nullcontext()
+    with executor as pool:
+        future = None
+        for i in range(count):
+            ix, view, plan, begin, end = trace() if future is None else future.result()
+            future = pool.submit(trace) if enabled and i+1 < count else None
+            timings['trace_seconds'] += end-begin
+            timings['overlap_seconds'] += max(0., min(end, previous_end)-begin)
+            timings['install_overlap_seconds'] += max(0., min(end, previous_end)-max(begin, upload))
+            pack = perf_counter()
+            plan._pack()
+            upload = perf_counter()
+            install(i, ix, view, plan)
+            del plan, view
+            previous_end = perf_counter()
+            timings['pack_seconds'] += upload-pack
+            timings['install_seconds'] += previous_end-upload
+    timings['wall_seconds'] = perf_counter()-start
+    return timings
+
+
 class _Bar(NDArrayOperatorsMixin):
     """A view of a cotangent buffer, optionally weighted element by element."""
+
+    __slots__ = ('plan', 'index', 'ready', 'shape', 'ndim', 'weight')
 
     def __init__(self, plan, index, ready, weight=1.):
         self.plan, self.index, self.ready = plan, np.asarray(index), ready
@@ -111,7 +157,7 @@ class _Bar(NDArrayOperatorsMixin):
 
     def _view(self, fn):
         return _Bar(self.plan, fn(self.index), self.ready,
-                    fn(self.weight) if np.ndim(self.weight) else self.weight)
+                    fn(self.weight) if getattr(self.weight, 'ndim', 0) else self.weight)
 
     def __getitem__(self, key):
         return self._view(lambda a: a[key])
@@ -149,7 +195,7 @@ class _Bar(NDArrayOperatorsMixin):
                 raise ValueError('Nonlinear operation in amplitude transpose')
             weight = self.weight*factor
             ix = np.broadcast_to(self.index, np.broadcast_shapes(self.shape, np.shape(weight)))
-            if np.ndim(weight):
+            if getattr(weight, 'ndim', 0):
                 weight = np.broadcast_to(weight, ix.shape)
             return _Bar(self.plan, ix, self.ready, weight)
         if fn is np.matmul:
@@ -206,7 +252,12 @@ class BatchPlan:
     # offsets within their respective windows are stored for each update.
     WINDOW = 2**32
 
-    def __init__(self, linear, *, estimate=False):
+    def __init__(self, linear, *, estimate=False, defer_pack=False):
+        self._trace(linear, estimate)
+        if not estimate and not defer_pack:
+            self._pack()
+
+    def _trace(self, linear, estimate):
         # A dry trace includes the same contractions, masks and constant
         # deduplication but never packs tables or allocates a device workspace.
         self.estimate = estimate
@@ -262,8 +313,8 @@ class BatchPlan:
         # and one FP64 coefficient. Exclude allocator and driver overhead.
         self.statistics['device_bytes'] = sum(self.statistics[k] for k in
             ('workspace_bytes', 'fixed_bytes', 'scatter_bytes', 'table_bytes'))
-        if estimate:
-            return
+
+    def _pack(self):
         self.constants = np.concatenate(self.constants, dtype=np.float64) if self.constants else np.empty(0)
         # Pack one level at a time so packed and unpacked tables do not
         # coexist for the entire schedule. All negative sentinels are gone.
@@ -293,7 +344,7 @@ class BatchPlan:
         keep = src >= 0
         count = int(np.count_nonzero(keep))
         self.scatter_elements += count
-        unit = (self.unit_scatter and np.ndim(bar.weight) == 0
+        unit = (self.unit_scatter and not getattr(bar.weight, 'ndim', 0)
                 and bar.weight in (1., -1.))
         if unit:
             sign = int(bar.weight == -1.)
@@ -351,7 +402,7 @@ class BatchPlan:
             return _Bar(self, out, bar.ready)
         src, level = bar.index.ravel(), bar.ready
         start = int(src[0])
-        if (np.ndim(bar.weight) or bar.weight != 1. or start < 0
+        if (getattr(bar.weight, 'ndim', 0) or bar.weight != 1. or start < 0
                 or not np.array_equal(src, np.arange(start, start+src.size, dtype=src.dtype))):
             tmp = self.alloc(bar.shape)
             self.scatter(bar, tmp)
@@ -364,14 +415,35 @@ class BatchPlan:
             if not self.estimate:
                 self.constants.append(fixed.ravel())
             self.fixed_size += fixed.size
-        self.gemms += prod(shape[:-2])
+        count = prod(shape[:-2])
+        self.gemms += count
         if self.estimate:
             return _Bar(self, out, level+1)
-        offset = self._fixed[key][0]
-        for slot in range(prod(shape[:-2])):
-            self.products[level].append((left, start+slot*prod(bar.shape[-2:]),
-                offset+slot*prod(fixed.shape[-2:]), int(out.flat[0])+slot*m*n, m, n, k))
+        # Keep entire strided products together. In particular a DF batch
+        # needs just one Python record, independent of the auxiliary rank.
+        tiles = (level, (m+31)//32, (n+31)//32)
+        self.products[tiles].append((left, start, self._fixed[key][0], int(out.flat[0]),
+                                     m, n, k, count))
         return _Bar(self, out, level+1)
+
+    def product_groups(self, level):
+        """Expand one launch at a time into 64-bit element offsets."""
+        for (stage, tm, tn), group in self.products.items():
+            if stage != level:
+                continue
+            table = np.asarray(group, dtype=np.int64)
+            counts = table[:, -1]
+            if counts.max() > 1:
+                # The first element of each batch has slot zero. Keep the
+                # original product order within each tile group.
+                starts = counts.cumsum()-counts
+                table = np.repeat(table, counts, axis=0)
+                slot = np.arange(len(table), dtype=np.int64)-np.repeat(starts, counts)
+                left, v, c, out, m, n, k, _ = table.T
+                v += slot*k*np.where(left, m, n)
+                c += slot*k*np.where(left, n, m)
+                out += slot*m*n
+            yield tm, tn, table[:, :7]
 
     def apply_numpy(self, vector):
         """Reference execution of the same address tables for CPU regression tests."""
@@ -385,7 +457,8 @@ class BatchPlan:
                 np.add.at(work[d:], dst[:pos], work[s:][src[:pos]])
                 np.add.at(work[d:], dst[pos:split], -work[s:][src[pos:split]])
                 np.add.at(work[d:], dst[split:], work[s:][src[split:]]*weights)
-            for left, v, c, out, m, n, k in self.products.get(level, ()):
-                a, b = (work[v:], self.constants[c:]) if left else (self.constants[c:], work[v:])
-                work[out:out+m*n] += (a[:m*k].reshape(m, k) @ b[:k*n].reshape(k, n)).ravel()
+            for _, _, table in self.product_groups(level):
+                for left, v, c, out, m, n, k in table:
+                    a, b = (work[v:], self.constants[c:]) if left else (self.constants[c:], work[v:])
+                    work[out:out+m*n] += (a[:m*k].reshape(m, k) @ b[:k*n].reshape(k, n)).ravel()
         return work[self.result]
