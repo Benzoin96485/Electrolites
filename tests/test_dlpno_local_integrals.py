@@ -136,6 +136,16 @@ def water_pair():
     return base
 
 
+def test_empty_pao_mask_preserves_ao_rows(water_pair):
+    maps = LocalRIBlocks(water_pair, lmo_cut=1.e-5, pao_cut=1.e-5).maps
+    columns = np.empty(0, dtype=int)
+    rows, coefficients = maps.matrix('pao', columns, [0, 2])
+    mask = maps.mask('pao', columns, rows)
+    assert mask.dtype == np.bool_
+    assert mask.shape == coefficients.shape == (len(rows), 0)
+    assert maps.mask('pao', columns, rows[:0]).shape == (0, 0)
+
+
 def test_local_block_exact_limit_and_bounded_cache(water_pair):
     base = water_pair
     blocks = LocalRIBlocks(base, lmo_cut=0., pao_cut=0., cache_bytes=1 << 16)

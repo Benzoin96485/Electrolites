@@ -113,6 +113,9 @@ class CoefficientMaps:
         return rows, matrix
 
     def mask(self, kind, columns, rows):
+        # A local dipole domain can contain no PAOs in a minimal basis.
+        if len(columns) == 0:
+            return np.empty((len(rows), 0), dtype=bool)
         return np.column_stack([np.isin(self.base.bf_atom[rows], self.atoms[kind][int(c)])
                                 for c in columns])
 
