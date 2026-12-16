@@ -204,7 +204,10 @@ the imported source MOs with the cc-pVDZ overlap before projection.
 
 ## Remaining scope
 
-Neutral EE and spin-flip left eigenvectors, CVS, CCSD(2), transitions
+For core ionization, [CVS-IP](M3_CVS.md) supports `core` and `spin`
+on the same Dyson interface. The chosen core must remain active.
+
+Open-shell EE and spin-flip left eigenvectors, CCSD(2), transitions
 from electronically excited initial states, local EOM, gradients and
 complex orbitals remain outside this implementation. The tests cover
 small molecules. See the [memory limits](M2_DFUEOM.md#limits) for

@@ -345,7 +345,8 @@ device cannot hold it beside the intermediates (ferrocenium spin flip,
   remain open. The charged IP/EA solvers support `left=True` and
   [Dyson orbitals](M3_UEOM_DYSON.md). The partitioned IP/EA equations
   (`partition='mp'` or `'full'`) raise `NotImplementedError`.
-- **No CCSD(2), CVS-EOM or EOM-(T) corrections** (the rest of G09).
+- [CVS-EOM](M3_CVS.md) covers IP and spin-conserving EE for selected
+  core holes. CCSD(2) and EOM-(T) corrections remain open.
 - **Memory.** The intermediates stay on the device: EOM-EA keeps PySCF's
   eight o v³ blocks (W_vvov and W_vvvo, four spin cases each), EOM-EE
   and the spin flip four (W_vovv). With the fitted B and the amplitudes,

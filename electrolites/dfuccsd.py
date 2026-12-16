@@ -854,14 +854,17 @@ class DFUCCSD(pyscf_uccsd.UCCSD):
                partition=None, eris=None):
         return self.EOMEA().kernel(nroots, left, koopmans, guess, partition, eris)
 
-    def dyson_orbitals(self, sector='IP', nroots=1, koopmans=False, guess=None):
+    def dyson_orbitals(self, sector='IP', nroots=1, koopmans=False, guess=None,
+                       *, core=None, spin=None):
         """Two-sided ground-state IP/EA Dyson orbitals and pole strengths.
 
         Runs CCSD Lambda if needed. Returns a ``ueom_dyson.DysonOrbitals``
-        with one row per root, even for a single root.
+        with one row per root, even for a single root. For CVS-IP, select
+        full occupied MO indices with ``core`` and optionally restrict the
+        removed spin. See ``electrolites.cvs.space``.
         """
         from electrolites.ueom_dyson import dyson_orbitals
-        return dyson_orbitals(self, sector, nroots, koopmans, guess)
+        return dyson_orbitals(self, sector, nroots, koopmans, guess, core=core, spin=spin)
 
     def eomee_ccsd(self, nroots=1, koopmans=False, guess=None, eris=None):
         return self.EOMEESpinKeep().kernel(nroots, koopmans, guess, eris)
