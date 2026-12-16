@@ -1,0 +1,2378 @@
+{
+  "description": "Open-shell terminal radicals, ROHF/STO-3G DLPNO-CCSD(T1) response. Each sequence uses one process and one CPU parent per geometry, reloaded for each response. Only the response is timed. Durations in seconds, energy in Eh, gradients in Eh/bohr.",
+  "protocol": {
+    "gpu": "NVIDIA A100-SXM4-80GB",
+    "cache_MiB": 1024,
+    "source_workers": 3,
+    "host_blas_threads": 1,
+    "triples_workspace_MiB": 1024,
+    "ring_workspace_MiB": 256,
+    "defer_gc": true,
+    "series": [
+      {
+        "job": "63297539",
+        "node": "nid200336",
+        "revision": "d82b848",
+        "order": [
+          "c3-ringwarm",
+          "c5-dual",
+          "c5-base",
+          "c5-single"
+        ],
+        "sources": {
+          "electrolites/dlpno/open_ring_parallel.py": "f1efb08ac6480cd49fcca9736e93ff8b57f862628cbf5edbadc14bffd7da4ef5",
+          "electrolites/dlpno/open_ccsd_sources.py": "3777ba5dea08c9a2f547cabea81dd00ce3a158e094d1436a8fe1fbe094889cae",
+          "benchmarks/dlpno_open_capacity.py": "cee002fff828123507473f8bc25b1ead09308b27842baaeb3b6154995a8436cb",
+          "tests/test_dlpno_open_ring_parallel.py": "7d99d1eff572ffc4504e9f62f1be29fab73bc587ae10541cbc577d42f45240a6"
+        }
+      },
+      {
+        "job": "63297858",
+        "node": "nid200420",
+        "changes": "Early version with separate streams per wave. Stopped after the first C5 sample and excluded from paired performance ratios.",
+        "order": [
+          "c3-prototype",
+          "c5-prototype"
+        ],
+        "sources": {
+          "electrolites/dlpno/open_source_devices.py": "07e14f43732af7d42c96a2904640e00963a1dc80f73faccebc15f5a610d96a58",
+          "electrolites/dlpno/open_ring_parallel.py": "4f72487fbe6f1682641552e6cf49048a091ae5fdda5d96753d1022c196683fbb",
+          "electrolites/dlpno/open_ccsd_sources.py": "3777ba5dea08c9a2f547cabea81dd00ce3a158e094d1436a8fe1fbe094889cae",
+          "electrolites/dlpno/open_triples_sources.py": "bf3f3ff468528ad35e139195a764fd28b731e9225835e152625e6f1fee2c7055",
+          "electrolites/dlpno/open_triples_projected.py": "c3534bffe0b9070a03004ee2a5c014ce94b0f28ea1e7836de71e8caf4fce687c",
+          "benchmarks/dlpno_open_capacity.py": "a8b898fde40c929b8a9d4f8a2445653d8f64922ec9b7664863476ef8db4f671d",
+          "tests/test_dlpno_open_ring_parallel.py": "7d99d1eff572ffc4504e9f62f1be29fab73bc587ae10541cbc577d42f45240a6",
+          "tests/test_dlpno_open_triples_parallel.py": "337280dc70b68205ca302714d7b7fae42b540831dc3d98020122b269f3d3d563",
+          "tests/test_dlpno_open_triples_sources.py": "482debe100dfa8ea3e5624af17ad506b3d233d57a3369a03b13f2b6a876621c8"
+        }
+      },
+      {
+        "job": "63298126",
+        "node": "nid200420",
+        "revision": "c8f063da31ef36dcc8783fbd164bb94d90ad663b",
+        "order": [
+          "c3-warm",
+          "c5-ctrl",
+          "c5-joint",
+          "c5-two",
+          "c5-one"
+        ],
+        "sources": {
+          "electrolites/dlpno/open_source_devices.py": "7b6f662b84d324be5f42dc92bbad6d33905031531c3bf3a89d6bb8c718a4815e",
+          "electrolites/dlpno/open_ring_parallel.py": "4f72487fbe6f1682641552e6cf49048a091ae5fdda5d96753d1022c196683fbb",
+          "electrolites/dlpno/open_ccsd_sources.py": "3777ba5dea08c9a2f547cabea81dd00ce3a158e094d1436a8fe1fbe094889cae",
+          "electrolites/dlpno/open_triples_sources.py": "bf3f3ff468528ad35e139195a764fd28b731e9225835e152625e6f1fee2c7055",
+          "electrolites/dlpno/open_triples_projected.py": "c3534bffe0b9070a03004ee2a5c014ce94b0f28ea1e7836de71e8caf4fce687c",
+          "benchmarks/dlpno_open_capacity.py": "a8b898fde40c929b8a9d4f8a2445653d8f64922ec9b7664863476ef8db4f671d",
+          "tests/test_dlpno_open_ring_parallel.py": "7d99d1eff572ffc4504e9f62f1be29fab73bc587ae10541cbc577d42f45240a6",
+          "tests/test_dlpno_open_triples_parallel.py": "337280dc70b68205ca302714d7b7fae42b540831dc3d98020122b269f3d3d563",
+          "tests/test_dlpno_open_triples_sources.py": "482debe100dfa8ea3e5624af17ad506b3d233d57a3369a03b13f2b6a876621c8"
+        }
+      }
+    ],
+    "cpu_parent": "63279303",
+    "directional_energy_job": "63294912",
+    "energy_record": "dlpno_open_spin_parallel_20261216.json",
+    "energy_record_sha256": "e2cf3cd0c9e5c919a2a6fea95465151ac6a60dbad97a400dd17b323b6b50ffe6",
+    "device_order": [
+      "CCSD transpose",
+      "iterative T3",
+      "mixed rings",
+      "TNO source projections"
+    ],
+    "sample_interval_ms": 200,
+    "device_note": "The maximum sampled process memory on each visible GPU is recorded, in descending order. A context can appear on a GPU without an assigned tile. Host RSS high water marks are cumulative within each series."
+  },
+  "cases": {
+    "c3": {
+      "atoms": 10,
+      "nao": 22,
+      "aux": 242,
+      "pairs": 100,
+      "strong": 80,
+      "triples": 164,
+      "spin_triples": 821,
+      "fd": [
+        {
+          "seed": 472,
+          "bohr": 0.0001,
+          "plus": -116.43299704781066,
+          "minus": -116.43299323649923,
+          "errors": {
+            "ringwarm": -7.641641902589313e-10,
+            "prototype": -7.641641763811435e-10,
+            "warm": -7.641643880174076e-10
+          }
+        }
+      ],
+      "parent_sha256": "783af69188b6c4c56c141b5f551ad54584f6499d707632d34447bfb973c98880",
+      "runs": {
+        "ringwarm": {
+          "job": "63297539",
+          "raw_sha256": "57411a741cb67589109db1ef8fda167c3a0a9714e31cc00116f46ca4ea234924",
+          "device_counts": [
+            1,
+            1,
+            2,
+            0
+          ],
+          "seconds": {
+            "response": 30.89227603096515,
+            "ccsd_sources": 0.7266319739865139,
+            "other_reverse": 6.352841365907807,
+            "reverse": 10.556516696000472,
+            "ccsd_setup": 2.8715737180318683,
+            "ccsd_solve": 0.26263699296396226,
+            "ccsd_host_check": 0.8171106150257401,
+            "ccsd_forward": 2.858436369046103,
+            "triples_forward": 7.8042138810269535,
+            "ccsd_adjoint": 3.9513213260215707,
+            "triples_adjoint": 0.2523540040710941,
+            "ri_and_cleanup": 0.4623890200164169,
+            "remaining": 9.210720064875204
+          },
+          "gpu_peak_MiB": [
+            3160,
+            678
+          ],
+          "pool_bytes_device0": [
+            [
+              "lccsd",
+              149640192
+            ],
+            [
+              "triples",
+              493889024
+            ],
+            [
+              "correlation_reverse",
+              1495560704
+            ]
+          ],
+          "host_peak_MiB": 5919.890625,
+          "gradient": [
+            [
+              -0.005249663779092126,
+              -0.0027627651495554448,
+              -0.0003337046651666931
+            ],
+            [
+              0.01720460648134335,
+              0.013649856302800991,
+              6.871706543101668e-05
+            ],
+            [
+              -0.0011536251871965553,
+              -8.11046977221468e-05,
+              7.270460825845368e-06
+            ],
+            [
+              0.011419266040510703,
+              -0.0033304873019173245,
+              0.00011728615501596395
+            ],
+            [
+              0.002122022340975695,
+              0.011591947405859615,
+              0.00010946961982475405
+            ],
+            [
+              0.00020016640356694646,
+              -0.01774275795357999,
+              -0.013665868791760072
+            ],
+            [
+              -0.00034822671040051487,
+              -0.017592891575635625,
+              0.014174271423860796
+            ],
+            [
+              -0.016214887614648746,
+              -0.006696944319155473,
+              -0.00014436960122144778
+            ],
+            [
+              -0.0038247324824801565,
+              0.011352982753078715,
+              -0.012580678435502854
+            ],
+            [
+              -0.004154925492577455,
+              0.011612164535822485,
+              0.012247606768692687
+            ]
+          ],
+          "translation": 4.198030811863873e-15,
+          "live_pool_bytes_after_cleanup": 2048,
+          "max_residual": 6.354441170301761e-12,
+          "energy_error": 9.947598300641403e-14,
+          "graph": {
+            "records": 157341,
+            "value_elements": 358415210,
+            "value_bytes": 2867321680,
+            "source_window": {
+              "workers": 3,
+              "window": 16,
+              "budget_bytes": 268435456,
+              "peak_bytes": 134508736,
+              "submitted": 760,
+              "max_pending": 16,
+              "wait_seconds": 0.3517343226703815,
+              "oversized": 0
+            }
+          },
+          "ring": {
+            "workspace_bytes": 268435456,
+            "largest_tile_bytes": 18837008,
+            "domains": 706,
+            "fallback_domains": 0,
+            "waves": 22,
+            "forward_seconds": 0.17963133001467213,
+            "reverse_seconds": 0.22298481198959053,
+            "shards": [
+              {
+                "device": 0,
+                "cost": 317201106,
+                "forward_tiles": 22,
+                "reverse_tiles": 22,
+                "forward_rows": 1306,
+                "reverse_rows": 1306
+              },
+              {
+                "device": 1,
+                "cost": 315112568,
+                "forward_tiles": 22,
+                "reverse_tiles": 22,
+                "forward_rows": 1290,
+                "reverse_rows": 1290
+              }
+            ]
+          },
+          "triples_sources": {
+            "backend": "cupy",
+            "tiles": 28,
+            "reverse_tiles": 18,
+            "spin_triples": 2463,
+            "reverse_spin_triples": 1642,
+            "scalar_spin_triples": 0,
+            "estimated_peak_tile_bytes": 1063895424,
+            "workspace_limit_bytes": 1073741824,
+            "largest_domain_bytes": 55121728,
+            "forward_seconds": 0.573158027138561,
+            "reverse_seconds": 0.37418414501007646,
+            "omitted_ri_elements": 35272976,
+            "screened_source_triplets": 0,
+            "pair_densities": 55,
+            "unique_tno_bases": 14,
+            "reused_spectra": 164,
+            "shared_t0": false
+          },
+          "ccsd_plan_device_bytes": 2071785448
+        },
+        "prototype": {
+          "job": "63297858",
+          "raw_sha256": "24fa667f7e8bd4a0a461377bfbd6cc1b0da9e6743e7c88bf6f9a1aa956b31056",
+          "device_counts": [
+            1,
+            1,
+            2,
+            2
+          ],
+          "seconds": {
+            "response": 23.73311048699543,
+            "ccsd_sources": 0.7588156390120275,
+            "other_reverse": 5.915891637967434,
+            "reverse": 10.21306173299672,
+            "ccsd_setup": 2.9665373059688136,
+            "ccsd_solve": 0.26298809598665684,
+            "ccsd_host_check": 0.7963342300499789,
+            "ccsd_forward": 2.855480629950762,
+            "triples_forward": 5.5308356279856525,
+            "ccsd_adjoint": 4.025859632005449,
+            "triples_adjoint": 0.27131046302383766,
+            "ri_and_cleanup": 0.41505127103300765,
+            "remaining": 4.718681225029286
+          },
+          "gpu_peak_MiB": [
+            7986,
+            4850
+          ],
+          "pool_bytes_device0": [
+            [
+              "lccsd",
+              149640192
+            ],
+            [
+              "triples",
+              2507886592
+            ],
+            [
+              "correlation_reverse",
+              6106883072
+            ]
+          ],
+          "host_peak_MiB": 5970.98828125,
+          "gradient": [
+            [
+              -0.005249663779092011,
+              -0.0027627651495548897,
+              -0.00033370466516682336
+            ],
+            [
+              0.017204606481343337,
+              0.01364985630280072,
+              6.871706543119142e-05
+            ],
+            [
+              -0.001153625187196609,
+              -8.110469772200542e-05,
+              7.270460825689297e-06
+            ],
+            [
+              0.011419266040510516,
+              -0.003330487301917283,
+              0.00011728615501595956
+            ],
+            [
+              0.002122022340975773,
+              0.011591947405859677,
+              0.0001094696198247715
+            ],
+            [
+              0.0002001664035670783,
+              -0.01774275795358003,
+              -0.013665868791760266
+            ],
+            [
+              -0.00034822671040052745,
+              -0.017592891575635743,
+              0.014174271423860962
+            ],
+            [
+              -0.01621488761464894,
+              -0.006696944319155657,
+              -0.00014436960122154102
+            ],
+            [
+              -0.003824732482480125,
+              0.011352982753078538,
+              -0.012580678435502604
+            ],
+            [
+              -0.00415492549257738,
+              0.01161216453582252,
+              0.012247606768692701
+            ]
+          ],
+          "translation": 4.152928001488476e-15,
+          "live_pool_bytes_after_cleanup": 2048,
+          "max_residual": 6.354441183854288e-12,
+          "energy_error": 9.947598300641403e-14,
+          "graph": {
+            "records": 149573,
+            "value_elements": 371288811,
+            "value_bytes": 2970310488,
+            "source_window": {
+              "workers": 3,
+              "window": 16,
+              "budget_bytes": 268435456,
+              "peak_bytes": 138054880,
+              "submitted": 760,
+              "max_pending": 16,
+              "wait_seconds": 0.16230400459608063,
+              "oversized": 0
+            }
+          },
+          "ring": {
+            "workspace_bytes": 268435456,
+            "largest_tile_bytes": 18837008,
+            "domains": 706,
+            "fallback_domains": 0,
+            "waves": 22,
+            "forward_seconds": 0.17993426410248503,
+            "reverse_seconds": 0.2063273619278334,
+            "shards": [
+              {
+                "device": 0,
+                "cost": 317201106,
+                "forward_tiles": 22,
+                "reverse_tiles": 22,
+                "forward_rows": 1306,
+                "reverse_rows": 1306
+              },
+              {
+                "device": 1,
+                "cost": 315112568,
+                "forward_tiles": 22,
+                "reverse_tiles": 22,
+                "forward_rows": 1290,
+                "reverse_rows": 1290
+              }
+            ]
+          },
+          "triples_sources": {
+            "backend": "cupy",
+            "tiles": 35,
+            "reverse_tiles": 24,
+            "spin_triples": 2463,
+            "reverse_spin_triples": 1642,
+            "scalar_spin_triples": 0,
+            "estimated_peak_tile_bytes": 1054203224,
+            "workspace_limit_bytes": 1073741824,
+            "largest_domain_bytes": 55121728,
+            "forward_seconds": 0.7149735960992984,
+            "reverse_seconds": 0.6297541338717565,
+            "shards": [
+              {
+                "device": 0,
+                "forward_rows": 1331,
+                "reverse_rows": 893,
+                "forward_tiles": 18,
+                "reverse_tiles": 12,
+                "overlaps": 6475
+              },
+              {
+                "device": 1,
+                "forward_rows": 1132,
+                "reverse_rows": 749,
+                "forward_tiles": 17,
+                "reverse_tiles": 12,
+                "overlaps": 5249
+              }
+            ],
+            "waves": 18,
+            "unprojected_tiles": 0,
+            "omitted_ri_elements": 35272976,
+            "screened_source_triplets": 0,
+            "pair_densities": 55,
+            "unique_tno_bases": 14,
+            "reused_spectra": 164,
+            "shared_t0": false
+          },
+          "ccsd_plan_device_bytes": 2071785448
+        },
+        "warm": {
+          "job": "63298126",
+          "raw_sha256": "a02f2f6590c006758de71d9854a15b423c68dece7e5800424d1e2b9d13490110",
+          "device_counts": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "seconds": {
+            "response": 22.46528240200132,
+            "ccsd_sources": 0.7489532589679584,
+            "other_reverse": 5.558845762978308,
+            "reverse": 10.118763834005222,
+            "ccsd_setup": 3.2476384649635293,
+            "ccsd_solve": 0.25503805599873886,
+            "ccsd_host_check": 0.811012099031359,
+            "ccsd_forward": 2.902762353012804,
+            "triples_forward": 4.529607710952405,
+            "ccsd_adjoint": 4.313688619993627,
+            "triples_adjoint": 0.24622945103328675,
+            "ri_and_cleanup": 0.41784244403243065,
+            "remaining": 4.49630605999846
+          },
+          "gpu_peak_MiB": [
+            2318,
+            2186
+          ],
+          "pool_bytes_device0": [
+            [
+              "lccsd",
+              80482816
+            ],
+            [
+              "triples",
+              289911296
+            ],
+            [
+              "correlation_reverse",
+              896329728
+            ]
+          ],
+          "host_peak_MiB": 4817.03515625,
+          "gradient": [
+            [
+              -0.005249663779090603,
+              -0.0027627651495542166,
+              -0.00033370466516664257
+            ],
+            [
+              0.01720460648134191,
+              0.013649856302800065,
+              6.871706543104425e-05
+            ],
+            [
+              -0.001153625187196649,
+              -8.110469772208695e-05,
+              7.2704608255680565e-06
+            ],
+            [
+              0.011419266040510537,
+              -0.0033304873019173523,
+              0.00011728615501595274
+            ],
+            [
+              0.0021220223409756465,
+              0.01159194740585965,
+              0.00010946961982475204
+            ],
+            [
+              0.00020016640356692987,
+              -0.0177427579535798,
+              -0.01366586879175996
+            ],
+            [
+              -0.00034822671040053536,
+              -0.01759289157563581,
+              0.014174271423860685
+            ],
+            [
+              -0.016214887614648565,
+              -0.006696944319155514,
+              -0.00014436960122148594
+            ],
+            [
+              -0.003824732482480161,
+              0.01135298275307841,
+              -0.012580678435502687
+            ],
+            [
+              -0.004154925492577383,
+              0.01161216453582246,
+              0.012247606768692812
+            ]
+          ],
+          "translation": 4.1945613649119196e-15,
+          "live_pool_bytes_after_cleanup": 2048,
+          "max_residual": 6.354441183854288e-12,
+          "energy_error": 9.947598300641403e-14,
+          "graph": {
+            "records": 151383,
+            "value_elements": 371224541,
+            "value_bytes": 2969796328,
+            "source_window": {
+              "workers": 3,
+              "window": 16,
+              "budget_bytes": 268435456,
+              "peak_bytes": 138054880,
+              "submitted": 760,
+              "max_pending": 16,
+              "wait_seconds": 0.16490488918498158,
+              "oversized": 0
+            }
+          },
+          "ring": {
+            "workspace_bytes": 268435456,
+            "largest_tile_bytes": 18837008,
+            "domains": 706,
+            "fallback_domains": 0,
+            "waves": 22,
+            "forward_seconds": 0.1393322751391679,
+            "reverse_seconds": 0.1485973350936547,
+            "shards": [
+              {
+                "device": 0,
+                "cost": 317201106,
+                "forward_tiles": 22,
+                "reverse_tiles": 22,
+                "forward_rows": 1306,
+                "reverse_rows": 1306
+              },
+              {
+                "device": 1,
+                "cost": 315112568,
+                "forward_tiles": 22,
+                "reverse_tiles": 22,
+                "forward_rows": 1290,
+                "reverse_rows": 1290
+              }
+            ]
+          },
+          "triples_sources": {
+            "backend": "cupy",
+            "tiles": 35,
+            "reverse_tiles": 24,
+            "spin_triples": 2463,
+            "reverse_spin_triples": 1642,
+            "scalar_spin_triples": 0,
+            "estimated_peak_tile_bytes": 1054203224,
+            "workspace_limit_bytes": 1073741824,
+            "largest_domain_bytes": 55121728,
+            "forward_seconds": 0.4176740849507041,
+            "reverse_seconds": 0.3614997148979455,
+            "shards": [
+              {
+                "device": 0,
+                "forward_rows": 1331,
+                "reverse_rows": 893,
+                "forward_tiles": 18,
+                "reverse_tiles": 12,
+                "overlaps": 6475
+              },
+              {
+                "device": 1,
+                "forward_rows": 1132,
+                "reverse_rows": 749,
+                "forward_tiles": 17,
+                "reverse_tiles": 12,
+                "overlaps": 5249
+              }
+            ],
+            "waves": 18,
+            "unprojected_tiles": 0,
+            "omitted_ri_elements": 35272976,
+            "screened_source_triplets": 0,
+            "pair_densities": 55,
+            "unique_tno_bases": 14,
+            "reused_spectra": 164,
+            "shared_t0": false
+          },
+          "ccsd_plan_device_bytes": 2582232504
+        }
+      },
+      "max_abs_changes": {
+        "ringwarm vs prototype": 5.551115123125783e-16,
+        "ringwarm vs warm": 1.5230872119076366e-15,
+        "ringwarm vs archive": 8.760353553682876e-16,
+        "prototype vs warm": 1.4259426972529354e-15,
+        "prototype vs archive": 7.060324547225605e-16,
+        "warm vs archive": 2.0816681711721685e-15
+      },
+      "ratios": {}
+    },
+    "c5": {
+      "atoms": 16,
+      "nao": 36,
+      "aux": 394,
+      "pairs": 238,
+      "strong": 146,
+      "triples": 373,
+      "spin_triples": 2133,
+      "fd": [
+        {
+          "seed": 472,
+          "bohr": 0.0001,
+          "plus": -193.7269959166107,
+          "minus": -193.72699256601072,
+          "errors": {
+            "base": -1.8218393946223266e-09,
+            "dual": -1.8217599165315512e-09,
+            "single": -1.8218307279438406e-09,
+            "prototype": -1.8218601766095688e-09,
+            "ctrl": -1.8218285213755792e-09,
+            "joint": -1.8218445918538606e-09,
+            "two": -1.8218586361751221e-09,
+            "one": -1.8218448138984655e-09
+          }
+        },
+        {
+          "seed": null,
+          "bohr": 0.0001,
+          "plus": -193.72699477151497,
+          "minus": -193.72699370753176,
+          "errors": {
+            "base": -9.049870818012007e-10,
+            "dual": -9.050265155352566e-10,
+            "single": -9.050176372205065e-10,
+            "prototype": -9.050004374372422e-10,
+            "ctrl": -9.050132518395593e-10,
+            "joint": -9.050193927606642e-10,
+            "two": -9.050069686711293e-10,
+            "one": -9.050008503014295e-10
+          }
+        }
+      ],
+      "parent_sha256": "d0b11456298835f180f70e1b13d4370c128cfb8d97af86ece0366d7e83b321a2",
+      "runs": {
+        "base": {
+          "job": "63297539",
+          "raw_sha256": "e0360da2141f5507e76457d28490d6643bfa3d174b191dc31bb8db63f34f1788",
+          "device_counts": [
+            1,
+            1,
+            0,
+            0
+          ],
+          "seconds": {
+            "response": 86.83218017901527,
+            "ccsd_sources": 6.51350044098217,
+            "other_reverse": 31.423712229938246,
+            "reverse": 43.09475632500835,
+            "ccsd_setup": 6.7415874029975384,
+            "ccsd_solve": 0.7957756739924662,
+            "ccsd_host_check": 2.7662362780538388,
+            "ccsd_forward": 12.980635530955624,
+            "triples_forward": 15.118214813061059,
+            "ccsd_adjoint": 10.303599355043843,
+            "triples_adjoint": 1.367444740026258,
+            "ri_and_cleanup": 1.0301613709889352,
+            "remaining": 14.608412139001302
+          },
+          "gpu_peak_MiB": [
+            9786,
+            428
+          ],
+          "pool_bytes_device0": [
+            [
+              "lccsd",
+              295616000
+            ],
+            [
+              "triples",
+              1101828608
+            ],
+            [
+              "correlation_reverse",
+              2289239040
+            ]
+          ],
+          "host_peak_MiB": 24448.64453125,
+          "gradient": [
+            [
+              -0.005319916932688847,
+              -0.0027558793614531714,
+              -0.00028962111365238925
+            ],
+            [
+              0.019122017625803553,
+              0.013603069449023763,
+              5.359412014991922e-06
+            ],
+            [
+              -0.0007199222823962988,
+              0.001930285972957019,
+              -8.218330592166701e-05
+            ],
+            [
+              -0.0018372936411420156,
+              -0.001467633402184967,
+              6.646690907309712e-05
+            ],
+            [
+              -0.0004619419189265603,
+              -0.0007048466461857571,
+              -0.00011895464029438574
+            ],
+            [
+              0.011513046209351924,
+              -0.0033033802433848625,
+              0.0001277547336590899
+            ],
+            [
+              0.002166516332227522,
+              0.01160047951218074,
+              0.00012630479321254623
+            ],
+            [
+              6.244294729592368e-05,
+              -0.017798559373751424,
+              -0.013708943464247822
+            ],
+            [
+              -0.00045019647764531353,
+              -0.017612881251554125,
+              0.014162474819971488
+            ],
+            [
+              -0.00012335539653958655,
+              0.015169067487011936,
+              0.012774452291759997
+            ],
+            [
+              0.00024270323865436118,
+              0.015173369386494998,
+              -0.012801603103572826
+            ],
+            [
+              0.0002443392325803312,
+              -0.015130200109894094,
+              -0.012975347414489219
+            ],
+            [
+              1.717527529202477e-05,
+              -0.01532905958464353,
+              0.012694315128836564
+            ],
+            [
+              -0.01630357598918647,
+              -0.006521376244761835,
+              -6.74030739537896e-05
+            ],
+            [
+              -0.004058897157488242,
+              0.011642236801620003,
+              -0.01243178993661985
+            ],
+            [
+              -0.004093141065187805,
+              0.011505307608518821,
+              0.012518717964220917
+            ]
+          ],
+          "translation": 6.484396353201305e-15,
+          "live_pool_bytes_after_cleanup": 2048,
+          "max_residual": 7.78341280316397e-12,
+          "energy_error": -1.7053025658242404e-13,
+          "graph": {
+            "records": 481905,
+            "value_elements": 2147817018,
+            "value_bytes": 17182536144,
+            "source_window": {
+              "workers": 3,
+              "window": 16,
+              "budget_bytes": 268435456,
+              "peak_bytes": 268430592,
+              "submitted": 5173,
+              "max_pending": 16,
+              "wait_seconds": 2.4831727169803344,
+              "oversized": 0
+            }
+          },
+          "ring": null,
+          "triples_sources": {
+            "backend": "cupy",
+            "tiles": 122,
+            "reverse_tiles": 88,
+            "spin_triples": 6399,
+            "reverse_spin_triples": 4266,
+            "scalar_spin_triples": 0,
+            "estimated_peak_tile_bytes": 1073708032,
+            "workspace_limit_bytes": 1073741824,
+            "largest_domain_bytes": 221258144,
+            "forward_seconds": 1.4315544522251002,
+            "reverse_seconds": 1.460914505412802,
+            "omitted_ri_elements": 206469608,
+            "screened_source_triplets": 0,
+            "pair_densities": 124,
+            "unique_tno_bases": 62,
+            "reused_spectra": 373,
+            "shared_t0": false
+          },
+          "ccsd_plan_device_bytes": 7906410880
+        },
+        "dual": {
+          "job": "63297539",
+          "raw_sha256": "999c4ff551df8594327a262f779564ba1bb9b596848c1596ad0031610b1bb9c9",
+          "device_counts": [
+            1,
+            1,
+            2,
+            0
+          ],
+          "seconds": {
+            "response": 81.17519314598758,
+            "ccsd_sources": 1.6491298080072738,
+            "other_reverse": 26.0190682701068,
+            "reverse": 40.81672234501457,
+            "ccsd_setup": 9.881755807960872,
+            "ccsd_solve": 0.8069489320041612,
+            "ccsd_host_check": 2.7553492349688895,
+            "ccsd_forward": 9.262402746011503,
+            "triples_forward": 15.518239145050757,
+            "ccsd_adjoint": 13.444053974933922,
+            "triples_adjoint": 1.3536000999738462,
+            "ri_and_cleanup": 1.0342299139592797,
+            "remaining": 14.54359899595147
+          },
+          "gpu_peak_MiB": [
+            10034,
+            1628
+          ],
+          "pool_bytes_device0": [
+            [
+              "lccsd",
+              510339072
+            ],
+            [
+              "triples",
+              1316551680
+            ],
+            [
+              "correlation_reverse",
+              3282886144
+            ]
+          ],
+          "host_peak_MiB": 23030.34375,
+          "gradient": [
+            [
+              -0.005319916932728281,
+              -0.0027558793614521904,
+              -0.0002896211136195163
+            ],
+            [
+              0.019122017625834563,
+              0.013603069449014897,
+              5.3594121734535445e-06
+            ],
+            [
+              -0.0007199222824191434,
+              0.0019302859729679808,
+              -8.21833058681625e-05
+            ],
+            [
+              -0.0018372936411165895,
+              -0.0014676334022348716,
+              6.646690915404182e-05
+            ],
+            [
+              -0.0004619419189429534,
+              -0.0007048466461398043,
+              -0.00011895464053095219
+            ],
+            [
+              0.011513046209366759,
+              -0.0033033802433940843,
+              0.00012775473364188297
+            ],
+            [
+              0.002166516332231384,
+              0.011600479512180267,
+              0.00012630479321302187
+            ],
+            [
+              6.244294727035006e-05,
+              -0.01779855937376966,
+              -0.013708943464299864
+            ],
+            [
+              -0.00045019647762704776,
+              -0.01761288125151946,
+              0.014162474819904874
+            ],
+            [
+              -0.00012335539650995336,
+              0.01516906748697645,
+              0.012774452291734087
+            ],
+            [
+              0.00024270323863421453,
+              0.01517336938652604,
+              -0.012801603103645962
+            ],
+            [
+              0.00024433923256596415,
+              -0.015130200109893268,
+              -0.012975347414499641
+            ],
+            [
+              1.717527530572323e-05,
+              -0.015329059584616132,
+              0.01269431512880509
+            ],
+            [
+              -0.016303575989191008,
+              -0.006521376244772004,
+              -6.740307394575173e-05
+            ],
+            [
+              -0.004058897157503407,
+              0.011642236801567882,
+              -0.012431789936518264
+            ],
+            [
+              -0.004093141065166056,
+              0.011505307608551424,
+              0.012518717964298362
+            ]
+          ],
+          "translation": 6.5329686105286555e-15,
+          "live_pool_bytes_after_cleanup": 2048,
+          "max_residual": 7.783461375421297e-12,
+          "energy_error": -1.7053025658242404e-13,
+          "graph": {
+            "records": 459193,
+            "value_elements": 1825232076,
+            "value_bytes": 14601856608,
+            "source_window": {
+              "workers": 3,
+              "window": 16,
+              "budget_bytes": 268435456,
+              "peak_bytes": 224815872,
+              "submitted": 2364,
+              "max_pending": 10,
+              "wait_seconds": 2.2269039002712816,
+              "oversized": 0
+            }
+          },
+          "ring": {
+            "workspace_bytes": 268435456,
+            "largest_tile_bytes": 61637168,
+            "domains": 1976,
+            "fallback_domains": 0,
+            "waves": 40,
+            "forward_seconds": 0.3425451631192118,
+            "reverse_seconds": 0.5266037938999943,
+            "shards": [
+              {
+                "device": 0,
+                "cost": 2012079902,
+                "forward_tiles": 40,
+                "reverse_tiles": 40,
+                "forward_rows": 3778,
+                "reverse_rows": 3778
+              },
+              {
+                "device": 1,
+                "cost": 2017877498,
+                "forward_tiles": 40,
+                "reverse_tiles": 40,
+                "forward_rows": 3838,
+                "reverse_rows": 3838
+              }
+            ]
+          },
+          "triples_sources": {
+            "backend": "cupy",
+            "tiles": 122,
+            "reverse_tiles": 88,
+            "spin_triples": 6399,
+            "reverse_spin_triples": 4266,
+            "scalar_spin_triples": 0,
+            "estimated_peak_tile_bytes": 1073708032,
+            "workspace_limit_bytes": 1073741824,
+            "largest_domain_bytes": 221258144,
+            "forward_seconds": 1.4853278231457807,
+            "reverse_seconds": 1.4926903051091358,
+            "omitted_ri_elements": 206469608,
+            "screened_source_triplets": 0,
+            "pair_densities": 124,
+            "unique_tno_bases": 62,
+            "reused_spectra": 373,
+            "shared_t0": false
+          },
+          "ccsd_plan_device_bytes": 7906410880
+        },
+        "single": {
+          "job": "63297539",
+          "raw_sha256": "4732c029673ebfc89a9ea251939b00f8dee580ecea8f0bc5042ee60c40cbd249",
+          "device_counts": [
+            1,
+            1,
+            1,
+            0
+          ],
+          "seconds": {
+            "response": 75.75028302695137,
+            "ccsd_sources": 1.53654923196882,
+            "other_reverse": 26.068833115976304,
+            "reverse": 37.81541328399908,
+            "ccsd_setup": 6.793641083990224,
+            "ccsd_solve": 0.7982641709968448,
+            "ccsd_host_check": 2.7794448669883423,
+            "ccsd_forward": 7.99332226801198,
+            "triples_forward": 14.25285420200089,
+            "ccsd_adjoint": 10.37135012197541,
+            "triples_adjoint": 1.3752300460473634,
+            "ri_and_cleanup": 1.0397353369626217,
+            "remaining": 14.648957935976796
+          },
+          "gpu_peak_MiB": [
+            10380,
+            428
+          ],
+          "pool_bytes_device0": [
+            [
+              "lccsd",
+              828244992
+            ],
+            [
+              "triples",
+              1634457600
+            ],
+            [
+              "correlation_reverse",
+              4360090624
+            ]
+          ],
+          "host_peak_MiB": 24448.64453125,
+          "gradient": [
+            [
+              -0.005319916932719403,
+              -0.002755879361462958,
+              -0.00028962111365102636
+            ],
+            [
+              0.019122017625818184,
+              0.01360306944903621,
+              5.359412045920198e-06
+            ],
+            [
+              -0.0007199222824090924,
+              0.0019302859729408567,
+              -8.218330591393364e-05
+            ],
+            [
+              -0.0018372936411208984,
+              -0.0014676334021640827,
+              6.646690905724175e-05
+            ],
+            [
+              -0.0004619419189241646,
+              -0.0007048466461692278,
+              -0.0001189546403301374
+            ],
+            [
+              0.011513046209360875,
+              -0.003303380243387076,
+              0.0001277547336553839
+            ],
+            [
+              0.002166516332230934,
+              0.011600479512180295,
+              0.00012630479321454314
+            ],
+            [
+              6.244294729314996e-05,
+              -0.017798559373744187,
+              -0.013708943464257314
+            ],
+            [
+              -0.0004501964776454589,
+              -0.017612881251547852,
+              0.014162474819965118
+            ],
+            [
+              -0.00012335539652754497,
+              0.015169067487001874,
+              0.012774452291752801
+            ],
+            [
+              0.00024270323865331796,
+              0.015173369386495134,
+              -0.012801603103579064
+            ],
+            [
+              0.0002443392325781935,
+              -0.015130200109900228,
+              -0.012975347414502118
+            ],
+            [
+              1.717527529766327e-05,
+              -0.015329059584644894,
+              0.012694315128864611
+            ],
+            [
+              -0.01630357598921034,
+              -0.006521376244772836,
+              -6.740307395758675e-05
+            ],
+            [
+              -0.004058897157496135,
+              0.011642236801611135,
+              -0.012431789936590484
+            ],
+            [
+              -0.00409314106517465,
+              0.011505307608521274,
+              0.012518717964222728
+            ]
+          ],
+          "translation": 6.564193633096238e-15,
+          "live_pool_bytes_after_cleanup": 2048,
+          "max_residual": 7.783433619845681e-12,
+          "energy_error": -1.7053025658242404e-13,
+          "graph": {
+            "records": 459233,
+            "value_elements": 1825232076,
+            "value_bytes": 14601856608,
+            "source_window": {
+              "workers": 3,
+              "window": 16,
+              "budget_bytes": 268435456,
+              "peak_bytes": 224815872,
+              "submitted": 2364,
+              "max_pending": 10,
+              "wait_seconds": 2.2076619885629043,
+              "oversized": 0
+            }
+          },
+          "ring": {
+            "workspace_bytes": 268435456,
+            "largest_tile_bytes": 61637168,
+            "domains": 1976,
+            "fallback_domains": 0,
+            "waves": 80,
+            "forward_seconds": 0.3024548377143219,
+            "reverse_seconds": 0.5021984110935591,
+            "shards": [
+              {
+                "device": 0,
+                "cost": 4029957400,
+                "forward_tiles": 80,
+                "reverse_tiles": 80,
+                "forward_rows": 7616,
+                "reverse_rows": 7616
+              }
+            ]
+          },
+          "triples_sources": {
+            "backend": "cupy",
+            "tiles": 122,
+            "reverse_tiles": 88,
+            "spin_triples": 6399,
+            "reverse_spin_triples": 4266,
+            "scalar_spin_triples": 0,
+            "estimated_peak_tile_bytes": 1073708032,
+            "workspace_limit_bytes": 1073741824,
+            "largest_domain_bytes": 221258144,
+            "forward_seconds": 1.3537723699701019,
+            "reverse_seconds": 1.4270390379824676,
+            "omitted_ri_elements": 206469608,
+            "screened_source_triplets": 0,
+            "pair_densities": 124,
+            "unique_tno_bases": 62,
+            "reused_spectra": 373,
+            "shared_t0": false
+          },
+          "ccsd_plan_device_bytes": 7906410880
+        },
+        "prototype": {
+          "job": "63297858",
+          "raw_sha256": "66dd510a83a7734756ba163df2cb62b5b5c59060d21ef94bf528ca7bd4d4216a",
+          "device_counts": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "seconds": {
+            "response": 80.60875460802345,
+            "ccsd_sources": 1.6506427159765735,
+            "other_reverse": 25.340523058956023,
+            "reverse": 40.31341447599698,
+            "ccsd_setup": 10.006269161996897,
+            "ccsd_solve": 0.7969569740234874,
+            "ccsd_host_check": 2.814940646989271,
+            "ccsd_forward": 9.376706864975858,
+            "triples_forward": 15.408855252026115,
+            "ccsd_adjoint": 13.618166783009656,
+            "triples_adjoint": 1.3547246340312995,
+            "ri_and_cleanup": 1.0403786619426683,
+            "remaining": 14.469399353081826
+          },
+          "gpu_peak_MiB": [
+            63628,
+            428
+          ],
+          "pool_bytes_device0": [
+            [
+              "lccsd",
+              828245504
+            ],
+            [
+              "triples",
+              24961414144
+            ],
+            [
+              "correlation_reverse",
+              55690974208
+            ]
+          ],
+          "host_peak_MiB": 23090.88671875,
+          "gradient": [
+            [
+              -0.005319916932702203,
+              -0.002755879361449578,
+              -0.0002896211136630053
+            ],
+            [
+              0.01912201762582309,
+              0.013603069449033653,
+              5.359411995342817e-06
+            ],
+            [
+              -0.0007199222824274467,
+              0.0019302859729340878,
+              -8.218330593215534e-05
+            ],
+            [
+              -0.0018372936411175029,
+              -0.0014676334021811403,
+              6.646690907383265e-05
+            ],
+            [
+              -0.0004619419189211254,
+              -0.0007048466461818635,
+              -0.00011895464026172733
+            ],
+            [
+              0.011513046209351452,
+              -0.003303380243389175,
+              0.00012775473366197449
+            ],
+            [
+              0.0021665163322312224,
+              0.011600479512178179,
+              0.00012630479321631646
+            ],
+            [
+              6.244294729383442e-05,
+              -0.017798559373742695,
+              -0.013708943464238593
+            ],
+            [
+              -0.00045019647764799444,
+              -0.01761288125156566,
+              0.014162474819987413
+            ],
+            [
+              -0.0001233553965307038,
+              0.015169067487025106,
+              0.012774452291775582
+            ],
+            [
+              0.00024270323865490414,
+              0.015173369386486658,
+              -0.012801603103562056
+            ],
+            [
+              0.0002443392325798166,
+              -0.015130200109908724,
+              -0.012975347414502514
+            ],
+            [
+              1.7175275299477683e-05,
+              -0.015329059584625566,
+              0.012694315128829375
+            ],
+            [
+              -0.016303575989199737,
+              -0.006521376244768541,
+              -6.740307394939253e-05
+            ],
+            [
+              -0.004058897157492247,
+              0.011642236801640397,
+              -0.012431789936630341
+            ],
+            [
+              -0.004093141065190213,
+              0.011505307608508326,
+              0.012518717964196804
+            ]
+          ],
+          "translation": 6.536438057480609e-15,
+          "live_pool_bytes_after_cleanup": 2048,
+          "max_residual": 7.783447497633489e-12,
+          "energy_error": -1.7053025658242404e-13,
+          "graph": {
+            "records": 432643,
+            "value_elements": 1815116848,
+            "value_bytes": 14520934784,
+            "source_window": {
+              "workers": 3,
+              "window": 16,
+              "budget_bytes": 268435456,
+              "peak_bytes": 224815872,
+              "submitted": 2364,
+              "max_pending": 16,
+              "wait_seconds": 2.1784832881530747,
+              "oversized": 0
+            }
+          },
+          "ring": {
+            "workspace_bytes": 268435456,
+            "largest_tile_bytes": 61637168,
+            "domains": 1976,
+            "fallback_domains": 0,
+            "waves": 80,
+            "forward_seconds": 0.3579209891613573,
+            "reverse_seconds": 0.6181113585480489,
+            "shards": [
+              {
+                "device": 0,
+                "cost": 4029957400,
+                "forward_tiles": 80,
+                "reverse_tiles": 80,
+                "forward_rows": 7616,
+                "reverse_rows": 7616
+              }
+            ]
+          },
+          "triples_sources": {
+            "backend": "cupy",
+            "tiles": 148,
+            "reverse_tiles": 107,
+            "spin_triples": 6399,
+            "reverse_spin_triples": 4266,
+            "scalar_spin_triples": 0,
+            "estimated_peak_tile_bytes": 1073142712,
+            "workspace_limit_bytes": 1073741824,
+            "largest_domain_bytes": 221258144,
+            "forward_seconds": 2.578458694857545,
+            "reverse_seconds": 2.9703412291710265,
+            "shards": [
+              {
+                "device": 0,
+                "forward_rows": 6399,
+                "reverse_rows": 4266,
+                "forward_tiles": 148,
+                "reverse_tiles": 107,
+                "overlaps": 40104
+              }
+            ],
+            "waves": 148,
+            "unprojected_tiles": 0,
+            "omitted_ri_elements": 206469608,
+            "screened_source_triplets": 0,
+            "pair_densities": 124,
+            "unique_tno_bases": 62,
+            "reused_spectra": 373,
+            "shared_t0": false
+          },
+          "ccsd_plan_device_bytes": 7906410880
+        },
+        "ctrl": {
+          "job": "63298126",
+          "raw_sha256": "c9f4f7b610ada64cf3992d1d23c3720e900df5ae1a2f7ebc1a60c070a3dc109f",
+          "device_counts": [
+            1,
+            1,
+            0,
+            0
+          ],
+          "seconds": {
+            "response": 90.8119247360155,
+            "ccsd_sources": 6.678036354016513,
+            "other_reverse": 30.759937613038346,
+            "reverse": 45.303116096009035,
+            "ccsd_setup": 9.621487210970372,
+            "ccsd_solve": 0.8333158629829995,
+            "ccsd_host_check": 2.7287631270010024,
+            "ccsd_forward": 14.313706997025292,
+            "triples_forward": 15.68308878899552,
+            "ccsd_adjoint": 13.183566200954374,
+            "triples_adjoint": 1.3596122820163146,
+            "ri_and_cleanup": 1.0075597119284794,
+            "remaining": 14.504453142057173
+          },
+          "gpu_peak_MiB": [
+            9786,
+            428
+          ],
+          "pool_bytes_device0": [
+            [
+              "lccsd",
+              295616000
+            ],
+            [
+              "triples",
+              1101828608
+            ],
+            [
+              "correlation_reverse",
+              2289239040
+            ]
+          ],
+          "host_peak_MiB": 23513.203125,
+          "gradient": [
+            [
+              -0.005319916932715017,
+              -0.0027558793614834154,
+              -0.0002896211136395057
+            ],
+            [
+              0.01912201762582079,
+              0.013603069449023987,
+              5.359412026912616e-06
+            ],
+            [
+              -0.0007199222824000747,
+              0.0019302859729533016,
+              -8.218330588730691e-05
+            ],
+            [
+              -0.0018372936411288603,
+              -0.0014676334022092827,
+              6.646690907456134e-05
+            ],
+            [
+              -0.00046194191891752064,
+              -0.0007048466461619688,
+              -0.00011895464031921149
+            ],
+            [
+              0.0115130462093498,
+              -0.003303380243382399,
+              0.00012775473365677888
+            ],
+            [
+              0.0021665163322296304,
+              0.011600479512192473,
+              0.00012630479321179837
+            ],
+            [
+              6.244294729353009e-05,
+              -0.017798559373753093,
+              -0.013708943464257911
+            ],
+            [
+              -0.0004501964776425746,
+              -0.017612881251528965,
+              0.014162474819952815
+            ],
+            [
+              -0.00012335539654199739,
+              0.015169067486997808,
+              0.01277445229174539
+            ],
+            [
+              0.00024270323867139096,
+              0.015173369386509188,
+              -0.012801603103604745
+            ],
+            [
+              0.00024433923258246457,
+              -0.015130200109876445,
+              -0.012975347414482932
+            ],
+            [
+              1.717527528795527e-05,
+              -0.015329059584654709,
+              0.012694315128846681
+            ],
+            [
+              -0.01630357598919488,
+              -0.0065213762447675315,
+              -6.740307395271758e-05
+            ],
+            [
+              -0.00405889715749027,
+              0.01164223680160751,
+              -0.01243178993659716
+            ],
+            [
+              -0.004093141065199704,
+              0.011505307608527034,
+              0.012518717964223214
+            ]
+          ],
+          "translation": 6.50868248186498e-15,
+          "live_pool_bytes_after_cleanup": 2048,
+          "max_residual": 7.783447497633489e-12,
+          "energy_error": -1.7053025658242404e-13,
+          "graph": {
+            "records": 481905,
+            "value_elements": 2147817018,
+            "value_bytes": 17182536144,
+            "source_window": {
+              "workers": 3,
+              "window": 16,
+              "budget_bytes": 268435456,
+              "peak_bytes": 268430592,
+              "submitted": 5173,
+              "max_pending": 16,
+              "wait_seconds": 2.5229825476999395,
+              "oversized": 0
+            }
+          },
+          "ring": null,
+          "triples_sources": {
+            "backend": "cupy",
+            "tiles": 122,
+            "reverse_tiles": 88,
+            "spin_triples": 6399,
+            "reverse_spin_triples": 4266,
+            "scalar_spin_triples": 0,
+            "estimated_peak_tile_bytes": 1073708032,
+            "workspace_limit_bytes": 1073741824,
+            "largest_domain_bytes": 221258144,
+            "forward_seconds": 1.4995590692851692,
+            "reverse_seconds": 1.4689822829095647,
+            "omitted_ri_elements": 206469608,
+            "screened_source_triplets": 0,
+            "pair_densities": 124,
+            "unique_tno_bases": 62,
+            "reused_spectra": 373,
+            "shared_t0": false
+          },
+          "ccsd_plan_device_bytes": 7906410880
+        },
+        "joint": {
+          "job": "63298126",
+          "raw_sha256": "bfa92cde416c6c5a8a3c3a5c65fe039a08c7825346745e53c247df7838318b72",
+          "device_counts": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "seconds": {
+            "response": 73.67231952300062,
+            "ccsd_sources": 1.397270045010373,
+            "other_reverse": 23.04238384985365,
+            "reverse": 37.43123734096298,
+            "ccsd_setup": 9.70745446300134,
+            "ccsd_solve": 0.7096861150348559,
+            "ccsd_host_check": 2.7475622020429,
+            "ccsd_forward": 7.728281054995023,
+            "triples_forward": 12.96948087203782,
+            "ccsd_adjoint": 13.164702780079097,
+            "triples_adjoint": 1.2241507110302337,
+            "ri_and_cleanup": 1.0160859470488504,
+            "remaining": 14.52723430795595
+          },
+          "gpu_peak_MiB": [
+            6778,
+            5944
+          ],
+          "pool_bytes_device0": [
+            [
+              "lccsd",
+              195951616
+            ],
+            [
+              "triples",
+              632699392
+            ],
+            [
+              "correlation_reverse",
+              1891899904
+            ]
+          ],
+          "host_peak_MiB": 23513.203125,
+          "gradient": [
+            [
+              -0.005319916932721158,
+              -0.002755879361480567,
+              -0.0002896211136596677
+            ],
+            [
+              0.01912201762582108,
+              0.013603069449037844,
+              5.359412025819361e-06
+            ],
+            [
+              -0.0007199222824051524,
+              0.001930285972952174,
+              -8.218330591940485e-05
+            ],
+            [
+              -0.0018372936411081495,
+              -0.001467633402209064,
+              6.646690907261205e-05
+            ],
+            [
+              -0.0004619419189346736,
+              -0.0007048466461699121,
+              -0.0001189546402905984
+            ],
+            [
+              0.011513046209354477,
+              -0.0033033802433806297,
+              0.0001277547336598102
+            ],
+            [
+              0.0021665163322363906,
+              0.011600479512191703,
+              0.0001263047932162474
+            ],
+            [
+              6.244294729468894e-05,
+              -0.0177985593737484,
+              -0.013708943464245227
+            ],
+            [
+              -0.0004501964776465992,
+              -0.01761288125154789,
+              0.014162474819965937
+            ],
+            [
+              -0.00012335539653417302,
+              0.015169067487006149,
+              0.012774452291774194
+            ],
+            [
+              0.00024270323865984485,
+              0.01517336938649325,
+              -0.012801603103586454
+            ],
+            [
+              0.000244339232570317,
+              -0.015130200109893625,
+              -0.012975347414490843
+            ],
+            [
+              1.7175275290325608e-05,
+              -0.015329059584626981,
+              0.01269431512883127
+            ],
+            [
+              -0.016303575989187732,
+              -0.0065213762447619075,
+              -6.740307395452057e-05
+            ],
+            [
+              -0.004058897157497322,
+              0.011642236801619112,
+              -0.012431789936606513
+            ],
+            [
+              -0.004093141065187738,
+              0.011505307608512347,
+              0.012518717964203799
+            ]
+          ],
+          "translation": 6.3976601794024646e-15,
+          "live_pool_bytes_after_cleanup": 2048,
+          "max_residual": 7.783433619845681e-12,
+          "energy_error": -1.7053025658242404e-13,
+          "graph": {
+            "records": 436632,
+            "value_elements": 1892134108,
+            "value_bytes": 15137072864,
+            "source_window": {
+              "workers": 3,
+              "window": 16,
+              "budget_bytes": 268435456,
+              "peak_bytes": 224815872,
+              "submitted": 2364,
+              "max_pending": 16,
+              "wait_seconds": 2.1575509910471737,
+              "oversized": 0
+            }
+          },
+          "ring": {
+            "workspace_bytes": 268435456,
+            "largest_tile_bytes": 61637168,
+            "domains": 1976,
+            "fallback_domains": 0,
+            "waves": 40,
+            "forward_seconds": 0.18322157190414146,
+            "reverse_seconds": 0.33811595622682944,
+            "shards": [
+              {
+                "device": 0,
+                "cost": 2012079902,
+                "forward_tiles": 40,
+                "reverse_tiles": 40,
+                "forward_rows": 3778,
+                "reverse_rows": 3778
+              },
+              {
+                "device": 1,
+                "cost": 2017877498,
+                "forward_tiles": 40,
+                "reverse_tiles": 40,
+                "forward_rows": 3838,
+                "reverse_rows": 3838
+              }
+            ]
+          },
+          "triples_sources": {
+            "backend": "cupy",
+            "tiles": 148,
+            "reverse_tiles": 107,
+            "spin_triples": 6399,
+            "reverse_spin_triples": 4266,
+            "scalar_spin_triples": 0,
+            "estimated_peak_tile_bytes": 1073142712,
+            "workspace_limit_bytes": 1073741824,
+            "largest_domain_bytes": 221258144,
+            "forward_seconds": 1.2828225609264337,
+            "reverse_seconds": 1.5848481470020488,
+            "shards": [
+              {
+                "device": 0,
+                "forward_rows": 3202,
+                "reverse_rows": 2206,
+                "forward_tiles": 75,
+                "reverse_tiles": 54,
+                "overlaps": 20085
+              },
+              {
+                "device": 1,
+                "forward_rows": 3197,
+                "reverse_rows": 2060,
+                "forward_tiles": 73,
+                "reverse_tiles": 53,
+                "overlaps": 20019
+              }
+            ],
+            "waves": 75,
+            "unprojected_tiles": 0,
+            "omitted_ri_elements": 206469608,
+            "screened_source_triplets": 0,
+            "pair_densities": 124,
+            "unique_tno_bases": 62,
+            "reused_spectra": 373,
+            "shared_t0": false
+          },
+          "ccsd_plan_device_bytes": 9946608936
+        },
+        "two": {
+          "job": "63298126",
+          "raw_sha256": "0a060379c0f01d49c6fe5864833591d234e13430cd4bf1a96397be064d614d3e",
+          "device_counts": [
+            1,
+            1,
+            2,
+            2
+          ],
+          "seconds": {
+            "response": 71.8185803979868,
+            "ccsd_sources": 1.424014323973097,
+            "other_reverse": 23.39168035594048,
+            "reverse": 35.165207596030086,
+            "ccsd_setup": 6.869616770010907,
+            "ccsd_solve": 0.7984119870234281,
+            "ccsd_host_check": 2.755110041005537,
+            "ccsd_forward": 7.793046759034041,
+            "triples_forward": 13.141924559953623,
+            "ccsd_adjoint": 10.423138798039872,
+            "triples_adjoint": 1.3503884420497343,
+            "ri_and_cleanup": 1.0317849279963411,
+            "remaining": 14.686616554972716
+          },
+          "gpu_peak_MiB": [
+            9636,
+            956
+          ],
+          "pool_bytes_device0": [
+            [
+              "lccsd",
+              195951616
+            ],
+            [
+              "triples",
+              883414528
+            ],
+            [
+              "correlation_reverse",
+              2132767744
+            ]
+          ],
+          "host_peak_MiB": 24440.8515625,
+          "gradient": [
+            [
+              -0.005319916932708734,
+              -0.002755879361470589,
+              -0.00028962111366629534
+            ],
+            [
+              0.019122017625810603,
+              0.013603069449030471,
+              5.3594119928293115e-06
+            ],
+            [
+              -0.0007199222824029151,
+              0.001930285972948028,
+              -8.218330594482868e-05
+            ],
+            [
+              -0.0018372936411190702,
+              -0.0014676334021997833,
+              6.646690905381069e-05
+            ],
+            [
+              -0.0004619419189330048,
+              -0.0007048466461987953,
+              -0.00011895464025311962
+            ],
+            [
+              0.01151304620934697,
+              -0.0033033802433745374,
+              0.0001277547336632829
+            ],
+            [
+              0.002166516332241181,
+              0.011600479512184708,
+              0.00012630479321396878
+            ],
+            [
+              6.244294730043862e-05,
+              -0.017798559373740086,
+              -0.013708943464230405
+            ],
+            [
+              -0.00045019647765113483,
+              -0.01761288125155962,
+              0.0141624748199774
+            ],
+            [
+              -0.00012335539653868255,
+              0.015169067487022146,
+              0.012774452291791444
+            ],
+            [
+              0.0002427032386610906,
+              0.015173369386479025,
+              -0.012801603103569342
+            ],
+            [
+              0.00024433923257634235,
+              -0.015130200109890485,
+              -0.012975347414482419
+            ],
+            [
+              1.7175275286939427e-05,
+              -0.015329059584631759,
+              0.012694315128830014
+            ],
+            [
+              -0.016303575989175395,
+              -0.006521376244755458,
+              -6.740307395590927e-05
+            ],
+            [
+              -0.004058897157489593,
+              0.011642236801629222,
+              -0.012431789936635768
+            ],
+            [
+              -0.004093141065200595,
+              0.011505307608521094,
+              0.012518717964212195
+            ]
+          ],
+          "translation": 6.418476861114186e-15,
+          "live_pool_bytes_after_cleanup": 2048,
+          "max_residual": 7.783440558739585e-12,
+          "energy_error": -1.7053025658242404e-13,
+          "graph": {
+            "records": 432656,
+            "value_elements": 1892314025,
+            "value_bytes": 15138512200,
+            "source_window": {
+              "workers": 3,
+              "window": 16,
+              "budget_bytes": 268435456,
+              "peak_bytes": 224815872,
+              "submitted": 2364,
+              "max_pending": 16,
+              "wait_seconds": 2.2110665466752835,
+              "oversized": 0
+            }
+          },
+          "ring": {
+            "workspace_bytes": 268435456,
+            "largest_tile_bytes": 61637168,
+            "domains": 1976,
+            "fallback_domains": 0,
+            "waves": 40,
+            "forward_seconds": 0.18588612304301932,
+            "reverse_seconds": 0.3349268692545593,
+            "shards": [
+              {
+                "device": 0,
+                "cost": 2012079902,
+                "forward_tiles": 40,
+                "reverse_tiles": 40,
+                "forward_rows": 3778,
+                "reverse_rows": 3778
+              },
+              {
+                "device": 1,
+                "cost": 2017877498,
+                "forward_tiles": 40,
+                "reverse_tiles": 40,
+                "forward_rows": 3838,
+                "reverse_rows": 3838
+              }
+            ]
+          },
+          "triples_sources": {
+            "backend": "cupy",
+            "tiles": 148,
+            "reverse_tiles": 107,
+            "spin_triples": 6399,
+            "reverse_spin_triples": 4266,
+            "scalar_spin_triples": 0,
+            "estimated_peak_tile_bytes": 1073142712,
+            "workspace_limit_bytes": 1073741824,
+            "largest_domain_bytes": 221258144,
+            "forward_seconds": 1.3211481810430996,
+            "reverse_seconds": 1.5791989730205387,
+            "shards": [
+              {
+                "device": 0,
+                "forward_rows": 3202,
+                "reverse_rows": 2206,
+                "forward_tiles": 75,
+                "reverse_tiles": 54,
+                "overlaps": 20085
+              },
+              {
+                "device": 1,
+                "forward_rows": 3197,
+                "reverse_rows": 2060,
+                "forward_tiles": 73,
+                "reverse_tiles": 53,
+                "overlaps": 20019
+              }
+            ],
+            "waves": 75,
+            "unprojected_tiles": 0,
+            "omitted_ri_elements": 206469608,
+            "screened_source_triplets": 0,
+            "pair_densities": 124,
+            "unique_tno_bases": 62,
+            "reused_spectra": 373,
+            "shared_t0": false
+          },
+          "ccsd_plan_device_bytes": 7906410880
+        },
+        "one": {
+          "job": "63298126",
+          "raw_sha256": "0e5eb0180c8902c9e4d3c1b040296c75f5072d496f49d66d7d847a25fa7008fc",
+          "device_counts": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "seconds": {
+            "response": 71.9897817929741,
+            "ccsd_sources": 1.4146903100190684,
+            "other_reverse": 23.389103215944488,
+            "reverse": 35.18477747699944,
+            "ccsd_setup": 6.868883158022072,
+            "ccsd_solve": 0.7977274450240657,
+            "ccsd_host_check": 2.7655813340097666,
+            "ccsd_forward": 7.822085329040419,
+            "triples_forward": 13.233071280934382,
+            "ccsd_adjoint": 10.432191937055904,
+            "triples_adjoint": 1.363482323999051,
+            "ri_and_cleanup": 1.0299149070051499,
+            "remaining": 14.719932798994705
+          },
+          "gpu_peak_MiB": [
+            9642,
+            428
+          ],
+          "pool_bytes_device0": [
+            [
+              "lccsd",
+              195951104
+            ],
+            [
+              "triples",
+              866149376
+            ],
+            [
+              "correlation_reverse",
+              2138145280
+            ]
+          ],
+          "host_peak_MiB": 24601.52734375,
+          "gradient": [
+            [
+              -0.005319916932702616,
+              -0.0027558793614853644,
+              -0.0002896211136500075
+            ],
+            [
+              0.01912201762580447,
+              0.013603069449030053,
+              5.359411966715381e-06
+            ],
+            [
+              -0.0007199222824028416,
+              0.0019302859729355241,
+              -8.218330589430614e-05
+            ],
+            [
+              -0.001837293641120502,
+              -0.0014676334021917863,
+              6.64669090865009e-05
+            ],
+            [
+              -0.0004619419189210508,
+              -0.0007048466461752776,
+              -0.0001189546402665563
+            ],
+            [
+              0.011513046209343597,
+              -0.00330338024337647,
+              0.0001277547336617613
+            ],
+            [
+              0.0021665163322337187,
+              0.011600479512194187,
+              0.0001263047932117381
+            ],
+            [
+              6.244294729395385e-05,
+              -0.017798559373738195,
+              -0.013708943464223744
+            ],
+            [
+              -0.00045019647764404176,
+              -0.017612881251548727,
+              0.014162474819975776
+            ],
+            [
+              -0.00012335539654704391,
+              0.015169067487005774,
+              0.01277445229176214
+            ],
+            [
+              0.000242703238684788,
+              0.01517336938650489,
+              -0.012801603103606896
+            ],
+            [
+              0.000244339232579765,
+              -0.015130200109881142,
+              -0.012975347414496269
+            ],
+            [
+              1.7175275292415733e-05,
+              -0.015329059584653425,
+              0.012694315128839562
+            ],
+            [
+              -0.016303575989200146,
+              -0.006521376244767559,
+              -6.740307395288852e-05
+            ],
+            [
+              -0.004058897157483515,
+              0.011642236801620274,
+              -0.012431789936617199
+            ],
+            [
+              -0.00409314106520639,
+              0.0115053076085209,
+              0.012518717964200336
+            ]
+          ],
+          "translation": 6.34561847512316e-15,
+          "live_pool_bytes_after_cleanup": 2048,
+          "max_residual": 7.783433619845681e-12,
+          "energy_error": -1.7053025658242404e-13,
+          "graph": {
+            "records": 432643,
+            "value_elements": 1815116848,
+            "value_bytes": 14520934784,
+            "source_window": {
+              "workers": 3,
+              "window": 16,
+              "budget_bytes": 268435456,
+              "peak_bytes": 224815872,
+              "submitted": 2364,
+              "max_pending": 16,
+              "wait_seconds": 2.1617238908074796,
+              "oversized": 0
+            }
+          },
+          "ring": {
+            "workspace_bytes": 268435456,
+            "largest_tile_bytes": 61637168,
+            "domains": 1976,
+            "fallback_domains": 0,
+            "waves": 80,
+            "forward_seconds": 0.1851298325927928,
+            "reverse_seconds": 0.33055508392862976,
+            "shards": [
+              {
+                "device": 0,
+                "cost": 4029957400,
+                "forward_tiles": 80,
+                "reverse_tiles": 80,
+                "forward_rows": 7616,
+                "reverse_rows": 7616
+              }
+            ]
+          },
+          "triples_sources": {
+            "backend": "cupy",
+            "tiles": 148,
+            "reverse_tiles": 107,
+            "spin_triples": 6399,
+            "reverse_spin_triples": 4266,
+            "scalar_spin_triples": 0,
+            "estimated_peak_tile_bytes": 1073142712,
+            "workspace_limit_bytes": 1073741824,
+            "largest_domain_bytes": 221258144,
+            "forward_seconds": 1.3215965199633501,
+            "reverse_seconds": 1.6131079201586545,
+            "shards": [
+              {
+                "device": 0,
+                "forward_rows": 6399,
+                "reverse_rows": 4266,
+                "forward_tiles": 148,
+                "reverse_tiles": 107,
+                "overlaps": 40104
+              }
+            ],
+            "waves": 148,
+            "unprojected_tiles": 0,
+            "omitted_ri_elements": 206469608,
+            "screened_source_triplets": 0,
+            "pair_densities": 124,
+            "unique_tno_bases": 62,
+            "reused_spectra": 373,
+            "shared_t0": false
+          },
+          "ccsd_plan_device_bytes": 7906410880
+        }
+      },
+      "max_abs_changes": {
+        "base vs dual": 2.365664494808836e-13,
+        "base vs single": 3.57516615053996e-14,
+        "base vs prototype": 3.2658405602244145e-14,
+        "base vs ctrl": 3.436010156954161e-14,
+        "base vs joint": 3.3866139059757217e-14,
+        "base vs two": 4.126611704256822e-14,
+        "base vs one": 4.827654118480518e-14,
+        "base vs archive": 4.338196468722799e-14,
+        "dual vs single": 2.0081478797548402e-13,
+        "dual vs prototype": 2.6922485508312777e-13,
+        "dual vs ctrl": 2.1174069984343513e-13,
+        "dual vs joint": 2.4035378450981e-13,
+        "dual vs two": 2.7783256652345184e-13,
+        "dual vs one": 2.643958863695131e-13,
+        "dual vs archive": 2.583524892499703e-13,
+        "single vs prototype": 6.841006710764375e-14,
+        "single vs ctrl": 4.5199954890051686e-14,
+        "single vs joint": 4.498137973207861e-14,
+        "single vs two": 7.701777854796782e-14,
+        "single vs one": 7.920481761777842e-14,
+        "single vs archive": 5.753770127448626e-14,
+        "prototype vs ctrl": 5.748415523969264e-14,
+        "prototype vs joint": 3.098910017484968e-14,
+        "prototype vs two": 2.4531592035526018e-14,
+        "prototype vs one": 4.483913240704851e-14,
+        "prototype vs archive": 4.2902313646120405e-14,
+        "ctrl vs joint": 3.209794084170492e-14,
+        "ctrl vs two": 6.609186668001671e-14,
+        "ctrl vs one": 6.019723565106605e-14,
+        "ctrl vs archive": 6.972390330026168e-14,
+        "joint vs two": 3.7478782013641854e-14,
+        "joint vs one": 5.910398039044029e-14,
+        "joint vs archive": 4.1681718840336224e-14,
+        "two vs one": 5.0522547300271836e-14,
+        "two vs archive": 2.327565223891881e-14,
+        "one vs archive": 6.272467354545563e-14
+      },
+      "ratios": {
+        "base_over_single": {
+          "response": 1.1462951253676643,
+          "ccsd_sources": 4.239044415541606,
+          "other_reverse": 1.2054130727731038,
+          "reverse": 1.13960823332435,
+          "ccsd_setup": 0.9923378818001801,
+          "ccsd_solve": 0.9968826146847214,
+          "ccsd_host_check": 0.9952477600504392,
+          "ccsd_forward": 1.6239349666786347,
+          "triples_forward": 1.0607148995419238,
+          "ccsd_adjoint": 0.9934675074956718,
+          "triples_adjoint": 0.9943389063935291,
+          "ri_and_cleanup": 0.9907919201807117,
+          "remaining": 0.9972321719297237
+        },
+        "base_over_dual": {
+          "response": 1.0696886180837786,
+          "ccsd_sources": 3.9496590319065055,
+          "other_reverse": 1.2077185817618543,
+          "reverse": 1.0558112912824815,
+          "ccsd_setup": 0.682225662525118,
+          "ccsd_solve": 0.9861536987428129,
+          "ccsd_host_check": 1.0039512389016894,
+          "ccsd_forward": 1.4014328556966749,
+          "triples_forward": 0.9742223116778504,
+          "ccsd_adjoint": 0.7664056819657692,
+          "triples_adjoint": 1.0102280134676993,
+          "ri_and_cleanup": 0.9960661136219034,
+          "remaining": 1.0044564720924907
+        },
+        "single_over_dual": {
+          "response": 0.9331703454122996,
+          "ccsd_sources": 0.9317333447665406,
+          "other_reverse": 1.0019126298202876,
+          "reverse": 0.9264686410720072,
+          "ccsd_setup": 0.6874933175860486,
+          "ccsd_solve": 0.9892375333024523,
+          "ccsd_host_check": 1.008745037367187,
+          "ccsd_forward": 0.8629858242186668,
+          "triples_forward": 0.9184582135110712,
+          "ccsd_adjoint": 0.7714451415705794,
+          "triples_adjoint": 1.0159795689095583,
+          "ri_and_cleanup": 1.0053232099836156,
+          "remaining": 1.0072443512815952
+        },
+        "ctrl_over_one": {
+          "response": 1.2614557576680745,
+          "ccsd_sources": 4.720493458336122,
+          "other_reverse": 1.3151396754737104,
+          "reverse": 1.2875771667342226,
+          "ccsd_setup": 1.40073531455162,
+          "ccsd_solve": 1.0446122521933043,
+          "ccsd_host_check": 0.9866869917886733,
+          "ccsd_forward": 1.8299093393783314,
+          "triples_forward": 1.1851435283652565,
+          "ccsd_adjoint": 1.2637388461120418,
+          "triples_adjoint": 0.9971616485856701,
+          "ri_and_cleanup": 0.9782941338894916,
+          "remaining": 0.9853613695198222
+        },
+        "ctrl_over_two": {
+          "response": 1.2644628205232682,
+          "ccsd_sources": 4.689585098683795,
+          "other_reverse": 1.3149947821181922,
+          "reverse": 1.2882937196458766,
+          "ccsd_setup": 1.4005857288826746,
+          "ccsd_solve": 1.043716623155543,
+          "ccsd_host_check": 0.9904370737965448,
+          "ccsd_forward": 1.836727975542071,
+          "triples_forward": 1.1933631727567051,
+          "ccsd_adjoint": 1.264836481255878,
+          "triples_adjoint": 1.0068305086739187,
+          "ri_and_cleanup": 0.976521060338703,
+          "remaining": 0.9875966385972088
+        },
+        "ctrl_over_joint": {
+          "response": 1.2326464718904888,
+          "ccsd_sources": 4.779345537295145,
+          "other_reverse": 1.3349286173458876,
+          "reverse": 1.210302392179578,
+          "ccsd_setup": 0.9911442023901712,
+          "ccsd_solve": 1.1742034194117938,
+          "ccsd_host_check": 0.9931579073886225,
+          "ccsd_forward": 1.8521203997587419,
+          "triples_forward": 1.2092302647832445,
+          "ccsd_adjoint": 1.0014328785989626,
+          "triples_adjoint": 1.1106575928645892,
+          "ri_and_cleanup": 0.991608746144817,
+          "remaining": 0.9984318304905221
+        },
+        "one_over_joint": {
+          "response": 0.9771618738093181,
+          "ccsd_sources": 1.0124673573808463,
+          "other_reverse": 1.0150470267464553,
+          "reverse": 0.9399843546848204,
+          "ccsd_setup": 0.707588501620265,
+          "ccsd_solve": 1.124056717644653,
+          "ccsd_host_check": 1.0065582253073175,
+          "ccsd_forward": 1.0121377927870219,
+          "triples_forward": 1.0203238981958687,
+          "ccsd_adjoint": 0.7924365715906596,
+          "triples_adjoint": 1.1138190026059431,
+          "ri_and_cleanup": 1.0136100297385913,
+          "remaining": 1.0132646370915366
+        },
+        "one_over_two": {
+          "response": 1.0023838036624864,
+          "ccsd_sources": 0.9934523032549182,
+          "other_reverse": 0.9998898266410631,
+          "reverse": 1.0005565125960345,
+          "ccsd_setup": 0.9998932091827833,
+          "ccsd_solve": 0.9991426205887584,
+          "ccsd_host_check": 1.0038006804985575,
+          "ccsd_forward": 1.0037262152922046,
+          "triples_forward": 1.0069355687262507,
+          "ccsd_adjoint": 1.0008685616867863,
+          "triples_adjoint": 1.009696381827322,
+          "ri_and_cleanup": 0.9981875864432108,
+          "remaining": 1.0022684764661272
+        }
+      }
+    }
+  }
+}

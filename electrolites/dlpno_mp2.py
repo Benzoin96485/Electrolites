@@ -35,8 +35,8 @@ Fock coupling of the non-Brillouin reference left out.  The standard
 restricted open-shell MP2 (RMP2, Knowles et al. 1991) adds the singles
 ``sum_sigma sum_ia |f_ia|^2 / (e_i - e_a)`` in semicanonical orbitals;
 ``singles=True`` (default) adds that term exactly (canonical, O(o v)) as
-``e['singles']``.  Total energy = E(ROHF/QRO determinant) + ``corr``.  No
-open-shell gradient.
+``e['singles']``.  Total energy = E(ROHF/QRO determinant) + ``corr``.
+The dense and local open-shell adjoints include the chosen singles correction.
 
     from electrolites.dlpno_mp2 import DLPNO_MP2
     e = DLPNO_MP2(mf, pno='tight').kernel()
@@ -66,7 +66,7 @@ def rohf_singles(C, nd, ns, Fa, Fb, ncore=0):
 
 
 class DLPNO_MP2(DLPNO_CCSD_T):
-    """DLPNO-MP2 energy (and RHF gradient) without CCSD or triples.
+    """DLPNO-MP2 energy and gradient without CCSD or triples.
 
     Arguments as :class:`electrolites.dlpno_ccsd_t.DLPNO_CCSD_T` (``pno``
     preset ``'loose' | 'normal' | 'tight' | 'very_tight'``, ``auxbasis``,
@@ -112,9 +112,6 @@ class DLPNO_MP2(DLPNO_CCSD_T):
     def nuc_grad_method(self, method='auto', level='mp2', **kwargs):
         if level != 'mp2':
             raise ValueError('DLPNO_MP2 gradients are at level "mp2"')
-        if self.solver is not None and self.open_shell:
-            raise NotImplementedError('DLPNO-MP2 gradient: closed-shell RHF '
-                                      'only')
         return super().nuc_grad_method(method=method, level='mp2', **kwargs)
 
     Gradients = nuc_grad_method

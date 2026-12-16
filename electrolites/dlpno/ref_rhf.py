@@ -775,10 +775,12 @@ class RefDLPNO:
             tot = Kij + A + B + E
         C = np.zeros_like(self.T[p])
         D = np.zeros_like(self.T[p])
+        # Checkpoint and multi-GPU views of ordinary CCSD pairs omit the
+        # optional HFLD projection, whose default lives on RefDLPNO.
+        domains = getattr(self, 'pair_domains', None)
         for kk, k in enumerate(lm):
             ki, kj, ik, jk = pl.ij[k, i], pl.ij[k, j], pl.ij[i, k], pl.ij[j, k]
-            if self.pair_domains is not None and not (
-                    self.pair_domains.edges[ik] and self.pair_domains.edges[kj]):
+            if domains is not None and not (domains.edges[ik] and domains.edges[kj]):
                 continue
             gt = self.J_ikac[p][kk] + self.S(p, ki) @ gamma[ki] @ self.S(ki, kj)
             C -= gt @ self.T[kj].T @ self.S(kj, p)
@@ -860,6 +862,9 @@ class RefDLPNO:
     # ------------------------------------------------------------------
     def triples_sparsity(self, prescreen):
         opt, pl, n = self.opt, self.pl, self.n
+        # Only the screened correction depends on the preliminary energies.
+        # Keep their individual graph edges until this filter has run.
+        self._split_screen = prescreen and getattr(self, '_split_t0_sources', False)
         su.select_triplets(self, prescreen)
         self.trip_idx = {}
         for t, (i, j, k) in enumerate(self.trip):
@@ -975,7 +980,7 @@ class RefDLPNO:
                 self.W3.append(W)
                 self.V3.append(V)
                 self.T3.append(T3)
-        self.e_ijk = np.array(energies)
+        self.e_ijk = energies if getattr(self, '_split_screen', False) else np.array(energies)
         return E
 
     @staticmethod
@@ -1172,15 +1177,22 @@ def _run_triples(self, t):
     self.triples_sparsity(False)
     self.log(f'  (T0) over {len(self.trip)} triplets')
     self.tno_transform(opt['T_CUT_TNO'])
-    e_t0 = self.lccsd_t0()
+    # The open-shell adjoint can reuse T0 when both possible TNO
+    # classifications retain exactly the same space as this pass.
+    shared = self.triples in ('t', 't1') and getattr(self, '_same_tno_ranks', False)
+    self._shared_t0 = shared
+    e_t0 = self.lccsd_t0(save=True) if shared else self.lccsd_t0()
     if plan is not None:
         plan.record_triples('t0_kept', self.trip, self.e_ijk)
     e_t = e_t0 + self.de_t_screened
     self.e.update(t0=e_t, t_screened=self.de_t_screened)
     if self.triples in ('t', 't1'):
         self.sort_triplets(e_t0)
-        self.tno_transform(opt['T_CUT_TNO'])
-        e_t0_crude = self.lccsd_t0(save=True)
+        if shared:
+            e_t0_crude = e_t0
+        else:
+            self.tno_transform(opt['T_CUT_TNO'])
+            e_t0_crude = self.lccsd_t0(save=True)
         if plan is not None:
             crude = self.e_ijk.copy()
         e_titer = self.lccsd_t_iterations()
@@ -1207,8 +1219,10 @@ def _screen_pairs(self, plan):
         mask = (self._initial_pair_mask if hasattr(self, '_initial_pair_mask') else
                 ((self.doi_ij > opt['T_CUT_DO_IJ']) | (np.abs(self.dip_b) > opt['T_CUT_PRE'])
                  | np.eye(n, dtype=bool)))
-        self.de_dipole = (float(self._distant_tail_energy) if hasattr(self, '_distant_tail_energy')
-                          else float(np.sum(self.dip_e[~mask])))
+        # Keep both the local and dense dipole corrections on the response graph.
+        dipole = (self._distant_tail_energy if hasattr(self, '_distant_tail_energy')
+                  else self.dip_e[~mask].sum())
+        self.de_dipole = dipole if getattr(self, '_response_replay', False) else float(dipole)
         t = time.perf_counter()
         # crude prescreening
         self.set_pairs(mask, self.domains(opt['T_CUT_MKN_PRE'], opt['T_CUT_DO'] * 2))

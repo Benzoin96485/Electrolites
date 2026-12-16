@@ -12,6 +12,16 @@ import math
 import numpy as np
 
 
+def covered_centers(mask):
+    """Centers whose entire row and column already belong to the DOI mask."""
+    from .screening import PairMask
+    if isinstance(mask, PairMask):
+        # Testing a column costs O(N) only for rows with N stored entries.
+        return frozenset(i for i, row in enumerate(mask.rows)
+                         if len(row) == len(mask.rows) and all(i in r for r in mask.rows))
+    return frozenset(np.flatnonzero(mask.all(axis=0) & mask.all(axis=1)))
+
+
 def excitation_strength(dipoles, gaps):
     """a_i = sum_a ||d_ia||**2/sqrt(g_ia), with strictly positive gaps."""
     dipoles, gaps = np.asarray(dipoles), np.asarray(gaps)

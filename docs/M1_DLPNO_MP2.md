@@ -15,7 +15,7 @@ electrolites.enable('dlpno_mp2')
 from electrolites.dlpno_mp2 import DLPNO_MP2
 
 e = DLPNO_MP2(mf, pno='normal').kernel()   # or mf.DLPNO_MP2(pno='tight').kernel()
-g = DLPNO_MP2(mf).nuc_grad_method().kernel()   # RHF only
+g = DLPNO_MP2(mf).nuc_grad_method().kernel()   # RHF or high-spin ROHF/QRO
 ```
 
 ## Energy
@@ -89,11 +89,12 @@ current timings use different hardware and reference paths.
 
 ## Limits
 
-- There is no open-shell gradient, because the DLPNO open-shell gradient
-  does not exist yet.
+- The [high-spin gradient](DLPNO_OPEN_GRADIENT.md) includes the requested
+  singles term with dense or local integrals. The local three-center
+  integrals and LMP2 transpose products can run on a single GPU.
 - The RHF gradient has the same scope as the DLPNO-CCSD(T) gradient: no
   ECP, X2C or solvent.
-- Nothing falls back to the CPU.
+- Fragment-specific thresholds are supported for energies only.
 
 ## Standalone integral storage and reproducible comparisons
 
@@ -101,9 +102,9 @@ The standard GPU driver skips the PAO–PAO differential overlap and
 `(Q|uv)` in standalone MP2. RHF also skips `(Q|ij)`. ROHF and QRO still
 need that block because singly occupied orbitals are beta virtuals. The
 RHF direct and adjoint MP2 response paths skip the same CC transforms.
-The crude fitting domain in the open-shell solver and RHF response now
-respects an explicit `T_CUT_MKN_PRE`. Sparse storage covers both crude
-and refined domains.
+The high-spin dense and local adjoints retain `(Q|ij)` and skip `(Q|uv)`.
+The energy and gradient use the same `T_CUT_MKN_PRE` for the crude
+fitting domain. Sparse storage covers both crude and refined domains.
 
 Use `c_lmo=previous.solver.orb.C_lmo` to hold the localization fixed on
 the same determinant. On open shells supply the active doubly occupied

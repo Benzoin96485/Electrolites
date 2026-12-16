@@ -26,6 +26,11 @@ unordered. Unspecified pairs use ``pno``. Triples entirely inside
 For CCSD with at least two fragments, ``led=True`` also resolves the
 reference and strong-pair excitation types in ``.led`` (docs/M2_LED.md).
 
+For high-spin ROHF and UHF/QRO, ``.nuc_grad_method().kernel()`` uses
+the host adjoint by default. The local high-spin driver uses host
+amplitude iterations with optional GPU RI blocks and GPU transpose
+products. See docs/DLPNO_OPEN_GRADIENT.md for the supported combinations.
+
 A UHF mean field is checked for internal instabilities first
 (``uhf_stability='check'``: a warning when it is not a minimum;
 ``'follow'``: followed to a minimum, ``self.mf`` replaced; ``None``: no
@@ -105,8 +110,10 @@ class DLPNO_CCSD_T:
         kw = dict(pno=self.pno, triples=self.triples, auxbasis=self.auxbasis,
                   frozen_core=self.frozen_core, **self.opts)
         if self.integral_backend == 'local':
-            if occ.ndim != 1 or np.any((occ > .5) & (occ < 1.5)):
-                raise NotImplementedError('Local integral adjoints currently require closed-shell RHF')
+            if occ.ndim == 2 or np.any((occ > .5) & (occ < 1.5)):
+                from electrolites.dlpno.reference_cpu import CPUUDLPNO
+                return CPUUDLPNO(mf, reference='qro' if occ.ndim == 2 else 'rohf',
+                                 integral_backend='local', **kw)
             from electrolites.dlpno.local_gpu import LocalGPUDLPNO
             return LocalGPUDLPNO(mf, **kw)
         if occ.ndim == 2:
@@ -156,6 +163,11 @@ class DLPNO_CCSD_T:
     def nuc_grad_method(self, method='auto', **kwargs):
         if 'fragments' in self.opts:
             raise NotImplementedError('fragment-dependent DLPNO gradients are not implemented')
+        if self.mf.mol.spin or getattr(self.mf.mo_occ, 'ndim', 0) == 2:
+            if method not in ('auto', 'adjoint'):
+                raise ValueError('Open-shell DLPNO gradients require the adjoint method')
+            from electrolites.dlpno.open_gradient import OpenShellGradients
+            return OpenShellGradients(self, **kwargs)
         if method == 'auto':
             method = 'adjoint' if self.integral_backend == 'local' else 'direct'
         if method == 'adjoint':

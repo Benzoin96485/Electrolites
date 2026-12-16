@@ -61,6 +61,7 @@ class _Bank:
 class _Region:
     def __init__(self,spec,bank):
         self.bank=bank;self.inputs=bank.inputs;self.workspaces={};self.closed=False;self.outputs=()
+        self.energy_only=spec.get('energy_only',False)
         single_fallback=None
         token=ad._replay_workspaces.set(self.workspaces if bank.recording else None)
         try:
@@ -141,6 +142,9 @@ class _Region:
 
     def reverse(self,seed,needed_keys,consume):
         if self.closed:raise RuntimeError('Shared region already consumed')
+        if self.energy_only and not np.any(seed):
+            if consume:self.release()
+            return ()
         z=cp.asarray(seed);seeds=[z[a:b].reshape(s) for a,b,s in zip(self.offsets[:-1],self.offsets[1:],self.shapes)]
         flags=[k in needed_keys for k in self.bank.keys]
         flags += [any(k in needed_keys for k in self.bank.store.reads[s][0].sources) for s in self.read_keys]

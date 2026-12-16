@@ -51,6 +51,29 @@ def _linear_fock(mf, density, fock=None):
     return ad.operation(value, [density], reverse)
 
 
+def solve_boys_adjoint(hop, source, diagonal=None):
+    """Full Boys adjoint using only Hessian actions, with a physical residual check.
+
+    Keep the zero-start, unscaled Krylov space when a null space is possible.
+    Diagonal congruence scaling is for verified nonsingular blocks only.
+    """
+    n = source.size
+    action = hop
+    rhs = -source
+    if diagonal is not None:
+        scale = 1 / np.sqrt(np.maximum(abs(diagonal), 1.))
+        action = lambda x: scale*hop(scale*x)
+        rhs = scale*rhs
+    operator = LinearOperator((n, n), matvec=action, rmatvec=action, dtype=float)
+    z, status = minres(operator, rhs, rtol=1e-12, maxiter=1000)
+    if diagonal is not None:
+        z = scale*z
+    error = float(np.max(abs(hop(z)+source), initial=0.))
+    if status or not np.isfinite(error) or error > 1e-8:
+        raise RuntimeError(f'Boys adjoint failed: status={status}, residual={error:.3e}')
+    return z, error
+
+
 def _boys_pullback(mol, cl, r, rotation, ncore, nocc, bar_cl, pair_radius=None):
     nao, n = cl.shape
     transported = ad.Variable(np.zeros((nao, nocc)))
@@ -73,14 +96,7 @@ def _boys_pullback(mol, cl, r, rotation, ncore, nocc, bar_cl, pair_radius=None):
         orbital_source = cl.T@bar_cl
         source = (orbital_source-orbital_source.T)[indices]
         if pair_radius is None:
-            operator = LinearOperator((len(g), len(g)), matvec=hop, rmatvec=hop, dtype=float)
-            # Starting MINRES at zero preserves parallel transport in the
-            # null space of a symmetric localization Hessian. No dense
-            # Hessian or inverse is built. An incompatible source fails.
-            z, status = minres(operator, -source, rtol=1e-12, maxiter=1000)
-            error = float(np.max(abs(hop(z)+source), initial=0.))
-            if status or error > 1e-8:
-                raise RuntimeError(f'Boys adjoint failed: status={status}, residual={error:.3e}')
+            z, error = solve_boys_adjoint(hop, source)
             info.update(solves=1, residual=error, variables=len(g))
         else:
             from .local_boys import solve_projected_boys, constraint_dipole_density

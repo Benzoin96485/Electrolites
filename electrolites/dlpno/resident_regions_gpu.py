@@ -78,6 +78,7 @@ def prepare_pno(state,pairs):
 class _Region:
     def __init__(self,spec,values,flags):
         self.inputs=();self.workspaces={};self.outputs=();self.graph=None;self.closed=False
+        self.energy_only=spec.get('energy_only',False)
         token=ad._replay_workspaces.set(self.workspaces)
         try:
             self.inputs=tuple(ad.Variable(cp.asarray(v),tracked=flag) for v,flag in zip(values,flags))
@@ -112,6 +113,9 @@ class _Region:
 
     def reverse(self,seed,needed,consume):
         if self.closed:raise RuntimeError('A released resident source region cannot be reused')
+        if self.energy_only and not np.any(seed):
+            if consume:self.release()
+            return (None,)*len(needed)
         z=cp.asarray(seed)
         seeds=[z[a:b].reshape(shape) for a,b,shape in zip(self.offsets[:-1],self.offsets[1:],self.shapes)]
         graph=ad.Linearization(self.outputs,[x for x,flag in zip(self.inputs,needed) if flag],boundary=self.inputs)
@@ -319,11 +323,10 @@ def triples(state,save=False):
     for pos,t in enumerate(t for group in groups for t in group):
         energies[t]=output[pos*stride]
         if save:state.W3[t],state.V3[t],state.T3[t]=output[pos*stride+1:pos*stride+4]
-    state.e_ijk=state.numeric.array(energies)
     plan.statistics['kind']='triples'
     state.diagnostics.setdefault('resident_regions',[]).append(plan.statistics)
     state._resident_region_plans.append(plan)
-    return np.sum(state.e_ijk)
+    return state._t0_total(energies)
 
 
 def configure(state):

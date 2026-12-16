@@ -1,0 +1,6260 @@
+{
+  "description": "Open-shell ROHF/STO-3G DLPNO-CCSD(T1) on A100. The primary series varies T3 devices with CCSD on device 0. The second series varies CCSD and T3 together. Base and revisit use the previous T3 path.",
+  "units": {
+    "time": "s",
+    "energy": "Eh",
+    "gradient": "Eh/bohr",
+    "coordinates": "bohr"
+  },
+  "protocol": {
+    "job": "63294263",
+    "gpu": "A100-SXM4-80GB",
+    "node": "nid200461",
+    "parent_job": "63279303",
+    "sequence": [
+      "c3-warm",
+      "c5-base",
+      "c5-dual",
+      "c5-one",
+      "c3-one",
+      "c3-base",
+      "c3-dual"
+    ],
+    "cpu_threads_per_blas": 1,
+    "workers": 3,
+    "ri_cache_MiB": 1024,
+    "triples_workspace_MiB": 1024,
+    "device_sample_ms": 200,
+    "timer": "One response after loading an identical CPU parent. Compilation cold start on warm-up, parent, deserialization and final garbage collection excluded from comparisons. One sample per case and mode.",
+    "couplings": "Sum of lccsd_t_iterations, triples adjoint including verification and the S/F link VJP. Excludes construction and differentiation of W and V.",
+    "source_hashes": {
+      "electrolites/dlpno/open_adjoint.py": "14d15344d071e438fa92fa7886fda5bfd83c38e5f804ab268fe276f3ee20bdb8",
+      "electrolites/dlpno/open_orbitals.py": "abe8eece39735495cd0b1c0f351263536e1526feb82ee987297523f2bd22e005",
+      "electrolites/dlpno/open_overlap.py": "a571fe95a67eade35d01d2b676564b38eac5ddad3a4592017a170fda4a599bd7",
+      "electrolites/dlpno/open_triples_host.py": "83cbaf559df536465728ddf00452da81f808d0836ff085892a96db85dace8782",
+      "electrolites/dlpno/open_triples_parallel.py": "1e536003937d5994d5babeb1af2f0c8c192d2771b386ce3eff3d33f7fa2f09c8",
+      "electrolites/dlpno/open_triples_parallel_gpu.py": "a6ec7d298d4128c570a24258c2a20a69be2e032c981cc5d2948304be5bfe242c",
+      "electrolites/kernels/open_triples_spin.cu": "263ab1e4c9a5a5f04e3e2aee72b00e9cde2606180164d2c1de3a4079f0248bd6",
+      "benchmarks/dlpno_open_alkyl.py": "1486fb30c1852e61b4dba3ec8d9f90c7a4cca660a716a2ced954de338643d5b1",
+      "benchmarks/dlpno_open_capacity.py": "6552fdaa708af73d76ba0a1eecd22e2aad50432d7ee2ba7a766aea129644ed8c"
+    },
+    "finite_difference": "Job 63294912. All endpoint pairs and centers rebuilt from scratch. For C3 compare a normalized seed-472 direction. For C5 also compare carbon 0 x. Each step is in bohr.",
+    "source_version": "Full-gradient and independent energy runs use the source hashes in this record. The earlier synthetic operator runs preceded the compiled host check and ran the same device contractions.",
+    "trial_vectors": "NumPy default_rng(879), two standard normal vectors and 1 + abs(standard normal vector) for the diagonal. Masks from the occupied beta count of each final triplet.",
+    "host_check": "Compiled host residual and amplitude VJP on four host threads in the new full gradient. Original NumPy check in the base path.",
+    "gpu_primary": "CCSD fixed at device 0 in job 63294263. The one and dual tags give the number of devices assigned to iterative T3.",
+    "joint": {
+      "job": "63295171",
+      "sequence": [
+        "c3-jointwarm",
+        "c5-both",
+        "c5-solo",
+        "c5-revisit"
+      ],
+      "node": "nid200461",
+      "note": "Fresh process on the same node. Both splits CCSD and triples over devices 0,1. Solo runs both on device 0. Revisit runs the original path with CCSD on device 0."
+    }
+  },
+  "cases": {
+    "c3": {
+      "case": "c3",
+      "atoms": 10,
+      "nao": 22,
+      "aux": 242,
+      "spatial": 10,
+      "pairs": 100,
+      "strong": 80,
+      "spin_triples": 821,
+      "triples": 164,
+      "min_tnos": 1,
+      "runs": {
+        "warm": {
+          "job": "63294263",
+          "sha256": "93b7d5d81c84f67022e37200de07ad7b87eedea66f93b4675fd76a2fe5c2c13f",
+          "gradient": [
+            [
+              -0.005249663779091843,
+              -0.0027627651495552106,
+              -0.0003337046651666458
+            ],
+            [
+              0.017204606481343282,
+              0.013649856302801099,
+              6.871706543089818e-05
+            ],
+            [
+              -0.0011536251871970028,
+              -8.110469772189006e-05,
+              7.2704608260639706e-06
+            ],
+            [
+              0.011419266040510634,
+              -0.003330487301917349,
+              0.00011728615501594717
+            ],
+            [
+              0.0021220223409758048,
+              0.011591947405859705,
+              0.00010946961982474965
+            ],
+            [
+              0.000200166403567001,
+              -0.017742757953580143,
+              -0.013665868791760377
+            ],
+            [
+              -0.0003482267104004357,
+              -0.017592891575635844,
+              0.01417427142386117
+            ],
+            [
+              -0.016214887614648968,
+              -0.006696944319155618,
+              -0.00014436960122157403
+            ],
+            [
+              -0.0038247324824800364,
+              0.011352982753078531,
+              -0.012580678435502576
+            ],
+            [
+              -0.004154925492577236,
+              0.011612164535822516,
+              0.012247606768692368
+            ]
+          ],
+          "translation": 4.2049697057677804e-15,
+          "host_peak_MiB": 6177.7421875,
+          "seconds_by_stage": {
+            "ccsd_forward": 3.342651104030665,
+            "triples_forward": 7.007726124022156,
+            "ccsd_adjoint": 3.9295460589346476,
+            "triples_adjoint": 0.25124648201745003,
+            "other_correlation_reverse": 6.905702017073054,
+            "ri_and_cleanup": 0.48245641199173406,
+            "remaining": 8.41893279593205
+          },
+          "timings": {
+            "crude_prescreen": 1.7777525599813089,
+            "lmp2_pnos": 0.41775715397670865,
+            "lmp2_iter": 1.0915813119499944,
+            "recompute_pnos": 0.24926717299968004,
+            "lccsd": 3.342651104030665,
+            "t0_prescreen": 1.5926807760261,
+            "triples": 5.415045347996056,
+            "correlation_reverse": 11.086494558025151,
+            "orbital_reverse": 0.890477048989851,
+            "reverse": 12.459428019006737,
+            "nuclear_contraction": 0.28218859096523374
+          },
+          "inclusive_seconds": {
+            "cc_integrals": 0.306623122014571,
+            "ccsd_sources": 1.2589214079780504,
+            "_cc_rows": 1.4851911420118995,
+            "tno_transform": 0.44157700205687433,
+            "lccsd_t0": 2.7041993270395324,
+            "triples_solve": 0.09673791797831655,
+            "triples_residual": 2.951467912993394,
+            "lccsd_t_iterations": 3.845894986996427,
+            "indexed_add": 0.8373685264377855,
+            "ccsd_host_plan": 1.97793765302049,
+            "ri_pullback": 0.4638347419677302
+          },
+          "seconds": {
+            "total": 30.338260994001757,
+            "correlation_reverse": 11.086494558025151,
+            "couplings": 4.159943258040585,
+            "forward": 3.845894986996427,
+            "solve": 0.09673791797831655,
+            "residual": 2.951467912993394,
+            "adjoint": 0.25124648201745003,
+            "link_vjp": 0.06280178902670741
+          },
+          "ccsd": {
+            "operator_setup_seconds": 2.839189987978898,
+            "krylov_seconds": 0.26326407998567447,
+            "verification_seconds": 0.8270919909700751,
+            "iterations": 21,
+            "primal_residual": 3.648971749758978e-12,
+            "adjoint_residual": 6.176260891610497e-12
+          },
+          "triples": {
+            "variables": 1581977,
+            "primal_residual": 6.354441177078025e-12,
+            "lambda_solves": 1,
+            "forward": {
+              "backend": "cupy",
+              "kind": "overlap_forward",
+              "order": 3,
+              "calls": 11,
+              "links": 15388,
+              "partition": "virtual_spin",
+              "devices": [
+                0,
+                1
+              ],
+              "shards": [
+                {
+                  "device": 0,
+                  "sectors": [
+                    [
+                      1,
+                      0,
+                      1
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ],
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      1,
+                      1,
+                      1
+                    ]
+                  ],
+                  "variables": 789560,
+                  "cost": 832351452,
+                  "links": 20376,
+                  "scratch_bytes": 0,
+                  "global_links": 0,
+                  "batches": 3,
+                  "matrix_elements": 463510
+                },
+                {
+                  "device": 1,
+                  "sectors": [
+                    [
+                      0,
+                      1,
+                      1
+                    ],
+                    [
+                      1,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      0
+                    ]
+                  ],
+                  "variables": 792417,
+                  "cost": 840501957,
+                  "links": 20224,
+                  "scratch_bytes": 0,
+                  "global_links": 0,
+                  "batches": 3,
+                  "matrix_elements": 463510
+                }
+              ],
+              "batches": 6,
+              "rms": 2.0126026317301483e-12,
+              "energy_change": 6.287658111184258e-13,
+              "fallback": false
+            },
+            "operator": {
+              "backend": "cupy",
+              "kind": "overlap_transpose",
+              "order": 3,
+              "calls": 16,
+              "links": 15388,
+              "partition": "virtual_spin",
+              "devices": [
+                0,
+                1
+              ],
+              "shards": [
+                {
+                  "device": 0,
+                  "sectors": [
+                    [
+                      1,
+                      0,
+                      1
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ],
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      1,
+                      1,
+                      1
+                    ]
+                  ],
+                  "variables": 789560,
+                  "cost": 832351452,
+                  "links": 20376,
+                  "scratch_bytes": 0,
+                  "global_links": 0,
+                  "batches": 3,
+                  "matrix_elements": 463510
+                },
+                {
+                  "device": 1,
+                  "sectors": [
+                    [
+                      0,
+                      1,
+                      1
+                    ],
+                    [
+                      1,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      0
+                    ]
+                  ],
+                  "variables": 792417,
+                  "cost": 840501957,
+                  "links": 20224,
+                  "scratch_bytes": 0,
+                  "global_links": 0,
+                  "batches": 3,
+                  "matrix_elements": 463510
+                }
+              ],
+              "batches": 6,
+              "solver": "jacobi",
+              "residual_norm": 1.158356309482113e-12
+            },
+            "operator_setup_seconds": 0.009316937008406967,
+            "krylov_seconds": 0.026686372002586722,
+            "verification_seconds": 0.21524317300645635,
+            "adjoint_residual": 3.2692219157498537e-14,
+            "iterations": 15
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 6,
+            "links": 15388,
+            "reverse_links": 15388,
+            "reverse_seconds": 0.06280178902670741,
+            "estimated_peak_bytes": 0,
+            "scalar_links": 0,
+            "spin_block_links": 15388,
+            "partition": "virtual_spin",
+            "host_workers": 4,
+            "host_forward_seconds": 0.7774822429637425,
+            "host_transpose_seconds": 0.10016849898966029,
+            "source_shards": [
+              {
+                "device": 0,
+                "sectors": [
+                  [
+                    1,
+                    0,
+                    1
+                  ],
+                  [
+                    0,
+                    0,
+                    1
+                  ],
+                  [
+                    1,
+                    0,
+                    0
+                  ],
+                  [
+                    1,
+                    1,
+                    1
+                  ]
+                ],
+                "variables": 789560,
+                "cost": 832351452,
+                "links": 20376,
+                "scratch_bytes": 0,
+                "global_links": 0,
+                "batches": 3,
+                "matrix_elements": 463510
+              },
+              {
+                "device": 1,
+                "sectors": [
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    1,
+                    0
+                  ],
+                  [
+                    0,
+                    1,
+                    0
+                  ],
+                  [
+                    0,
+                    0,
+                    0
+                  ]
+                ],
+                "variables": 792417,
+                "cost": 840501957,
+                "links": 20224,
+                "scratch_bytes": 0,
+                "global_links": 0,
+                "batches": 3,
+                "matrix_elements": 463510
+              }
+            ]
+          },
+          "energy_error": 9.947598300641403e-14,
+          "max_solver_residual": 6.354441177078025e-12,
+          "sampled_device_peaks_MiB": [
+            3016,
+            554
+          ],
+          "host_peak_is_cumulative": true
+        },
+        "base": {
+          "job": "63294263",
+          "sha256": "1056beb8efea3bfb8e3facc9c221a4547fbf5f66288ccd45c69a0e90ead1c083",
+          "gradient": [
+            [
+              -0.005249663779102274,
+              -0.002762765149560047,
+              -0.00033370466516666485
+            ],
+            [
+              0.017204606481353735,
+              0.01364985630280953,
+              6.871706543095862e-05
+            ],
+            [
+              -0.001153625187195844,
+              -8.110469772134362e-05,
+              7.270460826133793e-06
+            ],
+            [
+              0.011419266040511578,
+              -0.0033304873019174702,
+              0.0001172861550159791
+            ],
+            [
+              0.002122022340976683,
+              0.011591947405859511,
+              0.00010946961982471082
+            ],
+            [
+              0.00020016640356704897,
+              -0.017742757953581795,
+              -0.013665868791764138
+            ],
+            [
+              -0.0003482267104006412,
+              -0.017592891575637225,
+              0.014174271423864675
+            ],
+            [
+              -0.016214887614653915,
+              -0.006696944319158821,
+              -0.00014436960122142517
+            ],
+            [
+              -0.0038247324824789517,
+              0.011352982753079884,
+              -0.012580678435501202
+            ],
+            [
+              -0.004154925492576408,
+              0.011612164535823706,
+              0.012247606768690973
+            ]
+          ],
+          "translation": 4.0696612746415894e-15,
+          "host_peak_MiB": 24625.328125,
+          "seconds_by_stage": {
+            "ccsd_forward": 2.704410584003199,
+            "triples_forward": 4.6613754740101285,
+            "ccsd_adjoint": 3.302243700949475,
+            "triples_adjoint": 1.5355932179954834,
+            "other_correlation_reverse": 7.182936415018048,
+            "ri_and_cleanup": 0.41043160401750356,
+            "remaining": 3.414019576041028
+          },
+          "timings": {
+            "crude_prescreen": 0.4277130189584568,
+            "lmp2_pnos": 0.4035943470080383,
+            "lmp2_iter": 1.0378180840052664,
+            "recompute_pnos": 0.21570546901784837,
+            "lccsd": 2.704410584003199,
+            "t0_prescreen": 1.2838897660258226,
+            "triples": 3.377485707984306,
+            "correlation_reverse": 12.020773333963007,
+            "orbital_reverse": 0.8925864240154624,
+            "reverse": 13.323791361995973,
+            "nuclear_contraction": 0.28180850303033367
+          },
+          "inclusive_seconds": {
+            "cc_integrals": 0.21313729300163686,
+            "ccsd_sources": 1.1086354419821873,
+            "_cc_rows": 1.1543339699856006,
+            "tno_transform": 0.41603752702940255,
+            "lccsd_t0": 2.277401498053223,
+            "triples_solve": 0.5534380620229058,
+            "triples_residual": 0.8705751710222103,
+            "lccsd_t_iterations": 1.9520037810434587,
+            "indexed_add": 0.9113626076723449,
+            "ccsd_host_plan": 1.963787461980246,
+            "ri_pullback": 0.39068249601405114
+          },
+          "seconds": {
+            "total": 23.211010572034866,
+            "correlation_reverse": 12.020773333963007,
+            "couplings": 3.8739696260308847,
+            "forward": 1.9520037810434587,
+            "solve": 0.5534380620229058,
+            "residual": 0.8705751710222103,
+            "adjoint": 1.5355932179954834,
+            "link_vjp": 0.3863726269919425
+          },
+          "ccsd": {
+            "operator_setup_seconds": 2.20712812198326,
+            "krylov_seconds": 0.2753345029777847,
+            "verification_seconds": 0.8197810759884305,
+            "iterations": 21,
+            "primal_residual": 3.648971749758978e-12,
+            "adjoint_residual": 6.176184563777554e-12
+          },
+          "triples": {
+            "variables": 1581977,
+            "primal_residual": 6.354441183854288e-12,
+            "lambda_solves": 1,
+            "forward": {
+              "backend": "cupy",
+              "kind": "overlap_forward",
+              "order": 3,
+              "calls": 11,
+              "batches": 105,
+              "links": 15388,
+              "expanded_size": 4965697,
+              "rms": 2.0126026328408984e-12,
+              "energy_change": 6.287658111184258e-13,
+              "fallback": false
+            },
+            "operator": {
+              "backend": "cupy",
+              "kind": "overlap_transpose",
+              "order": 3,
+              "calls": 11,
+              "batches": 105,
+              "links": 15388,
+              "expanded_size": 4965697
+            },
+            "operator_setup_seconds": 0.03621953201945871,
+            "krylov_seconds": 0.6826713609625585,
+            "verification_seconds": 0.8167023250134662,
+            "adjoint_residual": 5.779033393320254e-14,
+            "iterations": 10
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 180,
+            "links": 15388,
+            "reverse_links": 15388,
+            "reverse_seconds": 0.3863726269919425,
+            "estimated_peak_bytes": 66944640,
+            "scalar_links": 0,
+            "spin_block_links": 15388
+          },
+          "energy_error": 9.947598300641403e-14,
+          "max_solver_residual": 6.354441183854288e-12,
+          "sampled_device_peaks_MiB": [
+            2842,
+            418
+          ],
+          "host_peak_is_cumulative": true
+        },
+        "one": {
+          "job": "63294263",
+          "sha256": "7079e1761776085fb15678b89d8f659d0aad517f03b5172fc4d5431dc01f09d2",
+          "gradient": [
+            [
+              -0.0052496637790918465,
+              -0.002762765149554581,
+              -0.00033370466516659557
+            ],
+            [
+              0.017204606481343993,
+              0.013649856302800115,
+              6.871706543104895e-05
+            ],
+            [
+              -0.001153625187197315,
+              -8.110469772187705e-05,
+              7.270460825952108e-06
+            ],
+            [
+              0.011419266040510523,
+              -0.0033304873019173384,
+              0.00011728615501594226
+            ],
+            [
+              0.002122022340975734,
+              0.011591947405859733,
+              0.0001094696198247527
+            ],
+            [
+              0.00020016640356693626,
+              -0.01774275795358003,
+              -0.013665868791760238
+            ],
+            [
+              -0.00034822671040054935,
+              -0.01759289157563557,
+              0.014174271423860935
+            ],
+            [
+              -0.016214887614648926,
+              -0.006696944319155625,
+              -0.0001443696012214777
+            ],
+            [
+              -0.003824732482480075,
+              0.01135298275307859,
+              -0.01258067843550277
+            ],
+            [
+              -0.004154925492577297,
+              0.011612164535822367,
+              0.012247606768692472
+            ]
+          ],
+          "translation": 4.215378046623641e-15,
+          "host_peak_MiB": 24625.328125,
+          "seconds_by_stage": {
+            "ccsd_forward": 2.6898348630056717,
+            "triples_forward": 3.6916845809901133,
+            "ccsd_adjoint": 3.2604463600437157,
+            "triples_adjoint": 0.2531106830574572,
+            "other_correlation_reverse": 6.885962069907691,
+            "ri_and_cleanup": 0.4049274349818006,
+            "remaining": 3.433025298989378
+          },
+          "timings": {
+            "crude_prescreen": 0.4377200860180892,
+            "lmp2_pnos": 0.402050178963691,
+            "lmp2_iter": 1.0384888970293105,
+            "recompute_pnos": 0.21677598799578846,
+            "lccsd": 2.6898348630056717,
+            "t0_prescreen": 1.2787710260017775,
+            "triples": 2.412913554988336,
+            "correlation_reverse": 10.399519113008864,
+            "orbital_reverse": 0.8944243239820935,
+            "reverse": 11.698870871972758,
+            "nuclear_contraction": 0.28418046003207564
+          },
+          "inclusive_seconds": {
+            "cc_integrals": 0.21320720901712775,
+            "ccsd_sources": 1.1031580599956214,
+            "_cc_rows": 1.1445604239706881,
+            "tno_transform": 0.4144443100085482,
+            "lccsd_t0": 2.261508283088915,
+            "triples_solve": 0.06100673199398443,
+            "triples_residual": 0.24271560402121395,
+            "lccsd_t_iterations": 1.000120231998153,
+            "indexed_add": 0.8955618277541362,
+            "ccsd_host_plan": 1.9426770170102827,
+            "ri_pullback": 0.3855405090143904
+          },
+          "seconds": {
+            "total": 20.618991290975828,
+            "correlation_reverse": 10.399519113008864,
+            "couplings": 1.30495459708618,
+            "forward": 1.000120231998153,
+            "solve": 0.06100673199398443,
+            "residual": 0.24271560402121395,
+            "adjoint": 0.2531106830574572,
+            "link_vjp": 0.05172368203056976
+          },
+          "ccsd": {
+            "operator_setup_seconds": 2.1736455250065774,
+            "krylov_seconds": 0.26379699900280684,
+            "verification_seconds": 0.8230038360343315,
+            "iterations": 21,
+            "primal_residual": 3.648971749758978e-12,
+            "adjoint_residual": 6.176233136034881e-12
+          },
+          "triples": {
+            "variables": 1581977,
+            "primal_residual": 6.354441177078025e-12,
+            "lambda_solves": 1,
+            "forward": {
+              "backend": "cupy",
+              "kind": "overlap_forward",
+              "order": 3,
+              "calls": 11,
+              "links": 15388,
+              "partition": "virtual_spin",
+              "devices": [
+                0
+              ],
+              "shards": [
+                {
+                  "device": 0,
+                  "sectors": [
+                    [
+                      1,
+                      0,
+                      1
+                    ],
+                    [
+                      0,
+                      1,
+                      1
+                    ],
+                    [
+                      1,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ],
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      1,
+                      1,
+                      1
+                    ],
+                    [
+                      0,
+                      0,
+                      0
+                    ]
+                  ],
+                  "variables": 1581977,
+                  "cost": 1672853409,
+                  "links": 40600,
+                  "scratch_bytes": 0,
+                  "global_links": 0,
+                  "batches": 3,
+                  "matrix_elements": 463510
+                }
+              ],
+              "batches": 3,
+              "rms": 2.012602630790893e-12,
+              "energy_change": 6.287660279588603e-13,
+              "fallback": false
+            },
+            "operator": {
+              "backend": "cupy",
+              "kind": "overlap_transpose",
+              "order": 3,
+              "calls": 16,
+              "links": 15388,
+              "partition": "virtual_spin",
+              "devices": [
+                0
+              ],
+              "shards": [
+                {
+                  "device": 0,
+                  "sectors": [
+                    [
+                      1,
+                      0,
+                      1
+                    ],
+                    [
+                      0,
+                      1,
+                      1
+                    ],
+                    [
+                      1,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ],
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      1,
+                      1,
+                      1
+                    ],
+                    [
+                      0,
+                      0,
+                      0
+                    ]
+                  ],
+                  "variables": 1581977,
+                  "cost": 1672853409,
+                  "links": 40600,
+                  "scratch_bytes": 0,
+                  "global_links": 0,
+                  "batches": 3,
+                  "matrix_elements": 463510
+                }
+              ],
+              "batches": 3,
+              "solver": "jacobi",
+              "residual_norm": 1.1583562868808468e-12
+            },
+            "operator_setup_seconds": 0.008126105007249862,
+            "krylov_seconds": 0.0370027840253897,
+            "verification_seconds": 0.20798179402481765,
+            "adjoint_residual": 3.2692219157498537e-14,
+            "iterations": 15
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 3,
+            "links": 15388,
+            "reverse_links": 15388,
+            "reverse_seconds": 0.05172368203056976,
+            "estimated_peak_bytes": 0,
+            "scalar_links": 0,
+            "spin_block_links": 15388,
+            "partition": "virtual_spin",
+            "host_workers": 4,
+            "host_forward_seconds": 0.08362521103117615,
+            "host_transpose_seconds": 0.08949987596133724,
+            "source_shards": [
+              {
+                "device": 0,
+                "sectors": [
+                  [
+                    1,
+                    0,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    1,
+                    0
+                  ],
+                  [
+                    0,
+                    0,
+                    1
+                  ],
+                  [
+                    1,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    1,
+                    0
+                  ],
+                  [
+                    1,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    0,
+                    0
+                  ]
+                ],
+                "variables": 1581977,
+                "cost": 1672853409,
+                "links": 40600,
+                "scratch_bytes": 0,
+                "global_links": 0,
+                "batches": 3,
+                "matrix_elements": 463510
+              }
+            ]
+          },
+          "energy_error": 9.947598300641403e-14,
+          "max_solver_residual": 6.354441177078025e-12,
+          "sampled_device_peaks_MiB": [
+            3106,
+            418
+          ],
+          "host_peak_is_cumulative": true
+        },
+        "dual": {
+          "job": "63294263",
+          "sha256": "f045f02756e24ef07ced5e45f9b375bd6197983d4766cf2cf9a470e459a6b7dd",
+          "gradient": [
+            [
+              -0.005249663779092107,
+              -0.0027627651495543857,
+              -0.00033370466516668317
+            ],
+            [
+              0.01720460648134428,
+              0.013649856302799935,
+              6.871706543084412e-05
+            ],
+            [
+              -0.0011536251871973862,
+              -8.110469772175301e-05,
+              7.270460826086712e-06
+            ],
+            [
+              0.011419266040510433,
+              -0.0033304873019173314,
+              0.00011728615501593473
+            ],
+            [
+              0.002122022340975694,
+              0.01159194740585958,
+              0.0001094696198247318
+            ],
+            [
+              0.0002001664035669201,
+              -0.017742757953579893,
+              -0.01366586879176003
+            ],
+            [
+              -0.0003482267104005026,
+              -0.01759289157563568,
+              0.014174271423861018
+            ],
+            [
+              -0.016214887614648635,
+              -0.006696944319155636,
+              -0.00014436960122155278
+            ],
+            [
+              -0.003824732482480133,
+              0.011352982753078469,
+              -0.012580678435502701
+            ],
+            [
+              -0.0041549254925773525,
+              0.011612164535822471,
+              0.012247606768692423
+            ]
+          ],
+          "translation": 4.225786387479502e-15,
+          "host_peak_MiB": 24625.328125,
+          "seconds_by_stage": {
+            "ccsd_forward": 2.7018090700148605,
+            "triples_forward": 3.7319044090691023,
+            "ccsd_adjoint": 3.231468081008643,
+            "triples_adjoint": 0.2760337499785237,
+            "other_correlation_reverse": 6.92196787201101,
+            "ri_and_cleanup": 0.4118828430073336,
+            "remaining": 3.4172871169284917
+          },
+          "timings": {
+            "crude_prescreen": 0.4311153760063462,
+            "lmp2_pnos": 0.40042763901874423,
+            "lmp2_iter": 1.03876250697067,
+            "recompute_pnos": 0.2161849410040304,
+            "lccsd": 2.7018090700148605,
+            "t0_prescreen": 1.2854791820282117,
+            "triples": 2.4464252270408906,
+            "correlation_reverse": 10.429469702998176,
+            "orbital_reverse": 0.8934644279652275,
+            "reverse": 11.734816973970737,
+            "nuclear_contraction": 0.2846447909832932
+          },
+          "inclusive_seconds": {
+            "cc_integrals": 0.2159381519886665,
+            "ccsd_sources": 1.1082151050213724,
+            "_cc_rows": 1.1504091040114872,
+            "tno_transform": 0.4158018910093233,
+            "lccsd_t0": 2.2750581989530474,
+            "triples_solve": 0.05767361604375765,
+            "triples_residual": 0.24687938095303252,
+            "lccsd_t_iterations": 1.0254922900348902,
+            "indexed_add": 0.9097261586575769,
+            "ccsd_host_plan": 1.9368773859459907,
+            "ri_pullback": 0.39191186300013214
+          },
+          "seconds": {
+            "total": 20.692353142017964,
+            "correlation_reverse": 10.429469702998176,
+            "couplings": 1.396004770998843,
+            "forward": 1.0254922900348902,
+            "solve": 0.05767361604375765,
+            "residual": 0.24687938095303252,
+            "adjoint": 0.2760337499785237,
+            "link_vjp": 0.09447873098542914
+          },
+          "ccsd": {
+            "operator_setup_seconds": 2.157681857002899,
+            "krylov_seconds": 0.2638878970174119,
+            "verification_seconds": 0.809898326988332,
+            "iterations": 21,
+            "primal_residual": 3.648971749758978e-12,
+            "adjoint_residual": 6.176212319353169e-12
+          },
+          "triples": {
+            "variables": 1581977,
+            "primal_residual": 6.354441183854288e-12,
+            "lambda_solves": 1,
+            "forward": {
+              "backend": "cupy",
+              "kind": "overlap_forward",
+              "order": 3,
+              "calls": 11,
+              "links": 15388,
+              "partition": "virtual_spin",
+              "devices": [
+                0,
+                1
+              ],
+              "shards": [
+                {
+                  "device": 0,
+                  "sectors": [
+                    [
+                      1,
+                      0,
+                      1
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ],
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      1,
+                      1,
+                      1
+                    ]
+                  ],
+                  "variables": 789560,
+                  "cost": 832351452,
+                  "links": 20376,
+                  "scratch_bytes": 0,
+                  "global_links": 0,
+                  "batches": 3,
+                  "matrix_elements": 463510
+                },
+                {
+                  "device": 1,
+                  "sectors": [
+                    [
+                      0,
+                      1,
+                      1
+                    ],
+                    [
+                      1,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      0
+                    ]
+                  ],
+                  "variables": 792417,
+                  "cost": 840501957,
+                  "links": 20224,
+                  "scratch_bytes": 0,
+                  "global_links": 0,
+                  "batches": 3,
+                  "matrix_elements": 463510
+                }
+              ],
+              "batches": 6,
+              "rms": 2.012602633097772e-12,
+              "energy_change": 6.287658111184258e-13,
+              "fallback": false
+            },
+            "operator": {
+              "backend": "cupy",
+              "kind": "overlap_transpose",
+              "order": 3,
+              "calls": 16,
+              "links": 15388,
+              "partition": "virtual_spin",
+              "devices": [
+                0,
+                1
+              ],
+              "shards": [
+                {
+                  "device": 0,
+                  "sectors": [
+                    [
+                      1,
+                      0,
+                      1
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ],
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      1,
+                      1,
+                      1
+                    ]
+                  ],
+                  "variables": 789560,
+                  "cost": 832351452,
+                  "links": 20376,
+                  "scratch_bytes": 0,
+                  "global_links": 0,
+                  "batches": 3,
+                  "matrix_elements": 463510
+                },
+                {
+                  "device": 1,
+                  "sectors": [
+                    [
+                      0,
+                      1,
+                      1
+                    ],
+                    [
+                      1,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      0
+                    ]
+                  ],
+                  "variables": 792417,
+                  "cost": 840501957,
+                  "links": 20224,
+                  "scratch_bytes": 0,
+                  "global_links": 0,
+                  "batches": 3,
+                  "matrix_elements": 463510
+                }
+              ],
+              "batches": 6,
+              "solver": "jacobi",
+              "residual_norm": 1.1583563022643294e-12
+            },
+            "operator_setup_seconds": 0.033240833960007876,
+            "krylov_seconds": 0.03442603599978611,
+            "verification_seconds": 0.20836688001872972,
+            "adjoint_residual": 3.2692219157498537e-14,
+            "iterations": 15
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 6,
+            "links": 15388,
+            "reverse_links": 15388,
+            "reverse_seconds": 0.09447873098542914,
+            "estimated_peak_bytes": 0,
+            "scalar_links": 0,
+            "spin_block_links": 15388,
+            "partition": "virtual_spin",
+            "host_workers": 4,
+            "host_forward_seconds": 0.08327158004976809,
+            "host_transpose_seconds": 0.08993017894681543,
+            "source_shards": [
+              {
+                "device": 0,
+                "sectors": [
+                  [
+                    1,
+                    0,
+                    1
+                  ],
+                  [
+                    0,
+                    0,
+                    1
+                  ],
+                  [
+                    1,
+                    0,
+                    0
+                  ],
+                  [
+                    1,
+                    1,
+                    1
+                  ]
+                ],
+                "variables": 789560,
+                "cost": 832351452,
+                "links": 20376,
+                "scratch_bytes": 0,
+                "global_links": 0,
+                "batches": 3,
+                "matrix_elements": 463510
+              },
+              {
+                "device": 1,
+                "sectors": [
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    1,
+                    0
+                  ],
+                  [
+                    0,
+                    1,
+                    0
+                  ],
+                  [
+                    0,
+                    0,
+                    0
+                  ]
+                ],
+                "variables": 792417,
+                "cost": 840501957,
+                "links": 20224,
+                "scratch_bytes": 0,
+                "global_links": 0,
+                "batches": 3,
+                "matrix_elements": 463510
+              }
+            ]
+          },
+          "energy_error": 9.947598300641403e-14,
+          "max_solver_residual": 6.354441183854288e-12,
+          "sampled_device_peaks_MiB": [
+            3016,
+            554
+          ],
+          "host_peak_is_cumulative": true
+        },
+        "jointwarm": {
+          "job": "63295171",
+          "sha256": "b6e46fe20f68f071e9ebd3ed88b18ee8ce4451b46ace312561438006baa5a44d",
+          "gradient": [
+            [
+              -0.005249663779091054,
+              -0.00276276514955464,
+              -0.00033370466516669954
+            ],
+            [
+              0.01720460648134265,
+              0.013649856302800321,
+              6.871706543124458e-05
+            ],
+            [
+              -0.0011536251871969074,
+              -8.110469772237665e-05,
+              7.270460825916411e-06
+            ],
+            [
+              0.011419266040510523,
+              -0.003330487301917425,
+              0.00011728615501596037
+            ],
+            [
+              0.0021220223409755315,
+              0.011591947405859657,
+              0.00010946961982474775
+            ],
+            [
+              0.00020016640356685977,
+              -0.017742757953579925,
+              -0.013665868791759891
+            ],
+            [
+              -0.00034822671040062936,
+              -0.01759289157563547,
+              0.014174271423860435
+            ],
+            [
+              -0.01621488761464822,
+              -0.006696944319155192,
+              -0.00014436960122148762
+            ],
+            [
+              -0.0038247324824801916,
+              0.0113529827530785,
+              -0.012580678435503229
+            ],
+            [
+              -0.004154925492577498,
+              0.011612164535822436,
+              0.012247606768693062
+            ]
+          ],
+          "translation": 4.111294638065033e-15,
+          "host_peak_MiB": 5027.2734375,
+          "seconds_by_stage": {
+            "ccsd_forward": 3.3918585159699433,
+            "triples_forward": 4.926751987019088,
+            "ccsd_adjoint": 4.278493897989392,
+            "triples_adjoint": 0.28447030298411846,
+            "other_correlation_reverse": 6.982694212056231,
+            "ri_and_cleanup": 0.4224978739512153,
+            "remaining": 4.596978532033972
+          },
+          "timings": {
+            "crude_prescreen": 0.7866182159632444,
+            "lmp2_pnos": 0.41408828704152256,
+            "lmp2_iter": 1.0626678789849393,
+            "recompute_pnos": 0.2407700140029192,
+            "lccsd": 3.3918585159699433,
+            "t0_prescreen": 1.4149025300284848,
+            "triples": 3.5118494569906034,
+            "correlation_reverse": 11.545658413029741,
+            "orbital_reverse": 0.8985209940001369,
+            "reverse": 12.866677280981094,
+            "nuclear_contraction": 0.28221666399622336
+          },
+          "inclusive_seconds": {
+            "cc_integrals": 0.3288739180425182,
+            "ccsd_sources": 1.263954666967038,
+            "_cc_rows": 1.505036648013629,
+            "tno_transform": 0.44282735796878114,
+            "lccsd_t0": 2.5255827750079334,
+            "triples_solve": 0.09320216800551862,
+            "triples_residual": 1.039533794973977,
+            "lccsd_t_iterations": 1.9425968239665963,
+            "indexed_add": 0.8405881855869666,
+            "ccsd_host_plan": 2.499545259983279,
+            "ri_pullback": 0.39761863002786413
+          },
+          "seconds": {
+            "total": 24.88374532200396,
+            "correlation_reverse": 11.545658413029741,
+            "couplings": 2.3123332859249786,
+            "forward": 1.9425968239665963,
+            "solve": 0.09320216800551862,
+            "residual": 1.039533794973977,
+            "adjoint": 0.28447030298411846,
+            "link_vjp": 0.08526615897426382
+          },
+          "ccsd": {
+            "operator_setup_seconds": 3.2265222700079903,
+            "krylov_seconds": 0.24304641596972942,
+            "verification_seconds": 0.8089252120116726,
+            "iterations": 21,
+            "primal_residual": 3.648973484482454e-12,
+            "adjoint_residual": 6.1762678305044005e-12
+          },
+          "triples": {
+            "variables": 1581977,
+            "primal_residual": 6.354441177078025e-12,
+            "lambda_solves": 1,
+            "forward": {
+              "backend": "cupy",
+              "kind": "overlap_forward",
+              "order": 3,
+              "calls": 11,
+              "links": 15388,
+              "partition": "virtual_spin",
+              "devices": [
+                0,
+                1
+              ],
+              "shards": [
+                {
+                  "device": 0,
+                  "sectors": [
+                    [
+                      1,
+                      0,
+                      1
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ],
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      1,
+                      1,
+                      1
+                    ]
+                  ],
+                  "variables": 789560,
+                  "cost": 832351452,
+                  "links": 20376,
+                  "scratch_bytes": 0,
+                  "global_links": 0,
+                  "batches": 3,
+                  "matrix_elements": 463510
+                },
+                {
+                  "device": 1,
+                  "sectors": [
+                    [
+                      0,
+                      1,
+                      1
+                    ],
+                    [
+                      1,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      0
+                    ]
+                  ],
+                  "variables": 792417,
+                  "cost": 840501957,
+                  "links": 20224,
+                  "scratch_bytes": 0,
+                  "global_links": 0,
+                  "batches": 3,
+                  "matrix_elements": 463510
+                }
+              ],
+              "batches": 6,
+              "rms": 2.0126026306896908e-12,
+              "energy_change": 6.287658111184258e-13,
+              "fallback": false
+            },
+            "operator": {
+              "backend": "cupy",
+              "kind": "overlap_transpose",
+              "order": 3,
+              "calls": 16,
+              "links": 15388,
+              "partition": "virtual_spin",
+              "devices": [
+                0,
+                1
+              ],
+              "shards": [
+                {
+                  "device": 0,
+                  "sectors": [
+                    [
+                      1,
+                      0,
+                      1
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ],
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      1,
+                      1,
+                      1
+                    ]
+                  ],
+                  "variables": 789560,
+                  "cost": 832351452,
+                  "links": 20376,
+                  "scratch_bytes": 0,
+                  "global_links": 0,
+                  "batches": 3,
+                  "matrix_elements": 463510
+                },
+                {
+                  "device": 1,
+                  "sectors": [
+                    [
+                      0,
+                      1,
+                      1
+                    ],
+                    [
+                      1,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      0
+                    ]
+                  ],
+                  "variables": 792417,
+                  "cost": 840501957,
+                  "links": 20224,
+                  "scratch_bytes": 0,
+                  "global_links": 0,
+                  "batches": 3,
+                  "matrix_elements": 463510
+                }
+              ],
+              "batches": 6,
+              "solver": "jacobi",
+              "residual_norm": 1.1583563069710438e-12
+            },
+            "operator_setup_seconds": 0.03500143904238939,
+            "krylov_seconds": 0.03983086097287014,
+            "verification_seconds": 0.20963800296885893,
+            "adjoint_residual": 3.2692219157498537e-14,
+            "iterations": 15
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 6,
+            "links": 15388,
+            "reverse_links": 15388,
+            "reverse_seconds": 0.08526615897426382,
+            "estimated_peak_bytes": 0,
+            "scalar_links": 0,
+            "spin_block_links": 15388,
+            "partition": "virtual_spin",
+            "host_workers": 4,
+            "host_forward_seconds": 0.31880122900474817,
+            "host_transpose_seconds": 0.09241994796320796,
+            "source_shards": [
+              {
+                "device": 0,
+                "sectors": [
+                  [
+                    1,
+                    0,
+                    1
+                  ],
+                  [
+                    0,
+                    0,
+                    1
+                  ],
+                  [
+                    1,
+                    0,
+                    0
+                  ],
+                  [
+                    1,
+                    1,
+                    1
+                  ]
+                ],
+                "variables": 789560,
+                "cost": 832351452,
+                "links": 20376,
+                "scratch_bytes": 0,
+                "global_links": 0,
+                "batches": 3,
+                "matrix_elements": 463510
+              },
+              {
+                "device": 1,
+                "sectors": [
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    1,
+                    0
+                  ],
+                  [
+                    0,
+                    1,
+                    0
+                  ],
+                  [
+                    0,
+                    0,
+                    0
+                  ]
+                ],
+                "variables": 792417,
+                "cost": 840501957,
+                "links": 20224,
+                "scratch_bytes": 0,
+                "global_links": 0,
+                "batches": 3,
+                "matrix_elements": 463510
+              }
+            ]
+          },
+          "energy_error": 9.947598300641403e-14,
+          "max_solver_residual": 6.354441177078025e-12,
+          "sampled_device_peaks_MiB": [
+            2386,
+            1680
+          ],
+          "host_peak_is_cumulative": true,
+          "ccsd_shards": [
+            {
+              "device": 0,
+              "seed_elements": 2707,
+              "device_bytes": 1416358824,
+              "calls": 22
+            },
+            {
+              "device": 1,
+              "seed_elements": 2597,
+              "device_bytes": 1165873680,
+              "calls": 22
+            }
+          ]
+        }
+      },
+      "ratios": {
+        "base_over_one": {
+          "total": 1.1257102854587009,
+          "correlation_reverse": 1.1558970374818678,
+          "couplings": 2.9686623846385403,
+          "forward": 1.9517691159427155,
+          "solve": 9.071753951309464,
+          "residual": 3.586811711315107,
+          "adjoint": 6.066884255718662,
+          "link_vjp": 7.469936629097448
+        },
+        "base_over_dual": {
+          "total": 1.1217192367021085,
+          "correlation_reverse": 1.1525776167226773,
+          "couplings": 2.7750403913441177,
+          "forward": 1.903479723847603,
+          "solve": 9.596035414235269,
+          "residual": 3.5263178628426344,
+          "adjoint": 5.5630632780048,
+          "link_vjp": 4.08951965126977
+        },
+        "one_over_dual": {
+          "total": 0.9964546395212458,
+          "correlation_reverse": 0.9971282729762663,
+          "couplings": 0.9347780352874321,
+          "forward": 0.9752586554932813,
+          "solve": 1.057792733989454,
+          "residual": 0.9831343674155976,
+          "adjoint": 0.9169555645900185,
+          "link_vjp": 0.5474637676764179
+        }
+      },
+      "previous_job": "63286350",
+      "geometry_bohr": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          2.396965231138721,
+          1.6167734629782433,
+          0.010339293290352491
+        ],
+        [
+          4.793608535341459,
+          0.00021714246012144643,
+          0.05883863222812444
+        ],
+        [
+          -1.8513318436211523,
+          0.9029612174815611,
+          -0.0036829508779360185
+        ],
+        [
+          0.14368994692755402,
+          -2.054780220518349,
+          -0.0036829508779360185
+        ],
+        [
+          2.3764423926704406,
+          2.8257657560882428,
+          1.6778819667804425
+        ],
+        [
+          2.4177248642102938,
+          2.786069401825809,
+          -1.6852721494163696
+        ],
+        [
+          6.448698365931988,
+          1.2263195544654606,
+          0.07035590443774783
+        ],
+        [
+          4.7963815512187935,
+          -1.17289057980545,
+          1.7519401359639386
+        ],
+        [
+          4.843158238926525,
+          -1.204441854053995,
+          -1.6112283270884422
+        ]
+      ],
+      "max_abs_differences": {
+        "warm vs base": 1.045344366623624e-14,
+        "warm vs one": 9.835882108788496e-16,
+        "warm vs dual": 1.1639994523804376e-15,
+        "warm vs previous": 1.2326945020291191e-14,
+        "base vs one": 1.0427422814096587e-14,
+        "base vs dual": 1.0167214292700066e-14,
+        "base vs previous": 1.8735013540549517e-15,
+        "one vs dual": 2.914335439641036e-16,
+        "one vs previous": 1.2123982373601905e-14,
+        "dual vs previous": 1.1863773852205384e-14,
+        "warm vs jointwarm": 7.892991815694472e-16,
+        "base vs jointwarm": 1.1220191442617988e-14,
+        "one vs jointwarm": 1.3426759704060487e-15,
+        "dual vs jointwarm": 1.6306400674181987e-15,
+        "jointwarm vs previous": 1.2958384365546749e-14
+      },
+      "fd": [
+        {
+          "seed": 472,
+          "direction": [
+            [
+              -0.1966574333744472,
+              0.06624901713405341,
+              -0.14513604033615968
+            ],
+            [
+              0.1288918635982327,
+              -0.23312055543771684,
+              -0.02180473556066118
+            ],
+            [
+              0.1536360475793324,
+              0.028264531201285546,
+              0.4841329452160363
+            ],
+            [
+              -0.16836504656169032,
+              -0.0126534755513361,
+              0.1593631774970832
+            ],
+            [
+              0.042391702093984775,
+              -0.09659368764242252,
+              -0.04762627387854519
+            ],
+            [
+              -0.15924677158310163,
+              0.40322312915873887,
+              -0.22978991336045046
+            ],
+            [
+              -0.2618971807089938,
+              -0.024224609084931684,
+              -0.05728189611481589
+            ],
+            [
+              0.17416223229596547,
+              0.1591435718884755,
+              0.058067361949001195
+            ],
+            [
+              0.259805242980991,
+              -0.1668090685729441,
+              0.03196712781891934
+            ],
+            [
+              0.027279343679726578,
+              -0.12347885309320188,
+              -0.23189175323040756
+            ]
+          ],
+          "center": {
+            "job": "63294912",
+            "host": "nid200080",
+            "case": "c3",
+            "seed": 472,
+            "delta": 0.0,
+            "scf_stable": true,
+            "scf_norm": 3.1989441116318704e-11,
+            "parent_sha256": "783af69188b6c4c56c141b5f551ad54584f6499d707632d34447bfb973c98880",
+            "crude_prescreen": "e123202909f9a464c833e0aa75258c3b4aa8f68be2e66486e6608623d9ec4fb0",
+            "lmp2_pnos": "576118432c2f4453e5e663068de50d4a8c4e72306d71211d7ff3283e823ff4fe",
+            "mp2_ranks": "b21a36cbc54ef70415335fc9cd03078caa7961fab6fb69b3d7724662e60c8258",
+            "elapsed": 43.09446595603367,
+            "min_overlap": 0.9999999999999842,
+            "energy": {
+              "lmp2": -0.13999832820128444,
+              "ccsd": -0.19597855105054243,
+              "lccsd": -0.19552437382655727,
+              "weak": -0.0004226753890672625,
+              "sc_lmp2": 0.0,
+              "dipole": 0.0,
+              "pno_trunc": -3.150183491790143e-05,
+              "ref": -116.23609193428929,
+              "t0": -0.0009050764866632438,
+              "t_screened": 0.0,
+              "t0_crude": -0.0009039722529940435,
+              "t_iter": -0.0009235541722620779,
+              "t": -0.0009246584059312781,
+              "corr": -0.19690320945647372,
+              "tot": -116.43299514374577
+            },
+            "signature": [
+              "054736d75e90724c380fc6c61af53aaa65fc13528a47568384249ea2033ce258",
+              "669557635d03caeb4134b521391d7c29adb70ef6d285705eb8932f786683e97b",
+              "108c0667415c64f666d273e108d457f47872656306f52340c61b2802628a62b8",
+              "5ee434228ac221a17b8dcdcf17fafd194a719cf63a17f4b5c7c019c54c6e082c",
+              "0d144a58a69a0ac0418d369ab85ef4003e85c49d7b84a2c2917878ea26e7e005",
+              "3530ec62b81cedbfff498b5120815ea1063acb95d1916cbb956b45d6d087fac1",
+              "b4adc2e0ecfbd3147bb8ad3c4d92bcde0941afe63729d040c7b5fd68786d9376",
+              "61146f4732528b2cf13cfab265a65b76f3d944ccd07b39bc50c1560ab8455098",
+              "d9881456393c37208effdfc803ad2193767597e969922f2f670ad60e16e5fbd7",
+              "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "49df1fd7a6c2a2e725ac73a0f4d9a29ee095b8b302e6a59763d07c2c294cc343",
+              "2dc90f3beba982b7acc192218a787a73fd7496b21d25eccdf5069626ac4e0610"
+            ],
+            "pivots": "eea0c45f76c0220b71c9ad4f02aac298308ae48aec6628f7b09d7cd3112c6609",
+            "tno_passes": [
+              "44f47668ab06467b3a0a39c0b9d0d08cd541c574c22d5e36b2fe6ca773870d70",
+              "9d0aa3df166eb45678d06bbee7ab87166948cbd8f454bdfadc86fbe8c25dcb5a",
+              "76e29172813c8af22561fe99ea1a3bfd3e379bbd5fd0e321b8720a783d9e3977"
+            ],
+            "tno_sizes": [
+              169,
+              164,
+              164
+            ]
+          },
+          "plus": {
+            "job": "63294912",
+            "host": "nid200080",
+            "case": "c3",
+            "seed": 472,
+            "delta": 0.0001,
+            "scf_stable": true,
+            "scf_norm": 3.165558102195891e-11,
+            "parent_sha256": "783af69188b6c4c56c141b5f551ad54584f6499d707632d34447bfb973c98880",
+            "crude_prescreen": "e123202909f9a464c833e0aa75258c3b4aa8f68be2e66486e6608623d9ec4fb0",
+            "lmp2_pnos": "576118432c2f4453e5e663068de50d4a8c4e72306d71211d7ff3283e823ff4fe",
+            "mp2_ranks": "b21a36cbc54ef70415335fc9cd03078caa7961fab6fb69b3d7724662e60c8258",
+            "elapsed": 42.922175571962725,
+            "min_overlap": 0.999999999304057,
+            "energy": {
+              "lmp2": -0.13999968843670574,
+              "ccsd": -0.19598055438581838,
+              "lccsd": -0.1955263792220226,
+              "weak": -0.0004226727163846846,
+              "sc_lmp2": 0.0,
+              "dipole": 0.0,
+              "pno_trunc": -3.1502447411087865e-05,
+              "ref": -116.23609181213641,
+              "t0": -0.0009050985790319759,
+              "t_screened": 0.0,
+              "t0_crude": -0.0009039943215326517,
+              "t_iter": -0.0009235770309358087,
+              "t": -0.0009246812884351329,
+              "corr": -0.1969052356742535,
+              "tot": -116.43299704781066
+            },
+            "signature": [
+              "054736d75e90724c380fc6c61af53aaa65fc13528a47568384249ea2033ce258",
+              "669557635d03caeb4134b521391d7c29adb70ef6d285705eb8932f786683e97b",
+              "108c0667415c64f666d273e108d457f47872656306f52340c61b2802628a62b8",
+              "5ee434228ac221a17b8dcdcf17fafd194a719cf63a17f4b5c7c019c54c6e082c",
+              "0d144a58a69a0ac0418d369ab85ef4003e85c49d7b84a2c2917878ea26e7e005",
+              "3530ec62b81cedbfff498b5120815ea1063acb95d1916cbb956b45d6d087fac1",
+              "b4adc2e0ecfbd3147bb8ad3c4d92bcde0941afe63729d040c7b5fd68786d9376",
+              "61146f4732528b2cf13cfab265a65b76f3d944ccd07b39bc50c1560ab8455098",
+              "d9881456393c37208effdfc803ad2193767597e969922f2f670ad60e16e5fbd7",
+              "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "49df1fd7a6c2a2e725ac73a0f4d9a29ee095b8b302e6a59763d07c2c294cc343",
+              "2dc90f3beba982b7acc192218a787a73fd7496b21d25eccdf5069626ac4e0610"
+            ],
+            "pivots": "eea0c45f76c0220b71c9ad4f02aac298308ae48aec6628f7b09d7cd3112c6609",
+            "tno_passes": [
+              "44f47668ab06467b3a0a39c0b9d0d08cd541c574c22d5e36b2fe6ca773870d70",
+              "9d0aa3df166eb45678d06bbee7ab87166948cbd8f454bdfadc86fbe8c25dcb5a",
+              "76e29172813c8af22561fe99ea1a3bfd3e379bbd5fd0e321b8720a783d9e3977"
+            ],
+            "tno_sizes": [
+              169,
+              164,
+              164
+            ]
+          },
+          "minus": {
+            "job": "63294912",
+            "host": "nid200080",
+            "case": "c3",
+            "seed": 472,
+            "delta": -0.0001,
+            "scf_stable": true,
+            "scf_norm": 3.31634639300646e-11,
+            "parent_sha256": "783af69188b6c4c56c141b5f551ad54584f6499d707632d34447bfb973c98880",
+            "crude_prescreen": "e123202909f9a464c833e0aa75258c3b4aa8f68be2e66486e6608623d9ec4fb0",
+            "lmp2_pnos": "576118432c2f4453e5e663068de50d4a8c4e72306d71211d7ff3283e823ff4fe",
+            "mp2_ranks": "b21a36cbc54ef70415335fc9cd03078caa7961fab6fb69b3d7724662e60c8258",
+            "elapsed": 43.023041960957926,
+            "min_overlap": 0.9999999993040569,
+            "energy": {
+              "lmp2": -0.13999696837237754,
+              "ccsd": -0.19597654896268926,
+              "lccsd": -0.19552236966481185,
+              "weak": -0.00042267807371218144,
+              "sc_lmp2": 0.0,
+              "dipole": 0.0,
+              "pno_trunc": -3.1501224165240836e-05,
+              "ref": -116.2360920520175,
+              "t0": -0.0009050543907018634,
+              "t_screened": 0.0,
+              "t0_crude": -0.0009039501812940751,
+              "t_iter": -0.0009235313096390392,
+              "t": -0.0009246355190468276,
+              "corr": -0.1969011844817361,
+              "tot": -116.43299323649923
+            },
+            "signature": [
+              "054736d75e90724c380fc6c61af53aaa65fc13528a47568384249ea2033ce258",
+              "669557635d03caeb4134b521391d7c29adb70ef6d285705eb8932f786683e97b",
+              "108c0667415c64f666d273e108d457f47872656306f52340c61b2802628a62b8",
+              "5ee434228ac221a17b8dcdcf17fafd194a719cf63a17f4b5c7c019c54c6e082c",
+              "0d144a58a69a0ac0418d369ab85ef4003e85c49d7b84a2c2917878ea26e7e005",
+              "3530ec62b81cedbfff498b5120815ea1063acb95d1916cbb956b45d6d087fac1",
+              "b4adc2e0ecfbd3147bb8ad3c4d92bcde0941afe63729d040c7b5fd68786d9376",
+              "61146f4732528b2cf13cfab265a65b76f3d944ccd07b39bc50c1560ab8455098",
+              "d9881456393c37208effdfc803ad2193767597e969922f2f670ad60e16e5fbd7",
+              "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "49df1fd7a6c2a2e725ac73a0f4d9a29ee095b8b302e6a59763d07c2c294cc343",
+              "2dc90f3beba982b7acc192218a787a73fd7496b21d25eccdf5069626ac4e0610"
+            ],
+            "pivots": "eea0c45f76c0220b71c9ad4f02aac298308ae48aec6628f7b09d7cd3112c6609",
+            "tno_passes": [
+              "44f47668ab06467b3a0a39c0b9d0d08cd541c574c22d5e36b2fe6ca773870d70",
+              "9d0aa3df166eb45678d06bbee7ab87166948cbd8f454bdfadc86fbe8c25dcb5a",
+              "76e29172813c8af22561fe99ea1a3bfd3e379bbd5fd0e321b8720a783d9e3977"
+            ],
+            "tno_sizes": [
+              169,
+              164,
+              164
+            ]
+          },
+          "changes": [
+            [],
+            []
+          ],
+          "finite_difference": -0.0190565571500656,
+          "branches_match": true,
+          "accepted": true,
+          "errors": {
+            "warm": {
+              "projection": -0.019056557914229777,
+              "error": -7.641641763811435e-10
+            },
+            "base": {
+              "projection": -0.019056557914229517,
+              "error": -7.641639161726221e-10
+            },
+            "one": {
+              "projection": -0.01905655791422948,
+              "error": -7.641638780087057e-10
+            },
+            "dual": {
+              "projection": -0.019056557914229184,
+              "error": -7.641635831057147e-10
+            },
+            "jointwarm": {
+              "projection": -0.01905655791422978,
+              "error": -7.641641798505905e-10
+            }
+          }
+        }
+      ]
+    },
+    "c5": {
+      "case": "c5",
+      "atoms": 16,
+      "nao": 36,
+      "aux": 394,
+      "spatial": 16,
+      "pairs": 238,
+      "strong": 146,
+      "spin_triples": 2133,
+      "triples": 373,
+      "min_tnos": 1,
+      "runs": {
+        "base": {
+          "job": "63294263",
+          "sha256": "74d3c91d547eabda2740e63a5416ccbffb6b8ef4df7e6970fd8b940001ac448f",
+          "gradient": [
+            [
+              -0.005319916932699103,
+              -0.002755879361463596,
+              -0.00028962111365759245
+            ],
+            [
+              0.01912201762578603,
+              0.013603069449013037,
+              5.359411977226233e-06
+            ],
+            [
+              -0.0007199222823707516,
+              0.001930285972953489,
+              -8.218330591070063e-05
+            ],
+            [
+              -0.001837293641138815,
+              -0.0014676334022081135,
+              6.646690908545096e-05
+            ],
+            [
+              -0.0004619419189348297,
+              -0.0007048466461792736,
+              -0.0001189546402534162
+            ],
+            [
+              0.011513046209344041,
+              -0.0033033802433817955,
+              0.00012775473366187512
+            ],
+            [
+              0.002166516332233635,
+              0.011600479512186304,
+              0.00012630479321378542
+            ],
+            [
+              6.244294729891114e-05,
+              -0.01779855937373319,
+              -0.013708943464225534
+            ],
+            [
+              -0.0004501964776496431,
+              -0.01761288125154268,
+              0.014162474819973403
+            ],
+            [
+              -0.00012335539654576315,
+              0.015169067487008785,
+              0.012774452291769628
+            ],
+            [
+              0.00024270323867893896,
+              0.015173369386494395,
+              -0.012801603103588771
+            ],
+            [
+              0.0002443392325795355,
+              -0.015130200109893445,
+              -0.012975347414494035
+            ],
+            [
+              1.7175275294849116e-05,
+              -0.015329059584641654,
+              0.012694315128827592
+            ],
+            [
+              -0.01630357598918416,
+              -0.006521376244758827,
+              -6.740307395110357e-05
+            ],
+            [
+              -0.00405889715748535,
+              0.011642236801628094,
+              -0.012431789936635157
+            ],
+            [
+              -0.004093141065202988,
+              0.011505307608512191,
+              0.012518717964204104
+            ]
+          ],
+          "translation": 6.276229536084088e-15,
+          "host_peak_MiB": 24455.9375,
+          "seconds_by_stage": {
+            "ccsd_forward": 14.10292599198874,
+            "triples_forward": 21.506398623925634,
+            "ccsd_adjoint": 13.374101438035723,
+            "triples_adjoint": 9.949785730044823,
+            "other_correlation_reverse": 33.274812592950184,
+            "ri_and_cleanup": 1.0199016939732246,
+            "remaining": 14.570890237111598
+          },
+          "timings": {
+            "crude_prescreen": 1.0362405650084838,
+            "lmp2_pnos": 1.382692786050029,
+            "lmp2_iter": 4.156716393015813,
+            "recompute_pnos": 0.5623158059897833,
+            "lccsd": 14.10292599198874,
+            "t0_prescreen": 4.786648737965152,
+            "triples": 16.719749885960482,
+            "correlation_reverse": 56.59869976103073,
+            "orbital_reverse": 5.5603154330165125,
+            "reverse": 63.17891688802047,
+            "nuclear_contraction": 1.6268090259982273
+          },
+          "inclusive_seconds": {
+            "cc_integrals": 1.445680114964489,
+            "ccsd_sources": 6.527412894007284,
+            "_cc_rows": 5.455341798020527,
+            "tno_transform": 1.2064122269512154,
+            "lccsd_t0": 10.086905185016803,
+            "triples_solve": 4.079069133964367,
+            "triples_residual": 4.035521370009519,
+            "lccsd_t_iterations": 10.17658625904005,
+            "indexed_add": 4.048215128830634,
+            "ccsd_host_plan": 5.942369882017374,
+            "ri_pullback": 0.9609803860075772
+          },
+          "seconds": {
+            "total": 107.79881630802993,
+            "correlation_reverse": 56.59869976103073,
+            "couplings": 22.61099766806001,
+            "forward": 10.17658625904005,
+            "solve": 4.079069133964367,
+            "residual": 4.035521370009519,
+            "adjoint": 9.949785730044823,
+            "link_vjp": 2.484625678975135
+          },
+          "ccsd": {
+            "operator_setup_seconds": 9.8620043679839,
+            "krylov_seconds": 0.797435601009056,
+            "verification_seconds": 2.714661469042767,
+            "iterations": 21,
+            "primal_residual": 4.158765345985138e-12,
+            "adjoint_residual": 7.783405864270065e-12
+          },
+          "triples": {
+            "variables": 8158753,
+            "primal_residual": 2.6771691620844883e-12,
+            "lambda_solves": 1,
+            "forward": {
+              "backend": "cupy",
+              "kind": "overlap_forward",
+              "order": 3,
+              "calls": 12,
+              "batches": 734,
+              "links": 48756,
+              "expanded_size": 25733633,
+              "rms": 5.005884519557311e-13,
+              "energy_change": -4.839776582971078e-13,
+              "fallback": false
+            },
+            "operator": {
+              "backend": "cupy",
+              "kind": "overlap_transpose",
+              "order": 3,
+              "calls": 12,
+              "batches": 734,
+              "links": 48756,
+              "expanded_size": 25733633
+            },
+            "operator_setup_seconds": 0.18513617501594126,
+            "krylov_seconds": 5.426875586039387,
+            "verification_seconds": 4.337773968989495,
+            "adjoint_residual": 5.483427026244797e-15,
+            "iterations": 11
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 1279,
+            "links": 48756,
+            "reverse_links": 48756,
+            "reverse_seconds": 2.484625678975135,
+            "estimated_peak_bytes": 67108800,
+            "scalar_links": 0,
+            "spin_block_links": 48756
+          },
+          "energy_error": -1.7053025658242404e-13,
+          "max_solver_residual": 7.783405864270065e-12,
+          "sampled_device_peaks_MiB": [
+            9164,
+            418
+          ],
+          "host_peak_is_cumulative": true
+        },
+        "one": {
+          "job": "63294263",
+          "sha256": "456bf613ed807b1584f44dd971999b3b1b754d79be632be1e73d755d660ce0da",
+          "gradient": [
+            [
+              -0.0053199169327194686,
+              -0.0027558793614742318,
+              -0.00028962111366302924
+            ],
+            [
+              0.019122017625825837,
+              0.013603069449045962,
+              5.359412013382044e-06
+            ],
+            [
+              -0.0007199222824197573,
+              0.0019302859729347435,
+              -8.218330595703081e-05
+            ],
+            [
+              -0.0018372936411003142,
+              -0.0014676334022009734,
+              6.646690903093033e-05
+            ],
+            [
+              -0.00046194191893523563,
+              -0.0007048466461755196,
+              -0.0001189546402725997
+            ],
+            [
+              0.011513046209354678,
+              -0.003303380243378215,
+              0.00012775473366084553
+            ],
+            [
+              0.0021665163322401393,
+              0.011600479512184445,
+              0.0001263047932147511
+            ],
+            [
+              6.244294729407528e-05,
+              -0.017798559373739302,
+              -0.013708943464242382
+            ],
+            [
+              -0.00045019647765049407,
+              -0.017612881251564582,
+              0.014162474819981757
+            ],
+            [
+              -0.00012335539652712528,
+              0.015169067487025366,
+              0.012774452291803379
+            ],
+            [
+              0.00024270323864975765,
+              0.015173369386478047,
+              -0.012801603103574866
+            ],
+            [
+              0.00024433923257565865,
+              -0.015130200109883453,
+              -0.012975347414469887
+            ],
+            [
+              1.717527528758019e-05,
+              -0.015329059584632657,
+              0.012694315128840741
+            ],
+            [
+              -0.01630357598919044,
+              -0.006521376244764045,
+              -6.740307396302065e-05
+            ],
+            [
+              -0.004058897157495462,
+              0.011642236801619396,
+              -0.01243178993661409
+            ],
+            [
+              -0.0040931410651848885,
+              0.011505307608518797,
+              0.012518717964207712
+            ]
+          ],
+          "translation": 6.22071838485283e-15,
+          "host_peak_MiB": 24625.328125,
+          "seconds_by_stage": {
+            "ccsd_forward": 12.712681547971442,
+            "triples_forward": 14.557855302002281,
+            "ccsd_adjoint": 10.374712681979872,
+            "triples_adjoint": 1.3974680909886956,
+            "other_correlation_reverse": 31.25524155102903,
+            "ri_and_cleanup": 1.0320476329652593,
+            "remaining": 14.694424079032615
+          },
+          "timings": {
+            "crude_prescreen": 1.0744808809831738,
+            "lmp2_pnos": 1.411532072990667,
+            "lmp2_iter": 4.160975459963083,
+            "recompute_pnos": 0.5678424740326591,
+            "lccsd": 12.712681547971442,
+            "t0_prescreen": 4.408257650968153,
+            "triples": 10.149597651034128,
+            "correlation_reverse": 43.0274223239976,
+            "orbital_reverse": 5.586209020053502,
+            "reverse": 49.64567897701636,
+            "nuclear_contraction": 1.6382448329823092
+          },
+          "inclusive_seconds": {
+            "cc_integrals": 1.4976573630119674,
+            "ccsd_sources": 6.317115141020622,
+            "_cc_rows": 4.223868580011185,
+            "tno_transform": 1.179427818977274,
+            "lccsd_t0": 9.430403022095561,
+            "triples_solve": 0.3669036889914423,
+            "triples_residual": 1.0296859240042977,
+            "lccsd_t_iterations": 3.9123045000014827,
+            "indexed_add": 4.075590054213535,
+            "ccsd_host_plan": 6.008197073009796,
+            "ri_pullback": 0.9710919400095008
+          },
+          "seconds": {
+            "total": 86.0244308859692,
+            "correlation_reverse": 43.0274223239976,
+            "couplings": 5.524265006009955,
+            "forward": 3.9123045000014827,
+            "solve": 0.3669036889914423,
+            "residual": 1.0296859240042977,
+            "adjoint": 1.3974680909886956,
+            "link_vjp": 0.21449241501977667
+          },
+          "ccsd": {
+            "operator_setup_seconds": 6.821073730010539,
+            "krylov_seconds": 0.7975460009765811,
+            "verification_seconds": 2.756092950992752,
+            "iterations": 21,
+            "primal_residual": 4.158765345985138e-12,
+            "adjoint_residual": 7.7834683143152e-12
+          },
+          "triples": {
+            "variables": 8158753,
+            "primal_residual": 2.6771691620844883e-12,
+            "lambda_solves": 1,
+            "forward": {
+              "backend": "cupy",
+              "kind": "overlap_forward",
+              "order": 3,
+              "calls": 12,
+              "links": 48756,
+              "partition": "virtual_spin",
+              "devices": [
+                0
+              ],
+              "shards": [
+                {
+                  "device": 0,
+                  "sectors": [
+                    [
+                      1,
+                      0,
+                      1
+                    ],
+                    [
+                      0,
+                      1,
+                      1
+                    ],
+                    [
+                      1,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ],
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      1,
+                      1,
+                      1
+                    ],
+                    [
+                      0,
+                      0,
+                      0
+                    ]
+                  ],
+                  "variables": 8158753,
+                  "cost": 14096072453,
+                  "links": 127236,
+                  "scratch_bytes": 67079040,
+                  "global_links": 1734,
+                  "batches": 8,
+                  "matrix_elements": 2068738
+                }
+              ],
+              "batches": 8,
+              "rms": 5.005884525010119e-13,
+              "energy_change": -4.839774414566733e-13,
+              "fallback": false
+            },
+            "operator": {
+              "backend": "cupy",
+              "kind": "overlap_transpose",
+              "order": 3,
+              "calls": 16,
+              "links": 48756,
+              "partition": "virtual_spin",
+              "devices": [
+                0
+              ],
+              "shards": [
+                {
+                  "device": 0,
+                  "sectors": [
+                    [
+                      1,
+                      0,
+                      1
+                    ],
+                    [
+                      0,
+                      1,
+                      1
+                    ],
+                    [
+                      1,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ],
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      1,
+                      1,
+                      1
+                    ],
+                    [
+                      0,
+                      0,
+                      0
+                    ]
+                  ],
+                  "variables": 8158753,
+                  "cost": 14096072453,
+                  "links": 127236,
+                  "scratch_bytes": 67079040,
+                  "global_links": 1734,
+                  "batches": 8,
+                  "matrix_elements": 2068738
+                }
+              ],
+              "batches": 8,
+              "solver": "jacobi",
+              "residual_norm": 2.453495076906575e-12
+            },
+            "operator_setup_seconds": 0.05535470996983349,
+            "krylov_seconds": 0.30481705704005435,
+            "verification_seconds": 1.0372963239788078,
+            "adjoint_residual": 4.410472096046114e-14,
+            "iterations": 15
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 8,
+            "links": 48756,
+            "reverse_links": 48756,
+            "reverse_seconds": 0.21449241501977667,
+            "estimated_peak_bytes": 67079040,
+            "scalar_links": 0,
+            "spin_block_links": 48756,
+            "partition": "virtual_spin",
+            "host_workers": 4,
+            "host_forward_seconds": 0.45726349897449836,
+            "host_transpose_seconds": 0.4922838390339166,
+            "source_shards": [
+              {
+                "device": 0,
+                "sectors": [
+                  [
+                    1,
+                    0,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    1,
+                    0
+                  ],
+                  [
+                    0,
+                    0,
+                    1
+                  ],
+                  [
+                    1,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    1,
+                    0
+                  ],
+                  [
+                    1,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    0,
+                    0
+                  ]
+                ],
+                "variables": 8158753,
+                "cost": 14096072453,
+                "links": 127236,
+                "scratch_bytes": 67079040,
+                "global_links": 1734,
+                "batches": 8,
+                "matrix_elements": 2068738
+              }
+            ]
+          },
+          "energy_error": -1.7053025658242404e-13,
+          "max_solver_residual": 7.7834683143152e-12,
+          "sampled_device_peaks_MiB": [
+            9786,
+            418
+          ],
+          "host_peak_is_cumulative": true
+        },
+        "dual": {
+          "job": "63294263",
+          "sha256": "977a8dc8c11962b8a129f6cd12931933476fa60e15609dfdb085e6dc5535c63f",
+          "gradient": [
+            [
+              -0.005319916932702949,
+              -0.0027558793614554065,
+              -0.00028962111365954456
+            ],
+            [
+              0.01912201762580265,
+              0.013603069449027543,
+              5.359412059610311e-06
+            ],
+            [
+              -0.0007199222823772754,
+              0.001930285972966763,
+              -8.21833059213646e-05
+            ],
+            [
+              -0.0018372936411409008,
+              -0.0014676334021938263,
+              6.646690907687004e-05
+            ],
+            [
+              -0.00046194191893591044,
+              -0.000704846646206507,
+              -0.00011895464034396931
+            ],
+            [
+              0.011513046209349467,
+              -0.0033033802433750023,
+              0.00012775473365681813
+            ],
+            [
+              0.002166516332242538,
+              0.011600479512174466,
+              0.00012630479321640165
+            ],
+            [
+              6.24429472944072e-05,
+              -0.017798559373750092,
+              -0.013708943464253692
+            ],
+            [
+              -0.000450196477645281,
+              -0.017612881251551294,
+              0.014162474819953225
+            ],
+            [
+              -0.00012335539652853452,
+              0.015169067487006027,
+              0.012774452291763633
+            ],
+            [
+              0.00024270323864171146,
+              0.01517336938648367,
+              -0.012801603103574734
+            ],
+            [
+              0.0002443392325706638,
+              -0.015130200109903603,
+              -0.012975347414487935
+            ],
+            [
+              1.717527529221971e-05,
+              -0.01532905958462857,
+              0.012694315128822853
+            ],
+            [
+              -0.016303575989169664,
+              -0.006521376244752422,
+              -6.740307395058455e-05
+            ],
+            [
+              -0.004058897157499417,
+              0.01164223680161949,
+              -0.012431789936619905
+            ],
+            [
+              -0.004093141065189236,
+              0.011505307608532366,
+              0.012518717964259081
+            ]
+          ],
+          "translation": 6.3976601794024646e-15,
+          "host_peak_MiB": 24528.890625,
+          "seconds_by_stage": {
+            "ccsd_forward": 12.672287210007198,
+            "triples_forward": 14.666487403970677,
+            "ccsd_adjoint": 10.320549178053625,
+            "triples_adjoint": 1.2442555720335804,
+            "other_correlation_reverse": 31.135771612927783,
+            "ri_and_cleanup": 1.0285833679954521,
+            "remaining": 15.730567098013125
+          },
+          "timings": {
+            "crude_prescreen": 1.1161717540235259,
+            "lmp2_pnos": 1.4093442930025049,
+            "lmp2_iter": 4.161491159000434,
+            "recompute_pnos": 0.5670903120189905,
+            "lccsd": 12.672287210007198,
+            "t0_prescreen": 4.413318097998854,
+            "triples": 10.253169305971824,
+            "correlation_reverse": 42.70057636301499,
+            "orbital_reverse": 6.594649492006283,
+            "reverse": 50.323809223016724,
+            "nuclear_contraction": 1.6300802099867724
+          },
+          "inclusive_seconds": {
+            "cc_integrals": 1.48189476900734,
+            "ccsd_sources": 6.30295916099567,
+            "_cc_rows": 4.210105845995713,
+            "tno_transform": 1.1890924110775813,
+            "lccsd_t0": 9.439157641027123,
+            "triples_solve": 0.2912306109792553,
+            "triples_residual": 1.1377512170001864,
+            "lccsd_t_iterations": 4.002548873017076,
+            "indexed_add": 4.015998312272131,
+            "ccsd_host_plan": 5.99702576600248,
+            "ri_pullback": 0.9684946080087684
+          },
+          "seconds": {
+            "total": 86.79850144300144,
+            "correlation_reverse": 42.70057636301499,
+            "couplings": 5.497567571059335,
+            "forward": 4.002548873017076,
+            "solve": 0.2912306109792553,
+            "residual": 1.1377512170001864,
+            "adjoint": 1.2442555720335804,
+            "link_vjp": 0.2507631260086782
+          },
+          "ccsd": {
+            "operator_setup_seconds": 6.779523183009587,
+            "krylov_seconds": 0.797281967010349,
+            "verification_seconds": 2.7437440280336887,
+            "iterations": 21,
+            "primal_residual": 4.158765345985138e-12,
+            "adjoint_residual": 7.7834683143152e-12
+          },
+          "triples": {
+            "variables": 8158753,
+            "primal_residual": 2.6771691620844883e-12,
+            "lambda_solves": 1,
+            "forward": {
+              "backend": "cupy",
+              "kind": "overlap_forward",
+              "order": 3,
+              "calls": 12,
+              "links": 48756,
+              "partition": "virtual_spin",
+              "devices": [
+                0,
+                1
+              ],
+              "shards": [
+                {
+                  "device": 0,
+                  "sectors": [
+                    [
+                      1,
+                      0,
+                      1
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ],
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      1,
+                      1,
+                      1
+                    ]
+                  ],
+                  "variables": 4073986,
+                  "cost": 7024011102,
+                  "links": 63694,
+                  "scratch_bytes": 51782400,
+                  "global_links": 870,
+                  "batches": 7,
+                  "matrix_elements": 2068738
+                },
+                {
+                  "device": 1,
+                  "sectors": [
+                    [
+                      0,
+                      1,
+                      1
+                    ],
+                    [
+                      1,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      0
+                    ]
+                  ],
+                  "variables": 4084767,
+                  "cost": 7072061351,
+                  "links": 63542,
+                  "scratch_bytes": 48211200,
+                  "global_links": 864,
+                  "batches": 7,
+                  "matrix_elements": 2068738
+                }
+              ],
+              "batches": 14,
+              "rms": 5.005884522872211e-13,
+              "energy_change": -4.839774414566733e-13,
+              "fallback": false
+            },
+            "operator": {
+              "backend": "cupy",
+              "kind": "overlap_transpose",
+              "order": 3,
+              "calls": 16,
+              "links": 48756,
+              "partition": "virtual_spin",
+              "devices": [
+                0,
+                1
+              ],
+              "shards": [
+                {
+                  "device": 0,
+                  "sectors": [
+                    [
+                      1,
+                      0,
+                      1
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ],
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      1,
+                      1,
+                      1
+                    ]
+                  ],
+                  "variables": 4073986,
+                  "cost": 7024011102,
+                  "links": 63694,
+                  "scratch_bytes": 51782400,
+                  "global_links": 870,
+                  "batches": 7,
+                  "matrix_elements": 2068738
+                },
+                {
+                  "device": 1,
+                  "sectors": [
+                    [
+                      0,
+                      1,
+                      1
+                    ],
+                    [
+                      1,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      0
+                    ]
+                  ],
+                  "variables": 4084767,
+                  "cost": 7072061351,
+                  "links": 63542,
+                  "scratch_bytes": 48211200,
+                  "global_links": 864,
+                  "batches": 7,
+                  "matrix_elements": 2068738
+                }
+              ],
+              "batches": 14,
+              "solver": "jacobi",
+              "residual_norm": 2.4534950803220796e-12
+            },
+            "operator_setup_seconds": 0.03752909501781687,
+            "krylov_seconds": 0.17670297401491553,
+            "verification_seconds": 1.030023503000848,
+            "adjoint_residual": 4.410472096046114e-14,
+            "iterations": 15
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 14,
+            "links": 48756,
+            "reverse_links": 48756,
+            "reverse_seconds": 0.2507631260086782,
+            "estimated_peak_bytes": 51782400,
+            "scalar_links": 0,
+            "spin_block_links": 48756,
+            "partition": "virtual_spin",
+            "host_workers": 4,
+            "host_forward_seconds": 0.4674098980030976,
+            "host_transpose_seconds": 0.4889505449682474,
+            "source_shards": [
+              {
+                "device": 0,
+                "sectors": [
+                  [
+                    1,
+                    0,
+                    1
+                  ],
+                  [
+                    0,
+                    0,
+                    1
+                  ],
+                  [
+                    1,
+                    0,
+                    0
+                  ],
+                  [
+                    1,
+                    1,
+                    1
+                  ]
+                ],
+                "variables": 4073986,
+                "cost": 7024011102,
+                "links": 63694,
+                "scratch_bytes": 51782400,
+                "global_links": 870,
+                "batches": 7,
+                "matrix_elements": 2068738
+              },
+              {
+                "device": 1,
+                "sectors": [
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    1,
+                    0
+                  ],
+                  [
+                    0,
+                    1,
+                    0
+                  ],
+                  [
+                    0,
+                    0,
+                    0
+                  ]
+                ],
+                "variables": 4084767,
+                "cost": 7072061351,
+                "links": 63542,
+                "scratch_bytes": 48211200,
+                "global_links": 864,
+                "batches": 7,
+                "matrix_elements": 2068738
+              }
+            ]
+          },
+          "energy_error": -1.7053025658242404e-13,
+          "max_solver_residual": 7.7834683143152e-12,
+          "sampled_device_peaks_MiB": [
+            9266,
+            1098
+          ],
+          "host_peak_is_cumulative": true
+        },
+        "both": {
+          "job": "63295171",
+          "sha256": "e7cd399d8f5820eb90a2812f7af90735862139229f1ec714bff9d41a1f2df7bc",
+          "gradient": [
+            [
+              -0.005319916932728206,
+              -0.0027558793614873654,
+              -0.00028962111365238665
+            ],
+            [
+              0.019122017625824873,
+              0.013603069449037983,
+              5.359412076241159e-06
+            ],
+            [
+              -0.0007199222824006031,
+              0.0019302859729539885,
+              -8.218330592249011e-05
+            ],
+            [
+              -0.0018372936411027263,
+              -0.001467633402182214,
+              6.646690907324143e-05
+            ],
+            [
+              -0.0004619419189276393,
+              -0.0007048466461796864,
+              -0.00011895464036507515
+            ],
+            [
+              0.011513046209351813,
+              -0.0033033802433758697,
+              0.00012775473365377656
+            ],
+            [
+              0.002166516332239496,
+              0.011600479512191161,
+              0.00012630479321441707
+            ],
+            [
+              6.2442947297793e-05,
+              -0.017798559373757045,
+              -0.013708943464261457
+            ],
+            [
+              -0.0004501964776510544,
+              -0.017612881251537787,
+              0.014162474819938042
+            ],
+            [
+              -0.00012335539652866116,
+              0.01516906748700399,
+              0.01277445229175364
+            ],
+            [
+              0.00024270323865255327,
+              0.01517336938649418,
+              -0.01280160310357445
+            ],
+            [
+              0.0002443392325724802,
+              -0.015130200109902462,
+              -0.012975347414509238
+            ],
+            [
+              1.7175275289351235e-05,
+              -0.01532905958465039,
+              0.012694315128863279
+            ],
+            [
+              -0.016303575989199168,
+              -0.006521376244769256,
+              -6.740307395714703e-05
+            ],
+            [
+              -0.004058897157499861,
+              0.011642236801608228,
+              -0.01243178993657934
+            ],
+            [
+              -0.0040931410651859415,
+              0.011505307608546168,
+              0.012518717964245724
+            ]
+          ],
+          "translation": 6.376843497690743e-15,
+          "host_peak_MiB": 19094.65625,
+          "seconds_by_stage": {
+            "ccsd_forward": 14.347228041966446,
+            "triples_forward": 15.620386140071787,
+            "ccsd_adjoint": 13.58260889101075,
+            "triples_adjoint": 1.23965543898521,
+            "other_correlation_reverse": 30.88109528296627,
+            "ri_and_cleanup": 1.020419199950993,
+            "remaining": 14.604565738060046
+          },
+          "timings": {
+            "crude_prescreen": 1.0531826819642447,
+            "lmp2_pnos": 1.386037772987038,
+            "lmp2_iter": 4.136097694979981,
+            "recompute_pnos": 0.5700162569992244,
+            "lccsd": 14.347228041966446,
+            "t0_prescreen": 4.767500605026726,
+            "triples": 10.852885535045061,
+            "correlation_reverse": 45.70335961296223,
+            "orbital_reverse": 5.580791045038495,
+            "reverse": 52.30456985795172,
+            "nuclear_contraction": 1.6183745309826918
+          },
+          "inclusive_seconds": {
+            "cc_integrals": 1.5076651039998978,
+            "ccsd_sources": 6.605851963046007,
+            "_cc_rows": 5.542086043045856,
+            "tno_transform": 1.1865323850070126,
+            "lccsd_t0": 10.077809883921873,
+            "triples_solve": 0.3284126079524867,
+            "triples_residual": 1.2698727269889787,
+            "lccsd_t_iterations": 4.320748800993897,
+            "indexed_add": 3.9615421822527424,
+            "ccsd_host_plan": 7.399280117009766,
+            "ri_pullback": 0.9540470080100931
+          },
+          "seconds": {
+            "total": 91.2959587330115,
+            "correlation_reverse": 45.70335961296223,
+            "couplings": 5.805319781007711,
+            "forward": 4.320748800993897,
+            "solve": 0.3284126079524867,
+            "residual": 1.2698727269889787,
+            "adjoint": 1.23965543898521,
+            "link_vjp": 0.2449155410286039
+          },
+          "ccsd": {
+            "operator_setup_seconds": 10.122596469009295,
+            "krylov_seconds": 0.7151990890270099,
+            "verification_seconds": 2.744813332974445,
+            "iterations": 21,
+            "primal_residual": 4.158767080708614e-12,
+            "adjoint_residual": 7.783398925376162e-12
+          },
+          "triples": {
+            "variables": 8158753,
+            "primal_residual": 2.6771691553082247e-12,
+            "lambda_solves": 1,
+            "forward": {
+              "backend": "cupy",
+              "kind": "overlap_forward",
+              "order": 3,
+              "calls": 12,
+              "links": 48756,
+              "partition": "virtual_spin",
+              "devices": [
+                0,
+                1
+              ],
+              "shards": [
+                {
+                  "device": 0,
+                  "sectors": [
+                    [
+                      1,
+                      0,
+                      1
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ],
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      1,
+                      1,
+                      1
+                    ]
+                  ],
+                  "variables": 4073986,
+                  "cost": 7024011102,
+                  "links": 63694,
+                  "scratch_bytes": 51782400,
+                  "global_links": 870,
+                  "batches": 7,
+                  "matrix_elements": 2068738
+                },
+                {
+                  "device": 1,
+                  "sectors": [
+                    [
+                      0,
+                      1,
+                      1
+                    ],
+                    [
+                      1,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      0
+                    ]
+                  ],
+                  "variables": 4084767,
+                  "cost": 7072061351,
+                  "links": 63542,
+                  "scratch_bytes": 48211200,
+                  "global_links": 864,
+                  "batches": 7,
+                  "matrix_elements": 2068738
+                }
+              ],
+              "batches": 14,
+              "rms": 5.005884526273849e-13,
+              "energy_change": -4.839774414566733e-13,
+              "fallback": false
+            },
+            "operator": {
+              "backend": "cupy",
+              "kind": "overlap_transpose",
+              "order": 3,
+              "calls": 16,
+              "links": 48756,
+              "partition": "virtual_spin",
+              "devices": [
+                0,
+                1
+              ],
+              "shards": [
+                {
+                  "device": 0,
+                  "sectors": [
+                    [
+                      1,
+                      0,
+                      1
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ],
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      1,
+                      1,
+                      1
+                    ]
+                  ],
+                  "variables": 4073986,
+                  "cost": 7024011102,
+                  "links": 63694,
+                  "scratch_bytes": 51782400,
+                  "global_links": 870,
+                  "batches": 7,
+                  "matrix_elements": 2068738
+                },
+                {
+                  "device": 1,
+                  "sectors": [
+                    [
+                      0,
+                      1,
+                      1
+                    ],
+                    [
+                      1,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      0
+                    ]
+                  ],
+                  "variables": 4084767,
+                  "cost": 7072061351,
+                  "links": 63542,
+                  "scratch_bytes": 48211200,
+                  "global_links": 864,
+                  "batches": 7,
+                  "matrix_elements": 2068738
+                }
+              ],
+              "batches": 14,
+              "solver": "jacobi",
+              "residual_norm": 2.453495075733778e-12
+            },
+            "operator_setup_seconds": 0.036192431987728924,
+            "krylov_seconds": 0.17659218498738483,
+            "verification_seconds": 1.0268708220100962,
+            "adjoint_residual": 4.410472096046114e-14,
+            "iterations": 15
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 14,
+            "links": 48756,
+            "reverse_links": 48756,
+            "reverse_seconds": 0.2449155410286039,
+            "estimated_peak_bytes": 51782400,
+            "scalar_links": 0,
+            "spin_block_links": 48756,
+            "partition": "virtual_spin",
+            "host_workers": 4,
+            "host_forward_seconds": 0.4609856989700347,
+            "host_transpose_seconds": 0.49115137598710135,
+            "source_shards": [
+              {
+                "device": 0,
+                "sectors": [
+                  [
+                    1,
+                    0,
+                    1
+                  ],
+                  [
+                    0,
+                    0,
+                    1
+                  ],
+                  [
+                    1,
+                    0,
+                    0
+                  ],
+                  [
+                    1,
+                    1,
+                    1
+                  ]
+                ],
+                "variables": 4073986,
+                "cost": 7024011102,
+                "links": 63694,
+                "scratch_bytes": 51782400,
+                "global_links": 870,
+                "batches": 7,
+                "matrix_elements": 2068738
+              },
+              {
+                "device": 1,
+                "sectors": [
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    1,
+                    0
+                  ],
+                  [
+                    0,
+                    1,
+                    0
+                  ],
+                  [
+                    0,
+                    0,
+                    0
+                  ]
+                ],
+                "variables": 4084767,
+                "cost": 7072061351,
+                "links": 63542,
+                "scratch_bytes": 48211200,
+                "global_links": 864,
+                "batches": 7,
+                "matrix_elements": 2068738
+              }
+            ]
+          },
+          "energy_error": -1.7053025658242404e-13,
+          "max_solver_residual": 7.783398925376162e-12,
+          "sampled_device_peaks_MiB": [
+            6928,
+            5408
+          ],
+          "host_peak_is_cumulative": true,
+          "ccsd_shards": [
+            {
+              "device": 0,
+              "seed_elements": 5612,
+              "device_bytes": 5452499280,
+              "calls": 22
+            },
+            {
+              "device": 1,
+              "seed_elements": 6278,
+              "device_bytes": 4494109656,
+              "calls": 22
+            }
+          ]
+        },
+        "solo": {
+          "job": "63295171",
+          "sha256": "ab7d2664cf38f8db15311e4402cacebb8994abd203697bbfbf6a6add1dfddd0d",
+          "gradient": [
+            [
+              -0.005319916932709098,
+              -0.0027558793614605778,
+              -0.00028962111363181
+            ],
+            [
+              0.01912201762581106,
+              0.013603069449016032,
+              5.359412102485465e-06
+            ],
+            [
+              -0.0007199222823726543,
+              0.0019302859729609621,
+              -8.218330589182817e-05
+            ],
+            [
+              -0.0018372936411394437,
+              -0.0014676334022023334,
+              6.646690909336206e-05
+            ],
+            [
+              -0.00046194191894443834,
+              -0.0007048466461791036,
+              -0.00011895464042172299
+            ],
+            [
+              0.011513046209351063,
+              -0.0033033802433827184,
+              0.00012775473365048883
+            ],
+            [
+              0.0021665163322356464,
+              0.011600479512180052,
+              0.00012630479321189308
+            ],
+            [
+              6.244294728274211e-05,
+              -0.017798559373761617,
+              -0.013708943464278867
+            ],
+            [
+              -0.0004501964776335223,
+              -0.017612881251522546,
+              0.01416247481992887
+            ],
+            [
+              -0.00012335539653215858,
+              0.015169067486982709,
+              0.012774452291738098
+            ],
+            [
+              0.0002427032386513266,
+              0.01517336938651848,
+              -0.012801603103620308
+            ],
+            [
+              0.00024433923257818517,
+              -0.01513020010988076,
+              -0.012975347414482835
+            ],
+            [
+              1.7175275291928817e-05,
+              -0.015329059584656659,
+              0.012694315128841768
+            ],
+            [
+              -0.016303575989177595,
+              -0.006521376244753532,
+              -6.740307395365416e-05
+            ],
+            [
+              -0.004058897157497823,
+              0.011642236801584015,
+              -0.01243178993656957
+            ],
+            [
+              -0.004093141065190758,
+              0.011505307608551254,
+              0.01251871796428039
+            ]
+          ],
+          "translation": 6.34561847512316e-15,
+          "host_peak_MiB": 25543.87109375,
+          "seconds_by_stage": {
+            "ccsd_forward": 12.643466333975084,
+            "triples_forward": 14.412865461024921,
+            "ccsd_adjoint": 12.765139111957978,
+            "triples_adjoint": 1.3603098999592476,
+            "other_correlation_reverse": 30.880162632092834,
+            "ri_and_cleanup": 1.0108002279885113,
+            "remaining": 14.539749634976033
+          },
+          "timings": {
+            "crude_prescreen": 1.0454348620260134,
+            "lmp2_pnos": 1.4007448420161381,
+            "lmp2_iter": 4.093572422047146,
+            "recompute_pnos": 0.561092380026821,
+            "lccsd": 12.643466333975084,
+            "t0_prescreen": 4.363979501009453,
+            "triples": 10.048885960015468,
+            "correlation_reverse": 45.00561164401006,
+            "orbital_reverse": 5.560000044002663,
+            "reverse": 51.576411916001234,
+            "nuclear_contraction": 1.6180894480203278
+          },
+          "inclusive_seconds": {
+            "cc_integrals": 1.4718492740066722,
+            "ccsd_sources": 6.264528293977492,
+            "_cc_rows": 4.227992590982467,
+            "tno_transform": 1.1628577489755116,
+            "lccsd_t0": 9.339499397086911,
+            "triples_solve": 0.3523751890170388,
+            "triples_residual": 1.040861832036171,
+            "lccsd_t_iterations": 3.8747149180271663,
+            "indexed_add": 3.989812510961201,
+            "ccsd_host_plan": 5.979144037992228,
+            "ri_pullback": 0.9438900689710863
+          },
+          "seconds": {
+            "total": 87.61249330197461,
+            "correlation_reverse": 45.00561164401006,
+            "couplings": 5.44917766697472,
+            "forward": 3.8747149180271663,
+            "solve": 0.3523751890170388,
+            "residual": 1.040861832036171,
+            "adjoint": 1.3603098999592476,
+            "link_vjp": 0.21415284898830578
+          },
+          "ccsd": {
+            "operator_setup_seconds": 9.2180722609628,
+            "krylov_seconds": 0.7971211789990775,
+            "verification_seconds": 2.7499456719961017,
+            "iterations": 21,
+            "primal_residual": 4.158765345985138e-12,
+            "adjoint_residual": 7.783419742057873e-12
+          },
+          "triples": {
+            "variables": 8158753,
+            "primal_residual": 2.6771691620844883e-12,
+            "lambda_solves": 1,
+            "forward": {
+              "backend": "cupy",
+              "kind": "overlap_forward",
+              "order": 3,
+              "calls": 12,
+              "links": 48756,
+              "partition": "virtual_spin",
+              "devices": [
+                0
+              ],
+              "shards": [
+                {
+                  "device": 0,
+                  "sectors": [
+                    [
+                      1,
+                      0,
+                      1
+                    ],
+                    [
+                      0,
+                      1,
+                      1
+                    ],
+                    [
+                      1,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ],
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      1,
+                      1,
+                      1
+                    ],
+                    [
+                      0,
+                      0,
+                      0
+                    ]
+                  ],
+                  "variables": 8158753,
+                  "cost": 14096072453,
+                  "links": 127236,
+                  "scratch_bytes": 67079040,
+                  "global_links": 1734,
+                  "batches": 8,
+                  "matrix_elements": 2068738
+                }
+              ],
+              "batches": 8,
+              "rms": 5.005884519902714e-13,
+              "energy_change": -4.839774414566733e-13,
+              "fallback": false
+            },
+            "operator": {
+              "backend": "cupy",
+              "kind": "overlap_transpose",
+              "order": 3,
+              "calls": 16,
+              "links": 48756,
+              "partition": "virtual_spin",
+              "devices": [
+                0
+              ],
+              "shards": [
+                {
+                  "device": 0,
+                  "sectors": [
+                    [
+                      1,
+                      0,
+                      1
+                    ],
+                    [
+                      0,
+                      1,
+                      1
+                    ],
+                    [
+                      1,
+                      1,
+                      0
+                    ],
+                    [
+                      0,
+                      0,
+                      1
+                    ],
+                    [
+                      1,
+                      0,
+                      0
+                    ],
+                    [
+                      0,
+                      1,
+                      0
+                    ],
+                    [
+                      1,
+                      1,
+                      1
+                    ],
+                    [
+                      0,
+                      0,
+                      0
+                    ]
+                  ],
+                  "variables": 8158753,
+                  "cost": 14096072453,
+                  "links": 127236,
+                  "scratch_bytes": 67079040,
+                  "global_links": 1734,
+                  "batches": 8,
+                  "matrix_elements": 2068738
+                }
+              ],
+              "batches": 8,
+              "solver": "jacobi",
+              "residual_norm": 2.453495079888994e-12
+            },
+            "operator_setup_seconds": 0.0350036199670285,
+            "krylov_seconds": 0.30456913501257077,
+            "verification_seconds": 1.0207371449796483,
+            "adjoint_residual": 4.410472096046114e-14,
+            "iterations": 15
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 8,
+            "links": 48756,
+            "reverse_links": 48756,
+            "reverse_seconds": 0.21415284898830578,
+            "estimated_peak_bytes": 67079040,
+            "scalar_links": 0,
+            "spin_block_links": 48756,
+            "partition": "virtual_spin",
+            "host_workers": 4,
+            "host_forward_seconds": 0.45959444995969534,
+            "host_transpose_seconds": 0.48820779396919534,
+            "source_shards": [
+              {
+                "device": 0,
+                "sectors": [
+                  [
+                    1,
+                    0,
+                    1
+                  ],
+                  [
+                    0,
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    1,
+                    0
+                  ],
+                  [
+                    0,
+                    0,
+                    1
+                  ],
+                  [
+                    1,
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    1,
+                    0
+                  ],
+                  [
+                    1,
+                    1,
+                    1
+                  ],
+                  [
+                    0,
+                    0,
+                    0
+                  ]
+                ],
+                "variables": 8158753,
+                "cost": 14096072453,
+                "links": 127236,
+                "scratch_bytes": 67079040,
+                "global_links": 1734,
+                "batches": 8,
+                "matrix_elements": 2068738
+              }
+            ]
+          },
+          "energy_error": -1.7053025658242404e-13,
+          "max_solver_residual": 7.783419742057873e-12,
+          "sampled_device_peaks_MiB": [
+            9786,
+            418
+          ],
+          "host_peak_is_cumulative": true
+        },
+        "revisit": {
+          "job": "63295171",
+          "sha256": "941fc7edb109e464c63f6428413d766bebf79c4ae5cbdfb98b5f89d430b4cb74",
+          "gradient": [
+            [
+              -0.005319916932733622,
+              -0.0027558793614657767,
+              -0.0002896211136370528
+            ],
+            [
+              0.019122017625817243,
+              0.013603069449015435,
+              5.359412162075222e-06
+            ],
+            [
+              -0.0007199222824186039,
+              0.001930285972941292,
+              -8.218330591289614e-05
+            ],
+            [
+              -0.0018372936410919296,
+              -0.001467633402184105,
+              6.646690906260172e-05
+            ],
+            [
+              -0.00046194191894376527,
+              -0.0007048466461598343,
+              -0.00011895464046570432
+            ],
+            [
+              0.0115130462093707,
+              -0.0033033802433945665,
+              0.00012775473364567047
+            ],
+            [
+              0.002166516332230989,
+              0.011600479512190093,
+              0.00012630479321371424
+            ],
+            [
+              6.244294728047629e-05,
+              -0.017798559373746834,
+              -0.01370894346428092
+            ],
+            [
+              -0.0004501964776347351,
+              -0.017612881251523542,
+              0.014162474819906304
+            ],
+            [
+              -0.00012335539649654362,
+              0.015169067486996781,
+              0.012774452291757568
+            ],
+            [
+              0.0002427032386281277,
+              0.01517336938649768,
+              -0.012801603103600824
+            ],
+            [
+              0.0002443392325683136,
+              -0.015130200109897074,
+              -0.012975347414494187
+            ],
+            [
+              1.717527529720243e-05,
+              -0.015329059584636071,
+              0.012694315128862418
+            ],
+            [
+              -0.016303575989187184,
+              -0.0065213762447611685,
+              -6.740307395804068e-05
+            ],
+            [
+              -0.004058897157518722,
+              0.011642236801579175,
+              -0.01243178993653702
+            ],
+            [
+              -0.004093141065163325,
+              0.011505307608542053,
+              0.012518717964272938
+            ]
+          ],
+          "translation": 6.463579671489583e-15,
+          "host_peak_MiB": 25545.171875,
+          "seconds_by_stage": {
+            "ccsd_forward": 12.668265714019071,
+            "triples_forward": 20.630521871964447,
+            "ccsd_adjoint": 10.411193575069774,
+            "triples_adjoint": 9.783036529028323,
+            "other_correlation_reverse": 33.06858645688044,
+            "ri_and_cleanup": 1.0128264229861088,
+            "remaining": 14.601326567062642
+          },
+          "timings": {
+            "crude_prescreen": 1.0452965919976123,
+            "lmp2_pnos": 1.4115717470413074,
+            "lmp2_iter": 4.145600013027433,
+            "recompute_pnos": 0.5658912209910341,
+            "lccsd": 12.668265714019071,
+            "t0_prescreen": 4.380084943957627,
+            "triples": 16.25043692800682,
+            "correlation_reverse": 53.262816560978536,
+            "orbital_reverse": 5.556205297994893,
+            "reverse": 59.83184828195954,
+            "nuclear_contraction": 1.623603184998501
+          },
+          "inclusive_seconds": {
+            "cc_integrals": 1.4890726269804873,
+            "ccsd_sources": 6.283491011010483,
+            "_cc_rows": 4.204510327021126,
+            "tno_transform": 1.176981971017085,
+            "lccsd_t0": 9.510732847964391,
+            "triples_solve": 4.221695953048766,
+            "triples_residual": 3.7137706570210867,
+            "lccsd_t_iterations": 9.906836600974202,
+            "indexed_add": 3.967698021326214,
+            "ccsd_host_plan": 6.094435272971168,
+            "ri_pullback": 0.9479335119831376
+          },
+          "seconds": {
+            "total": 102.1757571370108,
+            "correlation_reverse": 53.262816560978536,
+            "couplings": 22.10019839205779,
+            "forward": 9.906836600974202,
+            "solve": 4.221695953048766,
+            "residual": 3.7137706570210867,
+            "adjoint": 9.783036529028323,
+            "link_vjp": 2.4103252620552666
+          },
+          "ccsd": {
+            "operator_setup_seconds": 6.867975577013567,
+            "krylov_seconds": 0.796721653023269,
+            "verification_seconds": 2.746496345032938,
+            "iterations": 21,
+            "primal_residual": 4.158765345985138e-12,
+            "adjoint_residual": 7.783405864270065e-12
+          },
+          "triples": {
+            "variables": 8158753,
+            "primal_residual": 2.677169168860752e-12,
+            "lambda_solves": 1,
+            "forward": {
+              "backend": "cupy",
+              "kind": "overlap_forward",
+              "order": 3,
+              "calls": 12,
+              "batches": 734,
+              "links": 48756,
+              "expanded_size": 25733633,
+              "rms": 5.005884519116866e-13,
+              "energy_change": -4.839776582971078e-13,
+              "fallback": false
+            },
+            "operator": {
+              "backend": "cupy",
+              "kind": "overlap_transpose",
+              "order": 3,
+              "calls": 12,
+              "batches": 734,
+              "links": 48756,
+              "expanded_size": 25733633
+            },
+            "operator_setup_seconds": 0.18806314398534596,
+            "krylov_seconds": 5.384881903999485,
+            "verification_seconds": 4.2100914810434915,
+            "adjoint_residual": 5.483427026244797e-15,
+            "iterations": 11
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 1279,
+            "links": 48756,
+            "reverse_links": 48756,
+            "reverse_seconds": 2.4103252620552666,
+            "estimated_peak_bytes": 67108800,
+            "scalar_links": 0,
+            "spin_block_links": 48756
+          },
+          "energy_error": -1.7053025658242404e-13,
+          "max_solver_residual": 7.783405864270065e-12,
+          "sampled_device_peaks_MiB": [
+            9164,
+            418
+          ],
+          "host_peak_is_cumulative": true
+        }
+      },
+      "ratios": {
+        "base_over_one": {
+          "total": 1.2531186222077313,
+          "correlation_reverse": 1.3154099572788969,
+          "couplings": 4.09303276426114,
+          "forward": 2.6011743868699875,
+          "solve": 11.11754734649045,
+          "residual": 3.9191769800212164,
+          "adjoint": 7.1198661309006654,
+          "link_vjp": 11.583746114034136
+        },
+        "base_over_dual": {
+          "total": 1.2419432883736927,
+          "correlation_reverse": 1.325478590262158,
+          "couplings": 4.112909459647271,
+          "forward": 2.5425264205129,
+          "solve": 14.006320009591725,
+          "residual": 3.546927755128789,
+          "adjoint": 7.996577193368032,
+          "link_vjp": 9.908257719235598
+        },
+        "one_over_dual": {
+          "total": 0.9910819824747716,
+          "correlation_reverse": 1.007654368835773,
+          "couplings": 1.0048562267958583,
+          "forward": 0.9774532739315264,
+          "solve": 1.259839025017797,
+          "residual": 0.9050185212890253,
+          "adjoint": 1.1231358913705394,
+          "link_vjp": 0.8553586742747563
+        },
+        "revisit_over_solo": {
+          "total": 1.1662235976419584,
+          "correlation_reverse": 1.1834705632329174,
+          "couplings": 4.055694224469543,
+          "forward": 2.5567910957481037,
+          "solve": 11.98068446539983,
+          "residual": 3.567976596620971,
+          "adjoint": 7.191770440927765,
+          "link_vjp": 11.255163185743502
+        },
+        "revisit_over_both": {
+          "total": 1.1191706462694202,
+          "correlation_reverse": 1.1654026533723862,
+          "couplings": 3.806887342254478,
+          "forward": 2.2928517850182226,
+          "solve": 12.854853470362325,
+          "residual": 2.9245219446730575,
+          "adjoint": 7.891738479392935,
+          "link_vjp": 9.841454943742269
+        },
+        "solo_over_both": {
+          "total": 0.9596535763230339,
+          "correlation_reverse": 0.984733114264224,
+          "couplings": 0.9386524554257766,
+          "forward": 0.8967693093233908,
+          "solve": 1.0729648633587747,
+          "residual": 0.8196583877379429,
+          "adjoint": 1.0973290296477916,
+          "link_vjp": 0.8743946916920828
+        }
+      },
+      "previous_job": "63286046",
+      "geometry_bohr": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          2.396965231138721,
+          1.6167734629782433,
+          0.010339293290352491
+        ],
+        [
+          4.793608535341459,
+          0.00021714246012144643,
+          0.05883863222812444
+        ],
+        [
+          7.190335307311079,
+          1.6168297626978874,
+          0.10091080208390574
+        ],
+        [
+          9.587314541555175,
+          4.685450580645025e-05,
+          0.09787283485973469
+        ],
+        [
+          -1.8513318436211523,
+          0.9029612174815611,
+          -0.0036829508779360185
+        ],
+        [
+          0.14368994692755402,
+          -2.054780220518349,
+          -0.0036829508779360185
+        ],
+        [
+          2.3764423926704406,
+          2.8257657560882428,
+          1.6778819667804425
+        ],
+        [
+          2.4177248642102938,
+          2.786069401825809,
+          -1.6852721494163696
+        ],
+        [
+          4.82535041864238,
+          -1.192350927925122,
+          -1.6203147169186343
+        ],
+        [
+          4.7618052497925465,
+          -1.1856639599549328,
+          1.7427200655754362
+        ],
+        [
+          7.1765486795373645,
+          2.7824793474101845,
+          1.7991019262402315
+        ],
+        [
+          7.203936244395732,
+          2.8294026072069896,
+          -1.5641009789189113
+        ],
+        [
+          11.242484146382106,
+          1.2260954581092685,
+          0.09715140037730628
+        ],
+        [
+          9.615020706255399,
+          -1.1898784889925034,
+          1.778971334337586
+        ],
+        [
+          9.612090644790154,
+          -1.1879021375793257,
+          -1.5846685335829727
+        ]
+      ],
+      "max_abs_differences": {
+        "base vs one": 5.452062412647507e-14,
+        "base vs dual": 9.055310754707557e-14,
+        "base vs previous": 1.0044048925905713e-13,
+        "one vs dual": 7.136961377787743e-14,
+        "one vs previous": 8.125699548985899e-14,
+        "dual vs previous": 3.468492854041827e-14,
+        "base vs both": 1.1165894597819914e-13,
+        "base vs solo": 1.6830678831961793e-13,
+        "base vs revisit": 2.1228811352032306e-13,
+        "one vs both": 9.2475452209001e-14,
+        "one vs solo": 1.4912329455041978e-13,
+        "one vs revisit": 1.9310461975112492e-13,
+        "dual vs both": 4.056477376224166e-14,
+        "dual vs solo": 7.775368077254236e-14,
+        "dual vs revisit": 1.217350059732475e-13,
+        "both vs solo": 5.6647842341418786e-14,
+        "both vs revisit": 1.0062916754212392e-13,
+        "solo vs revisit": 5.958975717382242e-14,
+        "both vs previous": 3.289035710452026e-14,
+        "solo vs previous": 6.78662990605608e-14,
+        "revisit vs previous": 1.1184762426126593e-13
+      },
+      "fd": [
+        {
+          "seed": 472,
+          "direction": [
+            [
+              -0.11808286390640767,
+              0.10354239441422708,
+              -0.13627835695904653
+            ],
+            [
+              0.10182702031927854,
+              -0.09868297869255607,
+              -0.05296755516407676
+            ],
+            [
+              0.11854181800166876,
+              0.07788371850392958,
+              0.28879542156369264
+            ],
+            [
+              -0.09897124067048396,
+              0.050243437258075736,
+              0.06941211254345685
+            ],
+            [
+              0.04339580674028356,
+              -0.00645852000150163,
+              -0.07041011011602778
+            ],
+            [
+              -0.0928118085552068,
+              0.33116978802712366,
+              -0.19346239510362898
+            ],
+            [
+              -0.1621525805873107,
+              0.04242708913692927,
+              -0.07693252250595053
+            ],
+            [
+              0.13240733989529652,
+              0.16629304683832363,
+              0.0009863740243699155
+            ],
+            [
+              0.19025954458325106,
+              -0.05388929756693213,
+              -0.016644441090832986
+            ],
+            [
+              0.033187346700096494,
+              -0.02461955944053156,
+              -0.19488219654925146
+            ],
+            [
+              -0.18972834276099396,
+              -0.30204269610125684,
+              0.016406037091460636
+            ],
+            [
+              -0.16796995051207894,
+              -0.02437704842620718,
+              -0.17411317483040392
+            ],
+            [
+              0.15847349850304682,
+              -0.0746327527418501,
+              -0.05744419129722097
+            ],
+            [
+              0.17190343546665138,
+              0.130964901623498,
+              0.08778208226647571
+            ],
+            [
+              -0.0031194243554735607,
+              -0.23265203210049826,
+              0.3332279024751669
+            ],
+            [
+              -0.11715959886161745,
+              -0.08516949073077307,
+              0.1765250136518171
+            ]
+          ],
+          "center": {
+            "job": "63294912",
+            "host": "nid200080",
+            "case": "c5",
+            "seed": 472,
+            "delta": 0.0,
+            "scf_stable": true,
+            "scf_norm": 3.710601649125729e-11,
+            "parent_sha256": "d0b11456298835f180f70e1b13d4370c128cfb8d97af86ece0366d7e83b321a2",
+            "crude_prescreen": "e27d37bcfbfe01066d531d5cfbc1cdb631006faeb6a54462256a8995031b67a3",
+            "lmp2_pnos": "d65264cec584b2b2783dbf8f474f7cb411f7857912b590d9bece8fb18b03c8cd",
+            "mp2_ranks": "4fbcd81f8eb93c5493672fa1c42fbe2c357286a23d823340ac6676b7b7d0a004",
+            "elapsed": 179.55947704898426,
+            "min_overlap": 0.9999999999999949,
+            "energy": {
+              "lmp2": -0.24168288568207863,
+              "ccsd": -0.3295539450282863,
+              "lccsd": -0.32775518796452585,
+              "weak": -0.001705372021188101,
+              "sc_lmp2": -8.750101207798355e-06,
+              "dipole": 0.0,
+              "pno_trunc": -8.463494136449684e-05,
+              "ref": -193.39570877137223,
+              "t0": -0.0016921630004759249,
+              "t_screened": 0.0,
+              "t0_crude": -0.0016884368966826166,
+              "t_iter": -0.0017278005315396075,
+              "t": -0.0017315266353329158,
+              "corr": -0.3312854716636192,
+              "tot": -193.72699424303585
+            },
+            "signature": [
+              "36c18f4dd9b519beb4557e44732c12f42d2cafb4fb2910a68edd96a81d02fb7b",
+              "7a8bafa0c6d7a38e36e52dc6c8a81501f5a5165c028755c0fc8898908c559da6",
+              "2daca7bd4c40b9fd10dcd75830a68ad367b6258ac6bfa1ba17ea9ecbbe5b8aeb",
+              "b709933e02027f58f0dadb816303e69e70ad4ec15eb9ad94b75c8e6cbcf97a0e",
+              "aa4ce4a7e7755cff3e218d69deadcbe19c1284b4b91bbf599582a903cda40d5f",
+              "0ec505797bf3f8e40cd71e6d4b42d29c7cb32503b2f3739aa164f26b40b9e848",
+              "ce13217bac9a6b01d5b2316d12e37480983e2a43b334311b5a1d6c6a4e79b5a3",
+              "a50fae0492d30f3217b9741cb3763c7fed52840a72c982acfe09d2ce6c37b21d",
+              "ffeca56fdf1c378b26e5c40b1d1226bb36d6d239066423d9ab81c5ce8b61ed2b",
+              "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "d71a63d7da8b9b3be201a9603b8e799e041bc986d0080fd73afac0be0392a6d2",
+              "f0e0feee0307ba9fb19602229b6d1c804f49b7a39f70d5c049696894917d0754"
+            ],
+            "pivots": "640556c18ce58fb2312e09f99720dc3541900431d8e835667eb9e6894d575745",
+            "tno_passes": [
+              "4e0a5af3189884525429fb3a18e8bd324502328a9fd27d7634a92286acaabd39",
+              "eb9fbfd03c3e6c6f573d321a3adda45a34627fcdb772bebc9f72ea9ba34e8d24",
+              "3427b7fa9eb867a54036cfccafd822fddba7e040ef9e7cb7ec314705255ad7a5"
+            ],
+            "tno_sizes": [
+              378,
+              373,
+              373
+            ]
+          },
+          "plus": {
+            "job": "63294912",
+            "host": "nid200080",
+            "case": "c5",
+            "seed": 472,
+            "delta": 0.0001,
+            "scf_stable": true,
+            "scf_norm": 3.705409698956373e-11,
+            "parent_sha256": "d0b11456298835f180f70e1b13d4370c128cfb8d97af86ece0366d7e83b321a2",
+            "crude_prescreen": "e27d37bcfbfe01066d531d5cfbc1cdb631006faeb6a54462256a8995031b67a3",
+            "lmp2_pnos": "d65264cec584b2b2783dbf8f474f7cb411f7857912b590d9bece8fb18b03c8cd",
+            "mp2_ranks": "4fbcd81f8eb93c5493672fa1c42fbe2c357286a23d823340ac6676b7b7d0a004",
+            "elapsed": 178.9545096399961,
+            "min_overlap": 0.999999999700167,
+            "energy": {
+              "lmp2": -0.24168434474451214,
+              "ccsd": -0.3295560728408392,
+              "lccsd": -0.32775728887157346,
+              "weak": -0.0017053977912921295,
+              "sc_lmp2": -8.750184131516294e-06,
+              "dipole": 0.0,
+              "pno_trunc": -8.463599384214353e-05,
+              "ref": -193.39570829468778,
+              "t0": -0.0016921846819858647,
+              "t_screened": 0.0,
+              "t0_crude": -0.0016884585141091972,
+              "t_iter": -0.0017278229142037042,
+              "t": -0.0017315490820803718,
+              "corr": -0.3312876219229196,
+              "tot": -193.7269959166107
+            },
+            "signature": [
+              "36c18f4dd9b519beb4557e44732c12f42d2cafb4fb2910a68edd96a81d02fb7b",
+              "7a8bafa0c6d7a38e36e52dc6c8a81501f5a5165c028755c0fc8898908c559da6",
+              "2daca7bd4c40b9fd10dcd75830a68ad367b6258ac6bfa1ba17ea9ecbbe5b8aeb",
+              "b709933e02027f58f0dadb816303e69e70ad4ec15eb9ad94b75c8e6cbcf97a0e",
+              "aa4ce4a7e7755cff3e218d69deadcbe19c1284b4b91bbf599582a903cda40d5f",
+              "0ec505797bf3f8e40cd71e6d4b42d29c7cb32503b2f3739aa164f26b40b9e848",
+              "ce13217bac9a6b01d5b2316d12e37480983e2a43b334311b5a1d6c6a4e79b5a3",
+              "a50fae0492d30f3217b9741cb3763c7fed52840a72c982acfe09d2ce6c37b21d",
+              "ffeca56fdf1c378b26e5c40b1d1226bb36d6d239066423d9ab81c5ce8b61ed2b",
+              "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "d71a63d7da8b9b3be201a9603b8e799e041bc986d0080fd73afac0be0392a6d2",
+              "f0e0feee0307ba9fb19602229b6d1c804f49b7a39f70d5c049696894917d0754"
+            ],
+            "pivots": "640556c18ce58fb2312e09f99720dc3541900431d8e835667eb9e6894d575745",
+            "tno_passes": [
+              "4e0a5af3189884525429fb3a18e8bd324502328a9fd27d7634a92286acaabd39",
+              "eb9fbfd03c3e6c6f573d321a3adda45a34627fcdb772bebc9f72ea9ba34e8d24",
+              "3427b7fa9eb867a54036cfccafd822fddba7e040ef9e7cb7ec314705255ad7a5"
+            ],
+            "tno_sizes": [
+              378,
+              373,
+              373
+            ]
+          },
+          "minus": {
+            "job": "63294912",
+            "host": "nid200080",
+            "case": "c5",
+            "seed": 472,
+            "delta": -0.0001,
+            "scf_stable": true,
+            "scf_norm": 2.5991593164053278e-11,
+            "parent_sha256": "d0b11456298835f180f70e1b13d4370c128cfb8d97af86ece0366d7e83b321a2",
+            "crude_prescreen": "e27d37bcfbfe01066d531d5cfbc1cdb631006faeb6a54462256a8995031b67a3",
+            "lmp2_pnos": "d65264cec584b2b2783dbf8f474f7cb411f7857912b590d9bece8fb18b03c8cd",
+            "mp2_ranks": "4fbcd81f8eb93c5493672fa1c42fbe2c357286a23d823340ac6676b7b7d0a004",
+            "elapsed": 178.64891256700503,
+            "min_overlap": 0.9999999997001668,
+            "energy": {
+              "lmp2": -0.2416814268329325,
+              "ccsd": -0.32955181754454393,
+              "lccsd": -0.32775308738360637,
+              "weak": -0.0017053462533891865,
+              "sc_lmp2": -8.750018306241466e-06,
+              "dipole": 0.0,
+              "pno_trunc": -8.463388924213132e-05,
+              "ref": -193.39570924427386,
+              "t0": -0.0016921413224895896,
+              "t_screened": 0.0,
+              "t0_crude": -0.0016884152827731853,
+              "t_iter": -0.0017277781525892788,
+              "t": -0.0017315041923056831,
+              "corr": -0.3312833217368496,
+              "tot": -193.72699256601072
+            },
+            "signature": [
+              "36c18f4dd9b519beb4557e44732c12f42d2cafb4fb2910a68edd96a81d02fb7b",
+              "7a8bafa0c6d7a38e36e52dc6c8a81501f5a5165c028755c0fc8898908c559da6",
+              "2daca7bd4c40b9fd10dcd75830a68ad367b6258ac6bfa1ba17ea9ecbbe5b8aeb",
+              "b709933e02027f58f0dadb816303e69e70ad4ec15eb9ad94b75c8e6cbcf97a0e",
+              "aa4ce4a7e7755cff3e218d69deadcbe19c1284b4b91bbf599582a903cda40d5f",
+              "0ec505797bf3f8e40cd71e6d4b42d29c7cb32503b2f3739aa164f26b40b9e848",
+              "ce13217bac9a6b01d5b2316d12e37480983e2a43b334311b5a1d6c6a4e79b5a3",
+              "a50fae0492d30f3217b9741cb3763c7fed52840a72c982acfe09d2ce6c37b21d",
+              "ffeca56fdf1c378b26e5c40b1d1226bb36d6d239066423d9ab81c5ce8b61ed2b",
+              "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "d71a63d7da8b9b3be201a9603b8e799e041bc986d0080fd73afac0be0392a6d2",
+              "f0e0feee0307ba9fb19602229b6d1c804f49b7a39f70d5c049696894917d0754"
+            ],
+            "pivots": "640556c18ce58fb2312e09f99720dc3541900431d8e835667eb9e6894d575745",
+            "tno_passes": [
+              "4e0a5af3189884525429fb3a18e8bd324502328a9fd27d7634a92286acaabd39",
+              "eb9fbfd03c3e6c6f573d321a3adda45a34627fcdb772bebc9f72ea9ba34e8d24",
+              "3427b7fa9eb867a54036cfccafd822fddba7e040ef9e7cb7ec314705255ad7a5"
+            ],
+            "tno_sizes": [
+              378,
+              373,
+              373
+            ]
+          },
+          "changes": [
+            [],
+            []
+          ],
+          "finite_difference": -0.016752999840718985,
+          "branches_match": true,
+          "accepted": true,
+          "errors": {
+            "base": {
+              "projection": -0.016753001662563473,
+              "error": -1.821844487770452e-09
+            },
+            "one": {
+              "projection": -0.016753001662588543,
+              "error": -1.8218695579941269e-09
+            },
+            "dual": {
+              "projection": -0.016753001662534447,
+              "error": -1.821815462377252e-09
+            },
+            "both": {
+              "projection": -0.01675300166253875,
+              "error": -1.8218197644914724e-09
+            },
+            "solo": {
+              "projection": -0.016753001662510186,
+              "error": -1.821791200534717e-09
+            },
+            "revisit": {
+              "projection": -0.016753001662511535,
+              "error": -1.8217925501495813e-09
+            }
+          }
+        },
+        {
+          "seed": null,
+          "direction": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "center": {
+            "job": "63294912",
+            "host": "nid200080",
+            "case": "c5",
+            "seed": 472,
+            "delta": 0.0,
+            "scf_stable": true,
+            "scf_norm": 3.710601649125729e-11,
+            "parent_sha256": "d0b11456298835f180f70e1b13d4370c128cfb8d97af86ece0366d7e83b321a2",
+            "crude_prescreen": "e27d37bcfbfe01066d531d5cfbc1cdb631006faeb6a54462256a8995031b67a3",
+            "lmp2_pnos": "d65264cec584b2b2783dbf8f474f7cb411f7857912b590d9bece8fb18b03c8cd",
+            "mp2_ranks": "4fbcd81f8eb93c5493672fa1c42fbe2c357286a23d823340ac6676b7b7d0a004",
+            "elapsed": 179.55947704898426,
+            "min_overlap": 0.9999999999999949,
+            "energy": {
+              "lmp2": -0.24168288568207863,
+              "ccsd": -0.3295539450282863,
+              "lccsd": -0.32775518796452585,
+              "weak": -0.001705372021188101,
+              "sc_lmp2": -8.750101207798355e-06,
+              "dipole": 0.0,
+              "pno_trunc": -8.463494136449684e-05,
+              "ref": -193.39570877137223,
+              "t0": -0.0016921630004759249,
+              "t_screened": 0.0,
+              "t0_crude": -0.0016884368966826166,
+              "t_iter": -0.0017278005315396075,
+              "t": -0.0017315266353329158,
+              "corr": -0.3312854716636192,
+              "tot": -193.72699424303585
+            },
+            "signature": [
+              "36c18f4dd9b519beb4557e44732c12f42d2cafb4fb2910a68edd96a81d02fb7b",
+              "7a8bafa0c6d7a38e36e52dc6c8a81501f5a5165c028755c0fc8898908c559da6",
+              "2daca7bd4c40b9fd10dcd75830a68ad367b6258ac6bfa1ba17ea9ecbbe5b8aeb",
+              "b709933e02027f58f0dadb816303e69e70ad4ec15eb9ad94b75c8e6cbcf97a0e",
+              "aa4ce4a7e7755cff3e218d69deadcbe19c1284b4b91bbf599582a903cda40d5f",
+              "0ec505797bf3f8e40cd71e6d4b42d29c7cb32503b2f3739aa164f26b40b9e848",
+              "ce13217bac9a6b01d5b2316d12e37480983e2a43b334311b5a1d6c6a4e79b5a3",
+              "a50fae0492d30f3217b9741cb3763c7fed52840a72c982acfe09d2ce6c37b21d",
+              "ffeca56fdf1c378b26e5c40b1d1226bb36d6d239066423d9ab81c5ce8b61ed2b",
+              "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "d71a63d7da8b9b3be201a9603b8e799e041bc986d0080fd73afac0be0392a6d2",
+              "f0e0feee0307ba9fb19602229b6d1c804f49b7a39f70d5c049696894917d0754"
+            ],
+            "pivots": "640556c18ce58fb2312e09f99720dc3541900431d8e835667eb9e6894d575745",
+            "tno_passes": [
+              "4e0a5af3189884525429fb3a18e8bd324502328a9fd27d7634a92286acaabd39",
+              "eb9fbfd03c3e6c6f573d321a3adda45a34627fcdb772bebc9f72ea9ba34e8d24",
+              "3427b7fa9eb867a54036cfccafd822fddba7e040ef9e7cb7ec314705255ad7a5"
+            ],
+            "tno_sizes": [
+              378,
+              373,
+              373
+            ]
+          },
+          "plus": {
+            "job": "63294912",
+            "host": "nid200080",
+            "case": "c5",
+            "seed": null,
+            "delta": 0.0001,
+            "scf_stable": true,
+            "scf_norm": 2.597006398064844e-11,
+            "parent_sha256": "d0b11456298835f180f70e1b13d4370c128cfb8d97af86ece0366d7e83b321a2",
+            "crude_prescreen": "e27d37bcfbfe01066d531d5cfbc1cdb631006faeb6a54462256a8995031b67a3",
+            "lmp2_pnos": "d65264cec584b2b2783dbf8f474f7cb411f7857912b590d9bece8fb18b03c8cd",
+            "mp2_ranks": "4fbcd81f8eb93c5493672fa1c42fbe2c357286a23d823340ac6676b7b7d0a004",
+            "elapsed": 178.55776679801056,
+            "min_overlap": 0.9999999969978148,
+            "energy": {
+              "lmp2": -0.24168308837859342,
+              "ccsd": -0.3295542421442611,
+              "lccsd": -0.32775544356491426,
+              "weak": -0.0017054091910558072,
+              "sc_lmp2": -8.751065705573858e-06,
+              "dipole": 0.0,
+              "pno_trunc": -8.463832258541881e-05,
+              "ref": -193.39570899410228,
+              "t0": -0.0016921713873026684,
+              "t_screened": 0.0,
+              "t0_crude": -0.001688445090461462,
+              "t_iter": -0.0017278089715751076,
+              "t": -0.001731535268416314,
+              "corr": -0.3312857774126774,
+              "tot": -193.72699477151497
+            },
+            "signature": [
+              "36c18f4dd9b519beb4557e44732c12f42d2cafb4fb2910a68edd96a81d02fb7b",
+              "7a8bafa0c6d7a38e36e52dc6c8a81501f5a5165c028755c0fc8898908c559da6",
+              "2daca7bd4c40b9fd10dcd75830a68ad367b6258ac6bfa1ba17ea9ecbbe5b8aeb",
+              "b709933e02027f58f0dadb816303e69e70ad4ec15eb9ad94b75c8e6cbcf97a0e",
+              "aa4ce4a7e7755cff3e218d69deadcbe19c1284b4b91bbf599582a903cda40d5f",
+              "0ec505797bf3f8e40cd71e6d4b42d29c7cb32503b2f3739aa164f26b40b9e848",
+              "ce13217bac9a6b01d5b2316d12e37480983e2a43b334311b5a1d6c6a4e79b5a3",
+              "a50fae0492d30f3217b9741cb3763c7fed52840a72c982acfe09d2ce6c37b21d",
+              "ffeca56fdf1c378b26e5c40b1d1226bb36d6d239066423d9ab81c5ce8b61ed2b",
+              "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "d71a63d7da8b9b3be201a9603b8e799e041bc986d0080fd73afac0be0392a6d2",
+              "f0e0feee0307ba9fb19602229b6d1c804f49b7a39f70d5c049696894917d0754"
+            ],
+            "pivots": "640556c18ce58fb2312e09f99720dc3541900431d8e835667eb9e6894d575745",
+            "tno_passes": [
+              "4e0a5af3189884525429fb3a18e8bd324502328a9fd27d7634a92286acaabd39",
+              "eb9fbfd03c3e6c6f573d321a3adda45a34627fcdb772bebc9f72ea9ba34e8d24",
+              "3427b7fa9eb867a54036cfccafd822fddba7e040ef9e7cb7ec314705255ad7a5"
+            ],
+            "tno_sizes": [
+              378,
+              373,
+              373
+            ]
+          },
+          "minus": {
+            "job": "63294912",
+            "host": "nid200080",
+            "case": "c5",
+            "seed": null,
+            "delta": -0.0001,
+            "scf_stable": true,
+            "scf_norm": 3.719055674938235e-11,
+            "parent_sha256": "d0b11456298835f180f70e1b13d4370c128cfb8d97af86ece0366d7e83b321a2",
+            "crude_prescreen": "e27d37bcfbfe01066d531d5cfbc1cdb631006faeb6a54462256a8995031b67a3",
+            "lmp2_pnos": "d65264cec584b2b2783dbf8f474f7cb411f7857912b590d9bece8fb18b03c8cd",
+            "mp2_ranks": "4fbcd81f8eb93c5493672fa1c42fbe2c357286a23d823340ac6676b7b7d0a004",
+            "elapsed": 178.4771973489551,
+            "min_overlap": 0.9999999969978246,
+            "energy": {
+              "lmp2": -0.24168268339420654,
+              "ccsd": -0.32955364853962976,
+              "lccsd": -0.3277549329779083,
+              "weak": -0.0017053348640907694,
+              "sc_lmp2": -8.749136934489488e-06,
+              "dipole": 0.0,
+              "pno_trunc": -8.463156069621024e-05,
+              "ref": -193.395708540982,
+              "t0": -0.0016921546210853905,
+              "t_screened": 0.0,
+              "t0_crude": -0.0016884287103461325,
+              "t_iter": -0.001727792099381189,
+              "t": -0.001731518010120447,
+              "corr": -0.3312851665497502,
+              "tot": -193.72699370753176
+            },
+            "signature": [
+              "36c18f4dd9b519beb4557e44732c12f42d2cafb4fb2910a68edd96a81d02fb7b",
+              "7a8bafa0c6d7a38e36e52dc6c8a81501f5a5165c028755c0fc8898908c559da6",
+              "2daca7bd4c40b9fd10dcd75830a68ad367b6258ac6bfa1ba17ea9ecbbe5b8aeb",
+              "b709933e02027f58f0dadb816303e69e70ad4ec15eb9ad94b75c8e6cbcf97a0e",
+              "aa4ce4a7e7755cff3e218d69deadcbe19c1284b4b91bbf599582a903cda40d5f",
+              "0ec505797bf3f8e40cd71e6d4b42d29c7cb32503b2f3739aa164f26b40b9e848",
+              "ce13217bac9a6b01d5b2316d12e37480983e2a43b334311b5a1d6c6a4e79b5a3",
+              "a50fae0492d30f3217b9741cb3763c7fed52840a72c982acfe09d2ce6c37b21d",
+              "ffeca56fdf1c378b26e5c40b1d1226bb36d6d239066423d9ab81c5ce8b61ed2b",
+              "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+              "d71a63d7da8b9b3be201a9603b8e799e041bc986d0080fd73afac0be0392a6d2",
+              "f0e0feee0307ba9fb19602229b6d1c804f49b7a39f70d5c049696894917d0754"
+            ],
+            "pivots": "640556c18ce58fb2312e09f99720dc3541900431d8e835667eb9e6894d575745",
+            "tno_passes": [
+              "4e0a5af3189884525429fb3a18e8bd324502328a9fd27d7634a92286acaabd39",
+              "eb9fbfd03c3e6c6f573d321a3adda45a34627fcdb772bebc9f72ea9ba34e8d24",
+              "3427b7fa9eb867a54036cfccafd822fddba7e040ef9e7cb7ec314705255ad7a5"
+            ],
+            "tno_sizes": [
+              378,
+              373,
+              373
+            ]
+          },
+          "changes": [
+            [],
+            []
+          ],
+          "finite_difference": -0.005319916027701765,
+          "branches_match": true,
+          "accepted": true,
+          "errors": {
+            "base": {
+              "projection": -0.005319916932699103,
+              "error": -9.049973374863907e-10
+            },
+            "one": {
+              "projection": -0.0053199169327194686,
+              "error": -9.050177031399986e-10
+            },
+            "dual": {
+              "projection": -0.005319916932702949,
+              "error": -9.050011833683369e-10
+            },
+            "both": {
+              "projection": -0.005319916932728206,
+              "error": -9.050264409421471e-10
+            },
+            "solo": {
+              "projection": -0.005319916932709098,
+              "error": -9.050073329630592e-10
+            },
+            "revisit": {
+              "projection": -0.005319916932733622,
+              "error": -9.050318567488391e-10
+            }
+          }
+        }
+      ]
+    }
+  },
+  "c3-operator-63294012": {
+    "job": "63294012",
+    "case": "c3",
+    "variables": 1581977,
+    "actions": [
+      {
+        "devices": [],
+        "forward": true,
+        "error": 0.0,
+        "pack": 0.2724184659891762,
+        "setup": 0.060222359956242144,
+        "stats": {
+          "backend": "cupy",
+          "kind": "overlap_forward",
+          "order": 3,
+          "calls": 5,
+          "batches": 105,
+          "links": 15388,
+          "expanded_size": 4965697
+        },
+        "times": [
+          0.04542023496469483,
+          0.04340242495527491,
+          0.04353439999977127,
+          0.04365430399775505
+        ]
+      },
+      {
+        "devices": [],
+        "forward": false,
+        "error": 0.0,
+        "pack": 0.2724184659891762,
+        "setup": 0.036658333032391965,
+        "stats": {
+          "backend": "cupy",
+          "kind": "overlap_transpose",
+          "order": 3,
+          "calls": 5,
+          "batches": 105,
+          "links": 15388,
+          "expanded_size": 4965697
+        },
+        "times": [
+          0.04403581499354914,
+          0.04298831999767572,
+          0.042689519992563874,
+          0.04268431902164593
+        ]
+      },
+      {
+        "devices": [
+          0
+        ],
+        "forward": true,
+        "error": 8.881784197001252e-15,
+        "pack": 0.23436127498280257,
+        "setup": 0.07695387199055403,
+        "stats": {
+          "backend": "cupy",
+          "kind": "overlap_forward",
+          "order": 3,
+          "calls": 5,
+          "links": 15388,
+          "partition": "virtual_spin",
+          "devices": [
+            0
+          ],
+          "shards": [
+            {
+              "device": 0,
+              "sectors": [
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ],
+                [
+                  0,
+                  0,
+                  0
+                ]
+              ],
+              "variables": 1581977,
+              "cost": 1672853409,
+              "links": 40600,
+              "scratch_bytes": 0,
+              "global_links": 0,
+              "batches": 3,
+              "matrix_elements": 463510
+            }
+          ],
+          "batches": 3
+        },
+        "times": [
+          0.008255718043074012,
+          0.008039176987949759,
+          0.007895768037997186,
+          0.007685970980674028
+        ]
+      },
+      {
+        "devices": [
+          0
+        ],
+        "forward": false,
+        "error": 7.105427357601002e-15,
+        "pack": 0.23436127498280257,
+        "setup": 0.019167063990607858,
+        "stats": {
+          "backend": "cupy",
+          "kind": "overlap_transpose",
+          "order": 3,
+          "calls": 5,
+          "links": 15388,
+          "partition": "virtual_spin",
+          "devices": [
+            0
+          ],
+          "shards": [
+            {
+              "device": 0,
+              "sectors": [
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ],
+                [
+                  0,
+                  0,
+                  0
+                ]
+              ],
+              "variables": 1581977,
+              "cost": 1672853409,
+              "links": 40600,
+              "scratch_bytes": 0,
+              "global_links": 0,
+              "batches": 3,
+              "matrix_elements": 463510
+            }
+          ],
+          "batches": 3
+        },
+        "times": [
+          0.007529846974648535,
+          0.008311116020195186,
+          0.008178056974429637,
+          0.007985664007719606
+        ]
+      },
+      {
+        "devices": [
+          0,
+          1
+        ],
+        "forward": true,
+        "error": 8.881784197001252e-15,
+        "pack": 0.27302821102784947,
+        "setup": 0.03756095597054809,
+        "stats": {
+          "backend": "cupy",
+          "kind": "overlap_forward",
+          "order": 3,
+          "calls": 5,
+          "links": 15388,
+          "partition": "virtual_spin",
+          "devices": [
+            0,
+            1
+          ],
+          "shards": [
+            {
+              "device": 0,
+              "sectors": [
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              "variables": 789560,
+              "cost": 832351452,
+              "links": 20376,
+              "scratch_bytes": 0,
+              "global_links": 0,
+              "batches": 3,
+              "matrix_elements": 463510
+            },
+            {
+              "device": 1,
+              "sectors": [
+                [
+                  0,
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0
+                ]
+              ],
+              "variables": 792417,
+              "cost": 840501957,
+              "links": 20224,
+              "scratch_bytes": 0,
+              "global_links": 0,
+              "batches": 3,
+              "matrix_elements": 463510
+            }
+          ],
+          "batches": 6
+        },
+        "times": [
+          0.007656844973098487,
+          0.007495701021980494,
+          0.0070962850004434586,
+          0.006989236979279667
+        ]
+      },
+      {
+        "devices": [
+          0,
+          1
+        ],
+        "forward": false,
+        "error": 7.105427357601002e-15,
+        "pack": 0.27302821102784947,
+        "setup": 0.03085890703368932,
+        "stats": {
+          "backend": "cupy",
+          "kind": "overlap_transpose",
+          "order": 3,
+          "calls": 5,
+          "links": 15388,
+          "partition": "virtual_spin",
+          "devices": [
+            0,
+            1
+          ],
+          "shards": [
+            {
+              "device": 0,
+              "sectors": [
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              "variables": 789560,
+              "cost": 832351452,
+              "links": 20376,
+              "scratch_bytes": 0,
+              "global_links": 0,
+              "batches": 3,
+              "matrix_elements": 463510
+            },
+            {
+              "device": 1,
+              "sectors": [
+                [
+                  0,
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0
+                ]
+              ],
+              "variables": 792417,
+              "cost": 840501957,
+              "links": 20224,
+              "scratch_bytes": 0,
+              "global_links": 0,
+              "batches": 3,
+              "matrix_elements": 463510
+            }
+          ],
+          "batches": 6
+        },
+        "times": [
+          0.007274802017491311,
+          0.007245345041155815,
+          0.007078902039211243,
+          0.007089562015607953
+        ]
+      }
+    ]
+  },
+  "c5-operator-63294012": {
+    "job": "63294012",
+    "case": "c5",
+    "variables": 8158753,
+    "actions": [
+      {
+        "devices": [],
+        "forward": true,
+        "error": 0.0,
+        "pack": 0.8101622409885749,
+        "setup": 0.31473258696496487,
+        "stats": {
+          "backend": "cupy",
+          "kind": "overlap_forward",
+          "order": 3,
+          "calls": 5,
+          "batches": 734,
+          "links": 48756,
+          "expanded_size": 25733633
+        },
+        "times": [
+          0.3061803030432202,
+          0.3050983319990337,
+          0.3074907779810019,
+          0.3056008279672824
+        ]
+      },
+      {
+        "devices": [],
+        "forward": false,
+        "error": 0.0,
+        "pack": 0.8101622409885749,
+        "setup": 0.1747250150074251,
+        "stats": {
+          "backend": "cupy",
+          "kind": "overlap_transpose",
+          "order": 3,
+          "calls": 5,
+          "batches": 734,
+          "links": 48756,
+          "expanded_size": 25733633
+        },
+        "times": [
+          0.3083013130235486,
+          0.3047976070083678,
+          0.30602087400620803,
+          0.30446158396080136
+        ]
+      },
+      {
+        "devices": [
+          0
+        ],
+        "forward": true,
+        "error": 1.2434497875801753e-14,
+        "pack": 0.8975566960289143,
+        "setup": 0.042393734969664365,
+        "stats": {
+          "backend": "cupy",
+          "kind": "overlap_forward",
+          "order": 3,
+          "calls": 5,
+          "links": 48756,
+          "partition": "virtual_spin",
+          "devices": [
+            0
+          ],
+          "shards": [
+            {
+              "device": 0,
+              "sectors": [
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ],
+                [
+                  0,
+                  0,
+                  0
+                ]
+              ],
+              "variables": 8158753,
+              "cost": 14096072453,
+              "links": 127236,
+              "scratch_bytes": 67079040,
+              "global_links": 1734,
+              "batches": 8,
+              "matrix_elements": 2068738
+            }
+          ],
+          "batches": 8
+        },
+        "times": [
+          0.05159981001634151,
+          0.051792442973237485,
+          0.0517946970066987,
+          0.05162641097558662
+        ]
+      },
+      {
+        "devices": [
+          0
+        ],
+        "forward": false,
+        "error": 1.0658141036401503e-14,
+        "pack": 0.8975566960289143,
+        "setup": 0.05707513599190861,
+        "stats": {
+          "backend": "cupy",
+          "kind": "overlap_transpose",
+          "order": 3,
+          "calls": 5,
+          "links": 48756,
+          "partition": "virtual_spin",
+          "devices": [
+            0
+          ],
+          "shards": [
+            {
+              "device": 0,
+              "sectors": [
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ],
+                [
+                  0,
+                  0,
+                  0
+                ]
+              ],
+              "variables": 8158753,
+              "cost": 14096072453,
+              "links": 127236,
+              "scratch_bytes": 67079040,
+              "global_links": 1734,
+              "batches": 8,
+              "matrix_elements": 2068738
+            }
+          ],
+          "batches": 8
+        },
+        "times": [
+          0.054165301960892975,
+          0.05440075002843514,
+          0.053999299998395145,
+          0.05444773199269548
+        ]
+      },
+      {
+        "devices": [
+          0,
+          1
+        ],
+        "forward": true,
+        "error": 1.2434497875801753e-14,
+        "pack": 0.9039943810203113,
+        "setup": 0.09734576602932066,
+        "stats": {
+          "backend": "cupy",
+          "kind": "overlap_forward",
+          "order": 3,
+          "calls": 5,
+          "links": 48756,
+          "partition": "virtual_spin",
+          "devices": [
+            0,
+            1
+          ],
+          "shards": [
+            {
+              "device": 0,
+              "sectors": [
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              "variables": 4073986,
+              "cost": 7024011102,
+              "links": 63694,
+              "scratch_bytes": 51782400,
+              "global_links": 870,
+              "batches": 7,
+              "matrix_elements": 2068738
+            },
+            {
+              "device": 1,
+              "sectors": [
+                [
+                  0,
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0
+                ]
+              ],
+              "variables": 4084767,
+              "cost": 7072061351,
+              "links": 63542,
+              "scratch_bytes": 48211200,
+              "global_links": 864,
+              "batches": 7,
+              "matrix_elements": 2068738
+            }
+          ],
+          "batches": 14
+        },
+        "times": [
+          0.042348115995991975,
+          0.04585633199894801,
+          0.04220779496245086,
+          0.04583607200765982
+        ]
+      },
+      {
+        "devices": [
+          0,
+          1
+        ],
+        "forward": false,
+        "error": 1.0658141036401503e-14,
+        "pack": 0.9039943810203113,
+        "setup": 0.03017875598743558,
+        "stats": {
+          "backend": "cupy",
+          "kind": "overlap_transpose",
+          "order": 3,
+          "calls": 5,
+          "links": 48756,
+          "partition": "virtual_spin",
+          "devices": [
+            0,
+            1
+          ],
+          "shards": [
+            {
+              "device": 0,
+              "sectors": [
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              "variables": 4073986,
+              "cost": 7024011102,
+              "links": 63694,
+              "scratch_bytes": 51782400,
+              "global_links": 870,
+              "batches": 7,
+              "matrix_elements": 2068738
+            },
+            {
+              "device": 1,
+              "sectors": [
+                [
+                  0,
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0
+                ]
+              ],
+              "variables": 4084767,
+              "cost": 7072061351,
+              "links": 63542,
+              "scratch_bytes": 48211200,
+              "global_links": 864,
+              "batches": 7,
+              "matrix_elements": 2068738
+            }
+          ],
+          "batches": 14
+        },
+        "times": [
+          0.047390241001266986,
+          0.04355030198348686,
+          0.04671462904661894,
+          0.04365306202089414
+        ]
+      }
+    ]
+  },
+  "resident-63294151": {
+    "job": "63294151",
+    "host": "nid200344",
+    "case": "c5",
+    "variables": 8158753,
+    "repeats": 12,
+    "runs": [
+      {
+        "devices": [
+          0
+        ],
+        "forward": true,
+        "error": 7.105427357601002e-15,
+        "times": [
+          0.012274724499244863,
+          0.012254131167234542,
+          0.012300720001803711,
+          0.012271413914277218,
+          0.012272943500041341
+        ],
+        "stats": {
+          "backend": "cupy",
+          "kind": "overlap_forward",
+          "order": 3,
+          "calls": 61,
+          "links": 48756,
+          "partition": "virtual_spin",
+          "devices": [
+            0
+          ],
+          "shards": [
+            {
+              "device": 0,
+              "sectors": [
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ],
+                [
+                  0,
+                  0,
+                  0
+                ]
+              ],
+              "variables": 8158753,
+              "cost": 14096072453,
+              "links": 127236,
+              "scratch_bytes": 67079040,
+              "global_links": 1734,
+              "batches": 8,
+              "matrix_elements": 2068738
+            }
+          ],
+          "batches": 8
+        }
+      },
+      {
+        "devices": [
+          0
+        ],
+        "forward": false,
+        "error": 5.329070518200751e-15,
+        "times": [
+          0.014726755582766296,
+          0.01471474725015772,
+          0.014716235998397073,
+          0.014710589166497812,
+          0.014719762834526287
+        ],
+        "stats": {
+          "backend": "cupy",
+          "kind": "overlap_transpose",
+          "order": 3,
+          "calls": 61,
+          "links": 48756,
+          "partition": "virtual_spin",
+          "devices": [
+            0
+          ],
+          "shards": [
+            {
+              "device": 0,
+              "sectors": [
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ],
+                [
+                  0,
+                  0,
+                  0
+                ]
+              ],
+              "variables": 8158753,
+              "cost": 14096072453,
+              "links": 127236,
+              "scratch_bytes": 67079040,
+              "global_links": 1734,
+              "batches": 8,
+              "matrix_elements": 2068738
+            }
+          ],
+          "batches": 8
+        }
+      },
+      {
+        "devices": [
+          0,
+          1
+        ],
+        "forward": true,
+        "error": 5.329070518200751e-15,
+        "times": [
+          0.006248153915900427,
+          0.006227052169075857,
+          0.006227092249901034,
+          0.006227125583488184,
+          0.006230785249499604
+        ],
+        "stats": {
+          "backend": "cupy",
+          "kind": "overlap_forward",
+          "order": 3,
+          "calls": 61,
+          "links": 48756,
+          "partition": "virtual_spin",
+          "devices": [
+            0,
+            1
+          ],
+          "shards": [
+            {
+              "device": 0,
+              "sectors": [
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              "variables": 4073986,
+              "cost": 7024011102,
+              "links": 63694,
+              "scratch_bytes": 51782400,
+              "global_links": 870,
+              "batches": 7,
+              "matrix_elements": 2068738
+            },
+            {
+              "device": 1,
+              "sectors": [
+                [
+                  0,
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0
+                ]
+              ],
+              "variables": 4084767,
+              "cost": 7072061351,
+              "links": 63542,
+              "scratch_bytes": 48211200,
+              "global_links": 864,
+              "batches": 7,
+              "matrix_elements": 2068738
+            }
+          ],
+          "batches": 14
+        }
+      },
+      {
+        "devices": [
+          0,
+          1
+        ],
+        "forward": false,
+        "error": 5.329070518200751e-15,
+        "times": [
+          0.00753490849941348,
+          0.007529652415541932,
+          0.0075309557481280836,
+          0.007527161001538237,
+          0.007530247753796478
+        ],
+        "stats": {
+          "backend": "cupy",
+          "kind": "overlap_transpose",
+          "order": 3,
+          "calls": 61,
+          "links": 48756,
+          "partition": "virtual_spin",
+          "devices": [
+            0,
+            1
+          ],
+          "shards": [
+            {
+              "device": 0,
+              "sectors": [
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              "variables": 4073986,
+              "cost": 7024011102,
+              "links": 63694,
+              "scratch_bytes": 51782400,
+              "global_links": 870,
+              "batches": 7,
+              "matrix_elements": 2068738
+            },
+            {
+              "device": 1,
+              "sectors": [
+                [
+                  0,
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0
+                ]
+              ],
+              "variables": 4084767,
+              "cost": 7072061351,
+              "links": 63542,
+              "scratch_bytes": 48211200,
+              "global_links": 864,
+              "batches": 7,
+              "matrix_elements": 2068738
+            }
+          ],
+          "batches": 14
+        }
+      },
+      {
+        "devices": [
+          0,
+          1
+        ],
+        "forward": true,
+        "error": 7.105427357601002e-15,
+        "times": [
+          0.0062623399183697375,
+          0.006255138500515993,
+          0.006239666753875402,
+          0.006240228748841521,
+          0.006238456999805446
+        ],
+        "stats": {
+          "backend": "cupy",
+          "kind": "overlap_forward",
+          "order": 3,
+          "calls": 61,
+          "links": 48756,
+          "partition": "virtual_spin",
+          "devices": [
+            0,
+            1
+          ],
+          "shards": [
+            {
+              "device": 0,
+              "sectors": [
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              "variables": 4073986,
+              "cost": 7024011102,
+              "links": 63694,
+              "scratch_bytes": 51782400,
+              "global_links": 870,
+              "batches": 7,
+              "matrix_elements": 2068738
+            },
+            {
+              "device": 1,
+              "sectors": [
+                [
+                  0,
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0
+                ]
+              ],
+              "variables": 4084767,
+              "cost": 7072061351,
+              "links": 63542,
+              "scratch_bytes": 48211200,
+              "global_links": 864,
+              "batches": 7,
+              "matrix_elements": 2068738
+            }
+          ],
+          "batches": 14
+        }
+      },
+      {
+        "devices": [
+          0,
+          1
+        ],
+        "forward": false,
+        "error": 4.440892098500626e-15,
+        "times": [
+          0.0075315327509694425,
+          0.007527707833408688,
+          0.007525025081122294,
+          0.007523552335139054,
+          0.007531278917061475
+        ],
+        "stats": {
+          "backend": "cupy",
+          "kind": "overlap_transpose",
+          "order": 3,
+          "calls": 61,
+          "links": 48756,
+          "partition": "virtual_spin",
+          "devices": [
+            0,
+            1
+          ],
+          "shards": [
+            {
+              "device": 0,
+              "sectors": [
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              "variables": 4073986,
+              "cost": 7024011102,
+              "links": 63694,
+              "scratch_bytes": 51782400,
+              "global_links": 870,
+              "batches": 7,
+              "matrix_elements": 2068738
+            },
+            {
+              "device": 1,
+              "sectors": [
+                [
+                  0,
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  0
+                ]
+              ],
+              "variables": 4084767,
+              "cost": 7072061351,
+              "links": 63542,
+              "scratch_bytes": 48211200,
+              "global_links": 864,
+              "batches": 7,
+              "matrix_elements": 2068738
+            }
+          ],
+          "batches": 14
+        }
+      },
+      {
+        "devices": [
+          0
+        ],
+        "forward": true,
+        "error": 8.881784197001252e-15,
+        "times": [
+          0.012265874417304682,
+          0.012257649335272921,
+          0.012264710584228547,
+          0.01226074533284797,
+          0.012259739999232503
+        ],
+        "stats": {
+          "backend": "cupy",
+          "kind": "overlap_forward",
+          "order": 3,
+          "calls": 61,
+          "links": 48756,
+          "partition": "virtual_spin",
+          "devices": [
+            0
+          ],
+          "shards": [
+            {
+              "device": 0,
+              "sectors": [
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ],
+                [
+                  0,
+                  0,
+                  0
+                ]
+              ],
+              "variables": 8158753,
+              "cost": 14096072453,
+              "links": 127236,
+              "scratch_bytes": 67079040,
+              "global_links": 1734,
+              "batches": 8,
+              "matrix_elements": 2068738
+            }
+          ],
+          "batches": 8
+        }
+      },
+      {
+        "devices": [
+          0
+        ],
+        "forward": false,
+        "error": 5.329070518200751e-15,
+        "times": [
+          0.014728866163447188,
+          0.01472239783712818,
+          0.014712390916732451,
+          0.014715974500480419,
+          0.01471793832994687
+        ],
+        "stats": {
+          "backend": "cupy",
+          "kind": "overlap_transpose",
+          "order": 3,
+          "calls": 61,
+          "links": 48756,
+          "partition": "virtual_spin",
+          "devices": [
+            0
+          ],
+          "shards": [
+            {
+              "device": 0,
+              "sectors": [
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  1,
+                  0
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ],
+                [
+                  0,
+                  0,
+                  0
+                ]
+              ],
+              "variables": 8158753,
+              "cost": 14096072453,
+              "links": 127236,
+              "scratch_bytes": 67079040,
+              "global_links": 1734,
+              "batches": 8,
+              "matrix_elements": 2068738
+            }
+          ],
+          "batches": 8
+        }
+      }
+    ]
+  },
+  "operator_notes": [
+    "Job 63294012 uses synthetic vectors, real ranks and Fock links. Each call transfers a vector to the GPU and the result back to the host. Baseline shown as an empty device list.",
+    "Job 63294151 uses the same C5 input. Each sample includes 12 resident applications, synchronized at block boundaries, divided by 12. No host vector transfer, plan setup, solver or VJP is timed.",
+    "The CPU finite differences reran the complete reference and correlated energies with the same settings from scratch, with separate hashes of preliminary domains, PAO pivots, MP2 ranks and all TNO passes."
+  ],
+  "revision": "7e46ff49f0251aa0b60b0e3b765c3f03b6f27024"
+}

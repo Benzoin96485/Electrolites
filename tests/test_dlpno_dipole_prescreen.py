@@ -55,6 +55,16 @@ def test_zero_strength_and_threshold_boundary_are_conservative():
         excitation_strength(d, [-1.])
 
 
+def test_doi_coverage_requires_both_directions():
+    from electrolites.dlpno.dipole_prescreen import covered_centers
+    from electrolites.dlpno.screening import PairMask
+
+    mask = np.ones((5, 5), dtype=bool)
+    mask[2, 1] = mask[1, 2] = mask[0, 3] = False
+    for table in (mask, PairMask(mask.shape, zip(*np.nonzero(mask)))):
+        assert covered_centers(table) == {4}
+
+
 def test_fixed_density_bound_discovery_has_linear_operation_counts():
     records = []
     for n in (256, 512, 1024):

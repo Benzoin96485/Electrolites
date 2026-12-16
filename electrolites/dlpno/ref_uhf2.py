@@ -33,6 +33,17 @@ def _ring_singles(BKv, Bvv, tJ):
 
 class RefUDLPNO2(RefUDLPNO):
 
+    def nuc_grad_method(self, method='adjoint', **kwargs):
+        """Relaxed open-shell gradient of this projection convention."""
+        if getattr(self, 'fragment_plan', None) is not None:
+            raise NotImplementedError('fragment-dependent DLPNO gradients are not implemented')
+        if method not in ('auto', 'adjoint'):
+            raise ValueError('Open-shell DLPNO gradients require the adjoint method')
+        from .open_gradient import OpenShellGradients
+        return OpenShellGradients(self, **kwargs)
+
+    Gradients = nuc_grad_method
+
     def _Kx(self, K, L):
         """plain exchange (K C|L D) in pair (k, l)'s dense space."""
         q = self.pl.ij[self.so[K][0], self.so[L][0]]
@@ -82,10 +93,16 @@ class RefUDLPNO2(RefUDLPNO):
         d, dq = self.cc[q], dr[q]
         o = d['o']
         B = d['B']
-        tau = dq['tau'][o:, :o]                    # tau[B, l] = T_n[l, B]
+        tau = dq['Tn'].T                           # tau[B, l] = T_n[l, B]
         pk, pj = d['pos'][K], d['pos'][J]
         tJ = dq['Tn'][pj]                          # t_J projected into q
         BKv = B[:, pk, o:]                         # (Q| K C)
+        blocks = getattr(self, '_cc_groups', None)
+        if blocks is not None and 'external' in d:
+            Z = blocks.external_ring(d, pk, pj, K, tau, tJ)
+            Z += blocks.ring_terms(q, J, K, tau, tJ, Gu)
+            self._Z[key] = Z
+            return Z
         # -(KC|lJ) tau_Bl
         KClJ = np.einsum('Qc,Ql->lc', BKv, B[:, :o, pj])
         Z = -tau @ KClJ
@@ -96,6 +113,10 @@ class RefUDLPNO2(RefUDLPNO):
         KJlC = np.einsum('Q,Qlc->lc', B[:, pk, pj], B[:, :o, o:])
         Z += tau @ KJlC
         # - tau_Bl t_J^d (KC|ld) + tau_Bl t_J^d (Kd|lC), (K.|l.) of pair (k, l)
+        if blocks is not None:
+            Z += blocks.ring_terms(q, J, K, tau, tJ, Gu)
+            self._Z[key] = Z
+            return Z
         for r, L in enumerate(d['occ']):
             l = self.so[L][0]
             kl = pl.ij[k, l]
@@ -117,13 +138,15 @@ class RefUDLPNO2(RefUDLPNO):
     # 3./4. singles -------------------------------------------------------
     def _R1(self, dr):
         pl = self.pl
+        blocks = getattr(self, '_cc_groups', None)
+        singles_b = blocks.singles_b(dr) if hasattr(blocks, 'singles_b') else None
         R1 = []
         for I, (x, s) in enumerate(self.so):
             dd = pl.ij[x, x]
             d, dp = self.cc[dd], dr[dd]
             o = d['o']
             r = dp['Ft'][o:, d['pos'][I]].copy()
-            for K in range(len(self.so)):
+            for K in self.spin_neighbors[x]:
                 if K == I:
                     continue
                 k = self.so[K][0]
@@ -135,6 +158,15 @@ class RefUDLPNO2(RefUDLPNO):
                 pk = dk['pos'][K]
                 t = self.T2[(I, K)]
                 sm = self.S(dd, ik)
+                if blocks is not None:
+                    r += blocks.singles_terms(ik, dd, K, t, sm)
+                    if 'external' in dk:
+                        c = dk['external'][K]
+                        r += sm @ (c.reshape(t.shape[0], -1) @ t.ravel())
+                    else:
+                        B = dk['B']
+                        r += sm @ lib.einsum('Qd,Qac,cd->a', B[:, pk, ok:], B[:, ok:, ok:], t)
+                    continue
                 # C: F~_KC t_IK^AC with F~_KC = f_KC + sum_L S(ik,kl) <KL||CD> S(kl,ll) t_L
                 fkc = dk['f'][pk, ok:].copy()
                 for L in dk['occ']:
@@ -160,7 +192,10 @@ class RefUDLPNO2(RefUDLPNO):
                     # (l C|K D) = exchange of pair (k, l) as (K D|L C)
                     r -= tl * np.sum(self._Kx(K, L).T * tp)
             # B: -sum_KL (KI|LC)~ t_KL^AC (unchanged: pair (k,l)'s own integrals)
-            for kl, (k, l) in enumerate(pl.pairs):
+            if singles_b is not None:
+                r -= singles_b.get(I, 0.)
+            for kl in self.pairs_for_lmo[x] if singles_b is None else ():
+                k, l = pl.pairs[kl]
                 dk, dpk = self.cc[kl], dr[kl]
                 if I not in dk['pos']:
                     continue

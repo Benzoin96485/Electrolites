@@ -108,31 +108,34 @@ class ReferenceBlocks:
             self.selections[token] = key
         return self.leaves[token]
 
-    def attach(self, state, tracked=True):
+    def _tensor(self, name, tracked, cls=SelectionTensor):
+        def get(key):
+            return self.tracked_read(name, key)
+
+        def plain(key):
+            return self.read(name, key)
+
+        return cls(self.shapes[name], get if tracked else plain, plain)
+
+    def attach_ri(self, state, tracked=True):
+        """Attach only RI tensors, preserving spin-dependent orbital data."""
         self.xp = getattr(state, 'xp', np)
+        for kind, attr in [('qia', 'qia'), ('qij', 'qij'), ('qab', 'qab'), ('metric', 'J2c')]:
+            setattr(state, attr, self._tensor(kind, tracked))
+
+    def attach(self, state, tracked=True):
+        self.attach_ri(state, tracked)
         if tracked:
             state.leaves = self.leaves
-
-        def tensor(name, sparse=False):
-            def get(key):
-                return self.tracked_read(name, key)
-
-            def plain(key):
-                return self.read(name, key)
-
-            cls = SparseMatrix if sparse else SelectionTensor
-            return cls(self.shapes[name], get if tracked else plain, plain)
-
         state.orb = SimpleNamespace(**vars(self.orb))
-        state.orb.S_pao, state.orb.F_pao = tensor('s_pao'), tensor('f_pao')
-        state.orb.F_lmo = tensor('f_lmo', sparse=True)
-        state.qia, state.qij, state.qab = [tensor(name) for name in ('qia', 'qij', 'qab')]
-        state.J2c = tensor('metric')
+        state.orb.S_pao = self._tensor('s_pao', tracked)
+        state.orb.F_pao = self._tensor('f_pao', tracked)
+        state.orb.F_lmo = self._tensor('f_lmo', tracked, SparseMatrix)
         if 'dipole_tail' in self.shapes:
             state.dip_e = None
-            state._distant_tail_energy = tensor('dipole_tail')[()]
+            state._distant_tail_energy = self._tensor('dipole_tail', tracked)[()]
         else:
-            state.dip_e = tensor('dipole')
+            state.dip_e = self._tensor('dipole', tracked)
         state._S = {}
 
     def directional_derivative(self, bars, direction_state):

@@ -39,7 +39,8 @@ def raw_data():
 
 
 def make_state(raw):
-    s=SimpleNamespace(pl=Pairs(), opt=dict(S_CUT=1e-10,T_CUT_PNO_DIAG_SCALE=1.,T_CUT_PNO_CORE_SCALE=1.,
+    s=SimpleNamespace(pl=Pairs(), opt=dict(LMP2_MODE='iterative',S_CUT=1e-10,
+        T_CUT_PNO_DIAG_SCALE=1.,T_CUT_PNO_CORE_SCALE=1.,
         T_CUT_PNO_MP2=1e-4,T_CUT_TRACE_MP2=.9,T_CUT_ENERGY_MP2=.9,MIN_PNOS=2,MIN_TNOS=2),ncore_scale=0,
         orb=SimpleNamespace(S_pao=(raw['S']+raw['S'].T)*.5,F_pao=(raw['F']+raw['F'].T)*.5,F_lmo=raw['Fo']),
         J2c=(raw['M']+raw['M'].T)*.5,qia=raw['q'],

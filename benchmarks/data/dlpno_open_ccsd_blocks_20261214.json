@@ -1,0 +1,1356 @@
+{
+  "job": "63203030",
+  "device": "NVIDIA A100-SXM4-80GB",
+  "cases": [
+    {
+      "case": "ch3_dz",
+      "atoms": 4,
+      "spatial_pairs": 16,
+      "strong": 16,
+      "spin_triples": 35,
+      "energy": -39.64058692551413,
+      "gradient": [
+        [
+          -0.0174561512905435,
+          -0.004161243046760944,
+          -0.012629208511519897
+        ],
+        [
+          0.004620817405183313,
+          0.0015200810553090425,
+          0.003702059128897296
+        ],
+        [
+          -0.005783735636628644,
+          0.0007200174758929303,
+          0.003994267927048252
+        ],
+        [
+          0.018619069521989124,
+          0.0019211445155588678,
+          0.004932881455573416
+        ]
+      ],
+      "direction": [
+        [
+          -0.28405299381130517,
+          0.16792077072710712,
+          -0.42644125032554137
+        ],
+        [
+          0.24126235511039684,
+          -0.31515025088003773,
+          -0.2274304461137701
+        ],
+        [
+          0.2811902547025284,
+          0.10662795373460733,
+          0.588964587699347
+        ],
+        [
+          -0.23839961600162005,
+          0.040601526418323354,
+          0.06490710873996451
+        ]
+      ],
+      "timings": [
+        {
+          "updated": false,
+          "seconds": 3.1778315989940893,
+          "correlation_reverse": 1.6779292849823833,
+          "ccsd_replay": 0.5284728580154479,
+          "triples_replay": 0.2494738329842221,
+          "ccsd_setup": 0.576458593015559,
+          "ccsd_krylov": 0.06447659200057387,
+          "ccsd_verify": 0.17303406601422466,
+          "blocks": null,
+          "sources": {
+            "backend": "cupy",
+            "tiles": 1,
+            "products": 438,
+            "reverse_products": 876,
+            "largest_tile_bytes": 28682528,
+            "mixed_domains": 51,
+            "external_fallbacks": 0,
+            "external_bytes": 0,
+            "external_blocks": 0
+          },
+          "graph": {
+            "records": 29001,
+            "value_elements": 30777271,
+            "value_bytes": 246218168
+          },
+          "ccsd": {
+            "backend": "cupy",
+            "kind": "batched_ccsd_transpose",
+            "calls": 19,
+            "records": 10110,
+            "value_elements": 3600804,
+            "value_bytes": 28806432,
+            "layers": 17,
+            "workspace_bytes": 82257968,
+            "fixed_bytes": 78024208,
+            "scatter_bytes": 96413920,
+            "gemms": 6095,
+            "scatter_elements": 6025870,
+            "kernel_launches": 95,
+            "graph": {
+              "released": true,
+              "calls": 19
+            }
+          },
+          "groups": {
+            "ladder_batches": 117,
+            "ladder_pairs": 189,
+            "ring_batches": 146,
+            "ring_pairs": 252
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 5,
+            "links": 140,
+            "reverse_links": 140,
+            "reverse_seconds": 0.007372104999376461,
+            "estimated_peak_bytes": 66683232,
+            "scalar_links": 0
+          },
+          "fitted": {
+            "builds": 24,
+            "hits": 555,
+            "cache_bytes": 788480,
+            "evictions": 0,
+            "fallbacks": 4
+          },
+          "energy_error": 0.0,
+          "residuals": {
+            "lmp2": 6.136653685206994e-13,
+            "ccsd": 2.865409298724586e-12,
+            "triples": 5.053357905737688e-15
+          },
+          "max_change": 3.7816971776294395e-16,
+          "plan_bytes": 256696096
+        },
+        {
+          "updated": true,
+          "seconds": 2.60638688900508,
+          "correlation_reverse": 1.2148292520141695,
+          "ccsd_replay": 0.32298577899928205,
+          "triples_replay": 0.3658415140234865,
+          "ccsd_setup": 0.33404988900292665,
+          "ccsd_krylov": 0.06050638799206354,
+          "ccsd_verify": 0.11192394699901342,
+          "blocks": {
+            "singles_rows": 294,
+            "singles_products": 42,
+            "fock_terms": 132,
+            "fock_tiles": 23,
+            "ring_terms": 252,
+            "ring_tiles": 96
+          },
+          "sources": {
+            "backend": "cupy",
+            "tiles": 1,
+            "products": 448,
+            "reverse_products": 896,
+            "largest_tile_bytes": 35411392,
+            "mixed_domains": 51,
+            "external_fallbacks": 0,
+            "external_bytes": 1308288,
+            "external_blocks": 28
+          },
+          "graph": {
+            "records": 24978,
+            "value_elements": 29274272,
+            "value_bytes": 234194176
+          },
+          "ccsd": {
+            "backend": "cupy",
+            "kind": "batched_ccsd_transpose",
+            "calls": 19,
+            "records": 7906,
+            "value_elements": 3943125,
+            "value_bytes": 31545000,
+            "layers": 18,
+            "workspace_bytes": 79717368,
+            "fixed_bytes": 49668680,
+            "scatter_bytes": 96527744,
+            "gemms": 4546,
+            "scatter_elements": 6032984,
+            "kernel_launches": 91,
+            "graph": {
+              "released": true,
+              "calls": 19
+            }
+          },
+          "groups": {
+            "ladder_batches": 117,
+            "ladder_pairs": 189,
+            "ring_batches": 146,
+            "ring_pairs": 252
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 5,
+            "links": 140,
+            "reverse_links": 140,
+            "reverse_seconds": 0.007382524985587224,
+            "estimated_peak_bytes": 66683232,
+            "scalar_links": 0
+          },
+          "fitted": {
+            "builds": 24,
+            "hits": 555,
+            "cache_bytes": 788480,
+            "evictions": 0,
+            "fallbacks": 4
+          },
+          "energy_error": 0.0,
+          "residuals": {
+            "lmp2": 6.136688379676514e-13,
+            "ccsd": 2.86541623761849e-12,
+            "triples": 5.053357905737688e-15
+          },
+          "max_change": 6.245004513516506e-16,
+          "plan_bytes": 225913792
+        },
+        {
+          "updated": true,
+          "seconds": 2.6385778170078993,
+          "correlation_reverse": 1.2288023070141207,
+          "ccsd_replay": 0.3362258330162149,
+          "triples_replay": 0.3700354730244726,
+          "ccsd_setup": 0.340969948010752,
+          "ccsd_krylov": 0.0611017829796765,
+          "ccsd_verify": 0.1127077880082652,
+          "blocks": {
+            "singles_rows": 294,
+            "singles_products": 42,
+            "fock_terms": 132,
+            "fock_tiles": 23,
+            "ring_terms": 252,
+            "ring_tiles": 96
+          },
+          "sources": {
+            "backend": "cupy",
+            "tiles": 1,
+            "products": 448,
+            "reverse_products": 896,
+            "largest_tile_bytes": 35411392,
+            "mixed_domains": 51,
+            "external_fallbacks": 0,
+            "external_bytes": 1308288,
+            "external_blocks": 28
+          },
+          "graph": {
+            "records": 24978,
+            "value_elements": 29274272,
+            "value_bytes": 234194176
+          },
+          "ccsd": {
+            "backend": "cupy",
+            "kind": "batched_ccsd_transpose",
+            "calls": 19,
+            "records": 7906,
+            "value_elements": 3943125,
+            "value_bytes": 31545000,
+            "layers": 18,
+            "workspace_bytes": 79717368,
+            "fixed_bytes": 49668680,
+            "scatter_bytes": 96527744,
+            "gemms": 4546,
+            "scatter_elements": 6032984,
+            "kernel_launches": 91,
+            "graph": {
+              "released": true,
+              "calls": 19
+            }
+          },
+          "groups": {
+            "ladder_batches": 117,
+            "ladder_pairs": 189,
+            "ring_batches": 146,
+            "ring_pairs": 252
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 5,
+            "links": 140,
+            "reverse_links": 140,
+            "reverse_seconds": 0.007344059995375574,
+            "estimated_peak_bytes": 66683232,
+            "scalar_links": 0
+          },
+          "fitted": {
+            "builds": 24,
+            "hits": 555,
+            "cache_bytes": 788480,
+            "evictions": 0,
+            "fallbacks": 4
+          },
+          "energy_error": 0.0,
+          "residuals": {
+            "lmp2": 6.136792463085072e-13,
+            "ccsd": 2.8653954209367782e-12,
+            "triples": 5.053357905737688e-15
+          },
+          "max_change": 4.510281037539698e-16,
+          "plan_bytes": 225913792
+        },
+        {
+          "updated": false,
+          "seconds": 3.006092127005104,
+          "correlation_reverse": 1.536394783994183,
+          "ccsd_replay": 0.5308192959928419,
+          "triples_replay": 0.23385116798453964,
+          "ccsd_setup": 0.4584241479751654,
+          "ccsd_krylov": 0.06414183299057186,
+          "ccsd_verify": 0.1640366660139989,
+          "blocks": null,
+          "sources": {
+            "backend": "cupy",
+            "tiles": 1,
+            "products": 438,
+            "reverse_products": 876,
+            "largest_tile_bytes": 28682528,
+            "mixed_domains": 51,
+            "external_fallbacks": 0,
+            "external_bytes": 0,
+            "external_blocks": 0
+          },
+          "graph": {
+            "records": 29001,
+            "value_elements": 30777271,
+            "value_bytes": 246218168
+          },
+          "ccsd": {
+            "backend": "cupy",
+            "kind": "batched_ccsd_transpose",
+            "calls": 19,
+            "records": 10110,
+            "value_elements": 3600804,
+            "value_bytes": 28806432,
+            "layers": 17,
+            "workspace_bytes": 82257968,
+            "fixed_bytes": 78024208,
+            "scatter_bytes": 96413920,
+            "gemms": 6095,
+            "scatter_elements": 6025870,
+            "kernel_launches": 95,
+            "graph": {
+              "released": true,
+              "calls": 19
+            }
+          },
+          "groups": {
+            "ladder_batches": 117,
+            "ladder_pairs": 189,
+            "ring_batches": 146,
+            "ring_pairs": 252
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 5,
+            "links": 140,
+            "reverse_links": 140,
+            "reverse_seconds": 0.007355134002864361,
+            "estimated_peak_bytes": 66683232,
+            "scalar_links": 0
+          },
+          "fitted": {
+            "builds": 24,
+            "hits": 555,
+            "cache_bytes": 788480,
+            "evictions": 0,
+            "fallbacks": 4
+          },
+          "energy_error": 0.0,
+          "residuals": {
+            "lmp2": 6.136757768615553e-13,
+            "ccsd": 2.865409298724586e-12,
+            "triples": 5.053357905737688e-15
+          },
+          "max_change": 5.967448757360216e-16,
+          "plan_bytes": 256696096
+        },
+        {
+          "updated": false,
+          "seconds": 3.0126735490048304,
+          "correlation_reverse": 1.5532799620123114,
+          "ccsd_replay": 0.5198605800105724,
+          "triples_replay": 0.23418070597108454,
+          "ccsd_setup": 0.4731270000047516,
+          "ccsd_krylov": 0.06391933999839239,
+          "ccsd_verify": 0.16689203699934296,
+          "blocks": null,
+          "sources": {
+            "backend": "cupy",
+            "tiles": 1,
+            "products": 438,
+            "reverse_products": 876,
+            "largest_tile_bytes": 28682528,
+            "mixed_domains": 51,
+            "external_fallbacks": 0,
+            "external_bytes": 0,
+            "external_blocks": 0
+          },
+          "graph": {
+            "records": 29001,
+            "value_elements": 30777271,
+            "value_bytes": 246218168
+          },
+          "ccsd": {
+            "backend": "cupy",
+            "kind": "batched_ccsd_transpose",
+            "calls": 19,
+            "records": 10110,
+            "value_elements": 3600804,
+            "value_bytes": 28806432,
+            "layers": 17,
+            "workspace_bytes": 82257968,
+            "fixed_bytes": 78024208,
+            "scatter_bytes": 96413920,
+            "gemms": 6095,
+            "scatter_elements": 6025870,
+            "kernel_launches": 95,
+            "graph": {
+              "released": true,
+              "calls": 19
+            }
+          },
+          "groups": {
+            "ladder_batches": 117,
+            "ladder_pairs": 189,
+            "ring_batches": 146,
+            "ring_pairs": 252
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 5,
+            "links": 140,
+            "reverse_links": 140,
+            "reverse_seconds": 0.007233085983898491,
+            "estimated_peak_bytes": 66683232,
+            "scalar_links": 0
+          },
+          "fitted": {
+            "builds": 24,
+            "hits": 555,
+            "cache_bytes": 788480,
+            "evictions": 0,
+            "fallbacks": 4
+          },
+          "energy_error": 0.0,
+          "residuals": {
+            "lmp2": 6.136688379676514e-13,
+            "ccsd": 2.865409298724586e-12,
+            "triples": 5.053357905737688e-15
+          },
+          "max_change": 4.3021142204224816e-16,
+          "plan_bytes": 256696096
+        },
+        {
+          "updated": true,
+          "seconds": 2.6444035219901707,
+          "correlation_reverse": 1.2262281519942917,
+          "ccsd_replay": 0.33979301498038694,
+          "triples_replay": 0.36971441900823265,
+          "ccsd_setup": 0.33940741600235924,
+          "ccsd_krylov": 0.0602176469983533,
+          "ccsd_verify": 0.1128095660242252,
+          "blocks": {
+            "singles_rows": 294,
+            "singles_products": 42,
+            "fock_terms": 132,
+            "fock_tiles": 23,
+            "ring_terms": 252,
+            "ring_tiles": 96
+          },
+          "sources": {
+            "backend": "cupy",
+            "tiles": 1,
+            "products": 448,
+            "reverse_products": 896,
+            "largest_tile_bytes": 35411392,
+            "mixed_domains": 51,
+            "external_fallbacks": 0,
+            "external_bytes": 1308288,
+            "external_blocks": 28
+          },
+          "graph": {
+            "records": 24978,
+            "value_elements": 29274272,
+            "value_bytes": 234194176
+          },
+          "ccsd": {
+            "backend": "cupy",
+            "kind": "batched_ccsd_transpose",
+            "calls": 19,
+            "records": 7906,
+            "value_elements": 3943125,
+            "value_bytes": 31545000,
+            "layers": 18,
+            "workspace_bytes": 79717368,
+            "fixed_bytes": 49668680,
+            "scatter_bytes": 96527744,
+            "gemms": 4546,
+            "scatter_elements": 6032984,
+            "kernel_launches": 91,
+            "graph": {
+              "released": true,
+              "calls": 19
+            }
+          },
+          "groups": {
+            "ladder_batches": 117,
+            "ladder_pairs": 189,
+            "ring_batches": 146,
+            "ring_pairs": 252
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 5,
+            "links": 140,
+            "reverse_links": 140,
+            "reverse_seconds": 0.007243296015076339,
+            "estimated_peak_bytes": 66683232,
+            "scalar_links": 0
+          },
+          "fitted": {
+            "builds": 24,
+            "hits": 555,
+            "cache_bytes": 788480,
+            "evictions": 0,
+            "fallbacks": 4
+          },
+          "energy_error": 0.0,
+          "residuals": {
+            "lmp2": 6.136653685206994e-13,
+            "ccsd": 2.8653954209367782e-12,
+            "triples": 5.053357905737688e-15
+          },
+          "max_change": 5.342948306008566e-16,
+          "plan_bytes": 225913792
+        }
+      ],
+      "medians": {
+        "previous": {
+          "seconds": 3.0126735490048304,
+          "correlation_reverse": 1.5532799620123114,
+          "ccsd_replay": 0.5284728580154479,
+          "triples_replay": 0.23418070597108454,
+          "ccsd_setup": 0.4731270000047516,
+          "ccsd_krylov": 0.06414183299057186,
+          "ccsd_verify": 0.16689203699934296
+        },
+        "updated": {
+          "seconds": 2.6385778170078993,
+          "correlation_reverse": 1.2262281519942917,
+          "ccsd_replay": 0.3362258330162149,
+          "triples_replay": 0.36971441900823265,
+          "ccsd_setup": 0.33940741600235924,
+          "ccsd_krylov": 0.06050638799206354,
+          "ccsd_verify": 0.1127077880082652
+        }
+      },
+      "ccsd_gradient": [
+        [
+          -0.017498937982931017,
+          -0.004124918466255453,
+          -0.012640548302141582
+        ],
+        [
+          0.0046685136050875365,
+          0.0015648292457099908,
+          0.0041541845946734615
+        ],
+        [
+          -0.005410358510885557,
+          0.0007031362094729686,
+          0.0037514416211364577
+        ],
+        [
+          0.01824078288872929,
+          0.001856953011072391,
+          0.004734922086330804
+        ]
+      ],
+      "t0_gradient": [
+        [
+          -0.01744921799628303,
+          -0.004161581340171925,
+          -0.012627633411103175
+        ],
+        [
+          0.004621389225614757,
+          0.0015204151334683438,
+          0.0037020777887058452
+        ],
+        [
+          -0.005787414920407612,
+          0.0007202014449692964,
+          0.003996006323378286
+        ],
+        [
+          0.018615243691076127,
+          0.001920964761734172,
+          0.004929549299018185
+        ]
+      ],
+      "fd": {
+        "step": 0.0001,
+        "plus": {
+          "energy": -39.64058630460195,
+          "triples": -0.0010504349558923694,
+          "iterative": -5.398558208153954e-07
+        },
+        "minus": {
+          "energy": -39.640587544896036,
+          "triples": -0.001050444442105439,
+          "iterative": -5.402502404612108e-07
+        },
+        "checks": {
+          "energy": {
+            "analytical": 0.006201470472344979,
+            "finite_difference": 0.006201470412747767,
+            "error": 5.959721171427956e-11
+          },
+          "triples": {
+            "analytical": 4.7431064393508436e-05,
+            "finite_difference": 4.743106534811116e-05,
+            "error": -9.546027230950167e-13
+          },
+          "iterative": {
+            "analytical": 1.9720980793456628e-06,
+            "finite_difference": 1.9720982290770406e-06,
+            "error": -1.4973137780918775e-13
+          }
+        }
+      },
+      "gradient_changes_vs_previous_file": {
+        "gradient": 3.5041414214731503e-16,
+        "ccsd_gradient": 3.677613769070831e-16,
+        "t0_gradient": 2.185751579730777e-16
+      },
+      "cartesian_recheck": {
+        "displacements_from": "dlpno_open_reverse_20261214.json",
+        "case": "ch3_dz",
+        "step": 0.0001,
+        "max_abs_error": {
+          "energy": 2.023890090241398e-09,
+          "triples": 2.295312030720087e-11,
+          "iterative": 1.3111161462076026e-12
+        }
+      }
+    },
+    {
+      "case": "ethyl",
+      "atoms": 7,
+      "spatial_pairs": 49,
+      "strong": 47,
+      "spin_triples": 285,
+      "energy": -77.78441084291272,
+      "gradient": [
+        [
+          0.004280373408817135,
+          0.012722879433813096,
+          -0.00025562623652489094
+        ],
+        [
+          -0.013089984298362427,
+          0.0009577839098784263,
+          0.0014502667400661628
+        ],
+        [
+          0.013052663519066362,
+          -0.002865884269335109,
+          -0.018729568363232793
+        ],
+        [
+          0.012615509002444986,
+          -0.002921482703212644,
+          0.011737449336859739
+        ],
+        [
+          0.00531986949770257,
+          -0.010740401474564683,
+          0.003692079199446089
+        ],
+        [
+          -0.007278726527695345,
+          -0.011337694874936785,
+          -0.0023164637868507004
+        ],
+        [
+          -0.0148997046019743,
+          0.014184799978357865,
+          0.004421863110237059
+        ]
+      ],
+      "direction": [
+        [
+          -0.15210031676837338,
+          0.0552663900175181,
+          -0.1923878248080514
+        ],
+        [
+          0.22656476625070698,
+          -0.2929475520964137,
+          -0.048934101528824644
+        ],
+        [
+          0.25534614765307206,
+          0.011084453048458417,
+          0.5395510700729023
+        ],
+        [
+          -0.11919181688560575,
+          -0.03650963045299371,
+          0.16179270229579362
+        ],
+        [
+          0.125951460856536,
+          -0.13414531167142946,
+          -0.07896861563082394
+        ],
+        [
+          -0.10858582761188952,
+          0.4472203315301505,
+          -0.29085360604216
+        ],
+        [
+          -0.22798441349444643,
+          -0.04996868037529024,
+          -0.0901996243588359
+        ]
+      ],
+      "timings": [
+        {
+          "updated": false,
+          "seconds": 15.471884095983114,
+          "correlation_reverse": 7.23010534097557,
+          "ccsd_replay": 4.4559774410154205,
+          "triples_replay": 2.2362004200113006,
+          "ccsd_setup": 2.168419999012258,
+          "ccsd_krylov": 0.13074109502485953,
+          "ccsd_verify": 0.7745423900196329,
+          "blocks": null,
+          "sources": {
+            "backend": "cupy",
+            "tiles": 3,
+            "products": 3514,
+            "reverse_products": 7028,
+            "largest_tile_bytes": 67091640,
+            "mixed_domains": 297,
+            "external_fallbacks": 0,
+            "external_bytes": 0,
+            "external_blocks": 0
+          },
+          "graph": {
+            "records": 144874,
+            "value_elements": 146006913,
+            "value_bytes": 1168055304
+          },
+          "ccsd": {
+            "backend": "cupy",
+            "kind": "batched_ccsd_transpose",
+            "calls": 21,
+            "records": 48582,
+            "value_elements": 14173864,
+            "value_bytes": 113390912,
+            "layers": 17,
+            "workspace_bytes": 325353328,
+            "fixed_bytes": 237171616,
+            "scatter_bytes": 397580928,
+            "gemms": 37945,
+            "scatter_elements": 24848808,
+            "kernel_launches": 84,
+            "graph": {
+              "released": true,
+              "calls": 21
+            }
+          },
+          "groups": {
+            "ladder_batches": 156,
+            "ladder_pairs": 2028,
+            "ring_batches": 336,
+            "ring_pairs": 1872
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 16,
+            "links": 3930,
+            "reverse_links": 3930,
+            "reverse_seconds": 0.03107590295257978,
+            "estimated_peak_bytes": 65085440,
+            "scalar_links": 0
+          },
+          "fitted": {
+            "builds": 255,
+            "hits": 2175,
+            "cache_bytes": 15955424,
+            "evictions": 0,
+            "fallbacks": 93
+          },
+          "energy_error": -8.526512829121202e-14,
+          "residuals": {
+            "lmp2": 6.042074738853505e-13,
+            "ccsd": 4.383094581728031e-12,
+            "triples": 1.512746633687556e-14
+          },
+          "max_change": 3.608224830031759e-16,
+          "plan_bytes": 960105872
+        },
+        {
+          "updated": true,
+          "seconds": 10.607731050986331,
+          "correlation_reverse": 4.715540470002452,
+          "ccsd_replay": 2.6240543799940497,
+          "triples_replay": 1.7299857369798701,
+          "ccsd_setup": 1.0377739440009464,
+          "ccsd_krylov": 0.11813922098372132,
+          "ccsd_verify": 0.3654943750007078,
+          "blocks": {
+            "singles_rows": 2028,
+            "singles_products": 156,
+            "fock_terms": 948,
+            "fock_tiles": 4,
+            "ring_terms": 1824,
+            "ring_tiles": 24
+          },
+          "sources": {
+            "backend": "cupy",
+            "tiles": 3,
+            "products": 3542,
+            "reverse_products": 7084,
+            "largest_tile_bytes": 67107232,
+            "mixed_domains": 297,
+            "external_fallbacks": 0,
+            "external_bytes": 1287656,
+            "external_blocks": 91
+          },
+          "graph": {
+            "records": 100517,
+            "value_elements": 133036262,
+            "value_bytes": 1064290096
+          },
+          "ccsd": {
+            "backend": "cupy",
+            "kind": "batched_ccsd_transpose",
+            "calls": 21,
+            "records": 19845,
+            "value_elements": 15227838,
+            "value_bytes": 121822704,
+            "layers": 18,
+            "workspace_bytes": 319164136,
+            "fixed_bytes": 178413200,
+            "scatter_bytes": 400303392,
+            "gemms": 27869,
+            "scatter_elements": 25018962,
+            "kernel_launches": 84,
+            "graph": {
+              "released": true,
+              "calls": 21
+            }
+          },
+          "groups": {
+            "ladder_batches": 156,
+            "ladder_pairs": 2028,
+            "ring_batches": 336,
+            "ring_pairs": 1872
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 16,
+            "links": 3930,
+            "reverse_links": 3930,
+            "reverse_seconds": 0.03121286496752873,
+            "estimated_peak_bytes": 65085440,
+            "scalar_links": 0
+          },
+          "fitted": {
+            "builds": 255,
+            "hits": 2175,
+            "cache_bytes": 15955424,
+            "evictions": 0,
+            "fallbacks": 93
+          },
+          "energy_error": -8.526512829121202e-14,
+          "residuals": {
+            "lmp2": 6.042074742813907e-13,
+            "ccsd": 4.383096316451507e-12,
+            "triples": 1.5127547652038498e-14
+          },
+          "max_change": 2.3505503099485736e-16,
+          "plan_bytes": 897880728
+        },
+        {
+          "updated": true,
+          "seconds": 10.592608814011328,
+          "correlation_reverse": 4.68115066899918,
+          "ccsd_replay": 2.626766665984178,
+          "triples_replay": 1.7187053889792878,
+          "ccsd_setup": 1.0252243020222522,
+          "ccsd_krylov": 0.11050817597424611,
+          "ccsd_verify": 0.36534667797968723,
+          "blocks": {
+            "singles_rows": 2028,
+            "singles_products": 156,
+            "fock_terms": 948,
+            "fock_tiles": 4,
+            "ring_terms": 1824,
+            "ring_tiles": 24
+          },
+          "sources": {
+            "backend": "cupy",
+            "tiles": 3,
+            "products": 3542,
+            "reverse_products": 7084,
+            "largest_tile_bytes": 67107232,
+            "mixed_domains": 297,
+            "external_fallbacks": 0,
+            "external_bytes": 1287656,
+            "external_blocks": 91
+          },
+          "graph": {
+            "records": 100517,
+            "value_elements": 133036262,
+            "value_bytes": 1064290096
+          },
+          "ccsd": {
+            "backend": "cupy",
+            "kind": "batched_ccsd_transpose",
+            "calls": 21,
+            "records": 19845,
+            "value_elements": 15227838,
+            "value_bytes": 121822704,
+            "layers": 18,
+            "workspace_bytes": 319164136,
+            "fixed_bytes": 178413200,
+            "scatter_bytes": 400303392,
+            "gemms": 27869,
+            "scatter_elements": 25018962,
+            "kernel_launches": 84,
+            "graph": {
+              "released": true,
+              "calls": 21
+            }
+          },
+          "groups": {
+            "ladder_batches": 156,
+            "ladder_pairs": 2028,
+            "ring_batches": 336,
+            "ring_pairs": 1872
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 16,
+            "links": 3930,
+            "reverse_links": 3930,
+            "reverse_seconds": 0.03068129107123241,
+            "estimated_peak_bytes": 65085440,
+            "scalar_links": 0
+          },
+          "fitted": {
+            "builds": 255,
+            "hits": 2175,
+            "cache_bytes": 15955424,
+            "evictions": 0,
+            "fallbacks": 93
+          },
+          "energy_error": -8.526512829121202e-14,
+          "residuals": {
+            "lmp2": 6.042074766138079e-13,
+            "ccsd": 4.383091112281079e-12,
+            "triples": 1.5127547652038498e-14
+          },
+          "max_change": 5.342948306008566e-16,
+          "plan_bytes": 897880728
+        },
+        {
+          "updated": false,
+          "seconds": 15.452820771984989,
+          "correlation_reverse": 7.179532676003873,
+          "ccsd_replay": 4.449825112998951,
+          "triples_replay": 2.250479678012198,
+          "ccsd_setup": 2.1116885079827625,
+          "ccsd_krylov": 0.1312810620001983,
+          "ccsd_verify": 0.7709136650082655,
+          "blocks": null,
+          "sources": {
+            "backend": "cupy",
+            "tiles": 3,
+            "products": 3514,
+            "reverse_products": 7028,
+            "largest_tile_bytes": 67091640,
+            "mixed_domains": 297,
+            "external_fallbacks": 0,
+            "external_bytes": 0,
+            "external_blocks": 0
+          },
+          "graph": {
+            "records": 144874,
+            "value_elements": 146006913,
+            "value_bytes": 1168055304
+          },
+          "ccsd": {
+            "backend": "cupy",
+            "kind": "batched_ccsd_transpose",
+            "calls": 21,
+            "records": 48582,
+            "value_elements": 14173864,
+            "value_bytes": 113390912,
+            "layers": 17,
+            "workspace_bytes": 325353328,
+            "fixed_bytes": 237171616,
+            "scatter_bytes": 397580928,
+            "gemms": 37945,
+            "scatter_elements": 24848808,
+            "kernel_launches": 84,
+            "graph": {
+              "released": true,
+              "calls": 21
+            }
+          },
+          "groups": {
+            "ladder_batches": 156,
+            "ladder_pairs": 2028,
+            "ring_batches": 336,
+            "ring_pairs": 1872
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 16,
+            "links": 3930,
+            "reverse_links": 3930,
+            "reverse_seconds": 0.031897059932816774,
+            "estimated_peak_bytes": 65085440,
+            "scalar_links": 0
+          },
+          "fitted": {
+            "builds": 255,
+            "hits": 2175,
+            "cache_bytes": 15955424,
+            "evictions": 0,
+            "fallbacks": 93
+          },
+          "energy_error": -8.526512829121202e-14,
+          "residuals": {
+            "lmp2": 6.042074728484729e-13,
+            "ccsd": 4.383094581728031e-12,
+            "triples": 1.512746633687556e-14
+          },
+          "max_change": 2.498001805406602e-16,
+          "plan_bytes": 960105872
+        },
+        {
+          "updated": false,
+          "seconds": 15.555796859000111,
+          "correlation_reverse": 7.2365292290051,
+          "ccsd_replay": 4.48103222498321,
+          "triples_replay": 2.2657169379817788,
+          "ccsd_setup": 2.146888941002544,
+          "ccsd_krylov": 0.1307384599931538,
+          "ccsd_verify": 0.7707976799865719,
+          "blocks": null,
+          "sources": {
+            "backend": "cupy",
+            "tiles": 3,
+            "products": 3514,
+            "reverse_products": 7028,
+            "largest_tile_bytes": 67091640,
+            "mixed_domains": 297,
+            "external_fallbacks": 0,
+            "external_bytes": 0,
+            "external_blocks": 0
+          },
+          "graph": {
+            "records": 144874,
+            "value_elements": 146006913,
+            "value_bytes": 1168055304
+          },
+          "ccsd": {
+            "backend": "cupy",
+            "kind": "batched_ccsd_transpose",
+            "calls": 21,
+            "records": 48582,
+            "value_elements": 14173864,
+            "value_bytes": 113390912,
+            "layers": 17,
+            "workspace_bytes": 325353328,
+            "fixed_bytes": 237171616,
+            "scatter_bytes": 397580928,
+            "gemms": 37945,
+            "scatter_elements": 24848808,
+            "kernel_launches": 84,
+            "graph": {
+              "released": true,
+              "calls": 21
+            }
+          },
+          "groups": {
+            "ladder_batches": 156,
+            "ladder_pairs": 2028,
+            "ring_batches": 336,
+            "ring_pairs": 1872
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 16,
+            "links": 3930,
+            "reverse_links": 3930,
+            "reverse_seconds": 0.031248964020051062,
+            "estimated_peak_bytes": 65085440,
+            "scalar_links": 0
+          },
+          "fitted": {
+            "builds": 255,
+            "hits": 2175,
+            "cache_bytes": 15955424,
+            "evictions": 0,
+            "fallbacks": 93
+          },
+          "energy_error": -8.526512829121202e-14,
+          "residuals": {
+            "lmp2": 6.042074737995528e-13,
+            "ccsd": 4.383092847004555e-12,
+            "triples": 1.512746633687556e-14
+          },
+          "max_change": 2.8275992658421956e-16,
+          "plan_bytes": 960105872
+        },
+        {
+          "updated": true,
+          "seconds": 10.631201384007,
+          "correlation_reverse": 4.740453180012992,
+          "ccsd_replay": 2.633376485988265,
+          "triples_replay": 1.7118443819927052,
+          "ccsd_setup": 1.0619777599931695,
+          "ccsd_krylov": 0.11055063499952666,
+          "ccsd_verify": 0.3608447409933433,
+          "blocks": {
+            "singles_rows": 2028,
+            "singles_products": 156,
+            "fock_terms": 948,
+            "fock_tiles": 4,
+            "ring_terms": 1824,
+            "ring_tiles": 24
+          },
+          "sources": {
+            "backend": "cupy",
+            "tiles": 3,
+            "products": 3542,
+            "reverse_products": 7084,
+            "largest_tile_bytes": 67107232,
+            "mixed_domains": 297,
+            "external_fallbacks": 0,
+            "external_bytes": 1287656,
+            "external_blocks": 91
+          },
+          "graph": {
+            "records": 100517,
+            "value_elements": 133036262,
+            "value_bytes": 1064290096
+          },
+          "ccsd": {
+            "backend": "cupy",
+            "kind": "batched_ccsd_transpose",
+            "calls": 21,
+            "records": 19845,
+            "value_elements": 15227838,
+            "value_bytes": 121822704,
+            "layers": 18,
+            "workspace_bytes": 319164136,
+            "fixed_bytes": 178413200,
+            "scatter_bytes": 400303392,
+            "gemms": 27869,
+            "scatter_elements": 25018962,
+            "kernel_launches": 84,
+            "graph": {
+              "released": true,
+              "calls": 21
+            }
+          },
+          "groups": {
+            "ladder_batches": 156,
+            "ladder_pairs": 2028,
+            "ring_batches": 336,
+            "ring_pairs": 1872
+          },
+          "links": {
+            "backend": "cupy",
+            "tiles": 16,
+            "links": 3930,
+            "reverse_links": 3930,
+            "reverse_seconds": 0.03094497203710489,
+            "estimated_peak_bytes": 65085440,
+            "scalar_links": 0
+          },
+          "fitted": {
+            "builds": 255,
+            "hits": 2175,
+            "cache_bytes": 15955424,
+            "evictions": 0,
+            "fallbacks": 93
+          },
+          "energy_error": -8.526512829121202e-14,
+          "residuals": {
+            "lmp2": 6.042074707225214e-13,
+            "ccsd": 4.383091112281079e-12,
+            "triples": 1.5127547652038498e-14
+          },
+          "max_change": 2.914335439641036e-16,
+          "plan_bytes": 897880728
+        }
+      ],
+      "medians": {
+        "previous": {
+          "seconds": 15.471884095983114,
+          "correlation_reverse": 7.23010534097557,
+          "ccsd_replay": 4.4559774410154205,
+          "triples_replay": 2.250479678012198,
+          "ccsd_setup": 2.146888941002544,
+          "ccsd_krylov": 0.13074109502485953,
+          "ccsd_verify": 0.7709136650082655
+        },
+        "updated": {
+          "seconds": 10.607731050986331,
+          "correlation_reverse": 4.715540470002452,
+          "ccsd_replay": 2.626766665984178,
+          "triples_replay": 1.7187053889792878,
+          "ccsd_setup": 1.0377739440009464,
+          "ccsd_krylov": 0.11055063499952666,
+          "ccsd_verify": 0.36534667797968723
+        }
+      },
+      "ccsd_gradient": [
+        [
+          0.004435413141799672,
+          0.012661755020370894,
+          -0.0003095272715069892
+        ],
+        [
+          -0.013266930305824261,
+          0.0009485015906121111,
+          0.0014621679295062375
+        ],
+        [
+          0.012975298719640834,
+          -0.0028115502474466113,
+          -0.018533279624380117
+        ],
+        [
+          0.012533168762109217,
+          -0.0027483008344813334,
+          0.011635940032296867
+        ],
+        [
+          0.005271364964981241,
+          -0.010906725024913771,
+          0.0036526553189222405
+        ],
+        [
+          -0.0071595009607488755,
+          -0.011161402251293619,
+          -0.0022797854045286167
+        ],
+        [
+          -0.014788814321958874,
+          0.014017721747152462,
+          0.004371829019691097
+        ]
+      ],
+      "t0_gradient": [
+        [
+          0.004286006651712028,
+          0.012720542938567636,
+          -0.0002578185092425977
+        ],
+        [
+          -0.013095781019187826,
+          0.0009578818350935447,
+          0.001449758660363151
+        ],
+        [
+          0.013051135588619547,
+          -0.0028640340944266728,
+          -0.01872436683153747
+        ],
+        [
+          0.012614165221014894,
+          -0.002916642147893951,
+          0.011735408619482586
+        ],
+        [
+          0.005319046816156428,
+          -0.010744993105286274,
+          0.0036912165028451203
+        ],
+        [
+          -0.0072767143756414104,
+          -0.011332718925797694,
+          -0.0023150420420271524
+        ],
+        [
+          -0.014897858882674652,
+          0.014179963499743556,
+          0.004420843600117097
+        ]
+      ],
+      "fd": {
+        "step": 0.0001,
+        "plus": {
+          "energy": -77.78441174228468,
+          "triples": -0.0005300198397621116,
+          "iterative": -9.807471230356625e-06
+        },
+        "minus": {
+          "energy": -77.78440993905315,
+          "triples": -0.0005300035589583048,
+          "iterative": -9.807012149663026e-06
+        },
+        "checks": {
+          "energy": {
+            "analytical": -0.009016157477056206,
+            "finite_difference": -0.00901615763382324,
+            "error": 1.5676703511713352e-10
+          },
+          "triples": {
+            "analytical": -8.140401865107242e-05,
+            "finite_difference": -8.14040190339144e-05,
+            "error": 3.82841978605053e-13
+          },
+          "iterative": {
+            "analytical": -2.2954035856685007e-06,
+            "finite_difference": -2.2954034679945057e-06,
+            "error": -1.1767399502257973e-13
+          }
+        }
+      },
+      "gradient_changes_vs_previous_file": {
+        "gradient": 1.8041124150158794e-16,
+        "ccsd_gradient": 5.30825383648903e-16,
+        "t0_gradient": 4.614364446098307e-16
+      }
+    }
+  ],
+  "ccsd_blocks": true,
+  "units": {
+    "time": "s",
+    "displacement": "bohr",
+    "energy": "Hartree",
+    "gradient": "Hartree/bohr",
+    "bytes": "bytes"
+  },
+  "protocol": {
+    "baseline": "18bff24 path with DLPNO_OPEN_CCSD_BLOCKS=0. Both runs keep compact overlaps, batched CCSD and triples sources, fitted spatial RI reuse, triples links and batched CUDA graph replay.",
+    "updated": "DLPNO_OPEN_CCSD_BLOCKS=1 and DLPNO_OPEN_CCSD_EXTERNAL=1. Includes spin Fock and RI block assembly, grouped singles, occupied Fock, ring and three-virtual products.",
+    "energy": "Doublet ROHF local CPUUDLPNO. CH3 uses 6-31G and MIN_TNOS=1. C2H5 uses STO-3G and ensure_minimum=True.",
+    "timings": "One BLAS thread and one GPU. One updated warmup and three alternating pairs. Common converged host energy excluded. GPU synchronization before and after the full gradient.",
+    "max_change": "Maximum absolute Cartesian difference from the updated warmup gradient.",
+    "plan_bytes": "Sum of workspace, fixed coefficient and scatter tables for the GPU CCSD transpose. Excludes address metadata, other allocations and memory pools. Does not measure peak GPU memory.",
+    "graph": "Value byte counts sum graph records, including shared views. They do not measure physical peak memory.",
+    "fd": "Independent CPU energies at +h and -h in a translation-free unit direction with seed 472. Check selection and rank in all TNO passes. Subtract CCSD and (T0) gradients for the triples and iterative projections.",
+    "cartesian_recheck": "Recompare new gradients with the previous 24 independently displaced host energies for methyl. The directional checks recomputed all displaced energies.",
+    "gradients": "Differences to the previous archive compare all Cartesian components of (T), CCSD and (T0) total gradients."
+  }
+}

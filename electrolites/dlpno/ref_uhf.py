@@ -125,6 +125,7 @@ class RefUDLPNO:
     def _localize_occupied(self, C, S, nfc, nd, ns):
         """Localize doubly and singly occupied orbitals without mixing the two spaces."""
         mol, opt, mf = self.mol, self.opt, self.mf
+        self.localization_info = {}
         if self.c_lmo is not None:
             L = su.asnumpy(self.c_lmo)
             if L.shape != (mol.nao, nd + ns - nfc) or not np.isrealobj(L):
@@ -137,10 +138,15 @@ class RefUDLPNO:
                 if not np.allclose(ref @ (ref.T @ S @ occ), occ, rtol=0, atol=1e-8):
                     raise ValueError('c_lmo must preserve the separate DOMO and SOMO spaces')
             return L
+        def localize(coefficients, block):
+            if getattr(self, 'ensure_minimum', False) and coefficients.shape[1] > 1:
+                return self._minimum_boys(coefficients, block)
+            return su.localize(mol, coefficients, self.localizer, opt['LOCAL_CONVERGENCE'], mf)
+
         c_d = C[:, nfc:nd]
         c_s = C[:, nd:nd + ns]
-        L_d = su.localize(mol, c_d, self.localizer, opt['LOCAL_CONVERGENCE'], mf)
-        L_s = su.localize(mol, c_s, self.localizer, opt['LOCAL_CONVERGENCE'], mf) if ns > 1 else c_s
+        L_d = localize(c_d, 'domo')
+        L_s = localize(c_s, 'somo') if ns > 1 else c_s
         return np.hstack([L_d, L_s])
 
     def setup(self):
@@ -190,9 +196,25 @@ class RefUDLPNO:
         self.auxmol = auxmol = df.addons.make_auxmol(mol, auxbasis)
         (self.bf_atom, self.ribf_atom, self.atom_bfs,
          self.atom_ribfs) = su.basis_maps(mol, auxmol)
-        self.doi_ij, self.doi_iu, self.doi_uv = su.compute_doi(mol, L, P, opt['DOI_GRID'])
-        self.dip_e, self.dip_b = su.dipole_pair_energies(
-            orb, self.doi_iu, opt['T_CUT_DO_PRE'], opt['S_CUT'], self.bf_atom, self.atom_bfs)
+        if getattr(self, 'dipole_tail_options', None) is not None:
+            from .local import LocalDLPNO
+            self._orbital_reference = orb
+            LocalDLPNO._prepare_screening(self)
+        else:
+            self.doi_ij, self.doi_iu, self.doi_uv = su.compute_doi(mol, L, P, opt['DOI_GRID'])
+            self.dip_e, self.dip_b = su.dipole_pair_energies(
+                orb, self.doi_iu, opt['T_CUT_DO_PRE'], opt['S_CUT'], self.bf_atom, self.atom_bfs)
+            self.mkn = su.mulliken_atom_pops(mol, S, L)
+        self._setup_ri()
+        if self.fragment_plan is not None:
+            self.fragment_plan.bind(self)
+        # spin orbitals of the active occupied space: (lmo, spin)
+        self.so = [(x, 0) for x in range(n)] + [(x, 1) for x in range(self.nda)]
+        self.so_index = {k: I for I, k in enumerate(self.so)}
+
+    def _setup_ri(self):
+        mol, auxmol, opt = self.mol, self.auxmol, self.opt
+        L, P = self.orb.C_lmo, self.orb.C_pao
         self.J2c = auxmol.intor('int2c2e')
         int3c = df.incore.aux_e2(mol, auxmol, 'int3c2e')
         tmp = lib.einsum('mnQ,mi->Qin', int3c, L)
@@ -200,24 +222,38 @@ class RefUDLPNO:
         self.qia = lib.einsum('Qin,nu->Qiu', tmp, P)
         qab = lib.einsum('mnQ,mu,nv->Quv', int3c, P, P)
         self.qab = qab * (self.doi_uv > opt['T_CUT_DO_UV'])[None]
-        del int3c, tmp
-        self.mkn = su.mulliken_atom_pops(mol, S, L)
-        if self.fragment_plan is not None:
-            self.fragment_plan.bind(self)
-        # spin orbitals of the active occupied space: (lmo, spin)
-        self.so = [(x, 0) for x in range(n)] + [(x, 1) for x in range(self.nda)]
-        self.so_index = {k: I for I, k in enumerate(self.so)}
 
     def domains(self, mkn, do):
         return su.Domains(self.mkn, self.doi_iu, mkn, do, self.bf_atom, self.atom_bfs,
                           self.atom_ribfs)
 
     def set_pairs(self, mask, dom):
-        self.pl = pl = su.PairList(self.n, mask)
+        self.pl = pl = su.PairList(self.n, mask, sparse=getattr(self, 'sparse_pairs', False))
         self.dom = dom
         self.pao = [su.union(dom.lmo_paos[i], dom.lmo_paos[j]) for (i, j) in pl.pairs]
         self.ribfs = [su.union(dom.lmo_ribfs[i], dom.lmo_ribfs[j]) for (i, j) in pl.pairs]
         self.lmos = [pl.lmos(p) for p in range(len(pl))]
+        self.somo_domains = None
+        hops = getattr(self, 'somo_hops', None)
+        if hops is not None:
+            # Use the same undirected occupied graph as the energy.
+            # Build a neighborhood once per LMO and join the endpoints.
+            domains = []
+            for i in range(self.n):
+                seen = frontier = {i}
+                for _ in range(hops):
+                    frontier = {j for k in frontier for j in pl.neighbors(k)} - seen
+                    if not frontier:
+                        break
+                    seen = seen | frontier
+                domains.append(np.asarray(sorted(j for j in seen if j >= self.nda), dtype=int))
+            self.somo_domains = [np.union1d(domains[i], domains[j]) for i, j in pl.pairs]
+
+    def _somos(self, p):
+        """Global occupied labels of the beta SOMO basis for this space."""
+        if getattr(self, 'somo_domains', None) is None:
+            return self.somo_idx
+        return self.somo_domains[p]
 
     # ------------------------------------------------------------------
     # semicanonical spin-orbital MP2 in the PAO domain
@@ -321,12 +357,14 @@ class RefUDLPNO:
 
     def sc_mp2_pair_energies(self):
         pl = self.pl
-        e = np.zeros(len(pl))
+        # Assemble scalar lists once. A mutable tracked vector would keep
+        # a full copy of the pair list for every scalar update.
+        e = [0.] * len(pl)
         for p, (x, y) in enumerate(pl.pairs):
             if x <= y:
                 e[p] = self._sc_pair(p)
                 e[pl.ji[p]] = e[p]
-        return e
+        return np.array(e)
 
     # ------------------------------------------------------------------
     # PNO virtual spaces of a spatial pair
@@ -339,12 +377,13 @@ class RefUDLPNO:
         Fa = Xpno.T @ self.Fa_pao[np.ix_(paos, paos)] @ Xpno
         ea, Ua = np.linalg.eigh(Fa)
         Xa = Xpno @ Ua
-        nv, ns = Xpno.shape[1], self.ns
+        selected = self._somos(p)-self.nda
+        nv, ns = Xpno.shape[1], len(selected)
         Fb = np.zeros((nv + ns, nv + ns))
         Fb[:nv, :nv] = Xpno.T @ self.Fb_pao[np.ix_(paos, paos)] @ Xpno
-        Fb[:nv, nv:] = Xpno.T @ self.Fb_ps[paos]
+        Fb[:nv, nv:] = Xpno.T @ self.Fb_ps[np.ix_(paos, selected)]
         Fb[nv:, :nv] = Fb[:nv, nv:].T
-        Fb[nv:, nv:] = self.Fb_ss
+        Fb[nv:, nv:] = self.Fb_ss[np.ix_(selected, selected)]
         eb, Ub = np.linalg.eigh(Fb)
         Xb = np.zeros((len(paos) + ns, nv + ns))
         Xb[:len(paos)] = Xpno @ Ub[:nv]
@@ -368,7 +407,14 @@ class RefUDLPNO:
             Sab = self.orb.S_pao[np.ix_(self.pao[p], self.pao[q])]
             sa = self.Xa[p].T @ Sab @ self.Xa[q]
             npp, nq = len(self.pao[p]), len(self.pao[q])
-            sb = self.Xb[p][:npp].T @ Sab @ self.Xb[q][:nq] + self.Xb[p][npp:].T @ self.Xb[q][nq:]
+            sb = self.Xb[p][:npp].T @ Sab @ self.Xb[q][:nq]
+            sp, sq = self.Xb[p][npp:], self.Xb[q][nq:]
+            if getattr(self, 'somo_domains', None) is not None:
+                # SOMOs are orthonormal. Only matching global labels overlap.
+                _, i, j = np.intersect1d(self._somos(p), self._somos(q),
+                                         assume_unique=True, return_indices=True)
+                sp, sq = sp[i], sq[j]
+            sb = sb + sp.T @ sq
             s = scipy.linalg.block_diag(sa, sb)
             self._S[key] = s
         return s
@@ -388,8 +434,12 @@ class RefUDLPNO:
     def _so_pairs(self):
         """ordered spin-orbital pairs (I, J), I != J, on valid spatial pairs."""
         pl = self.pl
+        # Preserve the original I,J order without testing all SO pairs.
+        self.spin_neighbors = [
+            sorted(self.so_index[y, t] for y in pl.neighbors(x) for t in (0, 1)
+                   if (y, t) in self.so_index) for x in range(self.n)]
         self.sop = [(I, J) for I, (x, s) in enumerate(self.so)
-                    for J, (y, t) in enumerate(self.so) if I != J and pl.ij[x, y] >= 0]
+                    for J in self.spin_neighbors[x] if I != J]
         self.sop_of = {}                       # spatial pair -> its spin-orbital pairs
         for (I, J) in self.sop:
             p = pl.ij[self.so[I][0], self.so[J][0]]
@@ -464,12 +514,28 @@ class RefUDLPNO:
         aux = self.ribfs[p]
         out = np.zeros((len(aux), len(occ_so), self.nv(q)))
         pq = self.pao[q]
+        if getattr(self, '_group_spin_blocks', False) and len(occ_so):
+            # The two spins read the same spatial RI sources. Avoid a
+            # separate gather and a full tensor assignment per spin orbital.
+            spatial, spin = np.array([self.so[m] for m in occ_so]).T
+            unique, inverse = np.unique(spatial, return_inverse=True)
+            ov = self.qia[np.ix_(aux, unique, pq)]
+            for s in (0, 1):
+                rows = np.flatnonzero(spin == s)
+                if not len(rows):
+                    continue
+                Xp, Xs = self._vir_coef(q, s)
+                v = ov[:, inverse[rows]] @ Xp
+                if Xs is not None and len(Xs):
+                    v = v + self.qij[np.ix_(aux, spatial[rows], self._somos(q))] @ Xs
+                out[:, rows, self._vslice(q, s)] = v
+            return self._half(p, out)
         for r, M in enumerate(occ_so):
             m, s = self.so[M]
             Xp, Xs = self._vir_coef(q, s)
             v = self.qia[np.ix_(aux, [m], pq)][:, 0] @ Xp
-            if Xs is not None and self.ns:
-                v = v + self.qij[np.ix_(aux, [m], self.somo_idx)][:, 0] @ Xs
+            if Xs is not None and len(Xs):
+                v = v + self.qij[np.ix_(aux, [m], self._somos(q))][:, 0] @ Xs
             out[:, r, self._vslice(q, s)] = v
         return self._half(p, out)
 
@@ -478,23 +544,34 @@ class RefUDLPNO:
         aux = self.ribfs[p]
         out = np.zeros((len(aux), self.nv(q1), self.nv(q2)))
         p1, p2 = self.pao[q1], self.pao[q2]
-        so = self.somo_idx
+        so1, so2 = self._somos(q1), self._somos(q2)
+        grouped = getattr(self, '_group_spin_blocks', False)
         for s in (0, 1):
+            if not grouped or s == 0:
+                vv = self.qab[np.ix_(aux, p1, p2)]
             X1, S1 = self._vir_coef(q1, s)
             X2, S2 = self._vir_coef(q2, s)
-            blk = lib.einsum('ua,Quv,vb->Qab', X1, self.qab[np.ix_(aux, p1, p2)], X2)
-            if s == 1 and self.ns:
-                qsu1 = self.qia[np.ix_(aux, so, p1)]            # (Q| s u)
-                qsu2 = self.qia[np.ix_(aux, so, p2)]
+            blk = lib.einsum('ua,Quv,vb->Qab', X1, vv, X2)
+            if s == 1 and len(so2):
+                qsu1 = self.qia[np.ix_(aux, so2, p1)]
                 blk += lib.einsum('ua,Qsu,sb->Qab', X1, qsu1, S2)
+            if s == 1 and len(so1):
+                qsu2 = qsu1 if grouped and q1 == q2 else self.qia[np.ix_(aux, so1, p2)]
                 blk += lib.einsum('sa,Qsv,vb->Qab', S1, qsu2, X2)
-                blk += lib.einsum('sa,Qst,tb->Qab', S1, self.qij[np.ix_(aux, so, so)], S2)
+            if s == 1 and len(so1) and len(so2):
+                blk += lib.einsum('sa,Qst,tb->Qab', S1, self.qij[np.ix_(aux, so1, so2)], S2)
             out[:, self._vslice(q1, s), self._vslice(q2, s)] = blk
         return self._half(p, out)
 
     def _B_oo(self, p, occ_so):
         aux = self.ribfs[p]
         o = len(occ_so)
+        if getattr(self, '_group_spin_blocks', False) and o:
+            spatial, spin = np.array([self.so[m] for m in occ_so]).T
+            unique, inverse = np.unique(spatial, return_inverse=True)
+            oo = self.qij[np.ix_(aux, unique, unique)]
+            out = oo[:, inverse[:, None], inverse] * (spin[:, None] == spin)
+            return self._half(p, out)
         out = np.zeros((len(aux), o, o))
         for r, M in enumerate(occ_so):
             for c, N in enumerate(occ_so):
@@ -514,8 +591,8 @@ class RefUDLPNO:
                 v = self.Fa_lp[m, pp] @ Xp
             else:
                 v = self.Fb_lp[m, pp] @ Xp
-                if self.ns:
-                    v = v + self.Fb_lmo[m, self.somo_idx] @ Xs
+                if len(Xs):
+                    v = v + self.Fb_lmo[m, self._somos(p)] @ Xs
             out[r, self._vslice(p, s)] = v
         return out
 
@@ -534,7 +611,7 @@ class RefUDLPNO:
         npair = len(pl)
         self.Xpno = [None] * npair
         self.Xa, self.ea, self.Xb, self.eb = ([None] * npair for _ in range(4))
-        self.de_pno = np.zeros(npair)
+        corrections = [0.] * npair
         self._S = {}
         self._Lcache = {}
         sc = {}
@@ -544,8 +621,9 @@ class RefUDLPNO:
                 continue
             e, Xp, de, amps, extra = self._sc_pair(p, pno)
             self._store_spaces(p, Xp)
-            self.de_pno[p] = self.de_pno[pl.ji[p]] = de
+            corrections[p] = corrections[pl.ji[p]] = de
             sc[p] = (amps, extra)
+        self.de_pno = np.array(corrections)
         self.de_pno_total = self.de_pno.sum()
         self._so_pairs()
         letter = 'ab'
@@ -583,9 +661,41 @@ class RefUDLPNO:
             d = dict(Bov=Bov, pos={I: r for r, I in enumerate(occ)})
             self.ints[p] = self.ints[pl.ji[p]] = d
 
+    def _mp2_links(self, I, J):
+        """Ordered occupied replacements, including one-sided neighbors."""
+        opt, pl = self.opt, self.pl
+        x, y = self.so[I][0], self.so[J][0]
+        active = getattr(self, 'lmp2_mask', None)
+        if active is not None:
+            p = pl.ij[x, y]
+        # Either ik or kj may survive, even if the other pair is absent.
+        for K in sorted(set(self.spin_neighbors[x]).union(self.spin_neighbors[y])):
+            k = self.so[K][0]
+            ik, kj = pl.ij[x, k], pl.ij[k, y]
+            f = self._fock_oo(K, J)
+            if (K != J and K != I and ik >= 0 and abs(f) > opt['F_CUT']
+                    and (active is None or active[p] == active[ik])):
+                yield (I, K), ik, f
+            f = self._fock_oo(K, I)
+            if (K != I and K != J and kj >= 0 and abs(f) > opt['F_CUT']
+                    and (active is None or active[p] == active[kj])):
+                yield (K, J), kj, f
+
+    def _mp2_residual(self, I, J, G):
+        """One ordered pair of the converged LMP2 equations."""
+        p = self._sp((I, J))
+        s, t = self.so[I][1], self.so[J][1]
+        e = self._evec(p)
+        D = e[:, None] + e[None, :] - self._fdiag(I) - self._fdiag(J)
+        r = G[(I, J)] + D * self.T2[(I, J)]
+        for key, q, f in self._mp2_links(I, J):
+            sm = self.S(p, q)
+            r -= f * (sm @ self.T2[key] @ sm.T)
+        r *= self._spin_mask(p, s, t)
+        return r
+
     def lmp2_iterations(self):
         opt, pl = self.opt, self.pl
-        active = getattr(self, 'lmp2_mask', None)
         self._pair_mp2_ints()
         G = {k: self._G(pl.ij[self.so[k[0]][0], self.so[k[1]][0]], *k) for k in self.sop}
         canon = [k for k in self.sop if k[0] < k[1]]
@@ -598,25 +708,7 @@ class RefUDLPNO:
             R = {}
             rms = 0.
             for (I, J) in canon:
-                p = self._sp((I, J))
-                (x, s), (y, t) = self.so[I], self.so[J]
-                e = self._evec(p)
-                D = e[:, None] + e[None, :] - self._fdiag(I) - self._fdiag(J)
-                r = G[(I, J)] + D * self.T2[(I, J)]
-                for K in range(len(self.so)):
-                    k = self.so[K][0]
-                    ik, kj = pl.ij[x, k], pl.ij[k, y]
-                    f = self._fock_oo(K, J)
-                    if (K != J and K != I and ik >= 0 and abs(f) > opt['F_CUT']
-                            and (active is None or active[p] == active[ik])):
-                        sm = self.S(p, ik)
-                        r -= f * (sm @ self.T2[(I, K)] @ sm.T)
-                    f = self._fock_oo(K, I)
-                    if (K != I and K != J and kj >= 0 and abs(f) > opt['F_CUT']
-                            and (active is None or active[p] == active[kj])):
-                        sm = self.S(p, kj)
-                        r -= f * (sm @ self.T2[(K, J)] @ sm.T)
-                r *= self._spin_mask(p, s, t)
+                r = self._mp2_residual(I, J, G)
                 R[(I, J)] = r
                 rms = max(rms, _rms(r))
             for (I, J) in canon:
@@ -649,15 +741,16 @@ class RefUDLPNO:
         return self.pl.ij[self.so[k[0]][0], self.so[k[1]][0]]
 
     def _mp2_pair_energies(self, G):
-        e = np.zeros(len(self.pl))
+        e = [0.] * len(self.pl)
         for k in self.sop:
             e[self._sp(k)] += .25 * np.sum(G[k] * self.T2[k])
-        return e
+        return np.array(e)
 
     def recompute_pnos(self):
         """CC PNOs from the LMP2 amplitudes of each spatial pair."""
         opt, pl = self.opt, self.pl
         G_old = {k: self._G(self._sp(k), *k) for k in self.sop}
+        corrections = list(self.de_pno)
         newX = {}
         dens = {}
         for p, (x, y) in enumerate(pl.pairs):
@@ -698,8 +791,9 @@ class RefUDLPNO:
             scale = opt['T_CUT_PNO_DIAG_SCALE'] if x == y else 1.
             # pair energy (spin summed, both orders) kept by the first m PNOs
             ks = self.sop_of.get(p, []) + (self.sop_of.get(q, []) if q != p else [])
-            Vfull = scipy.linalg.block_diag(V, V, np.eye(self.ns))
-            nfull = 2 * npn + self.ns
+            ns = len(self._somos(p))
+            Vfull = scipy.linalg.block_diag(V, V, np.eye(ns))
+            nfull = 2 * npn + ns
             terms = []
             for k in ks:
                 T = Vfull.T @ (W @ self.T2[k] @ W.T) @ Vfull
@@ -721,9 +815,9 @@ class RefUDLPNO:
             nfin = self._truncate(occ, ecum, e_tot, scale * opt['T_CUT_PNO'],
                                   opt['T_CUT_TRACE'], opt['T_CUT_ENERGY'], False)
             Xnew = Xo @ V[:, :nfin]
-            self.de_pno[p] += e_tot - ecum[nfin]
+            corrections[p] += e_tot - ecum[nfin]
             if q != p:
-                self.de_pno[q] = self.de_pno[p]
+                corrections[q] = corrections[p]
             newX[p] = Xnew
         # new spaces and amplitudes projected into them
         self._somo_singles_spaces(dens, newX)
@@ -740,6 +834,7 @@ class RefUDLPNO:
             R = scipy.linalg.block_diag(Ra, Rb)
             self.T2[k] = R.T @ self.T2[k] @ R
         self._S = {}
+        self.de_pno = np.array(corrections)
         self.de_pno_total = self.de_pno.sum()
 
     def _somo_singles_spaces(self, dens, newX):
@@ -755,8 +850,9 @@ class RefUDLPNO:
             paos = self.pao[p]
             X0, _ = su.orthocanonicalize(S[np.ix_(paos, paos)], self.Fa_pao[np.ix_(paos, paos)], opt['S_CUT'])
             acc, cnt = 0., 0
-            for q, (a, b) in enumerate(pl.pairs):
-                if a > b or q == p or x not in (a, b) or q not in dens:
+            for other in pl.neighbors(x):
+                q = pl.ij[min(x, other), max(x, other)]
+                if q == p or q not in dens:
                     continue
                 Xo, D = dens[q]
                 s = Xo.T @ S[np.ix_(self.pao[q], paos)] @ X0
@@ -780,6 +876,11 @@ class RefUDLPNO:
     # ------------------------------------------------------------------
     def cc_integrals(self):
         pl = self.pl
+        # Invert membership once for the occupied-pair part of R1.
+        self.pairs_for_lmo = [[] for _ in range(self.n)]
+        for p, members in enumerate(self.lmos):
+            for m in members:
+                self.pairs_for_lmo[m].append(p)
         self.cc = [None] * len(pl)
         self._mix = {}
         self._np = {}
@@ -787,31 +888,39 @@ class RefUDLPNO:
             if x > y:
                 continue
             occ = self.dom_so[p]
-            o, v = len(occ), self.nv(p)
+            o = len(occ)
             Bov = self._B_ov(p, occ, p)
             Bvv = self._B_vv(p, p, p)
             if getattr(self, 'pair_domains', None) is not None and not self.pair_domains.external[p]:
                 Bvv.fill(0.)
             Boo = self._B_oo(p, occ)
-            na = Bov.shape[0]
-            B = np.zeros((na, o + v, o + v))
-            B[:, :o, :o] = Boo
-            B[:, :o, o:] = Bov
-            B[:, o:, :o] = Bov.transpose(0, 2, 1)
-            B[:, o:, o:] = Bvv
-            f = np.zeros((o + v, o + v))
-            for r, M in enumerate(occ):
-                for c, N in enumerate(occ):
-                    f[r, c] = self._fock_oo(M, N)
-            fov = self._f_ov(p, occ)
-            f[:o, o:] = fov
-            f[o:, :o] = fov.T
-            f[o:, o:] = np.diag(self._evec(p))
+            B, f = self._cc_matrices(p, occ, Boo, Bov, Bvv)
             d = dict(B=B, f=f, o=o, occ=occ, pos={I: r for r, I in enumerate(occ)}, Bov=Bov)
             self.cc[p] = self.cc[pl.ji[p]] = d
 
+    def _cc_matrices(self, p, occ, Boo, Bov, Bvv):
+        o, v = len(occ), self.nv(p)
+        na = Bov.shape[0]
+        B = np.zeros((na, o + v, o + v))
+        B[:, :o, :o] = Boo
+        B[:, :o, o:] = Bov
+        B[:, o:, :o] = Bov.transpose(0, 2, 1)
+        B[:, o:, o:] = Bvv
+        f = np.zeros((o + v, o + v))
+        for r, M in enumerate(occ):
+            for c, N in enumerate(occ):
+                f[r, c] = self._fock_oo(M, N)
+        fov = self._f_ov(p, occ)
+        f[:o, o:] = fov
+        f[o:, :o] = fov.T
+        f[o:, o:] = np.diag(self._evec(p))
+        return B, f
+
     def _mixed(self, p, q):
         """undressed (Q_p | M, C_q) and (Q_p | B_p, C_q) for the ring terms."""
+        if getattr(self, '_group_spin_blocks', False) and p == q:
+            d = self.cc[p]
+            return d['Bov'], d['B'][:, d['o']:, d['o']:]
         key = (p, q)
         v = self._mix.get(key)
         if v is None:
@@ -859,17 +968,40 @@ class RefUDLPNO:
         Ft = Lm @ (d['f'] + Dl) @ Rm
         return dict(Bt=Bt, Ft=Ft, Tn=Tn, tau=tau, FD=d['f'] + Dl)
 
-    def lccsd_iterations(self):
+    def lccsd_iterations(self, *, prepared=None):
         opt, pl = self.opt, self.pl
-        self.cc_integrals()
+        if prepared is None:
+            self.cc_integrals()
+        else:
+            self.cc, self.pairs_for_lmo, self._np, Gu = prepared
+            self._mix = {}
         nso = len(self.so)
-        self.T1 = [np.zeros(self.nv(pl.ij[x, x])) for (x, s) in self.so]
+        self.T1 = self.__dict__.pop('_gradient_ccsd_initial_t1', None)
+        if self.T1 is None:
+            self.T1 = [np.zeros(self.nv(pl.ij[x, x])) for (x, s) in self.so]
         strong_sp = self.strong
         if hasattr(self, 'doubles_mask'):
             strong_sp = strong_sp & self.doubles_mask
         canon = [k for k in self.sop if k[0] < k[1]]
         strong = [k for k in canon if strong_sp[self._sp(k)]]
-        Gu = {k: self._G_cc(k) for k in self.sop}
+        batched = (getattr(self, '_group_spin_blocks', False) and hasattr(self, '_Kx')
+                   and os.environ.get('DLPNO_OPEN_PRIMAL_BLOCKS', '1') == '1')
+        if batched:
+            from .open_ccsd_blocks import BlockResidual, weak_dress
+            from .open_ccsd_sources import prepare
+            if not hasattr(self, 'diagnostics'):
+                self.diagnostics = {}
+            if prepared is None:
+                Gu = prepare(self, numeric=True, external=True)
+        else:
+            if prepared is not None:
+                raise ValueError('Prepared CCSD inputs require the grouped numerical solver')
+            Gu = {k: self._G_cc(k) for k in self.sop}
+        compact_weak = batched and os.environ.get('DLPNO_OPEN_WEAK_DRESS', '1') == '1'
+        solve_singles = None
+        if getattr(self, 'coupled_singles', False):
+            from .open_singles import coupled_singles
+            solve_singles = coupled_singles(self)
         diis = DIIS(opt['DIIS_MAX_VECS'])
         e_prev = 0.
         for it in range(1, opt['MAXITER'] + 1):
@@ -877,12 +1009,25 @@ class RefUDLPNO:
             self._Z = {}
             for p, (x, y) in enumerate(pl.pairs):
                 if x <= y:
-                    dr[p] = dr[pl.ji[p]] = self._dress(p)
-            R1 = self._R1(dr)
-            R2 = self._R2(dr, Gu, strong)
+                    if compact_weak and x != y and not self.strong[p]:
+                        dr[p] = dr[pl.ji[p]] = weak_dress(self, p)
+                    else:
+                        dr[p] = dr[pl.ji[p]] = self._dress(p)
+            if batched:
+                self._cc_groups = BlockResidual(self)
+            try:
+                R1 = self._R1(dr)
+                R2 = self._R2(dr, Gu, strong)
+            finally:
+                if batched:
+                    del self._cc_groups
             r1 = max(_rms(r) for r in R1)
             r2 = max((_rms(R2[k]) for k in strong), default=0.)
+            steps = solve_singles(R1) if solve_singles is not None else {}
             for I in range(nso):
+                if I in steps:
+                    self.T1[I] = self.T1[I] - steps[I]
+                    continue
                 x, s = self.so[I]
                 dd = pl.ij[x, x]
                 e = self._evec(dd) - self._fdiag(I)
@@ -912,6 +1057,7 @@ class RefUDLPNO:
             e_prev = e_cur
         else:
             raise RuntimeError('LCCSD did not converge')
+        self.ccsd_iterations = it
         self.e_lccsd = e_cur - e_weak
         self.de_weak = e_weak
 
@@ -989,8 +1135,22 @@ class RefUDLPNO:
 
     def _R2(self, dr, Gu, strong):
         pl = self.pl
-        Fp = self._Fp_oo(dr, Gu)
         R = {}
+        grouped = getattr(self, '_group_spin_blocks', False)
+        blocks = getattr(self, '_cc_groups', None)
+        coupled = blocks.coupled(dr, Gu, strong) if hasattr(blocks, 'coupled') else None
+        fused_vjp = getattr(blocks, 'fused_vjp', False)
+        if coupled is None:
+            Fp = self._Fp_oo(dr, Gu)
+        if grouped:
+            # Both spatial orders use identical pair spaces and domains.
+            # Keep the temporary ladder projections for just one pair.
+            pairs = {}
+            for key in strong:
+                p = self._sp(key)
+                pairs.setdefault(min(p, pl.ji[p]), []).append(key)
+            strong = (key for group in pairs.values() for key in group)
+        last = None
         for (I, J) in strong:
             p = self._sp((I, J))
             x, y = self.so[I][0], self.so[J][0]
@@ -1004,22 +1164,37 @@ class RefUDLPNO:
             bi, bj = Bt[:, o:, pi], Bt[:, o:, pj]
             r = bi.T @ bj - bj.T @ bi
             # 4-external
-            Bvv = Bt[:, o:, o:]
-            r += lib.einsum('Qac,cd,Qbd->ab', Bvv, t, Bvv)
+            pair = min(p, pl.ji[p])
+            if not fused_vjp or pair != last:
+                Bvv = Bt[:, o:, o:]
+                Bo = Bt[:, :o, :o]
+            spin = self.so[I][1]+self.so[J][1]
+            if fused_vjp:
+                r += blocks.virtual_ladder(Bvv, t, self.nva(p), spin)
+            else:
+                r += lib.einsum('Qac,cd,Qbd->ab', Bvv, t, Bvv)
             # F'_vv
-            Fv = dp['Ft'][o:, o:].copy()
-            for K in d['occ']:
-                for L in d['occ']:
-                    if K == L:
-                        continue
-                    kl = pl.ij[self.so[K][0], self.so[L][0]]
-                    if kl < 0:
-                        continue
-                    sm = self.S(kl, p)
-                    Fv -= .5 * sm.T @ (self.T2[(K, L)] @ Gu[(K, L)].T) @ sm
+            if blocks is not None and pair != last:
+                last = pair
+                Fv, ladder = blocks.ladder(p, dr, Gu)
+            elif not grouped or pair != last:
+                last = pair
+                ladder = {}
+                Fv = dp['Ft'][o:, o:].copy()
+                for K in d['occ']:
+                    for L in d['occ']:
+                        if K == L or (grouped and K > L):
+                            continue
+                        kl = pl.ij[self.so[K][0], self.so[L][0]]
+                        if kl < 0:
+                            continue
+                        sm = self.S(kl, p)
+                        # T_LK = -T_KL and G_LK = -G_KL.
+                        factor = 1. if grouped else .5
+                        Fv -= factor * sm.T @ (self.T2[(K, L)] @ Gu[(K, L)].T) @ sm
             r += t @ Fv.T + Fv @ t
             # occupied Fock terms
-            for K in range(len(self.so)):
+            for K in sorted(d['occ']) if coupled is None else ():
                 k = self.so[K][0]
                 ik, kj = pl.ij[x, k], pl.ij[k, y]
                 if ik >= 0 and K != I and (K, J) in Fp:
@@ -1029,25 +1204,42 @@ class RefUDLPNO:
                     sm = self.S(p, kj)
                     r -= Fp[(K, I)] * (sm @ self.T2[(K, J)] @ sm.T)
             # oooo ladder
-            Bo = Bt[:, :o, :o]
             Bc = d['Bov']
-            for K in d['occ']:
-                for L in d['occ']:
-                    if K == L:
-                        continue
-                    kl = pl.ij[self.so[K][0], self.so[L][0]]
-                    if kl < 0:
-                        continue
-                    pk, pl_ = d['pos'][K], d['pos'][L]
-                    W = (Bo[:, pk, pi] @ Bo[:, pl_, pj] - Bo[:, pk, pj] @ Bo[:, pl_, pi])
-                    Gc = Bc[:, pk].T @ Bc[:, pl_] - Bc[:, pl_].T @ Bc[:, pk]
-                    W += .5 * np.sum(Gc * t)
-                    sm = self.S(kl, p)
-                    r += .5 * W * (sm.T @ self.T2[(K, L)] @ sm)
+            if blocks is not None:
+                r += blocks.occupied(ladder, Bo, spin, pi, pj, t)
+            else:
+                for K in d['occ']:
+                    for L in d['occ']:
+                        if K == L:
+                            continue
+                        if grouped and (K > L or self.so[K][1]+self.so[L][1] != spin):
+                            continue
+                        kl = pl.ij[self.so[K][0], self.so[L][0]]
+                        if kl < 0:
+                            continue
+                        pk, pl_ = d['pos'][K], d['pos'][L]
+                        W = (Bo[:, pk, pi] @ Bo[:, pl_, pj] - Bo[:, pk, pj] @ Bo[:, pl_, pi])
+                        if (K, L) in ladder:
+                            Gc, projected = ladder[K, L]
+                        else:
+                            if 'exchange' in d:
+                                Gc = d['exchange'][K, L] - d['exchange'][L, K]
+                            else:
+                                Gc = Bc[:, pk].T @ Bc[:, pl_] - Bc[:, pl_].T @ Bc[:, pk]
+                            sm = self.S(kl, p)
+                            projected = sm.T @ self.T2[(K, L)] @ sm
+                            if grouped:
+                                ladder[K, L] = Gc, projected
+                        W += .5 * np.sum(Gc * t)
+                        # W_LK = -W_KL, so one orientation suffices here too.
+                        r += (1. if grouped else .5) * W * projected
             # ring
-            XIJ = self._ring_X(dr, Gu, p, I, J)
-            XJI = self._ring_X(dr, Gu, p, J, I)
-            r += XIJ - XJI - XIJ.T + XJI.T
+            if coupled is None:
+                XIJ = self._ring_X(dr, Gu, p, I, J)
+                XJI = self._ring_X(dr, Gu, p, J, I)
+                r += XIJ - XJI - XIJ.T + XJI.T
+            else:
+                r += coupled[I, J]
             r *= self._spin_mask(p, self.so[I][1], self.so[J][1])
             R[(I, J)] = r
         return R
@@ -1195,7 +1387,7 @@ class RefUDLPNO:
         return D
 
     def triples_sparsity(self, prescreen):
-        opt, pl, n = self.opt, self.pl, self.n
+        opt, pl = self.opt, self.pl
         su.select_triplets(self, prescreen)
         mkn = opt['T_CUT_MKN_TRIPLES_PRE'] if prescreen else opt['T_CUT_MKN_TRIPLES']
         do = opt['T_CUT_DO_TRIPLES_PRE'] if prescreen else opt['T_CUT_DO_TRIPLES']
@@ -1204,7 +1396,7 @@ class RefUDLPNO:
                         for (i, j, k) in self.trip]
         self.t_paos = [su.union(dom.lmo_paos[i], dom.lmo_paos[j], dom.lmo_paos[k])
                        for (i, j, k) in self.trip]
-        self.t_lmos = [np.where((pl.ij[i] >= 0) & (pl.ij[j] >= 0) & (pl.ij[k] >= 0))[0]
+        self.t_lmos = [np.intersect1d(self.lmos[pl.ij[i, j]], pl.neighbors(k), assume_unique=True)
                        for (i, j, k) in self.trip]
         self.tno_scale = np.ones(len(self.trip))
         # spin-orbital triples I < J < K of every spatial triplet
@@ -1223,6 +1415,23 @@ class RefUDLPNO:
                             seen.add(key)
                             self.sot.append((t, key))
 
+    def _tno_basis(self, paos):
+        sd = self.orb.S_pao[np.ix_(paos, paos)]
+        xo, _ = su.orthocanonicalize(sd, self.Fa_pao[np.ix_(paos, paos)], self.opt['S_CUT'])
+        return xo
+
+    def _tno_spectrum(self, i, j, k, paos):
+        """Untruncated triplet space, independent of the TNO cutoff and scale."""
+        xo = self._tno_basis(paos)
+        density = 0.
+        for a, b in ((i, j), (j, k), (i, k)):
+            p = self.pl.ij[a, b]
+            s = self.Xpno[p].T @ self.orb.S_pao[np.ix_(self.pao[p], paos)] @ xo
+            density = density + s.T @ self._pair_density_pno(p) @ s
+        density /= 3.
+        occ, u = np.linalg.eigh(density)
+        return xo, occ[::-1], u[:, ::-1]
+
     def tno_transform(self, t_cut):
         """TNOs per spatial triplet; stored as extra 'pairs' after the real
         ones so that S(), _B_ov() etc. serve triplets too."""
@@ -1230,29 +1439,35 @@ class RefUDLPNO:
         npair = len(pl)
         del self.Xa[npair:], self.Xb[npair:], self.ea[npair:], self.eb[npair:]
         del self.pao[npair:], self.ribfs[npair:], self.Xpno[npair:]
+        if getattr(self, 'somo_domains', None) is not None:
+            del self.somo_domains[npair:]
         self._S = {k: v for k, v in self._S.items() if k[0] < npair and k[1] < npair}
         self._mix = {}
         self.tp = []
+        self._same_tno_ranks = getattr(self, '_reuse_tno_sources', False)
         for t, (i, j, k) in enumerate(self.trip):
             paos = self.t_paos[t]
-            Sd = self.orb.S_pao[np.ix_(paos, paos)]
-            Xo, _ = su.orthocanonicalize(Sd, self.Fa_pao[np.ix_(paos, paos)], opt['S_CUT'])
-            D = 0.
-            for a, b in ((i, j), (j, k), (i, k)):
-                p = pl.ij[a, b]
-                s = self.Xpno[p].T @ self.orb.S_pao[np.ix_(self.pao[p], paos)] @ Xo
-                D = D + s.T @ self._pair_density_pno(p) @ s
-            D /= 3.
-            occ, U = np.linalg.eigh(D)
-            occ, U = occ[::-1], U[:, ::-1]
+            Xo, occ, U = self._tno_spectrum(i, j, k, paos)
             nfin = sum(1 for a in range(len(occ))
                        if abs(occ[a]) >= self.tno_scale[t] * t_cut or a < opt['MIN_TNOS'])
             nfin = max(1, nfin)
+            if self._same_tno_ranks:
+                # Classification takes place after the unscaled energy.
+                # Reuse only if BOTH possible scales give exactly this cut.
+                for scale in (opt['T_CUT_TNO_STRONG_SCALE'], opt['T_CUT_TNO_WEAK_SCALE']):
+                    count = sum(1 for a in range(len(occ))
+                                if abs(occ[a]) >= scale*t_cut or a < opt['MIN_TNOS'])
+                    if max(1, count) != nfin:
+                        self._same_tno_ranks = False
+                        break
             Xt = Xo @ U[:, :nfin]
             q = len(self.pao)
             self.pao.append(paos)
             self.ribfs.append(self.t_ribfs[t])
             self.Xpno.append(Xt)
+            if getattr(self, 'somo_domains', None) is not None:
+                self.somo_domains.append(su.union(self._somos(pl.ij[i, j]),
+                                                  self._somos(pl.ij[j, k])))
             Xa, ea, Xb, eb = self._pair_spaces(q, Xt)
             self.Xa.append(Xa)
             self.ea.append(ea)
@@ -1260,15 +1475,29 @@ class RefUDLPNO:
             self.eb.append(eb)
             self.tp.append(q)
 
+    def _triplet_occupied(self, t, I, J, K):
+        lm = self.t_lmos[t]
+        return sorted({self.so_index[(m, s)] for m in lm for s in (0, 1) if (m, s) in self.so_index}
+                      | {I, J, K})
+
     def _t_spaces_ints(self, t, I, J, K):
         """DF integrals in triplet t's space for the spin orbitals of the
         triplet domain (incl. I, J, K)."""
         q = self.tp[t]
-        lm = self.t_lmos[t]
-        occ = sorted({self.so_index[(m, s)] for m in lm for s in (0, 1) if (m, s) in self.so_index}
-                     | {I, J, K})
+        occ = self._triplet_occupied(t, I, J, K)
         pos = {M: r for r, M in enumerate(occ)}
-        return q, occ, pos, self._B_ov(q, occ, q), self._B_vv(q, q, q), self._B_oo(q, occ)
+        # Consecutive spin triples may have the same spatial TNO domain.
+        # Cache only that domain, never across independent TNO passes.
+        if getattr(self, '_group_spin_blocks', False):
+            last = getattr(self, '_last_triplet_ri', None)
+            if last is not None and last[0] == q and last[1] == occ:
+                self.triplet_ri_hits += 1
+                return last
+        result = q, occ, pos, self._B_ov(q, occ, q), self._B_vv(q, q, q), self._B_oo(q, occ)
+        if getattr(self, '_group_spin_blocks', False) and hasattr(self, 'triplet_ri_builds'):
+            self._last_triplet_ri = result
+            self.triplet_ri_builds += 1
+        return result
 
     def _w_ordered(self, t, q, occ, pos, Bov, Bvv, Boo, I, J, K):
         """w_ijk[a,b,c] = sum_e t_jk^ae <ei||bc> - sum_m t_im^bc <ma||jk>."""
@@ -1329,17 +1558,20 @@ class RefUDLPNO:
 
     def lccsd_t0(self, save=False):
         E = 0.
-        self.e_ijk = np.zeros(len(self.trip))
+        self._last_triplet_ri = None
+        e_ijk = [0.] * len(self.trip)
         if save:
             self.W3, self.V3, self.T3, self.D3 = {}, {}, {}, {}
         for (t, key) in self.sot:
             W, V, D = self._wv(t, *key)
             T3 = W / D
             e = np.sum(T3 * (W + V)) / 6.
-            self.e_ijk[t] += e
+            e_ijk[t] += e
             E += e
             if save:
                 self.W3[key], self.V3[key], self.T3[key], self.D3[key] = W, V, T3, D
+        self._last_triplet_ri = None
+        self.e_ijk = np.array(e_ijk)
         self._sot_trip = {key: t for t, key in self.sot}
         return E
 
@@ -1354,55 +1586,56 @@ class RefUDLPNO:
             if e / e_total > 0.9:
                 break
 
+    def _triples_links(self, key, keyset, *, indexed=False):
+        """Occupied replacements and permutation signs in the triples equations."""
+        # A replacement must pair with both unchanged occupied orbitals.
+        # It need not be a neighbor of the orbital being replaced.
+        a, b, c = (self.so[i][0] for i in key)
+        candidates = set()
+        for i, j in ((a, b), (a, c), (b, c)):
+            candidates.update(self.dom_so[self.pl.ij[i, j]])
+        for L in sorted(candidates):
+            if L in key:
+                continue
+            for pos_, X in enumerate(key):
+                f = self._fock_oo(L, X)
+                if abs(f) < self.opt['F_CUT_T']:
+                    continue
+                ids = list(key)
+                ids[pos_] = L
+                other = tuple(sorted(ids))
+                if other not in keyset:
+                    continue
+                # Only occupied indices are permuted. The virtual indices stay put.
+                sign = -1 if abs(other.index(L)-pos_) % 2 else 1
+                yield other, (sign, L, X) if indexed else sign*f
+
+    def _triples_residual(self, key, keyset):
+        """Spin-orbital residual before projection onto allowed virtual spins."""
+        q = self.tp[self._sot_trip[key]]
+        D = self.D3[key]
+        R = self.W3[key] - D * self.T3[key]
+        for other, f in self._triples_links(key, keyset):
+            s = self.S(q, self.tp[self._sot_trip[other]])
+            R -= f * lib.einsum('aA,bB,cC,ABC->abc', s, s, s, self.T3[other])
+        return R
+
     def lccsd_t_iterations(self):
         """(T) with the occupied Fock couplings (Jiang Eq. 111), spin orbital."""
-        import itertools
         opt = self.opt
-        nso = len(self.so)
         keys = [key for (t, key) in self.sot]
         keyset = set(keys)
         e_old = {k: 0. for k in keys}
         e_cur = {k: np.sum(self.T3[k] * (self.W3[k] + self.V3[k])) / 6. for k in keys}
         e_prev = 0.
 
-        def t3_of(L, J, K, q):
-            """t_{LJK} in triplet space q (permuted and projected)."""
-            ids = (L, J, K)
-            key = tuple(sorted(ids))
-            if key not in keyset:
-                return None
-            perm = [key.index(x) for x in ids]       # position of each index in the key
-            sign = np.linalg.det(np.eye(3)[perm])
-            # antisymmetry in the occupied indices alone (virtuals stay put)
-            T = self.T3[key]
-            qk = self.tp[self._sot_trip[key]]
-            s = self.S(q, qk)
-            T = lib.einsum('aA,bB,cC,ABC->abc', s, s, s, T)
-            return sign * T
         for it in range(1, opt['MAXITER'] + 1):
             rms = 0.
             for key in keys:
                 if abs(e_cur[key] - e_old[key]) < abs(e_old[key] * opt['T_CUT_ITER']):
                     continue
-                I, J, K = key
-                t = self._sot_trip[key]
-                q = self.tp[t]
-                D = self.D3[key]                     # f_ii+f_jj+f_kk - e_a-e_b-e_c
-                R = self.W3[key] - D * self.T3[key]
-                for L in range(nso):
-                    for (pos_, other) in ((0, (J, K)), (1, (I, K)), (2, (I, J))):
-                        X = (I, J, K)[pos_]
-                        if L == X or L in key:
-                            continue
-                        f = self._fock_oo(L, X)
-                        if abs(f) < opt['F_CUT_T']:
-                            continue
-                        ids = list(key)
-                        ids[pos_] = L
-                        Tl = t3_of(*ids, q)
-                        if Tl is None:
-                            continue
-                        R -= f * Tl
+                D = self.D3[key]
+                R = self._triples_residual(key, keyset)
                 msk = D != 1.
                 R = R * msk
                 self.T3[key] = self.T3[key] + R / D * msk
@@ -1456,7 +1689,7 @@ class RefUDLPNO:
             plan.project_cc(self)
         t = self._tick('recompute_pnos', t)
         ck = os.environ.get('DLPNO_CKPT_PNO')
-        if ck:
+        if ck and not getattr(self, '_response_replay', False):
             # state after the CC PNOs (restart of the CC: resume_cc)
             from electrolites.dlpno import checkpoint
             checkpoint.save(self, ck)
@@ -1477,6 +1710,7 @@ class RefUDLPNO:
                       sc_lmp2=self.de_lmp2_eliminated, dipole=self.de_dipole,
                       pno_trunc=self.de_pno_total, ref=self.e_ref)
         if self.triples:
+            self.triplet_ri_builds = self.triplet_ri_hits = 0
             e_corr += _run_triples(self, t)
         self.e['corr'] = e_corr
         self.e['tot'] = self.e_ref + e_corr

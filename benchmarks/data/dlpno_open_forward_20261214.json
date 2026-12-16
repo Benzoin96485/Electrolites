@@ -1,0 +1,675 @@
+{
+  "probe": "benchmarks.dlpno_open_local",
+  "level": "t1",
+  "threads": 1,
+  "coefficient_cutoffs": 1e-05,
+  "units": "seconds, bytes, Eh, Eh/bohr",
+  "job": 63191675,
+  "graph": true,
+  "active_gpus": 1,
+  "protocol": "--dimers 0 1 --spacing 3 --compare 3 --forward. One undisplaced CPU parent for each geometry. Warm up once, then rotate three modes three times. Per-gradient setup included. Previous GPU disables GROUP_SPIN, CCSD_SHARE and TRIPLES_BATCH. No AO pair screening for timings.",
+  "timings": [
+    {
+      "dimers": 0,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "median_seconds": {
+        "previous_gpu": 3.6246414000052027,
+        "gpu": 2.3909606540109962,
+        "cpu": 3.152033616002882
+      },
+      "previous_over_new": 1.5159770169888094,
+      "cpu_over_gpu": 1.3183126249757122,
+      "max_gradient_delta": 2.358668815816145e-13,
+      "modes": {
+        "previous_gpu": {
+          "seconds": [
+            3.6203909629839472,
+            3.63608449100866,
+            3.6246414000052027
+          ],
+          "primal_iterations": [
+            2,
+            2,
+            2
+          ],
+          "shared_ri_reads": 1400,
+          "max_adjoint_residual": 2.542660526572149e-12,
+          "median_stages": {
+            "ccsd_seconds": 0.9431495140015613,
+            "triples_seconds": 0.805297626007814,
+            "setup_seconds": 0.3332197990093846,
+            "krylov_seconds": 0.035395601007621735
+          },
+          "gemms": 4269,
+          "workspace_bytes": 16254904,
+          "scatter_bytes": 21344240,
+          "fixed_bytes": 14093776,
+          "kernel_launches": 62
+        },
+        "gpu": {
+          "seconds": [
+            2.3909606540109962,
+            2.3650852470018435,
+            2.45717347599566
+          ],
+          "primal_iterations": [
+            0,
+            0,
+            0
+          ],
+          "shared_ri_reads": 340,
+          "max_adjoint_residual": 2.5426327709965335e-12,
+          "median_stages": {
+            "ccsd_seconds": 0.3666928170132451,
+            "triples_seconds": 0.45395645100506954,
+            "setup_seconds": 0.2495555059867911,
+            "krylov_seconds": 0.0350890569970943
+          },
+          "gemms": 2883,
+          "workspace_bytes": 14942416,
+          "scatter_bytes": 18902016,
+          "fixed_bytes": 13936376,
+          "kernel_launches": 63
+        },
+        "cpu": {
+          "seconds": [
+            2.9627389870001934,
+            3.1771011350210756,
+            3.152033616002882
+          ],
+          "primal_iterations": [
+            0,
+            0,
+            0
+          ],
+          "shared_ri_reads": 340,
+          "max_adjoint_residual": 2.5426535876782452e-12,
+          "median_stages": {
+            "ccsd_seconds": 0.3361053870175965,
+            "triples_seconds": 0.5479663499863818,
+            "setup_seconds": 3.3102696761488914e-07,
+            "krylov_seconds": 1.3241605210059788
+          }
+        }
+      }
+    },
+    {
+      "dimers": 1,
+      "gpu": "NVIDIA A100-SXM4-40GB",
+      "median_seconds": {
+        "previous_gpu": 6.401217704988085,
+        "gpu": 3.9519420150027145,
+        "cpu": 7.015544015011983
+      },
+      "previous_over_new": 1.6197650878194092,
+      "cpu_over_gpu": 1.7752143094152064,
+      "max_gradient_delta": 4.912736883966318e-14,
+      "modes": {
+        "previous_gpu": {
+          "seconds": [
+            6.401217704988085,
+            6.359320851013763,
+            6.655259044986451
+          ],
+          "primal_iterations": [
+            2,
+            2,
+            2
+          ],
+          "shared_ri_reads": 2519,
+          "max_adjoint_residual": 3.933854110516055e-12,
+          "median_stages": {
+            "ccsd_seconds": 2.2676172369974665,
+            "triples_seconds": 1.2918983990093693,
+            "setup_seconds": 0.6740608149848413,
+            "krylov_seconds": 0.04344151000259444
+          },
+          "gemms": 8064,
+          "workspace_bytes": 20656512,
+          "scatter_bytes": 26592176,
+          "fixed_bytes": 16167088,
+          "kernel_launches": 53
+        },
+        "gpu": {
+          "seconds": [
+            3.965994440979557,
+            3.9519420150027145,
+            3.844605726975715
+          ],
+          "primal_iterations": [
+            0,
+            0,
+            0
+          ],
+          "shared_ri_reads": 490,
+          "max_adjoint_residual": 3.933861049409959e-12,
+          "median_stages": {
+            "ccsd_seconds": 1.0565951059979852,
+            "triples_seconds": 0.6637010350241326,
+            "setup_seconds": 0.45845203701173887,
+            "krylov_seconds": 0.042643708002287894
+          },
+          "gemms": 5728,
+          "workspace_bytes": 18917832,
+          "scatter_bytes": 22906688,
+          "fixed_bytes": 15976608,
+          "kernel_launches": 55
+        },
+        "cpu": {
+          "seconds": [
+            7.015544015011983,
+            6.91823521599872,
+            7.0998541729932185
+          ],
+          "primal_iterations": [
+            0,
+            0,
+            0
+          ],
+          "shared_ri_reads": 490,
+          "max_adjoint_residual": 3.933849773707365e-12,
+          "median_stages": {
+            "ccsd_seconds": 0.9652963870030362,
+            "triples_seconds": 0.6175358959881123,
+            "setup_seconds": 2.9098009690642357e-07,
+            "krylov_seconds": 3.8926890139991883
+          }
+        }
+      }
+    }
+  ],
+  "gpu_fd": [
+    {
+      "dimers": 0,
+      "atoms": 3,
+      "spacing_angstrom": 3.0,
+      "energy": -38.60551252178423,
+      "gradient": [
+        [
+          0.0022733340578399213,
+          0.015149904296500299,
+          0.008132372438075543
+        ],
+        [
+          -0.0064847840120545435,
+          -0.04884114930200879,
+          -0.0017966186634854366
+        ],
+        [
+          0.004211449954214671,
+          0.033691245005507395,
+          -0.006335753774590773
+        ]
+      ],
+      "fd_atom": 1,
+      "fd_axis": 2,
+      "step_bohr": 0.0001,
+      "finite_difference": -0.0017966174681305347,
+      "fd_error": -1.1953549018672849e-09,
+      "translation_max": 1.096345236817342e-15,
+      "ri_pair_cut": 0.0,
+      "derivative_elements": 23166,
+      "ccsd_root": {
+        "rms": 1.2634853689772334e-12,
+        "energy_error": 7.424616477180734e-16,
+        "residual_max": 3.924721658776775e-12
+      },
+      "ccsd_reused": true,
+      "triplet_ri": {
+        "builds": 15,
+        "hits": 15
+      },
+      "forward": {
+        "backend": "cupy",
+        "kind": "overlap_forward",
+        "order": 3,
+        "calls": 5,
+        "batches": 9,
+        "links": 18,
+        "expanded_size": 13762,
+        "rms": 1.7489488283394954e-12,
+        "energy_change": 1.3259581150074085e-13,
+        "fallback": false
+      },
+      "residual_max": {
+        "lmp2": [
+          5.7462715141731735e-16,
+          2.2863915621895714e-13
+        ],
+        "ccsd": [
+          3.924721658776775e-12,
+          2.5426327709965335e-12
+        ],
+        "triples": [
+          6.615478564259147e-13,
+          3.016358864071922e-15
+        ]
+      },
+      "original_9fb8481_all_9_fd_max_error": 2.3721305891788447e-09
+    },
+    {
+      "dimers": 1,
+      "atoms": 5,
+      "spacing_angstrom": 3.0,
+      "energy": -39.282314428145895,
+      "gradient": [
+        [
+          0.004370884172281748,
+          0.026621692007105596,
+          0.06340988141112969
+        ],
+        [
+          -0.013663100780056451,
+          -0.09989209043500792,
+          -0.024087586282626215
+        ],
+        [
+          0.008267639115347926,
+          0.07314545485547233,
+          -0.03940470774149554
+        ],
+        [
+          -9.453145254181405e-05,
+          -0.0005745301706788913,
+          -0.003517523889627644
+        ],
+        [
+          0.0011191089449687185,
+          0.0006994737431087203,
+          0.0035999365026188057
+        ]
+      ],
+      "fd_atom": 4,
+      "fd_axis": 2,
+      "step_bohr": 0.0001,
+      "finite_difference": 0.003599933506848174,
+      "fd_error": 2.9957706315641985e-09,
+      "translation_max": 9.08995101411847e-16,
+      "ri_pair_cut": 0.0,
+      "derivative_elements": 18900,
+      "ccsd_root": {
+        "rms": 9.48117165853858e-12,
+        "energy_error": -2.443184543565735e-14,
+        "residual_max": 2.8412591361284172e-11
+      },
+      "ccsd_reused": true,
+      "triplet_ri": {
+        "builds": 15,
+        "hits": 15
+      },
+      "forward": {
+        "backend": "cupy",
+        "kind": "overlap_forward",
+        "order": 3,
+        "calls": 5,
+        "batches": 1,
+        "links": 18,
+        "expanded_size": 7290,
+        "rms": 5.502330959869618e-12,
+        "energy_change": 4.055410792336983e-13,
+        "fallback": false
+      },
+      "residual_max": {
+        "lmp2": [
+          1.0464603907651466e-14,
+          4.7368001823567085e-14
+        ],
+        "ccsd": [
+          2.8412591361284172e-11,
+          3.933856712601269e-12
+        ],
+        "triples": [
+          1.3406062233765762e-12,
+          3.7218085601267714e-15
+        ]
+      },
+      "matched_cpu_max_delta": 3.6238026468460305e-13
+    },
+    {
+      "dimers": 2,
+      "atoms": 7,
+      "spacing_angstrom": 3.0,
+      "energy": -40.41930437911805,
+      "gradient": [
+        [
+          0.00433609074839407,
+          0.026620596346598552,
+          0.0634046015401381
+        ],
+        [
+          -0.013666222983531009,
+          -0.0998887361039195,
+          -0.024086348905781027
+        ],
+        [
+          0.008262730018337067,
+          0.07314175278271695,
+          -0.03940228432492186
+        ],
+        [
+          0.00023889441280269905,
+          -0.0006013565939665044,
+          -0.00367519085719685
+        ],
+        [
+          0.0014658708556927105,
+          0.0007268722636596713,
+          0.003754481313140469
+        ],
+        [
+          -0.001571136609148354,
+          -0.0015570822084080387,
+          -0.008771051824288612
+        ],
+        [
+          0.0009337735574516687,
+          0.0015579535133170633,
+          0.008775793058909825
+        ]
+      ],
+      "fd_atom": 6,
+      "fd_axis": 2,
+      "step_bohr": 0.0001,
+      "finite_difference": 0.008775791755510909,
+      "fd_error": 1.3033989165744941e-09,
+      "translation_max": 1.8093165854438098e-15,
+      "ri_pair_cut": 0.0001,
+      "derivative_elements": 30870,
+      "ccsd_root": {
+        "rms": 8.085155764247716e-12,
+        "energy_error": -8.354428260304303e-15,
+        "residual_max": 2.681450428621793e-11
+      },
+      "ccsd_reused": true,
+      "triplet_ri": {
+        "builds": 15,
+        "hits": 15
+      },
+      "forward": {
+        "backend": "cupy",
+        "kind": "overlap_forward",
+        "order": 3,
+        "calls": 5,
+        "batches": 1,
+        "links": 18,
+        "expanded_size": 13310,
+        "rms": 4.07134169160138e-12,
+        "energy_change": 4.0545716198554793e-13,
+        "fallback": false
+      },
+      "residual_max": {
+        "lmp2": [
+          1.0523980626086417e-14,
+          4.6571327103121594e-14
+        ],
+        "ccsd": [
+          2.681450428621793e-11,
+          4.038872535028215e-12
+        ],
+        "triples": [
+          1.3405201010899059e-12,
+          3.7192471324942744e-15
+        ]
+      },
+      "matched_cpu_max_delta": 4.922902363535542e-13
+    }
+  ],
+  "cpu_3_angstrom": [
+    {
+      "dimers": 1,
+      "atoms": 5,
+      "nao": 9,
+      "pairs": 16,
+      "spin_triples": 10,
+      "ri_pair_cut": 0.0001,
+      "envelopes": {
+        "enabled": true,
+        "count": 5,
+        "maximum": 9,
+        "total": 45
+      },
+      "unscreened": {
+        "integral_elements": 8424,
+        "derivative_elements": 17280,
+        "largest_derivative_bytes": 41472,
+        "gradient_seconds": 8.575731716002338,
+        "translation_max": 9.159339953157541e-16
+      },
+      "screened": {
+        "integral_elements": 8424,
+        "derivative_elements": 17280,
+        "largest_derivative_bytes": 41472,
+        "gradient_seconds": 8.142701656004647,
+        "translation_max": 9.159339953157541e-16
+      },
+      "energy_change": 0.0,
+      "max_gradient_change": 0.0
+    },
+    {
+      "dimers": 2,
+      "atoms": 7,
+      "nao": 11,
+      "pairs": 19,
+      "spin_triples": 10,
+      "ri_pair_cut": 0.0001,
+      "envelopes": {
+        "enabled": true,
+        "count": 7,
+        "maximum": 11,
+        "total": 77
+      },
+      "unscreened": {
+        "integral_elements": 15972,
+        "derivative_elements": 37224,
+        "largest_derivative_bytes": 76032,
+        "gradient_seconds": 9.367940689000534,
+        "translation_max": 1.8301332671555315e-15
+      },
+      "screened": {
+        "integral_elements": 12276,
+        "derivative_elements": 28332,
+        "largest_derivative_bytes": 25344,
+        "gradient_seconds": 9.533136576006655,
+        "translation_max": 1.7911019889460533e-15
+      },
+      "energy_change": -1.645616976020392e-11,
+      "max_gradient_change": 1.8826578317143738e-10,
+      "fd_atom": 6,
+      "fd_axis": 2,
+      "step_bohr": 0.0001,
+      "finite_difference": 0.008775790405479711,
+      "fd_error": 2.653592998114185e-09
+    },
+    {
+      "dimers": 3,
+      "atoms": 9,
+      "nao": 13,
+      "pairs": 22,
+      "spin_triples": 10,
+      "ri_pair_cut": 0.0001,
+      "envelopes": {
+        "enabled": true,
+        "count": 9,
+        "maximum": 13,
+        "total": 117
+      },
+      "unscreened": {
+        "integral_elements": 27040,
+        "derivative_elements": 67392,
+        "largest_derivative_bytes": 119808,
+        "gradient_seconds": 10.678464694996364,
+        "translation_max": 2.8961208431432794e-15
+      },
+      "screened": {
+        "integral_elements": 16800,
+        "derivative_elements": 41400,
+        "largest_derivative_bytes": 25344,
+        "gradient_seconds": 10.830552337982226,
+        "translation_max": 2.9047944605231635e-15
+      },
+      "energy_change": 3.5221603411628166e-11,
+      "max_gradient_change": 1.7141224984557057e-10
+    },
+    {
+      "dimers": 4,
+      "atoms": 11,
+      "nao": 15,
+      "pairs": 25,
+      "spin_triples": 10,
+      "ri_pair_cut": 0.0001,
+      "envelopes": {
+        "enabled": true,
+        "count": 11,
+        "maximum": 15,
+        "total": 165
+      },
+      "unscreened": {
+        "integral_elements": 42300,
+        "derivative_elements": 109800,
+        "largest_derivative_bytes": 172800,
+        "gradient_seconds": 11.97933142198599,
+        "translation_max": 2.1423834928313568e-15
+      },
+      "screened": {
+        "integral_elements": 21996,
+        "derivative_elements": 56484,
+        "largest_derivative_bytes": 25344,
+        "gradient_seconds": 12.100955381989479,
+        "translation_max": 2.099882767669925e-15
+      },
+      "energy_change": 7.263878387675504e-11,
+      "max_gradient_change": 1.8441739281505054e-10
+    }
+  ],
+  "cpu_rohf_hydrogen_chains": [
+    {
+      "atoms": 5,
+      "pair_cut": 0.0001,
+      "triplet_ri": {
+        "builds": 15,
+        "hits": 15
+      },
+      "envelopes": {
+        "enabled": true,
+        "count": 5,
+        "maximum": 5,
+        "total": 25
+      },
+      "pairs": 9,
+      "spin_triples": 10,
+      "derivative_elements": 4200,
+      "energy": -2.70029523647794,
+      "translation_max": 7.494005416219807e-16,
+      "finite_difference": 0.042264293316218726,
+      "fd_error": 1.7853289124847294e-09,
+      "step_bohr": 0.0001,
+      "fd_atom": 4,
+      "fd_axis": 0
+    },
+    {
+      "atoms": 7,
+      "pair_cut": 0.0001,
+      "triplet_ri": {
+        "builds": 39,
+        "hits": 66
+      },
+      "envelopes": {
+        "enabled": true,
+        "count": 7,
+        "maximum": 7,
+        "total": 49
+      },
+      "pairs": 16,
+      "spin_triples": 35,
+      "derivative_elements": 11844,
+      "energy": -3.815663503186526,
+      "translation_max": 6.245004513516506e-16,
+      "max_gradient_change": 1.8494901651844309e-09,
+      "finite_difference": 0.044381531723036716,
+      "fd_error": 1.7416684205961985e-09,
+      "step_bohr": 0.0001,
+      "fd_atom": 6,
+      "fd_axis": 0
+    },
+    {
+      "atoms": 7,
+      "pair_cut": 0.0,
+      "triplet_ri": {
+        "builds": 39,
+        "hits": 66
+      },
+      "envelopes": {
+        "enabled": true,
+        "count": 7,
+        "maximum": 7,
+        "total": 49
+      },
+      "pairs": 16,
+      "spin_triples": 35,
+      "derivative_elements": 12348,
+      "energy": -3.815663502701538,
+      "translation_max": 5.551115123125783e-16,
+      "max_gradient_change": 0.0
+    },
+    {
+      "atoms": 9,
+      "pair_cut": 0.0001,
+      "triplet_ri": {
+        "builds": 75,
+        "hits": 174
+      },
+      "envelopes": {
+        "enabled": true,
+        "count": 9,
+        "maximum": 9,
+        "total": 81
+      },
+      "pairs": 25,
+      "spin_triples": 83,
+      "derivative_elements": 23184,
+      "energy": -4.9304349903539215,
+      "translation_max": 1.8596235662471372e-15,
+      "max_gradient_change": 7.958772571536876e-09
+    },
+    {
+      "atoms": 9,
+      "pair_cut": 1e-06,
+      "triplet_ri": {
+        "builds": 75,
+        "hits": 174
+      },
+      "envelopes": {
+        "enabled": true,
+        "count": 9,
+        "maximum": 9,
+        "total": 81
+      },
+      "pairs": 25,
+      "spin_triples": 83,
+      "derivative_elements": 25200,
+      "energy": -4.930434987845919,
+      "translation_max": 1.817990202823694e-15,
+      "max_gradient_change": 8.568659670693535e-11
+    },
+    {
+      "atoms": 9,
+      "pair_cut": 0.0,
+      "triplet_ri": {
+        "builds": 75,
+        "hits": 174
+      },
+      "envelopes": {
+        "enabled": true,
+        "count": 9,
+        "maximum": 9,
+        "total": 81
+      },
+      "pairs": 25,
+      "spin_triples": 83,
+      "derivative_elements": 27216,
+      "energy": -4.930434987887683,
+      "translation_max": 1.8110513089197866e-15,
+      "max_gradient_change": 0.0
+    }
+  ]
+}

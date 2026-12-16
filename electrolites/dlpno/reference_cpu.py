@@ -3,6 +3,7 @@
 The GPU production driver is unchanged.  This small independent setup is
 useful for response verification on machines without a CUDA device.
 """
+import os
 from types import FunctionType, SimpleNamespace
 
 import numpy as np
@@ -13,6 +14,7 @@ from scipy.sparse.linalg import LinearOperator, minres, eigsh
 
 from . import setup as su
 from .ref_rhf import RefDLPNO
+from .ref_uhf2 import RefUDLPNO2
 
 
 def rebind(function, **names):
@@ -51,6 +53,10 @@ def orbitals(mol, s, f, c, nocc, ncore, localizer='boys', c_lmo=None,
     return result
 
 
+class _BoysPolishingError(RuntimeError):
+    """The current occupied rotation could not be polished by Newton steps."""
+
+
 def stationary_boys(mol, coefficients, tol=1e-10):
     """Polish the final CIAH orbitals using the actual final gradient.
 
@@ -69,11 +75,11 @@ def stationary_boys(mol, coefficients, tol=1e-10):
         h = LinearOperator((len(g), len(g)), matvec=hop, rmatvec=hop, dtype=float)
         step, status = minres(h, -g, rtol=1e-11, maxiter=1000)
         if status or np.max(abs(hop(step)+g)) > max(tol*.1, 1e-11):
-            raise RuntimeError('Boys polishing Hessian solve did not converge')
+            raise _BoysPolishingError('Boys polishing Hessian solve did not converge')
         if np.max(abs(step), initial=0.) > .1:
-            raise RuntimeError('Boys polishing is outside the local stationary basin')
+            raise _BoysPolishingError('Boys polishing is outside the local stationary basin')
         c = c @ expm(loc.unpack_uniq_var(step))
-    raise RuntimeError('Boys polishing did not reach its gradient tolerance')
+    raise _BoysPolishingError('Boys polishing did not reach its gradient tolerance')
 
 
 def boys_curvature(mol, coefficients):
@@ -154,7 +160,19 @@ def minimum_boys(mol, coefficients, tol=1e-10):
                     rotation[:, ids] = rotation[:, ids]@pair_rotation
             if largest < 1e-8:
                 break
-        c = stationary_boys(mol, c@rotation, tol=tol)
+        c = c @ rotation
+        try:
+            c = stationary_boys(mol, c, tol=tol)
+        except _BoysPolishingError:
+            # Nearly coincident orbital centers can leave a soft collective
+            # rotation after the Jacobi sweeps. Seek a better stationary
+            # basin with CIAH, keeping the same gradient and curvature tests.
+            retry = lo.Boys(mol, c)
+            retry.init_guess = None
+            retry.conv_tol = 1.e-14
+            retry.conv_tol_grad = min(tol, 1.e-10)
+            retry.max_cycle = 300
+            c = stationary_boys(mol, retry.kernel(), tol=tol)
     raise AssertionError('unreachable')
 
 
@@ -218,3 +236,110 @@ _setup.dipole_pair_energies = dipole_pair_energies
 
 class CPUDLPNO(RefDLPNO):
     setup = rebind(RefDLPNO.setup, su=_setup)
+
+
+def _localize_open(mol, coefficients, method, conv_tol, mf):
+    """Polish each occupied block separately, retaining its Boys basin."""
+    if method.lower() not in ('boys', 'fb'):
+        raise NotImplementedError('The open-shell CPU reference supports Boys localization')
+    if coefficients.shape[1] < 2:
+        return coefficients
+    loc = lo.Boys(mol, coefficients)
+    loc.init_guess = None
+    loc.conv_tol = conv_tol
+    loc.conv_tol_grad = min(1e-9, np.sqrt(conv_tol * .1))
+    loc.max_cycle = 200
+    loc.verbose = 0
+    return stationary_boys(mol, loc.kernel())
+
+
+_open_setup = SimpleNamespace(**vars(_setup))
+_open_setup.Orbitals = su.Orbitals
+_open_setup.localize = _localize_open
+
+
+class CPUUDLPNO(RefUDLPNO2):
+    """ROHF or UHF/QRO host amplitudes with dense or local correlation RI."""
+    setup = rebind(RefUDLPNO2.setup, su=_open_setup)
+    _localize_occupied = rebind(RefUDLPNO2._localize_occupied, su=_open_setup)
+
+    def __init__(self, *args, integral_backend='dense', ri_backend='cpu',
+                 lmo_cut=0., pao_cut=0., cache_bytes=64 << 20, ri_pair_cut=0.,
+                 dipole_tail_options=None, local_screening_options=None, somo_hops=None,
+                 ensure_minimum=False, coupled_singles=False, singles_floor=0., **kwargs):
+        super().__init__(*args, **kwargs)
+        if integral_backend not in ('dense', 'local') or ri_backend not in ('cpu', 'gpu'):
+            raise ValueError('Expected dense/local integrals and cpu/gpu RI evaluation')
+        if integral_backend == 'dense' and (ri_backend != 'cpu' or lmo_cut or pao_cut or ri_pair_cut):
+            raise ValueError('RI screening or GPU blocks require integral_backend="local"')
+        if not all(np.isfinite(c) and c >= 0 for c in (lmo_cut, pao_cut)):
+            raise ValueError('Coefficient cutoffs must be finite and nonnegative')
+        if cache_bytes < 0:
+            raise ValueError('cache_bytes must be nonnegative')
+        self.integral_backend, self.ri_backend = integral_backend, ri_backend
+        self.sparse_pairs = integral_backend == 'local'
+        if somo_hops is not None and (not self.sparse_pairs or isinstance(somo_hops, bool)
+                                      or not isinstance(somo_hops, (int, np.integer)) or somo_hops < 1):
+            raise ValueError('somo_hops requires a positive integer and local RI')
+        self.somo_hops = somo_hops
+        self.ensure_minimum = ensure_minimum
+        if not np.isfinite(singles_floor) or singles_floor < 0. or (singles_floor and not coupled_singles):
+            raise ValueError('singles_floor must be nonnegative and requires coupled_singles')
+        self.singles_floor = float(singles_floor)
+        self.coupled_singles = coupled_singles
+        self._group_spin_blocks = self.sparse_pairs and os.environ.get('DLPNO_OPEN_GROUP_SPIN', '1') == '1'
+        self.local_ri_options = dict(lmo_cut=lmo_cut, pao_cut=pao_cut, cache_bytes=cache_bytes,
+                                     ri_pair_cut=ri_pair_cut)
+        if local_screening_options is not None and dipole_tail_options is None:
+            raise ValueError('Local DOI screening requires dipole_tail_options')
+        if dipole_tail_options is not None and not self.sparse_pairs:
+            raise ValueError('The hierarchical dipole tail requires local integrals')
+        self.dipole_tail_options = None if dipole_tail_options is None else dict(dipole_tail_options)
+        self.local_screening_options = None if local_screening_options is None else dict(local_screening_options)
+        self.screen_storage = 'sparse' if dipole_tail_options is not None else 'dense'
+        self.pao_screen = 'component'
+
+    def lccsd_t_iterations(self):
+        """Reuse the fixed occupied links only within this numerical (T) solve."""
+        if not self.sparse_pairs or os.environ.get('DLPNO_OPEN_PARENT_T_LINKS', '1') != '1':
+            return super().lccsd_t_iterations()
+        self._parent_t_links = {}
+        try:
+            return super().lccsd_t_iterations()
+        finally:
+            del self._parent_t_links
+
+    def _triples_residual(self, key, keyset):
+        links = getattr(self, '_parent_t_links', None)
+        if links is None:
+            return super()._triples_residual(key, keyset)
+        if key not in links:
+            q = self.tp[self._sot_trip[key]]
+            links[key] = [(other, f, self.S(q, self.tp[self._sot_trip[other]]))
+                          for other, f in self._triples_links(key, keyset)]
+        residual = self.W3[key] - self.D3[key] * self.T3[key]
+        for other, f, s in links[key]:
+            # Fetch the current amplitude in the original Gauss-Seidel order.
+            # Transform the A index, then B and C by two batched products.
+            m, n = s.shape
+            u = (s @ self.T3[other].reshape(n, n*n)).reshape(m, n, n)
+            residual -= f * ((s @ u) @ s.T)
+        return residual
+
+    def _minimum_boys(self, coefficients, block):
+        if self.localizer.lower() not in ('boys', 'fb'):
+            raise NotImplementedError('The open-shell CPU reference supports Boys localization')
+        # Separated fragments can give delocalized canonical orbitals at
+        # a stationary saddle. Reuse the curvature-tested Jacobi localizer.
+        seed = lo.Boys(self.mol, coefficients).get_init_guess('atomic')
+        localized, info = minimum_boys(self.mol, coefficients @ seed)
+        self.localization_info[block] = info
+        # Keep labels stable under changes to the canonical orbital ordering.
+        return localized[:, np.argsort(np.argmax(abs(localized), axis=0), kind='stable')]
+
+    def _setup_ri(self):
+        if self.integral_backend == 'dense':
+            return super()._setup_ri()
+        from .local import _ri_provider
+        self.local_integrals = _ri_provider(self, **self.local_ri_options)
+        self.local_integrals.attach_ri(self, tracked=False)

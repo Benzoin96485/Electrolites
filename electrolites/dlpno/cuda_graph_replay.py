@@ -24,7 +24,7 @@ def budget():
 
 class Replay:
     """One device/stream, immutable primal coefficients, mutable seed buffers."""
-    def __init__(self, function, seeds, *, memory_bytes=None):
+    def __init__(self, function, seeds, *, memory_bytes=None, blas_factory=None):
         start = time.perf_counter()
         self.device = cp.cuda.Device().id
         self.stream = cp.cuda.get_current_stream()
@@ -43,7 +43,7 @@ class Replay:
         try:
             from .cuda_graph_blas import CaptureBLAS
             from .reverse import _capture_backend
-            self.blas = CaptureBLAS(self.stream)
+            self.blas = (blas_factory or CaptureBLAS)(self.stream)
             caller_allocator = cp.cuda.get_allocator()
             with cp.cuda.using_allocator(self.pool.malloc):
                 self.inputs = [cp.array(x, copy=True, order='C') for x in seeds]

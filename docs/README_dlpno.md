@@ -35,9 +35,22 @@ generations, TNOs and continuous screening corrections.  It requires
 tightly converged RHF and stationary Boys orbitals.  See the
 [derivation, preparation example and validation](DLPNO_ANALYTIC_GRADIENT.md)
 for the supported scope and the current dense, per-coordinate response
-cost.  Open-shell energy support does not extend to gradients yet.
+cost.
 
-For the shared local-integral energy and coordinate-independent adjoint,
+For high-spin ROHF or UHF/QRO, the default gradient of a dense energy
+parent uses the dense CPU adjoint. The [open-shell gradient guide](DLPNO_OPEN_GRADIENT.md)
+also describes experimental local RI, spatial screening and GPU options.
+Use `dl.nuc_grad_method(integral_backend='local', ri_backend='gpu', backend='cupy').kernel()`
+to run the three-center work and amplitude transpose products on one GPU.
+The local gradient transports the parent CCSD amplitudes into the
+recomputed spin spaces and streams shell tiles of the RI derivatives.
+Orbital response still uses the CPU. See the
+[matched CPU/GPU runs](DLPNO_OPEN_GRADIENT.md#earlier-locality-and-device-checks),
+[multi-GPU settings](DLPNO_OPEN_GRADIENT.md#distributing-mixed-rings-and-triples-sources)
+and [open-shell chemistry checks](DLPNO_OPEN_GRADIENT.md#open-shell-chemistry-checks-2026-12-16)
+for timings, finite differences and cases where the reference or selection changed.
+
+For the closed-shell local-integral energy and coordinate-independent adjoint,
 use `mf.DLPNO_CCSD_T(integral_backend='local', triples='t1')`, then
 `dl.nuc_grad_method(backend='cupy').kernel()`.  The
 [local adjoint derivation and scaling audit](DLPNO_LOCAL_ADJOINT.md) describe

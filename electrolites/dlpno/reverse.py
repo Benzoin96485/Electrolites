@@ -61,6 +61,19 @@ class IndexedCotangent:
         self.shape, self.key, self.values = shape, key, values
 
     def add_to(self, target):
+        # Basic indexing visits each destination at most once. In particular
+        # a large local block can be added as a strided array instead of
+        # issuing an unbuffered scatter for every element. Keep add.at for
+        # advanced indices (including repeated orbital labels) and aliases.
+        if (type(target) is np.ndarray and type(self.values) is np.ndarray
+                and (self.values.size >= 256 or type(self.key) in (slice, int))
+                and (target.flags.c_contiguous or target.flags.f_contiguous)):
+            keys = self.key if isinstance(self.key, tuple) else (self.key,)
+            if (all(type(k) in (int, slice) or isinstance(k, np.integer)
+                    or k is None or k is Ellipsis for k in keys)
+                    and not np.may_share_memory(target, self.values)):
+                target[self.key] += self.values
+                return
         _xp([target]).add.at(target, self.key, self.values)
 
 
@@ -121,6 +134,10 @@ def operation(value, operands, pullback, selected_pullback=None, *, async_pullba
              if array_module(record.value) is not value_xp}
 
     def operand_bar(bar, index, shape):
+        # Local matrix products usually return the full parent shape. Avoid
+        # an axis scan and a new view on every edge of a large CPU graph.
+        if not mixed and type(bar) is np.ndarray and bar.shape == shape:
+            return bar
         bar = _unbroadcast(bar, shape)
         xp = mixed.get(index)
         if xp is None:
@@ -135,6 +152,15 @@ def operation(value, operands, pullback, selected_pullback=None, *, async_pullba
         return convert(bar)
 
     if selected_pullback is None:
+        if len(active) == 1:
+            i, parent = active[0]
+
+            def reverse_one(bar):
+                return (operand_bar(pullback(bar)[i], i, parent.value.shape),)
+
+            return Variable._from_record(Record(value, [parent], reverse_one,
+                                                 owns_cotangents=owns_cotangents))
+
         def reverse(bar):
             all_bars = pullback(bar)
             return tuple(operand_bar(all_bars[i], i, record.value.shape) for i, record in active)
@@ -142,9 +168,12 @@ def operation(value, operands, pullback, selected_pullback=None, *, async_pullba
                                                        owns_cotangents=owns_cotangents))
 
     def reverse_selected(bar, needed):
-        requested = [False]*len(operands)
-        for need, (i, _) in zip(needed, active):
-            requested[i] = need
+        if len(active) == len(operands):
+            requested = list(needed)
+        else:
+            requested = [False]*len(operands)
+            for need, (i, _) in zip(needed, active):
+                requested[i] = need
         all_bars = selected_pullback(bar, requested)
         return tuple(operand_bar(all_bars[i], i, record.value.shape) if need else None
                      for need, (i, record) in zip(needed, active))
@@ -416,7 +445,7 @@ class Linearization:
                                value_elements=sum(r.value.size for r in self.records),
                                value_bytes=sum(r.value.nbytes for r in self.records))
 
-    def __call__(self, seeds, *, release_graph=False, release_inputs=False):
+    def __call__(self, seeds, *, release_graph=False, release_inputs=False, source_window=None):
         """Evaluate a VJP, optionally consuming an exclusively owned graph.
 
         Krylov actions keep the default reusable graph. A final density
@@ -425,7 +454,11 @@ class Linearization:
         records survive by default; the consumed graph must not be used
         again. ``release_inputs`` also discards requested primal inputs
         after their final use, retaining only their independent bars.
+        A host source window may defer explicitly registered numerical
+        pullbacks while keeping graph visits and accumulation on this thread.
         """
+        if source_window is not None and (not release_graph or self.has_async_pullbacks):
+            raise ValueError('A host source window requires a consuming graph without asynchronous records')
         if self.has_async_pullbacks:
             import os
             if os.environ.get('DLPNO_ASYNC_SOURCE_REVERSE','0') == '1':
@@ -488,7 +521,10 @@ class Linearization:
         for record, seed in zip(self.outputs, seeds):
             if record in self.active:
                 accumulate(record, seed)
-        for record in reversed(self.records):
+        records = reversed(self.records)
+        if source_window is not None:
+            records = source_window.visit(records, self, bars, accumulate, stats)
+        for record in records:
             bar = bars.get(record)
             if bar is not None and record.pullback is not None and record not in self.stops:
                 if record.selected_pullback is None:

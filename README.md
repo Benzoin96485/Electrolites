@@ -38,7 +38,7 @@ each one.
 | | |
 |---|---|
 | **DLPNO-CCSD(T0) on proteins and long chains** | Crambin (642 atoms, 6177 basis functions, def2-SVP) runs on one 4×A100-80GB node. C300H602/def2-TZVP (12 912 functions) takes 2291 s after the SCF on 4 GPUs. Trp-cage (304 atoms) takes 1939 s on 4 GPUs. ORCA 6.1.1 takes about 2290 s on 64 cores and runs out of memory on 128 |
-| **DLPNO-CCSD(T) analytic gradients** | Closed shell, at the LMP2, CCSD, (T0) and iterative (T) levels. The full gradient of a 120-atom water cluster takes 47 min on 4 GPUs and agrees with finite differences to 1.1e-7 Eh/bohr. The ORCA 7 manual documents no DLPNO-CC gradient |
+| **DLPNO-CCSD(T) analytic gradients** | LMP2, CCSD, (T0) and iterative (T). The closed-shell gradient of a 120-atom water cluster takes 47 min on 4 GPUs, with two components checked against finite differences to 1.1e-7 Eh/bohr. [High-spin ROHF and UHF/QRO gradients](docs/DLPNO_OPEN_GRADIENT.md) have a dense CPU reference and experimental local RI and multi-GPU options. |
 | **Canonical coupled cluster with gradients** | DF-CCSD(T) analytic gradients (RHF) and DF-UCCSD(T) analytic gradients (UHF and high-spin ROHF). DF-UCCSD(T) energies on UHF and high-spin ROHF references; the DF-UCCSD is 48x faster than PySCF on 16 threads. EOM-EE-CCSD is up to 118x faster than a 128-core CPU node |
 | **Rank-reduced EOM-CCSD** | Reproduces TeraChem's RR-CCSD / RR-EOM-CCSD on 22 transition-metal complexes, with a median deviation of 3.1 meV and a median 6.7x shorter wall time |
 | **Multireference** | The GPU CASSCF is 32–60x faster per macro-iteration than PySCF on a CPU node. FIC-CASPT2 agrees with ORCA 6.1.1 to 1e-8 Eh and is 14–50x faster than ORCA's fastest CPU-node run. MS-, XMS-, XDW- and RMS-CASPT2 and QD-NEVPT2 are also available |
@@ -202,8 +202,8 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | Double hybrids (25 named) | RKS, UKS | [E] | [E] | — |
 | DF-CCSD, DF-CCSD(T) | RHF | [E] | [E] | — |
 | DF-UCCSD, DF-UCCSD(T) | UHF, high-spin ROHF | [E] | [E] DF-UCCSD and DF-UCCSD(T) on UHF and high-spin ROHF | — |
-| DLPNO-MP2 | RHF; ROHF / QRO | [E] | [E] RHF | — |
-| DLPNO-CCSD(T0), DLPNO-CCSD(T) | RHF; ROHF / QRO | [E] | [E] RHF | — |
+| DLPNO-MP2 | RHF, ROHF / QRO | [E] | [E] RHF, high-spin ROHF / QRO (CPU, optional GPU acceleration) | — |
+| DLPNO-CCSD(T0), DLPNO-CCSD(T) | RHF, ROHF / QRO | [E] | [E] RHF, high-spin ROHF / QRO (CPU, optional GPU acceleration) | — |
 | CASSCF, SA-CASSCF (DF) | any spin | [E] | [E], with SA-CASSCF NACs | — |
 | MC-PDFT, NEVPT2, CASPT2 and multistate variants | CASSCF / CASCI | [E] | — | — |
 | EOM-CCSD, RR-EOM-CCSD, ADC(2) | RHF | [E] | — | — |
@@ -254,7 +254,8 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | capability | how |
 |---|---|
 | DLPNO-CCSD(T0) and DLPNO-CCSD(T), closed and open shell | `enable('dlpno')`, `mf.DLPNO_CCSD_T(pno=..., triples='t0' or 't1')` |
-| Standalone DLPNO-MP2: RHF energy and gradient, ROHF/QRO energy | `enable('dlpno_mp2')`, `mf.DLPNO_MP2()` |
+| Standalone DLPNO-MP2 energy and gradient, including optional ROHF/QRO singles | `enable('dlpno_mp2')`, `mf.DLPNO_MP2()` |
+| [High-spin ROHF and UHF/QRO analytic gradients](docs/DLPNO_OPEN_GRADIENT.md) with optional local RI, GPU triples derivatives and Jacobian transpose products | `mf.DLPNO_CCSD_T(triples='t1').nuc_grad_method(integral_backend='local', backend='cupy', ri_backend='gpu')` |
 | [LED and fragment-pairwise LED](docs/M2_LED.md) for RHF and high-spin ROHF/QRO | `mf.DLPNO_CCSD_T(fragments=..., led=True)`, then `led.interaction`. GPU correlation with host analysis |
 | [Projected HFLD](docs/M3_HFLD.md) with automatic or explicit noncovalent fragments, subsystem grouping, UHF or QRO reference energy and optional HF/LED | `enable('hfld')`, `mf.HFLD(fragments=..., led=True)` |
 | Analytic gradients (RHF) of LMP2, CCSD, (T0) and iterative (T), from a shared energy/gradient forward pass | `electrolites.dlpno.local.LocalDLPNO(...).nuc_grad_method()` |
@@ -267,13 +268,14 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | Crambin / def2-SVP | 642 atoms, 6177 functions | 4×A100-80GB, 4 h allocations with restarts | E_corr = −53.0485 Eh, about 8.6 h. The 2016 paper reports 93.6 h |
 | Trp-cage / def2-SVP | 304 atoms, 2906 functions | 4×A100-80GB | 1939 s. ORCA 6.1.1 takes about 2290 s on 64 cores and runs out of memory on 128 |
 | Accuracy: TightPNO (T0) error against canonical RI-CCSD(T), aug-cc-pVTZ | benzonitrile, phenyl radical | — | +1.80 / +1.61 mEh. ORCA 6.1 gives +5.80 / +4.29 mEh |
-| Gradient: (H2O)40, NormalPNO, iterative (T) | 120 atoms, 960 AOs | 4×A100-80GB | 47.2 min. Finite differences agree to 1.09e-7 Eh/bohr |
+| Gradient: (H2O)40, NormalPNO, iterative (T) | 120 atoms, 960 AOs | 4×A100-80GB | 47.2 min. Two components agree with finite differences to 1.09e-7 Eh/bohr |
 | Gradient: C34H70, NormalPNO, iterative (T) | 104 atoms, 826 AOs | 1 or 4×A100-80GB | 5613 s on one GPU and 3050 s on four |
 
 [DLPNO energy guide](docs/README_dlpno.md),
 [gradient usage and validation](docs/DLPNO_MULTIGPU_VALIDATED.md),
 [shared-forward API](docs/DLPNO_SHARED_FORWARD.md),
 [analytic derivation](docs/DLPNO_ANALYTIC_GRADIENT.md),
+[open-shell derivation and validation](docs/DLPNO_OPEN_GRADIENT.md),
 [local adjoint](docs/DLPNO_LOCAL_ADJOINT.md),
 [standalone DLPNO-MP2](docs/M1_DLPNO_MP2.md).
 
@@ -497,7 +499,9 @@ lifted ip2 kernels, which are correct but were measured not to pay off).
   and PySCF 2.13. The measurements here were made on NVIDIA A100 nodes
   (40 GB and 80 GB cards, four per node).
 * **Devices.** Every patch module except `fast1e` asserts a single device.
-  DLPNO energies and gradients use all GPUs of a node.
+  DLPNO energies and local closed-shell gradients use all GPUs of a node.
+  High-spin gradients can distribute CCSD and iterative triples work across
+  [independent GPU lists](docs/DLPNO_OPEN_GRADIENT.md#distributing-mixed-rings-and-triples-sources).
 * **Roadmap.**
   [docs/Electrolites_Next_Development_Plan.md](docs/Electrolites_Next_Development_Plan.md)
   plans the work in milestones M0–M6. M1 is merged (PR #4): analysis, active
@@ -518,9 +522,9 @@ lifted ip2 kernels, which are correct but were measured not to pay off).
   [Part 2](docs/ORCA7_COMPARISON_ORCA_ONLY.md) lists the reverse. Both were
   written at `0f13575`, before M1 and M2. The roadmap's status tables record
   which Part 2 rows have shipped since.
-* **Not available yet**, among others: COSX/RIJCOSX, point-group symmetry,
-  open-shell DLPNO gradients, open-shell EOM properties (left vectors,
-  transition moments), SOC-TDDFT with solvent, coupled-perturbed ZFS, full EPR g-tensors, F12, and LED.
+* **Remaining limitations** include COSX/RIJCOSX, point-group symmetry,
+  fragment-dependent DLPNO gradients, open-shell EOM properties (left vectors,
+  transition moments), SOC-TDDFT with solvent, coupled-perturbed ZFS, full EPR g-tensors and F12.
 
 ## Documentation map
 
@@ -528,7 +532,7 @@ lifted ip2 kernels, which are correct but were measured not to pay off).
 |---|---|
 | Kernel replacements | [GPU4PYSCF_KERNELS](docs/GPU4PYSCF_KERNELS.md), the `README_fast*.md` rounds, `README_gridresp_on`, `README_mgga_repro`, PARI fitting (`README_dflocal*`), `DIRECT_SURVEY`, `UPGRADE_1.8.1`, `ROUND2_1.8.1`, `ROUND3_B4A`, `ROUND4_B4B`, `HESSIAN_1.8.1`, `RESPONSE_1.8.1`, `DF_WORK_LIST`, `OPENSHELL_*`, `VV10_OPENSHELL`, `KERNEL_TARGETS_1.8.1`, `CATALOGUE_06_STATUS`, `PRIM_PAIR_AND_JIT` |
 | Added methods | [FEATURE_TARGETS_PYSCF_2.13](docs/FEATURE_TARGETS_PYSCF_2.13.md) (the catalogue and the write-up of each phase), `CPU_BASELINE`, `M1_*`, `M2_*` |
-| Local correlation | `README_dlpno`, `DLPNO_MULTIGPU_VALIDATED`, `DLPNO_SHARED_FORWARD`, `DLPNO_ANALYTIC_GRADIENT`, `DLPNO_LOCAL_ADJOINT`, `DLPNO_MULTIGPU_HISTORY`, `M1_DLPNO_MP2`, `M2_MULTILEVEL_DLPNO`, `M2_LED`, `M3_HFLD` |
+| Local correlation | `README_dlpno`, `DLPNO_MULTIGPU_VALIDATED`, `DLPNO_SHARED_FORWARD`, `DLPNO_ANALYTIC_GRADIENT`, `DLPNO_OPEN_GRADIENT`, `DLPNO_LOCAL_ADJOINT`, `DLPNO_MULTIGPU_HISTORY`, `M1_DLPNO_MP2`, `M2_MULTILEVEL_DLPNO`, `M2_LED`, `M3_HFLD` |
 | Multireference | [MRPT2_PLAN](docs/MRPT2_PLAN.md) |
 | Spin-crossing kinetics | [SPIN_CROSSING_PLAN](docs/SPIN_CROSSING_PLAN.md) |
 | SCF policies | `ADAPTIVE_SCF`, `SCF_STALL_VALIDATION`, `SCF_POSITIVE_REGRESSION`, `DF_METRIC_GUARD` |

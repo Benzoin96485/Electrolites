@@ -27,6 +27,75 @@ def test_stationary_boys_saddle_is_repaired():
     assert np.max(abs(repaired@repaired.T-original@original.T)) < 1e-12
 
 
+@pytest.mark.parametrize('case', ['mn1', 'cu2', 'mn2f2'])
+def test_aqua_occupied_minima(case):
+    from benchmarks.dlpno_open_metals import extended_reference, molecule, reference
+    from benchmarks.dlpno_open_triples import _local
+    mf = reference(molecule(case), second_order=case == 'mn2f2')
+    assert mf.converged
+    assert np.linalg.norm(mf.get_grad(mf.mo_coeff, mf.mo_occ)) < 1.e-10
+    if np.finfo(np.longdouble).nmant > np.finfo(float).nmant:
+        assert abs(extended_reference(mf)-mf.e_tot) < 1.e-10
+    d = _local(mf, ensure_minimum=True, MIN_TNOS=1)
+    d.setup()
+    assert 'domo' in d.localization_info
+    if case.startswith('mn'):
+        assert 'somo' in d.localization_info
+    if case == 'mn2f2':
+        assert set(d.somo_idx) <= d._covered_dipole_centers
+        assert d._distant_tail_energy == 0.
+    for info in d.localization_info.values():
+        assert info['verified_minimum']
+        assert info['stationary_residual'] < 1.e-10
+        assert info['scaled_curvature'] >= -1.e-8
+
+
+@pytest.mark.parametrize('case,spin,charge', [('mn4f', 5, -2), ('cu4f', 1, -2),
+                                              ('cu2f2', 1, 0), ('cu4', 1, 2),
+                                              ('mn2f2', 5, 0), ('mn4', 5, 2)])
+def test_four_coordinate_metal_inputs(case, spin, charge):
+    from benchmarks.dlpno_open_metals import molecule
+    from benchmarks.dlpno_open_spatial import displacement
+    mol = molecule(case)
+    assert mol.spin == spin and mol.charge == charge
+    donors = [i for i in range(1, mol.natm) if mol.atom_symbol(i) in ('O', 'F')]
+    assert len(donors) == 4
+    lengths = np.linalg.norm(mol.atom_coords(unit='Angstrom')[donors], axis=1)
+    assert min(lengths) > 1.7 and max(lengths) < 2.3
+    xyz = molecule(case, 2.e-4).atom_coords()
+    np.testing.assert_allclose(xyz-mol.atom_coords(), 2.e-4*displacement(mol.natm, seed=472),
+                               atol=1.e-13, rtol=0.)
+
+
+def test_metal_displacements_require_empty_tail_for_changed_tree(monkeypatch):
+    from types import SimpleNamespace
+    from benchmarks import dlpno_open_metals as metals
+
+    def point(label):
+        tree = SimpleNamespace(signature=label, exclusions={(0, 1)})
+        info = dict(sources=2, exclusions=1, topology_sha256=label,
+                    direct_pairs=0, far_cell_pairs=0, represented_pairs=0)
+        return SimpleNamespace(n=2, mol=None, orb=SimpleNamespace(C_lmo=np.eye(2)),
+                               _dipole_tail_tree=tree, dipole_tail_diagnostics=info,
+                               _benchmark_mp2=((0, 1, 5),), _benchmark_passes=[1], e={'dipole': 0.})
+
+    monkeypatch.setattr(metals, 'signature', lambda d: (d.n, d._dipole_tail_tree.signature))
+    monkeypatch.setattr(metals.gto, 'intor_cross', lambda *args: np.eye(2))
+    left, right = point('a'), point('b')
+    assert metals.compare_branches(left, right) == 1.
+    right._benchmark_mp2 = ((0, 1, 6),)
+    with pytest.raises(RuntimeError, match='selections'):
+        metals.compare_branches(left, right)
+    right = point('b')
+    right.dipole_tail_diagnostics['represented_pairs'] = 1
+    with pytest.raises(RuntimeError, match='selections'):
+        metals.compare_branches(left, right)
+    right = point('b')
+    right._benchmark_passes = [2]
+    with pytest.raises(RuntimeError, match='selections'):
+        metals.compare_branches(left, right)
+
+
 def test_normalized_cholesky_roundoff_ties_are_deterministic():
     from electrolites.dlpno.setup import pivoted_cholesky
     matrix = np.array([[1., .8, .2], [.8, 1., .4], [.2, .4, 1.]])
@@ -65,6 +134,16 @@ def water_pair():
     base = CPUDLPNO(mf, triples=None, verbose=0)
     base.setup()
     return base
+
+
+def test_empty_pao_mask_preserves_ao_rows(water_pair):
+    maps = LocalRIBlocks(water_pair, lmo_cut=1.e-5, pao_cut=1.e-5).maps
+    columns = np.empty(0, dtype=int)
+    rows, coefficients = maps.matrix('pao', columns, [0, 2])
+    mask = maps.mask('pao', columns, rows)
+    assert mask.dtype == np.bool_
+    assert mask.shape == coefficients.shape == (len(rows), 0)
+    assert maps.mask('pao', columns, rows[:0]).shape == (0, 0)
 
 
 def test_local_block_exact_limit_and_bounded_cache(water_pair):

@@ -369,6 +369,7 @@ class AdjointDLPNO(RefDLPNO):
             self._lmp2_pno_pair = MethodType(_checkpointed_mp2_pno_pair, self)
             self._tno_triplet = MethodType(_checkpointed_tno_triplet, self)
         import os
+        self._split_t0_sources = os.environ.get('DLPNO_SPLIT_T0_SCREEN', '1') == '1'
         if os.environ.get('DLPNO_GRADIENT_DEVICES'):
             from .parallel_local_gpu import configure
             configure(self, checkpoint_pnos=checkpoint_pnos, checkpoint_ccsd=checkpoint_ccsd)
@@ -413,6 +414,14 @@ class AdjointDLPNO(RefDLPNO):
             self.qab *= (self._base.doi_uv > self.opt['T_CUT_DO_UV'])[None]
         self._S = {}
         self.dip_e = self._dipole_energy(r)
+
+    def _t0_total(self, energies):
+        # The first total is unused by kernel(), but preserve its value and
+        # derivative for callers evaluating a single T0 pass. Later passes
+        # require a vector for sorting and the iterative triples solver.
+        vector = self.numeric.array(energies)
+        self.e_ijk = energies if getattr(self, '_split_screen', False) else vector
+        return np.sum(vector)
 
     def _primal_state(self):
         state = object.__new__(RefDLPNO)
@@ -1027,8 +1036,7 @@ def _checkpointed_triples(self, save=False):
             diagnostics['count'] += 1
             diagnostics['stored_output_bytes'] += sum(value.v.nbytes for value in result)
         batch_diagnostics.update(reuse_reads=reuse_reads, workspace_limit_bytes=workspace_limit)
-        self.e_ijk = self.numeric.array(energies)
-        return np.sum(self.e_ijk)
+        return self._t0_total(energies)
     for group in groups:
         bound = workspace_bytes([_layout(view, t) for t in group]) if batch_size else 0
         use_batch = batch_size and bound <= workspace_limit
@@ -1058,8 +1066,7 @@ def _checkpointed_triples(self, save=False):
         diagnostics['discarded_value_bytes'] += info['inner_value_bytes']
         diagnostics['stored_output_bytes'] += info['output_bytes']
         diagnostics['largest_local_value_bytes'] = max(diagnostics['largest_local_value_bytes'], info['inner_value_bytes'])
-    self.e_ijk = self.numeric.array(energies)
-    return np.sum(self.e_ijk)
+    return self._t0_total(energies)
 
 
 _setup = SimpleNamespace(**{name: getattr(su, name) for name in dir(su) if not name.startswith('__')})
