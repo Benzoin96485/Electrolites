@@ -8,10 +8,11 @@ The dense CPU reference accepts a GPU energy parent. The experimental
 local implementation can move three-center integrals, their derivatives,
 the iterative triples solve, CCSD integral products, spin-resolved
 triples sources and their derivatives, and repeated amplitude transpose
-products to one GPU. The CCSD transpose and the
+products to one GPU. The CCSD transpose,
 [iterative triples couplings](#open-shell-t3-spin-sectors-on-multiple-gpus)
-can also use independent lists of GPUs. Validation covers small organic radicals, metal
-aqua ions and separated hydrogen fragments up to 41 atoms.
+and [CCSD ring and triples sources](#distributing-mixed-rings-and-triples-sources)
+can also use independent lists of GPUs. Validation covers small organic
+radicals, metal aqua ions and separated hydrogen fragments up to 41 atoms.
 
 ## Getting started
 
@@ -1799,7 +1800,8 @@ The existing full host transpose verifies the solution. A shared
 intermediate can appear on several devices, increasing aggregate memory
 and setup time. This list controls only the CCSD transpose. Use
 `DLPNO_OPEN_TRIPLES_DEVICES` to distribute iterative triples separately.
-RI, orbital response and the final host sweep remain on their original paths.
+The [source settings](#distributing-mixed-rings-and-triples-sources)
+control the mixed RI ring and the TNO projections independently.
 
 #### Reproduction and scope
 
@@ -2991,6 +2993,198 @@ python -m benchmarks.dlpno_open_capacity c5 --mode gradient --ri-cache-mib 1024 
 python -m pytest -q tests/test_dlpno_open_triples_parallel.py
 ```
 
+### Distributing mixed rings and triples sources
+
+With a local CuPy gradient, each device list selects CUDA-visible
+ordinals. The four settings are independent. One ordinal exercises the
+same algorithm on a single GPU. The new ring and triples source paths
+are opt-in. The CPU energy parent and the independent host checks are
+unchanged.
+
+| Gradient operation | Environment variable | Option for `dlpno_open_capacity` |
+|---|---|---|
+| CCSD residual transpose | `DLPNO_OPEN_CCSD_DEVICES` | `--devices` |
+| Iterative (T1) and adjoint | `DLPNO_OPEN_TRIPLES_DEVICES` | `--triples-devices` |
+| Mixed CCSD ring | `DLPNO_OPEN_RING_DEVICES` | `--ring-devices` |
+| TNO–PNO overlaps, W, V, denominators and T0 energy | `DLPNO_OPEN_TRIPLES_SOURCE_DEVICES` | `--triples-source-devices` |
+
+#### Mixed CCSD ring
+
+[The ring implementation](../electrolites/dlpno/open_ring_parallel.py)
+groups right spaces $q$ by the canonical left spatial pair $p$. Let
+$r=(q,K,J)$ denote a requested row. On the ordered auxiliary domain of
+$p$ with lower Cholesky factor $L$, collect $B_{KJ}$ as columns of $F$
+and the occupied–virtual blocks $B_{Jb}$ as columns of $A$. Distinct
+spin rows with the same $J$ share its columns of $A$. Solve
+
+$$
+H=[W,C]=L^{-T}[F,A].
+$$
+
+Let $Q$ contain raw three-center virtual–virtual integrals on the left
+space and the union of right labels in this tile. Let $O_K$ be the
+corresponding occupied–virtual block for spatial orbital $K$. Pad the
+alpha coefficients with zeros in the SOMO rows. Write $X$ for the
+left coefficients and $Y_q$ for the right coefficients embedded in
+the tile union. The undressed ring is
+
+$$
+G_r=\sum_P W_{Pr} Q_P,\qquad
+E_{JK}=C_J^T O_K,\qquad
+R_r=M_K \odot (E_{JK}Y_q) - M_{pq}\odot(X^T G_rY_q).
+$$
+
+$M_K$ selects the spin of $K$ on the right and $M_{pq}$ selects
+equal virtual spins. The reverse differentiates both products and
+reduces all contributions to a common $(J,K)$ block or right space
+before applying the triangular-solve derivative
+
+$$
+[\bar F,\bar A]=L^{-1}\bar H,\qquad
+\bar L=-H[\bar F,\bar A]^T .
+$$
+
+The Cholesky pullback handles the restriction to triangular variations.
+The derivative includes zero-valued weights and repeated indices.
+Self pairs reuse their existing CCSD integrals. The planner bisects
+the right-domain list if the estimated workspace exceeds
+`DLPNO_OPEN_RING_WORKSPACE_MIB` (default 256 MiB per device).
+A single oversized mixed domain takes the previous contraction path.
+
+#### TNO–PNO projections and the triples source sweep
+
+[The triples implementation](../electrolites/dlpno/open_triples_projected.py)
+packs the TNO coefficients $X$ and participating pair coefficients $Y$
+as rows in two tile-local bases. The rectangular metric $M$ contains
+the selected PAO overlap and the identity for common SOMO labels.
+Each device builds $S=P(XMY^T)$ for its own batch. $P$ removes the
+opposite-spin rectangles. The existing W/V contractions gather
+only the required blocks. Ordered amplitudes $T_{ij}$ and $T_{ji}$
+remain distinct even when their virtual spaces coincide.
+
+After the W/V pullback, scatter-add repeated overlap contributions and
+apply the same spin mask to obtain $Z$. With $U=XM$, the reverse is
+
+$$
+\bar Y=Z^T U,\qquad \bar U=ZY,\qquad
+\bar X=\bar U M^T,\qquad \bar M=X^T\bar U .
+$$
+
+Only the PAO block of $\bar M$ is variable. This removes an individual
+host record for each TNO–PNO overlap in the batch. The earlier
+TNO–TNO links of the iterative solve have their own device list.
+The planner includes the union and projection panels in
+`DLPNO_OPEN_TRIPLES_SOURCE_WORKSPACE_MIB` and splits batches as needed.
+An oversized singleton first tries the original source tile, then the
+existing scalar path. The energy prescreen retains independent records
+so that seeding a discarded triplet cannot activate a separate retained
+tile.
+
+[The common driver](../electrolites/dlpno/open_source_devices.py)
+prepares one tile per participating device, enqueues contractions and
+pinned output copies before waiting, and merges the results in tile
+order. Each GPU reuses its current stream. New streams per tile left
+CuPy with separate lists of free blocks. On C₅ a prototype reached
+63,628 MiB on one card in job 63297858. That trial was stopped early
+and excluded from performance ratios. Workspace estimates cover local
+array scratch. Device memory pools, library workspaces, the CCSD plan
+and the outer host graph have separate footprints.
+
+#### Matched A100 measurements on C₅H₁₁· (2026-12-16)
+
+The [source partition record](../benchmarks/data/dlpno_open_source_partition_20261216.json)
+includes device counts, tile counts, timings, source hashes, gradients and
+the hash of the [independent CPU energy record](../benchmarks/data/dlpno_open_spin_parallel_20261216.json).
+Both trials used ROHF/STO-3G on the same 16-atom radical, with a C₃H₇·
+warm-up. In each job one process reloaded the same converged CPU parent
+from job 63279303 for each mode. Each mode ran once in the listed order.
+Response times include energy replay, all adjoints and the nuclear
+contractions. They exclude the original energy calculation, reading the
+parent and final garbage collection.
+
+The control uses the compact iterative (T1) solver on one GPU.
+“Other reverse” subtracts the CCSD and triples adjoint solves including
+their setup and checks from correlation reverse. The CCSD source timer
+includes integral preparation and the ring construction during replay.
+Each memory entry is a per-device maximum sampled at 200 ms intervals for
+the benchmark process. The table omits idle device contexts.
+
+Job 63297539 measured the ring change alone at `d82b848`. The CCSD
+transpose and iterative triples stayed on device 0.
+
+| Ring path | CCSD sources (s) | Other reverse (s) | Response (s) |
+|---|---:|---:|---:|
+| Two devices | 1.65 | 26.02 | 81.18 |
+| Original | 6.51 | 31.42 | 86.83 |
+| One device | 1.54 | 26.07 | 75.75 |
+
+The single-device change improved the full response by 1.146×.
+CCSD transpose setup varied from 6.74 to 9.88 s even with a fixed
+device list. Small differences between runs need repeated measurements.
+
+Job 63298126 measured the combined changes at `c8f063d`. The
+“Sources” row splits the ring and W/V contractions together while
+both iterative solvers remain on device 0. The “Joint” row splits all
+four stages. “Single” enables both new paths on device 0.
+
+| Mode | CCSD sources (s) | Triples replay (s) | Other reverse (s) | Correlation reverse (s) | Response (s) | GPU peaks (MiB) |
+|---|---:|---:|---:|---:|---:|---:|
+| Control | 6.68 | 15.68 | 30.76 | 45.30 | 90.81 | 9786 |
+| Joint | 1.40 | 12.97 | 23.04 | 37.43 | 73.67 | 6778, 5944 |
+| Sources | 1.42 | 13.14 | 23.39 | 35.17 | 71.82 | 9636, 956 |
+| Single | 1.41 | 13.23 | 23.39 | 35.18 | 71.99 | 9642 |
+
+The joint run handled 1,976 mixed spatial domains in 40 waves.
+The two devices received 3,778 and 3,838 ring rows in each direction.
+The three TNO passes contributed 3,202 and 3,197 forward spin triples.
+Only two passes contributed to the reverse on this branch, with 2,206
+and 2,060 rows. The two GPUs formed 40,104 local overlaps in total.
+No oversized tile required fallback. The number of active host records
+fell from 481,905 in the control to 436,632 in the joint run.
+CCSD transpose setup took 9.71 s and host verification took 2.75 s
+in the joint run.
+
+Enabling both new paths on one device gave a 1.261× speedup over
+the control. Relative to that new single-device run, using a second
+GPU gave 1.002× with just the two source partitions and 0.977× with
+all four partitions. The small time differences do not establish an
+incremental speedup. The largest per-device peak fell from 9,642 to
+6,778 MiB (29.7%) in the joint run. This leaves the 1.10× gate for
+larger parallel timing experiments unmet. The new paths remain
+optional. The timings do not include the parent single point.
+
+#### Numerical checks
+
+The CPU reference energies from job 63294912 were reused after checking
+the parent hashes, geometry, SCF stability, selected domains, PAO pivots,
+MP2 ranks and three TNO passes. The independent central differences
+use a step of 1e-4 bohr. Across the recorded gradients, maximum errors
+were 7.64e-10 Hartree/bohr for the C₃ random direction,
+1.82e-9 for the C₅ random direction and 9.05e-10 for carbon 0 x on C₅.
+The random directions were translation-free with seed 472. The largest
+difference across all Cartesian components, including the previous
+compact single-GPU gradients, was 2.78e-13 Hartree/bohr. The directional
+tolerance is 2e-8 Hartree/bohr. The maximum solver residual was below
+8e-12. The two GPU tests of the full CH₂⁺ response also compare with
+the QRO NumPy gradient.
+
+The following commands rebuild the parent for each run. The response
+timer is `runs[0].seconds`. For a single-device run set the four lists
+to `0`. Omit the two source options and unset their environment
+variables for the control.
+
+```bash
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+export DLPNO_OPEN_SOURCE_WORKERS=3 DLPNO_OPEN_TRIPLES_SOURCE_WORKSPACE_MIB=1024
+export DLPNO_OPEN_RING_WORKSPACE_MIB=256
+python -m benchmarks.dlpno_open_capacity c5 --mode gradient --ri-cache-mib 1024 \
+    --devices 0,1 --triples-devices 0,1 --ring-devices 0,1 \
+    --triples-source-devices 0,1 --output joint.json
+python -m pytest -q tests/test_dlpno_open_source_partition.py
+python -m pytest -q tests/test_dlpno_open_ring_parallel.py tests/test_dlpno_open_triples_sources.py \
+    tests/test_dlpno_open_triples_parallel.py
+```
+
 ## Scope and failure modes
 
 - Use real, high-spin, occupied-first ROHF or UHF orbitals with integer
@@ -3015,6 +3209,7 @@ python -m pytest -q tests/test_dlpno_open_triples_parallel.py
   union of AO supports can grow. Atom subsets reduce only part of the
   final contraction. The [closed-shell local GPU implementation](DLPNO_LOCAL_ADJOINT.md)
   has separate scaling and memory characteristics. Open-shell GPU
-  partitioning covers the CCSD amplitude transpose, iterative T3
-  couplings and their overlap and Fock derivatives. Connected-system
+  partitioning covers the CCSD amplitude transpose, the mixed ring,
+  TNO–PNO projections, W/V and their source derivatives, and iterative
+  T3 couplings with their overlap and Fock derivatives. Connected-system
   linear scaling of the full open-shell gradient remains unverified.
