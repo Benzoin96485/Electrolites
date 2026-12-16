@@ -291,6 +291,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | ADC(2) excitation, ionisation and attachment energies, EE oscillator strengths and IP/EA spectroscopic factors | `enable('adc')` [E] | EE is 19x, IP 2–7x and EA 5–14x faster |
 | [RI-CIS(D) for RHF singlets and triplets](docs/M3_CIS_D.md) with independent scaling of the four spin components | `enable('cis_d')`, `cis_d.analyze`, `cis_d.rescale` [E] | 84 excitation energies on CPU and GPU agree with ORCA 7 to within 4.56e-7 Eh |
 | [Nine global double hybrids for TDA and full TDDFT](docs/M3_DH_TD.md), including SCS and SOS singlets and triplets | `enable('dh_td')`, `dh_td.reference`, `dh_td.analyze`, `dh_td.reweight` [E] | 240 corrected excitation energies on CPU and GPU agree with ORCA 7 to within 7.6e-7 Eh |
+| [15 long-range corrected double hybrids](docs/M3_DH_TD_LC.md) for singlet and triplet TDA and full TDDFT | `dh_td.reference`, `dh_td.analyze`, `dh_td.reweight` [E] | 768 corrected energies within 4.43e-6 Eh of matched ORCA 7.0.0 NoRI and RIJONX controls, CPU and GPU within 3.48e-9 Eh |
 | ECD rotatory strengths (length and velocity gauge) for RHF/RKS TDA/TDDFT | `enable('ecd')` [E] | Agrees with exact CIS to 2.4e-10 a.u. |
 | Natural transition orbitals and transition densities | `enable('nto')` [E] | — |
 

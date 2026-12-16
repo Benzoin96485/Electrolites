@@ -7,7 +7,7 @@ from pyscf import df, fci, gto
 
 from benchmarks.cis_d import DATA, compare, reference
 from benchmarks.triplet_grad import solve
-from electrolites import cis_d
+from electrolites import cis_d, dh_td
 
 
 @pytest.mark.parametrize('name', ['water', 'h2co'])
@@ -31,7 +31,7 @@ def test_orca_components(name, singlet):
     np.testing.assert_allclose(reverse['components'], result['components'], atol=1e-12, rtol=0)
 
 
-def _determinants(td, root, auxbasis):
+def _determinants(td, root, auxbasis, *, nonunit=False):
     """Project H|CIS> onto doubles and H|0> onto ground-state MP2 pairs."""
     mol = td.mol
     x, _ = td.xy[root]
@@ -69,7 +69,9 @@ def _determinants(td, root, auxbasis):
     ground = np.zeros_like(den)
     ground[0, 0] = 1
     singles = excite(ground)
-    np.testing.assert_allclose(np.linalg.norm(singles), 1., atol=1e-13, rtol=0)
+    norm2 = np.sum(singles**2)
+    if not nonunit:
+        np.testing.assert_allclose(norm2, 1., atol=1e-13, rtol=0)
     hg, hs = action(ground), action(singles)
     doubles = holes[:, None]+holes[None, :] == 2
     opposite = (holes[:, None] == 1) & (holes[None, :] == 1)
@@ -77,7 +79,7 @@ def _determinants(td, root, auxbasis):
     for mask in (doubles & ~opposite, opposite):
         mp2 = np.zeros_like(den)
         mp2[mask] = -hg[mask]/den[mask]
-        indirect.append(np.sum(hs*excite(mp2))-np.sum(hg*mp2))
+        indirect.append(np.sum(hs*excite(mp2))-norm2*np.sum(hg*mp2))
         direct.append(np.sum(hs[mask]**2/(td.e[root]-den[mask])))
     return indirect+direct
 
@@ -91,6 +93,25 @@ def test_explicit_determinants(singlet):
     for i in [0, 3]:
         ref = _determinants(td, i, aux)
         np.testing.assert_allclose(a['components'][i], ref, atol=1e-10, rtol=0)
+
+
+@pytest.mark.parametrize('singlet', [True, False])
+def test_forward_doubles_determinants(singlet):
+    """The forward TD amplitudes in Grimme and Neese retain their own norm."""
+    from pyscf import tdscf
+    from benchmarks.triplet_grad import solve_response
+
+    mol = gto.M(atom='Li 0 0 0; H .05 .03 1.58', basis='sto-3g', verbose=0)
+    mf = dh_td.reference(mol, 'WB2PLYP').run(conv_tol=1e-11)
+    td = tdscf.rks.TDDFT(mf)
+    td.singlet, td.nstates = singlet, 2
+    solve_response(td, False, dense=True)
+    aux = 'def2-svp-ri'
+    a = dh_td.analyze(td, 'WB2PLYP', projection='x', auxbasis=aux)
+    x, y = td.xy[0]
+    assert np.linalg.norm(y) > 1e-4 and 2*np.sum(x**2) > 1.
+    ref = _determinants(td, 0, aux, nonunit=True)
+    np.testing.assert_allclose(a['components'][0], ref, atol=1e-10, rtol=0)
 
 
 @pytest.mark.parametrize('spin_sign', [1, -1])

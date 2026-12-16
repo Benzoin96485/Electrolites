@@ -352,7 +352,7 @@ register('cis_d', 'cis_d',
              'Independent same- and opposite-spin T and U coefficients.')
 
 register('dh_td', 'dh_td',
-         doc='[roadmap G05/A05] Global double-hybrid TDA and TDDFT '
+         doc='[roadmap G05/A05] Global and long-range corrected double-hybrid TDA and TDDFT '
              'excitation energies with RI doubles on CPU or GPU, including '
              'spin-component and opposite-spin scaling.')
 

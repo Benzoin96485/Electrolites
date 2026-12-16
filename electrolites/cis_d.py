@@ -29,16 +29,43 @@ def rescale(result, scaling):
     return dict(result, scaling=scale, correction=shift, excitation=result['cis']+shift)
 
 
-def _factors(mol, c, auxbasis, xp):
-    """(P,p,q) three-index MO integrals with the inverse square-root metric."""
+def _factors(mol, c, auxbasis, xp, rs=None):
+    """(P,p,q) MO factors. The metric is always full Coulomb.
+
+    Only the optional ORCA 7 NoRI convention mixes the three-centre
+    integrals, with rs = (omega, short-range HF fraction).
+    """
     from pyscf import df
     if xp is np:
         from pyscf import lib
-        eri = df.incore.cholesky_eri(mol, auxbasis=auxbasis)
+        if rs is None:
+            eri = df.incore.cholesky_eri(mol, auxbasis=auxbasis)
+        else:
+            from scipy.linalg import solve_triangular
+            omega, hf = rs
+            aux = df.make_auxmol(mol, auxbasis)
+            raw = hf*df.incore.aux_e2(mol, aux, aosym='s2ij')
+            with mol.with_range_coulomb(omega), aux.with_range_coulomb(omega):
+                raw += (1-hf)*df.incore.aux_e2(mol, aux, aosym='s2ij')
+            metric = aux.intor('int2c2e')
+            try:
+                low = np.linalg.cholesky(metric)
+            except np.linalg.LinAlgError:
+                eri = df.incore._eig_decompose(mol, metric) @ raw.T
+            else:
+                eri = solve_triangular(low, raw.T, lower=True)
+            eri = np.ascontiguousarray(eri)
         return c.T @ lib.unpack_tril(eri) @ c
     from .dfmp2_grad import _RI
     ri = _RI(mol, df.make_auxmol(mol, auxbasis))
-    b, _ = ri.fit(ri.raw(c, c))
+    raw = ri.raw(c, c)
+    if rs is not None:
+        omega, hf = rs
+        raw *= hf
+        # The bdiv evaluator reads omega from the sorted orbital basis.
+        with ri.opt.mol.with_range_coulomb(omega):
+            raw += (1-hf)*ri.raw(c, c)
+    b, _ = ri.fit(raw)
     return xp.ascontiguousarray(b.transpose(2, 0, 1))
 
 
@@ -107,7 +134,7 @@ def analyze(td, *, auxbasis=None, scaling=(1., 1., 1., 1.), block_size=4,
     return rescale(result, scale)
 
 
-def _evaluate(td, auxbasis, block_size, denom_tol, root_tol, *, ks):
+def _evaluate(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projection='x+y', rs=None):
     """Unscaled RI terms for RHF CIS or a checked double-hybrid parent."""
     if (not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1
             or not np.isfinite(denom_tol) or denom_tol < 0
@@ -116,7 +143,8 @@ def _evaluate(td, auxbasis, block_size, denom_tol, root_tol, *, ks):
     mf = td._scf
     mol, occ, no = _reference(mf)
     if (hasattr(mf, 'xc') != ks or not isinstance(getattr(td, 'singlet', None), (bool, np.bool_))
-            or getattr(mf, 'with_df', None) is not None or getattr(td, 'with_solvent', None) is not None
+            or (not ks and getattr(mf, 'with_df', None) is not None)
+            or getattr(td, 'with_solvent', None) is not None
             or hasattr(mol, 'lattice_vectors') or mol.cart or np.any(mol.atom_charges() == 0)
             or getattr(mf, 'mm_mol', None) is not None):
         method = 'RKS' if ks else 'RHF CIS'
@@ -128,13 +156,15 @@ def _evaluate(td, auxbasis, block_size, denom_tol, root_tol, *, ks):
         raise NotImplementedError('only real CIS (TDA) amplitudes are supported')
     if b.dtype.kind == 'c':
         raise NotImplementedError('only real response amplitudes are supported')
-    # Test both equations on [X,Y]. Only the subsequent doubles step
-    # uses sqrt(2)*(X+Y), without a second normalization.
+    # Always test both response equations on [X,Y], including when the
+    # doubles step only needs the forward amplitudes.
     if tda:
         flat = b.reshape(len(b), -1)
     else:
-        xy = xp.stack([xp.stack((x, y)) for x, y in td.xy])
-        flat = np.sqrt(2.)*xy.reshape(len(b), -1)
+        xy = np.sqrt(2.)*xp.stack([xp.stack((x, y)) for x, y in td.xy])
+        flat = xy.reshape(len(b), -1)
+        if projection == 'x':
+            b = xy[:, 0]
     vind, _ = td.gen_vind()
     error = host(abs(vind(flat)-xp.asarray(energies)[:, None]*flat).max(axis=1))
     if not np.isfinite(error).all() or error.max() > root_tol:
@@ -147,7 +177,7 @@ def _evaluate(td, auxbasis, block_size, denom_tol, root_tol, *, ks):
     if auxbasis is None:
         from pyscf import df
         auxbasis = df.make_auxbasis(mol, mp2fit=True)
-    factors = _factors(mol, mf.mo_coeff[:, order], auxbasis, xp)
+    factors = _factors(mol, mf.mo_coeff[:, order], auxbasis, xp, rs)
     values, minimum = [], []
     for w, a in zip(energies, b):
         terms, closest = _pair_terms(factors, gap, w, a, 1 if td.singlet else -1,

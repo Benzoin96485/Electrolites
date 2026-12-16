@@ -1,7 +1,8 @@
 # Global double-hybrid TDA and TDDFT excitation energies
 
 [G05 and A05](Electrolites_Next_Development_Plan.md) cover nine
-global models for closed-shell molecules. The public entry points in
+global models and [15 long-range corrected models](M3_DH_TD_LC.md)
+for closed-shell molecules. The global entry points in
 [dh_td](../electrolites/dh_td.py) use conventional RKS, singlet or
 triplet linear response and a spin-resolved RI doubles correction.
 Energies are in hartree and retain the original response root order.
@@ -79,14 +80,18 @@ The code checks the XC string, the response metric, convergence and
 the residual of the supplied eigenvectors. It shares the pole and
 positive orbital gap checks with RI-CIS(D). It requires a spherical
 basis, all orbitals active, real wavefunctions and a nonrelativistic
-all-electron molecule in vacuum. Density-fitted SCF, open shells,
-frozen cores, range-separated models, corrections to transition
+all-electron molecule in vacuum. For these global models, density-fitted
+SCF, open shells, frozen cores, corrections to transition
 moments and excited-state gradients of these double hybrids remain
 outside the validated scope.
 
 ## Full response projection
 
-[The open preprint][preprint] describes using X alone after Eq. (14).
+For the forward-only convention set `projection='x'` in `analyze`.
+[Grimme and Neese](https://doi.org/10.1063/1.2772854) specify X
+on pp. 154116-4 and 154116-5 and explicitly omit renormalization.
+[Casanova-Páez and Goerigk, ChemRxiv v1][preprint] also use X alone
+after Eq. (14). These statements refer to the supplied versions.
 We tested three choices at fixed orbitals, response amplitudes and
 unperturbed energies for all 54 full TDDFT roots of the four models
 with equal spin coefficients. The table reports absolute
@@ -98,10 +103,11 @@ errors of the final excitation energies against ORCA 7.0.0.
 | (X + Y) / ‖X + Y‖ | 2.50e-3 | 3.15e-2 |
 | √2 (X + Y) | 9.97e-8 | 7.54e-7 |
 
-The ORCA-compatible choice is **√2 (X + Y)**, preserving the original
+The default `projection='x+y'` uses **√2 (X + Y)**, preserving the original
 response normalization 2(XᵀX − YᵀY) = 1. This convention is inferred
-from the measured controls. The notation of the [published version](https://doi.org/10.1021/acs.jctc.1c00535)
-has yet to be checked against the preprint. For TDA, Y vanishes.
+from the measured ORCA 7.0.0 controls. For water B2PLYP the six
+full TDDFT energies also agreed across DCorr 1, 2, 3 and 4 at property
+file precision. For TDA, Y vanishes and both projections coincide.
 The residual check always uses the full pair of amplitudes for TDDFT.
 
 ## Numerical controls
@@ -165,4 +171,4 @@ python -m benchmarks.dlpno_resource_monitor --interval .2 --output memory.json -
     python -m benchmarks.dh_td --gpu tiocl2
 ```
 
-[preprint]: https://chemrxiv.org/engage/api-gateway/chemrxiv/assets/orp/resource/item/60c759814c891909d5ad4d9e/original/time-dependent-long-range-corrected-double-hybrid-density-functionals-with-spin-component-and-spin-opposite-scaling-a-comprehensive-analysis-of-singlet-singlet-and-singlet-triplet-excitation-energies.pdf
+[preprint]: https://doi.org/10.26434/chemrxiv.14706042.v1
