@@ -205,3 +205,18 @@ def test_independent_orca7_profiles(name):
     # where ORCA's own molecular quadrature loses 4.8e-5 to 2.12e-4 e.
     limit = {'cuf': 5e-5, 'lif': 1.6e-4, 'kbr': 2.2e-4}.get(name, 4e-6)
     assert row['charge_error'] < limit, row
+
+
+@pytest.mark.parametrize('name', ['pbe-cucl2', 'pbe-nh2', 'pbe-water', 'pbe-zncl2'])
+def test_pbe_profiles(name):
+    from benchmarks.atomic_properties import compare, reference
+    mf = reference(name)
+    row = compare(mf, name, level=5)
+    assert abs(row['energy_error']) < 1.6e-4, row
+    assert abs(row['electron_error']) < 1e-6, row
+    assert row['charge_error'] < 5e-6 and row['spin_error'] < 1e-5, row
+    if name == 'pbe-cucl2':
+        assert abs(mf.spin_square()[0]-.751038) < 1e-5
+        # Compare the same non-Aufbau SCF solution as the ORCA output.
+        e, occ = mf.mo_energy[1], mf.mo_occ[1]
+        assert e[occ > 0].max() > e[occ == 0].min()

@@ -210,6 +210,34 @@
       "charges": [0.6380114024150849, -0.31900571069058614, -0.3190057106528563],
       "spin": [0.0, 0.0, 0.0],
       "electron_error": 1.8928357548020358e-08
+    },
+    "pbe-cucl2": {
+      "input": "! PBE def2-SVP NoRI NoCOSX VeryTightSCF Hirshfeld NoAutoStart\n%method AngularGrid 7 IntAcc 6.5 end\n* xyz 0 2\nCu -0.39790000 0.45820000 8.55080000\nCl 1.17950000 -0.47420000 7.51820000\nCl -1.96360000 1.43950000 9.55050000\n*\n",
+      "energy": -2559.8301953657,
+      "charges": [0.24185844898767783, -0.12106659719957236, -0.12079204606176219],
+      "spin": [0.3901431715452972, 0.30514147840071004, 0.30471531072209856],
+      "electron_error": 1.9427365671731422e-07
+    },
+    "pbe-nh2": {
+      "input": "! PBE def2-SVP NoRI NoCOSX VeryTightSCF Hirshfeld NoAutoStart\n%method AngularGrid 7 IntAcc 6.5 end\n* xyz 0 2\nN 0 0 -.1\nH 0 .801 .547\nH 0 -.801 .547\n*\n",
+      "energy": -55.756068200058,
+      "charges": [-0.18757481860298153, 0.09378740009447961, 0.09378740009466435],
+      "spin": [0.9137121456619814, 0.043143926468164506, 0.043143926475358974],
+      "electron_error": 1.8413837565844915e-08
+    },
+    "pbe-water": {
+      "input": "! PBE def2-SVP NoRI NoCOSX VeryTightSCF Hirshfeld NoAutoStart\n%method AngularGrid 7 IntAcc 6.5 end\n* xyz 0 1\nO 0 0 0.1173\nH 0 0.7572 -0.4692\nH 0 -0.7572 -0.4692\n*\n",
+      "energy": -76.272014949956,
+      "charges": [-0.31200792698929014, 0.1560039750464196, 0.15600397501168406],
+      "spin": [0.0, 0.0, 0.0],
+      "electron_error": -2.30688135260948e-08
+    },
+    "pbe-zncl2": {
+      "input": "! PBE def2-SVP NoRI NoCOSX VeryTightSCF Hirshfeld NoAutoStart\n%method AngularGrid 7 IntAcc 6.5 end\n* xyz 0 1\nZn 0 0 0\nCl 0 0 2.06\nCl 0 0 -2.06\n*\n",
+      "energy": -2698.695927492269,
+      "charges": [0.4867753232275689, -0.24338766804607204, -0.24338766795887423],
+      "spin": [0.0, 0.0, 0.0],
+      "electron_error": 1.2777377378370147e-08
     }
   }
 }

@@ -103,12 +103,12 @@ compare the profiles to separate molecular calculations.
 
 ```bash
 python benchmarks/hirshfeld_profiles.py /scratch/probes profiles.json --orca /path/to/orca
-python benchmarks/atomic_properties.py --level 5
-python benchmarks/atomic_properties.py --level 5 --gpu --repeats 2
+python -m benchmarks.atomic_properties --level 5
+python -m benchmarks.atomic_properties --level 5 --gpu --repeats 2
 ```
 
-[The twelve independent molecular controls](../benchmarks/data/atomic_orca7.json)
-use HF with conventional J/K, ORCA angular grid 7, IntAcc 6.5 and
+[The twelve independent HF controls](../benchmarks/data/atomic_orca7.json)
+use conventional J/K, ORCA angular grid 7, IntAcc 6.5 and
 def2-SVP except glycine with def2-TZVP. The comparison uses PySCF
 level 5. SCF was solved on the CPU before the optional transfer.
 Maximum absolute charge differences in electrons across CPU and GPU
@@ -141,6 +141,29 @@ All profiles also undergo monotonicity, positivity and partition tests.
 Warm GPU partitions without moments took 0.089–0.401 s on an A100
 40 GB with four host threads. The largest sampled CuPy pool reservation
 was 606 MiB and the process peak resident size was 2,242 MiB.
+
+### Transfer to PBE densities
+
+Four additional PBE/def2-SVP inputs test transfer to different molecular
+densities with the same pro-atom profiles. PySCF uses a level 4 SCF grid
+and level 5 analysis. The maximum absolute CPU differences from ORCA 7
+are shown below. The energy column includes differences between the two
+SCF implementations and grids.
+
+| System | Charge (e) | Spin population | SCF energy (Eh) |
+|---|---:|---:|---:|
+| H₂O | 3.19e-7 | 0 | 1.40e-5 |
+| NH₂ | 6.57e-7 | 1.11e-8 | 1.20e-5 |
+| ZnCl₂ | 1.79e-6 | 0 | 1.51e-4 |
+| CuCl₂ | 3.51e-6 | 6.71e-6 | 1.44e-4 |
+
+In CuCl₂ both programs give a beta HOMO above the beta LUMO by
+0.00113 Eh. Ordinary PySCF energy-ordered iterations failed to converge.
+The benchmark warms up with a 0.25 Eh level shift and uses a zero-shift
+second-order orbital optimization. Initial shifts of 0.10, 0.25 and
+0.50 Eh converged to the same stationary point, with ⟨S²⟩ = 0.751038
+as in ORCA. The Cu charge is 0.241862 e against ORCA's 0.241858 e.
+Agreement for this determinant does not establish its global stability.
 
 ## Local spin
 

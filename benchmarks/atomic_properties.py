@@ -6,7 +6,7 @@ import resource
 from time import perf_counter
 
 import numpy as np
-from pyscf import gto
+from pyscf import dft, gto
 
 from benchmarks.population_analysis import converge
 from electrolites import stockholder
@@ -21,6 +21,30 @@ def molecule(name):
     charge, mult = map(int, header.split())
     return gto.M(atom=';'.join(atoms[:-1]), basis=deck.split()[2], charge=charge,
                  spin=mult-1, verbose=0)
+
+
+def reference(name):
+    mol = molecule(name)
+    if not name.startswith('pbe-'):
+        return converge(mol)
+    mf = (dft.UKS if mol.spin else dft.RKS)(mol, xc='pbe')
+    mf.grids.level = 4
+    if name == 'pbe-cucl2':
+        # Both programs have an inverted beta frontier at this stationary
+        # point. Warm up with a shift, then optimize the occupied subspace
+        # at zero shift without resetting the occupations by energy.
+        mf.set(level_shift=.25, conv_tol=1e-10, conv_tol_grad=1e-6,
+               max_cycle=25, diis_space=12, direct_scf=False).kernel()
+        mf.level_shift = 0.
+        so = mf.newton().set(conv_tol=1e-12, conv_tol_grad=2e-7, ah_lindep=1e-20,
+                             ah_conv_tol=1e-15, max_cycle=50)
+        so.kernel(mf.mo_coeff, mf.mo_occ)
+        mf = so.undo_soscf()
+    else:
+        mf.run(conv_tol=1e-12, conv_tol_grad=2e-7, max_cycle=160)
+    if not mf.converged:
+        raise RuntimeError(f'PBE SCF failed for {name}')
+    return mf
 
 
 def compare(mf, name, level):
@@ -38,7 +62,7 @@ def compare(mf, name, level):
 def run(name, gpu=False, level=5, repeats=1):
     # Compare partitioning on common converged orbitals. The separate
     # population_analysis benchmark solves the whole problem on the GPU.
-    mf = converge(molecule(name))
+    mf = reference(name)
     if gpu:
         import cupy as cp
         mf = mf.to_gpu()
