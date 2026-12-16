@@ -26,6 +26,9 @@ def _polish(mf):
     xp = array_module(mf.mo_coeff)
     s = xp.asarray(mf.get_ovlp())
     h = xp.asarray(mf.get_hcore())
+    # Keep the SCF orthogonal space fixed. GPU4PySCF normally solves
+    # the projected Hermitian problem and can drop dependent directions.
+    eig_args = {} if xp is np else {'x': mf.mo_coeff}
     for _ in range(25):
         d = mf.make_rdm1()
         vhf = mf.get_veff(mf.mol, d)
@@ -34,11 +37,11 @@ def _polish(mf):
         r = r-r.T
         if float(abs(r).max()) < 2e-13:
             mf.e_tot = mf.energy_tot(dm=d, h1e=h, vhf=vhf)
-            mf.mo_energy, mf.mo_coeff = mf.eig(f, s)
+            mf.mo_energy, mf.mo_coeff = mf.eig(f, s, **eig_args)
             return
         # Scale the commutator to keep the late DIIS history independent.
         trial = diis.update(host(f), xerr=host(r)*1e9)
-        mf.mo_energy, mf.mo_coeff = mf.eig(xp.asarray(trial), s)
+        mf.mo_energy, mf.mo_coeff = mf.eig(xp.asarray(trial), s, **eig_args)
     raise RuntimeError('SCF residual too large for finite differences')
 
 

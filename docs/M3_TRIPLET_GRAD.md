@@ -163,6 +163,13 @@ the summed gradient on GPU is 2.02e-11 Eh/bohr. These comparisons use
 the full analytic gradients including moving grids. The two-step energy
 checks above use independent CPU displacements.
 
+Additional GPU displacements of water (TDHF and PBE0 TDA) use the same
+two steps. For the tight SCF refinement in this test, the GPU eigensolver
+works in the orthonormal orbital space retained by the converged SCF.
+The largest errors at the smaller step are 1.12e-9 Eh/bohr for O z
+and 7.79e-9 e bohr for the electronic z moment. The minimum overlap
+across all displaced roots in these two tests exceeds 0.9999999.
+
 These are separate processes on Perlmutter with one 40 GiB A100 and
 four CPU threads. All four patches listed above were enabled. The first
 gradient includes setup and the repeat reuses the same converged root.
@@ -193,6 +200,7 @@ threads took 4.68 and 5.14 s for the two gradients.
 python -m benchmarks.triplet_grad --repeats 2
 python -m benchmarks.triplet_grad --gpu --fast-jk
 python -m benchmarks.triplet_fd
+python -m benchmarks.triplet_fd --gpu water-rhf-rpa water-pbe0-tda
 python -m benchmarks.dlpno_resource_monitor --interval .2 --output memory.json -- \
     python -m benchmarks.triplet_grad --gpu --fast-jk --repeats 2 tiocl2-rhf-rpa
 python -m pytest -q tests/test_triplet_grad.py tests/test_triplet_grad_gpu.py
