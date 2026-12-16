@@ -99,14 +99,15 @@ Develop the SCF response and CAS/QDPT routes to the g-tensor separately. Report 
 | Magnetic 4 — multicenter exchange (I09 in part) | Merged in [PR #21](https://github.com/Benzoin96485/Electrolites/pull/21). UHF and UKS spin configurations on CPU and GPU, weighted network fits, spin populations and residuals. Checked 16 ORCA 7 UHF determinants. The H₄ model residual reaches 24.35 µEh. Orbital decomposition and multicenter spin projection remain open. | [M3_MULTICENTER_EXCHANGE.md](M3_MULTICENTER_EXCHANGE.md) |
 | Population and local spin (J01) | CPU and GPU Hirshfeld and MBIS populations, spin and multipoles, Clark–Davidson fragment correlations for SCF and CAS roots, and GPU UNO compositions. H–Kr radial weights calibrated on one-electron probes. CuCl₂ charge error fell from 0.193 to 2.09e-5 e on the original control. Twelve further HF controls include P, S, Br and open-shell metals. Four PBE comparisons reach 3.51e-6 e maximum charge error. | [M3_POPULATION.md](M3_POPULATION.md) |
 | Atomic electric response (I11 in part) | Static per-atom polarizabilities, charge response and common-origin dipole and quadrupole moments on CPU and GPU. Three-axis finite fields for H₂O and NH₂ and six ORCA 7 comparisons. The LiF atomic sum in ORCA differs from its analytic zz by 0.00730 a.u. | [M3_ATOMIC_RESPONSE.md](M3_ATOMIC_RESPONSE.md) |
-| Excited-state populations (G15 in part) | Unrelaxed TDA and TDHF/TDDFT spin densities, attachment, detachment and transition populations. Ten HF and PBE UPop controls, explicit CIS determinants and independent AO integrals. | [M3_EXCITED_POPULATION.md](M3_EXCITED_POPULATION.md) |
+| Triplet gradients (G02) | Conventional RHF/RKS TDA and full TDHF/TDDFT, with moving grids. Two-step energy differences and 16 ORCA 7 controls, including TiOCl₂. ORCA's H₂S second-triplet TDHF analytic gradient disagrees with its own energy differences. | [M3_TRIPLET_GRAD.md](M3_TRIPLET_GRAD.md) |
+| Excited-state populations (G15 in part) | Unrelaxed spin densities, attachment, detachment and transition populations. Optional Z-vector relaxation for restricted singlets and triplets. Ten ORCA 7 UPop and 28 relaxed dipole controls. | [M3_EXCITED_POPULATION.md](M3_EXCITED_POPULATION.md) |
 | Active-space selection (H03 in part) | DMET-CAS and APC-N selectors on CPU and GPU. Six SCF references, including closed- and open-shell metal complexes, gave the same 12 orbital subspaces as PySCF. Water checks continue through GPU CASCI. | [M3_ACTIVE_SELECTION.md](M3_ACTIVE_SELECTION.md) |
 
 ## Dependencies for later work
 
 **Solvation.** Start with an equilibrium reaction field inside the CASSCF variational problem. Define MP2 and double-hybrid total energies and relaxed-density coupling before their derivatives. Continue with RPA and CC, followed by nonequilibrium or state-specific excited-state models and local-correlation solvent response. Label calculations that evaluate a gas-phase correlation expression on solvated SCF orbitals by that approximation. Define MRPT2 reaction-field and density conventions separately. Track SMD nonelectrostatic terms and their derivatives independently. Treat openCOSMO-RS, MOIST, and DRACO as distinct method projects.
 
-**Excited states and spectroscopy.** Implement closed-shell-reference triplet TDA gradients before full TDDFT gradients. Start analytic TDA Hessians with a small supported HF/DFT set, then add CPCM and more functionals. Use numerical Hessians as references. Add unrestricted IP/EA/EE EOM after UCCSD. Develop CVS, Dyson orbitals, and state tracking on the corresponding EOM formulations before EOM gradients. Develop ROHF-CIS/TDA before ROCIS and PNO-ROCIS. Start vibronic spectra with harmonic Franck–Condon and Duschinsky terms, then add Herzberg–Teller, phosphorescence, resonance Raman, CPL, and golden-rule rates with their respective inputs. Retain separate model names for golden-rule and curve-crossing ISC rates.
+**Excited states and spectroscopy.** Use the [restricted triplet gradients](M3_TRIPLET_GRAD.md) as energy derivative references. Start analytic TDA Hessians with a small supported HF/DFT set, then add CPCM and more functionals. Use numerical Hessians as references. Add unrestricted IP/EA/EE EOM after UCCSD. Develop CVS, Dyson orbitals, and state tracking on the corresponding EOM formulations before EOM gradients. Develop ROHF-CIS/TDA before ROCIS and PNO-ROCIS. Start vibronic spectra with harmonic Franck–Condon and Duschinsky terms, then add Herzberg–Teller, phosphorescence, resonance Raman, CPL, and golden-rule rates with their respective inputs. Retain separate model names for golden-rule and curve-crossing ISC rates.
 
 **Large active spaces.** Profile string indexing, Davidson vectors, transition densities, determinant-space operator intermediates, and external amplitudes independently. Address known bottlenecks such as resident class-G storage. Define the backend contract for multiple roots, ordinary and transition RDMs, and selected higher-order contracted operators. Compare selected CI and DMRG on shared chemistry cases under the same resource budget and choose one initial production backend. Verify CASSCF capacity and subsequent PT2 capacity as separate milestones. Benchmark SC, FIC/PC, and uncontracted NEVPT2 under their respective definitions. Specify approximation controls for MPS and time-dependent calculations.
 
@@ -154,10 +155,10 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | A05 | Double hybrids, open shells, gradients, TD and magnetic properties | M2, M3, M5 | Add SCS/SOS, then meta-GGA, RSH and open-shell derivatives, CIS(D)/DH-TD, and correlated NMR and g-tensors. Specify each PT2 operator. |
 | A06 | HF-3c, PBEh-3c, B3LYP-3c | M6 | Match basis and empirical corrections. Validate total energies and complete gradients. |
 | A07 | ADFT and RI-RPA@ADFT | M6 | Implement the fitted XC representation and energy, its derivatives, then RPA coupling. |
-| A08 | ΔSCF and associated properties | M1, M3 | MOM/IMOM, automatic search, spin purification, nonorthogonal densities and strengths, then GMH. |
+| A08 | ΔSCF and associated properties | M1, M3 | [MOM/IMOM, spin purification and tracking](M1_DELTA_SCF.md) available. Automatic search, nonorthogonal densities and strengths, then GMH remain. |
 | A09 | SGS-DFT for X-ray spectroscopy | M3, M6 | Reuse core-state occupation control and spectrum output. Implement the specific SGS-DFT model. |
 | A10 | HFLD | M3 | Projected solver, HF subtraction and experimental RHF, ROHF and QRO pair domains. Resolve the water–OH partition, H₂···H and OH singles and strong doubles, Ne···He pair selection and partially occupied external domains. See [controls](M3_HFLD_LED.md) and J04. |
-| A11 | FOD | M1 | Define occupation and temperature, form the grid density, and verify integration. |
+| A11 | FOD | M1 | [Fermi smearing, FOD densities and atomic populations](M1_POPULATION_NTO_FOD.md) available. |
 | A12 | NDDO/NDO/ZINDO and GFN0/1/2-xTB | M6 | Select a first method family and validate parameters, energies and gradients, then extend to ZINDO-CIS or ALPB. Document external and native backends. |
 | A13 | Finite quadrupolar fields | M1, M3 | Define operator, origin and components, then finite-field energies and quadrupolar response. Share with I11. |
 | A14 | ROHF Fock variants and UNO/UCO/QRO | M1, M3 | Expose orbital analysis first, then match each Fock and semicanonical convention to the correlation methods. |
@@ -224,20 +225,20 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
 | G01 | Analytic TDA Hessians, including CPCM | M3 | Start with restricted HF and selected DFT. Add XC and solvent terms and validate against numerical derivatives. |
-| G02 | Triplet gradients on closed-shell references | M2, M3 | TDA first, then full TDDFT. Validate spin channel, normalization, and XC response. |
+| G02 | Triplet gradients on closed-shell references | M2, M3 | [TDA and full TDHF/TDDFT](M3_TRIPLET_GRAD.md) available for conventional RHF/RKS in vacuum, including moving grids. |
 | G03 | ROHF-CIS/TDA/RPA, ROCIS, PNO-ROCIS, L-edge and RIXS | M3, M5 | ROHF response, ROCIS definitions, SOC and core spectra, then PNO truncation. |
 | G04 | sTDA and sTD-DFT | M6 | Add specific methods when reproducibility or a target application warrants them. Retain TDDFT-ris as a separate approximation. |
 | G05 | CIS(D) and DH-TD doubles corrections | M3 | Validate CIS(D) numerically, then spin and denominator conventions and each double-hybrid parameterization. |
 | G06 | TDDFT core-window XAS and transient spectra | M3 | Core restrictions and selection, strengths and energy scales, then a defined transient initial state. |
 | G07 | SOC-TDDFT and spin-mixed spectra | M2, M3 | SOC-TDA, full TDDFT, and transformed strengths. Share B03. |
-| G08 | ECD/MCD and multipolar or velocity-gauge strengths | M1, M3, M5 | Basic ECD, MCD and magnetic response, then additional multipolar and gauge formulations. |
+| G08 | ECD/MCD and multipolar or velocity-gauge strengths | M1, M3, M5 | [Length- and velocity-gauge ECD](M1_ADC_PROPERTIES_ECD.md) available. MCD, magnetic response and higher multipoles remain. |
 | G09 | Unrestricted EOM, CCSD(2), CVS and Dyson orbitals | M3, M5 | UHF IP/EA/EE after E01. Develop CVS and Dyson support on mature EOM. Validate CCSD(2) as its own approximation. |
 | G10 | EOM analytic gradients and root tracking | M1, M3, M5 | Shared state tracking, left and right vectors and EOM Lagrangian, then gradients. |
 | G11 | STEOM, IH-FSMR, solvent, SOC and core variants | M5 | Start with STEOM and IH-FSMR, then attach validated solvent, SOC and core models. |
-| G12 | ADC(2) transition moments | M1 | Compute transition amplitudes and intensities or weights. State the return values and approximation order for EE, IP and EA. |
+| G12 | ADC(2) transition moments | M1 | [Closed-shell EE strengths and transition densities, IP/EA amplitudes and factors](M1_ADC_PROPERTIES_ECD.md) available. |
 | G13 | DFT/MRCI | M5 | Specify parameterization and configuration selection, then the Hamiltonian, spectra and properties. |
 | G14 | ESD/ASA vibronic spectra, rates, resonance Raman and CPL/CD | M3, M5 | Harmonic FC/Duschinsky, HT and fluorescence, then SOC phosphorescence/ISC, IC, Raman and CPL/CD. Add line-shape and profile fitting later. |
-| G15 | NTOs and excited-state population analysis | M1, M3 | [NTOs](M1_POPULATION_NTO_FOD.md) and [unrelaxed TDA and TDHF/TDDFT populations](M3_EXCITED_POPULATION.md) available. Relaxed densities and ADC/EOM populations remain open. |
+| G15 | NTOs and excited-state population analysis | M1, M3 | [NTOs](M1_POPULATION_NTO_FOD.md) and [TDA and TDHF/TDDFT populations](M3_EXCITED_POPULATION.md) available, including relaxed RHF/RKS singlets and triplets. Unrestricted relaxation and ADC/EOM populations remain open. |
 
 ### H. Multireference methods
 

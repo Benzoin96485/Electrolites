@@ -1,7 +1,7 @@
 # M1-6: MOM/IMOM ΔSCF and state tracking
 
 This is item 6 of the M1 first implementation queue in the
-[development plan](Electrolites_Next_Development_Plan.md), covering row G17.
+[development plan](Electrolites_Next_Development_Plan.md), covering row A08.
 The `delta_scf` feature runs non-aufbau SCF solutions on GPU4PySCF mean
 fields, starting from user-specified occupations. The occupations are kept
 by the maximum overlap method: IMOM (default) uses a fixed reference, MOM

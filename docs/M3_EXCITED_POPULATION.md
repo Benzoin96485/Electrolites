@@ -1,10 +1,11 @@
-# Unrelaxed excited-state populations
+# Excited-state populations
 
 This extends the [NTO analysis](M1_POPULATION_NTO_FOD.md) for
-[G15](Electrolites_Next_Development_Plan.md). It follows the unrelaxed
+[G15](Electrolites_Next_Development_Plan.md). The default follows the unrelaxed
 density convention of [ORCA 7 UPop](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/tddft.html)
 for real, spin-conserving TDA and TDHF/TDDFT. Both restricted and
-unrestricted molecular references are supported.
+unrestricted molecular references are supported. For conventional RHF/RKS
+singlets and triplets, `relaxed=True` includes the response of the orbitals.
 
 ```python
 from pyscf import gto, scf
@@ -18,6 +19,8 @@ print(p['lowdin']['charges'], p['lowdin']['delta_charges'])
 print(p['hirshfeld']['attachment'], p['hirshfeld']['detachment'])
 d = excited_population.densities(td, state=1)
 print(d['unrelaxed'].shape, d['weight'])
+q = excited_population.analyze(td, state=1, relaxed=True)
+print(q['lowdin']['charges'], q['lowdin']['orbital_response_charges'])
 ```
 
 ## What is partitioned
@@ -49,7 +52,7 @@ of each spin. For restricted Mₛ = 0 triplets, the two transition blocks
 have opposite signs. The spin-free transition then vanishes. Reversing
 the root phase flips the transition density alone.
 
-`analyze` returns small host arrays. `charges` and `spin` describe the
+`analyze` returns small host arrays. By default `charges` and `spin` describe the
 unrelaxed state. `ground_charges` and `ground_spin` give the ground state
 and `delta_charges` and `delta_spin` give excited minus ground. A positive
 charge change indicates electron loss. Attachment, detachment and
@@ -59,12 +62,52 @@ split. Löwdin uses the symmetric AO overlap square root. Optional
 [Hirshfeld analysis](M3_POPULATION.md) integrates all spin matrices in
 one blocked grid pass with identical ground-state pro-atom weights.
 
-This path excludes relaxation and Z-vector terms, spin-flip and complex
-amplitudes, and ADC and EOM roots. The Hirshfeld basis and grid
+Spin-flip and complex amplitudes and ADC and EOM roots are excluded.
+The Hirshfeld basis and grid
 restrictions apply only to that partition. Degenerate roots can rotate
 within their subspace, so matching only the root number can be ambiguous.
 
-## Independent checks
+## Relaxed singlets and triplets
+
+`densities(td, state=1, relaxed=True)` solves the [restricted orbital
+response](M3_TRIPLET_GRAD.md) without computing nuclear derivatives.
+In addition to the fixed-orbital arrays it returns `orbital_response`
+and `relaxed = unrelaxed + orbital_response`. They have the same spin
+and AO axes as `ground`. The derivative of the total state energy with
+respect to a spin-free one-electron perturbation is its contraction with
+the spin sum of `relaxed`.
+
+The Z-vector correction has equal alpha and beta blocks for singlets
+and Mₛ = 0 triplets. Its AO metric trace vanishes. The full response
+density need not be positive semidefinite. Attachment, detachment,
+their difference and the transition are still defined by X and Y alone.
+
+`analyze(..., relaxed=True)` reports relaxed `charges` and `delta_charges`.
+For each partition, `delta_charges = detachment - attachment +
+orbital_response_charges`. The reference charges and spin are unchanged.
+Both functions return `orbital_residual` and `root_residual`. Relaxation
+requires a real all-electron closed shell, conventional integrals, all
+orbitals, a spherical basis, vacuum and an isolated root. It shares the
+functional and convergence checks of the triplet gradients. Unrestricted
+and frozen-orbital analyses can still use the unrelaxed path.
+
+In the [ORCA 7 controls](../benchmarks/data/triplet_orca7.json), the
+maximum absolute difference in any Cartesian component of the total
+relaxed dipole is 3.55e-5 e bohr for 12 singlets and 4.93e-5 e bohr
+for 16 triplets. Both include TDA and full response. The largest
+singlet CPU/GPU difference is 7.81e-8 e bohr. Independently, the
+largest singlet z-field difference at the smaller of two steps is
+3.16e-8 e bohr. See [G02](M3_TRIPLET_GRAD.md) for triplet fields.
+The dipoles test the density before partitioning. Separate tests compare
+all three partitions with direct analysis of the returned density.
+
+```bash
+python -m benchmarks.triplet_grad --singlet-density
+python -m benchmarks.triplet_grad --singlet-density --gpu --fast-jk
+python -m benchmarks.triplet_fd --singlet-density
+```
+
+## Independent unrelaxed checks
 
 [The reference file](../benchmarks/data/upop_orca7.json) includes all
 ten ORCA 7.0.0 inputs, SCF and excitation energies, and both atomic
