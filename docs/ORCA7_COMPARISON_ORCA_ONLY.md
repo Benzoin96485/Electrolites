@@ -109,7 +109,7 @@ That document also gives the full scope and ground rules.
 | Triplet TDDFT gradients from a closed-shell reference | 885, 979 | **done** for [conventional RHF/RKS in vacuum](M3_TRIPLET_GRAD.md) [E]. TDA and full response on CPU and GPU include moving grids. Frozen orbitals and density fitting are excluded. | — |
 | General ROHF-based CIS/TDA and RPA (new in 7.0); ROCIS, DFT/ROCIS and PNO-ROCIS; L-edge and RIXS spectra from ROCIS | 994–1016, 11 | **absent**. ROHF/ROKS TDA raises [E `guards`] | — |
 | sTDA and sTD-DFT | 959–965 | **partial**: TDDFT-ris [G] plays the same role with a different approximation | — |
-| CIS(D) and the double-hybrid doubles correction | 965–967 | **absent** | — |
+| CIS(D) and the double-hybrid doubles correction | 965–967 | **partial**. [RI-CIS(D)](M3_CIS_D.md) for conventional RHF singlets and triplets [E]. Four spin coefficients at λ = 1. Double-hybrid response remains open. | — |
 | TDDFT XAS (core-excitation windows); transient spectra | 973–979 | **absent** | — |
 | SOC-TDDFT (SOMF and QDPT), with spin–orbit-mixed spectra | 967 | **partial** since M2. Closed-shell SOC-TDA and projected TDHF/TDDFT with length-gauge absorption [E `soc_td`, [tests](M2_SOC_TD.md)]. Some weak TDHF lines differ substantially. Solvent is unsupported. | — |
 | ECD and MCD spectra from TDDFT and CIS; full semiclassical multipolar and velocity-gauge intensities (One Photon Spectroscopy) | 993, 1046–1055, 1226–1230 | **partial**. [Length- and velocity-gauge ECD rotatory strengths](M1_ADC_PROPERTIES_ECD.md) for RHF/RKS singlet TDA and TDHF/TDDFT [E]. MCD and higher multipoles remain open. | — |
