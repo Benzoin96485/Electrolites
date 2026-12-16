@@ -104,9 +104,10 @@ AO integrals, including the Fourier transform, run on CPU. Orbital and
 transition-density contractions run on the SCF device. The angular batch
 targets 64 MiB for the complex AO tensor, with a minimum of one direction.
 Results are host arrays. These strengths describe spin-free absorption.
-MCD, magnetic response, localized core holes, spin-orbit edges and
-transient initial states remain open. See [ECD](M1_ADC_PROPERTIES_ECD.md)
-for rotatory strengths.
+See [localized cores and transient spectra](M3_TRANSIENT.md) for
+site selection and excited-state CIS/TDA intensities, and
+[ECD](M1_ADC_PROPERTIES_ECD.md) for ground-state rotatory strengths.
+MCD, magnetic response and spin-orbit edges remain open.
 
 ## Numerical checks
 

@@ -357,14 +357,14 @@ register('dh_td', 'dh_td',
              'spin-component and opposite-spin scaling and frozen cores.')
 
 register('xas', 'xas',
-         doc='[roadmap G06] Closed-shell K-edge pre-edge absorption in explicit '
-             'occupied and virtual MO windows on CPU or GPU. Singlet TDA and '
-             'full TDHF/TDDFT with optional multipoles and plane-wave strengths.')
+         doc='[roadmap G06] Closed-shell K-edge pre-edge absorption in orbital '
+             'windows with optional Pipek-Mezey core localization. Singlet TDA '
+             'and full TDHF/TDDFT, plus transient CIS/TDA absorption on CPU or GPU.')
 
 register('ops', 'ops',
-         doc='[roadmap G08] One-photon absorption for restricted TDA and full '
-             'TDHF/TDDFT singlets. Multipoles through second order and optional '
-             'finite-wavelength transverse plane waves on CPU or GPU.')
+         doc='[roadmap G06, G08] One-photon absorption for restricted TDA and full '
+             'TDHF/TDDFT singlets, and between CIS/TDA states of one multiplicity. '
+             'Multipoles and transverse plane waves on CPU or GPU.')
 
 register('fod', 'fod',
          doc='[roadmap M1-2] FOD analysis (Grimme-Hansen; ORCA T_el rule): '

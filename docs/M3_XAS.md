@@ -4,7 +4,7 @@
 energies, electric dipole moments and oscillator strengths for a selected
 set of occupied and virtual orbitals. Both TDA and full TDHF/TDDFT are
 available. The orbital convention follows the [ORCA 7 manual, §5.7.15](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/tddft.html).
-The [implementation](../electrolites/xas.py) uses canonical orbitals of
+The [implementation](../electrolites/xas.py) starts from canonical orbitals of
 a real, all-electron, nonrelativistic RHF or RKS molecule in vacuum, a
 spherical basis and conventional, unfitted SCF integrals.
 For magnetic dipole, electric quadrupole, second-order and full
@@ -94,9 +94,10 @@ selection. Invalid windows, missing roots, unstable dense solutions,
 incorrect metric or residuals above `root_tol` (default 1e-6) fail
 explicitly. The default is electric dipole absorption. For metal
 pre-edges, check the higher moments with `multipoles=True` and the
-finite-wavelength result with `semiclassical=True`. Equivalent-site
-core localization, L-edge spin-orbit
-effects, the continuum and transient initial states remain open.
+finite-wavelength result with `semiclassical=True`. See
+[localized donors and excited-state absorption](M3_TRANSIENT.md)
+for the `xasloc`, `core_fock` and `transient` options. L-edge spin-orbit
+effects and the continuum remain open.
 Agreement with matched ORCA inputs does not establish agreement with
 experiment or the completeness of a spectrum from five roots.
 

@@ -220,11 +220,11 @@ def _direct_hf(mf):
     return not hasattr(mf, 'xc') and not getattr(mf, 'with_df', None) and not mf.mol.cart
 
 
-def _dense(td, o, v, tda, nroots, xp, tol):
+def _dense(td, o, v, tda, nroots, xp, tol, *, use_action=False):
     """Solve a stable small real response problem, checking both equations."""
     mf = td._scf
     n = o*v
-    if _direct_hf(mf) and not getattr(td, 'frozen', None):
+    if not use_action and _direct_hf(mf) and not getattr(td, 'frozen', None):
         if xp is np:
             # PySCF's restricted get_ab returns the singlet. Build both
             # sectors from (i p|q r) on exactly the supplied orbitals.
