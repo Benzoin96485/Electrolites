@@ -310,6 +310,11 @@ class OpenAdjoint(RefUDLPNO2):
         xp = np
         if self.backend == 'cupy':
             import cupy as xp
+            if order == 3 and self.ri is not None:
+                from .open_triples_parallel import SpinTriples, triples_devices
+                devices = triples_devices()
+                if devices and diag.size:
+                    return SpinTriples(state, entries, diag, devices), xp
         return OverlapTranspose(state, entries, diag, order=order), xp
 
     def _assign_pairs(self, vector, singles, doubles):
@@ -546,7 +551,8 @@ class OpenAdjoint(RefUDLPNO2):
         x = ad.Variable(root)
         assign(x)
         if self.ri is not None and os.environ.get('DLPNO_OPEN_TRIPLES_LINKS', '1') == '1':
-            residual = triples_residual(self, state, masks)
+            residual = triples_residual(self, state, masks,
+                                        spin_plan=plan if hasattr(plan, 'source_bars') else None)
         else:
             residual = ad.concatenate([self._triples_residual(k, masks)[m]
                                        for k, m in masks.items()])

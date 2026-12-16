@@ -1,7 +1,7 @@
 """Connected doublet radicals and six-coordinate ROHF capacity probes.
 
 Run with python -m benchmarks.dlpno_open_capacity c8 --mode gradient --devices 0,1.
-Only the batched CCSD transpose is partitioned. The plan mode needs no GPU.
+Use --triples-devices 0,1 to partition T1 separately. The plan mode needs no GPU.
 """
 import argparse
 import gc
@@ -195,17 +195,25 @@ def main():
     parser.add_argument('--mode', choices=('mp2', 'energy', 'plan', 'operator', 'gradient'),
                         default='mp2')
     parser.add_argument('--devices', default='0', help='CUDA-visible ordinals for the CCSD transpose')
+    parser.add_argument('--triples-devices', help='CUDA-visible ordinals for (T1) spin sectors')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     if any(x is not None and x < 1 for x in (args.scf_threads, args.scf_memory_mb)):
         parser.error('SCF thread count and memory budget must be positive')
     devices = tuple(int(x) for x in args.devices.split(','))
+    if args.triples_devices is not None:
+        if args.mode != 'gradient':
+            parser.error('--triples-devices requires --mode gradient')
+        os.environ['DLPNO_OPEN_TRIPLES_DEVICES'] = args.triples_devices
     if min(devices) < 0 or len(devices) != len(set(devices)):
         parser.error('Expected distinct, non-negative GPU ordinals')
     if args.mode in ('gradient', 'operator'):
         from pyscf import __config__
         __config__.num_devices = 1
         os.environ['DLPNO_NGPU'] = '1'
+        if args.mode == 'gradient' and os.environ.get('DLPNO_OPEN_TRIPLES_DEVICES'):
+            from electrolites.dlpno.open_triples_parallel import triples_devices
+            triples_devices()  # Validate the visible devices before the CPU parent solve.
         os.environ['DLPNO_OPEN_CCSD_DEVICES'] = args.devices
         os.environ.setdefault('DLPNO_OPEN_TRIPLES_SOURCE_WORKSPACE_MIB', '1024')
         os.environ.setdefault('DLPNO_ADJOINT_CUDA_GRAPH', '1')

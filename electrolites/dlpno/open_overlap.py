@@ -172,12 +172,11 @@ def _axis_product(a, b, c, x):
     return (b @ y) @ c.T
 
 
-def _spin_links(state, masks, batches, stats):
+def _spin_links(state, masks, batches, stats, spin_plan=None):
     """Accumulate all occupied replacements into one masked residual.
 
-    Only the host value and amplitude VJP use the spin-diagonal overlap.
-    The S and Fock derivatives still use the unrestricted three-axis
-    product, including off-block derivatives for arbitrary input triples.
+    For arbitrary tensors, S and Fock derivatives use the unrestricted
+    three-axis product. The optional spin plan requires physical masks.
     """
     keys = list(masks)
     positions = {k: i for i, k in enumerate(keys)}
@@ -208,9 +207,14 @@ def _spin_links(state, masks, batches, stats):
     slices = [(slots[p], slots[q]) for p, q in pairs]
     device = state.backend == 'cupy'
     masks = list(masks.values())
+    check = None
+    if spin_plan is not None:
+        from .open_triples_host import host_check
+        check = host_check(state, keys, tiles, amplitudes, matrices, factors, stats)
 
     def apply(blocks, transpose):
-        # Independent from the flattened overlap operator used by GMRES.
+        if check is not None:
+            return check(blocks, transpose)
         outputs = [np.zeros_like(t) for t in amplitudes]
         for tile in tiles:
             for dst, src, si, fi, sign in tile:
@@ -243,6 +247,13 @@ def _spin_links(state, masks, batches, stats):
         if needed is not None and not any(needed[nt:]):
             return dt + [None]*(ns+len(factors))
         start = time.perf_counter()
+        if spin_plan is not None:
+            # At a physical T3 root both T and its seed have a fixed total
+            # spin. A single off-diagonal spin flip cannot connect the two.
+            ds, df = spin_plan.source_bars(amplitudes, blocks, pairs, fock, matrices, stats)
+            stats['reverse_seconds'] += time.perf_counter()-start
+            stats['reverse_links'] += stats['links']
+            return [*dt, *ds, *df]
         ds = [np.zeros_like(s) for s in matrices]
         df = np.zeros(len(factors))
         for tile in tiles:
@@ -266,7 +277,7 @@ def _spin_links(state, masks, batches, stats):
     return ad.operation(value, inputs, reverse, reverse)
 
 
-def triples_residual(state, numeric, masks, limit=64 << 20):
+def triples_residual(state, numeric, masks, limit=64 << 20, *, spin_plan=None):
     """Grouped overlap part of the spin-resolved residual on the converged T3."""
     stats = state.diagnostics['triples_links'] = dict(
         backend=state.backend, tiles=0, links=0, reverse_links=0, reverse_seconds=0.,
@@ -275,6 +286,13 @@ def triples_residual(state, numeric, masks, limit=64 << 20):
     groups = defaultdict(list)
     fock = {}
     packed = os.environ.get('DLPNO_OPEN_TRIPLES_SPIN_BLOCKS', '1') == '1'
+    if spin_plan is not None and packed:
+        value = ad.concatenate([result[k][mask] for k, mask in masks.items()])
+        if not spin_plan.rows:
+            return value
+        stats.update(links=len(spin_plan.rows), spin_block_links=len(spin_plan.rows),
+                     partition='virtual_spin')
+        return value + _spin_links(state, masks, [spin_plan.rows], stats, spin_plan)
     batches = []
 
     def flush(rows):

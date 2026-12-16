@@ -51,11 +51,19 @@ def implicit(name, x, residual, diagonal, diagnostics, *, limit=1e-8, transpose=
 
         op = LinearOperator((x.size, x.size), matvec=apply, dtype=float)
         pre = LinearOperator(op.shape, matvec=inverse, dtype=float)
-        iterations = []
         try:
-            lam, status = gmres(op, -seed, M=pre, atol=1e-12, rtol=1e-10,
-                                maxiter=60, restart=min(50, x.size),
-                                callback=iterations.append, callback_type='pr_norm')
+            rhs = -seed
+            tol = dict(atol=1e-12, rtol=1e-10)
+            solve = getattr(action, 'solve_adjoint', None)
+            result = solve(rhs, **tol) if solve is not None else None
+            if result is None:
+                history = []
+                lam, status = gmres(op, rhs, M=pre, **tol, maxiter=60, restart=min(50, x.size),
+                                    callback=history.append, callback_type='pr_norm')
+                iterations = len(history)
+            else:
+                lam, iterations = result
+                status = 0
         finally:
             if action is not None:
                 action.close()
@@ -67,7 +75,7 @@ def implicit(name, x, residual, diagonal, diagnostics, *, limit=1e-8, transpose=
         info['verification_seconds'] = time.perf_counter()-start
         if status or not np.isfinite(error) or error > 1e-8:
             raise RuntimeError(f'{name} adjoint failed (status {status}, error {error:.3e})')
-        info.update(adjoint_residual=error, iterations=len(iterations),
+        info.update(adjoint_residual=error, iterations=iterations,
                     lambda_solves=info['lambda_solves']+1)
         return (lam,)
 

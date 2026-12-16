@@ -112,6 +112,7 @@ def _instrument(report):
     from electrolites.dlpno import open_adjoint as oa, open_ccsd_sources, open_triples_sources
     from electrolites.dlpno.open_ccsd_batch import BatchPlan
     from electrolites.dlpno.open_transpose import OverlapTranspose
+    from electrolites.dlpno.open_triples_parallel import SpinTriples
     from electrolites.dlpno.local_integrals import LocalRIBlocks
     from electrolites.dlpno.reverse import IndexedCotangent
 
@@ -174,6 +175,7 @@ def _instrument(report):
         stack.enter_context(timer(open_ccsd_sources, 'prepare', 'ccsd_sources'))
         stack.enter_context(timer(BatchPlan, '__init__', 'ccsd_host_plan'))
         stack.enter_context(timer(OverlapTranspose, 'solve_triples', 'triples_solve'))
+        stack.enter_context(timer(SpinTriples, 'solve_triples', 'triples_solve'))
         stack.enter_context(timer(oa, 'triples_residual', 'triples_residual'))
         stack.enter_context(timer(LocalRIBlocks, 'pullback', 'ri_pullback'))
         stack.enter_context(timer(IndexedCotangent, 'add_to', 'indexed_add'))
