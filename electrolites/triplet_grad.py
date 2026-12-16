@@ -1,0 +1,89 @@
+"""Spin-adapted triplet TDA and TDHF/TDDFT gradients on CPU or GPU.
+
+Use analyze(td, state=1) on a converged restricted triplet response.
+By default, the KS quadrature moves with the nuclei. Atomic units.
+"""
+import numpy as np
+
+from . import _td_grid, _td_response
+from ._population import array_module, host
+
+__all__ = ['analyze', 'kernel']
+
+
+def _cpu_integrals(td, d0, diff, p, m, w, terms):
+    mf = td._scf
+    mol = mf.mol
+    g = mf.nuc_grad_method()
+    core, s1 = g.hcore_generator(mol), g.get_ovlp(mol)
+    total = d0+diff
+    dm = np.stack((d0, diff, p+p.T, m-m.T))
+    j = g.get_j(mol, dm[:2])
+    k = np.zeros((4, 3, mol.nao, mol.nao))
+    for coeff, omega in terms:
+        k += coeff*g.get_k(mol, dm, omega=omega or None)
+    # Each integral derivative acts on the first AO index.
+    bra = (j[0]-.5*k[0])*total + (j[1]-.5*k[1])*d0 - s1*w
+    bra -= k[2]*dm[2] + k[3]*dm[3]
+    grad = g.grad_nuc()
+    for a, (i, j) in enumerate(mol.aoslice_by_atom()[:, 2:]):
+        grad[a] += np.einsum('xij,ij->x', core(a), total) + 2*bra[:, i:j].sum(axis=(1, 2))
+    return grad
+
+
+def _gpu_integrals(td, d0, diff, p, m, w, terms):
+    from gpu4pyscf.grad import rhf
+    from gpu4pyscf.df import int3c2e
+    import cupy as cp
+    mol = td._scf.mol
+    g = td._scf.nuc_grad_method()
+    total = d0+diff
+    grad = g.grad_nuc()
+    grad += rhf.contract_h1e_dm(mol, cp.asarray(g.get_hcore(mol)), total, hermi=1)
+    grad += host(int3c2e.get_dh1e(mol, total))
+    grad -= rhf.contract_h1e_dm(mol, cp.asarray(g.get_ovlp(mol)), w, hermi=1)
+    pairs = [(d0+2*diff, d0), (p, p+p.T), (m, m-m.T)]
+    jk = td.Gradients().jk_energies_per_atom
+    exchange = {omega: coeff for coeff, omega in terms}
+    for omega in sorted(set(exchange) | {0.}):
+        jf = None if omega else [1., 0., 0.]
+        kf = exchange[omega]*np.array([1., 4., -4.]) if omega in exchange else None
+        grad += host(jk(pairs, jf, kf, omega=omega, sum_results=True))
+    return grad
+
+
+def analyze(td, state=1, *, grid_response=True, block_size=4096, tol=1e-10,
+            max_cycle=80, root_tol=1e-6):
+    """Total gradient and spin-summed relaxed AO density of a triplet root.
+
+    The one-based state refers to td.xy. The gradient differentiates
+    E(SCF) + excitation energy and includes nuclear repulsion. Set
+    grid_response=False to hold both points and weights fixed. The
+    density matrices stay on the SCF backend. Gradients are NumPy arrays.
+    """
+    if getattr(td, 'singlet', None):
+        raise NotImplementedError('triplet gradients require td.singlet=False')
+    if not isinstance(grid_response, (bool, np.bool_)):
+        raise ValueError('grid_response must be boolean')
+    r = _td_response.solve(td, state, block_size=block_size, tol=tol,
+                           max_cycle=max_cycle, root_tol=root_tol)
+    xp = array_module(r.ground)
+    integrals = _cpu_integrals if xp is np else _gpu_integrals
+    grad = integrals(td, r.ground, r.difference, r.plus, r.minus, r.weighted, r.exchange)
+    grid = np.zeros_like(grad)
+    if r.kind:
+        xc, move = _td_grid.triplet_gradient(td._scf, r.kind, r.ground, r.difference,
+                                             .5*(r.plus+r.plus.T), xp, block_size, grid_response)
+        grid = host(move)
+        grad += host(xc) + grid
+    if not np.isfinite(grad).all():
+        raise RuntimeError('nonfinite triplet gradient')
+    return dict(gradient=grad, grid_gradient=grid, density=r.ground+r.difference,
+                difference=r.difference, state=int(state), energy=float(td._scf.e_tot)+r.excitation,
+                excitation=r.excitation, tda=r.tda, backend='cpu' if xp is np else 'gpu',
+                orbital_residual=r.orbital_residual, root_residual=r.root_residual)
+
+
+def kernel(td, state=1, **kwargs):
+    """Return the total triplet gradient in hartree/bohr, shape (natm, 3)."""
+    return analyze(td, state, **kwargs)['gradient']

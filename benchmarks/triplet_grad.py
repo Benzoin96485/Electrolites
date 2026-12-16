@@ -1,0 +1,141 @@
+"""Closed-shell triplet gradients against ORCA 7 and displaced energies."""
+import argparse
+import json
+from pathlib import Path
+from time import perf_counter
+
+import numpy as np
+from pyscf import dft, gto, scf
+
+from electrolites import excited_population, soc_td, triplet_grad
+from electrolites._population import array_module, host
+
+DATA = json.loads(Path(__file__).with_name('data').joinpath('triplet_orca7.json').read_text())
+CASES = DATA['cases']
+
+
+def molecule(name):
+    atoms = CASES[name]['input'].split('* xyz ')[1].splitlines()[1:-1]
+    return gto.M(atom=';'.join(atoms), basis='def2-svp', verbose=0)
+
+
+def _polish(mf):
+    """Reduce orbital noise before differencing nonvariational TD energies."""
+    from pyscf.lib.diis import DIIS
+    diis = DIIS()
+    xp = array_module(mf.mo_coeff)
+    s = xp.asarray(mf.get_ovlp())
+    h = xp.asarray(mf.get_hcore())
+    for _ in range(25):
+        d = mf.make_rdm1()
+        vhf = mf.get_veff(mf.mol, d)
+        f = h + vhf
+        r = f @ d @ s
+        r = r-r.T
+        if float(abs(r).max()) < 2e-13:
+            mf.e_tot = mf.energy_tot(dm=d, h1e=h, vhf=vhf)
+            mf.mo_energy, mf.mo_coeff = mf.eig(f, s)
+            return
+        # Scale the commutator to keep the late DIIS history independent.
+        trial = diis.update(host(f), xerr=host(r)*1e9)
+        mf.mo_energy, mf.mo_coeff = mf.eig(xp.asarray(trial), s)
+    raise RuntimeError('SCF residual too large for finite differences')
+
+
+def solve(mol, xc, tda, gpu=False, level=3, perturbation=None, dense=None, polish=False,
+          singlet=False):
+    hf = xc == 'rhf'
+    mf = scf.RHF(mol) if hf else dft.RKS(mol, xc=xc)
+    if not hf:
+        mf.grids.level = level
+        mf.small_rho_cutoff = 0
+    if gpu:
+        mf = mf.to_gpu()
+        from gpu4pyscf import tdscf
+    else:
+        from pyscf import tdscf
+    if perturbation is not None:
+        h = mf.get_hcore()
+        h = h + array_module(h).asarray(perturbation)
+        mf.get_hcore = lambda *args: h
+    mf.run(conv_tol=1e-11, conv_tol_grad=1e-8, max_cycle=150)
+    _, occ, o = soc_td._reference(mf)
+    if polish:
+        _polish(mf)
+    v = len(occ)-o
+    td = mf.TDA() if tda else mf.TDHF() if hf else tdscf.rks.TDDFT(mf)
+    td.singlet, td.nstates = singlet, min(4, o*v)
+    if dense is None:
+        dense = hf
+    if not dense:
+        td.set(conv_tol=1e-9, lindep=1e-22 if gpu else 1e-16, max_cycle=150).run()
+    if dense or not host(td.converged).all():
+        soc_td._dense(td, o, v, tda, td.nstates, array_module(mf.mo_coeff), 1e-9)
+        td.solver_used = 'dense'
+    else:
+        td.solver_used = 'iterative'
+    return td
+
+
+def dipole(mol, density):
+    """Total dipole in e bohr at the coordinate origin."""
+    electronic = np.einsum('ij,xij->x', host(density), mol.intor_symmetric('int1e_r', comp=3))
+    return mol.atom_charges() @ mol.atom_coords() - electronic
+
+
+def singlet_density(name, gpu=False, level=3):
+    _, xc, approx = name.split('-')
+    td = solve(molecule(name), xc, approx == 'tda', gpu, level, singlet=True)
+    r = excited_population.densities(td, relaxed=True)
+    mu = dipole(td.mol, r['relaxed'].sum(axis=0))
+    err = abs(mu-DATA['singlets'][name]['relaxed_dipole']).max()
+    return dict(name=name, backend=r['backend'], solver=td.solver_used,
+                root_residual=r['root_residual'], orbital_residual=r['orbital_residual'],
+                dipole=mu.tolist(), errors=dict(dipole=float(err)))
+
+
+def run(name, gpu=False, level=3, repeats=1):
+    ref = CASES[name]
+    state = ref['state']
+    _, xc, approx = name.split('-')
+    start = perf_counter()
+    td = solve(molecule(name), xc, approx == 'tda', gpu, level)
+    scf_td = perf_counter()-start
+    for i in range(repeats):
+        start = perf_counter()
+        r = triplet_grad.analyze(td, state)
+        elapsed = perf_counter()-start
+        g = r['gradient']
+        assert r['backend'] == ('gpu' if gpu else 'cpu')
+        errors = dict(scf=abs(float(td._scf.e_tot)-ref['scf_energy']),
+                      excitation=abs(r['excitation']-ref['excitation']),
+                      gradient=float(abs(g-ref['gradient']).max()),
+                      translation=float(abs(g.sum(axis=0)).max()),
+                      dipole=float(abs(dipole(td.mol, r['density'])-ref['relaxed_dipole']).max()))
+        row = dict(name=name, rep=i, backend=r['backend'], state=state,
+                   solver=td.solver_used, scf_td_s=scf_td, gradient_s=elapsed,
+                   orbital_residual=r['orbital_residual'], root_residual=r['root_residual'],
+                   errors=errors, gradient=g.tolist())
+        print('RESULT', json.dumps(row, allow_nan=False), flush=True)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--gpu', action='store_true')
+    parser.add_argument('--fast-jk', action='store_true')
+    parser.add_argument('--singlet-density', action='store_true')
+    parser.add_argument('--level', type=int, default=3)
+    parser.add_argument('--repeats', type=int, default=1)
+    parser.add_argument('names', nargs='*')
+    args = parser.parse_args()
+    if args.gpu:
+        import electrolites
+        electrolites.patch('fasttdejk')
+        if args.fast_jk:
+            electrolites.patch('fastj', 'fastk', 'fastjk')
+    if args.singlet_density:
+        for name in args.names or DATA['singlets']:
+            print('RESULT', json.dumps(singlet_density(name, args.gpu, args.level)), flush=True)
+    else:
+        for name in args.names or CASES:
+            run(name, args.gpu, args.level, args.repeats)

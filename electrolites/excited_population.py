@@ -1,7 +1,7 @@
-"""Unrelaxed TDA and TDHF/TDDFT populations for molecular SCF (G15).
+"""TDA and TDHF/TDDFT populations for molecular SCF (G15).
 
-Root numbers start at one. These are fixed-orbital densities built from
-the response amplitudes. No orbital-relaxation or Z-vector terms enter.
+Root numbers start at one. The default uses fixed orbitals. For conventional
+closed-shell references relaxed=True adds the orbital Z-vector.
 See docs/M3_EXCITED_POPULATION.md for conventions and independent checks.
 """
 from numbers import Integral
@@ -28,7 +28,7 @@ def _root(td, state):
     return td.xy[state-1]
 
 
-def densities(td, state=1):
+def densities(td, state=1, *, relaxed=False):
     """Spin-resolved real AO densities, shape (2, nao, nao), on the SCF backend.
 
     'difference' = 'attachment' - 'detachment'. 'unrelaxed' = 'ground' +
@@ -36,7 +36,11 @@ def densities(td, state=1):
     used here for real symmetric operators. The spin-summed transition
     vanishes for restricted M_S=0 triplets. The trace of each total
     attachment/detachment equals 'weight', including Y for full response.
+    With relaxed=True, 'relaxed' adds 'orbital_response' to 'unrelaxed'.
+    The transition, attachment, detachment and their difference are unchanged.
     """
+    if not isinstance(relaxed, (bool, np.bool_)):
+        raise ValueError('relaxed must be boolean')
     x, y = _root(td, state)
     mf = td._scf
     xp, ground = spin_dm(mf, None)
@@ -89,9 +93,19 @@ def densities(td, state=1):
         raise ValueError(f'unexpected X/Y metric norm {nx-ny:.10g}, check TD normalization')
     attachment, detachment = xp.stack(attach), xp.stack(detach)
     difference = attachment-detachment
-    return dict(state=int(state), backend='cpu' if xp is np else 'gpu', weight=nx+ny,
-                ground=ground, transition=xp.stack(transition), difference=difference,
-                unrelaxed=ground+difference, attachment=attachment, detachment=detachment)
+    result = dict(state=int(state), backend='cpu' if xp is np else 'gpu', weight=nx+ny,
+                  ground=ground, transition=xp.stack(transition), difference=difference,
+                  unrelaxed=ground+difference, attachment=attachment, detachment=detachment)
+    if relaxed:
+        from . import _td_response
+        r = _td_response.solve(td, state)
+        # Spin-free probes of a singlet or an M_S=0 triplet produce equal
+        # alpha and beta corrections. Solve once without nuclear integrals.
+        z = .5*(r.difference-difference.sum(axis=0))
+        correction = xp.stack((z, z))
+        result.update(orbital_response=correction, relaxed=result['unrelaxed']+correction,
+                      root_residual=r.root_residual, orbital_residual=r.orbital_residual)
+    return result
 
 
 def _real_space(mol, stack, xp, grids, level, block_size, proatoms):
@@ -111,10 +125,11 @@ def _real_space(mol, stack, xp, grids, level, block_size, proatoms):
 
 
 def analyze(td, state=1, *, methods=('mulliken', 'lowdin'), grids=None, level=3,
-            proatoms='auto', block_size=32768):
+            proatoms='auto', block_size=32768, relaxed=False):
     """Atomic populations of a one-based root, returned as small NumPy arrays.
 
-    Per method, charges and spin are those of the unrelaxed state.
+    With relaxed=True, charges and delta_charges include the additional
+    orbital_response_charges. The default uses the unrelaxed state.
     delta_charges and delta_spin are excited minus ground. Attachment,
     detachment and transition are electronic populations. Their signed
     spin partners use the alpha-minus-beta convention. Only the transition
@@ -125,7 +140,7 @@ def analyze(td, state=1, *, methods=('mulliken', 'lowdin'), grids=None, level=3,
         raise ValueError("choose 'mulliken', 'lowdin' and/or 'hirshfeld'")
     if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
         raise ValueError('block_size must be a positive integer')
-    data = densities(td, state)
+    data = densities(td, state, relaxed=relaxed)
     if data['backend'] == 'gpu':
         import cupy as xp
     else:
@@ -136,13 +151,17 @@ def analyze(td, state=1, *, methods=('mulliken', 'lowdin'), grids=None, level=3,
     # antisymmetric part vanishes for any real local multiplicative probe.
     stack = xp.concatenate([data[k] for k in ('ground', 'attachment', 'detachment', 'transition')])
     stack[-2:] = (stack[-2:]+stack[-2:].transpose(0, 2, 1))*.5
+    if relaxed:
+        stack = xp.concatenate((stack, data['orbital_response']))
     if set(methods) & {'mulliken', 'lowdin'}:
         s = xp.asarray(td._scf.get_ovlp())
         slices = mol.aoslice_by_atom()
         atoms = np.repeat(np.arange(mol.natm), slices[:, 3]-slices[:, 2])
         by_atom = xp.asarray(atoms[:, None] == np.arange(mol.natm), dtype=xp.float64)
     out = dict(state=data['state'], backend=data['backend'], weight=data['weight'],
-               density='unrelaxed')
+               density='relaxed' if relaxed else 'unrelaxed')
+    if relaxed:
+        out.update(root_residual=data['root_residual'], orbital_residual=data['orbital_residual'])
     for method in methods:
         if method == 'mulliken':
             pops = xp.einsum('bij,ij->bi', stack, s) @ by_atom
@@ -154,14 +173,19 @@ def analyze(td, state=1, *, methods=('mulliken', 'lowdin'), grids=None, level=3,
             pops = xp.einsum('bij,ij->bi', root @ stack, root) @ by_atom
         else:
             pops, model = _real_space(mol, stack, xp, grids, level, block_size, proatoms)
-        p = host(pops).reshape(4, 2, mol.natm)
-        n, a, d, t = p.sum(axis=1)
-        spin, sa, sd, st = p[:, 0]-p[:, 1]
+        p = host(pops).reshape(-1, 2, mol.natm)
+        n, a, d, t = p[:4].sum(axis=1)
+        spin, sa, sd, st = p[:4, 0]-p[:4, 1]
         out[method] = dict(charges=z-n+d-a, spin=spin+sa-sd,
                            ground_charges=z-n, ground_spin=spin,
                            delta_charges=d-a, delta_spin=sa-sd,
                            attachment=a, detachment=d, transition=t,
                            attachment_spin=sa, detachment_spin=sd, transition_spin=st)
+        if relaxed:
+            dq = -p[4].sum(axis=0)
+            out[method]['orbital_response_charges'] = dq
+            out[method]['charges'] += dq
+            out[method]['delta_charges'] += dq
         if method == 'hirshfeld':
             out[method]['proatoms'] = model
     return out

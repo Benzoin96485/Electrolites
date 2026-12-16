@@ -336,9 +336,15 @@ register('nto', 'nto_gpu',
              'nto_transition_dm, analyze)')
 
 register('excited_population', 'excited_population',
-         doc='[roadmap G15] Unrelaxed TDA and TDHF/TDDFT populations, '
-             'transition and difference densities, attachment and detachment '
-             'on CPU or GPU with Mulliken, Löwdin and Hirshfeld partitions.')
+         doc='[roadmap G15] TDA and TDHF/TDDFT populations, transition and '
+             'difference densities, attachment and detachment with Mulliken, '
+             'Löwdin and Hirshfeld partitions. Optional orbital relaxation '
+             'for conventional closed-shell references on CPU or GPU.')
+
+register('triplet_grad', 'triplet_grad',
+         doc='[roadmap G02] Analytic triplet TDA and TDHF/TDDFT gradients '
+             'from conventional molecular RHF/RKS on CPU or GPU, including '
+             'the motion of KS quadrature points and weights.')
 
 register('fod', 'fod',
          doc='[roadmap M1-2] FOD analysis (Grimme-Hansen; ORCA T_el rule): '
