@@ -118,7 +118,7 @@ That document also gives the full scope and ground rules.
 | ADC(2) transition moments | 890–892 | **partial**: ADC(2) EE, IP and EA energies, closed shell; the properties are switched off [E] | partial (P10, ADC(2)-X, ADC(3)) |
 | DFT/MRCI | 1272 | **absent** | — |
 | Excited-state dynamics (ESD): vibronic absorption and fluorescence, fluorescence and phosphorescence rates, ISC and IC rates, resonance Raman, CPL and CD; orca_asa band-shape and resonance-Raman profile fitting | 901–945, 1069–1121 | **absent**. The spin-crossing kinetics in `isc/` [E] are a different, curve-crossing rate theory (Part 1 §7) | — |
-| Natural transition orbitals and excited-state population analysis | 957, 968 | **absent** as built-ins | — |
+| Natural transition orbitals and excited-state population analysis | 957, 968 | **partial**. [NTOs](M1_POPULATION_NTO_FOD.md) and [unrelaxed TDA and TDHF/TDDFT populations](M3_EXCITED_POPULATION.md) [E]. Relaxed, ADC and EOM densities remain open. | — |
 
 ## H. Multireference
 
@@ -155,7 +155,7 @@ That document also gives the full scope and ground rules.
 | Mössbauer isomer shift and quadrupole splitting | 1197–1199 | **partial** since M1. ⁵⁷Fe quadrupole splitting from EFG [E `efg_hfc`]. Isomer shifts require calibration. | partial (O5, EFG) |
 | Broken-symmetry exchange coupling J (with approximate spin projection) and decomposition of J | 1204–1208 | **partial**. Noodleman, Bencini and Yamaguchi estimates plus [multicenter collinear UHF/UKS fits](M3_MULTICENTER_EXCHANGE.md) with state diagnostics. Orbital decomposition of J remains open. | — |
 | SINGLE_ANISO, POLY_ANISO, magnetic relaxation (orca_magrelax), MCD simulation | 1220–1258 | **absent** | — |
-| Dynamic dipole–quadrupole and quadrupole–quadrupole polarisabilities (real or imaginary frequency); static velocity-gauge α; atomic dipole moments and polarisabilities | 1144–1155 | **partial**: static and frequency-dependent dipole–dipole α [E] | — |
+| Dynamic dipole–quadrupole and quadrupole–quadrupole polarisabilities (real or imaginary frequency), static velocity-gauge α, atomic dipole moments and polarisabilities | 1144–1155 | **partial**. Static and frequency-dependent dipole–dipole α and [atomic moments and static polarizabilities](M3_ATOMIC_RESPONSE.md) [E]. | — |
 | Static first hyperpolarisability β for SCF methods in general ("HF, DFT") | 1152 | **partial**: RHF/RKS/UHF/UKS β for LDA, GGA and global hybrids [E]; meta-GGA and RSH raise | — |
 | Vibrational spectroscopy beyond harmonic IR and Raman: VCD; NRVS; resonance Raman; NEARIR overtones and combination bands; VPT2/GVPT2 anharmonic analysis and vibrational corrections to properties; Raman with solvent | 1121–1144 | **absent**. Harmonic IR and Raman exist for RHF/RKS/UHF/UKS [G+E]; Raman raises with solvent | — |
 
