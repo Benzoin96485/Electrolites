@@ -359,7 +359,12 @@ register('dh_td', 'dh_td',
 register('xas', 'xas',
          doc='[roadmap G06] Closed-shell K-edge pre-edge absorption in explicit '
              'occupied and virtual MO windows on CPU or GPU. Singlet TDA and '
-             'full TDHF/TDDFT with length and velocity dipole strengths.')
+             'full TDHF/TDDFT with optional multipoles and plane-wave strengths.')
+
+register('ops', 'ops',
+         doc='[roadmap G08] One-photon absorption for restricted TDA and full '
+             'TDHF/TDDFT singlets. Multipoles through second order and optional '
+             'finite-wavelength transverse plane waves on CPU or GPU.')
 
 register('fod', 'fod',
          doc='[roadmap M1-2] FOD analysis (Grimme-Hansen; ORCA T_el rule): '

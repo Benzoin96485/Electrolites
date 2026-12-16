@@ -7,6 +7,8 @@ available. The orbital convention follows the [ORCA 7 manual, §5.7.15](https://
 The [implementation](../electrolites/xas.py) uses canonical orbitals of
 a real, all-electron, nonrelativistic RHF or RKS molecule in vacuum, a
 spherical basis and conventional, unfitted SCF integrals.
+For magnetic dipole, electric quadrupole, second-order and full
+plane-wave strengths, see [one-photon absorption](M3_OPS.md).
 
 ## Oxygen 1s example
 
@@ -90,9 +92,10 @@ frozen-core doubles solver retains its existing solver choices.
 Pass a fresh singlet TD object without previous frozen or symmetry
 selection. Invalid windows, missing roots, unstable dense solutions,
 incorrect metric or residuals above `root_tol` (default 1e-6) fail
-explicitly. Only the electric dipole contribution to the K pre-edge
-is covered. For metal edges the omitted quadrupole contribution can
-be important. Equivalent-site core localization, L-edge spin-orbit
+explicitly. The default is electric dipole absorption. For metal
+pre-edges, check the higher moments with `multipoles=True` and the
+finite-wavelength result with `semiclassical=True`. Equivalent-site
+core localization, L-edge spin-orbit
 effects, the continuum and transient initial states remain open.
 Agreement with matched ORCA inputs does not establish agreement with
 experiment or the completeness of a spectrum from five roots.
