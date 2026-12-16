@@ -13,6 +13,8 @@ products to one GPU. The CCSD transpose,
 and [CCSD ring and triples sources](#distributing-mixed-rings-and-triples-sources)
 can also use independent lists of GPUs. Validation covers small organic
 radicals, metal aqua ions and separated hydrogen fragments up to 41 atoms.
+The [open-shell chemistry checks](#open-shell-chemistry-checks-2026-12-16)
+include charged radicals, high-spin complexes and rejected references.
 
 ## Getting started
 
@@ -3538,6 +3540,131 @@ They remain recorded as failures. With independent extrapolated
 ROHF slopes and central differences of the correlation energies,
 both directions passed within 4.63e-9 Hartree/bohr. Larger random
 displacements changed discrete selections and were excluded.
+
+### Open-shell chemistry checks (2026-12-16)
+
+The [chemical test set](../benchmarks/dlpno_open_chemistry.py) contains
+27 distinct molecular models. Counting each choice of basis and reference
+separately gives **34 local calculations**. Of these, 26 passed on
+22 models. The [numerical record](../benchmarks/data/dlpno_open_chemistry_20261216.json)
+also includes the eight rejected calculations and three separate
+truncation controls. Geometries, charges and spins are fixed inputs for
+testing derivatives. These checks do not establish ground-state assignments,
+basis-set accuracy, binding energies or parallel speedups.
+
+#### Protocol
+
+* The energy parent uses CPU local RI, sparse screening, `MIN_TNOS=1`,
+  `TIGHT` convergence, a verified Boys minimum and a common translation
+  of (1.337, 1.792, 1.208) bohr. The three fluoride complexes use coupled
+  singles, a 0.05 singles denominator floor and 48 DIIS vectors.
+* Both derivatives read the same converged parent. The NumPy control
+  uses CPU RI with all five source optimizations off. The candidate uses
+  CuPy, GPU RI, the five flags in the record, three CPU source workers
+  and 64 MiB of retained link inputs per GPU. The CCSD operator, mixed
+  rings, both iterative triples operators, triples sources and grouped
+  overlaps each reported devices 0 and 1 on two A100s. Small groups can
+  leave one device idle. The archive retains both complete gradients.
+* Each displacement rebuilds SCF, localization, local spaces and amplitudes.
+  The central difference uses the two total energies directly. The direction
+  is the unit Gaussian vector from seed 472 with translation removed.
+  The step is 1e-4 bohr for main-group models and 2e-4 for metal complexes.
+  For each component check, only that coordinate moves.
+* A valid comparison requires an internally stable reference with SCF
+  gradient norm at most 1e-10 and absolute diagonal occupied LMO overlaps
+  of at least 0.999 across geometries. Each branch digest covers the pair
+  domains, MP2 and CCSD ranks, strong pairs, PAO and RI supports, SOMO
+  domains, orthogonalization pivots, Fock masks, all TNO passes, triplet
+  classes and the dipole tree. No change of digest is accepted.
+* The limits are 2e-9 Hartree/bohr for CPU against GPU and 2e-8
+  Hartree/bohr against finite differences. Each of LMP2, CCSD and T1
+  must use one adjoint solve. The residual and translation limits are
+  1e-8 and the replay energy limit is 2e-8 Hartree.
+
+#### Results with local truncation
+
+The 26 passing calculations cover 21 doublets, two triplets, two quartets
+and one sextet. They include 23 ROHF and three UHF-derived QRO references.
+The largest CPU to GPU component difference was 8.89e-13 Hartree/bohr.
+The largest solver residual was 4.15e-10 or less, the largest replay
+energy difference was 3.98e-13 Hartree and the smallest occupied overlap
+was 0.99999969.
+
+There are **84 accepted derivatives** across these calculations.
+Each has one direction, triplet formaldehyde has a second step, and six
+calculations also have a complete Cartesian difference. The maximum
+directional error was 1.185e-8 Hartree/bohr on triplet formaldehyde.
+Halving its step reduced the error to 3.39e-9.
+
+| Complete Cartesian check | Basis | Reference | Components | Max absolute error (Hartree/bohr) |
+|---|---|---|---:|---:|
+| NH₂· | 6-31G | ROHF | 9 | 1.83e-9 |
+| NH₂· | 6-31G | QRO | 9 | 1.47e-9 |
+| H₂O⁺ | 6-31G | ROHF | 9 | 1.26e-9 |
+| Triplet SiH₂ | 6-31G | ROHF | 9 | 4.42e-9 |
+| SO₂⁻ | STO-3G | ROHF | 9 | 5.58e-9 |
+| Quartet N···H₂O | STO-3G | ROHF | 12 | 1.02e-9 |
+
+Four SO₂⁻ displacements needed a fresh second-order ROHF start from
+MINAO. All met the original stability, residual, overlap and selection
+criteria. The archive marks each retry. HCO· and H₂O⁺ also passed
+directional checks with both reference types. Other passing models
+include BH₂·, PH₂·, CH₃S·, CH₂Cl·, CF₃·, allyl, H₂NO·, HO₂·, NH₃⁺,
+bent CO₂⁻, NO₂· in 6-31G and NH₂· in cc-pVDZ.
+
+* Sextet [FeF₄]⁻ has 97 strong pairs among 413 ordered pairs and 624
+  spin triples. Its directional error was 1.97e-9 Hartree/bohr.
+* The OH radical with water and quartet CH₂···NH₂ passed within
+  1.97e-9 Hartree/bohr.
+  At a longer separation, NH₂· with water had 16 dipole pairs and a
+  dipole correction of −1.861e-6 Hartree. Its total gradient agreed
+  with the directional difference within 6.58e-9 Hartree/bohr.
+* Quartet N···H₂O exposed a zero-column PAO domain during local
+  transition-dipole construction. `CoefficientMaps.mask` now retains
+  all requested AO rows and returns a boolean mask with zero columns
+  in this case. The fix does not add virtual orbitals or change cutoffs.
+  This case was rerun with the fix recorded in `a2f4cc8`. The initial
+  campaign used `34f4e93`.
+
+#### Rejections and separate controls
+
+| Reference and model | Reason for exclusion |
+|---|---|
+| ROHF O₂ in 6-31G and ROHF NO₂· in STO-3G | Internal SCF instability. |
+| QRO O₂ | The doubly occupied Boys response has an unresolved rotation. |
+| QRO NO₂· in STO-3G | Triplet classification changed on replay. Displacements also changed Fock masks and TNO scales. |
+| ROHF HS· | The smallest occupied overlap was 0.022. TNO scales and pivots changed despite a small raw slope error. |
+| Quartet [CrF₄]⁻ | CCSD PNO selection split a degenerate block. MP2 ranks also changed under displacement. |
+| Quartet [CoF₄]²⁻ | Center and negative displacement exhausted 200 CCSD iterations. The positive displacement reached the wall limit of job 63306251. |
+| NH₂· with distant HF | The Boys polishing Hessian solve failed at the center and both displacements. |
+
+Where both derivatives ran, they triggered the same rejection checks.
+On [CrF₄]⁻, keeping all available PNOs and setting the two Fock
+cutoffs to zero (`--space pnofull`) gave a stable selection and a
+directional error of 6.38e-9 Hartree/bohr. It changes the parent
+energy. Two further controls also retained all available TNOs
+(`--space pnotnofull`). HS· still switched branches and QRO O₂
+changed triplet class on replay. All three controls are excluded
+from the 34 local calculations above.
+
+#### Reproduction
+
+Install `cloudpickle` for independent copies of the energy parent.
+Omit `--devices` to check the fused NumPy path against its control.
+A failed stability, branch or numerical check stops the individual
+run. The [archive tests](../tests/test_dlpno_open_chemistry.py)
+reconstruct the slopes from the saved energy pairs without a GPU.
+Job 63307345 passed all 39 chemistry tests. Job 63307075 passed 88
+local integral, dipole, open-shell gradient and source tests on two GPUs.
+
+```bash
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m benchmarks.dlpno_open_chemistry nh2 --reference qro --devices 0,1 --cartesian
+python -m benchmarks.dlpno_open_chemistry n_water --devices 0,1 --cartesian --output n-water.json
+python -m benchmarks.dlpno_open_chemistry fe4f --devices 0,1
+python -m benchmarks.dlpno_open_chemistry cr4f --space pnofull --devices 0,1
+python -m pytest -q tests/test_dlpno_open_chemistry.py
+```
 
 ## Scope and failure modes
 
