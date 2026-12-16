@@ -265,6 +265,9 @@ def prepare(state, *, external=False, numeric=False):
         blocks = {key: a.T @ b for key, a, b in requests()}
         stats['products'] = len(blocks)
     else:
+        if state.backend == 'cupy' and os.environ.get('DLPNO_OPEN_RING_DEVICES', '').strip():
+            from .open_ring_parallel import mixed_rings, ring_devices
+            stats['mixed_ring'] = mixed_rings(state, rings, ring_devices())
         blocks = products(requests(), state.backend == 'cupy', stats)
         blocks.update(reduced)
     for p, occ in external_rows.items():
