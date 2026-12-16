@@ -43,7 +43,6 @@ intensities, and spectra with line shapes beyond :func:`spectrum`.
     out = ecd.rotatory_strengths(td)          # length and velocity gauge
 """
 import numpy as np
-import cupy as cp
 
 from pyscf.data import nist
 from pyscf.lib import logger
@@ -75,6 +74,7 @@ def gauge_origin(mol, origin='charge'):
 
 
 def _check(td):
+    import cupy as cp
     mf = td._scf
     occ = np.asarray(cp.asnumpy(cp.asarray(mf.mo_occ)))
     if occ.ndim != 1 or np.any((occ > .5) & (occ < 1.5)):
@@ -96,6 +96,7 @@ def rotatory_strengths(td, origin='charge', states=None, verbose=None):
     ``l`` (``Im <0|L|n>`` about ``origin``), ``R_length`` / ``R_velocity``
     (a.u.), ``R_length_cgs`` / ``R_velocity_cgs`` (1e-40 esu^2 cm^2),
     ``f_length`` / ``f_velocity`` (oscillator strengths) and ``origin``."""
+    import cupy as cp
     _check(td)
     mol = td.mol
     log = logger.new_logger(td, verbose)
