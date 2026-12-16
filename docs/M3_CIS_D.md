@@ -54,7 +54,16 @@ SCF or response solves. Neither function changes the input TD object.
 [Rhee and Head-Gordon (2007), Eqs. 3–10 and 21–24](https://digital.library.unt.edu/ark:/67531/metadc925761/m2/1/high_res_d/949213.pdf)
 give the CIS(D) and spin-scaled expressions. The coefficient order and
 λ = 1 convention follow the [ORCA 7 manual, §5.7.10](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/tddft.html).
-The original method is due to [Head-Gordon et al. (1994)](https://doi.org/10.1016/0009-2614%2894%2900070-0).
+In [Head-Gordon et al. (1994), pp. 23–25](https://doi.org/10.1016/0009-2614%2894%2900070-0),
+Eqs. (4b), (6a) and (8) define the MP2 amplitudes, the shifted
+doubles resolvent and its numerator. In Eqs. (11)–(14), the product of
+the ground-state doubles operator and the singles excitation generates
+the triples. Subtracting the ground-state MP2 energy cancels the
+disconnected part. A regression test adds a noninteracting spectator
+with its own MP2 pairs and checks every component for a localized
+excitation in both spin sectors. The 1994 numerical examples cover
+singlets. The triplet checks below use separate determinant and ORCA
+references.
 
 Let $b=\sqrt{2}X$ be the unit-norm spatial CIS vector and $s$ be +1
 for a singlet and −1 for a triplet. For each auxiliary index $P$,

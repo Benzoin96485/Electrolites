@@ -93,6 +93,28 @@ def test_explicit_determinants(singlet):
         np.testing.assert_allclose(a['components'][i], ref, atol=1e-10, rtol=0)
 
 
+@pytest.mark.parametrize('spin_sign', [1, -1])
+def test_size_consistency(spin_sign):
+    """Eq. (14) is unchanged by a noninteracting fragment with its own MP2 pairs."""
+    rng = np.random.default_rng(124)
+    # Two fragments in the order occupied A, occupied B, virtual A, virtual B.
+    eps = np.array([-.8, -.6, -.9, -.7, -.5, .1, .4, .6, .3, .5])
+    gap = eps[None, 5:]-eps[:5, None]
+    factors = np.zeros((8, 10, 10))
+    for aux, idx in [(slice(0, 3), [0, 1, 5, 6, 7]), (slice(3, 8), [2, 3, 4, 8, 9])]:
+        block = rng.normal(scale=.2, size=(len(factors[aux]), 5, 5))
+        factors[aux, np.array(idx)[:, None], idx] = block+block.transpose(0, 2, 1)
+    b = np.zeros_like(gap)
+    b[:2, :3] = rng.normal(size=(2, 3))
+    b /= np.linalg.norm(b)
+    idx = [0, 1, 5, 6, 7]
+    alone = factors[:3, idx, :][:, :, idx]
+    args = (spin_sign, np, 2, 1e-8)
+    a = cis_d._pair_terms(alone, gap[:2, :3], .65, b[:2, :3], *args)[0]
+    ab = cis_d._pair_terms(factors, gap, .65, b, *args)[0]
+    np.testing.assert_allclose(ab, a, atol=1e-13, rtol=0)
+
+
 def test_restrictions():
     mol = gto.M(atom='O 0 0 0; H .1 .77 .58; H 0 -.74 .53', basis='sto3g', verbose=0)
     td = solve(mol, 'rhf', True)
