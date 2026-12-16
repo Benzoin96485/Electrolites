@@ -1,7 +1,8 @@
 # One-photon absorption beyond the electric dipole
 
 [G06 and G08](Electrolites_Next_Development_Plan.md) share a transition
-moment implementation for core and valence singlets. For weak pre-edge
+moment implementation for core and valence singlets and
+[spin-conserving UHF/UKS roots](M3_UXAS.md). For weak pre-edge
 lines, compare the velocity dipole with the full plane-wave strength.
 For example, the first Ti 1s excitation in the TiOCl₂ PBE0 TDDFT control
 has strengths 3.5142e-7 (velocity dipole), 3.1326e-6 (second order in
@@ -97,16 +98,19 @@ when the wavelength is short compared with the molecule. Translating
 the origin adds only a phase, so this calculation has no origin parameter
 internally.
 
-Both routes support real, all-electron, nonrelativistic RHF/RKS singlet
-TDA and full X,Y TDHF/TDDFT in vacuum with spherical functions and
+Both routes support real, all-electron, nonrelativistic RHF/RKS singlets
+and spin-conserving UHF/UKS roots. Use TDA or full X,Y TDHF/TDDFT
+in vacuum with spherical functions and
 conventional SCF integrals. The reduced Casida operator is unsupported.
 AO integrals, including the Fourier transform, run on CPU. Orbital and
 transition-density contractions run on the SCF device. The angular batch
 targets 64 MiB for the complex AO tensor, with a minimum of one direction.
 Results are host arrays. These strengths describe spin-free absorption.
+With `multipoles=True` both routes also return `R_length` and `R_velocity`
+in atomic units and the corresponding `_cgs` arrays in 10⁻⁴⁰ esu² cm².
 See [localized cores and transient spectra](M3_TRANSIENT.md) for
-site selection and excited-state CIS/TDA intensities, and
-[ECD](M1_ADC_PROPERTIES_ECD.md) for ground-state rotatory strengths.
+site selection and excited-state CIS/TDA intensities and
+[ECD](M1_ADC_PROPERTIES_ECD.md) for the restricted rotatory strength conventions.
 MCD, magnetic response and spin-orbit edges remain open.
 
 ## Numerical checks

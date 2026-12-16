@@ -5,6 +5,9 @@ within a core shell and transitions between CIS/TDA excited states.
 The two operations are independent. The corresponding ORCA controls
 are `XASLoc`, `OrbWin`, `DoTrans` and `IRoot` in the
 [ORCA 7 manual, sections 5.7.15 and 5.7.16](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/tddft.html).
+The examples here use restricted references. See [UHF and UKS
+spectra](M3_UXAS.md) for separate spin windows, spin diagnostics and
+the origin dependence observed in ORCA 7.0.0 transient length strengths.
 
 ## Example with two equivalent oxygen sites
 
@@ -128,8 +131,8 @@ AO transition density and the energy difference between the roots.
 These are excited-state absorption lines within a common response
 space. A time-dependent pump–probe signal would additionally require
 populations, stimulated emission and ground-state bleach. Transitions
-between separately solved windows, full TDDFT quadratic response,
-unrestricted references and spin-orbit mixing are outside this interface.
+between separately solved windows, full TDDFT quadratic response
+and spin-orbit mixing are outside this interface.
 
 ## Validation
 

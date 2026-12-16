@@ -34,7 +34,10 @@ ORCA 6 freezes the core orbitals in CIS/TDDFT by default; compare with
 ``! NoFrozenCore`` (this module, like GPU4PySCF's TD, correlates all
 orbitals).
 
-Not covered: open-shell (UHF/UKS) and spin-flip states, ADC/EOM states,
+For spin-conserving UHF/UKS rotatory strengths use
+``ops.analyze(td, multipoles=True)`` or ``xas.analyze`` with spin windows.
+
+Not covered here: open-shell and spin-flip states, ADC/EOM states,
 GIAO / London orbitals, magnetic-quadrupole and full semiclassical (FFMIO)
 intensities, and spectra with line shapes beyond :func:`spectrum`.
 

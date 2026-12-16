@@ -297,6 +297,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [K-edge pre-edge electric dipole spectra](docs/M3_XAS.md) from restricted TDA and full TDHF/TDDFT | `enable('xas')`, `xas.analyze`, `xas.spectrum` [E] | 130 unshifted excitation energies within 9.23e-6 Eh of ORCA 7. Length and velocity oscillator strengths within 5.90e-7 |
 | [Core and valence one-photon absorption](docs/M3_OPS.md) with multipoles, second-order interference and full plane waves | `enable('ops')`, `ops.analyze`, `ops.spectrum`, `xas.analyze` [E] | 165 full semiclassical strengths within 3.04e-6 of ORCA 7.0.0. The separate second-order velocity table differs by up to 1.91e-5 |
 | [Localized core holes and CIS/TDA excited-state absorption](docs/M3_TRANSIENT.md) on restricted references | `xas.analyze` with `xasloc` and `transient`, `ops.transient` [E] | 45 localized windows and 340 transient lines. Largest gap difference from ORCA 7.0.0 is 2.13e-7 Eh |
+| [Spin-conserving UHF and UKS spectra](docs/M3_UXAS.md) with separate spin windows, localized cores and CIS/TDA excited-state absorption | `xas.analyze`, `ops.analyze`, `ops.transient` [E] | 80 ORCA 7.0.0 inputs, 412 roots and 544 upward transitions. Independent determinant and origin checks. ORCA transient length strengths can change with the origin. |
 | Natural transition orbitals and transition densities | `enable('nto')` [E] | — |
 
 ### Multireference
