@@ -9,6 +9,8 @@ a real, all-electron, nonrelativistic RHF or RKS molecule in vacuum, a
 spherical basis and conventional, unfitted SCF integrals.
 For magnetic dipole, electric quadrupole, second-order and full
 plane-wave strengths, see [one-photon absorption](M3_OPS.md).
+For UHF and UKS, use [separate alpha and beta windows](M3_UXAS.md).
+The examples and numerical controls below use restricted singlets.
 
 ## Oxygen 1s example
 

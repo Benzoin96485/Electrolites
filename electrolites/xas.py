@@ -1,16 +1,17 @@
-"""K-edge sticks from a restricted TD orbital window.
+"""K-edge sticks from restricted or unrestricted TD orbital windows.
 
-Use a fresh singlet TDA, TDHF or full X,Y TDDFT object and an explicit
+Use a fresh TDA, TDHF or full X,Y TDDFT object and an explicit
 zero-based, inclusive OrbWin. See docs/M3_XAS.md for conventions.
 """
 from numbers import Integral
 
 import numpy as np
 
-from ._frozen_td import _solve_active
+from . import _utd
+from ._frozen_td import _Window, _solve_active
 from ._localize import _joint_diagonalize
 from ._population import array_module, host
-from .ops import _check, _sticks, spectrum
+from .ops import _check, _read_roots, _sticks, spectrum
 
 __all__ = ['analyze', 'spectrum']
 
@@ -28,7 +29,7 @@ def _window(orbwin, no, nmo):
     return i, j, a, b
 
 
-def _localized(mf, no, bounds, i, j, core_fock):
+def _localized(mf, no, bounds, i, j, core_fock, spin=None):
     """Pipek–Mezey rotation of a specified shell, ordered by atomic index."""
     from pyscf.lo.pipek import atomic_pops
 
@@ -39,7 +40,9 @@ def _localized(mf, no, bounds, i, j, core_fock):
     if not (0 <= lo < hi < no and lo <= i <= j <= hi):
         raise ValueError('xasloc must span at least two occupied MOs and contain the donors')
     block = slice(lo, hi+1)
-    p = atomic_pops(mf.mol, host(mf.mo_coeff[:, block]), method='mulliken')
+    c = mf.mo_coeff if spin is None else mf.mo_coeff[spin]
+    energy = mf.mo_energy if spin is None else mf.mo_energy[spin]
+    p = atomic_pops(mf.mol, host(c[:, block]), method='mulliken')
     u = _joint_diagonalize(p, 1e-14, 128, 'Pipek-Mezey')
     pop = np.einsum('ai,kai->ki', u, p @ u)
     atom = np.argmax(pop, axis=0)
@@ -49,10 +52,10 @@ def _localized(mf, no, bounds, i, j, core_fock):
         raise ValueError('xasloc requires a distinct strongly localized core on each site')
     order = np.argsort(atom)
     u = u[:, order]
-    eps = host(mf.mo_energy[block])
+    eps = host(energy[block])
     fock = u.T @ (eps[:, None]*u)
     cols = slice(i-lo, j-lo+1)
-    xp = array_module(mf.mo_coeff)
+    xp = array_module(c)
     donors = xp.zeros((no, j-i+1))
     donors[block] = xp.asarray(u[:, cols])
     correction = None
@@ -66,10 +69,34 @@ def _localized(mf, no, bounds, i, j, core_fock):
     return donors, correction, info
 
 
+def _spin_windows(mf, no, nmo, orbwin, xasloc, core_fock):
+    """Independently resolve the two spin windows and localize their donors."""
+    for key, value, width in (('orbwin', orbwin, 4), ('xasloc', xasloc, 2)):
+        if key == 'xasloc' and value is None:
+            continue
+        if not isinstance(value, (tuple, list, np.ndarray)) or np.shape(value) != (2, width):
+            raise ValueError(f'provide separate alpha and beta {key} ranges')
+    spaces, resolved, details = [], [], []
+    for spin, count in enumerate(no):
+        i, j, a, b = _window(orbwin[spin], count, nmo)
+        resolved.append((i, j, a, b))
+        donors = correction = None
+        if xasloc is not None:
+            donors, correction, info = _localized(mf, count, xasloc[spin], i, j, core_fock, spin)
+            details.append(info)
+        spaces.append(_Window(count, nmo-count, slice(i, j+1), slice(a-count, b+1-count),
+                              donors, correction))
+    result = dict(orbwin=tuple(resolved), solver='dense')
+    if details:
+        result.update({k: (details[0][k], details[1][k]) for k in details[0]})
+        result['core_fock'] = core_fock
+    return spaces, result
+
+
 def analyze(td, orbwin, *, root_tol=1e-6, origin='charge', multipoles=False,
             semiclassical=False, angular_points=110, xasloc=None, core_fock='projected',
             transient=None):
-    """Solve core-restricted singlet roots and compute dipole sticks.
+    """Solve core-restricted singlet or spin-conserving unrestricted roots.
 
     orbwin = (first occupied, last occupied, first virtual, last virtual)
     uses zero-based inclusive MO indices. -1 in the last three entries
@@ -78,6 +105,11 @@ def analyze(td, orbwin, *, root_tol=1e-6, origin='charge', multipoles=False,
     alignment or core identification is performed. The
     projected matrix is diagonalized densely on the SCF device. Keep
     windows small enough for quadratic storage in the active pair count.
+
+    For UHF/UKS specify (alpha_window, beta_window) and, if localizing,
+    (alpha_range, beta_range) for xasloc. Each spin has its own HOMO
+    and LUMO. Donor weights are normalized over both channels together.
+    See docs/M3_UXAS.md for the spin diagnostics and restrictions.
 
     Optional multipoles and semiclassical absorption use the same
     projected roots. See ops.analyze and docs/M3_OPS.md for conventions.
@@ -93,10 +125,17 @@ def analyze(td, orbwin, *, root_tol=1e-6, origin='charge', multipoles=False,
     (atomic units), dimensionless strengths and normalized squared X+Y
     weights by donor. The input response and SCF objects are unchanged.
     """
-    no, nmo, point = _check(td, origin, root_tol, multipoles, semiclassical, angular_points)
-    i, j, a, b = _window(orbwin, no, nmo)
+    no, nmo, point, utda = _check(td, origin, root_tol, multipoles, semiclassical, angular_points)
     if core_fock not in ('projected', 'orbital') or (xasloc is None and core_fock != 'projected'):
         raise ValueError("core_fock must be 'projected' or, with xasloc, 'orbital'")
+    if utda is not None:
+        spaces, info = _spin_windows(td._scf, no, nmo, orbwin, xasloc, core_fock)
+        states = _utd.read(td, utda, root_tol, spaces)
+        result = _sticks(td, states, point, multipoles, semiclassical, angular_points,
+                         transient=transient)
+        result.update(info)
+        return result
+    i, j, a, b = _window(orbwin, no, nmo)
     donors = correction = None
     info = {}
     if xasloc is not None:
@@ -107,7 +146,8 @@ def analyze(td, orbwin, *, root_tol=1e-6, origin='charge', multipoles=False,
     # out missing lower roots, particularly in a core-only subspace.
     roots = _solve_active(td, no, nmo-no, occupied, slice(a-no, b+1-no), frozen, 'dense',
                           donors=donors, correction=correction)
-    result = _sticks(roots, occupied, virtual, point, root_tol, multipoles,
-                     semiclassical, angular_points, transient=transient)
+    states = _read_roots(roots, occupied, virtual, root_tol)
+    result = _sticks(roots, states, point, multipoles, semiclassical, angular_points,
+                     transient=transient)
     result.update(orbwin=(i, j, a, b), solver=roots.solver_used, **info)
     return result

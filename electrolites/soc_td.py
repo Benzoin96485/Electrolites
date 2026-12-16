@@ -241,22 +241,33 @@ def _dense(td, o, v, tda, nroots, xp, tol, *, use_action=False):
         else:
             a, b = (xp.asarray(m).reshape(n, n) for m in td.get_ab())
     else:
-        # Use the native response for KS, DF and Cartesian references.
-        # Applying the full generator to [I,0] gives [A,-B].
-        vind, _ = td.gen_vind()
-        matrix = xp.empty((n, n if tda else 2*n))
-        for j in range(0, n, 32):
-            rows = min(n-j, 32)
-            unit = xp.zeros((rows, matrix.shape[1]))
-            unit[xp.arange(rows), j+xp.arange(rows)] = 1.
-            matrix[j:j+rows] = vind(unit)
-        a, b = matrix[:, :n].T, -matrix[:, n:].T
+        a, b = _action_ab(td.gen_vind()[0], n, tda, xp)
+    td.e, x, y = _diagonalize(a, b, tda, nroots, xp, tol)
+    td.converged = np.ones(nroots, dtype=bool)
+    td.xy = [(x[:, j].reshape(o, v)/np.sqrt(2.),
+              0 if tda else y[:, j].reshape(o, v)/np.sqrt(2.)) for j in range(nroots)]
+
+
+def _action_ab(vind, n, tda, xp):
+    """Build the response blocks by applying the generator to [I, 0]."""
+    matrix = xp.empty((n, n if tda else 2*n))
+    for j in range(0, n, 32):
+        rows = min(n-j, 32)
+        unit = xp.zeros((rows, matrix.shape[1]))
+        unit[xp.arange(rows), j+xp.arange(rows)] = 1.
+        matrix[j:j+rows] = vind(unit)
+    return matrix[:, :n].T, -matrix[:, n:].T
+
+
+def _diagonalize(a, b, tda, nroots, xp, tol):
+    """Unit-metric columns in the supplied pair basis, before spin factors."""
     if not xp.allclose(a, a.T, atol=1e-9, rtol=0) or (
             not tda and not xp.allclose(b, b.T, atol=1e-9, rtol=0)):
         raise RuntimeError('asymmetric response matrix')
     if tda:
         e, x = xp.linalg.eigh(a)
         e, x = e[:nroots], x[:, :nroots]
+        y = None
         res = a @ x - x*e
     else:
         # With A-B=LL^T, solve L^T (A+B) L u = omega^2 u.
@@ -282,13 +293,10 @@ def _dense(td, o, v, tda, nroots, xp, tol, *, use_action=False):
         res = xp.vstack((a @ x + b @ y - x*e, b @ x + a @ y + y*e))
     if not xp.isfinite(e).all() or e[0] <= 0:
         raise ValueError('nonpositive excitation energy')
-    td.e = e
     norms = _host(xp.linalg.norm(res, axis=0))
-    td.converged = norms < tol
-    if not td.converged.all():
+    if not (norms < tol).all():
         raise RuntimeError(f'dense response residuals {norms} exceed tolerance {tol}')
-    td.xy = [(x[:, j].reshape(o, v)/np.sqrt(2.),
-              0 if tda else y[:, j].reshape(o, v)/np.sqrt(2.)) for j in range(nroots)]
+    return e, x, y
 
 
 def run(mf, nroots=4, *, tda=True, solver='auto', conv_tol=1e-9, max_cycle=200,

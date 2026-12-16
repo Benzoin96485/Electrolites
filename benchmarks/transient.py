@@ -45,7 +45,8 @@ def deviations(result, ref):
     groups = np.r_[0, np.cumsum(np.diff(ref['energy']) > 1e-8)]
     err = {'energy': float(max(abs(result['energy']-ref['energy'])))}
     if 'xasloc' in ref:
-        err['core_population'] = float(max(abs(result['core_population']-ref['core_population'])))
+        delta = np.subtract(result['core_population'], ref['core_population'])
+        err['core_population'] = float(np.max(abs(delta)))
     for key in ('f_length', 'f_velocity'):
         err[key] = float(max(abs(_summed(result[key], groups)-_summed(ref[key], groups))))
     if 'transient' in ref:
@@ -70,31 +71,37 @@ def deviations(result, ref):
     return err
 
 
-def run(names, gpu=False, level=5, repeats=1, projected=False):
+def _run(cases, build, solve, compare, names, gpu, level, repeats, projected):
     groups = defaultdict(list)
     for name in names:
-        case = CASES[name]
-        groups[case['input'].split('* xyz ')[1], case['xc']].append(name)
+        case = cases[name]
+        key = case['input'].split('* xyz ')[1], case['xc'], tuple(case.get('atom_grid', ()))
+        groups[key].append(name)
     for labels in groups.values():
         start = perf_counter()
-        mf = build_reference(CASES[labels[0]], gpu, level)
+        mf = build(cases[labels[0]], gpu, level)
         scf_s = perf_counter()-start
         for name in labels:
-            case = CASES[name]
+            case = cases[name]
             modes = ['orbital', 'projected'] if projected and 'xasloc' in case else ['orbital']
             for mode in modes:
                 for rep in range(repeats):
                     start = perf_counter()
-                    r = calculate(mf, case, mode)
+                    r = solve(mf, case, mode)
                     seconds = perf_counter()-start
-                    r.update(name=name, reference=labels[0], rep=rep, nao=mf.mol.nao, level=level,
-                             scf_s=scf_s, response_s=seconds, errors=deviations(r, case))
+                    r.update(name=name, reference=labels[0], rep=rep, nao=mf.mol.nao,
+                             level=case.get('atom_grid', level), scf_s=scf_s,
+                             response_s=seconds, errors=compare(r, case))
                     print('RESULT', json.dumps(r, default=lambda v: v.tolist(), allow_nan=False),
                           flush=True)
 
 
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
+def run(names, gpu=False, level=5, repeats=1, projected=False):
+    _run(CASES, build_reference, calculate, deviations, names, gpu, level, repeats, projected)
+
+
+def _cli(run, cases, description):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument('--gpu', action='store_true')
     parser.add_argument('--level', type=int, default=5)
     parser.add_argument('--repeats', type=int, default=1)
@@ -104,4 +111,8 @@ if __name__ == '__main__':
     if args.gpu:
         import electrolites
         electrolites.patch('fastj', 'fastk', 'fastjk')
-    run(args.names or CASES, args.gpu, args.level, args.repeats, args.projected)
+    run(args.names or cases, args.gpu, args.level, args.repeats, args.projected)
+
+
+if __name__ == '__main__':
+    _cli(run, CASES, __doc__)

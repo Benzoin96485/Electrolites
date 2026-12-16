@@ -1,6 +1,6 @@
 """One-photon absorption beyond the electric dipole approximation.
 
-Real molecular RHF/RKS references. See docs/M3_OPS.md for the origin
+Real molecular RHF/RKS and UHF/UKS references. See docs/M3_OPS.md for the origin
 dependence, conventions, Fourier integrals and comparison to ORCA.
 """
 from numbers import Integral
@@ -8,6 +8,7 @@ from numbers import Integral
 import numpy as np
 from pyscf.data.nist import ALPHA, HARTREE2EV
 
+from . import _utd
 from ._population import array_module, host
 from .ecd import AU2CGS_R, gauge_origin
 from .soc_td import _bilinear, _read_active, _reference
@@ -78,6 +79,11 @@ def _expansion(result, q, a, octupole, b):
     origin, adj_m, adj_q = _adjusted(e, d, v, q, m, result['origin'])
     fl = result['f_length']+fm+fq
     fv = result['f_velocity']+fm+fp
+    # m here is <r x grad>, the negative of Im <L> in ecd.py.
+    result['R_length'] = .5*_dot(d, m)
+    result['R_velocity'] = .5*_dot(v, m)/e
+    for gauge in ('length', 'velocity'):
+        result['R_'+gauge+'_cgs'] = result['R_'+gauge]*AU2CGS_R
     result.update(angular_momentum=m, quadrupole_length=q, quadrupole_velocity=qv,
                   f_magnetic=fm, f_quadrupole_length=fq, f_quadrupole_velocity=fp,
                   f_combined_length=fl, f_combined_velocity=fv,
@@ -117,14 +123,19 @@ def _plane_wave(mol, e, transition_density, points, xp):
 
 def _check(td, origin, root_tol, multipoles, semiclassical, angular_points, *, excited=False):
     mf = td._scf
-    mol, occ, no = _reference(mf)
-    if (not isinstance(getattr(td, 'singlet', None), (bool, np.bool_))
-            or (not excited and not td.singlet)
-            or mol.cart or np.any(mol.atom_charges() == 0) or getattr(mf, 'mm_mol', None) is not None
-            or getattr(mf, 'with_df', None) is not None or not np.all(occ[:no] == 2)
+    mol = mf.mol
+    if (mol.cart or np.any(mol.atom_charges() == 0) or getattr(mf, 'mm_mol', None) is not None
+            or getattr(mf, 'with_df', None) is not None
             or getattr(td, 'with_solvent', None) is not None or hasattr(mol, 'lattice_vectors')):
-        raise NotImplementedError('requires conventional spherical closed-shell singlet response '
-                                  'with occupied MOs before virtuals')
+        raise NotImplementedError('requires conventional spherical molecular response in vacuum')
+    if host(mf.mo_occ).ndim == 2:
+        no, nmo, tda = _utd.reference(td)
+    else:
+        mol, occ, no = _reference(mf)
+        if (not isinstance(getattr(td, 'singlet', None), (bool, np.bool_))
+                or (not excited and not td.singlet) or not np.all(occ[:no] == 2)):
+            raise NotImplementedError('requires closed-shell singlet response with occupied MOs first')
+        nmo, tda = len(occ), None
     if not np.isfinite(root_tol) or root_tol <= 0:
         raise ValueError('root_tol must be finite and positive')
     if not all(isinstance(k, (bool, np.bool_)) for k in (multipoles, semiclassical)):
@@ -137,16 +148,17 @@ def _check(td, origin, root_tol, multipoles, semiclassical, angular_points, *, e
     point = gauge_origin(mol, origin)
     if not np.isfinite(point).all():
         raise ValueError('origin must be finite')
-    return no, len(occ), point
+    return no, nmo, point, tda
 
 
 def _read_roots(roots, occupied, virtual, root_tol):
     mf = roots._scf
     c = mf.mo_coeff
     xp = array_module(c)
-    ci, ca = c[:, occupied], c[:, virtual]
-    if getattr(roots, 'donors', None) is not None:
-        ci = c[:, :roots.donors.shape[0]] @ roots.donors
+    if hasattr(roots, '_window'):
+        ci, ca = roots._window.orbitals(c)
+    else:
+        ci, ca = c[:, occupied], c[:, virtual]
     e, unit, plus, tda = _read_active(roots, ci.shape[1], ca.shape[1], xp)
     if plus.dtype.kind == 'c':
         raise NotImplementedError('real X,Y amplitudes are required')
@@ -161,7 +173,10 @@ def _read_roots(roots, occupied, virtual, root_tol):
     if not np.isfinite(err).all() or err.max() > root_tol:
         raise ValueError('projected eigenvector residual exceeds root_tol')
 
-    return ci, ca, e, unit, plus, minus, tda, err
+    # The two restricted spin channels are identical. PySCF normalizes a
+    # single spin to 1/2. _read_active has already supplied one sqrt(2).
+    ch = _utd.Channel(ci, ca, unit, np.sqrt(2.)*plus, np.sqrt(2.)*minus)
+    return _utd.States((ch,), e, tda, err)
 
 
 def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical, angular_points):
@@ -189,9 +204,9 @@ def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical,
     return result
 
 
-def _excited(roots, orbitals, initial, point, multipoles, semiclassical, angular_points):
-    """Spin-free <I|O|J> among orthonormal singles of one multiplicity."""
-    ci, ca, e, unit, _, _, tda, err = orbitals
+def _excited(roots, states, initial, point, multipoles, semiclassical, angular_points):
+    """Spin-free <I|O|J> among orthonormal spin-conserving singles."""
+    channels, e, tda, err = states
     if not tda:
         raise NotImplementedError('transient spectra require CIS/TDA roots')
     # Preserve one-based root labels even when the solver returns unsorted roots.
@@ -199,12 +214,10 @@ def _excited(roots, orbitals, initial, point, multipoles, semiclassical, angular
     if all_pairs:
         order = np.argsort(e, kind='stable')
         i, j = (order[idx] for idx in np.triu_indices(len(e), 1))
-        left = unit
     elif isinstance(initial, Integral) and not isinstance(initial, bool) and 1 <= initial <= len(e):
         start = int(initial)-1
         j = np.flatnonzero((e >= e[start]) & (np.arange(len(e)) != start))
         i = np.full_like(j, start)
-        left = unit[start:start+1]
     else:
         raise ValueError("initial must be a one-based excited root or 'all'")
     gap = e[j]-e[i]
@@ -215,60 +228,79 @@ def _excited(roots, orbitals, initial, point, multipoles, semiclassical, angular
     skipped = np.column_stack((i[~keep], j[~keep]))+1
     idx = np.flatnonzero(keep)[np.argsort(gap[keep], kind='stable')]
     i, j = i[idx], j[idx]
-    xp = array_module(ci)
-    c = xp.hstack((ci, ca))
+    xp = array_module(channels[0].ci)
+    coeff = [xp.hstack((ch.ci, ch.ca)) for ch in channels]
     bra = xp.asarray(i) if all_pairs else 0
     ket = xp.asarray(j)
 
     def contract(integrals, odd):
         # Particle VV minus the transposed hole OO block. The reference
         # expectation value drops out between distinct orthogonal states.
-        op = c.T @ xp.asarray(integrals) @ c
-        m = _bilinear(left, unit, op, -1., xp)
-        return host(m[:, bra, ket].T)
+        ao = xp.asarray(integrals)
+        total = 0.
+        for c, ch in zip(coeff, channels):
+            left = ch.unit if all_pairs else ch.unit[start:start+1]
+            m = _bilinear(left, ch.unit, c.T @ ao @ c, -1., xp)
+            total = total + m[:, bra, ket].T
+        return host(total)
 
     def density(n):
-        x, y = unit[i[n]], unit[j[n]]
-        return ca @ (x.T @ y) @ ca.T - ci @ (y @ x.T) @ ci.T
+        total = 0.
+        for ch in channels:
+            x, y = ch.unit[i[n]], ch.unit[j[n]]
+            total = total + ch.ca @ (x.T @ y) @ ch.ca.T - ch.ci @ (y @ x.T) @ ch.ci.T
+        return total
 
     result = _properties(roots.mol, gap[idx], point, xp, contract, density,
                          multipoles, semiclassical, angular_points)
     result.update(initial=i+1, final=j+1, skipped_pairs=skipped, root_energy=e,
-                  root_residual=err, singlet=bool(roots.singlet), tda=True)
-    if multipoles:
-        m = result['angular_momentum']
-        result['R_length'] = .5*_dot(result['dipole'], m)
-        result['R_velocity'] = .5*_dot(result['velocity'], m)/result['energy']
-        for gauge in ('length', 'velocity'):
-            result['R_'+gauge+'_cgs'] = result['R_'+gauge]*AU2CGS_R
+                  root_residual=err, singlet=bool(roots.singlet) if len(channels) == 1 else None,
+                  tda=True)
+    if len(channels) == 2:
+        # Only the sum vanishes by orthogonality. Keep the two signed
+        # contributions in the same phase convention as the moments.
+        overlaps = []
+        for ch in channels:
+            x = ch.unit.reshape(len(e), -1)
+            left = x if all_pairs else x[start:start+1]
+            overlaps.append(host((left @ x.T)[bra, ket]))
+        result['spin_overlap'] = np.column_stack(overlaps)
     return result
 
 
-def _sticks(roots, occupied, virtual, point, root_tol, multipoles, semiclassical, angular_points,
-            *, transient=None):
-    orbitals = _read_roots(roots, occupied, virtual, root_tol)
-    ci, ca, e, unit, plus, minus, tda, err = orbitals
-    xp = array_module(ci)
+def _sticks(roots, states, point, multipoles, semiclassical, angular_points, *, transient=None):
+    channels, e, tda, err = states
+    xp = array_module(channels[0].ci)
 
     def contract(integrals, odd):
-        amplitudes = minus if odd else plus
-        op = ci.T @ xp.asarray(integrals) @ ca
-        return host(np.sqrt(2.)*(amplitudes.reshape(len(e), -1)
-                                 @ op.reshape(len(op), -1).T))
+        ao = xp.asarray(integrals)
+        total = 0.
+        for ch in channels:
+            amplitudes = ch.minus if odd else ch.plus
+            op = ch.ci.T @ ao @ ch.ca
+            total = total + amplitudes.reshape(len(e), -1) @ op.reshape(len(op), -1).T
+        return host(total)
 
     def density(n):
-        return np.sqrt(2.)*(ci @ minus[n] @ ca.T)
+        return sum(ch.ci @ ch.minus[n] @ ch.ca.T for ch in channels)
 
     result = _properties(roots.mol, e, point, xp, contract, density,
                          multipoles, semiclassical, angular_points)
-    result.update(donor_weight=host((unit*unit).sum(axis=2)), root_residual=err, tda=tda)
+    weights = tuple(host((ch.unit**2).sum(axis=2)) for ch in channels)
+    result.update(donor_weight=weights[0] if len(channels) == 1 else weights,
+                  root_residual=err, tda=tda)
+    if len(channels) == 2:
+        result.update(spin_weight=np.column_stack([w.sum(axis=1) for w in weights]),
+                      **_utd.spin_square(roots._scf, states))
     if transient is not None:
-        result['transient'] = _excited(roots, orbitals, transient, point, multipoles,
+        result['transient'] = _excited(roots, states, transient, point, multipoles,
                                        semiclassical, angular_points)
     return result
 
 
-def _all_orbitals(td, no, nmo):
+def _all_orbitals(td, no, nmo, utda, root_tol):
+    if utda is not None:
+        return _utd.read(td, utda, root_tol)
     from ._frozen_td import core_count
     if core_count(getattr(td, 'frozen', None), host(td._scf.mo_occ), no):
         raise NotImplementedError('use xas.analyze for a restricted orbital window')
@@ -278,40 +310,48 @@ def _all_orbitals(td, no, nmo):
         from gpu4pyscf.tdscf import rhf, rks
     if isinstance(td, rks.CasidaTDDFT) or not isinstance(td, (rhf.TDA, rhf.TDHF)):
         raise NotImplementedError('use TDA or the full X,Y response operator')
-    return slice(0, no), slice(no, nmo)
+    return _read_roots(td, slice(0, no), slice(no, nmo), root_tol)
 
 
 def analyze(td, *, origin='mass', multipoles=True, semiclassical=False, angular_points=110,
             root_tol=1e-6):
-    """Analyze an existing all-orbital singlet TDA or full X,Y response.
+    """Analyze an existing all-orbital TDA or full X,Y response.
 
-    Multipoles include the squared magnetic dipole and electric quadrupole,
-    a per-state adjusted origin and both second-order interference terms.
+    Use restricted singlets or spin-conserving unrestricted roots. Alpha
+    and beta transition amplitudes add coherently before squaring.
+
+    Multipoles include both gauges of ECD, the squared magnetic dipole
+    and electric quadrupole, a per-state adjusted origin and both
+    second-order interference terms. Rotatory strengths are in atomic
+    units and, with a _cgs suffix, in units of 1e-40 esu² cm².
     Only the complete velocity expansion has exact origin cancellation in
     a finite orbital basis. Set semiclassical=True for the unexpanded
     transverse plane-wave strength averaged on a Lebedev grid. Results
     are NumPy arrays in atomic units except for energy_ev and the
     dimensionless oscillator strengths. See docs/M3_OPS.md.
     """
-    no, nmo, point = _check(td, origin, root_tol, multipoles, semiclassical, angular_points)
-    return _sticks(td, *_all_orbitals(td, no, nmo), point, root_tol, multipoles,
-                   semiclassical, angular_points)
+    no, nmo, point, utda = _check(td, origin, root_tol, multipoles, semiclassical, angular_points)
+    states = _all_orbitals(td, no, nmo, utda, root_tol)
+    return _sticks(td, states, point, multipoles, semiclassical, angular_points)
 
 
 def transient(td, initial=1, *, origin='mass', multipoles=False, semiclassical=False,
               angular_points=110, root_tol=1e-6):
     """Upward transitions from one excited root (one-based) or 'all'.
 
-    Pass converged all-orbital restricted CIS/TDA roots of one multiplicity.
+    Pass converged all-orbital CIS/TDA roots, either restricted roots of
+    one multiplicity or spin-conserving UHF/UKS roots.
+    For unrestricted roots, spin_overlap gives the alpha and beta
+    contributions to the overlap of each pair of excited states.
     The returned initial and final indices are one-based, ordered by the
     energy gap. Gaps at most 1e-8 Eh are omitted and listed in skipped_pairs.
     Optional multipoles include length and velocity ECD strengths. For a
     core window pass transient=initial to xas.analyze instead.
     """
-    no, nmo, point = _check(td, origin, root_tol, multipoles, semiclassical, angular_points,
-                            excited=True)
-    orbitals = _read_roots(td, *_all_orbitals(td, no, nmo), root_tol)
-    return _excited(td, orbitals, initial, point, multipoles, semiclassical, angular_points)
+    no, nmo, point, utda = _check(td, origin, root_tol, multipoles, semiclassical, angular_points,
+                                  excited=True)
+    states = _all_orbitals(td, no, nmo, utda, root_tol)
+    return _excited(td, states, initial, point, multipoles, semiclassical, angular_points)
 
 
 def spectrum(result, grid_ev, *, fwhm_ev=1., shift_ev=0., gauge='length', model='dipole'):

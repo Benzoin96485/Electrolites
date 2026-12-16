@@ -1,5 +1,6 @@
-"""Closed-shell TD response in occupied and virtual orbital windows."""
+"""Projection into orbital windows and restricted frozen-core TD solvers."""
 from copy import copy
+from dataclasses import dataclass
 from numbers import Integral
 
 import numpy as np
@@ -18,6 +19,77 @@ def core_count(frozen, occ, no):
     return int(frozen)
 
 
+@dataclass
+class _Window:
+    """One spin channel. The virtual slice is relative to its own LUMO."""
+
+    no: int
+    nv: int
+    occupied: slice
+    virtual: slice
+    donors: object = None
+    correction: object = None
+
+    @property
+    def shape(self):
+        i, a = self.occupied, self.virtual
+        return i.stop-i.start, a.stop-a.start
+
+    @property
+    def size(self):
+        ni, na = self.shape
+        return ni*na
+
+    def orbitals(self, c):
+        ci = c[:, self.occupied] if self.donors is None else c[:, :self.no] @ self.donors
+        return ci, c[:, self.no:][:, self.virtual]
+
+    def lift(self, full, active):
+        if self.donors is None:
+            full[:, :, self.occupied, self.virtual] = active
+        else:
+            full[:, :, :, self.virtual] = self.donors @ active
+
+    def restrict(self, out, active):
+        if self.donors is None:
+            return out[:, :, self.occupied, self.virtual]
+        projected = self.donors.T @ out[:, :, :, self.virtual]
+        if self.correction is not None:
+            delta = self.correction @ active
+            projected[:, 0] += delta[:, 0]
+            if active.shape[1] == 2:
+                projected[:, 1] -= delta[:, 1]
+        return projected
+
+
+def _project_action(action, windows, tda, xp):
+    """Embed all spin channels before a single coupled response application."""
+    blocks = 1 if tda else 2
+    layouts = []
+    start = offset = 0
+    for w in windows:
+        end = start+w.no*w.nv
+        layouts.append((w, slice(start, end), slice(offset, offset+w.size)))
+        start, offset = end, offset+w.size
+
+    def vind(z):
+        nz = len(z)
+        z = z.reshape(nz, blocks, offset)
+        full = xp.zeros((nz, blocks, start), dtype=z.dtype)
+        for w, src, dst in layouts:
+            w.lift(full[:, :, src].reshape(nz, blocks, w.no, w.nv),
+                   z[:, :, dst].reshape(nz, blocks, *w.shape))
+        out = action(full.reshape(nz, -1)).reshape(full.shape)
+        result = xp.empty(z.shape, dtype=out.dtype)
+        for w, src, dst in layouts:
+            r = w.restrict(out[:, :, src].reshape(nz, blocks, w.no, w.nv),
+                           z[:, :, dst].reshape(nz, blocks, *w.shape))
+            result[:, :, dst] = r.reshape(nz, blocks, -1)
+        return result.reshape(nz, -1)
+
+    return vind
+
+
 class _WindowResponse:
     """A restricted response in the active basis, with the full SCF density."""
 
@@ -26,9 +98,8 @@ class _WindowResponse:
         self._scf, self.mol = td._scf, td.mol
         self.singlet, self.nstates = td.singlet, td.nstates
         self.frozen = frozen
-        self._occupied, self._virtual = occupied, virtual
-        self._no, self._nv, self._tda = no, nv, tda
-        self.donors, self._correction = donors, correction
+        self._window = _Window(no, nv, occupied, virtual, donors, correction)
+        self._tda = tda
 
     def gen_vind(self):
         xp = array_module(self._scf.mo_coeff)
@@ -37,48 +108,25 @@ class _WindowResponse:
         td = copy(self._td)
         td.singlet = self.singlet
         action, diag = td.gen_vind()
+        window = self._window
         blocks = 1 if self._tda else 2
-        no, nv = self._no, self._nv
-        i, a = self._occupied, self._virtual
-        u = self.donors
-        diag = diag.reshape(blocks, no, nv)[:, :, a]
-        if u is None:
-            diag = diag[:, i, :]
+        diag = diag.reshape(blocks, window.no, window.nv)[:, :, window.virtual]
+        if window.donors is None:
+            diag = diag[:, window.occupied, :]
         else:
-            diag = (u*u).T @ diag
-            if self._correction is not None:
-                diag[0] += self._correction.diagonal()[:, None]
+            diag = (window.donors**2).T @ diag
+            if window.correction is not None:
+                diag[0] += window.correction.diagonal()[:, None]
                 if blocks == 2:
-                    diag[1] -= self._correction.diagonal()[:, None]
-
-        def vind(z):
-            full = xp.zeros((len(z), blocks, no, nv), dtype=z.dtype)
-            active = z.reshape((len(z),)+diag.shape)
-            if u is None:
-                full[:, :, i, a] = active
-            else:
-                full[:, :, :, a] = u @ active
-            out = action(full.reshape(len(z), -1)).reshape(full.shape)
-            if u is None:
-                projected = out[:, :, i, a]
-            else:
-                projected = u.T @ out[:, :, :, a]
-                if self._correction is not None:
-                    delta = self._correction @ active
-                    projected[:, 0] += delta[:, 0]
-                    if blocks == 2:
-                        projected[:, 1] -= delta[:, 1]
-            return xp.ascontiguousarray(projected.reshape(len(z), -1))
-
-        return vind, diag.ravel()
+                    diag[1] -= window.correction.diagonal()[:, None]
+        return _project_action(action, [window], self._tda, xp), diag.ravel()
 
     def solve(self):
         import cupy as cp
         from gpu4pyscf.tdscf import rhf
         td = self._td
         vind, diag = self.gen_vind()
-        no = self._occupied.stop-self._occupied.start
-        nv = self._virtual.stop-self._virtual.start
+        no, nv = self._window.shape
         gap = diag[:no*nv]
         cutoff = cp.partition(gap, self.nstates-1)[self.nstates-1] + td.deg_eia_thresh
         indices = cp.where(gap <= cutoff)[0]
