@@ -17,6 +17,28 @@ def _compare(y, ref, parents, rng):
             np.testing.assert_allclose(g, e, atol=2e-11, rtol=1e-13)
 
 
+def test_fused_local_gradient_with_weak_pairs(monkeypatch):
+    from benchmarks.dlpno_open_triples import model
+
+    flags = ('CCSD_FUSED_VJP', 'CCSD_FUSED_RING', 'CCSD_SOURCE_CHECK',
+             'SPIN_RI_PULLBACK', 'OVERLAP_GROUPS')
+    d, _ = model('ch3')
+    assert any(x != y and not d.strong[p] for p, (x, y) in enumerate(d.pl.pairs))
+    results = []
+    for setting in ('0', '1'):
+        for flag in flags:
+            monkeypatch.setenv('DLPNO_OPEN_'+flag, setting)
+        grad = d.nuc_grad_method(level='t1', backend='numpy', ri_backend='cpu')
+        results.append(grad.kernel())
+        diag = grad.diagnostics
+        assert diag['ccsd']['lambda_solves'] == 1
+        assert diag['ccsd']['adjoint_residual'] < 1.e-8
+        assert diag['ccsd'].get('verification_in_source_sweep', False) == (setting == '1')
+        assert diag['ccsd_blocks']['fused_ring'] == (setting == '1')
+        assert bool(diag['ccsd_blocks']['ring_column_groups']) == (setting == '1')
+    np.testing.assert_allclose(*results, atol=2.e-9, rtol=0.)
+
+
 def test_occupied_projection_repeated_spatial_labels():
     from electrolites.dlpno.open_projection import occupied_projection
     rng = np.random.default_rng(328)

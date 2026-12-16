@@ -3308,6 +3308,168 @@ python -m pytest -q tests/test_dlpno_open_local.py tests/test_dlpno_open_triples
     -k 'gpu_batched_pullback or gpu_sharded or gpu_joint_ccsd'
 ```
 
+### Local CCSD source derivatives and grouped TNO overlaps (2026-12-16)
+
+The [measurements](../benchmarks/data/dlpno_open_fused_sources_20261216.json)
+cover the full open-shell DLPNO-CCSD(T1) response on ROHF/STO-3G
+terminal radicals. The numerical parent equations, screening, orbital
+response and convergence thresholds are unchanged. The new paths are
+opt-in. All controls here use the existing grouped serial CCSD plan
+builder with the mixed ring, TNO source, CCSD and iterative triples
+device lists enabled.
+
+#### Which derivatives changed
+
+* `DLPNO_OPEN_CCSD_FUSED_VJP=1` groups the requested RI columns
+  $Y_{KJ,LC}=(KJ|LC)-(KC|LJ)$ by spatial pair. Repeated $K$ or $J$
+  indices add to the same factor. Each occupied ladder contracts a
+  vector of signed occupied contributions and projected doubles in one
+  record. The virtual ladder works on spin-allowed rectangles only.
+  For $V=\sum_Q L_Q T R_Q^T$ and incoming derivative $Z$, its three
+  pullbacks are $Z R_Q T^T$, $\sum_Q L_Q^T Z R_Q$ and $Z^T L_Q T$.
+  Both opposite-spin orientations contribute independently. This
+  restriction requires spin-conserving factors and perturbations.
+* `DLPNO_OPEN_CCSD_FUSED_RING=1` contracts the occupied Fock terms
+  $\frac12\langle S^T G S,T\rangle$ and batches the ring contribution
+  $\frac12\sum_l L_l T_l A_l G_l^T B_l$ by the rank of $T_l$.
+  For a common seed $Z$, stacking the $L_l^T$ turns all $L_l^T Z$
+  products into a single matrix multiplication. Only the amplitude
+  term is traced for the repeated transpose action. The source
+  sweep also differentiates the overlapping bases and integral factors.
+* `DLPNO_OPEN_SPIN_RI_PULLBACK=1` evaluates $A^T B-(A^T B)^T$
+  from two occupied-virtual RI columns. For $H=Z-Z^T$ the column
+  derivatives are $BH^T$ and $AH$. Equal column indices accumulate
+  both terms. The occupied-occupied projection scatters equal-spin
+  contributions directly into spatial labels when compiled RI
+  scattering is enabled.
+* `DLPNO_OPEN_OVERLAP_GROUPS=1` reuses reverse orientations in the
+  ordinary overlap cache for the physical symmetric PAO metric.
+  The device spin-triples path groups the directed TNO links by
+  blocks of up to 32 spaces per side. Within a block it embeds the
+  participating PAO and SOMO labels, forms $X M Y^T$ and masks
+  opposite spins. The reverse scatters every directed seed separately
+  before contracting $X^T Z Y$, $Z Y M^T$ and $Z^T X M$.
+  The SOMO identity subblock is fixed. The 64 MiB estimated tile limit
+  triggers recursive splitting or the original path for an oversized
+  singleton. `DLPNO_OPEN_LINK_RESIDENT_MIB` controls a separate
+  per-device limit for retaining packed inputs through the reverse.
+  Zero disables retention. These limits exclude CUDA allocator
+  overhead, library workspaces and other solver allocations.
+* `DLPNO_OPEN_CCSD_SOURCE_CHECK=1` adds the independent CCSD root
+  $x$ as a boundary input of the source sweep. Only the residual
+  $R(x,p)$ consumes this independent variable. Downstream energies
+  and triples use the implicit solution. The same host traversal
+  therefore produces $R_p^T\lambda$ and $R_x^T\lambda$. The latter
+  must cancel the original incoming derivative to within `1e-8`,
+  including after a device solve. A failed solver status, missing
+  verification or nonfinite residual stops the gradient. Outside
+  this sweep the original separate host check remains active.
+
+The final norm check now has a small `verification_seconds` value.
+Work to obtain the host product is included in the source traversal.
+Compare `timings.correlation_reverse` and the full response across
+these modes. The timer called `other_correlation_reverse` subtracts
+setup, solve and verification and therefore changes meaning slightly.
+
+#### Measurements
+
+The original C₅ profile in job 63301651 counted 436,632 records.
+The spin overlaps accounted for 22,189 records and stacking linked
+295,167 input edges. The instrumented times include profiling overhead.
+Separate single-seed CPU probes at the converged C₅ CCSD root reduced
+the local source graph from 220,524 to 178,230 records and its logical
+value size from 6.07 to 3.33 GB after ladder and ring fusion. The local
+pullback took 5.49 and 4.57 s, respectively. Logical size includes views
+and repeated storage. These probes exclude downstream orbital and
+nuclear derivatives.
+
+Job 63302074 first screened the ladders and RI columns. Job 63302447
+added overlap grouping and the shared host check. In the latter job,
+a warm C₅ control took 72.60 s and the two combined responses took
+65.93 and 66.12 s. This gave 1.0997× using the warm control alone.
+The first control at 75.46 s included cold C₅ allocation.
+
+Job 63303272 used two A100-SXM4-80GB GPUs with one BLAS thread,
+three source workers, a 1,024 MiB host RI cache and 1,024 MiB for the
+triples source workspace. Each size had its own warm-up. All modes
+reloaded the same CPU parent from job 63279303. The response includes
+local energy replay, all adjoints, orbital relaxation and nuclear
+contractions. The original energy solve, deserialization and final
+garbage collection are excluded. The C₅ order was control, fused,
+fused, control and then fused on one GPU. Each GPU peak is a
+process sample maximum at 200 ms intervals.
+
+| Case | GPUs | Mode | CCSD setup (s) | Correlation reverse (s) | Response (s) | GPU peaks (MiB) |
+|---|---:|---|---:|---:|---:|---:|
+| C₃ | 2 | Control | 2.52 | 9.15 | 18.60 | 2318, 2186 |
+| C₃ | 2 | Fused | 2.24 | 7.40 | 16.27 | 1974, 1896 |
+| C₅ | 2 | Control | 7.50 | 35.69 | 72.88 | 6778, 5944 |
+| C₅ | 2 | Fused | 6.74 | 29.37 | 64.60 | 5622, 4920 |
+| C₅ | 2 | Fused | 6.71 | 29.21 | 64.40 | 5622, 4920 |
+| C₅ | 2 | Control | 7.49 | 35.65 | 72.33 | 6778, 5944 |
+| C₅ | 1 | Fused | 5.21 | 27.96 | 63.37 | 7550 |
+
+Both C₅ pairs cleared the 1.10× threshold for larger tests at
+1.128× and 1.123×. The two-GPU mean fell from 72.60 to 64.50 s
+(1.126×), including a reduction from 35.67 to 29.29 s for the
+correlation reverse (1.218×). With final garbage collection included,
+mean times were 72.68 and 64.85 s (1.121×).
+A single fused one-GPU run took 63.37 s. The two-GPU result was
+1.8% slower and reduced the maximum active device peak by 25.5%.
+An idle context on the other visible GPU used 428 MiB. The CCSD
+plan build took 1.52 s longer on two devices.
+These timings measure a fixed geometry with two warm repeats per mode.
+
+On C₅ the new graph has 381,556 records. The combined CCSD plan
+dropped from 9,946,608,936 to 7,664,553,408 bytes, and the scatter count
+fell from 307,510,007 to 200,548,044. The overlap panels handled all
+8,166 directed TNO matrices. Packed inputs retained on devices 0 and 1
+used 17,740,272 and 16,479,288 bytes. The per-device memory reduction
+comes mainly from the smaller transpose plan.
+
+#### Numerical checks and reproduction
+
+For all recorded C₃ and C₅ gradients, the maximum component difference
+across modes and against the earlier single-device reference was below
+2.31e-13 Hartree/bohr. The largest solver residual was below 7.79e-12.
+Reusing the [independent CPU energies](../benchmarks/data/dlpno_open_spin_parallel_20261216.json)
+from job 63294912 at ±1e-4 bohr gave maximum errors below 7.65e-10
+for the C₃ random direction, 1.83e-9 for the C₅ random direction and
+9.06e-10 Hartree/bohr for C₅ carbon 0 x. Parent hashes, geometry,
+SCF stability, discrete selections and all TNO passes were checked.
+These three directional tests leave the other directions untested.
+
+Job 63303435 independently recomputed the central energy differences
+for three small CPU cases with all new host paths enabled. The step was
+1e-4 bohr along a translation-free random direction (seed 472).
+All discrete selections and three TNO passes matched on either
+side. The triples column uses the difference of the T1 and CCSD
+gradients. The iterative column uses T1 minus T0. These are absolute
+directional errors in Hartree/bohr.
+
+| Radical | Basis | Total | Triples | Iterative |
+|---|---|---:|---:|---:|
+| CH₃ | STO-3G | 5.07e-11 | 2.56e-13 | 1.95e-15 |
+| CH₃ | 6-31G | 5.96e-11 | 9.58e-13 | 1.50e-13 |
+| C₂H₅ | STO-3G | 1.57e-10 | 3.88e-13 | 1.13e-13 |
+
+For a paired measurement, `--compare-fused` needs `cloudpickle` to
+duplicate the parent in memory. It rebuilds the energy once, runs one
+warm-up and four timed responses, and writes each gradient and the
+final ratio. It changes the five derivative flags together and uses
+a 64 MiB retention budget per device for the fused runs. Job 63303646
+tested this command on C₂ with two A100-SXM4-40GB GPUs. For a single
+response omit `--compare-fused` and set the individual flags above.
+
+```bash
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+export DLPNO_OPEN_SOURCE_WORKERS=3
+python -m benchmarks.dlpno_open_capacity c5 --mode gradient --compare-fused \
+    --ri-cache-mib 1024 --devices 0,1 --triples-devices 0,1 \
+    --ring-devices 0,1 --triples-source-devices 0,1 --output c5-fused.json
+python -m pytest -q tests/test_dlpno_open_ccsd_fused.py tests/test_dlpno_open_fused_archive.py
+```
+
 ## Scope and failure modes
 
 - Use real, high-spin, occupied-first ROHF or UHF orbitals with integer

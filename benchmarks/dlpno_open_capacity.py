@@ -185,6 +185,56 @@ def probe(solver, count, *, execute=False):
     raise RuntimeError('No CCSD root found')
 
 
+def compare_fused(case, solver, energy, output):
+    """Time a warm ABBA sequence with identical CPU and device inputs."""
+    import cloudpickle
+    import cupy as cp
+    from benchmarks.dlpno_open_alkyl import run
+    from benchmarks.dlpno_open_triples import native
+
+    # Only serialize the parent we just solved, within this process. A
+    # gradient may update cached values on the solver or its RI provider.
+    snapshot = cloudpickle.dumps(solver)
+    flags = ('CCSD_FUSED_VJP', 'CCSD_FUSED_RING', 'CCSD_SOURCE_CHECK',
+             'SPIN_RI_PULLBACK', 'OVERLAP_GROUPS')
+    runs = {}
+    result = dict(case=case, parent=energy, runs=runs, devices={
+        k: os.environ.get('DLPNO_OPEN_'+k+'_DEVICES')
+        for k in ('CCSD', 'TRIPLES', 'TRIPLES_SOURCE', 'RING')})
+    for name in ('warmup', 'control', 'fused', 'fused2', 'control2'):
+        active = not name.startswith('control')
+        options = {'DLPNO_OPEN_'+k: str(int(active)) for k in flags}
+        options['DLPNO_OPEN_LINK_RESIDENT_MIB'] = '64' if active else '0'
+        gc.collect()
+        for i in range(cp.cuda.runtime.getDeviceCount()):
+            with cp.cuda.Device(i):
+                cp.get_default_memory_pool().free_all_blocks()
+        cp.get_default_pinned_memory_pool().free_all_blocks()
+        with patch.dict(os.environ, options):
+            current = cloudpickle.loads(snapshot)
+            current._S = {}
+            print(case, name, flush=True)
+            record = run(case, current, energy, 1, defer_gc=True)
+            del current
+        row, = record['runs']
+        result.update(job=record['job'], gpu=record['gpu'], gpu_bytes=record['gpu_bytes'])
+        diag = row['diagnostics']
+        if (diag['ccsd_blocks']['fused_vjp'] != active or diag['ccsd_blocks']['fused_ring'] != active
+                or diag['ccsd'].get('verification_in_source_sweep', False) != active):
+            raise RuntimeError('Expected the local block CCSD gradient and requested pullbacks')
+        runs[name] = row
+        delta = float(np.max(abs(row['gradient']-runs['warmup']['gradient'])))
+        if not (delta <= 2.e-9 and abs(diag['energy_error']) < 2.e-8):
+            raise RuntimeError(f'Check the replay energy and gradient in {name}, gradient change {delta:.3e}')
+        row['max_change'] = delta
+        if name == 'control2':
+            means = {key: .5*(runs[key]['seconds']+runs[key+'2']['seconds'])
+                     for key in ('control', 'fused')}
+            result.update(mean_seconds=means, speedup=means['control']/means['fused'])
+            print(case, means, 'response speedup', result['speedup'], flush=True)
+        output.write_text(json.dumps(result, default=native, allow_nan=False, indent=2)+'\n')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('case', help='cN for a terminal radical, mn6/cu6 for water, mn6n/cu6n for ammonia')
@@ -198,8 +248,16 @@ def main():
     parser.add_argument('--triples-devices', help='CUDA-visible ordinals for (T1) spin sectors')
     parser.add_argument('--ring-devices', help='CUDA-visible ordinals for mixed CCSD ring sources')
     parser.add_argument('--triples-source-devices', help='CUDA-visible ordinals for TNO projections and W/V')
+    parser.add_argument('--compare-fused', action='store_true',
+                        help='Warm up, then compare control and fused gradient responses in ABBA order')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
+    if args.compare_fused and args.mode != 'gradient':
+        parser.error('--compare-fused requires --mode gradient')
+    if args.compare_fused:
+        from importlib.util import find_spec
+        if find_spec('cloudpickle') is None:
+            parser.error('--compare-fused requires cloudpickle for in-memory copies of the parent')
     if any(x is not None and x < 1 for x in (args.scf_threads, args.scf_memory_mb)):
         parser.error('SCF thread count and memory budget must be positive')
     devices = tuple(int(x) for x in args.devices.split(','))
@@ -239,6 +297,9 @@ def main():
                      scf_threads=args.scf_threads, scf_memory_mb=args.scf_memory_mb)
     print(args.case, 'parent', info['wall'], 's', info['strong'], 'strong pairs', flush=True)
     if args.mode == 'gradient':
+        if args.compare_fused:
+            compare_fused(args.case, d, info, args.output)
+            return
         from benchmarks.dlpno_open_alkyl import run
         run(args.case, d, info, 1, args.output, defer_gc=True)
         return
