@@ -14,8 +14,47 @@ from . import reverse as ad
 from .orbital_response import one_center_derivatives, three_center_derivatives
 
 
+def _check_adjoint(name, info, status, product, seed, iterations, start):
+    error = float(np.max(abs(product+seed), initial=0.))
+    info['verification_seconds'] = time.perf_counter()-start
+    if status or not np.isfinite(error) or error > 1e-8:
+        raise RuntimeError(f'{name} adjoint failed (status {status}, error {error:.3e})')
+    info.update(adjoint_residual=error, iterations=iterations,
+                lambda_solves=info['lambda_solves']+1)
+
+
+class CCSDSourceCheck:
+    """Recover the independent host J.T @ lambda in the local source sweep.
+
+    The unrelaxed coordinate x is private to R. Every downstream consumer
+    uses the implicit solution instead. Requesting x as one more boundary
+    input therefore returns precisely R_x.T @ lambda, even for a GPU solve.
+    """
+    def __init__(self, x):
+        self.x = x
+        self.active = False
+        self.pending = None
+
+    def sweep(self, linear, seed, window):
+        if linear.inputs[-1] is not self.x._record or self.active:
+            raise ValueError('Expected the independent CCSD variable as the last input')
+        self.active = True
+        try:
+            bars = linear([seed], release_graph=True, source_window=window)
+            if self.pending is None:
+                raise RuntimeError('CCSD adjoint missing from correlation reverse')
+            info, status, incoming, iterations = self.pending
+            _check_adjoint('ccsd', info, status, bars.pop(), incoming, iterations,
+                           time.perf_counter())
+            info['verification_in_source_sweep'] = True
+            return bars
+        finally:
+            self.active = False
+            self.pending = None
+
+
 def implicit(name, x, residual, diagonal, diagnostics, *, limit=1e-8, transpose=None,
-             precondition=None):
+             precondition=None, source_check=None):
     """Replace independent coordinates by a root of R(x, p) = 0.
 
     Solve R_x.T lambda = -incoming once per reverse sweep. Attaching the
@@ -70,13 +109,11 @@ def implicit(name, x, residual, diagonal, diagnostics, *, limit=1e-8, transpose=
         info['krylov_seconds'] = time.perf_counter()-start
         # Always verify the result against the original host graph, including
         # when the repeated transpose products were evaluated on a device.
-        start = time.perf_counter()
-        error = float(np.max(abs(linear([lam])[0]+seed), initial=0.))
-        info['verification_seconds'] = time.perf_counter()-start
-        if status or not np.isfinite(error) or error > 1e-8:
-            raise RuntimeError(f'{name} adjoint failed (status {status}, error {error:.3e})')
-        info.update(adjoint_residual=error, iterations=iterations,
-                    lambda_solves=info['lambda_solves']+1)
+        if source_check is not None and source_check.active:
+            source_check.pending = info, status, seed.copy(), iterations
+        else:
+            start = time.perf_counter()
+            _check_adjoint(name, info, status, linear([lam])[0], seed, iterations, start)
         return (lam,)
 
     return ad.operation(x.v, [residual], pullback)

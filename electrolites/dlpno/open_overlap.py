@@ -199,11 +199,20 @@ def _spin_links(state, masks, batches, stats, spin_plan=None):
             fi = fock.setdefault((l, i), len(fock))
             tile.append((positions[k], positions[other], si, fi, sign))
         tiles.append(tile)
-    inputs = ([state.T3[k] for k in keys] + [state.S(p, q) for p, q in pairs]
-              + [state._fock_oo(l, i) for l, i in fock])
-    nt, ns = len(keys), len(pairs)
-    values = list(map(ad.primal, inputs))
-    amplitudes, matrices, factors = values[:nt], values[nt:nt+ns], values[nt+ns:]
+    grouped = None
+    if (pairs and spin_plan is not None and getattr(state, '_compact_overlap', False)
+            and os.environ.get('DLPNO_OPEN_OVERLAP_GROUPS', '0') == '1'):
+        from .open_overlap_panels import link_overlaps
+        grouped = link_overlaps(state, pairs, spin_plan.devices, stats)
+    if grouped is None:
+        overlaps = [state.S(p, q) for p, q in pairs]
+        matrices = list(map(ad.primal, overlaps))
+    else:
+        overlaps, matrices, pack_bars = grouped
+    inputs = [state.T3[k] for k in keys] + overlaps + [state._fock_oo(l, i) for l, i in fock]
+    nt, ns = len(keys), len(overlaps)
+    amplitudes = list(map(ad.primal, inputs[:nt]))
+    factors = list(map(ad.primal, inputs[nt+ns:]))
     slices = [(slots[p], slots[q]) for p, q in pairs]
     device = state.backend == 'cupy'
     masks = list(masks.values())
@@ -251,6 +260,8 @@ def _spin_links(state, masks, batches, stats, spin_plan=None):
             # At a physical T3 root both T and its seed have a fixed total
             # spin. A single off-diagonal spin flip cannot connect the two.
             ds, df = spin_plan.source_bars(amplitudes, blocks, pairs, fock, matrices, stats)
+            if grouped is not None:
+                ds = pack_bars(ds)
             stats['reverse_seconds'] += time.perf_counter()-start
             stats['reverse_links'] += stats['links']
             return [*dt, *ds, *df]

@@ -18,7 +18,7 @@ def source_devices(option):
     return ids
 
 
-def _execute(tiles, values, seeds, devices):
+def _execute(tiles, values, seeds, devices, resident=None):
     """Issue every device's work before the first host result is consumed."""
     if not devices:
         return [tile.evaluate(np, tile.pack(x), z) for tile, x, z in zip(tiles, values, seeds)]
@@ -27,10 +27,11 @@ def _execute(tiles, values, seeds, devices):
         raise ValueError('Each tile in a source wave needs its own device')
     # Packing a TNO panel can take longer than its contractions. Finish
     # the host gathers before issuing work to any of the devices.
-    packed = [t.pack(x) for t, x in zip(tiles, values, strict=True)]
+    packed = [None if resident is not None and resident[i] is not None else t.pack(x)
+              for i, (t, x) in enumerate(zip(tiles, values, strict=True))]
     streams, outputs = [], []
     try:
-        for device, tile, x, z in zip(devices, tiles, packed, seeds):
+        for i, (device, tile, x, z) in enumerate(zip(devices, tiles, packed, seeds)):
             with cp.cuda.Device(device):
                 # CuPy keeps separate free lists for each stream. Reuse the
                 # caller's stream on this device across all local domains and
@@ -38,7 +39,9 @@ def _execute(tiles, values, seeds, devices):
                 stream = cp.cuda.get_current_stream()
                 streams.append((device, stream))
                 with stream:
-                    data = cp.asarray(x)
+                    data = resident[i] if x is None else cp.asarray(x)
+                    if resident is not None and z is None:
+                        resident[i] = data
                     seed = None if z is None else cp.asarray(z)
                     out = tile.evaluate(cp, data, seed)
                     buf = np.frombuffer(cp.cuda.alloc_pinned_memory(out.nbytes),
@@ -53,13 +56,13 @@ def _execute(tiles, values, seeds, devices):
     return outputs
 
 
-def _record(inputs, outputs, tiles, values, devices, stats, shards):
+def _record(inputs, outputs, tiles, values, devices, stats, shards, resident=None):
     offsets = np.cumsum([0]+[t.size for t in tiles])
 
     def reverse(seed):
         start = time.perf_counter()
         seeds = [seed[lo:hi] for lo, hi in zip(offsets, offsets[1:])]
-        outs = _execute(tiles, values, seeds, devices)
+        outs = _execute(tiles, values, seeds, devices, resident)
         # Release pinned host transfer storage before returning to the graph.
         bars = tuple(bar for t, y, x in zip(tiles, outs, values) for bar in t.unpack(y.copy(), x))
         stats['reverse_seconds'] += time.perf_counter()-start
@@ -74,7 +77,7 @@ def _record(inputs, outputs, tiles, values, devices, stats, shards):
     return ad.operation(np.concatenate(outputs), inputs, reverse, owns_cotangents=True)
 
 
-def source_wave(tiles, operands, devices, stats, *, separate=False):
+def source_wave(tiles, operands, devices, stats, *, separate=False, retain=False):
     """Expose a group of disjoint calculations as local host records.
 
     Each tile returns disjoint writable operand bars. Keep independent
@@ -83,13 +86,17 @@ def source_wave(tiles, operands, devices, stats, *, separate=False):
     start = time.perf_counter()
     values = [tuple(map(ad.primal, row)) for row in operands]
     shards = stats['shards']
-    outputs = _execute(tiles, values, [None]*len(tiles), devices)
+    # Only callers with a bounded device budget opt in. The record owns
+    # these inputs until the consuming source sweep releases its pullback.
+    resident = [None]*len(tiles) if retain and devices else None
+    outputs = _execute(tiles, values, [None]*len(tiles), devices, resident)
     stats['forward_seconds'] += time.perf_counter()-start
     for shard, tile in zip(shards, tiles):
         shard['forward_tiles'] += 1
         shard['forward_rows'] += tile.rows
     if separate:
         return [_record(row, [outputs[i]], [tiles[i]], [values[i]], devices[i:i+1],
-                        stats, [shards[i]]) for i, row in enumerate(operands)]
+                        stats, [shards[i]], None if resident is None else resident[i:i+1])
+                for i, row in enumerate(operands)]
     return _record([x for row in operands for x in row], outputs, tiles, values, devices,
-                   stats, shards)
+                   stats, shards, resident)

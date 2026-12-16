@@ -1058,6 +1058,7 @@ class RefUDLPNO:
         grouped = getattr(self, '_group_spin_blocks', False)
         blocks = getattr(self, '_cc_groups', None)
         coupled = blocks.coupled(dr, Gu, strong) if hasattr(blocks, 'coupled') else None
+        fused_vjp = getattr(blocks, 'fused_vjp', False)
         if coupled is None:
             Fp = self._Fp_oo(dr, Gu)
         if grouped:
@@ -1082,10 +1083,16 @@ class RefUDLPNO:
             bi, bj = Bt[:, o:, pi], Bt[:, o:, pj]
             r = bi.T @ bj - bj.T @ bi
             # 4-external
-            Bvv = Bt[:, o:, o:]
-            r += lib.einsum('Qac,cd,Qbd->ab', Bvv, t, Bvv)
-            # F'_vv
             pair = min(p, pl.ji[p])
+            if not fused_vjp or pair != last:
+                Bvv = Bt[:, o:, o:]
+                Bo = Bt[:, :o, :o]
+            spin = self.so[I][1]+self.so[J][1]
+            if fused_vjp:
+                r += blocks.virtual_ladder(Bvv, t, self.nva(p), spin)
+            else:
+                r += lib.einsum('Qac,cd,Qbd->ab', Bvv, t, Bvv)
+            # F'_vv
             if blocks is not None and pair != last:
                 last = pair
                 Fv, ladder = blocks.ladder(p, dr, Gu)
@@ -1116,9 +1123,7 @@ class RefUDLPNO:
                     sm = self.S(p, kj)
                     r -= Fp[(K, I)] * (sm @ self.T2[(K, J)] @ sm.T)
             # oooo ladder
-            Bo = Bt[:, :o, :o]
             Bc = d['Bov']
-            spin = self.so[I][1]+self.so[J][1]
             if blocks is not None:
                 r += blocks.occupied(ladder, Bo, spin, pi, pj, t)
             else:

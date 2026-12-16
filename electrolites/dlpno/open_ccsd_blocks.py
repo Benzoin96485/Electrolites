@@ -10,6 +10,7 @@ import numpy as np
 
 from . import reverse as ad
 from .open_ccsd_groups import OccupiedGroups, _chunks, _stack, _tr
+from .open_ccsd_fused import occupied_term, ring_columns, virtual_ladder
 
 
 def _dress_ri(b, tn):
@@ -192,11 +193,34 @@ def _collect(target, keys, blocks, signs=None):
 class BlockResidual(OccupiedGroups):
     """Local projections shared across the spin orientations of a pair."""
 
-    def __init__(self, state, *, fuse=False):
+    def __init__(self, state, *, fuse=False, fused_vjp=False):
         super().__init__(state, fuse=fuse)
+        self.fused_vjp = fused_vjp
+        self.ring_columns = {}
         self.counts = state.diagnostics['ccsd_blocks'] = dict(
             singles_rows=0, singles_products=0, fock_terms=0, fock_tiles=0,
-            ring_terms=0, ring_tiles=0)
+            ring_terms=0, ring_tiles=0, fused_vjp=fused_vjp, ring_column_groups=0)
+
+    virtual_ladder = staticmethod(virtual_ladder)
+
+    def occupied(self, ladder, bo, spin, pi, pj, t):
+        if not self.fused_vjp:
+            return super().occupied(ladder, bo, spin, pi, pj, t)
+        u = bo[:, :, pi].T @ bo[:, :, pj]
+        result = 0.
+        for k, l, gc, projected in ladder[spin]:
+            result = result + occupied_term(u, k, l, gc, projected, t)
+        return result
+
+    def external_ring(self, d, kpos, jpos, k, tau, tj):
+        if not self.fused_vjp:
+            return super().external_ring(d, kpos, jpos, k, tau, tj)
+        columns, slots = self.ring_columns[id(d)]
+        y = columns[slots[kpos, jpos]]
+        c = d['external'][k]
+        v = tj.shape[0]
+        exchange = (c.transpose(0, 2, 1)-c).reshape(v*v, v)
+        return tau @ y + (exchange @ tj).reshape(v, v)
 
     def singles_b(self, dr):
         """For fixed KL, contract the dressed (KI|LC) for every I together."""
@@ -269,6 +293,7 @@ class BlockResidual(OccupiedGroups):
         st, groups, result = self.state, defaultdict(list), {}
         fp = self.fock(dr, gu)
         owners = getattr(st, '_cc_owners', {})
+        requests = {}
         for a, b in strong:
             p = st._sp((a, b))
             owner = owners.get((a, b), 0)
@@ -277,11 +302,21 @@ class BlockResidual(OccupiedGroups):
                     if k == i:
                         continue
                     ik, jk = st._sp((i, k)), st._sp((j, k))
+                    if self.fused_vjp:
+                        d = st.cc[jk]
+                        if 'external' in d:
+                            # ij and ji share this spatial block. A Z_JK
+                            # used by several residual rows needs one Y.
+                            slots = requests.setdefault(id(d), (d, {}))[1]
+                            slots.setdefault((d['pos'][k], d['pos'][j]), len(slots))
                     ranks = st.nv(p), st.nv(ik), st.nv(jk)
                     direction = sign if (k, j) in fp else 0
                     # Do not fuse projections belonging to different shards.
                     groups[ranks, direction, owner].append(((a, b), sign, p, i, j, k, ik, jk))
 
+        for key, (d, slots) in requests.items():
+            self.ring_columns[key] = ring_columns(d['B'], d['o'], list(slots)), slots
+        self.counts['ring_column_groups'] = len(requests)
         for (ranks, direction, _), terms in groups.items():
             for rows in _chunks(terms, max(ranks)):
                 self.counts['ring_terms'] += len(rows)

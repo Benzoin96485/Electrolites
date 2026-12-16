@@ -131,6 +131,8 @@ class OpenAdjoint(RefUDLPNO2):
         self.singles_floor = getattr(base, 'singles_floor', 0.)
         self._group_spin_blocks = self.sparse_pairs and os.environ.get('DLPNO_OPEN_GROUP_SPIN', '1') == '1'
         self._compact_overlap = self.sparse_pairs and os.environ.get('DLPNO_OPEN_OVERLAP', '1') == '1'
+        self._share_overlap = (self._compact_overlap and
+                               os.environ.get('DLPNO_OPEN_OVERLAP_GROUPS', '0') == '1')
         self._block_sources = (self._compact_overlap and self._group_spin_blocks
                                and os.environ.get('DLPNO_OPEN_CCSD_SOURCES', '1') == '1'
                                and os.environ.get('DLPNO_OPEN_CCSD_GROUPS', '1') == '1'
@@ -187,7 +189,7 @@ class OpenAdjoint(RefUDLPNO2):
         # amplitude dictionaries so that the weak-pair graph stays intact.
         state = object.__new__(RefUDLPNO2)
         skip = {'inputs', 'diagnostics', 'ri', '_S', '_Lcache', '_mix', '_np', '_source_window',
-                '_Z', 'cc', 'ints'}
+                '_Z', 'cc', 'ints', '_cc_source_check'}
         state.__dict__ = {k: values(v) for k, v in vars(self).items() if k not in skip}
         state._S, state._Lcache = {}, {}
         return state
@@ -204,7 +206,10 @@ class OpenAdjoint(RefUDLPNO2):
             q = min(q, self.pl.ji[q])
         key = (p, q)
         if key not in self._S:
-            self._S[key] = spin_overlap(self, p, q)
+            # Only PAO metrics constructed here, P.T @ S_AO @ P, have
+            # the symmetric tangent needed for sharing both directions.
+            other = self._S.get((q, p)) if self._share_overlap else None
+            self._S[key] = spin_overlap(self, p, q) if other is None else other.T
         return self._S[key]
 
     def _triples_state(self):
@@ -299,8 +304,14 @@ class OpenAdjoint(RefUDLPNO2):
         if cc and self.coupled_singles:
             from .open_singles import singles_transpose
             precondition = singles_transpose(self, singles)
+        check_source = None
+        if (cc and x.size and self.ri is not None and
+                os.environ.get('DLPNO_OPEN_CCSD_SOURCE_CHECK', '0') == '1'):
+            from .open_orbitals import CCSDSourceCheck
+            check_source = self._cc_source_check = CCSDSourceCheck(x)
         solution = implicit('ccsd' if cc else 'lmp2', x, residual, diag,
-                            self.diagnostics, transpose=transpose, precondition=precondition)
+                            self.diagnostics, transpose=transpose, precondition=precondition,
+                            source_check=check_source)
         self._assign_pairs(solution, singles, doubles)
         return True
 
@@ -357,7 +368,8 @@ class OpenAdjoint(RefUDLPNO2):
             fuse = os.environ.get('DLPNO_OPEN_FUSE_GROUPS', '1') == '1'
             if self._block_sources:
                 from .open_ccsd_blocks import BlockResidual
-                self._cc_groups = BlockResidual(self, fuse=fuse)
+                fused_vjp = os.environ.get('DLPNO_OPEN_CCSD_FUSED_VJP', '0') == '1'
+                self._cc_groups = BlockResidual(self, fuse=fuse, fused_vjp=fused_vjp)
             else:
                 from .open_ccsd_groups import OccupiedGroups
                 self._cc_groups = OccupiedGroups(self, fuse=fuse)
@@ -591,10 +603,17 @@ class OpenAdjoint(RefUDLPNO2):
             boundary = [self.orb.C_lmo, self.orb.C_pao, self.inputs.c,
                         self.inputs.f, self.e_ref, leaves['s'], leaves['r']]
             blocks = self.ri.leaves
-            linear = ad.Linearization([energy], boundary + list(blocks.values()))
+            check = getattr(self, '_cc_source_check', None)
+            inputs = boundary + list(blocks.values())
+            if check is not None:
+                inputs.append(check.x)
+            linear = ad.Linearization([energy], inputs)
             self.diagnostics['correlation_graph'] = dict(linear.statistics)
             with self._source_window or nullcontext() as window:
-                gradients = linear([np.ones_like(energy.v)], release_graph=True, source_window=window)
+                if check is None:
+                    gradients = linear([np.ones_like(energy.v)], release_graph=True, source_window=window)
+                else:
+                    gradients = check.sweep(linear, np.ones_like(energy.v), window)
             if window is not None:
                 self.diagnostics['correlation_graph']['source_window'] = dict(window.stats)
             seeds = gradients[:len(boundary)]
