@@ -4,6 +4,8 @@ The first magnetic-properties item of the [roadmap](Electrolites_Next_Developmen
 covers the shared SOMF operator, CASCI state mixing, diagonal SC-NEVPT2
 corrections and a limited set of magnetic observables. It addresses parts
 of B03, H13, I01 and I03 in the ORCA 7 gap analysis.
+Pass a molecular interaction to [mcd.from_cas](M3_MCD.md) for magnetic
+circular dichroism and temperature-dependent absorption.
 
 ## Example
 

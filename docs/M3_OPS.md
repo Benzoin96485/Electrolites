@@ -111,7 +111,8 @@ in atomic units and the corresponding `_cgs` arrays in 10⁻⁴⁰ esu² cm².
 See [localized cores and transient spectra](M3_TRANSIENT.md) for
 site selection and excited-state CIS/TDA intensities and
 [ECD](M1_ADC_PROPERTIES_ECD.md) for the restricted rotatory strength conventions.
-MCD, magnetic response and spin-orbit edges remain open.
+See [finite-field MCD and magnetic response](M3_MCD.md) for restricted
+TD and CAS spin-orbit models. Spin-orbit core windows remain open.
 
 ## Numerical checks
 
