@@ -294,6 +294,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [15 long-range corrected double hybrids](docs/M3_DH_TD_LC.md) for singlet and triplet TDA and full TDDFT | `dh_td.reference`, `dh_td.analyze`, `dh_td.reweight` [E] | 768 corrected energies within 4.43e-6 Eh of matched ORCA 7.0.0 NoRI and RIJONX controls, CPU and GPU within 3.48e-9 Eh |
 | [Frozen occupied cores for CIS(D) and TD double hybrids](docs/M3_FROZEN_TD.md) | `cis_d.solve_frozen`, `dh_td.solve_frozen` [E] | 168 corrected energies within 4.43e-6 Eh of ORCA 7. CPU and GPU agree within 2.55e-9 Eh |
 | ECD rotatory strengths (length and velocity gauge) for RHF/RKS TDA/TDDFT | `enable('ecd')` [E] | Agrees with exact CIS to 2.4e-10 a.u. |
+| [K-edge pre-edge electric dipole spectra](docs/M3_XAS.md) from restricted TDA and full TDHF/TDDFT | `enable('xas')`, `xas.analyze`, `xas.spectrum` [E] | 130 unshifted excitation energies within 9.23e-6 Eh of ORCA 7. Length and velocity oscillator strengths within 5.90e-7 |
 | Natural transition orbitals and transition densities | `enable('nto')` [E] | — |
 
 ### Multireference

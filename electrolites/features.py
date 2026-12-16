@@ -356,6 +356,11 @@ register('dh_td', 'dh_td',
              'excitation energies with RI doubles on CPU or GPU, including '
              'spin-component and opposite-spin scaling and frozen cores.')
 
+register('xas', 'xas',
+         doc='[roadmap G06] Closed-shell K-edge pre-edge absorption in explicit '
+             'occupied and virtual MO windows on CPU or GPU. Singlet TDA and '
+             'full TDHF/TDDFT with length and velocity dipole strengths.')
+
 register('fod', 'fod',
          doc='[roadmap M1-2] FOD analysis (Grimme-Hansen; ORCA T_el rule): '
              'Fermi-smeared SCF, N_FOD, rho_FOD and its per-atom Mulliken '

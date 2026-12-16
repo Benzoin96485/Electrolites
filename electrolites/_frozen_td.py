@@ -1,4 +1,4 @@
-"""Closed-shell TD response with a contiguous frozen occupied core."""
+"""Closed-shell TD response in occupied and virtual orbital windows."""
 from copy import copy
 from numbers import Integral
 
@@ -21,37 +21,41 @@ def core_count(frozen, occ, no):
 class _GPUResponse:
     """A restricted response in the active basis, with the full SCF density."""
 
-    def __init__(self, td, ncore, no, nv, tda):
+    def __init__(self, td, frozen, no, nv, tda, occupied, virtual):
         self._td = td
         self._scf, self.mol = td._scf, td.mol
         self.singlet, self.nstates = td.singlet, td.nstates
-        self.frozen = ncore
+        self.frozen = frozen
+        self._occupied, self._virtual = occupied, virtual
         self._no, self._nv, self._tda = no, nv, tda
 
     def gen_vind(self):
         import cupy as cp
-        # GPU4PySCF 1.8 builds the action in the full occupied space.
+        # GPU4PySCF 1.8 builds the action in the full pair space.
         # Project both X and Y, and restrict the preconditioner as well.
         td = copy(self._td)
         td.singlet = self.singlet
         action, diag = td.gen_vind()
         blocks = 1 if self._tda else 2
-        no, nv, nc = self._no, self._nv, self.frozen
+        no, nv = self._no, self._nv
+        i, a = self._occupied, self._virtual
 
         def vind(z):
             full = cp.zeros((len(z), blocks, no, nv), dtype=z.dtype)
-            full[:, :, nc:] = z.reshape(len(z), blocks, no-nc, nv)
+            active = full[:, :, i, a]
+            active[...] = z.reshape(active.shape)
             out = action(full.reshape(len(z), -1)).reshape(full.shape)
-            return cp.ascontiguousarray(out[:, :, nc:].reshape(len(z), -1))
+            return cp.ascontiguousarray(out[:, :, i, a].reshape(len(z), -1))
 
-        return vind, diag.reshape(blocks, no, nv)[:, nc:].ravel()
+        return vind, diag.reshape(blocks, no, nv)[:, i, a].ravel()
 
     def solve(self):
         import cupy as cp
         from gpu4pyscf.tdscf import rhf
         td = self._td
         vind, diag = self.gen_vind()
-        no, nv = self._no-self.frozen, self._nv
+        no = self._occupied.stop-self._occupied.start
+        nv = self._virtual.stop-self._virtual.start
         gap = diag[:no*nv]
         cutoff = cp.partition(gap, self.nstates-1)[self.nstates-1] + td.deg_eia_thresh
         indices = cp.where(gap <= cutoff)[0]
@@ -92,22 +96,31 @@ def solve_frozen(td, ncore, *, solver='auto'):
     mol, occ, no = _reference(mf)
     nc = core_count(ncore, occ, no)
     nv = len(occ)-no
+    if not nc:
+        raise ValueError('choose a positive core count and a valid active root count')
+    return _solve_active(td, no, nv, slice(nc, no), slice(0, nv), nc, solver)
+
+
+def _solve_active(td, no, nv, occupied, virtual, frozen, solver):
+    """Solve in checked slices relative to the occupied and virtual spaces."""
+    mf, mol = td._scf, td.mol
+    ni, na = occupied.stop-occupied.start, virtual.stop-virtual.start
     if solver not in ('auto', 'iterative', 'dense'):
         raise ValueError("solver must be 'auto', 'dense' or 'iterative'")
-    if (not nc or not isinstance(td.nstates, Integral) or isinstance(td.nstates, bool)
-            or not 1 <= td.nstates <= (no-nc)*nv):
-        raise ValueError('choose a positive core count and a valid active root count')
+    if (not isinstance(td.nstates, Integral) or isinstance(td.nstates, bool)
+            or not 1 <= td.nstates <= ni*na):
+        raise ValueError('choose a valid active root count')
     if (not np.isfinite(td.conv_tol) or td.conv_tol <= 0 or td.max_cycle < 1
             or not np.isfinite(td.lindep) or td.lindep <= 0):
         raise ValueError('invalid response solver settings')
-    if core_count(getattr(td, 'frozen', None), occ, no) or td.xy is not None:
+    if core_count(getattr(td, 'frozen', None), host(mf.mo_occ), no) or td.xy is not None:
         raise ValueError('pass a fresh response without a pre-existing frozen space')
     if (getattr(td, 'wfnsym', None) is not None or getattr(td, 'with_solvent', None) is not None
             or not isinstance(td.singlet, (bool, np.bool_)) or hasattr(mol, 'lattice_vectors')):
         raise NotImplementedError('requires molecular singlet or triplet response without symmetry selection')
     xp = array_module(mf.mo_coeff)
     if solver == 'auto':
-        solver = 'dense' if xp is np and (no-nc)*nv <= 512 else 'iterative'
+        solver = 'dense' if xp is np and ni*na <= 512 else 'iterative'
     if xp is np:
         from pyscf.tdscf import rhf, rks
     else:
@@ -115,14 +128,16 @@ def solve_frozen(td, ncore, *, solver='auto'):
     if isinstance(td, rks.CasidaTDDFT) or not isinstance(td, (rhf.TDA, rhf.TDHF)):
         raise NotImplementedError('use TDA or the full X,Y response operator')
     tda = isinstance(td, rhf.TDA)
-    if xp is np:
+    if xp is np or not frozen:
         out = copy(td)
-        out.frozen, out.chkfile = nc, None
+        out.chkfile = None
+        if xp is np:
+            out.frozen = frozen
     else:
-        out = _GPUResponse(copy(td), nc, no, nv, tda)
+        out = _GPUResponse(copy(td), frozen, no, nv, tda, occupied, virtual)
     if solver == 'dense':
-        _dense(out, no-nc, nv, tda, td.nstates, xp, td.conv_tol)
-    elif xp is np:
+        _dense(out, ni, na, tda, td.nstates, xp, td.conv_tol)
+    elif xp is np or not frozen:
         out.kernel()
     else:
         out.solve()
