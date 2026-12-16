@@ -79,9 +79,10 @@ hybrid parent. Changing that parent requires new SCF and TD solutions.
 The code checks the XC string, the response metric, convergence and
 the residual of the supplied eigenvectors. It shares the pole and
 positive orbital gap checks with RI-CIS(D). It requires a spherical
-basis, all orbitals active, real wavefunctions and a nonrelativistic
-all-electron molecule in vacuum. For these global models, density-fitted
-SCF, open shells, frozen cores, corrections to transition
+basis, real wavefunctions and a nonrelativistic all-electron molecule
+in vacuum. For a leading [frozen occupied core](M3_FROZEN_TD.md) use
+`dh_td.solve_frozen` before analysis. For these global models,
+density-fitted SCF, open shells, corrections to transition
 moments and excited-state gradients of these double hybrids remain
 outside the validated scope.
 

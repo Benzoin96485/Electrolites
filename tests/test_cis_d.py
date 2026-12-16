@@ -3,7 +3,7 @@ import copy
 
 import numpy as np
 import pytest
-from pyscf import df, fci, gto
+from pyscf import df, fci, gto, scf
 
 from benchmarks.cis_d import DATA, compare, reference
 from benchmarks.triplet_grad import solve
@@ -37,7 +37,10 @@ def _determinants(td, root, auxbasis, *, nonunit=False):
     x, _ = td.xy[root]
     no, nv = x.shape
     n = no+nv
-    c, eps = td._scf.mo_coeff, td._scf.mo_energy
+    nc = td._scf.mo_coeff.shape[1]-n
+    c, eps = td._scf.mo_coeff[:, nc:], td._scf.mo_energy[nc:]
+    nelec = (no, no)
+    assert mol.nelec == (no+nc, no+nc)
     aux = df.addons.make_auxmol(mol, auxbasis)
     raw = df.incore.aux_e2(mol, aux, aosym='s1')
     mo = np.einsum('pi,qj,pqP->ijP', c, c, raw, optimize=True).reshape(n*n, -1)
@@ -46,16 +49,16 @@ def _determinants(td, root, auxbasis, *, nonunit=False):
     # unperturbed reference, using its original orbital energies.
     h1 = np.diag(eps) - 2*np.einsum('pqii->pq', eri[:, :, :no, :no])
     h1 += np.einsum('piiq->pq', eri[:, :no, :no, :])
-    h2 = fci.direct_spin1.absorb_h1e(h1, eri, n, mol.nelec, .5)
+    h2 = fci.direct_spin1.absorb_h1e(h1, eri, n, nelec, .5)
 
     def action(ci):
-        return fci.direct_spin1.contract_2e(h2, ci, n, mol.nelec)
+        return fci.direct_spin1.contract_2e(h2, ci, n, nelec)
 
     def excite(ci):
         result = np.zeros_like(ci)
         for i in range(no):
-            alpha = fci.addons.des_a(ci, n, mol.nelec, i)
-            beta = fci.addons.des_b(ci, n, mol.nelec, i)
+            alpha = fci.addons.des_a(ci, n, nelec, i)
+            beta = fci.addons.des_b(ci, n, nelec, i)
             for a in range(nv):
                 up = fci.addons.cre_a(alpha, n, (no-1, no), a+no)
                 down = fci.addons.cre_b(beta, n, (no, no-1), a+no)
@@ -93,6 +96,36 @@ def test_explicit_determinants(singlet):
     for i in [0, 3]:
         ref = _determinants(td, i, aux)
         np.testing.assert_allclose(a['components'][i], ref, atol=1e-10, rtol=0)
+
+
+@pytest.mark.parametrize('singlet', [True, False])
+def test_frozen_determinants(singlet):
+    mol = gto.M(atom='Li 0 0 0; H .05 .03 1.58', basis='sto-3g', verbose=0)
+    mf = scf.RHF(mol).run(conv_tol=1e-12)
+    td = mf.TDA().set(nstates=4, singlet=singlet, conv_tol=1e-9)
+    aux = 'def2-svp-ri'
+    active = cis_d.solve_frozen(td, 1)
+    assert td.xy is None and td.frozen is None and active._scf is mf
+    assert active.solver_used == 'dense'
+    iterative = cis_d.solve_frozen(td, 1, solver='iterative')
+    np.testing.assert_allclose(iterative.e, active.e, rtol=0, atol=1e-10)
+    a = cis_d.analyze(active, auxbasis=aux)
+    assert a['ncore'] == 1
+    for i in range(2):
+        np.testing.assert_allclose(a['components'][i], _determinants(active, i, aux),
+                                   atol=1e-10, rtol=0)
+    # One active occupied orbital cannot form a parallel-spin pair.
+    np.testing.assert_allclose(a['components'][:, ::2], 0, atol=1e-13, rtol=0)
+    for bad in (-1, 0, 2, 8):
+        with pytest.raises(ValueError):
+            cis_d.solve_frozen(td, bad)
+    for bad in ([0], True, 1.5):
+        with pytest.raises(NotImplementedError):
+            cis_d.solve_frozen(td, bad)
+    with pytest.raises(ValueError, match='fresh'):
+        cis_d.solve_frozen(active, 1)
+    with pytest.raises(ValueError, match='solver'):
+        cis_d.solve_frozen(td, 1, solver='unknown')
 
 
 @pytest.mark.parametrize('singlet', [True, False])

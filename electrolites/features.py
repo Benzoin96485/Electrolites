@@ -348,13 +348,13 @@ register('triplet_grad', 'triplet_grad',
 
 register('cis_d', 'cis_d',
          doc='[roadmap G05] Spin-resolved RI-CIS(D) excitation energies '
-             'for singlet and triplet RHF CIS roots on CPU or GPU. '
+             'for singlet and triplet RHF CIS roots with optional frozen cores on CPU or GPU. '
              'Independent same- and opposite-spin T and U coefficients.')
 
 register('dh_td', 'dh_td',
          doc='[roadmap G05/A05] Global and long-range corrected double-hybrid TDA and TDDFT '
              'excitation energies with RI doubles on CPU or GPU, including '
-             'spin-component and opposite-spin scaling.')
+             'spin-component and opposite-spin scaling and frozen cores.')
 
 register('fod', 'fod',
          doc='[roadmap M1-2] FOD analysis (Grimme-Hansen; ORCA T_el rule): '

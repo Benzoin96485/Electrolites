@@ -5,10 +5,10 @@ RI doubles terms. See docs/M3_DH_TD.md for conventions and controls.
 """
 import numpy as np
 
-from .cis_d import _evaluate
+from .cis_d import _evaluate, solve_frozen
 from .dhdft import PARAMETERS
 
-__all__ = ['reference', 'analyze', 'reweight', 'MODELS']
+__all__ = ['reference', 'analyze', 'reweight', 'solve_frozen', 'MODELS']
 
 # Only the hybrid parent is shared with the ground-state code. In
 # particular the two MP2 spin scales cannot specify four TD scales.

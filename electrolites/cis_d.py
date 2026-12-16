@@ -7,10 +7,11 @@ from numbers import Integral
 
 import numpy as np
 
+from ._frozen_td import core_count, solve_frozen
 from ._population import array_module, host
-from .soc_td import _read, _reference
+from .soc_td import _read_active, _reference
 
-__all__ = ['analyze', 'rescale']
+__all__ = ['analyze', 'rescale', 'solve_frozen']
 
 _CHANNELS = ('CTss', 'CTos', 'CUss', 'CUos')
 
@@ -122,8 +123,9 @@ def analyze(td, *, auxbasis=None, scaling=(1., 1., 1., 1.), block_size=4,
             denom_tol=1e-8, root_tol=1e-6):
     """Correct all real RHF CIS roots in their original order, in hartree.
 
-    The input is converged RHF TDA with td.singlet True or False and no
-    frozen orbitals. The response kernel uses the SCF integrals. Only the
+    The input is converged RHF TDA with td.singlet True or False. A leading
+    frozen core must be excluded from the response solve as well. Use
+    solve_frozen for either backend. The response uses SCF integrals. Only the
     doubles correction is RI fitted (default MP2 fitting basis). Both
     ordinary and spin-scaled results use the full CIS shift (lambda=1).
     Components and energies are small NumPy arrays. No SCF or TD mutation.
@@ -151,7 +153,11 @@ def _evaluate(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projection='
         raise NotImplementedError(f'requires conventional molecular {method} in a spherical basis')
     xp = array_module(mf.mo_coeff)
     nv = len(occ)-no
-    energies, _, b, tda = _read(td, no, nv, xp)
+    ncore = core_count(getattr(td, 'frozen', None), occ, no)
+    if ncore and td.xy and td.xy[0][0].shape != (no-ncore, nv):
+        raise NotImplementedError('solve the response in the frozen space before applying doubles')
+    no -= ncore
+    energies, _, b, tda = _read_active(td, no, nv, xp)
     if not ks and not tda:
         raise NotImplementedError('only real CIS (TDA) amplitudes are supported')
     if b.dtype.kind == 'c':
@@ -169,7 +175,7 @@ def _evaluate(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projection='
     error = host(abs(vind(flat)-xp.asarray(energies)[:, None]*flat).max(axis=1))
     if not np.isfinite(error).all() or error.max() > root_tol:
         raise ValueError('response eigenvector residual exceeds root_tol')
-    order = np.argsort(-occ, kind='stable')
+    order = np.argsort(-occ, kind='stable')[ncore:]
     eps = xp.asarray(mf.mo_energy)[order]
     gap = eps[None, no:]-eps[:no, None]
     if not bool(xp.all(xp.isfinite(gap) & (gap > 0))):
@@ -192,4 +198,4 @@ def _evaluate(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projection='
                 external=terms[:, 0], internal=terms[:, 1], v3=terms[:, 2],
                 direct=terms[:, 3], min_abs_denominator=host(xp.stack(minimum)),
                 backend='cpu' if xp is np else 'gpu', root_residual=error, tda=tda,
-                singlet=bool(td.singlet), naux=len(factors), auxbasis=auxbasis)
+                singlet=bool(td.singlet), naux=len(factors), auxbasis=auxbasis, ncore=ncore)

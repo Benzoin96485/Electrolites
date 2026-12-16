@@ -98,9 +98,11 @@ of the four coefficients with T(ss), T(os), U(ss), U(os).
 ## Scope and failure modes
 
 The current implementation requires real canonical RHF orbitals for an
-all-electron molecule in vacuum, a spherical basis, all orbitals active
-and positive excitation energies. It rejects KS, unrestricted, full
-response, density-fitted SCF, ECP, frozen-orbital and solvent inputs.
+all-electron molecule in vacuum, a spherical basis and positive
+excitation energies. The default uses all orbitals. For a leading
+[frozen occupied core](M3_FROZEN_TD.md) use `cis_d.solve_frozen` before
+analysis. The code rejects KS, unrestricted, full response, density-fitted
+SCF, ECP, arbitrary orbital masks and solvent inputs.
 For a double-hybrid response use [dh_td](M3_DH_TD.md), which checks
 the RKS parent and supports TDA and full TDDFT. Corrections to
 transition moments and analytic CIS(D) gradients remain open.

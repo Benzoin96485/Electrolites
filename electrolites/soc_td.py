@@ -66,8 +66,13 @@ def _read(td, o, v, xp):
     frozen = getattr(td, 'frozen', None)
     if frozen is not None and (bool(frozen) if np.isscalar(frozen) else len(frozen) > 0):
         raise NotImplementedError('frozen response orbitals are not supported')
+    return _read_active(td, o, v, xp)
+
+
+def _read_active(td, o, v, xp):
+    """Read and validate X,Y in an already checked response space."""
     if td.xy is None or td.e is None or not len(td.xy):
-        raise ValueError('run both response calculations before SOC')
+        raise ValueError('run the response calculation before analysis')
     e = _host(td.e)
     flags = _host(td.converged)
     if (e.shape != (len(td.xy),) or len(e) != td.nstates
@@ -219,7 +224,7 @@ def _dense(td, o, v, tda, nroots, xp, tol):
     """Solve a stable small real response problem, checking both equations."""
     mf = td._scf
     n = o*v
-    if _direct_hf(mf):
+    if _direct_hf(mf) and not getattr(td, 'frozen', None):
         if xp is np:
             # PySCF's restricted get_ab returns the singlet. Build both
             # sectors from (i p|q r) on exactly the supplied orbitals.
