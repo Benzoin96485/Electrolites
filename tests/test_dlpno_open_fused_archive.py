@@ -68,6 +68,61 @@ def test_fused_cartesian_gradients():
         np.testing.assert_allclose(x['gradient'], y['gradient'], atol=2.e-9, rtol=0.)
 
 
+def test_fused_c12_same_device_count():
+    folder = Path(__file__).parents[1]/'benchmarks/data'
+    data = json.loads((folder/'dlpno_open_fused_c12_20261216.json').read_text())
+    protocol = data['protocol']
+    path = folder/protocol['energy_record']
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == protocol['energy_record_sha256']
+    ref = json.loads(path.read_text())
+    base, fused = (data['runs'][k] for k in ('base', 'all'))
+    assert base['host'] == fused['host'] and base['job'] == fused['job']
+    assert set(base['affinity']).isdisjoint(fused['affinity'])
+    assert set(base['pci']).isdisjoint(fused['pci'])
+    assert not base['source_check'] and fused['source_check']
+    assert base['links'] == fused['links']
+    panels = fused['overlap_panels']
+    assert sum(s['reverse_rows'] for s in panels['shards']) == panels['links']
+    for s in panels['shards']:
+        assert s['forward_rows'] == s['reverse_rows'] > 0
+        assert s['resident_bytes'] <= panels['resident_limit_bytes']
+    for run in (base, fused):
+        assert len(run['pci']) == 2 and abs(run['energy_error']) < 2.e-8
+        assert all(max(r.values()) < 1.e-8 for r in run['residuals'].values())
+        g = np.array(run['gradient'])
+        assert g.shape == (37, 3) and np.max(abs(g.sum(axis=0))) < 1.e-8
+        for other in ref['runs'].values():
+            assert run['parent_sha256'] == other['parent_sha256']
+            np.testing.assert_allclose(g, other['gradient'], atol=2.e-9, rtol=0.)
+        # Retain every matched branch, including direct total-energy
+        # differences that lose precision at the smallest steps.
+        rows = iter(run['checks'])
+        for group in ref['finite_difference']['directions']:
+            v = displacement(len(g), seed=group['seed'])
+            projected = np.vdot(g, v)
+            e = {p['delta']: p['energy'] for p in group['reference_only']['displacements']}
+            slopes = [(e[h]-e[-h])/(2*h) for h in (2.e-3, 1.e-3, 5.e-4)]
+            extrapolated = np.array([(4*b-a)/3 for a, b in zip(slopes, slopes[1:])])
+            for ck in group['checks']:
+                if not ck['branches_match']:
+                    continue
+                row = next(rows)
+                h, p, m = ck['step_bohr'], ck['plus'], ck['minus']
+                assert row['step_bohr'] == h and row['seed'] == group['seed']
+                assert p['branches_match'] and m['branches_match']
+                raw = (p['energy']['tot']-m['energy']['tot'])/(2*h)
+                corr = (p['energy']['corr']-m['energy']['corr'])/(2*h)
+                assert abs(projected-raw-row['raw_error']) < 1.e-13
+                assert row['raw_accepted'] == (abs(projected-raw) <= 2.e-8)
+                if ck['accepted']:
+                    check_derivative(g, v, p['energy']['tot'], m['energy']['tot'], h)
+                np.testing.assert_allclose(projected, extrapolated+corr, atol=2.e-8, rtol=0.)
+                np.testing.assert_allclose(projected-extrapolated-corr, row['split_errors'],
+                                           atol=1.e-13, rtol=0.)
+        assert next(rows, None) is None
+    np.testing.assert_allclose(base['gradient'], fused['gradient'], atol=2.e-9, rtol=0.)
+
+
 def _directions(ref, parent_sha256):
     for check in ref['fd']:
         center, plus, minus = (check[k] for k in ('center', 'plus', 'minus'))

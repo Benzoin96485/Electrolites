@@ -3484,6 +3484,61 @@ python -m benchmarks.dlpno_open_capacity c5 --mode gradient --compare-fused \
 python -m pytest -q tests/test_dlpno_open_ccsd_fused.py tests/test_dlpno_open_fused_archive.py
 ```
 
+### Paired C₁₂H₂₅· source validation (2026-12-16)
+
+Job 63303871 measured [one paired comparison](../benchmarks/data/dlpno_open_fused_c12_20261216.json)
+after both warm C₅ pairs passed the 1.10× screen. The 37-atom
+ROHF/STO-3G radical has 85 AOs, 926 auxiliary functions, 737 ordered
+pairs, 377 strong pairs and 6,809 spin triples. Both processes ran
+revision `583fa2f` with the same CPU parent, four two-device lists,
+three source workers and one host BLAS thread. The control disabled
+the five new flags and device retention. The candidate enabled all
+five with 64 MiB per GPU for retained inputs.
+
+The control and candidate used two A100-SXM4-80GB GPUs **each**.
+They shared a node and host memory bandwidth with disjoint PCI
+addresses and CPU affinities. The initial job step reserved all
+four devices and exposed two. The candidate started about 100 s
+later on the remaining two devices. The timings below are the
+individual process durations, with one fresh process per variant.
+This tests the derivative changes at fixed device count. The
+experiment cannot estimate the speedup from adding GPUs.
+
+| Quantity | Control | Fused |
+|---|---:|---:|
+| CCSD forward (s) | 42.61 | 36.82 |
+| Triples including prescreen (s) | 68.16 | 62.71 |
+| CCSD setup within reverse (s) | 33.58 | 31.43 |
+| Correlation reverse (s) | 181.93 | 151.58 |
+| Gradient response (s) | 424.28 | 378.08 |
+| Response including final collection (s) | 424.56 | 379.23 |
+| Maximum process RSS (GiB) | 72.14 | 60.54 |
+| Per-device sampled peaks (GiB) | 23.20, 19.60 | 18.66, 15.37 |
+| Host correlation graph records | 1,418,545 | 1,243,743 |
+| Combined CCSD device plan (GB) | 42.69 | 33.22 |
+
+Correlation reverse improved by 1.200× and the response by 1.122×.
+The largest per-device peak fell 19.6%. The overlap panels handled
+13,153 and 14,137 directed matrices, with the same counts in reverse.
+Both runs used 20,427 forward and 13,618 reverse spin-triple rows.
+The response includes local replay, adjoints, orbital relaxation and
+nuclear contractions. Adding the separately measured CPU parent
+(856.82 s) gives an estimated 1.037× for energy plus gradient.
+No end-to-end timing was made here.
+
+The largest change in any of the 111 components was 8.42e-13
+Hartree/bohr, and all solver residuals were below 1.45e-11.
+We rechecked the [archived displacements](../benchmarks/data/dlpno_open_c12_validation_20261215.json)
+on the two matched directions described in the earlier C₁₂ section.
+The direct total-energy difference for carbon 0 x at 1e-4 bohr
+agreed within 8.13e-10 Hartree/bohr. Two direct differences still
+exceeded the 2e-8 tolerance. The errors were 5.54e-8 for carbon 0 x
+at 5e-5 bohr and 5.93e-7 for the random direction at 6.25e-6 bohr.
+They remain recorded as failures. With independent extrapolated
+ROHF slopes and central differences of the correlation energies,
+both directions passed within 4.63e-9 Hartree/bohr. Larger random
+displacements changed discrete selections and were excluded.
+
 ## Scope and failure modes
 
 - Use real, high-spin, occupied-first ROHF or UHF orbitals with integer
