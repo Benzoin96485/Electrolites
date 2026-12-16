@@ -30,7 +30,7 @@ the same RI basis. The checks:
    twice (M_s = -1 and +1) = triplets; and the restricted DF EOM-EA sigma
    vector against PySCF's ``dfccsd`` (``eom_gpu`` formed part of its W_vvvo
    from exact integrals before this item).
-4. **Refusals**: left eigenvectors, partitioned EOM.
+4. **Refusals**: left EE eigenvectors, partitioned EOM.
 
     python tests/test_dfueom.py [quick]     # quick: no [Fe(H2O)6]3+,
                                             # no FeCl4- roots
@@ -433,8 +433,8 @@ report('water: spin-conserving EE = RHF singlets + triplets', d < 1e-8,
 # ------------------------------------------------------------------ 4
 print('4. Refusals')
 for label, fn in (
-        ('left eigenvectors refused',
-         lambda: mc.ipccsd(nroots=1, left=True)),
+        ('left EE eigenvectors refused',
+         lambda: mc.EOMEESpinKeep().gen_matvec(left=True)),
         ('partitioned EOM refused',
          lambda: mc.eaccsd(nroots=1, partition='mp'))):
     try:

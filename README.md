@@ -240,7 +240,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | UCCSD Λ and DF-UCCSD analytic gradients, UHF reference | `DFUCCSD(mf).Gradients()` [E] | Agrees with finite differences to 3.3e-10. Λ is 52–60x faster than PySCF on 16 threads ([M2_DFUCCSD_GRAD](docs/M2_DFUCCSD_GRAD.md)) |
 | DF-UCCSD(T) analytic gradients, UHF reference | `DFUCCSD(mf).Gradients(ccsd_t=True)` [E] | Agrees with finite differences to 3.2e-10; PySCF's `grad.uccsd_t` is off by 2.6e-4. The (T) Lagrangian is built from slabs, never o³v³. The (T) gradient takes 148 s ([Fe(H2O)6]³⁺/def2-SVP) and 399 s (ferrocenium/def2-SVP) ([M2_DFUCCSD_T_GRAD](docs/M2_DFUCCSD_T_GRAD.md)) |
 | ROHF-CCSD and ROHF-CCSD(T) analytic gradients, semicanonical high-spin ROHF reference | `DFUCCSD(rohf).Gradients(ccsd_t=...)` [E] | Agrees with finite differences to 1.0e-9 ([Fe(H2O)6]³⁺; ≤ 5e-12 on NH2 and CH2); neither PySCF nor ORCA 7 has ROHF-CC gradients. The ROHF orbital response adds under 0.6 s, so the timings match the UHF ones: the (T) gradient takes 148 s ([Fe(H2O)6]³⁺/def2-SVP) and 1946 s (def2-TZVP) ([M2_ROCCSD_GRAD](docs/M2_ROCCSD_GRAD.md)) |
-| Open-shell EOM-IP/EA/EE-CCSD and spin-flip EOM-CCSD on UHF or high-spin ROHF | `DFUCCSD(mf).run()`, then `.ipccsd()`, `.eaccsd()`, `.eomee_ccsd()`, `.eomsf_ccsd()` or `.eeccsd()` [E] | Right eigenvectors. PySCF sigma vectors agree to 7.1e-12 relative across six references. The test requires four converged roots and CPU residuals below 1e-8 Eh. The 19-atom [Fe(H2O)6]³⁺ benchmark takes 384 s from SCF through all four sectors on an A100-40GB ([M2_DFUEOM](docs/M2_DFUEOM.md)). |
+| Open-shell EOM-IP/EA/EE-CCSD and spin-flip EOM-CCSD on UHF or high-spin ROHF | `DFUCCSD(mf).run()`, then `.ipccsd()`, `.eaccsd()`, `.eomee_ccsd()`, `.eomsf_ccsd()` or `.eeccsd()` [E] | IP and EA include left vectors via `left=True` and [two-sided Dyson orbitals](docs/M3_UEOM_DYSON.md) via `.dyson_orbitals("IP")` or `.dyson_orbitals("EA")`. EE and spin flip provide right vectors. The right sigma vectors agree with PySCF to 7.1e-12 relative across six references. The test requires four converged roots and CPU residuals below 1e-8 Eh. The 19-atom [Fe(H2O)6]³⁺ benchmark takes 384 s from SCF through all four sectors on an A100-40GB ([M2_DFUEOM](docs/M2_DFUEOM.md)). |
 
 ### Local correlation: DLPNO (`electrolites/dlpno`)
 
@@ -524,8 +524,8 @@ lifted ip2 kernels, which are correct but were measured not to pay off).
   written at `0f13575`, before M1 and M2. The roadmap's status tables record
   which Part 2 rows have shipped since.
 * **Remaining limitations** include COSX/RIJCOSX, point-group symmetry,
-  fragment-dependent DLPNO gradients, open-shell EOM properties (left vectors,
-  transition moments), SOC-TDDFT with solvent, coupled-perturbed ZFS, full EPR g-tensors and F12.
+  fragment-dependent DLPNO gradients, open-shell EOM-EE left vectors and
+  transition moments, SOC-TDDFT with solvent, coupled-perturbed ZFS, full EPR g-tensors and F12.
 
 ## Documentation map
 

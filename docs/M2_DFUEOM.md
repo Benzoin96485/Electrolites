@@ -23,7 +23,8 @@ The EOM classes are also available directly (`dfueom.EOMIP`, `EOMEA`,
 PySCF's attributes (`conv_tol`, `max_cycle`, `max_space`) and methods
 (`make_imds`, `get_diag`, `matvec`, `gen_matvec`, `get_init_guess`,
 `vector_to_amplitudes`). The eigenvectors come back as host arrays in
-PySCF's packed layouts.
+PySCF's packed layouts. [M3](M3_UEOM_DYSON.md) adds IP and EA left
+vectors, `l_matvec` and ground-state Dyson orbitals.
 
 **Definition.** The spin-block equations and vector layouts follow
 [PySCF EOM-CCSD](https://pyscf.org/user/cc.html) and
@@ -239,7 +240,7 @@ against the restricted GPU EOM (`eom_gpu` on item 5's `DFCCSD`):
 **4. Targeting and refusals.** `tests/test_dfueom_solver.py` checks
 higher roots, Koopmans guesses, all four packed vector round trips,
 paired real Ritz directions, tied guesses and forced restarts with both
-storage layouts. Left eigenvectors, partitioned equations, foreign
+storage layouts. Left EE eigenvectors, partitioned equations, foreign
 integrals and guesses for the combined EE solve are rejected. The
 spin-resolved solvers reject malformed, nonfinite and dependent guesses.
 
@@ -339,10 +340,11 @@ device cannot hold it beside the intermediates (ferrocenium spin flip,
 
 ## Limits
 
-- **Right eigenvectors only.** No left vectors, so no transition moments,
-  oscillator strengths, EOM densities or gradients, and no Dyson orbitals
-  (ORCA 7 has Dyson orbitals for UHF IP-EOM). `left=True` and
-  `partition='mp'`/`'full'` raise `NotImplementedError`.
+- **EE and spin flip** still have only right vectors. Open-shell EE
+  transition moments, oscillator strengths, EOM densities and gradients
+  remain open. The charged IP/EA solvers support `left=True` and
+  [Dyson orbitals](M3_UEOM_DYSON.md). The partitioned IP/EA equations
+  (`partition='mp'` or `'full'`) raise `NotImplementedError`.
 - **No CCSD(2), CVS-EOM or EOM-(T) corrections** (the rest of G09).
 - **Memory.** The intermediates stay on the device: EOM-EA keeps PySCF's
   eight o v³ blocks (W_vvov and W_vvvo, four spin cases each), EOM-EE

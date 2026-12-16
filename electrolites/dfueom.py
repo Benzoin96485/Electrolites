@@ -12,11 +12,13 @@ guesses and diagonals are PySCF's term for term. What is ours:
   ``get_ovvv`` & co. formed from B on request;
 - the four-virtual contractions (``_contract_vvvv_t2`` and siblings) as
   fitted ladders in virtual blocks, never a v^4 array;
+- the packed transposes for left IP/EA eigenvectors (``_ueom_left``);
 - the Davidson solver (``eom_gpu._davidson_nosym``) on the device.
 
     mycc = DFUCCSD(mf, frozen=ncore).run()
     e, v = mycc.ipccsd(nroots=4)          # EOM-IP (N-1)
     e, v = mycc.eaccsd(nroots=4)          # EOM-EA (N+1)
+    e, lvec = mycc.eaccsd(nroots=4, left=True)
     e, v = mycc.eomee_ccsd(nroots=4)      # EOM-EE, spin-conserving
     e, v = mycc.eomsf_ccsd(nroots=4)      # EOM-EE, spin-flip (M_s - 1)
     e, v = mycc.eeccsd(nroots=4)          # the lowest of both
@@ -33,7 +35,7 @@ import cupyx
 
 from pyscf.lib import logger
 
-from electrolites import adc_gpu
+from electrolites import _ueom_left, adc_gpu
 from electrolites import dfuccsd as _du
 from electrolites.eom_gpu import _on_pool, _davidson_nosym
 
@@ -421,7 +423,7 @@ class _CC:
         return _ladder(eris.ints, t2ab, 0, 1)
 
 
-def _ladder_inputs(kind, eom, v, t1):
+def _ladder_inputs(kind, eom, v, t1, left=False):
     """The ladder inputs one trial vector's matvec asks for, built as the
     transplanted matvec builds them, in its call order, as (x, s1, s2,
     anti, opair)."""
@@ -434,13 +436,17 @@ def _ladder_inputs(kind, eom, v, t1):
     if kind == 'EA':
         (r1a, r1b), (r2aaa, r2aba, r2bab, r2bbb) = \
             eom.vector_to_amplitudes(v, nmo, nocc)
-        t1a, t1b = t1
-        aaa = (r2aaa + cp.einsum('c,jd->jcd', r1a, t1a)
-               - cp.einsum('d,jc->jcd', r1a, t1a))
-        aba = r2aba + cp.einsum('c,jd->jcd', r1b, t1a)
-        bab = r2bab + cp.einsum('c,jd->jcd', r1a, t1b)
-        bbb = (r2bbb + cp.einsum('c,jd->jcd', r1b, t1b)
-               - cp.einsum('d,jc->jcd', r1b, t1b))
+        if left:
+            # H.T applies the ladder before transposing the T1 wedge.
+            aaa, aba, bab, bbb = .5 * r2aaa, r2aba, r2bab, .5 * r2bbb
+        else:
+            t1a, t1b = t1
+            aaa = (r2aaa + cp.einsum('c,jd->jcd', r1a, t1a)
+                   - cp.einsum('d,jc->jcd', r1a, t1a))
+            aba = r2aba + cp.einsum('c,jd->jcd', r1b, t1a)
+            bab = r2bab + cp.einsum('c,jd->jcd', r1a, t1b)
+            bbb = (r2bbb + cp.einsum('c,jd->jcd', r1b, t1b)
+                   - cp.einsum('d,jc->jcd', r1b, t1b))
         return [(aaa, 0, 0, True, False),
                 (cp.ascontiguousarray(aba.transpose(0, 2, 1)), 0, 1, False,
                  False),
@@ -544,7 +550,7 @@ def _spin_lowered(eom):
     return v / cp.linalg.norm(v)
 
 
-def _sigma_batch(eom, imds, V):
+def _sigma_batch(eom, imds, V, left=False):
     """Sigma vectors of the rows of V (device): the ladders of a batch of
     trial vectors in one slab pass per spin case (the slab build, v^4
     naux, is paid once per batch), then the transplanted matvec of each
@@ -564,7 +570,7 @@ def _sigma_batch(eom, imds, V):
             for v, n in zip(vs, counts):
                 cc.pending = lad[q:q + n] if n else None
                 q += n
-                out.append(eom._matvec(v, imds))
+                out.append(eom._matvec(v, imds, left=left))
                 assert not cc.pending, 'ladder inputs out of step'
         finally:
             cc.pending = None
@@ -576,7 +582,7 @@ def _sigma_batch(eom, imds, V):
     budget = .15 * _du._avail()
     out, vs, items, counts, nbytes = [], [], [], [], 0
     for v in V:
-        it = _ladder_inputs(kind, eom, v, cc.t1)
+        it = _ladder_inputs(kind, eom, v, cc.t1, left=left)
         vs.append(v)
         items += it
         counts.append(len(it))
@@ -622,7 +628,7 @@ def _check_nroots(nroots):
         raise ValueError('nroots must be a positive integer')
 
 
-def _kernel(eom, kind, nroots, koopmans, guess, imds, diag=None):
+def _kernel(eom, kind, nroots, koopmans, guess, imds, diag=None, left=False):
     """PySCF's ``eom_rccsd.kernel`` with the device Davidson."""
     log = logger.new_logger(eom)
     t0 = log.init_timer()
@@ -630,6 +636,11 @@ def _kernel(eom, kind, nroots, koopmans, guess, imds, diag=None):
     if (eom.max_cycle < 1 or eom.max_space < 1 or eom.conv_tol <= 0
             or not numpy.isfinite(eom.conv_tol)):
         raise ValueError('positive max_cycle, max_space and conv_tol required')
+    residual_tol = eom.conv_tol ** .5
+    if eom.conv_tol_residual is not None:
+        if eom.conv_tol_residual <= 0 or not numpy.isfinite(eom.conv_tol_residual):
+            raise ValueError('conv_tol_residual must be finite and positive')
+        residual_tol = min(residual_tol, eom.conv_tol_residual)
     if imds is None:
         imds = eom.make_imds()
         t0 = log.timer('EOM-%s-CCSD intermediates' % kind, *t0)
@@ -668,17 +679,17 @@ def _kernel(eom, kind, nroots, koopmans, guess, imds, diag=None):
     STATS['ladder_s'] = STATS['sigma_rest_s'] = 0.
 
     def matvec(V):
-        n, out = _sigma_batch(eom, imds, V)
+        n, out = _sigma_batch(eom, imds, V, left=left)
         nmv[0] += n
         return out
 
     conv, e, X = _davidson_nosym(matvec, x0, diag, nroots, eom.conv_tol,
-                                 eom.conv_tol ** .5, eom.max_cycle,
+                                 residual_tol, eom.max_cycle,
                                  eom.max_space + len(x0), log,
                                  target=guess is not None or koopmans)
     t0 = log.timer('EOM-%s-CCSD Davidson (%d sigma vectors)'
                    % (kind, nmv[0]), *t0)
-    STATS['sigma_vectors_' + kind] = nmv[0]
+    STATS['sigma_vectors_' + kind + ('_left' if left else '')] = nmv[0]
     log.info('EOM-%s-CCSD sigma: ladders %.1f s, rest %.1f s', kind,
              STATS['ladder_s'], STATS['sigma_rest_s'])
     eom.converged = bool(conv[0]) if nroots == 1 else conv
@@ -698,6 +709,7 @@ def _gpu_class(name, kind, matvec, diag, imds_maker, diag_index=None):
         __doc__ = ('PySCF %s (UHF) on the device for DFUCCSD.' % name)
 
         _kind = kind
+        conv_tol_residual = None
 
         def __init__(self, mycc):
             if mycc.t1 is None or mycc.t2 is None:
@@ -721,7 +733,14 @@ def _gpu_class(name, kind, matvec, diag, imds_maker, diag_index=None):
                 imds = self.make_imds()
             return self._diag(imds)
 
-        def _matvec(self, v, imds):
+        def _matvec(self, v, imds, left=False):
+            if left:
+                if kind == 'IP':
+                    return _ueom_left.ip(self, v, imds, _einsum)
+                if kind == 'EA':
+                    return _ueom_left.ea(self, v, imds, _einsum,
+                                         _add_vvvv_ea, _du.make_tau)
+                raise NotImplementedError('DF-UEOM: left vectors require IP or EA')
             return getattr(_eu(), matvec)(self, v, imds)
 
         def matvec(self, vector, imds=None, diag=None):
@@ -729,33 +748,37 @@ def _gpu_class(name, kind, matvec, diag, imds_maker, diag_index=None):
                 imds = self.make_imds()
             return cp.asnumpy(self._matvec(cp.asarray(vector), imds))
 
-        def gen_matvec(self, imds=None, diag=None, **kwargs):
-            if kwargs.get('left'):
-                raise NotImplementedError('DF-UEOM-CCSD: right eigenvectors only')
+        def gen_matvec(self, imds=None, diag=None, left=False, **kwargs):
+            if left and kind not in ('IP', 'EA'):
+                raise NotImplementedError('DF-UEOM: left vectors require IP or EA')
             if imds is None:
                 imds = self.make_imds()
             if diag is None:
                 diag = self._diag(imds)
 
             def mv(xs):
-                return [cp.asnumpy(self._matvec(cp.asarray(x), imds))
+                return [cp.asnumpy(self._matvec(cp.asarray(x), imds, left=left))
                         for x in xs]
             return mv, cp.asnumpy(diag)
 
         @_on_pool
-        def _run(self, nroots, koopmans, guess, imds, diag=None):
-            return _kernel(self, kind, nroots, koopmans, guess, imds, diag)
+        def _run(self, nroots, koopmans, guess, imds, diag=None, left=False):
+            return _kernel(self, kind, nroots, koopmans, guess, imds, diag, left)
 
     if kind in ('IP', 'EA'):
+        def l_matvec(self, vector, imds=None, diag=None):
+            """Apply the transpose in the packed IP or EA representation."""
+            if imds is None:
+                imds = self.make_imds()
+            return cp.asnumpy(self._matvec(cp.asarray(vector), imds, left=True))
+        GPU.l_matvec = l_matvec
+
         def kernel(self, nroots=1, left=False, koopmans=False, guess=None,
                    partition=None, eris=None, imds=None):
-            if left:
-                raise NotImplementedError('DF-UEOM-CCSD: right '
-                                          'eigenvectors only')
             if partition is not None:
                 raise NotImplementedError('DF-UEOM-CCSD: partition=None')
             _check_eris(self._base_cc, eris)
-            return self._run(nroots, koopmans, guess, imds)
+            return self._run(nroots, koopmans, guess, imds, left=left)
     else:
         def kernel(self, nroots=1, koopmans=False, guess=None, eris=None,
                    imds=None, diag=None):

@@ -776,6 +776,10 @@ class DFUCCSD(pyscf_uccsd.UCCSD):
         self.converged, self.e_corr = conv, e
         self.t1 = tuple(cp.asnumpy(x) for x in t1d)
         self.t2 = tuple(cp.asnumpy(x) for x in t2d)
+        # Lambda (including a triples-corrected Lambda) belongs to the
+        # previous amplitudes. Do not reuse it for a new state or geometry.
+        self.l1 = self.l2 = self._lambda_kind = None
+        self.converged_lambda = False
         self._finalize()
         return self.e_corr, self.t1, self.t2
 
@@ -849,6 +853,15 @@ class DFUCCSD(pyscf_uccsd.UCCSD):
     def eaccsd(self, nroots=1, left=False, koopmans=False, guess=None,
                partition=None, eris=None):
         return self.EOMEA().kernel(nroots, left, koopmans, guess, partition, eris)
+
+    def dyson_orbitals(self, sector='IP', nroots=1, koopmans=False, guess=None):
+        """Two-sided ground-state IP/EA Dyson orbitals and pole strengths.
+
+        Runs CCSD Lambda if needed. Returns a ``ueom_dyson.DysonOrbitals``
+        with one row per root, even for a single root.
+        """
+        from electrolites.ueom_dyson import dyson_orbitals
+        return dyson_orbitals(self, sector, nroots, koopmans, guess)
 
     def eomee_ccsd(self, nroots=1, koopmans=False, guess=None, eris=None):
         return self.EOMEESpinKeep().kernel(nroots, koopmans, guess, eris)
