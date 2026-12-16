@@ -3453,6 +3453,20 @@ directional errors in Hartree/bohr.
 | CH₃ | 6-31G | 5.96e-11 | 9.58e-13 | 1.50e-13 |
 | C₂H₅ | STO-3G | 1.57e-10 | 3.88e-13 | 1.13e-13 |
 
+The [Cartesian checks](../benchmarks/data/dlpno_open_fused_cartesian_20261216.json)
+also cover six CH₂ and CH₂⁺ cases with ROHF and QRO references,
+including two singly occupied orbitals and truncated 6-31G spaces.
+All 54 components matched the independent displaced energies from
+`9fb8481` within 2.38e-9 Hartree/bohr. Jobs 63304069 and 63304095
+also recomputed all 18 local displaced energies for triplet ROHF
+CH₂/STO-3G. At the original origin both carbon x displacements
+changed the dipole tree signature, so this component was excluded.
+A common translation by (0.5, 2, 1) bohr brought every displacement
+onto a fixed branch with unchanged pivots and TNO passes. The largest
+error over all nine components was 2.01e-9 Hartree/bohr. Translation
+changed the six analytic gradients by at most 2.66e-15 Hartree/bohr.
+This compact triplet has zero distant dipole pairs.
+
 For a paired measurement, `--compare-fused` needs `cloudpickle` to
 duplicate the parent in memory. It rebuilds the energy once, runs one
 warm-up and four timed responses, and writes each gradient and the

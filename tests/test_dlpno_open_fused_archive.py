@@ -31,6 +31,43 @@ def test_fresh_cpu_triples_directions(case):
         assert abs(check['analytical']-fd) < 2.e-8
 
 
+def test_fused_cartesian_gradients():
+    folder = Path(__file__).parents[1]/'benchmarks/data'
+    data = json.loads((folder/'dlpno_open_fused_cartesian_20261216.json').read_text())
+    path = folder/data['energy_record']
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == data['energy_record_sha256']
+    ref = json.loads(path.read_text())
+    h = data['step_bohr']
+    assert h == ref['step_bohr'] == 1.e-4
+    assert len(ref['cases']) == 6
+    for name in ('original', 'translated'):
+        samples = data[name]['cases']
+        for sample, reference in zip(samples, ref['cases'], strict=True):
+            assert all(sample[k] == reference[k] for k in ('spin', 'reference', 'basis'))
+            assert sample['df'] == reference['df_scf'] and not reference['changed_selections']
+            assert abs(sample['tot']-reference['t1_total_energy_hartree']) < 2.e-8
+            delta = np.asarray(reference['t1_plus_hartree'])-reference['t1_minus_hartree']
+            np.testing.assert_allclose(sample['gradient'], delta/(2*h), atol=2.e-8, rtol=0.)
+        center = samples[2]
+        assert center['spin'] == 2 and center['reference'] == 'rohf'
+        tri = data[name]['triplet']
+        displaced = tri['offset_displacements']
+        assert [point['rank'] for point in displaced] == list(range(6, 24))
+        assert all(p[k] == center[k] for k in ('pivots', 'passes') for p in displaced)
+        same = np.array([p['signature'] == center['signature'] for p in displaced])
+        if name == 'original':
+            assert tri['changed_signature_fields'] == {'6': [12], '7': [12]}
+            assert not same[:2].any() and same[2:].all()
+        else:
+            assert same.all() and tri['tail_pairs'] == 0
+        accepted = same.reshape(3, 3, 2).all(axis=-1)
+        fd = (np.asarray(tri['plus'])-tri['minus'])/(2*h)
+        np.testing.assert_allclose(np.asarray(center['gradient'])[accepted], fd[accepted],
+                                   atol=2.e-8, rtol=0.)
+    for x, y in zip(data['original']['cases'], data['translated']['cases'], strict=True):
+        np.testing.assert_allclose(x['gradient'], y['gradient'], atol=2.e-9, rtol=0.)
+
+
 def _directions(ref, parent_sha256):
     for check in ref['fd']:
         center, plus, minus = (check[k] for k in ('center', 'plus', 'minus'))
