@@ -101,9 +101,9 @@ The current implementation requires real canonical RHF orbitals for an
 all-electron molecule in vacuum, a spherical basis, all orbitals active
 and positive excitation energies. It rejects KS, unrestricted, full
 response, density-fitted SCF, ECP, frozen-orbital and solvent inputs.
-Double-hybrid TD models, corrections to transition moments and analytic
-CIS(D) gradients remain open. A coefficient vector alone cannot specify
-a double-hybrid reference or its response kernel.
+For a double-hybrid response use [dh_td](M3_DH_TD.md), which checks
+the RKS parent and supports TDA and full TDDFT. Corrections to
+transition moments and analytic CIS(D) gradients remain open.
 
 The code checks the CIS metric, convergence and residual against
 `td.gen_vind()` (default `root_tol=1e-6`). A nonpositive orbital gap

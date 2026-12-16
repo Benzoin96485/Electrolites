@@ -290,6 +290,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | Rank-reduced CCSD, Λ and EOM-EE-CCSD (TeraChem's scheme), with transition properties | `electrolites.rreom_gpu.run(mycc, nroots)` [E] | On 22 TM complexes, it is 3.1 meV (median) from TeraChem and takes a median 6.7x less wall time. The largest case (o 66, v 288) runs on one A100-80GB |
 | ADC(2) excitation, ionisation and attachment energies, EE oscillator strengths and IP/EA spectroscopic factors | `enable('adc')` [E] | EE is 19x, IP 2–7x and EA 5–14x faster |
 | [RI-CIS(D) for RHF singlets and triplets](docs/M3_CIS_D.md) with independent scaling of the four spin components | `enable('cis_d')`, `cis_d.analyze`, `cis_d.rescale` [E] | 84 excitation energies on CPU and GPU agree with ORCA 7 to within 4.56e-7 Eh |
+| [Nine global double hybrids for TDA and full TDDFT](docs/M3_DH_TD.md), including SCS and SOS singlets and triplets | `enable('dh_td')`, `dh_td.reference`, `dh_td.analyze`, `dh_td.reweight` [E] | 240 corrected excitation energies on CPU and GPU agree with ORCA 7 to within 7.6e-7 Eh |
 | ECD rotatory strengths (length and velocity gauge) for RHF/RKS TDA/TDDFT | `enable('ecd')` [E] | Agrees with exact CIS to 2.4e-10 a.u. |
 | Natural transition orbitals and transition densities | `enable('nto')` [E] | — |
 

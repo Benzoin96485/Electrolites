@@ -43,7 +43,7 @@ def _factors(mol, c, auxbasis, xp):
 
 
 def _pair_terms(factors, gap, omega, b, sign, xp, block, denom_tol):
-    """Accumulate in strips of occupied pairs, using normalized spatial CIS b."""
+    """Accumulate in strips of occupied pairs, using spatial singles vector b."""
     no, nv = gap.shape
     ov = factors[:, :no, no:]
     # Rotate the OV factor on each side of the Coulomb integral. The
@@ -101,30 +101,44 @@ def analyze(td, *, auxbasis=None, scaling=(1., 1., 1., 1.), block_size=4,
     ordinary and spin-scaled results use the full CIS shift (lambda=1).
     Components and energies are small NumPy arrays. No SCF or TD mutation.
     """
+    scale = _scale(scaling)
+    result = _evaluate(td, auxbasis, block_size, denom_tol, root_tol, ks=False)
+    result['cis'] = result.pop('uncorrected')
+    return rescale(result, scale)
+
+
+def _evaluate(td, auxbasis, block_size, denom_tol, root_tol, *, ks):
+    """Unscaled RI terms for RHF CIS or a checked double-hybrid parent."""
     if (not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1
             or not np.isfinite(denom_tol) or denom_tol < 0
             or not np.isfinite(root_tol) or root_tol <= 0):
         raise ValueError('invalid occupied block size or denominator/root threshold')
-    scale = _scale(scaling)
     mf = td._scf
     mol, occ, no = _reference(mf)
-    if (hasattr(mf, 'xc') or not isinstance(getattr(td, 'singlet', None), (bool, np.bool_))
+    if (hasattr(mf, 'xc') != ks or not isinstance(getattr(td, 'singlet', None), (bool, np.bool_))
             or getattr(mf, 'with_df', None) is not None or getattr(td, 'with_solvent', None) is not None
             or hasattr(mol, 'lattice_vectors') or mol.cart or np.any(mol.atom_charges() == 0)
             or getattr(mf, 'mm_mol', None) is not None):
-        raise NotImplementedError('requires conventional molecular RHF CIS in a spherical basis')
+        method = 'RKS' if ks else 'RHF CIS'
+        raise NotImplementedError(f'requires conventional molecular {method} in a spherical basis')
     xp = array_module(mf.mo_coeff)
     nv = len(occ)-no
     energies, _, b, tda = _read(td, no, nv, xp)
-    if not tda or b.dtype.kind == 'c':
+    if not ks and not tda:
         raise NotImplementedError('only real CIS (TDA) amplitudes are supported')
-    # Check the actual unperturbed roots. In particular this catches a
-    # changed spin channel, stale orbital basis or reweighted energies.
-    flat = b.reshape(len(b), -1)
+    if b.dtype.kind == 'c':
+        raise NotImplementedError('only real response amplitudes are supported')
+    # Test both equations on [X,Y]. Only the subsequent doubles step
+    # uses sqrt(2)*(X+Y), without a second normalization.
+    if tda:
+        flat = b.reshape(len(b), -1)
+    else:
+        xy = xp.stack([xp.stack((x, y)) for x, y in td.xy])
+        flat = np.sqrt(2.)*xy.reshape(len(b), -1)
     vind, _ = td.gen_vind()
     error = host(abs(vind(flat)-xp.asarray(energies)[:, None]*flat).max(axis=1))
     if not np.isfinite(error).all() or error.max() > root_tol:
-        raise ValueError('CIS eigenvector residual exceeds root_tol')
+        raise ValueError('response eigenvector residual exceeds root_tol')
     order = np.argsort(-occ, kind='stable')
     eps = xp.asarray(mf.mo_energy)[order]
     gap = eps[None, no:]-eps[:no, None]
@@ -144,9 +158,8 @@ def analyze(td, *, auxbasis=None, scaling=(1., 1., 1., 1.), block_size=4,
     if not np.isfinite(terms).all():
         raise RuntimeError('nonfinite RI-CIS(D) correction')
     components = np.column_stack((terms[:, :3].sum(axis=1), terms[:, 3]))
-    result = dict(cis=energies.copy(), components=components, channels=_CHANNELS,
-                  external=terms[:, 0], internal=terms[:, 1], v3=terms[:, 2],
-                  direct=terms[:, 3], min_abs_denominator=host(xp.stack(minimum)),
-                  backend='cpu' if xp is np else 'gpu', root_residual=error,
-                  singlet=bool(td.singlet), naux=len(factors), auxbasis=auxbasis)
-    return rescale(result, scale)
+    return dict(uncorrected=energies.copy(), components=components, channels=_CHANNELS,
+                external=terms[:, 0], internal=terms[:, 1], v3=terms[:, 2],
+                direct=terms[:, 3], min_abs_denominator=host(xp.stack(minimum)),
+                backend='cpu' if xp is np else 'gpu', root_residual=error, tda=tda,
+                singlet=bool(td.singlet), naux=len(factors), auxbasis=auxbasis)
