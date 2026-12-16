@@ -45,6 +45,28 @@ def _polish(mf):
     raise RuntimeError('SCF residual too large for finite differences')
 
 
+def solve_response(td, tda, *, dense=False, lindep=1e-16):
+    """Solve a small control. Recover a failed iterative subspace on the same device."""
+    mf = td._scf
+    xp = array_module(mf.mo_coeff)
+    if not dense:
+        td.set(conv_tol=1e-9, lindep=1e-22 if xp is not np else lindep, max_cycle=150)
+        try:
+            td.run()
+            if len(td.e) == td.nstates and host(td.converged).all():
+                td.solver_used = 'iterative'
+                return td
+        except np.linalg.LinAlgError:
+            # PySCF's reduced TD metric can lose positive definiteness.
+            # The full solve checks stability and both response equations.
+            if xp is not np:
+                raise
+    _, occ, o = soc_td._reference(mf)
+    soc_td._dense(td, o, len(occ)-o, tda, td.nstates, xp, 1e-9)
+    td.solver_used = 'dense'
+    return td
+
+
 def solve(mol, xc, tda, gpu=False, level=3, perturbation=None, dense=None, polish=False,
           singlet=False):
     hf = xc == 'rhf'
@@ -68,16 +90,7 @@ def solve(mol, xc, tda, gpu=False, level=3, perturbation=None, dense=None, polis
     v = len(occ)-o
     td = mf.TDA() if tda else mf.TDHF() if hf else tdscf.rks.TDDFT(mf)
     td.singlet, td.nstates = singlet, min(4, o*v)
-    if dense is None:
-        dense = hf
-    if not dense:
-        td.set(conv_tol=1e-9, lindep=1e-22 if gpu else 1e-16, max_cycle=150).run()
-    if dense or not host(td.converged).all():
-        soc_td._dense(td, o, v, tda, td.nstates, array_module(mf.mo_coeff), 1e-9)
-        td.solver_used = 'dense'
-    else:
-        td.solver_used = 'iterative'
-    return td
+    return solve_response(td, tda, dense=hf if dense is None else dense)
 
 
 def dipole(mol, density):

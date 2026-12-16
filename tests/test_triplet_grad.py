@@ -7,7 +7,7 @@ from pyscf import gto
 from scipy.linalg import sqrtm
 
 from benchmarks.triplet_fd import check
-from benchmarks.triplet_grad import CASES, DATA, dipole, molecule, singlet_density, solve
+from benchmarks.triplet_grad import CASES, DATA, dipole, molecule, singlet_density, solve, solve_response
 from electrolites import excited_population, stockholder, triplet_grad
 
 
@@ -166,3 +166,19 @@ def test_reject_wrong_root_and_reference():
     td.e[0] = td.e[1]
     with pytest.raises(NotImplementedError, match='degenerate'):
         triplet_grad.kernel(td)
+
+
+def test_control_recovers_failed_subspace(monkeypatch):
+    from pyscf import dft, tdscf
+    mf = dft.RKS(_small(), xc='pbe')
+    mf.grids.level = 0
+    mf.run(conv_tol=1e-11)
+    td = tdscf.rks.TDDFT(mf).set(nstates=2, singlet=False)
+
+    def fail():
+        raise np.linalg.LinAlgError('singular iterative metric')
+
+    monkeypatch.setattr(td, 'run', fail)
+    solve_response(td, False)
+    assert td.solver_used == 'dense' and td.converged.all()
+    assert triplet_grad.analyze(td, 1)['root_residual'] < 1e-7
