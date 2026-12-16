@@ -16,7 +16,8 @@ from unittest.mock import patch
 import numpy as np
 from pyscf import gto, scf
 
-from benchmarks.dlpno_open_local import CPUUDLPNO, TIGHT, native, signature, _polish
+from benchmarks.dlpno_open_local import (CPUUDLPNO, TIGHT, _polish, _solve_with_pivots,
+                                         native, signature)
 
 
 def displacement(atoms, atom=0, seed=None):
@@ -61,7 +62,7 @@ def energy(fragments, spacing, hops, pair_cut, dx=0., mf=None, fd_atom=0, fd_see
                   ensure_minimum=True,
                   local_screening_options={}, dipole_tail_options=dict(order=6, theta=.25, leaf_width=4.),
                   verbose=0, **TIGHT)
-    d.kernel()
+    _solve_with_pivots(d)
     return d
 
 
@@ -121,7 +122,8 @@ def probe(fragments, *, spacing=10., hops=2, pair_cut=1e-4, gpu=False, compare=F
         for dx in (h, -h):
             d = energy(fragments, spacing, hops, pair_cut, dx=dx, fd_atom=fd_atom, fd_seed=fd_seed)
             labels = ('pairs', 'strong', 'PAOs', 'RI domains', 'ranks', 'triples',
-                      'TNO scales', 'LMO support', 'PAO support', 'SOMOs', 'AO pairs', 'tail')
+                      'TNO scales', 'LMO support', 'PAO support', 'SOMOs', 'AO pairs',
+                      'PAO pivots', 'tail')
             changed = [name for name, l, r in zip(labels, selection, signature(d), strict=True)
                        if l != r]
             if changed:

@@ -5,6 +5,7 @@ gradient after its energy. The optional finite difference rebuilds the
 reference, screening and amplitudes at each displacement.
 """
 import argparse
+import hashlib
 import json
 import os
 import time
@@ -17,6 +18,7 @@ from scipy.linalg import block_diag
 
 from benchmarks.dlpno_open_gradient_check import CUTS, GEOMETRY, TIGHT, native
 from electrolites.dlpno.reference_cpu import CPUUDLPNO
+from electrolites.dlpno.setup import orthogonalization_trace
 
 
 def _polish(mf):
@@ -94,6 +96,27 @@ def driver(dimers=0, spacing=9., dz=0., cut=1e-5, ri_backend='cpu', ri_pair_cut=
                       verbose=0, **TIGHT, **({} if rohf else CUTS))
 
 
+def _solve_with_pivots(d):
+    """Track PAO column sets, including crude pairs discarded after screening."""
+    digest = hashlib.sha256()
+    outer = orthogonalization_trace.get()
+
+    class PivotTrace:
+        def append(self, row):
+            # The trace supplies sorted local indices. Only membership matters.
+            size, columns, rank = row
+            digest.update(np.asarray([size, rank, *columns], dtype='<i8').tobytes())
+            if outer is not None:
+                outer.append(row)
+
+    token = orthogonalization_trace.set(PivotTrace())
+    try:
+        d.kernel()
+    finally:
+        orthogonalization_trace.reset(token)
+    d._benchmark_pivots = digest.hexdigest()
+
+
 def signature(d):
     def rows(xs):
         return tuple(tuple(x) for x in xs)
@@ -101,7 +124,7 @@ def signature(d):
             tuple(x.shape[1] for x in d.Xpno), rows(d.trip), tuple(d.tno_scale),
             rows(d.local_integrals.maps.atoms['lmo']), rows(d.local_integrals.maps.atoms['pao']),
             rows(d.somo_domains) if d.somo_domains is not None else None,
-            d.local_integrals.ao_neighbors, d._dipole_tail_tree.signature)
+            d.local_integrals.ao_neighbors, d._benchmark_pivots, d._dipole_tail_tree.signature)
 
 
 def probe(dimers, spacing, cut, backend, ri_backend, fd=False, ri_tile_ao=64, ri_pair_cut=0.,
@@ -109,7 +132,7 @@ def probe(dimers, spacing, cut, backend, ri_backend, fd=False, ri_tile_ao=64, ri
     def solve(dz):
         d = driver(dimers, spacing, dz, cut, ri_backend, ri_pair_cut,
                    chain=chain, somo_hops=somo_hops)
-        d.kernel()
+        _solve_with_pivots(d)
         return d
 
     d = solve(0.)

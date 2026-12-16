@@ -39,6 +39,114 @@ def test_open_capacity_geometries():
             assert np.count_nonzero(d[19, 20:] < 1.2) == 3
 
 
+def test_displaced_energy_detects_same_rank_pao_column_changes():
+    from types import SimpleNamespace
+    from benchmarks.dlpno_open_local import _solve_with_pivots
+    from electrolites.dlpno.setup import orthogonalization_trace, pivoted_cholesky
+
+    def solve(order):
+        metric = np.diag(np.array([1., 1., 1.e-10])[order])
+        d = SimpleNamespace(kernel=lambda: pivoted_cholesky(metric, 1.e-8))
+        _solve_with_pivots(d)
+        return d._benchmark_pivots
+
+    def fail():
+        raise RuntimeError('Failed energy solve')
+
+    outer = []
+    token = orthogonalization_trace.set(outer)
+    try:
+        center = solve([0, 1, 2])
+        assert center == solve([1, 0, 2])
+        assert center != solve([0, 2, 1])
+        assert outer == [[3, [0, 1], 2], [3, [0, 1], 2], [3, [0, 2], 2]]
+        with pytest.raises(RuntimeError, match='Failed energy solve'):
+            _solve_with_pivots(SimpleNamespace(kernel=fail))
+        assert orthogonalization_trace.get() is outer
+    finally:
+        orthogonalization_trace.reset(token)
+
+
+def test_c12_saved_gradients_against_independent_energies():
+    """Recompute the C12 comparisons without repeating the Slurm calculations."""
+    from benchmarks.dlpno_open_alkyl import check_derivative
+    from benchmarks.dlpno_open_capacity import molecule
+    from benchmarks.dlpno_open_spatial import displacement
+
+    path = Path(__file__).parents[1] / 'benchmarks/data/dlpno_open_c12_validation_20261215.json'
+    record = json.loads(path.read_text())
+    mol = molecule('c12')
+    np.testing.assert_allclose(mol.atom_coords(), record['system']['geometry_bohr'], atol=1e-12, rtol=0)
+    fd, runs = record['finite_difference'], record['runs']
+    assert set(runs) == {f'{v}-g{n}' for v in ('baseline', 'candidate') for n in (1, 2)}
+    assert len({run['parent_sha256'] for run in runs.values()}) == 1
+    assert all(run['max_solver_residual'] < 1e-8 for run in runs.values())
+    gradients = {k: np.asarray(r['gradient']) for k, r in runs.items()}
+    for g in gradients.values():
+        assert g.shape == (mol.natm, 3) and np.isfinite(g).all()
+        assert np.max(abs(g.sum(axis=0))) < 1e-8
+    for left, right in combinations(gradients.values(), 2):
+        np.testing.assert_allclose(left, right, rtol=0, atol=2e-9)
+
+    center = fd['undisplaced_mp2']
+    assert center['metric_domains'] == 752
+    assert center['mp2_center_error'] == 0.
+    tol = fd['tolerance_Eh_per_bohr']
+    assert tol == 2e-8
+    assert [d['seed'] for d in fd['directions']] == [472, None]
+    for series in fd['directions']:
+        seed = series['seed']
+        direction = displacement(mol.natm, seed=seed)
+        np.testing.assert_allclose(direction, series['direction'], atol=1e-14, rtol=0)
+        # Use only displaced energies for the two independent reference stencils.
+        hf = series['reference_only']['displacements']
+        assert all(x['scf_stable'] and min(x['occupied_singular_values']) > .999 for x in hf)
+        e = {x['delta']: x['energy'] for x in hf}
+        ref = [(e[h]-e[-h])/(2*h) for h in (2e-3, 1e-3, 5e-4)]
+        extrapolated = np.array([(4*b-a)/3 for a, b in zip(ref, ref[1:])])
+        ref_analytic = np.vdot(fd['rohf_center']['gradient'], direction)
+        np.testing.assert_allclose(extrapolated, ref_analytic, atol=tol, rtol=0)
+        steps = [1e-4, 5e-5] if seed is None else [1e-4, 5e-5, 2.5e-5, 1.25e-5, 6.25e-6]
+        assert [c['step_bohr'] for c in series['checks']] == steps
+        for check in series['checks']:
+            h, p, m = check['step_bohr'], check['plus'], check['minus']
+            assert (p['delta'], m['delta']) == (h, -h)
+            for side in (p, m):
+                assert side['seed'] == seed and side['scf_stable'] and side['scf_norm'] < 1e-10
+                assert side['min_lmo_overlap'] > .999 and side['pair_match'] and side['strong_match']
+                assert all(side[k] == center[k] for k in ('mp2_digest', 'crude_digest', 'pair_domain_digest'))
+                stable = (all(side['signature']) and side['tno_passes'] == [True]*3
+                          and side['pivot_stages'] == center['pivot_stages']
+                          and side['support_signatures'] == center['support_signatures'])
+                assert stable == side['branches_match']
+            stable = p['branches_match'] and m['branches_match']
+            assert check['branches_match'] == stable
+            if seed == 472 and h >= 1.25e-5:
+                assert not stable and not check['accepted'] and not check['split_accepted']
+                assert bool(p['pivot_changes']) == (h >= 2.5e-5)
+                assert all(r['center_rank'] == r['rank'] for r in p['pivot_changes'])
+                assert m['tno_passes'] == [True, True, False]
+                assert m['mismatch_2'][0][1:] == [[29, 32, 32], 11, [29, 32, 32], 10]
+                continue
+            assert stable and check['split_accepted']
+            plus, minus = p['energy'], m['energy']
+            raw = (plus['tot']-minus['tot'])/(2*h)
+            corr = (plus['corr']-minus['corr'])/(2*h)
+            assert raw == check['central_difference']
+            np.testing.assert_allclose(extrapolated+corr, check['split_difference'], atol=1e-15, rtol=0)
+            raw_ok = True
+            for tag, g in gradients.items():
+                projected = np.vdot(g, direction)
+                np.testing.assert_allclose(extrapolated+corr, projected, atol=tol, rtol=0)
+                assert abs(projected-ref_analytic-corr) <= tol
+                assert abs(projected-raw-check['projections'][tag]['error']) < 1e-14
+                raw_ok &= bool(abs(projected-raw) <= tol)
+                if check['accepted']:
+                    check_derivative(g, direction, plus['tot'], minus['tot'], h)
+            assert check['accepted'] == raw_ok
+    assert fd['directions'][1]['checks'][0]['accepted']
+
+
 def test_half_fit_factor_and_rhs_pullback():
     from electrolites.dlpno.open_adjoint import _cholesky, _half_solve
     rng = np.random.default_rng(597)

@@ -2665,6 +2665,165 @@ at the capacity limit or change the multi-GPU scaling estimates.
   Job 63287010 then passed five sparse-seed tests and a 144-test
   regression with the new RHF code. The regression suites overlap.
 
+### C₁₂H₂₅· paired validation (2026-12-15)
+
+The [measurement record](../benchmarks/data/dlpno_open_c12_validation_20261215.json)
+contains all four 111-component gradients, the geometry in bohr, the
+displaced total energies and the timings. The baseline is `c57521a` and
+the candidate is `ecb8e15`. Both use ROHF/STO-3G and local DLPNO-CCSD(T1)
+on the same 37-atom terminal radical. The system has 85 AOs, 926 auxiliary
+functions, 737 ordered pairs, 377 strong pairs and 1,115 retained spatial
+triplets with 6,809 spin triples. These are results on a fixed geometry
+and basis.
+
+#### Timing protocol
+
+Job 63288484 ran two series concurrently on one A100-SXM4-80GB node.
+The one-device series ran baseline then candidate. The two-device
+series reversed this order. Each series reused its own CPU cores and
+physical GPUs with a fresh process for each revision. PCI addresses
+and CPU affinities were disjoint between series. The host memory
+system was shared, so small differences between device counts should
+be interpreted cautiously. Each combination was measured once.
+
+All four runs loaded the same converged CPU parent from job 63279303
+with its RI column envelopes. The response includes the local energy
+replay, implicit adjoints, orbital relaxation and nuclear derivative
+contractions. It excludes the original parent solve (856.82 s),
+deserialization and final garbage collection. GPU peaks below are the
+maximum over devices of the individual process samples taken every
+200 ms. RSS is the process high-water mark.
+
+| GPUs | Version | Other reverse (s) | Correlation reverse (s) | Gradient (s) | Host RSS (GiB) | Device peaks (GiB) |
+|---:|---|---:|---:|---:|---:|---:|
+| 1 | baseline | 268.46 | 369.48 | 708.58 | 116.21 | 33.33 |
+| 1 | candidate | 228.01 | 323.52 | 642.84 | 106.71 | 33.33 |
+| 2 | baseline | 270.74 | 371.77 | 712.49 | 98.13 | 23.22, 18.39 |
+| 2 | candidate | 228.80 | 325.25 | 654.05 | 88.60 | 23.22, 18.39 |
+
+“Other reverse” removes CCSD and triples adjoint setup, Krylov solve
+and verification from correlation reverse. That remainder improved by
+1.177× and 1.183× on one and two GPUs. Correlation reverse improved
+by 1.142× and 1.143×. For the entire response, the observed ratios
+were 1.102× and 1.089×. In the one-GPU run, the graph shrank from
+3,056,921 to 1,595,018 records. In both series the candidate reused
+1,115 TNO spectra, reducing the reverse from 506 to 380 tiles and
+from 20,427 to 13,618 spin contributions. Host RSS fell by about
+9.5 GiB in each series. Sampled device peaks were unchanged between
+revisions.
+
+Adding the same 856.82 s parent to each one-device measurement gives
+an estimated 1,565.40 s before and 1,499.66 s after the changes, or
+1.044× for energy plus response. These sums combine measurements from
+different jobs. Neither revision was timed end to end here.
+
+The candidate took 1.7% longer on two devices than on one in this
+trial. The second GPU reduced the largest per-device memory peak by about
+30% as measured by the process samples. At this size a single device
+fits the problem comfortably. The paired results support the memory
+benefit of distributing the CCSD operator. They provide no evidence
+of a wall-time benefit from the second device.
+
+Across the six comparisons of the four gradients, the largest absolute
+difference was 2.281e-12 Hartree/bohr. The largest change against
+the archived one-, two- and four-GPU gradients was 3.364e-12
+Hartree/bohr. The four-GPU result is historical. The maximum solver
+residual was below 1.45e-11 and the absolute replay energy error was below
+1.14e-13 Hartree. Each net translation component was below 3e-14
+Hartree/bohr. The largest component of the net torque about the
+centroid was 1.95e-8 Hartree, also present in the archived gradients.
+The comparison does not establish exact rotational invariance.
+
+The commands below reconstruct the same geometry and thresholds from
+each revision. They also rebuild the CPU parent. Use the `seconds` field
+in `runs[0]` to compare response times. Setting `--devices 0,1` partitions
+only the CCSD amplitude transpose.
+
+```bash
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+export DLPNO_OPEN_SOURCE_WORKERS=3 DLPNO_OPEN_SOURCE_WINDOW=16 DLPNO_OPEN_SOURCE_MIB=256
+export DLPNO_OPEN_RING_REDUCE=0 DLPNO_OWNED_PRIMITIVE_BARS=0
+export DLPNO_OPEN_FUSE_MP2=1 DLPNO_OPEN_FUSE_GROUPS=1 DLPNO_OPEN_SHARE_TNO=1
+export DLPNO_OPEN_TRIPLES_SOURCE_WORKSPACE_MIB=1024 DLPNO_ADJOINT_CUDA_GRAPH=1
+python -m benchmarks.dlpno_open_capacity c12 --mode gradient --ri-cache-mib 1024 --devices 0 --output c12-g1.json
+python -m benchmarks.dlpno_open_capacity c12 --mode gradient --ri-cache-mib 1024 --devices 0,1 --output c12-g2.json
+```
+
+#### Independent derivative checks
+
+CPU jobs 63288568 and 63289369 recomputed ROHF, local screening,
+amplitudes and triples from the baseline code at 14 displaced
+geometries. Each ROHF solution passed the internal stability test.
+The two directions were a normalized translation-free random vector
+(seed 472) and the x coordinate of the terminal radical carbon
+(zero-based atom 0). The calculation checked two projections of the
+111-dimensional gradient. All four responses were compared with the
+same independent energies. The tolerance was 2e-8 Hartree/bohr.
+
+A step is eligible only when both endpoints retain the same discrete
+selections as the center. We compared the 1,233 preliminary pairs,
+737 retained pairs, MP2 ranks, strong pairs, PAO and RI domains,
+three TNO passes, support and Fock masks and dipole tree. We also
+replayed the normalized PAO pivoted Cholesky on 752 distinct domains
+with each displaced metric. Three positive random displacements
+changed PAO columns at fixed rank in the preliminary MP2 screen.
+For example, the domain of pair (3, 27) retained 36 columns but
+exchanged three of them. On the negative side, the final TNO rank
+of triplet (29, 32, 32) dropped from 11 to 10 at the four largest
+random steps, including 1.25e-5 bohr where the PAO columns matched.
+The center's eleventh occupation was 1.0000048717e-8 for a
+cutoff of 1e-8. These points remain in the record as branch changes.
+The local benchmark now hashes the selected column sets during the
+energy calculation to catch same-rank changes in future runs.
+
+The table reports maximum absolute errors in Hartree/bohr across
+the four gradients. The split column takes the worse of two reference
+stencils. The first four rows are diagnostic only.
+
+| Direction | Step (bohr) | Selection changes | Raw total | Split |
+|---|---:|---|---:|---:|
+| Random | 1e-4 | PAO, TNO | 7.88e-6 | 7.91e-6 |
+| Random | 5e-5 | PAO, TNO | 1.58e-5 | 1.58e-5 |
+| Random | 2.5e-5 | PAO, TNO | 3.16e-5 | 3.16e-5 |
+| Random | 1.25e-5 | TNO | 6.39e-5 | 6.42e-5 |
+| Random | 6.25e-6 | None | 5.93e-7 | 2.28e-9 |
+| Carbon 0 x | 1e-4 | None | 8.13e-10 | 3.52e-9 |
+| Carbon 0 x | 5e-5 | None | 5.54e-8 | 4.63e-9 |
+
+To separate cancellation of large reference energies from correlation
+derivatives, we also differenced the two energy terms separately.
+Write $D_h(E)=[E(+h)-E(-h)]/(2h)$. The two estimates were
+
+$$
+D_h(E_\mathrm{corr}) +
+\frac{4 D_{H/2}(E_\mathrm{ROHF})-D_H(E_\mathrm{ROHF})}{3},
+\qquad H=0.002,\ 0.001\ \mathrm{bohr}.
+$$
+
+These used 12 additional reference-only CPU energies. Both reference
+stencils agreed with a separate PySCF ROHF analytic calculation within
+4.20e-9 Hartree/bohr. The analytic reference gradient is only a
+diagnostic. All terms in the formula above come from displaced energies.
+The record also includes a blockwise extended-precision reduction of
+the ROHF energy at the original geometries as a rounding diagnostic.
+
+The direct total-energy check passed for carbon 0 x at 1e-4 bohr.
+The other two eligible direct checks exceeded the tolerance. At the
+smallest random step the extended reduction shifted the derivative
+by about 5.70e-7 Hartree/bohr, leaving a 2.30e-8 error, still above
+tolerance. The split differences passed on all three eligible pairs.
+As a further check, subtracting the PySCF reference projection from
+each GPU gradient and comparing with just the correlation difference
+gave a maximum error of 6.74e-10 Hartree/bohr on those pairs.
+This agreement applies on a fixed selection branch. A smaller step
+alone does not guarantee a more accurate total-energy difference.
+
+Run the saved comparisons without a GPU or a new electronic structure solve.
+
+```bash
+python -m pytest -q tests/test_dlpno_open_local.py -k 'c12_saved or same_rank_pao'
+```
+
 ## Scope and failure modes
 
 - Use real, high-spin, occupied-first ROHF or UHF orbitals with integer

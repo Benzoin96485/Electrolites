@@ -15,7 +15,8 @@ import numpy as np
 from pyscf import gto, mcscf, scf
 
 from benchmarks.dlpno_open_gradient_check import TIGHT, native
-from benchmarks.dlpno_open_local import CPUUDLPNO, _hydrogen_chain, driver, signature
+from benchmarks.dlpno_open_local import (CPUUDLPNO, _hydrogen_chain, _solve_with_pivots,
+                                         driver, signature)
 from benchmarks.dlpno_open_spatial import displacement
 
 METHYL = 'C 0 0 0; H .10 .17 1.078; H .9 .02 -.6; H -.94 -.09 -.49'
@@ -198,7 +199,7 @@ def _solve(d):
                              d.Xpno[q].shape[1]) for ijk, q in zip(d.trip, d.tp)))
 
     with patch.object(d, 'tno_transform', record):
-        d.kernel()
+        _solve_with_pivots(d)
     d._benchmark_passes = passes
 
 
