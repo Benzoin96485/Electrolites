@@ -1,7 +1,7 @@
 """TDA and TDHF/TDDFT populations for molecular SCF (G15).
 
 Root numbers start at one. The default uses fixed orbitals. For conventional
-closed-shell references relaxed=True adds the orbital Z-vector.
+RHF/RKS and UHF/UKS references relaxed=True adds the orbital Z-vector.
 See docs/M3_EXCITED_POPULATION.md for conventions and independent checks.
 """
 from numbers import Integral
@@ -66,7 +66,8 @@ def densities(td, state=1, *, relaxed=False):
         y = (None, None)
     if len(x) != len(c) or len(y) != len(c):
         raise ValueError('expected one amplitude block per spin')
-    detach, attach, transition = [], [], []
+    detach, attach, transition, amplitudes = [], [], [], []
+    tda = True
     nx = ny = 0.
     for s in range(len(c)):
         o = c[s][:, (occ[s] > 0) & keep[s]]
@@ -77,10 +78,12 @@ def densities(td, state=1, *, relaxed=False):
             b = xp.zeros_like(a)
         else:
             b = real_array(xp, b, 'Y')
+            tda = False
         if a.shape != (o.shape[1], v.shape[1]) or b.shape != a.shape:
             raise ValueError('expected occupied-by-virtual X and Y amplitudes')
         nx += float(xp.sum(a*a))
         ny += float(xp.sum(b*b))
+        amplitudes.append((a, b))
         detach.append(o @ (a @ a.T + b @ b.T) @ o.T)
         attach.append(v @ (a.T @ a + b.T @ b) @ v.T)
         transition.append(o @ a @ v.T + v @ b.T @ o.T)
@@ -97,14 +100,20 @@ def densities(td, state=1, *, relaxed=False):
                   ground=ground, transition=xp.stack(transition), difference=difference,
                   unrelaxed=ground+difference, attachment=attachment, detachment=detachment)
     if relaxed:
-        from . import _td_response
-        r = _td_response.solve(td, state)
-        # Spin-free probes of a singlet or an M_S=0 triplet produce equal
-        # alpha and beta corrections. Solve once without nuclear integrals.
-        z = .5*(r.difference-difference.sum(axis=0))
-        correction = xp.stack((z, z))
+        if restricted:
+            from . import _td_response
+            r = _td_response.solve(td, state)
+            # Spin-free probes of a singlet or an M_S=0 triplet produce
+            # equal alpha and beta corrections.
+            z = .5*(r.difference-difference.sum(axis=0))
+            correction = xp.stack((z, z))
+            orbital_residual, root_residual = r.orbital_residual, r.root_residual
+        else:
+            from . import _utd_response
+            correction, orbital_residual, root_residual = _utd_response.correction(
+                td, state, c, occ, keep, amplitudes, tda, result)
         result.update(orbital_response=correction, relaxed=result['unrelaxed']+correction,
-                      root_residual=r.root_residual, orbital_residual=r.orbital_residual)
+                      root_residual=root_residual, orbital_residual=orbital_residual)
     return result
 
 
@@ -161,8 +170,8 @@ def analyze(td, state=1, *, methods=('mulliken', 'lowdin'), grids=None, level=3,
             proatoms='auto', block_size=32768, relaxed=False):
     """Atomic populations of a one-based root, returned as small NumPy arrays.
 
-    With relaxed=True, charges and delta_charges include the additional
-    orbital_response_charges. The default uses the unrelaxed state.
+    With relaxed=True, charges and spin include orbital_response_charges
+    and orbital_response_spin. The default uses the unrelaxed state.
     delta_charges and delta_spin are excited minus ground. Attachment,
     detachment and transition are electronic populations. Their signed
     spin partners use the alpha-minus-beta convention. Only the transition
@@ -198,9 +207,13 @@ def analyze(td, state=1, *, methods=('mulliken', 'lowdin'), grids=None, level=3,
                            attachment_spin=sa, detachment_spin=sd, transition_spin=st)
         if relaxed:
             dq = -p[4].sum(axis=0)
+            ds = p[4, 0]-p[4, 1]
             out[method]['orbital_response_charges'] = dq
+            out[method]['orbital_response_spin'] = ds
             out[method]['charges'] += dq
             out[method]['delta_charges'] += dq
+            out[method]['spin'] += ds
+            out[method]['delta_spin'] += ds
         if method == 'hirshfeld':
             out[method]['proatoms'] = model
     return out

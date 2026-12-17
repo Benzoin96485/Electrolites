@@ -119,7 +119,7 @@ That document also gives the full scope and ground rules.
 | ADC(2) transition moments | 890–892 | **done** for [closed-shell ADC(2)](M1_ADC_PROPERTIES_ECD.md) [E]. EE transition densities and strengths, IP/EA amplitudes and spectroscopic factors. | partial (P10, ADC(2)-X, ADC(3)) |
 | DFT/MRCI | 1272 | **absent** | — |
 | Excited-state dynamics (ESD): vibronic absorption and fluorescence, fluorescence and phosphorescence rates, ISC and IC rates, resonance Raman, CPL and CD; orca_asa band-shape and resonance-Raman profile fitting | 901–945, 1069–1121 | **absent**. The spin-crossing kinetics in `isc/` [E] are a different, curve-crossing rate theory (Part 1 §7) | — |
-| Natural transition orbitals and excited-state population analysis | 957, 968 | **partial**. [NTOs](M1_POPULATION_NTO_FOD.md) and [TDA and TDHF/TDDFT populations](M3_EXCITED_POPULATION.md) [E]. Includes relaxed RHF/RKS singlets and triplets. [Correlated populations](M3_EOM_POPULATION.md) cover relaxed and fixed-orbital EOM-EE-CCSD and fixed-orbital singlet EE-ADC(2). Unrestricted TDA and TDHF/TDDFT orbital relaxation remains open. | — |
+| Natural transition orbitals and excited-state population analysis | 957, 968 | **done** for [NTOs](M1_POPULATION_NTO_FOD.md) and [TDA and TDHF/TDDFT populations](M3_EXCITED_POPULATION.md) [E]. Includes relaxed RHF/RKS singlets and triplets and spin-conserving UHF/UKS states. [Correlated populations](M3_EOM_POPULATION.md) cover relaxed and fixed-orbital EOM-EE-CCSD and fixed-orbital singlet EE-ADC(2). | — |
 
 ## H. Multireference
 
