@@ -54,8 +54,9 @@ moments alone, including ROHF. The [stockholder restrictions](M3_POPULATION.md)
 on bases, elements and grids apply. The CPU and GPU paths share the
 response equations. PySCF prepares the grid and molecular dipole integrals.
 The GPU solves for the orbital response and integrates the AO densities on
-device. The returned tables are NumPy arrays. Frequency-dependent atomic
-response, velocity gauge and mixed multipole response remain open.
+device. The returned tables are NumPy arrays. Atomic response is static.
+See [molecular response](M3_MULTIPOLE_RESPONSE.md) for mixed multipoles,
+frequency dependence and the static velocity tensor.
 
 ## Validation
 

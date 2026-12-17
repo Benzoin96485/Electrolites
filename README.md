@@ -332,13 +332,14 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | Dipolar electron spin–spin coupling in CAS state interaction | `so.with_spin_spin()`, `spin_spin_zfs()` [E] | CPU or GPU integrals. CH2 CAS(2,2) direct D is 0.765052 cm⁻¹ and the joint SOC + SSC D is 0.786093 cm⁻¹. [Conventions and ORCA 7 tests](docs/M2_CAS_SSC.md) |
 | GIAO NMR shielding for UHF/UKS, with the GIAO two-electron term on the GPU (also for RKS) | `enable('nmr_uks')` [E], `patch_all()` (`fastnmr`) [G+E] | UKS is 1.6–4.1x faster and RKS 1.4–3.3x faster |
 | NMR spin–spin couplings (DSO, PSO, FC, FC+SD), RHF/RKS | `enable('ssc')` [E] | 16–67x |
-| Static and frequency-dependent polarizability, and static first hyperpolarizability with the XC kernel-derivative term, R and U | `enable('polar')` [E] | α(ω) is 410x faster, and β is 3.5–42x faster. On an open-shell cation, pyscf-properties' value is 3x off |
+| [Dipole polarizability and static first hyperpolarizability](docs/M3_MULTIPOLE_RESPONSE.md) | `enable('polar')` [E] | GPU RHF/RKS and UHF/UKS, including CAM-B3LYP, TPSS and TPSSh with third XC derivatives |
 | IR intensities and Raman activities, UHF/UKS and RHF/RKS | `enable('ir_uks', 'raman_uks')` [E] | IR is 24x faster, including the Hessian. PySCF has no Raman code |
 | Electric field gradients (η, C_Q, ⁵⁷Fe quadrupole splitting) and FC + SD hyperfine tensors | `enable('efg_hfc')` [E] | Agrees with pyscf-properties to 2e-9 |
 | Broken-symmetry exchange couplings J1/J2/J3 | `enable('broken_symmetry')` [E] | Agrees with ORCA 6.1.1 to 2e-4 cm⁻¹ |
 | C6 coefficients from the full TDDFT spectrum | `patch_all()` (`fastc6`) [G+E] | — |
 | [Hirshfeld and MBIS with spin and multipoles, local spins for SCF and CAS, and UNO compositions](docs/M3_POPULATION.md) | `stockholder.analyze`, `local_spin.from_cas`, `population.uno_populations` [E] | Calibrated Hirshfeld profiles for H–Kr, 12 HF and 4 PBE controls |
 | [Atomic dipoles, quadrupoles and static polarizabilities](docs/M3_ATOMIC_RESPONSE.md) | `atomic_response.analyze` [E] | HF and KS response on CPU and GPU, finite fields and six ORCA 7 controls |
+| [Finite fields, multipole response and static first hyperpolarizability](docs/M3_MULTIPOLE_RESPONSE.md) | `multipole.with_field`, `moments`, `polarizability`, `hyperpolarizability` [E] | CPU and GPU, real and imaginary frequencies, static velocity tensor and ORCA 7 controls |
 | [Triplet TDA and TDHF/TDDFT analytic gradients](docs/M3_TRIPLET_GRAD.md) | `triplet_grad.analyze`, `triplet_grad.kernel` [E] | Conventional RHF/RKS in vacuum on CPU or GPU, including grid response |
 | [TDA and TDHF/TDDFT populations and transition densities](docs/M3_EXCITED_POPULATION.md) | `excited_population.analyze`, `excited_population.densities` [E] | Mulliken, Löwdin and Hirshfeld partitions. Optional orbital relaxation for RHF/RKS singlets and triplets and spin-conserving UHF/UKS states |
 | Mulliken, meta-Löwdin, Löwdin and spin populations, Löwdin and Mayer bond orders, and FOD analysis | `enable('population', 'fod')` [E] | Agrees with PySCF to 3e-13 |

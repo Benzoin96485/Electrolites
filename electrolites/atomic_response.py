@@ -24,22 +24,7 @@ def _response(mf, r, xp, tol, max_cycle):
             or not np.all(np.any(occ > 0, axis=-1)) or not np.all(np.any(occ == 0, axis=-1))):
         raise NotImplementedError('need integer RHF/RKS or UHF/UKS with occupied and virtual MOs')
     data = static_response(mf, r, xp, tol, max_cycle)
-    # Check the physical, unpreconditioned orbital equations for each spin.
-    v = data['resp'](data['dms'])
-    energy = xp.asarray(mf.mo_energy)
-    if occ.ndim == 1:
-        energy, occ = energy[None], occ[None]
-    residual = 0.
-    for s, (o, a, u) in enumerate(zip(data['co'], data['cv'], data['us'])):
-        e = energy[s]
-        gap = e[occ[s] == 0, None] - e[None, occ[s] > 0]
-        err = a.T @ (data['int_r']+v[s]) @ o + u*gap
-        if not bool(xp.isfinite(err).all()):
-            raise RuntimeError('nonfinite electric-field response')
-        residual = max(residual, float(abs(err).max()))
-    if residual > max(1e-7, 20*tol):
-        raise RuntimeError(f'unconverged electric-field response (max residual {residual:.3g})')
-    return sum(data['dms']), residual
+    return sum(data['dms']), data['residual']
 
 
 def analyze(mf, *, origin=None, grids=None, level=3, proatoms='auto', block_size=32768,
