@@ -261,6 +261,10 @@ register('pbc_tda', 'pbc_tdscf',
 register('pbc_stability', 'pbc_stability',
          doc='[X3] periodic RHF/RKS stability (Gamma and k-points) on the '
              'GPU (pbc_stability.stability)')
+register('multipole', 'multipole',
+         doc='[roadmap A13, I11, I12] Finite dipole and quadrupole fields, '
+             'static and real- or imaginary-frequency multipole response, '
+             'static velocity response and first hyperpolarizability on CPU and GPU.')
 register('polar', 'polar_gpu',
          doc='[O3] static and frequency-dependent polarizability, RHF/RKS '
              'and UHF/UKS (polar_gpu.polarizability); static first '

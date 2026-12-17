@@ -1,0 +1,270 @@
+{
+  "version": "ORCA 7.0.0",
+  "units": "atomic units",
+  "cases": {
+    "h2co-pbe": {
+      "input": "! PBE def2-SVP NoRI NoCOSX VeryTightSCF DefGrid3 NoAutoStart NoSym\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n XMuePBE 0.2195149727645171\n CBetaPBE 0.06672455060314922\n AngularGrid 7\n IntAcc 7.5\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7.5\n Z_Tol 1e-10\nend\n%eprnmr\n Tol 1e-10\nend\n%elprop\n Origin .12,-.31,.17\n Dipole true\n Quadrupole true\n Polar true\n Hyperpol true\nend\n* xyz 0 1\nC .04 .05 .10\nO .18 -.11 1.31\nH .97 .21 -.56\nH -.90 .02 -.42\n*\n",
+      "energy": -114.280495833392,
+      "dipole": [-0.129302559, 0.096957449, -0.796235001],
+      "quadrupole": [-8.601108338, -8.421084982, -10.349537618, -0.093127382, -0.007632674, -0.272030726],
+      "beta": [
+        [
+          [16.917266, -8.567146, 79.311233],
+          [-8.567146, -0.570532, 8.483585],
+          [79.311233, 8.483585, -11.541216]
+        ],
+        [
+          [-8.567146, -0.570532, 8.483585],
+          [-0.570532, -2.423533, 6.200158],
+          [8.483585, 6.200158, -6.494335]
+        ],
+        [
+          [79.311233, 8.483585, -11.541216],
+          [8.483585, 6.200158, -6.494335],
+          [-11.541216, -6.494335, 52.606196]
+        ]
+      ]
+    },
+    "h2o-cam-b3lyp": {
+      "input": "! CAM-B3LYP def2-SVP NoRI NoCOSX VeryTightSCF DefGrid3 NoAutoStart NoSym\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n AngularGrid 7\n IntAcc 7.5\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7.5\n Z_Tol 1e-10\nend\n%eprnmr\n Tol 1e-10\nend\n%elprop\n Origin .12,-.31,.17\n Dipole true\n Quadrupole true\n Polar true\n Hyperpol true\nend\n* xyz 0 1\nO .20 -.24 .21\nH .13 .581 .74\nH .32 -1.053 .66\n*\n",
+      "energy": -76.324183888622,
+      "dipole": [0.037253318, -0.003974302, 0.707458573],
+      "quadrupole": [-5.167047661, -2.812198541, -4.301655666, -0.275431945, 0.138686144, 0.201893992],
+      "beta": [
+        [
+          [-0.466866, 0.483517, -2.32026],
+          [0.483517, -0.873771, 1.886806],
+          [-2.32026, 1.886806, -0.175434]
+        ],
+        [
+          [0.483517, -0.873771, 1.886806],
+          [-0.873771, -0.292421, -18.840323],
+          [1.886806, -18.840323, -1.682659]
+        ],
+        [
+          [-2.32026, 1.886806, -0.175434],
+          [1.886806, -18.840323, -1.682659],
+          [-0.175434, -1.682659, -11.408964]
+        ]
+      ]
+    },
+    "h2o-rhf": {
+      "input": "! RHF def2-SVP NoRI NoCOSX VeryTightSCF DefGrid3 NoAutoStart NoSym\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%eprnmr\n Tol 1e-10\nend\n%elprop\n Origin .12,-.31,.17\n Dipole true\n Quadrupole true\n Polar true\n Hyperpol true\nend\n* xyz 0 1\nO .20 -.24 .21\nH .13 .581 .74\nH .32 -1.053 .66\n*\n",
+      "energy": -75.955411198333,
+      "dipole": [0.038863003, -0.001095711, 0.744999212],
+      "quadrupole": [-5.196654298, -2.674994987, -4.275082058, -0.294370412, 0.146142768, 0.216477348],
+      "beta": [
+        [
+          [-0.319394, 0.37996, -1.566358],
+          [0.37996, -0.725327, 1.723538],
+          [-1.566358, 1.723538, -0.097839]
+        ],
+        [
+          [0.37996, -0.725327, 1.723538],
+          [-0.725327, -0.782648, -16.725532],
+          [1.723538, -16.725532, -1.747963]
+        ],
+        [
+          [-1.566358, 1.723538, -0.097839],
+          [1.723538, -16.725532, -1.747963],
+          [-0.097839, -1.747963, -8.599812]
+        ]
+      ]
+    },
+    "h2o-tpss": {
+      "input": "! LibXC(TPSS) def2-SVP NoRI NoCOSX VeryTightSCF DefGrid3 NoAutoStart NoSym\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n AngularGrid 7\n IntAcc 7.5\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7.5\n Z_Tol 1e-10\nend\n%eprnmr\n Tol 1e-10\nend\n%elprop\n Origin .12,-.31,.17\n Dipole true\n Quadrupole true\n Polar true\n Hyperpol true\nend\n* xyz 0 1\nO .20 -.24 .21\nH .13 .581 .74\nH .32 -1.053 .66\n*\n",
+      "energy": -76.35381028075,
+      "dipole": [0.036169411, -0.005751245, 0.682545749],
+      "quadrupole": [-5.152239639, -2.838823507, -4.310794259, -0.271060687, 0.134184886, 0.194722067],
+      "beta": [
+        [
+          [-0.523155, 0.533059, -2.606894],
+          [0.533059, -0.967131, 2.043922],
+          [-2.606894, 2.043922, -0.204782]
+        ],
+        [
+          [0.533059, -0.967131, 2.043922],
+          [-0.967131, -0.155791, -20.471788],
+          [2.043922, -20.471788, -1.745898]
+        ],
+        [
+          [-2.606894, 2.043922, -0.204782],
+          [2.043922, -20.471788, -1.745898],
+          [-0.204782, -1.745898, -12.652786]
+        ]
+      ]
+    },
+    "h2o-tpssh": {
+      "input": "! LibXC(TPSSh) def2-SVP NoRI NoCOSX VeryTightSCF DefGrid3 NoAutoStart NoSym\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n AngularGrid 7\n IntAcc 7.5\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7.5\n Z_Tol 1e-10\nend\n%eprnmr\n Tol 1e-10\nend\n%elprop\n Origin .12,-.31,.17\n Dipole true\n Quadrupole true\n Polar true\n Hyperpol true\nend\n* xyz 0 1\nO .20 -.24 .21\nH .13 .581 .74\nH .32 -1.053 .66\n*\n",
+      "energy": -76.346982831708,
+      "dipole": [0.036572977, -0.004916244, 0.69221693],
+      "quadrupole": [-5.154144876, -2.808234011, -4.300154865, -0.274670654, 0.136020479, 0.198285175],
+      "beta": [
+        [
+          [-0.488185, 0.503955, -2.431945],
+          [0.503955, -0.92194, 1.975022],
+          [-2.431945, 1.975022, -0.187846]
+        ],
+        [
+          [0.503955, -0.92194, 1.975022],
+          [-0.92194, -0.24537, -19.70909],
+          [1.975022, -19.70909, -1.729926]
+        ],
+        [
+          [-2.431945, 1.975022, -0.187846],
+          [1.975022, -19.70909, -1.729926],
+          [-0.187846, -1.729926, -11.957586]
+        ]
+      ]
+    },
+    "h2op-pbe0": {
+      "input": "! PBE0 def2-SVP NoRI NoCOSX VeryTightSCF DefGrid3 NoAutoStart NoSym\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n XMuePBE 0.2195149727645171\n CBetaPBE 0.06672455060314922\n AngularGrid 7\n IntAcc 7.5\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7.5\n Z_Tol 1e-10\nend\n%eprnmr\n Tol 1e-10\nend\n%elprop\n Origin .12,-.31,.17\n Dipole true\n Quadrupole true\n Polar true\n Hyperpol true\nend\n* xyz 1 2\nO -.1 .02 .07\nH .14 .80 .61\nH 0 -.73 .62\n*\n",
+      "energy": -75.82366271154,
+      "dipole": [-0.095534562, 0.659424377, 0.835281588],
+      "quadrupole": [-3.473988997, -1.120253234, -3.231593803, 0.115725324, -0.226350188, 0.554300466],
+      "beta": [
+        [
+          [-1.480578, -0.276337, -1.597475],
+          [-0.276337, -2.263922, -0.567868],
+          [-1.597475, -0.567868, -0.38927]
+        ],
+        [
+          [-0.276337, -2.263922, -0.567868],
+          [-2.263922, -0.663118, -7.077783],
+          [-0.567868, -7.077783, -0.105133]
+        ],
+        [
+          [-1.597475, -0.567868, -0.38927],
+          [-0.567868, -7.077783, -0.105133],
+          [-0.38927, -0.105133, -4.371588]
+        ]
+      ]
+    },
+    "nh2-cam-b3lyp": {
+      "input": "! CAM-B3LYP def2-SVP NoRI NoCOSX VeryTightSCF DefGrid3 NoAutoStart NoSym\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n AngularGrid 7\n IntAcc 7.5\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7.5\n Z_Tol 1e-10\nend\n%eprnmr\n Tol 1e-10\nend\n%elprop\n Origin .12,-.31,.17\n Dipole true\n Quadrupole true\n Polar true\n Hyperpol true\nend\n* xyz 0 2\nN 0 0 -.1\nH .03 .801 .547\nH .18 -.821 .529\n*\n",
+      "energy": -55.801323572762,
+      "dipole": [0.122475474, -0.000641078, 0.75055699],
+      "quadrupole": [-5.103865403, -4.12148424, -5.805982629, -0.015646503, -0.230363934, 0.444519604],
+      "beta": [
+        [
+          [-1.342284, 0.913177, -3.162616],
+          [0.913177, -6.098842, 3.138467],
+          [-3.162616, 3.138467, -3.538749]
+        ],
+        [
+          [0.913177, -6.098842, 3.138467],
+          [-6.098842, 1.275024, -36.495876],
+          [3.138467, -36.495876, -0.636112]
+        ],
+        [
+          [-3.162616, 3.138467, -3.538749],
+          [3.138467, -36.495876, -0.636112],
+          [-3.538749, -0.636112, -26.764483]
+        ]
+      ]
+    },
+    "nh2-tpss": {
+      "input": "! LibXC(TPSS) def2-SVP NoRI NoCOSX VeryTightSCF DefGrid3 NoAutoStart NoSym\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n AngularGrid 7\n IntAcc 7.5\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7.5\n Z_Tol 1e-10\nend\n%eprnmr\n Tol 1e-10\nend\n%elprop\n Origin .12,-.31,.17\n Dipole true\n Quadrupole true\n Polar true\n Hyperpol true\nend\n* xyz 0 2\nN 0 0 -.1\nH .03 .801 .547\nH .18 -.821 .529\n*\n",
+      "energy": -55.837675380468,
+      "dipole": [0.116995154, 0.000701176, 0.717731202],
+      "quadrupole": [-5.07003099, -4.137878821, -5.787516298, -0.014207181, -0.228054806, 0.425445798],
+      "beta": [
+        [
+          [-60198.640568, -30837.477819, -78926.943094],
+          [-26928.670408, 236896.883464, 329446.365404],
+          [-70989.889336, 329432.624709, 439043.221318]
+        ],
+        [
+          [-26928.678814, 236896.923163, 329446.336811],
+          [193504.306602, -3217481.804619, -4571342.987172],
+          [268162.506095, -4569437.12594, -6496108.579923]
+        ],
+        [
+          [-70989.84309, 329432.41141, 439043.381555],
+          [268162.32241, -4569436.281945, -6496109.218217],
+          [353745.362862, -6493356.891229, -9247361.748413]
+        ]
+      ],
+      "beta_fd": [
+        [
+          [-0.7983434951864122, 1.030058888259096, -2.153641332369521],
+          [1.030058888259096, -6.562827898603662, 3.4923468172888814],
+          [-2.153641332369521, 3.4923468172888814, -4.32282489414992]
+        ],
+        [
+          [1.0289241701865057, -6.561151687487252, 3.491771277995702],
+          [-6.561151687487252, 1.2579811178427116, -39.338211052163274],
+          [3.491771277995702, -39.338211052163274, -0.81194773836078]
+        ],
+        [
+          [-2.156499475148555, 3.492137285172941, -4.320649155266624],
+          [3.492137285172941, -39.33945234314274, -0.8117756060811576],
+          [-4.320649155266624, -0.8117756060811576, -29.263945197553507]
+        ]
+      ]
+    },
+    "nh2-tpssh": {
+      "input": "! LibXC(TPSSh) def2-SVP NoRI NoCOSX VeryTightSCF DefGrid3 NoAutoStart NoSym\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n AngularGrid 7\n IntAcc 7.5\n GridPruning 0\n Z_GridXC 7\n Z_IntAccXC 7.5\n Z_Tol 1e-10\nend\n%eprnmr\n Tol 1e-10\nend\n%elprop\n Origin .12,-.31,.17\n Dipole true\n Quadrupole true\n Polar true\n Hyperpol true\nend\n* xyz 0 2\nN 0 0 -.1\nH .03 .801 .547\nH .18 -.821 .529\n*\n",
+      "energy": -55.832768285366,
+      "dipole": [0.119078297, 0.000307832, 0.73027616],
+      "quadrupole": [-5.07172209, -4.113799835, -5.786315481, -0.015366722, -0.229437962, 0.432848356],
+      "beta": [
+        [
+          [-254189.687852, -118098.16125, -343464.072103],
+          [-108282.591216, 1143492.955485, 1416000.965771],
+          [-323263.945009, 1412572.099542, 1608260.249158]
+        ],
+        [
+          [-108282.591216, 1143492.955485, 1416000.965771],
+          [991335.028901, -25217123.852921, -32263745.113972],
+          [1220380.140399, -32193312.114694, -41223102.936576]
+        ],
+        [
+          [-323263.945009, 1412572.099542, 1608260.249158],
+          [1220380.140399, -32193312.114693, -41223102.936576],
+          [1366533.888065, -41133375.350685, -52814688.259438]
+        ]
+      ],
+      "beta_fd": [
+        [
+          [-0.9348582169602206, 0.987147941016052, -2.3979732881195135],
+          [0.987147941016052, -6.377371265748394, 3.367071673457297],
+          [-2.3979732881195135, 3.367071673457297, -3.9959420281606746]
+        ],
+        [
+          [0.9881066415126135, -6.378685125688992, 3.3669153510896956],
+          [-6.378685125688992, 1.294695835873938, -38.195576617788625],
+          [3.3669153510896956, -38.195576617788625, -0.7290917458657731]
+        ],
+        [
+          [-2.397041794647651, 3.3668785064738582, -3.996757546924309],
+          [3.3668785064738582, -38.19473984355436, -0.7296667350989505],
+          [-3.996757546924309, -0.7296667350989505, -27.857200513919725]
+        ]
+      ]
+    },
+    "nh2-uhf": {
+      "input": "! UHF def2-SVP NoRI NoCOSX VeryTightSCF DefGrid3 NoAutoStart NoSym\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%eprnmr\n Tol 1e-10\nend\n%elprop\n Origin .12,-.31,.17\n Dipole true\n Quadrupole true\n Polar true\n Hyperpol true\nend\n* xyz 0 2\nN 0 0 -.1\nH .03 .801 .547\nH .18 -.821 .529\n*\n",
+      "energy": -55.516518084074,
+      "dipole": [0.129553095, -0.00101194, 0.793737167],
+      "quadrupole": [-5.115708087, -4.056565131, -5.835183865, -0.018402687, -0.239786976, 0.470696697],
+      "beta": [
+        [
+          [-2.279886, 0.769589, -4.859716],
+          [0.769589, -5.625905, 2.712151],
+          [-4.859716, 2.712151, -1.860671]
+        ],
+        [
+          [0.769589, -5.625905, 2.712151],
+          [-5.625905, 1.548737, -33.44064],
+          [2.712151, -33.44064, -0.287023]
+        ],
+        [
+          [-4.859716, 2.712151, -1.860671],
+          [2.712151, -33.44064, -0.287023],
+          [-1.860671, -0.287023, -20.405936]
+        ]
+      ]
+    }
+  }
+}
