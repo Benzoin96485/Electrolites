@@ -22,6 +22,9 @@ def test_pair():
     el = er[[2, 0, 1]]
     left = np.array([[0., 3., 2.], [-1., 0., 0.], [0., 4., -1.]])
     assert_allclose(_pair(er, r, el, left), r, atol=1e-14)
+    paired, order = _pair(er, r, el, left, return_order=True)
+    assert_allclose(paired, r, atol=1e-14)
+    assert_allclose(el[order], er, atol=0)
     assert_raises(RuntimeError, _pair, er, r, el + .1, left)
     assert_raises(RuntimeError, _pair, er, r, el, left[[0, 1, 0]])
     assert_raises(ValueError, _pair, er, r, el, left * 1j)

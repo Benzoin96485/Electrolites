@@ -45,7 +45,7 @@ class DysonOrbitals:
         return norm(self.charged_mo) * norm(self.ground_mo)
 
 
-def _pair(er, right, el, left):
+def _pair(er, right, el, left, *, return_order=False):
     """Match roots in energy and invert overlaps only within tied spaces."""
     from scipy.optimize import linear_sum_assignment
 
@@ -72,7 +72,7 @@ def _pair(er, right, el, left):
         remaining[block] = False
     if np.max(abs(left @ right.T - np.eye(len(er)))) > 1e-5:
         raise RuntimeError('EOM roots are not biorthogonal, check convergence')
-    return left
+    return (left, order) if return_order else left
 
 
 def _one_spin(sector, spin, t1, t2, l1, l2, left, right, einsum, concatenate):

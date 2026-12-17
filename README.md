@@ -206,7 +206,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | DLPNO-CCSD(T0), DLPNO-CCSD(T) | RHF, ROHF / QRO | [E] | [E] RHF, high-spin ROHF / QRO (CPU, optional GPU acceleration) | — |
 | CASSCF, SA-CASSCF (DF) | any spin | [E] | [E], with SA-CASSCF NACs | — |
 | MC-PDFT, NEVPT2, CASPT2 and multistate variants | CASSCF / CASCI | [E] | — | — |
-| EOM-CCSD, RR-EOM-CCSD, ADC(2) | RHF | [E] | — | — |
+| EOM-CCSD, EOM-CCSD(2), RR-EOM-CCSD, ADC(2) | RHF | [E] | — | — |
 | EOM-IP/EA/EE-CCSD, spin-flip EOM-CCSD (DF) | UHF, high-spin ROHF | [E] | — | — |
 
 ### SCF and DFT
@@ -240,8 +240,8 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | UCCSD Λ and DF-UCCSD analytic gradients, UHF reference | `DFUCCSD(mf).Gradients()` [E] | Agrees with finite differences to 3.3e-10. Λ is 52–60x faster than PySCF on 16 threads ([M2_DFUCCSD_GRAD](docs/M2_DFUCCSD_GRAD.md)) |
 | DF-UCCSD(T) analytic gradients, UHF reference | `DFUCCSD(mf).Gradients(ccsd_t=True)` [E] | Agrees with finite differences to 3.2e-10; PySCF's `grad.uccsd_t` is off by 2.6e-4. The (T) Lagrangian is built from slabs, never o³v³. The (T) gradient takes 148 s ([Fe(H2O)6]³⁺/def2-SVP) and 399 s (ferrocenium/def2-SVP) ([M2_DFUCCSD_T_GRAD](docs/M2_DFUCCSD_T_GRAD.md)) |
 | ROHF-CCSD and ROHF-CCSD(T) analytic gradients, semicanonical high-spin ROHF reference | `DFUCCSD(rohf).Gradients(ccsd_t=...)` [E] | Agrees with finite differences to 1.0e-9 ([Fe(H2O)6]³⁺; ≤ 5e-12 on NH2 and CH2); neither PySCF nor ORCA 7 has ROHF-CC gradients. The ROHF orbital response adds under 0.6 s, so the timings match the UHF ones: the (T) gradient takes 148 s ([Fe(H2O)6]³⁺/def2-SVP) and 1946 s (def2-TZVP) ([M2_ROCCSD_GRAD](docs/M2_ROCCSD_GRAD.md)) |
-| Open-shell EOM-IP/EA/EE-CCSD and spin-flip EOM-CCSD on UHF or high-spin ROHF | `DFUCCSD(mf).run()`, then `.ipccsd()`, `.eaccsd()`, `.eomee_ccsd()`, `.eomsf_ccsd()` or `.eeccsd()` [E] | IP and EA include left vectors via `left=True` and [two-sided Dyson orbitals](docs/M3_UEOM_DYSON.md) via `.dyson_orbitals("IP")` or `.dyson_orbitals("EA")`. EE and spin flip provide right vectors. The right sigma vectors agree with PySCF to 7.1e-12 relative across six references. The test requires four converged roots and CPU residuals below 1e-8 Eh. The 19-atom [Fe(H2O)6]³⁺ benchmark takes 384 s from SCF through all four sectors on an A100-40GB ([M2_DFUEOM](docs/M2_DFUEOM.md)). |
-| [CVS-EOM-CCSD](docs/M3_CVS.md) for selected core holes | `cvs.solve(mc, core=0, sector="IP")` or `sector="EE"` [E] | RHF, UHF and high-spin ROHF support left and right IP roots and spin-conserving EE energies. RHF supports singlet absorption via `cvs.absorption`. DF-UCCSD supports core Dyson orbitals via `mc.dyson_orbitals(core=0)`. Select active occupied columns in the full MO numbering. |
+| Open-shell EOM-IP/EA/EE-CCSD and spin-flip EOM-CCSD on UHF or high-spin ROHF | `DFUCCSD(mf).run()`, then `.ipccsd()`, `.eaccsd()`, `.eomee_ccsd()`, `.eomsf_ccsd()` or `.eeccsd()` [E] | IP and EA include left vectors via `left=True` and [two-sided Dyson orbitals](docs/M3_UEOM_DYSON.md) via `.dyson_orbitals("IP")` or `.dyson_orbitals("EA")`. Spin-conserving EE supports `left=True` and [two-sided transition densities, dipoles and oscillator strengths](docs/M3_UEOM_PROPERTIES.md) via `.eomee_properties()`. Spin flip provides right vectors. The right sigma vectors agree with PySCF to 7.1e-12 relative across six references. The test requires four converged roots and CPU residuals below 1e-8 Eh. The 19-atom [Fe(H2O)6]³⁺ benchmark takes 384 s from SCF through all four sectors on an A100-40GB ([M2_DFUEOM](docs/M2_DFUEOM.md)). |
+| [CVS-EOM-CCSD](docs/M3_CVS.md) for selected core holes | `cvs.solve(mc, core=0, sector="IP")` or `sector="EE"` [E] | RHF, UHF and high-spin ROHF support left and right IP and spin-conserving EE roots, plus absorption via `cvs.absorption`. The RHF EE sector covers singlets. DF-UCCSD supports core Dyson orbitals via `mc.dyson_orbitals(core=0)`. Select active occupied columns in the full MO numbering. |
 
 ### Local correlation: DLPNO (`electrolites/dlpno`)
 
@@ -290,6 +290,8 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | GHF TDA and TDHF | `enable('ghf_td')` [E] | TDA is 4–6x faster, and TDHF is 2x faster |
 | ΔSCF with MOM/IMOM occupations, singlet spin purification, gradients, and state tracking across geometries | `enable('delta_scf')` [E] | Agrees with PySCF IMOM to 3e-10 Eh and with ORCA DeltaSCF to 5e-9 Eh |
 | EOM-IP/EA-CCSD (right and left), and singlet, triplet and spin-flip EOM-EE-CCSD. Singlet left vectors and oscillator strengths | `enable('eom')`, `mycc.ipccsd()`, `eomee_ccsd_singlet()`, `eomsf_ccsd()` [E] | IP is 7–18x, EA 11–39x and EE 49–118x faster. Properties are checked against a determinant-space reference |
+| [EOM-EE-CCSD state tracking](docs/M3_EOM_TRACKING.md) | `tracker = EETracker(index=0)` [E] | Call `tracker.update(mc, props)` at each geometry. Request `with_density=True` for RHF singlets or spin-conserving DF-UCCSD valence or CVS roots. Inspect `accepted` before using the index. |
+| [EOM-CCSD(2)](docs/M3_EOM_CCSD2.md) with RHF orbitals | `electrolites.eom_ccsd2.EOMCCSD2(mf).solve("EE", nroots=3)` [E] | Singlet EE, IP and EA energies and right vectors. One MP2 reference serves all three sectors. Conventional or fitted integrals, with optional frozen orbitals. |
 | Rank-reduced CCSD, Λ and EOM-EE-CCSD (TeraChem's scheme), with transition properties | `electrolites.rreom_gpu.run(mycc, nroots)` [E] | On 22 TM complexes, it is 3.1 meV (median) from TeraChem and takes a median 6.7x less wall time. The largest case (o 66, v 288) runs on one A100-80GB |
 | ADC(2) excitation, ionisation and attachment energies, EE oscillator strengths and IP/EA spectroscopic factors | `enable('adc')` [E] | EE is 19x, IP 2–7x and EA 5–14x faster |
 | [RI-CIS(D) for RHF singlets and triplets](docs/M3_CIS_D.md) with independent scaling of the four spin components | `enable('cis_d')`, `cis_d.analyze`, `cis_d.rescale` [E] | 84 excitation energies on CPU and GPU agree with ORCA 7 to within 4.56e-7 Eh |
@@ -525,8 +527,8 @@ lifted ip2 kernels, which are correct but were measured not to pay off).
   written at `0f13575`, before M1 and M2. The roadmap's status tables record
   which Part 2 rows have shipped since.
 * **Remaining limitations** include COSX/RIJCOSX, point-group symmetry,
-  fragment-dependent DLPNO gradients, open-shell EOM-EE left vectors and
-  transition moments, SOC-TDDFT with solvent, coupled-perturbed ZFS, full EPR g-tensors and F12.
+  fragment-dependent DLPNO gradients, spin-flip EOM left vectors, EOM gradients,
+  SOC-TDDFT with solvent, coupled-perturbed ZFS, full EPR g-tensors and F12.
 
 ## Documentation map
 

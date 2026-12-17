@@ -866,8 +866,20 @@ class DFUCCSD(pyscf_uccsd.UCCSD):
         from electrolites.ueom_dyson import dyson_orbitals
         return dyson_orbitals(self, sector, nroots, koopmans, guess, core=core, spin=spin)
 
-    def eomee_ccsd(self, nroots=1, koopmans=False, guess=None, eris=None):
-        return self.EOMEESpinKeep().kernel(nroots, koopmans, guess, eris)
+    def eomee_ccsd(self, nroots=1, koopmans=False, guess=None, eris=None, *, left=False):
+        return self.EOMEESpinKeep().kernel(nroots, koopmans, guess, eris, left=left)
+
+    def eomee_properties(self, nroots=1, *, core=None, koopmans=False, guess=None,
+                         conv_tol=1e-11, with_density=False):
+        """Paired EE roots, length-gauge transition dipoles and oscillator strengths.
+
+        Optional CVS holes use full MO columns. With with_density=True,
+        dm_0k and dm_k0 hold alpha and beta active-MO matrices per root.
+        See docs/M3_UEOM_PROPERTIES.md for the normalization and indexing.
+        """
+        from electrolites.ueom_properties import kernel
+        return kernel(self, nroots, core=core, koopmans=koopmans, guess=guess,
+                      conv_tol=conv_tol, with_density=with_density)
 
     def eomsf_ccsd(self, nroots=1, koopmans=False, guess=None, eris=None):
         return self.EOMEESpinFlip().kernel(nroots, koopmans, guess, eris)

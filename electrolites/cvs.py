@@ -240,7 +240,7 @@ def _restricted_action(cc, sector, left):
     return diag, action
 
 
-def _run(eom, p, nroots, left, koopmans, guess, imds=None):
+def _run(eom, p, nroots, left, koopmans, guess, imds=None, diag=None):
     """Davidson on P H P. Only the transient sigma batches use full vectors."""
     import cupy as cp
     from pyscf.lib import logger
@@ -254,9 +254,7 @@ def _run(eom, p, nroots, left, koopmans, guess, imds=None):
     if p.full_size != eom.vector_size():
         raise ValueError('CVS space and EOM vector layout disagree')
     if hasattr(eom, '_base_cc'):
-        if imds is None:
-            imds = eom.make_imds()
-        diag = eom._diag(imds)
+        imds, diag = dfueom._action_data(eom, imds, diag, left)
 
         def action(x):
             return dfueom._sigma_batch(eom, imds, x, left=left)[1]
@@ -313,8 +311,6 @@ def solve(cc, core, sector='IP', nroots=1, *, spin=None, left=False,
         raise RuntimeError('converge CCSD before CVS-EOM')
     p = space(cc, core, sector, spin)
     if isinstance(cc, DFUCCSD):
-        if p.sector == 'EE' and left:
-            raise NotImplementedError('left unrestricted EE is unavailable')
         eom = cc.EOMIP() if p.sector == 'IP' else cc.EOMEESpinKeep()
     elif isinstance(cc, ccsd_incore.CCSDBase):
         eom = eg.EOMIP(cc) if p.sector == 'IP' else eg.EOMEESinglet(cc)
@@ -342,25 +338,43 @@ def _singlet_dual(vectors, no, nv):
     return dual
 
 
-def absorption(cc, core, nroots=1, *, guess=None, koopmans=False, conv_tol=1e-11):
-    """Length-gauge CVS-EE singlet dipoles and oscillator strengths on RHF.
+def absorption(cc, core, nroots=1, *, guess=None, koopmans=False, conv_tol=1e-11,
+               with_density=False):
+    """Length-gauge CVS-EE dipoles and oscillator strengths.
 
     Return the right Roots and a transition_properties dictionary. Use
     the full CCSD ground-state Lambda to impose ground-state orthogonality.
+    Request both ordered active MO spin densities with with_density=True.
     """
-    from electrolites import ccsd_lambda_gpu, eom_gpu as eg
-    from electrolites.ueom_dyson import _pair
+    from electrolites import eom_gpu as eg
 
     if not np.isscalar(cc.nocc):
-        raise NotImplementedError('CVS transition dipoles require an RHF reference')
+        from electrolites import ueom_properties
+        from electrolites.dfuccsd import DFUCCSD
+        if not isinstance(cc, DFUCCSD):
+            raise TypeError('open-shell CVS requires DFUCCSD')
+        if core is None:
+            raise ValueError('select at least one core orbital')
+        props, roots = eg._on_pool(ueom_properties._solve)(
+            cc, nroots, core, koopmans, guess, conv_tol, with_density)
+        return roots, props
     right = solve(cc, core, 'EE', nroots, guess=guess, koopmans=koopmans, conv_tol=conv_tol)
     if not right.converged.all():
         raise RuntimeError('right CVS-EE roots did not converge')
     left = solve(cc, core, 'EE', nroots, guess=right.vectors, left=True, conv_tol=conv_tol)
     if not left.converged.all():
         raise RuntimeError('left CVS-EE roots did not converge')
-    dual = _singlet_dual(right.vectors, cc.nocc, cc.nmo-cc.nocc)
-    lv = _pair(right.energies, dual, left.energies, left.vectors)
+    props = _singlet_properties(cc, right.energies, right.vectors, left.energies,
+                                left.vectors, with_density)
+    return right, props
+
+
+def _singlet_properties(cc, er, right, el, left, with_density):
+    """Pair valence or CVS singlets in the spin-adapted metric."""
+    from electrolites import ccsd_lambda_gpu, eom_gpu as eg
+    from electrolites.ueom_dyson import _pair
+    dual = _singlet_dual(right, cc.nocc, cc.nmo-cc.nocc)
+    lv, order = _pair(er, dual, el, left, return_order=True)
     # Recompute Lambda so a previous triples correction cannot enter the
     # transition density, even on CC classes without a Lambda cache tag.
     conv, l1, l2 = ccsd_lambda_gpu.kernel(cc, max_cycle=cc.max_cycle, tol=cc.conv_tol_normt)
@@ -369,5 +383,8 @@ def absorption(cc, core, nroots=1, *, guess=None, koopmans=False, conv_tol=1e-11
         cc._lambda_kind = 'ccsd'
     if not conv:
         raise RuntimeError('ground-state CCSD Lambda did not converge')
-    props = eg.transition_properties(cc, right.energies, right.vectors, lv, l1, l2)
-    return right, props
+    props = eg.transition_properties(cc, er, right, lv, l1, l2, with_density=with_density)
+    if with_density:
+        props.update(right=right, left=lv, e_left=el[order],
+                     converged=np.ones(len(er), dtype=bool))
+    return props

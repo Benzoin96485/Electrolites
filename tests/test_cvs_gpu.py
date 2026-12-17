@@ -56,17 +56,16 @@ def check(mc, obj, kind, n, dense, core=0, spin=None):
         vals = np.linalg.eigvals(matrix)
         target = np.sort(vals.real[abs(vals.imag) < 1e-9])[:n]
         assert_allclose(roots.energies, target, atol=1e-8, rtol=0)
-        if kind == 'IP' or np.isscalar(mc.nocc):
-            with patch.dict(os.environ, {'EOM_DAVIDSON_HOST': '1'}):
-                left = cvs.solve(mc, core, kind, nroots=n, left=True, spin=spin,
-                                 guess=roots.vectors)
-            assert left.converged.all()
-            assert_allclose(left.energies, target, atol=1e-8, rtol=0)
-            dual = left.vectors
-            if kind == 'EE':
-                dual = cvs._singlet_dual(dual, mc.nocc, mc.nmo-mc.nocc)
-            for w, lv in zip(left.energies, p.restrict(dual)):
-                res.append(np.linalg.norm(matrix.T @ lv - w*lv) / np.linalg.norm(lv))
+        with patch.dict(os.environ, {'EOM_DAVIDSON_HOST': '1'}):
+            left = cvs.solve(mc, core, kind, nroots=n, left=True, spin=spin,
+                             guess=roots.vectors)
+        assert left.converged.all()
+        assert_allclose(left.energies, target, atol=1e-8, rtol=0)
+        dual = left.vectors
+        if kind == 'EE' and np.isscalar(mc.nocc):
+            dual = cvs._singlet_dual(dual, mc.nocc, mc.nmo-mc.nocc)
+        for w, lv in zip(left.energies, p.restrict(dual)):
+            res.append(np.linalg.norm(matrix.T @ lv - w*lv) / np.linalg.norm(lv))
     print(kind, spin, f'{p.size}/{p.full_size}', roots.energies, 'residual', max(res))
     assert max(res) < 1e-8
     return roots
@@ -96,8 +95,7 @@ def run(method, basis, frozen=None):
     roots = check(mc, ip, 'IP', 2 if uhf else 1, dense)
     check(mc, ee, 'EE', 3, dense)
     if uhf:
-        assert_raises(NotImplementedError, cvs.solve, mc, 0, 'EE', left=True)
-        assert_raises(NotImplementedError, cvs.absorption, mc, 0)
+        assert_raises(ValueError, cvs.absorption, mc, None)
         assert_raises(ValueError, mc.dyson_orbitals, 'EA', core=0)
         assert_raises(ValueError, mc.dyson_orbitals, spin='beta')
         d = mc.dyson_orbitals('IP', nroots=2, core=0)
@@ -121,9 +119,13 @@ def run(method, basis, frozen=None):
         assert_raises(ValueError, cvs.solve, mc, 0, guess=[np.zeros(ip.vector_size())])
         assert_raises(ValueError, cvs.solve, mc, 0, nroots=2, guess=[roots.vectors[0]]*2)
         assert_raises(ValueError, cvs.solve, mc, 0, nroots=0)
-        if dense:
-            a, spec = cvs.absorption(mc, 0, 3)
-            assert a.converged.all() and np.isfinite(spec['f']).all()
+    if dense:
+        a, spec = cvs.absorption(mc, 0, 3, with_density=True)
+        assert a.converged.all() and np.isfinite(spec['f']).all()
+        for key in ('dm_0k', 'dm_k0'):
+            for block in spec[key]:
+                assert block.shape[0] == 3
+                assert_allclose(block.trace(axis1=1, axis2=2), 0., atol=1e-10)
 
 
 if __name__ == '__main__':

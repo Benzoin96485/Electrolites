@@ -322,10 +322,19 @@ def make_intermediates(mycc, t1, t2, eris):
     return imds
 
 
-def update_lambda(mycc, t1, t2, l1, l2, eris, imds, source=None):
+def update_lambda(mycc, t1, t2, l1, l2, eris, imds, source=None, *,
+                  linear=False, ladders=None):
     """PySCF ``uccsd_lambda.update_lambda`` on the device. ``source``
     ((s1a, s1b), (s2aa, s2ab, s2bb)) is added to the residuals before the
-    division by the denominators (for the (T) Lagrangian)."""
+    division by the denominators (for the (T) Lagrangian).
+
+    With linear=True return the homogeneous, unpreconditioned transpose
+    Jacobian for EE. Keep the Fock diagonals and drop the constant
+    derivative of the energy. Optional batched ladders are consumed
+    in place, in aa, ab, bb order.
+    """
+    if linear and source is not None:
+        raise ValueError('a homogeneous Lambda action cannot have a source')
     ints = eris.ints
     t1a, t1b = t1
     t2aa, t2ab, t2bb = t2
@@ -345,10 +354,13 @@ def update_lambda(mycc, t1, t2, l1, l2, eris, imds, source=None):
 
     fova = eris.focka[:nocca, nocca:]
     fovb = eris.fockb[:noccb, noccb:]
-    v1a = imds.v1a - cp.diag(mo_ea_v)
-    v1b = imds.v1b - cp.diag(mo_eb_v)
-    v2a = imds.v2a - cp.diag(mo_ea_o)
-    v2b = imds.v2b - cp.diag(mo_eb_o)
+    if linear:
+        v1a, v1b, v2a, v2b = imds.v1a, imds.v1b, imds.v2a, imds.v2b
+    else:
+        v1a = imds.v1a - cp.diag(mo_ea_v)
+        v1b = imds.v1b - cp.diag(mo_eb_v)
+        v2a = imds.v2a - cp.diag(mo_ea_o)
+        v2b = imds.v2b - cp.diag(mo_eb_o)
 
     mvv = _ein('klca,klcb->ba', l2aa, t2aa) * .5
     mvv += _ein('lKaC,lKbC->ba', l2ab, t2ab)
@@ -359,9 +371,12 @@ def update_lambda(mycc, t1, t2, l1, l2, eris, imds, source=None):
     mOO = _ein('kicd,kjcd->ij', l2bb, t2bb) * .5
     mOO += _ein('kIcD,kJcD->IJ', l2ab, t2ab)
 
-    m3aa = ints.ladder(l2aa, 0, 0)
-    m3ab = ints.ladder(l2ab, 0, 1)
-    m3bb = ints.ladder(l2bb, 1, 1)
+    if ladders is None:
+        m3aa = ints.ladder(l2aa, 0, 0)
+        m3ab = ints.ladder(l2ab, 0, 1)
+        m3bb = ints.ladder(l2bb, 1, 1)
+    else:
+        m3aa, m3ab, m3bb = ladders
     m3aa += _ein('klab,ikjl->ijab', l2aa, imds.woooo)
     m3bb += _ein('klab,ikjl->ijab', l2bb, imds.wOOOO)
     m3ab += _ein('kLaB,ikJL->iJaB', l2ab, imds.wooOO)
@@ -499,9 +514,10 @@ def update_lambda(mycc, t1, t2, l1, l2, eris, imds, source=None):
     u2bb += m3bb
     u2ab += m3ab
     m3aa = m3ab = m3bb = None
-    u2aa += ovov.transpose(0, 2, 1, 3)
-    u2bb += OVOV.transpose(0, 2, 1, 3)
-    u2ab += ovOV.transpose(0, 2, 1, 3)
+    if not linear:
+        u2aa += ovov.transpose(0, 2, 1, 3)
+        u2bb += OVOV.transpose(0, 2, 1, 3)
+        u2ab += ovOV.transpose(0, 2, 1, 3)
 
     fov1 = fova + _ein('kcjb,kc->jb', ovov, t1a)
     fov1 += _ein('jbKC,KC->jb', ovOV, t1b)
@@ -549,8 +565,9 @@ def update_lambda(mycc, t1, t2, l1, l2, eris, imds, source=None):
     u2ab += _ein('iJcA,cb->iJbA', l2ab, v1a)
     u2ab -= _ein('CA,ibJC->iJbA', mVV1, ovOV)
 
-    u1a += fova
-    u1b += fovb
+    if not linear:
+        u1a += fova
+        u1b += fovb
     u1a += _ein('ib,ba->ia', l1a, v1a)
     u1a -= _ein('ja,ij->ia', l1a, v2a)
     u1b += _ein('ib,ba->ia', l1b, v1b)
@@ -595,11 +612,15 @@ def update_lambda(mycc, t1, t2, l1, l2, eris, imds, source=None):
     u1b += _ein('JIBA,BJ->IA', l2bb, imds.w3b)
     u1b += _ein('jIbA,bj->IA', l2ab, imds.w3a)
 
-    tmpa = t1a + _ein('kc,kjcb->jb', l1a, t2aa)
+    tmpa = _ein('kc,kjcb->jb', l1a, t2aa)
+    if not linear:
+        tmpa += t1a
     tmpa += _ein('KC,jKbC->jb', l1b, t2ab)
     tmpa -= _ein('bd,jd->jb', mvv1, t1a)
     tmpa -= _ein('lj,lb->jb', moo, t1a)
-    tmpb = t1b + _ein('kc,kjcb->jb', l1b, t2bb)
+    tmpb = _ein('kc,kjcb->jb', l1b, t2bb)
+    if not linear:
+        tmpb += t1b
     tmpb += _ein('kc,kJcB->JB', l1a, t2ab)
     tmpb -= _ein('bd,jd->jb', mVV1, t1b)
     tmpb -= _ein('lj,lb->jb', mOO, t1b)
@@ -622,6 +643,8 @@ def update_lambda(mycc, t1, t2, l1, l2, eris, imds, source=None):
     u1b -= _ein('ik,ka->ia', mOO, tmp)
     u1b -= _ein('ca,ic->ia', mVV, tmp)
 
+    if linear:
+        return (u1a, u1b), (u2aa, u2ab, u2bb)
     if source is not None:
         (s1a, s1b), (s2aa, s2ab, s2bb) = source
         u1a += s1a
@@ -688,13 +711,16 @@ def solve_lambda(mycc, eris, t1, t2, l1=None, l2=None, max_cycle=50,
 
 
 # ------------------------------------------------------------ densities
-def gamma1(t1, t2, l1, l2, tri=None):
+def gamma1(t1, t2, l1, l2, tri=None, *, symmetrize=True):
     """The response 1-RDMs (alpha, beta) over the active MOs, without the
     reference: PySCF's ``uccsd_rdm._gamma1_intermediates`` and
     ``_make_rdm1(with_frozen=False, with_mf=False)``. ``tri``
     (``dfuccsd_t_grad.lagrangian``) adds the (T) increments of
     ``uccsd_t_rdm._gamma1_intermediates(for_grad=True)``: the full oo and
-    vv blocks (doo -= goo, dvv += gvv) and dvo += gvo."""
+    vv blocks (doo -= goo, dvv += gvv) and dvo += gvo. For CCSD
+    transition densities keep the raw blocks with symmetrize=False."""
+    if not symmetrize and tri is not None:
+        raise ValueError('unsymmetrized densities require plain CCSD')
     t1a, t1b = t1
     t2aa, t2ab, t2bb = t2
     l1a, l1b = l1
@@ -728,10 +754,14 @@ def gamma1(t1, t2, l1, l2, tri=None):
                                (doob, l1b, dvob, dvvb)):
         no, nv = dov.shape
         d = cp.empty((no + nv, no + nv))
-        d[:no, :no] = .5 * (doo + doo.T)
-        d[:no, no:] = .5 * (dov + dvo.T)
-        d[no:, :no] = d[:no, no:].T
-        d[no:, no:] = .5 * (dvv + dvv.T)
+        if symmetrize:
+            d[:no, :no] = .5 * (doo + doo.T)
+            d[:no, no:] = .5 * (dov + dvo.T)
+            d[no:, :no] = d[:no, no:].T
+            d[no:, no:] = .5 * (dvv + dvv.T)
+        else:
+            d[:no, :no], d[:no, no:] = doo, dov
+            d[no:, :no], d[no:, no:] = dvo, dvv
         out.append(d)
     if tri is not None:
         for s, d in enumerate(out):
