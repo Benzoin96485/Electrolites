@@ -211,6 +211,7 @@ The default is unchanged.
 
 These AUTOCI checks cover valence UHF only. The CVS and high-spin
 ROHF checks use the independent matrix and determinant tests above.
-Spin–orbit coupling, spin-flip transition properties, excited-to-excited
-moments and analytic derivatives of the excited states are outside
-this interface.
+For isolated valence states use [analytic EE gradients](M3_EOM_GRAD.md)
+to obtain relaxed densities and nuclear derivatives. Spin–orbit coupling,
+spin-flip transition properties and excited-to-excited moments remain
+outside this interface.

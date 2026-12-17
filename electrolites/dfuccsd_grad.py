@@ -1206,7 +1206,7 @@ def _lambda(mycc, log, tri=None):
     return mycc.l1, mycc.l2
 
 
-def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False):
+def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None):
     """(relaxed correlation densities [prel_a, prel_b] over all MOs,
     electronic gradient without the nuclear repulsion) of a DF-UCCSD on a
     UHF reference (exact or DF SCF; frozen core). On an ROHF reference the
@@ -1231,7 +1231,8 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False):
     CCSD(T) one) and the (T) increments of gamma and g. Its full oo and vv
     blocks carry the off-diagonal Fock dependence of the
     orbital-invariant (T), so the invariance used above still holds;
-    ``mycc.e_t`` is set."""
+    ``mycc.e_t`` is set. For EOM, _density(cfit) supplies the complete
+    amplitude-relaxed one- and three-index densities for both spins."""
     from gpu4pyscf.lib import logger as glog
     from electrolites.eom_gpu import _on_pool
     mf = mycc._gscf
@@ -1241,6 +1242,8 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False):
     STATS.clear()
     ts = time.perf_counter()
     rohf = getattr(mycc, 'reference', 'UHF') == 'ROHF'
+    if _density is not None and ccsd_t:
+        raise ValueError('cannot combine an external response density and (T)')
     if getattr(mf, 'with_solvent', None) is not None:
         raise NotImplementedError('DF-UCCSD gradient: solvent models')
     if not getattr(mf, 'converged', True):
@@ -1272,7 +1275,8 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False):
         mycc.e_t = float(tri['e_t'])
         STATS['triples_detail'] = dict(dfuccsd_t_grad.STATS)
         ts = _stage('triples', ts)
-    l1, l2 = _lambda(mycc, log, tri)
+    if _density is None:
+        l1, l2 = _lambda(mycc, log, tri)
     if mycc._eris is not None:      # the cached MO blocks are not needed now
         mycc._eris.drop()
     ts = _stage('lambda', ts)
@@ -1284,19 +1288,23 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False):
     Cv = [C[s][:, nocc[s]:] for s in (0, 1)]
     ri = mycc._build_ints().ri
 
-    t1 = tuple(cp.asarray(x) for x in mycc.t1)
-    t2 = tuple(cp.asarray(x) for x in mycc.t2)
-    l1 = tuple(cp.asarray(x) for x in l1)
-    l2 = tuple(cp.asarray(x) for x in l2)
-    gam_a = gamma1(t1, t2, l1, l2, tri)
     raw, cfit = [], []
     for s in (0, 1):
         r = ri.raw(Ca[s], Ca[s])
         raw.append(r)
         cfit.append(ri.fit(r)[1])
     r = None
-    g = _on_pool(gamma_P)(t1, t2, l1, l2, cfit, tri)
-    t1 = t2 = l1 = l2 = tri = None
+    if _density is not None:
+        gam_a, g = _density(cfit)
+        _density = None
+    else:
+        t1 = tuple(cp.asarray(x) for x in mycc.t1)
+        t2 = tuple(cp.asarray(x) for x in mycc.t2)
+        l1 = tuple(cp.asarray(x) for x in l1)
+        l2 = tuple(cp.asarray(x) for x in l2)
+        gam_a = gamma1(t1, t2, l1, l2, tri)
+        g = _on_pool(gamma_P)(t1, t2, l1, l2, cfit, tri)
+        t1 = t2 = l1 = l2 = tri = None
     naux = g[0].shape[-1]
     t0 = log.timer('UCCSD three-index densities', *t0)
     ts = _stage('densities', ts)

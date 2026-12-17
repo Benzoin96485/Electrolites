@@ -87,7 +87,9 @@ A degenerate or vanishing initial transition raises an error. The
 search window must include the previous index. Keep the same atom
 order, charge, spin, reference, sector and laboratory frame. Rigid
 realignment and tracking a whole degenerate subspace are outside this
-interface. Analytic excited-state gradients remain open.
+interface. For a valence state the [analytic gradient](M3_EOM_GRAD.md)
+can select a root with this tracker. It updates the reference only after
+the response equations and the gradient evaluation succeed.
 
 The [open-shell convention](M3_UEOM_PROPERTIES.md) applies to both
 references. Each of `dm_0k` and `dm_k0` contains a pair of active

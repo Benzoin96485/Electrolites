@@ -343,7 +343,8 @@ device cannot hold it beside the intermediates (ferrocenium spin flip,
 
 - Spin flip provides right vectors. Spin-conserving EE supports
   [left vectors and ground-state transition densities](M3_UEOM_PROPERTIES.md).
-  Excited-state gradients remain open. The charged IP/EA solvers support `left=True` and
+  [Analytic gradients](M3_EOM_GRAD.md) cover isolated spin-conserving valence EE states.
+  The charged IP/EA solvers support `left=True` and
   [Dyson orbitals](M3_UEOM_DYSON.md). The partitioned IP/EA equations
   (`partition='mp'` or `'full'`) raise `NotImplementedError`.
 - [CVS-EOM](M3_CVS.md) covers IP and spin-conserving EE for selected
