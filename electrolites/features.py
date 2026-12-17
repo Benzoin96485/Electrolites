@@ -227,6 +227,8 @@ register('cvs', 'cvs',
              'high-spin ROHF, including spin-conserving absorption')
 register('eom_ccsd2', 'eom_ccsd2',
          doc='[G09, M3] RHF EOM-CCSD(2) singlet EE, IP and EA energies and right vectors')
+register('eom_tracking', 'eom_tracking',
+         doc='[G10, M3] Track EOM-EE-CCSD roots by both transition densities across geometries')
 register('mcpdft', 'mcpdft_gpu',
          doc='[M8] MC-PDFT energies on the GPU CASSCF (mcpdft_gpu.MCPDFT)')
 register('nevpt2', 'nevpt2_gpu',

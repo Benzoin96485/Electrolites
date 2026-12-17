@@ -338,14 +338,15 @@ def _singlet_dual(vectors, no, nv):
     return dual
 
 
-def absorption(cc, core, nroots=1, *, guess=None, koopmans=False, conv_tol=1e-11):
+def absorption(cc, core, nroots=1, *, guess=None, koopmans=False, conv_tol=1e-11,
+               with_density=False):
     """Length-gauge CVS-EE dipoles and oscillator strengths.
 
     Return the right Roots and a transition_properties dictionary. Use
     the full CCSD ground-state Lambda to impose ground-state orthogonality.
+    Request both ordered active MO spin densities with with_density=True.
     """
-    from electrolites import ccsd_lambda_gpu, eom_gpu as eg
-    from electrolites.ueom_dyson import _pair
+    from electrolites import eom_gpu as eg
 
     if not np.isscalar(cc.nocc):
         from electrolites import ueom_properties
@@ -355,7 +356,7 @@ def absorption(cc, core, nroots=1, *, guess=None, koopmans=False, conv_tol=1e-11
         if core is None:
             raise ValueError('select at least one core orbital')
         props, roots = eg._on_pool(ueom_properties._solve)(
-            cc, nroots, core, koopmans, guess, conv_tol, False)
+            cc, nroots, core, koopmans, guess, conv_tol, with_density)
         return roots, props
     right = solve(cc, core, 'EE', nroots, guess=guess, koopmans=koopmans, conv_tol=conv_tol)
     if not right.converged.all():
@@ -363,8 +364,17 @@ def absorption(cc, core, nroots=1, *, guess=None, koopmans=False, conv_tol=1e-11
     left = solve(cc, core, 'EE', nroots, guess=right.vectors, left=True, conv_tol=conv_tol)
     if not left.converged.all():
         raise RuntimeError('left CVS-EE roots did not converge')
-    dual = _singlet_dual(right.vectors, cc.nocc, cc.nmo-cc.nocc)
-    lv = _pair(right.energies, dual, left.energies, left.vectors)
+    props = _singlet_properties(cc, right.energies, right.vectors, left.energies,
+                                left.vectors, with_density)
+    return right, props
+
+
+def _singlet_properties(cc, er, right, el, left, with_density):
+    """Pair valence or CVS singlets in the spin-adapted metric."""
+    from electrolites import ccsd_lambda_gpu, eom_gpu as eg
+    from electrolites.ueom_dyson import _pair
+    dual = _singlet_dual(right, cc.nocc, cc.nmo-cc.nocc)
+    lv, order = _pair(er, dual, el, left, return_order=True)
     # Recompute Lambda so a previous triples correction cannot enter the
     # transition density, even on CC classes without a Lambda cache tag.
     conv, l1, l2 = ccsd_lambda_gpu.kernel(cc, max_cycle=cc.max_cycle, tol=cc.conv_tol_normt)
@@ -373,5 +383,8 @@ def absorption(cc, core, nroots=1, *, guess=None, koopmans=False, conv_tol=1e-11
         cc._lambda_kind = 'ccsd'
     if not conv:
         raise RuntimeError('ground-state CCSD Lambda did not converge')
-    props = eg.transition_properties(cc, right.energies, right.vectors, lv, l1, l2)
-    return right, props
+    props = eg.transition_properties(cc, er, right, lv, l1, l2, with_density=with_density)
+    if with_density:
+        props.update(right=right, left=lv, e_left=el[order],
+                     converged=np.ones(len(er), dtype=bool))
+    return props

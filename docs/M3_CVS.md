@@ -65,6 +65,8 @@ For open-shell absorption use `roots, props = cvs.absorption(mc, core=0, nroots=
 For the individual active-space transition densities use
 `mc.eomee_properties(nroots=3, core=0, with_density=True)`.
 See [open-shell EE](M3_UEOM_PROPERTIES.md) for the packed metric.
+On any supported reference, `cvs.absorption(mc, core=0, with_density=True)`
+returns both ordered transition densities for [state tracking](M3_EOM_TRACKING.md).
 
 ## Singlet absorption
 

@@ -46,6 +46,9 @@ by the API are in Hartree.
 | `mu_0k`, `mu_k0` | Cartesian matrix elements of the position operator in atomic units, with the ground-state bra and ket respectively |
 | `dm_0k`, `dm_k0` | Optional pairs of alpha and beta arrays, shape `(nroots, nactive, nactive)` for each spin. Element `[k,p,q]` is the matrix element of $a_q^\dagger a_p$. |
 
+Pass these ordered densities to an [EE tracker](M3_EOM_TRACKING.md)
+to follow the same isolated state through a change of geometry.
+
 The dictionary always has a root axis. The separate `eomee_ccsd` calls
 keep PySCF's single-root convention and leave the two normalizations
 independent. `eomee_properties` requires convergence of CCSD, both EOM

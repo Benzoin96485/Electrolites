@@ -120,8 +120,12 @@ def run(method, basis, frozen=None):
         assert_raises(ValueError, cvs.solve, mc, 0, nroots=2, guess=[roots.vectors[0]]*2)
         assert_raises(ValueError, cvs.solve, mc, 0, nroots=0)
     if dense:
-        a, spec = cvs.absorption(mc, 0, 3)
+        a, spec = cvs.absorption(mc, 0, 3, with_density=True)
         assert a.converged.all() and np.isfinite(spec['f']).all()
+        for key in ('dm_0k', 'dm_k0'):
+            for block in spec[key]:
+                assert block.shape[0] == 3
+                assert_allclose(block.trace(axis1=1, axis2=2), 0., atol=1e-10)
 
 
 if __name__ == '__main__':

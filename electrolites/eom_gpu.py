@@ -1482,12 +1482,17 @@ def _pair(l1, l2, r1, r2):
                  - cp.vdot(l2.transpose(0, 1, 3, 2), r2))
 
 
-def _gamma(mycc, t1, t2, l1, l2):
+def _gamma(mycc, t1, t2, l1, l2, *, ordered=False):
     """Active-space spin-traced 1-RDM functional γ(λ; T) without the
     reference occupations (PySCF ``ccsd_rdm``, device)."""
     from electrolites import ccsd_rdm_gpu
     m = ccsd_rdm_gpu._mod()
     d1 = m._gamma1_intermediates(mycc, t1, t2, l1, l2)
+    if ordered:
+        # Each raw block is for one spin. Keep both off-diagonal blocks
+        # for transition-density overlaps and sum the equal spin channels.
+        oo, ov, vo, vv = d1
+        return 2 * cp.vstack((cp.hstack((oo, ov)), cp.hstack((vo, vv))))
     return m._make_rdm1(mycc, d1, with_frozen=False, with_mf=False)
 
 
@@ -1580,7 +1585,7 @@ def _dipole_mo(mycc):
 
 
 @_on_pool
-def transition_properties(mycc, e, rvecs, lvecs, l1=None, l2=None):
+def transition_properties(mycc, e, rvecs, lvecs, l1=None, l2=None, *, with_density=False):
     """Transition dipoles <0|mu|k> (right), <k|mu|0> (left) and oscillator
     strengths f = 2/3 w sum_x <0|mu_x|k><k|mu_x|0> for singlet EOM-EE-CCSD
     states (packed right/left vectors as from ``EOMEESinglet``)."""
@@ -1594,9 +1599,14 @@ def transition_properties(mycc, e, rvecs, lvecs, l1=None, l2=None):
     no, nv = t1.shape
     dip = _dipole_mo(mycc)
     z1, z2 = cp.zeros_like(t1), cp.zeros_like(t2)
-    g0 = _gamma(mycc, t1, t2, z1, z2)
-    gl = _gamma(mycc, t1, t2, l1, l2) - g0
+
+    def gamma(*args):
+        return _gamma(mycc, *args, ordered=with_density)
+
+    g0 = gamma(t1, t2, z1, z2)
+    gl = gamma(t1, t2, l1, l2) - g0
     out = dict(e=np.asarray(e, dtype=float), mu_0k=[], mu_k0=[], f=[], r0=[])
+    forward, reverse = [], []
     for w, rv, lv in zip(e, rvecs, lvecs):
         r1, r2 = _unpack_singlet(cp.asarray(rv)[None], no, nv)
         x1, x2 = _unpack_singlet(cp.asarray(lv)[None], no, nv)
@@ -1608,12 +1618,15 @@ def transition_properties(mycc, e, rvecs, lvecs, l1=None, l2=None):
         zeta = (2 * _ein('ijab,ia->jb', l2, r1)
                 - _ein('ijba,ia->jb', l2, r1))
         h = 1e-2
-        gs = [_gamma(mycc, t1 + c * h * r1, t2 + c * h * r2, l1, l2)
+        gs = [gamma(t1 + c * h * r1, t2 + c * h * r2, l1, l2)
               for c in (-2, -1, 1, 2)]
         dg = (gs[0] - 8 * gs[1] + 8 * gs[2] - gs[3]) / (12 * h)
         gs = None
-        g_r = r0 * gl + dg + (_gamma(mycc, t1, t2, zeta, z2) - g0)
-        g_l = _gamma(mycc, t1, t2, x1, x2) - g0
+        g_r = r0 * gl + dg + (gamma(t1, t2, zeta, z2) - g0)
+        g_l = gamma(t1, t2, x1, x2) - g0
+        if with_density:
+            forward.append(cp.asnumpy(.5*g_r))
+            reverse.append(cp.asnumpy(.5*g_l))
         m0k = cp.asnumpy(_ein('xpq,pq->x', dip, g_r))
         mk0 = cp.asnumpy(_ein('xpq,pq->x', dip, g_l))
         out['mu_0k'].append(m0k)
@@ -1622,24 +1635,44 @@ def transition_properties(mycc, e, rvecs, lvecs, l1=None, l2=None):
         out['r0'].append(r0)
     for k in ('mu_0k', 'mu_k0', 'f', 'r0'):
         out[k] = np.asarray(out[k])
+    if with_density:
+        for k, matrices in (('dm_0k', forward), ('dm_k0', reverse)):
+            alpha = np.stack(matrices)
+            out[k] = (alpha, alpha.copy())
     return out
 
 
 @_on_pool
-def eomee_singlet_properties(mycc, nroots=1, conv_tol=1e-7, eom=None):
+def eomee_singlet_properties(mycc, nroots=1, conv_tol=1e-7, eom=None, *, with_density=False):
     """Right and left singlet EOM-EE-CCSD roots, the CCSD Λ and the
     transition properties: returns (eom, props) with props as from
-    ``transition_properties`` plus 'e_left' and 'converged'."""
+    ``transition_properties`` plus 'e_left' and 'converged'. With
+    with_density=True require converged, paired states and return both
+    unsymmetrized active-MO spin densities for state tracking."""
     from electrolites import ccsd_lambda_gpu
+    if with_density:
+        if not mycc.converged:
+            raise RuntimeError('converge CCSD before computing transition densities')
+        if (isinstance(nroots, bool) or not isinstance(nroots, (int, np.integer))
+                or nroots < 1 or not np.isfinite(conv_tol) or conv_tol <= 0):
+            raise ValueError('positive nroots and finite positive conv_tol required')
     if eom is None:
         eom = EOMEESinglet(mycc)
-        eom.conv_tol = conv_tol
+        eom.conv_tol = min(conv_tol, 1e-12) if with_density else conv_tol
+    if with_density and nroots > eom.vector_size():
+        raise ValueError('more roots requested than the singlet dimension')
     e, rv = eom.kernel(nroots=nroots)
     e = np.atleast_1d(e)
     rv = rv if nroots > 1 else [rv]
-    if getattr(mycc, 'l1', None) is None:
+    if not with_density and getattr(mycc, 'l1', None) is None:
         ccsd_lambda_gpu.kernel(mycc, tol=mycc.conv_tol_normt)
     convl, el, lv = _left_kernel(eom, nroots, guess=rv)
+    if with_density:
+        from electrolites import cvs
+        if not np.all(eom.converged) or not np.all(convl):
+            raise RuntimeError('singlet EOM-EE roots did not converge')
+        props = cvs._singlet_properties(mycc, e, np.asarray(rv), el, np.asarray(lv), True)
+        return eom, props
     # pair each right root with the left root of the same energy
     order = [int(np.argmin(abs(el - x))) for x in e]
     el = el[order]
