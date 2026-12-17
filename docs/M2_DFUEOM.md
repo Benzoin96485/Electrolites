@@ -347,7 +347,8 @@ device cannot hold it beside the intermediates (ferrocenium spin flip,
   [Dyson orbitals](M3_UEOM_DYSON.md). The partitioned IP/EA equations
   (`partition='mp'` or `'full'`) raise `NotImplementedError`.
 - [CVS-EOM](M3_CVS.md) covers IP and spin-conserving EE for selected
-  core holes. CCSD(2) and EOM-(T) corrections remain open.
+  core holes. [EOM-CCSD(2)](M3_EOM_CCSD2.md) is available on RHF.
+  Open-shell CCSD(2) and EOM-(T) corrections remain open.
 - **Memory.** The intermediates stay on the device: EOM-EA keeps PySCF's
   eight o v³ blocks (W_vvov and W_vvvo, four spin cases each), EOM-EE
   and the spin flip four (W_vovv). With the fitted B and the amplitudes,

@@ -74,6 +74,13 @@ class _Imds:
         self.t1, self.t2 = t1, t2
         self.fock = _fock_mo(mycc, mo)
         self.nocc, self.nvir = no, nv
+        eri = getattr(mycc, '_eom_mo_eri', None)
+        if eri is not None:
+            # Exact active MO integrals from batched J builds in EOM-CCSD(2).
+            o, v = slice(0, no), slice(no, no + nv)
+            self.ovvv, self.ovoo, self.ovov = eri[o, v, v, v], eri[o, v, o, o], eri[o, v, o, v]
+            self.oooo, self.oovv, self.ovvo = eri[o, o, o, o], eri[o, o, v, v], eri[o, v, v, o]
+            return
         df = getattr(mycc, '_df', None)
         if df is not None:              # electrolites.dfccsd: fitted (pq|rs)
             o, v = slice(0, no), slice(no, no + nv)
@@ -226,7 +233,10 @@ def _make_ea(imds, mycc):
     mo = cp.asarray(mycc.mo_coeff)[:, cp.asarray(mask)]
     orbv = mo[:, no:]
     df = getattr(mycc, '_df', None)
-    if df is not None:
+    eri = getattr(mycc, '_eom_mo_eri', None)
+    if eri is not None:
+        bjac = _ein('jd,dbac->jbac', t1, eri[no:, no:, no:, no:])
+    elif df is not None:
         # electrolites.dfccsd: the fitted (j~ b|a c), as every other block
         # (the exact integrals here put 2e-7 Eh into the EA roots)
         bv = df.B[no:no + nv, no:no + nv]                     # (v, v, P)
@@ -385,6 +395,13 @@ def _vvvv_mo(mycc, nv):
         return key[1]
     if getattr(mycc, '_eom_ao_ladder', False):
         return None
+    eri = getattr(mycc, '_eom_mo_eri', None)
+    if eri is not None:
+        v = slice(-nv, None)
+        W = cp.ascontiguousarray(eri[v, v, v, v].transpose(0, 2, 1, 3))
+        W = W.reshape(nv * nv, nv * nv)
+        mycc._eom_vvvv = (nv, W)
+        return W
     df = getattr(mycc, '_df', None)
     if df is not None and nv ** 4 * 8 < .45 * _avail():
         no = df.nact - nv

@@ -225,6 +225,8 @@ register('dfueom', 'dfueom',
 register('cvs', 'cvs',
          doc='[G09, M3] CVS-EOM-IP and EE with selected core holes on RHF, UHF and '
              'high-spin ROHF, including spin-conserving absorption')
+register('eom_ccsd2', 'eom_ccsd2',
+         doc='[G09, M3] RHF EOM-CCSD(2) singlet EE, IP and EA energies and right vectors')
 register('mcpdft', 'mcpdft_gpu',
          doc='[M8] MC-PDFT energies on the GPU CASSCF (mcpdft_gpu.MCPDFT)')
 register('nevpt2', 'nevpt2_gpu',

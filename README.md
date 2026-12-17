@@ -206,7 +206,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | DLPNO-CCSD(T0), DLPNO-CCSD(T) | RHF, ROHF / QRO | [E] | [E] RHF, high-spin ROHF / QRO (CPU, optional GPU acceleration) | — |
 | CASSCF, SA-CASSCF (DF) | any spin | [E] | [E], with SA-CASSCF NACs | — |
 | MC-PDFT, NEVPT2, CASPT2 and multistate variants | CASSCF / CASCI | [E] | — | — |
-| EOM-CCSD, RR-EOM-CCSD, ADC(2) | RHF | [E] | — | — |
+| EOM-CCSD, EOM-CCSD(2), RR-EOM-CCSD, ADC(2) | RHF | [E] | — | — |
 | EOM-IP/EA/EE-CCSD, spin-flip EOM-CCSD (DF) | UHF, high-spin ROHF | [E] | — | — |
 
 ### SCF and DFT
@@ -290,6 +290,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | GHF TDA and TDHF | `enable('ghf_td')` [E] | TDA is 4–6x faster, and TDHF is 2x faster |
 | ΔSCF with MOM/IMOM occupations, singlet spin purification, gradients, and state tracking across geometries | `enable('delta_scf')` [E] | Agrees with PySCF IMOM to 3e-10 Eh and with ORCA DeltaSCF to 5e-9 Eh |
 | EOM-IP/EA-CCSD (right and left), and singlet, triplet and spin-flip EOM-EE-CCSD. Singlet left vectors and oscillator strengths | `enable('eom')`, `mycc.ipccsd()`, `eomee_ccsd_singlet()`, `eomsf_ccsd()` [E] | IP is 7–18x, EA 11–39x and EE 49–118x faster. Properties are checked against a determinant-space reference |
+| [EOM-CCSD(2)](docs/M3_EOM_CCSD2.md) with RHF orbitals | `electrolites.eom_ccsd2.EOMCCSD2(mf).solve("EE", nroots=3)` [E] | Singlet EE, IP and EA energies and right vectors. One MP2 reference serves all three sectors. Conventional or fitted integrals, with optional frozen orbitals. |
 | Rank-reduced CCSD, Λ and EOM-EE-CCSD (TeraChem's scheme), with transition properties | `electrolites.rreom_gpu.run(mycc, nroots)` [E] | On 22 TM complexes, it is 3.1 meV (median) from TeraChem and takes a median 6.7x less wall time. The largest case (o 66, v 288) runs on one A100-80GB |
 | ADC(2) excitation, ionisation and attachment energies, EE oscillator strengths and IP/EA spectroscopic factors | `enable('adc')` [E] | EE is 19x, IP 2–7x and EA 5–14x faster |
 | [RI-CIS(D) for RHF singlets and triplets](docs/M3_CIS_D.md) with independent scaling of the four spin components | `enable('cis_d')`, `cis_d.analyze`, `cis_d.rescale` [E] | 84 excitation energies on CPU and GPU agree with ORCA 7 to within 4.56e-7 Eh |
@@ -525,7 +526,7 @@ lifted ip2 kernels, which are correct but were measured not to pay off).
   written at `0f13575`, before M1 and M2. The roadmap's status tables record
   which Part 2 rows have shipped since.
 * **Remaining limitations** include COSX/RIJCOSX, point-group symmetry,
-  fragment-dependent DLPNO gradients, spin-flip EOM left vectors, EOM-CCSD(2),
+  fragment-dependent DLPNO gradients, spin-flip EOM left vectors, EOM gradients,
   SOC-TDDFT with solvent, coupled-perturbed ZFS, full EPR g-tensors and F12.
 
 ## Documentation map
