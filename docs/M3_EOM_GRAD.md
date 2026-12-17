@@ -6,6 +6,8 @@ RHF singlets or `DFUCCSD` for spin-conserving UHF and semicanonical
 high-spin ROHF states. The latter also handles the $M_S=0$ sector of
 a closed-shell UHF reference. HF can use exact or fitted integrals.
 Correlation integrals are density fitted in all cases.
+For [populations and natural orbitals](M3_EOM_POPULATION.md),
+`eom_population.solve` computes the densities without nuclear derivatives.
 
 ## One geometry
 

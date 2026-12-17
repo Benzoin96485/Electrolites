@@ -78,18 +78,20 @@ PROF = {}
 
 
 def _einsum(subscripts, *ops, **kw):
-    kw.pop('optimize', None)
+    # The EE state density has four-factor terms. Contracting its two
+    # doubles first can form a tensor with four free virtual indices.
+    optimize = len(ops) >= 4 and kw.get('optimize', False)
     ops = [cp.asarray(o) for o in ops]
     if PROF.get('on'):
         import time
         cp.cuda.Stream.null.synchronize()
         t = time.perf_counter()
-        out = cp.einsum(subscripts, *ops)
+        out = cp.einsum(subscripts, *ops, optimize=optimize)
         cp.cuda.Stream.null.synchronize()
         key = (subscripts, tuple(o.shape for o in ops))
         PROF[key] = PROF.get(key, 0.) + time.perf_counter() - t
         return out
-    return cp.einsum(subscripts, *ops)
+    return cp.einsum(subscripts, *ops, optimize=optimize)
 
 
 def _direct_sum(subscripts, *ops):

@@ -461,7 +461,8 @@ def _triples(mycc, c, log):
         c_vv=cp.ascontiguousarray(c[v, v]), log=log)
 
 
-def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None):
+def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None,
+              _density_only=False):
     """(relaxed correlation density in the MO basis, electronic gradient
     without the nuclear repulsion) of a DF-CCSD.
 
@@ -489,7 +490,9 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None):
     applies; ``mycc.e_t`` is set.
 
     For EOM, _density(c) supplies the complete amplitude-relaxed one-
-    and three-index densities before the common orbital response."""
+    and three-index densities before the common orbital response.
+    _density_only returns the relaxed and fixed-orbital correlation
+    densities in the full MO space before nuclear derivative integrals."""
     import time
     from gpu4pyscf.lib import logger as glog
     mf = mycc._gscf
@@ -562,7 +565,8 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None):
     t0 = log.timer('CCSD three-index density', *t0)
     ts = _stage('densities', ts)
     ev = .5 * float(cp.vdot(raw, g))
-    gt = c.reshape(-1, naux).T @ g.reshape(-1, naux)       # Gt_PQ
+    if not _density_only:
+        gt = c.reshape(-1, naux).T @ g.reshape(-1, naux)   # Gt_PQ
     raw = c = None
 
     # Y_tp = sum_qP (tq|P) g^P_pq, t over all MOs, p active
@@ -570,6 +574,8 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None):
     Y = cp.zeros((nmo, nmo))
     Y[:, act] = cp.einsum('tqP,pqP->tp', rawt, g)
     rawt = None
+    if _density_only:
+        g = None
 
     gamma = cp.zeros((nmo, nmo))
     gamma[act[:, None], act] = gam_a
@@ -608,6 +614,8 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None):
     Zd[nocc:, :nocc] = z
     Zs = .5 * (Zd + Zd.T)
     prel_mo = gamma - Zs - Zfs
+    if _density_only:
+        return prel_mo, gamma
 
     # energy-weighted density W' (E_c^x contains -sum W'_tp S^x_tp)
     Xs = .5 * (X + X.T)

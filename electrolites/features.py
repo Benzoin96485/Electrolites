@@ -231,6 +231,12 @@ register('eom_tracking', 'eom_tracking',
          doc='[G10, M3] Track EOM-EE-CCSD roots by both transition densities across geometries')
 register('eom_grad', 'eom_grad',
          doc='[G10, M3] Analytic valence EOM-EE-CCSD gradients and tracked geometry scans')
+register('eom_population', 'eom_population',
+         doc='[G15, M3] EOM-EE-CCSD state and transition populations, '
+             'natural difference orbitals and both sets of natural transition orbitals')
+register('adc_population', 'adc_population',
+         doc='[G15, M3] Restricted EE-ADC(2) state populations and natural '
+             'difference and transition orbitals on CPU and GPU')
 register('mcpdft', 'mcpdft_gpu',
          doc='[M8] MC-PDFT energies on the GPU CASSCF (mcpdft_gpu.MCPDFT)')
 register('nevpt2', 'nevpt2_gpu',
