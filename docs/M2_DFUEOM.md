@@ -24,7 +24,8 @@ PySCF's attributes (`conv_tol`, `max_cycle`, `max_space`) and methods
 (`make_imds`, `get_diag`, `matvec`, `gen_matvec`, `get_init_guess`,
 `vector_to_amplitudes`). The eigenvectors come back as host arrays in
 PySCF's packed layouts. [M3](M3_UEOM_DYSON.md) adds IP and EA left
-vectors, `l_matvec` and ground-state Dyson orbitals.
+vectors, `l_matvec` and ground-state Dyson orbitals. [Neutral EE](M3_UEOM_PROPERTIES.md)
+adds spin-conserving left vectors and absorption with or without CVS.
 
 **Definition.** The spin-block equations and vector layouts follow
 [PySCF EOM-CCSD](https://pyscf.org/user/cc.html) and
@@ -340,9 +341,9 @@ device cannot hold it beside the intermediates (ferrocenium spin flip,
 
 ## Limits
 
-- **EE and spin flip** still have only right vectors. Open-shell EE
-  transition moments, oscillator strengths, EOM densities and gradients
-  remain open. The charged IP/EA solvers support `left=True` and
+- Spin flip provides right vectors. Spin-conserving EE supports
+  [left vectors and ground-state transition densities](M3_UEOM_PROPERTIES.md).
+  Excited-state gradients remain open. The charged IP/EA solvers support `left=True` and
   [Dyson orbitals](M3_UEOM_DYSON.md). The partitioned IP/EA equations
   (`partition='mp'` or `'full'`) raise `NotImplementedError`.
 - [CVS-EOM](M3_CVS.md) covers IP and spin-conserving EE for selected

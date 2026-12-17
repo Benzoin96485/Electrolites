@@ -12,7 +12,8 @@ guesses and diagonals are PySCF's term for term. What is ours:
   ``get_ovvv`` & co. formed from B on request;
 - the four-virtual contractions (``_contract_vvvv_t2`` and siblings) as
   fitted ladders in virtual blocks, never a v^4 array;
-- the packed transposes for left IP/EA eigenvectors (``_ueom_left``);
+- the packed transposes for IP/EA (``_ueom_left``) and spin-conserving
+  EE (the homogeneous UCCSD Lambda equations);
 - the Davidson solver (``eom_gpu._davidson_nosym``) on the device.
 
     mycc = DFUCCSD(mf, frozen=ncore).run()
@@ -430,7 +431,7 @@ def _ladder_inputs(kind, eom, v, t1, left=False):
     nmo, nocc = eom.nmo, eom.nocc
     if kind == 'EE':
         r1, r2 = vector_to_amplitudes(v, nmo, nocc)
-        aa, ab, bb = _du.make_tau(r2, r1, t1, 2)
+        aa, ab, bb = r2 if left else _du.make_tau(r2, r1, t1, 2)
         return [(aa, 0, 0, True, True), (ab, 0, 1, False, False),
                 (bb, 1, 1, True, True)]
     if kind == 'EA':
@@ -628,6 +629,28 @@ def _check_nroots(nroots):
         raise ValueError('nroots must be a positive integer')
 
 
+def _ee_left_imds(eom):
+    from electrolites import dfuccsd_grad
+    cc = eom._cc
+    return dfuccsd_grad.make_intermediates(cc.base, cc.t1, cc.t2, cc._eris)
+
+
+def _action_data(eom, imds, diag, left):
+    """Use the same preconditioner on both sides of the eigenproblem."""
+    if left and eom._kind == 'EE-SF':
+        raise NotImplementedError('left spin-flip EOM vectors are unavailable')
+    if left and eom._kind == 'EE':
+        # Drop a temporary right-hand W_vovv before allocating W_vvvo.
+        if diag is None:
+            diag = eom.get_diag(imds)
+        return _ee_left_imds(eom), diag
+    if imds is None:
+        imds = eom.make_imds()
+    if diag is None:
+        diag = eom._diag(imds)
+    return imds, diag
+
+
 def _kernel(eom, kind, nroots, koopmans, guess, imds, diag=None, left=False):
     """PySCF's ``eom_rccsd.kernel`` with the device Davidson."""
     log = logger.new_logger(eom)
@@ -641,11 +664,8 @@ def _kernel(eom, kind, nroots, koopmans, guess, imds, diag=None, left=False):
         if eom.conv_tol_residual <= 0 or not numpy.isfinite(eom.conv_tol_residual):
             raise ValueError('conv_tol_residual must be finite and positive')
         residual_tol = min(residual_tol, eom.conv_tol_residual)
-    if imds is None:
-        imds = eom.make_imds()
-        t0 = log.timer('EOM-%s-CCSD intermediates' % kind, *t0)
-    if diag is None:
-        diag = eom._diag(imds)
+    imds, diag = _action_data(eom, imds, diag, left)
+    t0 = log.timer('EOM-%s-CCSD intermediates' % kind, *t0)
     diag = cp.asarray(diag)
     size = eom.vector_size()
     if not size or diag.shape != (size,) or cp.iscomplexobj(diag):
@@ -740,7 +760,16 @@ def _gpu_class(name, kind, matvec, diag, imds_maker, diag_index=None):
                 if kind == 'EA':
                     return _ueom_left.ea(self, v, imds, _einsum,
                                          _add_vvvv_ea, _du.make_tau)
-                raise NotImplementedError('DF-UEOM: left vectors require IP or EA')
+                if kind == 'EE':
+                    from electrolites import dfuccsd_grad
+                    cc = self._cc
+                    l1, l2 = self.vector_to_amplitudes(v)
+                    ladders = cc._add_vvvv(None, l2, cc._eris)
+                    y1, y2 = dfuccsd_grad.update_lambda(
+                        cc.base, cc.t1, cc.t2, l1, l2, cc._eris, imds,
+                        linear=True, ladders=ladders)
+                    return amplitudes_to_vector(y1, y2)
+                raise NotImplementedError('left spin-flip EOM vectors are unavailable')
             return getattr(_eu(), matvec)(self, v, imds)
 
         def matvec(self, vector, imds=None, diag=None):
@@ -749,12 +778,7 @@ def _gpu_class(name, kind, matvec, diag, imds_maker, diag_index=None):
             return cp.asnumpy(self._matvec(cp.asarray(vector), imds))
 
         def gen_matvec(self, imds=None, diag=None, left=False, **kwargs):
-            if left and kind not in ('IP', 'EA'):
-                raise NotImplementedError('DF-UEOM: left vectors require IP or EA')
-            if imds is None:
-                imds = self.make_imds()
-            if diag is None:
-                diag = self._diag(imds)
+            imds, diag = _action_data(self, imds, diag, left)
 
             def mv(xs):
                 return [cp.asnumpy(self._matvec(cp.asarray(x), imds, left=left))
@@ -765,14 +789,17 @@ def _gpu_class(name, kind, matvec, diag, imds_maker, diag_index=None):
         def _run(self, nroots, koopmans, guess, imds, diag=None, left=False):
             return _kernel(self, kind, nroots, koopmans, guess, imds, diag, left)
 
-    if kind in ('IP', 'EA'):
+    if kind in ('IP', 'EA', 'EE'):
         def l_matvec(self, vector, imds=None, diag=None):
-            """Apply the transpose in the packed IP or EA representation."""
-            if imds is None:
+            """Apply the transpose. For repeated EE calls use gen_matvec."""
+            if kind == 'EE':
+                imds = _ee_left_imds(self)
+            elif imds is None:
                 imds = self.make_imds()
             return cp.asnumpy(self._matvec(cp.asarray(vector), imds, left=True))
         GPU.l_matvec = l_matvec
 
+    if kind in ('IP', 'EA'):
         def kernel(self, nroots=1, left=False, koopmans=False, guess=None,
                    partition=None, eris=None, imds=None):
             if partition is not None:
@@ -781,9 +808,9 @@ def _gpu_class(name, kind, matvec, diag, imds_maker, diag_index=None):
             return self._run(nroots, koopmans, guess, imds, left=left)
     else:
         def kernel(self, nroots=1, koopmans=False, guess=None, eris=None,
-                   imds=None, diag=None):
+                   imds=None, diag=None, *, left=False):
             _check_eris(self._base_cc, eris)
-            return self._run(nroots, koopmans, guess, imds, diag)
+            return self._run(nroots, koopmans, guess, imds, diag, left=left)
     GPU.kernel = kernel
     setattr(GPU, {'IP': 'ipccsd', 'EA': 'eaccsd', 'EE': 'eomee_ccsd',
                   'EE-SF': 'eomsf_ccsd'}[kind], kernel)

@@ -7,7 +7,7 @@ and a converged GPU CCSD reference.
 | Reference | Core ionization (IP) | Neutral core excitation (EE) |
 |---|---|---|
 | RHF with GPU CCSD or DFCCSD | Left and right roots | Singlet left and right roots, length-gauge dipoles and oscillator strengths |
-| UHF or semicanonical high-spin ROHF with DFUCCSD | Left and right roots, spin selection and two-sided Dyson orbitals | Spin-conserving right roots |
+| UHF or semicanonical high-spin ROHF with DFUCCSD | Left and right roots, spin selection and two-sided Dyson orbitals | [Spin-conserving left and right roots and absorption](M3_UEOM_PROPERTIES.md) |
 
 ## Choosing a core hole
 
@@ -60,6 +60,11 @@ products are 0.79906632 and 0.79205997. See [Dyson conventions](M3_UEOM_DYSON.md
 for the two bra directions and the distinction between the norm product
 and the signed residue. Restricting the hole to the removed spin gives
 15.07853538 Eh for beta and 15.11973751 Eh for alpha.
+
+For open-shell absorption use `roots, props = cvs.absorption(mc, core=0, nroots=3)`.
+For the individual active-space transition densities use
+`mc.eomee_properties(nroots=3, core=0, with_density=True)`.
+See [open-shell EE](M3_UEOM_PROPERTIES.md) for the packed metric.
 
 ## Singlet absorption
 
@@ -199,7 +204,7 @@ places in Eh.
 * The CPU layout test selects holes in unpacked PySCF tensors and
   checks both packing directions, asymmetric spin selections,
   noncontiguous frozen orbitals, invalid inputs and the singlet metric.
-* On an A100-40GB the GPU test checked 28 right and 11 left roots.
+* On an A100-40GB the original GPU test checked 28 right and 11 left roots.
   Small systems use dense projected PySCF matrices. The larger systems
   use independent PySCF actions on the same orbitals and amplitudes.
   The largest projected residual was below 8.97e-10 Eh against a limit
@@ -208,6 +213,9 @@ places in Eh.
   storage. The test also checks the Dyson residues in AO and MO bases.
   This run took 91 s including the CPU checks. The sampled peak of
   1716 MiB at 0.3 s intervals is a lower bound for this small suite.
+  With [open-shell EE left vectors](M3_UEOM_PROPERTIES.md), the rerun
+  covered 28 right and 14 left roots, including the three UHF NH₂
+  core excitations. The largest residual remained below 8.97e-10 Eh.
 * The neutral property check constructs the similarity-transformed
   Hamiltonian and dipoles directly in a determinant basis. It selects
   core holes from occupation bit strings and keeps the full ground
@@ -216,6 +224,5 @@ places in Eh.
   largest oscillator-strength difference was 4.70e-11 in the final
   run, with the degenerate pair summed. Both limits are 1e-7.
 
-Open-shell neutral left vectors and intensities, spin-flip CVS, core
-gradients, CCSD(2) and frozen-core variants that remove the selected
+Spin-flip CVS, core gradients, CVS-CCSD(2) and frozen-core variants that remove the selected
 hole from the ground-state amplitudes remain outside this implementation.
