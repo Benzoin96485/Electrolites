@@ -1,0 +1,201 @@
+"""Mixed electric-field and nuclear derivatives for molecular Raman activities."""
+from copy import copy
+from numbers import Integral, Real
+
+import numpy as np
+
+from ._polar_response import static_response
+from ._population import array_module, host, real_array
+
+
+def reference(mf):
+    """Isolate mutable SCF and PCM state at the fixed geometry."""
+    if not mf.converged:
+        raise ValueError('converge the reference before computing Raman activities')
+    mol = mf.mol
+    if (hasattr(mol, 'lattice_vectors') or mol.has_ecp() or getattr(mol, 'pseudo', None)
+            or getattr(mf, 'with_x2c', None) is not None or hasattr(mf, 'field_components')
+            or getattr(mf, 'mm_mol', None) is not None or getattr(mf, 'electric_field', None) is not None):
+        raise NotImplementedError('Raman requires an all-electron molecule without external fields')
+    xp = array_module(mf.mo_coeff)
+    coeff = real_array(xp, mf.mo_coeff, 'orbitals')
+    occ = host(mf.mo_occ)
+    if (occ.ndim not in (1, 2) or (occ.ndim == 2 and len(occ) != 2)
+            or coeff.shape != (*occ.shape[:-1], mol.nao, occ.shape[-1])
+            or not np.isin(occ, (0, 2 if occ.ndim == 1 else 1)).all()
+            or occ.sum() != mol.nelectron):
+        raise NotImplementedError('Raman requires integer RHF/RKS or UHF/UKS occupations')
+    if hasattr(mf, 'xc') and mf.do_nlc():
+        raise NotImplementedError('nonlocal XC Raman derivatives')
+    obj = mf.copy()
+    obj.scf_summary = {}
+    obj.chkfile = None
+    pcm = getattr(mf, 'with_solvent', None)
+    if pcm is not None:
+        if xp is np:
+            from pyscf.solvent.pcm import PCM
+        else:
+            from gpu4pyscf.solvent.pcm import PCM
+        frozen_dm = getattr(pcm, 'frozen_dm0_for_finite_difference_without_response', None)
+        if (not isinstance(pcm, PCM) or pcm.method.upper() not in ('C-PCM', 'CPCM')
+                or pcm.frozen or frozen_dm is not None):
+            raise NotImplementedError('Raman supports unfrozen equilibrium C-PCM only')
+        obj.with_solvent = copy(pcm)
+        obj.with_solvent._intermediates = copy(pcm._intermediates)
+        obj.with_solvent.equilibrium_solvation = True
+    return obj
+
+
+def _fixed_cavity(pcm, xp):
+    """Reuse C-PCM integrals and factorization on the private driver at fixed R."""
+    from scipy.linalg import lu_factor, lu_solve
+
+    if not pcm._intermediates:
+        pcm.build()
+    cache = pcm._intermediates
+    mol = pcm.mol
+    nao = mol.nao
+    coords = pcm.surface['grid_coords']
+    # Bound this optional cache. Larger cavities use the backend's blocked
+    # contractions throughout, with the same charge solver.
+    if len(coords)*nao**2*8 <= min(64*1024**2, mol.max_memory*1.e5):
+        exponents = pcm.surface['charge_exp']**2
+        if xp is np:
+            from pyscf import df, gto
+            fake = gto.fakemol_for_charges(coords, expnt=exponents)
+            fake.cart = mol.cart
+            ints = df.incore.aux_e2(mol, fake, intor='int3c2e', aosym='s1').transpose(2, 0, 1)
+        else:
+            from gpu4pyscf.gto.int3c1e import int1e_grids
+            ints = int1e_grids(mol, coords, charge_exponents=exponents, intopt=pcm.intopt)
+        surface = xp.asarray(ints).reshape(len(coords), -1)
+        pcm._get_v = lambda d: d.reshape(-1, nao**2) @ surface.T
+        pcm._get_vmat = lambda q: -(q @ surface).reshape(-1, nao, nao)
+    if xp is not np:
+        return
+    # K = S is symmetric and R = -f I for C-PCM, so the forward and
+    # adjoint charges are identical. GPU4PySCF already caches its LU.
+    lu = lu_factor(cache['K'])
+    factor = -cache['f_epsilon']
+    # Keep the closures independent of the object they are attached to so
+    # the surface integrals and LU can be released after the last field.
+    ops = copy(pcm)
+
+    def charges(potential):
+        return factor*lu_solve(lu, potential.T).T
+
+    def potential(dm):
+        if dm.ndim == 3:
+            dm = dm.sum(axis=0)
+        v = ops.v_grids_n - ops._get_v(dm[None])[0]
+        q = charges(v)
+        cache.update(dm=dm[None], q=q, q_sym=q, v_grids=v)
+        return .5*(q @ v), ops._get_vmat(q)[0]
+
+    def response(dms):
+        v = -ops._get_v(dms.reshape(-1, nao, nao))
+        return ops._get_vmat(charges(v)).reshape(dms.shape)
+
+    pcm._get_vind = potential
+    pcm._B_dot_x = response
+
+
+def _polish(mf, xp, h, s, tol):
+    """Converge the commutator before the second difference amplifies SCF noise."""
+    from pyscf.lib.diis import DIIS
+
+    diis = DIIS()
+    for _ in range(24):
+        dm = mf.make_rdm1()
+        v = mf.get_veff(mf.mol, dm)
+        fock = mf.get_fock(h, s, v, dm)
+        err = fock @ dm @ s
+        err = err - err.swapaxes(-1, -2)
+        norm = float(abs(err).max())
+        if not np.isfinite(norm):
+            raise RuntimeError('nonfinite Raman field residual')
+        # Keep the original SCF orthogonal space even for a rectangular C.
+        c = xp.asarray(mf.mo_coeff)
+        if norm > tol:
+            fock = xp.asarray(diis.update(host(fock), xerr=host(err)*1e8))
+        energy, rotation = xp.linalg.eigh(c.swapaxes(-1, -2) @ fock @ c)
+        mf.mo_energy, mf.mo_coeff = energy, c @ rotation
+        if norm <= tol:
+            return norm
+    raise RuntimeError(f'unconverged Raman field SCF (commutator {norm:.3g})')
+
+
+def derivative(mf, step, extrapolate, *, conv_tol=1e-10, conv_tol_grad=1e-6,
+               max_cycle=100, first_order_guess=True):
+    """Evaluate -d²g/dF² for a private SCF driver from reference()."""
+    for arg in (step, conv_tol, conv_tol_grad):
+        if not isinstance(arg, Real) or isinstance(arg, bool) or not np.isfinite(arg) or arg <= 0:
+            raise ValueError('positive finite field step and tolerances required')
+    if (not isinstance(max_cycle, Integral) or isinstance(max_cycle, bool) or max_cycle < 1
+            or not isinstance(extrapolate, (bool, np.bool_))):
+        raise ValueError('expected a positive max_cycle and a boolean extrapolate')
+    mol = mf.mol
+    xp = array_module(mf.mo_coeff)
+    if getattr(mf, 'with_solvent', None) is not None:
+        _fixed_cavity(mf.with_solvent, xp)
+    with mol.with_common_orig((0, 0, 0)):
+        mu = xp.asarray(mol.intor_symmetric('int1e_r', comp=3))
+        dmu = -xp.asarray(mol.intor('int1e_irp')).reshape(3, 3, mol.nao, mol.nao)
+    h0, s = xp.asarray(mf.get_hcore()), xp.asarray(mf.get_ovlp())
+    dm0 = xp.asarray(mf.make_rdm1())
+    if first_order_guess:
+        r = static_response(mf, mu, xp, 1e-9, 80)
+        pdm = r['dms'][0] if r['restricted'] else xp.stack(r['dms'], axis=1)
+        del r
+    mf.conv_tol = conv_tol
+    mf.conv_tol_grad = conv_tol_grad
+    mf.max_cycle = max_cycle
+    slices = mol.aoslice_by_atom()[:, 2:]
+    cycles = []
+    residuals = []
+
+    def gradient(field):
+        e = xp.asarray(field)
+        h = h0 + xp.einsum('d,dij->ij', e, mu)
+        mf.get_hcore = lambda *args, **kwargs: h
+        guess = dm0 + xp.einsum('d,d...->...', e, pdm) if first_order_guess else dm0
+        mf.kernel(dm0=guess)
+        cycles.append(getattr(mf, 'cycles', -1))
+        if not mf.converged:
+            raise RuntimeError(f'unconverged Raman field SCF at {field}')
+        residuals.append(_polish(mf, xp, h, s, 2e-11))
+        grad = mf.Gradients()
+        if getattr(mf, 'with_solvent', None) is not None and not hasattr(grad, 'de_solvent'):
+            raise NotImplementedError('attached gradient driver does not include the solvent')
+        if hasattr(grad, 'grid_response'):
+            grad.grid_response = True
+        g = xp.asarray(grad.kernel())
+        dm = xp.asarray(mf.make_rdm1())
+        if dm.ndim == 3:
+            dm = dm.sum(axis=0)
+        # Explicit derivative of the electronic and nuclear field energy.
+        # int1e_irp differentiates the ket. The bra contributes equally.
+        t = 2*xp.einsum('d,dxij,ij->xj', e, dmu, dm)
+        for a, (p0, p1) in enumerate(slices):
+            g[a] += t[:, p0:p1].sum(axis=1) - mol.atom_charge(a)*e
+        return host(g).copy()
+
+    g0 = gradient(np.zeros(3))
+
+    def second(direction):
+        def central(h):
+            return (2*g0-gradient(h*direction)-gradient(-h*direction))/h**2
+
+        large = central(step)
+        return (4*central(step/2)-large)/3 if extrapolate else large
+
+    da = np.empty((mol.natm, 3, 3, 3))
+    unit = np.eye(3)
+    for i in range(3):
+        da[:, :, i, i] = second(unit[i])
+    for i, j in ((0, 1), (0, 2), (1, 2)):
+        total = second(unit[i]+unit[j])
+        da[:, :, i, j] = da[:, :, j, i] = (total-da[:, :, i, i]-da[:, :, j, j])/2
+    if not np.isfinite(da).all():
+        raise RuntimeError('nonfinite polarizability derivative')
+    return da, cycles, max(residuals)
