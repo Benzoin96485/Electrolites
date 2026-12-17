@@ -1,4 +1,4 @@
-"""Restricted TDA and TDHF/TDDFT orbital response in the AO basis."""
+"""Restricted TD response and shared orbital equation solvers."""
 from dataclasses import dataclass
 from numbers import Integral
 
@@ -24,17 +24,16 @@ class Response:
     tda: bool
 
 
-def _amplitudes(td, state):
-    mol, occ, no = _reference(td._scf)
-    if (not isinstance(getattr(td, 'singlet', None), (bool, np.bool_)) or
-            getattr(td._scf, 'with_df', None) is not None or
+def _check_environment(td):
+    mol = td._scf.mol
+    if (getattr(td._scf, 'with_df', None) is not None or
             getattr(td, 'with_solvent', None) is not None or
             hasattr(mol, 'lattice_vectors') or mol.cart or np.any(mol.atom_charges() == 0) or
             getattr(td._scf, 'disp', None) or getattr(td._scf, 'mm_mol', None) is not None):
-        raise NotImplementedError('requires conventional molecular RHF/RKS in a spherical basis')
-    frozen = getattr(td, 'frozen', None)
-    if frozen is not None and not (isinstance(frozen, Integral) and frozen == 0):
-        raise NotImplementedError('frozen TD orbitals require additional orbital response')
+        raise NotImplementedError('requires conventional molecular HF/KS in a spherical basis')
+
+
+def _energy(td, state):
     if (not isinstance(state, Integral) or isinstance(state, bool) or state < 1 or
             td.xy is None or td.e is None or state > min(len(td.xy), len(td.e))):
         raise ValueError('choose a computed one-based state')
@@ -49,6 +48,18 @@ def _amplitudes(td, state):
         raise ValueError('expected a positive real excitation energy')
     if np.any(abs(np.delete(energies, state-1)-e) < 1e-9):
         raise NotImplementedError('degenerate TD states require a subspace treatment')
+    return float(e)
+
+
+def _amplitudes(td, state):
+    mol, occ, no = _reference(td._scf)
+    _check_environment(td)
+    if not isinstance(getattr(td, 'singlet', None), (bool, np.bool_)):
+        raise NotImplementedError('requires a restricted singlet or triplet')
+    frozen = getattr(td, 'frozen', None)
+    if frozen is not None and not (isinstance(frozen, Integral) and frozen == 0):
+        raise NotImplementedError('frozen TD orbitals require additional orbital response')
+    e = _energy(td, state)
     xp = array_module(td._scf.mo_coeff)
     x, y = td.xy[state-1]
     x = real_array(xp, x, 'X')
@@ -58,7 +69,7 @@ def _amplitudes(td, state):
         raise ValueError('expected occupied-by-virtual amplitudes')
     if abs(2*float(xp.sum(x*x-y*y))-1.) > 1e-6:
         raise ValueError('invalid restricted X/Y normalization')
-    return xp, occ, float(e), (x+y).T, (x-y).T, tda
+    return xp, occ, e, (x+y).T, (x-y).T, tda
 
 
 def _functional(mf):
@@ -72,7 +83,7 @@ def _functional(mf):
     if kind == 'MGGA' and libxc.needs_laplacian(mf.xc):
         raise NotImplementedError('Laplacian-dependent XC')
     ni.libxc.test_deriv_order(mf.xc, 3, raise_error=True)
-    omega, alpha, hyb = ni.rsh_and_hybrid_coeff(mf.xc, spin=0)
+    omega, alpha, hyb = ni.rsh_and_hybrid_coeff(mf.xc, spin=mf.mol.spin)
     if omega < 0:
         raise NotImplementedError('negative range separation')
     terms = [(hyb, 0.)]
@@ -81,16 +92,8 @@ def _functional(mf):
     return kind, tuple((float(k), float(w)) for k, w in terms if k)
 
 
-def _relax(response, o, v, gap, rhs, tol, max_cycle, xp):
-    """Solve the charge-channel adjoint and check it before preconditioning."""
-    def potential(z):
-        d = v @ z.reshape(gap.shape) @ o.T
-        return response(d+d.T)
-
-    def aop(z):
-        return (2*(v.T @ potential(z) @ o)/gap).reshape(z.shape)
-
-    b = (-rhs/gap).reshape(1, -1)
+def _adjoint(aop, b, tol, max_cycle, xp):
+    """Solve a gap-preconditioned orbital system with one right hand side."""
     if float(xp.linalg.norm(b)) < tol:
         z = xp.zeros_like(b)
     elif xp is np:
@@ -104,7 +107,20 @@ def _relax(response, o, v, gap, rhs, tol, max_cycle, xp):
     else:
         from .nmr_uks import krylov_refined
         z = krylov_refined(aop, b, tol, max_cycle)
-    z = z.reshape(gap.shape)
+    return z
+
+
+def _relax(response, o, v, gap, rhs, tol, max_cycle, xp):
+    """Solve the charge-channel adjoint and check it before preconditioning."""
+    def potential(z):
+        d = v @ z.reshape(gap.shape) @ o.T
+        return response(d+d.T)
+
+    def aop(z):
+        return (2*(v.T @ potential(z) @ o)/gap).reshape(z.shape)
+
+    b = (-rhs/gap).reshape(1, -1)
+    z = _adjoint(aop, b, tol, max_cycle, xp).reshape(gap.shape)
     vz = potential(z)
     residual = float(abs(rhs + z*gap + 2*v.T @ vz @ o).max())
     if not np.isfinite(residual) or residual > max(1e-8, 20*tol):

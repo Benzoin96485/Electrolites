@@ -19,7 +19,7 @@ def molecule(name):
     return gto.M(atom=';'.join(atoms), basis='def2-svp', verbose=0)
 
 
-def _polish(mf):
+def _polish(mf, tol=2e-13):
     """Reduce orbital noise before differencing nonvariational TD energies."""
     from pyscf.lib.diis import DIIS
     diis = DIIS()
@@ -34,8 +34,8 @@ def _polish(mf):
         vhf = mf.get_veff(mf.mol, d)
         f = h + vhf
         r = f @ d @ s
-        r = r-r.T
-        if float(abs(r).max()) < 2e-13:
+        r = r-r.swapaxes(-1, -2)
+        if float(abs(r).max()) < tol:
             mf.e_tot = mf.energy_tot(dm=d, h1e=h, vhf=vhf)
             mf.mo_energy, mf.mo_coeff = mf.eig(f, s, **eig_args)
             return

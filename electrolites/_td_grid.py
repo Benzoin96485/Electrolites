@@ -1,4 +1,4 @@
-"""Semilocal XC terms of the restricted TD Lagrangian.
+"""Semilocal XC terms of the TD Lagrangian.
 
 All densities are real symmetric AO matrices. The two passes first build
 the orbital source, then differentiate at the relaxed difference density.
@@ -104,6 +104,30 @@ def source(mf, kind, d0, plus, xp, size, singlet):
         ft += _matrix(ao, w*u, xp)
         kt += _matrix(ao, w*h, xp)
     return ft, kt
+
+
+def unrestricted_kxc(mf, kind, ground, plus, xp, size):
+    """Contract the third XC derivative with both spin transition densities.
+
+    Keep the two spin indices distinct until each contraction. The leading
+    pair of indices on k selects the spin and component of the output.
+    """
+    out = xp.zeros_like(ground)
+    for coords, w, _, _ in _blocks(mf, xp, size, False):
+        ao = _ao(mf, coords, int(kind != 'LDA'), xp)
+        rho = xp.stack([_density(ao, d, kind, xp) for d in ground])
+        p = xp.stack([_density(ao, d, kind, xp) for d in plus])
+        if kind == 'LDA':
+            rho = rho[:, 0]
+        k = mf._numint.eval_xc_eff(mf.xc, rho, deriv=3, xctype=kind, spin=1)[3]
+        # Combine spin and density component, retaining the grid axis.
+        p = p.reshape(-1, len(w))
+        k = k.reshape((len(p),)*3 + (len(w),))
+        kp = xp.einsum('ijkg,kg->ijg', k, p)
+        h = xp.einsum('ijg,jg->ig', kp, p).reshape(2, -1, len(w))
+        for s in (0, 1):
+            out[s] += _matrix(ao, w*h[s], xp)
+    return out
 
 
 def _spatial(ao, d, u, xp):

@@ -24,6 +24,12 @@ def _molecule(row):
 
 
 def _matrices(folder, mol, reference, *, fixed=False, scf_density=False):
+    label = 'scf{}' if scf_density else 'autoci{}' + ('ur' if fixed else 're')
+    return _read_pair(folder, mol, reference, label)
+
+
+def _read_pair(folder, mol, reference, label):
+    """Read a named ORCA charge and spin density in the PySCF AO order."""
     d = json.loads((folder / 'calc.json').read_text())['Molecule']
     if (d['CoordinateUnits'] != 'Angs' or d['HFTyp'] != reference
             or d['Multiplicity'] != mol.spin+1 or d['Charge'] != mol.charge
@@ -31,7 +37,7 @@ def _matrices(folder, mol, reference, *, fixed=False, scf_density=False):
             or not np.allclose([a['Coords'] for a in d['Atoms']],
                                mol.atom_coords(unit='Angstrom'), atol=1e-8, rtol=0)):
         raise ValueError(f'unexpected reference in {folder}')
-    # This mapping is specific to the spherical cc-pVDZ H/C/N/O cases.
+    # The cc-pVDZ and def2-SVP H/C/N/O controls use the same spherical shell order.
     order = []
     for _, _, start, end in mol.aoslice_by_atom():
         block = {5: (0, 1, 3, 4, 2),
@@ -42,7 +48,6 @@ def _matrices(folder, mol, reference, *, fixed=False, scf_density=False):
     if not np.allclose(overlap, mol.intor_symmetric('int1e_ovlp'), rtol=0, atol=1e-8):
         raise ValueError(f'check AO order and basis in {folder}')
     tables = d['Densities']
-    label = 'scf{}' if scf_density else 'autoci{}' + ('ur' if fixed else 're')
     total = np.array(tables[label.format('p')])[p]
     spin = np.zeros_like(total) if reference == 'RHF' else np.array(tables[label.format('r')])[p]
     pair = .5*np.stack((total+spin, total-spin))
@@ -74,7 +79,7 @@ def _check_printed(mol, output, overlap, pair, reference):
         if reference == 'RHF':
             expected = expected[:, :1]
         if values.shape != expected.shape or not np.allclose(values, expected, atol=5.1e-7, rtol=0):
-            raise ValueError(f'inconsistent ground-state {method} charges or spin')
+            raise ValueError(f'inconsistent {method} charges or spin')
 
 
 def extract(path):

@@ -356,7 +356,7 @@ register('excited_population', 'excited_population',
          doc='[roadmap G15] TDA and TDHF/TDDFT populations, transition and '
              'difference densities, attachment and detachment with Mulliken, '
              'Löwdin and Hirshfeld partitions. Optional orbital relaxation '
-             'for conventional closed-shell references on CPU or GPU.')
+             'for conventional RHF/RKS and UHF/UKS on CPU or GPU.')
 
 register('triplet_grad', 'triplet_grad',
          doc='[roadmap G02] Analytic triplet TDA and TDHF/TDDFT gradients '
