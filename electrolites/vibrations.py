@@ -1,0 +1,209 @@
+"""Harmonic Raman and iron NRVS spectra on a common molecular Hessian (I13).
+
+Use atomic units for Cartesian derivatives and Hessians, amu for masses and
+cm^-1 for wavenumbers. See docs/M3_VIBRATIONS.md for response conventions.
+"""
+from numbers import Real
+
+import numpy as np
+from pyscf.data import nist
+from pyscf.hessian import thermo
+
+from ._population import host, real_array
+
+__all__ = ['nrvs', 'raman', 'raman_derivative', 'raman_modes', 'broaden']
+
+
+def _real(values, name):
+    return real_array(np, host(values), name)
+
+
+def _positive(x, name):
+    if not isinstance(x, Real) or isinstance(x, bool) or not np.isfinite(x) or x <= 0:
+        raise ValueError(f'{name} must be finite and positive')
+    return float(x)
+
+
+def _inputs(mol, hessian, mass):
+    n = mol.natm
+    if hasattr(mol, 'lattice_vectors') or n < 2:
+        raise ValueError('expected a molecule with at least two atoms')
+    h = _real(hessian, 'hessian')
+    if h.shape == (3*n, 3*n):
+        h = h.reshape(n, 3, n, 3).transpose(0, 2, 1, 3)
+    if h.shape != (n, n, 3, 3):
+        raise ValueError('expected Hessian in (atom,atom,xyz,xyz) or (3N,3N) order')
+    ht = h.transpose(1, 0, 3, 2)
+    # Only the symmetric part contributes to the quadratic energy. Numerical
+    # quadrature can leave a small antisymmetric component even for a native
+    # DFT Hessian. Expose its magnitude and reject large inconsistencies.
+    asymmetry = float(abs(h-ht).max())
+    if asymmetry > max(1e-7, 1e-4*abs(h).max()):
+        raise ValueError(f'Hessian must be symmetric (max difference {asymmetry:.3g})')
+    if mass is None:
+        mass = mol.atom_mass_list(isotope_avg=True)
+    mass = _real(mass, 'mass')
+    if mass.shape != (n,) or np.any(mass <= 0):
+        raise ValueError('expected one positive mass per atom')
+    return (h+ht)*.5, mass, asymmetry
+
+
+def _modes(mol, h, mass):
+    info = thermo.harmonic_analysis(mol, h, mass=mass, imaginary_freq=False)
+    return info['freq_wavenumber'], info['norm_mode']
+
+
+def _powder_fraction(tensor):
+    """Spherical mean of exp(-u.T D u) in the principal frame of D."""
+    from pyscf.dft.gen_grid import MakeAngularGrid
+
+    grid = MakeAngularGrid(302)
+    values = np.linalg.eigvalsh(tensor)
+    return np.exp(-values @ (grid[:, :3]**2).T) @ grid[:, 3]
+
+
+def nrvs(mol, hessian, *, atoms=None, mass=None, isotope_mass=56.935395,
+         recoil=15.8, direction=None):
+    """Zero-temperature iron NRVS with sequential single-site isotope substitution.
+
+    Each site is a separate column. Frequencies use the initial masses.
+    The mode compositions use the substituted normal modes in frequency
+    order. Only positive frequencies contribute to the spectral weights.
+    The default powder result factors the mean recoilless fraction out of
+    the orientational average of each transition. A Cartesian beam direction
+    selects the corresponding single-crystal projection instead.
+    """
+    h, mass, asymmetry = _inputs(mol, hessian, mass)
+    isotope_mass = _positive(isotope_mass, 'isotope_mass')
+    recoil = _positive(recoil, 'recoil')
+    z = mol.atom_charges()
+    if atoms is None:
+        atoms = np.flatnonzero(z == 26)
+    sites = np.asarray(atoms)
+    if (sites.ndim != 1 or not sites.size or sites.dtype.kind not in 'iu'
+            or np.any(sites < 0) or np.any(sites >= mol.natm)
+            or len(np.unique(sites)) != sites.size or np.any(z[sites] != 26)):
+        raise ValueError('select distinct Fe atom indices')
+    freq, _ = _modes(mol, h, mass)
+    positive = np.flatnonzero(freq > 0)
+    w = freq[positive]
+    if not w.size:
+        raise ValueError('no positive vibrational frequencies')
+    displacements = []
+    isotope_frequencies = []
+    for site in sites:
+        m = mass.copy()
+        m[site] = isotope_mass
+        sub_freq, q = _modes(mol, h, m)
+        isotope_frequencies.append(sub_freq)
+        displacements.append(np.sqrt(isotope_mass)*q[:, site])
+    # e[mode, site, xyz] is the mass-normalized iron displacement.
+    e = np.stack(displacements, axis=1)
+    composition = np.einsum('msx,msx->ms', e, e)
+    v = e[positive]
+    scale = recoil/w
+    tensor = np.einsum('msx,msy,m->sxy', v, v, scale)
+    i, j = np.triu_indices(len(w))
+    if direction is None:
+        rf = _powder_fraction(tensor)
+        weight = composition[positive]/3
+        # <(a.u)^2 (b.u)^2> = (a² b² + 2 (a.b)²)/15 on the unit sphere.
+        dot = np.einsum('psx,psx->ps', v[i], v[j])
+        fourth = (9*weight[i]*weight[j] + 2*dot**2)/15
+    else:
+        u = _real(direction, 'direction')
+        if u.shape != (3,) or not np.linalg.norm(u):
+            raise ValueError('expected a nonzero beam direction with three components')
+        u = u/np.linalg.norm(u)
+        weight = (v @ u)**2
+        rf = np.exp(-(scale @ weight))
+        fourth = weight[i]*weight[j]
+    single = rf*weight*scale[:, None]
+    double = rf*fourth*(scale[i]*scale[j]/(1+(i == j)))[:, None]
+    return dict(sites=sites, all_frequencies=freq, hessian_asymmetry=asymmetry,
+                isotope_frequencies=np.stack(isotope_frequencies, axis=1),
+                composition=composition, mode_index=positive, frequency=w,
+                pvdos=weight, recoilless=rf, one_phonon=single,
+                pairs=positive[np.column_stack((i, j))], two_frequency=w[i]+w[j],
+                two_phonon=double)
+
+
+def broaden(frequency, weights, grid, fwhm):
+    """Apply unit-area Gaussian lines to sticks. Preserve trailing channels."""
+    freq = _real(frequency, 'frequency')
+    weight = _real(weights, 'weights')
+    grid = _real(grid, 'grid')
+    sigma = _positive(fwhm, 'fwhm')/np.sqrt(8*np.log(2))
+    if (freq.ndim != 1 or not freq.size or weight.ndim == 0 or len(weight) != len(freq)
+            or grid.ndim != 1 or not grid.size or np.any(np.diff(grid) <= 0)):
+        raise ValueError('expected one weight per line and a strictly increasing grid')
+    out = np.zeros((len(grid), *weight.shape[1:]))
+    block = max(1, 1000000//len(grid))
+    for start in range(0, len(freq), block):
+        sl = slice(start, start+block)
+        g = np.exp(-.5*((grid[:, None]-freq[sl])/sigma)**2)
+        out += np.tensordot(g, weight[sl], axes=1)
+    return out/(np.sqrt(2*np.pi)*sigma)
+
+
+def raman_derivative(mf, *, step=.004, extrapolate=True, max_cycle=100):
+    """Cartesian d alpha / d R in bohr², ordered (atom, xyz, field, field).
+
+    Uses 25 gradients at two field steps, or 13 with extrapolate=False.
+    A C-PCM reference uses static equilibrium solvent response.
+    """
+    from . import _raman
+
+    obj = _raman.reference(mf)
+    return _raman.derivative(obj, step, extrapolate, max_cycle=max_cycle)[0]
+
+
+def raman_modes(mol, hessian, derivative, *, mass=None, laser_nm=None, temperature=298.15):
+    """Project Cartesian polarizability derivatives into harmonic normal modes.
+
+    Activities are in Å⁴/amu. Optional relative Stokes weights omit the
+    mode-independent scale. Imaginary modes have negative frequencies and
+    no Stokes intensity. Inactive modes have zero depolarization by convention.
+    """
+    h, mass, asymmetry = _inputs(mol, hessian, mass)
+    da = _real(derivative, 'polarizability derivative')
+    if da.shape != (mol.natm, 3, 3, 3) or not np.allclose(da, da.swapaxes(-1, -2), atol=1e-9, rtol=0):
+        raise ValueError('expected symmetric (atom, xyz, field, field) derivatives')
+    freq, modes = _modes(mol, h, mass)
+    tensor = np.einsum('adxy,mad->mxy', da, modes)*nist.BOHR**2
+    mean = np.trace(tensor, axis1=-2, axis2=-1)/3
+    traceless = tensor - mean[:, None, None]*np.eye(3)
+    gamma2 = 1.5*np.einsum('mij,mij->m', traceless, traceless)
+    activity = 45*mean**2 + 7*gamma2
+    denom = 45*mean**2 + 4*gamma2
+    depol = np.divide(3*gamma2, denom, out=np.zeros_like(freq), where=denom > 0)
+    result = dict(frequency=freq, modes=modes, tensor=tensor, activity=activity,
+                  depolarization=depol, hessian_asymmetry=asymmetry)
+    if laser_nm is not None:
+        laser = 1.e7/_positive(laser_nm, 'laser_nm')
+        kT = nist.BOLTZMANN*_positive(temperature, 'temperature')/(nist.PLANCK*nist.LIGHT_SPEED_SI*100)
+        active = (freq > 0) & (freq < laser)
+        w = freq[active]
+        stokes = np.zeros_like(freq)
+        stokes[active] = activity[active]*(1-w/laser)**4/(w*(-np.expm1(-w/kT)))
+        result['stokes'] = stokes
+    return result
+
+
+def raman(mf, hessian=None, *, mass=None, step=.004, extrapolate=True,
+          max_cycle=100, laser_nm=None, temperature=298.15):
+    """Static harmonic Raman activities for RHF/RKS and UHF/UKS, in vacuum or C-PCM.
+
+    Supply a Hessian to reuse existing vibrational modes. Otherwise compute
+    the Hessian of the same reference. Results are returned on the host.
+    """
+    from . import _raman
+
+    obj = _raman.reference(mf)
+    if hessian is None:
+        hessian = obj.Hessian().kernel()
+    da, cycles, residual = _raman.derivative(obj, step, extrapolate, max_cycle=max_cycle)
+    result = raman_modes(mf.mol, hessian, da, mass=mass, laser_nm=laser_nm, temperature=temperature)
+    result.update(derivative=da, cycles=cycles, residual=residual,
+                  backend='gpu' if hasattr(mf.mo_coeff, '__cuda_array_interface__') else 'cpu')
+    return result

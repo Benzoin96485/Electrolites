@@ -22,6 +22,9 @@ tolerance: 1e-2 relative error on H2O+ UHF at conv_tol 1e-10).  Harmonic analysi
 activities (Angstrom^4/amu) and depolarisation ratios as GPU4PySCF's.
 
     freq, act, depol = electrolites.raman_uks.eval_raman_intensity(mf)
+
+For equilibrium C-PCM use the shared CPU/GPU field solver. The
+vibrations.raman interface also exposes mass overrides and Stokes weights.
 """
 import numpy as np
 import cupy as cp
@@ -34,9 +37,6 @@ def _check(mf):
     from gpu4pyscf.scf import hf, uhf, rohf
     if isinstance(mf, rohf.ROHF) or not isinstance(mf, (hf.RHF, uhf.UHF)):
         raise NotImplementedError('Raman: RHF/RKS or UHF/UKS references')
-    if getattr(mf, 'with_solvent', None) is not None:
-        raise NotImplementedError('Raman with a solvent model: use '
-                                  'gpu4pyscf.properties.raman (RHF/RKS)')
 
 
 def polarizability_derivative(mf, dE=2.5e-3, conv_tol=1e-10,
@@ -44,6 +44,13 @@ def polarizability_derivative(mf, dE=2.5e-3, conv_tol=1e-10,
                               first_order_guess=True):
     """d alpha / dR, (natm, 3, 3, 3): (atom, displacement, alpha_xy)."""
     _check(mf)
+    if getattr(mf, 'with_solvent', None) is not None:
+        from . import _raman
+        da, cycles, _ = _raman.derivative(
+            _raman.reference(mf), dE, False, conv_tol=conv_tol, conv_tol_grad=conv_tol_grad,
+            max_cycle=max_cycle, first_order_guess=first_order_guess)
+        polarizability_derivative.cycles = cycles
+        return da
     mol = mf.mol
     nao = mol.nao
     with mol.with_common_orig((0, 0, 0)):
@@ -113,6 +120,14 @@ def eval_raman_intensity(mf, hessian=None):
     """(frequencies cm^-1, Raman activities Angstrom^4/amu, depolarisation
     ratios), RHF/RKS or UHF/UKS."""
     _check(mf)
+    if getattr(mf, 'with_solvent', None) is not None:
+        from .vibrations import raman
+        result = raman(mf, hessian=hessian)
+        polarizability_derivative.cycles = result['cycles']
+        freq = result['frequency']
+        if np.any(freq < 0):
+            freq = np.where(freq < 0, -1j*freq, freq)
+        return freq, result['activity'], result['depolarization']
     mol = mf.mol
     if hessian is None:
         hessian = mf.Hessian().kernel()

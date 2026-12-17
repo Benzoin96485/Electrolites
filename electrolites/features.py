@@ -308,6 +308,9 @@ register('x2c_grad', 'x2c_grad',
              '(x2c_grad.Gradients)')
 register('ghf_td', 'ghf_td_gpu',
          doc='[S6] GHF TDA and TDHF on the GPU (ghf_td_gpu.TDA, TDHF)')
+register('vibrations', 'vibrations',
+         doc='[roadmap I13] Vacuum and equilibrium C-PCM harmonic Raman '
+             'activities on CPU and GPU, isotope substitution and iron NRVS.')
 register('raman_uks', 'raman_uks',
          doc='[O3] Raman activities for UHF/UKS (and RHF/RKS) on the GPU '
              '(raman_uks.eval_raman_intensity)')

@@ -1,0 +1,177 @@
+# Solvent Raman and iron NRVS
+
+[Roadmap I13](Electrolites_Next_Development_Plan.md) covers several independent
+spectroscopies. This part implements static harmonic Raman and zero-temperature
+iron nuclear resonance vibrational spectroscopy (NRVS). VCD, resonance Raman,
+NEARIR and VPT2/GVPT2 remain open.
+
+## Raman activities
+
+```python
+from pyscf import gto, scf, solvent
+from electrolites import vibrations as vib
+
+mol = gto.M(atom="O 0 0 0; H 0 .76 .59; H 0 -.76 .59", basis="def2-svp", verbose=0)
+mf = solvent.PCM(scf.RHF(mol))  # optionally call .to_gpu() here
+mf.with_solvent.eps = 78.355
+mf.with_solvent.lebedev_order = 29
+mf.with_solvent.surface_discretization_method = "ISWIG"
+mf.run(conv_tol=1e-12, conv_tol_grad=1e-8)
+r = vib.raman(mf, laser_nm=532., temperature=298.15)
+print(r["frequency"], r["activity"], r["depolarization"], r["stokes"])
+```
+
+Use a converged, real, integer-occupation molecular RHF/RKS or UHF/UKS
+reference in vacuum or unfrozen C-PCM. The calculation uses equilibrium
+solvent response on a private driver. It excludes ECPs, X2C, nonlocal XC,
+external fields and embedded point charges. The example uses the Gaussian
+[ISWIG cavity](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/solvationmodels.html).
+The existing GPU `raman_uks.eval_raman_intensity` entry point delegates
+solvent cases to this driver and keeps its vacuum algorithm.
+
+- `raman(mf, hessian=h, mass=m)` reuses a Cartesian Hessian. Omit `hessian`
+  to run the backend Hessian at the reference geometry.
+- `raman_derivative(mf)` returns only the Cartesian polarizability derivative
+  in bohr², ordered by atom, displacement axis and two field axes.
+  `raman_modes(mol, h, derivative, mass=m)` can reuse it after isotope changes.
+- Supply Hessians in hartree/bohr² as `(atom, atom, xyz, xyz)` or `(3N, 3N)`,
+  with the same geometry, atom order and axes as the molecule. Both spectra
+  accept host and device arrays. Small quadrature asymmetries are removed
+  before projection. The result reports `hessian_asymmetry`, the largest
+  absolute entry of H − Hᵀ. Values above max(10⁻⁷, 10⁻⁴ max |H|) raise.
+- Masses default to isotope averages in amu. PySCF harmonic analysis projects
+  out rigid motions. Returned arrays are on the host. Frequencies are in cm⁻¹
+  with negative values for imaginary modes. `modes` holds mass-normalized
+  displacements in mode, atom, Cartesian order.
+
+At fixed geometry the solver evaluates −∂²g/∂F² for the energy gradient g.
+It includes the explicit electronic and nuclear field forces, cavity response
+and moving DFT grid terms. A static response calculation predicts each
+initial density. Central differences along x, y, z, x+y, x+z and y+z share
+one zero-field gradient. The default Richardson extrapolation uses field
+steps 0.004 and 0.002 au and 25 gradients. Set `extrapolate=False` for 13.
+Check step sensitivity for soft or nearly degenerate systems.
+
+`cycles` counts the initial SCF iterations per field. Additional iterations
+refine the maximum absolute AO commutator element to 2 × 10⁻¹¹ before final
+diagonalization. `residual` gives the largest such value across the fields.
+Unconverged fields raise. The driver reuses the C-PCM factorization and caches
+the surface integrals when they fit within both 64 MiB and 10% of the
+molecule's memory budget. Larger systems use the backend's blocked contractions.
+
+For each projected tensor T in Å²/√amu define a = tr(T)/3 and
+γ² = 3‖T − aI‖²/2. The [ORCA 7 Raman conventions](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/vibrations.html)
+give the activity S = 45a² + 7γ² in Å⁴/amu and depolarization ratio
+3γ²/(45a² + 4γ²). A vanishing denominator gives zero. With a laser wavelength,
+`stokes` gives relative weights proportional to
+(1 − ν/ν₀)⁴ S / [ν (1 − exp(−hcν/kT))] for 0 < ν < ν₀ and zero elsewhere.
+The laser affects the Stokes factor only. The polarizabilities are static.
+
+## Iron NRVS
+
+This example reuses the bundled Fe₂Cl₆ Hessian. The spectrum has one column
+per selected iron site. `broaden` uses unit-area Gaussian lines with the
+specified full width at half maximum in cm⁻¹.
+
+```python
+import json
+import numpy as np
+from benchmarks.vibrations import DATA, inputs
+from electrolites import vibrations as vib
+
+row = json.loads(DATA.read_text())["cases"]["fe2cl6"]
+mol, h, mass = inputs(row)
+s = vib.nrvs(mol, h, mass=mass)
+grid = np.arange(0., 1200., .25)
+spectrum = vib.broaden(s["frequency"], s["one_phonon"], grid, 10.)
+spectrum += vib.broaden(s["two_frequency"], s["two_phonon"], grid, 10.)
+print(s["sites"], s["recoilless"], spectrum.shape)
+```
+
+`atoms` selects distinct zero-based Fe indices and defaults to all Fe atoms.
+For each site separately the driver substitutes ⁵⁷Fe (56.935395 amu) and
+rediagonalizes the same Hessian. ORCA cites the
+[Petrenko, Sturhahn and Neese NRVS method](https://doi.org/10.1007/s10751-008-9600-5).
+Following the ORCA 7.0.0 `orca_vib` output,
+line positions use the original frequencies and compositions use the
+substituted modes in frequency order. Inspect `isotope_frequencies` for
+crossings. For a degenerate subspace compare summed intensities.
+
+The [NRVS mode composition and one-phonon equations](https://pmc.ncbi.nlm.nih.gov/articles/PMC3058621/)
+use the mass-weighted iron displacement eᵢ. `composition` gives |eᵢ|².
+For a unit beam direction u the projected density of states `pvdos` has
+weights wᵢ = (u·eᵢ)². The powder default uses |eᵢ|²/3. For positive
+frequencies define aᵢ = recoil/νᵢ with the default recoil of 15.8 cm⁻¹.
+
+- The recoilless fraction f is exp(−Σ aᵢ wᵢ) for a fixed beam. The powder
+  model averages f with a 302-point Lebedev grid in the principal frame of
+  Σ aᵢ eᵢ eᵢᵀ, then applies that factor to the averaged transition weights.
+- A single excitation weighs f aᵢ ⟨wᵢ⟩. A pair with i ≤ j weighs
+  f aᵢ aⱼ ⟨wᵢwⱼ⟩/(1 + δᵢⱼ) at νᵢ + νⱼ. For a powder the fourth moment is
+  (|eᵢ|² |eⱼ|² + 2(eᵢ·eⱼ)²)/15. For a beam use the product at the
+  supplied direction.
+- `mode_index` and `pairs` address the zero-based rows of `all_frequencies`
+  after rigid motion removal. The code keeps all positive-frequency sticks,
+  including weak pairs. Multiply `pvdos`, `one_phonon` and `two_phonon` by
+  1000 to compare with the corresponding printed ORCA columns. Mode analysis
+  and spectral assembly run on the CPU.
+
+## ORCA 7.0.0 checks
+
+The [fixture](../benchmarks/data/vibrations_orca7.json) includes input decks,
+final coordinates, masses, Cartesian Hessians and reference properties. Use
+the following commands from the repository root.
+
+```bash
+python -m benchmarks.vibrations
+python -m benchmarks.vibrations --gpu --fast-jk --native-hessian nh2-pbe0-cpcm
+python -m pytest -q tests/test_vibrations.py
+python -m pytest -q tests/test_vibrations_gpu.py
+```
+
+To regenerate the fixture, run each deck as `calc.inp` in a directory named
+after the case, saving `calc.out` and `calc.hess`. For the iron cases also
+run `orca_vib calc.hess > calc.vib.out`. Run
+`python -m benchmarks.vibrations --extract CASE_ROOT --data regenerated.json`
+on the parent directory. Charge and multiplicity come from the input deck.
+Coordinates and masses follow the Hessian.
+
+The 39 Raman modes cover H₂O and NH₂ at HF and PBE0 plus H₂CO at PBE,
+each in vacuum and C-PCM (ε = 2.25), and H₂O/RHF at ε = 78.355. All use
+def2-SVP. PySCF 2.13.0 and GPU4PySCF 1.8.1 used DFT grid level 3 without
+density pruning and 302-point ISWIG surfaces. The GPU runs enabled
+`fastj`, `fastk` and `fastjk`. The default replay uses the ORCA Hessian to
+isolate the response calculation. `--native-hessian` also recomputes the
+Hessian for Raman. Each row reports maxima across CPU and A100 runs.
+The percentage divides each case's largest absolute activity difference
+by its strongest ORCA activity.
+
+| Cases | Hessian | Δν (cm⁻¹) | ΔS (Å⁴/amu) | Normalized ΔS | Δ depolarization |
+|---|---|---:|---:|---:|---:|
+| 5 vacuum | ORCA | 0.000242 | 0.00540 | 0.00283% | 0.00000578 |
+| 6 C-PCM | ORCA | 0.000242 | 0.1641 | 0.0594% | 0.000325 |
+| 6 C-PCM | Native | 0.188 | 0.1650 | 0.0597% | 0.000332 |
+
+H₂CO/PBE in C-PCM has the largest activity discrepancy. Independent
+polarizability differences at ±0.0012 and ±0.0024 bohr along all 12 Cartesian
+coordinates rebuild the cavity and SCF for each displacement. They agree
+with the field-gradient derivative within 9.84 × 10⁻⁶ bohr². The maximum
+difference from ORCA is about 0.00768 bohr². Tightening the ORCA surface
+cutoff to 10⁻¹² changes the derivative by at most 3.0 × 10⁻⁸ bohr². Changing
+the surface from 302 to 590 points changes a component by 0.0101 bohr².
+The source of the cross-program difference remains unresolved.
+
+The six iron controls use ORCA PBE/def2-SVP Hessians for FeCl₂, Fe₂O²⁺,
+FeCl₃, FeCl₄⁻, Fe₂Cl₆ and Fe(CO)₅. The tests include a linear molecule,
+two-site substitutions and an imaginary mode. Maximum errors were
+5.0 × 10⁻⁷ for composition, 1.4 × 10⁻⁶ for the recoilless fraction and
+2.31 × 10⁻⁵ for the displayed projected density of states. All 53 printed
+transitions (74 site weights) agreed within 0.00491 cm⁻¹ and 4.47 × 10⁻⁶
+in printed intensity units. This checks harmonic post-processing on supplied
+Hessians. It does not validate a prediction against experiment.
+
+The six native C-PCM Raman calculations took 23.6–40.2 s each on one
+A100-SXM4 40 GB with four CPU threads, including the Hessian and excluding
+the initial SCF. Sampling every 0.25 s across the four worker processes
+gave individual GPU peaks of 3978–4306 MiB. These timings include small
+systems with substantial launch overhead.
