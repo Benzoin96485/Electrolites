@@ -335,6 +335,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Dipole polarizability and static first hyperpolarizability](docs/M3_MULTIPOLE_RESPONSE.md) | `enable('polar')` [E] | GPU RHF/RKS and UHF/UKS, including CAM-B3LYP, TPSS and TPSSh with third XC derivatives |
 | IR intensities and Raman activities, UHF/UKS and RHF/RKS | `enable('ir_uks', 'raman_uks')` [E] | IR is 24x faster, including the Hessian. PySCF has no Raman code |
 | [Solvent Raman and iron NRVS](docs/M3_VIBRATIONS.md) | `vibrations.raman`, `vibrations.nrvs` [E] | Equilibrium C-PCM on CPU or GPU, relative Stokes intensities and site-resolved zero-temperature ⁵⁷Fe one- and two-phonon spectra |
+| [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities in vacuum on CPU and GPU |
 | Electric field gradients (η, C_Q, ⁵⁷Fe quadrupole splitting) and FC + SD hyperfine tensors | `enable('efg_hfc')` [E] | Agrees with pyscf-properties to 2e-9 |
 | Broken-symmetry exchange couplings J1/J2/J3 | `enable('broken_symmetry')` [E] | Agrees with ORCA 6.1.1 to 2e-4 cm⁻¹ |
 | C6 coefficients from the full TDDFT spectrum | `patch_all()` (`fastc6`) [G+E] | — |

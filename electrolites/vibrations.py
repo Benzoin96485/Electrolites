@@ -1,4 +1,4 @@
-"""Harmonic Raman and iron NRVS spectra on a common molecular Hessian (I13).
+"""Harmonic Raman, VCD and iron NRVS spectra on a common molecular Hessian (I13).
 
 Use atomic units for Cartesian derivatives and Hessians, amu for masses and
 cm^-1 for wavenumbers. See docs/M3_VIBRATIONS.md for response conventions.
@@ -11,7 +11,8 @@ from pyscf.hessian import thermo
 
 from ._population import host, real_array
 
-__all__ = ['nrvs', 'raman', 'raman_derivative', 'raman_modes', 'broaden']
+__all__ = ['nrvs', 'raman', 'raman_derivative', 'raman_modes', 'broaden',
+           'vcd', 'vcd_tensors', 'vcd_modes']
 
 
 def _real(values, name):
@@ -51,6 +52,64 @@ def _inputs(mol, hessian, mass):
 def _modes(mol, h, mass):
     info = thermo.harmonic_analysis(mol, h, mass=mass, imaginary_freq=False)
     return info['freq_wavenumber'], info['norm_mode']
+
+
+def vcd_tensors(mf, *, tol=1e-10, max_cycle=80):
+    """Return analytic atomic polar and axial tensors without computing a Hessian.
+
+    Both tensors use (atom, displacement, field component) order in atomic
+    units. The axial tensor includes the nuclear contribution R x Z / 4.
+    """
+    from . import _vcd
+
+    return _vcd.response(mf, False, tol, max_cycle)[0]
+
+
+def vcd_modes(mol, hessian, apt, aat, *, mass=None, cutoff=0.):
+    """Project polar and axial tensors onto modes above cutoff (cm^-1).
+
+    Rotatory strengths are in 10^-44 esu² cm², dipole strengths in
+    10^-40 esu² cm² and infrared intensities in km/mol. Use mode_index
+    to locate the selected rows of all_frequencies, including imaginary modes.
+    """
+    h, mass, asymmetry = _inputs(mol, hessian, mass)
+    apt, aat = _real(apt, 'atomic polar tensor'), _real(aat, 'atomic axial tensor')
+    if apt.shape != (mol.natm, 3, 3) or aat.shape != apt.shape:
+        raise ValueError('expected (atom, displacement, field) tensors')
+    if (not isinstance(cutoff, Real) or isinstance(cutoff, bool)
+            or not np.isfinite(cutoff) or cutoff < 0):
+        raise ValueError('cutoff must be finite and nonnegative')
+    all_freq, modes = _modes(mol, h, mass)
+    idx = np.flatnonzero(all_freq > cutoff)
+    freq, modes = all_freq[idx], modes[idx]
+    polar = np.einsum('max,axy->my', modes, apt)
+    axial = np.einsum('max,axy->my', modes, aat)
+    # The vibrational position and velocity transition factors cancel
+    # the frequency in R. Convert amu to electron masses exactly once.
+    product = np.einsum('mi,mi->m', polar, axial)
+    norm2 = np.einsum('mi,mi->m', polar, polar)
+    strength = product * (1e8*nist.AU2DEBYE**2*nist.ALPHA/nist.AMU2AU)
+    dipole = norm2 * (1e4*nist.AU2DEBYE**2*nist.HARTREE2WAVENUMBER/(2*nist.AMU2AU))/freq
+    ir = norm2 * (np.pi*nist.ALPHA**2*nist.AVOGADRO*nist.BOHR_SI/(3000*nist.AMU2AU))
+    return dict(frequency=freq, modes=modes, mode_index=idx, all_frequencies=all_freq,
+                polar=polar, axial=axial, rotatory_strength=strength,
+                dipole_strength=dipole, ir_intensity=ir, hessian_asymmetry=asymmetry)
+
+
+def vcd(mf, hessian=None, *, mass=None, cutoff=0., tol=1e-10, max_cycle=80):
+    """Vibrational circular dichroism for real RHF/RKS or UHF/UKS in vacuum.
+
+    The default computes the analytic Hessian with the same force terms
+    used for the tensors. Supply a compatible Hessian to skip that step.
+    All results are returned on the host. See vcd_modes for units.
+    """
+    from . import _vcd
+
+    tensors, h = _vcd.response(mf, hessian is None, tol, max_cycle)
+    result = vcd_modes(mf.mol, h if hessian is None else hessian,
+                       tensors['apt'], tensors['aat'], mass=mass, cutoff=cutoff)
+    result.update(tensors)
+    return result
 
 
 def _powder_fraction(tensor):

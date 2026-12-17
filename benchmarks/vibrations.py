@@ -1,4 +1,4 @@
-"""Extract or replay ORCA 7 Raman and orca_vib iron NRVS calculations."""
+"""Extract or replay ORCA 7 Raman, VCD and orca_vib iron NRVS calculations."""
 import argparse
 import json
 from pathlib import Path
@@ -11,6 +11,7 @@ from pyscf import dft, gto, scf, solvent
 from electrolites import vibrations
 
 DATA = Path(__file__).with_name('data')/'vibrations_orca7.json'
+VCD_DATA = DATA.with_name('vcd_orca7.json')
 # ORCA uses xx, yy, zz, xy, xz, yz rather than NumPy triangular order.
 _CART = np.array([[0, 3, 4], [3, 1, 5], [4, 5, 2]])
 
@@ -74,7 +75,23 @@ def extract(directory):
                     bohr=[list(map(float, a[2:])) for a in atoms],
                     hessian_upper=[h[i, i:].tolist() for i in range(n)],
                     frequency=[float(line.split()[1]) for line in rows('vibrational_frequencies')])
-        if ' Raman' in deck:
+        if 'doVCD true' in deck:
+            spectrum = output.split('VCD-Intensity')[1].split('---\n')[1].split('\n\n')[0]
+            table = [line.split() for line in spectrum.splitlines() if line.strip()]
+            # These nonlinear controls use the default cutoff. Keep the
+            # original row numbers when ORCA skips an imaginary mode.
+            indices = [int(line[0]) for line in table]
+            pos = [i for i, w in enumerate(case['frequency']) if i >= 6 and w > 0]
+            if not indices or indices != pos:
+                raise ValueError(f'incomplete VCD table in {path}')
+            ir = rows('ir_spectrum')
+            case.update(energy=float(output.rsplit('FINAL SINGLE POINT ENERGY', 1)[1].split()[0]),
+                        apt=[list(map(float, line.split())) for line in rows('dipole_derivatives')],
+                        indices=indices, ir_intensity=[float(ir[i].split()[2]) for i in indices],
+                        rotatory_strength=[float(line[2]) for line in table])
+            if path.name == 'perion-uhf':
+                case['localized_guess'] = True
+        elif ' Raman' in deck:
             spectrum = output.split('RAMAN SPECTRUM')[1].split('The first frequency')[0]
             table = [line.split() for line in spectrum.splitlines() if re.match(r'^\s+\d+:', line)]
             if not table or int(table[-1][0][:-1]) != n-1:
@@ -115,6 +132,21 @@ def scf_driver(row, mol, *, gpu=False, level=3, order=29):
         mf = solvent.PCM(mf)
     if gpu:
         mf = mf.to_gpu()
+    if row.get('localized_guess'):
+        # H2O2+ has two nearly degenerate UHF solutions. Bias only the
+        # initial core guess toward the lower root, then solve at zero field.
+        guess = scf.UHF(mol)
+        core = guess.get_hcore() - .05*mol.intor('int1e_r')[2]
+        guess.get_hcore = lambda *args: core
+        dm = guess.init_guess_by_1e()
+        mf.max_cycle = 180
+        mf.level_shift = .25
+        mf.conv_tol = 1e-10
+        mf.kernel(dm0=dm)
+        mf.level_shift = 0.
+        mf.conv_tol, mf.conv_tol_grad = 1e-12, 1e-8
+        mf.kernel(dm0=mf.make_rdm1())
+        return mf
     if eps:
         mf.with_solvent.eps = float(eps[1])
         mf.with_solvent.lebedev_order = order
@@ -171,15 +203,43 @@ def compare_raman(row, gpu=False, native_hessian=False):
                 cycles=sum(r['cycles']), residual=r['residual'])
 
 
+def compare_vcd(row, gpu=False, native_hessian=False, level=5):
+    mol, h, mass = inputs(row)
+    start = perf_counter()
+    mf = scf_driver(row, mol, gpu=gpu, level=level)
+    t0 = perf_counter()
+    result = vibrations.vcd(mf, None if native_hessian else h, mass=mass)
+    dt = perf_counter()-t0
+    if result['backend'] != ('gpu' if gpu else 'cpu'):
+        raise RuntimeError('unexpected response backend')
+    if not np.array_equal(result['mode_index']+6, row['indices']):
+        raise ValueError('different sets of positive modes')
+    strength = result['rotatory_strength']
+    ref = np.array(row['rotatory_strength'])
+    errors = dict(energy=abs(float(mf.e_tot)-row['energy']),
+                  frequency=maxdiff(result['all_frequencies'], row['frequency'][6:]),
+                  apt=maxdiff(result['apt'].reshape(-1, 3), row['apt']),
+                  ir=maxdiff(result['ir_intensity'], row['ir_intensity']),
+                  strength=maxdiff(strength, ref))
+    return dict(backend=result['backend'], scf_s=t0-start, vcd_s=dt, errors=errors,
+                strength=strength.tolist(), magnetic_residual=result['magnetic_residual'],
+                response_residual=result['response_residual'],
+                hessian_asymmetry=result['hessian_asymmetry'])
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--extract', type=Path)
-    parser.add_argument('--data', type=Path, default=DATA)
+    parser.add_argument('--data', type=Path)
+    parser.add_argument('--vcd', action='store_true', help='use the VCD fixture')
+    parser.add_argument('--vcd-level', type=int, default=5)
     parser.add_argument('--gpu', action='store_true')
     parser.add_argument('--fast-jk', action='store_true')
     parser.add_argument('--native-hessian', action='store_true')
     parser.add_argument('names', nargs='*')
     args = parser.parse_args()
+    if args.data is None:
+        args.data = VCD_DATA if args.vcd else DATA
     if args.extract:
         data = json.dumps(extract(args.extract), indent=2, allow_nan=False)
         data = re.sub(r'\[\s*[-+0-9.eE,\s]+\]', lambda m: json.dumps(json.loads(m[0])), data)
@@ -191,7 +251,9 @@ if __name__ == '__main__':
         cases = json.loads(args.data.read_text())['cases']
         for name in args.names or cases:
             row = cases[name]
-            if 'activity' in row:
+            if 'rotatory_strength' in row:
+                result = compare_vcd(row, args.gpu, args.native_hessian, args.vcd_level)
+            elif 'activity' in row:
                 result = compare_raman(row, args.gpu, args.native_hessian)
             else:
                 result = dict(backend='cpu', errors=compare_nrvs(row))
