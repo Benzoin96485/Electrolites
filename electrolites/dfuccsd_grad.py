@@ -1206,7 +1206,8 @@ def _lambda(mycc, log, tri=None):
     return mycc.l1, mycc.l2
 
 
-def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None):
+def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None,
+              _density_only=False):
     """(relaxed correlation densities [prel_a, prel_b] over all MOs,
     electronic gradient without the nuclear repulsion) of a DF-UCCSD on a
     UHF reference (exact or DF SCF; frozen core). On an ROHF reference the
@@ -1232,7 +1233,9 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None):
     blocks carry the off-diagonal Fock dependence of the
     orbital-invariant (T), so the invariance used above still holds;
     ``mycc.e_t`` is set. For EOM, _density(cfit) supplies the complete
-    amplitude-relaxed one- and three-index densities for both spins."""
+    amplitude-relaxed one- and three-index densities for both spins.
+    _density_only returns relaxed and fixed-orbital correlation densities
+    over all MOs, skipping the nuclear derivative integrals."""
     from gpu4pyscf.lib import logger as glog
     from electrolites.eom_gpu import _on_pool
     mf = mycc._gscf
@@ -1309,8 +1312,10 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None):
     t0 = log.timer('UCCSD three-index densities', *t0)
     ts = _stage('densities', ts)
     ev = .5 * sum(float(cp.vdot(raw[s], g[s])) for s in (0, 1))
-    gt = [cfit[s].reshape(-1, naux).T @ g[s].reshape(-1, naux)
-          for s in (0, 1)]
+    gt = None
+    if not _density_only:
+        gt = [cfit[s].reshape(-1, naux).T @ g[s].reshape(-1, naux)
+              for s in (0, 1)]
     raw = cfit = None
 
     Y, gamma = [], []
@@ -1323,9 +1328,11 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None):
         gm[act[s][:, None], act[s]] = gam_a[s]
         gamma.append(gm)
     rawt = None
+    if _density_only:
+        g = None
     if rohf:
         return _grad_rohf(mycc, log, ts, z_tol, C, nocc, act, fro, gamma, Y,
-                          g, gt, ev, ri)
+                          g, gt, ev, ri, _density_only)
     e = [cp.asarray(mf.mo_energy[s]) for s in (0, 1)]
     f = [cp.diag(e[s]) for s in (0, 1)]
     gop, vop = dfmp2_grad._uhf_response(mf, C, Co, Cv)
@@ -1389,6 +1396,8 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None):
         zd[nocc[s]:, :nocc[s]] = z[s]
         Zs.append(.5 * (zd + zd.T))
         prel.append(gamma[s] - Zs[s] - Zfs[s])
+    if _density_only:
+        return prel, gamma
     GZ = gop([Zs[s] + Zfs[s] for s in (0, 1)])
     Wao = 0
     for s in (0, 1):
@@ -1432,7 +1441,7 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None):
 
 
 def _grad_rohf(mycc, log, ts, z_tol, C, nocc, act, fro, gamma, Y, g, gt, ev,
-               ri):
+               ri, density_only=False):
     """The ROHF tail of ``grad_elec``: item 7's high-spin ROHF reference
     ([d | s | v] ROHF orbitals, the lowest ``frozen`` of them frozen, the
     active occupied and virtual blocks of each spin semicanonical).
@@ -1535,6 +1544,8 @@ def _grad_rohf(mycc, log, ts, z_tol, C, nocc, act, fro, gamma, Y, g, gt, ev,
     t0 = log.timer('Z-vector', *t0)
     ts = _stage('z_vector', ts)
     Q = [QE[s] + U[s].T @ ZR[s] @ U[s] for s in (0, 1)]
+    if density_only:
+        return Q, gamma
     X = xmat(Q)
     Wao = 0
     Xr = 0

@@ -62,7 +62,8 @@ split. Löwdin uses the symmetric AO overlap square root. Optional
 [Hirshfeld analysis](M3_POPULATION.md) integrates all spin matrices in
 one blocked grid pass with identical ground-state pro-atom weights.
 
-Spin-flip and complex amplitudes and ADC and EOM roots are excluded.
+This interface excludes spin-flip and complex amplitudes. For correlated
+states, see [EOM-EE-CCSD and EE-ADC(2) populations](M3_EOM_POPULATION.md).
 The Hirshfeld basis and grid
 restrictions apply only to that partition. Degenerate roots can rotate
 within their subspace, so matching only the root number can be ambiguous.

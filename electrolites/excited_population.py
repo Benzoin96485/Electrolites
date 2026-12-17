@@ -124,6 +124,39 @@ def _real_space(mol, stack, xp, grids, level, block_size, proatoms):
     return out, model
 
 
+def _methods(methods, block_size):
+    methods = (methods,) if isinstance(methods, str) else tuple(methods)
+    if not methods or not set(methods) <= {'mulliken', 'lowdin', 'hirshfeld'}:
+        raise ValueError("choose 'mulliken', 'lowdin' and/or 'hirshfeld'")
+    if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
+        raise ValueError('block_size must be a positive integer')
+    return methods
+
+
+def _partitions(mol, stack, xp, methods, overlap, grids, level, block_size, proatoms,
+                root=None):
+    """Apply identical atomic weights to a stack of symmetric AO densities."""
+    if set(methods) & {'mulliken', 'lowdin'}:
+        s = xp.asarray(overlap())
+        slices = mol.aoslice_by_atom()
+        atoms = np.repeat(np.arange(mol.natm), slices[:, 3]-slices[:, 2])
+        by_atom = xp.asarray(atoms[:, None] == np.arange(mol.natm), dtype=xp.float64)
+    for method in methods:
+        model = None
+        if method == 'mulliken':
+            pops = xp.einsum('bij,ij->bi', stack, s) @ by_atom
+        elif method == 'lowdin':
+            if root is None:
+                e, v = xp.linalg.eigh(s)
+                if float(e.min()) <= 1e-12:
+                    raise ValueError('linearly dependent AO basis')
+                root = (v*xp.sqrt(e)) @ v.T
+            pops = xp.einsum('bij,ij->bi', root @ stack, root) @ by_atom
+        else:
+            pops, model = _real_space(mol, stack, xp, grids, level, block_size, proatoms)
+        yield method, host(pops), model
+
+
 def analyze(td, state=1, *, methods=('mulliken', 'lowdin'), grids=None, level=3,
             proatoms='auto', block_size=32768, relaxed=False):
     """Atomic populations of a one-based root, returned as small NumPy arrays.
@@ -135,11 +168,7 @@ def analyze(td, state=1, *, methods=('mulliken', 'lowdin'), grids=None, level=3,
     spin partners use the alpha-minus-beta convention. Only the transition
     terms change sign on reversing the phase of a TD eigenvector.
     """
-    methods = (methods,) if isinstance(methods, str) else tuple(methods)
-    if not methods or not set(methods) <= {'mulliken', 'lowdin', 'hirshfeld'}:
-        raise ValueError("choose 'mulliken', 'lowdin' and/or 'hirshfeld'")
-    if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
-        raise ValueError('block_size must be a positive integer')
+    methods = _methods(methods, block_size)
     data = densities(td, state, relaxed=relaxed)
     if data['backend'] == 'gpu':
         import cupy as xp
@@ -153,27 +182,13 @@ def analyze(td, state=1, *, methods=('mulliken', 'lowdin'), grids=None, level=3,
     stack[-2:] = (stack[-2:]+stack[-2:].transpose(0, 2, 1))*.5
     if relaxed:
         stack = xp.concatenate((stack, data['orbital_response']))
-    if set(methods) & {'mulliken', 'lowdin'}:
-        s = xp.asarray(td._scf.get_ovlp())
-        slices = mol.aoslice_by_atom()
-        atoms = np.repeat(np.arange(mol.natm), slices[:, 3]-slices[:, 2])
-        by_atom = xp.asarray(atoms[:, None] == np.arange(mol.natm), dtype=xp.float64)
     out = dict(state=data['state'], backend=data['backend'], weight=data['weight'],
                density='relaxed' if relaxed else 'unrelaxed')
     if relaxed:
         out.update(root_residual=data['root_residual'], orbital_residual=data['orbital_residual'])
-    for method in methods:
-        if method == 'mulliken':
-            pops = xp.einsum('bij,ij->bi', stack, s) @ by_atom
-        elif method == 'lowdin':
-            e, v = xp.linalg.eigh(s)
-            if float(e.min()) <= 1e-12:
-                raise ValueError('linearly dependent AO basis')
-            root = (v*xp.sqrt(e)) @ v.T
-            pops = xp.einsum('bij,ij->bi', root @ stack, root) @ by_atom
-        else:
-            pops, model = _real_space(mol, stack, xp, grids, level, block_size, proatoms)
-        p = host(pops).reshape(-1, 2, mol.natm)
+    for method, pops, model in _partitions(mol, stack, xp, methods, td._scf.get_ovlp,
+                                            grids, level, block_size, proatoms):
+        p = pops.reshape(-1, 2, mol.natm)
         n, a, d, t = p[:4].sum(axis=1)
         spin, sa, sd, st = p[:4, 0]-p[:4, 1]
         out[method] = dict(charges=z-n+d-a, spin=spin+sa-sd,

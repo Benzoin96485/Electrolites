@@ -192,6 +192,29 @@ def _validate(index, nroots, tracker, conv_tol, z_tol):
     return index, int(nroots)
 
 
+def _reference(cc):
+    """Validate and isolate the reference used for EE response densities."""
+    from electrolites import dfccsd
+    from electrolites.dfuccsd import DFUCCSD
+
+    unrestricted = isinstance(cc, DFUCCSD)
+    if not unrestricted and not isinstance(cc, dfccsd.DFCCSD):
+        raise TypeError('EOM response requires DFCCSD or DFUCCSD')
+    if not cc.converged or not cc._gscf.converged:
+        raise RuntimeError('converge the HF and CCSD references first')
+    if getattr(cc._gscf, 'with_solvent', None) is not None:
+        raise NotImplementedError('EOM response with solvent')
+    masks = cc.get_frozen_mask()
+    masks = masks if unrestricted else (masks,)
+    occ = cc.mo_occ if unrestricted else (cc.mo_occ,)
+    if any(np.any(~m & (o == 0)) for m, o in zip(masks, occ)):
+        raise NotImplementedError('EOM response with frozen virtuals')
+    # Isolate all Lambda caches and the density energy diagnostic.
+    mc = copy(cc)
+    mc.conv_tol_normt = min(cc.conv_tol_normt, 1e-10)
+    return mc, unrestricted
+
+
 def kernel(cc, index=None, *, nroots=None, tracker=None, conv_tol=1e-12, z_tol=1e-9):
     """Return a Result for one isolated EOM-EE-CCSD excited state.
 
@@ -203,24 +226,10 @@ def kernel(cc, index=None, *, nroots=None, tracker=None, conv_tol=1e-12, z_tol=1
     import cupy as cp
     from pyscf.grad.rhf import grad_nuc
     from electrolites import dfccsd, dfuccsd_grad, eom_gpu
-    from electrolites.dfuccsd import DFUCCSD
 
     index, nroots = _validate(index, nroots, tracker, conv_tol, z_tol)
-    unrestricted = isinstance(cc, DFUCCSD)
-    if not unrestricted and not isinstance(cc, dfccsd.DFCCSD):
-        raise TypeError('EOM gradients require DFCCSD or DFUCCSD')
-    if not cc.converged or not cc._gscf.converged:
-        raise RuntimeError('converge the HF and CCSD references first')
-    if getattr(cc._gscf, 'with_solvent', None) is not None:
-        raise NotImplementedError('EOM gradients with solvent')
-    masks = cc.get_frozen_mask()
-    masks = masks if unrestricted else (masks,)
-    occ = cc.mo_occ if unrestricted else (cc.mo_occ,)
-    if any(np.any(~m & (o == 0)) for m, o in zip(masks, occ)):
-        raise NotImplementedError('EOM gradients with frozen virtuals')
-    # Isolate all Lambda caches and the density energy diagnostic.
-    mc = copy(cc)
-    mc.conv_tol_normt = min(cc.conv_tol_normt, 1e-10)
+    mc, unrestricted = _reference(cc)
+    occ = mc.mo_occ if unrestricted else (mc.mo_occ,)
     w, right, left, props = eom_gpu._on_pool(_solve)(
         mc, unrestricted, nroots, conv_tol, tracker is not None)
     selection = None

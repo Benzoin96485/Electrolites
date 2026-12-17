@@ -34,7 +34,7 @@ def reference(mol, method, fit, field=0., dm0=None):
     return mf
 
 
-def cpu_energy(mf, frozen, index):
+def cpu_energies(mf, frozen, index):
     """PySCF right actions only. No Lambda solution or response densities."""
     if mf.mol.spin:
         u = mf.to_uhf()
@@ -57,7 +57,11 @@ def cpu_energy(mf, frozen, index):
     w = np.linalg.eigvals(a)
     w = np.sort(w.real[abs(w.imag) < 1e-9])
     assert np.min(abs(np.delete(w, index)-w[index])) > 1e-4
-    return mc.e_tot + w[index]
+    return np.array([mc.e_tot, mc.e_tot + w[index]])
+
+
+def cpu_energy(mf, frozen, index):
+    return cpu_energies(mf, frozen, index)[1]
 
 
 def derivative(fn, h):

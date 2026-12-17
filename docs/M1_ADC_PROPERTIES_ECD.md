@@ -3,6 +3,8 @@
 This item completes the M1 first queue in the
 [development plan](Electrolites_Next_Development_Plan.md), covering rows G12
 (ADC(2) transition moments) and G08 (basic ECD).
+For EE-ADC(2) singlets with full transition moments, see also
+[state densities and natural orbitals](M3_EOM_POPULATION.md).
 
 | feature | what it adds |
 |---|---|
