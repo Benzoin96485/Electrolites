@@ -89,7 +89,7 @@ def _properties(cc, energies, right, left, with_density):
     return out
 
 
-def _solve(cc, nroots, core, koopmans, guess, conv_tol, with_density):
+def _eigenpairs(cc, nroots, core, koopmans, guess, conv_tol):
     from electrolites import cvs, dfueom
     from electrolites.ueom_dyson import _pair
 
@@ -127,6 +127,11 @@ def _solve(cc, nroots, core, koopmans, guess, conv_tol, with_density):
     el, left, _ = solve(True, right)
     diag = eom = None
     left = _pair(er, right, el, left)
+    return er, right, left, roots
+
+
+def _solve(cc, nroots, core, koopmans, guess, conv_tol, with_density):
+    er, right, left, roots = _eigenpairs(cc, nroots, core, koopmans, guess, conv_tol)
     return _properties(cc, er, right, left, with_density), roots
 
 

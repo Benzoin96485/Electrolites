@@ -66,6 +66,16 @@ class EETracker:
 
     def update(self, cc, props):
         """Compare all current candidates to the last accepted state."""
+        choice, reference = self._propose(cc, props)
+        if choice.accepted:
+            self._commit(choice, reference)
+        return choice
+
+    def _commit(self, choice, reference):
+        self._index, self._reference = choice.index, reference
+
+    def _propose(self, cc, props):
+        """Defer replacing the reference until a downstream solve succeeds."""
         if not all(k in props for k in ('e', 'dm_0k', 'dm_k0')):
             raise ValueError('compute EE properties with with_density=True')
         if not np.all(props.get('converged', True)):
@@ -99,13 +109,11 @@ class EETracker:
             index = int(np.argmax(scores))
             if (scores[index] < self.threshold or
                     np.count_nonzero(scores[index] - scores <= 1e-10) > 1):
-                return Selection(self._index, False, scores)
+                return Selection(self._index, False, scores), None
 
         if np.count_nonzero(abs(energies - energies[index]) <= 1e-9) > 1:
             if scores is None:
                 raise ValueError('select an isolated initial EE root')
-            return Selection(self._index, False, scores)
+            return Selection(self._index, False, scores), None
         chosen = tuple(tuple(d[index].copy() for d in pair) for pair in densities)
-        self._reference = mol.copy(), mo, chosen
-        self._index = index
-        return Selection(index, True, scores)
+        return Selection(index, True, scores), (mol.copy(), mo, chosen)

@@ -249,6 +249,11 @@ class DFCCSD(_ccsd_class()):
 
     nuc_grad_method = Gradients
 
+    def eomee_grad(self, index=None, **kwargs):
+        """Analytic singlet excited-state gradient. See eom_grad.kernel."""
+        from electrolites import eom_grad
+        return eom_grad.kernel(self, index, **kwargs)
+
 
 # ------------------------------------------------------------ gradient
 def _densities(mycc):
@@ -456,7 +461,7 @@ def _triples(mycc, c, log):
         c_vv=cp.ascontiguousarray(c[v, v]), log=log)
 
 
-def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False):
+def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None):
     """(relaxed correlation density in the MO basis, electronic gradient
     without the nuclear repulsion) of a DF-CCSD.
 
@@ -481,7 +486,10 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False):
     blocks of the (T) γ carry the dependence on the off-diagonal Fock
     elements of the orbital-invariant (T), so the invariance above still
     holds. The same orbital response then
-    applies; ``mycc.e_t`` is set."""
+    applies; ``mycc.e_t`` is set.
+
+    For EOM, _density(c) supplies the complete amplitude-relaxed one-
+    and three-index densities before the common orbital response."""
     import time
     from gpu4pyscf.lib import logger as glog
     mf = mycc._gscf
@@ -494,6 +502,8 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False):
         log.warn('DF-CCSD gradient: the SCF is not converged; the gradient '
                  'assumes a stationary reference')
     df = mycc._build_df()
+    if _density is not None and ccsd_t:
+        raise ValueError('cannot combine an external response density and (T)')
     tri = None
     if ccsd_t:
         Ca0 = df.C
@@ -503,7 +513,7 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False):
         mycc.e_t = float(tri['e_t'])
         ts = _stage('triples', ts)
     kind = 'ccsd_t' if ccsd_t else 'ccsd'
-    if mycc.l1 is None or getattr(mycc, '_lambda_kind', 'ccsd') != kind:
+    if _density is None and (mycc.l1 is None or getattr(mycc, '_lambda_kind', 'ccsd') != kind):
         from electrolites import ccsd_lambda_gpu
         src = (tri['l1_src'], tri['l2_src']) if ccsd_t else None
         mycc.converged_lambda, mycc.l1, mycc.l2 = ccsd_lambda_gpu.kernel(
@@ -524,27 +534,30 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False):
     Ca = C[:, act]
     Co, Cv = C[:, :nocc], C[:, nocc:]
 
-    from electrolites import ccsd_rdm_gpu
-    t1, t2, l1, l2 = ccsd_rdm_gpu._amps(mycc, None, None, None, None)
     ri = df.ri
     raw = ri.raw(Ca, Ca)                                   # (pq|P) raw
     _, c = ri.fit(raw)
     naux = c.shape[-1]
-    gam_a = _gamma1(mycc, t1, t2, l1, l2, tri)
-    if getattr(mycc, '_grad_dense', False):              # tests only
+    if _density is not None:
+        gam_a, g = _density(c)
+    elif getattr(mycc, '_grad_dense', False):              # tests only
         assert tri is None, 'the dense route has no (T) terms'
-        _, Gam = _densities(mycc)
+        gam_a, Gam = _densities(mycc)
         na = len(act)
         g = (Gam.reshape(na * na, na * na) @ c.reshape(na * na, naux))
         g = g.reshape(na, na, naux)
         Gam = None
     else:
+        from electrolites import ccsd_rdm_gpu
+        t1, t2, l1, l2 = ccsd_rdm_gpu._amps(mycc, None, None, None, None)
+        gam_a = _gamma1(mycc, t1, t2, l1, l2, tri)
         # on CuPy's pool: GPU4PySCF's allocator sends the GB-sized slice
         # temporaries to cudaMalloc/cudaFree, which tripled this stage
         from electrolites.eom_gpu import _on_pool
         g = _on_pool(_gamma_P)(mycc, t1, t2, l1, l2, c, log, tri)
+        t1 = t2 = l1 = l2 = None
     tri = None
-    t1 = t2 = l1 = l2 = None
+    _density = None
     g = .5 * (g + g.transpose(1, 0, 2))
     t0 = log.timer('CCSD three-index density', *t0)
     ts = _stage('densities', ts)

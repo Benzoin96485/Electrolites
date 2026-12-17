@@ -66,6 +66,26 @@ def test_cross_geometry():
     assert result.accepted and result.index == 1
 
 
+def test_deferred_reference():
+    # A state may be identified before the gradient fails to converge.
+    # A retry must still see the previous geometry, even after a root swap.
+    tracker = EETracker(1)
+    tracker.update(*example())
+    cc, p = example(.38)
+    for k in ('dm_0k', 'dm_k0'):
+        for d in p[k]:
+            d[:] = d[[1, 2, 0]]
+    candidate, reference = tracker._propose(cc, p)
+    assert candidate.accepted and candidate.index == 0
+    retry, _ = tracker._propose(*example())
+    assert retry.index == 1
+    assert_allclose(retry.scores[1], 1., atol=1e-13, rtol=0)
+    tracker._commit(candidate, reference)
+    at_new = tracker.update(cc, p)
+    assert at_new.accepted and at_new.index == 0
+    assert_allclose(at_new.scores[0], 1., atol=1e-13, rtol=0)
+
+
 def test_rejections_keep_reference():
     tracker = EETracker(1)
     tracker.update(*example())

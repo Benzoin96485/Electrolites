@@ -881,6 +881,11 @@ class DFUCCSD(pyscf_uccsd.UCCSD):
         return kernel(self, nroots, core=core, koopmans=koopmans, guess=guess,
                       conv_tol=conv_tol, with_density=with_density)
 
+    def eomee_grad(self, index=None, **kwargs):
+        """Analytic spin-conserving EE state gradient. See eom_grad.kernel."""
+        from electrolites import eom_grad
+        return eom_grad.kernel(self, index, **kwargs)
+
     def eomsf_ccsd(self, nroots=1, koopmans=False, guess=None, eris=None):
         return self.EOMEESpinFlip().kernel(nroots, koopmans, guess, eris)
 

@@ -1366,6 +1366,16 @@ class EOMEESinglet(eom_rccsd.EOMEESinglet):
     batched over each Davidson step's trial vectors) and a non-symmetric
     block Davidson on the device."""
 
+    conv_tol_residual = None
+
+    def _residual_tol(self):
+        tol = self.conv_tol ** .5
+        if self.conv_tol_residual is None:
+            return tol
+        if not np.isfinite(self.conv_tol_residual) or self.conv_tol_residual <= 0:
+            raise ValueError('conv_tol_residual must be finite and positive')
+        return min(tol, self.conv_tol_residual)
+
     def make_imds(self, eris=None):
         return _make_ee(_Imds(self._cc), self._cc)
 
@@ -1440,7 +1450,7 @@ class EOMEESinglet(eom_rccsd.EOMEESinglet):
 
         conv, e, X = _davidson_nosym(
             matvec, x0, d, nroots, self.conv_tol,
-            self.conv_tol ** .5, self.max_cycle,
+            self._residual_tol(), self.max_cycle,
             self.max_space + nwant, log,
             getattr(self, 'davidson_checkpoint', None))
         self.converged, self.e = conv, e
@@ -1555,14 +1565,15 @@ def _left_solve(eom, nroots, guess, log):
 
     nspare = max(3, nroots // 2)
     ng = len(guess) if guess is not None else 0
-    idx = cp.asnumpy(cp.argsort(d)[:nroots + nspare])
-    x0 = np.zeros((ng + (nspare if ng else nroots + nspare), len(d)))
+    # A minimal valence space (e.g. H2/STO-3G) can have fewer
+    # independent diagonal elements than the requested spare starts.
+    idx = cp.asnumpy(cp.argsort(d)[:nspare if ng else nroots + nspare])
+    x0 = np.zeros((ng + len(idx), len(d)))
     if ng:
         x0[:ng] = np.asarray(guess).reshape(ng, -1)
-        idx = idx[:nspare]
     x0[np.arange(ng, len(x0)), idx] = 1.
     conv, ev, X = _davidson_nosym(matvec, x0, d, nroots, eom.conv_tol,
-                                  eom.conv_tol ** .5, eom.max_cycle,
+                                  eom._residual_tol(), eom.max_cycle,
                                   eom.max_space + len(x0), log,
                                   getattr(eom, 'davidson_checkpoint_left',
                                           None))
