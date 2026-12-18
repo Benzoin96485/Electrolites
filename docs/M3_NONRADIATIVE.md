@@ -55,7 +55,11 @@ the branching fraction of a molecule.
   one-based index in `run`, `ic_from_td` and `nacme`. Both roots belong to
   the same spin block. Use two gradients with common curvature or supply
   two minima and both Hessians.
-- For either process, supply `initial_mol`, `initial_hessian` and
+- [Grouped IC](M3_IC_SUBSPACE.md) accepts disjoint lists of excited
+  roots. `run(mf, 'ic_subspace', ...)` uses one common curvature and
+  trace-averaged gradients. `ic_vibronic` retains the full linear
+  gradient matrices in a small oscillator basis.
+- For isolated-root IC or ISC, supply `initial_mol`, `initial_hessian` and
   `adiabatic_energy` together to use two minima. This signed electronic
   gap in Hartree excludes zero-point energies. The same atom order and
   electronic state character must be used at both geometries. Cartesian

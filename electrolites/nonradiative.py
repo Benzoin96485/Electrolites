@@ -9,11 +9,14 @@ from numbers import Integral
 import numpy as np
 from pyscf.data import nist
 
-from . import _golden_rule, _vibronic as vib, vibronic
+from . import _golden_rule, _ic_vibronic, _vibronic as vib, vibronic
+from ._ic_subspace import ic_blocks, ic_transport
+from ._ic_vibronic import ic_vibronic
 from ._population import array_module, host
 from .vibrations import _real
 
-__all__ = ['isc', 'ic', 'isc_from_td', 'ic_from_td', 'nacme', 'run']
+__all__ = ['isc', 'ic', 'isc_from_td', 'ic_from_td', 'nacme', 'run', 'ic_blocks', 'ic_transport',
+           'ic_subspace', 'ic_subspace_from_td', 'ic_vibronic']
 
 # Couplings in cm^-1, broadened delta in (cm^-1)^-1 and rates in s^-1.
 _FACTOR = 2*np.pi*nist.HARTREE2J/(nist.HBAR*vib._WN)
@@ -115,6 +118,54 @@ def ic(frequency, displacement, e00, nac, *, initial_frequency=None, duschinsky=
     return result
 
 
+def _levels(offsets, n, name):
+    if offsets is None:
+        return np.zeros(n), np.eye(n)
+    return np.linalg.eigh(_ic_vibronic.hermitian(offsets, (n, n), name))
+
+
+def ic_subspace(frequency, displacement, e00, nac, *, initial_offsets=None, final_offsets=None,
+                electronic_temperature=None, initial_frequency=None, duschinsky=None,
+                temperature=298.15, gamma=50., sigma=0., measure='normalized'):
+    """Golden-rule IC between two electronic groups with one oscillator model per group.
+
+    Supply nac in (final, initial, mode) order, in the units of ic().
+    Hermitian electronic offsets in cm^-1 add to the two reference origins.
+    Rates are summed over final channels and averaged over initial levels,
+    uniformly unless an electronic temperature in K is supplied. Pair
+    arrays use ascending energies within each group. Only the weighted
+    total is invariant to changes of basis within degenerate eigenspaces.
+    """
+    result, args = _surface(frequency, displacement, e00, initial_frequency, duschinsky,
+                            temperature, gamma, sigma, measure)
+    d = _ic_vibronic.couplings(nac, len(result['frequency']))
+    nf, ni, _ = d.shape
+    ei, ui = _levels(initial_offsets, ni, 'initial_offsets')
+    ef, uf = _levels(final_offsets, nf, 'final_offsets')
+    weights = _ic_vibronic.populations(ei, electronic_temperature)
+    gaps = result['e00']+ei[None, :]-ef[:, None]
+    # Keep all mode interference inside each energy-resolved matrix element.
+    linear = uf.conj().T @ np.moveaxis(d, -1, 0) @ ui
+    linear = linear.reshape(len(linear), -1)*np.sqrt(result['frequency'][:, None]*vib._WN)
+    rates = np.empty(gaps.size)
+    errors = np.empty_like(rates)
+    points = 0
+    for gap in np.unique(gaps):
+        columns = gaps.ravel() == gap
+        integrals, error, count = _golden_rule.integrate(
+            args[0], gap, *args[2:], np.zeros(columns.sum()), linear[:, columns], momentum=True)
+        rates[columns] = _FACTOR*integrals
+        errors[columns] = _FACTOR*error
+        points += count
+    rates = rates.reshape(gaps.shape)
+    result.update(process='ic_subspace', nac=d, initial_levels=ei, final_levels=ef,
+                  initial_vectors=ui, final_vectors=uf, weights=weights,
+                  electronic_temperature=electronic_temperature, pair_gaps=gaps, pair_rates=rates,
+                  rate=float(rates.sum(axis=0) @ weights), quadrature_points=points,
+                  quadrature_error=float(errors.reshape(gaps.shape).sum(axis=0) @ weights))
+    return result
+
+
 def _excited(final):
     if not isinstance(final, Integral) or isinstance(final, bool) or final < 0:
         raise ValueError('final must be zero or a one-based excited root')
@@ -211,6 +262,49 @@ def ic_from_td(td, state=1, *, final=0, hessian=None, mass=None, etf=True, cutof
     return result
 
 
+def ic_subspace_from_td(td, initial, final, *, hessian=None, mass=None, etf=True, min_gap=0.,
+                        cutoff=0., e00=None, electronic_temperature=None, temperature=298.15,
+                        gamma=50., sigma=0.):
+    """Approximate IC between isolated groups using the two trace-average gradients.
+
+    A common Hessian relaxes the two centroids. Individual electronic
+    splittings survive in the vibrational gaps. The traceless gradient
+    matrices are reported but omitted from the dynamics. See
+    docs/M3_IC_SUBSPACE.md for degeneracy and validity checks.
+    """
+    from ._td_nac import excited_curvature
+
+    blocks = ic_blocks(td, initial, final, etf=etf, min_gap=min_gap)
+    native = hessian is None
+    if native:
+        hessian, err = excited_curvature(td)
+        blocks['response_residual'] = max(blocks['response_residual'], err)
+    ei, ef = blocks['initial_energies'], blocks['final_energies']
+    gi, gf = blocks['initial_gradient_matrix'], blocks['final_gradient_matrix']
+    gap = (ei.mean()-ef.mean())/vib._WN
+    model, info = vib.gradient_model(td._scf.mol, hessian, gap, gi.trace()/len(ei),
+                                     None, mass, cutoff, final_gradient=gf.trace()/len(ef))
+    del model['transition_dipole']
+    info['predicted_e00'] = model['e00']
+    if e00 is not None:
+        model['e00'] = e00
+    modes = info['modes']/np.sqrt(nist.AMU2AU)
+    for label, matrix in (('initial', gi), ('final', gf)):
+        # RMS traceless slope in cm^-1 per unit dimensionless displacement.
+        scale = vib._WN*np.sqrt(vib._WN/model['frequency'])
+        slope = np.einsum('max,ijax->ijm', modes, matrix)*scale
+        info[label+'_slopes'] = slope
+        traceless = slope-np.eye(len(matrix))[:, :, None]*slope.trace()/len(matrix)
+        info[label+'_slope_rms'] = np.linalg.norm(traceless, axis=(0, 1))/np.sqrt(len(matrix))
+    nac = np.einsum('max,fiax->fim', modes, blocks['cartesian_nac'])
+    result = ic_subspace(**model, nac=nac, initial_offsets=np.diag(ei-ei.mean()),
+                         final_offsets=np.diag(ef-ef.mean()), electronic_temperature=electronic_temperature,
+                         temperature=temperature, gamma=gamma, sigma=sigma)
+    result.update(blocks, **info, curvature_source='ground' if native else 'supplied',
+                  surface_model='centroid_gradients')
+    return result
+
+
 def _soc_elements(spectrum, singlet, triplet, initial):
     first = sum(s == 0 for _, s, _ in spectrum.labels) + 3*(triplet-1)
     coupling = spectrum.soc[first:first+3, singlet]*vib._WN
@@ -291,22 +385,26 @@ def isc_from_td(singlets, triplets, *, singlet=0, triplet=1, initial='triplet',
 
 def run(mf, process, nroots=4, *, tda=True, solver='auto', conv_tol=1e-9, max_cycle=200,
         lindep=None, spin=None, **options):
-    """Solve both spin blocks for ISC, or the selected block for IC (default singlet)."""
+    """Solve both spin blocks for ISC, or the selected block for IC (default singlet).
+
+    For process='ic_subspace', give initial and final root lists and
+    request at least one higher root in a truncated TD calculation.
+    """
     from . import soc_td
 
-    if process not in ('isc', 'ic'):
-        raise ValueError("process must be 'isc' or 'ic'")
-    if process == 'ic':
+    drivers = {'isc': isc_from_td, 'ic': ic_from_td, 'ic_subspace': ic_subspace_from_td}
+    if process not in drivers:
+        raise ValueError("process must be 'isc', 'ic' or 'ic_subspace'")
+    if process != 'isc':
         spin = 'singlet' if spin is None else spin
         if spin not in ('singlet', 'triplet'):
             raise ValueError("IC spin must be 'singlet' or 'triplet'")
-        if not _excited(options.get('final', 0)) and spin == 'triplet':
+        if process == 'ic' and not _excited(options.get('final', 0)) and spin == 'triplet':
             raise ValueError('IC to S0 requires a singlet')
     elif spin is not None:
         raise ValueError('spin selection applies only to IC')
     channels, meta = soc_td._solve_channels(mf, nroots, tda, solver, conv_tol, max_cycle, lindep,
                                             singlet_only=spin == 'singlet', triplet_only=spin == 'triplet')
-    func = isc_from_td if process == 'isc' else ic_from_td
-    result = func(*channels, **options)
+    result = drivers[process](*channels, **options)
     result['response'] = meta
     return result

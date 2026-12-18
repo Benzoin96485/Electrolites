@@ -33,7 +33,7 @@ def _check_environment(td):
         raise NotImplementedError('requires conventional molecular HF/KS in a spherical basis')
 
 
-def _energy(td, state):
+def _energy(td, state, manifold=()):
     if (not isinstance(state, Integral) or isinstance(state, bool) or state < 1 or
             td.xy is None or td.e is None or state > min(len(td.xy), len(td.e))):
         raise ValueError('choose a computed one-based state')
@@ -46,12 +46,13 @@ def _energy(td, state):
     e = energies[state-1]
     if not np.isrealobj(e) or not np.isfinite(e) or e <= 0:
         raise ValueError('expected a positive real excitation energy')
-    if np.any(abs(np.delete(energies, state-1)-e) < 1e-9):
+    outside = np.delete(energies, np.asarray((state, *manifold))-1)
+    if np.any(abs(outside-e) < 1e-9):
         raise NotImplementedError('degenerate TD states require a subspace treatment')
     return float(e)
 
 
-def _amplitudes(td, state):
+def _amplitudes(td, state, *, manifold=()):
     mol, occ, no = _reference(td._scf)
     _check_environment(td)
     if not isinstance(getattr(td, 'singlet', None), (bool, np.bool_)):
@@ -59,7 +60,7 @@ def _amplitudes(td, state):
     frozen = getattr(td, 'frozen', None)
     if frozen is not None and not (isinstance(frozen, Integral) and frozen == 0):
         raise NotImplementedError('frozen TD orbitals require additional orbital response')
-    e = _energy(td, state)
+    e = _energy(td, state, manifold)
     xp = array_module(td._scf.mo_coeff)
     x, y = td.xy[state-1]
     x = real_array(xp, x, 'X')
