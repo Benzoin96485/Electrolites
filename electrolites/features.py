@@ -314,6 +314,9 @@ register('vibrations', 'vibrations',
 register('rraman', 'rraman',
          doc='[roadmap G14/I13] Zero-temperature resonant Raman from vertical gradients '
              'or supplied harmonic surfaces with Duschinsky mixing.')
+register('vibronic', 'vibronic',
+         doc='[roadmap G14] Thermal absorption, fluorescence and radiative rates '
+             'with Duschinsky mixing and optional linear transition dipole derivatives.')
 register('raman_uks', 'raman_uks',
          doc='[O3] Raman activities for UHF/UKS (and RHF/RKS) on the GPU '
              '(raman_uks.eval_raman_intensity)')

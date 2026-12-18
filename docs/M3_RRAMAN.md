@@ -113,7 +113,9 @@ unit-area Voigt lines to the returned sticks. Its widths set the
 instrumental resolution independently of the electronic damping. Set
 `intensity=True` for relative Stokes intensities. Absolute differential
 cross sections, the antiresonant term, finite-temperature populations,
-Herzberg–Teller derivatives and multistate scattering remain open.
+Herzberg–Teller derivatives and multistate scattering remain open for Raman.
+[Thermal absorption and fluorescence](M3_VIBRONIC.md) use the same harmonic
+surfaces and support linear dipole derivatives.
 
 ## Validation
 

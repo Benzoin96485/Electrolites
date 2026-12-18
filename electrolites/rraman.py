@@ -4,38 +4,14 @@ Energies and linewidths in the spectral API are wavenumbers (cm^-1).
 Electronic structure inputs to vertical_gradient are in atomic units.
 See docs/M3_RRAMAN.md for the normal-coordinate convention.
 """
-from copy import copy
-from numbers import Integral, Real
+from numbers import Integral
 
 import numpy as np
-from pyscf.data import nist
 
-from ._population import array_module, host
-from .vibrations import _inputs, _modes, _positive, _real
+from . import _vibronic as vib
+from .vibrations import _real
 
 __all__ = ['spectrum', 'vertical_gradient', 'adiabatic_hessians', 'resonance_raman', 'profile']
-
-_WN = nist.HARTREE2WAVENUMBER
-
-
-def _nonnegative(x, name):
-    if not isinstance(x, Real) or isinstance(x, bool) or not np.isfinite(x) or x < 0:
-        raise ValueError(f'{name} must be finite and nonnegative')
-    return float(x)
-
-
-def _frequencies(values, name):
-    f = _real(values, name)
-    if f.ndim != 1 or not len(f) or np.any(f <= 0):
-        raise ValueError(f'expected a vector of positive {name}')
-    return f
-
-
-def _widths(gamma, sigma):
-    gamma, sigma = _nonnegative(gamma, 'gamma'), _nonnegative(sigma, 'sigma')
-    if not (gamma or sigma):
-        raise ValueError('at least one linewidth must be positive')
-    return gamma, sigma
 
 
 def profile(result, grid, *, gamma=5., sigma=0., intensity=False):
@@ -47,7 +23,7 @@ def profile(result, grid, *, gamma=5., sigma=0., intensity=False):
     """
     from scipy.special import voigt_profile
 
-    gamma, sigma = _widths(gamma, sigma)
+    gamma, sigma = vib._widths(gamma, sigma)
     grid = _real(grid, 'grid')
     if grid.ndim != 1 or not len(grid) or np.any(np.diff(grid) <= 0):
         raise ValueError('expected a strictly increasing grid')
@@ -62,40 +38,15 @@ def profile(result, grid, *, gamma=5., sigma=0., intensity=False):
     return out
 
 
-def _overlap(ground, excited, rotation, k):
-    # Dimensionless coordinates x_g = X x_e + k. Integrating the product
-    # of the two Hermite generating functions gives the Gaussian overlap
-    # c exp(u.A.u/2 + u.B.v + v.D.v/2 + a.u + b.v).
-    n = len(ground)
-    x = rotation * np.sqrt(ground[:, None]/excited)
-    sign, logdet = np.linalg.slogdet(x)
-    if not sign:
-        raise ValueError('singular Duschinsky transformation')
-    eye = np.eye(n)
-    p_inv = eye + x.T @ x
-    p = np.linalg.inv(p_inv)
-    r = eye - x @ p @ x.T
-    log_c2 = n*np.log(2.) + logdet - np.linalg.slogdet(p_inv)[1] - k @ r @ k
-    return (eye-2*r, 2*x @ p, 2*p-eye, np.sqrt(2.)*r @ k,
-            -np.sqrt(2.)*p @ x.T @ k, log_c2)
-
-
 def _mixed(z, overlap, second):
     # Contract all intermediate oscillator occupations at once. Only the
     # constant, linear and quadratic coefficients on the final leg are needed.
     a2, cross, d2, a, b, log_c2 = overlap
-    zd = z[:, :, None]*d2
-    eye = np.eye(len(b))
-    minus = np.linalg.inv(eye - zd)
-    q = (minus @ (z*b)[:, :, None])[:, :, 0]
-    # Each eigenvalue is inside the unit disk. Taking the logarithm of
-    # the determinant as a whole would introduce spurious sign flips.
-    trace_log = np.log1p(-np.linalg.eigvals(zd)**2).sum(axis=1)
-    vacuum = np.exp(log_c2 + q @ b - .5*trace_log)
+    vacuum, q, minus = vib.gaussian(z, d2, b, log_c2)
     linear = a + q @ cross.T
     quadratic = None
     if second:
-        response = .5*(minus - np.linalg.inv(eye + zd))*z[:, None, :]
+        response = .5*(minus - np.linalg.inv(np.eye(len(b)) + z[:, :, None]*d2))*z[:, None, :]
         quadratic = a2 + cross @ response @ cross.T
     return vacuum, linear, quadratic
 
@@ -132,7 +83,7 @@ def _integrate(freq, k, detuning, gamma, sigma, pairs, overlap, stop, panels):
                     moment += np.einsum('t,tij->ij', weight, quadratic)
                 row[n:] += moment[i, j]
     result[:, n:] /= np.sqrt(1. + (i == j))
-    return result*(1j*half*_WN)
+    return result*(1j*half*vib._WN)
 
 
 def _propagator(freq, k, detuning, gamma, sigma, pairs, overlap):
@@ -168,27 +119,13 @@ def spectrum(frequency, displacement, e00, transition_dipole, *, laser=None,
     latter is zero for closed channels and has no absolute cross-section
     prefactor. band lists zero-based mode pairs with -1 for fundamentals.
     """
-    ground = _frequencies(frequency, 'ground frequencies')
+    ground, excited, k, mu, e00, overlap = vib.surface(
+        frequency, displacement, e00, transition_dipole, excited_frequency, duschinsky)
     n = len(ground)
-    k = _real(displacement, 'displacement')
-    mu = _real(transition_dipole, 'transition dipole')
-    if k.shape != (n,) or mu.shape != (3,):
-        raise ValueError('expected one displacement per mode and a three-component dipole')
-    e00 = _positive(e00, '0-0 energy')
-    laser = _frequencies(np.atleast_1d(_real(e00 if laser is None else laser, 'laser')), 'lasers')
-    gamma, sigma = _widths(gamma, sigma)
+    laser = vib._frequencies(np.atleast_1d(_real(e00 if laser is None else laser, 'laser')), 'lasers')
+    gamma, sigma = vib._widths(gamma, sigma)
     if not isinstance(order, Integral) or isinstance(order, bool) or order not in (1, 2):
         raise ValueError('Raman order must be 1 or 2')
-    excited = ground
-    overlap = None
-    if excited_frequency is not None or duschinsky is not None:
-        if excited_frequency is not None:
-            excited = _frequencies(excited_frequency, 'excited frequencies')
-        rot = np.eye(n) if duschinsky is None else _real(duschinsky, 'Duschinsky matrix')
-        if excited.shape != (n,) or rot.shape != (n, n):
-            raise ValueError('both surfaces and the Duschinsky matrix must span the same modes')
-        overlap = _overlap(ground, excited, rot, k)
-
     i, j = np.triu_indices(n if order == 2 else 0)
     shift = np.concatenate((ground, ground[i]+ground[j]))
     band = np.column_stack((np.r_[np.arange(n), i], np.r_[np.full(n, -1), j]))
@@ -197,7 +134,7 @@ def spectrum(frequency, displacement, e00, transition_dipole, *, laser=None,
     # For a single real Condon dipole alpha has rank one. The rotational
     # invariant 45|tr(alpha)/3|^2 + 7*anisotropy^2 reduces to this expression.
     activity = 12*(mu @ mu)**2*abs(coeff)**2
-    intensity = activity*(np.maximum(laser[:, None]-shift, 0.)/_WN)**4
+    intensity = activity*(np.maximum(laser[:, None]-shift, 0.)/vib._WN)**4
     return dict(laser=laser, frequency=shift, band=band, e00=e00, gamma=gamma, sigma=sigma,
                 mode_frequency=ground, excited_frequency=excited, displacement=k,
                 transition_dipole=mu, polarizability=alpha, activity=activity,
@@ -213,37 +150,18 @@ def adiabatic_hessians(mol, hessian, excited_mol, excited_hessian, adiabatic_ene
     one transition dipole in the ground geometry frame. The returned proper
     rotation maps centered excited-state row coordinates into that frame.
     """
-    energy = _positive(adiabatic_energy, 'adiabatic energy')*_WN
-    if (mol.natm != excited_mol.natm or
-            any(mol.atom_pure_symbol(i) != excited_mol.atom_pure_symbol(i) for i in range(mol.natm))):
-        raise ValueError('expected the same atoms in the same order on both surfaces')
-    h, mass, asymmetry = _inputs(mol, hessian, mass)
-    he, _, asymmetry_e = _inputs(excited_mol, excited_hessian, mass)
-    freq, modes = _modes(mol, h, mass)
-    fe, modes_e = _modes(excited_mol, he, mass)
-    if len(freq) != len(fe) or np.any(freq <= 0) or np.any(fe <= 0):
-        raise ValueError('both minima must have the same number of stable vibrational modes')
+    model, info = vib.adiabatic_model(mol, hessian, excited_mol, excited_hessian, adiabatic_energy,
+                                      transition_dipole, mass)
+    result = spectrum(**model, laser=laser, gamma=gamma, sigma=sigma, order=order)
+    result.update(info)
+    return result
 
-    def centered(geometry):
-        coords = geometry.atom_coords()
-        return coords-np.average(coords, axis=0, weights=mass)
 
-    x, y = centered(mol), centered(excited_mol)
-    u, _, vt = np.linalg.svd((mass[:, None]*y).T @ x)
-    u[:, -1] *= np.sign(np.linalg.det(u @ vt))
-    rotation = u @ vt
-    delta = y @ rotation-x
-    # Mass normalization cancels amu in the overlap. Convert the displacement
-    # to electron masses once before scaling it by the ground frequencies.
-    weighted = modes*mass[None, :, None]
-    j = np.einsum('iax,jax->ij', weighted, modes_e @ rotation)
-    k = np.einsum('iax,ax->i', weighted, delta)*np.sqrt(nist.AMU2AU*freq/_WN)
-    zpe = .5*(fe-freq).sum()
-    result = spectrum(freq, k, energy+zpe, transition_dipole, laser=laser,
-                      gamma=gamma, sigma=sigma, order=order, excited_frequency=fe, duschinsky=j)
-    result.update(duschinsky=j, rotation=rotation, modes=modes, adiabatic_energy=energy,
-                  zero_point_shift=float(zpe), hessian_asymmetry=asymmetry,
-                  excited_hessian_asymmetry=asymmetry_e)
+def _from_gradient(model, info, laser, gamma, sigma, order):
+    result = spectrum(**model, laser=laser, gamma=gamma, sigma=sigma, order=order)
+    band = result['band']
+    band[band >= 0] = info['mode_index'][band[band >= 0]]
+    result.update(info)
     return result
 
 
@@ -257,31 +175,9 @@ def vertical_gradient(mol, hessian, excitation_energy, gradient, transition_dipo
     retains only modes above that wavenumber, including in the relaxation
     energy. band indexes the original all_frequencies array.
     """
-    h, mass, asymmetry = _inputs(mol, hessian, mass)
-    energy = _positive(excitation_energy, 'excitation energy')*_WN
-    grad = _real(gradient, 'excited-state gradient')
-    if grad.shape != (mol.natm, 3):
-        raise ValueError('expected an (atom, xyz) excited-state gradient')
-    cutoff = _nonnegative(cutoff, 'cutoff')
-    freq, modes = _modes(mol, h, mass)
-    if not cutoff and np.any(freq <= 0):
-        raise ValueError('unstable ground modes, check the minimum or set a positive cutoff')
-    idx = np.flatnonzero(freq > cutoff)
-    if not len(idx):
-        raise ValueError('no modes above cutoff')
-    omega = freq[idx]/_WN
-    slope = np.einsum('max,ax->m', modes[idx], grad)/np.sqrt(nist.AMU2AU)
-    k = -slope/omega**1.5
-    hr = .5*k**2
-    relaxation = float(hr @ freq[idx])
-    result = spectrum(freq[idx], k, energy-relaxation, transition_dipole,
-                      laser=laser, gamma=gamma, sigma=sigma, order=order)
-    band = result['band']
-    band[band >= 0] = idx[band[band >= 0]]
-    result.update(all_frequencies=freq, mode_index=idx, modes=modes[idx],
-                  hessian_asymmetry=asymmetry, gradient=grad, mode_gradient=slope,
-                  vertical_energy=energy, huang_rhys=hr, reorganization_energy=relaxation)
-    return result
+    model, info = vib.gradient_model(mol, hessian, excitation_energy, gradient,
+                                    transition_dipole, mass, cutoff)
+    return _from_gradient(model, info, laser, gamma, sigma, order)
 
 
 def resonance_raman(td, state=1, *, hessian=None, mass=None, cutoff=0.,
@@ -292,28 +188,5 @@ def resonance_raman(td, state=1, *, hessian=None, mass=None, cutoff=0.,
     Hessian on the reference backend. Normal-mode analysis, quadrature and
     returned arrays are on the host. See vertical_gradient and spectrum.
     """
-    from ._raman import reference
-    from .excited_population import _root
-
-    _root(td, state)
-    if td.e is None or state > len(td.e):
-        raise ValueError('missing excitation energy for the requested state')
-    energies = _real(td.e, 'excitation energies')
-    energy = _positive(energies[state-1], 'excitation energy')
-    if np.any(abs(np.delete(energies, state-1)-energy) < 1e-9):
-        raise NotImplementedError('degenerate TD states require a subspace treatment')
-    if getattr(td._scf, 'with_solvent', None) is not None or getattr(td, 'with_solvent', None) is not None:
-        raise NotImplementedError('resonant Raman requires a vacuum reference')
-    mf = reference(td._scf)
-    if host(mf.mo_occ).ndim == 1 and not td.singlet:
-        raise NotImplementedError('spin-forbidden transitions require a spin-orbit treatment')
-    obj = copy(td)
-    obj._scf = mf
-    mu = obj.transition_dipole()[state-1]
-    grad = obj.nuc_grad_method().kernel(state=int(state))
-    if hessian is None:
-        hessian = mf.Hessian().kernel()
-    result = vertical_gradient(mf.mol, hessian, energy, grad, mu, mass=mass, cutoff=cutoff,
-                               laser=laser, gamma=gamma, sigma=sigma, order=order)
-    result.update(state=int(state), backend='cpu' if array_module(mf.mo_coeff) is np else 'gpu')
-    return result
+    model, info = vib.td_model(td, state, hessian, mass, cutoff)
+    return _from_gradient(model, info, laser, gamma, sigma, order)

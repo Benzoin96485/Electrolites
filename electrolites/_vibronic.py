@@ -1,0 +1,174 @@
+"""Shared harmonic surfaces and oscillator overlaps for Raman, absorption and emission."""
+from copy import copy
+from numbers import Real
+
+import numpy as np
+from pyscf.data import nist
+
+from ._population import array_module, host
+from .vibrations import _inputs, _modes, _positive, _real
+
+_WN = nist.HARTREE2WAVENUMBER
+
+
+def _nonnegative(x, name):
+    if not isinstance(x, Real) or isinstance(x, bool) or not np.isfinite(x) or x < 0:
+        raise ValueError(f'{name} must be finite and nonnegative')
+    return float(x)
+
+
+def _frequencies(values, name):
+    f = _real(values, name)
+    if f.ndim != 1 or not len(f) or np.any(f <= 0):
+        raise ValueError(f'expected a vector of positive {name}')
+    return f
+
+
+def _widths(gamma, sigma):
+    gamma, sigma = _nonnegative(gamma, 'gamma'), _nonnegative(sigma, 'sigma')
+    if not (gamma or sigma):
+        raise ValueError('at least one linewidth must be positive')
+    return gamma, sigma
+
+
+def _overlap(ground, excited, rotation, k):
+    # Dimensionless coordinates x_g = X x_e + k. Integrating the product
+    # of the two Hermite generating functions gives the Gaussian overlap
+    # c exp(u.A.u/2 + u.B.v + v.D.v/2 + a.u + b.v).
+    n = len(ground)
+    x = rotation * np.sqrt(ground[:, None]/excited)
+    sign, logdet = np.linalg.slogdet(x)
+    if not sign:
+        raise ValueError('singular Duschinsky transformation')
+    eye = np.eye(n)
+    p_inv = eye + x.T @ x
+    p = np.linalg.inv(p_inv)
+    r = eye - x @ p @ x.T
+    log_c2 = n*np.log(2.) + logdet - np.linalg.slogdet(p_inv)[1] - k @ r @ k
+    return (eye-2*r, 2*x @ p, 2*p-eye, np.sqrt(2.)*r @ k,
+            -np.sqrt(2.)*p @ x.T @ k, log_c2)
+
+
+def gaussian(z, matrix, b, log_c2):
+    """Contract paired Hermite generating functions with occupation weights z."""
+    zd = z[:, :, None]*matrix
+    minus = np.linalg.inv(np.eye(len(b)) - zd)
+    q = (minus @ (z*b)[:, :, None])[:, :, 0]
+    # Each eigenvalue is inside the unit disk. Taking the logarithm of
+    # the determinant as a whole would introduce spurious sign flips.
+    trace_log = np.log1p(-np.linalg.eigvals(zd)**2).sum(axis=1)
+    vacuum = np.exp(log_c2 + q @ b - .5*trace_log)
+    return vacuum, q, minus
+
+
+def surface(frequency, displacement, e00, transition_dipole, excited_frequency, duschinsky):
+    ground = _frequencies(frequency, 'ground frequencies')
+    n = len(ground)
+    k = _real(displacement, 'displacement')
+    mu = _real(transition_dipole, 'transition dipole')
+    if k.shape != (n,) or mu.shape != (3,):
+        raise ValueError('expected one displacement per mode and a three-component dipole')
+    e00 = _positive(e00, '0-0 energy')
+    excited = ground
+    overlap = None
+    if excited_frequency is not None or duschinsky is not None:
+        if excited_frequency is not None:
+            excited = _frequencies(excited_frequency, 'excited frequencies')
+        rot = np.eye(n) if duschinsky is None else _real(duschinsky, 'Duschinsky matrix')
+        if excited.shape != (n,) or rot.shape != (n, n):
+            raise ValueError('both surfaces and the Duschinsky matrix must span the same modes')
+        overlap = _overlap(ground, excited, rot, k)
+
+    return ground, excited, k, mu, e00, overlap
+
+
+def adiabatic_model(mol, hessian, excited_mol, excited_hessian, adiabatic_energy,
+                    transition_dipole, mass):
+    """Align both mass-weighted Cartesian surfaces in the ground-state frame."""
+    energy = _positive(adiabatic_energy, 'adiabatic energy')*_WN
+    if (mol.natm != excited_mol.natm or
+            any(mol.atom_pure_symbol(i) != excited_mol.atom_pure_symbol(i) for i in range(mol.natm))):
+        raise ValueError('expected the same atoms in the same order on both surfaces')
+    h, mass, asymmetry = _inputs(mol, hessian, mass)
+    he, _, asymmetry_e = _inputs(excited_mol, excited_hessian, mass)
+    freq, modes = _modes(mol, h, mass)
+    fe, modes_e = _modes(excited_mol, he, mass)
+    if len(freq) != len(fe) or np.any(freq <= 0) or np.any(fe <= 0):
+        raise ValueError('both minima must have the same number of stable vibrational modes')
+
+    def centered(geometry):
+        coords = geometry.atom_coords()
+        return coords-np.average(coords, axis=0, weights=mass)
+
+    x, y = centered(mol), centered(excited_mol)
+    u, _, vt = np.linalg.svd((mass[:, None]*y).T @ x)
+    u[:, -1] *= np.sign(np.linalg.det(u @ vt))
+    rotation = u @ vt
+    delta = y @ rotation-x
+    # Mass normalization cancels amu in the overlap. Convert the displacement
+    # to electron masses once before scaling it by the ground frequencies.
+    weighted = modes*mass[None, :, None]
+    j = np.einsum('iax,jax->ij', weighted, modes_e @ rotation)
+    k = np.einsum('iax,ax->i', weighted, delta)*np.sqrt(nist.AMU2AU*freq/_WN)
+    zpe = .5*(fe-freq).sum()
+    model = dict(frequency=freq, displacement=k, e00=energy+zpe, transition_dipole=transition_dipole,
+                 excited_frequency=fe, duschinsky=j)
+    info = dict(duschinsky=j, rotation=rotation, modes=modes, adiabatic_energy=energy,
+                zero_point_shift=float(zpe), hessian_asymmetry=asymmetry,
+                excited_hessian_asymmetry=asymmetry_e)
+    return model, info
+
+
+def gradient_model(mol, hessian, excitation_energy, gradient, transition_dipole, mass, cutoff):
+    """Relax in stable normal coordinates with parallel equal-curvature surfaces."""
+    h, mass, asymmetry = _inputs(mol, hessian, mass)
+    energy = _positive(excitation_energy, 'excitation energy')*_WN
+    grad = _real(gradient, 'excited-state gradient')
+    if grad.shape != (mol.natm, 3):
+        raise ValueError('expected an (atom, xyz) excited-state gradient')
+    cutoff = _nonnegative(cutoff, 'cutoff')
+    freq, modes = _modes(mol, h, mass)
+    if not cutoff and np.any(freq <= 0):
+        raise ValueError('unstable ground modes, check the minimum or set a positive cutoff')
+    idx = np.flatnonzero(freq > cutoff)
+    if not len(idx):
+        raise ValueError('no modes above cutoff')
+    omega = freq[idx]/_WN
+    slope = np.einsum('max,ax->m', modes[idx], grad)/np.sqrt(nist.AMU2AU)
+    k = -slope/omega**1.5
+    hr = .5*k**2
+    relaxation = float(hr @ freq[idx])
+    model = dict(frequency=freq[idx], displacement=k, e00=energy-relaxation,
+                 transition_dipole=transition_dipole)
+    info = dict(all_frequencies=freq, mode_index=idx, modes=modes[idx],
+                hessian_asymmetry=asymmetry, gradient=grad, mode_gradient=slope,
+                vertical_energy=energy, huang_rhys=hr, reorganization_energy=relaxation)
+    return model, info
+
+
+def td_model(td, state, hessian, mass, cutoff):
+    """Evaluate a spin-conserving transition at the ground minimum on the SCF backend."""
+    from ._raman import reference
+    from .excited_population import _root
+
+    _root(td, state)
+    if td.e is None or state > len(td.e):
+        raise ValueError('missing excitation energy for the requested state')
+    energies = _real(td.e, 'excitation energies')
+    energy = _positive(energies[state-1], 'excitation energy')
+    if np.any(abs(np.delete(energies, state-1)-energy) < 1e-9):
+        raise NotImplementedError('degenerate TD states require a subspace treatment')
+    if getattr(td._scf, 'with_solvent', None) is not None or getattr(td, 'with_solvent', None) is not None:
+        raise NotImplementedError('the vibronic model requires a vacuum reference')
+    mf = reference(td._scf)
+    if host(mf.mo_occ).ndim == 1 and not td.singlet:
+        raise NotImplementedError('spin-forbidden transitions require a spin-orbit treatment')
+    obj = copy(td)
+    obj._scf = mf
+    mu = obj.transition_dipole()[state-1]
+    grad = obj.nuc_grad_method().kernel(state=int(state))
+    if hessian is None:
+        hessian = mf.Hessian().kernel()
+    model, info = gradient_model(mf.mol, hessian, energy, grad, mu, mass, cutoff)
+    info.update(state=int(state), backend='cpu' if array_module(mf.mo_coeff) is np else 'gpu')
+    return model, info
