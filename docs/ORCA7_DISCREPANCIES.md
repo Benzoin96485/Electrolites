@@ -7,6 +7,121 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## Singlet CIS and TDA Hessians
+
+**Assessment.** In the ORCA 7.0.0 Linux AVX2 build, analytic `Freq`
+gave inconsistent singlet curvatures for the cases below. The evidence
+supports a defect in the tested analytic path. Independent ORCA gradient
+and energy differences agree with each other much more closely than
+with `Freq`. The results do not identify the responsible term in ORCA.
+For these cases we recommend checking frequencies with `NumFreq` and
+verifying root identity and step convergence. The
+[ORCA 7 manual §5.7.18](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/tddft.html#excited-state-hessian)
+describes the analytic singlet calculation and numerical fallback for
+triplets. All four triplet `Freq` controls printed the fallback warning
+and ran `ORCA NUMERICAL FREQUENCIES`. We exclude them from the defect
+assessment.
+
+### A test at two stationary points
+
+Use LiH, RHF/CIS, def2-SVP, no frozen core, no RI, no COSX and six
+roots. The two [independently located minima](M3_EXCITED_IC.md) have
+Li at the origin and H on the positive z axis. For each geometry the
+ORCA `Freq` and `NumFreq` total energies agree within $3\times10^{-12}$
+Hartree. The excited-state gradient norms are $2.13\times10^{-8}$ and
+$7.4\times10^{-9}$ Hartree/bohr. The following values come directly
+from the ORCA Hessians and frequency outputs. The numerical step is
+0.002 bohr.
+
+| State | Distance (bohr) | Analytic Hzz | Numerical Hzz | Analytic cm⁻¹ | Numerical cm⁻¹ |
+|---|---:|---:|---:|---:|---:|
+| S₁ | 3.55653244535 | 0.016398918 | 0.023536065 | 701.66 | 840.59 |
+| S₄ | 3.62055809177 | 0.016932328 | 0.023439416 | 712.98 | 838.87 |
+
+Hzz is the H atom's axial Cartesian diagonal in Hartree/bohr² before
+mass weighting. A mismatch in this element already exists before normal
+mode projection. It persists at both minima, where a torque from an
+off-equilibrium gradient cannot account for it. The two ORCA frequencies
+differ by 138.93 and 125.89 cm⁻¹ respectively. The
+[Electrolites analytic calculation](M3_TDA_HESSIAN.md) gives curvatures
+0.023536018 and 0.023439371 Hartree/bohr². Frequency comparisons between
+programs also depend on isotope masses.
+
+### Differentiating ORCA's own single points
+
+At fixed geometry use four roots and independently run `EnGrad` at zero
+and both signs of 0.001, 0.002, 0.004 and 0.008 bohr along coordinate
+$q$. Read the same excited-state energy and gradient component from
+each `.engrad` file. The two estimates are
+$[E(h)-2E(0)+E(-h)]/h^2$ and $[g_q(h)-g_q(-h)]/(2h)$.
+All three columns below use ORCA alone and the same basis, root,
+integration grid and tightened SCF settings. Units are Hartree/bohr².
+The two difference columns use $h=0.002$ bohr.
+
+| Molecule, model, root | Coordinate | Analytic | From energies | From gradients |
+|---|---|---:|---:|---:|
+| LiH, HF, S₁ at 1.60 Å | H z | 0.049030 | 0.058240 | 0.058240 |
+| H₂O, HF, S₁ | O y | 0.045824 | 0.136944 | 0.136945 |
+| H₂O, HF, S₂ | O y | 1.273798 | 1.171717 | 1.171712 |
+| H₂CO, HF, S₁ | C z | 1.073203 | 1.095403 | 1.095404 |
+| H₂O, LDA/VWN5, S₁ | O y | 0.487507 | 0.377259 | 0.377218 |
+| H₂O, PBE, S₁ | O y | 0.518450 | 0.383641 | 0.383635 |
+| H₂O, PBE0, S₁ | O y | 0.395254 | 0.303544 | 0.303531 |
+
+The difference changes sign between the first two water singlets.
+A common factor or a shift of the entire electronic energy scale cannot
+explain the observations. For water S₁ at HF the gradient differences
+at increasing steps are 0.1369370, 0.1369450, 0.1369768 and 0.1371042.
+The two smallest steps extrapolate to 0.1369344. For comparison, the
+analytic Electrolites diagonal is 0.1369357. The energy differences
+lose digits at small steps. In DFT the finite grid also affects the
+comparison, but a similar mismatch is present for HF without XC.
+
+### Changes of settings and orientation
+
+The [stored inputs and matrices](../benchmarks/data/tda_hessian_orca7.json)
+include four HF singlet controls with `NumFreq`, a cyclic permutation
+of the Cartesian axes, a translation by (3, −1, 2) Å, reversed atom
+order, eight requested roots, the default orbital window, the default
+CP-TDDFT tolerance and a simplified TD input. We transformed rows and
+columns back to the original coordinate and atom order. The simplified
+input keeps tight SCF settings and removes the custom response thresholds.
+
+* For both water singlets, changing axes, translating the molecule
+  and reversing the atom order each changed the analytic matrix by less
+  than $4\times10^{-9}$ Hartree/bohr². Increasing the number of roots
+  changed it by less than $1.2\times10^{-6}$. Removing the explicit
+  orbital window left all four HF results unchanged at file precision.
+* The simplified TD input still gave water O y curvatures of 0.053811
+  and 1.280883. The choice of response tolerance can move a result
+  appreciably. On formaldehyde even a translation changed a component
+  by 0.00383 Hartree/bohr². The analytic discrepancy there reaches
+  0.108 Hartree/bohr².
+* With the tightened SCF settings, ORCA `NumFreq` at 0.002 bohr and
+  the independent analytic [TDA Hessian](M3_TDA_HESSIAN.md) agree
+  within $9.4\times10^{-6}$ Hartree/bohr² over all four HF matrices.
+  In the original `VeryTightSCF` calculations, decreasing the numerical
+  step from 0.002 to 0.001 bohr changed some entries by up to 0.00402
+  Hartree/bohr² across HF and DFT. The separate tightened calculations
+  help distinguish this noise from the larger analytic discrepancy.
+
+### Reproduce the Hessian comparisons
+
+Run the [ORCA-only replay](../benchmarks/tda_hessian_orca.py) from the
+project root. It prints all 28 pairs of independent differences. The
+optional directory argument writes the 140 original input decks under a
+new path. Each folder contains its own `calc.inp`. Run the executable
+in that folder, with no prior orbital files, and check for normal
+termination and the analytic or numerical banner. Compare the `$hessian`
+block in `calc.hess`, the final excited energy and the corresponding
+`calc.engrad` entries. The recorded `axis` is zero based in flattened
+atom-major Cartesian order.
+
+```sh
+python -m benchmarks.tda_hessian_orca
+python -m benchmarks.tda_hessian_orca --write /path/to/new/tda-controls
+```
+
 ## ESD circular spectra with Herzberg–Teller terms
 
 **Assessment.** The tests support two defects in these calculations.
