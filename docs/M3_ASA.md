@@ -4,8 +4,11 @@
 electronic band fitting and extraction of normal mode displacements.
 `electrolites.asa` is a host-side numerical model. It accepts experimental
 arrays, with no ORCA installation or electronic calculation required.
-Its two models correspond to Simple and a restricted IMDHO case in the
+This page covers Simple and the one-state IMDHO case in the
 [ORCA 7 ASA manual, §5.17](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/asageneral.html).
+
+For IMDHOFA or multiple electronic states see [frequency changes and
+electronic interference](M3_ASA_SURFACES.md).
 
 ## Unresolved bands
 
@@ -38,7 +41,7 @@ One positive width is required per band.
 ## Joint fit of a displaced oscillator model
 
 Supply ground frequencies and dimensionless displacements in the
-[resonance Raman convention](M3_RRAMAN.md). The model treats one
+[resonance Raman convention](M3_RRAMAN.md). This example treats one
 electronic transition at 0 K with equal curvatures, parallel modes and
 a constant electric moment. The example illustrates recovery from
 offset starting values. Substitute measured arrays for the two
@@ -95,11 +98,11 @@ six. For electronic input, take `mode_frequency`, `displacement`,
 ## Controlling the fit
 
 Both fits use bounded nonlinear least squares. The default varies all
-nonzero entries. Supply `vary` to select only certain parameters,
+nonzero entries of the fit parameters. Supply `vary` to select only certain parameters,
 for example `vary={'e00': True, 'displacement': [True, False]}`.
 Initialize free parameters away from zero. The `bounds` dictionary
 maps names to lower and upper bounds, with scalar or per-parameter
-entries. Displacement bounds apply to magnitudes. Distinct center
+entries. For one state, displacement bounds apply to magnitudes. Distinct center
 intervals help keep overlapping bands identifiable.
 
 Each data block contributes half the mean weighted squared deviation
@@ -109,16 +112,15 @@ residuals. Set `weights` or `raman_weights` to zero for excluded points.
 For Raman data a weight vector of shape (lasers, 1) selects rows,
 and one of shape (bands,) selects columns. A common nonnegative
 `raman_scale` is eliminated analytically at each trial by weighted
-projection. With Raman data alone the dipole magnitude is fixed.
+projection. With Raman data alone the default fixes all dipole magnitudes.
 With absorption alone the Raman calculation is skipped.
 
 Inspect `converged`, `message`, `nfev`, `cost`, `variables`, `rank`,
 `absorption_residual` and, if present, `raman_residual`. Residuals are
 prediction minus observation in the original units. Rank refers to
 the nonlinear variables. Convergence is local. Check multiple starts
-and held-out data, especially for overlapping bands. Parameter tying,
-baseline models, multiple interfering electronic surfaces, unequal
-curvatures and finite-temperature Raman fits remain outside this API.
+and held-out data, especially for overlapping bands. General parameter tying,
+baseline models and finite-temperature Raman fits remain outside this API.
 
 ## Validation
 
@@ -175,5 +177,6 @@ python -m benchmarks.asa --extract "$D" --data "$D/rebuilt.json"
 ```
 
 The [discrepancy log](ORCA7_DISCREPANCIES.md#asa-executable-controls)
-records two additional failing input families separately from the
-14 completed reference runs.
+records the two original failing input families separately from the
+14 completed runs. The [extended controls](ORCA7_DISCREPANCIES.md#asa-interference-and-frequency-changes)
+cover broadened interference and frequency changes.

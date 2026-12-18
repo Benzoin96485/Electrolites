@@ -241,3 +241,103 @@ decks, experimental point files, logs and subprocess status records
 under `verified/fits_std/gauss`, `verified/change` and `verified/checks`.
 The original ESD calculations are under `null`, `shift` and `auto`.
 Run `sha256sum --check SHA256SUMS` from the extracted directory.
+
+## ASA interference and frequency changes
+
+The single-threaded Linux AVX2 `orca_asa` distributed with ORCA 7.0.0
+prints a legacy support warning. Of the [40 input decks](../benchmarks/data/asa_surfaces_orca7.json),
+33 completed. We used 17 for fits, three for symmetry and linewidth
+controls, and 13 to investigate interference with Gaussian broadening.
+The seven failures have separate status records.
+
+### Negative total resonance Raman intensities
+
+The `split` IMDHO input has two parallel x dipoles of 0.85 a.u. at
+18500 and 18600 cm⁻¹ with Lorentzian half widths of 140 cm⁻¹.
+For modes at 740 and 1220 cm⁻¹ the displacement vectors are
+$(0.70,1.10)$ and $(-0.70,-1.10)$. Only the **second** electronic gap
+has a Gaussian width. This removes any dependence on assumptions about
+correlation between fluctuating gaps.
+
+The following values come directly from the two output tables for
+fundamentals, overtones and combinations. Each row counts all negative
+samples across five profiles from 15800 to 23000 cm⁻¹. `CAR 0.8`
+rescales the block by a positive factor. The minimum in `split` and
+`split-fine` is in the **total** 1220 cm⁻¹ fundamental (`asa.o1.dat`).
+
+| Deck | σ₂ (cm⁻¹) | Points per line | Negative values | Minimum | Block peak | Minimum / peak |
+|---|---:|---:|---:|---:|---:|---:|
+| `split-zero` | 0 | 241 | 0 | 0.001515 | 13246.544854 | +0.000011% |
+| `split-mid` | 80 | 241 | 20 | −37.671101 | 12587.808605 | −0.2993% |
+| `split` | 160 | 241 | 56 | −628.473897 | 11616.680571 | −5.4101% |
+| `split-fine` | 160 | 961 | 223 | −652.161065 | 11664.126343 | −5.5912% |
+
+Reducing the spacing from 30 to 7.5 cm⁻¹ resolves a deeper minimum
+at 18635 cm⁻¹ instead of 18650 cm⁻¹. Restricting both grids to the
+common points and normalizing each subset by its peak gives a maximum
+difference below $9\times10^{-11}$. Moving the second state to
+18700 cm⁻¹ and widening it to 240 cm⁻¹ (`split-wide`) still gives
+19 negative samples. Exchanging the states in a separate control
+(`diffparallel` and `diffswap`) leaves the printed profiles identical.
+
+For one fixed amplitude $a$ and one fluctuating amplitude $b$, the
+intensity for parallel dipoles, up to positive factors, is
+
+$$
+ \mathbb E|a+b|^2=|a|^2+\mathbb E|b|^2
+                  +2\operatorname{Re}(a^*\mathbb E[b])\geq 0 .
+$$
+
+The interference term alone can have either sign. A diagnostic
+calculation that uses $b(0)$ at the unshifted gap in the cross term
+while retaining $\mathbb E|b|^2$ on the diagonal breaks the inequality.
+For two fluctuating gaps the same test leaves both amplitudes in
+the cross term at their unshifted values.
+
+A limiting case makes the effect larger. In `cancel` the states are
+degenerate and the two fundamental amplitudes cancel exactly.
+A common energy shift preserves cancellation. Independent shifts
+leave a nonnegative variance. With both Gaussian widths set to
+160 cm⁻¹ (`broadcancel`), the executable gives 126 negative samples,
+reaching −3505.576888 at 18500 cm⁻¹, or −37.85% of the block peak.
+The diagnostic expression for a fundamental becomes
+$2(\mathbb E|a|^2-|a(0)|^2)$, which can be negative near resonance.
+
+Using the input parameters without fitting, the [diagnostic calculation](../benchmarks/asa_surfaces.py)
+reproduces all 13 broadened interference cases to within 0.01361%
+of each block peak. Averaging the full intensity with independent shifts
+differs from the executable by 13.48–74.61% of peak across those cases.
+For example, at the minimum of `split-fine` the full average gives
++2898.81 using the same `CAR` convention, where ASA gives −652.16.
+An [independent sum over vibrational levels](../benchmarks/asa_poles.py)
+reproduces both the diagnostic and the full average within
+$2.4\times10^{-13}$ of their respective peaks. The data
+suggest that the cross terms bypass Gaussian broadening. We cannot
+confirm the internal implementation from output alone.
+[Electrolites](M3_ASA_SURFACES.md#static-gap-fluctuations) averages the
+full intensity and retains the signed interference as a separate output.
+
+### IMDHOFA with a Raman scan
+
+The five `-rr` inputs (`soft`, `fa`, `equal`, `both` and `bothv` with
+`RamanOrder 2`) and the two `-rr1` inputs (`fa` and `equal` with
+`RamanOrder 1`) write absorption, then exit with status 1 on the first
+Raman state. The message is `TMatrix<T> Invalid range in SetCol`
+(`orca_tools/qcmat1.cpp`, line 1931). Even `equal` with identical ground
+and excited frequencies fails on this path. The corresponding
+absorption-only runs complete. The [ASA manual](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/asageneral.html)
+describes IMDHOFA for absorption and fluorescence. These tests establish
+a limitation of the tested executable. They do not establish support
+for Raman scans with this model. We exclude partial spectra and check
+the unequal-frequency Raman calculation against the independent sums.
+
+Run the comparisons below from the repository root. The
+[reproduction instructions](M3_ASA_SURFACES.md#fitting-and-checks) also
+cover regenerating the data with an external executable. The separate
+`ORCA7-ASA-surfaces.zip` archive includes the original logs, exit codes,
+profiles and `SHA256SUMS`.
+
+```bash
+python -m benchmarks.asa_surfaces --case split-zero --case split --case split-fine --case broadcancel
+python -m benchmarks.asa_surfaces --case equal --case equal-rr --case equal-rr1
+```
