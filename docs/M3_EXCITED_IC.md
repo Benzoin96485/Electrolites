@@ -8,6 +8,8 @@ describes decay to the ground state. The [NACME interface, §5.7.20](https://www
 also pairs the ground state with one selected root. The excited-pair
 controls below use independent wavefunction overlaps and oscillator sums.
 The 44 ORCA comparisons for the previous channels remain separate.
+Use [grouped IC](M3_IC_SUBSPACE.md) if individual roots can mix
+within a multiplet.
 
 ## One geometry
 
@@ -135,7 +137,9 @@ The rate holds the coupling constant and omits second electronic derivatives.
 The code rejects a computed neighbor closer than $10^{-9}$ Hartree.
 That numerical guard cannot certify isolation near a crossing. Include
 neighboring roots and inspect their separations and character before using
-a rate. A degenerate subspace requires a different treatment.
+a rate. For degeneracy within either group, see
+[projected gradients and grouped rates](M3_IC_SUBSPACE.md). The two
+groups must remain separated from one another.
 
 ## Reproduction
 

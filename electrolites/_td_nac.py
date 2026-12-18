@@ -97,9 +97,41 @@ def _connection(mf, initial, final):
                           for i, j in mf.mol.aoslice_by_atom()[:, 2:]]))
 
 
+def excited_gradient(td, i, f, etf):
+    """A projected Hamiltonian derivative, well defined even for equal energies."""
+    from . import _td_response, triplet_grad
+
+    if i is f:
+        r = _td_response.quadratic(td, i)
+        return triplet_grad._contract(td, r)[0], r.orbital_residual
+    gradients = []
+    residual = 0.
+    for sign in (1, -1):
+        r = _td_response.quadratic(td, i, f, sign)
+        gradients.append(triplet_grad._contract(td, r)[0])
+        residual = max(residual, r.orbital_residual)
+    gradient = (gradients[0]-gradients[1])*.5
+    if not etf:
+        gradient += (i[2]-f[2])*_connection(td._scf, i, f)
+    return gradient, residual
+
+
+def excited_curvature(td):
+    """Native ground curvature for a common local excited-state model."""
+    mf = td._scf.copy()
+    mf.chkfile = None
+    xp, occ = array_module(mf.mo_coeff), host(mf.mo_occ)
+    ds = -xp.asarray(mf.mol.intor('int1e_ipovlp', comp=3))
+    with _origin(mf.mol):
+        driver = mf.Hessian()
+        h1 = driver.make_h1(mf.mo_coeff, mf.mo_occ)
+        hessian, _, err = _curvature(mf, occ, _orbitals(mf, xp), ds, driver, h1, xp)
+    return hessian, err
+
+
 def excited_response(td, state, final, etf, native=False):
     """Signed same-spin <F|dI/dR> by polarization of the TD Lagrangian."""
-    from . import _td_response, triplet_grad
+    from . import _td_response
 
     if not isinstance(etf, (bool, np.bool_)):
         raise ValueError('etf must be boolean')
@@ -112,24 +144,9 @@ def excited_response(td, state, final, etf, native=False):
     if abs(float((i[3]*f[4] + i[4]*f[3]).sum())) > 1e-6:
         raise ValueError('nonorthogonal response roots')
     gap = i[2]-f[2]
-    gradients = []
-    residual = 0.
-    for sign in (1, -1):
-        r = _td_response.quadratic(td, i, f, sign)
-        gradients.append(triplet_grad._contract(td, r)[0])
-        residual = max(residual, r.orbital_residual)
-    cart = (gradients[0]-gradients[1])/(2*gap)
-    if not etf:
-        cart += _connection(td._scf, i, f)
+    gradient, residual = excited_gradient(td, i, f, etf)
     hessian = None
     if native:
-        mf = td._scf.copy()
-        mf.chkfile = None
-        xp, occ = i[:2]
-        ds = -xp.asarray(mf.mol.intor('int1e_ipovlp', comp=3))
-        with _origin(mf.mol):
-            driver = mf.Hessian()
-            h1 = driver.make_h1(mf.mo_coeff, mf.mo_occ)
-            hessian, _, err = _curvature(mf, occ, _orbitals(mf, xp), ds, driver, h1, xp)
-            residual = max(residual, err)
-    return cart, residual, gap, hessian
+        hessian, err = excited_curvature(td)
+        residual = max(residual, err)
+    return gradient/gap, residual, gap, hessian
