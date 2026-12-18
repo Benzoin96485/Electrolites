@@ -1,7 +1,7 @@
-"""Zero-temperature independent oscillators with frequency changes and coherent Raman paths."""
+"""Absorption and coherent Raman paths for displaced harmonic surfaces."""
 import numpy as np
 
-from . import _vibronic as vib, vibronic
+from . import _asa_modes as modes, _vibronic as vib, vibronic
 
 
 def _correlation(t, excited, k, squeeze, pairs):
@@ -37,15 +37,21 @@ def _correlation(t, excited, k, squeeze, pairs):
     return result
 
 
-def _response(detuning, ground, excited, k, gamma, sigma, pairs):
-    """Integrate complex amplitudes. The vacuum column gives absorption."""
+def _response(detuning, ground, excited, k, gamma, sigma, pairs, overlap=None, kt=0.):
+    """Integrate the thermal trace or a block of resolved transition amplitudes."""
     h = None if np.array_equal(ground, excited) else (excited-ground)/(excited+ground)
     stop = 70/(gamma+np.hypot(gamma, np.sqrt(70.)*sigma))
     span = max(abs(detuning))+(2+.5*k @ k)*max(ground.max(), excited.max())+gamma+sigma
     panels = max(4, int(np.ceil(stop*span/16)))
     nodes, weights = np.polynomial.legendre.leggauss(16)
-    cols = 1 if pairs is None else 1+len(k)+len(pairs[0])
-    block = max(1, 65536//max(cols, len(k)))
+    resolved = isinstance(pairs, modes.Transitions)
+    if resolved:
+        cols = len(pairs.channels)
+        work = max(cols, len(k)) if overlap is None else max(cols, len(pairs.plan[0]), len(k)**2)
+    else:
+        cols = 1 if pairs is None else 1+len(k)+len(pairs[0])
+        work = max(cols, len(k) if overlap is None else 4*len(k)**2)
+    block = max(1, 65536//work)
     previous = None
     while panels <= 65536:
         width = stop/panels
@@ -53,7 +59,18 @@ def _response(detuning, ground, excited, k, gamma, sigma, pairs):
         for start in range(0, panels, block):
             p = np.arange(start, min(panels, start+block))
             t = width*(p[:, None]+.5*(1+nodes))
-            corr = _correlation(t.ravel(), excited, k, h, pairs)
+            if resolved:
+                corr = pairs.correlation(t.ravel(), excited, k, overlap)
+            elif kt or overlap is not None:
+                # Absorption traces over all initial levels analytically, even
+                # when the Raman calculation retains a finite thermal ensemble.
+                if overlap is None:
+                    corr = vibronic._parallel(t.ravel(), ground, k, np.ones(1), None, kt)
+                else:
+                    corr = vibronic._mixed(t.ravel(), ground, excited, overlap, np.ones(1), None, kt)
+                corr = corr[:, :1]
+            else:
+                corr = _correlation(t.ravel(), excited, k, h, pairs)
             damp = np.exp(-gamma*t-.5*(sigma*t)**2)
             corr *= (.5j*width*vib._WN*damp*weights).reshape(-1, 1)
             if len(detuning) == 1:
@@ -106,50 +123,78 @@ def _coherent(amplitudes, directions, tensor):
     return total
 
 
-def calculate(grid, laser, ground, excited, k, e00, mu, direction, gamma, sigma,
-              pairs, tensor, disorder):
-    """Absorption columns and orientationally contracted Raman intensities."""
-    def response(index, x, width, bands):
-        return _response(x-e00[index], ground, excited[index], k[index],
-                         gamma[index], width, bands)*mu[index]**2
+def _powers(response, laser, direction, gamma, sigma, tensor, shared):
+    """Average intensities within each initial/final pair before summing levels."""
+    if shared:
+        def activity(x):
+            amps = np.array([response(a, x, 0.) for a in range(len(gamma))])
+            return np.column_stack((_coherent(amps, direction, tensor), (abs(amps)**2).sum(axis=0)))
 
-    components = np.empty((len(grid), len(e00)))
+        averaged = _average(laser, activity, gamma.min(), sigma[0])
+        return np.split(averaged, 2, axis=1)
+
     means = []
     diagonal = variance = 0.
-    shared = disorder == 'shared' and len(e00) > 1 and sigma[0] > 0.
     for a, (g, s) in enumerate(zip(gamma, sigma)):
-        # The mean complex amplitude is needed only for interference
-        # between independent gaps, or for an unbroadened state.
-        need = pairs is not None and not shared and (s == 0. or len(e00) > 1)
-        together = need and np.array_equal(laser, grid)
-        v = response(a, grid, s, pairs if together else None)
-        components[:, a] = np.maximum(v[:, 0].imag, 0.)
-        if pairs is None or shared:
-            continue
-        if need:
-            mean = (v if together else response(a, laser, s, pairs))[:, 1:]
+        if s == 0. or len(gamma) > 1:
+            mean = response(a, laser, s)
             means.append(mean)
         if s == 0.:
             power = abs(mean)**2
         else:
-            power = _average(laser, lambda x: abs(response(a, x, 0., pairs)[:, 1:])**2, g, s)
-            if need:
-                # Independent gaps have zero cross-covariance. Round-off in
-                # the difference of two nearly equal powers can be negative.
+            power = _average(laser, lambda x: abs(response(a, x, 0.))**2, g, s)
+            if len(gamma) > 1:
+                # Round-off in the difference of nearly equal powers can be negative.
                 variance += np.maximum(power-abs(mean)**2, 0.)
         diagonal += power
+    total = diagonal if len(gamma) == 1 else variance+_coherent(means, direction, tensor)
+    return total, diagonal
+
+
+def calculate(grid, laser, ground, excited, k, e00, mu, direction, gamma, sigma,
+              pairs, tensor, disorder, rotation, kt, paths, ensemble):
+    """Absorption columns and orientationally contracted Raman intensities."""
+    components = np.empty((len(grid), len(e00)))
+    shared = disorder == 'shared' and len(e00) > 1 and sigma[0] > 0.
+    overlaps, cached = [], {}
+    for a, (g, s) in enumerate(zip(gamma, sigma)):
+        # The original parallel 0 K model can transform both scans together.
+        together = (pairs is not None and paths is None and not shared
+                    and (s == 0. or len(e00) > 1) and np.array_equal(laser, grid))
+        overlap = None
+        if rotation is not None or ((kt or paths is not None) and not np.array_equal(ground, excited[a])):
+            j = np.eye(len(k[a])) if rotation is None else rotation[a]
+            overlap = vib._overlap(ground, excited[a], j, k[a], False)
+        v = _response(grid-e00[a], ground, excited[a], k[a], g, s,
+                      pairs if together else None, overlap, kt)*mu[a]**2
+        components[:, a] = np.maximum(v[:, 0].imag, 0.)
+        if together:
+            cached[a] = v[:, 1:]
+        overlaps.append(overlap)
     components *= (grid*vibronic._EPS*vibronic._OSC/(np.pi*vib._WN))[:, None]
     if pairs is None:
         return components, None, None
-    if shared:
-        def activity(x):
-            amps = np.array([response(a, x, 0., pairs)[:, 1:] for a in range(len(e00))])
-            return np.column_stack((_coherent(amps, direction, tensor), (abs(amps)**2).sum(axis=0)))
 
-        averaged = _average(laser, activity, gamma.min(), sigma[0])
-        total, diagonal = np.split(averaged, 2, axis=1)
-    elif len(e00) == 1:
-        total = diagonal
+    def powers(block):
+        def response(a, x, width):
+            if a in cached and x is laser and width == sigma[a]:
+                return cached[a]
+            v = _response(x-e00[a], ground, excited[a], k[a], gamma[a], width, block, overlaps[a])
+            return (v[:, 1:] if paths is None else v)*mu[a]**2
+
+        return _powers(response, laser, direction, gamma, sigma, tensor, shared)
+
+    if paths is None:
+        total, diagonal = powers(pairs)
     else:
-        total = variance+_coherent(means, direction, tensor)
+        levels, population, _ = ensemble
+        total = np.zeros((len(laser), len(paths)))
+        diagonal = np.zeros_like(total)
+        batch = max(1, 256//len(paths))
+        for start in range(0, len(levels), batch):
+            sl = slice(start, start+batch)
+            block = modes.Transitions(ground, paths, levels[sl], population[sl], kt)
+            values, diag = powers(block)
+            np.add.at(total.T, block.channels, values.T)
+            np.add.at(diagonal.T, block.channels, diag.T)
     return components, 12*total, 12*diagonal

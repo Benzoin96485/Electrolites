@@ -3,8 +3,8 @@
 [Roadmap G14](Electrolites_Next_Development_Plan.md) extends the
 [absorption and resonance Raman fitter](M3_ASA.md) to multiple Condon
 states with parallel normal coordinates. Each state can have its own
-frequencies, displacements, transition moment and linewidths. The CPU
-model assumes 0 K. It accepts spectra directly and needs no SCF calculation.
+frequencies, displacements, transition moment and linewidths. The examples here
+use 0 K. The [thermal extension](M3_ASA_MODES.md) also fits mode rotations. It accepts spectra directly and needs no SCF calculation.
 
 ## Example
 
@@ -145,8 +145,8 @@ All explicitly supplied excited frequencies are free by default.
 Select a subset using `vary`. Even when a mode vector is broadcast at
 initialization, each surface has independent frequency variables.
 Matrix masks and bounds use `(state, mode)` order. A multi-state fit with
-Raman data varies signed displacements. In absorption-only and one-state
-fits bounds apply to magnitudes. Relative Raman data alone require a
+Raman data varies signed displacements. Without mode mixing, absorption-only and
+one-state fits use bounds on magnitudes. Relative Raman data alone require a
 dipole scale anchor. By default all dipole magnitudes are fixed in this
 case. Select a subset to fit ratios. Use state-specific bounds where
 exchanging nearly identical bands makes a solution ambiguous.
@@ -175,8 +175,9 @@ from 18 to 26 levels per mode changes either spectrum by less than
 $4\times10^{-15}$ of its peak. All four fits recover the 15 or 16
 parameters, with held-out discrepancies below $10^{-10}$ of peak.
 These are noiseless simulations. Rank reflects local identifiability.
-The model excludes rotations between normal modes, thermal populations
-and transition-moment derivatives.
+These controls use parallel modes at 0 K. The [thermal and rotated-mode
+checks](M3_ASA_MODES.md#validation) include hot bands. Transition-moment
+derivatives remain outside the ASA model.
 
 ```bash
 python -m benchmarks.asa_surfaces

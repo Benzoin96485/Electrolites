@@ -31,6 +31,8 @@ def parameters(deck):
     if 'Model IMDHOFA' in deck:
         fe = table('vib_freq_es', 2)
         kw.update(e00=energy+.5*(fe-f).sum(axis=1), excited_frequency=fe)
+    if 'Model IMDHOT' in deck:
+        kw.update(temperature=float(deck.split('TK ')[1].split()[0]))
     if 'RamanOrder' in deck:
         kw.update(order=int(deck.split('RamanOrder ')[1].split()[0]),
                   car=float(deck.split('CAR ')[1].split()[0]))

@@ -341,3 +341,91 @@ profiles and `SHA256SUMS`.
 python -m benchmarks.asa_surfaces --case split-zero --case split --case split-fine --case broadcancel
 python -m benchmarks.asa_surfaces --case equal --case equal-rr --case equal-rr1
 ```
+
+## Thermal ASA and projected ESD surfaces
+
+### IMDHOT Raman requests
+
+The [ORCA 7 ASA manual, §5.17.2.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/asageneral.html)
+describes `Model IMDHOT` and `TK` for thermal absorption and emission.
+The [ESD manual, §5.6.6](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/esd.html)
+limits its resonance Raman calculation to 0 K. We tested whether
+the ASA executable could provide an external thermal Raman reference.
+
+The [32 decks](../benchmarks/data/asa_modes_orca7.json) ran on one CPU
+thread with the ORCA 7.0.0 Linux AVX2 `orca_asa` binary. Three families
+share a 15800–23000 cm⁻¹ scan with 241 points and `CAR 0.8` for Raman.
+
+| Family | Frequencies (cm⁻¹) | Electronic states | Lorentzian half widths | Gaussian widths |
+|---|---|---:|---|---|
+| `one` | 390 | 1 | 140 | 0 |
+| `two` | 390, 880 | 1 | 140 | 0 |
+| `twin` | 390, 880 | 2, orthogonal dipoles | 140, 180 | 60, 140 |
+
+* All three `IMDHO` controls at 0 K complete with `RamanOrder 2`.
+  All 17 `IMDHOT` absorption-only controls complete.
+* At 10, 300 and 700 K each of the three families exits with status 1
+  for `IMDHOT` and `RamanOrder 2`. Lowering the order to 1 at 300 K
+  gives the same failure in all three. In each of these 12 runs the
+  executable writes an absorption file byte-identical to that of
+  the successful absorption-only counterpart.
+* Each failure occurs at the first Raman state with `TMatrix<T> Invalid
+  range in SetCol` in `orca_tools/qcmat1.cpp`, line 1931. At 10 K the
+  occupation ratio of the first excited 390 cm⁻¹ oscillator to its
+  vacuum is below $5\times10^{-25}$. The failure therefore persists even
+  when thermal occupation is negligible.
+
+These results locate a limitation in the tested executable. The message
+also occurs with [IMDHOFA](#asa-interference-and-frequency-changes).
+It does not establish that the two failures have the same cause or that
+thermal Raman scans are documented for ASA. We excluded the incomplete
+runs from all fits. The [independent checks](M3_ASA_MODES.md#validation)
+use direct oscillator integrals and detailed balance.
+
+The separate `ORCA7-ASA-modes.zip` contains the 32 original inputs,
+logs, output files, exit codes and `SHA256SUMS`. Run `sha256sum --check
+SHA256SUMS` after extraction. Reproduce the comparison from the repository
+root with the following commands.
+
+```bash
+python -m benchmarks.asa_surfaces --data benchmarks/data/asa_modes_orca7.json \
+    --case one-0-2 --case one-300-0 --case one-300-1 --case one-300-2
+python -m benchmarks.asa_thermal
+```
+
+### Projected mode matrices and absolute intensities
+
+The [water ESD Raman controls](M3_RRAMAN.md#numerical-limits-and-independent-checks)
+and [absorption controls](M3_VIBRONIC.md) use substituted excited
+surfaces to test mode mixing. Projection into two vibrational subspaces
+can give a nonorthogonal $J$ in $Q_g=JQ_e+K$. Put $D=|\det J|$.
+The ground and excited integration measures then obey $dQ_g=D\,dQ_e$.
+With each oscillator normalized in its original coordinates, integrating
+their product in $dQ_g$ multiplies the unitary overlap by $\sqrt D$.
+Integrating in $dQ_e$ multiplies it by $1/\sqrt D$. A Condon absorption
+intensity contains two overlaps, a Raman intensity four. Thus the two
+conventions predict factors $D$ and $1/D$ for absorption and $D^2$ and
+$1/D^2$ for Raman. They coincide for an orthogonal transformation.
+
+The [replay](../benchmarks/asa_thermal.py) uses the printed frequencies,
+displacements, transition moments and matrices without fitting. Entries
+are maximum absolute deviations as percentages of reference peaks.
+For absorption the first column of errors uses the fine ORCA grid. The
+last three columns use the [two-grid extrapolation](M3_VIBRONIC.md)
+to separate the time discretization error. For Raman all columns use
+the same raw reference, normalized by the peak at each incident energy.
+
+| Surface | Quantity | D | Raw, unitary | Unitary | Ground measure | Excited measure |
+|---|---|---:|---:|---:|---:|---:|
+| `flat` | Absorption, 650 K | 0.99985534 | 0.016590% | 0.014487% | 0.028951% | 0.000771% |
+| `flat` | Raman, 0 K | 0.99985534 | 0.029458% | 0.029458% | 0.058379% | 0.002414% |
+| `mixj` | Absorption, 0 K | 0.99332419 | 0.672971% | 0.667555% | 1.330680% | 0.000396% |
+| `mixj` | Raman, 0 K | 0.99332419 | 1.330351% | 1.330351% | 2.643350% | 0.003449% |
+
+The direction and size of both discrepancies are consistent with
+integration in the excited coordinates. This observation concerns the
+two projected matrices and the forward processes above. It does not
+establish the internal formula or resolve the reverse fluorescence case.
+Electrolites retains the unitary convention, which preserves complete
+oscillator strength sums under an invertible coordinate change. The
+diagnostic factors are confined to the benchmark.
