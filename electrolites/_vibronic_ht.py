@@ -19,7 +19,7 @@ def _normalized(td, state, metric):
     return density/np.sqrt(norm2)
 
 
-def _match(ref, mol, trial):
+def match_root(ref, mol, trial):
     s = gto.intor_cross('int1e_ovlp', mol, trial.mol)
     projected = s.T @ ref @ s
     metric = trial.mol.intor_symmetric('int1e_ovlp')
@@ -33,12 +33,17 @@ def _match(ref, mol, trial):
     energies = host(trial.e)
     if np.any(abs(np.delete(energies, j)-energies[j]) < 1e-9):
         raise RuntimeError('degenerate transition at displaced geometry')
-    mu = host(trial.transition_dipole()[j])
-    return np.sign(scores[j])*mu, j+1, scores[j]
+    return j+1, scores[j]
 
 
-def _displaced(td, mol, dm):
-    mf = td._scf.copy()
+def _match(ref, mol, trial):
+    root, score = match_root(ref, mol, trial)
+    mu = host(trial.transition_dipole()[root-1])
+    return np.sign(score)*mu, root, score
+
+
+def displaced_scf(reference, mol, dm):
+    mf = reference.copy()
     mf.chkfile = None
     mf.scf_summary = {}
     # SCF.reset can replace integration grids and backend caches in place.
@@ -49,6 +54,11 @@ def _displaced(td, mol, dm):
     mf.kernel(dm0=dm)
     if not mf.converged:
         raise RuntimeError('unconverged SCF at displaced geometry')
+    return mf
+
+
+def _displaced(td, mol, dm):
+    mf = displaced_scf(td._scf, mol, dm)
     trial = copy(td)
     trial._scf = mf
     trial.mol = mol
@@ -59,13 +69,18 @@ def _displaced(td, mol, dm):
     return trial
 
 
+def normal_displacements(frequency, modes):
+    """Cartesian increments in bohr for one dimensionless normal coordinate."""
+    return modes * np.sqrt(nist.HARTREE2WAVENUMBER/(frequency*nist.AMU2AU))[:, None, None]
+
+
 def normal_derivative(td, state, frequency, modes, step, center):
     if getattr(td._scf, 'with_df', None) is not None:
         raise NotImplementedError('finite-difference transition dipoles require conventional integrals')
     mol = td._scf.mol
     ref = _normalized(td, state, mol.intor_symmetric('int1e_ovlp'))
     dm = td._scf.make_rdm1()
-    displacement = modes * np.sqrt(nist.HARTREE2WAVENUMBER/(frequency*nist.AMU2AU))[:, None, None]
+    displacement = normal_displacements(frequency, modes)
     coords = mol.atom_coords()
     info = {}
     if center is not None:

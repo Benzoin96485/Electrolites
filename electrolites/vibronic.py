@@ -150,6 +150,13 @@ def _integrate(ground, excited, k, mu, overlap, deriv, e00, grid, kt, gamma, sig
     raise RuntimeError('vibronic quadrature failed to converge within 1048576 points')
 
 
+def _grid(grid):
+    grid = _real(grid, 'grid')
+    if grid.ndim != 1 or len(grid) < 2 or grid[0] < 0 or np.any(np.diff(grid) <= 0):
+        raise ValueError('expected at least two strictly increasing, nonnegative wavenumbers')
+    return grid
+
+
 def spectrum(frequency, displacement, e00, transition_dipole, *, grid,
              temperature=298.15, gamma=50., sigma=0., excited_frequency=None,
              duschinsky=None, dipole_derivative=None, dipole_origin='ground'):
@@ -170,9 +177,7 @@ def spectrum(frequency, displacement, e00, transition_dipole, *, grid,
         frequency, displacement, e00, transition_dipole, excited_frequency, duschinsky)
     gamma, sigma = vib._widths(gamma, sigma)
     temperature = vib._nonnegative(temperature, 'temperature')
-    grid = _real(grid, 'grid')
-    if grid.ndim != 1 or len(grid) < 2 or grid[0] < 0 or np.any(np.diff(grid) <= 0):
-        raise ValueError('expected at least two strictly increasing, nonnegative wavenumbers')
+    grid = _grid(grid)
     _check_origin(dipole_origin)
     deriv = None
     intercept = mu

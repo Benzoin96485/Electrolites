@@ -59,8 +59,8 @@ root window includes any near-degenerate partners.
 
 In PySCF's restricted one-spin convention, 2(X†X − Y†Y) = I. We use
 P = √2 (X + Y) for the ground-to-singlet transition moment and V = P/‖P‖
-for each state's singles projection in the SOC and excited-state dipole
-matrices. In TDA, Y = 0 and V = P. The spin-adapted singlet has equal
+for each state's singles projection in the SOC and default excited-state
+dipole matrices (`dipole_model="projected"`). In TDA, Y = 0 and V = P. The spin-adapted singlet has equal
 alpha and beta excitations with coefficients 1/√2. The highest
 triplet component excites an occupied beta electron into a virtual
 alpha orbital. Spin lowering fixes the phases of the other components.
@@ -90,6 +90,24 @@ response-state labels for the state Hamiltonian and the projections
 only for the matrix elements. This is an unrelaxed approximation.
 Quadratic response, solvent, frozen orbitals, open shells, ECPs, X2C,
 dipolar SSC and velocity-gauge spectra are outside this implementation.
+
+### Dipoles for weak triplet lines
+
+`soc_td.run` and `mix` also accept `dipole_model="response"`. This is the
+default for [phosphorescence](M3_PHOSPHORESCENCE.md). For full TDHF/TDDFT
+the excited-state dipoles then use P in place of V and add
+μ₀ᵉ (P†P − I) in each spin block, with μ₀ᵉ = −2 Tr_occ r. This term
+accounts for the overlap of the projected determinants when subtracting
+the reference electronic dipole. The SOC projection stays the same.
+The two prescriptions coincide for TDA. The response model depends on
+the dipole origin and uses the center of mass by default, so a rigid
+translation moves the origin with the molecule. It remains unrelaxed.
+
+In the H₂CO TDHF example below the first weak strength becomes 2.747e−8
+with this option. The corresponding ORCA value is 2.7e−8. For the 24
+triplet lines in the water and formaldehyde TDHF tests the
+absolute differences are below 2e−9. The reference tables below describe
+the original projected model.
 
 ## Spin-free solvers
 

@@ -317,6 +317,9 @@ register('rraman', 'rraman',
 register('vibronic', 'vibronic',
          doc='[roadmap G14] Thermal absorption, fluorescence and radiative rates '
              'with Duschinsky mixing and optional linear transition dipole derivatives.')
+register('phosphorescence', 'phosphorescence',
+         doc='[roadmap G14] Spin-orbit mixed triplet emission, resolved sublevel '
+             'spectra and thermal radiative rates from restricted TDA or TDHF/TDDFT.')
 register('raman_uks', 'raman_uks',
          doc='[O3] Raman activities for UHF/UKS (and RHF/RKS) on the GPU '
              '(raman_uks.eval_raman_intensity)')

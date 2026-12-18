@@ -326,7 +326,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 
 | capability | how | validation and timing |
 |---|---|---|
-| Restricted SOC-TDA and SOC-TDHF/TDDFT | `soc_td.run(mf, nroots=4, tda=True)`, `soc_td.mix(singlets, triplets)` [E] | Mixed levels and length-gauge strengths. Full response uses projected singles. [ORCA 7 tests and weak-line limits](docs/M2_SOC_TD.md) |
+| Restricted SOC-TDA and SOC-TDHF/TDDFT | `soc_td.run(mf, nroots=4, tda=True)`, `soc_td.mix(singlets, triplets)` [E] | Mixed levels and length-gauge strengths. Projected SOC with two excited-state dipole models for full response. [ORCA 7 tests and weak-line limits](docs/M2_SOC_TD.md) |
 | [Magnetic circular dichroism](docs/M3_MCD.md) from restricted TD or CAS spin–orbit states | `mcd.run`, `mcd.from_cas`, `mcd.analyze`, `mcd.spectrum` [E] | Signed fields, Boltzmann weights, oriented and powder spectra in two dipole gauges and with plane waves. 37 ORCA 7 inputs and 24 broadened spectra. Use `convention='orca7'` for the TD comparison. |
 | CAS magnetic observables from mixed states | `kramers_g()`, `zfs()`, `magnetic_response()`, `powder_moment()` [E] | Common-origin L + gₑ S, projected ZFS and finite-manifold magnetic response. The fitted SOC-only CH2 D is 0.021041 cm⁻¹. [Scope, field tests and timing](docs/M2_CAS_QDPT.md) |
 | Dipolar electron spin–spin coupling in CAS state interaction | `so.with_spin_spin()`, `spin_spin_zfs()` [E] | CPU or GPU integrals. CH2 CAS(2,2) direct D is 0.765052 cm⁻¹ and the joint SOC + SSC D is 0.786093 cm⁻¹. [Conventions and ORCA 7 tests](docs/M2_CAS_SSC.md) |
@@ -338,6 +338,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Vibrational circular dichroism](docs/M3_VCD.md) | `vibrations.vcd`, `vibrations.vcd_tensors` [E] | Analytic GIAO polar and axial tensors, signed rotatory strengths and IR intensities in vacuum on CPU and GPU |
 | [Resonance Raman](docs/M3_RRAMAN.md) | `rraman.resonance_raman`, `rraman.spectrum` [E] | Zero-temperature fundamentals, overtones and combination bands at multiple laser energies. CPU or GPU vertical gradients and optional supplied Duschinsky mixing |
 | [Vibronic absorption and fluorescence](docs/M3_VIBRONIC.md) | `vibronic.from_td`, `vibronic.spectrum` [E] | Thermal spectra and finite-window radiative rates, including Duschinsky mixing and optional phase-tracked Herzberg–Teller derivatives on CPU or GPU |
+| [Phosphorescence](docs/M3_PHOSPHORESCENCE.md) | `phosphorescence.run`, `phosphorescence.from_td`, `phosphorescence.spectrum` [E] | Spin–orbit sublevel spectra, thermal radiative rates and optional complex Herzberg–Teller derivatives on CPU or GPU |
 | Electric field gradients (η, C_Q, ⁵⁷Fe quadrupole splitting) and FC + SD hyperfine tensors | `enable('efg_hfc')` [E] | Agrees with pyscf-properties to 2e-9 |
 | Broken-symmetry exchange couplings J1/J2/J3 | `enable('broken_symmetry')` [E] | Agrees with ORCA 6.1.1 to 2e-4 cm⁻¹ |
 | C6 coefficients from the full TDDFT spectrum | `patch_all()` (`fastc6`) [G+E] | — |
