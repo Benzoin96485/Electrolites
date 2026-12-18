@@ -1,0 +1,2258 @@
+{
+  "tiny/ch2": {
+    "tda": {
+      "input": "! ROHF STO-3G NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 3\nC 0 0 0\nH 0 .96 .56\nH 0 -.96 .56\n*\n",
+      "dimension": 16,
+      "scf_energy": -38.43011564438216,
+      "orbital_electron_counts": [
+        [
+          3,
+          6
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "energy_ev": [
+        9.355288,
+        10.396759,
+        13.195757,
+        15.656472,
+        15.800539,
+        17.991635
+      ],
+      "f_length": [
+        0.004372357,
+        0.0,
+        0.003784156,
+        0.149285591,
+        0.0,
+        0.003410218
+      ],
+      "f_velocity": [
+        0.034016534,
+        0.0,
+        0.034286394,
+        0.10379012,
+        0.0,
+        0.002430909
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF STO-3G NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 3\nC 0 0 0\nH 0 .96 .56\nH 0 -.96 .56\n*\n",
+      "dimension": 16,
+      "scf_energy": -38.43011564438216,
+      "orbital_electron_counts": [
+        [
+          3,
+          6
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "energy_ev": [
+        9.33949,
+        10.386658,
+        13.109251,
+        15.609571,
+        15.791015,
+        17.972745
+      ],
+      "f_length": [
+        0.004006243,
+        0.0,
+        0.005655436,
+        0.139794784,
+        0.0,
+        0.003633955
+      ],
+      "f_velocity": [
+        0.038094279,
+        0.0,
+        0.028691718,
+        0.120562262,
+        0.0,
+        0.003362902
+      ]
+    }
+  },
+  "tiny/h3": {
+    "tda": {
+      "input": "! ROHF STO-3G NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 3\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 2\nH 0 0 0\nH 0 0 0.83\nH 1.24 .2 .36\n*\n",
+      "dimension": 3,
+      "scf_energy": -1.5046642107634,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "vectors": {
+        "pairs": [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            1,
+            2
+          ]
+        ],
+        "x": [
+          [
+            -0.0658257,
+            -0.14458674,
+            -0.98730018
+          ],
+          [
+            0.99765789,
+            -0.02797362,
+            -0.06241963
+          ],
+          [
+            0.01859331,
+            0.98909663,
+            -0.14608948
+          ]
+        ]
+      },
+      "energy_ev": [
+        13.962147,
+        16.807336,
+        24.18797
+      ],
+      "f_length": [
+        0.052202833,
+        0.231806984,
+        1.031185639
+      ],
+      "f_velocity": [
+        0.021096778,
+        0.079157516,
+        0.256568044
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF STO-3G NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 3\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 2\nH 0 0 0\nH 0 0 0.83\nH 1.24 .2 .36\n*\n",
+      "dimension": 3,
+      "scf_energy": -1.5046642107634,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "vectors": {
+        "pairs": [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            1,
+            2
+          ]
+        ],
+        "plus": [
+          [
+            -0.06631097,
+            -0.11816935,
+            -0.9767105
+          ],
+          [
+            0.99760307,
+            -0.02542387,
+            -0.05132762
+          ],
+          [
+            0.02291656,
+            0.8949871,
+            -0.19594719
+          ]
+        ],
+        "minus": [
+          [
+            -0.05664282,
+            -0.21614148,
+            -0.9938489
+          ],
+          [
+            0.99815807,
+            -0.03935272,
+            -0.06300593
+          ],
+          [
+            0.02087583,
+            1.08767848,
+            -0.13301235
+          ]
+        ]
+      },
+      "energy_ev": [
+        13.875306,
+        16.804554,
+        23.718188
+      ],
+      "f_length": [
+        0.042243538,
+        0.231007316,
+        0.810419567
+      ],
+      "f_velocity": [
+        0.038023534,
+        0.079705179,
+        0.317542539
+      ]
+    }
+  },
+  "tiny/h3b": {
+    "tda": {
+      "input": "! ROHF STO-3G NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 3\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 2\nH 0 0 0\nH 0 0 0.74\nH 1.46 .2 .32\n*\n",
+      "dimension": 3,
+      "scf_energy": -1.5475102866592,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "vectors": {
+        "pairs": [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            1,
+            2
+          ]
+        ],
+        "x": [
+          [
+            0.99973029,
+            -0.00414331,
+            0.02285128
+          ],
+          [
+            -0.02150195,
+            0.20667969,
+            0.97817236
+          ],
+          [
+            0.00877577,
+            0.97839989,
+            -0.20653486
+          ]
+        ]
+      },
+      "energy_ev": [
+        16.971153,
+        19.488258,
+        26.519589
+      ],
+      "f_length": [
+        0.148106455,
+        0.070634068,
+        1.024027119
+      ],
+      "f_velocity": [
+        0.047250442,
+        0.030976383,
+        0.26652684
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF STO-3G NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 3\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 2\nH 0 0 0\nH 0 0 0.74\nH 1.46 .2 .32\n*\n",
+      "dimension": 3,
+      "scf_energy": -1.5475102866592,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "vectors": {
+        "pairs": [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            1,
+            2
+          ]
+        ],
+        "plus": [
+          [
+            0.99976931,
+            -0.00389697,
+            0.02365201
+          ],
+          [
+            -0.0190387,
+            0.19204529,
+            0.96712021
+          ],
+          [
+            0.0103441,
+            0.8904601,
+            -0.24884041
+          ]
+        ],
+        "minus": [
+          [
+            0.99971537,
+            -0.00579215,
+            0.02083054
+          ],
+          [
+            -0.02209723,
+            0.27388871,
+            0.97917534
+          ],
+          [
+            0.00914081,
+            1.06392009,
+            -0.21108732
+          ]
+        ]
+      },
+      "energy_ev": [
+        16.971049,
+        19.416196,
+        26.113639
+      ],
+      "f_length": [
+        0.148097533,
+        0.063063949,
+        0.825074855
+      ],
+      "f_velocity": [
+        0.047279889,
+        0.047695412,
+        0.320677805
+      ]
+    }
+  },
+  "tiny/h3c": {
+    "tda": {
+      "input": "! ROHF STO-3G NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 3\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 2\nH 0 0 0\nH 0 0 1.04\nH 1.4 .0 -.17\n*\n",
+      "dimension": 3,
+      "scf_energy": -1.49556194774351,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "vectors": {
+        "pairs": [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            1,
+            2
+          ]
+        ],
+        "x": [
+          [
+            0.71668741,
+            0.02913472,
+            0.69678571
+          ],
+          [
+            -0.67317055,
+            0.2899454,
+            0.68027426
+          ],
+          [
+            0.18221021,
+            0.95659962,
+            -0.22741286
+          ]
+        ]
+      },
+      "energy_ev": [
+        12.279091,
+        14.717431,
+        20.273458
+      ],
+      "f_length": [
+        0.009533916,
+        0.533405182,
+        0.807609313
+      ],
+      "f_velocity": [
+        0.004115368,
+        0.115623184,
+        0.162620111
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF STO-3G NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 3\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 2\nH 0 0 0\nH 0 0 1.04\nH 1.4 .0 -.17\n*\n",
+      "dimension": 3,
+      "scf_energy": -1.49556194774351,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "vectors": {
+        "pairs": [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            1,
+            2
+          ]
+        ],
+        "plus": [
+          [
+            0.73811442,
+            0.02560798,
+            0.73108473
+          ],
+          [
+            -0.64076421,
+            0.27423618,
+            0.61950981
+          ],
+          [
+            0.23037996,
+            0.83213904,
+            -0.29622339
+          ]
+        ],
+        "minus": [
+          [
+            0.67991762,
+            0.05364875,
+            0.67949602
+          ],
+          [
+            -0.7017892,
+            0.44101704,
+            0.69308954
+          ],
+          [
+            0.21035507,
+            1.0547316,
+            -0.24932221
+          ]
+        ]
+      },
+      "energy_ev": [
+        12.23646,
+        14.453589,
+        19.75594
+      ],
+      "f_length": [
+        0.009371687,
+        0.459883171,
+        0.556410766
+      ],
+      "f_velocity": [
+        0.003844107,
+        0.167636146,
+        0.202650756
+      ]
+    }
+  },
+  "tiny/h4": {
+    "tda": {
+      "input": "! ROHF STO-3G NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 5\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 3\nH 0 0 0\nH 0 0 .77\nH 1.4 .0 .01\nH -.54 1.42 .2\n*\n",
+      "dimension": 5,
+      "scf_energy": -1.97873131831038,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "vectors": {
+        "pairs": [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            0,
+            3
+          ],
+          [
+            1,
+            3
+          ],
+          [
+            2,
+            3
+          ]
+        ],
+        "x": [
+          [
+            0.94145464,
+            -0.25702492,
+            -0.00289647,
+            0.11293653,
+            -0.18665022
+          ],
+          [
+            -0.31778762,
+            -0.67718386,
+            -0.09060639,
+            0.01957463,
+            -0.65714562
+          ],
+          [
+            0.04368533,
+            0.68453315,
+            -0.20543521,
+            0.03630931,
+            -0.6971255
+          ],
+          [
+            -0.1027056,
+            0.01895309,
+            0.02659531,
+            0.99259508,
+            0.056036
+          ],
+          [
+            -0.01474253,
+            0.08009597,
+            0.97410018,
+            -0.01728617,
+            -0.2102316
+          ]
+        ]
+      },
+      "energy_ev": [
+        16.039071,
+        16.796146,
+        17.92946,
+        20.391298,
+        26.442912
+      ],
+      "f_length": [
+        0.155221202,
+        0.049791111,
+        0.216491975,
+        0.035743404,
+        0.938797739
+      ],
+      "f_velocity": [
+        0.051599198,
+        0.018729496,
+        0.073487005,
+        0.00771052,
+        0.233202249
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF STO-3G NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 5\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 3\nH 0 0 0\nH 0 0 .77\nH 1.4 .0 .01\nH -.54 1.42 .2\n*\n",
+      "dimension": 5,
+      "scf_energy": -1.97873131831038,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "vectors": {
+        "pairs": [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            0,
+            3
+          ],
+          [
+            1,
+            3
+          ],
+          [
+            2,
+            3
+          ]
+        ],
+        "plus": [
+          [
+            0.94133132,
+            -0.26315,
+            -0.00208089,
+            0.11769957,
+            -0.19587781
+          ],
+          [
+            -0.31670001,
+            -0.65723274,
+            -0.08489595,
+            0.02055089,
+            -0.68657444
+          ],
+          [
+            0.06106509,
+            0.70060387,
+            -0.18077345,
+            0.03146223,
+            -0.64695314
+          ],
+          [
+            -0.09914574,
+            0.01871392,
+            0.02460053,
+            0.99226778,
+            0.05229358
+          ],
+          [
+            -0.01810775,
+            0.09332448,
+            0.88934264,
+            -0.01995186,
+            -0.25686776
+          ]
+        ],
+        "minus": [
+          [
+            0.93878584,
+            -0.25701631,
+            -0.00440138,
+            0.10841405,
+            -0.18321726
+          ],
+          [
+            -0.32236288,
+            -0.63666717,
+            -0.13600783,
+            0.01905678,
+            -0.68096188
+          ],
+          [
+            0.05498038,
+            0.72166735,
+            -0.27072367,
+            0.03452011,
+            -0.68167835
+          ],
+          [
+            -0.10671305,
+            0.0224932,
+            0.03314591,
+            0.99307395,
+            0.05331885
+          ],
+          [
+            -0.01444843,
+            0.08469139,
+            1.05548663,
+            -0.01838031,
+            -0.20546994
+          ]
+        ]
+      },
+      "energy_ev": [
+        16.036557,
+        16.767553,
+        17.832343,
+        20.389805,
+        26.060222
+      ],
+      "f_length": [
+        0.15463259,
+        0.048094458,
+        0.195904527,
+        0.035134725,
+        0.749107681
+      ],
+      "f_velocity": [
+        0.051514951,
+        0.023954846,
+        0.095696138,
+        0.008017546,
+        0.279369668
+      ]
+    }
+  },
+  "tiny/li": {
+    "tda": {
+      "input": "! ROHF STO-3G NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 2\nLi 0 0 0\n*\n",
+      "dimension": 7,
+      "scf_energy": -7.31552598126927,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        2.320645,
+        2.320645,
+        2.320645,
+        56.35081,
+        58.163897,
+        58.163897
+      ],
+      "f_length": [
+        0.186924157,
+        0.186924157,
+        0.186924157,
+        0.0,
+        0.135403829,
+        0.135403829
+      ],
+      "f_velocity": [
+        0.139530152,
+        0.139530152,
+        0.139530152,
+        0.0,
+        0.082956623,
+        0.082956623
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF STO-3G NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 2\nLi 0 0 0\n*\n",
+      "dimension": 7,
+      "scf_energy": -7.31552598126927,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        2.319512,
+        2.319512,
+        2.319512,
+        56.35081,
+        58.162133,
+        58.162133
+      ],
+      "f_length": [
+        0.186907112,
+        0.186907112,
+        0.186907112,
+        0.0,
+        0.127976953,
+        0.127976953
+      ],
+      "f_velocity": [
+        0.144052797,
+        0.144052797,
+        0.144052797,
+        0.0,
+        0.083535064,
+        0.083535064
+      ]
+    }
+  },
+  "tiny/nh2": {
+    "tda": {
+      "input": "! ROHF STO-3G NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 2\nN 0 0 0\nH 0 .802 .614\nH 0 -.803 .617\n*\n",
+      "dimension": 14,
+      "scf_energy": -54.83222610343434,
+      "orbital_electron_counts": [
+        [
+          4,
+          8
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        2.46989,
+        9.585808,
+        14.648152,
+        16.546558,
+        16.895775,
+        18.364932
+      ],
+      "f_length": [
+        0.004847778,
+        1.32e-07,
+        0.001477746,
+        3.128e-06,
+        0.060078598,
+        0.173473975
+      ],
+      "f_velocity": [
+        0.129052875,
+        4.1e-07,
+        0.026074644,
+        1.0014e-05,
+        0.091442395,
+        0.080699193
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF STO-3G NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 2\nN 0 0 0\nH 0 .802 .614\nH 0 -.803 .617\n*\n",
+      "dimension": 14,
+      "scf_energy": -54.83222610343434,
+      "orbital_electron_counts": [
+        [
+          4,
+          8
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        2.463607,
+        9.573536,
+        14.568675,
+        16.534668,
+        16.836083,
+        18.291747
+      ],
+      "f_length": [
+        0.004914559,
+        1.49e-07,
+        0.003257565,
+        4.229e-06,
+        0.053023313,
+        0.158073926
+      ],
+      "f_velocity": [
+        0.125025914,
+        3.55e-07,
+        0.020227589,
+        7.774e-06,
+        0.118744863,
+        0.099455306
+      ]
+    }
+  },
+  "base/ch2": {
+    "tda": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\nend\n* xyz 0 3\nC 0 0 0\nH 0 .96 .56\nH 0 -.96 .56\n*\n",
+      "dimension": 101,
+      "scf_energy": -38.88667097951724,
+      "orbital_electron_counts": [
+        [
+          3,
+          6
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "energy_ev": [
+        7.4098,
+        7.936316,
+        8.303835,
+        9.781029,
+        10.806634,
+        11.952119
+      ],
+      "f_length": [
+        0.00287545,
+        0.0,
+        0.008446112,
+        0.0,
+        0.087334403,
+        0.145004294
+      ],
+      "f_velocity": [
+        0.015405602,
+        0.0,
+        0.033760189,
+        0.0,
+        0.102867482,
+        0.108004886
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\nend\n* xyz 0 3\nC 0 0 0\nH 0 .96 .56\nH 0 -.96 .56\n*\n",
+      "dimension": 101,
+      "scf_energy": -38.88667097951724,
+      "orbital_electron_counts": [
+        [
+          3,
+          6
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "energy_ev": [
+        7.378249,
+        7.915887,
+        8.241576,
+        9.75154,
+        10.770308,
+        11.910559
+      ],
+      "f_length": [
+        0.003378442,
+        0.0,
+        0.010981217,
+        0.0,
+        0.089031417,
+        0.138276079
+      ],
+      "f_velocity": [
+        0.013297123,
+        0.0,
+        0.021831462,
+        0.0,
+        0.112624165,
+        0.132371598
+      ]
+    }
+  },
+  "base/cn": {
+    "tda": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\nend\n* xyz 0 2\nC 0 0 0\nN 0 0 1.17\n*\n",
+      "dimension": 153,
+      "scf_energy": -92.11081553296289,
+      "orbital_electron_counts": [
+        [
+          6,
+          12
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        1.828879,
+        1.828879,
+        6.237869,
+        7.291775,
+        7.809953,
+        7.809953
+      ],
+      "f_length": [
+        0.006127352,
+        0.006127352,
+        0.01285833,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "f_velocity": [
+        0.002605472,
+        0.002605472,
+        0.003658088,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\nend\n* xyz 0 2\nC 0 0 0\nN 0 0 1.17\n*\n",
+      "dimension": 153,
+      "scf_energy": -92.11081553296289,
+      "orbital_electron_counts": [
+        [
+          6,
+          12
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        1.67127,
+        1.67127,
+        6.133257,
+        6.751257,
+        7.550259,
+        7.550259
+      ],
+      "f_length": [
+        0.006237606,
+        0.006237606,
+        0.012070565,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "f_velocity": [
+        8.4895e-05,
+        8.4895e-05,
+        0.014283122,
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "base/h2op": {
+    "tda": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\nend\n* xyz 1 2\nO 0 0 0\nH .1 .75 .52\nH 0 -.78 .6\n*\n",
+      "dimension": 99,
+      "scf_energy": -75.5552949536374,
+      "orbital_electron_counts": [
+        [
+          4,
+          8
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        2.121472,
+        6.992337,
+        15.998935,
+        16.315858,
+        18.210138,
+        18.423871
+      ],
+      "f_length": [
+        0.001329859,
+        9.6828e-05,
+        0.028084189,
+        0.096337561,
+        0.076495869,
+        0.003303236
+      ],
+      "f_velocity": [
+        0.002166955,
+        4.04e-07,
+        0.049350843,
+        0.099341433,
+        0.03571615,
+        0.003487834
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\nend\n* xyz 1 2\nO 0 0 0\nH .1 .75 .52\nH 0 -.78 .6\n*\n",
+      "dimension": 99,
+      "scf_energy": -75.5552949536374,
+      "orbital_electron_counts": [
+        [
+          4,
+          8
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        2.079712,
+        6.97525,
+        15.932786,
+        16.252864,
+        18.117099,
+        18.385144
+      ],
+      "f_length": [
+        0.001307754,
+        9.6637e-05,
+        0.031781463,
+        0.092786904,
+        0.06811269,
+        0.003459652
+      ],
+      "f_velocity": [
+        0.001880399,
+        3.0449e-05,
+        0.043637,
+        0.108567753,
+        0.059922636,
+        0.003755063
+      ]
+    }
+  },
+  "base/li": {
+    "tda": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\nend\n* xyz 0 2\nLi 0 0 0\n*\n",
+      "dimension": 15,
+      "scf_energy": -7.42506404462465,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        2.250836,
+        2.250836,
+        2.250836,
+        3.717117,
+        16.841517,
+        16.841517
+      ],
+      "f_length": [
+        0.231007933,
+        0.231007933,
+        0.231007933,
+        0.0,
+        0.257306798,
+        0.257306798
+      ],
+      "f_velocity": [
+        0.100140174,
+        0.100140174,
+        0.100140174,
+        0.0,
+        0.07303671,
+        0.07303671
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\nend\n* xyz 0 2\nLi 0 0 0\n*\n",
+      "dimension": 15,
+      "scf_energy": -7.42506404462465,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        2.245298,
+        2.245298,
+        2.245298,
+        3.716956,
+        16.840582,
+        16.840582
+      ],
+      "f_length": [
+        0.231099099,
+        0.231099099,
+        0.231099099,
+        0.0,
+        0.256885068,
+        0.256885068
+      ],
+      "f_velocity": [
+        0.119680283,
+        0.119680283,
+        0.119680283,
+        0.0,
+        0.072355596,
+        0.072355596
+      ]
+    }
+  },
+  "base/n": {
+    "tda": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\nend\n* xyz 0 4\nN 0 0 0\n*\n",
+      "dimension": 51,
+      "scf_energy": -54.33292502488376,
+      "orbital_electron_counts": [
+        [
+          2,
+          4
+        ],
+        [
+          3,
+          3
+        ]
+      ],
+      "energy_ev": [
+        9.992091,
+        9.992091,
+        9.992091,
+        21.959584,
+        21.959584,
+        21.959584
+      ],
+      "f_length": [
+        0.151373425,
+        0.151373425,
+        0.151373425,
+        0.062822625,
+        0.062822625,
+        0.062822625
+      ],
+      "f_velocity": [
+        0.155622063,
+        0.155622063,
+        0.155622063,
+        0.096989406,
+        0.096989406,
+        0.096989406
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\nend\n* xyz 0 4\nN 0 0 0\n*\n",
+      "dimension": 51,
+      "scf_energy": -54.33292502488376,
+      "orbital_electron_counts": [
+        [
+          2,
+          4
+        ],
+        [
+          3,
+          3
+        ]
+      ],
+      "energy_ev": [
+        9.636825,
+        9.636825,
+        9.636825,
+        21.936905,
+        21.936905,
+        21.936905
+      ],
+      "f_length": [
+        0.146397064,
+        0.146397064,
+        0.146397064,
+        0.071536518,
+        0.071536518,
+        0.071536518
+      ],
+      "f_velocity": [
+        0.234113792,
+        0.234113792,
+        0.234113792,
+        0.082045667,
+        0.082045667,
+        0.082045667
+      ]
+    }
+  },
+  "base/nh2": {
+    "tda": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\nend\n* xyz 0 2\nN 0 0 0\nH 0 .802 .614\nH 0 -.803 .617\n*\n",
+      "dimension": 99,
+      "scf_energy": -55.5133111957322,
+      "orbital_electron_counts": [
+        [
+          4,
+          8
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        2.156468,
+        7.456919,
+        9.565933,
+        10.218651,
+        11.454241,
+        11.894901
+      ],
+      "f_length": [
+        0.003436046,
+        3.13e-07,
+        0.015647975,
+        0.108099281,
+        1.715e-06,
+        0.121279431
+      ],
+      "f_velocity": [
+        0.000109131,
+        1.92e-07,
+        0.059396678,
+        0.142394973,
+        2.724e-06,
+        0.060052013
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\nend\n* xyz 0 2\nN 0 0 0\nH 0 .802 .614\nH 0 -.803 .617\n*\n",
+      "dimension": 99,
+      "scf_energy": -55.5133111957322,
+      "orbital_electron_counts": [
+        [
+          4,
+          8
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        2.10129,
+        7.440977,
+        9.518879,
+        10.163692,
+        11.420532,
+        11.805601
+      ],
+      "f_length": [
+        0.003444219,
+        3.37e-07,
+        0.018530284,
+        0.101277517,
+        1.785e-06,
+        0.107044667
+      ],
+      "f_velocity": [
+        0.010078591,
+        2.56e-07,
+        0.044529973,
+        0.163169798,
+        2.627e-06,
+        0.100233391
+      ]
+    }
+  },
+  "base/o2": {
+    "tda": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\nend\n* xyz 0 3\nO 0 0 0\nO 0 0 1.21\n*\n",
+      "dimension": 185,
+      "scf_energy": -149.46987758776532,
+      "orbital_electron_counts": [
+        [
+          7,
+          14
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "energy_ev": [
+        3.99155,
+        3.99155,
+        4.235061,
+        7.243234,
+        7.243234,
+        7.607243
+      ],
+      "f_length": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.209890231
+      ],
+      "f_velocity": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.000300278
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\nend\n* xyz 0 3\nO 0 0 0\nO 0 0 1.21\n*\n",
+      "dimension": 185,
+      "scf_energy": -149.46987758776532,
+      "orbital_electron_counts": [
+        [
+          7,
+          14
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "failure": "Rebuilding of the RPA subspace failed"
+    }
+  },
+  "base/oh": {
+    "tda": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\nend\n* xyz 0 2\nO 0 0 0\nH 0 0 0.97\n*\n",
+      "dimension": 76,
+      "scf_energy": -75.32058301100727,
+      "orbital_electron_counts": [
+        [
+          3,
+          6
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "energy_ev": [
+        3.801445,
+        3.801445,
+        10.803166,
+        10.803166,
+        14.50676,
+        20.692263
+      ],
+      "f_length": [
+        0.000859696,
+        0.000859697,
+        0.027677813,
+        0.027677823,
+        0.334619778,
+        0.064268096
+      ],
+      "f_velocity": [
+        0.000814567,
+        0.000814556,
+        0.077707285,
+        0.077707375,
+        0.287832316,
+        0.036131433
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\nend\n* xyz 0 2\nO 0 0 0\nH 0 0 0.97\n*\n",
+      "dimension": 76,
+      "scf_energy": -75.32058301100727,
+      "orbital_electron_counts": [
+        [
+          3,
+          6
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "energy_ev": [
+        3.397357,
+        3.397357,
+        10.626604,
+        10.626604,
+        14.374127,
+        20.488066
+      ],
+      "f_length": [
+        0.00050802,
+        0.00050802,
+        0.02563412,
+        0.02563412,
+        0.305302444,
+        0.048814542
+      ],
+      "f_velocity": [
+        0.00124926,
+        0.00124926,
+        0.089611588,
+        0.089611588,
+        0.357679296,
+        0.080697803
+      ]
+    }
+  },
+  "high/bh2": {
+    "tda": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n ROHF_Case HighSpin\n ROHF_NEl[1] 1\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 2\nB 0 0 0\nH 0 1.082 .43\nH .03 -1.1 .441\n*\n",
+      "dimension": 83,
+      "scf_energy": -25.72826185937585,
+      "orbital_electron_counts": [
+        [
+          3,
+          6
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        1.166452,
+        7.3716,
+        8.079007,
+        8.557386,
+        9.52647,
+        9.750602
+      ],
+      "f_length": [
+        0.003004623,
+        6.8506e-05,
+        0.008718448,
+        0.002743896,
+        0.214489836,
+        0.207619586
+      ],
+      "f_velocity": [
+        0.000303353,
+        2.549e-05,
+        0.015054614,
+        0.00152224,
+        0.206135731,
+        0.135843976
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n ROHF_Case HighSpin\n ROHF_NEl[1] 1\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 2\nB 0 0 0\nH 0 1.082 .43\nH .03 -1.1 .441\n*\n",
+      "dimension": 83,
+      "scf_energy": -25.72826185937585,
+      "orbital_electron_counts": [
+        [
+          3,
+          6
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        1.153025,
+        7.349927,
+        8.05489,
+        8.529338,
+        9.503028,
+        9.709024
+      ],
+      "f_length": [
+        0.002897557,
+        6.0028e-05,
+        0.009958494,
+        0.001428957,
+        0.221098638,
+        0.195596985
+      ],
+      "f_velocity": [
+        0.001432197,
+        4.6265e-05,
+        0.015643269,
+        0.000143236,
+        0.203856357,
+        0.167262043
+      ]
+    }
+  },
+  "high/ch3": {
+    "tda": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n ROHF_Case HighSpin\n ROHF_NEl[1] 1\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 2\nC 0 0 0\nH 0 1.08 .03\nH .917 -.53 -.01\nH -.923 -.534 .01\n*\n",
+      "dimension": 124,
+      "scf_energy": -39.52844878293929,
+      "orbital_electron_counts": [
+        [
+          4,
+          8
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        7.738068,
+        7.784533,
+        7.831995,
+        9.570168,
+        9.650923,
+        13.814893
+      ],
+      "f_length": [
+        0.003452647,
+        0.002808178,
+        0.000255419,
+        8.7497e-05,
+        5.3781e-05,
+        0.537003859
+      ],
+      "f_velocity": [
+        0.018837053,
+        0.016699474,
+        0.001679709,
+        5.6897e-05,
+        3.2593e-05,
+        0.497065777
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n ROHF_Case HighSpin\n ROHF_NEl[1] 1\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 2\nC 0 0 0\nH 0 1.08 .03\nH .917 -.53 -.01\nH -.923 -.534 .01\n*\n",
+      "dimension": 124,
+      "scf_energy": -39.52844878293929,
+      "orbital_electron_counts": [
+        [
+          4,
+          8
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        7.685688,
+        7.759428,
+        7.819153,
+        9.547945,
+        9.629366,
+        13.781436
+      ],
+      "f_length": [
+        0.007706534,
+        0.000925295,
+        9.8565e-05,
+        8.4146e-05,
+        5.0505e-05,
+        0.505281318
+      ],
+      "f_velocity": [
+        0.016812071,
+        0.00219206,
+        0.000254614,
+        6.7257e-05,
+        4.3671e-05,
+        0.545725988
+      ]
+    }
+  },
+  "high/h2p": {
+    "tda": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n ROHF_Case HighSpin\n ROHF_NEl[1] 1\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 1 2\nH 0 0 0\nH 0 0 1.05\n*\n",
+      "dimension": 9,
+      "scf_energy": -0.59999985251082,
+      "orbital_electron_counts": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "failure": "Invalid subblock requested"
+    },
+    "rpa": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n ROHF_Case HighSpin\n ROHF_NEl[1] 1\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 1 2\nH 0 0 0\nH 0 0 1.05\n*\n",
+      "dimension": 9,
+      "scf_energy": -0.59999985251082,
+      "orbital_electron_counts": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "failure": "Invalid subblock requested"
+    }
+  },
+  "high/h3": {
+    "tda": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n ROHF_Case HighSpin\n ROHF_NEl[1] 1\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 2\nH 0 0 0\nH 0 0 0.83\nH 1.24 .2 .36\n*\n",
+      "dimension": 27,
+      "scf_energy": -1.57954382713998,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        6.234293,
+        11.358883,
+        14.572201,
+        14.911056,
+        17.172813,
+        23.136329
+      ],
+      "f_length": [
+        0.014220318,
+        0.25450971,
+        0.072351017,
+        0.641379568,
+        0.000251892,
+        0.027426306
+      ],
+      "f_velocity": [
+        0.013137309,
+        0.197668651,
+        0.023923677,
+        0.407350994,
+        0.000710399,
+        0.01756141
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n ROHF_Case HighSpin\n ROHF_NEl[1] 1\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 2\nH 0 0 0\nH 0 0 0.83\nH 1.24 .2 .36\n*\n",
+      "dimension": 27,
+      "scf_energy": -1.57954382713998,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        6.209969,
+        11.274359,
+        14.557693,
+        14.727147,
+        17.099064,
+        23.005903
+      ],
+      "f_length": [
+        0.011342964,
+        0.261074508,
+        0.080771388,
+        0.541538172,
+        2.5921e-05,
+        0.027352593
+      ],
+      "f_velocity": [
+        0.027517679,
+        0.203733426,
+        0.025659918,
+        0.503399916,
+        1.0783e-05,
+        0.016716246
+      ]
+    }
+  },
+  "high/h4": {
+    "tda": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n ROHF_Case HighSpin\n ROHF_NEl[1] 2\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 3\nH 0 0 0\nH 0 0 .77\nH 1.4 .0 .01\nH -.54 1.42 .2\n*\n",
+      "dimension": 53,
+      "scf_energy": -2.07493054562964,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "energy_ev": [
+        7.572696,
+        10.16261,
+        11.493644,
+        12.467482,
+        15.752542,
+        17.304716
+      ],
+      "f_length": [
+        0.018050967,
+        0.005953549,
+        0.215138415,
+        0.141250155,
+        0.576791608,
+        0.034054892
+      ],
+      "f_velocity": [
+        0.020170665,
+        0.004088443,
+        0.168989961,
+        0.10044403,
+        0.367674084,
+        0.013541383
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n ROHF_Case HighSpin\n ROHF_NEl[1] 2\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 3\nH 0 0 0\nH 0 0 .77\nH 1.4 .0 .01\nH -.54 1.42 .2\n*\n",
+      "dimension": 53,
+      "scf_energy": -2.07493054562964,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "failure": "the ROHF CIS/RPA equations have not converged"
+    }
+  },
+  "high/h5": {
+    "tda": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n ROHF_Case HighSpin\n ROHF_NEl[1] 3\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 4\nH 0 0 0\nH 0 0 .77\nH 1.6 .1 .02\nH -.34 1.68 .2\nH -.334 -1.574 -.235\n*\n",
+      "dimension": 87,
+      "scf_energy": -2.57925054628195,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          3,
+          3
+        ]
+      ],
+      "energy_ev": [
+        8.629161,
+        10.542489,
+        11.271116,
+        11.683214,
+        11.989927,
+        12.986873
+      ],
+      "f_length": [
+        0.021767431,
+        0.010065329,
+        0.000631007,
+        0.238708565,
+        0.144962894,
+        0.079676274
+      ],
+      "f_velocity": [
+        0.027378093,
+        0.007416511,
+        0.001159427,
+        0.180304951,
+        0.103740453,
+        0.051563218
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n ROHF_Case HighSpin\n ROHF_NEl[1] 3\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 4\nH 0 0 0\nH 0 0 .77\nH 1.6 .1 .02\nH -.34 1.68 .2\nH -.334 -1.574 -.235\n*\n",
+      "dimension": 87,
+      "scf_energy": -2.57925054628195,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          3,
+          3
+        ]
+      ],
+      "energy_ev": [
+        8.59778,
+        10.541328,
+        11.261758,
+        11.660778,
+        11.951209,
+        12.947598
+      ],
+      "f_length": [
+        0.017888064,
+        0.009938795,
+        0.001577593,
+        0.237286854,
+        0.142040756,
+        0.076362825
+      ],
+      "f_velocity": [
+        0.047034438,
+        0.0071482,
+        0.002607083,
+        0.186128011,
+        0.113749203,
+        0.065563474
+      ]
+    }
+  },
+  "high/he2p": {
+    "tda": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n ROHF_Case HighSpin\n ROHF_NEl[1] 1\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 1 2\nHe 0 0 0\nHe 0 0 1.1\n*\n",
+      "dimension": 17,
+      "scf_energy": -4.90678314946297,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        8.001783,
+        48.677403,
+        49.997926,
+        54.308575,
+        54.308575,
+        55.145248
+      ],
+      "f_length": [
+        0.190780925,
+        0.112720632,
+        0.0,
+        0.0,
+        0.0,
+        0.801614064
+      ],
+      "f_velocity": [
+        0.132505939,
+        0.130931709,
+        0.0,
+        0.0,
+        0.0,
+        0.375114848
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n ROHF_Case HighSpin\n ROHF_NEl[1] 1\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 1 2\nHe 0 0 0\nHe 0 0 1.1\n*\n",
+      "dimension": 17,
+      "scf_energy": -4.90678314946297,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        7.189494,
+        48.54907,
+        49.938026,
+        54.299959,
+        54.299959,
+        54.922983
+      ],
+      "f_length": [
+        0.219346964,
+        0.127068729,
+        0.0,
+        0.0,
+        0.0,
+        0.718059281
+      ],
+      "f_velocity": [
+        0.148680679,
+        0.114754053,
+        0.0,
+        0.0,
+        0.0,
+        0.404905994
+      ]
+    }
+  },
+  "high/nh": {
+    "tda": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n ROHF_Case HighSpin\n ROHF_NEl[1] 2\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 3\nN 0 0 0\nH 0 0 1.03\n*\n",
+      "dimension": 76,
+      "scf_energy": -54.90744881463847,
+      "orbital_electron_counts": [
+        [
+          3,
+          6
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "energy_ev": [
+        3.835959,
+        3.835959,
+        10.126463,
+        10.126463,
+        12.699142,
+        15.507645
+      ],
+      "f_length": [
+        0.010257909,
+        0.010257909,
+        0.021323739,
+        0.021323739,
+        0.396582952,
+        0.095633316
+      ],
+      "f_velocity": [
+        0.00761995,
+        0.00761995,
+        0.058379044,
+        0.058379044,
+        0.331085525,
+        0.04957338
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n ROHF_Case HighSpin\n ROHF_NEl[1] 2\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 3\nN 0 0 0\nH 0 0 1.03\n*\n",
+      "dimension": 76,
+      "scf_energy": -54.90744881463847,
+      "orbital_electron_counts": [
+        [
+          3,
+          6
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "energy_ev": [
+        3.750275,
+        3.750275,
+        10.061808,
+        10.061808,
+        12.582543,
+        15.294184
+      ],
+      "f_length": [
+        0.01069991,
+        0.01069991,
+        0.024444548,
+        0.024444548,
+        0.359632515,
+        0.085867116
+      ],
+      "f_velocity": [
+        0.026892805,
+        0.026892805,
+        0.055504523,
+        0.055504523,
+        0.406668969,
+        0.084798173
+      ]
+    }
+  },
+  "high/oh": {
+    "tda": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n ROHF_Case HighSpin\n ROHF_NEl[1] 1\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 2\nO 0 0 0\nH 0 0 0.97\n*\n",
+      "dimension": 74,
+      "scf_energy": -75.32118832495918,
+      "orbital_electron_counts": [
+        [
+          4,
+          8
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        0.035844,
+        4.40569,
+        10.048062,
+        12.169503,
+        14.50506,
+        20.242784
+      ],
+      "f_length": [
+        0.0,
+        0.003386119,
+        0.016174839,
+        0.016998141,
+        0.334643426,
+        0.117393585
+      ],
+      "f_velocity": [
+        0.0,
+        1.8725e-05,
+        0.068136792,
+        0.04374043,
+        0.287876599,
+        0.047086934
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n ROHF_Case HighSpin\n ROHF_NEl[1] 1\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-11\n RTol 1.e-9\n TPrint 1e-12\nend\n* xyz 0 2\nO 0 0 0\nH 0 0 0.97\n*\n",
+      "dimension": 74,
+      "scf_energy": -75.32118832495918,
+      "orbital_electron_counts": [
+        [
+          4,
+          8
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "energy_ev": [
+        2.1e-05,
+        4.360813,
+        9.981543,
+        12.120502,
+        14.37239,
+        19.989806
+      ],
+      "f_length": [
+        0.0,
+        0.003341821,
+        0.016785867,
+        0.019395676,
+        0.305315209,
+        0.106937252
+      ],
+      "f_velocity": [
+        8.4292e-05,
+        0.004458739,
+        0.05200994,
+        0.036508137,
+        0.357724159,
+        0.089280775
+      ]
+    }
+  },
+  "windows/h4": {
+    "tda": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n ROHF_Case HighSpin\n ROHF_NEl[1] 2\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA true\n MaxDim 30\n ETol 1.e-7\n RTol 1.e-6\n TPrint 1e-12\nend\n* xyz 0 3\nH 0 0 0\nH 0 0 .77\nH 1.4 .0 .01\nH -.54 1.42 .2\n*\n",
+      "dimension": 53,
+      "scf_energy": -2.07493054562964,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "energy_ev": [
+        7.572696,
+        10.16261,
+        11.493644,
+        12.467482,
+        15.752542,
+        17.304723
+      ],
+      "f_length": [
+        0.018050971,
+        0.005953544,
+        0.21513855,
+        0.141250276,
+        0.576790696,
+        0.034058405
+      ],
+      "f_velocity": [
+        0.02017068,
+        0.004088435,
+        0.168990312,
+        0.100444227,
+        0.367673102,
+        0.013545303
+      ]
+    },
+    "rpa": {
+      "input": "! ROHF def2-SVP NoRI NoCOSX NoFrozenCore NoAutoStart VeryTightSCF\n%scf\n ROHF_Case HighSpin\n ROHF_NEl[1] 2\n MaxIter 300\nend\n%cis\n NRoots 6\n TDA false\n MaxDim 30\n ETol 1.e-7\n RTol 1.e-6\n TPrint 1e-12\nend\n* xyz 0 3\nH 0 0 0\nH 0 0 .77\nH 1.4 .0 .01\nH -.54 1.42 .2\n*\n",
+      "dimension": 53,
+      "scf_energy": -2.07493054562964,
+      "orbital_electron_counts": [
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "energy_ev": [
+        7.546402,
+        10.159913,
+        11.436474,
+        12.416887,
+        15.604909,
+        17.273478
+      ],
+      "f_length": [
+        0.015005656,
+        0.005235477,
+        0.219207613,
+        0.137065232,
+        0.497664381,
+        0.038335805
+      ],
+      "f_velocity": [
+        0.035425016,
+        0.00393914,
+        0.175666206,
+        0.11375527,
+        0.454632628,
+        0.010628886
+      ]
+    }
+  }
+}

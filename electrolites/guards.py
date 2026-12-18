@@ -40,7 +40,8 @@ _ROHF_HESS = ('GPU4PySCF 1.8.1 applies the closed-shell (RHF) Hessian to an '
               'has no ROHF/ROKS Hessian.  Use UHF/UKS for a Hessian '
               '(docs/FEATURE_TARGETS_PYSCF_2.13.md 3.2)')
 _ROHF_TD = ('neither GPU4PySCF 1.8.1 nor PySCF implements TDA/TDDFT on an '
-            'ROHF/ROKS reference; use UHF/UKS')
+            'ROHF/ROKS reference. For high-spin ROHF determinants use '
+            'electrolites.rohf_cis.analyze(mf) for spin-scalar CIS/RPA.')
 _ROHF_GRAD = 'GPU4PySCF 1.8.1 has no ROHF/ROKS gradient'
 _QMMM_HESS = ('GPU4PySCF 1.8.1 has no QM/MM Hessian: mf.Hessian() would '
               'return the vacuum Hessian without the MM charges\' terms '
