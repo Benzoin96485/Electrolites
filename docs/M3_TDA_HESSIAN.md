@@ -3,7 +3,8 @@
 [Roadmap G01](Electrolites_Next_Development_Plan.md) covers second
 nuclear derivatives of the total excited-state energy. The initial CPU
 implementation handles singlet and triplet CIS on an RHF reference and
-TDA on a restricted Kohn–Sham reference. Both the electronic response
+TDA on a restricted Kohn–Sham reference. Use vacuum or
+[linear-response C-PCM](M3_TDA_CPCM.md). Both the electronic response
 and the integral and grid derivatives are analytic. The
 [ORCA 7.0.0 controls](ORCA7_DISCREPANCIES.md#singlet-cis-and-tda-hessians)
 include a discrepancy between that release's analytic singlet Hessians
@@ -36,6 +37,10 @@ out rotations alone does not turn a nonstationary point into a minimum.
   nuclear repulsion, the electronic ground energy and the selected
   vertical excitation. `state` is one based within the chosen spin
   sector. Set `singlet=False` **before** solving TDA for a triplet.
+* `tda_hessian.gradient(td, state=1)` returns the total analytic gradient
+  alone, in Hartree/bohr. It uses up to third XC derivatives and checks
+  isolation only among supplied roots. With C-PCM, `analyze` also
+  reports [dielectric and energy diagnostics](M3_TDA_CPCM.md#example).
 * `analyze` returns that `hessian` plus `gradient` (Hartree/bohr),
   `energy` and `excitation` (Hartree), `spin`, `state`, `backend` and
   `workspace_mb`. It also reports `root_residual`, `orbital_residual`
@@ -58,10 +63,10 @@ out rotations alone does not turn a nonstationary point into a minimum.
 
 Use converged canonical RHF or RKS molecular orbitals in a complete real
 spherical AO space with conventional integrals. The reference is closed
-shell, nonrelativistic, all electron and in vacuum. Supply all occupied
+shell, nonrelativistic and all electron. Supply all occupied
 and virtual orbitals. Frozen orbitals, filters on excitation symmetry,
-density fitting, ECPs, X2C, unrestricted references, CPCM, external
-embedding, dispersion corrections, full TD/RPA and degenerate multiplets
+density fitting, ECPs, X2C, unrestricted references, embedding beyond
+LR-C-PCM, dispersion corrections, full TD/RPA and degenerate multiplets
 are outside this implementation. No GPU execution is provided by this
 Hessian path. The [gradient](M3_TRIPLET_GRAD.md) has a broader scope.
 

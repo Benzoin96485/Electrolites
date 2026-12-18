@@ -33,6 +33,9 @@ def _polish(mf, tol=2e-13):
         d = mf.make_rdm1()
         vhf = mf.get_veff(mf.mol, d)
         f = h + vhf
+        if getattr(vhf, 'v_solvent', None) is not None:
+            # PySCF tags the reaction field separately from the direct SCF potential.
+            f = f + vhf.v_solvent
         r = f @ d @ s
         r = r-r.swapaxes(-1, -2)
         if float(abs(r).max()) < tol:

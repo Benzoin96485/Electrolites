@@ -122,6 +122,84 @@ python -m benchmarks.tda_hessian_orca
 python -m benchmarks.tda_hessian_orca --write /path/to/new/tda-controls
 ```
 
+### Singlet Hessians with LR-CPCM
+
+The inconsistency persists in ORCA 7.0.0 with a water continuum. The
+[solvent controls](../benchmarks/data/tda_cpcm_orca7.json) use the same
+distorted water geometry, basis, orbital window, four roots and tight
+thresholds as the vacuum tests. Set `LRCPCM 1` and explicitly specify
+`CPCMEq` in every job, including single points, to compare derivatives
+of one energy definition. The [ORCA manual on LR-CPCM](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/tddft.html#including-solvation-effects-via-lr-cpcm-theory)
+explains the choice. All outputs confirmed the requested regime. The
+solvent printout gives ε = 80.1510 and refractive index 1.3328.
+
+The following **ORCA-only** test sets `%cpcm num_leb 110 end`.
+All central and displaced single points retained 238 surface points.
+Entries are the O y diagonal in Hartree/bohr². Both independent
+differences use ±0.002 bohr. The numerical frequency job used the same
+increment. The triplet rows serve as spin controls using only single points.
+
+| Method and root | CPCMEq | Freq | NumFreq | From energies | From gradients |
+|---|---|---:|---:|---:|---:|
+| HF S₁ | false | 0.034091 | 0.216878 | 0.216873 | 0.216878 |
+| HF S₁ | true | 0.056559 | 0.231410 | 0.231406 | 0.231410 |
+| HF S₂ | false | 1.132564 | 1.044339 | 1.044340 | 1.044339 |
+| HF S₂ | true | 1.113461 | 1.024701 | 1.024702 | 1.024701 |
+| HF T₁ | false | — | — | 0.159473 | 0.159477 |
+| HF T₁ | true | — | — | 0.159473 | 0.159477 |
+| PBE0 S₁ | false | 0.353943 | 0.348537 | 0.348608 | 0.348582 |
+| PBE0 S₁ | true | 0.368109 | 0.360247 | 0.360319 | 0.360293 |
+
+For non-equilibrium HF S₁ we repeated the test with the default
+charge density and five finer [Gaussian charge grids](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/solvationmodels.html).
+Point counts are in the order negative displacement, center, positive
+displacement. The last column subtracts the analytic value from the
+gradient difference.
+
+| Points per sphere | Retained points | Freq | From energies | From gradients | Difference |
+|---|---|---:|---:|---:|---:|
+| default | 315 / 315 / 313 | 0.034055 | 0.216882 | 0.216883 | 0.182828 |
+| 110 | 238 / 238 / 238 | 0.034091 | 0.216873 | 0.216878 | 0.182787 |
+| 194 | 393 / 393 / 391 | 0.032477 | 0.215511 | 0.215511 | 0.183035 |
+| 302 | 571 / 571 / 571 | 0.033328 | 0.216596 | 0.216598 | 0.183270 |
+| 434 | 795 / 795 / 795 | 0.034276 | 0.217451 | 0.217456 | 0.183180 |
+| 590 | 1046 / 1046 / 1046 | 0.033997 | 0.217203 | 0.217212 | 0.183215 |
+| 770 | 1345 / 1343 / 1343 | 0.032937 | 0.216122 | 0.216128 | 0.183191 |
+
+The difference survives changes of resolution and remains large even
+when the point count is unchanged. For fixed 110, the HF S₁ gradient
+differences are 0.216871, 0.216878 and 0.216904 at steps 0.001, 0.002
+and 0.004 bohr. The S₂ deviation has the opposite sign. The smaller
+PBE0 deviation in this coordinate does not ensure agreement of the full
+tensor. Its largest analytic versus numerical discrepancy is 0.0644
+Hartree/bohr² in the non-equilibrium run. These observations reinforce
+the concern about the analytic singlet path. They cannot isolate a
+specific solvent term since vacuum results already disagree.
+
+As a root check, the leading printed configurations for the 92 S₁,
+36 S₂ and 28 T₁ jobs were respectively 4a → 5a, 4a → 6a and 4a → 5a
+throughout. The smallest leading weight was 0.944118. The gap to
+another printed root in the same spin sector was at least 0.011138
+Hartree. These checks give no indication of a root switch. They are
+weaker than wavefunction overlaps because the orbital labels alone
+cannot prove that the underlying orbitals retain their character.
+
+For context, the [Electrolites calculation](M3_TDA_CPCM.md) at 110 gives
+0.216624 for non-equilibrium HF S₁. The two programs use the same
+nominal radii and dielectric parameters but retain different point
+counts. The within-ORCA discrepancy requires no cross-program comparison.
+
+Run `python -m benchmarks.tda_cpcm_orca` for all 53 comparisons. Add
+`--write /path/to/new/cpcm-controls` to write all 156 inputs and
+follow the frequency and single-point checks above. The JSON file
+retains the energies, gradients, point counts and both types of Hessian
+where calculated. The refinement series has analytic Hessians and
+independent single points only. Run
+`python -m benchmarks.tda_cpcm_orca --audit /path/to/completed/cpcm-controls`
+with `calc.out` beside each input to verify the input set and print
+the leading configurations and gaps. For triplets, count the requested
+root within the triplet block of the output.
+
 ## ESD circular spectra with Herzberg–Teller terms
 
 **Assessment.** The tests support two defects in these calculations.
