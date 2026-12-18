@@ -207,3 +207,37 @@ set. It is documented separately from the six fixture checks.
 * [VCD intensities](M3_VCD.md) show an empirical scale ratio of
   0.9938223 on 21 RHF lines. Its cause remains open. No such factor is
   applied to the physical results.
+
+## ASA executable controls
+
+The `orca_asa` binary shipped in the ORCA 7.0.0 Linux AVX2 distribution
+prints a legacy support warning. The following runs used that binary
+with one CPU thread. The process return codes were recorded separately
+from the output files. The [ASA comparison](M3_ASA.md) uses only
+completed simulations.
+
+* **Single Gaussian fit.** The `gauss` input from
+  [the benchmark](../benchmarks/data/asa_orca7.json) generates
+  361 points at 15800–23000 cm⁻¹ from one band at 18500 cm⁻¹,
+  σ = 360 cm⁻¹ and μ = 0.85 a.u. Fitting that data from 18565,
+  324 and 0.765 with `AbsFit`, Simplex, Ext and `MWADRelTol 1e-5`
+  reaches the convergence report, then exits with SIGSEGV while
+  evaluating absorption at the experimental points. Disabling weight
+  adjustment or freeing only the energy gives the same failure.
+  Adding a fixed, zero-dipole second band at 22200 cm⁻¹ with σ = 335
+  gives a normal exit even though it contributes no absorption.
+  This suggests that the number of state rows matters. The location of
+  the underlying fault is unknown. The original one-band problem is
+  well defined and the independent fit recovers the energy and width.
+* **Zero homogeneous damping in a Raman scan.** At γ = 0 and σ = 160
+  cm⁻¹ the one- and two-mode IMDHO inputs exit with SIGSEGV on the
+  first Raman state. Both finish in absorption-only mode and both
+  finish with γ = 80 cm⁻¹. The convolution of squared resonant poles
+  can be singular in this limit. The actionable failure is an unhandled
+  input condition. Electrolites rejects zero damping on this path.
+
+The separate `ORCA7-ESD-HT-ASA.zip` archive contains the complete
+decks, experimental point files, logs and subprocess status records
+under `verified/fits_std/gauss`, `verified/change` and `verified/checks`.
+The original ESD calculations are under `null`, `shift` and `auto`.
+Run `sha256sum --check SHA256SUMS` from the extracted directory.

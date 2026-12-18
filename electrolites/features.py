@@ -326,6 +326,9 @@ register('nonradiative', 'nonradiative',
 register('chiroptical', 'chiroptical',
          doc='[roadmap G14] Vibronic circular dichroism, circularly polarized fluorescence '
              'and phosphorescence with electric and magnetic transition moments.')
+register('asa', 'asa',
+         doc='[roadmap G14] Absorption band fitting and joint absorption and resonance '
+             'Raman excitation profile fitting for displaced harmonic oscillators.')
 register('raman_uks', 'raman_uks',
          doc='[O3] Raman activities for UHF/UKS (and RHF/RKS) on the GPU '
              '(raman_uks.eval_raman_intensity)')
