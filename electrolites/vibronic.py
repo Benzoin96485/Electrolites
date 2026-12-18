@@ -99,11 +99,11 @@ def _mixed(t, ground, excited, overlap, mu, deriv, kt, paired=False):
     return result
 
 
-def _fourier(t, corr, detuning, width):
+def _fourier(t, corr, detuning, width, *, complex_output=False):
     """Fourier integral at the requested detunings without rounding to FFT bins."""
     m = len(detuning)
     step = (detuning[-1]-detuning[0])/(m-1)
-    out = np.empty((m, corr.shape[1]))
+    out = np.empty((m, corr.shape[1]), dtype=complex if complex_output else float)
     uniform = np.allclose(np.diff(detuning), step, rtol=1e-11, atol=1e-10)
     if uniform and m >= 64:
         # Each Gauss node within a panel generates a uniform time series.
@@ -115,12 +115,14 @@ def _fourier(t, corr, detuning, width):
             x = detuning[sl]
             z = zoom_fft(series, [-x[0], -x[0]-len(x)*step], m=len(x),
                          fs=2*np.pi/width, axis=0)
-            out[sl] = np.einsum('ij,ijk->ik', np.exp(1j*np.outer(x, t[0])), z).real
+            values = np.einsum('ij,ijk->ik', np.exp(1j*np.outer(x, t[0])), z)
+            out[sl] = values if complex_output else values.real
     else:
         block = max(1, 524288//t.size)
         for start in range(0, m, block):
             sl = slice(start, start+block)
-            out[sl] = (np.exp(1j*np.outer(detuning[sl], t.ravel())) @ corr).real
+            values = np.exp(1j*np.outer(detuning[sl], t.ravel())) @ corr
+            out[sl] = values if complex_output else values.real
     return out
 
 

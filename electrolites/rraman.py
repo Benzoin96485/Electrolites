@@ -60,6 +60,23 @@ def _integrate(freq, k, detuning, gamma, sigma, pairs, overlap, stop, panels):
     nodes, weights = np.polynomial.legendre.leggauss(16)
     half = stop/(2*panels)
     d = k/np.sqrt(2.)
+    if (overlap is None and len(detuning) >= 64
+            and max(len(detuning), panels)*len(nodes)*(n+len(i)) <= 1048576
+            and np.allclose(np.diff(detuning), detuning[1]-detuning[0], rtol=1e-11, atol=1e-10)):
+        # A uniform excitation scan needs the same Gauss panels as a single
+        # laser. Transform all final states together, retaining both phases.
+        from .vibronic import _fourier
+
+        t = (2*np.arange(panels)[:, None]+1+nodes)*half
+        z = np.exp(-1j*np.outer(t, freq))
+        linear = (1-z)*d
+        corr = np.exp((z-1) @ (d*d)-gamma*t.ravel()-.5*(sigma*t.ravel())**2)
+        if second:
+            quadratic = linear[:, i]*linear[:, j]/np.sqrt(1.+(i == j))
+            linear = np.column_stack((linear, quadratic))
+        corr *= np.tile(weights, panels)
+        values = _fourier(t, corr[:, None]*linear, detuning, 2*half, complex_output=True)
+        return values*(1j*half*vib._WN)
     # Limit time-dependent storage. The parallel-mode path needs only
     # O(block * modes), even for all overtones and combinations.
     block = max(1, min(256, 32768//(len(detuning) + (n if overlap is None else n*n))))

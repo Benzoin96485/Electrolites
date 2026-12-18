@@ -9,6 +9,9 @@ absorption and on the excited surface for emission. For triplet emission,
 see [spin–orbit resolved phosphorescence](M3_PHOSPHORESCENCE.md).
 For circular dichroism and polarized emission see [vibronic CD and CPL](M3_CHIROPTICAL.md).
 
+For fitting unresolved absorption bands or fitting a displaced oscillator
+to absorption and Raman excitation profiles see [ASA fitting](M3_ASA.md).
+
 ## A water spectrum
 
 Start at the ground minimum. This RHF/def2-SVP example computes the Hessian,

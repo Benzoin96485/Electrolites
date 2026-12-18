@@ -162,6 +162,13 @@ PBE0 phosphorescence of HSOH.
 
 ## Herzberg–Teller discrepancy
 
+[Analytic tests on coincident surfaces and opposite displacements](ORCA7_DISCREPANCIES.md)
+isolate a dispersive HT profile and a reversed linear interference in the
+ORCA 7.0.0 CPF rate. These observations support retaining the transition
+sum. Use `--compare-moments aligned` to compare the two sets of electronic
+moments under this common model. The original ORCA results remain in
+`metrics` and the separate comparison appears in `same_model`.
+
 The default harmonic model retains the real bilinear between electric
 and magnetic matrix elements. An independent 0 K enumeration of 118,720
 HSOH oscillator products at steps 0.01 and 0.005 reproduced the CD and
@@ -201,6 +208,7 @@ python -m benchmarks.chiroptical --native-hessian --gpu --fast-jk
 python -m benchmarks.chiroptical --case cpp-ht --diagnose-ht
 python -m benchmarks.chiroptical --replay-ht raw --diagnose-ht
 python -m benchmarks.chiroptical --replay-ht aligned --diagnose-ht
+python -m benchmarks.chiroptical --compare-moments aligned
 python -m benchmarks.chiroptical --extract "$D/fine" --coarse "$D/coarse" \
     --full-grid --data /tmp/chiroptical.json
 python -m benchmarks.chiroptical --data /tmp/chiroptical.json --diagnose-ht

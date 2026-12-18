@@ -117,6 +117,12 @@ Herzberg–Teller derivatives and multistate scattering remain open for Raman.
 [Thermal absorption and fluorescence](M3_VIBRONIC.md) use the same harmonic
 surfaces and support linear dipole derivatives.
 
+### Fitting laser scans
+
+[ASA fitting](M3_ASA.md) uses the same homogeneous resonant amplitudes.
+For a static Gaussian distribution of transition energies it averages
+intensities before applying the incident and scattered photon factors.
+
 ## Validation
 
 The [ORCA 7.0.0 fixtures](../benchmarks/data/rraman_orca7.json) contain

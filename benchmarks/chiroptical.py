@@ -184,6 +184,33 @@ def replay_ht(row, *, align=False):
                                 gamma=row['gamma'], sigma=row['sigma'], temperature=row['temperature'])
 
 
+def compare_moments(row, result, *, align=False):
+    """Propagate two sets of moments under the same physical model on the full grid.
+
+    The reference uses ORCA's printed gap, K and slopes. The electronic
+    calculation still obtains all of those quantities independently.
+    """
+    reference = replay_ht(row, align=align)
+    if not np.array_equal(result['grid'], reference['grid']):
+        raise ValueError('moment comparison requires the same spectral grid')
+    metrics = {}
+    for i, channel in enumerate(row['channels']):
+        def signal(r):
+            if channel['flag'] == 'CPP':
+                return r['sublevel_cpl'][i], r['sublevel_differential_rates'][i]
+            if channel['flag'] == 'ECD':
+                return r['cd'], None
+            return r['cpl'], r['differential_rate']
+
+        a, rate = signal(result)
+        b, expected = signal(reference)
+        values = dict(spectrum=float(abs(a-b).max()/abs(b).max()))
+        if expected is not None:
+            values.update(rate=float(abs(rate/expected-1)), reference_rate=float(expected))
+        metrics[channel['folder']] = values
+    return metrics
+
+
 def ht_diagnostic(result, flag, index=0):
     """Test a dispersive HT contribution on the parallel ORCA 7 controls.
 
@@ -284,7 +311,10 @@ def main():
     parser.add_argument('--native-hessian', action='store_true')
     parser.add_argument('--include-spin', action='store_true')
     parser.add_argument('--diagnose-ht', action='store_true', help='also test the dispersive HT convention')
-    parser.add_argument('--replay-ht', choices=['raw', 'aligned'], help='use printed moments in HT cases')
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument('--replay-ht', choices=['raw', 'aligned'], help='use printed moments in HT cases')
+    source.add_argument('--compare-moments', choices=['raw', 'aligned'],
+                        help='also compare HT profiles with a physical sum using printed moments')
     args = parser.parse_args()
     if args.extract:
         if not args.coarse:
@@ -299,14 +329,20 @@ def main():
     cases = json.loads(args.data.read_text())['cases']
     for name in args.case or cases:
         row = cases[name]
+        if (args.replay_ht or args.compare_moments) and row['ht_step'] is None:
+            if args.case:
+                parser.error(f'{name} has no printed displaced moments')
+            continue
         if args.replay_ht:
-            if row['ht_step'] is None and not args.case:
-                continue
             result = replay_ht(row, align=args.replay_ht == 'aligned')
         else:
             result = run(row, gpu=args.gpu, native=args.native_hessian, include_spin=args.include_spin)
-        print(json.dumps(dict(case=name, e00=np.asarray(result['e00']).tolist(),
-                              metrics=compare(row, result, diagnose_ht=args.diagnose_ht)), allow_nan=False))
+        report = dict(case=name, e00=np.asarray(result['e00']).tolist(),
+                      metrics=compare(row, result, diagnose_ht=args.diagnose_ht))
+        if args.compare_moments:
+            report['moment_phase'] = args.compare_moments
+            report['same_model'] = compare_moments(row, result, align=args.compare_moments == 'aligned')
+        print(json.dumps(report, allow_nan=False))
 
 
 if __name__ == '__main__':
