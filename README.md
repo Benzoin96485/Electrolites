@@ -339,6 +339,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Resonance Raman](docs/M3_RRAMAN.md) | `rraman.resonance_raman`, `rraman.spectrum` [E] | Zero-temperature fundamentals, overtones and combination bands at multiple laser energies. CPU or GPU vertical gradients and optional supplied Duschinsky mixing |
 | [Vibronic absorption and fluorescence](docs/M3_VIBRONIC.md) | `vibronic.from_td`, `vibronic.spectrum` [E] | Thermal spectra and finite-window radiative rates, including Duschinsky mixing and optional phase-tracked Herzberg–Teller derivatives on CPU or GPU |
 | [Phosphorescence](docs/M3_PHOSPHORESCENCE.md) | `phosphorescence.run`, `phosphorescence.from_td`, `phosphorescence.spectrum` [E] | Spin–orbit sublevel spectra, thermal radiative rates and optional complex Herzberg–Teller derivatives on CPU or GPU |
+| [Nonradiative rates](docs/M3_NONRADIATIVE.md) | `nonradiative.run`, `nonradiative.isc`, `nonradiative.ic`, `nonradiative.nacme` [E] | Golden-rule ISC in either direction and singlet IC to S₀, thermal vibrational sums, optional SOC derivatives and Cartesian derivative couplings |
 | Electric field gradients (η, C_Q, ⁵⁷Fe quadrupole splitting) and FC + SD hyperfine tensors | `enable('efg_hfc')` [E] | Agrees with pyscf-properties to 2e-9 |
 | Broken-symmetry exchange couplings J1/J2/J3 | `enable('broken_symmetry')` [E] | Agrees with ORCA 6.1.1 to 2e-4 cm⁻¹ |
 | C6 coefficients from the full TDDFT spectrum | `patch_all()` (`fastc6`) [G+E] | — |

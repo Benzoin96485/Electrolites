@@ -1,0 +1,2610 @@
+{
+  "version": "ORCA 7.0.0",
+  "cases": {
+    "ht-h2o": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 0\n troot 1\n trootssl 0\n tda true\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 298.15\n lines gauss\n inlinew 250\n printlevel 3\n npoints 1048576\n dele 3200\n samefreq true\n usej false\n \n doht true\n fastder false\n delq 0.01\nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "shift",
+      "initial": "triplet",
+      "e00": 3200.0,
+      "adiabatic_cm": 3200.0,
+      "initial_displacement": [0.028719, -1.409801, 0.0],
+      "temperature": 298.15,
+      "tda": true,
+      "nroots": 4,
+      "process": "isc",
+      "gamma": 0.0,
+      "sigma": 250.0,
+      "singlet": 0,
+      "triplet": 1,
+      "ht_step": 0.01,
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "soc": [
+        [26.61485451178879, -7.317071311001431e-15],
+        [0.0, 2.5614971987352404e-12],
+        [26.61485451178879, 7.317071311001431e-15]
+      ],
+      "rates": [529314600.0, 32012690.0, 529314600.0],
+      "coarse_rates": [529314600.0, 32012690.0, 529314600.0]
+    },
+    "ht-tdhf": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 0\n troot 1\n trootssl 0\n tda false\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 298.15\n lines gauss\n inlinew 250\n printlevel 3\n npoints 1048576\n dele 3200\n samefreq true\n usej false\n \n doht true\n fastder false\n delq 0.01\nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "shift",
+      "initial": "triplet",
+      "e00": 3200.0,
+      "adiabatic_cm": 3200.0,
+      "initial_displacement": [0.021231, -1.457821, -0.0],
+      "temperature": 298.15,
+      "tda": false,
+      "nroots": 4,
+      "process": "isc",
+      "gamma": 0.0,
+      "sigma": 250.0,
+      "singlet": 0,
+      "triplet": 1,
+      "ht_step": 0.01,
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "soc": [
+        [25.269453075587137, -4.953680693296362e-13],
+        [0.0, 2.3607525326390593e-12],
+        [25.269453075587137, 4.953680693296362e-13]
+      ],
+      "rates": [471343700.0, 28466680.0, 471343700.0],
+      "coarse_rates": [471343700.0, 28466680.0, 471343700.0]
+    },
+    "ic-bare-h2o-parallel": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda true\n nacme true\n etf false\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 298.15\n lines voigt\n inlinew 200\n linew 40\n printlevel 3\n npoints 1048576\n dele 5300\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "shift",
+      "initial": "singlet",
+      "e00": 5300.0,
+      "adiabatic_cm": 5300.0,
+      "initial_displacement": [-2.717009, -1.245016, 0.0],
+      "temperature": 298.15,
+      "tda": true,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 40.0,
+      "sigma": 200.0,
+      "state": 3,
+      "etf": false,
+      "cartesian_nac": [
+        [-0.0, -0.0, 0.045760327],
+        [-0.0, 0.125520361, 0.12997137],
+        [-0.0, -0.125520361, 0.12997137]
+      ],
+      "nac": [-0.0007395662732177781, 0.005675802541132696, -0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [2035116000000.0],
+      "coarse_rates": [2035116000000.0]
+    },
+    "ic-bare-h2o": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda true\n nacme true\n etf false\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 298.15\n lines voigt\n inlinew 200\n linew 40\n printlevel 3\n npoints 1048576\n dele 5300\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "shift",
+      "initial": "singlet",
+      "e00": 5300.0,
+      "adiabatic_cm": 5300.0,
+      "initial_displacement": [-2.717009, -0.0, -1.25936],
+      "temperature": 298.15,
+      "tda": true,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 40.0,
+      "sigma": 200.0,
+      "state": 3,
+      "etf": false,
+      "cartesian_nac": [
+        [-0.0, -0.0, 0.045760327],
+        [-0.0, 0.125520361, 0.12997137],
+        [-0.0, -0.125520361, 0.12997137]
+      ],
+      "nac": [-0.0007395662732177781, 0.005675802541132696, -0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [67179450000.0],
+      "coarse_rates": [67179450000.0]
+    },
+    "ic-bare-tdhf-parallel": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda false\n nacme true\n etf false\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 298.15\n lines voigt\n inlinew 200\n linew 40\n printlevel 3\n npoints 1048576\n dele 5300\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "shift",
+      "initial": "singlet",
+      "e00": 5300.0,
+      "adiabatic_cm": 5300.0,
+      "initial_displacement": [-2.707652, -1.286677, -0.0],
+      "temperature": 298.15,
+      "tda": false,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 40.0,
+      "sigma": 200.0,
+      "state": 3,
+      "etf": false,
+      "cartesian_nac": [
+        [0.0, -0.0, 0.047789637],
+        [-0.0, 0.136430782, 0.13920524],
+        [0.0, -0.136430782, 0.13920524]
+      ],
+      "nac": [-0.0007551802418235404, 0.006133488572950644, -0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [2436330000000.0],
+      "coarse_rates": [2436330000000.0]
+    },
+    "ic-bare-tdhf": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda false\n nacme true\n etf false\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 298.15\n lines voigt\n inlinew 200\n linew 40\n printlevel 3\n npoints 1048576\n dele 5300\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "shift",
+      "initial": "singlet",
+      "e00": 5300.0,
+      "adiabatic_cm": 5300.0,
+      "initial_displacement": [-2.707652, -0.0, -1.301501],
+      "temperature": 298.15,
+      "tda": false,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 40.0,
+      "sigma": 200.0,
+      "state": 3,
+      "etf": false,
+      "cartesian_nac": [
+        [0.0, -0.0, 0.047789637],
+        [-0.0, 0.136430782, 0.13920524],
+        [0.0, -0.136430782, 0.13920524]
+      ],
+      "nac": [-0.0007551802418235404, 0.006133488572950644, -0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [75244370000.0],
+      "coarse_rates": [75244370000.0]
+    },
+    "ic-dark": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 1\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 298.15\n lines gauss\n inlinew 250\n printlevel 3\n npoints 1048576\n dele 8000\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "shift",
+      "initial": "singlet",
+      "e00": 8000.0,
+      "adiabatic_cm": 8000.0,
+      "initial_displacement": [0.139188, -1.246085, 0.0],
+      "temperature": 298.15,
+      "tda": true,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 0.0,
+      "sigma": 250.0,
+      "state": 1,
+      "etf": true,
+      "cartesian_nac": [
+        [-0.390400783, 0.0, -0.0],
+        [0.195200391, 0.0, 0.0],
+        [0.195200391, -0.0, 0.0]
+      ],
+      "nac": [-0.0, 0.0, 0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [1.553063e-16],
+      "coarse_rates": [1.553063e-16]
+    },
+    "ic-h2-ah": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 2\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 298.15\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 172988.592437\n samefreq false\n usej true\n useb true\n \nend\n* xyz 0 1\nH 0.00000000000000 0.00000000000000 -0.37346505577403\nH 0.00000000000000 0.00000000000000 0.37346505577403\n*\n",
+      "atoms": [
+        "H",
+        "H"
+      ],
+      "mass": [1.008, 1.008],
+      "bohr": [
+        [0.0, 0.0, -0.705746672531],
+        [0.0, 0.0, 0.705746672531]
+      ],
+      "hessian_upper": [
+        [2.0955664114e-10, -7.0473141212e-19, -1.6338713307e-18, -2.0955664114e-10, 5.6920614055e-19, 1.6339892334e-18],
+        [2.0955651624e-10, -2.0523119938e-18, 8.4025668368e-19, -2.0955651624e-10, 2.0512024269e-18],
+        [0.40173790866, 1.6337534279e-18, 2.0534215607e-18, -0.40173790866],
+        [2.0955664114e-10, -7.0473141212e-19, -1.6338713307e-18],
+        [2.0955651624e-10, -2.0523119938e-18],
+        [0.40173790866]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 4589.447345832334],
+      "surface": "ah",
+      "initial": "singlet",
+      "e00": 173089.59,
+      "adiabatic_cm": 172988.592437,
+      "initial_displacement": [0.10332],
+      "temperature": 298.15,
+      "tda": true,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 150.0,
+      "sigma": 0.0,
+      "projected_frequency": [4791.438302],
+      "initial_rotation": [
+        [1.0]
+      ],
+      "state": 2,
+      "etf": true,
+      "cartesian_nac": [
+        [-0.0, 0.0, 0.322186172],
+        [0.0, -0.0, -0.322186172]
+      ],
+      "nac": [0.010629469142478658],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "initial_surface": {
+        "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 2\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 298.15\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 172988.592437\n samefreq false\n usej true\n useb true\n \nend\n* xyz 0 1\nH 0.00000000000000 0.00000000000000 -0.37346505577403\nH 0.00000000000000 0.00000000000000 0.37346505577403\n*\n",
+        "atoms": [
+          "H",
+          "H"
+        ],
+        "mass": [1.008, 1.008],
+        "bohr": [
+          [0.0, 0.0, 0.019711471033],
+          [0.0, 0.0, 1.454274913426]
+        ],
+        "hessian_upper": [
+          [2.5491351301e-06, -1.6388524241e-11, 4.214769996e-15, -2.5491351301e-06, 1.6388524241e-11, 2.9091920743e-14],
+          [2.5491351257e-06, 1.6717068902e-14, 1.6388524241e-11, -2.5491351257e-06, -6.3723532311e-17],
+          [0.43787866677, -3.7521460735e-14, -3.3370414271e-14, -0.43787866677],
+          [2.5491351301e-06, -1.6388524241e-11, 4.214769996e-15],
+          [2.5491351257e-06, 1.6717068902e-14],
+          [0.43787866677]
+        ],
+        "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 4791.43805621596]
+      },
+      "rates": [118286600.0],
+      "coarse_rates": [118286200.0]
+    },
+    "ic-h2o-mixed": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 350\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 86694.98\n samefreq false\n usej true\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "ah",
+      "initial": "singlet",
+      "e00": 86625.53,
+      "adiabatic_cm": 86694.98,
+      "initial_displacement": [-2.717009, -0.0, -1.245016],
+      "temperature": 350.0,
+      "tda": true,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 150.0,
+      "sigma": 0.0,
+      "projected_frequency": [1750.366507, 4105.808765, 4148.567324],
+      "initial_rotation": [
+        [1.0, 0.0, -0.0],
+        [-0.0, 0.0, -0.967031],
+        [0.0, 1.0, 0.0]
+      ],
+      "state": 3,
+      "etf": true,
+      "cartesian_nac": [
+        [0.0, -0.0, -0.436057461],
+        [-0.0, 0.079553909, 0.218028731],
+        [-0.0, -0.079553909, 0.218028731]
+      ],
+      "nac": [-0.004605592677668797, 0.006628588058698378, -0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "initial_surface": {
+        "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 350\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 86694.98\n samefreq false\n usej true\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+        "atoms": [
+          "O",
+          "H",
+          "H"
+        ],
+        "mass": [15.999, 1.008, 1.008],
+        "bohr": [
+          [-0.0, 0.0, -0.083881117503],
+          [0.0, 1.835083818859, 0.665681546851],
+          [-0.0, -1.835083818859, 0.665681546851]
+        ],
+        "hessian_upper": [
+          [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+          [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+          [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+          [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+          [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+          [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+          [0.00504, 5.1381269949e-18, -1.214865335e-18],
+          [0.43577544501, -0.27376444532],
+          [0.2551778584]
+        ],
+        "frequency": [1750.3665074008347, 4148.567323668003, 4244.710685044362]
+      },
+      "rates": [268080100.0],
+      "coarse_rates": [268080000.0]
+    },
+    "ic-h2o-parallel": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 350\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 86694.98\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "vg",
+      "initial": "singlet",
+      "e00": 86694.98,
+      "adiabatic_cm": 86694.98,
+      "initial_displacement": [-2.717009, -1.245016, 0.0],
+      "temperature": 350.0,
+      "tda": true,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 150.0,
+      "sigma": 0.0,
+      "state": 3,
+      "etf": true,
+      "cartesian_nac": [
+        [0.0, -0.0, -0.436057461],
+        [-0.0, 0.079553909, 0.218028731],
+        [-0.0, -0.079553909, 0.218028731]
+      ],
+      "nac": [-0.004605592677668797, 0.006628588058698378, -0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [258646200.0],
+      "coarse_rates": [258646100.0]
+    },
+    "ic-h2o-pbe0-parallel": {
+      "input": "! PBE0 DEFGRID3 NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 350\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 74973.56\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 0.0 -0.06695662133692626\nH 0.0 0.7541696022141924 0.5313685440339205\nH 0.0 -0.7541696022141924 0.5313685440339205\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, 0.0, -0.126529676553],
+        [0.0, 1.425173999657, 1.004141019433],
+        [0.0, -1.425173999657, 1.004141019433]
+      ],
+      "hessian_upper": [
+        [0.079995, -6.1497577466e-18, -1.5371844787e-29, 2.1579540683e-18, -2.68981837e-19, -1.4930376974e-19, 3.2725743051e-18, -2.6898183701e-19, 1.4930376975e-19],
+        [0.75789267478, 1.5643778585e-16, 1.1260014705e-17, -0.33894883739, -0.26890717763, -5.1102569584e-18, -0.33894883739, 0.26890717763],
+        [0.54561585627, -1.6502249872e-17, -0.21020736429, -0.23281042813, 1.6502249872e-17, 0.21020736429, -0.23281042813],
+        [0.00504, 1.2869182541e-17, 5.4377125874e-18, 1.0138973202e-18, -1.861658661e-17, 1.1064537284e-17],
+        [0.37504890936, 0.23955727096, -1.2600200704e-17, -0.031060071973, -0.029349906668],
+        [0.22811480871, -5.2884088177e-18, 0.029349906668, 0.0097356194225],
+        [0.00504, 1.8885568447e-17, -1.1213841054e-17],
+        [0.37504890936, -0.23955727096],
+        [0.22811480871]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1643.401143103393, 3866.4704442742263, 3966.0981200083256],
+      "surface": "vg",
+      "initial": "singlet",
+      "e00": 74973.56,
+      "adiabatic_cm": 74973.56,
+      "initial_displacement": [-2.864787, -0.990809, -0.0],
+      "temperature": 350.0,
+      "tda": true,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 150.0,
+      "sigma": 0.0,
+      "state": 3,
+      "etf": true,
+      "cartesian_nac": [
+        [-0.0, 0.0, -0.46533042],
+        [0.0, 0.088381051, 0.23266506],
+        [0.0, -0.088381051, 0.23266506]
+      ],
+      "nac": [-0.004831842904164673, 0.007176432597216714, 0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [380088700.0],
+      "coarse_rates": [380088700.0]
+    },
+    "ic-h2o-pbe0": {
+      "input": "! PBE0 DEFGRID3 NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 350\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 74973.56\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 0.0 -0.06695662133692626\nH 0.0 0.7541696022141924 0.5313685440339205\nH 0.0 -0.7541696022141924 0.5313685440339205\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, 0.0, -0.126529676553],
+        [0.0, 1.425173999657, 1.004141019433],
+        [0.0, -1.425173999657, 1.004141019433]
+      ],
+      "hessian_upper": [
+        [0.079995, -6.1497577466e-18, -1.5371844787e-29, 2.1579540683e-18, -2.68981837e-19, -1.4930376974e-19, 3.2725743051e-18, -2.6898183701e-19, 1.4930376975e-19],
+        [0.75789267478, 1.5643778585e-16, 1.1260014705e-17, -0.33894883739, -0.26890717763, -5.1102569584e-18, -0.33894883739, 0.26890717763],
+        [0.54561585627, -1.6502249872e-17, -0.21020736429, -0.23281042813, 1.6502249872e-17, 0.21020736429, -0.23281042813],
+        [0.00504, 1.2869182541e-17, 5.4377125874e-18, 1.0138973202e-18, -1.861658661e-17, 1.1064537284e-17],
+        [0.37504890936, 0.23955727096, -1.2600200704e-17, -0.031060071973, -0.029349906668],
+        [0.22811480871, -5.2884088177e-18, 0.029349906668, 0.0097356194225],
+        [0.00504, 1.8885568447e-17, -1.1213841054e-17],
+        [0.37504890936, -0.23955727096],
+        [0.22811480871]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1643.401143103393, 3866.4704442742263, 3966.0981200083256],
+      "surface": "vg",
+      "initial": "singlet",
+      "e00": 74973.56,
+      "adiabatic_cm": 74973.56,
+      "initial_displacement": [-2.864787, -0.0, -1.003493],
+      "temperature": 350.0,
+      "tda": true,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 150.0,
+      "sigma": 0.0,
+      "state": 3,
+      "etf": true,
+      "cartesian_nac": [
+        [-0.0, 0.0, -0.46533042],
+        [0.0, 0.088381051, 0.23266506],
+        [0.0, -0.088381051, 0.23266506]
+      ],
+      "nac": [-0.004831842904164673, 0.007176432597216714, 0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [381514700.0],
+      "coarse_rates": [381514700.0]
+    },
+    "ic-h2o": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 350\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 86694.98\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "vg",
+      "initial": "singlet",
+      "e00": 86694.98,
+      "adiabatic_cm": 86694.98,
+      "initial_displacement": [-2.717009, -0.0, -1.25936],
+      "temperature": 350.0,
+      "tda": true,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 150.0,
+      "sigma": 0.0,
+      "state": 3,
+      "etf": true,
+      "cartesian_nac": [
+        [0.0, -0.0, -0.436057461],
+        [-0.0, 0.079553909, 0.218028731],
+        [-0.0, -0.079553909, 0.218028731]
+      ],
+      "nac": [-0.004605592677668797, 0.006628588058698378, -0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [259126500.0],
+      "coarse_rates": [259126500.0]
+    },
+    "ic-lih-ah": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 1\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 298.15\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 33011.549242\n samefreq false\n usej true\n useb true\n \nend\n* xyz 0 1\nLi 0.00000000000000 0.00000000000000 -0.20367033013909\nH 0.00000000000000 0.00000000000000 1.40245611259454\n*\n",
+      "atoms": [
+        "Li",
+        "H"
+      ],
+      "mass": [6.941, 1.008],
+      "bohr": [
+        [0.0, 0.0, -0.384881143675],
+        [0.0, 0.0, 2.650257954611]
+      ],
+      "hessian_upper": [
+        [-1.6783082627e-08, -1.3044307388e-18, -1.8100220421e-17, 1.6783082627e-08, 1.3213713977e-18, 1.8100220421e-17],
+        [-1.6783082683e-08, 4.3157174226e-18, 1.2874900798e-18, 1.6783082683e-08, -4.3157174226e-18],
+        [0.070496770234, 1.8100220421e-17, -4.3157174226e-18, -0.070496770234],
+        [-1.6783082627e-08, -1.3044307388e-18, -1.8100220421e-17],
+        [-1.6783082683e-08, 4.3157174226e-18],
+        [0.070496770234]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 1454.8017778705737],
+      "surface": "ah",
+      "initial": "singlet",
+      "e00": 32704.45,
+      "adiabatic_cm": 33011.549242,
+      "initial_displacement": [1.292496],
+      "temperature": 298.15,
+      "tda": true,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 150.0,
+      "sigma": 0.0,
+      "projected_frequency": [840.600148],
+      "initial_rotation": [
+        [1.0]
+      ],
+      "state": 1,
+      "etf": true,
+      "cartesian_nac": [
+        [0.0, -0.0, 0.056381988],
+        [-0.0, 0.0, -0.056381988]
+      ],
+      "nac": [0.0014075871522358484],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "initial_surface": {
+        "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 1\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 298.15\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 33011.549242\n samefreq false\n usej true\n useb true\n \nend\n* xyz 0 1\nLi 0.00000000000000 0.00000000000000 -0.20367033013909\nH 0.00000000000000 0.00000000000000 1.40245611259454\n*\n",
+        "atoms": [
+          "Li",
+          "H"
+        ],
+        "mass": [6.941, 1.008],
+        "bohr": [
+          [0.0, 0.0, -0.266482910974],
+          [0.0, 0.0, 3.290044725248]
+        ],
+        "hessian_upper": [
+          [3.5376271728e-08, 4.0822918983e-11, -9.0404877111e-12, -3.5376271728e-08, -4.0822918983e-11, 9.0502021626e-12],
+          [3.5472243773e-08, 1.8206799099e-11, -4.0822918983e-11, -3.5472243773e-08, -1.819430909e-11],
+          [0.023536422648, 9.0307732597e-12, -1.8219289108e-11, -0.023536422648],
+          [3.5376271728e-08, 4.0822918983e-11, -9.0404877111e-12],
+          [3.5472243773e-08, 1.8206799099e-11],
+          [0.023536422648]
+        ],
+        "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 840.6001050549229]
+      },
+      "rates": [13925730.0],
+      "coarse_rates": [13925730.0]
+    },
+    "ic-nh3-mixed": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 1\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 298.15\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 61304.11\n samefreq false\n usej true\n \nend\n* xyz 0 1\nN 0.0 1.2891137865603063e-06 -0.06664953359470988\nH -0.0 0.9330403312759487 0.3087157417016036\nH 0.8080301573570313 -0.46652912229326954 0.30871753443863353\nH -0.8080301573570313 -0.46652912229326954 0.30871753443863353\n*\n",
+      "atoms": [
+        "N",
+        "H",
+        "H",
+        "H"
+      ],
+      "mass": [14.007, 1.008, 1.008, 1.008],
+      "bohr": [
+        [0.0, 2.436072e-06, -0.125949364824],
+        [-0.0, 1.763190689285, 0.583388202158],
+        [1.526955697794, -0.881612270268, 0.58339158994],
+        [-1.526955697794, -0.881612270268, 0.58339158994]
+      ],
+      "hessian_upper": [
+        [0.79411291426, 1.8753832109e-14, -4.3080350767e-15, -0.067915199293, 1.6006151333e-14, -3.5974423984e-15, -0.32808135748, 0.15021241884, -0.168183625, -0.32808135748, -0.15021241884, 0.168183625],
+        [0.79413486089, -7.6126813991e-07, -9.0790220985e-15, -0.41481505062, -0.19420411202, 0.15021162972, -0.15464240514, 0.097102436642, -0.15021162972, -0.15464240514, 0.097102436642],
+        [0.31827582647, 2.6916804734e-14, -0.13902190782, -0.082747847646, -0.12039460233, 0.069511334544, -0.08274648941, 0.12039460233, 0.069511334544, -0.08274648941],
+        [0.068960766871, -7.3428397532e-15, -6.5323538958e-15, 0.0019972162105, 0.035751788698, 0.015774791577, 0.0019972162105, -0.035751788698, -0.015774791577],
+        [0.45339161523, 0.15759493238, -0.0032498374127, -0.016768282305, -0.0092865122813, 0.0032498374127, -0.016768282305, -0.0092865122813],
+        [0.084708738641, -0.000154868951, 0.018304589817, 0.0015395545026, 0.00015486895101, 0.018304589817, 0.0015395545025],
+        [0.35727782876, -0.16646299992, 0.13647915235, -0.026153687488, 0.019501207614, -0.015929681073],
+        [0.16507163701, -0.078798280829, -0.019501207614, 0.011379050426, -0.0090176435317],
+        [0.084707953694, 0.015929681073, -0.0090176435317, 0.0015389812134],
+        [0.35727782876, 0.16646299992, -0.13647915235],
+        [0.16507163701, -0.078798280829],
+        [0.084707953694]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1134.3741649411227, 1781.674691870884, 1781.6904133955875, 3696.000494379761, 3824.2465789788025, 3824.267434452398],
+      "surface": "ah",
+      "initial": "singlet",
+      "e00": 61038.68,
+      "adiabatic_cm": 61304.11,
+      "initial_displacement": [3.426695, -0.0, -8.5e-05, -0.0, -3.9e-05, -0.731159],
+      "temperature": 298.15,
+      "tda": true,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 150.0,
+      "sigma": 0.0,
+      "projected_frequency": [1134.374223, 1709.748607, 1709.767881, 3630.743368, 3630.762923, 3696.000685],
+      "initial_rotation": [
+        [1.0, -0.0, -1e-06, -0.0, 0.0, -0.0],
+        [0.0, 0.95636, -0.0, 0.0, -0.02437, -0.0],
+        [-3e-06, -0.0, -0.956363, -1e-06, 0.0, -0.02437],
+        [0.0, -0.115016, -0.0, 0.0, -0.947463, 0.0],
+        [2e-06, 0.0, -0.115013, 0.000103, 0.0, 0.947463],
+        [-0.0, 0.0, 8e-06, 1.0, 0.0, -0.000102]
+      ],
+      "state": 1,
+      "etf": true,
+      "cartesian_nac": [
+        [-0.0, 3.86e-07, 0.517407587],
+        [-0.0, -0.059385939, -0.17246987],
+        [-0.051427016, 0.029692776, -0.172468858],
+        [0.051427016, 0.029692776, -0.172468858]
+      ],
+      "nac": [-0.006378604793110358, 0.0, -4.5905077724878595e-08, -0.0049113004747793655, -0.0, 2.533504656887493e-07],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "initial_surface": {
+        "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 1\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 298.15\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 61304.11\n samefreq false\n usej true\n \nend\n* xyz 0 1\nN 0.0 1.2891137865603063e-06 -0.06664953359470988\nH -0.0 0.9330403312759487 0.3087157417016036\nH 0.8080301573570313 -0.46652912229326954 0.30871753443863353\nH -0.8080301573570313 -0.46652912229326954 0.30871753443863353\n*\n",
+        "atoms": [
+          "N",
+          "H",
+          "H",
+          "H"
+        ],
+        "mass": [14.007, 1.008, 1.008, 1.008],
+        "bohr": [
+          [0.0, 8.66854e-07, -0.013172426471],
+          [-1.03e-10, 2.056624663534, 0.061009027573],
+          [1.781079490004, -1.028318355146, 0.061016407873],
+          [-1.781079489907, -1.028318355321, 0.061016407863]
+        ],
+        "hessian_upper": [
+          [0.79411291426, 1.8753832109e-14, -4.3080350767e-15, -0.067915199293, 1.6006151333e-14, -3.5974423984e-15, -0.32808135748, 0.15021241884, -0.168183625, -0.32808135748, -0.15021241884, 0.168183625],
+          [0.79413486089, -7.6126813991e-07, -9.0790220985e-15, -0.41481505062, -0.19420411202, 0.15021162972, -0.15464240514, 0.097102436642, -0.15021162972, -0.15464240514, 0.097102436642],
+          [0.31827582647, 2.6916804734e-14, -0.13902190782, -0.082747847646, -0.12039460233, 0.069511334544, -0.08274648941, 0.12039460233, 0.069511334544, -0.08274648941],
+          [0.068960766871, -7.3428397532e-15, -6.5323538958e-15, 0.0019972162105, 0.035751788698, 0.015774791577, 0.0019972162105, -0.035751788698, -0.015774791577],
+          [0.45339161523, 0.15759493238, -0.0032498374127, -0.016768282305, -0.0092865122813, 0.0032498374127, -0.016768282305, -0.0092865122813],
+          [0.084708738641, -0.000154868951, 0.018304589817, 0.0015395545026, 0.00015486895101, 0.018304589817, 0.0015395545025],
+          [0.35727782876, -0.16646299992, 0.13647915235, -0.026153687488, 0.019501207614, -0.015929681073],
+          [0.16507163701, -0.078798280829, -0.019501207614, 0.011379050426, -0.0090176435317],
+          [0.084707953694, 0.015929681073, -0.0090176435317, 0.0015389812134],
+          [0.35727782876, 0.16646299992, -0.13647915235],
+          [0.16507163701, -0.078798280829],
+          [0.084707953694]
+        ],
+        "frequency": [1134.374223138538, 1781.6747832947997, 1781.6905048714077, 3696.0006840288816, 3824.2467751909553, 3824.267630699085]
+      },
+      "rates": [407405800.0],
+      "coarse_rates": [407405800.0]
+    },
+    "ic-nh3-parallel-mixed": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 1\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 298.15\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 61304.11\n samefreq false\n usej true\n \nend\n* xyz 0 1\nN 0.0 1.2891137865603063e-06 -0.06664953359470988\nH -0.0 0.9330403312759487 0.3087157417016036\nH 0.8080301573570313 -0.46652912229326954 0.30871753443863353\nH -0.8080301573570313 -0.46652912229326954 0.30871753443863353\n*\n",
+      "atoms": [
+        "N",
+        "H",
+        "H",
+        "H"
+      ],
+      "mass": [14.007, 1.008, 1.008, 1.008],
+      "bohr": [
+        [0.0, 2.436072e-06, -0.125949364824],
+        [-0.0, 1.763190689285, 0.583388202158],
+        [1.526955697794, -0.881612270268, 0.58339158994],
+        [-1.526955697794, -0.881612270268, 0.58339158994]
+      ],
+      "hessian_upper": [
+        [0.79411291426, 1.8753832109e-14, -4.3080350767e-15, -0.067915199293, 1.6006151333e-14, -3.5974423984e-15, -0.32808135748, 0.15021241884, -0.168183625, -0.32808135748, -0.15021241884, 0.168183625],
+        [0.79413486089, -7.6126813991e-07, -9.0790220985e-15, -0.41481505062, -0.19420411202, 0.15021162972, -0.15464240514, 0.097102436642, -0.15021162972, -0.15464240514, 0.097102436642],
+        [0.31827582647, 2.6916804734e-14, -0.13902190782, -0.082747847646, -0.12039460233, 0.069511334544, -0.08274648941, 0.12039460233, 0.069511334544, -0.08274648941],
+        [0.068960766871, -7.3428397532e-15, -6.5323538958e-15, 0.0019972162105, 0.035751788698, 0.015774791577, 0.0019972162105, -0.035751788698, -0.015774791577],
+        [0.45339161523, 0.15759493238, -0.0032498374127, -0.016768282305, -0.0092865122813, 0.0032498374127, -0.016768282305, -0.0092865122813],
+        [0.084708738641, -0.000154868951, 0.018304589817, 0.0015395545026, 0.00015486895101, 0.018304589817, 0.0015395545025],
+        [0.35727782876, -0.16646299992, 0.13647915235, -0.026153687488, 0.019501207614, -0.015929681073],
+        [0.16507163701, -0.078798280829, -0.019501207614, 0.011379050426, -0.0090176435317],
+        [0.084707953694, 0.015929681073, -0.0090176435317, 0.0015389812134],
+        [0.35727782876, 0.16646299992, -0.13647915235],
+        [0.16507163701, -0.078798280829],
+        [0.084707953694]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1134.3741649411227, 1781.674691870884, 1781.6904133955875, 3696.000494379761, 3824.2465789788025, 3824.267434452398],
+      "surface": "ah",
+      "initial": "singlet",
+      "e00": 61304.11,
+      "adiabatic_cm": 61304.11,
+      "initial_displacement": [-3.426695, -0.0, 7.7e-05, -0.731159, 0.0, 4e-05],
+      "temperature": 298.15,
+      "tda": true,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 150.0,
+      "sigma": 0.0,
+      "projected_frequency": [1134.374223, 1781.674783, 1781.690505, 3696.000684, 3824.246775, 3824.267631],
+      "initial_rotation": [
+        [-1.0, 0.0, -1e-06, -0.0, -0.0, -1e-06],
+        [0.0, 0.962206, -1e-06, 0.0, 0.044877, 0.0],
+        [1e-06, 1e-06, 0.962208, -2e-06, 0.0, -0.044876],
+        [0.0, -0.0, -2e-06, 1.0, -0.0, -2e-06],
+        [0.0, -0.044877, -0.0, -0.0, -0.946713, 0.0],
+        [1e-06, 0.0, -0.044876, -2e-06, 0.0, 0.946713]
+      ],
+      "state": 1,
+      "etf": true,
+      "cartesian_nac": [
+        [-0.0, 3.86e-07, 0.517407587],
+        [-0.0, -0.059385939, -0.17246987],
+        [-0.051427016, 0.029692776, -0.172468858],
+        [0.051427016, 0.029692776, -0.172468858]
+      ],
+      "nac": [-0.006378604793110358, 0.0, -4.5905077724878595e-08, -0.0049113004747793655, -0.0, 2.533504656887493e-07],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "initial_surface": {
+        "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 1\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 298.15\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 61304.11\n samefreq false\n usej true\n \nend\n* xyz 0 1\nN 0.0 1.2891137865603063e-06 -0.06664953359470988\nH -0.0 0.9330403312759487 0.3087157417016036\nH 0.8080301573570313 -0.46652912229326954 0.30871753443863353\nH -0.8080301573570313 -0.46652912229326954 0.30871753443863353\n*\n",
+        "atoms": [
+          "N",
+          "H",
+          "H",
+          "H"
+        ],
+        "mass": [14.007, 1.008, 1.008, 1.008],
+        "bohr": [
+          [0.0, 8.66854e-07, -0.013172426471],
+          [-1.03e-10, 2.056624663534, 0.061009027573],
+          [1.781079490004, -1.028318355146, 0.061016407873],
+          [-1.781079489907, -1.028318355321, 0.061016407863]
+        ],
+        "hessian_upper": [
+          [0.92729736908, 5.8255312061e-13, 8.8683100263e-15, -0.11413444825, 1.5711370383e-13, 1.6257816699e-12, -0.40658146042, 0.16884688283, -0.019312520565, -0.40658146042, -0.16884688283, 0.019312520563],
+          [0.92732002522, 2.0585005868e-06, 3.272827862e-13, -0.50407346758, -0.022300310864, 0.16884691379, -0.21162327882, 0.011149126181, -0.16884691379, -0.21162327882, 0.011149126182],
+          [0.26067614092, 6.8832255155e-12, -0.13902335551, -0.086892176452, -0.1203941626, 0.069510648498, -0.086891982234, 0.12039416259, 0.06951064851, -0.086891982233],
+          [0.073835010957, -7.864768279e-12, -2.3366375685e-12, 0.020149718639, 0.030995291112, 0.0023769171418, 0.020149718652, -0.030995291105, -0.0023769171463],
+          [0.48863705191, 0.058462475445, -0.0094615310552, 0.0077182078458, 0.040280440032, 0.0094615310629, 0.0077182078325, 0.040280440031],
+          [0.029500349711, 0.036071053845, -0.018081082288, 0.028695913371, -0.036071053844, -0.018081082293, 0.02869591337],
+          [0.38493162902, -0.17961377833, 0.050629356088, 0.0015001127611, 0.020228395596, 0.033693752667],
+          [0.17753793289, -0.029231409467, -0.020228395611, 0.026367138084, -0.022198156743],
+          [0.029500250014, -0.033693752665, -0.022198156747, 0.02869581885],
+          [0.384931629, 0.17961377834, -0.050629356084],
+          [0.1775379329, -0.02923140947],
+          [0.029500250013]
+        ],
+        "frequency": [1134.374223138538, 1781.6747832947997, 1781.6905048714077, 3696.0006840288816, 3824.2467751909553, 3824.267630699085]
+      },
+      "rates": [401493800.0],
+      "coarse_rates": [401493800.0]
+    },
+    "ic-nh3-parallel": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 1\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 298.15\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 61304.11\n samefreq true\n usej false\n \nend\n* xyz 0 1\nN 0.0 1.2891137865603063e-06 -0.06664953359470988\nH -0.0 0.9330403312759487 0.3087157417016036\nH 0.8080301573570313 -0.46652912229326954 0.30871753443863353\nH -0.8080301573570313 -0.46652912229326954 0.30871753443863353\n*\n",
+      "atoms": [
+        "N",
+        "H",
+        "H",
+        "H"
+      ],
+      "mass": [14.007, 1.008, 1.008, 1.008],
+      "bohr": [
+        [0.0, 2.436072e-06, -0.125949364824],
+        [-0.0, 1.763190689285, 0.583388202158],
+        [1.526955697794, -0.881612270268, 0.58339158994],
+        [-1.526955697794, -0.881612270268, 0.58339158994]
+      ],
+      "hessian_upper": [
+        [0.79411291426, 1.8753832109e-14, -4.3080350767e-15, -0.067915199293, 1.6006151333e-14, -3.5974423984e-15, -0.32808135748, 0.15021241884, -0.168183625, -0.32808135748, -0.15021241884, 0.168183625],
+        [0.79413486089, -7.6126813991e-07, -9.0790220985e-15, -0.41481505062, -0.19420411202, 0.15021162972, -0.15464240514, 0.097102436642, -0.15021162972, -0.15464240514, 0.097102436642],
+        [0.31827582647, 2.6916804734e-14, -0.13902190782, -0.082747847646, -0.12039460233, 0.069511334544, -0.08274648941, 0.12039460233, 0.069511334544, -0.08274648941],
+        [0.068960766871, -7.3428397532e-15, -6.5323538958e-15, 0.0019972162105, 0.035751788698, 0.015774791577, 0.0019972162105, -0.035751788698, -0.015774791577],
+        [0.45339161523, 0.15759493238, -0.0032498374127, -0.016768282305, -0.0092865122813, 0.0032498374127, -0.016768282305, -0.0092865122813],
+        [0.084708738641, -0.000154868951, 0.018304589817, 0.0015395545026, 0.00015486895101, 0.018304589817, 0.0015395545025],
+        [0.35727782876, -0.16646299992, 0.13647915235, -0.026153687488, 0.019501207614, -0.015929681073],
+        [0.16507163701, -0.078798280829, -0.019501207614, 0.011379050426, -0.0090176435317],
+        [0.084707953694, 0.015929681073, -0.0090176435317, 0.0015389812134],
+        [0.35727782876, 0.16646299992, -0.13647915235],
+        [0.16507163701, -0.078798280829],
+        [0.084707953694]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1134.3741649411227, 1781.674691870884, 1781.6904133955875, 3696.000494379761, 3824.2465789788025, 3824.267434452398],
+      "surface": "vg",
+      "initial": "singlet",
+      "e00": 61304.11,
+      "adiabatic_cm": 61304.11,
+      "initial_displacement": [-3.426695, -0.0, 7.7e-05, -0.731159, 0.0, 4e-05],
+      "temperature": 298.15,
+      "tda": true,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 150.0,
+      "sigma": 0.0,
+      "state": 1,
+      "etf": true,
+      "cartesian_nac": [
+        [-0.0, 3.86e-07, 0.517407587],
+        [-0.0, -0.059385939, -0.17246987],
+        [-0.051427016, 0.029692776, -0.172468858],
+        [0.051427016, 0.029692776, -0.172468858]
+      ],
+      "nac": [-0.006378604793110358, 0.0, -4.5905077724878595e-08, -0.0049113004747793655, -0.0, 2.533504656887493e-07],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [338400500.0],
+      "coarse_rates": [338400500.0]
+    },
+    "ic-nh3": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 1\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 298.15\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 61304.11\n samefreq true\n usej false\n \nend\n* xyz 0 1\nN 0.0 1.2891137865603063e-06 -0.06664953359470988\nH -0.0 0.9330403312759487 0.3087157417016036\nH 0.8080301573570313 -0.46652912229326954 0.30871753443863353\nH -0.8080301573570313 -0.46652912229326954 0.30871753443863353\n*\n",
+      "atoms": [
+        "N",
+        "H",
+        "H",
+        "H"
+      ],
+      "mass": [14.007, 1.008, 1.008, 1.008],
+      "bohr": [
+        [0.0, 2.436072e-06, -0.125949364824],
+        [-0.0, 1.763190689285, 0.583388202158],
+        [1.526955697794, -0.881612270268, 0.58339158994],
+        [-1.526955697794, -0.881612270268, 0.58339158994]
+      ],
+      "hessian_upper": [
+        [0.79411291426, 1.8753832109e-14, -4.3080350767e-15, -0.067915199293, 1.6006151333e-14, -3.5974423984e-15, -0.32808135748, 0.15021241884, -0.168183625, -0.32808135748, -0.15021241884, 0.168183625],
+        [0.79413486089, -7.6126813991e-07, -9.0790220985e-15, -0.41481505062, -0.19420411202, 0.15021162972, -0.15464240514, 0.097102436642, -0.15021162972, -0.15464240514, 0.097102436642],
+        [0.31827582647, 2.6916804734e-14, -0.13902190782, -0.082747847646, -0.12039460233, 0.069511334544, -0.08274648941, 0.12039460233, 0.069511334544, -0.08274648941],
+        [0.068960766871, -7.3428397532e-15, -6.5323538958e-15, 0.0019972162105, 0.035751788698, 0.015774791577, 0.0019972162105, -0.035751788698, -0.015774791577],
+        [0.45339161523, 0.15759493238, -0.0032498374127, -0.016768282305, -0.0092865122813, 0.0032498374127, -0.016768282305, -0.0092865122813],
+        [0.084708738641, -0.000154868951, 0.018304589817, 0.0015395545026, 0.00015486895101, 0.018304589817, 0.0015395545025],
+        [0.35727782876, -0.16646299992, 0.13647915235, -0.026153687488, 0.019501207614, -0.015929681073],
+        [0.16507163701, -0.078798280829, -0.019501207614, 0.011379050426, -0.0090176435317],
+        [0.084707953694, 0.015929681073, -0.0090176435317, 0.0015389812134],
+        [0.35727782876, 0.16646299992, -0.13647915235],
+        [0.16507163701, -0.078798280829],
+        [0.084707953694]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1134.3741649411227, 1781.674691870884, 1781.6904133955875, 3696.000494379761, 3824.2465789788025, 3824.267434452398],
+      "surface": "vg",
+      "initial": "singlet",
+      "e00": 61304.11,
+      "adiabatic_cm": 61304.11,
+      "initial_displacement": [3.426695, -0.0, -8.7e-05, -0.0, -4e-05, -0.743738],
+      "temperature": 298.15,
+      "tda": true,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 150.0,
+      "sigma": 0.0,
+      "state": 1,
+      "etf": true,
+      "cartesian_nac": [
+        [-0.0, 3.86e-07, 0.517407587],
+        [-0.0, -0.059385939, -0.17246987],
+        [-0.051427016, 0.029692776, -0.172468858],
+        [0.051427016, 0.029692776, -0.172468858]
+      ],
+      "nac": [-0.006378604793110358, 0.0, -4.5905077724878595e-08, -0.0049113004747793655, -0.0, 2.533504656887493e-07],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [333619900.0],
+      "coarse_rates": [333619900.0]
+    },
+    "ic-tddft-parallel": {
+      "input": "! PBE0 DEFGRID3 NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda false\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 350\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 74311.5\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 0.0 -0.06695662133692626\nH 0.0 0.7541696022141924 0.5313685440339205\nH 0.0 -0.7541696022141924 0.5313685440339205\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, 0.0, -0.126529676553],
+        [0.0, 1.425173999657, 1.004141019433],
+        [0.0, -1.425173999657, 1.004141019433]
+      ],
+      "hessian_upper": [
+        [0.079995, -6.1497577466e-18, -1.5371844787e-29, 2.1579540683e-18, -2.68981837e-19, -1.4930376974e-19, 3.2725743051e-18, -2.6898183701e-19, 1.4930376975e-19],
+        [0.75789267478, 1.5643778585e-16, 1.1260014705e-17, -0.33894883739, -0.26890717763, -5.1102569584e-18, -0.33894883739, 0.26890717763],
+        [0.54561585627, -1.6502249872e-17, -0.21020736429, -0.23281042813, 1.6502249872e-17, 0.21020736429, -0.23281042813],
+        [0.00504, 1.2869182541e-17, 5.4377125874e-18, 1.0138973202e-18, -1.861658661e-17, 1.1064537284e-17],
+        [0.37504890936, 0.23955727096, -1.2600200704e-17, -0.031060071973, -0.029349906668],
+        [0.22811480871, -5.2884088177e-18, 0.029349906668, 0.0097356194225],
+        [0.00504, 1.8885568447e-17, -1.1213841054e-17],
+        [0.37504890936, -0.23955727096],
+        [0.22811480871]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1643.401143103393, 3866.4704442742263, 3966.0981200083256],
+      "surface": "vg",
+      "initial": "singlet",
+      "e00": 74311.5,
+      "adiabatic_cm": 74311.5,
+      "initial_displacement": [-2.858339, -1.040385, 0.0],
+      "temperature": 350.0,
+      "tda": false,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 150.0,
+      "sigma": 0.0,
+      "state": 3,
+      "etf": true,
+      "cartesian_nac": [
+        [-0.0, 0.0, -0.4755499],
+        [0.0, 0.093824213, 0.237774841],
+        [0.0, -0.093824213, 0.237774841]
+      ],
+      "nac": [-0.004869473544927207, 0.007427097618136726, 0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [415513300.0],
+      "coarse_rates": [415513200.0]
+    },
+    "ic-tddft": {
+      "input": "! PBE0 DEFGRID3 NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda false\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 350\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 74311.5\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 0.0 -0.06695662133692626\nH 0.0 0.7541696022141924 0.5313685440339205\nH 0.0 -0.7541696022141924 0.5313685440339205\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, 0.0, -0.126529676553],
+        [0.0, 1.425173999657, 1.004141019433],
+        [0.0, -1.425173999657, 1.004141019433]
+      ],
+      "hessian_upper": [
+        [0.079995, -6.1497577466e-18, -1.5371844787e-29, 2.1579540683e-18, -2.68981837e-19, -1.4930376974e-19, 3.2725743051e-18, -2.6898183701e-19, 1.4930376975e-19],
+        [0.75789267478, 1.5643778585e-16, 1.1260014705e-17, -0.33894883739, -0.26890717763, -5.1102569584e-18, -0.33894883739, 0.26890717763],
+        [0.54561585627, -1.6502249872e-17, -0.21020736429, -0.23281042813, 1.6502249872e-17, 0.21020736429, -0.23281042813],
+        [0.00504, 1.2869182541e-17, 5.4377125874e-18, 1.0138973202e-18, -1.861658661e-17, 1.1064537284e-17],
+        [0.37504890936, 0.23955727096, -1.2600200704e-17, -0.031060071973, -0.029349906668],
+        [0.22811480871, -5.2884088177e-18, 0.029349906668, 0.0097356194225],
+        [0.00504, 1.8885568447e-17, -1.1213841054e-17],
+        [0.37504890936, -0.23955727096],
+        [0.22811480871]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1643.401143103393, 3866.4704442742263, 3966.0981200083256],
+      "surface": "vg",
+      "initial": "singlet",
+      "e00": 74311.5,
+      "adiabatic_cm": 74311.5,
+      "initial_displacement": [-2.858339, -0.0, -1.053704],
+      "temperature": 350.0,
+      "tda": false,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 150.0,
+      "sigma": 0.0,
+      "state": 3,
+      "etf": true,
+      "cartesian_nac": [
+        [-0.0, 0.0, -0.4755499],
+        [0.0, 0.093824213, 0.237774841],
+        [0.0, -0.093824213, 0.237774841]
+      ],
+      "nac": [-0.004869473544927207, 0.007427097618136726, 0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [416900900.0],
+      "coarse_rates": [416900800.0]
+    },
+    "ic-tdhf-parallel": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda false\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 350\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 85999.85\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "vg",
+      "initial": "singlet",
+      "e00": 85999.85,
+      "adiabatic_cm": 85999.85,
+      "initial_displacement": [-2.707652, -1.286677, -0.0],
+      "temperature": 350.0,
+      "tda": false,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 150.0,
+      "sigma": 0.0,
+      "state": 3,
+      "etf": true,
+      "cartesian_nac": [
+        [0.0, -0.0, -0.443446945],
+        [-0.0, 0.084350874, 0.221723472],
+        [-0.0, -0.084350874, 0.221723472]
+      ],
+      "nac": [-0.004616387055077968, 0.0068326973708876665, -0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [279534700.0],
+      "coarse_rates": [279534700.0]
+    },
+    "ic-tdhf": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda false\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 350\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 85999.85\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "vg",
+      "initial": "singlet",
+      "e00": 85999.85,
+      "adiabatic_cm": 85999.85,
+      "initial_displacement": [-2.707652, -0.0, -1.301501],
+      "temperature": 350.0,
+      "tda": false,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 150.0,
+      "sigma": 0.0,
+      "state": 3,
+      "etf": true,
+      "cartesian_nac": [
+        [0.0, -0.0, -0.443446945],
+        [-0.0, 0.084350874, 0.221723472],
+        [-0.0, -0.084350874, 0.221723472]
+      ],
+      "nac": [-0.004616387055077968, 0.0068326973708876665, -0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [279879700.0],
+      "coarse_rates": [279879700.0]
+    },
+    "ic-window-h2o-mixed": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 500\n lines gauss\n inlinew 250\n printlevel 3\n npoints 1048576\n dele 7900\n samefreq false\n usej true\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "ah",
+      "initial": "singlet",
+      "e00": 7830.55,
+      "adiabatic_cm": 7900.0,
+      "initial_displacement": [-2.717009, -0.0, -1.245016],
+      "temperature": 500.0,
+      "tda": true,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 0.0,
+      "sigma": 250.0,
+      "projected_frequency": [1750.366507, 4105.808765, 4148.567324],
+      "initial_rotation": [
+        [1.0, 0.0, -0.0],
+        [-0.0, 0.0, -0.967031],
+        [0.0, 1.0, 0.0]
+      ],
+      "state": 3,
+      "etf": true,
+      "cartesian_nac": [
+        [0.0, -0.0, -0.436057461],
+        [-0.0, 0.079553909, 0.218028731],
+        [-0.0, -0.079553909, 0.218028731]
+      ],
+      "nac": [-0.004605592677668797, 0.006628588058698378, -0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "initial_surface": {
+        "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 500\n lines gauss\n inlinew 250\n printlevel 3\n npoints 1048576\n dele 7900\n samefreq false\n usej true\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+        "atoms": [
+          "O",
+          "H",
+          "H"
+        ],
+        "mass": [15.999, 1.008, 1.008],
+        "bohr": [
+          [-0.0, 0.0, -0.083881117503],
+          [0.0, 1.835083818859, 0.665681546851],
+          [-0.0, -1.835083818859, 0.665681546851]
+        ],
+        "hessian_upper": [
+          [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+          [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+          [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+          [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+          [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+          [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+          [0.00504, 5.1381269949e-18, -1.214865335e-18],
+          [0.43577544501, -0.27376444532],
+          [0.2551778584]
+        ],
+        "frequency": [1750.3665074008347, 4148.567323668003, 4244.710685044362]
+      },
+      "rates": [916375900000.0],
+      "coarse_rates": [916375900000.0]
+    },
+    "ic-window-h2o-parallel": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 500\n lines gauss\n inlinew 250\n printlevel 3\n npoints 1048576\n dele 7900\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "shift",
+      "initial": "singlet",
+      "e00": 7900.0,
+      "adiabatic_cm": 7900.0,
+      "initial_displacement": [-2.717009, -1.245016, 0.0],
+      "temperature": 500.0,
+      "tda": true,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 0.0,
+      "sigma": 250.0,
+      "state": 3,
+      "etf": true,
+      "cartesian_nac": [
+        [0.0, -0.0, -0.436057461],
+        [-0.0, 0.079553909, 0.218028731],
+        [-0.0, -0.079553909, 0.218028731]
+      ],
+      "nac": [-0.004605592677668797, 0.006628588058698378, -0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [798690800000.0],
+      "coarse_rates": [798690800000.0]
+    },
+    "ic-window-h2o-pbe0-parallel": {
+      "input": "! PBE0 DEFGRID3 NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 500\n lines gauss\n inlinew 250\n printlevel 3\n npoints 1048576\n dele 7900\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 0.0 -0.06695662133692626\nH 0.0 0.7541696022141924 0.5313685440339205\nH 0.0 -0.7541696022141924 0.5313685440339205\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, 0.0, -0.126529676553],
+        [0.0, 1.425173999657, 1.004141019433],
+        [0.0, -1.425173999657, 1.004141019433]
+      ],
+      "hessian_upper": [
+        [0.079995, -6.1497577466e-18, -1.5371844787e-29, 2.1579540683e-18, -2.68981837e-19, -1.4930376974e-19, 3.2725743051e-18, -2.6898183701e-19, 1.4930376975e-19],
+        [0.75789267478, 1.5643778585e-16, 1.1260014705e-17, -0.33894883739, -0.26890717763, -5.1102569584e-18, -0.33894883739, 0.26890717763],
+        [0.54561585627, -1.6502249872e-17, -0.21020736429, -0.23281042813, 1.6502249872e-17, 0.21020736429, -0.23281042813],
+        [0.00504, 1.2869182541e-17, 5.4377125874e-18, 1.0138973202e-18, -1.861658661e-17, 1.1064537284e-17],
+        [0.37504890936, 0.23955727096, -1.2600200704e-17, -0.031060071973, -0.029349906668],
+        [0.22811480871, -5.2884088177e-18, 0.029349906668, 0.0097356194225],
+        [0.00504, 1.8885568447e-17, -1.1213841054e-17],
+        [0.37504890936, -0.23955727096],
+        [0.22811480871]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1643.401143103393, 3866.4704442742263, 3966.0981200083256],
+      "surface": "shift",
+      "initial": "singlet",
+      "e00": 7900.0,
+      "adiabatic_cm": 7900.0,
+      "initial_displacement": [-2.864787, -0.990809, -0.0],
+      "temperature": 500.0,
+      "tda": true,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 0.0,
+      "sigma": 250.0,
+      "state": 3,
+      "etf": true,
+      "cartesian_nac": [
+        [-0.0, 0.0, -0.46533042],
+        [0.0, 0.088381051, 0.23266506],
+        [0.0, -0.088381051, 0.23266506]
+      ],
+      "nac": [-0.004831842904164673, 0.007176432597216714, 0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [1858090000000.0],
+      "coarse_rates": [1858090000000.0]
+    },
+    "ic-window-h2o-pbe0": {
+      "input": "! PBE0 DEFGRID3 NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 500\n lines gauss\n inlinew 250\n printlevel 3\n npoints 1048576\n dele 7900\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 0.0 -0.06695662133692626\nH 0.0 0.7541696022141924 0.5313685440339205\nH 0.0 -0.7541696022141924 0.5313685440339205\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, 0.0, -0.126529676553],
+        [0.0, 1.425173999657, 1.004141019433],
+        [0.0, -1.425173999657, 1.004141019433]
+      ],
+      "hessian_upper": [
+        [0.079995, -6.1497577466e-18, -1.5371844787e-29, 2.1579540683e-18, -2.68981837e-19, -1.4930376974e-19, 3.2725743051e-18, -2.6898183701e-19, 1.4930376975e-19],
+        [0.75789267478, 1.5643778585e-16, 1.1260014705e-17, -0.33894883739, -0.26890717763, -5.1102569584e-18, -0.33894883739, 0.26890717763],
+        [0.54561585627, -1.6502249872e-17, -0.21020736429, -0.23281042813, 1.6502249872e-17, 0.21020736429, -0.23281042813],
+        [0.00504, 1.2869182541e-17, 5.4377125874e-18, 1.0138973202e-18, -1.861658661e-17, 1.1064537284e-17],
+        [0.37504890936, 0.23955727096, -1.2600200704e-17, -0.031060071973, -0.029349906668],
+        [0.22811480871, -5.2884088177e-18, 0.029349906668, 0.0097356194225],
+        [0.00504, 1.8885568447e-17, -1.1213841054e-17],
+        [0.37504890936, -0.23955727096],
+        [0.22811480871]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1643.401143103393, 3866.4704442742263, 3966.0981200083256],
+      "surface": "shift",
+      "initial": "singlet",
+      "e00": 7900.0,
+      "adiabatic_cm": 7900.0,
+      "initial_displacement": [-2.864787, -0.0, -1.003493],
+      "temperature": 500.0,
+      "tda": true,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 0.0,
+      "sigma": 250.0,
+      "state": 3,
+      "etf": true,
+      "cartesian_nac": [
+        [-0.0, 0.0, -0.46533042],
+        [0.0, 0.088381051, 0.23266506],
+        [0.0, -0.088381051, 0.23266506]
+      ],
+      "nac": [-0.004831842904164673, 0.007176432597216714, 0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [388835300000.0],
+      "coarse_rates": [388835300000.0]
+    },
+    "ic-window-h2o": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda true\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 500\n lines gauss\n inlinew 250\n printlevel 3\n npoints 1048576\n dele 7900\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "shift",
+      "initial": "singlet",
+      "e00": 7900.0,
+      "adiabatic_cm": 7900.0,
+      "initial_displacement": [-2.717009, -0.0, -1.25936],
+      "temperature": 500.0,
+      "tda": true,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 0.0,
+      "sigma": 250.0,
+      "state": 3,
+      "etf": true,
+      "cartesian_nac": [
+        [0.0, -0.0, -0.436057461],
+        [-0.0, 0.079553909, 0.218028731],
+        [-0.0, -0.079553909, 0.218028731]
+      ],
+      "nac": [-0.004605592677668797, 0.006628588058698378, -0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [2111618000000.0],
+      "coarse_rates": [2111618000000.0]
+    },
+    "ic-window-tddft-parallel": {
+      "input": "! PBE0 DEFGRID3 NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda false\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 500\n lines gauss\n inlinew 250\n printlevel 3\n npoints 1048576\n dele 7900\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 0.0 -0.06695662133692626\nH 0.0 0.7541696022141924 0.5313685440339205\nH 0.0 -0.7541696022141924 0.5313685440339205\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, 0.0, -0.126529676553],
+        [0.0, 1.425173999657, 1.004141019433],
+        [0.0, -1.425173999657, 1.004141019433]
+      ],
+      "hessian_upper": [
+        [0.079995, -6.1497577466e-18, -1.5371844787e-29, 2.1579540683e-18, -2.68981837e-19, -1.4930376974e-19, 3.2725743051e-18, -2.6898183701e-19, 1.4930376975e-19],
+        [0.75789267478, 1.5643778585e-16, 1.1260014705e-17, -0.33894883739, -0.26890717763, -5.1102569584e-18, -0.33894883739, 0.26890717763],
+        [0.54561585627, -1.6502249872e-17, -0.21020736429, -0.23281042813, 1.6502249872e-17, 0.21020736429, -0.23281042813],
+        [0.00504, 1.2869182541e-17, 5.4377125874e-18, 1.0138973202e-18, -1.861658661e-17, 1.1064537284e-17],
+        [0.37504890936, 0.23955727096, -1.2600200704e-17, -0.031060071973, -0.029349906668],
+        [0.22811480871, -5.2884088177e-18, 0.029349906668, 0.0097356194225],
+        [0.00504, 1.8885568447e-17, -1.1213841054e-17],
+        [0.37504890936, -0.23955727096],
+        [0.22811480871]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1643.401143103393, 3866.4704442742263, 3966.0981200083256],
+      "surface": "shift",
+      "initial": "singlet",
+      "e00": 7900.0,
+      "adiabatic_cm": 7900.0,
+      "initial_displacement": [-2.858339, -1.040385, 0.0],
+      "temperature": 500.0,
+      "tda": false,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 0.0,
+      "sigma": 250.0,
+      "state": 3,
+      "etf": true,
+      "cartesian_nac": [
+        [-0.0, 0.0, -0.4755499],
+        [0.0, 0.093824213, 0.237774841],
+        [0.0, -0.093824213, 0.237774841]
+      ],
+      "nac": [-0.004869473544927207, 0.007427097618136726, 0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [2029549000000.0],
+      "coarse_rates": [2029549000000.0]
+    },
+    "ic-window-tddft": {
+      "input": "! PBE0 DEFGRID3 NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda false\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 500\n lines gauss\n inlinew 250\n printlevel 3\n npoints 1048576\n dele 7900\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 0.0 -0.06695662133692626\nH 0.0 0.7541696022141924 0.5313685440339205\nH 0.0 -0.7541696022141924 0.5313685440339205\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, 0.0, -0.126529676553],
+        [0.0, 1.425173999657, 1.004141019433],
+        [0.0, -1.425173999657, 1.004141019433]
+      ],
+      "hessian_upper": [
+        [0.079995, -6.1497577466e-18, -1.5371844787e-29, 2.1579540683e-18, -2.68981837e-19, -1.4930376974e-19, 3.2725743051e-18, -2.6898183701e-19, 1.4930376975e-19],
+        [0.75789267478, 1.5643778585e-16, 1.1260014705e-17, -0.33894883739, -0.26890717763, -5.1102569584e-18, -0.33894883739, 0.26890717763],
+        [0.54561585627, -1.6502249872e-17, -0.21020736429, -0.23281042813, 1.6502249872e-17, 0.21020736429, -0.23281042813],
+        [0.00504, 1.2869182541e-17, 5.4377125874e-18, 1.0138973202e-18, -1.861658661e-17, 1.1064537284e-17],
+        [0.37504890936, 0.23955727096, -1.2600200704e-17, -0.031060071973, -0.029349906668],
+        [0.22811480871, -5.2884088177e-18, 0.029349906668, 0.0097356194225],
+        [0.00504, 1.8885568447e-17, -1.1213841054e-17],
+        [0.37504890936, -0.23955727096],
+        [0.22811480871]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1643.401143103393, 3866.4704442742263, 3966.0981200083256],
+      "surface": "shift",
+      "initial": "singlet",
+      "e00": 7900.0,
+      "adiabatic_cm": 7900.0,
+      "initial_displacement": [-2.858339, -0.0, -1.053704],
+      "temperature": 500.0,
+      "tda": false,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 0.0,
+      "sigma": 250.0,
+      "state": 3,
+      "etf": true,
+      "cartesian_nac": [
+        [-0.0, 0.0, -0.4755499],
+        [0.0, 0.093824213, 0.237774841],
+        [0.0, -0.093824213, 0.237774841]
+      ],
+      "nac": [-0.004869473544927207, 0.007427097618136726, 0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [429006100000.0],
+      "coarse_rates": [429006100000.0]
+    },
+    "ic-window-tdhf-parallel": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda false\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 500\n lines gauss\n inlinew 250\n printlevel 3\n npoints 1048576\n dele 7900\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "shift",
+      "initial": "singlet",
+      "e00": 7900.0,
+      "adiabatic_cm": 7900.0,
+      "initial_displacement": [-2.707652, -1.286677, -0.0],
+      "temperature": 500.0,
+      "tda": false,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 0.0,
+      "sigma": 250.0,
+      "state": 3,
+      "etf": true,
+      "cartesian_nac": [
+        [0.0, -0.0, -0.443446945],
+        [-0.0, 0.084350874, 0.221723472],
+        [-0.0, -0.084350874, 0.221723472]
+      ],
+      "nac": [-0.004616387055077968, 0.0068326973708876665, -0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [711345800000.0],
+      "coarse_rates": [711345800000.0]
+    },
+    "ic-window-tdhf": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(IC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n iroot 3\n tda false\n nacme true\n etf true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n GSHESSIAN \"gs.hess\"\n ESHESSIAN \"es.hess\"\n coordsys cart\n temp 500\n lines gauss\n inlinew 250\n printlevel 3\n npoints 1048576\n dele 7900\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "shift",
+      "initial": "singlet",
+      "e00": 7900.0,
+      "adiabatic_cm": 7900.0,
+      "initial_displacement": [-2.707652, -0.0, -1.301501],
+      "temperature": 500.0,
+      "tda": false,
+      "nroots": 4,
+      "process": "ic",
+      "gamma": 0.0,
+      "sigma": 250.0,
+      "state": 3,
+      "etf": true,
+      "cartesian_nac": [
+        [0.0, -0.0, -0.443446945],
+        [-0.0, 0.084350874, 0.221723472],
+        [-0.0, -0.084350874, 0.221723472]
+      ],
+      "nac": [-0.004616387055077968, 0.0068326973708876665, -0.0],
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "rates": [2151256000000.0],
+      "coarse_rates": [2151256000000.0]
+    },
+    "isc-cf2": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 0\n troot 1\n trootssl 0\n tda true\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 200\n lines voigt\n inlinew 200\n linew 40\n printlevel 3\n npoints 1048576\n dele 10561.642688\n samefreq false\n usej true\n useb true\n \nend\n* xyz 0 1\n  C           0.00000000000000      0.00000000000013     -0.00571312062323\n  F           0.00000000000000      1.00944700674895     -0.77714343968833\n  F           0.00000000000000     -1.00944700674908     -0.77714343968844\n*\n",
+      "atoms": [
+        "C",
+        "F",
+        "F"
+      ],
+      "mass": [12.011, 18.998, 18.998],
+      "bohr": [
+        [0.0, 0.0, 1.107650251774],
+        [0.0, 1.907578389462, -0.350141782663],
+        [0.0, -1.907578389462, -0.350141782663]
+      ],
+      "hessian_upper": [
+        [-4.1713914378e-07, 5.497192217e-16, 1.838462796e-15, 2.0856964242e-07, 6.8997659815e-17, -3.0617320062e-16, 2.0856950136e-07, -7.9556809839e-16, -1.5109793747e-15],
+        [0.54253207452, -8.0616069376e-13, 1.2397797104e-16, -0.27126603726, 0.20730459884, -4.9684597587e-16, -0.27126603726, -0.20730459884],
+        [0.60636840248, -4.6587269632e-16, 0.18899319553, -0.30318420124, -1.3939003204e-15, -0.18899319553, -0.30318420124],
+        [-8.6766706049e-08, 3.8724878706e-16, 9.8967834539e-17, -1.2180293637e-07, -4.2581089864e-16, 3.1079164325e-16],
+        [0.42608057641, -0.19814889718, -5.4166230634e-16, -0.15481453915, 0.0091557016524],
+        [0.23080432592, 2.6331858461e-16, -0.0091557016524, 0.072379875318],
+        [-8.6766564995e-08, 1.1299436396e-15, 1.1653847336e-15],
+        [0.42608057641, 0.19814889718],
+        [0.23080432592]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 752.4148417728144, 1338.3766120187975, 1413.35845148846],
+      "surface": "ah",
+      "initial": "triplet",
+      "e00": 10479.24,
+      "adiabatic_cm": 10561.642688,
+      "initial_displacement": [-2.959693, -0.376202, 0.0],
+      "temperature": 200.0,
+      "tda": true,
+      "nroots": 4,
+      "process": "isc",
+      "gamma": 40.0,
+      "sigma": 200.0,
+      "initial_rotation": [
+        [0.990087, 0.0, 0.140456],
+        [0.140456, -0.0, -0.990087],
+        [0.0, 0.997161, -0.0]
+      ],
+      "singlet": 0,
+      "triplet": 1,
+      "ht_step": null,
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "soc": [
+        [-36.80464463268629, 4.8305356725237186e-14],
+        [0.0, -1.0516010628348777e-11],
+        [-36.80464463268629, -4.8305356725237186e-14]
+      ],
+      "initial_surface": {
+        "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 0\n troot 1\n trootssl 0\n tda true\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 200\n lines voigt\n inlinew 200\n linew 40\n printlevel 3\n npoints 1048576\n dele 10561.642688\n samefreq false\n usej true\n useb true\n \nend\n* xyz 0 1\n  C           0.00000000000000      0.00000000000013     -0.00571312062323\n  F           0.00000000000000      1.00944700674895     -0.77714343968833\n  F           0.00000000000000     -1.00944700674908     -0.77714343968844\n*\n",
+        "atoms": [
+          "C",
+          "F",
+          "F"
+        ],
+        "mass": [12.011, 18.998, 18.998],
+        "bohr": [
+          [0.0, 0.0, 0.948734522884],
+          [0.0, 2.104395200136, -0.299906578439],
+          [0.0, -2.104395200136, -0.299906578439]
+        ],
+        "hessian_upper": [
+          [1.8458409434e-07, 7.2974000797e-16, 1.7641690974e-16, -9.2292002651e-08, 6.3993697722e-16, -4.5552854184e-16, -9.2292091691e-08, -2.661092381e-16, 2.5675990932e-16],
+          [0.70606469763, -2.5116020375e-13, -7.9614152212e-16, -0.35303234882, 0.20947138942, -1.0371662329e-15, -0.35303234882, -0.20947138942],
+          [0.43737764241, -2.3830956304e-16, 0.21066158175, -0.21868882121, 8.4244376088e-17, -0.21066158175, -0.21868882121],
+          [8.0814910632e-08, -7.3418719963e-16, 3.2878853691e-16, 1.147709202e-08, 9.6280522573e-16, 1.9312412637e-16],
+          [0.42847304087, -0.21006648559, 6.6177371842e-16, -0.075440692057, -0.00059509616201],
+          [0.1714892828, -1.568630953e-16, 0.00059509616202, 0.047199538408],
+          [8.0814999671e-08, -1.6065173655e-16, -1.8863265824e-16],
+          [0.42847304087, 0.21006648559],
+          [0.1714892828]
+        ],
+        "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 567.7076448899786, 1282.588163674365, 1489.0535644705008]
+      },
+      "rates": [17352210000.0, 1.416613e-15, 17352210000.0],
+      "coarse_rates": [17352210000.0, 1.416613e-15, 17352210000.0]
+    },
+    "isc-h2co": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 0\n troot 1\n trootssl 0\n tda true\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 200\n lines voigt\n inlinew 200\n linew 40\n printlevel 3\n npoints 1048576\n dele 16110.059702\n samefreq false\n usej true\n useb true\n \nend\n* xyz 0 1\n  C          -0.00000000000015      0.00000000000000      0.01218887735957\n  O           0.00000000000005     -0.00000000000001      1.19068340232196\n  H           0.00000000000005      0.93151023867389     -0.57643613984078\n  H           0.00000000000005     -0.93151023867388     -0.57643613984076\n*\n",
+      "atoms": [
+        "C",
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [12.011, 15.999, 1.008, 1.008],
+      "bohr": [
+        [-0.0, 0.0, -1.111963158954],
+        [0.0, -0.0, 1.11506874355],
+        [0.0, 1.760299242037, -2.224303237037],
+        [0.0, -1.760299242037, -2.224303237037]
+      ],
+      "hessian_upper": [
+        [0.21600696705, -2.0418111817e-16, 5.6823605824e-14, -0.071946976512, 2.3750016738e-17, -1.1969750974e-13, -0.072029995271, -2.3867820142e-14, 1.7369456059e-14, -0.072029995271, 2.4048251359e-14, 1.7511346094e-14],
+        [0.67798785309, -1.025568519e-14, 4.7596414871e-17, -0.1259754878, 1.0310615634e-14, -4.3584614819e-14, -0.27600618264, 0.094716441115, 4.3741199407e-14, -0.27600618264, -0.094716441115],
+        [1.2506604423, -1.5685224914e-13, 1.3406624932e-14, -1.0176170322, 6.3954312948e-14, 0.092649876555, -0.11652170507, 6.4067432127e-14, -0.092649876555, -0.11652170507],
+        [0.023963160077, -4.5040848821e-17, 1.6361538424e-13, 0.023991908218, -6.5760900112e-15, 4.8261583141e-15, 0.023991908218, 6.5735342796e-15, 4.8127044012e-15],
+        [0.08773763021, -9.0032148403e-15, -1.7133777175e-15, 0.019118928796, 0.043421196666, 1.7346687151e-15, 0.019118928796, -0.043421196666],
+        [1.1103242013, -3.0171357885e-14, 0.017220224917, -0.046353584563, -3.0148514433e-14, -0.017220224917, -0.046353584563],
+        [0.024020249277, 3.7859605549e-14, -2.2493475808e-14, 0.024017837777, 2.5425388375e-15, -5.4939340829e-15],
+        [0.27595901, -0.12400386963, -2.5198472453e-15, -0.019071756158, 0.014133768154],
+        [0.15255074316, -5.4976837387e-15, -0.014133768154, 0.010324546473],
+        [0.024020249277, -3.8060172677e-14, -2.2625675184e-14],
+        [0.27595901, 0.12400386963],
+        [0.15255074316]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1331.9605633134115, 1373.1690305395136, 1654.0534890005774, 2042.2138101657408, 3111.7160903660974, 3195.8761086204686],
+      "surface": "ah",
+      "initial": "triplet",
+      "e00": 15434.24,
+      "adiabatic_cm": 16110.059702,
+      "initial_displacement": [-1.906778, 0.0, -2.42475, 1.339234, -0.360359, 0.0],
+      "temperature": 200.0,
+      "tda": true,
+      "nroots": 4,
+      "process": "isc",
+      "gamma": 40.0,
+      "sigma": 200.0,
+      "initial_rotation": [
+        [0.936859, -0.0, -0.175031, 0.136182, -0.267448, -0.0],
+        [-0.0, 0.982153, -0.0, 0.0, 0.0, 0.120273],
+        [0.208322, 0.0, 0.589357, -0.77882, -0.051424, 0.0],
+        [0.069795, 0.0, 0.782308, 0.607861, 0.057176, -0.0],
+        [0.26445, -0.0, -0.068346, -0.043654, 0.958705, -0.0],
+        [0.0, -0.077016, -0.0, 0.0, 0.0, 0.957382]
+      ],
+      "singlet": 0,
+      "triplet": 1,
+      "ht_step": null,
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "soc": [
+        [7.620367693232681e-13, -4.0000348893970994e-12],
+        [0.0, 61.02759877218809],
+        [7.620367693232681e-13, 4.0000348893970994e-12]
+      ],
+      "initial_surface": {
+        "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 0\n troot 1\n trootssl 0\n tda true\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 200\n lines voigt\n inlinew 200\n linew 40\n printlevel 3\n npoints 1048576\n dele 16110.059702\n samefreq false\n usej true\n useb true\n \nend\n* xyz 0 1\n  C          -0.00000000000015      0.00000000000000      0.01218887735957\n  O           0.00000000000005     -0.00000000000001      1.19068340232196\n  H           0.00000000000005      0.93151023867389     -0.57643613984078\n  H           0.00000000000005     -0.93151023867388     -0.57643613984076\n*\n",
+        "atoms": [
+          "C",
+          "O",
+          "H",
+          "H"
+        ],
+        "mass": [12.011, 15.999, 1.008, 1.008],
+        "bohr": [
+          [0.215439264861, -0.0, -1.263358160808],
+          [-0.121289309569, 0.0, 1.221213604616],
+          [-0.320998683761, 1.764368784704, -2.164683328764],
+          [-0.320998683761, -1.764368784704, -2.164683328764]
+        ],
+        "hessian_upper": [
+          [0.12722038201, -1.8783585798e-14, -0.0081510355016, -0.031073967485, 2.1778193882e-14, 0.069179585636, -0.048073207262, 0.068410148792, -0.030514275067, -0.048073207262, -0.068410148792, -0.030514275067],
+          [0.62995873427, -1.288552598e-13, -7.4550035521e-15, -0.047445824927, 6.8485050232e-14, 0.093080219466, -0.29125645467, 0.1153785417, -0.093080219466, -0.29125645467, -0.1153785417],
+          [0.63900997697, 0.078653011056, 1.2006315427e-13, -0.41972098749, -0.035250987777, 0.11196527615, -0.10964449474, -0.035250987777, -0.11196527615, -0.10964449474],
+          [0.017352680235, 5.6166280394e-15, -0.057251915088, 0.0068606436245, -0.00030020403154, -0.010700547984, 0.0068606436245, 0.00030020403154, -0.010700547984],
+          [0.03877892495, -5.9729131363e-14, -0.0050180647994, 0.0043334499883, 0.025093791857, 0.0050180647994, 0.0043334499881, -0.025093791857],
+          [0.46897492568, -0.0059638352739, 0.0029087578233, -0.024626969098, -0.0059638352739, -0.0029087578233, -0.024626969098],
+          [0.03447253286, -0.078086049713, 0.039567419928, 0.006740030778, -0.0099761049532, 0.0016474031227],
+          [0.299612725, -0.12767318376, 0.0099761049532, -0.012689720311, 0.012799149794],
+          [0.12068443785, 0.0016474031227, -0.012799149794, 0.013587025992],
+          [0.03447253286, 0.078086049713, 0.039567419928],
+          [0.299612725, 0.12767318376],
+          [0.12068443785]
+        ],
+        "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 870.4454382325945, 1045.823848045443, 1296.456667764122, 1523.403034321405, 3242.9956691241414, 3378.229198454113]
+      },
+      "rates": [1.258671e-15, 282718800000.0, 1.258671e-15],
+      "coarse_rates": [1.258671e-15, 282718800000.0, 1.258671e-15]
+    },
+    "isc-h2cs-aligned": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 0\n troot 1\n trootssl 0\n tda true\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 200\n lines voigt\n inlinew 200\n linew 40\n printlevel 3\n npoints 1048576\n dele 6730.203523\n samefreq false\n usej true\n useb false\n \nend\n* xyz 0 1\n  C          -0.06483483872761     -0.00000000000004      0.00798014160472\n  S           0.00715649173916      0.00000000000003      1.60015492735700\n  H          -0.09116082650586      0.91859634300160     -0.57406753448084\n  H          -0.09116082650569     -0.91859634300159     -0.57406753448087\n*\n",
+      "atoms": [
+        "C",
+        "S",
+        "H",
+        "H"
+      ],
+      "mass": [12.011, 32.06, 1.008, 1.008],
+      "bohr": [
+        [-0.092461509587, -0.0, -2.044912538341],
+        [0.043582389011, 0.0, 0.963861764066],
+        [-0.142210416693, 1.735895515895, -3.144823243028],
+        [-0.142210416693, -1.735895515895, -3.144823243028]
+      ],
+      "hessian_upper": [
+        [0.14207387319, -4.1826785091e-14, 0.028648034283, -0.038616028884, 6.0675667982e-16, -0.020537161442, -0.051728922152, 0.0059315429318, -0.0040554364205, -0.051728922152, -0.0059315429318, -0.0040554364205],
+        [0.64171356409, 1.0144662888e-13, -1.0556698227e-16, -0.05589709472, -2.7913526766e-14, 0.0062036424938, -0.29290823469, 0.13715288033, -0.0062036424937, -0.29290823469, -0.13715288033],
+        [0.77429684446, -0.020536692498, -2.4106336397e-14, -0.49187815256, -0.0040556708922, 0.13114645539, -0.14120934595, -0.0040556708922, -0.13114645539, -0.14120934595],
+        [0.011158841014, -5.4591612264e-16, 0.023638567749, 0.013728593935, -0.00011925018116, -0.0015509376252, 0.013728593935, 0.00011925018116, -0.0015509376252],
+        [0.032961999059, 3.094659945e-14, 0.00096306011206, 0.011467547831, 0.021298769561, -0.00096306011206, 0.011467547831, -0.021298769561],
+        [0.53287598509, -0.001550703154, -0.0026383501575, -0.020498916265, -0.001550703154, 0.0026383501575, -0.020498916265],
+        [0.019140576681, -0.0064894976782, 0.0059083173906, 0.018859751536, -0.00067720492779, -0.00030194334459],
+        [0.29780659405, -0.14347987756, 0.0006772049278, -0.0163659072, 0.01497177233],
+        [0.14951200344, -0.00030194334459, -0.01497177233, 0.012196258776],
+        [0.019140576681, 0.0064894976782, 0.0059083173906],
+        [0.29780659405, 0.14347987756],
+        [0.14951200344]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1077.0858889816598, 1143.484758273027, 1190.4152581380106, 1615.3615700496564, 3256.0320342284763, 3356.1670488155505],
+      "surface": "ah",
+      "initial": "triplet",
+      "e00": 6073.31,
+      "adiabatic_cm": 6730.203523,
+      "initial_displacement": [-0.877276, -1.894945, 0.0, 0.433691, -0.103357, -0.0],
+      "temperature": 200.0,
+      "tda": true,
+      "nroots": 4,
+      "process": "isc",
+      "gamma": 40.0,
+      "sigma": 200.0,
+      "initial_rotation": [
+        [0.0, 0.980641, 0.021283, 0.107017, -0.161684, -0.0],
+        [-0.0, 0.005452, -0.990847, 0.134478, -0.008914, 0.0],
+        [-0.994832, 0.0, 0.0, -0.0, 0.0, 0.05392],
+        [0.0, 0.114022, -0.133285, -0.983376, 0.027207, -0.0],
+        [0.0, 0.157103, -0.0018, 0.046707, 0.986166, -0.0],
+        [0.040096, 0.0, -0.0, -0.0, 0.0, 0.986864]
+      ],
+      "singlet": 0,
+      "triplet": 1,
+      "ht_step": null,
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "soc": [
+        [8.890704416100178e-12, 5.4557706121531755],
+        [0.0, -170.6262063631157],
+        [8.890704416100178e-12, -5.4557706121531755]
+      ],
+      "initial_surface": {
+        "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 0\n troot 1\n trootssl 0\n tda true\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 200\n lines voigt\n inlinew 200\n linew 40\n printlevel 3\n npoints 1048576\n dele 6730.203523\n samefreq false\n usej true\n useb false\n \nend\n* xyz 0 1\n  C          -0.06483483872761     -0.00000000000004      0.00798014160472\n  S           0.00715649173916      0.00000000000003      1.60015492735700\n  H          -0.09116082650586      0.91859634300160     -0.57406753448084\n  H          -0.09116082650569     -0.91859634300159     -0.57406753448087\n*\n",
+        "atoms": [
+          "C",
+          "S",
+          "H",
+          "H"
+        ],
+        "mass": [12.011, 32.06, 1.008, 1.008],
+        "bohr": [
+          [-0.037318848537, -0.0, -2.225321651428],
+          [0.040397752999, 0.0, 1.033835103732],
+          [-0.420096860805, 1.766924550213, -3.182745570623],
+          [-0.420096860805, -1.766924550213, -3.182745570623]
+        ],
+        "hessian_upper": [
+          [0.042213096379, -3.7264266043e-14, 0.081645907836, -0.0033751428652, 9.6662703844e-15, -0.011015455257, -0.019418976756, 0.053035827379, -0.03531522629, -0.019418976756, -0.053035827379, -0.03531522629],
+          [0.62829135548, 2.2482769578e-14, -1.9739537819e-15, -0.025174262614, -1.2706156463e-13, 0.064774635942, -0.30155854643, 0.14018348838, -0.064774635941, -0.30155854643, -0.14018348837],
+          [0.47936919851, -0.00062834689266, -3.0137726921e-14, -0.23446963498, -0.040508780471, 0.13009381654, -0.12244978176, -0.040508780471, -0.13009381654, -0.12244978176],
+          [0.0017972680544, 1.1322459012e-15, 0.0099692107766, 0.00078893740539, -0.00072245881911, -0.0046704319417, 0.00078893740539, 0.00072245881911, -0.0046704319417],
+          [0.0179450289, 9.2001864122e-14, -0.00038843687776, 0.0036146168569, 0.014592470979, 0.00038843687776, 0.0036146168569, -0.014592470979],
+          [0.26328093727, 0.00052312223992, -0.0044855865153, -0.014405651143, 0.00052312223992, 0.0044855865153, -0.014405651143],
+          [0.016280511293, -0.058349783813, 0.037078706139, 0.002349528059, -0.0060364152512, 0.0029069520917],
+          [0.31029488684, -0.1401920947, 0.0060364152512, -0.012350957258, 0.014583864662],
+          [0.12381913651, 0.0029069520917, -0.014583864662, 0.01303629639],
+          [0.016280511293, 0.058349783813, 0.037078706139],
+          [0.31029488684, 0.1401920947],
+          [0.12381913651]
+        ],
+        "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 425.89672042455965, 844.454115997721, 862.6280310232761, 1475.9954872188678, 3290.4542384788897, 3425.3262202090164]
+      },
+      "rates": [3752102000.0, 3669898000000.0, 3752102000.0],
+      "coarse_rates": [3752102000.0, 3669898000000.0, 3752102000.0]
+    },
+    "isc-h2o-pbe0": {
+      "input": "! PBE0 DEFGRID3 NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 0\n troot 1\n trootssl 0\n tda true\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 77\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 54526.36\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 0.0 -0.06695662133692626\nH 0.0 0.7541696022141924 0.5313685440339205\nH 0.0 -0.7541696022141924 0.5313685440339205\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, 0.0, -0.126529676553],
+        [0.0, 1.425173999657, 1.004141019433],
+        [0.0, -1.425173999657, 1.004141019433]
+      ],
+      "hessian_upper": [
+        [0.079995, -6.1497577466e-18, -1.5371844787e-29, 2.1579540683e-18, -2.68981837e-19, -1.4930376974e-19, 3.2725743051e-18, -2.6898183701e-19, 1.4930376975e-19],
+        [0.75789267478, 1.5643778585e-16, 1.1260014705e-17, -0.33894883739, -0.26890717763, -5.1102569584e-18, -0.33894883739, 0.26890717763],
+        [0.54561585627, -1.6502249872e-17, -0.21020736429, -0.23281042813, 1.6502249872e-17, 0.21020736429, -0.23281042813],
+        [0.00504, 1.2869182541e-17, 5.4377125874e-18, 1.0138973202e-18, -1.861658661e-17, 1.1064537284e-17],
+        [0.37504890936, 0.23955727096, -1.2600200704e-17, -0.031060071973, -0.029349906668],
+        [0.22811480871, -5.2884088177e-18, 0.029349906668, 0.0097356194225],
+        [0.00504, 1.8885568447e-17, -1.1213841054e-17],
+        [0.37504890936, -0.23955727096],
+        [0.22811480871]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1643.401143103393, 3866.4704442742263, 3966.0981200083256],
+      "surface": "vg",
+      "initial": "triplet",
+      "e00": 54526.36,
+      "adiabatic_cm": 54526.36,
+      "initial_displacement": [0.189966, -1.437655, -0.0],
+      "temperature": 77.0,
+      "tda": true,
+      "nroots": 4,
+      "process": "isc",
+      "gamma": 150.0,
+      "sigma": 0.0,
+      "singlet": 0,
+      "triplet": 1,
+      "ht_step": null,
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "soc": [
+        [25.953840817794866, 1.9027214875548062e-12],
+        [0.0, 3.2726454827148934e-10],
+        [25.953840817794866, -1.9027214875548062e-12]
+      ],
+      "rates": [15240240.0, 2.423184e-15, 15240240.0],
+      "coarse_rates": [15240240.0, 2.423183e-15, 15240240.0]
+    },
+    "isc-h2o": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 0\n troot 1\n trootssl 0\n tda true\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 77\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 64919.44\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "vg",
+      "initial": "triplet",
+      "e00": 64919.44,
+      "adiabatic_cm": 64919.44,
+      "initial_displacement": [0.028719, -1.409801, 0.0],
+      "temperature": 77.0,
+      "tda": true,
+      "nroots": 4,
+      "process": "isc",
+      "gamma": 150.0,
+      "sigma": 0.0,
+      "singlet": 0,
+      "triplet": 1,
+      "ht_step": null,
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "soc": [
+        [26.61485451178879, -7.317071311001431e-15],
+        [0.0, 2.5614971987352404e-12],
+        [26.61485451178879, 7.317071311001431e-15]
+      ],
+      "rates": [10999900.0, 1.018892e-19, 10999900.0],
+      "coarse_rates": [10999900.0, 1.018891e-19, 10999900.0]
+    },
+    "isc-s1": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 1\n troot 1\n trootssl 0\n tda true\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 298.15\n lines voigt\n inlinew 200\n linew 40\n printlevel 3\n npoints 1048576\n dele 7853.779999999999\n samefreq false\n usej true\n useb true\n \n doht true\n fastder false\n delq 0.01\nend\n* xyz 0 1\nO 0.00000000000000 -0.00000000000000 -0.07082988768730\nH -0.00000000000000 0.82089118807372 0.56210683193490\nH 0.00000000000000 -0.82089118807425 0.56210683193490\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.133849089167],
+        [-0.0, 1.551259523578, 1.062227965138],
+        [0.0, -1.551259523579, 1.062227965138]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [1750.3665074008347, 4148.567323668003, 4244.710685044362],
+      "surface": "ah",
+      "initial": "singlet",
+      "e00": 7853.58,
+      "adiabatic_cm": 7853.779999999999,
+      "initial_displacement": [0.110469, 0.163716, -0.0],
+      "temperature": 298.15,
+      "tda": true,
+      "nroots": 4,
+      "process": "isc",
+      "gamma": 40.0,
+      "sigma": 200.0,
+      "initial_rotation": [
+        [1.0, 0.0, 0.0],
+        [-0.0, 1.0, -0.0],
+        [-0.0, 0.0, 0.999943]
+      ],
+      "singlet": 1,
+      "triplet": 1,
+      "ht_step": 0.01,
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "soc": [
+        [1.1971002332105372e-13, 1.9271297002304327e-12],
+        [0.0, -1.7311153708586856e-15],
+        [1.1971002332105372e-13, -1.9271297002304327e-12]
+      ],
+      "initial_surface": {
+        "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 1\n troot 1\n trootssl 0\n tda true\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 298.15\n lines voigt\n inlinew 200\n linew 40\n printlevel 3\n npoints 1048576\n dele 7853.779999999999\n samefreq false\n usej true\n useb true\n \n doht true\n fastder false\n delq 0.01\nend\n* xyz 0 1\nO 0.00000000000000 -0.00000000000000 -0.07082988768730\nH -0.00000000000000 0.82089118807372 0.56210683193490\nH 0.00000000000000 -0.82089118807425 0.56210683193490\n*\n",
+        "atoms": [
+          "O",
+          "H",
+          "H"
+        ],
+        "mass": [15.999, 1.008, 1.008],
+        "bohr": [
+          [0.0, -0.0, -0.134424920412],
+          [-0.0, 1.523354185601, 1.066797768769],
+          [0.0, -1.523354185601, 1.066797768769]
+        ],
+        "hessian_upper": [
+          [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+          [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+          [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+          [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+          [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+          [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+          [0.00504, 5.1381269949e-18, -1.214865335e-18],
+          [0.43577544501, -0.27376444532],
+          [0.2551778584]
+        ],
+        "frequency": [1750.3665074008347, 4148.567323668003, 4244.710685044362]
+      },
+      "rates": [438860.8, 1.545013e-17, 438860.8],
+      "coarse_rates": [438860.8, 1.545013e-17, 438860.8]
+    },
+    "isc-s2": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 2\n troot 1\n trootssl 0\n tda true\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 298.15\n lines voigt\n inlinew 200\n linew 40\n printlevel 3\n npoints 1048576\n dele 20786.619999999995\n samefreq false\n usej true\n useb true\n \nend\n* xyz 0 1\nO 0.00000000000000 -0.00000000000000 -0.07082988768730\nH -0.00000000000000 0.82089118807372 0.56210683193490\nH 0.00000000000000 -0.82089118807425 0.56210683193490\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.133849089167],
+        [-0.0, 1.551259523578, 1.062227965138],
+        [0.0, -1.551259523579, 1.062227965138]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [1750.3665074008347, 4148.567323668003, 4244.710685044362],
+      "surface": "ah",
+      "initial": "singlet",
+      "e00": 20786.27,
+      "adiabatic_cm": 20786.619999999995,
+      "initial_displacement": [0.158806, -0.115698, -0.0],
+      "temperature": 298.15,
+      "tda": true,
+      "nroots": 4,
+      "process": "isc",
+      "gamma": 40.0,
+      "sigma": 200.0,
+      "initial_rotation": [
+        [1.0, 0.0, 0.0],
+        [-0.0, 1.0, -0.0],
+        [-0.0, 0.0, 0.999884]
+      ],
+      "singlet": 2,
+      "triplet": 1,
+      "ht_step": null,
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "soc": [
+        [3.2289414994208466e-14, 15.71304259787979],
+        [0.0, -3.861702224151257e-14],
+        [3.2289414994208466e-14, -15.71304259787979]
+      ],
+      "initial_surface": {
+        "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 2\n troot 1\n trootssl 0\n tda true\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 298.15\n lines voigt\n inlinew 200\n linew 40\n printlevel 3\n npoints 1048576\n dele 20786.619999999995\n samefreq false\n usej true\n useb true\n \nend\n* xyz 0 1\nO 0.00000000000000 -0.00000000000000 -0.07082988768730\nH -0.00000000000000 0.82089118807372 0.56210683193490\nH 0.00000000000000 -0.82089118807425 0.56210683193490\n*\n",
+        "atoms": [
+          "O",
+          "H",
+          "H"
+        ],
+        "mass": [15.999, 1.008, 1.008],
+        "bohr": [
+          [-0.0, -0.0, -0.137633168495],
+          [-0.0, 1.545118914693, 1.092258463767],
+          [0.0, -1.545118914693, 1.092258463767]
+        ],
+        "hessian_upper": [
+          [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+          [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+          [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+          [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+          [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+          [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+          [0.00504, 5.1381269949e-18, -1.214865335e-18],
+          [0.43577544501, -0.27376444532],
+          [0.2551778584]
+        ],
+        "frequency": [1750.3665074008347, 4148.567323668003, 4244.710685044362]
+      },
+      "rates": [8668017.0, 5.23548e-23, 8668017.0],
+      "coarse_rates": [8668017.0, 5.23548e-23, 8668017.0]
+    },
+    "isc-sih2": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 0\n troot 1\n trootssl 0\n tda true\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 200\n lines gauss\n inlinew 250\n printlevel 3\n npoints 1048576\n dele 1429.083869\n samefreq false\n usej true\n useb true\n \nend\n* xyz 0 1\n  Si          0.00000000000000     -0.00000000000000      0.12521259900139\n  H           0.00000000000000      1.10389460165367     -0.91260629950069\n  H           0.00000000000000     -1.10389460165367     -0.91260629950070\n*\n",
+      "atoms": [
+        "Si",
+        "H",
+        "H"
+      ],
+      "mass": [28.086, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, 0.131345627715],
+        [0.0, 2.08605847784, -1.829847867062],
+        [0.0, -2.08605847784, -1.829847867062]
+      ],
+      "hessian_upper": [
+        [-3.994188735e-07, 5.8158622678e-17, 1.39529107e-15, 1.9970943105e-07, -1.9111648069e-16, -6.9316093832e-16, 1.9970944245e-07, 1.3292784058e-16, -7.0229269019e-16],
+        [0.18201914425, 1.4502288259e-15, 2.742074153e-16, -0.091009572127, 0.085562209726, -3.3233602055e-16, -0.091009572127, -0.085562209726],
+        [0.20113536207, -6.8265673723e-16, 0.064072163713, -0.10056768104, -7.1247177418e-16, -0.064072163713, -0.10056768104],
+        [-8.8624272128e-08, -4.3679325188e-17, 4.1935231606e-16, -1.1108515892e-07, -2.3051031542e-16, 2.633856405e-16],
+        [0.10537858688, -0.074817186719, 2.3477803118e-16, -0.014369014753, 0.010745023007],
+        [0.090504212631, 2.7372740293e-16, -0.010745023007, 0.010063468405],
+        [-8.8624283529e-08, 9.7570232101e-17, 4.3882571047e-16],
+        [0.10537858688, 0.074817186719],
+        [0.090504212631]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1111.9591999382772, 2160.047388288807, 2174.4710126044565],
+      "surface": "ah",
+      "initial": "triplet",
+      "e00": 1530.25,
+      "adiabatic_cm": 1429.083869,
+      "initial_displacement": [2.394509, -0.023703, 0.0],
+      "temperature": 200.0,
+      "tda": true,
+      "nroots": 4,
+      "process": "isc",
+      "gamma": 0.0,
+      "sigma": 250.0,
+      "initial_rotation": [
+        [0.979139, 0.0, 0.203192],
+        [-0.203192, 0.0, 0.979139],
+        [0.0, -0.977119, 0.0]
+      ],
+      "singlet": 0,
+      "triplet": 1,
+      "ht_step": null,
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "soc": [
+        [-51.55103536002691, 3.325707864279708e-13],
+        [0.0, -2.811465635098025e-12],
+        [-51.55103536002691, -3.325707864279708e-13]
+      ],
+      "initial_surface": {
+        "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 0\n troot 1\n trootssl 0\n tda true\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 200\n lines gauss\n inlinew 250\n printlevel 3\n npoints 1048576\n dele 1429.083869\n samefreq false\n usej true\n useb true\n \nend\n* xyz 0 1\n  Si          0.00000000000000     -0.00000000000000      0.12521259900139\n  H           0.00000000000000      1.10389460165367     -0.91260629950069\n  H           0.00000000000000     -1.10389460165367     -0.91260629950070\n*\n",
+        "atoms": [
+          "Si",
+          "H",
+          "H"
+        ],
+        "mass": [28.086, 1.008, 1.008],
+        "bohr": [
+          [0.0, -0.0, 0.095743101],
+          [0.0, 2.395366752459, -1.333849570781],
+          [0.0, -2.395366752459, -1.333849570781]
+        ],
+        "hessian_upper": [
+          [-1.1403699787e-06, -1.1784514147e-16, 6.5271693639e-17, 5.7018498529e-07, 1.3376580714e-16, -7.1317774491e-17, 5.7018499337e-07, -1.592054734e-17, 6.0462366488e-18],
+          [0.29963112047, 6.8139938136e-15, 1.4905285604e-16, -0.14981556023, 0.08941263072, -3.1207832904e-17, -0.14981556023, -0.08941263072],
+          [0.14832435347, -6.6459502436e-17, 0.072951886476, -0.074162176737, 1.1876529998e-18, -0.072951886476, -0.074162176737],
+          [-3.15054149e-07, -1.163924724e-16, 7.6486473942e-17, -2.5513083629e-07, -3.2660309772e-17, -1.0027074674e-17],
+          [0.15582681738, -0.081182258598, -1.7373408614e-17, -0.006011257149, 0.0082303721219],
+          [0.063762492682, -5.1685962827e-18, -0.0082303721219, 0.010399684055],
+          [-3.1505415708e-07, 4.8581049315e-17, 3.9808906541e-18],
+          [0.15582681738, 0.081182258598],
+          [0.063762492682]
+        ],
+        "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 952.9562052716725, 2327.6908186009355, 2368.165902879628]
+      },
+      "rates": [168244000000.0, 5.004151e-16, 168244000000.0],
+      "coarse_rates": [168244000000.0, 5.004151e-16, 168244000000.0]
+    },
+    "isc-t2": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 0\n troot 2\n trootssl 0\n tda true\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 298.15\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 73611.67\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "vg",
+      "initial": "triplet",
+      "e00": 73611.67,
+      "adiabatic_cm": 73611.67,
+      "initial_displacement": [-2.318221, -1.915623, 0.0],
+      "temperature": 298.15,
+      "tda": true,
+      "nroots": 4,
+      "process": "isc",
+      "gamma": 150.0,
+      "sigma": 0.0,
+      "singlet": 0,
+      "triplet": 2,
+      "ht_step": null,
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "soc": [
+        [-1.440045042428361e-13, 1.76059103329214e-12],
+        [0.0, -7.770742931487835e-11],
+        [-1.440045042428361e-13, -1.76059103329214e-12]
+      ],
+      "rates": [4.866549e-20, 9.417448e-17, 4.866549e-20],
+      "coarse_rates": [4.866548e-20, 9.417448e-17, 4.866548e-20]
+    },
+    "isc-tail": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 0\n troot 1\n trootssl 0\n tda true\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 298.15\n lines gauss\n inlinew 250\n printlevel 3\n npoints 1048576\n dele 64919.44\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "vg",
+      "initial": "triplet",
+      "e00": 64919.44,
+      "adiabatic_cm": 64919.44,
+      "initial_displacement": [0.028719, -1.409801, 0.0],
+      "temperature": 298.15,
+      "tda": true,
+      "nroots": 4,
+      "process": "isc",
+      "gamma": 0.0,
+      "sigma": 250.0,
+      "singlet": 0,
+      "triplet": 1,
+      "ht_step": null,
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "soc": [
+        [26.61485451178879, -7.317071311001431e-15],
+        [0.0, 2.5614971987352404e-12],
+        [26.61485451178879, 7.317071311001431e-15]
+      ],
+      "rates": [0.0005816432, 5.801852e-30, 0.0005816432],
+      "coarse_rates": [0.0006463566, 5.642742e-30, 0.0006463566]
+    },
+    "isc-tddft": {
+      "input": "! PBE0 DEFGRID3 NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 0\n troot 1\n trootssl 0\n tda false\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 77\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 54132.78\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 0.0 -0.06695662133692626\nH 0.0 0.7541696022141924 0.5313685440339205\nH 0.0 -0.7541696022141924 0.5313685440339205\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, 0.0, -0.126529676553],
+        [0.0, 1.425173999657, 1.004141019433],
+        [0.0, -1.425173999657, 1.004141019433]
+      ],
+      "hessian_upper": [
+        [0.079995, -6.1497577466e-18, -1.5371844787e-29, 2.1579540683e-18, -2.68981837e-19, -1.4930376974e-19, 3.2725743051e-18, -2.6898183701e-19, 1.4930376975e-19],
+        [0.75789267478, 1.5643778585e-16, 1.1260014705e-17, -0.33894883739, -0.26890717763, -5.1102569584e-18, -0.33894883739, 0.26890717763],
+        [0.54561585627, -1.6502249872e-17, -0.21020736429, -0.23281042813, 1.6502249872e-17, 0.21020736429, -0.23281042813],
+        [0.00504, 1.2869182541e-17, 5.4377125874e-18, 1.0138973202e-18, -1.861658661e-17, 1.1064537284e-17],
+        [0.37504890936, 0.23955727096, -1.2600200704e-17, -0.031060071973, -0.029349906668],
+        [0.22811480871, -5.2884088177e-18, 0.029349906668, 0.0097356194225],
+        [0.00504, 1.8885568447e-17, -1.1213841054e-17],
+        [0.37504890936, -0.23955727096],
+        [0.22811480871]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1643.401143103393, 3866.4704442742263, 3966.0981200083256],
+      "surface": "vg",
+      "initial": "triplet",
+      "e00": 54132.78,
+      "adiabatic_cm": 54132.78,
+      "initial_displacement": [0.188587, -1.452886, 0.0],
+      "temperature": 77.0,
+      "tda": false,
+      "nroots": 4,
+      "process": "isc",
+      "gamma": 150.0,
+      "sigma": 0.0,
+      "singlet": 0,
+      "triplet": 1,
+      "ht_step": null,
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "soc": [
+        [25.789564056404853, 1.8583375718535634e-12],
+        [0.0, 3.18538895362227e-10],
+        [25.789564056404853, -1.8583375718535634e-12]
+      ],
+      "rates": [15350930.0, 2.341919e-15, 15350930.0],
+      "coarse_rates": [15350930.0, 2.341919e-15, 15350930.0]
+    },
+    "isc-tdhf": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 0\n troot 1\n trootssl 0\n tda false\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 77\n lines lorentz\n linew 150\n printlevel 3\n npoints 1048576\n dele 63596.08\n samefreq true\n usej false\n \nend\n* xyz 0 1\nO 0.0 -0.0 -0.06427845329436675\nH 0.0 0.7503483313849805 0.5101145705644876\nH 0.0 -0.7503483313849805 0.5101145705644876\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [0.0, -0.0, -0.121468672437],
+        [0.0, 1.417952844342, 0.963976830517],
+        [0.0, -1.417952844342, 0.963976830517]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1750.366417596033, 4148.567110782304, 4244.710467222207],
+      "surface": "vg",
+      "initial": "triplet",
+      "e00": 63596.08,
+      "adiabatic_cm": 63596.08,
+      "initial_displacement": [0.021231, -1.457821, -0.0],
+      "temperature": 77.0,
+      "tda": false,
+      "nroots": 4,
+      "process": "isc",
+      "gamma": 150.0,
+      "sigma": 0.0,
+      "singlet": 0,
+      "triplet": 1,
+      "ht_step": null,
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "soc": [
+        [25.269453075587137, -4.953680693296362e-13],
+        [0.0, 2.3607525326390593e-12],
+        [25.269453075587137, 4.953680693296362e-13]
+      ],
+      "rates": [10484220.0, 9.150505e-20, 10484220.0],
+      "coarse_rates": [10484220.0, 9.150505e-20, 10484220.0]
+    },
+    "risc-s2": {
+      "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 2\n troot 1\n trootssl 0\n tda true\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 298.15\n lines voigt\n inlinew 200\n linew 40\n printlevel 3\n npoints 1048576\n dele -20786.619999999995\n samefreq false\n usej true\n useb true\n \nend\n* xyz 0 1\nO -0.00000000000000 -0.00000000000000 -0.07283233623193\nH -0.00000000000000 0.81764171779071 0.57799828744142\nH 0.00000000000000 -0.81764171779071 0.57799828744142\n*\n",
+      "atoms": [
+        "O",
+        "H",
+        "H"
+      ],
+      "mass": [15.999, 1.008, 1.008],
+      "bohr": [
+        [-0.0, -0.0, -0.137633168495],
+        [-0.0, 1.545118914693, 1.092258463767],
+        [0.0, -1.545118914693, 1.092258463767]
+      ],
+      "hessian_upper": [
+        [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+        [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+        [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+        [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+        [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+        [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+        [0.00504, 5.1381269949e-18, -1.214865335e-18],
+        [0.43577544501, -0.27376444532],
+        [0.2551778584]
+      ],
+      "frequency": [1750.3665074008347, 4148.567323668003, 4244.710685044362],
+      "surface": "ah",
+      "initial": "triplet",
+      "e00": -20786.27,
+      "adiabatic_cm": -20786.619999999995,
+      "initial_displacement": [-0.158806, 0.115698, 0.0],
+      "temperature": 298.15,
+      "tda": true,
+      "nroots": 4,
+      "process": "isc",
+      "gamma": 40.0,
+      "sigma": 200.0,
+      "initial_rotation": [
+        [1.0, -0.0, -0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, -0.0, 0.999884]
+      ],
+      "singlet": 2,
+      "triplet": 1,
+      "ht_step": null,
+      "npoints": 1048576,
+      "coarse_npoints": 262144,
+      "soc": [
+        [1.4700970452431245e-13, -16.212764385466865],
+        [0.0, 4.053455014610633e-14],
+        [1.4700970452431245e-13, 16.212764385466865]
+      ],
+      "initial_surface": {
+        "input": "! RHF NoFrozenCore def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart NoSym ESD(ISC)\n%scf\n ConvCheckMode 0\n TolE 1e-11\n TolG 2e-9\n TolX 2e-9\n TolMaxP 2e-9\n TolRMSP 1e-9\n MaxIter 200\n Thresh 1e-14\n Tcut 1e-15\nend\n%method\n Z_Tol 1e-10\nend\n%rel\n SOCType 3\n SOCFlags 1,4,3,0\n SOCMaxCenter 4\nend\n%tddft\n nroots 4\n sroot 2\n troot 1\n trootssl 0\n tda true\n triplets true\n dosoc true\n maxdim 30\n maxiter 200\n printlevel 3\n etol 1e-10\n rtol 1e-9\nend\n%esd\n ISCFSHESS \"gs.hess\"\n ISCISHESS \"es.hess\"\n coordsys cart\n temp 298.15\n lines voigt\n inlinew 200\n linew 40\n printlevel 3\n npoints 1048576\n dele -20786.619999999995\n samefreq false\n usej true\n useb true\n \nend\n* xyz 0 1\nO -0.00000000000000 -0.00000000000000 -0.07283233623193\nH -0.00000000000000 0.81764171779071 0.57799828744142\nH 0.00000000000000 -0.81764171779071 0.57799828744142\n*\n",
+        "atoms": [
+          "O",
+          "H",
+          "H"
+        ],
+        "mass": [15.999, 1.008, 1.008],
+        "bohr": [
+          [0.0, -0.0, -0.133849089167],
+          [-0.0, 1.551259523578, 1.062227965138],
+          [0.0, -1.551259523579, 1.062227965138]
+        ],
+        "hessian_upper": [
+          [0.079995, 2.0825659544e-18, -1.2784058116e-31, 1.2237923889e-18, 7.333725958e-20, 7.5597431192e-20, 1.2237923889e-18, 7.333725958e-20, -7.5597431192e-20],
+          [0.87703065429, -1.5249593806e-17, 5.7779584424e-17, -0.39851782715, -0.30506612759, -5.9862150379e-17, -0.39851782715, 0.30506612759],
+          [0.61348907326, 4.2848873558e-17, -0.24246276305, -0.26674703663, -4.2848873558e-17, 0.24246276305, -0.26674703663],
+          [0.00504, -5.3680625415e-17, -4.4139336324e-17, 8.2671190481e-19, -5.2114642545e-18, 1.2904627662e-18],
+          [0.43577544501, 0.27376444532, 5.3607288155e-17, -0.032217617867, -0.03130168227],
+          [0.2551778584, 4.4063738893e-17, 0.03130168227, 0.016609178226],
+          [0.00504, 5.1381269949e-18, -1.214865335e-18],
+          [0.43577544501, -0.27376444532],
+          [0.2551778584]
+        ],
+        "frequency": [1750.3665074008347, 4148.567323668003, 4244.710685044362]
+      },
+      "rates": [9135187.0, 5.710237e-23, 9135187.0],
+      "coarse_rates": [9135187.0, 5.710237e-23, 9135187.0]
+    }
+  }
+}

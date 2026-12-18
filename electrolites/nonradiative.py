@@ -1,0 +1,266 @@
+"""Harmonic golden-rule intersystem crossing (ISC) and internal conversion (IC).
+
+The initial surface is thermally populated. The final surface defines the
+normal coordinates. Energies in the mode API are signed initial minus final
+0-0 gaps in cm^-1. See docs/M3_NONRADIATIVE.md for units and examples.
+"""
+from numbers import Integral
+
+import numpy as np
+from pyscf.data import nist
+
+from . import _golden_rule, _vibronic as vib, vibronic
+from ._population import array_module, host
+from .vibrations import _real
+
+__all__ = ['isc', 'ic', 'isc_from_td', 'ic_from_td', 'nacme', 'run']
+
+# Couplings in cm^-1, broadened delta in (cm^-1)^-1 and rates in s^-1.
+_FACTOR = 2*np.pi*nist.HARTREE2J/(nist.HBAR*vib._WN)
+
+
+def _surface(frequency, displacement, e00, initial_frequency, duschinsky,
+             temperature, gamma, sigma, measure):
+    if measure not in ('normalized', 'ground'):
+        raise ValueError("measure must be 'normalized' or 'ground'")
+    gap = _real(e00, '0-0 energy')
+    if gap.ndim or isinstance(e00, (bool, np.bool_)):
+        raise ValueError('expected a scalar signed 0-0 energy')
+    modes = vib.harmonic_modes(frequency, displacement, initial_frequency, duschinsky,
+                               ground_measure=measure == 'ground')
+    temp = vib._nonnegative(temperature, 'temperature')
+    gamma, sigma = vib._widths(gamma, sigma)
+    info = dict(frequency=modes[0], initial_frequency=modes[1], displacement=modes[2],
+                e00=float(gap), temperature=temp, gamma=gamma, sigma=sigma, measure=measure)
+    if duschinsky is not None:
+        info['duschinsky'] = _real(duschinsky, 'Duschinsky matrix')
+    return info, (modes, float(gap), temp*vibronic._KT, gamma, sigma)
+
+
+def _weights(initial, populations):
+    if initial == 'singlet':
+        if populations is not None:
+            raise ValueError('populations apply only to an initial triplet')
+        return np.ones(3)
+    if initial != 'triplet':
+        raise ValueError("initial must be 'singlet' or 'triplet'")
+    if populations is None:
+        return np.full(3, 1./3)
+    p = _real(populations, 'populations')
+    if p.shape != (3,) or np.any(p < 0.) or not np.any(p > 0.):
+        raise ValueError('expected three nonnegative populations with positive sum')
+    p = p/p.max()
+    return p/p.sum()
+
+
+def isc(frequency, displacement, e00, soc, *, initial, initial_frequency=None,
+        duschinsky=None, soc_derivative=None, populations=None, temperature=298.15,
+        gamma=50., sigma=0., measure='normalized'):
+    """Return total and component rates for one singlet-triplet pair.
+
+    Supply complex SOC matrix elements (3,) in cm^-1 in M=+1,0,-1 order.
+    Optional derivatives (3, modes) are per dimensionless final coordinate,
+    evaluated at the final minimum. Sum over a final triplet or weight an
+    initial triplet by populations (equal by default). All components share
+    a vibrational model and a signed energy gap.
+    """
+    weights = _weights(initial, populations)
+    result, args = _surface(frequency, displacement, e00, initial_frequency, duschinsky,
+                            temperature, gamma, sigma, measure)
+    coupling = np.asarray(host(soc), dtype=complex)
+    if coupling.shape != (3,) or not np.isfinite(coupling).all():
+        raise ValueError('expected three finite SOC components')
+    if soc_derivative is None:
+        integral, error, points = _golden_rule.integrate(*args, np.ones(1))
+        rates = fc = _FACTOR*integral[0]*abs(coupling)**2
+        errors = _FACTOR*error[0]*abs(coupling)**2
+    else:
+        d = np.asarray(host(soc_derivative), dtype=complex)
+        n = len(result['frequency'])
+        if d.shape != (3, n) or not np.isfinite(d).all():
+            raise ValueError('expected a finite SOC derivative of shape (3, modes)')
+        # Include the bare overlap in the last column to separate FC and HT.
+        linear = np.column_stack((d.T, np.zeros(n)))
+        integral, error, points = _golden_rule.integrate(*args, np.r_[coupling, 1.], linear)
+        rates = _FACTOR*integral[:3]
+        errors = _FACTOR*error[:3]
+        fc = _FACTOR*integral[-1]*abs(coupling)**2
+        result['soc_derivative'] = d
+    result.update(process='isc', initial=initial, soc=coupling,
+                  sublevel_rates=rates, weights=weights, rate=float(weights @ rates),
+                  rate_fc=float(weights @ fc), rate_ht=float(weights @ (rates-fc)),
+                  fcwd=float(integral[-1]), quadrature_points=points,
+                  quadrature_error=float(weights @ errors))
+    return result
+
+
+def ic(frequency, displacement, e00, nac, *, initial_frequency=None, duschinsky=None,
+       temperature=298.15, gamma=50., sigma=0., measure='normalized'):
+    """Return the IC rate from a constant derivative coupling.
+
+    nac is <final|d/dQ_final|initial> per mass-weighted normal coordinate
+    in atomic units (electron mass and bohr). The nuclear kinetic operator
+    differentiates the vibrational wavefunction. Mode amplitudes interfere.
+    """
+    result, args = _surface(frequency, displacement, e00, initial_frequency, duschinsky,
+                            temperature, gamma, sigma, measure)
+    coupling = np.asarray(host(nac))
+    if coupling.shape != result['frequency'].shape or not np.isfinite(coupling).all():
+        raise ValueError('expected one finite derivative coupling per final mode')
+    linear = coupling*np.sqrt(result['frequency']*vib._WN)
+    integral, error, points = _golden_rule.integrate(
+        *args, np.zeros(1), linear[:, None], momentum=True)
+    result.update(process='ic', nac=coupling, rate=float(_FACTOR*integral[0]),
+                  quadrature_points=points, quadrature_error=float(_FACTOR*error[0]))
+    return result
+
+
+def nacme(td, state=1, *, etf=True):
+    """Cartesian <ground|d/dR|state> in inverse bohr for a restricted singlet."""
+    from ._td_nac import response
+
+    return response(td, state, etf, False)[0]
+
+
+def _model(mol, hessian, mass, initial_mol, initial_hessian, adiabatic_energy,
+           cutoff, e00, vertical):
+    supplied = [x is not None for x in (initial_mol, initial_hessian, adiabatic_energy)]
+    if any(supplied):
+        if not all(supplied):
+            raise ValueError('supply the initial geometry, Hessian and adiabatic energy together')
+        if cutoff != 0.:
+            raise ValueError('cutoff is only available for vertical gradients')
+        model, info = vib.adiabatic_model(mol, hessian, initial_mol, initial_hessian,
+                                          adiabatic_energy, None, mass, project_excited=True, signed=True)
+        model['initial_frequency'] = model.pop('excited_frequency')
+    else:
+        energy, grad = vertical()
+        model, info = vib.gradient_model(mol, hessian, energy, grad, None, mass, cutoff)
+    del model['transition_dipole']
+    info['predicted_e00'] = model['e00']
+    if e00 is not None:
+        model['e00'] = e00
+    return model, info
+
+
+def ic_from_td(td, state=1, *, hessian=None, mass=None, etf=True, cutoff=0.,
+               initial_mol=None, initial_hessian=None, adiabatic_energy=None,
+               e00=None, **options):
+    """Compute singlet IC to S0 at the ground minimum with analytic orbital response.
+
+    Supply an initial minimum, Hessian and electronic energy difference in
+    Hartree for two surfaces, or use the excited-state gradient. e00 in
+    cm^-1 optionally overrides the predicted gap for sensitivity studies.
+    """
+    from ._td_nac import response
+    from ._raman import reference
+
+    mf = td._scf
+    cart, residual, native = response(td, state, etf, hessian is None)
+
+    def vertical():
+        from copy import copy
+        obj = copy(td)
+        obj._scf = reference(mf)
+        return host(td.e)[state-1], obj.nuc_grad_method().kernel(state=int(state))
+
+    model, info = _model(mf.mol, native if hessian is None else hessian, mass,
+                         initial_mol, initial_hessian, adiabatic_energy, cutoff, e00, vertical)
+    nac = np.einsum('mia,ia->m', info['modes'], cart)/np.sqrt(nist.AMU2AU)
+    result = ic(**model, nac=nac, **options)
+    result.update(info, state=int(state), etf=bool(etf), cartesian_nac=cart,
+                  response_residual=residual, backend='cpu' if array_module(mf.mo_coeff) is np else 'gpu')
+    return result
+
+
+def _soc_elements(spectrum, singlet, triplet, initial):
+    first = sum(s == 0 for _, s, _ in spectrum.labels) + 3*(triplet-1)
+    coupling = spectrum.soc[first:first+3, singlet]*vib._WN
+    return coupling if initial == 'singlet' else coupling.conj()
+
+
+def _soc_gradient(channels, roots, initial, frequency, modes, step, mix_options):
+    from . import _vibronic_ht as ht, soc_td
+    from ._soc_dipole import displaced_pairs
+
+    mol = channels[0]._scf.mol
+    s = mol.intor_symmetric('int1e_ovlp')
+    refs = [ht._normalized(td, state, s) if state else None for td, state in zip(channels, roots)]
+    values = np.empty((len(frequency), 2, 3), dtype=complex)
+    indices = np.empty((len(frequency), 2, 2), dtype=int)
+    scores = np.empty(indices.shape)
+    for i, j, trial in displaced_pairs(*channels, frequency, modes, step):
+        for k, (ref, td) in enumerate(zip(refs, trial)):
+            match = (0, 1.) if ref is None else ht.match_root(ref, mol, td)
+            indices[i, j, k], scores[i, j, k] = match
+        pair = soc_td.mix(*trial, **mix_options)
+        # Spin components share the scalar ket phase. The relative sign
+        # of the two independently followed roots fixes the SOC phase.
+        sign = np.sign(scores[i, j].prod())
+        values[i, j] = sign*_soc_elements(pair, *indices[i, j], initial)
+    return (values[:, 1]-values[:, 0]).T/(2*step), dict(ht_roots=indices, ht_overlaps=scores)
+
+
+def isc_from_td(singlets, triplets, *, singlet=0, triplet=1, initial='triplet',
+                hessian=None, mass=None, cutoff=0., initial_mol=None,
+                initial_hessian=None, adiabatic_energy=None, e00=None, ht_step=None,
+                method='exact', somf_device='auto', **options):
+    """Use spin-free SOC matrix elements evaluated at the final minimum.
+
+    Root numbers are one-based, except singlet=0 for the reference. The
+    gradient model applies to Tn -> S0. Other pairs need both minima with
+    Hessians and a signed electronic gap (Hartree, excluding ZPE). Supply
+    ht_step for central differences in dimensionless final coordinates.
+    """
+    from . import soc_td, triplet_grad
+
+    if initial not in ('singlet', 'triplet'):
+        raise ValueError("initial must be 'singlet' or 'triplet'")
+    if (initial != 'triplet' or singlet != 0) and (initial_mol is None or hessian is None):
+        raise ValueError('transitions other than Tn to S0 require both minima and both Hessians')
+    if ht_step is not None:
+        ht_step = vib._positive(ht_step, 'ht_step')
+        if options.get('soc_derivative') is not None:
+            raise ValueError('choose either ht_step or soc_derivative')
+    mix_options = dict(method=method, somf_device=somf_device)
+    mixed = soc_td.mix(singlets, triplets, **mix_options)
+    for td, state, start in ((singlets, singlet, 0), (triplets, triplet, 1)):
+        if not isinstance(state, Integral) or isinstance(state, bool) or not start <= state <= len(td.e):
+            raise ValueError('select computed singlet and triplet roots')
+        energies = host(td.e)
+        if state and np.any(abs(np.delete(energies, state-1)-energies[state-1]) < 1e-9):
+            raise ValueError('degenerate roots require a subspace treatment')
+    mf = singlets._scf
+    if hessian is None:
+        hessian = mf.Hessian().kernel()
+
+    def vertical():
+        return host(triplets.e)[triplet-1], triplet_grad.kernel(triplets, triplet)
+
+    model, info = _model(mf.mol, hessian, mass, initial_mol, initial_hessian, adiabatic_energy,
+                         cutoff, e00, vertical)
+    if ht_step is not None:
+        options['soc_derivative'], tracking = _soc_gradient(
+            (singlets, triplets), (singlet, triplet), initial, model['frequency'], info['modes'],
+            ht_step, mix_options)
+        info.update(tracking)
+    soc = _soc_elements(mixed, singlet, triplet, initial)
+    result = isc(**model, soc=soc, initial=initial, **options)
+    result.update(info, singlet=int(singlet), triplet=int(triplet), backend=mixed.metadata['backend'],
+                  somf_device=mixed.metadata['somf_device'])
+    return result
+
+
+def run(mf, process, nroots=4, *, tda=True, solver='auto', conv_tol=1e-9, max_cycle=200,
+        lindep=None, **options):
+    """Solve the restricted TD roots needed for 'isc' or 'ic' at the final minimum."""
+    from . import soc_td
+
+    if process not in ('isc', 'ic'):
+        raise ValueError("process must be 'isc' or 'ic'")
+    channels, meta = soc_td._solve_channels(mf, nroots, tda, solver, conv_tol, max_cycle, lindep,
+                                            singlet_only=process == 'ic')
+    func = isc_from_td if process == 'isc' else ic_from_td
+    result = func(*channels, **options)
+    result['response'] = meta
+    return result

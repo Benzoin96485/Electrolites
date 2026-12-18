@@ -94,9 +94,15 @@ def surface(frequency, displacement, e00, transition_dipole, excited_frequency, 
 
 
 def adiabatic_model(mol, hessian, excited_mol, excited_hessian, adiabatic_energy,
-                    transition_dipole, mass, *, project_excited=False):
+                    transition_dipole, mass, *, project_excited=False, signed=False):
     """Align both mass-weighted Cartesian surfaces in the ground-state frame."""
-    energy = _positive(adiabatic_energy, 'adiabatic energy')*_WN
+    if signed:
+        energy = _real(adiabatic_energy, 'adiabatic energy')
+        if energy.ndim:
+            raise ValueError('expected a scalar adiabatic energy')
+        energy = float(energy)*_WN
+    else:
+        energy = _positive(adiabatic_energy, 'adiabatic energy')*_WN
     if (mol.natm != excited_mol.natm or
             any(mol.atom_pure_symbol(i) != excited_mol.atom_pure_symbol(i) for i in range(mol.natm))):
         raise ValueError('expected the same atoms in the same order on both surfaces')

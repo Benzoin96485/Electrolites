@@ -5,6 +5,7 @@ decay of a triplet to the singlet ground state. This driver combines
 [spin–orbit mixing](M2_SOC_TD.md), [triplet gradients](M3_TRIPLET_GRAD.md)
 and [thermal vibrational overlaps](M3_VIBRONIC.md). It computes the power
 spectrum and the radiative rate within a specified photon energy window.
+For ISC without photon emission see [nonradiative rates](M3_NONRADIATIVE.md).
 
 ## Water example
 
