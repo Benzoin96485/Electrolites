@@ -7,6 +7,183 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## High-spin ROHF CIS and RPA
+
+**Assessment.** The ORCA 7.0.0 Linux AVX2 results for the tested
+high-spin determinants appear to place one coupling in the wrong block
+for spin-scalar orbital response. Interchanging only that coupling between
+$A$ and $B$ reproduces the printed spectra. It also violates independent
+determinant projections and imaginary orbital curvatures. We therefore
+retain the [projected equations](M3_ROHF_CIS.md) in Electrolites. The
+experiments identify the numerical difference. They cannot establish
+the source-code cause or rule out an undocumented alternative model.
+The [ORCA manual §5.7.3.1](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/tddft.html#restricted-open-shell-hartree-fock-references)
+describes the orbital-rotation space and the CIS and full RPA options.
+
+### Where the difference appears
+
+Write $i,u,a$ for a doubly occupied, singly occupied and empty orbital.
+The directions $i\to u$ and $u\to a$ act on beta and alpha electrons
+respectively. They have unit norm. Slater–Condon rules give a Coulomb
+coupling $J=(ui|au)$ between the two single excitations in $A$.
+They share neither a hole nor a particle of the same spin. In $B$ the
+two orders of applying the spin-free generators also give a single
+$i\to a$ excitation, once with each spin and opposite signs. Consequently
+
+$$
+ A_{iu,ua}=J,\qquad
+ B_{iu,ua}=J+\tfrac12(F^\beta-F^\alpha)_{ai},\qquad
+ (F^\beta-F^\alpha)_{ai}=\sum_{x\in S}(ax|xi)
+$$
+
+with $S$ the set of singly occupied orbitals. At stationarity
+$(F^\alpha+F^\beta)_{ai}=0$. For **one** open orbital this predicts
+$A=J$ and $B=3J/2$ at this entry, with no adjustable coefficient.
+
+Three distorted H₃ doublets and a triplet H₄ in STO-3G have only three
+or five rotations. All roots and all coefficients were printed with
+`TPrint 1e-12`. We recovered the matrices directly from the ORCA output.
+With states along rows, $\Omega$ the diagonal matrix of printed excitation
+energies, $P=X+Y$ and $Q=X-Y$, the reconstructions are
+
+$$
+ A_{\rm CIS}=X^T\Omega X,\qquad
+ A+B=Q^T\Omega Q,\qquad A-B=P^T\Omega P.
+$$
+
+The table uses magnitudes in Hartree to remove arbitrary orbital signs.
+For H₄ it shows the first of the two shared-orbital entries. H₄ tests
+the full spin-Fock difference, since the single-open-orbital ratio no
+longer applies.
+
+| Case | Projected A | Projected B | ORCA CIS A | ORCA RPA A | ORCA RPA B |
+|---|---:|---:|---:|---:|---:|
+| tiny/h3 | .005021336 | .007532004 | .007531992 | .007531998 | .005021334 |
+| tiny/h3b | .001721038 | .002581558 | .002581560 | .002581562 | .001721066 |
+| tiny/h3c | .035472355 | .053208532 | .053208498 | .053208508 | .035472334 |
+| tiny/h4 | .005443338 | .016270778 | .016270679 | .016270676 | .005443303 |
+
+Across the four complete inversions, all other entry magnitudes agree
+within $2.64\times10^{-7}$ Hartree. In `tiny/h3c` the discrepancy in
+a single entry is 0.017736 Hartree. The largest CIS root difference
+in this three-dimensional example is 0.017711 Hartree.
+
+### Two independent tests
+
+1. The [benchmark](../benchmarks/rohf_cis.py) constructs the normalized
+   spin-summed singles as vectors in the full determinant space. It acts
+   with the Hamiltonian on each vector and on the reference. Across all
+   seven STO-3G systems the largest absolute errors of the production
+   matrices were $1.69\times10^{-14}$ and $1.24\times10^{-11}$ Hartree
+   for $A$ and $B$. Each vector retained the reference eigenvalue of
+   $\hat S^2$.
+2. The same seven systems were tested by recomputing the determinant
+   energy with complex unitary rotations and explicit Coulomb and
+   exchange integrals. Half the second derivative along each axis and
+   each pairwise sum gives the full mixed curvature by polarization.
+   Richardson extrapolation at 0.008 and 0.004 gave maximum errors of
+   $1.65\times10^{-9}$ Hartree for real rotations and
+   $1.73\times10^{-9}$ for imaginary rotations. A real rotation sees
+   only $A+B$ and cannot distinguish the two placements. Interchanging
+   the entries changes $A-B$ and misses the imaginary curvature by up
+   to 0.05849 Hartree in NH₂. Li/STO-3G is a null control for the term.
+
+### Spectra and exclusions
+
+The initial 48 jobs used conventional integrals, `NoFrozenCore`,
+`VeryTightSCF`, `ETol 1.e-11` and `RTol 1.e-9`. We compared 22 CIS and
+20 RPA spectra with matched references, using 122 and 109 positive
+frequencies respectively. Ground energies agree within
+$1.56\times10^{-9}$ Hartree. We used the printed six-decimal eV columns
+and 27.211386245988 eV per Hartree. The comparison is by energy order,
+with oscillator strengths summed within consecutive degenerate groups
+(gap at most $10^{-6}$ Hartree). The following are **maximum absolute**
+differences. A reordering of bright and dark states can make a strength
+difference large.
+
+| Calculation against ORCA | Energy (Hartree) | Length strength | Velocity strength |
+|---|---:|---:|---:|
+| Projected CIS | .0318811 | .149286 | .110808 |
+| Projected RPA | .0228955 | .718059 | .458705 |
+| Diagnostic interchange, CIS | 6.39e-7 | 2.46e-6 | 4.73e-6 |
+| Diagnostic interchange, RPA | 6.64e-7 | 2.47e-6 | 4.80e-6 |
+
+The largest energy differences occur in He₂⁺/def2-SVP. The same
+diagnostic was used for every molecule, with no energy shifts or
+parameter fitting. It appears only in the benchmark.
+
+* **OH** defaults to a group of three electrons in two orbitals in
+  these ORCA runs (occupation 1.5, dimension 76). We excluded these two
+  spectra. Following the [ROHF options](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/hftype.html#rohf-options),
+  `ROHF_Case HighSpin` with `ROHF_NEl[1] 1` produces four doubly
+  occupied orbitals and one singly occupied orbital, dimension 74.
+  In this matched RPA calculation we retained ORCA's 0.000021 eV line in
+  the data and compared its next five roots. The smallest eigenvalue
+  of $A+B$ is $4.42\times10^{-12}$ Hartree and our solver removes the
+  null rotation.
+* **H₂⁺** has zero doubly occupied orbitals. Both ORCA jobs terminated
+  in CIS with `TMatrix::CopyBlock: Invalid subblock requested` and an
+  upper column bound of −1. The single-electron identity $B=0$ and
+  the exact one-body excitation gaps provide a separate check.
+* **O₂ RPA** failed during subspace rebuilding. The projected minima
+  of $A+B$ and $A-B$ are −0.014899 and −0.003900 Hartree. This reference
+  is unstable and the solver raises.
+* **H₄/def2-SVP RPA** exhausted the Davidson iterations. The projected
+  blocks have minima above 0.26 Hartree. A separate CIS/RPA pair with
+  `ETol 1.e-7` and `RTol 1.e-6` converged. The diagnostic RPA root
+  differences were below $1.15\times10^{-7}$ Hartree. These two reruns
+  are separate from the initial statistics.
+
+### Orbital windows
+
+For the tested ROHF inputs, ORCA echoed `OrbWin` but printed complete
+shell ranges. In NH₂ and triplet CH₂ with def2-SVP, `OrbWin[0] = 1,-1,-1,-1`
+would remove the first donor in an inclusive MO window. Keeping only
+the open donors or requesting only doubly occupied to empty excitations
+offers stronger tests. The following dimensions count scalar rotations.
+
+| Window | NH₂ requested | NH₂ printed | CH₂ requested | CH₂ printed |
+|---|---:|---:|---:|---:|
+| Full | 99 | 99 | 101 | 101 |
+| Remove first donor | 79 | 99 | 80 | 101 |
+| Only open donors | 19 | 99 | 38 | 101 |
+| Doubly occupied to empty | 76 | 99 | 57 | 101 |
+
+All 24 supplementary ROHF runs reproduced every printed energy and both
+strengths of the corresponding full-space six-root calculation. These
+include omitting `NoFrozenCore`, setting both operator windows explicitly,
+and using only the first operator. Six RHF water controls at the
+`base/h2op` geometry showed that the same first-donor restriction
+reduces the dimension from 95 to 76 in CIS and RPA. This is evidence
+of a limitation of the tested ROHF path. The [general orbital-window
+instructions](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/tddft.html)
+do not establish how every ROHF occupation group should be handled.
+Check the printed ranges before assuming that a core was frozen.
+Electrolites applies the requested window directly to the pair list.
+
+### Reproduction
+
+The [fixture](../benchmarks/data/rohf_cis_orca7.json) includes exact
+decks, dimensions, energies, strengths, failure labels and the complete
+small-system vectors. The [extractor](../benchmarks/rohf_cis_orca.py)
+also generates the 30 window probes. From the repository root use
+
+```bash
+python -m benchmarks.rohf_cis tiny/h3c tiny/h4
+python -m benchmarks.rohf_cis > audit.jsonl
+python -m benchmarks.rohf_cis_orca --write controls
+```
+
+Run ORCA 7.0.0 on `calc.inp` inside each of the 80 job directories,
+saving stdout in `calc.out`. Check the termination message even for
+zero process exit status. The following commands extract the 50 paired
+calculation outputs and report the supplementary window checks.
+
+```bash
+python -m benchmarks.rohf_cis_orca --read controls > results.json
+python -m benchmarks.rohf_cis_orca --ranges controls > ranges.json
+```
+
 ## Singlet CIS and TDA Hessians
 
 **Assessment.** In the ORCA 7.0.0 Linux AVX2 build, analytic `Freq`

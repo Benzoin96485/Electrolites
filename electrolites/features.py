@@ -393,6 +393,10 @@ register('cis_d', 'cis_d',
              'for singlet and triplet RHF CIS roots with optional frozen cores on CPU or GPU. '
              'Independent same- and opposite-spin T and U coefficients.')
 
+register('rohf_cis', 'rohf_cis',
+         doc='[roadmap G03] Spin-scalar CIS/TDA and RPA on high-spin ROHF '
+             'determinants with orbital windows and absorption on CPU or GPU.')
+
 register('dh_td', 'dh_td',
          doc='[roadmap G05/A05] Global and long-range corrected double-hybrid TDA and TDDFT '
              'excitation energies with RI doubles on CPU or GPU, including '
