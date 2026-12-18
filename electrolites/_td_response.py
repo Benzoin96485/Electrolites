@@ -135,8 +135,16 @@ def solve(td, state, *, block_size=4096, tol=1e-10, max_cycle=80, root_tol=1e-6)
                      max_cycle=max_cycle, root_tol=root_tol)
 
 
+def _charge_response(mf, solvent=None):
+    """The reference orbitals relax with the static dielectric in both TD regimes."""
+    bare = mf.gen_response(singlet=None, hermi=1)
+    if solvent is None:
+        return bare
+    return lambda dm: bare(dm)+solvent.response(dm)
+
+
 def quadratic(td, amplitudes, partner=None, sign=1, *, block_size=4096, tol=1e-10,
-              max_cycle=80, root_tol=1e-6):
+              max_cycle=80, root_tol=1e-6, solvent=None):
     """Evaluate the response for one root or (I ± F)/sqrt(2).
 
     The adjoint and weighted density are quadratic forms. For a superposition
@@ -168,7 +176,7 @@ def quadratic(td, amplitudes, partner=None, sign=1, *, block_size=4096, tol=1e-1
     vv = plus @ plus.T + minus @ minus.T
     diff = o @ oo @ o.T + v @ vv @ v.T
     p, m = v @ plus @ o.T, v @ minus @ o.T
-    response = mf.gen_response(singlet=None, hermi=1)
+    response = _charge_response(mf, solvent)
     f0 = 2*response(diff)
     fp, fm = xp.zeros_like(d0), xp.zeros_like(d0)
     if kind:
@@ -178,6 +186,8 @@ def quadratic(td, amplitudes, partner=None, sign=1, *, block_size=4096, tol=1e-1
     # term. The antisymmetric channel carries only exact exchange.
     if td.singlet:
         fp += 2*mf.get_j(mf.mol, p+p.T, hermi=1)
+        if solvent is not None:
+            fp += 2*solvent.response(p+p.T, transition=True)
     for coeff, omega in terms:
         kp, km = mf.get_k(mf.mol, xp.stack((p, m)), hermi=0, omega=omega or None)
         fp -= coeff*(kp+kp.T)

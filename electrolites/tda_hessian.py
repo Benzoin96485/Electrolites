@@ -7,7 +7,7 @@ from . import _td_response, _tda_integrals, triplet_grad
 from ._nuclear_response import _origin
 from ._population import array_module
 
-__all__ = ['analyze', 'kernel']
+__all__ = ['analyze', 'kernel', 'gradient']
 
 
 def _product(a, b):
@@ -26,9 +26,9 @@ def _potential(mf, p, hybrid, singlet):
     return 2.*singlet*j-hybrid*k
 
 
-def _orbitals(mf, o, v, eo, ev, s1, f1):
+def _orbitals(mf, o, v, eo, ev, s1, f1, solvent=None):
     """Solve all CP-SCF right hand sides in a parallel occupied/virtual gauge."""
-    response = mf.gen_response(singlet=None, hermi=1)
+    response = _td_response._charge_response(mf, solvent)
     o1 = -.5*o @ (o.T @ s1 @ o)
     vo = v.T @ s1 @ o
     f = f1 + response(2*(o1 @ o.T+o @ o1.transpose(0, 2, 1)))
@@ -93,23 +93,23 @@ def _stationary(mf, r, p, hybrid, singlet, t, explicit):
     return h
 
 
-def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_memory=None):
-    """Total energy, gradient and Cartesian Hessian for one excited state.
-
-    The one-based root must be isolated in its spin block. min_gap and
-    root_tol are in Hartree. max_memory (MB) bounds the estimated dense
-    workspace, defaulting to the reference setting. See docs/M3_TDA_HESSIAN.md.
-    """
+def _prepare(td, state, block_size, root_tol, max_memory, *, second):
     mf = td._scf
     if max_memory is None:
         max_memory = mf.max_memory
     if (not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1
             or any(not isinstance(a, Real) or isinstance(a, bool) or not np.isfinite(a) or a <= 0
-                   for a in (root_tol, min_gap, max_memory))):
+                   for a in (root_tol, max_memory))):
         raise ValueError('use positive tolerances, memory limit and integer block size')
     if array_module(mf.mo_coeff) is not np:
         raise NotImplementedError('requires a CPU reference')
-    _, occ, energy, plus, _, tda = _td_response._amplitudes(td, state)
+    solvent = None
+    if getattr(mf, 'with_solvent', None) is not None:
+        from . import _tda_cpcm
+        td, solvent = _tda_cpcm.prepare(td)
+        mf = td._scf
+    amps = _td_response._amplitudes(td, state)
+    _, occ, _, plus, _, tda = amps
     if not tda:
         raise NotImplementedError('requires a Tamm-Dancoff root')
     if getattr(td, 'wfnsym', None) is not None:
@@ -121,30 +121,70 @@ def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_m
     kind, terms = _td_response._functional(mf)
     if kind not in (None, 'LDA', 'GGA') or any(omega for _, omega in terms):
         raise NotImplementedError('requires HF, LDA or GGA with at most global exact exchange')
-    hybrid = terms[0][0] if terms else 0.
-    work = 8.e-6*(14*n**4+32*m*n*n)
+    work = 8.e-6*(14*n**4+32*m*n*n) if second else 0.
     if kind:
         work += 8.e-6*block_size*(24*m*n+3*m*m+9000)
+    if solvent is not None:
+        work += solvent.workspace(second)
     if work > max_memory:
-        raise MemoryError(f'estimated dense TDA Hessian workspace {work:.1f} MB exceeds max_memory')
-    if kind:
+        raise MemoryError(f'estimated TDA derivative workspace {work:.1f} MB exceeds max_memory')
+    if kind and second:
         from . import _tda_grid
         _tda_grid.check(mf)
-    r = _td_response.solve(td, state, block_size=block_size, root_tol=root_tol, tol=1e-12)
-    c, e = mf.mo_coeff, mf.mo_energy
+    c = mf.mo_coeff
+    if not np.allclose(c.T @ mf.get_ovlp() @ c, np.eye(n), rtol=0., atol=1e-8):
+        raise ValueError('nonorthonormal reference orbitals')
+    if solvent is not None:
+        solvent.build()
+    r = _td_response.quadratic(td, amps, block_size=block_size, root_tol=root_tol,
+                               tol=1e-12, solvent=solvent)
+    g = triplet_grad._contract(td, r, block_size)[0]
+    if solvent is not None:
+        g += solvent.first(r.ground, r.difference, np.sqrt(2.)*r.plus)
+        if not np.isfinite(g).all():
+            raise RuntimeError('nonfinite C-PCM gradient')
+    return g, mf, plus, r, work, solvent
+
+
+def gradient(td, state=1, *, block_size=512, root_tol=1.e-7, max_memory=None):
+    """Total analytic TDA gradient (Hartree/bohr), including LR-C-PCM if present.
+
+    This first-derivative path needs only third XC derivatives. It checks
+    the supplied roots and does not diagonalize the full response matrix.
+    """
+    return _prepare(td, state, block_size, root_tol, max_memory, second=False)[0]
+
+
+def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_memory=None):
+    """Total energy, gradient and Cartesian Hessian for one excited state.
+
+    The one-based root must be isolated in its spin block. min_gap and
+    root_tol are in Hartree. max_memory (MB) bounds the estimated dense
+    workspace, defaulting to the reference setting. Vacuum and linear
+    response C-PCM are supported. See docs/M3_TDA_HESSIAN.md.
+    """
+    if (not isinstance(min_gap, Real) or isinstance(min_gap, bool)
+            or not np.isfinite(min_gap) or min_gap <= 0):
+        raise ValueError('use a positive finite min_gap')
+    g, mf, plus, r, work, solvent = _prepare(
+        td, state, block_size, root_tol, max_memory, second=True)
+    mol, energy, kind = mf.mol, r.excitation, r.kind
+    hybrid = r.exchange[0][0] if r.exchange else 0.
+    x, p = np.sqrt(2.)*plus, np.sqrt(2.)*r.plus
+    c, e, occ = mf.mo_coeff, mf.mo_energy, np.asarray(mf.mo_occ)
     o, v = c[:, occ > 0], c[:, occ == 0]
     eo, ev = e[occ > 0], e[occ == 0]
     s = mf.get_ovlp()
-    if not np.allclose(c.T @ s @ c, np.eye(n), rtol=0., atol=1e-8):
-        raise ValueError('nonorthonormal reference orbitals')
-    x, p = np.sqrt(2.)*plus, np.sqrt(2.)*r.plus
     with _origin(mol):
         explicit = _tda_integrals.first(mf, r.ground, r.difference, p, hybrid, td.singlet)
         s1, f1, _, p1 = explicit
         f1 = f1.copy()
         if kind:
+            from . import _tda_grid
             f1 += _tda_grid.first(mf, kind, r.ground, block_size)
-        o1, v1, f1, cp = _orbitals(mf, o, v, eo, ev, s1, f1)
+        if solvent is not None:
+            f1 += solvent.fock1()
+        o1, v1, f1, cp = _orbitals(mf, o, v, eo, ev, s1, f1, solvent)
         t = (o1 @ o.T+v1 @ v.T) @ s
         trans = _potential(mf, p, hybrid, td.singlet)
         trans1 = p1+_potential(mf, _change(t, p), hybrid, td.singlet)
@@ -154,6 +194,11 @@ def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_m
             h += hxc
             trans += txc
             trans1 += txc1
+        if solvent is not None:
+            hpcm, tpcm, tpcm1 = solvent.second(t)
+            h += hpcm
+            trans += tpcm
+            trans1 += tpcm1
         # Differentiate Fvv X - X Foo + V^T T(P) O at fixed X. Within
         # each orbital block only the metric changes the MO frame.
         foo = o.T @ f1 @ o - .5*(eo[:, None]+eo)*(o.T @ s1 @ o)
@@ -165,11 +210,18 @@ def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_m
     if not np.isfinite(h).all() or not np.isfinite(cp+cptd) or max(cp, cptd, asymmetry) > 1e-7:
         raise RuntimeError(f'inconsistent TDA Hessian or response residual {asymmetry=} {cp=} {cptd=}')
     hessian = (.5*(h+h.T)).reshape(mol.natm, 3, mol.natm, 3).transpose(0, 2, 1, 3)
-    gradient = triplet_grad._contract(td, r, block_size)[0]
-    return dict(hessian=hessian, gradient=gradient, energy=mf.e_tot+energy, excitation=energy, backend='cpu',
-                state=int(state), spin='singlet' if td.singlet else 'triplet', separation=gap,
-                root_residual=r.root_residual, orbital_residual=r.orbital_residual,
-                cpscf_residual=cp, cptda_residual=cptd, asymmetry=asymmetry, workspace_mb=work)
+    result = dict(hessian=hessian, gradient=g, energy=mf.e_tot+energy, excitation=energy, backend='cpu',
+                  state=int(state), spin='singlet' if td.singlet else 'triplet', separation=gap,
+                  root_residual=r.root_residual, orbital_residual=r.orbital_residual,
+                  cpscf_residual=cp, cptda_residual=cptd, asymmetry=asymmetry, workspace_mb=work)
+    if solvent is not None:
+        equilibrium = bool(td.equilibrium_solvation)
+        eps = solvent.pcm.eps
+        result['cpcm'] = dict(equilibrium=equilibrium, eps=eps, surface=solvent.method,
+                              transition_eps=eps if equilibrium else td.with_solvent.eps,
+                              points=solvent.size, ground_energy=solvent.ground_energy,
+                              coupling=solvent.coupling)
+    return result
 
 
 def kernel(td, state=1, **kwargs):

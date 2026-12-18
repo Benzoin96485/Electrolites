@@ -107,7 +107,7 @@ For numerical checks and limitations see the [ORCA 7 discrepancy log](ORCA7_DISC
 
 | ORCA 7.0 capability | pp. | Electrolites | CPU PySCF |
 |---|---|---|---|
-| TDDFT **analytic excited-state Hessians** (TDA; HF and DFT; CPCM) | 982, 11 | **partial**. [Analytic TDA Hessians](M3_TDA_HESSIAN.md) [E] for isolated singlets and triplets with conventional RHF or RKS on CPU, including LDA, GGA and global hybrids with moving grids. CPCM remains open. [ORCA controls](ORCA7_DISCREPANCIES.md#singlet-cis-and-tda-hessians) compare analytic singlet frequencies to displaced energies and gradients. | — |
+| TDDFT **analytic excited-state Hessians** (TDA; HF and DFT; CPCM) | 982, 11 | **done** for isolated singlets and triplets on conventional RHF/RKS references. [Analytic CPU Hessians](M3_TDA_HESSIAN.md) [E] for vacuum and [equilibrium and non-equilibrium LR-C-PCM](M3_TDA_CPCM.md) with moving cavities, LDA, GGA and global hybrids. Range separation and meta-GGA remain outside this scope. [ORCA controls](ORCA7_DISCREPANCIES.md#singlet-cis-and-tda-hessians) compare analytic derivatives to displaced energies and gradients. | — |
 | Triplet TDDFT gradients from a closed-shell reference | 885, 979 | **done** for [conventional RHF/RKS in vacuum](M3_TRIPLET_GRAD.md) [E]. TDA and full response on CPU and GPU include moving grids. Frozen orbitals and density fitting are excluded. | — |
 | General ROHF-based CIS/TDA and RPA (new in 7.0); ROCIS, DFT/ROCIS and PNO-ROCIS; L-edge and RIXS spectra from ROCIS | 994–1016, 11 | **absent**. ROHF/ROKS TDA raises [E `guards`] | — |
 | sTDA and sTD-DFT | 959–965 | **partial**: TDDFT-ris [G] plays the same role with a different approximation | — |
@@ -185,7 +185,7 @@ Counted by row, ORCA's lead is greatest in five areas:
    hierarchy (CC2, CC3, CCSDT, MPn) with gradients and response, the FIC/RIC-MR families,
    MR-EOM, and large-active-space solvers (ICE, DMRG).
 3. **Excited-state breadth** (§G): STEOM and IH-FSMR, ROCIS, MC-RPA, DFT/MRCI, SOC-TDDFT with solvent,
-   TDA Hessians with solvent, and vibronic spectroscopy (ESD and ASA).
+   and vibronic spectroscopy (ESD and ASA).
 4. **Relativistic and solvation infrastructure** (§B, §C): DKH, ZORA, picture-change corrections,
    openCOSMO-RS, MOIST and pressure models.
 5. **Analysis and decomposition** (§J): LED, EDA-NOCV, NBO and the population analyses.

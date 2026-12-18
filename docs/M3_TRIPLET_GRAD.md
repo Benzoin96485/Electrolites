@@ -68,6 +68,10 @@ density fitting, frozen orbitals, solvents, ECPs, X2C and unrestricted
 references are outside this scope. Moving quadrature requires the native
 atomic grid metadata. Discrete changes of pruning are not differentiated.
 
+For restricted CPU TDA with [LR-C-PCM](M3_TDA_CPCM.md) use
+`tda_hessian.gradient(td, state)` for either spin sector. That path
+supports RHF, LDA, GGA and global hybrids.
+
 The code checks SCF and requested-root convergence, dimensions, real X
 and Y, the metric 2(‖X‖² − ‖Y‖²) = 1 and the triplet response equations.
 It rejects a second supplied root within 1e-9 hartree. An isolated root
