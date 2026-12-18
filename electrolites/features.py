@@ -323,6 +323,9 @@ register('phosphorescence', 'phosphorescence',
 register('nonradiative', 'nonradiative',
          doc='[roadmap G14] Harmonic golden-rule intersystem crossing and internal '
              'conversion rates with spin-orbit or nonadiabatic couplings.')
+register('chiroptical', 'chiroptical',
+         doc='[roadmap G14] Vibronic circular dichroism, circularly polarized fluorescence '
+             'and phosphorescence with electric and magnetic transition moments.')
 register('raman_uks', 'raman_uks',
          doc='[O3] Raman activities for UHF/UKS (and RHF/RKS) on the GPU '
              '(raman_uks.eval_raman_intensity)')

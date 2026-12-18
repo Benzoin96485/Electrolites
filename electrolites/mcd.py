@@ -77,10 +77,16 @@ def from_td(singlets, triplets, *, origin='mass', convention='singles', **option
     """
     if convention not in ('singles', 'orca7'):
         raise ValueError("convention must be 'singles' or 'orca7'")
+    point = gauge_origin(singlets._scf.mol, origin)
+    mix = soc_td.mix(singlets, triplets, origin=point, **options)
+    return _td_operators(singlets, triplets, mix, point, convention)
+
+
+def _td_operators(singlets, triplets, mix, point, convention='singles', *, magnetic_only=False,
+                  include_spin=True):
+    """Use the same SOC eigenvectors for electric and magnetic matrix elements."""
     mf = singlets._scf
     mol, occ, no = soc_td._reference(mf)
-    point = gauge_origin(mol, origin)
-    mix = soc_td.mix(singlets, triplets, origin=point, **options)
     xp = soc_td._xp(mix.metadata['backend'])
     nv = len(occ)-no
     _, s, plus, tda = soc_td._read(singlets, no, nv, xp)
@@ -98,23 +104,30 @@ def from_td(singlets, triplets, *, origin='mass', convention='singles', **option
     # Split it equally over bra and ket, keeping reference transitions
     # and the SOC Hamiltonian unchanged. TDA dipoles use ordinary singles.
     match = convention == 'orca7'
-    if match and not tda:
-        with mol.with_common_orig(point):
-            r = c.T @ xp.asarray(-mol.intor_symmetric('int1e_r', comp=3)) @ c
-        dipole = u.conj().T @ _response_dipole(plus, tplus, r, xp) @ u
-        s = 2.**.25 * minus
+    if not tda and (match or convention == 'response'):
+        # Time-odd matrix elements use X-Y in each response block.
+        # Circular emission pairs this with soc_td's X+Y length model.
+        s = minus
         t = np.sqrt(2.)*xp.stack([array(x-y) for x, y in triplets.xy])
+        if match:
+            with mol.with_common_orig(point):
+                r = c.T @ xp.asarray(-mol.intor_symmetric('int1e_r', comp=3)) @ c
+            dipole = u.conj().T @ _response_dipole(plus, tplus, r, xp) @ u
+            s = 2.**.25 * minus
 
     def odd(ao):
         op = c.T @ xp.asarray(ao) @ c
         mat = host(soc_td._one_body(s, t, minus, op, xp))
         return u.conj().T @ mat @ u
 
-    p = odd(1j * mol.intor('int1e_ipovlp', comp=3))
     with mol.with_common_orig(point):
         z = odd(-1j * mol.intor('int1e_cg_irxp', comp=3, hermi=2))
-    spin = np.kron(np.eye(len(t)), qdpt._spin(1))
-    z += nist.G_ELECTRON * (u[k:].conj().T @ spin @ u[k:])
+    if include_spin:
+        spin = np.kron(np.eye(len(t)), qdpt._spin(1))
+        z += nist.G_ELECTRON * (u[k:].conj().T @ spin @ u[k:])
+    if magnetic_only:
+        return -.5*z
+    p = odd(1j * mol.intor('int1e_ipovlp', comp=3))
     info = dict(mix.metadata, origin=point, source='td', convention=convention)
     if match and tda:
         s = 2.**.25 * s
