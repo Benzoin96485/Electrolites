@@ -115,10 +115,23 @@ def ic(frequency, displacement, e00, nac, *, initial_frequency=None, duschinsky=
     return result
 
 
-def nacme(td, state=1, *, etf=True):
-    """Cartesian <ground|d/dR|state> in inverse bohr for a restricted singlet."""
-    from ._td_nac import response
+def _excited(final):
+    if not isinstance(final, Integral) or isinstance(final, bool) or final < 0:
+        raise ValueError('final must be zero or a one-based excited root')
+    return final > 0
 
+
+def nacme(td, state=1, *, final=0, etf=True):
+    """Cartesian <final|d/dR|state> in inverse bohr.
+
+    final=0 selects S0. Otherwise both roots belong to the same spin
+    block of td. Full TD uses the X,Y response metric without quadratic
+    response. Set etf=False to retain the antisymmetric AO connection.
+    """
+    from ._td_nac import excited_response, response
+
+    if _excited(final):
+        return excited_response(td, state, final, etf)[0]
     return response(td, state, etf, False)[0]
 
 
@@ -134,8 +147,9 @@ def _model(mol, hessian, mass, initial_mol, initial_hessian, adiabatic_energy,
                                           adiabatic_energy, None, mass, project_excited=True, signed=True)
         model['initial_frequency'] = model.pop('excited_frequency')
     else:
-        energy, grad = vertical()
-        model, info = vib.gradient_model(mol, hessian, energy, grad, None, mass, cutoff)
+        energy, grad, gf = vertical()
+        model, info = vib.gradient_model(mol, hessian, energy, grad, None, mass, cutoff,
+                                         final_gradient=gf)
     del model['transition_dipole']
     info['predicted_e00'] = model['e00']
     if e00 is not None:
@@ -143,33 +157,57 @@ def _model(mol, hessian, mass, initial_mol, initial_hessian, adiabatic_energy,
     return model, info
 
 
-def ic_from_td(td, state=1, *, hessian=None, mass=None, etf=True, cutoff=0.,
+def ic_from_td(td, state=1, *, final=0, hessian=None, mass=None, etf=True, cutoff=0.,
                initial_mol=None, initial_hessian=None, adiabatic_energy=None,
                e00=None, **options):
-    """Compute singlet IC to S0 at the ground minimum with analytic orbital response.
+    """Compute same-spin IC from a restricted TDA or full TD response.
 
-    Supply an initial minimum, Hessian and electronic energy difference in
-    Hartree for two surfaces, or use the excited-state gradient. e00 in
-    cm^-1 optionally overrides the predicted gap for sensitivity studies.
+    final=0 uses the ground minimum. With two excited roots, the default
+    relaxes both gradients using one Hessian (ground curvature if omitted).
+    For distinct curvatures, use td at the final minimum and supply its
+    Hessian, the initial minimum and Hessian, and the signed electronic
+    difference in Hartree. e00 in cm^-1 only overrides the vibrational gap.
     """
-    from ._td_nac import response
+    from ._td_nac import excited_response, response
     from ._raman import reference
 
     mf = td._scf
-    cart, residual, native = response(td, state, etf, hessian is None)
+    pair = _excited(final)
+    native_curvature = hessian is None
+    adiabatic = any(x is not None for x in (initial_mol, initial_hessian, adiabatic_energy))
+    if pair:
+        if adiabatic and hessian is None:
+            raise ValueError('supply the final excited-state Hessian for two minima')
+        cart, residual, gap, native = excited_response(td, state, final, etf, native_curvature)
+    else:
+        cart, residual, native = response(td, state, etf, native_curvature)
+    if native_curvature:
+        hessian = native
 
     def vertical():
+        if pair:
+            from . import _td_response, triplet_grad
+
+            def gradient(root):
+                return triplet_grad._contract(td, _td_response.solve(td, root))[0]
+
+            return gap, gradient(state), gradient(final)
         from copy import copy
         obj = copy(td)
         obj._scf = reference(mf)
-        return host(td.e)[state-1], obj.nuc_grad_method().kernel(state=int(state))
+        return host(td.e)[state-1], obj.nuc_grad_method().kernel(state=int(state)), None
 
-    model, info = _model(mf.mol, native if hessian is None else hessian, mass,
-                         initial_mol, initial_hessian, adiabatic_energy, cutoff, e00, vertical)
+    model, info = _model(mf.mol, hessian, mass, initial_mol, initial_hessian,
+                         adiabatic_energy, cutoff, e00, vertical)
     nac = np.einsum('mia,ia->m', info['modes'], cart)/np.sqrt(nist.AMU2AU)
     result = ic(**model, nac=nac, **options)
-    result.update(info, state=int(state), etf=bool(etf), cartesian_nac=cart,
+    result.update(info, state=int(state), final=int(final), etf=bool(etf), cartesian_nac=cart,
                   response_residual=residual, backend='cpu' if array_module(mf.mo_coeff) is np else 'gpu')
+    if pair:
+        result.update(spin='singlet' if td.singlet else 'triplet', coupling_gap=gap*vib._WN,
+                      curvature_source='ground' if native_curvature else 'supplied',
+                      surface_model='adiabatic' if adiabatic else 'shared_curvature',
+                      coupling_model='tda' if np.isscalar(td.xy[state-1][1]) else 'td_metric')
     return result
 
 
@@ -235,7 +273,7 @@ def isc_from_td(singlets, triplets, *, singlet=0, triplet=1, initial='triplet',
         hessian = mf.Hessian().kernel()
 
     def vertical():
-        return host(triplets.e)[triplet-1], triplet_grad.kernel(triplets, triplet)
+        return host(triplets.e)[triplet-1], triplet_grad.kernel(triplets, triplet), None
 
     model, info = _model(mf.mol, hessian, mass, initial_mol, initial_hessian, adiabatic_energy,
                          cutoff, e00, vertical)
@@ -252,14 +290,22 @@ def isc_from_td(singlets, triplets, *, singlet=0, triplet=1, initial='triplet',
 
 
 def run(mf, process, nroots=4, *, tda=True, solver='auto', conv_tol=1e-9, max_cycle=200,
-        lindep=None, **options):
-    """Solve the restricted TD roots needed for 'isc' or 'ic' at the final minimum."""
+        lindep=None, spin=None, **options):
+    """Solve both spin blocks for ISC, or the selected block for IC (default singlet)."""
     from . import soc_td
 
     if process not in ('isc', 'ic'):
         raise ValueError("process must be 'isc' or 'ic'")
+    if process == 'ic':
+        spin = 'singlet' if spin is None else spin
+        if spin not in ('singlet', 'triplet'):
+            raise ValueError("IC spin must be 'singlet' or 'triplet'")
+        if not _excited(options.get('final', 0)) and spin == 'triplet':
+            raise ValueError('IC to S0 requires a singlet')
+    elif spin is not None:
+        raise ValueError('spin selection applies only to IC')
     channels, meta = soc_td._solve_channels(mf, nroots, tda, solver, conv_tol, max_cycle, lindep,
-                                            singlet_only=process == 'ic')
+                                            singlet_only=spin == 'singlet', triplet_only=spin == 'triplet')
     func = isc_from_td if process == 'isc' else ic_from_td
     result = func(*channels, **options)
     result['response'] = meta

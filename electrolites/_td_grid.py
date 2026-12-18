@@ -149,7 +149,7 @@ def _spatial(ao, d, u, xp):
     return result
 
 
-def triplet_gradient(mf, kind, d0, diff, plus, xp, size, moving):
+def gradient(mf, kind, d0, diff, plus, xp, size, moving, singlet):
     """AO-center derivative and quadrature derivative, in hartree/bohr."""
     mol = mf.mol
     ao_part = xp.zeros((3, mol.nao))
@@ -157,8 +157,8 @@ def triplet_gradient(mf, kind, d0, diff, plus, xp, size, moving):
     for coords, w, center, dw in _blocks(mf, xp, size, moving):
         ao = _ao(mf, coords, 1 if kind == 'LDA' else 2, xp)
         rho, delta, p = (_density(ao, d, kind, xp) for d in (d0, diff, plus))
-        ex, v, fs, u, h = _xc(mf, kind, rho, p, xp)
-        # L_xc = rho e_xc + v . delta + p . f_triplet . p.
+        ex, v, fs, u, h = _xc(mf, kind, rho, p, xp, singlet)
+        # L_xc = rho e_xc + v . delta + p . f_spin . p.
         eff = v + xp.einsum('ijg,jg->ig', fs, delta) + h
         grad = _spatial(ao, d0, w*eff, xp)
         grad += _spatial(ao, diff, w*v, xp)
