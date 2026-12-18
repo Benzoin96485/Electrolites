@@ -8,7 +8,7 @@ import numpy as np
 from scipy.optimize import least_squares
 from scipy.special import voigt_profile
 
-from . import _vibronic as vib, rraman, vibronic
+from . import _asa_profiles, _vibronic as vib, vibronic
 from .vibrations import _positive, _real
 
 __all__ = ['bands', 'fit_bands', 'profiles', 'fit_profiles']
@@ -37,78 +37,96 @@ def bands(grid, energy, dipole, *, gamma=0., sigma=0.):
                 absorption=components.sum(axis=1), fosc=vibronic._OSC*e*mu**2)
 
 
-def _average(laser, activity, gamma, sigma):
-    """Average homogeneous intensities over a static Gaussian gap shift."""
-    if sigma == 0.:
-        return activity(laser)
-    if sigma < .1*gamma:
-        # A narrow Gaussian is cheaper to integrate directly at each laser.
-        nodes, weights = np.polynomial.hermite.hermgauss(12)
-        return sum(w*activity(laser+np.sqrt(2.)*sigma*z)
-                   for z, w in zip(nodes, weights))/np.sqrt(np.pi)
-    lo, hi = laser[0]-8*sigma, laser[-1]+8*sigma
-    count = int(np.ceil((hi-lo)/min(gamma/5, sigma/2)))+1
-    if count > 1048576:
-        raise ValueError('narrow widths require a smaller laser range or fewer separated windows')
-    x = np.linspace(lo, hi, count)
-    values = activity(x)
-    out = np.empty((len(laser), values.shape[1]))
-    block = max(1, 1048576//count)
-    for start in range(0, len(laser), block):
-        sl = slice(start, start+block)
-        kernel = np.exp(-.5*((laser[sl, None]-x)/sigma)**2)
-        out[sl] = (kernel @ values)/kernel.sum(axis=1, keepdims=True)
-    return out
-
-
 def profiles(frequency, displacement, e00, dipole, *, grid, laser=None, gamma=50., sigma=0.,
-             order=1, car=None):
+             order=1, car=None, excited_frequency=None, direction=None, tensor='norm',
+             disorder='independent'):
     """Zero-temperature absorption and resonance Raman excitation profiles.
 
-    One Condon state with equal frequencies and parallel modes (IMDHO).
+    Use scalar e00 and one mode vector for a single state. For multiple
+    states pass a vector of 0-0 energies, a (state, mode) displacement
+    matrix and optionally excited frequencies of the same shape. Dipoles
+    are magnitudes. Direction rows are normalized, defaulting to parallel.
+    Tensor 'norm' uses the squared Frobenius norm, 'isotropic' the usual
+    Raman activity. Gaussian gap shifts are independent or shared.
     Use order=0 for absorption only, 1 for fundamentals, 2 to include
-    overtones and combinations. The default laser grid is the absorption
-    grid. 'raman' has one column per final state, in relative units with
-    the incident times cubed scattered wavenumber prefactor. Optional
-    car sets the largest Raman intensity relative to peak absorption.
+    overtones and combinations. Optional car sets the largest Raman
+    intensity relative to peak absorption. See docs/M3_ASA_SURFACES.md.
     """
     if isinstance(order, bool) or not isinstance(order, (int, np.integer)) or order not in (0, 1, 2):
         raise ValueError('order must be 0, 1 or 2')
-    mu = _positive(dipole, 'dipole')
-    g, s = vib._widths(gamma, sigma)
-    if order and g == 0:
-        raise ValueError('inhomogeneously averaged Raman profiles require positive gamma')
     if not order and (car is not None or laser is not None):
         raise ValueError('laser and car require a Raman profile')
-    a = vibronic.spectrum(frequency, displacement, e00, [mu, 0., 0.], grid=grid,
-                          temperature=0., gamma=g, sigma=s)
-    freq, k = a['mode_frequency'], a['displacement']
-    out = dict(grid=a['grid'], absorption=a['absorption'], e00=a['e00'], dipole=mu,
-               frequency=freq, displacement=k, gamma=g, sigma=s, order=order)
+    if tensor not in ('norm', 'isotropic') or disorder not in ('independent', 'shared'):
+        raise ValueError('unknown Raman tensor or disorder model')
+    grid = vibronic._grid(grid)
+    freq = vib._frequencies(frequency, 'ground frequencies')
+    if any(isinstance(x, (bool, np.bool_)) for x in (e00, dipole, gamma, sigma)):
+        raise ValueError('expected numeric energies, dipoles and widths')
+    energy = _real(e00, 'e00')
+    scalar = energy.ndim == 0
+    e = vib._frequencies(np.atleast_1d(energy), '0-0 energies')
+    mu, g, s = (_vector(v, name, e.shape) for v, name in
+                ((dipole, 'dipole'), (gamma, 'gamma'), (sigma, 'sigma')))
+    if np.any(mu <= 0.) or np.any(g < 0.) or np.any(s < 0.) or np.any(g+s <= 0.):
+        raise ValueError('expected positive dipoles and nonnegative widths with positive total width')
+    if order and np.any(g == 0.):
+        raise ValueError('inhomogeneously averaged Raman profiles require positive gamma')
+    if disorder == 'shared' and np.any(s != s[0]):
+        raise ValueError('a shared gap shift requires equal sigma for every state')
+    shape = (len(e), len(freq))
+    k = _real(displacement, 'displacement')
+    if k.shape != (freq.shape if scalar else shape):
+        raise ValueError('expected one signed displacement per state and mode')
+    k = k.reshape(shape)
+    if excited_frequency is not None and np.shape(excited_frequency) not in (freq.shape, shape):
+        raise ValueError('expected a mode vector or a state-by-mode array of excited frequencies')
+    fe = _vector(freq if excited_frequency is None else excited_frequency, 'excited frequencies', shape)
+    if np.any(fe <= 0.):
+        raise ValueError('excited frequencies must be positive')
+    if direction is not None and np.shape(direction) not in ((3,), (len(e), 3)):
+        raise ValueError('expected three dipole direction components per state')
+    unit = _vector([1., 0., 0.] if direction is None else direction, 'direction', (len(e), 3))
+    norms = np.linalg.norm(unit, axis=1)
+    if np.any(norms == 0.) or not np.isfinite(norms).all():
+        raise ValueError('expected a nonzero dipole direction for each state')
+    unit /= norms[:, None]
+    pairs = None
+    if order:
+        laser = vib._frequencies(grid if laser is None else np.atleast_1d(laser), 'lasers')
+        if np.any(np.diff(laser) <= 0):
+            raise ValueError('expected strictly increasing laser wavenumbers')
+        pairs = np.triu_indices(len(freq) if order == 2 else 0)
+    components, strength, diagonal = _asa_profiles.calculate(
+        grid, laser, freq, fe, k, e, mu, unit, g, s, pairs, tensor, disorder)
+    out = dict(grid=grid, absorption=components.sum(axis=1), components=components,
+               frequency=freq, order=order, tensor=tensor, disorder=disorder)
+    for key, value in dict(e00=e, dipole=mu, gamma=g, sigma=s, direction=unit,
+                           excited_frequency=fe, displacement=k).items():
+        out[key] = value if not scalar else (value[0] if value.ndim > 1 else float(value[0]))
     if not order:
         return out
-    laser = vib._frequencies(a['grid'] if laser is None else np.atleast_1d(laser), 'lasers')
-    if np.any(np.diff(laser) <= 0):
-        raise ValueError('expected strictly increasing laser wavenumbers')
-    i, j = np.triu_indices(len(freq) if order == 2 else 0)
+    i, j = pairs
     shift = np.r_[freq, freq[i]+freq[j]]
     band = np.column_stack((np.r_[np.arange(len(freq)), i], np.r_[np.full(len(freq), -1), j]))
-
-    def activity(x):
-        coeff, _ = rraman._propagator(freq, k, x-e00, g, 0., (i, j), None)
-        return 12*mu**4*abs(coeff)**2
-
-    strength = _average(laser, activity, g, s)
     scattered = np.maximum(laser[:, None]-shift, 0.)
-    raman = strength*(laser[:, None]/vib._WN)*(scattered/vib._WN)**3
+    photons = (laser[:, None]/vib._WN)*(scattered/vib._WN)**3
+    raman = strength*photons
     scale = 1.
     if car is not None:
-        if raman.max() == 0. or a['absorption'].max() == 0.:
+        if raman.max() == 0. or out['absorption'].max() == 0.:
             raise ValueError('car requires nonzero absorption and Raman peaks')
-        scale = _positive(car, 'car')*a['absorption'].max()/raman.max()
+        scale = _positive(car, 'car')*out['absorption'].max()/raman.max()
     out.update(laser=laser, band=band, shift=shift, activity=strength,
-               raman=scale*raman, raman_scale=scale)
+               raman=raman, raman_diagonal=diagonal*photons)
+    _scale_raman(out, scale)
     return out
+
+
+def _scale_raman(result, scale):
+    result['raman_scale'] = scale
+    result['raman'] *= scale
+    result['raman_diagonal'] *= scale
+    result['raman_interference'] = result['raman']-result['raman_diagonal']
 
 
 def _observations(y, weights, shape, name):
@@ -133,6 +151,10 @@ def _fit(evaluate, initial, names, observations, vary, bounds, max_nfev):
         bounds = {}
     if set(bounds).difference(names) or (vary is not None and set(vary).difference(names)):
         raise ValueError('unknown fitting parameter')
+    # Relative signs affect interference between electronic states.
+    signed = set()
+    if 'raman' in observations and initial['components'].shape[1] > 1:
+        signed.add('displacement')
     start, lower, upper, labels = [], [], [], []
     masks = {}
     for name in names:
@@ -142,24 +164,29 @@ def _fit(evaluate, initial, names, observations, vary, bounds, max_nfev):
             raise ValueError('vary must contain boolean masks')
         mask = np.broadcast_to(mask, p.shape)
         if name == 'dipole' and 'absorption' not in observations:
-            if vary is not None and mask.any():
-                raise ValueError('relative Raman intensities cannot determine a dipole magnitude')
-            mask = np.zeros_like(mask)
+            if vary is None:
+                mask = np.zeros_like(mask)
+            elif mask.all():
+                raise ValueError('relative Raman intensities cannot determine the absolute dipole scale')
         masks[name] = mask
         if not mask.any():
             continue
-        lo, hi = bounds.get(name, (0., None))
-        lo = _vector(lo, 'lower bound', p.shape)[mask]
+        lo, hi = bounds.get(name, (None if name in signed else 0., None))
+        if lo is None and name in signed:
+            lo = np.full(p[mask].shape, -np.inf)
+        else:
+            lo = _vector(lo, 'lower bound', p.shape)[mask]
         hi = np.full(lo.shape, np.inf) if hi is None else _vector(hi, 'upper bound', p.shape)[mask]
-        val = abs(p[mask])
-        if np.any(lo < 0.) or np.any(lo >= hi) or np.any(val < lo) or np.any(val > hi):
+        val = p[mask] if name in signed else abs(p[mask])
+        if (name not in signed and np.any(lo < 0.)) or np.any(lo >= hi) or np.any(val < lo) or np.any(val > hi):
             raise ValueError(f'invalid bounds or starting values for {name}')
-        if np.any(val == 0.):
+        if name not in signed and np.any(val == 0.):
             raise ValueError(f'start variable {name} entries at nonzero values')
         start.extend(val)
         lower.extend(lo)
         upper.extend(hi)
-        labels.extend([f'{name}[{i}]' for i in np.flatnonzero(mask)] if p.ndim else [name])
+        for index in np.argwhere(mask):
+            labels.append(name+'['+','.join(map(str, index))+']' if p.ndim else name)
     ndata = sum(np.count_nonzero(w) for _, w in observations.values())
     if not start or ndata < len(start)+int('raman' in observations):
         raise ValueError('need free parameters and at least as many active data as fitted parameters')
@@ -170,8 +197,8 @@ def _fit(evaluate, initial, names, observations, vary, bounds, max_nfev):
         for name, mask in masks.items():
             v = np.array(initial[name], dtype=float)
             size = np.count_nonzero(mask)
-            # Intensities cannot determine the sign of an isolated normal mode.
-            v[mask] = np.sign(v[mask])*vector[offset:offset+size]
+            sign = 1. if name in signed else np.sign(v[mask])
+            v[mask] = sign*vector[offset:offset+size]
             kw[name] = v if v.ndim else float(v)
             offset += size
         r = evaluate(**kw)
@@ -182,8 +209,7 @@ def _fit(evaluate, initial, names, observations, vary, bounds, max_nfev):
                 norm = np.sum(a*a)
                 if norm == 0.:
                     raise ValueError('no active Raman intensity for the requested observations')
-                r['raman_scale'] = max(0., float(np.sum(a*y*w)/norm))
-                r[key] *= r['raman_scale']
+                _scale_raman(r, max(0., float(np.sum(a*y*w)/norm)))
             r[key+'_residual'] = r[key]-y
             residual.append((w*r[key+'_residual']).ravel())
         return r, np.concatenate(residual)
@@ -216,14 +242,18 @@ def fit_bands(grid, absorption, energy, dipole, *, gamma=0., sigma=0., weights=N
 
 def fit_profiles(frequency, displacement, e00, dipole, *, grid, absorption=None, laser=None,
                  raman=None, gamma=50., sigma=0., order=1, weights=None, raman_weights=None,
-                 vary=None, bounds=None, max_nfev=100):
-    """Fit absolute absorption and/or relative Raman profiles with one gap.
+                 vary=None, bounds=None, max_nfev=100, excited_frequency=None, direction=None,
+                 tensor='norm', disorder='independent'):
+    """Fit absorption and/or Raman profiles of one or more electronic surfaces.
 
     Supply Raman data as (lasers, bands). One nonnegative scale is fitted
-    across all Raman samples. With Raman data alone the dipole is fixed.
+    across all Raman samples. With Raman data alone leave at least one
+    dipole magnitude fixed to anchor the scale. The default fixes them all.
     The two data blocks use separate peak and sample-count normalization.
-    Signed starting displacements retain their signs, with bounds on
-    magnitudes. Vary and bounds follow fit_bands. Frequencies stay fixed.
+    A single state's displacement signs are fixed. Multiple states with
+    Raman data fit signed displacements. Excited frequencies can vary. Ground
+    frequencies and dipole directions stay fixed. A shared gap shift fits
+    one common sigma. Vary and bounds otherwise follow fit_bands.
     """
     if absorption is None and raman is None:
         raise ValueError('supply absorption or Raman measurements')
@@ -233,13 +263,19 @@ def fit_profiles(frequency, displacement, e00, dipole, *, grid, absorption=None,
         raise ValueError('Raman observations require order 1 or 2')
 
     def evaluate(**kw):
-        return profiles(frequency, grid=grid, laser=laser, order=order if raman is not None else 0, **kw)
+        return profiles(frequency, grid=grid, laser=laser, order=order if raman is not None else 0,
+                        direction=direction, tensor=tensor, disorder=disorder, **kw)
 
-    initial = evaluate(displacement=displacement, e00=e00, dipole=dipole, gamma=gamma, sigma=sigma)
+    initial = evaluate(displacement=displacement, e00=e00, dipole=dipole, gamma=gamma,
+                       sigma=sigma, excited_frequency=excited_frequency)
+    if disorder == 'shared':
+        initial['sigma'] = float(np.atleast_1d(initial['sigma'])[0])
+    names = ('e00', 'dipole', 'gamma', 'sigma', 'displacement')
+    if excited_frequency is not None:
+        names += ('excited_frequency',)
     obs = {}
     if absorption is not None:
         obs['absorption'] = _observations(absorption, weights, initial['absorption'].shape, 'absorption')
     if raman is not None:
         obs['raman'] = _observations(raman, raman_weights, initial['raman'].shape, 'raman')
-    return _fit(evaluate, initial, ('e00', 'dipole', 'gamma', 'sigma', 'displacement'), obs,
-                vary, bounds, max_nfev)
+    return _fit(evaluate, initial, names, obs, vary, bounds, max_nfev)
