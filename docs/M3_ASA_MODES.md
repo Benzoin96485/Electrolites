@@ -149,7 +149,9 @@ The extra initial phase and population of a downward transition still
 apply. Many thermally active modes can make the number of base levels
 large. Mode mixing increases the cost of the recurrence. These fits
 assume harmonic oscillators, real coordinate-independent dipoles and
-the resonant term only.
+the resonant term only. For [linear transition dipoles](M3_ASA_HT.md)
+the Hermite recurrence also handles parallel modes, since a dipole
+can change the occupations on either side of the propagator.
 
 ## Validation
 

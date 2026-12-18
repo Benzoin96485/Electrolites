@@ -9,7 +9,7 @@ from scipy.special import eval_hermite, factorial, voigt_profile
 from .asa_poles import _mean, _product
 
 
-def _quadrature(f, fe, k, j, ground, excited):
+def _quadrature(f, fe, k, j, ground, excited, moment=None):
     """Integrate normalized oscillator wavefunctions directly in ground coordinates."""
     n = len(f)
     transform = np.sqrt(fe[:, None]/f)*np.linalg.inv(j)
@@ -18,7 +18,7 @@ def _quadrature(f, fe, k, j, ground, excited):
     center = np.linalg.solve(h, a @ k)
     offset = transform @ (center-k)
     # A product of two Gaussians times a polynomial of known total degree.
-    degree = int(ground.sum(axis=1).max()+excited.sum(axis=1).max())
+    degree = int(ground.sum(axis=1).max()+excited.sum(axis=1).max())+int(moment is not None)
     x, w = np.polynomial.hermite.hermgauss(degree//2+2)
     indices = np.indices((len(x),)*n).reshape(n, -1)
     u = center[:, None]+np.linalg.solve(np.linalg.cholesky(h).T, np.sqrt(2.)*x[indices])
@@ -32,7 +32,30 @@ def _quadrature(f, fe, k, j, ground, excited):
         p = eval_hermite(m, q)/np.sqrt(2.**m*factorial(m))
         return p[levels, np.arange(n)].prod(axis=1)
 
-    return (polynomials(u, ground)*weights) @ polynomials(v, excited).T
+    left = polynomials(u, ground)*weights
+    right = polynomials(v, excited).T
+    if moment is None:
+        return left @ right
+    mu, derivative, center = moment
+    field = mu+(u.T-center) @ derivative
+    return np.stack([(left*component) @ right for component in field.T], axis=-1)
+
+
+def _polarizations(a, tensor):
+    """Integrate the polarized intensities without tensor invariants."""
+    if tensor == 'norm':
+        return a.reshape(*a.shape[:2], 9)
+    if tensor == 'symmetric':
+        a = (a+a.swapaxes(-2, -1))/2
+    # The icosahedron integrates spherical quartics exactly. Opposite
+    # incident polarizations coincide. Average the unanalysed transverse
+    # channel over azimuth around each incident polarization.
+    phi = (1+np.sqrt(5))/2
+    axes = np.array([np.roll([0., s, phi], i) for i in range(3) for s in (-1., 1.)])
+    axes /= np.sqrt(1+phi**2)
+    scattered = a @ axes.T
+    parallel = np.einsum('...ij,ji->...j', scattered, axes)
+    return np.concatenate((parallel, scattered.reshape(*a.shape[:2], -1)), axis=-1)*np.sqrt(15/48)
 
 
 def _initial(freq, kt, tail):
@@ -47,7 +70,7 @@ def _initial(freq, kt, tail):
 
 def reference(frequency, displacement, e00, dipole, *, grid, laser, gamma, sigma,
               direction, excited_frequency, duschinsky, temperature, disorder, tensor,
-              levels=24, tail=1e-13):
+              levels=24, tail=1e-13, dipole_derivative=None, dipole_origin='ground'):
     """Sum all signed inelastic channels through order two on one or two modes.
 
     The benchmark inputs specify explicit state axes and full J matrices.
@@ -71,8 +94,12 @@ def reference(frequency, displacement, e00, dipole, *, grid, laser, gamma, sigma
     unit = np.asarray(direction)/np.linalg.norm(direction, axis=1)[:, None]
     tables = []
     for s, fe in enumerate(excited_frequency):
-        fc = _quadrature(f, fe, displacement[s], duschinsky[s], needed, quanta)
-        tables.append((e00[s]+quanta @ fe, fc*dipole[s]))
+        moment = None
+        if dipole_derivative is not None:
+            origin = displacement[s] if dipole_origin == 'excited' else 0.
+            moment = dipole[s]*unit[s], dipole_derivative[s], origin
+        fc = _quadrature(f, fe, displacement[s], duschinsky[s], needed, quanta, moment)
+        tables.append((e00[s]+quanta @ fe, fc*dipole[s] if moment is None else fc))
     total = np.zeros((len(laser), len(delta)))
     diagonal = np.zeros_like(total)
     absorption = np.zeros(len(grid))
@@ -84,18 +111,30 @@ def reference(frequency, displacement, e00, dipole, *, grid, laser, gamma, sigma
             c = overlaps[index[tuple(occupation)]]
             e = energy-occupation @ f
             g, w = gamma[s], sigma[s]
-            absorption += p*(voigt_profile(grid[:, None]-e, w, g) @ (c*c))
-            numerators = (overlaps[dest]*c).T
+            if dipole_derivative is None:
+                intensity = c*c
+                numerators = (overlaps[dest]*c).T
+            else:
+                intensity = (c*c).sum(axis=1)
+                dyads = np.einsum('fvi,vj->vfij', overlaps[dest], c)
+                numerators = _polarizations(dyads, tensor).reshape(len(e), -1)
+            absorption += p*(voigt_profile(grid[:, None]-e, w, g) @ intensity)
             keep = abs(numerators).max(axis=1) > 1e-17
             poles.append((e[keep], g, numerators[keep], _mean(e[keep], laser, g, w)))
-        d = sum(_product(a, a, True) for a in poles)
+        def product(a, b, common):
+            y = _product(a, b, common)
+            return y.reshape(len(laser), len(dest), -1).sum(axis=2)
+
+        d = sum(product(a, a, sigma[s] > 0.) for s, a in enumerate(poles))
         diagonal[:, active] += p*d
         for s, a in enumerate(poles):
             for r in range(s):
-                w = (unit[s] @ unit[r])**2
-                if tensor == 'isotropic':
-                    w = (1+7*w)/8
-                d += 2*w*_product(a, poles[r], disorder == 'shared')
+                w = 1.
+                if dipole_derivative is None:
+                    w = (unit[s] @ unit[r])**2
+                    if tensor != 'norm':
+                        w = (1+7*w)/8
+                d += 2*w*product(a, poles[r], disorder == 'shared' and sigma[s] > 0.)
         total[:, active] += p*d
     photons = 12*laser[:, None]*np.maximum(laser[:, None]-delta @ f, 0.)**3/wn**2
     eps = 2*np.pi*nist.ALPHA**2*nist.BOHR_SI*nist.AVOGADRO/(30*np.log(10.)*wn)
