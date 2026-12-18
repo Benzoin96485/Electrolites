@@ -145,7 +145,8 @@ All explicitly supplied excited frequencies are free by default.
 Select a subset using `vary`. Even when a mode vector is broadcast at
 initialization, each surface has independent frequency variables.
 Matrix masks and bounds use `(state, mode)` order. A multi-state fit with
-Raman data varies signed displacements. Without mode mixing, absorption-only and
+Raman data varies signed displacements. For constant moments without
+mode mixing, absorption-only and
 one-state fits use bounds on magnitudes. Relative Raman data alone require a
 dipole scale anchor. By default all dipole magnitudes are fixed in this
 case. Select a subset to fit ratios. Use state-specific bounds where
@@ -176,8 +177,9 @@ $4\times10^{-15}$ of its peak. All four fits recover the 15 or 16
 parameters, with held-out discrepancies below $10^{-10}$ of peak.
 These are noiseless simulations. Rank reflects local identifiability.
 These controls use parallel modes at 0 K. The [thermal and rotated-mode
-checks](M3_ASA_MODES.md#validation) include hot bands. Transition-moment
-derivatives remain outside the ASA model.
+checks](M3_ASA_MODES.md#validation) include hot bands. The
+[linear dipole extension](M3_ASA_HT.md) handles ordered tensor
+components and signed transition-moment derivatives.
 
 ```bash
 python -m benchmarks.asa_surfaces

@@ -5,6 +5,7 @@ from functools import cached_property
 from math import fsum, sqrt
 
 import numpy as np
+from scipy.sparse import csr_matrix
 from scipy.special import eval_genlaguerre
 
 from . import _vibronic as vib
@@ -132,6 +133,8 @@ def _recurrence(requests):
 class Transitions:
     """One block of inelastic amplitudes. Distinct initial levels are incoherent."""
 
+    components = 1
+
     def __init__(self, freq, paths, levels, populations, kt):
         self.modes = len(freq)
         self.levels = levels
@@ -204,8 +207,9 @@ class Transitions:
         else:
             phase *= np.exp(1j*np.outer(self.energy, t))[:, None, :]
             values = self._mixed(z, overlap)
-        values *= phase.reshape(values.shape)
-        return values.T
+        values = values.reshape(-1, self.components, len(t))
+        values *= phase.reshape(-1, 1, len(t))
+        return values.reshape(-1, len(t)).T
 
     def _mixed(self, z, overlap):
         # Both external legs are in ground coordinates. The intermediate
@@ -228,3 +232,71 @@ class Transitions:
                 h += factor*matrix[:, i % n, j % n]*coeff[p]
             h *= scale
         return coeff[columns]
+
+
+class DipoleTransitions(Transitions):
+    """Apply the linear electric dipole at both ends of the oscillator propagator."""
+
+    components = 9
+
+    def __init__(self, freq, paths, levels, populations, kt, intercept, derivative):
+        super().__init__(freq, paths, levels, populations, kt)
+        active = np.flatnonzero(derivative.any(axis=1))
+
+        def neighbours(state):
+            # x_j |n> = (sqrt(n_j)|n-e_j> + sqrt(n_j+1)|n+e_j>)/sqrt(2).
+            if intercept.any():
+                yield tuple(sorted(state.items())), intercept
+            for j in active:
+                if state[j]:
+                    yield tuple(sorted((state-Counter([j])).items())), sqrt(state[j]/2)*derivative[j]
+                yield tuple(sorted((state+Counter([j])).items())), sqrt((state[j]+1)/2)*derivative[j]
+
+        keys = {}
+        rows, cols, data = [], [], []
+        for i, level in enumerate(levels):
+            base = Counter({j: level[j] for j in np.flatnonzero(level)})
+            for line, (lower, upper) in enumerate(self.paths):
+                start = 9*(i*len(self.paths)+line)
+                incoming = list(neighbours(base+Counter(lower)))
+                for left, outgoing in neighbours(base+Counter(upper)):
+                    for right, incident in incoming:
+                        # Only the *oscillator* propagator is symmetric. Keep
+                        # outgoing and incident Cartesian indices in order.
+                        a, b = sorted((left, right))
+                        key = a+tuple((j+self.modes, q) for j, q in b)
+                        col = keys.setdefault(key, len(keys))
+                        weights = np.outer(outgoing, incident).ravel()
+                        indices = np.flatnonzero(weights)
+                        rows.extend(start+indices)
+                        cols.extend([col]*len(indices))
+                        data.extend(weights[indices])
+        self.plan = _recurrence(keys)
+        self.contract = csr_matrix((data, (rows, cols)), shape=(9*len(self.channels), len(keys)))
+
+    def _mixed(self, z, overlap):
+        # The initial phase and population belong to the physical initial
+        # state, even when the incident dipole raises or lowers a quantum.
+        return self.contract @ super()._mixed(z, overlap)
+
+
+def blocks(ground, paths, ensemble, kt, states, moments):
+    """Batch initial levels and final channels before expanding dipole products."""
+    levels, population, _ = ensemble
+    limit = 256
+    if moments is not None:
+        # Each vertex reaches up to two neighbours per active mode.
+        active = max(np.count_nonzero(d.any(axis=1)) for _, d in moments)
+        limit = max(1, min(limit//9, 4096//(1+2*active)**2))
+    batch = max(1, limit//len(paths))
+    for start in range(0, len(levels), batch):
+        sl = slice(start, start+batch)
+        for offset in range(0, len(paths), limit):
+            sub = paths[offset:offset+limit]
+            args = ground, sub, levels[sl], population[sl], kt
+            if moments is None:
+                group = [Transitions(*args)]*states
+            else:
+                group = [DipoleTransitions(*args, *moment) for moment in moments]
+            if len(group[0].channels):
+                yield offset+group[0].channels, group

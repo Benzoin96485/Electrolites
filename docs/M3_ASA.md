@@ -10,7 +10,8 @@ This page covers Simple and the one-state IMDHO case in the
 For IMDHOFA or multiple electronic states see [frequency changes and
 electronic interference](M3_ASA_SURFACES.md). For finite temperatures,
 anti-Stokes and difference bands or Duschinsky mixing see
-[thermal ASA profiles and fits](M3_ASA_MODES.md).
+[thermal ASA profiles and fits](M3_ASA_MODES.md). For signed derivatives
+on both Raman transitions see [linear dipole fits](M3_ASA_HT.md).
 
 ## Unresolved bands
 
@@ -102,9 +103,10 @@ six. For electronic input, take `mode_frequency`, `displacement`,
 Both fits use bounded nonlinear least squares. The default varies all
 nonzero entries of the fit parameters. Supply `vary` to select only certain parameters,
 for example `vary={'e00': True, 'displacement': [True, False]}`.
-Initialize free parameters away from zero. The `bounds` dictionary
+Initialize free magnitudes away from zero. The `bounds` dictionary
 maps names to lower and upper bounds, with scalar or per-parameter
-entries. For one state without rotation, displacement bounds apply to magnitudes. Distinct center
+entries. For one Condon state without rotation, displacement bounds
+apply to magnitudes. Distinct center
 intervals help keep overlapping bands identifiable.
 
 Each data block contributes half the mean weighted squared deviation

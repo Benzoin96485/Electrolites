@@ -429,3 +429,136 @@ establish the internal formula or resolve the reverse fluorescence case.
 Electrolites retains the unitary convention, which preserves complete
 oscillator strength sums under an invertible coordinate change. The
 diagnostic factors are confined to the benchmark.
+
+## Linear dipoles in ESD Raman spectra
+
+**Assessment.** ORCA 7.0.0 ESD(RR) gives a symmetric-tensor activity
+in the zero-displacement controls. This is an observable convention.
+A separate discrepancy survives for collinear moments, where the
+antisymmetric part vanishes. On the displaced surfaces tested, the
+second-order spectrum behaves as if both single-derivative contributions
+came from the incident transition. This is evidence of a likely error
+in those HT amplitudes. The executable is a black box. This conclusion
+does not identify the internal cause or apply to `orca_asa` fits.
+
+### Holding the surfaces fixed
+
+The [data](../benchmarks/data/asa_ht_orca7.json) contain 30 pairs of
+ORCA inputs with 65,536 and 262,144 time points. Each successful member
+uses 0 K, Lorentzian damping of 600 cm⁻¹, three or four incident
+frequencies and two Raman orders. The HT decks set `DoHT true`,
+`FastDer false`, `DelQ 0.01` and zero `RRTcutDer` and `RRTcutJ`.
+The [replay](../benchmarks/asa_ht_orca.py) uses the printed dipoles,
+derivatives, frequencies, 0–0 gaps and displacements without optimizing
+them. Some controls prescribe `TDip` or substitute Hessians to isolate
+one variable. Their intensities are diagnostic.
+
+Of the 30 pairs, 29 finished on both grids, including three
+constant-dipole controls. H₂ along x (`hz`) failed on both grids
+during the VG displacement with `BLAS_InvertMatrix` and LAPACK code
+6. Both invocations returned zero and neither produced a spectrum.
+The extraction checks normal termination, ESD completion and spectral
+samples separately. H₂ along z (`hx`) completed. This is insufficient
+to infer the mathematical cause of the singular inversion.
+
+Each order is sampled at the nearest bins to every harmonic line and
+±5 cm⁻¹ from its center. We use the [ESD output convention](M3_RRAMAN.md)
+including the factor $(2\pi)^{-2}$ and the 10 cm⁻¹ FWHM output kernel.
+Errors below are maximum absolute differences divided by the ORCA
+**total** peak on the sampled grid for each laser, then maximized over
+lasers. The two orders use the same denominator. A small reference
+peak can give an error above 100%. No gain is fitted.
+
+### A tensor convention that can be checked without displacement
+
+In `hh` and `zz` the same H₂ Hessian supplies both surfaces, $k=0$
+and $J=1$. The printed derivative is along z. Use a reference dipole
+of 0.15 a.u. along x or z. Write $R_v$ for a resonant denominator
+inverted at intermediate level $v$. Only $v=0,1$ are accessible from
+the ground vacuum. The fundamental has amplitudes $a=m D R_0/\sqrt2$
+and $b=m D R_1/\sqrt2$ on the two different dipole insertions.
+Parallel moments give $12|a+b|^2$. For perpendicular moments the
+[symmetric activity](M3_ASA_HT.md#ordered-scattering-amplitudes) is
+$12(7/16)|a+b|^2$. The full angular observable would also contain
+$12(5/16)|a-b|^2$. The overtone only contains the double derivative
+$D^2 R_1/\sqrt2$.
+
+On both grids the recorded first-order spectra have a perpendicular
+to parallel ratio of **7/16** to within 3 parts per million. The
+second-order ratio is one. Water with identical Hessians (`xz`, `xx`)
+gives the same ratios. Doubling the parallel reference moment (`xx2`)
+multiplies the first order by four and leaves the second unchanged.
+Swapping the water axes in the displaced controls (`transverse` and
+`rot`, `y` and `ry`) changes the largest sampled deviation by less than
+0.006% of the global peak. These controls support a symmetric observable
+as in [ESD Eq. 5.64](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/esd.html).
+They give no evidence for an axis-order defect.
+
+### Which dipole carries the derivative
+
+Use the excited minimum as expansion point and set
+$L=D^T(x-k)$. Expansion of the resonant numerator in
+[ESD Eq. 5.66](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/esd.html)
+gives four ordered terms for each initial and final level,
+
+$$
+ F=\langle f|mGm|i\rangle,\quad
+ I=\langle f|mGL|i\rangle,\quad
+ O=\langle f|LGm|i\rangle,\quad
+ H=\langle f|LGL|i\rangle .
+$$
+
+Here $m$ is the reference vector and the tensor indices are suppressed.
+$G$ is the excited-state resolvent. The sum is $F+I+O+H$.
+Even for one Cartesian direction $I$ and $O$ can differ because
+$x$ and $G$ need not commute. Independent wavefunction quadrature
+and sums over intermediate levels reproduce the
+[time-domain model](M3_ASA_HT.md) within $10^{-13}$ of peak in 25
+HT cases. The large displacement in HOF exceeds the small-basis
+cutoff for this check. The independent sums use 48 levels for one
+active mode, 24 per mode for two and total excitation through 19 for
+three. The two diagnostic columns below replace **only** $I+O$ by
+$2I$ or $2O$ before the symmetric activity is formed.
+
+| Case | Fundamental | Order two, coarse | Order two, fine | $2I$, coarse | $2I$, fine | $2O$, fine |
+|---|---:|---:|---:|---:|---:|---:|
+| H₂, `h2` | 0.0940% | 29.416% | 28.201% | 1.267% | 0.3166% | 59.502% |
+| H₂, `m-1` | 0.0670% | 52.218% | 52.156% | 0.175% | 0.0439% | 85.179% |
+| H₂, `m2` | 0.4405% | 179.844% | 181.162% | 1.617% | 0.4070% | 708.960% |
+| H₂O, TDA | 0.0317% | 29.908% | 29.947% | 0.079% | 0.0231% | 54.590% |
+| H₂O, TDHF | 0.0332% | 27.633% | 27.672% | 0.075% | 0.0214% | 50.884% |
+| H₂O, PBE0 | 0.0289% | 29.647% | 29.674% | 0.079% | 0.0207% | 54.146% |
+| H₂O, `transverse` | 0.0309% | 42.797% | 42.818% | 0.057% | 0.0200% | 52.400% |
+
+For H₂, `m-3` through `m3` set the z component to ±0.15, ±0.30
+and ±0.45 a.u. The $2I$ order-two error stays below 0.87% on the
+fine grid across all six. The *same* change spoils the fundamental,
+giving a 23.93% error in TDA water. In the nearly dark controls
+(`dark` and `h-dark`, magnitude $10^{-5}$) the two single-derivative
+terms are small and the original order-two error is below 0.14%.
+Thus a common scale factor, a uniform change of derivative sign or
+the angular convention alone would not explain the pattern.
+
+For the projected water surface `mixj`, transform the printed
+mass-weighted derivative with $J^{-T}$ before converting it to
+dimensionless ground coordinates. The fundamental error falls from
+10.918% to 1.331%. Applying the [excited integration measure](#projected-mode-matrices-and-absolute-intensities)
+then gives 0.00345%. With this measure the order-two error is
+19.639% for $I+O$, 0.00314% for $2I$ and 36.985% for $2O$.
+The coordinate conversion and normalization explain the fundamental
+and leave the order-two anomaly visible. Electrolites keeps unitary
+normalization and both physical dipole insertions.
+
+### Reproduction
+
+```bash
+python -m benchmarks.asa_ht_orca
+python -m pytest -q tests/test_asa_ht.py
+```
+
+The separate `ORCA7-ASA-HT.zip` archive contains the decks, Hessians,
+logs, return codes, 200 sets of verbatim spectral samples, hashes of
+the full spectra and a file manifest. After extraction into a fresh
+directory, `python -m benchmarks.asa_ht_orca --extract "$D" --data "$D/rebuilt.json"`
+regenerates the fixture. The absorption checks reuse the
+[existing paired ESD spectra](M3_VIBRONIC.md).
