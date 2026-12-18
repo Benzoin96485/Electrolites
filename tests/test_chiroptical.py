@@ -7,7 +7,7 @@ from pyscf.data import nist
 from scipy.integrate import quad
 from scipy.special import eval_hermite, factorial, voigt_profile
 
-from benchmarks.chiroptical import DATA, compare, inputs, replay_ht, run, scf_driver
+from benchmarks.chiroptical import DATA, compare, compare_moments, inputs, replay_ht, run, scf_driver
 from electrolites import chiroptical as cp, ops, phosphorescence, soc_td, vibronic
 
 CASES = json.loads(DATA.read_text())['cases']
@@ -240,6 +240,8 @@ def test_joint_moment_derivative_against_smaller_step():
     # Test the separate dispersive control against the external file.
     # The direct oscillator sum above checks the physical bilinear.
     test = compare(row, a, diagnose_ht=True)['hsoh-ht-CPF']
+    physical = compare_moments(row, a)['hsoh-ht-CPF']
+    assert physical['spectrum'] < .00012 and physical['rate'] < .00012
     assert test['diagnostic_limit'] < 2e-5
     assert test['diagnostic_rate_limit'] < 5e-5
 

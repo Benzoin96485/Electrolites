@@ -1,0 +1,209 @@
+# ORCA 7.0.0 discrepancies and reproduction notes
+
+The strongest evidence here comes from comparing two outputs of the
+same ORCA run, testing a symmetry or evaluating a sum with an independent
+closed form. All conclusions below refer to the tested inputs and
+ORCA 7.0.0. The internal causes and the behavior of other releases are
+unknown. The benchmarks retain the original observations alongside any
+alternative interpretation.
+
+## ESD circular spectra with Herzberg–Teller terms
+
+**Assessment.** The tests support two defects in these calculations.
+The circular HT spectrum has the shape of a dispersion signal. In
+circular fluorescence (CPF) the scalar rate also behaves as though the
+term linear in the moment derivatives has the opposite sign. The
+[Electrolites driver](M3_CHIROPTICAL.md) retains the signed transition
+sum. Its benchmark reports the raw discrepancy and tests the alternative
+line shape separately.
+
+### A control that removes electronic-structure disagreement
+
+We ran HSOH at RHF/TDA, def2-SVP, four roots, 0 K. Both surfaces have
+the same Cartesian Hessian. Use an imposed 40000 cm⁻¹ gap, zero displacement,
+parallel modes and purely Gaussian broadening with σ = 40 cm⁻¹. These
+are deliberately constructed surfaces. All moments, including
+the displaced values at ±0.01, come from the individual ORCA output.
+The [check](../benchmarks/esd_ht.py) uses no PySCF electronic calculation,
+optimized amplitudes, shifts or time propagation.
+
+For a linear moment, only the vacuum and one-quantum final states have
+nonzero matrix elements when the minima coincide. The vacuum gives the
+constant Franck–Condon (FC) term. For mode j, the transition coordinate
+matrix element is 1/√2, so the HT rotatory strength is
+Im(d′ⱼ · m′ⱼ*)/2. Each such line has one signed coefficient and one center
+at the gap plus the mode frequency for absorption or minus it for emission.
+This follows directly from the transition sum in the
+[ORCA ESD manual, §5.6.8](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/esd.html).
+A complex electronic phase may affect a numerical derivative. It cannot
+turn the Gaussian for an individual final state into an odd function.
+
+For detuning u let z = u/(√2 σ). We evaluated both the normalized Gaussian
+exp(−z²)/(√(2π) σ) and the odd function −√2 Dawson(z)/(π σ). The second
+function is the dispersive quadrature of the same half-sided transform.
+Both use **identical coefficients and photon factors**. The comparison
+includes all six modes, so tails from neighboring lines are included.
+The following errors are maximum pointwise differences divided by the
+absolute peak of the ORCA **HT component**. The reference is twice the
+1,048,576-point output minus the 524,288-point output on the same photon
+grid. The two uncombined grids are also retained.
+
+| Channel at coincident minima | Gaussian sum | Dispersion test |
+| --- | ---: | ---: |
+| Ordinary absorption | 0.00404% | 130.55% |
+| Ordinary fluorescence | 0.00419% | 135.26% |
+| Circular dichroism (ECD) | 201.75% | 0.05946% |
+| Circular fluorescence (CPF) | 207.41% | 0.06640% |
+| Circular phosphorescence (CPP), level 1 | 204.07% | 0.00152% |
+| CPP, level 2 | 184.58% | 0.01688% |
+| CPP, level 3 | 204.28% | 0.00599% |
+
+In every row the Gaussian FC error is below 0.0002%. The discrepancy
+is selective for the circular derivative contribution. A common intensity
+scale, a handedness reversal or a finite electronic basis cannot explain
+the change in the line shape.
+
+### An internal rate check
+
+For the first CPP level, integrate the printed total power spectrum divided
+by photon wavenumber across the full file. In ORCA's emission units the
+photon energy conversion cancels. The ordinary fluorescence run checks
+that conversion on the same grid.
+
+| Output in s⁻¹ | Coarse | Fine | Two-grid estimate | Independent Gaussian sum |
+| --- | ---: | ---: | ---: | ---: |
+| CPP 1, printed rate | 0.243474 | 0.243153 | 0.242832 | 0.242837 |
+| CPP 1, integrated spectrum | −0.094983 | −0.095021 | −0.095058 | 0.242837 |
+| Fluorescence, printed rate | 5182874 | 5177056 | 5171238 | 5171233 |
+| Fluorescence, integrated spectrum | 5182873.63 | 5177056.07 | 5171239.62 | 5171233 |
+
+The disagreement in sign survives doubling the time grid. A signed
+photon rate can be negative. The issue is that the two representations
+of the **same** rate give opposite signs. The Gaussian lines are well
+inside the window. The closed-form integration of each line uses
+the third moment ν³ + 3νσ². Dispersive tails make a window integral
+sensitive to the endpoints.
+
+### Reversing just one displacement
+
+We moved the excited minimum along the 1122.208 cm⁻¹ ground mode by
+k = ±0.45 in dimensionless units. For emission, the population of line
+n is Poisson with mean k²/2. Dividing its linear coordinate matrix
+element by its FC overlap gives k/2 + n/k for a moment expanded at
+the ground minimum. Reversing k changes the interference between
+the intercept and slope. It leaves the constant and slope-squared
+contributions unchanged. The other modes still contribute one-quantum
+sidebands. The sum includes n from 0 to 13.
+
+| Signed displacement | Channel | ORCA rate, two grids (s⁻¹) | Transition sum (s⁻¹) | Reverse linear term (s⁻¹) |
+| ---: | --- | ---: | ---: | ---: |
+| +0.45 | FLUOR | 5893920 | 5893960 | 4424930 |
+| −0.45 | FLUOR | 4424970 | 4424930 | 5893960 |
+| +0.45 | CPF | 45163.1 | 28978.2 | 45162.2 |
+| −0.45 | CPF | 28978.6 | 45162.2 | 28978.2 |
+
+The FLUOR and CPF inputs use the same geometries and electric moments.
+Their printed K vectors for +0.45 are −0.45 and +0.45 respectively.
+Different coordinate definitions are permissible if all derivatives
+are transformed consistently. A mode phase change must reverse both
+the projection and the slope, preserving the result. Here only CPF
+requires the reversed linear term. Combining that sign with the
+dispersion test reproduces both displaced CPF HT spectra within
+0.011% of peak. The sign and the line shape are independent findings.
+
+### Implications for the original seven spectra
+
+On the original, displaced, finite-temperature cases, the maximum
+raw full-spectrum discrepancy is 165.6% of peak and the signed rate
+discrepancy reaches 415.2%. Replaying the printed moments with the
+**same physical transition sum** as the independent CPU calculation
+reduces the maximum spectral difference to 0.008% for the four singlet
+profiles with supplied Hessians. For the three CPP levels the maximum
+is 1.084% using raw displaced phases and 0.536% after aligning each
+pair of printed moments to the reference pair. A rate difference up
+to 1.59% remains. The electronic calculation uses actual state
+overlaps. Moment alignment is a sensitivity test and can be ill-defined
+for a dark state. The smaller differences still need investigation.
+
+Three additional automatic vertical-gradient ECD outputs for HSOH and
+the two peroxide orientations give the same first magnetic component
+−10−10i followed by two zeros. This looks like an unset value. The
+[comparison](../benchmarks/chiroptical.py) rejects it. Paired ECD
+controls use the corresponding ORCA CPF magnetic moment as an explicit
+input. Treat those controls as conditional.
+
+### Reproduction
+
+The [fixture](../benchmarks/data/esd_ht_orca7.json) includes exact input
+decks and Hessians, printed moment pairs, spectral samples on both grids
+and rates integrated before subsampling. The first block runs offline.
+The plot requires Matplotlib. The last command runs the independent
+electronic calculations and retains the original comparison.
+
+```bash
+python -m benchmarks.esd_ht
+python -m benchmarks.esd_ht --plot /tmp/esd-ht.png
+python -m pytest -q tests/test_esd_ht.py
+python -m benchmarks.chiroptical --compare-moments aligned
+```
+
+For a fresh run set `ORCA` to the absolute executable path and `D` to
+an empty directory. Each geometry is run on two time grids. The
+second extraction below retains every photon sample.
+
+```bash
+python -m benchmarks.esd_ht --write-inputs "$D"
+for d in "$D"/{null,shift}/*; do
+    (cd "$d" && "$ORCA" calc.inp >calc.out) || exit 1
+done
+python -m benchmarks.esd_ht --extract "$D" --full-grid --data "$D/full.json"
+python -m benchmarks.esd_ht --data "$D/full.json"
+```
+
+## Earlier ORCA observations
+
+Run `python -m benchmarks.orca7_checks` to recalculate the following
+six checks from the unmodified reference data. The
+[script](../benchmarks/orca7_checks.py) needs only Python and NumPy.
+The numerical observations are reproducible without an ORCA installation.
+
+| Evidence from ORCA 7.0.0 | Interpretation and independent check |
+| --- | --- |
+| [H₂S triplet TDHF gradient](M3_TRIPLET_GRAD.md). The analytic S y derivative is −0.135535992 Eh/bohr. Central differences of ORCA energies at 0.0002 and 0.0001 bohr both give −0.139827855. | The discrepancy is 0.004292 Eh/bohr and persists with tighter SCF. Electrolites gives −0.139827849. Use the energy differences for this component. |
+| [NH₂ static hyperpolarizability](M3_MULTIPOLE_RESPONSE.md). LibXC TPSS and TPSSh give βzzz of −9.25 million and −52.81 million a.u. Permuting indices changes components by 85298 and 241726. | Static energy derivatives should be symmetric. ORCA finite-field dipoles give −29.26395 and −27.85720, with permutation errors below 0.00286. The analytic values are unreliable for these inputs. |
+| [Water O 1s second-order velocity table](M3_OPS.md). Changing the origin changes the third RHF TDA entry from 0.05716219881 to 0.05717239684. | The table is labeled origin independent. The gap and ordinary velocity strength are unchanged. Full plane-wave strengths agree between codes within 4 × 10⁻¹⁰ on this line. |
+| [Open-shell transient dipoles](M3_UXAS.md). For NH₂ UHF roots 2 → 4, translating the origin changes the length strength from 0.00011230 to 0.23525414. | Orthogonality cancels a constant shift of the position operator. The velocity and plane-wave strengths are invariant. Four molecules show the effect. The documented spin-block overlap model explains the trend empirically. |
+| [Frozen-core IP-EOM Dyson export](M3_UEOM_DYSON.md). For NH₂ the printed alpha hole indices are 3, 4, 4. The largest exported MO components are 2, 3, 3. Beta shows the same one-position offset. | With all electrons, indices agree. Restoring a zero core row raises the frozen-core overlaps above 0.9985. This suggests an export indexing issue. The test does not validate pole strengths. |
+| [H₂ fluorescence](M3_VIBRONIC.md). Of 18 rigid translations, ten gave 1.876299 × 10⁹ and eight gave 4.579361 × 10⁹ s⁻¹. | The product of the dipole and derivative changes sign between groups. Translation leaves the stretch physics unchanged. Independent dipole norms and transition-density tracking support the higher group after grid extrapolation. |
+
+An additional [frozen-core EOM gradient trial](M3_EOM_GRAD.md) for
+water gave −0.083842011 Eh/bohr analytically and +0.13915504 by energy
+differences. That unsupported setup is excluded from the scored reference
+set. It is documented separately from the six fixture checks.
+
+## Differences that need other explanations
+
+* [Hirshfeld populations](M3_POPULATION.md) depend on the pro-atom
+  profiles. Changing the Cu configuration alone reduced a 0.193 e
+  discrepancy to 0.0144 e. For KBr the remaining 0.000215 e difference
+  is comparable to ORCA's own integrated electron-count error. For
+  [EOM populations](M3_EOM_POPULATION.md) the printed Hirshfeld table
+  matches the exported SCF density within 0.00000249 e. Comparing it
+  with the relaxed excited density would introduce a 0.382 e difference
+  on water.
+* [HFLD and LED](M3_HFLD_PAIR_DOMAINS.md) depend on localization
+  and discrete pair selection. Identical Ne···He inputs gave one strong
+  pair four times and zero once. Tighter virtual localization brings
+  three He-cluster LD differences below 9 nEh. For the water dimer
+  a residual 27.22 nEh persists even after tightening. Its cause is open.
+* [Internal conversion](M3_NONRADIATIVE.md) with a fixed gap can differ
+  by over 30-fold when the two water stretches exchange order. With
+  full mode mixing the ammonia controls agree within 0.0001%. Keep the
+  original and mode-matched cases separate.
+* [Raman](M3_RRAMAN.md) HOF errors fall from 34.05% to 0.60% on
+  increasing the time grid from 32768 to 2097152. The separate unequal-
+  frequency water USEJ discrepancy needs further analysis. Projected
+  transformations also have a Jacobian convention.
+* [VCD intensities](M3_VCD.md) show an empirical scale ratio of
+  0.9938223 on 21 RHF lines. Its cause remains open. No such factor is
+  applied to the physical results.

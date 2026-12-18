@@ -3,6 +3,8 @@
 Companion document: [Part 1 — what Electrolites has and ORCA 7.0 does not](ORCA7_COMPARISON_ELECTROLITES_ONLY.md).
 That document also gives the full scope and ground rules.
 
+For numerical checks and limitations see the [ORCA 7 discrepancy log](ORCA7_DISCREPANCIES.md).
+
 ## Scope and ground rules (short form)
 
 * **Versions.** Electrolites `main` at `0f13575` (2026-12-07) on GPU4PySCF 1.8.1, against the

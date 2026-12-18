@@ -446,6 +446,9 @@ modules replaces.
 
 ## Validation and tests
 
+[ORCA 7 discrepancy log](docs/ORCA7_DISCREPANCIES.md) records reproducible
+inconsistencies, sensitivity to model conventions and remaining open cases.
+
 * **Patch modules** are compared with unpatched GPU4PySCF, in separate
   processes because the patches are global.
 * **Added methods** are compared with the CPU code they replace (PySCF 2.13,
