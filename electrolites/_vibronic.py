@@ -31,7 +31,7 @@ def _widths(gamma, sigma):
     return gamma, sigma
 
 
-def _overlap(ground, excited, rotation, k):
+def _overlap(ground, excited, rotation, k, ground_measure):
     # Dimensionless coordinates x_g = X x_e + k. Integrating the product
     # of the two Hermite generating functions gives the Gaussian overlap
     # c exp(u.A.u/2 + u.B.v + v.D.v/2 + a.u + b.v).
@@ -40,6 +40,11 @@ def _overlap(ground, excited, rotation, k):
     sign, logdet = np.linalg.slogdet(x)
     if not sign:
         raise ValueError('singular Duschinsky transformation')
+    if ground_measure:
+        # A direct integral in dQ_g uses the oscillator normalizations
+        # on the original surfaces. The unitary change of coordinates
+        # would also multiply each excited wavefunction by |det J|^-1/2.
+        logdet += np.linalg.slogdet(rotation)[1]
     eye = np.eye(n)
     p_inv = eye + x.T @ x
     p = np.linalg.inv(p_inv)
@@ -61,14 +66,12 @@ def gaussian(z, matrix, b, log_c2):
     return vacuum, q, minus
 
 
-def surface(frequency, displacement, e00, transition_dipole, excited_frequency, duschinsky):
+def harmonic_modes(frequency, displacement, excited_frequency, duschinsky, *, ground_measure=False):
     ground = _frequencies(frequency, 'ground frequencies')
     n = len(ground)
     k = _real(displacement, 'displacement')
-    mu = _real(transition_dipole, 'transition dipole')
-    if k.shape != (n,) or mu.shape != (3,):
-        raise ValueError('expected one displacement per mode and a three-component dipole')
-    e00 = _positive(e00, '0-0 energy')
+    if k.shape != (n,):
+        raise ValueError('expected one displacement per mode')
     excited = ground
     overlap = None
     if excited_frequency is not None or duschinsky is not None:
@@ -77,13 +80,21 @@ def surface(frequency, displacement, e00, transition_dipole, excited_frequency, 
         rot = np.eye(n) if duschinsky is None else _real(duschinsky, 'Duschinsky matrix')
         if excited.shape != (n,) or rot.shape != (n, n):
             raise ValueError('both surfaces and the Duschinsky matrix must span the same modes')
-        overlap = _overlap(ground, excited, rot, k)
+        overlap = _overlap(ground, excited, rot, k, ground_measure)
 
-    return ground, excited, k, mu, e00, overlap
+    return ground, excited, k, overlap
+
+
+def surface(frequency, displacement, e00, transition_dipole, excited_frequency, duschinsky):
+    ground, excited, k, overlap = harmonic_modes(frequency, displacement, excited_frequency, duschinsky)
+    mu = _real(transition_dipole, 'transition dipole')
+    if mu.shape != (3,):
+        raise ValueError('expected a three-component dipole')
+    return ground, excited, k, mu, _positive(e00, '0-0 energy'), overlap
 
 
 def adiabatic_model(mol, hessian, excited_mol, excited_hessian, adiabatic_energy,
-                    transition_dipole, mass):
+                    transition_dipole, mass, *, project_excited=False):
     """Align both mass-weighted Cartesian surfaces in the ground-state frame."""
     energy = _positive(adiabatic_energy, 'adiabatic energy')*_WN
     if (mol.natm != excited_mol.natm or
@@ -109,7 +120,17 @@ def adiabatic_model(mol, hessian, excited_mol, excited_hessian, adiabatic_energy
     # to electron masses once before scaling it by the ground frequencies.
     weighted = modes*mass[None, :, None]
     j = np.einsum('iax,jax->ij', weighted, modes_e @ rotation)
-    k = np.einsum('iax,ax->i', weighted, delta)*np.sqrt(nist.AMU2AU*freq/_WN)
+    if project_excited:
+        # In emission the initially populated surface is the excited one.
+        # Project Q_e = J^T Q_g + K_e and invert once for the shared
+        # x_g = X x_e + k kernel. A projected J need not be orthogonal.
+        ke = -np.einsum('iax,ax->i', modes_e @ rotation, mass[:, None]*delta)
+        if np.linalg.matrix_rank(j) != len(freq):
+            raise ValueError('singular projected mode transformation')
+        j = np.linalg.inv(j.T)
+        k = -(j @ ke)*np.sqrt(nist.AMU2AU*freq/_WN)
+    else:
+        k = np.einsum('iax,ax->i', weighted, delta)*np.sqrt(nist.AMU2AU*freq/_WN)
     zpe = .5*(fe-freq).sum()
     model = dict(frequency=freq, displacement=k, e00=energy+zpe, transition_dipole=transition_dipole,
                  excited_frequency=fe, duschinsky=j)

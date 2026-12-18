@@ -5,7 +5,8 @@ structure of electronic spectra. `electrolites.vibronic` treats an isolated
 spin-conserving transition between two harmonic surfaces in vacuum. It computes
 molar absorptivity, emitted power and photon rate on the same wavenumber grid.
 The initial vibrational population is thermal on the ground surface for
-absorption and on the excited surface for emission.
+absorption and on the excited surface for emission. For triplet emission,
+see [spin–orbit resolved phosphorescence](M3_PHOSPHORESCENCE.md).
 
 ## A water spectrum
 

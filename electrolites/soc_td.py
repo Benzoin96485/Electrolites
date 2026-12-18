@@ -113,7 +113,7 @@ def _one_body(s, t, transition, op, xp):
     """Hermitian, spin-independent operator relative to the reference.
 
     The singlet reference column uses the supplied transition amplitudes.
-    Excited-state blocks use unit singles projections in both spin sectors.
+    Excited-state blocks use the supplied singles amplitudes in both spin sectors.
     """
     k, o = len(s)+1, s.shape[1]
     n = k+3*len(t)
@@ -125,7 +125,27 @@ def _one_body(s, t, transition, op, xp):
     return out
 
 
-def _assemble(es, et, s, t, transition, z, r, xp):
+def _response_dipole(s, t, r, xp):
+    """Electronic length dipole between the full X+Y singles projections.
+
+    The common reference dipole times I cancels. The determinant overlap
+    in the excited blocks is the Gram matrix of X+Y, not the response
+    metric. Its difference from I must multiply the reference moment.
+    """
+    mu = -_one_body(s, t, s, r, xp)
+    o = s.shape[1]
+    ref = -2*xp.trace(r[:, :o, :o], axis1=1, axis2=2)
+    k = len(s)+1
+    for amplitudes, block in ((s, slice(1, k)), (t, slice(k, None))):
+        a = amplitudes.reshape(len(amplitudes), -1)
+        correction = a.conj() @ a.T - xp.eye(len(a))
+        if block.start == k:
+            correction = xp.kron(correction, xp.eye(3))
+        mu[:, block, block] += ref[:, None, None]*correction
+    return mu
+
+
+def _assemble(es, et, s, t, transition, z, r, xp, response_triplets=None):
     """Spin-adapted Slater–Condon matrix elements for normalized singles.
 
     s,t have unit Euclidean norm. transition is the singlet X+Y with
@@ -151,7 +171,10 @@ def _assemble(es, et, s, t, transition, z, r, xp):
     so[k:, k:] = 1j * xp.einsum('cij,cab->iajb', tt, xp.asarray(_spin(1))).reshape(3*nt, 3*nt)
 
     # A common permanent dipole times the identity cancels in transitions.
-    mu = -_one_body(s, t, transition, r, xp)
+    if response_triplets is None:
+        mu = -_one_body(s, t, transition, r, xp)
+    else:
+        mu = _response_dipole(transition, response_triplets, r, xp)
     so, mu = _host(so), _host(mu)
     if (not np.allclose(so, so.conj().T, atol=1e-11, rtol=0)
             or not np.allclose(mu, mu.conj().transpose(0, 2, 1), atol=1e-10, rtol=0)):
@@ -178,14 +201,17 @@ def _reference(mf):
 
 
 def mix(singlets, triplets, *, method='exact', somf_device='auto', backend='auto',
-        auxbasis='def2-universal-jfit', origin=None):
+        auxbasis='def2-universal-jfit', origin=None, dipole_model='projected'):
     """Mix a closed-shell reference, excited singlets and all triplet components.
 
     Pass a matched pair of converged RHF/RKS TDA or TDHF/TDDFT objects.
     The mean-field density is the spin-summed SCF density. For full
-    response the SOC and excited-state dipoles use unit-norm X+Y singles
-    projections. The reference transition dipoles keep the response
-    normalization. This is a state-interaction approximation, with no
+    response the SOC uses unit-norm X+Y singles projections. The default
+    projected dipoles use these for the excited blocks. dipole_model='response'
+    keeps full X+Y amplitudes and their reference overlap in the dipoles,
+    using the center of mass by default. This model depends on the choice
+    of origin. Both keep the response normalization for reference transitions.
+    This is a state-interaction approximation, with no
     quadratic response, orbital relaxation or spin-spin terms.
 
     backend controls orbital transformations and state contractions,
@@ -202,11 +228,15 @@ def mix(singlets, triplets, *, method='exact', somf_device='auto', backend='auto
         backend = 'gpu' if hasattr(mf.mo_coeff, 'get') else 'cpu'
     xp = _xp(backend)
     es, s, p, tda = _read(singlets, o, len(occ)-o, xp)
-    et, t, _, tda_t = _read(triplets, o, len(occ)-o, xp)
+    et, t, pt, tda_t = _read(triplets, o, len(occ)-o, xp)
     if tda != tda_t:
         raise ValueError('singlet and triplet response types must agree')
     if method not in somf.PRESETS:
         raise ValueError('unknown SOMF method')
+    if dipole_model not in ('projected', 'response'):
+        raise ValueError("dipole_model must be 'projected' or 'response'")
+    if origin is None and dipole_model == 'response':
+        origin = np.average(mol.atom_coords(), axis=0, weights=mol.atom_mass_list(isotope_avg=True))
     origin = np.zeros(3) if origin is None else np.asarray(origin, dtype=float)
     if origin.shape != (3,) or not np.isfinite(origin).all():
         raise ValueError('origin must be a finite Cartesian vector in bohr')
@@ -222,8 +252,10 @@ def mix(singlets, triplets, *, method='exact', somf_device='auto', backend='auto
     c = _host(mf.mo_coeff) if xp is np else xp.asarray(mf.mo_coeff)
     c = c[:, np.argsort(-occ, kind='stable')]
     z, r = (c.T @ xp.asarray(a) @ c for a in (zao, rao))
-    result = _assemble(es, et, s, t, p, z, r, xp)
+    result = _assemble(es, et, s, t, p, z, r, xp,
+                       response_triplets=pt if dipole_model == 'response' and not tda else None)
     result.metadata.update(backend=backend, somf_device=device, method=method,
+                           dipole_model=dipole_model,
                            tda=tda, somf_s=end-begin, total_s=perf_counter()-start)
     return result
 
