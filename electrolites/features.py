@@ -311,6 +311,9 @@ register('ghf_td', 'ghf_td_gpu',
 register('vibrations', 'vibrations',
          doc='[roadmap I13] Harmonic Raman in vacuum and equilibrium C-PCM, '
              'analytic GIAO VCD in vacuum on CPU and GPU, isotope substitution and iron NRVS.')
+register('rraman', 'rraman',
+         doc='[roadmap G14/I13] Zero-temperature resonant Raman from vertical gradients '
+             'or supplied harmonic surfaces with Duschinsky mixing.')
 register('raman_uks', 'raman_uks',
          doc='[O3] Raman activities for UHF/UKS (and RHF/RKS) on the GPU '
              '(raman_uks.eval_raman_intensity)')
