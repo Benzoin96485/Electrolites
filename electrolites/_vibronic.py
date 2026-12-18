@@ -146,10 +146,17 @@ def adiabatic_model(mol, hessian, excited_mol, excited_hessian, adiabatic_energy
     return model, info
 
 
-def gradient_model(mol, hessian, excitation_energy, gradient, transition_dipole, mass, cutoff):
+def gradient_model(mol, hessian, excitation_energy, gradient, transition_dipole, mass, cutoff,
+                   *, final_gradient=None):
     """Relax in stable normal coordinates with parallel equal-curvature surfaces."""
     h, mass, asymmetry = _inputs(mol, hessian, mass)
-    energy = _positive(excitation_energy, 'excitation energy')*_WN
+    if final_gradient is None:
+        energy = _positive(excitation_energy, 'excitation energy')*_WN
+    else:
+        gap = _real(excitation_energy, 'signed vertical gap')
+        if gap.ndim:
+            raise ValueError('expected a scalar vertical gap')
+        energy = float(gap)*_WN
     grad = _real(gradient, 'excited-state gradient')
     if grad.shape != (mol.natm, 3):
         raise ValueError('expected an (atom, xyz) excited-state gradient')
@@ -163,13 +170,28 @@ def gradient_model(mol, hessian, excitation_energy, gradient, transition_dipole,
     omega = freq[idx]/_WN
     slope = np.einsum('max,ax->m', modes[idx], grad)/np.sqrt(nist.AMU2AU)
     k = -slope/omega**1.5
+    pair = {}
+    if final_gradient is not None:
+        gf = _real(final_gradient, 'final-state gradient')
+        if gf.shape != grad.shape:
+            raise ValueError('expected an (atom, xyz) final-state gradient')
+        sf = np.einsum('max,ax->m', modes[idx], gf)/np.sqrt(nist.AMU2AU)
+        kf = -sf/omega**1.5
+        pair = dict(initial_gradient=grad, final_gradient=gf,
+                    initial_displacement=k, final_displacement=kf,
+                    initial_relaxation=float(.5*k**2 @ freq[idx]),
+                    final_relaxation=float(.5*kf**2 @ freq[idx]))
+        grad, slope, k = grad-gf, slope-sf, k-kf
     hr = .5*k**2
     relaxation = float(hr @ freq[idx])
-    model = dict(frequency=freq[idx], displacement=k, e00=energy-relaxation,
+    # The gap uses the difference of the two individual energy lowerings.
+    # The vibrational overlap uses the separation between the two minima.
+    shift = pair['initial_relaxation']-pair['final_relaxation'] if pair else relaxation
+    model = dict(frequency=freq[idx], displacement=k, e00=energy-shift,
                  transition_dipole=transition_dipole)
     info = dict(all_frequencies=freq, mode_index=idx, modes=modes[idx],
                 hessian_asymmetry=asymmetry, gradient=grad, mode_gradient=slope,
-                vertical_energy=energy, huang_rhys=hr, reorganization_energy=relaxation)
+                vertical_energy=energy, huang_rhys=hr, reorganization_energy=relaxation, **pair)
     return model, info
 
 

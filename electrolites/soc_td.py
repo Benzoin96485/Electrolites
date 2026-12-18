@@ -361,7 +361,8 @@ def run(mf, nroots=4, *, tda=True, solver='auto', conv_tol=1e-9, max_cycle=200,
     return result
 
 
-def _solve_channels(mf, nroots, tda, solver, conv_tol, max_cycle, lindep, *, singlet_only=False):
+def _solve_channels(mf, nroots, tda, solver, conv_tol, max_cycle, lindep, *,
+                    singlet_only=False, triplet_only=False):
     """Solve matching spin blocks, also used by the magnetic spectra driver."""
     _, occ, o = _reference(mf)
     v = len(occ)-o
@@ -386,7 +387,10 @@ def _solve_channels(mf, nroots, tda, solver, conv_tol, max_cycle, lindep, *, sin
         from pyscf import tdscf
     start = perf_counter()
     channels = []
-    for singlet in ((True,) if singlet_only else (True, False)):
+    if singlet_only and triplet_only:
+        raise ValueError('select one spin channel or both')
+    spins = (True,) if singlet_only else (False,) if triplet_only else (True, False)
+    for singlet in spins:
         if tda:
             td = mf.TDA()
         elif hasattr(mf, 'xc'):

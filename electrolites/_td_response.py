@@ -130,11 +130,29 @@ def _relax(response, o, v, gap, rhs, tol, max_cycle, xp):
 
 def solve(td, state, *, block_size=4096, tol=1e-10, max_cycle=80, root_tol=1e-6):
     """Form the relaxed difference density and energy-weighted density."""
+    return quadratic(td, _amplitudes(td, state), block_size=block_size, tol=tol,
+                     max_cycle=max_cycle, root_tol=root_tol)
+
+
+def quadratic(td, amplitudes, partner=None, sign=1, *, block_size=4096, tol=1e-10,
+              max_cycle=80, root_tol=1e-6):
+    """Evaluate the response for one root or (I ± F)/sqrt(2).
+
+    The adjoint and weighted density are quadratic forms. For a superposition
+    the eigenvector check must mix the two energy-weighted vectors separately.
+    """
     if (any(not isinstance(n, Integral) or isinstance(n, bool) or n < 1
             for n in (max_cycle, block_size))
             or any(not np.isfinite(t) or t <= 0 for t in (tol, root_tol))):
         raise ValueError('invalid block size, cycle count or residual tolerance')
-    xp, occ, energy, plus, minus, tda = _amplitudes(td, state)
+    xp, occ, energy, plus, minus, tda = amplitudes
+    ep, em = energy*plus, energy*minus
+    if partner is not None:
+        _, _, other, p2, m2, _ = partner
+        scale = 1/np.sqrt(2.)
+        ep, em = scale*(ep+sign*other*p2), scale*(em+sign*other*m2)
+        plus, minus = scale*(plus+sign*p2), scale*(minus+sign*m2)
+        energy = .5*(energy+other)
     mf = td._scf
     kind, terms = _functional(mf)
     c = mf.mo_coeff
@@ -164,8 +182,8 @@ def solve(td, state, *, block_size=4096, tol=1e-10, max_cycle=80, root_tol=1e-6)
         fp -= coeff*(kp+kp.T)
         fm -= coeff*(km-km.T)
     channels = [(plus, fp), (minus, fm)]
-    rp = gap*plus + v.T @ fp @ o - energy*minus
-    rm = gap*minus + v.T @ fm @ o - energy*plus
+    rp = gap*plus + v.T @ fp @ o - em
+    rm = gap*minus + v.T @ fm @ o - ep
     err = abs((rp+rm)*.5).max() if tda else xp.maximum(abs(rp).max(), abs(rm).max())
     err = float(err)
     if not np.isfinite(err) or err > root_tol:

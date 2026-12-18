@@ -32,10 +32,12 @@ the branching fraction of a molecule.
 ## Interfaces and conventions
 
 - `run(mf, 'isc', nroots=4, ...)` solves both restricted spin channels.
-  `run(mf, 'ic', nroots=4, ...)` only solves for singlets. Both default
+  `run(mf, 'ic', nroots=4, ...)` solves one spin block. The default is
+  singlet. Use `spin='triplet'` for Tₙ → Tₘ. Both drivers default
   to TDA. Use `tda=False` for TDHF/TDDFT. The solvers accept a converged
-  conventional all-electron RHF or RKS reference in vacuum at the **final**
-  geometry. A GPU reference uses GPU4PySCF for electronic response.
+  conventional all-electron RHF or RKS reference in vacuum at the final
+  minimum or the common reference geometry for a two-gradient IC model.
+  A GPU reference uses GPU4PySCF for electronic response.
   Small SOMF calculations, vibrational projection and quadrature can run
   on the CPU. Results are host arrays.
 - `isc_from_td(singlets, triplets, singlet=0, triplet=1, initial='triplet')`
@@ -49,6 +51,10 @@ the branching fraction of a molecule.
   returns just the Cartesian derivative coupling in bohr⁻¹. ETF includes
   the electron-translation correction. The returned coupling changes
   sign under a reversal of the excited-state phase.
+- [Excited-state IC](M3_EXCITED_IC.md) uses `final=m` with a positive
+  one-based index in `run`, `ic_from_td` and `nacme`. Both roots belong to
+  the same spin block. Use two gradients with common curvature or supply
+  two minima and both Hessians.
 - For either process, supply `initial_mol`, `initial_hessian` and
   `adiabatic_energy` together to use two minima. This signed electronic
   gap in Hartree excludes zero-point energies. The same atom order and
@@ -148,7 +154,7 @@ units. Integration by parts moves each derivative onto the final
 oscillator. This gives the difference of the two ladder operations.
 The full squared sum retains interference between modes.
 
-For real restricted orbitals the Cartesian coupling contracts
+For a ground final state the real restricted Cartesian coupling contracts
 $-2(X-Y)$ in PySCF's one-spin convention with the occupied-to-virtual
 orbital derivative including the moving ket basis. ETF replaces the
 one-sided overlap derivative with half the full metric derivative.
@@ -159,8 +165,8 @@ single adjoint problem. Tests compare both paths and check the uncorrected
 TDA coupling by finite differences of determinant overlaps.
 
 This model omits derivatives of the nonadiabatic coupling, second
-electronic derivative terms, excited-to-excited IC, triplet spin
-coherences, solvent and anharmonicity.
+electronic derivative terms, triplet spin coherences, solvent and
+anharmonicity.
 
 ## ORCA 7.0.0 controls
 
@@ -173,8 +179,8 @@ transformation. The CPU and A100 calculations recompute electronic
 quantities on the same final geometry with four roots per required
 spin channel. The independent calculations use def2-SVP with RHF or
 PBE0 (grid level 7). The two-minimum comparisons share the ORCA electronic
-gap and initial Hessian. An excited final state always requires a supplied
-Hessian.
+gap and initial Hessian. In these ISC cases an excited final state uses
+a supplied Hessian.
 
 The following maximum relative rate differences use the **comparison**
 measure (`ground`) and include CPU and A100 calculations. The columns
