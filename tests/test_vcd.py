@@ -215,11 +215,11 @@ def test_reject_invalid_inputs():
 
 
 def test_failed_response_restores_origin(monkeypatch):
-    from electrolites import _vcd
+    from electrolites import _nuclear_response
 
     mol, _, _ = _tiny('per-rhf')
     mf = scf.RHF(mol).run(conv_tol=1e-12)
-    monkeypatch.setattr(_vcd, '_solve', lambda op, b, *args: np.zeros_like(b))
+    monkeypatch.setattr(_nuclear_response, '_solve', lambda op, b, *args: np.zeros_like(b))
     with mol.with_common_orig([.1, -.2, .5]):
         before = mol._env.copy()
         with pytest.raises(RuntimeError, match='unconverged'):

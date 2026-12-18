@@ -320,6 +320,9 @@ register('vibronic', 'vibronic',
 register('phosphorescence', 'phosphorescence',
          doc='[roadmap G14] Spin-orbit mixed triplet emission, resolved sublevel '
              'spectra and thermal radiative rates from restricted TDA or TDHF/TDDFT.')
+register('nonradiative', 'nonradiative',
+         doc='[roadmap G14] Harmonic golden-rule intersystem crossing and internal '
+             'conversion rates with spin-orbit or nonadiabatic couplings.')
 register('raman_uks', 'raman_uks',
          doc='[O3] Raman activities for UHF/UKS (and RHF/RKS) on the GPU '
              '(raman_uks.eval_raman_intensity)')

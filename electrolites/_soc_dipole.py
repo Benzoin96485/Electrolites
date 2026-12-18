@@ -59,20 +59,14 @@ def _align(ref, trial, parent_sign):
     return dipoles, trial.indices[perm], abs(chosen)
 
 
-def derivative(singlets, triplets, state, group, frequency, modes, step, mix_options):
-    """Differentiate complex SOC moments in the ground normal coordinates."""
+def displaced_pairs(singlets, triplets, frequency, modes, step):
+    """Solve both spin channels in the original root windows at each displacement."""
     mf = triplets._scf
     if getattr(mf, 'with_df', None) is not None:
         raise NotImplementedError('displaced SOC moments require conventional integrals')
     mol = mf.mol
     dm = mf.make_rdm1()
-    reference = ht._normalized(triplets, state, mol.intor_symmetric('int1e_ovlp'))
     tda = all(np.isscalar(y) and y == 0 for _, y in triplets.xy)
-    values = np.empty((len(frequency), 2, 3, 3), dtype=complex)
-    roots = np.empty(values.shape[:2], dtype=int)
-    scores = np.empty(roots.shape)
-    indices = np.empty(values.shape[:3], dtype=int)
-    overlaps = np.empty(indices.shape)
     ns, nt = len(singlets.xy), len(triplets.xy)
     for i, delta in enumerate(ht.normal_displacements(frequency, modes)):
         for j, sign in enumerate((-1, 1)):
@@ -82,10 +76,23 @@ def derivative(singlets, triplets, state, group, frequency, modes, step, mix_opt
             for td, count in zip(channels, (ns, nt)):
                 td.nstates = count
                 td.xy, td.e, td.converged = td.xy[:count], td.e[:count], td.converged[:count]
-            root, score = ht.match_root(reference, mol, channels[1])
-            roots[i, j], scores[i, j] = root, score
-            mixed = soc_td.mix(*channels, **mix_options)
-            values[i, j], indices[i, j], overlaps[i, j] = _align(
-                group, manifold(mixed, root), np.sign(score))
+            yield i, j, channels
+
+
+def derivative(singlets, triplets, state, group, frequency, modes, step, mix_options):
+    """Differentiate complex SOC moments in the ground normal coordinates."""
+    mol = triplets._scf.mol
+    reference = ht._normalized(triplets, state, mol.intor_symmetric('int1e_ovlp'))
+    values = np.empty((len(frequency), 2, 3, 3), dtype=complex)
+    roots = np.empty(values.shape[:2], dtype=int)
+    scores = np.empty(roots.shape)
+    indices = np.empty(values.shape[:3], dtype=int)
+    overlaps = np.empty(indices.shape)
+    for i, j, channels in displaced_pairs(singlets, triplets, frequency, modes, step):
+        root, score = ht.match_root(reference, mol, channels[1])
+        roots[i, j], scores[i, j] = root, score
+        mixed = soc_td.mix(*channels, **mix_options)
+        values[i, j], indices[i, j], overlaps[i, j] = _align(
+            group, manifold(mixed, root), np.sign(score))
     d = (values[:, 1]-values[:, 0]).transpose(1, 0, 2)/(2*step)
     return d, dict(ht_roots=roots, ht_overlaps=scores, ht_soc_indices=indices, ht_soc_overlaps=overlaps)
