@@ -38,7 +38,8 @@ def surface_data(path):
     data = text.split('The K vector (dimensionless) is:')[1]
     k = data.split('----\n')[1].split('\n\n')[0]
     k = [float(s.split()[1]) for s in k.splitlines() if s.strip()]
-    dipole = data.split('Reference transition dipole (x,y,z):')[1].split('\n\n')[0]
+    block = data.split('Reference transition dipole (x,y,z):')[1]
+    dipole = block.split('Reference transition magnetic dipole')[0].split('\n\n')[0]
     mu = [float(v) for v in re.findall(r'\(\s*([-+0-9.eE]+)\s', dipole)]
     n = len(k)
     freq = np.array(case['frequency'][-n:])

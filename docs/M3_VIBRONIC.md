@@ -7,6 +7,7 @@ molar absorptivity, emitted power and photon rate on the same wavenumber grid.
 The initial vibrational population is thermal on the ground surface for
 absorption and on the excited surface for emission. For triplet emission,
 see [spin–orbit resolved phosphorescence](M3_PHOSPHORESCENCE.md).
+For circular dichroism and polarized emission see [vibronic CD and CPL](M3_CHIROPTICAL.md).
 
 ## A water spectrum
 

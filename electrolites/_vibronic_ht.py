@@ -36,9 +36,9 @@ def match_root(ref, mol, trial):
     return j+1, scores[j]
 
 
-def _match(ref, mol, trial):
+def _match(ref, mol, trial, moment=None):
     root, score = match_root(ref, mol, trial)
-    mu = host(trial.transition_dipole()[root-1])
+    mu = host(trial.transition_dipole()[root-1]) if moment is None else moment(trial, root)
     return np.sign(score)*mu, root, score
 
 
@@ -74,7 +74,8 @@ def normal_displacements(frequency, modes):
     return modes * np.sqrt(nist.HARTREE2WAVENUMBER/(frequency*nist.AMU2AU))[:, None, None]
 
 
-def normal_derivative(td, state, frequency, modes, step, center):
+def normal_derivative(td, state, frequency, modes, step, center, *, moment=None):
+    """Track a root once for all moment components, including complex ones."""
     if getattr(td._scf, 'with_df', None) is not None:
         raise NotImplementedError('finite-difference transition dipoles require conventional integrals')
     mol = td._scf.mol
@@ -86,14 +87,16 @@ def normal_derivative(td, state, frequency, modes, step, center):
     if center is not None:
         coords += np.einsum('m,max->ax', center, displacement)
         moved = mol.set_geom_(coords, unit='Bohr', inplace=False)
-        mu, root, score = _match(ref, mol, _displaced(td, moved, dm))
+        mu, root, score = _match(ref, mol, _displaced(td, moved, dm), moment)
         info.update(ht_center_root=root, ht_center_overlap=score, ht_center_dipole=mu)
-    values = np.empty((len(frequency), 2, 3))
-    roots = np.empty(values.shape[:2], dtype=int)
-    scores = np.empty(values.shape[:2])
+    roots = np.empty((len(frequency), 2), dtype=int)
+    scores = np.empty(roots.shape)
+    values = []
     for i, delta in enumerate(displacement):
         for j, sign in enumerate((-1, 1)):
             moved = mol.set_geom_(coords+sign*step*delta, unit='Bohr', inplace=False)
             trial = _displaced(td, moved, dm)
-            values[i, j], roots[i, j], scores[i, j] = _match(ref, mol, trial)
+            mu, roots[i, j], scores[i, j] = _match(ref, mol, trial, moment)
+            values.append(mu)
+    values = np.stack(values).reshape(len(frequency), 2, -1)
     return (values[:, 1]-values[:, 0])/(2*step), dict(info, ht_roots=roots, ht_overlaps=scores)

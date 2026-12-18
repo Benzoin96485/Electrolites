@@ -79,11 +79,11 @@ def displaced_pairs(singlets, triplets, frequency, modes, step):
             yield i, j, channels
 
 
-def derivative(singlets, triplets, state, group, frequency, modes, step, mix_options):
+def derivative(singlets, triplets, state, group, frequency, modes, step, mix_options, *, magnetic=None):
     """Differentiate complex SOC moments in the ground normal coordinates."""
     mol = triplets._scf.mol
     reference = ht._normalized(triplets, state, mol.intor_symmetric('int1e_ovlp'))
-    values = np.empty((len(frequency), 2, 3, 3), dtype=complex)
+    values = np.empty((len(frequency), 2, 3, 3 if magnetic is None else 6), dtype=complex)
     roots = np.empty(values.shape[:2], dtype=int)
     scores = np.empty(roots.shape)
     indices = np.empty(values.shape[:3], dtype=int)
@@ -92,7 +92,11 @@ def derivative(singlets, triplets, state, group, frequency, modes, step, mix_opt
         root, score = ht.match_root(reference, mol, channels[1])
         roots[i, j], scores[i, j] = root, score
         mixed = soc_td.mix(*channels, **mix_options)
+        trial = manifold(mixed, root)
+        if magnetic is not None:
+            # The two operators must receive the same permutation and phase.
+            trial.dipoles = np.column_stack((trial.dipoles, magnetic(*channels, mixed, trial.indices)))
         values[i, j], indices[i, j], overlaps[i, j] = _align(
-            group, manifold(mixed, root), np.sign(score))
+            group, trial, np.sign(score))
     d = (values[:, 1]-values[:, 0]).transpose(1, 0, 2)/(2*step)
     return d, dict(ht_roots=roots, ht_overlaps=scores, ht_soc_indices=indices, ht_soc_overlaps=overlaps)

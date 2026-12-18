@@ -25,7 +25,28 @@ def _check_origin(origin):
         raise ValueError("dipole_origin must be 'ground' or 'excited'")
 
 
-def _parallel(t, freq, k, mu, deriv, kt):
+def _products(values, linear, cov, paired):
+    """Contract affine moments, preserving the *same* time phase on both sides.
+
+    For chiroptics the two real blocks represent the electric and phase-
+    shifted magnetic moments. Accumulate both squares and the signed
+    interference in one pass over the oscillator covariance.
+    """
+    def product(a, b, da, db):
+        if cov.ndim == 2:  # diagonal covariance of parallel modes
+            connected = cov @ (da*db).sum(axis=1)
+        else:
+            connected = np.einsum('tij,ij->t', cov, da @ db.T)
+        return (a*b).sum(axis=1)+connected
+
+    if not paired:
+        return product(values, values, linear, linear)[:, None]
+    a, b = np.hsplit(values, 2)
+    da, db = np.hsplit(linear, 2)
+    return np.column_stack((product(a, a, da, da), product(b, b, db, db), product(a, b, da, db)))
+
+
+def _parallel(t, freq, k, mu, deriv, kt, paired=False):
     """Displaced oscillators with equal curvatures. Only O(modes) work per time."""
     q = np.exp(-freq/kt) if kt else np.zeros_like(freq)
     z = np.exp(-1j*np.outer(t, freq))
@@ -40,13 +61,14 @@ def _parallel(t, freq, k, mu, deriv, kt):
         # coordinates between the two dipole insertions.
         mean = (1+(zg-ze)/(1-q))*(.5*k)
         cov = .5*(zg+ze)/(1-q)
-        return ((mu+mean @ deriv)**2).sum(axis=1) + cov @ (deriv**2).sum(axis=1)
+        return _products(mu+mean @ deriv, deriv, cov, paired)
 
-    return np.column_stack((vacuum*strength(q*z.conj(), z),
-                            vacuum.conj()*strength(z.conj(), q*z), vacuum, vacuum.conj()))
+    absorption = vacuum[:, None]*strength(q*z.conj(), z)
+    emission = vacuum.conj()[:, None]*strength(z.conj(), q*z)
+    return np.column_stack((absorption, emission, vacuum, vacuum.conj()))
 
 
-def _mixed(t, ground, excited, overlap, mu, deriv, kt):
+def _mixed(t, ground, excited, overlap, mu, deriv, kt, paired=False):
     """Joint generating function of squared ground/excited vibrational overlaps."""
     a2, cross, d2, a, b, log_c2 = overlap
     matrix = np.block([[a2, cross], [cross.T, d2]])
@@ -57,7 +79,8 @@ def _mixed(t, ground, excited, overlap, mu, deriv, kt):
         # function contributes an affine factor in the two sets of variables.
         origin = mu + a @ deriv/np.sqrt(2.)
         linear = np.vstack((np.eye(len(a))+a2, cross.T)) @ deriv/np.sqrt(2.)
-    result = np.empty((len(t), 2 if deriv is None else 4), dtype=complex)
+    count = 3 if paired else 1
+    result = np.empty((len(t), 2 if deriv is None else 2*count+2), dtype=complex)
     for col, freq in enumerate((ground, excited)):
         # Absorption populates the ground surface. Emission populates the
         # excited one. The same overlap matrix serves both directions.
@@ -68,11 +91,11 @@ def _mixed(t, ground, excited, overlap, mu, deriv, kt):
         if deriv is None:
             result[:, col] = vacuum*(mu @ mu)
         else:
-            result[:, col+2] = vacuum
+            result[:, col-2] = vacuum
             plus = np.linalg.inv(np.eye(len(bias)) + z[:, :, None]*matrix)
             cov = .5*(minus+plus)*z[:, None, :]
-            connected = np.einsum('tij,ij->t', cov, linear @ linear.T)
-            result[:, col] = vacuum*(((origin+mean @ linear)**2).sum(axis=1)+connected)
+            products = _products(origin+mean @ linear, linear, cov, paired)
+            result[:, col*count:(col+1)*count] = vacuum[:, None]*products
     return result
 
 
@@ -101,7 +124,7 @@ def _fourier(t, corr, detuning, width):
     return out
 
 
-def _moments(t, corr, grid, e00):
+def _moments(t, corr, grid, e00, count):
     """Integrate photon weights over the window, independently of the grid spacing."""
     # Expand nu and nu^3 in Legendre polynomials on the requested interval.
     # The transform of P_l on [-1,1] is 2 i^l j_l, regular even at t=0.
@@ -112,10 +135,12 @@ def _moments(t, corr, grid, e00):
     first = scale*(c*j0 + 1j*h*j1)
     third = scale*((c**3+c*h*h)*j0 + 3j*h*(c*c+h*h/5)*j1
                    - 2*c*h*h*j2 - .4j*h**3*j3)
-    return np.array([_OSC*(first @ corr[:, 0]).real, _RATE*(third @ corr[:, 1]).real])
+    return np.column_stack((_OSC*(first @ corr[:, :count]).real,
+                            _RATE*(third @ corr[:, count:2*count]).real))
 
 
-def _integrate(ground, excited, k, mu, overlap, deriv, e00, grid, kt, gamma, sigma):
+def _integrate(ground, excited, k, mu, overlap, deriv, e00, grid, kt, gamma, sigma, *, paired=False):
+    count = 3 if paired else 1
     stop = 70/(gamma + np.hypot(gamma, np.sqrt(70.)*sigma))
     detuning = grid-e00
     span = max(abs(detuning)) + (2+.5*k @ k)*max(ground.max(), excited.max()) + gamma + sigma
@@ -128,23 +153,25 @@ def _integrate(ground, excited, k, mu, overlap, deriv, e00, grid, kt, gamma, sig
         width = stop/panels
         t = width*(np.arange(panels)[:, None]+.5*(1+nodes))
         times = t.ravel()
-        corr = np.empty((t.size, 2 if deriv is None else 4), dtype=complex)
+        corr = np.empty((t.size, 2 if deriv is None else 2*count+2), dtype=complex)
         for start in range(0, t.size, block):
             sl = slice(start, start+block)
             if overlap is None:
-                corr[sl] = _parallel(times[sl], ground, k, mu, deriv, kt)
+                corr[sl] = _parallel(times[sl], ground, k, mu, deriv, kt, paired)
             else:
-                corr[sl] = _mixed(times[sl], ground, excited, overlap, mu, deriv, kt)
+                corr[sl] = _mixed(times[sl], ground, excited, overlap, mu, deriv, kt, paired)
         damping = np.exp(-gamma*t-.5*(sigma*t)**2)
         corr *= ((width/(2*np.pi))*damping*weights).reshape(-1, 1)
         density = _fourier(t, corr, detuning, width)
-        moments = _moments(times, corr, grid, e00)
+        moments = _moments(times, corr, grid, e00, count)
         if previous is not None:
             old, integrals = previous
             scale = np.max(abs(density), axis=0)
             if (np.all(abs(density-old) <= 1e-13+1e-9*scale) and
                     np.allclose(moments, integrals, rtol=1e-9, atol=[1e-12, 1e-5])):
-                return np.maximum(density, 0.), np.maximum(moments, 0.), t.size
+                if paired:
+                    return density, moments, t.size
+                return np.maximum(density, 0.), np.maximum(moments[0], 0.), t.size
         previous = density, moments
         panels *= 2
     raise RuntimeError('vibronic quadrature failed to converge within 1048576 points')

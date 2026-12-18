@@ -396,10 +396,12 @@ def _solve_channels(mf, nroots, tda, solver, conv_tol, max_cycle, lindep, *, sin
         else:
             td = mf.TDHF()
         td.singlet, td.nstates = singlet, nroots
+        # A displaced-geometry solver can reuse the returned TD object
+        # even after a dense solve. Preserve its requested tolerances.
+        td.conv_tol, td.max_cycle, td.lindep = conv_tol, max_cycle, lindep
         if solver == 'dense':
             _dense(td, o, v, tda, nroots, _xp('gpu' if gpu else 'cpu'), conv_tol)
         else:
-            td.conv_tol, td.max_cycle, td.lindep = conv_tol, max_cycle, lindep
             td.kernel()
         flags = _host(td.converged)
         if len(td.e) != nroots or flags.size != nroots or not flags.all():

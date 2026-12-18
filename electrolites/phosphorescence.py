@@ -157,6 +157,21 @@ def from_td(singlets, triplets, state=1, *, grid, hessian=None, mass=None, cutof
     Set ht_step to a positive normal-coordinate increment to differentiate
     the mixed moments numerically at the ground minimum.
     """
+    model, info = _td_model(singlets, triplets, state, hessian=hessian, mass=mass, cutoff=cutoff,
+                            triplet_mol=triplet_mol, triplet_hessian=triplet_hessian,
+                            adiabatic_energy=adiabatic_energy, temperature=temperature,
+                            populations=populations, resolve_splitting=resolve_splitting,
+                            dipole_derivative=dipole_derivative, ht_step=ht_step, method=method,
+                            somf_device=somf_device, dipole_model=dipole_model)
+    return dict(spectrum(**model, grid=grid, gamma=gamma, sigma=sigma, measure=measure), **info)
+
+
+def _td_model(singlets, triplets, state, *, hessian=None, mass=None, cutoff=0.,
+              triplet_mol=None, triplet_hessian=None, adiabatic_energy=None,
+              temperature=298.15, populations=None, resolve_splitting=True,
+              dipole_derivative=None, ht_step=None, method='exact', somf_device='auto',
+              dipole_model='response', origin=None, magnetic=None):
+    """Build a common SOC and vibrational model for ordinary and polarized emission."""
     from . import soc_td, triplet_grad
     from ._soc_dipole import derivative, manifold
 
@@ -172,7 +187,7 @@ def from_td(singlets, triplets, state=1, *, grid, hessian=None, mass=None, cutof
     if ah and cutoff != 0.:
         raise ValueError('cutoff applies only to vertical gradients')
     temperature = vib._nonnegative(temperature, 'temperature')
-    mix_options = dict(method=method, somf_device=somf_device, dipole_model=dipole_model)
+    mix_options = dict(method=method, somf_device=somf_device, dipole_model=dipole_model, origin=origin)
     soc = soc_td.mix(singlets, triplets, **mix_options)
     group = manifold(soc, state)
     mf = singlets._scf
@@ -185,9 +200,13 @@ def from_td(singlets, triplets, state=1, *, grid, hessian=None, mass=None, cutof
         gradient = triplet_grad.kernel(triplets, state)
         model, info = vib.gradient_model(mf.mol, hessian, group.parent_energy, gradient,
                                          group.dipoles, mass, cutoff)
+    if magnetic is not None:
+        model['magnetic_dipole'] = magnetic(singlets, triplets, soc, group.indices)
     if ht_step is not None:
         dipole_derivative, tracking = derivative(singlets, triplets, state, group, model['frequency'],
-                                                 info['modes'], ht_step, mix_options)
+                                                 info['modes'], ht_step, mix_options, magnetic=magnetic)
+        if magnetic is not None:
+            dipole_derivative, model['magnetic_derivative'] = np.split(dipole_derivative, 2, axis=-1)
         info.update(tracking)
     levels = soc.levels_cm[group.indices]
     shift = levels-group.parent_energy*vib._WN
@@ -197,9 +216,8 @@ def from_td(singlets, triplets, state=1, *, grid, hessian=None, mass=None, cutof
     if resolve_splitting:
         model['e00'] = model['e00']+shift
     weights = _populations(levels, temperature, populations)
-    result = spectrum(**model, grid=grid, temperature=temperature, gamma=gamma, sigma=sigma,
-                      populations=weights, dipole_derivative=dipole_derivative, measure=measure)
-    return dict(result, **info)
+    model.update(temperature=temperature, populations=weights, dipole_derivative=dipole_derivative)
+    return model, info
 
 
 def run(mf, nroots=4, *, grid, state=1, tda=True, solver='auto', conv_tol=1e-9,
