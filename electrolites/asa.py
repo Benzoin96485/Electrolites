@@ -8,7 +8,7 @@ import numpy as np
 from scipy.optimize import least_squares
 from scipy.special import voigt_profile
 
-from . import _asa_profiles, _vibronic as vib, vibronic
+from . import _asa_modes, _asa_profiles, _vibronic as vib, vibronic
 from .vibrations import _positive, _real
 
 __all__ = ['bands', 'fit_bands', 'profiles', 'fit_profiles']
@@ -39,8 +39,9 @@ def bands(grid, energy, dipole, *, gamma=0., sigma=0.):
 
 def profiles(frequency, displacement, e00, dipole, *, grid, laser=None, gamma=50., sigma=0.,
              order=1, car=None, excited_frequency=None, direction=None, tensor='norm',
-             disorder='independent'):
-    """Zero-temperature absorption and resonance Raman excitation profiles.
+             disorder='independent', temperature=0., duschinsky=None, mode_angles=None,
+             branches='stokes', thermal_tol=1e-8, max_states=512):
+    """Thermal absorption and resonance Raman excitation profiles.
 
     Use scalar e00 and one mode vector for a single state. For multiple
     states pass a vector of 0-0 energies, a (state, mode) displacement
@@ -50,7 +51,11 @@ def profiles(frequency, displacement, e00, dipole, *, grid, laser=None, gamma=50
     Raman activity. Gaussian gap shifts are independent or shared.
     Use order=0 for absorption only, 1 for fundamentals, 2 to include
     overtones and combinations. Optional car sets the largest Raman
-    intensity relative to peak absorption. See docs/M3_ASA_SURFACES.md.
+    intensity relative to peak absorption. Temperature is in K. Supply
+    Q_g = J Q_e + K via duschinsky, optionally followed by plane rotations
+    in radians (mode_angles). Use branches='all' for anti-Stokes and
+    difference bands. thermal_tol controls omitted Raman population.
+    See docs/M3_ASA_MODES.md for truncation and coordinate conventions.
     """
     if isinstance(order, bool) or not isinstance(order, (int, np.integer)) or order not in (0, 1, 2):
         raise ValueError('order must be 0, 1 or 2')
@@ -58,6 +63,10 @@ def profiles(frequency, displacement, e00, dipole, *, grid, laser=None, gamma=50
         raise ValueError('laser and car require a Raman profile')
     if tensor not in ('norm', 'isotropic') or disorder not in ('independent', 'shared'):
         raise ValueError('unknown Raman tensor or disorder model')
+    if branches not in ('stokes', 'all') or (not order and branches != 'stokes'):
+        raise ValueError("use branches='stokes' or 'all' with a Raman scan")
+    temperature = vib._nonnegative(temperature, 'temperature')
+    kt = vibronic._KT*temperature
     grid = vibronic._grid(grid)
     freq = vib._frequencies(frequency, 'ground frequencies')
     if any(isinstance(x, (bool, np.bool_)) for x in (e00, dipole, gamma, sigma)):
@@ -90,24 +99,38 @@ def profiles(frequency, displacement, e00, dipole, *, grid, laser=None, gamma=50
     if np.any(norms == 0.) or not np.isfinite(norms).all():
         raise ValueError('expected a nonzero dipole direction for each state')
     unit /= norms[:, None]
-    pairs = None
+    rotation, angles = _asa_modes.rotations(duschinsky, mode_angles, *shape)
+    pairs = paths = ensemble = None
     if order:
         laser = vib._frequencies(grid if laser is None else np.atleast_1d(laser), 'lasers')
         if np.any(np.diff(laser) <= 0):
             raise ValueError('expected strictly increasing laser wavenumbers')
-        pairs = np.triu_indices(len(freq) if order == 2 else 0)
+        band, shift, pairs = _asa_modes.bands(freq, order, branches)
+        ensemble = _asa_modes.populations(freq, kt, thermal_tol, max_states)
+        if kt or rotation is not None or branches == 'all':
+            paths = _asa_modes.changes(band, pairs, len(freq), branches)
     components, strength, diagonal = _asa_profiles.calculate(
-        grid, laser, freq, fe, k, e, mu, unit, g, s, pairs, tensor, disorder)
+        grid, laser, freq, fe, k, e, mu, unit, g, s, pairs, tensor, disorder,
+        rotation, kt, paths, ensemble)
     out = dict(grid=grid, absorption=components.sum(axis=1), components=components,
-               frequency=freq, order=order, tensor=tensor, disorder=disorder)
+               frequency=freq, order=order, tensor=tensor, disorder=disorder, temperature=temperature)
+    if rotation is not None:
+        out['duschinsky'] = rotation[0] if scalar else rotation
+    if angles is not None:
+        out['mode_angles'] = angles[0] if scalar else angles
     for key, value in dict(e00=e, dipole=mu, gamma=g, sigma=s, direction=unit,
                            excited_frequency=fe, displacement=k).items():
         out[key] = value if not scalar else (value[0] if value.ndim > 1 else float(value[0]))
     if not order:
         return out
-    i, j = pairs
-    shift = np.r_[freq, freq[i]+freq[j]]
-    band = np.column_stack((np.r_[np.arange(len(freq)), i], np.r_[np.full(len(freq), -1), j]))
+    levels, weights, omitted = ensemble
+    out.update(base_quanta=levels, population=weights, omitted_population=omitted, branches=branches)
+    if branches == 'all':
+        change = np.zeros((len(paths), len(freq)), dtype=np.int8)
+        for line, path in enumerate(paths):
+            for i, q in path:
+                change[line, i] += q
+        out['quanta_change'] = change
     scattered = np.maximum(laser[:, None]-shift, 0.)
     photons = (laser[:, None]/vib._WN)*(scattered/vib._WN)**3
     raman = strength*photons
@@ -151,9 +174,9 @@ def _fit(evaluate, initial, names, observations, vary, bounds, max_nfev):
         bounds = {}
     if set(bounds).difference(names) or (vary is not None and set(vary).difference(names)):
         raise ValueError('unknown fitting parameter')
-    # Relative signs affect interference between electronic states.
-    signed = set()
-    if 'raman' in observations and initial['components'].shape[1] > 1:
+    # Rotation couples displacement signs even on one absorption surface.
+    signed = {'mode_angles'}
+    if 'duschinsky' in initial or ('raman' in observations and initial['components'].shape[1] > 1):
         signed.add('displacement')
     start, lower, upper, labels = [], [], [], []
     masks = {}
@@ -243,17 +266,19 @@ def fit_bands(grid, absorption, energy, dipole, *, gamma=0., sigma=0., weights=N
 def fit_profiles(frequency, displacement, e00, dipole, *, grid, absorption=None, laser=None,
                  raman=None, gamma=50., sigma=0., order=1, weights=None, raman_weights=None,
                  vary=None, bounds=None, max_nfev=100, excited_frequency=None, direction=None,
-                 tensor='norm', disorder='independent'):
+                 tensor='norm', disorder='independent', temperature=0., duschinsky=None,
+                 mode_angles=None, branches='stokes', thermal_tol=1e-8, max_states=512):
     """Fit absorption and/or Raman profiles of one or more electronic surfaces.
 
     Supply Raman data as (lasers, bands). One nonnegative scale is fitted
     across all Raman samples. With Raman data alone leave at least one
     dipole magnitude fixed to anchor the scale. The default fixes them all.
     The two data blocks use separate peak and sample-count normalization.
-    A single state's displacement signs are fixed. Multiple states with
-    Raman data fit signed displacements. Excited frequencies can vary. Ground
-    frequencies and dipole directions stay fixed. A shared gap shift fits
-    one common sigma. Vary and bounds otherwise follow fit_bands.
+    Rotated modes or multiple states with Raman data allow signed
+    displacements. Excited frequencies and mode_angles can vary. Ground
+    frequencies, temperature, base Duschinsky matrices and dipole directions
+    stay fixed. A shared gap shift fits one common sigma. Specify vary to
+    release angles starting at zero. Bounds otherwise follow fit_bands.
     """
     if absorption is None and raman is None:
         raise ValueError('supply absorption or Raman measurements')
@@ -264,15 +289,19 @@ def fit_profiles(frequency, displacement, e00, dipole, *, grid, absorption=None,
 
     def evaluate(**kw):
         return profiles(frequency, grid=grid, laser=laser, order=order if raman is not None else 0,
-                        direction=direction, tensor=tensor, disorder=disorder, **kw)
+                        direction=direction, tensor=tensor, disorder=disorder, temperature=temperature,
+                        duschinsky=duschinsky, branches=branches, thermal_tol=thermal_tol,
+                        max_states=max_states, **kw)
 
     initial = evaluate(displacement=displacement, e00=e00, dipole=dipole, gamma=gamma,
-                       sigma=sigma, excited_frequency=excited_frequency)
+                       sigma=sigma, excited_frequency=excited_frequency, mode_angles=mode_angles)
     if disorder == 'shared':
         initial['sigma'] = float(np.atleast_1d(initial['sigma'])[0])
     names = ('e00', 'dipole', 'gamma', 'sigma', 'displacement')
     if excited_frequency is not None:
         names += ('excited_frequency',)
+    if mode_angles is not None:
+        names += ('mode_angles',)
     obs = {}
     if absorption is not None:
         obs['absorption'] = _observations(absorption, weights, initial['absorption'].shape, 'absorption')

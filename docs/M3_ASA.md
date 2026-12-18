@@ -8,7 +8,9 @@ This page covers Simple and the one-state IMDHO case in the
 [ORCA 7 ASA manual, §5.17](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/asageneral.html).
 
 For IMDHOFA or multiple electronic states see [frequency changes and
-electronic interference](M3_ASA_SURFACES.md).
+electronic interference](M3_ASA_SURFACES.md). For finite temperatures,
+anti-Stokes and difference bands or Duschinsky mixing see
+[thermal ASA profiles and fits](M3_ASA_MODES.md).
 
 ## Unresolved bands
 
@@ -102,7 +104,7 @@ nonzero entries of the fit parameters. Supply `vary` to select only certain para
 for example `vary={'e00': True, 'displacement': [True, False]}`.
 Initialize free parameters away from zero. The `bounds` dictionary
 maps names to lower and upper bounds, with scalar or per-parameter
-entries. For one state, displacement bounds apply to magnitudes. Distinct center
+entries. For one state without rotation, displacement bounds apply to magnitudes. Distinct center
 intervals help keep overlapping bands identifiable.
 
 Each data block contributes half the mean weighted squared deviation
@@ -119,8 +121,8 @@ Inspect `converged`, `message`, `nfev`, `cost`, `variables`, `rank`,
 `absorption_residual` and, if present, `raman_residual`. Residuals are
 prediction minus observation in the original units. Rank refers to
 the nonlinear variables. Convergence is local. Check multiple starts
-and held-out data, especially for overlapping bands. General parameter tying,
-baseline models and finite-temperature Raman fits remain outside this API.
+and held-out data, especially for overlapping bands. General parameter tying
+and baseline models remain outside this API.
 
 ## Validation
 
