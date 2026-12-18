@@ -43,6 +43,29 @@ def _nrvs(text, n):
                 lines=lines)
 
 
+def hessian_data(path, deck, rows):
+    """Read molecular inputs from ORCA Hessian sections shared by spectral benchmarks."""
+    atoms = [line.split() for line in rows('atoms')]
+    n = 3*len(atoms)
+    block = rows('hessian')
+    h = np.empty((n, n))
+    columns = []
+    for start in range(0, len(block), n+1):
+        cols = list(map(int, block[start].split()))
+        columns.extend(cols)
+        for k in range(n):
+            row = block[start+1+k].split()
+            if int(row[0]) != k or len(row) != len(cols)+1:
+                raise ValueError(f'invalid Hessian row in {path}')
+            h[k, cols] = row[1:]
+    if columns != list(range(n)) or not np.allclose(h, h.T, atol=1e-10, rtol=0):
+        raise ValueError(f'incomplete or asymmetric Hessian in {path}')
+    return dict(input=deck, atoms=[a[0] for a in atoms], mass=[float(a[1]) for a in atoms],
+                bohr=[list(map(float, a[2:])) for a in atoms],
+                hessian_upper=[h[i, i:].tolist() for i in range(n)],
+                frequency=[float(line.split()[1]) for line in rows('vibrational_frequencies')])
+
+
 def extract(directory):
     """Read ORCA inputs, Cartesian Hessians and independent printed spectra."""
     cases = {}
@@ -56,25 +79,8 @@ def extract(directory):
         def rows(section):
             return text.split('$'+section+'\n')[1].split('\n\n')[0].splitlines()[1:]
 
-        atoms = [line.split() for line in rows('atoms')]
-        n = 3*len(atoms)
-        block = rows('hessian')
-        h = np.empty((n, n))
-        columns = []
-        for start in range(0, len(block), n+1):
-            cols = list(map(int, block[start].split()))
-            columns.extend(cols)
-            for k in range(n):
-                row = block[start+1+k].split()
-                if int(row[0]) != k or len(row) != len(cols)+1:
-                    raise ValueError(f'invalid Hessian row in {path}')
-                h[k, cols] = row[1:]
-        if columns != list(range(n)) or not np.allclose(h, h.T, atol=1e-10, rtol=0):
-            raise ValueError(f'incomplete or asymmetric Hessian in {path}')
-        case = dict(input=deck, atoms=[a[0] for a in atoms], mass=[float(a[1]) for a in atoms],
-                    bohr=[list(map(float, a[2:])) for a in atoms],
-                    hessian_upper=[h[i, i:].tolist() for i in range(n)],
-                    frequency=[float(line.split()[1]) for line in rows('vibrational_frequencies')])
+        case = hessian_data(path, deck, rows)
+        n = 3*len(case['atoms'])
         if 'doVCD true' in deck:
             spectrum = output.split('VCD-Intensity')[1].split('---\n')[1].split('\n\n')[0]
             table = [line.split() for line in spectrum.splitlines() if line.strip()]
@@ -227,6 +233,13 @@ def compare_vcd(row, gpu=False, native_hessian=False, level=5):
                 hessian_asymmetry=result['hessian_asymmetry'])
 
 
+def write_fixture(path, records):
+    """Keep each numeric vector on one line for reviewable reference diffs."""
+    data = json.dumps(records, indent=2, allow_nan=False)
+    data = re.sub(r'\[\s*[-+0-9.eE,\s]+\]', lambda m: json.dumps(json.loads(m[0])), data)
+    path.write_text(data+'\n')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--extract', type=Path)
@@ -241,9 +254,7 @@ if __name__ == '__main__':
     if args.data is None:
         args.data = VCD_DATA if args.vcd else DATA
     if args.extract:
-        data = json.dumps(extract(args.extract), indent=2, allow_nan=False)
-        data = re.sub(r'\[\s*[-+0-9.eE,\s]+\]', lambda m: json.dumps(json.loads(m[0])), data)
-        args.data.write_text(data+'\n')
+        write_fixture(args.data, extract(args.extract))
     else:
         if args.gpu and args.fast_jk:
             import electrolites

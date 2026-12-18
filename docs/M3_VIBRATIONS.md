@@ -3,8 +3,8 @@
 [Roadmap I13](Electrolites_Next_Development_Plan.md) covers several independent
 spectroscopies. This part implements static harmonic Raman and zero-temperature
 iron nuclear resonance vibrational spectroscopy (NRVS). See [VCD](M3_VCD.md)
-for analytic vibrational circular dichroism. Resonance Raman, NEARIR and
-VPT2/GVPT2 remain open.
+for analytic vibrational circular dichroism and [resonance Raman](M3_RRAMAN.md)
+for excited-state scattering. NEARIR and VPT2/GVPT2 remain open.
 
 ## Raman activities
 
