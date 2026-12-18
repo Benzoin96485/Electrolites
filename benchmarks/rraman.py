@@ -18,22 +18,23 @@ def _shifts(freq):
     return np.r_[freq, freq[i]+freq[j]]
 
 
-def extract(path):
-    """Read one order-two ESD reference, retaining the two Raman orders separately."""
+def read_hessian(path, deck, filename):
+    hess = (path/filename).read_text()
+
+    def rows(section):
+        return hess.split('$'+section+'\n')[1].split('\n\n')[0].splitlines()[1:]
+
+    return hessian_data(path, deck, rows)
+
+
+def surface_data(path):
+    """Read the molecular inputs and printed harmonic model of an ESD calculation."""
     text = (path/'calc.out').read_text()
     if ('Program Version 7.0.0' not in text or 'ORCA TERMINATED NORMALLY' not in text
             or 'ORCA ESD FINISHED WITHOUT ERROR' not in text):
         raise ValueError(f'incomplete ORCA calculation in {path}')
     deck = (path/'calc.inp').read_text()
-    def read_hessian(filename):
-        hess = (path/filename).read_text()
-
-        def rows(section):
-            return hess.split('$'+section+'\n')[1].split('\n\n')[0].splitlines()[1:]
-
-        return hessian_data(path, deck, rows)
-
-    case = read_hessian('gs.hess')
+    case = read_hessian(path, deck, 'gs.hess')
     data = text.split('The K vector (dimensionless) is:')[1]
     k = data.split('----\n')[1].split('\n\n')[0]
     k = [float(s.split()[1]) for s in k.splitlines() if s.strip()]
@@ -44,7 +45,7 @@ def extract(path):
     if len(mu) != 3 or np.any(freq <= 0) or n not in (3*len(case['mass'])-6, 3*len(case['mass'])-5):
         raise ValueError(f'invalid mode or dipole data in {path}')
     kind = re.search(r'lines (\w+)', deck)[1]
-    gamma = 0. if kind == 'gaussian' else float(data.split('Homogeneous linewidth is:')[1].split()[0])
+    gamma = 0. if kind.startswith('gauss') else float(data.split('Homogeneous linewidth is:')[1].split()[0])
     sigma = 0. if kind == 'lorentz' else float(data.split('Inhomogeneous linewidth is:')[1].split()[0])
     case.update(mode_frequency=freq.tolist(), displacement=k, transition_dipole=mu,
                 e00=float(data.split('0-0 energy difference:')[1].split()[0]),
@@ -55,11 +56,19 @@ def extract(path):
         es = text.split('The ES frequencies are:')[1].strip().splitlines()[:3*len(case['mass'])]
         case.update(duschinsky=[list(map(float, row.split()[1:])) for row in table],
                     excited_frequency=[float(row.split()[1]) for row in es[-n:]],
-                    es=read_hessian('es.hess'),
+                    es=read_hessian(path, deck, 'es.hess'),
                     adiabatic_cm=float(data.split('Adiabatic energy difference:')[1].split()[0]))
     else:
         case.update(state=int(re.search(r'iroot (\d+)', deck)[1]), tda='tda true' in deck,
                     relaxation=float(text.split('total reorganization energy is:')[1].split()[0]))
+    return case
+
+
+def extract(path):
+    """Read one order-two ESD reference, retaining the two Raman orders separately."""
+    case = surface_data(path)
+    freq = np.array(case['mode_frequency'])
+    deck = case['input']
     # Sample at each harmonic line and on both flanks. Retain the actual
     # ORCA grid and channel values, even at dark or overlapping bands.
     samples = np.unique((_shifts(freq)[:, None]+np.array([-5., 0., 5.])).ravel())
@@ -95,6 +104,13 @@ def run(case, *, electronic=False, gpu=False, native=False):
         return rraman.adiabatic_hessians(mol, h, excited, he,
                                          case['adiabatic_cm']/nist.HARTREE2WAVENUMBER,
                                          case['transition_dipole'], mass=mass, **options)
+    td = td_driver(case, mol, gpu=gpu)
+    return rraman.resonance_raman(td, case['state'], hessian=None if native else h,
+                                  mass=mass, **options)
+
+
+def td_driver(case, mol, *, gpu):
+    """Converge the same response window for the ESD electronic benchmarks."""
     mf = scf_driver(case, mol, gpu=gpu, level=7)
     if case['tda']:
         td = mf.TDA()
@@ -106,8 +122,7 @@ def run(case, *, electronic=False, gpu=False, native=False):
     if gpu:
         td.lindep = 1e-18
     td.kernel()
-    return rraman.resonance_raman(td, case['state'], hessian=None if native else h,
-                                  mass=mass, **options)
+    return td
 
 
 def _profile(case, result, frequency):
