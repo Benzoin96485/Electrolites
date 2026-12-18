@@ -188,6 +188,9 @@ Check grid convergence separately for applications.
   19423.23 cm⁻¹ at S₁ to 19411.43 cm⁻¹ for the 0–0 transition.
   The rate is 1.125863 × 10⁶ s⁻¹. Direct sums using 48 and 72 levels
   of both oscillators agree within $1.1\times10^{-11}$ relative.
+  Using the full [analytic CIS Hessians](M3_TDA_HESSIAN.md) at
+  these same geometries changes the rate by less than $4.7\times10^{-7}$
+  relative.
 * Across the nine CPU/GPU pairs, maximum differences are
   $1.5\times10^{-8}$ bohr⁻¹ in phase-aligned ETF coupling,
   $9.8\times10^{-5}$ cm⁻¹ in the predicted gap and $3.7\times10^{-7}$
