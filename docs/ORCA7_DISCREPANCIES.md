@@ -192,6 +192,134 @@ discarded columns. All occupations and occupied orbitals come from the
 original reference. The diagnostic allows an orbital residual of
 $10^{-5}$ on imported orbitals. The production limit stays at $10^{-6}$.
 
+## Contracted lower-spin ROCIS
+
+**Scope.** The [contracted model](M3_ROCIS_LOWER.md) uses one
+normalized $S-1$ spin flip per closed donor and acceptor. This matches
+the dimensions of the ORCA 7.0.0 high-spin driver in the tested windows.
+It is distinct from the [larger ROHF spaces](#lower-spin-and-a-core-hole).
+For the 2p to 3d excitation on Fe³⁺ or Mn²⁺ the contracted quartet
+dimension is 15. The full core space still has 150 quartets.
+
+[Inputs and reference tables](../benchmarks/data/rocis_lower_orca7.json)
+cover 566 ROKS runs and 4,741 lower-spin roots, counting repeats.
+[Replay](../benchmarks/rocis_lower.py) uses the ORCA orbitals, checked
+against the AO metric, in an independent PySCF level-4 grid calculation
+with def2-SVP. The largest orbital gradient in the replay was below
+$5.8\times10^{-5}$ Hartree. All differences below are in Hartree unless
+otherwise indicated. We subtract the lowest reference-spin CI root
+in both implementations. The SOC comparison also subtracts each
+spectrum's lowest mixed level.
+
+### Complete spin groups
+
+The `edges` series used a common request for as many roots as the
+lower block has. The reference-spin block includes the ground state,
+which can leave out a member of a degenerate group. We exclude 25 of
+69 SOC comparisons for split multiplets, retaining their spin-free data.
+The `full` series increases `NRoots` to the reference-spin dimension.
+All 69 cases now include complete groups. The two series share
+geometries and parameters.
+
+| Complete series | Inputs | Lower roots | Largest gap error | SOC levels | Largest level error |
+|---|---:|---:|---:|---:|---:|
+| K and L edges, singly occupied acceptors only | 57 | 491 | 0.000003561 | 4,036 | 0.000003560 |
+| K edge with two virtuals added | 12 | 56 | 0.029210 | 1,156 | 0.029209 |
+
+The first row covers CH₂, N, NH⁺, P, P⁺, S, Mn²⁺ and Fe³⁺ with
+semilocal and global hybrids. Within that row the largest error in
+population-weighted oscillator strengths summed over unresolved final
+levels was $1.58\times10^{-8}$. On `full/fe-b3-L-d` and
+`full/mn-b3-L-d` the orbital convention is important. Different rotations
+of the 2p and 3d subspaces can change a diagonal parameterization.
+Agreement on the same orbitals gives a check of the CI and spin
+interaction separately from that choice.
+
+With virtuals the largest grouped strength difference is 0.04035
+(`full/n-b3-V-d`), even though the total strength differs by less
+than $6.3\times10^{-8}$ over all 12 cases. Integrated strength alone
+cannot validate the line positions or the distribution of intensity.
+
+### Diagonal controls
+
+Setting $c_3=0$ isolates the diagonal. The `isol` and `more` series
+include asymmetric hydrogen clusters with two through eight open
+orbitals. Their 93 diagonal cases (750 roots) agree within
+$4.73\times10^{-6}$. The 66 light-element diagonal cases of `sweep`
+(573 roots) agree within $8.35\times10^{-6}$. Keep the other 36
+diagonal cases (390 roots with Cr, Mn or Fe) separate.
+
+For example, in `sweep/mn-b3-0-0-z` and `sweep/mn-b3-1-0-z` the
+largest lower gap differences are 0.00153650 and 0.00153655. With
+either donor, changing $(c_1,c_2,c_3)$ from $(0,0,0)$ to $(1,0,0)$
+or $(0,1,0)$ changes this maximum by less than $10^{-8}$. The first
+lower root agrees within $9\times10^{-8}$. The larger difference
+survives orbital import, precedes any $c_3$ coupling and is localized
+to part of the spectrum. The underlying one-particle or diagonal
+convention still needs investigation.
+
+In the first donor run the outlier is the virtual orbital 18 (zero
+based). Keeping the exported orbitals and changing only the PySCF grid
+level from 2 to 6 gives maximum absolute differences of 0.00008031,
+0.00128999, 0.00153650, 0.00038941 and 0.00134795. The agreement on
+the coarsest grid is accidental. To separate radial and angular
+sensitivity, take the same replay, disable grid pruning and use
+`mf.grids.atom_grid = (n, 110)`. Set `mf.grids.radi_method` to
+`pyscf.dft.radi.treutler_ahlrichs` or `pyscf.dft.radi.gauss_chebyshev`
+before evaluating the energy and spin Focks on a fresh reference.
+
+| Radial points | Treutler–Ahlrichs, gap difference for 0→18 | Gauss–Chebyshev, same gap |
+|---:|---:|---:|
+| 100 | 0.00050230 | 0.00190088 |
+| 150 | 0.00042744 | 0.00120772 |
+| 300 | 0.00088788 | 0.00082193 |
+| 600 | 0.00099787 | 0.00076290 |
+| 1,200 | 0.00104408 | 0.00094167 |
+
+In a scan with 100, 150, 200, 300, 400, 600, 800 and 1,200 radial
+points, changing the angular size from 110 to 302 changes this gap
+by less than $2.4\times10^{-11}$. The first lower root stays within
+$8.2\times10^{-8}$ of ORCA. In contrast, the alpha KS matrix element
+for orbital 18 ranges from −0.25180342 to −0.25036742. The angular
+scan and stable occupied-shell gap localize much of the sensitivity
+to radial integration of a virtual spin Fock element. They do not
+identify a converged limiting value or establish an ORCA error.
+
+### Dependence on the iteration cap
+
+In the asymmetric four-hydrogen case `detail/h4-b3-0-0-d` the lower
+dimension is six. The `iters` controls change only `MaxIter` in
+`%rocis`. The common B3LYP SCF energy is −2.1449787581924.
+The requested energy and residual tolerances are $10^{-10}$ and
+$10^{-8}$. All of these jobs print normal termination.
+
+| MaxIter | First ORCA singlet gap | Last printed maximum residual |
+|---:|---:|---:|
+| 199 | 0.27057142 | 0.002791734683 |
+| 200 | 0.26576606 | 0.003115025430 |
+| 201 | 0.25767110 | 0.002696566436 |
+| 300 | 0.27022928 | 0.002861852213 |
+
+At 200 iterations the last iteration printed is 199, followed by
+storage of the current CI vectors. The 199 and 201 runs differ by
+0.01290032 Hartree (0.351 eV). The printed residual is a block maximum
+and need not be the final residual of the first state. The sensitivity
+of the reported gap itself shows that normal termination is insufficient
+evidence of CI convergence here. The dense projected operator gives
+0.2835646309 in all four replays.
+
+The [independent spin and FCI check](../tests/test_rocis_lower.py)
+tests the projected Slater–Condon couplings used here. It does not
+establish that all ORCA discrepancies are solver errors. With the
+couplings enabled, even a window restricted to singly occupied
+acceptors can differ for an asymmetric reference. The two-singlet
+`isol/h4-b3-0-0-d` case differs by 0.02824 and prints a maximum
+residual of 0.003116. The largest gap difference across the entire
+sweep is 0.139886 in `detail/h4-pbe0-0-0-o`, a coupling control
+with $(0,0,1)$. We keep these cases as diagnostics. General
+open-shell donors and a derivation check of the lower-spin DFT
+parameterization remain open.
+
 ## High-spin DFT/ROCIS
 
 **Assessment.** Two controlled differences concern ORCA 7.0.0 itself.

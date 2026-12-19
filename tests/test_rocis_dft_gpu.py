@@ -45,3 +45,11 @@ def test_gpu(xc, spin, atom, fit):
            for mf, device in ((cpu, 'cpu'), (gpu, 'gpu'))]
     assert obs[1]['backend'] == 'gpu' and obs[1]['somf_device'] == 'gpu'
     np.testing.assert_allclose(obs[0]['energies'], obs[1]['energies'], rtol=0, atol=2.e-7)
+    if spin == 2:
+        lower = dict(orbwin=(0, 0, 3, 8), dftcis='default', lower_space='contracted',
+                     pno=rocis.CorePNO(core=(0,), cutoff=0., project_dft=True))
+        mixed = [rocis_soc.analyze(mf, 6, lower=6, higher=4, somf_device=device, **lower)
+                 for mf, device in ((cpu, 'cpu'), (gpu, 'gpu'))]
+        assert mixed[1]['sectors'][-1]['dimension'] == 6
+        np.testing.assert_allclose(mixed[0]['energies'], mixed[1]['energies'],
+                                   rtol=0, atol=2.e-7)

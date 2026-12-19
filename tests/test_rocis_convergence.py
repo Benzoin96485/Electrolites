@@ -45,14 +45,18 @@ def _slater(a, b):
     return left[0].T @ np.linalg.det(minors) @ right[0]
 
 
-@pytest.mark.parametrize('name', [NH2, CH2, 'large/h5-b3-j', 'large/h6-pbe-d'])
-@pytest.mark.parametrize('change', [0, 1])
+@pytest.mark.parametrize('name,change', [
+    (name, change) for name in (NH2, CH2, 'large/h5-b3-j', 'large/h6-pbe-d')
+    for change in ((0, 1) if name == NH2 else (-1, 0, 1))])
 @pytest.mark.parametrize('fock', ['hf', 'reference'])
 def test_matrix(name, change, fock):
     mf = _mf(name)
     last = int(np.flatnonzero(mf.mo_occ)[-1])
     opts = dict(spin_change=change, orbwin=(0, last, 0, last+6),
                 dftcis=(.37, .69, .25), block_size=3)
+    if change < 0:
+        end = int(np.flatnonzero(mf.mo_occ == 2)[-1])
+        opts.update(lower_space='contracted', orbwin=(0, end, 0, last+6))
     a = rocis.matrices(mf, **opts)
     sel = replace(CORE, virtual_fock=fock, cutoff=0.)
     b = rocis.matrices(mf, pno=sel, **opts)

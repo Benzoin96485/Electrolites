@@ -46,7 +46,7 @@ def space(occ, orbwin, classes, change, limit, lower_space, *, virtual_count=Non
     if change and classes is not None:
         raise ValueError('individual class switches apply to the reference spin only')
     if change < 0:
-        if lower_space == 'core':
+        if lower_space in ('core', 'contracted'):
             if s < 2 or not d or donors or len(acceptors) != s:
                 raise ValueError('core lower spin needs closed donors and all SOMOs (at least two) as acceptors')
         elif s < 2 or len(donors) != s or len(acceptors) != s:
@@ -66,6 +66,8 @@ def space(occ, orbwin, classes, change, limit, lower_space, *, virtual_count=Non
         down = (n-spin)//2
         size = comb(n, down)
         count = size-(comb(n, down-1) if down else 0)
+        if change < 0 and lower_space == 'contracted':
+            count = 1
         if kind == 'ia' and not change:
             count = int('ia' in selected)+s*int('isa' in selected)
         ndet += size
@@ -76,6 +78,7 @@ def space(occ, orbwin, classes, change, limit, lower_space, *, virtual_count=Non
     if not ncsf or (not change and ncsf == 1):
         raise ValueError('empty ROCIS excitation space')
     return dict(active=active, ndet=ndet, ncsf=ncsf, spin=spin, change=change,
+                lower_space=lower_space if change < 0 else None,
                 records=records, classes=selected, occupation=ref)
 
 
@@ -84,6 +87,11 @@ def _groups(d, s, v, donors, acceptors, selected, change, lower_space):
     if change == 1:
         for pair in product(closed, virtual):
             yield 'ia', pair
+        return
+    if change < 0 and lower_space == 'contracted':
+        for kind, particles in (('is', acceptors), ('ia', virtual)):
+            for pair in product(closed, particles):
+                yield kind, pair
         return
     core = change < 0 and lower_space == 'core'
     if not core:
@@ -164,8 +172,22 @@ def _single(ref, det):
 def basis(spec):
     """Return determinant masks, determinant-by-CSF transform and MO labels."""
     dets, blocks, labels = [], [], []
+    contracted = spec.get('lower_space') == 'contracted'
+    if contracted:
+        occupation = spec['occupation']
+        n = len(occupation)
+        ref = sum(1 << j for j, k in enumerate(occupation) if k)
+        ref |= sum(1 << (j+n) for j, k in enumerate(occupation) if k == 2)
     for kind, mos, occ in spec['records']:
         local, u = _couplings(occ, spec['spin'])
+        if contracted:
+            # Project a^+_{a beta} a_{i alpha} |ref> onto ker(S+).
+            # One normalized direction per spatial pair, independent of
+            # the QR convention. Keep the sign for transition operators.
+            i, a = mos
+            target = ref ^ (1 << i) ^ (1 << (a+n))
+            direction = u @ u[local.index(target)]
+            u = (_single(ref, target)/np.linalg.norm(direction))*direction[:, None]
         names = [kind]*u.shape[1]
         if not spec['change'] and kind in ('is', 'sa', 'ia'):
             # Put the normalized E_ai direction first, including its phase.

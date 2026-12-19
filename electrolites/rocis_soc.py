@@ -143,7 +143,8 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
             stationarity_tol=1.e-6, max_memory=None, resolve_core=False, dftcis=None, pno=None):
     """Mix the high-spin ROCIS roots of one calculation, including all M.
 
-    For ROKS pass dftcis as in rocis.analyze. Use only S and S+1 roots.
+    For ROKS pass dftcis as in rocis.analyze. S-1 requires closed
+    donors and lower_space='contracted'.
     Pass pno=rocis.CorePNO(...) to share one truncated virtual space.
 
     Root counts follow rocis.analyze. The reference-spin CI ground state
@@ -192,14 +193,16 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
 
 
 def l_edge(mf, core, nroots=None, *, higher=0, lower=0, acceptor_stop=-1,
-           resolve_core=True, **options):
+           resolve_core=True, lower_space='core', **options):
     """L2,3 absorption for an explicitly identified 2p donor shell.
 
     core=(first, last) selects three consecutive doubly occupied MOs,
     inclusive and zero-based. Verify their character before use. All
     SOMOs and by default all virtuals are acceptors. acceptor_stop
     sets an inclusive upper bound. The optional S-1 sector uses
-    complete SOMO occupations with exactly one donor hole. Other
+    complete SOMO occupations with exactly one donor hole by default.
+    Choose lower_space='contracted' for one projected spin flip per
+    pair (required for S-1 on ROKS). Other
     keywords follow analyze. Return L2 and L3 hole weights per mixed
     state from the unscaled core spinors unless resolve_core=False.
     No empirical energy shift is applied.
@@ -207,7 +210,9 @@ def l_edge(mf, core, nroots=None, *, higher=0, lower=0, acceptor_stop=-1,
     if not isinstance(core, (list, tuple, np.ndarray)) or np.shape(core) != (2,):
         raise ValueError('core must be a pair of MO bounds')
     win = _core_window(mf, (*core, 0, acceptor_stop))
-    result = analyze(mf, nroots, higher=higher, lower=lower, lower_space='core',
+    if lower_space not in ('core', 'contracted'):
+        raise ValueError("L-edge lower_space must be 'core' or 'contracted'")
+    result = analyze(mf, nroots, higher=higher, lower=lower, lower_space=lower_space,
                      orbwin=win, resolve_core=resolve_core, **options)
     result['core'] = win[:2]
     return result

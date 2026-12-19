@@ -9,7 +9,8 @@ for the reference state-interaction approach and
 [Roemelt et al. (2013)](https://pubmed.ncbi.nlm.nih.gov/23742448/)
 for the parameterized DFT/ROCIS application. The default spin-free
 Hamiltonian is the ab initio ROHF projection. For high-spin ROKS,
-pass `dftcis` as in [DFT/ROCIS](M3_ROCIS_DFT.md) and omit S−1.
+pass `dftcis` as in [DFT/ROCIS](M3_ROCIS_DFT.md). The S−1 option
+requires [contracted spin flips](M3_ROCIS_LOWER.md) for closed donors.
 The same SOMF operator acts on the resulting states.
 
 ## Example
@@ -47,15 +48,17 @@ backend. The features interface also supports `electrolites.enable('rocis_soc')`
   in addition to `nroots` excitations. `higher` and `lower` select
   numbers of roots at $S+1$ and $S-1$, starting with the first in each
   sector. Both default to zero. The reference must be a converged,
-  stationary, real high-spin ROHF determinant in vacuum. Conventional
+  stationary, real high-spin ROHF or ROKS determinant in vacuum. Conventional
   and density-fitted integrals are supported under the
   [ROCIS restrictions](M3_ROCIS.md#example).
 * Use the same `orbwin` and `lower_space` as ROCIS. For a 2p window
   `l_edge` selects only the three specified closed donors. It includes
   every singly occupied MO as an acceptor and allows virtuals through
   `acceptor_stop` (last by default). Its optional lower sector requires
-  one core hole, allows at most one virtual particle and includes all
-  occupations of the open shells compatible with those restrictions.
+  one core hole and allows at most one virtual particle. The ROHF
+  default `lower_space='core'` includes all compatible occupations.
+  Choose `'contracted'` to keep one projected flip per pair on ROHF
+  or ROKS. See the [fixed-orbital L edges](M3_ROCIS_LOWER.md).
   It excludes valence-only excitations. Use smaller windows for many
   open shells. The dense lower block can be much larger than the others.
 * A root cutoff within $10^{-8}$ Hartree of the next spin-free root

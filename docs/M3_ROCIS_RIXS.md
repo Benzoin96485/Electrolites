@@ -39,7 +39,9 @@ shift, core relaxation correction or experimental calibration is applied.
 
 - Use a stationary, high-spin, all-electron ROHF determinant under the
   [ROCIS restrictions](M3_ROCIS.md#example), or high-spin ROKS with
-  [explicit DFT/ROCIS parameters](M3_ROCIS_DFT.md) and no lower spin.
+  [explicit DFT/ROCIS parameters](M3_ROCIS_DFT.md). For the lower spin
+  on ROKS choose [`lower_space='contracted'`](M3_ROCIS_LOWER.md),
+  two closed donor ranges and all singly occupied acceptors.
   For the GPU path in the ROHF example change
   the SCF import to `from gpu4pyscf import scf`. Use
   `electrolites.enable('rocis_rixs')` for the feature interface.

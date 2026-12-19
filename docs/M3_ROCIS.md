@@ -134,6 +134,9 @@ window has only closed donors.
   one virtual electron. Include all singly occupied MOs as acceptors
   and none as donors. This sector is available for
   [spin-orbit coupling and 2p absorption](M3_ROCIS_SOC.md).
+* [`lower_space='contracted'`](M3_ROCIS_LOWER.md) has the same
+  window restrictions as `'core'`. It retains one projected spin
+  flip for each closed donor and acceptor. It works on both references.
 
 ## Hamiltonian and cost
 
@@ -158,7 +161,7 @@ returned states and transition work. `max_memory` defaults to the SCF
 limit in MB and checks an estimate before integral transformation.
 `workspace_mb` excludes SCF caches, external solver work buffers and
 optional property integrals. See [DFT/ROCIS](M3_ROCIS_DFT.md) for
-explicit high-spin ROKS scaling in the S and S+1 blocks. General-spin
+explicit high-spin ROKS scaling in S, S+1 and contracted S−1. General-spin
 references and derivatives remain open. See [core PNOs](M3_ROCIS_PNO.md)
 for shared virtual truncation and
 [ROCIS RIXS](M3_ROCIS_RIXS.md) for two donor windows and scattering.
