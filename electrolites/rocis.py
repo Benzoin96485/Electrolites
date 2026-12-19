@@ -3,13 +3,14 @@ from numbers import Integral
 
 import numpy as np
 
-from . import _rocis_dft, ops, rohf_cis
+from . import _rocis_dft, _rocis_pno, _rocis_projection, ops, rohf_cis
 from ._population import array_module, host
 from ._rocis_matrix import hamiltonian, interactions, transition_densities
+from ._rocis_pno import CorePNO
 from ._rocis_space import basis, space
 from .ecd import gauge_origin
 
-__all__ = ['analyze', 'matrices', 'spectrum']
+__all__ = ['analyze', 'matrices', 'spectrum', 'CorePNO']
 spectrum = ops.spectrum
 
 
@@ -35,8 +36,14 @@ def _requests(nroots, higher, lower):
     return requests
 
 
+def _focks(mf, xp, c, occ, tol, dftcis):
+    f, spin, residual = rohf_cis._spin_focks(mf, xp, c, occ, tol)
+    hf = f if dftcis is None else _rocis_dft.hf_focks(mf, c, spin)
+    return f, hf, residual
+
+
 def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_memory, lower_space,
-             *, interaction=False, dftcis=None):
+             *, interaction=False, dftcis=None, pno=None):
     limit = mf.max_memory if max_memory is None else max_memory
     rohf_cis._positive(block_size, 'block_size', True)
     rohf_cis._positive(stationarity_tol, 'stationarity_tol')
@@ -51,9 +58,21 @@ def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_me
     if len(requests) > 1 and classes is not None:
         raise ValueError('class selection requires a single reference-spin calculation')
     specs = {}
+    checks = {}
+    retained = None
     work = 0.
+    if pno is not None:
+        # Determine the common external rank before enumerating determinants.
+        selection = _rocis_pno.indices(pno, mf, c, occ, orbwin, block_size, limit)
+        if pno.project_dft and dftcis is None:
+            raise ValueError('project_dft requires DFT/ROCIS')
+        f, hf, residual = _focks(mf, xp, c, occ, stationarity_tol, dftcis)
+        rotation, info = _rocis_pno.select(mf, pno, selection, c, f, hf)
+        retained = info['retained']
+        checks['pno'] = info
+        work = info['workspace_mb']
     for change, count in requests.items():
-        spec = space(occ, orbwin, classes, change, limit, lower_space)
+        spec = space(occ, orbwin, classes, change, limit, lower_space, virtual_count=retained)
         if change < 0:
             spec['lower_space'] = lower_space
         available = spec['ncsf']-int(change == 0)
@@ -62,6 +81,9 @@ def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_me
         spec['roots'] = available if count is None else count
         work += _workspace(spec, mf.mol.nao, block_size, spec['roots'])
         specs[change] = spec
+    if pno is not None and pno.project_dft:
+        count = len(next(iter(specs.values()))['active'])-retained
+        work += 8.e-6*((4*count+20)*retained**2+6*min(block_size, count)*mf.mol.nao**2)
     if interaction:
         # Full spin projections, complex SOC and dipoles, transformations
         # and host copies. The SCF and SOMF integral caches are separate.
@@ -69,21 +91,30 @@ def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_me
         work += 16.e-6*20*size**2
     if work > limit:
         raise MemoryError(f'ROCIS workspace estimate {work:.1f} MB exceeds max_memory')
-    f, spin, residual = rohf_cis._spin_focks(mf, xp, c, occ, stationarity_tol)
-    checks = dict(orbital_residual=residual, workspace_mb=work)
     spec = next(iter(specs.values()))
     active = xp.asarray(spec['active'])
+    if pno is None:
+        f, hf, residual = _focks(mf, xp, c, occ, stationarity_tol, dftcis)
+        c = c[:, active]
+        if dftcis is not None:
+            f = f[:, active[:, None], active]
+        hf = hf[:, active[:, None], active]
+    else:
+        if pno.project_dft:
+            terms = _rocis_projection.diagonals(mf, c, f, hf, active[:-retained],
+                                                info['virtual'], rotation, block_size)
+            for sector in specs.values():
+                sector['pno_terms'] = terms
+        c, f, hf = _rocis_pno.project(c, active, f, hf, rotation, info)
+    checks.update(orbital_residual=residual, workspace_mb=work)
     if dftcis is not None:
-        ks = xp.diagonal(f, axis1=1, axis2=2)[:, active]
+        ks = xp.diagonal(f, axis1=1, axis2=2)
         for sector in specs.values():
             sector.update(dftcis=params, hybrid=hybrid, ks_diagonal=ks)
         checks.update(dftcis=params, hybrid=hybrid, xc=mf.xc)
-        f = _rocis_dft.hf_focks(mf, c, spin)
-    c = c[:, active]
-    f = f[:, active[:, None], active]
     no = sum(k > 0 for k in spec['occupation'])
     eri = interactions(mf, c, no, block_size)
-    return c, f, eri, specs, checks
+    return c, hf, eri, specs, checks
 
 
 def _project(f, eri, spec):
@@ -94,6 +125,8 @@ def _project(f, eri, spec):
     h = u.T @ det_h @ u
     if 'dftcis' in spec:
         h = _rocis_dft.scale(h, spec, labels, dets, u, f, eri)
+        if 'pno_terms' in spec:
+            _rocis_projection.correct(h, spec, labels, dets, u)
     if not xp.isfinite(h).all() or not xp.allclose(h, h.T, rtol=0., atol=1.e-9):
         raise RuntimeError('asymmetric or nonfinite ROCIS Hamiltonian')
     info = dict(labels=labels, multiplicity=spec['spin']+1, active=spec['active'],
@@ -104,10 +137,12 @@ def _project(f, eri, spec):
 
 
 def matrices(mf, *, spin_change=0, lower_space='singles', orbwin=None, classes=None, block_size=32,
-             stationarity_tol=1.e-6, max_memory=None, dftcis=None):
+             stationarity_tol=1.e-6, max_memory=None, dftcis=None, pno=None):
     """Return the reference-relative H and orthonormal determinant-by-CSF transform.
 
     On ROKS pass dftcis='default' or (c1, c2, c3) as in analyze.
+    With a CorePNO selection the virtual labels denote rotated slots.
+    The pno result supplies the corresponding MO rotation.
 
     Choose spin_change from -1, 0, 1. The columns of transform follow
     labels. The rows follow determinants, integer masks in active MO order
@@ -119,7 +154,7 @@ def matrices(mf, *, spin_change=0, lower_space='singles', orbwin=None, classes=N
         raise ValueError('spin_change must be -1, 0 or 1')
     _, f, eri, specs, checks = _prepare(mf, orbwin, classes, {int(spin_change): 0},
                                        block_size, stationarity_tol, max_memory, lower_space,
-                                       dftcis=dftcis)
+                                       dftcis=dftcis, pno=pno)
     h, u, dets, _, info = _project(f, eri, specs[spin_change])
     return dict(hamiltonian=h, transform=u, determinants=dets, **info, **checks)
 
@@ -158,12 +193,18 @@ def _properties(mol, c, density, e, point, multipoles, semiclassical, angular_po
 
 def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin=None, classes=None,
             block_size=32, stationarity_tol=1.e-6, max_memory=None, origin='charge', multipoles=False,
-            semiclassical=False, angular_points=110, dftcis=None):
+            semiclassical=False, angular_points=110, dftcis=None, pno=None):
     """Diagonalize high-spin ROCIS and compute absorption from the mixed ground state.
 
     Default is ROHF. On ROKS explicitly select dftcis='default' for
     (.18, .20, .40) or pass three coefficients. This high-spin model
     supports S and S+1. See docs/M3_ROCIS_DFT.md for conventions.
+
+    Supply pno=CorePNO(core=(0,)) for one core MO or use atoms=(0,)
+    for a localized absorber. Selection acts within the virtual window.
+    On ROKS, CorePNO(..., project_dft=True) keeps the original DFT/ROCIS
+    operator in this subspace. See docs/M3_ROCIS_PROJECTION.md.
+    See docs/M3_ROCIS_PNO.md for indices, normalization and diagnostics.
 
     nroots counts reference-spin excited states, excluding the ground
     state. By default return all of them. higher and lower request S+1
@@ -194,7 +235,8 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
     if not np.isfinite(point).all():
         raise ValueError('origin must be finite')
     c, f, eri, specs, checks = _prepare(mf, orbwin, classes, requests, block_size,
-                                       stationarity_tol, max_memory, lower_space, dftcis=dftcis)
+                                       stationarity_tol, max_memory, lower_space, dftcis=dftcis,
+                                       pno=pno)
     w, x, u, links, info = _solve(f, eri, specs[0])
     e = w[1:]-w[0]
     if min(e) < 1.e-8:

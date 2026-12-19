@@ -103,7 +103,8 @@ def soc(mf, row, n, higher, opts):
     import numpy as np
     from electrolites import rocis_soc
     win = opts['orbwin']
-    kwargs = dict(nroots=n, higher=higher, dftcis=opts['dftcis'], somf_device='cpu',
+    kwargs = dict(nroots=n, higher=higher, dftcis=opts['dftcis'], pno=opts.get('pno'),
+                  somf_device='cpu',
                   stationarity_tol=opts['stationarity_tol'])
     try:
         if win[:2] == (2, 4):

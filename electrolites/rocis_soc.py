@@ -140,10 +140,11 @@ def group_lines(result, *, tol_ev=1.e-8):
 def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin=None,
             method='exact', somf_device='auto', auxbasis='def2-universal-jfit', soc_scale=1.,
             temperature=10., initial=None, origin='charge', block_size=32,
-            stationarity_tol=1.e-6, max_memory=None, resolve_core=False, dftcis=None):
+            stationarity_tol=1.e-6, max_memory=None, resolve_core=False, dftcis=None, pno=None):
     """Mix the high-spin ROCIS roots of one calculation, including all M.
 
     For ROKS pass dftcis as in rocis.analyze. Use only S and S+1 roots.
+    Pass pno=rocis.CorePNO(...) to share one truncated virtual space.
 
     Root counts follow rocis.analyze. The reference-spin CI ground state
     participates in SOC. Use complete degenerate groups at each cutoff.
@@ -174,7 +175,7 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
         raise ValueError('origin must be finite')
     c, f, eri, specs, checks = rocis._prepare(
         mf, orbwin, None, requests, block_size, stationarity_tol, max_memory, lower_space,
-        interaction=True, dftcis=dftcis)
+        interaction=True, dftcis=dftcis, pno=pno)
     sectors, diagnostics = _roots(f, eri, specs)
     compute_soc = resolve_core or soc_scale != 0
     z, r = _integrals(mf, c, point, method, device, auxbasis, compute_soc)

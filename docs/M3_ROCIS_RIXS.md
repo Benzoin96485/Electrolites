@@ -51,6 +51,8 @@ shift, core relaxation correction or experimental calibration is applied.
   No holes from intervening closed shells are introduced. The same
   six bounds work in `rocis.matrices`, `rocis.analyze` and
   `rocis_soc.analyze`. Their original four-index windows still work.
+  Passing [a core PNO selection](M3_ROCIS_PNO.md) compresses the shared
+  virtual space. Check the convergence of both core and final states.
 - `nroots` counts reference-spin **excitations**. The default takes
   the complete reference-spin space. The corresponding ORCA controls
   count the CI ground state as well. Small cutoffs can miss the core band.

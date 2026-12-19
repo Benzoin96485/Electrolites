@@ -22,7 +22,7 @@ def donor_windows(occ, orbwin):
     return a, b, c, d, start, stop
 
 
-def space(occ, orbwin, classes, change, limit, lower_space):
+def space(occ, orbwin, classes, change, limit, lower_space, *, virtual_count=None):
     """Order the active MOs by occupation. Retain all spin spectators."""
     if (classes is not None and (not isinstance(classes, (tuple, list, set, frozenset))
             or not classes or any(k not in CLASSES for k in classes))):
@@ -37,6 +37,8 @@ def space(occ, orbwin, classes, change, limit, lower_space):
     closed = idx[(occ == 2) & donor]
     opened = idx[occ == 1]
     virtual = idx[(occ == 0) & (idx >= start) & (idx <= stop)]
+    if virtual_count is not None:
+        virtual = virtual[:virtual_count]
     active = np.concatenate((closed, opened, virtual))
     d, s, v = map(len, (closed, opened, virtual))
     donors = [u for u in range(d, d+s) if donor[active[u]]]
