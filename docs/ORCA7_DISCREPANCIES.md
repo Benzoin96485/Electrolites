@@ -7,6 +7,154 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## ROCIS spin-orbit coupling and L-edge absorption
+
+**Assessment.** We see an apparent loss of atomic degeneracy in some
+ORCA 7.0.0 Fe³⁺ spectra. The effect grows with the selected roots and
+occurs in both drivers. We also find differences between the two
+drivers in the population-weighted strengths. Agreement depends on
+the system and window. We retain the [projected SOC operator and full
+mixed-state dipole](M3_ROCIS_SOC.md). The lower-spin spaces need a
+separate comparison even when the same core window is requested.
+
+### Reproduction and selection
+
+Use the [220 inputs and extracted tables](../benchmarks/data/rocis_soc_orca7.json).
+HS and GS specify `DoGenROCIS false` and `true` respectively. Both
+use high-spin ROHF and def2-SVP. The `%rocis` block contains `rel` with
+`DoSOC true` and a temperature in kelvin. The `%rel` block sets
+`SOCFlags 1,4,3,0` and `SOCMaxCenter 4` for exact SOMF, or
+`SOCFlags 1,0,0,0` for nuclear SOC alone. The parser verifies the
+printed operator flags, temperature, level count and transitions.
+
+```sh
+python -m benchmarks.rocis_soc_orca --write controls
+python -m benchmarks.rocis_soc follow/fe-full22-gs window/cuf2-9-hs
+python -m benchmarks.rocis_soc > audit.jsonl
+```
+
+The first command writes fresh subdirectories. To regenerate the
+fixture, run ORCA 7.0.0 on `calc.inp` in each directory, capturing
+`calc.out` and `calc.err`, then run
+`python -m benchmarks.rocis_soc_orca --read controls`. The comparison
+commands use the saved data without an ORCA installation.
+
+All 220 ORCA runs terminated normally, with 12,763 printed SOC levels.
+The two drivers, operator choices and root sweeps repeat systems.
+The main comparison covers 182 inputs and 9,044 levels. Of these,
+138 core inputs account for 7,864 levels. Six other comparisons
+(1,121 levels) use different lower-spin spaces. We kept 32 exclusions
+in the records.
+
+* In 18 cases the requested count split a degenerate spin-free group.
+  Two H₄ controls placed a singlet below the triplet reference.
+* The eight atomic Cu²⁺ and Ti³⁺ inputs did not give both converged
+  and matched SCF references. The filter requires convergence and
+  agreement to $10^{-7}$ Hartree.
+* Four initial AlF⁺ windows in `core` used MOs 2–4 and included a 2s
+  donor. The corrected `metals/alf-*` controls use MOs 3–5.
+
+The PySCF replay uses SCF tolerances of $10^{-12}$ Hartree in energy
+and $10^{-9}$ in the orbital gradient. A tighter energy threshold
+of $10^{-13}$ gave intermittent nonconvergence on CuF₂. The final
+one- and three-thread runs agree on all selections. The largest
+orbital gradient component in the main set was below $4\times10^{-10}$.
+The [independent determinant checks](../benchmarks/rocis_soc.py) use
+the returned CSF coefficients, avoiding the arbitrary phase of a
+second diagonalization. Six small calculations gave maximum SOC,
+dipole and mixed eigenvalue differences below $2\times10^{-19}$
+Hartree, $2\times10^{-15}$ atomic units and $1.1\times10^{-14}$
+Hartree respectively.
+
+### Atomic limits and the Fe sextet
+
+All differences here are absolute in Hartree. We compare sorted
+levels relative to the lowest level of each SOC calculation. The
+largest difference over the main set was $1.70\times10^{-5}$. With
+only a singly occupied s acceptor, the 16 Na, Mg⁺, Al²⁺ and Zn⁺ inputs
+give 128 levels within $6.64\times10^{-8}$. Both drivers also pass the
+[$2p^5s^2$ analytic splitting test](M3_ROCIS_SOC.md#core-spinors-and-hole-character)
+at that precision. With only 3d acceptors and the reference spin,
+the eight Fe³⁺ and Mn²⁺ inputs `metals/{fe,mn}-d{8,16}-{hs,gs}`
+give 576 levels within $7.3\times10^{-9}$.
+
+Adding all virtual acceptors to the free-ion Fe³⁺ sextet gives
+1,342 reference-spin CSFs. A filled core, a high-spin half-filled
+3d shell, a full 2p donor shell and complete angular multiplets
+should preserve rotational symmetry. SOC can split different total
+angular momenta. Components of the same total angular momentum
+remain degenerate in the absence of a field. We group the projected
+levels by adjacent gaps below $10^{-8}$ and inspect the range of
+the same sorted indices in the ORCA output. This is a diagnostic
+of splitting and does not assign a particular $J$ from energy alone.
+
+| Fe³⁺ run, both drivers | First–last SOC index, zero-based | Projected width | ORCA HS width | ORCA GS width |
+|---|---:|---:|---:|---:|
+| `follow/fe-full16` | 88–95 | <2e−12 | 1.0e−8 | 3.0e−8 |
+| `follow/fe-full22` | 120–127 | <2e−12 | 2.057e−5 | 2.798e−5 |
+| `metals/fe-full` | 178–185 | <2e−12 | 1.452e−5 | 2.243e−5 |
+| `follow/fe-1e` | 202–209 | <2e−12 | 1.603e−5 | 2.483e−5 |
+
+Only the reference spin is present in the first two rows. The last
+two rows include 22 higher-spin roots as well as 22 reference-spin
+roots. Only the last uses nuclear SOC alone. For `follow/fe-full22-gs`
+the eight printed energies run from 27.61589974 to 27.61592772.
+The spin-free gaps agree to $2.5\times10^{-8}$. The last printed
+Davidson residual is $1.51\times10^{-8}$. The width persists without
+higher-spin states or two-electron SOC. This points to sensitivity
+in the state-interaction calculation or its input vectors. Energy
+agreement alone does not establish convergence of those vectors.
+We cannot distinguish an integral, root selection or eigenvector
+accuracy issue inside the executable.
+
+### Which strengths change
+
+For the saved comparisons sum the printed population-weighted
+electric dipole strengths over the initial levels and over adjacent
+final levels within $10^{-6}$ Hartree in ORCA. Exclude transitions
+internal to the initial set. The energy comparison is independent
+of this grouping. The largest strength difference was 0.02339639.
+In `valence/h3-higher-{hs,gs}` the group at 0.40554370 Hartree has
+strength 0.255174596 in HS and 0.231778154 in GS. The difference is
+already present [before SOC](#absorption-from-the-mixed-ground-state).
+Projection agrees with HS here within $5\times10^{-7}$.
+
+The following totals provide the opposite check. Each pair has
+equal spin-free totals to the printed precision.
+
+| Case | Spin-free total | SOC HS | SOC GS | Projected SOC |
+|---|---:|---:|---:|---:|
+| `window/cuf2-9` | .154944878 | .155185834 | .154996068 | .154996069 |
+| `follow/cuf2-1e` | .157949294 | .158246161 | .158012467 | .158012465 |
+| `core/zn-exact` | .003418497 | .003442100 | .003424457 | .003424454 |
+
+In `window/cuf2-9` the largest grouped difference is 0.00066835
+for HS and below $2.3\times10^{-8}$ for GS. Both level comparisons
+are within $1.15\times10^{-6}$ Hartree. A unitary rotation inside a
+degenerate set cannot change the summed intensity. The SOC energy
+factor and mixing of the initial state can change a total relative
+to the spin-free calculation. We therefore compare the complete
+operators and retain both observations without imposing a correction.
+
+### Lower spin and a core hole
+
+With a single 2p hole and no virtual particle beyond the 3d shell,
+Fe³⁺ and Mn²⁺ have 16 sextet CSFs including the reference. For
+quartets the ORCA HS and GS dimensions in `metals/*-low-*` are 15
+and 60. Electrolites includes all allowed occupations of the five
+open orbitals. At $M=3/2$ there are 165 determinants, of which 15
+belong to the excited sextets. The remaining dimension is 150.
+The [rotation test](../tests/test_rocis_soc.py) changes the 2p
+and 3d bases independently. It checks the mixed spectrum and the
+trace of each hole projector within degenerate groups.
+
+At 16 requested quartets the projected cutoff splits a multiplet.
+The additional `follow/*-low21-gs` and `follow/*-low60-gs` cases
+use complete groups in the projected space. Differences reach about
+0.15 Hartree in the Fe³⁺ SOC spectrum with 60 quartets. The
+spin-free spaces already differ. These results and the two CH₂
+all-spin comparisons are diagnostics only.
+
 ## Spin-adapted ROCIS
 
 **Assessment.** Two ORCA 7.0.0 drivers agree closely with direct

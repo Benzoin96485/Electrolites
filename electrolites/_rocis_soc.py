@@ -1,0 +1,144 @@
+"""Highest-weight one-body matrix elements and spin-projection expansion."""
+from collections import defaultdict
+
+import numpy as np
+
+from ._population import array_module, host
+from ._rocis_space import parity
+from .qdpt import _cross_spin, _spin
+
+
+def _same(coeff, links, z, r):
+    """Reduced SOC and electronic dipole relative to the ROHF determinant."""
+    xp = array_module(coeff)
+    n = z.shape[-1]
+    u, w, singles = links
+    i, j, p, q, sign = xp.asarray(singles).T
+    # Difference of alpha and beta for SOC. Their sum for position.
+    spin = 1-2*(p // n)
+    p, q = p % n, q % n
+    a = xp.zeros((3, len(coeff), len(coeff)))
+    a[:, i, j] = z[:, p, q]*(sign*spin)
+    a[:, j, i] = -a[:, i, j]
+    xyz = coeff.T @ a @ coeff
+    a[:, i, j] = a[:, j, i] = -r[:, p, q]*sign
+    k = xp.arange(len(coeff))
+    a[:, k, k] = -(r[:, u, u]*w).sum(axis=2)
+    return xyz, coeff.T @ a @ coeff
+
+
+def _removed(dets, start, n):
+    """Deleting a spin orbital leaves the same spectator mask on both sides."""
+    for i, d in enumerate(dets):
+        bits = d & (((1 << n)-1) << start)
+        while bits:
+            bit = bits & -bits
+            p = bit.bit_length()-1
+            yield d ^ bit, i, p-start, parity(d, p)
+            bits ^= bit
+
+
+def _adjacent(high, low, z):
+    """Contract <S+1,S+1|a†_alpha a_beta|S,S> without a full-CI embedding."""
+    xp = array_module(z)
+    n = z.shape[-1]
+    bra, hd = high
+    ket, ld = low
+    table = defaultdict(list)
+    for mask, i, p, sign in _removed(hd, 0, n):
+        table[mask].append((i, p, sign))
+    a = xp.zeros((3, len(hd), len(ld)))
+    rows = []
+    for mask, j, q, right in _removed(ld, n, n):
+        for i, p, left in table.get(mask, ()):
+            if p != q:
+                rows.append((i, j, p, q, left*right))
+    if rows:
+        i, j, p, q, signs = xp.asarray(rows, dtype=xp.int32).T
+        a[:, i, j] = z[:, p, q]*signs
+    # PySCF CI strings put the occupied indices in descending order
+    # within each spin. Our masks count occupied indices below p.
+    # Reversing the two strings contributes (-1)^(na_high-1+nb_low-1)
+    # for this spin flip. Equal-spin contractions have no phase change.
+    phase = 1 if hd[0].bit_count() % 2 else -1
+    return phase*(bra.T @ a @ ket)
+
+
+def _expand(xyz, tensor):
+    """Order by root, then by descending M, on both matrix axes."""
+    xp = array_module(xyz)
+    _, ni, nj = xyz.shape
+    _, mi, mj = tensor.shape
+    block = xp.einsum('kij,kmn->imjn', xyz, xp.asarray(tensor))
+    return block.reshape(ni*mi, nj*mj)
+
+
+def operators(sectors, z, r):
+    """Full Cartesian spin-free dipoles and complex SOC, including the initial root."""
+    xp = array_module(z)
+    labels, slices = [], {}
+    offset = 0
+    for change, sec in sectors.items():
+        start = len(labels)
+        s = sec['spin']
+        for i in range(len(sec['energy'])):
+            labels.extend((offset+i, s, m) for m in np.arange(s, -s-.5, -1.))
+        offset += len(sec['energy'])
+        slices[change] = slice(start, len(labels))
+    size = len(labels)
+    dip = xp.zeros((3, size, size))
+    soc = xp.zeros((size, size), dtype=complex)
+    for change, sec in sectors.items():
+        a = slices[change]
+        s = sec['spin']
+        xyz, moments = _same(sec['coeff'], sec['links'], z, r)
+        identity = xp.eye(int(2*s+1))
+        for k in range(3):
+            dip[k, a, a] = xp.kron(moments[k], identity)
+        if s:
+            soc[a, a] = _expand(xyz, 1j*_spin(s)/(2*s))
+        if change-1 in sectors:
+            b = slices[change-1]
+            low = sectors[change-1]
+            xyz = _adjacent((sec['coeff'], sec['determinants']),
+                            (low['coeff'], low['determinants']), z)
+            tensor = np.array([_cross_spin(s-1, axis) for axis in np.eye(3)])
+            block = _expand(xyz, tensor)
+            soc[a, b], soc[b, a] = block, block.conj().T
+    return tuple(labels), soc, dip
+
+
+def core_holes(sectors, z, vectors):
+    """2p hole counts from the six spinors of the projected core SOC operator.
+
+    The first three active MOs are the closed donors. In the spherical
+    limit the two lower electron spinors are p1/2 and the four upper
+    ones p3/2. Count missing electrons relative to the filled shell.
+    """
+    xp = array_module(z)
+    h = sum(np.kron(s, 1j*t) for s, t in zip(_spin(.5), host(z[:, :3, :3])))
+    w, u = np.linalg.eigh(h)
+    if w[2]-w[1] < 1.e-10:
+        raise ValueError('no resolved 2p spinor gap, check core selection')
+    projector = u[:, :2] @ u[:, :2].conj().T
+    # P = I (x) A + i sum_k s_k (x) B_k for a time-reversal invariant
+    # projector. Reuse the scalar and spin tensor contractions. The
+    # scalar routine already subtracts the ROHF expectation and negates.
+    aa, ab = projector[:3, :3], projector[:3, 3:]
+    scalar = xp.zeros_like(z)
+    scalar[0, :3, :3] = xp.asarray(aa.real)
+    scalar[1, :3, :3] = xp.eye(3)
+    spin = xp.zeros_like(z)
+    spin[:, :3, :3] = 2*xp.asarray(np.array([ab.imag, ab.real, aa.imag]))
+    _, spin_op, scalar_op = operators(sectors, spin, scalar)
+    v = xp.asarray(vectors)
+
+    def expectation(op):
+        return host((v.conj()*(op @ v)).sum(axis=0).real)
+
+    l2 = expectation(scalar_op[0]-spin_op)
+    total = expectation(scalar_op[1].astype(complex))
+    l3 = total-l2
+    if min(l2.min(), l3.min()) < -1.e-8 or total.max() > 1.+1.e-8:
+        raise RuntimeError('inconsistent core-hole populations')
+    return dict(core_spinor_energy=w, l2_hole=l2, l3_hole=l3, core_hole=total)

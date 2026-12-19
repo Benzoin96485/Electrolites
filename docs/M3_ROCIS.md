@@ -112,8 +112,9 @@ labels span its orthogonal complement. Only their total weight is
 independent of the choice of basis in that complement.
 
 For $S+1$ only the aligned $i\to a$ configuration is allowed. For
-$S-1$ the input must have at least two open MOs, all included in both
-orbital windows. Two lower-spin spaces are available.
+$S-1$ the input must have at least two open MOs. Include them in both
+orbital windows for the first two options below. A separate core
+window has only closed donors.
 
 * `lower_space='singles'` includes all spin couplings for the reference
   occupation, open-to-open transfers, `is`, `sa` and `ia` spatial
@@ -128,6 +129,11 @@ orbital windows. Two lower-spin spaces are available.
   rotation of the two open MOs changed the lowest singlet gap by
   $1.55\times10^{-4}$ Hartree in the 25-CSF singles space. The 37-CSF
   extension preserved all gaps within $10^{-10}$ Hartree.
+* `lower_space='core'` requires one hole in a selected closed donor and
+  includes all occupations of the original open orbitals, with at most
+  one virtual electron. Include all singly occupied MOs as acceptors
+  and none as donors. This sector is available for
+  [spin-orbit coupling and 2p absorption](M3_ROCIS_SOC.md).
 
 ## Hamiltonian and cost
 
@@ -152,7 +158,7 @@ returned states and transition work. `max_memory` defaults to the SCF
 limit in MB and checks an estimate before integral transformation.
 `workspace_mb` excludes SCF caches, external solver work buffers and
 optional property integrals. ROKS, DFT parameterization, general-spin
-references, SOC, PNO reduction, RIXS and derivatives remain open.
+references, PNO reduction, RIXS and derivatives remain open.
 
 ## Validation and reproduction
 

@@ -27,8 +27,12 @@ def space(occ, orbwin, classes, change, limit, lower_space):
     acceptors = [u for u in range(d, d+s) if start <= active[u] <= stop]
     if change and classes is not None:
         raise ValueError('individual class switches apply to the reference spin only')
-    if change < 0 and (s < 2 or len(donors) != s or len(acceptors) != s):
-        raise ValueError('lower spin requires at least two SOMOs and all SOMOs in both windows')
+    if change < 0:
+        if lower_space == 'core':
+            if s < 2 or not d or donors or len(acceptors) != s:
+                raise ValueError('core lower spin needs closed donors and all SOMOs (at least two) as acceptors')
+        elif s < 2 or len(donors) != s or len(acceptors) != s:
+            raise ValueError('lower spin requires at least two SOMOs and all SOMOs in both windows')
     selected = set(CLASSES if classes is None else classes)
     groups = _groups(d, s, v, donors, acceptors, selected, change, lower_space)
     spin = s+2*change
@@ -63,8 +67,10 @@ def _groups(d, s, v, donors, acceptors, selected, change, lower_space):
         for pair in product(closed, virtual):
             yield 'ia', pair
         return
-    yield ('ss' if change else 'ref'), ()
-    if change < 0:
+    core = change < 0 and lower_space == 'core'
+    if not core:
+        yield ('ss' if change else 'ref'), ()
+    if change < 0 and not core:
         for u, t in product(opened, repeat=2):
             if u != t:
                 yield 'ss', (u, t)
@@ -79,11 +85,11 @@ def _groups(d, s, v, donors, acceptors, selected, change, lower_space):
             yield 'ia', (i, a)
         # For a selected closed donor, any other open orbital may
         # supply the promoted electron in the coupled configuration.
-        if (not change and 'ista' in selected) or (change < 0 and lower_space == 'complete'):
+        if (not change and 'ista' in selected) or (change < 0 and lower_space != 'singles'):
             for t, u in product(acceptors, opened):
                 if t != u:
                     yield 'ista', (i, t, u, a)
-    if change < 0 and lower_space == 'complete':
+    if change < 0 and lower_space != 'singles':
         # At M = S-1 there can be at most two pairs or two holes in
         # the original SOMOs. Complete the remaining occupations with
         # at most one external hole and at most one external particle.
@@ -92,8 +98,9 @@ def _groups(d, s, v, donors, acceptors, selected, change, lower_space):
             for p in other:
                 for i in closed:
                     yield 'coupled', (i, t, p, u)
-                for a in virtual:
-                    yield 'coupled', (t, p, u, a)
+                if not core:
+                    for a in virtual:
+                        yield 'coupled', (t, p, u, a)
             for p, q in combinations(other, 2):
                 for i, a in product(closed, virtual):
                     yield 'coupled', (i, t, p, u, q, a)
