@@ -7,9 +7,10 @@ electric dipole spectra with initial-state populations. See
 [ORCA 7 §5.8](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/rocis.html)
 for the reference state-interaction approach and
 [Roemelt et al. (2013)](https://pubmed.ncbi.nlm.nih.gov/23742448/)
-for the parameterized DFT/ROCIS application. Here the spin-free
-Hamiltonian is the ab initio ROHF projection. No parameters have
-been fitted to edge positions or intensities.
+for the parameterized DFT/ROCIS application. The default spin-free
+Hamiltonian is the ab initio ROHF projection. For high-spin ROKS,
+pass `dftcis` as in [DFT/ROCIS](M3_ROCIS_DFT.md) and omit S−1.
+The same SOMF operator acts on the resulting states.
 
 ## Example
 
@@ -187,7 +188,7 @@ backend separately, using the host below 200 AOs. The dense workspace
 estimate includes quadratic storage in the total number of magnetic
 sublevels. SCF and SOMF integral caches, Python objects and solver
 buffers require additional memory. X2C, ECPs, general-spin references,
-ROCIS/DFT, PNO reduction and spin-dependent transition operators
+PNO reduction and spin-dependent transition operators
 remain outside this interface. The [RIXS module](M3_ROCIS_RIXS.md)
 uses the complete dipole matrix from this state interaction.
 

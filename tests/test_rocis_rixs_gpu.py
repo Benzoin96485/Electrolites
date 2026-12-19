@@ -24,9 +24,13 @@ def test_gpu(soc, fit, polarized):
         mf = module.ROHF(mol)
         if fit:
             mf = mf.density_fit(auxbasis='def2-universal-jkfit')
-        mf.run(conv_tol=1.e-13, conv_tol_grad=1.e-9, max_cycle=150)
-        return rocis_rixs.analyze(mf, (2, 4, 5, 7, 0, 10), higher=12 if soc else 0,
-                                  soc_scale=float(soc), somf_device=device)
+        # The direct GPU energy can fluctuate by several 1e-12 Eh even
+        # below a 1e-10 orbital gradient. Check stationarity independently.
+        mf.run(conv_tol=1.e-11, conv_tol_grad=1.e-9, max_cycle=150)
+        result = rocis_rixs.analyze(mf, (2, 4, 5, 7, 0, 10), higher=12 if soc else 0,
+                                    soc_scale=float(soc), somf_device=device)
+        assert result['orbital_residual'] < 1.e-8
+        return result
 
     ref, got = calculate(scf, 'cpu'), calculate(gpu_scf, 'gpu')
     assert got['backend'] == 'gpu'

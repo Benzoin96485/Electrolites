@@ -1,9 +1,9 @@
-"""Spin-adapted ROCIS for molecular high-spin ROHF determinants."""
+"""Spin-adapted ROCIS for molecular high-spin ROHF or ROKS determinants."""
 from numbers import Integral
 
 import numpy as np
 
-from . import ops, rohf_cis
+from . import _rocis_dft, ops, rohf_cis
 from ._population import array_module, host
 from ._rocis_matrix import hamiltonian, interactions, transition_densities
 from ._rocis_space import basis, space
@@ -36,12 +36,14 @@ def _requests(nroots, higher, lower):
 
 
 def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_memory, lower_space,
-             *, interaction=False):
+             *, interaction=False, dftcis=None):
     limit = mf.max_memory if max_memory is None else max_memory
     rohf_cis._positive(block_size, 'block_size', True)
     rohf_cis._positive(stationarity_tol, 'stationarity_tol')
     rohf_cis._positive(limit, 'max_memory')
-    xp, c, occ = rohf_cis._reference(mf)
+    xp, c, occ = rohf_cis._reference(mf, roks=dftcis is not None)
+    if dftcis is not None:
+        params, hybrid = _rocis_dft.parameters(mf, dftcis, requests)
     if getattr(mf, 'only_dfj', False):
         raise NotImplementedError('ROCIS requires consistent two-electron integrals for J and K')
     if lower_space not in ('singles', 'complete', 'core'):
@@ -67,14 +69,21 @@ def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_me
         work += 16.e-6*20*size**2
     if work > limit:
         raise MemoryError(f'ROCIS workspace estimate {work:.1f} MB exceeds max_memory')
-    f, _, residual = rohf_cis._spin_focks(mf, xp, c, occ, stationarity_tol)
+    f, spin, residual = rohf_cis._spin_focks(mf, xp, c, occ, stationarity_tol)
+    checks = dict(orbital_residual=residual, workspace_mb=work)
     spec = next(iter(specs.values()))
     active = xp.asarray(spec['active'])
+    if dftcis is not None:
+        ks = xp.diagonal(f, axis1=1, axis2=2)[:, active]
+        for sector in specs.values():
+            sector.update(dftcis=params, hybrid=hybrid, ks_diagonal=ks)
+        checks.update(dftcis=params, hybrid=hybrid, xc=mf.xc)
+        f = _rocis_dft.hf_focks(mf, c, spin)
     c = c[:, active]
     f = f[:, active[:, None], active]
     no = sum(k > 0 for k in spec['occupation'])
     eri = interactions(mf, c, no, block_size)
-    return c, f, eri, specs, dict(orbital_residual=residual, workspace_mb=work)
+    return c, f, eri, specs, checks
 
 
 def _project(f, eri, spec):
@@ -83,6 +92,8 @@ def _project(f, eri, spec):
     u = xp.asarray(u)
     det_h, links = hamiltonian(f, eri, dets, spec['occupation'])
     h = u.T @ det_h @ u
+    if 'dftcis' in spec:
+        h = _rocis_dft.scale(h, spec, labels, dets, u, f, eri)
     if not xp.isfinite(h).all() or not xp.allclose(h, h.T, rtol=0., atol=1.e-9):
         raise RuntimeError('asymmetric or nonfinite ROCIS Hamiltonian')
     info = dict(labels=labels, multiplicity=spec['spin']+1, active=spec['active'],
@@ -93,8 +104,10 @@ def _project(f, eri, spec):
 
 
 def matrices(mf, *, spin_change=0, lower_space='singles', orbwin=None, classes=None, block_size=32,
-             stationarity_tol=1.e-6, max_memory=None):
-    """Return H - E_ROHF and an orthonormal determinant-by-CSF transform.
+             stationarity_tol=1.e-6, max_memory=None, dftcis=None):
+    """Return the reference-relative H and orthonormal determinant-by-CSF transform.
+
+    On ROKS pass dftcis='default' or (c1, c2, c3) as in analyze.
 
     Choose spin_change from -1, 0, 1. The columns of transform follow
     labels. The rows follow determinants, integer masks in active MO order
@@ -105,7 +118,8 @@ def matrices(mf, *, spin_change=0, lower_space='singles', orbwin=None, classes=N
             or spin_change not in (-1, 0, 1)):
         raise ValueError('spin_change must be -1, 0 or 1')
     _, f, eri, specs, checks = _prepare(mf, orbwin, classes, {int(spin_change): 0},
-                                       block_size, stationarity_tol, max_memory, lower_space)
+                                       block_size, stationarity_tol, max_memory, lower_space,
+                                       dftcis=dftcis)
     h, u, dets, _, info = _project(f, eri, specs[spin_change])
     return dict(hamiltonian=h, transform=u, determinants=dets, **info, **checks)
 
@@ -144,8 +158,12 @@ def _properties(mol, c, density, e, point, multipoles, semiclassical, angular_po
 
 def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin=None, classes=None,
             block_size=32, stationarity_tol=1.e-6, max_memory=None, origin='charge', multipoles=False,
-            semiclassical=False, angular_points=110):
+            semiclassical=False, angular_points=110, dftcis=None):
     """Diagonalize high-spin ROCIS and compute absorption from the mixed ground state.
+
+    Default is ROHF. On ROKS explicitly select dftcis='default' for
+    (.18, .20, .40) or pass three coefficients. This high-spin model
+    supports S and S+1. See docs/M3_ROCIS_DFT.md for conventions.
 
     nroots counts reference-spin excited states, excluding the ground
     state. By default return all of them. higher and lower request S+1
@@ -176,7 +194,7 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
     if not np.isfinite(point).all():
         raise ValueError('origin must be finite')
     c, f, eri, specs, checks = _prepare(mf, orbwin, classes, requests, block_size,
-                                       stationarity_tol, max_memory, lower_space)
+                                       stationarity_tol, max_memory, lower_space, dftcis=dftcis)
     w, x, u, links, info = _solve(f, eri, specs[0])
     e = w[1:]-w[0]
     if min(e) < 1.e-8:
