@@ -1,0 +1,178 @@
+"""Spin-adapted ROCIS for molecular high-spin ROHF determinants."""
+from numbers import Integral
+
+import numpy as np
+
+from . import ops, rohf_cis
+from ._population import array_module, host
+from ._rocis_matrix import hamiltonian, interactions, transition_densities
+from ._rocis_space import basis, space
+from .ecd import gauge_origin
+
+__all__ = ['analyze', 'matrices', 'spectrum']
+spectrum = ops.spectrum
+
+
+def _workspace(spec, nao, block, roots):
+    n = len(spec['active'])
+    no = sum(k != 0 for k in spec['occupation'])
+    count = spec['ndet']
+    pairs = n*(n+1)//2
+    rows = pairs-(n-no)*(n-no+1)//2
+    return 8.e-6*(16*count**2+(rows+1)*pairs+(8*min(block, rows)+12)*nao**2
+                  + 3*n*n*roots+64*min(32768, count**2))
+
+
+def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_memory, lower_space):
+    limit = mf.max_memory if max_memory is None else max_memory
+    rohf_cis._positive(block_size, 'block_size', True)
+    rohf_cis._positive(stationarity_tol, 'stationarity_tol')
+    rohf_cis._positive(limit, 'max_memory')
+    xp, c, occ = rohf_cis._reference(mf)
+    if getattr(mf, 'only_dfj', False):
+        raise NotImplementedError('ROCIS requires consistent two-electron integrals for J and K')
+    if lower_space not in ('singles', 'complete'):
+        raise ValueError("lower_space must be 'singles' or 'complete'")
+    if len(requests) > 1 and classes is not None:
+        raise ValueError('class selection requires a single reference-spin calculation')
+    specs = {}
+    work = 0.
+    for change, count in requests.items():
+        spec = space(occ, orbwin, classes, change, limit, lower_space)
+        if change < 0:
+            spec['lower_space'] = lower_space
+        available = spec['ncsf']-int(change == 0)
+        if count is not None and count > available:
+            raise ValueError(f'only {available} roots for multiplicity {spec["spin"]+1}')
+        spec['roots'] = available if count is None else count
+        work += _workspace(spec, mf.mol.nao, block_size, spec['roots'])
+        specs[change] = spec
+    if work > limit:
+        raise MemoryError(f'ROCIS workspace estimate {work:.1f} MB exceeds max_memory')
+    f, _, residual = rohf_cis._spin_focks(mf, xp, c, occ, stationarity_tol)
+    spec = next(iter(specs.values()))
+    active = xp.asarray(spec['active'])
+    c = c[:, active]
+    f = f[:, active[:, None], active]
+    no = sum(k > 0 for k in spec['occupation'])
+    eri = interactions(mf, c, no, block_size)
+    return c, f, eri, specs, dict(orbital_residual=residual, workspace_mb=work)
+
+
+def _project(f, eri, spec):
+    dets, u, labels = basis(spec)
+    xp = array_module(f)
+    u = xp.asarray(u)
+    det_h, links = hamiltonian(f, eri, dets, spec['occupation'])
+    h = u.T @ det_h @ u
+    if not xp.isfinite(h).all() or not xp.allclose(h, h.T, rtol=0., atol=1.e-9):
+        raise RuntimeError('asymmetric or nonfinite ROCIS Hamiltonian')
+    info = dict(labels=labels, multiplicity=spec['spin']+1, active=spec['active'],
+                dimension=spec['ncsf'], determinant_count=len(dets))
+    if spec['change'] < 0:
+        info['lower_space'] = spec['lower_space']
+    return .5*(h+h.T), u, dets, links, info
+
+
+def matrices(mf, *, spin_change=0, lower_space='singles', orbwin=None, classes=None, block_size=32,
+             stationarity_tol=1.e-6, max_memory=None):
+    """Return H - E_ROHF and an orthonormal determinant-by-CSF transform.
+
+    Choose spin_change from -1, 0, 1. The columns of transform follow
+    labels. The rows follow determinants, integer masks in active MO order
+    with alpha bits first, followed by beta. Both matrices remain on the
+    SCF device. See docs/M3_ROCIS.md for configuration and window rules.
+    """
+    if (not isinstance(spin_change, Integral) or isinstance(spin_change, bool)
+            or spin_change not in (-1, 0, 1)):
+        raise ValueError('spin_change must be -1, 0 or 1')
+    _, f, eri, specs, checks = _prepare(mf, orbwin, classes, {int(spin_change): 0},
+                                       block_size, stationarity_tol, max_memory, lower_space)
+    h, u, dets, _, info = _project(f, eri, specs[spin_change])
+    return dict(hamiltonian=h, transform=u, determinants=dets, **info, **checks)
+
+
+def _solve(f, eri, spec):
+    xp = array_module(f)
+    h, u, _, links, info = _project(f, eri, spec)
+    w, x = xp.linalg.eigh(h)
+    n = spec['roots']+int(spec['change'] == 0)
+    x, w = x[:, :n], w[:n]
+    err = xp.linalg.norm(h @ x-x*w, axis=0)
+    orth = float(abs(x.T @ x-xp.eye(n)).max())
+    if (not xp.isfinite(err).all() or float(err.max()) > 1.e-8
+            or not np.isfinite(orth) or orth > 1.e-9):
+        raise RuntimeError('inconsistent ROCIS residual or metric')
+    info.update(root_residual=host(err), metric_error=orth)
+    return host(w), x, u, links, info
+
+
+def _properties(mol, c, density, e, point, multipoles, semiclassical, angular_points):
+    xp = array_module(c)
+
+    def contract(integrals, odd):
+        op = c.T @ xp.asarray(integrals) @ c
+        return host(density.reshape(len(e), -1) @ op.reshape(len(op), -1).T)
+
+    def ao(root):
+        return c @ density[root] @ c.T
+
+    return ops._properties(mol, e, point, xp, contract, ao, multipoles, semiclassical, angular_points)
+
+
+def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin=None, classes=None,
+            block_size=32, stationarity_tol=1.e-6, max_memory=None, origin='charge', multipoles=False,
+            semiclassical=False, angular_points=110):
+    """Diagonalize high-spin ROCIS and compute absorption from the mixed ground state.
+
+    nroots counts reference-spin excited states, excluding the ground
+    state. By default return all of them. higher and lower request S+1
+    and S-1 roots. For S-1, 'singles' uses all spin couplings of spatial
+    singles and can depend on the choice of singly occupied orbitals.
+    'complete' includes all occupations of those orbitals at fixed
+    external hole and particle limits, restoring rotation invariance.
+    Spin-changing energies are signed relative to the
+    lowest reference-spin CI root and have no spin-free intensity.
+
+    orbwin is an inclusive zero-based donor and acceptor interval as in
+    rohf_cis. classes optionally selects is, sa, ia, isa and ista for
+    the reference-spin calculation. Arrays are returned on the host.
+    See docs/M3_ROCIS.md for details, memory and validation limits.
+    """
+    requests = {0: nroots}
+    if nroots is not None:
+        rohf_cis._positive(nroots, 'nroots', True)
+    for change, name, value in ((1, 'higher', higher), (-1, 'lower', lower)):
+        if not isinstance(value, Integral) or isinstance(value, bool) or value < 0:
+            raise ValueError(f'{name} must be a nonnegative integer')
+        if value:
+            requests[change] = int(value)
+    if not all(isinstance(k, (bool, np.bool_)) for k in (multipoles, semiclassical)):
+        raise ValueError('multipoles and semiclassical must be booleans')
+    if semiclassical:
+        from pyscf.dft.LebedevGrid import LEBEDEV_NGRID
+        rohf_cis._positive(angular_points, 'angular_points', True)
+        if angular_points < 6 or angular_points not in LEBEDEV_NGRID:
+            raise ValueError('choose a Lebedev angular grid with at least six points')
+    point = gauge_origin(mf.mol, origin)
+    if not np.isfinite(point).all():
+        raise ValueError('origin must be finite')
+    c, f, eri, specs, checks = _prepare(mf, orbwin, classes, requests, block_size,
+                                       stationarity_tol, max_memory, lower_space)
+    w, x, u, links, info = _solve(f, eri, specs[0])
+    e = w[1:]-w[0]
+    if min(e) < 1.e-8:
+        raise ValueError('degenerate ROCIS initial state, use matrices for the full subspace')
+    coeff = u @ x
+    density = transition_densities(coeff[:, 0], coeff[:, 1:], links, c.shape[1])
+    result = _properties(mf.mol, c, density, e, point, multipoles, semiclassical, angular_points)
+    result.update(**info, **checks, ground_shift=w[0], ground_energy=float(mf.e_tot)+w[0],
+                  reference_weight=float(x[0, 0]**2), ground_coeff=host(x[:, 0]),
+                  coeff=host(x[:, 1:].T), transition_density=host(density))
+    for change, name in ((1, 'higher'), (-1, 'lower')):
+        if change in specs:
+            energies, vectors, _, _, details = _solve(f, eri, specs[change])
+            gap = energies-w[0]
+            result[name] = dict(energy=gap, energy_ev=gap*ops.HARTREE2EV,
+                                coeff=host(vectors.T), **details)
+    return result

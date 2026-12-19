@@ -7,6 +7,166 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## Spin-adapted ROCIS
+
+**Assessment.** Two ORCA 7.0.0 drivers agree closely with direct
+projection for the tested reference-spin and higher-spin excitation
+energies. Three separate issues affect the interpretation of their
+output. The printed reference energy has an offset, the two drivers
+can disagree on transition strengths and the lower-spin energies
+require additional checks. The scalar limit also provides an independent
+ORCA control for the [ROHF CIS discrepancy](#high-spin-rohf-cis-and-rpa).
+
+Here HS and GS mean `DoGenROCIS false` and `true` respectively in
+[ORCA's ROCIS module](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/rocis.html).
+Both use a high-spin ROHF determinant in these tests. All energies
+below are in Hartree unless specified otherwise. See the
+[method and reproduction commands](M3_ROCIS.md#validation-and-reproduction),
+[input decks and printed values](../benchmarks/data/rocis_orca7.json)
+and [comparison code](../benchmarks/rocis.py).
+
+### Scope of the comparisons
+
+Of 210 inputs, 196 terminated normally. Twelve H₃/H₄ STO-3G runs in
+`pilot` and `classes1` reported incompatible matrices or vectors.
+Both nitrogen STO-3G runs requesting all multiplicities in `pilot`
+failed with no virtual orbitals available. Thirteen of these 14
+failures returned a zero process status. We check the termination
+banner and retain the failures in the fixture.
+
+Four full-window B and Be controls had degenerate initial states.
+We excluded their individual spectra. Another 22 inputs gave no
+excited root of the reference spin. Across the other 170 runs the
+largest discrepancy in 726 reference-spin gaps was $8.33\times10^{-7}$.
+For 256 higher-spin gaps it was $4.85\times10^{-7}$. These totals
+include repeated controls. In the 14 paired def2-SVP systems in
+`mainset`, the 70 reference-spin gaps per driver agreed with projection
+within $2.1\times10^{-7}$. The HS length strengths in that set agreed
+within $8.31\times10^{-7}$, summing over degenerate groups. These bounds
+depend on the controls. In `minimalset/h5-ia-hs` the strength differences
+reached $9.04\times10^{-5}$ in length and $5.70\times10^{-5}$ in velocity.
+
+### Which energy to compare
+
+For all 196 normal outputs we empirically find
+
+$$
+ E_{\rm corrected}-E_{\rm SCF}
+ \simeq -\tfrac14\sum_{u,v\ {\rm singly\ occupied}}(uv|vu)
+$$
+
+including $u=v$, within $3.58\times10^{-7}$ using independently
+converged orbitals. For `pilot/ch2-hs` the printed SCF energy,
+`ROCIS corrected E0` and `FINAL SINGLE POINT ENERGY` were
+−38.43011564438216, −38.80090490 and −38.807805521878. The projected
+CI lowering was −0.00690061533. Subtracting the **corrected** energy
+from the final energy reproduces the CI lowering within
+$1.76\times10^{-8}$ across the 170 comparisons. Electrolites adds the
+projected shift to the physical ROHF energy. The empirical offset
+cancels in the gaps. Its origin and intended use remain unknown.
+
+### Two ways to request scalar singles
+
+Set `Do_isa false` and `Do_ista false` in HS. This leaves the
+reference and the spin-scalar `is`, `sa` and `ia` singles. Stationarity
+decouples the reference. In 16 controls the excited block of the
+projected matrix agrees element by element with `rohf_cis.matrices`
+within $2\times10^{-10}$. ORCA prints identical SCF energies in the
+[ordinary CIS controls](../benchmarks/data/rohf_cis_orca7.json)
+and these ROCIS runs, with one additional dimension for the reference
+in ROCIS. Across 92 gaps (`classes1/{ch2,nh2}-scalar` and `scalarset`),
+the maximum difference from projected scalar singles is
+$4.62\times10^{-7}$ for ROCIS. Every pair of ORCA runs differs by
+more than $10^{-6}$ in at least one root. The largest difference is
+0.02265282 in the third excitation of CH₂/STO-3G, where ROCIS gives
+0.50758795 and ordinary TDA gives 0.48493513. This supports the
+projected coupling in the ordinary CIS comparison below. It tests
+the TDA matrix only.
+
+### Absorption from the mixed ground state
+
+In `limitsset/h3-vel-{hs,gs}` the 11.035405 eV transition has length
+strengths 0.255174595 (HS) and 0.231778156 (GS). The velocity strengths
+are both 0.212258275. Translating all nuclei by (2.5, 1.3, −1.7) Å in
+`sweep1/h3-shift-{hs,gs}` leaves the issue in place. Dropping the
+MO-diagonal contribution in `mainset/h3-gs` reduces the largest length
+error from 0.02340 to 0.000279 but does not explain it fully.
+Velocity strengths can differ too. The third transition in
+`limitsset/ch2-vel-{hs,gs}` has values 0.018326906 and 0.018864872.
+
+The smaller `minimalset/h3c-ia-{hs,gs}` example isolates three CSFs.
+The reference has occupations (2,1,0). The scalar excitation and its
+orthogonal spin coupling both have (1,1,1). Write $g,x$ for the real
+initial and final CI vectors. Orthogonality fixes the diagonal term
+of the position matrix element and only the scalar CSF connects to
+the reference by a one-body spin-free operator. This gives
+
+$$
+ \mathbf r_{gx}=\sqrt{2}(g_0 x_{ia}+g_{ia} x_0)\mathbf r_{02}
+       +g_0 x_0(\mathbf r_{00}-\mathbf r_{22}).
+$$
+
+The [three-state test](../tests/test_rocis.py) verifies the formula
+against the transition density within $10^{-12}$ atomic units. The
+two reconstructed strengths are 0.05112974 and 0.73126052. HS gives
+0.051130551 and 0.731259820. GS gives 0.052580394 and 0.729907418 at
+the same printed gaps. This points to a problem with GS transition
+strengths for these inputs. The precise internal term is unresolved.
+
+### Lower spin in an open-orbital window
+
+The original HS and GS lower-spin spaces generally have different
+dimensions. Even for CH₂/STO-3G the all-orbital dimensions are 20 and
+25. To isolate a test, restrict both sides of `OrbWin` to the $s$
+singly occupied MOs. With $M=S-1$ the entire CAS($s$,$s$) consists
+of the projected lower-spin sector plus one zero-gap component of the
+reference multiplet. Independent PySCF CASCI eigenvalues agree within
+$10^{-10}$ for CH₂, NH, N, LiH, Be, B and BeH. The GS gaps agree within
+$9.21\times10^{-8}$ in these seven `limitsset/*-open-gs` controls.
+
+| System in STO-3G | GS gaps | HS gaps |
+|---|---|---|
+| CH₂ | 0.05266864, 0.11501152, 0.25106335 | 0.02633432, 0.05750576, 0.12553167 |
+| NH | 0.08223704, 0.08223704, 0.16447407 | 0.04111852, 0.04111852, 0.08223704 |
+
+The HS values here are half the GS values within rounding. For two
+singly occupied orbitals $u,v$ the unmixed open-shell singlet and
+triplet differ by $2(uv|vu)$ from exchange alone. Evaluating this
+integral on the two NH open orbitals gives 0.08223703694. The
+complete CAS test also includes both doubly occupied configurations.
+These controls favor GS in this limit. A global factor of two would
+fail for more general windows.
+
+### Lower spin with external orbitals
+
+In `sweep1/ch2-*-gs` only `NRoots` changes. The projected lowest singlet
+gap in the 25-CSF singles space is 0.05889975717. ORCA used
+`ETol 1.e-10` and `RTol 1.e-8` throughout.
+
+| NRoots | First GS singlet gap | Last printed maximum residual |
+|---:|---:|---:|
+| 3 | 0.04920885 | 0.00044208 |
+| 4 | 0.05873345 | 0.00045638 |
+| 5 | 0.05915184 | 0.00045161 |
+| 6 | 0.05910116 | 0.00549562 |
+| 10 | 0.05910114 | 0.03633524 |
+| 12 | 0.05910114 | 0.03633523 |
+
+The driver reports convergence of energies. The last residual printed
+can precede the final iteration and is a maximum over the block.
+It cannot establish the final residual for an individual state. The
+change of the lowest gap with root count is itself a reproducibility
+issue. In `mainset/n-gs` the two lower-spin dimensions are both 164,
+yet the lowest gaps are 0.02975428 (GS) and 0.11851735 (projection).
+The last printed maximum residual is 0.00561870.
+
+Equal dimensions alone cannot establish equal Hamiltonians. The
+[spatial singles truncation](M3_ROCIS.md#orbital-and-spin-spaces)
+can itself depend on the open-orbital basis. We report the differences
+as diagnostics and provide `lower_space='complete'` to check that
+dependence. Neither changing this space nor rescaling the energies
+is justified as a general correction to the ORCA results.
+
 ## High-spin ROHF CIS and RPA
 
 **Assessment.** The ORCA 7.0.0 Linux AVX2 results for the tested
@@ -19,6 +179,9 @@ experiments identify the numerical difference. They cannot establish
 the source-code cause or rule out an undocumented alternative model.
 The [ORCA manual §5.7.3.1](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/tddft.html#restricted-open-shell-hartree-fock-references)
 describes the orbital-rotation space and the CIS and full RPA options.
+The [scalar limit of ROCIS](#two-ways-to-request-scalar-singles)
+now gives a second ORCA implementation of the CIS problem with
+the same SCF energies. It supports the projected TDA matrix.
 
 ### Where the difference appears
 
