@@ -1,14 +1,14 @@
-"""Compare core-PNO truncation and Hamiltonian rebuilding in the same CI space."""
+"""Measure the effect of PNO truncation and of spin-free root cutoffs in ROCIS."""
 from dataclasses import replace
 
 import numpy as np
 
-from . import rocis
+from . import rocis, rocis_soc, rohf_cis
 from ._population import array_module, host
 from ._rocis_matrix import transition_densities
 from .ecd import gauge_origin
 
-__all__ = ['analyze']
+__all__ = ['analyze', 'soc']
 
 
 def _groups(dets, n, occupied):
@@ -155,3 +155,144 @@ def analyze(mf, nroots=None, *, pno, cutoffs=None, dftcis=None, orbwin=None, cla
     points = [_point((h0, basis, x0), ref, options, sel, dipole) for sel in selections]
     return dict(reference=ref, points=points, backend='cpu' if xp is np else 'gpu',
                 orbital_residual=checks['orbital_residual'], origin=point)
+
+
+def _selection(parent, counts, complete):
+    """Take separate prefixes of the spin-free sectors, retaining every M."""
+    if not isinstance(counts, (tuple, list, np.ndarray)) or np.shape(counts) != (3,):
+        raise ValueError('each cutoff must be (nroots, higher, lower)')
+    requested = rocis._requests(*counts)
+    missing = requested.keys()-parent['sectors'].keys()
+    if missing:
+        raise ValueError('requested spin sector is absent from the parent calculation')
+    roots = parent['root_energy']
+    retained, indices = {}, []
+    start = offset = 0
+    for change, info in parent['sectors'].items():
+        mult = info['multiplicity']
+        size = len(info['coeff'])
+        if change in requested:
+            count = requested[change]
+            n = size if count is None else int(count)+int(change == 0)
+            if n > size:
+                raise ValueError(f'cutoff exceeds retained roots for multiplicity {mult}')
+            stop = rocis._root_boundary(roots[start:start+size], n, (mult-1)/2, complete)
+            retained[change] = stop-int(change == 0)
+            indices.append(np.arange(offset, offset+mult*stop))
+        start += size
+        offset += mult*size
+    if start != len(roots) or offset != len(parent['energies']):
+        raise ValueError('inconsistent parent spin sectors')
+    return tuple(retained.get(k, 0) for k in (0, 1, -1)), np.concatenate(indices)
+
+
+def _profile(lines, grid, width):
+    """Limit the Gaussian grid by stick temporary to about 2**18 entries."""
+    step = max(1, (1 << 18)//len(lines['f_length']))
+    return np.concatenate([rocis_soc.spectrum(lines, grid[i:i+step], fwhm_ev=width)
+                           for i in range(0, len(grid), step)])
+
+
+def _restrict(parent, indices, xp, vectors, dipoles):
+    # Restrict the Hamiltonian *before* spin mixing. The columns of
+    # overlap express the new SOC eigenvectors in the parent's mixed
+    # basis, which is also the basis of the saved dipole operators.
+    sub = xp.asarray(parent['hamiltonian'][np.ix_(indices, indices)])
+    e, u = xp.linalg.eigh(sub)
+    overlap = vectors[xp.asarray(indices)].conj().T @ u
+    residual = float(xp.linalg.norm(sub @ u-u*e, axis=0).max())
+    metric = float(abs(overlap.conj().T @ overlap-xp.eye(len(e))).max())
+    if not np.isfinite([residual, metric]).all() or residual > 1.e-8 or metric > 1.e-9:
+        raise RuntimeError('invalid reduced SOC eigensystem or overlap')
+    n = len(parent['populations'])
+    if n >= len(e):
+        raise ValueError('root cutoff leaves no final states')
+    # Only initial-state rows enter absorption. A full square dipole
+    # transform on every cutoff would cost three more dense products.
+    rows = overlap[:, :n].conj().T @ dipoles @ overlap
+    lines = dict(energies=host(e), dipoles=host(rows))
+    rocis_soc._sticks(lines, n, parent['temperature'])
+    # Singular values are invariant to rotations within either initial manifold.
+    cosine = np.linalg.svd(host(overlap[:n, :n]), compute_uv=False)
+    shift = lines['energies']-parent['energies'][:len(e)]
+    if min(shift) < -1.e-8:
+        raise RuntimeError('reduced SOC levels violate the variational bound')
+    return lines, shift, cosine**2
+
+
+def soc(parent, counts, grid_ev, *, fwhm_ev=1., complete_multiplets=True,
+        device='auto', max_memory=4000):
+    """Convergence of thermal absorption with the number of spin-free roots.
+
+    Supply a result from rocis_soc.analyze or l_edge and a sequence
+    of (nroots, higher, lower) triples. None for nroots keeps every
+    reference-spin excitation in the parent. A zero higher or lower
+    count omits that sector. Only roots retained by the parent can be
+    selected. By default a cutoff expands to include its degenerate
+    group. Set complete_multiplets=False to reject a split instead.
+
+    The orbital space, SOC scale, temperature and initial count are
+    fixed. The parent is the comparison, even when itself truncated.
+    Level shifts use the common reference-spin CI ground in Hartree.
+    Profiles are oscillator strength per eV on the same increasing
+    grid. relative_l1 divides the integral of the absolute difference
+    by the parent area on that grid, and is None at zero parent area.
+
+    'auto' uses the parent backend for diagonalization and contractions.
+    Spectra and returned arrays use the host. max_memory is an estimate
+    in MB for the scan in addition to the already stored parent.
+    """
+    if not isinstance(parent, dict) or not {
+            'sectors', 'hamiltonian', 'dipoles', 'vectors', 'root_energy', 'energies',
+            'populations', 'temperature', 'backend', 'energy_ev', 'f_length'} <= parent.keys():
+        raise ValueError('expected a ROCIS SOC parent result')
+    if not isinstance(counts, (tuple, list, np.ndarray)) or np.ndim(counts) != 2 or not len(counts):
+        raise ValueError('counts must contain (nroots, higher, lower) triples')
+    if not isinstance(complete_multiplets, (bool, np.bool_)):
+        raise ValueError('complete_multiplets must be a boolean')
+    if device not in ('auto', 'cpu', 'gpu'):
+        raise ValueError("device must be 'auto', 'cpu' or 'gpu'")
+    rohf_cis._positive(fwhm_ev, 'fwhm_ev')
+    rohf_cis._positive(max_memory, 'max_memory')
+    if np.iscomplexobj(grid_ev):
+        raise ValueError('grid_ev must be real')
+    grid = np.asarray(grid_ev, dtype=float)
+    if (grid.ndim != 1 or len(grid) < 2 or not np.isfinite(grid).all()
+            or np.any(np.diff(grid) <= 0)):
+        raise ValueError('grid_ev must be a finite increasing grid of at least two points')
+    selections = [_selection(parent, x, complete_multiplets) for x in counts]
+    size, n = len(parent['energies']), len(parent['populations'])
+    largest = max(len(idx) for _, idx in selections)
+    # Device copies, subspace diagonalization, overlap products,
+    # initial rows, retained results and batched Gaussian evaluation.
+    work = 16.e-6*(4*size**2+10*size*largest+6*n*size)
+    work += 8.e-6*((len(counts)+4)*len(grid)+(3*n+4)*sum(len(i) for _, i in selections)
+                   + 4*min(max(1 << 18, len(parent['f_length'])), len(grid)*len(parent['f_length'])))
+    if work > max_memory:
+        raise MemoryError(f'SOC convergence workspace estimate {work:.1f} MB exceeds max_memory')
+    backend = parent['backend'] if device == 'auto' else device
+    if backend == 'gpu':
+        import cupy as xp
+    else:
+        xp = np
+    vectors, dipoles = xp.asarray(parent['vectors']), xp.asarray(parent['dipoles'])
+    reference = _profile(parent, grid, fwhm_ev)
+    weights = np.diff(grid)*.5
+
+    def integral(y):
+        return float(weights @ (y[1:]+y[:-1]))
+
+    area = integral(reference)
+    points = []
+    for requested, (retained, indices) in zip(counts, selections):
+        lines, shift, principal = _restrict(parent, indices, xp, vectors, dipoles)
+        profile = _profile(lines, grid, fwhm_ev)
+        error = integral(abs(profile-reference))
+        points.append(dict(requested=tuple(requested), retained=retained,
+                           energies=lines['energies'], level_shift=shift,
+                           initial_overlap=principal, populations=lines['populations'],
+                           energy_ev=lines['energy_ev'], f_length=lines['f_length'],
+                           f_sum=float(lines['f_length'].sum()), profile=profile,
+                           area=integral(profile), l1=error, relative_l1=error/area if area else None))
+    return dict(points=points, reference=reference, area=area, grid_ev=grid, fwhm_ev=fwhm_ev,
+                f_sum=float(parent['f_length'].sum()), backend=backend, workspace_mb=work)

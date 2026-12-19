@@ -29,10 +29,11 @@ def _integrals(mf, c, point, method, device, auxbasis, compute_soc):
     return z, c.T @ xp.asarray(r) @ c
 
 
-def _roots(f, eri, specs):
+def _roots(f, eri, specs, complete_multiplets=False):
     sectors, diagnostics = {}, {}
     for change, spec in specs.items():
-        w, x, u, links, info = rocis._solve(f, eri, spec, interaction=True)
+        w, x, u, links, info = rocis._solve(f, eri, spec, interaction=True,
+                                            complete_multiplets=complete_multiplets)
         sectors[change] = dict(energy=w, coeff=u @ x, links=links, spin=spec['spin']/2,
                                determinants=info.pop('determinants'))
         # Retain the actual root phases for independent operator checks.
@@ -140,7 +141,8 @@ def group_lines(result, *, tol_ev=1.e-8):
 def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin=None,
             method='exact', somf_device='auto', auxbasis='def2-universal-jfit', soc_scale=1.,
             temperature=10., initial=None, origin='charge', block_size=32,
-            stationarity_tol=1.e-6, max_memory=None, resolve_core=False, dftcis=None, pno=None):
+            stationarity_tol=1.e-6, max_memory=None, resolve_core=False, dftcis=None, pno=None,
+            complete_multiplets=False):
     """Mix the high-spin ROCIS roots of one calculation, including all M.
 
     For ROKS pass dftcis as in rocis.analyze. S-1 requires closed
@@ -148,7 +150,10 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
     Pass pno=rocis.CorePNO(...) to share one truncated virtual space.
 
     Root counts follow rocis.analyze. The reference-spin CI ground state
-    participates in SOC. Use complete degenerate groups at each cutoff.
+    participates in SOC. A split multiplet raises by default. Setting
+    complete_multiplets=True extends each spin-free cutoff through all
+    adjacent gaps below 1.e-8 Hartree. See requested_roots and retained_roots
+    in each sector. The mixed-state initial count is never extended.
     method is 'exact', 'ri1x' or '1e'. Set soc_scale=0 for the spin-free
     limit. The initial lowest mixed levels (default 2S+1) have normalized
     Boltzmann weights at temperature in kelvin. Absorption is to states
@@ -169,6 +174,8 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
         rohf_cis._positive(initial, 'initial', True)
     if not isinstance(resolve_core, (bool, np.bool_)):
         raise ValueError('resolve_core must be a boolean')
+    if not isinstance(complete_multiplets, (bool, np.bool_)):
+        raise ValueError('complete_multiplets must be a boolean')
     if resolve_core:
         orbwin = _core_window(mf, orbwin)
     point = gauge_origin(mf.mol, origin)
@@ -177,7 +184,13 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
     c, f, eri, specs, checks = rocis._prepare(
         mf, orbwin, None, requests, block_size, stationarity_tol, max_memory, lower_space,
         interaction=True, dftcis=dftcis, pno=pno)
-    sectors, diagnostics = _roots(f, eri, specs)
+    sectors, diagnostics = _roots(f, eri, specs, complete_multiplets)
+    if complete_multiplets:
+        counts = {k: info['retained_roots'] for k, info in diagnostics.items()}
+        extra = rocis._root_workspace(specs, True, counts)-rocis._root_workspace(specs, True)
+        checks['workspace_mb'] += extra
+        if checks['workspace_mb'] > (mf.max_memory if max_memory is None else max_memory):
+            raise MemoryError(f"complete multiplets require {checks['workspace_mb']:.1f} MB")
     compute_soc = resolve_core or soc_scale != 0
     z, r = _integrals(mf, c, point, method, device, auxbasis, compute_soc)
     result = _mix(sectors, soc_scale*z, r)

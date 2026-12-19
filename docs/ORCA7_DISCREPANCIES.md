@@ -192,6 +192,129 @@ discarded columns. All occupations and occupied orbitals come from the
 original reference. The diagnostic allows an orbital residual of
 $10^{-5}$ on imported orbitals. The production limit stays at $10^{-6}$.
 
+## Triplet to singlet ROCIS coupling
+
+**Assessment.** In ORCA 7.0.0 high-spin ROCIS, the change in the
+squared spin-orbit coupling (SOC) on adding virtual acceptors is
+about **one third** of the value for normalized singlets and a complete
+triplet space. This result uses only printed ORCA spectra. It occurs
+with the one-electron operator as well as SOMF, with identical exported
+orbitals and zero printed CI residuals. We suspect a difference in the
+normalization or construction of the low-spin transition matrix
+elements. The output alone cannot distinguish an implementation error
+from an additional approximation to the spin or transition space.
+
+### A check using only ORCA spectra
+
+The [inputs and observations](../benchmarks/data/rocis_root_scan_orca7.json)
+include 64 `identity` runs at fixed triplet VO⁺ and VF₃ geometries.
+Use `python -m benchmarks.rocis_root_scan --donors` to reproduce the
+numbers without running either electronic structure code. In both
+molecules, $s=2S=2$. We selected all three V 2p donors together and
+then each donor separately. There are two singly occupied acceptors
+and $v$ extra virtuals. Each run uses all roots, `DoGenROCIS false`
+and DFT/ROCIS coefficients $(0.18,0.20,0)$ to remove off-diagonal
+spin-free couplings. We toggle only `DoLowerMult` within each pair.
+For $d$ donors the triplet, quintet and singlet counts are
+$1+d(2+5v)$, $dv$ and $d(2+v)$ respectively when all sectors are on.
+The quintet sector is empty for $v=0$.
+
+Write $e$ for the spin-free energies, repeating each according to its
+multiplicity, and $E$ for the SOC energies. Both lists are in Hartree.
+For a diagonal spin-free Hamiltonian plus a spin-vector operator $V$,
+
+$$
+Q=\sum_j(E_j-\bar E)^2-\sum_j(e_j-\bar e)^2=\|V\|_F^2 .
+$$
+
+Each multiplet has zero spin trace, so both the trace of $V$ and the
+mixed term with the spin-free Hamiltonian vanish. Centering removes
+arbitrary energy origins. For each list $x$ the error in the centered
+sum of squares from rounding to eight decimals is bounded by
+$2\epsilon\sum_j|x_j-\bar x|+N\epsilon^2$, where
+$\epsilon=5\times10^{-9}$ Hartree. We sum the bounds for every list
+in a difference.
+
+Let $B(C)=Q_{\rm with\ singlets}(C)-Q_{\rm without\ singlets}(C)$ for
+donor set $C$. Form the eight-run difference
+
+$$
+D_v=B(\{1,2,3\})-\sum_{i=1}^3 B(\{i\}).
+$$
+
+A rank-one spin operator connects the singlet only to triplets.
+Subtracting the individual donors removes all terms that keep the
+same hole and all transitions to the reference. For different core holes
+$i$ and $j$ a one-body operator must move the hole and preserve the
+acceptor. It acts on one spin-$1/2$. In a normalized singlet the
+reduced spin density on that site is $I/2$, so a Cartesian spin component
+has mean square $1/4$. Summing over **all** target triplets gives
+this value by closure. The triplets for a virtual excitation include
+all three spin couplings of four singly occupied sites. Both directions
+in the Hermitian matrix contribute. Consequently the predicted result for
+one normalized singlet per donor and acceptor is
+
+$$
+D_v=\frac{2+v}{2}\sum_{\alpha=x,y,z}\sum_{i,j\in 2p}
+ |z^\alpha_{ij}|^2=(1+v/2)D_0 ,
+$$
+
+where $z$ is the spatial part of the operator multiplying spin.
+The ratio removes even the need for the SOC integrals. It assumes the
+same one-body operator and one singlet for each fixed occupation
+throughout. The one-electron controls avoid density dependence.
+All exported Molden files are byte-identical within a molecule.
+
+| Molecule and operator | $D_0$ | $D_1$ | $D_2$ | Predicted $D_2=2D_0$ |
+|---|---:|---:|---:|---:|
+| VO⁺, one-electron | 0.19824789 | 0.23128910 | 0.26433030 | 0.39649579 |
+| VO⁺, SOMF | 0.15048431 | 0.17556482 | 0.20064527 | 0.30096862 |
+| VF₃, one-electron | 0.19827564 | — | 0.26436781 | 0.39655128 |
+
+All entries are in Hartree squared. The rounding bound on each
+$D_v$ is below $1.70\times10^{-5}$. Even the smallest deviation of
+$D_2$ from $2D_0$ exceeds 0.10. The observations fit
+$D_v \simeq (1+v/6)D_0$. The factor of three applies to the **increment
+in the squared norm**. It supplies no general rescaling for a matrix
+element or a spectral intensity.
+
+[Independent projection tests](../tests/test_rocis_root_scan.py)
+check the spin sum using synthetic core operators for $s=2,3,4,5$
+and compare explicit magnetic components on CH₂. In the eight
+fixed-orbital replays, the Electrolites donor differences agree with
+the directly contracted $2p$ integrals in the equation above within
+$10^{-14}$ Hartree squared. We retain the normalized projection.
+
+### Separating root selection and spin coupling
+
+[Root scans](M3_ROCIS_ROOTS.md) reject direct comparisons with unequal
+spin spaces. In 25 earlier cases and `spectrum/mno-b3lyp-2-13` the
+requested cutoff bisects a spin-free group in Electrolites. For the
+latter, 12 reference-spin excitations expand to 13. The resulting
+151 mixed states cannot be compared one by one with 146 ORCA states.
+
+In the six full `spectrum` spaces with virtuals, `sectors` controls
+remove either or both neighboring spin sectors. With $S$ alone or with
+$S,S+1$, the squared SOC norms agree within the ORCA rounding bounds.
+Adding $S-1$ produces differences of 0.100 to 0.382 Hartree squared.
+The ten full `metal` controls with singly occupied acceptors alone
+also agree within the rounding bounds. Equality of norms is a
+necessary check and does not imply identical spectra.
+
+For CrF₃ with two virtuals and all 346 levels, the largest level
+difference is 0.04295 Hartree. At $c_3=0$ the printed CI residuals
+vanish, yet the discrepancy is 0.04605 with $S-1$ and 0.00000921
+without it. In the nine `tighter` pairs we changed only the ORCA
+ROCIS energy tolerance from $10^{-10}$ to $10^{-16}$. Eight lower
+blocks then reach 200 iterations with residuals between
+$3.7\times10^{-6}$ and $9.92\times10^{-4}$ despite normal termination.
+All nine pairs print identical spin-free and SOC energies to eight
+decimals. Tightening this threshold alone did not resolve the discrepancy.
+
+These observations concern the specified spin and orbital windows.
+They leave the [spin-free lower-block differences](#contracted-lower-spin-rocis),
+including virtual diagonal and iteration effects, as separate issues.
+
 ## Contracted lower-spin ROCIS
 
 **Scope.** The [contracted model](M3_ROCIS_LOWER.md) uses one
