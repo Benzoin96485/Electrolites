@@ -1,10 +1,12 @@
-# ROCIS absorption versus spin-free root count
+# ROCIS absorption and RIXS versus spin-free root count
 
 Use `rocis_convergence.soc` to measure how root selection changes
-a [spin-orbit ROCIS](M3_ROCIS_SOC.md) spectrum. A single parent
-calculation supplies the spin-free states, SOC and dipole matrix
-elements. Each trial diagonalizes its own state-interaction matrix.
-This preserves the effect of mixing with the retained states.
+a [spin-orbit ROCIS](M3_ROCIS_SOC.md) spectrum, and
+[`rocis_convergence.rixs`](#rixs-maps) for a scattering map.
+A single parent calculation supplies the spin-free states, SOC and
+dipole matrix elements. Each trial diagonalizes its own
+state-interaction matrix. This preserves the effect of mixing with
+the retained states.
 
 ## Example
 
@@ -43,9 +45,10 @@ coupling changes the parent.
 ## Choosing the cutoffs
 
 * Supply a result from `rocis_soc.analyze`, `rocis_soc.l_edge` or
-  `rocis_rixs.analyze`. Only the absorption part is tested. Check
-  [scattering maps](M3_ROCIS_RIXS.md) separately. For convergence
-  in the virtual orbital space use the [PNO scan](M3_ROCIS_PROJECTION.md).
+  `rocis_rixs.analyze`. `soc` evaluates absorption only, also for
+  a RIXS parent. Use [`rixs`](#rixs-maps) for the scattering map.
+  For convergence in the virtual orbital space use the
+  [PNO scan](M3_ROCIS_PROJECTION.md).
 * Give each point as `(nroots, higher, lower)`. The first count
   excludes the reference-spin CI ground state, which is always kept.
   `None` selects all reference-spin excitations **in the parent**.
@@ -108,6 +111,138 @@ rotations within degenerate parent eigenspaces.
   estimates the additional scan arrays in decimal MB and is checked
   against `max_memory` (default 4000). It excludes the stored parent
   and runtime caches.
+
+## RIXS maps
+
+`rocis_convergence.rixs` applies the same cutoffs to a
+[RIXS](M3_ROCIS_RIXS.md) parent from `rocis_rixs.analyze`. Each point
+diagonalizes its retained SOC block, classifies the reduced levels
+again by core-hole weight and evaluates a new Kramers–Heisenberg map.
+
+```python
+import numpy as np
+from pyscf import gto, scf
+from electrolites import rocis_convergence, rocis_rixs
+
+mol = gto.M(atom='N 0 0 0; H 0 .802 .614; H 0 -.803 .617',
+            spin=1, basis='def2-svp', verbose=0)
+mf = scf.ROHF(mol).run(conv_tol=1.e-13, conv_tol_grad=1.e-10, max_cycle=150)
+parent = rocis_rixs.analyze(mf, (0, 0, 1, 3, 0, 6), soc_scale=1.)
+incident = np.linspace(402., 421., 128)
+loss = np.linspace(-1., 35., 128)
+cuts = [(12, 0, 0), (17, 0, 0), (18, 0, 0), (19, 0, 0)]
+scan = rocis_convergence.rixs(parent, cuts, incident, loss, gamma_ev=.4, fwhm_ev=.4)
+for p in scan['points']:
+    print(p['requested'], p.get('excluded') or
+          (len(p['intermediate']), p['relative_l1']['total'], p['area']/scan['area']))
+```
+
+The parent keeps all 20 reference-spin excitations in this window,
+with 10 intermediate and 30 inelastic levels. The first cutoff
+retains no core-hole level and is excluded. The others retain 4, 6
+and 8 intermediate levels. Their relative integrated absolute
+differences of the total map are 0.2296, 0.2013 and 0.0275, with
+0.772, 0.799 and 0.991 of the parent area. All maxima remain at
+(404.0945, 2.4016) eV, with heights within a relative $4\times10^{-7}$
+of the parent.
+The missing core levels change the distribution of intensity, not
+the strongest line. This comparison holds the orbital window fixed.
+
+* Cutoffs, completion of degenerate groups and fixed parent settings
+  follow the [absorption scan](#choosing-the-cutoffs). The orbitals,
+  donor windows, SOC scale, temperature and initial count do not change.
+* Each point uses its own eigenvectors to compute `core_hole`,
+  `intermediate` and `inelastic`, with the same threshold of one half
+  and the same ambiguity check as `rocis_rixs.analyze`. Parent indices
+  and level-resolved widths are never reused. The CSF coefficients of
+  the retained spin-free roots supply the core projector.
+* A point can lose every intermediate or final level, split the initial
+  manifold, place a core excitation in it or straddle the threshold
+  within a degenerate level. It then keeps `energies`, `level_shift`
+  and `initial_overlap`, has no maps and reports the reason in
+  `excluded`. Invalid requests raise an error before any map is
+  evaluated, as in `soc`.
+* Map options follow `rocis_rixs.spectrum`: a loss or emission grid,
+  `elastic`, `polarization`, `direct` and `block_size`. Both axes must
+  increase strictly. `gamma_ev` and `fwhm_ev` must be scalars because
+  the selected levels change between points. With `direct='state'`
+  only the total is independent of the basis in degenerate levels.
+* `reference` contains the parent maps for the same options. Each
+  point has `total`, `direct` and `interference`, its `area`, the
+  maximum `peak` as (incident, second axis, intensity), and `l1`
+  for each map. These integrate the absolute difference by the
+  two-dimensional trapezoidal rule. `relative_l1` divides all three
+  by the parent total area, and is `None` for zero area. Check
+  absolute values for weak maps. The interference term is signed.
+* Only two blocks of the dipole operator are transformed:
+  $O_F^\dagger D O_V$ and $O_V^\dagger D O_I$ for the final, intermediate
+  and populated initial levels. The map loop streams final levels as
+  in `rocis_rixs.spectrum`. `workspace_mb` estimates the parent copies,
+  reduced eigensystem, dipole blocks, broadening and three stored maps
+  per point, and is checked against `max_memory` (default 4000 MB).
+  `device='auto'` follows the parent backend. Returned arrays are on
+  the host.
+
+### RIXS validation
+
+[Tests](../tests/test_rocis_rixs_roots.py) compare every point with a
+separate `rocis_rixs.analyze` call at the retained counts and with
+`rocis_rixs.spectrum`. The cases cover NH₂ with and without SOC at
+0, 10 and 300 K, an emission grid with complex polarization and
+elastic lines, triplet CH₂ with S+1 and both `core` and `contracted`
+S−1 spaces, random complex rotations within degenerate parent levels,
+excluded points and forced splits. [GPU checks](../tests/test_rocis_rixs_gpu.py)
+compare the GPU scan with its CPU replay and a separate GPU solve.
+
+The [driver](../benchmarks/rocis_rixs_roots.py) uses def2-SVP ROHF,
+full SOC, 10 K and 0.4 eV widths on loss grids. For each point it
+reports the largest absolute difference of any of the three maps
+divided by the peak of the separately computed total.
+
+| System | Window | Parent roots S / S+1 / S−1 | Levels | Grid | Points | CPU | GPU |
+|---|---|---|---:|---|---:|---:|---:|
+| NH₂ K | `(0,0,1,3,0,6)` | 20 / 0 / 0 | 42 | 128 × 128 | 5 + 1 | $5.2\times10^{-13}$ | $1.2\times10^{-12}$ |
+| CH₂ K | `(0,0,1,2,0,5)` | 21 / 3 / 18 `core` | 99 | 128 × 128 | 7 + 1 | $1.1\times10^{-14}$ | $1.4\times10^{-12}$ |
+| PH₂ L₂,₃ | `(2,4,5,7,0,14)` | 78 / 36 / 0 | 302 | 256 × 257 | 7 | $6.1\times10^{-13}$ | $9.9\times10^{-13}$ |
+
+Points marked +1 were excluded for lack of core-hole levels. Level
+energies agreed within $3\times10^{-14}$ Hartree and every partition
+was identical. In CH₂, 14 reference-spin and 2 S+1 excitations
+leave one S−1 core level. The peak of that map is about $3\times10^{-9}$
+of the parent peak. Its difference is $9.1\times10^{-11}$ of its own peak
+on the CPU and $3.6\times10^{-11}$ on the GPU, or below $10^{-18}$ of the
+parent peak. Without both additional sectors the CH₂ map changes by
+$8.5\times10^{-6}$ in relative integrated difference. In PH₂ removing
+S+1 retains 0.996 of the area but raises the maximum 2.18 times. The
+relative integrated difference is 0.553. A peak height or area alone
+can therefore miss a large change in an L-edge map.
+
+Times in seconds exclude SCF. The CPU used one thread of an EPYC 7763
+and the GPU one A100-SXM4 80 GB. Scan times are the median of three
+calls after a first call. Separate solves include `analyze` and
+`spectrum` for the retained points only. Peak memory is the largest
+amount of NumPy or CuPy pool memory in use during a scan.
+
+| System | Device | Parent | Scan | Separate | Peak MB | Estimate MB |
+|---|---|---:|---:|---:|---:|---:|
+| NH₂ | CPU | 0.46 | 0.013 | 0.19 | 3.3 | 4.6 |
+| NH₂ | GPU | 0.90 | 0.032 | 2.01 | 1.8 | 4.6 |
+| CH₂ | CPU | 0.045 | 0.040 | 0.30 | 4.2 | 8.2 |
+| CH₂ | GPU | 0.52 | 0.081 | 3.14 | 3.7 | 8.2 |
+| PH₂ | CPU | 0.18 | 0.24 | 0.96 | 15.6 | 44.6 |
+| PH₂ | GPU | 0.62 | 0.11 | 4.06 | 17.9 | 44.6 |
+
+In the first GPU job the first NH₂ scan took 0.43 s, against 0.048 s
+in a later job with compiled kernels in the cache. These sizes cover small molecules and the
+selected windows only. Scattering maps were not compared with ORCA
+across root counts. See [the RIXS controls](ORCA7_DISCREPANCIES.md#rocis-rixs)
+for fixed counts.
+
+```bash
+python -m pytest -q tests/test_rocis_rixs_roots.py
+python -m benchmarks.rocis_rixs_roots --device cpu >cpu.json
+python -m benchmarks.rocis_rixs_roots --device gpu >gpu.json
+```
 
 ## Validation
 
