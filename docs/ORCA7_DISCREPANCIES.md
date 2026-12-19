@@ -7,6 +7,161 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## High-spin DFT/ROCIS
+
+**Assessment.** Two controlled differences concern ORCA 7.0.0 itself.
+First, switching on DFT/ROCIS changes the high-spin (HS) spectrum while
+the general-spin (GS) calculation can print identical results for
+different coefficients. Second, the HS scalar off-diagonals agree more
+closely with a full-exchange HF Fock build on ROKS orbitals than with
+the KS Fock elements in [Eq. 5.86 of the manual](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/rocis.html).
+This establishes the behavior of these inputs. It does not establish
+which matrix is physically preferable or the underlying implementation
+cause. [Electrolites](M3_ROCIS_DFT.md) makes the HS convention explicit.
+
+### Coefficient response
+
+The [683 inputs and extracted results](../benchmarks/data/rocis_dft_orca7.json)
+include 34 H₃/STO-3G pilot failures. The processes returned 0 but
+printed `INCOMPATIBLE MATRICES OR VECTORS FOUND` and never reached
+normal termination. Require the final marker and complete root table.
+Of the other 649 inputs, 522 use explicit high-spin ROKS, HS and
+`DoDFTCIS true`. The other 127 probe driver, reference or method
+selection. All comparisons use gaps relative to the lowest CI root of
+the reference spin, in Hartree.
+
+In `micro/nh2-{0,1}-pbe-*`, both drivers start from the same PBE ROKS
+energy of −55.7530179325 Hartree with def2-SVP, DefGrid3, no RI,
+no COSX and `OrbWin = 3,4,4,5`. Only the specified switch or
+coefficient triple changes. The first doublet gap is
+
+| Setting | HS, `DoGenROCIS false` | GS, `DoGenROCIS true` |
+|---|---:|---:|
+| `DoDFTCIS false` | .08653709 | .08653709 |
+| (.18,.20,.40) | .10466101 | .08653709 |
+| (0,0,0) | .00784401 | .08653709 |
+| (1,0,0) | .54868127 | .08653709 |
+| (0,1,0) | .03843222 | .08653709 |
+| (0,0,1) | .00785308 | .08653709 |
+| (1,1,1) | .51539350 | .08653709 |
+| (.61,.37,.23) | .35018557 | .08653709 |
+
+The entire printed GS energy and length-strength tables are identical
+across the eight settings for each of NH₂, CH₂ and H₃ separately.
+All eight HS tables differ for each molecule. Even the GS default
+run prints `The DFT/ROCIS corrected E0`. Seeing that line alone cannot
+confirm the scaling was used in the eigenproblem. In NH₂ the HS default
+has negligible reference weight. A root crossing can change the first
+gap and prevents direct inference of a diagonal element from this table.
+
+### Isolating the scalar coupling
+
+The `scalar` cases leave only two `ia` singles and an uncoupled
+reference. Keep $c_1=c_2=0$ and change $c_3$ from 0 to 1. If the
+two excited-state spacings are $d_0,d_1$, the magnitude of the
+coupling is $\sqrt{d_1^2-d_0^2}/2$. This removes the diagonal terms
+without relying on different programs to reproduce the same KS gaps.
+For `scalar/h3c-pbe-a-{z,o}` the roots change from
+(.36244484, .75146769) to (.36218886, .75172366). The table compares
+this measurement with two independent evaluations of
+$|\delta_{ij}F^C_{ab}-\delta_{ab}F^C_{ji}-(ij|ab)+2(ia|jb)|$.
+Only the spin-averaged Fock changes. The ERIs and KS orbitals are
+held fixed. `a` varies the particle and `i` varies the hole.
+
+| Molecule, functional, varied index | Inferred from ORCA | KS | HF on KS orbitals |
+|---|---:|---:|---:|
+| H₃ PBE a | .00998227 | .00596129 | .00998231 |
+| H₃ B3LYP a | .00947123 | .00575722 | .00947129 |
+| H₃ PBE0 a | .00818876 | .00530506 | .00818884 |
+| BH₂ PBE i | .00161003 | .00206443 | .00160972 |
+| BH₂ B3LYP i | .00177987 | .00206474 | .00178000 |
+| BH₂ PBE0 i | .00167573 | .00202895 | .00167563 |
+
+These are the six pairs with inferred coupling above .001 Hartree.
+The inversion is ill-conditioned near zero at the printed precision.
+The [comparison script](../benchmarks/rocis_dft_orca.py) includes all
+21 pairs. The test distinguishes magnitudes only.
+
+### Independent references and fixed orbitals
+
+The 504 spin-free cases outside `spinset` cover coefficient sweeps,
+class switches, multiple donor and acceptor windows, and up to four
+singly occupied orbitals. The maximum absolute errors were
+$8.68\times10^{-6}$ Hartree over 3,605 same-spin gaps and
+$8.68\times10^{-6}$ Hartree over 764 higher-spin gaps. Five NH
+controls have a degenerate initial state. Only their eigenvalues were
+compared. Among the other 499 cases, 98 have reference weight below
+one half, including stress tests with extreme coefficients.
+
+For the 3,526 final-state groups, the largest length-strength error was
+$7.43\times10^{-5}$. The grouping requires consecutive gaps of at most
+$10^{-8}$ Hartree in **both** calculations. For example, roots 15 and
+16 of `large/h5-b3-j` both print .47916292 Hartree. The largest
+individual difference of 4.244 falls to $1.98\times10^{-5}$ after
+summing over degenerate final states in that input. The four large
+individual outliers are all H₅ or H₆ at (1,0,0).
+
+The 18 `spinset` inputs add 2,274 SOC levels using exact SOMF,
+10 K populations, $S$ and $S+1$ at PBE, B3LYP and PBE0. Use
+B3LYP5 in PySCF. The comparison uses all reported levels. For
+linear CuF₂ an unconstrained calculation can select a different
+state. The B3LYP run gave an SCF energy .00140 Hartree lower than
+ORCA and a maximum SOC gap error of .0438 Hartree. Selecting a real
+component of the $d_\pi$ hole in $D_{2h}$ (`B2g` occupied by two
+alpha and one beta electron in total) reduced the gap error to
+.0000150 Hartree. The unconstrained PBE run did not converge.
+Mn²⁺/PBE required a different starting density in our independent
+runs. The benchmark uses an atomic guess and .3 Hartree level shift.
+
+| Comparison | Inputs | Maximum SOC gap error (Hartree) |
+|---|---:|---:|
+| Independent NH₂, PH₂ and state-selected CuF₂ | 9 | .00002592 |
+| All independent references, including Fe³⁺, Mn²⁺ and Zn⁺ | 18 | .013661 |
+| Fixed ORCA orbitals, PySCF Fock and integrals | 18 | .00017436 |
+| Reoptimized Fe³⁺ and Mn²⁺, before orbital alignment | 6 | .013318 |
+| Same determinants after alignment | 6 | .00014499 |
+
+Fixed-orbital replay is a diagnostic. It imports converged ORCA
+orbitals, checks the PySCF overlap, corrects the $|m|=3$ real f
+phases and measures stationarity on the PySCF quadrature. The
+largest residual was .000167 Hartree, within the explicit .0003
+diagnostic tolerance. The independent runs use the normal .000001
+tolerance. In the last two rows PySCF reconverges from the imported
+density. The orthogonal polar factor aligns each occupation class to
+the exported columns. The spin densities change by less than
+$2\times10^{-15}$ per element and both orbital residuals stay below
+$8\times10^{-10}$. The Hamiltonian partitions Coulomb and exchange
+terms according to configurations. Rotating spatial orbitals can
+change this partition and which orbitals are selected at a cutoff.
+An eigenvalue comparison without controlling these choices can
+overstate a difference between implementations.
+
+SOC strengths remain sensitive. For fixed Mn²⁺/B3LYP orbitals the
+largest difference is .009858 when both sets of adjacent levels are
+grouped at $10^{-6}$ Hartree. It falls to .00000561 at $10^{-4}$
+Hartree. The total strengths are .59830175 and .59829572. The finer
+comparison remains in the results. In CuF₂/PBE0 the .00024232
+difference persists even at .001 Hartree, with totals .12398983
+and .12407080. This cannot be explained entirely by redistribution
+among the closest levels. Its cause remains open. See also the
+[ROHF driver comparison](#rocis-spin-orbit-coupling-and-l-edge-absorption).
+
+### Reproducing the controls
+
+```bash
+python -m benchmarks.rocis_dft_orca --write controls
+# Run ORCA 7.0.0 in each directory, saving calc.out and calc.err.
+python -m benchmarks.rocis_dft_orca --read controls > observed.json
+OMP_NUM_THREADS=1 python -m benchmarks.rocis_dft_orca --audit --workers 4
+# In each spinset directory run orca_2mkl calc -molden.
+OMP_NUM_THREADS=2 python -m benchmarks.rocis_dft_replay controls --workers 4
+```
+
+The [replay](../benchmarks/rocis_dft_replay.py) is specific to these
+def2-SVP decks. The orientation within nearly degenerate spaces can
+depend on numerical libraries and thread count. The measurements above
+are implementation controls, without an experimental energy calibration.
+
 ## ROCIS RIXS
 
 **Assessment.** In these ORCA 7.0.0 runs the spin-free scattering

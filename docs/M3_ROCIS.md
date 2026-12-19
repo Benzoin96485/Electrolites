@@ -157,7 +157,8 @@ and its eigensolver scales cubically with CSF count. `nroots` limits the
 returned states and transition work. `max_memory` defaults to the SCF
 limit in MB and checks an estimate before integral transformation.
 `workspace_mb` excludes SCF caches, external solver work buffers and
-optional property integrals. ROKS, DFT parameterization, general-spin
+optional property integrals. See [DFT/ROCIS](M3_ROCIS_DFT.md) for
+explicit high-spin ROKS scaling in the S and S+1 blocks. General-spin
 references, PNO reduction and derivatives remain open. See
 [ROCIS RIXS](M3_ROCIS_RIXS.md) for two donor windows and scattering.
 

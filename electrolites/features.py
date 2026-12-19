@@ -398,7 +398,7 @@ register('rohf_cis', 'rohf_cis',
              'determinants with orbital windows and absorption on CPU or GPU.')
 
 register('rocis', 'rocis',
-         doc='[roadmap G03] Spin-adapted ROCIS for high-spin ROHF with '
+         doc='[roadmap G03] Spin-adapted ROCIS for high-spin ROHF or ROKS with '
              'coupled open-shell configurations and absorption on CPU or GPU.')
 
 register('rocis_soc', 'rocis_soc',

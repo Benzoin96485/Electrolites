@@ -17,24 +17,27 @@ def _positive(value, name, integer=False):
         raise ValueError(f'{name} must be positive and finite')
 
 
-def _reference(mf):
+def _reference(mf, *, roks=False):
+    kind = 'ROKS' if roks else 'ROHF'
     if not mf.converged:
-        raise ValueError('converge the ROHF reference first')
+        raise ValueError(f'converge the {kind} reference first')
     mol = mf.mol
-    if (not mf.istype('ROHF') or hasattr(mf, 'xc') or mol.spin <= 0 or mol.cart or mol.has_ecp()
+    # PySCF's symmetry-adapted ROKS inherits from SymAdaptedROHF.
+    valid = mf.istype(kind) or (roks and mf.istype('SymAdaptedROKS'))
+    if (not valid or hasattr(mf, 'xc') != roks or mol.spin <= 0 or mol.cart or mol.has_ecp()
             or getattr(mol, 'pseudo', None) or hasattr(mol, 'lattice_vectors')
             or any(getattr(mf, k, None) is not None for k in ('with_solvent', 'with_x2c', 'mm_mol'))
             or np.any(mol.atom_charges() == 0)):
-        raise NotImplementedError('requires a real spherical all-electron high-spin ROHF molecule in vacuum')
+        raise NotImplementedError(f'requires a real spherical all-electron high-spin {kind} molecule in vacuum')
     xp = array_module(mf.mo_coeff)
     occ = host(mf.mo_occ)
     if (occ.ndim != 1 or np.iscomplexobj(occ) or not np.isin(occ, [0., 1., 2.]).all()
             or np.sum(occ == 1) != mol.spin or occ.sum() != mol.nelectron
             or mf.mo_coeff.shape != (mol.nao, len(occ))):
-        raise NotImplementedError('requires high-spin ROHF occupations and shared spatial orbitals')
-    c = real_array(xp, mf.mo_coeff, 'ROHF coefficients')
+        raise NotImplementedError(f'requires high-spin {kind} occupations and shared spatial orbitals')
+    c = real_array(xp, mf.mo_coeff, f'{kind} coefficients')
     if not xp.allclose(c.T @ mf.get_ovlp() @ c, xp.eye(len(occ)), rtol=0., atol=1.e-8):
-        raise ValueError('nonorthonormal ROHF orbitals')
+        raise ValueError(f'nonorthonormal {kind} orbitals')
     return xp, c, occ
 
 
@@ -74,7 +77,8 @@ def _spin_focks(mf, xp, c, occ, stationarity_tol):
     g = spin[:, None, :]-spin[:, :, None]
     residual = float(abs((g*f).sum(axis=0)).max())
     if not np.isfinite(residual) or residual > stationarity_tol:
-        raise ValueError(f'nonstationary ROHF orbitals, gradient residual {residual:.3g}')
+        kind = 'ROKS' if hasattr(mf, 'xc') else 'ROHF'
+        raise ValueError(f'nonstationary {kind} orbitals, gradient residual {residual:.3g}')
     return f, spin, residual
 
 
