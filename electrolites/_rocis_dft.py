@@ -8,14 +8,12 @@ from ._population import array_module
 DEFAULT = (.18, .20, .40)
 
 
-def parameters(mf, values, requests):
+def parameters(mf, values):
     if isinstance(values, str) and values == 'default':
         values = DEFAULT
     if (not isinstance(values, (tuple, list, np.ndarray)) or np.shape(values) != (3,) or
             any(not isinstance(x, Real) or isinstance(x, bool) or not 0 <= x <= 1 for x in values)):
         raise ValueError("dftcis requires 'default' or three real coefficients in [0, 1]")
-    if -1 in requests:
-        raise NotImplementedError('DFT/ROCIS supports S and S+1 sectors')
     omega, _, hybrid = mf._numint.rsh_and_hybrid_coeff(mf.xc, spin=mf.mol.spin)
     if (omega != 0 or getattr(mf, 'omega', None) or mf.do_nlc()
             or not np.isfinite(hybrid) or not 0 <= hybrid <= 1):
@@ -64,6 +62,30 @@ def _recoupled(h, bare, spec, labels, dets, transform, mo, closed, opened, hf, e
     h[0, idx] = h[idx, 0] = (2./3)*c3*coupling
 
 
+def lower_factors(s):
+    """Weights for a virtual particle in the contracted S-1 diagonal."""
+    b = (s-1)/(s+1)
+    d = 1/(s*(s+1))
+    return b, d, b+2*d, 2*d*(s-3+4/s)
+
+
+def _lower(spec, kind, i, a, closed, opened, exchange, eri):
+    """Closed donor, one spin-projected flip per acceptor (see M3_ROCIS_DFT)."""
+    s = spec['spin']+2
+    c1, c2, _ = spec['dftcis']
+    x = spec['hybrid']
+    direct = eri(i, i, a, a)
+    if kind == 'is':
+        spectators = (exchange[a]-eri(a, a, a, a))/(s*(s-1))
+        return (opened[a]-closed[i]+x*(exchange[a]-.5*exchange[i])
+                + (s-1)/s*exchange[i]-c1*direct+(c2-c1)*spectators
+                + c2*((1/s+1/(s-1))*exchange[i]-eri(i, a, i, a)/(s-1)))
+    b, d, w, g = lower_factors(s)
+    return (closed[a]-closed[i]+w*(opened[a]-closed[a])
+            + b*(x*exchange[a]+closed[i]-opened[i])-d*exchange[i]
+            - c1*direct+c2*g*(exchange[i]+exchange[a]))
+
+
 def scale(bare, spec, labels, dets, transform, f, eri):
     """Apply the three coefficients after spin adaptation, before diagonalization."""
     xp = array_module(f)
@@ -88,7 +110,9 @@ def scale(bare, spec, labels, dets, transform, f, eri):
         i, a = orbitals[0], orbitals[-1]
         if not spec['change'] and kind != 'ista':
             h[0, idx] = h[idx, 0] = 0.
-        if spec['change']:
+        if spec['change'] == -1:
+            diag = _lower(spec, kind, i, a, closed, opened, exchange, eri)
+        elif spec['change']:
             diag = opened[a]-closed[i]-.5*hybrid*exchange[i]-c1*eri(i, i, a, a)
         elif kind == 'ia':
             diag = closed[a]-closed[i]-c1*eri(i, i, a, a)+2*c2*eri(i, a, i, a)

@@ -99,13 +99,15 @@ def compare(mf, row, stationarity_tol=1.e-6):
     return report
 
 
-def soc(mf, row, n, higher, opts):
+def soc(mf, row, n, higher, opts, *, lower=0):
     import numpy as np
     from electrolites import rocis_soc
     win = opts['orbwin']
     kwargs = dict(nroots=n, higher=higher, dftcis=opts['dftcis'], pno=opts.get('pno'),
                   somf_device='cpu',
                   stationarity_tol=opts['stationarity_tol'])
+    if lower:
+        kwargs.update(lower=lower, lower_space='contracted')
     try:
         if win[:2] == (2, 4):
             result = rocis_soc.l_edge(mf, win[:2], acceptor_stop=win[3], **kwargs)

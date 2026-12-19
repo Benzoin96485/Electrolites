@@ -9,7 +9,8 @@ a peak even if the virtual dimension stays constant.
   rotated virtuals. This reproduces the shifts observed with ORCA 7.0.0.
 * Use `project_dft=True` to keep the DFT/ROCIS operator of the input
   orbitals and solve its restriction to the chosen subspace. This option
-  works for $S$ and $S+1$, including [SOC](M3_ROCIS_SOC.md) and
+  works for $S$, $S+1$ and [contracted $S-1$](M3_ROCIS_LOWER.md),
+  including [SOC](M3_ROCIS_SOC.md) and
   [RIXS](M3_ROCIS_RIXS.md). It preserves the parent spectrum at full rank.
   The parent model itself still depends on the input orbital convention.
 * Use `rocis_convergence.analyze` on small windows to measure both effects.

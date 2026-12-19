@@ -2,7 +2,8 @@
 
 Use `dftcis` with a converged **high-spin ROKS** reference to select a
 three-parameter Hamiltonian in the [ROCIS basis](M3_ROCIS.md). The
-available spins are $S$ and $S+1$. The default ROHF path is unchanged.
+available spins are $S$, $S+1$ and, for closed donors,
+[contracted $S-1$](M3_ROCIS_LOWER.md). The default ROHF path is unchanged.
 This is an experimental implementation of the high-spin convention.
 It reproduces many small ORCA 7 energy and intensity controls. See
 [the differences](ORCA7_DISCREPANCIES.md#high-spin-dftrocis) before
@@ -121,9 +122,9 @@ The molecular vacuum, real orbitals, memory estimates and dense solver
 limits of [ROCIS](M3_ROCIS.md) apply. The additional work includes
 one full HF J/K build and dense block updates. Semilocal and global
 hybrid references are supported. UKS, range separation, nonlocal
-correlation, general spin couplings, $S-1$ and nuclear
-derivatives are outside this model. The lower-spin omission matters
-for transition-metal spectra. See [core PNOs](M3_ROCIS_PNO.md) for optional
+correlation, general spin couplings, open donors in the lower-spin
+sector and nuclear derivatives are outside this model. See
+[core PNOs](M3_ROCIS_PNO.md) for optional
 virtual truncation and its effect on the DFT/ROCIS diagonal. See
 [projection and state overlaps](M3_ROCIS_PROJECTION.md) for preserving
 the input DFT/ROCIS operator in the reduced space.

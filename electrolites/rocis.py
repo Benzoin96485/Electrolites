@@ -50,11 +50,14 @@ def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_me
     rohf_cis._positive(limit, 'max_memory')
     xp, c, occ = rohf_cis._reference(mf, roks=dftcis is not None)
     if dftcis is not None:
-        params, hybrid = _rocis_dft.parameters(mf, dftcis, requests)
+        params, hybrid = _rocis_dft.parameters(mf, dftcis)
+        if -1 in requests and lower_space != 'contracted':
+            raise NotImplementedError(
+                "DFT/ROCIS supports S and S+1, with S-1 only for lower_space='contracted'")
     if getattr(mf, 'only_dfj', False):
         raise NotImplementedError('ROCIS requires consistent two-electron integrals for J and K')
-    if lower_space not in ('singles', 'complete', 'core'):
-        raise ValueError("lower_space must be 'singles', 'complete' or 'core'")
+    if lower_space not in ('singles', 'complete', 'core', 'contracted'):
+        raise ValueError("lower_space must be 'singles', 'complete', 'core' or 'contracted'")
     if len(requests) > 1 and classes is not None:
         raise ValueError('class selection requires a single reference-spin calculation')
     specs = {}
@@ -73,8 +76,6 @@ def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_me
         work = info['workspace_mb']
     for change, count in requests.items():
         spec = space(occ, orbwin, classes, change, limit, lower_space, virtual_count=retained)
-        if change < 0:
-            spec['lower_space'] = lower_space
         available = spec['ncsf']-int(change == 0)
         if count is not None and count > available:
             raise ValueError(f'only {available} roots for multiplicity {spec["spin"]+1}')
@@ -198,7 +199,7 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
 
     Default is ROHF. On ROKS explicitly select dftcis='default' for
     (.18, .20, .40) or pass three coefficients. This high-spin model
-    supports S and S+1. See docs/M3_ROCIS_DFT.md for conventions.
+    supports S, S+1 and contracted S-1. See docs/M3_ROCIS_DFT.md.
 
     Supply pno=CorePNO(core=(0,)) for one core MO or use atoms=(0,)
     for a localized absorber. Selection acts within the virtual window.
@@ -213,7 +214,9 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
     'complete' includes all occupations of those orbitals at fixed
     external hole and particle limits, restoring rotation invariance.
     'core' requires one hole in the closed donor window and all
-    singly occupied orbitals as acceptors only.
+    singly occupied orbitals as acceptors only. 'contracted' requires
+    the same window, retaining just one projected spin flip per closed
+    donor and acceptor pair. This is the only S-1 choice on ROKS.
     Spin-changing energies are signed relative to the
     lowest reference-spin CI root and have no spin-free intensity.
 

@@ -46,7 +46,8 @@ occupation array on the host before calling `np.flatnonzero`. The
   Both RIXS donor windows use this one set of virtuals. Converge the
   final states as well as the intermediates.
 - For a [ROKS reference](M3_ROCIS_DFT.md) pass `dftcis='default'` or
-  explicit coefficients. The S and S+1 restrictions still apply.
+  explicit coefficients. S−1 requires [contracted closed-donor
+  excitations](M3_ROCIS_LOWER.md).
   Set `virtual_fock='reference'` to use KS throughout. The default
   `'hf'` follows the observed ORCA convention and can change DFT/ROCIS
   results even if **all** virtuals survive, because the parameterized
