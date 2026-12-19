@@ -23,7 +23,20 @@ def _workspace(spec, nao, block, roots):
                   + 3*n*n*roots+64*min(32768, count**2))
 
 
-def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_memory, lower_space):
+def _requests(nroots, higher, lower):
+    requests = {0: nroots}
+    if nroots is not None:
+        rohf_cis._positive(nroots, 'nroots', True)
+    for change, name, value in ((1, 'higher', higher), (-1, 'lower', lower)):
+        if not isinstance(value, Integral) or isinstance(value, bool) or value < 0:
+            raise ValueError(f'{name} must be a nonnegative integer')
+        if value:
+            requests[change] = int(value)
+    return requests
+
+
+def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_memory, lower_space,
+             *, interaction=False):
     limit = mf.max_memory if max_memory is None else max_memory
     rohf_cis._positive(block_size, 'block_size', True)
     rohf_cis._positive(stationarity_tol, 'stationarity_tol')
@@ -31,8 +44,8 @@ def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_me
     xp, c, occ = rohf_cis._reference(mf)
     if getattr(mf, 'only_dfj', False):
         raise NotImplementedError('ROCIS requires consistent two-electron integrals for J and K')
-    if lower_space not in ('singles', 'complete'):
-        raise ValueError("lower_space must be 'singles' or 'complete'")
+    if lower_space not in ('singles', 'complete', 'core'):
+        raise ValueError("lower_space must be 'singles', 'complete' or 'core'")
     if len(requests) > 1 and classes is not None:
         raise ValueError('class selection requires a single reference-spin calculation')
     specs = {}
@@ -47,6 +60,11 @@ def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_me
         spec['roots'] = available if count is None else count
         work += _workspace(spec, mf.mol.nao, block_size, spec['roots'])
         specs[change] = spec
+    if interaction:
+        # Full spin projections, complex SOC and dipoles, transformations
+        # and host copies. The SCF and SOMF integral caches are separate.
+        size = sum((spec['spin']+1)*(spec['roots']+int(not k)) for k, spec in specs.items())
+        work += 16.e-6*20*size**2
     if work > limit:
         raise MemoryError(f'ROCIS workspace estimate {work:.1f} MB exceeds max_memory')
     f, _, residual = rohf_cis._spin_focks(mf, xp, c, occ, stationarity_tol)
@@ -92,11 +110,15 @@ def matrices(mf, *, spin_change=0, lower_space='singles', orbwin=None, classes=N
     return dict(hamiltonian=h, transform=u, determinants=dets, **info, **checks)
 
 
-def _solve(f, eri, spec):
+def _solve(f, eri, spec, *, interaction=False):
     xp = array_module(f)
-    h, u, _, links, info = _project(f, eri, spec)
+    h, u, dets, links, info = _project(f, eri, spec)
     w, x = xp.linalg.eigh(h)
     n = spec['roots']+int(spec['change'] == 0)
+    if interaction:
+        if n < len(w) and float(w[n]-w[n-1]) < 1.e-8:
+            raise ValueError(f"root selection splits a degenerate multiplet of spin {spec['spin']/2}")
+        info['determinants'] = dets
     x, w = x[:, :n], w[:n]
     err = xp.linalg.norm(h @ x-x*w, axis=0)
     orth = float(abs(x.T @ x-xp.eye(n)).max())
@@ -131,6 +153,8 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
     singles and can depend on the choice of singly occupied orbitals.
     'complete' includes all occupations of those orbitals at fixed
     external hole and particle limits, restoring rotation invariance.
+    'core' requires one hole in the closed donor window and all
+    singly occupied orbitals as acceptors only.
     Spin-changing energies are signed relative to the
     lowest reference-spin CI root and have no spin-free intensity.
 
@@ -139,14 +163,7 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
     the reference-spin calculation. Arrays are returned on the host.
     See docs/M3_ROCIS.md for details, memory and validation limits.
     """
-    requests = {0: nroots}
-    if nroots is not None:
-        rohf_cis._positive(nroots, 'nroots', True)
-    for change, name, value in ((1, 'higher', higher), (-1, 'lower', lower)):
-        if not isinstance(value, Integral) or isinstance(value, bool) or value < 0:
-            raise ValueError(f'{name} must be a nonnegative integer')
-        if value:
-            requests[change] = int(value)
+    requests = _requests(nroots, higher, lower)
     if not all(isinstance(k, (bool, np.bool_)) for k in (multipoles, semiclassical)):
         raise ValueError('multipoles and semiclassical must be booleans')
     if semiclassical:

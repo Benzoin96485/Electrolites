@@ -1,0 +1,209 @@
+"""State interaction and thermal electric dipole spectra from high-spin ROCIS."""
+from numbers import Real
+
+import numpy as np
+from pyscf.data import nist
+
+from . import ops, rocis, rohf_cis, somf
+from ._population import array_module, host
+from ._rocis_soc import core_holes, operators
+from .ecd import gauge_origin
+
+__all__ = ['analyze', 'l_edge', 'group_lines', 'spectrum']
+spectrum = ops.spectrum
+
+
+def _integrals(mf, c, point, method, device, auxbasis, compute_soc):
+    xp = array_module(c)
+    mol = mf.mol
+    if compute_soc:
+        z = somf.somf_integrals(mol, mf.make_rdm1(), method=method,
+                                device=device, auxbasis=auxbasis)
+        if not np.isfinite(z).all() or np.max(abs(z+z.transpose(0, 2, 1))) > 1.e-10:
+            raise RuntimeError('invalid antisymmetric SOC integrals')
+        z = c.T @ xp.asarray(.5*(z-z.transpose(0, 2, 1))) @ c
+    else:
+        z = xp.zeros((3, c.shape[1], c.shape[1]))
+    with mol.with_common_orig(point):
+        r = mol.intor_symmetric('int1e_r', comp=3)
+    return z, c.T @ xp.asarray(r) @ c
+
+
+def _roots(f, eri, specs):
+    sectors, diagnostics = {}, {}
+    for change, spec in specs.items():
+        w, x, u, links, info = rocis._solve(f, eri, spec, interaction=True)
+        sectors[change] = dict(energy=w, coeff=u @ x, links=links, spin=spec['spin']/2,
+                               determinants=info.pop('determinants'))
+        # Retain the actual root phases for independent operator checks.
+        info['coeff'] = host(x.T)
+        diagnostics[change] = info
+    return sectors, diagnostics
+
+
+def _mix(sectors, z, r):
+    xp = array_module(z)
+    labels, soc, dip = operators(sectors, z, r)
+    if (not xp.isfinite(soc).all() or not xp.isfinite(dip).all()
+            or float(abs(soc-soc.conj().T).max()) > 1.e-10
+            or float(abs(dip-dip.transpose(0, 2, 1)).max()) > 1.e-9):
+        raise RuntimeError('non-Hermitian or nonfinite state interaction operators')
+    roots = np.concatenate([sec['energy'] for sec in sectors.values()])
+    shift = roots[0]
+    indices = np.array([i for i, _, _ in labels])
+    spin_free = roots[indices]-shift
+    h = soc + xp.diag(xp.asarray(spin_free))
+    energies, vectors = xp.linalg.eigh(h)
+    residual = xp.linalg.norm(h @ vectors-vectors*energies, axis=0)
+    metric = float(abs(vectors.conj().T @ vectors-xp.eye(len(h))).max())
+    if (not xp.isfinite(residual).all() or float(residual.max()) > 1.e-8
+            or not np.isfinite(metric) or metric > 1.e-9):
+        raise RuntimeError('inconsistent SOC residual or metric')
+    moments = vectors.conj().T @ dip.astype(complex) @ vectors
+    u = host(vectors)
+    weights = np.add.reduceat(abs(u)**2, np.r_[0, 1+np.flatnonzero(np.diff(indices))], axis=0)
+    e = host(energies)
+    return dict(labels=labels, spin_free=spin_free, root_energy=roots-shift,
+                ground_shift=shift, soc=host(soc), hamiltonian=host(h), vectors=u,
+                energies=e, levels_cm=(e-e[0])*nist.HARTREE2WAVENUMBER, weights=weights,
+                dipoles=host(moments), root_residual=host(residual), metric_error=metric)
+
+
+def _sticks(result, initial, temperature):
+    e = result['energies']
+    if initial is None:
+        if min(result['root_energy'][1:]) < 1.e-8:
+            raise ValueError('reference is not an isolated lowest root, specify initial explicitly')
+        initial = int(2*result['labels'][0][1]+1)
+    if initial >= len(e) or e[initial]-e[initial-1] < 1.e-10:
+        raise ValueError('initial must leave final states and must not split a degenerate level')
+    # Populate only the chosen low levels. At T=0 take the equal mixture
+    # on the lowest eigenspace, independent of the diagonalizer convention.
+    delta = e[:initial]-e[0]
+    delta[delta < 1.e-10] = 0.
+    if temperature:
+        p = np.exp(-delta/(nist.BOLTZMANN*temperature/nist.HARTREE2J))
+    else:
+        p = (delta == 0).astype(float)
+    p /= p.sum()
+    i = np.repeat(np.arange(initial), len(e)-initial)
+    j = np.tile(np.arange(initial, len(e)), initial)
+    gaps = e[j]-e[i]
+    dipole = result['dipoles'][:, i, j].T
+    strength = (2./3)*gaps*(abs(dipole)**2).sum(axis=1)
+    result.update(initial=i, final=j, populations=p, temperature=temperature,
+                  energy=gaps, energy_ev=gaps*ops.HARTREE2EV, dipole=dipole,
+                  f_unweighted=strength, f_length=strength*p[i])
+
+
+def _core_window(mf, orbwin):
+    occ = host(mf.mo_occ)
+    win = rohf_cis._window(occ, orbwin)
+    lo, hi, start, stop = win
+    if (hi-lo != 2 or not np.all(occ[lo:hi+1] == 2)
+            or np.any(occ[:start] == 1) or np.any(occ[stop+1:] == 1)):
+        raise ValueError('select three doubly occupied 2p orbitals and include all singly occupied acceptors')
+    return win
+
+
+def group_lines(result, *, tol_ev=1.e-8):
+    """Sum population-weighted strengths between groups of degenerate levels.
+
+    Group adjacent levels within tol_ev on each side independently.
+    Return first and last indices (inclusive), mean gaps and summed
+    strengths. Any hole counts are averages over the final subspace.
+    """
+    rohf_cis._positive(tol_ev, 'tol_ev')
+    n = len(result['populations'])
+    e = result['energies']
+    a = np.r_[0, 1+np.flatnonzero(np.diff(e[:n])*ops.HARTREE2EV > tol_ev)]
+    b = np.r_[n, n+1+np.flatnonzero(np.diff(e[n:])*ops.HARTREE2EV > tol_ev)]
+    i = np.repeat(a, len(b))
+    j = np.tile(b, len(a))
+    ilast = np.repeat(np.r_[a[1:], n]-1, len(b))
+    jlast = np.tile(np.r_[b[1:], len(e)]-1, len(a))
+    strength = result['f_length'].reshape(n, -1)
+    strength = np.add.reduceat(np.add.reduceat(strength, a, axis=0), b-n, axis=1)
+    ends = np.add.reduceat(e, b)/(np.r_[b[1:], len(e)]-b)
+    starts = np.add.reduceat(e[:n], a)/(np.r_[a[1:], n]-a)
+    gaps = (ends-starts[:, None]).ravel()
+    lines = dict(initial=i, initial_last=ilast, final=j, final_last=jlast,
+                 energy=gaps, energy_ev=gaps*ops.HARTREE2EV, f_length=strength.ravel())
+    for key in ('l2_hole', 'l3_hole', 'core_hole'):
+        if key in result:
+            means = np.add.reduceat(result[key], b)/(np.r_[b[1:], len(e)]-b)
+            lines[key] = np.tile(means, len(a))
+    order = np.argsort(gaps, kind='stable')
+    return {k: v[order] for k, v in lines.items()}
+
+
+def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin=None,
+            method='exact', somf_device='auto', auxbasis='def2-universal-jfit', soc_scale=1.,
+            temperature=10., initial=None, origin='charge', block_size=32,
+            stationarity_tol=1.e-6, max_memory=None, resolve_core=False):
+    """Mix the high-spin ROCIS roots of one ROHF calculation, including all M.
+
+    Root counts follow rocis.analyze. The reference-spin CI ground state
+    participates in SOC. Use complete degenerate groups at each cutoff.
+    method is 'exact', 'ri1x' or '1e'. Set soc_scale=0 for the spin-free
+    limit. The initial lowest mixed levels (default 2S+1) have normalized
+    Boltzmann weights at temperature in kelvin. Absorption is to states
+    above this set. f_length includes population factors. Dipole matrices
+    are relative to the ROHF permanent dipole. Energy units are Hartree
+    except energy_ev and levels_cm. Set resolve_core for the 2p hole
+    analysis used by l_edge. All returned arrays are on the host.
+    """
+    requests = rocis._requests(nroots, higher, lower)
+    if not isinstance(method, str) or method not in somf.PRESETS:
+        raise ValueError("method must be 'exact', '1e' or 'ri1x'")
+    device = somf.resolve_device(mf.mol, somf_device)
+    for key, value in (('soc_scale', soc_scale), ('temperature', temperature)):
+        if (not isinstance(value, Real) or isinstance(value, bool)
+                or not np.isfinite(value) or value < 0):
+            raise ValueError(f'{key} must be finite and nonnegative')
+    if initial is not None:
+        rohf_cis._positive(initial, 'initial', True)
+    if not isinstance(resolve_core, (bool, np.bool_)):
+        raise ValueError('resolve_core must be a boolean')
+    if resolve_core:
+        orbwin = _core_window(mf, orbwin)
+    point = gauge_origin(mf.mol, origin)
+    if not np.isfinite(point).all():
+        raise ValueError('origin must be finite')
+    c, f, eri, specs, checks = rocis._prepare(
+        mf, orbwin, None, requests, block_size, stationarity_tol, max_memory, lower_space,
+        interaction=True)
+    sectors, diagnostics = _roots(f, eri, specs)
+    compute_soc = resolve_core or soc_scale != 0
+    z, r = _integrals(mf, c, point, method, device, auxbasis, compute_soc)
+    result = _mix(sectors, soc_scale*z, r)
+    if resolve_core:
+        result.update(core_holes(sectors, z, result['vectors']))
+    _sticks(result, initial, temperature)
+    result.update(**checks, sectors=diagnostics, method=method, soc_scale=soc_scale,
+                  somf_device=(device if method == 'exact' else 'cpu') if compute_soc else None,
+                  backend='cpu' if array_module(c) is np else 'gpu', origin=point,
+                  ground_energy=float(mf.e_tot)+result['ground_shift']+result['energies'][0])
+    return result
+
+
+def l_edge(mf, core, nroots=None, *, higher=0, lower=0, acceptor_stop=-1,
+           resolve_core=True, **options):
+    """L2,3 absorption for an explicitly identified 2p donor shell.
+
+    core=(first, last) selects three consecutive doubly occupied MOs,
+    inclusive and zero-based. Verify their character before use. All
+    SOMOs and by default all virtuals are acceptors. acceptor_stop
+    sets an inclusive upper bound. The optional S-1 sector uses
+    complete SOMO occupations with exactly one donor hole. Other
+    keywords follow analyze. Return L2 and L3 hole weights per mixed
+    state from the unscaled core spinors unless resolve_core=False.
+    No empirical energy shift is applied.
+    """
+    if not isinstance(core, (list, tuple, np.ndarray)) or np.shape(core) != (2,):
+        raise ValueError('core must be a pair of MO bounds')
+    win = _core_window(mf, (*core, 0, acceptor_stop))
+    result = analyze(mf, nroots, higher=higher, lower=lower, lower_space='core',
+                     orbwin=win, resolve_core=resolve_core, **options)
+    result['core'] = win[:2]
+    return result
