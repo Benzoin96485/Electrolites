@@ -3,12 +3,12 @@ from dataclasses import replace
 
 import numpy as np
 
-from . import rocis, rocis_soc, rohf_cis
+from . import rocis, rocis_rixs, rocis_soc, rohf_cis
 from ._population import array_module, host
 from ._rocis_matrix import transition_densities
 from .ecd import gauge_origin
 
-__all__ = ['analyze', 'soc']
+__all__ = ['analyze', 'soc', 'rixs']
 
 
 def _groups(dets, n, occupied):
@@ -193,7 +193,7 @@ def _profile(lines, grid, width):
                            for i in range(0, len(grid), step)])
 
 
-def _restrict(parent, indices, xp, vectors, dipoles):
+def _subspace(parent, indices, xp, vectors):
     # Restrict the Hamiltonian *before* spin mixing. The columns of
     # overlap express the new SOC eigenvectors in the parent's mixed
     # basis, which is also the basis of the saved dipole operators.
@@ -204,20 +204,27 @@ def _restrict(parent, indices, xp, vectors, dipoles):
     metric = float(abs(overlap.conj().T @ overlap-xp.eye(len(e))).max())
     if not np.isfinite([residual, metric]).all() or residual > 1.e-8 or metric > 1.e-9:
         raise RuntimeError('invalid reduced SOC eigensystem or overlap')
+    e = host(e)
+    shift = e-parent['energies'][:len(e)]
+    if min(shift) < -1.e-8:
+        raise RuntimeError('reduced SOC levels violate the variational bound')
+    n = len(parent['populations'])
+    # Singular values are invariant to rotations within either initial manifold.
+    cosine = np.linalg.svd(host(overlap[:n, :n]), compute_uv=False)
+    return e, u, overlap, shift, cosine**2
+
+
+def _restrict(parent, indices, xp, vectors, dipoles):
+    e, _, overlap, shift, principal = _subspace(parent, indices, xp, vectors)
     n = len(parent['populations'])
     if n >= len(e):
         raise ValueError('root cutoff leaves no final states')
     # Only initial-state rows enter absorption. A full square dipole
     # transform on every cutoff would cost three more dense products.
     rows = overlap[:, :n].conj().T @ dipoles @ overlap
-    lines = dict(energies=host(e), dipoles=host(rows))
+    lines = dict(energies=e, dipoles=host(rows))
     rocis_soc._sticks(lines, n, parent['temperature'])
-    # Singular values are invariant to rotations within either initial manifold.
-    cosine = np.linalg.svd(host(overlap[:n, :n]), compute_uv=False)
-    shift = lines['energies']-parent['energies'][:len(e)]
-    if min(shift) < -1.e-8:
-        raise RuntimeError('reduced SOC levels violate the variational bound')
-    return lines, shift, cosine**2
+    return lines, shift, principal
 
 
 def soc(parent, counts, grid_ev, *, fwhm_ev=1., complete_multiplets=True,
@@ -296,3 +303,145 @@ def soc(parent, counts, grid_ev, *, fwhm_ev=1., complete_multiplets=True,
                            area=integral(profile), l1=error, relative_l1=error/area if area else None))
     return dict(points=points, reference=reference, area=area, grid_ev=grid, fwhm_ev=fwhm_ev,
                 f_sum=float(parent['f_length'].sum()), backend=backend, workspace_mb=work)
+
+
+_MAPS = ('total', 'direct', 'interference')
+_RIXS_KEYS = {'sectors', 'hamiltonian', 'dipoles', 'vectors', 'root_energy', 'energies',
+              'populations', 'temperature', 'backend', 'intermediate', 'inelastic',
+              'orbwin', 'core_hole'}
+
+
+def _weights(a):
+    """Trapezoidal weights on an increasing grid."""
+    w = np.zeros(len(a))
+    step = .5*np.diff(a)
+    w[1:] += step
+    w[:-1] += step
+    return w
+
+
+def _scalar_width(value, name):
+    if np.ndim(value):
+        raise ValueError(f'{name} must be a scalar, per-level widths are not supported in a scan')
+    rohf_cis._positive(value, name)
+    return float(value)
+
+
+def _sectors(parent, retained):
+    """Leading spin-free roots of each retained sector, in parent order."""
+    counts = dict(zip((0, 1, -1), retained))
+    return {change: dict(coeff=info['coeff'][:counts[change]+int(change == 0)],
+                         labels=info['labels'], multiplicity=info['multiplicity'])
+            for change, info in parent['sectors'].items() if change == 0 or counts[change]}
+
+
+def _scatter(parent, retained, indices, xp, vectors, dipoles, widths, opts):
+    """Partition one reduced space and evaluate its map, or record why not."""
+    e, u, overlap, shift, principal = _subspace(parent, indices, xp, vectors)
+    point = dict(retained=retained, energies=e, level_shift=shift, initial_overlap=principal)
+    n = len(parent['populations'])
+    sub = dict(energies=e, vectors=host(u), sectors=_sectors(parent, retained))
+    # Missing core or final states and an ambiguous or contaminated
+    # partition are properties of the cutoff. Report them per point.
+    try:
+        sub['populations'] = rocis_soc._populations(e, n, parent['temperature'])
+        rocis_rixs._partition(sub, parent['orbwin'][:2])
+    except ValueError as err:
+        point['excluded'] = str(err)
+        return point
+    p, v, f = sub['populations'], sub['intermediate'], sub['inelastic']
+    if opts['elastic']:
+        f = np.r_[np.arange(n), f]
+    occupied = np.flatnonzero(p)
+    # Transform only <f|D|v> and <v|D|i> of the reduced mixed states.
+    # Neither the parent classification nor its indices are reused.
+    middle = overlap[:, xp.asarray(v)]
+    emit = overlap[:, xp.asarray(f)].conj().T @ (dipoles @ middle)
+    absorb = middle.conj().T @ (dipoles @ overlap[:, xp.asarray(occupied)])
+    column = {int(i): k for k, i in enumerate(occupied)}
+    gamma = rocis_rixs._width(widths[0], e[v], 'gamma_ev')
+    final = rocis_rixs._width(widths[1], e[f], 'fwhm_ev')
+    maps = rocis_rixs._maps(xp, e, p, v, f, gamma, final, lambda i: absorb[:, :, column[int(i)]],
+                            lambda sl: emit[:, sl], opts)
+    point.update(populations=p, core_hole=sub['core_hole'], intermediate=v,
+                 inelastic=sub['inelastic'], final=f, **maps)
+    return point
+
+
+def rixs(parent, counts, incident_ev, loss_ev=None, *, emission_ev=None, gamma_ev, fwhm_ev,
+         elastic=False, direct='level', polarization=None, complete_multiplets=True,
+         block_size=32, device='auto', max_memory=4000):
+    """Convergence of a RIXS map with the number of spin-free roots.
+
+    Supply a result from rocis_rixs.analyze and (nroots, higher, lower)
+    triples as in soc. Each point diagonalizes the retained SOC block,
+    repartitions core-hole and valence levels from the reduced
+    eigenvectors and recomputes the Kramers-Heisenberg map. Orbitals,
+    windows, SOC scale, temperature and the initial count are fixed.
+
+    Grid and map options follow rocis_rixs.spectrum, except that both
+    axes must increase strictly and both widths must be scalars. A
+    point that loses all intermediate or final states, splits the
+    initial manifold, or makes the core partition ambiguous is kept
+    with the reason in 'excluded' and without maps.
+
+    The parent map with the same options is the comparison. Each
+    l1 entry integrates the absolute difference of total, direct or
+    interference by the two-dimensional trapezoidal rule. relative_l1
+    divides each by the parent total area, and is None at zero area.
+    peak gives the incident and second-axis energies and the maximum
+    total intensity on the grid. Map units follow docs/M3_ROCIS_RIXS.md.
+
+    'auto' uses the parent backend. Returned arrays are on the host.
+    max_memory is an estimate in MB in addition to the stored parent.
+    """
+    if not isinstance(parent, dict) or not _RIXS_KEYS <= parent.keys():
+        raise ValueError('expected a rocis_rixs.analyze parent result')
+    if not isinstance(counts, (tuple, list, np.ndarray)) or np.ndim(counts) != 2 or not len(counts):
+        raise ValueError('counts must contain (nroots, higher, lower) triples')
+    if not isinstance(complete_multiplets, (bool, np.bool_)):
+        raise ValueError('complete_multiplets must be a boolean')
+    if device not in ('auto', 'cpu', 'gpu'):
+        raise ValueError("device must be 'auto', 'cpu' or 'gpu'")
+    rohf_cis._positive(max_memory, 'max_memory')
+    widths = _scalar_width(gamma_ev, 'gamma_ev'), _scalar_width(fwhm_ev, 'fwhm_ev')
+    opts = rocis_rixs._options(incident_ev, loss_ev, emission_ev, elastic, direct,
+                               polarization, block_size)
+    x, y = opts['x'], opts['y']
+    for name, a in (('incident_ev', x), (opts['axis'], y)):
+        if len(a) < 2 or np.any(np.diff(a) <= 0):
+            raise ValueError(f'{name} must increase strictly with at least two points')
+    selections = [_selection(parent, row, complete_multiplets) for row in counts]
+    size, n = len(parent['energies']), len(parent['populations'])
+    largest = max(len(idx) for _, idx in selections)
+    block = opts['block']
+    # Device copies of the parent, reduced eigensystem, partition,
+    # overlap and dipole blocks, poles, stored maps and broadening.
+    work = 16.e-6*(4*size**2+7*largest**2+6*size*largest+3*n*largest
+                   + largest*len(x)+18*block*largest)
+    work += 8.e-6*(len(x)*len(y)*(3*len(counts)+8)+4*block*len(x)
+                   + 3*block*len(y)*(block if opts['emission'] else 1))
+    if work > max_memory:
+        raise MemoryError(f'RIXS convergence workspace estimate {work:.1f} MB exceeds max_memory')
+    backend, xp = rocis_rixs._module(device, parent['backend'])
+    vectors, dipoles = xp.asarray(parent['vectors']), xp.asarray(parent['dipoles'])
+    reference = rocis_rixs.spectrum(parent, x, **{opts['axis']: y}, gamma_ev=widths[0],
+                                    fwhm_ev=widths[1], elastic=elastic, direct=direct,
+                                    polarization=polarization, block_size=block, device=backend)
+    wx, wy = _weights(x), _weights(y)
+    area = float(wx @ reference['total'] @ wy)
+    points = []
+    for requested, (retained, indices) in zip(counts, selections):
+        point = _scatter(parent, retained, indices, xp, vectors, dipoles, widths, opts)
+        point['requested'] = tuple(requested)
+        if 'excluded' not in point:
+            total = point['total']
+            i, j = np.unravel_index(total.argmax(), total.shape)
+            l1 = {k: float(wx @ abs(point[k]-reference[k]) @ wy) for k in _MAPS}
+            point.update(area=float(wx @ total @ wy), l1=l1,
+                         relative_l1={k: l1[k]/area if area else None for k in _MAPS},
+                         peak=(float(x[i]), float(y[j]), float(total[i, j])))
+        points.append(point)
+    return dict(points=points, reference={k: reference[k] for k in _MAPS}, area=area,
+                incident_ev=x, **{opts['axis']: y}, gamma_ev=widths[0], fwhm_ev=widths[1],
+                elastic=elastic, direct=direct, backend=backend, workspace_mb=work)

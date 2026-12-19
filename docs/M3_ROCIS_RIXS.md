@@ -63,9 +63,10 @@ shift, core relaxation correction or experimental calibration is applied.
   in kelvin, `method`, `somf_device`, origin and SCF validation options
   follow [ROCIS SOC](M3_ROCIS_SOC.md#state-selection-and-outputs).
   Pass `complete_multiplets=True` to retain a full degenerate group
-  at a spin-free cutoff. The [root scan](M3_ROCIS_ROOTS.md) evaluates
-  absorption only. Repeat the scattering calculation at the desired
-  cutoffs to assess convergence of the energy-loss map.
+  at a spin-free cutoff. [`rocis_convergence.rixs`](M3_ROCIS_ROOTS.md#rixs-maps)
+  recomputes the map at smaller spin-free cutoffs from one parent and
+  reports excluded points and integrated differences. A larger parent
+  remains necessary to check its own cutoff.
   In the lower-spin `core` construction a hole may come from either
   closed donor range. The default `soc_scale=0` keeps every magnetic
   sublevel and avoids computing SOC integrals. Set `soc_scale=1` for SOC.

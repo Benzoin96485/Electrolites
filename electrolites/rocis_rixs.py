@@ -158,6 +158,69 @@ def _broaden(out, lines, incident, y, loss, widths, emission, block):
             target[sl] += (strength[:, sl, None]*profile).sum(axis=0)
 
 
+def _options(incident_ev, loss_ev, emission_ev, elastic, direct, polarization, block_size):
+    """Validate the grid and options that do not depend on the states."""
+    if (loss_ev is None) == (emission_ev is None):
+        raise ValueError('specify exactly one of loss_ev and emission_ev')
+    if not isinstance(elastic, (bool, np.bool_)):
+        raise ValueError('elastic must be a boolean')
+    if not isinstance(direct, str) or direct not in ('level', 'state'):
+        raise ValueError("direct must be 'level' or 'state'")
+    rohf_cis._positive(block_size, 'block_size', True)
+    pol = _polarization(polarization)
+    emission = loss_ev is None
+    axis = 'emission_ev' if emission else 'loss_ev'
+    return dict(x=_grid(incident_ev, 'incident', True),
+                y=_grid(emission_ev if emission else loss_ev, axis, emission),
+                axis=axis, emission=emission, elastic=elastic, direct=direct,
+                pol=pol, block=block_size)
+
+
+def _module(device, backend):
+    if device == 'auto':
+        device = backend
+    if device == 'gpu':
+        import cupy as xp
+    elif device == 'cpu':
+        xp = np
+    else:
+        raise ValueError('device must be auto, cpu or gpu')
+    return device, xp
+
+
+def _maps(xp, e, p, v, f, gamma, widths, absorb, emit, opts):
+    """Accumulate the total and direct maps over populated initial levels.
+
+    absorb(i) returns <v|D|i> with shape (3, V) and emit(sl) returns
+    <f|D|v> with shape (3, F, V) for the final positions sl. Either may
+    be on the host or the device. Widths are in Hartree.
+    """
+    poles, buckets = _poles(xp, e[v], opts['direct'])
+    emission, block = opts['emission'], opts['block']
+    incident, second = xp.asarray(opts['x']/HARTREE2EV), xp.asarray(opts['y']/HARTREE2EV)
+    z = xp.asarray(e[v[poles]]-.5j*gamma[poles])
+    pol = None if opts['pol'] is None else xp.asarray(opts['pol'])
+    out = [xp.zeros((len(incident), len(second))) for _ in range(2)]
+    # Stream final states. Never form an I x F x V x grid array.
+    for i in np.flatnonzero(p):
+        a = xp.asarray(absorb(i))
+        propagator = np.sqrt(p[i])/(z[:, None]-e[i]-incident)
+        for j in range(0, len(f), block):
+            sl = slice(j, j+block)
+            terms = _products(xp, a, xp.asarray(emit(sl)), pol, len(poles), buckets)
+            lines = _strength(terms, propagator)
+            _broaden(out, lines, incident, second, xp.asarray(e[f[sl]]-e[i]),
+                     xp.asarray(widths[sl]), emission, block)
+    scattered = second if emission else xp.maximum(incident[:, None]-second, 0.)
+    factor = ALPHA**4*incident[:, None]*scattered**3
+    if pol is None:
+        factor *= 8*np.pi/9
+    total, background = (host(a*factor) for a in out)
+    if not np.isfinite(total).all() or not np.isfinite(background).all():
+        raise FloatingPointError('nonfinite RIXS intensity')
+    return dict(total=total, direct=background, interference=total-background)
+
+
 def spectrum(result, incident_ev, loss_ev=None, *, emission_ev=None, gamma_ev, fwhm_ev,
              elastic=False, direct='level', polarization=None, block_size=32, device='auto'):
     """Compute a resonant Kramers-Heisenberg map from analyze.
@@ -174,57 +237,17 @@ def spectrum(result, incident_ev, loss_ev=None, *, emission_ev=None, gamma_ev, f
     use the atomic-unit convention in docs/M3_ROCIS_RIXS.md and return
     on the host. The backend defaults to the one used by analyze.
     """
-    if (loss_ev is None) == (emission_ev is None):
-        raise ValueError('specify exactly one of loss_ev and emission_ev')
-    if not isinstance(elastic, (bool, np.bool_)):
-        raise ValueError('elastic must be a boolean')
-    if direct not in ('level', 'state'):
-        raise ValueError("direct must be 'level' or 'state'")
-    rohf_cis._positive(block_size, 'block_size', True)
-    pol = _polarization(polarization)
-    emission = loss_ev is None
-    axis = 'emission_ev' if emission else 'loss_ev'
-    x = _grid(incident_ev, 'incident', True)
-    y = _grid(emission_ev if emission else loss_ev, axis, emission)
+    opts = _options(incident_ev, loss_ev, emission_ev, elastic, direct, polarization,
+                    block_size)
     e, p = result['energies'], result['populations']
     v, f = result['intermediate'], result['inelastic']
     if elastic:
         f = np.r_[np.arange(len(p)), f]
     gamma = _width(gamma_ev, e[v], 'gamma_ev')
     widths = _width(fwhm_ev, e[f], 'fwhm_ev')
-    if device == 'auto':
-        device = result['backend']
-    if device == 'gpu':
-        import cupy as xp
-    elif device == 'cpu':
-        xp = np
-    else:
-        raise ValueError('device must be auto, cpu or gpu')
-
-    poles, buckets = _poles(xp, e[v], direct)
-    incident, second = xp.asarray(x/HARTREE2EV), xp.asarray(y/HARTREE2EV)
-    z = xp.asarray(e[v[poles]]-.5j*gamma[poles])
-    if pol is not None:
-        pol = xp.asarray(pol)
-    out = [xp.zeros((len(x), len(y))) for _ in range(2)]
-    dipoles = result['dipoles']
-    # Stream final states. Never form an I x F x V x grid array.
-    for i in np.flatnonzero(p):
-        absorb = xp.asarray(dipoles[:, v, i])
-        propagator = np.sqrt(p[i])/(z[:, None]-e[i]-incident)
-        for j in range(0, len(f), block_size):
-            sl = slice(j, j+block_size)
-            emit = xp.asarray(dipoles[:, f[sl, None], v])
-            terms = _products(xp, absorb, emit, pol, len(poles), buckets)
-            lines = _strength(terms, propagator)
-            _broaden(out, lines, incident, second, xp.asarray(e[f[sl]]-e[i]),
-                     xp.asarray(widths[sl]), emission, block_size)
-    scattered = second if emission else xp.maximum(incident[:, None]-second, 0.)
-    factor = ALPHA**4*incident[:, None]*scattered**3
-    if pol is None:
-        factor *= 8*np.pi/9
-    total, background = (host(a*factor) for a in out)
-    if not np.isfinite(total).all() or not np.isfinite(background).all():
-        raise FloatingPointError('nonfinite RIXS intensity')
-    return dict(incident_ev=x, **{axis: y}, final=f, intermediate=v, total=total,
-                direct=background, interference=total-background, backend=device)
+    device, xp = _module(device, result['backend'])
+    d = result['dipoles']
+    maps = _maps(xp, e, p, v, f, gamma, widths, lambda i: d[:, v, i],
+                 lambda sl: d[:, f[sl, None], v], opts)
+    return dict(incident_ev=opts['x'], **{opts['axis']: opts['y']}, final=f,
+                intermediate=v, **maps, backend=device)

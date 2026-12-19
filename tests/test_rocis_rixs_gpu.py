@@ -52,3 +52,38 @@ def test_gpu(soc, fit, polarized):
         assert type(gpu[key]) is np.ndarray
         assert np.max(abs(gpu[key]-cpu[key])) < 4.e-5*cpu['total'].max()
         assert np.max(abs(gpu[key]-replay[key])) < 2.e-12*gpu['total'].max()
+
+
+def test_gpu_scan():
+    from gpu4pyscf import scf as gpu_scf
+    from electrolites import rocis_convergence
+    mol = gto.M(atom='P 0 0 0; H 0 1.041 .965; H .07 -1.05 .962',
+                basis='def2-svp', spin=1, verbose=0)
+    mf = gpu_scf.ROHF(mol).run(conv_tol=1.e-11, conv_tol_grad=1.e-9, max_cycle=150)
+    win = (2, 4, 5, 7, 0, 10)
+    opts = dict(complete_multiplets=True, soc_scale=1.)
+    parent = rocis_rixs.analyze(mf, win, higher=12, **opts)
+    n = parent['sectors'][0]['retained_roots']
+    counts = [(None, 0, 0), (n-4, 6, 0), (n-8, 12, 0), (3, 0, 0)]
+    x, y = np.linspace(132., 146., 31), np.linspace(-1., 15., 29)
+    widths = dict(gamma_ev=.55, fwhm_ev=.37, polarization=([0., 0., 1.], [1., 0., 0.]),
+                  elastic=True, block_size=7)
+    gpu = rocis_convergence.rixs(parent, counts, x, y, **widths)
+    cpu = rocis_convergence.rixs(parent, counts, x, y, device='cpu', **widths)
+    assert gpu['backend'] == 'gpu' and cpu['backend'] == 'cpu'
+    assert 'excluded' in gpu['points'][-1] and 'excluded' in cpu['points'][-1]
+    # Each backend diagonalizes the reduced block with its own eigensolver.
+    # This weak polarized map differed by up to 3.4e-12 of its peak.
+    scale = gpu['reference']['total'].max()
+    for a, b in zip(gpu['points'][:-1], cpu['points'][:-1]):
+        np.testing.assert_array_equal(a['intermediate'], b['intermediate'])
+        for key in ('total', 'direct', 'interference'):
+            assert type(a[key]) is np.ndarray
+            assert np.max(abs(a[key]-b[key])) < 1.e-11*scale
+    point = gpu['points'][1]
+    exact = rocis_rixs.analyze(mf, win, point['retained'][0], higher=point['retained'][1], **opts)
+    maps = rocis_rixs.spectrum(exact, x, y, **widths)
+    # The separate solve rebuilds the SOC integrals on the device. Its
+    # reduction order alone changed this map by about 1.3e-11 of the peak.
+    for key in ('total', 'direct', 'interference'):
+        assert np.max(abs(point[key]-maps[key])) < 1.e-10*maps['total'].max()

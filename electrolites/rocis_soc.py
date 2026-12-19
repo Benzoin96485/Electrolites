@@ -70,12 +70,7 @@ def _mix(sectors, z, r):
                 dipoles=host(moments), root_residual=host(residual), metric_error=metric)
 
 
-def _sticks(result, initial, temperature):
-    e = result['energies']
-    if initial is None:
-        if min(result['root_energy'][1:]) < 1.e-8:
-            raise ValueError('reference is not an isolated lowest root, specify initial explicitly')
-        initial = int(2*result['labels'][0][1]+1)
+def _populations(e, initial, temperature):
     if initial >= len(e) or e[initial]-e[initial-1] < 1.e-10:
         raise ValueError('initial must leave final states and must not split a degenerate level')
     # Populate only the chosen low levels. At T=0 take the equal mixture
@@ -86,7 +81,16 @@ def _sticks(result, initial, temperature):
         p = np.exp(-delta/(nist.BOLTZMANN*temperature/nist.HARTREE2J))
     else:
         p = (delta == 0).astype(float)
-    p /= p.sum()
+    return p/p.sum()
+
+
+def _sticks(result, initial, temperature):
+    e = result['energies']
+    if initial is None:
+        if min(result['root_energy'][1:]) < 1.e-8:
+            raise ValueError('reference is not an isolated lowest root, specify initial explicitly')
+        initial = int(2*result['labels'][0][1]+1)
+    p = _populations(e, initial, temperature)
     i = np.repeat(np.arange(initial), len(e)-initial)
     j = np.tile(np.arange(initial, len(e)), initial)
     gaps = e[j]-e[i]
