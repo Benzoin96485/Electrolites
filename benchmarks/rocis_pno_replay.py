@@ -22,7 +22,7 @@ CASES = ('edgeset/cu-K-11', 'edgeset/cu-L-11', 'edgeset/cuf2-K-11', 'edgeset/cuf
          'survey/no2-1', 'survey/no2-2', 'survey/n2-0', 'survey/n2-1', 'survey/n2-0,1')
 
 
-def replay(root, name, row):
+def imported_reference(root, name, row):
     key = reference(row['input'])
     atom, charge, spin, basis, label = key
     mol = gto.M(atom=atom, charge=charge, spin=spin, basis=basis, verbose=0)
@@ -41,12 +41,17 @@ def replay(root, name, row):
         mf.mo_coeff, mf.mo_occ = _columns(mol, path/'calc.molden.input')
     mf.e_tot = mf.energy_tot(dm=mf.make_rdm1())
     mf.converged = True
+    return mf
+
+
+def replay(root, name, row):
+    mf = imported_reference(root, name, row)
     # For the homonuclear ion select the canonical MO(s) indicated by
     # the printed energies, not a localized 1s on either nitrogen.
     core = {'survey/n2-0': (0,), 'survey/n2-1': (1,), 'survey/n2-0,1': (0, 1)}.get(name)
     out = dict(imported=compare(mf, row, core=core, stationarity_tol=1.e-5))
     if 'cuf2' in name or 'no2' in name:
-        ref = solve(key)
+        ref = solve(reference(row['input']))
         if not np.array_equal(ref.mo_occ, mf.mo_occ):
             raise ValueError('inconsistent occupations')
         # Orthogonal changes within one subspace. Density, SCF solution,

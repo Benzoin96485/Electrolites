@@ -182,6 +182,10 @@ For B3LYP/def2-SVP at full rank, just switching to the HF virtual
 gauge moved the first eight gaps by up to 0.321 eV on NH₂ and
 0.375 eV on HCO. The convergence script also reports differences
 against the zero-cutoff calculation in the same gauge convention.
+To keep the parent operator fixed while retaining PNOs or adding
+selected virtuals, use `CorePNO(..., project_dft=True)` on ROKS.
+[Projection and state overlaps](M3_ROCIS_PROJECTION.md) show how to
+distinguish truncation, rebuilding and changes in root character.
 
 ### CPU and GPU checks
 

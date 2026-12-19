@@ -3,7 +3,7 @@ from numbers import Integral
 
 import numpy as np
 
-from . import _rocis_dft, _rocis_pno, ops, rohf_cis
+from . import _rocis_dft, _rocis_pno, _rocis_projection, ops, rohf_cis
 from ._population import array_module, host
 from ._rocis_matrix import hamiltonian, interactions, transition_densities
 from ._rocis_pno import CorePNO
@@ -64,6 +64,8 @@ def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_me
     if pno is not None:
         # Determine the common external rank before enumerating determinants.
         selection = _rocis_pno.indices(pno, mf, c, occ, orbwin, block_size, limit)
+        if pno.project_dft and dftcis is None:
+            raise ValueError('project_dft requires DFT/ROCIS')
         f, hf, residual = _focks(mf, xp, c, occ, stationarity_tol, dftcis)
         rotation, info = _rocis_pno.select(mf, pno, selection, c, f, hf)
         retained = info['retained']
@@ -79,6 +81,9 @@ def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_me
         spec['roots'] = available if count is None else count
         work += _workspace(spec, mf.mol.nao, block_size, spec['roots'])
         specs[change] = spec
+    if pno is not None and pno.project_dft:
+        count = len(next(iter(specs.values()))['active'])-retained
+        work += 8.e-6*((4*count+20)*retained**2+6*min(block_size, count)*mf.mol.nao**2)
     if interaction:
         # Full spin projections, complex SOC and dipoles, transformations
         # and host copies. The SCF and SOMF integral caches are separate.
@@ -95,6 +100,11 @@ def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_me
             f = f[:, active[:, None], active]
         hf = hf[:, active[:, None], active]
     else:
+        if pno.project_dft:
+            terms = _rocis_projection.diagonals(mf, c, f, hf, active[:-retained],
+                                                info['virtual'], rotation, block_size)
+            for sector in specs.values():
+                sector['pno_terms'] = terms
         c, f, hf = _rocis_pno.project(c, active, f, hf, rotation, info)
     checks.update(orbital_residual=residual, workspace_mb=work)
     if dftcis is not None:
@@ -115,6 +125,8 @@ def _project(f, eri, spec):
     h = u.T @ det_h @ u
     if 'dftcis' in spec:
         h = _rocis_dft.scale(h, spec, labels, dets, u, f, eri)
+        if 'pno_terms' in spec:
+            _rocis_projection.correct(h, spec, labels, dets, u)
     if not xp.isfinite(h).all() or not xp.allclose(h, h.T, rtol=0., atol=1.e-9):
         raise RuntimeError('asymmetric or nonfinite ROCIS Hamiltonian')
     info = dict(labels=labels, multiplicity=spec['spin']+1, active=spec['active'],
@@ -190,6 +202,8 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
 
     Supply pno=CorePNO(core=(0,)) for one core MO or use atoms=(0,)
     for a localized absorber. Selection acts within the virtual window.
+    On ROKS, CorePNO(..., project_dft=True) keeps the original DFT/ROCIS
+    operator in this subspace. See docs/M3_ROCIS_PROJECTION.md.
     See docs/M3_ROCIS_PNO.md for indices, normalization and diagnostics.
 
     nroots counts reference-spin excited states, excluding the ground

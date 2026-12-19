@@ -22,6 +22,8 @@ class CorePNO:
     occupation convention. The paper gives scale=1000. For ROKS the
     default uses HF virtual energies on KS orbitals. virtual_fock='reference'
     instead keeps the KS convention for both denominators and rotations.
+    project_dft=True restricts the original DFT/ROCIS Hamiltonian to the
+    selected space. The default rebuilds it on the rotated virtuals.
     """
     core: tuple | None = None
     atoms: tuple | None = None
@@ -30,6 +32,7 @@ class CorePNO:
     virtual_fock: str = 'hf'
     localize: bool = False
     include_virtual: tuple = ()
+    project_dft: bool = False
 
     def __post_init__(self):
         if (self.core is None) == (self.atoms is None):
@@ -51,6 +54,8 @@ class CorePNO:
                 raise ValueError('require finite cutoff >= 0 and scale > 0')
         if self.virtual_fock not in ('hf', 'reference'):
             raise ValueError("virtual_fock must be 'hf' or 'reference'")
+        if not isinstance(self.project_dft, (bool, np.bool_)):
+            raise ValueError('project_dft must be boolean')
 
 
 def _atomic_core(mol, c, occ, atoms, localize):
@@ -207,7 +212,7 @@ def select(mf, pno, selection, c, reference, hf):
                 discarded_weight=discarded if keep < len(v) else 0.,
                 cutoff=pno.cutoff, scale=pno.scale,
                 virtual_fock=pno.virtual_fock, energies=host(energies), rotation=host(rotation),
-                workspace_mb=work)
+                project_dft=pno.project_dft, workspace_mb=work)
     return rotation, info
 
 

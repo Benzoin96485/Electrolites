@@ -124,7 +124,9 @@ hybrid references are supported. UKS, range separation, nonlocal
 correlation, general spin couplings, $S-1$ and nuclear
 derivatives are outside this model. The lower-spin omission matters
 for transition-metal spectra. See [core PNOs](M3_ROCIS_PNO.md) for optional
-virtual truncation and its effect on the DFT/ROCIS diagonal.
+virtual truncation and its effect on the DFT/ROCIS diagonal. See
+[projection and state overlaps](M3_ROCIS_PROJECTION.md) for preserving
+the input DFT/ROCIS operator in the reduced space.
 
 ```bash
 python -m pytest -q tests/test_rocis_dft.py

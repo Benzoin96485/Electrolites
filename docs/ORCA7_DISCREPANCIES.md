@@ -109,6 +109,89 @@ by about 0.0203 Hartree for the L window even without PNOs.
 [The benchmark inventory and truncation tests](M3_ROCIS_PNO.md#validation)
 separate these comparisons from the error relative to the full space.
 
+## Virtual rotation in DFT/ROCIS
+
+**Observation.** ORCA 7.0.0 can shift DFT/ROCIS peaks on enabling
+`DoPNO` even when it retains **every** virtual orbital. For
+`sweep1/nh2-b3-{full,0}` in the [input and result archive](../benchmarks/data/rocis_pno_orca7.json),
+the only input additions are `DoPNO true` and `XASElems 0`. Both runs
+give the same B3LYP/def2-SVP ROKS energy of −55.7954146503281 Hartree,
+the same doublet and quartet dimensions (40 and 19), and use the same
+high-spin coefficients (0.18, 0.20, 0.40). The PNO run reports
+recanonicalization, a cutoff of $10^{-16}$ and 19 virtuals before and
+after selection. The fifth excited doublet gap changes from 14.41286058
+to 14.42466133 Hartree, a shift of 0.321115 eV. In the matching ROHF
+pair the gap stays at 15.33471759 Hartree.
+
+The following are maximum absolute changes over the first eight
+reference-spin gaps in each pair. The column headed *Rebuilt* uses
+independent PySCF references with the HF virtual Fock on the KS
+orbitals. The last column restricts the original DFT/ROCIS matrix
+to exactly the same rotated subspace. All shifts are in eV.
+
+| B3LYP control in `sweep1` | Virtuals retained | ORCA | Rebuilt | Projected |
+|---|---:|---:|---:|---:|
+| BH₂ | 20/20 | 0.465714 | 0.465714 | <1e-11 |
+| CH₂ | 19/19 | 0.312761 | 0.312761 | <1e-11 |
+| H₂O⁺ | 19/19 | 0.485646 | 0.485644 | <1e-11 |
+| HCO, one donor | 25/25 | 0.374737 | 0.374736 | <1e-11 |
+| HCO, two donors | 25/25 | 0.374737 | 0.374736 | <1e-11 |
+| NH₂ | 19/19 | 0.321115 | 0.321113 | <1e-11 |
+| PH₂ | 19/19 | 0.165907 | 0.165906 | <1e-11 |
+
+Six matching ROHF controls retain all virtuals and have zero change
+at the printed precision. ROHF H₂O⁺ drops one of 19 virtuals even at
+$10^{-16}$. Explicit projection explains its 1.48451 eV change.
+Check the observed rank before interpreting a small cutoff as full rank.
+
+**Interpretation.** Extracting a diagonal and rotating a matrix do
+not generally commute. The unequal scaling of diagonal and off-diagonal
+terms makes rebuilding on recanonicalized virtuals a different operator
+even at full rank. The independent reconstruction accounts for the
+shifts without any lost virtuals. This supports a model convention as
+the cause. It does not establish an eigensolver defect or which choice
+predicts experimental peaks better. The default retains the observed
+behavior. See [compact projection and state overlaps](M3_ROCIS_PROJECTION.md)
+for an opt-in restriction of the parent model and reproduction commands.
+
+### Fixed reference and exported virtuals
+
+The largest disagreement in the independent shift comparison was
+0.000624 eV in `basis1/ch2-b3-0`. ORCA printed a last retained
+occupation of $1.062\times10^{-16}$ at a cutoff of $10^{-16}$.
+Equal ranks do not imply identical subspaces. To isolate this effect,
+use ORCA's original SCF orbitals for both calculations, then substitute
+the actual recanonicalized virtuals for the recomputed PNOs. The errors
+below are now maximum **gap** differences from ORCA, in Hartree, over
+eight reference-spin excitations at def2-TZVP. The distance is the
+Frobenius norm of the two virtual projectors' difference.
+
+| Control | Rank | Distance | Recomputed PNOs | Exported virtuals |
+|---|---:|---:|---:|---:|
+| CH₂ B3LYP | 37/38 | 4.33e-4 | 3.81e-5 | 4.32e-8 |
+| CH₂ ROHF | 36/38 | 4.93e-4 | 2.36e-5 | 8.63e-9 |
+| NH₂ B3LYP | 35/38 | 4.24e-3 | 1.37e-5 | 1.13e-6 |
+| NH₂ ROHF | 35/38 | 1.34e-3 | 2.10e-5 | 7.14e-9 |
+| HCO B3LYP | 60/60 | 2.65e-14 | 8.36e-6 | 8.36e-6 |
+
+For the four truncated controls, using the exported virtuals removes
+most of the disagreement. This test does not identify the numerical
+source of the subspace changes. For HCO the residual survives the
+substitution and remains unexplained. No orbital or energy correction
+from these tests is applied to the default solver.
+
+The [paired export diagnostic](../benchmarks/rocis_projection.py)
+uses the two NH₂ `sweep1` controls and eight def2-TZVP `basis1`
+controls ending in `-0`. Run `orca_2mkl calc -molden` and
+`orca_2mkl calc.rocispno -molden` beside the matching inputs, outputs
+and GBW files, then `python -m benchmarks.rocis_projection --orbitals new-inputs`.
+Solve for the retained virtual columns in the original MO basis.
+Check occupied contamination and orthonormality before polar
+orthogonalization. The PNO file can reorder occupied columns and zero
+discarded columns. All occupations and occupied orbitals come from the
+original reference. The diagnostic allows an orbital residual of
+$10^{-5}$ on imported orbitals. The production limit stays at $10^{-6}$.
+
 ## High-spin DFT/ROCIS
 
 **Assessment.** Two controlled differences concern ORCA 7.0.0 itself.

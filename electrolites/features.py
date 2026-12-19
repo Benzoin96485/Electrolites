@@ -401,6 +401,10 @@ register('rocis', 'rocis',
          doc='[roadmap G03] Spin-adapted ROCIS for high-spin ROHF or ROKS with '
              'optional core PNOs and absorption on CPU or GPU.')
 
+register('rocis_convergence', 'rocis_convergence',
+         doc='[roadmap G03] Separate core PNO truncation from the effect of '
+             'rebuilding the high-spin ROCIS Hamiltonian on rotated orbitals.')
+
 register('rocis_soc', 'rocis_soc',
          doc='[roadmap B03/G03] Spin-orbit state interaction, thermal absorption '
              'and explicit 2p core windows for high-spin ROCIS on CPU or GPU.')
