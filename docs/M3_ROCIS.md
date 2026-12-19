@@ -158,7 +158,8 @@ returned states and transition work. `max_memory` defaults to the SCF
 limit in MB and checks an estimate before integral transformation.
 `workspace_mb` excludes SCF caches, external solver work buffers and
 optional property integrals. ROKS, DFT parameterization, general-spin
-references, PNO reduction, RIXS and derivatives remain open.
+references, PNO reduction and derivatives remain open. See
+[ROCIS RIXS](M3_ROCIS_RIXS.md) for two donor windows and scattering.
 
 ## Validation and reproduction
 

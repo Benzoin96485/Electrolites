@@ -1,0 +1,50 @@
+"""ROHF, spin-orbit interaction and RIXS grid checks on a CUDA device."""
+import numpy as np
+import pytest
+from pyscf import gto, scf
+
+from electrolites import rocis_rixs
+
+cp = pytest.importorskip('cupy')
+try:
+    if not cp.cuda.runtime.getDeviceCount():
+        pytest.skip('GPU required', allow_module_level=True)
+except cp.cuda.runtime.CUDARuntimeError:
+    pytest.skip('GPU required', allow_module_level=True)
+
+
+@pytest.mark.parametrize('soc,fit,polarized', [
+    (False, False, False), (False, True, True), (True, True, False), (True, False, True)])
+def test_gpu(soc, fit, polarized):
+    from gpu4pyscf import scf as gpu_scf
+    mol = gto.M(atom='P 0 0 0; H 0 1.041 .965; H .07 -1.05 .962',
+                basis='def2-svp', spin=1, verbose=0)
+
+    def calculate(module, device):
+        mf = module.ROHF(mol)
+        if fit:
+            mf = mf.density_fit(auxbasis='def2-universal-jkfit')
+        mf.run(conv_tol=1.e-13, conv_tol_grad=1.e-9, max_cycle=150)
+        return rocis_rixs.analyze(mf, (2, 4, 5, 7, 0, 10), higher=12 if soc else 0,
+                                  soc_scale=float(soc), somf_device=device)
+
+    ref, got = calculate(scf, 'cpu'), calculate(gpu_scf, 'gpu')
+    assert got['backend'] == 'gpu'
+    np.testing.assert_allclose(ref['energies'], got['energies'], atol=2.e-7, rtol=0.)
+    np.testing.assert_array_equal(ref['intermediate'], got['intermediate'])
+    np.testing.assert_array_equal(ref['inelastic'], got['inelastic'])
+    opts = dict(gamma_ev=.55, fwhm_ev=.37, elastic=True, block_size=7)
+    if polarized:
+        opts.update(polarization=([0., 0., 1.], np.array([1., 1j, 0.])/np.sqrt(2)),
+                    emission_ev=np.linspace(124., 145., 47))
+    else:
+        opts.update(loss_ev=np.linspace(-1., 15., 53))
+    x = np.linspace(132., 146., 51)
+    cpu, gpu = [rocis_rixs.spectrum(r, x, **opts) for r in (ref, got)]
+    replay = rocis_rixs.spectrum(got, x, device='cpu', **opts)
+    assert gpu['backend'] == 'gpu' and replay['backend'] == 'cpu'
+    assert cpu['total'].max() > 0
+    for key in ('direct', 'total', 'interference'):
+        assert type(gpu[key]) is np.ndarray
+        assert np.max(abs(gpu[key]-cpu[key])) < 4.e-5*cpu['total'].max()
+        assert np.max(abs(gpu[key]-replay[key])) < 2.e-12*gpu['total'].max()

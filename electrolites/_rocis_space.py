@@ -11,19 +11,35 @@ from .rohf_cis import _window
 CLASSES = ('is', 'sa', 'ia', 'isa', 'ista')
 
 
+def donor_windows(occ, orbwin):
+    """RIXS uses two ordered occupied ranges and one common acceptor range."""
+    if not isinstance(orbwin, (list, tuple, np.ndarray)) or np.shape(orbwin) != (6,):
+        raise ValueError('RIXS orbwin requires six integer MO indices')
+    a, b, start, stop = _window(occ, (*orbwin[:2], *orbwin[4:]))
+    c, d, _, _ = _window(occ, orbwin[2:])
+    if b >= c or np.any(occ[a:b+1] != 2) or np.any(occ[c:d+1] == 0):
+        raise ValueError('choose disjoint ordered closed core and occupied second donors')
+    return a, b, c, d, start, stop
+
+
 def space(occ, orbwin, classes, change, limit, lower_space):
     """Order the active MOs by occupation. Retain all spin spectators."""
     if (classes is not None and (not isinstance(classes, (tuple, list, set, frozenset))
             or not classes or any(k not in CLASSES for k in classes))):
         raise ValueError(f'choose excitation classes from {CLASSES}')
-    lo, hi, start, stop = _window(occ, orbwin)
     idx = np.arange(len(occ))
-    closed = idx[(occ == 2) & (idx >= lo) & (idx <= hi)]
+    if isinstance(orbwin, (list, tuple, np.ndarray)) and np.shape(orbwin) == (6,):
+        a, b, c, d, start, stop = donor_windows(occ, orbwin)
+        donor = ((idx >= a) & (idx <= b)) | ((idx >= c) & (idx <= d))
+    else:
+        lo, hi, start, stop = _window(occ, orbwin)
+        donor = (idx >= lo) & (idx <= hi)
+    closed = idx[(occ == 2) & donor]
     opened = idx[occ == 1]
     virtual = idx[(occ == 0) & (idx >= start) & (idx <= stop)]
     active = np.concatenate((closed, opened, virtual))
     d, s, v = map(len, (closed, opened, virtual))
-    donors = [u for u in range(d, d+s) if lo <= active[u] <= hi]
+    donors = [u for u in range(d, d+s) if donor[active[u]]]
     acceptors = [u for u in range(d, d+s) if start <= active[u] <= stop]
     if change and classes is not None:
         raise ValueError('individual class switches apply to the reference spin only')
