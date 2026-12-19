@@ -159,7 +159,8 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
     lowest reference-spin CI root and have no spin-free intensity.
 
     orbwin is an inclusive zero-based donor and acceptor interval as in
-    rohf_cis. classes optionally selects is, sa, ia, isa and ista for
+    rohf_cis, or two donor intervals and a common acceptor interval as
+    in rocis_rixs. classes optionally selects is, sa, ia, isa and ista for
     the reference-spin calculation. Arrays are returned on the host.
     See docs/M3_ROCIS.md for details, memory and validation limits.
     """

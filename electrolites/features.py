@@ -405,6 +405,10 @@ register('rocis_soc', 'rocis_soc',
          doc='[roadmap B03/G03] Spin-orbit state interaction, thermal absorption '
              'and explicit 2p core windows for high-spin ROCIS on CPU or GPU.')
 
+register('rocis_rixs', 'rocis_rixs',
+         doc='[roadmap G03] Resonant ROCIS scattering with two donor windows, '
+             'optional SOC and coherent intensity maps on CPU or GPU.')
+
 register('dh_td', 'dh_td',
          doc='[roadmap G05/A05] Global and long-range corrected double-hybrid TDA and TDDFT '
              'excitation energies with RI doubles on CPU or GPU, including '

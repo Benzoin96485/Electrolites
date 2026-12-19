@@ -7,6 +7,155 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## ROCIS RIXS
+
+**Assessment.** In these ORCA 7.0.0 runs the spin-free scattering
+files have zero transition products even for a single bright path.
+The SOC files give a negative direct component at some grid points
+when processed with the matching `orca_mapspc`. These observations
+conflict with the [documented equations](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/rocis.html)
+in §5.8.4. The files alone cannot isolate all contributions from
+generation, serialization and plotting. We use the [resonant
+expression](M3_ROCIS_RIXS.md#intensity-convention) and compare the
+underlying transitions and levels separately.
+
+### Reproduce the controls
+
+The [120 decks and extracted observations](../benchmarks/data/rocis_rixs_orca7.json)
+use ROHF/def2-SVP, two occupied ranges, one acceptor range and
+conventional integrals. Per case, run `orca calc.inp >calc.out 2>calc.err`
+in the corresponding directory. Preserve the `calc.inel.rocis.rixs`
+and `calc.inel.rocis.rixssoc` files. Use the commands below to generate
+the decks in a fresh tree, extract after running and audit the stored data.
+
+```sh
+python -m benchmarks.rocis_rixs_orca --write controls
+# Run each case with ORCA 7.0.0 before the next command.
+python -m benchmarks.rocis_rixs_orca --read controls > observed.json
+python -m benchmarks.rocis_rixs
+```
+
+For the plots, copy each scattering file to a separate directory under
+`maps/CASE/rixs` or `maps/CASE/rixssoc`. Use the same ORCA installation
+and an empty directory without auxiliary plotting parameters. For
+`pilot/nh2-18-0-1` the commands inside the respective directories are
+
+```sh
+orca_mapspc calc.inel.rocis.rixs RIXS -x0402 -x1421 -x2-1 -x335 -w0.4 -g0.4
+orca_mapspc calc.inel.rocis.rixssoc RIXS -x0402 -x1421 -x2-1 -x335 -w0.4 -g0.4
+```
+
+Run `python -m benchmarks.rocis_rixs --maps maps pilot/nh2-18-0-1`
+from the repository. Replace the case and the bounds on the two
+incident flags as listed below. All maps are 128 by 128 with −1 to
+35 eV loss. The table counts negative values in `*.direct_rixs.dat`
+for SOC. The last column compares the total SOC maps after dividing
+each by its own maximum, using the largest absolute grid difference.
+
+| Case | Incident eV | Negative points | Minimum direct | Shape difference |
+|---|---:|---:|---:|---:|
+| `pilot/nh2-18-0-1` | 402–421 | 1,029 | −2.04825 | 0.3391 |
+| `pilot/h2op-17-0-1` | 534–538 | 3,131 | −10.01225 | 0.3346 |
+| `pilot/nh2-10-0-1` | 402–422 | 769 | −3.61955 | 0.3359 |
+| `batch/nh2-001306-011` | 402–423 | 1,237 | −3.76840 | 0.3181 |
+| `batch/ph2-2457010-011` | 130–146 | 2,419 | −0.00124 | 0.3543 |
+| `batch/ch2-001206-011` | 280–312 | 1,750 | −0.03520 | 0.3308 |
+
+### Single intermediate state and elastic switch
+
+In `pilot/h2op-17-0-1` the spin-free file contains one intermediate
+state (16) and 15 final states. The absorption table gives
+$\langle 16|D_x|0\rangle=0.06438$ at 536.360763 eV. The emission
+table gives $\langle 1|D_z|16\rangle=0.05736$ at 534.083677 eV.
+The product has magnitude 0.00369284 atomic units at a loss of
+2.277086 eV. There is no second amplitude to cancel it. Yet every
+component on the record for this pair is zero. The spin-free total
+map is identically zero, as are the other five spin-free maps.
+All 12,516 intermediate rows over 116 spin-free files contain only
+zeros after the state index. All 71,920 corresponding rows over 58
+SOC files have at least one nonzero field.
+
+The 96 `batch` inputs form 48 pairs differing only by `DoElastic`.
+All 48 pairs of spin-free files and 24 pairs of SOC files are
+byte-identical between settings. The headers and pair indices exclude
+the initial manifold in both settings. For instance, NH₂ with
+`OrbWin = 0,0,1,3,0,6` and 21 roots gives 15 spin-free pairs and
+60 SOC pairs either way. Including the ground manifold would give
+16 and 64. The emission table does include transitions to the ground
+state. These results suggest a problem in passing the requested
+elastic pairs to the scattering files.
+
+### Negative SOC direct term
+
+At 404.0945 eV incident energy and 2.4016 eV loss in the first case,
+`orca_mapspc` reports total 3.88662651, direct −2.04825198 and
+interference 5.93487849. Closure holds to $6\times10^{-12}$ across
+all six maps. A signed interference is allowed. The direct expression
+is a sum of squared norms times nonnegative Lorentzians for positive
+photon energies, so it cannot be negative. Grouping exactly degenerate
+intermediate states before squaring also preserves this inequality.
+This check is independent of the absolute scale and of relative
+eigenvector phases. The total shapes also differ appreciably. Their
+cause remains unresolved. We do not use the plotted maps to calibrate
+intensities or widths.
+
+### Independent reconstruction and driver differences
+
+The [benchmark](../benchmarks/rocis_rixs.py) reconstructs spin-free
+maps from the signed absorption and emission tables alone. It samples
+all printed intermediate energies, adjacent midpoints and all printed
+final losses with full widths 0.4 eV. The comparison uses the maximum
+absolute difference divided by the reconstructed peak for each map.
+The 116 usable inputs include repeated decks with different switches.
+Across 2,588 spin-free roots the maximum gap difference is
+$2.15\times10^{-6}$ Hartree or less. For the 58 HS runs
+(`DoGenROCIS false`), the largest total and direct errors are both
+below 0.107%. The other 58 GS runs reach 1.506% and 1.505%
+respectively. Table rounding to five decimal places affects weak
+dipoles. Keep the two driver comparisons separate.
+
+Two discrepancies at individual transitions can be isolated before broadening.
+`determinant_line` embeds each pair of spin-free roots in PySCF full
+CI strings and forms the transition density directly. This checks
+the dipole contraction independently within the same projected space.
+
+| Paired inputs ending in `011` (HS) and `111` (GS) | Transition | HS oscillator strength | GS oscillator strength | Determinant result |
+|---|---|---:|---:|---:|
+| `batch/nh2-001406-` | $0\to20$ | 0.001600408 | 0.001375599 | 0.001600409 |
+| `batch/bh2-001205-` | $12\to6$ | 0.002427307 | 0.002105860 | 0.002427313 |
+
+The two drivers agree on the printed transition energies of
+420.000315 and 184.566434 eV respectively. In NH₂ the emission
+strength $20\to4$ is also identical. In BH₂ the absorption moments
+into root 12 have identical norms at printed precision. This
+isolates a difference on the incoming leg in NH₂ and the outgoing
+leg in BH₂. Both are consistent with the earlier
+[GS dipole discrepancy](#absorption-from-the-mixed-ground-state).
+Across five small windows an explicit spin lowering and full CI
+transition-density check gives maximum errors below
+$4.5\times10^{-15}$ for mixed dipoles and $3.3\times10^{-19}$
+Hartree for SOC matrix elements.
+
+### SOC selection and missing states
+
+The 58 SOC files cover 2,736 levels. The largest energy difference
+is below $6.71\times10^{-6}$ Hartree. For 54 files the intermediate
+and final sets agree with the projected core-hole criterion. In the
+four SH SOC runs (`batch/sh-245709-`), the spin-free split of 9 and
+9 becomes 20 intermediates and 16 inelastic levels. ORCA includes
+levels 18 and 19 near 25.296 eV as intermediates. The spin-free
+state at 25.288 eV has dominant $5\to9$ and $5\to8\to9$
+contributions outside the 2p donor range 2–4. The projected 2p hole
+weights in the two SOC levels are $5.35\times10^{-7}$. The next
+pair is near 165.325 eV with weights above 0.99999. We keep levels
+18 and 19 among the final states and flag this selection difference.
+
+All four `pilot/ch2-24-` inputs stop short of the first core state.
+Two spin-free runs warn and terminate normally without scattering
+files. Both SOC runs warn, print zero pairs and terminate with a
+ROCIS error (exit 11). The 37-root `batch/ch2-001206-` controls
+supply the missing band. Electrolites rejects an empty band.
+
 ## ROCIS spin-orbit coupling and L-edge absorption
 
 **Assessment.** We see an apparent loss of atomic degeneracy in some
