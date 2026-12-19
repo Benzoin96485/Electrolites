@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 from pyscf import gto, scf
 
-from electrolites import rocis_soc
+from electrolites import rocis_convergence, rocis_soc
 
 cp = pytest.importorskip('cupy')
 try:
@@ -51,7 +51,32 @@ def test_soc_gpu(edge, fit, method):
     grid = np.linspace(ref['energy_ev'].min()-.5, ref['energy_ev'].max()+.5, 401)
     a, b = (rocis_soc.spectrum(r, grid) for r in (ref, got))
     np.testing.assert_allclose(a, b, atol=2.e-7, rtol=2.e-5)
+    counts = [(2, 1, 0), (4, 2, 0 if edge else 2), (5, 4, 0 if edge else 4)]
+    scan = rocis_convergence.soc(got, counts, grid)
+    assert scan['backend'] == 'gpu'
+    for row in scan['points']:
+        n, hi, lo = row['requested']
+        kw = dict(nroots=n, higher=hi, lower=lo, method=method, somf_device='cpu',
+                  complete_multiplets=True)
+        direct = (rocis_soc.l_edge(cpu, (2, 4), **kw) if edge else
+                  rocis_soc.analyze(cpu, lower_space='complete', **kw))
+        np.testing.assert_allclose(row['energies'], direct['energies'], rtol=0, atol=2.e-7)
+        np.testing.assert_allclose(row['profile'], rocis_soc.spectrum(direct, grid),
+                                   atol=2.e-7, rtol=2.e-5)
     assert abs(np.linalg.norm(ref['soc'])-np.linalg.norm(got['soc'])) < 1.e-7
     if edge:
         for key in ('l2_hole', 'l3_hole', 'core_hole'):
             np.testing.assert_allclose(ref[key], got[key], rtol=0, atol=2.e-6)
+
+
+def test_complete_multiplets_gpu():
+    from gpu4pyscf import scf as gpu_scf
+    mol = gto.M(atom='Na 0 0 0', basis='def2-svp', spin=1, verbose=0)
+    mf = gpu_scf.ROHF(mol).run(conv_tol=1.e-12)
+    opts = dict(acceptor_stop=5, complete_multiplets=True, method='1e')
+    result = rocis_soc.l_edge(mf, (2, 4), nroots=1, **opts)
+    assert result['sectors'][0]['retained_roots'] == 3
+    grid = np.linspace(min(result['energy_ev'])-1., max(result['energy_ev'])+1., 300)
+    scan = rocis_convergence.soc(result, [(2, 0, 0)], grid)
+    assert scan['points'][0]['retained'] == (3, 0, 0)
+    assert scan['points'][0]['relative_l1'] < 1.e-10

@@ -61,10 +61,12 @@ backend. The features interface also supports `electrolites.enable('rocis_soc')`
   or ROKS. See the [fixed-orbital L edges](M3_ROCIS_LOWER.md).
   It excludes valence-only excitations. Use smaller windows for many
   open shells. The dense lower block can be much larger than the others.
-* A root cutoff within $10^{-8}$ Hartree of the next spin-free root
-  raises an error. Include the complete degenerate group. Check
-  convergence as the selected space grows, especially in a dense
-  region where SOC may couple to nearby omitted states.
+* By default a cutoff that splits spin-free roots less than $10^{-8}$
+  Hartree apart raises an error. Use `complete_multiplets=True` to
+  extend each cutoff to the end of that group. Each sector reports
+  `requested_roots` and `retained_roots`. The lowest reference-spin
+  state is extra. Check [root convergence](M3_ROCIS_ROOTS.md) on the
+  same absorption grid as the number of retained roots grows.
 * `sectors` is indexed by spin change in the order 0, +1, −1,
   omitting unrequested sectors. Its `coeff` rows use the CSF order of
   `rocis.matrices` and retain the phases used to build SOC. Row zero in

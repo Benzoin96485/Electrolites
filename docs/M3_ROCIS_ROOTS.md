@@ -1,0 +1,186 @@
+# ROCIS absorption versus spin-free root count
+
+Use `rocis_convergence.soc` to measure how root selection changes
+a [spin-orbit ROCIS](M3_ROCIS_SOC.md) spectrum. A single parent
+calculation supplies the spin-free states, SOC and dipole matrix
+elements. Each trial diagonalizes its own state-interaction matrix.
+This preserves the effect of mixing with the retained states.
+
+## Example
+
+For this high-spin Fe³⁺ atom the 2p orbitals are 2 through 4 and the
+singly occupied 3d orbitals are 9 through 13, counting from zero.
+Recheck the orbital character when changing the reference.
+
+```python
+import numpy as np
+from pyscf import gto, scf
+from electrolites import rocis_convergence, rocis_soc
+
+mol = gto.M(atom='Fe 0 0 0', charge=3, spin=5, basis='def2-svp', verbose=0)
+mf = scf.ROHF(mol).run(conv_tol=1.e-12, conv_tol_grad=1.e-9)
+parent = rocis_soc.l_edge(mf, (2, 4), lower=15, acceptor_stop=13,
+                          lower_space='contracted')
+e = parent['energy_ev']
+grid = np.linspace(e.min()-2., e.max()+2., 2001)
+cuts = [(1, 0, 1), (None, 0, 0), (None, 0, 15)]
+scan = rocis_convergence.soc(parent, cuts, grid, fwhm_ev=.5)
+for p in scan['points']:
+    print(p['requested'], p['retained'], p['f_sum'], p['relative_l1'])
+assert scan['points'][-1]['relative_l1'] < 1.e-9
+```
+
+In the tested calculation the first request extends to seven
+reference-spin excitations and three lower-spin roots. The second
+drops the entire lower sector. It retains essentially the same total
+oscillator strength as the parent (0.70975), with a relative integrated
+absolute difference of 1.45 in the broadened spectrum. The third
+recovers the 156-state parent to numerical precision. These results
+apply to the [contracted space](M3_ROCIS_LOWER.md) and the specified
+width. Increasing the orbital space or using a more general spin
+coupling changes the parent.
+
+## Choosing the cutoffs
+
+* Supply a result from `rocis_soc.analyze`, `rocis_soc.l_edge` or
+  `rocis_rixs.analyze`. Only the absorption part is tested. Check
+  [scattering maps](M3_ROCIS_RIXS.md) separately. For convergence
+  in the virtual orbital space use the [PNO scan](M3_ROCIS_PROJECTION.md).
+* Give each point as `(nroots, higher, lower)`. The first count
+  excludes the reference-spin CI ground state, which is always kept.
+  `None` selects all reference-spin excitations **in the parent**.
+  Counts for $S+1$ and $S-1$ start with their lowest roots. Zero
+  omits the corresponding sector. A request beyond the parent raises
+  an error. Points can be in any order.
+* The original SOC, L-edge and RIXS solvers still reject a split
+  spin-free multiplet by default. For an automatic extension pass
+  `complete_multiplets=True`. The solver rechecks its estimated memory
+  requirement before building SOMF and the mixed Hamiltonian.
+  Compare `requested_roots` and `retained_roots` in each sector.
+* In the scan, completion is on by default. Use
+  `complete_multiplets=False` to reject a split. A group continues
+  while adjacent gaps are below $10^{-8}$ Hartree within one spin.
+  Each root retains all its magnetic components. This rule handles
+  numerical degeneracy. Increase the cutoffs further to test the
+  influence of nearby levels.
+* The parent fixes the initial count and temperature. The scan
+  recomputes the Boltzmann populations of the lowest levels at each
+  cutoff. A point must leave final states and preserve the gap at
+  the end of the initial manifold. At zero temperature the lowest
+  degenerate levels receive equal weight.
+
+## Operators and diagnostics
+
+Let $P$ select the retained spin-free roots including all $M$,
+$H$ be the parent SOC Hamiltonian in the spin-free basis and $V$
+its eigenvectors. For each cutoff compute
+
+$$
+(P^\dagger H P) U = U E,\qquad O=V^\dagger P U .
+$$
+
+The saved dipoles $D$ are in the mixed basis. For $n$ initial levels
+the needed rows are $O_{:,1:n}^\dagger D O$ for each Cartesian
+component. This transformation also handles arbitrary phases and
+rotations within degenerate parent eigenspaces.
+
+* `energies` and `level_shift` are in Hartree relative to a common
+  reference-spin CI ground. Shifts compare the ordered eigenvalues
+  with the first equally many parent levels. Interlacing implies
+  nonnegative shifts up to numerical error. The index compares order
+  and can change electronic character at a crossing.
+* `initial_overlap` contains squared singular values of the
+  initial-by-initial block of $O$. Values near one indicate similar
+  initial subspaces. `populations` gives the new thermal weights.
+* `energy_ev` and `f_length` are the individual transitions and
+  population-weighted oscillator strengths. `f_sum` includes all
+  lines, even outside the grid. `reference` and each `profile` are
+  Gaussian spectra in oscillator strength per eV. The grid is strictly
+  increasing. The default full width at half maximum is 1 eV.
+* `area` integrates a profile on the supplied grid by the trapezoidal
+  rule. `l1` integrates the absolute difference from the parent on
+  the same grid. `relative_l1` divides that difference by the parent
+  area. It can exceed one and is `None` for zero parent area. Inspect
+  absolute values for dark transitions and check the grid and width.
+* `device='auto'` follows the parent CPU or GPU backend. The dense
+  diagonalizations and contractions use that backend. Spectral
+  broadening and returned arrays are on the host. `workspace_mb`
+  estimates the additional scan arrays in decimal MB and is checked
+  against `max_memory` (default 4000). It excludes the stored parent
+  and runtime caches.
+
+## Validation
+
+The [driver](../benchmarks/rocis_root_scan.py) replays
+[145 new ORCA 7.0.0 inputs](../benchmarks/data/rocis_root_scan_orca7.json)
+and optionally the 69 pairs of `edges` and `full` inputs from the
+[lower-spin controls](M3_ROCIS_LOWER.md#reproduction). The new
+systems are VO⁺, CrO⁺, MnO⁺, FeO⁺, VF₃, CrF₃, MnF₂, FeF₃,
+[Mn(H₂O)]²⁺ and [Fe(H₂O)]³⁺. These fixed geometries and spin choices
+are numerical tests. Each selected 2p MO has at least 96% weight on
+the metal 2p functions after symmetric orthogonalization. The
+same-molecule exported orbitals are byte-identical. The fixed-orbital
+B3LYP5/def2-SVP replay on a level-4 grid allows a gradient up to
+$3\times10^{-4}$ Hartree. The observed maximum was 0.00029667 or
+less. The user-facing default remains $10^{-6}$.
+
+| Group | Inputs | Changed quantity |
+|---|---:|---|
+| `metal` | 30 | Three root limits on each 2p to singly occupied window |
+| `spectrum` | 12 | Two root limits with one or two additional virtuals |
+| `sectors` | 18 | $S$, $S$ with $S+1$, or $S$ with $S-1$ at full rank |
+| `tighter` | 9 | ORCA energy tolerance at fixed residual threshold |
+| `diag` | 12 | Set $c_3=0$ with and without $S-1$ |
+| `identity` | 64 | Individual and combined donors, spin sectors and virtual counts |
+
+Each trial was also solved from scratch on the same orbitals. Over
+123 parent calculations and 400 points the maximum differences in
+mixed energies and profile values were $4.27\times10^{-14}$ Hartree
+and $7.90\times10^{-12}$ per eV or less. The comparison used 10 K,
+a 0.5 eV Gaussian width and a grid extending 2 eV beyond both end
+lines of the parent with steps of at most 0.02 eV.
+
+Of 283 ORCA inputs, 26 would split a spin-free group in Electrolites.
+Both automatic and explicit completion gave the same spectra within
+the replay tolerance. We compare the other 257 inputs at matched
+dimensions (35,593 SOC levels including repeats). Level differences
+use the lowest mixed level of each spectrum as zero. Strength
+differences sum over the initial manifold and group adjacent final
+levels separated by at most $10^{-6}$ Hartree in both spectra.
+[The ORCA comparisons](ORCA7_DISCREPANCIES.md#triplet-to-singlet-rocis-coupling)
+include large deviations with virtual acceptors.
+
+In `metal/fef3-b3lyp-0-16` the summed strength is 0.55440409.
+Omitting $S-1$ gives 0.55440407 but changes the profile by 1.182
+in relative integrated absolute difference. Reducing the spin-free
+counts from `(15, 0, 15)` to `(13, 0, 14)` gives 0.31562874 and
+a profile difference of 0.446. In three single-thread CPU repeats
+the median time for four points was 0.045 s after constructing the
+parent. Four separate SOC calculations from the same determinant took
+14.36 s including spectra. The first parent construction took 3.90 s.
+The timing excludes SCF and depends on the state count and grid.
+
+## Reproduction
+
+The donor sum uses the stored spectra. The other commands need the
+ORCA 7.0.0 executable and orbital exporter. Use a fresh work directory
+on scratch. Set `orca_bin` to the directory containing both executables.
+
+```bash
+python -m benchmarks.rocis_root_scan --donors
+work=$(mktemp -d "$SCRATCH/rocis-roots.XXXXXXXX")
+python -m benchmarks.rocis_root_scan --decks "$work"
+for dir in "$work"/*/*; do
+    (cd "$dir" && "$orca_bin/orca" calc.inp >calc.out 2>calc.err &&
+        "$orca_bin/orca_2mkl" calc -molden >molden.log) || exit 1
+done
+python -m benchmarks.rocis_root_scan --extract "$work" >"$work/observations.json"
+cmp benchmarks/data/rocis_root_scan_orca7.json "$work/observations.json"
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+    python -m benchmarks.rocis_root_scan --fixed "$work" --workers 4 >"$work/results.json"
+```
+
+Add `--earlier "$previous"` to the last command for the 69 previous
+pairs. The replay uses the stored reference tables. Check any
+differences in extracted data first, especially after a change in SCF
+orientation or platform.

@@ -8,6 +8,9 @@ virtuals. This is an opt-in approximation. The best checked use is a
 core hole with an electron added to the singly occupied shell.
 Couplings involving virtuals and asymmetric open shells can give large
 differences from [ORCA 7.0.0](ORCA7_DISCREPANCIES.md#contracted-lower-spin-rocis).
+For absorption, [vary the retained roots](M3_ROCIS_ROOTS.md) and check
+the full profile. A [triplet to singlet sum rule](ORCA7_DISCREPANCIES.md#triplet-to-singlet-rocis-coupling)
+isolates a separate discrepancy in the SOC step with virtual acceptors.
 
 ```python
 from pyscf import dft, gto

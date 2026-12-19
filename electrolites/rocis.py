@@ -14,14 +14,27 @@ __all__ = ['analyze', 'matrices', 'spectrum', 'CorePNO']
 spectrum = ops.spectrum
 
 
-def _workspace(spec, nao, block, roots):
+def _workspace(spec, nao, block):
     n = len(spec['active'])
     no = sum(k != 0 for k in spec['occupation'])
     count = spec['ndet']
     pairs = n*(n+1)//2
     rows = pairs-(n-no)*(n-no+1)//2
     return 8.e-6*(16*count**2+(rows+1)*pairs+(8*min(block, rows)+12)*nao**2
-                  + 3*n*n*roots+64*min(32768, count**2))
+                  + 64*min(32768, count**2))
+
+
+def _root_workspace(specs, interaction, counts=None):
+    """Root-dependent part of the estimate, in MB. Counts exclude the reference."""
+    if counts is None:
+        counts = {k: spec['roots'] for k, spec in specs.items()}
+    work = 8.e-6*sum(3*len(spec['active'])**2*counts[k] for k, spec in specs.items())
+    if interaction:
+        # All M, complex SOC and dipoles, transforms and host copies.
+        # SCF and SOMF integral caches are separate.
+        size = sum((spec['spin']+1)*(int(counts[k])+int(k == 0)) for k, spec in specs.items())
+        work += 16.e-6*20*size**2
+    return work
 
 
 def _requests(nroots, higher, lower):
@@ -80,16 +93,12 @@ def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_me
         if count is not None and count > available:
             raise ValueError(f'only {available} roots for multiplicity {spec["spin"]+1}')
         spec['roots'] = available if count is None else count
-        work += _workspace(spec, mf.mol.nao, block_size, spec['roots'])
+        work += _workspace(spec, mf.mol.nao, block_size)
         specs[change] = spec
     if pno is not None and pno.project_dft:
         count = len(next(iter(specs.values()))['active'])-retained
         work += 8.e-6*((4*count+20)*retained**2+6*min(block_size, count)*mf.mol.nao**2)
-    if interaction:
-        # Full spin projections, complex SOC and dipoles, transformations
-        # and host copies. The SCF and SOMF integral caches are separate.
-        size = sum((spec['spin']+1)*(spec['roots']+int(not k)) for k, spec in specs.items())
-        work += 16.e-6*20*size**2
+    work += _root_workspace(specs, interaction)
     if work > limit:
         raise MemoryError(f'ROCIS workspace estimate {work:.1f} MB exceeds max_memory')
     spec = next(iter(specs.values()))
@@ -160,14 +169,25 @@ def matrices(mf, *, spin_change=0, lower_space='singles', orbwin=None, classes=N
     return dict(hamiltonian=h, transform=u, determinants=dets, **info, **checks)
 
 
-def _solve(f, eri, spec, *, interaction=False):
+def _root_boundary(energy, stop, spin, complete):
+    """Include the whole connected group at the cutoff, or reject a split."""
+    if stop < len(energy) and float(energy[stop]-energy[stop-1]) < 1.e-8:
+        if not complete:
+            raise ValueError(f'root selection splits a degenerate multiplet of spin {spin}')
+        gaps = np.diff(host(energy[stop-1:]))
+        end = np.flatnonzero(gaps >= 1.e-8)
+        return stop+int(end[0]) if len(end) else len(energy)
+    return stop
+
+
+def _solve(f, eri, spec, *, interaction=False, complete_multiplets=False):
     xp = array_module(f)
     h, u, dets, links, info = _project(f, eri, spec)
     w, x = xp.linalg.eigh(h)
     n = spec['roots']+int(spec['change'] == 0)
     if interaction:
-        if n < len(w) and float(w[n]-w[n-1]) < 1.e-8:
-            raise ValueError(f"root selection splits a degenerate multiplet of spin {spec['spin']/2}")
+        n = _root_boundary(w, n, spec['spin']/2, complete_multiplets)
+        info.update(requested_roots=spec['roots'], retained_roots=n-int(spec['change'] == 0))
         info['determinants'] = dets
     x, w = x[:, :n], w[:n]
     err = xp.linalg.norm(h @ x-x*w, axis=0)
