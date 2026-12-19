@@ -201,3 +201,22 @@ def test_parent_and_memory():
     with pytest.raises(MemoryError):
         rocis_convergence.rixs(_parent(NH2), [(17, 0, 0)], [403., 404.], [1., 2.],
                                gamma_ev=.4, fwhm_ev=.3, max_memory=.01)
+
+
+@pytest.mark.parametrize('system', ['nh2', 'ch2', 'ph2'])
+def test_orca_root_series(system):
+    from benchmarks.rocis_rixs_roots import ORCA, orca
+    result = orca(system, json.loads(ORCA.read_text()), size=48)
+    assert result['scf_error'] < 1.e-7
+    first, *points = result['points']
+    # Both programs reject the cutoff below the core band.
+    assert first['orca'] == 'abort after empty window'
+    assert 'intermediate' in first['free'] and 'intermediate' in first['soc']
+    for p in points:
+        assert p['intermediate'][0] == p['intermediate'][1] and p['final'][0] == p['final'][1]
+        assert p['soc_intermediate'][0] == p['soc_intermediate'][1]
+        assert max(p['root_error'], p['soc_error']) < 3.e-6
+        # Printed moments limit the spin-free maps from ORCA tables.
+        assert max(p['total'], p['direct']) < 1.e-3
+        assert abs(p['relative_l1'][0]-p['relative_l1'][1]) < 5.e-4
+    assert points[-1]['relative_l1'][1] < 1.e-12
