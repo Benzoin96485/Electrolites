@@ -7,6 +7,108 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## Core PNO-ROCIS
+
+**Assessment.** The printed PNO populations in ORCA 7.0.0 and the
+scale in the paper differ by a factor of 500 under the definitions
+below. This affects the meaning of a numerical cutoff. The difference
+in retained rank on CuF₂ can be reproduced by changing the orientation
+of the orbitals. Neither observation identifies an internal code defect.
+
+### Population scale and selection
+
+[Maganas, DeBeer and Neese, J. Phys. Chem. A 122, 1215–1227 (2018)](https://doi.org/10.1021/acs.jpca.7b10880)
+give $a_\mathrm{core}=10^3$ on p. 1217. In Eqs. 9–11 one amplitude
+is scaled and the other is unscaled. For real symmetric amplitudes
+the factor multiplying $\sum_i T^{ii}(T^{ii})^\mathsf{T}$ is
+$2a_\mathrm{core}/N_\mathrm{core}$. Separate four-index AO-to-MO
+transforms give the following largest eigenvalues for ROHF/def2-SVP.
+The raw column precedes both scaling and averaging.
+
+| Control | Cores | Raw | Paper | $4/N_\mathrm{core}$ | ORCA print |
+|---|---:|---:|---:|---:|---:|
+| `pilot/nh2-0-0` | 1 | 8.797096e−6 | 1.759419e−2 | 3.518838e−5 | 3.519e−5 |
+| `pilot/ph2-0-0` | 5 | 3.974755e−5 | 1.589902e−2 | 3.179804e−5 | 3.180e−5 |
+
+Thus `scale=2` reproduces the observed normalization. This estimates
+an effective scale from the output. Other normalizations inside the
+executable could give the same numbers. With all other choices fixed,
+`scale=1000, cutoff=5.e-9` retains the same space as
+`scale=2, cutoff=1.e-11`. In 41 decks with `DoPNO true` and no
+`TCutPNO`, ORCA reported $10^{-16}$ in all 41. Specify the cutoff
+explicitly. The [manual, §5.8.2](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/rocis.html)
+discusses $10^{-11}$ for practical calculations.
+
+In `survey/hco-0` and `survey/hco-1`, `XASElems` 0 and 1 select the
+C and O 1s energies (−11.350146 and −20.608838 Hartree). HCO lists
+C, O and H in that order. The cases `hco-8` and `hco-n` (omitted)
+also print the O energy, the donor in that window. Use zero-based
+atom indices. Electrolites rejects missing or out-of-range selections.
+In `survey/nh2-short-7`, `OrbWin = 0,0,0,10` still yields an ORCA
+preselection window of 5–23. Electrolites first limits the input
+virtual span, which would give 5–10.
+
+### Fock choices
+
+For ROKS, keep the reference spin-average diagonal on the absorber.
+On `survey/nh2-pbe-0` changing just the virtual denominators from KS
+to the diagonal of the unscaled HF Fock on the **same** KS orbitals
+reduced the maximum relative population discrepancy from 0.05213 to
+0.000321. Recanonicalizing this retained space with KS or HF gave
+maximum gap differences of $9.12\times10^{-4}$ and $2.69\times10^{-6}$
+Hartree, respectively. On `survey/ch2-b3-0` the corresponding
+population errors were 0.04979 and 0.000437, and the gap differences
+were $4.95\times10^{-4}$ and $2.41\times10^{-7}$ Hartree. These
+controls use a level-4 PySCF grid. Replacing the HF diagonal by its
+eigenvalues would rotate the input virtual orbitals before building
+the density. The [DFT/ROCIS diagonal](#high-spin-dftrocis) depends
+on the orbital convention even at full rank.
+
+### Orbital orientation and threshold crossings
+
+All three independent rank mismatches are CuF₂/def2-SVP at
+$10^{-11}$ (`edgeset/cuf2-K-11`, `edgeset/cuf2-L-11` and
+`basis1/cuf2-hf-11`). The diagonal-pair sum omits cross pairs and
+can change under rotations within degenerate closed shells. To test
+this, take the orthogonal polar factor of the overlap with the
+exported reference within each indicated block. The rotation leaves
+the PySCF determinant density unchanged. The table uses the K window.
+The single-pair rows give the range over three separate SCF solves.
+The partner shell retains its arbitrary degenerate orientation.
+
+| Orbitals aligned | 28th population | Rank | Max gap difference, Hartree |
+|---|---:|---:|---:|
+| Virtuals only | 9.981398e−12 | 27 | 1.006e−3 |
+| Cu 2p pair, MOs 3 and 4 | (1.0173–1.1504)e−11 | 28 | 1.216e−6 |
+| Cu 3p pair, MOs 9 and 10 | (1.0038–1.1436)e−11 | 28 | 1.216e−6 |
+| All doubly occupied | 1.042065e−11 | 28 | 1.216e−6 |
+| Imported reference | 1.042065e−11 | 28 | 3.184e−7 |
+| ORCA print | 1.042e−11 | 28 | — |
+
+For `survey/no2-2`, aligning the two O cores alone reduces the maximum
+gap difference from $8.62\times10^{-4}$ to $5.23\times10^{-5}$ Hartree.
+Importing all orbitals brings it below $4\times10^{-8}$ Hartree. For
+symmetric N₂⁺, `survey/n2-0` and `survey/n2-1` report different energies
+(−16.193281 and −16.190843 Hartree) and largest populations
+($1.818\times10^{-5}$ and $1.910\times10^{-5}$). Choosing canonical
+MO 0 and 1, respectively, reproduces the observations. This does
+not establish a unique atom assignment. Use explicit MOs for replay
+or choose the [projected local cores](M3_ROCIS_PNO.md) deliberately.
+
+The [replay](../benchmarks/rocis_pno_replay.py) uses 13 exported SCF
+orbital sets, with the [same basis conversion](../benchmarks/rocis_dft_replay.py)
+as the DFT controls. All 13 ranks match. The largest discrepancies
+over S and S+1 are $3.30\times10^{-7}$ Hartree in gaps and 0.000451
+relative in printed populations. The maximum orbital residual is
+$3.58\times10^{-6}$ with a diagnostic limit of $10^{-5}$. The default
+stationarity check remains $10^{-6}$. Ten isolated Cu²⁺ controls
+lacked a converged independent reference. Two Cu²⁺ imports check
+the post-SCF path only. A symmetry-constrained alternative differs
+by about 0.0203 Hartree for the L window even without PNOs.
+
+[The benchmark inventory and truncation tests](M3_ROCIS_PNO.md#validation)
+separate these comparisons from the error relative to the full space.
+
 ## High-spin DFT/ROCIS
 
 **Assessment.** Two controlled differences concern ORCA 7.0.0 itself.

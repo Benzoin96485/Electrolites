@@ -63,8 +63,8 @@ def analyze(mf, orbwin, nroots=None, *, soc_scale=0., **options):
     and the second occupied. The common acceptor range may contain SOMOs.
     nroots counts excited roots of the reference spin. Include enough to
     reach the core band. Set soc_scale=1 for full SOC. Other options follow
-    rocis_soc.analyze including dftcis for ROKS, except resolve_core.
-    The returned absorption result
+    rocis_soc.analyze including dftcis and pno, except resolve_core.
+    Both windows share the same virtual space. The absorption result
     gains core_hole weights and intermediate and inelastic level indices.
     """
     if not mf.converged:

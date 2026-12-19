@@ -399,7 +399,7 @@ register('rohf_cis', 'rohf_cis',
 
 register('rocis', 'rocis',
          doc='[roadmap G03] Spin-adapted ROCIS for high-spin ROHF or ROKS with '
-             'coupled open-shell configurations and absorption on CPU or GPU.')
+             'optional core PNOs and absorption on CPU or GPU.')
 
 register('rocis_soc', 'rocis_soc',
          doc='[roadmap B03/G03] Spin-orbit state interaction, thermal absorption '
