@@ -38,24 +38,44 @@ def _reference(mf):
     return xp, c, occ
 
 
+def _window(occ, orbwin):
+    if orbwin is None:
+        return 0, len(occ)-1, 0, len(occ)-1
+    if (not isinstance(orbwin, (tuple, list, np.ndarray)) or np.shape(orbwin) != (4,)
+            or any(not isinstance(k, Integral) or isinstance(k, bool) for k in orbwin)):
+        raise ValueError('orbwin requires four integer MO indices')
+    lo, hi, start, stop = map(int, orbwin)
+    hi = len(occ)-1 if hi == -1 else hi
+    start = 0 if start == -1 else start
+    stop = len(occ)-1 if stop == -1 else stop
+    if not 0 <= lo <= hi < len(occ) or not 0 <= start <= stop < len(occ):
+        raise ValueError('invalid inclusive orbwin bounds')
+    return lo, hi, start, stop
+
+
 def _pairs(occ, orbwin):
     """All independent spin-free rotations, ordered by donor and acceptor."""
     i, a = np.nonzero(occ[:, None] > occ[None, :])
     if orbwin is not None:
-        if (not isinstance(orbwin, (tuple, list, np.ndarray)) or np.shape(orbwin) != (4,)
-                or any(not isinstance(k, Integral) or isinstance(k, bool) for k in orbwin)):
-            raise ValueError('orbwin requires four integer MO indices')
-        lo, hi, start, stop = map(int, orbwin)
-        hi = len(occ)-1 if hi == -1 else hi
-        start = 0 if start == -1 else start
-        stop = len(occ)-1 if stop == -1 else stop
-        if not 0 <= lo <= hi < len(occ) or not 0 <= start <= stop < len(occ):
-            raise ValueError('invalid inclusive orbwin bounds')
+        lo, hi, start, stop = _window(occ, orbwin)
         use = (lo <= i) & (i <= hi) & (start <= a) & (a <= stop)
         i, a = i[use], a[use]
     if not len(i):
         raise ValueError('no independent ROHF rotations in the requested space')
     return i, a
+
+
+def _spin_focks(mf, xp, c, occ, stationarity_tol):
+    # Reconstruct both physical spin Focks. The effective ROHF orbital
+    # energies depend on a choice of canonicalization and do not enter.
+    spin = xp.asarray([occ > 0, occ == 2], dtype=float)
+    d = (c[None]*spin[:, None]) @ c.T
+    f = c.T @ (mf.get_hcore()+mf.get_veff(mf.mol, d)) @ c
+    g = spin[:, None, :]-spin[:, :, None]
+    residual = float(abs((g*f).sum(axis=0)).max())
+    if not np.isfinite(residual) or residual > stationarity_tol:
+        raise ValueError(f'nonstationary ROHF orbitals, gradient residual {residual:.3g}')
+    return f, spin, residual
 
 
 def _build(mf, orbwin, block_size, stationarity_tol, max_memory, backward):
@@ -70,15 +90,7 @@ def _build(mf, orbwin, block_size, stationarity_tol, max_memory, backward):
     work = 8.e-6*((18 if backward else 9)*n*n+(9*block_size+12)*mf.mol.nao**2)
     if work > limit:
         raise MemoryError(f'ROHF response workspace estimate {work:.1f} MB exceeds max_memory')
-    # Reconstruct both physical spin Focks. The effective ROHF orbital
-    # energies depend on a choice of canonicalization and do not enter.
-    spin = xp.asarray([occ > 0, occ == 2], dtype=float)
-    d = (c[None]*spin[:, None]) @ c.T
-    f = c.T @ (mf.get_hcore()+mf.get_veff(mf.mol, d)) @ c
-    g = spin[:, None, :]-spin[:, :, None]
-    residual = float(abs((g*f).sum(axis=0)).max())
-    if not np.isfinite(residual) or residual > stationarity_tol:
-        raise ValueError(f'nonstationary ROHF orbitals, gradient residual {residual:.3g}')
+    f, spin, residual = _spin_focks(mf, xp, c, occ, stationarity_tol)
     norm = xp.asarray(np.sqrt(occ[i]-occ[a]))
     pairs = np.column_stack((i, a))
     i, a = xp.asarray(i), xp.asarray(a)

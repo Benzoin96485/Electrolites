@@ -1,4 +1,4 @@
-"""Time the public scalar ROHF response with synchronized stage boundaries."""
+"""Time scalar ROHF response or ROCIS with synchronized stage boundaries."""
 import argparse
 from contextlib import ExitStack
 import json
@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from pyscf import gto, lib
 
-from electrolites import rohf_cis
+from electrolites import rocis, rohf_cis
 
 SYSTEMS = {
     'nh2': ('N 0 0 0; H 0 .802 .614; H 0 -.803 .617', 1, 'def2-svp'),
@@ -17,7 +17,12 @@ SYSTEMS = {
 }
 
 
-def measure(system, gpu, tda, fit):
+def measure(system, gpu, tda, fit, *, use_rocis=False):
+    if use_rocis and tda:
+        raise ValueError('choose either ROCIS or scalar TDA')
+    driver = rocis if use_rocis else rohf_cis
+    keys = (('_prepare', '_solve', 'transition_densities', '_properties') if use_rocis
+            else ('_build', '_solve', '_sticks'))
     atom, spin, basis = SYSTEMS[system]
     mol = gto.M(atom=atom, spin=spin, basis=basis, verbose=0)
     if gpu:
@@ -31,7 +36,7 @@ def measure(system, gpu, tda, fit):
             pass
 
     def timed(name):
-        func = getattr(rohf_cis, name)
+        func = getattr(driver, name)
 
         def call(*args, **kwargs):
             sync()
@@ -41,10 +46,10 @@ def measure(system, gpu, tda, fit):
             stages[name] = perf_counter()-before
             return result
 
-        return patch.object(rohf_cis, name, call)
+        return patch.object(driver, name, call)
 
     with ExitStack() as stack:
-        for key in ('_build', '_solve', '_sticks'):
+        for key in keys:
             stack.enter_context(timed(key))
         for run in range(2):
             stages = {}
@@ -56,12 +61,14 @@ def measure(system, gpu, tda, fit):
             mf.run(conv_tol=1.e-12, conv_tol_grad=1.e-8, max_cycle=150)
             sync()
             ground = perf_counter()
-            result = rohf_cis.analyze(mf, nroots=6, tda=tda)
+            result = driver.analyze(mf, nroots=6, **({} if use_rocis else dict(tda=tda)))
             sync()
             end = perf_counter()
-            yield dict(system=system, basis=basis, tda=tda, fit=fit, run=run, pid=os.getpid(),
+            size = (dict(rocis=True, csfs=result['dimension'], dets=result['determinant_count'])
+                    if use_rocis else dict(tda=tda, pairs=len(result['pairs'])))
+            yield dict(system=system, basis=basis, **size, fit=fit, run=run, pid=os.getpid(),
                        backend=result['backend'], threads=lib.num_threads(), nao=mol.nao,
-                       pairs=len(result['pairs']), scf=ground-start, stages=stages,
+                       scf=ground-start, stages=stages,
                        total=end-start, response=end-ground, workspace_mb=result['workspace_mb'],
                        peak_rss_mib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,
                        pool_mib=cupy.get_default_memory_pool().total_bytes()/2**20 if gpu else 0,
@@ -75,6 +82,7 @@ if __name__ == '__main__':
     parser.add_argument('system', choices=SYSTEMS)
     parser.add_argument('--gpu', action='store_true')
     parser.add_argument('--tda', action='store_true')
+    parser.add_argument('--rocis', action='store_true')
     parser.add_argument('--fit', action='store_true')
     parser.add_argument('--fast', action='store_true', help='enable Electrolites GPU J/K patches')
     args = parser.parse_args()
@@ -83,6 +91,6 @@ if __name__ == '__main__':
             parser.error('--fast requires a conventional GPU run')
         import electrolites
         electrolites.patch('fastj', 'fastk', 'fastjk')
-    for row in measure(args.system, args.gpu, args.tda, args.fit):
+    for row in measure(args.system, args.gpu, args.tda, args.fit, use_rocis=args.rocis):
         row['fast'] = args.fast
         print(json.dumps(row, allow_nan=False), flush=True)
