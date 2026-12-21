@@ -327,6 +327,13 @@ def _scalar_width(value, name):
     return float(value)
 
 
+def _gamma(parent, value):
+    """A scalar, or the core-level widths of a rule that follows each level."""
+    if isinstance(value, (str, dict)):
+        return rocis_rixs._level_table(parent, value)[1]
+    return _scalar_width(value, 'gamma_ev')
+
+
 def _sectors(parent, retained):
     """Leading spin-free roots of each retained sector, in parent order."""
     counts = dict(zip((0, 1, -1), retained))
@@ -335,7 +342,7 @@ def _sectors(parent, retained):
             for change, info in parent['sectors'].items() if change == 0 or counts[change]}
 
 
-def _scatter(parent, retained, indices, xp, vectors, dipoles, widths, opts):
+def _scatter(parent, retained, indices, xp, vectors, dipoles, widths, opts, holes=None):
     """Partition one reduced space and evaluate its map, or record why not."""
     e, u, overlap, shift, principal = _subspace(parent, indices, xp, vectors)
     point = dict(retained=retained, energies=e, level_shift=shift, initial_overlap=principal)
@@ -359,7 +366,16 @@ def _scatter(parent, retained, indices, xp, vectors, dipoles, widths, opts):
     emit = overlap[:, xp.asarray(f)].conj().T @ (dipoles @ middle)
     absorb = middle.conj().T @ (dipoles @ overlap[:, xp.asarray(occupied)])
     column = {int(i): k for k, i in enumerate(occupied)}
-    gamma = rocis_rixs._width(widths[0], e[v], 'gamma_ev')
+    if holes is None:
+        gamma = rocis_rixs._width(widths[0], e[v], 'gamma_ev')
+    else:
+        # The same width operator in the retained (root, M) basis.
+        rows = xp.asarray(indices)
+        rule = rocis_rixs._hole_widths(holes[:, rows[:, None], rows], u[:, xp.asarray(v)], e[v],
+                                       widths[0])
+        gamma = rocis_rixs._width(rule['gamma_ev'], e[v], 'gamma_ev')
+        point.update(gamma_ev=rule['gamma_ev'], width_spread_ev=rule['spread_ev'],
+                     width_coupling=rule['coupling'])
     final = rocis_rixs._width(widths[1], e[f], 'fwhm_ev')
     maps = rocis_rixs._maps(xp, e, p, v, f, gamma, final, lambda i: absorb[:, :, column[int(i)]],
                             lambda sl: emit[:, sl], opts)
@@ -368,7 +384,7 @@ def _scatter(parent, retained, indices, xp, vectors, dipoles, widths, opts):
     return point
 
 
-def rixs(parent, counts, incident_ev, loss_ev=None, *, emission_ev=None, gamma_ev, fwhm_ev,
+def rixs(parent, counts, incident_ev, loss_ev=None, *, emission_ev=None, gamma_ev='natural', fwhm_ev,
          elastic=False, direct='level', polarization=None, complete_multiplets=True,
          block_size=32, device='auto', max_memory=4000):
     """Convergence of a RIXS map with the number of spin-free roots.
@@ -380,7 +396,10 @@ def rixs(parent, counts, incident_ev, loss_ev=None, *, emission_ev=None, gamma_e
     windows, SOC scale, temperature and the initial count are fixed.
 
     Grid and map options follow rocis_rixs.spectrum, except that both
-    axes must increase strictly and both widths must be scalars. A
+    axes must increase strictly. fwhm_ev must be a scalar. gamma_ev is a
+    scalar, 'natural' or a mapping of core levels; a rule recomputes the
+    width of every reduced level from its own core-hole character
+    (rocis_rixs.core_widths) and reports it in the point. A
     point that loses all intermediate or final states, splits the
     initial manifold, or makes the core partition ambiguous is kept
     with the reason in 'excluded' and without maps.
@@ -404,7 +423,8 @@ def rixs(parent, counts, incident_ev, loss_ev=None, *, emission_ev=None, gamma_e
     if device not in ('auto', 'cpu', 'gpu'):
         raise ValueError("device must be 'auto', 'cpu' or 'gpu'")
     rohf_cis._positive(max_memory, 'max_memory')
-    widths = _scalar_width(gamma_ev, 'gamma_ev'), _scalar_width(fwhm_ev, 'fwhm_ev')
+    widths = _gamma(parent, gamma_ev), _scalar_width(fwhm_ev, 'fwhm_ev')
+    rule = isinstance(gamma_ev, (str, dict))
     opts = rocis_rixs._options(incident_ev, loss_ev, emission_ev, elastic, direct,
                                polarization, block_size)
     x, y = opts['x'], opts['y']
@@ -421,18 +441,22 @@ def rixs(parent, counts, incident_ev, loss_ev=None, *, emission_ev=None, gamma_e
                    + largest*len(x)+18*block*largest)
     work += 8.e-6*(len(x)*len(y)*(3*len(counts)+8)+4*block*len(x)
                    + 3*block*len(y)*(block if opts['emission'] else 1))
+    if rule:
+        # Parent and restricted hole operators and the width matrices.
+        work += 16.e-6*(2*size**2+3*largest**2)
     if work > max_memory:
         raise MemoryError(f'RIXS convergence workspace estimate {work:.1f} MB exceeds max_memory')
     backend, xp = rocis_rixs._module(device, parent['backend'])
     vectors, dipoles = xp.asarray(parent['vectors']), xp.asarray(parent['dipoles'])
-    reference = rocis_rixs.spectrum(parent, x, **{opts['axis']: y}, gamma_ev=widths[0],
+    holes = xp.asarray(parent['hole_operators']) if rule else None
+    reference = rocis_rixs.spectrum(parent, x, **{opts['axis']: y}, gamma_ev=gamma_ev,
                                     fwhm_ev=widths[1], elastic=elastic, direct=direct,
                                     polarization=polarization, block_size=block, device=backend)
     wx, wy = _weights(x), _weights(y)
     area = float(wx @ reference['total'] @ wy)
     points = []
     for requested, (retained, indices) in zip(counts, selections):
-        point = _scatter(parent, retained, indices, xp, vectors, dipoles, widths, opts)
+        point = _scatter(parent, retained, indices, xp, vectors, dipoles, widths, opts, holes)
         point['requested'] = tuple(requested)
         if 'excluded' not in point:
             total = point['total']
@@ -443,5 +467,7 @@ def rixs(parent, counts, incident_ev, loss_ev=None, *, emission_ev=None, gamma_e
                          peak=(float(x[i]), float(y[j]), float(total[i, j])))
         points.append(point)
     return dict(points=points, reference={k: reference[k] for k in _MAPS}, area=area,
-                incident_ev=x, **{opts['axis']: y}, gamma_ev=widths[0], fwhm_ev=widths[1],
+                incident_ev=x, **{opts['axis']: y}, gamma_ev=gamma_ev if rule else widths[0],
+                fwhm_ev=widths[1], reference_gamma_ev=reference['gamma_ev'],
+                level_widths_ev=reference['core_widths']['level_widths_ev'] if rule else None,
                 elastic=elastic, direct=direct, backend=backend, workspace_mb=work)

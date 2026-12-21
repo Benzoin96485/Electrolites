@@ -164,8 +164,13 @@ the strongest line. This comparison holds the orbital window fixed.
   evaluated, as in `soc`.
 * Map options follow `rocis_rixs.spectrum`: a loss or emission grid,
   `elastic`, `polarization`, `direct` and `block_size`. Both axes must
-  increase strictly. `gamma_ev` and `fwhm_ev` must be scalars because
-  the selected levels change between points. With `direct='state'`
+  increase strictly. `fwhm_ev` must be a scalar because the selected
+  levels change between points. `gamma_ev` is a scalar, `'natural'`
+  (default) or a mapping of core levels. A [core-hole width rule](M3_ROCIS_RIXS.md#core-hole-widths)
+  restricts the parent hole operators to the retained roots and gives
+  every reduced level its own width. Points then report `gamma_ev`,
+  `width_spread_ev` and `width_coupling`, and the result reports
+  `reference_gamma_ev` and `level_widths_ev`. With `direct='state'`
   only the total is independent of the basis in degenerate levels.
 * `reference` contains the parent maps for the same options. Each
   point has `total`, `direct` and `interference`, its `area`, the
@@ -235,6 +240,15 @@ amount of NumPy or CuPy pool memory in use during a scan.
 In the first GPU job the first NH₂ scan took 0.43 s, against 0.048 s
 in a later job with compiled kernels in the cache. These sizes cover
 small molecules and the selected windows only.
+
+With natural core-hole widths the [width benchmark](../benchmarks/rocis_rixs_widths.py)
+scans TiO⁺ at 60, 40 and 20 retained quartet roots and PH₂ at three
+cutoffs. Against separate solves the per-level widths agree within
+$9.0\times10^{-14}$ eV on the CPU and $5.0\times10^{-13}$ eV on the
+GPU, and the maps within $3.4\times10^{-12}$ of the peak. The TiO⁺
+relative L¹ differences are 0.643 at 40 and 1.044 at 20 quartet roots.
+The workspace estimate for one TiO⁺ point is 79 MB, against measured
+peaks of 25 MB on the CPU and 48 MB on the GPU.
 
 ### ORCA root series
 

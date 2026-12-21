@@ -139,7 +139,8 @@ to eV conversion factor.
   emitted energy on a loss grid gives zero intensity. `gamma_ev` and
   `fwhm_ev` are positive **full** widths in eV for the intermediate and
   final states respectively. Supply a scalar or a vector in the returned
-  level order. Equal-energy partners require equal widths.
+  level order. Equal-energy partners require equal widths. `gamma_ev`
+  defaults to [`'natural'` core-hole widths](#core-hole-widths).
 - The host arrays have incident energies on rows. Reuse `analyze`
   for changes to broadening, polarization or energy range.
   `device='auto'` follows the SCF backend. Choose `cpu` or `gpu` to
@@ -150,6 +151,103 @@ to eV conversion factor.
   incident count, and with nine times the number of intermediate states
   times the block size. An emission grid uses a profile for blocks on
   both the final and incident axes, times the emitted grid size.
+
+## Core-hole widths
+
+By default each intermediate level $V$ takes the width
+
+$$
+\Gamma_V=\sum_j\Gamma_j\langle V|\hat n_j|V\rangle ,
+$$
+
+where $\hat n_j$ counts holes in core level $j$ and $\Gamma_j$ is the
+level width. The widths belong to the levels and do not depend on the
+plotting grid. Maps stay continuous and a [root scan](M3_ROCIS_ROOTS.md#rixs-maps)
+recomputes them for every reduced space.
+
+```python
+mol = gto.M(atom='P 0 0 0; H 0 1.041 .965; H .07 -1.05 .962',
+            spin=1, basis='def2-svp', verbose=0)
+mf = scf.ROHF(mol).run(conv_tol=1.e-11, conv_tol_grad=1.e-9, max_cycle=150)
+r = rocis_rixs.analyze(mf, (2, 4, 5, 7, 0, 14), higher=36, soc_scale=1.)
+incident, loss = np.linspace(130., 155., 256), np.linspace(-1., 40., 257)
+s = rocis_rixs.spectrum(r, incident, loss, fwhm_ev=.3)
+w = rocis_rixs.core_widths(r, {'L2': .9, 'L3': .3})
+print(r['core_level']['levels'], s['core_widths']['level_widths_ev'], w['gamma_ev'][:6])
+```
+
+This PH₂ L₂,₃ map uses the natural widths, 0.07 eV for both P levels.
+With 0.9 and 0.3 eV instead, the two lowest 2p₃/₂ pairs get 0.3034 and
+0.3003 eV and the lowest 2p₁/₂ pair 0.8959 eV.
+
+- `analyze` names the core window in `core_level`. Every MO needs at
+  least 90% Mulliken weight on one element and one $l$, with one
+  complete s or p shell per carrying atom. $n$ counts the lower closed
+  shells of the same $l$ on those atoms plus the ECP core shells.
+  Otherwise `core_level` gives the reason and only numeric widths work.
+- For a p shell, $\hat n_{1/2}$ projects the hole onto the $j=1/2$
+  spinors of the core block of the SOMF operator, as in the
+  [L-edge analysis](M3_ROCIS_SOC.md). $\hat n_{3/2}$ is the remainder.
+  With `soc_scale=0` each hole is shared one third and two thirds,
+  without SOC integrals. An s shell has one level. `level_holes`
+  stores $\langle V|\hat n_j|V\rangle$ for every mixed level. They
+  sum to `core_hole`.
+- `'natural'` uses the recommended widths of J. L. Campbell and
+  T. Papp, *At. Data Nucl. Data Tables* **77**, 1 (2001),
+  [doi:10.1006/adnd.2000.0848](https://doi.org/10.1006/adnd.2000.0848),
+  Table IIA: K to M5 for Z = 10–92. The values are copied as printed
+  and were checked against an independent transcription. Z = 82 L2 is
+  printed as 5.04 eV between 5.87 and 6.22. First-row K edges are not
+  tabulated and need explicit widths. A mapping such as
+  `{'L2': .9, 'L3': .3}` applies the same rule with other widths.
+- Exactly degenerate levels share the mean width, which does not depend
+  on their basis. `core_widths` also returns `spread_ev`, the largest
+  eigenvalue range of the width operator inside one such level, and
+  `coupling`, the largest off-diagonal half width divided by the level
+  spacing. The rule keeps the diagonal of the width operator. A large
+  `coupling` means that levels also mix through their widths.
+- `spectrum` returns the per-level widths in `gamma_ev` and the rule in
+  `core_widths`, or `None` for numeric widths. `fwhm_ev` is unchanged.
+
+ORCA 7.0.0 `orca_mapspc` instead assigns widths to energy ranges of
+the plotting grid. See the [discrepancy note](ORCA7_DISCREPANCIES.md#width-ranges-in-orca_mapspc).
+
+The [benchmark](../benchmarks/rocis_rixs_widths.py) uses exact SOC,
+10 K, def2-SVP ROHF and 0.3 eV final widths. TiO⁺ (doublet,
+Ti–O 1.62 Å, window `(3,5,11,13,0,24)`) keeps all 126 doublet and
+60 quartet roots, 494 levels and 246 intermediate levels on a
+281 by 105 grid over 460–495 eV. PH₂ uses the window above with
+302 levels and 150 intermediate levels on a 256 by 257 grid. The
+relative L¹ difference integrates the absolute difference of total
+maps and divides by the area for natural widths.
+
+| Quantity | TiO⁺ Ti L₂,₃ | PH₂ P L₂,₃ |
+|---|---:|---:|
+| Natural L₂ / L₃ width, eV | 0.52 / 0.25 | 0.07 / 0.07 |
+| Majority-L₂ levels, mean width eV | 82, 0.504 | 48, 0.070 |
+| Majority-L₃ levels, mean width eV | 164, 0.258 | 102, 0.070 |
+| Best single energy boundary: wrong levels, absorption share | 68, 0.331 | 40, 0.245 |
+| Constant width (Γ_L₂+Γ_L₃)/2 against the rule, relative L¹ | 0.271 | $5.8\times10^{-6}$ |
+| Full width operator against its diagonal, relative L¹ | 0.033 | $6.2\times10^{-7}$ |
+| `coupling` | 0.92 | $2.0\times10^{-6}$ |
+
+L₃ excitations to higher acceptors overlap the L₂ band, so a boundary
+in energy misassigns levels even in PH₂.
+Constant widths change the TiO⁺ map by 27% and its maximum by a
+factor 0.55. The full operator was solved as
+$(\mathrm{diag}(E_V)-\tfrac{i}{2}G-E_I-\omega)^{-1}$ on each incident
+point; with the diagonal widths it reproduces `spectrum` within
+$1.3\times10^{-12}$ of the peak. The diagonal rule leaves 3.3% in
+TiO⁺, where several bright levels mix L₂ and L₃ holes. `core_widths`
+took 0.016 s for TiO⁺, whose two hole operators need 7.8 MB. On one
+EPYC 7763 thread `rocis_rixs.analyze` with SOC took 1.27 s, against
+1.20 s for `rocis_soc.analyze` on the same space, for TiO⁺ and
+0.187 s against 0.168 s for PH₂. Without SOC TiO⁺ took 0.355 s
+against 0.32 s.
+[Tests](../tests/test_rocis_rixs_widths.py) cover the table, shell
+identification with equivalent atoms and an ECP, the rule for equal
+and distinct widths, degenerate rotations, the spin-free limit, a
+two-atom 2p shell, scans and errors.
 
 ## Validation and costs
 

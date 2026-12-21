@@ -2,11 +2,13 @@
 import numpy as np
 from pyscf.data.nist import ALPHA, HARTREE2EV
 
-from . import rocis_soc, rohf_cis
+from numbers import Real
+
+from . import _core_levels, rocis_soc, rohf_cis
 from ._population import host
 from ._rocis_space import donor_windows
 
-__all__ = ['analyze', 'spectrum']
+__all__ = ['analyze', 'core_widths', 'spectrum']
 
 _DEGENERATE = 1.e-10  # Hartree, as in the initial population calculation
 
@@ -66,15 +68,36 @@ def analyze(mf, orbwin, nroots=None, *, soc_scale=0., **options):
     rocis_soc.analyze including dftcis and pno, except resolve_core.
     Both windows share the same virtual space. The absorption result
     gains core_hole weights and intermediate and inelastic level indices.
+    core_level names the element and (n, l) of the core window, or holds
+    the reason it has none. For an s shell or complete p shells it also
+    stores hole_operators and level_holes, the hole count of each mixed
+    level in each core level (L2 then L3 for 2p), used by core_widths.
+    With SOC the j levels come from the core spinors. With soc_scale=0
+    each p hole is shared statistically, one third j=1/2.
     """
     if not mf.converged:
         raise ValueError('converge the ROHF or ROKS reference first')
     win = donor_windows(host(mf.mo_occ), orbwin)
-    if 'resolve_core' in options:
-        raise ValueError('resolve_core applies only to a single 2p window')
-    result = rocis_soc.analyze(mf, nroots, orbwin=win, soc_scale=soc_scale, **options)
+    for key in ('resolve_core', 'core_shell'):
+        if key in options:
+            raise ValueError(f'{key} is set by the RIXS core window')
+    try:
+        shell = _core_levels.identify(mf, *win[:2])
+    except ValueError as err:
+        shell = dict(error=str(err))
+    core = None if 'error' in shell else (win[1]-win[0]+1, shell['l'])
+    result = rocis_soc.analyze(mf, nroots, orbwin=win, soc_scale=soc_scale, core_shell=core,
+                               **options)
     _partition(result, win[:2])
-    result['orbwin'] = win
+    if core is not None:
+        v = result['vectors']
+        holes = np.einsum('ij,kij->kj', v.conj(), result['hole_operators'] @ v).real
+        if core[1]:
+            holes[1] -= holes[0]
+        if abs(holes.sum(axis=0)-result['core_hole']).max() > 1.e-8 or holes.min() < -1.e-8:
+            raise RuntimeError('inconsistent core-level hole counts')
+        result['level_holes'] = holes
+    result.update(orbwin=win, core_level=shell)
     return result
 
 
@@ -95,6 +118,76 @@ def _width(values, energies, name):
     if np.any((np.diff(energies) <= _DEGENERATE) & (np.diff(w) != 0)):
         raise ValueError(f'{name} must be constant within degenerate levels')
     return w
+
+
+def _level_table(result, gamma_ev):
+    """Names and widths (eV) of the core levels for a width rule."""
+    shell = result.get('core_level')
+    if not isinstance(shell, dict):
+        raise ValueError('core-hole widths need a rocis_rixs.analyze result')
+    if 'error' in shell:
+        raise ValueError(f"no core-level width rule: {shell['error']}")
+    if 'hole_operators' not in result:
+        raise ValueError('core-hole widths need a rocis_rixs.analyze result')
+    names = shell['levels']
+    if isinstance(gamma_ev, str):
+        if gamma_ev != 'natural':
+            raise ValueError("gamma_ev must be 'natural', a mapping of levels, or numbers")
+        widths = [_core_levels.natural_width(shell['atomic_number'], k) for k in names]
+    else:
+        if set(gamma_ev) != set(names):
+            raise ValueError(f'gamma_ev must give exactly the levels {names}')
+        widths = [gamma_ev[k] for k in names]
+        if any(not isinstance(w, Real) or isinstance(w, bool) or not np.isfinite(w) or w <= 0
+               for w in widths):
+            raise ValueError('core-level widths must be positive and finite')
+    return names, np.asarray(widths, dtype=float)
+
+
+def _hole_widths(ops, vectors, e, widths):
+    """FWHM (eV) of each level as the expectation of sum_j width_j n_j.
+
+    Exactly degenerate levels share the mean, which is invariant to their
+    rotation. spread_ev is the largest eigenvalue range of the width
+    operator within one such level. coupling is the largest off-diagonal
+    half width over the level spacing, a check on the diagonal form.
+    """
+    op = widths[0]*ops[0] if len(ops) == 1 else widths[0]*ops[0]+widths[1]*(ops[1]-ops[0])
+    g = host(vectors.conj().T @ (op @ vectors))
+    gamma = np.empty(len(e))
+    group = np.empty(len(e), dtype=int)
+    spread = 0.
+    for k, (first, size) in enumerate(zip(*_groups(e))):
+        block = g[first:first+size, first:first+size]
+        gamma[first:first+size] = np.trace(block).real/size
+        group[first:first+size] = k
+        if size > 1:
+            w = np.linalg.eigvalsh(block)
+            spread = max(spread, float(w[-1]-w[0]))
+    if not np.isfinite(gamma).all() or gamma.min() <= 0:
+        raise ValueError('nonpositive core-hole width, check the core window')
+    other = group[:, None] != group[None, :]
+    gap = abs(e[:, None]-e[None, :])*HARTREE2EV
+    coupling = float((.5*abs(g)[other]/gap[other]).max()) if other.any() else 0.
+    return dict(gamma_ev=gamma, spread_ev=spread, coupling=coupling)
+
+
+def core_widths(result, gamma_ev='natural'):
+    """Intermediate-level FWHM (eV) from the core-hole character of each level.
+
+    Each level V gets sum_j width_j <V|n_j|V>, where n_j counts holes in
+    core level j (the j=1/2 and j=3/2 spinors of a p shell). The widths
+    do not depend on the plotting grid. 'natural' takes the recommended
+    atomic widths of Campbell and Papp, At. Data Nucl. Data Tables 77, 1
+    (2001), Table IIA (Z=10-92). A mapping such as {'L2': 1., 'L3': .5}
+    gives phenomenological level widths in eV. Return the per-level
+    widths with the level names and the diagnostics of _hole_widths.
+    """
+    names, widths = _level_table(result, gamma_ev)
+    v = result['intermediate']
+    out = _hole_widths(result['hole_operators'], result['vectors'][:, v],
+                       result['energies'][v], widths)
+    return dict(out, levels=names, level_widths_ev=dict(zip(names, widths.tolist())))
 
 
 def _polarization(value):
@@ -221,13 +314,17 @@ def _maps(xp, e, p, v, f, gamma, widths, absorb, emit, opts):
     return dict(total=total, direct=background, interference=total-background)
 
 
-def spectrum(result, incident_ev, loss_ev=None, *, emission_ev=None, gamma_ev, fwhm_ev,
-             elastic=False, direct='level', polarization=None, block_size=32, device='auto'):
+def spectrum(result, incident_ev, loss_ev=None, *, emission_ev=None, gamma_ev='natural',
+             fwhm_ev, elastic=False, direct='level', polarization=None, block_size=32,
+             device='auto'):
     """Compute a resonant Kramers-Heisenberg map from analyze.
 
     Specify one of loss_ev or emission_ev. Widths in eV are full widths
     at half maximum, scalar or arrays in intermediate (gamma_ev) and
-    selected final (fwhm_ev) order. elastic includes the whole initial
+    selected final (fwhm_ev) order. By default each intermediate level
+    takes the natural width of its core-hole character (core_widths).
+    A mapping of core levels applies the same rule with other widths.
+    The used widths return in gamma_ev, the rule in core_widths. elastic includes the whole initial
     manifold among the final states. direct='level' sums degenerate
     amplitudes coherently within each pole. 'state' resolves individual
     eigenvectors for the direct term only. The default cross section is
@@ -243,11 +340,13 @@ def spectrum(result, incident_ev, loss_ev=None, *, emission_ev=None, gamma_ev, f
     v, f = result['intermediate'], result['inelastic']
     if elastic:
         f = np.r_[np.arange(len(p)), f]
-    gamma = _width(gamma_ev, e[v], 'gamma_ev')
+    rule = core_widths(result, gamma_ev) if isinstance(gamma_ev, (str, dict)) else None
+    gamma = _width(gamma_ev if rule is None else rule['gamma_ev'], e[v], 'gamma_ev')
     widths = _width(fwhm_ev, e[f], 'fwhm_ev')
     device, xp = _module(device, result['backend'])
     d = result['dipoles']
     maps = _maps(xp, e, p, v, f, gamma, widths, lambda i: d[:, v, i],
                  lambda sl: d[:, f[sl, None], v], opts)
     return dict(incident_ev=opts['x'], **{opts['axis']: opts['y']}, final=f,
-                intermediate=v, **maps, backend=device)
+                intermediate=v, **maps, backend=device, gamma_ev=gamma*HARTREE2EV,
+                core_widths=rule)

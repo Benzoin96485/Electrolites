@@ -108,6 +108,48 @@ def operators(sectors, z, r):
     return tuple(labels), soc, dip
 
 
+def hole_operators(sectors, z, ncore, ell, spinors=True):
+    """Core-hole counts as matrices in the (root, M) basis of operators.
+
+    The first ncore active MOs are closed donors forming s shells (l=0)
+    or complete p shells (l=1, three MOs per atom). Return the j=1/2 and
+    total hole operators for p, the total alone for s, and the core
+    spinor energies of the projected SOC operator (None for s). In the
+    spherical limit the lowest 2*ncore/3 electron spinors are p1/2.
+    With spinors=False z is not used and a p hole is shared
+    statistically, one third in j=1/2.
+    """
+    xp = array_module(z)
+    n = int(ncore)
+    scalar = xp.zeros_like(z)
+    spin = xp.zeros_like(z)
+    scalar[1, :n, :n] = xp.eye(n)
+    w = None
+    if ell == 1 and not spinors:
+        _, _, scalar_op = operators(sectors, spin, scalar)
+        total = scalar_op[1].astype(complex)
+        return xp.stack([total/3, total]), w
+    if ell == 1:
+        h = sum(np.kron(s, 1j*t) for s, t in zip(_spin(.5), host(z[:, :n, :n])))
+        w, u = np.linalg.eigh(h)
+        k = 2*n//3
+        if n % 3 or w[k]-w[k-1] < 1.e-10:
+            raise ValueError('no resolved 2p spinor gap, check core selection')
+        projector = u[:, :k] @ u[:, :k].conj().T
+        # P = I (x) A + i sum_k s_k (x) B_k for a time-reversal invariant
+        # projector. Reuse the scalar and spin tensor contractions. The
+        # scalar routine already subtracts the ROHF expectation and negates.
+        aa, ab = projector[:n, :n], projector[:n, n:]
+        scalar[0, :n, :n] = xp.asarray(aa.real)
+        spin[:, :n, :n] = 2*xp.asarray(np.array([ab.imag, ab.real, aa.imag]))
+    elif ell != 0:
+        raise ValueError('core-hole operators need an s or p shell')
+    _, spin_op, scalar_op = operators(sectors, spin, scalar)
+    total = scalar_op[1].astype(complex)
+    ops = [total] if ell == 0 else [scalar_op[0]-spin_op, total]
+    return xp.stack(ops), w
+
+
 def core_holes(sectors, z, vectors):
     """2p hole counts from the six spinors of the projected core SOC operator.
 
@@ -116,28 +158,9 @@ def core_holes(sectors, z, vectors):
     ones p3/2. Count missing electrons relative to the filled shell.
     """
     xp = array_module(z)
-    h = sum(np.kron(s, 1j*t) for s, t in zip(_spin(.5), host(z[:, :3, :3])))
-    w, u = np.linalg.eigh(h)
-    if w[2]-w[1] < 1.e-10:
-        raise ValueError('no resolved 2p spinor gap, check core selection')
-    projector = u[:, :2] @ u[:, :2].conj().T
-    # P = I (x) A + i sum_k s_k (x) B_k for a time-reversal invariant
-    # projector. Reuse the scalar and spin tensor contractions. The
-    # scalar routine already subtracts the ROHF expectation and negates.
-    aa, ab = projector[:3, :3], projector[:3, 3:]
-    scalar = xp.zeros_like(z)
-    scalar[0, :3, :3] = xp.asarray(aa.real)
-    scalar[1, :3, :3] = xp.eye(3)
-    spin = xp.zeros_like(z)
-    spin[:, :3, :3] = 2*xp.asarray(np.array([ab.imag, ab.real, aa.imag]))
-    _, spin_op, scalar_op = operators(sectors, spin, scalar)
+    ops, w = hole_operators(sectors, z, 3, 1)
     v = xp.asarray(vectors)
-
-    def expectation(op):
-        return host((v.conj()*(op @ v)).sum(axis=0).real)
-
-    l2 = expectation(scalar_op[0]-spin_op)
-    total = expectation(scalar_op[1].astype(complex))
+    l2, total = host((v.conj()[None]*(ops @ v)).sum(axis=1).real)
     l3 = total-l2
     if min(l2.min(), l3.min()) < -1.e-8 or total.max() > 1.+1.e-8:
         raise RuntimeError('inconsistent core-hole populations')
