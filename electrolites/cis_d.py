@@ -1,8 +1,9 @@
-"""RI doubles corrections to closed-shell RHF CIS roots.
+"""RI doubles corrections to RHF and UHF CIS roots.
 
 The four channels are T(ss), T(os), U(ss), U(os) in ORCA 7 order.
 See docs/M3_CIS_D.md for the spin adaptation and numerical controls.
 """
+from copy import copy
 from numbers import Integral
 
 import numpy as np
@@ -121,27 +122,198 @@ def _pair_terms(factors, gap, omega, b, sign, xp, block, denom_tol):
 
 def analyze(td, *, auxbasis=None, scaling=(1., 1., 1., 1.), block_size=4,
             denom_tol=1e-8, root_tol=1e-6):
-    """Correct all real RHF CIS roots in their original order, in hartree.
+    """Correct all real RHF or UHF CIS roots in their original order, in hartree.
 
-    The input is converged RHF TDA with td.singlet True or False. A leading
-    frozen core must be excluded from the response solve as well. Use
-    solve_frozen for either backend. The response uses SCF integrals. Only the
-    doubles correction is RI fitted (default MP2 fitting basis). Both
-    ordinary and spin-scaled results use the full CIS shift (lambda=1).
-    Components and energies are small NumPy arrays. No SCF or TD mutation.
+    The input is converged RHF TDA with td.singlet True or False, or
+    spin-conserving UHF TDA. A leading frozen core must be excluded from the
+    response solve as well. For RHF use solve_frozen for either backend; for
+    UHF set PySCF's integer td.frozen on CPU before solving. The response uses
+    SCF integrals. Only the doubles correction is RI fitted (default MP2
+    fitting basis). Both ordinary and spin-scaled results use the full CIS
+    shift (lambda=1). Components and energies are small NumPy arrays. No SCF
+    or TD mutation.
     """
     scale = _scale(scaling)
-    result = _evaluate(td, auxbasis, block_size, denom_tol, root_tol, ks=False)
+    if host(td._scf.mo_occ).ndim == 2:
+        result = _unrestricted(td, auxbasis, block_size, denom_tol, root_tol)
+    else:
+        result = _evaluate(td, auxbasis, block_size, denom_tol, root_tol, ks=False)
     result['cis'] = result.pop('uncorrected')
     return rescale(result, scale)
 
 
-def _evaluate(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projection='x+y', rs=None):
-    """Unscaled RI terms for RHF CIS or a checked double-hybrid parent."""
+def _check_controls(block_size, denom_tol, root_tol):
     if (not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1
             or not np.isfinite(denom_tol) or denom_tol < 0
             or not np.isfinite(root_tol) or root_tol <= 0):
         raise ValueError('invalid occupied block size or denominator/root threshold')
+
+
+def _strips(n, block):
+    for begin in range(0, n, block):
+        yield slice(begin, min(n, begin+block))
+
+
+def _pairs(x, y, rows, nv, ny, my):
+    """(i, k, a, c) = sum_P x[P,i,a] y[P,k,c] for i in rows, from (o*v, P) layouts."""
+    ni = rows.stop-rows.start
+    return (x[rows.start*nv:rows.stop*nv] @ y.T).reshape(ni, nv, ny, my).transpose(0, 2, 1, 3)
+
+
+def _spin_terms(factors, gaps, energies, vectors, xp, block, denom_tol):
+    """Spin-orbital RI-CIS(D) terms of unrestricted roots, by spin block.
+
+    factors[s] are (P,p,q) MO factors of spin s with its occupied orbitals
+    first, gaps[s] the (o_s, v_s) orbital gaps and vectors[s] the spin blocks
+    of unit-norm CIS vectors, (root, o_s, v_s). Returns (root, XE/XI/V3/U,
+    same/opposite spin), classified by the spin of the pair, and the closest
+    shifted denominator of each root.
+    """
+    shape = [g.shape for g in gaps]
+    nroot = len(energies)
+    ov = [f[:, :o, o:] for f, (o, _) in zip(factors, shape)]
+    flat = [xp.ascontiguousarray(m.reshape(len(m), -1).T) for m in ov]
+    # B-matrix action sum_jb <jk||bc> b_jb, for kc of either spin.
+    coulomb = sum(xp.einsum('pia,ria->rp', m, b) for m, b in zip(ov, vectors))
+    other = [xp.einsum('rp,pkc->rkc', coulomb, m)
+             - xp.stack([(m @ x.T @ m).sum(axis=0) for x in b]) for m, b in zip(ov, vectors)]
+    external = [xp.einsum('ria,rib->rab', b, b) for b in vectors]
+    internal = [xp.einsum('ria,rja->rij', b, b) for b in vectors]
+    values = xp.zeros((nroot, 4, 2))
+    # The indirect term uses unshifted MP2 amplitudes and does not depend
+    # on the root, except through the final contractions.
+    for s, (o, v) in enumerate(shape):
+        vv, oo = xp.zeros((v, v)), xp.zeros((o, o))
+        for rows in _strips(o, block):
+            g = _pairs(flat[s], flat[s], rows, v, o, v)
+            anti = g-g.swapaxes(2, 3)
+            t = -anti/(gaps[s][rows, None, :, None]+gaps[s][None, :, None, :])
+            vv -= .5*(anti.reshape(-1, v).T @ t.reshape(-1, v))
+            # The strip index plays k in sum_kbc <kj||cb> t_ki^cb.
+            oo -= .5*(t.transpose(1, 0, 2, 3).reshape(o, -1)
+                      @ anti.transpose(1, 0, 2, 3).reshape(o, -1).T)
+            leg = vectors[s][:, rows].reshape(nroot, -1) @ t.transpose(0, 2, 1, 3).reshape(-1, o*v)
+            values[:, 2, 0] += xp.sum(leg*other[s].reshape(nroot, -1), axis=1)
+            del g, anti, t, leg
+        values[:, 0, 0] += xp.einsum('rab,ba->r', external[s], vv)
+        values[:, 1, 0] += xp.einsum('rij,ij->r', internal[s], oo)
+    (oa, va), (ob, vb) = shape
+    vva, vvb, oob = xp.zeros((va, va)), xp.zeros((vb, vb)), xp.zeros((ob, ob))
+    for rows in _strips(oa, block):
+        g = _pairs(flat[0], flat[1], rows, va, ob, vb)
+        t = -g/(gaps[0][rows, None, :, None]+gaps[1][None, :, None, :])
+        vva -= g.transpose(0, 1, 3, 2).reshape(-1, va).T @ t.transpose(0, 1, 3, 2).reshape(-1, va)
+        vvb -= g.reshape(-1, vb).T @ t.reshape(-1, vb)
+        oob -= t.transpose(1, 0, 2, 3).reshape(ob, -1) @ g.transpose(1, 0, 2, 3).reshape(ob, -1).T
+        t = t.transpose(0, 2, 1, 3).reshape(-1, ob*vb)
+        for left, right in ((vectors[0], other[1]), (other[0], vectors[1])):
+            leg = left[:, rows].reshape(nroot, -1) @ t
+            values[:, 2, 1] += xp.sum(leg*right.reshape(nroot, -1), axis=1)
+        del g, t, leg
+    # The alpha occupied block needs every alpha index, so strip over beta.
+    ooa = xp.zeros((oa, oa))
+    for rows in _strips(ob, block):
+        g = _pairs(flat[1], flat[0], rows, vb, oa, va)
+        t = -g/(gaps[1][rows, None, :, None]+gaps[0][None, :, None, :])
+        ooa -= t.transpose(1, 0, 2, 3).reshape(oa, -1) @ g.transpose(1, 0, 2, 3).reshape(oa, -1).T
+        del g, t
+    values[:, 0, 1] += (xp.einsum('rab,ba->r', external[0], vva)
+                        + xp.einsum('rab,ba->r', external[1], vvb))
+    values[:, 1, 1] += (xp.einsum('rij,ij->r', internal[0], ooa)
+                        + xp.einsum('rij,ij->r', internal[1], oob))
+
+    closest = []
+    for r, w in enumerate(host(energies)):
+        rotated = [b[r] @ f[:, o:, o:]-f[:, :o, :o] @ b[r]
+                   for f, b, (o, _) in zip(factors, vectors, shape)]
+        rotated = [xp.ascontiguousarray(d.reshape(len(d), -1).T) for d in rotated]
+        nearest = xp.asarray(xp.inf)
+        blocks = [(0, 0, rows) for rows in _strips(oa, block)]
+        blocks += [(1, 1, rows) for rows in _strips(ob, block)]
+        blocks += [(0, 1, rows) for rows in _strips(oa, block)]
+        for s, q, rows in blocks:
+            (o, v), (n, m) = shape[s], shape[q]
+            shifted = gaps[s][rows, None, :, None]+gaps[q][None, :, None, :]-w
+            nearest = xp.minimum(nearest, abs(shifted).min())
+            if float(nearest) <= denom_tol:
+                raise ValueError('CIS(D) pole in a shifted doubles denominator')
+            u = (_pairs(rotated[s], flat[q], rows, v, n, m)
+                 + _pairs(flat[s], rotated[q], rows, v, n, m))
+            if s == q:
+                u = u-u.swapaxes(2, 3)
+                values[r, 3, 0] -= .25*xp.sum(u*u/shifted)
+            else:
+                values[r, 3, 1] -= xp.sum(u*u/shifted)
+            del u, shifted
+        closest.append(nearest)
+    return values, xp.stack(closest)
+
+
+def _unrestricted(td, auxbasis, block_size, denom_tol, root_tol):
+    """Unscaled RI terms for spin-conserving UHF CIS on CPU or GPU."""
+    from . import _utd
+    from ._frozen_td import _Window
+    _check_controls(block_size, denom_tol, root_tol)
+    mf, mol = td._scf, td.mol
+    if (hasattr(mf, 'xc') or getattr(mf, 'with_df', None) is not None
+            or getattr(td, 'with_solvent', None) is not None
+            or hasattr(mol, 'lattice_vectors') or mol.cart or np.any(mol.atom_charges() == 0)
+            or getattr(mf, 'mm_mol', None) is not None):
+        raise NotImplementedError('requires conventional molecular UHF CIS in a spherical basis')
+    frozen = getattr(td, 'frozen', None)
+    plain = copy(td)
+    plain.frozen = None
+    nelec, nmo, tda = _utd.reference(plain)
+    if not tda:
+        raise NotImplementedError('only real CIS (TDA) amplitudes are supported')
+    xp = array_module(mf.mo_coeff[0])
+    occ = host(mf.mo_occ)
+    ncore = core_count(frozen, occ[0]+occ[1], min(nelec))
+    if ncore and xp is not np:
+        raise NotImplementedError('a frozen UHF core needs the CPU response with td.frozen')
+    windows = [_Window(n-ncore, nmo-n, slice(0, n-ncore), slice(0, nmo-n)) for n in nelec]
+    energies, x, _ = _utd._existing(td, windows, True, xp)
+    if not bool(xp.allclose(x @ x.T, xp.eye(len(energies)), atol=1e-6, rtol=0)):
+        raise ValueError('alpha and beta amplitudes violate the joint X normalization')
+    action, _ = td.gen_vind()
+    error = host(abs(action(x)-xp.asarray(energies)[:, None]*x).max(axis=1))
+    if not np.isfinite(error).all() or error.max() > root_tol:
+        raise ValueError('response eigenvector residual exceeds root_tol')
+    vectors, channels, start = [], [], 0
+    for w, c in zip(windows, mf.mo_coeff):
+        block = x[:, start:start+w.size].reshape((len(energies),)+w.shape)
+        start += w.size
+        vectors.append(block)
+        channels.append(_utd.Channel(c[:, ncore:w.no+ncore], c[:, w.no+ncore:], block, block, block))
+    gaps, coefficients = [], []
+    for e, c, n in zip(mf.mo_energy, mf.mo_coeff, nelec):
+        eps = xp.asarray(e)
+        gaps.append(eps[None, n:]-eps[ncore:n, None])
+        coefficients.append(c[:, ncore:])
+    if not all(bool(xp.all(xp.isfinite(g) & (g > 0))) for g in gaps):
+        raise ValueError('a positive reference orbital gap is required')
+    if auxbasis is None:
+        from pyscf import df
+        auxbasis = df.make_auxbasis(mol, mp2fit=True)
+    factors = [_factors(mol, c, auxbasis, xp) for c in coefficients]
+    terms, closest = _spin_terms(factors, gaps, energies, vectors, xp, block_size, denom_tol)
+    terms = host(terms)
+    if not np.isfinite(terms).all():
+        raise RuntimeError('nonfinite RI-CIS(D) correction')
+    states = _utd.States(tuple(channels), energies, True, error)
+    s2 = _utd.spin_square(mf, states)
+    components = np.column_stack((terms[:, :3].sum(axis=1), terms[:, 3]))
+    return dict(uncorrected=np.array(energies, dtype=float), components=components,
+                channels=_CHANNELS, external=terms[:, 0], internal=terms[:, 1], v3=terms[:, 2],
+                direct=terms[:, 3], min_abs_denominator=host(closest),
+                backend='cpu' if xp is np else 'gpu', root_residual=error, tda=True,
+                singlet=None, reference='UHF', s2=s2['s2'], reference_s2=s2['reference_s2'],
+                naux=len(factors[0]), auxbasis=auxbasis, ncore=ncore)
+
+
+def _evaluate(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projection='x+y', rs=None):
+    """Unscaled RI terms for RHF CIS or a checked double-hybrid parent."""
+    _check_controls(block_size, denom_tol, root_tol)
     mf = td._scf
     mol, occ, no = _reference(mf)
     if (hasattr(mf, 'xc') != ks or not isinstance(getattr(td, 'singlet', None), (bool, np.bool_))
@@ -198,4 +370,5 @@ def _evaluate(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projection='
                 external=terms[:, 0], internal=terms[:, 1], v3=terms[:, 2],
                 direct=terms[:, 3], min_abs_denominator=host(xp.stack(minimum)),
                 backend='cpu' if xp is np else 'gpu', root_residual=error, tda=tda,
-                singlet=bool(td.singlet), naux=len(factors), auxbasis=auxbasis, ncore=ncore)
+                singlet=bool(td.singlet), reference='RHF', naux=len(factors), auxbasis=auxbasis,
+                ncore=ncore)

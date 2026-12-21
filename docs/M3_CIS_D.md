@@ -1,10 +1,11 @@
-# RI-CIS(D) for RHF singlets and triplets
+# RI-CIS(D) for RHF and UHF references
 
 [G05](Electrolites_Next_Development_Plan.md) adds a perturbative doubles
 correction to a converged CIS excitation energy. The orbital energies,
-CIS roots and singles amplitudes come from conventional RHF and its TDA
-kernel. Only the correction uses resolution of the identity (RI).
+CIS roots and singles amplitudes come from conventional RHF or UHF and
+its TDA kernel. Only the correction uses resolution of the identity (RI).
 All energies returned by [cis_d](../electrolites/cis_d.py) are in hartree.
+Open-shell references are described under [unrestricted references](#unrestricted-references).
 
 ## Usage
 
@@ -43,6 +44,8 @@ only the energies would misassign transition properties.
 | `components`, `channels` | Four unscaled columns in CTss, CTos, CUss, CUos order |
 | `external`, `internal`, `v3`, `direct` | Same- and opposite-spin columns of XE, XI, V3 and U |
 | `scaling`, `singlet`, `backend`, `auxbasis`, `naux` | Coefficients, spin, device and fitting information |
+| `reference` | `'RHF'` or `'UHF'`. For UHF `singlet` is `None` |
+| `s2`, `reference_s2` | UHF only: ⟨S²⟩ of each CIS root and of the reference |
 | `min_abs_denominator`, `root_residual` | Closest shifted denominator and largest absolute CIS residual per root |
 
 The default coefficients are all one. `rescale` returns a new result
@@ -95,14 +98,84 @@ $b^\mathsf{T} b$ and $bb^\mathsf{T}$. The V3 contractions use the
 respective partners $h+s g$ and $g+s h$. The shift is the dot product
 of the four coefficients with T(ss), T(os), U(ss), U(os).
 
+## Unrestricted references
+
+`cis_d.analyze` also accepts spin-conserving UHF TDA from PySCF or
+gpu4pyscf. The result has the same keys and the same four channels.
+
+```python
+mol = gto.M(atom='O 0 0 0; H 0 0 .97', spin=1, basis='def2-svp')
+mf = scf.UHF(mol).run(conv_tol=1e-12, conv_tol_grad=1e-9)
+td = mf.TDA().run(nstates=8, conv_tol=1e-9)
+r = cis_d.analyze(td, auxbasis='def2-svp-ri')
+print(r['excitation'], r['s2'])
+```
+
+This prints 0.00239, 0.16270 and 0.30221 Eh for the first three roots,
+with ⟨S²⟩ 0.757, 0.759 and 2.397. With `nstates=3` PySCF's Davidson
+solver skipped the 4.65 eV root. With six roots and `conv_tol=1e-10`
+one root stayed unconverged, which `analyze` rejects. Request extra
+roots or check them with a dense solve. The
+[benchmark](../benchmarks/ucis_d.py) provides `dense(mf, nroots)`.
+For a frozen core set the integer `td.frozen` before solving on the CPU.
+The same number of the lowest orbitals is frozen in each spin. GPU
+frozen cores are not supported because gpu4pyscf 1.8.1 has no
+`frozen` option for UHF TDA.
+
+The spin-orbital expressions are Eqs. (8), (11) and (14) of
+[Head-Gordon et al. (1994)](https://doi.org/10.1016/0009-2614%2894%2900070-0):
+
+$$
+\omega^{(D)}=-\frac14\sum_{ijab}\frac{(u_{ij}^{ab})^2}{\Delta_{ij}^{ab}-\omega}
++\sum_{ia}b_i^a v_i^a ,
+$$
+
+$$
+v_i^a=\frac12\sum_{jkbc}\langle jk\|bc\rangle
+\left(b_i^b a_{jk}^{ca}+b_j^a a_{ik}^{cb}+2b_j^b a_{ik}^{ac}\right),
+$$
+
+with $a_{ij}^{ab}=-\langle ij\|ab\rangle/\Delta_{ij}^{ab}$ and the unit
+vector $b$ over both spins. The three terms of $v$ are XE, XI and V3.
+Each channel is labeled by the spin of its pair. In U this is the
+doubly excited pair. In T it is the MP2 pair $a$. Same-spin means αα
+plus ββ. The code evaluates each spin block with RI factors $L^\sigma$
+in its own orbitals. For the opposite-spin pair $i a\in\alpha$,
+$j b\in\beta$:
+
+$$
+u_{ia,jb}=\sum_P\left(D^{\alpha P}_{ia}L^{\beta P}_{jb}
++L^{\alpha P}_{ia}D^{\beta P}_{jb}\right),
+\qquad D^\sigma=b^\sigma L^\sigma_{vv}-L^\sigma_{oo}b^\sigma .
+$$
+
+V3 contracts $a$ with $\Omega_{kc}=\sum_{jb}\langle jk\|bc\rangle b_j^b$,
+the action of the TDHF B matrix on $b$. For $kc$ of spin σ,
+$\Omega^\sigma=\sum_P(q^P_\alpha+q^P_\beta)L^{\sigma P}_{ov}
+-\sum_P L^{\sigma P}_{ov}b^{\sigma\mathsf T}L^{\sigma P}_{ov}$ with
+$q^P_\sigma=\sum_{jb}L^{\sigma P}_{jb}b^\sigma_{jb}$. The MP2 parts of XE
+and XI do not depend on the root. They are formed once and contracted
+with $b^{\sigma\mathsf T}b^\sigma$ and $b^\sigma b^{\sigma\mathsf T}$.
+The occupied α block of the opposite-spin XI needs every α index, so
+it is accumulated in a second pass over β strips. U and the pole check
+loop over roots, as for RHF. `s2` is the CIS ⟨S²⟩ of the
+[unrestricted spectra](M3_UXAS.md#choosing-windows-and-interpreting-results).
+
+For a closed-shell UHF reference the spin blocks are equal. A singlet
+has $b^\alpha=b^\beta=b/\sqrt2$ and an $M_S=0$ triplet
+$b^\alpha=-b^\beta=b/\sqrt2$. The UHF channels then reduce to the RHF
+expressions above. UHF TDA does not produce $M_S=\pm1$ triplets.
+
 ## Scope and failure modes
 
-The current implementation requires real canonical RHF orbitals for an
+The RHF path requires real canonical RHF orbitals for an
 all-electron molecule in vacuum, a spherical basis and positive
 excitation energies. The default uses all orbitals. For a leading
 [frozen occupied core](M3_FROZEN_TD.md) use `cis_d.solve_frozen` before
-analysis. The code rejects KS, unrestricted, full response, density-fitted
-SCF, ECP, arbitrary orbital masks and solvent inputs.
+analysis. The UHF path has the same requirements for both spins and
+supports an integer CPU `td.frozen`. The code rejects KS, ROHF, full
+response, density-fitted SCF, ECP, arbitrary orbital masks and solvent
+inputs.
 For a double-hybrid response use [dh_td](M3_DH_TD.md), which checks
 the RKS parent and supports TDA and full TDDFT. Corrections to
 transition moments and analytic CIS(D) gradients remain open.
@@ -173,6 +246,62 @@ U channel and 7.07e-8 Eh for the unscaled corrected energies. Both
 repetitions of the correction on each solved reference returned the same
 four channels. The maximum CIS residual was 6.30e-13 Eh.
 
+## UHF checks
+
+The [UHF tests](../tests/test_ucis_d.py) build FCI strings with
+separate α and β orbitals in PySCF `direct_uhf`. Each Fock matrix of
+the fitted normal-ordered Hamiltonian is diagonal in its own orbitals.
+Projecting H|CIS⟩ onto αα, ββ and αβ doubles gives U(ss) and U(os).
+The triples of the singles operator on the MP2 vector, minus the MP2
+energy, give T. Roots 1, 4 and 6 of doublet NH₂ and triplet CH₂
+(STO-3G) agree in all four channels within 1e-10 Eh, as do three roots
+with one frozen orbital. The other tests compare:
+
+- UHF from RHF orbitals of water with RHF singlets and $M_S=0$ triplets,
+  all eight XE, XI, V3 and U columns within 1e-12 Eh;
+- triplet CH₂ with the α and β electrons exchanged, within 1e-12 Eh;
+- a noninteracting fragment with its own MP2 pairs, for random spin
+  blocks of different sizes, within 1e-13 Eh;
+- a rotation inside each exactly degenerate pair of planar CH₃,
+  within 1e-10 Eh;
+- strip sizes, phases and invalid inputs.
+
+[The ORCA 7.0.0 UHF data](../benchmarks/data/ucis_d_orca7.json) store
+the decks, ⟨S²⟩, the unscaled component table and the excitation
+energies of the full, SCS and four single-channel runs. They use
+UHF/def2-SVP, def2-SVP/C, no frozen orbitals, no COSX, DCorr 4 and
+3 roots. The cases are OH, NH₂ and t-butyl doublets, triplet CH₂ and
+closed-shell water. The t-butyl geometry is generated in the benchmark
+and has 101 basis functions. Electrolites solves 5 dense CIS roots and
+compares the first 3. Each case gives 18 energy comparisons, 90 over
+the five cases.
+
+| Maximum absolute error against ORCA (Eh) | Values | CPU | GPU |
+|---|---:|---:|---:|
+| Unscaled and SCS excitation | 30 | 4.88e-7 | 4.88e-7 |
+| Single-channel excitation | 60 | 3.09e-7 | 3.09e-7 |
+| XE, XI, V3, T and U by spin (5 decimals) | 150 | 4.98e-6 | 4.98e-6 |
+| Recovered bare CIS | 15 | 6.99e-9 | 7.05e-9 |
+| Recovered individual T and U shifts | 60 | 3.08e-7 | 3.08e-7 |
+| ⟨S²⟩ (6 decimals) | 15 | 8.06e-6 | 8.06e-6 |
+
+Water is the largest error in both tables, as in the RHF data.
+The third OH and NH₂ roots are quartet-like (⟨S²⟩ 2.40 and 2.56) and
+the water roots alternate between triplets and a singlet. ORCA and
+Electrolites agree on each ⟨S²⟩. The
+second and third t-butyl roots are degenerate and agree channel by
+channel, as the rotation test requires. In ORCA's SCS output the
+v(ext), v(int), v(3), Triples and u columns are scaled values in Eh
+under an eV heading. The Final, Init. and Total columns are in eV. The
+comparison uses the unscaled component table and the energies in
+`calc.property.txt`. The minimum shifted denominator is 0.625 Eh and
+the largest CIS residual 1.4e-12 Eh. Over all five solved roots the
+separately converged CPU and GPU references agree within 2.3e-10 Eh
+for corrected excitations and 8.9e-11 Eh for channels.
+
+`python -m benchmarks.ucis_d --write DIR` writes the 30 decks.
+`--read DIR` extracts the data after running ORCA in each directory.
+
 ## Execution and memory
 
 Perlmutter measurements used one A100 (40 GiB), four CPU threads and
@@ -197,6 +326,21 @@ mark observed during sampling.
 |---|---:|---:|---:|---:|
 | H₂O | 24 / 76 | 17.66 | 2434 | 1222 |
 | TiOCl₂ | 81 / 315 | 22.58 | 2614 | 2208 |
+
+For UHF, repeated corrections of 5 roots took 0.019–0.021 s for the
+small cases and 1.80 s for t-butyl (101 / 318) on four EPYC 7763
+threads. The pair GEMMs took 0.97 s of the t-butyl time and the RI
+factors 0.21 s. One A100 took 0.17–0.20 s for the small cases and
+0.25 s for t-butyl. The first GPU correction of a process took 0.86 s
+for OH. Host high-water marks of the t-butyl processes, including SCF
+and the dense CIS solve, were 945 MiB on the CPU and 1987 MiB with
+the GPU.
+The UHF loops hold one strip of `block_size × nocc × nvir²` per spin
+block and, per root, the rotated factors $D^\sigma$ of both spins.
+For the GPU t-butyl reference the SCF started from the CPU density with
+`conv_tol=1e-9` and `conv_tol_grad=1e-7`. With 1e-12 the gpu4pyscf
+energy kept rising by 1e-10 Eh per cycle and differed from the CPU
+by 3.7e-9 Eh.
 
 For comparison, a separate eight-thread CPU run took 0.009 s on water
 and 0.79–0.80 s on TiOCl₂ for each repeat correction. These small cases
