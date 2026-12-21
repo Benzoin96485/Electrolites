@@ -50,3 +50,24 @@ def test_gpu_doubles(model, tda, singlet, control):
     assert errors.pop('terms', 0.) < 5.5e-6
     assert max(values['correction'] for values in errors.values()) < 4e-7
     assert max(values['excitation'] for values in errors.values()) < tol
+
+
+@pytest.mark.parametrize('model,tda,control', [
+    ('B2PLYP', False, 'global'), ('WB2PLYP', True, 'nori'), ('RSX-QIDH', False, 'rijonx'),
+])
+def test_gpu_open_shell(model, tda, control):
+    from benchmarks import udh_td
+    out = []
+    for device in (False, True):
+        mf = udh_td.solve(udh_td.molecule('nh2'), model, control, device)
+        td = udh_td.dense(mf, tda)
+        out.append(dh_td.analyze(td, model, auxbasis='def2-svp-ri', block_size=2,
+                                 doubles='orca7-nori' if control == 'nori' else 'coulomb'))
+    cpu, gpu = out
+    assert gpu['backend'] == 'gpu' and gpu['reference'] == cpu['reference'] == 'UKS'
+    for key in ('components', 'external', 'internal', 'v3', 'uncorrected', 'excitation'):
+        np.testing.assert_allclose(gpu[key], cpu[key], atol=1e-8, rtol=0)
+    errors = udh_td.compare('nh2', control, gpu)
+    assert errors.pop('parent') < 2.5e-6
+    assert errors.pop('terms') < 5.5e-6
+    assert max(v['correction'] for v in errors.values()) < 5e-7

@@ -5,6 +5,7 @@ models to the [nine global models](M3_DH_TD.md). They share the
 [spin-resolved RI-CIS(D) contractions](M3_CIS_D.md). The controls below
 use closed-shell all-electron RKS, singlet and triplet TDA and full TDDFT,
 real orbitals in a spherical basis, vacuum and all orbitals active.
+[Open shells](M3_DH_TD.md#open-shell-references) use UKS with the same options.
 [Separate controls](M3_FROZEN_TD.md) cover a frozen occupied core.
 The correction changes the excitation energies in the original root
 order. It does not provide corrected transition moments or gradients.

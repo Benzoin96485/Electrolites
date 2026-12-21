@@ -135,7 +135,7 @@ def analyze(td, *, auxbasis=None, scaling=(1., 1., 1., 1.), block_size=4,
     """
     scale = _scale(scaling)
     if host(td._scf.mo_occ).ndim == 2:
-        result = _unrestricted(td, auxbasis, block_size, denom_tol, root_tol)
+        result = _unrestricted(td, auxbasis, block_size, denom_tol, root_tol, ks=False)
     else:
         result = _evaluate(td, auxbasis, block_size, denom_tol, root_tol, ks=False)
     result['cis'] = result.pop('uncorrected')
@@ -165,7 +165,7 @@ def _spin_terms(factors, gaps, energies, vectors, xp, block, denom_tol):
 
     factors[s] are (P,p,q) MO factors of spin s with its occupied orbitals
     first, gaps[s] the (o_s, v_s) orbital gaps and vectors[s] the spin blocks
-    of unit-norm CIS vectors, (root, o_s, v_s). Returns (root, XE/XI/V3/U,
+    of the singles vectors, (root, o_s, v_s), with unit norm for CIS. Returns (root, XE/XI/V3/U,
     same/opposite spin), classified by the spin of the pair, and the closest
     shifted denominator of each root.
     """
@@ -249,36 +249,42 @@ def _spin_terms(factors, gaps, energies, vectors, xp, block, denom_tol):
     return values, xp.stack(closest)
 
 
-def _unrestricted(td, auxbasis, block_size, denom_tol, root_tol):
-    """Unscaled RI terms for spin-conserving UHF CIS on CPU or GPU."""
+def _unrestricted(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projection='x+y', rs=None):
+    """Unscaled RI terms for UHF CIS or a checked UKS double-hybrid parent."""
     from . import _utd
     from ._frozen_td import _Window
     _check_controls(block_size, denom_tol, root_tol)
     mf, mol = td._scf, td.mol
-    if (hasattr(mf, 'xc') or getattr(mf, 'with_df', None) is not None
+    if (hasattr(mf, 'xc') != ks or (not ks and getattr(mf, 'with_df', None) is not None)
             or getattr(td, 'with_solvent', None) is not None
             or hasattr(mol, 'lattice_vectors') or mol.cart or np.any(mol.atom_charges() == 0)
             or getattr(mf, 'mm_mol', None) is not None):
-        raise NotImplementedError('requires conventional molecular UHF CIS in a spherical basis')
+        method = 'UKS' if ks else 'UHF CIS'
+        raise NotImplementedError(f'requires conventional molecular {method} in a spherical basis')
     frozen = getattr(td, 'frozen', None)
     plain = copy(td)
     plain.frozen = None
     nelec, nmo, tda = _utd.reference(plain)
-    if not tda:
+    if not ks and not tda:
         raise NotImplementedError('only real CIS (TDA) amplitudes are supported')
     xp = array_module(mf.mo_coeff[0])
     occ = host(mf.mo_occ)
     ncore = core_count(frozen, occ[0]+occ[1], min(nelec))
     if ncore and xp is not np:
-        raise NotImplementedError('a frozen UHF core needs the CPU response with td.frozen')
+        raise NotImplementedError('a frozen unrestricted core needs the CPU response with td.frozen')
     windows = [_Window(n-ncore, nmo-n, slice(0, n-ncore), slice(0, nmo-n)) for n in nelec]
-    energies, x, _ = _utd._existing(td, windows, True, xp)
-    if not bool(xp.allclose(x @ x.T, xp.eye(len(energies)), atol=1e-6, rtol=0)):
-        raise ValueError('alpha and beta amplitudes violate the joint X normalization')
+    energies, x, y = _utd._existing(td, windows, tda, xp)
+    metric = x @ x.T if tda else x @ x.T-y @ y.T
+    if not bool(xp.allclose(metric, xp.eye(len(energies)), atol=1e-6, rtol=0)):
+        raise ValueError('alpha and beta amplitudes violate the joint X,Y normalization')
+    # Test both response equations even if the doubles use X alone.
+    flat = x if tda else xp.hstack((x, y))
     action, _ = td.gen_vind()
-    error = host(abs(action(x)-xp.asarray(energies)[:, None]*x).max(axis=1))
+    error = host(abs(action(flat)-xp.asarray(energies)[:, None]*flat).max(axis=1))
     if not np.isfinite(error).all() or error.max() > root_tol:
         raise ValueError('response eigenvector residual exceeds root_tol')
+    if not tda and projection == 'x+y':
+        x = x+y
     vectors, channels, start = [], [], 0
     for w, c in zip(windows, mf.mo_coeff):
         block = x[:, start:start+w.size].reshape((len(energies),)+w.shape)
@@ -295,19 +301,19 @@ def _unrestricted(td, auxbasis, block_size, denom_tol, root_tol):
     if auxbasis is None:
         from pyscf import df
         auxbasis = df.make_auxbasis(mol, mp2fit=True)
-    factors = [_factors(mol, c, auxbasis, xp) for c in coefficients]
+    factors = [_factors(mol, c, auxbasis, xp, rs) for c in coefficients]
     terms, closest = _spin_terms(factors, gaps, energies, vectors, xp, block_size, denom_tol)
     terms = host(terms)
     if not np.isfinite(terms).all():
         raise RuntimeError('nonfinite RI-CIS(D) correction')
-    states = _utd.States(tuple(channels), energies, True, error)
-    s2 = _utd.spin_square(mf, states)
+    # No excited-state <S^2> is assigned to a full response vector.
+    s2 = _utd.spin_square(mf, _utd.States(tuple(channels), energies, tda, error))
     components = np.column_stack((terms[:, :3].sum(axis=1), terms[:, 3]))
     return dict(uncorrected=np.array(energies, dtype=float), components=components,
                 channels=_CHANNELS, external=terms[:, 0], internal=terms[:, 1], v3=terms[:, 2],
                 direct=terms[:, 3], min_abs_denominator=host(closest),
-                backend='cpu' if xp is np else 'gpu', root_residual=error, tda=True,
-                singlet=None, reference='UHF', s2=s2['s2'], reference_s2=s2['reference_s2'],
+                backend='cpu' if xp is np else 'gpu', root_residual=error, tda=tda,
+                singlet=None, reference='UKS' if ks else 'UHF', s2=s2.get('s2'), reference_s2=s2['reference_s2'],
                 naux=len(factors[0]), auxbasis=auxbasis, ncore=ncore)
 
 
@@ -370,5 +376,5 @@ def _evaluate(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projection='
                 external=terms[:, 0], internal=terms[:, 1], v3=terms[:, 2],
                 direct=terms[:, 3], min_abs_denominator=host(xp.stack(minimum)),
                 backend='cpu' if xp is np else 'gpu', root_residual=error, tda=tda,
-                singlet=bool(td.singlet), reference='RHF', naux=len(factors), auxbasis=auxbasis,
+                singlet=bool(td.singlet), reference='RKS' if ks else 'RHF', naux=len(factors), auxbasis=auxbasis,
                 ncore=ncore)

@@ -418,7 +418,7 @@ register('rocis_rixs', 'rocis_rixs',
 
 register('dh_td', 'dh_td',
          doc='[roadmap G05/A05] Global and long-range corrected double-hybrid TDA and TDDFT '
-             'excitation energies with RI doubles on CPU or GPU, including '
+             'excitation energies with RI doubles on CPU or GPU for RKS and UKS, including '
              'spin-component and opposite-spin scaling and frozen cores.')
 
 register('xas', 'xas',
