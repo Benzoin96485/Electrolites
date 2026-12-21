@@ -87,3 +87,27 @@ def test_gpu_scan():
     # reduction order alone changed this map by about 1.3e-11 of the peak.
     for key in ('total', 'direct', 'interference'):
         assert np.max(abs(point[key]-maps[key])) < 1.e-10*maps['total'].max()
+
+
+def test_gpu_scan_widths():
+    from gpu4pyscf import scf as gpu_scf
+    from electrolites import rocis_convergence
+    mol = gto.M(atom='P 0 0 0; H 0 1.041 .965; H .07 -1.05 .962',
+                basis='def2-svp', spin=1, verbose=0)
+    mf = gpu_scf.ROHF(mol).run(conv_tol=1.e-11, conv_tol_grad=1.e-9, max_cycle=150)
+    parent = rocis_rixs.analyze(mf, (2, 4, 5, 7, 0, 10), higher=12, soc_scale=1.,
+                                complete_multiplets=True)
+    assert parent['backend'] == 'gpu' and type(parent['hole_operators']) is np.ndarray
+    n = parent['sectors'][0]['retained_roots']
+    counts = [(None, 12, 0), (n-4, 6, 0), (n-8, 12, 0)]
+    x, y = np.linspace(132., 146., 31), np.linspace(-1., 15., 29)
+    widths = dict(gamma_ev={'L2': .9, 'L3': .3}, fwhm_ev=.37, elastic=True)
+    gpu = rocis_convergence.rixs(parent, counts, x, y, **widths)
+    cpu = rocis_convergence.rixs(parent, counts, x, y, device='cpu', **widths)
+    assert gpu['backend'] == 'gpu' and cpu['backend'] == 'cpu'
+    scale = gpu['reference']['total'].max()
+    for a, b in zip(gpu['points'], cpu['points']):
+        assert type(a['gamma_ev']) is np.ndarray
+        np.testing.assert_allclose(a['gamma_ev'], b['gamma_ev'], atol=1.e-12)
+        for key in ('total', 'direct', 'interference'):
+            assert np.max(abs(a[key]-b[key])) < 1.e-11*scale

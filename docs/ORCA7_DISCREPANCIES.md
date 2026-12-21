@@ -662,6 +662,34 @@ nonzero fields. The one-photon tables reproduce the Electrolites
 truncation effect within $5\times10^{-5}$ in relative integrated
 difference. The observation therefore does not depend on the root count.
 
+### Width ranges in orca_mapspc
+
+**Assessment.** The KHD expression in §5.8.4 has widths $\Gamma_V$ and
+$\Gamma_F$ for each intermediate and final state. ORCA 7.0.0 gives them
+only in `orca_mapspc`: constants (`-w`, `-g`), $k\sqrt E$ (`-kw`, `-kg`)
+or energy ranges in `paras.inp`. A range sets the width of every pole
+at a grid point that falls inside it. It does not follow the core-hole
+character of a state. Electrolites assigns each [level its own width](M3_ROCIS_RIXS.md#core-hole-widths)
+and does not reproduce the grid ranges.
+
+The PH₂ `NRoots 31` SOC file of the [root series](M3_ROCIS_ROOTS.md#orca-root-series)
+was plotted on 501 incident points over 133–135.5 eV and 111 loss
+points over −1 to 10 eV with Lorentzian widths. Two incident ranges
+with 0.2 and 0.8 eV make the loss-integrated incident profile jump
+at the boundary, by 2.9% of its maximum in one 0.005 eV step at
+134.2 eV and by 9.3% at 134.0 eV when the boundary moves. Equal
+widths in both ranges reproduce the constant map exactly. The ranged
+map equals two constant-width maps joined at the boundary, with the
+first range including its upper end. The largest difference is zero
+for the total and direct maps on the incident axis. On the loss axis
+at 6 eV it is $1.1\times10^{-15}$ of the peak for the total and
+$1.6\times10^{-12}$ for the direct map.
+Joining with the boundary in the second range leaves 2.9% and 9.3% on
+the incident axis. Per-state widths would give continuous maps. The
+`-kw` and `-kg` forms were not tested. `python -m
+benchmarks.rocis_rixs_widths --orca-splice RANGED LOW HIGH BOUND AXIS`
+repeats the comparison for three `*_total_rixs.dat` files.
+
 ### Single intermediate state and elastic switch
 
 In `pilot/h2op-17-0-1` the spin-free file contains one intermediate

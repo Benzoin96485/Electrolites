@@ -412,7 +412,8 @@ register('rocis_soc', 'rocis_soc',
 
 register('rocis_rixs', 'rocis_rixs',
          doc='[roadmap G03] Resonant ROCIS scattering with two donor windows, '
-             'optional SOC and coherent intensity maps on CPU or GPU.')
+             'optional SOC, core-hole widths from the character of each level '
+             'and coherent intensity maps on CPU or GPU.')
 
 register('dh_td', 'dh_td',
          doc='[roadmap G05/A05] Global and long-range corrected double-hybrid TDA and TDDFT '

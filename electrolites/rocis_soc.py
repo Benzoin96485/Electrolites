@@ -6,7 +6,7 @@ from pyscf.data import nist
 
 from . import ops, rocis, rohf_cis, somf
 from ._population import array_module, host
-from ._rocis_soc import core_holes, operators
+from ._rocis_soc import core_holes, hole_operators, operators
 from .ecd import gauge_origin
 
 __all__ = ['analyze', 'l_edge', 'group_lines', 'spectrum']
@@ -146,7 +146,7 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
             method='exact', somf_device='auto', auxbasis='def2-universal-jfit', soc_scale=1.,
             temperature=10., initial=None, origin='charge', block_size=32,
             stationarity_tol=1.e-6, max_memory=None, resolve_core=False, dftcis=None, pno=None,
-            complete_multiplets=False):
+            complete_multiplets=False, core_shell=None):
     """Mix the high-spin ROCIS roots of one calculation, including all M.
 
     For ROKS pass dftcis as in rocis.analyze. S-1 requires closed
@@ -164,7 +164,11 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
     above this set. f_length includes population factors. Dipole matrices
     are relative to the reference permanent dipole. Energy units are Hartree
     except energy_ev and levels_cm. Set resolve_core for the 2p hole
-    analysis used by l_edge. All returned arrays are on the host.
+    analysis used by l_edge. core_shell=(ncore, l) stores hole_operators
+    in the (root, M) basis for the first ncore closed donors, an s (l=0)
+    or complete p (l=1) shell, as used by rocis_rixs. With soc_scale=0 a
+    p hole is shared one third j=1/2 and two thirds j=3/2. All returned
+    arrays are on the host.
     """
     requests = rocis._requests(nroots, higher, lower)
     if not isinstance(method, str) or method not in somf.PRESETS:
@@ -182,6 +186,10 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
         raise ValueError('complete_multiplets must be a boolean')
     if resolve_core:
         orbwin = _core_window(mf, orbwin)
+    if core_shell is not None and (
+            np.shape(core_shell) != (2,) or core_shell[1] not in (0, 1)
+            or not isinstance(core_shell[0], (int, np.integer)) or core_shell[0] < 1):
+        raise ValueError('core_shell must be (ncore, l) with l 0 or 1')
     point = gauge_origin(mf.mol, origin)
     if not np.isfinite(point).all():
         raise ValueError('origin must be finite')
@@ -195,11 +203,16 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
         checks['workspace_mb'] += extra
         if checks['workspace_mb'] > (mf.max_memory if max_memory is None else max_memory):
             raise MemoryError(f"complete multiplets require {checks['workspace_mb']:.1f} MB")
+    # Without SOC the j levels of a p shell share each hole statistically.
+    spinors = core_shell is not None and core_shell[1] == 1 and soc_scale != 0
     compute_soc = resolve_core or soc_scale != 0
     z, r = _integrals(mf, c, point, method, device, auxbasis, compute_soc)
     result = _mix(sectors, soc_scale*z, r)
     if resolve_core:
         result.update(core_holes(sectors, z, result['vectors']))
+    if core_shell is not None:
+        ops, w = hole_operators(sectors, z, *core_shell, spinors=spinors)
+        result.update(hole_operators=host(ops), core_spinor_energy=w)
     _sticks(result, initial, temperature)
     result.update(**checks, sectors=diagnostics, method=method, soc_scale=soc_scale,
                   reference_weight=float(diagnostics[0]['coeff'][0, 0]**2),
