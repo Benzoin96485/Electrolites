@@ -90,9 +90,9 @@ def test_matched_orca(model, tda, singlet):
         b = dh_td.analyze(other, 'SCS/SOS-B2PLYP21', auxbasis='def2-svp-ri')
         np.testing.assert_allclose(b['excitation'], scaled['excitation'], atol=1e-12, rtol=0)
         assert a['model'] == 'B2PLYP'
-        with pytest.raises(ValueError, match='different RKS parent'):
+        with pytest.raises(ValueError, match='different KS parent'):
             dh_td.reweight(a, 'PBE0-DH')
-        with pytest.raises(ValueError, match='RKS parent'):
+        with pytest.raises(ValueError, match='KS parent'):
             dh_td.analyze(td, 'B2GP-PLYP')
         other.xy = [(x, -y) for x, y in td.xy]
         with pytest.raises(ValueError, match='residual'):
@@ -138,5 +138,5 @@ def test_lc_orca(model, tda, singlet, control):
         with pytest.raises(ValueError, match='inconsistent'):
             compare('water', default, 'nori')
         mf.omega = .5
-        with pytest.raises(ValueError, match='RKS parent'):
+        with pytest.raises(ValueError, match='KS parent'):
             dh_td.analyze(td, model)

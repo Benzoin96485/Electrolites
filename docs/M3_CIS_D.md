@@ -177,7 +177,7 @@ supports an integer CPU `td.frozen`. The code rejects KS, ROHF, full
 response, density-fitted SCF, ECP, arbitrary orbital masks and solvent
 inputs.
 For a double-hybrid response use [dh_td](M3_DH_TD.md), which checks
-the RKS parent and supports TDA and full TDDFT. Corrections to
+the RKS or [UKS](M3_DH_TD.md#open-shell-references) parent and supports TDA and full TDDFT. Corrections to
 transition moments and analytic CIS(D) gradients remain open.
 
 The code checks the CIS metric, convergence and residual against

@@ -36,7 +36,7 @@ def test_orca(name):
     np.testing.assert_array_equal(cis_d.rescale(a, [0]*4)['excitation'], td.e)
 
 
-def _determinants(td, root, auxbasis):
+def _determinants(td, root, auxbasis, *, nonunit=False):
     """Project H|CIS> onto doubles and H|0> onto MP2 pairs in UHF determinants."""
     mf, mol = td._scf, td.mol
     (xa, xb), _ = td.xy[root]
@@ -84,7 +84,9 @@ def _determinants(td, root, auxbasis):
     ground = np.zeros_like(den)
     ground[0, 0] = 1
     singles = excite(ground)
-    np.testing.assert_allclose(np.sum(singles**2), 1., atol=1e-13, rtol=0)
+    norm2 = np.sum(singles**2)
+    if not nonunit:
+        np.testing.assert_allclose(norm2, 1., atol=1e-13, rtol=0)
     hg, hs = action(ground), action(singles)
     ha_, hb_ = holes[0][:, None], holes[1][None, :]
     same = ((ha_ == 2) & (hb_ == 0)) | ((ha_ == 0) & (hb_ == 2))
@@ -93,7 +95,7 @@ def _determinants(td, root, auxbasis):
     for mask in (same, opposite):
         mp2 = np.zeros_like(den)
         mp2[mask] = -hg[mask]/den[mask]
-        indirect.append(np.sum(hs*excite(mp2))-np.sum(hg*mp2))
+        indirect.append(np.sum(hs*excite(mp2))-norm2*np.sum(hg*mp2))
         direct.append(np.sum(hs[mask]**2/(td.e[root]-den[mask])))
     return indirect+direct
 

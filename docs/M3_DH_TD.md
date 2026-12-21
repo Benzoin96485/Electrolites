@@ -2,7 +2,8 @@
 
 [G05 and A05](Electrolites_Next_Development_Plan.md) cover nine
 global models and [15 long-range corrected models](M3_DH_TD_LC.md)
-for closed-shell molecules. The global entry points in
+for closed-shell molecules and, through UKS, for
+[open shells](#open-shell-references). The global entry points in
 [dh_td](../electrolites/dh_td.py) use conventional RKS, singlet or
 triplet linear response and a spin-resolved RI doubles correction.
 Energies are in hartree and retain the original response root order.
@@ -82,7 +83,7 @@ positive orbital gap checks with RI-CIS(D). It requires a spherical
 basis, real wavefunctions and a nonrelativistic all-electron molecule
 in vacuum. For a leading [frozen occupied core](M3_FROZEN_TD.md) use
 `dh_td.solve_frozen` before analysis. For these global models,
-density-fitted SCF, open shells, corrections to transition
+density-fitted SCF, corrections to transition
 moments and excited-state gradients of these double hybrids remain
 outside the validated scope.
 
@@ -146,6 +147,78 @@ check through level 6, the normalized transition-density overlap with
 the level 3 root exceeded 0.9999998. Roots three and four exchange
 energy order after the perturbative correction. Keeping the parent
 indices preserves their identities.
+
+## Open-shell references
+
+`reference` returns UKS when `mol.spin` is nonzero. `analyze` then
+accepts spin-conserving UKS TDA or full TDDFT for all 24 models,
+including the [LC options](M3_DH_TD_LC.md) `jfit` and
+`doubles='orca7-nori'`.
+
+```python
+from pyscf import gto, tdscf
+from electrolites import dh_td
+
+mol = gto.M(atom='N 0 0 0; H 0 .80 .62; H .05 -.79 .60', spin=1, basis='def2-svp')
+mf = dh_td.reference(mol, 'B2PLYP')
+mf.grids.level = 5
+mf.small_rho_cutoff = 0
+mf.run(conv_tol=1e-11, conv_tol_grad=1e-8)
+td = tdscf.uks.TDA(mf).run(nstates=6, conv_tol=1e-8)
+a = dh_td.analyze(td, 'B2PLYP', auxbasis='def2-svp-ri')
+b = dh_td.reweight(a, 'SCS/SOS-B2PLYP21')
+print(a['excitation'][:3], b['excitation'][:3], a['s2'][:3])
+```
+
+This prints 0.08127, 0.26319 and 0.29709 Eh for B2PLYP, 0.08497,
+0.26775 and 0.30293 Eh for the scaled model, and ⟨S²⟩ 0.756, 0.758
+and 2.571.
+Use `tdscf.uks.TDDFT(mf)` for full response and request a few extra
+roots, since an iterative solver can skip one.
+
+The doubles are the [unrestricted CIS(D) blocks](M3_CIS_D.md#unrestricted-references)
+with KS orbitals, KS orbital energies and the uncorrected root. The
+amplitudes satisfy XᵀX − YᵀY = 1 over both spins together. The spin
+blocks of X+Y (default) or X replace the CIS vector without a further
+normalization. `reference` in the result is `'UKS'` and `singlet` is
+`None`. TDA roots carry ⟨S²⟩ in `s2`, evaluated for a singles
+wavefunction of the KS determinant. It is `None` for full response.
+A closed shell can use `mf.to_uks()` after rerunning its kernel. An
+integer `td.frozen` selects a frozen core on the CPU only.
+`solve_frozen` remains restricted. Spin-flip excitations are not included.
+
+[Tests](../tests/test_udh_td.py) project the fitted Hamiltonian onto
+UKS determinants of NH₂ (STO-3G) and match all four channels within
+1e-10 Eh for TDA, for the forward amplitudes of full response and with
+a frozen orbital. The UKS roots of closed-shell water reproduce the RKS
+singlets and $M_S=0$ triplets in each term within 2e-8 Eh, limited by
+the RKS response solver.
+
+The [ORCA 7.0.0 data](../benchmarks/data/udh_td_orca7.json) come from
+136 UKS calculations with the settings above. Doublet NH₂ and triplet
+CH₂ cover the nine global models with DCorr 4. NH₂ covers the 15 LC
+models with DCorr 1 in both the NoRI and RIJONX controls. Every model
+has three TDA and three full TDDFT roots.
+
+| Maximum absolute discrepancy (Eh) | Values | CPU vs ORCA | GPU vs ORCA |
+|---|---:|---:|---:|
+| Uncorrected excitation, global | 48 | 6.5e-7 | 6.5e-7 |
+| Uncorrected excitation, LC | 72 | 1.8e-6 | 1.8e-6 |
+| Doubles shift | 288 | 2.2e-7 | 2.2e-7 |
+| Corrected excitation | 288 | 1.8e-6 | 1.8e-6 |
+| Spin-resolved XE, XI, V3, T and U (5 decimals) | 960 | 5.0e-6 | 5.0e-6 |
+
+The corrected errors come from the parent roots. CPU and GPU agree
+within 1.6e-9 Eh. Using X alone for the B2PLYP full TDDFT roots raises
+the largest discrepancy from 3.8e-7 to 1.4e-4 Eh, so ORCA uses the same
+X+Y projection as in the closed-shell case. The unit scale of the
+literal WB2GP-PLYP keyword and the mixed NoRI integrals also carry over.
+The RIJONX WB2PLYP decks use looser SCF thresholds because the
+energy fluctuated by 1e-10 Eh and missed 1e-12 in some runs.
+One correction of three roots took 0.2–1.3 s on three CPU threads
+and 0.27–0.46 s on an A100 for these small molecules.
+`python -m benchmarks.udh_td` repeats the comparison and `--write DIR`
+writes the decks.
 
 ## Performance and reproduction
 

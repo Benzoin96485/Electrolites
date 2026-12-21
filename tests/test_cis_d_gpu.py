@@ -69,5 +69,5 @@ def test_gpu_uhf_cis_d(name):
     assert err.pop('bare_cis') < 1e-8
     assert max(err.values()) < 5e-7
     gpu.frozen = 1
-    with pytest.raises(NotImplementedError, match='frozen UHF core'):
+    with pytest.raises(NotImplementedError, match='frozen unrestricted core'):
         cis_d.analyze(gpu, auxbasis='def2-svp-ri')

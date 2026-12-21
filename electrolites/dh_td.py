@@ -1,11 +1,12 @@
 """Global and long-range corrected double-hybrid TDA and TDDFT on CPU or GPU.
 
-Solve the hybrid RKS and response first, then apply the four spin-resolved
+Solve the hybrid RKS or UKS and response first, then apply the four spin-resolved
 RI doubles terms. See docs/M3_DH_TD.md for conventions and controls.
 """
 import numpy as np
 
-from .cis_d import _evaluate, solve_frozen
+from ._population import host
+from .cis_d import _evaluate, _unrestricted, solve_frozen
 from .dhdft import PARAMETERS
 
 __all__ = ['reference', 'analyze', 'reweight', 'solve_frozen', 'MODELS']
@@ -62,15 +63,17 @@ def _model(name):
 
 
 def reference(mol, model, *, gpu=False, jfit=None):
-    """Build an unrun RKS parent. For LC models jfit selects RI-J with exact K."""
+    """Build an unrun RKS parent, or UKS if mol.spin is nonzero.
+
+    For LC models jfit selects RI-J with exact K. For an unrestricted closed
+    shell use mf.to_uks() and run its kernel from the converged density.
+    """
     from pyscf import dft
     name, xc, _ = _model(model)
     lc = _MODELS[name][0] in _LC
     if jfit is not None and not lc:
         raise NotImplementedError('jfit is supported for LC models only')
-    if mol.spin:
-        raise NotImplementedError('TD double hybrids require a closed shell')
-    mf = dft.RKS(mol, xc=xc)
+    mf = (dft.UKS if mol.spin else dft.RKS)(mol, xc=xc)
     if gpu:
         if lc:
             # The device semilocal exchange and the long-range K operator
@@ -90,7 +93,7 @@ def reweight(result, model):
     """Reuse unscaled terms for a model with the identical hybrid parent."""
     name, xc, scale = _model(model)
     if result['parent_xc'] != xc:
-        raise ValueError('new model requires a different RKS parent and response solve')
+        raise ValueError('new model requires a different KS parent and response solve')
     if result.get('doubles') == 'orca7-nori' and name == 'WB2GP-PLYP':
         # The literal ORCA 7.0.0 keyword prints and applies 1.0000.
         # This exception does not apply to its SCS and SOS variants.
@@ -102,9 +105,9 @@ def reweight(result, model):
 
 def analyze(td, model, *, auxbasis=None, block_size=4, denom_tol=1e-8, root_tol=1e-6,
             projection='x+y', doubles='coulomb'):
-    """Correct all converged singlet or triplet roots in input order, in Eh.
+    """Correct all converged RKS or spin-conserving UKS roots in input order, in Eh.
 
-    Use reference(mol, model, gpu=...) to construct the RKS parent.
+    Use reference(mol, model, gpu=...) to construct the KS parent.
     Full TDDFT defaults to response-normalized X+Y as measured in ORCA 7.
     Set projection='x' for the forward-only form described by Grimme and
     Neese. TDA gives the same result in both modes. Neither option changes
@@ -123,16 +126,17 @@ def analyze(td, model, *, auxbasis=None, block_size=4, denom_tol=1e-8, root_tol=
     mf = td._scf
     if (getattr(mf, 'xc', None) != xc or getattr(mf, 'disp', None)
             or getattr(mf, 'omega', None) or mf.do_nlc()):
-        raise ValueError(f'{name} requires the RKS parent built by dh_td.reference')
+        raise ValueError(f'{name} requires the KS parent built by dh_td.reference')
     df = getattr(mf, 'with_df', None)
     if df is not None and not (lc and getattr(mf, 'only_dfj', False) and doubles == 'coulomb'):
         raise NotImplementedError('RI-J requires an LC parent, exact K and Coulomb doubles')
-    omega, long_range, hf = mf._numint.rsh_and_hybrid_coeff(xc, spin=0)
+    omega, long_range, hf = mf._numint.rsh_and_hybrid_coeff(xc)
     if lc and (omega <= 0 or not np.isclose(long_range, 1.)):
         raise ValueError('expected full long-range exchange')
     rs = (omega, hf) if doubles == 'orca7-nori' else None
-    result = _evaluate(td, auxbasis, block_size, denom_tol, root_tol, ks=True,
-                       projection=projection, rs=rs)
+    evaluate = _unrestricted if host(mf.mo_occ).ndim == 2 else _evaluate
+    result = evaluate(td, auxbasis, block_size, denom_tol, root_tol, ks=True,
+                      projection=projection, rs=rs)
     result.update(projection=projection, doubles=doubles, parent_xc=xc,
                   jfit=getattr(df, 'auxbasis', None),
                   omega=omega, hf=hf)
