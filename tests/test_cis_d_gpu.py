@@ -68,6 +68,27 @@ def test_gpu_uhf_cis_d(name):
     assert err.pop('s2') < 1e-5
     assert err.pop('bare_cis') < 1e-8
     assert max(err.values()) < 5e-7
+    # GPU4PySCF ignores td.frozen, so all-orbital amplitudes must be refused.
     gpu.frozen = 1
-    with pytest.raises(NotImplementedError, match='frozen unrestricted core'):
+    with pytest.raises(ValueError, match='occupied-by-virtual'):
         cis_d.analyze(gpu, auxbasis='def2-svp-ri')
+
+
+@pytest.mark.parametrize('name,control,tda,solver', [
+    ('nh2', 'hf', True, 'iterative'), ('nh2', 'global', False, 'auto'),
+    ('nh2', 'nori', True, 'iterative'), ('ch2', 'global', False, 'dense'),
+    ('tif3', 'hf', True, 'auto'),
+])
+def test_gpu_frozen_unrestricted(name, control, tda, solver):
+    from benchmarks import ufrozen_td
+    mf = ufrozen_td.reference(name, control, gpu=True)
+    gpu = ufrozen_td.calculate(mf, name, control, tda, solver=solver)
+    assert gpu['backend'] == 'gpu' and gpu['ncore'] == ufrozen_td.CORES[name]
+    if solver == 'auto':
+        assert gpu['solver'] == ('iterative' if name == 'tif3' else 'dense')
+    assert gpu['root_residual'] < 1e-8
+    ufrozen_td.check(gpu)
+    cpu = ufrozen_td.calculate(ufrozen_td.reference(name, control), name, control, tda)
+    tol = 5e-8 if name == 'tif3' else 1e-8
+    for key in ('uncorrected', 'terms', 'excitation', 'scaled'):
+        np.testing.assert_allclose(gpu[key], cpu[key], atol=tol, rtol=0)

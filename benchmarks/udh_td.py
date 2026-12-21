@@ -20,7 +20,9 @@ from electrolites._population import array_module, host
 DATA_FILE = Path(__file__).with_name('data').joinpath('udh_td_orca7.json')
 NROOTS = 3
 CASES = {'nh2': (2, 'N 0 0 0\nH 0 .80 .62\nH .05 -.79 .60'),
-         'ch2': (3, 'C 0 0 0\nH 0 .99 .62\nH 0 -.99 .62')}
+         'ch2': (3, 'C 0 0 0\nH 0 .99 .62\nH 0 -.99 .62'),
+         # Used only with a frozen core. The distortion splits the d-d pairs.
+         'tif3': (2, 'Ti 0 0 .05\nF 1.78 0 0\nF -.90 1.55 0\nF -.86 -1.53 0')}
 # The LC controls need DCorr 1 and are restricted to NH2.
 COVERAGE = {'global': ('nh2', 'ch2'), 'nori': ('nh2',), 'rijonx': ('nh2',)}
 
@@ -112,13 +114,16 @@ def molecule(name):
     return gto.M(atom=atoms.replace('\n', ';'), basis='def2-svp', spin=mult-1, verbose=0)
 
 
-def solve(mol, model, control='global', gpu=False, level=5):
+def solve(mol, model, control='global', gpu=False, level=5, tol=(1e-11, 1e-8),
+          atom_grid=None):
     """Converged UKS parent."""
     def build(device):
         mf = dh_td.reference(mol, model, gpu=device, jfit=JFIT if control == 'rijonx' else None)
         mf.grids.level = level
+        if atom_grid:
+            mf.grids.set(atom_grid=atom_grid, prune=None)
         mf.small_rho_cutoff = 0
-        return mf.set(conv_tol=1e-11, conv_tol_grad=1e-8, max_cycle=200)
+        return mf.set(conv_tol=tol[0], conv_tol_grad=tol[1], max_cycle=200)
     mf = build(False)
     mf.kernel()
     if gpu:

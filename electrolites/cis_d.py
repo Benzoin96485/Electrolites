@@ -126,8 +126,8 @@ def analyze(td, *, auxbasis=None, scaling=(1., 1., 1., 1.), block_size=4,
 
     The input is converged RHF TDA with td.singlet True or False, or
     spin-conserving UHF TDA. A leading frozen core must be excluded from the
-    response solve as well. For RHF use solve_frozen for either backend; for
-    UHF set PySCF's integer td.frozen on CPU before solving. The response uses
+    response solve as well. Use solve_frozen for either backend and reference.
+    On CPU, PySCF's integer td.frozen is accepted too. The response uses
     SCF integrals. Only the doubles correction is RI fitted (default MP2
     fitting basis). Both ordinary and spin-scaled results use the full CIS
     shift (lambda=1). Components and energies are small NumPy arrays. No SCF
@@ -252,7 +252,7 @@ def _spin_terms(factors, gaps, energies, vectors, xp, block, denom_tol):
 def _unrestricted(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projection='x+y', rs=None):
     """Unscaled RI terms for UHF CIS or a checked UKS double-hybrid parent."""
     from . import _utd
-    from ._frozen_td import _Window
+    from ._frozen_td import _Window, _project_action, core_windows
     _check_controls(block_size, denom_tol, root_tol)
     mf, mol = td._scf, td.mol
     if (hasattr(mf, 'xc') != ks or (not ks and getattr(mf, 'with_df', None) is not None)
@@ -262,7 +262,8 @@ def _unrestricted(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projecti
         method = 'UKS' if ks else 'UHF CIS'
         raise NotImplementedError(f'requires conventional molecular {method} in a spherical basis')
     frozen = getattr(td, 'frozen', None)
-    plain = copy(td)
+    # A GPU window response keeps the all-orbital object that it projects.
+    plain = copy(getattr(td, '_td', td))
     plain.frozen = None
     nelec, nmo, tda = _utd.reference(plain)
     if not ks and not tda:
@@ -270,8 +271,6 @@ def _unrestricted(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projecti
     xp = array_module(mf.mo_coeff[0])
     occ = host(mf.mo_occ)
     ncore = core_count(frozen, occ[0]+occ[1], min(nelec))
-    if ncore and xp is not np:
-        raise NotImplementedError('a frozen unrestricted core needs the CPU response with td.frozen')
     windows = [_Window(n-ncore, nmo-n, slice(0, n-ncore), slice(0, nmo-n)) for n in nelec]
     energies, x, y = _utd._existing(td, windows, tda, xp)
     metric = x @ x.T if tda else x @ x.T-y @ y.T
@@ -279,7 +278,9 @@ def _unrestricted(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projecti
         raise ValueError('alpha and beta amplitudes violate the joint X,Y normalization')
     # Test both response equations even if the doubles use X alone.
     flat = x if tda else xp.hstack((x, y))
-    action, _ = td.gen_vind()
+    action = plain.gen_vind()[0]
+    if ncore:
+        action = _project_action(action, core_windows(ncore, nelec, nmo), tda, xp)
     error = host(abs(action(flat)-xp.asarray(energies)[:, None]*flat).max(axis=1))
     if not np.isfinite(error).all() or error.max() > root_tol:
         raise ValueError('response eigenvector residual exceeds root_tol')

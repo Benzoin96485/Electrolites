@@ -6,6 +6,8 @@ integer count of leading occupied molecular orbitals to freeze in the
 excitation calculation. The ground state uses all electrons. The same
 active occupied space enters the response solver, T and U terms, and
 the orbital energy denominators. All virtual orbitals remain active.
+UHF and UKS parents freeze the same number of leading orbitals in each
+spin, see [unrestricted parents](#unrestricted-parents).
 
 ## Usage
 
@@ -57,10 +59,91 @@ from an already solved all-orbital response does not in general solve
 the active equations.
 
 Only contiguous leading occupied orbitals are supported. Arbitrary masks,
-virtual truncation, unrestricted parents, frozen-space SOC and excited-state
+virtual truncation, different alpha and beta cores, frozen-space SOC and excited-state
 gradients remain outside this interface.
 
-## Verification
+## Unrestricted parents
+
+`solve_frozen` also accepts spin-conserving UHF TDA and UKS TDA or full
+TDDFT on either backend. This example runs on a GPU. For the CPU, drop
+`gpu=True` and import `tdscf` from PySCF.
+
+```python
+import electrolites
+from pyscf import gto
+from gpu4pyscf import tdscf
+from electrolites import dh_td
+
+mol = gto.M(atom='N 0 0 0; H 0 .80 .62; H .05 -.79 .60', spin=1, basis='def2-svp')
+mf = dh_td.reference(mol, 'B2PLYP', gpu=True)
+mf.grids.level = 5
+mf.small_rho_cutoff = 0
+mf.run(conv_tol=1e-11, conv_tol_grad=1e-8)
+td = tdscf.uks.TDDFT(mf).set(nstates=5, conv_tol=1e-9)
+roots = dh_td.solve_frozen(td, ncore=1)
+a = dh_td.analyze(roots, 'B2PLYP', auxbasis='def2-svp-ri')
+print(roots.solver_used, a['ncore'], a['excitation'][:3])
+```
+
+This prints `dense 1` and 0.07859, 0.26174 and 0.29485 Eh.
+
+GPU4PySCF 1.8.1 ignores `td.frozen` for UHF and UKS. The GPU solver
+therefore embeds the alpha and beta amplitudes into the full space
+together, applies the coupled response once and selects the active rows
+of both spins. All-orbital GPU amplitudes with `td.frozen` set are
+rejected. CPU uses PySCF's integer `td.frozen`.
+
+`solver='auto'` diagonalizes explicitly for up to 512 active pairs,
+summed over spins, on both backends. The GPU iteration for full TDDFT
+is unreliable below that. NH₂ has 136 pairs, the trial space filled
+up, and convergence to 1e-9 then depended on rounding. Such a solve
+raises an error. Larger problems can also depend on `nstates`. TiF₃ has
+four roots below 0.1 Eh, which converged with `nstates=4`. The
+fifth, near 0.24 Eh, did not converge within 150 iterations for full TDDFT.
+
+### Verification
+
+[ORCA 7.0.0](../benchmarks/data/ufrozen_td_orca7.json) ran 39 decks
+with the same `OrbWin` in both spins, def2-SVP and def2-SVP/C. NH₂
+(doublet) and CH₂ (triplet) freeze one orbital. The d¹ complex TiF₃
+freezes eight, Ti 1s, 2s, 2p and F 1s. Three roots are compared.
+
+| Maximum absolute error vs ORCA (Eh), both backends | Corrected values | Bare | Shift | Corrected |
+|---|---:|---:|---:|---:|
+| UHF CIS(D), NH₂ and CH₂ | 12 | 7.1e-9 | 1.4e-7 | 1.4e-7 |
+| UHF CIS(D), TiF₃ | 6 | 4.2e-8 | 2.1e-8 | 4.1e-8 |
+| B2PLYP, NH₂ and CH₂ | 24 | 3.6e-7 | 5.9e-8 | 3.7e-7 |
+| B2PLYP, TiF₃ | 12 | 1.5e-6 | 3.1e-7 | 1.4e-6 |
+| WB2PLYP NoRI, NH₂ | 12 | 1.8e-6 | 1.9e-8 | 1.8e-6 |
+| WB2PLYP RIJONX, NH₂ | 12 | 1.8e-6 | 9.7e-8 | 1.8e-6 |
+
+CPU and GPU agree within 1.6e-9 Eh for NH₂ and CH₂ and 2.5e-8 Eh for
+TiF₃, whose SCF gradient is converged to 1e-6. The core changes the
+ORCA double-hybrid energies of NH₂ and CH₂ by up to 7.0e-5 Eh.
+
+TiF₃ needs a fine grid. PySCF level 5 with pruning shifts its d-d roots
+by 4.6e-5 Eh. The benchmark uses unpruned (120,974) for Ti and (100,974)
+for F, and (200,1454) and (150,1454) change the roots by less than 3e-8 Eh
+in TDA. The remaining TDA offset of 1.3e-6 Eh is nearly the same for
+all three roots.
+
+[Tests](../tests/test_ufrozen_td.py) embed the amplitudes of both spins
+and check the active rows of the all-orbital equations, compare native
+PySCF roots, and recover the RKS frozen singlets and triplets of water
+from UKS. [Determinant projections](../tests/test_udh_td.py) cover one
+frozen orbital for UHF and UKS.
+
+For TiF₃ B2PLYP with 1600 active pairs, an A100 iterated four TDA
+roots in 7.9 s and four full TDDFT roots in 17 s. Dense diagonalization took
+about 180 s for either. The doubles step took 1.1–1.5 s.
+
+```bash
+python -m benchmarks.ufrozen_td
+python -m benchmarks.ufrozen_td --gpu
+python -m pytest -q tests/test_ufrozen_td.py
+```
+
+## Verification for restricted parents
 
 The [42 ORCA 7.0.0 decks](../benchmarks/data/frozen_td_orca7.json)
 set `OrbWin[0] = 1,-1,-1,-1` for H₂O and `2,-1,-1,-1` for H₂CO.
