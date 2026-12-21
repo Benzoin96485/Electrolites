@@ -111,3 +111,28 @@ def test_gpu_scan_widths():
         np.testing.assert_allclose(a['gamma_ev'], b['gamma_ev'], atol=1.e-12)
         for key in ('total', 'direct', 'interference'):
             assert np.max(abs(a[key]-b[key])) < 1.e-11*scale
+
+
+def test_gpu_windows():
+    from gpu4pyscf import scf as gpu_scf
+    from electrolites import rocis_convergence
+    mol = gto.M(atom='P 0 0 0; H 0 1.041 .965; H .07 -1.05 .962',
+                basis='def2-svp', spin=1, verbose=0)
+    mf = gpu_scf.ROHF(mol).run(conv_tol=1.e-11, conv_tol_grad=1.e-9, max_cycle=150)
+    opts = dict(complete_multiplets=True, soc_scale=1.)
+    parent = rocis_rixs.analyze(mf, (2, 4, 5, 7, 0, 14), higher=36, **opts)
+    windows = [(2, 4, 5, 7, 0, 10), (2, 4, 7, 7, 0, 14)]
+    x, y = np.linspace(132., 146., 31), np.linspace(-1., 15., 29)
+    gpu = rocis_convergence.rixs_windows(parent, windows, x, y, fwhm_ev=.37)
+    cpu = rocis_convergence.rixs_windows(parent, windows, x, y, fwhm_ev=.37, device='cpu')
+    assert gpu['backend'] == 'gpu' and cpu['backend'] == 'cpu'
+    for w, a, b in zip(windows, gpu['points'], cpu['points']):
+        ref = rocis_rixs.analyze(mf, w, higher=a['retained'][1], **opts)
+        maps = rocis_rixs.spectrum(ref, x, y, fwhm_ev=.37)
+        np.testing.assert_allclose(a['energies']-a['ground_shift'], ref['energies'],
+                                   atol=2.e-12, rtol=0.)
+        np.testing.assert_array_equal(a['intermediate'], ref['intermediate'])
+        for key in ('total', 'direct', 'interference'):
+            assert type(a[key]) is np.ndarray
+            for other in (b, maps):
+                assert np.max(abs(a[key]-other[key])) < 5.e-11*maps['total'].max()

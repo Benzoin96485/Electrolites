@@ -147,6 +147,8 @@ differences of the total map are 0.2296, 0.2013 and 0.0275, with
 of the parent.
 The missing core levels change the distribution of intensity, not
 the strongest line. This comparison holds the orbital window fixed.
+For smaller donor and acceptor windows use the
+[window scan](M3_ROCIS_WINDOWS.md).
 
 * Cutoffs, completion of degenerate groups and fixed parent settings
   follow the [absorption scan](#choosing-the-cutoffs). The orbitals,

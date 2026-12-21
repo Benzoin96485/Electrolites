@@ -1,4 +1,4 @@
-"""Measure the effect of PNO truncation and of spin-free root cutoffs in ROCIS."""
+"""Effects of PNO truncation, spin-free root cutoffs and orbital windows in ROCIS."""
 from dataclasses import replace
 
 import numpy as np
@@ -6,9 +6,10 @@ import numpy as np
 from . import rocis, rocis_rixs, rocis_soc, rohf_cis
 from ._population import array_module, host
 from ._rocis_matrix import transition_densities
+from ._rocis_space import donor_windows, space
 from .ecd import gauge_origin
 
-__all__ = ['analyze', 'soc', 'rixs']
+__all__ = ['analyze', 'soc', 'rixs', 'rixs_windows']
 
 
 def _groups(dets, n, occupied):
@@ -193,13 +194,20 @@ def _profile(lines, grid, width):
                            for i in range(0, len(grid), step)])
 
 
-def _subspace(parent, indices, xp, vectors):
+def _subspace(parent, basis, xp, vectors):
     # Restrict the Hamiltonian *before* spin mixing. The columns of
     # overlap express the new SOC eigenvectors in the parent's mixed
     # basis, which is also the basis of the saved dipole operators.
-    sub = xp.asarray(parent['hamiltonian'][np.ix_(indices, indices)])
+    # basis holds row indices or an isometry in the parent (root, M) basis.
+    if basis.ndim == 1:
+        sub = xp.asarray(parent['hamiltonian'][np.ix_(basis, basis)])
+        rows = vectors[xp.asarray(basis)]
+    else:
+        sub = basis.T @ (xp.asarray(parent['hamiltonian']) @ basis)
+        sub = .5*(sub+sub.conj().T)
+        rows = basis.T @ vectors
     e, u = xp.linalg.eigh(sub)
-    overlap = vectors[xp.asarray(indices)].conj().T @ u
+    overlap = rows.conj().T @ u
     residual = float(xp.linalg.norm(sub @ u-u*e, axis=0).max())
     metric = float(abs(overlap.conj().T @ overlap-xp.eye(len(e))).max())
     if not np.isfinite([residual, metric]).all() or residual > 1.e-8 or metric > 1.e-9:
@@ -342,12 +350,12 @@ def _sectors(parent, retained):
             for change, info in parent['sectors'].items() if change == 0 or counts[change]}
 
 
-def _scatter(parent, retained, indices, xp, vectors, dipoles, widths, opts, holes=None):
+def _scatter(parent, sectors, basis, xp, vectors, dipoles, widths, opts, holes=None):
     """Partition one reduced space and evaluate its map, or record why not."""
-    e, u, overlap, shift, principal = _subspace(parent, indices, xp, vectors)
-    point = dict(retained=retained, energies=e, level_shift=shift, initial_overlap=principal)
+    e, u, overlap, shift, principal = _subspace(parent, basis, xp, vectors)
+    point = dict(energies=e, level_shift=shift, initial_overlap=principal)
     n = len(parent['populations'])
-    sub = dict(energies=e, vectors=host(u), sectors=_sectors(parent, retained))
+    sub = dict(energies=e, vectors=host(u), sectors=sectors)
     # Missing core or final states and an ambiguous or contaminated
     # partition are properties of the cutoff. Report them per point.
     try:
@@ -370,9 +378,12 @@ def _scatter(parent, retained, indices, xp, vectors, dipoles, widths, opts, hole
         gamma = rocis_rixs._width(widths[0], e[v], 'gamma_ev')
     else:
         # The same width operator in the retained (root, M) basis.
-        rows = xp.asarray(indices)
-        rule = rocis_rixs._hole_widths(holes[:, rows[:, None], rows], u[:, xp.asarray(v)], e[v],
-                                       widths[0])
+        if basis.ndim == 1:
+            rows = xp.asarray(basis)
+            ops = holes[:, rows[:, None], rows]
+        else:
+            ops = xp.stack([basis.T @ (h @ basis) for h in holes])
+        rule = rocis_rixs._hole_widths(ops, u[:, xp.asarray(v)], e[v], widths[0])
         gamma = rocis_rixs._width(rule['gamma_ev'], e[v], 'gamma_ev')
         point.update(gamma_ev=rule['gamma_ev'], width_spread_ev=rule['spread_ev'],
                      width_coupling=rule['coupling'])
@@ -414,12 +425,43 @@ def rixs(parent, counts, incident_ev, loss_ev=None, *, emission_ev=None, gamma_e
     'auto' uses the parent backend. Returned arrays are on the host.
     max_memory is an estimate in MB in addition to the stored parent.
     """
+    _parent_result(parent)
+    _flag(complete_multiplets)
+    _triples(counts)
+    selections = [_selection(parent, row, complete_multiplets) for row in counts]
+
+    def points(xp):
+        for requested, (retained, indices) in zip(counts, selections):
+            yield (dict(requested=tuple(requested), retained=retained),
+                   _sectors(parent, retained), indices)
+
+    return _scan(parent, points, [len(idx) for _, idx in selections], incident_ev, loss_ev,
+                 emission_ev, gamma_ev, fwhm_ev, elastic, direct, polarization, block_size,
+                 device, max_memory)
+
+
+def _parent_result(parent):
     if not isinstance(parent, dict) or not _RIXS_KEYS <= parent.keys():
         raise ValueError('expected a rocis_rixs.analyze parent result')
+
+
+def _flag(value):
+    if not isinstance(value, (bool, np.bool_)):
+        raise ValueError('complete_multiplets must be a boolean')
+
+
+def _triples(counts):
     if not isinstance(counts, (tuple, list, np.ndarray)) or np.ndim(counts) != 2 or not len(counts):
         raise ValueError('counts must contain (nroots, higher, lower) triples')
-    if not isinstance(complete_multiplets, (bool, np.bool_)):
-        raise ValueError('complete_multiplets must be a boolean')
+
+
+def _scan(parent, points, sizes, incident_ev, loss_ev, emission_ev, gamma_ev, fwhm_ev, elastic,
+          direct, polarization, block_size, device, max_memory, rotated=False):
+    """Evaluate the parent map and one map per reduced space.
+
+    points(xp) yields the labels of a point, its spin-free sectors and
+    its basis. sizes are the mixed dimensions, or upper bounds to them.
+    """
     if device not in ('auto', 'cpu', 'gpu'):
         raise ValueError("device must be 'auto', 'cpu' or 'gpu'")
     rohf_cis._positive(max_memory, 'max_memory')
@@ -431,19 +473,21 @@ def rixs(parent, counts, incident_ev, loss_ev=None, *, emission_ev=None, gamma_e
     for name, a in (('incident_ev', x), (opts['axis'], y)):
         if len(a) < 2 or np.any(np.diff(a) <= 0):
             raise ValueError(f'{name} must increase strictly with at least two points')
-    selections = [_selection(parent, row, complete_multiplets) for row in counts]
     size, n = len(parent['energies']), len(parent['populations'])
-    largest = max(len(idx) for _, idx in selections)
+    largest = max(sizes)
     block = opts['block']
     # Device copies of the parent, reduced eigensystem, partition,
     # overlap and dipole blocks, poles, stored maps and broadening.
     work = 16.e-6*(4*size**2+7*largest**2+6*size*largest+3*n*largest
                    + largest*len(x)+18*block*largest)
-    work += 8.e-6*(len(x)*len(y)*(3*len(counts)+8)+4*block*len(x)
+    work += 8.e-6*(len(x)*len(y)*(3*len(sizes)+8)+4*block*len(x)
                    + 3*block*len(y)*(block if opts['emission'] else 1))
     if rule:
         # Parent and restricted hole operators and the width matrices.
         work += 16.e-6*(2*size**2+3*largest**2)
+    if rotated:
+        # The isometry, its real spin-free factors and half-transformed operators.
+        work += 8.e-6*(2*size*largest+3*size**2)+16.e-6*size*largest
     if work > max_memory:
         raise MemoryError(f'RIXS convergence workspace estimate {work:.1f} MB exceeds max_memory')
     backend, xp = rocis_rixs._module(device, parent['backend'])
@@ -454,10 +498,10 @@ def rixs(parent, counts, incident_ev, loss_ev=None, *, emission_ev=None, gamma_e
                                     polarization=polarization, block_size=block, device=backend)
     wx, wy = _weights(x), _weights(y)
     area = float(wx @ reference['total'] @ wy)
-    points = []
-    for requested, (retained, indices) in zip(counts, selections):
-        point = _scatter(parent, retained, indices, xp, vectors, dipoles, widths, opts, holes)
-        point['requested'] = tuple(requested)
+    results = []
+    for labels, sectors, basis in points(xp):
+        point = dict(labels, **_scatter(parent, sectors, basis, xp, vectors, dipoles, widths,
+                                        opts, holes))
         if 'excluded' not in point:
             total = point['total']
             i, j = np.unravel_index(total.argmax(), total.shape)
@@ -465,9 +509,158 @@ def rixs(parent, counts, incident_ev, loss_ev=None, *, emission_ev=None, gamma_e
             point.update(area=float(wx @ total @ wy), l1=l1,
                          relative_l1={k: l1[k]/area if area else None for k in _MAPS},
                          peak=(float(x[i]), float(y[j]), float(total[i, j])))
-        points.append(point)
-    return dict(points=points, reference={k: reference[k] for k in _MAPS}, area=area,
+        results.append(point)
+    return dict(points=results, reference={k: reference[k] for k in _MAPS}, area=area,
                 incident_ev=x, **{opts['axis']: y}, gamma_ev=gamma_ev if rule else widths[0],
                 fwhm_ev=widths[1], reference_gamma_ev=reference['gamma_ev'],
                 level_widths_ev=reference['core_widths']['level_widths_ev'] if rule else None,
                 elastic=elastic, direct=direct, backend=backend, workspace_mb=work)
+
+
+def _keys(spec):
+    """Spatial configurations of one spin sector, in labels of the input MOs."""
+    active = spec['active']
+    return {(kind, *(int(active[k]) for k in mos)) for kind, mos, _ in spec['records']}
+
+
+def _columns(parent, window):
+    """Parent CSF columns of each spin sector inside a smaller window."""
+    win = donor_windows(parent['mo_occ'], window)
+    if win[:2] != tuple(parent['orbwin'][:2]):
+        raise ValueError('every window must keep the core donors of the parent')
+    columns = {}
+    occ = parent['mo_occ']
+    for change, info in parent['sectors'].items():
+        if change == 1 and not np.any(occ[win[4]:win[5]+1] == 0):
+            continue  # S+1 needs a virtual acceptor
+        # Large limit: only the labels are used, no determinant matrix.
+        spec = space(occ, win, None, change, np.inf, info.get('lower_space'))
+        wanted = _keys(spec)
+        # ia and isa share one spatial configuration.
+        names = [('ia', *k[1:]) if k[0] == 'isa' else k for k in info['labels']]
+        if not wanted <= set(names):
+            raise ValueError(f'window {window} is not inside the parent window')
+        col = np.array([j for j, k in enumerate(names) if k in wanted], dtype=int)
+        if len(col) != spec['ncsf']:
+            raise RuntimeError('inconsistent CSF count in the reduced window')
+        columns[change] = col
+    return win, columns
+
+
+def _edge_gap(occ, energy, win):
+    """Smallest orbital gap across a window edge between equal occupations."""
+    _, core, lo, hi, start, stop = win
+    pairs = [(lo-1, lo)] if lo-1 > core else []
+    pairs += [(hi, hi+1), (stop, stop+1)]
+    if start and occ[start] != 2:
+        pairs.append((start-1, start))
+    gaps = [abs(energy[b]-energy[a]) for a, b in pairs if b < len(occ) and occ[a] == occ[b]]
+    return float(min(gaps)) if gaps else None
+
+
+def _window_point(parent, win, columns, count, complete, xp):
+    """Spin-free roots of a reduced window and their isometry into the parent."""
+    requested = rocis._requests(*count)
+    sectors, blocks, retained, roots = {}, [], {}, []
+    start = 0
+    for change, info in parent['sectors'].items():
+        size, mult = len(info['coeff']), info['multiplicity']
+        energy = xp.asarray(parent['root_energy'][start:start+size])
+        start += size
+        if change not in requested:
+            blocks.append((size, mult, None))
+            continue
+        # Rows are parent roots. All of them are present, so this block
+        # of columns is an exact copy of the reduced CSF basis.
+        c = xp.asarray(info['coeff'])[:, xp.asarray(columns[change])]
+        w, x = xp.linalg.eigh(c.T @ (energy[:, None]*c))
+        w = host(w)
+        n = requested[change]
+        n = len(w) if n is None else int(n)+int(change == 0)
+        if n > len(w):
+            raise ValueError(f'only {len(w)-int(change == 0)} roots for multiplicity {mult} '
+                             f'in window {win}')
+        n = rocis._root_boundary(w, n, (mult-1)/2, complete)
+        x = x[:, :n]
+        retained[change] = n-int(change == 0)
+        roots.append(w[:n])
+        labels = [info['labels'][j] for j in columns[change]]
+        sectors[change] = dict(coeff=host(x.T), labels=labels, multiplicity=mult)
+        blocks.append((size, mult, c @ x))
+    basis = xp.zeros((sum(a*m for a, m, _ in blocks),
+                      sum(m*b.shape[1] for _, m, b in blocks if b is not None)))
+    i = j = 0
+    for size, mult, b in blocks:
+        if b is not None:
+            for m in range(mult):
+                basis[i+m:i+size*mult:mult, j+m:j+b.shape[1]*mult:mult] = b
+            j += b.shape[1]*mult
+        i += size*mult
+    roots = np.concatenate(roots)
+    point = dict(window=win, edge_gap=_edge_gap(parent['mo_occ'], parent['mo_energy'], win),
+                 retained=tuple(retained.get(k, 0) for k in (0, 1, -1)),
+                 ground_shift=float(roots[0]), root_energy=roots-roots[0])
+    return point, sectors, basis
+
+
+def rixs_windows(parent, windows, incident_ev, loss_ev=None, *, counts=None, emission_ev=None,
+                 gamma_ev='natural', fwhm_ev, elastic=False, direct='level', polarization=None,
+                 complete_multiplets=True, block_size=32, device='auto', max_memory=4000):
+    """Convergence of a RIXS map with the second-donor and acceptor windows.
+
+    Supply a rocis_rixs.analyze result for the largest window that
+    retains every root of each spin sector, and six-index windows inside
+    it with the same core donors. A smaller window selects a subset of
+    the parent CSFs in the same orbitals. Each point projects the parent
+    Hamiltonian, SOC, dipole and core-hole operators onto that subset,
+    diagonalizes the spin-free blocks and then the SOC problem. This
+    equals a separate rocis_rixs.analyze call on the same SCF orbitals,
+    without new integrals. Core PNO parents are rejected because their
+    virtuals depend on the window.
+
+    counts optionally limits the spin-free roots, as one (nroots,
+    higher, lower) triple for all windows or one per window. None keeps
+    all roots of the parent sectors. Grids, widths, exclusions and
+    differences from the parent follow rixs. Each point adds its window,
+    edge_gap, the smallest orbital energy difference (Hartree) between
+    neighbours of equal occupation on the two sides of a window edge, its
+    spin-free root_energy relative to its own CI ground state and the
+    rise ground_shift of that state above the parent CI ground state,
+    in Hartree. A vanishing edge_gap means that the window splits
+    degenerate orbitals and its map depends on their arbitrary rotation.
+    """
+    _parent_result(parent)
+    _flag(complete_multiplets)
+    if not {'mo_occ', 'mo_energy'} <= parent.keys():
+        raise ValueError('expected a rocis_rixs.analyze parent result')
+    if 'pno' in parent:
+        raise NotImplementedError('window scans need canonical virtual orbitals, not core PNOs')
+    if any(np.shape(info['coeff'])[0] != np.shape(info['coeff'])[1]
+           for info in parent['sectors'].values()):
+        raise ValueError('window scans need a parent that retains all roots of each sector')
+    if not isinstance(windows, (tuple, list, np.ndarray)) or np.ndim(windows) != 2 or not len(windows):
+        raise ValueError('windows must contain six-index RIXS windows')
+    if counts is None:
+        pass
+    elif isinstance(counts, tuple) and len(counts) == 3 and all(np.ndim(c) == 0 for c in counts):
+        counts = [counts]*len(windows)
+    else:
+        _triples(counts)
+        if len(counts) != len(windows):
+            raise ValueError('give one root cutoff, or one for each window')
+    selections = [_columns(parent, w) for w in windows]
+    if counts is None:
+        counts = [(None, *(len(col.get(k, ())) for k in (1, -1))) for _, col in selections]
+    for row in counts:
+        if rocis._requests(*row).keys()-parent['sectors'].keys():
+            raise ValueError('requested spin sector is absent from the parent calculation')
+    sizes = [sum(parent['sectors'][k]['multiplicity']*len(c) for k, c in col.items())
+             for _, col in selections]
+
+    def points(xp):
+        for (win, col), count in zip(selections, counts):
+            point, sectors, basis = _window_point(parent, win, col, count, complete_multiplets, xp)
+            yield dict(point, requested=tuple(count)), sectors, basis
+
+    return _scan(parent, points, sizes, incident_ev, loss_ev, emission_ev, gamma_ev, fwhm_ev,
+                 elastic, direct, polarization, block_size, device, max_memory, rotated=True)
