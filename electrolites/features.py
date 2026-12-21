@@ -390,8 +390,9 @@ register('triplet_grad', 'triplet_grad',
 
 register('cis_d', 'cis_d',
          doc='[roadmap G05] Spin-resolved RI-CIS(D) excitation energies '
-             'for singlet and triplet RHF CIS roots with optional frozen cores on CPU or GPU. '
-             'Independent same- and opposite-spin T and U coefficients.')
+             'for singlet and triplet RHF and spin-conserving UHF CIS roots with optional '
+             'frozen cores on CPU or GPU. Independent same- and opposite-spin T and U '
+             'coefficients.')
 
 register('rohf_cis', 'rohf_cis',
          doc='[roadmap G03] Spin-scalar CIS/TDA and RPA on high-spin ROHF '

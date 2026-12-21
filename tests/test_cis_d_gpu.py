@@ -51,3 +51,23 @@ def test_frozen_response_gpu(control, tda, singlet):
         b = frozen_td.calculate(mf, 'water', control, tda, singlet, solver='dense')
         for key in ('uncorrected', 'excitation', 'scaled', 'terms'):
             np.testing.assert_allclose(a[key], b[key], rtol=0, atol=1e-8)
+
+
+@pytest.mark.parametrize('name', ['oh', 'ch2'])
+def test_gpu_uhf_cis_d(name):
+    from benchmarks import ucis_d
+    cpu = ucis_d.reference(name, False)
+    gpu = ucis_d.reference(name, True)
+    a = cis_d.analyze(cpu, auxbasis='def2-svp-ri')
+    b = cis_d.analyze(gpu, auxbasis='def2-svp-ri', block_size=2)
+    assert b['backend'] == 'gpu' and b['reference'] == 'UHF' and b['naux'] == a['naux']
+    for key in ('components', 'external', 'internal', 'v3', 'direct', 'excitation', 's2'):
+        np.testing.assert_allclose(b[key], a[key], atol=1e-7, rtol=0)
+    err = ucis_d.compare(name, b)
+    assert err.pop('components') < 5.1e-6
+    assert err.pop('s2') < 1e-5
+    assert err.pop('bare_cis') < 1e-8
+    assert max(err.values()) < 5e-7
+    gpu.frozen = 1
+    with pytest.raises(NotImplementedError, match='frozen UHF core'):
+        cis_d.analyze(gpu, auxbasis='def2-svp-ri')
