@@ -652,6 +652,16 @@ each by its own maximum, using the largest absolute grid difference.
 | `batch/ph2-2457010-011` | 130–146 | 2,419 | −0.00124 | 0.3543 |
 | `batch/ch2-001206-011` | 280–312 | 1,750 | −0.03520 | 0.3308 |
 
+### Root series
+
+The [root series](M3_ROCIS_ROOTS.md#orca-root-series) repeats NH₂, CH₂
+and PH₂ controls at 16 values of `NRoots` with core states. Every
+spin-free `calc.inel.rocis.rixs` file again contains only zero
+transition products, from 15 to 225 paths per run. The SOC files contain
+nonzero fields. The one-photon tables reproduce the Electrolites
+truncation effect within $5\times10^{-5}$ in relative integrated
+difference. The observation therefore does not depend on the root count.
+
 ### Single intermediate state and elastic switch
 
 In `pilot/h2op-17-0-1` the spin-free file contains one intermediate

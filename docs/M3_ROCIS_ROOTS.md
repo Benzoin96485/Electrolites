@@ -233,16 +233,53 @@ amount of NumPy or CuPy pool memory in use during a scan.
 | PH₂ | GPU | 0.62 | 0.11 | 4.06 | 17.9 | 44.6 |
 
 In the first GPU job the first NH₂ scan took 0.43 s, against 0.048 s
-in a later job with compiled kernels in the cache. These sizes cover small molecules and the
-selected windows only. Scattering maps were not compared with ORCA
-across root counts. See [the RIXS controls](ORCA7_DISCREPANCIES.md#rocis-rixs)
-for fixed counts.
+in a later job with compiled kernels in the cache. These sizes cover
+small molecules and the selected windows only.
+
+### ORCA root series
+
+ORCA 7.0.0 repeated three stored [RIXS controls](ORCA7_DISCREPANCIES.md#rocis-rixs)
+with only `NRoots` changed. CH₂ also uses the window `(0,0,1,2,0,5)`.
+The [19 extracted runs](../benchmarks/data/rocis_rixs_roots_orca7.json)
+supply spin-free one-photon tables and SOC levels. ORCA's own scattering
+files are not used. Maps rebuilt from the printed signed moments are
+compared with spin-free scan points at `nroots = NRoots - 1` without
+completion. The grids have 128 × 128 points and both widths are 0.4 eV.
+
+| System | NRoots | Partition | Root and SOC levels | Map / peak | Relative L¹ |
+|---|---|---|---:|---:|---:|
+| NH₂ K `(0,0,1,3,0,6)` | 16–21 | identical | $2.1\times10^{-6}$ Eh | $2.3\times10^{-4}$ | $4.5\times10^{-5}$ |
+| CH₂ K `(0,0,1,2,0,5)` | 15–22 | identical | $9.4\times10^{-7}$ Eh | $1.1\times10^{-4}$ | $2.2\times10^{-5}$ |
+| PH₂ L₂,₃ `(2,4,5,7,0,10)` | 16–31 | identical | $3.2\times10^{-7}$ Eh | $4.5\times10^{-4}$ | $4.9\times10^{-5}$ |
+
+The columns give the largest differences over each series. Partition
+compares the spin-free intermediate and final counts and the SOC
+intermediate count. The last column compares the relative integrated
+difference from the largest space, computed separately for ORCA and
+Electrolites. The smallest count of each series lies below the core
+band. ORCA stops there after reporting no intermediate states and
+the scan excludes the same point. The map differences reflect the
+printed precision of the ORCA moments.
+
+The two programs therefore show the same truncation effect. For NH₂
+the relative differences at `NRoots` 17 to 20 are 0.3055, 0.2297, 0.2013
+and 0.0276 from ORCA and 0.3055, 0.2296, 0.2013 and 0.0275 here. In
+PH₂ they fall from 0.997 at 17 to 0.145 at 28. With SOC the scan
+gives 0.205 at 28, so SOC increases the sensitivity of this
+L-edge map to the cutoff. The ORCA files do not provide a reliable SOC
+map for comparison.
 
 ```bash
 python -m pytest -q tests/test_rocis_rixs_roots.py
 python -m benchmarks.rocis_rixs_roots --device cpu >cpu.json
 python -m benchmarks.rocis_rixs_roots --device gpu >gpu.json
+python -m benchmarks.rocis_rixs_roots --orca >orca.json
 ```
+
+To regenerate the ORCA data, write the decks with
+`python -m benchmarks.rocis_rixs_roots --orca-decks "$work"`, run
+`orca calc.inp >calc.out 2>calc.err` in each directory and extract
+with `--orca-read "$work"`. Compare the result with the stored file.
 
 ## Validation
 
