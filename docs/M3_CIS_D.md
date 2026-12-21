@@ -117,10 +117,9 @@ solver skipped the 4.65 eV root. With six roots and `conv_tol=1e-10`
 one root stayed unconverged, which `analyze` rejects. Request extra
 roots or check them with a dense solve. The
 [benchmark](../benchmarks/ucis_d.py) provides `dense(mf, nroots)`.
-For a frozen core set the integer `td.frozen` before solving on the CPU.
-The same number of the lowest orbitals is frozen in each spin. GPU
-frozen cores are not supported because gpu4pyscf 1.8.1 has no
-`frozen` option for UHF TDA.
+For a frozen core pass a fresh response to `cis_d.solve_frozen(td, ncore)`
+on CPU or GPU. The same number of the lowest orbitals is frozen in each
+spin, see [frozen cores](M3_FROZEN_TD.md#unrestricted-parents).
 
 The spin-orbital expressions are Eqs. (8), (11) and (14) of
 [Head-Gordon et al. (1994)](https://doi.org/10.1016/0009-2614%2894%2900070-0):
@@ -172,8 +171,7 @@ The RHF path requires real canonical RHF orbitals for an
 all-electron molecule in vacuum, a spherical basis and positive
 excitation energies. The default uses all orbitals. For a leading
 [frozen occupied core](M3_FROZEN_TD.md) use `cis_d.solve_frozen` before
-analysis. The UHF path has the same requirements for both spins and
-supports an integer CPU `td.frozen`. The code rejects KS, ROHF, full
+analysis. The UHF path has the same requirements for both spins. The code rejects KS, ROHF, full
 response, density-fitted SCF, ECP, arbitrary orbital masks and solvent
 inputs.
 For a double-hybrid response use [dh_td](M3_DH_TD.md), which checks

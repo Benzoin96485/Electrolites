@@ -183,9 +183,9 @@ blocks of X+Y (default) or X replace the CIS vector without a further
 normalization. `reference` in the result is `'UKS'` and `singlet` is
 `None`. TDA roots carry ⟨S²⟩ in `s2`, evaluated for a singles
 wavefunction of the KS determinant. It is `None` for full response.
-A closed shell can use `mf.to_uks()` after rerunning its kernel. An
-integer `td.frozen` selects a frozen core on the CPU only.
-`solve_frozen` remains restricted. Spin-flip excitations are not included.
+A closed shell can use `mf.to_uks()` after rerunning its kernel. For
+a frozen core use [solve_frozen](M3_FROZEN_TD.md#unrestricted-parents)
+on CPU or GPU. Spin-flip excitations are not included.
 
 [Tests](../tests/test_udh_td.py) project the fitted Hamiltonian onto
 UKS determinants of NH₂ (STO-3G) and match all four channels within
