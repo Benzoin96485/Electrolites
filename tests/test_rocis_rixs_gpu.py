@@ -160,3 +160,25 @@ def test_gpu_width_mixing():
         assert type(gpu[key]) is np.ndarray
         assert np.max(abs(gpu[key]-cpu[key])) < 1.e-11*exact.max()
         assert np.max(abs(a[key]-b[key])) < 1.e-11*exact.max()
+
+
+def test_gpu_open_lower():
+    """Contracted S-1 with open-shell donors on the device and the host."""
+    from gpu4pyscf import scf as gpu_scf
+    from electrolites import rocis
+    mol = gto.M(atom='C 0 0 0; H 0 .96 .56; H .1 -.96 .56', basis='def2-svp', spin=2, verbose=0)
+    gpu_mf = gpu_scf.ROHF(mol).run(conv_tol=1.e-11, conv_tol_grad=1.e-8, max_cycle=150)
+    window = (0, 0, 1, 4, 0, 7)
+    opts = dict(higher=9, lower=24, lower_space='contracted', soc_scale=1.,
+                complete_multiplets=True)
+    x, y = np.linspace(270., 300., 31), np.linspace(-1., 25., 29)
+    a = rocis_rixs.analyze(gpu_mf, window, **opts)
+    cpu_mf = gpu_mf.to_cpu()
+    b = rocis_rixs.analyze(cpu_mf, window, **opts)
+    assert a['backend'] == 'gpu' and b['backend'] == 'cpu'
+    np.testing.assert_allclose(a['energies'], b['energies'], atol=1.e-10)
+    ma, mb = (rocis_rixs.spectrum(r, x, y, gamma_ev=.4, fwhm_ev=.4) for r in (a, b))
+    assert np.max(abs(ma['total']-mb['total'])) < 1.e-7*mb['total'].max()
+    h, g = (rocis.matrices(m, orbwin=window, spin_change=-1, lower_space='contracted')['hamiltonian']
+            for m in (gpu_mf, cpu_mf))
+    np.testing.assert_allclose(h.get(), g, atol=1.e-10)

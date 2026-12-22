@@ -440,8 +440,38 @@ acceptors can differ for an asymmetric reference. The two-singlet
 residual of 0.003116. The largest gap difference across the entire
 sweep is 0.139886 in `detail/h4-pbe0-0-0-o`, a coupling control
 with $(0,0,1)$. We keep these cases as diagnostics. General
-open-shell donors and a derivation check of the lower-spin DFT
+open-shell donors on ROKS and a derivation check of the lower-spin DFT
 parameterization remain open.
+
+## Lower spin with open-shell donors
+
+[42 ROHF inputs](../benchmarks/data/rocis_lower_open_orca7.json) with
+CH₂, N, C and hydrogen clusters put singly occupied orbitals among the
+donors and request all roots. 13 runs ended abnormally, including all
+ten with hydrogen clusters. The others give this picture.
+
+- **GS driver, open acceptors only.** The dimensions equal `'singles'`
+  and the roots agree within $9.3\times10^{-8}$ Hartree for windows with
+  zero to three closed donors, $s=2,3$ and the $s=4$ open window. The C
+  window with the 1s donor has a last residual of 0.0084 and differs by
+  $9.3\times10^{-5}$.
+- **GS driver with a virtual.** The gaps differ by 0.07 to 0.30 Hartree.
+  In N with window `2,4,2,5` the printed residual is zero, and only the
+  virtual roots differ, 1.006 against 0.901 Hartree. Our matrix equals
+  the [FCI Hamiltonian](../tests/test_rocis_lower_open.py) between the
+  projected states.
+- **HS driver.** The dimension is $(d+s)(s+v)$, one more than the number
+  of independent $S-1$ states. The extra root lies at zero in the open
+  windows. There the other gaps are our gaps times $s/[4(s-1)]$: 1/2,
+  3/8 and 1/3 for $s=2,3,4$, within $10^{-7}$ Hartree. In
+  CH₂ with one closed donor, `2,4,3,4`, the open-shell roots keep the
+  factor while the closed-donor roots agree unscaled within
+  $4\times10^{-8}$. The factor and the zero root suggest unnormalized or
+  redundant open flips. We do not reproduce either.
+
+So HS lower-spin energies with open donors should not be used as a
+reference. The GS windows without virtuals support our spaces. Run
+`python -m benchmarks.rocis_lower_open --orca` for all entries.
 
 ## High-spin DFT/ROCIS
 

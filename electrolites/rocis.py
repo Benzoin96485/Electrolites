@@ -89,6 +89,9 @@ def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_me
         work = info['workspace_mb']
     for change, count in requests.items():
         spec = space(occ, orbwin, classes, change, limit, lower_space, virtual_count=retained)
+        if dftcis is not None and change < 0 and any(k in ('ss', 'sa') for k, *_ in spec['records']):
+            raise NotImplementedError(
+                'DFT/ROCIS with S-1 needs closed donors, use ROHF for open-shell donors')
         available = spec['ncsf']-int(change == 0)
         if count is not None and count > available:
             raise ValueError(f'only {available} roots for multiplicity {spec["spin"]+1}')
@@ -234,9 +237,10 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
     'complete' includes all occupations of those orbitals at fixed
     external hole and particle limits, restoring rotation invariance.
     'core' requires one hole in the closed donor window and all
-    singly occupied orbitals as acceptors only. 'contracted' requires
-    the same window, retaining just one projected spin flip per closed
-    donor and acceptor pair. This is the only S-1 choice on ROKS.
+    singly occupied orbitals as acceptors only. 'contracted' retains
+    one projected spin flip per donor and acceptor pair, with all singly
+    occupied orbitals as acceptors. On ROHF the donors may be open. This
+    is the only S-1 choice on ROKS, for closed donors.
     Spin-changing energies are signed relative to the
     lowest reference-spin CI root and have no spin-free intensity.
 

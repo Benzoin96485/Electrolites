@@ -149,8 +149,8 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
             complete_multiplets=False, core_shell=None):
     """Mix the high-spin ROCIS roots of one calculation, including all M.
 
-    For ROKS pass dftcis as in rocis.analyze. S-1 requires closed
-    donors and lower_space='contracted'.
+    For ROKS pass dftcis as in rocis.analyze. Its S-1 sector requires
+    closed donors and lower_space='contracted'.
     Pass pno=rocis.CorePNO(...) to share one truncated virtual space.
 
     Root counts follow rocis.analyze. The reference-spin CI ground state

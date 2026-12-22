@@ -134,9 +134,10 @@ window has only closed donors.
   one virtual electron. Include all singly occupied MOs as acceptors
   and none as donors. This sector is available for
   [spin-orbit coupling and 2p absorption](M3_ROCIS_SOC.md).
-* [`lower_space='contracted'`](M3_ROCIS_LOWER.md) has the same
-  window restrictions as `'core'`. It retains one projected spin
-  flip for each closed donor and acceptor. It works on both references.
+* [`lower_space='contracted'`](M3_ROCIS_LOWER.md) retains one
+  projected spin flip for each donor and acceptor, with all singly
+  occupied MOs as acceptors. It works on both references. On ROHF the
+  donors may be [singly occupied](M3_ROCIS_LOWER.md#open-shell-donors).
 
 ## Hamiltonian and cost
 
