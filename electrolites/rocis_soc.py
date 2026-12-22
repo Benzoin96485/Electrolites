@@ -146,11 +146,12 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
             method='exact', somf_device='auto', auxbasis='def2-universal-jfit', soc_scale=1.,
             temperature=10., initial=None, origin='charge', block_size=32,
             stationarity_tol=1.e-6, max_memory=None, resolve_core=False, dftcis=None, pno=None,
-            complete_multiplets=False, core_shell=None):
+            complete_multiplets=False, core_shell=None, lower_exchange='published'):
     """Mix the high-spin ROCIS roots of one calculation, including all M.
 
     For ROKS pass dftcis as in rocis.analyze. Its S-1 sector requires
     lower_space='contracted', or 'contracted_external' for open donors.
+    lower_exchange selects its closed-to-virtual weight as in rocis.analyze.
     Pass pno=rocis.CorePNO(...) to share one truncated virtual space.
 
     Root counts follow rocis.analyze. The reference-spin CI ground state
@@ -195,7 +196,7 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
         raise ValueError('origin must be finite')
     c, f, eri, specs, checks = rocis._prepare(
         mf, orbwin, None, requests, block_size, stationarity_tol, max_memory, lower_space,
-        interaction=True, dftcis=dftcis, pno=pno)
+        interaction=True, dftcis=dftcis, pno=pno, lower_exchange=lower_exchange)
     sectors, diagnostics = _roots(f, eri, specs, complete_multiplets)
     if complete_multiplets:
         counts = {k: info['retained_roots'] for k, info in diagnostics.items()}

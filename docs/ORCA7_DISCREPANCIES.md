@@ -435,13 +435,12 @@ The [independent spin and FCI check](../tests/test_rocis_lower.py)
 tests the projected Slater–Condon couplings used here. It does not
 establish that all ORCA discrepancies are solver errors. With the
 couplings enabled, even a window restricted to singly occupied
-acceptors can differ for an asymmetric reference. The two-singlet
+acceptors can differ for an asymmetric reference. The
+[cause](#lower-spin-dftrocis-couplings) is a nonsymmetric ORCA matrix. The two-singlet
 `isol/h4-b3-0-0-d` case differs by 0.02824 and prints a maximum
 residual of 0.003116. The largest gap difference across the entire
 sweep is 0.139886 in `detail/h4-pbe0-0-0-o`, a coupling control
-with $(0,0,1)$. We keep these cases as diagnostics. General
-open-shell donors on ROKS and a derivation check of the lower-spin DFT
-parameterization remain open.
+with $(0,0,1)$. We keep these cases as diagnostics.
 
 ## Lower spin with open-shell donors
 
@@ -511,8 +510,56 @@ follow for full exchange and $c_1=c_2=1$. The notation is that of the
   which is the HF counterpart.
 
 The last point lowers closed-to-virtual states by
-$8(s-1)c_2(L_i+L_a)/[s^2(s+1)]$. We reproduce it by default. It does not
-affect core holes with singly occupied acceptors.
+$8(s-1)c_2(L_i+L_a)/[s^2(s+1)]$. We reproduce it by default and correct
+it with `lower_exchange='hf'`.
+
+## Lower-spin DFT/ROCIS couplings
+
+The [earlier controls](#dependence-on-the-iteration-cap) left the $S-1$
+roots with $c_3\ne0$ unexplained. [24 small windows](../benchmarks/data/rocis_lower_virtual_orca7.json)
+of H₄, H₆, H₇ and H₈ clusters with $s=2,3,4$ now separate the couplings.
+
+**The ORCA matrix is not symmetric.** For two open acceptors $t,u$ of the
+same donor its elements are ours plus an antisymmetric part
+
+$$
+\pm\frac{c_3}{s(s-1)}\left[(tt|tu)-(uu|tu)\right].
+$$
+
+This is what results if one of the two open-shell sums in the published
+element is counted twice. ORCA then diagonalizes one triangle of the
+projected matrix and rotates the full space to the Ritz vectors in each
+iteration. Our [model](../benchmarks/rocis_lower_virtual.py) of that loop has one fitted
+quantity, the starting rotation, which ORCA does not print:
+
+- It gives the energies of the first ten iterations within
+  $7\times10^{-6}$ Hartree in 10 of 12 windows, including two donors, and
+  within $1.5\times10^{-4}$ in the two PBE windows. The printed residuals,
+  which are squared norms, agree within $8\times10^{-6}$ without being fitted.
+- If the matrix has complex eigenvalues the energies never settle. In a
+  two-state PBE window the same root moves between 0.128 and 0.208 Hartree
+  with `MaxIter` from 1 to 6. The job terminates normally.
+- If all eigenvalues are real the energies converge, but to those of the
+  nonsymmetric matrix. Both $s=4$ windows print
+  `CONVERGENCE OF ENERGIES REACHED` with a residual above $4.9\times10^{-4}$.
+
+**The sign error also enters the couplings.** For pairs of virtuals or
+donors the ORCA matrix is symmetric and converges. Its gaps differ from
+ours by up to 0.0143 Hartree in 12 windows. Reversing the sign of the term
+described [above](#published-lower-spin-diagonals) reduces this to
+$8.4\times10^{-7}$.
+
+**Open to virtual couplings** between $i\to t$ and $i\to a$ differ as
+well. Fitting both directions separately for $s=2$ gives zero for one and
+$(ii|ta)/\sqrt6$ in magnitude for the other, each within $3\times10^{-5}$
+Hartree. The Fock and exchange terms of the projected HF element are missing. We have
+no expression for $s=3$.
+
+Do not use ORCA $S-1$ DFT/ROCIS roots as a reference unless the printed
+residual vanishes, and even then not with virtual acceptors. In the
+symmetric atoms and CH₂ above the antisymmetric part vanishes, which is
+why their K and L edges agree. Run `python -m benchmarks.rocis_lower_virtual`
+for all windows.
 
 ## High-spin DFT/ROCIS
 

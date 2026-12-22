@@ -87,8 +87,22 @@ $$
 
 With full exchange and all coefficients one, $D^-_{it}$ and $D^-_{ta}$
 equal the projected HF diagonal. $D^-_{ia}$ does not, because HF needs
-$g=2/s$. We keep the published value, which the default coefficients
-were introduced with.
+$g=2/s$. The published value is the default, as in ORCA. Select the HF one with
+
+```python
+corrected = rocis.matrices(mf, orbwin=(2, 4, 6, 12), spin_change=-1,
+                           lower_exchange='hf', **opts)
+```
+
+This also works in `rocis.analyze`, `rocis_soc.analyze`, `l_edge` and
+`rocis_rixs.analyze`. It raises $D^-_{ia}$ by $8(s-1)c_2(L_i+L_a)/[s^2(s+1)]$ and
+changes nothing else. With B3LYP, def2-SVP and the default coefficients
+that is 0.19 to 0.90 eV for closed-to-virtual states of Mn²⁺ and P (2p),
+N and CH₂ (1s) and CH₂ (valence). Core holes with
+singly occupied acceptors mix little with them, and the three lowest
+2p states of Mn²⁺ and P move by less than 0.004 eV. **The coefficients were
+not refitted.** Prefer `'hf'` when virtual acceptors matter, since the couplings
+$c_3H_{HF}$ already have the correct sign.
 
 As with the reference-spin parameterization, use the ROHF route for
 the bare HF operator. Setting all coefficients to one on a KS
@@ -191,7 +205,8 @@ CPU against GPU. See the
 
 ## Reproduction
 
-[Tests](../tests/test_rocis_lower.py) construct projected FCI vectors
+[Option and ORCA matrix tests](../tests/test_rocis_lower_virtual.py) cover
+`lower_exchange`. [Tests](../tests/test_rocis_lower.py) construct projected FCI vectors
 using $(\hat S^2-S(S+1))(\hat S^2-(S+1)(S+2))$. These factors remove
 the only higher spins reachable from the spin flip. The tests contract
 the full electronic Hamiltonian on those vectors and subtract the HF

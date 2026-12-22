@@ -91,7 +91,7 @@ def correct(h, spec, labels, dets, transform):
             # Only ia contains a virtual. The projected triplet coupled
             # to S-1 has HF open-shell exchange weight (s+2)/(2s).
             s = len(opened)
-            b, _, w, g = lower_factors(s)
+            b, _, w, g = lower_factors(s, spec['lower_exchange'])
             weight = b*spec['hybrid']+c2*g-c3*(s+2)/(2*s)
             block = closed+direct[i]+.5*w*(ks[0]-ks[1])+weight*(hf[1]-hf[0])
         elif key[0] == 'sa':

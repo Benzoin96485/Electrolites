@@ -62,11 +62,15 @@ def _recoupled(h, bare, spec, labels, dets, transform, mo, closed, opened, hf, e
     h[0, idx] = h[idx, 0] = (2./3)*c3*coupling
 
 
-def lower_factors(s):
-    """Weights for a virtual particle in the contracted S-1 diagonal."""
+def lower_factors(s, exchange='published'):
+    """Weights for a virtual particle in the contracted S-1 diagonal.
+
+    The last one scales c2. HF requires 2/s. The published value has the
+    opposite sign for one coupling of the spin components.
+    """
     b = (s-1)/(s+1)
     d = 1/(s*(s+1))
-    return b, d, b+2*d, 2*d*(s-3+4/s)
+    return b, d, b+2*d, 2/s if exchange == 'hf' else 2*d*(s-3+4/s)
 
 
 def hybrid_weight(s, hybrid, c2):
@@ -89,7 +93,7 @@ def _lower(spec, kind, i, a, closed, opened, exchange, eri):
         weight = hybrid_weight(s, x, c2)
         return (opened[a]-opened[i]-c1*direct+weight*exchange[a]
                 - c2*eri(i, a, i, a)/(s-1))
-    b, d, w, g = lower_factors(s)
+    b, d, w, g = lower_factors(s, spec['lower_exchange'])
     return (closed[a]-closed[i]+w*(opened[a]-closed[a])
             + b*(x*exchange[a]+closed[i]-opened[i])-d*exchange[i]
             - c1*direct+c2*g*(exchange[i]+exchange[a]))
