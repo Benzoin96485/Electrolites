@@ -182,8 +182,9 @@ def replay(args):
 
     def solve(counts, complete=False):
         n, higher, lower = counts
+        kw = dict(opts, lower_exchange='published') if lower else opts
         return rocis_soc.analyze(mf, n, higher=higher, lower=lower,
-                                 complete_multiplets=complete, **opts)
+                                 complete_multiplets=complete, **kw)
 
     mult = mf.mol.spin+1
     counts = {key: _counts(row, mult) for key, row in rows.items()}

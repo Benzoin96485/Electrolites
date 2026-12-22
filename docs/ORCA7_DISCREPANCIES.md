@@ -435,13 +435,12 @@ The [independent spin and FCI check](../tests/test_rocis_lower.py)
 tests the projected Slater–Condon couplings used here. It does not
 establish that all ORCA discrepancies are solver errors. With the
 couplings enabled, even a window restricted to singly occupied
-acceptors can differ for an asymmetric reference. The two-singlet
+acceptors can differ for an asymmetric reference. The
+[cause](#lower-spin-dftrocis-couplings) is a nonsymmetric ORCA matrix. The two-singlet
 `isol/h4-b3-0-0-d` case differs by 0.02824 and prints a maximum
 residual of 0.003116. The largest gap difference across the entire
 sweep is 0.139886 in `detail/h4-pbe0-0-0-o`, a coupling control
-with $(0,0,1)$. We keep these cases as diagnostics. General
-open-shell donors on ROKS and a derivation check of the lower-spin DFT
-parameterization remain open.
+with $(0,0,1)$. We keep these cases as diagnostics.
 
 ## Lower spin with open-shell donors
 
@@ -502,17 +501,77 @@ follow for full exchange and $c_1=c_2=1$. The notation is that of the
   last double sum excludes the donor from both indices.
 - **Closed to virtual.** ORCA's weight $g=2(s-3+4/s)/[s(s+1)]$ on
   $c_2(L_i+L_a)$ follows from the printed terms with the normalization
-  in the main text. HF gives $2/s$. The difference is exactly the sign
-  of the cross term between the second and third spin components, so
-  this looks like a sign error shared by the paper and ORCA. For $s=2$
-  the weight is 1/3 instead of 1. The equation also scales
+  in the main text. HF gives $2/s$, three times as much for $s=2$. The
+  difference is the sign error below. The equation also scales
   $-L_i/[s(s+1)]$ by $x$ and has no such term for the virtual. ORCA uses
   weight one for the donor and $2(O_a-C_a)/[s(s+1)]$ for the virtual,
   which is the HF counterpart.
 
-The last point lowers closed-to-virtual states by
-$8(s-1)c_2(L_i+L_a)/[s^2(s+1)]$. We reproduce it by default. It does not
-affect core holes with singly occupied acceptors.
+**The paper has a sign error in Eq. (2).** Its closed-to-virtual spin
+function for $S-1$ is a sum of three components,
+$S^-_{ai}|0\rangle$, $\sum_t S^-_{tt}S^z_{ai}|0\rangle$ and
+$\sum_{t\ne u}S^-_{tt}S^-_{uu}S^+_{ai}|0\rangle$, with coefficients
+of sign $+,-,+$. With the operators defined there, $S^+$ annihilates the sum only for
+$+,-,-$. The printed function is a mixture of spins for every $s$. The magnitudes are
+correct if $S^z_{ai}$ is read as $a^\dagger_{a\alpha}a_{i\alpha}-a^\dagger_{a\beta}a_{i\beta}$.
+A [test](../tests/test_rocis_lower_virtual.py) applies the operators to determinants for
+$s=2$ to 5. In the matrix elements the sign only enters products
+with one third component, which are $2A_6A_7$ in the supplement and
+$A_2A_7$ between open and virtual acceptors. Reversing it gives the HF
+diagonal exactly. ORCA has the error in all of these elements.
+
+It lowers closed-to-virtual states by $8(s-1)c_2(L_i+L_a)/[s^2(s+1)]$.
+Electrolites uses the correct sign. `lower_exchange='published'` restores
+the published diagonal. The [effect on the fitted coefficients](M3_ROCIS_LOWER.md#coefficients-after-the-correction)
+is negligible. The conclusions of the paper on 2p to 3d spectra rest mostly on
+open acceptors, which the error reaches only through couplings.
+
+## Lower-spin DFT/ROCIS couplings
+
+The [earlier controls](#dependence-on-the-iteration-cap) left the $S-1$
+roots with $c_3\ne0$ unexplained. We can now write down the whole ORCA
+7.0.0 matrix for closed donors, with $J=(ij|ta)$ and $F^\beta$ the HF beta Fock
+matrix on the ROKS orbitals:
+
+| Element | Projected HF, times $c_3$ | ORCA 7.0.0, times $c_3$ |
+|---|---|---|
+| $i\to t$, $i\to u$ | $H_{tu}$ | $H_{tu}\pm[(tt\vert tu)-(uu\vert tu)]/[s(s-1)]$ |
+| $i\to a$, $j\to b$ | weight $2/s$ on $\delta_{ij}L_{ab}+\delta_{ab}L_{ij}$ from the couplings | weight $2(s-3+4/s)/[s(s+1)]$ |
+| $\langle i\to t\vert H\vert j\to a\rangle$ | $\sqrt{(s+1)/s}\,[\delta_{ij}F^\beta_{ta}-J]$ | $\sqrt{(s+1)/s}\,\{(1-\frac2s)\delta_{ij}F^\beta_{ta}-[1-\frac{4}{s(s+1)}]J\}$ |
+| $\langle j\to a\vert H\vert i\to t\rangle$ | the same | $\sqrt{(s+1)/s}\,(1-\frac2s)[\delta_{ij}F^\beta_{ta}-J]$ |
+
+- The first row results if one of two open-shell sums is counted twice.
+- The factor $1-4/[s(s+1)]$ is exactly what the wrong sign of the third
+  component gives, from a separate evaluation of each spin component.
+- The factor $1-2/s$ was identified from fits for $s=2,3,4$ and then
+  predicted $s=5$. We have no derivation of it.
+
+**The ORCA matrix is not symmetric.** ORCA diagonalizes one triangle of
+the projected matrix and rotates the space to the Ritz vectors in each
+iteration, starting from the eigenvectors of a symmetric estimate. Our
+[model](../benchmarks/rocis_lower_virtual.py) of that loop has no adjustable parameter:
+
+- [52 windows](../benchmarks/data/rocis_lower_virtual_orca7.json) of
+  hydrogen clusters cover $s=2$ to 5, up to two donors and 12 states. The
+  energies of the first ten iterations agree within $1.0\times10^{-5}$
+  Hartree in 50 of them and within $2.2\times10^{-4}$ in two PBE
+  windows. The printed residuals, which are squared norms, agree within
+  $1.4\times10^{-5}$. Ours with the published diagonal differs by up to 0.16 Hartree.
+- If the matrix has complex eigenvalues the energies never settle. In a
+  two-state PBE window the same root moves between 0.128 and 0.208 Hartree
+  with `MaxIter` from 1 to 6. The job terminates normally.
+- If all eigenvalues are real the energies converge, but to those of the
+  nonsymmetric matrix. Such jobs print `CONVERGENCE OF ENERGIES REACHED`
+  with a finite residual.
+- Six LiHₙ windows agree less well, by $3\times10^{-5}$ to
+  $6\times10^{-4}$ Hartree. Their SCF energies match within
+  $4\times10^{-6}$. We did not trace this and left them out of the table.
+
+Do not use ORCA $S-1$ DFT/ROCIS roots as a reference unless the printed
+residual vanishes, and even then not with virtual acceptors. In the
+symmetric atoms and CH₂ above the antisymmetric part vanishes, which is
+why their K and L edges agree. Run `python -m benchmarks.rocis_lower_virtual`
+for all windows.
 
 ## High-spin DFT/ROCIS
 

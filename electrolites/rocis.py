@@ -56,11 +56,15 @@ def _focks(mf, xp, c, occ, tol, dftcis):
 
 
 def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_memory, lower_space,
-             *, interaction=False, dftcis=None, pno=None):
+             *, interaction=False, dftcis=None, pno=None, lower_exchange='hf'):
     limit = mf.max_memory if max_memory is None else max_memory
     rohf_cis._positive(block_size, 'block_size', True)
     rohf_cis._positive(stationarity_tol, 'stationarity_tol')
     rohf_cis._positive(limit, 'max_memory')
+    if lower_exchange not in ('published', 'hf'):
+        raise ValueError("lower_exchange must be 'published' or 'hf'")
+    if lower_exchange == 'published' and (dftcis is None or -1 not in requests):
+        raise ValueError("lower_exchange='published' applies only to DFT/ROCIS with S-1")
     xp, c, occ = rohf_cis._reference(mf, roks=dftcis is not None)
     if dftcis is not None:
         params, hybrid = _rocis_dft.parameters(mf, dftcis)
@@ -125,7 +129,8 @@ def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_me
     if dftcis is not None:
         ks = xp.diagonal(f, axis1=1, axis2=2)
         for sector in specs.values():
-            sector.update(dftcis=params, hybrid=hybrid, ks_diagonal=ks)
+            sector.update(dftcis=params, hybrid=hybrid, ks_diagonal=ks,
+                          lower_exchange=lower_exchange)
         checks.update(dftcis=params, hybrid=hybrid, xc=mf.xc)
     no = sum(k > 0 for k in spec['occupation'])
     eri = interactions(mf, c, no, block_size)
@@ -148,11 +153,14 @@ def _project(f, eri, spec):
                 dimension=spec['ncsf'], determinant_count=len(dets))
     if spec['change'] < 0:
         info['lower_space'] = spec['lower_space']
+        if 'dftcis' in spec:
+            info['lower_exchange'] = spec['lower_exchange']
     return .5*(h+h.T), u, dets, links, info
 
 
 def matrices(mf, *, spin_change=0, lower_space='singles', orbwin=None, classes=None, block_size=32,
-             stationarity_tol=1.e-6, max_memory=None, dftcis=None, pno=None):
+             stationarity_tol=1.e-6, max_memory=None, dftcis=None, pno=None,
+             lower_exchange='hf'):
     """Return the reference-relative H and orthonormal determinant-by-CSF transform.
 
     On ROKS pass dftcis='default' or (c1, c2, c3) as in analyze.
@@ -169,7 +177,7 @@ def matrices(mf, *, spin_change=0, lower_space='singles', orbwin=None, classes=N
         raise ValueError('spin_change must be -1, 0 or 1')
     _, f, eri, specs, checks = _prepare(mf, orbwin, classes, {int(spin_change): 0},
                                        block_size, stationarity_tol, max_memory, lower_space,
-                                       dftcis=dftcis, pno=pno)
+                                       dftcis=dftcis, pno=pno, lower_exchange=lower_exchange)
     h, u, dets, _, info = _project(f, eri, specs[spin_change])
     return dict(hamiltonian=h, transform=u, determinants=dets, **info, **checks)
 
@@ -219,7 +227,8 @@ def _properties(mol, c, density, e, point, multipoles, semiclassical, angular_po
 
 def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin=None, classes=None,
             block_size=32, stationarity_tol=1.e-6, max_memory=None, origin='charge', multipoles=False,
-            semiclassical=False, angular_points=110, dftcis=None, pno=None):
+            semiclassical=False, angular_points=110, dftcis=None, pno=None,
+            lower_exchange='hf'):
     """Diagonalize high-spin ROCIS and compute absorption from the mixed ground state.
 
     Default is ROHF. On ROKS explicitly select dftcis='default' for
@@ -244,6 +253,9 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
     occupied orbitals as acceptors. The donors may be open on ROHF.
     'contracted_external' omits flips between open orbitals and is the
     choice for open donors on ROKS, which accepts no other S-1 space.
+    On ROKS the exchange weight of closed-to-virtual S-1 states follows
+    the HF limit. lower_exchange='published' restores the weight of the
+    original paper and ORCA, which contains a sign error.
     Spin-changing energies are signed relative to the
     lowest reference-spin CI root and have no spin-free intensity.
 
@@ -266,7 +278,7 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
         raise ValueError('origin must be finite')
     c, f, eri, specs, checks = _prepare(mf, orbwin, classes, requests, block_size,
                                        stationarity_tol, max_memory, lower_space, dftcis=dftcis,
-                                       pno=pno)
+                                       pno=pno, lower_exchange=lower_exchange)
     w, x, u, links, info = _solve(f, eri, specs[0])
     e = w[1:]-w[0]
     if min(e) < 1.e-8:

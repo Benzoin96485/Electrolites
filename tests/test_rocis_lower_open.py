@@ -275,10 +275,10 @@ def test_roks_scaling_and_pno():
 
 @pytest.mark.parametrize('atom, spin', [(CH2, 2), ('N 0 0 0', 3)])
 def test_diagonal_hf_limit(atom, spin):
-    """With all coefficients one the is and sa diagonals are the projected HF ones.
+    """With all coefficients one the diagonals are the projected HF ones.
 
-    The ia diagonal, published and in ORCA, has one spin coupling term
-    with the opposite sign. Reversing it recovers HF.
+    The published ia diagonal has one spin coupling term with the
+    opposite sign and misses this limit. lower_exchange='hf' has it.
     """
     from electrolites import _rocis_dft
     mf, s = _mf(atom, spin, '6-31g'), spin
@@ -291,14 +291,11 @@ def test_diagonal_hf_limit(atom, spin):
     exchange = np.einsum('ptpt->p', g[:, d:d+s, :, d:d+s])
     h = rocis.matrices(mf, orbwin=(0, d+s-1, d, n-1), spin_change=-1,
                        lower_space='contracted_external')
-    spec = dict(spin=s-2, dftcis=(1., 1., 1.), hybrid=1.)
+    spec = dict(spin=s-2, dftcis=(1., 1., 1.), hybrid=1., lower_exchange='hf')
     seen = set()
     for value, (kind, i, a) in zip(h['hamiltonian'].diagonal(), h['labels']):
         model = _rocis_dft._lower(spec, kind, i, a, (alpha+beta)/2, alpha, exchange,
                                   lambda p, q, r, t: g[p, q, r, t])
-        if kind == 'ia':
-            assert abs(model-value) > 1.e-3
-            model += 8*(s-1)/(s**2*(s+1))*(exchange[i]+exchange[a])
         assert abs(model-value) < 1.e-10
         seen.add(kind)
     assert seen == {'is', 'ia', 'sa'}
