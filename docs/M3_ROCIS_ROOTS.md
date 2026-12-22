@@ -172,7 +172,9 @@ For smaller donor and acceptor windows use the
   restricts the parent hole operators to the retained roots and gives
   every reduced level its own width. Points then report `gamma_ev`,
   `width_spread_ev` and `width_coupling`, and the result reports
-  `reference_gamma_ev` and `level_widths_ev`. With `direct='state'`
+  `reference_gamma_ev` and `level_widths_ev`. `mix_widths=True` keeps the
+  [whole width operator](M3_ROCIS_RIXS.md#mixing-through-the-widths) and
+  adds `poles` to each point and `reference_poles`. With `direct='state'`
   only the total is independent of the basis in degenerate levels.
 * `reference` contains the parent maps for the same options. Each
   point has `total`, `direct` and `interference`, its `area`, the

@@ -350,7 +350,8 @@ def _sectors(parent, retained):
             for change, info in parent['sectors'].items() if change == 0 or counts[change]}
 
 
-def _scatter(parent, sectors, basis, xp, vectors, dipoles, widths, opts, holes=None):
+def _scatter(parent, sectors, basis, xp, vectors, dipoles, widths, opts, holes=None,
+             mix=False):
     """Partition one reduced space and evaluate its map, or record why not."""
     e, u, overlap, shift, principal = _subspace(parent, basis, xp, vectors)
     point = dict(energies=e, level_shift=shift, initial_overlap=principal)
@@ -383,20 +384,24 @@ def _scatter(parent, sectors, basis, xp, vectors, dipoles, widths, opts, holes=N
             ops = holes[:, rows[:, None], rows]
         else:
             ops = xp.stack([basis.T @ (h @ basis) for h in holes])
-        rule = rocis_rixs._hole_widths(ops, u[:, xp.asarray(v)], e[v], widths[0])
+        g = rocis_rixs._width_matrix(ops, u[:, xp.asarray(v)], widths[0])
+        rule = rocis_rixs._hole_widths(g, e[v])
         gamma = rocis_rixs._width(rule['gamma_ev'], e[v], 'gamma_ev')
         point.update(gamma_ev=rule['gamma_ev'], width_spread_ev=rule['spread_ev'],
                      width_coupling=rule['coupling'])
+    mixed = rocis_rixs._decaying(g, e[v]) if mix else None
+    if mix:
+        point['poles'] = rocis_rixs._pole_table(mixed)
     final = rocis_rixs._width(widths[1], e[f], 'fwhm_ev')
     maps = rocis_rixs._maps(xp, e, p, v, f, gamma, final, lambda i: absorb[:, :, column[int(i)]],
-                            lambda sl: emit[:, sl], opts)
+                            lambda sl: emit[:, sl], opts, mixed)
     point.update(populations=p, core_hole=sub['core_hole'], intermediate=v,
                  inelastic=sub['inelastic'], final=f, **maps)
     return point
 
 
 def rixs(parent, counts, incident_ev, loss_ev=None, *, emission_ev=None, gamma_ev='natural', fwhm_ev,
-         elastic=False, direct='level', polarization=None, complete_multiplets=True,
+         mix_widths=False, elastic=False, direct='level', polarization=None, complete_multiplets=True,
          block_size=32, device='auto', max_memory=4000):
     """Convergence of a RIXS map with the number of spin-free roots.
 
@@ -410,7 +415,8 @@ def rixs(parent, counts, incident_ev, loss_ev=None, *, emission_ev=None, gamma_e
     axes must increase strictly. fwhm_ev must be a scalar. gamma_ev is a
     scalar, 'natural' or a mapping of core levels; a rule recomputes the
     width of every reduced level from its own core-hole character
-    (rocis_rixs.core_widths) and reports it in the point. A
+    (rocis_rixs.core_widths) and reports it in the point. mix_widths
+    solves each point with its whole width operator and adds poles. A
     point that loses all intermediate or final states, splits the
     initial manifold, or makes the core partition ambiguous is kept
     with the reason in 'excluded' and without maps.
@@ -437,7 +443,7 @@ def rixs(parent, counts, incident_ev, loss_ev=None, *, emission_ev=None, gamma_e
 
     return _scan(parent, points, [len(idx) for _, idx in selections], incident_ev, loss_ev,
                  emission_ev, gamma_ev, fwhm_ev, elastic, direct, polarization, block_size,
-                 device, max_memory)
+                 device, max_memory, mix_widths)
 
 
 def _parent_result(parent):
@@ -456,7 +462,7 @@ def _triples(counts):
 
 
 def _scan(parent, points, sizes, incident_ev, loss_ev, emission_ev, gamma_ev, fwhm_ev, elastic,
-          direct, polarization, block_size, device, max_memory, rotated=False):
+          direct, polarization, block_size, device, max_memory, mix_widths, rotated=False):
     """Evaluate the parent map and one map per reduced space.
 
     points(xp) yields the labels of a point, its spin-free sectors and
@@ -467,6 +473,7 @@ def _scan(parent, points, sizes, incident_ev, loss_ev, emission_ev, gamma_ev, fw
     rohf_cis._positive(max_memory, 'max_memory')
     widths = _gamma(parent, gamma_ev), _scalar_width(fwhm_ev, 'fwhm_ev')
     rule = isinstance(gamma_ev, (str, dict))
+    mix = rocis_rixs._mixing(mix_widths, rule, direct)
     opts = rocis_rixs._options(incident_ev, loss_ev, emission_ev, elastic, direct,
                                polarization, block_size)
     x, y = opts['x'], opts['y']
@@ -485,6 +492,9 @@ def _scan(parent, points, sizes, incident_ev, loss_ev, emission_ev, gamma_ev, fw
     if rule:
         # Parent and restricted hole operators and the width matrices.
         work += 16.e-6*(2*size**2+3*largest**2)
+    if mix:
+        # The pole eigensystem, its inverse and transformed dipole legs.
+        work += 16.e-6*7*largest**2
     if rotated:
         # The isometry, its real spin-free factors and half-transformed operators.
         work += 8.e-6*(2*size*largest+3*size**2)+16.e-6*size*largest
@@ -494,14 +504,14 @@ def _scan(parent, points, sizes, incident_ev, loss_ev, emission_ev, gamma_ev, fw
     vectors, dipoles = xp.asarray(parent['vectors']), xp.asarray(parent['dipoles'])
     holes = xp.asarray(parent['hole_operators']) if rule else None
     reference = rocis_rixs.spectrum(parent, x, **{opts['axis']: y}, gamma_ev=gamma_ev,
-                                    fwhm_ev=widths[1], elastic=elastic, direct=direct,
-                                    polarization=polarization, block_size=block, device=backend)
+                                    fwhm_ev=widths[1], mix_widths=mix, elastic=elastic,
+                                    direct=direct, polarization=polarization, block_size=block, device=backend)
     wx, wy = _weights(x), _weights(y)
     area = float(wx @ reference['total'] @ wy)
     results = []
     for labels, sectors, basis in points(xp):
         point = dict(labels, **_scatter(parent, sectors, basis, xp, vectors, dipoles, widths,
-                                        opts, holes))
+                                        opts, holes, mix))
         if 'excluded' not in point:
             total = point['total']
             i, j = np.unravel_index(total.argmax(), total.shape)
@@ -514,6 +524,7 @@ def _scan(parent, points, sizes, incident_ev, loss_ev, emission_ev, gamma_ev, fw
                 incident_ev=x, **{opts['axis']: y}, gamma_ev=gamma_ev if rule else widths[0],
                 fwhm_ev=widths[1], reference_gamma_ev=reference['gamma_ev'],
                 level_widths_ev=reference['core_widths']['level_widths_ev'] if rule else None,
+                reference_poles=reference['poles'], mix_widths=mix,
                 elastic=elastic, direct=direct, backend=backend, workspace_mb=work)
 
 
@@ -604,8 +615,9 @@ def _window_point(parent, win, columns, count, complete, xp):
 
 
 def rixs_windows(parent, windows, incident_ev, loss_ev=None, *, counts=None, emission_ev=None,
-                 gamma_ev='natural', fwhm_ev, elastic=False, direct='level', polarization=None,
-                 complete_multiplets=True, block_size=32, device='auto', max_memory=4000):
+                 gamma_ev='natural', fwhm_ev, mix_widths=False, elastic=False, direct='level',
+                 polarization=None, complete_multiplets=True, block_size=32, device='auto',
+                 max_memory=4000):
     """Convergence of a RIXS map with the second-donor and acceptor windows.
 
     Supply a rocis_rixs.analyze result for the largest window that
@@ -621,7 +633,7 @@ def rixs_windows(parent, windows, incident_ev, loss_ev=None, *, counts=None, emi
     counts optionally limits the spin-free roots, as one (nroots,
     higher, lower) triple for all windows or one per window. None keeps
     all roots of the parent sectors. Grids, widths, exclusions and
-    differences from the parent follow rixs. Each point adds its window,
+    differences from the parent follow rixs, and so does mix_widths. Each point adds its window,
     edge_gap, the smallest orbital energy difference (Hartree) between
     neighbours of equal occupation on the two sides of a window edge, its
     spin-free root_energy relative to its own CI ground state and the
@@ -640,11 +652,9 @@ def rixs_windows(parent, windows, incident_ev, loss_ev=None, *, counts=None, emi
         raise ValueError('window scans need a parent that retains all roots of each sector')
     if not isinstance(windows, (tuple, list, np.ndarray)) or np.ndim(windows) != 2 or not len(windows):
         raise ValueError('windows must contain six-index RIXS windows')
-    if counts is None:
-        pass
-    elif isinstance(counts, tuple) and len(counts) == 3 and all(np.ndim(c) == 0 for c in counts):
+    if isinstance(counts, tuple) and len(counts) == 3 and all(np.ndim(c) == 0 for c in counts):
         counts = [counts]*len(windows)
-    else:
+    elif counts is not None:
         _triples(counts)
         if len(counts) != len(windows):
             raise ValueError('give one root cutoff, or one for each window')
@@ -663,4 +673,5 @@ def rixs_windows(parent, windows, incident_ev, loss_ev=None, *, counts=None, emi
             yield dict(point, requested=tuple(count)), sectors, basis
 
     return _scan(parent, points, sizes, incident_ev, loss_ev, emission_ev, gamma_ev, fwhm_ev,
-                 elastic, direct, polarization, block_size, device, max_memory, rotated=True)
+                 elastic, direct, polarization, block_size, device, max_memory, mix_widths,
+                 rotated=True)
