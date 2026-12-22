@@ -1,6 +1,7 @@
 """Near-resonant electric dipole RIXS from a common high-spin ROCIS basis."""
 import numpy as np
 from pyscf.data.nist import ALPHA, HARTREE2EV
+from scipy.sparse.csgraph import connected_components
 
 from numbers import Real
 
@@ -11,6 +12,7 @@ from ._rocis_space import donor_windows
 __all__ = ['analyze', 'core_widths', 'spectrum']
 
 _DEGENERATE = 1.e-10  # Hartree, as in the initial population calculation
+_MAX_CONDITION = 1.e5  # squared times machine precision, about 2e-6 of the map
 
 
 def _groups(e):
@@ -145,16 +147,20 @@ def _level_table(result, gamma_ev):
     return names, np.asarray(widths, dtype=float)
 
 
-def _hole_widths(ops, vectors, e, widths):
-    """FWHM (eV) of each level as the expectation of sum_j width_j n_j.
+def _width_matrix(ops, vectors, widths):
+    """The width operator sum_j width_j n_j (eV) between mixed levels."""
+    op = widths[0]*ops[0] if len(ops) == 1 else widths[0]*ops[0]+widths[1]*(ops[1]-ops[0])
+    return host(vectors.conj().T @ (op @ vectors))
+
+
+def _hole_widths(g, e):
+    """FWHM (eV) of each level as the diagonal of the width matrix g.
 
     Exactly degenerate levels share the mean, which is invariant to their
     rotation. spread_ev is the largest eigenvalue range of the width
     operator within one such level. coupling is the largest off-diagonal
     half width over the level spacing, a check on the diagonal form.
     """
-    op = widths[0]*ops[0] if len(ops) == 1 else widths[0]*ops[0]+widths[1]*(ops[1]-ops[0])
-    g = host(vectors.conj().T @ (op @ vectors))
     gamma = np.empty(len(e))
     group = np.empty(len(e), dtype=int)
     spread = 0.
@@ -173,6 +179,59 @@ def _hole_widths(ops, vectors, e, widths):
     return dict(gamma_ev=gamma, spread_ev=spread, coupling=coupling)
 
 
+def _decaying(g, e):
+    """Poles of diag(e)-i g/2 for energies e (Hartree) and a width matrix g (eV).
+
+    The matrix is not normal, so its right vectors and the inverse of
+    them give the two dipole legs. Poles closer than _DEGENERATE in the
+    complex plane form one group of adjacent columns with orthonormal
+    right vectors. condition is the largest product of right and left
+    vector norms. It is one without mixing and diverges where two poles
+    and their vectors coalesce.
+    """
+    shift = e.mean()
+    g = .5*(g+g.conj().T)
+    z, right = np.linalg.eig(np.diag(e-shift)-.5j*g/HARTREE2EV)
+    # Cluster in the complex plane. Equal positions may have distinct widths.
+    order = np.lexsort((z.imag, z.real))
+    z, right = z[order], right[:, order]
+    count, label = connected_components(abs(z[:, None]-z) <= _DEGENERATE, directed=False)
+    order = np.argsort(label, kind='stable')
+    z, right = z[order], right[:, order]
+    sizes = np.bincount(label, minlength=count)
+    starts = np.r_[0, np.cumsum(sizes)[:-1]]
+    for first, size in zip(starts, sizes):
+        if size > 1:
+            sl = slice(first, first+size)
+            right[:, sl] = np.linalg.qr(right[:, sl])[0]
+            z[sl] = z[sl].mean()
+    left = np.linalg.inv(right)
+    condition = float((np.linalg.norm(right, axis=0)*np.linalg.norm(left, axis=1)).max())
+    if not np.isfinite(condition) or condition > _MAX_CONDITION:
+        raise FloatingPointError('nearly coalescing core-hole poles, use mix_widths=False or '
+                                 'slightly different widths')
+    if z.imag.max() >= 0:
+        raise ValueError('nonpositive core-hole width, check the core window')
+    return dict(z=z+shift, right=right, left=left, starts=starts, sizes=sizes,
+                condition=condition)
+
+
+def _pole_table(poles):
+    """Host summary of _decaying in eV."""
+    return dict(energy_ev=poles['z'].real*HARTREE2EV, fwhm_ev=-2*poles['z'].imag*HARTREE2EV,
+                condition=poles['condition'])
+
+
+def _mixing(value, rule, direct):
+    if not isinstance(value, (bool, np.bool_)):
+        raise ValueError('mix_widths must be a boolean')
+    if value and not rule:
+        raise ValueError("mix_widths needs core-level widths, gamma_ev='natural' or a mapping")
+    if value and direct == 'state':
+        raise ValueError("mix_widths needs direct='level'")
+    return bool(value)
+
+
 def core_widths(result, gamma_ev='natural'):
     """Intermediate-level FWHM (eV) from the core-hole character of each level.
 
@@ -184,11 +243,15 @@ def core_widths(result, gamma_ev='natural'):
     gives phenomenological level widths in eV. Return the per-level
     widths with the level names and the diagnostics of _hole_widths.
     """
+    return _core_rule(result, gamma_ev)[0]
+
+
+def _core_rule(result, gamma_ev):
     names, widths = _level_table(result, gamma_ev)
     v = result['intermediate']
-    out = _hole_widths(result['hole_operators'], result['vectors'][:, v],
-                       result['energies'][v], widths)
-    return dict(out, levels=names, level_widths_ev=dict(zip(names, widths.tolist())))
+    g = _width_matrix(result['hole_operators'], result['vectors'][:, v], widths)
+    out = _hole_widths(g, result['energies'][v])
+    return dict(out, levels=names, level_widths_ev=dict(zip(names, widths.tolist()))), g
 
 
 def _polarization(value):
@@ -201,11 +264,10 @@ def _polarization(value):
     return a.astype(complex)
 
 
-def _poles(xp, energies, direct):
-    """Group intermediate levels by degeneracy and prepare gather indices."""
-    starts, sizes = _groups(energies)
+def _poles(xp, starts, sizes, direct):
+    """Prepare gather indices for groups of degenerate intermediate levels."""
     if direct == 'state' or sizes.max() == 1:
-        return np.arange(len(energies)), []
+        return np.arange(sizes.sum()), []
     buckets = []
     for count in np.unique(sizes):
         indices = np.flatnonzero(sizes == count)
@@ -282,26 +344,36 @@ def _module(device, backend):
     return device, xp
 
 
-def _maps(xp, e, p, v, f, gamma, widths, absorb, emit, opts):
+def _maps(xp, e, p, v, f, gamma, widths, absorb, emit, opts, mixed=None):
     """Accumulate the total and direct maps over populated initial levels.
 
     absorb(i) returns <v|D|i> with shape (3, V) and emit(sl) returns
     <f|D|v> with shape (3, F, V) for the final positions sl. Either may
-    be on the host or the device. Widths are in Hartree.
+    be on the host or the device. Widths are in Hartree. mixed takes
+    the poles of _decaying instead of the levels v and widths gamma.
     """
-    poles, buckets = _poles(xp, e[v], opts['direct'])
+    starts, sizes = _groups(e[v]) if mixed is None else (mixed['starts'], mixed['sizes'])
+    poles, buckets = _poles(xp, starts, sizes, opts['direct'])
     emission, block = opts['emission'], opts['block']
     incident, second = xp.asarray(opts['x']/HARTREE2EV), xp.asarray(opts['y']/HARTREE2EV)
-    z = xp.asarray(e[v[poles]]-.5j*gamma[poles])
+    if mixed is None:
+        z = xp.asarray(e[v[poles]]-.5j*gamma[poles])
+    else:
+        z, right, left = (xp.asarray(a) for a in (mixed['z'][poles], mixed['right'], mixed['left']))
     pol = None if opts['pol'] is None else xp.asarray(opts['pol'])
     out = [xp.zeros((len(incident), len(second))) for _ in range(2)]
     # Stream final states. Never form an I x F x V x grid array.
     for i in np.flatnonzero(p):
         a = xp.asarray(absorb(i))
+        if mixed is not None:
+            a = a @ left.T
         propagator = np.sqrt(p[i])/(z[:, None]-e[i]-incident)
         for j in range(0, len(f), block):
             sl = slice(j, j+block)
-            terms = _products(xp, a, xp.asarray(emit(sl)), pol, len(poles), buckets)
+            b = xp.asarray(emit(sl))
+            if mixed is not None:
+                b = b @ right
+            terms = _products(xp, a, b, pol, len(poles), buckets)
             lines = _strength(terms, propagator)
             _broaden(out, lines, incident, second, xp.asarray(e[f[sl]]-e[i]),
                      xp.asarray(widths[sl]), emission, block)
@@ -316,8 +388,8 @@ def _maps(xp, e, p, v, f, gamma, widths, absorb, emit, opts):
 
 
 def spectrum(result, incident_ev, loss_ev=None, *, emission_ev=None, gamma_ev='natural',
-             fwhm_ev, elastic=False, direct='level', polarization=None, block_size=32,
-             device='auto'):
+             fwhm_ev, mix_widths=False, elastic=False, direct='level', polarization=None,
+             block_size=32, device='auto'):
     """Compute a resonant Kramers-Heisenberg map from analyze.
 
     Specify one of loss_ev or emission_ev. Widths in eV are full widths
@@ -325,7 +397,11 @@ def spectrum(result, incident_ev, loss_ev=None, *, emission_ev=None, gamma_ev='n
     selected final (fwhm_ev) order. By default each intermediate level
     takes the natural width of its core-hole character (core_widths).
     A mapping of core levels applies the same rule with other widths.
-    The used widths return in gamma_ev, the rule in core_widths. elastic includes the whole initial
+    The used widths return in gamma_ev, the rule in core_widths.
+    mix_widths=True keeps the whole width operator of that rule between
+    the intermediate levels. Its complex poles then replace the levels,
+    in the total and in the direct term, and return in poles. gamma_ev
+    keeps the diagonal widths. elastic includes the whole initial
     manifold among the final states. direct='level' sums degenerate
     amplitudes coherently within each pole. 'state' resolves individual
     eigenvectors for the direct term only. The default cross section is
@@ -341,13 +417,16 @@ def spectrum(result, incident_ev, loss_ev=None, *, emission_ev=None, gamma_ev='n
     v, f = result['intermediate'], result['inelastic']
     if elastic:
         f = np.r_[np.arange(len(p)), f]
-    rule = core_widths(result, gamma_ev) if isinstance(gamma_ev, (str, dict)) else None
+    by_level = isinstance(gamma_ev, (str, dict))
+    mix = _mixing(mix_widths, by_level, direct)
+    rule, g = _core_rule(result, gamma_ev) if by_level else (None, None)
     gamma = _width(gamma_ev if rule is None else rule['gamma_ev'], e[v], 'gamma_ev')
     widths = _width(fwhm_ev, e[f], 'fwhm_ev')
     device, xp = _module(device, result['backend'])
+    mixed = _decaying(g, e[v]) if mix else None
     d = result['dipoles']
     maps = _maps(xp, e, p, v, f, gamma, widths, lambda i: d[:, v, i],
-                 lambda sl: d[:, f[sl, None], v], opts)
+                 lambda sl: d[:, f[sl, None], v], opts, mixed)
     return dict(incident_ev=opts['x'], **{opts['axis']: opts['y']}, final=f,
                 intermediate=v, **maps, backend=device, gamma_ev=gamma*HARTREE2EV,
-                core_widths=rule)
+                core_widths=rule, poles=_pole_table(mixed) if mix else None)

@@ -136,3 +136,27 @@ def test_gpu_windows():
             assert type(a[key]) is np.ndarray
             for other in (b, maps):
                 assert np.max(abs(a[key]-other[key])) < 5.e-11*maps['total'].max()
+
+
+def test_gpu_width_mixing():
+    from gpu4pyscf import scf as gpu_scf
+    from benchmarks.rocis_rixs_mixing import solve
+    from electrolites import rocis_convergence
+    mol = gto.M(atom='P 0 0 0; H 0 1.041 .965; H .07 -1.05 .962',
+                basis='def2-svp', spin=1, verbose=0)
+    mf = gpu_scf.ROHF(mol).run(conv_tol=1.e-11, conv_tol_grad=1.e-9, max_cycle=150)
+    parent = rocis_rixs.analyze(mf, (2, 4, 5, 7, 0, 14), higher=36, soc_scale=1.,
+                                complete_multiplets=True)
+    x, y = np.linspace(132., 146., 31), np.linspace(-1., 15., 29)
+    widths = {'L2': 2., 'L3': .2}
+    opts = dict(gamma_ev=widths, fwhm_ev=.37, mix_widths=True)
+    gpu, cpu = (rocis_rixs.spectrum(parent, x, y, device=d, **opts) for d in ('gpu', 'cpu'))
+    exact = solve(parent, x, y, widths, .37)
+    assert gpu['backend'] == 'gpu' and gpu['poles']['condition'] > 1.5
+    assert np.max(abs(gpu['total']-exact)) < 1.e-11*exact.max()
+    a, b = (rocis_convergence.rixs_windows(parent, [(2, 4, 5, 7, 0, 10)], x, y, device=d,
+                                           **opts)['points'][0] for d in ('gpu', 'cpu'))
+    for key in ('total', 'direct', 'interference'):
+        assert type(gpu[key]) is np.ndarray
+        assert np.max(abs(gpu[key]-cpu[key])) < 1.e-11*exact.max()
+        assert np.max(abs(a[key]-b[key])) < 1.e-11*exact.max()

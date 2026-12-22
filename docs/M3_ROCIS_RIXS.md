@@ -205,7 +205,8 @@ With 0.9 and 0.3 eV instead, the two lowest 2p₃/₂ pairs get 0.3034 and
   eigenvalue range of the width operator inside one such level, and
   `coupling`, the largest off-diagonal half width divided by the level
   spacing. The rule keeps the diagonal of the width operator. A large
-  `coupling` means that levels also mix through their widths.
+  `coupling` means that levels can also mix through their widths. Check
+  with [`mix_widths=True`](#mixing-through-the-widths).
 - `spectrum` returns the per-level widths in `gamma_ev` and the rule in
   `core_widths`, or `None` for numeric widths. `fwhm_ev` is unchanged.
 
@@ -248,6 +249,64 @@ against 0.32 s.
 identification with equivalent atoms and an ECP, the rule for equal
 and distinct widths, degenerate rotations, the spin-free limit, a
 two-atom 2p shell, scans and errors.
+
+### Mixing through the widths
+
+The rule above keeps the diagonal of the width operator
+$G_{VW}=\sum_j\Gamma_j\langle V|\hat n_j|W\rangle$. With
+`mix_widths=True` the map uses all of it:
+
+$$
+\frac{1}{K-E_I-\omega}=\sum_k\frac{|R_k\rangle\langle L_k|}{z_k-E_I-\omega},
+\qquad K=\mathrm{diag}(E_V)-\tfrac{i}{2}G,\quad L^\dagger R=1 .
+$$
+
+```python
+m = rocis_rixs.spectrum(r, incident, loss, gamma_ev={'L2': .9, 'L3': .3},
+                        fwhm_ev=.3, mix_widths=True)
+print(m['poles']['energy_ev'][:6], m['poles']['fwhm_ev'][:6], m['poles']['condition'])
+```
+
+- Complex poles $z_k$ replace the levels. `poles` returns their
+  positions and widths in eV, and `gamma_ev` keeps the diagonal widths.
+- `direct` sums the squared residue of each pole, with equal poles
+  taken together. Its meaning therefore changes with the option.
+  `total` does not depend on this split. `direct='state'` is rejected.
+- The option needs `'natural'` or a mapping. The operator assumes that
+  holes in different $j$ levels decay into separate channels and acts
+  among the intermediate levels only. The default stays `False`.
+- `condition` is the largest product of right and left pole vector
+  norms, one without mixing. Where two poles coalesce it diverges.
+  Above $10^5$ the call raises an error instead of losing digits.
+- `rocis_convergence.rixs` and `rixs_windows` accept `mix_widths` and
+  solve each point with its own operator.
+
+| Def2-SVP, all roots, 0.4 eV final width | PH₂ | TiO⁺ | TiF₃ |
+|---|---:|---:|---:|
+| Intermediate levels | 462 | 726 | 1158 |
+| Total map change, relative L¹ | $5.0\times10^{-6}$ | 0.0099 | 0.0032 |
+| Largest change / peak | $2.1\times10^{-5}$ | 0.040 | 0.0046 |
+| Area ratio | 1.000 | 1.002 | 1.002 |
+| `coupling` | $2.1\times10^{-5}$ | 1.2 | 12.5 |
+| `condition` | 1.000 | 1.70 | 1.37 |
+| GPU map, diagonal and mixed, s | 0.06, 0.26 | 0.33, 0.95 | 1.9, 3.6 |
+
+These maps use the full windows of the [window scans](M3_ROCIS_WINDOWS.md).
+For natural widths the diagonal rule is accurate to 1% there and to 3.3%
+in the smaller TiO⁺ window above. `coupling` alone does not predict
+the change, because close levels may both be dark. The effect grows
+with the difference of the level widths. With 2.0 and 0.2 eV the PH₂
+map in the window above changes by 0.59. The window convergence of the
+[scan table](M3_ROCIS_WINDOWS.md#convergence) moves by less than 0.007.
+
+[Tests](../tests/test_rocis_rixs_mixing.py) and the
+[benchmark](../benchmarks/rocis_rixs_mixing.py) compare `total` with one
+linear system per initial level and incident energy, without poles. The
+largest difference is $5.2\times10^{-13}$ of the peak for the three
+systems. Tests also cover elastic, polarized and emission maps, `direct`
+from independent spectral projectors, scans against separate solves and
+a two-level model through its coalescence. ORCA 7.0.0 has no
+corresponding option.
 
 ## Validation and costs
 
