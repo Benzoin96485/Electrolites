@@ -473,6 +473,47 @@ So HS lower-spin energies with open donors should not be used as a
 reference. The GS windows without virtuals support our spaces. Run
 `python -m benchmarks.rocis_lower_open --orca` for all entries.
 
+**ROKS.** [63 B3LYP, BLYP and BHLYP inputs](../benchmarks/data/rocis_lower_roks_orca7.json)
+for H₄, H₅ and H₆ with $s=2,3,4$ vary $c_1,c_2,c_3$. ORCA always adds
+the open-to-open flips, which we omit on ROKS. In the 21 windows with
+all open donors and one virtual, each of our open-to-virtual roots
+has an ORCA root within $1.4\times10^{-6}$ Hartree, including $c_3\ne0$.
+With the closed donor added, 14 of the 15 runs with $c_3=0$ agree
+within $4.9\times10^{-6}$. In the other, `h4-k-b3-1_0_0`, ORCA lists 8
+of 9 roots and our lowest one has no partner. For $c_3\ne0$ the two spaces
+couple differently and the roots differ by up to 0.064 Hartree, which
+is not a test of either matrix.
+
+## Published lower-spin diagonals
+
+The supplementary equations of
+[Roemelt et al.](https://doi.org/10.1063/1.4804607) give $S-1$ diagonals
+for closed to open, open to virtual and closed to virtual excitations.
+We compared each with the coefficient controls above and with the
+[projected HF matrix](../tests/test_rocis_lower_open.py), which must
+follow for full exchange and $c_1=c_2=1$. The notation is that of the
+[contracted model](M3_ROCIS_LOWER.md#operator).
+
+- **Closed to open.** The printed equation has no counterpart of
+  $(s-1)L_i/s$. HF requires it and ORCA includes it, with weight one
+  instead of the hybrid fraction $x$. Some printed summation indices
+  also need correction.
+- **Open to virtual.** ORCA and HF agree with the equation when the
+  last double sum excludes the donor from both indices.
+- **Closed to virtual.** ORCA's weight $g=2(s-3+4/s)/[s(s+1)]$ on
+  $c_2(L_i+L_a)$ follows from the printed terms with the normalization
+  in the main text. HF gives $2/s$. The difference is exactly the sign
+  of the cross term between the second and third spin components, so
+  this looks like a sign error shared by the paper and ORCA. For $s=2$
+  the weight is 1/3 instead of 1. The equation also scales
+  $-L_i/[s(s+1)]$ by $x$ and has no such term for the virtual. ORCA uses
+  weight one for the donor and $2(O_a-C_a)/[s(s+1)]$ for the virtual,
+  which is the HF counterpart.
+
+The last point lowers closed-to-virtual states by
+$8(s-1)c_2(L_i+L_a)/[s^2(s+1)]$. We reproduce it by default. It does not
+affect core holes with singly occupied acceptors.
+
 ## High-spin DFT/ROCIS
 
 **Assessment.** Two controlled differences concern ORCA 7.0.0 itself.

@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from pyscf import ao2mo, dft, fci, gto, mcscf, scf
 
-from benchmarks.rocis_lower_open import ORCA, orca_compare
+from benchmarks.rocis_lower_open import ORCA, ROKS, orca_compare, roks_compare, roks_mf
 from benchmarks.rocis_orca import DATA
 from electrolites import rocis, rocis_convergence, rocis_rixs, rocis_soc
 from electrolites._rocis_space import space
@@ -201,8 +201,10 @@ def test_guards():
     ks.grids.level = 0
     ks.run(conv_tol=1.e-11, conv_tol_grad=1.e-7)
     for call in (rocis.analyze, rocis_soc.analyze):
-        with pytest.raises(NotImplementedError, match='closed donors'):
+        with pytest.raises(NotImplementedError, match='contracted_external'):
             call(ks, 2, lower=2, orbwin=(0, 4, 3, 6), lower_space='contracted', dftcis='default')
+        assert call(ks, 2, lower=2, orbwin=(0, 4, 3, 6), lower_space='contracted_external',
+                    dftcis='default')
 
 
 @pytest.mark.parametrize('window', ['ch2-2-4-3-4', 'ch2-0-4-3-4', 'n-1-4-2-4', 'n-0-4-2-4',
@@ -215,3 +217,88 @@ def test_orca_closed_and_open_donors(window):
     assert r['contracted']['dimension'] <= r['dimension'] and r['singles']['error'] < 1.e-7
     # The high-spin driver has the contracted pairs plus the total spin lowering.
     assert orca_compare(rows[window+'-hs'])['dimension'] == r['contracted']['dimension']+1
+
+
+def test_external_is_a_subspace():
+    """The published classes are the contracted ones without open-to-open flips."""
+    mf, window = _mf(CH2, 2), (0, 4, 3, 6)
+    full, part = (rocis.matrices(mf, orbwin=window, spin_change=-1, lower_space=kind)
+                  for kind in ('contracted', 'contracted_external'))
+    keep = [j for j, k in enumerate(full['labels']) if k[0] != 'ss']
+    assert [full['labels'][j] for j in keep] == part['labels'] and part['dimension'] == 3*4+2*2
+    np.testing.assert_allclose(full['hamiltonian'][np.ix_(keep, keep)], part['hamiltonian'],
+                               atol=1.e-12)
+
+
+@lru_cache(None)
+def _roks(name):
+    return roks_mf(json.loads(ROKS.read_text())[name])
+
+
+@pytest.mark.parametrize('cluster', ['h4', 'h5', 'h6'])
+@pytest.mark.parametrize('case', ['v-b3-0_0_0', 'v-b3-1_0_0', 'v-b3-0_1_0', 'v-b3-0_0_1',
+                                  'v-b3-.18_.20_.40', 'k-b3-0_0_0', 'k-b3-0_1_0',
+                                  'v-bl-0_0_0', 'v-bh-0_0_0'])
+def test_roks_orca(cluster, case):
+    """The published t to a diagonal and its couplings, for 2 to 4 open orbitals."""
+    row = json.loads(ROKS.read_text())[f'{cluster}-{case}']
+    xc = case.split('-')[1]
+    out = roks_compare(_roks(f'{cluster}-v-{xc}-0_0_0'), row)
+    assert abs(out['scf']) < 1.e-6 and out['error'] < 6.e-6
+    s = int(cluster[1])-2
+    assert out['dimension'] == (s if case[0] == 'v' else 2*s+1)
+
+
+def test_roks_scaling_and_pno():
+    from electrolites.rocis import CorePNO
+    mf = _roks('h5-v-b3-0_0_0')
+    window = (0, 3, 1, 7)
+    kw = dict(orbwin=window, spin_change=-1, lower_space='contracted_external')
+    hf = scf.ROHF(mf.mol)
+    hf.mo_coeff, hf.mo_occ, hf.converged = mf.mo_coeff, mf.mo_occ, True
+    bare = rocis.matrices(hf, stationarity_tol=1.e3, **kw)['hamiltonian']
+    h = rocis.matrices(mf, dftcis=(.2, .3, .35), **kw)['hamiltonian']
+    off = ~np.eye(len(h), dtype=bool)
+    np.testing.assert_allclose(h[off], .35*bare[off], atol=1.e-11)
+    # A complete rotation of the virtual space must not change the projected model.
+    six = dict(orbwin=(0, 0, 1, 3, 1, 9), dftcis=(.2, .3, .35), lower=22, higher=0,
+               lower_space='contracted_external', soc_scale=1.)
+    a = rocis_rixs.analyze(mf, **six)
+    b = rocis_rixs.analyze(mf, pno=CorePNO(core=(0,), project_dft=True, cutoff=0.), **six)
+    assert abs(b['pno']['rotation']-np.eye(len(b['pno']['rotation']))).max() > .1
+    np.testing.assert_allclose(a['root_energy'], b['root_energy'], atol=1.e-10)
+    np.testing.assert_allclose(a['energies'], b['energies'], atol=1.e-10)
+    x, y = np.linspace(1., 25., 31), np.linspace(-1., 20., 29)
+    ma, mb = (rocis_rixs.spectrum(q, x, y, gamma_ev=.4, fwhm_ev=.4) for q in (a, b))
+    assert abs(ma['total']-mb['total']).max() < 1.e-7*ma['total'].max()
+
+
+@pytest.mark.parametrize('atom, spin', [(CH2, 2), ('N 0 0 0', 3)])
+def test_diagonal_hf_limit(atom, spin):
+    """With all coefficients one the is and sa diagonals are the projected HF ones.
+
+    The ia diagonal, published and in ORCA, has one spin coupling term
+    with the opposite sign. Reversing it recovers HF.
+    """
+    from electrolites import _rocis_dft
+    mf, s = _mf(atom, spin, '6-31g'), spin
+    d = (mf.mol.nelectron-s)//2
+    n = d+s+2
+    c = mf.mo_coeff[:, :n]
+    fock = mf.get_fock()
+    alpha, beta = ((c.T @ f @ c).diagonal() for f in (fock.focka, fock.fockb))
+    g = ao2mo.restore(1, ao2mo.kernel(mf.mol, c), n)
+    exchange = np.einsum('ptpt->p', g[:, d:d+s, :, d:d+s])
+    h = rocis.matrices(mf, orbwin=(0, d+s-1, d, n-1), spin_change=-1,
+                       lower_space='contracted_external')
+    spec = dict(spin=s-2, dftcis=(1., 1., 1.), hybrid=1.)
+    seen = set()
+    for value, (kind, i, a) in zip(h['hamiltonian'].diagonal(), h['labels']):
+        model = _rocis_dft._lower(spec, kind, i, a, (alpha+beta)/2, alpha, exchange,
+                                  lambda p, q, r, t: g[p, q, r, t])
+        if kind == 'ia':
+            assert abs(model-value) > 1.e-3
+            model += 8*(s-1)/(s**2*(s+1))*(exchange[i]+exchange[a])
+        assert abs(model-value) < 1.e-10
+        seen.add(kind)
+    assert seen == {'is', 'ia', 'sa'}

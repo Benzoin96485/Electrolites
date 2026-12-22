@@ -26,6 +26,7 @@ SYSTEMS = {
                  charge=0, spin=5, window=(4, 6, 19, 23, 0, 28), incident=(635., 670.)),
 }
 ORCA = Path(__file__).with_name('data') / 'rocis_lower_open_orca7.json'
+ROKS = Path(__file__).with_name('data') / 'rocis_lower_roks_orca7.json'
 KINDS = (None, 'contracted', 'singles', 'complete')
 
 
@@ -118,6 +119,34 @@ def orca_mf(row):
     return scf.ROHF(mol).run(conv_tol=1.e-12, conv_tol_grad=1.e-8, max_cycle=200), window
 
 
+def roks_mf(row):
+    """The ROKS reference of a DFT/ROCIS deck. ORCA's BHLYP is half HF, half B88 with LYP."""
+    from .rocis_dft_orca import build, reference as key
+    atom, charge, spin, basis, xc = key(row['input'])
+    xc = '.5*HF+.5*B88,LYP' if xc == 'BHLYP' else xc
+    return build((atom, charge, spin, basis, xc)).run(conv_tol=1.e-11, conv_tol_grad=1.e-8,
+                                                      max_cycle=150)
+
+
+def roks_compare(mf, row):
+    """Distance of each published S-1 root from the nearest root of the HS driver.
+
+    ORCA adds open-to-open flips to the space. With c3=0 every state is
+    a single configuration, so its other roots must include all of ours.
+    """
+    from .rocis_dft_orca import options
+    opts = options(row['input'], len(mf.mo_occ))
+    opts.pop('classes')
+    ground = 0.
+    if row['dimensions'][0] > 1:
+        ground = np.linalg.eigvalsh(rocis.matrices(mf, **opts)['hamiltonian'])[0]
+    h = rocis.matrices(mf, spin_change=-1, lower_space='contracted_external', **opts)
+    e = np.linalg.eigvalsh(h['hamiltonian'])-ground
+    low = np.array([x for m, x in row['roots'] if m == mf.mol.spin-1])
+    return dict(scf=row['scf']-mf.e_tot, orca=row['dimensions'][1], dimension=len(e),
+                error=float(abs(low[:, None]-e).min(axis=0).max()))
+
+
 def orca_compare(row):
     """Largest differences of the S-1 gaps from the contracted and singles spaces."""
     mf, window = orca_mf(row)
@@ -153,6 +182,8 @@ if __name__ == '__main__':
     if args.orca:
         for key, item in json.loads(ORCA.read_text()).items():
             print(key, item['failure'] if 'failure' in item else json.dumps(orca_compare(item)))
+        for key, item in json.loads(ROKS.read_text()).items():
+            print(key, json.dumps(roks_compare(roks_mf(item), item)), flush=True)
         raise SystemExit
     for item in args.systems.split(','):
         print(json.dumps(run(item, args.device, args.memory)), flush=True)

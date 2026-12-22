@@ -7,7 +7,7 @@ from . import _rocis_dft, _rocis_pno, _rocis_projection, ops, rohf_cis
 from ._population import array_module, host
 from ._rocis_matrix import hamiltonian, interactions, transition_densities
 from ._rocis_pno import CorePNO
-from ._rocis_space import basis, space
+from ._rocis_space import CONTRACTED, basis, space
 from .ecd import gauge_origin
 
 __all__ = ['analyze', 'matrices', 'spectrum', 'CorePNO']
@@ -64,13 +64,14 @@ def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_me
     xp, c, occ = rohf_cis._reference(mf, roks=dftcis is not None)
     if dftcis is not None:
         params, hybrid = _rocis_dft.parameters(mf, dftcis)
-        if -1 in requests and lower_space != 'contracted':
-            raise NotImplementedError(
-                "DFT/ROCIS supports S and S+1, with S-1 only for lower_space='contracted'")
+        if -1 in requests and lower_space not in CONTRACTED:
+            raise NotImplementedError('DFT/ROCIS supports S and S+1, with S-1 only for '
+                                      f'lower_space in {CONTRACTED}')
     if getattr(mf, 'only_dfj', False):
         raise NotImplementedError('ROCIS requires consistent two-electron integrals for J and K')
-    if lower_space not in ('singles', 'complete', 'core', 'contracted'):
-        raise ValueError("lower_space must be 'singles', 'complete', 'core' or 'contracted'")
+    if lower_space not in ('singles', 'complete', 'core', *CONTRACTED):
+        raise ValueError("lower_space must be 'singles', 'complete', 'core', 'contracted' "
+                         "or 'contracted_external'")
     if len(requests) > 1 and classes is not None:
         raise ValueError('class selection requires a single reference-spin calculation')
     specs = {}
@@ -89,9 +90,10 @@ def _prepare(mf, orbwin, classes, requests, block_size, stationarity_tol, max_me
         work = info['workspace_mb']
     for change, count in requests.items():
         spec = space(occ, orbwin, classes, change, limit, lower_space, virtual_count=retained)
-        if dftcis is not None and change < 0 and any(k in ('ss', 'sa') for k, *_ in spec['records']):
+        if dftcis is not None and change < 0 and any(k == 'ss' for k, *_ in spec['records']):
             raise NotImplementedError(
-                'DFT/ROCIS with S-1 needs closed donors, use ROHF for open-shell donors')
+                'no DFT/ROCIS parameterization of open-to-open spin flips is known, choose '
+                "lower_space='contracted_external' to omit them, closed donors, or ROHF")
         available = spec['ncsf']-int(change == 0)
         if count is not None and count > available:
             raise ValueError(f'only {available} roots for multiplicity {spec["spin"]+1}')
@@ -239,8 +241,9 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
     'core' requires one hole in the closed donor window and all
     singly occupied orbitals as acceptors only. 'contracted' retains
     one projected spin flip per donor and acceptor pair, with all singly
-    occupied orbitals as acceptors. On ROHF the donors may be open. This
-    is the only S-1 choice on ROKS, for closed donors.
+    occupied orbitals as acceptors. The donors may be open on ROHF.
+    'contracted_external' omits flips between open orbitals and is the
+    choice for open donors on ROKS, which accepts no other S-1 space.
     Spin-changing energies are signed relative to the
     lowest reference-spin CI root and have no spin-free intensity.
 
