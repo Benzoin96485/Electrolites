@@ -196,13 +196,14 @@ $10^{-5}$ on imported orbitals. The production limit stays at $10^{-6}$.
 
 **Assessment.** In ORCA 7.0.0 high-spin ROCIS, the change in the
 squared spin-orbit coupling (SOC) on adding virtual acceptors is
-about **one third** of the value for normalized singlets and a complete
-triplet space. This result uses only printed ORCA spectra. It occurs
-with the one-electron operator as well as SOMF, with identical exported
-orbitals and zero printed CI residuals. We suspect a difference in the
-normalization or construction of the low-spin transition matrix
-elements. The output alone cannot distinguish an implementation error
-from an additional approximation to the spin or transition space.
+**one third** of the exact value for a triplet reference, and 0.45 to
+0.70 of it for three to five open shells. The sum rule uses only printed
+ORCA spectra. It occurs with the one-electron operator as well as SOMF,
+with identical exported orbitals and zero printed CI residuals. For
+triplets the cause is the [sign error in the published spin
+function](#published-lower-spin-diagonals). More open shells
+show [a second factor](#origin-of-the-missing-coupling). Together the
+two reproduce the levels without a fitted parameter.
 
 ### A check using only ORCA spectra
 
@@ -285,6 +286,52 @@ fixed-orbital replays, the Electrolites donor differences agree with
 the directly contracted $2p$ integrals in the equation above within
 $10^{-14}$ Hartree squared. We retain the normalized projection.
 
+### Origin of the missing coupling
+
+The $S-1$ function of $i\to a$ couples to two normalized $S$ functions when the
+hole or the electron moves. In one the pair $(i,a)$ is a singlet. The
+other is the normalized sum $T$ over $t$ of the functions with an open
+shell $t$ recoupled. Relative to the singlet term, the exact squared
+coupling to $T$ is $(s+2)/s$. For ORCA we find two changes:
+
+| Change | Amplitude on $T$ relative to exact | Status |
+|---|---|---|
+| Sign of the third spin component | $(s-2)/(s+2)$ | From the sign error. Vanishes for $s=2$, giving the ratio $1/3$ above |
+| Metric of the recoupled functions | $\sqrt{(s+2)/3}$ | Inferred. They overlap by 1/3, and the sum has metric eigenvalue $(s+2)/3$ |
+
+The sign also reverses the terms that move an electron between open shells.
+[We compared](../benchmarks/rocis_lower_soc.py) the ratio $D_1/D_0$ with
+[64 new ORCA runs](../benchmarks/data/rocis_lower_soc_orca7.json) and the
+VO⁺ data above, all with def2-SVP, B3LYP, the one-electron operator and $c_3=0$:
+
+| Reference | $s$ | Exact | Sign only | Sign and metric | ORCA 7.0.0 | Rounding bound |
+|---|---:|---:|---:|---:|---:|---:|
+| VO⁺ | 2 | 1.50000 | 1.16667 | 1.16667 | 1.16667 | 0.00016 |
+| CrF₃ | 3 | 1.33333 | 1.14510 | 1.15033 | 1.15033 | 0.00006 |
+| CrF₂ | 4 | 1.25000 | 1.12879 | 1.14394 | 1.14394 | 0.00004 |
+| MnF₂ | 5 | 1.20000 | 1.11534 | 1.14074 | 1.14074 | 0.00002 |
+
+We found the metric factor from these ratios. The levels are a
+separate test. On the ORCA orbitals with one virtual, the largest level
+differences in Hartree are
+
+| Reference | Levels | Exact couplings | Sign only | Sign and metric | Both without $S-1$ |
+|---|---:|---:|---:|---:|---:|
+| VO⁺ | 90 | 0.0496 | 0.000014 | 0.000014 | 0.000014 |
+| CrF₃ | 202 | 0.0461 | 0.0063 | 0.000061 | 0.000010 |
+| CrF₂ | 386 | 0.0306 | 0.0153 | 0.00020 | 0.000037 |
+| MnF₂ | 660 | 0.0166 | 0.0209 | 0.00048 | 0.00048 |
+
+The last column shows the difference that remains without any $S-1$
+states. The metric is not ignored everywhere. The
+coupling of the $S+1$ functions to the same $T$ agrees with the exact
+strength within the rounding bounds for all four references. We cannot
+tell from the output why only $S-1$ is affected.
+
+Electrolites keeps the exact couplings. For a comparison with ORCA
+7.0.0, restrict the acceptors to the singly occupied orbitals or leave
+out $S-1$.
+
 ### Separating root selection and spin coupling
 
 [Root scans](M3_ROCIS_ROOTS.md) reject direct comparisons with unequal
@@ -297,6 +344,7 @@ In the six full `spectrum` spaces with virtuals, `sectors` controls
 remove either or both neighboring spin sectors. With $S$ alone or with
 $S,S+1$, the squared SOC norms agree within the ORCA rounding bounds.
 Adding $S-1$ produces differences of 0.100 to 0.382 Hartree squared.
+The [missing coupling](#origin-of-the-missing-coupling) accounts for such differences.
 The ten full `metal` controls with singly occupied acceptors alone
 also agree within the rounding bounds. Equality of norms is a
 necessary check and does not imply identical spectra.
