@@ -130,8 +130,10 @@ def test_root_origin_and_guards():
         rocis.analyze(mf, 2, lower=9, **opts)
     with pytest.raises(NotImplementedError, match='contracted'):
         rocis.matrices(mf, spin_change=-1, lower_space='core', dftcis='default')
-    for win in [(0, 3, 3, 5), (0, 0, 4, 6), (0, 0, 3, 3)]:
-        with pytest.raises(ValueError, match='closed donors'):
+    with pytest.raises(NotImplementedError, match='closed donors'):
+        rocis.matrices(mf, orbwin=(0, 3, 3, 5), dftcis='default', **LOWER)
+    for win in [(0, 0, 4, 6), (0, 0, 3, 3)]:
+        with pytest.raises(ValueError, match='all SOMOs'):
             rocis.matrices(mf, orbwin=win, dftcis='default', **LOWER)
     with pytest.raises(MemoryError):
         rocis.matrices(mf, spin_change=-1, max_memory=.01, **opts)

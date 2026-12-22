@@ -69,8 +69,13 @@ def lower_factors(s):
     return b, d, b+2*d, 2*d*(s-3+4/s)
 
 
+def hybrid_weight(s, hybrid, c2):
+    """Open-shell exchange of the virtual in an S-1 flip from an open donor."""
+    return hybrid*(s-1)/s+c2*(2*s-1)/(s*(s-1))
+
+
 def _lower(spec, kind, i, a, closed, opened, exchange, eri):
-    """Closed donor, one spin-projected flip per acceptor (see M3_ROCIS_DFT)."""
+    """One spin-projected flip per donor and acceptor (see M3_ROCIS_LOWER)."""
     s = spec['spin']+2
     c1, c2, _ = spec['dftcis']
     x = spec['hybrid']
@@ -80,6 +85,10 @@ def _lower(spec, kind, i, a, closed, opened, exchange, eri):
         return (opened[a]-closed[i]+x*(exchange[a]-.5*exchange[i])
                 + (s-1)/s*exchange[i]-c1*direct+(c2-c1)*spectators
                 + c2*((1/s+1/(s-1))*exchange[i]-eri(i, a, i, a)/(s-1)))
+    if kind == 'sa':
+        weight = hybrid_weight(s, x, c2)
+        return (opened[a]-opened[i]-c1*direct+weight*exchange[a]
+                - c2*eri(i, a, i, a)/(s-1))
     b, d, w, g = lower_factors(s)
     return (closed[a]-closed[i]+w*(opened[a]-closed[a])
             + b*(x*exchange[a]+closed[i]-opened[i])-d*exchange[i]

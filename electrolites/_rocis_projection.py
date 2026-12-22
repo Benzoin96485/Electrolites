@@ -2,7 +2,7 @@
 from collections import defaultdict
 
 from ._population import array_module
-from ._rocis_dft import lower_factors
+from ._rocis_dft import hybrid_weight, lower_factors
 from ._rocis_space import parity
 
 
@@ -81,6 +81,12 @@ def correct(h, spec, labels, dets, transform):
         i = indices[key[1]]
         if spec['change'] == 1:
             block = delta[0]+direct[i]
+        elif spec['change'] == -1 and key[0] == 'sa':
+            # HF weights s/(s-1) on the open-shell exchange of the virtual
+            # and -1/(s-1) on its exchange with the donor.
+            s = len(opened)
+            weight = hybrid_weight(s, spec['hybrid'], c2)-c3*s/(s-1)
+            block = delta[0]+direct[i]-exchange[i]/(s-1)+weight*(hf[1]-hf[0])
         elif spec['change'] == -1:
             # Only ia contains a virtual. The projected triplet coupled
             # to S-1 has HF open-shell exchange weight (s+2)/(2s).

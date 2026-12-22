@@ -33,8 +33,9 @@ Use `rocis.analyze(..., lower=n, **opts)` for signed gaps relative to
 the lowest **reference-spin CI** root. The spin-free intensity vanishes
 for a spin-changing excitation. [SOC](M3_ROCIS_SOC.md) mixes all retained
 magnetic sublevels. Include whole multiplets at each cutoff. For
-[RIXS](M3_ROCIS_RIXS.md) both donor ranges must be closed. All singly
-occupied orbitals must be acceptors. The ROHF option uses the same
+[RIXS](M3_ROCIS_RIXS.md) and valence spectra the donors may also be
+[open](#open-shell-donors), on ROKS with
+`lower_space='contracted_external'`. All singly occupied orbitals must be acceptors. The ROHF option uses the same
 contracted basis without `dftcis`. Existing ROHF `'core'` retains every
 allowed spin coupling and open-shell occupation with one closed hole.
 For example, five open 3d orbitals and three 2p donors give 15 contracted
@@ -54,10 +55,11 @@ Slater–Condon operator. The determinant matrix is still dense.
 For ROKS, use the notation in [DFT/ROCIS](M3_ROCIS_DFT.md).
 The off-diagonal elements here are $c_3$ times the same projected HF
 matrix on the ROKS orbitals. We use this Hermitian prescription throughout,
-including the couplings between the two acceptor classes. The diagonal
-expressions below are reconstructed from coefficient controls.
-They have not been checked against the supplementary equations of
+including the couplings between the excitation classes. The diagonal
+expressions below reproduce ORCA 7.0.0 and were compared term by term
+with the supplementary equations of
 [Roemelt et al.](https://doi.org/10.1063/1.4804607).
+[Three details differ or look like errors](ORCA7_DISCREPANCIES.md#published-lower-spin-diagonals).
 For a singly occupied acceptor $t$, set $A_t=(L_t-K_{tt})/[s(s-1)]$.
 
 $$
@@ -76,23 +78,116 @@ D^-_{ia}=C_a-C_i+w(O_a-C_a)+b(xL_a+C_i-O_i)-d_s L_i
           -c_1J_{ia}+c_2g(L_i+L_a).
 $$
 
+For an open donor $t$ and a virtual,
+
+$$
+D^-_{ta}=O_a-O_t-c_1J_{ta}
+ +\left[x\frac{s-1}{s}+c_2\frac{2s-1}{s(s-1)}\right]L_a-\frac{c_2K_{ta}}{s-1}.
+$$
+
+With full exchange and all coefficients one, $D^-_{it}$ and $D^-_{ta}$
+equal the projected HF diagonal. $D^-_{ia}$ does not, because HF needs
+$g=2/s$. We keep the published value, which the default coefficients
+were introduced with.
+
 As with the reference-spin parameterization, use the ROHF route for
 the bare HF operator. Setting all coefficients to one on a KS
 determinant changes the virtual-particle diagonal.
 
-For [compact PNO projection](M3_ROCIS_PROJECTION.md), only the $ia$
-class rotates. Write $\Delta$ for the rotated parent diagonal minus
-the diagonal rebuilt in the reduced basis. Per donor add
+For [compact PNO projection](M3_ROCIS_PROJECTION.md), the $ia$ and $ta$
+classes rotate. Write $\Delta$ for the rotated parent diagonal minus
+the diagonal rebuilt in the reduced basis. Per closed donor add
 
 $$
 \Delta[C_a+w(O_a-C_a)-c_3 C_{Ha}+(c_3-c_1)J_{ia}
        +(bx+c_2g-c_3(s+2)/(2s))L_a].
 $$
 
+Per open donor add
+
+$$
+\Delta\left[O_a-c_3O_{Ha}+(c_3-c_1)J_{ta}+\frac{(c_3-c_2)K_{ta}}{s-1}
+ +\left(x\frac{s-1}{s}+c_2\frac{2s-1}{s(s-1)}-c_3\frac{s}{s-1}\right)L_a\right].
+$$
+
 The HF factor follows from coupling the triplet hole and particle
 to the spin $S$ spectators to give $S-1$. The triplet–spectator
 spin dot product is $-(S+1)$. Each constituent has half that expectation
 and the exchange coefficient per spectator is $(S+1)/s$.
+
+## Open-shell donors
+
+The donor window may include singly occupied orbitals. This adds
+the metal d→d spin flips to RIXS final states and valence spectra.
+Choose windows as usual, with all singly occupied orbitals among the
+acceptors:
+
+```python
+from pyscf import scf
+from electrolites import rocis_rixs
+
+mol = gto.M(atom='C 0 0 0; H 0 .96 .56; H 0 -.96 .56', spin=2, basis='def2-svp', verbose=0)
+hf = scf.ROHF(mol).run(conv_tol=1.e-12, conv_tol_grad=1.e-8)
+# 1s core, valence donors 1..4 with open orbitals 3 and 4, acceptors up to 7.
+r = rocis_rixs.analyze(hf, (0, 0, 1, 4, 0, 7), lower=24, higher=9,
+                       lower_space='contracted', soc_scale=1.)
+print(len(r['sectors'][-1]['coeff']), len(r['intermediate']), len(r['inelastic']))
+```
+
+The space is the span of $a^\dagger_{p\beta}a_{q\alpha}|\Phi\rangle$
+projected on $S-1$, for closed and open donors $q$. With all $s$ open
+orbitals as donors it has $(d+s)(s+v)-1$ states, because the sum of the
+$s$ flips without an orbital change is the lowered reference and drops
+out. Labels are `is`, `ia`, `ss` and `sa`. `('ss',)` marks the $s-1$
+spin couplings of the reference occupation. They are kept in full for
+any selection of open donors, so that a smaller window is a subset in
+[window scans](M3_ROCIS_WINDOWS.md).
+
+- With all open donors the energies do not change under rotations of
+  the open orbitals, unlike `'singles'`. For open donors and acceptors
+  alone the space is exactly the $S-1$ part of CAS($s$,$s$).
+- `'contracted'` is a subspace of `'singles'`, which is a subspace of
+  `'complete'`. `'core'` still needs closed donors.
+- `'contracted_external'` omits the `ss` states, leaving the `is`, `ia`
+  and `sa` classes of the published method. With open donors it is the only
+  $S-1$ space on ROKS, because no DFT/ROCIS diagonal for open-to-open flips is published.
+  **It has no d→d spin flips**, so it cannot give those RIXS final states.
+  Use ROHF with `'contracted'` for them. The missing `ss` couplings
+  also shift the other roots. Without open donors both names give the
+  same space.
+- **One spin flip per pair is a poor description of core-excited
+  states with many open shells.** Check it against `'singles'` or
+  `'complete'` in a small window.
+
+| 2p3d RIXS, def2-SVP, full SOC | S−1 space | S−1 CSFs | Lowest S−1 gaps, eV | Relative L¹ | Area ratio |
+|---|---|---:|---|---:|---:|
+| VF₃ (d², S=1), d donors | none | 0 | – | 0.385 | 0.822 |
+| | contracted | 54 | 1.2991, 1.3369, 2.2440 | 0.268 | 1.015 |
+| | singles | 81 | 1.2991, 1.3369, 2.2440 | 0.212 | 0.980 |
+| | complete | 135 | 1.2991, 1.3369, 2.2440 | 0 | 1 |
+| VF₃ with ligand donors | none | 0 | – | 0.357 | 0.815 |
+| | contracted | 230 | 1.3144, 1.3631, 2.2921 | 0.250 | 1.003 |
+| | singles | 401 | 1.3137, 1.3525, 2.2867 | 0.191 | 0.980 |
+| | complete | 743 | 1.2786, 1.3186, 2.2484 | 0 | 1 |
+| MnF₂ (d⁵, S=5/2), d donors | none | 0 | – | 0.930 | 0.113 |
+| | contracted | 79 | 3.4496, 3.4496, 3.6097 | 0.864 | 1.362 |
+| | singles | 394 | 3.4484, 3.4489, 3.6070 | 0.535 | 1.145 |
+| | complete | 2284 | 3.4456, 3.4456, 3.5912 | 0 | 1 |
+
+The [benchmark](../benchmarks/rocis_lower_open.py) includes S and S+1,
+natural core widths and 0.3 eV final widths, with `'complete'` as the
+comparison. It is the largest space here, not a converged limit. The
+d→d gaps of `'contracted'` agree within 0.08 eV. The intensities do
+not: for MnF₂ omitting S−1 loses 89% of the inelastic area and
+`'contracted'` still misses the distribution. Its cost
+is small. On an A100 the MnF₂ points took 9, 9, 15 and 175 s, with
+workspace estimates of 2.4, 3.0, 6.0 and 46 GB.
+
+[Tests](../tests/test_rocis_lower_open.py) build every projected flip as
+an FCI vector for up to five open orbitals and compare the span and the
+Hamiltonian. They also check rotations, the CAS limit, window scans and
+CPU against GPU. See the
+[ORCA comparison](ORCA7_DISCREPANCIES.md#lower-spin-with-open-shell-donors).
 
 ## Reproduction
 

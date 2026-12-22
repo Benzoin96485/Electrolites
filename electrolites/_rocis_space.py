@@ -9,6 +9,8 @@ from .rohf_cis import _window
 
 
 CLASSES = ('is', 'sa', 'ia', 'isa', 'ista')
+# One projected spin flip per pair. The second omits open-to-open flips.
+CONTRACTED = ('contracted', 'contracted_external')
 
 
 def donor_windows(occ, orbwin):
@@ -46,9 +48,12 @@ def space(occ, orbwin, classes, change, limit, lower_space, *, virtual_count=Non
     if change and classes is not None:
         raise ValueError('individual class switches apply to the reference spin only')
     if change < 0:
-        if lower_space in ('core', 'contracted'):
+        if lower_space == 'core':
             if s < 2 or not d or donors or len(acceptors) != s:
                 raise ValueError('core lower spin needs closed donors and all SOMOs (at least two) as acceptors')
+        elif lower_space in CONTRACTED:
+            if s < 2 or not (d or donors) or len(acceptors) != s:
+                raise ValueError('contracted lower spin needs donors and all SOMOs (at least two) as acceptors')
         elif s < 2 or len(donors) != s or len(acceptors) != s:
             raise ValueError('lower spin requires at least two SOMOs and all SOMOs in both windows')
     selected = set(CLASSES if classes is None else classes)
@@ -66,7 +71,7 @@ def space(occ, orbwin, classes, change, limit, lower_space, *, virtual_count=Non
         down = (n-spin)//2
         size = comb(n, down)
         count = size-(comb(n, down-1) if down else 0)
-        if change < 0 and lower_space == 'contracted':
+        if change < 0 and lower_space in CONTRACTED and mos:
             count = 1
         if kind == 'ia' and not change:
             count = int('ia' in selected)+s*int('isa' in selected)
@@ -88,10 +93,19 @@ def _groups(d, s, v, donors, acceptors, selected, change, lower_space):
         for pair in product(closed, virtual):
             yield 'ia', pair
         return
-    if change < 0 and lower_space == 'contracted':
+    if change < 0 and lower_space in CONTRACTED:
         for kind, particles in (('is', acceptors), ('ia', virtual)):
             for pair in product(closed, particles):
                 yield kind, pair
+        if donors and lower_space == 'contracted':
+            # Flips without an orbital change span all s-1 couplings of
+            # the reference occupation, for any open donor selection.
+            yield 'ss', ()
+            for t, u in product(donors, acceptors):
+                if t != u:
+                    yield 'ss', (t, u)
+        for pair in product(donors, virtual):
+            yield 'sa', pair
         return
     core = change < 0 and lower_space == 'core'
     if not core:
@@ -172,7 +186,7 @@ def _single(ref, det):
 def basis(spec):
     """Return determinant masks, determinant-by-CSF transform and MO labels."""
     dets, blocks, labels = [], [], []
-    contracted = spec.get('lower_space') == 'contracted'
+    contracted = spec.get('lower_space') in CONTRACTED
     if contracted:
         occupation = spec['occupation']
         n = len(occupation)
@@ -180,7 +194,7 @@ def basis(spec):
         ref |= sum(1 << (j+n) for j, k in enumerate(occupation) if k == 2)
     for kind, mos, occ in spec['records']:
         local, u = _couplings(occ, spec['spin'])
-        if contracted:
+        if contracted and mos:
             # Project a^+_{a beta} a_{i alpha} |ref> onto ker(S+).
             # One normalized direction per spatial pair, independent of
             # the QR convention. Keep the sign for transition operators.
