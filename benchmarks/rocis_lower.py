@@ -45,7 +45,8 @@ def compare(mf, row, stationarity_tol=1.e-6):
     opts.pop('classes')
     opts['stationarity_tol'] = stationarity_tol
     root = rocis.matrices(mf, **opts)
-    low = rocis.matrices(mf, spin_change=-1, lower_space='contracted', **opts)
+    low = rocis.matrices(mf, spin_change=-1, lower_space='contracted',
+                         lower_exchange='published', **opts)
     # With both flags set ORCA prints S, S-1, S+1 in that order.
     if (not len(lower) or len(ref) < 2 or low['dimension'] != row['dimensions'][1]
             or len(lower) > low['dimension'] or root['dimension'] != row['dimensions'][0]):

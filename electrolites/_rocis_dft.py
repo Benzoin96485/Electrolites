@@ -62,11 +62,11 @@ def _recoupled(h, bare, spec, labels, dets, transform, mo, closed, opened, hf, e
     h[0, idx] = h[idx, 0] = (2./3)*c3*coupling
 
 
-def lower_factors(s, exchange='published'):
+def lower_factors(s, exchange='hf'):
     """Weights for a virtual particle in the contracted S-1 diagonal.
 
-    The last one scales c2. HF requires 2/s. The published value has the
-    opposite sign for one coupling of the spin components.
+    The last one scales c2. HF requires 2/s. The published value follows
+    from a spin function with the wrong sign of one component.
     """
     b = (s-1)/(s+1)
     d = 1/(s*(s+1))

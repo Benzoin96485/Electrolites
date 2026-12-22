@@ -56,10 +56,10 @@ For ROKS, use the notation in [DFT/ROCIS](M3_ROCIS_DFT.md).
 The off-diagonal elements here are $c_3$ times the same projected HF
 matrix on the ROKS orbitals. We use this Hermitian prescription throughout,
 including the couplings between the excitation classes. The diagonal
-expressions below reproduce ORCA 7.0.0 and were compared term by term
-with the supplementary equations of
+expressions below were compared term by term with ORCA 7.0.0 and with
+the supplementary equations of
 [Roemelt et al.](https://doi.org/10.1063/1.4804607).
-[Three details differ or look like errors](ORCA7_DISCREPANCIES.md#published-lower-spin-diagonals).
+[Three details differ](ORCA7_DISCREPANCIES.md#published-lower-spin-diagonals).
 For a singly occupied acceptor $t$, set $A_t=(L_t-K_{tt})/[s(s-1)]$.
 
 $$
@@ -71,7 +71,7 @@ D^-_{it}={}&O_t-C_i+x(L_t-L_i/2)+(s-1)L_i/s-c_1J_{it}\\
 $$
 
 For a virtual $a$, write $b=(s-1)/(s+1)$, $d_s=1/[s(s+1)]$,
-$w=b+2d_s$ and $g=2d_s(s-3+4/s)$. Then
+$w=b+2d_s$ and $g=2/s$. Then
 
 $$
 D^-_{ia}=C_a-C_i+w(O_a-C_a)+b(xL_a+C_i-O_i)-d_s L_i
@@ -85,28 +85,46 @@ D^-_{ta}=O_a-O_t-c_1J_{ta}
  +\left[x\frac{s-1}{s}+c_2\frac{2s-1}{s(s-1)}\right]L_a-\frac{c_2K_{ta}}{s-1}.
 $$
 
-With full exchange and all coefficients one, $D^-_{it}$ and $D^-_{ta}$
-equal the projected HF diagonal. $D^-_{ia}$ does not, because HF needs
-$g=2/s$. The published value is the default, as in ORCA. Select the HF one with
+With full exchange and all coefficients one, all three equal the
+projected HF diagonal of an ROHF reference. On KS orbitals the Fock
+operators differ, so use the ROHF route for bare HF. **This $g$ corrects a [sign error](ORCA7_DISCREPANCIES.md#published-lower-spin-diagonals)
+in the original paper**, where $g=2(s-3+4/s)/[s(s+1)]$. ORCA 7.0.0 has the
+published value. Restore it for comparisons with
 
 ```python
-corrected = rocis.matrices(mf, orbwin=(2, 4, 6, 12), spin_change=-1,
-                           lower_exchange='hf', **opts)
+published = rocis.matrices(mf, orbwin=(2, 4, 6, 12), spin_change=-1,
+                           lower_exchange='published', **opts)
 ```
 
 This also works in `rocis.analyze`, `rocis_soc.analyze`, `l_edge` and
-`rocis_rixs.analyze`. It raises $D^-_{ia}$ by $8(s-1)c_2(L_i+L_a)/[s^2(s+1)]$ and
-changes nothing else. With B3LYP, def2-SVP and the default coefficients
-that is 0.19 to 0.90 eV for closed-to-virtual states of Mn²⁺ and P (2p),
-N and CH₂ (1s) and CH₂ (valence). Core holes with
-singly occupied acceptors mix little with them, and the three lowest
-2p states of Mn²⁺ and P move by less than 0.004 eV. **The coefficients were
-not refitted.** Prefer `'hf'` when virtual acceptors matter, since the couplings
-$c_3H_{HF}$ already have the correct sign.
+`rocis_rixs.analyze`. The correction raises $D^-_{ia}$ by
+$8(s-1)c_2(L_i+L_a)/[s^2(s+1)]$ and changes nothing else. With B3LYP,
+def2-SVP and the default coefficients that is 0.19 to 0.90 eV for
+closed-to-virtual states of Mn²⁺ and P (2p), N and CH₂ (1s) and CH₂
+(valence). The three lowest 2p states of Mn²⁺ and P move by less than
+0.004 eV.
 
-As with the reference-spin parameterization, use the ROHF route for
-the bare HF operator. Setting all coefficients to one on a KS
-determinant changes the virtual-particle diagonal.
+### Coefficients after the correction
+
+We keep $(0.18, 0.20, 0.40)$. The correction only acts for $s\ge2$. Of
+the 18 complexes in the original fit that leaves [FeCl₆]³⁻ and V(acac)₃.
+The others are singlets or V(IV) doublets without an $S-1$ sector. A true refit needs
+the experimental spectra as data, which are not published in that form.
+[Instead](../benchmarks/rocis_lower_fit.py) we fitted the corrected model to
+the L-edge of the published one, with 0.2 eV Gaussians, a free scale and
+a rigid shift:
+
+| Reference, def2-SVP | Virtuals | R² with (0.18, 0.20, 0.40) | Refitted | R² |
+|---|---:|---:|---|---:|
+| [FeCl₆]³⁻ (s=5) | 6 | 0.999994 | – | – |
+| VF₃ as V(III) model (s=2) | 4 | 0.9885 | (0.180, 0.195, 0.396) | 0.9894 |
+| | 8 | 0.9894 | (0.180, 0.191, 0.399) | 0.9902 |
+
+The refit moves no coefficient by more than 0.01, the precision to which they
+were published, and recovers less than a tenth of the difference. New
+coefficients could not compensate the sign and are not needed. For
+scale, raising $c_2$ or $c_3$ by 0.02 in the published VF₃ model gives R² of
+0.997 to 0.998. The searches stopped at 70 evaluations.
 
 For [compact PNO projection](M3_ROCIS_PROJECTION.md), the $ia$ and $ta$
 classes rotate. Write $\Delta$ for the rotated parent diagonal minus
@@ -205,8 +223,8 @@ CPU against GPU. See the
 
 ## Reproduction
 
-[Option and ORCA matrix tests](../tests/test_rocis_lower_virtual.py) cover
-`lower_exchange`. [Tests](../tests/test_rocis_lower.py) construct projected FCI vectors
+[Tests of the sign, the spin function and the ORCA
+matrix](../tests/test_rocis_lower_virtual.py) cover `lower_exchange`. [Tests](../tests/test_rocis_lower.py) construct projected FCI vectors
 using $(\hat S^2-S(S+1))(\hat S^2-(S+1)(S+2))$. These factors remove
 the only higher spins reachable from the spin flip. The tests contract
 the full electronic Hamiltonian on those vectors and subtract the HF

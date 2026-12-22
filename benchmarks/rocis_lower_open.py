@@ -140,7 +140,8 @@ def roks_compare(mf, row):
     ground = 0.
     if row['dimensions'][0] > 1:
         ground = np.linalg.eigvalsh(rocis.matrices(mf, **opts)['hamiltonian'])[0]
-    h = rocis.matrices(mf, spin_change=-1, lower_space='contracted_external', **opts)
+    h = rocis.matrices(mf, spin_change=-1, lower_space='contracted_external',
+                       lower_exchange='published', **opts)
     e = np.linalg.eigvalsh(h['hamiltonian'])-ground
     low = np.array([x for m, x in row['roots'] if m == mf.mol.spin-1])
     return dict(scf=row['scf']-mf.e_tot, orca=row['dimensions'][1], dimension=len(e),

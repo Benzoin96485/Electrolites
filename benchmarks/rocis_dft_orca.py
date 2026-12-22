@@ -107,7 +107,7 @@ def soc(mf, row, n, higher, opts, *, lower=0):
                   somf_device='cpu',
                   stationarity_tol=opts['stationarity_tol'])
     if lower:
-        kwargs.update(lower=lower, lower_space='contracted')
+        kwargs.update(lower=lower, lower_space='contracted', lower_exchange='published')
     try:
         if win[:2] == (2, 4):
             result = rocis_soc.l_edge(mf, win[:2], acceptor_stop=win[3], **kwargs)

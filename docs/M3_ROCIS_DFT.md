@@ -3,7 +3,7 @@
 Use `dftcis` with a converged **high-spin ROKS** reference to select a
 three-parameter Hamiltonian in the [ROCIS basis](M3_ROCIS.md). The
 available spins are $S$, $S+1$ and [contracted $S-1$](M3_ROCIS_LOWER.md),
-without open-to-open flips. For virtual acceptors in $S-1$ see `lower_exchange` there. The default ROHF path is unchanged.
+without open-to-open flips. The $S-1$ diagonal corrects a sign of the original paper, see `lower_exchange` there. The default ROHF path is unchanged.
 This is an experimental implementation of the high-spin convention.
 It reproduces many small ORCA 7 energy and intensity controls. See
 [the differences](ORCA7_DISCREPANCIES.md#high-spin-dftrocis) before

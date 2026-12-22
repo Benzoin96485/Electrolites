@@ -1,9 +1,10 @@
-"""Test a model of the ORCA 7.0.0 S-1 DFT/ROCIS matrix on small windows, see docs/ORCA7_DISCREPANCIES.md.
+"""The ORCA 7.0.0 S-1 DFT/ROCIS matrix and its iterations, see docs/ORCA7_DISCREPANCIES.md.
 
-ORCA keeps the whole space and rotates it to the Ritz vectors in every
-iteration. For a nonsymmetric matrix of which one triangle is diagonalized
-the energies then move, or settle on the eigenvalues of that matrix,
-while the residual stays finite.
+ORCA keeps the whole space of a small window and rotates it to the Ritz
+vectors in every iteration. Its matrix is not symmetric and one triangle
+of it is diagonalized. The energies then move, or settle on the
+eigenvalues of that matrix, while the residual stays finite. The model
+below has no adjustable parameter.
 """
 import argparse
 import json
@@ -31,10 +32,10 @@ def read(root):
 
 
 def model(mf, row):
-    """Our matrix, plus the two terms that turn it into the ORCA one.
+    """Our published-weight matrix, the ORCA matrix and the ORCA starting matrix.
 
-    symmetric reverses the sign of a spin coupling of closed-to-virtual states.
-    nonsymmetric counts an open-shell sum twice in one direction.
+    ORCA takes the third component of the closed-to-virtual spin
+    function with the wrong sign, and one open-shell sum twice.
     """
     from pyscf import ao2mo
     from electrolites import rocis
@@ -46,29 +47,40 @@ def model(mf, row):
     # ORCA also accepts windows without open acceptors, a block of our matrix.
     lo, hi, first, last = opts['orbwin']
     opts['orbwin'] = lo, hi, min(first, int(opened[0])), last
-    r = rocis.matrices(mf, spin_change=-1, lower_space='contracted', **opts)
+    r = rocis.matrices(mf, spin_change=-1, lower_space='contracted', lower_exchange='published',
+                       **opts)
     s, n = len(opened), last+1
     c = mf.mo_coeff[:, :n]
     g = ao2mo.restore(1, ao2mo.kernel(mf.mol, c), n)
     x = np.einsum('ptqt->pq', g[:, opened][:, :, :, opened])
     keep = [m for m, label in enumerate(r['labels']) if label[2] >= first]
     labels = [r['labels'][m] for m in keep]
-    symmetric, nonsymmetric = np.zeros((2, len(keep), len(keep)))
-    for row_, (k, i, a) in enumerate(labels):
-        for col, (q, j, b) in enumerate(labels):
-            if row_ == col or k != q:
-                continue
-            if k == 'ia':
-                symmetric[row_, col] = -8*(s-1)/(s**2*(s+1))*((i == j)*x[a, b]+(a == b)*x[i, j])
-            elif i == j:
-                nonsymmetric[row_, col] = (g[a, a, a, b]-g[b, b, a, b])/(s*(s-1))
+    ours = r['hamiltonian'][np.ix_(keep, keep)]
     c3 = opts['dftcis'][2]
-    return r['hamiltonian'][np.ix_(keep, keep)], c3*symmetric, c3*nonsymmetric
+    orca, start = ours.copy(), ours.copy()
+    flip = 1-4/(s*(s+1))
+    for m, (k, i, a) in enumerate(labels):
+        for col, (q, j, b) in enumerate(labels):
+            if m == col:
+                continue
+            if k == q == 'ia':
+                orca[m, col] -= c3*8*(s-1)/(s**2*(s+1))*((i == j)*x[a, b]+(a == b)*x[i, j])
+                start[m, col] = orca[m, col]
+            elif k == q and i == j:
+                orca[m, col] += c3*(g[a, a, a, b]-g[b, b, a, b])/(s*(s-1))
+            elif k == 'is' and q == 'ia':
+                # The exact element is sqrt((s+1)/s) times the beta Fock element less (ij|ab).
+                direct = c3*((s+1)/s)**.5*g[i, j, a, b]
+                fock = ours[m, col]+direct
+                orca[m, col] = (1-2/s)*fock-flip*direct
+                orca[col, m] = (1-2/s)*(fock-direct)
+                start[m, col] = start[col, m] = orca[m, col]
+    return ours, orca, start
 
 
-def ritz(matrix, start, steps):
+def ritz(matrix, vectors, steps):
     """Eigenvalues of the lower triangle and squared residuals, rotating the full space."""
-    v, out = start, []
+    v, out = vectors, []
     for _ in range(steps):
         e, u = np.linalg.eigh(v.T @ matrix @ v, UPLO='L')
         v = v @ u
@@ -76,45 +88,20 @@ def ritz(matrix, start, steps):
     return np.array(out)
 
 
-def fit(matrix, energies, steps=7, tries=30, seed=1):
-    """Fit only the unprinted starting rotation, with the trace taken from ORCA."""
-    from scipy.linalg import expm
-    from scipy.optimize import least_squares
-    e = np.asarray(energies)
-    n, steps = len(matrix), min(steps, len(e))
-    upper = np.triu_indices(n, 1)
-    m = matrix+np.eye(n)*(e[0].sum()-np.trace(matrix))/n
+def compare(mf, row, steps=10):
+    """Largest differences of the ORCA iterations from the model, after aligning the trace.
 
-    def start(x):
-        k = np.zeros((n, n))
-        k[upper] = x
-        return expm(k-k.T)
-
-    rng, best = np.random.default_rng(seed), None
-    for _ in range(tries):
-        out = least_squares(lambda x: np.ravel(ritz(m, start(x), steps)[:, :n]-e[:steps]),
-                            1.2*rng.normal(size=len(upper[0])), xtol=1.e-14, ftol=1.e-14,
-                            gtol=1.e-14, max_nfev=150)
-        best = out if best is None or out.cost < best.cost else best
-        if best.cost < 1.e-9:
-            break
-    return ritz(m, start(best.x), len(e))
-
-
-def compare(mf, row):
-    h, symmetric, nonsymmetric = model(mf, row)
-    e = np.array(row['energies'])
-    out = dict(dimension=len(h))
-    if row['residuals'][-1] < 1.e-8:
-        gaps = np.diff(e[-1])
-        for name, m in (('ours', h), ('model', h+symmetric)):
-            out[name] = float(abs(np.diff(np.linalg.eigvalsh(m))-gaps).max())
-        return out
-    trial = fit(h+symmetric+nonsymmetric, e)
-    n = min(10, len(row['residuals']))
-    out.update(spread=float(np.ptp(e, axis=0).max()), model=float(abs(trial[:n, :-1]-e[:n]).max()),
-               residual=float(abs(trial[:n, -1]-row['residuals'][:n]).max()))
-    return out
+    ours is the largest gap error of our symmetric matrix at the last iteration.
+    """
+    ours, orca, start = model(mf, row)
+    e, res = np.array(row['energies']), np.array(row['residuals'])
+    n = min(steps, len(res))
+    trial = ritz(orca, np.linalg.eigh(start)[1], n)
+    shift = (e[0].sum()-np.trace(orca))/len(orca)
+    return dict(dimension=len(orca), residual=float(res[-1]),
+                ours=float(abs(np.diff(np.linalg.eigvalsh(ours))-np.diff(e[-1])).max()),
+                energy_error=float(abs(trial[:, :-1]+shift-e[:n]).max()),
+                residual_error=float(abs(trial[:, -1]-res[:n]).max()))
 
 
 if __name__ == '__main__':

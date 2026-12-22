@@ -146,7 +146,7 @@ def analyze(mf, nroots=None, *, higher=0, lower=0, lower_space='singles', orbwin
             method='exact', somf_device='auto', auxbasis='def2-universal-jfit', soc_scale=1.,
             temperature=10., initial=None, origin='charge', block_size=32,
             stationarity_tol=1.e-6, max_memory=None, resolve_core=False, dftcis=None, pno=None,
-            complete_multiplets=False, core_shell=None, lower_exchange='published'):
+            complete_multiplets=False, core_shell=None, lower_exchange='hf'):
     """Mix the high-spin ROCIS roots of one calculation, including all M.
 
     For ROKS pass dftcis as in rocis.analyze. Its S-1 sector requires
