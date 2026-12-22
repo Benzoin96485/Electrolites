@@ -97,7 +97,8 @@ def analyze(mf, orbwin, nroots=None, *, soc_scale=0., **options):
         if abs(holes.sum(axis=0)-result['core_hole']).max() > 1.e-8 or holes.min() < -1.e-8:
             raise RuntimeError('inconsistent core-level hole counts')
         result['level_holes'] = holes
-    result.update(orbwin=win, core_level=shell)
+    result.update(orbwin=win, core_level=shell, mo_occ=host(mf.mo_occ).astype(int),
+                  mo_energy=host(mf.mo_energy))
     return result
 
 

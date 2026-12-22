@@ -405,7 +405,8 @@ register('rocis', 'rocis',
 register('rocis_convergence', 'rocis_convergence',
          doc='[roadmap G03] Separate core PNO truncation from the effect of '
              'rebuilding the high-spin ROCIS Hamiltonian on rotated orbitals, '
-             'and scan SOC absorption and RIXS maps over spin-free root cutoffs.')
+             'and scan SOC absorption and RIXS maps over spin-free root cutoffs '
+             'and RIXS maps over orbital windows.')
 
 register('rocis_soc', 'rocis_soc',
          doc='[roadmap B03/G03] Spin-orbit state interaction, thermal absorption '
