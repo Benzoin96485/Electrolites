@@ -104,6 +104,10 @@ closed-to-virtual states of Mn²⁺ and P (2p), N and CH₂ (1s) and CH₂
 (valence). The three lowest 2p states of Mn²⁺ and P move by less than
 0.004 eV.
 
+The same sign enters the ORCA spin-orbit couplings between $S$ and these
+$S-1$ functions. Ours are exact, and the mixed levels [differ by up to
+0.05 Hartree](ORCA7_DISCREPANCIES.md#origin-of-the-missing-coupling).
+
 ### Coefficients after the correction
 
 We keep $(0.18, 0.20, 0.40)$. The correction only acts for $s\ge2$. Of
