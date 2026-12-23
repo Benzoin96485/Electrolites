@@ -1,0 +1,541 @@
+{
+ "h2co-b2plyp": {
+  "input": "! RKS LibXC(B2PLYP) FrozenCore def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%mp2 Density relaxed RI true end\n%method Z_GridXC 6 Z_IntAccXC 5.0 Z_Tol 1e-9 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-9 end\n* xyz 0 1\nC 0.0 0.0 0.0\nO 0.05 0.02 1.21\nH 0.94 0.0 -0.58\nH -0.92 0.05 -0.60\n*\n",
+  "e_scf": -114.1992245238796,
+  "e_corr": -0.105602828,
+  "scf_dipole": [
+   -0.047748031,
+   -0.006061453,
+   -0.968400937
+  ],
+  "dipole": [
+   -0.043105284,
+   -0.005148973,
+   -0.867852965
+  ],
+  "scf_polarizability": [
+   [
+    13.274003168,
+    -0.148701111,
+    0.332204325
+   ],
+   [
+    -0.148701111,
+    7.40312391,
+    0.067433145
+   ],
+   [
+    0.332204325,
+    0.067433145,
+    18.208401551
+   ]
+  ],
+  "polarizability": [
+   [
+    13.813273328,
+    -0.163405442,
+    0.344416292
+   ],
+   [
+    -0.163405442,
+    7.423746236,
+    0.044324467
+   ],
+   [
+    0.344416292,
+    0.044324467,
+    18.286696784
+   ]
+  ]
+ },
+ "h2co-mp2-fc": {
+  "input": "! RHF RI-MP2 FrozenCore def2-SVP def2-SVP/C VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-9 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-9 end\n* xyz 0 1\nC 0.0 0.0 0.0\nO 0.05 0.02 1.21\nH 0.94 0.0 -0.58\nH -0.92 0.05 -0.60\n*\n",
+  "e_scf": -113.77698624068307,
+  "e_corr": -0.316860787,
+  "scf_dipole": [
+   -0.05423428,
+   -0.007983244,
+   -1.10741165
+  ],
+  "dipole": [
+   -0.043159343,
+   -0.00495277,
+   -0.857234469
+  ],
+  "scf_polarizability": [
+   [
+    12.618066185,
+    -0.13285809,
+    0.328533265
+   ],
+   [
+    -0.13285809,
+    7.29443604,
+    0.098593624
+   ],
+   [
+    0.328533265,
+    0.098593624,
+    18.271083805
+   ]
+  ],
+  "polarizability": [
+   [
+    13.552443774,
+    -0.159268877,
+    0.32749596
+   ],
+   [
+    -0.159268877,
+    7.321942509,
+    0.032506805
+   ],
+   [
+    0.32749596,
+    0.032506805,
+    17.823574191
+   ]
+  ]
+ },
+ "h2o-b2plyp": {
+  "input": "! RKS LibXC(B2PLYP) FrozenCore def2-TZVP def2-TZVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%mp2 Density relaxed RI true end\n%method Z_GridXC 6 Z_IntAccXC 5.0 Z_Tol 1e-9 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-9 end\n* xyz 0 1\nO 0.05 0.02 0.10\nH 0.08 0.80 0.62\nH 0.10 -0.73 0.66\n*\n",
+  "e_scf": -76.32559986588753,
+  "e_corr": -0.080524533,
+  "scf_dipole": [
+   0.058639141,
+   0.02183732,
+   0.791605877
+  ],
+  "dipole": [
+   0.057969455,
+   0.021580195,
+   0.782564209
+  ],
+  "scf_polarizability": [
+   [
+    5.025573672,
+    -0.031255045,
+    0.072648583
+   ],
+   [
+    -0.031255045,
+    7.577123898,
+    -0.037633649
+   ],
+   [
+    0.072648583,
+    -0.037633649,
+    5.990871571
+   ]
+  ],
+  "polarizability": [
+   [
+    5.218782112,
+    -0.030343237,
+    0.070208349
+   ],
+   [
+    -0.030343237,
+    7.695358681,
+    -0.036619628
+   ],
+   [
+    0.070208349,
+    -0.036619628,
+    6.151617129
+   ]
+  ]
+ },
+ "h2o-mp2-ae": {
+  "input": "! RHF RI-MP2 NoFrozenCore def2-TZVP def2-TZVP/C VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-9 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-9 end\n* xyz 0 1\nO 0.05 0.02 0.10\nH 0.08 0.80 0.62\nH 0.10 -0.73 0.66\n*\n",
+  "e_scf": -76.0593422315891,
+  "e_corr": -0.270750991,
+  "scf_dipole": [
+   0.059746502,
+   0.022264597,
+   0.806556698
+  ],
+  "dipole": [
+   0.058652338,
+   0.021852889,
+   0.791785269
+  ],
+  "scf_polarizability": [
+   [
+    4.762993401,
+    -0.0319431,
+    0.072504109
+   ],
+   [
+    -0.0319431,
+    7.367056112,
+    -0.039029173
+   ],
+   [
+    0.072504109,
+    -0.039029173,
+    5.726144687
+   ]
+  ],
+  "polarizability": [
+   [
+    5.18228944,
+    -0.029196908,
+    0.063658459
+   ],
+   [
+    -0.029196908,
+    7.557115374,
+    -0.036504949
+   ],
+   [
+    0.063658459,
+    -0.036504949,
+    6.027586787
+   ]
+  ]
+ },
+ "h2o-mp2-fc": {
+  "input": "! RHF RI-MP2 FrozenCore aug-cc-pVDZ aug-cc-pVDZ/C VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-9 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-9 end\n* xyz 0 1\nO 0.05 0.02 0.10\nH 0.08 0.80 0.62\nH 0.10 -0.73 0.66\n*\n",
+  "e_scf": -76.04148538434843,
+  "e_corr": -0.217390118,
+  "scf_dipole": [
+   0.055254075,
+   0.020625034,
+   0.745915722
+  ],
+  "dipole": [
+   0.051845527,
+   0.019350547,
+   0.699900871
+  ],
+  "scf_polarizability": [
+   [
+    7.235009232,
+    -0.018723,
+    0.036695767
+   ],
+   [
+    -0.018723,
+    8.754728083,
+    -0.0239309
+   ],
+   [
+    0.036695767,
+    -0.0239309,
+    7.721826009
+   ]
+  ],
+  "polarizability": [
+   [
+    8.56773598,
+    -0.012405666,
+    0.010118668
+   ],
+   [
+    -0.012405666,
+    9.550457994,
+    -0.019638768
+   ],
+   [
+    0.010118668,
+    -0.019638768,
+    8.699942132
+   ]
+  ]
+ },
+ "h2o-pbe0dh": {
+  "input": "! RKS LibXC(PBE0-DH) FrozenCore def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%mp2 Density relaxed RI true end\n%method Z_GridXC 6 Z_IntAccXC 5.0 Z_Tol 1e-9 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-9 end\n* xyz 0 1\nO 0.05 0.02 0.10\nH 0.08 0.80 0.62\nH 0.10 -0.73 0.66\n*\n",
+  "e_scf": -76.23874631136505,
+  "e_corr": -0.029720111,
+  "scf_dipole": [
+   0.057461534,
+   0.021414083,
+   0.775710929
+  ],
+  "dipole": [
+   0.05700431,
+   0.021237633,
+   0.769537646
+  ],
+  "scf_polarizability": [
+   [
+    3.07394168,
+    -0.042810428,
+    0.122319455
+   ],
+   [
+    -0.042810428,
+    6.607076367,
+    -0.045572086
+   ],
+   [
+    0.122319455,
+    -0.045572086,
+    4.702000385
+   ]
+  ],
+  "polarizability": [
+   [
+    3.094071005,
+    -0.042962926,
+    0.123862612
+   ],
+   [
+    -0.042962926,
+    6.641893834,
+    -0.045407603
+   ],
+   [
+    0.123862612,
+    -0.045407603,
+    4.742783893
+   ]
+  ]
+ },
+ "h2o-scs-fc": {
+  "input": "! RHF RI-SCS-MP2 FrozenCore def2-TZVP def2-TZVP/C VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-9 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-9 end\n* xyz 0 1\nO 0.05 0.02 0.10\nH 0.08 0.80 0.62\nH 0.10 -0.73 0.66\n*\n",
+  "e_scf": -76.0593422315891,
+  "e_corr": -0.24893391,
+  "scf_dipole": [
+   0.059746502,
+   0.022264597,
+   0.806556698
+  ],
+  "dipole": [
+   0.058336427,
+   0.021721546,
+   0.787518544
+  ],
+  "scf_polarizability": [
+   [
+    4.762993401,
+    -0.0319431,
+    0.072504109
+   ],
+   [
+    -0.0319431,
+    7.367056112,
+    -0.039029173
+   ],
+   [
+    0.072504109,
+    -0.039029173,
+    5.726144687
+   ]
+  ],
+  "polarizability": [
+   [
+    5.155019557,
+    -0.02968526,
+    0.06460446
+   ],
+   [
+    -0.02968526,
+    7.569438444,
+    -0.037136116
+   ],
+   [
+    0.06460446,
+    -0.037136116,
+    6.012864637
+   ]
+  ]
+ },
+ "nh2-b2plyp": {
+  "input": "! UKS LibXC(B2PLYP) FrozenCore def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%mp2 Density relaxed RI true end\n%method Z_GridXC 6 Z_IntAccXC 5.0 Z_Tol 1e-9 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-9 end\n* xyz 0 2\nN 0.05 0.02 0.10\nH 0.08 0.85 0.62\nH 0.10 -0.78 0.66\n*\n",
+  "e_scf": -55.71875455665459,
+  "e_corr": -0.045586272,
+  "scf_dipole": [
+   0.054827968,
+   0.019446003,
+   0.740023887
+  ],
+  "dipole": [
+   0.05414531,
+   0.019177774,
+   0.730806241
+  ],
+  "scf_polarizability": [
+   [
+    5.418304649,
+    -0.037603502,
+    0.049099563
+   ],
+   [
+    -0.037603502,
+    8.651864528,
+    -0.050921814
+   ],
+   [
+    0.049099563,
+    -0.050921814,
+    6.067364629
+   ]
+  ],
+  "polarizability": [
+   [
+    5.419057606,
+    -0.038385597,
+    0.056062534
+   ],
+   [
+    -0.038385597,
+    8.729320772,
+    -0.050591139
+   ],
+   [
+    0.056062534,
+    -0.050591139,
+    6.161272011
+   ]
+  ]
+ },
+ "nh2-pbe0dh": {
+  "input": "! UKS LibXC(PBE0-DH) FrozenCore def2-SVP def2-SVP/C DefGrid3 VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%mp2 Density relaxed RI true end\n%method Z_GridXC 6 Z_IntAccXC 5.0 Z_Tol 1e-9 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-9 end\n* xyz 0 2\nN 0.05 0.02 0.10\nH 0.08 0.85 0.62\nH 0.10 -0.78 0.66\n*\n",
+  "e_scf": -55.73321432702254,
+  "e_corr": -0.021262121,
+  "scf_dipole": [
+   0.055505043,
+   0.01975316,
+   0.749168563
+  ],
+  "dipole": [
+   0.055183316,
+   0.019625426,
+   0.744824253
+  ],
+  "scf_polarizability": [
+   [
+    5.45478406,
+    -0.035577252,
+    0.044316748
+   ],
+   [
+    -0.035577252,
+    8.511582534,
+    -0.048554491
+   ],
+   [
+    0.044316748,
+    -0.048554491,
+    6.040238947
+   ]
+  ],
+  "polarizability": [
+   [
+    5.454986635,
+    -0.035962852,
+    0.047484501
+   ],
+   [
+    -0.035962852,
+    8.549180008,
+    -0.048453628
+   ],
+   [
+    0.047484501,
+    -0.048453628,
+    6.082813875
+   ]
+  ]
+ },
+ "nh2-ump2-ae": {
+  "input": "! UHF RI-MP2 NoFrozenCore def2-SVP def2-SVP/C VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-9 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-9 end\n* xyz 0 2\nN 0.05 0.02 0.10\nH 0.08 0.85 0.62\nH 0.10 -0.78 0.66\n*\n",
+  "e_scf": -55.51348159565519,
+  "e_corr": -0.143783706,
+  "scf_dipole": [
+   0.056663789,
+   0.020150512,
+   0.764806946
+  ],
+  "dipole": [
+   0.055309308,
+   0.019645323,
+   0.746521848
+  ],
+  "scf_polarizability": [
+   [
+    5.519810018,
+    -0.033705391,
+    0.025926569
+   ],
+   [
+    -0.033705391,
+    8.39037371,
+    -0.049733601
+   ],
+   [
+    0.025926569,
+    -0.049733601,
+    5.859187084
+   ]
+  ],
+  "polarizability": [
+   [
+    5.516254933,
+    -0.034931276,
+    0.037179834
+   ],
+   [
+    -0.034931276,
+    8.504893713,
+    -0.049514544
+   ],
+   [
+    0.037179834,
+    -0.049514544,
+    6.006139505
+   ]
+  ]
+ },
+ "nh2-ump2-fc": {
+  "input": "! UHF RI-MP2 FrozenCore def2-TZVP def2-TZVP/C VeryTightSCF NoRI NoCOSX\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 end\n%mp2 Density relaxed end\n%method Z_Tol 1e-9 end\n%elprop Polar true Dipole true Origin 0,0,0 Tol 1e-9 end\n* xyz 0 2\nN 0.05 0.02 0.10\nH 0.08 0.85 0.62\nH 0.10 -0.78 0.66\n*\n",
+  "e_scf": -55.5842960069695,
+  "e_corr": -0.175772073,
+  "scf_dipole": [
+   0.055719694,
+   0.01979276,
+   0.752061246
+  ],
+  "dipole": [
+   0.055285269,
+   0.019697643,
+   0.746206022
+  ],
+  "scf_polarizability": [
+   [
+    6.800244777,
+    -0.034099288,
+    0.084238319
+   ],
+   [
+    -0.034099288,
+    9.824067008,
+    -0.032894349
+   ],
+   [
+    0.084238319,
+    -0.032894349,
+    7.921783974
+   ]
+  ],
+  "polarizability": [
+   [
+    6.985801798,
+    -0.034211773,
+    0.092803199
+   ],
+   [
+    -0.034211773,
+    10.028934136,
+    -0.031605091
+   ],
+   [
+    0.092803199,
+    -0.031605091,
+    8.222058868
+   ]
+  ]
+ }
+}
