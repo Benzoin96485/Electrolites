@@ -1,0 +1,69 @@
+{
+ "version": "ORCA 7.0.0",
+ "units": "Hartree",
+ "atom": "C 0 0 0; O 0 0 1.205; H 0 .943 -.587; H 0 -.943 -.587",
+ "basis": "def2-svp",
+ "eps": 78.3553,
+ "cases": {
+  "mp2-vac": {
+   "input": "! MP2 def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart\n%scf\n TolE 1e-11\n TolG 1e-7\n Thresh 1e-13\n TCut 1e-14\nend\n* xyz 0 1\nC 0 0 0\nO 0 0 1.205\nH 0 0.943 -0.587\nH 0 -0.943 -0.587\n*\n",
+   "scf": -113.7783114172203,
+   "total": -114.099962234951
+  },
+  "mp2-cpcm": {
+   "input": "! MP2 def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM\n%scf\n TolE 1e-11\n TolG 1e-7\n Thresh 1e-13\n TCut 1e-14\nend\n%cpcm\n epsilon 78.3553\n refrac 1.33416641\nend\n* xyz 0 1\nC 0 0 0\nO 0 0 1.205\nH 0 0.943 -0.587\nH 0 -0.943 -0.587\n*\n",
+   "scf": -113.78708038760541,
+   "total": -114.104988746659,
+   "polarization": -0.01067152112797,
+   "points": 496
+  },
+  "pi-vac": {
+   "input": "!  def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart MOREAD\n%moinp \"hf.gbw\"\n%scf\n TolE 1e-11\n TolG 1e-7\n Thresh 1e-13\n TCut 1e-14\n rotate {6,7,90} end\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 1\n ETol 1e-10\n GTol 1e-6\n PTMethod SC_NEVPT2\nend\n* xyz 0 1\nC 0 0 0\nO 0 0 1.205\nH 0 0.943 -0.587\nH 0 -0.943 -0.587\n*\n",
+   "casscf": -113.814303001,
+   "states": [
+    -113.81430300140048
+   ],
+   "nevpt2": [
+    -0.28618441247228
+   ]
+  },
+  "pi-cpcm": {
+   "input": "!  def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart MOREAD CPCM\n%moinp \"hf.gbw\"\n%scf\n TolE 1e-11\n TolG 1e-7\n Thresh 1e-13\n TCut 1e-14\n rotate {6,7,90} end\nend\n%cpcm\n epsilon 78.3553\n refrac 1.33416641\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 1\n ETol 1e-10\n GTol 1e-6\n PTMethod SC_NEVPT2\nend\n* xyz 0 1\nC 0 0 0\nO 0 0 1.205\nH 0 0.943 -0.587\nH 0 -0.943 -0.587\n*\n",
+   "casscf": -113.820635504,
+   "states": [
+    -113.8206354935011
+   ],
+   "nevpt2": [
+    -0.2858487318132
+   ],
+   "polarization": -0.007622426,
+   "points": 496
+  },
+  "sa2-vac": {
+   "input": "!  def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart\n%scf\n TolE 1e-11\n TolG 1e-7\n Thresh 1e-13\n TCut 1e-14\nend\n%casscf\n nel 4\n norb 3\n mult 1\n nroots 2\n ETol 1e-10\n GTol 1e-6\n PTMethod SC_NEVPT2\nend\n* xyz 0 1\nC 0 0 0\nO 0 0 1.205\nH 0 0.943 -0.587\nH 0 -0.943 -0.587\n*\n",
+   "casscf": -113.732705442,
+   "states": [
+    -113.80762072449154,
+    -113.65779015962228
+   ],
+   "nevpt2": [
+    -0.28834905080646,
+    -0.28115781441072
+   ]
+  },
+  "sa2-cpcm": {
+   "input": "!  def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM\n%scf\n TolE 1e-11\n TolG 1e-7\n Thresh 1e-13\n TCut 1e-14\nend\n%cpcm\n epsilon 78.3553\n refrac 1.33416641\nend\n%casscf\n nel 4\n norb 3\n mult 1\n nroots 2\n ETol 1e-10\n GTol 1e-6\n PTMethod SC_NEVPT2\nend\n* xyz 0 1\nC 0 0 0\nO 0 0 1.205\nH 0 0.943 -0.587\nH 0 -0.943 -0.587\n*\n",
+   "casscf": -113.736581091,
+   "states": [
+    -113.81262321552244,
+    -113.66053897617694
+   ],
+   "nevpt2": [
+    -0.2886444169586,
+    -0.28191407598946
+   ],
+   "polarization": -0.004519879,
+   "points": 496
+  }
+ }
+}
