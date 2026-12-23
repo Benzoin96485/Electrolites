@@ -106,7 +106,7 @@ default. The Maximoff-Scuseria form and the bare $\tau$ are not implemented.
 On a GPU the response runs on the device. The second-order integrals and
 the long-range first-order exchange use libcint on the host. The magnetic
 response function of GPU4PySCF 1.8.1 (`gen_response(hermi=2)`) omits the
-long-range exchange of range-separated hybrids. This module therefore builds
+long-range exchange of range-separated hybrids for closed shells. This module therefore builds
 the exchange response itself. ECPs need second-order GIAO ECP
 integrals, which PySCF does not provide. PCM was not implemented.
 
