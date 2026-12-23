@@ -522,11 +522,14 @@ def _pt2_energy(driver, engine, single_cutoff):
         return driver.kernel()
 
 
-def _sc_nevpt2(mf, mo, states, backend, single_cutoff):
+def _sc_nevpt2(mf, mo, states, backend, single_cutoff, *, fixed_active=False):
     """All-electron SC-NEVPT2 diagonal corrections in input root order.
 
     Each state has a private CASCI object. NEVPT canonicalizes its orbitals
     and transforms its CI vector without changing the common SOC basis.
+    PySCF mixes natural active orbitals of occupation exactly 2 or 0 with
+    the core or virtual space of that root. fixed_active=True keeps one
+    active space for all roots and canonicalizes only core and virtuals.
     """
     if backend == 'gpu':
         from electrolites import nevpt2_gpu as engine
@@ -544,6 +547,10 @@ def _sc_nevpt2(mf, mo, states, backend, single_cutoff):
         mc.ci = st.highest.copy()
         mc.e_tot = st.energy
         driver = engine.NEVPT(mc, density_fit=False)
+        if fixed_active:
+            driver.mo_coeff, driver.ci, driver.mo_energy = mc.canonicalize(
+                mc.mo_coeff, mc.ci, cas_natorb=False, verbose=0)
+            driver.canonicalized = True
         shifts.append(_pt2_energy(driver, engine, single_cutoff))
     return np.array(shifts)
 
