@@ -356,6 +356,8 @@ _qmmm.QMMMGrad.grad_nuc_mm = _grad_nuc_mm
 # to a Cholesky reduction and CuPy's own ``eigh`` (``cupy_helper.eigh``
 # calls the same ctypes sygvd).
 
+from pyscf import gto as _gto                                 # noqa: E402
+from gpu4pyscf.x2c import sfx2c1e as _sfx2c_gpu               # noqa: E402
 from gpu4pyscf.x2c import x2c as _x2c_gpu                     # noqa: E402
 from gpu4pyscf.lib import cusolver as _cusolver               # noqa: E402
 
@@ -380,3 +382,25 @@ if not getattr(_x2c_gpu.eigh, '_electrolites', False):
     _x2c_eigh._electrolites = True
     _x2c_eigh.__wrapped__ = _x2c_gpu.eigh
     _x2c_gpu.eigh = _x2c_eigh
+
+
+# GPU4PySCF's sfX2C1e takes V of point nuclei but p.V p from libcint, which
+# honours ``mol.nucmod``: a finite nucleus gave an inconsistent Hamiltonian.
+# ``scalar_rel.scalar_relativistic(mf, 'x2c')`` handles finite nuclei.
+
+def _point_nuclei_only(method):
+    def wrapped(self, mol=None):
+        m = self.mol if mol is None else mol
+        if (m._atm[:, _gto.NUC_MOD_OF] == _gto.NUC_GAUSS).any():
+            raise NotImplementedError('GPU4PySCF sfX2C1e with finite nuclei; use '
+                                      "electrolites.scalar_rel.scalar_relativistic(mf, 'x2c')")
+        return method(self, mol)
+    wrapped._electrolites = True
+    wrapped.__wrapped__ = method
+    return wrapped
+
+
+for _name in ('get_hcore', 'get_xmat'):
+    _method = getattr(_sfx2c_gpu.SpinFreeX2CHelper, _name)
+    if not getattr(_method, '_electrolites', False):
+        setattr(_sfx2c_gpu.SpinFreeX2CHelper, _name, _point_nuclei_only(_method))
