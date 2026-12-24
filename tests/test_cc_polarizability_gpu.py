@@ -13,6 +13,7 @@ from pyscf import cc, df, gto, scf                                 # noqa: E402
 from pyscf.cc import dfccsd as host_dfccsd, dfuccsd as host_dfuccsd  # noqa: E402
 
 from electrolites import cc_polarizability as ccp                  # noqa: E402
+from electrolites.multipole import with_field                      # noqa: E402
 
 FREQS = [0., .1, .2j]
 
@@ -49,9 +50,10 @@ def test_restricted():
     from electrolites.dfccsd import DFCCSD
     mf = _scf(scf.RHF)
     gpu = _solve(DFCCSD(mf.to_gpu(), frozen=1))
-    _compare(gpu, _host_df(host_dfccsd.RCCSD, mf))
+    cpu = _host_df(host_dfccsd.RCCSD, mf)
+    _compare(gpu, cpu)
     a = ccp.relaxed_polarizability(gpu, .002)
-    b = ccp.relaxed_polarizability(gpu, .004, route='energy')
+    b = ccp.relaxed_polarizability(cpu, .003)
     assert a['route'] == 'dipole' and a['asymmetry'] < 1e-5
     assert abs(a['alpha']-b['alpha']).max() < 1e-5
     _compare(_solve(ccsd_incore.CCSD(mf.to_gpu(), frozen=1)), _solve(cc.CCSD(mf, frozen=1)))
@@ -62,10 +64,20 @@ def test_unrestricted(method):
     from electrolites.dfuccsd import DFUCCSD
     mf = _scf(method, 'N', 1)
     gpu = _solve(DFUCCSD(mf.to_gpu(), frozen=1))
-    if method is scf.UHF:
-        _compare(gpu, _host_df(host_dfuccsd.UCCSD, mf))
-    else:
-        assert np.isfinite(ccp.polarizability(gpu)['alpha']).all()
+
+    def host(m):
+        return _host_df(host_dfuccsd.UCCSD, m.to_uhf() if method is scf.ROHF else m)
+    _compare(gpu, host(mf))
     a = ccp.relaxed_polarizability(gpu, .002)
-    b = ccp.relaxed_polarizability(gpu, .004, route='energy')
-    assert abs(a['alpha']-b['alpha']).max() < 2e-5
+    # host energies in ROHF or UHF fields along a general axis
+    axis = np.array([.3, .8, .52])/np.linalg.norm([.3, .8, .52])
+
+    def energy(h):
+        f = with_field(mf, efield=h*axis)
+        f.conv_tol, f.conv_tol_grad = 1e-12, 1e-8
+        f.kernel(dm0=mf.make_rdm1())
+        assert f.converged
+        return host(f).e_tot
+    e0 = energy(0.)
+    d = [-(energy(h)+energy(-h)-2*e0)/h**2 for h in (.004, .008)]
+    assert axis @ a['alpha'] @ axis == pytest.approx((4*d[0]-d[1])/3, abs=2e-5)

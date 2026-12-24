@@ -739,8 +739,12 @@ def _restart(mycc, mf):
         if getattr(mycc, 'with_df', None) is not None:
             new.with_df = mycc.with_df
     new.verbose, new.max_memory = mycc.verbose, mycc.max_memory
-    new.conv_tol, new.conv_tol_normt, new.max_cycle = 1e-12, 1e-10, max(200, mycc.max_cycle)
-    new.kernel()
+    new.max_cycle = max(200, mycc.max_cycle)
+    # The device DIIS stalls below about 1e-8 on nearly dependent error
+    # vectors: start it again from the last amplitudes.
+    for tol in ((1e-6, 1e-9) if _is_gpu(new) else (1e-10,)):
+        new.conv_tol, new.conv_tol_normt = tol*1e-2, tol
+        new.kernel(new.t1, new.t2)
     if not new.converged:
         raise RuntimeError('finite-field CCSD not converged')
     return new
@@ -776,6 +780,10 @@ def relaxed_polarizability(mycc, step=.003, *, route=None):
     mf, _ = _check(mycc)
     if not isinstance(step, Real) or isinstance(step, bool) or not 0 < step < .05:
         raise ValueError('step must be a field between 0 and 0.05 a.u.')
+    if abs(host(mf.get_grad(mf.mo_coeff, mf.mo_occ))).max() > 1e-4:
+        # PySCF's UCCSD keeps an ROHF reference as a UHF object
+        raise ValueError('the SCF object is not stationary (a converted ROHF?); '
+                         'use DFUCCSD for a relaxed ROHF-CCSD polarizability')
     analytic = hasattr(mycc, '_build_df') or hasattr(mycc, '_build_ints')
     route = route or ('dipole' if analytic else 'energy')
     if route not in ('dipole', 'energy') or (route == 'dipole' and not analytic):

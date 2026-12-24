@@ -222,6 +222,9 @@ def test_relaxed_definition():
     lr = cp.polarizability(mc)
     assert relaxed['route'] == 'energy' and relaxed['definition'] != lr['definition']
     assert 1e-3 < abs(relaxed['alpha']-lr['alpha']).max() < 3
+    # PySCF stores an ROHF reference as a UHF object that is not stationary
+    with pytest.raises(ValueError, match='ROHF'):
+        cp.relaxed_polarizability(_cc(**CASES[2][1]))
 
 
 def test_poles_and_residue():

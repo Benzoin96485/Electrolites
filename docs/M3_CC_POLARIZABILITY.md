@@ -90,7 +90,9 @@ $s=0.4$).
   polarization of a frozen core is therefore missing from the unrelaxed
   tensors. It is present in the relaxed tensor.
 - `relaxed_polarizability` takes its field from `multipole.with_field`, so ECP
-  and X2C references are rejected. The unrelaxed response with ECP or X2C was
+  and X2C references are rejected. PySCF's UCCSD keeps an ROHF reference as a
+  UHF object, which cannot be put into a field again. The relaxed ROHF-CCSD
+  tensor therefore needs DFUCCSD. The unrelaxed response with ECP or X2C was
   not tested. The dipole operator is not picture-change corrected.
 - All active integrals, including $v^4$, are held in memory: about $24n^4$ bytes
   for RHF and $40n^4$ for UHF, with $n$ the active spatial and spin orbitals.
