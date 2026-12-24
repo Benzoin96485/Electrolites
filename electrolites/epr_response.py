@@ -1,0 +1,514 @@
+"""EPR parameters from the linear response of UHF/UKS determinants.
+
+* :func:`g_tensor` -- g matrix: relativistic mass correction, diamagnetic
+  gauge correction and orbital-Zeeman/spin-orbit cross term, with a common
+  gauge origin or London orbitals (GIAO).
+* :func:`hyperfine_soc` -- second-order spin-orbit (PSO x SOC) hyperfine
+  tensors. :func:`electrolites.efg_hfc.hfc` has the first-order terms.
+* :func:`zfs` -- spin-spin and coupled-perturbed spin-orbit parts of D.
+
+The spin-orbit operator is the effective one-electron SOMF operator of
+:mod:`electrolites.somf`, H_SO = sum_k (i z_k) s_k with real antisymmetric
+z_k. Imaginary perturbations leave the density of an LDA or GGA functional
+unchanged, so exact exchange alone couples the response equations.
+Definitions, signs and validation: docs/M3_EPR_RESPONSE.md.
+"""
+from dataclasses import dataclass
+
+import numpy as np
+from pyscf.data import nist
+from pyscf.scf import _vhf
+
+from . import somf
+from ._nuclear_response import _coupled
+from ._polar_response import _orbitals, _solve
+from ._population import array_module, host
+
+__all__ = ['g_tensor', 'hyperfine_soc', 'zfs', 'GTensor', 'HyperfineSOC', 'ZFS']
+
+ORIGINS = ('charge', 'nuclear', 'spin')
+
+
+@dataclass
+class GTensor:
+    """``g[a, b]`` of H = mu_B B_a g_ab S_b. Contributions are 3x3 shifts in ppm.
+
+    ``principal`` are the square roots of the eigenvalues of g g^T in
+    ascending order and the columns of ``axes`` the field directions.
+    ``origin`` is None with London orbitals.
+    """
+    g: np.ndarray
+    shift_ppm: np.ndarray
+    contributions: dict
+    principal: np.ndarray
+    axes: np.ndarray
+    origin: np.ndarray | None
+    residual: float
+
+
+@dataclass
+class HyperfineSOC:
+    """``A[N, a, b]`` in MHz of H = S_a A_ab I_b, spin-orbit part only."""
+    atoms: list
+    isotopes: list
+    g_N: np.ndarray
+    A: np.ndarray
+    A_iso: np.ndarray
+    residual: float
+
+
+@dataclass
+class ZFS:
+    """Traceless D (cm^-1) of H = S.D.S, D and E of the total, and its parts.
+
+    ``contributions`` are 3x3 matrices before the trace is removed.
+    """
+    tensor_cm: np.ndarray
+    D_cm: float
+    E_cm: float
+    axes: np.ndarray
+    contributions: dict
+    residual: float
+
+
+# ---------------------------------------------------------------------------
+# Reference
+# ---------------------------------------------------------------------------
+
+def _reference(mf, min_spin=1):
+    """Array module, (hyb, omega, long-range excess) and S of a valid reference."""
+    mol = mf.mol
+    if hasattr(mol, 'lattice_vectors') or not mf.istype('UHF'):
+        raise NotImplementedError('EPR response needs a molecular UHF or UKS reference')
+    if mol.spin < min_spin:
+        raise ValueError(f'EPR response needs at least {min_spin} unpaired electrons')
+    if not mf.converged:
+        raise ValueError('converge the SCF first')
+    if np.iscomplexobj(mf.mo_coeff[0]):
+        raise NotImplementedError('real orbitals only')
+    hyb, omega, excess = 1., 0., 0.
+    if hasattr(mf, 'xc'):
+        ni = mf._numint
+        if ni._xc_type(mf.xc) not in ('LDA', 'GGA', 'HF'):
+            raise NotImplementedError('LDA, GGA and their hybrids only: meta-GGA '
+                                      'functionals need a current-dependent tau')
+        omega, alpha, hyb = ni.rsh_and_hybrid_coeff(mf.xc, spin=mol.spin)
+        excess = alpha - hyb if omega else 0.
+    xp = array_module(mf.mo_coeff[0])
+    f = xp.asarray(mf.get_fock())
+    for s in (0, 1):
+        c, n = xp.asarray(mf.mo_coeff[s]), host(mf.mo_occ[s])
+        g = _absmax(c[:, n == 0].T @ f[s] @ c[:, n > 0])
+        if g > 1e-4:
+            raise ValueError(f'the orbital gradient {g:.1e} is too large; tighten the SCF')
+    return xp, (hyb, omega, excess), .5*mol.spin
+
+
+def _absmax(a):
+    return float(abs(a).max()) if a.size else 0.
+
+
+def _densities(mf):
+    dm = host(mf.make_rdm1())
+    return dm[0] + dm[1], dm[0] - dm[1]
+
+
+def _origin(mol, dm, dms, origin):
+    """Common gauge origin in bohr."""
+    if not isinstance(origin, str):
+        o = np.asarray(origin, dtype=float)
+        if o.shape != (3,) or not np.isfinite(o).all():
+            raise ValueError('origin: three finite coordinates in bohr')
+        return o
+    if origin == 'nuclear':
+        q = mol.atom_charges()
+        return q @ mol.atom_coords() / q.sum()
+    if origin not in ORIGINS:
+        raise ValueError(f"origin {origin!r}: 'giao', {ORIGINS} or coordinates")
+    d = dm if origin == 'charge' else dms
+    with mol.with_common_orig((0., 0., 0.)):
+        r = np.einsum('xij,ji->x', mol.intor_symmetric('int1e_r', comp=3), d)
+    return r / np.einsum('ij,ji', mol.intor_symmetric('int1e_ovlp'), d)
+
+
+def _somf(mf, dm, soc):
+    if soc not in somf.PRESETS:
+        raise ValueError(f'soc {soc!r}: one of {tuple(somf.PRESETS)}')
+    device = 'cpu' if array_module(mf.mo_coeff[0]) is np else 'auto'
+    return somf.somf_integrals(mf.mol, dm, soc, device=device)
+
+
+def _spin_orbit(mf, dm, dms, soc):
+    """Real z[s] (2, 3, nao, nao): the operator is i z[s]/2 on spin s.
+
+    'spin-resolved' is the Breit-Pauli mean field of the determinant itself,
+    J[P] + 2 J[P_s] - 3 K[P_alpha] and -J[P] + 2 J[P_s] + 3 K[P_beta].
+    """
+    if soc != 'spin-resolved':
+        z = _somf(mf, dm, soc)
+        return np.array([z, -z])
+    if mf.mol.has_ecp():
+        raise NotImplementedError('spin-resolved spin-orbit coupling with an ECP')
+    device = 'cpu' if array_module(mf.mo_coeff[0]) is np else 'auto'
+    (j, k), (js, ks) = (somf._somf_jk(mf.mol, np.ascontiguousarray(d), device=device)
+                        for d in (dm, dms))
+    h = somf._pnucxp(mf.mol)
+    return somf.BP_PREFACTOR*np.array([h + j + 2.*js - 1.5*(k + ks),
+                                       -h - j + 2.*js + 1.5*(k - ks)])
+
+
+class _Core:
+    """Zero induced field for PySCF's one-electron SCF.
+
+    ``scf.UHF`` of a one-electron molecule is ``HF1e``: its Fock matrix is the
+    core Hamiltonian, without the self-interaction that exchange would cancel.
+    """
+    @staticmethod
+    def gen_response(hermi=1):
+        return lambda dm: 0.*dm
+
+
+def _response(mf, f1, xp, tol, max_cycle, sb=None):
+    """Real d_s with P_s^(1) = i d_s for the perturbations i f1[s] (n, nao, nao).
+
+    ``sb`` is the real antisymmetric first-order overlap (P gains the
+    occupied-occupied block).
+    """
+    orbitals = _orbitals(mf, xp)
+    co, cv, _, _, _ = orbitals
+    occ = [host(n) > 0 for n in mf.mo_occ]
+    rhs, oo = [], None
+    for s in (0, 1):
+        f = xp.asarray(f1[s]) @ co[s]
+        if sb is not None:
+            f = f - (xp.asarray(sb) @ co[s])*xp.asarray(mf.mo_energy[s])[occ[s]]
+        rhs.append(cv[s].T @ f)
+    if sb is not None:
+        oo = [-.5*(o.T @ xp.asarray(sb) @ o) for o in co]
+    field = _Core if any(c.__name__ == 'HF1e' for c in type(mf).__mro__) else mf
+    u, _, residual = _coupled(field, orbitals, rhs, xp, tol, max_cycle, oo=oo, odd=True)
+    out = []
+    for s in (0, 1):
+        c1 = cv[s] @ u[s]
+        if oo is not None:
+            c1 = c1 + co[s] @ oo[s]
+        d = c1 @ co[s].T
+        out.append(host(d - d.swapaxes(-1, -2)))
+    return np.array(out), residual
+
+
+# ---------------------------------------------------------------------------
+# g matrix
+# ---------------------------------------------------------------------------
+
+def _traceless(t):
+    """Half of (r_a r'_b - delta_ab r.r'), libcint's sign of dz_b/dB_a."""
+    return .5*(t - np.trace(t)*np.eye(3))
+
+
+def _contract(mats, dm):
+    return np.einsum('xij,ij->x', mats, dm).reshape(3, 3)
+
+
+def _gauge_1e(mol, dms, origin):
+    """Tr[P_s dz_b/dB_a] of the nuclear spin-orbit term (origin None: London)."""
+    out = np.zeros((3, 3))
+    name = 'int1e_giao_a11part' if origin is None else 'int1e_cg_a11part'
+    for k in range(mol.natm):
+        with mol.with_rinv_origin(mol.atom_coord(k)):
+            # a11part carries the factor 1/2.
+            t = 2.*_traceless(_contract(mol.intor(name, comp=9), dms))
+            if origin is None:
+                t += _contract(mol.intor('int1e_a01gp', comp=9), dms)
+        out += mol.atom_charge(k)*t
+    return out*somf.BP_PREFACTOR
+
+
+def _gauge_2e(mol, dm, dms, origin, resolved=False):
+    """Tr[P_s dz_b/dB_a] of the two-electron mean field, J - 3/2 K.
+
+    ``resolved`` adds the Coulomb field of the spin density, 2 J[P_s] on P.
+    The exchange of the determinant is the same in both cases.
+    """
+    def coulomb_sum(j):
+        t = _contract(j[0], dms)
+        return t + 2.*_contract(j[1], dm) if resolved else t
+
+    def build(name, sym='s2kl', scripts=('lk->s1ij', 'jk->s1il')):
+        return _vhf.direct_mapdm(mol._add_suffix(name), sym, scripts, dms2, 9,
+                                 mol._atm, mol._bas, mol._env)
+
+    dms2 = np.array([dm, dms])
+    swap = dms2[::-1]
+    j, k = build('int2e_ip1v_r1' if origin is None else 'int2e_ip1v_rc1')
+    coulomb = _traceless(coulomb_sum(j))
+    exchange = _traceless(sum(_contract(a, d) for a, d in zip(k, swap)))
+    if origin is None:
+        j, k = build('int2e_ipvg1_xp1')
+        coulomb -= coulomb_sum(j)
+        exchange -= sum(_contract(a, d) for a, d in zip(k, swap))
+        k = build('int2e_ipvg2_xp1', 'aa4', 'jk->s1il')
+        exchange += sum(_contract(a, d) for a, d in zip(k, swap)).T
+    return (coulomb - 1.5*exchange)*somf.BP_PREFACTOR
+
+
+def _london_fock(mf, hyb, omega, excess, xp):
+    """Imaginary first-order Fock and overlap matrices of London orbitals."""
+    from ._vcd import _fock, _jk
+    mol = mf.mol
+    if getattr(mf, 'with_solvent', None) is not None or (hasattr(mf, 'xc') and mf.do_nlc()):
+        raise NotImplementedError('London orbitals with a solvent model or VV10')
+    slices = mol.aoslice_by_atom()[:, 2:]
+    centers = np.repeat(mol.atom_coords(), slices[:, 1]-slices[:, 0], axis=0)
+    f1 = _fock(mf, centers, hyb, xp)
+    if excess:
+        if xp is not np:
+            raise NotImplementedError('range-separated London orbitals on the GPU')
+        with mol.with_range_coulomb(omega):
+            f1 = f1 - excess*_jk(mol, mf.make_rdm1(), True, xp)[1]
+    return f1, -mol.intor_asymmetric('int1e_igovlp', 3)
+
+
+def g_tensor(mf, origin='charge', *, soc='exact', gauge_2e=True,
+             g_factor=nist.G_ELECTRON, conv_tol=1e-9, max_cycle=50):
+    """g matrix of a converged UHF/UKS reference.
+
+    origin : 'charge' (centre of the electronic charge), 'spin', 'nuclear',
+        three coordinates in bohr, or 'giao' for London orbitals.
+    soc : SOMF preset, see :func:`electrolites.somf.somf_integrals`, or
+        'spin-resolved' for the spin-orbit mean field of the determinant.
+    gauge_2e : include the two-electron gauge correction and the response of
+        the SOMF exchange to the field, which belong together: only their sum
+        is translation invariant. Exact integrals for every ``soc`` but '1e',
+        O(N^4) on the host.
+    g_factor : free-electron value. All relativistic terms scale with
+        g_factor/2. Use 2. for the pure Breit-Pauli prefactors.
+    """
+    xp, (hyb, omega, excess), spin = _reference(mf)
+    mol = mf.mol
+    if mol.has_ecp():
+        raise NotImplementedError('the gauge correction of an ECP is not available')
+    plain = mol.intor_symmetric('int1e_kin') + mol.intor_symmetric('int1e_nuc')
+    if not np.allclose(host(mf.get_hcore()), plain, rtol=0, atol=1e-8):
+        raise NotImplementedError('g needs the nonrelativistic hcore without external fields')
+    dm, dms = _densities(mf)
+    z = _spin_orbit(mf, dm, dms, soc)
+    z1 = _spin_orbit(mf, dm, dms, '1e')
+    sb = None
+    if isinstance(origin, str) and origin == 'giao':
+        o = None
+        f1, sb = _london_fock(mf, hyb, omega, excess, xp)
+    else:
+        o = _origin(mol, dm, dms, origin)
+        with mol.with_common_orig(o):
+            f1 = -.5*mol.intor('int1e_cg_irxp', comp=3, hermi=2)
+        f1 = np.array([f1, f1])
+    d, residual = _response(mf, f1, xp, conv_tol, max_cycle, sb)
+    scale = .5*g_factor/spin
+    parts = {'mass': -nist.ALPHA**2*np.eye(3)
+             * np.einsum('ij,ij', mol.intor_symmetric('int1e_kin'), dms),
+             'gauge_2e': np.zeros((3, 3)),
+             'soc_1e': np.einsum('sapq,sbpq->ab', d, z1),
+             'soc_2e': np.einsum('sapq,sbpq->ab', d, z - z1)}
+    with mol.with_common_orig((0., 0., 0.) if o is None else o):
+        parts['gauge_1e'] = _gauge_1e(mol, dms, o)
+        if gauge_2e and soc != '1e':
+            parts['gauge_2e'] = _gauge_2e(mol, dm, dms, o, soc == 'spin-resolved')
+            if soc != 'spin-resolved':
+                # The mean field follows the density: -3/2 K[P^(1)] on P_s.
+                device = 'cpu' if xp is np else 'auto'
+                k = somf._somf_jk(mol, np.ascontiguousarray(dms), with_j=False, device=device)[1]
+                parts['gauge_2e'] -= 1.5*somf.BP_PREFACTOR*np.einsum(
+                    'apq,bpq->ab', d.sum(axis=0), k)
+    parts = {k: 1e6*scale*v for k, v in parts.items()}
+    shift = sum(parts.values())
+    g = g_factor*np.eye(3) + 1e-6*shift
+    e, axes = np.linalg.eigh(g @ g.T)
+    if np.linalg.det(axes) < 0:
+        axes[:, 0] *= -1
+    return GTensor(g, shift, parts, np.sqrt(e), axes, o, residual)
+
+
+# ---------------------------------------------------------------------------
+# Hyperfine tensors
+# ---------------------------------------------------------------------------
+
+def hyperfine_soc(mf, atoms=None, *, soc='exact', g_factors=None,
+                  g_factor=nist.G_ELECTRON, conv_tol=1e-9, max_cycle=50):
+    """Second-order spin-orbit hyperfine tensors (MHz), A[spin, nucleus].
+
+    One response calculation with three spin-orbit perturbations serves
+    every nucleus. ``g_factors`` maps an atom index or an element symbol to
+    g_N, as in :func:`electrolites.efg_hfc.hfc`. ``soc`` as in :func:`g_tensor`.
+    """
+    from pyscf.data.nucprop import ISOTOPE_GYRO
+    xp, _, spin = _reference(mf)
+    mol = mf.mol
+    atoms = list(range(mol.natm)) if atoms is None else [int(a) for a in atoms]
+    if any(not 0 <= a < mol.natm for a in atoms):
+        raise ValueError('atom index out of range')
+    if any(mol.atom_nelec_core(a) for a in atoms):
+        raise NotImplementedError('hyperfine coupling of a nucleus with an ECP')
+    z = _spin_orbit(mf, *_densities(mf), soc)
+    d, residual = _response(mf, .5*z, xp, conv_tol, max_cycle)
+    d = d.sum(axis=0)
+    # alpha^2 g_N l_N/r_N^3 / (2 m_p) and l/r^3 = -i prinvxp
+    unit = (.5*g_factor*nist.ALPHA**2*.5*nist.E_MASS/nist.PROTON_MASS/spin
+            * nist.HARTREE2J/nist.PLANCK*1e-6)
+    out, isotopes, gn = [], [], []
+    for k in atoms:
+        symbol = mol.atom_pure_symbol(k)
+        iso, _, g = ISOTOPE_GYRO[int(mol.atom_charge(k))][0]
+        if g_factors:
+            g = g_factors.get(k, g_factors.get(symbol, g))
+        with mol.with_rinv_origin(mol.atom_coord(k)):
+            pso = -mol.intor_asymmetric('int1e_prinvxp', 3)
+        out.append(unit*g*np.einsum('apq,bpq->ab', d, pso))
+        isotopes.append(iso)
+        gn.append(g)
+    out = np.array(out).reshape(-1, 3, 3)
+    return HyperfineSOC(atoms, isotopes, np.array(gn), out,
+                        np.trace(out, axis1=1, axis2=2)/3, residual)
+
+
+# ---------------------------------------------------------------------------
+# Zero-field splitting
+# ---------------------------------------------------------------------------
+
+def _uno_spin_density(mf, dm):
+    """Spin density of the 2S singly occupied natural orbitals of ``dm``."""
+    s = host(mf.get_ovlp())
+    e, u = np.linalg.eigh(s)
+    half = (u*np.sqrt(e)) @ u.T
+    back = (u/np.sqrt(e)) @ u.T
+    n, v = np.linalg.eigh(half @ dm @ half)
+    na, nb = mf.mol.nelec
+    n, v = n[::-1], v[:, ::-1]
+    edge = [n[nb-1] - n[nb] if nb else 1., n[na-1] - n[na] if na < len(n) else 1.]
+    if min(edge) < 1e-3:
+        raise ValueError('the singly occupied natural orbitals are not separated')
+    c = back @ v[:, nb:na]
+    return c @ c.T
+
+
+def _spin_spin(mol, dms, spin, g_factor):
+    """First-order dipolar D (hartree) for the spin density of a determinant."""
+    j, k, x = _vhf.direct_mapdm(
+        mol._add_suffix('int2e_ip1ip2'), 's1', ('lk->s1ij', 'jk->s1il', 'jl->s1ik'),
+        dms, 9, mol._atm, mol._bas, mol._env)
+    # The derivatives act on both factors of each orbital product.
+    t = 4.*_contract(j, dms) - 2.*_contract(k, dms) - 2.*_contract(x, dms)
+    t = .5*(t + t.T)
+    return t*(.5*g_factor*nist.ALPHA)**2/(4.*spin*(2.*spin - 1.))
+
+
+def _flip_response(mf, z, hybrid, xp, tol, max_cycle):
+    """Imaginary response of the (beta, alpha) density block to i z s_-.
+
+    Returns the densities driven by the alpha-to-beta and by the
+    beta-to-alpha excitations, (2, 3, nao, nao), in this order.
+
+    The global spin rotation is a null vector of the Hartree-Fock equations.
+    The sum of both sources is orthogonal to it. Each one alone is not if
+    the reference is spin contaminated, so project this component out.
+    """
+    hyb, omega, excess = hybrid
+    (ca, cb), (va, vb), _, _, _ = _orbitals(mf, xp)
+    e = [xp.asarray(x) for x in mf.mo_energy]
+    n = [host(x) > 0 for x in mf.mo_occ]
+    gap = xp.concatenate([(e[1][~n[1]][:, None] - e[0][n[0]]).ravel(),
+                          (e[0][~n[0]] - e[1][n[1]][:, None]).ravel()])
+    if not bool((gap > 0).all()):
+        raise ValueError('positive spin-flip orbital gaps required')
+    cut = vb.shape[1]*ca.shape[1]
+
+    def density(u):
+        x = u[:, :cut].reshape(-1, vb.shape[1], ca.shape[1])
+        y = u[:, cut:].reshape(-1, cb.shape[1], va.shape[1])
+        return vb @ x @ ca.T + cb @ y @ va.T
+
+    def project(f):
+        return xp.hstack([(vb.T @ f @ ca).reshape(len(f), -1),
+                          (cb.T @ f @ va).reshape(len(f), -1)])
+
+    null = None
+    if not hasattr(mf, 'xc') or mf._numint._xc_type(mf.xc) == 'HF' and hyb == 1 and not excess:
+        s = xp.asarray(mf.get_ovlp())
+        null = xp.concatenate([(vb.T @ s @ ca).ravel(), -(cb.T @ s @ va).ravel()])
+        null /= xp.linalg.norm(null)
+
+    def aop(u):
+        u = u.reshape(-1, gap.size)
+        if not hyb and not excess:
+            return xp.zeros_like(u)
+        d = density(u)
+        f = 0. if null is None else (u @ null)[:, None]*null
+        if hyb:
+            f = f - hyb*project(xp.asarray(mf.get_k(mf.mol, d, hermi=0)))
+        if excess:
+            f = f - excess*project(xp.asarray(mf.get_k(mf.mol, d, hermi=0, omega=omega)))
+        return f/gap
+
+    source = -project(xp.asarray(z))
+    b = xp.zeros((6, gap.size))
+    b[:3, :cut], b[3:, cut:] = source[:, :cut], source[:, cut:]
+    if null is not None:
+        b -= (b @ null)[:, None]*null
+    b /= gap
+    u = _solve(aop, b, xp, tol, max_cycle)
+    residual = _absmax((b - u - aop(u))*gap)
+    if not np.isfinite(residual) or residual > max(1e-8, 20*tol):
+        raise RuntimeError(f'unconverged spin-flip response (max residual {residual:.3g})')
+    return host(density(u)).reshape(2, 3, mf.mol.nao, mf.mol.nao), residual
+
+
+def _soc_prefactors(spin, formula):
+    """Weights of the (0, -1, +1) spin blocks."""
+    if formula == 'neese':
+        return (.25/spin**2, .5/(spin*(2*spin-1)), .5/((spin+1)*(2*spin+1)))
+    if formula == 'pederson-khanna':
+        return (.25/spin**2,)*3
+    raise ValueError(f"formula {formula!r}: 'neese' or 'pederson-khanna'")
+
+
+def zfs(mf, *, spin_spin='uno', formula='neese', soc='exact',
+        g_factor=nist.G_ELECTRON, conv_tol=1e-9, max_cycle=50):
+    """Zero-field splitting of a converged UHF/UKS reference with S >= 1.
+
+    spin_spin : 'uno' (2S singly occupied natural orbitals), 'direct' (the
+        unrestricted spin density) or None.
+    formula : prefactors of the spin-flip blocks, 'neese' (2007) or
+        'pederson-khanna' (1/4S^2 throughout).
+    soc : SOMF preset, or None for the spin-spin part alone.
+    ``g_factor`` enters the spin-spin part only.
+    """
+    xp, hybrid, spin = _reference(mf, min_spin=2)
+    prefactors = _soc_prefactors(spin, formula)
+    if spin_spin not in ('uno', 'direct', None):
+        raise ValueError("spin_spin: 'uno', 'direct' or None")
+    if spin_spin is None and soc is None:
+        raise ValueError('select at least one contribution')
+    dm, dms = _densities(mf)
+    parts, residual = {}, 0.
+    if spin_spin is not None:
+        p = dms if spin_spin == 'direct' else _uno_spin_density(mf, dm)
+        parts['spin_spin'] = _spin_spin(mf.mol, p, spin, g_factor)
+    if soc is not None:
+        z = _somf(mf, dm, soc)
+        d0, r0 = _response(mf, np.array([z, z]), xp, conv_tol, max_cycle)
+        flips, r1 = _flip_response(mf, z, hybrid, xp, conv_tol, max_cycle)
+        residual = max(r0, r1)
+        # 0: E2 = z.d/2 per spin; the spin flips enter with opposite sign.
+        blocks = (.5*d0.sum(axis=0), -flips[0], -flips[1])
+        for name, w, d in zip(('soc_0', 'soc_-1', 'soc_+1'), prefactors, blocks):
+            t = w*np.einsum('apq,bpq->ab', z, d)
+            parts[name] = .5*(t + t.T)
+    parts = {k: v*nist.HARTREE2WAVENUMBER for k, v in parts.items()}
+    total = sum(parts.values())
+    total = total - np.eye(3)*np.trace(total)/3
+    vals, axes = np.linalg.eigh(total)
+    order = np.argsort(abs(vals))
+    (dx, dy, dz), axes = vals[order], axes[:, order]
+    if np.linalg.det(axes) < 0:
+        axes[:, 0] *= -1
+    return ZFS(total, 1.5*dz, .5*(dx-dy), axes, parts, residual)

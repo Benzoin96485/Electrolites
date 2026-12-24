@@ -1,0 +1,200 @@
+# EPR parameters from unrestricted SCF response
+
+`electrolites.epr_response` covers the SCF parts of roadmap items I01, I02 and I03:
+
+- the g matrix of UHF and UKS references,
+- the second-order spin–orbit part of hyperfine tensors,
+- the spin–spin and coupled-perturbed spin–orbit parts of the zero-field splitting.
+
+The state-interaction route is separate, see [M2_CAS_QDPT.md](M2_CAS_QDPT.md).
+
+```python
+from pyscf import gto, dft
+from electrolites import epr_response as epr
+
+mol = gto.M(atom='N 0 0 0; H 0 .8 .62; H 0 -.8 .62', basis='def2-tzvp', spin=1)
+mf = dft.UKS(mol, xc='pbe0').run(conv_tol=1e-11, conv_tol_grad=1e-7)
+
+g = epr.g_tensor(mf, origin='giao')          # or 'charge', 'spin', 'nuclear', (x, y, z)
+g.g, g.shift_ppm, g.principal, g.axes, g.contributions
+a = epr.hyperfine_soc(mf, atoms=[0])         # A[N, spin, nucleus] in MHz, SOC part only
+
+triplet = dft.UKS(gto.M(atom='O 0 0 0; O 0 0 1.2', basis='def2-tzvp', spin=2), xc='pbe0')
+triplet.run(conv_tol=1e-11, conv_tol_grad=1e-7)
+d = epr.zfs(triplet, spin_spin='uno')        # D and E in cm^-1
+```
+
+Add `a.A` to the Fermi-contact and spin-dipolar tensors of
+[`efg_hfc.hfc`](M1_EFG_HFC_BS.md) for the complete tensor. That function needs a GPU.
+
+## Definitions
+
+Atomic units, $\mu_B=1/2$, electron charge $-1$. The spin Hamiltonian is
+
+```math
+H = \mu_B\,\mathbf B\cdot\mathbf g\cdot\mathbf S
+  + \sum_N \mathbf S\cdot\mathbf A_N\cdot\mathbf I_N + \mathbf S\cdot\mathbf D\cdot\mathbf S .
+```
+
+The first index of `g` belongs to the field, the first index of `A` to the electron spin.
+`principal` holds the square roots of the eigenvalues of $\mathbf{gg}^T$ and `axes` the field
+directions.
+
+**Spin–orbit operator.** $H_{SO}=\sum_k (i z_k) s_k$ with the real antisymmetric SOMF matrices of
+`electrolites.somf` (Neese 2005),
+
+```math
+z = \tfrac{\alpha^2}{2}\left(h + J[P] - \tfrac32 K[P]\right).
+```
+
+`soc='spin-resolved'` uses the Breit–Pauli mean field of the determinant itself,
+$\pm(h+J[P]) + 2J[P_s] \mp 3K[P_\sigma]$ for the two spins. It has no self-interaction and is
+consistent with a change of the gauge, but it is not the operator of most published values.
+
+**g matrix.** With $P_s=P_\alpha-P_\beta$ and $P^{(a)}=\partial P/\partial B_a$,
+
+```math
+\begin{aligned}
+\Delta g^{mass}_{ab} &= -\frac{\alpha^2 g_e}{2S}\,\delta_{ab}\,\mathrm{Tr}(P_s T),\\
+\Delta g^{gauge}_{ab} &= \frac{g_e}{2S}\,\mathrm{Tr}\!\left(P_s\,\frac{\partial z_b}{\partial B_a}\right),
+\qquad
+\frac{\partial z_b}{\partial B_a} =
+\frac{\alpha^2}{4}\sum_N \frac{Z_N}{r_N^3}\left(\delta_{ab}\,\mathbf r_N\!\cdot\!\mathbf r_O
+ - r_{N,a}\,r_{O,b}\right) + \text{two-electron part},\\
+\Delta g^{SOC}_{ab} &= \frac{g_e}{2S}\,\mathrm{Tr}\!\left(P_s^{(a)}\, i z_b\right).
+\end{aligned}
+```
+
+The perturbed density solves the magnetic coupled-perturbed equations for $\tfrac12 L_a$. All terms
+scale with $g_e/2$, as in ORCA. `g_factor=2.` gives the pure Breit–Pauli prefactors.
+
+- `gauge_2e` applies $\mathbf p\to\mathbf p+\mathbf A$ to the two-electron mean field. It also
+  contains the response of the SOMF exchange to the field, $-\tfrac32 K[P_s]$ contracted with the
+  total $P^{(a)}$, because the mean field follows the density.
+- With London orbitals, single contributions depend on the coordinate frame. Only the total is
+  invariant. `gauge_2e=False` breaks this invariance.
+
+**Hyperfine tensor.** One response calculation with the three operators $i z_a s_z$ serves all nuclei.
+The result is contracted with $\alpha^2 g_N\,\mathbf l_N/(2m_p r_N^3)$ and scaled by $g_e/2$.
+
+**Zero-field splitting.** For each spin block, $D_{KL}$ is a prefactor times the second derivative of
+the energy with respect to $h_K s_m$ and $h_L s_{-m}$ (Neese 2007, equations as reproduced in the
+ORCA 7 manual, section 5.23.3). In terms of orbital sums for a functional without exact exchange:
+
+| block | excitations | `neese` | `pederson-khanna` |
+|---|---|---|---|
+| `soc_0` | α→α, β→β | $-1/4S^2$ | $-1/4S^2$ |
+| `soc_-1` | α→β | $1/2S(2S-1)$ | $1/4S^2$ |
+| `soc_+1` | β→α | $1/2(S+1)(2S+1)$ | $1/4S^2$ |
+
+each times $\sum_{ai} z^K_{ai} z^L_{ai}/(\varepsilon_a-\varepsilon_i)$. Exact exchange couples the
+equations. For UHF the global spin rotation is a null vector of the spin-flip equations. Their total
+source is orthogonal to it, but the separate α→β and β→α sources are not if the reference is spin
+contaminated. The module projects this component out. The sum of both blocks is not affected.
+
+The spin–spin part is, with $g_e^2/4$ and the kernel $(r^2\delta_{KL}-3r_Kr_L)/r^5$,
+
+```math
+D^{SS}_{KL} = \frac{g_e^2}{4}\,\frac{\alpha^2}{4S(2S-1)}\sum_{\mu\nu\kappa\tau}
+\left(P^s_{\mu\nu}P^s_{\kappa\tau}-P^s_{\mu\tau}P^s_{\kappa\nu}\right)(\mu\nu|\kappa\tau)_{KL}.
+```
+
+`spin_spin='uno'` takes $P_s$ from the 2S singly occupied natural orbitals, `'direct'` from the
+unrestricted densities. The direct form is known to be erratic (Sinnecker and Neese 2006).
+
+## Supported range
+
+- Converged molecular UHF and UKS with LDA, GGA, global and range-separated hybrids. Real orbitals.
+- London orbitals: the same functionals on the CPU; no range-separated hybrids on the GPU.
+  No VV10 or implicit solvent.
+- Refused: ROHF/ROKS, meta-GGA, X2C and external fields for g, ECPs for g and for the hyperfine
+  coupling of the ECP nucleus. SOMF needs a spin–orbit ECP elsewhere.
+- PySCF returns `HF1e` for one-electron UHF. Its Fock matrix has no self-interaction, so the module
+  solves its response without exchange.
+- Not implemented: gauge correction of the hyperfine tensor, picture-change effects, property
+  gradients, MP2, double-hybrid and coupled-cluster response.
+
+## Validation
+
+`python -m pytest tests/test_epr_response.py` (about 20 s on 4 threads). With a GPU it also compares
+the three properties of UHF, PBE0 and CAM-B3LYP references with the CPU (one small molecule).
+
+| check | result |
+|---|---|
+| H 1s against the Dirac $g=\tfrac23[1+2\sqrt{1-\alpha^2}]$ | within 0.002 ppm of −35.50 ppm (`1e`, `spin-resolved`) |
+| Integrals of all gauge terms, common origin and London, against quadrature (separate check, OH with a random density) | 1e-6 relative or better |
+| Orbital Zeeman × SOC against complex GHF/GKS in a finite field, two steps | quadratic error, 0.02 ppm after extrapolation |
+| PSO × SOC against GHF/GKS with finite SOC, two steps | quadratic error, below 1e-4 MHz after extrapolation |
+| Spin-flip densities against GHF/GKS with $z s_x$ | 1e-4 relative after extrapolation |
+| H₂⁺ near the basis limit: two origins and London orbitals | equal within 0.002 ppm |
+| Translation with London orbitals, UHF CH₂ | 2e-7 ppm in the total (single terms change by up to 42 ppm) |
+| Rotation, UHF CH₂ | 1e-3 ppm, 1e-6 MHz, 1e-6 cm⁻¹ (test limits) |
+| Pure functional against explicit orbital sums | 1e-8 cm⁻¹ |
+| Spin–spin term against `spin_spin.integrals` for a triplet | 1e-14 hartree |
+| Mass and gauge terms against pyscf-properties, `SSO+SOO` | 1e-5 ppm |
+
+**Size of the gauge error.** CN, PBE, perpendicular shift in ppm, SOMF, uncontracted aug-cc-pVQZ:
+−1920.9 with an origin between the nuclei, −1924.2 with the origin displaced by about 3 bohr and
+−1919.4 with London orbitals. In def2-SVP with UHF, common origins and London orbitals differ by up
+to 90 ppm for NH₂, 150 ppm for H₂CO⁺ and 103 ppm for CN. Use London orbitals in small bases.
+
+**SOMF and self-interaction.** SOMF leaves a spurious gauge term of 11 ppm in the hydrogen atom.
+`spin-resolved` gives zero. Both operators differ by 15 ppm for the perpendicular
+and 77 ppm for the parallel shift of CN in the calculation above.
+
+## Comparison with ORCA 7.0.0
+
+`python benchmarks/epr_response.py` compares with
+[stored results](../benchmarks/data/epr_response_orca7.json): NH₂, H₂CO⁺, CN, TiF₃, CH₂, O₂ and CrF₃
+in def2-SVP with exact SOMF integrals and UHF, PBE, PBE0 or ωB97X.
+
+| quantity | largest difference |
+|---|---|
+| mass, one-electron gauge and SOC terms, light molecules, same origin or London | 0.06 ppm (ORCA prints 0.1 ppm) |
+| SOC terms of TiF₃ (−330 000 and +177 000 ppm) | 70 and 38 ppm, 3e-4 relative |
+| $A^{SOC}$, light molecules / TiF₃ | 5e-5 / 2.1e-3 MHz |
+| D, Neese, spin–spin and SOC blocks, CH₂ and O₂ | 1e-6 cm⁻¹ |
+| D, Neese, CrF₃ | total 3.4e-5 cm⁻¹, single blocks 2.3e-4 cm⁻¹ |
+
+For UHF, ORCA's values along the two equivalent in-plane axes of TiF₃ differ by 20 ppm, which limits
+the comparison. For PBE and PBE0 the TiF₃ energies differ by 7e-5 to 9e-5 hartree. Different grids are
+the likely reason for this and for the larger g differences, but this was not tested.
+
+Differences with a known origin:
+
+1. **Two-electron gauge term.** ORCA replaces it by screened nuclear charges and prints this choice
+   (`Zeff (2-electron approx.)`). For H, C, N and O, Koseki's charges reproduce it within 0.05 ppm.
+   `gauge_2e` here is the
+   exact term with the density response and differs from it by up to about 120 ppm (NH₂, UHF).
+   The charges for fluorine and the metals were not compared.
+2. **Off-diagonal gauge terms.** With an origin off the axis of CN, ORCA's gauge term appears in
+   element (x, z) and its response term in (z, x). They must cancel for a linear molecule in a
+   complete basis. Here both are in (z, x), for example −25.0 and +25.4 ppm for UHF with the
+   one-electron operator. ORCA's gauge contribution therefore appears transposed. The effect on
+   principal values is of second order, and it vanishes for symmetric origins.
+3. **Translation with London orbitals.** Moving NH₂ (UHF, def2-SVP) by (2, −1, 3) bohr changes $g_{xx}$ of
+   ORCA by +2.4 ppm by default and by −2.6 ppm with `do_giao_soc2el true`. The totals here do not change.
+4. **Centre of spin density.** For planar C₂ᵥ NH₂, ORCA prints an origin with a component of
+   0.022 bohr along the H–H direction, which symmetry excludes. The first moment of $P_s$ used here has
+   none. With ORCA's coordinates as the origin its response terms are reproduced. How ORCA defines
+   this centre is not known.
+5. **Pederson–Khanna with exact exchange.** ORCA contracts only the directly driven spin-flip
+   amplitudes. This was reproduced for O₂. The module keeps the coupled reverse amplitudes too, as in
+   the Neese formula. The results agree without exact exchange and differ by up to 0.10 cm⁻¹ in D
+   (CrF₃, UHF).
+
+## Not checked
+
+Molecules with more than four atoms, elements beyond chromium, RI-SOMF(1X) values against ORCA,
+the UHF projection of the spin-flip sources for strongly contaminated references against a second
+program, and comparison with experiment.
+
+## Sources
+
+- F. Neese, J. Chem. Phys. 115, 11080 (2001), [10.1063/1.1419058](https://doi.org/10.1063/1.1419058): g by CP-SCF.
+- F. Neese, J. Chem. Phys. 122, 034107 (2005), [10.1063/1.1829047](https://doi.org/10.1063/1.1829047): SOMF.
+- F. Neese, J. Chem. Phys. 127, 164112 (2007), [10.1063/1.2772857](https://doi.org/10.1063/1.2772857): CP zero-field splitting.
+  The article was not available. The equations are those of the ORCA 7 manual.
+- M. R. Pederson, S. N. Khanna, Phys. Rev. B 60, 9566 (1999), [10.1103/PhysRevB.60.9566](https://doi.org/10.1103/PhysRevB.60.9566).
+- S. Sinnecker, F. Neese, J. Phys. Chem. A 110, 12267 (2006), [10.1021/jp0643303](https://doi.org/10.1021/jp0643303): spin–spin term.
+- S. Koseki, M. W. Schmidt, M. S. Gordon, J. Phys. Chem. 96, 10768 (1992), [10.1021/j100205a033](https://doi.org/10.1021/j100205a033): effective charges.
