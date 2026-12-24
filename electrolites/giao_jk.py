@@ -130,9 +130,10 @@ class GIAOJK:
     def _sph(self, m):
         return self.c2s.T @ m @ self.c2s
 
-    def get_jk(self, dm, with_k=True, with_j=True):
+    def get_jk(self, dm, with_k=True, with_j=True, omega=None):
         """GIAO (J, K) for dm (nao, nao) or (nset, nao, nao), each (3, nao,
-        nao) per set, in ``shielding.get_jk``'s convention."""
+        nao) per set, in ``shielding.get_jk``'s convention.  ``omega`` > 0:
+        K of the long-range operator erf(omega r)/r."""
         from gpu4pyscf.scf import jk
         dm = cp.asarray(dm)
         dms = dm.reshape(-1, *dm.shape[-2:])
@@ -160,7 +161,7 @@ class GIAOJK:
                 continue
             dd = cp.stack([d] + [R[a][:, None] * d for a in range(3)])
             vk = jk.get_k(self.cmol, self._pad(dd), hermi=0,
-                          vhfopt=self._jopt())
+                          vhfopt=self._jopt(), omega=omega)
             Kd = [self._sph(vk[i][:n1, :n1]) for i in range(4)]
             Kp = [cp.stack([self._sph(vk[i][self.idx[k], :n1])
                             for k in range(3)]) for i in range(4)]
@@ -204,7 +205,7 @@ def use_gpu(mol):
     return mol.nao >= NAO_MIN
 
 
-def get_jk(mol, dm, with_k=True, with_j=True):
+def get_jk(mol, dm, with_k=True, with_j=True, omega=None):
     """GIAO J/K on the GPU for ``mol`` (the shifted basis cached per mol)."""
     key = id(mol)
     obj = _CACHE.get(key)
@@ -212,4 +213,4 @@ def get_jk(mol, dm, with_k=True, with_j=True):
         obj = (mol, GIAOJK(mol))
         _CACHE.clear()
         _CACHE[key] = obj
-    return obj[1].get_jk(dm, with_k, with_j)
+    return obj[1].get_jk(dm, with_k, with_j, omega)

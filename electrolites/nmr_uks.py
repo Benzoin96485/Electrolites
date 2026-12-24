@@ -163,19 +163,15 @@ class NMR(lib.StreamObject):
     def _hyb(self):
         mf = self._scf
         if not hasattr(mf, 'xc'):
-            return 0., 1.
-        omega, alpha, hyb = mf._numint.rsh_and_hybrid_coeff(
-            mf.xc, spin=mf.mol.spin)
-        if omega != 0:
-            raise NotImplementedError('GPU UKS NMR: range-separated hybrids')
-        return omega, hyb
+            return 0., 1., 1.
+        return mf._numint.rsh_and_hybrid_coeff(mf.xc, spin=mf.mol.spin)
 
     def get_fock(self):
         """Imaginary first-order Fock matrices (2, 3, nao, nao)."""
         mf = self._scf
         mol = self.mol
         dm0 = cp.asarray(mf.make_rdm1())
-        hyb = self._hyb()[1]
+        omega, alpha, hyb = self._hyb()
         if hasattr(mf, 'xc'):
             h1 = cp.asarray(get_vxc_giao(mf._numint, mol, mf.grids, mf.xc,
                                          mf.mo_coeff, mf.mo_occ))
@@ -186,6 +182,9 @@ class NMR(lib.StreamObject):
         h1 += (vj[0] + vj[1])[None]
         if vk is not None:
             h1 -= hyb * vk
+        if omega != 0:
+            from electrolites.nmr import long_range_k
+            h1 -= (alpha - hyb) * long_range_k(mol, dm0, omega, cp)
         h1e = .5 * mol.intor('int1e_giao_irjxp', 3)
         h1e += mol.intor_asymmetric('int1e_ignuc', 3)
         if mol.has_ecp():
@@ -216,8 +215,8 @@ class NMR(lib.StreamObject):
             m[:, ~occ[s]] = -hs[s][:, ~occ[s]] / eai[s]
             m[:, occ[s]] = -.5 * s1[s][:, occ[s]]
             mo1.append(m)
-        _, hyb = self._hyb()
-        if not self.cphf or abs(hyb) < 1e-10:
+        omega, _, hyb = self._hyb()
+        if not self.cphf or (abs(hyb) < 1e-10 and omega == 0):
             return mo1
         vresp = mf.gen_response(hermi=2)
         nv = [int((~occ[s]).sum()) for s in (0, 1)]

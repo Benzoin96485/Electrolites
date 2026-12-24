@@ -283,7 +283,7 @@ def _first_order(mf, xp, exchange, tol, max_cycle):
         energy, occ = energy[None], occ[None]
     energies = [e[w > 0] for e, w in zip(energy, occ)]
     centers = _centers(mol)
-    f1 = _fock(mf, centers, hyb, xp, xc=kind != 'MGGA')
+    f1 = _fock(mf, centers, hyb, xp, semilocal=kind != 'MGGA')
     if omega and alpha != hyb:
         dm = host(mf.make_rdm1())
         with mol.with_range_coulomb(omega):
