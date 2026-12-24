@@ -8,10 +8,14 @@ from ._polar_response import _solve
 from ._population import host
 
 
-def _coupled(mf, orbitals, rhs, xp, tol, max_cycle, *, oo=None, odd=False):
-    """Solve for spin-dependent VO perturbations, including magnetic overlap."""
+def _coupled(mf, orbitals, rhs, xp, tol, max_cycle, *, oo=None, odd=False, kernel=None):
+    """Solve for spin-dependent VO perturbations, including magnetic overlap.
+
+    kernel replaces the SCF response, e.g. for restricted triplet perturbations.
+    """
     co, cv, gaps, restricted, fac = orbitals
-    kernel = mf.gen_response(hermi=2 if odd else 1)
+    if kernel is None:
+        kernel = mf.gen_response(hermi=2 if odd else 1)
     gap = xp.concatenate([e.ravel() for e in gaps])
     if not gap.size or not bool(xp.all(xp.isfinite(gap) & (gap > 0))):
         raise ValueError('positive finite orbital gaps required for orbital response')

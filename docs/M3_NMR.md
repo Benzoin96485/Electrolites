@@ -1,0 +1,230 @@
+# NMR shieldings, NICS and spin-spin couplings of SCF references
+
+`electrolites.nmr` covers the roadmap items I05 (NICS, range-separated and
+meta-GGA shieldings, spin-only paramagnetic shifts) and I07 (spin-spin
+couplings of closed and open shells). It runs on the CPU or the GPU,
+depending on where the reference lives. The older GPU classes
+`nmr_uks.NMR` and `ssc_gpu.SSC` now accept range-separated hybrids too.
+
+```python
+from pyscf import dft, gto
+from electrolites import nmr
+
+mol = gto.M(atom="O 0 0 0; H 0 .757 .587; H 0 -.757 .587", basis="def2-svp")
+mf = dft.RKS(mol, xc="camb3lyp")              # or UKS, and .to_gpu()
+mf.run(conv_tol=1e-12, conv_tol_grad=1e-8)
+
+s = nmr.shielding(mf)                         # s["total"][atom, B, m] in ppm
+p = nmr.shielding(mf, points=[[0, 0, 4.]])    # any point, in bohr
+nmr.analyze(s["total"][0])                    # principal values, span, skew
+j = nmr.spin_spin(mf, [(0, 1), (1, 2)])       # j["J_iso"]["total"] in Hz
+
+# for a reference mf_ring whose atoms 0 to 5 form a ring, heights in angstrom
+r = nmr.nics(mf_ring, ring=[0, 1, 2, 3, 4, 5], heights=(0., 1.))
+r["iso"], r["zz"]
+```
+
+## Supported references
+
+| | shielding, NICS | spin-spin coupling |
+|---|---|---|
+| RHF, UHF, RKS, UKS | yes | yes |
+| LDA, GGA, global and range-separated hybrids | yes | yes |
+| meta-GGA with ρ, ∇ρ and τ | Dobson's current-corrected τ | same, in the PSO term |
+| density fitting | rejected | accepted, not tested |
+
+ROHF/ROKS, ECPs, X2C, solvent, QM/MM, nonlocal correlation, Laplacian
+meta-GGAs and fractional occupations are rejected. The perturbative part of a
+double hybrid is not included. The SCF must be converged to an orbital
+gradient below 1e-4. Contact terms need basis functions with tight s
+exponents, such as pcJ-n.
+
+## Shieldings
+
+The shielding is the mixed second derivative of the energy,
+$\sigma_{ab} = \partial^2 E/\partial B_a \partial m_b$. The first index is the
+magnetic field and the second the nuclear moment. London orbitals
+$e^{-i(\mathbf B\times\mathbf R_\mu)\cdot\mathbf r/2}\chi_\mu$ remove the
+dependence on the gauge origin. With $D = D_0 + iB D_1$,
+
+$$\sigma_{ab} = \mathrm{tr}\,D_0 h^{11}_{ab} + \mathrm{tr}\,D_1^{a} h^{01}_b .$$
+
+The occupied block of the first-order orbitals is $-S_1/2$. The rest solves
+
+$$(\epsilon_a-\epsilon_i)U_{ai} + V[D_1]_{ai} = -(F_1 - \epsilon_i S_1)_{ai}.$$
+
+For a range-separated hybrid with short-range fraction $c_S$ and long-range
+fraction $c_L$, both $F_1$ and $V$ contain exchange $-c_S K-(c_L-c_S)K_\omega$,
+where $K_\omega$ uses $\mathrm{erf}(\omega r)/r$. The London derivative of
+$K_\omega$ uses the same integrals with the attenuated operator.
+
+A point needs neither a nucleus nor a ghost atom, since its operators are
+analytic. `nics` takes the least-squares plane through the listed atoms and
+places points on the normal through the centroid. It returns $-\sigma$:
+the isotropic value, $zz$ along the normal, and the in-plane average.
+
+`analyze` uses the symmetric part with
+$\sigma_{11}\le\sigma_{22}\le\sigma_{33}$: the span
+$\Omega=\sigma_{33}-\sigma_{11}$, the skew
+$3(\sigma_{iso}-\sigma_{22})/\Omega$ and the anisotropy
+$\sigma_{33}-(\sigma_{11}+\sigma_{22})/2$.
+
+### Meta-GGAs
+
+The kinetic energy density of the zero-field functional is not gauge
+invariant. For each spin the module uses Dobson's variable
+
+$$\tilde\tau = \tfrac12\sum_i|(\mathbf p+\mathbf A)\psi_i|^2
+ - \frac{|\mathbf j|^2}{2\rho},\qquad
+ \mathbf j = \mathrm{Re}\sum_i\psi_i^*(\mathbf p+\mathbf A)\psi_i .$$
+
+The first-order potential contains the London derivative of the $\tau$ matrix
+and $-(v_\tau/\rho)\,\mathbf j_1\cdot\hat{\mathbf p}$. The induced part of
+$\mathbf j_1$ couples the response equations even without exact exchange.
+$\tilde\tau$ does not change when $\mathbf A$ shifts locally, so the vector
+potential of the nuclear moment adds no term. This also gives the
+diamagnetic and paramagnetic orbital couplings of meta-GGAs. The
+Maximoff–Scuseria variable, without the current term, is not offered.
+
+### Paramagnetic shift
+
+`paramagnetic_shielding(A, g_N, T, spin=, g=)` returns
+
+$$\sigma^{p} = -\frac{\mu_B S(S+1)}{3kT\,g_N\mu_N}\; g\,A$$
+
+for $H = \mu_B \mathbf B g\mathbf S + \mathbf S A\mathbf I$, with $g$ indexed
+[field, electron] and $A$ in MHz indexed [electron, nucleus]. Add it to
+the orbital shielding. It applies to an isolated Kramers doublet
+($S=1/2$) or to a spin multiplet without zero-field splitting, in the
+high-temperature limit. `efg_hfc.hfc` gives the contact and dipolar $A$
+without spin-orbit terms. $A$ and $g_N$ must belong to the same isotope, and
+$A$ and $g$ to the same electron spin frame. Zero-field splitting, thermally
+populated states and a computed $g$ tensor are not included.
+
+## Spin-spin couplings
+
+With the reduced coupling
+$K_{AB} = \partial^2E/\partial\mathbf m_A\partial\mathbf m_B$ and
+$J = g_Ag_B\mu_N^2K/h$, the operators in atomic units are
+
+| term | operator for nucleus A |
+|---|---|
+| DSO | $\alpha^4(\delta_{xy}\,\mathbf r_A\cdot\mathbf r_B - r_{B,x}r_{A,y})/(r_A^3r_B^3)$ |
+| PSO | $\alpha^2(\mathbf r_A\times\mathbf p)/r_A^3$ |
+| FC | $\alpha^2(8\pi/3)\,\delta(\mathbf r_A)\,\mathbf s$ |
+| SD | $\alpha^2(3\mathbf r_A(\mathbf r_A\cdot\mathbf s)-r_A^2\mathbf s)/r_A^5$ |
+
+`J` (Hz) and `K` ($10^{19}$ T²/J) hold each term, the traceless FC–SD cross
+term and the total, as tensors [pair, m_A, m_B]. PSO takes three imaginary
+right-hand sides per second nucleus, FC and SD take seven real ones.
+The DSO integral uses a radial quadrature with `nquad` points (default 100).
+
+**Open shells.** FC and SD are the longitudinal response of the
+$M_S=S$ determinant: each operator component acts with the spin along the
+quantization axis, and the three components are added. For a closed shell
+this is exact by spin symmetry. For an open shell it is a convention, shared
+with ORCA and pyscf-properties. The perturbation changes the total density,
+so the Coulomb response is included. Spin-flip response and the first-order
+hyperfine splitting are excluded.
+
+An FC or SD response is meaningless if the reference has a triplet
+instability. Check this first, for example with `mf.stability()`.
+
+## Validation
+
+### Without other programs
+
+`tests/test_nmr_response.py` has 22 tests (40 s on four threads). The
+reference is a complex SCF with explicit four-index integrals and complex
+London orbitals on the grid. It contains no response equations.
+
+| Check | Result |
+|---|---|
+| Paramagnetic shielding from SCF at finite field, extrapolated from two steps: HF, HSE06, LC-BLYP and TPSS water, CAM-B3LYP and TPSSh NH₂ | < 2e-5 ppm, or 2e-6 relative to the largest element |
+| GGA and meta-GGA potential at finite field against its own energy | < 1e-8 Eh |
+| Couplings from SCF with finite nuclear moments: CAM-B3LYP water, UHF, CAM-B3LYP and TPSSh NH₂ | FC and total spin terms < 1e-5 relative, PSO < 1e-5 in K |
+| Contact, dipolar and DSO operators against direct quadrature | < 2e-4, including the relative sign of FC and SD |
+| RKS = UKS, and translation of the molecule by 7 bohr (HF, CAM-B3LYP, TPSSh) | < 1e-5 ppm and < 1e-5 in K |
+| Limits ω→0 and ω→∞ against global hybrids, UKS | < 2e-4, or 2e-6 relative |
+| Point at a nucleus, ghost atom, both sides of a ring, far field of a ring | pass |
+| Paramagnetic term against Boltzmann averages for S = 1/2 and 3/2 | < 1e-3 relative (finite steps) |
+
+`tests/test_nmr_response_gpu.py` compares CPU and GPU for five references,
+including the London exchange with attenuated integrals on the device.
+
+### ORCA 7.0.0
+
+`benchmarks/nmr.py` holds the inputs and compares every tensor element
+([data](../benchmarks/data/nmr_orca7.json)). Water and NH₂ use def2-SVP
+with nine methods each. ORCA prints K with four decimals. The table gives
+the largest absolute difference of any element.
+
+| Method | σ water (ppm) | σ NH₂ (ppm) | K(DSO), K(PSO), K(SD) | K(FC) water | K(FC) NH₂ | 2×ORCA cross term + ours |
+|---|---:|---:|---:|---:|---:|---:|
+| HF | 3.5e−6 | 8.1e−5 | 5.0e−5 | 3.6e−5 | 3.7e−5 | 1.0e−4 |
+| PBE | 1.8e−5 | 7.9e−5 | 5.2e−5 | 4.4e−5 | 4.5e−5 | 1.0e−4 |
+| PBE0 | 9.0e−6 | 8.7e−5 | 4.9e−5 | 2.5e−5 | 1.3e−5 | 9.5e−5 |
+| CAM-B3LYP | 5.3e−6 | 2.1e−5 | 5.0e−5 | 4.6e−5 | 4.7e−5 | 9.4e−5 |
+| ωB97X | 4.0e−5 | 4.6e−3 | 5.1e−5 | 1.7e−4 | 1.7e−4 | 1.0e−4 |
+| HSE06 | 5.8e−5 | 2.6e−5 | 5.1e−5 | 8.3e−5 | 6.2e−5 | 9.4e−5 |
+| TPSS | 2.6e−5 | 6.7e−5 | 5.1e−5 | 1.6e−4 | 1.6e−5 | 1.1e−4 |
+| TPSSh | 2.2e−5 | 7.7e−5 | 5.0e−5 | 1.3e−4 | 3.7e−5 | 1.1e−4 |
+| r2SCAN | 2.1e−4 | 4.7e−3 | 1.7e−4 | 1.8e−3 | 1.1e−2 | 3.0e−3 |
+
+Total energies agree within 5e-6 Eh, with the largest difference for ωB97X. ORCA and
+PySCF use different grids, and r2SCAN converges slowest with them.
+
+Benzene with r(CC) = 2.636 bohr, def2-SVP, in ppm. ORCA uses ghost atoms with a
+tight s function. The largest tensor difference is 3e-3 ppm on the coarser
+grids used here.
+
+| Method | NICS(0) iso | NICS(0) zz | NICS(1) iso | NICS(1) zz |
+|---|---:|---:|---:|---:|
+| PBE0 | −8.859 | −13.187 | −11.249 | −29.543 |
+| CAM-B3LYP | −8.835 | −13.100 | −11.203 | −29.457 |
+
+### Differences from other programs
+
+- **FC–SD cross term.** ORCA prints −1/2 times our tensor in all 18 cases,
+  within its rounding or the grid error. SCF with a finite total FC+SD
+  operator reproduces ours, and direct quadrature fixes the relative sign of
+  the two operators. The term is traceless, so isotropic couplings agree.
+  The reason for the ORCA factor is unknown.
+- **Radial grids.** Contact couplings need dense grids near the nuclei. With
+  `IntAcc 7.5` ORCA's largest K(FC) of water differs from the converged value
+  by 1% for ωB97X and 0.7% for HSE06. With `IntAcc 11` the difference
+  disappears. r2SCAN changes by 1.3% here between 60 and 100 radial points.
+- **pyscf-properties, UHF/UKS couplings.** It omits the Coulomb response in
+  the FC and SD terms. Without that response our K(FC) of NH₂/UHF (N–H) moves
+  from 65.625 to 65.901, close to its 65.896. ORCA gives 65.625.
+- **pyscf-properties, DSO tensor.** Its indices are transposed relative to
+  the PSO tensor. `ssc_gpu.SSC.e11` follows it. The trace is unaffected.
+- **GPU4PySCF 1.8.1.** The restricted `gen_response(hermi=2)` omits long-range
+  exchange. This module and `ssc_gpu` build that response from `get_k`.
+- **pyscf-properties, RKS shieldings.** It omits exchange when the short-range
+  fraction is zero, as in LC-BLYP.
+
+## Limits
+
+- Only small molecules were compared. Timings and scaling were not measured.
+  The DSO integrals and the per-nucleus operators run on the CPU, also with a
+  GPU reference. For large closed shells `ssc_gpu.SSC` has a faster grid DSO.
+- Relativistic operators for heavy elements are not available.
+- Nothing was compared with experiment. The paramagnetic term was not compared
+  with another program.
+- Orbital decomposition and spectrum simulation are not implemented.
+
+## Sources
+
+- London orbitals: Wolinski, Hinton, Pulay, [10.1021/ja00179a005](https://doi.org/10.1021/ja00179a005).
+- Shielding and coupling operators: Helgaker, Jaszuński, Ruud, [10.1021/cr960017t](https://doi.org/10.1021/cr960017t).
+- Couplings from coupled perturbed density functional theory: [10.1063/1.1286806](https://doi.org/10.1063/1.1286806).
+- Current-corrected τ: Dobson, [10.1063/1.464444](https://doi.org/10.1063/1.464444).
+- Its use for shieldings: Schattenberg, Kaupp, [10.1021/acs.jctc.0c01223](https://doi.org/10.1021/acs.jctc.0c01223).
+- The variant without the current: Maximoff, Scuseria, [10.1016/j.cplett.2004.04.049](https://doi.org/10.1016/j.cplett.2004.04.049).
+- NICS: [10.1021/ja960582d](https://doi.org/10.1021/ja960582d) and [10.1021/ol0529546](https://doi.org/10.1021/ol0529546).
+- Paramagnetic shifts: Kurland, McGarvey, [10.1016/0022-2364(70)90100-9](https://doi.org/10.1016/0022-2364(70)90100-9).
+
+These articles were not consulted in full text. The London derivative of the
+Dobson term was derived from the definition above. The finite-field tests and
+the ORCA comparison are its evidence.

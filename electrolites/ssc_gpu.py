@@ -29,52 +29,16 @@ host libcint integrals, one per nucleus.
 import numpy as np
 import cupy as cp
 
-from pyscf import gto, lib
+from pyscf import lib
 from pyscf.lib import logger
 from pyscf.data import nist
-from pyscf.data.gyro import get_nuc_g_factor
 
-NUMINT_GRIDS = 30
-
-
-def dso_integral(mol, orig1, orig2):
-    """<r_1 r_2 / (|r - orig1|^3 |r - orig2|^3)> (3, 3, nao, nao) by the
-    radial quadrature of pyscf-properties (JCP 73, 5718)."""
-    t, w = np.polynomial.legendre.leggauss(NUMINT_GRIDS)
-    a = (1 + t) / (1 - t) * .8
-    w *= 2 / (1 - t) ** 2 * .8
-    fakemol = gto.Mole()
-    fakemol._atm = np.asarray([[0, 0, 0, 0, 0, 0]], dtype=np.int32)
-    fakemol._bas = np.asarray([[0, 1, NUMINT_GRIDS, 1, 0, 3,
-                                3 + NUMINT_GRIDS, 0]], dtype=np.int32)
-    p_cart2sph_factor = 0.488602511902919921
-    fakemol._env = np.hstack((orig2, a ** 2, a ** 2 * w * 4 / np.pi ** .5
-                              / p_cart2sph_factor))
-    fakemol._built = True
-    pmol = mol + fakemol
-    pmol.set_rinv_origin(orig1)
-    mat1 = pmol.intor(mol._add_suffix('int3c1e_iprinv'), comp=3,
-                      shls_slice=(0, mol.nbas, 0, mol.nbas,
-                                  mol.nbas, pmol.nbas))
-    mat = pmol.intor(mol._add_suffix('int3c1e_iprinv'), comp=3,
-                     shls_slice=(mol.nbas, pmol.nbas, 0, mol.nbas,
-                                 0, mol.nbas))
-    mat += mat1.transpose(0, 3, 1, 2) + mat1.transpose(0, 3, 2, 1)
-    return mat
+from electrolites.nmr import atom_gyro_list, dso_integral, magnetic_kernel
 
 
 def _uniq(lst):
     lst = sorted(set(lst))
     return lst, {a: k for k, a in enumerate(lst)}
-
-
-def atom_gyro_list(mol):
-    gyro = []
-    for ia in range(mol.natm):
-        symb = mol.atom_symbol(ia)
-        mass = mol.nucprop.get(symb, {}).get('mass', None)
-        gyro.append(get_nuc_g_factor(symb, mass))
-    return np.array(gyro)
 
 
 class SSC(lib.StreamObject):
@@ -121,7 +85,7 @@ class SSC(lib.StreamObject):
             e_ai = e[occ == 0][:, None] - e[occ > 0][None, :]
             return -h1 / e_ai
         if singlet:
-            vresp = mf.gen_response(singlet=True, hermi=2)
+            vresp = magnetic_kernel(mf)
         else:
             vresp = mf.gen_response(singlet=False, hermi=1)
 
@@ -267,10 +231,6 @@ class SSC(lib.StreamObject):
         if mf.mol.spin != 0 or not (mf.istype('RHF') or
                                     mf.istype('RKS')):
             raise NotImplementedError('GPU SSC: closed-shell RHF/RKS only')
-        if hasattr(mf, 'xc'):
-            omega = mf._numint.rsh_and_hybrid_coeff(mf.xc, spin=0)[0]
-            if omega != 0:
-                raise NotImplementedError('GPU SSC: range-separated hybrids')
         log = logger.new_logger(self)
         self.timings = {}
 

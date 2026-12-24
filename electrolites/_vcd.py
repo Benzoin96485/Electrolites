@@ -57,8 +57,11 @@ def _jk(mol, dm, with_k, xp):
     return -xp.asarray(j), xp.asarray(k.swapaxes(-1, -2)-k)
 
 
-def _fock(mf, centers, hyb, xp):
-    """Imaginary first-order Fock matrix without the induced density."""
+def _fock(mf, centers, hyb, xp, *, semilocal=True):
+    """Imaginary first-order Fock matrix without the induced density.
+
+    semilocal=False omits the XC potential, for functionals treated elsewhere.
+    """
     mol = mf.mol
     dm = mf.make_rdm1()
     restricted = dm.ndim == 2
@@ -70,7 +73,7 @@ def _fock(mf, centers, hyb, xp):
     result = xp.broadcast_to(h, j.shape).copy()
     if k is not None:
         result -= (.5 if restricted else 1.)*hyb*k
-    if hasattr(mf, 'xc') and mf._numint._xc_type(mf.xc) != 'HF':
+    if semilocal and hasattr(mf, 'xc') and mf._numint._xc_type(mf.xc) != 'HF':
         if xp is np:
             result += _xc_cpu(mf, dm, centers)
         elif restricted:

@@ -1,0 +1,399 @@
+"""NMR shieldings, NICS and indirect spin-spin couplings of HF and KS determinants.
+
+Closed and open shells, global and range-separated hybrids and meta-GGAs, on
+the CPU or the GPU according to the reference (roadmap I05 and I07).
+See docs/M3_NMR.md for equations and conventions.
+"""
+from numbers import Integral, Real
+
+import numpy as np
+from pyscf import gto
+from pyscf.data import nist
+from pyscf.data.gyro import get_nuc_g_factor
+
+from ._nuclear_response import _coupled
+from ._polar_response import _orbitals
+from ._population import host
+
+__all__ = ['shielding', 'nics', 'analyze', 'spin_spin', 'paramagnetic_shielding']
+
+PPM = nist.ALPHA**2*1e6
+TERMS = ('dso', 'pso', 'fc', 'sd')
+_SD = ((0, 0), (1, 1), (2, 2), (0, 1), (0, 2), (1, 2))
+
+
+def atom_gyro_list(mol):
+    gyro = []
+    for ia in range(mol.natm):
+        symb = mol.atom_symbol(ia)
+        mass = mol.nucprop.get(symb, {}).get('mass', None)
+        gyro.append(get_nuc_g_factor(symb, mass))
+    return np.array(gyro)
+
+
+def dso_integral(mol, orig1, orig2, nquad=30):
+    """<r_1 r_2 / (|r - orig1|^3 |r - orig2|^3)> (3, 3, nao, nao) by the
+    radial quadrature of pyscf-properties (JCP 73, 5718)."""
+    t, w = np.polynomial.legendre.leggauss(nquad)
+    a = (1 + t) / (1 - t) * .8
+    w *= 2 / (1 - t) ** 2 * .8
+    fakemol = gto.Mole()
+    fakemol._atm = np.asarray([[0, 0, 0, 0, 0, 0]], dtype=np.int32)
+    fakemol._bas = np.asarray([[0, 1, nquad, 1, 0, 3,
+                                3 + nquad, 0]], dtype=np.int32)
+    p_cart2sph_factor = 0.488602511902919921
+    fakemol._env = np.hstack((orig2, a ** 2, a ** 2 * w * 4 / np.pi ** .5
+                              / p_cart2sph_factor))
+    fakemol._built = True
+    pmol = mol + fakemol
+    pmol.set_rinv_origin(orig1)
+    mat1 = pmol.intor(mol._add_suffix('int3c1e_iprinv'), comp=3,
+                      shls_slice=(0, mol.nbas, 0, mol.nbas,
+                                  mol.nbas, pmol.nbas))
+    mat = pmol.intor(mol._add_suffix('int3c1e_iprinv'), comp=3,
+                     shls_slice=(mol.nbas, pmol.nbas, 0, mol.nbas,
+                                 0, mol.nbas))
+    mat += mat1.transpose(0, 3, 1, 2) + mat1.transpose(0, 3, 2, 1)
+    return mat
+
+
+def long_range_k(mol, dm, omega, xp):
+    """London derivative of the erf(omega r)/r exchange matrices, [set, B, i, j]."""
+    if xp is not np:
+        from . import giao_jk
+        if giao_jk.use_gpu(mol):
+            return giao_jk.get_jk(mol, dm, with_j=False, omega=omega)[1]
+    from pyscf.scf import _vhf
+    with mol.with_range_coulomb(omega):
+        k = _vhf.direct_mapdm(mol._add_suffix('int2e_ig1'), 'a4ij', 'jk->s1il',
+                              host(dm), 3, mol._atm, mol._bas, mol._env)
+    return xp.asarray(k.swapaxes(-1, -2)-k)
+
+
+def _prepare(mf, tol, max_cycle, *, london):
+    from .multipole import _reference
+
+    xp = _reference(mf, tol, max_cycle)
+    if hasattr(mf, 'field_components'):
+        raise NotImplementedError('requires an unperturbed reference')
+    if london and getattr(mf, 'with_df', None) is not None:
+        raise NotImplementedError('London orbitals require conventional two-electron integrals')
+    kind, omega, alpha, hyb = 'HF', 0., 1., 1.
+    if hasattr(mf, 'xc'):
+        from pyscf.dft import libxc
+        kind = mf._numint._xc_type(mf.xc)
+        if (kind not in ('HF', 'LDA', 'GGA', 'MGGA') or
+                (kind == 'MGGA' and libxc.needs_laplacian(mf.xc))):
+            raise NotImplementedError('requires density, gradient and tau only')
+        omega, alpha, hyb = mf._numint.rsh_and_hybrid_coeff(mf.xc, spin=mf.mol.spin)
+        if omega < 0:
+            raise NotImplementedError('negative range separation')
+    grad = float(abs(xp.asarray(mf.get_grad(mf.mo_coeff, mf.mo_occ, mf.get_fock()))).max())
+    if not grad < 1e-4:
+        raise ValueError(f'the SCF orbital gradient {grad:.1e} is too large for response')
+    return xp, kind, (omega, alpha, hyb), grad
+
+
+def magnetic_kernel(mf, tau=None):
+    """Response to imaginary densities: exchange and, for meta-GGAs, the current.
+
+    Built from get_k, because GPU4PySCF 1.8.1 omits the long-range exchange in
+    the restricted gen_response(hermi=2).
+    """
+    omega, alpha, hyb = 0., 1., 1.
+    if hasattr(mf, 'xc'):
+        omega, alpha, hyb = mf._numint.rsh_and_hybrid_coeff(mf.xc, spin=mf.mol.spin)
+    terms = [(hyb, None)]+([(alpha-hyb, omega)] if omega else [])
+    fac = .5 if mf.mo_coeff[0].ndim == 1 else 1.
+
+    def response(dm):
+        v = 0*dm
+        for c, w in terms:
+            if abs(c) > 1e-10:
+                v -= fac*c*mf.get_k(mf.mol, dm, hermi=2, omega=w)
+        return v if tau is None else v+tau.response(dm)
+    return response
+
+
+def _points(mol, atoms, points):
+    if points is None:
+        atoms = range(mol.natm) if atoms is None else atoms
+        atoms = [int(a) for a in atoms]
+        if not atoms or min(atoms) < 0 or max(atoms) >= mol.natm:
+            raise ValueError('atom index out of range')
+        return atoms, mol.atom_coords()[atoms]
+    if atoms is not None:
+        raise ValueError('give either atoms or points')
+    points = np.array(points, dtype=float)
+    if points.ndim == 1:
+        points = points[None]
+    if points.ndim != 2 or points.shape[1] != 3 or not len(points) or not np.isfinite(points).all():
+        raise ValueError('points must be finite Cartesian coordinates in bohr')
+    return None, points
+
+
+def shielding(mf, atoms=None, *, points=None, tol=1e-10, max_cycle=80, block_size=4096):
+    """GIAO orbital shielding tensors in ppm, sigma[k, B, m].
+
+    atoms are zero-based (default all, ghost atoms included). points are
+    coordinates in bohr, which need neither basis functions nor grid points.
+    Meta-GGAs use Dobson's gauge-invariant kinetic energy density. For open
+    shells this excludes the temperature-dependent spin part.
+    """
+    xp, kind, (omega, alpha, hyb), grad = _prepare(mf, tol, max_cycle, london=True)
+    if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
+        raise ValueError('block_size must be a positive integer')
+    mol = mf.mol
+    atoms, coords = _points(mol, atoms, points)
+    d, p, residual = _shielding(mf, xp, kind, (omega, alpha, hyb), coords, tol, max_cycle,
+                                block_size)
+    total = d+p
+    return dict(atoms=atoms, coords=coords, dia=d, para=p, total=total,
+                isotropic=np.trace(total, axis1=1, axis2=2)/3, residual=residual,
+                orbital_gradient=grad, backend='cpu' if xp is np else 'gpu')
+
+
+def _shielding(mf, xp, kind, rsh, coords, tol, max_cycle, block_size):
+    from ._vcd import _fock
+
+    mol = mf.mol
+    omega, alpha, hyb = rsh
+    orbitals = _orbitals(mf, xp)
+    co, cv, _, restricted, fac = orbitals
+    occ, energy = host(mf.mo_occ), xp.asarray(mf.mo_energy)
+    if restricted:
+        occ, energy = occ[None], energy[None]
+    slices = mol.aoslice_by_atom()[:, 2:]
+    centers = np.repeat(mol.atom_coords(), slices[:, 1]-slices[:, 0], axis=0)
+    f1 = _fock(mf, centers, hyb, xp, semilocal=kind != 'MGGA')
+    dm = xp.asarray(mf.make_rdm1())
+    if restricted:
+        dm = dm[None]
+    if omega and alpha != hyb:
+        f1 = f1-(.5 if restricted else 1.)*(alpha-hyb)*long_range_k(mol, dm, omega, xp)
+    tau = None
+    if kind == 'MGGA':
+        from ._london_tau import LondonTau
+        tau = LondonTau(mf, xp, block_size)
+        f1 = f1+tau.fock()
+    s1 = -xp.asarray(mol.intor_asymmetric('int1e_igovlp', 3))
+    oo = [-.5*(o.T @ s1 @ o) for o in co]
+    rhs = [v.T @ (f @ o - (s1 @ o)*e[w > 0])
+           for o, v, f, e, w in zip(co, cv, f1, energy, occ)]
+    u, _, residual = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, oo=oo, odd=True,
+                              kernel=magnetic_kernel(mf, tau))
+    d1 = host(sum((v @ a + o @ m) @ o.T for o, v, a, m in zip(co, cv, u, oo))*fac)
+    d0 = host(dm.sum(axis=0))
+    dia, para = [], []
+    for r in coords:
+        with mol.with_rinv_origin(r):
+            a = np.einsum('xij,ij->x', mol.intor('int1e_giao_a11part', comp=9), d0).reshape(3, 3)
+            a -= np.eye(3)*np.trace(a)
+            a += np.einsum('xij,ij->x', mol.intor('int1e_a01gp', comp=9), d0).reshape(3, 3)
+            h = mol.intor_asymmetric('int1e_prinvxp', 3)
+        dia.append(a)
+        para.append(2*np.einsum('xji,yij->xy', d1, h))
+    return np.array(dia)*PPM, np.array(para)*PPM, residual
+
+
+def analyze(tensor, normal=None):
+    """Invariants of a shielding tensor, optionally along a direction.
+
+    The principal values of the symmetric part satisfy s11 <= s22 <= s33.
+    span = s33 - s11, skew = 3 (iso - s22) / span, anisotropy =
+    s33 - (s11 + s22)/2. antisymmetric is the axial vector of the rest.
+    """
+    s = np.asarray(tensor, dtype=float)
+    if s.shape != (3, 3) or not np.isfinite(s).all():
+        raise ValueError('expected one finite 3x3 tensor')
+    values, axes = np.linalg.eigh((s+s.T)/2)
+    iso, span = float(np.trace(s)/3), float(values[2]-values[0])
+    a = (s-s.T)/2
+    out = dict(isotropic=iso, principal=values, axes=axes, span=span,
+               skew=float(3*(iso-values[1])/span) if span > 1e-8 else 0.,
+               anisotropy=float(values[2]-(values[0]+values[1])/2),
+               antisymmetric=np.array([a[1, 2], a[2, 0], a[0, 1]]))
+    if normal is not None:
+        n = np.asarray(normal, dtype=float)
+        if n.shape != (3,) or not np.linalg.norm(n) > 0:
+            raise ValueError('normal must be a nonzero vector')
+        n = n/np.linalg.norm(n)
+        out['zz'] = float(n @ s @ n)
+        out['in_plane'] = (3*iso-out['zz'])/2
+    return out
+
+
+def ring_plane(coords):
+    """Centroid and unit normal of the least-squares plane of at least three points."""
+    x = np.asarray(coords, dtype=float)
+    if x.ndim != 2 or x.shape[1] != 3 or len(x) < 3:
+        raise ValueError('a ring needs at least three atoms')
+    center = x.mean(axis=0)
+    _, w, vt = np.linalg.svd(x-center)
+    if w[1] < 1e-6*w[0]:
+        raise ValueError('the ring atoms are collinear')
+    n = vt[2]
+    return center, n*np.sign(n[np.argmax(abs(n))])
+
+
+def nics(mf, ring, heights=(0., 1.), **kwargs):
+    """Nucleus-independent chemical shifts above a ring, in ppm.
+
+    ring lists the zero-based ring atoms and heights the distances in
+    angstrom from their centroid along the plane normal. NICS = -shielding.
+    Keywords are those of shielding. No ghost atom is needed.
+    """
+    ring = [int(a) for a in ring]
+    if len(set(ring)) != len(ring) or min(ring, default=-1) < 0 or max(ring) >= mf.mol.natm:
+        raise ValueError('expected distinct zero-based ring atoms')
+    center, normal = ring_plane(mf.mol.atom_coords()[ring])
+    h = np.atleast_1d(np.asarray(heights, dtype=float))
+    res = shielding(mf, points=center+h[:, None]/nist.BOHR*normal, **kwargs)
+    info = [analyze(-t, normal) for t in res['total']]
+    return dict(heights=h, center=center, normal=normal, coords=res['coords'],
+                tensor=-res['total'], iso=np.array([a['isotropic'] for a in info]),
+                zz=np.array([a['zz'] for a in info]),
+                in_plane=np.array([a['in_plane'] for a in info]),
+                residual=res['residual'], backend=res['backend'])
+
+
+def _pso(mol, coord):
+    with mol.with_rinv_origin(coord):
+        return -mol.intor_asymmetric('int1e_prinvxp', 3)
+
+
+def _spin_operators(mol, coord):
+    """Contact and traceless dipolar operators for spin along each axis (FC, 6 SD)."""
+    ao = mol.eval_gto('GTOval', coord[None])[0]
+    fc = 4*np.pi/3*np.outer(ao, ao)
+    with mol.with_rinv_origin(coord):
+        a = mol.intor('int1e_sa01sp', 12).reshape(3, 4, mol.nao, mol.nao)[:, :3]
+    a = -.5*(a+a.swapaxes(-1, -2))
+    return np.stack([fc]+[a[x, w]-(x == w)*fc for x, w in _SD])
+
+
+def _pairs(mol, pairs):
+    if pairs is None:
+        return [(i, j) for i in range(mol.natm) for j in range(i)
+                if mol.atom_charge(i) and mol.atom_charge(j)]
+    pairs = [(int(i), int(j)) for i, j in pairs]
+    if not pairs or any(i == j or min(i, j) < 0 or max(i, j) >= mol.natm for i, j in pairs):
+        raise ValueError('expected pairs of two different zero-based atoms')
+    if any(not mol.atom_charge(a) for p in pairs for a in p):
+        raise ValueError('ghost atoms have no nuclear moment')
+    return pairs
+
+
+def spin_spin(mf, pairs=None, *, terms=TERMS, g_factors=None, tol=1e-10, max_cycle=80,
+              nquad=100, block_size=4096, max_rhs=24):
+    """Indirect nuclear spin-spin coupling tensors.
+
+    pairs are zero-based (default all). g_factors maps an atom to its nuclear
+    g factor, by default from PySCF's isotope table. Returns J in Hz and the
+    reduced coupling K in 1e19 T^2/J, in total and for each of the terms
+    dso, pso, fc, sd and the traceless fc_sd cross term. For open shells the
+    spin terms are the longitudinal response of the M_S = S determinant.
+    """
+    xp, kind, _, grad = _prepare(mf, tol, max_cycle, london=False)
+    terms = tuple(terms)
+    if not terms or not set(terms) <= set(TERMS):
+        raise ValueError(f'terms must be chosen from {TERMS}')
+    for n in (nquad, block_size, max_rhs):
+        if not isinstance(n, Integral) or isinstance(n, bool) or n < 1:
+            raise ValueError('nquad, block_size and max_rhs must be positive integers')
+    mol = mf.mol
+    pairs = _pairs(mol, pairs)
+    g = atom_gyro_list(mol)
+    for a, value in (g_factors or {}).items():
+        g[a] = value
+    coords = mol.atom_coords()
+    orbitals = _orbitals(mf, xp)
+    co, cv, _, restricted, fac = orbitals
+    first, second = ({a: k for k, a in enumerate(sorted({p[i] for p in pairs}))}
+                     for i in (0, 1))
+    residual = [0.]
+
+    def vo(ops, odd_spin):
+        ops = xp.asarray(ops)
+        return [v.T @ ops @ o*(-1 if odd_spin and s else 1)
+                for s, (o, v) in enumerate(zip(co, cv))]
+
+    def coupling(operators, kernel, odd):
+        """Second derivatives [first, a, second, b] of the energy."""
+        h = [vo(operators(mol, coords[a]), not odd) for a in first]
+        if first.keys() == second.keys():
+            h2 = h
+        else:
+            h2 = [vo(operators(mol, coords[a]), not odd) for a in second]
+        h, h2 = ([xp.concatenate([x[s] for x in y]) for s in range(len(co))] for y in (h, h2))
+        out = np.empty((len(h[0]), len(h2[0])))
+        for i in range(0, out.shape[1], max_rhs):
+            u, _, err = _coupled(mf, orbitals, [x[i:i+max_rhs] for x in h2], xp, tol,
+                                 max_cycle, odd=odd, kernel=kernel)
+            residual[0] = max(residual[0], err)
+            out[:, i:i+max_rhs] = 2*fac*sum(host(xp.einsum('apq,bpq->ab', x, y))
+                                            for x, y in zip(h, u))
+        n = len(out)//len(first)
+        return out.reshape(len(first), n, len(second), n)
+
+    parts = {}
+    if 'dso' in terms:
+        dm = host(mf.make_rdm1())
+        dm = dm if dm.ndim == 2 else dm.sum(axis=0)
+        # (m_A x r_A).(m_B x r_B) = m_A.m_B r_A.r_B - (m_A.r_B) (m_B.r_A)
+        k = -np.array([np.einsum('xyij,ji->yx', dso_integral(
+            mol, coords[a], coords[b], nquad), dm) for a, b in pairs])
+        parts['dso'] = k-np.trace(k, axis1=1, axis2=2)[:, None, None]*np.eye(3)
+    if 'pso' in terms:
+        tau = None
+        if kind == 'MGGA':
+            from ._london_tau import LondonTau
+            tau = LondonTau(mf, xp, block_size)
+        e = coupling(_pso, magnetic_kernel(mf, tau), True)
+        parts['pso'] = np.array([e[first[a], :, second[b]] for a, b in pairs])
+    if 'fc' in terms or 'sd' in terms:
+        kernel = mf.gen_response(singlet=False, hermi=1) if restricted else None
+        operators = (_spin_operators if 'sd' in terms else
+                     lambda mol, r: _spin_operators(mol, r)[:1])
+        e = coupling(operators, kernel, False)
+        e = np.array([e[first[a], :, second[b]] for a, b in pairs])
+        if 'fc' in terms:
+            parts['fc'] = e[:, 0, 0, None, None]*np.eye(3)
+        if 'sd' in terms:
+            idx = np.zeros((3, 3), dtype=int)
+            for n, (x, w) in enumerate(_SD):
+                idx[x, w] = idx[w, x] = n+1
+            parts['sd'] = sum(e[:, idx[:, w]][:, :, idx[:, w]] for w in range(3))
+            if 'fc' in terms:
+                parts['fc_sd'] = e[:, 0][:, idx]+e[:, :, 0][:, idx]
+    unit = nist.HARTREE2J*(.5*nist.E_MASS/nist.PROTON_MASS)**2*nist.ALPHA**4
+    gg = np.array([g[a]*g[b] for a, b in pairs])
+    parts['total'] = sum(parts.values())
+    j = {t: k*unit/nist.PLANCK*gg[:, None, None] for t, k in parts.items()}
+    k = {t: k*unit/nist.NUC_MAGNETON**2*1e-19 for t, k in parts.items()}
+    return dict(pairs=pairs, J=j, K=k,
+                J_iso={t: np.trace(x, axis1=1, axis2=2)/3 for t, x in j.items()},
+                K_iso={t: np.trace(x, axis1=1, axis2=2)/3 for t, x in k.items()},
+                g_factors=g, residual=residual[0], orbital_gradient=grad,
+                backend='cpu' if xp is np else 'gpu')
+
+
+def paramagnetic_shielding(hyperfine, nuclear_g, temperature, *, spin=.5, g=None):
+    """Temperature-dependent shielding in ppm of a multiplet without zero-field splitting.
+
+    hyperfine is A[electron, nucleus] in MHz for the Hamiltonian S.A.I and g
+    is g[field, electron], by default the free-electron value. Add the result
+    to the orbital shielding. The multiplet must be isolated from other states.
+    """
+    a = np.asarray(hyperfine, dtype=float)
+    g = nist.G_ELECTRON*np.eye(3) if g is None else np.asarray(g, dtype=float)
+    if any(x.shape != (3, 3) or not np.isfinite(x).all() for x in (a, g)):
+        raise ValueError('A and g must be finite 3x3 tensors')
+    if (not isinstance(temperature, Real) or not np.isfinite(temperature) or temperature <= 0
+            or not np.isfinite(nuclear_g) or nuclear_g == 0):
+        raise ValueError('use a positive temperature and a nonzero nuclear g factor')
+    if spin <= 0 or 2*spin != int(2*spin):
+        raise ValueError('spin must be a positive half-integer or integer')
+    c = nist.BOHR_MAGNETON*spin*(spin+1)/(
+        3*nist.BOLTZMANN*temperature*nuclear_g*nist.NUC_MAGNETON)
+    return -c*(g @ a)*1e6*nist.PLANCK*1e6
