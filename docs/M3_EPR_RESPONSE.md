@@ -116,7 +116,8 @@ unrestricted densities. The direct form is known to be erratic (Sinnecker and Ne
 
 ## Validation
 
-`python -m pytest tests/test_epr_response.py` (about 20 s on 4 threads).
+`python -m pytest tests/test_epr_response.py` (about 20 s on 4 threads). With a GPU it also compares
+the three properties of UHF, PBE0 and CAM-B3LYP references with the CPU (one small molecule).
 
 | check | result |
 |---|---|
