@@ -157,6 +157,17 @@ def _spin_orbit(mf, dm, dms, soc):
                                        -h - j + 2.*js + 1.5*(k - ks)])
 
 
+class _Core:
+    """Zero induced field for PySCF's one-electron SCF.
+
+    ``scf.UHF`` of a one-electron molecule is ``HF1e``: its Fock matrix is the
+    core Hamiltonian, without the self-interaction that exchange would cancel.
+    """
+    @staticmethod
+    def gen_response(hermi=1):
+        return lambda dm: 0.*dm
+
+
 def _response(mf, f1, xp, tol, max_cycle, sb=None):
     """Real d_s with P_s^(1) = i d_s for the perturbations i f1[s] (n, nao, nao).
 
@@ -174,7 +185,8 @@ def _response(mf, f1, xp, tol, max_cycle, sb=None):
         rhs.append(cv[s].T @ f)
     if sb is not None:
         oo = [-.5*(o.T @ xp.asarray(sb) @ o) for o in co]
-    u, _, residual = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, oo=oo, odd=True)
+    field = _Core if any(c.__name__ == 'HF1e' for c in type(mf).__mro__) else mf
+    u, _, residual = _coupled(field, orbitals, rhs, xp, tol, max_cycle, oo=oo, odd=True)
     out = []
     for s in (0, 1):
         c1 = cv[s] @ u[s]
@@ -265,8 +277,10 @@ def g_tensor(mf, origin='charge', *, soc='exact', gauge_2e=True,
         three coordinates in bohr, or 'giao' for London orbitals.
     soc : SOMF preset, see :func:`electrolites.somf.somf_integrals`, or
         'spin-resolved' for the spin-orbit mean field of the determinant.
-    gauge_2e : include the two-electron gauge correction (exact integrals
-        for every ``soc`` but '1e', O(N^4) on the host).
+    gauge_2e : include the two-electron gauge correction and the response of
+        the SOMF exchange to the field, which belong together: only their sum
+        is translation invariant. Exact integrals for every ``soc`` but '1e',
+        O(N^4) on the host.
     g_factor : free-electron value. All relativistic terms scale with
         g_factor/2. Use 2. for the pure Breit-Pauli prefactors.
     """
@@ -300,6 +314,12 @@ def g_tensor(mf, origin='charge', *, soc='exact', gauge_2e=True,
         parts['gauge_1e'] = _gauge_1e(mol, dms, o)
         if gauge_2e and soc != '1e':
             parts['gauge_2e'] = _gauge_2e(mol, dm, dms, o, soc == 'spin-resolved')
+            if soc != 'spin-resolved':
+                # The mean field follows the density: -3/2 K[P^(1)] on P_s.
+                device = 'cpu' if xp is np else 'auto'
+                k = somf._somf_jk(mol, np.ascontiguousarray(dms), with_j=False, device=device)[1]
+                parts['gauge_2e'] -= 1.5*somf.BP_PREFACTOR*np.einsum(
+                    'apq,bpq->ab', d.sum(axis=0), k)
     parts = {k: 1e6*scale*v for k, v in parts.items()}
     shift = sum(parts.values())
     g = g_factor*np.eye(3) + 1e-6*shift
