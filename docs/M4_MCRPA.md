@@ -154,7 +154,9 @@ basis. For the first bright state of H₂ (FCI, 0.9 Å) they are 0.5885 and 0.55
 in cc-pVDZ, 0.3680 and 0.3697 with the s and p functions of aug-cc-pVTZ.
 
 [GPU tests](../tests/test_mcrpa_gpu.py) compare products, energies, strengths
-and $\alpha(0.1)$ with the CPU for exact and density-fitted integrals (2 passed).
+and $\alpha(0.1)$ with the CPU for exact and density-fitted integrals, and
+check `refine` (3 passed). Three of the ORCA cases below give the same deviations
+on the GPU.
 
 ## Comparison with ORCA 7.0.0
 
