@@ -637,7 +637,7 @@ def refine(mc, tol=1e-8, max_cycle=8):
         r = Response(mc, grad_tol=1e-2)
         if r.gradient_norm < tol:
             return mc
-        g = r.pack(r.gfock-r.gfock.T, r._hci(r.c0) if r.nci else None)
+        g = r.pack(host(r.gfock-r.gfock.T), r._hci(r.c0) if r.nci else None)
         z, c = r.unpack(-r._solve(g, 0., 1e-3, 200)[0])
         mc.mo_coeff = r.mo @ scipy.linalg.expm(z-z.T)
         c = r.c0+c

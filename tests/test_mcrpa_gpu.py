@@ -29,3 +29,14 @@ def test_gpu_reference(df):
     assert abs(a['energy']-b['energy']).max() < 1e-8
     assert abs(a['f_length']-b['f_length']).max() < 1e-6
     assert abs(mcrpa.polarizability(cpu, .1)-mcrpa.polarizability(gpu, .1)).max() < 1e-5
+
+
+def test_gpu_refine():
+    mol = gto.M(atom=WATER, basis='6-31g', verbose=0)
+    mf = scf.RHF(mol).run(conv_tol=1e-12)
+    gpu = CASSCF(mf, 6, 8)
+    gpu.conv_tol, gpu.conv_tol_grad = 1e-8, 1e-4
+    gpu.kernel()
+    fine = mcrpa.refine(gpu)
+    assert mcrpa.Response(fine).gradient_norm < 1e-8
+    assert -1e-6 < fine.e_tot-gpu.e_tot < 1e-9
