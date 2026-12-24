@@ -316,8 +316,7 @@ def _add_rows(xp, out, rows, val):
         for m, row in enumerate(zip(*rows)):
             out[row] += val[m]
     else:
-        import cupyx
-        cupyx.scatter_add(out, rows, val)
+        xp.add.at(out, rows, val)
 
 
 def _t3_into(xp, t3, idx, h, r1, r2, no, source=None):

@@ -112,6 +112,7 @@ the equations above as written, without any derived contraction.
 | RHF against UHF, seven models | < 1e-9 |
 | Two LiH at 900 Å against twice one LiH (CC2, CC3, CCSDT-2, CCSDT) | < 1e-9 |
 | CCSDT against PySCF, exact and fitted, H₂O (RHF) and triplet NH (UHF) | < 1e-8 |
+| GPU against CPU: RHF, seven models, exact and fitted, T3 on device and host; UHF CC2 and CC3 | < 1e-9 |
 
 H₆ has three occupied and three virtual orbitals and no symmetry. This
 matters: water in STO-3G has two virtual orbitals and did not detect an
