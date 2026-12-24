@@ -491,8 +491,7 @@ def ailft(mf, nelec, *, atom=0, shell='d', spins=None, weights=None, mo_coeff=No
             e, vecs[s] = np.linalg.eigh(ham[s])
             states += [SpinState(s, c, sec, norb, float(x + ecore), f'S={s} root {i}')
                        for i, (x, c) in enumerate(zip(e, (_spin_basis(norb, sec) @ vecs[s]).T))]
-        shifts = _sc_nevpt2(mf, mo, states, backend, pt2_single_cutoff,
-                            fixed_active=True)
+        shifts = _sc_nevpt2(mf, mo, states, backend, pt2_single_cutoff)
         corrected, i = {}, 0
         for s, c in vecs.items():
             d = shifts[i:i+c.shape[1]]
