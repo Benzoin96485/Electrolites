@@ -195,6 +195,36 @@ def check_pt2(mf, c, sample, reference, backend):
     assert_raises(NotImplementedError, qdpt.casci, *args, density_fit=True, **opts)
 
 
+def check_pt2_space(backend):
+    """Two holes of a triplet are an antisymmetric matrix. In an odd number of
+    orbitals it has a null vector, which is an orbital of occupation 2."""
+    from pyscf import fci, mcscf
+    from pyscf.mrpt import nevpt2
+    mol = gto.M(atom='N 0 0 0; H 1.02 .1 .2; H -.3 .95 .25; H -.35 -.8 .5',
+                basis='6-31g', verbose=0)
+    mf = scf.RHF(mol).run(conv_tol=1e-12)
+    r = qdpt.casci(mf, 3, 4, {1: 3, 0: 1}, backend=backend, pt2='sc-nevpt2')
+    mixed = []
+    for st, shift in zip(r.states, r.shifts, strict=True):
+        mc = mcscf.CASCI(mf, 3, st.nelec)
+        mc.fcisolver = fci.direct_spin1.FCI(mol)
+        mc.fcisolver.spin = int(2*st.s)
+        mc.mo_coeff, mc.ci = mf.mo_coeff.copy(), st.highest.copy()
+        pt = nevpt2.NEVPT(mc, density_fit=False)
+        # Canonical core and virtual orbitals from the Fock matrix of the root
+        f = mf.mo_coeff.T @ mc.get_fock(casdm1=mc.fcisolver.make_rdm1(
+            mc.ci, 3, st.nelec)) @ mf.mo_coeff
+        u, e = np.eye(len(f)), f.diagonal().copy()
+        for part in (slice(0, 3), slice(6, None)):
+            e[part], u[part, part] = np.linalg.eigh(f[part, part])
+        pt.mo_coeff, pt.mo_energy, pt.canonicalized = mf.mo_coeff @ u, e, True
+        close(shift, pt.kernel(), 1e-9)
+        mixed.append(nevpt2.NEVPT(mc, density_fit=False).kernel())
+    change = max(abs(np.array(mixed) - r.shifts))
+    assert change > 1e-5
+    print(f'ok  common active space in PT2, PySCF default differs by {change:.1e} Eh')
+
+
 def check_orca(name, backend):
     sample = DATA[name]
     n = sample['spin']
@@ -320,6 +350,9 @@ if __name__ == '__main__':
             dev = check_orca(name, 'gpu')
             close(dev.energies, ref.energies, 1e-8)
             close(dev.z_act, ref.z_act, 1e-10)
+    check_pt2_space('cpu')
+    if gpu:
+        check_pt2_space('gpu')
     df_ref = check_controls('cpu')
     if gpu:
         close(check_controls('gpu'), df_ref, 1e-8)

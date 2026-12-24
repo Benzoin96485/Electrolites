@@ -83,7 +83,12 @@ Alternatively, `pt2='sc-nevpt2'` runs state-specific
 [strongly contracted NEVPT2](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/NEVPT2.html).
 This option requires a full orbital matrix and exact CAS integrals
 (`density_fit=False`). All occupied orbitals participate. Each root has
-a private copy of the orbitals and CI vector for canonicalization.
+a private copy of the orbitals. Only the core and virtual orbitals are made
+canonical, so all roots have the same active space. PySCF's own `NEVPT` also
+mixes active orbitals of occupation 2 or 0 with the core or virtual orbitals.
+For distorted [Ni(H₂O)₂]²⁺ (d⁸) and VF₃ (d²) in def2-SVP that changes relative
+energies by up to 1400 cm⁻¹. With the common active space the corrections of
+all roots agree with ORCA 7.0.0 to 1.2e-7 Eh.
 The shifts affect only diagonal energies. The mean field, CI vectors
 and spin-orbit integrals remain those of CASCI. This model omits
 off-diagonal PT2 terms, PT2 density corrections and state rotation
