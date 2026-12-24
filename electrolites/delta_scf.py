@@ -48,9 +48,9 @@ State tracking:
   and the IMOM reference.  It returns the determinant overlap between the
   two points (``overlap_previous``, through the cross-geometry AO overlap).
 
-Not covered yet (roadmap M3): automatic excitation search, GMF / freeze-
-and-release saddle point solvers, nonorthogonal transition densities and
-strengths, ROKS ΔSCF, and solvent.
+Transition densities, strengths, NOCI and a simple search are in
+``electrolites.nonorthogonal``.  Not covered: GMF / freeze-and-release saddle
+point solvers, ROKS ΔSCF, and solvent.
 """
 import re
 
@@ -284,7 +284,9 @@ def _run(mf, mo0, occ0, method, metric, conv_tol, conv_tol_grad, max_cycle,
          level_shift=0):
     from gpu4pyscf.lib.cupy_helper import tag_array
     mom(mf, mo0, occ0, method, metric)
-    mf.level_shift = level_shift
+    # GPU4PySCF adds a diagonalization without DIIS for any value but None. It
+    # can step away from a saddle point and is only needed to remove a shift.
+    mf.level_shift = level_shift or None
     mf.conv_tol = conv_tol
     if conv_tol_grad is not None:
         mf.conv_tol_grad = conv_tol_grad

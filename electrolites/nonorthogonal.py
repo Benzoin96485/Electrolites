@@ -254,7 +254,7 @@ def matrices(states, mf=None, *, origin='charge', normalize=True):
     if mf is not None:
         out['hamiltonian'] = np.zeros((n, n))
     for k, (i, ci, a) in enumerate(det):
-        for j, cj, b in det[:k+1]:
+        for m, (j, cj, b) in enumerate(det[:k+1]):
             if a[0].shape != b[0].shape:
                 continue
             o, d, raw, ch = _pair(a, b, s)
@@ -268,7 +268,7 @@ def matrices(states, mf=None, *, origin='charge', normalize=True):
             for key, v in val.items():
                 v = ci*cj*v
                 out[key][..., i, j] += v
-                if (a is not b) or i != j:
+                if m != k:
                     out[key][..., j, i] += -v if key == 'gradient' else v
     if normalize and not np.allclose(np.diag(out['overlap']), 1., atol=1e-7, rtol=0):
         raise ValueError('the states are not normalized')
