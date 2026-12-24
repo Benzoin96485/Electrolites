@@ -1,0 +1,610 @@
+"""Scalar-relativistic one-electron Hamiltonians (DKH1, DKH2, ZORA, sfX2C1e) for
+molecular HF/KS, with finite nuclei and picture-change corrected properties.
+
+DKH and X2C matrices are built from S, T, V and W = <grad i|.V grad j> over the
+uncontracted basis, in the orthonormal eigenbasis of T (the p^2 basis).  Every formula is written
+once for dual numbers, so its first derivative with respect to a field, a nuclear
+property operator or a nuclear position follows without a second implementation.
+
+    from electrolites.scalar_rel import scalar_relativistic, contact_density
+    mf = scalar_relativistic(scf.RHF(mol), 'dkh2').run()      # PySCF or GPU4PySCF
+    mf.dip_moment(); mf.Gradients().kernel(); contact_density(mf, atoms=[0])
+
+Equations, limits and checks: docs/M6_DKH_ZORA.md.
+"""
+import numpy as np
+from scipy.special import erf
+
+from pyscf import gto, lib
+from pyscf.data import nist
+from pyscf.dft.gen_grid import Grids
+from pyscf.x2c.sfx2c1e import SpinFreeX2CHelper
+
+from electrolites._population import host
+
+__all__ = ['scalar_relativistic', 'ScalarHelper', 'contact_density']
+
+METHODS = ('nr', 'dkh1', 'dkh2', 'zora', 'x2c')
+SAP_BASIS = 'sapgrasplarge'
+LINDEP = 1e-10
+ZORA_GRID = (300, 302)            # radial, angular points per atom
+
+
+class _Dual:
+    """Matrix ``x`` with a batch ``d`` of first derivatives (None: zero)."""
+
+    def __init__(self, x, d=None):
+        self.x, self.d = x, d
+
+    def __add__(self, o):
+        d = self.d if o.d is None else o.d if self.d is None else self.d + o.d
+        return _Dual(self.x + o.x, d)
+
+    def __mul__(self, f):
+        return _Dual(self.x * f, None if self.d is None else self.d * f)
+
+    def __sub__(self, o):
+        return self + o * -1.
+
+    def __matmul__(self, o):
+        d = None if self.d is None else self.d @ o.x
+        if o.d is not None:
+            d = self.x @ o.d if d is None else d + self.x @ o.d
+        return _Dual(self.x @ o.x, d)
+
+    @property
+    def T(self):
+        return _Dual(self.x.T, None if self.d is None else self.d.swapaxes(1, 2))
+
+
+def _function(xp, f, dd, tau):
+    """f(T) for diagonal T; ``dd`` holds the divided differences of f."""
+    return _Dual(xp.diag(f), None if tau is None else tau * dd)
+
+
+def _momentum(xp, t, tau):
+    """p and 1/p as functions of T = p^2/2."""
+    p = xp.sqrt(2 * t)
+    dd = 2 / (p[:, None] + p)
+    return (_function(xp, p, dd, tau),
+            _function(xp, 1 / p, -dd / (p[:, None] * p), tau))
+
+
+def _dkh(xp, t, tau, v, w, c, order):
+    e = c * xp.sqrt(2 * t + c**2)
+    dd = 2 * c**2 / (e[:, None] + e)
+    a = xp.sqrt(.5 + .5 * c**2 / e)
+    ec = e + c**2
+    E = _function(xp, e, dd, tau)
+    A = _function(xp, a, -.5 * c**2 * dd / (e[:, None] * e * (a[:, None] + a)), tau)
+    K = _function(xp, c / ec, -c * dd / (ec[:, None] * ec), tau)
+    B = A @ K
+    h = _function(xp, 2 * t * c**2 / ec, dd, tau) + A @ v @ A + B @ w @ B
+    if order == 1:
+        return h
+    p, pinv = _momentum(xp, t, tau)
+    o = B @ w @ pinv @ A - A @ v @ p @ B
+    # first-order rotation y: E y + y E = o
+    denom = e[:, None] + e
+    y = _Dual(o.x / denom)
+    dy = None if o.d is None else o.d
+    if tau is not None:
+        dy = dy - E.d @ y.x - y.x @ E.d
+    y.d = None if dy is None else dy / denom
+    yo = y @ o.T
+    return h + (yo + yo.T) * .5
+
+
+def _x2c(xp, t, tau, v, w, c):
+    n = t.size
+    p, pinv = _momentum(xp, t, tau)
+    ws = pinv @ w @ pinv
+    cp_ = p * c
+    ss = ws - _Dual(xp.eye(n) * (2 * c**2))
+
+    def full(i, j, k):
+        return xp.concatenate((xp.concatenate((i, j), -1),
+                               xp.concatenate((j.swapaxes(-1, -2), k), -1)), -2)
+
+    e, u = xp.linalg.eigh(full(v.x, cp_.x, ss.x))
+    neg, pos = u[:, :n], u[:, n:]
+    cl = pos[:n]
+    x = _Dual(xp.linalg.solve(cl.T, pos[n:].T).T)
+    if v.d is not None:
+        zero = xp.zeros_like(v.d)
+        d1 = full(v.d, zero if cp_.d is None else cp_.d, ss.d)
+        m = (neg.T @ d1 @ pos) / (e[n:] - e[:n, None])
+        x.d = ((neg[n:] - x.x @ neg[:n]) @ m) @ xp.linalg.inv(cl)
+    g = _Dual(xp.eye(n)) + x.T @ x
+    s, q = xp.linalg.eigh(g.x)
+    s = xp.sqrt(s)
+    r = _Dual((q / s) @ q.T)
+    if g.d is not None:
+        r.d = q @ ((q.T @ g.d @ q) / -(s[:, None] * s * (s[:, None] + s))) @ q.T
+    cpx = cp_ @ x
+    return r.T @ (v + cpx + cpx.T + x.T @ ss @ x) @ r
+
+
+class _Transformer:
+    """One Hamiltonian over one uncontracted basis: h(S, T, V, W) and dh."""
+
+    def __init__(self, xp, method, c, s, t, v, w):
+        self.xp, self.method, self.c = xp, method, c
+        s, t, v, w = (xp.asarray(m) for m in (s, t, v, w))
+        se, su = xp.linalg.eigh(s)
+        keep = se > LINDEP
+        self.full = bool(keep.all())
+        if self.full:
+            # Cholesky with the steepest functions first keeps the digits of the
+            # low part of the spectrum when exponents span many decades
+            order = xp.argsort(-xp.diag(t) / xp.diag(s))
+            low = xp.linalg.cholesky(s[order[:, None], order])
+            x = xp.zeros_like(s)
+            x[order] = xp.linalg.inv(low).T
+        else:
+            x = su[:, keep] / xp.sqrt(se[keep])
+        self.t, u = xp.linalg.eigh(x.T @ t @ x)
+        if float(self.t[0]) <= 0:
+            raise ValueError('the kinetic energy matrix is not positive')
+        self.b = x @ u
+        self.binv = self.b.T @ s
+        self.v, self.w = (self.b.T @ m @ self.b for m in (v, w))
+        self.h = self._run(None, None, None).x
+        self.h0 = self.binv.T @ self.h @ self.binv
+
+    def _run(self, tau, v1, w1):
+        args = (self.xp, self.t, tau, _Dual(self.v, v1), _Dual(self.w, w1), self.c)
+        if self.method in ('dkh1', 'dkh2'):
+            return _dkh(*args, order=int(self.method[-1]))
+        return _x2c(*args)
+
+    def deriv(self, v1, w1, s1=None, t1=None):
+        """First derivatives for batches of perturbed matrices (m, n, n)."""
+        xp = self.xp
+        v1, w1 = xp.asarray(v1), xp.asarray(w1)
+        v1, w1 = (self.b.T @ m @ self.b for m in (v1, w1))
+        if s1 is None:
+            return self.binv.T @ self._run(None, v1, w1).d @ self.binv
+        if not self.full:
+            raise ValueError('nuclear derivatives need a linearly independent '
+                             'uncontracted basis')
+        s1, t1 = (self.b.T @ xp.asarray(m) @ self.b for m in (s1, t1))
+
+        # keep the basis orthonormal to first order: b(1 - s1/2)
+        def orth(m1, m):
+            a = s1 @ m
+            return m1 - .5 * (a + a.swapaxes(1, 2))
+        h1 = self._run(orth(t1, xp.diag(self.t)), orth(v1, self.v),
+                       orth(w1, self.w)).d
+        a = s1 @ self.h
+        return self.binv.T @ (h1 + .5 * (a + a.swapaxes(1, 2))) @ self.binv
+
+
+def _model_potential(mol, coords, atoms, potential):
+    """ZORA denominator potential on a grid: nuclei, plus fitted atomic screening."""
+    from pyscf.gto.basis import load
+    v = np.zeros(len(coords))
+    for ia in atoms:
+        z = mol.atom_charge(ia)
+        if z == 0:
+            continue
+        r = np.linalg.norm(coords - mol.atom_coord(ia), axis=1).clip(1e-14)
+        zeta = mol._env[mol._atm[ia, gto.PTR_ZETA]]
+        if mol._atm[ia, gto.NUC_MOD_OF] == gto.NUC_GAUSS:
+            v -= z * erf(np.sqrt(zeta) * r) / r
+        else:
+            v -= z / r
+        if potential == 'sap':
+            symbol = mol.atom_pure_symbol(ia)
+            fit = load(SAP_BASIS, symbol)
+            fit = fit[symbol] if isinstance(fit, dict) else fit
+            for alpha, coeff in np.asarray(fit[0][1:], dtype=float):
+                v -= coeff * erf(np.sqrt(alpha) * r) / r
+    return v
+
+
+def _zora_correction(xp, mol, potential, one_centre, c, grid):
+    """<grad i| c^2/(2c^2 - V) - 1/2 |grad j> by quadrature."""
+    grids = Grids(mol)
+    grids.atom_grid = grid
+    grids.prune = None
+    n = mol.nao
+    out, check = xp.zeros((n, n)), xp.zeros(n)
+    everything = (range(mol.natm), (0, mol.nbas), slice(0, n))
+    if one_centre:
+        table = grids.gen_atomic_grids(mol)
+        jobs = []
+        for ia, (b0, b1, p0, p1) in enumerate(mol.aoslice_by_atom()):
+            if p1 > p0:
+                xyz, weights = table[mol.atom_symbol(ia)]
+                jobs.append((xyz + mol.atom_coord(ia), weights,
+                             ([ia], (b0, b1), slice(p0, p1))))
+    else:
+        grids.build(with_non0tab=False)
+        jobs = [(grids.coords, grids.weights, everything)]
+    for coords, weights, (atoms, shells, sl) in jobs:
+        nao = sl.stop - sl.start
+        block = max(1000, int(4e8 / (24 * nao)))
+        for k in range(0, len(weights), block):
+            xyz = coords[k:k + block]
+            v = _model_potential(mol, xyz, atoms, potential)
+            if (v >= 2 * c**2).any():
+                raise ValueError('the ZORA model potential exceeds 2c^2')
+            f = xp.asarray(.5 * v / (2 * c**2 - v) * weights[k:k + block])
+            ao = xp.asarray(mol.eval_gto('GTOval_ip', xyz, shls_slice=shells))
+            for a in ao:
+                out[sl, sl] += a.T @ (a * f[:, None])
+                check[sl] += .5 * xp.einsum('gi,gi,g->i', a, a,
+                                            xp.asarray(weights[k:k + block]))
+    kin = np.diag(mol.intor_symmetric('int1e_kin'))
+    # steep functions, which carry the correction, test the radial grid
+    if (abs(host(check) - kin) > kin * np.where(kin > 100, 1e-6, 1e-3)).any():
+        raise ValueError(f'the ZORA grid {grid} does not integrate the kinetic energy; '
+                         'increase grid=(radial, angular)')
+    return .5 * (out + out.T)
+
+
+class ScalarHelper(lib.StreamObject):
+    """Core Hamiltonian, its derivatives and property operators.
+
+    Stored on the mean field as ``with_x2c``, the attribute that PySCF and
+    Electrolites already test before they use nonrelativistic operators.
+
+    ``external`` is an optional pair (v, p.v p) over the uncontracted basis that is
+    added to the nuclear potential before the transformation (finite fields).
+    """
+
+    _keys = {'mol', 'method', 'potential', 'one_centre', 'light_speed', 'grid',
+             'external',
+             'xp', 'approx', 'basis', 'xuncontract'}
+
+    def __init__(self, mol, method='dkh2', potential=None, one_centre=False,
+                 light_speed=None, grid=ZORA_GRID, xp=np):
+        method = method.lower()
+        if method not in METHODS:
+            raise ValueError(f'method must be one of {METHODS}')
+        if method == 'zora':
+            potential = 'sap' if potential is None else potential.lower()
+            if potential not in ('sap', 'nuclear'):
+                raise ValueError("the ZORA potential must be 'sap' or 'nuclear'")
+        elif potential is not None:
+            raise ValueError('potential applies to ZORA only')
+        self.method, self.potential, self.one_centre = method, potential, one_centre
+        self.light_speed = light_speed or lib.param.LIGHT_SPEED
+        self.grid = tuple(grid)
+        self.external = None
+        self.xp = xp
+        # read by the inherited PySCF get_xmol
+        self.approx, self.basis, self.xuncontract = '1e', None, True
+        self.verbose, self.stdout = mol.verbose, mol.stdout
+        self.reset(mol)
+
+    def reset(self, mol=None):
+        if mol is not None:
+            _check_mol(mol)
+            self.mol = mol
+        self._cache = None
+        return self
+
+    def settings(self):
+        return dict(method=self.method, potential=self.potential,
+                    one_centre=self.one_centre, light_speed=self.light_speed,
+                    grid=self.grid)
+
+    def dump_flags(self, verbose=None):
+        lib.logger.new_logger(self, verbose).info(
+            'scalar-relativistic Hamiltonian %s', self.settings())
+        return self
+
+    get_xmol = SpinFreeX2CHelper.get_xmol
+
+    def _external(self, sl=slice(None)):
+        if self.external is None:
+            return 0., 0.
+        return tuple(np.asarray(m)[sl, sl] for m in self.external)
+
+    def _atomic(self, xmol):
+        """[(AO slice, transformer, T + V of the block)] for the one-centre form."""
+        out = []
+        for ia, (b0, b1, p0, p1) in enumerate(xmol.aoslice_by_atom()):
+            if p0 == p1:
+                continue
+            sh, sl = (b0, b1, b0, b1), slice(p0, p1)
+            s, t = (xmol.intor(k, shls_slice=sh) for k in ('int1e_ovlp', 'int1e_kin'))
+            with xmol.with_rinv_at_nucleus(ia):
+                z = -xmol.atom_charge(ia)
+                v = z * xmol.intor('int1e_rinv', shls_slice=sh)
+                w = z * xmol.intor('int1e_prinvp', shls_slice=sh)
+            ve, we = self._external(sl)
+            v = v + ve
+            tr = _Transformer(self.xp, self.method, self.light_speed, s, t, v, w + we)
+            out.append((sl, tr, self.xp.asarray(t + v)))
+        return out
+
+    def _build(self):
+        """(uncontracted molecule, contraction, transformers, h over xmol)."""
+        if self._cache is not None:
+            return self._cache
+        xp = self.xp
+        xmol, contr = self.get_xmol()
+        ve, we = self._external()
+        t = xmol.intor_symmetric('int1e_kin')
+        v = xmol.intor_symmetric('int1e_nuc') + ve
+        if self.method in ('nr', 'zora'):       # external potentials enter as they are
+            parts, h = [], xp.asarray(t + v)
+            if self.method == 'zora':
+                h = h + _zora_correction(xp, xmol, self.potential, self.one_centre,
+                                         self.light_speed, self.grid)
+        elif self.one_centre:
+            parts = self._atomic(xmol)
+            h = xp.asarray(t + v)
+            for sl, tr, nr in parts:
+                h[sl, sl] += tr.h0 - nr
+        else:
+            s = xmol.intor_symmetric('int1e_ovlp')
+            w = xmol.intor_symmetric('int1e_pnucp') + we
+            parts = _Transformer(xp, self.method, self.light_speed, s, t, v, w)
+            h = parts.h0
+        self._cache = xmol, xp.asarray(contr), parts, h
+        return self._cache
+
+    def get_hcore(self, mol=None):
+        if mol is not None and mol is not self.mol:
+            other = ScalarHelper(mol, xp=self.xp, **self.settings())
+            other.external = self.external
+            return other.get_hcore()
+        _, contr, _, h = self._build()
+        return contr.T @ h @ contr
+
+    def operator(self, v1, w1):
+        """Derivative of the core Hamiltonian for V -> V + x v1.
+
+        ``v1`` and ``w1`` = <grad i|. v1 grad j> are batches over ``get_xmol()[0]``.
+        The response of the decoupling transformation is included.
+        """
+        xp = self.xp
+        _, contr, parts, _ = self._build()
+        v1, w1 = xp.asarray(v1), xp.asarray(w1)
+        if isinstance(parts, _Transformer):
+            h1 = parts.deriv(v1, w1)
+        else:
+            h1 = v1.copy()
+            for sl, tr, _ in parts:
+                h1[:, sl, sl] += tr.deriv(v1[:, sl, sl], w1[:, sl, sl]) - v1[:, sl, sl]
+        return contr.T @ h1 @ contr
+
+    def dipole_operator(self, origin=(0, 0, 0)):
+        """(r, <grad i|. r grad j>) over the uncontracted basis."""
+        xmol = self.get_xmol()[0]
+        with xmol.with_common_orig(origin):
+            r = xmol.intor_symmetric('int1e_r')
+            w = xmol.intor('int1e_sprsp').reshape(3, 4, xmol.nao, xmol.nao)[:, 3]
+        return r, w
+
+    def field_gradient_operator(self, atom):
+        """d_a d_b (1/|r - R|) with its contact term, as 9 components of (v, w).
+
+        1/|r - R| is the potential of the Gaussian nucleus where the molecule has one.
+        """
+        xmol = self.get_xmol()[0]
+        n = xmol.nao
+
+        def second(aa, ab):
+            aa, ab = (xmol.intor(k, comp=9).reshape(3, 3, n, n) for k in (aa, ab))
+            m = aa + aa.transpose(0, 1, 3, 2) + ab + ab.transpose(1, 0, 2, 3)
+            return m.reshape(9, n, n)
+
+        with xmol.with_rinv_at_nucleus(atom):
+            return (second('int1e_ipiprinv', 'int1e_iprinvip'),
+                    second('int1e_ipipprinvp', 'int1e_ipprinvpip'))
+
+    def field_gradient(self, dm, atoms, picture_change=True):
+        """Expectation values (len(atoms), 3, 3) of :meth:`field_gradient_operator`."""
+        xp = self.xp
+        dm = _spin_sum(xp.asarray(dm), self.mol.nao)
+        contr = self._build()[1]
+        out = []
+        if picture_change and self.method == 'zora':
+            raise NotImplementedError('no picture-change corrected field gradients or '
+                                      'contact densities for ZORA')
+        for atom in atoms:
+            v, w = self.field_gradient_operator(atom)
+            if picture_change:
+                m = self.operator(v, w)
+            else:
+                m = contr.T @ xp.asarray(v) @ contr
+            out.append(host(xp.einsum('xij,ji->x', m, dm).real).reshape(3, 3))
+        return np.array(out)
+
+    def hcore_deriv_generator(self, mol=None, deriv=1):
+        """Function of the atom index that returns dh/dR (3, nao, nao)."""
+        if deriv != 1:
+            raise NotImplementedError('only first nuclear derivatives are available')
+        if mol is not None and mol is not self.mol:
+            other = ScalarHelper(mol, xp=self.xp, **self.settings())
+            other.external = self.external
+            return other.hcore_deriv_generator()
+        if self.external is not None:
+            raise NotImplementedError('no nuclear derivatives with an external potential')
+        full = not (self.one_centre or self.method == 'nr')
+        if full and self.method == 'zora':
+            raise NotImplementedError('ZORA gradients need one_centre=True')
+        xp = self.xp
+        xmol, contr, parts, _ = self._build()
+        s1, t1, v1 = (xmol.intor(k, comp=3) for k in
+                      ('int1e_ipovlp', 'int1e_ipkin', 'int1e_ipnuc'))
+        w1 = xmol.intor('int1e_ippnucp', comp=3) if full else None
+        slices = xmol.aoslice_by_atom()
+
+        def sym(m):
+            return m + m.transpose(0, 2, 1)
+
+        def own(m, sl):
+            out = np.zeros_like(m)
+            out[:, sl] = -m[:, sl]
+            return sym(out)
+
+        def hcore_deriv(ia):
+            sl = slice(*slices[ia, 2:])
+            z = -xmol.atom_charge(ia)
+            with xmol.with_rinv_at_nucleus(ia):
+                dv = z * xmol.intor('int1e_iprinv', comp=3)
+                dw = z * xmol.intor('int1e_ipprinvp', comp=3) if full else None
+            dv[:, sl] -= v1[:, sl]
+            if full:
+                dw[:, sl] -= w1[:, sl]
+                h1 = parts.deriv(sym(dv), sym(dw), own(s1, sl), own(t1, sl))
+            else:
+                h1 = xp.asarray(sym(dv) + own(t1, sl))
+            return contr.T @ h1 @ contr
+
+        return hcore_deriv
+
+
+def _check_mol(mol):
+    if hasattr(mol, 'lattice_vectors'):
+        raise ValueError('scalar_relativistic supports molecules only')
+    if mol.has_ecp() or getattr(mol, '_pseudo', None):
+        raise ValueError('scalar-relativistic Hamiltonians need all electrons (no ECP)')
+
+
+def _spin_sum(dm, nao):
+    if dm.ndim == 3:
+        dm = dm[0] + dm[1]
+    if dm.shape[-1] == 2 * nao:
+        dm = dm[:nao, :nao] + dm[nao:, nao:]
+    return dm
+
+
+def _is_gpu(mf):
+    return any(k.__module__.startswith('gpu4pyscf') for k in type(mf).__mro__)
+
+
+class _ScalarSCF:
+    """Mean field whose core Hamiltonian comes from ``with_x2c``."""
+
+    __name_mixin__ = 'ScalarRel'
+    _keys = {'with_x2c'}
+
+    def __init__(self, mf, helper):
+        self.__dict__.update(mf.__dict__)
+        self.with_x2c = helper
+
+    def undo_x2c(self):
+        obj = lib.view(self, lib.drop_class(self.__class__, _ScalarSCF))
+        del obj.with_x2c
+        return obj
+
+    def dump_flags(self, verbose=None):
+        super().dump_flags(verbose)
+        self.with_x2c.dump_flags(verbose)
+        return self
+
+    def reset(self, mol=None):
+        self.with_x2c.reset(mol)
+        return super().reset(mol)
+
+    def get_hcore(self, mol=None):
+        h = self.with_x2c.get_hcore(mol)
+        if self.istype('GHF'):
+            h = self.with_x2c.xp.kron(self.with_x2c.xp.eye(2), h)
+        return h
+
+    def dip_moment(self, mol=None, dm=None, unit='Debye', verbose=lib.logger.NOTE,
+                   picture_change=True, **kwargs):
+        """Dipole moment -dE/dF of the relativistic energy (origin at zero)."""
+        if mol is not None and mol is not self.mol:
+            raise ValueError('dip_moment is available for the molecule of the SCF only')
+        mol, helper = self.mol, self.with_x2c
+        xp = helper.xp
+        dm = xp.asarray(self.make_rdm1() if dm is None else dm)
+        if picture_change:
+            m = helper.operator(*helper.dipole_operator())
+        else:
+            with mol.with_common_orig((0, 0, 0)):
+                m = xp.asarray(mol.intor_symmetric('int1e_r'))
+        el = host(xp.einsum('xij,ji->x', m, _spin_sum(dm, mol.nao)).real)
+        dip = mol.atom_charges() @ mol.atom_coords() - el
+        debye = unit.upper() == 'DEBYE'
+        dip = dip * nist.AU2DEBYE if debye else dip
+        lib.logger.new_logger(mol, verbose).note(
+            'Dipole moment(X, Y, Z, %s): %8.5f, %8.5f, %8.5f',
+            'Debye' if debye else 'A.U.', *dip)
+        return dip
+
+    def Gradients(self):
+        if self.istype('GHF'):
+            raise NotImplementedError('no GHF gradient with a scalar Hamiltonian')
+        if _is_gpu(self):
+            from electrolites import x2c_grad
+            return x2c_grad.Gradients(self)
+        return super().Gradients()
+
+    nuc_grad_method = Gradients
+
+    def Hessian(self):
+        raise NotImplementedError('no analytic Hessian with a scalar Hamiltonian')
+
+    def sfx2c1e(self):
+        raise ValueError('the mean field already has a scalar Hamiltonian')
+    x2c = x2c1e = sfx2c = sfx2c1e
+
+    def _convert(self, name):
+        if self.with_x2c.external is not None:
+            raise NotImplementedError('convert before setting an external potential')
+        obj = getattr(self.undo_x2c(), name)()
+        return scalar_relativistic(obj, **self.with_x2c.settings())
+
+    def to_gpu(self):
+        return self._convert('to_gpu')
+
+    def to_cpu(self):
+        return self._convert('to_cpu')
+
+
+def scalar_relativistic(mf, method='dkh2', potential=None, one_centre=False,
+                        light_speed=None, grid=ZORA_GRID):
+    """Use a scalar-relativistic core Hamiltonian in a molecular HF/KS object.
+
+    method : 'dkh2', 'dkh1', 'zora', 'x2c' (spin-free one-electron X2C), or 'nr'
+        (nonrelativistic; gives GPU4PySCF finite nuclei).
+    potential : ZORA only.  'sap' (default) puts nuclei plus the fitted
+        superposition of atomic potentials in the denominator, 'nuclear' only the
+        nuclei.
+    one_centre : take the relativistic correction from atomic blocks with their own
+        nucleus only.
+    light_speed : default ``pyscf.lib.param.LIGHT_SPEED``.
+    grid : ZORA only, (radial, angular) points per atom of the kinetic-energy quadrature.
+
+    Finite nuclei follow ``mol.nucmod``.  Apply this function before
+    ``density_fit``, solvent or QM/MM wrappers.
+    """
+    from pyscf.scf import dhf
+    mol = getattr(mf, 'mol', None)
+    if mol is None or not hasattr(mf, 'get_hcore') or not hasattr(mf, 'make_rdm1'):
+        raise ValueError('expected a PySCF or GPU4PySCF HF/KS object')
+    _check_mol(mol)
+    if isinstance(mf, dhf.DHF) or getattr(mf, 'with_x2c', None) is not None:
+        raise ValueError('the mean field already has a relativistic Hamiltonian')
+    if 'get_hcore' in mf.__dict__ or getattr(mf, 'mm_mol', None) is not None:
+        raise ValueError('apply scalar_relativistic before changing the core Hamiltonian')
+    xp = np
+    if _is_gpu(mf):
+        import cupy as xp
+    helper = ScalarHelper(mol, method, potential, one_centre, light_speed, grid, xp)
+    return lib.set_class(_ScalarSCF(mf, helper), (_ScalarSCF, mf.__class__))
+
+
+def contact_density(mf, atoms=None, dm=None, picture_change=True):
+    """Electron density at the nuclei (a0^-3), the derivative of the energy.
+
+    With a Gaussian nucleus the density is averaged over the normalised nuclear
+    charge distribution: dE/d<r^2> = (2 pi/3) Z rho.
+    """
+    helper = getattr(mf, 'with_x2c', None)
+    if not isinstance(helper, ScalarHelper):
+        raise ValueError('contact_density needs a scalar_relativistic mean field')
+    atoms = range(mf.mol.natm) if atoms is None else atoms
+    dm = mf.make_rdm1() if dm is None else dm
+    m = helper.field_gradient(dm, atoms, picture_change)
+    return -np.trace(m, axis1=1, axis2=2) / (4 * np.pi)

@@ -113,13 +113,18 @@ def efg(mf, atoms=None, dm=None, quad_moments=None, verbose=None):
     ``V_el`` / ``V_nuc`` (its parts), ``principal`` (Vxx, Vyy, Vzz), ``axes``,
     ``eta``, ``isotope``, ``I``, ``Q`` and ``C_Q_MHz`` (``None`` when
     ``I <= 1/2``); 57Fe also gets ``mossbauer_dEQ_mm_s`` (magnitude) and
-    ``mossbauer_e2qQ_MHz`` (signed, with the excited-state Q).
+    ``mossbauer_e2qQ_MHz`` (signed, with the excited-state Q).  A mean field from
+    ``scalar_rel.scalar_relativistic`` uses picture-change corrected operators.
     """
     mol = mf.mol
     atoms = _atoms(mol, atoms)
     if dm is None:
         dm = mf.make_rdm1()
-    m = field_gradient_integrals(mol, _total_dm(dm), atoms)
+    scalar = getattr(mf, 'with_x2c', None)
+    if hasattr(scalar, 'field_gradient'):         # DKH/X2C picture change (scalar_rel)
+        m = scalar.field_gradient(dm, atoms)
+    else:
+        m = field_gradient_integrals(mol, _total_dm(dm), atoms)
     log = logger.new_logger(mf, verbose)
     out = []
     for k, mk in zip(atoms, m):
@@ -163,6 +168,8 @@ def hfc(mf, atoms=None, dm=None, g_factors=None, verbose=None):
     ``rho_spin`` (spin density at the nucleus, a.u.).
     """
     mol = mf.mol
+    if hasattr(getattr(mf, 'with_x2c', None), 'field_gradient'):
+        raise NotImplementedError('hyperfine operators have no DKH/ZORA/X2C picture change')
     if mol.spin == 0:
         raise ValueError('hyperfine couplings need an open-shell state '
                          '(mol.spin > 0)')
