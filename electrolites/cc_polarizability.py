@@ -489,7 +489,7 @@ def _check(mycc):
     from pyscf.cc import ccsd, uccsd
     if isinstance(mycc, uccsd.UCCSD):
         restricted = False
-    elif isinstance(mycc, ccsd.CCSDBase):
+    elif isinstance(mycc, ccsd.CCSDBase) or (_is_gpu(mycc) and hasattr(mycc, 'get_frozen_mask')):
         restricted = True
     else:
         raise ValueError('expected a molecular RHF, UHF or ROHF CCSD object')
