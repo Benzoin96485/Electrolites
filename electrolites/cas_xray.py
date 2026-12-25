@@ -16,6 +16,7 @@ See docs/M4_CAS_XRAY.md for equations, tests and limits.
 from dataclasses import dataclass, field
 from numbers import Integral, Real
 from types import SimpleNamespace
+import warnings
 
 import numpy as np
 from pyscf import ao2mo, fci
@@ -278,7 +279,10 @@ def states(mf, core, valence, nelec, roots, *, donor=(), ionized=False, space='c
     'cvs' blocks use the ORMAS solver and need explicit numbers.
 
     pt2='sc-nevpt2' adds diagonal state-specific all-electron SC-NEVPT2
-    shifts, by default averaged over degenerate spin-free levels.
+    shifts, by default averaged over degenerate spin-free levels. It
+    assumes eigenstates of the complete active space. Use space='cas',
+    or check cas_residual. Small denominators can spoil the shifts of
+    core-hole states, whose perturbers include lower (Auger) states.
     """
     mol = mf.mol
     if not getattr(mf, 'converged', True) and mo_coeff is None:
@@ -351,6 +355,8 @@ def states(mf, core, valence, nelec, roots, *, donor=(), ionized=False, space='c
             sts = [SpinState(s, c, sec['nelec'], len(act), float(e))
                    for c, e in zip(sec['ci'], sec['ci_energy'])]
             sec['shift'] = qdpt._sc_nevpt2(mf, mo, sts, backend, pt2_single_cutoff)
+            if max(sec['shift']) > 0:
+                warnings.warn(f'positive SC-NEVPT2 shifts for S={s}: intruder perturbers')
             if average_shifts:
                 sec['shift'] = _group_mean(sec['ci_energy'], sec['shift'])
         sec['energy'] = sec['ci_energy']+sec['shift']
