@@ -111,7 +111,7 @@ is 3e-6 Eh. The published functionals use 50 points with x0 = 2.5.
 - Not supported, with an error: ROHF/ROKS, frozen virtual orbitals, fractional
   occupations, solvent models, periodic systems, and references without a
   positive gap. Densities and gradients also exclude nonlocal (VV10)
-  functionals. Host gradients exclude fitted range-separated references.
+  functionals. `M3_SOLVENT_CORR.md` has the version for PCM. Host gradients exclude fitted range-separated references.
 - Dispersion corrections of the reference are not part of the energy.
 - The host code keeps the three-index integrals in memory. It is meant for
   small and medium molecules.
