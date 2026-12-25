@@ -125,10 +125,12 @@ class SvdW:
     def contract(self, r, s0, g0, h0):
         """Derivative of s0 S + g0.grad S + h0:grad grad S for moving atoms.
 
-        Returns (atoms, 3) summed over the points and, per point, the
-        derivative for moving the point, both at fixed s0, g0 and h0.
+        Returns (atoms, 3) summed over the points, per point the derivative
+        for moving the point, and the derivatives with respect to the radii,
+        all at fixed s0, g0 and h0.
         """
         atoms = np.zeros_like(self.centers)
+        radii = np.zeros_like(self.radii)
         point = np.empty_like(r)
         for b in self._blocks(len(r), 60):
             e, rho, h, _, beta, p1, p2 = self._fields(r[b])
@@ -150,13 +152,16 @@ class SvdW:
             qe = np.einsum('mgx,gix->mgi', q1, e, optimize=True)
             along = np.einsum('mg,mgi->gi', q0, h1)+np.einsum('mgi,mgi->gi', qe, a)
             f = f1[..., None]
+            # u_I depends on R_I only by exp(k R_I/3).
+            scaled = q0[..., None]*h+qe*h1+f*(a*bb+h1/rho*trace)
+            radii += (beta*scaled).sum(axis=(0, 1))
             along += (f*(a/rho*trace+a1*bb-2.*a*bb/rho)).sum(axis=0)
             out = along[..., None]*e
             out += np.einsum('mgx,mgi->gix', q1, h1/rho)
             out += (2.*f*a/rho).sum(axis=0)[..., None]*be
             atoms -= out.sum(axis=0)
             point[b] = out.sum(axis=1)
-        return atoms, point
+        return atoms, point, radii
 
 
 def _project(level, anchors, start, tol, cycles=60):
@@ -274,6 +279,18 @@ def _share(x, g):
     return w, dx, dg
 
 
+def _switch(xi, radii, rho, own):
+    """Logarithmic derivatives of the iSwiG factors of points and spheres.
+
+    Returns those with respect to the radius, the distance and the exponent.
+    """
+    m, p = xi*(radii-rho), xi*(radii+rho)
+    fac = 1.-.5*(erf(m)+erf(p))
+    fac = np.where(own | (fac <= 0.), np.inf, fac)*np.sqrt(np.pi)
+    a, b = np.exp(-m*m), np.exp(-p*p)
+    return -xi*(a+b)/fac, xi*(a-b)/fac, -((radii-rho)*a+(radii+rho)*b)/fac
+
+
 class Spheres(dict):
     """The switched spheres of PySCF's PCM, with the methods of ``Surface``."""
 
@@ -295,6 +312,11 @@ class Spheres(dict):
 
         Points move with their sphere; normals, exponents and curvatures are constant.
         """
+        return self.adjoint(coords, normals, area, switch, exponent, curvature, False)[0]
+
+    def adjoint(self, coords=None, normals=None, area=None, switch=None, exponent=None,
+                curvature=None, radii=True):
+        """Derivatives for the atoms (atoms, 3) and, if asked for, for the radii (atoms,)."""
         out = np.zeros_like(self['atom_coords'])
         if coords is not None:
             for a, (i, j) in enumerate(self['gslice_by_atom']):
@@ -305,6 +327,33 @@ class Spheres(dict):
                 out += np.einsum('g,gax->ax', area, a1)
             if switch is not None:
                 out += np.einsum('g,gax->ax', switch, f1)
+        return out, self._radii(coords, area, switch, exponent, curvature) if radii else None
+
+    def _radii(self, coords, area, switch, exponent, curvature):
+        """Derivatives for the radii of iSwiG spheres."""
+        if self['method'] != 'ISWIG':
+            raise NotImplementedError('radius derivatives need the DROP or ISWIG surface')
+        rad, centers = self['R_J'], self['atom_coords']
+        zero = np.zeros(len(self['area']))
+        coords, area, switch, exponent, curvature = (
+            zero if v is None else np.asarray(v) for v in (coords, area, switch, exponent, curvature))
+        out = np.zeros(len(rad))
+        weight = area*self['area']+switch*self['switch_fun']
+        xi = self['charge_exp']
+        for a, (i, j) in enumerate(self['gslice_by_atom']):
+            u, x = self['norm_vec'][i:j], xi[i:j, None]
+            d = self['grid_coords'][i:j, None]-centers
+            rho = np.linalg.norm(d, axis=2)
+            log, slope, width = _switch(x, rad, rho, np.arange(len(rad)) == a)
+            w = weight[i:j, None]
+            out += (w*log).sum(axis=0)
+            # The own radius moves the point and changes the Gaussian width.
+            along = np.einsum('gx,gax->ga', u, d)/rho
+            out[a] += (w*(slope*along-width*x/rad[a])).sum()
+            out[a] += (2.*area[i:j]*self['area'][i:j]-exponent[i:j]*xi[i:j]
+                       -curvature[i:j]/rad[a]).sum()/rad[a]
+            if coords.ndim == 2:
+                out[a] += (coords[i:j]*u).sum()
         return out
 
 
@@ -317,9 +366,9 @@ class Surface(Spheres):
     Lebedev points, so equal numbers mark the branches of one anchor.
     """
 
-    def pullback(self, coords=None, normals=None, area=None, switch=None, exponent=None,
-                 curvature=None):
-        """Nuclear gradient (atoms, 3) of a function of the surface.
+    def adjoint(self, coords=None, normals=None, area=None, switch=None, exponent=None,
+                curvature=None, radii=True):
+        """Derivatives of a function of the surface for the atoms (atoms, 3) and radii (atoms,).
 
         The arguments are its derivatives with respect to positions, normals,
         areas, switching factors, Gaussian exponents and mean curvatures.
@@ -338,6 +387,10 @@ class Surface(Spheres):
         f1 = f1+a1*w
         owner = st['owner']
         out = np.zeros_like(level.centers)
+        rad1 = np.zeros_like(level.radii)
+        # The Gaussian width of an anchor is inverse to the radius, its area quadratic.
+        own_rad = level.radii[owner]
+        np.add.at(rad1, owner, 2.*w1*w/own_rad)
 
         # Anchor switching: erf products over the other spheres.
         anchor1 = np.zeros((n, 3))
@@ -345,13 +398,12 @@ class Surface(Spheres):
             d = st['a'][b, None]-level.centers
             rho = np.linalg.norm(d, axis=2)
             xi = st['xi0'][b, None]
-            m, p = xi*(level.radii-rho), xi*(level.radii+rho)
-            fac = 1.-.5*(erf(m)+erf(p))
-            slope = xi/np.sqrt(np.pi)*(np.exp(-m*m)-np.exp(-p*p))
             own = np.arange(len(level.radii)) == owner[b, None]
-            fac = np.where(own | (fac <= 0.), 1., fac)
-            slope = np.where(own, 0., slope)/fac
-            v = (f1[b]*f[b])[:, None, None]*slope[..., None]*d/rho[..., None]
+            log, slope, width = _switch(xi, level.radii, rho, own)
+            weight = (f1[b]*f[b])[:, None]
+            rad1 += (weight*log).sum(axis=0)
+            np.add.at(rad1, owner[b], -(weight*width*xi).sum(axis=1)/own_rad[b])
+            v = (weight*slope/rho)[..., None]*d
             out -= v.sum(axis=0)
             anchor1[b] += v.sum(axis=1)
 
@@ -399,15 +451,20 @@ class Surface(Spheres):
         g1 += size1[:, None]*nrm
 
         # Motion of the projected point: adjoint of the projection equations.
-        atoms, point = level.contract(self['grid_coords'], zero, g1, h1)
+        atoms, point, moved = level.contract(self['grid_coords'], zero, g1, h1)
         out += atoms
+        rad1 += moved
         rhs = np.zeros((n, 4))
         rhs[:, :3] = r1+point
         y = np.linalg.solve(st['kkt'], rhs[..., None])[..., 0]
-        out += level.contract(self['grid_coords'], -y[:, 3], -st['lam'][:, None]*y[:, :3],
-                              np.zeros_like(h1))[0]
-        np.add.at(out, owner, anchor1+y[:, :3])
-        return out
+        atoms, _, moved = level.contract(self['grid_coords'], -y[:, 3], -st['lam'][:, None]*y[:, :3],
+                                         np.zeros_like(h1))
+        out += atoms
+        rad1 += moved
+        anchor1 += y[:, :3]
+        np.add.at(out, owner, anchor1)
+        np.add.at(rad1, owner, np.einsum('gx,gx->g', anchor1, st['u']))
+        return out, rad1 if radii else None
 
 
 def _anchors(level, sphere):
@@ -563,11 +620,28 @@ def build(centers, radii, points=302, *, blend=(5.5, 1., 0., 3.), spacing=.4, to
     return surface
 
 
-def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe=0., blend=None):
+def spheres(centers, radii, points=302):
+    """iSwiG spheres of any centers and radii (bohr), in the format of PySCF."""
+    centers, radii = np.asarray(centers, dtype=float), np.asarray(radii, dtype=float)
+    if radii.shape != (len(centers),) or not (np.isfinite(radii).all() and (radii > 0.).all()):
+        raise ValueError('one positive radius per centre is needed')
+    _, owner, u, a, w0, xi, f = _anchors(SvdW(centers, radii), gen_grid.MakeAngularGrid(points))
+    ends = np.searchsorted(owner, np.arange(len(centers)+1))
+    rad = radii[owner]
+    return Spheres(
+        ng=points, gslice_by_atom=[[i, j] for i, j in zip(ends[:-1], ends[1:])], grid_coords=a,
+        norm_vec=u, area=w0*f, geometric_area=w0, switch_fun=f, charge_exp=xi, R_vdw=rad,
+        weights=w0/rad**2, mean_curvature=1./rad, atom_coords=centers, R_J=radii,
+        method='ISWIG')
+
+
+def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe=0., blend=None,
+                 radii=None):
     """Surface of a molecule: 'DROP', or the spheres 'ISWIG' and 'SWIG' of PySCF.
 
     table : radii in bohr by nuclear charge; by default ``scale`` times the
     modified Bondi radii of PySCF plus ``probe`` (Angstrom).
+    radii : one radius per atom (bohr) instead, for DROP and ISWIG.
     """
     if hasattr(mol, 'lattice_vectors'):
         raise NotImplementedError('molecular systems only')
@@ -577,12 +651,16 @@ def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe
         table = scale*modified_Bondi+probe/tables.BOHR
     method = method.upper()
     if method == 'DROP':
-        rad = [table[nuclear_charge(e)] for e in mol.elements]
+        rad = [table[nuclear_charge(e)] for e in mol.elements] if radii is None else radii
         return build(mol.atom_coords(), rad, points, **({'blend': blend} if blend else {}))
     if method not in ('ISWIG', 'SWIG'):
         raise ValueError("the surface must be 'DROP', 'ISWIG' or 'SWIG'")
     if blend is not None:
         raise ValueError('only the DROP surface has a blend')
+    if radii is not None:
+        if method != 'ISWIG':
+            raise NotImplementedError('radii per atom need the DROP or ISWIG surface')
+        return spheres(mol.atom_coords(), radii, points)
     out = Spheres(gen_surface(mol, ng=points, rad=table, surface_discretization_method=method))
     out.update(method=method, mean_curvature=1./out['R_vdw'],
                geometric_area=out['weights']*out['R_vdw']**2)
