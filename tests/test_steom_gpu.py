@@ -1,0 +1,45 @@
+"""GPU STEOM-CCSD against the CPU path, with exact and fitted integrals."""
+import numpy as np
+import pytest
+from pyscf import cc, df, gto, scf
+
+pytest.importorskip('cupy')
+
+
+@pytest.fixture(scope='module')
+def rhf():
+    mol = gto.M(atom='C 0 0 0; O 0 0 1.205; H .1 .9429 -.5876; H 0 -.9429 -.5876',
+                basis='6-31g*', verbose=0)
+    return scf.RHF(mol).run(conv_tol=1e-12, conv_tol_grad=1e-9)
+
+
+@pytest.mark.parametrize('fitted', [False, True])
+def test_matches_cpu(rhf, fitted, monkeypatch):
+    from gpu4pyscf.cc import ccsd_incore
+    from electrolites import steom
+    from electrolites.dfccsd import DFCCSD
+    cpu = cc.CCSD(rhf, frozen=2)
+    if fitted:
+        cpu = cpu.density_fit(auxbasis=df.make_auxbasis(rhf.mol, mp2fit=True))
+        gpu = DFCCSD(rhf.to_gpu(), frozen=2)
+    else:
+        gpu = ccsd_incore.CCSD(rhf.to_gpu(), frozen=2)
+    for c in (cpu, gpu):
+        c.conv_tol, c.conv_tol_normt, c.max_cycle = 1e-11, 1e-8, 200
+        c.kernel()
+        assert c.converged
+    a, b = (steom.prepare(c, 4, othresh=.01, vthresh=.01) for c in (cpu, gpu))
+    assert a.active_occ.shape == b.active_occ.shape and a.active_vir.shape == b.active_vir.shape
+    errors = [abs(cpu.e_corr - gpu.e_corr), abs(a.ip.energies - b.ip.energies).max(),
+              abs(a.ea.energies - b.ea.energies).max()]
+    for triplet in (False, True):
+        for method in ('steom', 'ih-fsmr'):
+            x, y = (m.solve(4, triplet=triplet, method=method) for m in (a, b))
+            errors.append(abs(x.energies - y.energies).max())
+            assert np.allclose(x.active_character, y.active_character, atol=1e-6)
+    f, g = steom.oscillator_strengths(cpu, a.solve(4)), steom.oscillator_strengths(gpu, b.solve(4))
+    print(fitted, errors, abs(f - g).max())
+    assert max(errors) < 1e-7 and np.allclose(f, g, atol=1e-6)
+    dense = b.solve(4)
+    monkeypatch.setattr(steom, '_DENSE', 0)
+    assert np.allclose(b.solve(4).energies, dense.energies, atol=1e-9, rtol=0)
