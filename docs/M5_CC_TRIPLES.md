@@ -1,4 +1,4 @@
-# CC2, CC3, CCSDT-n and CCSDT
+# CC2, CC3, CCSDT-n, CCSDT and CISDT
 
 [E03](Electrolites_Next_Development_Plan.md) adds ground-state energies of
 the iterative coupled-cluster models next to CCSD, and closed-shell CC2
@@ -20,10 +20,10 @@ cc2 = IterativeCC(mf, 'cc2', frozen=1, auxbasis='auto').run()  # fitted integral
 omega, r1 = cc2.excitation_energies(4)                         # singlets, hartree
 ```
 
-Methods: `cc2`, `cc3`, `ccsdt-1a`, `ccsdt-1b`, `ccsdt-2`, `ccsdt-3`, `ccsdt`.
+Methods: `cc2`, `cc3`, `ccsdt-1a`, `ccsdt-1b`, `ccsdt-2`, `ccsdt-3`, `ccsdt-4`, `ccsdt`, `cisdt`.
 Use `scf.RHF(mol).to_gpu()` for the GPU.
 
-| Reference | CC2 | CC3, CCSDT-n | CCSDT | CC2 singlet excitations |
+| Reference | CC2 | CC3, CCSDT-n, CISDT | CCSDT | CC2 singlet excitations |
 |---|---|---|---|---|
 | RHF | CPU, GPU | CPU, GPU | CPU, GPU | CPU, GPU |
 | UHF | CPU, GPU | CPU | CPU (PySCF) | no |
@@ -58,9 +58,18 @@ $\langle\mu_3|[F,T_3]+S|0\rangle=0$ with
 | CCSDT-1a, -1b | $[V,T_2]$ |
 | CCSDT-2 | $[V,T_2]+\tfrac12[[V,T_2],T_2]$ |
 | CCSDT-3 | $e^{-T_1-T_2}He^{T_1+T_2}$ |
+| CCSDT-4 | $e^{-T_1-T_2}He^{T_1+T_2}+[V,T_3]$ |
 
 CCSDT uses $\langle\mu_3|e^{-T}He^{T}|0\rangle=0$ with $T=T_1+T_2+T_3$.
-CCSDT-4 is not included because its definition was not verified here.
+CCSDT-4 is the first model in which $T_3$ couples to itself, through the
+bare $H$ without products with $T_1$ or $T_2$. Like CCSDT it stores $T_3$ and costs $O(o^3v^5)$.
+
+CISDT is the lowest eigenvalue of $H$ among the determinants up to triples.
+With intermediate normalization, $C=C_1+C_2+C_3$ and $H_N=H-E_\mathrm{HF}$,
+
+$$\langle\mu_n|H_N(1+C)|0\rangle=E_c\,c_{\mu_n},\qquad E_c=\langle0|H_NC_2|0\rangle .$$
+
+It is variational and not size consistent.
 
 CC2 excitation energies solve $A(\omega)r_1=\omega r_1$, the CC2 Jacobian
 with the doubles eliminated:
@@ -81,13 +90,13 @@ transforming $B$, so no dressed four-index array over all orbitals is made.
 - **RHF CC3 and CCSDT-n** build $T_3$ for a batch of occupied triples
   $i\le j\le k$, add it to the singles and doubles residuals and discard it.
   Cost $O(o^3v^4)$, storage $O(ov^3+o^2v^2)$ plus the factors.
-- **RHF CCSDT** stores $T_3$ and its residual for $i\le j\le k$. Work arrays
+- **RHF CCSDT, CCSDT-4 and CISDT** store $T_3$ and its residual for $i\le j\le k$. Work arrays
   need $O(o^2v^3+v^4)$. `t3_storage='host'` keeps $T_3$ in host memory for a
   GPU run ('auto' decides from the free memory). `diis_t3=False` drops $T_3$
   from the DIIS vectors, which are kept in host memory.
 - **UHF CCSDT** is PySCF's `uccsdt.UCCSDT` with our integrals. UHF CC3 and
   CCSDT-n use PySCF's UCCSD residuals and intermediates with the $T_3$
-  equation above. They store $v^4$ integrals and all $T_3$ spin blocks, so
+  equation above. CISDT takes its singles and doubles from [cc_family](M5_CC_FAMILY.md). They store $v^4$ integrals and all $T_3$ spin blocks, so
   they suit small systems. A GPU reference is moved to the CPU.
 
 PySCF also has a closed-shell CCSDT. It served as a reference here. The
@@ -106,13 +115,13 @@ the equations above as written, without any derived contraction.
 
 | Check | Largest deviation (Eh) |
 |---|---|
-| Seven models, H₆ (RHF) and H₆⁺ (UHF), STO-3G, against the engine | 4.3e-11 |
+| All models, H₆ (RHF) and H₆⁺ (UHF), STO-3G, against the engine (CISDT: diagonalization) | < 1e-9 |
 | CC2 singlet excitations, H₆, against the complex-step Jacobian of the engine | < 1e-8 |
-| H₂: all triples models against full CI; H₃: CCSDT against full CI | < 1e-9; < 1e-8 |
-| RHF against UHF, seven models | < 1e-9 |
-| Two LiH at 900 Å against twice one LiH (CC2, CC3, CCSDT-2, CCSDT) | < 1e-9 |
+| H₂: all triples models against full CI; H₃: CCSDT, CISDT against full CI | < 1e-9; < 1e-8 |
+| RHF against UHF, all models | < 1e-9 |
+| Two LiH at 900 Å against twice one LiH (CC2, CC3, CCSDT-2, CCSDT-4, CCSDT) | < 1e-9 |
 | CCSDT against PySCF, exact and fitted, H₂O (RHF) and triplet NH (UHF) | < 1e-8 |
-| GPU against CPU: RHF, seven models, exact and fitted, T3 on device and host; UHF CC2 and CC3 | < 1e-9 |
+| GPU against CPU: RHF, all models, exact and fitted, T3 on device and host; UHF CC2 and CC3 | < 1e-9 |
 
 H₆ has three occupied and three virtual orbitals and no symmetry. This
 matters: water in STO-3G has two virtual orbitals and did not detect an
@@ -121,7 +130,8 @@ error in the redundant part of closed-shell $T_3$ during development.
 **Perturbation order.** With $F+\lambda V$, the difference from CCSDT was
 measured at $\lambda$ = 0.2 and 0.1 (H₆). The exponent is 3.06 for CC2
 (expected 3) and 5.18 to 5.19 for CC3 and CCSDT-1a, -1b, -2, -3
-(expected 5: all are correct through fourth order).
+(expected 5: all are correct through fourth order). The tests confirm 6 for
+CCSDT-4 (6.29 measured) and 4 for CISDT, within 0.35.
 
 **ORCA 7.0.0** (AUTOCI, exact integrals, cc-pVDZ, frozen core) for H₂O (RHF
 and UHF), NH₂ and triplet CH₂. The energies of
@@ -134,10 +144,12 @@ and UHF), NH₂ and triplet CH₂. The energies of
 | CC3 | 1.0e-9 |
 | CCSDT-1a | 1.0e-9 |
 | CCSDT-2, CCSDT-3 | 1.0e-9 |
+| CCSDT-4 (UHF) | 1.8e-10 |
+| CISDT | 8.3e-10 |
 | CCSDT | 8.6e-10 |
 
 ORCA's `CCSDT-1` is CCSDT-1a. CCSDT-1b differs from it by up to
-1.4e-6 Eh in these molecules. ORCA offers CCSDT-1, -2 and -3 for UHF
+1.4e-6 Eh in these molecules. ORCA offers CCSDT-1 to -4 for UHF
 references only and does not list CCSDT-1b outside its MRCC interface. No
 ORCA reference was used for the excitation energies.
 
@@ -187,5 +199,9 @@ not identical convergence paths).
 - CCSDT: Noga, Bartlett, J. Chem. Phys. 86, 7041 (1987),
   [doi:10.1063/1.452353](https://doi.org/10.1063/1.452353).
 
-The definitions are the standard ones of these papers, stated from general
-knowledge. The papers were not consulted for this implementation.
+The article on CCSDT-2 and -3 was consulted. It does not define CCSDT-4. The definition used
+here, with the full $\langle\mu_3|[H,T_3]|0\rangle$, is stated in J. Schnabel, L. Cheng, A. Köhn,
+J. Chem. Phys. (2021), [doi:10.1063/5.0062098](https://doi.org/10.1063/5.0062098) and
+[arXiv:2107.00103](https://arxiv.org/abs/2107.00103), section III, and the ORCA energies
+confirm it. The other definitions are the standard ones, stated from general
+knowledge, and those papers were not consulted.
