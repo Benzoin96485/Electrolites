@@ -459,15 +459,10 @@ def _active_eri_gpu(mc, active):
     return cp.asnumpy(.5 * (eri + eri.T))
 
 
-def _solve(mf, mo, ncore, ncas, sectors, backend, density_fit, conv_tol):
-    # Use exactly one core potential and integral transformation in all
-    # sectors. Canonicalizing the orbitals separately could change phases.
-    ne = sectors[0][2]
+def _hamiltonian(mf, mo, ncore, ncas, ne, backend, density_fit):
+    """Active one- and two-electron integrals, the core energy and an FCI class."""
     if backend == 'gpu':
         from electrolites import casscf_gpu, fci_gpu
-        if any(max(comb(ncas, na), comb(ncas, nb)) >= 65536
-               for _, _, (na, nb) in sectors):
-            raise NotImplementedError('GPU FCI string addresses exceed 16 bits')
         mc = casscf_gpu.CASCI(mf, ncas, ne, ncore=ncore, density_fit=density_fit)
         solver = fci_gpu.FCISolver
     elif backend == 'cpu':
@@ -486,6 +481,17 @@ def _solve(mf, mo, ncore, ncas, sectors, backend, density_fit, conv_tol):
         h2 = _active_eri_gpu(mc, mo[:, ncore:ncore+ncas])
     else:
         h2 = mc.get_h2eff(mo)
+    return h1, h2, ecore, solver
+
+
+def _solve(mf, mo, ncore, ncas, sectors, backend, density_fit, conv_tol):
+    # Use exactly one core potential and integral transformation in all
+    # sectors. Canonicalizing the orbitals separately could change phases.
+    if backend == 'gpu' and any(max(comb(ncas, na), comb(ncas, nb)) >= 65536
+                                for _, _, (na, nb) in sectors):
+        raise NotImplementedError('GPU FCI string addresses exceed 16 bits')
+    h1, h2, ecore, solver = _hamiltonian(mf, mo, ncore, ncas, sectors[0][2], backend,
+                                         density_fit)
     states = []
     for s, count, ne in sectors:
         fs = solver(mf.mol)

@@ -43,13 +43,17 @@ def _roots(f, eri, specs, complete_multiplets=False):
 
 
 def _mix(sectors, z, r):
-    xp = array_module(z)
-    labels, soc, dip = operators(sectors, z, r)
+    roots = np.concatenate([sec['energy'] for sec in sectors.values()])
+    return _diagonalize(*operators(sectors, z, r), roots)
+
+
+def _diagonalize(labels, soc, dip, roots):
+    """Mix spin-free roots (Hartree) given the (root, M) SOC and dipole matrices."""
+    xp = array_module(soc)
     if (not xp.isfinite(soc).all() or not xp.isfinite(dip).all()
             or float(abs(soc-soc.conj().T).max()) > 1.e-10
             or float(abs(dip-dip.transpose(0, 2, 1)).max()) > 1.e-9):
         raise RuntimeError('non-Hermitian or nonfinite state interaction operators')
-    roots = np.concatenate([sec['energy'] for sec in sectors.values()])
     shift = roots[0]
     indices = np.array([i for i, _, _ in labels])
     spin_free = roots[indices]-shift
