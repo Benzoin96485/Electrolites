@@ -168,7 +168,9 @@ with a frozen core, exact integrals and zero thresholds.
 | CH₂: MRMP2, projected $H_0$, with `g3` and with a shift | $8\times10^{-10}$ |
 | CH₂, all four corrections (printed to $10^{-6}$ Eh) | $8\times10^{-7}$ |
 | NH₂: MRCI, ACPF, MRMP2, `tpre=1e-2` | $2\times10^{-8}$ |
-| N₂: MRCI, ACPF, MRMP2 (ORCA with `RTol 1e-8`) | $8\times10^{-8}$ |
+| N₂: ACPF, MRMP2 (ORCA with `RTol 1e-8`) | $8\times10^{-8}$ |
+| N₂: MRCI total energy (limited by corrections printed to $10^{-6}$ Eh) | $4\times10^{-7}$ |
+| N₂: MRCI correlation energy relative to the relaxed reference, linear in the vector | $1.4\times10^{-6}$ |
 | CH₂: SOC levels and matrix elements | all printed digits |
 
 Observations:
