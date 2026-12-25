@@ -16,8 +16,9 @@ V = <P|H|0> are plain dot products.  No formula is derived, so the
 numbers check every efficient implementation class by class.
 
 H0 is either the CASPT2 one (Andersson 1992: P_SD F P_SD with the
-spin-averaged Fock operator F = sum_pq f_pq E_pq, f = h + J(D) - K(D)/2)
-or Dyall's Hamiltonian (FIC-NEVPT2, Kollmar et al. 2021 Eqs. 3-7).
+spin-averaged Fock operator F = sum_pq f_pq E_pq, f = h + J(D) - K(D)/2),
+its CASPT2-K variant (``Reference.koopmans_fock``) or Dyall's
+Hamiltonian (FIC-NEVPT2, Kollmar et al. 2021 Eqs. 3-7).
 
 Only for a few dozen orbitals at most: the vectors live on the host.
 """
@@ -266,9 +267,45 @@ class Reference:
         e0 = np.vdot(c0, sp.apply_1e(fcv, c0) + sp.apply_2e(h1a, ea, c0))
         return (out - e0 * vv).reshape(v.shape), e0
 
-    def build(self, h0='caspt2', classes=CLASSES):
+    def koopmans_fock(self, treg=1e-2, u=None):
+        """(F+, F-) of CASPT2-K (Kollmar et al. 2020) over the active
+        orbitals, without density matrices: F+ is the one-body operator
+        with <E_ti 0| F+ - <F+> |E_ui 0> = <E_ti 0| H_act - E_act |E_ui 0>
+        for a core orbital i, F- the same for E_at|0>.  Regularized
+        inversion in the active orbitals times ``u``.  Needs a canonical
+        core and virtual orbital."""
+        sp, nc, n = self.full_space(), self.ncore, self.ncas
+        u = np.eye(n) if u is None else u
+        t, w = np.tril_indices(n)
+        out = []
+        for ext, sign in ((0, 1.), (nc + n, -1.)):
+            x = np.array([sum(u[p, k] * (sp.apply(nc + p, ext, self.c0) if sign > 0
+                                         else sp.apply(ext, nc + p, self.c0))
+                              for p in range(n)) for k in range(n)])
+            flat = x.reshape(n, -1)
+            hx = self.h0_dyall(flat)[0] + sign * self.fock[ext, ext] * flat
+            k = flat @ hx.T
+            k = (.5 * (k + k.T))[t, w]
+            cols = []
+            for v1, v2 in zip(t, w):
+                g = np.zeros((self.norb,) * 2)
+                z = np.outer(u[:, v1], u[:, v2])
+                g[nc:nc + n, nc:nc + n] = z + z.T
+                e = np.vdot(self.c0, sp.apply_1e(g, self.c0))
+                gx = sp.apply_1e(g, x).reshape(n, -1) - e * flat
+                m = flat @ gx.T
+                cols.append((.5 * (m + m.T))[t, w])
+            q, c = np.linalg.eigh(np.array(cols).T)
+            y = c @ (q / (q * q + treg ** 2) * (c.T @ k)) * (1 + (t == w))
+            f = np.zeros((n, n))
+            f[t, w] = f[w, t] = y
+            out.append(u @ f @ u.T)
+        return tuple(out)
+
+    def build(self, h0='caspt2', classes=CLASSES, treg=1e-2, u=None):
         """S, (H0 - E0) and V blocks: dicts keyed by class (and by class
-        pair for the coupling blocks of CASPT2's H0)."""
+        pair for the coupling blocks of CASPT2's H0).  h0: 'caspt2',
+        'caspt2k' (``treg`` and ``u`` as ``koopmans_fock``) or 'dyall'."""
         sp = self.full_space()
         vec = self.vectors(classes)
         hc0 = sp.apply_2e(self.h1, self.eri, self.c0).ravel()
@@ -276,7 +313,7 @@ class Reference:
         hv = {}
         for k in classes:
             x = vec[k]
-            if h0 == 'caspt2':
+            if h0 in ('caspt2', 'caspt2k'):
                 y = sp.apply_1e(self.fock, x.reshape(-1, sp.na, sp.nb))
                 hv[k] = y.reshape(x.shape) - self.e0_fock * x
             elif h0 == 'dyall':
@@ -288,6 +325,15 @@ class Reference:
         for k in classes:
             for l in classes:
                 B[k, l] = vec[k] @ hv[l].T
+        if h0 == 'caspt2k':
+            a = slice(self.ncore, self.ncore + self.ncas)
+            for f, sector in zip(self.koopmans_fock(treg, u), ('ABE', 'CFG')):
+                g = np.zeros_like(self.fock)
+                g[a, a] = f - self.fock[a, a]
+                e = np.vdot(self.c0, sp.apply_1e(g, self.c0))
+                for k in set(sector) & set(classes):
+                    y = sp.apply_1e(g, vec[k].reshape(-1, sp.na, sp.nb))
+                    B[k, k] = B[k, k] + vec[k] @ (y.reshape(vec[k].shape) - e * vec[k]).T
         return S, B, V
 
 

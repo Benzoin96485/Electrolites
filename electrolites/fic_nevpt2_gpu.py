@@ -67,27 +67,9 @@ class FICNEVPT2(C.CASPT2):
         self.e_corr_sc = None
         self.e_class_sc = None
 
-    def _active_hamiltonian(self, ci):
-        """(h, g, dm1): core-dressed one-electron integrals and ERIs over
-        the active orbitals, consistent with the right-hand side's
-        integrals (exact or fitted)."""
-        data = self._data
-        n, nelec = self.mc.ncas, self.mc.nelecas
-        a = slice(data.off['a'], data.off['a'] + n)
-        if data.L is not None:
-            la = data.L('a', 'a')
-            g = cp.einsum('pqP,rsP->pqrs', la, la)
-        else:
-            g = data.eri[a, a, a, a]
-        g = cp.asnumpy(g)
-        dm1 = self._fock_dm1(self.mo_coeff, ci)
-        f = cp.asnumpy(data.tensors['f'][a, a])
-        # f = h_core-dressed + J(D_act) - K(D_act)/2 over the actives
-        h = f - np.einsum('rs,pqrs->pq', dm1, g) \
-            + .5 * np.einsum('rs,prsq->pq', dm1, g)
-        return h, g, dm1
-
     def _strings(self, ci, n, nelec):
+        if self.backend != 'gpu':
+            raise ValueError('FICNEVPT2 runs on the GPU only')
         h, g, _ = self._active_hamiltonian(ci)
         st, eh = C.dyall_strings(ci, h, g, n, nelec)
         self._hact, self._gact, self._eh = h, g, eh

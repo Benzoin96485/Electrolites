@@ -93,7 +93,9 @@ def transition_data(pt, ci_ket):
     n, nelec = mc.ncas, mc.nelecas
     ck = fci.addons.transform_ci_for_orbital_rotation(ci_ket, n, nelec,
                                                        pt._uact)
-    return pt._data.transition(C.transition_strings(pt.ci, ck, n, nelec))
+    fn = C.transition_strings if pt.backend == 'gpu' \
+        else C.host_transition_strings
+    return pt._data.transition(fn(pt.ci, ck, n, nelec))
 
 
 def transition_vt(pt, ci_ket, subs=None, data=None):
@@ -111,7 +113,7 @@ def transition_vt(pt, ci_ket, subs=None, data=None):
             if P == 'H' and subs.h is not None:     # H by blocks
                 continue
             if 0 in C._shape(P, dims):
-                V[P] = cp.zeros(0)
+                V[P] = pt.xp.zeros(0)
                 continue
             V[P] = M.contract_terms(C._rhs_terms(P), C._free(P, 'b'),
                                     data).ravel()
@@ -128,7 +130,7 @@ def transition_dot(pt, ci_ket):
 
 
 def _dot(a, b):
-    return float(sum(cp.sum(x * y) for x, y in zip(a, b)))
+    return float(sum((x * y).sum() for x, y in zip(a, b)))
 
 
 class _MultiState(lib.StreamObject):
@@ -199,10 +201,20 @@ class MSCASPT2(_MultiState):
     """MS-CASPT2 (default), XMS-CASPT2 (``xms=True``) or XDW-CASPT2
     (``zeta`` in Eh^-2, e.g. 50; ``zeta=inf`` is RMS-CASPT2).  After
     ``kernel`` also ``u_xms`` (rotation, columns) and, for XDW,
-    ``xdw_weights``."""
+    ``xdw_weights``.
+
+    ``h0='koopmans'`` takes every state's first-order function from its
+    own CASPT2-K (``caspt2k.CASPT2K``), MS-CASPT2 only: XMS, XDW and the
+    MS-MR contraction need Koopmans matrices of averaged or rotated
+    states, which the CASPT2-K article does not define.
+    ``backend='cpu'`` (an option of the single states) is supported
+    without the MS-MR contraction."""
 
     def __init__(self, mc, states=None, nfrozen=0, xms=False, zeta=None,
-                 msmr=False, **options):
+                 msmr=False, h0='fock', **options):
+        if h0 not in ('fock', 'koopmans'):
+            raise ValueError("h0 must be 'fock' or 'koopmans'")
+        self.h0 = h0
         _MultiState.__init__(self, mc, states, nfrozen, **options)
         self.xms = xms
         self.zeta = zeta
@@ -214,6 +226,8 @@ class MSCASPT2(_MultiState):
             return 'RMS-CASPT2' if np.isinf(self.zeta) else 'XDW-CASPT2'
         if self.msmr:
             return 'XMS-CASPT2 (MS-MR)'
+        if self.h0 == 'koopmans':
+            return 'MS-CASPT2-K'
         return 'XMS-CASPT2' if self.xms else 'MS-CASPT2'
 
     def _rotate(self, cis, e_cas):
@@ -225,6 +239,7 @@ class MSCASPT2(_MultiState):
         dm1 /= len(cis)
         dm_ao = ca @ dm1 @ ca.T
         pt = C.CASPT2(mc, nfrozen=self.nfrozen)
+        pt.backend = self.options.get('backend', 'gpu')
         pt.fock_dm_ao = dm_ao
         f, _ = pt._fock(np.asarray(mc.mo_coeff), cis[0])
         fa = f[ncore:ncore + n, ncore:ncore + n]
@@ -244,7 +259,13 @@ class MSCASPT2(_MultiState):
         roots, cis, e_cas = _states(self.mc, self.states)
         cis = self._project(cis)
         m = len(roots)
+        if self.h0 == 'koopmans' and (self.xms or self.msmr or
+                                      self.zeta is not None):
+            raise ValueError('CASPT2-K is defined for MS-CASPT2 only, not '
+                             'for XMS, XDW or the MS-MR contraction')
         if self.msmr:
+            if self.options.get('backend', 'gpu') != 'gpu':
+                raise ValueError('the MS-MR contraction runs on the GPU only')
             if self.zeta is not None or not self.xms:
                 raise ValueError('the MS-MR contraction is for XMS-CASPT2 '
                                  '(xms=True, no zeta)')
@@ -276,7 +297,10 @@ class MSCASPT2(_MultiState):
                    for c in cis]
         else:
             h0 = np.diag(e_cas)
-            pts = [self._single(C.CASPT2, root=r) for r in roots]
+            cls = C.CASPT2
+            if self.h0 == 'koopmans':
+                from electrolites.caspt2k import CASPT2K as cls
+            pts = [self._single(cls, root=r) for r in roots]
         self.pts = pts
         heff = h0.copy()
         for j, pt in enumerate(pts):
