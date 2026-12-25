@@ -100,6 +100,57 @@ def test_functional_limits_and_mu():
                    - b._libxc(b.codes[1], flat, 1)[0]).max() < 1e-9
 
 
+def _published_srpbe(rho, mu, kappa=.804, alpha_c=2.78):
+    """srPBE energy per electron written out from Goll, Werner and Stoll:
+    Eqs. (4), (5) of the 2005 article, Eqs. (3), (4), (6) of the 2006 article.
+    The uniform-gas parts are those of srLDA."""
+    b0, beta0, gamma = .06672455060314922 * np.pi ** 2 / 3, .06672455060314922, \
+        (1 - np.log(2)) / np.pi ** 2
+
+    def b_toulouse(m):
+        e = np.exp(1 / (4 * m ** 2))
+        c1, c2 = 1 + 22 * m ** 2 + 144 * m ** 4, 2 * m ** 2 * (-7 + 72 * m ** 2)
+        c3 = -864 * m ** 4 * (-1 + 2 * m ** 2)
+        c4 = m ** 2 * (-3 - 24 * m ** 2 + 32 * m ** 4
+                       + 8 * m * np.sqrt(np.pi) * erf(1 / (2 * m)))
+        return (-c1 + c2 * e) / (c3 + 54 * c4 * e)
+
+    lda = ShortRangeXC('srLDA', mu)
+    n, ex = rho[:, 0].sum(axis=0), 0
+    for r in rho:                               # Eq. (4): doubled spin densities
+        kf = (3 * np.pi ** 2 * 2 * r[0]) ** (1 / 3)
+        s, m = np.linalg.norm(2 * r[1:], axis=0) / (2 * kf * 2 * r[0]), mu / (2 * kf)
+        b = b0 / (7 / 81) * b_toulouse(m) * np.exp(-19 * m ** 2)
+        ex = ex + r[0] / n * lda._libxc(lda.codes[0], 2 * r[0], 0)[0] * (
+            1 + kappa - kappa / (1 + b * s ** 2 / kappa))
+    ec = lda._libxc(lda.codes[1], rho[:, 0], 1)[0]
+    ec0 = numint.NumInt().eval_xc_eff(',PW', rho[:, 0], 1, spin=1)[0]
+    zeta = (rho[0, 0] - rho[1, 0]) / n
+    phi = ((1 + zeta) ** (2 / 3) + (1 - zeta) ** (2 / 3)) / 2
+    ks = np.sqrt(4 * (3 * np.pi ** 2 * n) ** (1 / 3) / np.pi)
+    t2 = (np.linalg.norm(rho[:, 1:].sum(axis=0), axis=0) / (2 * phi * ks * n)) ** 2
+    beta = beta0 * (ec / ec0) ** alpha_c
+    a = beta / (gamma * (np.exp(-ec / (gamma * phi ** 3)) - 1))
+    h = gamma * phi ** 3 * np.log(1 + beta * t2 / gamma * (1 + a * t2)
+                                  / (1 + a * t2 + a ** 2 * t2 ** 2))
+    return ex + ec + h
+
+
+@pytest.mark.parametrize('mu', [.1, .4, 1., 3.])
+def test_srpbe_against_the_published_equations(mu):
+    rho = _density()
+    # exp(1/4m^2) of the printed form overflows at high density and small mu
+    kf = (6 * np.pi ** 2 * rho[:, 0].max(axis=0)) ** (1 / 3)
+    rho = rho[..., mu / (2 * kf) > .03]
+    assert rho.shape[-1] > 50
+    e = ShortRangeXC('srPBE', mu).eval(rho, 1)[0]
+    assert abs(e - _published_srpbe(rho, mu)).max() < 1e-12
+    # the test resolves the printed kappa = 0.840 and the exponent of 2005
+    if mu <= 1:
+        assert abs(e - _published_srpbe(rho, mu, kappa=.84)).max() > 1e-6
+        assert abs(e - _published_srpbe(rho, mu, alpha_c=2.83)).max() > 1e-6
+
+
 @pytest.mark.parametrize('xc', ['srLDA', 'srPBE'])
 def test_functional_potential(xc):
     rho = _density(60)[:, :1 if xc == 'srLDA' else 4]

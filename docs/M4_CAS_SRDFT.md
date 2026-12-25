@@ -53,14 +53,29 @@ $$
   `'VWN5'`. The energy enters the short-range part with $(1+4u)/(1+u)^4$,
   $u=(0.784949\,r_s\mu)^2$, which follows from Eq. (26) of the article.
   **srPBE**: the functional of Goll,
-  Werner and Stoll (GWS). Both are evaluated by libxc with the published
-  parameters.
+  Werner and Stoll (GWS) in its open-shell form of 2006. Both are evaluated by
+  libxc. The constants of srPBE are listed below.
 * **srPBE0** replaces 25 % of the short-range exchange by
   $-\tfrac12\sum_\sigma\mathrm{Tr}\,D_\sigma K^{sr}[D_\sigma]$ of the one-particle
   density matrix (`exchange='spin'`, consistent with the semilocal part and with
   ROKS). `exchange='spinfree'` uses $-\tfrac14\mathrm{Tr}\,D\,K^{sr}[D]$, Eq. (11) of
   Helmich-Paris et al. and the form in ORCA. It is the same for a singlet and
   37 mEh higher for triplet O₂.
+
+**Constants of srPBE.** The gradient coefficient of exchange is that of PBE times
+$b^T(\tilde\mu)/b^T(0)\cdot e^{-19\tilde\mu^2}$ with $\tilde\mu=\mu/2k_F$. That of
+correlation is $\beta(\mu)=\beta\,(\varepsilon_c^{sr}/\varepsilon_c)^{2.78}$, with the
+spin-polarized uniform-gas energies of Paziani et al. in the ratio and in $A$. A test
+writes out the published equations independently. Two points of the articles need care:
+
+* The article of 2005 has the exponent 2.83, fitted for the closed-shell VWN-based
+  srLDA. The article of 2006 refits it to 2.78 for the correlation energy of Paziani
+  et al. The value 2.78 is therefore the right one here, also for closed shells. With 2.83 the
+  srPBE energies of Ne, N₂ and O₂ would be 1.0 to 2.2 mEh lower ($\mu$ = 0.4 and 1).
+* Both articles print $\kappa=0.840$ and call it the original PBE value. That value is
+  0.804, so the digits are most likely interchanged. libxc, this module and, judging
+  by the comparison below, ORCA use 0.804. The printed number would lower the energies
+  by 4.6 to 8.6 mEh.
 
 Two points of the libraries matter. PySCF's `omega` argument does not reach
 `LDA_C_PW_ERF`, which then silently keeps $\mu=0.5$, and GPU4PySCF ignores the
@@ -182,6 +197,7 @@ article and in ORCA.
 | Check | Result |
 |---|---|
 | srLDA exchange against the closed form | < 1e-9 |
+| srPBE against the equations of Goll et al., spin polarized, $\mu$ = 0.1 to 3 | < 1e-12 per electron |
 | functional derivatives, finite differences | < 1e-6 |
 | $\mu\to0$: srPBE and srLDA against PBE and PW92 | < 2e-6, < 2e-7 per electron |
 | spin-free operator against the projected spin-density operator | < 1e-12 |
@@ -236,7 +252,7 @@ of ethylene agree like the state energies.
 * **srPBE.** The offset comes from the gradient coefficient of exchange,
   $b=\beta\pi^2/3=0.2195149727$ here and in libxc. With the rounded $b=0.21951$ the
   difference for Ne falls from −0.020 to −0.001 mEh ($\mu=0$), and from −0.018 to
-  −0.001 ($\mu=0.4$).
+  −0.001 ($\mu=0.4$). Goll et al. print the rounded value.
 * **CI-ctPBE and CI-ctPBE0.** The ORCA energies are reproduced for all systems and
   states, to −0.014 to −0.026 mEh, if $\partial E_c/\partial\Pi$ is left out of the Hamiltonian.
   This is the PBE offset. The derivative belongs to the published equation. The full
@@ -299,5 +315,5 @@ The definitions of the state energies, the on-top functionals and the spin-free
 exchange follow Helmich-Paris et al. The preprints of Paziani et al.
 ([cond-mat/0601343](https://arxiv.org/abs/cond-mat/0601343)) and Hedegård et al.
 ([1711.03882](https://arxiv.org/abs/1711.03882)) were used for the correlation energy
-and the spin density. The articles of Goll et al., Li Manni et al. and Rodrigues et
-al. were not consulted. The GWS functional is that of libxc.
+and the spin density. The functional was compared with both articles of Goll et al.
+The articles of Li Manni et al. and Rodrigues et al. were not consulted.

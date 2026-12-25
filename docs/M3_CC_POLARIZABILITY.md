@@ -47,13 +47,16 @@ $$A_{\mu\nu}=\langle\mu|[\bar H,\tau_\nu]|0\rangle,\quad
 $$F_{\mu\nu}=\langle 0|(1+\Lambda)[[\bar H,\tau_\mu],\tau_\nu]|0\rangle,\qquad
 (A-\omega)\,t^Y(\omega)=-\xi^Y .$$
 
-The symmetric linear-response function (Koch and Jørgensen) is
+The linear-response function is
 
 $$\langle\langle X;Y\rangle\rangle_\omega=\tfrac12 \hat C^{\pm\omega}
 \left[\eta^X t^Y(\omega)+\eta^Y t^X(-\omega)+t^X(-\omega) F t^Y(\omega)\right],
 \qquad \alpha_{XY}(\omega)=-\langle\langle \mu_X;\mu_Y\rangle\rangle_\omega ,$$
 
-where $\hat C^{\pm\omega}f(\omega)=f(\omega)+f(-\omega)^*$. The EOM form replaces
+where $\hat C^{\pm\omega}f(\omega)=f(\omega)+f(-\omega)^*$. The bracket is the result of
+Koch and Jørgensen. They do not symmetrize it. The factor $\frac12\hat C^{\pm\omega}$ is from
+Christiansen et al. (Eqs. 3.35 and 5.32) and restores the symmetry of the exact
+response function under complex conjugation with $\omega\to-\omega$. The EOM form replaces
 the bracket by $E^{XY}(\omega)+E^{YX}(-\omega)$. The sum over the EOM states can be
 done in closed form with the same first-order amplitudes,
 
@@ -61,7 +64,10 @@ $$E^{XY}(\omega)=\eta^X t^Y+\langle 0|\Lambda\, t^Y_1\,\xi^X_1|0\rangle
 -(\Lambda\xi^X)(\Lambda t^Y).$$
 
 The last two terms are products of separate contractions. They replace $F$
-and are the reason why the EOM form is not size-extensive.
+and are the reason why the EOM form is not size-extensive. This is the EOM
+polarizability of Stanton and Bartlett (J. Chem. Phys. 99, Eq. 19) and of Kobayashi et al. (Eq. 27),
+$\langle 0|(1+\Lambda)\bar X t^Y|0\rangle-\langle X\rangle\langle 0|\Lambda t^Y|0\rangle$, with
+$\langle X\rangle=\langle 0|(1+\Lambda)\bar X|0\rangle$, written with connected terms.
 
 The code forms the CCSD residual from the $T_1$-transformed Hamiltonian. It is
 linear in the Hamiltonian and quadratic in $T_2$. Derivatives along a singles
@@ -124,6 +130,27 @@ $s=0.4$).
 | GPU against CPU, 6-31G, one frozen core: DFCCSD and GPU4PySCF CCSD (H₂O), DFUCCSD on UHF and ROHF (NH₂), ω = 0, 0.1, 0.2i | LR and EOM within 1e-6 |
 | GPU relaxed-dipole route against CPU energy differences, same systems | within 1e-5 |
 
+### Published values
+
+NH₃ in the Sadlej POL basis, all electrons, against Kobayashi et al. The article does not
+print the geometry. The calculation uses the experimental structure,
+1.0124 Å and 106.67°.
+
+| Quantity (a.u.) | xx, zz here | xx, zz published |
+|---|---:|---:|
+| LR, static | 13.79, 15.68 | 13.80, 15.65 |
+| LR, ω = 0.1 | 14.29, 17.06 | 14.30, 17.06 |
+| EOM, static | 13.93, 15.82 | 13.94, 15.83 |
+| EOM, ω = 0.1 | 14.43, 17.21 | 14.44, 17.22 |
+| relaxed, static | 13.53, 15.24 | 13.55, 15.25 |
+
+Changes of 0.004 Å and 0.5° move the values by up to 0.13, so the remaining
+differences are within the uncertainty of the geometry. The values for LiH
+chains (same article) and for HF, N₂ and CH₄ (Stanton and Bartlett) were not reproduced,
+because their basis sets are not given completely. The EOM-to-LR ratio for 2 to 5 separate
+LiH molecules falls from 0.95 to 0.79 in the article and from 0.95 to 0.78 here
+in a double-zeta basis without p functions on Li.
+
 He C₆ is 1.468 (aug-cc-pVTZ) and 1.463 (aug-cc-pVQZ) a.u.
 
 ### ORCA 7
@@ -163,3 +190,9 @@ Z-vector runs, about two minutes for H₂O in 6-31G.
   [10.1063/1.464746](https://doi.org/10.1063/1.464746).
 - J. F. Stanton, R. J. Bartlett, J. Chem. Phys. 99, 5178 (1993),
   [10.1063/1.466019](https://doi.org/10.1063/1.466019).
+- A. J. Sadlej, Collect. Czech. Chem. Commun. 53, 1995 (1988),
+  [10.1135/cccc19881995](https://doi.org/10.1135/cccc19881995) (basis set, taken from
+  the Basis Set Exchange).
+
+The equations were compared with the first five articles. The article of 1993 in volume 98
+defines the EOM-CC states and transition moments, that in volume 99 the polarizability.
