@@ -32,7 +32,7 @@ CASES = {
     'zora_nuc': (dict(method='zora', potential='nuclear'), 'ZORA', 'ModelPot 1,0,0,0'),
     'zora_nuc_1c': (dict(method='zora', potential='nuclear', one_centre=True),
                     'ZORA Rel1C', 'ModelPot 1,0,0,0'),
-    'zora_sap': (dict(method='zora'), 'ZORA', ''),
+    'zora_sap': (dict(method='zora', potential='sap'), 'ZORA', ''),
 }
 
 
