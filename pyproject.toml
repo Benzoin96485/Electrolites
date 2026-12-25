@@ -26,6 +26,8 @@ dependencies = ["numpy", "pyscf>=2.8"]
 
 [project.optional-dependencies]
 test = ["pytest"]
+# electrolites.selected_ci compiles its kernels with numba
+selected-ci = ["numba"]
 # pyscf-properties (no PyPI release): the CPU reference for the NMR / SSC
 # features (tests/test_ssc_gpu.py, test_nmr_uks.py, benchmarks/ssc_bench.py,
 # nmr_uks_bench.py --cpu).  Pinned to the commit they were validated on.
