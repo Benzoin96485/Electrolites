@@ -336,6 +336,19 @@ def on_top_xc(mc, mo, dm1, dm2, grids, functional, complex_translation=True, mu=
     return total
 
 
+def check_spin(fcisolver, cis, norb, nelec):
+    """Reject states that ``fix_spin_`` left in another spin: PySCF only raises
+    their energy, so they can converge as roots of the wanted spin."""
+    target = getattr(fcisolver, 'ss_value', None)
+    if target is None:
+        return
+    from pyscf.fci import spin_op
+    for c in cis:
+        ss = spin_op.spin_square0(host(c), norb, nelec)[0]
+        if abs(ss - target) > 1e-4:
+            raise ValueError(f'a state has <S^2> = {ss:.4f}, not {target} of fix_spin_')
+
+
 def solve_linearized(mc, h1, eri, e0, nroots):
     """Lowest eigenstates of e0 + h1 + eri/2 with the CI solver of ``mc``."""
     fs = mc.fcisolver
@@ -350,13 +363,7 @@ def solve_linearized(mc, h1, eri, e0, nroots):
     e, ci = np.atleast_1d(np.asarray(e, dtype=float)), list(ci) if nroots > 1 else [ci]
     if len(e) < nroots:
         raise ValueError('the active space has fewer states than requested')
-    target = getattr(fs, 'ss_value', None)
-    if target is not None:
-        from pyscf.fci import spin_op
-        for c in ci:
-            ss = spin_op.spin_square0(host(c), mc.ncas, mc.nelecas)[0]
-            if abs(ss - target) > 1e-4:
-                raise ValueError(f'a state has <S^2> = {ss:.4f}, not {target} of fix_spin_')
+    check_spin(fs, ci, mc.ncas, mc.nelecas)
     return e, ci
 
 
@@ -368,6 +375,8 @@ def _checked(mc, functional, hybrid):
         raise ValueError('molecules only')
     if mc.ci is None or mc.mo_coeff is None or not np.all(mc.converged):
         raise ValueError('converge the CASSCF or CASCI first')
+    check_spin(mc.fcisolver, mc.ci if isinstance(mc.ci, (list, tuple)) else [mc.ci],
+               mc.ncas, mc.nelecas)
     return cplx, xc, hyb
 
 

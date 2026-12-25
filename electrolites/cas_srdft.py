@@ -90,7 +90,7 @@ class ShortRangeXC:
         energy enters the short-range part with (1 + 4u)/(1 + u)^4, u = (b0 mu)^2."""
         (e1, v1), (e2, v2) = (self._ni.eval_xc_eff(x, rho, 1, xctype='LDA', spin=spin)[:2]
                               for x in ('LDA_C_VWN', 'LDA_C_PW'))
-        n = np.maximum(rho.reshape(spin + 1, -1).sum(axis=0), 1e-300)
+        n = np.maximum(rho.reshape(spin + 1, -1).sum(axis=0), 1e-30)
         u = (ct_mcpdft.B0 * self.mu) ** 2 * (3 / (4 * np.pi * n)) ** (2 / 3)
         g = (1 + 4 * u) / (1 + u) ** 4
         # n dg/dn = -2/3 u dg/du
@@ -422,14 +422,11 @@ class CASsrDFT:
     def _check_spin(self, ci):
         """The spin density must be that of the wave function itself, and a
         ``fix_spin_`` penalty must not have entered the energy."""
-        from pyscf.fci import direct_spin1, spin_op
+        from pyscf.fci import direct_spin1
         mc = self.mc
-        target = getattr(mc.fcisolver, 'ss_value', None)
-        for c in map(host, self._list(ci)):
-            if target is not None:
-                ss = spin_op.spin_square0(c, mc.ncas, mc.nelecas)[0]
-                if abs(ss - target) > 1e-4:
-                    raise ValueError(f'a state has <S^2> = {ss:.4f}, not {target} of fix_spin_')
+        cis = [host(c) for c in self._list(ci)]
+        ct_mcpdft.check_spin(mc.fcisolver, cis, mc.ncas, mc.nelecas)
+        for c in cis:
             if self.spin_density:
                 a, b = direct_spin1.make_rdm1s(c, mc.ncas, mc.nelecas)
                 m = _spin_dm(*direct_spin1.make_rdm12(c, mc.ncas, mc.nelecas), mc.nelecas)

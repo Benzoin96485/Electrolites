@@ -513,7 +513,7 @@ def test_translated_average():
     averaged densities; the states stay orthogonal."""
     mf = scf.RHF(_mol('C 0 0 .67; C 0 0 -.67; H 0 .93 1.23; H 0 -.93 1.23; '
                       'H 0 .93 -1.23; H 0 -.93 -1.23')).run(conv_tol=1e-12)
-    sr = _run(mcscf.CASSCF(mf, 2, 2).fix_spin_(ss=0).state_average_([1 / 3] * 3))
+    sr = _run(mcscf.CASSCF(mf, 2, 2).fix_spin_(ss=0, shift=1.).state_average_([1 / 3] * 3))
     t = sr.translated()
     s = np.einsum('iab,jab->ij', *2 * (np.array(t['ci']),))
     assert abs(s - np.eye(3)).max() < 1e-8
@@ -523,11 +523,21 @@ def test_translated_average():
     total = ct_mcpdft.on_top_xc(mc, sr.mo_coeff, a, b, sr.grids, 'PBE', mu=.4)
     ref = sr.e_lr + sr.e_srh + total[0] + total[1]
     assert abs(t['e_states'].mean() - ref) < 1e-9
-    mc = mcscf.CASSCF(mf, 2, 2).fix_spin_(ss=0).state_average_([1 / 3] * 3).run()
+    mc = mcscf.CASSCF(mf, 2, 2).fix_spin_(ss=0, shift=1.).state_average_([1 / 3] * 3)
+    mc.kernel(sr.mo_coeff)
     e, ci = ct_mcpdft.ci_energies(mc, 'ctPBE')
     assert len(e) == 3 and np.all(np.diff(e) > 0)
     with pytest.raises(ValueError, match='spin free'):
         ct_mcpdft.ci_energies(mc, 'ctPBE0', hybrid='exchange')
+
+
+def test_ct_rejects_wrong_spin(o2):
+    """PySCF's spin penalty can converge a state of another spin."""
+    mc = mcscf.CASCI(o2, 4, 4).fix_spin_(ss=6)
+    mc.kernel()
+    for f in (ct_mcpdft.energy, ct_mcpdft.ci_energies):
+        with pytest.raises(ValueError, match='fix_spin_'):
+            f(mc, 'ctLDA')
 
 
 # ------------------------------------------------------------------- GPU
