@@ -100,6 +100,19 @@ def rank_one(a):
     return b
 
 
+def root_energies(text):
+    """[multiplicity, energy] of the final CI roots, for both CI codes of ORCA."""
+    out = []
+    for block in text[text.rindex('CAS-SCF STATES FOR BLOCK  0'):].split(
+            'CAS-SCF STATES FOR BLOCK')[1:]:
+        mult, n = map(int, re.search(r'MULT=\s*(\d+) NROOTS=\s*(\d+)', block).groups())
+        e = re.findall(r'^(?:STATE|ROOT)\s+\d+(?: MULT\s+\d+)?:\s+E=\s*(\S+)', block, re.M)
+        if len(e) < n:
+            raise ValueError('incomplete list of CI roots')
+        out += [[mult, float(x)] for x in e[:n]]
+    return out
+
+
 def collect(root):
     out = {}
     for name, case in CASES.items():
@@ -118,9 +131,7 @@ def collect(root):
             if k not in text:
                 continue
             t = text[k]
-            ref[k] = dict(states=[[int(m), float(e)] for m, e in
-                                  re.findall(r'^STATE\s+\d+ MULT\s+(\d+): E=\s*(\S+)',
-                                             t[t.rindex('CAS-SCF STATES FOR BLOCK  0'):], re.M)])
+            ref[k] = dict(states=root_energies(t))
             if k == 'pt2':
                 part = t[t.index('NEVPT2 TOTAL ENERGIES'):]
                 ref[k]['pt2'] = [float(x) for x in re.findall(
@@ -135,12 +146,19 @@ def collect(root):
                 t[t.rindex('Eigenvalues:     cm-1'):], re.M)]
             if k == 'xes':
                 title = title.replace('ABSORPTION', '  EMISSION')
-            ref[k]['lines'] = table(t, title)
+            ref[k]['lines'] = core_lines(table(t, title), ref[k]['levels_cm'])
         path = d/'xas.inel.casscf.rixssoc'
         if path.exists():
             ref['rixs'] = scattering(path)
         out[name] = ref
     return out
+
+
+def core_lines(lines, levels_cm):
+    """[level, level, summed strength > 1e-8] of the core lines, above 100 eV."""
+    label = level_index(np.array(levels_cm)/nist.HARTREE2WAVENUMBER)
+    out = by_level(label, [(i, f, x) for i, f, e, x in lines if e > 100.])
+    return [[int(i), int(f), float(f'{out[i, f]:.10g}')] for i, f in zip(*np.nonzero(out > 1e-8))]
 
 
 def level_index(e):
@@ -177,6 +195,12 @@ def paths(e, products):
     return np.array(out)
 
 
+def short(a):
+    """Nested list with seven digits, zero below 1e-7 of the largest value."""
+    cut = 1e-7*np.max(np.abs(a))
+    return [[float(f'{x:.6e}') if abs(x) > cut else 0 for x in row] for row in a]
+
+
 def scattering(path):
     e, products = read_rixs(path)
     fixed = [(i, f, v, rank_one(a)) for i, f, v, a in products]
@@ -192,13 +216,13 @@ def scattering(path):
     g = paths(e, fixed)
     return dict(incident_ev=x.tolist(), gamma_ev=.4, rank_one_residual=worst,
                 xx_real_minus_imaginary=same,
-                level_strength_as_written=np.einsum('fvv->fv', paths(e, products)).real.tolist(),
-                level_strength=np.einsum('fvv->fv', g).real.tolist(),
+                level_strength_as_written=short(np.einsum('fvv->fv', paths(e, products)).real),
+                level_strength=short(np.einsum('fvv->fv', g).real),
                 gram_norm=float(np.linalg.norm(g)), gram_imag=float(np.linalg.norm(g.imag)),
-                total=[total(e, fixed, w, .4) for w in x])
+                total=short([total(e, fixed, w, .4) for w in x]))
 
 
-def manifold(ref, name, ionized=False, space='ras', pt2=None, backend='cpu'):
+def manifold(ref, name, ionized=False, space='ras', pt2=None, backend='cpu', count=None):
     case = CASES[name]
     mol = molecule(ref['input']['scf'], case['basis'])
     mf = scf.ROHF(mol)
@@ -213,7 +237,7 @@ def manifold(ref, name, ionized=False, space='ras', pt2=None, backend='cpu'):
     mo = x @ q
     roots = {0.: None, 1.: None} if ionized else {.5: None, 1.5: None}
     if pt2:
-        roots = {.5: (None, None)}
+        roots = {.5: count}
     return cas_xray.states(mf, case['core'], case['valence'], case['nelec'], roots,
                            ionized=ionized, space=space, mo_coeff=mo, pt2=pt2,
                            pt2_single_cutoff=1e-6 if pt2 else None, backend=backend)
@@ -262,17 +286,14 @@ def compare(name, ref):
                 m, density='all', temperature=300., initial=2, method=method)
             out[f'{kind}: largest SOC level difference / cm-1 ({method})'] = abs(
                 rr['levels_cm']-ref[kind]['levels_cm']).max()
-        label = level_index(r['energies'])
-        lines = ref[kind]['lines']
-        hole = r['core_hole'] > .5
-        if kind == 'xas':
-            want = by_level(label, [(i, f, x) for i, f, _, x in lines if hole[f] and i < 2])
-            got = by_level(label, [(i, f, x) for i, f, x in zip(
-                r['initial'], r['final'], r['f_length']) if hole[f]])
-        else:
-            x = cas_xray.emission(r)
-            want = by_level(label, [(i, f, x) for i, f, _, x in lines if hole[i] and not hole[f]])
-            got = by_level(label, zip(x['initial'], x['final'], x['f_unweighted']))
+        label = level_index(np.array(ref[kind]['levels_cm'])/nist.HARTREE2WAVENUMBER)
+        want = np.zeros((label.max()+1,)*2)
+        for i, f, x in ref[kind]['lines']:
+            want[i, f] = x
+        x = r if kind == 'xas' else cas_xray.emission(r)
+        core = r['core_hole'][x['final' if kind == 'xas' else 'initial']] > .5
+        strength = x['f_length' if kind == 'xas' else 'f_unweighted']
+        got = by_level(label, zip(x['initial'][core], x['final'][core], strength[core]))
         out[f'{kind}: largest line strength'] = want.max()
         out[f'{kind}: largest line strength difference'] = abs(want-got).max()
         out[f'{kind}: total strength ratio'] = got.sum()/want.sum()

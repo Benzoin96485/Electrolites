@@ -135,7 +135,7 @@ Effect of the configuration space with ROHF orbitals (exact SOMF, 300 K,
 
 | System | Space | First edge level / eV | Integrated absolute difference / area |
 |---|---|---:|---:|
-| Ti(H₂O)³⁺ 2p, def2-SVP | `cvs` / `ras` | -0.004 / -0.004 | 0.005 / 0.005 |
+| [Ti(H₂O)]³⁺ 2p, def2-SVP | `cvs` / `ras` | -0.004 / -0.004 | 0.005 / 0.005 |
 | NH₂ 1s, cc-pVDZ | `cvs` / `ras` | 0.026 / 0.026 | 0.026 / 0.014 |
 
 ### ORCA 7.0.0
@@ -144,5 +144,100 @@ Effect of the configuration space with ROHF orbitals (exact SOMF, 300 K,
 (`MaxIter 1`, `refs RAS(...)`, `SOCFlags 1,4,3,0`, `SOCMaxCenter 4`). Here
 `space='ras'`, `density='all'`, `method='exact'`.
 
-@@TABLE@@
+| Largest difference | [Ti(H₂O)]³⁺, Ti 2p, def2-SVP | NH₂, N 1s, cc-pVDZ | NH₂⁺ emission, N 1s |
+|---|---:|---:|---:|
+| Spin-free roots / mixed levels | 110 / 280 | 244 / 636 | 269 / 557 |
+| Root energies, Eh | 1.3e-9 | 1.4e-10 | 1.5e-10 |
+| SOC levels, cm⁻¹ | 0.006 | 0.006 | 0.006 |
+| Strengths between mixed levels / largest strength | 2.9e-9 / 0.0730 | 8.5e-9 / 0.0420 | 1.2e-8 / 0.2206 |
 
+ORCA prints strengths to 1e-9. Sums below 1e-8 are not stored. The absorption is at 300 K. With the
+one-centre exchange preset `method='ri1x'` the Ti levels change by up to
+30 cm⁻¹.
+
+**NEVPT2.** NH₂, complete active space (7 electrons, 6 orbitals), 170
+doublets with at most one core hole. The CI energies agree within 1e-10 Eh. The
+SC-NEVPT2 shifts agree with a median difference of 2e-9 Eh and within
+2e-7 Eh for 169 states. The last one differs by 2e-5 Eh. Its shift is
+-3.1 Eh, a sign of a nearly vanishing denominator. The shifts of
+high core-hole states are not meaningful in either program. One of them is
++19 Eh and gives a warning here. The lowest core-hole state has -0.430 Eh,
+the ground state -0.122 Eh. This lowers the first edge level by 8.4 eV.
+
+**RIXS.** ORCA writes the products
+$\sqrt{p_i}\,\langle f|D_\rho|v\rangle\langle v|D_\lambda|i\rangle$ of every
+path to `*.casscf.rixssoc`. Three observations on these files:
+
+1. The real part of the xx product stands in the place of its imaginary
+   part, for every path in both files. Each product of two dipole vectors
+   has rank one. This restores the missing number, and the restored products
+   have rank one within 2e-13.
+2. The restored strengths of all paths, summed over degenerate states, agree
+   with this module within 2e-7 of the largest one. With the numbers as
+   written the difference is 11% (Ti) and 1.6% (NH₂).
+3. The interference differs. For an odd number of electrons the Gram matrix
+   $\sum_{if\rho\lambda}A_v A_w^*$ between intermediate levels, summed over
+   Kramers partners, is real by time reversal. Its relative imaginary part
+   is below 1e-12 here, but 0.32 (Ti) and 0.05 (NH₂) in the ORCA files. The
+   total maps (0.4 eV core-hole width, sum over each final level) therefore
+   differ by up to 15% and 0.6% of the peak. In a second NH₂ run with
+   almost the same orbitals the imaginary part was 0.03, although the levels
+   and strengths agreed. The products thus seem to depend on the arbitrary
+   phases of the eigenvectors. A missing complex conjugation of one dipole
+   leg would do this, and gives violations of the same size for Ti when put
+   into this module on purpose. This is likely, but not proven.
+
+The plots of `orca_mapspc` were not compared.
+
+### Cost
+
+One CPU node with 16 threads shared with other jobs, or one A100. Seconds of
+the second pass. The Ti case keeps all 110 roots, 280 levels and a map of 251
+by 111 points.
+
+| Case | CI | SOC and dipoles | Map |
+|---|---:|---:|---:|
+| [Ti(H₂O)]³⁺, CPU | 0.09 | 1.9 | 0.01 |
+| [Ti(H₂O)]³⁺, GPU | 2.8 | 1.4 | 0.01 |
+| Fe³⁺ 2p3d, def2-SVP, all 550 roots, 1512 levels, CPU (first pass) | 0.5 | 3.5 | 0.5 |
+
+`backend='gpu'` uses the GPU for the integrals, the dense diagonalization,
+the state interaction and the map. The matrix elements of the CI and the
+Davidson solver of large blocks stay on the CPU. CPU and GPU results agree
+within 1e-8 (`tests/test_cas_xray_gpu.py`). The CPU is as fast for these
+small cases.
+
+## Limits
+
+- Electric dipole transitions in the length gauge only. The quadrupole
+  intensity of metal K pre-edges is missing.
+- One set of orbitals for all states. The core-hole relaxation enters only
+  through the active space and NEVPT2, so absolute edge energies can be off
+  by several eV or more.
+- The SOMF operator is a Breit-Pauli one. There is no scalar relativity
+  (X2C references are rejected), which matters for absolute metal edges.
+- `'ras'` and `'cas'` need a complete diagonalization. `'cvs'` with more
+  than `dense_limit` determinants gives only the lowest roots of each class.
+- Transition densities use full-CI strings of the active space, which limits
+  its size to about 10 to 12 orbitals.
+- NEVPT2 shifts are diagonal and leave the CI vectors, dipoles and SOC
+  integrals unchanged. Check for small denominators.
+- Emission weights from ionization cross sections are not computed.
+- Not tested: ECPs, more than one equivalent core atom, density-fitted
+  integrals, ORCA comparison of donor-shell (1s2p) maps, comparison with
+  experiment.
+
+## Sources
+
+- D. Maganas, J. K. Kowalska, M. Nooijen, S. DeBeer, F. Neese, J. Chem.
+  Phys. 150, 104106 (2019), doi:10.1063/1.5051613 (CASCI/NEVPT2 and other
+  wavefunction methods for X-ray absorption)
+- A. Chatzis et al., J. Chem. Theory Comput. 14, 3686 (2018),
+  doi:10.1021/acs.jctc.8b00249 (CASCI/NEVPT2 K- and L-edge protocol)
+- J. Ivanic, J. Chem. Phys. 119, 9364 (2003), doi:10.1063/1.1615954 (ORMAS)
+- F. Neese, J. Chem. Phys. 122, 034107 (2005), doi:10.1063/1.1829047 (SOMF)
+- L. J. P. Ament et al., Rev. Mod. Phys. 83, 705 (2011),
+  doi:10.1103/RevModPhys.83.705 (RIXS)
+- C. Angeli, R. Cimiraglia, J.-P. Malrieu, J. Chem. Phys. 117, 9138 (2002),
+  doi:10.1063/1.1515317 (NEVPT2)
+- ORCA 7.0.0 manual, sections 3.15.18, 3.15.19 and 5.8.4

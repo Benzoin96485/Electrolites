@@ -1,11 +1,13 @@
 """CAS/RAS core spectra (electrolites.cas_xray, docs/M4_CAS_XRAY.md)."""
 import copy
+import json
 
 import numpy as np
 import pytest
 from pyscf import ao2mo, fci, gto, mcscf, mrpt, scf
 from pyscf.data import nist
 
+from benchmarks import cas_xray as bench
 from electrolites import cas_xray, qdpt, rocis_soc, somf
 from electrolites.isc.soc import SpinState, soc_matrix
 
@@ -350,6 +352,15 @@ def test_davidson_and_root_selection(ph2):
         cas_xray.states(ph2, (2, 3, 4), (7, 8, 9), 3, {.5: None}, dense_limit=1)
 
 
+def common_space_nevpt2(mc, mo, ci, e):
+    # The default of PySCF mixes the 1s orbital of occupation 2 with the inactive ones.
+    mc.mo_coeff, mc.ci, mc.e_tot = mo, ci, e
+    pt = mrpt.NEVPT(mc)
+    pt.mo_coeff, pt.ci, pt.mo_energy = mc.canonicalize(mo, ci, cas_natorb=False, verbose=0)
+    pt.canonicalized = True
+    return pt.kernel()
+
+
 def test_nevpt2_shifts(nh2):
     m = cas_xray.states(nh2, 0, (2, 3, 4), 5, {.5: (2, 1)}, space='cas', pt2='sc-nevpt2')
     sec = m.sectors[.5]
@@ -360,7 +371,9 @@ def test_nevpt2_shifts(nh2):
     mc.fcisolver.conv_tol = 1e-12
     mc.kernel(m.mo)
     for root in range(2):
-        e = mrpt.NEVPT(mc, root=root).kernel()
+        single = mcscf.CASCI(nh2, 4, (4, 3), ncore=1)
+        single.fcisolver = fci.direct_spin1.FCI()
+        e = common_space_nevpt2(single, m.mo, mc.ci[root], mc.e_tot[root])
         assert abs(mc.e_tot[root]-sec['ci_energy'][root]) < 1e-9
         assert abs(e-sec['shift'][root]) < 1e-7
     assert abs(sec['energy']-sec['ci_energy']-sec['shift']).max() < 1e-12
@@ -388,3 +401,29 @@ def test_split_multiplets_are_rejected(copper):
         cas_xray.couple(m, density='scf', initial=3)
     with pytest.raises(ValueError, match='populations'):
         cas_xray.emission(cas_xray.couple(m, density='scf'), 'hot')
+
+
+@pytest.fixture(scope='module')
+def orca():
+    return json.loads(bench.DATA.read_text())
+
+
+def test_orca_l_edge_and_rixs_paths(orca):
+    ref = orca['ti']
+    out = bench.compare('ti', dict(ref, xas=dict(ref['xas'])))
+    assert out['xas: largest root energy difference / Eh'] < 3e-9
+    assert out['xas: largest SOC level difference / cm-1 (exact)'] < .01
+    assert out['xas: largest line strength difference'] < 2e-8
+    assert out['rixs: strength per path of levels, largest difference / largest '
+               '(level_strength)'] < 1e-6
+    ours, theirs = out['rixs: imaginary part of the Gram matrices (here, ORCA)']
+    assert ours < 1e-10 < .1 < theirs
+
+
+def test_orca_nevpt2_shifts_of_valence_and_core_hole_states(orca):
+    ref = orca['nh2']
+    sec = bench.manifold(ref, 'nh2', space='cas', pt2='sc-nevpt2', count=(3, 3)).sectors[.5]
+    e, total = np.array(ref['pt2']['states'])[:, 1], np.array(ref['pt2']['pt2'])
+    pick = [abs(e-x).argmin() for x in sec['ci_energy']]
+    assert abs(e[pick]-sec['ci_energy']).max() < 1e-9
+    assert abs((total-e)[pick]-sec['shift']).max() < 1e-7
