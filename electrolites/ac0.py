@@ -1,0 +1,684 @@
+"""AC0 and NEVPTS correlation energies on a CASSCF/CASCI reference
+(docs/M4_AC0.md).
+
+Both methods describe the zeroth-order excitations of Dyall's Hamiltonian
+H0 by one-body operators O_m = sum_pq Z_pq E_pq, which fall into four
+blocks: core -> virtual, core -> active, active -> virtual and active ->
+active.  With omega_m the excitation energies, T^m_pq the transition
+densities <0|E_pq O_m|0> and Q_mn the coupling of two excitations through
+the full H,
+
+    E = -1/2 sum_mn [sum_pqrs' (pq|rs) T^m_pq T^n_rs] Q_mn
+                    / (omega_m + omega_n),
+
+the prime leaving out the terms with all four indices active.
+
+AC0 (Pernal 2018): extended RPA about |0>, metric <[O+, O]>,
+    Q_mn = -<[O_m, [H, O_n]]>, reduced density matrices up to rank 2.
+NEVPTS (Guo, Pernal 2025): eigenvectors of H0 in the functions E_tu|0>,
+    metric <O+ O>, Q_mn = <H O_m O_n>, density matrices up to rank 3.
+
+They differ only in the active -> active block.  ``adiabatic_connection``
+integrates the full extended RPA over the coupling strength for small
+systems; its slope at zero coupling is AC0.
+"""
+import numpy as np
+
+from pyscf import ao2mo, fci, lib, scf
+from pyscf.fci import rdm
+
+from electrolites._population import host
+
+COMPONENTS = ('ia,jb', 'ia,jt', 'ia,tb', 'it,ju', 'ta,ub', 'it,uv',
+              'ta,uv', 'ia,tu', 'it,ua')
+NEVPT2_CLASSES = {'V0_ijab': ('ia,jb',), 'V1_ija': ('ia,jt',),
+                  'Vm1_iab': ('ia,tb',), 'V2_ij': ('it,ju',),
+                  'Vm2_ab': ('ta,ub',), 'V1_i': ('it,uv',),
+                  'Vm1_a': ('ta,uv',), 'V0_ia': ('ia,tu', 'it,ua')}
+
+
+def _es(spec, *ops):
+    """einsum on the operands' backend."""
+    if any(hasattr(x, '__cuda_array_interface__') for x in ops):
+        import cupy
+        return cupy.einsum(spec, *ops, optimize=True)
+    return np.einsum(spec, *ops, optimize=True)
+
+
+# ------------------------------------------------------- active operators
+def double_commutator(h, g, d1, d2):
+    """<[E_tu, [H, E_vw]]>, H = sum h E + 1/2 sum (pq|rs) e_pq,rs, from
+    d1 = <E_pq> and d2 = <e_pq,rs> (all indices in one orbital space)."""
+    one = np.eye(h.shape[0])
+    # [H, E_vw] = sum_p h_pv E_pw - sum_q h_wq E_vq
+    #             + sum (pv|rs) e_pw,rs - sum (wq|rs) e_vq,rs
+    fock = h @ d1 + _es('pqrs,tqrs->pt', g, d2)
+    out = _es('uv,tw->tuvw', h, d1) + _es('wt,vu->tuvw', h, d1)
+    out -= _es('wt,vu->tuvw', one, fock) + _es('vu,wt->tuvw', one, fock)
+    out += _es('uvrs,twrs->tuvw', g, d2) + _es('wtrs,vurs->tuvw', g, d2)
+    out -= _es('pvrt,pwru->tuvw', g, d2) - _es('pvus,pwts->tuvw', g, d2)
+    out += _es('wqrt,vqru->tuvw', g, d2) - _es('wqus,vqts->tuvw', g, d2)
+    return out
+
+
+def erpa_modes(ldc, occ, thresh=1e-4, null='drop', pairs=None):
+    """Excitations sum Z_tu E_tu of the extended RPA with double
+    commutators ``ldc`` = <[E_tu, [H, E_vw]]> in natural orbitals with
+    occupations ``occ`` (0..2): (omega, Z[t, u, mode]).
+
+    Rotations of two orbitals with |n_t - n_u| <= thresh have no metric.
+    null='drop' leaves them out, as p > q in natural orbitals does for the
+    diagonal E_tt.  'limit' eliminates them from the equations of the others
+    instead (Schur complement, the limit n_t -> n_u); its E_tu + E_ut part
+    depends on how degenerate natural orbitals are oriented."""
+    if null not in ('drop', 'limit'):
+        raise ValueError("null must be 'drop' or 'limit'")
+    n = len(occ)
+    if pairs is None:
+        pairs = [(t, u) if occ[u] >= occ[t] else (u, t)
+                 for t in range(n) for u in range(t)]
+    if not pairs:
+        return np.zeros(0), np.zeros((n, n, 0))
+    t, u = np.array(pairs).T
+    l2 = [ldc[a[:, None], b[:, None], c[None], d[None]]
+          for a, b, c, d in ((t, u, t, u), (u, t, t, u), (t, u, u, t),
+                             (u, t, u, t))]
+    mp = -(l2[0] - l2[1] - l2[2] + l2[3])        # kappa = E_tu - E_ut
+    mm = l2[0] + l2[1] + l2[2] + l2[3]           # pi = E_tu + E_ut
+    mp, mm = .5 * (mp + mp.T), .5 * (mm + mm.T)
+    metric = 2 * (occ[u] - occ[t])
+    keep = metric > 2 * thresh
+    nul = ~keep
+    slave = []
+    if null == 'limit' and nul.any() and keep.any():
+        red = []
+        for m in (mp, mm):
+            x = -np.linalg.pinv(m[np.ix_(nul, nul)], rcond=1e-6,
+                                hermitian=True) @ m[np.ix_(nul, keep)]
+            if abs(m[np.ix_(nul, nul)]).max(initial=0) < 1e-8:
+                x[:] = 0
+            slave.append(x)
+            red.append(m[np.ix_(keep, keep)] + m[np.ix_(keep, nul)] @ x)
+        mp, mm = red
+    else:
+        mp, mm = mp[np.ix_(keep, keep)], mm[np.ix_(keep, keep)]
+    s = 1 / np.sqrt(metric[keep])
+    w, x, y = _solve_erpa(s[:, None] * mp * s, s[:, None] * mm * s)
+    x, y = s[:, None] * x, s[:, None] * y
+    a = np.zeros((len(t), len(w)))
+    b = np.zeros_like(a)
+    a[keep], b[keep] = x, y
+    if slave:
+        a[nul], b[nul] = slave[0] @ x, slave[1] @ y
+    z = np.zeros((n, n, len(w)))
+    z[t, u] = a + b
+    z[u, t] = b - a
+    return w, z
+
+
+def _solve_erpa(ap, am):
+    """A+ x = w y, A- y = w x, 2 x.y = 1.  Negative w is possible for an
+    excited reference state."""
+    n = len(ap)
+    if n == 0:
+        return np.zeros(0), np.zeros((0, 0)), np.zeros((0, 0))
+    e, v = np.linalg.eigh(am)
+    ep = np.linalg.eigvalsh(ap)
+    if e[0] > 1e-10 and ep[0] > 1e-10:
+        r = (v * np.sqrt(e)) @ v.T
+        w2, c = np.linalg.eigh(r @ ap @ r)
+        w = np.sqrt(w2)
+        x = r @ c / np.sqrt(2 * w)
+        return w, x, ap @ x / w
+    w2, x = np.linalg.eig(am @ ap)
+    scale = max(1., abs(w2).max())
+    if abs(w2.imag).max() > 1e-7 * scale or w2.real.min() < 1e-10:
+        raise ValueError('the extended RPA of the active space has zero or '
+                         'imaginary excitation energies: the reference is '
+                         'not a stationary CAS state, or AC0 is not defined '
+                         'for it')
+    order = np.argsort(w2.real)
+    w2, x = w2.real[order], x[:, order]
+    if np.iscomplexobj(x):              # degenerate pairs split by noise
+        x = np.where(abs(x.imag).max(0) > abs(x.real).max(0), x.imag, x.real)
+    w = np.sqrt(w2)
+    ws, xs = [], []
+    k = 0
+    while k < n:
+        m = k + 1
+        while m < n and w[m] - w[m - 1] < 1e-6:
+            m += 1
+        q = np.linalg.qr(x[:, k:m])[0]
+        s, c = np.linalg.eigh(2 * q.T @ ap @ q / w[k:m].mean())
+        if abs(s).min() < 1e-10:
+            raise ValueError('extended RPA excitation without norm')
+        xs.append(q @ c / np.sqrt(abs(s)))
+        ws.append(np.sign(s) * w[k:m].mean())
+        k = m
+    w, x = np.concatenate(ws), np.hstack(xs)
+    return w, x, ap @ x / w
+
+
+def _singles_modes(h, g, d1, p2, p3, thresh):
+    """NEVPTS: H0 in the functions (E_tu - <E_tu>)|0>: (omega, Z) with
+    sum Z_tu <E_tu> = 0.  p2, p3 are plain operator products <E E>,
+    <E E E>.  |0> itself is not an excitation: with it, the energy
+    expression would keep the Coulomb field of the active density."""
+    n = h.shape[0]
+    # <E_ut (E_pw E_rs - d_wr E_ps)> is needed for [H, E_vw]
+    s = p2.transpose(1, 0, 2, 3)                       # <E_ut E_vw>
+    e2 = _es('utpwrs->tupwrs', p3)
+    e2 = e2 - _es('wr,utps->tupwrs', np.eye(n), p2)
+    a = _es('pv,tupw->tuvw', h, s) - _es('wq,tuvq->tuvw', h, s)
+    a += _es('pvrs,tupwrs->tuvw', g, e2) - _es('wqrs,tuvqrs->tuvw', g, e2)
+    s, a = s.reshape(n * n, -1), a.reshape(n * n, -1)
+    s = s - np.outer(d1, d1)
+    w, z = _gen_eig(.5 * (a + a.T), .5 * (s + s.T), thresh)
+    # sum_t E_tt is a number: use it to set <sum Z E> to zero
+    z -= np.outer(np.eye(n), d1.ravel() @ z) / np.trace(d1)
+    return w, z.reshape(n, n, -1)
+
+
+def _gen_eig(a, s, thresh):
+    """a c = w s c in the range of the metric s above thresh."""
+    e, v = np.linalg.eigh(s)
+    x = v[:, e > thresh] / np.sqrt(e[e > thresh])
+    w, u = np.linalg.eigh(x.T @ a @ x)
+    return w, x @ u
+
+
+class ActiveSpace:
+    """Zeroth-order excitations that involve active orbitals.
+
+    h : core-dressed one-electron integrals, g : (tu|vw), d1 = <E_tu>,
+    d2 = <e_tu,vw>, all in the natural orbitals; p3 = <E E E> (NEVPTS)."""
+
+    def __init__(self, h, g, d1, d2, p3=None, metric_thresh=1e-8,
+                 occ_thresh=1e-4, null='drop', negative='drop'):
+        n = len(h)
+        one = np.eye(n)
+        self.h, self.g, self.d1, self.d2, self.p3 = h, g, d1, d2, p3
+        self.eta = 2 * one - d1
+        self.p2 = d2 + _es('uv,tw->tuvw', one, d1)     # <E_tu E_vw>
+        # core -> active: <E_xy E_iw E_ti>
+        self.phi = 2 * _es('wt,xy->wxyt', one, d1) \
+            - _es('xytw->wxyt', self.p2)
+        kp = self.eta @ h + _es('purs,prst->tu', g, self.phi)
+        # active -> virtual
+        km = -(d1 @ h) - _es('uqrs,tqrs->tu', g, d2)
+        self.ep, self.cp = _gen_eig(.5 * (kp + kp.T), self.eta, metric_thresh)
+        self.em, self.cm = _gen_eig(.5 * (km + km.T), d1, metric_thresh)
+        self.tp = self.eta @ self.cp                   # <E_iw O>
+        self.tm = d1 @ self.cm                         # <E_wa O>
+        if p3 is None:
+            self.w, self.z = erpa_modes(double_commutator(h, g, d1, d2),
+                                        np.diag(d1), occ_thresh, null)
+            self.t = _es('yvm,xv->xym', self.z, d1) \
+                - _es('uxm,uy->xym', self.z, d1)
+        else:
+            self.w, self.z = _singles_modes(h, g, d1, self.p2, p3,
+                                            metric_thresh)
+            self.t = _es('xyuv,uvm->xym', self.p2, self.z)
+        self.omitted = np.zeros(0)
+        if negative not in ('drop', 'keep'):
+            raise ValueError("negative must be 'drop' or 'keep'")
+        if negative == 'drop':
+            k = self.w > 0
+            self.omitted = self.w[~k]
+            self.w, self.z, self.t = self.w[k], self.z[..., k], self.t[..., k]
+        self.hole2 = (4 * _es('tv,uw->vtwu', one, one)
+                      - 2 * _es('uv,tw->vtwu', one, one)
+                      - 2 * _es('vt,uw->vtwu', one, d1)
+                      - 2 * _es('uw,tv->vtwu', one, d1)
+                      + _es('uv,tw->vtwu', one, d1)
+                      + _es('tw,uv->vtwu', one, d1)
+                      + _es('tvuw->vtwu', d2))
+
+
+# ------------------------------------------------- couplings Q_mn, raw
+def _brillouin(ac, xp, fca, fva, gca, gva):
+    """<H E_ti> and <H E_at>: zero for stationary orbitals."""
+    d1, d2, eta, phi = (xp.asarray(x) for x in (ac.d1, ac.d2, ac.eta, ac.phi))
+    bc = fca @ eta + _es('iwxy,wxyt->it', gca, phi)
+    bv = fva @ d1 + _es('avxy,vtxy->at', gva, d2)
+    return bc, bv
+
+
+def _couple_vi(ac, xp, f, g, b):
+    """Core -> active with active -> active, [i, t, u, v] for E_ti E_uv:
+    g = (iw|xy).  AC0: -<[E_ti, [H, E_uv]]>, the mean of both orders of the
+    double commutator (they differ by ``b`` = <H E_ti>); NEVPTS:
+    <H E_ti E_uv>."""
+    if ac.p3 is None:
+        eta, phi = xp.asarray(ac.eta), xp.asarray(ac.phi)
+        q = _es('iu,vt->ituv', f, eta) + _es('iuxy,vxyt->ituv', g, phi)
+        q += _es('iwxu,wxvt->ituv', g, phi) - _es('iwvy,wuyt->ituv', g, phi)
+        return q - .5 * _es('tv,iu->ituv', xp.eye(len(eta)), b)
+    d1, p2, p3 = (xp.asarray(x) for x in (ac.d1, ac.p2, ac.p3))
+    q = 2 * _es('it,uv->ituv', f, d1) - _es('iw,twuv->ituv', f, p2)
+    q += 2 * _es('itxy,xyuv->ituv', g, p2) - _es('iwxy,xytwuv->ituv', g, p3)
+    return q
+
+
+def _couple_vii(ac, xp, f, g, b):
+    """Active -> virtual with active -> active, [a, t, u, z] for
+    E_at E_uz: g = (av|xy)."""
+    d1, d2 = xp.asarray(ac.d1), xp.asarray(ac.d2)
+    if ac.p3 is None:
+        q = -_es('az,ut->atuz', f, d1) - _es('azxy,utxy->atuz', g, d2)
+        q += _es('avxu,vtxz->atuz', g, d2) - _es('avzy,vtuy->atuz', g, d2)
+        return q + .5 * _es('tu,az->atuz', xp.eye(len(d1)), b)
+    p2, p3 = xp.asarray(ac.p2), xp.asarray(ac.p3)
+    q = _es('av,vtuz->atuz', f, p2) + _es('avxy,vtxyuz->atuz', g, p3)
+    return q - _es('avty,vyuz->atuz', g, p2)
+
+
+# --------------------------------------------------------------- integrals
+class _Exact:
+    """(ip|jq), i and j occupied (core or active), on the host in full."""
+
+    def __init__(self, mol, blocks, xp):
+        self.xp = xp
+        occ = np.hstack((blocks['c'], blocks['a']))
+        nc, na, nv = (blocks[k].shape[1] for k in 'cav')
+        self.sl = {'c': slice(0, nc), 'a': slice(nc, nc + na),
+                   'v': slice(nc + na, nc + na + nv)}
+        o, m = nc + na, nc + na + nv
+        both = np.hstack((occ, blocks['v']))
+        self.eri = ao2mo.general(mol, (occ, both, occ, both),
+                                 compact=False).reshape(o, m, o, m)
+
+    def __call__(self, s1, s2, s3, s4, sl=slice(None)):
+        """(12|34) with the first index restricted to ``sl``."""
+        perm = [0, 1, 2, 3]
+        if s1 == 'v':
+            s1, s2, perm[0], perm[1] = s2, s1, 1, 0
+        if s3 == 'v':
+            s3, s4, perm[2], perm[3] = s4, s3, 3, 2
+        ix = [self.sl[s] for s in (s1, s2, s3, s4)]
+        k = perm.index(0)
+        a = ix[k]
+        ix[k] = slice(a.start + (sl.start or 0), a.stop if sl.stop is None
+                      else min(a.stop, a.start + sl.stop))
+        return self.xp.asarray(self.eri[tuple(ix)].transpose(perm))
+
+
+class _Fitted:
+    """(pq|rs) = sum_P L_pq^P L_rs^P; ``lmo(c1, c2)`` gives L[p, q, P]."""
+
+    def __init__(self, lmo, blocks):
+        self.lmo, self.blocks, self.cache = lmo, blocks, {}
+
+    def _get(self, s1, s2):
+        if (s1, s2) not in self.cache:
+            if (s2, s1) in self.cache:
+                return self.cache[s2, s1].transpose(1, 0, 2)
+            self.cache[s1, s2] = self.lmo(self.blocks[s1], self.blocks[s2])
+        return self.cache[s1, s2]
+
+    def __call__(self, s1, s2, s3, s4, sl=slice(None)):
+        a, b = self._get(s1, s2)[sl], self._get(s3, s4)
+        shape = a.shape[:2] + b.shape[:2]
+        return (a.reshape(-1, a.shape[2]) @ b.reshape(-1, b.shape[2]).T
+                ).reshape(shape)
+
+
+def _host_lmo(dfobj):
+    def lmo(c1, c2):
+        nao, out = c1.shape[0], []
+        for cd in dfobj.loop():
+            full = lib.unpack_tril(cd) if cd.shape[1] != nao * nao \
+                else cd.reshape(-1, nao, nao)
+            out.append(_es('Ppq,pi,qj->ijP', full, c1, c2))
+        return np.concatenate(out, axis=2)
+    return lmo
+
+
+# ------------------------------------------------------------- energies
+def _pair_energies(ac, xp, ei, ea, fca, fva, fcv, fcvs, eri, block=None):
+    """The nine components.  fca, fva, fcv: h + core mean field; fcvs: the
+    full Fock matrix (core, virtual)."""
+    nc, nv, n = len(ei), len(ea), len(ac.h)
+    out = dict.fromkeys(COMPONENTS, 0.)
+    ei, ea = xp.asarray(ei), xp.asarray(ea)
+    ep, em, w, cp, cm, tp, tm, t, z = (xp.asarray(x) for x in (
+        ac.ep, ac.em, ac.w, ac.cp, ac.cm, ac.tp, ac.tm, ac.t, ac.z))
+    d1, eta, p2 = (xp.asarray(x) for x in (ac.d1, ac.eta, ac.p2))
+    one = xp.eye(n)
+    dmin = []
+    if block is None:
+        block = max(1, int(2e8 // max(1, nc * nv * max(nv, 1))))
+    eia = ea[None] - ei[:, None]                       # [i, a]
+    ejl = ep[None] - ei[:, None] if n else None        # [j, lambda]
+    eka = em[:, None] + ea[None] if n else None        # [kappa, a]
+
+    def add(name, num, den):
+        if num.size:
+            dmin.append(float(abs(den).min()))
+            out[name] -= float((num / den).sum())
+
+    for i0 in range(0, nc, block):
+        sl = slice(i0, min(nc, i0 + block))
+        g = eri('c', 'v', 'c', 'v', sl)
+        add('ia,jb', g * (2 * g - g.transpose(0, 3, 2, 1)),
+            eia[sl, :, None, None] + eia[None, None])
+        if n == 0:
+            continue
+        g = _es('iajt,tl->iajl', eri('c', 'v', 'c', 'a', sl), tp)
+        # (ja|il) needs the other core index in this block
+        x = _es('itja,tl->iajl', eri('c', 'a', 'c', 'v', sl), tp)
+        add('ia,jt', g * (2 * g - x),
+            eia[sl, :, None, None] + ejl[None, None])
+        g = _es('iatb,tk->iakb', eri('c', 'v', 'a', 'v', sl), tm)
+        add('ia,tb', g * (2 * g - g.transpose(0, 3, 2, 1)),
+            eia[sl, :, None, None] + eka[None, None])
+    grad = float(abs(xp.asarray(fcvs)).max()) * 2 if nc * nv else 0.
+    if n == 0:
+        return out, min(dmin, default=np.inf), grad
+
+    if nc:
+        g = eri('c', 'a', 'c', 'a')
+        q = _es('ivjw,vtwu,tl,um->iljm', g, xp.asarray(ac.hole2), cp, cp)
+        add('it,ju', .5 * _es('ivjw,vl,wm->iljm', g, tp, tp) * q,
+            ejl[:, :, None, None] + ejl[None, None])
+    for a0 in range(0, nv, block):
+        sl = slice(a0, min(nv, a0 + block))
+        g = eri('v', 'a', 'v', 'a', sl)
+        q = _es('avbw,vtwu,tk,ul->akbl', g, xp.asarray(ac.d2), cm, cm)
+        add('ta,ub', .5 * _es('avbw,vk,wl->akbl', g, tm, tm) * q,
+            eka.T[sl, :, None, None] + eka.T[None, None])
+
+    gca = eri('c', 'a', 'a', 'a')
+    gva = eri('v', 'a', 'a', 'a')
+    fca, fva, fcv, fcvs = (xp.asarray(x) for x in (fca, fva, fcv, fcvs))
+    bc, bv = _brillouin(ac, xp, fca, fva, gca, gva)
+    grad = max([grad] + [float(abs(x).max()) for x in (bc, bv) if x.size])
+    if nc:
+        q = _es('ituv,tl,uvm->ilm', _couple_vi(ac, xp, fca, gca, bc),
+                cp, z)
+        add('it,uv', _es('iwxy,wl,xym->ilm', gca, tp, t) * q,
+            ejl[:, :, None] + w)
+    if nv:
+        q = _es('atuv,tk,uvm->akm', _couple_vii(ac, xp, fva, gva, bv),
+                cm, z)
+        add('ta,uv', _es('awxy,wk,xym->akm', gva, tm, t) * q,
+            eka.T[:, :, None] + w)
+    if nc and nv:
+        gd = eri('c', 'v', 'a', 'a')
+        gx = eri('c', 'a', 'v', 'a')                   # (iw|av)
+        g = _es('iaxy,xym->iam', gd, t)
+        q = 2 * g - _es('iyax,xym->iam', gx, t)
+        add('ia,tu', g * q, eia[:, :, None] + w)
+        q = _es('ia,ut->iatu', fcv, eta)
+        q += 2 * _es('iavw,vw,ut->iatu', gd, d1, one) \
+            - _es('iavw,vwut->iatu', gd, p2)
+        q += 2 * _es('iuav,vt->iatu', gx, d1) - _es('iwav,vtuw->iatu', gx, p2)
+        q -= _es('ia,ut->iatu', fcvs, one)             # mean of both orders
+        q = _es('iatu,tk,ul->iakl', q, cm, cp)
+        add('it,ua', _es('iwav,wl,vk->iakl', gx, tp, tm) * q,
+            ejl[:, None, None, :] + eka.T[None, :, :, None])
+    return out, min(dmin, default=np.inf), grad
+
+
+# --------------------------------------------------------------- reference
+def _reference(mc, root):
+    from pyscf.mcscf import casci
+    if hasattr(mc.mol, 'lattice_vectors'):
+        raise NotImplementedError('molecular references only')
+    if not isinstance(mc, casci.CASBase):
+        raise TypeError('expected a restricted CASCI or CASSCF object')
+    ci, e = mc.ci, mc.e_tot
+    if ci is None:
+        raise ValueError('run the CASCI or CASSCF first')
+    if not np.all(mc.converged):
+        raise ValueError('the CASCI or CASSCF is not converged')
+    if isinstance(ci, (list, tuple)):
+        if not 0 <= root < len(ci):
+            raise ValueError(f'root {root} is not among the {len(ci)} states')
+        ci = ci[root]
+        es = getattr(mc, 'e_states', None)
+        e = es[root] if es is not None else np.atleast_1d(e)[root]
+    elif root:
+        raise ValueError('the reference has one state (root 0)')
+    ci = np.asarray(host(ci))
+    if np.iscomplexobj(ci) or np.iscomplexobj(mc.mo_coeff):
+        raise NotImplementedError('real wave functions only')
+    na, nb = mc.nelecas
+    shape = tuple(fci.cistring.num_strings(mc.ncas, k) for k in (na, nb))
+    if mc.ncas and ci.shape != shape:
+        raise ValueError('expected a full CI vector of the active space')
+    return np.asarray(host(mc.mo_coeff)), ci, float(e)
+
+
+class _Setup:
+    """Orbitals, integrals and active-space data of one state."""
+
+    def __init__(self, mc, root, nfrozen, density_fit, auxbasis, backend):
+        mo, ci, self.e_ref = _reference(mc, root)
+        ncore, n = mc.ncore, mc.ncas
+        if not 0 <= nfrozen <= ncore:
+            raise ValueError('nfrozen must lie between 0 and ncore')
+        from pyscf.mcscf import df as mcdf
+        ref_df = isinstance(mc, mcdf._DFCAS)
+        gpu_ref = type(mc).__module__.startswith('electrolites') or any(
+            c.__module__ == 'electrolites.casscf_gpu' for c in type(mc).__mro__)
+        if gpu_ref and hasattr(mc, 'with_df') and not ref_df:
+            from electrolites.casscf_gpu import _GPUCAS
+            ref_df = isinstance(mc, _GPUCAS)
+        use_df = ref_df if density_fit is None else bool(density_fit)
+        if backend is None:
+            backend = 'gpu' if gpu_ref else 'cpu'
+        if backend not in ('cpu', 'gpu'):
+            raise ValueError("backend must be 'cpu' or 'gpu'")
+        if backend == 'gpu':
+            import cupy as xp
+        else:
+            xp = np
+        self.xp, self.backend, self.use_df = xp, backend, use_df
+        nocc = ncore + n
+        nelec = mc.nelecas
+        if n:
+            d1, d2 = fci.direct_spin1.make_rdm12(ci, n, nelec)
+        else:
+            d1, d2 = np.zeros((0, 0)), np.zeros((0,) * 4)
+        d1 = .5 * (d1 + d1.T)
+        occ, u = np.linalg.eigh(-d1)
+        self.occ, mo = -occ, mo.copy()
+        mo[:, ncore:nocc] = mo[:, ncore:nocc] @ u
+        self.rot = u
+        self.d1 = u.T @ d1 @ u
+        self.d2 = _es('pqrs,pi,qj,rk,sl->ijkl', d2, u, u, u, u)
+        self.ci, self.n, self.nelec = ci, n, nelec
+
+        lmo = None
+        if use_df:
+            lmo, getjk = self._fitting(mc, ref_df, auxbasis)
+        elif ref_df:
+            def getjk(dms):
+                return scf.hf.get_jk(mc.mol, dms)
+        else:
+            def getjk(dms):
+                return mc.get_jk(mc.mol, dms)
+        cc, ca = mo[:, :ncore], mo[:, ncore:nocc]
+        dms = np.array([2 * cc @ cc.T, ca @ self.d1 @ ca.T])
+        vj, vk = (np.asarray(host(x)) for x in getjk(dms))
+        v = vj - .5 * vk
+        fc = np.asarray(host(mc.get_hcore())) + v[0]   # h + core field
+        f = fc + v[1]
+        for a, b in ((nfrozen, ncore), (nocc, mo.shape[1])):
+            if b > a:
+                mo[:, a:b] = mo[:, a:b] @ np.linalg.eigh(
+                    mo[:, a:b].T @ f @ mo[:, a:b])[1]
+        self.mo = mo
+        c = dict(c=mo[:, nfrozen:ncore], a=mo[:, ncore:nocc], v=mo[:, nocc:])
+        self.blocks = c
+        self.fock_core = {x + y: c[x].T @ fc @ c[y]
+                          for x, y in ('ca', 'va', 'cv', 'aa')}
+        self.fcv = c['c'].T @ f @ c['v']
+        self.ei = np.einsum('pi,pq,qi->i', c['c'], f, c['c'])
+        self.ea = np.einsum('pi,pq,qi->i', c['v'], f, c['v'])
+        self.eri = _Fitted(lmo, c) if use_df else _Exact(mc.mol, c, xp)
+        self.gact = np.asarray(host(self.eri('a', 'a', 'a', 'a')))
+
+    def _fitting(self, mc, ref_df, auxbasis):
+        dfobj = getattr(mc, 'with_df', None) if ref_df else None
+        reuse = auxbasis is None
+        if self.backend == 'gpu':
+            from electrolites.casscf_gpu import GPUDF
+            if not (reuse and isinstance(dfobj, GPUDF)):
+                dfobj = GPUDF(mc.mol, auxbasis or
+                              getattr(dfobj, 'auxbasis', None))
+            return (lambda a, b: self.xp.asarray(dfobj.lmo(
+                self.xp.asarray(a), self.xp.asarray(b)))), dfobj.get_jk
+        from pyscf import df
+        if not (reuse and isinstance(dfobj, df.DF)):
+            aux = auxbasis or getattr(dfobj, 'auxbasis', None)
+            dfobj = df.DF(mc.mol, aux or df.make_auxbasis(mc.mol))
+        return _host_lmo(dfobj), lambda d: dfobj.get_jk(d, hermi=1)
+
+    def product3(self):
+        """<E_pq E_rs E_tu> in the natural orbitals."""
+        if self.backend == 'gpu':
+            from electrolites.nevpt2_gpu import make_dm123_f3
+            p3 = make_dm123_f3(self.ci, None, self.n, self.nelec,
+                               with_f3=False)[2]
+        else:
+            p3 = rdm.make_dm123('FCI3pdm_kern_sf', self.ci, self.ci, self.n,
+                                self.nelec)[2]
+        for _ in range(6):                   # rotate the last axis to front
+            p3 = np.tensordot(p3, self.rot, axes=(0, 0))
+        return p3
+
+
+def analyze(mc, method='AC0', root=0, nfrozen=0, density_fit=None,
+            auxbasis=None, backend=None, metric_thresh=1e-8,
+            occ_thresh=1e-4, null='drop', negative='drop'):
+    """AC0 or NEVPTS energy of one state of a CASCI/CASSCF object.
+
+    root : state of a multi-root or state-averaged reference; its own
+        density matrices define H0.
+    nfrozen : lowest core orbitals left uncorrelated.
+    density_fit, auxbasis : None follows the reference.
+    backend : 'cpu', 'gpu' or None (as the reference).
+    metric_thresh : smallest metric eigenvalue kept (occupations 0 and 2
+        have none).
+    occ_thresh, null : see ``erpa_modes`` (AC0 only).  AC0 changes abruptly
+        when a pair of fractional occupations becomes equal; the result
+        'equal_occupations' counts the pairs treated so.
+    negative : 'drop' (published AC0, ORCA) or 'keep' active excitations
+        below the reference state (excited roots only).
+
+    Returns a dict (energies in hartree).  'brillouin' is the largest
+    |<H E_pq>| between the orbital spaces: zero for state-specific CASSCF."""
+    name = method.upper()
+    if name not in ('AC0', 'NEVPTS'):
+        raise ValueError("method must be 'AC0' or 'NEVPTS'")
+    s = _Setup(mc, root, nfrozen, density_fit, auxbasis, backend)
+    p3 = s.product3() if name == 'NEVPTS' and s.n else None
+    ac = ActiveSpace(s.fock_core['aa'], s.gact, s.d1, s.d2, p3,
+                     metric_thresh, occ_thresh, null, negative)
+    comp, dmin, grad = _pair_energies(
+        ac, s.xp, s.ei, s.ea, s.fock_core['ca'], s.fock_core['va'],
+        s.fock_core['cv'], s.fcv, s.eri)
+    corr = sum(comp.values())
+    n = s.occ[(s.occ > occ_thresh) & (s.occ < 2 - occ_thresh)]
+    equal = int((abs(n[:, None] - n) <= occ_thresh).sum() - len(n)) // 2
+    return {'method': name, 'root': root, 'reference': s.e_ref,
+            'correlation': corr, 'total': s.e_ref + corr,
+            'components': comp,
+            'classes': {k: sum(comp[x] for x in v)
+                        for k, v in NEVPT2_CLASSES.items()},
+            'occupations': s.occ, 'equal_occupations': equal,
+            'active_excitations': ac.w,
+            'omitted_excitations': ac.omitted,
+            'brillouin': grad, 'min_abs_denominator': dmin, 'density_fit': s.use_df,
+            'backend': s.backend}
+
+
+def spectrum(mc, method='AC0', roots=None, **kwargs):
+    """``analyze`` for several roots, with excitation energies from the
+    first one in ``roots`` (default: all states of the reference)."""
+    if roots is None:
+        roots = range(len(mc.ci) if isinstance(mc.ci, (list, tuple)) else 1)
+    rows = [analyze(mc, method, root=r, **kwargs) for r in roots]
+    out = {'states': rows}
+    for key, name in (('reference', 'reference_excitation'),
+                      ('total', 'excitation')):
+        e = np.array([x[key] for x in rows])
+        out[name] = e - e[0]
+    return out
+
+
+# ---------------------------------------------- full adiabatic connection
+class CouplingIntegrand:
+    """W(alpha) of the extended-RPA adiabatic connection over all orbitals:
+    E_c = int_0^1 W dalpha, W = 1/2 sum' (pq|rs) sum_m [T^m_pq T^m_rs]_alpha
+    minus its value at alpha = 0.  Dense (norb^6 work): small systems."""
+
+    def __init__(self, mc, root=0, nfrozen=0, occ_thresh=1e-4, null='drop',
+                 max_orbitals=30):
+        s = _Setup(mc, root, nfrozen, False, None, 'cpu')
+        nc, n, nv = len(s.ei), s.n, len(s.ea)
+        m = nc + n + nv
+        if m > max_orbitals:
+            raise ValueError(f'{m} orbitals; the dense reference is limited '
+                             f'to {max_orbitals}')
+        c = np.hstack([s.blocks[k] for k in 'cav'])
+        self.g = ao2mo.kernel(mc.mol, c, compact=False).reshape((m,) * 4)
+        d = np.zeros((m, m))
+        d[:nc, :nc] = 2 * np.eye(nc)
+        a = slice(nc, nc + n)
+        d[a, a] = s.d1
+        d2 = _es('pq,rs->pqrs', d, d) - .5 * _es('ps,rq->pqrs', d, d)
+        d2[a, a, a, a] = s.d2
+        self.group = np.repeat([0, 1, 2], [nc, n, nv])
+        same = self.group[:, None] == self.group
+        self.act = np.zeros_like(self.g, dtype=bool)
+        self.act[a, a, a, a] = True
+        # H = h + g over the correlated orbitals (frozen core folded in)
+        cc = s.mo[:, :mc.ncore]
+        vj, vk = scf.hf.get_jk(mc.mol, 2 * cc @ cc.T)
+        f_core = c.T @ (np.asarray(host(mc.get_hcore())) + vj - .5 * vk) @ c
+        h = f_core - 2 * _es('iipq->pq', self.g[:nc, :nc]) \
+            + _es('ipqi->pq', self.g[:nc, :, :, :nc])
+        full = h + _es('pqrs,rs->pq', self.g, d) \
+            - .5 * _es('psrq,rs->pq', self.g, d)
+        h0 = np.where(same, full, 0.)
+        h0[a, a] = f_core[a, a]
+        g0 = np.where(self.act, self.g, 0.)
+        self.occ = np.diag(d)
+        self.l0 = double_commutator(h0, g0, d, d2)
+        self.l1 = double_commutator(h, self.g, d, d2) - self.l0
+        self.thresh, self.null = occ_thresh, null
+        self.pairs = [(p, q) for p in range(m) for q in range(p)
+                      if self.group[p] != self.group[q]
+                      or self.group[p] == 1]
+        self.pairs = [(p, q) if self.occ[q] >= self.occ[p] else (q, p)
+                      for p, q in self.pairs]
+        self.d = d
+        self.c0 = self._trace(0.)
+
+    def _trace(self, alpha):
+        w, z = erpa_modes(self.l0 + alpha * self.l1, self.occ, self.thresh,
+                          self.null, self.pairs)
+        self.omega = w
+        t = _es('yvm,xv->xym', z, self.d) - _es('uxm,uy->xym', z, self.d)
+        g = np.where(self.act, 0., self.g)
+        return .5 * float(_es('pqrs,pqm,rsm->', g, t, t))
+
+    def __call__(self, alpha):
+        return self._trace(alpha) - self.c0
+
+
+def adiabatic_connection(mc, npoints=8, **kwargs):
+    """Full AC energy by Gauss-Legendre quadrature of ``CouplingIntegrand``
+    and its linearization from two-sided slopes at zero coupling."""
+    w = CouplingIntegrand(mc, **kwargs)
+    x, wt = np.polynomial.legendre.leggauss(npoints)
+    x, wt = .5 * (x + 1), .5 * wt
+    vals = np.array([w(a) for a in x])
+
+    def slope(h):
+        return (8 * (w(h) - w(-h)) - (w(2 * h) - w(-2 * h))) / (12 * h)
+    return {'correlation': float(wt @ vals), 'alpha': x, 'integrand': vals,
+            'linearized': .5 * slope(5e-3), 'linearized_wide': .5 * slope(1e-2)}
