@@ -327,6 +327,7 @@ class DCDCASResult:
     orbital_energies: tuple
     e_mp2: float
     blocks: dict
+    density: np.ndarray = field(default=None, repr=False)
 
     def _state(self, spin, root):
         if spin not in self.blocks:
@@ -369,16 +370,27 @@ class DCDCASResult:
                                      f'DCD-CAS(2) S={s} root {k}'))
         return out
 
-    def spin_orbit(self, z_act, roots=None, corrected=None):
+    def spin_orbit(self, z_act=None, roots=None, corrected=None, *, method='exact',
+                   somf_device='cpu'):
         """Diagonalize the corrected Hamiltonian plus spin-orbit coupling.
 
-        z_act is the SOMF over the active part of self.mo_coeff, as for
-        qdpt.state_interaction. The default uses all CASCI roots, which is
-        the spin-dependent DCD-CAS(2) Hamiltonian. See spin_states for
-        corrected.
+        Returns a qdpt.Interaction with its spin-spin, zero-field-splitting
+        and magnetic methods, see also kramers.kramers_tensors. The default
+        uses all CASCI roots, which is the spin-dependent DCD-CAS(2)
+        Hamiltonian. See spin_states for corrected. The SOMF operator is
+        built from the density of the reference with somf_integrals
+        (method), or given as z_act over the active part of self.mo_coeff.
         """
-        from electrolites import qdpt
-        return qdpt.state_interaction(self.spin_states(roots, corrected), z_act)
+        from electrolites import qdpt, somf
+        core = self.mo_coeff[:, :self.ncore]
+        act = self.mo_coeff[:, self.ncore:self.ncore + self.ncas]
+        if z_act is None:
+            z = somf.somf_integrals(self.mol, self.density, method,
+                                    device=somf.resolve_device(self.mol, somf_device))
+            z_act = act.T @ z @ act
+        out = qdpt.state_interaction(self.spin_states(roots, corrected), z_act)
+        out.core, out.active, out.mol, out.density = core, act, self.mol, self.density
+        return out
 
 
 def _integrals(mc, mo, ncore, ncas, density_fit):
@@ -531,4 +543,4 @@ def dcdcas2(mc, spins=None, *, order=1, difference_dedicated=True, dm_active=Non
                                  bias, {k: -v[0] for k, v in parts.items()}, work.min_gap)
         log.note('DCD-CAS(2) S = %s, %d roots, lowest E = %.10f', spin, len(e),
                  blocks[spin].e_tot[0])
-    return DCDCASResult(mc.mol, mo, ncore, ncas, (ec, ev), e_mp2, blocks)
+    return DCDCASResult(mc.mol, mo, ncore, ncas, (ec, ev), e_mp2, blocks, dmc + dma)

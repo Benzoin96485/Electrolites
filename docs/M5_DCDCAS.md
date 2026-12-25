@@ -72,20 +72,58 @@ first-order density.
 The active space is an input. Natural occupations of exactly 2 or 0, as in
 atomic triplets, never remove an orbital.
 
-### Spin-orbit coupling
+### Spin-dependent properties
 
 ```python
-from electrolites import somf
-act = res.mo_coeff[:, res.ncore:res.ncore + res.ncas]
-z = somf.somf_integrals(mol, dm_ao)          # dm_ao: state-averaged density
-so = res.spin_orbit(act.T @ z @ act)          # qdpt.Interaction
-so.levels_cm
+from electrolites import aniso
+from electrolites.kramers import kramers_tensors
+
+so = res.spin_orbit()                    # SOC, a qdpt.Interaction
+both = so.with_spin_spin()               # adds direct spin-spin coupling
+both.levels_cm
+both.zfs(parent=0).tensor_cm             # D tensor, isolated multiplet, S >= 1
+aniso.SpinOrbitModel.from_qdpt(both).levels([0, 0, 7.])      # cm^-1 in a field (T)
+both.powder_moment(4., 7., order=9)      # mu_B at 4 K and 7 T
+
+k = kramers_tensors(so, first=0, atoms=[0, 1])               # odd electron number
+k.g.values, k.g.parts_diagonal
+k.hyperfine[0].values, k.hyperfine[0].parts_diagonal         # MHz
 ```
 
-With all roots of the chosen spins this is
-$`C E C^T + V_{SOC}`$ of the manual. The bias correction becomes large for high
-roots. `corrected={S: n}` applies it to the lowest `n` roots only. ORCA does
-this for the requested `nroots`.
+With all roots of the chosen spins the Hamiltonian is
+$`C E C^T + V`$ over the whole CASCI space. $`V`$ is the SOMF spin-orbit
+operator, the dipolar spin-spin operator or both. $`V`$ enters in first order
+only, not in the denominators of the dressing. `spin_orbit` builds the SOMF
+from the reference density. A matrix `z_act` can be given instead. Spin-only
+results follow from a zero `z_act`.
+
+The bias correction becomes large for high roots. `corrected={S: n}` applies it
+to the lowest `n` roots only. ORCA does this for the requested `nroots`.
+
+- **Spin-spin coupling** acts between states of equal multiplicity, as in ORCA.
+  `coupling='full'` adds the other blocks.
+- **D tensor**: symmetric orthonormalization of the lowest $`2S+1`$ states
+  projected on the spin-free multiplet (des Cloizeaux), then a fit to
+  $`\mathbf{S D S}`$.
+- **g and hyperfine matrices** of a Kramers pair $`P`$ with the Pauli matrices
+  $`\sigma_k`$ of the pair:
+
+```math
+g_{lk} = \mathrm{tr}[P^\dagger (L_l + g_e S_l) P \sigma_k], \qquad
+A_{lk} = \mathrm{tr}[P^\dagger F_l P \sigma_k],
+```
+
+  for $`H = \mu_B \mathbf{B g S} + \mathbf{I A S}`$. $`F_l`$ is the sum of the
+  nucleus-orbit, spin-dipolar and Fermi-contact operators times
+  $`\alpha^2 g_N \beta_N`$. The pair is arbitrary up to a unitary rotation. It
+  multiplies the matrices from the right by a proper rotation.
+- **Signs**: $`g = U\,\mathrm{diag}\,V^T`$ with proper $`U`$ and $`V`$, so the
+  three values carry the sign of the determinant. Only this product has a
+  meaning. Two values can change sign together by the choice of the pair.
+  `parts_diagonal` transforms each term with the same $`U`$ and $`V`$.
+
+`kramers_tensors` accepts any `qdpt.Interaction`, also from `qdpt.casci`. The
+gauge origin of $`g`$ is the center of nuclear charge unless `origin` is given.
 
 ## Validation
 
@@ -102,6 +140,40 @@ this for the requested `nroots`.
 | ORCA 7.0.0 dressed and corrected energies: CH2 (orders 1 and 2, frozen core, not difference-dedicated), O atom, LiF at six distances | at most 6e-10 Eh |
 | ORCA 7.0.0 spin-orbit levels, 65 states of CH2 and 28 of O | 1e-4 cm⁻¹ |
 | ORCA 7.0.0 Mulliken charges of the five CH2 states | 5e-7 |
+
+`tests/test_kramers.py` uses second-quantized operators in the full Fock space
+of CAS(3,3) NH2, with SOC scaled by 400 so that doublets and quartets mix:
+
+| Check | Result |
+|---|---|
+| Field levels, $`gg^T`$, $`AA^T`$, $`Ag^T`$, sign of det(g), two doublets | relative 1e-7 |
+| Splitting under a combined Zeeman and nuclear perturbation, steps 2e-6 and 1e-6 | below 1e-6 |
+| Spin-dipolar and contact integrals against second derivatives of the nuclear attraction, steps 0.01 and 0.005 bohr | 2e-5 |
+| Nucleus-orbit integrals against quadrature | 1e-5 |
+| Rotation of the pair, no SOC ($`g_e`$ and the spin density) | 1e-8 |
+
+ORCA 7.0.0, first-order bias correction:
+
+| Quantity | Largest difference |
+|---|---|
+| NH2, CAS(5,5), 246 spin-orbit levels | 1.4e-4 cm⁻¹ |
+| NH2, $`gg^T`$ by parts, two doublets | 2e-6 |
+| NH2, $`Ag^T/2`$ by parts, ground doublet, all nuclei | 5e-5 MHz |
+| CH2 (3B1), D tensor with SOC, SSC and both | 4e-7 cm⁻¹ |
+| CH2, lowest five levels | 3e-6 cm⁻¹ |
+| CH2, powder magnetization at 4 K, 0.5 to 7 T | 2e-6 $`\mu_B`$ |
+
+Three points need care in a comparison:
+
+- ORCA takes the orbital Zeeman operator at the **coordinate origin**. Moving NH2, CAS(3,2), by
+  (3, −2, 1) bohr changes the largest g of ORCA from 2.00864 to 2.00896. The
+  agreement above needs `origin=(0, 0, 0)`.
+- ORCA adds a gauge correction to A (at most 0.007 MHz in NH2). It is not in the
+  article and not included here. The other parts agree one by one.
+- With two Kramers pairs ORCA prints the A matrices of pair 0 again under
+  pair 1, digit by digit. For the excited doublet of NH2 this gives 81.2, 43.2
+  and 37.3 MHz for N. The code gives 260.6, 164.6 and 161.1 MHz, which has no
+  ORCA counterpart. Excited doublets are checked by the Fock-space test.
 
 The comparison uses the orbitals of ORCA. For CH2 a separate PySCF
 CASSCF can converge to another solution, 5e-3 Eh lower in the average energy.
@@ -122,9 +194,14 @@ The ground state changes from ionic to covalent smoothly near 8 bohr.
 ## Limits
 
 - Closed-form energies only: no gradient and no first-order density.
-- Direct spin-spin coupling, finite magnetic fields and hyperfine tensors of the
-  ORCA module are not connected. The returned `qdpt.Interaction` offers its own
-  g and zero-field-splitting analysis, untested for these states.
+- Hyperfine operators are nonrelativistic: no picture change, no gauge correction
+  and no nuclei with an ECP. The g matrix has no spin-orbit gauge correction and
+  depends on the origin.
+- Spin-spin integrals are exact, ORCA uses an auxiliary basis. The GPU route of
+  `with_spin_spin` was not run for these states.
+- The finite-field input of ORCA could not be compared. Several forms of
+  `DCD_MagneticFields` were rejected or read as zero field. The magnetization
+  table tests the same Hamiltonian.
 - Cost and memory grow steeply with the CASCI dimension. Ethylene/def2-TZVP on 8
   threads takes 8 s for 175 and 104 s for 490 singlet states. `max_det` stops
   larger cases. CPU only.
@@ -142,4 +219,5 @@ The ground state changes from ionic to covalent smoothly near 8 bohr.
 - L. Lang, F. Neese, J. Chem. Phys. 150, 104104 (2019),
   [10.1063/1.5085203](https://doi.org/10.1063/1.5085203).
 
-The two articles were not read. The equations are taken from the manual.
+The dressing follows the manual. The spin-dependent part follows the 2019
+article. The 2017 article was not read.
