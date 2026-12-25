@@ -224,11 +224,10 @@ state in such cases.
 ## Limits
 
 * Real orbitals, molecules, no implicit solvent or point charges.
-* `average_scf` is for Hartree-Fock only. `csf_rohf.gradient` and
-  `csf_rohf.stability` accept its result.
+* `average_scf` is for Hartree-Fock only.
 * A canonicalization changes the orbitals of a converged reference. It does
   not replace the operator inside the PySCF or GPU4PySCF SCF iteration.
-* The CSF-ROHF method for several antiferromagnetic shells [9] is in [M1_CSF_ROHF.md](M1_CSF_ROHF.md).
+* The CSF-ROHF method for several antiferromagnetic shells [9] is not part of this module.
 * Density fitting, ECPs and scalar relativity enter through the SCF object
   but were not tested separately.
 

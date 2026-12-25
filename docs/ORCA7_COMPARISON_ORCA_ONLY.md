@@ -38,13 +38,13 @@ For numerical checks and limitations see the [ORCA 7 discrepancy log](ORCA7_DISC
 | A broad double-hybrid library with analytic gradients: range-separated parents (ωB2PLYP, RSX-QIDH), meta-GGA parents (PWPB95, DSD-PBEB95), SCS/SOS families and open-shell use; DH NMR shifts and g-tensors; DH-TDDFT doubles correction | 307–312, 372, 965 | **partial**: RKS, and since M2 UKS for open shells [E `dhdft`]. Since M2 item 4, gradients cover LDA/GGA, meta-GGA (r2SCAN, B95) and range-separated parents, and 25 named functionals reproduce ORCA 6.1.1's energies (DSD-PBEB95, ωB2PLYP, RSX-QIDH, the r2SCAN DHs; not PWPB95). NLC parents raise. [Nine global](M3_DH_TD.md) and [15 long-range corrected](M3_DH_TD_LC.md) TD double hybrids support singlets, triplets and [open shells](M3_DH_TD.md#open-shell-references). DH magnetic properties remain open. | — |
 | 3c composites HF-3c, PBEh-3c and B3LYP-3c | 351–355 | **partial**: B97-3c, r²SCAN-3c and ωB97X-3c exist [G] | — |
 | ADFT (analytic DFT), including RI-RPA@ADFT | 355–357 | **absent** | — |
-| DeltaSCF: excited-state SCF, AutoDeltaSCF, spin purification, transition densities between non-orthogonal states, TDMs and oscillator strengths, generalised Mulliken–Hush couplings | 1258–1272 | **partial**. [MOM and IMOM](M1_DELTA_SCF.md), singlet spin purification and geometry tracking [E]. Automatic search, nonorthogonal transition properties and GMH remain open. | partial (S8, `mom_occ`) |
+| DeltaSCF: excited-state SCF, AutoDeltaSCF, spin purification, transition densities between non-orthogonal states, TDMs and oscillator strengths, generalised Mulliken–Hush couplings | 1258–1272 | **partial**. [MOM and IMOM](M1_DELTA_SCF.md), singlet spin purification, geometry tracking, and [nonorthogonal transition properties, NOCI and GMH](M3_NONORTHOGONAL_STATES.md) [E `nonorthogonal`]. AutoDeltaSCF remains open. | partial (S8, `mom_occ`) |
 | SGS-DFT (static ground-state DFT for X-ray spectra) | 1318–1332 | **absent** | — |
 | HFLD (HF plus London dispersion) | 1312 | **partial**. [Projected HFLD](M3_HFLD.md) and [experimental pair domains](M3_HFLD_LED.md) support RHF, high-spin ROHF and UHF-derived QRO. Of 20 RHF controls, 19 match strong energies and 15 also match LD and pair counts with default Boys, 16 with an SCDM start. Five of eight additional QRO controls match LD at 1e-8 Eh and three match all components. All three water–OH controls miss LD. | — |
 | FOD (fractional-occupation-weighted density) analysis | 873–879 | **done**. [Fermi smearing, FOD densities and atomic populations](M1_POPULATION_NTO_FOD.md) [E]. | — |
 | Semiempirical NDDO and NDO methods: MNDO, AM1, PM3, CNDO/INDO, ZINDO/1,2 and ZINDO/S (with CIS); native GFN0-, GFN1- and GFN2-xTB with ALPB | 333–343 | **absent**. Only PM6 [G], which is still under development | — |
 | Finite *quadrupolar* electric fields | 251–253 | **done**. [Six Cartesian field components](M3_MULTIPOLE_RESPONSE.md) for molecular HF and KS with optional uniform field, fixed origin and nuclear energy on CPU and GPU [E]. | — |
-| ROHF variants and options (Fock-operator choices, UNO/UCO/QRO generation) | 291–295 | **partial**. ROHF/ROKS energies [G] and gradients [E], public [UNO/UCO/QRO](M1_ACTIVE_SPACE.md) and [UNO populations](M3_POPULATION.md). Additional ROHF Fock variants remain open. | — |
+| ROHF variants and options (Fock-operator choices, UNO/UCO/QRO generation) | 291–295 | **partial**. ROHF/ROKS energies [G] and gradients [E], public [UNO/UCO/QRO](M1_ACTIVE_SPACE.md), [canonicalizations, CAHF and SAHF](M1_ROHF_VARIANTS.md) [E `rohf_variants`]. CSF-ROHF is absent. | — |
 
 ## B. Relativistic Hamiltonians and spin–orbit coupling
 
@@ -63,7 +63,7 @@ For numerical checks and limitations see the [ORCA 7 discrepancy log](ORCA7_DISC
 | DRACO dynamic radii | 163 | **absent** | — |
 | ALPB, ddCOSMO and CPCM-X for xTB | 163 | **absent** (no xTB) | — |
 | Pressure models (pV, GOSTSHYP) | 224–231 | **absent** | — |
-| Continuum solvation beyond SCF and TDDFT: CPCM with CASSCF-based methods, RI-RPA, RIJK-MP2, EDA-NOCV, STEOM (experimental) and IH-FSMR | 1741, 1735–1740, 1040–1042 | **absent**. PCM is available for SCF, TDDFT, gradients and Hessians only [G]. DLPNO raises with solvent [E] | — |
+| Continuum solvation beyond SCF and TDDFT: CPCM with CASSCF-based methods, RI-RPA, RIJK-MP2, EDA-NOCV, STEOM (experimental) and IH-FSMR | 1741, 1735–1740, 1040–1042 | **partial**. [CASCI, CASSCF and NEVPT2](M3_CAS_CPCM.md) [E `cas_pcm`]. Other correlated methods have no solvent coupling. DLPNO raises with solvent [E]. | — |
 
 ## D. MP2 and perturbation-theory families (single reference)
 
@@ -129,7 +129,7 @@ For numerical checks and limitations see the [ORCA 7 discrepancy log](ORCA7_DISC
 |---|---|---|---|
 | RAS and ORMAS CASSCF | 473–491 | **absent** | — |
 | Large active spaces: ICE-CI / CIPSI and ICE-SCF; DMRG (DMRG-SCF and DMRG-NEVPT2); ICE-NEVPT2 | 561–586, 595 | **absent**. The GPU FCI solver falls back to PySCF's σ above 65 535 strings per spin. The practical PT2 limit is about CAS(14,14) on 80 GB | partial (M9, selected CI) |
-| Automatic active spaces (AVAS) as a CASSCF guess, CASSCF with symmetry and with CPCM | 498–510, 1741 | **partial**. Public [AVAS](M1_ACTIVE_SPACE.md), [DMET-CAS and APC-N](M3_ACTIVE_SELECTION.md), and [CASSCF with symmetry](M4_SYMMETRY.md). CPCM remains open. | yes (M9, AVAS/DMET-CAS/APC) |
+| Automatic active spaces (AVAS) as a CASSCF guess, CASSCF with symmetry and with CPCM | 498–510, 1741 | **done**. [AVAS](M1_ACTIVE_SPACE.md), [DMET-CAS and APC-N](M3_ACTIVE_SELECTION.md), CASSCF with [symmetry](M4_SYMMETRY.md) and with [C-PCM](M3_CAS_CPCM.md). | yes (M9, AVAS/DMET-CAS/APC) |
 | CASPT2-K (revised H0) | 603–607 | **absent** | — |
 | AC0 (linearised adiabatic connection) and NEVPTS | 608–609 | **done** for energies. [AC0 and NEVPTS](M4_AC0.md) [E `ac0`]. Deviations from ORCA for three inputs are explained there. | — |
 | Higher-order FIC theories: NEVPT3, NEVPT4(SD) and NEVPTX (AUTOCI) | 464–467, 12 | **absent** | — |
@@ -148,10 +148,10 @@ For numerical checks and limitations see the [ORCA 7 discrepancy log](ORCA7_DISC
 
 | ORCA 7.0 capability | pp. | Electrolites | CPU PySCF |
 |---|---|---|---|
-| EPR g-tensor (SCF, CC, QDPT) | 1174–1178 | **partial** since M2. Effective g magnitudes for an isolated CAS Kramers pair, L + gₑ S only [E `qdpt`]. Missing mass and gauge corrections and SCF and CC response. | yes (O5, `gtensor`) |
-| Hyperfine A-tensor, including second-order SOC (SOC0), analytic gradients of FC and SD couplings, and quadrupole coupling (EFG) | 1178–1183, 12 | **partial** since M1. FC and SD hyperfine and electronic EFG [E `efg_hfc`]. SOC and property gradients remain open. | yes (O5, `hfc`, `efg`) |
-| Zero-field splitting D (spin–spin and SOC; CP, QDPT) | 1183–1191 | **partial** since M2. SOC-only, direct dipolar SSC and joint SOC + SSC on a CAS multiplet [E `qdpt`, [conventions](M2_CAS_SSC.md)]. The CP route remains open. | yes (O5, `zfs`) |
-| Magnetisability (HF and DFT including meta-GGA, CPCM, ECP) | 1160 | **absent** | yes (O4) |
+| EPR g-tensor (SCF, CC, QDPT) | 1174–1178 | **partial**. QDPT for an isolated CAS Kramers pair [E `qdpt`] and [SCF response](M3_EPR_RESPONSE.md) with all one- and two-electron terms [E `epr_response`]. CC response is absent. | yes (O5, `gtensor`) |
+| Hyperfine A-tensor, including second-order SOC (SOC0), analytic gradients of FC and SD couplings, and quadrupole coupling (EFG) | 1178–1183, 12 | **partial**. FC, SD and EFG [E `efg_hfc`], [second-order SOC and gauge correction](M3_EPR_RESPONSE.md) [E `epr_response`]. Property gradients are absent. | yes (O5, `hfc`, `efg`) |
+| Zero-field splitting D (spin–spin and SOC; CP, QDPT) | 1183–1191 | **done** within the listed models. QDPT with SOC and SSC [E `qdpt`, [conventions](M2_CAS_SSC.md)], and [SCF spin–spin and coupled-perturbed SOC](M3_EPR_RESPONSE.md) [E `epr_response`]. | yes (O5, `zfs`) |
+| Magnetisability (HF and DFT including meta-GGA, CPCM, ECP) | 1160 | **partial**. [GIAO magnetizabilities](M3_MAGNETIZABILITY.md) for HF, LDA to range-separated hybrids and meta-GGA [E `magnetizability`]. CPCM and ECPs remain open. | yes (O4) |
 | NMR shielding for meta-GGA and range-separated hybrids; NICS; paramagnetic NMR; shielding orbital decomposition; spectrum simulation | 1156–1170 | **partial**. [Meta-GGA and range-separated shieldings and NICS](M3_NMR.md) for closed and open shells [E `nmr`]. Paramagnetic NMR, decomposition and spectra remain open. | — |
 | Spin-rotation constants | 1170 | **done** in vacuum with all electrons. [Spin-rotation and rotational g tensors](M3_MAGNETIZABILITY.md) [E `magnetizability`]. | yes (O5, `nsr`) |
 | Spin–spin couplings with range-separated hybrids, and the CC-level Fermi-contact J (AUTOCI, UHF-based) | 1161–1163, 448 | **partial**. [Range-separated and unrestricted couplings](M3_NMR.md) [E `nmr`]. The coupled-cluster contact term remains open. | — |

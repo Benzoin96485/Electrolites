@@ -227,7 +227,7 @@ With the real prefactor of ¹H the correction in NH₂ is at most 0.012 MHz. ORC
 bare charges for every spin–orbit operator that was tried, also with `hfcgaugecorrection_zeff true`,
 its default. The numbers did not change with this keyword. With a screened spin–orbit operator this
 combination is not gauge invariant, see the He₂⁺ test. The state-interaction module of ORCA uses
-effective charges instead, see [M5_DCDCAS.md](M5_DCDCAS.md).
+effective charges instead.
 
 Differences with a known origin:
 
