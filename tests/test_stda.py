@@ -48,7 +48,7 @@ def _explicit(mf, singlet=True):
     """Literal double sums over atoms for every pair of configurations."""
     mol = mf.mol
     ax, alpha, beta = stda.parameters(mf)
-    eta = [ETA[mol.atom_symbol(i)]/HARTREE2EV for i in range(mol.natm)]
+    eta = [2*ETA[mol.atom_symbol(i)]/HARTREE2EV for i in range(mol.natm)]
     slices = mol.aoslice_by_atom()[:, 2:]
     xyz = mol.atom_coords()
     loewdin = np.linalg.inv(lo.orth.lowdin(mf.get_ovlp()))
@@ -232,18 +232,18 @@ def test_single_atom():
     mf = _run('Ne 0 0 0', 'pbe0')
     r = stda.analyze(mf, ETA, **FULL)
     gap = np.sort((mf.mo_energy[None, 5:]-mf.mo_energy[:5, None]).ravel())
-    assert abs(r['energy']-gap+.25*ETA['Ne']/HARTREE2EV).max() < 1e-9
+    assert abs(r['energy']-gap+.5*ETA['Ne']/HARTREE2EV).max() < 1e-9
 
 
 def test_gammas():
     mol = gto.M(atom='O 0 0 0; H 0 0 60', basis='sto-3g', spin=1, verbose=0)
-    k, j = stda.gammas(mol, ETA, stda.Parameters(.25, 1.54, .6575))
-    eta = np.array([8., 6.])/HARTREE2EV
+    k, j = stda.gammas(mol, stda.Parameters(.25, 1.54, .6575), ETA)
+    eta = 2*np.array([8., 6.])/HARTREE2EV
     assert np.allclose(np.diag(k), eta) and np.allclose(np.diag(j), .25*eta)
     r = 60/.529177210903
     assert abs(k[0, 1]*r-1) < 5e-3
     # Large published exponents and near contacts stay finite.
-    k, j = stda.gammas(mol, [8., 6.], stda.Parameters(.56, 300., 300.))
+    k, j = stda.gammas(mol, stda.Parameters(.56, 300., 300.), [8., 6.])
     assert np.isfinite(k).all() and abs(k[0, 1]*r-1) < 1e-10
 
 
@@ -257,12 +257,36 @@ def test_parameters(water):
         stda.parameters(dft.RKS(water.mol, xc='hse06'))
 
 
-@pytest.mark.parametrize('name', bench.HARDNESS_FREE)
+@pytest.mark.parametrize('name', bench.FAST)
 def test_orca(name):
     r = bench.compare(name)
-    assert r['parameters'] < 1e-10 and r['states'] >= bench.HARDNESS_FREE[name]
-    assert r['orbital_ev'] < 2e-3 and r['energy_ev'] < 2e-3
-    assert r['f_length'] < 2e-4 and r['f_velocity'] < 2e-4
+    assert r['parameters'] < 1e-10 and r['roots'][0] == r['roots'][1] and r['same_selection']
+    assert r['orbital_ev'] < 1e-3 and r['energy_ev'] < 1e-4
+    assert r['f_length'] < 1e-5 and r['f_velocity'] < 1e-5
+    assert r['R_length_cgs'] < 2e-3 and r['R_velocity_cgs'] < 2e-3
+
+
+def test_hardness_table():
+    eta = stda.HARDNESS
+    assert len(eta) == 103 and list(eta)[::51] == ['H', 'Te', 'Lr']
+    # The article fits each period linearly in 1/r and 1/r grows evenly along each
+    # subshell. This detects the misprints of its Table II for N, Pb and Md.
+    values = np.array(list(eta.values()))
+    for first, last in ((3, 10), (11, 18), (21, 30), (39, 48), (57, 71), (81, 86), (97, 102)):
+        step = np.diff(values[first-1:last])
+        assert np.ptp(step) < 3e-3
+    # Experimental I - A of hydrogen in eV against the one-center repulsion.
+    assert abs(2*eta['H']-(13.598-.754)) < .03
+
+
+def test_mo_window(water):
+    e, no = water.mo_energy*HARTREE2EV, 5
+    full = stda.matrices(water, ETA, **FULL)
+    r = stda.matrices(water, ETA, mo_window=30., **FULL)
+    config = full['configurations']
+    keep = (e[config[:, 1]] >= e[no]-30.) & (e[config[:, 2]] <= e[no-1]+30.)
+    assert 0 < keep.sum() < len(keep) and np.array_equal(r['configurations'], config[keep])
+    assert np.allclose(r['a'], full['a'][np.ix_(keep, keep)], atol=1e-12)
 
 
 def test_orca_parameters():
@@ -304,7 +328,8 @@ def test_errors(water, radical):
         with pytest.raises(ValueError, match='hardness'):
             stda.analyze(water, bad)
     for options in (dict(ethresh=0.), dict(ethresh=1e-3), dict(pthresh=-1.), dict(ptlimit=1.),
-                    dict(nroots=0), dict(nroots=10**6), dict(block_size=0), dict(tda=1)):
+                    dict(nroots=0), dict(nroots=10**6), dict(block_size=0), dict(tda=1),
+                    dict(mo_window=-1.)):
         with pytest.raises(ValueError):
             stda.analyze(water, ETA, **options)
     with pytest.raises(ValueError, match='restricted'):

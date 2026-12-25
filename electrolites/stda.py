@@ -1,13 +1,13 @@
 """Simplified TDA and TD-DFT (sTDA, sTD-DFT) with atomic monopole integrals.
 
-RHF/RKS singlets and triplets and spin-conserving UHF/UKS roots. The atomic
-hardness values are an input, no table is included. See docs/M6_STDA.md for
-the equations, parameter sources and validation.
+RHF/RKS singlets and triplets and spin-conserving UHF/UKS roots. See
+docs/M6_STDA.md for the equations, parameter sources and validation.
 """
 from numbers import Integral, Real
 from typing import NamedTuple
 
 import numpy as np
+from pyscf.data.elements import ELEMENTS
 from pyscf.data.nist import HARTREE2EV
 
 from . import ops
@@ -16,7 +16,7 @@ from ._state_population import _metric
 from .ecd import gauge_origin
 from .soc_td import _diagonalize
 
-__all__ = ['Parameters', 'analyze', 'gammas', 'matrices', 'parameters', 'spectrum']
+__all__ = ['HARDNESS', 'Parameters', 'analyze', 'gammas', 'matrices', 'parameters', 'spectrum']
 spectrum = ops.spectrum
 
 
@@ -37,6 +37,20 @@ _RANGE_SEPARATED = {
     'wb97x': Parameters(.56, 4.58, 8.),
     'wb97xd3': Parameters(.51, 4.51, 8.),
 }
+
+#: Hardness (I-A)/2 in eV of H to Lr, Ghosh and Islam, doi:10.1002/qua.22202, Table III.
+#: Table II of the article has misprints for N, Pb and Md.
+HARDNESS = dict(zip(ELEMENTS[1:], (
+    6.4300, 12.5449, 2.3746, 3.4968, 4.6190, 5.7410, 6.8625, 7.9854, 9.1065, 10.2303, 2.4441,
+    3.0147, 3.5849, 4.1551, 4.7258, 5.2960, 5.8662, 6.4366, 2.3273, 2.7587, 2.8582, 2.9578,
+    3.0573, 3.1567, 3.2564, 3.3559, 3.4556, 3.5550, 3.6544, 3.7542, 4.1855, 4.6166, 5.0662,
+    5.4795, 5.9111, 6.3418, 2.1205, 2.5374, 2.6335, 2.7298, 2.8260, 2.9221, 3.0184, 3.1146,
+    3.2108, 3.3069, 3.4032, 3.4994, 3.9164, 4.3332, 4.7501, 5.1670, 5.5839, 6.0009, 0.6829,
+    0.9201, 1.1571, 1.3943, 1.6315, 1.8684, 2.1057, 2.3427, 2.5798, 2.8170, 3.0540, 3.2912,
+    3.5283, 3.7655, 4.0026, 4.2395, 4.4766, 4.7065, 4.9508, 5.1879, 5.4256, 5.6619, 5.9000,
+    6.1367, 6.3741, 6.6103, 1.7043, 1.9414, 2.1785, 2.4158, 2.6528, 2.8900, 0.9883, 1.2819,
+    1.3497, 1.4175, 1.9369, 2.2306, 2.5241, 3.0436, 3.4169, 3.4050, 3.9244, 4.2181, 4.5116,
+    4.8051, 5.0990, 5.3926, 5.4607), strict=False))
 
 
 class _Channel(NamedTuple):
@@ -73,21 +87,23 @@ def parameters(mf):
     return Parameters(float(ax), a1+a2*ax, b1+b2*ax)
 
 
-def _atomic_hardness(mol, hardness):
-    """One value per atom in Hartree from an element map or an array in eV."""
+def _onsite(mol, hardness):
+    """One-center repulsion I-A of each atom in Hartree, twice the hardness (I-A)/2."""
+    if hardness is None:
+        hardness = HARDNESS
     if isinstance(hardness, dict):
         symbols = [mol.atom_pure_symbol(i) for i in range(mol.natm)]
         missing = sorted(set(symbols)-hardness.keys())
         if missing:
-            raise ValueError(f'no hardness for {", ".join(missing)}, see docs/M6_STDA.md for the reference')
+            raise ValueError(f'no hardness for {", ".join(missing)}')
         hardness = [hardness[s] for s in symbols]
     eta = np.asarray(hardness, dtype=float)
     if eta.shape != (mol.natm,) or not np.isfinite(eta).all() or (eta <= 0).any():
         raise ValueError('give a positive hardness in eV for each element or atom')
-    return eta/HARTREE2EV
+    return 2*eta/HARTREE2EV
 
 
-def gammas(mol, hardness, par):
+def gammas(mol, par, hardness=None):
     """Damped Coulomb matrices (gamma_K, gamma_J) between atoms, in Hartree."""
     ax, alpha, beta = par
     _positive(ax, 'ax', zero=True)
@@ -95,8 +111,8 @@ def gammas(mol, hardness, par):
     _positive(beta, 'beta')
     if not np.isfinite(par).all():
         raise ValueError('ax, alpha and beta must be finite')
-    eta = _atomic_hardness(mol, hardness)
-    eta = .5*(eta[:, None]+eta)
+    onsite = _onsite(mol, hardness)
+    mean = .5*(onsite[:, None]+onsite)
     r = np.linalg.norm(mol.atom_coords()[:, None]-mol.atom_coords(), axis=2)
 
     def damped(onsite, power):
@@ -105,7 +121,7 @@ def gammas(mol, hardness, par):
         big = np.maximum(x, 1.)
         return onsite/big*((x/big)**power+big**-power)**(-1/power)
 
-    return damped(eta, alpha), damped(ax*eta, beta) if ax else np.zeros_like(eta)
+    return damped(mean, alpha), damped(ax*mean, beta) if ax else np.zeros_like(mean)
 
 
 def _reference(mf):
@@ -135,13 +151,15 @@ def _charges(atoms, left, right, xp):
     return xp.stack([left[p0:p1].T @ right[p0:p1] for p0, p1 in atoms])
 
 
-def _channels(mol, xp, occ, energy, coeff):
+def _channels(mol, xp, occ, energy, coeff, window):
     root = _metric(mol, xp)[1]
     atoms = mol.aoslice_by_atom()[:, 2:]
     channels = []
+    homo, lumo = energy[occ > 0].max(), energy[occ == 0].min()
     for n, e, c in zip(occ, energy, coeff):
         order = np.argsort(-n, kind='stable')
-        no = int(np.count_nonzero(n))
+        order = order[np.where(n > 0, e >= lumo-window, e <= homo+window)[order]]
+        no = int(np.count_nonzero(n[order]))
         c, e = c[:, xp.asarray(order)], xp.asarray(e[order])
         ci, ca = c[:, :no], c[:, no:]
         li, la = root @ ci, root @ ca
@@ -234,7 +252,8 @@ def _select(ints, ethresh, pthresh, ptlimit, xp):
     return index, _concat(diagonal, index, xp), np.concatenate(primaries), xp.concatenate(shifts)
 
 
-def _build(mf, hardness, tda, singlet, ethresh, pthresh, ptlimit, pt_shift, par, block_size, max_memory):
+def _build(mf, hardness, tda, singlet, ethresh, pthresh, ptlimit, pt_shift, window, par, block_size,
+           max_memory):
     if not all(isinstance(k, (bool, np.bool_)) for k in (tda, singlet, pt_shift)):
         raise ValueError('tda, singlet and pt_shift must be booleans')
     if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
@@ -242,20 +261,21 @@ def _build(mf, hardness, tda, singlet, ethresh, pthresh, ptlimit, pt_shift, par,
     ethresh = _positive(ethresh, 'ethresh')/HARTREE2EV
     pthresh = _positive(pthresh, 'pthresh', zero=True)
     ptlimit = np.inf if ptlimit is None else _positive(ptlimit, 'ptlimit')/HARTREE2EV
+    window = np.inf if window is None else _positive(window, 'mo_window')/HARTREE2EV
     if ptlimit < ethresh:
         raise ValueError('ptlimit must not be below ethresh')
     mol, xp, restricted, occ, energy, coeff = _reference(mf)
     if not restricted and not singlet:
         raise ValueError('singlet applies only to a restricted reference')
     par = parameters(mf) if par is None else Parameters(*map(float, par))
-    gamma_k, gamma_j = (xp.asarray(g) for g in gammas(mol, hardness, par))
+    gamma_k, gamma_j = (xp.asarray(g) for g in gammas(mol, par, hardness))
     limit = _positive(mf.max_memory if max_memory is None else max_memory, 'max_memory')
     nmo = occ.shape[1]
     # Charges and their contracted copies, in the worst split of the MOs.
     work = 16e-6*mol.natm*nmo*nmo*len(occ)
     if work > limit:
         raise MemoryError(f'transition charges need about {work:.0f} MB')
-    channels = _channels(mol, xp, occ, energy, coeff)
+    channels = _channels(mol, xp, occ, energy, coeff, window)
     s = (2. if singlet else 0.) if restricted else 1.
     ints = _Integrals(channels, gamma_k, gamma_j, par.ax, s, xp, block_size)
     index, diagonal, primary, shift = _select(ints, ethresh, pthresh, ptlimit, xp)
@@ -280,8 +300,8 @@ def _build(mf, hardness, tda, singlet, ethresh, pthresh, ptlimit, pt_shift, par,
     return a, b, channels, index, info
 
 
-def matrices(mf, hardness, *, tda=False, singlet=True, ethresh=10., pthresh=1e-4, ptlimit=None,
-             pt_shift=True, parameters=None, block_size=256, max_memory=None):
+def matrices(mf, hardness=None, *, tda=False, singlet=True, ethresh=10., pthresh=1e-4, ptlimit=None,
+             pt_shift=True, mo_window=None, parameters=None, block_size=256, max_memory=None):
     """Dense A and B (None for TDA) on the SCF device, in Hartree.
 
     configurations has one row (spin, occupied MO, virtual MO) per axis with
@@ -289,21 +309,23 @@ def matrices(mf, hardness, *, tda=False, singlet=True, ethresh=10., pthresh=1e-4
     the second-order diagonal shift. See analyze for the arguments.
     """
     a, b, _, _, info = _build(mf, hardness, tda, singlet, ethresh, pthresh, ptlimit, pt_shift,
-                              parameters, block_size, max_memory)
+                              mo_window, parameters, block_size, max_memory)
     return dict(a=a, b=b, **info)
 
 
-def analyze(mf, hardness, *, tda=True, singlet=True, ethresh=10., pthresh=1e-4, ptlimit=None,
-            pt_shift=True, parameters=None, nroots=None, origin='mass', multipoles=True,
+def analyze(mf, hardness=None, *, tda=True, singlet=True, ethresh=10., pthresh=1e-4, ptlimit=None,
+            pt_shift=True, mo_window=None, parameters=None, nroots=None, origin='mass', multipoles=True,
             block_size=256, max_memory=None):
     """sTDA (tda=True) or sTD-DFT roots, oscillator and rotatory strengths.
 
-    hardness maps element symbols to the chemical hardness in eV, or lists
-    one value per atom. ethresh (eV) selects primary configurations by their
+    hardness defaults to HARDNESS. It maps element symbols to (I-A)/2 in eV,
+    or lists one value per atom. ethresh (eV) selects primary configurations by their
     diagonal element. Higher ones, up to ptlimit (eV), enter if their summed
     second-order coupling exceeds pthresh (Hartree). The others lower the
-    primary diagonal elements unless pt_shift is False. parameters overrides
-    the published (ax, alpha, beta). singlet=False gives RHF/RKS triplets.
+    primary diagonal elements unless pt_shift is False. mo_window (eV)
+    keeps occupied MOs down to LUMO - mo_window and virtual MOs up to
+    HOMO + mo_window. parameters overrides the published (ax, alpha, beta).
+    singlet=False gives RHF/RKS triplets.
 
     All roots up to ethresh are returned, or the lowest nroots. Rows of x and
     y are states with x.x - y.y = 1. multipoles adds both gauges of ECD and
@@ -317,7 +339,7 @@ def analyze(mf, hardness, *, tda=True, singlet=True, ethresh=10., pthresh=1e-4, 
     if not np.isfinite(point).all():
         raise ValueError('origin must be finite')
     a, b, channels, index, info = _build(mf, hardness, tda, singlet, ethresh, pthresh, ptlimit, pt_shift,
-                                         parameters, block_size, max_memory)
+                                         mo_window, parameters, block_size, max_memory)
     xp, n = array_module(a), len(a)
     if nroots is not None and nroots > n:
         raise ValueError(f'only {n} configurations were selected')
