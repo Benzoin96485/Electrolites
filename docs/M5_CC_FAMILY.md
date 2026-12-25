@@ -150,10 +150,8 @@ Three observations on ORCA:
   Inspect `r.t1`.
 - CEPA(0) has no protection against small denominators. Its CN energy lies 0.1 Eh below
   the other methods, and its amplitudes converge slowly.
-- No MP5, CISDT, Brueckner or orbital-optimized doubles, CPF, NCEPA, ACPF/2 or NACPF.
-- Parametrized CCSD is not included. Its working equations and the parameter sets
-  need the article of Huntington and Nooijen (2010), sections on theory and
-  parametrization.
+- No MP5, CPF, NCEPA, ACPF/2 or NACPF. Parametrized CCSD, Brueckner and orbital-optimized CCD
+  are in [pccsd](M5_PCCSD.md), CISDT is in [cc_triples](M5_CC_TRIPLES.md).
 
 ## Sources
 
@@ -165,7 +163,6 @@ Three observations on ORCA:
 - R. J. Gdanitz, R. Ahlrichs, Chem. Phys. Lett. 143, 413 (1988), [doi:10.1016/0009-2614(88)87388-3](https://doi.org/10.1016/0009-2614(88)87388-3) (ACPF)
 - P. G. Szalay, R. J. Bartlett, Chem. Phys. Lett. 214, 481 (1993), [doi:10.1016/0009-2614(93)85670-J](https://doi.org/10.1016/0009-2614(93)85670-J) (AQCC)
 - F. Wennmohs, F. Neese, Chem. Phys. 343, 217 (2008), [doi:10.1016/j.chemphys.2007.07.001](https://doi.org/10.1016/j.chemphys.2007.07.001) (coupled-pair shifts)
-- L. M. J. Huntington, M. Nooijen, J. Chem. Phys. 133, 184109 (2010), [doi:10.1063/1.3494113](https://doi.org/10.1063/1.3494113) (pCCSD, not implemented)
 
 The equations and shifts were checked by the tests above and against the ORCA 7.0.0 manual.
 The articles themselves were not consulted.
