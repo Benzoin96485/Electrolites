@@ -222,6 +222,8 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | Adaptive SCF recovery for RKS/UKS, including DF and C-PCM | `ELECTROLITES_ADAPTIVE_SCF=1` [E] | In a matched labeling pilot, 7/10 runs converge against 2/10 for the native SCF. On 24 historical successes, all 24 are accepted and forces agree to 3.8e-8 Eh/bohr ([guide](docs/ADAPTIVE_SCF.md)) |
 | DF metric rank check | `ELECTROLITES_DF_METRIC_GUARD=1` [E] | Detects near dependence that the Cholesky factorization accepts ([guide](docs/DF_METRIC_GUARD.md)) |
 | PARI (robust pair-atomic) fitting, a different approximation (energies only) | `electrolites.dflocal.density_fit(mf)` [E] | 2e-5 to 8e-5 Eh per atom from global DF. At 284 atoms, the coefficients take 0.79 GB, where global DF stores 86.4 GB |
+| [Point-group symmetry](docs/M4_SYMMETRY.md) in D2h and its subgroups | `symmetry` [E] | Symmetrized geometry, orbital and state labels, occupations per irrep in SCF, CI and CASSCF on CPU or GPU. No integral speedup |
+| [Scalar DKH2, ZORA and sfX2C1e](docs/M6_DKH_ZORA.md) | `scalar_rel` [E] | Finite nuclei and picture-change corrected dipoles, electric field gradients and contact densities. ZORA grid and model-potential choices are documented |
 
 ### Single-reference correlation
 
@@ -231,7 +233,12 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | DF-MP2 relaxed density and gradient: RHF, hybrid RKS or UHF reference, frozen core, SCS | `enable('dfmp2_grad')` [E] | 12–58x PySCF's DF relaxed density and 18–113x its conventional MP2 gradient. The UHF case is 43x faster |
 | High-spin ROHF-MP2 (RMP2): energy, relaxed density, gradient | `electrolites.dfromp2` [E] | Energies agree with ORCA 6.1.1 to 1e-9. The Cu macrocycle²⁺/def2-TZVP gradient takes 50.6 s |
 | Double hybrids: 25 named functionals with GGA, meta-GGA and range-separated parents, RKS and UKS, with gradients | `electrolites.dhdft.DoubleHybrid` [E] | Energies agree with ORCA 6.1.1. The UKS gradient takes 21–29 s on the Cu macrocycle²⁺ |
-| Direct RPA | `enable('rpa')` [E] | 6–15x |
+| [Direct RPA and σ-functionals](docs/M3_RPA.md) | `rpa.RPA(mf).run()`, `.make_rdm1()`, `.gradient()` [E] | RHF/UHF/RKS/UKS energies, relaxed densities and gradients. Eleven published σ-functional sets agree with ORCA 7 to 3e-7 Eh |
+| Closed-shell direct RPA energy | `enable('rpa')` [E] | 6–15x |
+| [Orbital-optimized and regularized RI-MP2](docs/M3_OOMP2.md) | `oomp2` [E] | RHF/UHF with SCS, SOS, κ, σ and σ². Densities and gradients of the optimized-orbital energies |
+| [MP2 and double-hybrid polarizabilities](docs/M3_MP2_POLARIZABILITY.md) | `mp2_polar.polarizability` [E] | Static dipole tensors, checked by finite fields |
+| [MP3, MP4, CCD, CISD, QCISD(T), CEPA, ACPF, AQCC](docs/M5_CC_FAMILY.md) | `cc_family` [E] | RHF/UHF energies with exact or fitted integrals. [Relaxed densities, dipoles and gradients](docs/M6_CC_FAMILY_GRAD.md) |
+| [CC2, CC3, CCSDT-1/2/3 and CCSDT](docs/M5_CC_TRIPLES.md) | `cc_triples` [E] | RHF energies on CPU and GPU, UHF triples on CPU, singlet excitations with DF-CC2 |
 | G0W0 quasiparticle energies (analytic continuation) | `enable('gw')` [E] | 8–13x |
 | CCSD on the device, and the (T) correction | `patch_all()` (`fastccsd`), `enable('ccsd_t')` [G+E] | (T) is 7–8x faster, and the whole CCSD(T) is 9–19x faster |
 | CCSD Λ, and one- and two-particle density matrices | `enable('cc_lambda', 'cc_rdm')` [E] | Λ is 14–43x faster, and the 2-RDM is 37–128x faster |
@@ -323,6 +330,8 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | MS-, XMS-, XDW- and RMS-CASPT2, XMS-CASPT2 with the MS-MR contraction, and QD-NEVPT2 (SC or FIC) | `mrpt2_multistate.MSCASPT2`, `QDNEVPT2` [E] | MS- and XMS-CASPT2 agree with a determinant-space brute force to 5e-12 Eh. QD-NEVPT2 (SC) agrees with ORCA 6.1.1 to 2e-8 Eh ([plan and results](docs/MRPT2_PLAN.md)) |
 | [DMET-CAS and APC-N active-space selection](docs/M3_ACTIVE_SELECTION.md) | `active_select.dmet_cas`, `active_select.apc` [E] | 12 active spaces checked against PySCF |
 | UNO, UCO and QRO orbitals. AVAS that keeps the SOMOs and reports boundary weights, and active-space tracking across geometries | `enable('active_space')` [E] | 0.64 s on a 515-AO Cu complex |
+| [AC0 and NEVPTS](docs/M4_AC0.md) | `ac0` [E] | CASSCF/CASCI energies for any spin and selected roots, frozen core, exact or fitted integrals, CPU or GPU |
+| [CASSCF linear response](docs/M4_MCRPA.md) (MC-RPA, MC-TDA) | `mcrpa.run(mc, nstates=5)`, `mcrpa.polarizability(mc, omega)` [E] | Excitation energies, strengths, transition orbitals, core window and dynamic polarizabilities on CPU or GPU |
 
 ### Properties and analysis
 
@@ -334,6 +343,10 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | Dipolar electron spin–spin coupling in CAS state interaction | `so.with_spin_spin()`, `spin_spin_zfs()` [E] | CPU or GPU integrals. CH2 CAS(2,2) direct D is 0.765052 cm⁻¹ and the joint SOC + SSC D is 0.786093 cm⁻¹. [Conventions and ORCA 7 tests](docs/M2_CAS_SSC.md) |
 | GIAO NMR shielding for UHF/UKS, with the GIAO two-electron term on the GPU (also for RKS) | `enable('nmr_uks')` [E], `patch_all()` (`fastnmr`) [G+E] | UKS is 1.6–4.1x faster and RKS 1.4–3.3x faster |
 | NMR spin–spin couplings (DSO, PSO, FC, FC+SD), RHF/RKS | `enable('ssc')` [E] | 16–67x |
+| [NMR shieldings, NICS and spin–spin couplings](docs/M3_NMR.md) | `electrolites.nmr` [E] | RHF/UHF/RKS/UKS including range-separated hybrids and meta-GGA |
+| [Magnetizability, spin-rotation and rotational g tensors](docs/M3_MAGNETIZABILITY.md) | `magnetizability` [E] | GIAO response for HF, LDA to range-separated hybrids (CPU/GPU) and meta-GGA (CPU) |
+| [EDA-NOCV / ETS](docs/M3_EDA_NOCV.md) | `eda_nocv` [E] | HF/KS with two or more fragments, open shells, counterpoise, NOCV pair energies and cube files |
+| [Polar surface area](docs/M1_POLAR_SURFACE.md) | `polar_surface` [E] | Atomic spheres or an isodensity surface |
 | [Dipole polarizability and static first hyperpolarizability](docs/M3_MULTIPOLE_RESPONSE.md) | `enable('polar')` [E] | GPU RHF/RKS and UHF/UKS, including CAM-B3LYP, TPSS and TPSSh with third XC derivatives |
 | IR intensities and Raman activities, UHF/UKS and RHF/RKS | `enable('ir_uks', 'raman_uks')` [E] | IR is 24x faster, including the Hessian. PySCF has no Raman code |
 | [Solvent Raman and iron NRVS](docs/M3_VIBRATIONS.md) | `vibrations.raman`, `vibrations.nrvs` [E] | Equilibrium C-PCM on CPU or GPU, relative Stokes intensities and site-resolved zero-temperature ⁵⁷Fe one- and two-phonon spectra |
@@ -565,7 +578,7 @@ lifted ip2 kernels, which are correct but were measured not to pay off).
 | topic | documents |
 |---|---|
 | Kernel replacements | [GPU4PYSCF_KERNELS](docs/GPU4PYSCF_KERNELS.md), the `README_fast*.md` rounds, `README_gridresp_on`, `README_mgga_repro`, PARI fitting (`README_dflocal*`), `DIRECT_SURVEY`, `UPGRADE_1.8.1`, `ROUND2_1.8.1`, `ROUND3_B4A`, `ROUND4_B4B`, `HESSIAN_1.8.1`, `RESPONSE_1.8.1`, `DF_WORK_LIST`, `OPENSHELL_*`, `VV10_OPENSHELL`, `KERNEL_TARGETS_1.8.1`, `CATALOGUE_06_STATUS`, `PRIM_PAIR_AND_JIT` |
-| Added methods | [FEATURE_TARGETS_PYSCF_2.13](docs/FEATURE_TARGETS_PYSCF_2.13.md) (the catalogue and the write-up of each phase), `CPU_BASELINE`, `M1_*`, `M2_*` |
+| Added methods | [FEATURE_TARGETS_PYSCF_2.13](docs/FEATURE_TARGETS_PYSCF_2.13.md) (the catalogue and the write-up of each phase), `CPU_BASELINE`, `M1_*` to `M6_*` |
 | Local correlation | `README_dlpno`, `DLPNO_MULTIGPU_VALIDATED`, `DLPNO_SHARED_FORWARD`, `DLPNO_ANALYTIC_GRADIENT`, `DLPNO_OPEN_GRADIENT`, `DLPNO_LOCAL_ADJOINT`, `DLPNO_MULTIGPU_HISTORY`, `M1_DLPNO_MP2`, `M2_MULTILEVEL_DLPNO`, `M2_LED`, `M3_HFLD` |
 | Multireference | [MRPT2_PLAN](docs/MRPT2_PLAN.md) |
 | Spin-crossing kinetics | [SPIN_CROSSING_PLAN](docs/SPIN_CROSSING_PLAN.md) |
