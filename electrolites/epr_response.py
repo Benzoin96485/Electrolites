@@ -269,6 +269,46 @@ def _london_fock(mf, hyb, omega, excess, xp):
     return f1, -mol.intor_asymmetric('int1e_igovlp', 3)
 
 
+def _g_parts(mf, dm, dms, spin_density, d, d0, origin, soc, gauge_2e):
+    """Contributions Tr[P_s h] and Tr[P^(1) z] to S g/(g_e/2), dimensionless.
+
+    The spin-orbit operator is built from dm and its first-order part d0.
+    spin_density and d belong to the state and differ from dms and d0 for a
+    correlated method.
+    """
+    mol = mf.mol
+    z = _spin_orbit(mf, dm, dms, soc)
+    z1 = _spin_orbit(mf, dm, dms, '1e')
+    parts = {'mass': -nist.ALPHA**2*np.eye(3)
+             * np.einsum('ij,ij', mol.intor_symmetric('int1e_kin'), spin_density),
+             'gauge_2e': np.zeros((3, 3)),
+             'soc_1e': np.einsum('sapq,sbpq->ab', d, z1),
+             'soc_2e': np.einsum('sapq,sbpq->ab', d, z - z1)}
+    with mol.with_common_orig((0., 0., 0.) if origin is None else origin):
+        parts['gauge_1e'] = _gauge_1e(mol, spin_density, origin)
+        if gauge_2e and soc != '1e':
+            parts['gauge_2e'] = _gauge_2e(mol, dm, spin_density, origin, soc == 'spin-resolved')
+            if soc != 'spin-resolved':
+                # The mean field follows the density: -3/2 K[P^(1)] on P_s.
+                device = 'cpu' if array_module(mf.mo_coeff[0]) is np else 'auto'
+                k = somf._somf_jk(mol, np.ascontiguousarray(spin_density), with_j=False,
+                                  device=device)[1]
+                parts['gauge_2e'] -= 1.5*somf.BP_PREFACTOR*np.einsum(
+                    'apq,bpq->ab', d0.sum(axis=0), k)
+    return parts
+
+
+def _g_result(parts, spin, g_factor, origin, residual):
+    scale = .5*g_factor/spin
+    parts = {k: 1e6*scale*v for k, v in parts.items()}
+    shift = sum(parts.values())
+    g = g_factor*np.eye(3) + 1e-6*shift
+    e, axes = np.linalg.eigh(g @ g.T)
+    if np.linalg.det(axes) < 0:
+        axes[:, 0] *= -1
+    return GTensor(g, shift, parts, np.sqrt(e), axes, origin, residual)
+
+
 def g_tensor(mf, origin='charge', *, soc='exact', gauge_2e=True,
              g_factor=nist.G_ELECTRON, conv_tol=1e-9, max_cycle=50):
     """g matrix of a converged UHF/UKS reference.
@@ -292,8 +332,6 @@ def g_tensor(mf, origin='charge', *, soc='exact', gauge_2e=True,
     if not np.allclose(host(mf.get_hcore()), plain, rtol=0, atol=1e-8):
         raise NotImplementedError('g needs the nonrelativistic hcore without external fields')
     dm, dms = _densities(mf)
-    z = _spin_orbit(mf, dm, dms, soc)
-    z1 = _spin_orbit(mf, dm, dms, '1e')
     sb = None
     if isinstance(origin, str) and origin == 'giao':
         o = None
@@ -304,34 +342,26 @@ def g_tensor(mf, origin='charge', *, soc='exact', gauge_2e=True,
             f1 = -.5*mol.intor('int1e_cg_irxp', comp=3, hermi=2)
         f1 = np.array([f1, f1])
     d, residual = _response(mf, f1, xp, conv_tol, max_cycle, sb)
-    scale = .5*g_factor/spin
-    parts = {'mass': -nist.ALPHA**2*np.eye(3)
-             * np.einsum('ij,ij', mol.intor_symmetric('int1e_kin'), dms),
-             'gauge_2e': np.zeros((3, 3)),
-             'soc_1e': np.einsum('sapq,sbpq->ab', d, z1),
-             'soc_2e': np.einsum('sapq,sbpq->ab', d, z - z1)}
-    with mol.with_common_orig((0., 0., 0.) if o is None else o):
-        parts['gauge_1e'] = _gauge_1e(mol, dms, o)
-        if gauge_2e and soc != '1e':
-            parts['gauge_2e'] = _gauge_2e(mol, dm, dms, o, soc == 'spin-resolved')
-            if soc != 'spin-resolved':
-                # The mean field follows the density: -3/2 K[P^(1)] on P_s.
-                device = 'cpu' if xp is np else 'auto'
-                k = somf._somf_jk(mol, np.ascontiguousarray(dms), with_j=False, device=device)[1]
-                parts['gauge_2e'] -= 1.5*somf.BP_PREFACTOR*np.einsum(
-                    'apq,bpq->ab', d.sum(axis=0), k)
-    parts = {k: 1e6*scale*v for k, v in parts.items()}
-    shift = sum(parts.values())
-    g = g_factor*np.eye(3) + 1e-6*shift
-    e, axes = np.linalg.eigh(g @ g.T)
-    if np.linalg.det(axes) < 0:
-        axes[:, 0] *= -1
-    return GTensor(g, shift, parts, np.sqrt(e), axes, o, residual)
+    parts = _g_parts(mf, dm, dms, dms, d, d, o, soc, gauge_2e)
+    return _g_result(parts, spin, g_factor, o, residual)
 
 
 # ---------------------------------------------------------------------------
 # Hyperfine tensors
 # ---------------------------------------------------------------------------
+
+def orbital_hyperfine(mol, atoms, d, spin, g_n, g_factor=nist.G_ELECTRON):
+    """Hyperfine tensors (MHz) from the density i d[a] induced by spin-orbit coupling."""
+    # alpha^2 g_N l_N/r_N^3 / (2 m_p) and l/r^3 = -i prinvxp
+    unit = (.5*g_factor*nist.ALPHA**2*.5*nist.E_MASS/nist.PROTON_MASS/spin
+            * nist.HARTREE2J/nist.PLANCK*1e-6)
+    out = np.zeros((len(atoms), 3, 3))
+    for t, k, g in zip(out, atoms, g_n):
+        with mol.with_rinv_origin(mol.atom_coord(k)):
+            pso = -mol.intor_asymmetric('int1e_prinvxp', 3)
+        t += unit*g*np.einsum('apq,bpq->ab', d, pso)
+    return out
+
 
 def hyperfine_soc(mf, atoms=None, *, soc='exact', g_factors=None,
                   g_factor=nist.G_ELECTRON, conv_tol=1e-9, max_cycle=50):
@@ -352,21 +382,15 @@ def hyperfine_soc(mf, atoms=None, *, soc='exact', g_factors=None,
     z = _spin_orbit(mf, *_densities(mf), soc)
     d, residual = _response(mf, .5*z, xp, conv_tol, max_cycle)
     d = d.sum(axis=0)
-    # alpha^2 g_N l_N/r_N^3 / (2 m_p) and l/r^3 = -i prinvxp
-    unit = (.5*g_factor*nist.ALPHA**2*.5*nist.E_MASS/nist.PROTON_MASS/spin
-            * nist.HARTREE2J/nist.PLANCK*1e-6)
-    out, isotopes, gn = [], [], []
+    isotopes, gn = [], []
     for k in atoms:
         symbol = mol.atom_pure_symbol(k)
         iso, _, g = ISOTOPE_GYRO[int(mol.atom_charge(k))][0]
         if g_factors:
             g = g_factors.get(k, g_factors.get(symbol, g))
-        with mol.with_rinv_origin(mol.atom_coord(k)):
-            pso = -mol.intor_asymmetric('int1e_prinvxp', 3)
-        out.append(unit*g*np.einsum('apq,bpq->ab', d, pso))
         isotopes.append(iso)
         gn.append(g)
-    out = np.array(out).reshape(-1, 3, 3)
+    out = orbital_hyperfine(mol, atoms, d, spin, gn, g_factor)
     return HyperfineSOC(atoms, isotopes, np.array(gn), out,
                         np.trace(out, axis1=1, axis2=2)/3, residual)
 

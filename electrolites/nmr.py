@@ -5,6 +5,7 @@ the CPU or the GPU according to the reference (roadmap I05 and I07).
 See docs/M3_NMR.md for equations and conventions.
 """
 from numbers import Integral, Real
+from types import SimpleNamespace
 
 import numpy as np
 from pyscf import gto
@@ -153,7 +154,8 @@ def shielding(mf, atoms=None, *, points=None, tol=1e-10, max_cycle=80, block_siz
                 orbital_gradient=grad, backend='cpu' if xp is np else 'gpu')
 
 
-def _shielding(mf, xp, kind, rsh, coords, tol, max_cycle, block_size):
+def _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size):
+    """First-order Fock and overlap matrices of London orbitals and the orbital response."""
     from ._vcd import _fock
 
     mol = mf.mol
@@ -180,10 +182,24 @@ def _shielding(mf, xp, kind, rsh, coords, tol, max_cycle, block_size):
     oo = [-.5*(o.T @ s1 @ o) for o in co]
     rhs = [v.T @ (f @ o - (s1 @ o)*e[w > 0])
            for o, v, f, e, w in zip(co, cv, f1, energy, occ)]
-    u, _, residual = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, oo=oo, odd=True,
-                              kernel=magnetic_kernel(mf, tau))
-    d1 = host(sum((v @ a + o @ m) @ o.T for o, v, a, m in zip(co, cv, u, oo))*fac)
-    d0 = host(dm.sum(axis=0))
+    kernel = magnetic_kernel(mf, tau)
+    u, induced, residual = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, oo=oo, odd=True,
+                                    kernel=kernel)
+    d1 = [(v @ a + o @ m) @ o.T*fac for o, v, a, m in zip(co, cv, u, oo)]
+    return SimpleNamespace(u=u, f1=f1, s1=s1, induced=induced, kernel=kernel, d1=d1,
+                           residual=residual)
+
+
+def _shielding(mf, xp, kind, rsh, coords, tol, max_cycle, block_size):
+    first = _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size)
+    dm = host(mf.make_rdm1())
+    d0 = dm if dm.ndim == 2 else dm.sum(axis=0)
+    return *_expectation(mf.mol, d0, host(sum(first.d1)), coords), first.residual
+
+
+def _expectation(mol, d0, d1, coords):
+    """Diamagnetic and paramagnetic shieldings in ppm of the density d0 and its
+    imaginary first-order part d1, of which only the antisymmetric part counts."""
     dia, para = [], []
     for r in coords:
         with mol.with_rinv_origin(r):
@@ -193,7 +209,7 @@ def _shielding(mf, xp, kind, rsh, coords, tol, max_cycle, block_size):
             h = mol.intor_asymmetric('int1e_prinvxp', 3)
         dia.append(a)
         para.append(2*np.einsum('xji,yij->xy', d1, h))
-    return np.array(dia)*PPM, np.array(para)*PPM, residual
+    return np.array(dia)*PPM, np.array(para)*PPM
 
 
 def analyze(tensor, normal=None):
