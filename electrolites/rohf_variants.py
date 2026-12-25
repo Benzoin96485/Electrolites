@@ -183,6 +183,16 @@ def coupling(shells, kind='cahf'):
     return n, a, b
 
 
+def _with_closed(closed, n, a, b):
+    """Add the closed shell, a filled shell without spin coupling to the others."""
+    if not closed:
+        return n, a, b
+    n = np.append(2., n)
+    full, half = np.outer(n, n), .5*np.outer(n, n)
+    full[1:, 1:], half[1:, 1:] = a, b
+    return n, full, half
+
+
 def _rotation(xp, f, blocks, n, largest=.2):
     """Antisymmetric orbital rotation Q of Kollmar, gradient over the diagonal
     of the one-electron Hessian.  Nonpositive denominators become 0.2 Hartree
@@ -252,14 +262,9 @@ def average_scf(mf, shells, kind='cahf', *, mo_coeff=None, conv_tol=1.e-10,
     nmo = c.shape[1]
     if rest < 0 or rest % 2 or rest//2+sum(sizes) > nmo:
         raise ValueError('the open shells do not fit the number of electrons')
-    # The closed shell is a filled shell without spin coupling to the others.
     if rest:
-        sizes, n = [rest//2, *sizes], np.append(2., n)
-        full = np.outer(n, n)
-        full[1:, 1:] = a
-        half = .5*np.outer(n, n)
-        half[1:, 1:] = b
-        a, b = full, half
+        sizes = [rest//2, *sizes]
+    n, a, b = _with_closed(rest//2, n, a, b)
     edge = np.append(0, np.cumsum(sizes))
     blocks = [slice(int(i), int(j)) for i, j in zip(edge[:-1], edge[1:])]
     if edge[-1] < nmo:
