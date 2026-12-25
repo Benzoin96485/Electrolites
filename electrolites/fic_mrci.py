@@ -241,34 +241,12 @@ class _Space:
         return host(.5 * (out + out.T))
 
 
-@dataclass
-class FICResult:
-    """Energies in hartree. c0 is the weight 1 / <Psi|Psi> of |0>."""
-    method: str
-    converged: bool
-    e_ref: float
-    e_corr: float
-    c0: float
-    cycles: int
-    dimension: int
-    residual: float
-    mo_coeff: np.ndarray = field(repr=False)
-    nfrozen: int = 0
-    _space: object = field(default=None, repr=False)
-    _x: object = field(default=None, repr=False)
-    _factor: float = 1.
-    _dm0: np.ndarray = field(default=None, repr=False)
+class _State:
+    """Energy and density of |0> + sum_P x_P |P> at fixed orbitals."""
 
     @property
     def e_tot(self):
         return self.e_ref + self.e_corr
-
-    @property
-    def e_davidson(self):
-        """(1 - c0) E_c, to be added to e_tot of the MRCI."""
-        if self.method != 'mrci':
-            raise ValueError('the Davidson correction belongs to MRCI')
-        return (1. - self.c0) * self.e_corr
 
     def make_rdm1(self, ao_repr=False):
         """Unrelaxed density, the derivative of the energy functional at
@@ -287,6 +265,46 @@ class FICResult:
         return -n, self.mo_coeff @ u
 
 
+@dataclass
+class FICResult(_State):
+    """Energies in hartree. c0 is the weight 1 / <Psi|Psi> of |0>."""
+    method: str
+    converged: bool
+    e_ref: float
+    e_corr: float
+    c0: float
+    cycles: int
+    dimension: int
+    residual: float
+    mo_coeff: np.ndarray = field(repr=False)
+    nfrozen: int = 0
+    _space: object = field(default=None, repr=False)
+    _x: object = field(default=None, repr=False)
+    _factor: float = 1.
+    _dm0: np.ndarray = field(default=None, repr=False)
+
+    @property
+    def e_davidson(self):
+        """(1 - c0) E_c, to be added to e_tot of the MRCI."""
+        if self.method != 'mrci':
+            raise ValueError('the Davidson correction belongs to MRCI')
+        return (1. - self.c0) * self.e_corr
+
+
+def _check(mc, thresh, backend, max_cas):
+    """Input checks shared with ``fic_nevpt``. Returns numpy or cupy."""
+    if mc.ncas > max_cas:
+        raise ValueError(f'{mc.ncas} active orbitals, more than max_cas = {max_cas}')
+    if backend not in ('cpu', 'gpu') or not thresh > 0:
+        raise ValueError("need backend 'cpu' or 'gpu' and a positive thresh")
+    if getattr(mc, 'with_df', None) is not None or getattr(mc._scf, 'with_df', None) is not None:
+        raise ValueError('density-fitted references are not supported')
+    if backend == 'gpu':
+        import cupy
+        return cupy
+    return np
+
+
 def _setup(mc, root, nfrozen, xp):
     """Canonical orbitals, integrals and strings for one CASCI root."""
     from electrolites.caspt2_gpu import spin_project
@@ -302,12 +320,33 @@ def _setup(mc, root, nfrozen, xp):
     ci = spin_project(np.asarray(ci), ncas, nelecas)[0]
     ci = np.ascontiguousarray(ci / np.linalg.norm(ci))
     act = mo[:, ncore:ncore + ncas]
-    dm = direct_spin1.make_rdm1(ci, ncas, nelecas)
     dmc = 2 * mo[:, :ncore] @ mo[:, :ncore].T
     hcore = mc.get_hcore()
-    vj, vk = scf.hf.get_jk(mc.mol, np.array([dmc, act @ dm @ act.T]))
-    v = vj - .5 * vk
-    fock = hcore + v[0] + v[1]
+    vj, vk = scf.hf.get_jk(mc.mol, dmc)
+    vc = vj - .5 * vk
+    heff = act.T @ (hcore + vc) @ act
+    g = ao2mo.full(mc.mol, act, compact=False).reshape((ncas,) * 4)
+    e_core = mc.energy_nuc() + np.einsum('ij,ji', hcore + .5 * vc, dmc)
+    # the CAS vector must be an eigenstate of the integrals in use
+    sp = FullSpace(ncas, nelecas)
+    if ci.size <= 2000:
+        # remove the convergence error of the CI solver
+        _, dense = direct_spin1.pspace(heff, g, ncas, nelecas, np=ci.size)
+        w, u = np.linalg.eigh(dense)
+        e_act = ci.ravel() @ dense @ ci.ravel()
+        u = u[:, abs(w - e_act) < 1e-6]
+        fit = (u @ (u.T @ ci.ravel())).reshape(ci.shape)
+        if abs(np.linalg.norm(fit) - 1) < 1e-8:
+            ci = spin_project(fit, ncas, nelecas)[0]
+    hc = sp.apply_2e(heff, g, ci)
+    e_act = float(np.vdot(ci, hc))
+    err = np.linalg.norm(hc - e_act * ci)
+    if err > 1e-5:
+        raise ValueError(f'the CI vector is not an eigenstate of H_act (residual {err:.1e}); '
+                         'converge the CASCI with exact integrals')
+    dm = direct_spin1.make_rdm1(ci, ncas, nelecas)
+    vj, vk = scf.hf.get_jk(mc.mol, act @ dm @ act.T)
+    fock = hcore + vc + vj - .5 * vk
     mo, energies = mo.copy(), []
     for part in (slice(0, nfrozen), slice(nfrozen, ncore), slice(ncore + ncas, None)):
         e, u = np.linalg.eigh(mo[:, part].T @ fock @ mo[:, part])
@@ -320,30 +359,11 @@ def _setup(mc, root, nfrozen, xp):
     h1 = c.T @ (hcore + vj - .5 * vk) @ c
     eri = ao2mo.full(mc.mol, c, compact=False).reshape((norb,) * 4)
     a = slice(nc, nc + ncas)
-    heff = act.T @ (hcore + v[0]) @ act
-    e_core = mc.energy_nuc() + np.einsum('ij,ji', hcore + .5 * v[0], dmc)
-    # the CAS vector must be an eigenstate of the integrals in use
-    sp = FullSpace(ncas, nelecas)
-    if ci.size <= 2000:
-        # remove the convergence error of the CI solver
-        _, dense = direct_spin1.pspace(heff, eri[a, a, a, a], ncas, nelecas, np=ci.size)
-        w, u = np.linalg.eigh(dense)
-        e_act = ci.ravel() @ dense @ ci.ravel()
-        u = u[:, abs(w - e_act) < 1e-6]
-        fit = (u @ (u.T @ ci.ravel())).reshape(ci.shape)
-        if abs(np.linalg.norm(fit) - 1) < 1e-8:
-            ci = spin_project(fit, ncas, nelecas)[0]
-    hc = sp.apply_2e(heff, eri[a, a, a, a], ci)
-    e_act = float(np.vdot(ci, hc))
-    err = np.linalg.norm(hc - e_act * ci)
-    if err > 1e-5:
-        raise ValueError(f'the CI vector is not an eigenstate of H_act (residual {err:.1e}); '
-                         'converge the CASCI with exact integrals')
     u = np.zeros((norb, norb))
     u[a, a] = h1[a, a] - heff
     dm0 = np.diag(np.where(np.arange(norb) < nc, 2., 0.))
     dm0[a, a] = dm
-    strings = _Strings(ci, heff, eri[a, a, a, a], ncas, nelecas, xp)
+    strings = _Strings(ci, heff, g, ncas, nelecas, xp)
     data = _Data(xp, {'c': nc, 'a': ncas, 'v': norb - nc - ncas},
                  {'h1': xp.asarray(h1), 'h': xp.asarray(heff), 'u': xp.asarray(u)},
                  xp.asarray(eri), strings, e_act)
@@ -385,16 +405,9 @@ def fic_mrci(mc, method='mrci', *, root=0, nfrozen=0, thresh=1e-6, conv_tol=1e-6
     """
     if method not in METHODS:
         raise ValueError(f'method must be one of {METHODS}')
-    if mc.ncas > max_cas:
-        raise ValueError(f'{mc.ncas} active orbitals, more than max_cas = {max_cas}')
-    if backend not in ('cpu', 'gpu') or not thresh > 0 or not conv_tol > 0:
-        raise ValueError("need backend 'cpu' or 'gpu' and positive thresholds")
-    if getattr(mc, 'with_df', None) is not None or getattr(mc._scf, 'with_df', None) is not None:
-        raise ValueError('density-fitted references are not supported')
-    if backend == 'gpu':
-        import cupy as xp
-    else:
-        xp = np
+    if not conv_tol > 0:
+        raise ValueError('conv_tol must be positive')
+    xp = _check(mc, thresh, backend, max_cas)
     log = logger.new_logger(mc)
     data, mo, (ec, ev), dm0, e0, e_ref, nelec = _setup(mc, root, nfrozen, xp)
     factor = _lambda(method, nelec)
