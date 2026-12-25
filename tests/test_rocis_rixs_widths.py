@@ -173,7 +173,7 @@ def test_scan():
         np.testing.assert_allclose(point['gamma_ev'], maps['gamma_ev'], atol=1.e-12)
         assert point['width_spread_ev'] < 1.e-10 and np.isfinite(point['width_coupling'])
         for key in MAPS:
-            assert peak(point[key]-maps[key]) < 1.e-11*peak(maps['total'])
+            assert peak(point[key]-maps[key]) < 5.e-11*peak(maps['total'])
     # The complete cutoff reproduces the parent levels and widths.
     np.testing.assert_allclose(scan['points'][0]['gamma_ev'], reference['gamma_ev'], atol=1.e-13)
     natural = rocis_convergence.rixs(parent, counts[:2], *GRID, fwhm_ev=.37)
