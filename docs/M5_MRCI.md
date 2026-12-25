@@ -315,7 +315,8 @@ Observations:
   depend on the orientation of the $\pi$ orbitals of N₂. Rotating all pairs together changes
   our triplet MRCI energy by up to $1.2\times10^{-6}$ Eh, and by nothing with
   `reject_refs=False`. ORCA's own triplet MRMP2
-  energy changed by $5\times10^{-7}$ Eh between two runs of the same input. The benchmark aligns the pairs. For `tpre=1e-2` both programs then keep
+  energy changed by $5\times10^{-7}$ Eh between two runs of the same input.
+  The benchmark aligns the pairs. For `tpre=1e-2` both programs then keep
   8 and 6 references, but the energies still differ by up to $4\times10^{-5}$ Eh, and unaligned
   pairs change ours by $10^{-3}$ Eh. The orientation in ORCA was not
   established, so this case is not a validation.

@@ -1307,7 +1307,8 @@ class _Sector:
 def kernel(mf, ncas, nelecas, roots, *, method='mrci', excitations='sd', frozen=0, refs=None,
            tsel=0., tpre=0., reject_refs=True, all_singles=True, unselected='relaxed',
            g3=False, ddci_mp2=False, reference='fixed', nelec_corr=None,
-           mo_coeff=None, auxbasis=None, backend='cpu', conv_tol=1e-6, max_cycle=60, max_memory=None, verbose=None):
+           mo_coeff=None, auxbasis=None, backend='cpu', conv_tol=1e-6,
+           max_cycle=60, max_memory=None, verbose=None):
     """Uncontracted MRCI or a coupled-pair model, one of ``METHODS``.
 
     mf: SCF or CASSCF object, with orbitals ordered as doubly occupied, active
