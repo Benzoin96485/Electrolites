@@ -1,4 +1,4 @@
-"""Uncontracted MRCI, coupled-pair functionals, DDCI and MRMP2.
+"""Uncontracted MRCI, coupled-pair models, DDCI, SORCI and perturbation theory.
 
 The reference is PySCF's FCI code: every vector is written out in the full
 determinant space. Only the orbitals and integrals are shared.
@@ -182,15 +182,24 @@ def test_single_reference_limits():
     close(r.states[0].e_ref, mf.e_tot, 1e-10)
 
 
-def test_functionals():
+def classes(st, ncore):
+    """Core holes and external electrons of every determinant of the FCI vector."""
+    strings = [fci.cistring.make_strings(range(st.norb), k) for k in st.nelec]
+    ni = st.space.ni
+    core = [np.array([(int(x) & (1 << ncore)-1).bit_count() for x in q]) for q in strings]
+    ext = [np.array([(int(x) >> ni).bit_count() for x in q]) for q in strings]
+    return 2*ncore-np.add.outer(*core), np.add.outer(*ext)
+
+
+@pytest.mark.parametrize('refs', [None, [[2, 0], [1, 1]]])
+def test_functionals(refs):
     mf = mean_field(CH2, '6-31g')
     e = {}
     for method in mrci.METHODS[1:]:
         for reference in ('fixed', 'relaxed'):
             r = mrci.kernel(mf, 2, 2, {0: 1}, frozen=1, method=method, reference=reference,
-                            conv_tol=1e-9)
+                            refs=refs, conv_tol=1e-9)
             st = r.states[0]
-            g = {'mracpf': 2/6, 'mraqcc': 1-12/30, 'mrcepa(0)': 0}[method]
             index, phase = full_map(st.space)
             ham, _, _, enuc = full_hamiltonian(mf, 1, st.nelec)
             x = expand(st)
@@ -199,20 +208,37 @@ def test_functionals():
             q = q.reshape(x.shape)
             hx = ham(x)
             p = x*(1-q)
-            e_rel = np.vdot(p, ham(p))/np.vdot(p, p)+enuc
+            w = np.vdot(p, p)
+            e_rel = np.vdot(p, ham(p))/w+enuc
             close(e_rel, st.e_relaxed, 1e-10)
+            h, k = classes(st, 2)
+            assert ((h == 0) & (k == 0) & (q > 0)).any() == (refs is not None)
+            e[method, reference] = st.energy
+            if method == 'mrcepa(r)':
+                # energy contributions of the classes, coupled if they exceed two
+                part = {(a, b): np.vdot(p, ham(x*q*(h == a)*(k == b)))/w
+                        for a in range(3) for b in range(3)}
+                shift = np.zeros(x.shape)
+                for (a, b), pair in part.items():
+                    shift += pair*((h+a > 2) | (k+b > 2))
+                close(sum(part.values())+e_rel, st.energy, 1e-8)
+                close((hx+(shift*q+enuc-st.energy)*x).ravel()[index], 0, 1e-8)
+                continue
+            damped = 4/6*(1-1/10)
+            g = {'mracpf': (2/6, 2/6), 'mracpf2': (damped, 2/6), 'mraqcc': (damped, damped),
+                 'mrcepa(0)': (0, 0)}[method]
+            g = np.where(k == 2, g[1], g[0])
+            g = np.where((h == 0) & (k == 0), 1, g)
             e0 = st.e_ref if reference == 'fixed' else e_rel
             ec = st.energy-e0
             res = hx + ((1-g)*ec*q + enuc - st.energy)*x
-            w = np.vdot(p, p)
             if reference == 'relaxed':          # E0 depends on the coefficients
-                res -= (1-g)*(1-w)/w*(ham(p) + (enuc-e0)*p)*(1-q)
+                res -= np.sum((1-g)*q*x*x)/w*(ham(p) + (enuc-e0)*p)*(1-q)
             close(res.ravel()[index], 0, 1e-8)
-            close((np.vdot(x, hx)+enuc-e0)/(w+g*(1-w)), ec, 1e-10)
-            e[method, reference] = st.energy
-    ref = mrci.kernel(mf, 2, 2, {0: 1}, frozen=1)
-    # g decreases from 1 (CI) over AQCC and ACPF to 0
-    order = [ref.e_tot[0]]+[e[m, 'fixed'] for m in ('mraqcc', 'mracpf', 'mrcepa(0)')]
+            close((np.vdot(x, hx)+enuc-e0)/(w+np.sum(g*q*x*x)), ec, 1e-10)
+    ref = mrci.kernel(mf, 2, 2, {0: 1}, frozen=1, refs=refs)
+    # g decreases from 1 (CI) over AQCC, ACPF-2 and ACPF to 0
+    order = [ref.e_tot[0]]+[e[m, 'fixed'] for m in ('mraqcc', 'mracpf2', 'mracpf', 'mrcepa(0)')]
     assert np.all(np.diff(order) < 0)
 
 
@@ -228,10 +254,30 @@ def test_size_consistency():
     acpf = mrci.kernel(two, 2, 4, {0: 1}, method='mracpf', conv_tol=1e-8).e_tot[0]
     close(acpf, 2*e1, 1e-8)
     close(mrci.mrpt2(two, 2, 4, {0: 1}).e_tot[0], 2*mrci.mrpt2(one, 1, 2, {0: 1}).e_tot[0], 1e-9)
+    for method in ('mrcepa(0)', 'mrcepa(r)'):
+        close(mrci.kernel(two, 2, 4, {0: 1}, method=method, conv_tol=1e-8).e_tot[0],
+              2*mrci.kernel(one, 1, 2, {0: 1}, method=method, conv_tol=1e-8).e_tot[0], 1e-9)
+    # single excitations spoil it slightly: g is 1 for two and 0.83 for four electrons
+    acpf = mrci.kernel(two, 2, 4, {0: 1}, method='mracpf2', conv_tol=1e-8).e_tot[0]
+    assert 1e-7 < acpf-2*e1 < 5e-6
     assert error['none'] > 5e-4
     assert abs(error['pople']) < .01*error['none']
     # the others overshoot for two electron pairs
     assert error['davidson2'] < error['siegbahn'] < error['davidson1'] < 0
+
+
+def test_size_consistency_active_space():
+    one = mean_field('H 0 0 0; H 0 0 1.4', '6-31g')
+    two = mean_field('H 0 0 0; H 0 0 1.4; H 0 500 0; H 0 500 1.4', '6-31g')
+    error = {}
+    for m in ('mrci', 'mracpf', 'mrcepa(0)', 'mrcepa(r)'):
+        a, b = (mrci.kernel(x, 2*n, 2*n, {0: 1}, method=m, conv_tol=1e-8).e_tot[0]
+                for x, n in ((one, 1), (two, 2)))
+        error[m] = b-2*a
+    assert abs(error['mrcepa(r)']) < 1e-5
+    assert all(abs(error[m]) > 5e-5 for m in ('mrci', 'mracpf', 'mrcepa(0)'))
+    a, b = (mrci.mrpt2(x, 2*n, 2*n, {0: 1}, h0='re').e_tot[0] for x, n in ((one, 1), (two, 2)))
+    close(b, 2*a, 1e-9)
 
 
 def test_orbital_invariance():
@@ -248,6 +294,9 @@ def test_orbital_invariance():
                                     conv_tol=1e-8, **args),
               lambda c: mrci.kernel(mf, 2, 2, {0: 1}, excitations='ddci2', mo_coeff=c,
                                     conv_tol=1e-8, **args),
+              lambda c: mrci.kernel(mf, 2, 2, {0: 1}, method='mrcepa(r)', mo_coeff=c,
+                                    conv_tol=1e-9, **args),
+              lambda c: mrci.mrpt2(mf, 2, 2, {0: 1, 1: 1}, h0='re', mo_coeff=c, **args),
               lambda c: mrci.mrpt2(mf, 2, 2, {0: 2, 1: 1}, mo_coeff=c, **args),
               lambda c: mrci.mrpt2(mf, 2, 2, {0: 1, 1: 1}, g3=True, shift=.2, mo_coeff=c,
                                    **args)):
@@ -287,6 +336,79 @@ def test_perturbation_theory():
     close(e[1]/e[0], 4, .2)
 
 
+def test_retained_excitation_degree():
+    # valence full CI energies and the errors of RE-PT2 in Fink's article (mEh)
+    for atom, e, error in (('Ne 0 0 0', -128.679025, .661),
+                           ('Be 0 0 0; H 0 0 1.34; H 0 0 -1.34', -15.835488, -.872)):
+        mf = mean_field(atom, 'cc-pvdz')
+        close(1e3*(mrci.mrpt2(mf, 1, 2, {0: 1}, frozen=1, h0='re').e_tot[0]-e), error, 2e-3)
+    # several references: explicit equation with the blocks of the FCI Hamiltonian
+    mf = mean_field(CH2, '6-31g')
+    for s in (0, 1):
+        st = mrci.mrpt2(mf, 2, 2, {s: 1}, frozen=1, h0='re').states[0]
+        index, _ = full_map(st.space)
+        ham, _, _, enuc = full_hamiltonian(mf, 1, st.nelec)
+        x = expand(st)
+        h, k = classes(st, 2)
+        zero = (h == 0) & (k == 0)
+        x /= np.linalg.norm(x*zero)
+        c0, c1 = x*zero, x*~zero
+        hc = ham(c0)
+        # the reference state is an eigenfunction of its block
+        close((hc*zero-(st.e_ref-enuc)*c0), 0, 1e-9)
+        left = hc*~zero-(st.e_ref-enuc)*c1
+        for a in range(3):
+            for b in range(3):
+                block = (h == a) & (k == b) & ~zero
+                left += block*ham(c1*block)
+        close(left.ravel()[index], 0, 1e-8)
+        close(st.e_ref+np.vdot(hc, c1), st.energy, 1e-10)
+    # one closed shell: filled active orbitals belong to the occupied space
+    mf = mean_field('O 0 0 0; H .1 .76 .6; H 0 -.8 .55', '6-31g')
+    e = [mrci.mrpt2(mf, *x, {0: 1}, refs=y, frozen=1, h0='re').e_tot[0]
+         for x, y in (((1, 2), None), ((2, 4), None), ((2, 2), [[2, 0]]))]
+    close(e[1:], e[0], 1e-9)
+
+
+def test_sorci():
+    mf = mean_field(CH2, '6-31g')
+    roots = {0: 2, 1: 1}
+    r = mrci.sorci(mf, 2, 2, roots, frozen=1, tsel=0, tpre=0, tnat=1e-3, conv_tol=1e-9)
+    first = r.details['first']
+    # average density of the first step from the full vectors
+    d = sum(fci.direct_spin1.make_rdm1(expand(s), s.norb, s.nelec) for s in first.states)/3
+    n, u = np.linalg.eigh(d)
+    n, u = n[::-1], u[:, ::-1]
+    close(r.details['occupations'][1:], n, 1e-10)
+    kept = n > 1e-3
+    kept[:4] = True
+    assert r.details['deleted'] == (~kept).sum() > 0
+    mo = np.hstack([mf.mo_coeff[:, :1], mf.mo_coeff[:, 1:] @ u[:, kept]])
+    ref = mrci.kernel(mf, 2, 2, roots, frozen=1, excitations='ddci3', mo_coeff=mo, conv_tol=1e-9)
+    close(r.e_tot, ref.corrected('davidson1', 'relaxed'), 1e-9)
+    # dipole moments and a transition moment with the FCI code
+    with mf.mol.with_common_orig((0, 0, 0)):
+        dip = mf.mol.intor('int1e_r')
+    a, b, t = r.states
+    c, core = a.mo[:, 1:], a.mo[:, :1]
+    fixed = mf.mol.atom_charges() @ mf.mol.atom_coords()
+    fixed = fixed - 2*np.einsum('xij,ik,jk->x', dip, core, core)
+    for x, y in ((a, a), (b, b), (t, t), (a, b)):
+        g = sum(fci.direct_spin1.trans_rdm1s(expand(x), expand(y), x.norb, x.nelec)).T
+        el = -np.einsum('xij,ip,jq,pq->x', dip, c, c, g)
+        close(x.dipole(y), el+fixed*(x is y), 1e-7)
+    # a frozen natural orbital, both selections, and unequal weights
+    r = mrci.sorci(mf, 2, 2, roots, frozen=1, tnat_core=5e-3, weights=[.5, .3, .2])
+    assert r.converged and r.details['frozen'] == 2
+    assert all(v < r.details['first'].details[s]['selected']
+               for s, v in ((s, r.details[s]['selected']) for s in (0., 1.)))
+    # MP2 energy of the pairs that leave the doubly occupied orbitals
+    mf = mean_field('O 0 0 0; H .1 .76 .6; H 0 -.8 .55', '6-31g')
+    args = dict(frozen=1, excitations='ddci3')
+    a, b = (mrci.kernel(mf, 1, 2, {0: 1}, ddci_mp2=x, **args).e_tot[0] for x in (False, True))
+    close(b-a, mp.MP2(mf, frozen=[0, 4]).run().e_corr, 1e-9)
+
+
 def test_selection():
     mf = mean_field(CH2, '6-31g')
     args = (mf, 3, 4, {0: 1, 1: 1})
@@ -301,6 +423,10 @@ def test_selection():
     # configurations without a first-order interaction are still missing
     assert np.all(error[-1] < 3e-4)
     assert np.all(abs(np.array(error)+estimate)[0] < .5*np.array(error)[0])
+    # the reference state or the relaxed reference for the rejected configurations
+    e = [mrci.kernel(*args, frozen=1, tsel=1e-4, unselected=x).states[0].e_unselected
+         for x in ('none', 'reference', 'relaxed')]
+    assert e[0] == 0 and max(e[1:]) < -1e-4 and abs(e[1]-e[2]) < .2*abs(e[2])
     # selected configurations keep all spin couplings
     st = mrci.kernel(*args, frozen=1, tsel=1e-4).states[0]
     close(fci.spin_op.spin_square0(expand(st), st.norb, st.nelec)[0], 0, 1e-10)
@@ -367,6 +493,35 @@ def test_orca():
     close(r.e_tot, rows['mp2_g3']['energy'], 1e-6)
 
 
+@pytest.mark.parametrize('method', ['mracpf2', 'mrcepa(r)', 'list=mracpf2', 'list=mrcepa(r)',
+                                    'sorci_none', 'sorci_pairs', 'sorci'])
+def test_orca_models(method):
+    row = next(x for x in DATA if (x['molecule'], x['method']) == ('ch2', method))
+    mf = mean_field(CH2, 'cc-pvdz')
+    if method[:5] != 'sorci':
+        listed, name = method.startswith('list='), method.removeprefix('list=')
+        r = mrci.kernel(mf, 2, 2, {0: 1} if listed else {0: 2, 1: 1}, frozen=1, method=name,
+                        reference='relaxed', refs=[[2, 0], [1, 1]] if listed else None)
+        close(r.e_tot, row['energy'], 1e-8)
+        return
+    tsel = 1e-5 if method == 'sorci' else 0
+    r = mrci.sorci(mf, 2, 2, {0: 2, 1: 1}, frozen=1, tsel=tsel, conv_tol=1e-8,
+                   tpre=0 if 'none' in method else 1e-2, tnat=0 if 'none' in method else 1e-4,
+                   ddci_mp2='pairs' in method)
+    close(r.details['first'].corrected('davidson1', 'relaxed'), row['first'], 1e-8)
+    close(r.details['occupations'][1:], row['occupations'], 2e-8)
+    # with tsel, ORCA counts some configurations differently in the second step
+    close(r.e_tot, row['energy'], 1e-4 if tsel else 1e-8)
+    close([s.dipole() for s in r.states], row['dipole'], 1e-3 if tsel else 5e-7)
+
+
+def test_orca_retained_excitation_degree():
+    # CEPA(0) with double excitations only, the closed-shell limit
+    row = next(x for x in DATA if x['method'] == 're')
+    mf = mean_field('O 0 0 0; H .1 .76 .6; H 0 -.8 .55', 'cc-pvdz')
+    close(mrci.mrpt2(mf, 1, 2, {0: 1}, frozen=1, h0='re').e_tot, row['energy'], 1e-8)
+
+
 def test_fitted_integrals_and_input():
     mf = mean_field(LIH, 'cc-pvdz')
     e = mrci.kernel(mf, 2, 2, {0: 1}).e_tot[0]
@@ -374,7 +529,8 @@ def test_fitted_integrals_and_input():
     assert 0 < abs(fitted-e) < 1e-4
     for opt in ({'method': 'cisd'}, {'excitations': 'x'}, {'tsel': -1}, {'tpre': 1.},
                 {'frozen': 2}, {'refs': [[2, 1]]}, {'refs': [[2, 0, 0]]}, {'backend': 'x'},
-                {'unselected': 'x'}, {'reference': 'x'}, {'nelec_corr': 1}):
+                {'unselected': 'x'}, {'reference': 'x'}, {'nelec_corr': 1},
+                {'ddci_mp2': True}):
         with pytest.raises(ValueError):
             mrci.kernel(mf, 2, 2, {0: 1}, **opt)
     for roots in ({}, {.5: 1}, {0: 0}, {0: 9}, {2: 1}):
@@ -382,6 +538,11 @@ def test_fitted_integrals_and_input():
             mrci.kernel(mf, 2, 2, roots)
     with pytest.raises(ValueError):
         mrci.mrpt2(mf, 2, 2, {0: 1}, h0='x')
+    with pytest.raises(ValueError):
+        mrci.mrpt2(mf, 2, 2, {0: 1}, h0='re', g3=True)
+    for opt in ({'tnat': 1.}, {'excitations': ('ddci2',)}, {'correction': 'x'}, {'weights': [2.]}):
+        with pytest.raises(ValueError):
+            mrci.sorci(mf, 2, 2, {0: 1}, **opt)
     with pytest.raises(ValueError):
         mrci.davidson_correction(.4, -.1, 4, 'davidson2')
     with pytest.raises(MemoryError):
@@ -396,8 +557,12 @@ def test_gpu():
         pytest.skip('no GPU')
     mf = mean_field(CH2, 'cc-pvdz')
     args = (mf, 4, 4, {0: 2, 1: 1})
-    for opt in ({}, {'method': 'mracpf'}, {'tsel': 1e-5}):
+    for opt in ({}, {'method': 'mracpf'}, {'method': 'mrcepa(r)', 'conv_tol': 1e-8},
+                {'tsel': 1e-5}):
         close(mrci.kernel(*args, frozen=1, backend='gpu', **opt).e_tot,
               mrci.kernel(*args, frozen=1, **opt).e_tot, 1e-9)
-    close(mrci.mrpt2(*args, frozen=1, backend='gpu').e_tot,
-          mrci.mrpt2(*args, frozen=1).e_tot, 1e-9)
+    for h0 in ('projected', 're'):
+        close(mrci.mrpt2(*args, frozen=1, h0=h0, backend='gpu').e_tot,
+              mrci.mrpt2(*args, frozen=1, h0=h0).e_tot, 1e-9)
+    close(*(mrci.sorci(*args, frozen=1, backend=x, conv_tol=1e-8).e_tot for x in ('gpu', 'cpu')),
+          1e-9)

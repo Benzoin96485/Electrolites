@@ -1,4 +1,4 @@
-"""Uncontracted MRCI, coupled-pair functionals, DDCI, MRMP2 and SOC against
+"""Uncontracted MRCI, coupled-pair models, DDCI, SORCI, MRMP2 and SOC against
 ORCA 7.0.0.
 
     python benchmarks/mrci.py                   # compare with the data
@@ -21,13 +21,21 @@ MOLECULES = {
     'ch2': (0, 1, 2, 2, False, 'C 0 0 0; H 0 .9 .6; H .05 -.88 .62'),
     'nh2': (1, 1, 6, 7, True, 'N 0 0 0; H 0 .8 .63; H 0 -.82 .6'),
     'n2': (0, 2, 6, 6, True, 'N 0 0 0; N 0 0 1.6'),
+    'h2o': (0, 1, 1, 2, False, 'O 0 0 0; H .1 .76 .6; H 0 -.8 .55'),
 }
-ROOTS = {'ch2': {0: 2, 1: 1}, 'nh2': {.5: 1}, 'n2': {0: 1, 1: 1}}
+ROOTS = {'ch2': {0: 2, 1: 1}, 'nh2': {.5: 1}, 'n2': {0: 1, 1: 1},
+         'h2o': {0: 1}}
 CI = {'mrci': 'MRCI', 'ddci1': 'MRDDCI1', 'ddci2': 'MRDDCI2', 'ddci3': 'MRDDCI3',
-      'mracpf': 'MRACPF', 'mraqcc': 'MRAQCC', 'mrcepa(0)': 'MRCEPA_0'}
+      'mracpf': 'MRACPF', 'mracpf2': 'MRACPF2', 'mraqcc': 'MRAQCC', 'mrcepa(0)': 'MRCEPA_0',
+      'mrcepa(r)': 'MRCEPA_R'}
 # h0, g3, shift
 PT = {'mp2': ('projected', False, 0), 'mp2_g3': ('projected', True, 0),
       'mp2_g3_shift': ('projected', True, .3), 'mp2_diag': ('Diagonal', False, 0)}
+# tsel, tpre, tnat, MP2 energy of the core pairs
+SORCI = {'sorci_none': (0, 0, 0, False), 'sorci_tnat': (0, 1e-2, 1e-4, False),
+         'sorci_pairs': (0, 1e-2, 1e-4, True), 'sorci': (1e-5, 1e-2, 1e-4, False)}
+# incomplete reference lists: configurations of the active orbitals outside of the list
+LIST = [[2, 0], [1, 1]]
 COLUMNS = 'none', 'davidson1', 'davidson2', 'siegbahn', 'pople'
 
 
@@ -39,6 +47,13 @@ def cases():
     for t in ('1e-4', '1e-5', '1e-6'):
         yield 'ch2', 'tsel='+t
     yield 'ch2', 'soc'
+    for m in ('mracpf', 'mracpf2', 'mraqcc', 'mrcepa(0)', 'mrcepa(r)'):
+        yield 'ch2', 'list='+m
+    for m in SORCI:
+        yield 'ch2', m
+    for m in ('mracpf2', 'mrcepa(r)', 'sorci_tnat', 'sorci'):
+        yield 'nh2', m
+    yield 'h2o', 're'
     for mol in ('nh2', 'n2'):
         for m in ('mrci', 'mracpf', 'mp2_g3', 'tpre=1e-2'):
             yield mol, m
@@ -53,17 +68,30 @@ def write_inputs(root):
         spin, frozen, ncas, ne, cas, atoms = MOLECULES[mol]
         path = root / folder(mol, name)
         path.mkdir(parents=True)
-        block = ['CIType '+CI.get(name, 'MRMP2' if name in PT else 'MRCI')]
-        block += ['tsel '+(name[5:] if name.startswith('tsel') else '0'),
-                  'tpre '+(name[5:] if name.startswith('tpre') else '0'),
-                  'EUnselOpt '+('2' if name.startswith('tsel') else '0')]
+        if name == 're':                # Partitioning RE of the MRCI module aborts
+            (path / 'calc.inp').write_text('\n'.join([
+                f'! RHF {BASIS} CEPA/0 ExtremeSCF Conv NoUseSym FrozenCore',
+                '%scf Thresh 1e-14 TCut 1e-15 TolG 1e-9 end',
+                '%mdci STol 1e-10 MaxIter 100 TCutInt 0 UseQROs false Singles false end',
+                '* xyz 0 1', *atoms.split('; '), '*', '']))
+            continue
+        method, listed = name.removeprefix('list='), name.startswith('list=')
+        tsel, tpre, tnat, pairs = SORCI.get(name, (0, 0, 0, False))
+        block = ['CIType '+CI.get(method, 'MRMP2' if name in PT else
+                                  'SORCI' if name in SORCI else 'MRCI')]
+        block += ['tsel '+(name[5:] if name.startswith('tsel') else str(tsel)),
+                  'tpre '+(name[5:] if name.startswith('tpre') else str(tpre)),
+                  'EUnselOpt '+('2' if name.startswith('tsel') or tsel else '0')]
+        if name in SORCI:
+            block += [f'tnat {tnat}', 'Densities 5,5', f'DoDDCIMP2 {pairs}'.lower()]
         if name in PT:
             h0, g3, shift = PT[name]
             block += ['H0Opt '+h0, 'Fopt '+('G3' if g3 else 'Standard')]
             block += [f'MRPT_shift {shift}'] if shift else []
         exc = name if name.startswith('ddci') else 'cisd'
-        block += [f'newblock {int(2*s+1)} * nroots {k} excitations {exc} '
-                  f'refs cas({ne},{ncas}) end end' for s, k in ROOTS[mol].items()]
+        refs = f'cas({ne},{ncas})' if not listed else '{2 0} {1 1}'
+        block += [f'newblock {int(2*s+1)} * nroots {1 if listed else k} excitations {exc} '
+                  f'refs {refs} end end' for s, k in ROOTS[mol].items() if not (listed and s)]
         block += ['soc dosoc true PrintLevel 3 end'] if name == 'soc' else []
         lines = [f'! {"RHF" if spin == 0 else "ROHF"} {BASIS} ExtremeSCF Conv NoUseSym FrozenCore'
                  + (' NoRI' if name == 'soc' else ''),
@@ -89,10 +117,26 @@ def extract(root):
         if 'Program Version 7.0.0' not in text or 'TERMINATED NORMALLY' not in text:
             raise ValueError(f'{mol} {name}: no complete ORCA 7.0.0 output')
         row = {'molecule': mol, 'method': name}
+        if name == 're':
+            row['energy'] = [float(re.search(r'E\(TOT\) +\.\.\. +'+num, text)[1])]
+            rows.append(row)
+            continue
         table = re.findall(r'^ *\d+ +0\.\d+ +'+' +'.join([num]*8)+r'$', text, re.M)
         final = [re.findall(r'STATE +\d+: +Energy= +'+num, part.split('TRANSITION ENERGIES')[0])
                  for part in text.split('MR-PT SELECTION')[1:]]
         k = [r for r in ROOTS[mol].values()]
+        if name.startswith('list='):
+            k = [1]
+        if name in SORCI:                       # two steps, each with all spins
+            n = len(k)
+            row['first'] = [float(e) for part, r in zip(final, k) for e in part[:r]]
+            final, table = final[n:], None
+            occ = re.findall(r'^N\[ *\d+\] = +'+num, text, re.M)
+            row['occupations'] = [float(x) for x in occ]
+            dip = re.findall(r'State +: +(\d+)\s+Multiplicity +: +(\d+).*?Total Dipole Moment'
+                             r' +: +'+' +'.join([num]*3), text, re.S)
+            dip = {(int(m), int(r)): [float(x) for x in d] for r, m, *d in dip}
+            row['dipole'] = [dip[int(2*s+1), r] for s, m in ROOTS[mol].items() for r in range(m)]
         row['energy'] = [float(e) for part, r in zip(final, k) for e in part[:r]]
         if table:
             row['correlation'] = [float(t[2]) for t in table]
@@ -103,6 +147,9 @@ def extract(root):
                 for e in re.findall(r'^ +\d+ +'+num, part, re.M)]
         if name.startswith('tsel'):
             row['unselected'] = [float(e) for e in re.findall(r'E\(unsel\)= +'+num, text)]
+            row['configurations'] = [int(n) for n in re.findall(
+                r'Number of selected configurations +: +(\d+)', text)]
+        if name in SORCI:
             row['configurations'] = [int(n) for n in re.findall(
                 r'Number of selected configurations +: +(\d+)', text)]
         row['csfs'] = [int(n) for n in re.findall(
@@ -148,8 +195,17 @@ def compute(ref, mol, name, **kwargs):
     if name in PT:
         h0, g3, shift = PT[name]
         return mrci.mrpt2(*args, frozen=frozen, h0=h0.lower(), g3=g3, shift=shift, **kwargs)
+    if name == 're':
+        return mrci.mrpt2(*args, frozen=frozen, h0='re', **kwargs)
+    if name in SORCI:
+        tsel, tpre, tnat, pairs = SORCI[name]
+        return mrci.sorci(*args, frozen=frozen, tsel=tsel, tpre=tpre, tnat=tnat,
+                          ddci_mp2=pairs, conv_tol=1e-8, **kwargs)
     opt = dict(kwargs)
-    if name in CI and name.startswith('mr'):
+    if name.startswith('list='):
+        args = (*args[:3], {0: 1})
+        opt.update(method=name[5:], reference='relaxed', refs=LIST)
+    elif name in CI and name.startswith('mr'):
         opt.update(method=name, reference='relaxed')
     elif name in CI:
         opt.update(excitations=name)
@@ -190,6 +246,14 @@ def compare():
             d = [abs(mine-row['energy']).max()]
         else:
             d = [abs(r.e_tot-row['energy']).max()]
+        if name in SORCI:
+            first, nf = r.details['first'], r.details['first'].details['frozen']
+            d += [abs(first.corrected('davidson1', 'relaxed')-row['first']).max(),
+                  abs(r.details['occupations'][nf:]-row['occupations']).max(),
+                  abs(np.array([s.dipole() for s in r.states])-row['dipole']).max()]
+            print('  selected', [v['configurations'][1] for q in (first, r)
+                                 for v in q.details.values() if isinstance(v, dict)
+                                 and 'configurations' in v], row['configurations'])
         print(f'{mol:4s}{name:13s}', ' '.join(f'{x:.9f}' for x in r.e_tot),
               ' |diff|', ' '.join(f'{x:.1e}' for x in d),
               *([[s.e_unselected for s in r.states], row['unselected'],

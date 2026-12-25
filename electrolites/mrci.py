@@ -798,7 +798,8 @@ class State:
     """One root. Energies in hartree. ``energy`` is the CI (or functional)
     energy of the selected space, ``e_unselected`` the MP2 estimate for the
     rejected configurations, ``e_ddci`` that for the excitation class left out by
-    DDCI, ``e_correction`` a correction for higher excitations. ``e_ref`` belongs to the reference CI, ``e_relaxed``
+    DDCI, ``e_correction`` a correction for higher excitations. ``e_ref``
+    belongs to the reference CI, ``e_relaxed``
     to the normalized reference part of ``vector``, which itself is normalized."""
     s: float
     root: int
@@ -1305,8 +1306,8 @@ class _Sector:
 
 def kernel(mf, ncas, nelecas, roots, *, method='mrci', excitations='sd', frozen=0, refs=None,
            tsel=0., tpre=0., reject_refs=True, all_singles=True, unselected='relaxed',
-           g3=False, ddci_mp2=False, reference='fixed', nelec_corr=None, mo_coeff=None, auxbasis=None, backend='cpu',
-           conv_tol=1e-6, max_cycle=60, max_memory=None, verbose=None):
+           g3=False, ddci_mp2=False, reference='fixed', nelec_corr=None,
+           mo_coeff=None, auxbasis=None, backend='cpu', conv_tol=1e-6, max_cycle=60, max_memory=None, verbose=None):
     """Uncontracted MRCI or a coupled-pair model, one of ``METHODS``.
 
     mf: SCF or CASSCF object, with orbitals ordered as doubly occupied, active
