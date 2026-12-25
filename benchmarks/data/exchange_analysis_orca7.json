@@ -1,0 +1,364 @@
+{
+ "program": "ORCA 7.0.0",
+ "basis": "def2-SVP",
+ "units": "energies in hartree, hyperfine tensors in MHz",
+ "decomposition": {
+  "hhe_uhf": {
+   "input": "! UHF def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart UCO\n%scf\n  MaxIter 300\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolX 1.e-9\n  TolE 1.e-13\n  TolRMSP 1.e-11\n  TolMaxP 1.e-10\n  TolErr 1.e-10\n  DecompositionPath 1,1\nend\n%loc\n  Tol 1.e-12\n  MaxIter 500\nend\n* xyz 0 3\nH 0 0 -1.625\nHe 0 0 0\nH 0 0 1.625\n*\n",
+   "energies": {
+    "hs_reference": -3.82558143442358,
+    "hs_magnetic": -3.82582239912487,
+    "bs_nopt": -3.82535604312156,
+    "bs_core": -3.82650455192992,
+    "bs_magnetic": -3.82553947966509,
+    "bs_relaxed": -3.82679384257179
+   },
+   "printed_J_cm": {
+    "J_0": 49.46,
+    "J_KE": -251.06,
+    "J_SP": 12.62,
+    "J_sum": -188.98
+   }
+  },
+  "hhe_rohf": {
+   "input": "! ROHF def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart UCO\n%scf\n  MaxIter 300\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolX 1.e-9\n  TolE 1.e-13\n  TolRMSP 1.e-11\n  TolMaxP 1.e-10\n  TolErr 1.e-10\n  DecompositionPath 1,1\nend\n%loc\n  Tol 1.e-12\n  MaxIter 500\nend\n* xyz 0 3\nH 0 0 -1.625\nHe 0 0 0\nH 0 0 1.625\n*\n",
+   "energies": {
+    "hs_reference": -3.82558811681217,
+    "hs_magnetic": -3.82581619852524,
+    "bs_nopt": -3.82537138080607,
+    "bs_core": -3.82651576332066,
+    "bs_magnetic": -3.82554719756404,
+    "bs_relaxed": -3.8267938425718
+   },
+   "printed_J_cm": {
+    "J_0": 47.56,
+    "J_KE": -250.16,
+    "J_SP": 11.47,
+    "J_sum": -191.12
+   }
+  },
+  "hfh_uhf": {
+   "input": "! UHF def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart UCO\n%scf\n  MaxIter 300\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolX 1.e-9\n  TolE 1.e-13\n  TolRMSP 1.e-11\n  TolMaxP 1.e-10\n  TolErr 1.e-10\n  DecompositionPath 1,1\nend\n%loc\n  Tol 1.e-12\n  MaxIter 500\nend\n* xyz -1 3\nH 0 0 -1.6\nF 0 0 0\nH 0 0 1.7\n*\n",
+   "energies": {
+    "hs_reference": -100.28875387309074,
+    "hs_magnetic": -100.29407828018964,
+    "bs_nopt": -100.2784747577381,
+    "bs_core": -100.29214774306752,
+    "bs_magnetic": -100.28206609534197,
+    "bs_relaxed": -100.30005040593623
+   },
+   "printed_J_cm": {
+    "J_0": 2255.8,
+    "J_KE": -2946.82,
+    "J_SP": 380.33,
+    "J_sum": -310.69
+   }
+  },
+  "hfh_rohf": {
+   "input": "! ROHF def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart UCO\n%scf\n  MaxIter 300\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolX 1.e-9\n  TolE 1.e-13\n  TolRMSP 1.e-11\n  TolMaxP 1.e-10\n  TolErr 1.e-10\n  DecompositionPath 1,1\nend\n%loc\n  Tol 1.e-12\n  MaxIter 500\nend\n* xyz -1 3\nH 0 0 -1.6\nF 0 0 0\nH 0 0 1.7\n*\n",
+   "energies": {
+    "hs_reference": -100.28928429882998,
+    "hs_magnetic": -100.29360473163301,
+    "bs_nopt": -100.2820908489244,
+    "bs_core": -100.29453752802456,
+    "bs_magnetic": -100.28526536317858,
+    "bs_relaxed": -100.30005040593612
+   },
+   "printed_J_cm": {
+    "J_0": 1578.63,
+    "J_KE": -2657.02,
+    "J_SP": 251.48,
+    "J_sum": -826.91
+   }
+  },
+  "nhh_uhf": {
+   "input": "! UHF def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart UCO\n%scf\n  MaxIter 300\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolX 1.e-9\n  TolE 1.e-13\n  TolRMSP 1.e-11\n  TolMaxP 1.e-10\n  TolErr 1.e-10\n  DecompositionPath 2,1\nend\n%loc\n  Tol 1.e-12\n  MaxIter 500\nend\n* xyz 0 4\nN 0 0 0\nH 0 0 1.04\nH 2.2 0 -0.5\n*\n",
+   "energies": {
+    "hs_reference": -55.39721791613992,
+    "hs_magnetic": -55.40479043784697,
+    "bs_nopt": -55.39413385312282,
+    "bs_core": -55.40614627670138,
+    "bs_magnetic": -55.40140738649242,
+    "bs_relaxed": -55.41431875812793
+   },
+   "printed_J_cm": {
+    "J_0": 338.41,
+    "J_KE": -1292.66,
+    "J_SP": 32.81,
+    "J_sum": -921.45
+   }
+  },
+  "nhh_rohf": {
+   "input": "! ROHF def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart UCO\n%scf\n  MaxIter 300\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolX 1.e-9\n  TolE 1.e-13\n  TolRMSP 1.e-11\n  TolMaxP 1.e-10\n  TolErr 1.e-10\n  DecompositionPath 2,1\nend\n%loc\n  Tol 1.e-12\n  MaxIter 500\nend\n* xyz 0 4\nN 0 0 0\nH 0 0 1.04\nH 2.2 0 -0.5\n*\n",
+   "energies": {
+    "hs_reference": -55.39735021945224,
+    "hs_magnetic": -55.4047020010921,
+    "bs_nopt": -55.39440479237362,
+    "bs_core": -55.40646402313483,
+    "bs_magnetic": -55.40150503068848,
+    "bs_relaxed": -55.41431875812806
+   },
+   "printed_J_cm": {
+    "J_0": 323.19,
+    "J_KE": -1297.08,
+    "J_SP": 27.6,
+    "J_sum": -946.28
+   }
+  },
+  "hhe_b3lyp": {
+   "input": "! UKS B3LYP/G DEFGRID3  def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart UCO\n%scf\n  MaxIter 300\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolX 1.e-9\n  TolE 1.e-13\n  TolRMSP 1.e-11\n  TolMaxP 1.e-10\n  TolErr 1.e-10\n  DecompositionPath 1,1\nend\n%loc\n  Tol 1.e-12\n  MaxIter 500\nend\n* xyz 0 3\nH 0 0 -1.625\nHe 0 0 0\nH 0 0 1.625\n*\n",
+   "energies": {
+    "hs_reference": -3.88844383979106,
+    "hs_magnetic": -3.88865964752424,
+    "bs_nopt": -3.8883428371073,
+    "bs_core": -3.89066402854417,
+    "bs_magnetic": -3.88850872354194,
+    "bs_relaxed": -3.89104205344553
+   },
+   "printed_J_cm": {
+    "J_0": 22.17,
+    "J_KE": -499.34,
+    "J_SP": 10.96,
+    "J_sum": -466.21
+   }
+  },
+  "hhe_pbe": {
+   "input": "! UKS PBE DEFGRID3 def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart UCO\n%scf\n  MaxIter 300\n  DecompositionPath 1,1\nend\n* xyz 0 3\nH 0 0 -1.625\nHe 0 0 0\nH 0 0 1.625\n*\n",
+   "energies": {
+    "hs_reference": -3.8595635722175,
+    "hs_magnetic": -3.85973387839538,
+    "bs_nopt": -3.85936314601901,
+    "bs_core": -3.86161672233959,
+    "bs_magnetic": -3.85951537007399,
+    "bs_relaxed": -3.86196465269161
+   },
+   "printed_J_cm": {
+    "J_0": 43.98,
+    "J_KE": -485.62,
+    "J_SP": 3.97,
+    "J_sum": -437.67
+   }
+  },
+  "hfh_pbe": {
+   "input": "! UKS PBE DEFGRID3 def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart UCO\n%scf\n  MaxIter 300\n  DecompositionPath 1,1\nend\n* xyz -1 3\nH 0 0 -1.6\nF 0 0 0\nH 0 0 1.7\n*\n",
+   "energies": {
+    "hs_reference": -100.64568855194773,
+    "hs_magnetic": -100.64685420404439,
+    "bs_nopt": -100.63909773643294,
+    "bs_core": -100.68412943421322,
+    "bs_magnetic": -100.63999085556716,
+    "bs_relaxed": -100.68412943419729
+   },
+   "printed_J_cm": {
+    "J_0": 1446.38,
+    "J_KE": -6031.7,
+    "J_SP": 59.81,
+    "J_sum": -4525.51
+   }
+  },
+  "hfh_b3lyp": {
+   "input": "! UKS B3LYP/G DEFGRID3  def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart UCO\n%scf\n  MaxIter 300\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolX 1.e-9\n  TolE 1.e-13\n  TolRMSP 1.e-11\n  TolMaxP 1.e-10\n  TolErr 1.e-10\n  DecompositionPath 1,1\nend\n%loc\n  Tol 1.e-12\n  MaxIter 500\nend\n* xyz -1 3\nH 0 0 -1.6\nF 0 0 0\nH 0 0 1.7\n*\n",
+   "energies": {
+    "hs_reference": -100.7512102287146,
+    "hs_magnetic": -100.75325868630186,
+    "bs_nopt": -100.74157936141201,
+    "bs_core": -100.7683090224235,
+    "bs_magnetic": -100.74302096434161,
+    "bs_relaxed": -100.78186147075574
+   },
+   "printed_J_cm": {
+    "J_0": 2113.54,
+    "J_KE": -4999.05,
+    "J_SP": 133.18,
+    "J_sum": -2752.34
+   }
+  }
+ },
+ "network": {
+  "input": "! UHF def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart UCO\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolX 1.e-9\n  TolE 1.e-13\n  TolRMSP 1.e-11\n  TolMaxP 1.e-10\n  TolErr 1.e-10\n  MaxIter 300\n  FlipSpin 1,2\n  FinalMs 0.5\nend\n* xyz 0 6\nN 0 0 0\nH 0 0 2.3\nH 2.5 0 -0.4\n*\n%eprnmr\n  nuclei = all H { aiso, adip }\n  nuclei = all N { aiso, adip }\nend\n",
+  "states": [
+   {
+    "signs": [
+     1,
+     1,
+     1
+    ],
+    "energy": -55.322828847167,
+    "spin_square": 8.75707,
+    "uco_overlap": [
+     1.0,
+     0.99646,
+     0.0
+    ],
+    "mulliken_spin": [
+     3.000888,
+     0.999538,
+     0.999574
+    ],
+    "hyperfine": {
+     "1": {
+      "contact": 247.235,
+      "dipolar": [
+       -3.9147,
+       -3.5008,
+       7.4155
+      ]
+     },
+     "2": {
+      "contact": 244.5035,
+      "dipolar": [
+       -3.1054,
+       -2.7701,
+       5.8755
+      ]
+     },
+     "0": {
+      "contact": 60.6404,
+      "dipolar": [
+       -0.4299,
+       0.035,
+       0.395
+      ]
+     }
+    }
+   },
+   {
+    "signs": [
+     1,
+     -1,
+     1
+    ],
+    "energy": -55.330728010696,
+    "spin_square": 4.70717,
+    "uco_overlap": [
+     1.0,
+     0.9968,
+     0.0
+    ],
+    "mulliken_spin": [
+     2.984927,
+     -0.984602,
+     0.999675
+    ],
+    "hyperfine": {
+     "1": {
+      "contact": -398.7768,
+      "dipolar": [
+       -7.115,
+       -6.4191,
+       13.5342
+      ]
+     },
+     "2": {
+      "contact": 407.3319,
+      "dipolar": [
+       -4.7398,
+       -4.1054,
+       8.8452
+      ]
+     },
+     "0": {
+      "contact": 88.1056,
+      "dipolar": [
+       -1.1409,
+       0.1619,
+       0.979
+      ]
+     }
+    }
+   },
+   {
+    "signs": [
+     1,
+     1,
+     -1
+    ],
+    "energy": -55.326684718444,
+    "spin_square": 4.732199,
+    "uco_overlap": [
+     1.0,
+     0.99665,
+     0.0
+    ],
+    "mulliken_spin": [
+     2.992873,
+     0.999627,
+     -0.9925
+    ],
+    "hyperfine": {
+     "1": {
+      "contact": 411.9002,
+      "dipolar": [
+       -6.2144,
+       -5.4565,
+       11.6709
+      ]
+     },
+     "2": {
+      "contact": -400.0981,
+      "dipolar": [
+       -5.4588,
+       -4.8957,
+       10.3545
+      ]
+     },
+     "0": {
+      "contact": 94.2526,
+      "dipolar": [
+       -0.9463,
+       -0.1712,
+       1.1175
+      ]
+     }
+    }
+   },
+   {
+    "signs": [
+     1,
+     -1,
+     -1
+    ],
+    "energy": -55.334566383563,
+    "spin_square": 2.682837,
+    "uco_overlap": [
+     1.0,
+     0.99698,
+     0.22388,
+     0.15188,
+     -0.0
+    ],
+    "mulliken_spin": [
+     2.977232,
+     -0.984671,
+     -0.99256
+    ],
+    "hyperfine": {
+     "1": {
+      "contact": -1196.0238,
+      "dipolar": [
+       -20.3965,
+       -18.13,
+       38.5265
+      ]
+     },
+     "2": {
+      "contact": -1199.9268,
+      "dipolar": [
+       -15.0559,
+       -13.1573,
+       28.2132
+      ]
+     },
+     "0": {
+      "contact": 243.8427,
+      "dipolar": [
+       -1.9733,
+       -0.1227,
+       2.096
+      ]
+     }
+    }
+   }
+  ]
+ }
+}
