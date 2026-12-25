@@ -128,9 +128,8 @@ CuCl2.
   ground state is converted automatically for spin-flipping moves.
 - Solvent models are refused, because the non-equilibrium solvation of an
   excited state is not defined here.
-- There is no automatic state search, no NOCI transition densities or
-  dipoles, and no generalised Mulliken–Hush couplings. These follow-ups are
-  listed in the plan.
+- Transition properties, NOCI, generalised Mulliken–Hush couplings and a
+  simple search are in [a separate module](M3_NONORTHOGONAL_STATES.md).
 - The gradient is that of the SCF energy on the converged non-aufbau
   occupation, which is exact for a stationary ΔSCF solution. Spin-purified
   singlet gradients combine two of them (`2∇E_mixed − ∇E_T`) and are left to
