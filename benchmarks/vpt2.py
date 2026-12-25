@@ -1,0 +1,115 @@
+"""VPT2, GVPT2 and NEARIR against ORCA 7 and the published PyVPT2 test values.
+
+python -m benchmarks.vpt2 [case ...]    (stored references, no ORCA needed)
+"""
+import json
+import sys
+from itertools import product
+from pathlib import Path
+
+import numpy as np
+from pyscf import gto, scf
+
+from electrolites import anharmonic as an
+
+DATA = Path(__file__).parent/'data'/'vpt2_orca7.json'
+
+
+def reference(row, gpu=False):
+    """Converged Hartree-Fock reference at a stored geometry."""
+    if 'zmat' in row:
+        mol = gto.M(atom=row['zmat'], basis=row['basis'], verbose=0)
+    else:
+        mol = gto.M(atom=list(zip(row['atoms'], row['coords_bohr'])), unit='Bohr',
+                    basis=row['basis'], spin=row['spin'], verbose=0)
+    mf = (scf.UHF if mol.spin else scf.RHF)(mol)
+    if gpu:
+        mf = mf.to_gpu()
+    return mf.run(conv_tol=1e-12, conv_tol_grad=1e-9)
+
+
+def orca_moment(ff, i, j, phases, two_mode):
+    """|<ij|mu|0>| with selected terms of the first-order expression.
+
+    phases multiplies the projected dipole derivatives, two_mode removes
+    cubic constants with three different modes from combination bands.
+    """
+    w, m = ff['omega'], len(ff['omega'])
+    third = [i, j] if two_mode and i != j else list(range(m))
+    value = .5*ff['dipole2'][i, j]*phases[j]
+    for k in third:
+        value = value + .25*ff['cubic'][i, j, k]*phases[k]*ff['dipole1'][k]*(
+            1/(w[i]+w[j]-w[k])-1/(w[i]+w[j]+w[k]))
+    return np.linalg.norm(value)/(np.sqrt(2) if i == j else 1)
+
+
+def compare(name, row):
+    ff = an.force_field(reference(row))
+    ref = row['vpt2']
+    r = an.vpt2(ff, window=0)
+    n = len(r['harmonic'])
+    print(f'{name}: largest differences from ORCA 7 (cm^-1)')
+    print('  harmonic %.4f  fundamentals %.4f  zpe %.4f' % (
+        abs(r['harmonic']-ref['harmonic']).max(), abs(r['fundamentals']-ref['fundamentals']).max(),
+        abs(r['zpe']-ref['zpe'][0])))
+    print('  B_e %.5f  B_0 %.5f' % (abs(r['rotational_e']-ref['b_e']).max(),
+                                    abs(r['rotational_0']-ref['b_0']).max()))
+    bands = ref['overtones']
+    if name != 'nh3':  # constants and bands of degenerate modes depend on their orientation
+        print('  alpha %.5f' % abs(r['alpha'].T.ravel()-ref['alpha']).max(),
+              ' x %.4f' % max(abs(r['x'][i, j]-v) for i, j, v in ref['x']))
+        full = max(abs(orca_moment(ff, i, j, [1]*n, False)-m) for i, j, _, m in bands)
+        ansatz = min((max(abs(orca_moment(ff, i, j, p, True)-m) for i, j, _, m in bands), p)
+                     for p in product([1, -1], repeat=n) if p[-1] == 1)
+        print(f'  overtone and combination moments: {full:.1e} e bohr. Without phi_ijk of three modes '
+              f'and with dipole phases {ansatz[1]}: {ansatz[0]:.1e}')
+    if 'nearir_0.1' in row:
+        near = an.nearir(ff)
+        mine = {k: np.linalg.norm(m) for k, m in zip(near['modes'], near['moment'])}
+        for q in ('0.5', '0.1'):
+            d = {(i, j): m-mine[i, j] for i, j, _, m in row[f'nearir_{q}']}
+            print(f'  NEARIR Delq {q}: combinations %.1e, overtones' % max(
+                abs(v) for k, v in d.items() if k[0] != k[1]),
+                ' '.join(f'{v:.1e}' for k, v in d.items() if k[0] == k[1]))
+    if 'fermi_200' in row:
+        deperturbed(ff, row['fermi_200'])
+
+
+def deperturbed(ff, ref):
+    """ORCA x_ij with a 200 cm^-1 threshold, before and after one sign change.
+
+    For a resonance w_i + w_j ~ w_k the constants x_ik and x_jk also contain
+    the regular term phi^2 / 8(w_i + w_k - w_j) or its partner.
+    """
+    r = an.vpt2(ff, window=200, martin=0)
+    x, w = r['x'].copy(), r['harmonic']
+    d = max(abs(x[i, j]-v) for i, j, v in ref['x'])
+    for f in r['resonances']:
+        i, j, k = f['modes']
+        phi2 = (ff['cubic'][i, j, k]*an.CM)**2
+        for a, b in {(i, j), (j, i)}:
+            x[a, k] -= phi2/(4*(w[a]+w[k]-w[b]))
+            x[k, a] = x[a, k]
+    after = max(abs(x[i, j]-v) for i, j, v in ref['x'])
+    print(f'  FermiThreshold 200: x {d:.4f}, with the opposite sign of the regular partner term {after:.4f}')
+    print('  deperturbed', r['deperturbed']['energy'][:len(w)].round(2), 'variational',
+          r['fundamentals'].round(2), 'ORCA', ref['fundamentals'])
+
+
+def published(name, row):
+    r = an.vpt2(an.force_field(reference(row), gradient_tol=1e-3))
+    print(f'{name}: largest differences from PyVPT2 (cm^-1): harmonic %.4f, GVPT2 shift %.4f, zpe shift %.4f' % (
+        abs(r['harmonic']-row['harmonic']).max(),
+        abs(r['fundamentals']-r['harmonic']-row['shift']).max(),
+        abs(r['zpe']-r['zpe_harmonic']-row['zpe_shift'])))
+
+
+if __name__ == '__main__':
+    data = json.loads(DATA.read_text())
+    chosen = sys.argv[1:]
+    for key, item in data['cases'].items():
+        if not chosen or key in chosen:
+            compare(key, item)
+    for key, item in data['pyvpt2']['cases'].items():
+        if not chosen:
+            published(key, item)
