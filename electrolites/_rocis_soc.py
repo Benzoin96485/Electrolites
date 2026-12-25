@@ -108,7 +108,7 @@ def operators(sectors, z, r):
     return tuple(labels), soc, dip
 
 
-def hole_operators(sectors, z, ncore, ell, spinors=True):
+def hole_operators(sectors, z, ncore, ell, spinors=True, operators=operators):
     """Core-hole counts as matrices in the (root, M) basis of operators.
 
     The first ncore active MOs are closed donors forming s shells (l=0)
@@ -117,7 +117,8 @@ def hole_operators(sectors, z, ncore, ell, spinors=True):
     spinor energies of the projected SOC operator (None for s). In the
     spherical limit the lowest 2*ncore/3 electron spinors are p1/2.
     With spinors=False z is not used and a p hole is shared
-    statistically, one third in j=1/2.
+    statistically, one third in j=1/2. Pass another operators function
+    for a different kind of sectors.
     """
     xp = array_module(z)
     n = int(ncore)
