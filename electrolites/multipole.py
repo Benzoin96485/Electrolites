@@ -186,13 +186,14 @@ def polarizability(mf, freq=0., *, origin=None, velocity=None, tol=1e-10, max_cy
 
 
 def _kxc_term(mf, response, kind, xp, block_size):
-    """Contract k_xc with three induced densities, retaining spin, gradient and tau."""
+    """Contract k_xc with all triples of the given densities, retaining spin, gradient and tau."""
     from . import _td_grid
 
     dm = xp.asarray(mf.make_rdm1())
     if response['restricted']:
         dm = dm[None]
-    result = xp.zeros((3, 3, 3))
+    n = len(response['dms'][0])
+    result = xp.zeros((n, n, n))
     for coords, w, _, _ in _td_grid._blocks(mf, xp, block_size, False):
         ao = _td_grid._ao(mf, coords, int(kind != 'LDA'), xp)
 
@@ -205,10 +206,13 @@ def _kxc_term(mf, response, kind, xp, block_size):
         if response['restricted']:
             ground = ground[0]
         k = mf._numint.eval_xc_eff(mf.xc, ground, deriv=3, xctype=kind, spin=len(dm)-1)[3]
+        # Some correlation functionals (r2SCAN) overflow at vanishing density.
+        total = ground.reshape(len(dm), -1, len(w))[:, 0].sum(axis=0)
+        k = xp.where(xp.isfinite(k) | (total > 1e-12), k, 0.)
         # Use a combined spin/component index and contract one axis at a
         # time to bound intermediates on the grid, especially for UKS MGGA.
         first = xp.stack([xp.stack([rho(d) for d in spin]) for spin in response['dms']])
-        first = first.swapaxes(0, 1).reshape(3, -1, len(w))
+        first = first.swapaxes(0, 1).reshape(n, -1, len(w))
         k = k.reshape((first.shape[1],)*3+(len(w),))
         k1 = xp.einsum('abcg,xag->xbcg', k, first)
         k2 = xp.einsum('xbcg,ybg->xycg', k1, first)
