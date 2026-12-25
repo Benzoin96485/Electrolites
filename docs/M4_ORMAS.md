@@ -87,7 +87,7 @@ These rotations couple strongly to the CI vector. PySCF's one-step optimizer
 treats that coupling approximately and often did not converge in 60 macro
 iterations here, while the second-order optimizer (`.newton()`) took 5 to 17.
 Use `.newton()`. It stagnates at a total gradient of about 1e-6 to 2e-5, so
-that `conv_tol_grad` below 1e-6 is not useful.
+that `conv_tol_grad` below 1e-5 is not reliable.
 
 `active_rotation=False` omits these rotations. The energy then depends on
 the starting orbitals and on the path of the optimization.

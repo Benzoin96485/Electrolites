@@ -171,7 +171,7 @@ def test_casscf_is_stationary_in_the_active_rotations(water):
         if rot:
             mc = mc.newton()
         mc.fcisolver.conv_tol = 1e-13
-        mc.conv_tol, mc.conv_tol_grad = 1e-10, 1e-6
+        mc.conv_tol, mc.conv_tol_grad = 1e-10, 1e-5
         mc.kernel(mo)
         assert mc.converged
         assert abs(mc.fcisolver.spin_square(mc.ci, 4, (2, 2))[0]) < 1e-9
