@@ -1027,8 +1027,8 @@ The orbital-Hessian products are **batched**: a block of trial vectors is one
 a block Davidson on device vectors.
 
 **Correctness** (`tests/test_stability.py`). Seven cases: water RHF, B3LYP and
-DF-PBE0; N₂ at 2.0 Å (unstable in all three senses); H₂O⁺ UHF, UKS and ROHF.
-At Davidson tol 1e-8 on both sides, every lowest eigenvalue agrees with
+DF-PBE0; N₂ at 2.0 Å (unstable in all three senses); H₂O⁺ UHF and UKS (ROHF
+is checked against energy differences, see below). At Davidson tol 1e-8 on both sides, every lowest eigenvalue agrees with
 PySCF's to < 1e-5, and every stable/unstable verdict agrees. The rotated N₂
 orbitals take a UHF SCF 0.020 Eh below the RHF.
 
@@ -1039,6 +1039,32 @@ returns a tolerance-dependent number: −0.07138 at its default tol and
 −0.07270 at 1e-8. The operator's actual lowest real eigenvalue, from the
 dense matrix, is **−0.07269**. This solver treats that one operator as
 non-symmetric and returns −0.072690, which is what the test checks.
+
+**ROHF/ROKS product corrected (2026-12)** `[X]`. `gen_g_hop_rohf` of PySCF
+2.13 and GPU4PySCF 1.8.1 adds the α and β UHF products for the shared
+rotations. With closed (c), open (o) and virtual (v) orbitals, a c–o rotation
+followed by an o–v rotation also changes the c–v density at second order.
+The missing part of the energy is
+
+$$\Delta E=\sum_{vco}\left[F^\beta_{vc}-F^\alpha_{vc}\right]x_{vo}\,x_{oc}
++\sum_{vco}F^\alpha_{vo}\,x_{vc}\,x_{oc}-\sum_{vco}F^\beta_{oc}\,x_{vo}\,x_{vc}.$$
+
+At an ROHF solution $F^\alpha_{vo}=F^\beta_{oc}=0$ and
+$F^\alpha_{vc}=-F^\beta_{vc}$, so the first term stays. Effect: for triplet O₂
+(1.2 Å, def2-SVP, ROHF) the upstream product gives a lowest eigenvalue of
++0.0045 (stable), the exact one is −0.0121, and the rotated orbitals lead to a
+lower ROHF energy. The upstream second-order ROHF solver uses the same
+product, which affects its convergence but not its stationary points.
+`stability.py` now uses the exact product (`_rohf_product`), so its ROHF
+eigenvalues differ from PySCF's. PySCF and GPU4PySCF themselves are not patched.
+
+**ROHF with PCM** `[X]`. The solvent `gen_response` of both packages tests
+for UHF only. An ROHF reference then gets, for each spin, the reaction field
+of that spin density alone instead of that of the total density. The ROHF
+analysis here adds the reaction field of the total density. It is included
+only for an unfrozen solvent, as for UHF. Both products agree with energy
+differences in `tests/test_stability.py`, with and without C-PCM. NLC
+response in the ROHF analysis is still refused.
 
 **Timed** (`benchmarks/stability_bench.py`, A100-80GB, `patch_all()`; the
 CPU side is §11.4, 128 cores):

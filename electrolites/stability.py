@@ -23,6 +23,10 @@ same rotated orbitals returned -- with two differences in *how*, none in
   and for the UKS UHF -> GHF operator -- which is not symmetric -- solved as
   a non-symmetric eigenproblem (see ``_davidson``).
 
+One operator differs on purpose. The ROHF/ROKS product of PySCF 2.13 and
+GPU4PySCF 1.8.1 omits a second-order term and can call a saddle point stable
+(``_rohf_product``). The exact product is used here.
+
 Covered: RHF/RKS internal and external (real -> complex, RHF -> UHF),
 UHF/UKS internal and external (real -> complex, UHF -> GHF), ROHF/ROKS
 internal (PySCF has no ROHF external).  Point-group symmetry restrictions
@@ -285,11 +289,8 @@ def _uhf_blocks(mf):
     return mo, occ, out
 
 
-def uhf_internal(mf, verbose=None, return_status=False,
-                 nroots=STAB_NROOTS, tol=STAB_TOL, diagnostics=None, with_nlc=False):
-    log = logger.new_logger(mf, verbose)
-    mo, occ, (a, b) = _uhf_blocks(mf)
-    vresp = mf.gen_response(mf.mo_coeff, mf.mo_occ, hermi=1, with_nlc=with_nlc)
+def _uhf_product(a, b, vresp):
+    """Batched internal UHF product, twice newton_ah's (alpha then beta)."""
     na, va = a['orbo'].shape[1], a['orbv'].shape[1]
     nb, vb = b['orbo'].shape[1], b['orbv'].shape[1]
     sa = na * va
@@ -309,7 +310,16 @@ def uhf_internal(mf, verbose=None, return_status=False,
         x2b += cp.matmul(cp.matmul(b['orbv'].T, v1[1]), b['orbo'])
         # stability doubles newton_ah's product
         return cp.hstack([x2a.reshape(n, -1), x2b.reshape(n, -1)]) * 2
+    return hop
 
+
+def uhf_internal(mf, verbose=None, return_status=False,
+                 nroots=STAB_NROOTS, tol=STAB_TOL, diagnostics=None, with_nlc=False):
+    log = logger.new_logger(mf, verbose)
+    mo, occ, (a, b) = _uhf_blocks(mf)
+    vresp = mf.gen_response(mf.mo_coeff, mf.mo_occ, hermi=1, with_nlc=with_nlc)
+    sa = a['orbo'].shape[1] * a['orbv'].shape[1]
+    hop = _uhf_product(a, b, vresp)
     g = cp.hstack([a['fvo'].ravel(), b['fvo'].ravel()])
     hdiag = cp.hstack([(a['fvv'].diagonal()[:, None] - a['foo'].diagonal()).ravel(),
                        (b['fvv'].diagonal()[:, None] - b['foo'].diagonal()).ravel()]) * 2
@@ -421,18 +431,75 @@ def uhf_external(mf, verbose=None, return_status=False,
 # ----------------------------------------------------------------- ROHF
 
 
-def rohf_internal(mf, verbose=None, return_status=False,
-                  nroots=STAB_NROOTS, tol=STAB_TOL, diagnostics=None):
-    """ROHF/ROKS internal: GPU4PySCF's single-vector ``gen_g_hop_rohf``
-    (PySCF's), applied vector by vector."""
-    from gpu4pyscf.scf.soscf import gen_g_hop_rohf
-    log = logger.new_logger(mf, verbose)
-    g, h_op, hdiag = gen_g_hop_rohf(mf, cp.asarray(mf.mo_coeff),
-                                    cp.asarray(mf.mo_occ))
-    hdiag = hdiag * 2
+def _rohf_response(mf, mo, occ):
+    """Response of both spin potentials to spin densities, with the solvent.
+
+    The PCM wrappers of GPU4PySCF 1.8.1 and PySCF 2.13 give each spin of an
+    ROHF reference the reaction field of its own density only. The reaction
+    field belongs to the total density.
+    """
+    solvent = getattr(mf, 'with_solvent', None)
+    gas = mf if solvent is None else mf.undo_solvent()
+    vind = gas.gen_response(cp.stack([mo, mo]), occ, hermi=1, with_nlc=False)
+    if solvent is None or not solvent.equilibrium_solvation:
+        return vind
+    return lambda dm1: vind(dm1) + solvent._B_dot_x(dm1[0] + dm1[1])
+
+
+def _rohf_product(mf):
+    """Gradient (newton_ah's), batched d2E/dx2 product and its Fock diagonal.
+
+    ``gen_g_hop_rohf`` of GPU4PySCF 1.8.1 and PySCF 2.13 adds the UHF products
+    of both spins. A closed-open rotation followed by an open-virtual one also
+    moves electrons from closed to virtual orbitals. This second-order term is
+    F_b - F_a in the virtual-closed block, not zero at an ROHF solution, and is
+    added here with the two similar ones that vanish at stationary points.
+    """
+    mo, occ = cp.asarray(mf.mo_coeff), cp.asarray(mf.mo_occ)
+    spin_occ = cp.stack([occ > 0, occ == 2]).astype(float)
+    fock = _fock_mo(mf)
+    fa, fb = (mo.T @ f @ mo for f in (fock.focka, fock.fockb))
+    blocks, masks = [], []
+    for f, n in zip((fa, fb), spin_occ):
+        oi, vi = _occ_vir(n)
+        blocks.append(dict(orbo=mo[:, oi], orbv=mo[:, vi], foo=f[oi[:, None], oi],
+                           fvv=f[vi[:, None], vi]))
+        masks.append((n == 0)[:, None] & (n > 0))
+    uhf_hop = _uhf_product(*blocks, _rohf_response(mf, mo, spin_occ))
+    either = masks[0] | masks[1]
+    nmo = len(occ)
+    c, o, v = (cp.nonzero(occ == k)[0] for k in (2, 1, 0))
+    vo, oc, vc = ((v[:, None], o), (o[:, None], c), (v[:, None], c))
+    gap, avo, boc = fb[vc] - fa[vc], fa[vo], fb[oc]
 
     def hop(xs):
-        return cp.stack([h_op(x).real * 2 for x in cp.asarray(xs)])
+        xs = cp.asarray(xs)
+        k = cp.zeros((len(xs), nmo, nmo))
+        k[:, either] = xs
+        y = uhf_hop(cp.hstack([k[:, m] for m in masks]))
+        out = cp.zeros_like(k)
+        na = int(masks[0].sum())
+        out[:, masks[0]] = y[:, :na]
+        out[:, masks[1]] += y[:, na:]
+        kvo, koc, kvc = (k[(slice(None),) + i] for i in (vo, oc, vc))
+        out[(slice(None),) + vo] += gap @ koc.transpose(0, 2, 1) - kvc @ boc.T
+        out[(slice(None),) + oc] += kvo.transpose(0, 2, 1) @ gap + avo.T @ kvc
+        out[(slice(None),) + vc] += avo @ koc - kvo @ boc
+        return out[:, either]
+
+    g, diagonal = cp.zeros((nmo, nmo)), cp.zeros((nmo, nmo))
+    for f, m in zip((fa, fb), masks):
+        e = f.diagonal()
+        g += f * m
+        diagonal += 2 * (e[:, None] - e) * m
+    return g[either], hop, diagonal[either]
+
+
+def rohf_internal(mf, verbose=None, return_status=False,
+                  nroots=STAB_NROOTS, tol=STAB_TOL, diagnostics=None):
+    """ROHF/ROKS internal, with the exact product of ``_rohf_product``."""
+    log = logger.new_logger(mf, verbose)
+    g, hop, hdiag = _rohf_product(mf)
 
     x0 = cp.zeros_like(g)
     x0[g != 0] = 1. / hdiag[g != 0]
