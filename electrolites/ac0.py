@@ -18,7 +18,9 @@ AC0 (Pernal 2018): extended RPA about |0>, metric <[O+, O]>,
 NEVPTS (Guo, Pernal 2025): eigenvectors of H0 in the functions E_tu|0>,
     metric <O+ O>, Q_mn = <H O_m O_n>, density matrices up to rank 3.
 
-They differ only in the active -> active block.  ``adiabatic_connection``
+They differ only in the active -> active block.  AC0D (Drwal, Pastorczak,
+Pernal 2021) adds to AC0 of an excited root the transitions down to lower
+roots, taken from the AC0 of those roots.  ``adiabatic_connection``
 integrates the full extended RPA over the coupling strength for small
 systems; its slope at zero coupling is AC0.
 """
@@ -35,6 +37,8 @@ NEVPT2_CLASSES = {'V0_ijab': ('ia,jb',), 'V1_ija': ('ia,jt',),
                   'Vm1_iab': ('ia,tb',), 'V2_ij': ('it,ju',),
                   'Vm2_ab': ('ta,ub',), 'V1_i': ('it,uv',),
                   'Vm1_a': ('ta,uv',), 'V0_ia': ('ia,tu', 'it,ua')}
+SAME_ENERGY = 1e-6    # AC0D: roots closer than this are one level (Eh)
+MIN_OMEGA2 = 1e-6     # active omega^2 kept in AC0, Guo and Pernal (2024)
 
 
 def _es(spec, *ops):
@@ -61,7 +65,8 @@ def double_commutator(h, g, d1, d2):
     return out
 
 
-def erpa_modes(ldc, occ, thresh=1e-4, null='drop', pairs=None):
+def erpa_modes(ldc, occ, thresh=1e-4, null='drop', pairs=None,
+               unstable='raise'):
     """Excitations sum Z_tu E_tu of the extended RPA with double
     commutators ``ldc`` = <[E_tu, [H, E_vw]]> in natural orbitals with
     occupations ``occ`` (0..2): (omega, Z[t, u, mode]).
@@ -70,7 +75,10 @@ def erpa_modes(ldc, occ, thresh=1e-4, null='drop', pairs=None):
     null='drop' leaves them out, as p > q in natural orbitals does for the
     diagonal E_tt.  'limit' eliminates them from the equations of the others
     instead (Schur complement, the limit n_t -> n_u); its E_tu + E_ut part
-    depends on how degenerate natural orbitals are oriented."""
+    depends on how degenerate natural orbitals are oriented.
+
+    unstable : 'raise', or 'drop' solutions with omega^2 < 1e-6 or complex,
+    as Guo and Pernal (2024) do; their number is then a third result."""
     if null not in ('drop', 'limit'):
         raise ValueError("null must be 'drop' or 'limit'")
     n = len(occ)
@@ -78,7 +86,8 @@ def erpa_modes(ldc, occ, thresh=1e-4, null='drop', pairs=None):
         pairs = [(t, u) if occ[u] >= occ[t] else (u, t)
                  for t in range(n) for u in range(t)]
     if not pairs:
-        return np.zeros(0), np.zeros((n, n, 0))
+        w, z = np.zeros(0), np.zeros((n, n, 0))
+        return (w, z, 0) if unstable == 'drop' else (w, z)
     t, u = np.array(pairs).T
     l2 = [ldc[a[:, None], b[:, None], c[None], d[None]]
           for a, b, c, d in ((t, u, t, u), (u, t, t, u), (t, u, u, t),
@@ -103,7 +112,9 @@ def erpa_modes(ldc, occ, thresh=1e-4, null='drop', pairs=None):
     else:
         mp, mm = mp[np.ix_(keep, keep)], mm[np.ix_(keep, keep)]
     s = 1 / np.sqrt(metric[keep])
-    w, x, y = _solve_erpa(s[:, None] * mp * s, s[:, None] * mm * s)
+    w, x, y = _solve_erpa(s[:, None] * mp * s, s[:, None] * mm * s,
+                          unstable)
+    lost = len(s) - len(w)
     x, y = s[:, None] * x, s[:, None] * y
     a = np.zeros((len(t), len(w)))
     b = np.zeros_like(a)
@@ -113,12 +124,12 @@ def erpa_modes(ldc, occ, thresh=1e-4, null='drop', pairs=None):
     z = np.zeros((n, n, len(w)))
     z[t, u] = a + b
     z[u, t] = b - a
-    return w, z
+    return (w, z, lost) if unstable == 'drop' else (w, z)
 
 
-def _solve_erpa(ap, am):
+def _solve_erpa(ap, am, unstable='raise'):
     """A+ x = w y, A- y = w x, 2 x.y = 1.  Negative w is possible for an
-    excited reference state."""
+    excited reference state.  unstable: see ``erpa_modes``."""
     n = len(ap)
     if n == 0:
         return np.zeros(0), np.zeros((0, 0)), np.zeros((0, 0))
@@ -127,12 +138,19 @@ def _solve_erpa(ap, am):
     if e[0] > 1e-10 and ep[0] > 1e-10:
         r = (v * np.sqrt(e)) @ v.T
         w2, c = np.linalg.eigh(r @ ap @ r)
+        if unstable == 'drop':
+            w2, c = w2[w2 > MIN_OMEGA2], c[:, w2 > MIN_OMEGA2]
         w = np.sqrt(w2)
         x = r @ c / np.sqrt(2 * w)
         return w, x, ap @ x / w
     w2, x = np.linalg.eig(am @ ap)
     scale = max(1., abs(w2).max())
-    if abs(w2.imag).max() > 1e-7 * scale or w2.real.min() < 1e-10:
+    if unstable == 'drop':
+        good = (abs(w2.imag) <= 1e-7 * scale) & (w2.real > MIN_OMEGA2)
+        w2, x, n = w2[good], x[:, good], int(good.sum())
+        if n == 0:
+            return np.zeros(0), np.zeros((len(ap), 0)), np.zeros((len(ap), 0))
+    elif abs(w2.imag).max() > 1e-7 * scale or w2.real.min() < 1e-10:
         raise ValueError('the extended RPA of the active space has zero or '
                          'imaginary excitation energies: the reference is '
                          'not a stationary CAS state, or AC0 is not defined '
@@ -198,6 +216,7 @@ class ActiveSpace:
         n = len(h)
         one = np.eye(n)
         self.h, self.g, self.d1, self.d2, self.p3 = h, g, d1, d2, p3
+        self.unstable = 0
         self.eta = 2 * one - d1
         self.p2 = d2 + _es('uv,tw->tuvw', one, d1)     # <E_tu E_vw>
         # core -> active: <E_xy E_iw E_ti>
@@ -211,8 +230,9 @@ class ActiveSpace:
         self.tp = self.eta @ self.cp                   # <E_iw O>
         self.tm = d1 @ self.cm                         # <E_wa O>
         if p3 is None:
-            self.w, self.z = erpa_modes(double_commutator(h, g, d1, d2),
-                                        np.diag(d1), occ_thresh, null)
+            self.w, self.z, self.unstable = erpa_modes(
+                double_commutator(h, g, d1, d2), np.diag(d1), occ_thresh,
+                null, unstable='drop')
             self.t = _es('yvm,xv->xym', self.z, d1) \
                 - _es('uxm,uy->xym', self.z, d1)
         else:
@@ -335,9 +355,11 @@ def _host_lmo(dfobj):
 
 
 # ------------------------------------------------------------- energies
-def _pair_energies(ac, xp, ei, ea, fca, fva, fcv, fcvs, eri, block=None):
+def _pair_energies(ac, xp, ei, ea, fca, fva, fcv, fcvs, eri, block=None,
+                   active_only=False):
     """The nine components.  fca, fva, fcv: h + core mean field; fcvs: the
-    full Fock matrix (core, virtual)."""
+    full Fock matrix (core, virtual).  active_only: just the three with an
+    active -> active excitation."""
     nc, nv, n = len(ei), len(ea), len(ac.h)
     out = dict.fromkeys(COMPONENTS, 0.)
     ei, ea = xp.asarray(ei), xp.asarray(ea)
@@ -357,7 +379,7 @@ def _pair_energies(ac, xp, ei, ea, fca, fva, fcv, fcvs, eri, block=None):
             dmin.append(float(abs(den).min()))
             out[name] -= float((num / den).sum())
 
-    for i0 in range(0, nc, block):
+    for i0 in range(0, 0 if active_only else nc, block):
         sl = slice(i0, min(nc, i0 + block))
         g = eri('c', 'v', 'c', 'v', sl)
         add('ia,jb', g * (2 * g - g.transpose(0, 3, 2, 1)),
@@ -376,12 +398,12 @@ def _pair_energies(ac, xp, ei, ea, fca, fva, fcv, fcvs, eri, block=None):
     if n == 0:
         return out, min(dmin, default=np.inf), grad
 
-    if nc:
+    if nc and not active_only:
         g = eri('c', 'a', 'c', 'a')
         q = _es('ivjw,vtwu,tl,um->iljm', g, xp.asarray(ac.hole2), cp, cp)
         add('it,ju', .5 * _es('ivjw,vl,wm->iljm', g, tp, tp) * q,
             ejl[:, :, None, None] + ejl[None, None])
-    for a0 in range(0, nv, block):
+    for a0 in range(0, 0 if active_only else nv, block):
         sl = slice(a0, min(nv, a0 + block))
         g = eri('v', 'a', 'v', 'a', sl)
         q = _es('avbw,vtwu,tk,ul->akbl', g, xp.asarray(ac.d2), cm, cm)
@@ -409,6 +431,7 @@ def _pair_energies(ac, xp, ei, ea, fca, fva, fcv, fcvs, eri, block=None):
         g = _es('iaxy,xym->iam', gd, t)
         q = 2 * g - _es('iyax,xym->iam', gx, t)
         add('ia,tu', g * q, eia[:, :, None] + w)
+    if nc and nv and not active_only:
         q = _es('ia,ut->iatu', fcv, eta)
         q += 2 * _es('iavw,vw,ut->iatu', gd, d1, one) \
             - _es('iavw,vwut->iatu', gd, p2)
@@ -550,10 +573,85 @@ class _Setup:
         return p3
 
 
+def _classes(comp):
+    return {k: sum(comp[x] for x in v) for k, v in NEVPT2_CLASSES.items()}
+
+
+def _state_energy(s, ac, active_only=False):
+    return _pair_energies(
+        ac, s.xp, s.ei, s.ea, s.fock_core['ca'], s.fock_core['va'],
+        s.fock_core['cv'], s.fcv, s.eri, active_only=active_only)
+
+
+def _sectors(ac):
+    """Symmetry label of every active E_tu: the blocks of the extended RPA
+    matrices, E_tu and E_ut taken together."""
+    from scipy.sparse.csgraph import connected_components
+    n = len(ac.h)
+    link = abs(double_commutator(ac.h, ac.g, ac.d1, ac.d2))
+    link = (link + link.transpose(1, 0, 2, 3)).reshape(n * n, -1)
+    link = link + link.T > 1e-5 * link.max(initial=0.)
+    pair = np.arange(n * n).reshape(n, n)
+    link[pair.ravel(), pair.T.ravel()] = True
+    return connected_components(link)[1].reshape(n, n)
+
+
+def _upward_terms(mc, low, assign, options):
+    """D terms of AC0D: for each root above ``low``, the part of the AC0
+    energy of ``low`` that contains the active excitation to that root."""
+    s = _Setup(mc, low, *options[:4])
+    out = {}
+    if s.n == 0:
+        return out
+    ac = ActiveSpace(s.fock_core['aa'], s.gact, s.d1, s.d2, None, *options[4:])
+    label = _sectors(ac)
+    w, z, t = ac.w, ac.z, ac.t
+    order = np.argsort(w)
+    mode = [label.ravel()[np.argmax(abs(z[..., m]))] for m in range(len(w))]
+    energies = [_reference(mc, k)[2] for k in range(len(mc.ci))]
+    rank = {}
+    for high in np.argsort(energies, kind='stable'):
+        high = int(high)
+        de = energies[high] - energies[low]
+        if de <= SAME_ENERGY:
+            continue
+        row = {'root': low, 'reference_excitation': de, 'excitation': None,
+               'weight': 0., 'correlation': 0.,
+               'components': dict.fromkeys(COMPONENTS, 0.)}
+        out[high] = row
+        # <low|E_tu|high>; zero for another spin or a pure double excitation
+        g = fci.direct_spin1.trans_rdm1(
+            s.ci, _reference(mc, high)[1], s.n, s.nelec).T
+        g = s.rot.T @ g @ s.rot
+        part = np.bincount(label.ravel(), (g**2).ravel())
+        if part.sum() < 1e-6:
+            continue
+        sector = int(np.argmax(part))
+        c2 = _es('tum,ut->m', z, g)**2
+        allowed = [m for m in order if mode[m] == sector]
+        k = rank.get(sector, 0)
+        rank[sector] = k + 1
+        if assign == 'overlap':
+            allowed.sort(key=lambda m: -c2[m])
+            k = 0
+        if k >= len(allowed):
+            continue
+        # a degenerate set enters with its average
+        same = [m for m in allowed if abs(w[m] - w[allowed[k]]) < 1e-5]
+        ac.w, ac.z, ac.t = w[same], z[..., same], t[..., same]
+        comp = _state_energy(s, ac, True)[0]
+        row['components'] = {x: v / len(same) for x, v in comp.items()}
+        row['correlation'] = sum(row['components'].values())
+        row['excitation'] = float(w[same].mean())
+        row['weight'] = float(c2[same].sum())
+    return out
+
+
 def analyze(mc, method='AC0', root=0, nfrozen=0, density_fit=None,
             auxbasis=None, backend=None, metric_thresh=1e-8,
-            occ_thresh=1e-4, null='drop', negative='drop'):
-    """AC0 or NEVPTS energy of one state of a CASCI/CASSCF object.
+            occ_thresh=1e-4, null='drop', negative='drop', assign='order',
+            _cache=None):
+    """AC0, AC0D or NEVPTS energy of one state of a CASCI/CASSCF object.
 
     root : state of a multi-root or state-averaged reference; its own
         density matrices define H0.
@@ -567,30 +665,60 @@ def analyze(mc, method='AC0', root=0, nfrozen=0, density_fit=None,
         'equal_occupations' counts the pairs treated so.
     negative : 'drop' (published AC0, ORCA) or 'keep' active excitations
         below the reference state (excited roots only).
+    assign : AC0D only.  How an active excitation of a lower root is
+        identified with this root: 'order' pairs roots and excitations of
+        one symmetry by increasing energy, 'overlap' takes the excitation
+        with the largest share in the CI transition density.
+
+    AC0D needs every lower root of the same spin in the reference.  Its
+    result has the added terms in 'transitions'.
 
     Returns a dict (energies in hartree).  'brillouin' is the largest
     |<H E_pq>| between the orbital spaces: zero for state-specific CASSCF."""
     name = method.upper()
-    if name not in ('AC0', 'NEVPTS'):
-        raise ValueError("method must be 'AC0' or 'NEVPTS'")
+    if name not in ('AC0', 'AC0D', 'NEVPTS'):
+        raise ValueError("method must be 'AC0', 'AC0D' or 'NEVPTS'")
+    if assign not in ('order', 'overlap'):
+        raise ValueError("assign must be 'order' or 'overlap'")
+    if name == 'AC0D':
+        if negative != 'drop':
+            raise ValueError("AC0D replaces the negative excitations; use "
+                             "negative='drop'")
+        out = analyze(mc, 'AC0', root, nfrozen, density_fit, auxbasis,
+                      backend, metric_thresh, occ_thresh, null)
+        options = (nfrozen, density_fit, auxbasis, backend, metric_thresh,
+                   occ_thresh, null)
+        cache = {} if _cache is None else _cache
+        out['transitions'] = []
+        for low in range(len(mc.ci) if isinstance(mc.ci, (list, tuple))
+                         else 1):
+            if _reference(mc, low)[2] < out['reference'] - SAME_ENERGY:
+                if low not in cache:
+                    cache[low] = _upward_terms(mc, low, assign, options)
+                if root in cache[low]:
+                    out['transitions'].append(cache[low][root])
+        comp = {k: v + sum(x['components'][k] for x in out['transitions'])
+                for k, v in out['components'].items()}
+        corr = sum(comp.values())
+        out.update(method=name, components=comp, correlation=corr,
+                   total=out['reference'] + corr, classes=_classes(comp))
+        return out
     s = _Setup(mc, root, nfrozen, density_fit, auxbasis, backend)
     p3 = s.product3() if name == 'NEVPTS' and s.n else None
     ac = ActiveSpace(s.fock_core['aa'], s.gact, s.d1, s.d2, p3,
                      metric_thresh, occ_thresh, null, negative)
-    comp, dmin, grad = _pair_energies(
-        ac, s.xp, s.ei, s.ea, s.fock_core['ca'], s.fock_core['va'],
-        s.fock_core['cv'], s.fcv, s.eri)
+    comp, dmin, grad = _state_energy(s, ac)
     corr = sum(comp.values())
     n = s.occ[(s.occ > occ_thresh) & (s.occ < 2 - occ_thresh)]
     equal = int((abs(n[:, None] - n) <= occ_thresh).sum() - len(n)) // 2
     return {'method': name, 'root': root, 'reference': s.e_ref,
             'correlation': corr, 'total': s.e_ref + corr,
             'components': comp,
-            'classes': {k: sum(comp[x] for x in v)
-                        for k, v in NEVPT2_CLASSES.items()},
+            'classes': _classes(comp),
             'occupations': s.occ, 'equal_occupations': equal,
             'active_excitations': ac.w,
             'omitted_excitations': ac.omitted,
+            'unstable_excitations': ac.unstable,
             'brillouin': grad, 'min_abs_denominator': dmin, 'density_fit': s.use_df,
             'backend': s.backend}
 
@@ -600,7 +728,9 @@ def spectrum(mc, method='AC0', roots=None, **kwargs):
     first one in ``roots`` (default: all states of the reference)."""
     if roots is None:
         roots = range(len(mc.ci) if isinstance(mc.ci, (list, tuple)) else 1)
-    rows = [analyze(mc, method, root=r, **kwargs) for r in roots]
+    cache = {}                           # AC0D: terms of each lower root
+    rows = [analyze(mc, method, root=r, _cache=cache, **kwargs)
+            for r in roots]
     out = {'states': rows}
     for key, name in (('reference', 'reference_excitation'),
                       ('total', 'excitation')):

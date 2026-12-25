@@ -2,6 +2,7 @@
 
     python -m benchmarks.ac0                    # from the stored data
     python -m benchmarks.ac0 --collect DIR      # rebuild it from ORCA runs
+    python -m benchmarks.ac0 --furan            # AC0D, published energies
 
 DIR holds <case>-<method>/calc.inp, calc.out and calc.json (orca_2json).
 """
@@ -134,7 +135,7 @@ def compare(row, name=None, **kwargs):
             k += 1
 
 
-def cut_square_root(ap, am):
+def cut_square_root(ap, am, unstable=None):
     """ERPA solved through (A+)^(1/2) without the negative eigenvalues of
     A+.  This is not a solution when A+ is indefinite; it reproduces what
     ORCA prints for a root with a lower root in the active space."""
@@ -156,6 +157,35 @@ def excited_root_check(data):
     return [x for x in rows if x['root'] == 2 and x['method'] == 'AC0'][0]
 
 
+# Experimental geometry (rounded), not the one of the articles
+FURAN = '''O 0 0 1.1628; C 0 1.0947 .3482; C 0 -1.0947 .3482;
+C 0 .7130 -.9620; C 0 -.7130 -.9620; H 0 2.0493 .8508; H 0 -2.0493 .8508;
+H 0 1.3713 -1.8186; H 0 -1.3713 -1.8186'''
+# Drwal, Pastorczak, Pernal 2021, Table I (TZVP): CASSCF, AC0, AC0D in eV
+FURAN_PUBLISHED = {'2 1A1': (6.67, 7.26, 7.06), '1 1B2': (7.81, 7.45, 6.53),
+                   '3 1A1': (9.96, 10.85, 9.34)}
+
+
+def furan(nroots=8, basis='def2-tzvp'):
+    """Singlets of furan, CAS(6,5), fitted integrals, frozen core."""
+    from pyscf.data.nist import HARTREE2EV
+    from pyscf.mcscf import avas
+    mol = gto.M(atom=FURAN, basis=basis, verbose=0)
+    mf = scf.RHF(mol).density_fit().run()
+    norb, nelec, mo = avas.avas(mf, ['O 2px', 'C 2px'], canonicalize=True)
+    mc = mcscf.CASSCF(mf, norb, nelec).density_fit()
+    mc.fix_spin_(ss=0)
+    mc = mc.state_average_([1 / nroots] * nroots)
+    mc.conv_tol, mc.max_cycle_macro = 1e-9, 300
+    mc.kernel(mo)
+    runs = [ac0.spectrum(mc, 'AC0', nfrozen=5)] + [
+        ac0.spectrum(mc, 'AC0D', nfrozen=5, assign=a)
+        for a in ('order', 'overlap')]
+    e = [runs[0]['reference_excitation']] + [x['excitation'] for x in runs]
+    return {name: [float(x[k]) * HARTREE2EV for x in e]
+            for k, name in enumerate(FURAN_PUBLISHED, 1)}
+
+
 def load():
     data = json.loads(DATA.read_text())
     for name, row in data['cases'].items():
@@ -166,7 +196,15 @@ def load():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--collect', type=Path)
+    parser.add_argument('--furan', action='store_true')
     args = parser.parse_args()
+    if args.furan:
+        print('| State | CASSCF | AC0 | AC0D | AC0D, overlap | Published |\n'
+              '|---|---|---|---|---|---|')
+        for name, row in furan().items():
+            print(f'| {name} | ' + ' | '.join(f'{x:.2f}' for x in row)
+                  + f' | {FURAN_PUBLISHED[name]} |')
+        return
     if args.collect:
         collect(args.collect)
     print('| Case | 2S | Root | Method | Correlation | ORCA | '
