@@ -42,6 +42,29 @@ def test_matches_cpu(rhf, fitted, monkeypatch):
     f, g = steom.oscillator_strengths(cpu, a.solve(4)), steom.oscillator_strengths(gpu, b.solve(4))
     print(fitted, errors, abs(f - g).max())
     assert max(errors) < 1e-7 and np.allclose(f, g, atol=1e-6)
+    p, q = (steom.properties(m, m.solve(4)) for m in (a, b))
+    print('properties', abs(p.oscillator - q.oscillator).max(),
+          abs(p.state_dipoles - q.state_dipoles).max())
+    assert np.allclose(p.oscillator, q.oscillator, atol=1e-6)
+    assert np.allclose(p.state_dipoles, q.state_dipoles, atol=1e-5)
     dense = b.solve(4)
     monkeypatch.setattr(steom, '_DENSE', 0)
     assert np.allclose(b.solve(4).energies, dense.energies, atol=1e-9, rtol=0)
+
+
+def test_core_matches_cpu(rhf):
+    from gpu4pyscf.cc import ccsd_incore
+    import electrolites
+    from electrolites import steom
+    electrolites.patch_all()
+    out = []
+    for c in (cc.CCSD(rhf), ccsd_incore.CCSD(rhf.to_gpu())):
+        c.conv_tol, c.conv_tol_normt, c.max_cycle = 1e-11, 1e-8, 200
+        c.kernel()
+        assert c.converged
+        m = steom.prepare(c, 3, core=1)
+        r = m.solve(3, valence=True)
+        out.append((m.ip.energies, m.solve(3).energies, r.energies,
+                    steom.properties(m, r).oscillator))
+    print('core', [abs(x - y).max() for x, y in zip(*out)])
+    assert all(np.allclose(x, y, atol=1e-7, rtol=0) for x, y in zip(*out))

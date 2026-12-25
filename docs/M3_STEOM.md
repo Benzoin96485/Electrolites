@@ -3,7 +3,8 @@
 This is the first stage of [G11](Electrolites_Next_Development_Plan.md):
 canonical vertical excitation energies of closed-shell molecules (real RHF
 orbitals), singlets and triplets, with exact or density-fitted integrals on
-CPU and GPU. Code: [`electrolites/steom.py`](../electrolites/steom.py).
+CPU and GPU, plus transition densities, state dipoles and core excitations.
+Code: [`electrolites/steom.py`](../electrolites/steom.py).
 
 ## Use
 
@@ -23,7 +24,12 @@ r = model.solve(5)                         # singlets, Eh
 print(r.energies, r.active_character)
 t = model.solve(5, triplet=True)
 fs = model.solve(5, method="ih-fsmr")
-print(steom.oscillator_strengths(mycc, r)) # CIS-like estimate
+p = steom.properties(model, r)             # singlets
+print(p.oscillator, p.ground_dipole, p.state_dipoles)
+
+full = cc.CCSD(mf).run()                   # O 1s excitations, core correlated
+edge = steom.prepare(full, nroots=4, core=0)
+print(edge.solve(4).energies)
 ```
 
 | CC object | Integrals | Device |
@@ -119,17 +125,72 @@ happens when a natural orbital spreads over several satellites. Then raise
 `active_character` is $\sum_{me}C_{me}^2/\sum_{ia}C_{ia}^2$. The ORCA manual
 regards states above 98 % as converged with respect to the active space.
 
-## Transition moments
+## Transition densities and dipoles
 
-`transition_dipoles` returns $-\sqrt2\sum_{ia}C_{ia}\langle i|\mathbf r|a\rangle$
-with the right vector only, as in CIS. $T$, $\Lambda$ and $S$ do not enter the
-operator. This is the simple form that the ORCA manual names for IH-FSMR and for
-STEOM with `DoSimpleDens true`. It is an estimate. The ORCA default for STEOM
-uses another density that is not implemented here.
+`densities` and `properties` implement the singlet densities of Ghosh et al.
+(2020). $\bar E_{pq}=e^{-T}E_{pq}e^{T}$. The right states are
+
+$$
+|0\rangle,\qquad |R_k\rangle=r_0^k|0\rangle+\lbrace e^{S}\rbrace R_1^k|0\rangle ,\qquad
+r_0^k=\frac{\langle 0|\bar H\lbrace e^{S}\rbrace R_1^k|0\rangle}{\omega_k},
+$$
+
+where the singles part of $\lbrace e^{S}\rbrace R_1^k$ is $C^k$ and its doubles
+are $C^k$ contracted with $S_2$. The left states are
+
+$$
+\langle L_0|=\langle0|(1+\Lambda_1+\Lambda_2),\quad \Lambda\approx T^{\dagger},\qquad
+\langle L_k|=\langle 0|(L_1^k+L_2^k),
+$$
+
+with $L_1^kC^l=\delta_{kl}$ and $L_2^k$ made from $L_1^k$ and $S_2$ like the
+right doubles. $\Lambda_2$ and $L_2$ act on $E_{pq}C^k$ only (first order).
+`l2=False` leaves both out. Then
+
+$$
+\gamma^{R}_{pq}=\langle L_0|\bar E_{pq}|R_k\rangle,\quad
+\gamma^{L}_{pq}=\langle L_k|\bar E_{pq}|0\rangle,\quad
+f_k=\tfrac23\,\omega_k\,\boldsymbol\mu^{R}_k\cdot\boldsymbol\mu^{L}_k ,
+$$
+
+and $\langle L_k|\bar E_{pq}|R_k\rangle$ gives the dipole of state $k$. All
+densities are traceless apart from the Hartree-Fock part, so moments do not
+depend on the origin. State dipoles are unrelaxed: they are not derivatives of
+the STEOM energy, so finite differences do not test them.
+
+* `left="exact"` (default) takes the left eigenvectors of the singles matrix.
+* `left="inverse"` takes the generalized inverse of the computed right vectors,
+  as in the article and in ORCA. The result depends on the number of roots.
+  Both agree when all roots are computed. With five roots, strengths differ by
+  up to 2 % in water. In formaldehyde the strongest line changes from 0.1372
+  (inverse) to 0.1215 (exact) and a weak one from 0.0036 to 0.0072.
+
+One term of $\langle L_1[\bar E,R_1]\rangle$ with $T_1$ has a minus sign in the
+operator algebra and in the code. Equations 22 and 23 of the article print plus.
+The further terms that the article calls STEOM-DD are not implemented.
+
+`transition_dipoles` and `oscillator_strengths` keep the CIS-like estimate
+$-\sqrt2\sum_{ia}C_{ia}\langle i|\mathbf r|a\rangle$ (`DoSimpleDens true` in ORCA).
+
+## Core excitations
+
+`prepare(cc, nroots, core=0)` applies the core-valence separation of
+[M3_CVS](M3_CVS.md): every configuration keeps a hole in a selected core
+orbital. `core` counts columns of the full MO basis. The orbitals must be
+correlated. IP roots come from the projected problem, active holes are core
+orbitals, active particles come from CIS states with a core hole. Because
+$\lbrace e^{S}\rbrace$ replaces a core hole only by configurations that still
+have one, the equations above hold unchanged in this space.
+
+`solve(n)` diagonalizes $G$ in the singles with a core hole.
+`solve(n, valence=True)` keeps the valence singles in this last step and follows
+the core states. This reproduces ORCA. The two differ by 0.02 to 0.54 mEh below.
+Treat one edge at a time: with O and C 1s of formaldehyde selected together, the
+O 1s root lies among satellites of C 1s and did not converge. It raises an error.
 
 ## Validation
 
-`python -m pytest tests/test_steom.py` (12 tests, 7 s on 4 threads):
+`python -m pytest tests/test_steom.py` (20 tests, about 10 s):
 
 | Check | Result |
 |---|---|
@@ -138,12 +199,16 @@ uses another density that is not implemented here.
 | All orbitals active: STEOM = IH-FSMR | < 1e-10 Eh |
 | MO sign changes, rotation among active orbitals | < 1e-8 Eh |
 | Water plus He at 60 Å, same active orbitals: size intensivity | < 2e-7 Eh |
+| Densities, $r_0$: every element against $\lbrace e^S\rbrace$, $e^{T}$ and $E_{pq}$ as Fock-space matrices, three active spaces, with and without the $L_2$, $\Lambda_2$ terms | < 1e-8 |
+| Core-valence separation: projected Fock-space matrices, both variants of the last step, singlets and triplets | < 1e-9 Eh |
 | Fitted CPU path against the exact path fed with the same fitted integrals | < 1e-9 Eh |
 | Iterative against full diagonalization | < 1e-9 Eh |
 
-`tests/test_steom_gpu.py` (2 tests, one A100) compares formaldehyde, 6-31G*,
+`tests/test_steom_gpu.py` (3 tests, one A100) compares formaldehyde, 6-31G*,
 frozen core, with exact and with fitted integrals: the GPU and CPU paths agree
-within 1e-11 Eh for IP, EA and both methods and spins. Call
+within 1e-11 Eh for IP, EA and both methods and spins. Strengths from the densities
+agree within 2e-11 and state dipoles within 7e-11 au. For the C 1s edge (exact
+integrals) energies and strengths agree within 4e-12. Call
 `electrolites.patch_all()` first: GPU4PySCF's own CCSD failed in the integral
 allocation of this test. No timings were measured.
 
@@ -162,6 +227,11 @@ The STEOM and IH-FSMR remainders fall as $1/R^3$ with zero average, the
 interaction of He⁺ with the quadrupole of Be⁻. EOM-EE-CCSD keeps an error of
 1.23 mEh.
 
+**Signs of the doubles.** The doubles of EOM-EE-CCSD should be close to those
+made by $S$. A least-squares fit $r_2=a\,x_2(S^{IP})+b\,x_2(S^{EA})$ for four
+states each of water and formaldehyde (cc-pVDZ, frozen core) gives $a$ between
+0.94 and 1.10 and $b$ between 0.80 and 0.97.
+
 ## Comparison with ORCA 7.0.0
 
 `python -m benchmarks.steom` compares with
@@ -179,6 +249,42 @@ Correlation energies agree within 6e-9 Eh and the IP and EA singles
 percentages within 0.0011. CIS-like oscillator strengths of water agree
 within 0.0012 (largest value 0.299).
 
+**Densities.** ORCA default (`DoSimpleDens false`, `AddL2term true`) against
+`left="inverse"`, same active spaces, five roots.
+
+| | water (3,2) | formaldehyde (5,3), core frozen |
+|---|---:|---:|
+| $f$, ORCA | 0.02693, 0, 0.09630, 0.08067, 0.28197 | 0, 0.14030, 0.00191, 0.00324, 0 |
+| $f$, here | 0.02692, 0, 0.09626, 0.08028, 0.28152 | 0, 0.13715, 0.00196, 0.00360, 0 |
+| $f$ from left moments only, max difference | 7e-6 | 2.0e-5 |
+| Ground-state dipole, max difference (au) | < 1e-6 | < 1e-6 |
+| Excited-state dipoles, max difference (au) | 0.22 | 0.76 |
+
+Left moments and ground-state dipoles, which contain no $S$, agree. The other
+differences disappear when three signs are changed: the $S^{EA}_2$ part of the
+doubles, both $S_2$ parts in $r_0$, and the $T_1$ term named above. With these
+signs the strengths agree within 2.1e-5, $r_0$ within 1.3e-5 and the state
+dipoles within 2.3e-4 au. The core excitations below follow the same pattern,
+with dipoles within 1.9e-3 au. Only for the tied pair of HF do the right-only and
+left-only strengths depend on the choice of vectors, their product agrees. The
+operator matrices and the EOM-EE doubles support the signs used here. This is
+inferred from printed numbers, not from the ORCA source. `as_orca` in
+`benchmarks/steom.py` contains the changed signs for the comparison only.
+
+**Core excitations**, automatic active space, four roots, E − ORCA in µEh.
+
+| Edge | CVS-IP | `valence=True` | default |
+|---|---:|---:|---:|
+| water, O 1s | −43 | −26 to −36 | −142 to −298 |
+| formaldehyde, O 1s | −40 | −28 to −38 | −59 to −328 |
+| formaldehyde, C 1s | −35 | −16 to −33 | −78 to −411 |
+| HF, F 1s | −44 | −13 to −37 | −211 to −548 |
+
+The remainder has the size of the difference in the core IP itself, which
+[M3_CVS](M3_CVS.md) lists as unexplained for RHF. ORCA's core IP of water
+converges to 19.966729 Eh between DTol 1e-7 and 1e-8, so the solver
+threshold is an unlikely cause. ORCA runs with two edges at once are not reproduced.
+
 * **Few µEh.** ORCA stops at DTol 1e-8 and takes no smaller value. For water in
   the (3,2) space its energies move by up to 59 µEh between DTol 1e-5 and 1e-8.
   The third root goes 0.396486, 0.396505, 0.396532, 0.396545 Eh, towards our
@@ -190,7 +296,10 @@ within 0.0012 (largest value 0.299).
   more, by 0.58 to 1.64 mEh. In water, dropping, doubling or changing the sign
   of any single term of $W$, or removing $S_1$, does not reproduce the ORCA
   numbers. The difference is absent in STO-3G (4 occupied and 1 virtual active),
-  where both ORCA methods lie within 27 µEh of ours. The cause is not known.
+  where both ORCA methods lie within 27 µEh of ours. In six further active
+  spaces of water the first root differs by 0.47 to 1.01 mEh, independent of the
+  number of active holes. Without $S_1^{EA}$ this falls to 0.03 to 0.32 mEh but
+  does not vanish. The cause is not known.
 * **Excluded roots.** ORCA can keep an unconverged charged root and exclude it
   later ("Faking convergence"). In water with averaged singlets and triplets it
   excludes such an EA root (0.7424 Eh, 53 % singles). The converged root is at
@@ -202,15 +311,19 @@ within 0.0012 (largest value 0.299).
 
 ## Limits
 
-Not implemented: open shells, complex orbitals, left vectors, STEOM densities,
-spin-orbit coupling, solvent, core excitation, CCSD(2) amplitudes, TDDFT-based
+Not implemented: open shells, complex orbitals, densities of triplets and
+of IH-FSMR, STEOM-DD terms, spin-orbit coupling, solvent, CCSD(2) amplitudes, TDDFT-based
 active spaces, COSX and local (PNO) versions. A frozen core is supported.
 Not tested: molecules above the size of formaldehyde, linear dependence,
-near-degenerate references and ORCA triplets for IH-FSMR. Only the lowest real
+near-degenerate references, ORCA triplets for IH-FSMR and core
+triplets, core IH-FSMR, and the accuracy of the strengths against other methods. Only the lowest real
 roots are returned, a complex pair among them raises an error.
 
 ## Sources
 
+* S. Ghosh et al., Mol. Phys. 118, e1818858 (2020),
+  [10.1080/00268976.2020.1818858](https://doi.org/10.1080/00268976.2020.1818858),
+  densities.
 * M. Nooijen, R. J. Bartlett, J. Chem. Phys. 106, 6441 (1997),
   [10.1063/1.474000](https://doi.org/10.1063/1.474000), and 107, 6812 (1997),
   [10.1063/1.474922](https://doi.org/10.1063/1.474922). Cited as the origin of
