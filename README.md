@@ -334,6 +334,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | UNO, UCO and QRO orbitals. AVAS that keeps the SOMOs and reports boundary weights, and active-space tracking across geometries | `enable('active_space')` [E] | 0.64 s on a 515-AO Cu complex |
 | [AC0 and NEVPTS](docs/M4_AC0.md) | `ac0` [E] | CASSCF/CASCI energies for any spin and selected roots, frozen core, exact or fitted integrals, CPU or GPU |
 | [CASSCF linear response](docs/M4_MCRPA.md) (MC-RPA, MC-TDA) | `mcrpa.run(mc, nstates=5)`, `mcrpa.polarizability(mc, omega)` [E] | Excitation energies, strengths, transition orbitals, core window and dynamic polarizabilities on CPU or GPU |
+| [RAS and ORMAS](docs/M4_ORMAS.md) | `ormas` [E] | CI and CASSCF with occupation restrictions |
 | [CASCI, CASSCF and NEVPT2 in PCM](docs/M3_CAS_CPCM.md) | `cas_pcm` [E] | Variational coupling, vertical excitations |
 
 ### Properties and analysis

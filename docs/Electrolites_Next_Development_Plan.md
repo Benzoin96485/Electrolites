@@ -294,7 +294,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
-| H01 | RAS and ORMAS CASSCF | M4 | Restricted configuration space and σ/RDM operations, then orbital optimization, state averaging, and transition quantities. |
+| H01 | RAS and ORMAS CASSCF | M4 | [RAS and ORMAS CI and CASSCF](M4_ORMAS.md) with state averaging. Perturbation theory on these references remains open. |
 | H02 | ICE/CIPSI, DMRG, and corresponding SCF/PT2 methods | M0, M4 | Compare candidate backends early. Define a shared contract, then deliver the first backend, SCF, and compatible PT2. Track external and native stages. |
 | H03 | Active-space selection, symmetry, CPCM | M1, M3, M4 | Done: [AVAS](M1_ACTIVE_SPACE.md), [DMET-CAS and APC-N](M3_ACTIVE_SELECTION.md), [point-group symmetry](M4_SYMMETRY.md) and [C-PCM](M3_CAS_CPCM.md). Solvent cannot be combined with symmetry. |
 | H04 | CASPT2-K | M4 | Establish the revised zeroth-order Hamiltonian, then reuse the FIC engine for state-specific energies and perturber validation. |

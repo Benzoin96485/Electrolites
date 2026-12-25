@@ -127,7 +127,7 @@ For numerical checks and limitations see the [ORCA 7 discrepancy log](ORCA7_DISC
 
 | ORCA 7.0 capability | pp. | Electrolites | CPU PySCF |
 |---|---|---|---|
-| RAS and ORMAS CASSCF | 473–491 | **absent** | — |
+| RAS and ORMAS CASSCF | 473–491 | **done**. [RAS and ORMAS CI and CASSCF](M4_ORMAS.md) [E `ormas`]. | — |
 | Large active spaces: ICE-CI / CIPSI and ICE-SCF; DMRG (DMRG-SCF and DMRG-NEVPT2); ICE-NEVPT2 | 561–586, 595 | **absent**. The GPU FCI solver falls back to PySCF's σ above 65 535 strings per spin. The practical PT2 limit is about CAS(14,14) on 80 GB | partial (M9, selected CI) |
 | Automatic active spaces (AVAS) as a CASSCF guess, CASSCF with symmetry and with CPCM | 498–510, 1741 | **done**. [AVAS](M1_ACTIVE_SPACE.md), [DMET-CAS and APC-N](M3_ACTIVE_SELECTION.md), CASSCF with [symmetry](M4_SYMMETRY.md) and with [C-PCM](M3_CAS_CPCM.md). | yes (M9, AVAS/DMET-CAS/APC) |
 | CASPT2-K (revised H0) | 603–607 | **absent** | — |
