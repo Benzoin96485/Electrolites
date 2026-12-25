@@ -8,15 +8,17 @@ and ``m`` belong to the state or to the state average.
 
     sr = cas_srdft.CASsrDFT(mcscf.CASSCF(mf, 6, 6), mu=.4, xc='srPBE').run()
     sr.e_tot, sr.e_states, sr.e_states_ss
+    sr.translated()         # sr-ctPBE and CI-sr-ctPBE energies of these states
 """
 import warnings
 
 import numpy as np
 
-from pyscf import lib
+from pyscf import ao2mo, lib
 from pyscf.dft import libxc, numint
 from pyscf.mcscf import addons, casci, mc1step, newton_casscf
 
+from electrolites import ct_mcpdft
 from electrolites._population import host
 
 # libxc exchange and correlation with all parameters but mu: Toulouse, Savin and
@@ -36,15 +38,21 @@ class ShortRangeXC:
 
     ``eval(rho, spin)`` takes PySCF's density arrays and returns the energy per
     electron and the derivatives with respect to them, without the exact
-    short-range exchange (fraction ``hyb``) of srPBE0.
+    short-range exchange (fraction ``hyb``) of srPBE0.  ``correlation`` is the
+    uniform-gas energy inside srLDA: 'PW92' (Paziani et al.) or 'VWN5' (ORCA).
     """
 
-    def __init__(self, xc, mu):
+    def __init__(self, xc, mu, correlation='PW92'):
         name = str(xc).upper()
         if name not in _FUNCTIONALS:
             raise ValueError(f'short-range functional {xc}: use srLDA, srPBE or srPBE0')
         if not 0 < mu < np.inf:
             raise ValueError('mu must be positive and finite')
+        if correlation not in ('PW92', 'VWN5'):
+            raise ValueError("correlation is 'PW92' or 'VWN5'")
+        if correlation != 'PW92' and name != 'SRLDA':
+            raise ValueError('srPBE is defined with PW92')
+        self.correlation = correlation
         self.mu = float(mu)
         self.xctype, self.hyb, *parts = _FUNCTIONALS[name]
         self.codes = []
@@ -77,10 +85,24 @@ class ShortRangeXC:
             e[bad], v[..., bad] = 0, 0
         return e, v
 
+    def _vwn5_shift(self, rho, spin):
+        """Replace PW92 by VWN5 in Eq. (26) of Paziani et al., where the Coulomb
+        energy enters the short-range part with (1 + 4u)/(1 + u)^4, u = (b0 mu)^2."""
+        (e1, v1), (e2, v2) = (self._ni.eval_xc_eff(x, rho, 1, xctype='LDA', spin=spin)[:2]
+                              for x in ('LDA_C_VWN', 'LDA_C_PW'))
+        n = np.maximum(rho.reshape(spin + 1, -1).sum(axis=0), 1e-30)
+        u = (ct_mcpdft.B0 * self.mu) ** 2 * (3 / (4 * np.pi * n)) ** (2 / 3)
+        g = (1 + 4 * u) / (1 + u) ** 4
+        # n dg/dn = -2/3 u dg/du
+        return (e1 - e2) * g, (v1 - v2) * g + (e1 - e2) * 8 * u ** 2 / (1 + u) ** 5
+
     def eval(self, rho, spin):
         rho = np.asarray(rho)
         x, c = self.codes
         ec, vc = self._libxc(c, rho, spin)
+        if self.correlation == 'VWN5':
+            de, dv = self._vwn5_shift(rho, spin)
+            ec, vc = ec + de, vc + dv.reshape(vc.shape)
         if spin == 0:
             ex, vx = self._libxc(x, rho, 0)
         else:
@@ -272,6 +294,10 @@ class CASsrDFT:
     ``spin_density``: use E_xc[rho, m]; default for nelecas alpha != beta.  All
     states must then have S = Ms.  With False the functional depends on rho.
     ``grids``: a grid object of PySCF (GPU4PySCF for a GPU ``mc``).
+    ``correlation``: 'PW92' or 'VWN5' (srLDA only), see ``ShortRangeXC``.
+    ``exchange``: exact exchange of srPBE0 from the alpha and beta density
+    matrices ('spin', as in ROKS) or -1/4 Tr D K[D] of the total one
+    ('spinfree', Helmich-Paris et al. and ORCA).  Equal for closed shells.
 
     After ``run()``: ``e_tot`` (the functional), ``e_states`` (eigenvalues of
     the common linearized Hamiltonian, average ``e_tot``), ``e_states_ss``
@@ -281,7 +307,8 @@ class CASsrDFT:
     ``e_tot`` is not the energy.
     """
 
-    def __init__(self, mc, mu=.4, xc='srPBE', spin_density=None, grids=None):
+    def __init__(self, mc, mu=.4, xc='srPBE', spin_density=None, grids=None,
+                 correlation='PW92', exchange='spin'):
         if not isinstance(mc, (casci.CASCI, mc1step.CASSCF)) or isinstance(
                 mc, newton_casscf.CASSCF):
             raise ValueError('a restricted CASCI or one-step CASSCF object is expected')
@@ -295,7 +322,10 @@ class CASsrDFT:
         if mc.mol.omega:
             raise ValueError('the CAS object must have full-range integrals')
         self.mu, self.xc = float(mu), xc
-        self.functional = ShortRangeXC(xc, self.mu)
+        self.functional = ShortRangeXC(xc, self.mu, correlation)
+        if exchange not in ('spin', 'spinfree'):
+            raise ValueError("exchange is 'spin' or 'spinfree'")
+        self.exchange = exchange
         fs = mc.fcisolver
         self.is_scf = isinstance(mc, mc1step.CASSCF)
         self.averaged = isinstance(fs, addons.StateAverageFCISolver)
@@ -333,20 +363,27 @@ class CASsrDFT:
         self.converged = False
 
     # ------------------------------------------------------ short-range part
-    def _short_range(self, dm, m, potential=True):
-        """(E_H^sr, E_xc^sr, v_c, v_s) for total and spin AO densities."""
+    def _hartree_exchange(self, dm, m):
+        """(E_H^sr, fraction of the exact exchange, v_c, v_s)."""
         def difference(d, i, **which):
             return (host(self.base.get_jk(self.base.mol, d, **which)[i])
                     - host(self.mc.get_jk(self.mc.mol, d, **which)[i]))
 
         v_c, v_s, e_x = difference(dm, 0, with_k=False), 0., 0.
         e_h = .5 * float(np.sum(v_c * dm))
-        spins = np.array([dm + m, dm - m]) / 2
         hyb = self.functional.hyb
         if hyb:
+            spins = np.array([dm + m, dm - m]) / 2
             k = difference(spins, 1, with_j=False)
             e_x = -.5 * hyb * float(np.sum(k * spins))
             v_c, v_s = v_c - .5 * hyb * (k[0] + k[1]), -.5 * hyb * (k[0] - k[1])
+        return e_h, e_x, v_c, v_s
+
+    def _short_range(self, dm, m):
+        """(E_H^sr, E_xc^sr, v_c, v_s) for total and spin AO densities."""
+        e_h, e_x, v_c, v_s = self._hartree_exchange(
+            dm, m if self.exchange == 'spin' else 0 * m)
+        spins = np.array([dm + m, dm - m]) / 2
         if self.grids.coords is None:
             self.grids.build()
         conv = lambda x: x                                          # noqa: E731
@@ -385,14 +422,11 @@ class CASsrDFT:
     def _check_spin(self, ci):
         """The spin density must be that of the wave function itself, and a
         ``fix_spin_`` penalty must not have entered the energy."""
-        from pyscf.fci import direct_spin1, spin_op
+        from pyscf.fci import direct_spin1
         mc = self.mc
-        target = getattr(mc.fcisolver, 'ss_value', None)
-        for c in map(host, self._list(ci)):
-            if target is not None:
-                ss = spin_op.spin_square0(c, mc.ncas, mc.nelecas)[0]
-                if abs(ss - target) > 1e-4:
-                    raise ValueError(f'a state has <S^2> = {ss:.4f}, not {target} of fix_spin_')
+        cis = [host(c) for c in self._list(ci)]
+        ct_mcpdft.check_spin(mc.fcisolver, cis, mc.ncas, mc.nelecas)
+        for c in cis:
             if self.spin_density:
                 a, b = direct_spin1.make_rdm1s(c, mc.ncas, mc.nelecas)
                 m = _spin_dm(*direct_spin1.make_rdm12(c, mc.ncas, mc.nelecas), mc.nelecas)
@@ -413,20 +447,25 @@ class CASsrDFT:
         return float(self.weights @ e_lr) + e_h + e_xc, e_lr + e_h + e_xc + lin, \
             (e_h, e_xc, v_c, v_s, dm, m)
 
-    def energy(self, mo_coeff, ci):
-        """The functional for given orbitals and normalized CI vectors."""
-        mo, mc = host(mo_coeff), self.mc
+    def _bare_active(self, mo):
+        """Long-range active Hamiltonian without the short-range potentials."""
+        mc = self.mc
         v = mc.v_c, mc.v_s
         mc.v_c, mc.v_s = np.zeros_like(mc.v_c), None
         try:
             h1, ecore = mc.h1e_for_cas(mo)
-            eri = mc.get_h2cas(mo)
+            return host(h1), float(ecore), host(mc.get_h2cas(mo))
         finally:
             mc.v_c, mc.v_s = v
+
+    def energy(self, mo_coeff, ci):
+        """The functional for given orbitals and normalized CI vectors."""
+        mo, mc = host(mo_coeff), self.mc
+        h1, ecore, eri = self._bare_active(mo)
         fs = mc.fcisolver
         if self.averaged:
             fs = fs.undo_state_average()
-        e_lr = [ecore + float(fs.energy(host(h1), host(eri), c, mc.ncas, mc.nelecas))
+        e_lr = [ecore + float(fs.energy(h1, eri, c, mc.ncas, mc.nelecas))
                 for c in self._list(ci)]
         return self._energies(e_lr, self._state_dms(mo, ci))[0]
 
@@ -488,6 +527,50 @@ class CASsrDFT:
         self.e_states_ss = np.array([
             e + sum(self._short_range(d, s)[:2]) for e, d, s in zip(e_lr, *dms)])
         return self
+
+    # --------------------------------------------- on-top functionals (sr-ct)
+    def translated(self, complex_translation=True, linearized=True):
+        """Energies with E_xc^sr[rho, Pi], the (complex-)translated form of
+        ``xc`` with the on-top pair density Pi, for the converged orbitals and
+        states (sr-ctLDA, sr-ctPBE, sr-ctPBE0; not variational).
+
+        ``e_states_ss``: from the density matrices of every state.
+        ``e_states``, ``ci``: eigenstates of the functional linearized about the
+        averaged densities (CI-sr-ctPBE), None without ``linearized`` and for a
+        state-specific solver.  The exact exchange is the spin-free one.
+        """
+        if not self.converged:
+            raise ValueError('converge the calculation first')
+        mc, mo, f = self.mc, self.mo_coeff, self.functional
+        fs = mc.fcisolver
+        if self.averaged:
+            d1, d2 = fs.states_make_rdm12(self.ci, mc.ncas, mc.nelecas)
+        else:
+            d1, d2 = [[x] for x in fs.make_rdm12(self.ci, mc.ncas, mc.nelecas)]
+        d1, d2 = (np.array([host(x) for x in d]) for d in (d1, d2))
+        core, act = mo[:, :mc.ncore], mo[:, mc.ncore:mc.ncore + mc.ncas]
+        args = (self.grids, 'LDA' if f.xctype == 'LDA' else 'PBE', complex_translation,
+                self.mu, f.correlation, 1 - f.hyb)
+        ct_mcpdft._grids(self.base, self.grids)
+
+        def parts(a, b, potential=False):
+            dm = 2 * core @ core.T + act @ a @ act.T
+            e_h, e_x, v, _ = self._hartree_exchange(dm, 0 * dm)
+            out = ct_mcpdft.on_top_xc(self.base, mo, a, b, *args, potential=potential)
+            total = out[0] if potential else out
+            e = e_h + e_x + (1 - f.hyb) * total[0] + total[1]
+            return (e, act.T @ v @ act + out[1], out[2]) if potential else e
+
+        result = {'e_states_ss': np.array([e + parts(a, b) for e, a, b in zip(
+            self.e_lr_states, d1, d2)]), 'e_states': None, 'ci': None}
+        if linearized and not isinstance(fs, addons.StateSpecificFCISolver):
+            a, b = (np.einsum('i,i...->...', self.weights, d) for d in (d1, d2))
+            e, u, w = parts(a, b, True)
+            h1, ecore, eri = self._bare_active(mo)
+            result['e_states'], result['ci'] = ct_mcpdft.solve_linearized(
+                self.base, h1 + u, ao2mo.restore(1, eri, mc.ncas) + w,
+                ecore + e - np.sum(u * a) - .5 * np.sum(w * b), len(d1))
+        return result
 
     # ----------------------------------------------------------- diagnostics
     def gradient(self, mo_coeff=None, ci=None):

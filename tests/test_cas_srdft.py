@@ -370,6 +370,176 @@ def test_ct_mcpdft():
         ct_mcpdft.energy(mc, 'ctBLYP')
 
 
+# --------------------------------------- published variants, on-top functionals
+def test_vwn5_correlation(o2):
+    """VWN5 at mu = 0, derivatives, and the PW92 result at large mu."""
+    rho = _density(200)[:, 0]
+    f = ShortRangeXC('srLDA', .5, 'VWN5')
+    ref = numint.NumInt().eval_xc_eff('LDA,VWN', rho, 1, spin=1)[0]
+    assert abs(ShortRangeXC('srLDA', 1e-8, 'VWN5').eval(rho, 1)[0] - ref).max() < 2e-7
+    v = f.eval(rho, 1)[1].reshape(rho.shape)
+    for s in (0, 1):
+        h = np.zeros_like(rho)
+        h[s] = 1e-4 * rho[s]
+        fd = [f.eval(rho + t * h, 1)[0] * (rho + t * h).sum(axis=0) for t in (1, -1)]
+        assert abs((fd[0] - fd[1]) / (2 * h[s]) - v[s]).max() < 1e-6
+    a, b = (ShortRangeXC('srLDA', 50., c).eval(rho, 1)[0] for c in ('PW92', 'VWN5'))
+    assert abs(a - b).max() < 1e-7
+    with pytest.raises(ValueError, match='PW92'):
+        ShortRangeXC('srPBE', .4, 'VWN5')
+    sr = _run(mcscf.CASSCF(o2, 4, 6), xc='srLDA', correlation='VWN5')
+    assert abs(sr.gradient()['orbital']).max() < 2e-5
+
+
+def test_spinfree_exchange(water, o2):
+    """-1/4 Tr D K[D]: stationary, above the spin-resolved one, equal for singlets."""
+    a, b = (_run(mcscf.CASSCF(o2, 4, 6), xc='srPBE0', exchange=x) for x in ('spin', 'spinfree'))
+    assert b.e_tot - a.e_tot > 1e-2
+    g = b.gradient()
+    assert abs(g['orbital']).max() < 2e-5 and abs(g['ci'][0]).max() < 2e-5
+    mo, c = b.mo_coeff, b.ci
+    x = np.zeros((mo.shape[1],) * 2)
+    x[1, 9], x[9, 1] = 1, -1
+    h = 1e-3
+    fd = [b.energy(mo @ expm(.1 * x + t * x), c) for t in (h, -h)]
+    g = b.gradient(mo @ expm(.1 * x), c)['orbital'] @ b.mc.pack_uniq_var(x)
+    assert abs(g) > 1e-3 and abs((fd[0] - fd[1]) / (2 * h) - g) < 1e-4
+    a, b = (_run(mcscf.CASSCF(water, 4, 4), xc='srPBE0', exchange=x) for x in ('spin', 'spinfree'))
+    assert abs(a.e_tot - b.e_tot) < 1e-9
+
+
+@pytest.mark.parametrize('mu', [.05, .4, 2., 20.])
+def test_short_range_translation(mu):
+    """Real zeta against libxc for every component; smooth through zeta = 0."""
+    rng = np.random.default_rng(0)
+    n, z = 10 ** (rng.random(400) * 6 - 4), rng.random(400)
+    z[:2] = 0, 1
+    g = n ** (4 / 3) * rng.random(400) * 5
+    rho = np.zeros((2, 4, 400))
+    for s, y in enumerate((1 + z, 1 - z)):
+        rho[s, 0], rho[s, 1] = n * y / 2, g * y / 2
+    for xc in ('LDA', 'PBE'):
+        f = ShortRangeXC('sr' + xc, mu)
+        e = sum(ct_mcpdft.energy_density(n, g * g, 1 - z * z, xc, mu=mu, correlation='PW92'))
+        assert abs(e / n - f.eval(rho if xc == 'PBE' else rho[:, 0], 1)[0]).max() < 5e-9
+        t = np.cos(np.pi * (np.arange(14) + .5) / 14) * .3 + .3
+        y = np.array([sum(ct_mcpdft.energy_density(n[2:], g[2:] ** 2, 1 - u + 0 * n[2:], xc, mu=mu))
+                      for u in t]) / n[2:] ** (4 / 3)
+        ref = sum(ct_mcpdft.energy_density(n[2:], g[2:] ** 2, 1.1 + 0 * n[2:], xc, mu=mu))
+        fit = np.polynomial.polynomial.polyfit(t, y, 13)
+        assert abs(np.polynomial.polynomial.polyval(-.1, fit) - ref / n[2:] ** (4 / 3)).max() < 1e-5
+
+
+@pytest.mark.parametrize('mu', [0, .4])
+@pytest.mark.parametrize('xc', ['LDA', 'PBE'])
+def test_translated_derivatives(xc, mu):
+    rng = np.random.default_rng(1)
+    n, r = 10 ** (rng.random(300) * 5 - 4), 3 * rng.random(300)
+    args = [n, n ** (8 / 3) * rng.random(300) * 20, r]
+    for cplx in (True, False):
+        out = ct_mcpdft.energy_derivatives(*args, xc, cplx, mu)
+        for k in range(3):
+            lo, hi = list(args), list(args)
+            h = 1e-4 * args[k]
+            lo[k], hi[k] = args[k] - h, args[k] + h
+            e = [ct_mcpdft.energy_density(*x, xc, cplx, mu) for x in (hi, lo)]
+            ok = abs(r - 1) > 1e-3
+            for i in (0, 1):
+                fd = (e[0][i] - e[1][i]) / (2 * h)
+                assert abs((fd - out[i][k + 1]) * args[k] / n ** (4 / 3))[ok].max() < 1e-6
+
+
+def test_translation_identities(water, o2):
+    """Pi = 2 rho_a rho_b of a determinant: sr-ct equals the parent functional
+    for closed shells, and sr-ctLDA also for high spin."""
+    for xc in ('srLDA', 'srPBE', 'srPBE0'):
+        for mu in (.4, 2.):
+            sr = _run(mcscf.CASSCF(water, 5, 10), mu, xc)
+            for cplx in (True, False):
+                t = sr.translated(cplx)
+                assert abs(t['e_states_ss'][0] - sr.e_tot) < 1e-7
+                assert abs(t['e_states'][0] - sr.e_tot) < 1e-7
+    for c in ('PW92', 'VWN5'):
+        sr = _run(mcscf.CASSCF(o2, 2, 2), 1., 'srLDA', correlation=c)
+        assert abs(sr.translated()['e_states_ss'][0] - sr.e_tot) < 1e-7
+
+
+@pytest.mark.parametrize('functional,hybrid', [('ctLDA', 'mcscf'), ('ctPBE', 'mcscf'),
+                                               ('tPBE', 'mcscf'), ('ctPBE0', 'mcscf'),
+                                               ('ctPBE0', 'spinfree')])
+def test_ci_linearization(functional, hybrid):
+    """CI-ct: the derivative of the energy along a CI rotation, the energy at
+    the expansion point, orthogonality, and the bound by the state energies."""
+    mf = scf.RHF(_mol('N 0 0 0; N 0 0 1.6')).run(conv_tol=1e-12)
+    mc = mcscf.CASCI(mf, 4, 4).fix_spin_(ss=0)
+    mc.fcisolver.conv_tol = 1e-11
+    mc.kernel()
+    grids = dft.gen_grid.Grids(mf.mol)
+    grids.level = 1
+    e, ci = ct_mcpdft.ci_energies(mc, functional, grids, hybrid)
+    c0 = mc.ci
+
+    def direct(c):
+        mc.ci = c
+        return ct_mcpdft.energy(mc, functional, grids=grids, hybrid=hybrid)['e_tot']
+
+    # <c|H|c> through the solver's inputs
+    seen = {}
+    solve = ct_mcpdft.solve_linearized
+    try:
+        ct_mcpdft.solve_linearized = lambda m, h, w, e0, k: seen.update(h=h, w=w, e0=e0) or (0, 0)
+        ct_mcpdft.ci_energies(mc, functional, grids, hybrid)
+    finally:
+        ct_mcpdft.solve_linearized = solve
+
+    def linear(c):
+        a, b = fci.direct_spin1.make_rdm12(c, 4, mc.nelecas)
+        return seen['e0'] + np.sum(seen['h'] * a) + .5 * np.sum(seen['w'] * b)
+
+    assert abs(linear(c0) - direct(c0)) < 1e-9
+    d = np.random.default_rng(0).random(c0.shape) - .5
+    d -= np.vdot(c0, d) * c0
+    d *= .3 / np.linalg.norm(d)
+    h = 1e-3
+    pts = [(c0 + t * d) / np.linalg.norm(c0 + t * d) for t in (h, -h)]
+    fd, li = ((f(pts[0]) - f(pts[1])) / (2 * h) for f in (direct, linear))
+    mc.ci = c0
+    assert abs(fd - li) < 1e-6 and abs(fd) > 1e-4
+    assert e[0] <= linear(c0) + 1e-10
+
+
+def test_translated_average():
+    """CI-sr-ct of a complete singlet space: the trace is the functional at the
+    averaged densities; the states stay orthogonal."""
+    mf = scf.RHF(_mol('C 0 0 .67; C 0 0 -.67; H 0 .93 1.23; H 0 -.93 1.23; '
+                      'H 0 .93 -1.23; H 0 -.93 -1.23')).run(conv_tol=1e-12)
+    sr = _run(mcscf.CASSCF(mf, 2, 2).fix_spin_(ss=0, shift=1.).state_average_([1 / 3] * 3))
+    t = sr.translated()
+    s = np.einsum('iab,jab->ij', *2 * (np.array(t['ci']),))
+    assert abs(s - np.eye(3)).max() < 1e-8
+    assert 1e-5 < abs(t['e_states'] - t['e_states_ss']).max() < .02
+    mc = sr.mc
+    a, b = mc.fcisolver.make_rdm12(sr.ci, 2, mc.nelecas)
+    total = ct_mcpdft.on_top_xc(mc, sr.mo_coeff, a, b, sr.grids, 'PBE', mu=.4)
+    ref = sr.e_lr + sr.e_srh + total[0] + total[1]
+    assert abs(t['e_states'].mean() - ref) < 1e-9
+    mc = mcscf.CASSCF(mf, 2, 2).fix_spin_(ss=0, shift=1.).state_average_([1 / 3] * 3)
+    mc.kernel(sr.mo_coeff)
+    e, ci = ct_mcpdft.ci_energies(mc, 'ctPBE')
+    assert len(e) == 3 and np.all(np.diff(e) > 0)
+    with pytest.raises(ValueError, match='spin free'):
+        ct_mcpdft.ci_energies(mc, 'ctPBE0', hybrid='exchange')
+
+
+def test_ct_rejects_wrong_spin(o2):
+    """PySCF's spin penalty can converge a state of another spin."""
+    mc = mcscf.CASCI(o2, 4, 4).fix_spin_(ss=6)
+    mc.kernel()
+    for f in (ct_mcpdft.energy, ct_mcpdft.ci_energies):
+        with pytest.raises(ValueError, match='fix_spin_'):
+            f(mc, 'ctLDA')
+
+
 # ------------------------------------------------------------------- GPU
 def _gpu():
     try:
@@ -418,8 +588,13 @@ def test_gpu(df, spin):
         assert abs(cpu.e_tot - gpu.e_tot) < 1e-7
         g = gpu.gradient()
         assert abs(g['orbital'] if df else g['ci'][0]).max() < 2e-5
+        t, u = cpu.translated(), gpu.translated()
+        assert abs(t['e_states_ss'] - u['e_states_ss']).max() < 1e-6
+        assert abs(t['e_states'] - u['e_states']).max() < 1e-6
     a, b = (cas(g) for g in (0, 1))
     a.kernel(mf.mo_coeff)
     b.kernel(mf.mo_coeff)
-    a, b = (ct_mcpdft.energy(m, 'ctPBE0', hybrid='exchange')['e_tot'] for m in (a, b))
-    assert abs(a - b) < 1e-6
+    x, y = (ct_mcpdft.energy(m, 'ctPBE0', hybrid='exchange')['e_tot'] for m in (a, b))
+    assert abs(x - y) < 1e-6
+    x, y = (ct_mcpdft.ci_energies(m, 'ctPBE0')[0] for m in (a, b))
+    assert abs(x - y).max() < 1e-6
