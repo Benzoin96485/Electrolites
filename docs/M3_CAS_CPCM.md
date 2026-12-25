@@ -106,6 +106,28 @@ relaxes the orbitals of an excited state. Self-consistent states
 belong to different Hamiltonians and are not exactly orthogonal.
 `overlap_reference` reports this.
 
+### Comparison with the original articles
+
+* **Equilibrium.** The energy is the electrostatic part of Eq. (21) of Cossi,
+  Barone and Robb (1999), and the reaction-field operator $q\cdot\hat\phi$ is
+  that of their Eqs. (19), (20) and (24)–(26) for symmetric $Q$. The article
+  treats one state at a time. The state-averaged field is not in it. The
+  cavitation, dispersion and repulsion terms are not included here.
+* **Nonequilibrium charges.** Cossi and Barone (2000) let the slow charges
+  polarize the fast ones, Eq. (25). Their slow charges, from Eqs. (20) and (22), are
+  $\epsilon_{\rm opt}$ times $q_s$ above and their fast charges differ accordingly.
+  The total charges, and so the wave function, are the same for C-PCM. The article
+  derives this split for C-PCM only. For IEF-PCM the formula above is an extension.
+* **Nonequilibrium energy.** The formula here differs from their Eq. (27) in one
+  factor. The article counts the interaction of the slow charges with the fast
+  charges of state 2 fully. The energy above corresponds to a factor 1/2. Two identities
+  support 1/2: for state 2 = state 1 the energy must equal the equilibrium energy,
+  their Eq. (23), and its derivative with respect to $\phi_2$ must be the total
+  charge of Eq. (25). The printed equation fulfils neither. For the example at the
+  top, it misses the ground-state energy by 0.065 mEh and gives an S₁
+  excitation energy lower by 1.05 mEh. `test_fast_and_slow_charges_of_cossi_and_barone`
+  checks the charges and both factors.
+
 ## Perturbation theory
 
 `nevpt2(root)` and `mp2_pte(mf)` use the *perturbation to energy* (PTE) scheme:
@@ -140,6 +162,7 @@ of PySCF.
 | PySCF CASCI with C-PCM and IEF-PCM | 1e-9 Eh |
 | NEVPT2 and MP2 in explicit Gaussian charges (PySCF QM/MM integrals) | 1e-6, 1e-8 Eh |
 | Nonequilibrium energy from PySCF energies at two dielectrics | 1e-9 Eh |
+| Charges and energy in the partition of Cossi and Barone, factor 1/2 | 1e-10 |
 
 These are the test tolerances. The CASSCF dipole is limited by the residual
 orbital gradient (2e-7) along soft rotations. For one state,
@@ -206,8 +229,10 @@ Its n orbital has occupation 1.999, and several solutions lie within
 * Surface discretization: Lange and Herbert, [doi:10.1063/1.3511297](https://doi.org/10.1063/1.3511297).
 * NEVPT2: Angeli et al., [doi:10.1063/1.1361246](https://doi.org/10.1063/1.1361246).
 
-The equations above were derived from the quadratic functional. The cited
-articles are background; their formulas were not compared term by term.
+The equations above were derived from the quadratic functional and compared
+with the two articles of Cossi and co-workers, see
+[Comparison with the original articles](#comparison-with-the-original-articles).
+The other articles are background.
 
 ```sh
 python -m pytest -q tests/test_cas_pcm.py

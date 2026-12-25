@@ -78,8 +78,9 @@ scale with $g_e/2$, as in ORCA. `g_factor=2.` gives the pure Breit–Pauli prefa
 The result is contracted with $\alpha^2 g_N\,\mathbf l_N/(2m_p r_N^3)$ and scaled by $g_e/2$.
 
 **Zero-field splitting.** For each spin block, $D_{KL}$ is a prefactor times the second derivative of
-the energy with respect to $h_K s_m$ and $h_L s_{-m}$ (Neese 2007, equations as reproduced in the
-ORCA 7 manual, section 5.23.3). In terms of orbital sums for a functional without exact exchange:
+the energy with respect to $h_K s_m$ and $h_L s_{-m}$. Prefactors, perturbed densities and coupled
+equations are Eqs. (27)–(38) of Neese (2007), with $h_K$ read as the real antisymmetric matrix $z^K$.
+In terms of orbital sums for a functional without exact exchange (his Eqs. 39–44):
 
 | block | excitations | `neese` | `pederson-khanna` |
 |---|---|---|---|
@@ -91,8 +92,13 @@ each times $\sum_{ai} z^K_{ai} z^L_{ai}/(\varepsilon_a-\varepsilon_i)$. Exact ex
 equations. For UHF the global spin rotation is a null vector of the spin-flip equations. Their total
 source is orthogonal to it, but the separate α→β and β→α sources are not if the reference is spin
 contaminated. The module projects this component out. The sum of both blocks is not affected.
+The article does not discuss this case.
 
-The spin–spin part is, with $g_e^2/4$ and the kernel $(r^2\delta_{KL}-3r_Kr_L)/r^5$,
+The article assigns the reverse spin-flip amplitudes to a higher order in the perturbation. Its
+Eqs. (36) and (38) are linear in all amplitudes, so they are of first order in $h_K$ whenever exact
+exchange is present, and they belong in the second derivative. Like the article, the module keeps them.
+
+The spin–spin part is Eq. (46) of Neese (2007), with $g_e^2/4$ and the kernel $(r^2\delta_{KL}-3r_Kr_L)/r^5$,
 
 ```math
 D^{SS}_{KL} = \frac{g_e^2}{4}\,\frac{\alpha^2}{4S(2S-1)}\sum_{\mu\nu\kappa\tau}
@@ -130,6 +136,8 @@ the three properties of UHF, PBE0 and CAM-B3LYP references with the CPU (one sma
 | Translation with London orbitals, UHF CH₂ | 2e-7 ppm in the total (single terms change by up to 42 ppm) |
 | Rotation, UHF CH₂ | 1e-3 ppm, 1e-6 MHz, 1e-6 cm⁻¹ (test limits) |
 | Pure functional against explicit orbital sums | 1e-8 cm⁻¹ |
+| PBE0 against dense solutions of Eqs. (33)–(38) of Neese (2007) with the prefactors of Eqs. (27)–(29) | 1e-7 cm⁻¹ |
+| O₂, def2-TZVPP, against Table I of Neese (2007) | see below |
 | Spin–spin term against `spin_spin.integrals` for a triplet | 1e-14 hartree |
 | Mass and gauge terms against pyscf-properties, `SSO+SOO` | 1e-5 ppm |
 
@@ -141,6 +149,19 @@ to 90 ppm for NH₂, 150 ppm for H₂CO⁺ and 103 ppm for CN. Use London orbita
 **SOMF and self-interaction.** SOMF leaves a spurious gauge term of 11 ppm in the hydrogen atom.
 `spin-resolved` gives zero. Both operators differ by 15 ppm for the perpendicular
 and 77 ppm for the parallel shift of CN in the calculation above.
+
+**Published values.** Table I of Neese (2007) lists D of O₂. With def2-TZVPP, exact SOMF and an
+assumed bond length of 1.2075 Å the module gives, in cm⁻¹:
+
+| | UHF | LSDA | BLYP | B3LYP | BHLYP | BP86 | BP86, Pederson–Khanna |
+|---|---|---|---|---|---|---|---|
+| D, this module | 2.85 | 3.36 | 3.18 | 3.21 | 3.17 | 3.15 | 2.37 |
+| D, article | 2.84 | 3.37 | 3.19 | 3.18 | 3.12 | 3.10 | 2.37 |
+
+The spin–spin part is 0.02 to 0.04 lower and the α→β block 0.02 to 0.08 higher than in the article,
+so the totals agree partly by cancellation. The article used a one-center
+approximation for the SOMF exchange, and its bond length was not found in the text. The
+effect of each was not separated.
 
 ## Comparison with ORCA 7.0.0
 
@@ -179,8 +200,8 @@ Differences with a known origin:
    none. With ORCA's coordinates as the origin its response terms are reproduced. How ORCA defines
    this centre is not known.
 5. **Pederson–Khanna with exact exchange.** ORCA contracts only the directly driven spin-flip
-   amplitudes. This was reproduced for O₂. The module keeps the coupled reverse amplitudes too, as in
-   the Neese formula. The results agree without exact exchange and differ by up to 0.10 cm⁻¹ in D
+   amplitudes. This was reproduced for O₂. The module keeps the coupled reverse amplitudes too. This is
+   the generalization that Neese (2007) proposes in the text after Eq. (45): Eqs. (27)–(29) with $\pm1/4S^2$. The results agree without exact exchange and differ by up to 0.10 cm⁻¹ in D
    (CrF₃, UHF).
 
 ## Not checked
@@ -194,7 +215,6 @@ program, and comparison with experiment.
 - F. Neese, J. Chem. Phys. 115, 11080 (2001), [10.1063/1.1419058](https://doi.org/10.1063/1.1419058): g by CP-SCF.
 - F. Neese, J. Chem. Phys. 122, 034107 (2005), [10.1063/1.1829047](https://doi.org/10.1063/1.1829047): SOMF.
 - F. Neese, J. Chem. Phys. 127, 164112 (2007), [10.1063/1.2772857](https://doi.org/10.1063/1.2772857): CP zero-field splitting.
-  The article was not available. The equations are those of the ORCA 7 manual.
 - M. R. Pederson, S. N. Khanna, Phys. Rev. B 60, 9566 (1999), [10.1103/PhysRevB.60.9566](https://doi.org/10.1103/PhysRevB.60.9566).
 - S. Sinnecker, F. Neese, J. Phys. Chem. A 110, 12267 (2006), [10.1021/jp0643303](https://doi.org/10.1021/jp0643303): spin–spin term.
 - S. Koseki, M. W. Schmidt, M. S. Gordon, J. Phys. Chem. 96, 10768 (1992), [10.1021/j100205a033](https://doi.org/10.1021/j100205a033): effective charges.

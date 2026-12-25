@@ -359,6 +359,37 @@ def test_vertical_excitation(mf, ci):
     assert abs(r['excitation_nevpt2'] - r['excitation'] - r['e_corr'] + r['e_corr_ref']) < 1e-12
 
 
+def test_fast_and_slow_charges_of_cossi_and_barone(mf):
+    """J. Chem. Phys. 112, 2427, Eqs. 20, 22 and 25, C-PCM.  Their slow charges
+    also polarize the fast ones, so they are eps_opt times larger than ours.
+    The charges and the energy agree if the slow-fast term has the factor 1/2.
+    Eq. 27 prints 1, which misses the equilibrium energy, Eq. 23, for state 1.
+    """
+    eps, opt = mf.with_solvent.eps, 1.78
+    field = cas_pcm.ReactionField(mf.mol, mf.with_solvent)
+    dm = mf.make_rdm1()
+    h = mf.get_hcore() - .05*mf.mol.intor('int1e_r')[2]
+    e, c = scf.hf.eig(h + mf.get_veff(mf.mol, dm), mf.get_ovlp())
+    p1, p2 = field.potential([dm, 2*c[:, :8] @ c[:, :8].T])
+    neq = field.nonequilibrium(p1, opt)
+    s = field.static._intermediates['K']
+    q1 = field.charges(p1)
+    slow = (eps-opt)/(eps-1)*q1
+
+    def fast(phi):
+        return -(opt-1)/opt*np.linalg.solve(s, phi + s @ slow)
+
+    def energy(phi, factor):
+        return (.5*fast(phi) @ phi + slow @ phi - .5*slow @ p1
+                + factor*slow @ s @ fast(phi) - .5*slow @ s @ fast(p1))
+    assert abs(fast(p1) - (opt-1)/(eps-1)*q1).max() < 1e-10
+    assert abs(slow/opt - neq.slow).max() < 1e-10
+    assert abs(fast(p2) + slow - neq.charges(p2)).max() < 1e-10
+    assert abs(energy(p2, .5) - neq.energy(p2)) < 1e-10
+    assert abs(energy(p1, .5) - field.energy(p1)) < 1e-10
+    assert abs(energy(p1, 1.) - field.energy(p1)) > 1e-4
+
+
 def test_nonequilibrium_casscf(mf, ss):
     """The reference state itself has no nonequilibrium correction, and an
     excited state gains energy from orbital relaxation."""
