@@ -170,7 +170,8 @@ def test_densities_against_operators(fock_space, active):
                 zero = ref @ bar @ ref
                 right = (ref @ bar @ full + lam @ bar @ full - (lam @ one) * zero
                          + r0 * (lam @ bar @ ref) + l2 * (lam2 @ o @ one))
-                state = y @ bar @ full + l2 * (left2 @ o @ one) - ref @ o @ ref
+                state = (y @ bar @ (full + r0 * ref) + l2 * (left2 @ o @ one)
+                         - ref @ o @ ref)
                 ground = zero + lam @ bar @ ref - ref @ o @ ref
                 assert abs(right - d.right[k, p, q]) < 1e-8
                 assert abs(y @ bar @ ref - d.left[k, p, q]) < 1e-8
@@ -221,6 +222,28 @@ def test_core_selection():
             steom.prepare(c, **kw)
     with pytest.raises(ValueError):
         steom.prepare(c, active=(2, 2)).solve(2, valence=True)
+
+
+def test_doubles_against_eom_ee(water):
+    """EOM-EE-CCSD doubles as a fit to those of S(IP) and S(EA): both signs are positive."""
+    from pyscf.cc import eom_rccsd
+    m = steom.prepare(water, 3)
+    c = m.solve(1).vectors[0]
+    eom = eom_rccsd.EOMEESinglet(water)
+    _, v = eom.kernel(nroots=2)
+    r1, r2 = max((eom.vector_to_amplitudes(x) for x in v),
+                 key=lambda x: abs(np.vdot(x[0], c)) / np.linalg.norm(x[0]))
+    scale = np.sqrt(2) * np.vdot(r1, c)
+    s, t = m._s, m._t
+    m._s = s[0], 0 * s[1]
+    part = steom._doubles(m, c, np)
+    m._s, m._t = s, (t[0], 0 * t[1])
+    hole = steom._doubles(m, c, np)
+    m._t = t
+    fit = np.linalg.lstsq(np.array([hole.ravel(), part.ravel()]).T, r2.ravel() / scale,
+                          rcond=None)[0]
+    print('coefficients of S(IP) and S(EA) doubles', fit)
+    assert np.all(abs(fit - 1) < .3)
 
 
 def test_properties(water):

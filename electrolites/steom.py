@@ -625,7 +625,8 @@ def densities(model, result, *, left='exact', l2=True):
             right[no:, :no] += r2 * ein('nlfd,ld->fn', tt, c)
             z = _exchange(_doubles(model, y, xp))
             state[no:, :no] += r2 * ein('nlfd,ld->fn', z, c)
-        for dest, g in zip(out, (right, _to_ground(y, t1, t2, xp), state)):
+        down = _to_ground(y, t1, t2, xp)
+        for dest, g in zip(out, (right, down, state + r0 * down)):      # R = r0 + R1
             dest.append(host(g))
         out[3].append(r0)
     base[:no, no:] += 2 * t1

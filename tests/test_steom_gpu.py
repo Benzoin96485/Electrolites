@@ -50,3 +50,21 @@ def test_matches_cpu(rhf, fitted, monkeypatch):
     dense = b.solve(4)
     monkeypatch.setattr(steom, '_DENSE', 0)
     assert np.allclose(b.solve(4).energies, dense.energies, atol=1e-9, rtol=0)
+
+
+def test_core_matches_cpu(rhf):
+    from gpu4pyscf.cc import ccsd_incore
+    import electrolites
+    from electrolites import steom
+    electrolites.patch_all()
+    out = []
+    for c in (cc.CCSD(rhf), ccsd_incore.CCSD(rhf.to_gpu())):
+        c.conv_tol, c.conv_tol_normt, c.max_cycle = 1e-11, 1e-8, 200
+        c.kernel()
+        assert c.converged
+        m = steom.prepare(c, 3, core=1)
+        r = m.solve(3, valence=True)
+        out.append((m.ip.energies, m.solve(3).energies, r.energies,
+                    steom.properties(m, r).oscillator))
+    print('core', [abs(x - y).max() for x, y in zip(*out)])
+    assert all(np.allclose(x, y, atol=1e-7, rtol=0) for x, y in zip(*out))
