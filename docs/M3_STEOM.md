@@ -206,7 +206,9 @@ O 1s root lies among satellites of C 1s and did not converge. It raises an error
 
 `tests/test_steom_gpu.py` (3 tests, one A100) compares formaldehyde, 6-31G*,
 frozen core, with exact and with fitted integrals: the GPU and CPU paths agree
-within 1e-11 Eh for IP, EA and both methods and spins. Call
+within 1e-11 Eh for IP, EA and both methods and spins. Strengths from the densities
+agree within 2e-11 and state dipoles within 7e-11 au. For the C 1s edge (exact
+integrals) energies and strengths agree within 4e-12. Call
 `electrolites.patch_all()` first: GPU4PySCF's own CCSD failed in the integral
 allocation of this test. No timings were measured.
 
