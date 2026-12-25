@@ -33,7 +33,7 @@ def reference(name, rotate=None):
     return mol, R.Reference(mol, mo, ci, mc.ncore, ncas, mc.nelecas), mo
 
 
-def solve(ref, sc=False):
+def solve(ref, sc=False, thresh=1e-10):
     """Amplitudes and the explicit |1> of FIC- or SC-NEVPT2."""
     s, b, v = ref.build(h0='dyall')
     vec = ref.vectors()
@@ -54,13 +54,13 @@ def solve(ref, sc=False):
                 sets.setdefault(ext, []).append(n)
             c = np.zeros(len(v[k]))
             for idx in sets.values():
-                x = R.orthonormal_basis(s[k][np.ix_(idx, idx)])
+                x = R.orthonormal_basis(s[k][np.ix_(idx, idx)], thresh)
                 y = x @ (x.T @ v[k][idx])
                 nrm, den = y @ v[k][idx], y @ b[k, k][np.ix_(idx, idx)] @ y
                 if nrm > 1e-20:
                     c[idx] = -nrm / den * y
         else:
-            x = R.orthonormal_basis(s[k])
+            x = R.orthonormal_basis(s[k], thresh)
             c = -x @ np.linalg.solve(x.T @ b[k, k] @ x, x.T @ v[k])
         e2 += c @ v[k]
         psi += vec[k].T @ c
@@ -103,6 +103,77 @@ def test_against_the_explicit_wavefunction(name, sc):
         assert abs(dm - explicit(ref, psi, order, normalization)).max() < 1e-11
         assert abs(np.einsum('spp->s', dm) - np.array(mol.nelec)).max() < 1e-11
     assert psi @ psi > 1e-4
+
+
+def published_perturbers(ref):
+    """V_l |0> of the strongly contracted method, Eqs. 3-10 of Angeli,
+    Cimiraglia and Malrieu, J. Chem. Phys. 117, 9138 (2002): core i, j,
+    active a, b, c, virtual r, s, <rs|ij> = (ri|sj)."""
+    sp, g = ref.full_space(), ref.eri
+    nc, na = ref.ncore, ref.ncas
+    core, act, vir = range(nc), range(nc, nc + na), range(nc + na, ref.norb)
+    heff = ref.h1 + sum(2*g[:, :, i, i] - g[:, i, i, :] for i in core)
+    hprime = heff - sum(g[:, b, b, :] for b in act)
+
+    def e(p, q, r=None, t=None):           # E_pq (E_rt) |0>
+        x = ref.c0 if r is None else sp.apply(r, t, ref.c0)
+        return sp.apply(p, q, x).ravel()
+
+    def gam(x, y):
+        return .5 if x == y else 1.
+    out = {k: [] for k in R.CLASSES}
+    for i in core:
+        out['A'].append(sum(g[b, i, a, c]*e(b, i, a, c) for a in act for b in act for c in act)
+                        + sum(heff[a, i]*e(a, i) for a in act))
+        for r in vir:
+            out['D'].append(heff[r, i]*e(r, i) + sum(
+                g[r, i, a, b]*e(r, i, a, b) + g[r, b, a, i]*e(a, i, r, b)
+                for a in act for b in act))
+        for j in core[i:]:
+            out['B'].append(gam(i, j)*sum(
+                g[b, i, a, j]*e(b, i, a, j) for a in act for b in act))
+            for r in vir:
+                out['E'].append(gam(i, j)*sum(
+                    g[r, j, a, i]*e(r, j, a, i) + g[r, i, a, j]*e(r, i, a, j)
+                    for a in act))
+                for s in range(r, ref.norb):
+                    out['H'].append(gam(i, j)*gam(r, s)*(
+                        g[r, i, s, j]*e(r, i, s, j) + g[r, j, s, i]*e(s, i, r, j)))
+    for r in vir:
+        out['C'].append(sum(g[r, b, a, c]*e(r, b, a, c) for a in act for b in act for c in act)
+                        + sum(hprime[r, a]*e(r, a) for a in act))
+        for s in range(r, ref.norb):
+            out['F'].append(gam(r, s)*sum(
+                g[r, b, s, a]*e(r, b, s, a) for a in act for b in act))
+            for i in core:
+                out['G'].append(gam(r, s)*sum(
+                    g[r, i, s, a]*e(r, i, s, a) + g[s, i, r, a]*e(s, i, r, a)
+                    for a in act))
+    return out
+
+
+@pytest.mark.parametrize('name', ['be_h2', 'h4', 'doublet'])
+def test_against_the_published_perturbers(name):
+    """Energy and |1> of SC-NEVPT2 from Eqs. 20 and 21 of the article, and
+    its inequality E(FIC) <= E(SC) for every class (Eq. 45)."""
+    _, ref, _ = reference(name)
+    fic = R.solve(*ref.build(h0='dyall'), coupled=False)[1]
+    e2, psi = 0., 0.
+    for k, vecs in published_perturbers(ref).items():
+        ek = 0.
+        for x in vecs:
+            n = x @ x
+            if n > 1e-20:
+                c = -n/(x @ ref.h0_dyall(x)[0])
+                ek += c*n
+                psi = psi + c*x
+        assert fic[k] < ek + 1e-12
+        e2 += ek
+    # the published functions need no metric: keep nearly all of its range
+    _, want, e_sc = solve(ref, sc=True, thresh=1e-13)
+    assert abs(e2 - e_sc) < 1e-11
+    assert abs(psi - want).max() < 1e-10
+    assert sum(fic.values()) < e2
 
 
 def test_random_amplitudes_in_every_block():

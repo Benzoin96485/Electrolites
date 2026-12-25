@@ -37,6 +37,12 @@ function per set $e$ of external orbitals, $|P_e\rangle = \hat P_e \hat H
 |0\rangle$ with the coefficient $-\langle P_e|P_e\rangle / \langle P_e|
 \hat H_D - E_0|P_e\rangle$.
 
+These are the definitions of Angeli and co-workers: Dyall's Hamiltonian, the
+eight classes, the strongly contracted functions with their energies, and the
+subspaces of the partially contracted method, which is called FIC here. The
+articles give no density for either method. The three definitions above are the
+expectation value of ORCA's manual and two truncations of it.
+
 ## Use
 
 ```python
@@ -90,6 +96,8 @@ the full determinant space (`mrpt2_ref`) with densities from PySCF's full CI.
 | Check | Largest difference |
 |---|---|
 | FIC and SC densities, all three definitions; LiH, H4 (singlet, triplet), H3 doublet, LiH triplet, BeH2 with two core orbitals | below 1e-11 |
+| SC: $E_2$ and $\|1\rangle$ against the perturber functions of the 2002 article, Eqs. 3-10, 20 and 21, as explicit vectors | 1e-11 Eh, 1e-10 |
+| $E_2$ of FIC not above SC in every class, the inequality proven there (Eq. 45) | holds |
 | random amplitudes in all nine patterns at once (every block of the density occupied) | below 1e-10 relative |
 | $\alpha$ and $\beta$ trace | below 1e-11 |
 | active space of one isolated doubly occupied orbital: PySCF's unrelaxed MP2 density (`'expanded'`) | below 1e-9 |
@@ -122,7 +130,8 @@ only the products of this class with the others in
 $\langle 1|\hat E_{pq}|1\rangle$, so that the norm and the diagonal blocks
 do not reveal it, and it has no effect with one core orbital (CH2 CAS(6,6))
 or at first order. The interchanged density is not the expectation value of
-the first-order wavefunction: in the full determinant space the explicit
+the first-order wavefunction: the 2002 article gives the integral
+$(ti|aj)$ to $\hat E_{ti} \hat E_{aj}$ (Eq. 5), as here, and in the full determinant space the explicit
 function gives the density of this module (1e-11), not the interchanged one
 (`test_interchanged_holes_change_the_density`). We conclude that ORCA 7.0.0
 has an index error in this term. Its source was not available to confirm it.
@@ -150,4 +159,6 @@ in all printed digits. This was not followed up.
 - C. Angeli, R. Cimiraglia, J.-P. Malrieu, J. Chem. Phys. 117, 9138 (2002),
   doi:10.1063/1.1515317 (strongly and partially contracted functions)
 
-The two articles were not available in full text.
+The two articles were compared equation by equation for the wavefunctions and
+energies. Their total energies were not reproduced: the atomic natural orbital
+basis used there is not in PySCF with the same contraction.
