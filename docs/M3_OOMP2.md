@@ -201,7 +201,8 @@ and 5e-5 a.u. This remainder is not explained.
 
 * RHF and UHF only. ROHF, Kohn-Sham orbitals (double hybrids), solvent,
   QM/MM, periodic systems, complex orbitals, fractional occupations and frozen
-  virtual orbitals raise an error.
+  virtual orbitals raise an error. `M3_SOLVENT_CORR.md` has the versions for PCM and
+  Kohn-Sham orbitals.
 * `MP2` with a regularizer gives energies only. For relaxed densities and
   gradients of unregularized fixed-orbital MP2 use
   [`dfmp2_grad`](M2_DFUMP2_GRAD.md).

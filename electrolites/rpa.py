@@ -392,7 +392,8 @@ class _Host:
         p = [c @ x @ c.T for c, x in zip(w['c'], w['prel'])]
         g = mf.nuc_grad_method()
         h1 = g.hcore_generator(mol)
-        dt = fac * (sum(d) + sum(p))
+        ref = w.get('exx_energy', True)     # False: correlation terms only
+        dt = fac * (sum(d) + sum(p) if ref else sum(p))
         de = np.array([np.einsum('xij,ij->x', h1(i), dt) for i in range(mol.natm)])
         de += 2 * _by_atom(mol, np.einsum('xij,ij->xi', g.get_ovlp(mol), w['w']))
 
@@ -405,7 +406,9 @@ class _Host:
             fit = _Fit(mol, df)
             return fit.grad(*_jk_terms(fit, a, d, w['co'], fac, cj, sum(c for c, _ in kterms)))
         half = [.5 * x for x in d]
-        if w['exx_aux'] is w['scf_aux'] and hyb == ((1., 0.),):
+        if not ref:
+            de += add(w['scf_aux'], p, 1, hyb)
+        elif w['exx_aux'] is w['scf_aux'] and hyb == ((1., 0.),):
             de += add(w['scf_aux'], [x + y for x, y in zip(p, half)], 1, hyb)
         else:
             de += add(w['exx_aux'], half, 1, ((1., 0.),))
@@ -468,10 +471,12 @@ class _Device:
         g = mf.nuc_grad_method()
         d = xp.stack([x @ x.T for x in w['co']])
         p = xp.stack([c @ x @ c.T for c, x in zip(w['c'], w['prel'])])
-        de = host(g._hcore_energy(fac * (d + p).sum(axis=0), -w['w']))
+        ref = w.get('exx_energy', True)     # False: correlation terms only
+        de = host(g._hcore_energy(fac * (d + p if ref else p).sum(axis=0), -w['w']))
         dd = d if fac == 1 else 2 * d[0]
-        de += host(w['hf'].nuc_grad_method().jk_energy_per_atom(
-            dd, j_factor=1, k_factor=1, hermi=1))
+        if ref:
+            de += host(w['hf'].nuc_grad_method().jk_energy_per_atom(
+                dd, j_factor=1, k_factor=1, hermi=1))
         if fac == 1:
             de += _jk_cross_u(mf, g, d, p, hyb, w['prel'])
         else:
@@ -646,13 +651,16 @@ class RPA(lib.StreamObject):
         e = fac * float(((h + .5 * v) * d).sum()) + float(self._scf.energy_nuc())
         return e, h + v
 
+    def _correlation(self, w, deriv=False):
+        return correlation(w['b'], w['gap'], w['fac'], quadrature(self.nw, self.x0),
+                           self.sigma, deriv)
+
     def kernel(self, nw=None, x0=None):
         """Correlation energy; also sets e_hf and e_tot."""
         self.nw, self.x0 = nw or self.nw, x0 or self.x0
         w = self._prepare()
         self.e_hf = self._exx_fock(w)[0]
-        self.e_corr = correlation(w['b'], w['gap'], w['fac'],
-                                  quadrature(self.nw, self.x0), self.sigma)
+        self.e_corr = self._correlation(w)
         logger.note(self, 'E(RPA) = %.15g  E_corr = %.15g  E_hf = %.15g',
                     self.e_tot, self.e_corr, self.e_hf)
         return self.e_corr
@@ -698,8 +706,7 @@ class RPA(lib.StreamObject):
         if relaxed:
             ks, hyb = _exchange(self._scf)
             w['ks'], w['hyb'] = ks, hyb
-        ec, poo, pvv, gam = correlation(w['b'], w['gap'], fac,
-                                        quadrature(self.nw, self.x0), self.sigma, True)
+        ec, poo, pvv, gam = self._correlation(w, True)
         self.e_corr = ec
         nmo = len(e[0])
         p = []

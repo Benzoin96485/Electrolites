@@ -40,8 +40,10 @@ def _check(mf):
         raise ValueError('EDA-NOCV: pass a plain SCF object, not a second-order solver')
     if mol.symmetry:
         raise ValueError('EDA-NOCV: build the molecule with symmetry=False')
-    if getattr(mf, 'with_solvent', None) is not None:
-        raise NotImplementedError('EDA-NOCV: solvent models are not supported')
+    solvent = getattr(mf, 'with_solvent', None)
+    if solvent is not None and (type(solvent).__name__ != 'PCM' or solvent.frozen):
+        raise NotImplementedError('EDA-NOCV: PCM with a self-consistent reaction field is the '
+                                  'only solvent model')
     if getattr(mf, 'with_x2c', None) is not None:
         raise NotImplementedError('EDA-NOCV: X2C Hamiltonians are not supported')
     if not mf.converged:
@@ -160,7 +162,10 @@ def _fragment_scf(mf, mol, conv_tol, reference=None):
     return fm
 
 
-def _run(fm, label, dm0=None):
+def _run(fm, label, dm0=None, solvent=None):
+    if solvent is not None:
+        # atoms without nuclear charge keep their spheres
+        fm = fm.PCM(solvent.copy().reset(fm.mol))
     fm.kernel(dm0=dm0)
     if not fm.converged:
         raise RuntimeError(f'EDA-NOCV: the SCF of {label} did not converge')
@@ -196,6 +201,16 @@ def _reference(blocks, nao, xp):
         mo[k][:, :c.shape[1]] = c
         occ[k][:c.shape[1]] = 1.
     return mo, occ
+
+
+def _polarization(mf, dm):
+    """PCM polarization energy of spin densities (zero without a solvent)."""
+    solvent = getattr(mf, 'with_solvent', None)
+    if solvent is None:
+        return 0.
+    solvent = solvent.copy()
+    solvent._intermediates = dict(solvent._intermediates or {})
+    return float(solvent._get_vind(dm[0] + dm[1])[0])
 
 
 def _dispersion(mf):
@@ -315,9 +330,16 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
     Returns a dict. Energies: ``electrostatic``, ``pauli`` (= ``pauli_kinetic_
     potential`` + ``delta_xc0``), ``orbital``, ``dispersion``, ``numerical``,
     their sum ``interaction``, ``bsse``, ``interaction_uncorrected``, and with
-    ``relaxed`` ``preparation`` and ``total``. ``nocv`` holds the pairs per
+    ``relaxed`` ``preparation`` and ``total``. With a PCM solvent, all SCF
+    densities are those in solution, the terms above use the vacuum energy
+    functional, and ``solvent`` is the change of the polarization energy, part of
+    the sum. ``solvent_components`` splits it into the steps of the
+    decomposition. ``nocv`` holds the pairs per
     channel ('total' for closed shells, else 'alpha' and 'beta')."""
     _check(mf)
+    full, solvent = mf, getattr(mf, 'with_solvent', None)
+    if solvent is not None:
+        mf = full.undo_solvent()        # the functional of the decomposition
     rule = _quadrature(quadrature)
     mol = mf.mol
     frags, charges, spins = _partition(mol, fragments, charges, spins)
@@ -340,9 +362,12 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
         own_mol = _own_mol(mol, atoms, q, abs(sp))
         own = fragment_mf[i]
         if own is None:
-            own = _run(_fragment_scf(mf, own_mol, conv_tol), f'fragment {i}')
+            own = _run(_fragment_scf(mf, own_mol, conv_tol), f'fragment {i}', solvent=solvent)
         else:
             _check(own)
+            if (getattr(own, 'with_solvent', None) is None) != (solvent is None):
+                raise ValueError(f'EDA-NOCV: fragment_mf[{i}] and the complete system need the '
+                                 'same solvent model')
             if (own.mol.nelectron != own_mol.nelectron or own.mol.spin != abs(sp)
                     or own.mol.nao != own_mol.nao or not own.istype('UHF')
                     or getattr(own, 'xc', None) != getattr(mf, 'xc', None)
@@ -364,14 +389,19 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
             ref = None if fragment_mf[i] is None else _reference(block, nao, xp)
             fm = _fragment_scf(mf, ghosted, conv_tol, ref)
             fm.disp = False
-            _run(fm, f'fragment {i} with ghosts', dm0 if fm.istype('UHF') else dm0[0] + dm0[1])
+            fm = _run(fm, f'fragment {i} with ghosts',
+                      dm0 if fm.istype('UHF') else dm0[0] + dm0[1], solvent)
             block = _spin_blocks(fm, xp)
             e_scf = float(fm.e_tot) + e_disp
+        e_pol = 0.
+        if solvent is not None:
+            e_pol = _polarization(fm, _dm(_spin_blocks(fm, xp), xp))
         if sp < 0:
             block = block[::-1]
         blocks.append(block)
         info.append({'atoms': frags[i], 'charge': q, 'spin': sp, 'mf': fm, 'mf_own': own,
-                     'energy': e_scf, 'energy_own': e_own, 'dispersion': e_disp})
+                     'energy': e_scf, 'energy_own': e_own, 'dispersion': e_disp,
+                     'solvent': e_pol})
     defect = float(abs(fun.hcore - fun.kin - sum(vext)).max())
     if defect > 1e-8:
         raise NotImplementedError('EDA-NOCV: the core Hamiltonian is not a sum of the kinetic '
@@ -398,7 +428,8 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
     refit = 0.
     for f, e, atoms, q in zip(info, frozen, frags, charges):
         ghosted = _ghosted_mol(mol, atoms, q, abs(f['spin']))
-        refit += f['energy'] - f['dispersion'] - (sum(e.values()) + nuclear(ghosted))
+        refit += (f['energy'] - f['dispersion'] - f['solvent']
+                  - (sum(e.values()) + nuclear(ghosted)))
     enuc = nuclear(mol)
 
     def total(e):
@@ -415,7 +446,8 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
     e0, f0 = fun(dm0)
     e1, f1 = fun(dm1)
     e_disp = _dispersion(mf)
-    defect = float(mf.e_tot) - e_disp - total(e1)
+    g1 = _polarization(full, dm1)
+    defect = float(mf.e_tot) - e_disp - g1 - total(e1)
     if abs(defect) > 1e-6:
         raise RuntimeError('EDA-NOCV: the energy functional of the complete system is not '
                            f'reproduced ({defect:.1e} Eh); check SCF settings and convergence')
@@ -458,6 +490,12 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
            'smallest_overlap': smallest, 'nocv': nocv, 'fragments': info, 'mol': mol,
            'dm_promolecule': promolecule, 'dm_orthogonal': dm0, 'dm_adduct': dm1,
            'orbitals_orthogonal': c0}
+    if solvent is not None:
+        g = [sum(f['solvent'] for f in info), _polarization(full, promolecule),
+             _polarization(full, dm0), g1]
+        res['solvent'] = g1 - g[0]
+        res['solvent_components'] = {'promolecule': g[1] - g[0], 'pauli': g[2] - g[1],
+                                     'orbital': g1 - g[2]}
     if relaxed is not None:
         prep = []
         for i, r in enumerate(relaxed):
@@ -468,7 +506,8 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
                 e = float(r)
             else:
                 m = _own_mol(mol, frags[i], charges[i], abs(spins[i]), r)
-                e = float(_run(_fragment_scf(mf, m, conv_tol), f'relaxed fragment {i}').e_tot)
+                e = float(_run(_fragment_scf(mf, m, conv_tol), f'relaxed fragment {i}',
+                               solvent=solvent).e_tot)
             prep.append(info[i]['energy_own'] - e)
         res['preparation_fragments'] = np.array(prep)
         res['preparation'] = float(sum(prep))
@@ -486,8 +525,9 @@ def table(res, pairs=6):
     rows = [('Electrostatic', 'electrostatic'), ('Pauli', 'pauli'),
             ('  kinetic + potential', 'pauli_kinetic_potential'),
             ('  delta E0(XC)', 'delta_xc0'), ('Orbital', 'orbital'),
-            ('Dispersion', 'dispersion'), ('Grid/auxiliary basis', 'numerical'),
-            ('Interaction', 'interaction'), ('  BSSE', 'bsse'),
+            ('Dispersion', 'dispersion'), ('Solvent polarization', 'solvent'),
+            ('Grid/auxiliary basis', 'numerical'), ('Interaction', 'interaction'),
+            ('  BSSE', 'bsse'),
             ('  without counterpoise', 'interaction_uncorrected'),
             ('Preparation', 'preparation'), ('Total', 'total'),
             ('Quadrature residual', 'quadrature_residual')]
