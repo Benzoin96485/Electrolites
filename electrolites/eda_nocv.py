@@ -217,6 +217,20 @@ def _dispersion(mf):
     return float(mf.get_dispersion()) if mf.do_disp() else 0.
 
 
+def _atomic_dispersion(mf, info):
+    """ADLD of the interaction. D3 and D4 depend on the atoms of the fragment
+    only. VV10 uses the fragment densities and grids of the decomposition."""
+    from . import adld
+    whole = adld.decompose(mf)
+    if whole.model == 'VV10':
+        frag = [adld.nonlocal_vv10(f['mf']) for f in info]
+    else:
+        three = whole.model.endswith('ATM')
+        frag = [adld.dispersion(f['mf_own'], atm=three) for f in info]
+    ghosted = len(frag[0].shares) == mf.mol.natm
+    return adld.difference(whole, frag, None if ghosted else [f['atoms'] for f in info])
+
+
 # ----------------------------------------------------------- energy functional
 class _Functional:
     """HF/KS energy components and Fock matrices of any density of the complete
@@ -310,7 +324,7 @@ def _quadrature(rule):
 
 # ------------------------------------------------------------------ public API
 def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='simpson',
-        fragment_mf=None, relaxed=None, conv_tol=1e-10, verbose=None):
+        fragment_mf=None, relaxed=None, conv_tol=1e-10, adld=None, verbose=None):
     """Decompose the interaction energy of ``fragments`` in the converged ``mf``.
 
     fragments : list of atom index lists. They must cover the molecule.
@@ -326,6 +340,9 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
     relaxed : optional list with, per fragment, the energy of the relaxed
         fragment (own basis, Eh), its coordinates (Bohr), or None (rigid).
         Adds the preparation energy.
+    adld : atomic decomposition of the dispersion interaction (docs/M3_ADLD.md),
+        returned as ``adld``. Default: with D3 or D4. True: also for VV10, where
+        it is a part of ``delta_xc0`` and ``orbital``. False: never.
 
     Returns a dict. Energies: ``electrostatic``, ``pauli`` (= ``pauli_kinetic_
     potential`` + ``delta_xc0``), ``orbital``, ``dispersion``, ``numerical``,
@@ -496,6 +513,8 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
         res['solvent'] = g1 - g[0]
         res['solvent_components'] = {'promolecule': g[1] - g[0], 'pauli': g[2] - g[1],
                                      'orbital': g1 - g[2]}
+    if adld or (adld is None and mf.do_disp()):
+        res['adld'] = _atomic_dispersion(mf, info)
     if relaxed is not None:
         prep = []
         for i, r in enumerate(relaxed):
@@ -542,6 +561,10 @@ def table(res, pairs=6):
             v, e, t, u = row
             out.append(f'{v:10.5f}' + ''.join(f'{x*HARTREE2KCAL:12.3f}' for x in (e, t, u)))
         out.append(f'  sum of {len(n["energies"])}: {n["energies"].sum()*HARTREE2KCAL:.3f}')
+    if 'adld' in res:
+        from .adld import table as atoms
+        out.append('Dispersion interaction by atom')
+        out.append(atoms(res['adld']))
     return '\n'.join(out)
 
 
