@@ -205,6 +205,8 @@ def _solve_spin(s, nelec, spec, spaces, sizes, h1, eri, xp, dense_limit, conv_to
         if abs(holes-number).max() > .4:
             raise ValueError('roots without a definite number of core holes')
         for kind, pattern in (('valence', (0, 0)), ('core', (1, 0)), ('donor', (0, 1))):
+            if name not in ('all', kind):
+                continue
             idx = np.flatnonzero((number.T == pattern).all(axis=1))
             idx = idx[:_cut(e[idx], counts[kind], f'{kind} S={s}')]
             if len(idx):
@@ -214,6 +216,10 @@ def _solve_spin(s, nelec, spec, spaces, sizes, h1, eri, xp, dense_limit, conv_to
                 parts.append((e[idx], full, [kind]*len(idx), holes[:, idx]))
     if not parts:
         raise ValueError(f'no states with S={s} in this space')
+    found = np.concatenate([p[2] for p in parts])
+    for kind, count in counts.items():
+        if count and not np.any(found == kind) and (kind != 'donor' or sizes[2]):
+            raise ValueError(f'no {kind} roots with S={s} exist')
     e, c, kind, holes = zip(*parts)
     return dict(energy=np.concatenate(e), ci=np.concatenate(c), nelec=ne,
                 kind=np.concatenate(kind), holes=np.concatenate(holes, axis=1))
