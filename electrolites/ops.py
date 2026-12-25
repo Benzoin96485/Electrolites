@@ -25,7 +25,8 @@ def _axial(a):
 
 
 def _dot(a, b):
-    return np.einsum('ni,ni->n', a, b)
+    # The real part serves complex two-component moments.
+    return np.einsum('ni,ni->n', a.conj(), b).real
 
 
 def _adjusted(e, d, v, q, m, origin):
@@ -42,11 +43,13 @@ def _adjusted(e, d, v, q, m, origin):
     design = np.concatenate((dv, dq.reshape(len(e), 3, 9)), axis=2)
     target = np.column_stack((m/np.sqrt(6.), _traceless(q).reshape(len(e), 9)
                               * e[:, None]/np.sqrt(20.)))
-    shift = np.zeros_like(m)
+    shift = np.zeros(m.shape)
     for i, (a, b) in enumerate(zip(design, target)):
+        if np.iscomplexobj(a):
+            a, b = np.hstack((a.real, a.imag)), np.hstack((b.real, b.imag))
         if np.linalg.norm(a) > 1e-12:
             shift[i] = np.linalg.lstsq(a.T, b, rcond=1e-12)[0]
-    terms = (target-np.einsum('ni,nij->nj', shift, design))**2
+    terms = abs(target-np.einsum('ni,nij->nj', shift, design))**2
     scale = ALPHA**2*e
     return origin+shift, scale*terms[:, :3].sum(axis=1), scale*terms[:, 3:].sum(axis=1)
 
@@ -63,7 +66,7 @@ def _expansion(result, q, a, octupole, b):
     scale = ALPHA**2*e
 
     def quadrupole(t):
-        return scale*(_traceless(t)**2).sum(axis=(1, 2))/20
+        return scale*(abs(_traceless(t))**2).sum(axis=(1, 2))/20
 
     fm = scale*_dot(m, m)/6
     fq = quadrupole(e[:, None, None]*q)
@@ -184,7 +187,7 @@ def _properties(mol, e, point, xp, contract, density, multipoles, semiclassical,
         d = contract(mol.intor_symmetric('int1e_r', comp=3), False)
     v = contract(-mol.intor('int1e_ipovlp', comp=3), True)
     result = dict(energy=e, energy_ev=e*HARTREE2EV, dipole=d, velocity=v,
-                  f_length=(2./3)*e*(d*d).sum(axis=1), f_velocity=(2./3)*(v*v).sum(axis=1)/e,
+                  f_length=(2./3)*e*_dot(d, d), f_velocity=(2./3)*_dot(v, v)/e,
                   origin=point, backend='cpu' if xp is np else 'gpu')
     if multipoles:
         def moment(tag, rank, odd=False):
