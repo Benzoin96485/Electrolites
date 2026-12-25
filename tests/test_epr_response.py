@@ -172,6 +172,53 @@ def test_sum_over_states():
                                term(ca, cb, ea, eb, na, nb)/(2*(s+1)*(2*s+1))*unit, atol=1e-8)
 
 
+def test_coupled_equations_of_neese():
+    """J. Chem. Phys. 127, 164112, Eqs. 27-38, solved as dense linear systems."""
+    mf = run(CH2, 2, 'pbe0')
+    n, ax, s = mf.mol.nao, .25, 1.
+    z = epr._somf(mf, epr._densities(mf)[0], 'exact')
+    eri = mf.mol.intor('int2e').reshape((n,)*4)
+    o = [mf.mo_coeff[k][:, :mf.mol.nelec[k]] for k in (0, 1)]
+    v = [mf.mo_coeff[k][:, mf.mol.nelec[k]:] for k in (0, 1)]
+    e = [np.split(mf.mo_energy[k], [mf.mol.nelec[k]]) for k in (0, 1)]
+
+    def ints(p, q, r, t, order):
+        """(pq|rt), rows (a, i) and columns (b, j)."""
+        x = np.einsum('pqrs,pi,qj,rk,sl->ijkl', eri, p, q, r, t, optimize=True)
+        x = np.einsum(f'{order}->aibj', x)
+        return ax*x.reshape(x.shape[0]*x.shape[1], -1)
+
+    def rhs(a, i):
+        return -np.einsum('pa,kpq,qi->aik', v[a], z, o[i]).reshape(-1, 3)
+
+    def gap(a, i):
+        return np.diag((e[a][1][:, None]-e[i][0]).ravel())
+    want = {}
+    # m = 0, Eqs. 33 and 34.  h stands for the real matrix z.
+    want['soc_0'] = 0.
+    for k in (0, 1):
+        m = (gap(k, k) + ints(v[k], o[k], v[k], o[k], 'biaj')
+             - ints(o[k], o[k], v[k], v[k], 'jiab'))
+        # Eq. 30 contracted with h: sum U (i|h|a) = U . rhs
+        want['soc_0'] = want['soc_0'] - rhs(k, k).T @ np.linalg.solve(m, rhs(k, k))/(4*s*s)
+    # m = -1 (i alpha driven), Eqs. 37 and 38; m = +1 has the spins exchanged.
+    for name, i, w in (('soc_-1', 0, 2*s*(2*s-1)), ('soc_+1', 1, 2*(s+1)*(2*s+1))):
+        a = 1-i
+        m = np.block([
+            [gap(a, i) - ints(o[i], o[i], v[a], v[a], 'jiab'),
+             ints(v[i], o[i], v[a], o[a], 'biaj')],
+            [ints(v[a], o[a], v[i], o[i], 'biaj'),
+             gap(i, a) - ints(o[a], o[a], v[i], v[i], 'jiab')]])
+        drive = np.vstack([rhs(a, i), np.zeros_like(rhs(i, a))])
+        # Eqs. 31 and 32: the reverse amplitudes enter with a minus sign and (a|h|i).
+        left = np.vstack([rhs(a, i), rhs(i, a)])
+        want[name] = left.T @ np.linalg.solve(m, drive)/w
+    r = epr.zfs(mf, spin_spin=None)
+    for name, x in want.items():
+        np.testing.assert_allclose(r.contributions[name], .5*(x+x.T)*nist.HARTREE2WAVENUMBER,
+                                   atol=1e-7, err_msg=name)
+
+
 def test_spin_spin_two_electrons():
     """The determinant formula against the active-space integrals of a triplet."""
     mol = gto.M(atom=CH2, basis='6-31g', spin=2, verbose=0)
