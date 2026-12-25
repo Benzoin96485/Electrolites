@@ -140,7 +140,12 @@ uses another density that is not implemented here.
 | Water plus He at 60 Å, same active orbitals: size intensivity | < 2e-7 Eh |
 | Fitted CPU path against the exact path fed with the same fitted integrals | < 1e-9 Eh |
 | Iterative against full diagonalization | < 1e-9 Eh |
-GPU_ROW
+
+`tests/test_steom_gpu.py` (2 tests, one A100) compares formaldehyde, 6-31G*,
+frozen core, with exact and with fitted integrals: the GPU and CPU paths agree
+within 1e-11 Eh for IP, EA and both methods and spins. Call
+`electrolites.patch_all()` first: GPU4PySCF's own CCSD failed in the integral
+allocation of this test. No timings were measured.
 
 **Charge transfer.** He 1s → Be 2p, 6-31G, relative to
 $IP+(E_{N+1}-E_N)-1/R$, in µEh (component along the axis, perpendicular
