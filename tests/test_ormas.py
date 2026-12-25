@@ -4,6 +4,8 @@ import itertools
 import numpy as np
 import pytest
 from pyscf import ao2mo, ci, fci, gto, mcscf, scf
+from pyscf.lo import Boys
+from pyscf.lo.orth import vec_lowdin
 from scipy.linalg import expm
 
 from electrolites import ormas
@@ -250,3 +252,37 @@ def test_unsupported_input(water):
         s.make_rdm1(np.ones(3), 4, (1, 1))
     with pytest.raises(NotImplementedError):
         s.make_rdm123(np.ones(3), 4, (1, 1))
+
+
+def test_published_ormas_scf_energy():
+    """Water, cc-pVQZ, 8 electrons in 6 orbitals: two lone pairs and two OH
+    bonds with their antibonds, two electrons each.  Determinants and energy
+    of J. Ivanic, J. Chem. Phys. 119, 9364 (2003), Table II (geometry given
+    to 0.001 A and 0.1 degrees)."""
+    r, a = .961, np.radians(103.4/2)
+    y, z = r*np.sin(a), r*np.cos(a)
+    mol = gto.M(atom=[['O', (0, 0, 0)], ['H', (0, y, z)], ['H', (0, -y, z)]],
+                basis='cc-pvqz', verbose=0)
+    mf = scf.RHF(mol).run()
+    s, occ, vir = mf.get_ovlp(), mf.mo_coeff[:, 1:5], mf.mo_coeff[:, 5:]
+    k = np.random.default_rng(1).normal(size=(4, 4))
+    loc = Boys(mol, occ).kernel(occ @ expm(k - k.T))
+    y = np.einsum('mi,mn,ni->i', loc, mol.intor('int1e_r')[1], loc)
+    lone1, lone2 = np.argsort(abs(y))[:2]
+    bonds = loc[:, [np.argmax(y), np.argmin(y)]]
+    # antibonds: the virtual part of 1s on each H
+    h = np.eye(mol.nao)[:, [mol.search_ao_label(f'{i} H 1s')[0] for i in (1, 2)]]
+    anti = vir @ (vir.T @ s @ h)
+    anti = vec_lowdin(anti, s)
+    act = np.column_stack((loc[:, lone1], loc[:, lone2], bonds[:, 0],
+                           anti[:, 0], bonds[:, 1], anti[:, 1]))
+    u = np.linalg.svd(vir.T @ s @ anti)[0]
+    mo = np.hstack((mf.mo_coeff[:, :1], act, vir @ u[:, 2:]))
+    mc = ormas.restrict(mcscf.CASSCF(mf, 6, 8),
+                        [(1, 2, 2), (1, 2, 2), (2, 2, 2), (2, 2, 2)])
+    assert mc.fcisolver.space(6, (4, 4)).ndet == 18
+    fci.addons.fix_spin_(mc.fcisolver, ss=0)
+    mc = mc.newton()
+    mc.kernel(mo)
+    assert mc.converged
+    assert abs(mc.e_tot + 76.116511) < 1.5e-6

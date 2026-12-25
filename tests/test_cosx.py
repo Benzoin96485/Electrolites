@@ -2,6 +2,7 @@
 import numpy as np
 import pytest
 from pyscf import gto
+from pyscf.dft import gen_grid
 from pyscf.sgx import sgx, sgx_jk
 
 from electrolites.cosx import _pair_bounds, cosx, energy_on_grid, tile_order
@@ -43,6 +44,51 @@ def reference_k(mol, dm, level=1):
 
 
 # ------------------------------------------------------------ helpers, CPU
+def test_grids_have_the_published_angular_schemes():
+    """Lebedev grids of the five regions and radial points 15 eps - 40 +
+    beta row of Helmich-Paris et al., J. Chem. Phys. 155, 104109 (2021),
+    Table I and Eq. 43, with their eps and beta = 5."""
+    table = [[14, 26, 50, 50, 26], [14, 26, 50, 110, 50],
+             [26, 50, 110, 194, 110], [26, 110, 194, 302, 194],
+             [26, 194, 302, 434, 302], [50, 302, 434, 590, 434],
+             [110, 434, 590, 770, 590]]
+    for row, eps in enumerate((3.816, 4.020, 4.338, 4.871)):
+        assert np.array_equal(sgx_jk.SGX_RAD_GRIDS[row],
+                              [int(15*eps - 40 + 5*r) for r in range(1, 8)])
+    got = [[gen_grid.LEBEDEV_ORDER[x] for x in y]
+           for y in gen_grid.SGX_ANG_MAPPING[:7]]
+    assert got == table
+
+
+def test_overlap_fit_against_the_published_form():
+    """The published fit puts S Sn^-1 on one side of K only.  Both forms give
+    the same energy to first order in Sn - S, but only the symmetric one is
+    the derivative of its energy."""
+    mol = mole(H2CO)
+    mf = mol.RHF().run()
+    dm, exact = mf.make_rdm1(), mf.get_k()
+    d = np.random.default_rng(1).normal(size=dm.shape)*.01
+    d = d + d.T
+    err, slope = {}, {}
+    for sym in (True, False):
+        s = sgx.SGX(mol)
+        s.sgx_tol_energy = s.sgx_tol_potential = None
+        s._symm_ovlp_fit = sym
+        s.build(level=1)
+
+        def k(x):
+            return sgx_jk.get_k_only(s, x, 1, 1e-15)
+
+        def t(x):
+            return np.sum(x*k(x))
+        err[sym] = .25*np.sum(dm*(k(dm) - exact))
+        slope[sym] = (t(dm + d) - t(dm - d))/2 - 2*np.sum(k(dm)*d)
+    assert abs(err[True] - err[False]) < 2e-6
+    assert max(map(abs, err.values())) < 1e-4
+    assert abs(slope[True]) < 1e-11
+    assert abs(slope[False]) > 1e-7
+
+
 def test_tiles_are_a_compact_permutation():
     rng = np.random.default_rng(1)
     x = rng.random((1000, 3))

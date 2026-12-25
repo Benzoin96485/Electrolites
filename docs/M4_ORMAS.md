@@ -9,7 +9,9 @@ $$ n_S^{\min} \le \sum_{p \in S} (n_{p\alpha} + n_{p\beta}) \le n_S^{\max}
 
 (occupation restricted multiple active spaces, ORMAS). RAS is the case of
 three subspaces: at most $h$ holes in RAS1, any occupation of RAS2 and at
-most $p$ electrons in RAS3.
+most $p$ electrons in RAS3. These are the definitions of Ivanic for ORMAS and
+of Olsen and co-workers for RAS, who state the RAS1 limit as a minimum number
+of electrons.
 
 ## Use
 
@@ -58,7 +60,10 @@ that lead back into the space. The same-spin part uses strings with two
 electrons removed and $(pq|rs) - (ps|rq)$, the one-electron part strings
 with one electron removed. All matrix elements between two included
 determinants are exact. A product $E_{pq} E_{rs}$ is therefore normal
-ordered first; its intermediate states can lie outside the space.
+ordered first; its intermediate states can lie outside the space. The
+published algorithms reach the same matrix elements in other ways: Olsen and
+co-workers order the excitations so that no intermediate string leaves a RAS
+space, and Ivanic generates single and double replacements directly.
 
 $\hat S^2$ does not change the occupation of any orbital. The space is closed
 under it, and exact eigenvectors have a pure spin. The first guess
@@ -81,9 +86,13 @@ their union is complete, that is unless for every included occupation all
 others with the same $n_S + n_T$ are included as well.
 `ormas.rotation_pairs` applies this test, and `restrict` adds exactly those
 rotations to PySCF's variables (a restricted form of `internal_rotation`).
-Rotations inside a subspace remain redundant.
+Rotations inside a subspace remain redundant. This agrees with the articles:
+Malmqvist and co-workers optimize the rotations between the three RAS spaces
+and leave out those within a space, and Ivanic requires active-active
+rotations for ORMAS-SCF. The test for pairs that are redundant in special cases is ours.
 
-These rotations couple strongly to the CI vector. PySCF's one-step optimizer
+These rotations couple strongly to the CI vector, as Malmqvist and co-workers
+also note. PySCF's one-step optimizer
 treats that coupling approximately and often did not converge in 60 macro
 iterations here, while the second-order optimizer (`.newton()`) took 5 to 17.
 Use `.newton()`. It stagnates at a total gradient of about 1e-6 to 2e-5, so
@@ -112,11 +121,28 @@ wavefunction; it raises an error.
 | 1- and 2-particle densities as derivatives of the energy, two step sizes | below 1e-6 |
 | energy under rotations inside the subspaces | below 1e-9 Eh |
 | $dE/d\kappa$ between subspaces, CI solved again, two step sizes, water CASSCF(4,4) with up to double excitations | 1e-6 (above 1e-5 if the rotations are omitted) |
+| water cc-pVQZ, ORMAS-SCF with 6 orbitals, against the published energy | 4e-7 Eh |
+
+**Published values.** Ivanic gives total energies of water in cc-pVQZ at
+geometries rounded to 0.001 Å and 0.1°. The two ORMAS cases have four groups with
+two electrons each.
+
+| Case | Determinants, article / here | Article / Eh | Here / Eh |
+|---|---|---|---|
+| CASSCF, 8 electrons in 6 orbitals | - | -76.118535 | -76.1185345 |
+| ORMAS-SCF, 6 orbitals | 18 / 18 | -76.116511 | -76.1165106 |
+| ORMAS-SCF, 8 orbitals | 454 / 454 | -76.187994 | -76.1879933 |
+
+The second row is a test; the others are one-off runs. The determinant
+numbers of all 38 RAS spaces in Table II of Olsen and co-workers (Ne, 8 electrons in 18
+orbitals, up to 1 172 112 determinants of $A_g$ symmetry) are also reproduced
+(one-off count).
 
 ### ORCA 7.0.0
 
 `benchmarks/ormas.py` replays stored ORCA energies and orbitals without ORCA
-(cc-pVDZ, all with one root). ORCA omits the active-active rotations; its
+(cc-pVDZ, all with one root). ORCA omits the active-active rotations, unlike
+the RASSCF and ORMAS-SCF articles; its
 manual warns that the energy depends on the choice of active orbitals. The
 CI energies are therefore compared at ORCA's final orbitals.
 
@@ -163,7 +189,7 @@ determinants took about 12 s.
   active space.
 - No nuclear gradients: PySCF's CASSCF gradient expressions assume that all
   orbital and CI parameters are stationary. This holds with the added
-  rotations but was not tested.
+  rotations (Ivanic uses the CASSCF gradient for this reason) but was not tested.
 - State averaging was tested for two roots of one spin.
 
 ## Sources
@@ -174,5 +200,6 @@ determinants took about 12 s.
 - P. A. Malmqvist, A. Rendell, B. O. Roos, J. Phys. Chem. 94, 5477 (1990),
   doi:10.1021/j100377a011 (RASSCF)
 
-These articles are cited for the definitions; their full text was not
-available. The equations above were derived here and tested numerically.
+The definitions, the rotations and the published numbers above were checked
+against these articles. The working equations of the $\sigma$ vector and the
+densities were derived here and tested numerically.

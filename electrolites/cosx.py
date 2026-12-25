@@ -37,7 +37,7 @@ AO_CUT = 1e-10                  # sqrt(w) |phi| below this is dropped
 # ------------------------------------------------------------------ grids
 def cosx_grids(mol, level):
     """PySCF's pruned COSX grid (levels 0, 1, 2, ... are the angular schemes
-    1, 2, 3, ... of the ORCA manual) as (coords, weights, atom index, grids)
+    1, 2, 3, ... of J. Chem. Phys. 155, 104109 (2021)) as (coords, weights, atom index, grids)
     without its padding points."""
     from pyscf.sgx.sgx_jk import SGX_RAD_GRIDS, get_gridss
     if not 0 <= level < len(SGX_RAD_GRIDS):
