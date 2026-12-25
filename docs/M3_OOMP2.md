@@ -237,5 +237,5 @@ and 5e-5 a.u. This remainder is not explained.
   κ, σ and σ² regularizers.
 * ORCA 7.0.0 manual, sections 3.10.3, 3.10.17 and 3.10.18.
 
-The divided-difference density was derived here and checked numerically. It
-was not compared with the equations of Lee and Head-Gordon.
+The divided-difference density was derived here and checked numerically. It is
+consistent with Eqs. (41), (47) and (59) of Lee and Head-Gordon.

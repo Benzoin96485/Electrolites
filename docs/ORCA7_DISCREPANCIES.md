@@ -2199,3 +2199,33 @@ the full spectra and a file manifest. After extraction into a fresh
 directory, `python -m benchmarks.asa_ht_orca --extract "$D" --data "$D/rebuilt.json"`
 regenerates the fixture. The absorption checks reuse the
 [existing paired ESD spectra](M3_VIBRONIC.md).
+
+## Correlated, relativistic and response methods
+
+Each row summarizes a comparison whose inputs, controls and numbers are in
+the linked document. Unless stated, the internal cause in ORCA is unknown.
+
+| Method | Observation | Control |
+| --- | --- | --- |
+| [Orbital-optimized RI-MP2](M3_OOMP2.md#comparison-with-orca-700) | The optimized energies are 5e-8 to 1.4e-6 Eh above ours. One group of terms in the orbital gradient has the weight ½ (`OO-RI-MP2`) or 0 (`RIJK-OO-MP2`). Analytic gradients differ by up to 3e-4 Eh/Bohr. | Changing only this weight reproduces the ORCA numbers. Finite differences of ORCA energies agree with our dipoles and gradient. |
+| [UHF κ-MP2](M3_OOMP2.md#comparison-with-orca-700) | Closed-shell water differs by 2.4e-4 Eh between UHF and RHF. | Both must agree. The opposite-spin part does. |
+| [UHF AUTOCI with `Conv`](M5_CC_FAMILY.md#orca-700) | Stored integrals change the MP3 energy by −0.058 Eh for closed-shell H₂O and −0.036 Eh for NH₂. | RHF and UHF must agree. Without `Conv` they do. |
+| [CEPA/1 with correlated core](M5_CC_FAMILY.md#orca-700) | Core and valence orbitals are localized separately in some spin blocks and together in others. | Repeating the choice reproduces ORCA within 1e-8 Eh. |
+| [B2PLYP polarizability](M3_MP2_POLARIZABILITY.md#orca-700) | With the default response grid the tensor differs from finite fields of ORCA's own dipoles by 3.6e-4 a.u. | The same finite fields differ from ours by 4.7e-5. |
+| [EDA-NOCV](M3_EDA_NOCV.md#orca-700) | "Orbital Energy" is the Simpson quadrature, so the terms miss the interaction energy by up to 1.7e-4 Eh. | We report the exact term and the residual separately. |
+| [CAM-B3LYP magnetizability](M3_MAGNETIZABILITY.md#comparison-with-orca-7) | The isotropic value changes from −4.012 to −5.980 a.u. when the molecule is translated. | With PBE0 it changes by 2e-7. Full-range exchange with coefficient 1 in one term reproduces both ORCA values. |
+| [Spin-rotation tensor](M3_MAGNETIZABILITY.md#comparison-with-orca-7) | The electronic part contracts the inverse inertia tensor with the nuclear index of the shielding, unlike the nuclear part. | The transposed shielding reproduces the printed digits. A finite-field current distinguishes the orders. |
+| [FC–SD cross term](M3_NMR.md#orca-700) | ORCA prints −½ times our tensor in 18 of 18 cases. | A finite FC+SD field and quadrature confirm ours. Isotropic couplings agree. |
+| [Contact couplings](M3_NMR.md#orca-700) | `IntAcc 7.5` leaves errors of about 1% for range-separated hybrids. | They vanish with `IntAcc 11`. |
+| [RPA](M3_RPA.md#comparison-with-orca-700) | The relaxed Kohn–Sham dipole differs by up to 3e-6 a.u. from the field derivative of ORCA's energy. `FrozenCore` has no effect. | Field derivatives of ORCA energies agree with ours. |
+| [ZORA](M6_DKH_ZORA.md) | The default grid shifts HBr by 3.3 mEh. The field-gradient operator was not identified. | `IntAcc 8` and `12` agree with each other and with ours within 2e-9 Eh. |
+| [MC-RPA](M4_MCRPA.md#comparison-with-orca-700) | With `NRoots 6` the lowest bright C₂H₄ root is missing from the converged list. | `NRoots 8` or another preconditioner returns it at our energy. |
+| [AC0](M4_AC0.md#orca-700) | V0_ia is zero for a triplet with two electrons in two orbitals. The N₂ energy with RI depends on the CASSCF threshold. | The slope of the full connection gives −6.9e-3 Eh. ORCA without RI agrees with ours for N₂. |
+| [Polar surface](M1_POLAR_SURFACE.md#comparison-with-orca-700) | Hydrogens count as attached only in a narrow distance range. | Scans of O–H and N–H distances. |
+
+The same work found errors in reference codes: missing long-range exchange
+in the restricted `gen_response(hermi=2)` of GPU4PySCF 1.8.1, mixing of
+doubly occupied or empty active orbitals with inactive ones in the orbital
+canonicalization of PySCF SC-NEVPT2, and a missing Coulomb response in the
+unrestricted couplings of pyscf-properties. The linked documents and tests
+give the controls.
