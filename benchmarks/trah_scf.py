@@ -2,6 +2,7 @@
 
     python benchmarks/trah_scf.py small            # CPU PySCF
     python benchmarks/trah_scf.py small complex --gpu --json out.json
+    python benchmarks/trah_scf.py orca             # stored ORCA 7 energies
 
 Every solver starts from the same initial guess. The last column follows each
 converged result with TRAH: a drop above 1e-7 Eh means that the solver had
@@ -10,6 +11,7 @@ stopped at a saddle point.
 import argparse
 import json
 import time
+from pathlib import Path
 
 import numpy as np
 from pyscf import gto
@@ -119,13 +121,66 @@ def run(name, case, solver, gpu, dm):
     return row
 
 
+def complete(mf, index, orbitals):
+    """All orbitals of one spin with the given ones in columns ``index``."""
+    s, f = mf.get_ovlp(), np.array(orbitals)
+    w, u = np.linalg.eigh(np.linalg.inv(s) - f @ f.T)
+    x = u[:, len(index):]*np.sqrt(w[len(index):])
+    w, u = np.linalg.eigh(x.T @ s @ x)
+    x = x @ u / np.sqrt(w)
+    x = x @ np.linalg.eigh(x.T @ mf.get_fock(dm=mf.get_init_guess())[0] @ x)[1]
+    out = np.zeros((len(s), len(s)))
+    out[:, index] = f
+    out[:, [i for i in range(len(s)) if i not in index]] = x
+    return out
+
+
+def orca():
+    """Energies minus ORCA 7 TRAH, runs from ORCA's orbitals and constraints."""
+    from pyscf import scf
+    data = json.loads((Path(__file__).parent / 'data' / 'trah_orca7.json').read_text())
+    tight = dict(conv_tol=1e-10, conv_tol_grad=1e-6)
+    for name, c in data['energies'].items():
+        case = [dict(CUCL=CUCL, FES=FES).get(c['atom'], c['atom']), c['charge'], c['spin'], c['kind'], None, False, False]
+        dm = guess(case + c.get('flip', []), False)
+        for start in ('trah', 'auto'):
+            mf = build(case, False)
+            r = trah.kernel(mf, dm0=dm, start=start, **tight)
+            print(f"{name:24s} {start:4s} E {r['e_tot']:.9f}  minus ORCA {r['e_tot']-c['energy']:+.1e}  "
+                  f"<S2> {mf.spin_square()[0]:.4f} (ORCA {c['s2']:.4f})  lowest eigenvalue {r['eigenvalues'][0]:.1e}",
+                  flush=True)
+        if 'occupied' in c:
+            mf = build(case, False)
+            nocc = [len(o[0]) for o in c['occupied']]
+            start = np.array([complete(mf, range(n), o) for n, o in zip(nocc, c['occupied'])])
+            occ = np.array([[1.]*n + [0.]*(mf.mol.nao-n) for n in nocc])
+            e, g = trah.gradient_hessian(mf, start, occ)[:2]
+            r = trah.kernel(mf, mo_coeff=start, mo_occ=occ, **tight)
+            print(f"{'  from ORCA orbitals':24s}      E {e:.9f}  minus ORCA {e-c['energy']:+.1e}  |g| "
+                  f"{np.linalg.norm(g):.1e}  saddle points left {r['saddles']}, final E {r['e_tot']:.9f}", flush=True)
+    mol = gto.M(atom=data['constraints']['atom'], basis='def2-svp', verbose=0)
+    free = scf.UHF(mol).run()
+    occ = np.zeros((2, mol.nao))
+    occ[:, :5] = 1
+    for name, c in data['constraints']['cases'].items():
+        mf = scf.UHF(mol)
+        start = np.array([complete(mf, i, o) for i, o in zip(c['frozen'], c['orbitals'])])
+        r = trah.kernel(mf, mo_coeff=start, mo_occ=occ, frozen=c['frozen'], conv_tol=1e-11, conv_tol_grad=1e-7)
+        print(f"{name:28s} E {r['e_tot']:.9f}  minus ORCA {r['e_tot']-c['energy']:+.1e}  "
+              f"above the free minimum {r['e_tot']-free.e_tot:.6f}", flush=True)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('sets', nargs='+', choices=['small', 'complex'])
+    p.add_argument('sets', nargs='+', choices=['small', 'complex', 'orca'])
     p.add_argument('--gpu', action='store_true')
     p.add_argument('--json')
     a = p.parse_args()
-    cases = {k: v for s in a.sets for k, v in dict(small=SMALL, complex=COMPLEX)[s].items()}
+    if 'orca' in a.sets:
+        orca()
+    cases = {k: v for s in a.sets if s != 'orca' for k, v in dict(small=SMALL, complex=COMPLEX)[s].items()}
+    if not cases:
+        return
     if a.gpu:                                            # compile kernels before timing
         warm = build(SMALL['H2O+ UKS/PBE0'], True)
         trah.kernel(warm)
