@@ -89,6 +89,28 @@ class MagneticResponse:
         return float(np.trace(self.susceptibility_cm3_mol) / 3)
 
 
+def _thermal_response(h, operators, kt):
+    """Canonical averages for a Hermitian H and Hermitian operators O.
+
+    Returns levels, populations, free energy, <O_a> and the isothermal
+    response -d<O_a>/dx_b for H + sum_b x_b O_b. H and kt share one unit.
+    """
+    levels, u = np.linalg.eigh(h)
+    p = np.exp(-(levels - levels[0]) / kt)
+    free = levels[0] - kt * np.log(p.sum())
+    p /= p.sum()
+    op = u.conj().T @ operators @ u
+    mean = np.einsum('i,aii->a', p, op).real
+    # Divided difference of the Boltzmann weights. In each degenerate
+    # subspace the limiting coefficient is p_i, including off-diagonals.
+    gap = abs(levels[:, None] - levels) / kt
+    w = np.divide(-np.expm1(-gap), gap, out=np.ones_like(gap), where=gap != 0)
+    w *= np.maximum(p[:, None], p)
+    flat = op.reshape(len(op), -1)
+    response = ((w.ravel() * flat) @ flat.conj().T).real - np.outer(mean, mean)
+    return levels, p, float(free), mean, response / kt
+
+
 def _magnetic_response(e, zeeman, temperature, field):
     """Canonical ensemble for H(B) = H(0) + mu_B B.(L + g_e S)."""
     field = np.asarray(field)
@@ -99,21 +121,19 @@ def _magnetic_response(e, zeeman, temperature, field):
     mu = nist.BOHR_MAGNETON / nist.HARTREE2J
     kt = nist.BOLTZMANN * temperature / nist.HARTREE2J
     h = np.diag(e - e[0]) + mu * np.einsum('a,aij->ij', field, zeeman)
-    levels, u = np.linalg.eigh(h)
-    p = np.exp(-(levels - levels[0]) / kt)
-    free = levels[0] - kt * np.log(p.sum())
-    p /= p.sum()
-    op = u.conj().T @ zeeman @ u
-    moment = -np.einsum('i,aii->a', p, op).real
-    # Divided difference of the Boltzmann weights. In each degenerate
-    # subspace the limiting coefficient is p_i, including off-diagonals.
-    gap = abs(levels[:, None] - levels) / kt
-    w = np.divide(-np.expm1(-gap), gap, out=np.ones_like(gap), where=gap != 0)
-    w *= np.maximum(p[:, None], p)
-    chi = np.einsum('ij,aij,bji->ab', w, op, op).real - np.outer(moment, moment)
+    levels, p, free, mean, response = _thermal_response(h, zeeman, kt)
     # One J/T = 1e3 erg/G, one T = 1e4 G. Convert mu_B/T to cgs molar units.
-    chi *= mu / kt * (.1 * nist.AVOGADRO * nist.BOHR_MAGNETON)
-    return MagneticResponse(levels, p, float(free), moment, chi)
+    chi = response * mu * (.1 * nist.AVOGADRO * nist.BOHR_MAGNETON)
+    return MagneticResponse(levels, p, free, -mean, chi)
+
+
+def _sphere(order):
+    """Lebedev directions and weights (sum 1)."""
+    from pyscf.dft.LebedevGrid import LEBEDEV_ORDER, MakeAngularGrid
+    if order not in LEBEDEV_ORDER or order < 3:
+        raise ValueError('give a valid Lebedev order >= 3')
+    grid = MakeAngularGrid(LEBEDEV_ORDER[order])
+    return grid[:, :3], grid[:, 3]
 
 
 @dataclass
@@ -258,17 +278,14 @@ class Interaction:
         Use a scalar field in tesla. Check quadrature convergence for
         anisotropic systems by increasing the Lebedev order.
         """
-        from pyscf.dft.LebedevGrid import LEBEDEV_ORDER, MakeAngularGrid
-        if (order not in LEBEDEV_ORDER or order < 3 or not np.isscalar(field)
-                or np.iscomplexobj(field) or not np.isfinite(field)):
-            raise ValueError('give a scalar field in T and a valid Lebedev order >= 3')
-        grid = MakeAngularGrid(LEBEDEV_ORDER[order])
+        if not np.isscalar(field) or np.iscomplexobj(field) or not np.isfinite(field):
+            raise ValueError('give a scalar field in T')
+        directions, weights = _sphere(order)
         op = self.zeeman(origin)
         moment = 0.
-        for row in grid:
-            direction = row[:3]
+        for direction, weight in zip(directions, weights):
             r = _magnetic_response(self.relative_energies, op, temperature, field*direction)
-            moment += row[3] * (direction @ r.moment_mu_b)
+            moment += weight * (direction @ r.moment_mu_b)
         return float(moment)
 
     def kramers_g(self, first=0, origin=None, tol=1e-9):
