@@ -224,6 +224,14 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | PARI (robust pair-atomic) fitting, a different approximation (energies only) | `electrolites.dflocal.density_fit(mf)` [E] | 2e-5 to 8e-5 Eh per atom from global DF. At 284 atoms, the coefficients take 0.79 GB, where global DF stores 86.4 GB |
 | [Point-group symmetry](docs/M4_SYMMETRY.md) in D2h and its subgroups | `symmetry` [E] | Symmetrized geometry, orbital and state labels, occupations per irrep in SCF, CI and CASSCF on CPU or GPU. No integral speedup |
 | [Scalar DKH2, ZORA and sfX2C1e](docs/M6_DKH_ZORA.md) | `scalar_rel` [E] | Finite nuclei and picture-change corrected dipoles, electric field gradients and contact densities. ZORA grid and model-potential choices are documented |
+| [RIJCOSX](docs/M6_COSX.md) | `cosx.cosx(mf)` [E] | RHF/UHF/RKS/UKS with range separation, energies and gradients on CPU or GPU, RI-MP2 gradients on the GPU |
+| [TRAH SCF, frozen orbitals](docs/M1_TRAH_SCF.md) | `trah.kernel(mf)` [E] | Second-order SCF for RHF, UHF, ROHF and KS with a final Hessian check. Slower than DIIS when DIIS converges |
+| [ROHF variants, CAHF and SAHF](docs/M1_ROHF_VARIANTS.md) | `rohf_variants` [E] | Nine canonicalizations and averaged open shells |
+| [CSF-ROHF](docs/M1_CSF_ROHF.md) | `csf_rohf` [E] | ROHF for one configuration state function of any spin coupling, with gradients and stability |
+| [HF-3c, PBEh-3c, B3LYP-3c](docs/M6_COMPOSITE_3C.md) | `composite_3c` [E] | Energies, gradients and Hessians. The user supplies some basis tables |
+| [Nonorthogonal SCF states](docs/M3_NONORTHOGONAL_STATES.md) | `nonorthogonal` [E] | Transition moments, NOCI and Mulliken–Hush couplings between ΔSCF states |
+| [MOIST continuum models](docs/M3_MOIST.md) | `moist` [E] | Eight models on the SvdW-DROP cavity, GSOLV and gradients |
+| [Hydrostatic pressure](docs/M3_PRESSURE.md) | `pressure` [E] | pV and GOSTSHYP energies and gradients |
 
 ### Single-reference correlation
 
@@ -238,7 +246,13 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [Orbital-optimized and regularized RI-MP2](docs/M3_OOMP2.md) | `oomp2` [E] | RHF/UHF with SCS, SOS, κ, σ and σ². Densities and gradients of the optimized-orbital energies |
 | [MP2 and double-hybrid polarizabilities](docs/M3_MP2_POLARIZABILITY.md) | `mp2_polar.polarizability` [E] | Static dipole tensors, checked by finite fields |
 | [MP3, MP4, CCD, CISD, QCISD(T), CEPA, ACPF, AQCC](docs/M5_CC_FAMILY.md) | `cc_family` [E] | RHF/UHF energies with exact or fitted integrals. [Relaxed densities, dipoles and gradients](docs/M6_CC_FAMILY_GRAD.md) |
-| [CC2, CC3, CCSDT-1/2/3 and CCSDT](docs/M5_CC_TRIPLES.md) | `cc_triples` [E] | RHF energies on CPU and GPU, UHF triples on CPU, singlet excitations with DF-CC2 |
+| [CC2, CC3, CCSDT-1/2/3/4, CCSDT and CISDT](docs/M5_CC_TRIPLES.md) | `cc_triples` [E] | RHF energies on CPU and GPU, UHF triples on CPU, singlet excitations with DF-CC2 |
+| [pCCSD, Brueckner and orbital-optimized CCD](docs/M5_PCCSD.md) | `pccsd` [E] | RHF/UHF energies with exact or fitted integrals |
+| [MP2-F12](docs/M5_MP2_F12.md) | `mp2_f12` [E] | RHF/UHF, approximations C and D, CABS singles |
+| [CCSD(T)-F12](docs/M5_CCSD_F12.md) | `ccsd_f12` [E] | Perturbative CCSD(2)F12 for RHF/UHF |
+| [CCSD polarizabilities](docs/M3_CC_POLARIZABILITY.md) | `cc_polarizability` [E] | Static, real and imaginary frequencies, orbital-unrelaxed |
+| [Continuum solvation of correlated methods](docs/M3_SOLVENT_CORR.md) | `solvent_corr` [E] | MP2, double hybrids, OO-MP2 and RPA with gradients, CCSD(T) energies in four coupling schemes |
+| [MP2 and double-hybrid magnetic properties](docs/M3_MP2_MAGNETIC.md) | `mp2_magnetic` [E] | GIAO NMR and g tensors, hyperfine and field gradients |
 | G0W0 quasiparticle energies (analytic continuation) | `enable('gw')` [E] | 8–13x |
 | CCSD on the device, and the (T) correction | `patch_all()` (`fastccsd`), `enable('ccsd_t')` [G+E] | (T) is 7–8x faster, and the whole CCSD(T) is 9–19x faster |
 | CCSD Λ, and one- and two-particle density matrices | `enable('cc_lambda', 'cc_rdm')` [E] | Λ is 14–43x faster, and the 2-RDM is 37–128x faster |
@@ -330,8 +344,20 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | MS-, XMS-, XDW- and RMS-CASPT2, XMS-CASPT2 with the MS-MR contraction, and QD-NEVPT2 (SC or FIC) | `mrpt2_multistate.MSCASPT2`, `QDNEVPT2` [E] | MS- and XMS-CASPT2 agree with a determinant-space brute force to 5e-12 Eh. QD-NEVPT2 (SC) agrees with ORCA 6.1.1 to 2e-8 Eh ([plan and results](docs/MRPT2_PLAN.md)) |
 | [DMET-CAS and APC-N active-space selection](docs/M3_ACTIVE_SELECTION.md) | `active_select.dmet_cas`, `active_select.apc` [E] | 12 active spaces checked against PySCF |
 | UNO, UCO and QRO orbitals. AVAS that keeps the SOMOs and reports boundary weights, and active-space tracking across geometries | `enable('active_space')` [E] | 0.64 s on a 515-AO Cu complex |
-| [AC0 and NEVPTS](docs/M4_AC0.md) | `ac0` [E] | CASSCF/CASCI energies for any spin and selected roots, frozen core, exact or fitted integrals, CPU or GPU |
+| [AC0, AC0D and NEVPTS](docs/M4_AC0.md) | `ac0` [E] | CASSCF/CASCI energies for any spin and selected roots, frozen core, exact or fitted integrals, CPU or GPU |
 | [CASSCF linear response](docs/M4_MCRPA.md) (MC-RPA, MC-TDA) | `mcrpa.run(mc, nstates=5)`, `mcrpa.polarizability(mc, omega)` [E] | Excitation energies, strengths, transition orbitals, core window and dynamic polarizabilities on CPU or GPU |
+| [RAS and ORMAS](docs/M4_ORMAS.md) | `ormas` [E] | CI and CASSCF with occupation restrictions |
+| [Selected CI](docs/M4_SELECTED_CI.md) | `selected_ci.SelectedCI` [E] | CASCI and CASSCF solver with PT2 and extrapolation |
+| [CASCI, CASSCF and NEVPT2 in PCM](docs/M3_CAS_CPCM.md) | `cas_pcm` [E] | Variational coupling, vertical excitations |
+| [CASPT2-K](docs/M5_CASPT2K.md) | `caspt2k.CASPT2K` [E] | CPU/GPU, exact or fitted integrals, shifts, MS-CASPT2-K |
+| [FIC-NEVPT3, NEVPT4(SD), NEVPTX](docs/M5_FIC_NEVPT.md) | `fic_nevpt` [E] | Energies, up to eight active orbitals |
+| [FIC-MRCI, CEPA(0), ACPF, AQCC](docs/M5_FIC_MRCI.md) | `fic_mrci` [E] | Energies, up to eight active orbitals |
+| [Uncontracted MRCI, DDCI, SORCI, MRMP2](docs/M5_MRCI.md) | `mrci` [E] | Energies, dipoles and SOC of small molecules |
+| [DCD-CAS(2)](docs/M5_DCDCAS.md) | `dcdcas` [E] | Energies, SOC, D, g, hyperfine and magnetization, small active spaces |
+| [CAS-srDFT and ct-MC-PDFT](docs/M4_CAS_SRDFT.md) | `cas_srdft, ct_mcpdft` [E] | State-specific and state-averaged energies |
+| [NEVPT2 densities](docs/M4_NEVPT2_DENSITY.md) | `nevpt2_density` [E] | Unrelaxed FIC and SC densities and natural orbitals |
+| [Ab initio ligand field](docs/M4_AILFT.md) | `ailft` [E] | One d or f shell, CASSCF and NEVPT2 |
+| [CAS and RAS core spectra](docs/M4_CAS_XRAY.md) | `cas_xray` [E] | XAS, XES and RIXS with SOC |
 
 ### Properties and analysis
 
@@ -347,6 +373,15 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Magnetizability, spin-rotation and rotational g tensors](docs/M3_MAGNETIZABILITY.md) | `magnetizability` [E] | GIAO response for HF, LDA to range-separated hybrids (CPU/GPU) and meta-GGA (CPU) |
 | [EDA-NOCV / ETS](docs/M3_EDA_NOCV.md) | `eda_nocv` [E] | HF/KS with two or more fragments, open shells, counterpoise, NOCV pair energies and cube files |
 | [Polar surface area](docs/M1_POLAR_SURFACE.md) | `polar_surface` [E] | Atomic spheres or an isodensity surface |
+| [SCF response for EPR](docs/M3_EPR_RESPONSE.md) | `epr_response` [E] | g tensors, hyperfine SOC and gauge terms, zero-field splitting |
+| [Magnetic anisotropy](docs/M3_ANISO.md) | `aniso` [E] | Pseudospin Hamiltonians, crystal field, coupled centers |
+| [Anharmonic vibrations](docs/M3_VPT2.md) | `anharmonic` [E] | VPT2, GVPT2 and NEARIR |
+| [NPA, NBO and NLMO](docs/M3_NBO.md) | `nbo` [E] | Donor–acceptor energies and deletions, 1985 definition |
+| [Atomic dispersion decomposition](docs/M3_ADLD.md) | `adld` [E] | D3, D4, VV10, LED and HFLD |
+| [SGS-DFT core spectra](docs/M3_SGSDFT.md) | `sgsdft` [E] | XES, XAS and RIXS from ground-state orbitals with SOC |
+| [sTDA and sTD-DFT](docs/M6_STDA.md) | `stda` [E] | Absorption and ECD for restricted and unrestricted references |
+| [STEOM and IH-FSMR-CCSD](docs/M3_STEOM.md) | `steom` [E] | RHF singlets and triplets; STEOM dipoles and core excitations |
+| [SOC response](docs/M3_SOC_RESPONSE.md) | `soc_response` [E] | Phosphorescence moments and spin–orbit states, vacuum and solvent |
 | [Dipole polarizability and static first hyperpolarizability](docs/M3_MULTIPOLE_RESPONSE.md) | `enable('polar')` [E] | GPU RHF/RKS and UHF/UKS, including CAM-B3LYP, TPSS and TPSSh with third XC derivatives |
 | IR intensities and Raman activities, UHF/UKS and RHF/RKS | `enable('ir_uks', 'raman_uks')` [E] | IR is 24x faster, including the Hessian. PySCF has no Raman code |
 | [Solvent Raman and iron NRVS](docs/M3_VIBRATIONS.md) | `vibrations.raman`, `vibrations.nrvs` [E] | Equilibrium C-PCM on CPU or GPU, relative Stokes intensities and site-resolved zero-temperature ⁵⁷Fe one- and two-phonon spectra |
@@ -569,9 +604,9 @@ lifted ip2 kernels, which are correct but were measured not to pay off).
   [Part 2](docs/ORCA7_COMPARISON_ORCA_ONLY.md) lists the reverse. Both were
   written at `0f13575`, before M1 and M2. The roadmap's status tables record
   which Part 2 rows have shipped since.
-* **Remaining limitations** include COSX/RIJCOSX, point-group symmetry,
-  fragment-dependent DLPNO gradients, spin-flip EOM left vectors, EOM gradients,
-  SOC-TDDFT with solvent, coupled-perturbed ZFS, full EPR g-tensors and F12.
+* **Remaining limitations** include fragment-dependent DLPNO gradients, spin-flip EOM left
+  vectors, local F12 and NEVPT2-F12, DMRG, two-shell AILFT, FIC-MRCC and nuclear gradients
+  of most multireference methods. The [plan](docs/Electrolites_Next_Development_Plan.md) lists each item.
 
 ## Documentation map
 

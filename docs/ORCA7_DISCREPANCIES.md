@@ -2222,6 +2222,17 @@ the linked document. Unless stated, the internal cause in ORCA is unknown.
 | [MC-RPA](M4_MCRPA.md#comparison-with-orca-700) | With `NRoots 6` the lowest bright C₂H₄ root is missing from the converged list. | `NRoots 8` or another preconditioner returns it at our energy. |
 | [AC0](M4_AC0.md#orca-700) | V0_ia is zero for a triplet with two electrons in two orbitals. The N₂ energy with RI depends on the CASSCF threshold. | The slope of the full connection gives −6.9e-3 Eh. ORCA without RI agrees with ours for N₂. |
 | [Polar surface](M1_POLAR_SURFACE.md#comparison-with-orca-700) | Hydrogens count as attached only in a narrow distance range. | Scans of O–H and N–H distances. |
+| [CSF-ROHF and ROHF gradients](M1_CSF_ROHF.md) | Seven of 20 analytic gradients are off by 4e-4 to 4e-3 Eh/Bohr. High-spin ROHF is affected too. | Finite differences of ORCA energies and `NumGrad` agree with ours. Omitting off-diagonal Fock elements within a shell from the energy-weighted density reproduces the ORCA numbers. |
+| [ROHF variants](M1_ROHF_VARIANTS.md) | `ROHF_Mode 2` energies are 0.9 to 5.6 mEh too high. SAHF for s¹pᴺ uses the molecular spin. | Applying the occupations twice reproduces the first within 2e-8 Eh, the second is reproduced within 1e-10 Eh. |
+| [TRAH](M1_TRAH_SCF.md) | For FeO and CoF₂ the solver stopped at saddle points. | Our Hessian of the ORCA orbitals has a negative eigenvalue. Lower minima exist. |
+| [Double-hybrid NMR shieldings](M3_MP2_MAGNETIC.md) | Values change by up to 0.19 ppm when the molecule is translated. | Ours do not. For LDA and GGA parts the difference equals half of our London exchange-correlation term within 1e-4 ppm. |
+| [CASPT2-K](M5_CASPT2K.md) | Class A denominators reach −756 Eh for N₂. Total energies differ by up to 1.9e-2 Eh. | The bound of the shared zeroth-order operator is about +1 Eh. The other seven classes agree within 1.4e-7 Eh. |
+| [Origin-adjusted strengths in SGS-DFT](M3_SGSDFT.md) | The strength moves with the origin, and the combined-velocity SOC table contradicts the velocity table in 641 of 1500 lines. | An opposite sign in the origin search reproduces the first. |
+| [Hyperfine gauge term with DCD-CAS](M3_EPR_RESPONSE.md) | The two tensor axes are exchanged relative to Eq. 17 of the article. | The long-distance limit of H₂⁺ supports the order of the article. |
+| [ZORA model potential](M6_DKH_ZORA.md) | HBr total energies differ by 0.19 Eh, the proton affinity by 0.007 eV. | ORCA uses other, unpublished densities. The exchange factor of about 1.32 is inferred. |
+| [ct-MC-PDFT with CI](M4_CAS_SRDFT.md) | CI-ctPBE and CI-ctPBE0 differ by up to 6 and 13 mEh. | A missing derivative with respect to the on-top density reproduces the difference. |
+| [gCP beyond Ca](M6_COMPOSITE_3C.md) | The correction differs by 2e-4 to 7e-3 Eh. ORCA's 3c basis also has d exponents of B and F exchanged relative to the article. | Open for gCP: the exponents of the original article were not available. |
+| [ADLD(NL)](M3_ADLD.md) | Atomic terms differ by up to 1e-3 Eh while the sums agree within 5e-7 Eh. | ORCA's atomic weights are not documented. Its own values change with the grid. |
 
 The same work found errors in reference codes: missing long-range exchange
 in the restricted `gen_response(hermi=2)` of GPU4PySCF 1.8.1, mixing of
