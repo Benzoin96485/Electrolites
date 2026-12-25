@@ -76,8 +76,8 @@ def mp2():
     def run(mol, level):
         mf = (scf.UHF if mol.spin else scf.RHF)(mol)
         mf = cosx(mf, final_level=level)
-        mf.conv_tol = 1e-11
-        mf.conv_tol_grad = 1e-7
+        mf.conv_tol = 1e-10
+        mf.conv_tol_grad = 1e-6
         mf.kernel()
         pt = (DFUMP2 if mol.spin else DFMP2)(mf, auxbasis='def2-svp-ri')
         pt.kernel()
