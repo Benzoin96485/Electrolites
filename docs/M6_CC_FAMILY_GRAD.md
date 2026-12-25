@@ -155,8 +155,8 @@ triples.
 - RHF and UHF agree to $10^{-10}$ for a closed shell, for canonical CEPA(1) too.
 - GPU and host agree to $2\times10^{-9}$ Eh/bohr and $3\times10^{-9}$ in the density for ten methods,
   RHF and UHF, exact and fitted SCF, with and without a frozen core.
-- Single runs outside the test file: Cartesian basis functions and a ΔSCF determinant (host) also
-  agree with finite differences.
+- Single host runs outside the test file: Cartesian basis functions, an ECP (HI) and a ΔSCF determinant
+  also agree with finite differences.
 
 ### ORCA 7.0.0
 
@@ -184,7 +184,7 @@ $7\times10^{-6}$. `ExtremeSCF` with `%method Z_Tol 1e-10` removes the difference
 - `r.dm1` is a derivative density. Its natural occupations can be slightly negative or above one.
 - No second derivatives, no spin-dependent properties beyond the spin density itself, and no
   geometry-optimizer interface.
-- Not tested: external point charges, elements beyond Br and
+- Not tested: external point charges and
   molecules larger than the water dimer in cc-pVTZ.
 
 ## Sources
