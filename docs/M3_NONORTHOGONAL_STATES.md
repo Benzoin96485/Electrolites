@@ -107,9 +107,16 @@ $$\mu'_{AB}=\frac{\mu_{AB}-\tfrac12S_{AB}(\mu_{AA}+\mu_{BB})}{1-S_{AB}^2},\qquad
 f_L=\tfrac23\Delta E\,|\mu'_{AB}|^2,\qquad
 f_V=\frac{2}{3\Delta E}\,|\langle A'|\textstyle\sum_i\nabla_i|B'\rangle|^2 .$$
 
-This element does not depend on the origin or on the nuclear term. Bourne
-Worster, Feighan and Manby proposed symmetric orthogonalization for ΔSCF
-transition dipoles. `orthogonalize='schmidt'` keeps the bra unchanged.
+This element does not depend on the origin or on the nuclear term. It is the
+trace of the orthogonalized transition density of Bourne Worster, Feighan and
+Manby, their Eqs. (8) and (9), and the code returns the same density. Their raw
+element, Eqs. (4)–(7), is the Löwdin form above. They apply Eq. (9) to the ground
+state and the single mixed determinant, and use spin purification for the
+energy only. Here the two-determinant singlet of the next section is
+orthogonalized, so the dipole also contains its normalization factor. Pass the mixed
+determinant to `transition` to follow the article. The article also mentions the nuclear
+dipole times the overlap as a simpler correction. The raw elements for
+`orthogonalize=None` contain this term. `orthogonalize='schmidt'` keeps the bra unchanged.
 `None` returns the raw elements. The energies remain the SCF or purified
 energies. `spectrum` treats each excited state separately with the first
 state. NOCI roots are already orthogonal.
@@ -190,6 +197,8 @@ gradient from 3 × 10⁻⁷ to 2 × 10⁻⁵, because the solution is a saddle p
   element of the RHF state is its SCF energy to 10⁻¹⁰ Eh.
 - **Invariances.** Occupied rotations, orbital phases, translation and the
   origin leave the results unchanged to 10⁻¹⁰ or better.
+- **Orthogonalized density.** `transition` agrees with Eq. (9) of Bourne Worster
+  et al. to 10⁻¹² for two overlapping determinants.
 - **NOCI.** Every root of H₃⁺/6-31G lies above the FCI root of the same number.
   42 determinants span the full space of 36 and reproduce all FCI energies
   to 10⁻⁸ Eh.
@@ -266,6 +275,6 @@ from the orbitals.
 - H. F. King et al., *J. Chem. Phys.* **47**, 1936 (1967), [10.1063/1.1712221](https://doi.org/10.1063/1.1712221): corresponding orbitals.
 - A. J. W. Thom and M. Head-Gordon, *J. Chem. Phys.* **131**, 124113 (2009), [10.1063/1.3236841](https://doi.org/10.1063/1.3236841): NOCI.
 - T. Ziegler, A. Rauk and E. J. Baerends, *Theor. Chim. Acta* **43**, 261 (1977), [10.1007/BF00551551](https://doi.org/10.1007/BF00551551): purified energies.
-- S. Bourne Worster, O. Feighan and F. R. Manby, *J. Chem. Phys.* **154**, 124106 (2021), [10.1063/5.0041233](https://doi.org/10.1063/5.0041233): orthogonalized ΔSCF transition dipoles. Only the abstract was available.
+- S. Bourne Worster, O. Feighan and F. R. Manby, *J. Chem. Phys.* **154**, 124106 (2021), [10.1063/5.0041233](https://doi.org/10.1063/5.0041233): orthogonalized ΔSCF transition dipoles.
 - R. J. Cave and M. D. Newton, *Chem. Phys. Lett.* **249**, 15 (1996), [10.1016/0009-2614(95)01310-5](https://doi.org/10.1016/0009-2614(95)01310-5): GMH.
 - [ORCA 7 manual](https://www.faccts.de/docs/orca/7.0/manual/), section 5.35 and the `AutoDeltaSCF` part of section 8.3.

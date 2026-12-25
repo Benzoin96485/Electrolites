@@ -192,6 +192,19 @@ def test_symmetric_and_schmidt_orthogonalization():
         no.orthogonalizer([[1, 1], [1, 1]])
 
 
+def test_transition_density_of_bourne_worster(water):
+    """J. Chem. Phys. 154, 124106, Eq. 9, for two overlapping determinants."""
+    rng = np.random.default_rng(3)
+    c = water.mo_coeff
+    a, b = (det(water.mol, *(c @ orth(rng, 7)[:, :5] for _ in range(2)), energy=e) for e in (0, 1))
+    s, d21 = no.pair_density(a, b)
+    d11, d22 = (no.pair_density(x, x)[1] for x in (a, b))
+    x = np.sqrt((1+s)/(1-s))
+    want = ((1-x*x)*(d11+d22)+(1+x)**2*d21+(1-x)**2*d21.transpose(0, 2, 1))/(4*(1+s))
+    assert abs(s) > 1e-3
+    np.testing.assert_allclose(no.transition(a, b)['density'], want, atol=1e-12)
+
+
 def test_noci_bounds_and_complete_space(h3):
     rng, mol, c = np.random.default_rng(9), h3.mol, h3.mo_coeff
     exact = fci.FCI(h3).set(nroots=36).kernel()[0]
