@@ -13,6 +13,7 @@ CASES = {
     'h4': ('H 0 0 0; H 0 0 1.1; H 0 1.3 .2; H .3 .2 2.4', '6-31g', 0, 3, 2),
     'triplet': ('H 0 0 0; H 0 0 1.1; H 0 1.3 .2; H .3 .2 2.4', '6-31g', 2, 3, 2),
     'doublet': ('H 0 0 0; H 0 0 1.1; H 0 1.3 .2', '6-31g', 1, 3, 3),
+    'be_h2': ('Be 0 0 0; H 0 0 1.4; H .4 0 -1.6', 'sto-3g', 0, 2, 2),
     'lih_triplet': ('Li 0 0 0; H 0 0 1.8', '6-31g', 2, 3, 2)}
 
 
@@ -128,6 +129,25 @@ def test_random_amplitudes_in_every_block():
     assert abs(dm - ref).max() < 1e-10*abs(ref).max()
     for a, b in ((0, 2), (2, 5), (0, 5)):       # every off-diagonal block is tested
         assert abs(ref[0, a:a + 2, b:b + 2]).max() > .1
+
+
+def test_interchanged_holes_change_the_density():
+    # ORCA 7.0.0 interchanges i and j of V1_ija in the density: the norm and
+    # the diagonal blocks cannot show this, the explicit function does
+    name = 'be_h2'
+    _, ref, _ = reference(name)
+    amp, psi, _ = solve(ref)
+    args = ref.ncore, ref.nvir
+    want = explicit(ref, psi)
+    good, nn = N.unrelaxed_rdm1s(ref.ci, ref.ncas, ref.nelecas, amp, *args)
+    amp['E'] = amp['E'].swapaxes(1, 3)
+    bad, n2 = N.unrelaxed_rdm1s(ref.ci, ref.ncas, ref.nelecas, amp, *args)
+    assert abs(good - want).max() < 1e-11
+    assert abs(nn - n2) < 1e-12
+    b = np.repeat([0, 1, 2], [ref.ncore, ref.ncas, ref.nvir])
+    same = b[:, None] == b
+    assert abs((bad - want)[:, same]).max() < 1e-11
+    assert abs((bad - want)[:, ~same]).max() > 1e-6
 
 
 def test_mp2_limit():

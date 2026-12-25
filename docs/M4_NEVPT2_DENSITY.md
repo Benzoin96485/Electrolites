@@ -89,7 +89,7 @@ the full determinant space (`mrpt2_ref`) with densities from PySCF's full CI.
 
 | Check | Largest difference |
 |---|---|
-| FIC and SC densities, all three definitions; LiH, H4 (singlet, triplet), H3 doublet, LiH triplet | below 1e-11 |
+| FIC and SC densities, all three definitions; LiH, H4 (singlet, triplet), H3 doublet, LiH triplet, BeH2 with two core orbitals | below 1e-11 |
 | random amplitudes in all nine patterns at once (every block of the density occupied) | below 1e-10 relative |
 | $\alpha$ and $\beta$ trace | below 1e-11 |
 | active space of one isolated doubly occupied orbital: PySCF's unrelaxed MP2 density (`'expanded'`) | below 1e-9 |
@@ -105,22 +105,38 @@ $\langle 1|E_{pq}|1\rangle$. `benchmarks/nevpt2_density.py` repeats the
 comparison at ORCA's orbitals (cc-pVDZ, all electrons correlated, `D3TPre 0`,
 `D4TPre 0`), with differences (this module - ORCA):
 
-| Case | $E_2$ / Eh | $1+N$ | largest occupation | dipole / e bohr |
-|---|---|---|---|---|
-| H2O CAS(4,4), `FirstOrder` | -4e-11 | - | 5e-9 | 4e-10 |
-| CH2 triplet CAS(6,6), full | -2e-13 | -3e-10 | 5e-9 | 4e-10 |
-| CH2 triplet CAS(2,3), full | -2e-13 | -1e-11 | **8.4e-4** | **6.3e-4** |
-| H2O CAS(4,4), full | -4e-11 | -3e-10 | **8.5e-4** | **7.4e-4** |
+| Case | $E_2$ / Eh | $1+N$ | largest occupation | dipole / e bohr | occupation, $i, j$ interchanged | dipole, $i, j$ interchanged |
+|---|---|---|---|---|---|---|
+| H2O CAS(4,4), `FirstOrder` | -4e-11 | - | 5e-9 | 4e-10 | not affected | not affected |
+| CH2 triplet CAS(6,6) | -2e-13 | -3e-10 | 5e-9 | 4e-10 | not affected | not affected |
+| CH2 triplet CAS(2,3) | -2e-13 | -1e-11 | **8.4e-4** | **6.3e-4** | 4e-9 | 3e-10 |
+| H2O CAS(4,4) | -4e-11 | -3e-10 | **8.5e-4** | **7.4e-4** | 5e-9 | 1e-9 |
 
-The two full densities with more than one core orbital differ although the
-wavefunctions agree. This is under investigation.
+The energy, the norm and the core, active and virtual diagonal blocks of the
+density agree in all cases. The last two full densities differ in the blocks
+between these spaces. The complete ORCA density matrix, rebuilt from its
+natural orbitals, equals the one of this module to 1e-9 in every element if
+$i$ and $j$ are interchanged in the amplitudes of the class `V1_ija`,
+$\hat E_{ti} \hat E_{aj}$, without any fitted number. The interchange changes
+only the products of this class with the others in
+$\langle 1|\hat E_{pq}|1\rangle$, so that the norm and the diagonal blocks
+do not reveal it, and it has no effect with one core orbital (CH2 CAS(6,6))
+or at first order. The interchanged density is not the expectation value of
+the first-order wavefunction: in the full determinant space the explicit
+function gives the density of this module (1e-11), not the interchanged one
+(`test_interchanged_holes_change_the_density`). We conclude that ORCA 7.0.0
+has an index error in this term. Its source was not available to confirm it.
+
+ORCA's `Cu4` density of the water case was identical to its `FirstOrder` one
+in all printed digits. This was not followed up.
 
 ## Limits
 
 - The FIC amplitudes come from the GPU module. The density is assembled on
   the CPU, and all $ijab$ amplitudes, $o^2 v^2$, must fit in memory. This is
   meant for small and medium molecules. Large active spaces and basis sets
-  were not timed.
+  were not tested; the density step alone took 13 s on 16 CPU threads
+  for 8 active, 10 core and 100 virtual orbitals with random amplitudes.
 - State-specific only: no quasi-degenerate mixing, transition densities or
   level shifts.
 - Relaxed densities, gradients, and the approximations `Cu4` and `Cu34` of
@@ -133,3 +149,5 @@ wavefunctions agree. This is under investigation.
   J. Chem. Phys. 114, 10252 (2001), doi:10.1063/1.1361246 (NEVPT2)
 - C. Angeli, R. Cimiraglia, J.-P. Malrieu, J. Chem. Phys. 117, 9138 (2002),
   doi:10.1063/1.1515317 (strongly and partially contracted functions)
+
+The two articles were not available in full text.

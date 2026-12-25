@@ -67,8 +67,11 @@ families. Without a penalty the solver converges a few roots more than asked
 for, so that a root of one spin does not hide a lower one of another.
 
 The work is done with sparse gather and scatter matrices and BLAS on
-`lib.num_threads()` threads. There is no GPU version of the CI step. A GPU
-CASSCF uses it with the integrals of the GPU.
+`lib.num_threads()` threads. There is no GPU version of the CI step. The
+one-step GPU CASSCF uses it with integrals from the GPU (water, cc-pVDZ,
+RAS(8: 4 2 / 0 / 4 2) without the added rotations: 1e-13 Eh from the CPU).
+`.newton()` returns PySCF's optimizer, which runs on the CPU, also for a GPU
+CASSCF.
 
 ## Orbital optimization
 
@@ -133,8 +136,7 @@ that differed only in the numerical noise of the CI vectors.
 
 One ORCA option differs. With `CIStep ACCCI` the energy of the ORMAS case is
 56.7 mEh below that of `CIStep CSFCI` *in ORCA itself* at the same orbitals.
-This module agrees with the CSFCI value (4e-10 Eh) and with dense
-diagonalization. The cause inside ORCA is not known. ORCA's `CFGCI` accepts
+This module agrees with the CSFCI value (4e-10 Eh). The cause inside ORCA is not known. ORCA's `CFGCI` accepts
 RAS but not ORMAS input. ORCA has no reference for the energies with the
 added rotations; they rest on the finite-difference check above.
 
@@ -171,3 +173,6 @@ determinants took about 12 s.
   2185 (1988), doi:10.1063/1.455063 (RAS determinant CI)
 - P. A. Malmqvist, A. Rendell, B. O. Roos, J. Phys. Chem. 94, 5477 (1990),
   doi:10.1021/j100377a011 (RASSCF)
+
+These articles are cited for the definitions; their full text was not
+available. The equations above were derived here and tested numerically.

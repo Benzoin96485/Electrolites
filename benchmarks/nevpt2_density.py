@@ -1,6 +1,10 @@
 """Unrelaxed FIC-NEVPT2 densities against ORCA 7.0.0
 (docs/M4_NEVPT2_DENSITY.md), at ORCA's CASSCF orbitals.  Needs a GPU.
 
+ORCA's full densities are reproduced if i and j are interchanged in the
+amplitudes of the class V1_ija ('swapped' below); this interchange is not
+consistent with the wavefunction (tests/test_nevpt2_density.py).
+
     python -m benchmarks.nevpt2_density                 # replay the stored data
     python -m benchmarks.nevpt2_density --collect DIR   # from <case>/calc.{inp,out,json}
 """
@@ -52,11 +56,19 @@ def run(case):
     pt.kernel()
     order = 'full' if 'Unrelaxed' in deck else 'first'
     d = nevpt2_density.density(pt, order=order)
+    amp = nevpt2_density.amplitudes(pt)
+    amp['E'] = amp['E'].swapaxes(1, 3)
+    nc = mc.ncore
+    dm, nn = nevpt2_density.unrelaxed_rdm1s(
+        pt.ci, no, mc.nelecas, amp, nc, mol.nao - nc - no, order)
+    s = nevpt2_density.Density(mol, pt.mo_coeff, dm, nn, pt.e_tot)
     return {'e2': pt.e_corr - case['e2'],
             'norm': 1 + d.norm - case['norm'] if case['norm'] else None,
             'trace': np.trace(d.dm1) - mol.nelectron,
             'occupations': abs(d.occupations - case['occupations']).max(),
             'dipole': abs(d.dipole() - case['dipole']).max(),
+            'swapped_occupations': abs(s.occupations - case['occupations']).max(),
+            'swapped_dipole': abs(s.dipole() - case['dipole']).max(),
             'reference_dipole': np.linalg.norm(
                 d.dipole() - scf.hf.dip_moment(mol, mc.make_rdm1(), unit='AU', verbose=0))}
 
