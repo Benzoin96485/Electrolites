@@ -295,7 +295,8 @@ class Fit:
         """Metric inverse of the kernel times b[X, ...]."""
         if op not in self._inverse:
             m = self.metric[op]
-            scale = 1 / np.sqrt(abs(np.diag(m)))
+            diag = abs(np.diag(m))
+            scale = 1 / np.sqrt(np.where(diag > 0, diag, 1.))    # zero without a geminal
             w, u = scipy.linalg.eigh(m * scale * scale[:, None])
             keep = abs(w) > LINDEP * abs(w).max()
             u = u[:, keep] * scale[:, None]

@@ -71,7 +71,7 @@ class F12Space:
                          spin=mol.spin, cart=mol.cart, verbose=0)
         self.fitting = _f12.Fit(self.aux, geminal, fit)
         self.max_memory = max_memory
-        self._ao, self._factor = {}, {}
+        self._ao, self._factor, self._ladder = {}, {}, {}
 
     @property
     def ncabs(self):
@@ -147,6 +147,22 @@ class F12Space:
         return float((g[:n, :n] * w[:n, :n]).sum() + (g[:o1, n:] * w[:o1, n:]).sum()
                      + (g[n:, :o2] * w[n:, :o2]).sum())
 
+    def ladder_factors(self, s, cabs):
+        """(p r|X) and its Coulomb-metric fit as [p, X, r]: p over the orbital
+        basis, r over the RI orbitals (cabs) or the orbital basis."""
+        for full in {cabs, True}:
+            if (s, full) in self._ladder:
+                n = None if cabs else self.nobs
+                return [b[:, :, :n] for b in self._ladder[s, full]]
+        nbas, nao = self.rimol.nbas if cabs else self.mol.nbas, self.mol.nao
+        c = self.coeff[s] if cabs else self.coeff[s][:nao, :self.nobs]
+        b = _f12.kernel_3c(self.rimol, self.mol.nbas, self.aux, 'g', None,
+                           self.coeff[s][:nao, :self.nobs], nbas, self.max_memory)
+        self._ladder[s, cabs] = [
+            self.xp.asarray(np.einsum('kmp,mr->pkr', v, c, optimize=True), order='C')
+            for v in (b, self.fitting.solve('g', b))]
+        return self._ladder[s, cabs]
+
     def v_matrix(self, x, y, amplitudes, s1=0, s2=0):
         """V_pq = <pq|1/r12 Q f|w> over the orbital basis, with
         |w> = amplitudes[0] |xy> + amplitudes[1] |yx>.  MP2-F12 needs its
@@ -157,16 +173,9 @@ class F12Space:
         obs = slice(0, n)
         v = (amplitudes[0] * self.pair('gf', x, y, s1, s2, obs, obs)
              + amplitudes[1] * self.pair('gf', y, x, s1, s2, obs, obs))
-        mol, aux = self.rimol, self.aux
-        c1, c2 = self.coeff[s1], self.coeff[s2]
-        full = _f12.kernel_3c(mol, self.mol.nbas, aux, 'g', None, c1[:self.mol.nao, :n])
-        full2 = full if s1 == s2 else _f12.kernel_3c(
-            mol, self.mol.nbas, aux, 'g', None, c2[:self.mol.nao, :n])
-        g1 = xp.asarray(np.einsum('kmp,mr->kpr', full, c1, optimize=True))
-        g2 = xp.asarray(np.einsum('kmp,mr->kpr', self.fitting.solve('g', full2), c2,
-                                  optimize=True))
+        g1, g2 = self.ladder_factors(s1, True)[0], self.ladder_factors(s2, True)[1]
         for r, t in ((obs, obs), (slice(0, o1), slice(n, None)), (slice(n, None), slice(0, o2))):
-            v -= xp.einsum('kpr,kqr->pq', xp.einsum('kpr,rt->kpt', g1[:, :, r], w[r, t]),
+            v -= xp.einsum('pkt,qkt->pq', xp.einsum('pkr,rt->pkt', g1[:, :, r], w[r, t]),
                            g2[:, :, t])
         return v
 
