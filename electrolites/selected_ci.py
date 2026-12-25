@@ -916,8 +916,8 @@ class SelectedCI(lib.StreamObject):
     spin_complete   add all spin partners (always so for 'configuration')
     ss, ss_shift    wanted S(S+1) and the level shift of other spins
     refs            starting occupations, e.g. [[2, 2, 0], [2, 1, 1]]
-    weights         state weights in the selection; default equal, or those of
-                    ``state_average_``
+    weights         state weights in the selection, relative to the largest;
+                    default equal, or those of ``state_average_``
     max_dets        stop the expansion at this many determinants
     fixed           a ``Dets``: diagonalize there without selection
     gpu             run the Davidson iterations on the GPU
@@ -987,7 +987,9 @@ class SelectedCI(lib.StreamObject):
         w = np.ones(nroots) if self.weights is None else np.asarray(self.weights, float)
         if len(w) != nroots or w.min() < 0 or w.sum() <= 0:
             raise ValueError('one non-negative selection weight per root is needed')
-        return w/w.sum()
+        # Not divided by their sum: the accuracy of a root should not fall with
+        # the number of roots.
+        return w/w.max()
 
     # ------------------------------------------------------------ CI problem
     def _solve(self, dets, ints, nroots, sz, guess, tol, max_cycle, max_memory, log,
@@ -1007,10 +1009,19 @@ class SelectedCI(lib.StreamObject):
             x0 = [] if guess is None else list(guess.T)
             if pspace or len(x0) < nroots:
                 sub, k = self._low_space(dets, hd)
-                g = np.linalg.eigh(_dense(sub, ints, target, sz))[1][:, :nroots+2]
+                # A Krylov space never leaves the symmetry of its guess, so start
+                # from many more vectors than roots, other spins shifted far up.
+                far = None if target is None else (target[0], max(target[1], 2.))
+                g = np.linalg.eigh(_dense(sub, ints, far, sz))[1][:, :3*nroots+8]
                 for x in g.T:
                     x0.append(np.zeros(n))
                     x0[-1][k] = x
+            if guess is None or guess.shape[1] < nroots:
+                # A few loose steps for more roots than wanted: the order of the
+                # approximate roots of the small space need not be the final one.
+                _, v = self._davidson(hop, s2, target, sz, x0, hd, min(n, 2*nroots+2), 1e-6,
+                                      max_cycle, log)
+                x0 = list(v.T)
             conv, v = self._davidson(hop, s2, target, sz, x0, hd, nroots, tol, max_cycle, log)
         v = v/np.linalg.norm(v, axis=0)
         e = np.array([x @ hop(x) for x in v.T])
@@ -1057,12 +1068,12 @@ class SelectedCI(lib.StreamObject):
             return y
         if xp is not np:
             conv, _, v = _davidson(op, x0, xp.asarray(hd), self.level_shift, nroots, tol,
-                                   None, 1e-14, max_cycle, self.max_space, log)
+                                   None, 1e-14, max_cycle, max(self.max_space, len(x0)+4), log)
         else:
             conv, _, v = lib.davidson1(
                 lambda xs: [op(x) for x in xs], x0,
                 lib.make_diag_precond(hd, self.level_shift), tol=tol, max_cycle=max_cycle,
-                max_space=self.max_space, nroots=nroots, verbose=log)
+                max_space=max(self.max_space, len(x0)+4), nroots=nroots, verbose=log)
         return conv, np.array(v).T
 
     # ------------------------------------------------------------- selection
@@ -1094,6 +1105,18 @@ class SelectedCI(lib.StreamObject):
                          for i, j in zip(d[keep], s[keep])], int)
         fits = np.cumsum(size) <= room
         return *_expand(d[keep][fits], s[keep][fits], na), not fits.all()
+
+    @staticmethod
+    def _usable(ci0, log):
+        """The guess as a list; PySCF hands over the vector of an earlier
+        solver, which is of no use here."""
+        if ci0 is None:
+            return None
+        ci0 = _as_list(ci0)
+        if any(getattr(c, 'dets', None) is None for c in ci0):
+            log.info('the CI guess has no determinant list and is ignored')
+            return None
+        return ci0
 
     def _start(self, ints, norb, nelec):
         if self.refs is None:
@@ -1131,14 +1154,14 @@ class SelectedCI(lib.StreamObject):
                 self.max_cycle if max_cycle is None else max_cycle,
                 self.max_memory if max_memory is None else max_memory, log)
         self.history = []
+        ci0 = self._usable(ci0, log)
 
         guess = None
         if self.fixed is not None:
             dets = self.fixed
             if ci0 is not None:
-                guess = np.array([_project(c, dets) for c in _as_list(ci0)]).T
+                guess = np.array([_project(c, dets) for c in ci0]).T
         elif ci0 is not None:
-            ci0 = _as_list(ci0)
             dets = _dets(ci0[0])
             guess = np.array([_project(c, dets) for c in ci0]).T
         else:
@@ -1159,13 +1182,14 @@ class SelectedCI(lib.StreamObject):
         # After a restart or a scan the expansion begins again at the generators,
         # so that no determinant stays that mattered only for older orbitals.
         restart = ci0 is not None
+        cold = ci0 is None or len(ci0) < nroots
         for cycle in range(0 if done else self.max_select_cycle):
             log.info('selection %d  determinants %d  E = %s', cycle, len(dets), e+ecore)
             all_roots = len(e) == nroots
-            wt = w if all_roots else np.ones(len(e))/len(e)
+            wt = w if all_roots else np.ones(len(e))
             mask = self._generators(dets, v, wt)
             # Cold start: the complete singles and doubles, to find the roots.
-            scan = not all_roots or (cycle == 0 and ci0 is None)
+            scan = not all_roots or (cycle == 0 and cold)
             gen = Dets(dets.a[mask], dets.b[mask])
             base = gen if restart else dets
             found, *_ = _perturb(gen, v[mask], e, base, ints, norb, wt,
@@ -1177,6 +1201,8 @@ class SelectedCI(lib.StreamObject):
                 done = all_roots
                 break
             guess = np.array([_project(SCIvector(x, dets), new) for x in v.T]).T
+            if scan:
+                guess = None
             last, dets = e, new
             e, v, conv = self._solve(dets, ints, nroots, sz, guess, *opts)
             self.history.append(dict(ndet=len(dets), e=e+ecore))
@@ -1209,11 +1235,12 @@ class SelectedCI(lib.StreamObject):
                       tol=None, max_memory=None, wfnsym=None, **kwargs):
         """The roots in the determinant space of ``ci0``, for the CASSCF
         micro-iterations: no selection there."""
+        ci0 = self._usable(ci0, logger.new_logger(self, kwargs.get('verbose')))
         if ci0 is None:
-            return self.kernel(h1e, eri, norb, nelec, ecore=ecore, nroots=nroots, tol=tol,
-                               max_memory=max_memory, wfnsym=wfnsym)
+            return SelectedCI.kernel(self, h1e, eri, norb, nelec, ecore=ecore,
+                                     nroots=nroots, tol=tol,
+                                     max_memory=max_memory, wfnsym=wfnsym)
         nelec = _unpack_nelec(nelec, self.spin)
-        ci0 = _as_list(ci0)
         dets = _dets(ci0[0])
         nroots = self.nroots if nroots is None else nroots
         e, v, _ = self._solve(
