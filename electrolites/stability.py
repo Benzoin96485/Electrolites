@@ -216,6 +216,26 @@ def rhf_internal(mf, verbose=None, return_status=False,
     return (out, stable) if return_status else out
 
 
+def _antisymmetric_response(mf):
+    """gen_response(singlet=None, hermi=2) with all of the exchange.
+
+    GPU4PySCF 1.8.1 leaves out the long-range part of range-separated
+    hybrids in this restricted case. The unrestricted response has it.
+    """
+    if not hasattr(mf, 'xc'):
+        return mf.gen_response(singlet=None, hermi=2)
+    omega, alpha, hyb = mf._numint.rsh_and_hybrid_coeff(mf.xc, mf.mol.spin)
+
+    def vind(dm1):
+        v1 = cp.zeros_like(dm1)
+        if hyb:
+            v1 -= .5*hyb*mf.get_k(mf.mol, dm1, hermi=2)
+        if omega > 1e-10:
+            v1 -= .5*(alpha-hyb)*mf.get_k(mf.mol, dm1, hermi=2, omega=omega)
+        return v1
+    return vind
+
+
 def rhf_external(mf, verbose=None, return_status=False,
                  nroots=STAB_NROOTS, tol=STAB_TOL):
     log = logger.new_logger(mf, verbose)
@@ -225,7 +245,7 @@ def rhf_external(mf, verbose=None, return_status=False,
     x0[hdiag > 1e-5] = 1. / hdiag[hdiag > 1e-5]
 
     # real -> complex: antisymmetric density, no J and no fxc
-    vz = mf.gen_response(singlet=None, hermi=2)
+    vz = _antisymmetric_response(mf)
     hop1 = _rhf_product(vz, orbo, orbv, foo, fvv, -1, 1.)
     e1, _ = _davidson(hop1, hdiag, x0, nroots, tol, log)
     log.info('rhf_real2complex: lowest eigs of H = %s', e1)
