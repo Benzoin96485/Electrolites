@@ -99,8 +99,6 @@ CASES = [
     ('H2O+ UKS wB97X', lambda: dft.UKS(cation, xc='wb97x'),
      lambda: cdft.UKS(cation, xc='wb97x'),
      ['uhf_internal', 'uhf_real2complex', 'uhf_external']),
-    ('H2O+ ROHF', lambda: scf.ROHF(cation), lambda: cscf.ROHF(cation),
-     ['rohf_internal']),
 ]
 
 for label, gmk, cmk, kinds in CASES:
@@ -129,6 +127,88 @@ for label, gmk, cmk, kinds in CASES:
         report(f'{kind} lowest eig', abs(got - ref) < TOL,
                f'{got:+.6f} vs {ref:+.6f}')
     report('verdicts', (gi, ge) == (ci, ce), f'{(gi, ge)} vs {(ci, ce)}')
+
+print('ROHF/ROKS: exact product against finite differences of the energy')
+import cupy as cp                                          # noqa: E402
+from cupyx.scipy.linalg import expm                        # noqa: E402
+
+
+def _rohf_energy(mf, k):
+    c = mf.mo_coeff @ expm(k)
+    dm = mf.make_rdm1(c, mf.mo_occ)
+    return float(mf.energy_tot(dm, mf.get_hcore(), mf.get_veff(mf.mol, dm)))
+
+
+def _kappa(mf, x):
+    a, b = mf.mo_occ > 0, mf.mo_occ == 2
+    k = cp.zeros((a.size, a.size))
+    k[(~a[:, None] & a) | (~b[:, None] & b)] = x
+    return k - k.T
+
+
+def _curvature(mf, x, h):
+    """Five-point second derivative of the energy along x."""
+    k = _kappa(mf, x)
+    e = [_rohf_energy(mf, t*h*k) for t in (2, 1, 0, -1, -2)]
+    return (-e[0] + 16*e[1] - 30*e[2] + 16*e[3] - e[4]) / (12*h*h)
+
+
+def _pcm(mf):
+    mf = mf.PCM()
+    mf.with_solvent.method, mf.with_solvent.eps = 'C-PCM', 78.4
+    return mf
+
+
+for label, make in (
+        ('H2O+ ROHF', lambda: scf.ROHF(cation)),
+        ('H2O+ DF-ROHF', lambda: scf.ROHF(cation).density_fit()),
+        ('H2O+ ROKS wB97X', lambda: dft.ROKS(cation, xc='wb97x')),
+        ('H2O+ ROHF C-PCM', lambda: _pcm(scf.ROHF(cation))),
+        ('H2O+ ROKS PBE0 C-PCM', lambda: _pcm(dft.ROKS(cation, xc='pbe0')))):
+    for state, cycles in (('unconverged', 1), ('converged', 50)):
+        g = make()
+        g.max_cycle = cycles
+        g.run(conv_tol=1e-10)
+        solvent = getattr(g, 'with_solvent', None)
+        if solvent is not None:
+            solvent.equilibrium_solvation = True
+        _, hop, _ = stability._rohf_product(g)
+        n = int(_kappa(g, 1.).__abs__().sum()) // 2
+        x = cp.asarray(np.random.default_rng(3).normal(size=(2, n)))
+        x /= cp.linalg.norm(x, axis=1)[:, None]
+        hx = hop(x)
+        exact = float(x[0] @ hx[0])
+        err = [_curvature(g, x[0], h) - exact for h in (2e-2, 1e-2)]
+        report(f'{label} {state}: symmetry', abs(float(x[0] @ hx[1] - x[1] @ hx[0])) < 1e-10)
+        report(f'{label} {state}: x.H.x', max(map(abs, err)) < 2e-5 and abs(err[1]) < 2e-6,
+               f'{exact:.6f}, errors {err[0]:+.1e} {err[1]:+.1e}')
+    e = g.stability(return_status=True, tol=1e-8)
+    dense = np.linalg.eigvalsh(hop(cp.eye(n)).get())[0]
+    report(f'{label}: lowest eig vs dense', abs(stability.LAST['rohf_internal'][0] - dense) < TOL,
+           f"{stability.LAST['rohf_internal'][0]:+.6f} vs {dense:+.6f}, stable {e[2]}")
+
+print('O2 ROHF is a saddle point that the upstream product calls stable')
+o2 = gto.M(atom='O 0 0 0; O 0 0 1.2', basis='def2-svp', spin=2, verbose=0)
+g = scf.ROHF(o2)
+g.conv_tol_grad = 1e-8
+g.run(conv_tol=1e-12)
+c = cscf.ROHF(o2)
+c.conv_tol_grad = 1e-8
+c.run(conv_tol=1e-12)
+CPU_EIGS.clear()
+upstream = c.stability(return_status=True, tol=1e-8)[2]
+mo, _, stable, _ = g.stability(return_status=True, tol=1e-8)
+low = stability.LAST['rohf_internal'][0]
+_, hop, _ = stability._rohf_product(g)
+w, u = np.linalg.eigh(hop(cp.eye(int(_kappa(g, 1.).__abs__().sum()) // 2)).get())
+fd = _curvature(g, cp.asarray(u[:, 0]), 1e-2)
+report('verdicts: here unstable, PySCF stable', upstream and not stable,
+       f'{low:+.6f} vs PySCF {CPU_EIGS[0]:+.6f}')
+report('lowest eig is -0.012126', abs(low + 0.012126) < TOL)
+report('lowest eig vs energy differences', abs(low - fd) < 2e-6, f'{fd:+.6f}')
+new = scf.ROHF(o2).run(g.make_rdm1(mo, g.mo_occ), conv_tol=1e-11)
+report('ROHF from the rotated orbitals is lower', new.e_tot < g.e_tot - 1e-5,
+       f'{new.e_tot:.8f} vs {g.e_tot:.8f}')
 
 print('unstable N2: the rotated orbitals lower the UHF energy')
 g = scf.RHF(n2).run(conv_tol=1e-10)
