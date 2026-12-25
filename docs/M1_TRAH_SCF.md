@@ -152,9 +152,8 @@ vanish at an ROHF solution. For O2 (1.2 Å, def2-SVP, ROHF) the PySCF product
 gives a lowest eigenvalue of +0.0045 (stable). The exact one is -0.0121, and
 the energy falls along this mode with that curvature. The solvent wrappers
 of both packages also apply the reaction field of each spin density separately
-for ROHF. The `trah` module uses the complete terms. The existing
-`electrolites.stability` ROHF analysis uses the GPU4PySCF product and has the
-first limitation.
+for ROHF. The `trah` module uses the complete terms. The ROHF
+analysis of `electrolites.stability` uses the exact product as well.
 
 ### ORCA 7.0.0
 
@@ -218,6 +217,26 @@ GPU, density fitting:
 | Fe2S2(SH)4(2-) high spin UKS/PBE | lowest, 20 it, 2.0 s | lowest, 8.3 s | lowest, 20 it, 3.1 s | lowest, 13 / 143, 16.4 s | lowest, 20 + 0 / 34, 6.2 s |
 | Fe2S2(SH)4(2-) AFM UKS/PBE | lowest, 19 it, 1.9 s | lowest, 4.2 s | lowest, 19 it, 3.4 s | lowest, 7 / 110, 12.7 s | lowest, 19 + 0 / 41, 7.1 s |
 | Fe2S2(SH)4(2-) AFM UKS/B3LYP | lowest, 18 it, 1.7 s | lowest, 4.0 s | lowest, 18 it, 3.5 s | lowest, 6 / 123, 10.2 s | lowest, 18 + 0 / 74, 6.9 s |
+
+The small molecules on one A100 with exact J/K. The metal cases use
+`electrolites.patch_all()`, because the unpatched exact J/K kernels were too
+slow for them. The other cases do not.
+
+| Case | diis | trah | auto |
+| --- | ---: | ---: | ---: |
+| H2O+ UKS/PBE0 | lowest, 9 it, 4.0 s | lowest, 4 / 53, 13.5 s | lowest, 9 + 0 / 25, 8.4 s |
+| OH UKS/B3LYP | lowest, 9 it, 4.0 s | lowest, 6 / 67, 18.1 s | lowest, 9 + 5 / 59, 20.3 s |
+| OH UKS/B3LYP C-PCM | failed, 200 it, 76.8 s | lowest, 9 / 107, 33.8 s | lowest, 20 + 7 / 75, 29.3 s |
+| N2 2.2 A UHF | +5.5e-01, 8 it, 1.7 s | lowest, 7 / 91, 10.2 s | lowest, 8 + 7 / 119, 15.6 s |
+| FeO quintet UHF | +2.2e-02, 20 it, 2.1 s | lowest, 18 / 226, 15.1 s | lowest, 20 + 7 / 153, 10.1 s |
+| Cr2 1.7 A UHF | +6.4e-01, 12 it, 1.6 s | lowest, 8 / 107, 6.8 s | lowest, 12 + 8 / 147, 9.0 s |
+| FeO quintet ROHF | lowest, 27 it, 2.7 s | +8.6e-03, 11 / 149, 52.5 s | lowest, 27 + 0 / 53, 5.1 s |
+| CoF2 quartet UKS/B3LYP | +1.2e-02, 41 it, 4.7 s | lowest, 12 / 127, 10.0 s | +3.8e-04, 30 + 9 / 155, 15.0 s |
+
+A GPU does not pay for molecules of this size, and here TRAH takes 2 to 19 times
+the time of a converging DIIS run. The minimum found can differ from the CPU run
+(N2 and CoF2). The cause was not isolated. DIIS for OH in C-PCM converged in one
+of three GPU runs.
 
 * DIIS and CIAH stop at saddle points for stretched N2, Cr2 and FeO UHF. Both
   TRAH modes always end at a checked local minimum, but not always the lowest
