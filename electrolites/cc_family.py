@@ -234,26 +234,46 @@ class _Engine:
         return float(.5*e[0, 0].sum()+e[0, 1].sum()+.5*e[1, 1].sum())
 
     # --- residual
+    def dressed(self, q1, q2):
+        """Contractions of (me||nf) with the amplitudes q that replace bare
+        Fock elements and integrals in the quadratic terms: foo[s][m, i],
+        fvv[s][a, e] and functions of the spins, fov(w)[m, e],
+        ring(w, u)[m, e, j, b], cross(s, u)[m, i, b, e] for s != u and
+        ladder(s, u)[m, i, n, j]."""
+        ein, get, tt = self.ein, self.get, _order
+        foo = [sum(ein('inef,menf->mi', tt(q2, s, w), get(s, 'ov', w, 'ov'))
+                   for w in (0, 1)) for s in self.spins()]
+        fvv = [-sum(ein('mnaf,menf->ae', tt(q2, s, w), get(s, 'ov', w, 'ov'))
+                    for w in (0, 1)) for s in self.spins()]
+        if self.restricted:
+            foo, fvv = foo*2, fvv*2
+
+        def fov(w):
+            return sum(ein('nf,menf->me', q1[z], self.exchange(w, z)) for z in (0, 1))
+
+        def ring(w, u):
+            return .5*sum(ein('jnbf,menf->mejb', tt(q2, u, z), self.exchange(w, z))
+                          for z in (0, 1))
+
+        def cross(s, u):
+            return .5*ein('infb,mfne->mibe', tt(q2, s, u), get(s, 'ov', u, 'ov'))
+
+        def ladder(s, u):
+            return (.5 if s == u else 1.)*ein('ijef,menf->minj', q2[s, u],
+                                              get(s, 'ov', u, 'ov'))
+        return SimpleNamespace(foo=foo, fvv=fvv, fov=fov, ring=ring, cross=cross, ladder=ladder)
+
     def residual(self, t1, t2, dress=None, bare=True):
         """Connected terms (r1, r2) without the constant V.
 
         ``bare`` selects the terms linear in (t1, t2). ``dress`` = (q1, q2)
         adds the products of q and t. t1 = None leaves out all singles.
         With q = t the quadratic terms are those of CCD and QCISD."""
-        ein, get, spins = self.ein, self.get, self.spins()
-
-        def tt(x, s, u):
-            return x[s, u] if s <= u else x[u, s].transpose(1, 0, 3, 2)
-
-        q1, q2 = dress if dress is not None else (None, None)
+        ein, get, spins, tt = self.ein, self.get, self.spins(), _order
         foo = self.foo if bare else None
-        if q2 is not None:
-            foq = [sum(ein('inef,menf->mi', tt(q2, s, w), get(s, 'ov', w, 'ov'))
-                       for w in (0, 1)) for s in spins]
-            fvv = [-sum(ein('mnaf,menf->ae', tt(q2, s, w), get(s, 'ov', w, 'ov'))
-                        for w in (0, 1)) for s in spins]
-            if self.restricted:
-                foq, fvv = foq*2, fvv*2
+        dressed = self.dressed(*dress) if dress is not None else None
+        if dressed is not None:
+            foq, fvv = dressed.foo, dressed.fvv
             foo = foq if foo is None else [a+b for a, b in zip(foo, foq)]
 
         # terms with three virtual labels: one pass over (m e|a f)
@@ -279,11 +299,10 @@ class _Engine:
                 r1[s] -= ein('me,miae->ia', t1[s], get(s, 'oo', s, 'vv'))
             for s in spins if foo is not None else ():
                 r1[s] -= foo[s].T @ t1[s]
-            for s in spins if q2 is not None else ():
+            for s in spins if dressed is not None else ():
                 r1[s] += t1[s] @ fvv[s].T
                 for w in (0, 1):
-                    fov = sum(ein('nf,menf->me', q1[z], self.exchange(w, z)) for z in (0, 1))
-                    r1[s] += ein('imae,me->ia', tt(t2, s, w), fov)
+                    r1[s] += ein('imae,me->ia', tt(t2, s, w), dressed.fov(w))
 
         rings = {}
 
@@ -295,9 +314,8 @@ class _Engine:
                     x = get(w, 'ov', u, 'ov')
                     if w == u:
                         x = x-get(u, 'oo', u, 'vv').transpose(0, 3, 1, 2)
-                if q2 is not None:
-                    x = x+.5*sum(ein('jnbf,menf->mejb', tt(q2, u, z), self.exchange(w, z))
-                                 for z in (0, 1))
+                if dressed is not None:
+                    x = x+dressed.ring(w, u)
                 rings[w, u] = x
             return rings[w, u]
 
@@ -307,11 +325,11 @@ class _Engine:
             x = sum(ein('imae,mejb->iajb', tt(t2, s, w), ring(w, u)) for w in (0, 1))
             if s != u:                          # m and e of different spin
                 g = -get(s, 'oo', u, 'vv') if bare else 0.
-                if q2 is not None:
-                    g = g+.5*ein('infb,mfne->mibe', tt(q2, s, u), get(s, 'ov', u, 'ov'))
+                if dressed is not None:
+                    g = g+dressed.cross(s, u)
                 x += ein('mjae,mibe->iajb', t, g)
             f = .5 if s == u else 1.
-            if q2 is not None:
+            if dressed is not None:
                 x += f*ein('ijae,be->iajb', t, fvv[u])
             if foo is not None:
                 x -= f*ein('imab,mj->iajb', t, foo[u])
@@ -323,9 +341,8 @@ class _Engine:
         for s, u in self.pairs():
             t = t2[s, u]
             w = get(s, 'oo', u, 'oo') if bare else 0.
-            if q2 is not None:
-                w = w+(.5 if s == u else 1.)*ein('ijef,menf->minj', q2[s, u],
-                                                 get(s, 'ov', u, 'ov'))
+            if dressed is not None:
+                w = w+dressed.ladder(s, u)
             r = ein('mnab,minj->ijab', t, w)
             if bare:
                 r += self.ints.ladder(t, s, u)
@@ -379,6 +396,11 @@ class _Engine:
     def start(self):
         """First-order doubles."""
         return self.divide(None, {p: self.v2[p].copy() for p in self.pairs()})[1]
+
+
+def _order(t2, s, u):
+    """The doubles t2[i, j, a, b] with i, a of spin s and j, b of spin u."""
+    return t2[s, u] if s <= u else t2[u, s].transpose(1, 0, 3, 2)
 
 
 def _einsum(sub, a, b):
@@ -544,37 +566,46 @@ def _perturbation(eng, method, triples):
     return parts, s, d
 
 
-def _iterate(eng, method, conv_tol, conv_tol_normt, max_cycle, diis_space, log):
-    singles, quadratic, shift = METHODS[method]
+def _solve(eng, step, energy, t1, t2, conv_tol, conv_tol_normt, max_cycle, diis_space, log, name):
+    """DIIS iterations of (t1, t2) = step(t1, t2). Returns the last value of
+    ``energy(t2)``, convergence, cycles, |dt| and the amplitudes."""
     if eng.xp is np:
         from pyscf.lib.diis import DIIS
     else:
         from gpu4pyscf.lib.diis import DIIS
     adiis = DIIS()
     adiis.space, adiis.verbose = diis_space, 0
-    t1 = [eng.xp.zeros((len(o), len(v))) for o, v in zip(eng.eo, eng.ev)] if singles else None
-    t2 = eng.start()
-    e, conv, norm = eng.energy(t2), False, np.inf
-    log.info('MP2 energy = %.12f', e)
+    e, conv, norm = energy(t2), False, np.inf
     cycle = 0
     for cycle in range(1, max_cycle+1):
-        r1, r2 = eng.residual(t1, t2, (t1, t2) if quadratic else None)
-        eng.shifted(shift, t1, t2, r1, r2)
-        for p, r in r2.items():
-            r += eng.v2[p]
-        new = eng.pack(*eng.divide(r1, r2))
+        new = eng.pack(*step(t1, t2))
         norm = float(eng.xp.linalg.norm(new-eng.pack(t1, t2)))
         if not np.isfinite(norm):
             break
-        t1, t2 = eng.unpack(adiis.update(new), t1, t2)
-        last, e = e, eng.energy(t2)
-        log.info('cycle %d  E(%s) = %.12f  dE = %.3g  |dt| = %.3g', cycle, method, e, e-last, norm)
+        # DIIS drops overlaps of the changes below 1e-14, hence the scale
+        t1, t2 = eng.unpack(adiis.update(1e4*new)/1e4, t1, t2)
+        last, e = e, energy(t2)
+        log.info('cycle %d  E(%s) = %.12f  dE = %.3g  |dt| = %.3g', cycle, name, e, e-last, norm)
         if abs(e-last) < conv_tol and norm < conv_tol_normt:
             conv = True
             break
     if not conv:
-        log.warn('%s amplitudes not converged (|dt| = %.2g)', method, norm)
+        log.warn('%s amplitudes not converged (|dt| = %.2g)', name, norm)
     return e, conv, cycle, norm, t1, t2
+
+
+def _iterate(eng, method, *args):
+    singles, quadratic, shift = METHODS[method]
+
+    def step(t1, t2):
+        r1, r2 = eng.residual(t1, t2, (t1, t2) if quadratic else None)
+        eng.shifted(shift, t1, t2, r1, r2)
+        for p, r in r2.items():
+            r += eng.v2[p]
+        return eng.divide(r1, r2)
+
+    t1 = [eng.xp.zeros((len(o), len(v))) for o, v in zip(eng.eo, eng.ev)] if singles else None
+    return _solve(eng, step, eng.energy, t1, eng.start(), *args, method)
 
 
 def kernel(mf, method, *, frozen=0, auxbasis=None, conv_tol=1e-9, conv_tol_normt=1e-7,

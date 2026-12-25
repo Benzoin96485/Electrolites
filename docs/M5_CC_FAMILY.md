@@ -140,7 +140,7 @@ Three observations on ORCA:
 
 ## Limits
 
-- Energies only: no densities, gradients or properties.
+- Relaxed densities, dipoles and gradients are in [cc_family_grad](M6_CC_FAMILY_GRAD.md).
 - RHF and UHF in vacuum. ROHF, Kohn-Sham, GHF, solvent and periodic references are refused.
   Fractional occupations and noncanonical orbitals too.
 - The host triples hold the $ov^3$ integrals in memory, and with exact integrals the GPU
