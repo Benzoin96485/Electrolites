@@ -16,8 +16,10 @@ def rhf():
 @pytest.mark.parametrize('fitted', [False, True])
 def test_matches_cpu(rhf, fitted, monkeypatch):
     from gpu4pyscf.cc import ccsd_incore
+    import electrolites
     from electrolites import steom
     from electrolites.dfccsd import DFCCSD
+    electrolites.patch_all()
     cpu = cc.CCSD(rhf, frozen=2)
     if fitted:
         cpu = cpu.density_fit(auxbasis=df.make_auxbasis(rhf.mol, mp2fit=True))

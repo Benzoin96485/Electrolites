@@ -313,7 +313,7 @@ class STEOM:
 
     def _build(self, triplet, method):
         h = self._h
-        xp = array_module(self._cc.t1 if _gpu(self._cc) else h.Fov)
+        xp = array_module(h.Fov)
         ein = _einsum(xp)
         no, nv = h.Fov.shape
         qo, qv = xp.asarray(self.active_occ), xp.asarray(self.active_vir)
