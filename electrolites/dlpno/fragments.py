@@ -166,6 +166,9 @@ class FragmentPlan:
         self.subsystem = None
         self.strong_model = 'projected'
         self.weak_only = False
+        # LED keeps the occupied-orbital resolution of the ledger for ADLD.
+        self.led_requested = False
+        self.orbital_pairs, self.orbital_triples = {}, []
         self.no_triples = frozenset(_index(i, n, 'fragment') for i in
                                     (() if no_triples is None else no_triples))
         self.levels = np.full((n, n), opt['PNO'], dtype=object)
@@ -224,6 +227,7 @@ class FragmentPlan:
         solver.de_pno_total = solver.de_pno.sum()
         strong = active & solver.strong
         self.weak_dispersion += self._matrix(self.i[strong], self.j[strong], solver.de_pno[strong])
+        self._keep('hfld_trunc', self.i[strong], self.j[strong], solver.de_pno[strong])
         if self.strong_model == 'pair_domain':
             solver.pair_domains = PairDomains.build(solver, strong, self.fixed_weak)
             # The fixed MP2 ledger already includes all weak-pair PNO losses.
@@ -275,6 +279,7 @@ class FragmentPlan:
             # Do not charge it for disconnected CC singles products.
             self.weak_dispersion = (self.pair_terms['dipole'] + self.pair_terms['sc_lmp2']
                                     + self._matrix(self.i[weak], self.j[weak], mp2))
+            self._keep('hfld_weak', self.i[weak], self.j[weak], mp2)
         elif getattr(solver, 'stop_after', None) == 'mp2':
             self.record_mp2(solver, energies)
 
@@ -304,6 +309,8 @@ class FragmentPlan:
         self.lmo_fragments = f = pop.argmax(axis=0)
         self.exclude_triples = np.isin(f, list(self.no_triples))
         self.pair_terms, self.triple_terms = {}, {}
+        self.orbital_pairs, self.orbital_triples = {}, []
+        distant = []
         self.mask = np.eye(solver.n, dtype=bool)
 
         def thresholds(key):
@@ -322,8 +329,16 @@ class FragmentPlan:
             self.mask[i, omitted] = False
             weights = np.where(self.mask[i] | omitted, 0., solver.dip_e[i])
             tail[a] += np.bincount(f, weights=weights, minlength=self.nfrag)
+            if self.led_requested:
+                k = np.flatnonzero(weights)
+                distant.append((np.full(len(k), i), k, weights[k]))
         if self.subsystem is not None:
             tail[self.subsystem[:, None] == self.subsystem] = 0.
+        if distant:
+            i, j, e = map(np.concatenate, zip(*distant))
+            if self.subsystem is not None:
+                e = np.where(self.subsystem[f[i]] == self.subsystem[f[j]], 0., e)
+            self._keep('dipole', i, j, e)
         self.pair_terms['dipole'] = np.triu(tail) + np.tril(tail, -1).T
 
     def set_pairs(self, solver, mask, *, crude):
@@ -383,7 +398,12 @@ class FragmentPlan:
         np.add.at(out, (np.minimum(a, b), np.maximum(a, b)), values)
         return out
 
+    def _keep(self, name, i, j, values):
+        if self.led_requested:
+            self.orbital_pairs[name] = (i, j, np.array(values, dtype=float))
+
     def _add_pairs(self, name, i, j, values):
+        self._keep(name, i, j, values)
         out = self.pair_terms[name] = self._matrix(i, j, values)
         return float(out.sum())
 
@@ -411,6 +431,10 @@ class FragmentPlan:
 
     def record_triples(self, name, triplets, energies):
         terms = self.triple_terms[name] = {}
+        if self.led_requested:
+            triplets = [tuple(map(int, t)) for t in triplets]
+            energies = np.array([float(e) for e in energies])
+            self.orbital_triples.append((np.array(triplets, dtype=int).reshape(-1, 3), energies))
         for triplet, e in zip(triplets, energies, strict=True):
             key = tuple(sorted(int(self.lmo_fragments[i]) for i in triplet))
             terms[key] = terms.get(key, 0.) + float(e)

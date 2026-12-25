@@ -1,0 +1,572 @@
+{
+ "program": "ORCA 7.0.0",
+ "unit": "hartree; geometries in angstrom",
+ "settings": "! PBE def2-SVP VeryTightSCF NoRI DefGrid3 <D3BJ|D3ZERO|D4|ABC|NL|SCNL> ADLD (or EDA); scnl_fine: VdwIntAcc 8.0, VdwAngularGrid 6, unpruned",
+ "nl_parameters": [
+  6.4,
+  0.0093
+ ],
+ "dft_d": {
+  "water": {
+   "geometry": "O 0.00736774224494 0.01160693915772 0.01654049355157\nH 0.96923953706804 0.01163512314627 -0.00786387302697\nH -0.23645852051665 0.94172445362186 -0.01797690491825\nO -0.98965374142797 -1.29474095640989 2.41552530001642\nH -0.69837507632022 -0.90508483715064 1.57804074703869\nH -1.52582551183659 -2.04783550111168 2.15519678840530",
+   "atoms": {
+    "d3bj": [
+     -0.00030951,
+     -0.00018767,
+     -0.000186936,
+     -0.000272342,
+     -0.000250949,
+     -0.000160789
+    ],
+    "d3zero": [
+     -0.00015265,
+     -9.8762e-05,
+     -9.7786e-05,
+     -0.000167238,
+     -0.000111564,
+     -7.0431e-05
+    ],
+    "d4+atm": [
+     -0.000334282,
+     -8.4155e-05,
+     -8.3816e-05,
+     -0.000307764,
+     -0.000103697,
+     -7.8848e-05
+    ],
+    "d3bj+atm": [
+     -0.000309518,
+     -0.000187576,
+     -0.000186849,
+     -0.000272295,
+     -0.000251053,
+     -0.000160795
+    ],
+    "d3zero+atm": [
+     -0.000152658,
+     -9.8669e-05,
+     -9.7699e-05,
+     -0.00016719,
+     -0.000111669,
+     -7.0437e-05
+    ]
+   },
+   "nl": [
+    -0.003506501,
+    -0.000906425,
+    -0.000891401,
+    -0.003499945,
+    -0.001231914,
+    -0.000917665
+   ],
+   "scnl": [
+    -0.003507168,
+    -0.000906754,
+    -0.000891718,
+    -0.003500477,
+    -0.00123329,
+    -0.000918012
+   ],
+   "scnl_fine": [
+    -0.003512044,
+    -0.000896443,
+    -0.000900578,
+    -0.00349996,
+    -0.001232427,
+    -0.000915861
+   ]
+  },
+  "methane": {
+   "geometry": "C 0 0 0\nH 0.629 0.629 0.629\nH -0.629 -0.629 0.629\nH -0.629 0.629 -0.629\nH 0.629 -0.629 -0.629\nC 0 0 3.7\nH 0 0 2.61\nH 1.02766 0 4.06333\nH -0.51383 0.88998 4.06333\nH -0.51383 -0.88998 4.06333",
+   "atoms": {
+    "d3bj": [
+     -0.000507234,
+     -0.000337914,
+     -0.000337974,
+     -0.000250969,
+     -0.000250959,
+     -0.000509652,
+     -0.00039985,
+     -0.000258505,
+     -0.000258027,
+     -0.000258981
+    ],
+    "d3zero": [
+     -0.00015347,
+     -0.000139908,
+     -0.000139997,
+     -6.3387e-05,
+     -6.3372e-05,
+     -0.00017395,
+     -0.000169781,
+     -7.2237e-05,
+     -7.1305e-05,
+     -7.3139e-05
+    ],
+    "d4+atm": [
+     -0.000519771,
+     -0.000233651,
+     -0.000233676,
+     -0.000170932,
+     -0.000170925,
+     -0.000523705,
+     -0.000271771,
+     -0.000177176,
+     -0.000176915,
+     -0.000177435
+    ],
+    "d3bj+atm": [
+     -0.000507094,
+     -0.00033767,
+     -0.000337728,
+     -0.000250825,
+     -0.000250812,
+     -0.000509513,
+     -0.000400539,
+     -0.000257992,
+     -0.000257507,
+     -0.000258476
+    ],
+    "d3zero+atm": [
+     -0.000153331,
+     -0.000139664,
+     -0.00013975,
+     -6.3242e-05,
+     -6.3225e-05,
+     -0.00017381,
+     -0.000170469,
+     -7.1724e-05,
+     -7.0786e-05,
+     -7.2633e-05
+    ]
+   },
+   "nl": [
+    -0.002056513,
+    -0.001200697,
+    -0.00116802,
+    -0.001084928,
+    -0.001075699,
+    -0.002125727,
+    -0.001302238,
+    -0.001079206,
+    -0.001077423,
+    -0.001071465
+   ],
+   "scnl": [
+    -0.002056997,
+    -0.001202198,
+    -0.001169426,
+    -0.001085654,
+    -0.001076411,
+    -0.002126176,
+    -0.001304601,
+    -0.001080029,
+    -0.001078222,
+    -0.00107226
+   ],
+   "scnl_fine": [
+    -0.002120569,
+    -0.001179422,
+    -0.001164711,
+    -0.00107347,
+    -0.001056722,
+    -0.002102052,
+    -0.001318425,
+    -0.001076413,
+    -0.001082352,
+    -0.001077292
+   ]
+  }
+ },
+ "led": {
+  "hfld_water_limit_fixed": {
+   "method": "hfld",
+   "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart ADLD\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  AD_Mulliken true\n  AD_Loewdin true\n  PrintLevel 3\n  DoLEDHF True\n  LocTolLed 1e-12\n  LocRandom 0\n  LocTolRel 1e-12\n  LocTol 1e-12\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nO(1)  0 0 0\nH(1)  0 0 .96\nH(1)  .93 0 -.24\nO(2)  0 0 2.9\nH(2)  .8 .4 3.3\nH(2)  -.8 .4 3.3\n*\n",
+   "mulliken": [
+    -0.00034529088063,
+    -0.00012844081606,
+    -2.3442379489e-05,
+    -0.00042072012619,
+    -3.9245398498e-05,
+    -3.7208551493e-05
+   ],
+   "loewdin": [
+    -0.00034872278782,
+    -0.00012636354238,
+    -2.2087745983e-05,
+    -0.00042250965465,
+    -3.8241156947e-05,
+    -3.6423264582e-05
+   ]
+  },
+  "hfld_water_limit_pm": {
+   "method": "hfld",
+   "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart ADLD\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  AD_Mulliken true\n  AD_Loewdin true\n  PrintLevel 3\n  DoLEDHF True\n  LocTolLed 1e-12\n  LocRandom 0\n  LocTolRel 1e-12\n  LocTol 1e-12\n  LED 1\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nO(1)  0 0 0\nH(1)  0 0 .96\nH(1)  .93 0 -.24\nO(2)  0 0 2.9\nH(2)  .8 .4 3.3\nH(2)  -.8 .4 3.3\n*\n",
+   "mulliken": [
+    -0.00033703530169,
+    -0.00012386986859,
+    -2.3129796118e-05,
+    -0.00041064540499,
+    -3.7678240483e-05,
+    -3.5711320922e-05
+   ],
+   "loewdin": [
+    -0.00034037522009,
+    -0.00012186652085,
+    -2.1793225451e-05,
+    -0.00041236323273,
+    -3.6714100581e-05,
+    -3.495763308e-05
+   ]
+  },
+  "hfld_water_fixed": {
+   "method": "hfld",
+   "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart ADLD\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  AD_Mulliken true\n  AD_Loewdin true\n  PrintLevel 3\n  DoLEDHF True\n  LocTolLed 1e-12\n  LocRandom 0\n  LocTolRel 1e-12\n  LocTol 1e-12\nend\n* xyz 0 1\nO(1)  0 0 0\nH(1)  0 0 .96\nH(1)  .93 0 -.24\nO(2)  0 0 2.9\nH(2)  .8 .4 3.3\nH(2)  -.8 .4 3.3\n*\n",
+   "mulliken": [
+    -0.00039689929174,
+    -0.000131733726,
+    -2.9933546316e-05,
+    -0.00047678802921,
+    -4.1880176715e-05,
+    -3.989835813e-05
+   ],
+   "loewdin": [
+    -0.00040075955157,
+    -0.00012960319608,
+    -2.8203816414e-05,
+    -0.00047870174681,
+    -4.0808514426e-05,
+    -3.905630282e-05
+   ]
+  },
+  "hfld_heoh": {
+   "method": "hfld",
+   "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart ADLD\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  AD_Mulliken true\n  AD_Loewdin true\n  PrintLevel 3\n  DoLEDHF True\n  LocTolLed 1e-12\n  LocRandom 0\n  LocTolRel 1e-12\n  LocTol 1e-12\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 2\nHe(1) 0 0 0\nO(2) 0 0 2.4\nH(2) .2 0 3.34\n*\n",
+   "mulliken": [
+    -8.6291148759e-05,
+    -7.8379669102e-05,
+    -7.9114796568e-06
+   ],
+   "loewdin": [
+    -8.6291148759e-05,
+    -7.86603451e-05,
+    -7.6308036583e-06
+   ]
+  },
+  "hfld_heh2": {
+   "method": "hfld",
+   "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart ADLD\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  AD_Mulliken true\n  AD_Loewdin true\n  PrintLevel 3\n  DoLEDHF True\n  LocTolLed 1e-12\n  LocRandom 0\n  LocTolRel 1e-12\n  LocTol 1e-12\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 2\nHe(1) 0 0 0\nHe(1) 0 0 2.1\nH(2) 0 1.8 1.3\n*\n",
+   "mulliken": [
+    -2.6203213693e-05,
+    -5.6453577874e-05,
+    -8.2656791567e-05
+   ],
+   "loewdin": [
+    -2.6203213693e-05,
+    -5.6453577874e-05,
+    -8.2656791567e-05
+   ]
+  },
+  "hfld_he_formamide": {
+   "method": "hfld",
+   "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart ADLD\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  AD_Mulliken true\n  AD_Loewdin true\n  PrintLevel 3\n  DoLEDHF True\n  LocTolLed 1e-12\n  LocRandom 0\n  LocTolRel 1e-12\n  LocTol 1e-12\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nC(1) 0 0.42 0\nO(1) 1.19 0.23 0\nN(1) -0.94 -0.56 0\nH(1) -0.45 1.43 0\nH(1) -0.65 -1.53 0\nH(1) -1.92 -0.33 0\nHe(2) 0 0 3.0\n*\n",
+   "mulliken": [
+    -1.9468619057e-05,
+    -2.3576758796e-05,
+    -2.5649759247e-05,
+    -5.1343706263e-06,
+    -2.1651010556e-06,
+    -2.008444269e-06,
+    -7.8003053051e-05
+   ],
+   "loewdin": [
+    -2.0595889382e-05,
+    -2.3588113896e-05,
+    -2.4389476164e-05,
+    -5.2032181199e-06,
+    -2.21460869e-06,
+    -2.0117467989e-06,
+    -7.8003053051e-05
+   ]
+  },
+  "hfld_he_ozone": {
+   "method": "hfld",
+   "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart ADLD\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  AD_Mulliken true\n  AD_Loewdin true\n  PrintLevel 3\n  DoLEDHF True\n  LocTolLed 1e-12\n  LocRandom 0\n  LocTolRel 1e-12\n  LocTol 1e-12\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nO(1) 0 0 0\nO(1) 1.09 0.67 0\nO(1) -1.09 0.67 0\nHe(2) 0.3 0.2 2.9\n*\n",
+   "mulliken": [
+    -2.8604979342e-05,
+    -2.2713220909e-05,
+    -1.7713277022e-05,
+    -6.9031477273e-05
+   ],
+   "loewdin": [
+    -2.7145337221e-05,
+    -2.3508660553e-05,
+    -1.8377479499e-05,
+    -6.9031477273e-05
+   ]
+  },
+  "hfld_he_n2o": {
+   "method": "hfld",
+   "input": "! HFLD def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart ADLD\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  AD_Mulliken true\n  AD_Loewdin true\n  PrintLevel 3\n  DoLEDHF True\n  LocTolLed 1e-12\n  LocRandom 0\n  LocTolRel 1e-12\n  LocTol 1e-12\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nN(1) 0 0 0\nN(1) 0 0 1.13\nO(1) 0 0 2.31\nHe(2) 2.9 0 0.9\n*\n",
+   "mulliken": [
+    -2.8903076213e-05,
+    -2.3483019851e-05,
+    -2.3700795694e-05,
+    -7.6086891757e-05
+   ],
+   "loewdin": [
+    -3.0136267155e-05,
+    -2.4502252762e-05,
+    -2.144837184e-05,
+    -7.6086891757e-05
+   ]
+  },
+  "led_he2_tight_led": {
+   "method": "ccsd",
+   "input": "! DLPNO-CCSD LED def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart TightPNO ADLD\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  AD_Mulliken true\n  AD_Loewdin true\n  PrintLevel 3\n  LocTolLed 1e-12\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nHe(1)  0 0 0\nHe(2)  0 0 2.1\n*\n",
+   "mulliken": [
+    -4.7002784644e-05,
+    -4.7002784644e-05
+   ],
+   "loewdin": [
+    -4.7002784644e-05,
+    -4.7002784644e-05
+   ],
+   "correlation_mulliken": [
+    -0.032475298376,
+    -0.032475298376
+   ],
+   "correlation_loewdin": [
+    -0.032475298376,
+    -0.032475298376
+   ]
+  },
+  "led_hydrogen_tight_led": {
+   "method": "ccsd",
+   "input": "! DLPNO-CCSD LED def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart TightPNO ADLD\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  AD_Mulliken true\n  AD_Loewdin true\n  PrintLevel 3\n  LocTolLed 1e-12\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nH(1)  -.37 0 0\nH(1)  .37 0 0\nH(2)  0 -.37 2.9\nH(2)  0 .37 2.9\n*\n",
+   "mulliken": [
+    -1.9710123772e-05,
+    -1.9710123772e-05,
+    -1.9710123772e-05,
+    -1.9710123772e-05
+   ],
+   "loewdin": [
+    -1.9710123772e-05,
+    -1.9710123772e-05,
+    -1.9710123772e-05,
+    -1.9710123772e-05
+   ],
+   "correlation_mulliken": [
+    -0.017265676767,
+    -0.017265676767,
+    -0.017265676767,
+    -0.017265676767
+   ],
+   "correlation_loewdin": [
+    -0.017265676767,
+    -0.017265676767,
+    -0.017265676767,
+    -0.017265676767
+   ]
+  },
+  "led_water_tight_led": {
+   "method": "ccsd",
+   "input": "! DLPNO-CCSD LED def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart TightPNO ADLD\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  AD_Mulliken true\n  AD_Loewdin true\n  PrintLevel 3\n  LocTolLed 1e-12\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nO(1)  0 0 0\nH(1)  0 0 .96\nH(1)  .93 0 -.24\nO(2)  0 0 2.9\nH(2)  .8 .4 3.3\nH(2)  -.8 .4 3.3\n*\n",
+   "mulliken": [
+    -0.00039305204038,
+    -0.00014964088578,
+    -2.5716789288e-05,
+    -0.00048450907203,
+    -4.3260649021e-05,
+    -4.0639994403e-05
+   ],
+   "loewdin": [
+    -0.00039695825479,
+    -0.0001472207328,
+    -2.4230727862e-05,
+    -0.00048647376644,
+    -4.2153662183e-05,
+    -3.9782286829e-05
+   ],
+   "correlation_mulliken": [
+    -0.16577689699,
+    -0.021283696383,
+    -0.023787278915,
+    -0.16853455841,
+    -0.022683673236,
+    -0.022454380492
+   ],
+   "correlation_loewdin": [
+    -0.16749568317,
+    -0.020939473607,
+    -0.022412715503,
+    -0.1695889057,
+    -0.022103225918,
+    -0.02198048052
+   ]
+  },
+  "t_water": {
+   "method": "ccsd(t)",
+   "input": "! DLPNO-CCSD(T) LED def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart TightPNO ADLD\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  AD_Mulliken true\n  AD_Loewdin true\n  PrintLevel 3\nend\n* xyz 0 1\nO(1)  0 0 0\nH(1)  0 0 .96\nH(1)  .93 0 -.24\nO(2)  0 0 2.9\nH(2)  .8 .4 3.3\nH(2)  -.8 .4 3.3\n*\n",
+   "mulliken": [
+    -0.00040792581405,
+    -0.00015304824732,
+    -2.5336343543e-05,
+    -0.00049812790891,
+    -4.5516938847e-05,
+    -4.304613426e-05
+   ],
+   "loewdin": [
+    -0.00041186505049,
+    -0.00015057298683,
+    -2.3872266422e-05,
+    -0.00050020227517,
+    -4.4352216325e-05,
+    -4.2137645076e-05
+   ],
+   "correlation_mulliken": [
+    -0.1680086783,
+    -0.021610394858,
+    -0.024146015758,
+    -0.17095763692,
+    -0.023038398261,
+    -0.022805029159
+   ],
+   "correlation_loewdin": [
+    -0.16975347805,
+    -0.021260888363,
+    -0.022750722504,
+    -0.17202846163,
+    -0.022448873966,
+    -0.022323728742
+   ]
+  },
+  "t_oh": {
+   "method": "ccsd(t)",
+   "input": "! DLPNO-CCSD(T) LED def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart TightPNO ADLD\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  AD_Mulliken true\n  AD_Loewdin true\n  PrintLevel 3\nend\n* xyz 0 2\nO(1)  0 0 0\nH(1)  0 0 .96\nH(1)  .93 0 -.24\nO(2)  0 0 2.9\nH(2)  .8 .4 3.3\n*\n",
+   "mulliken": [
+    -0.0003487016117,
+    -0.00012770472939,
+    -2.6823641112e-05,
+    -0.00046100564982,
+    -4.107958631e-05
+   ],
+   "loewdin": [
+    -0.00035328689854,
+    -0.00012466706803,
+    -2.5274619703e-05,
+    -0.00046181071562,
+    -4.0274849784e-05
+   ],
+   "correlation_mulliken": [
+    -0.16771736316,
+    -0.021953070796,
+    -0.024132184771,
+    -0.14510535459,
+    -0.021641304014
+   ],
+   "correlation_loewdin": [
+    -0.16963314629,
+    -0.021430881876,
+    -0.022738590564,
+    -0.14552930111,
+    -0.02121735749
+   ]
+  },
+  "t_hydrogen_limit": {
+   "method": "ccsd(t)",
+   "input": "! DLPNO-CCSD(T) LED def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart TightPNO ADLD\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  TCutTNO 1e-14\n  AD_Mulliken true\n  AD_Loewdin true\n  PrintLevel 3\n  LocTolLed 1e-12\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nH(1)  -.37 0 0\nH(1)  .37 0 0\nH(2)  0 -.37 2.9\nH(2)  0 .37 2.9\n*\n",
+   "mulliken": [
+    -1.9711941634e-05,
+    -1.9711941634e-05,
+    -1.9711941634e-05,
+    -1.9711941634e-05
+   ],
+   "loewdin": [
+    -1.9711941634e-05,
+    -1.9711941634e-05,
+    -1.9711941634e-05,
+    -1.9711941634e-05
+   ],
+   "correlation_mulliken": [
+    -0.017267269178,
+    -0.017267269178,
+    -0.017267269178,
+    -0.017267269178
+   ],
+   "correlation_loewdin": [
+    -0.017267269178,
+    -0.017267269178,
+    -0.017267269178,
+    -0.017267269178
+   ]
+  },
+  "t_water_limit": {
+   "method": "ccsd(t)",
+   "input": "! DLPNO-CCSD(T) LED def2-SVP def2-SVP/C NoRI NoCOSX VeryTightSCF NoAutoStart TightPNO ADLD\n%scf\n  ConvCheckMode 0\n  TolG 1.e-9\n  TolErr 1.e-9\n  TolE 1.e-12\n  TolRMSP 1.e-9\n  TolMaxP 1.e-8\n  MaxIter 150\nend\n%mdci\n  TCutTNO 1e-14\n  AD_Mulliken true\n  AD_Loewdin true\n  PrintLevel 3\n  LocTolLed 1e-12\n  TCutPairs 0\n  TCutPNO 1e-14\n  TCutMKN 0\n  TCutDO 0\n  TCutPreScr 0\n  UseFullLMP2Guess true\n  LMP2FCut 1e-9\n  LMP2TolE 1e-11\n  LMP2TolR 1e-10\n  STol 1e-10\nend\n* xyz 0 1\nO(1)  0 0 0\nH(1)  0 0 .96\nH(1)  .93 0 -.24\nO(2)  0 0 2.9\nH(2)  .8 .4 3.3\nH(2)  -.8 .4 3.3\n*\n",
+   "mulliken": [
+    -0.00039838442975,
+    -0.00015196154177,
+    -2.6106521415e-05,
+    -0.00049160152407,
+    -4.3943791573e-05,
+    -4.1280295048e-05
+   ],
+   "loewdin": [
+    -0.00040235039585,
+    -0.00014950385666,
+    -2.4597939064e-05,
+    -0.00049359841658,
+    -4.2819323957e-05,
+    -4.0409073921e-05
+   ],
+   "correlation_mulliken": [
+    -0.16802592987,
+    -0.021613767521,
+    -0.024147769747,
+    -0.17100163972,
+    -0.023041878274,
+    -0.022808158944
+   ],
+   "correlation_loewdin": [
+    -0.16977088552,
+    -0.02126420648,
+    -0.022752375138,
+    -0.17207261953,
+    -0.02245226493,
+    -0.022326792473
+   ]
+  }
+ },
+ "eda": {
+  "geometry": "O 0.00736774224494 0.01160693915772 0.01654049355157\nH 0.96923953706804 0.01163512314627 -0.00786387302697\nH -0.23645852051665 0.94172445362186 -0.01797690491825\nO -0.98965374142797 -1.29474095640989 2.41552530001642\nH -0.69837507632022 -0.90508483715064 1.57804074703869\nH -1.52582551183659 -2.04783550111168 2.15519678840530",
+  "fragments": [
+   [
+    0,
+    1,
+    2
+   ],
+   [
+    3,
+    4,
+    5
+   ]
+  ],
+  "d4": [
+   -0.000245106,
+   -3.0805e-05,
+   -3.0466e-05,
+   -0.000218451,
+   -5.0107e-05,
+   -2.5504e-05
+  ],
+  "scnl": [
+   -0.000251661,
+   -4.5171e-05,
+   -4.2854e-05,
+   -0.000176683,
+   -0.000293818,
+   -5.8218e-05
+  ]
+ }
+}
