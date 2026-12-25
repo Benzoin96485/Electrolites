@@ -143,13 +143,25 @@ class _Exact(_Ints):
         return v.reshape(x.shape+y.shape)
 
 
-class _Fitted(_Ints):
-    """(pq|rs) = sum_P B^P_pq B^P_rs on the host."""
+class _Factored(_Ints):
+    """(pq|rs) = sum_P B^P_pq B^P_rs with b[spin] = B[p, q, P]. B need not
+    be symmetric in p (creation) and q (annihilation)."""
+
+    def __init__(self, xp, b, nocc):
+        self.xp, self.b, self.nocc = xp, b, nocc
+        self.nmo = tuple(len(x) for x in b)
+
+    def _get(self, s, p, q, u, r, t):
+        x, y = self.b[s][p, q], self.b[u][r, t]
+        n = x.shape[-1]
+        return (x.reshape(-1, n) @ y.reshape(-1, n).T).reshape(x.shape[:2]+y.shape[:2])
+
+
+class _Fitted(_Factored):
+    """Density-fitted factors on the host."""
 
     def __init__(self, mol, auxbasis, c, nocc, restricted):
         from pyscf import df
-        self.xp, self.nocc = np, nocc
-        self.nmo = tuple(x.shape[1] for x in c)
         with_df = df.DF(mol, auxbasis)
         b = [[] for _ in c[:1 if restricted else 2]]
         for x in with_df.loop():
@@ -157,12 +169,7 @@ class _Fitted(_Ints):
             for out, cs in zip(b, c):
                 out.append(np.einsum('Pmq,mp->pqP', x @ cs, cs, optimize=True))
         b = [np.concatenate(x, axis=2) for x in b]
-        self.b = b*2 if restricted else b
-
-    def _get(self, s, p, q, u, r, t):
-        x, y = self.b[s][p, q], self.b[u][r, t]
-        n = x.shape[-1]
-        return (x.reshape(-1, n) @ y.reshape(-1, n).T).reshape(x.shape[:2]+y.shape[:2])
+        super().__init__(np, b*2 if restricted else b, nocc)
 
 
 def _name(s, xy, u, zw):
@@ -172,6 +179,7 @@ def _name(s, xy, u, zw):
 class _Engine:
     """The shared residual on one set of integrals. In the restricted case
     only the alpha singles and the alpha-beta doubles are computed."""
+    fvv = None                                  # off-diagonal f_ae (``pccsd``)
 
     def __init__(self, ints, eps, restricted, xp, foo=None):
         self.ints, self.restricted, self.xp = ints, restricted, xp
@@ -203,6 +211,10 @@ class _Engine:
         """(m e|n f) - delta_su (m f|n e)."""
         v = self.get(s, 'ov', u, 'ov')
         return v-v.transpose(0, 3, 2, 1) if s == u else v
+
+    def ph(self, w, u):
+        """(m e|b j) as [m, e, j, b] of the ring terms."""
+        return self.get(w, 'ov', u, 'ov')
 
     def pack2(self, t2):
         """Complete the restricted case from its alpha-beta block."""
@@ -270,11 +282,11 @@ class _Engine:
         adds the products of q and t. t1 = None leaves out all singles.
         With q = t the quadratic terms are those of CCD and QCISD."""
         ein, get, spins, tt = self.ein, self.get, self.spins(), _order
-        foo = self.foo if bare else None
+        foo, fvv = (self.foo, self.fvv) if bare else (None, None)
         dressed = self.dressed(*dress) if dress is not None else None
         if dressed is not None:
-            foq, fvv = dressed.foo, dressed.fvv
-            foo = foq if foo is None else [a+b for a, b in zip(foo, foq)]
+            foo, fvv = (y if x is None else [a+b for a, b in zip(x, y)]
+                        for x, y in ((foo, dressed.foo), (fvv, dressed.fvv)))
 
         # terms with three virtual labels: one pass over (m e|a f)
         r1 = None
@@ -299,8 +311,9 @@ class _Engine:
                 r1[s] -= ein('me,miae->ia', t1[s], get(s, 'oo', s, 'vv'))
             for s in spins if foo is not None else ():
                 r1[s] -= foo[s].T @ t1[s]
-            for s in spins if dressed is not None else ():
+            for s in spins if fvv is not None else ():
                 r1[s] += t1[s] @ fvv[s].T
+            for s in spins if dressed is not None else ():
                 for w in (0, 1):
                     r1[s] += ein('imae,me->ia', tt(t2, s, w), dressed.fov(w))
 
@@ -311,7 +324,7 @@ class _Engine:
             if (w, u) not in rings:
                 x = 0.
                 if bare:
-                    x = get(w, 'ov', u, 'ov')
+                    x = self.ph(w, u)
                     if w == u:
                         x = x-get(u, 'oo', u, 'vv').transpose(0, 3, 1, 2)
                 if dressed is not None:
@@ -329,7 +342,7 @@ class _Engine:
                     g = g+dressed.cross(s, u)
                 x += ein('mjae,mibe->iajb', t, g)
             f = .5 if s == u else 1.
-            if dressed is not None:
+            if fvv is not None:
                 x += f*ein('ijae,be->iajb', t, fvv[u])
             if foo is not None:
                 x -= f*ein('imab,mj->iajb', t, foo[u])
@@ -568,14 +581,14 @@ def _perturbation(eng, method, triples):
 
 def _solve(eng, step, energy, t1, t2, conv_tol, conv_tol_normt, max_cycle, diis_space, log, name):
     """DIIS iterations of (t1, t2) = step(t1, t2). Returns the last value of
-    ``energy(t2)``, convergence, cycles, |dt| and the amplitudes."""
+    ``energy(t1, t2)``, convergence, cycles, |dt| and the amplitudes."""
     if eng.xp is np:
         from pyscf.lib.diis import DIIS
     else:
         from gpu4pyscf.lib.diis import DIIS
     adiis = DIIS()
     adiis.space, adiis.verbose = diis_space, 0
-    e, conv, norm = energy(t2), False, np.inf
+    e, conv, norm = energy(t1, t2), False, np.inf
     cycle = 0
     for cycle in range(1, max_cycle+1):
         new = eng.pack(*step(t1, t2))
@@ -584,7 +597,7 @@ def _solve(eng, step, energy, t1, t2, conv_tol, conv_tol_normt, max_cycle, diis_
             break
         # DIIS drops overlaps of the changes below 1e-14, hence the scale
         t1, t2 = eng.unpack(adiis.update(1e4*new)/1e4, t1, t2)
-        last, e = e, energy(t2)
+        last, e = e, energy(t1, t2)
         log.info('cycle %d  E(%s) = %.12f  dE = %.3g  |dt| = %.3g', cycle, name, e, e-last, norm)
         if abs(e-last) < conv_tol and norm < conv_tol_normt:
             conv = True
@@ -605,7 +618,7 @@ def _iterate(eng, method, *args):
         return eng.divide(r1, r2)
 
     t1 = [eng.xp.zeros((len(o), len(v))) for o, v in zip(eng.eo, eng.ev)] if singles else None
-    return _solve(eng, step, eng.energy, t1, eng.start(), *args, method)
+    return _solve(eng, step, lambda _, t2: eng.energy(t2), t1, eng.start(), *args, method)
 
 
 def kernel(mf, method, *, frozen=0, auxbasis=None, conv_tol=1e-9, conv_tol_normt=1e-7,

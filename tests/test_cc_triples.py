@@ -140,12 +140,22 @@ class Engine:
             terms = ((full, com(ham, t)),
                      (full, com(ham if method == 'ccsdt-1a' else h1, t)),
                      (similar(ham, t1+t2+t3),) if method == 'ccsdt'
+                     else (com(ham, t), full) if method == 'ccsdt-4'
                      else (com(fock, t), *source[method]))
         energy = self.ref @ full(self.ref)
         return [self.bra[r] @ sum(x(self.ref) for x in group)
                 for r, group in enumerate(terms, 1)], energy
 
+    def cisdt(self):
+        """The lowest state of H among the determinants up to triples."""
+        basis = np.vstack([self.ref, *(self.bra[r] for r in (1, 2, 3))])
+        w, v = np.linalg.eigh(basis @ self.H @ basis.T)
+        v = v[1:, 0]/v[0, 0]
+        return w[0], np.split(v, np.cumsum([len(self.gap[r]) for r in (1, 2)]))
+
     def solve(self, method, amps=None):
+        if method == 'cisdt':
+            return self.cisdt()
         amps = amps or [np.zeros(len(self.gap[r])) for r in (1, 2, 3)]
         diis = lib.diis.DIIS()
         diis.space, diis.verbose = 8, 0
@@ -207,21 +217,23 @@ def test_full_ci_limits():
     three = _run('H 0 0 0; H 0 .2 1.1; H .3 1.3 1.6', basis='6-31g', kind='uhf', spin=1)
     exact = fci.FCI(three).kernel()[0]
     assert abs(_solve(three, 'ccsdt').e_tot-exact) < 1e-8
+    assert abs(_solve(three, 'cisdt').e_tot-exact) < 1e-8
     assert abs(_solve(three, 'cc3').e_tot-exact) > 1e-7
 
 
 def test_perturbation_order(chain):
     """E(lambda) for F + lambda (H-F): CC2 is exact through second order,
-    CC3 and CCSDT-n through fourth order."""
+    CC3 and CCSDT-1 to -3 through fourth order, CCSDT-4 through fifth,
+    CISDT through third."""
     f = _solve(chain, 'cc2').factors
     scales = np.array([.2, .1])
     energy = {m: np.array([_solve(chain, m, factors=f.scaled(x), conv_tol=1e-14,
                                   conv_tol_normt=1e-11).e_corr for x in scales])
               for m in METHODS}
-    for method in METHODS[:-1]:
+    for method in set(METHODS)-{'ccsdt'}:
         d = abs(energy[method]-energy['ccsdt'])
         order = np.log2(d[0]/d[1])
-        assert abs(order-(3 if method == 'cc2' else 5)) < .35, method
+        assert abs(order-{'cc2': 3, 'ccsdt-4': 6, 'cisdt': 4}.get(method, 5)) < .35, method
 
 
 @pytest.mark.parametrize('method', METHODS)
@@ -231,7 +243,7 @@ def test_rhf_equals_uhf(method, chain):
     assert abs(a.e_corr-b.e_corr) < 1e-9
 
 
-@pytest.mark.parametrize('method', ['cc2', 'cc3', 'ccsdt-2', 'ccsdt'])
+@pytest.mark.parametrize('method', ['cc2', 'cc3', 'ccsdt-2', 'ccsdt-4', 'ccsdt'])
 def test_size_consistency(method):
     one = 'Li 0 0 0; H 0 .3 1.5'
     two = one+'; Li 0 0 900; H .3 0 901.5'
@@ -306,7 +318,7 @@ def test_gpu(method, water):
     if method == 'cc2':
         np.testing.assert_allclose(a.excitation_energies(3)[0], b.excitation_energies(3)[0],
                                    atol=1e-8)
-    if method == 'ccsdt':
+    if method in ('ccsdt-4', 'ccsdt', 'cisdt'):
         c = _solve(gpu, method, frozen=1, auxbasis=aux, t3_storage='host')
         assert abs(c.e_corr-b.e_corr) < 1e-9
 
