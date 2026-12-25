@@ -17,7 +17,7 @@ import numpy as np
 from pyscf import gto
 
 from electrolites import trah
-from electrolites._population import host
+from electrolites._population import array_module, host
 
 WATER = 'O 0 0 0; H 0 .8 .6; H .1 -.75 .62'
 CUCL = '''Cu 0 0 1.7; Cu 0 0 -1.7; Cl 0 1.6 0; Cl 0 -1.6 0; Cl 1.55 0 3.2; Cl -1.55 0 3.2;
@@ -67,7 +67,7 @@ def guess(case, gpu):
     blocks of the flipped atoms in the high-spin density."""
     mf = build(case, gpu)
     if len(case) == 7:
-        return mf.get_init_guess()
+        return array_module(mf.get_ovlp()).asarray(mf.get_init_guess())
     high = build(case, gpu, case[7])
     trah.kernel(high, check=False)
     d = np.array(host(high.make_rdm1()))
@@ -100,10 +100,7 @@ def run(name, case, solver, gpu, dm):
     elif solver == 'ciah':
         so = mf.newton()
         so.max_cycle = 100
-        f = mf.get_fock(dm=dm)
-        extra = dict(x=mf.check_linear_dependency(mf.get_ovlp())) if gpu else {}
-        e, c = mf.eig(f, mf.get_ovlp(), **extra)
-        so.kernel(c, mf.get_occ(e, c))
+        so.kernel(*trah._guess(mf, dm))
         for k in ('mo_coeff', 'mo_occ', 'mo_energy', 'e_tot', 'converged'):
             setattr(mf, k, getattr(so, k))
     else:

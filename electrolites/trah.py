@@ -448,6 +448,7 @@ def _diis(mf, dm0, first, window, factor):
 def _guess(mf, dm0):
     dm = mf.get_init_guess(mf.mol, mf.init_guess) if dm0 is None else dm0
     h, s = mf.get_hcore(), mf.get_ovlp()
+    dm = array_module(s).asarray(dm)              # GPU4PySCF ROHF guesses are on the host
     f = mf.get_fock(h, s, mf.get_veff(mf.mol, dm), dm)
     extra = {}
     if hasattr(s, '__cuda_array_interface__'):
@@ -556,10 +557,13 @@ def _minimise(model, conv_tol, grad_tol, max_macro, max_micro, radius, max_radiu
         # Loose far away, superlinear close to the solution.
         tol = max(point.norm*min(.1, point.norm**.5), .1*grad_tol)
         move = None
-        accepted = False
+        accepted, retries = False, 0
         while not accepted:
             x, mu, predicted, residual = space.step(radius, tol, max_micro)
-            if point.norm <= grad_tol and move is None and (abs(predicted) <= conv_tol or mu < -1e-5):
+            # After a rejection the shorter step says nothing about convergence.
+            if point.norm <= grad_tol and move is None and (
+                    (retries == 0 and abs(predicted) <= conv_tol) or radius < 1e-5
+                    or 2*space.ritz(1)[0][0] < UNSTABLE):
                 out['converged'] = True
                 if not check:
                     out['status'] = 'converged'
@@ -592,12 +596,13 @@ def _minimise(model, conv_tol, grad_tol, max_macro, max_micro, radius, max_radiu
                 callback(dict(history[-1], macro=macro))
             if not accepted:
                 radius = .35*length
+                retries += 1
             elif not quiet:
                 if ratio < .25:
                     radius = .5*length
                 elif ratio > .75 and length > .9*radius:
                     radius = min(2*radius, max_radius)
-            if radius < 1e-7 or (not accepted and len(history) >= 3*max_macro):
+            if radius < 1e-6 or (not accepted and len(history) >= 3*max_macro):
                 out['status'] = 'no_descent'
                 break
         products += space.products
