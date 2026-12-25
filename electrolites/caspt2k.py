@@ -1,0 +1,158 @@
+"""CASPT2-K: FIC-CASPT2 with a zeroth-order Hamiltonian from Koopmans matrices.
+
+Kollmar, Sivalingam, Neese, J. Chem. Phys. 152, 214110 (2020). Classes that add
+an electron to the active space (A, B, E) use a Fock matrix F+ and those that
+remove one (C, F, G) use F-, chosen to reproduce the Koopmans matrices K+ and
+K-. All other parts are those of ``caspt2_gpu``. No empirical shift. See
+docs/M5_CASPT2K.md.
+"""
+import numpy as np
+import cupy as cp
+from pyscf import fci
+
+from electrolites import caspt2_gpu as C
+from electrolites._population import host
+
+__all__ = ['CASPT2K', 'koopmans_matrices', 'koopmans_fock']
+
+SECTOR = {'A': '+', 'B': '+', 'E': '+', 'C': '-', 'F': '-', 'G': '-'}
+
+
+def koopmans_matrices(h, g, fock, dm1, ee):
+    """K+_tu = sum_s <a_t [H, a_u^+]> and K-_tu = sum_s <a_t^+ [H, a_u]>.
+
+    Active orbitals only: h core-dressed one-electron integrals, g = (tu|vw),
+    fock the CASPT2 Fock matrix, dm1 = <E_tu> and ee = <E_tu E_vw>.
+    """
+    d2 = ee - np.einsum('uv,tw->tuvw', np.eye(len(h)), dm1)
+    km = -np.einsum('uv,tv->tu', h, dm1) - np.einsum('uvwx,tvwx->tu', g, d2)
+    return 2 * fock + km, km
+
+
+def koopmans_fock(kplus, kminus, dm1, ee, treg=1e-2):
+    """(F+, F-, smallest |x|): the solutions of the article's Eq. 19.
+
+    The unknowns are F_vw / (1 + delta_vw) with v >= w and the eigenvalues x of
+    the symmetric matrices X are inverted as x / (x^2 + treg^2) (Eqs. 21, 23).
+    treg = 0 gives the pseudo-inverse. For treg > 0 the result depends on the
+    active orbitals in which the matrices are given.
+    """
+    if not treg >= 0:
+        raise ValueError('treg must not be negative')
+    n = len(dm1)
+    one = np.eye(n)
+    cov = ee - np.einsum('tu,vw->tuvw', dm1, dm1)
+    t, u = np.tril_indices(n)
+    out, smallest = [], np.inf
+    for k, dens, sign in ((kplus, 2 * one - dm1, 1.), (kminus, dm1, -1.)):
+        # K_tu = sum_vw m[t, u, v, w] F_vw
+        m = sign * (np.einsum('uw,tv->tuvw', one, dens) - cov)
+        m = .5 * (m + m.transpose(1, 0, 2, 3))
+        x = (m + m.transpose(0, 1, 3, 2))[t, u][:, t, u]
+        w, c = np.linalg.eigh(.5 * (x + x.T))
+        if treg:
+            inv = w / (w * w + treg * treg)
+        else:
+            keep = abs(w) > 1e-10
+            inv = np.where(keep, 1. / np.where(keep, w, 1.), 0.)
+        y = c @ (inv * (c.T @ (.5 * (k + k.T))[t, u])) * (1 + (t == u))
+        f = np.zeros((n, n))
+        f[t, u] = f[u, t] = y
+        out.append(f)
+        smallest = min(smallest, abs(w).min())
+    return out[0], out[1], smallest
+
+
+def _rotate(x, u):
+    """x[p', q', ..] with every index of the new orbitals u back to the old."""
+    for _ in range(x.ndim):
+        x = cp.tensordot(x, u, axes=([0], [1]))
+    return x
+
+
+def _device_strings(ci, f, norb, nelec, base):
+    """``active_strings`` of F = sum_tu f_tu E_tu with a full matrix f, from
+    the orbitals that diagonalize it. ``base`` holds the strings without F."""
+    e, u = np.linalg.eigh(f)
+    c = fci.addons.transform_ci_for_orbital_rotation(ci, norb, nelec, u)
+    st = C.active_strings(c, e, norb, nelec)
+    u = cp.asarray(u)
+    return {k: _rotate(st[k], u) if 'F' in k else base[k] for k in list(st)}
+
+
+class CASPT2K(C.CASPT2):
+    """CASPT2-K on a CASSCF/CASCI reference.
+
+    Options as ``caspt2_gpu.CASPT2`` (backend, nfrozen, root, density_fit,
+    shift, imag_shift, coupled, metric, ...) except ipea and fock_dm_ao, and
+
+        treg : regularization of F+ and F- (default 1e-2, as published).
+        active_basis : orbitals in which it is applied, 'natural' (default,
+            as in ORCA) or 'canonical'. The article does not name them.
+
+    After ``kernel`` also fock_plus, fock_minus, koopmans_plus,
+    koopmans_minus (canonical active orbitals), min_x (smallest eigenvalue of
+    the linear equations) and min_denominator per class (of the unshifted
+    diagonal blocks, without the H class if that is not stored).
+    """
+
+    def __init__(self, mc, nfrozen=0, root=0, density_fit=None, auxbasis=None):
+        C.CASPT2.__init__(self, mc, nfrozen, root, density_fit, auxbasis)
+        self.treg = 1e-2
+        self.active_basis = 'natural'
+        self.min_denominator = None
+
+    def _strings(self, ci, n, nelec):
+        if self.active_basis not in ('natural', 'canonical'):
+            raise ValueError("active_basis must be 'natural' or 'canonical'")
+        base = C.CASPT2._strings(self, ci, n, nelec)
+        h, g, _ = self._active_hamiltonian(ci)
+        a = slice(self._data.off['a'], self._data.off['a'] + n)
+        fock = host(self._data.tensors['f'][a, a])
+        dm1, ee = host(base['E',]), host(base['E', 'E'])
+        kp, km = koopmans_matrices(h, g, fock, dm1, ee)
+        err = abs(km - km.T).max()
+        if err > 1e-5:
+            C.logger.warn(self, 'CASPT2-K: Koopmans matrices not symmetric (%.1e), '
+                          'the CI vector is not an eigenstate for these integrals', err)
+        u = np.eye(n)
+        if self.active_basis == 'natural':
+            self.ipea_basis = 'natural'
+            cact = self.mo_coeff[:, self.mc.ncore:self.mc.ncore + n]
+            u = self._ipea_orbitals(dm1, self._eps[1], cact)
+        fp, fm, self.min_x = koopmans_fock(
+            u.T @ kp @ u, u.T @ km @ u, u.T @ dm1 @ u,
+            np.einsum('pqrs,pt,qu,rv,sw->tuvw', ee, u, u, u, u, optimize=True), self.treg)
+        self.koopmans_plus, self.koopmans_minus = kp, km
+        self.fock_plus, self.fock_minus = u @ fp @ u.T, u @ fm @ u.T
+        self._sector = {}
+        for key, f in (('+', self.fock_plus), ('-', self.fock_minus)):
+            st = C.host_active_strings(ci, f, n, nelec) if self.backend == 'cpu' \
+                else _device_strings(ci, f, n, nelec, base)
+            self._sector[key] = f, st
+        return base
+
+    def _model_blocks(self, cls):
+        if cls not in SECTOR:
+            return C.CASPT2._model_blocks(self, cls)
+        f, st = self._sector[SECTOR[cls]]
+        data = C._model_data(cls, self.mc.ncas, st, f_act=f, xp=self.xp)
+        return C._model_blocks(cls, data, C._fock_terms, float(st['F',]))
+
+    def kernel(self, mo_coeff=None, ci=None):
+        """The correlation energy; also sets e_corr, e_tot and e_class."""
+        if self.ipea:
+            raise ValueError('CASPT2-K has no IPEA shift')
+        if self.fock_dm_ao is not None:
+            raise ValueError('CASPT2-K uses the density of the state itself')
+        C.CASPT2.kernel(self, mo_coeff, ci)
+        gaps = {}
+        for s in self._subs:
+            if s.D.size:
+                gaps[s.cls] = min(gaps.get(s.cls, np.inf), float(s.D.min()))
+        self.min_denominator = gaps
+        if gaps and min(gaps.values()) < .1:
+            cls = min(gaps, key=gaps.get)
+            C.logger.warn(self, 'CASPT2-K: denominator %.3f Eh in class %s, possible intruder '
+                          'state', gaps[cls], cls)
+        return self.e_corr

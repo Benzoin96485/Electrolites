@@ -81,9 +81,11 @@ def _density_terms(P, Q, sp, sq):
 
 # ------------------------------------------------------------- numbers
 class _Strings:
-    """<0|O1 O2 ...|0> for O in E, H_act, from two half strings."""
+    """<0|O1 O2 ...|0> for O in E, H_act, from two half strings. ``bra``,
+    the _Strings of another state, gives <bra|O1 O2 ...|0>."""
 
-    def __init__(self, ci, h, g, norb, nelec, xp):
+    def __init__(self, ci, h, g, norb, nelec, xp, bra=None):
+        self.bra = bra or self
         self.sp = FullSpace(norb, nelec)
         self.h, self.g, self.xp = h, g, xp
         self._half = {(): ci.reshape(self.sp.na, self.sp.nb)}
@@ -106,7 +108,7 @@ class _Strings:
             n, nd = self.sp.norb, self.sp.na * self.sp.nb
             ket = self._right(kinds[k:]).reshape(-1, nd)
             # (O1 O2)^+ = O2^+ O1^+, E_pq^+ = E_qp
-            bra = self._right(kinds[:k][::-1])
+            bra = self.bra._right(kinds[:k][::-1])
             m = kinds[:k].count('E')
             axes = list(range(2 * m))[::-1]
             bra = bra.transpose(axes + [2 * m, 2 * m + 1]).reshape(-1, nd)

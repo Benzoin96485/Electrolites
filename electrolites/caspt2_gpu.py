@@ -60,6 +60,7 @@ from pyscf.fci import cistring
 from pyscf.lib import logger
 
 from electrolites import mrpt2_sym as M
+from electrolites._population import host
 from electrolites.nevpt2_gpu import _Excitations
 
 CLASSES = 'ABCDEFGH'
@@ -298,6 +299,23 @@ def active_strings(civec, eps, norb, nelec, max_bytes=None):
     return s
 
 
+def host_active_strings(civec, eps, norb, nelec):
+    """``active_strings`` with NumPy (``mrpt2_ref.FullSpace``); ``eps`` may
+    also be a full matrix, F = sum_tu eps_tu E_tu."""
+    from electrolites.fic_mrci import _Strings
+    ci = np.ascontiguousarray(civec, dtype=np.float64)
+    # its opaque operator 'H' with zero ERIs is F
+    eps = np.asarray(eps)
+    f = np.diag(eps) if eps.ndim == 1 else eps
+    st = _Strings(ci, f, np.zeros((norb,) * 4), norb, nelec, np)
+    return {kinds: np.asarray(st(tuple('H' if k == 'F' else k
+                                       for k in kinds)))
+            for kinds in (('E',), ('F',), ('E', 'E'), ('F', 'E'), ('E', 'F'),
+                          ('F', 'E', 'E'), ('E', 'E', 'F'), ('E', 'F', 'E'),
+                          ('E', 'E', 'E'), ('E', 'F', 'E', 'E'),
+                          ('E', 'E', 'F', 'E'))}
+
+
 def _half_transition_strings(ci_bra, ci_ket, eps, norb, nelec,
                              max_bytes=None, same=False):
     """``active_strings`` between two states, <bra| O_1 ... O_k |ket>,
@@ -388,6 +406,19 @@ def transition_strings(ci_bra, ci_ket, norb, nelec, max_bytes=None):
     s['E', 'E'] = _pair(tv, n)
     s['E', 'E', 'E'] = cp.ascontiguousarray(r_t.transpose(1, 0, 2, 3, 4, 5))
     return s
+
+
+def host_transition_strings(ci_bra, ci_ket, norb, nelec):
+    """``transition_strings`` with NumPy."""
+    from electrolites.fic_mrci import _Strings
+    zero = np.zeros((norb,) * 2), np.zeros((norb,) * 4)
+    bra, ket = (np.ascontiguousarray(c, dtype=np.float64)
+                for c in (ci_bra, ci_ket))
+    st = _Strings(ket, *zero, norb, nelec, np,
+                  bra=_Strings(bra, *zero, norb, nelec, np))
+    out = {('E',) * k: st(('E',) * k) for k in (1, 2, 3)}
+    out[()] = float(np.vdot(bra, ket))
+    return out
 
 
 def _apply_h(vecs, h1, g, norb, nelec, out=None):
@@ -484,8 +515,9 @@ def dyall_strings(civec, h1, g, norb, nelec, max_bytes=None):
 class _Data:
     """What ``mrpt2_sym.contract_terms`` reads."""
 
-    def __init__(self, dims, off, tensors, strings, L=None, eri=None):
-        self.xp = cp
+    def __init__(self, dims, off, tensors, strings, L=None, eri=None,
+                 xp=cp):
+        self.xp = xp
         self.dims = dims
         self.off = off
         self.tensors = tensors
@@ -505,7 +537,7 @@ class _Data:
         the overlap, which ``contract_terms`` then multiplies into terms
         without active operators)."""
         out = _Data(self.dims, self.off, self.tensors, strings, L=self.L,
-                    eri=self.eri)
+                    eri=self.eri, xp=self.xp)
         out.eH = self.eH
         return out
 
@@ -517,6 +549,8 @@ def _pooled(fn):
     iteration.  The cached blocks are released afterwards."""
     @functools.wraps(fn)
     def run(*args, **kwargs):
+        if args[0].xp is np:
+            return fn(*args, **kwargs)
         try:        # it sets the global allocator on import: not inside
             import gpu4pyscf  # noqa: F401
         except ImportError:
@@ -560,7 +594,7 @@ class _Sub:
             for _, idx, _, _ in self.groups:
                 dt = np.int32 if idx.size == 0 or idx.max() < 2 ** 31 \
                     else np.int64
-                out.append(cp.asarray(idx.astype(dt, copy=False)))
+                out.append(idx.astype(dt, copy=False))
             self._dev['idx'] = out
         return self._dev['idx']
 
@@ -569,10 +603,11 @@ class _Sub:
         the GPU (kept for the last orbital energies)."""
         key = (ec.tobytes(), ev.tobytes())
         if self._dev.get('delta', (None,))[0] != key:
-            d = cp.zeros(self.next)
+            xp = cp.get_array_module(self.parts)
+            d = xp.zeros(self.next)
             for ix, e, sgn in ((self.parts, ev, 1.), (self.holes, ec, -1.)):
                 if ix.shape[1]:
-                    d += sgn * cp.asarray(e)[cp.asarray(ix)].sum(1)
+                    d += sgn * xp.asarray(e)[ix].sum(1)
             self._dev['delta'] = (key, d)
         return self._dev['delta'][1]
 
@@ -688,16 +723,17 @@ class _HBlock:
     i = j; a = b, i < j; a = b, i = j (one).  Raw elements outside
     them (a > b; a = b, i > j) repeat functions and are left zero."""
 
-    def __init__(self, basis, ec, ev):
+    def __init__(self, basis, ec, ev, xp=cp):
+        self.xp = xp
         self.basis = basis              # {sub-case name: (W (m, r), b)}
-        self.ec, self.ev = cp.asarray(ec), cp.asarray(ev)
+        self.ec, self.ev = self.xp.asarray(ec), self.xp.asarray(ev)
         self.nc, self.nv = len(ec), len(ev)
 
     def masks(self, a0, a1):
-        a = cp.arange(a0, a1)[:, None, None, None]
-        b = cp.arange(self.nv)[None, None, :, None]
-        i = cp.arange(self.nc)[None, :, None, None]
-        j = cp.arange(self.nc)[None, None, None, :]
+        a = self.xp.arange(a0, a1)[:, None, None, None]
+        b = self.xp.arange(self.nv)[None, None, :, None]
+        i = self.xp.arange(self.nc)[None, :, None, None]
+        j = self.xp.arange(self.nc)[None, None, None, :]
         return {'H pair-pair': (a < b) & (i < j),
                 'H pair-diag': (a < b) & (i == j),
                 'H diag-pair': (a == b) & (i < j),
@@ -710,28 +746,28 @@ class _HBlock:
         """[U0, U1] = W^T x region by region (zero outside); x may have
         leading axes (multistate)."""
         xt = x.swapaxes(-3, -1)                 # f(a, j, b, i)
-        u = [cp.zeros_like(x), cp.zeros_like(x)]
+        u = [self.xp.zeros_like(x), self.xp.zeros_like(x)]
         for name, m in masks.items():
             w, _ = self._w(name)
             for k in range(w.shape[1]):
                 val = w[0, k] * x
                 if w.shape[0] == 2:
                     val = val + w[1, k] * xt
-                u[k] += cp.where(m, val, 0.)
+                u[k] += self.xp.where(m, val, 0.)
         return u
 
     def raw(self, u, masks):
         """sum_k W[:, k] u_k on the raw functions (``coords``^T)."""
-        y = cp.zeros_like(u[0])
-        z = cp.zeros_like(u[0])
+        y = self.xp.zeros_like(u[0])
+        z = self.xp.zeros_like(u[0])
         for name, m in masks.items():
             w, _ = self._w(name)
             if w.shape[1] == 0:
                 continue
-            y += cp.where(m, sum(w[0, k] * u[k] for k in range(w.shape[1])),
+            y += self.xp.where(m, sum(w[0, k] * u[k] for k in range(w.shape[1])),
                           0.)
             if w.shape[0] == 2:
-                z += cp.where(m, sum(w[1, k] * u[k]
+                z += self.xp.where(m, sum(w[1, k] * u[k]
                                      for k in range(w.shape[1])), 0.)
         return y + z.swapaxes(-3, -1)
 
@@ -743,7 +779,7 @@ class _HBlock:
             for name, m in masks.items():
                 if self._w(name)[0].shape[1] > k:
                     p = m if p is None else p | m
-            out.append(cp.zeros_like(next(iter(masks.values())))
+            out.append(self.xp.zeros_like(next(iter(masks.values())))
                        if p is None else p)
         return out
 
@@ -754,11 +790,11 @@ class _HBlock:
               - ec[None, :, None, None] - ec[None, None, None, :])
         out = []
         for k in range(2):
-            d = cp.ones_like(dl)
+            d = self.xp.ones_like(dl)
             for name, m in masks.items():
                 b = self._w(name)[1]
                 if len(b) > k:
-                    d = cp.where(m, b[k] + dl, d)
+                    d = self.xp.where(m, b[k] + dl, d)
             out.append(d)
         return out
 
@@ -786,7 +822,7 @@ def orthonormal_basis(s, thresh=1e-10, scaled=True, dthresh=1e-10):
 
 
 def _model_data(cls, n, strings, f_act=None, h_act=None, g_act=None,
-                eh=0.):
+                eh=0., xp=cp):
     """``contract_terms`` data on the model external space of ``cls``
     (1-2 core / virtual orbitals, zero external Fock and integrals): the
     within-class matrices depend on the external indices only through
@@ -798,16 +834,16 @@ def _model_data(cls, n, strings, f_act=None, h_act=None, g_act=None,
     act = slice(mc, mc + n)
     tens = {}
     if f_act is not None:
-        f = cp.zeros((m, m))
-        f[act, act] = cp.asarray(f_act)
+        f = xp.zeros((m, m))
+        f[act, act] = xp.asarray(f_act)
         tens['f'] = f
     if h_act is not None:
-        tens['h'] = cp.asarray(h_act)
+        tens['h'] = xp.asarray(h_act)
     eri = None
     if g_act is not None:
-        eri = cp.zeros((m,) * 4)
-        eri[act, act, act, act] = cp.asarray(g_act)
-    data = _Data(dims, off, tens, strings, eri=eri)
+        eri = xp.zeros((m,) * 4)
+        eri[act, act, act, act] = xp.asarray(g_act)
+    data = _Data(dims, off, tens, strings, eri=eri, xp=xp)
     data.eH = eh
     return data
 
@@ -826,8 +862,8 @@ def _model_blocks(cls, data, terms_fn, e_ref):
             sq = int(np.prod(_shape(Q, dims)))
             s = M.contract_terms(_overlap_terms(P, Q), out, data)
             b = M.contract_terms(terms_fn(P, Q), out, data)
-            S[P, Q] = cp.asnumpy(s).reshape(sp, sq)
-            B[P, Q] = cp.asnumpy(b).reshape(sp, sq) - e_ref * S[P, Q]
+            S[P, Q] = host(s).reshape(sp, sq)
+            B[P, Q] = host(b).reshape(sp, sq) - e_ref * S[P, Q]
     return S, B
 
 
@@ -835,10 +871,26 @@ def _model_blocks(cls, data, terms_fn, e_ref):
 class _ExactERI:
     """(pq|rs) over the correlated orbitals, in memory (small systems)."""
 
-    def __init__(self, mol, c):
+    def __init__(self, mol, c, xp=cp):
         n = c.shape[1]
-        self.eri = cp.asarray(ao2mo.full(mol, c, compact=False)
+        self.eri = xp.asarray(ao2mo.full(mol, c, compact=False)
                               .reshape(n, n, n, n))
+
+
+class _HostDF:
+    """``lmo`` and ``get_jk`` of ``casscf_gpu.GPUDF`` with PySCF's DF."""
+
+    def __init__(self, mol, auxbasis=None):
+        from pyscf import df
+        self.df = df.DF(mol, auxbasis).build()
+
+    def get_jk(self, dms):
+        return self.df.get_jk(np.asarray(dms), hermi=1)
+
+    def lmo(self, c1, c2):
+        return np.concatenate([
+            np.einsum('Pmn,mi,nj->ijP', lib.unpack_tril(x), c1, c2,
+                      optimize=True) for x in self.df.loop()], axis=2)
 
 
 class _DFERI:
@@ -966,6 +1018,8 @@ class CASPT2(lib.StreamObject):
             average in XMS: what the MS-MR contraction uses).
         density_fit : None = as the reference.
         root : the CAS state (state-averaged references).
+        backend : 'gpu' (default) or 'cpu' (NumPy, small active spaces;
+            the same equations and conventions).
         fock_dm_ao : active-space density (AO basis) the Fock operator is
             built from; None (default) = the state's own (what ORCA does
             for each state of a state-averaged reference); XMS-CASPT2
@@ -1001,6 +1055,7 @@ class CASPT2(lib.StreamObject):
         self.root = root
         self.density_fit = density_fit
         self.auxbasis = auxbasis
+        self.backend = 'gpu'
         self.shift = 0.
         self.imag_shift = 0.
         self.ipea = 0.
@@ -1020,6 +1075,12 @@ class CASPT2(lib.StreamObject):
         self.e_corr = None
         self.e_class = None
         self.timing = {}
+
+    @property
+    def xp(self):
+        if self.backend not in ('cpu', 'gpu'):
+            raise ValueError("backend must be 'cpu' or 'gpu'")
+        return cp if self.backend == 'gpu' else np
 
     # ---------------------------------------------------- setup
     def _reference(self, mo_coeff=None, ci=None):
@@ -1057,8 +1118,8 @@ class CASPT2(lib.StreamObject):
         if nf:
             dms.append(2 * mo[:, :nf] @ mo[:, :nf].T)
         vj, vk = self._jk(np.asarray(dms))
-        vj = cp.asnumpy(vj) if isinstance(vj, cp.ndarray) else vj
-        vk = cp.asnumpy(vk) if isinstance(vk, cp.ndarray) else vk
+        vj = host(vj)
+        vk = host(vk)
         hcore = mc.get_hcore()
         f = mo.T @ (hcore + vj[0] - .5 * vk[0]) @ mo
         h = hcore + (vj[1] - .5 * vk[1] if nf else 0.)
@@ -1087,8 +1148,15 @@ class CASPT2(lib.StreamObject):
             else self.density_fit
 
     def _gpudf(self):
-        """GPU DF object of the right-hand side: the reference's own
-        ``GPUDF``, or one built once with its auxiliary basis."""
+        """DF object of the right-hand side: the reference's own
+        ``GPUDF``, or one built once with its auxiliary basis (on the
+        CPU a ``_HostDF``)."""
+        if self.backend == 'cpu':
+            if getattr(self, '_gdf', None) is None:
+                own = getattr(self.mc, 'with_df', None)
+                self._gdf = _HostDF(self.mol, self.auxbasis or
+                                    getattr(own, 'auxbasis', None))
+            return self._gdf
         from electrolites.casscf_gpu import GPUDF
         gdf = getattr(self.mc, 'with_df', None)
         if isinstance(gdf, GPUDF):
@@ -1144,6 +1212,26 @@ class CASPT2(lib.StreamObject):
         f, h = self._fock(mo, ci)
         return mo, ci, f, h
 
+    def _active_hamiltonian(self, ci):
+        """(h, g, dm1): core-dressed one-electron integrals and ERIs over
+        the active orbitals, consistent with the right-hand side's
+        integrals (exact or fitted)."""
+        data = self._data
+        n = self.mc.ncas
+        a = slice(data.off['a'], data.off['a'] + n)
+        if data.L is not None:
+            la = data.L('a', 'a')
+            g = self.xp.einsum('pqP,rsP->pqrs', la, la)
+        else:
+            g = data.eri[a, a, a, a]
+        g = host(g)
+        dm1 = self._fock_dm1(self.mo_coeff, ci)
+        f = host(data.tensors['f'][a, a])
+        # f = h_core-dressed + J(D_act) - K(D_act)/2 over the actives
+        h = f - np.einsum('rs,pqrs->pq', dm1, g) \
+            + .5 * np.einsum('rs,prsq->pq', dm1, g)
+        return h, g, dm1
+
     # ---------------------------------------------------- kernel
     def _prepare(self, mo_coeff, ci, log):
         """Reference, canonical orbitals, integrals, active strings and
@@ -1173,15 +1261,17 @@ class CASPT2(lib.StreamObject):
         t1 = time.perf_counter()
         dims = {'c': nc, 'a': n, 'v': nv}
         off = {'c': 0, 'a': nc, 'v': nc + n}
-        tens = {'f': cp.asarray(fc), 'h1': cp.asarray(h[corr, corr])}
+        tens = {'f': self.xp.asarray(fc), 'h1': self.xp.asarray(h[corr, corr])}
         if self._use_df():
             gdf = self._gpudf()
             blocks = {'c': mo[:, nf:ncore], 'a': mo[:, ncore:nocc],
                       'v': mo[:, nocc:]}
-            data = _Data(dims, off, tens, {}, L=_DFERI(gdf, blocks))
+            data = _Data(dims, off, tens, {}, L=_DFERI(gdf, blocks),
+                         xp=self.xp)
         else:
             data = _Data(dims, off, tens, {},
-                         eri=_ExactERI(self.mol, mo[:, corr]).eri)
+                         eri=_ExactERI(self.mol, mo[:, corr], self.xp).eri,
+                         xp=self.xp)
         self._data = data
         tm['integrals'] = time.perf_counter() - t1
 
@@ -1199,7 +1289,7 @@ class CASPT2(lib.StreamObject):
                 if P == 'H' and self._h_ranges is not None:
                     continue
                 if 0 in _shape(P, dims):
-                    V[P] = cp.zeros(0)
+                    V[P] = self.xp.zeros(0)
                     continue
                 V[P] = M.contract_terms(_rhs_terms(P), _free(P, 'b'),
                                         data).ravel()
@@ -1207,7 +1297,8 @@ class CASPT2(lib.StreamObject):
         tm['rhs'] = time.perf_counter() - t1
 
     def _strings(self, ci, n, nelec):
-        return active_strings(ci, self._eps[1], n, nelec)
+        fn = active_strings if self.backend == 'gpu' else host_active_strings
+        return fn(ci, self._eps[1], n, nelec)
 
     def _h_plan(self, nc, nv):
         """None (H class stored) or the [(a0, a1)] blocks of its first
@@ -1215,8 +1306,9 @@ class CASPT2(lib.StreamObject):
         mode = self.h_class
         if mode not in ('auto', 'store', 'blocks'):
             raise ValueError('h_class: %r' % mode)
-        free = cp.cuda.runtime.memGetInfo()[0] + \
-            cp.get_default_memory_pool().free_bytes()
+        if mode == 'auto' and self.backend == 'cpu':
+            return None
+        free = _free_bytes() if self.backend == 'gpu' else 4e9
         size = 8. * nc * nc * nv * nv
         if mode == 'store' or (mode == 'auto' and 12 * size < .5 * free) \
                 or nc * nv == 0:
@@ -1230,7 +1322,8 @@ class CASPT2(lib.StreamObject):
         """{(P, Q): S}, {(P, Q): H0 - E0} of class ``cls`` on its model
         external space."""
         st = self._data.strings
-        data = _model_data(cls, self.mc.ncas, st, f_act=np.diag(self._eps[1]))
+        data = _model_data(cls, self.mc.ncas, st, f_act=np.diag(self._eps[1]),
+                           xp=self.xp)
         return _model_blocks(cls, data, _fock_terms, float(st['F',]))
 
     def _subspaces(self, lindep=None):
@@ -1240,7 +1333,7 @@ class CASPT2(lib.StreamObject):
         ec, ea, ev = self._eps
         n = self.mc.ncas
         nc, nv = len(ec), len(ev)
-        dm1 = cp.asnumpy(self._data.strings['E',])
+        dm1 = host(self._data.strings['E',])
         # active basis of the IPEA shift (it is not invariant to active
         # rotations): natural orbitals (ORCA) or the canonical ones
         if self.ipea:
@@ -1268,7 +1361,7 @@ class CASPT2(lib.StreamObject):
             S, B = cache[cls]
             model = self._subcase_list(cls, n, *_MODEL[cls])
             real = model if cls == 'H' and blocks else \
-                self._subcase_list(cls, n, nc, nv, cp)
+                self._subcase_list(cls, n, nc, nv, self.xp)
             for sm, sr in zip(model, real):
                 sr = copy.copy(sr)          # W, b, D below are per call
                 if sr.next == 0:
@@ -1298,13 +1391,13 @@ class CASPT2(lib.StreamObject):
                 if cls == 'H' and blocks:
                     hbasis[sr.name] = (tr.T @ x @ u, w)
                     continue
-                sr.W = cp.asarray(tr.T @ x @ u)
+                sr.W = self.xp.asarray(tr.T @ x @ u)
                 sr.b = w
                 sr.rank = len(w)
-                sr.D = cp.asarray(w)[:, None] + sr.delta(ec, ev)[None, :]
+                sr.D = self.xp.asarray(w)[:, None] + sr.delta(ec, ev)[None, :]
                 subs.append(sr)
         if blocks:
-            subs.h = _HBlock(hbasis, ec, ev)
+            subs.h = _HBlock(hbasis, ec, ev, self.xp)
         return subs
 
     def _subcase_list(self, cls, n, nc, nv, xp=np):
@@ -1344,7 +1437,7 @@ class CASPT2(lib.StreamObject):
                 cv = hb.coords(self._h_rhs(a0, a1), masks)
             cr = None
             if raw is not None:
-                r = cp.zeros((a1 - a0, nc, nv, nc))
+                r = self.xp.zeros((a1 - a0, nc, nv, nc))
                 for Q in _h_partners():
                     if raw[Q].size:
                         M.contract_terms(
@@ -1379,18 +1472,18 @@ class CASPT2(lib.StreamObject):
     def _h_energy(self, cv, u, D):
         """The H class's E2 terms in one block: v.u - shift u.u -
         imag^2 sum u^2 / (D + shift), and u.u."""
-        e = sum(float(cp.sum(c * x)) for c, x in zip(cv, u))
-        uu = sum(float(cp.sum(x * x)) for x in u)
+        e = sum(float(self.xp.sum(c * x)) for c, x in zip(cv, u))
+        uu = sum(float(self.xp.sum(x * x)) for x in u)
         e -= self.shift * uu
         if self.imag_shift:
             e -= self.imag_shift ** 2 * sum(
-                float(cp.sum(x * x / (d + self.shift)))
+                float(self.xp.sum(x * x / (d + self.shift)))
                 for x, d in zip(u, D))
         return e, uu
 
     def _raw_zero(self, skip_h=True):
         dims = self._data.dims
-        return {P: cp.zeros(int(np.prod(_shape(P, dims))))
+        return {P: self.xp.zeros(int(np.prod(_shape(P, dims))))
                 for cls in CLASSES for P in PATTERNS[cls]
                 if not (skip_h and P == 'H')}
 
@@ -1408,7 +1501,7 @@ class CASPT2(lib.StreamObject):
             den = self._h_den(D)
             u = [-(c + r if cr is not None else c) / d
                  for c, r, d in zip(cv, cr or cv, den)]
-            out += [sum(float(cp.sum(a * b)) for a, b in zip(c, u))
+            out += [sum(float(self.xp.sum(a * b)) for a, b in zip(c, u))
                     for c in ce]
         return out
 
@@ -1463,16 +1556,16 @@ class CASPT2(lib.StreamObject):
             # equations solved, reduced ones with H eliminated) is second
             # order in the error of x, v.x alone first order
             for s, c, r, d in zip(subs, x, self._resid, den):
-                e_cl[s.cls] -= float(cp.sum(c * r))
+                e_cl[s.cls] -= float(self.xp.sum(c * r))
                 if self.shift or self.imag_shift:
                     # the shift terms are not stationary at the solution
                     # x_s: -2 shift x_s.(x_s - x) [+ the imaginary
                     # shift's], with x_s - x ~ r / den
                     z = r / d
-                    e = self.shift * float(cp.sum(c * z))
+                    e = self.shift * float(self.xp.sum(c * z))
                     if self.imag_shift:
                         e += self.imag_shift ** 2 * float(
-                            cp.sum(c * z / (s.D + self.shift)))
+                            self.xp.sum(c * z / (s.D + self.shift)))
                     e_cl[s.cls] -= 2 * e
                     z = None
             if hb is not None:          # x_H = -D^-1 (v_H + C_HR x_R)
@@ -1493,7 +1586,7 @@ class CASPT2(lib.StreamObject):
         self.e_class = e_cl
         self.e_class_d = e_d
         self.e_corr = sum(e_cl.values())
-        self.norm = float(sum(cp.sum(a * a) for a in x)) + norm_h
+        self.norm = float(sum(self.xp.sum(a * a) for a in x)) + norm_h
         self.e_tot = self.e_ref + self.e_corr
         self.amplitudes = x
         tm['total'] = time.perf_counter() - t0
@@ -1582,8 +1675,8 @@ class CASPT2(lib.StreamObject):
 
     @staticmethod
     def _gather(raw, s):
-        return cp.concatenate([raw[g[0]][ix] for g, ix
-                               in zip(s.groups, s.device_idx())])
+        return cp.get_array_module(s.W).concatenate(
+            [raw[g[0]][ix] for g, ix in zip(s.groups, s.device_idx())])
 
     @staticmethod
     def _scatter(raw, s, val):
@@ -1597,10 +1690,10 @@ class CASPT2(lib.StreamObject):
         e = {cls: 0. for cls in CLASSES}
         for s, v, c in zip(subs, vt, x):
             d = s.D + self.shift
-            val = float(cp.sum(v * c))
-            val -= self.shift * float(cp.sum(c * c))
+            val = float(self.xp.sum(v * c))
+            val -= self.shift * float(self.xp.sum(c * c))
             if self.imag_shift:
-                val -= self.imag_shift ** 2 * float(cp.sum(c * c / d))
+                val -= self.imag_shift ** 2 * float(self.xp.sum(c * c / d))
             e[s.cls] += val
         return e
 
@@ -1612,7 +1705,7 @@ class CASPT2(lib.StreamObject):
         raw = self._raw_zero(skip_h=hb is not None)
         for s, c in zip(subs, x):
             self._scatter(raw, s, s.W @ c)
-        sig = {P: cp.zeros_like(v) for P, v in raw.items()}
+        sig = {P: self.xp.zeros_like(v) for P, v in raw.items()}
         for X in CLASSES:
             for Y in CLASSES:
                 if X == Y:
@@ -1657,10 +1750,10 @@ class CASPT2(lib.StreamObject):
             return out
 
         def dot(a, b):
-            return float(sum(cp.sum(p * q) for p, q in zip(a, b)))
+            return float(sum(self.xp.sum(p * q) for p, q in zip(a, b)))
 
         def rz_of(r):
-            return float(sum(cp.sum(ri * ri / d) for ri, d in zip(r, den)))
+            return float(sum(self.xp.sum(ri * ri / d) for ri, d in zip(r, den)))
         r = apply(x)
         for ri, v in zip(r, vt):
             ri += v
