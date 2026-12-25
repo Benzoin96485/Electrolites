@@ -879,24 +879,31 @@ def _perturb(dets, c, e, inside, ints, norb, weights, cut, cfg):
 
 
 def _aufbau(ints, norb, nelec):
-    """A determinant that no single or double replacement of its strings
-    lowers in energy, reached from the lowest one-electron orbitals."""
-    h, _, J, K = ints.args
+    """A determinant that no single or double replacement (nor the move of two
+    electron pairs) lowers in energy.  Descents start from the orbitals in the
+    given order and in the order of the one-electron energies."""
     na, nb = nelec
-    order = np.argsort(h.diagonal(), kind='stable')
-    a, b = (int(sum(1 << int(p) for p in order[:n])) for n in (na, nb))
-    e = _diag(a, b, h, J, K)
-    while True:
-        ta, tb = (_targets(np.array([x], np.int64), norb) for x in (a, b))
-        trial = np.append(ta, np.full(len(tb), a)), np.append(np.full(len(ta), b), tb)
-        if na == nb:                              # move electron pairs as well
-            trial = np.append(trial[0], ta), np.append(trial[1], ta)
-        d = Dets(*trial)
-        x = _hdiag(d, ints)
-        k = int(np.argmin(x))
-        if x[k] > e-1e-9:
-            return Dets([a], [b])
-        a, b, e = int(d.a[k]), int(d.b[k]), x[k]
+    best = None
+    for order in (range(norb), np.argsort(ints.h.diagonal(), kind='stable')):
+        a, b = (sum(1 << int(p) for p in order[:n]) for n in (na, nb))
+        e = np.inf
+        while True:
+            ta, tb = (_targets(np.array([x], np.int64), norb) for x in (a, b))
+            sa, sb = (np.array([y for y in t if (int(y) ^ x).bit_count() <= 2], np.int64)
+                      for t, x in ((ta, a), (tb, b)))
+            u = [ta, np.full(len(tb), a), np.repeat(sa, len(sb))]
+            v = [np.full(len(ta), b), tb, np.tile(sb, len(sa))]
+            if na == nb:
+                u, v = u+[ta], v+[ta]
+            d = Dets(np.concatenate(u), np.concatenate(v))
+            x = _hdiag(d, ints)
+            k = int(np.argmin(x))
+            if x[k] > e-1e-9:
+                break
+            a, b, e = int(d.a[k]), int(d.b[k]), x[k]
+        if best is None or e < best[0]-1e-9:
+            best = e, a, b
+    return Dets([best[1]], [best[2]])
 
 
 class SelectedCI(lib.StreamObject):
@@ -1131,52 +1138,55 @@ class SelectedCI(lib.StreamObject):
             if ci0 is not None:
                 guess = np.array([_project(c, dets) for c in _as_list(ci0)]).T
         elif ci0 is not None:
-            # Restart from the generators, so that the result does not keep
-            # determinants that mattered only for earlier orbitals.
             ci0 = _as_list(ci0)
-            dets, v = _dets(ci0[0]), np.array([_project(c, _dets(ci0[0])) for c in ci0]).T
-            x = w if v.shape[1] == nroots else np.ones(v.shape[1])/v.shape[1]
-            mask = self._generators(dets, v, x)
-            dets = Dets(dets.a[mask], dets.b[mask])
+            dets = _dets(ci0[0])
+            guess = np.array([_project(c, dets) for c in ci0]).T
         else:
             dets = self._start(ints, norb, nelec)
         if dets.a[0].bit_count() != nelec[0] or dets.b[0].bit_count() != nelec[1]:
             raise ValueError('the starting determinants have other electron numbers')
         if self.fixed is None and self._closed():
-            dets = dets.spin_complete()
+            full = dets.spin_complete()
+            if len(full) > len(dets) and guess is not None:
+                guess = np.array([_project(SCIvector(x, dets), full) for x in guess.T]).T
+            dets = full
 
         e, v, conv = self._solve(dets, ints, nroots, sz, guess, *opts)
         done = self.fixed is not None
         if done and len(e) < nroots:
             raise ValueError('the fixed space is smaller than the number of roots')
+        self.history.append(dict(ndet=len(dets), e=e+ecore))
+        # After a restart or a scan the expansion begins again at the generators,
+        # so that no determinant stays that mattered only for older orbitals.
+        restart = ci0 is not None
         for cycle in range(0 if done else self.max_select_cycle):
-            self.history.append(dict(ndet=len(dets), e=e+ecore))
             log.info('selection %d  determinants %d  E = %s', cycle, len(dets), e+ecore)
             all_roots = len(e) == nroots
-            mask = self._generators(dets, v, w if all_roots else np.ones(len(e))/len(e))
-            # Excited roots: take the complete singles and doubles first.
-            cut = tvar if all_roots and (nroots == 1 or cycle or ci0 is not None) else 0.
-            found, *_ = _perturb(Dets(dets.a[mask], dets.b[mask]), v[mask], e, dets, ints,
-                                 norb, w if all_roots else np.ones(len(e)), cut,
-                                 self.selection == 'configuration')
-            a, b, full = self._accept(found, cut, nelec[0], self.max_dets-len(dets))
-            if not len(a) and not full:
+            wt = w if all_roots else np.ones(len(e))/len(e)
+            mask = self._generators(dets, v, wt)
+            # Cold start: the complete singles and doubles, to find the roots.
+            scan = not all_roots or (cycle == 0 and ci0 is None)
+            gen = Dets(dets.a[mask], dets.b[mask])
+            base = gen if restart else dets
+            found, *_ = _perturb(gen, v[mask], e, base, ints, norb, wt,
+                                 0. if scan else tvar, self.selection == 'configuration')
+            a, b, full = self._accept(found, 0. if scan else tvar, nelec[0],
+                                      self.max_dets-len(base))
+            new = base.union(a, b) if len(a) else base
+            if new == dets and not full:
                 done = all_roots
                 break
-            if len(a):
-                last, old = e, dets
-                dets = dets.union(a, b)
-                k = dets.find(old.a, old.b)
-                guess = np.zeros((len(dets), len(e)))
-                guess[k] = v
-                e, v, conv = self._solve(dets, ints, nroots, sz, guess, *opts)
-                self.history.append(dict(ndet=len(dets), e=e+ecore))
-            if full:
+            guess = np.array([_project(SCIvector(x, dets), new) for x in v.T]).T
+            last, dets = e, new
+            e, v, conv = self._solve(dets, ints, nroots, sz, guess, *opts)
+            self.history.append(dict(ndet=len(dets), e=e+ecore))
+            if full and not scan:
                 log.warn('selection stopped at max_dets = %d', self.max_dets)
                 break
-            if cut == tvar and len(e) == len(last) and abs(e-last).max() < self.select_tol:
+            if not (scan or restart) and abs(e-last).max() < self.select_tol:
                 done = True
                 break
+            restart = scan
         if len(e) < nroots:
             raise ValueError('fewer coupled determinants than roots; give refs')
         self.converged = bool(done and conv)
@@ -1361,13 +1371,13 @@ def fit(e_var, e2):
 
 def extrapolate(mc, tgens=None):
     """Repeat the CI of ``mc`` in its orbitals for decreasing ``tgens``
-    (default 16, 8, 4, 2 and 1 times ``tgen``), with E(PT2) each, and ``fit``.
+    (default 10^2, 10^1.5, 10, 10^.5 and 1 times ``tgen``), with E(PT2) each, and ``fit``.
     The roots are matched by order; check ``e_var`` near crossings."""
     h, g, ecore = _active(mc)
     solver = mc.fcisolver.copy()
     solver.fixed = None
     if tgens is None:
-        tgens = [solver.tgen*x for x in (16, 8, 4, 2, 1)]
+        tgens = [solver.tgen*10**x for x in (2, 1.5, 1, .5, 0)]
     tgens = sorted(tgens, reverse=True)
     if len(tgens) < 2 or tgens[-1] <= 0:
         raise ValueError('at least two positive thresholds are needed')
