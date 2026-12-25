@@ -133,7 +133,7 @@ def _eigenpairs(matrix, nroots, tol, max_cycle):
             return r / np.where(abs(d) < 1e-8, 1e-8, d)
 
         _, w, v = lib.davidson_nosym1(
-            action, list(guess), precond, tol=1e-12, tol_residual=tol,
+            action, list(guess), precond, tol=max(1e-13, 1e-4*tol), tol_residual=tol,
             lindep=1e-24, max_cycle=max_cycle, max_space=30, nroots=want, verbose=0)
         order = np.argsort(w)[:nroots]
         w, v = np.asarray(w)[order], np.asarray(v)[order]
@@ -205,7 +205,7 @@ def _charged_roots(cc, h, q, sector, tol, max_cycle):
         return r / np.where(abs(d) < 1e-8, 1e-8, d)
 
     _, e, x = lib.davidson_nosym1(
-        action, list(guess), precond, pick=pick, tol=1e-12, tol_residual=tol,
+        action, list(guess), precond, pick=pick, tol=max(1e-13, 1e-4*tol), tol_residual=tol,
         lindep=1e-24, max_cycle=max_cycle, max_space=30, nroots=nroots, verbose=0)
     e, x = np.asarray(e).real, np.asarray(x)
     order = np.argsort(e)
