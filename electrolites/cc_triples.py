@@ -1,4 +1,5 @@
-"""Iterative coupled cluster beside CCSD: CC2, CC3, CCSDT-1a/1b/2/3, CCSDT.
+"""Iterative coupled cluster beside CCSD: CC2, CC3, CCSDT-1a/1b/2/3/4, CCSDT
+and CISDT.
 
     from electrolites.cc_triples import IterativeCC
     cc = IterativeCC(mf, 'cc3', frozen=1).run()                  # exact ERIs
@@ -10,6 +11,7 @@ from a fitting basis or from a complete Cholesky decomposition of the exact
 integrals. The T1-dressed factors replace a dressed four-index transform.
 Equations, limits and checks: docs/M5_CC_TRIPLES.md.
 """
+from copy import copy
 from itertools import permutations
 
 import numpy as np
@@ -18,10 +20,13 @@ from ._population import array_module, host
 
 __all__ = ['IterativeCC', 'Factors', 'METHODS']
 
-METHODS = ('cc2', 'cc3', 'ccsdt-1a', 'ccsdt-1b', 'ccsdt-2', 'ccsdt-3', 'ccsdt')
+METHODS = ('cc2', 'cc3', 'ccsdt-1a', 'ccsdt-1b', 'ccsdt-2', 'ccsdt-3', 'ccsdt-4',
+           'ccsdt', 'cisdt')
 # In the triples equation: (dress with T1, keep the T2*T2/2 terms)
 _TRIPLES = {'cc3': (True, False), 'ccsdt-1a': (False, False), 'ccsdt-1b': (False, False),
-            'ccsdt-2': (False, True), 'ccsdt-3': (True, True), 'ccsdt': (True, True)}
+            'ccsdt-2': (False, True), 'ccsdt-3': (True, True),
+            'ccsdt-4': (True, True), 'ccsdt': (True, True), 'cisdt': (False, False)}
+_FULL = 'ccsdt-4', 'ccsdt', 'cisdt'     # T3 couples to itself and is stored
 _PERMS = tuple(permutations(range(3)))
 _INV = tuple(tuple(int(i) for i in np.argsort(p)) for p in _PERMS)
 
@@ -62,6 +67,29 @@ def _cholesky(mol, eri, tol, max_memory):
     low = np.zeros((npair, rank))
     low[piv-1] = np.tril(c[:, :rank])
     return low
+
+
+def _three_index(mf, cs, auxbasis, xp, cd_tol, max_memory):
+    """(n, n, naux) factors of (pq|rs) for each set of MO coefficients ``cs``.
+
+    ``auxbasis`` None: Cholesky factors of the exact integrals. 'auto': the
+    MP2-fitting set of PySCF. Otherwise that fitting basis."""
+    from pyscf import df, lib
+    mol, copies = mf.mol, 0 if xp is np else 1
+    if auxbasis is None:
+        eri = getattr(mf, '_eri', None)
+        low = _cholesky(mol, None if eri is None else host(eri), cd_tol, max_memory)
+        ao = lib.unpack_tril(np.asarray(low.T, order='C'))
+        low = None
+        b = [np.ascontiguousarray((x.T @ ao @ x).transpose(1, 2, 0)) for x in map(host, cs)]
+        _need(xp, max_memory, copies*sum(16.*x.size for x in b), 'Factors')
+        return [xp.asarray(x) for x in b]
+    from .cis_d import _factors
+    if auxbasis == 'auto':
+        auxbasis = df.make_auxbasis(mol, mp2fit=True)
+    naux, nmo = df.make_auxmol(mol, auxbasis).nao, max(x.shape[1] for x in cs)
+    _need(xp, max_memory, 16.*naux*(mol.nao**2+len(cs)*nmo**2), 'Factors')
+    return [xp.ascontiguousarray(_factors(mol, x, auxbasis, xp).transpose(1, 2, 0)) for x in cs]
 
 
 class Factors:
@@ -415,7 +443,9 @@ class _Triples:
 
 
 def _t3_linear(f, h, t2, t3, r3):
-    """The terms linear in T3 of the CCSDT triples residual, into r3."""
+    """The terms linear in T3 of the CCSDT triples residual, into r3.
+
+    With bare integrals and t2 = 0 this is the [H, T3] of CCSDT-4 and CISDT."""
     xp, no = f.xp, f.nocc[0]
     nv = t2.shape[2]
     o, w = slice(None, no), slice(no, None)
@@ -460,6 +490,28 @@ def _t3_linear(f, h, t2, t3, r3):
             r3.add_column(.5*pairs[:, j], every, j, k)
 
 
+# ------------------------------------------------------------------ CISDT
+def _linear_engine(f):
+    """The bare terms of ``cc_family`` linear in singles and doubles."""
+    from . import cc_family as cf
+    two = 2 if f.restricted else 1
+    ints = cf._Factored(f.xp, list(f.B)*two, f.nocc*two)
+    return cf._Engine(ints, f.eps*two, f.restricted, f.xp)
+
+
+def _ci_doubles(eng, t1, t2):
+    """<S|, <D| H (1 + C1 + C2)|0> without the orbital energies."""
+    r1, r2 = eng.residual(t1, eng.pack2(t2))
+    return r1, {p: r2[p]+eng.v2[p] for p in eng.pairs()}
+
+
+def _ci_products(t1, v, idx):
+    """<T|V C1|0> of a batch: c_ia (jb|kc) and its two partners."""
+    i, j, k = idx
+    return (_ein('na,nbc->nabc', t1[i], v[j, k])+_ein('nb,nac->nabc', t1[j], v[i, k])
+            + _ein('nc,nab->nabc', t1[k], v[i, j]))
+
+
 # ------------------------------------------- unrestricted triples (PySCF)
 # (coefficient, contraction, W, t2) for the aaa/bbb and aab/bba residuals
 # before antisymmetrisation, in the conventions of pyscf.cc.uccsdt_highm.
@@ -474,32 +526,89 @@ _UHF_SOURCE = (
     ((.25, 'bcdk,ijad->ijkabc', 'W_VVVO', 2), (-.25, 'lcjk,ilab->ijkabc', 'W_OVOO', 2)))
 
 
+def _bare_uhf(cc, eris, t1, t2):
+    """Undressed integrals and the intermediates of [H, T3] made of them."""
+    from pyscf.cc import uccsdt
+    if cc.bare is None:
+        cc.bare = uccsdt.update_t1_fock_eris_uhf(
+            cc, uccsdt._IMDS(), [0*x for x in t1], eris)
+    if cc.model in _FULL:
+        zero = [0*x for x in t2]
+        uccsdt.intermediates_t1t2_uhf(cc, cc.bare, zero)
+        uccsdt.intermediates_t3_uhf(cc, cc.bare, zero)
+    return cc.bare
+
+
+def _source_uhf(imds, t2):
+    from pyscf import lib
+    return [sum(x*lib.einsum(script, getattr(imds, w), t2[n]) for x, script, w, n in terms)
+            for terms in _UHF_SOURCE]
+
+
+def _update_cisdt_uhf(cc, tamps, eris):
+    """One CISDT iteration in the layouts of PySCF's UCCSDT."""
+    from pyscf.cc import uccsdt, uccsdt_highm
+    t1, t2, t3 = tamps
+    eng, bare, energy = cc.linear, _bare_uhf(cc, eris, t1, t2), cc.energy(tamps, eris)
+    vaa, vab, vbb = (eng.v2[p] for p in ((0, 0), (0, 1), (1, 1)))
+    new = _source_uhf(bare, t2)
+    new[0] += .25*np.einsum('ia,jkbc->ijkabc', t1[0], vaa)
+    new[3] += .25*np.einsum('ia,jkbc->ijkabc', t1[1], vbb)
+    new[1] += (np.einsum('ia,jkbc->ijabkc', t1[0], vab)
+               + .25*np.einsum('kc,ijab->ijabkc', t1[1], vaa))
+    new[2] += (np.einsum('ia,kjcb->ijabkc', t1[1], vab)
+               + .25*np.einsum('kc,ijab->ijabkc', t1[0], vbb))
+    # compute_r3_uhf drops the intermediates it has used from this copy
+    for x, y in zip(new, uccsdt_highm.compute_r3_uhf(cc, copy(bare), [0*x for x in t2], t3)):
+        x += y
+    r1, r2 = [0*x for x in t1], [0*x for x in t2]
+    uccsdt_highm.r1r2_add_t3_uhf_(cc, bare, r1, r2, t3)
+    uccsdt.antisymmetrize_r2_uhf_(r2)
+    x1, x2 = _ci_doubles(eng, t1, {(0, 0): t2[0], (0, 1): t2[1].transpose(0, 2, 1, 3),
+                                   (1, 1): t2[2]})
+    for y, x in zip((*r1, *r2), (*x1, x2[0, 0], x2[0, 1].transpose(0, 2, 1, 3), x2[1, 1])):
+        y += x
+    for y, x in zip((*r1, *r2), (*t1, *t2)):
+        y -= energy*x
+    uccsdt_highm.antisymmetrize_r3_uhf_(new)
+    for y, x in zip(new, t3):
+        y -= energy*x
+    uccsdt_highm.r3_divide_e_uhf_(cc, new, eris.mo_energy)
+    uccsdt.r1r2_divide_e_uhf_(cc, r1, r2, eris.mo_energy)
+    change = [x-y for x, y in zip((*r1, *r2), (*t1, *t2))]
+    for x, y in zip((*t1, *t2, *t3), (*change, *new)):      # new holds -D t3
+        x += y
+    return [np.linalg.norm(x) for x in (*change, *new)]
+
+
 def _update_uhf(cc, tamps, eris):
     """One iteration of an approximate triples model on PySCF's UCCSD code."""
-    from pyscf import lib
     from pyscf.cc import uccsdt, uccsdt_highm
     t1, t2, t3 = tamps
     dress, quadratic = _TRIPLES[cc.model]
     imds = uccsdt.update_t1_fock_eris_uhf(cc, uccsdt._IMDS(), t1, eris)
     uccsdt.intermediates_t1t2_uhf(cc, imds, t2)
     r1, r2 = uccsdt.compute_r1r2_uhf(cc, imds, t2)
-    if cc.bare is None:
-        cc.bare = uccsdt.update_t1_fock_eris_uhf(
-            cc, uccsdt._IMDS(), [0*x for x in t1], eris)
-    source = imds if dress else cc.bare
+    bare = _bare_uhf(cc, eris, t1, t2)
+    source = imds if dress else bare
     uccsdt.intermediates_t3_uhf(cc, source, t2 if quadratic else [0*x for x in t2])
-    new = [sum(x*lib.einsum(script, getattr(source, w), t2[n]) for x, script, w, n in terms)
-           for terms in _UHF_SOURCE]
+    new = _source_uhf(source, t2)
+    if cc.model == 'ccsdt-4':                   # [H, T3] with bare integrals
+        for x, y in zip(new, uccsdt_highm.compute_r3_uhf(cc, copy(bare), [0*x for x in t2], t3)):
+            x += y
     uccsdt_highm.antisymmetrize_r3_uhf_(new)
     uccsdt_highm.r3_divide_e_uhf_(cc, new, eris.mo_energy)
     for old, x in zip(t3, new):
-        old[:] = x
-    uccsdt_highm.r1r2_add_t3_uhf_(cc, cc.bare if cc.model == 'ccsdt-1a' else imds, r1, r2, t3)
+        if cc.model == 'ccsdt-4':
+            old += x
+        else:
+            old[:] = x
+    uccsdt_highm.r1r2_add_t3_uhf_(cc, bare if cc.model == 'ccsdt-1a' else imds, r1, r2, t3)
     uccsdt.antisymmetrize_r2_uhf_(r2)
     uccsdt.r1r2_divide_e_uhf_(cc, r1, r2, eris.mo_energy)
     for old, x in zip((*t1, *t2), (*r1, *r2)):
         old += x
-    return [np.linalg.norm(x) for x in (*r1, *r2)]
+    return [np.linalg.norm(x) for x in (*r1, *r2, *(new if cc.model == 'ccsdt-4' else ()))]
 
 
 def _pyscf_solver(mf, frozen, model, f):
@@ -513,11 +622,24 @@ def _pyscf_solver(mf, frozen, model, f):
         cc = uccsdt.UCCSDT(mf, frozen=frozen)
     else:
         class ApproximateTriples(uccsdt_highm.UCCSDT):
-            update_amps_ = _update_uhf
+            update_amps_ = _update_cisdt_uhf if model == 'cisdt' else _update_uhf
             do_diis_max_t = False
             bare = None
+
+            def energy(self, tamps, eris):
+                if model == 'cisdt':            # linear in the amplitudes
+                    tamps = [0*x for x in tamps[0]], tamps[1]
+                return super().energy(tamps, eris)
+
+            # PySCF's DIIS drops overlaps below 1e-14, hence the scale
+            def amplitudes_to_vector(self, tamps):
+                return 1e4*super().amplitudes_to_vector(tamps)
+
+            def vector_to_amplitudes(self, vector):
+                return super().vector_to_amplitudes(vector/1e4)
         cc = ApproximateTriples(mf, frozen=frozen)
         cc.model = model
+        cc.linear = _linear_engine(f) if model == 'cisdt' else None
     eris = uccsdt._PhysicistsERIs(mf.mol)
     eris.pppp, eris.PPPP = phys(f.B[0], f.B[0]), phys(f.B[1], f.B[1])
     eris.pPpP = phys(f.B[0], f.B[1])
@@ -529,7 +651,7 @@ def _pyscf_solver(mf, frozen, model, f):
 
 # ----------------------------------------------------------------- driver
 class IterativeCC:
-    """CC2, CC3, CCSDT-n and CCSDT energies on canonical RHF or UHF orbitals.
+    """CC2, CC3, CCSDT-n, CCSDT and CISDT energies on canonical RHF or UHF orbitals.
 
     mf        converged PySCF or GPU4PySCF RHF/UHF object. A GPU4PySCF object
               selects the GPU for CC2 (RHF, UHF) and all RHF triples models.
@@ -550,8 +672,8 @@ class IterativeCC:
     diis_space = 8
     cd_tol = 1e-11              # neglected diagonal of the exact integrals
     batch = None                # occupied triples at once
-    t3_storage = 'auto'         # CCSDT on the GPU: 'device' or 'host'
-    diis_t3 = True              # CCSDT: extrapolate T3 with T1 and T2
+    t3_storage = 'auto'         # the same on the GPU: 'device' or 'host'
+    diis_t3 = True              # stored T3: extrapolate T3 with T1 and T2
 
     def __init__(self, mf, method, frozen=None, auxbasis=None):
         method = str(method).lower()
@@ -572,12 +694,11 @@ class IterativeCC:
 
     def build(self):
         """Fock check and three-index factors of the active orbitals."""
-        from pyscf import cc, df
-        from .cis_d import _factors
+        from pyscf import cc
         xp = np
         if self.gpu:
             import cupy as xp
-        mf, mol = self.mf, self.mf.mol
+        mf = self.mf
         solver = cc.CCSD(self._cpu_mf(), frozen=self.frozen)
         mask, nocc = solver.get_frozen_mask(), solver.nocc
         c, e = host(mf.mo_coeff), host(mf.mo_energy)
@@ -592,24 +713,7 @@ class IterativeCC:
         for y, no in zip(eps, nocc):
             if 0 < no < len(y) and y[no:].min()-y[:no].max() < 1e-4:
                 raise ValueError('the reference has no HOMO-LUMO gap')
-        n, nmo = mol.nao, max(len(x) for x in eps)
-        if self.auxbasis is None:
-            from pyscf import lib
-            low = _cholesky(mol, getattr(self._cpu_mf(), '_eri', None), self.cd_tol,
-                            self.max_memory)
-            ao = lib.unpack_tril(np.asarray(low.T, order='C'))
-            low = None
-            b = [np.ascontiguousarray((x.T @ ao @ x).transpose(1, 2, 0)) for x in cs]
-            _need(xp, self.max_memory, 0 if xp is np else sum(16.*x.size for x in b), 'Factors')
-            b = [xp.asarray(x) for x in b]
-        else:
-            basis = self.auxbasis
-            if basis == 'auto':
-                basis = df.make_auxbasis(mol, mp2fit=True)
-            naux = df.make_auxmol(mol, basis).nao
-            _need(xp, self.max_memory, 16.*naux*(n**2+len(cs)*nmo**2), 'Factors')
-            b = [xp.ascontiguousarray(_factors(mol, x, basis, xp).transpose(1, 2, 0))
-                 for x in cs]
+        b = _three_index(mf, cs, self.auxbasis, xp, self.cd_tol, self.max_memory)
         self.factors = Factors([xp.asarray(x) for x in eps], b, nocc)
         return self.factors
 
@@ -662,7 +766,7 @@ class IterativeCC:
         return [x/f.gap(s) for s, x in enumerate(r)], e
 
     def _run_rhf(self, f):
-        xp, no, full = f.xp, f.nocc[0], self.method == 'ccsdt'
+        xp, no, full, ci = f.xp, f.nocc[0], self.method in _FULL, self.method == 'cisdt'
         nv, naux = f.B[0].shape[0]-no, f.B[0].shape[2]
         idx = _sorted_triples(no)
         fixed = 8.*(12*(no*nv)**2+8*no*nv**3+2*(no+nv)**2*naux)
@@ -694,7 +798,9 @@ class IterativeCC:
         eo, ev = f.eps[0][:no], f.eps[0][no:]
         evvv = ev[:, None, None]+ev[None, :, None]+ev[None, None, :]
         diag = xp.arange(nv)
-        bare = None if dress else _layouts(xp, _blocks(f, f.zero_singles()))
+        bare, linear = None, _linear_engine(f) if ci else None
+        if not dress or self.method == 'ccsdt-4':
+            bare = _layouts(xp, _blocks(f, f.zero_singles()))
 
         def batches():
             for n0 in range(0, idx.shape[1], batch):
@@ -707,13 +813,17 @@ class IterativeCC:
 
         def step(amps):
             t1, t2 = amps[:2]
-            h = _blocks(f, [t1])
+            h = bare if ci else _blocks(f, [t1])
             y = _y(h['ov'], t2)
-            energy = _singles_energy(f, [t1])+float(_ein('iaP,iaP->', h['ov'], y))
+            energy = (0. if ci else _singles_energy(f, [t1]))+float(_ein('iaP,iaP->', h['ov'], y))
             y = None
-            r1, r2 = _ccsd_residual(f, h, t2, self.max_memory)
-            h = _layouts(xp, h)
-            source = _t3_source(f, bare or h, t2, quadratic)
+            if ci:
+                r1, r2 = _ci_doubles(linear, [t1, t1], {(0, 1): t2})
+                r1, r2 = r1[0]-(gap+energy)*t1, .5*(r2[0, 1]-(d2+energy)*t2)
+            else:
+                r1, r2 = _ccsd_residual(f, h, t2, self.max_memory)
+                h = _layouts(xp, h)
+            source = _t3_source(f, h if dress else bare, t2, quadratic)
             swapped = xp.ascontiguousarray(t2.transpose(1, 0, 2, 3))
             into = bare if self.method == 'ccsdt-1a' else h
             change = []
@@ -723,11 +833,17 @@ class IterativeCC:
                     _t3_into(xp, w, ix, into, r1, r2, no)
             else:
                 for sel, ix in batches():
-                    _t3_into(xp, t3.read(sel), ix, h, r1, r2, no, source)
+                    _t3_into(xp, t3.read(sel), ix, h, r1, r2, no,
+                             source if self.method == 'ccsdt' else None)
                 r3 = _Triples(f, home.zeros(t3.t.shape))
-                _t3_linear(f, h, t2, t3, r3)
+                if self.method == 'ccsdt':
+                    _t3_linear(f, h, t2, t3, r3)
+                else:
+                    _t3_linear(f, bare, 0*t2, t3, r3)
                 for sel, ix in batches():
                     w = r3.read(sel)+_connected(*source, t2, swapped, ix)
+                    if ci:
+                        w += _ci_products(t1, h['ovov_t'], ix)-energy*t3.read(sel)
                     w = divide(_purify(w), ix)
                     w[:, diag, diag, diag] = 0
                     r3.t[sel] = w if home is xp else host(w)
@@ -753,7 +869,7 @@ class IterativeCC:
         cc.conv_tol, cc.conv_tol_normt = self.conv_tol, self.conv_tol_normt
         cc.max_cycle, cc.diis_space = self.max_cycle, self.diis_space
         cc.verbose, cc.max_memory = self.verbose, self.max_memory
-        if self.method == 'ccsdt':
+        if self.method in _FULL:
             cc.do_diis_max_t = self.diis_t3
         cc.kernel(eris=eris)
         self.converged, self.cycles = bool(cc.converged), cc.cycles
