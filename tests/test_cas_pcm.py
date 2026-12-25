@@ -160,7 +160,8 @@ def test_one_determinant_is_rhf(mf, method):
 
 def test_open_shell():
     """One determinant against ROHF, and UMP2 in explicit charges."""
-    mol = gto.M(atom='O 0 0 0; H 0 0 .97', basis='6-31g', spin=1, verbose=0)
+    # not OH: only the cavity grid orients its degenerate pi shell, and the SCF stalls
+    mol = gto.M(atom='N 0 0 0; H 0 .8 .64; H 0 -.8 .64', basis='6-31g', spin=1, verbose=0)
     ref = scf.ROHF(mol).PCM(_pcm(mol)).run(conv_tol=1e-12)
     for mc in (mcscf.CASCI(ref, 1, 1), mcscf.CASSCF(ref, 1, 1)):
         assert abs(SolvatedCAS(mc).run().e_tot - ref.e_tot) < 1e-9
