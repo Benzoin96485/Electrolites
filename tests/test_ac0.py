@@ -41,9 +41,10 @@ def triplet():
     return casscf('C 0 0 0; H 0 .99 .4; H 0 -.99 .4', 3, 2, spin=2)
 
 
-def determinant_energy(mc, ci, method, negative):
+def determinant_energy(mc, ci, method, negative, single=None):
     """The energy expression from vectors in the space of all determinants:
-    no contraction formula, no density matrix beyond the first."""
+    no contraction formula, no density matrix beyond the first.  single:
+    only the terms with the active excitation of that energy."""
     ref = Reference(mc.mol, mc.mo_coeff, ci, mc.ncore, mc.ncas, mc.nelecas)
     sp, c0 = ref.full_space(), ref.c0
     nc, na, norb = ref.ncore, ref.ncas, ref.norb
@@ -133,8 +134,12 @@ def determinant_energy(mc, ci, method, negative):
     gt = np.einsum('pqm,pqrs,rsn->mn', t, g, t, optimize=True)
     gt[np.ix_(act, act)] = 0
     omega = np.array(omega)
-    return -.5 * np.sum(gt * q / (omega[:, None] + omega)
-                        * ~np.outer(act, act))
+    pairs = -.5 * gt * q / (omega[:, None] + omega) * ~np.outer(act, act)
+    if single is not None:
+        k = act & (abs(omega - single) < 1e-7)
+        assert k.any()
+        return (pairs[k].sum() + pairs[:, k].sum()) / k.sum()
+    return pairs.sum()
 
 
 @pytest.mark.parametrize('method', METHODS)
@@ -305,6 +310,130 @@ def test_state_average_and_negative_excitations():
     assert abs(high['correlation'] - slope) > 1e-3
 
 
+@pytest.fixture(scope='module')
+def ethylene():
+    """Ground and pi-pi* singlets, two electrons in two orbitals."""
+    mol = gto.M(atom='C 0 0 .668; C 0 0 -.668; H 0 .923 1.238;'
+                'H 0 -.923 1.238; H 0 .923 -1.238; H 0 -.923 -1.238',
+                basis='6-31g', verbose=0)
+    mf = scf.RHF(mol).run(conv_tol=1e-12)
+    mc = mcscf.CASCI(mf, 2, 2)
+    mc.fix_spin_(ss=0)
+    mc.fcisolver.nroots = 3
+    mc.fcisolver.conv_tol = 1e-12
+    mc.kernel()
+    return mc
+
+
+@pytest.mark.parametrize('spin', [0, 2])
+def test_ac0d_determinant_vectors(spin):
+    mol = gto.M(atom='B 0 0 0; H .1 .2 1.25', basis='6-31g', spin=spin,
+                verbose=0)
+    mf = (scf.ROHF if spin else scf.RHF)(mol).run(conv_tol=1e-12)
+    mc = mcscf.CASCI(mf, 4 if spin else 3, 4)
+    mc.fix_spin_(ss=spin)
+    mc.fcisolver.nroots = 4
+    mc.fcisolver.conv_tol = 1e-13
+    mc.kernel()
+    states = ac0.spectrum(mc, 'AC0D')['states']
+    assert states[0]['transitions'] == []
+    used = 0
+    for root, x in enumerate(states):
+        ref = determinant_energy(mc, mc.ci[root], 'AC0', 'drop')
+        for t in x['transitions']:
+            if t['excitation'] is None:
+                continue
+            one = determinant_energy(mc, mc.ci[t['root']], 'AC0', 'drop',
+                                     t['excitation'])
+            assert abs(one - t['correlation']) < 1e-11
+            ref += one
+            used += 1
+        assert abs(x['correlation'] - ref) < 1e-11
+        assert x['total'] == pytest.approx(x['reference']
+                                           + sum(x['classes'].values()))
+    assert used >= 3
+
+
+def test_ac0d_two_electrons(ethylene):
+    """The extended RPA is exact for a two-electron ground state: the
+    transition is the CI one."""
+    for assign in ('order', 'overlap'):
+        s = ac0.spectrum(ethylene, 'AC0D', assign=assign)
+        t, = s['states'][1]['transitions']
+        assert abs(t['excitation'] - t['reference_excitation']) < 1e-7
+        assert abs(t['weight'] - 1) < 1e-7
+        assert t['correlation'] < -1e-3
+    # g -> g double excitation: no one-electron transition from the ground
+    # state, hence no term from it
+    t = s['states'][2]['transitions'][0]
+    assert t['excitation'] is None and t['correlation'] == 0
+
+
+def test_ac0d_assignment():
+    """Water in C2v: the active excitation taken for a root must have the
+    symmetry of the CI transition, without any symmetry input."""
+    def run(symmetry):
+        mol = gto.M(atom='O 0 0 0; H 0 .757 .587; H 0 -.757 .587',
+                    basis='6-31g', symmetry=symmetry, verbose=0)
+        mf = scf.RHF(mol).run(conv_tol=1e-12)
+        mc = mcscf.CASCI(mf, 5, 6)
+        mc.fcisolver = fci.direct_spin1.FCI(mol)     # roots of any symmetry
+        mc.fix_spin_(ss=0)
+        mc.fcisolver.nroots = 5
+        mc.fcisolver.conv_tol = 1e-12
+        mc.kernel()
+        return mc
+    mc = run(True)
+    orb = mc.mo_coeff.orbsym[mc.ncore:mc.ncore + mc.ncas]
+    irrep = [fci.addons.guess_wfnsym(c, mc.ncas, mc.nelecas, orb)
+             for c in mc.ci]
+    assert len(set(irrep)) > 2
+    s = ac0._Setup(mc, 0, 0, None, None, None)
+    ac = ac0.ActiveSpace(s.fock_core['aa'], s.gact, s.d1, s.d2)
+    nat = orb[np.argmax(abs(s.rot), axis=0)]
+    pairs = [np.unravel_index(np.argmax(abs(ac.z[..., m])), (5, 5))
+             for m in range(len(ac.w))]
+    sym = np.array([nat[t] ^ nat[u] for t, u in pairs])
+    seen = {}
+    states = ac0.spectrum(mc, 'AC0D')['states']
+    for root in range(1, 5):
+        t = states[root]['transitions'][0]
+        k = irrep[root] ^ irrep[0]
+        expected = np.sort(ac.w[sym == k])[seen.get(k, 0)]
+        seen[k] = seen.get(k, 0) + 1
+        assert abs(t['excitation'] - expected) < 1e-8
+    plain = ac0.spectrum(run(False), 'AC0D')['states']
+    for a, b in zip(states, plain):
+        assert abs(a['correlation'] - b['correlation']) < 1e-8
+
+
+def test_ac0d_separable(ethylene):
+    """A distant closed shell adds its own AC0 energy only."""
+    mol = gto.M(atom=ethylene.mol.atom + '; He 0 200 0', basis='6-31g',
+                verbose=0)
+    mf = scf.RHF(mol).run(conv_tol=1e-12)
+    mc = mcscf.CASCI(mf, 2, 2)
+    mc.fix_spin_(ss=0)
+    mc.fcisolver.nroots = 3
+    mc.fcisolver.conv_tol = 1e-12
+    mc.kernel()
+    he = mp.MP2(scf.RHF(gto.M(atom='He', basis='6-31g', verbose=0)).run(
+        conv_tol=1e-12)).run().e_corr
+    for root in (0, 1):
+        a = ac0.analyze(mc, 'AC0D', root=root)['correlation']
+        b = ac0.analyze(ethylene, 'AC0D', root=root)['correlation']
+        assert abs(a - b - he) < 1e-7
+
+
+def test_unstable_active_excitations():
+    """omega^2 = -1/4 is left out and counted, or refused."""
+    ap, am = np.diag([1., -.5]), np.diag([1., .5])
+    w, x, y = ac0._solve_erpa(ap, am, 'drop')
+    assert np.allclose(w, [1]) and x.shape == y.shape == (2, 1)
+    with pytest.raises(ValueError, match='imaginary'):
+        ac0._solve_erpa(ap, am)
+
+
 def test_density_fitting(water):
     mc = casscf(WATER, 4, 4, df=True)
     for m in METHODS:
@@ -338,6 +467,10 @@ def test_rejected_input(water):
         ac0.analyze(water, nfrozen=9)
     with pytest.raises(ValueError, match='negative'):
         ac0.analyze(water, negative='flip')
+    with pytest.raises(ValueError, match='AC0D'):
+        ac0.analyze(water, 'AC0D', negative='keep')
+    with pytest.raises(ValueError, match='assign'):
+        ac0.analyze(water, 'AC0D', assign='guess')
     with pytest.raises(ValueError, match='run the CASCI'):
         ac0.analyze(mcscf.CASCI(water._scf, 2, 2))
     with pytest.raises(TypeError):
@@ -346,7 +479,7 @@ def test_rejected_input(water):
         ac0.adiabatic_connection(water, max_orbitals=5)
 
 
-def test_gpu_matches_cpu(water):
+def test_gpu_matches_cpu(water, ethylene):
     pytest.importorskip('cupy')
     import cupy
     try:
@@ -358,3 +491,8 @@ def test_gpu_matches_cpu(water):
             a = ac0.analyze(water, m, backend='cpu', **kw)['components']
             b = ac0.analyze(water, m, backend='gpu', **kw)['components']
             assert max(abs(a[k] - b[k]) for k in a) < 1e-9
+    for kw in ({}, {'density_fit': True, 'auxbasis': 'def2-tzvp-ri'}):
+        a, b = (ac0.analyze(ethylene, 'AC0D', root=1, backend=k, **kw)
+                for k in ('cpu', 'gpu'))
+        assert len(b['transitions']) == 1
+        assert abs(a['correlation'] - b['correlation']) < 1e-9
