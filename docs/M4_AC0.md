@@ -79,15 +79,22 @@ density held fixed, integrated over $\alpha$. In terms of the integrand
 $W_\alpha$ it is $\frac12 W'_{\alpha=0}$. $Q$ is the mean of the two orders
 of the double commutator. They agree when the orbitals are stationary.
 
+For open shells the excitation operators are $E_{pq}$, equal for both spins,
+and only spin-summed density matrices enter. This is the choice of
+Pastorczak et al. (2019). Excitations that change the total spin are not
+included.
+
 **NEVPTS.** The active block diagonalizes $H_0$ in the functions
 $(E_{tu}-\langle E_{tu}\rangle)\vert0\rangle$ with their ordinary overlap,
 and $Q_{mn}=\langle HO_mO_n\rangle$ with the active operator acting first.
-Two points are not explicit in the article:
+Two points are not explicit in any article read:
 
 - The reference itself is excluded from the active functions. With it, the
   numerator would contain the bare Coulomb field of the active density. For
   water in Hartree-Fock orbitals that changes the energy by 0.4 Eh. For
-  state-specific CASSCF orbitals it makes no difference.
+  state-specific CASSCF orbitals it makes no difference. The corresponding
+  AC0 sum of Guo and Pernal (2024, Eqs. 75 and 78) also runs over
+  $m\ne0$ only, with the change of the reference density neglected.
 - The order of $O_m$ and $O_n$ matters only if the orbitals are not
   stationary for the state. The order above reproduces ORCA 7.
 
@@ -108,8 +115,13 @@ space is kept as it is:
 - Rotations between active orbitals of equal occupation have no ERPA
   metric. They are left out below `occ_thresh=1e-4` (`null='drop'`). For
   occupations 2, 2 or 0, 0 this is exact. For equal fractional occupations
-  it is the convention of the method, and it keeps the energy independent
-  of how a degenerate pair is oriented.
+  it is our choice, because it keeps the energy independent of how a
+  degenerate pair is oriented. The articles use the inverse square root of
+  the metric and give neither a rule nor a threshold for this case.
+- Guo and Pernal (2024) disregard active excitations with
+  $\omega^2<10^{-6}$ Eh². Here none is removed because it is small.
+  Zero or imaginary excitation energies raise an error. They would be
+  removed silently by that rule.
 - **AC0 is discontinuous at such points.** An arbitrarily small difference
   of the two occupations brings the pair back with a finite effect. In
   benzene CAS(6,6)/def2-SVP the step is 1.1e-4 Eh, in H₃⁺ CAS(2,3) it is
@@ -130,8 +142,11 @@ energy by 2e-6 to 2e-5 Eh. The default keeps them.
 
 Every root uses its own density, with canonical core and virtual orbitals
 for that density. For an excited root the ERPA has excitations with
-negative energy that lead to lower roots. Published AC0 and ORCA leave
-them out. `negative='keep'` includes them with their sign, and only then is
+negative energy that lead to lower roots. Drwal et al. (2021) discard them
+as spurious, and ORCA leaves them out. ORCA also leaves them out of NEVPTS.
+Guo and Pernal (2025) seem to keep them there, since they report that
+omitting them changes little. In water below, keeping them changes NEVPTS
+by −0.0054 Eh for root 2. `negative='keep'` includes them with their sign, and only then is
 the energy the slope of the adiabatic connection. This is related to, but
 has not been compared with, the published AC0D method. Energies in hartree
 for water, 6-31G, CAS(4,4), averaged over three singlets:
@@ -244,6 +259,14 @@ scalar relativistic Hamiltonian, and potential energy curves.
   [10.1103/PhysRevLett.120.013001](https://doi.org/10.1103/PhysRevLett.120.013001).
 - E. Pastorczak, K. Pernal, J. Chem. Theory Comput. 14, 3493 (2018),
   [10.1021/acs.jctc.8b00213](https://doi.org/10.1021/acs.jctc.8b00213).
+  Eq. 46 is the AC0 energy.
+- E. Pastorczak, M. Hapka, L. Veis, K. Pernal, J. Phys. Chem. Lett. 10,
+  4668 (2019),
+  [10.1021/acs.jpclett.9b01582](https://doi.org/10.1021/acs.jpclett.9b01582).
+  Open shells.
+- Y. Guo, K. Pernal, Faraday Discuss. 254, 332 (2024),
+  [10.1039/D4FD00054D](https://doi.org/10.1039/D4FD00054D). Spin-free
+  equations by NEVPT2 class.
 - D. Drwal et al., J. Phys. Chem. Lett. 13, 4570 (2022),
   [10.1021/acs.jpclett.2c00993](https://doi.org/10.1021/acs.jpclett.2c00993),
   [arXiv:2204.02340](https://arxiv.org/abs/2204.02340). Eqs. 4-20 and the
