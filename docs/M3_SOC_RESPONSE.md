@@ -210,6 +210,10 @@ elements need `zeff={'Br': ...}` or one charge per atom.
   into two and four levels with an unshifted center of gravity. For Na
   with UHF/def2-SVP the splitting is 19.5 cm⁻¹.
 
+- **GPU.** On one A100, TDHF, PBE0 and nonequilibrium C-PCM for H2S/6-31G
+  and `open_shell` for Li repeat the CPU energies within 1e-8 Eh. Larger
+  systems and timings were not tested.
+
 ### Length and velocity
 
 Lifetimes in µs for T1 and T2 of HOBr with TDHF:
