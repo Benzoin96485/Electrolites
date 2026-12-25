@@ -2,18 +2,19 @@
 
 ``attach(mf, gostshyp=50, pv=0)`` returns an SCF object whose energy, Fock
 matrix and nuclear gradient include the pressure terms (pressures in GPa).
-The surface is the switching-Gaussian van der Waals surface of PySCF's PCM.
+The surface is the switching-Gaussian van der Waals surface of PySCF's PCM or
+the smooth SvdW-DROP surface.
 Three-center overlaps come from libcint; with a GPU4PySCF object they are
 kept and contracted on the device. Equations: ``docs/M3_PRESSURE.md``.
 """
 import numpy as np
 from pyscf import df, gto, lib, scf
-from pyscf.data import nist, radii
+from pyscf.data import nist
 from pyscf.dft import gen_grid
 from pyscf.lib import logger
 from pyscf.solvent import pcm
-from pyscf.solvent.grad.pcm import get_dF_dA
 
+from . import drop
 from ._population import array_module, host
 
 #: one GPa in hartree/bohr^3
@@ -51,29 +52,42 @@ def _pressure(p, name):
     return p
 
 
+def gaussian_shells(coords, w):
+    """Unit-integral Gaussians of exponents w as s shells, and their gradients as p shells."""
+    norm = (w/np.pi)**1.5
+    out = []
+    for ang, c in ((0, norm*np.sqrt(4.*np.pi)), (1, -2.*w*norm*np.sqrt(4.*np.pi/3.))):
+        aux = gto.fakemol_for_charges(coords, w)
+        aux._bas[:, gto.ANG_OF] = ang
+        aux._env[aux._bas[:, gto.PTR_COEFF]] = c
+        out.append(aux)
+    return out
+
+
 class Pressure(lib.StreamObject):
     """Pressure terms on one cavity.
 
     gostshyp, pv : pressures in GPa.
     vdw_scale, r_probe (Angstrom), radii_table (bohr, by nuclear charge),
     lebedev_order, surface_discretization_method ('ISWIG' or 'SWIG'): as in
-    PySCF's PCM.
+    PySCF's PCM. The method 'DROP' selects the smooth surface of ``drop.py``
+    with an optional ``blend``.
     suppress_negative : drop the points with a negative amplitude.
     """
     _keys = {'mol', 'gostshyp', 'pv', 'vdw_scale', 'r_probe', 'radii_table', 'lebedev_order',
              'surface_discretization_method', 'suppress_negative', 'surface', 'max_memory',
-             'info', 'e_gostshyp', 'e_pv'}
+             'info', 'e_gostshyp', 'e_pv', 'blend'}
 
     def __init__(self, mol, gostshyp=0., pv=0., *, vdw_scale=1.2, r_probe=0., radii_table=None,
                  lebedev_order=29, surface_discretization_method='ISWIG',
-                 suppress_negative=False):
+                 suppress_negative=False, blend=None):
         if hasattr(mol, 'lattice_vectors'):
             raise NotImplementedError('molecular systems only')
         if any(mol.atom_symbol(i).upper().startswith(('GHOST', 'X-'))
                for i in range(mol.natm)):
             raise NotImplementedError('ghost atoms have no cavity radius')
-        if surface_discretization_method.upper() not in ('SWIG', 'ISWIG'):
-            raise ValueError("the surface must be 'ISWIG' or 'SWIG'")
+        if surface_discretization_method.upper() not in ('SWIG', 'ISWIG', 'DROP'):
+            raise ValueError("the surface must be 'ISWIG', 'SWIG' or 'DROP'")
         if gen_grid.LEBEDEV_ORDER.get(lebedev_order) not in pcm.XI:
             raise ValueError('no switching-Gaussian exponent for this Lebedev order')
         self.mol = mol
@@ -85,6 +99,7 @@ class Pressure(lib.StreamObject):
         self.lebedev_order = lebedev_order
         self.surface_discretization_method = surface_discretization_method
         self.suppress_negative = suppress_negative
+        self.blend = blend
         self.reset()
 
     def reset(self, mol=None):
@@ -98,15 +113,13 @@ class Pressure(lib.StreamObject):
         return self
 
     def build(self, surface=None):
-        """Build the cavity, or use a given dictionary in the format of PCM."""
+        """Build the cavity, or use a given surface of ``drop.for_molecule``."""
         self.reset()
         if surface is None:
-            table = self.radii_table
-            if table is None:
-                table = self.vdw_scale*pcm.modified_Bondi+self.r_probe/radii.BOHR
-            surface = pcm.gen_surface(
-                self.mol, ng=gen_grid.LEBEDEV_ORDER[self.lebedev_order], rad=table,
-                surface_discretization_method=self.surface_discretization_method)
+            surface = drop.for_molecule(
+                self.mol, gen_grid.LEBEDEV_ORDER[self.lebedev_order],
+                method=self.surface_discretization_method, table=self.radii_table,
+                scale=self.vdw_scale, probe=self.r_probe, blend=self.blend)
         self.surface = surface
         area = surface['area']
         self._active = np.flatnonzero(area > AREA_WINDOW[0])
@@ -124,35 +137,13 @@ class Pressure(lib.StreamObject):
         """Cavity volume (bohr^3) from the divergence theorem."""
         if self.surface is None:
             self.build()
-        s = self.surface
-        r = s['grid_coords']-self.mol.atom_coords().mean(axis=0)
-        return float(np.einsum('i,ix,ix->', s['area'], r, s['norm_vec']))/3.
-
-    def volume_gradient(self):
-        s = self.surface
-        r = s['grid_coords']-self.mol.atom_coords().mean(axis=0)
-        flux = s['area'][:, None]*s['norm_vec']
-        out = np.einsum('i,iax->ax', np.einsum('ix,ix->i', r, s['norm_vec']), self._area1())
-        for a, (i, j) in enumerate(s['gslice_by_atom']):
-            out[a] += flux[i:j].sum(axis=0)
-        return (out-flux.sum(axis=0)/self.mol.natm)/3.
-
-    def _area1(self):
-        return get_dF_dA(self.surface, self.surface_discretization_method)[1]
+        return self.surface.volume()
 
     # ---- three-center overlaps ------------------------------------------
     def _aux(self, block):
         """s shells G_i and p shells grad G_i on a block of active points."""
-        w = self._omega[block]
-        coords = self.surface['grid_coords'][self._active[block]]
-        norm = (w/np.pi)**1.5
-        out = []
-        for ang, c in ((0, norm*np.sqrt(4.*np.pi)), (1, -2.*w*norm*np.sqrt(4.*np.pi/3.))):
-            aux = gto.fakemol_for_charges(coords, w)
-            aux._bas[:, gto.ANG_OF] = ang
-            aux._env[aux._bas[:, gto.PTR_COEFF]] = c
-            out.append(aux)
-        return out
+        return gaussian_shells(self.surface['grid_coords'][self._active[block]],
+                               self._omega[block])
 
     def _overlaps(self, block, name='int3c1e', aosym='s2ij'):
         """<mu|G|nu> and <mu|n.grad G|nu>, or the same with the operator of name."""
@@ -264,7 +255,7 @@ class Pressure(lib.StreamObject):
         dm = .5*(dm+dm.T)
         if self.surface is None:
             self.build()
-        out = self.pv*GPA*self.volume_gradient()
+        out = self.pv*GPA*self.surface.volume_gradient()
         if not self.gostshyp:
             return out
         g, f = self._moments(dm[None])[:, 0]
@@ -272,11 +263,13 @@ class Pressure(lib.StreamObject):
         eg, ef = self._weight*r, self._weight*g*r1
         nao = self.mol.nao
         ao = np.zeros((3, nao))
-        point = np.zeros((len(g), 3))
+        point, normal = np.zeros((2, len(g), 3))
         width = np.zeros(len(g))
         for block in self._blocks(12*nao*nao):
             # The density weights both bra and ket derivatives equally.
             ig, i_f = self._overlaps(block, 'int3c1e_ip1', 's1')
+            # Sum over the bra of <grad mu|G|nu> gives the integral with grad G.
+            normal[block] = -2.*np.einsum('xijg,ij->gx', ig, dm)*ef[block, None]
             t = 2.*(np.einsum('xijg,ij,g->xig', ig, dm, eg[block], optimize=True)
                     +np.einsum('xijg,ij,g->xig', i_f, dm, ef[block], optimize=True))
             ao -= t.sum(axis=2)
@@ -288,23 +281,24 @@ class Pressure(lib.StreamObject):
         omega = self._omega
         area = self.surface['area'][self._active]
         slope = self._weight1*g*r-width/(4.*omega*area)
-        out += np.einsum('g,gax->ax', slope, self._area1()[self._active])
+        full = [np.zeros((len(self.surface['area']),)+x.shape[1:]) for x in (point, normal, slope)]
+        for a, x in zip(full, (point, normal, slope)):
+            a[self._active] = x
+        out += self.surface.pullback(coords=full[0], normals=full[1], area=full[2])
         for a, (lo, hi) in enumerate(self.mol.aoslice_by_atom()[:, 2:]):
             out[a] += ao[:, lo:hi].sum(axis=1)
-            i, j = np.searchsorted(self._active, self.surface['gslice_by_atom'][a])
-            out[a] += point[i:j].sum(axis=0)
         return out
 
 
 def _first(name):
     def method(self, *args, **kwargs):
-        raise ValueError(f'call .{name}() before attaching the pressure')
+        raise ValueError(f'call .{name}() before attaching this model')
     return method
 
 
-def _missing(name):
+def _missing(name, where='under pressure'):
     def method(self, *args, **kwargs):
-        raise NotImplementedError(f'{name} is not available under pressure')
+        raise NotImplementedError(f'{name} is not available {where}')
     return method
 
 
@@ -416,7 +410,7 @@ class SCFWithPressure:
         return attach(mf, m.gostshyp, m.pv, vdw_scale=m.vdw_scale, r_probe=m.r_probe,
                       radii_table=m.radii_table, lebedev_order=m.lebedev_order,
                       surface_discretization_method=m.surface_discretization_method,
-                      suppress_negative=m.suppress_negative)
+                      suppress_negative=m.suppress_negative, blend=m.blend)
 
     def to_gpu(self):
         return self._moved(self.undo_pressure().to_gpu())
@@ -488,14 +482,15 @@ def attach(mf, gostshyp=0., pv=0., **settings):
         raise NotImplementedError('restricted and unrestricted references only')
     solvent = getattr(mf, 'with_solvent', None)
     if solvent is not None:
-        if solvent.__class__.__name__ != 'PCM':
+        if solvent.__class__.__name__ not in ('PCM', 'Continuum'):
             raise NotImplementedError('only PCM can be combined with a pressure model')
         for key in ('vdw_scale', 'r_probe', 'radii_table', 'lebedev_order',
-                    'surface_discretization_method'):
-            if key in settings and settings[key] is not getattr(solvent, key):
-                if not np.array_equal(settings[key], getattr(solvent, key)):
+                    'surface_discretization_method', 'blend'):
+            shared = getattr(solvent, key, None)
+            if key in settings and settings[key] is not shared:
+                if not np.array_equal(settings[key], shared):
                     raise ValueError(f'set {key} on the PCM; all terms share its cavity')
-            settings[key] = getattr(solvent, key)
+            settings[key] = shared
     if settings.get('radii_table') is not None:
         table = settings['radii_table']
         settings['radii_table'] = table if isinstance(table, dict) else host(table)

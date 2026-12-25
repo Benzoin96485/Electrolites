@@ -26,7 +26,8 @@ wet = attach(wet, gostshyp=20., pv=20.)   # on the cavity of the PCM
 `gostshyp` and `pv` are separate because the two models may be used alone or
 together. The cavity options are `vdw_scale` (1.2), `r_probe`,
 `radii_table` (bohr), `lebedev_order` (29, 302 points) and
-`surface_discretization_method` (`'ISWIG'` or `'SWIG'`).
+`surface_discretization_method` (`'ISWIG'`, `'SWIG'`, or `'DROP'` for the smooth
+surface of [M3_MOIST.md](M3_MOIST.md)).
 `mf.with_pressure.info` holds the values for every surface point.
 
 ## Definition
@@ -69,7 +70,8 @@ $$\delta v=\sum_i w_i\,[R'\delta f_i\langle G_i\rangle+(R'\delta g_i+g_iR''\delt
 The nuclear gradient contains the motion of the basis functions, of the
 points with their parent atoms, and of the areas. The exponent depends on the
 area, and $\partial G/\partial\omega=-\nabla^2G/(4\omega^2)$ gives that term.
-Normals do not change. The normalization derivative is included.
+Normals do not change on spheres; on the DROP surface their motion and that of
+the projected points is included. The normalization derivative is included.
 
 All integrals are three-center overlaps from libcint. They are stored if they
 fit in half of the free `max_memory` and otherwise recomputed in blocks. With
@@ -80,7 +82,8 @@ pressure term runs on the CPU.
 ## Supported range
 
 - RHF, UHF, ROHF, RKS, UKS and ROKS, with or without density fitting (tested
-  for RHF). ROHF and ROKS were tested on the CPU only. The solvent model may be PCM; SMD is refused.
+  for RHF). ROHF and ROKS were tested on the CPU only. The solvent model may be PCM or
+  one of the models of `moist.py`; SMD is refused.
 - Second-order SCF (`.newton()`) and gradient scanners.
 - `density_fit()`, `PCM()` and `sfx2c1e()` must be called before `attach`.
   Hessians, TDDFT, correlated methods, ghost atoms, periodic systems, GHF and
@@ -94,10 +97,10 @@ permittivity with pressure is not described.
 
 ### Choice of the cavity
 
-Only the union of switched spheres is available. The ORCA manual advises
+The default is the union of switched spheres. The ORCA manual advises
 against such surfaces for GOSTSHYP, since crevices between spheres reach into
-the density, and recommends its SvdW-DROP or isodensity surfaces. Those are
-not implemented here. If density leaks out of the cavity or a crevice cuts
+the density, and recommends its SvdW-DROP or isodensity surfaces. SvdW-DROP is
+available as `'DROP'`; the isodensity surface is not implemented. If density leaks out of the cavity or a crevice cuts
 into it, $f_i$ and the amplitude become negative. Such points are kept, as in
 ORCA, and a warning is printed after the SCF. `suppress_negative=True` drops
 them, which leaves a very steep energy close to $f_i=0$. Larger radii are the
@@ -176,12 +179,12 @@ potential takes 6 s without stored integrals and one gradient 26 s.
   same density changes the solvation energy by 1.1915e-5 Eh, against an
   observed difference of 1.1921e-5 Eh. With both pressure terms the numbers
   are 1.6668e-5 and 1.6675e-5 Eh.
-- The default cavities differ (SvdW-DROP in ORCA), so default energies cannot
-  be compared.
+- The default cavities differ (SvdW-DROP in ORCA). Comparisons on SvdW-DROP are
+  in [M3_MOIST.md](M3_MOIST.md).
 
 ## Not done
 
-The DROP cavities, the pV Fock term of a density-dependent cavity, analytic
+The isodensity cavity, the pV Fock term of a density-dependent cavity, analytic
 Hessians, excited states, and GPU integrals.
 
 ## Sources
