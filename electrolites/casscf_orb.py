@@ -293,8 +293,8 @@ def solve_approx_ci(casscf, h1, h2, ci0, ecore, e_cas, envs):
     from pyscf.mcscf import mc1step
     from electrolites import fci_gpu
     fs = casscf.fcisolver
-    if (type(fs).contract_2e is not fci_gpu.FCISolver.contract_2e
-            or not isinstance(fs, fci_gpu.FCISolver)
+    if (not isinstance(fs, fci_gpu.FCISolver)
+            or type(fs).contract_2e is not fci_gpu.FCISolver.contract_2e
             or isinstance(ci0, (list, tuple)) or np.ndim(ci0) > 2
             or getattr(fs, 'approx_kernel', None)):
         return mc1step.CASSCF.solve_approx_ci(casscf, h1, h2, ci0, ecore,

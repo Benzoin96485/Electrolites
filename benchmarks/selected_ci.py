@@ -194,7 +194,7 @@ def acene(rings=5):
         mc.kernel()
         print('FCI', mc.e_tot)
     ci = None
-    for t in (1e-3, 1e-4, 2e-5):
+    for t in (1e-3, 1e-4):
         x = _run(mc, t, ci, max_dets=6_000_000)
         ci, p = mc.ci, pt2(mc)
         t0 = time.time()
