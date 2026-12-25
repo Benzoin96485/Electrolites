@@ -46,6 +46,7 @@ from pyscf import gto
 from pyscf.lib import logger
 
 from .active_select import apc, dmet_cas
+from .exchange_analysis import corresponding_orbitals
 
 __all__ = ['uno', 'uco', 'qro', 'avas', 'cross_overlap', 'subspace_overlap',
            'match_orbitals', 'track', 'dmet_cas', 'apc']
@@ -107,13 +108,7 @@ def uco(mf, pair_thresh=0.99):
     ca = mo[0][:, occ[0] > 0]
     cb = mo[1][:, occ[1] > 0]
     na, nb = ca.shape[1], cb.shape[1]
-    if na < nb:
-        raise ValueError('UCO: expects N_alpha >= N_beta')
-    t = ca.T @ s @ cb                                  # (na, nb)
-    u, sig, vh = cp.linalg.svd(t, full_matrices=True)
-    mo_a = ca @ u                                      # paired first
-    mo_b = cb @ vh.T
-    sig = cp.asnumpy(sig)
+    sig, mo_a, mo_b = corresponding_orbitals(ca, cb, s)  # paired first
     sz = .5 * (na - nb)
     s2 = sz * (sz + 1) + nb - float((sig**2).sum())
     return dict(sigma=sig, mo_a=mo_a, mo_b=mo_b, n_paired=nb,

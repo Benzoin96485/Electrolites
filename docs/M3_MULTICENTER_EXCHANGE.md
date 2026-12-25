@@ -60,7 +60,8 @@ bonds given as zero-based center indices. Omitted bonds are zero.
 The symmetric matrix and coupling vector are in cm⁻¹. Input energies,
 offset, signed bond contributions, reconstructed energies and residuals
 (observed minus fitted) are in Eh. The contributions partition the
-fitted Hamiltonian by bond. An orbital decomposition of J remains open.
+fitted Hamiltonian by bond. Spin levels, projected properties and the
+orbital decomposition of J are in [exchange analysis](M3_EXCHANGE_ANALYSIS.md).
 
 ## Checks against ORCA 7.0.0
 
