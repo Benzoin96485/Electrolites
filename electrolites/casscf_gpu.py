@@ -476,9 +476,8 @@ class _GPUDirect(OrbStepMixin):
 
 
 def _to_cpu_mf(mf):
-    if getattr(mf, 'device', 'cpu') == 'gpu':
-        mf = mf.to_cpu()
-    return mf
+    from electrolites import symmetry
+    return symmetry.to_cpu(mf)       # keeps PySCF's symmetry-adapted class
 
 
 def _make(kind, mf, ncas, nelecas, auxbasis=None, ncore=None, frozen=None,
@@ -503,7 +502,11 @@ def _make(kind, mf, ncas, nelecas, auxbasis=None, ncore=None, frozen=None,
         mc.with_df = gdf                  # j_pc / k_pc only (_DirectERIS)
         mixin = _GPUDirect
     old = mc.fcisolver
-    new = fci_gpu.FCISolver(mol)
+    if hasattr(base, 'sort_mo_by_irrep'):        # PySCF's symmetric CASSCF
+        from electrolites.symmetry import gpu_solver
+        new = gpu_solver()(mol)
+    else:
+        new = fci_gpu.FCISolver(mol)
     for k, v in old.__dict__.items():
         if k not in ('mol', 'stdout'):
             setattr(new, k, v)
