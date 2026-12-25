@@ -121,6 +121,8 @@ $s=0.4$).
 | Translation and rotation, H₂O, ω = 0.1 | within 1e-6 |
 | Two LiH at 5000 Å, ω = 0.05 | LR additive to 1e-5, EOM not (above 1e-3) |
 | Spin-orbital route on a closed shell | equals the RHF route to 1e-6 |
+| GPU against CPU, 6-31G, one frozen core: DFCCSD and GPU4PySCF CCSD (H₂O), DFUCCSD on UHF and ROHF (NH₂), ω = 0, 0.1, 0.2i | LR and EOM within 1e-6 |
+| GPU relaxed-dipole route against CPU energy differences, same systems | within 1e-5 |
 
 He C₆ is 1.468 (aug-cc-pVTZ) and 1.463 (aug-cc-pVQZ) a.u.
 
@@ -144,7 +146,10 @@ ORCA reference was available for frozen core, nonzero frequency, ROHF or the
 EOM form. Those rest on the internal checks.
 
 Two frequencies for H₂O with one frozen core took 3 s in aug-cc-pVDZ (41
-functions) and 35 s in aug-cc-pVTZ (92) on 16 threads, after CCSD and Λ.
+functions) and 35 s in aug-cc-pVTZ (92) on 16 threads, after CCSD and Λ. The
+GPU was tested for correctness on small molecules only. Its speed on larger
+ones was not measured. The dipole route needs 12 complete DF-CCSD, Λ and
+Z-vector runs, about two minutes for H₂O in 6-31G.
 
 ## Sources
 

@@ -18,8 +18,8 @@ from electrolites.multipole import with_field                      # noqa: E402
 FREQS = [0., .1, .2j]
 
 
-def _solve(mc):
-    mc.conv_tol, mc.conv_tol_normt, mc.max_cycle = 1e-11, 1e-8, 200
+def _solve(mc, tol=1e-8):
+    mc.conv_tol, mc.conv_tol_normt, mc.max_cycle = min(1e-11, tol*1e-2), tol, 200
     mc.kernel()
     assert mc.converged
     return mc
@@ -34,7 +34,7 @@ def _scf(method, atom='O', spin=0):
 def _host_df(cls, mf):
     mc = cls(mf, frozen=1)
     mc.with_df = df.DF(mf.mol, df.make_auxbasis(mf.mol, mp2fit=True))
-    return _solve(mc)
+    return _solve(mc, 1e-10)
 
 
 def _compare(a, b, tol=1e-6):
@@ -80,4 +80,4 @@ def test_unrestricted(method):
         return host(f).e_tot
     e0 = energy(0.)
     d = [-(energy(h)+energy(-h)-2*e0)/h**2 for h in (.004, .008)]
-    assert axis @ a['alpha'] @ axis == pytest.approx((4*d[0]-d[1])/3, abs=2e-5)
+    assert axis @ a['alpha'] @ axis == pytest.approx((4*d[0]-d[1])/3, abs=1e-5)
