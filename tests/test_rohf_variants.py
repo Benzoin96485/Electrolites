@@ -194,6 +194,62 @@ def test_high_spin_average_is_rohf(ch2):
         assert np.allclose(r['mo_energy'][:3], rv.canonicalize(ch2)['mo_energy'][:3], atol=1.e-6)
 
 
+def test_coefficients_of_stavrev_and_zerner():
+    """Eqs. 11, 13 and 14; the spin-averaged ones need the spin of the shell."""
+    for m in range(2, 8):
+        for n in range(1, 2*m):
+            k, s = m/((m*m-1)*n*n), .5*min(n, 2*m-n)
+            want = dict(cahf=[2*m*(n-1)/(n*(2*m-1))]*2, sahf=[
+                k*(m*n*(n-1)+n*(n-4)/2+2*s*(s+1)), k*(2*n*(n-1)+m*n*(n-4)+4*m*s*(s+1))])
+            for kind, x in want.items():
+                occ, a, b = rv.coupling([(m, n)], kind)
+                np.testing.assert_allclose([a[0, 0]/occ[0]**2, 2*b[0, 0]/occ[0]**2], x, atol=1e-12)
+
+
+def test_coefficients_of_kollmar():
+    """Table I of Int. J. Quantum Chem. 62, 617: e(3) and e(3)a(1) triplet."""
+    n, a, b = rv.coupling([(2, 3), (1, 1)], 'high_spin')
+    a, b = a/np.outer(n, n), 2*b/np.outer(n, n)
+    np.testing.assert_allclose([a[0, 0], a[0, 1], b[0, 0], b[0, 1], b[1, 1]],
+                               [8/9, 1, 8/9, 4/3, 0], atol=1e-12)
+
+
+@pytest.mark.parametrize('atom,spin,shells,kind', [
+    (CH2, 2, [(2, 2)], 'high_spin'), (CH2, 2, [(1, 1), (1, 1)], 'cahf'),
+    (CH2, 2, [(1, 1), (1, 1)], ([[0, 1], [1, 0]], [[0, -2], [-2, 0]])),
+    ('C 0 0 0; H 0 0 1.1', 3, [(3, 3)], 'high_spin')])
+def test_orbital_rotations(atom, spin, shells, kind):
+    """The rotations of Kollmar from the initial guess end at the same energy."""
+    mf = scf.ROHF(gto.M(atom=atom, basis='6-31g', spin=spin, verbose=0))
+    c = mf.eig(mf.get_fock(dm=mf.get_init_guess()), mf.get_ovlp())[1]
+    a, b = (rv.average_scf(mf, shells, kind, mo_coeff=c, update=k) for k in ('diagonalize', 'rotate'))
+    assert abs(a['e_tot']-b['e_tot']) < 1.e-9 and b['cycles'] < 20
+    assert abs(a['mo_energy']-b['mo_energy']).max() < 1.e-5
+    if kind == 'high_spin':
+        assert abs(b['e_tot']-mf.run(conv_tol=1.e-12).e_tot) < 1.e-9
+
+
+def test_rotation_is_the_newton_step():
+    """Gradient and one-electron Hessian from finite differences, Eq. 84."""
+    from scipy.linalg import expm
+    rng = np.random.default_rng(2)
+    m = [x+x.T for x in rng.normal(size=(2, 6, 6))]
+    m[0] += np.diag(np.arange(6)*40.)
+    m[1] += np.diag(np.arange(6)*15.)
+    blocks = [slice(0, 2), slice(2, 4), slice(4, 6)]
+    q = rv._rotation(np, m, blocks, [2., 1.], largest=1e3)
+
+    def energy(i, j, t):
+        x = np.zeros((6, 6))
+        x[i, j], x[j, i] = t, -t
+        u = expm(x)
+        return sum(np.trace(u[:, p].T @ f @ u[:, p]) for f, p in zip(m, blocks))
+    for i, j in ((0, 2), (1, 3), (0, 5), (3, 4)):
+        t = 1.e-3
+        e = [energy(i, j, k*t) for k in (-1, 0, 1)]
+        assert abs(q[i, j]+(e[2]-e[0])/2*t/(e[2]-2*e[1]+e[0])) < 1.e-4
+
+
 def test_open_shell_singlet_coupling(ch2):
     """A = 1, B = -2 is the open-shell singlet of two orbitals, E = J + K."""
     r = rv.average_scf(ch2, [(1, 1), (1, 1)], ([[0, 1], [1, 0]], [[0, -2], [-2, 0]]))
@@ -229,6 +285,8 @@ def test_input_errors(ch2):
         rv.coupling([(3, 6)])
     with pytest.raises(ValueError):
         rv.average_scf(ch2, [(2, 1)])
+    with pytest.raises(ValueError, match='update'):
+        rv.average_scf(ch2, [(2, 2)], update='newton')
     with pytest.raises(ValueError):
         rv.canonicalize(scf.RHF(gto.M(atom='He', verbose=0)).run())
     with pytest.raises(ValueError, match='nonstationary'):
@@ -253,3 +311,5 @@ def test_gpu(ch2):
     assert np.allclose(rv.semicanonical(mf)['mo_energy'], rv.semicanonical(ch2)['mo_energy'], atol=1.e-6)
     a = rv.average_scf(mf, [(1, 1), (1, 1)])
     assert abs(a['e_tot']-rv.average_scf(ch2, [(1, 1), (1, 1)])['e_tot']) < 1.e-8
+    b = rv.average_scf(mf, [(1, 1), (1, 1)], update='rotate')
+    assert abs(a['e_tot']-b['e_tot']) < 1.e-8

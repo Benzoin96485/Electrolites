@@ -183,8 +183,42 @@ def coupling(shells, kind='cahf'):
     return n, a, b
 
 
+def _rotation(xp, f, blocks, n, largest=.2):
+    """Antisymmetric orbital rotation Q of Kollmar, gradient over the diagonal
+    of the one-electron Hessian.  Nonpositive denominators become 0.2 Hartree
+    (his choice).  He caps the elements but gives no value; 0.2 is ours."""
+    q = xp.zeros(f[0].shape)
+    for i, p in enumerate(blocks):
+        for j, r in enumerate(blocks[i+1:], i+1):
+            g = f[i]-f[j] if j < len(f) else f[i]
+            weight = abs(n[i]-(n[j] if j < len(f) else 0.)) or 1.
+            d = xp.diag(g)/weight
+            d = d[r][None]-d[p][:, None]
+            q[p, r] = xp.clip(g[p, r]/weight/xp.where(d > 0, d, .2), -largest, largest)
+            q[r, p] = -q[p, r].T
+    return q
+
+
+def _rotate(xp, c, x):
+    """C exp(X) to second order with Schmidt orthonormalization."""
+    u, t = xp.linalg.qr(xp.eye(len(x))+x+.5*x @ x)
+    return c @ (u*xp.sign(xp.diag(t)))
+
+
+def _extrapolate(xp, history):
+    """DIIS over rotation angles; ``history`` lists (Q, accumulated angle)."""
+    n = len(history)
+    q = xp.stack([x for x, _ in history])
+    m = np.ones((n+1, n+1))
+    m[n, n] = 0.
+    m[:n, :n] = host(xp.einsum('ipq,jpq->ij', q, q))
+    m[:n, :n] /= max(m[n-1, n-1], 1.e-300)
+    t = np.linalg.lstsq(m, np.append(np.zeros(n), 1.), rcond=1.e-14)[0][:n]
+    return sum(k*(x+y) for k, (x, y) in zip(t, history))
+
+
 def average_scf(mf, shells, kind='cahf', *, mo_coeff=None, conv_tol=1.e-10,
-                conv_tol_grad=1.e-6, max_cycle=200, min_gap=.3):
+                conv_tol_grad=1.e-6, max_cycle=200, min_gap=.3, update='diagonalize'):
     """Optimize the orbitals of an averaged open-shell configuration.
 
     ``shells`` lists (orbitals, electrons) of the open shells and ``kind`` is
@@ -193,6 +227,8 @@ def average_scf(mf, shells, kind='cahf', *, mo_coeff=None, conv_tol=1.e-10,
     given, the starting orbitals, ordered closed, open shells, virtual.  The
     shells keep this order.  ``min_gap`` (Hartree) is the least separation of
     neighbouring shells in the update; it does not enter the result.
+    ``update='rotate'`` replaces the diagonalization by the orbital rotations
+    of Kollmar with DIIS over the last five cycles; ``min_gap`` is not used.
 
     Returns ``e_tot``, ``mo_coeff``, ``mo_energy`` (eigenvalues of F_A/n_A,
     virtual orbitals in the mean field of all electrons), ``mo_occ``,
@@ -201,6 +237,8 @@ def average_scf(mf, shells, kind='cahf', *, mo_coeff=None, conv_tol=1.e-10,
     RuntimeError if not converged.
     """
     _mean_field(mf)
+    if update not in ('diagonalize', 'rotate'):
+        raise ValueError("update: 'diagonalize' or 'rotate'")
     if hasattr(mf, 'xc'):
         raise NotImplementedError('averaged open shells are defined for Hartree-Fock only')
     c = mf.mo_coeff if mo_coeff is None else mo_coeff
@@ -234,7 +272,7 @@ def average_scf(mf, shells, kind='cahf', *, mo_coeff=None, conv_tol=1.e-10,
     wa, wb, wn = (xp.asarray(x) for x in (a, b, n))
     accelerate = lib_diis.DIIS()
     accelerate.space = 10
-    energy = None
+    energy, history, angle = None, [], xp.zeros((nmo, nmo))
     for cycle in range(1, max_cycle+1):
         dm = xp.stack([c[:, k] @ c[:, k].T for k in blocks[:ns]])
         vj, vk = (xp.asarray(x) for x in mf.get_jk(mf.mol, dm, hermi=1))
@@ -258,6 +296,11 @@ def average_scf(mf, shells, kind='cahf', *, mo_coeff=None, conv_tol=1.e-10,
             raise RuntimeError('nonfinite averaged SCF')
         if grad < conv_tol_grad and last is not None and abs(energy-last) < conv_tol:
             break
+        if update == 'rotate':
+            history = [*history[-4:], (_rotation(xp, f, blocks, n), angle)]
+            new = _extrapolate(xp, history)
+            c, angle = _rotate(xp, c, new-angle), new
+            continue
         w = c.T @ sc0                                       # current from start basis
         mixed = accelerate.update(host(w.T @ eff @ w), host(w.T @ err @ w))
         work = w @ xp.asarray(mixed) @ w.T
