@@ -241,8 +241,8 @@ uses `coupling='projected'`, the model that reproduces the ORCA couplings.
   this single number to the printed elements gives 30.1. We use it
   for that comparison only and do not include it as a default.
 - **Full response.** H2S with TDHF, H2CS with PBE0 and HOBr with both agree
-  within PLACEHOLDER_ST cm⁻¹ for elements. The triplet lines agree within
-  PLACEHOLDER_F and the levels within PLACEHOLDER_L cm⁻¹.
+  within 0.0083 cm⁻¹ for elements. The triplet lines agree within
+  3.3e-7 and the levels within 0.016 cm⁻¹.
 - **Solvent.** HOBr in C-PCM water with equal radii agrees within
   2.7e-5 Eh, 0.55 cm⁻¹ for elements and 5.9 cm⁻¹ for levels. Our own
   excitation energies change by up to 1.4e-4 Eh between 110, 302 and 590
