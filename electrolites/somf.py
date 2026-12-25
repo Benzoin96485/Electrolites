@@ -12,7 +12,7 @@ with P the total (spin-summed) density, and H_SO = sum_k sum_pq
 (i c z_k)_pq s_k,pq on the active orbitals.  The core contributes nothing to
 a matrix element between states of different spin.
 
-The two-electron part is evaluated three ways, named after ORCA's
+The two-electron part is evaluated in several ways, named after ORCA's
 ``%rel SOCFlags`` as ORCA 6.1.1 prints them (`docs/SPIN_CROSSING_PLAN.md`):
 
 * ``'exact'``  -- Coulomb from exact integrals (Coulomb flag 4) and exchange
@@ -21,7 +21,12 @@ The two-electron part is evaluated three ways, named after ORCA's
   CASSCF without an auxiliary basis;
 * ``'ri1x'``   -- Coulomb by density fitting (flag 3, RI-J) and exchange
   restricted to one-centre integrals: ORCA's ``RI-SOMF(1X)``;
-* ``'1e'``     -- the one-electron term only.
+* ``'1e'``     -- the one-electron term only;
+* ``'ri'``     -- RI-J Coulomb with exact all-centre exchange (RIJONX-SOMF);
+* ``'rijk'``   -- density fitting for both parts (RIJK-SOMF);
+* ``'rijcosx'`` -- RI-J Coulomb with seminumerical exchange on a DFT grid
+  (one electron integrated numerically, no overlap fitting);
+* ``'zeff'``   -- the one-electron term with effective nuclear charges.
 
 The exact integrals are libcint's ``int2e_p1vxp1`` contracted by PySCF's
 ``direct_mapdm`` on the CPU, O(N^4); the RI-J route uses ``int3c2e_pvxp1``.
@@ -41,7 +46,33 @@ PRESETS = {
     'exact': ('exact', 'exact'),
     'ri1x': ('ri', 'onecenter'),
     '1e': (None, None),
+    'ri': ('ri', 'exact'),
+    'rijk': ('ri', 'ri'),
+    'rijcosx': ('ri', 'cosx'),
+    'zeff': (None, None),
 }
+
+#: Angular and radial grid level for seminumerical exchange
+COSX_GRID_LEVEL = 4
+
+
+def effective_charge(z):
+    """One-electron SOC charge of Koseki et al. for H-Ar and Sc-Zn.
+
+    J. Phys. Chem. 96, 10768 (1992) for the main group and J. Phys. Chem. A
+    102, 10430 (1998) for the first transition row. Other elements need an
+    explicit charge.
+    """
+    z = int(z)
+    if 0 <= z <= 2:
+        return float(z)
+    if z <= 10:
+        return z*(.3+.05*z)
+    if z <= 18:
+        return z*(1.05-.0125*z)
+    if 21 <= z <= 30:
+        return z*(.385+.025*(z-20))
+    raise ValueError(f'no tabulated effective charge for Z={z}, supply zeff')
 
 
 # ---------------------------------------------------------------------------
@@ -88,18 +119,52 @@ def _k_onecenter(mol, dm):
     return vk
 
 
-def _j_ri(mol, dm, auxbasis):
-    """J_k with the density fitted in the Coulomb metric (RI-J):
-    J_k[mu nu] = sum_x (p mu x p nu | x) d_x."""
+def _fit(mol, dm, auxbasis, with_j=True, with_k=False):
+    """RI contractions of (p mu x p nu | x) V^-1 (y | kappa tau) with dm."""
     auxmol = df.addons.make_auxmol(mol, auxbasis)
     j2c = auxmol.intor('int2c2e', hermi=1)
     j3c = df.incore.aux_e2(mol, auxmol, 'int3c2e', aosym='s1')
-    rho = np.einsum('ijx,ij->x', j3c.reshape(mol.nao, mol.nao, -1), dm)
-    d = np.linalg.solve(j2c, rho)
+    j3c = j3c.reshape(mol.nao, mol.nao, -1)
     j3c_so = df.incore.aux_e2(mol, auxmol, 'int3c2e_pvxp1', comp=3,
                               aosym='s1')
     j3c_so = j3c_so.reshape(3, mol.nao, mol.nao, -1)
-    return np.einsum('kijx,x->kij', j3c_so, d)
+    vj = vk = None
+    if with_j:
+        d = np.linalg.solve(j2c, np.einsum('ijx,ij->x', j3c, dm))
+        vj = np.einsum('kijx,x->kij', j3c_so, d)
+    if with_k:
+        half = np.einsum('jk,klx->jlx', dm, j3c, optimize=True)
+        half = np.linalg.solve(j2c, half.reshape(-1, len(j2c)).T).T
+        vk = np.einsum('cijx,jlx->cil', j3c_so, half.reshape(j3c.shape), optimize=True)
+        vk = vk - vk.transpose(0, 2, 1)
+    return vj, vk
+
+
+def _j_ri(mol, dm, auxbasis):
+    """J_k with the density fitted in the Coulomb metric (RI-J):
+    J_k[mu nu] = sum_x (p mu x p nu | x) d_x."""
+    return _fit(mol, dm, auxbasis)[0]
+
+
+def _k_cosx(mol, dm, level=None):
+    """K_k with the electron carrying the SOC operator on a DFT grid."""
+    from pyscf import dft
+    grids = dft.gen_grid.Grids(mol)
+    grids.level = COSX_GRID_LEVEL if level is None else level
+    grids.prune = None
+    grids.build(with_non0tab=False, sort_grids=False)
+    vk = np.zeros((3, mol.nao, mol.nao))
+    block = max(200, int(4e8/(8*mol.nao**2)))
+    for i in range(0, len(grids.weights), block):
+        coords = grids.coords[i:i+block]
+        grad = mol.eval_gto('GTOval_ip', coords)
+        pot = mol.intor('int1e_grids', grids=coords).reshape(-1, mol.nao, mol.nao)
+        right = np.einsum('xgj,jk,gkl,g->xgl', grad, dm, pot, grids.weights[i:i+block],
+                          optimize=True)
+        for k in range(3):
+            a, b = (k+1) % 3, (k+2) % 3
+            vk[k] += grad[a].T @ right[b] - grad[b].T @ right[a]
+    return vk - vk.transpose(0, 2, 1)
 
 
 #: below this many AOs the host's int2e_p1vxp1 beats the GPU route (whose
@@ -152,7 +217,7 @@ def total_density(mol, dm):
 
 
 def somf_integrals(mol, dm, method='exact', auxbasis='def2-universal-jfit',
-                   device='cpu'):
+                   device='cpu', zeff=None):
     """Real antisymmetric AO matrices z (3, nao, nao), hartree, of the SOMF
     spatial operator for the total density ``dm`` (or (dma, dmb)), with the
     Breit-Pauli prefactor alpha^2/2 included.  ``method``: see the module
@@ -167,14 +232,27 @@ def somf_integrals(mol, dm, method='exact', auxbasis='def2-universal-jfit',
     term (of a pseudo-nucleus with the core removed) is replaced by the
     SO-ECP, ``-ECPso`` in this sign convention (PySCF's GHF adds
     ``-i s . ECPso``); the two-electron mean field stays that of the
-    valence density, as for every other atom."""
+    valence density, as for every other atom.
+
+    ``zeff``: with ``method='zeff'``, one charge per atom or a dictionary
+    from element symbols to charges that overrides :func:`effective_charge`.
+    ``method='rijk'`` needs an exchange-fitting ``auxbasis`` such as
+    ``'def2-universal-jkfit'``, not the default."""
     ecp_atoms = _ecp_atoms(mol)
     dm = total_density(mol, dm)
     device = resolve_device(mol, device)
     if isinstance(method, str):
         if method not in PRESETS:
             raise ValueError(f'unknown SOMF method {method!r}')
+        if method == 'zeff':
+            if ecp_atoms:
+                raise NotImplementedError('effective charges need all-electron atoms')
+            return _zeff_integrals(mol, zeff)
+        if method == 'rijk' and auxbasis == 'def2-universal-jfit':
+            raise ValueError('rijk needs an exchange-fitting auxbasis')
         method = PRESETS[method]
+    if zeff is not None:
+        raise ValueError("zeff applies only to method='zeff'")
     coul, exch = method
     z = _pnucxp(mol, ecp_atoms)
     if coul == 'exact' and exch == 'exact':
@@ -191,12 +269,35 @@ def somf_integrals(mol, dm, method='exact', auxbasis='def2-universal-jfit',
             z = z - 1.5 * _somf_jk(mol, dm, with_j=False, device=device)[1]
         elif exch == 'onecenter':
             z = z - 1.5 * _k_onecenter(mol, dm)
+        elif exch == 'ri':
+            z = z - 1.5 * _fit(mol, dm, auxbasis, with_j=False, with_k=True)[1]
+        elif exch == 'cosx':
+            z = z - 1.5 * _k_cosx(mol, dm)
         elif exch is not None:
             raise ValueError(f'unknown exchange treatment {exch!r}')
     z = z * BP_PREFACTOR
     if ecp_atoms:
         z = z - mol.intor('ECPso')
     return z
+
+
+def _zeff_integrals(mol, zeff=None):
+    """One-electron SOC integrals with an effective charge on every atom."""
+    if zeff is None or isinstance(zeff, dict):
+        table = zeff or {}
+        charges = [table[mol.atom_pure_symbol(i)] if mol.atom_pure_symbol(i) in table
+                   else effective_charge(mol.atom_charge(i)) for i in range(mol.natm)]
+    else:
+        charges = zeff
+    charges = np.asarray(charges, dtype=float)
+    if charges.shape != (mol.natm,) or not np.isfinite(charges).all():
+        raise ValueError('expected one finite effective charge per atom')
+    z = np.zeros((3, mol.nao, mol.nao))
+    for i, q in enumerate(charges):
+        if q:
+            with mol.with_rinv_at_nucleus(i):
+                z -= q*mol.intor_asymmetric('int1e_prinvxp', 3)
+    return z*BP_PREFACTOR
 
 
 def _ecp_atoms(mol):
