@@ -51,6 +51,36 @@ Then $T(D)=\mathrm{tr}(D\,K[D])$ is quadratic in $D$ and K is its derivative. Th
 is therefore variational on a fixed grid, and the gradient needs no orbital
 response. For a general matrix, $K[D^T]=K[D]^T$ is enforced.
 
+This is PySCF's form and not the published one. Helmich-Paris and co-workers
+fit one side only, $K=\mathrm{sym}\sum_g w_g (R^T\phi)_\mu G_\nu$ with $R=(S^n)^{-1}S$ and
+$F$ from the unfitted orbitals. This reproduces the overlap exactly, ours to first
+order in $S^n-S$. The energies agree to first order, but the published K is
+not exactly the derivative of its energy. At a fixed density, def2-TZVP, the
+one-sided form gives these energy errors:
+
+| level | H2CO, symmetric | H2CO, one-sided | glycine, symmetric | glycine, one-sided |
+|---|---|---|---|---|
+| 0 | -1.1e-4 | -8.3e-5 | -1.6e-4 | 4.8e-5 |
+| 1 | 9.7e-6 | 9.9e-6 | -1.4e-5 | -1.2e-5 |
+| 2 | -8.1e-8 | -8.0e-8 | 2.2e-6 | 2.2e-6 |
+| 3 | -3.9e-7 | -4.0e-7 | 5.2e-7 | 5.2e-7 |
+
+**Grids.** The angular grids are those of Helmich-Paris and co-workers: level $n$ has the
+Lebedev grids of their scheme $n+1$ in five radial regions (levels 0 to 6), and
+levels 0 to 3 have their radial accuracy values (3.816, 4.020, 4.338, 4.871) in
+$n_r=15\epsilon-40+5\cdot\mathrm{row}$. The rest is PySCF's and differs:
+
+| | article | here |
+|---|---|---|
+| radial mapping | Treutler-Ahlrichs M3 with a fitted parameter per row | Treutler-Ahlrichs M4 with the original parameter per element |
+| region borders | fitted multiples of the Clementi radii | multiples of the Bragg radii from NWChem |
+| radial points per row | fitted | 5 |
+| radial accuracy above level 3 | as level 3 | increased |
+| partition | Becke | Laqua and co-workers |
+
+The article prints only the four accuracy values, not the other fitted
+parameters. Its grids can therefore not be rebuilt, and its error statistics do not apply here.
+
 The operator is $v=c_{sr}\,\mathrm{erfc}(\omega r)/r+c_{lr}\,\mathrm{erf}(\omega r)/r$, so
 a range-separated hybrid needs one pass and not two.
 
@@ -64,7 +94,8 @@ product density is below $(|PA|+r)^{l_i}(|PB|+r)^{l_j}e^{-pr^2}$, so
 $|A_{\mu\nu}(g)|\le\min(v_0,q/R)$ with the potential $v_0$ at P and the charge
 $q$ of that density. A shell pair is skipped on a tile if this bound times
 $\max_g w|\phi||F|$ is below `tol`. The bound holds for each skipped term, not
-for their sum.
+for their sum. The published method also uses batches of 64 points, but selects
+the shells by spheres outside which a basis function is negligible.
 
 **Incremental builds.** The errors of the skipped terms add up. With `tol` 1e-10 one K matrix
 has an energy error of 1e-9 Eh, but the SCF of penicillin V in def2-TZVPD stalled
@@ -143,8 +174,9 @@ gradient error in µEh/bohr. DEFGRID2 is set beside level 2 and DEFGRID3 beside 
 
 The errors have the same size but not the same values, and they should not
 agree one by one: the grids differ in pruning, radial mapping and atomic partition
-(PySCF uses the partition of Laqua and co-workers), and ORCA evaluates the final energy with a third grid
-after the SCF. The effect of each of these was not separated. For RI-MP2 the reference on our side is level 7
+(see Grids above), and ORCA evaluates the final energy with a third grid
+after the SCF. DEFGRID2 and DEFGRID3 use the angular schemes 1, 2, 3 and 2, 3, 4 for the first
+iterations, the converged SCF and the final energy, so level 2 and level 3 match the final one. The effect of each of these was not separated. For RI-MP2 the reference on our side is level 7
 and not exact K. ORCA printed "legacy implementation" for these COSX runs, so its newer code was not compared.
 
 ## Timings
@@ -202,7 +234,8 @@ and for the SCF. An exact SCF was not timed.
   spin-orbit ECPs raise an error. Apply `cosx` before a solvent model; that combination was not tested.
 - The attenuated Coulomb matrix is not available, so short-range-only responses that need it raise an error.
 - The grid, its partition and the weight derivatives are built on the CPU.
-- `energy_on_grid` is not variational on the new grid and has no gradient.
+- `energy_on_grid` is not variational on the new grid and has no gradient. Helmich-Paris and
+  co-workers left this step out for the binding energies of a complex of 320 atoms, because it caused large errors.
 - TDDFT, NMR, coupled cluster and other modules on a COSX object were not tested. Neither were heavy
   elements with ECPs, meta-GGA hybrids, NLC functionals, or frozen-core RI-MP2.
 - D02 has no separate grids for the MP2 response and runs on the GPU only. A full double-hybrid energy expression was not
@@ -216,7 +249,9 @@ stages and options. The working equations and the CPU path are those of PySCF's 
 
 - F. Neese, F. Wennmohs, A. Hansen, U. Becker, Chem. Phys. 356, 98 (2009), [10.1016/j.chemphys.2008.10.036](https://doi.org/10.1016/j.chemphys.2008.10.036): chain-of-spheres exchange.
 - R. Izsák, F. Neese, J. Chem. Phys. 135, 144105 (2011), [10.1063/1.3646921](https://doi.org/10.1063/1.3646921): overlap fitting.
-- B. Helmich-Paris, B. de Souza, F. Neese, R. Izsák, J. Chem. Phys. 155, 104109 (2021), [10.1063/5.0058766](https://doi.org/10.1063/5.0058766): improved grids.
+- B. Helmich-Paris, B. de Souza, F. Neese, R. Izsák, J. Chem. Phys. 155, 104109 (2021), [10.1063/5.0058766](https://doi.org/10.1063/5.0058766): improved grids, one-sided overlap fitting.
 - H. Laqua, J. Kussmann, C. Ochsenfeld, J. Chem. Phys. 149, 204111 (2018), [10.1063/1.5049435](https://doi.org/10.1063/1.5049435): grid partition.
 
-The articles were not read; they are cited for the origin of the methods.
+The article of 2021 was read and compared: overlap fitting, grids and
+screening are described above. It has no one-center correction, and neither has this module. The other articles were
+not read; they are cited for the origin of the methods.
