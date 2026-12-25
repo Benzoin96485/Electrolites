@@ -113,8 +113,8 @@ o, n, v are the numbers of orbitals of these three kinds.
 * The S matrix is the same as for CASPT2. H0 is the Dyall Hamiltonian. It is block-diagonal between classes, so each class needs only one
   generalized eigenvalue problem and no iteration.
 * The K matrices of classes A and C need the 4-RDM×ERI, i.e. f3ca/f3ac, which already exist. The other classes need at most the 3-RDM.
-* PC-NEVPT2 (Angeli 2002) and ORCA's FIC-NEVPT2 may differ in how some subspaces are treated `[?]`.
-  Use ORCA as the reference, and record this difference.
+* PC-NEVPT2 (Angeli 2002) uses the same subspaces as classes A to H here, including both products
+  E_ri E_ab and E_ai E_rb for one core and one virtual orbital. Energies agree with ORCA's FIC-NEVPT2.
 
 ### 2.3 Multistate
 
