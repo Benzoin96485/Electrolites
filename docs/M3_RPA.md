@@ -27,7 +27,7 @@ RPA(mf, sigma='PBE_S1', nw=50, x0=2.5).run()    # sigma-functional
 | `auxbasis` | fitting set of E_c. Default: the set of a density-fitted reference, else PySCF's MP2 set |
 | `exx` | integrals of the exact-exchange energy: `'scf'` as in the reference, `'exact'`, or `'fit'` in `auxbasis` |
 | `nw`, `x0` | number and scale of the Gauss-Legendre points, default 40 and 0.5 |
-| `sigma` | `None`, `'PBE_S1'`, `'PBE_S2'`, `'PBE0_S1'` or `'PBE0_S2'` |
+| `sigma` | `None` or a σ-functional: `PBE_` with `S1`, `S2`, `W1` or `P1`, `PBE0_` with `S1`, `S2`, `W1`, `W2` or `W3`, `TPSS_W1`, `B3LYP_W1` |
 
 `electrolites.rpa_gpu.RPA` is the same class with `exx='fit'`, PySCF's
 convention. After a new SCF solution call `mp.reset()` or make a new object.
@@ -94,11 +94,16 @@ atoms (host only). Without it the gradient has the error of the finite grid,
 ## σ-functionals
 
 $H(s)=\int_0^s h$, where h is the shape-preserving cubic interpolation
-(PCHIP) of tabulated nodes. The parameters are those of the scaled functionals
-S1 and S2 for PBE and PBE0 orbitals. We read the node values from the public
-CP2K source. PCHIP slopes computed from the nodes agree with all slopes
-tabulated there. ORCA energies confirm all four sets to 2e-8 Eh (below).
-The W1 and P1 sets for PBE, PBE0, TPSS and B3LYP are not included.
+(PCHIP) of tabulated nodes. For P1 it is instead a cubic spline that is linear up
+to the second node and has zero slope at the last one.
+
+| Sets | Source |
+|---|---|
+| S1, S2 | Erhard et al. (2022), supplement, unscaled parameters. Nodes identical, PCHIP slopes within 4e-11 |
+| W1, W2, W3 | Fauser et al. (2021), tables V and VI |
+| P1 | Trushin et al. (2021), table VII, boundary conditions of its section III A |
+
+ORCA energies confirm all eleven sets (below).
 
 Use a set only with orbitals of its own functional. The integrand is less
 smooth than in dRPA. For water/PBE/6-31G the change from 80 to 160 points
@@ -170,6 +175,11 @@ for the σ-functionals. The columns are our value minus the ORCA value in a.u.
 | water PBE0_S1 | 6e-10 | 7e-9 | 1.5e-6 | 4e-7 |
 | water PBE0_S2 | 6e-10 | 8e-9 | 1.5e-6 | 4e-7 |
 | NH2 PBE_S1 | −1e-8 | 1.8e-8 | 3.2e-6 | 7e-7 |
+| water PBE_W1 | −5e-9 | 1.6e-8 | 2.7e-6 | 8e-7 |
+| water PBE_P1 | −5e-9 | −1.8e-8 | 2.7e-6 | 8e-7 |
+| water PBE0_W1, W2, W3 | 6e-10 | 7e-9 | 1.4e-6 | 4e-7 |
+| water TPSS_W1 | −4e-8 | 2.5e-7 | 8.2e-6 | 1.0e-5 |
+| water B3LYP_W1 (VWN5) | −8e-8 | 1.7e-8 | 3.6e-6 | 4e-7 |
 
 - **Kohn-Sham dipoles.** For water PBE the field derivative of ORCA's own
   total energy is 0.72326228 along z (four fields, ±0.001 and ±0.002). Ours is
@@ -190,8 +200,6 @@ Not compared: solvent models, the minimax grids of ORCA, and larger molecules.
 ## Not covered
 
 - Solvation and the self-consistent (OEP) RPA.
-- W1 and P1 σ-functional parameters. They need the tables in the supplements
-  of J. Chem. Phys. 154, 014104 (2021) and 155, 134111 (2021).
 - Transition metals and molecules larger than formaldehyde were not tested for
   densities and gradients. The largest energy test is glycine.
 - One-electron references run on the host only, because PySCF cannot convert
@@ -218,5 +226,3 @@ Not compared: solvent models, the minimax grids of ORCA, and larger molecules.
 - C. Neiss, S. Fauser, A. Görling, J. Chem. Phys. 158, 044107 (2023),
   [10.1063/5.0129524](https://doi.org/10.1063/5.0129524): σ-functional
   gradients.
-- CP2K, [`rpa_sigma_functional.F`](https://github.com/cp2k/cp2k/blob/master/src/rpa_sigma_functional.F):
-  node values of S1 and S2.

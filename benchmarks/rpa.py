@@ -28,6 +28,13 @@ CASES = {
     'water PBE0_S1': ('water', 'PBE0', 'PBE0_S1', 50, 2.5),
     'water PBE0_S2': ('water', 'PBE0', 'PBE0_S2', 50, 2.5),
     'NH2 PBE_S1': ('NH2', 'PBE', 'PBE_S1', 50, 2.5),
+    'water PBE_W1': ('water', 'PBE', 'PBE_W1', 50, 2.5),
+    'water PBE_P1': ('water', 'PBE', 'PBE_P1', 50, 2.5),
+    'water PBE0_W1': ('water', 'PBE0', 'PBE0_W1', 50, 2.5),
+    'water PBE0_W2': ('water', 'PBE0', 'PBE0_W2', 50, 2.5),
+    'water PBE0_W3': ('water', 'PBE0', 'PBE0_W3', 50, 2.5),
+    'water TPSS_W1': ('water', 'TPSS', 'TPSS_W1', 50, 2.5),
+    'water B3LYP_W1': ('water', 'B3LYP', 'B3LYP_W1', 50, 2.5),
 }
 
 
@@ -76,6 +83,7 @@ def compute(name):
     if xc is None:
         mf = scf.UHF(mol) if spin else scf.RHF(mol)
     else:
+        xc = {'B3LYP': 'b3lyp5'}.get(xc, xc)        # VWN5 as in ORCA
         mf = dft.UKS(mol, xc=xc) if spin else dft.RKS(mol, xc=xc)
         mf.grids.atom_grid = (99, 590)
         mf.grids.prune = None
