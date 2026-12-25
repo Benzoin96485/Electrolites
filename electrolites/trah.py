@@ -183,9 +183,11 @@ class _Model:
             self.channels = [(s, o) for s, o in enumerate(self.occ)]
         self.h1e, self.s1e = xp.asarray(mf.get_hcore()), xp.asarray(mf.get_ovlp())
         self.start = [c] if self.nset == 1 else [c[0], c[1]]
-        for a in self.start:
-            if float(abs(a.T @ self.s1e @ a - xp.eye(self.nmo)).max()) > 1e-7:
+        for i, a in enumerate(self.start):
+            metric = a.T @ self.s1e @ a
+            if float(abs(metric - xp.eye(self.nmo)).max()) > 1e-6:
                 raise ValueError('the starting orbitals are not orthonormal')
+            self.start[i] = a @ (1.5*xp.eye(self.nmo) - .5*metric)
         self.free = _free(frozen, window, self.nset, self.nmo)
         self.constrained = not self.free.all()
         self.pairs = []
