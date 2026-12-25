@@ -23,6 +23,7 @@ from pyscf.lib import logger
 from ._population import host
 
 __all__ = ['polarizability', 'relaxed_polarizability', 'c6']
+_CHUNK = 15            # device CCSD and Lambda cycles between DIIS restarts
 
 
 def _einsum(xp):
@@ -739,12 +740,17 @@ def _restart(mycc, mf):
         if getattr(mycc, 'with_df', None) is not None:
             new.with_df = mycc.with_df
     new.verbose, new.max_memory = mycc.verbose, mycc.max_memory
-    new.max_cycle = max(200, mycc.max_cycle)
-    # The device DIIS stalls below about 1e-8 on nearly dependent error
-    # vectors: start it again from the last amplitudes.
-    for tol in ((1e-6, 1e-9) if _is_gpu(new) else (1e-10,)):
-        new.conv_tol, new.conv_tol_normt = tol*1e-2, tol
-        new.kernel(new.t1, new.t2)
+    if not _is_gpu(new):
+        new.conv_tol, new.conv_tol_normt, new.max_cycle = 1e-12, 1e-10, max(200, mycc.max_cycle)
+        new.kernel()
+    else:
+        # The device DIIS stalls below about 1e-8 on nearly dependent error
+        # vectors: start it again from the last amplitudes.
+        new.conv_tol, new.conv_tol_normt, new.max_cycle = 1e-11, 1e-9, _CHUNK
+        for _ in range(20):
+            new.kernel(new.t1, new.t2)
+            if new.converged:
+                break
     if not new.converged:
         raise RuntimeError('finite-field CCSD not converged')
     return new
@@ -755,6 +761,13 @@ def _relaxed_dipole(mycc):
     from . import dfccsd, dfuccsd_grad
     mf = mycc._gscf
     r = mf.mol.intor_symmetric('int1e_r', comp=3)
+    mycc.l1 = mycc.l2 = None
+    for _ in range(20):
+        mycc.solve_lambda(l1=mycc.l1, l2=mycc.l2)
+        if mycc.converged_lambda:
+            break
+    else:
+        raise RuntimeError('finite-field Lambda equations not converged')
     if hasattr(mycc, '_build_df'):
         p, _ = dfccsd.grad_elec(mycc, z_tol=1e-10, _density_only=True)
         c, p = [host(mf.mo_coeff)], [host(p)]
@@ -780,7 +793,7 @@ def relaxed_polarizability(mycc, step=.003, *, route=None):
     mf, _ = _check(mycc)
     if not isinstance(step, Real) or isinstance(step, bool) or not 0 < step < .05:
         raise ValueError('step must be a field between 0 and 0.05 a.u.')
-    if abs(host(mf.get_grad(mf.mo_coeff, mf.mo_occ))).max() > 1e-4:
+    if abs(host(mf.get_grad(mf.mo_coeff, mf.mo_occ, mf.get_fock()))).max() > 1e-4:
         # PySCF's UCCSD keeps an ROHF reference as a UHF object
         raise ValueError('the SCF object is not stationary (a converted ROHF?); '
                          'use DFUCCSD for a relaxed ROHF-CCSD polarizability')
