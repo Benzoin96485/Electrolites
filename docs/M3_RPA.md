@@ -123,7 +123,7 @@ is 3e-6 Eh. The published functionals use 50 points with x0 = 2.5.
 
 ## Validation
 
-`tests/test_rpa.py` has 22 host tests. `tests/test_rpa_gpu.py` compares the
+`tests/test_rpa.py` has 24 host tests. `tests/test_rpa_gpu.py` compares the
 device with PySCF and with the host. Water is distorted, H2O⁺ is a doublet.
 
 | Check | Result |
