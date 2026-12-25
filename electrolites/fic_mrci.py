@@ -1,0 +1,432 @@
+"""Fully internally contracted MRCI, CEPA(0), ACPF and AQCC.
+
+The basis is the CAS state |0> and the singles and doubles E_pq E_rs |0>
+of ``caspt2_gpu`` (classes A-H). ``mrpt2_sym`` reduces <P|H|Q> with the
+full Hamiltonian to integrals and active strings of at most four E's, and
+``contract_terms`` applies them. Energies are in hartree. Intended for
+small active spaces and small molecules. See docs/M5_FIC_MRCI.md.
+"""
+import functools
+import itertools
+from dataclasses import dataclass, field
+
+import numpy as np
+from pyscf import ao2mo, scf
+from pyscf.fci import direct_spin1
+from pyscf.lib import logger
+
+from electrolites import mrpt2_sym as M
+from electrolites._population import host
+from electrolites.mrpt2_ref import FullSpace
+
+__all__ = ['fic_mrci', 'FICResult', 'METHODS']
+
+METHODS = ('mrci', 'cepa0', 'acpf', 'aqcc')
+
+
+def _lambda(method, nelec):
+    """Factor of E_c in <P|H - E_CAS - lambda E_c|Psi> = 0."""
+    if method == 'mrci':
+        return 1.
+    if method == 'cepa0':
+        return 0.
+    if method == 'acpf':
+        return 2. / nelec
+    if method == 'aqcc':
+        return 1. - (nelec - 3.) * (nelec - 2.) / (nelec * (nelec - 1.))
+    raise ValueError(f'method must be one of {METHODS}')
+
+
+# ------------------------------------------------------------ symbolic
+def _pieces():
+    """H with its active part as the opaque operator H_act, which already
+    holds the core potential; 'u' takes that potential out again."""
+    out = [(1., [], [('H',)])]
+    for sp, sq in itertools.product('cav', repeat=2):
+        p, q = M.dummy(sp), M.dummy(sq)
+        out.append((1., [('u' if sp == sq == 'a' else 'h1', (p, q))], [M.E(p, q)]))
+    for s4 in itertools.product('cav', repeat=4):
+        if s4 == ('a',) * 4:
+            continue
+        p, q, r, s = (M.dummy(x) for x in s4)
+        out.append((.5, [('g', (p, q, r, s))], [M.E(p, q), M.E(r, s)]))
+        if s4[1] == s4[2]:
+            out.append((-.5, [('g', (p, q, q, s))], [M.E(p, s)]))
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def _h_terms(P, Q):
+    """<P|H|Q>, Q = '0' for the reference. |0> is an eigenstate of H_act."""
+    bra = M.class_pattern(P, 'b')[0]
+    ket = [] if Q == '0' else M.class_pattern(Q, 'k')[0]
+    terms = []
+    for c, fac, ops in _pieces():
+        terms += M.matrix_element(bra, ops, ket, coef=c, factors=fac)
+    return M.simplify(terms)
+
+
+@functools.lru_cache(maxsize=None)
+def _active_terms(P, Q):
+    return M.simplify(M.matrix_element(M.class_pattern(P, 'b')[0], [('H',)],
+                                       M.class_pattern(Q, 'k')[0]))
+
+
+@functools.lru_cache(maxsize=None)
+def _density_terms(P, Q, sp, sq):
+    bra = [] if P == '0' else M.class_pattern(P, 'b')[0]
+    ket = [] if Q == '0' else M.class_pattern(Q, 'k')[0]
+    return M.simplify(M.matrix_element(bra, [M.E(('x', sp), ('y', sq))], ket))
+
+
+# ------------------------------------------------------------- numbers
+class _Strings:
+    """<0|O1 O2 ...|0> for O in E, H_act, from two half strings."""
+
+    def __init__(self, ci, h, g, norb, nelec, xp):
+        self.sp = FullSpace(norb, nelec)
+        self.h, self.g, self.xp = h, g, xp
+        self._half = {(): ci.reshape(self.sp.na, self.sp.nb)}
+        self._cache = {}
+
+    def _right(self, kinds):
+        if kinds not in self._half:
+            v = self._right(kinds[1:])
+            n = self.sp.norb
+            if kinds[0] == 'H':
+                out = self.sp.apply_2e(self.h, self.g, v)
+            else:
+                out = np.array([[self.sp.apply(p, q, v) for q in range(n)] for p in range(n)])
+            self._half[kinds] = out
+        return self._half[kinds]
+
+    def __call__(self, kinds):
+        if kinds not in self._cache:
+            k = len(kinds) // 2
+            n, nd = self.sp.norb, self.sp.na * self.sp.nb
+            ket = self._right(kinds[k:]).reshape(-1, nd)
+            # (O1 O2)^+ = O2^+ O1^+, E_pq^+ = E_qp
+            bra = self._right(kinds[:k][::-1])
+            m = kinds[:k].count('E')
+            axes = list(range(2 * m))[::-1]
+            bra = bra.transpose(axes + [2 * m, 2 * m + 1]).reshape(-1, nd)
+            out = (bra @ ket.T).reshape((n,) * (2 * kinds.count('E')))
+            self._cache[kinds] = self.xp.asarray(out)
+        return self._cache[kinds]
+
+
+class _Data:
+    """Input of ``mrpt2_sym.contract_terms``."""
+
+    def __init__(self, xp, dims, tensors, eri, string, e_act):
+        self.xp, self.dims, self.eri, self.eH = xp, dims, eri, e_act
+        self.off = {'c': 0, 'a': dims['c'], 'v': dims['c'] + dims['a']}
+        self.tensors, self.string = tensors, string
+        self.L, self.strings = None, ()
+
+
+class _Space:
+    """Orthonormal contracted basis, block by block of external indices."""
+
+    def __init__(self, data, thresh, ec, ev):
+        from electrolites import caspt2_gpu as C
+        self.data, self.C = data, C
+        xp, n = data.xp, data.dims['a']
+        self.shapes, self.blocks, diag = {}, [], []
+        self.removed = 0
+        for cls in C.CLASSES:
+            pats = C.PATTERNS[cls]
+            for P in pats:
+                self.shapes[P] = tuple(C._shape(P, data.dims))
+            if 0 in [k for P in pats for k in self.shapes[P]]:
+                continue
+            # overlap and H_act on one or two external orbitals of each kind
+            mc, mv = C._MODEL[cls]
+            mdl = _Data(np, {'c': mc, 'a': n, 'v': mv}, {'h': host(data.tensors['h'])},
+                        None, lambda k: host(data.string(k)), data.eH)
+            m = mc + n + mv
+            mdl.eri = np.zeros((m,) * 4)
+            a = slice(mc, mc + n)
+            act = slice(data.dims['c'], data.dims['c'] + n)
+            mdl.eri[a, a, a, a] = host(data.eri[act, act, act, act])
+            size = {P: int(np.prod(C._shape(P, mdl.dims))) for P in pats}
+            mats = []
+            for fn in (C._overlap_terms, _active_terms):
+                mats.append({(P, Q): M.contract_terms(
+                    fn(P, Q), C._free(P, 'b') + C._free(Q, 'k'), mdl).reshape(size[P], size[Q])
+                    for P in pats for Q in pats})
+            model = {s.name: s for s in C._subcases(cls, n, mc, mv)}
+            for sub in C._subcases(cls, n, data.dims['c'], data.dims['v']):
+                if sub.next == 0:
+                    continue
+                gm = [(P, idx[:, 0]) for P, idx, _, _ in model[sub.name].groups]
+                s, b = (np.block([[x[P, Q][np.ix_(i, j)] for Q, j in gm] for P, i in gm])
+                        for x in mats)
+                w, u = np.linalg.eigh(.5 * (s + s.T))
+                keep = w > thresh
+                self.removed += int(np.sum(~keep)) * sub.next
+                if not keep.any():
+                    continue
+                t = u[:, keep] / np.sqrt(w[keep])
+                e, u = np.linalg.eigh(t.T @ (b + b.T) @ t * .5)
+                gap = ev[sub.parts].sum(1) - ec[sub.holes].sum(1)
+                diag.append(((e - data.eH)[:, None] + gap).ravel())
+                self.blocks.append((sub.groups, xp.asarray(t @ u), sub.next))
+        self.patterns = [P for P in M.PATTERNS if 0 not in self.shapes[P]]
+        self.diag = xp.asarray(np.concatenate(diag)) if diag else xp.zeros(0)
+        self.size = self.diag.size
+
+    def expand(self, x):
+        """Coefficients of the raw functions as {pattern: tensor}."""
+        xp, out, at = self.data.xp, {}, 0
+        for P in self.patterns:
+            out[P] = xp.zeros(int(np.prod(self.shapes[P])))
+        for groups, w, ne in self.blocks:
+            r = w.shape[1]
+            c = w @ x[at:at + r * ne].reshape(r, ne)
+            at += r * ne
+            k = 0
+            for P, idx, _, _ in groups:
+                out[P][xp.asarray(idx)] += c[k:k + len(idx)]
+                k += len(idx)
+        return {P: v.reshape(self.shapes[P]) for P, v in out.items()}
+
+    def project(self, raw):
+        """Overlaps with the raw functions to the orthonormal basis."""
+        xp, out = self.data.xp, []
+        for groups, w, _ in self.blocks:
+            v = xp.concatenate([raw[P].ravel()[xp.asarray(idx)] for P, idx, _, _ in groups])
+            out.append((w.T @ v).ravel())
+        return xp.concatenate(out) if out else xp.zeros(0)
+
+    def coupling(self):
+        """<P|H|0>."""
+        return self.project({P: M.contract_terms(
+            _h_terms(P, '0'), self.C._free(P, 'b'), self.data) for P in self.patterns})
+
+    def sigma(self, x):
+        """<P|H|Q> x_Q. The energy zero is that of the integrals."""
+        xp, free = self.data.xp, self.C._free
+        c = self.expand(x)
+        s = {P: xp.zeros(self.shapes[P]) for P in self.patterns}
+        for i, P in enumerate(self.patterns):
+            for Q in self.patterns[:i + 1]:
+                terms = _h_terms(P, Q)
+                if not terms:
+                    continue
+                b, k = free(P, 'b'), free(Q, 'k')
+                M.contract_terms(terms, b, self.data, [(k, c[Q])], s[P])
+                if P != Q:
+                    M.contract_terms(terms, k, self.data, [(b, c[P])], s[Q])
+        return self.project(s)
+
+    def one_rdm(self, x):
+        """<0+x|E_pq|0+x> over the correlated orbitals."""
+        xp, data, free = self.data.xp, self.data, self.C._free
+        c = self.expand(x)
+        c['0'] = None
+        n = sum(data.dims.values())
+        out = xp.zeros((n, n))
+        for sp, sq in itertools.product('cav', repeat=2):
+            if data.dims[sp] * data.dims[sq] == 0:
+                continue
+            blk = xp.zeros((data.dims[sp], data.dims[sq]))
+            for P, Q in itertools.product(c, repeat=2):
+                terms = _density_terms(P, Q, sp, sq)
+                if terms:
+                    inp = [(free(R, t), c[R]) for R, t in ((P, 'b'), (Q, 'k')) if R != '0']
+                    M.contract_terms(terms, [('x', sp), ('y', sq)], data, inp, blk)
+            i, j = data.off[sp], data.off[sq]
+            out[i:i + blk.shape[0], j:j + blk.shape[1]] = blk
+        return host(.5 * (out + out.T))
+
+
+@dataclass
+class FICResult:
+    """Energies in hartree. c0 is the weight 1 / <Psi|Psi> of |0>."""
+    method: str
+    converged: bool
+    e_ref: float
+    e_corr: float
+    c0: float
+    cycles: int
+    dimension: int
+    residual: float
+    mo_coeff: np.ndarray = field(repr=False)
+    nfrozen: int = 0
+    _space: object = field(default=None, repr=False)
+    _x: object = field(default=None, repr=False)
+    _factor: float = 1.
+    _dm0: np.ndarray = field(default=None, repr=False)
+
+    @property
+    def e_tot(self):
+        return self.e_ref + self.e_corr
+
+    @property
+    def e_davidson(self):
+        """(1 - c0) E_c, to be added to e_tot of the MRCI."""
+        if self.method != 'mrci':
+            raise ValueError('the Davidson correction belongs to MRCI')
+        return (1. - self.c0) * self.e_corr
+
+    def make_rdm1(self, ao_repr=False):
+        """Unrelaxed density, the derivative of the energy functional at
+        fixed orbitals and reference coefficients."""
+        full = self._space.one_rdm(self._x)
+        norm = 1. / self.c0
+        dm = self._dm0 + (full - norm * self._dm0) / (1. + self._factor * (norm - 1.))
+        nf, n = self.nfrozen, self.mo_coeff.shape[1]
+        out = np.diag(np.where(np.arange(n) < nf, 2., 0.))
+        out[nf:, nf:] = dm
+        return self.mo_coeff @ out @ self.mo_coeff.T if ao_repr else out
+
+    def natural_orbitals(self):
+        """(occupations in decreasing order, AO coefficients)."""
+        n, u = np.linalg.eigh(-self.make_rdm1())
+        return -n, self.mo_coeff @ u
+
+
+def _setup(mc, root, nfrozen, xp):
+    """Canonical orbitals, integrals and strings for one CASCI root."""
+    from electrolites.caspt2_gpu import spin_project
+    ncore, ncas, nelecas = int(mc.ncore), int(mc.ncas), tuple(int(k) for k in mc.nelecas)
+    mo = np.asarray(mc.mo_coeff)
+    if mo.ndim != 2 or np.iscomplexobj(mo):
+        raise ValueError('restricted real orbitals are required')
+    if not 0 <= nfrozen <= ncore:
+        raise ValueError('nfrozen must lie between 0 and ncore')
+    ci = mc.ci[root] if isinstance(mc.ci, (list, tuple)) else mc.ci
+    if ci is None or (root and not isinstance(mc.ci, (list, tuple))):
+        raise ValueError('the requested CASCI root is not available')
+    ci = spin_project(np.asarray(ci), ncas, nelecas)[0]
+    ci = np.ascontiguousarray(ci / np.linalg.norm(ci))
+    act = mo[:, ncore:ncore + ncas]
+    dm = direct_spin1.make_rdm1(ci, ncas, nelecas)
+    dmc = 2 * mo[:, :ncore] @ mo[:, :ncore].T
+    hcore = mc.get_hcore()
+    vj, vk = scf.hf.get_jk(mc.mol, np.array([dmc, act @ dm @ act.T]))
+    v = vj - .5 * vk
+    fock = hcore + v[0] + v[1]
+    mo, energies = mo.copy(), []
+    for part in (slice(0, nfrozen), slice(nfrozen, ncore), slice(ncore + ncas, None)):
+        e, u = np.linalg.eigh(mo[:, part].T @ fock @ mo[:, part])
+        mo[:, part] = mo[:, part] @ u
+        energies.append(e)
+    frozen = 2 * mo[:, :nfrozen] @ mo[:, :nfrozen].T
+    vj, vk = scf.hf.get_jk(mc.mol, frozen)
+    c = mo[:, nfrozen:]
+    norb, nc = c.shape[1], ncore - nfrozen
+    h1 = c.T @ (hcore + vj - .5 * vk) @ c
+    eri = ao2mo.full(mc.mol, c, compact=False).reshape((norb,) * 4)
+    a = slice(nc, nc + ncas)
+    heff = act.T @ (hcore + v[0]) @ act
+    e_core = mc.energy_nuc() + np.einsum('ij,ji', hcore + .5 * v[0], dmc)
+    # the CAS vector must be an eigenstate of the integrals in use
+    sp = FullSpace(ncas, nelecas)
+    if ci.size <= 2000:
+        # remove the convergence error of the CI solver
+        _, dense = direct_spin1.pspace(heff, eri[a, a, a, a], ncas, nelecas, np=ci.size)
+        w, u = np.linalg.eigh(dense)
+        e_act = ci.ravel() @ dense @ ci.ravel()
+        u = u[:, abs(w - e_act) < 1e-6]
+        fit = (u @ (u.T @ ci.ravel())).reshape(ci.shape)
+        if abs(np.linalg.norm(fit) - 1) < 1e-8:
+            ci = spin_project(fit, ncas, nelecas)[0]
+    hc = sp.apply_2e(heff, eri[a, a, a, a], ci)
+    e_act = float(np.vdot(ci, hc))
+    err = np.linalg.norm(hc - e_act * ci)
+    if err > 1e-5:
+        raise ValueError(f'the CI vector is not an eigenstate of H_act (residual {err:.1e}); '
+                         'converge the CASCI with exact integrals')
+    u = np.zeros((norb, norb))
+    u[a, a] = h1[a, a] - heff
+    dm0 = np.diag(np.where(np.arange(norb) < nc, 2., 0.))
+    dm0[a, a] = dm
+    strings = _Strings(ci, heff, eri[a, a, a, a], ncas, nelecas, xp)
+    data = _Data(xp, {'c': nc, 'a': ncas, 'v': norb - nc - ncas},
+                 {'h1': xp.asarray(h1), 'h': xp.asarray(heff), 'u': xp.asarray(u)},
+                 xp.asarray(eri), strings, e_act)
+    # energy of the closed shell core in the correlated integrals
+    e_ref = e_act + np.einsum('ii', h1[:nc, :nc]) * 2 \
+        + 2 * np.einsum('iijj', eri[:nc, :nc, :nc, :nc]) \
+        - np.einsum('ijji', eri[:nc, :nc, :nc, :nc])
+    return data, mo, energies[1:], dm0, float(e_ref), float(e_core + e_act), 2 * nc + sum(nelecas)
+
+
+def _small_problem(a, v, factor):
+    """Solve (a - factor e) x = -v with e = v.x in the iterative subspace.
+
+    This is the eigenproblem of [[0, v], [v, a + (1 - factor) e]]. The
+    root with the largest weight of the reference is followed.
+    """
+    n, e = len(v), 0.
+    for _ in range(200):
+        mat = np.zeros((n + 1, n + 1))
+        mat[0, 1:] = mat[1:, 0] = v
+        mat[1:, 1:] = a + (1. - factor) * e * np.eye(n)
+        w, u = np.linalg.eigh(mat)
+        k = np.argmax(abs(u[0]))
+        last, e = e, w[k]
+        if abs(e - last) < 1e-13:
+            break
+    return u[1:, k] / u[0, k], e
+
+
+def fic_mrci(mc, method='mrci', *, root=0, nfrozen=0, thresh=1e-6, conv_tol=1e-6,
+             max_cycle=60, backend='cpu', max_cas=8):
+    """FIC-MRCI ('mrci'), FIC-CEPA(0), -ACPF or -AQCC for one CASCI root.
+
+    mc: a converged PySCF CASSCF or CASCI with exact integrals. The
+    contraction coefficients of |0> stay fixed. thresh removes directions
+    of the overlap of E_pq E_rs |0>. conv_tol bounds the residual norm,
+    the error of the energy is quadratic in it. backend 'gpu' contracts
+    with CuPy. The solution is the one with the largest weight of |0>.
+    """
+    if method not in METHODS:
+        raise ValueError(f'method must be one of {METHODS}')
+    if mc.ncas > max_cas:
+        raise ValueError(f'{mc.ncas} active orbitals, more than max_cas = {max_cas}')
+    if backend not in ('cpu', 'gpu') or not thresh > 0 or not conv_tol > 0:
+        raise ValueError("need backend 'cpu' or 'gpu' and positive thresholds")
+    if getattr(mc, 'with_df', None) is not None or getattr(mc._scf, 'with_df', None) is not None:
+        raise ValueError('density-fitted references are not supported')
+    if backend == 'gpu':
+        import cupy as xp
+    else:
+        xp = np
+    log = logger.new_logger(mc)
+    data, mo, (ec, ev), dm0, e0, e_ref, nelec = _setup(mc, root, nfrozen, xp)
+    factor = _lambda(method, nelec)
+    space = _Space(data, thresh, ec, ev)
+    v = space.coupling()
+    if space.size and float(space.diag.min()) < .05:
+        log.warn('FIC-%s: small zeroth-order gap %.3f Eh', method, float(space.diag.min()))
+    x, e, res, conv, cycle = 0. * v, 0., 0., space.size == 0, 0
+    basis, images, new = [], [], -v / space.diag if space.size else v
+    while not conv and cycle < max_cycle:
+        cycle += 1
+        for _ in range(2):
+            for y in basis:
+                new = new - (y @ new) * y
+            new = new / xp.linalg.norm(new)
+        basis.append(new)
+        images.append(space.sigma(new) - e0 * new)
+        ys, ss = xp.stack(basis), xp.stack(images)
+        small = host(ys @ ss.T)
+        c, e = _small_problem(.5 * (small + small.T), host(ys @ v), factor)
+        c = xp.asarray(c)
+        x = c @ ys
+        r = v + c @ ss - factor * e * x
+        res = float(xp.linalg.norm(r))
+        log.info('FIC-%s cycle %d  E_c = %.10f  |r| = %.2e', method, cycle, e, res)
+        conv = res < conv_tol or len(basis) == space.size
+        gap = space.diag - factor * e
+        new = -r / xp.where(abs(gap) > .1, gap, .1)
+    if not conv:
+        log.warn('FIC-%s did not converge: residual %.2e', method, res)
+    c0 = 1. / (1. + float(x @ x))
+    out = FICResult(method, conv, e_ref, e, c0, cycle, space.size, res, mo, nfrozen,
+                    space, x, factor, dm0)
+    log.note('FIC-%s E = %.10f  E_c = %.10f  reference weight %.4f', method, out.e_tot, e, c0)
+    return out
