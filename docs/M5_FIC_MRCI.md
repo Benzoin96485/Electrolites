@@ -95,7 +95,7 @@ energies by about 1e-8 Eh, since the energy is linear in an orbital error.
 
 - ORCA 7.0 manual, section 3.13.6.
 - K. Sivalingam, M. Krupicka, A. A. Auer, F. Neese, J. Chem. Phys. 145, 054104 (2016),
-  [10.1063/1.4950161](https://doi.org/10.1063/1.4950161). It was not read.
+  [10.1063/1.4959029](https://doi.org/10.1063/1.4959029). It was not read.
 - M. Saitow, Y. Kurashige, T. Yanai, J. Chem. Phys. 139, 044118 (2013),
   [10.1063/1.4816627](https://doi.org/10.1063/1.4816627), cited by the manual for
   the CEPA(0), ACPF and AQCC variants. It was not read.
