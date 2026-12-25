@@ -377,6 +377,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Polar surface area](docs/M1_POLAR_SURFACE.md) | `polar_surface` [E] | Atomic spheres or an isodensity surface |
 | [SCF response for EPR](docs/M3_EPR_RESPONSE.md) | `epr_response` [E] | g tensors, hyperfine SOC and gauge terms, zero-field splitting |
 | [Magnetic anisotropy](docs/M3_ANISO.md) | `aniso` [E] | Pseudospin Hamiltonians, crystal field, coupled centers |
+| [Exchange networks](docs/M3_EXCHANGE_ANALYSIS.md) | `exchange_analysis` [E] | Spin levels, projected hyperfine tensors, UCO overlaps and decomposition of J |
 | [Anharmonic vibrations](docs/M3_VPT2.md) | `anharmonic` [E] | VPT2, GVPT2 and NEARIR |
 | [NPA, NBO and NLMO](docs/M3_NBO.md) | `nbo` [E] | Donor–acceptor energies and deletions, 1985 definition |
 | [Atomic dispersion decomposition](docs/M3_ADLD.md) | `adld` [E] | D3, D4, VV10, LED and HFLD |
