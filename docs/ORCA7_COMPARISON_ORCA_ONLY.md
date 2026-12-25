@@ -58,9 +58,9 @@ For numerical checks and limitations see the [ORCA 7 discrepancy log](ORCA7_DISC
 
 | ORCA 7.0 capability | pp. | Electrolites | CPU PySCF |
 |---|---|---|---|
-| openCOSMO-RS (solvation free energy, σ-profiles and moments) | 163, 1740 | **absent** | — |
+| openCOSMO-RS (solvation free energy, σ-profiles and moments) | 163, 1740 | **done** for neutral molecules. [openCOSMO-RS 24a](M6_COSMORS.md) [E `cosmors`]. | — |
 | MOIST: LPB, SLIC, non-local electrostatics, DPCM; smooth and crevice-free SvdW-DROP, isodensity and CFC cavities; GSOLV in one run | 192–224 | **partial**. [Eight models, SvdW-DROP, GSOLV and gradients](M3_MOIST.md) [E `moist`]. Isodensity and CFC cavities and nonelectrostatic terms are absent. | partial (V1, ddCOSMO/ddPCM) |
-| DRACO dynamic radii | 163 | **absent** | — |
+| DRACO dynamic radii | 163 | **partial**. [Equations and gradients](M6_DRACO.md) [E `draco`] with user-supplied parameters. | — |
 | ALPB, ddCOSMO and CPCM-X for xTB | 163 | **absent** (no xTB) | — |
 | Pressure models (pV, GOSTSHYP) | 224–231 | **done** for PCM and DROP cavities. [pV and GOSTSHYP](M3_PRESSURE.md) [E `pressure`]. The isodensity cavity is absent. | — |
 | Continuum solvation beyond SCF and TDDFT: CPCM with CASSCF-based methods, RI-RPA, RIJK-MP2, EDA-NOCV, STEOM (experimental) and IH-FSMR | 1741, 1735–1740, 1040–1042 | **partial**. [CASCI, CASSCF and NEVPT2](M3_CAS_CPCM.md) [E `cas_pcm`], [MP2, double hybrids, RPA, CCSD(T) and EDA-NOCV](M3_SOLVENT_CORR.md) [E `solvent_corr`]. STEOM, IH-FSMR and DLPNO in solvent are absent. | — |

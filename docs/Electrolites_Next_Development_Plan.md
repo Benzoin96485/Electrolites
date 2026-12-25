@@ -225,9 +225,9 @@ IDs below use the section letter and row number in the [original comparison](ORC
 
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
-| C01 | openCOSMO-RS | M6 | Start with σ-profiles and moments, then parameterized statistical thermodynamics and free energies. An external adapter is a valid first delivery. |
+| C01 | openCOSMO-RS | M6 | [openCOSMO-RS 24a](M6_COSMORS.md) for neutral molecules: σ-profiles, activity coefficients and solvation free energies. Mixtures against reference data, ions, Si and P were not checked. |
 | C02 | MOIST potentials, cavities, and GSOLV | M6 | [Eight continuum models, the SvdW-DROP cavity, GSOLV and gradients](M3_MOIST.md) on CPU and GPU. Isodensity and CFC cavities, nonelectrostatic terms and thermal GSOLV remain open. |
-| C03 | DRACO dynamic radii | M6 | Establish parameters and charge or density dependence, then iteration and solvent-consistent derivatives. |
+| C03 | DRACO dynamic radii | M6 | [Equations, charges and gradients](M6_DRACO.md) implemented. The published parameter table is not included, so the user supplies the parameters. |
 | C04 | ALPB, ddCOSMO, CPCM-X for xTB | M6 | Select the xTB backend under A12 and match each solvent model's parameterization. |
 | C05 | pV and GOSTSHYP | M6 | [pV and GOSTSHYP](M3_PRESSURE.md) energies and gradients. The isodensity cavity remains open. |
 | C06 | Continuum models beyond SCF and TDDFT | M3, M5 | [CASCI, CASSCF and SC-NEVPT2](M3_CAS_CPCM.md), and [MP2, double hybrids, RPA, CCSD(T) and EDA-NOCV](M3_SOLVENT_CORR.md). Coupled-cluster gradients, DLPNO, STEOM and nonequilibrium coupled cluster remain open. |

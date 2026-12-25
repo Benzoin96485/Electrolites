@@ -2233,6 +2233,7 @@ the linked document. Unless stated, the internal cause in ORCA is unknown.
 | [ct-MC-PDFT with CI](M4_CAS_SRDFT.md) | CI-ctPBE and CI-ctPBE0 differ by up to 6 and 13 mEh. | A missing derivative with respect to the on-top density reproduces the difference. |
 | [gCP beyond Ca](M6_COMPOSITE_3C.md) | The correction differs by 2e-4 to 7e-3 Eh. ORCA's 3c basis also has d exponents of B and F exchanged relative to the article. | Open for gCP: the exponents of the original article were not available. |
 | [ADLD(NL)](M3_ADLD.md) | Atomic terms differ by up to 1e-3 Eh while the sums agree within 5e-7 Eh. | ORCA's atomic weights are not documented. Its own values change with the grid. |
+| [openCOSMO-RS](M6_COSMORS.md) | No ring atoms are passed on, which omits the ring term (1.58 kcal/mol for benzene). | `rings=0` reproduces ORCA. |
 
 The same work found errors in reference codes: missing long-range exchange
 in the restricted `gen_response(hermi=2)` of GPU4PySCF 1.8.1, mixing of
