@@ -51,18 +51,25 @@ def _products(parts):
 
 def compare_kramers(so, ref):
     """Errors of g g^T and of A g^T / 2 (MHz), part by part, at the gauge origin of ORCA."""
-    out = dict(g=0., a=0.)
+    out = dict(g=0., a=0., gauge=0.)
+    # effective charges of Koseki et al., which ORCA uses here
+    z = so.mol.atom_charges()
+    charges = np.where(z > 2, z * (.3 + .05 * z), z)
     for pair, g in enumerate(ref['g']):
         atoms = range(len(ref['hyperfine'])) if pair == 0 else ()
-        k = kramers_tensors(so, 2 * pair, atoms=atoms, origin=(0, 0, 0))
+        k = kramers_tensors(so, 2 * pair, atoms=atoms, origin=(0, 0, 0), gauge=charges)
         out['g'] = max(out['g'], abs(_products(k.g.parts) - _products(g)).max())
         for atom in atoms:
-            x = {n: np.array(v) for n, v in ref['hyperfine'][atom].items() if n != 'gauge'}
+            x = {n: np.array(v) for n, v in ref['hyperfine'][atom].items()}
             y = k.hyperfine[atom].parts
             for n in y:
                 # the product with the g matrix fixes the sign and the frame
-                d = y[n] @ k.g.matrix.T - x[n] @ (np.array(g['orbital']) + g['spin']).T
-                out['a'] = max(out['a'], abs(d).max() / 2)
+                d = y[n] @ k.g.matrix.T
+                if n == 'gauge':        # ORCA exchanges the axes of this term only
+                    d = d.T
+                d = d - x[n] @ (np.array(g['orbital']) + g['spin']).T
+                key = 'gauge' if n == 'gauge' else 'a'
+                out[key] = max(out[key], abs(d).max() / 2)
     return out
 
 

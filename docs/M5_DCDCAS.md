@@ -125,6 +125,17 @@ A_{lk} = \mathrm{tr}[P^\dagger F_l P \sigma_k],
 `kramers_tensors` accepts any `qdpt.Interaction`, also from `qdpt.casci`. The
 gauge origin of $`g`$ is the center of nuclear charge unless `origin` is given.
 
+`gauge='nuclear'`, or one effective charge per atom, adds the part `'gauge'` to $`A`$.
+Its operator is, for nucleus $`K`$ and spin direction $`m`$,
+
+```math
+F^{gauge}_{l} = \alpha^2 g_N\beta_N \frac{g_e}{2}\,\frac{\alpha^2}{2}\sum_i\sum_{B\ne K} Z_B
+\frac{\delta_{lm}\,\mathbf r_{iB}\cdot\mathbf r_{iK} - r_{iB,l}\,r_{iK,m}}{r_{iB}^3\,r_{iK}^3}\,s_{i,m}.
+```
+
+Definition, gauge tests and the omitted term $`B=K`$ are in
+[M3_EPR_RESPONSE.md](M3_EPR_RESPONSE.md). Only the active orbitals contribute.
+
 ## Validation
 
 `tests/test_dcdcas.py` and `benchmarks/dcdcas.py`:
@@ -159,6 +170,7 @@ ORCA 7.0.0, first-order bias correction:
 | NH2, CAS(5,5), 246 spin-orbit levels | 1.4e-4 cm⁻¹ |
 | NH2, $`gg^T`$ by parts, two doublets | 2e-6 |
 | NH2, $`Ag^T/2`$ by parts, ground doublet, all nuclei | 5e-5 MHz |
+| Same, gauge correction with effective charges, largest element 5.4e-3 MHz | 9e-6 MHz (six decimals printed) |
 | CH2 (3B1), D tensor with SOC, SSC and both | 4e-7 cm⁻¹ |
 | CH2, lowest five levels | 3e-6 cm⁻¹ |
 | CH2, powder magnetization at 4 K, 0.5 to 7 T | 2e-6 $`\mu_B`$ |
@@ -168,8 +180,13 @@ Three points need care in a comparison:
 - ORCA takes the orbital Zeeman operator at the **coordinate origin**. Moving NH2, CAS(3,2), by
   (3, −2, 1) bohr changes the largest g of ORCA from 2.00864 to 2.00896. The
   agreement above needs `origin=(0, 0, 0)`.
-- ORCA adds a gauge correction to A (at most 0.007 MHz in NH2). It is not in the
-  article and not included here. The other parts agree one by one.
+- ORCA adds a gauge correction to A. It is not in the 2019 article. It is reproduced with
+  the effective charges of Koseki et al. (4.55 for N) in place of 7. With 7 the H values
+  differ by a factor of about 1.5. ORCA's SCF module uses 7. The matrix is
+  reproduced after exchange of its two axes: the off-diagonal elements 0.0022 and
+  0.0028 MHz of one H atom are interchanged. The order here is Eq. 17 of
+  Lang et al. (2020), and the long-distance test in M3 fails for the other one. This
+  is a difference of at most 6e-4 MHz in NH2.
 - With two Kramers pairs ORCA prints the A matrices of pair 0 again under
   pair 1, digit by digit. For the excited doublet of NH2 this gives 81.2, 43.2
   and 37.3 MHz for N. The code gives 260.6, 164.6 and 161.1 MHz, which has no
@@ -194,8 +211,8 @@ The ground state changes from ionic to covalent smoothly near 8 bohr.
 ## Limits
 
 - Closed-form energies only: no gradient and no first-order density.
-- Hyperfine operators are nonrelativistic: no picture change, no gauge correction
-  and no nuclei with an ECP. The g matrix has no spin-orbit gauge correction and
+- Hyperfine operators are nonrelativistic: no picture change and no nuclei with an
+  ECP. The gauge correction is optional and has no two-electron part. The g matrix has no spin-orbit gauge correction and
   depends on the origin.
 - Spin-spin integrals are exact, ORCA uses an auxiliary basis. The GPU route of
   `with_spin_spin` was not run for these states.
@@ -218,6 +235,8 @@ The ground state changes from ionic to covalent smoothly near 8 bohr.
   [10.1063/1.5017942](https://doi.org/10.1063/1.5017942).
 - L. Lang, F. Neese, J. Chem. Phys. 150, 104104 (2019),
   [10.1063/1.5085203](https://doi.org/10.1063/1.5085203).
+- L. Lang, E. Ravera, G. Parigi, C. Luchinat, F. Neese, J. Phys. Chem. Lett. 11, 8735 (2020),
+  [10.1021/acs.jpclett.0c02462](https://doi.org/10.1021/acs.jpclett.0c02462): gauge correction.
 
 The dressing follows the manual. The spin-dependent part follows the 2019
 article. The 2017 article was not read.

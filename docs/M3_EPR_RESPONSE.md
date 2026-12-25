@@ -3,7 +3,7 @@
 `electrolites.epr_response` covers the SCF parts of roadmap items I01, I02 and I03:
 
 - the g matrix of UHF and UKS references,
-- the second-order spin–orbit part of hyperfine tensors,
+- the second-order spin–orbit part of hyperfine tensors and its gauge correction,
 - the spin–spin and coupled-perturbed spin–orbit parts of the zero-field splitting.
 
 The state-interaction route is separate, see [M2_CAS_QDPT.md](M2_CAS_QDPT.md).
@@ -18,13 +18,14 @@ mf = dft.UKS(mol, xc='pbe0').run(conv_tol=1e-11, conv_tol_grad=1e-7)
 g = epr.g_tensor(mf, origin='giao')          # or 'charge', 'spin', 'nuclear', (x, y, z)
 g.g, g.shift_ppm, g.principal, g.axes, g.contributions
 a = epr.hyperfine_soc(mf, atoms=[0])         # A[N, spin, nucleus] in MHz, SOC part only
+b = epr.hyperfine_gauge(mf, atoms=[0])       # its diamagnetic gauge correction
 
 triplet = dft.UKS(gto.M(atom='O 0 0 0; O 0 0 1.2', basis='def2-tzvp', spin=2), xc='pbe0')
 triplet.run(conv_tol=1e-11, conv_tol_grad=1e-7)
 d = epr.zfs(triplet, spin_spin='uno')        # D and E in cm^-1
 ```
 
-Add `a.A` to the Fermi-contact and spin-dipolar tensors of
+Add `a.A` and `b.A` to the Fermi-contact and spin-dipolar tensors of
 [`efg_hfc.hfc`](M1_EFG_HFC_BS.md) for the complete tensor. That function needs a GPU.
 
 ## Definitions
@@ -77,6 +78,33 @@ scale with $g_e/2$, as in ORCA. `g_factor=2.` gives the pure Breit–Pauli prefa
 **Hyperfine tensor.** One response calculation with the three operators $i z_a s_z$ serves all nuclei.
 The result is contracted with $\alpha^2 g_N\,\mathbf l_N/(2m_p r_N^3)$ and scaled by $g_e/2$.
 
+**Gauge correction of the hyperfine tensor** (Lang et al. 2020, Eq. 17). The vector potential of the
+nuclear moment, $\alpha^2\mathbf M_K\times\mathbf r_K/r_K^3$, also enters the spin–orbit operator. With
+the same factor $g_e/2$,
+
+```math
+A^{gauge}_{lk} = \frac{g_e}{2S}\,\frac{\alpha^2 g_K}{2m_p}\,\frac{\alpha^2}{4}\,
+\mathrm{Tr}\Big(P_s\sum_{A\ne K} Z_A
+\frac{\delta_{kl}\,\mathbf r_A\!\cdot\!\mathbf r_K - r_{A,k}\,r_{K,l}}{r_A^3\,r_K^3}\Big),
+```
+
+with $k$ for the nuclear moment and $l$ for the electron spin. The integrals are evaluated on atomic
+grids. Notes:
+
+- The PSO × SOC term and this term are each gauge dependent. For a distant nucleus both contain a
+  part that falls as $R^{-2}$. Only the sum falls as $R^{-3}$.
+- The term $A=K$ is left out. Its operator falls as $r_K^{-4}$, and the integral diverges when there is
+  spin density at the nucleus. The article applies the formula to nuclei far from the spin density,
+  where the term is zero. ORCA leaves it out too: it prints zero for the B and N atoms. For nuclei inside
+  the molecule the correction is therefore not complete, and it is small.
+- `charges` replaces the nuclear charges, for use with an effective-charge spin–orbit operator.
+  Bare charges are consistent with `soc='1e'` only.
+- `gauge_2e=True` adds the two-electron mean field of `soc`, as in the g matrix. The nuclear field
+  $Z_A\mathbf r_A/r_A^3$ is replaced by minus the field of the electrons with the exchange weight 3/2, and
+  the response of the SOMF exchange to the nuclear moment is included. This part is not in the
+  article, which uses effective charges. Use it for nuclei outside the electron density; for others the
+  electrons of atom $K$ would enter without the nucleus $K$.
+
 **Zero-field splitting.** For each spin block, $D_{KL}$ is a prefactor times the second derivative of
 the energy with respect to $h_K s_m$ and $h_L s_{-m}$ (Neese 2007, equations as reproduced in the
 ORCA 7 manual, section 5.23.3). In terms of orbital sums for a functional without exact exchange:
@@ -111,7 +139,7 @@ unrestricted densities. The direct form is known to be erratic (Sinnecker and Ne
   coupling of the ECP nucleus. SOMF needs a spin–orbit ECP elsewhere.
 - PySCF returns `HF1e` for one-electron UHF. Its Fock matrix has no self-interaction, so the module
   solves its response without exchange.
-- Not implemented: gauge correction of the hyperfine tensor, picture-change effects, property
+- Not implemented: picture-change effects, property
   gradients, MP2, double-hybrid and coupled-cluster response.
 
 ## Validation
@@ -125,6 +153,9 @@ the three properties of UHF, PBE0 and CAM-B3LYP references with the CPU (one sma
 | Integrals of all gauge terms, common origin and London, against quadrature (separate check, OH with a random density) | 1e-6 relative or better |
 | Orbital Zeeman × SOC against complex GHF/GKS in a finite field, two steps | quadratic error, 0.02 ppm after extrapolation |
 | PSO × SOC against GHF/GKS with finite SOC, two steps | quadratic error, below 1e-4 MHz after extrapolation |
+| H₂⁺, `1e`: PSO + gauge at R = 6.7, 13.4, 26.8 bohr against $\frac{\alpha^2\gamma}{2R^3}(3\hat R\hat R^T-1)\Delta g$ (article, Eq. 14) | relative error 0.079, 0.019, 0.005; without the gauge term 0.87 at all distances |
+| He₂⁺, exact and spin-resolved mean field, R = 26.8 bohr, same check | 0.008 with `gauge_2e`; 0.40 and 0.57 with bare charges |
+| Local gauge transformation of the nuclear vector potential, H₂⁺ | changes of both terms cancel to 5e-5 |
 | Spin-flip densities against GHF/GKS with $z s_x$ | 1e-4 relative after extrapolation |
 | H₂⁺ near the basis limit: two origins and London orbitals | equal within 0.002 ppm |
 | Translation with London orbitals, UHF CH₂ | 2e-7 ppm in the total (single terms change by up to 42 ppm) |
@@ -159,6 +190,23 @@ in def2-SVP with exact SOMF integrals and UHF, PBE, PBE0 or ωB97X.
 For UHF, ORCA's values along the two equivalent in-plane axes of TiF₃ differ by 20 ppm, which limits
 the comparison. For PBE and PBE0 the TiF₃ energies differ by 7e-5 to 9e-5 hartree. Different grids are
 the likely reason for this and for the larger g differences, but this was not tested.
+
+**Hyperfine gauge correction.** `python benchmarks/epr_response.py gauge` compares NH₂, H₂CO⁺, CN and
+TiF₃ with [stored values](../benchmarks/data/hyperfine_gauge_orca7.json). ORCA was run with the
+artificial prefactor P = 1e6 MHz bohr³ to print more digits (P is 38.6 for ¹⁴N, 533.6 for ¹H).
+
+| | largest gauge term / MHz | largest difference / MHz |
+|---|---:|---:|
+| NH₂, UHF | 21.87 | 1.1e-4 |
+| H₂CO⁺, UHF | 14.62 | 6e-5 |
+| CN, PBE0 | 5.98 | 5e-5 |
+| TiF₃, UHF | 9.99 | 4e-4 |
+
+With the real prefactor of ¹H the correction in NH₂ is at most 0.012 MHz. ORCA's SCF module uses the
+bare charges for every spin–orbit operator that was tried, also with `hfcgaugecorrection_zeff true`,
+its default. The numbers did not change with this keyword. With a screened spin–orbit operator this
+combination is not gauge invariant, see the He₂⁺ test. The state-interaction module of ORCA uses
+effective charges instead, see [M5_DCDCAS.md](M5_DCDCAS.md).
 
 Differences with a known origin:
 
@@ -197,4 +245,7 @@ program, and comparison with experiment.
   The article was not available. The equations are those of the ORCA 7 manual.
 - M. R. Pederson, S. N. Khanna, Phys. Rev. B 60, 9566 (1999), [10.1103/PhysRevB.60.9566](https://doi.org/10.1103/PhysRevB.60.9566).
 - S. Sinnecker, F. Neese, J. Phys. Chem. A 110, 12267 (2006), [10.1021/jp0643303](https://doi.org/10.1021/jp0643303): spin–spin term.
+- L. Lang, E. Ravera, G. Parigi, C. Luchinat, F. Neese, J. Phys. Chem. Lett. 11, 8735 (2020),
+  [10.1021/acs.jpclett.0c02462](https://doi.org/10.1021/acs.jpclett.0c02462): hyperfine gauge correction. The
+  supporting information (full Hamiltonian and its derivatives) was not available.
 - S. Koseki, M. W. Schmidt, M. S. Gordon, J. Phys. Chem. 96, 10768 (1992), [10.1021/j100205a033](https://doi.org/10.1021/j100205a033): effective charges.

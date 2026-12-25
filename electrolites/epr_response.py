@@ -5,6 +5,7 @@
   gauge origin or London orbitals (GIAO).
 * :func:`hyperfine_soc` -- second-order spin-orbit (PSO x SOC) hyperfine
   tensors. :func:`electrolites.efg_hfc.hfc` has the first-order terms.
+* :func:`hyperfine_gauge` -- diamagnetic gauge correction of these tensors.
 * :func:`zfs` -- spin-spin and coupled-perturbed spin-orbit parts of D.
 
 The spin-orbit operator is the effective one-electron SOMF operator of
@@ -24,9 +25,11 @@ from ._nuclear_response import _coupled
 from ._polar_response import _orbitals, _solve
 from ._population import array_module, host
 
-__all__ = ['g_tensor', 'hyperfine_soc', 'zfs', 'GTensor', 'HyperfineSOC', 'ZFS']
+__all__ = ['g_tensor', 'hyperfine_soc', 'hyperfine_gauge', 'hyperfine_gauge_integrals', 'zfs',
+           'GTensor', 'HyperfineSOC', 'HyperfineGauge', 'ZFS']
 
 ORIGINS = ('charge', 'nuclear', 'spin')
+GAUGE_GRID = (150, 590)           # radial, angular points per atom
 
 
 @dataclass
@@ -54,6 +57,17 @@ class HyperfineSOC:
     g_N: np.ndarray
     A: np.ndarray
     A_iso: np.ndarray
+    residual: float
+
+
+@dataclass
+class HyperfineGauge:
+    """Gauge correction ``A[N, a, b]`` in MHz of H = S_a A_ab I_b and its parts."""
+    atoms: list
+    isotopes: list
+    g_N: np.ndarray
+    A: np.ndarray
+    contributions: dict
     residual: float
 
 
@@ -333,6 +347,40 @@ def g_tensor(mf, origin='charge', *, soc='exact', gauge_2e=True,
 # Hyperfine tensors
 # ---------------------------------------------------------------------------
 
+def _nuclei(mol, atoms, g_factors):
+    """Checked atom list, isotopes and nuclear g factors."""
+    from pyscf.data.nucprop import ISOTOPE_GYRO
+    atoms = list(range(mol.natm)) if atoms is None else [int(a) for a in atoms]
+    if any(not 0 <= a < mol.natm for a in atoms):
+        raise ValueError('atom index out of range')
+    if any(mol.atom_nelec_core(a) for a in atoms):
+        raise NotImplementedError('hyperfine coupling of a nucleus with an ECP')
+    isotopes, gn = [], []
+    for k in atoms:
+        iso, _, g = ISOTOPE_GYRO[int(mol.atom_charge(k))][0]
+        if g_factors:
+            g = g_factors.get(k, g_factors.get(mol.atom_pure_symbol(k), g))
+        isotopes.append(iso)
+        gn.append(g)
+    return atoms, isotopes, np.array(gn, dtype=float)
+
+
+def _hyperfine_unit(g_factor, spin):
+    """(g/2) alpha^2 / (2 m_p S) in MHz."""
+    return (.5*g_factor*nist.ALPHA**2*.5*nist.E_MASS/nist.PROTON_MASS/spin
+            * nist.HARTREE2J/nist.PLANCK*1e-6)
+
+
+def _orbital_field(mol, atoms, d):
+    """Contraction of i d[s, a] with l_N/r_N^3 = -i prinvxp, (N, a, b)."""
+    out = []
+    for k in atoms:
+        with mol.with_rinv_origin(mol.atom_coord(k)):
+            pso = -mol.intor_asymmetric('int1e_prinvxp', 3)
+        out.append(np.einsum('sapq,bpq->ab', d, pso))
+    return np.array(out).reshape(-1, 3, 3)
+
+
 def hyperfine_soc(mf, atoms=None, *, soc='exact', g_factors=None,
                   g_factor=nist.G_ELECTRON, conv_tol=1e-9, max_cycle=50):
     """Second-order spin-orbit hyperfine tensors (MHz), A[spin, nucleus].
@@ -341,34 +389,126 @@ def hyperfine_soc(mf, atoms=None, *, soc='exact', g_factors=None,
     every nucleus. ``g_factors`` maps an atom index or an element symbol to
     g_N, as in :func:`electrolites.efg_hfc.hfc`. ``soc`` as in :func:`g_tensor`.
     """
-    from pyscf.data.nucprop import ISOTOPE_GYRO
     xp, _, spin = _reference(mf)
-    mol = mf.mol
-    atoms = list(range(mol.natm)) if atoms is None else [int(a) for a in atoms]
-    if any(not 0 <= a < mol.natm for a in atoms):
-        raise ValueError('atom index out of range')
-    if any(mol.atom_nelec_core(a) for a in atoms):
-        raise NotImplementedError('hyperfine coupling of a nucleus with an ECP')
+    atoms, isotopes, gn = _nuclei(mf.mol, atoms, g_factors)
     z = _spin_orbit(mf, *_densities(mf), soc)
     d, residual = _response(mf, .5*z, xp, conv_tol, max_cycle)
-    d = d.sum(axis=0)
-    # alpha^2 g_N l_N/r_N^3 / (2 m_p) and l/r^3 = -i prinvxp
-    unit = (.5*g_factor*nist.ALPHA**2*.5*nist.E_MASS/nist.PROTON_MASS/spin
-            * nist.HARTREE2J/nist.PLANCK*1e-6)
-    out, isotopes, gn = [], [], []
-    for k in atoms:
-        symbol = mol.atom_pure_symbol(k)
-        iso, _, g = ISOTOPE_GYRO[int(mol.atom_charge(k))][0]
-        if g_factors:
-            g = g_factors.get(k, g_factors.get(symbol, g))
-        with mol.with_rinv_origin(mol.atom_coord(k)):
-            pso = -mol.intor_asymmetric('int1e_prinvxp', 3)
-        out.append(unit*g*np.einsum('apq,bpq->ab', d, pso))
-        isotopes.append(iso)
-        gn.append(g)
-    out = np.array(out).reshape(-1, 3, 3)
-    return HyperfineSOC(atoms, isotopes, np.array(gn), out,
+    out = _hyperfine_unit(g_factor, spin)*gn[:, None, None]*_orbital_field(mf.mol, atoms, d)
+    return HyperfineSOC(atoms, isotopes, gn, out,
                         np.trace(out, axis1=1, axis2=2)/3, residual)
+
+
+def _charges(mol, charges):
+    q = mol.atom_charges().astype(float) if charges is None else np.asarray(charges, float)
+    if q.shape != (mol.natm,) or not np.isfinite(q).all():
+        raise ValueError('charges: one number per atom')
+    return q
+
+
+def _gauge_blocks(mol, atom, charges, grid, size=20000):
+    """Yield points r, weight * r_K/r_K^3 and sum_A Z_A r_A/r_A^3 without A = K."""
+    from pyscf.dft.gen_grid import Grids
+    grids = Grids(mol)
+    grids.atom_grid, grids.prune, grids.verbose = tuple(grid), None, 0
+    grids.build(with_non0tab=False)
+
+    def field(r):
+        return r/np.linalg.norm(r, axis=1).clip(1e-12)[:, None]**3
+    xyz = mol.atom_coords()
+    for i in range(0, len(grids.weights), size):
+        r = grids.coords[i:i+size]
+        e = sum((charges[a]*field(r - xyz[a]) for a in range(mol.natm)
+                 if a != atom and charges[a]), np.zeros_like(r))
+        yield r, grids.weights[i:i+size, None]*field(r - xyz[atom]), e
+
+
+def hyperfine_gauge_integrals(mol, atom, orbitals, *, charges=None, grid=GAUGE_GRID):
+    """V[k, l] = sum_A Z_A [delta_kl r_A.r_K - r_A,k r_K,l] / (r_A^3 r_K^3), A != K.
+
+    k belongs to the nuclear magnetic moment and l to the electron spin. Real
+    symmetric matrices over ``orbitals``, by quadrature on atomic grids.
+    """
+    n = orbitals.shape[1]
+    t = np.zeros((3, 3, n, n))
+    for r, f, e in _gauge_blocks(mol, atom, _charges(mol, charges), grid):
+        phi = mol.eval_gto('GTOval', r) @ orbitals
+        for k in range(3):
+            for m in range(3):
+                t[k, m] += (phi*(e[:, k]*f[:, m])[:, None]).T @ phi
+    return np.einsum('kl,mmpq->klpq', np.eye(3), t) - t
+
+
+def _hyperfine_gauge_2e(mol, atom, dm, dms, resolved, grid):
+    """t[k, l] of the electrons in place of Z_A r_A/r_A^3: -(J - 3/2 K)."""
+    t = np.zeros((3, 3))
+    zero = np.zeros(mol.natm)
+    size = max(50, int(1e8/(24*mol.nao**2)))
+    for r, f, _ in _gauge_blocks(mol, atom, zero, grid, size):
+        phi = mol.eval_gto('GTOval', r)
+        # field of an orbital product: int p(r') (r - r')/|r - r'|^3
+        e = -mol.intor('int1e_grids_ip', comp=3, grids=r)
+        a, b = phi @ dm, phi @ dms
+
+        def coulomb(p, x):
+            return 2.*np.einsum('kgpq,pq->kg', e, p)*np.einsum('gp,gp->g', x, phi)
+        g = -coulomb(dm, b)
+        if resolved:
+            g -= 2.*coulomb(dms, a)
+        ae, be = (np.einsum('gp,kgpq->kgq', x, e) for x in (a, b))
+        # K has two terms, equal for symmetric densities
+        g += 3.*(np.einsum('kgq,gq->kg', ae, b) + np.einsum('kgq,gq->kg', be, a))
+        t += g @ f
+    return t
+
+
+def hyperfine_gauge(mf, atoms=None, *, charges=None, gauge_2e=False, soc='exact',
+                    g_factors=None, g_factor=nist.G_ELECTRON, grid=GAUGE_GRID,
+                    conv_tol=1e-9, max_cycle=50):
+    """Gauge correction of hyperfine tensors (MHz), A[spin, nucleus].
+
+    It belongs to :func:`hyperfine_soc`: only the sum is independent of the
+    gauge of the nuclear vector potential. The spin-orbit field of the nucleus
+    itself is left out (its integral diverges for spin density at the nucleus).
+
+    charges : one per atom, by default the nuclear charges. Use effective charges
+        together with an effective-charge spin-orbit operator.
+    gauge_2e : add the two-electron mean field of ``soc``, with the response
+        of its exchange. Meant for nuclei outside the electron density.
+    grid : (radial, angular) points per atom.
+    """
+    xp, _, spin = _reference(mf)
+    mol = mf.mol
+    if mol.has_ecp():
+        raise NotImplementedError('the gauge correction of an ECP is not available')
+    atoms, isotopes, gn = _nuclei(mol, atoms, g_factors)
+    dm, dms = _densities(mf)
+    charges = _charges(mol, charges)
+
+    def tensor(t):
+        return .5*somf.BP_PREFACTOR*(np.trace(t)*np.eye(3) - t.T)
+    one, two, residual = [], np.zeros((len(atoms), 3, 3)), 0.
+    for k in atoms:
+        t = np.zeros((3, 3))
+        for r, f, e in _gauge_blocks(mol, k, charges, grid):
+            phi = mol.eval_gto('GTOval', r)
+            t += (e*np.einsum('gp,gp->g', phi @ dms, phi)[:, None]).T @ f
+        one.append(tensor(t))
+    if gauge_2e and soc != '1e':
+        if soc not in ('exact', 'spin-resolved'):
+            raise NotImplementedError("gauge_2e needs soc='exact' or 'spin-resolved'")
+        resolved = soc == 'spin-resolved'
+        for i, k in enumerate(atoms):
+            two[i] = tensor(_hyperfine_gauge_2e(mol, k, dm, dms, resolved, grid))
+        if not resolved:
+            # the mean field follows the density: -3/2 K[P^(1)] on P_s
+            device = 'cpu' if xp is np else 'auto'
+            x = somf._somf_jk(mol, np.ascontiguousarray(dms), with_j=False, device=device)[1]
+            x = -.75*somf.BP_PREFACTOR*x
+            d, residual = _response(mf, np.array([x, x]), xp, conv_tol, max_cycle)
+            two += _orbital_field(mol, atoms, d)
+    unit = _hyperfine_unit(g_factor, spin)*gn[:, None, None]
+    parts = {'gauge_1e': unit*np.array(one).reshape(-1, 3, 3), 'gauge_2e': unit*two}
+    return HyperfineGauge(atoms, isotopes, gn, sum(parts.values()), parts, residual)
 
 
 # ---------------------------------------------------------------------------
