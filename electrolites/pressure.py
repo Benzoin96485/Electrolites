@@ -484,6 +484,8 @@ def attach(mf, gostshyp=0., pv=0., **settings):
     if solvent is not None:
         if solvent.__class__.__name__ not in ('PCM', 'Continuum'):
             raise NotImplementedError('only PCM can be combined with a pressure model')
+        if getattr(solvent, 'radii', None) is not None:
+            raise NotImplementedError('no pressure model on geometry-dependent radii')
         for key in ('vdw_scale', 'r_probe', 'radii_table', 'lebedev_order',
                     'surface_discretization_method', 'blend'):
             shared = getattr(solvent, key, None)

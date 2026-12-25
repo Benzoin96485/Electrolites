@@ -354,11 +354,12 @@ class _Interface:
 class _Continuum:
     """Solvent object for the solvent interface of PySCF and GPU4PySCF."""
     _new = {'blend', 'point_potential', 'kappa', 'eps_inf', 'correlation_length', 'slic',
-            'phi_static', 'model'}
+            'phi_static', 'model', 'radii'}
 
     def _set(self, method='C-PCM', eps=78.3553, cavity='DROP', lebedev_order=29,
              vdw_scale=1.2, r_probe=0., radii_table=None, blend=None, point_potential=False,
-             kappa=None, eps_inf=None, correlation_length=None, slic=None, phi_static=0.):
+             kappa=None, eps_inf=None, correlation_length=None, slic=None, phi_static=0.,
+             radii=None):
         if method.upper() not in METHODS:
             raise ValueError(f'unknown continuum model {method}')
         self.method = method = METHODS[method.upper()]
@@ -395,6 +396,12 @@ class _Continuum:
         self.surface_discretization_method = cavity.upper()
         self.lebedev_order, self.vdw_scale, self.r_probe = lebedev_order, vdw_scale, r_probe
         self.radii_table, self.blend, self.point_potential = radii_table, blend, point_potential
+        if radii is not None:
+            if radii_table is not None or vdw_scale != 1.2 or r_probe:
+                raise ValueError('radii replaces radii_table, vdw_scale and r_probe')
+            if cavity.upper() == 'SWIG':
+                raise ValueError('radii needs the DROP or ISWIG cavity')
+        self.radii = radii
         self.kappa, self.eps_inf, self.correlation_length = kappa, eps_inf, correlation_length
         self.slic, self.phi_static = slic, float(phi_static)
         # The solvent follows every density change, for example in Newton steps.
@@ -404,7 +411,8 @@ class _Continuum:
         """Keyword arguments that reproduce this solvent."""
         return dict(cavity=self.surface_discretization_method, **{k: getattr(self, k) for k in (
             'method', 'eps', 'lebedev_order', 'vdw_scale', 'r_probe', 'radii_table', 'blend',
-            'point_potential', 'kappa', 'eps_inf', 'correlation_length', 'slic', 'phi_static')})
+            'point_potential', 'kappa', 'eps_inf', 'correlation_length', 'slic', 'phi_static',
+            'radii')})
 
     def reset(self, mol=None):
         super().reset(mol)
@@ -435,10 +443,11 @@ class _Continuum:
         if self.frozen:
             raise NotImplementedError('a frozen solvent is not supported')
         xp = self._xp
+        radii, self._radii_pull = (None, None) if self.radii is None else self.radii(self.mol)
         s = self._host = drop.for_molecule(
             self.mol, gen_grid.LEBEDEV_ORDER[self.lebedev_order] if ng is None else ng,
             method=self.surface_discretization_method, table=self.radii_table,
-            scale=self.vdw_scale, probe=self.r_probe, blend=self.blend)
+            scale=self.vdw_scale, probe=self.r_probe, blend=self.blend, radii=radii)
         self.surface = s if xp is np else {
             k: xp.asarray(v) if isinstance(v, np.ndarray) else v for k, v in s.items()}
         self.model = self._make_model(xp, s)
@@ -624,7 +633,10 @@ class _Continuum:
         out['exponent'] += nuclear[2]+electronic[2]
         if vn is not None:
             out['normals'] += m[:, None]*(self._nuclear()[1]+electronic[3])
-        return nuclear[0]+electronic[0]+s.pullback(area=host(area1), **out)
+        moved, radii = s.adjoint(area=host(area1), radii=self.radii is not None, **out)
+        if radii is not None:
+            moved = moved+self._radii_pull(radii)
+        return nuclear[0]+electronic[0]+moved
 
     def _electronic(self, dm, q, dipole):
         """Energy derivatives of charges and dipoles in the electronic potential for
@@ -794,6 +806,9 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
     blend : k (1/bohr) and the one-, two-, three-body weights of the SvdW surface.
     lebedev_order (29, 302 points), vdw_scale (1.2), r_probe (Angstrom),
     radii_table (bohr, by nuclear charge) : as in PySCF's PCM.
+    radii : geometry-dependent radii instead of the table, for example ``draco.Draco``:
+        a function of the molecule that returns the radii of the atoms (bohr) and a
+        function from dE/dR to the nuclear gradient.
     point_potential : couple point instead of Gaussian charges to the solute.
 
     Apply density fitting before this call, and a pressure model after it.

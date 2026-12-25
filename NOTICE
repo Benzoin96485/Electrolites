@@ -123,3 +123,16 @@ This product includes software derived from NAST
   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
+
+This product includes data derived from multicharge
+(https://github.com/grimme-lab/multicharge) and mctc-lib
+(https://github.com/grimme-lab/mctc-lib), licensed under the Apache License,
+Version 2.0:
+
+* electrolites/_eeq.py holds the element parameters of the EEQ model from
+  multicharge's eeq2019.f90 and the covalent radii of mctc-lib's covrad.f90,
+  as Python tables. The code around them was written independently.
+
+* tests/test_draco.py holds one structure of mstore
+  (https://github.com/grimme-lab/mstore, Apache License, Version 2.0) and its
+  reference charges from the multicharge tests.
