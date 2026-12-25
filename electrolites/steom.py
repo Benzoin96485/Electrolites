@@ -47,19 +47,22 @@ class Result:
     residuals: np.ndarray
     triplet: bool
     method: str
+    valence: bool = False           # core roots coupled to valence singles
 
 
 @dataclass(frozen=True)
 class Densities:
     """One-electron densities over correlated MOs, <O> = sum_pq g[k, p, q] O[p, q].
 
-    right: ground to excited, left: excited to ground, state: excited state
-    minus the ground-state part. ground_amplitude is r0 of the right vectors.
+    right: ground to excited, left: excited to ground. state (one per root) and
+    ground (one matrix) are state densities minus the Hartree-Fock density.
+    ground_amplitude is r0 of the right vectors.
     """
 
     right: np.ndarray
     left: np.ndarray
     state: np.ndarray
+    ground: np.ndarray
     ground_amplitude: np.ndarray
 
 
@@ -210,9 +213,37 @@ def _weights(r1, r2, sector):
     return one / (one + two)
 
 
-def _charged_roots(cc, h, q, sector, tol, max_cycle):
-    """Follow the principal roots that overlap most with active orbitals q."""
+def _follow(action, diag, guess, q, tol, max_cycle):
+    """Right eigenpairs with the largest overlap with the columns of q.
+
+    q spans the leading components of the vectors. Rows of host arrays, sorted
+    by energy, with residual norms.
+    """
     from pyscf import lib
+
+    def pick(w, v, n, envs):
+        x = lib.linalg_helper._gen_x0(envs['v'], envs['xs'])
+        s = np.linalg.norm(np.asarray(x)[:, :len(q)] @ q, axis=1)
+        return lib.linalg_helper._eigs_cmplx2real(w, v, np.argsort(-s)[:n], True)
+
+    def precond(r, e, x):
+        d = e - diag
+        return r / np.where(abs(d) < 1e-8, 1e-8, d)
+
+    _, e, x = lib.davidson_nosym1(
+        action, list(guess), precond, pick=pick, tol=max(1e-13, 1e-4*tol), tol_residual=tol,
+        lindep=1e-24, max_cycle=max_cycle, max_space=30, nroots=len(guess), verbose=0)
+    e, x = np.asarray(e).real, np.asarray(x)
+    order = np.argsort(e)
+    e, x = e[order], x[order] / np.linalg.norm(x[order], axis=1)[:, None]
+    return e, x, np.linalg.norm(np.asarray(action(list(x))) - e[:, None] * x, axis=1)
+
+
+def _charged_roots(cc, h, q, sector, tol, max_cycle, core=None):
+    """Follow the principal roots that overlap most with active orbitals q.
+
+    core projects the IP problem on configurations with a selected hole.
+    """
     from pyscf.cc import eom_rccsd
     if _gpu(cc):
         from . import eom_gpu as module
@@ -223,23 +254,14 @@ def _charged_roots(cc, h, q, sector, tol, max_cycle):
     n1, nroots = q.shape
     guess = np.zeros((nroots, eom.vector_size()))
     guess[:, :n1] = q.T
+    if core is not None:
+        from .cvs import space
+        full, mask = action, np.zeros(guess.shape[1])
+        mask[space(cc, core, 'IP').indices] = 1
 
-    def pick(w, v, n, envs):
-        x = lib.linalg_helper._gen_x0(envs['v'], envs['xs'])
-        s = np.linalg.norm(np.asarray(x)[:, :n1] @ q, axis=1)
-        return lib.linalg_helper._eigs_cmplx2real(w, v, np.argsort(-s)[:n], True)
-
-    def precond(r, e, x):
-        d = e - diag
-        return r / np.where(abs(d) < 1e-8, 1e-8, d)
-
-    _, e, x = lib.davidson_nosym1(
-        action, list(guess), precond, pick=pick, tol=max(1e-13, 1e-4*tol), tol_residual=tol,
-        lindep=1e-24, max_cycle=max_cycle, max_space=30, nroots=nroots, verbose=0)
-    e, x = np.asarray(e).real, np.asarray(x)
-    order = np.argsort(e)
-    e, x = e[order], x[order] / np.linalg.norm(x[order], axis=1)[:, None]
-    res = np.linalg.norm(np.asarray(action(list(x))) - e[:, None] * x, axis=1)
+        def action(rows):
+            return [host(y) * mask for y in full([x * mask for x in rows])]
+    e, x, res = _follow(action, diag, guess, q, tol, max_cycle)
     no, nv = cc.t1.shape
     shape = (nroots, no, no, nv) if sector == 'IP' else (nroots, no, nv, nv)
     return e, x[:, :n1], x[:, n1:].reshape(shape), res
@@ -318,16 +340,16 @@ class STEOM:
 
     ip and ea are Charged records, active_occ and active_vir the final active
     orbitals (columns over correlated MOs), hole_occupations and
-    particle_occupations the CIS natural occupations or None.
+    particle_occupations the CIS natural occupations or None. core marks the
+    correlated occupied orbitals of a core-valence separation, or is None.
     """
 
-    def __init__(self, cc, h, ip, ea, qo, qv, occupations):
-        self._cc, self._h = cc, h
+    def __init__(self, cc, h, ip, ea, qo, qv, occupations, core=None):
+        self._cc, self._h, self.core = cc, h, core
         self.ip, self.ea = ip[0], ea[0]
         self.active_occ, self.active_vir = qo, qv
         self.hole_occupations, self.particle_occupations = occupations
         self._s, self._t = ip[1:], ea[1:]
-        self._cache = {}
 
     def singles_hamiltonian(self, triplet=False, method='steom'):
         """Dense matrix [ia, jb] whose eigenvalues are excitation energies."""
@@ -364,18 +386,43 @@ class STEOM:
             w = bare + ein('iame,eg->iamg', w, xp.linalg.inv(v))
         return w.reshape(no * nv, no * nv)
 
-    def solve(self, nroots=5, *, triplet=False, method='steom', conv_tol=1e-8,
-              max_cycle=200):
-        """Lowest excitation energies of one spin. conv_tol bounds the residual."""
+    def _roots(self, a, nroots, valence, tol, max_cycle):
+        """Right eigenpairs of a (singles_hamiltonian or its transpose)."""
+        if self.core is None:
+            return _eigenpairs(a, nroots, tol, max_cycle)
+        xp = array_module(a)
+        rows = np.flatnonzero(np.repeat(self.core, self._cc.t1.shape[1]))
+        ix = xp.asarray(rows)
+        e, v, res = _eigenpairs(a[ix[:, None], ix], nroots, tol, max_cycle)
+        c = np.zeros((nroots, len(a)))
+        c[:, rows] = v
+        if valence:
+            def action(x):
+                return list(host(xp.asarray(np.asarray(x)) @ a.T))
+            e, c, res = _follow(action, host(a.diagonal()), c, np.linalg.qr(c.T)[0], tol,
+                                max_cycle)
+            if np.max(res) > max(10 * tol, 1e-9):
+                raise RuntimeError(f'coupled core roots did not converge, residuals {res}')
+        return e, c, res
+
+    def solve(self, nroots=5, *, triplet=False, method='steom', valence=False,
+              conv_tol=1e-8, max_cycle=200):
+        """Lowest excitation energies of one spin. conv_tol bounds the residual.
+
+        With core orbitals selected in prepare, roots come from the singles with
+        a core hole. valence=True then lets them mix with the valence singles.
+        """
         _positive(nroots, 'nroots')
         _positive(max_cycle, 'max_cycle')
+        if valence and self.core is None:
+            raise ValueError('valence applies to core excitations only')
         no, nv = self._cc.t1.shape
         a = self.singles_hamiltonian(triplet, method)
-        e, c, res = _eigenpairs(a, nroots, conv_tol, max_cycle)
+        e, c, res = self._roots(a, nroots, valence, conv_tol, max_cycle)
         c = c.reshape(-1, no, nv)
         act = np.einsum('im,nia,ae->nme', self.active_occ, c, self.active_vir, optimize=True)
         return Result(e, c, np.einsum('nme,nme->n', act, act), res, bool(triplet),
-                      method.lower())
+                      method.lower(), bool(valence))
 
 
 def _positive(x, name):
@@ -384,7 +431,8 @@ def _positive(x, name):
 
 
 def prepare(cc, nroots=5, *, active=None, average='singlet', othresh=1e-3, vthresh=1e-3,
-            min_singles=.8, exclusion='project', conv_tol=1e-8, max_cycle=100, eris=None):
+            min_singles=.8, exclusion='project', core=None, conv_tol=1e-8, max_cycle=100,
+            eris=None):
     """Select the active space, solve IP/EA-EOM-CCSD and extract S.
 
     active: None averages nroots CIS states ('singlet', or 'both' for the same
@@ -395,6 +443,10 @@ def prepare(cc, nroots=5, *, active=None, average='singlet', othresh=1e-3, vthre
     weight below min_singles are excluded: 'project' also removes their
     direction from the active space, 'omit' keeps the space and only drops
     their amplitudes (needs all roots converged).
+
+    core: MO columns (full MO basis, integer or sequence) for core excitations
+    with core-valence separation. IP roots and CIS states then contain a core
+    hole, the active holes are core orbitals and min_singles applies to EA only.
     """
     _check_cc(cc)
     _positive(nroots, 'nroots')
@@ -409,37 +461,55 @@ def prepare(cc, nroots=5, *, active=None, average='singlet', othresh=1e-3, vthre
     if not np.isfinite(conv_tol) or conv_tol <= 0:
         raise ValueError('conv_tol must be finite and positive')
     run = partial(_prepare, cc, nroots, active, average, othresh, vthresh, min_singles,
-                  exclusion, conv_tol, max_cycle, eris)
+                  exclusion, core, conv_tol, max_cycle, eris)
     if _gpu(cc):
         from .eom_gpu import _on_pool
         run = _on_pool(run)
     return run()
 
 
-def _prepare(cc, nroots, active, average, othresh, vthresh, min_singles, exclusion, tol,
-             max_cycle, eris):
+def _prepare(cc, nroots, active, average, othresh, vthresh, min_singles, exclusion, core,
+             tol, max_cycle, eris):
     no, nv = cc.t1.shape
+    holes = np.ones(no, bool)
+    if core is not None:
+        from .cvs import _columns as columns, _holes
+        core = columns(core)
+        holes = _holes(host(cc.get_frozen_mask()), no, core)
+        if not holes.any():
+            raise ValueError('select at least one core orbital')
     if active is not None:
         if len(active) != 2:
             raise ValueError('active needs an occupied and a virtual entry')
         if np.ndim(active[0]) == 0:
             qo, qv = _frontier(no, active[0], True), _frontier(nv, active[1], False)
+            if core is not None:
+                if active[0] != len(core):
+                    raise ValueError('the active hole count must equal the number of core orbitals')
+                qo = np.eye(no)[:, holes]
         else:
             qo, qv = _columns(active[0], no), _columns(active[1], nv)
+        if np.any(abs(qo[~holes]) > 1e-8):
+            raise ValueError('active holes must be core orbitals')
         occupations = None, None
     h, fock, ovov, oovv = _intermediates(cc, eris)
     if active is None:
         xp, vectors = array_module(fock), []
+        ix = xp.asarray(np.flatnonzero(np.repeat(holes, nv)))
         for triplet in ((False, True) if average == 'both' else (False,)):
             a = _cis_matrix(fock, ovov, oovv, no, triplet, xp).reshape(no*nv, no*nv)
-            vectors.append(_eigenpairs(a, nroots, tol, max_cycle)[1].reshape(-1, no, nv))
+            x = np.zeros((nroots, no, nv))
+            x[:, holes] = _eigenpairs(a[ix[:, None], ix], nroots, tol,
+                                      max_cycle)[1].reshape(nroots, -1, nv)
+            vectors.append(x)
         (qo, occ_h), (qv, occ_p) = _natural_active(vectors, othresh, vthresh)
         occupations = occ_h, occ_p
     out = []
     for sector, q in (('IP', qo), ('EA', qv)):
-        e, r1, r2, res = _charged_roots(cc, h, q, sector, tol, max_cycle)
+        cvs = core if sector == 'IP' else None
+        e, r1, r2, res = _charged_roots(cc, h, q, sector, tol, max_cycle, cvs)
         weight = _weights(r1, r2, sector)
-        keep = weight >= min_singles
+        keep = weight >= (min_singles if cvs is None else 0)
         need = keep if exclusion == 'project' else np.ones_like(keep)
         if np.any(res[need] > max(10 * tol, 1e-9)):
             raise RuntimeError(f'{sector}-EOM-CCSD roots did not converge, residuals {res}. '
@@ -449,7 +519,8 @@ def _prepare(cc, nroots, active, average, othresh, vthresh, min_singles, exclusi
         q, s1, s2 = _normalize(q, r1, r2, keep, exclusion)
         out.append((Charged(e, weight, keep, res, r1), s1, s2, q))
     ip, ea = out
-    return STEOM(cc, h, ip[:3], ea[:3], ip[3], ea[3], occupations)
+    return STEOM(cc, h, ip[:3], ea[:3], ip[3], ea[3], occupations,
+                 None if core is None else holes)
 
 
 def transition_dipoles(cc, result):
@@ -482,7 +553,7 @@ def _left_vectors(model, result, left):
     from .ueom_dyson import _pair
     a = model.singles_hamiltonian(False, 'steom')
     tol = max(1e-9, float(result.residuals.max()))
-    e, v, _ = _eigenpairs(a.T, n, tol, 200)
+    e, v, _ = model._roots(a.T, n, result.valence, tol, 200)
     return _pair(result.energies, flat, e, v).reshape(c.shape)
 
 
@@ -549,6 +620,7 @@ def densities(model, result, *, left='exact', l2=True):
         right = _between(lam, c, t1, x, xp) + r0 * base
         right[:no, no:] += r2 * c
         state = _between(y, c, t1, x, xp)
+        state[:no, no:] += 2 * t1
         if l2:
             right[no:, :no] += r2 * ein('nlfd,ld->fn', tt, c)
             z = _exchange(_doubles(model, y, xp))
@@ -556,20 +628,21 @@ def densities(model, result, *, left='exact', l2=True):
         for dest, g in zip(out, (right, _to_ground(y, t1, t2, xp), state)):
             dest.append(host(g))
         out[3].append(r0)
-    return Densities(*(np.asarray(x) for x in out))
+    base[:no, no:] += 2 * t1
+    return Densities(*(np.asarray(x) for x in out[:3]), host(base), np.asarray(out[3]))
 
 
 def properties(model, result, *, left='exact', l2=True):
     """Length dipoles, oscillator strengths and unrelaxed state dipoles."""
     d, cc = densities(model, result, left=left, l2=l2), model._cc
-    mol, no = cc.mol, cc.t1.shape[0]
+    mol = cc.mol
     mo = host(cc.mo_coeff)
     c, core = mo[:, host(cc.get_frozen_mask())], host(cc.mo_occ) > 0
     ao = mol.intor_symmetric('int1e_r', comp=3)
     r = np.einsum('xpq,pi,qj->xij', ao, c, c, optimize=True)
     right, lv, state = (-np.einsum('kpq,xpq->kx', g, r) for g in (d.right, d.left, d.state))
-    ground = mol.atom_charges() @ mol.atom_coords()
-    ground = ground - 2 * np.einsum('xpq,pi,qi->x', ao, mo[:, core], mo[:, core], optimize=True)
-    ground = ground - 2 * np.einsum('ia,xia->x', host(cc.t1), r[:, :no, no:])
+    scf = mol.atom_charges() @ mol.atom_coords()
+    scf = scf - 2 * np.einsum('xpq,pi,qi->x', ao, mo[:, core], mo[:, core], optimize=True)
     f = 2 / 3 * result.energies * np.einsum('kx,kx->k', right, lv)
-    return Properties(right, lv, f, ground, ground + state)
+    ground = scf - np.einsum('pq,xpq->x', d.ground, r)
+    return Properties(right, lv, f, ground, scf + state)

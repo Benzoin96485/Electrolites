@@ -59,13 +59,17 @@ def fock_space():
     return c, a, hbar, ref
 
 
-def s_operators(a, hbar, ref, no, sector, act, energies):
+def s_operators(a, hbar, ref, no, sector, act, energies, core=None):
     """(creator, annihilator) pairs of S from a dense spin-orbital EOM matrix."""
     occ, vir = range(2*no), range(2*no, len(a))
     if sector == 'IP':
         base = occ
         ops = [a[i] for i in occ]
-        ops += [a[b].T @ a[j] @ a[i] for i, j in combinations(occ, 2) for b in vir]
+        ops += [a[b].T @ a[j] @ a[i] for i, j in combinations(occ, 2) for b in vir
+                if core is None or i in core or j in core]
+        if core is not None:
+            base = core
+            ops = [a[i] for i in core] + ops[len(occ):]
     else:
         base = vir
         ops = [a[x].T for x in vir]
@@ -166,17 +170,64 @@ def test_densities_against_operators(fock_space, active):
                 zero = ref @ bar @ ref
                 right = (ref @ bar @ full + lam @ bar @ full - (lam @ one) * zero
                          + r0 * (lam @ bar @ ref) + l2 * (lam2 @ o @ one))
-                state = y @ bar @ full - zero + l2 * (left2 @ o @ one)
+                state = y @ bar @ full + l2 * (left2 @ o @ one) - ref @ o @ ref
+                ground = zero + lam @ bar @ ref - ref @ o @ ref
                 assert abs(right - d.right[k, p, q]) < 1e-8
                 assert abs(y @ bar @ ref - d.left[k, p, q]) < 1e-8
                 assert abs(state - d.state[k, p, q]) < 1e-8
+                assert abs(ground - d.ground[p, q]) < 1e-8
+
+
+@pytest.mark.parametrize('nvir', [1, 2])
+def test_core_valence_against_matrices(fock_space, nvir):
+    """Core-valence separation: every configuration keeps a hole in orbital 0."""
+    c, a, hbar, ref = fock_space
+    no, nv = c.t1.shape
+    m = steom.prepare(c, core=0, active=(1, nvir), min_singles=0, conv_tol=1e-10)
+    core, parts = [0, 1], list(range(2*no, 2*(no+nvir)))
+    terms = s_operators(a, hbar, ref, no, 'IP', core, m.ip.energies, core)
+    terms += s_operators(a, hbar, ref, no, 'EA', parts, m.ea.energies)
+    x = normal_exponential(terms, len(ref))
+    number = sum(a[i].T @ a[i] for i in core)
+    pc = np.diag((np.diag(number) < 1.5).astype(float))       # at least one core hole
+    for holes, valence in ((core, False), (range(2*no), True)):
+        label = [(i, b) for i in holes for b in range(2*no, len(a))]
+        s = np.array([a[b].T @ a[i] @ ref for i, b in label]).T
+        if not valence:
+            assert abs((np.eye(len(ref)) - pc) @ x @ s).max() < 1e-12
+        # {exp S} never lowers the excitation level: P G P = X^-1 P Hbar {exp S} P.
+        w, v = np.linalg.eig(np.linalg.solve(s.T @ x @ s, s.T @ hbar @ x @ s))
+        weight = np.sum(abs((s.T @ x @ s @ v)[[i in core for i, _ in label]])**2, axis=0)
+        weight = weight / np.sum(abs(s.T @ x @ s @ v)**2, axis=0)
+        w = np.sort(w[np.argsort(-weight)[:4*nv]].real) - ref @ hbar @ ref
+        one = m.solve(nv, valence=valence, conv_tol=1e-10)
+        three = m.solve(nv, triplet=True, valence=valence, conv_tol=1e-10)
+        assert np.max(abs(w - np.sort(np.r_[one.energies, np.repeat(three.energies, 3)]))) < 1e-9
+        assert np.isfinite(steom.properties(m, one).oscillator).all()
+
+
+def test_core_selection():
+    c = ccsd(WATER, '6-31g')
+    m = steom.prepare(c, 3, core=0)
+    a, b = m.solve(3), m.solve(3, valence=True)
+    assert np.all(abs(m.active_occ[1:]) < 1e-12) and len(m.ip.energies) == 1
+    assert np.all(a.vectors[:, 1:] == 0) and np.all(a.energies > 19)
+    assert np.all(abs(a.energies - b.energies) < 2e-3)
+    p, q = steom.properties(m, a), steom.properties(m, b)
+    assert np.allclose(p.oscillator, q.oscillator, rtol=.05, atol=1e-6)
+    for kw in (dict(core=6), dict(core=()), dict(core=0, active=(2, 2)),
+               dict(core=0, active=(np.eye(5)[:, 1:2], np.eye(8)[:, :2]))):
+        with pytest.raises(ValueError):
+            steom.prepare(c, **kw)
+    with pytest.raises(ValueError):
+        steom.prepare(c, active=(2, 2)).solve(2, valence=True)
 
 
 def test_properties(water):
     m = steom.prepare(water, active=(3, 2))
     r = m.solve(4)
     d = steom.densities(m, r)
-    for g in (d.right, d.left, d.state):              # origin independence
+    for g in (d.right, d.left, d.state, d.ground[None]):            # origin independence
         assert np.allclose(np.trace(g, axis1=1, axis2=2), 0, atol=1e-9)
     signs = np.where(np.arange(len(water.mo_occ)) % 3, 1., -1.)
     other = steom.prepare(ccsd(WATER, '6-31g', frozen=1, mo=lambda x: x * signs), active=(3, 2))
