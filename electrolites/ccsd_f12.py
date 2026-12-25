@@ -149,21 +149,24 @@ class CCSDF12(MP2F12):
     def _ladder(self, s1, s2, i, j, a):
         """K[r,s] of one pair over the orbital basis or, with cabs_ladder,
         the RI orbitals."""
-        if self.ladder == 'exact':
-            return self._k[s1, s2, i, j]
+        key = s1, s2, i, j
+        if key in self._k:
+            return self._k[key]
         sp = self.space
         g1 = sp.ladder_factors(s1, self.cabs_ladder)[0]
         g2 = sp.ladder_factors(s2, self.cabs_ladder)[1]
         nr = g1.shape[2]
-        return g1.reshape(-1, nr).T @ (a @ g2.reshape(len(a), -1)).reshape(-1, nr)
+        k = g1.reshape(-1, nr).T @ (a @ g2.reshape(len(a), -1)).reshape(-1, nr)
+        self._k = {key: k}      # the triplet pair follows the singlet pair
+        return k
 
     def kernel(self):
         self.build()
         self._t1, self._t2 = self._amplitudes()
-        self._k = self._exact_ladder() if self.ladder == 'exact' else None
+        self._k = self._exact_ladder() if self.ladder == 'exact' else {}
         self.e_ccsd = float(self._cc.e_corr)
         self.sum_pairs()
-        self._k = None
+        self._k = {}
         self.e_cabs = cabs_singles(self.space, self.approximation)
         lib.logger.note(self, 'E(CCSD) = %.12f  F12/%s correction = %.12f  '
                         'CABS singles = %.12f', self.e_ccsd, self.approximation,

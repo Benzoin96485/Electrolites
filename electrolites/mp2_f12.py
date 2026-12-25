@@ -159,7 +159,7 @@ class F12Space:
         b = _f12.kernel_3c(self.rimol, self.mol.nbas, self.aux, 'g', None,
                            self.coeff[s][:nao, :self.nobs], nbas, self.max_memory)
         self._ladder[s, cabs] = [
-            self.xp.asarray(np.einsum('kmp,mr->pkr', v, c, optimize=True))
+            self.xp.asarray(np.einsum('kmp,mr->pkr', v, c, optimize=True), order='C')
             for v in (b, self.fitting.solve('g', b))]
         return self._ladder[s, cabs]
 

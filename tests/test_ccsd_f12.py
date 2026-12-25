@@ -167,7 +167,7 @@ def test_occupied_rotation(case, ladder, request):
     f12._t1 = [np.einsum('ia,ij->ja', t, u[min(s, len(u) - 1)]) for s, t in enumerate(f12._t1)]
     f12._t2 = {k: np.einsum('ijab,ik,jl->klab', t, u[k[0]], u[k[1]], optimize=True)
                for k, t in f12._t2.items()}
-    f12._k = f12._exact_ladder() if ladder == 'exact' else None
+    f12._k = f12._exact_ladder() if ladder == 'exact' else {}
     f12.sum_pairs()
     assert max(abs(p['ladder'] - v) for p, v in zip(f12.pairs, old)) > 1e-4
     for k in keys:

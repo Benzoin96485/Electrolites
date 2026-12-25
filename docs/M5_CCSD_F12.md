@@ -124,7 +124,7 @@ difference for Ne.
 
 ## Validation
 
-[Tests](../tests/test_ccsd_f12.py), 23 in 67 s on 4 threads and 4 more on a GPU:
+[Tests](../tests/test_ccsd_f12.py), 23 in 45 s on 4 threads and 4 more on a GPU:
 
 - He and Ne with unfitted integrals from one-dimensional moments and a
   spin-summed expression without a pair loop. The amplitude terms agree
@@ -199,9 +199,22 @@ lowers Ne by 4.5e-4, 1.3e-3 and 3.2e-4 Eh for D, T and Q.
 
 ## Cost
 
-Pair work beyond MP2-F12 is two matrix products of size $o^2Xn^3$ for the fitted
-ladder ($n$ orbital, $X$ fitting functions) or one exchange matrix per pair
-for the exact one. Timings are being measured.
+Beyond MP2-F12 the fitted ladder needs two matrix products per pair, about
+$o^2Xn^3$ in total ($n$ orbital, $X$ fitting functions). The exact one needs one
+exchange matrix per pair. Benzene/cc-pVDZ-F12 with cc-pVTZ-RI (234 orbital and
+666 fitting functions, 15 active orbitals), one A100 and 32 CPU threads of
+its node, seconds:
+
+| | RI Fock matrix and CABS (CPU) | Fitting factors (CPU) | Exact ladder | Pairs |
+|---|---:|---:|---:|---:|
+| GPU, fitted ladder | 42.5 | 11.7 | – | 2.2 |
+| GPU, exact ladder | 42.4 | 9.7 | 6.2 | 1.2 |
+| CPU, fitted ladder | 42.5 | 11.3 | – | 33.5 |
+
+The fitted CCSD took 4.5 s and (T) 3.6 s on the GPU, so the CABS Fock matrix
+dominates. CPU and GPU F12 energies agree within 1e-14 Eh here. The two ladders differ
+by 4.2e-4 Eh with this fitting set. The exact ladder is the reference for the
+fitting error of that term.
 
 ## Limits
 
