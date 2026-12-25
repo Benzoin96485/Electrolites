@@ -136,6 +136,9 @@ unstable towards UHF. TRAH finds a local minimum, which depends on the start.
 * **Easy cases** agree with DIIS at `conv_tol=1e-12` to 1e-9 Eh.
 * **Constraints** agree to 1e-8 Eh with a separate Roothaan SCF in the
   orthogonal complement of the frozen orbitals.
+* **GPU.** The same differences were run once on an A100 for all six classes,
+  in vacuum and C-PCM, with the same errors. TRAH energies of RHF, UHF, ROHF
+  and ROKS/PBE0 equal the CPU ones to 1e-12 Eh. The test file uses the CPU.
 * **Small problem.** The step is compared with the scaled augmented-Hessian
   eigenvector and with 2000 random points on the sphere.
 
