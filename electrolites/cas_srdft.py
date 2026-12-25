@@ -57,13 +57,22 @@ class ShortRangeXC:
         self._ni = numint.NumInt()
 
     def _libxc(self, code, rho, spin):
-        e, v = self._ni.eval_xc_eff(code, rho, 1, xctype=self.xctype, spin=spin)[:2]
-        e, v = np.array(e), np.array(v)
-        bad = ~(np.isfinite(e) & np.isfinite(v).reshape(-1, e.size).all(axis=0))
+        def run(r):
+            e, v = self._ni.eval_xc_eff(code, r, 1, xctype=self.xctype, spin=spin)[:2]
+            e, v = np.array(e), np.array(v)
+            return e, v, ~(np.isfinite(e) & np.isfinite(v).reshape(-1, e.size).all(axis=0))
+
+        e, v, bad = run(rho)
         if bad.any():
-            # 0/0 in libxc for mu/k_F -> infinity, where |e| < 2 n/mu^2 vanishes
+            # libxc exchange is 0/0 at isolated densities for mu >= 100, removed
+            # by a relative shift of the density
+            e[bad], v[..., bad], still = run(rho[..., bad] * (1 + 1e-10))
+            bad[bad] = still
+        if bad.any():
+            # libxc correlation is 0/0 for mu >= 1000 at low density or full
+            # polarization, where |e| < 2 n/mu^2 is negligible
             n = rho.reshape(spin + 1, -1, e.size)[:, 0].sum(axis=0)
-            if n[bad].max() / self.mu ** 2 > 1e-9:
+            if not n[bad].max() / self.mu ** 2 < 1e-7:
                 raise ValueError('short-range functional not finite for this mu')
             e[bad], v[..., bad] = 0, 0
         return e, v

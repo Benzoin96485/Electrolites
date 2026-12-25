@@ -379,30 +379,47 @@ def _gpu():
         return False
 
 
+def test_isolated_nan():
+    """libxc exchange is NaN at this density, but regular next to it."""
+    rho = np.array([.15468628347345834, -.12412456, .1391553, -.22590576])[:, None]
+    f = ShortRangeXC('srPBE', 1000.)
+    (e, v), (e1, v1) = (f.eval(rho * s, 0) for s in (1, 1 + 1e-6))
+    assert e[0] < 0
+    assert abs(e / e1 - 1).max() < 1e-5 and abs(v[0] / v1[0] - 1).max() < 1e-5
+
+
 @pytest.mark.skipif(not _gpu(), reason='needs a GPU')
-@pytest.mark.parametrize('df', [False, True])
+@pytest.mark.parametrize('df', [True, False])
 @pytest.mark.parametrize('spin', [0, 2])
 def test_gpu(df, spin):
+    """Density-fitted CASSCF; exact CASCI (many direct J/K builds are slow
+    for a small molecule on the GPU)."""
     from electrolites import casscf_gpu
     from gpu4pyscf import scf as gscf
-    mol = _mol(WATER, 'def2-svp') if not spin else _mol('O 0 0 0; O 0 0 1.21', 'def2-svp', spin=2)
-    ncas, ne = (4, 4) if not spin else (4, 6)
+    from pyscf.df import make_auxbasis
+    mol = _mol('O 0 0 0; O 0 0 1.21', 'def2-svp', spin=2) if spin else _mol(WATER, 'def2-svp')
+    ncas, ne = 4, 6 if spin else 4
     mf = (scf.ROHF if spin else scf.RHF)(mol)
-    gmf = (gscf.ROHF if spin else gscf.RHF)(mol).run(conv_tol=1e-11)
-    aux = None
+    aux = make_auxbasis(mol) if df else None
     if df:
-        from pyscf import df as pdf
-        aux = pdf.make_auxbasis(mol)
         mf = mf.density_fit(auxbasis=aux)
     mf.run(conv_tol=1e-12)
+    gmf = (gscf.ROHF if spin else gscf.RHF)(mol).run(conv_tol=1e-11)
+    kind = 'CASSCF' if df else 'CASCI'
+
+    def cas(gpu):
+        if gpu:
+            return getattr(casscf_gpu, kind)(gmf, ncas, ne, auxbasis=aux, density_fit=df)
+        return getattr(mcscf, kind)(mf, ncas, ne)
+
     for xc in ('srLDA', 'srPBE0'):
-        cpu = CASsrDFT(mcscf.CASSCF(mf, ncas, ne), xc=xc).run()
-        gpu = CASsrDFT(casscf_gpu.CASSCF(gmf, ncas, ne, auxbasis=aux, density_fit=df),
-                       xc=xc).run()
+        cpu, gpu = (CASsrDFT(cas(g), xc=xc).run(mf.mo_coeff) for g in (0, 1))
         assert cpu.converged and gpu.converged
         assert abs(cpu.e_tot - gpu.e_tot) < 1e-7
-        assert abs(gpu.gradient()['orbital']).max() < 2e-5
-    a = mcscf.CASSCF(mf, ncas, ne).run()
-    b = casscf_gpu.CASSCF(gmf, ncas, ne, auxbasis=aux, density_fit=df).run()
-    assert abs(ct_mcpdft.energy(a, 'ctPBE0', hybrid='exchange')['e_tot']
-               - ct_mcpdft.energy(b, 'ctPBE0', hybrid='exchange')['e_tot']) < 1e-6
+        g = gpu.gradient()
+        assert abs(g['orbital'] if df else g['ci'][0]).max() < 2e-5
+    a, b = (cas(g) for g in (0, 1))
+    a.kernel(mf.mo_coeff)
+    b.kernel(mf.mo_coeff)
+    a, b = (ct_mcpdft.energy(m, 'ctPBE0', hybrid='exchange')['e_tot'] for m in (a, b))
+    assert abs(a - b) < 1e-6

@@ -59,7 +59,11 @@ argument for all functionals. The module sets the parameter itself and
 evaluates the functional on the host. The spin-polarized GWS exchange of libxc
 returns NaN at low density or large $\mu$. The module uses exact spin scaling,
 $E_x[\rho_\alpha,\rho_\beta]=\tfrac12(E_x[2\rho_\alpha]+E_x[2\rho_\beta])$, which
-agrees with the polarized routine to 1e-15 where the latter is finite.
+agrees with the polarized routine to 1e-15 where the latter is finite. For
+$\mu\ge1000$ the correlation is NaN at low density or near full polarization. There
+it is set to zero if $\rho/\mu^2<10^{-7}$ Hartree per electron, otherwise an error is raised. The exchange is NaN at
+isolated densities for $\mu\ge100$; these points are evaluated at a density larger by
+a relative $10^{-10}$.
 
 ## Spin density
 
@@ -145,7 +149,8 @@ one-particle density matrix, as ORCA does.
 | translation and rotation, grid level 5 | < 2e-6 Hartree |
 | `t` energies against PySCF MC-PDFT, both states | < 1e-6 Hartree |
 | `ct` energy density against polynomial continuation from real $\zeta$ | < 1e-5 |
-| GPU (exact, DF) against CPU | not yet verified |
+| GPU against CPU, water and O₂, srLDA and srPBE0: DF CASSCF, exact CASCI | < 1e-7 Hartree |
+| GPU exact CASSCF, water, srLDA (single run, not in the tests) | < 1e-10 Hartree |
 
 ## Comparison with ORCA 7.0.0
 
@@ -193,6 +198,9 @@ CAS(8,6), ethylene CAS(2,2) averaged over three singlets. Differences
   the solver, only in the outer iteration. Difficult cases may need more cycles.
 * With `spin_density` the extra CI operator runs on the host, also for a GPU
   CASSCF. The xc functional is evaluated on the host as well.
+* CASSCF with exact integrals on the GPU is slow for small molecules: about 4 min
+  for water, against 2 s on the CPU. Plain `casscf_gpu` behaves the same way.
+  Use DF there. No speedup was measured.
 * DF uses the fitting metric of the long-range operator, as PySCF does for
   range-separated hybrids. The metric is ill conditioned for small $\mu$ and its
   null space is removed. For water CAS(4,4) the DF error stays below 0.06 mEh from
