@@ -18,15 +18,16 @@ from numbers import Integral
 
 import numpy as np
 import scipy.sparse as sp
+import scipy.sparse.linalg as spla
 from pyscf import ao2mo, lib
 from pyscf.lib import logger
 
 from ._population import host
 
-__all__ = ['kernel', 'mrpt2', 'cas_references', 'ras_references', 'natural_orbitals',
+__all__ = ['kernel', 'sorci', 'mrpt2', 'cas_references', 'ras_references', 'natural_orbitals',
            'state_interaction', 'davidson_correction', 'Result', 'State']
 
-METHODS = 'mrci', 'mracpf', 'mraqcc', 'mrcepa(0)'
+METHODS = 'mrci', 'mracpf', 'mracpf2', 'mraqcc', 'mrcepa(0)', 'mrcepa(r)'
 # (core holes, external electrons) allowed in the correlated space
 EXCITATIONS = {
     'sd': {(h, p) for h in range(3) for p in range(3)},
@@ -159,6 +160,21 @@ class _Space:
     def _occupation(self, codes):
         s = (codes[:, None] >> _BIT[:2*self.ni]) & _ONE
         return (s[:, :self.ni] + s[:, self.ni:]).astype(np.int64)
+
+    def classes(self, adapt=False):
+        """3 h + p of every determinant, h core holes and p external electrons.
+        adapt counts active orbitals that are filled in all references as core
+        and those empty in all references as external."""
+        n = np.arange(self.ni)
+        core, empty = n < self.ncore, n < 0
+        if adapt:
+            core, empty = (self.refs == 2).all(axis=0), (self.refs == 0).all(axis=0)
+        out = np.empty(self.size, dtype=np.int8)
+        for x in _SETS:
+            h = (2-self.occ[x][:, core]).sum(axis=1)
+            p = self.occ[x][:, empty].sum(axis=1) + len(x.strip('0'))
+            out[self.slices[x]] = np.repeat(3*h+p, self.shape[x][1])
+        return out
 
     def configurations(self):
         """Integer label of the orbital configuration of every determinant."""
@@ -507,6 +523,24 @@ class _Operator:
             out[x] = out[x] + acc[x][:, self.low, self.high] - acc[x][:, self.high, self.low]
         return xp.concatenate([(out[x] + self.constant*cs[x]).ravel() for x in _SETS])
 
+    def from_internal(self, c):
+        """H c for a vector without external electrons."""
+        sps, xp = self.space, self.xp
+        c0 = xp.asarray(c)[sps.slices['0']].reshape(-1, 1)
+        out = {x: xp.zeros(sps.shape[x]) for x in _SETS}
+        out['0'] = self.internal['0'] @ c0 + self.constant*c0
+        if sps.nv:
+            for dst, src, shape, col, ptr, vals in self.g:
+                if src == '0':
+                    for a in range(sps.nv):
+                        out[dst][:, a:a+1] = self.sp.csr_matrix((vals[a], col, ptr),
+                                                                shape=shape) @ c0
+            for dst, m in self.pair if self.two else ():
+                if len(out[dst]):
+                    v = self.v2 if dst == 'ab' else self.v2a
+                    out[dst] = (m @ c0).reshape(-1, len(v)) @ v
+        return xp.concatenate([out[x].ravel() for x in _SETS])
+
     def _one_external(self, cs, out, full, acc):
         nv = self.space.nv
         for dst, src, shape, col, ptr, vals in self.g:
@@ -763,7 +797,9 @@ def davidson_correction(weight, e_corr, nelec, kind='davidson1'):
 class State:
     """One root. Energies in hartree. ``energy`` is the CI (or functional)
     energy of the selected space, ``e_unselected`` the MP2 estimate for the
-    rejected configurations. ``e_ref`` belongs to the reference CI, ``e_relaxed``
+    rejected configurations, ``e_ddci`` that for the excitation class left out by
+    DDCI, ``e_correction`` a correction for higher excitations. ``e_ref``
+    belongs to the reference CI, ``e_relaxed``
     to the normalized reference part of ``vector``, which itself is normalized."""
     s: float
     root: int
@@ -781,6 +817,8 @@ class State:
     mo: np.ndarray = field(default=None, repr=False)
     nfrozen: int = 0
     mol: object = field(default=None, repr=False)
+    e_ddci: float = 0.
+    e_correction: float = 0.
 
     @property
     def label(self):
@@ -796,14 +834,15 @@ class State:
 
     @property
     def e_tot(self):
-        return self.energy+self.e_unselected
+        return self.energy+self.e_unselected+self.e_ddci+self.e_correction
 
     def corrected(self, kind='davidson1', reference='fixed', nelec=None):
         """Total energy with a correction for higher excitations. The
         correlation energy refers to e_ref or, if 'relaxed', to e_relaxed."""
         n = sum(self.nelec) if nelec is None else nelec
         e0 = {'fixed': self.e_ref, 'relaxed': self.e_relaxed}[reference]
-        return self.e_tot+davidson_correction(self.weight, self.energy-e0, n, kind)
+        e = self.energy+self.e_unselected+self.e_ddci
+        return e+davidson_correction(self.weight, self.energy-e0, n, kind)
 
     # interface of qdpt.state_interaction
     def overlap(self, other):
@@ -870,39 +909,89 @@ class Result:
 
 
 # ---------------------------------------------------------------- solver
-def _shift_factor(method, n):
-    """g in E = <H-E0>/(W + g (1-W))."""
-    if method == 'mrci':
-        return 1.
-    if method == 'mracpf':
-        return 2./n
-    if method == 'mraqcc':
-        return 1-(n-3.)*(n-2.)/(n*(n-1.))
-    return 0.
+def _factors(method, n):
+    """g of each class 3h+p in E = <H-E0>/(sum_p g_p W_p). Class 0 holds
+    configurations of the core and active orbitals that are no references."""
+    damped = 1-(n-3.)*(n-2.)/(n*(n-1.))                 # = 4/n (1 - 1/(2(n-1)))
+    g = np.full(9, {'mracpf': 2./n, 'mracpf2': 2./n, 'mraqcc': damped,
+                    'mrcepa(0)': 0.}.get(method, 1.))
+    if method == 'mracpf2':                             # at most one external electron
+        g[[c for c in range(9) if c % 3 < 2]] = damped
+    g[0] = 1.
+    return g
 
 
-def _davidson(op, diag, guess, e_ref, external, mask, g, nroots, tol, max_cycle, log,
-              relaxed=False):
-    """Stationary points of <Psi|H-E0|Psi>/(W + g (1-W)). For g = 1 this is
-    the CI eigenvalue problem. Otherwise each root solves
-    (H + (1-g) Ec Q) c = (E0+Ec) c, with Q the projector on the external
-    space, and follows its reference root. relaxed=True takes E0(c) from the
-    reference part P c. The functional is then stationary for
-    [H + (1-g) Ec Q - y P(H-E0)P] c = (E0+Ec) c with y = (1-g)(1-W)/W."""
+class _Functional:
+    """Diagonal shifts of the coupled-pair models: root k solves
+    (H + sum_p s_p Q_p - y P(H-E0)P) c = E c with projectors Q_p on the
+    classes of excited configurations and P on the references.
+
+    With factors g_p, s_p = (1-g_p) Ec with Ec = E-E0. E0 is fixed (y = 0) or
+    the energy of P c, and then y = sum_p (1-g_p) W_p/W. MR-CEPA(R) sums the
+    contributions <P c|H Q_q|c>/W of the complementary classes q instead, those
+    with more than two core holes or external electrons together with p."""
+
+    def __init__(self, method, space, n, relaxed):
+        label = np.where(space.external, space.classes(), -1)
+        self.relaxed = relaxed
+        self.pairs = method == 'mrcepa(r)'
+        if self.pairs:
+            self.keys = [int(c) for c in np.unique(label) if c > 0]
+            self.label = label
+            h, p = np.divmod(self.keys, 3)
+            self.link = ((h[:, None]+h > 2) | (p[:, None]+p > 2)).astype(float)
+        else:
+            g = _factors(method, n)
+            values = np.array([g[c] if c >= 0 else 1. for c in range(-1, 9)])[label+1]
+            self.keys = [float(v) for v in np.unique(values) if v != 1.]
+            self.label = values
+            self.weight = 1-np.array(self.keys)
+        self.linear = not self.keys                     # plain CI
+
+    def shifts(self, x, e, e0, project, couple, wref):
+        """s_p and y for the coefficients x in the basis."""
+        if self.pairs:
+            pair = np.array([x @ t @ x for t in couple])/wref
+            return self.link @ pair, 0.
+        y = 0.
+        if self.relaxed:
+            y = sum(w*(x @ b @ x) for w, b in zip(self.weight, project))/wref
+        return self.weight*(e-e0), y
+
+
+def _davidson(op, diag, guess, e_ref, external, mask, model, nroots, tol, max_cycle, log):
+    """Lowest CI roots, or the roots of a ``_Functional`` that follow the
+    reference states."""
     xp = op.xp
     diag, external = xp.asarray(diag), xp.asarray(external)
     keep = None if mask is None else xp.asarray(mask)
     basis, sigma, new = [], [], [xp.asarray(v) for v in guess.T]
     ref = [xp.asarray(v) for v in guess.T[:nroots]]
     space = max(12, 8*nroots)
-    a = b = o = np.zeros((0, 0))
     rows = np.nonzero(~op.space.external)[0]
     href = op.space.reference_block
-    small, e0, y_ref = [], np.array(e_ref[:nroots], dtype=float), np.zeros(nroots)
+    # projectors of the classes, as masks and in the basis
+    masks = [] if model.linear else [xp.asarray(model.label == c).astype(float)
+                                     for c in model.keys]
+    np_ = len(masks)
+    a, b, o = np.zeros((0, 0)), np.zeros((0, 0)), np.zeros((nroots, 0))
+    project, couple = np.zeros((np_, 0, 0)), np.zeros((np_*model.pairs, 0, 0))
+    small, half = [], []
     # exact resolvent of the reference block for the preconditioner
     block = np.linalg.eigh(href.toarray()) if len(rows) <= 1500 else None
-    ec = np.zeros(nroots)
+    e = np.array(e_ref[:nroots], dtype=float)
+    e0, y_ref, shift = e.copy(), np.zeros(nroots), np.zeros((nroots, np_))
     info = None
+
+    def border(old, column, row=None):
+        m = len(column)
+        out = np.zeros((m, m))
+        out[:-1, :-1], out[:, -1] = old, column
+        out[-1, :] = column if row is None else row
+        return out
+
+    def dots(vectors, w):
+        return np.array([float(u @ w) for u in vectors])
     for cycle in range(1, max_cycle+1):
         for v in new:
             norm0 = float(xp.linalg.norm(v))
@@ -921,52 +1010,49 @@ def _davidson(op, diag, guess, e_ref, external, mask, g, nroots, tol, max_cycle,
                 w = w*keep
             basis.append(v)
             sigma.append(w)
-            m = len(basis)
-            aa, bb, oo = np.zeros((m, m)), np.zeros((m, m)), np.zeros((nroots, m))
-            aa[:-1, :-1], bb[:-1, :-1] = a, b
-            if m > 1:
-                oo[:, :-1] = o
-            vq = v*external
-            for i, u in enumerate(basis):
-                aa[i, -1] = aa[-1, i] = float(u @ w)
-                bb[i, -1] = bb[-1, i] = float(u @ vq)
-            oo[:, -1] = [float(r @ v) for r in ref]
+            a, b = border(a, dots(basis, w)), border(b, dots(basis, v*external))
+            o = np.hstack([o, dots(ref, v)[:, None]])
+            project = np.array([border(p, dots(basis, v*q)) for p, q in zip(project, masks)])
             small.append(host(v[rows]))
-            a, b, o = aa, bb, oo
-        if g == 1.:
+            if not model.linear and model.pairs:            # <P u| H Q_p |v>
+                hv = op.from_internal(v*(1-external))
+                half.append(hv if keep is None else hv*keep)
+                couple = np.array([border(t, dots(half, v*q), dots(basis, hv*q))
+                                   for t, q in zip(couple, masks)])
+        if len(a) < nroots:
+            raise ValueError(f'the space holds fewer than {nroots} roots')
+        if model.linear:
             e, y = np.linalg.eigh(a)
-            if len(e) < nroots:
-                raise ValueError(f'the space holds fewer than {nroots} roots')
             e, y = e[:nroots], y[:, :nroots]
         else:
-            e, y = np.zeros(nroots), np.zeros((len(a), nroots))
+            y = np.zeros((len(a), nroots))
             z = np.array(small).T
             hr = z.T @ (href @ z)
             for k in range(nroots):
                 for _ in range(500):
-                    w, u = np.linalg.eigh(a + (1-g)*ec[k]*b
+                    w, u = np.linalg.eigh(a + np.tensordot(shift[k], project, 1)
                                           - y_ref[k]*(hr - e0[k]*(np.eye(len(b))-b)))
                     j = int(np.argmax(abs(o[k] @ u)))
-                    if relaxed:
-                        x = u[:, j]
-                        weight = 1 - x @ b @ x
+                    x, last, e[k] = u[:, j], e[k], w[j]
+                    weight = 1 - x @ b @ x
+                    if model.relaxed or model.pairs:
                         e0[k] = x @ hr @ x/weight
-                        y_ref[k] = (1-g)*(1-weight)/weight
-                    last, ec[k] = ec[k], w[j]-e0[k]
-                    if abs(ec[k]-last) < 1e-13*max(1, abs(w[j])):
+                    old = shift[k].copy()
+                    shift[k], y_ref[k] = model.shifts(x, e[k], e0[k], project, couple, weight)
+                    if max(abs(e[k]-last), *abs(shift[k]-old)) < 1e-13*max(1, abs(w[j])):
                         break
-                e[k], y[:, k] = w[j], u[:, j]
+                y[:, k] = x
         new, vectors, res = [], [], np.zeros(nroots)
         for k in range(nroots):
             x = sum(float(c)*v for c, v in zip(y[:, k], basis))
             r = sum(float(c)*v for c, v in zip(y[:, k], sigma)) - float(e[k])*x
             d = diag - float(e[k])
-            if g != 1.:
-                r = r + (1-g)*float(ec[k])*external*x
-                d = d + (1-g)*float(ec[k])*external
-                if relaxed:
-                    xr = host(x[rows])
-                    r[rows] -= y_ref[k]*xp.asarray(href @ xr - e0[k]*xr)
+            for s, q in zip(shift[k], masks):
+                r = r + float(s)*q*x
+                d = d + float(s)*q
+            if y_ref[k]:
+                xr = host(x[rows])
+                r[rows] -= y_ref[k]*xp.asarray(href @ xr - e0[k]*xr)
             vectors.append(x)
             res[k] = float(xp.linalg.norm(r))
             if res[k] > tol:
@@ -978,15 +1064,19 @@ def _davidson(op, diag, guess, e_ref, external, mask, g, nroots, tol, max_cycle,
                     step[rows] = xp.asarray(block[1] @ ((host(r[rows]) @ block[1])/d))
                 new.append(step)
         log.debug('cycle %d  E = %s  |r| = %s', cycle, e, res)
-        info = e, vectors, res, cycle
+        info = e.copy(), vectors, res, cycle
         if not new or cycle == max_cycle:
             break
         if len(basis)+len(new) > space:
             y, _ = np.linalg.qr(y)
-            basis, sigma = ([sum(float(c)*v for c, v in zip(y[:, k], z))
-                             for k in range(nroots)] for z in (basis, sigma))
+
+            def reduce(z):
+                return [sum(float(c)*v for c, v in zip(y[:, k], z)) for k in range(nroots)]
+            basis, sigma = reduce(basis), reduce(sigma)
+            half = reduce(half) if half else half
             small = list((np.array(small).T @ y).T)
             a, b, o = y.T @ a @ y, y.T @ b @ y, o @ y
+            project, couple = (np.array([y.T @ m @ y for m in z]) for z in (project, couple))
     e, vectors, res, cycle = info
     return e, [host(v) for v in vectors], res, res <= tol, cycle
 
@@ -1028,19 +1118,44 @@ def _second_order(space, ints, vec, v, external, h0='diagonal', shift=0., g3=Fal
     if h0 == 'diagonal':
         return np.where(external, -v/np.where(external, gap+shift, 1.), 0.), gap
     op = _Operator(space, one, backend)
-    pre = np.where(external, gap+shift, 1.)
-    pre = np.where(abs(pre) < .05, .05, pre)
+    return _first_order(op, gap+shift, shift-e0, v, external, tol), gap
 
-    def rest(x):
-        x = np.atleast_2d(x)
-        return np.array([(external*(host(op(y)) + (shift-e0)*y) - pre*y*external)/pre
-                         for y in x])
-    b = -v/pre
-    t = lib.krylov(rest, b, tol=1e-24, max_cycle=80, lindep=1e-30).ravel()
-    r = external*(host(op(t)) + (shift-e0)*t) + v
-    if np.linalg.norm(r) > tol*10:
-        raise RuntimeError(f'first-order equation not converged, residual {np.linalg.norm(r):.1e}')
+
+def _retained(space, op, ints, v, external, e0, shift=0., tol=1e-9):
+    """First-order function with the part of H that conserves the numbers of
+    core, active and external electrons. It has one block for each class."""
+    label = np.where(external, space.classes(adapt=True), -1)
+    gap, t = _diagonal(space, ints)-e0, np.zeros(space.size)
+    for c in np.unique(label[external]):
+        block = label == c
+        if np.any(v[block]):
+            t += _first_order(op, gap+shift, shift-e0, v*block, block, tol)
     return t, gap
+
+
+def _first_order(op, pre, level, v, external, tol):
+    """Solve Q(H0+level)Q t = -v on the determinants of the mask."""
+    pre = np.where(external, abs(pre), 1.)
+    pre = np.where(pre < .05, .05, pre)
+    size = (len(v),)*2
+
+    def apply(x):
+        x = x.ravel()*external
+        return external*(host(op(x)) + level*x)
+    if not np.any(v):
+        return np.zeros(len(v))
+    t = np.zeros(len(v))
+    for _ in range(4):                          # restarts remove rounding errors
+        r = -v - apply(t)
+        if np.linalg.norm(r) < tol:
+            return t
+        t = t + external*spla.minres(
+            spla.LinearOperator(size, apply, dtype=float), r, maxiter=200, rtol=1e-3*min(
+                1., tol/np.linalg.norm(r)), M=spla.LinearOperator(size, lambda x: x.ravel()/pre))[0]
+    r = np.linalg.norm(apply(t)+v)
+    if r > 10*tol:
+        raise RuntimeError(f'first-order equation not converged, residual {r:.1e}')
+    return t
 
 
 # --------------------------------------------------------------- drivers
@@ -1173,14 +1288,14 @@ class _Sector:
             out[self.space.slices[x]] = np.repeat(deg <= 1, self.space.shape[x][1])
         return out
 
-    def select(self, tsel, all_singles):
+    def select(self, tsel, all_singles, g3=False):
         """Keep configurations with a second-order energy of at least tsel."""
         sps = self.space
         label = sps.configurations()
         best = np.zeros(label.max()+1)
         for vec in self.guess.T[:self.nroots]:
             v = _interaction(self.op, vec, self.external)
-            t, _ = _second_order(sps, self.p.ints, vec, v, self.external)
+            t, _ = _second_order(sps, self.p.ints, vec, v, self.external, g3=g3)
             best = np.maximum(best, abs(np.bincount(label, v*t)))
         keep = ~self.external | (best[label] >= tsel)
         if all_singles:
@@ -1191,9 +1306,10 @@ class _Sector:
 
 def kernel(mf, ncas, nelecas, roots, *, method='mrci', excitations='sd', frozen=0, refs=None,
            tsel=0., tpre=0., reject_refs=True, all_singles=True, unselected='relaxed',
-           reference='fixed', nelec_corr=None, mo_coeff=None, auxbasis=None, backend='cpu',
-           conv_tol=1e-6, max_cycle=60, max_memory=None, verbose=None):
-    """Uncontracted MRCI, MR-ACPF, MR-AQCC or MR-CEPA(0).
+           g3=False, ddci_mp2=False, reference='fixed', nelec_corr=None,
+           mo_coeff=None, auxbasis=None, backend='cpu', conv_tol=1e-6,
+           max_cycle=60, max_memory=None, verbose=None):
+    """Uncontracted MRCI or a coupled-pair model, one of ``METHODS``.
 
     mf: SCF or CASSCF object, with orbitals ordered as doubly occupied, active
     and virtual. roots maps the spin S to a number of roots. excitations is
@@ -1202,7 +1318,11 @@ def kernel(mf, ncas, nelecas, roots, *, method='mrci', excitations='sd', frozen=
     orbitals. tsel (hartree) and tpre (weight) are selection thresholds, zero
     keeps everything. reject_refs drops reference configurations with fewer
     than 2S open shells, including their excitations. unselected='relaxed' adds
-    the second-order energy of the rejected configurations. reference='relaxed'
+    the second-order energy of the rejected configurations for the relaxed
+    reference part, 'reference' that for the reference state. g3 modifies the
+    Fock operator of both steps as in ``mrpt2``. ddci_mp2 adds one MP2 energy
+    of the class with two core holes and two external electrons, which DDCI
+    leaves out, to all roots, with the orbital energies of the first root. reference='relaxed'
     takes E0 in the ACPF, AQCC and CEPA(0) functionals from the relaxed
     reference part, as ORCA does. nelec_corr replaces the number of correlated
     electrons in the ACPF and AQCC functionals. auxbasis fits the integrals.
@@ -1211,8 +1331,10 @@ def kernel(mf, ncas, nelecas, roots, *, method='mrci', excitations='sd', frozen=
     method = method.lower()
     if method not in METHODS:
         raise ValueError(f'method must be one of {METHODS}')
-    if unselected not in ('relaxed', 'none'):
-        raise ValueError("unselected must be 'relaxed' or 'none'")
+    if unselected not in ('relaxed', 'reference', 'none'):
+        raise ValueError("unselected must be 'relaxed', 'reference' or 'none'")
+    if ddci_mp2 and excitations == 'sd':
+        raise ValueError('ddci_mp2 needs a DDCI space')
     if reference not in ('fixed', 'relaxed'):
         raise ValueError("reference must be 'fixed' or 'relaxed'")
     if not (0 <= tsel < np.inf and 0 <= tpre < 1 and conv_tol > 0):
@@ -1223,17 +1345,19 @@ def kernel(mf, ncas, nelecas, roots, *, method='mrci', excitations='sd', frozen=
     n = p.nelec if nelec_corr is None else nelec_corr
     if n < 2:
         raise ValueError('nelec_corr must be at least 2')
-    g = _shift_factor(method, n)
-    states, details = [], {}
+    states, details, density = [], {}, None
     for sec in p.sectors(roots):
         sec.preselect(tpre)
         sec.build()
+        if density is None and ddci_mp2:
+            density = _reference_density(sec.space, sec.guess[:, 0])
         sps, nr = sec.space, sec.nroots
         diag = _diagonal(sps, p.ints)
-        mask = sec.select(tsel, all_singles) if tsel else None
+        mask = sec.select(tsel, all_singles, g3) if tsel else None
+        model = _Functional(method, sps, n, reference == 'relaxed')
         e, vecs, res, ok, cycles = _davidson(
-            sec.op, diag, sec.guess, sec.e_ref, sec.external.astype(float), mask, g, nr,
-            conv_tol, max_cycle, log, reference == 'relaxed')
+            sec.op, diag, sec.guess, sec.e_ref, sec.external.astype(float), mask,
+            model, nr, conv_tol, max_cycle, log)
         ndet = sps.size if mask is None else int(mask.sum())
         details[sec.spin] = {'references': len(sec.refs), 'determinants': sps.size,
                              'selected': ndet}
@@ -1243,13 +1367,13 @@ def kernel(mf, ncas, nelecas, roots, *, method='mrci', excitations='sd', frozen=
             c = vecs[k]/np.linalg.norm(vecs[k])
             r = np.where(sec.external, 0., c)
             w = float(r @ r)
-            j = k if g != 1. else int(np.argmax(abs(r @ sec.guess)))
+            j = k if not model.linear else int(np.argmax(abs(r @ sec.guess)))
             eu = 0.
-            if mask is not None and unselected == 'relaxed':
+            if mask is not None and unselected != 'none':
                 out = sec.external & ~mask
-                r = r/np.sqrt(w)
+                r = r/np.sqrt(w) if unselected == 'relaxed' else sec.guess[:, j]
                 v = _interaction(sec.op, r, out)
-                eu = float(v @ _second_order(sps, p.ints, r, v, out)[0])
+                eu = float(v @ _second_order(sps, p.ints, r, v, out, g3=g3)[0])
             y = c[~sec.external]
             y = float(y @ (sps.reference_block @ y))/w
             states.append(State(sec.spin, k, float(e[k])+p.ints.e0, float(sec.e_ref[j])+p.ints.e0,
@@ -1259,7 +1383,62 @@ def kernel(mf, ncas, nelecas, roots, *, method='mrci', excitations='sd', frozen=
                      sec.spin, k, states[-1].e_tot, states[-1].e_ref, w,
                      '' if ok[k] else '  NOT CONVERGED')
     details.update(nelec=p.nelec, ncore=p.ncore, ncas=p.ncas, frozen=p.frozen)
+    if ddci_mp2:
+        e = _core_pairs(p, np.diag(_fock(p.ints, density)))
+        for st in states:
+            st.e_ddci = e
     return Result(method, states, details)
+
+
+def _core_pairs(p, orb):
+    """MP2 energy of two core holes and two external electrons."""
+    if not p.ncore or len(orb) == p.ints.ni:
+        return 0.
+    g = p.ints.eri['vivi'][:, :p.ncore, :, :p.ncore]                # (ai|bj)
+    ov = orb[:p.ncore] - orb[p.ints.ni:, None]
+    return float(np.sum(g*(2*g-g.transpose(2, 1, 0, 3))/(ov[:, :, None, None]+ov)))
+
+
+def sorci(mf, ncas, nelecas, roots, *, frozen=0, refs=None, tsel=1e-5, tpre=1e-2, tnat=1e-4,
+          tnat_core=None, weights=None, method='mrci', excitations=('ddci2', 'ddci3'),
+          correction='davidson1', unselected='relaxed', g3=True, ddci_mp2=False,
+          mo_coeff=None, **options):
+    """Spectroscopy-oriented CI (Neese 2003).
+
+    1. DDCI2 with reference selection (tpre) and configuration selection (tsel).
+    2. Natural orbitals of the density averaged over all roots. Those with an
+       occupation below tnat are deleted, those above 2 - tnat_core (default
+       tnat) are frozen. The active space is taken in the order of occupations.
+    3. DDCI3 with both selections in the new orbitals. ``State.e_tot`` includes the
+       MP2 energy of the rejected configurations, the correction for higher
+       excitations relative to the relaxed reference (None for no correction), and
+       with ddci_mp2 the energy of the core pairs.
+
+    The orbitals change in step 2, so that refs then refers to the natural
+    active orbitals. weights: one per root in the order of roots, default equal.
+    options are passed to both ``kernel`` calls. ``details`` holds the first
+    step, the occupations and the numbers of frozen and deleted orbitals.
+    """
+    if not 0 <= tnat < 1 or not 0 <= (tnat_core or 0) < 1:
+        raise ValueError('invalid tnat')
+    if len(excitations) != 2:
+        raise ValueError('excitations holds one name for each step')
+    if correction is not None and correction not in CORRECTIONS:
+        raise ValueError(f'correction must be None or one of {CORRECTIONS}')
+    args = dict(options, refs=refs, tsel=tsel, tpre=tpre, method=method, g3=g3)
+    first = kernel(mf, ncas, nelecas, roots, frozen=frozen, excitations=excitations[0],
+                   unselected='none', mo_coeff=mo_coeff, **args)
+    occ, mo, nf, nd = natural_orbitals(first.states, weights, tnat, tnat_core, mix=True)
+    r = kernel(mf, ncas, nelecas, roots, frozen=nf, excitations=excitations[1],
+               unselected=unselected, ddci_mp2=ddci_mp2,
+               mo_coeff=mo[:, :mo.shape[1]-nd], **args)
+    if correction is not None:
+        for st in r.states:
+            st.e_correction = davidson_correction(st.weight, st.energy-st.e_relaxed,
+                                                  sum(st.nelec), correction)
+    r.method = 'sorci'
+    r.details.update(first=first, occupations=occ, mo_coeff=mo, frozen=nf, deleted=nd)
+    return r
 
 
 def mrpt2(mf, ncas, nelecas, roots, *, h0='projected', g3=False, shift=0.,
@@ -1270,11 +1449,15 @@ def mrpt2(mf, ncas, nelecas, roots, *, h0='projected', g3=False, shift=0.,
 
     H0 = |0>E0<0| + Q F Q with the generalized Fock operator F of the root and
     Q the space of excited configurations. h0='diagonal' keeps only the orbital
-    energies F_pp. g3 adds the correction of open active shells to F. shift is a
-    real level shift with the energy correction of Roos and Andersson.
+    energies F_pp. h0='re' replaces F by Fink's operator: the part of H that
+    retains the numbers of core, active and external electrons. g3 adds the
+    correction of open active shells to F. shift is a real level shift with
+    the energy correction of Roos and Andersson.
     """
-    if h0 not in ('projected', 'diagonal'):
-        raise ValueError("h0 must be 'projected' or 'diagonal'")
+    if h0 not in ('projected', 'diagonal', 're'):
+        raise ValueError("h0 must be 'projected', 'diagonal' or 're'")
+    if h0 == 're' and g3:
+        raise ValueError('g3 changes the Fock operator, which h0="re" does not use')
     if not 0 <= shift < np.inf:
         raise ValueError('shift must be nonnegative')
     p = _Problem(mf, ncas, nelecas, frozen, mo_coeff, auxbasis, refs, excitations, backend,
@@ -1286,8 +1469,12 @@ def mrpt2(mf, ncas, nelecas, roots, *, h0='projected', g3=False, shift=0.,
         for k in range(sec.nroots):
             c0 = sec.guess[:, k]
             v = _interaction(sec.op, c0, sec.external)
-            t, gap = _second_order(sec.space, p.ints, c0, v, sec.external, h0, shift, g3,
-                                   backend=backend)
+            if h0 == 're':
+                t, gap = _retained(sec.space, sec.op, p.ints, v, sec.external,
+                                   float(sec.e_ref[k]), shift)
+            else:
+                t, gap = _second_order(sec.space, p.ints, c0, v, sec.external, h0, shift, g3,
+                                       backend=backend)
             norm = float(t @ t)
             e2 = float(v @ t) - shift*norm
             e = float(sec.e_ref[k])+p.ints.e0
@@ -1298,13 +1485,15 @@ def mrpt2(mf, ncas, nelecas, roots, *, h0='projected', g3=False, shift=0.,
     return Result('mrpt2', states, details)
 
 
-def natural_orbitals(states, weights=None, tnat=0.):
-    """Natural orbitals of the averaged density within the core, active and
-    virtual blocks. Returns (occupations, mo_coeff, frozen, deleted).
+def natural_orbitals(states, weights=None, tnat=0., tnat_core=None, mix=False):
+    """Natural orbitals of the averaged density. Returns (occupations,
+    mo_coeff, frozen, deleted).
 
-    The active space stays the same. Core orbitals with an occupation above
-    2 - tnat are counted in frozen, virtual orbitals below tnat in deleted
-    (the last columns).
+    By default the core, active and virtual blocks are diagonalized separately and
+    the active space stays the same. mix=True diagonalizes the whole density of
+    the correlated orbitals and sorts them by occupation. Core orbitals with an
+    occupation above 2 - tnat_core (default tnat) are counted in frozen, virtual
+    orbitals below tnat in deleted (the last columns).
     """
     states = list(states)
     w = np.full(len(states), 1/len(states)) if weights is None else np.asarray(weights, float)
@@ -1314,11 +1503,12 @@ def natural_orbitals(states, weights=None, tnat=0.):
     st = states[0]
     nc, ni, nf = st.space.ncore, st.space.ni, st.nfrozen
     mo, occ = st.mo.copy(), np.full(st.mo.shape[1], 2.)
-    for a, b in ((0, nc), (nc, ni), (ni, len(d))):
+    for a, b in ((0, len(d)),) if mix else ((0, nc), (nc, ni), (ni, len(d))):
         n, u = np.linalg.eigh(d[a:b, a:b])
         occ[nf+a:nf+b] = n[::-1]
         mo[:, nf+a:nf+b] = mo[:, nf+a:nf+b] @ u[:, ::-1]
-    frozen = nf+int((occ[nf:nf+nc] > 2-tnat).sum()) if tnat else nf
+    core = tnat if tnat_core is None else tnat_core
+    frozen = nf+int((occ[nf:nf+nc] > 2-core).sum()) if core else nf
     deleted = int((occ[nf+ni:] < tnat).sum())
     return occ, mo, frozen, deleted
 
