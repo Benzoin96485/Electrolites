@@ -640,7 +640,7 @@ def _spin_square(codes, n, nelec):
 
 
 def _reference_ci(ints, refs, nelec, spin, nroots):
-    """Up to nroots lowest roots of spin S in the reference space: energies, vectors, codes."""
+    """At most nroots lowest roots of spin S: energies, vectors, strings."""
     n = refs.shape[1]
     codes = _expand(refs, nelec[0])
     h = _internal_matrix(codes, n, ints.h[:n, :n], ints.eri['iiii'])
@@ -818,6 +818,11 @@ class State:
         """Spin-summed one-particle density in the correlated orbitals."""
         g = transition_density(self, self)
         return g[0, 0]+g[1, 1]
+
+    def rdm1_ao(self):
+        """Spin-summed density in the AO basis, with the frozen core."""
+        f, c = self.mo[:, :self.nfrozen], self.mo[:, self.nfrozen:]
+        return 2*f @ f.T + c @ self.rdm1() @ c.T
 
     def dipole(self, other=None):
         """Dipole moment, or transition dipole to another root, in a.u."""
@@ -1070,7 +1075,8 @@ class _Problem:
         if abs(mo.T @ s @ mo - np.eye(mo.shape[1])).max() > 1e-8:
             raise ValueError('orbitals must be orthonormal')
         self.mo, self.frozen, self.ncore, self.ncas = mo, frozen, ndoc-frozen, ncas
-        self.reject_refs, self.backend, self.classes = reject_refs, backend, EXCITATIONS[excitations]
+        self.reject_refs, self.backend = reject_refs, backend
+        self.classes = EXCITATIONS[excitations]
         self.nelec = 2*self.ncore+nelecas
         ni = self.ncore+ncas
         if ni > 31:
@@ -1184,10 +1190,9 @@ class _Sector:
 
 
 def kernel(mf, ncas, nelecas, roots, *, method='mrci', excitations='sd', frozen=0, refs=None,
-           tsel=0., tpre=0., reject_refs=True, all_singles=True, unselected='relaxed', reference='fixed',
-           nelec_corr=None,
-           mo_coeff=None, auxbasis=None, backend='cpu', conv_tol=1e-6, max_cycle=60,
-           max_memory=None, verbose=None):
+           tsel=0., tpre=0., reject_refs=True, all_singles=True, unselected='relaxed',
+           reference='fixed', nelec_corr=None, mo_coeff=None, auxbasis=None, backend='cpu',
+           conv_tol=1e-6, max_cycle=60, max_memory=None, verbose=None):
     """Uncontracted MRCI, MR-ACPF, MR-AQCC or MR-CEPA(0).
 
     mf: SCF or CASSCF object, with orbitals ordered as doubly occupied, active
@@ -1195,10 +1200,11 @@ def kernel(mf, ncas, nelecas, roots, *, method='mrci', excitations='sd', frozen=
     'sd' or 'ddci1', 'ddci2', 'ddci3'. refs lists active occupations (0, 1, 2),
     the default is the complete active space. frozen counts uncorrelated core
     orbitals. tsel (hartree) and tpre (weight) are selection thresholds, zero
-    keeps everything. reject_refs drops reference configurations with fewer than
-    2S open shells, including their excitations. unselected='relaxed' adds the second-order energy of the
-    rejected configurations. reference='relaxed' takes E0 in the ACPF, AQCC and
-    CEPA(0) functionals from the relaxed reference part, as ORCA does. nelec_corr replaces the number of correlated
+    keeps everything. reject_refs drops reference configurations with fewer
+    than 2S open shells, including their excitations. unselected='relaxed' adds
+    the second-order energy of the rejected configurations. reference='relaxed'
+    takes E0 in the ACPF, AQCC and CEPA(0) functionals from the relaxed
+    reference part, as ORCA does. nelec_corr replaces the number of correlated
     electrons in the ACPF and AQCC functionals. auxbasis fits the integrals.
     conv_tol bounds the residual norm.
     """
@@ -1247,8 +1253,8 @@ def kernel(mf, ncas, nelecas, roots, *, method='mrci', excitations='sd', frozen=
             y = c[~sec.external]
             y = float(y @ (sps.reference_block @ y))/w
             states.append(State(sec.spin, k, float(e[k])+p.ints.e0, float(sec.e_ref[j])+p.ints.e0,
-                                y+p.ints.e0, w, c, sps, bool(ok[k]), float(res[k]), cycles, eu, ndet,
-                                p.mo, p.frozen, p.mol))
+                                y+p.ints.e0, w, c, sps, bool(ok[k]), float(res[k]), cycles, eu,
+                                ndet, p.mo, p.frozen, p.mol))
             log.note('%s S=%s root %d  E = %.10f  E(ref) = %.10f  weight %.4f%s', method.upper(),
                      sec.spin, k, states[-1].e_tot, states[-1].e_ref, w,
                      '' if ok[k] else '  NOT CONVERGED')
@@ -1258,8 +1264,8 @@ def kernel(mf, ncas, nelecas, roots, *, method='mrci', excitations='sd', frozen=
 
 def mrpt2(mf, ncas, nelecas, roots, *, h0='projected', g3=False, shift=0.,
           excitations='sd',
-          frozen=0, refs=None, tpre=0., reject_refs=True, mo_coeff=None, auxbasis=None, backend='cpu',
-          max_memory=None):
+          frozen=0, refs=None, tpre=0., reject_refs=True, mo_coeff=None, auxbasis=None,
+          backend='cpu', max_memory=None):
     """Uncontracted second-order Moller-Plesset theory for each root.
 
     H0 = |0>E0<0| + Q F Q with the generalized Fock operator F of the root and
@@ -1332,8 +1338,7 @@ def state_interaction(states, *, correction=None, method='exact', density=None,
         raise ValueError('all roots need the same orbitals')
     c, f = st.mo[:, st.nfrozen:], st.mo[:, :st.nfrozen]
     if density is None:
-        d = sum(x.rdm1() for x in states)/len(states)
-        density = 2*f @ f.T + c @ d @ c.T
+        density = sum(x.rdm1_ao() for x in states)/len(states)
     z = somf.somf_integrals(st.mol, density, method, auxbasis, device=somf_device)
     e = np.array([x.e_tot if correction is None else x.corrected(*np.atleast_1d(correction))
                   for x in states])

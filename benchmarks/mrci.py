@@ -105,7 +105,8 @@ def extract(root):
             row['unselected'] = [float(e) for e in re.findall(r'E\(unsel\)= +'+num, text)]
             row['configurations'] = [int(n) for n in re.findall(
                 r'Number of selected configurations +: +(\d+)', text)]
-        row['csfs'] = [int(n) for n in re.findall(r'Total number of generated CSFs +: +(\d+)', text)]
+        row['csfs'] = [int(n) for n in re.findall(
+            r'Total number of generated CSFs +: +(\d+)', text)]
         if name == 'soc':
             part = text.split('Lowest eigenvalue of the SOC matrix')[1]
             row['levels_cm'] = [float(x) for x in re.findall(
@@ -128,7 +129,16 @@ def orbitals(mol):
     mc.fix_spin_(ss=spin/2*(spin/2+1))
     mc.fcisolver.conv_tol = 1e-13
     mc.natorb = True            # Tpre depends on the active orbitals
-    return mc.run(conv_tol=1e-11, conv_tol_grad=1e-6, max_cycle_macro=200)
+    mc.run(conv_tol=1e-11, conv_tol_grad=1e-6, max_cycle_macro=200)
+    if mol == 'n2':
+        # x and y partners of the pi pairs, which are arbitrary otherwise
+        rr = m.intor('int1e_rr', comp=9)
+        occ = mc.mo_occ
+        for a in range(mc.ncore, mc.ncore+ncas-1):
+            if abs(occ[a]-occ[a+1]) < 1e-5:
+                c = mc.mo_coeff[:, a:a+2]
+                mc.mo_coeff[:, a:a+2] = c @ np.linalg.eigh(c.T @ (rr[0]-rr[4]) @ c)[1]
+    return mc
 
 
 def compute(ref, mol, name, **kwargs):
@@ -150,6 +160,7 @@ def compute(ref, mol, name, **kwargs):
 
 
 def compare():
+    from pyscf.data import nist
     from electrolites import mrci
     refs = {}
     for row in json.loads(DATA.read_text())['rows']:
@@ -158,9 +169,14 @@ def compare():
             refs[mol] = orbitals(mol)
         r = compute(refs[mol], mol, name)
         if name == 'soc':
-            soc = mrci.state_interaction(r.states, density=refs[mol].make_rdm1(),
+            # ORCA takes the density of the lowest state for the mean field
+            low = min(r.states, key=lambda s: s.e_tot)
+            soc = mrci.state_interaction(r.states, density=low.rdm1_ao(),
                                          correction=('davidson1', 'relaxed'))
-            print(f'{mol} soc levels/cm-1', soc.levels_cm.round(3), row['levels_cm'], flush=True)
+            print(f'{mol} soc levels/cm-1', soc.levels_cm.round(3), row['levels_cm'])
+            z = abs(soc.soc[:2, 2:]*nist.HARTREE2WAVENUMBER).ravel()
+            print('    |elements|/cm-1', z.round(3),
+                  abs(np.array(row['elements_cm']) @ [1, 1j]).round(3), flush=True)
             continue
         if 'corrections' in row and 'tsel' not in name:
             d = [abs(np.array([s.energy-s.e_relaxed for s in r.states])
