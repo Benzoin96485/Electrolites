@@ -42,6 +42,11 @@ def test_matches_cpu(rhf, fitted, monkeypatch):
     f, g = steom.oscillator_strengths(cpu, a.solve(4)), steom.oscillator_strengths(gpu, b.solve(4))
     print(fitted, errors, abs(f - g).max())
     assert max(errors) < 1e-7 and np.allclose(f, g, atol=1e-6)
+    p, q = (steom.properties(m, m.solve(4)) for m in (a, b))
+    print('properties', abs(p.oscillator - q.oscillator).max(),
+          abs(p.state_dipoles - q.state_dipoles).max())
+    assert np.allclose(p.oscillator, q.oscillator, atol=1e-6)
+    assert np.allclose(p.state_dipoles, q.state_dipoles, atol=1e-5)
     dense = b.solve(4)
     monkeypatch.setattr(steom, '_DENSE', 0)
     assert np.allclose(b.solve(4).energies, dense.energies, atol=1e-9, rtol=0)

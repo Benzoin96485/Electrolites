@@ -12,8 +12,8 @@ import numpy as np
 
 from ._population import array_module, host
 
-__all__ = ['prepare', 'STEOM', 'Charged', 'Result', 'transition_dipoles',
-           'oscillator_strengths']
+__all__ = ['prepare', 'STEOM', 'Charged', 'Result', 'Densities', 'Properties', 'densities',
+           'properties', 'transition_dipoles', 'oscillator_strengths']
 
 _DENSE = 1500       # largest singles space sent to a full diagonalization
 
@@ -47,6 +47,35 @@ class Result:
     residuals: np.ndarray
     triplet: bool
     method: str
+
+
+@dataclass(frozen=True)
+class Densities:
+    """One-electron densities over correlated MOs, <O> = sum_pq g[k, p, q] O[p, q].
+
+    right: ground to excited, left: excited to ground, state: excited state
+    minus the ground-state part. ground_amplitude is r0 of the right vectors.
+    """
+
+    right: np.ndarray
+    left: np.ndarray
+    state: np.ndarray
+    ground_amplitude: np.ndarray
+
+
+@dataclass(frozen=True)
+class Properties:
+    """Dipoles in atomic units (electron charge -1), rows follow the roots.
+
+    oscillator = 2/3 w (right . left). ground_dipole and state_dipoles are
+    unrelaxed totals including nuclei.
+    """
+
+    right: np.ndarray
+    left: np.ndarray
+    oscillator: np.ndarray
+    ground_dipole: np.ndarray
+    state_dipoles: np.ndarray
 
 
 def _einsum(xp):
@@ -442,3 +471,105 @@ def oscillator_strengths(cc, result):
     """CIS-like length oscillator strengths 2/3 w |mu|^2 (see transition_dipoles)."""
     mu = transition_dipoles(cc, result)
     return 2 / 3 * result.energies * np.einsum('nx,nx->n', mu, mu)
+
+
+def _left_vectors(model, result, left):
+    """Left vectors with sum_ia L[k, ia] C[l, ia] = delta_kl."""
+    n, c = len(result.energies), result.vectors
+    flat = c.reshape(n, -1)
+    if left == 'inverse':
+        return np.linalg.pinv(flat).T.reshape(c.shape)
+    from .ueom_dyson import _pair
+    a = model.singles_hamiltonian(False, 'steom')
+    tol = max(1e-9, float(result.residuals.max()))
+    e, v, _ = _eigenpairs(a.T, n, tol, 200)
+    return _pair(result.energies, flat, e, v).reshape(c.shape)
+
+
+def _doubles(model, c, xp):
+    """Doubles x[i,j,a,b] of {exp S} C: operator 1/2 x E_ai E_bj."""
+    ein = _einsum(xp)
+    s, t = xp.asarray(model._s[1]), xp.asarray(model._t[1])
+    hole = c.T @ xp.asarray(model.active_occ)
+    part = c @ xp.asarray(model.active_vir)
+    x = ein('am,ijbm->ijab', hole, s) + ein('ie,jabe->ijab', part, t)
+    return (x + x.transpose(1, 0, 3, 2)) / np.sqrt(2)
+
+
+def _exchange(x):
+    return 2*x - x.transpose(0, 1, 3, 2)
+
+
+def _to_ground(left, t1, t2, xp):
+    """<0| L1 exp(-T) E_pq exp(T) |0>."""
+    ein, no, r2 = _einsum(xp), len(t1), np.sqrt(2)
+    g = xp.zeros((sum(t1.shape),)*2)
+    g[no:, :no] = r2 * left.T
+    g[:no, :no] = -r2 * t1 @ left.T
+    g[no:, no:] = r2 * left.T @ t1
+    g[:no, no:] = r2 * (ein('nf,nlfd->ld', left, _exchange(t2)) - t1 @ left.T @ t1)
+    return g
+
+
+def _between(left, right, t1, x, xp):
+    """Connected <0| L1 {exp S}^-1 exp(-T) E_pq exp(T) {exp S} R1 |0>."""
+    ein, no = _einsum(xp), len(t1)
+    g = xp.zeros((sum(t1.shape),)*2)
+    g[:no, :no] = -right @ left.T
+    g[no:, no:] = left.T @ right
+    g[:no, no:] = (np.sqrt(2) * ein('nf,nlfd->ld', left, _exchange(x))
+                   - t1 @ left.T @ right - right @ left.T @ t1)
+    return g
+
+
+def densities(model, result, *, left='exact', l2=True):
+    """STEOM-CCSD densities of singlets, Ghosh et al., Mol. Phys. 118, e1818858.
+
+    The ground-state left vector is approximated by T. l2 adds its doubles,
+    and first-order left doubles from S to the state densities. left='exact'
+    solves the left eigenproblem. 'inverse' takes the generalized inverse of
+    the given right vectors, which depends on the number of roots.
+    """
+    if result.triplet or result.method != 'steom':
+        raise NotImplementedError('densities are available for STEOM-CCSD singlets')
+    if left not in ('exact', 'inverse'):
+        raise ValueError("left must be 'exact' or 'inverse'")
+    lv, h = _left_vectors(model, result, left), model._h
+    xp = array_module(h.Fov)
+    ein = _einsum(xp)
+    t1, t2 = xp.asarray(h.t1), xp.asarray(h.t2)
+    no, r2 = len(t1), np.sqrt(2)
+    lam = r2 * t1
+    base, tt, gg = _to_ground(lam, t1, t2, xp), _exchange(t2), _exchange(h.Woovv)
+    out = [], [], [], []
+    for w, c, y in zip(result.energies, result.vectors, lv):
+        c, y = xp.asarray(c), xp.asarray(y)
+        x = _doubles(model, c, xp)
+        r0 = float(r2 * ein('ia,ia->', h.Fov, c) + ein('ijab,ijab->', gg, x)) / w
+        right = _between(lam, c, t1, x, xp) + r0 * base
+        right[:no, no:] += r2 * c
+        state = _between(y, c, t1, x, xp)
+        if l2:
+            right[no:, :no] += r2 * ein('nlfd,ld->fn', tt, c)
+            z = _exchange(_doubles(model, y, xp))
+            state[no:, :no] += r2 * ein('nlfd,ld->fn', z, c)
+        for dest, g in zip(out, (right, _to_ground(y, t1, t2, xp), state)):
+            dest.append(host(g))
+        out[3].append(r0)
+    return Densities(*(np.asarray(x) for x in out))
+
+
+def properties(model, result, *, left='exact', l2=True):
+    """Length dipoles, oscillator strengths and unrelaxed state dipoles."""
+    d, cc = densities(model, result, left=left, l2=l2), model._cc
+    mol, no = cc.mol, cc.t1.shape[0]
+    mo = host(cc.mo_coeff)
+    c, core = mo[:, host(cc.get_frozen_mask())], host(cc.mo_occ) > 0
+    ao = mol.intor_symmetric('int1e_r', comp=3)
+    r = np.einsum('xpq,pi,qj->xij', ao, c, c, optimize=True)
+    right, lv, state = (-np.einsum('kpq,xpq->kx', g, r) for g in (d.right, d.left, d.state))
+    ground = mol.atom_charges() @ mol.atom_coords()
+    ground = ground - 2 * np.einsum('xpq,pi,qi->x', ao, mo[:, core], mo[:, core], optimize=True)
+    ground = ground - 2 * np.einsum('ia,xia->x', host(cc.t1), r[:, :no, no:])
+    f = 2 / 3 * result.energies * np.einsum('kx,kx->k', right, lv)
+    return Properties(right, lv, f, ground, ground + state)

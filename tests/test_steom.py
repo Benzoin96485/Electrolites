@@ -125,6 +125,76 @@ def test_explicit_second_transformation(fock_space, active):
         assert np.max(abs(w - np.sort(np.r_[one, three, three, three]))) < 1e-9
 
 
+@pytest.mark.parametrize('active', [(1, 1), (2, 1), (1, 2)])
+def test_densities_against_operators(fock_space, active):
+    """Every element of the densities from dense operators of the full Fock space."""
+    c, a, hbar, ref = fock_space
+    no, nv = c.t1.shape
+    n = no + nv
+    m = steom.prepare(c, active=active, min_singles=0, conv_tol=1e-10)
+    r = m.solve(3, conv_tol=1e-10)
+    lv = steom._left_vectors(m, r, 'exact')
+    assert np.allclose(np.einsum('kia,lia->kl', lv, r.vectors), np.eye(3), atol=1e-8)
+    e = [[sum(a[2*p+s].T @ a[2*q+s] for s in (0, 1)) for q in range(n)] for p in range(n)]
+    ov = list(np.ndindex(no, nv))
+    t1 = sum(c.t1[i, x] * e[no+x][i] for i, x in ov)
+
+    def doubles(x):
+        return sum(.5 * x[i, j, y, z] * e[no+y][i] @ e[no+z][j] for i, y in ov for j, z in ov)
+
+    t2 = doubles(c.t2)
+    holes, parts = range(2*(no-active[0]), 2*no), range(2*no, 2*(no+active[1]))
+    terms = s_operators(a, hbar, ref, no, 'IP', list(holes), m.ip.energies)
+    terms += s_operators(a, hbar, ref, no, 'EA', list(parts), m.ea.energies)
+    single = np.array([a[b].T @ a[i] @ ref for i in range(2*no) for b in range(2*no, 2*n)]).T
+    x = normal_exponential(terms, len(ref)) @ single
+    x = x @ np.linalg.inv(single.T @ x) @ single.T            # singles part stays C
+    basis = np.array([e[no+y][i] @ ref for i, y in ov]).T / np.sqrt(2)
+    low, up = expm(-t1 - t2), expm(t1 + t2)
+    lam, lam2 = np.sqrt(2) * basis @ c.t1.ravel(), t2 @ ref
+    for l2 in (False, True):
+        d = steom.densities(m, r, l2=l2)
+        for k in range(3):
+            one, y = basis @ r.vectors[k].ravel(), basis @ lv[k].ravel()
+            full = x @ one
+            r0 = ref @ hbar @ full / r.energies[k]
+            assert abs(r0 - d.ground_amplitude[k]) < 1e-8
+            left2 = doubles(steom._doubles(m, lv[k], np)) @ ref
+            for p, q in np.ndindex(n, n):
+                o = e[p][q]
+                bar = low @ o @ up
+                zero = ref @ bar @ ref
+                right = (ref @ bar @ full + lam @ bar @ full - (lam @ one) * zero
+                         + r0 * (lam @ bar @ ref) + l2 * (lam2 @ o @ one))
+                state = y @ bar @ full - zero + l2 * (left2 @ o @ one)
+                assert abs(right - d.right[k, p, q]) < 1e-8
+                assert abs(y @ bar @ ref - d.left[k, p, q]) < 1e-8
+                assert abs(state - d.state[k, p, q]) < 1e-8
+
+
+def test_properties(water):
+    m = steom.prepare(water, active=(3, 2))
+    r = m.solve(4)
+    d = steom.densities(m, r)
+    for g in (d.right, d.left, d.state):              # origin independence
+        assert np.allclose(np.trace(g, axis1=1, axis2=2), 0, atol=1e-9)
+    signs = np.where(np.arange(len(water.mo_occ)) % 3, 1., -1.)
+    other = steom.prepare(ccsd(WATER, '6-31g', frozen=1, mo=lambda x: x * signs), active=(3, 2))
+    p, q = steom.properties(m, r), steom.properties(other, other.solve(4))
+    assert np.allclose(p.oscillator, q.oscillator, atol=1e-7)
+    assert np.allclose(p.state_dipoles, q.state_dipoles, atol=1e-6)
+    # All roots: the generalized inverse is the set of exact left vectors.
+    every = m.solve(r.vectors[0].size)
+    a = steom.properties(m, every, left='inverse')
+    assert np.allclose(a.oscillator[:4], p.oscillator, atol=1e-8)
+    assert np.all(p.oscillator > -1e-10)
+    for bad in (m.solve(2, triplet=True), m.solve(2, method='ih-fsmr')):
+        with pytest.raises(NotImplementedError):
+            steom.densities(m, bad)
+    with pytest.raises(ValueError):
+        steom.densities(m, r, left='x')
+
+
 def test_full_active_space(fock_space):
     m = steom.prepare(fock_space[0], active=(2, 2), min_singles=0, conv_tol=1e-10)
     for triplet in (False, True):
