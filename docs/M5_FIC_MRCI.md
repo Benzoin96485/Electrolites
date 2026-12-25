@@ -55,7 +55,9 @@ occ, orbitals = r.natural_orbitals()
 fic_mrci(mc, 'acpf', nfrozen=1).e_tot
 ```
 
-`root` selects one of several CASCI roots. `backend='gpu'` contracts with CuPy.
+`root` selects one of several CASCI roots. `backend='gpu'` contracts with CuPy. On an A100 the
+benchmark energies are the same as on the CPU, but these small cases are 2 to 5
+times slower there. No larger case was timed.
 
 ## Validation
 
