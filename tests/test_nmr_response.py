@@ -92,22 +92,29 @@ class Perturbed:
             out.append(m+m.conj().T)
         return energy, np.array(out)
 
-    def density(self, field=(0, 0, 0), operator=None):
+    def hamiltonian(self, field=(0, 0, 0), operator=None):
+        """Overlap matrix and the Fock matrices as a function of the spin densities."""
         field = np.asarray(field, dtype=float)
         h = self.mf.get_hcore()+1j*np.einsum('x,xij->ij', field, self.h1)
         s = self.mf.get_ovlp()+1j*np.einsum('x,xij->ij', field, self.s1)
         eri = {w: g+1j*np.einsum('x,xijkl->ijkl', field, g1)
                for w, (g, g1) in self.integrals.items()}
-        dm, diis = self.dm0.astype(complex), lib.diis.DIIS()
-        diis.space = 10
-        for it in range(100):
+
+        def fock(dm):
             f = np.array([h, h])+np.einsum('ijkl,lk->ij', eri[0.], dm.sum(0))
             for c, w in self.terms:
                 f -= c*np.einsum('ijkl,sjk->sil', eri[w], dm)
             if self.kind != 'HF':
                 f += self.xc(dm, field)[1]
-            if operator is not None:
-                f += operator
+            return f if operator is None else f+operator
+        return s, fock
+
+    def density(self, field=(0, 0, 0), operator=None):
+        s, fock = self.hamiltonian(field, operator)
+        dm, diis = self.dm0.astype(complex), lib.diis.DIIS()
+        diis.space = 10
+        for it in range(100):
+            f = fock(dm)
             err = f @ dm @ s
             err -= err.conj().transpose(0, 2, 1)
             size = abs(err).max()

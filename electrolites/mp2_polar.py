@@ -10,6 +10,7 @@ CPHF. All quantities are in atomic units. See docs/M3_MP2_POLARIZABILITY.md.
     r['polarizability'], r['dipole'], r['e_corr']
 """
 from numbers import Integral, Real
+from types import SimpleNamespace
 
 import numpy as np
 from pyscf import df, lib
@@ -201,17 +202,11 @@ def _check_orbitals(mf, xp):
     return max(float(abs(o.T @ a @ o-xp.diag(w)).max()) for a, o, w in zip(f, c, e))
 
 
-def polarizability(mf, *, c_os=None, c_ss=None, frozen=None, auxbasis=None, tol=1e-10,
-                   max_cycle=80):
-    """Static polarizability and dipole of E(SCF) + c_os E_os + c_ss E_ss.
+def _setup(mf, options, order, tol, max_cycle):
+    """Validated reference and its orbitals, occupied ones first, with frozen core and scaling.
 
-    mf is a converged SCF object. A GPU4PySCF DF-MP2 or DoubleHybrid can be
-    given instead and then supplies all settings. frozen counts or lists
-    frozen occupied orbitals (a pair of lists for two spins). The default
-    scale factors are 1 and the default auxiliary basis is that of PySCF.
-    Returns a dictionary of host arrays. The correlation parts are separate.
+    order is the highest XC derivative that the property needs.
     """
-    options = dict(c_os=c_os, c_ss=c_ss, frozen=frozen, auxbasis=auxbasis)
     mf, options = _unpack(mf, options)
     scale = [1. if options[k] is None else options[k] for k in ('c_os', 'c_ss')]
     if any(isinstance(c, bool) or not isinstance(c, Real) or not np.isfinite(c) for c in scale):
@@ -223,7 +218,7 @@ def polarizability(mf, *, c_os=None, c_ss=None, frozen=None, auxbasis=None, tol=
         from pyscf.dft import libxc
         if kind not in ('LDA', 'GGA', 'MGGA') or (kind == 'MGGA' and libxc.needs_laplacian(mf.xc)):
             raise NotImplementedError('requires density, gradient and tau only')
-        mf._numint.libxc.test_deriv_order(mf.xc, 3, raise_error=True)
+        mf._numint.libxc.test_deriv_order(mf.xc, order, raise_error=True)
     noncanonical = _check_orbitals(mf, xp)
     if noncanonical > 1e-5:
         raise ValueError(f'SCF orbitals not converged or canonical ({noncanonical:.1e} Eh)')
@@ -251,41 +246,23 @@ def polarizability(mf, *, c_os=None, c_ss=None, frozen=None, auxbasis=None, tol=
         g = xp.asarray(kernel(d[0]))[None] if restricted else xp.asarray(kernel(d))
         return [c.T @ x @ c for c, x in zip(mo, g)]
 
-    # first-order orbitals C (1 + X), Fock matrices and densities
-    with mol.with_common_orig((0, 0, 0)):
-        r = xp.asarray(mol.intor_symmetric('int1e_r', comp=3))
-    u, induced, residual = _coupled(mf, orbitals, [v.T @ r @ o for o, v in zip(co, cv)],
-                                    xp, tol, max_cycle)
-    x1, h1, f1, occupation = [], [], [], []
-    for s in spins:
-        n, a, f = nocc[s], act[s], fro[s]
-        h = mo[s].T @ (r+induced[s]) @ mo[s]
-        x = xp.zeros_like(h)
-        x[:, n:, :n] = u[s]
-        if len(f):
-            gap = e[s][f][:, None]-ea[s]
-            if float(abs(gap).min()) < 1e-3:
-                raise ValueError('degenerate frozen and active occupied orbitals')
-            ix = np.ix_(range(3), f, a)
-            x[ix] = -h[ix]/gap
-            x -= x.swapaxes(1, 2)
-        else:
-            x[:, :n, n:] = -u[s].swapaxes(1, 2)
-        x1.append(x)
-        h1.append(h)
-        f1.append(h+(e[s][:, None]-e[s])*x)
-        occupation.append(xp.diag(xp.asarray(np.arange(nmo[s]) < n, dtype=float)))
-    alpha_scf = np.zeros((3, 3))
-    for s in spins:
-        h = (cv[s].T @ r @ co[s]).reshape(3, -1)
-        alpha_scf -= 2*fac*host(h @ u[s].reshape(3, -1).T)
+    return SimpleNamespace(
+        mf=mf, mol=mol, xp=xp, kind=kind, orbitals=orbitals, co=co, cv=cv,
+        restricted=restricted, fac=fac, spins=spins, nocc=nocc, nmo=nmo, act=act, fro=fro,
+        mo=mo, e=e, ev=ev, ea=ea, potential=potential, c_os=c_os, c_ss=c_ss,
+        auxbasis=options['auxbasis'], tol=tol, max_cycle=max_cycle)
 
+
+def _relax(st, fitted):
+    """Amplitudes, three-index density, orbital derivative and relaxed density."""
+    xp, mo, act, fro, nocc, nmo = st.xp, st.mo, st.act, st.fro, st.nocc, st.nmo
+    e, ea, ev, cv, spins, fac = st.e, st.ea, st.ev, st.cv, st.spins, st.fac
+    c_os, c_ss = st.c_os, st.c_ss
     # amplitudes and unrelaxed densities
-    fitted = _Fitted(mol, options['auxbasis'], xp)
     ca = [c[:, a] for c, a in zip(mo, act)]
     half = [fitted(o, c) for o, c in zip(ca, mo)]
     b = [xp.ascontiguousarray(x[:, n:]) for x, n in zip(half, nocc)]
-    if restricted:
+    if st.restricted:
         cases = [(0, 0, c_os+c_ss, c_ss)]
     else:
         cases = [(0, 1, c_os, 0.), (0, 0, .5*c_ss, .5*c_ss), (1, 1, .5*c_ss, .5*c_ss)]
@@ -322,10 +299,64 @@ def polarizability(mf, *, c_os=None, c_ss=None, frozen=None, auxbasis=None, tol=
 
     # Z-vector and relaxed correlation density
     rhs = [(.5*(m[n:, :n]-m[:n, n:].T)+fac*g[n:, :n])[None]
-           for m, g, n in zip(grad, potential(dm), nocc)]
-    z, _, z_residual = _coupled(mf, orbitals, rhs, xp, tol, max_cycle)
+           for m, g, n in zip(grad, st.potential(dm), nocc)]
+    z, _, z_residual = _coupled(st.mf, st.orbitals, rhs, xp, st.tol, st.max_cycle)
     for d, x, n in zip(dm, z, nocc):
         d[n:, :n], d[:n, n:] = x[0], x[0].T
+    return SimpleNamespace(half=half, b=b, pairs=pairs, gamma=gamma, grad=grad, dm=dm,
+                           e_corr=e_corr, residual=z_residual)
+
+
+def polarizability(mf, *, c_os=None, c_ss=None, frozen=None, auxbasis=None, tol=1e-10,
+                   max_cycle=80):
+    """Static polarizability and dipole of E(SCF) + c_os E_os + c_ss E_ss.
+
+    mf is a converged SCF object. A GPU4PySCF DF-MP2 or DoubleHybrid can be
+    given instead and then supplies all settings. frozen counts or lists
+    frozen occupied orbitals (a pair of lists for two spins). The default
+    scale factors are 1 and the default auxiliary basis is that of PySCF.
+    Returns a dictionary of host arrays. The correlation parts are separate.
+    """
+    options = dict(c_os=c_os, c_ss=c_ss, frozen=frozen, auxbasis=auxbasis)
+    st = _setup(mf, options, 3, tol, max_cycle)
+    mf, mol, xp, kind, orbitals = st.mf, st.mol, st.xp, st.kind, st.orbitals
+    co, cv, restricted, fac, spins = st.co, st.cv, st.restricted, st.fac, st.spins
+    nocc, act, fro, mo, e, ea = st.nocc, st.act, st.fro, st.mo, st.e, st.ea
+    nmo, potential = st.nmo, st.potential
+
+    # first-order orbitals C (1 + X), Fock matrices and densities
+    with mol.with_common_orig((0, 0, 0)):
+        r = xp.asarray(mol.intor_symmetric('int1e_r', comp=3))
+    u, induced, residual = _coupled(mf, orbitals, [v.T @ r @ o for o, v in zip(co, cv)],
+                                    xp, tol, max_cycle)
+    x1, h1, f1, occupation = [], [], [], []
+    for s in spins:
+        n, a, f = nocc[s], act[s], fro[s]
+        h = mo[s].T @ (r+induced[s]) @ mo[s]
+        x = xp.zeros_like(h)
+        x[:, n:, :n] = u[s]
+        if len(f):
+            gap = e[s][f][:, None]-ea[s]
+            if float(abs(gap).min()) < 1e-3:
+                raise ValueError('degenerate frozen and active occupied orbitals')
+            ix = np.ix_(range(3), f, a)
+            x[ix] = -h[ix]/gap
+            x -= x.swapaxes(1, 2)
+        else:
+            x[:, :n, n:] = -u[s].swapaxes(1, 2)
+        x1.append(x)
+        h1.append(h)
+        f1.append(h+(e[s][:, None]-e[s])*x)
+        occupation.append(xp.diag(xp.asarray(np.arange(nmo[s]) < n, dtype=float)))
+    alpha_scf = np.zeros((3, 3))
+    for s in spins:
+        h = (cv[s].T @ r @ co[s]).reshape(3, -1)
+        alpha_scf -= 2*fac*host(h @ u[s].reshape(3, -1).T)
+
+    fitted = _Fitted(mol, st.auxbasis, xp)
+    r2 = _relax(st, fitted)
+    half, b, pairs, gamma, grad = r2.half, r2.b, r2.pairs, r2.gamma, r2.grad
+    dm, e_corr, z_residual = r2.dm, r2.e_corr, r2.residual
 
     # second derivative at fixed second-order parameters
     g = potential(dm)
@@ -349,7 +380,7 @@ def polarizability(mf, *, c_os=None, c_ss=None, frozen=None, auxbasis=None, tol=
                 e2[i, j] += _dot(dm[s], f2, xp)
                 e2[i, j] -= .5*fac*_dot(g[s], _comm(dn[i], x[j])+_comm(dn[j], x[i]), xp)
         first = cross = None
-    half = gamma = None
+    half = gamma = r2.half = r2.gamma = None
     foo = [f[(slice(None),)+np.ix_(a, a)] for f, a in zip(f1, act)]
     fvv = [f[:, n:, n:] for f, n in zip(f1, nocc)]
     for pair in pairs:

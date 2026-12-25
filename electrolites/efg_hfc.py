@@ -42,7 +42,7 @@ Conventions (the same as pyscf-properties ``prop.efg`` / ``prop.hfc``):
 import numpy as np
 import cupy as cp
 
-from pyscf.data import nist, elements
+from pyscf.data import nist
 from pyscf.data.nucprop import ISOTOPE_GYRO, ISOTOPE_QUAD_MOMENT
 from pyscf.lib import logger
 
@@ -74,12 +74,24 @@ def _atoms(mol, atoms):
 
 def field_gradient_integrals(mol, dm, atoms=None):
     """``M_ab(K)`` for the AO density ``dm`` at the listed nuclei:
-    host array ``(len(atoms), 3, 3)`` including the contact term."""
+    host array ``(len(atoms), 3, 3)`` including the contact term. A NumPy
+    density (a CPU mean field) uses libcint on the host."""
+    if isinstance(dm, np.ndarray):
+        return np.array([_host_field_gradient(mol, dm, k) for k in _atoms(mol, atoms)])
     from gpu4pyscf.gto.int3c1e_ipip import int1e_grids_ipip2
     atoms = _atoms(mol, atoms)
     xyz = mol.atom_coords()[atoms]
     m = cp.asnumpy(int1e_grids_ipip2(mol, xyz, dm=cp.asarray(dm)))
     return np.ascontiguousarray(m.reshape(3, 3, len(atoms)).transpose(2, 0, 1))
+
+
+def _host_field_gradient(mol, dm, k):
+    """Second derivatives of 1/r from those of the orbitals, by parts."""
+    with mol.with_rinv_origin(mol.atom_coord(k)):
+        m = np.einsum('xij,ij->x', mol.intor('int1e_ipiprinv', comp=9), dm)
+        m += np.einsum('xij,ij->x', mol.intor('int1e_iprinvip', comp=9), dm)
+    m = m.reshape(3, 3)
+    return m + m.T
 
 
 def _nuclear_efg(mol, k):
@@ -101,7 +113,6 @@ def _principal(v):
 
 
 def _total_dm(dm):
-    dm = cp.asarray(dm)
     return dm if dm.ndim == 2 else dm[0] + dm[1]
 
 
@@ -176,7 +187,6 @@ def hfc(mf, atoms=None, dm=None, g_factors=None, verbose=None):
     atoms = _atoms(mol, atoms)
     if dm is None:
         dm = mf.make_rdm1()
-    dm = cp.asarray(dm)
     if dm.ndim != 3:
         raise ValueError('hfc needs the alpha and beta densities')
     ms = field_gradient_integrals(mol, dm[0] - dm[1], atoms)
