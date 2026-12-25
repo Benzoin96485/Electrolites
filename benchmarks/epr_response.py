@@ -1,6 +1,6 @@
 """Compare electrolites.epr_response with stored ORCA 7.0.0 results.
 
-    python benchmarks/epr_response.py [name ...]
+    python benchmarks/epr_response.py [name ...]     # 'gauge': hyperfine gauge correction only
 
 The data file holds the ORCA inputs. ORCA itself is not needed. ORCA replaces
 the two-electron gauge correction by screened nuclear charges, so this term
@@ -19,6 +19,7 @@ from electrolites import epr_response as epr
 from electrolites import somf
 
 DATA = Path(__file__).parent / 'data' / 'epr_response_orca7.json'
+GAUGE = DATA.with_name('hyperfine_gauge_orca7.json')
 
 
 def reference(entry, xc):
@@ -28,6 +29,29 @@ def reference(entry, xc):
     if xc != 'HF':
         mf.grids.atom_grid = (99, 590)
     return mf.run(conv_tol=1e-12, conv_tol_grad=1e-8)
+
+
+def gauge_reference(case):
+    """UHF/UKS of a case in the data file of the hyperfine gauge correction."""
+    return reference(case, case['xc'])
+
+
+def compare_gauge():
+    """Hyperfine gauge correction and orbital part for P = 1e6 MHz bohr^3."""
+    print('hyperfine tensors for P = 1e6 MHz bohr^3: largest gauge term and differences')
+    for c in json.loads(GAUGE.read_text())['cases']:
+        mf = gauge_reference(c)
+        unit = 1e6/(epr._hyperfine_unit(nist.G_ELECTRON, .5*mf.mol.spin)*.5*mf.mol.spin)
+        gn = dict.fromkeys(range(mf.mol.natm), unit)
+        row = []
+        for ours, key in ((epr.hyperfine_gauge(mf, g_factors=gn), 'gauge'),
+                          (epr.hyperfine_soc(mf, g_factors=gn), 'orbital')):
+            v = [np.array(o['axes']) for o in c['nuclei']]
+            row.append(max(abs(np.diag(x.T @ a @ x) - o[key]).max()
+                           for x, a, o in zip(v, ours.A, c['nuclei'])))
+        size = max(abs(np.array(o['gauge'])).max() for o in c['nuclei'])
+        print(f"{c['name']:12s} dE {mf.e_tot - c['energy']:8.1e}  largest {size:8.3f}  "
+              f'gauge {row[0]:.1e}  orbital {row[1]:.1e}', flush=True)
 
 
 def screened_gauge(mf, origin):
@@ -91,6 +115,8 @@ def main(names):
             line += [f'{k} {abs(z.contributions[k] - x).max():.1e}' for k, x in pairs.items()]
             line.append(f"D {z.D_cm:.6f} ORCA {c['D_cm']:.6f}")
         print('  '.join(line), flush=True)
+    if not names or 'gauge' in names:
+        compare_gauge()
 
 
 if __name__ == '__main__':

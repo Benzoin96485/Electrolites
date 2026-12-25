@@ -11,7 +11,9 @@ import numpy as np
 from pyscf.data import nist
 from pyscf.data.nucprop import ISOTOPE_GYRO
 
+from electrolites.epr_response import hyperfine_gauge_integrals
 from electrolites.qdpt import _blocks, _cross_spin, _spin
+from electrolites.somf import BP_PREFACTOR
 
 __all__ = ['kramers_tensors', 'spin_operator', 'hyperfine_integrals',
            'KramersMatrix', 'KramersTensors']
@@ -109,15 +111,19 @@ def _decompose(parts):
     return KramersMatrix(m, parts, np.einsum('ki,kl,li->i', u, m, v), u, v, diag)
 
 
-def kramers_tensors(interaction, first=0, *, atoms=(), origin=None, g_factors=None, tol=1e-9):
+def kramers_tensors(interaction, first=0, *, atoms=(), origin=None, g_factors=None,
+                    gauge=None, tol=1e-9):
     """g and hyperfine matrices of the doublet (first, first + 1).
 
     H = mu_B B.g.S + sum_N I_N.A_N.S with the pseudospin S = 1/2. atoms are
     the zero-based nuclei. The parts are 'orbital' and 'spin' for g, and
     'orbital', 'dipolar' and 'contact' for A. g_factors maps an atom index
     or element to g_N. origin (bohr) is the gauge origin of g, by
-    default the center of nuclear charge. There is no gauge correction and no
-    picture change of the hyperfine operators.
+    default the center of nuclear charge. gauge adds the part 'gauge' to A, the
+    diamagnetic correction in the spin-orbit field of the other nuclei (see
+    epr_response.hyperfine_gauge): 'nuclear' for bare charges, or one effective
+    charge per atom. g has no such correction. There is no picture change of
+    the hyperfine operators.
     """
     e, mol = interaction.relative_energies, interaction.mol
     if mol is None or interaction.active is None:
@@ -132,6 +138,11 @@ def kramers_tensors(interaction, first=0, *, atoms=(), origin=None, g_factors=No
         raise ValueError('atom index out of range')
     if any(mol.atom_nelec_core(a) for a in atoms):
         raise NotImplementedError('hyperfine coupling of a nucleus with an ECP')
+    if gauge is not None and mol.has_ecp():
+        raise NotImplementedError('the gauge correction of an ECP is not available')
+    charges = None if isinstance(gauge, str) else gauge
+    if isinstance(gauge, str) and gauge != 'nuclear':
+        raise ValueError("gauge: None, 'nuclear' or one charge per atom")
     pair = interaction.vectors[:, first:first + 2]
 
     def matrix(op):
@@ -160,8 +171,12 @@ def kramers_tensors(interaction, first=0, *, atoms=(), origin=None, g_factors=No
         pso, dip, contact = hyperfine_integrals(mol, a, act)
         fc = np.einsum('kl,pq->klpq', np.eye(3), contact) * (8 * np.pi / 3)
         spin = .5 * nist.G_ELECTRON
-        out[a] = _decompose({'orbital': unit * gn * orbital(pso),
-                             'dipolar': unit * gn * spin * matrix(spin_operator(interaction, dip)),
-                             'contact': unit * gn * spin * matrix(spin_operator(interaction, fc))})
+        parts = {'orbital': unit * gn * orbital(pso),
+                 'dipolar': unit * gn * spin * matrix(spin_operator(interaction, dip)),
+                 'contact': unit * gn * spin * matrix(spin_operator(interaction, fc))}
+        if gauge is not None:
+            v = BP_PREFACTOR * hyperfine_gauge_integrals(mol, a, act, charges=charges)
+            parts['gauge'] = unit * gn * spin * matrix(spin_operator(interaction, v))
+        out[a] = _decompose(parts)
         isotopes[a] = (iso, float(gn))
     return KramersTensors(g, out, isotopes)
