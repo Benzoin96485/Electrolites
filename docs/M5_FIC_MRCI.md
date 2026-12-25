@@ -89,7 +89,8 @@ energies by about 1e-8 Eh, since the energy is linear in an orbital error.
 - The ACPF equations may lack a stable solution when the reference is
   poor. For triplet BeH2 with CAS(2,2) in STO-3G ACPF does not converge, while
   the other three methods do. `converged` is then False.
-- FIC-DDCI3, FIC-MRCC, RIC-MRCC and FIC-NEVPT3/4 are not implemented.
+- FIC-DDCI3, FIC-MRCC and RIC-MRCC are not implemented. FIC-NEVPT3 and NEVPT4(SD) are in
+  [M5_FIC_NEVPT.md](M5_FIC_NEVPT.md).
 
 ## Sources
 
