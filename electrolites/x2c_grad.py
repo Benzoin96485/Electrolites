@@ -20,7 +20,7 @@ only method replaced.
 import numpy as np
 import cupy as cp
 
-from pyscf import lib
+from pyscf import gto, lib
 
 
 def _eigh_gen(h, s):
@@ -208,13 +208,16 @@ def hcore_grad_generator(x2cobj, mol=None):
     from pyscf.x2c import sfx2c1e as _cpu
     if mol is None:
         mol = x2cobj.mol
+    if hasattr(x2cobj, 'hcore_deriv_generator'):   # scalar_rel.ScalarHelper
+        return x2cobj.hcore_deriv_generator(mol)
+    if np.any(mol._atm[:, gto.NUC_MOD_OF] == gto.NUC_GAUSS):
+        raise NotImplementedError("finite nuclei need scalar_rel.scalar_relativistic(mf, 'x2c')")
     helper = _cpu.SpinFreeX2CHelper(mol)
     for key in ('approx', 'xuncontract', 'basis'):
         setattr(helper, key, getattr(x2cobj, key))
     x2cobj = helper
     xmol, contr = x2cobj.get_xmol(mol)
     if x2cobj.basis is not None:
-        from pyscf import gto
         s22 = xmol.intor_symmetric('int1e_ovlp')
         s21 = gto.intor_cross('int1e_ovlp', xmol, mol)
         contr = lib.cho_solve(s22, s21)
@@ -233,6 +236,10 @@ def hcore_grad_generator(x2cobj, mol=None):
 
 class _X2CGradMixin:
     """``_hcore_energy`` with the sfX2C1e one-electron derivative."""
+
+    def get_hcore(self, mol=None, exclude_ecp=False):
+        # read by the excited-state gradients and Hessians only
+        raise NotImplementedError('needs the nonrelativistic core-Hamiltonian derivative')
 
     def _hcore_energy(self, dm0, dme0):
         from gpu4pyscf.grad.rhf import contract_h1e_dm

@@ -134,7 +134,8 @@ UHF runs).
 ## Limits
 
 - The EFG is the non-relativistic electronic EFG. Picture-change effects
-  (X2C/DKH property operators) are not included.
+  (X2C/DKH property operators) are included only for a mean field from
+  [`scalar_rel`](M6_DKH_ZORA.md).
 - The hyperfine has no PSO/SOC contribution and is non-relativistic.
 - There are no property gradients.
 - Broken symmetry flips whole fragments (AO blocks of the listed atoms).
