@@ -1,0 +1,755 @@
+{
+ "program": "ORCA 7.0.0",
+ "cases": {
+  "water_rhf": {
+   "input": "! HF def2-SVP ExtremeSCF NoSOSCF EnGrad NoAutoStart ISWIG GOSTSHYP(50GPa)\n%moist\n Num_Leb 110\n AtomRadii(0,1.824)\n AtomRadii(1,1.32)\n AtomRadii(2,1.32)\nend\n%scf MaxIter 300 end\n* xyz 0 1\nO 0.00000000 0.00000000 0.12000000\nH 0.00000000 0.77000000 -0.47000000\nH 0.10000000 -0.75000000 -0.46000000\n*\n",
+   "atoms": [
+    [
+     "O",
+     0,
+     0,
+     0.12
+    ],
+    [
+     "H",
+     0,
+     0.77,
+     -0.47
+    ],
+    [
+     "H",
+     0.1,
+     -0.75,
+     -0.46
+    ]
+   ],
+   "spin": 0,
+   "method": "HF",
+   "gostshyp": 50,
+   "pv": 0,
+   "eps": null,
+   "cavity": true,
+   "radii": {
+    "O": 1.824,
+    "N": 1.86,
+    "H": 1.32
+   },
+   "e_tot": -75.857793040497,
+   "e_gostshyp": 0.10069790319851,
+   "e_pv": null,
+   "grad": [
+    [
+     -0.001170993805,
+     -0.013202821384,
+     0.044882601681
+    ],
+    [
+     2.2079671e-05,
+     0.031549146277,
+     -0.029765117255
+    ],
+    [
+     0.001148914135,
+     -0.018346324893,
+     -0.015117484427
+    ]
+   ],
+   "negative": 0,
+   "terminated": true,
+   "area": 164.13814062699998,
+   "points": 248,
+   "volume": 192.212963189
+  },
+  "water_rhf_pv": {
+   "input": "! HF def2-SVP ExtremeSCF NoSOSCF EnGrad NoAutoStart ISWIG GOSTSHYP(50GPa) PV(5GPa)\n%moist\n Num_Leb 110\n AtomRadii(0,1.824)\n AtomRadii(1,1.32)\n AtomRadii(2,1.32)\nend\n%scf MaxIter 300 end\n* xyz 0 1\nO 0.00000000 0.00000000 0.12000000\nH 0.00000000 0.77000000 -0.47000000\nH 0.10000000 -0.75000000 -0.46000000\n*\n",
+   "atoms": [
+    [
+     "O",
+     0,
+     0,
+     0.12
+    ],
+    [
+     "H",
+     0,
+     0.77,
+     -0.47
+    ],
+    [
+     "H",
+     0.1,
+     -0.75,
+     -0.46
+    ]
+   ],
+   "spin": 0,
+   "method": "HF",
+   "gostshyp": 50,
+   "pv": 5,
+   "eps": null,
+   "cavity": true,
+   "radii": {
+    "O": 1.824,
+    "N": 1.86,
+    "H": 1.32
+   },
+   "e_tot": -75.82512711129,
+   "e_gostshyp": 0.10069790319851,
+   "e_pv": 0.0326659292071,
+   "grad": [
+    [
+     -0.001113471493,
+     -0.012817741864,
+     0.049327265909
+    ],
+    [
+     1.9477895e-05,
+     0.033345539962,
+     -0.03239935996
+    ],
+    [
+     0.001093993599,
+     -0.020527798098,
+     -0.016927905949
+    ]
+   ],
+   "negative": 0,
+   "terminated": true,
+   "area": 164.13814062699998,
+   "points": 248,
+   "volume": 192.212963189
+  },
+  "water_vacuum": {
+   "input": "! HF def2-SVP ExtremeSCF NoSOSCF EnGrad NoAutoStart\n%scf MaxIter 300 end\n* xyz 0 1\nO 0.00000000 0.00000000 0.12000000\nH 0.00000000 0.77000000 -0.47000000\nH 0.10000000 -0.75000000 -0.46000000\n*\n",
+   "atoms": [
+    [
+     "O",
+     0,
+     0,
+     0.12
+    ],
+    [
+     "H",
+     0,
+     0.77,
+     -0.47
+    ],
+    [
+     "H",
+     0.1,
+     -0.75,
+     -0.46
+    ]
+   ],
+   "spin": 0,
+   "method": "HF",
+   "gostshyp": 0,
+   "pv": 0,
+   "eps": null,
+   "cavity": false,
+   "radii": {
+    "O": 1.824,
+    "N": 1.86,
+    "H": 1.32
+   },
+   "e_tot": -75.960598282323,
+   "e_gostshyp": null,
+   "e_pv": null,
+   "grad": [
+    [
+     -0.000944640293,
+     -0.014288882784,
+     0.021856152846
+    ],
+    [
+     -3.3525073e-05,
+     0.021883266089,
+     -0.016380591652
+    ],
+    [
+     0.000978165366,
+     -0.007594383305,
+     -0.005475561195
+    ]
+   ],
+   "negative": 0,
+   "terminated": true
+  },
+  "water_pv_only": {
+   "input": "! HF def2-SVP ExtremeSCF NoSOSCF EnGrad NoAutoStart ISWIG PV(5GPa)\n%moist\n Num_Leb 110\n AtomRadii(0,1.824)\n AtomRadii(1,1.32)\n AtomRadii(2,1.32)\nend\n%scf MaxIter 300 end\n* xyz 0 1\nO 0.00000000 0.00000000 0.12000000\nH 0.00000000 0.77000000 -0.47000000\nH 0.10000000 -0.75000000 -0.46000000\n*\n",
+   "atoms": [
+    [
+     "O",
+     0,
+     0,
+     0.12
+    ],
+    [
+     "H",
+     0,
+     0.77,
+     -0.47
+    ],
+    [
+     "H",
+     0.1,
+     -0.75,
+     -0.46
+    ]
+   ],
+   "spin": 0,
+   "method": "HF",
+   "gostshyp": 0,
+   "pv": 5,
+   "eps": null,
+   "cavity": true,
+   "radii": {
+    "O": 1.824,
+    "N": 1.86,
+    "H": 1.32
+   },
+   "e_tot": -75.927932353116,
+   "e_gostshyp": null,
+   "e_pv": 0.0326659292071,
+   "grad": [
+    [
+     -0.000887117982,
+     -0.013903803264,
+     0.026300817074
+    ],
+    [
+     -3.6126848e-05,
+     0.023679659774,
+     -0.019014834357
+    ],
+    [
+     0.00092324483,
+     -0.009775856511,
+     -0.007285982717
+    ]
+   ],
+   "negative": 0,
+   "terminated": true
+  },
+  "water_tight": {
+   "input": "! HF def2-SVP ExtremeSCF NoSOSCF EnGrad NoAutoStart ISWIG GOSTSHYP(5GPa)\n%moist\n Num_Leb 110\n AtomRadii(0,1.0)\n AtomRadii(1,0.7)\n AtomRadii(2,0.7)\nend\n%scf MaxIter 300 end\n* xyz 0 1\nO 0.00000000 0.00000000 0.12000000\nH 0.00000000 0.77000000 -0.47000000\nH 0.10000000 -0.75000000 -0.46000000\n*\n",
+   "atoms": [
+    [
+     "O",
+     0,
+     0,
+     0.12
+    ],
+    [
+     "H",
+     0,
+     0.77,
+     -0.47
+    ],
+    [
+     "H",
+     0.1,
+     -0.75,
+     -0.46
+    ]
+   ],
+   "spin": 0,
+   "method": "HF",
+   "gostshyp": 5,
+   "pv": 0,
+   "eps": null,
+   "cavity": true,
+   "radii": {
+    "O": 1.0,
+    "H": 0.7
+   },
+   "e_tot": -75.956113410421,
+   "e_gostshyp": 0.00448372914261,
+   "e_pv": null,
+   "grad": [
+    [
+     -0.001083388806,
+     -0.014348584179,
+     0.022915049821
+    ],
+    [
+     -3.3893222e-05,
+     0.022812897049,
+     -0.016891595003
+    ],
+    [
+     0.001117282029,
+     -0.00846431287,
+     -0.006023454818
+    ]
+   ],
+   "negative": 0,
+   "terminated": true,
+   "area": 62.255407764000005,
+   "points": 277,
+   "volume": 39.916717263
+  },
+  "nh2_uhf": {
+   "input": "! UHF def2-SVP ExtremeSCF NoSOSCF EnGrad NoAutoStart ISWIG GOSTSHYP(50GPa)\n%moist\n Num_Leb 110\n AtomRadii(0,1.86)\n AtomRadii(1,1.32)\n AtomRadii(2,1.32)\nend\n%scf MaxIter 300 end\n* xyz 0 2\nN 0.00000000 0.00000000 0.10000000\nH 0.10000000 0.80000000 -0.52000000\nH 0.00000000 -0.82000000 -0.50000000\n*\n",
+   "atoms": [
+    [
+     "N",
+     0,
+     0,
+     0.1
+    ],
+    [
+     "H",
+     0.1,
+     0.8,
+     -0.52
+    ],
+    [
+     "H",
+     0,
+     -0.82,
+     -0.5
+    ]
+   ],
+   "spin": 1,
+   "method": "UHF",
+   "gostshyp": 50,
+   "pv": 0,
+   "eps": null,
+   "cavity": true,
+   "radii": {
+    "O": 1.824,
+    "N": 1.86,
+    "H": 1.32
+   },
+   "e_tot": -55.39799472224,
+   "e_gostshyp": 0.11690743403995,
+   "e_pv": null,
+   "grad": [
+    [
+     9.4311674e-05,
+     -0.001808907375,
+     0.019352693103
+    ],
+    [
+     0.000190876253,
+     0.015492515855,
+     -0.008960771446
+    ],
+    [
+     -0.000285187927,
+     -0.01368360848,
+     -0.010391921656
+    ]
+   ],
+   "negative": 0,
+   "terminated": true,
+   "area": 170.514680755,
+   "points": 248,
+   "volume": 203.338107613
+  },
+  "water_pbe": {
+   "input": "! PBE NORI DEFGRID3 def2-SVP ExtremeSCF NoSOSCF EnGrad NoAutoStart ISWIG GOSTSHYP(50GPa)\n%moist\n Num_Leb 110\n AtomRadii(0,1.824)\n AtomRadii(1,1.32)\n AtomRadii(2,1.32)\nend\n%scf MaxIter 300 end\n* xyz 0 1\nO 0.00000000 0.00000000 0.12000000\nH 0.00000000 0.77000000 -0.47000000\nH 0.10000000 -0.75000000 -0.46000000\n*\n",
+   "atoms": [
+    [
+     "O",
+     0,
+     0,
+     0.12
+    ],
+    [
+     "H",
+     0,
+     0.77,
+     -0.47
+    ],
+    [
+     "H",
+     0.1,
+     -0.75,
+     -0.46
+    ]
+   ],
+   "spin": 0,
+   "method": "PBE",
+   "gostshyp": 50,
+   "pv": 0,
+   "eps": null,
+   "cavity": true,
+   "radii": {
+    "O": 1.824,
+    "N": 1.86,
+    "H": 1.32
+   },
+   "e_tot": -76.168172058552,
+   "e_gostshyp": 0.10151528917398,
+   "e_pv": null,
+   "grad": [
+    [
+     0.002312216408,
+     -0.012621767466,
+     0.004259351019
+    ],
+    [
+     -0.000281993813,
+     0.009528812385,
+     -0.009360532378
+    ],
+    [
+     -0.002030222595,
+     0.003092955081,
+     0.00510118136
+    ]
+   ],
+   "negative": 0,
+   "terminated": true,
+   "area": 164.13814062699998,
+   "points": 248,
+   "volume": 192.212963189
+  },
+  "nh2_pbe0": {
+   "input": "! UKS PBE0 NOCOSX NORI DEFGRID3 def2-SVP VeryTightSCF NoSOSCF EnGrad NoAutoStart ISWIG GOSTSHYP(50GPa)\n%moist\n Num_Leb 110\n AtomRadii(0,1.86)\n AtomRadii(1,1.32)\n AtomRadii(2,1.32)\nend\n%scf MaxIter 300 end\n* xyz 0 2\nN 0.00000000 0.00000000 0.10000000\nH 0.10000000 0.80000000 -0.52000000\nH 0.00000000 -0.82000000 -0.50000000\n*\n",
+   "atoms": [
+    [
+     "N",
+     0,
+     0,
+     0.1
+    ],
+    [
+     "H",
+     0.1,
+     0.8,
+     -0.52
+    ],
+    [
+     "H",
+     0,
+     -0.82,
+     -0.5
+    ]
+   ],
+   "spin": 1,
+   "method": "PBE0",
+   "gostshyp": 50,
+   "pv": 0,
+   "eps": null,
+   "cavity": true,
+   "radii": {
+    "O": 1.824,
+    "N": 1.86,
+    "H": 1.32
+   },
+   "e_tot": -55.643795273217,
+   "e_gostshyp": 0.11687593199745,
+   "e_pv": null,
+   "grad": [
+    [
+     0.00170143379,
+     -0.002126508736,
+     -0.000451068405
+    ],
+    [
+     -0.001221898415,
+     0.005690191819,
+     0.00106044596
+    ],
+    [
+     -0.000479535375,
+     -0.003563683083,
+     -0.000609377554
+    ]
+   ],
+   "negative": 0,
+   "terminated": true,
+   "area": 170.514680755,
+   "points": 248,
+   "volume": 203.338107613
+  },
+  "water_pbe_vacuum": {
+   "input": "! PBE NORI DEFGRID3 def2-SVP ExtremeSCF NoSOSCF EnGrad NoAutoStart\n%scf MaxIter 300 end\n* xyz 0 1\nO 0.00000000 0.00000000 0.12000000\nH 0.00000000 0.77000000 -0.47000000\nH 0.10000000 -0.75000000 -0.46000000\n*\n",
+   "atoms": [
+    [
+     "O",
+     0,
+     0,
+     0.12
+    ],
+    [
+     "H",
+     0,
+     0.77,
+     -0.47
+    ],
+    [
+     "H",
+     0.1,
+     -0.75,
+     -0.46
+    ]
+   ],
+   "spin": 0,
+   "method": "PBE",
+   "gostshyp": 0,
+   "pv": 0,
+   "eps": null,
+   "cavity": false,
+   "radii": {
+    "O": 1.824,
+    "N": 1.86,
+    "H": 1.32
+   },
+   "e_tot": -76.272050467233,
+   "e_gostshyp": null,
+   "e_pv": null,
+   "grad": [
+    [
+     0.00255603086,
+     -0.013760517625,
+     -0.018970371975
+    ],
+    [
+     -0.000342181993,
+     -0.000208722709,
+     0.004110743824
+    ],
+    [
+     -0.002213848867,
+     0.013969240334,
+     0.014859628151
+    ]
+   ],
+   "negative": 0,
+   "terminated": true
+  },
+  "nh2_pbe0_vacuum": {
+   "input": "! UKS PBE0 NOCOSX NORI DEFGRID3 def2-SVP VeryTightSCF NoSOSCF EnGrad NoAutoStart\n%scf MaxIter 300 end\n* xyz 0 2\nN 0.00000000 0.00000000 0.10000000\nH 0.10000000 0.80000000 -0.52000000\nH 0.00000000 -0.82000000 -0.50000000\n*\n",
+   "atoms": [
+    [
+     "N",
+     0,
+     0,
+     0.1
+    ],
+    [
+     "H",
+     0.1,
+     0.8,
+     -0.52
+    ],
+    [
+     "H",
+     0,
+     -0.82,
+     -0.5
+    ]
+   ],
+   "spin": 1,
+   "method": "PBE0",
+   "gostshyp": 0,
+   "pv": 0,
+   "eps": null,
+   "cavity": false,
+   "radii": {
+    "O": 1.824,
+    "N": 1.86,
+    "H": 1.32
+   },
+   "e_tot": -55.763355754705,
+   "e_gostshyp": null,
+   "e_pv": null,
+   "grad": [
+    [
+     0.001867342258,
+     -0.001100676616,
+     -0.023353248154
+    ],
+    [
+     -0.001306509239,
+     -0.005853624472,
+     0.011485319593
+    ],
+    [
+     -0.000560833019,
+     0.006954301087,
+     0.011867928561
+    ]
+   ],
+   "negative": 0,
+   "terminated": true
+  },
+  "water_cpcm": {
+   "input": "! HF def2-SVP ExtremeSCF NoSOSCF EnGrad NoAutoStart ISWIG GOSTSHYP(50GPa) PV(5GPa) CPCM(water)\n%moist\n Num_Leb 110\n AtomRadii(0,1.824)\n AtomRadii(1,1.32)\n AtomRadii(2,1.32)\n Epsilon 78.36\nend\n%scf MaxIter 300 end\n* xyz 0 1\nO 0.00000000 0.00000000 0.12000000\nH 0.00000000 0.77000000 -0.47000000\nH 0.10000000 -0.75000000 -0.46000000\n*\n",
+   "atoms": [
+    [
+     "O",
+     0,
+     0,
+     0.12
+    ],
+    [
+     "H",
+     0,
+     0.77,
+     -0.47
+    ],
+    [
+     "H",
+     0.1,
+     -0.75,
+     -0.46
+    ]
+   ],
+   "spin": 0,
+   "method": "HF",
+   "gostshyp": 50,
+   "pv": 5,
+   "eps": 78.36,
+   "cavity": true,
+   "radii": {
+    "O": 1.824,
+    "N": 1.86,
+    "H": 1.32
+   },
+   "e_tot": -75.836449755087,
+   "e_gostshyp": 0.10000725843303,
+   "e_pv": 0.0326659292071,
+   "grad": [
+    [
+     -0.000456917706,
+     -0.012658898211,
+     0.042131838329
+    ],
+    [
+     -0.000150217466,
+     0.030871656442,
+     -0.028768602092
+    ],
+    [
+     0.000607135172,
+     -0.018212758231,
+     -0.013363236237
+    ]
+   ],
+   "negative": 0,
+   "terminated": true,
+   "area": 164.13814062699998,
+   "points": 248,
+   "volume": 192.212963189
+  },
+  "water_cpcm_only": {
+   "input": "! HF def2-SVP ExtremeSCF NoSOSCF EnGrad NoAutoStart ISWIG CPCM(water)\n%moist\n Num_Leb 110\n AtomRadii(0,1.824)\n AtomRadii(1,1.32)\n AtomRadii(2,1.32)\n Epsilon 78.36\nend\n%scf MaxIter 300 end\n* xyz 0 1\nO 0.00000000 0.00000000 0.12000000\nH 0.00000000 0.77000000 -0.47000000\nH 0.10000000 -0.75000000 -0.46000000\n*\n",
+   "atoms": [
+    [
+     "O",
+     0,
+     0,
+     0.12
+    ],
+    [
+     "H",
+     0,
+     0.77,
+     -0.47
+    ],
+    [
+     "H",
+     0.1,
+     -0.75,
+     -0.46
+    ]
+   ],
+   "spin": 0,
+   "method": "HF",
+   "gostshyp": 0,
+   "pv": 0,
+   "eps": 78.36,
+   "cavity": true,
+   "radii": {
+    "O": 1.824,
+    "N": 1.86,
+    "H": 1.32
+   },
+   "e_tot": -75.971143607729,
+   "e_gostshyp": null,
+   "e_pv": null,
+   "grad": [
+    [
+     -0.000407015062,
+     -0.014179986318,
+     0.016087735024
+    ],
+    [
+     -0.000185735376,
+     0.020145562552,
+     -0.013486195399
+    ],
+    [
+     0.000592750438,
+     -0.005965576234,
+     -0.002601539624
+    ]
+   ],
+   "negative": 0,
+   "terminated": true
+  },
+  "water_negative": {
+   "input": "! HF def2-SVP ExtremeSCF NoSOSCF EnGrad NoAutoStart ISWIG GOSTSHYP(1GPa)\n%moist\n Num_Leb 110\n AtomRadii(0,0.684)\n AtomRadii(1,0.495)\n AtomRadii(2,0.495)\nend\n%scf MaxIter 300 end\n* xyz 0 1\nO 0.00000000 0.00000000 0.12000000\nH 0.00000000 0.77000000 -0.47000000\nH 0.10000000 -0.75000000 -0.46000000\n*\n",
+   "atoms": [
+    [
+     "O",
+     0,
+     0,
+     0.12
+    ],
+    [
+     "H",
+     0,
+     0.77,
+     -0.47
+    ],
+    [
+     "H",
+     0.1,
+     -0.75,
+     -0.46
+    ]
+   ],
+   "spin": 0,
+   "method": "HF",
+   "gostshyp": 1,
+   "pv": 0,
+   "eps": null,
+   "cavity": true,
+   "radii": {
+    "O": 0.684,
+    "H": 0.495
+   },
+   "e_tot": -75.959811930174,
+   "e_gostshyp": 0.00077759021975,
+   "e_pv": null,
+   "grad": [
+    [
+     2.3930353e-05,
+     -0.013576787439,
+     0.024118232181
+    ],
+    [
+     0.000128617236,
+     0.022142085377,
+     -0.016242650888
+    ],
+    [
+     -0.000152547589,
+     -0.008565297938,
+     -0.007875581294
+    ]
+   ],
+   "negative": 5,
+   "terminated": true,
+   "area": 37.356177037,
+   "points": 323,
+   "volume": 15.319452888
+  }
+ }
+}
