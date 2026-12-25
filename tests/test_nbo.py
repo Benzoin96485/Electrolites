@@ -13,9 +13,10 @@ DATA = json.loads((Path(__file__).parents[1]/'benchmarks/data/nbo_reference.json
 FORMAMIDE = 'C 0 0 0; O 1.21 0 0; N -.7 1.15 0; H -.6 -.93 .1; H -1.71 1.13 0; H -.22 2.03 0'
 
 
-def rhf(atom, basis, method=scf.RHF, **kw):
+def rhf(atom, basis, method=scf.RHF, grad=None, **kw):
     mf = method(gto.M(atom=atom, basis=basis, verbose=0, **kw))
     mf.conv_tol = 1e-11
+    mf.conv_tol_grad = grad
     mf.kernel()
     assert mf.converged
     return mf
@@ -388,7 +389,7 @@ def _gpu():
 def test_gpu_scf_objects(spin, tmp_path):
     from gpu4pyscf import scf as gscf
     atom = 'O 0 0 0; H .96 0 0; H -.24 .93 0'
-    kw = dict(charge=spin, spin=spin)
+    kw = dict(charge=spin, spin=spin, grad=1e-8)       # orbital energies are first order in it
     a = rhf(atom, 'def2-svp', scf.UHF if spin else scf.RHF, **kw)
     b = rhf(atom, 'def2-svp', gscf.UHF if spin else gscf.RHF, **kw)
     ra, rb = nbo.nbo(a), nbo.nbo(b)

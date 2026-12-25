@@ -110,6 +110,7 @@ more than three atoms, hybrid directions, complex or periodic densities.
 | NLMO density equals the SCF density | 1e-9 |
 | H2, minimal basis, FCI: BD and BD* occupancies | 1e-8 |
 | Lewis deletion equals the energy of the Lewis determinant (PBE0) | 1e-9 Eh |
+| GPU4PySCF against PySCF input, water RHF and cation UHF, SCF gradient 1e-8: charges; NBO energies | 3e-9; 8e-8 Eh |
 | `.47` file: first matrix elements of the printed sample; $C^TFC$ | 2e-6; 1e-7 |
 
 The beta non-Lewis occupancy of CH3 is 0.00021 here and 0.00019 in the NBO 3.0 print. The cause of this and of the
@@ -143,6 +144,8 @@ is kept. Compare natural charges only between results of the same procedure.
   formula is not reliable for small gaps. Pairs with a gap below 1e-3 Eh are returned as `nan`.
 * The `.47` file was compared with the printed sample, but not read by the NBO program. The manual gives no
   example of contraction coefficients for $l\ge2$.
+* NBO energies are first order in the SCF error. With `conv_tol=1e-11` and the default gradient threshold, the
+  cation above differs by 1.2e-6 Eh between CPU and GPU.
 * Densities from CASSCF and transition-metal complexes were not compared with another NBO code. Only the
   charges of TiF4 were.
 
