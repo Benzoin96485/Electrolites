@@ -1,0 +1,34 @@
+! RHF def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water)
+%scf
+  ConvCheckMode 0
+  TolG 1.e-9
+  TolErr 1.e-9
+  TolE 1.e-12
+  TolRMSP 1.e-9
+  TolMaxP 1.e-8
+  MaxIter 150
+end
+%rel
+ SOCType 3
+ SOCFlags 1,4,4,0
+end
+%tddft
+  LRCPCM 1
+  CPCMEq True
+  NRoots 4
+  MaxDim 25
+  MaxIter 180
+  TDA false
+  Triplets true
+  DoSOC true
+  DoDipoleVelocity true
+  PrintLevel 3
+  ETol 1.e-10
+  RTol 1.e-9
+end
+* xyz 0 1
+C 0 0 0
+S .02 .01 1.61
+H .93 .08 -.55
+H -.92 0 -.57
+*

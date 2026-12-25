@@ -1,0 +1,40 @@
+! PBE0 DefGrid3 def2-SVP VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart
+%method
+  XMuePBE 0.2195149727645171
+  CBetaPBE 0.06672455060314922
+  IntAcc 8.0
+  AngularGrid 7
+  GridPruning 0
+end
+%scf
+  ConvCheckMode 0
+  TolG 1.e-9
+  TolErr 1.e-9
+  TolE 1.e-12
+  TolRMSP 1.e-9
+  TolMaxP 1.e-8
+  MaxIter 150
+end
+%rel
+ SOCType 3
+ SOCFlags 1,4,4,0
+end
+%tddft
+  GridXC 7
+  IntAccXC 8.0
+  NRoots 4
+  MaxDim 25
+  MaxIter 180
+  TDA false
+  Triplets true
+  DoSOC true
+  DoDipoleVelocity true
+  PrintLevel 3
+  ETol 1.e-10
+  RTol 1.e-9
+end
+* xyz 0 1
+O 0 0 0
+Br .03 .02 1.83
+H 0 .93 -.20
+*

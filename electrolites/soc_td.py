@@ -145,30 +145,42 @@ def _response_dipole(s, t, r, xp):
     return mu
 
 
+def _basis(es, et):
+    """Spin-free levels and (root, S, M) labels of the state-interaction basis."""
+    ns, nt = len(es), len(et)
+    levels = np.concatenate(([0.], es, et.repeat(3)))
+    labels = (tuple((i, 0, 0) for i in range(ns+1)) +
+              tuple((i+ns+1, 1, m) for i in range(nt) for m in (1, 0, -1)))
+    return levels, labels
+
+
+def _spin_matrix(ts, tt, xp):
+    """Expand Cartesian triplet-singlet (reference first) and triplet-triplet elements."""
+    nt, k = ts.shape[1:]
+    x, y, zz = ts
+    cross = 1j * xp.stack(((x-1j*y)/np.sqrt(2.), -zz,
+                           -(x+1j*y)/np.sqrt(2.)), axis=1)
+    so = xp.zeros((k+3*nt,)*2, dtype=complex)
+    so[k:, :k] = cross.reshape(3*nt, k)
+    so[:k, k:] = so[k:, :k].conj().T
+    so[k:, k:] = 1j * xp.einsum('cij,cab->iajb', tt, xp.asarray(_spin(1))).reshape(3*nt, 3*nt)
+    return so
+
+
 def _assemble(es, et, s, t, transition, z, r, xp, response_triplets=None):
     """Spin-adapted Slater–Condon matrix elements for normalized singles.
 
     s,t have unit Euclidean norm. transition is the singlet X+Y with
     its linear-response normalization. MO order is occupied, virtual.
     """
-    ns, nt = len(es), len(et)
     o = s.shape[1]
-    levels = np.concatenate(([0.], es, et.repeat(3)))
-    labels = (tuple((i, 0, 0) for i in range(ns+1)) +
-              tuple((i+ns+1, 1, m) for i in range(nt) for m in (1, 0, -1)))
+    levels, labels = _basis(es, et)
     # The triplet highest weight is a^+_(a alpha) a_(i beta) |0>.
     # The M=0 component is (beta-beta - alpha-alpha)/sqrt(2).
     ground = xp.einsum('tia,cai->ct', t.conj(), z[:, o:, :o]) / np.sqrt(2.)
     ts = _bilinear(t, s, z, -1., xp) * .5
     tt = _bilinear(t, t, z, +1., xp) * .5
-    x, y, zz = xp.concatenate([ground[:, :, None], ts], axis=2)
-    cross = 1j * xp.stack(((x-1j*y)/np.sqrt(2.), -zz,
-                           -(x+1j*y)/np.sqrt(2.)), axis=1)
-    k = ns+1
-    so = xp.zeros((len(levels),)*2, dtype=complex)
-    so[k:, :k] = cross.reshape(3*nt, k)
-    so[:k, k:] = so[k:, :k].conj().T
-    so[k:, k:] = 1j * xp.einsum('cij,cab->iajb', tt, xp.asarray(_spin(1))).reshape(3*nt, 3*nt)
+    so = _spin_matrix(xp.concatenate([ground[:, :, None], ts], axis=2), tt, xp)
 
     # A common permanent dipole times the identity cancels in transitions.
     if response_triplets is None:
@@ -183,12 +195,13 @@ def _assemble(es, et, s, t, transition, z, r, xp, response_triplets=None):
     return Spectrum(labels, levels, so, e, u, u.conj().T @ mu @ u, {})
 
 
-def _reference(mf):
+def _reference(mf, solvent=False):
     if not mf.converged:
         raise ValueError('the reference must be converged')
     mol = mf.mol
     if (mol.spin or mol.has_ecp() or getattr(mol, 'pseudo', None)
-            or getattr(mf, 'with_x2c', None) is not None or getattr(mf, 'with_solvent', None) is not None):
+            or getattr(mf, 'with_x2c', None) is not None
+            or (not solvent and getattr(mf, 'with_solvent', None) is not None)):
         raise NotImplementedError('requires a nonrelativistic all-electron closed shell in vacuum')
     occ = _host(mf.mo_occ)
     if (occ.ndim != 1 or not np.isin(occ, [0., 2.]).all() or occ.sum() != mol.nelectron
@@ -201,7 +214,7 @@ def _reference(mf):
 
 
 def mix(singlets, triplets, *, method='exact', somf_device='auto', backend='auto',
-        auxbasis='def2-universal-jfit', origin=None, dipole_model='projected'):
+        auxbasis='def2-universal-jfit', origin=None, dipole_model='projected', zeff=None):
     """Mix a closed-shell reference, excited singlets and all triplet components.
 
     Pass a matched pair of converged RHF/RKS TDA or TDHF/TDDFT objects.
@@ -245,7 +258,7 @@ def mix(singlets, triplets, *, method='exact', somf_device='auto', backend='auto
         device = 'cpu'
     dm = _host(mf.make_rdm1())
     begin = perf_counter()
-    zao = somf.somf_integrals(mol, dm, method, auxbasis, device=device)
+    zao = somf.somf_integrals(mol, dm, method, auxbasis, device=device, zeff=zeff)
     end = perf_counter()
     with mol.with_common_orig(origin):
         rao = mol.intor_symmetric('int1e_r', comp=3)
