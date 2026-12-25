@@ -140,6 +140,7 @@ struct Args {
     const double *fi, *fj;          /* [NDM * nsh * nf][npts] */
     double *gi, *gj;
     double *ei, *ej, *eg;           /* gradients: [nsh][3], [nsh][3], [3][npts] */
+    const int *nptr, *nbr;          /* bra shells that overlap a ket group */
     double kfull, klr, omega, tol;
     int nish, njsh, npts, ntile, ldi, ldj;
 };
@@ -159,7 +160,8 @@ void cosx_k(const Args a)
     const double gx = a.coords[g], gy = a.coords[a.npts + g], gz = a.coords[2 * a.npts + g];
     bool anyj = false;
 
-    for (int ish = DIAG ? j0 : 0; ish < a.nish; ++ish) {
+    for (int ii = a.nptr[blockIdx.y]; ii < a.nptr[blockIdx.y + 1]; ++ii) {
+        const int ish = a.nbr[ii];
         const Shell A = a.si[ish];
         const float fmi = a.fmi[(size_t)ish * a.ntile + it];
         double Fi[NDM * NFI], Gi[NDM * NFI];
@@ -280,7 +282,8 @@ void cosx_grad(const Args a)
     double eg[3] = {0, 0, 0};
     bool anyj = false;
 
-    for (int ish = DIAG ? j0 : 0; ish < a.nish; ++ish) {
+    for (int ii = a.nptr[blockIdx.y]; ii < a.nptr[blockIdx.y + 1]; ++ii) {
+        const int ish = a.nbr[ii];
         const Shell A = a.si[ish];
         const float fmi = a.fmi[(size_t)ish * a.ntile + it];
         double Fi[NDM * NFI], ei[3] = {0, 0, 0};

@@ -1,6 +1,7 @@
 """RIJCOSX (electrolites.cosx) checks and timings, docs/M6_COSX.md.
 
     python benchmarks/cosx.py orca                       # CPU, with stored ORCA 7 data
+    python benchmarks/cosx.py mp2                        # GPU, the same for RI-MP2
     python benchmarks/cosx.py time --xyz F --basis B     # GPU: K builds against exact and DF K
     python benchmarks/cosx.py scf --xyz F --basis B      # GPU: whole SCF and gradient
     python benchmarks/cosx.py chain --basis B            # GPU: alkane chains, scaling
@@ -60,30 +61,66 @@ def orca():
         print(f'{name:8s} {xc:6s} {basis:10s} ' + '   '.join(out), flush=True)
 
 
+def mp2():
+    """RI-MP2 on COSX minus exact-exchange references, energy and gradient."""
+    import electrolites
+    from gpu4pyscf import scf
+    from gpu4pyscf.mp.dfmp2 import DFMP2
+    from gpu4pyscf.mp.dfump2 import DFUMP2
+    from electrolites.cosx import cosx
+    electrolites.enable('dfmp2_grad')
+    with open(os.path.join(HERE, 'data', 'cosx_orca7.json')) as f:
+        data = json.load(f)
+    ref = {(r['mol'], r['ri']): r for r in data['runs'] if r['method'] == 'RI-MP2'}
+
+    def run(mol, level):
+        mf = (scf.UHF if mol.spin else scf.RHF)(mol)
+        mf = cosx(mf, final_level=level)
+        mf.conv_tol = 1e-11
+        mf.conv_tol_grad = 1e-7
+        mf.kernel()
+        pt = (DFUMP2 if mol.spin else DFMP2)(mf, auxbasis='def2-svp-ri')
+        pt.kernel()
+        return mf.converged, mf.e_tot + pt.e_corr, pt.Gradients().kernel()
+    for name, (charge, mult, atom) in data['geometry'].items():
+        mol = gto.M(atom=atom, charge=charge, spin=mult - 1, basis='def2-svp',
+                    verbose=0)
+        # reference: the same RI-J with K on the finest grid (level 7)
+        ok0, e0, g0 = run(mol, 7)
+        o0 = ref[name, 'RIJONX']
+        for level, tag in ((2, 'DEFGRID2'), (3, 'DEFGRID3')):
+            ok, e, g = run(mol, level)
+            o = ref[name, 'RIJCOSX ' + tag]
+            print(f"{name:8s} RI-MP2 {tag}: ORCA {(o['e'] - o0['e']) * 1e6:7.2f} "
+                  f"{abs(np.array(o['grad']) - o0['grad']).max() * 1e6:6.1f}  "
+                  f'level {level} minus level 7: {(e - e0) * 1e6:7.2f} '
+                  f'{abs(g - g0).max() * 1e6:6.1f}  converged {ok0 and ok}', flush=True)
+
+
 def load(a):
     return gto.M(atom=a.xyz, basis=a.basis, charge=a.charge, spin=a.spin,
                  verbose=0, max_memory=100000)
 
 
-def time_k(mol, tag, levels=(1, 2), exact=True):
+def time_k(mol, tag, levels=(1, 2), exact=True, df=True):
     import cupy as cp
     from gpu4pyscf import scf
     from electrolites.cosx import Exchange
-    mf = (scf.UHF if mol.spin else scf.RHF)(mol).density_fit()
+    mf = (scf.UHF if mol.spin else scf.RHF)(mol)
+    if df:                          # large cases: density of the exact SCF
+        mf = mf.density_fit()
     mf.conv_tol = 1e-7
     mf.kernel()
     dm0 = mf.make_rdm1()
     dm = dm0.view(cp.ndarray)
     fac = .5 if mol.spin else .25
     rec = dict(system=tag, nao=int(mol.nao), natm=mol.natm)
-    try:
+    if df:
         mf.get_k(mol, dm0)
         t = sync()
         mf.get_k(mol, dm0)
         rec['df_k'] = sync() - t
-    except Exception as err:
-        rec['df_k'] = type(err).__name__
-    mf.with_df.reset()
+        mf.with_df.reset()
     cp.get_default_memory_pool().free_all_blocks()
     if exact:
         ex = (scf.UHF if mol.spin else scf.RHF)(mol)
@@ -94,7 +131,7 @@ def time_k(mol, tag, levels=(1, 2), exact=True):
         ex = None
     for level in levels:
         t = sync()
-        e = Exchange(mol, level, 1e-10)
+        e = Exchange(mol, level)
         e.get_k(dm)
         setup = sync() - t
         t = sync()
@@ -126,7 +163,8 @@ def time_scf(mol, tag, xc):
         if xc == 'hf':
             return (scf.UHF if mol.spin else scf.RHF)(mol)
         return (dft.UKS if mol.spin else dft.RKS)(mol, xc=xc)
-    for name in ('exact', 'df', 'cosx', 'cosx'):
+    # twice: the first run of each also compiles kernels
+    for name in ('exact', 'exact', 'df', 'df', 'cosx', 'cosx'):
         mf = new()
         if name == 'df':
             mf = mf.density_fit()
@@ -163,7 +201,7 @@ def alkane(n):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument('mode', choices=('orca', 'time', 'scf', 'chain'))
+    ap.add_argument('mode', choices=('orca', 'mp2', 'time', 'scf', 'chain'))
     ap.add_argument('--xyz')
     ap.add_argument('--basis', default='def2-tzvp')
     ap.add_argument('--charge', type=int, default=0)
@@ -173,13 +211,15 @@ def main():
     a = ap.parse_args()
     if a.mode == 'orca':
         return orca()
+    if a.mode == 'mp2':
+        return mp2()
     import electrolites
     if not a.no_patch:
         electrolites.patch_all()
     if a.mode == 'chain':
         for n in (10, 20, 40, 80, 160):
             mol = gto.M(atom=alkane(n), basis=a.basis, verbose=0)
-            time_k(mol, f'C{n}H{2 * n + 2} {a.basis}', (1,))
+            time_k(mol, f'C{n}H{2 * n + 2} {a.basis}', (1,), df=n < 100)
         return None
     mol = load(a)
     tag = f'{os.path.basename(a.xyz)[:-4]} {a.basis}'

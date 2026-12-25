@@ -71,7 +71,7 @@ def tile_order(coords, size=NPT):
 class _Args(ctypes.Structure):
     _fields_ = ([(n, ctypes.c_void_p) for n in (
         'tab', 'coords', 'tiles', 'si', 'sj', 'pairs', 'prims', 'fmi', 'fmj',
-        'fi', 'fj', 'gi', 'gj', 'ei', 'ej', 'eg')]
+        'fi', 'fj', 'gi', 'gj', 'ei', 'ej', 'eg', 'nptr', 'nbr')]
         + [(n, ctypes.c_double) for n in ('kfull', 'klr', 'omega', 'tol')]
         + [(n, ctypes.c_int) for n in (
             'nish', 'njsh', 'npts', 'ntile', 'ldi', 'ldj')])
@@ -129,7 +129,7 @@ class Exchange:
     ``tol`` is the screening threshold: a shell pair is skipped on a tile when
     a rigorous bound of its integrals times max_g w |phi| |F| is below it."""
 
-    def __init__(self, mol, level=2, tol=1e-11, fit_ovlp=True, grids=None):
+    def __init__(self, mol, level=2, tol=1e-12, fit_ovlp=True, grids=None):
         import cupy as cp
         from gpu4pyscf.dft.numint import _GDFTOpt
         if mol.has_ecp_soc():
@@ -235,6 +235,20 @@ class Exchange:
         self._pairs[key] = tab, cp.ascontiguousarray(t[:, :8])
         return self._pairs[key]
 
+    def _neighbours(self, li, lj, deriv, nj):
+        """(offsets, bra shells) of each group of nj ket shells."""
+        import cupy as cp
+        key = li, lj, deriv, nj
+        if key not in self._pairs:
+            num = self._pair_data(li, lj, deriv)[0][:, 3]
+            num = num.reshape(self.groups[li]['nsh'], self.groups[lj]['nsh'])
+            hit = cp.add.reduceat(num, cp.arange(0, num.shape[1], nj), axis=1) > 0
+            grp, bra = cp.nonzero(hit.T)
+            ptr = cp.zeros(len(hit.T) + 1, dtype=np.int32)
+            ptr[1:] = cp.cumsum(hit.sum(axis=0))
+            self._pairs[key] = ptr, bra.astype(np.int32)
+        return self._pairs[key]
+
     # ------------------------------------------------------- AOs on the grid
     def _eval_ao(self, p0, p1, deriv=0):
         """(phi[idx], idx) in the sorted AO order, idx the AOs that matter."""
@@ -334,10 +348,12 @@ class Exchange:
                 a.nish, a.njsh, a.npts, a.ntile = gi['nsh'], gj['nsh'], npts, ntile
                 a.ldi, a.ldj = fc[li].shape[1], fc[lj].shape[1]
                 nj = _group_size(lj, ndm)
+                ptr, bra = self._neighbours(li, lj, name == 'cosx_grad', nj)
+                a.nptr, a.nbr = ptr.data.ptr, bra.data.ptr
                 buf = np.frombuffer(bytes(a), dtype=np.dtype(
                     ('V', ctypes.sizeof(a))))
                 _kernel(li, lj, ndm, klr != 0, name, dev)(
-                    (ntile, (gj['nsh'] + nj - 1) // nj), (NPT,), (buf,))
+                    (ntile, len(ptr) - 1), (NPT,), (buf,))
 
     def _contract(self, f, wt, p0, p1, ops):
         """G[n, ao, g] = sum A(g) F(g); wt = w max|phi| weighs the screening."""
@@ -644,13 +660,14 @@ def _j_grad(mf, dm):
     return _j_energy_per_atom(opt, dm, hermi=1)
 
 
-def cosx(mf, auxbasis='def2-universal-jfit', level=1, final_level=2, tol=1e-10,
+def cosx(mf, auxbasis='def2-universal-jfit', level=1, final_level=2, tol=1e-12,
          fit_ovlp=True):
     """RIJCOSX version of an RHF, UHF, RKS or UKS object of PySCF or GPU4PySCF.
 
     The SCF starts on grid ``level`` and converges on ``final_level``, so its
-    energy is variational there and the gradient is its exact derivative.  On
-    the CPU this configures PySCF's own ``pyscf.sgx``."""
+    energy is variational there and the gradient is its exact derivative.  The
+    screening errors of incremental builds add up: ``tol`` = 1e-10 is enough
+    for one K matrix, but stalls the SCF of larger molecules.  On the CPU this configures PySCF's own ``pyscf.sgx``."""
     from pyscf import scf as cpu_scf
     if level > final_level:
         raise ValueError('final_level must not be below level')

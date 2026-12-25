@@ -190,8 +190,9 @@ def test_gpu_gradient_fd(atom, xc):
         mf.grids.atom_grid = (60, 194)
         mf.grids.prune = None
     mf = cosx(mf, tol=1e-13)
-    mf.conv_tol, mf.conv_tol_grad = 1e-13, 1e-8
+    mf.conv_tol, mf.conv_tol_grad = 1e-11, 1e-7
     mf.kernel()
+    assert mf.converged
     grad = mf.nuc_grad_method()
     grad.grid_response = True
     g = grad.kernel()
@@ -223,6 +224,7 @@ def test_gpu_rimp2_gradient_fd(atom, xc):
     """D02: the RI-MP2 (or double-hybrid type) gradient on a COSX reference."""
     import electrolites
     from gpu4pyscf.mp.dfmp2 import DFMP2
+    from gpu4pyscf.mp.dfump2 import DFUMP2
     electrolites.enable('dfmp2_grad')
     mol = mole(atom, '6-31g')
 
@@ -232,9 +234,10 @@ def test_gpu_rimp2_gradient_fd(atom, xc):
             mf.grids.atom_grid = (99, 590)
             mf.grids.prune = None
         mf = cosx(mf, level=1, final_level=1, tol=1e-13)
-        mf.conv_tol, mf.conv_tol_grad = 1e-13, 1e-8
+        mf.conv_tol, mf.conv_tol_grad = 1e-11, 1e-7
         mf.kernel()
-        pt = DFMP2(mf, auxbasis='def2-svp-ri')
+        assert mf.converged
+        pt = (DFUMP2 if m.spin else DFMP2)(mf, auxbasis='def2-svp-ri')
         pt.kernel()
         return pt.Gradients().kernel() if grad else mf.e_tot + pt.e_corr
     g, x = energy(mol, True), mol.atom_coords()
