@@ -8,7 +8,7 @@ from pyscf import df, dft, gto, scf
 from pyscf.gw import rpa as cpu_rpa
 from pyscf.gw import urpa as cpu_urpa
 
-from electrolites.rpa import RPA, SIGMA, correlation, quadrature
+from electrolites.rpa import RPA, SIGMA, _spline, correlation, quadrature
 
 WATER = 'O 0 0 .05; H 0 -.757 .587; H .1 .79 .55'
 JK = 'def2-universal-jkfit'
@@ -49,6 +49,7 @@ CASES = {
     'UKS fitted hybrid': (dict(xc='pbe0', fit=JK, **OH2P), dict(frozen=1)),
     'UKS range-separated': (dict(xc='camb3lyp', **OH2P), dict()),
     'RKS sigma-functional': (dict(xc='pbe'), dict(sigma='PBE_S1')),
+    'RKS sigma-functional P1': (dict(xc='pbe'), dict(sigma='PBE_P1')),
 }
 
 
@@ -187,4 +188,21 @@ def test_errors():
     raw.kernel()
     with pytest.raises(ValueError):
         RPA(raw).run()
-    assert set(SIGMA) == {'PBE_S1', 'PBE_S2', 'PBE0_S1', 'PBE0_S2'}
+
+
+def test_sigma_nodes():
+    """All sets: ordered nodes, h = 0 at both ends, continuous h, H = int h."""
+    assert set(SIGMA) == {'PBE_S1', 'PBE_S2', 'PBE_W1', 'PBE_P1', 'PBE0_S1', 'PBE0_S2', 'PBE0_W1',
+                          'PBE0_W2', 'PBE0_W3', 'TPSS_W1', 'B3LYP_W1'}
+    for name, (x, y) in SIGMA.items():
+        h, x, y = _spline(name), np.array(x), np.array(y)
+        assert len(x) == len(y) and (np.diff(x) > 0).all() and x[0] == y[0] == y[-1] == 0
+        assert abs(h(x) - y).max() < 1e-12
+        assert abs(h(x[1:-1] * (1 - 1e-9)) - y[1:-1]).max() < 1e-7
+        assert abs(h.derivative()(x[-1])) < 1e-10
+        t = np.linspace(x[1], x[2], 2001)
+        assert abs(np.trapezoid(h(t), t) - h.integrate(x[1], x[2])) < 1e-9
+    # the first interval of P1 is linear and joins the spline with the same slope
+    h = _spline('PBE_P1')
+    assert abs(h(5e-5) - .5 * h(1e-4)) < 1e-15
+    assert abs(np.diff(h.derivative()([1e-4 * (1 - 1e-9), 1e-4]))) < 1e-7
