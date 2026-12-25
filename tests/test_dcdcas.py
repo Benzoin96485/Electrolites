@@ -164,6 +164,16 @@ def test_orca_and_spin_orbit():
         assert d['soc'] < 2e-4 and d['charge'] < 2e-6
 
 
+def test_orca_spin_dependent():
+    """g, hyperfine, spin-spin D tensors, levels and magnetization."""
+    data = bench.load()
+    d = bench.compare(data['NH2'])
+    assert max(d['dressed'], d['corrected']) < 2e-9 and d['soc'] < 3e-4
+    assert d['kramers']['g'] < 5e-6 and d['kramers']['a'] < 2e-4
+    d = bench.compare(data['CH2 bent'])['triplet']
+    assert d['levels'] < 2e-4 and d['d'] < 1e-6 and d['moment'] < 5e-6
+
+
 def test_avoided_crossing():
     """The dressed states of LiF keep changing character well beyond the
     CASSCF crossing, and the ionic state is stabilized more."""
