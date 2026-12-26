@@ -69,10 +69,10 @@ print(path.converged, path.steps[-1].energies)
 * `solve_local` returns both reduced eigenvectors, and
   `refine_local` enlarges the spaces using both residuals.
   Inspect `path.matches` when following individual states.
-  `solve` explicitly returns full EOM vectors. For a Dyson orbital
-  with a fixed-T Lambda solve, use the existing separate
-  `local_eom.back_transform` route. The pair-only integral provider
-  intentionally leaves its global T1 and T2 fields unset.
+  `solve` explicitly returns full EOM vectors. Both paths support
+  [Dyson amplitudes in pair coordinates](M3_LOCAL_EOM_PAIR_DYSON.md)
+  with a separately controlled fixed-T Lambda solve. This leaves
+  the global T1, T2, L1 and L2 fields of the integral provider unset.
 
 ## Pair contraction
 

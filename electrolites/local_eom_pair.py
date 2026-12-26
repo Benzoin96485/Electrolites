@@ -4,6 +4,8 @@ The direct CPU action builds one occupied strip at a time. The optional
 projected action caches the retained couplings on host or device. Both
 paths solve the same fixed-T projected equations. See docs/M3_LOCAL_EOM_PAIR.md.
 """
+from dataclasses import replace
+
 import numpy as np
 
 from . import local_eom as le, local_eom_ri as ri
@@ -78,6 +80,19 @@ class Problem(_PairBackend, ri.Problem):
 
     _direct = Direct
     _dressing = PairDressed
+
+    def solve(self, space, nroots=1, *, dyson=False, **options):
+        """Expanded roots with optional Dyson amplitudes from a pair Lambda bra.
+
+        For reduced roots use local_eom_pair_dyson.orbitals after solve_local.
+        """
+        if dyson is False:
+            return super().solve(space, nroots, **options)
+        from .local_eom_pair_dyson import Bra, orbitals
+        if not isinstance(dyson, Bra) or dyson.reference is not self.reference:
+            raise ValueError('Dyson requires a Lambda bra from solve_lambda on this reference')
+        roots = super().solve(space, nroots, **options)
+        return replace(roots, dyson=orbitals(dyson, roots))
 
     def _orbitals(self, reference):
         if not isinstance(reference, PairReference):

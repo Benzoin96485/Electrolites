@@ -1,0 +1,263 @@
+{
+  "pyscf": "2.13.0",
+  "threads": 2,
+  "atom": "O  0 0 0\nH  0 -0.757 0.587\nH  0  0.757 0.587",
+  "basis": "def2-svp",
+  "aux": "def2-svp-ri",
+  "cases": {
+    "water": {
+      "nocc": 4,
+      "nvir": 19,
+      "t_bytes": 13304,
+      "frame_bytes": 18824,
+      "t_singles_residual": 0.00627231,
+      "full_size": 3002,
+      "full_l_bytes": 46816,
+      "e_ref": -76.17029466476,
+      "strong": 16,
+      "direct": {
+        "seconds": 6.9227,
+        "peak_bytes": 1474417
+      },
+      "dense": {
+        "seconds": 6.8729,
+        "peak_bytes": 4570793
+      },
+      "direct_error": 3.46945e-17,
+      "converged": true,
+      "steps": [{"size":1213,"bytes":9704,"cache_bytes":3723648,"projected":1.08393e-10,"full":0.107108}, {"size":2045,"bytes":16360,"cache_bytes":8447856,"projected":2.16563e-10,"full":0.046027}, {"size":2782,"bytes":22256,"cache_bytes":12407280,"projected":4.04148e-11,"full":0.00671483}, {"size":3002,"bytes":24016,"cache_bytes":13849248,"projected":1.41169e-10,"full":1.41169e-10}],
+      "IP": {
+        "energy": [0.43986026697, 0.52071061572],
+        "size": 188,
+        "full": 308,
+        "projected_residual": 6.35802e-11,
+        "full_residual": 0.128954,
+        "exact_residue": [0.93133597625, 0.93217832928],
+        "steps": [
+          {
+            "residue": [0.93142833056, 0.93228858291],
+            "residue_error": 0.000110254,
+            "pole_error": 0.000108835,
+            "charged_mo_error": 4.32987e-15,
+            "ground_mo_error": 0.00146931,
+            "seconds": 0.0092,
+            "peak_bytes": 104112
+          },
+          {
+            "residue": [0.93136518325, 0.93220231792],
+            "residue_error": 0.000029207,
+            "pole_error": 0.0000292003,
+            "charged_mo_error": 4.32987e-15,
+            "ground_mo_error": 0.000629554,
+            "seconds": 0.0096,
+            "peak_bytes": 117136
+          },
+          {
+            "residue": [0.9313395508, 0.93218436045],
+            "residue_error": 0.00000603117,
+            "pole_error": 0.00000579971,
+            "charged_mo_error": 4.32987e-15,
+            "ground_mo_error": 0.000201515,
+            "seconds": 0.0093,
+            "peak_bytes": 128928
+          },
+          {
+            "residue": [0.93133597625, 0.93217832928],
+            "residue_error": 6.35825e-13,
+            "pole_error": 6.39822e-13,
+            "charged_mo_error": 4.32987e-15,
+            "ground_mo_error": 1.23981e-12,
+            "seconds": 0.0084,
+            "peak_bytes": 132384
+          }
+        ]
+      },
+      "EA": {
+        "energy": [0.16145479072, 0.2408855414],
+        "size": 981,
+        "full": 1463,
+        "projected_residual": 6.57686e-11,
+        "full_residual": 0.10108,
+        "exact_residue": [0.98334563581, 0.9804261943],
+        "steps": [
+          {
+            "residue": [0.98343269831, 0.98039996254],
+            "residue_error": 0.0000870625,
+            "pole_error": 0.0000845879,
+            "charged_mo_error": 1.43115e-17,
+            "ground_mo_error": 0.00120007,
+            "seconds": 0.0098,
+            "peak_bytes": 113040
+          },
+          {
+            "residue": [0.98338696124, 0.98040022817],
+            "residue_error": 0.0000413254,
+            "pole_error": 0.0000400738,
+            "charged_mo_error": 1.43115e-17,
+            "ground_mo_error": 0.000485497,
+            "seconds": 0.0094,
+            "peak_bytes": 126128
+          },
+          {
+            "residue": [0.98335922292, 0.98041447116],
+            "residue_error": 0.0000135871,
+            "pole_error": 0.0000132256,
+            "charged_mo_error": 1.43115e-17,
+            "ground_mo_error": 0.000138881,
+            "seconds": 0.0096,
+            "peak_bytes": 137920
+          },
+          {
+            "residue": [0.98334563581, 0.9804261943],
+            "residue_error": 4.26326e-13,
+            "pole_error": 4.22662e-13,
+            "charged_mo_error": 1.43115e-17,
+            "ground_mo_error": 4.78812e-12,
+            "seconds": 0.0091,
+            "peak_bytes": 141376
+          }
+        ]
+      }
+    },
+    "limit": {
+      "nocc": 4,
+      "nvir": 19,
+      "t_bytes": 29488,
+      "frame_bytes": 29008,
+      "t_singles_residual": 7.81468e-9,
+      "full_size": 3002,
+      "full_l_bytes": 46816,
+      "e_ref": -76.17180840443,
+      "strong": 16,
+      "direct": {
+        "seconds": 8.2433,
+        "peak_bytes": 2151929
+      },
+      "dense": {
+        "seconds": 7.1841,
+        "peak_bytes": 4577525
+      },
+      "direct_error": 2.08167e-17,
+      "converged": true,
+      "steps": [{"size":3002,"bytes":24016,"cache_bytes":13849248,"projected":5.90875e-11,"full":5.90875e-11}],
+      "IP": {
+        "energy": [0.43729688247, 0.51909430778],
+        "size": 308,
+        "full": 308,
+        "projected_residual": 1.82129e-10,
+        "full_residual": 1.82129e-10,
+        "exact_residue": [0.92501180748, 0.92732372565],
+        "steps": [
+          {
+            "residue": [0.92501180748, 0.92732372566],
+            "residue_error": 8.96727e-13,
+            "pole_error": 8.96283e-13,
+            "charged_mo_error": 3.55271e-15,
+            "ground_mo_error": 1.76213e-11,
+            "seconds": 0.0083,
+            "peak_bytes": 132544
+          }
+        ],
+        "ccsd_residue_error": 1.55578e-10
+      },
+      "EA": {
+        "energy": [0.15947211181, 0.23908492655],
+        "size": 1463,
+        "full": 1463,
+        "projected_residual": 7.65259e-11,
+        "full_residual": 7.65259e-11,
+        "exact_residue": [0.98019605044, 0.97676045887],
+        "steps": [
+          {
+            "residue": [0.98019605044, 0.97676045887],
+            "residue_error": 3.56049e-13,
+            "pole_error": 3.57714e-13,
+            "charged_mo_error": 1.2902e-17,
+            "ground_mo_error": 1.67545e-11,
+            "seconds": 0.0104,
+            "peak_bytes": 141536
+          }
+        ],
+        "ccsd_residue_error": 6.5579e-11
+      }
+    },
+    "dimer": {
+      "nocc": 8,
+      "nvir": 38,
+      "t_bytes": 28624,
+      "frame_bytes": 76512,
+      "t_singles_residual": 0.010221,
+      "full_size": 46664,
+      "full_l_bytes": 741760,
+      "e_ref": -152.33930994371,
+      "strong": 32,
+      "direct": {
+        "seconds": 76.6621,
+        "peak_bytes": 8761157
+      },
+      "dense": {
+        "seconds": 34.071,
+        "peak_bytes": 26617641
+      },
+      "direct_error": 5.55112e-17,
+      "converged": false,
+      "steps": [{"size":2648,"bytes":21184,"cache_bytes":10240064,"projected":9.43412e-11,"full":0.17067}, {"size":3153,"bytes":25224,"cache_bytes":12862024,"projected":1.619e-10,"full":0.126853}],
+      "IP": {
+        "energy": [0.42078889208, 0.45006739782],
+        "size": 382,
+        "full": 2440,
+        "projected_residual": 1.5201e-11,
+        "full_residual": 0.153796,
+        "exact_residue": [0.92857192304, 0.93077822407],
+        "steps": [
+          {
+            "residue": [0.92900705596, 0.93075057898],
+            "residue_error": 0.000435133,
+            "pole_error": 0.000423817,
+            "charged_mo_error": 1.46987e-14,
+            "ground_mo_error": 0.00269703,
+            "seconds": 0.0371,
+            "peak_bytes": 837696
+          },
+          {
+            "residue": [0.92890105137, 0.930753613],
+            "residue_error": 0.000329128,
+            "pole_error": 0.000318916,
+            "charged_mo_error": 1.46987e-14,
+            "ground_mo_error": 0.00228373,
+            "seconds": 0.0383,
+            "peak_bytes": 853304
+          }
+        ]
+      },
+      "EA": {
+        "energy": [0.14065490933, 0.19445299441],
+        "size": 2024,
+        "full": 11590,
+        "projected_residual": 2.27623e-10,
+        "full_residual": 0.133199,
+        "exact_residue": [0.98261267527, 0.98135632941],
+        "steps": [
+          {
+            "residue": [0.98267346152, 0.98138358199],
+            "residue_error": 0.0000607863,
+            "pole_error": 0.0000517119,
+            "charged_mo_error": 5.55979e-16,
+            "ground_mo_error": 0.00294799,
+            "seconds": 0.0376,
+            "peak_bytes": 874200
+          },
+          {
+            "residue": [0.98266528618, 0.98138452794],
+            "residue_error": 0.0000526109,
+            "pole_error": 0.0000443915,
+            "charged_mo_error": 5.55979e-16,
+            "ground_mo_error": 0.00238611,
+            "seconds": 0.0389,
+            "peak_bytes": 889744
+          }
+        ]
+      }
+    }
+  }
+}
