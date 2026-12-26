@@ -406,7 +406,11 @@ class _Host:
             fit = _Fit(mol, df)
             return fit.grad(*_jk_terms(fit, a, d, w['co'], fac, cj, sum(c for c, _ in kterms)))
         half = [.5 * x for x in d]
-        if not ref:
+        if hasattr(mf, '_adft_skeleton'):
+            if ref:
+                de += add(w['exx_aux'], half, 1, ((1., 0.),))
+            de += mf._adft_skeleton(d, p)
+        elif not ref:
             de += add(w['scf_aux'], p, 1, hyb)
         elif w['exx_aux'] is w['scf_aux'] and hyb == ((1., 0.),):
             de += add(w['scf_aux'], [x + y for x, y in zip(p, half)], 1, hyb)
@@ -495,6 +499,8 @@ class _Device:
 
 def _exchange(mf):
     """(is KS, ((c, omega), ...)) of the reference's exact exchange."""
+    if hasattr(mf, '_adft_skeleton'):
+        return False, ()  # grid-free exchange fit with its own mixed derivative
     if not hasattr(mf, 'xc'):
         return False, ((1., 0.),)
     ni = mf._numint
