@@ -33,6 +33,7 @@ from pyscf.lib import logger
 from electrolites import caspt2_gpu as C
 from electrolites import mrpt2_sym as M
 from electrolites.fic_nevpt2_gpu import FICNEVPT2
+from electrolites.mrpt2_multistate import QDNEVPT2
 from electrolites.selected_ci import (Dets, SCIvector, _bits, _ctz, _dets, _Integrals, _jit,
                                       _pair, _pop, _search, _sgn, _slot, _targets, _threads)
 
@@ -354,6 +355,64 @@ def _strings_kernel(it, A, ptr, b, c, n, JA, jptr, JB, Z, h, g, nfam, part, part
     return sp, sx[:mm].copy(), sw[:mm].copy(), sv
 
 
+@_jit
+def _transition_kernel(x, A, ptr, b, bra, ket, n, R, tv):
+    """Add the determinants J with the alpha string x to
+
+        R[rs n^2 + pq, kl] = sum_J <J|E_rs E_pq|bra> <J|E_kl|ket>  (rs >= pq)
+        tv[pq, kl]         = sum_J <J|E_pq|bra> <J|E_kl|ket>
+
+    ``bra`` and ``ket`` belong to one list of determinants."""
+    n2 = n*n
+    n4 = n2*n2
+    size = _room(n, _pop(b[0]))
+    jb, jx, jw = np.empty(size, np.int64), np.empty(size, np.int64), np.empty(size)
+    occ, vir = np.empty(64, np.int64), np.empty(64, np.int64)
+    bound = 0
+    for ia in range(len(A)):
+        if _pop(x ^ A[ia]) <= 2:
+            bound += (ptr[ia+1]-ptr[ia])*(_pop(b[0])*(n-_pop(b[0]))+1)
+    cap = 16
+    while cap < 2*bound+2:
+        cap *= 2
+    keys, slot = np.full(cap, -1), np.empty(cap, np.int64)
+    T = np.zeros((64, n2))
+    m = 0
+    for step in range(2):                          # <J|E_kl|ket>, then the sums
+        if step and m == 0:
+            return
+        for ia in range(len(A)):
+            if _pop(x ^ A[ia]) > (4 if step else 2):
+                continue
+            for i in range(ptr[ia], ptr[ia+1]):
+                c = bra[i] if step else ket[i]
+                if c == 0:
+                    continue
+                e = _products(x, A[ia], b[i], n, occ, vir, jb, jx, jw)
+                for j in range(e):
+                    q = jx[j]
+                    if step == 0:
+                        if q < n4:
+                            continue
+                        at = _slot(keys, jb[j])
+                        if keys[at] == -1:
+                            if m == len(T):
+                                T = np.concatenate((T, np.zeros_like(T)))
+                            keys[at], slot[at] = jb[j], m
+                            m += 1
+                        T[slot[at], q-n4] += jw[j]*c
+                        continue
+                    if q < n4 and q//n2 < q % n2:
+                        continue
+                    at = _slot(keys, jb[j])
+                    if keys[at] == -1:
+                        continue
+                    t, w = T[slot[at]], jw[j]*c
+                    out = R[q] if q < n4 else tv[q-n4]
+                    for o in range(n2):
+                        out[o] += w*t[o]
+
+
 # ------------------------------------------------------------------ Python layer
 def _products_weights(h, g):
     """H = sum of these weights times E_rs E_pq and E_pq; the one-electron part."""
@@ -530,6 +589,41 @@ def dyall_strings(ci, h, g, norb, nelec, reduced=False, gpu=False, max_memory=No
     return s, e0, nri
 
 
+def transition_strings(bra, ket, norb, nelec, gpu=False, max_memory=None):
+    """The strings <bra| E..E |ket> of ``caspt2_gpu.transition_strings`` for two
+    selected-CI vectors."""
+    n, n2 = norb, norb**2
+    p, q = _dets(bra), _dets(ket)
+    if p == q:
+        dets, cb, ck = p, np.asarray(bra), np.asarray(ket)
+    else:
+        dets = p.union(q.a, q.b)
+        cb, ck = np.zeros((2, len(dets)))
+        cb[dets.find(p.a, p.b)], ck[dets.find(q.a, q.b)] = bra, ket
+    targets = _targets(dets.A, n)
+    nt = lib.num_threads()
+    memory = lib.param.MAX_MEMORY if max_memory is None else max_memory
+    nt = max(1, min(nt, int(.7*memory//(8e-6*n2**3))-1))
+    lock, todo = threading.Lock(), iter(targets)
+
+    def run(_):
+        R, tv = np.zeros((n2*n2, n2)), np.zeros((n2, n2))
+        while True:
+            with lock:
+                x = next(todo, None)
+            if x is None:
+                return R, tv
+            _transition_kernel(x, dets.A, dets.ptr, dets.b, cb, ck, n, R, tv)
+    R, tv = (sum(x) for x in zip(*_threads(run, [(k,) for k in range(nt)])))
+    xp = cp if gpu else np
+    R = _complete(xp.asarray(R), tv, n, xp).reshape((n,)*6)
+    # sum_k <E_pq bra|E_kk ket> = N <bra|E_qp|ket>
+    one = tv[:, ::n+1].sum(axis=1).reshape(n, n).T/sum(_unpack_nelec(nelec))
+    return {(): float(cb @ ck), ('E',): xp.asarray(one),
+            ('E', 'E'): C._pair(xp.asarray(tv), n),
+            ('E', 'E', 'E'): xp.ascontiguousarray(R.transpose(3, 2, 1, 0, 4, 5))}
+
+
 def truncate(ci, cut):
     """The normalized vector without the configurations of weight <= cut."""
     dets, c = _dets(ci), np.asarray(ci)
@@ -556,8 +650,25 @@ def _residual_terms(P, Q):
     return out
 
 
+def determinant_vector(mc, ci):
+    """``ci`` as a ``SCIvector``; a vector of ``ormas.ORMASSolver`` gets the
+    determinants of its space."""
+    if getattr(ci, 'dets', None) is None and hasattr(mc.fcisolver, 'space'):
+        space = mc.fcisolver.space(mc.ncas, mc.nelecas)
+        c = np.ravel(ci)
+        if len(c) != space.ndet:
+            raise ValueError(f'CI vector of length {len(c)}, not {space.ndet}')
+        a, b = space.strs(np.arange(len(c)))
+        dets = Dets(a, b)
+        out = np.empty(len(c))
+        out[dets.find(a, b)] = c
+        return SCIvector(out, dets)
+    return SCIvector(ci, _dets(ci))
+
+
 class SCINEVPT2(FICNEVPT2):
-    """FIC- and SC-NEVPT2 on a CASCI or CASSCF object with ``SelectedCI``.
+    """FIC- and SC-NEVPT2 on a CASCI or CASSCF object with ``SelectedCI`` or
+    ``ormas.ORMASSolver``, for the state ``root`` if there are several.
 
     rank   'full' (default): <P|H - E0|Q>, valid for any vector;
            'reduced': <P|[H, Q]> as in conventional NEVPT2, made symmetric.
@@ -590,10 +701,10 @@ class SCINEVPT2(FICNEVPT2):
         ci = mc.ci if ci is None else ci
         if isinstance(ci, (list, tuple)):
             ci = ci[self.root]
-        dets = _dets(ci)
-        if len(dets.spin_complete()) != len(dets):
+        ci = determinant_vector(mc, ci)
+        if len(ci.dets.spin_complete()) != len(ci):
             raise ValueError('the determinant list lacks spin partners')
-        ci = SCIvector(np.asarray(ci)/np.linalg.norm(ci), dets)
+        ci /= np.linalg.norm(ci)
         if self.tcut:
             ci = truncate(ci, self.tcut)
         self.ndet = len(ci)
@@ -604,6 +715,10 @@ class SCINEVPT2(FICNEVPT2):
             return FICNEVPT2._fock_dm1(self, mo, ci)
         from electrolites.selected_ci import SelectedCI
         return SelectedCI().make_rdm1(ci, self.mc.ncas, self.mc.nelecas)
+
+    def transition_strings(self, ci_ket):
+        return transition_strings(self.ci, ci_ket, self.mc.ncas, self.mc.nelecas,
+                                  self.backend == 'gpu', self.max_memory)
 
     def _strings(self, ci, n, nelec):
         if self.rank not in ('full', 'reduced'):
@@ -636,3 +751,25 @@ class SCINEVPT2(FICNEVPT2):
             if len(s.b):
                 self.lowest[s.cls] = min(self.lowest.get(s.cls, np.inf), float(s.b.min()))
         return e
+
+
+class SCIQDNEVPT2(QDNEVPT2):
+    """QD-NEVPT2 (``mrpt2_multistate.QDNEVPT2``) on several roots of a selected
+    CI or ORMAS reference.  Further options are those of ``SCINEVPT2``."""
+    _single_state = SCINEVPT2
+
+    def _project(self, cis):
+        if self.options.get('tcut'):
+            raise ValueError('shortened vectors do not diagonalize H: no tcut')
+        cis = [determinant_vector(self.mc, c) for c in cis]
+        s = np.array([[np.asarray(x) @ np.asarray(y) if x.dets == y.dets
+                       else np.nan for y in cis] for x in cis])
+        if not np.allclose(s, np.eye(len(cis)), atol=1e-6):
+            raise ValueError('the states must be orthonormal roots of one determinant space')
+        return cis
+
+    def _single(self, cls, root=0, ci=None, fock_dm_ao=None):
+        gpu = self.options.pop('gpu', None)
+        if gpu is not None:
+            self.options['backend'] = 'gpu' if gpu else 'cpu'
+        return QDNEVPT2._single(self, cls, root, ci, fock_dm_ao)

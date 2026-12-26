@@ -83,19 +83,13 @@ def _states(mc, states):
     e = np.asarray(getattr(mc, 'e_states', None) if
                    getattr(mc, 'e_states', None) is not None else mc.e_tot)
     roots = list(range(len(ci))) if states is None else list(states)
-    return roots, [np.asarray(ci[r]) for r in roots], e[roots]
+    return roots, [ci[r] for r in roots], e[roots]
 
 
 def transition_data(pt, ci_ket):
     """Integrals and <J| ... |ket> strings of a solved single-state
     object ``pt`` (state J), ``ci_ket`` in the reference's orbitals."""
-    mc = pt.mc
-    n, nelec = mc.ncas, mc.nelecas
-    ck = fci.addons.transform_ci_for_orbital_rotation(ci_ket, n, nelec,
-                                                       pt._uact)
-    fn = C.transition_strings if pt.backend == 'gpu' \
-        else C.host_transition_strings
-    return pt._data.transition(fn(pt.ci, ck, n, nelec))
+    return pt._data.transition(pt.transition_strings(ci_ket))
 
 
 def transition_vt(pt, ci_ket, subs=None, data=None):
@@ -169,7 +163,7 @@ class _MultiState(lib.StreamObject):
 
     def _project(self, cis):
         if not self.spin_project:
-            return cis
+            return [np.asarray(c) for c in cis]
         mc = self.mc
         return [C.spin_project(c, mc.ncas, mc.nelecas)[0] for c in cis]
 
@@ -787,6 +781,7 @@ class QDNEVPT2(_MultiState):
     """QD-NEVPT2, Van Vleck form, on SC (``contraction='sc'``, default;
     ORCA's QD-NEVPT2) or FIC first-order functions. ``backend='cpu'``
     is for small active spaces."""
+    _single_state = N.FICNEVPT2
 
     def __init__(self, mc, states=None, nfrozen=0, contraction='sc',
                  **options):
@@ -801,7 +796,7 @@ class QDNEVPT2(_MultiState):
         sc = self.contraction == 'sc'
         if self.contraction not in ('sc', 'fic'):
             raise ValueError(self.contraction)
-        pts = [self._single(N.FICNEVPT2, root=r) for r in roots]
+        pts = [self._single(self._single_state, root=r) for r in roots]
         xp = pts[0].xp
         self.pts = pts
         b = np.zeros((m, m))
