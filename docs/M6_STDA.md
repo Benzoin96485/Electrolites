@@ -203,6 +203,8 @@ not state the value for its table, and 10 eV fits. Our columns are without and w
 With the window, 12 of 14 values agree within 0.03 eV. The weak naphthalene root is 0.10 eV too low, and we
 do not know why. Our acetamide geometry is not that of the article, as TDA shows. Sulfur, phosphorus and
 porphyrin cases were not run.
+For bimane with CAM-B3LYP we obtain 4.162 eV where the article prints 3.972 eV. Our geometry was not
+verified against the article, so this 0.19 eV is unexplained.
 
 ORCA evaluates the magnetic dipole about the coordinate origin, while
 its electric origin is the center of mass. The comparison uses `origin=(0, 0, 0)`.
