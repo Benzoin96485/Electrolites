@@ -23,6 +23,8 @@ CC the modified coefficients enter every iteration. With `ccpt=True`
 the energies and amplitudes defining the estimate are unchanged and
 the modification enters the operator passed to the next step. In both
 cases this precedes vertex averaging and the final CI diagonalization.
+The [unprojected two-body block](#closed-creation-index) is replaced
+once, when returning the converged operator.
 The option requires a sequence containing SXD. For U it also affects
 the input to U. It never changes T, T†, the orbital partition, or the
 choice of perturbative singles denominator.
@@ -106,6 +108,39 @@ $H$ and $Y$ independently, switching between explicit sectors and
 direct traces and rotating closed, active and virtual orbitals are
 covered by the tests.
 
+
+## Closed creation index
+
+The default SXD CI does not expose all coefficients. Adding 1h1p or
+2h1p allows the Hamiltonian to couple states with different hole
+counts. On H5 the projected correction alone then left discrepancies
+up to 4.70 μEh. For a closed creation index $p$, define
+
+$$
+\begin{aligned}
+L'_p &= M_{wbpk}(X_{bk}-D_{bk}/2)+M_{wbkp}(D_{bk}-X_{bk}/2),\\
+K'_p &= -M_{wbpk}X_{bk}/4,\\
+R_{pi} &= f_{pb}X_{bi}-M_{ibpk}X_{bk}.
+\end{aligned}
+$$
+
+With the same convention for permutations, the additional coefficients
+to subtract are
+
+$$
+\begin{aligned}
+Q^{ap}_{wi} &= (L'_p/2+2K'_p)X_{ai},\\
+Q^{ap}_{iw} &= L'_p D_{ai}/2 + K'_p X_{ai},\\
+Q^{ap}_{ij} &= L'_p S_{aij}/2 + X_{ai}R_{pj}/4 + X_{aj}R_{pi}/2.
+\end{aligned}
+$$
+
+The terms in $R$ come from the **entire** quadratic contribution of
+$f_{pb}$ and $M_{ibpk}$ to this block. A random-tensor test checks this
+using full particle-sector matrices. To fix the other terms we compared
+the effects of adding 2h1p, 1h with 1h1p, and 1h with 2h1p separately.
+The empirical caveat above applies here too. The [class replay](M5_MR_EOM_CLASSES.md)
+includes 201 successful additional one-root checks.
 
 ## Replay of 60 ORCA calculations
 

@@ -175,6 +175,41 @@ def test_cas_only_and_frozen_core(data):
     _project_fci(frozen, 2)
 
 
+@pytest.mark.parametrize("level", ["T", "SXD"])
+def test_custom_spaces_and_rediagonalization(data, level):
+    mc = reference("H6", data["systems"]["H6"])
+    wanted = roots("H6")
+    ex = {0: (), 1: ("2h1p", "1h1p")}
+    r = mr_eom.kernel(mc, wanted, level=level, ccpt=True, excitations=ex)
+    assert r.dimensions == {0: 3, 1: 41}
+    assert r.states[0].ref_weight == pytest.approx(1.0)
+    assert set(r.states[-1].weights) == {(0, 0), (1, 1), (2, 1)}
+    _project_fci(r, 6)
+    full = r.diagonalize(wanted)
+    assert full.steps is r.steps and full.eri is r.eri
+    assert full.dimensions == ({0: 46, 1: 50} if level == "T" else {0: 14, 1: 10})
+    for spin in wanted:
+        np.testing.assert_allclose(
+            full.cas_energies[spin], r.cas_energies[spin], atol=1e-12
+        )
+    c = full.diagonalize(wanted, excitations={1: ()})
+    assert c.dimensions == {0: full.dimensions[0], 1: 1}
+    np.testing.assert_allclose(c.e_tot[:3], full.e_tot[:3], atol=1e-12)
+    np.testing.assert_allclose(c.e_tot[3:], full.cas_energies[1], atol=1e-12)
+    assert np.trace(mr_eom.density(c, 0)) == pytest.approx(6)
+    _project_fci(c, 6)
+    assert r.dimensions == {0: 3, 1: 41}
+
+
+def test_reproject_frozen(data):
+    mc = reference("LiH", data["systems"]["LiH"])
+    r = mr_eom.kernel(mc, {0: 1}, frozen=1, ccpt=True, level="T")
+    assert (r.ncore, r.ncas) == (0, 2)
+    cas = r.diagonalize({0: 3, 1: 1}, excitations=())
+    assert cas.dimensions == {0: 3, 1: 1}
+    _project_fci(cas, 2)
+
+
 def test_reject_invalid_and_unconverged(data):
     mc = reference("H4", data["systems"]["H4"])
     for kwargs in (

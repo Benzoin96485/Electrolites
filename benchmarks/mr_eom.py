@@ -115,7 +115,7 @@ def _amplitudes(log, name):
 def extract_spectrum(log, wanted, tag):
     """Collect consecutive CAS and EOM roots from each printed spin block."""
     lines = re.findall(
-        r"STATE\s+\d+:\s+Energy=\s+(-[\d.]+) Eh RefWeight=\s*([\d.]+)", log
+        r"STATE\s+\d+:\s+Energy=\s+(-?[\d.]+) Eh RefWeight=\s*([\d.]+)", log
     )
     if len(lines) != 2 * sum(wanted.values()):
         raise ValueError(f"Unexpected root count in {tag}")
@@ -125,10 +125,12 @@ def extract_spectrum(log, wanted, tag):
         ci.extend(float(e) for e, _ in lines[nr : 2 * nr])
         weights.extend(float(w) for _, w in lines[nr : 2 * nr])
         lines = lines[2 * nr :]
-    full = float(re.search(r"FINAL SINGLE POINT ENERGY\s+(-[\d.]+)", log)[1])
-    if abs(full - ci[0]) > 6e-10:
+    full = float(re.search(r"FINAL SINGLE POINT ENERGY\s+(-?[\d.]+)", log)[1])
+    # ORCA reports the lowest root across all spins, e.g. triplet CH2.
+    first = int(np.argmin(ci))
+    if abs(full - ci[first]) > 6e-10:
         raise ValueError(f"Unexpected root ordering in {tag}")
-    ci[0] = full
+    ci[first] = full
     return {"cas": cas, "ci": ci, "weights": weights}
 
 

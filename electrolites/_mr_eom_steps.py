@@ -260,7 +260,10 @@ class Transform:
         history = []
         alternate = name == "SXD" and sxd_equations == "orca7"
         if alternate:
-            from ._mr_eom_sxd import single_active_difference
+            from ._mr_eom_sxd import (
+                closed_creation_difference,
+                single_active_difference,
+            )
 
             fock, interaction = km[1][g.ia], km[2][g.iab]
             w, o, v = self.nc, slice(None, self.no), slice(self.no, None)
@@ -282,6 +285,13 @@ class Transform:
             if not np.isfinite(err):
                 raise RuntimeError(f"MR-EOM {name} residual diverged")
             if not iterative or err < tol:
+                if alternate:
+                    # This unprojected block is needed only by the final operator.
+                    c = slice(None, w)
+                    q = closed_creation_difference(fock, interaction, two, self.nc)
+                    r[v, c, o, o] -= q
+                    r[c, v, o, o] -= q.transpose(1, 0, 3, 2)
+                    out[2] = g.two(r)
                 return out, Step(
                     name,
                     iterative,

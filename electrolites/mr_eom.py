@@ -9,7 +9,7 @@ are spins S as in electrolites.mrci. Energies are in Hartree. See
 docs/M5_MR_EOM.md for conventions and the measured ORCA differences.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import comb
 from numbers import Integral, Real
 
@@ -44,6 +44,13 @@ _CLASSES = {
     "T": ((0, 0), (1, 0), (0, 1), (2, 0), (1, 1), (2, 1)),
     "SXD": ((0, 0), (1, 0), (0, 1), (2, 0)),
     "U": ((0, 0), (1, 0), (0, 1)),
+}
+_EXCITATIONS = {
+    "1h": (1, 0),
+    "1p": (0, 1),
+    "2h": (2, 0),
+    "1h1p": (1, 1),
+    "2h1p": (2, 1),
 }
 
 
@@ -83,6 +90,28 @@ class Result:
     frozen: int
     max_memory: float
     algebra: str
+    ncore: int
+    ncas: int
+
+    def diagonalize(self, roots, *, excitations=None):
+        """Resolve the stored Hamiltonian in new spin or excitation spaces.
+
+        The same defaults as kernel apply, including on a result obtained
+        with an override. No orbital selection or amplitude step is repeated.
+        """
+        ne = self.mol.nelectron - 2 * self.frozen
+        spaces = _spaces(
+            len(self.h1),
+            self.ncore,
+            self.ncore + self.ncas,
+            ne,
+            roots,
+            self.level,
+            self.max_memory,
+            excitations,
+        )
+        states, dimensions, cas = _diagonalize(spaces, self.constant, self.h1, self.eri)
+        return replace(self, states=states, dimensions=dimensions, cas_energies=cas)
 
     @property
     def e_tot(self):
@@ -301,11 +330,35 @@ def select_orbitals(mc, *, frozen=0, core_threshold=0.0, virtual_threshold=1.0):
     return choose(mc, c, frozen, core_h, dm, pair, w, thresholds)
 
 
-def _spaces(n, nc, no, ne, roots, level, max_memory):
+def _classes(level, spin, excitations):
+    if excitations is None:
+        return _CLASSES[level]
+    if isinstance(excitations, dict):
+        if spin not in excitations:
+            return _CLASSES[level]
+        excitations = excitations[spin]
+    if not isinstance(excitations, (list, tuple)) or any(
+        not isinstance(key, str) or key not in _EXCITATIONS for key in excitations
+    ):
+        raise ValueError(
+            f"Use a list or tuple of excitations from {tuple(_EXCITATIONS)}"
+        )
+    if len(set(excitations)) != len(excitations):
+        raise ValueError("Duplicate excitation class")
+    # Keep the CAS first and the same ordering as the default spaces.
+    return ((0, 0),) + tuple(v for k, v in _EXCITATIONS.items() if k in excitations)
+
+
+def _spaces(n, nc, no, ne, roots, level, max_memory, excitations=None):
     """Enumerate the selected classes and build spin projectors once."""
     if not isinstance(roots, dict) or not roots:
         raise ValueError("roots must be a nonempty {spin: count} mapping")
-    classes = _CLASSES[level]
+    if excitations is not None and level == "U":
+        raise ValueError("Custom excitations require level T or SXD")
+    if isinstance(excitations, dict) and any(
+        isinstance(s, bool) or s not in roots for s in excitations
+    ):
+        raise ValueError("Excitations must refer to a requested spin")
     for spin, nr in roots.items():
         if (
             not isinstance(spin, Real)
@@ -318,6 +371,7 @@ def _spaces(n, nc, no, ne, roots, level, max_memory):
         if not isinstance(nr, Integral) or isinstance(nr, bool) or nr <= 0:
             raise ValueError("Each requested root count must be a positive integer")
         na, nb = int(ne * 0.5 + spin), int(ne * 0.5 - spin)
+        classes = _classes(level, spin, excitations)
         det, masks, u, ref = project(n, nc, no, na, nb, classes, max_memory)
         if nr > u.shape[1]:
             raise ValueError(
@@ -358,10 +412,14 @@ def kernel(
     sxd_equations="km",
     orbital_selection=None,
     algebra="auto",
+    excitations=None,
 ):
     """Compute state-universal MR-EOM spectra from a solved CAS reference.
 
     level='T', 'SXD', 'U' stops after T|Td, T|Td|SXD or T|Td|SXD|U.
+    At T or SXD, excitations overrides the final CI classes. Supply a list
+    or tuple of '1h', '1p', '2h', '1h1p', '2h1p' or a dict mapping spins to
+    such lists. Omitted spins retain the default. An empty tuple keeps CAS only.
     ccpt=True estimates T and SXD perturbatively. U remains iterative.
     ccpt_singles='ekt' uses only the EKT term for active singles.
     sxd_equations='orca7' selects an empirical alternative to the default
@@ -422,7 +480,7 @@ def kernel(
     no = nc + mc.ncas
     ne = 2 * nc + sum(mc.nelecas)
     algebra = _backend(n, algebra)
-    spaces = list(_spaces(n, nc, no, ne, roots, level, mc.max_memory))
+    spaces = list(_spaces(n, nc, no, ne, roots, level, mc.max_memory, excitations))
     d, pair = _ensemble(mc, h, w, nc, no)
     g = TracedAlgebra(n, d, pair, no) if algebra == "traced" else Algebra(n, d, pair)
     km = g.normal([np.array([e]), g.one(h), g.two(w)])
@@ -472,4 +530,6 @@ def kernel(
         frozen,
         mc.max_memory,
         algebra,
+        nc,
+        mc.ncas,
     )
