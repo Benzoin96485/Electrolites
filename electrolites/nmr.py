@@ -197,17 +197,25 @@ def _shielding(mf, xp, kind, rsh, coords, tol, max_cycle, block_size):
     return *_expectation(mf.mol, d0, host(sum(first.d1)), coords), first.residual
 
 
+def _shielding_operators(mol, r):
+    """Second (field, moment) and first (moment) derivatives of the one-electron
+    Hamiltonian of London orbitals for a moment at r. The first is real and enters with
+    its symmetric part only, the second is imaginary and antisymmetric."""
+    n = mol.nao
+    with mol.with_rinv_origin(r):
+        a = mol.intor('int1e_giao_a11part', comp=9).reshape(3, 3, n, n)
+        a = a-np.eye(3)[:, :, None, None]*np.einsum('xxij->ij', a)
+        a += mol.intor('int1e_a01gp', comp=9).reshape(3, 3, n, n)
+        return a, mol.intor_asymmetric('int1e_prinvxp', 3)
+
+
 def _expectation(mol, d0, d1, coords):
     """Diamagnetic and paramagnetic shieldings in ppm of the density d0 and its
     imaginary first-order part d1, of which only the antisymmetric part counts."""
     dia, para = [], []
     for r in coords:
-        with mol.with_rinv_origin(r):
-            a = np.einsum('xij,ij->x', mol.intor('int1e_giao_a11part', comp=9), d0).reshape(3, 3)
-            a -= np.eye(3)*np.trace(a)
-            a += np.einsum('xij,ij->x', mol.intor('int1e_a01gp', comp=9), d0).reshape(3, 3)
-            h = mol.intor_asymmetric('int1e_prinvxp', 3)
-        dia.append(a)
+        a, h = _shielding_operators(mol, r)
+        dia.append(np.einsum('xyij,ij->xy', a, d0))
         para.append(2*np.einsum('xji,yij->xy', d1, h))
     return np.array(dia)*PPM, np.array(para)*PPM
 

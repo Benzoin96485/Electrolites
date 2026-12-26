@@ -90,7 +90,9 @@ Atoms and orbitals count from 0. Core orbitals are implied in `structure`.
 * Deletions for all these SCF types. A density functional is not made for such densities.
 * The `.47` file follows section B.7 of the public NBO 7 manual.
 
-Not implemented: natural resonance theory, natural chemical shielding, steric and dipole analysis, bonds over
+[Natural chemical shielding](M3_NCS.md) is a separate module.
+
+Not implemented: natural resonance theory, steric and dipole analysis, bonds over
 more than three atoms, hybrid directions, complex or periodic densities.
 
 ## Validation
@@ -136,7 +138,8 @@ ORCA 7.0.0 skips the analysis without the external program. Its manual prints NB
 The SCF energy is the same. NBO 3.0 and JANPA agree with this module for the same molecules, so newer versions
 of the NBO program appear to use a changed NAO procedure. The printed core occupancies (almost exactly 2) suggest
 that the cores are treated differently. The public manual does not describe the change. It was not guessed, and the 1985 definition
-is kept. Compare natural charges only between results of the same procedure.
+is kept. The [shielding of the core orbitals](M3_NCS.md) shows the same change between NBO 4.0 and NBO 7.
+Compare natural charges only between results of the same procedure.
 
 ## Limits
 
