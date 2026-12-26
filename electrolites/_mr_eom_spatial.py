@@ -74,9 +74,11 @@ _TARGETS = {
 }
 
 
-@lru_cache(maxsize=8)
-def _plan(name, n, nc, no, partial):
+@lru_cache(maxsize=12)
+def _plan(name, n, nc, no, partial, alternate=False):
     """Prepare einsum paths and slices without holding any molecular data."""
+    if alternate and not partial:
+        raise ValueError("Alternative links are defined only for the SXD residual")
     window = {
         CORE: slice(0, nc),
         ACTIVE: slice(nc, no),
@@ -85,7 +87,7 @@ def _plan(name, n, nc, no, partial):
         ALL: slice(0, n),
     }
     plan = []
-    for weight, args, (out, spaces) in expressions(name):
+    for weight, args, (out, spaces) in expressions(name, alternate):
         for target in _TARGETS[name] if partial else (spaces,):
             if len(target) != len(spaces):
                 continue

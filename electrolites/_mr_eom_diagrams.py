@@ -132,13 +132,28 @@ def _key(p, links, symmetries):
     return min(map(relabel, symmetries))
 
 
-def _diagrams(name, sizes):
+def _sxd_difference(owner, p, links):
+    """Selected links of -Y(left) H Y(right) in the SXD residual.
+
+    Link endpoints 0, 1, 2 belong to H, Y(left), Y(right). A four-leg
+    cumulant is a single link for this connectivity test.
+    """
+    generators = False
+    for _, *sites in links:
+        touched = {owner[j] for i in sites for j in (i, p[i])}
+        if 0 in touched and 1 in touched:
+            return False
+        generators |= 1 in touched and 2 in touched
+    return generators
+
+
+def _diagrams(name, sizes, alternate):
     normal = name == "SXD"
     owner = tuple(j for j, count in enumerate(sizes) for _ in range(count))
     domains = ((ALL, ALL),) * sizes[0] + sum((_LINES[name][:m] for m in sizes[1:]), ())
     symmetries = tuple(_symmetries(sizes, normal))
     orders = [
-        (tuple(order[j] for j in owner), weight)
+        (tuple(order[j] for j in owner), weight, alternate and order == (1, 0, 2))
         for order, weight in _orders(sizes, normal)
     ]
     # The SXD vertex is oriented with the virtual line first. The other
@@ -152,8 +167,10 @@ def _diagrams(name, sizes):
             if any(not (domains[i][0] & domains[p[i]][1]) for i in rest):
                 continue
             terms = Counter()
-            for group, weight in orders:
+            for group, weight, select in orders:
                 for links, sign in _links(domains, group, p, rest):
+                    if select and _sxd_difference(owner, p, links):
+                        continue
                     terms[links] += sign * weight
             for links, v in terms.items():
                 if v:
@@ -235,16 +252,18 @@ def _restrict(name, sizes, links):
     )
 
 
-@lru_cache(maxsize=4)
-def expressions(name):
+@lru_cache(maxsize=5)
+def expressions(name, alternate=False):
     """Coefficient, operands and result for every nonzero spatial diagram."""
+    if alternate and name != "SXD":
+        raise ValueError("The alternative link selection applies only to SXD")
     ranks = (1, 2) if name in ("T", "Td") else (2,)
     terms = Counter()
     for order in (1, 2):
         for sizes in product((1, 2), *([ranks] * order)):
             if order == 2 and sizes[1] > sizes[2]:
                 continue
-            for links, weight in _diagrams(name, sizes):
+            for links, weight in _diagrams(name, sizes, alternate):
                 graph = _restrict(name, sizes, links)
                 if graph is not None:
                     terms[graph] += weight
