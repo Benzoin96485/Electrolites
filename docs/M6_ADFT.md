@@ -15,8 +15,9 @@ beta = multipole.hyperpolarizability(mf)
 td = mf.TDDFT().run(nstates=5, conv_tol=1e-9, max_cycle=120)
 assert all(td.converged)
 energies, strengths = td.e, td.oscillator_strength()
-hess = mf.Hessian(step=.002, order=4)
+hess = mf.Hessian(analytic=True)
 force_constants = hess.kernel()
+dipole_derivatives = hess.dipole_derivatives
 mp = mf.RPA(auxbasis='def2-svp-ri', exx='exact', nw=70, x0=2.5).run()
 energy, relaxed_dm, gradient_rpa = mp.e_tot, mp.make_rdm1(), mp.gradient()
 ```
@@ -56,7 +57,7 @@ The total Coulomb term uses `D = Σσ Pσ`, `r_P = Σμν D_μν (μν|P)`, `J_P
 
 `mf.TDA()` and `mf.TDDFT()` handle spin-conserving excitations, including restricted triplets via `singlet=False`. The iterative solver applies the induced AO potential. Its `get_ab()` separately constructs the occupied–virtual matrices using transformed three-index integrals. In this real local kernel `A = Δ + B`. The B matrix contains the Coulomb kernel between both spin channels and `C O_iaᵀ M⁻¹ O_jb` within a spin. Restricted singlets double the Coulomb contribution, triplets omit it. Check every root's `converged` flag. If the default search stalls, the iterative solver can retry with one extra root and check all residuals. The benchmark requests five and compares the first four. `td.Gradients().kernel(state=1)` returns a relaxed analytical gradient of the first excited total energy for an isolated root. For small systems, `td.dense_kernel(nstates=4)` gives the full-matrix solution and checks the lowest eigenvalue. See [orbital selection and the ORCA excited-state gradient checks](M6_ADFT_EXCITATION.md).
 
-`mf.Hessian().kernel()` uses second- or fourth-order central differences of fully reconverged gradients, starting each calculation from the original density. It returns a symmetrized `(natm, natm, 3, 3)` array. Inspect `max_asymmetry` and `min_overlap` for the raw transpose mismatch and minimum singular value of occupied overlaps. A severe change of occupied space (minimum below 0.5) raises an error. Near degeneracies require explicit state checks. For example, a degenerate OH doublet can have a singular electric response even when the ground-state energy converges.
+`mf.Hessian(analytic=True)` computes the [analytical Hessian and dipole derivatives](M6_ADFT_HESSIAN.md), including both auxiliary responses and orbital relaxation. The default `mf.Hessian().kernel()` uses second- or fourth-order central differences of fully reconverged gradients, starting each calculation from the original density. It returns a symmetrized `(natm, natm, 3, 3)` array. Inspect `max_asymmetry` and `min_overlap` for the raw transpose mismatch and minimum singular value of occupied overlaps. A severe change of occupied space (minimum below 0.5) raises an error. Near degeneracies require explicit state checks. For example, a degenerate OH doublet can have a singular electric response even when the ground-state energy converges.
 
 `mf.RPA()` uses [the regular RI-RPA implementation](M3_RPA.md). Its default exchange reference on ADFT orbitals is conventional four-center HF energy. The correlation fit (`auxbasis` on the RPA object) is independent of the SCF J fit. The relaxed density and dipole use the ADFT kernel in the Z-vector solve. The RPA gradient needs the skeleton derivative of `Tr p V_ADFT[d]` for relaxed difference density p. The implementation varies the full fitted gradient along p, including `δa`, `δb` and the Coulomb metric response. This is distinct from an HF derivative with the ADFT orbitals inserted. The checks cover direct RPA, including frozen core and optional fitted EXX. No ADFT-specific σ-functional calibration is supplied.
 
