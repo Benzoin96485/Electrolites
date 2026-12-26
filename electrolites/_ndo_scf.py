@@ -302,10 +302,12 @@ class _ValenceSCF(lib.StreamObject):
         return np.array([a.core-d.diagonal()[lo:hi].sum()
                          for a, lo, hi in zip(self._atoms, starts, starts[1:])])
 
-    def cis(self, nroots=None, *, singlet=None, dipole='gaussian', frozen=0, nvir=None):
-        """Spin-adapted RHF or spin-conserving UHF valence CIS."""
+    def cis(self, nroots=None, *, singlet=None, dipole='gaussian', frozen=0, nvir=None,
+            solver='dense', **solver_options):
+        """RHF or UHF valence CIS. See ndo_post.cis for Davidson options."""
         from .ndo_post import cis
-        return cis(self, nroots, singlet=singlet, dipole=dipole, frozen=frozen, nvir=nvir)
+        return cis(self, nroots, singlet=singlet, dipole=dipole, frozen=frozen, nvir=nvir,
+                   solver=solver, **solver_options)
 
     def cis_gradient(self, root=1, **kwargs):
         """Analytic gradient and response diagnostics for one isolated CIS root."""
@@ -317,7 +319,7 @@ class _ValenceSCF(lib.StreamObject):
         from .ndo_post import mp2
         return mp2(self, frozen=frozen, nvir=nvir)
 
-    def stability(self, *, spin_breaking=False):
-        """Test real orbital rotations in the orthonormal valence basis."""
+    def stability(self, *, spin_breaking=False, solver='dense', **solver_options):
+        """Test real orbital rotations with dense or matrix-free A+B."""
         from .ndo_post import stability
-        return stability(self, spin_breaking=spin_breaking)
+        return stability(self, spin_breaking=spin_breaking, solver=solver, **solver_options)

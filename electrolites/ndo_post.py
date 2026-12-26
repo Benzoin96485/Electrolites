@@ -1,8 +1,8 @@
 """Valence CIS, electric transition moments and canonical MP2 for NDO.
 
-Only the required MO blocks are formed. Matrix construction and solution
-use the selected SCF backend. Results are returned as host arrays in
-atomic units. See docs/M6_NDO.md for conventions and validation.
+Dense MO blocks or matrix-free CIS and orbital response use the selected
+SCF backend. Results are host arrays in atomic units. See docs/M6_NDO.md
+and docs/M6_NDO_DAVIDSON.md for conventions and validation.
 """
 from dataclasses import dataclass
 from math import factorial, sqrt
@@ -14,6 +14,7 @@ from scipy.linalg import expm
 
 from ._ndo_integrals import _density, _QUAD
 from ._population import host
+from .ndo_davidson import DavidsonInfo, solve as _davidson
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,7 @@ class CISResult:
     oscillator_strengths: np.ndarray
     multiplicity: int | None
     spin_square: np.ndarray
+    diagnostics: DavidsonInfo | None = None
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,7 @@ class StabilityResult:
     curvature: float
     rotations: tuple
     spin_breaking: bool
+    diagnostics: DavidsonInfo | None = None
 
     @property
     def stable(self):
@@ -212,24 +215,38 @@ def _response(mf, blocks, mult, *, static=False):
     return (h+h.T)*.5
 
 
-def stability(mf, *, spin_breaking=False):
-    """Lowest real RHF/UHF curvature. No complex or spin-flip rotations."""
+def _eigenpairs(mf, blocks, mult, nroots, solver, options, *, static=False):
+    if solver == 'davidson':
+        return _davidson(mf, blocks, mult, nroots, static=static, **options)
+    if solver != 'dense':
+        raise ValueError("choose solver='dense' or solver='davidson'")
+    if options:
+        raise ValueError('iterative solver controls require solver="davidson"')
+    _check_memory(mf, sum(gap.size for _, _, gap in blocks))
+    e, v = mf._xp.linalg.eigh(_response(mf, blocks, mult, static=static))
+    return e[:nroots], v[:, :nroots], None
+
+
+def stability(mf, *, spin_breaking=False, solver='dense', **solver_options):
+    """Lowest real RHF/UHF curvature. No complex or spin-flip rotations.
+
+    solver='davidson' accepts the CIS iteration options. Its diagnostics
+    refer to A+B, before multiplication by 4 for RHF or 2 for UHF.
+    """
     if not isinstance(spin_breaking, (bool, np.bool_)) or (mf.unrestricted and spin_breaking):
         raise ValueError('spin_breaking=True requires a restricted reference')
     blocks = _spaces(mf, 0, None)
     size = sum(gap.size for _, _, gap in blocks)
     if not size:
         raise ValueError('no occupied-virtual rotations')
-    _check_memory(mf, size)
     mult = None if mf.unrestricted else (3 if spin_breaking else 1)
-    h = _response(mf, blocks, mult, static=True)
-    e, modes = mf._xp.linalg.eigh(h)
+    e, modes, info = _eigenpairs(mf, blocks, mult, 1, solver, solver_options, static=True)
     rotations = []
     start = 0
     for _, _, gap in blocks:
         rotations.append(host(modes[start:start+gap.size, 0]).reshape(gap.shape).copy())
         start += gap.size
-    return StabilityResult(2*mf._fac*float(e[0]), tuple(rotations), bool(spin_breaking))
+    return StabilityResult(2*mf._fac*float(e[0]), tuple(rotations), bool(spin_breaking), info)
 
 
 def _spin_square(mf, amplitudes, frozen):
@@ -262,13 +279,20 @@ def _spin_square(mf, amplitudes, frozen):
     return out
 
 
-def cis(mf, nroots=None, *, singlet=None, dipole='gaussian', frozen=0, nvir=None):
+def cis(mf, nroots=None, *, singlet=None, dipole='gaussian', frozen=0, nvir=None,
+        solver='dense', **solver_options):
     """Valence singles from an RHF or UHF reference.
 
     Request RHF triplets with singlet=False. Triplet transition moments
     from a singlet vanish in this spin-free model. A negative eigenvalue
     is retained as a reference-instability diagnostic. It has no absorption
     strength. Frozen counts are per spin in the valence basis.
+
+    solver='dense' returns the requested roots or the entire spectrum.
+    solver='davidson' requires nroots and accepts tol (residual in Eh),
+    max_cycle, max_space, block_size, nguess, guard_roots and seed.
+    Only the iterative path returns diagnostics, including guard residuals.
+    See docs/M6_NDO_DAVIDSON.md for defaults and root coverage limits.
     """
     if dipole not in ('gaussian', 'lowdin', 'ndo'):
         raise ValueError('choose gaussian, lowdin or ndo dipole integrals')
@@ -282,10 +306,11 @@ def cis(mf, nroots=None, *, singlet=None, dipole='gaussian', frozen=0, nvir=None
     size = sum(gap.size for _, _, gap in blocks)
     if not size:
         raise ValueError('no occupied-to-virtual excitations in this space')
+    if nroots is None and solver == 'davidson':
+        raise ValueError('specify nroots for matrix-free CIS')
     nroots = size if nroots is None else _integer(nroots, 1, size, 'nroots')
-    _check_memory(mf, size)
     xp = mf._xp
-    energies, vec = xp.linalg.eigh(_response(mf, blocks, mult))
+    energies, vec, info = _eigenpairs(mf, blocks, mult, nroots, solver, solver_options)
     e = host(energies[:nroots])
     amplitudes = []
     mu = np.zeros((nroots, 3))
@@ -303,7 +328,7 @@ def cis(mf, nroots=None, *, singlet=None, dipole='gaussian', frozen=0, nvir=None
     f = (2./3)*np.maximum(e, 0.)*(mu**2).sum(axis=1)
     ss = (_spin_square(mf, amplitudes, frozen) if mf.unrestricted
           else np.full(nroots, (mult**2-1)/4))
-    return CISResult(e, tuple(amplitudes), mu, f, mult, ss)
+    return CISResult(e, tuple(amplitudes), mu, f, mult, ss, info)
 
 
 def mp2(mf, *, frozen=0, nvir=None):
