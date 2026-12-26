@@ -2659,6 +2659,27 @@ active CI and density prescreening. The [matched local and RI-FIC
 comparison](M5_DLPNO_NEVPT2.md#separating-ci-and-density-prescreening-errors)
 does not implicate the PNO truncation or an error in ORCA.
 
+### Local class H in separated fragments
+
+For [CH₂ and water at 9.5 Å](M5_DLPNO_NEVPT2_H.md), the iterated H
+term in ORCA 7.0.0 is −0.326192303874 Eh. With a global auxiliary
+space and no PNO truncation, a positive-definite ordered-pair problem
+gives a lower bound of −0.254953544324 Eh for any projected minimum.
+The dipole correction is separate. The computed value falls below that
+bound by 71.24 mEh. Reversing the fragment order changes the result by
+7.77 mEh. Disabling either H pair screening or the PAO restriction
+eliminates the large discrepancy.
+
+For [26 waters and CH₂](M5_DLPNO_NEVPT2_H.md#local-terms-at-81-atoms),
+the CPU and GPU full RI-FIC energies agree with ORCA within 3.4 nEh.
+The default local H projection in ORCA falls 0.4614 Eh below the
+bound for the measured local source error. At zero pair threshold
+the large excursion disappears. A smaller −35.462582 μEh difference
+tracks the initial energy sum of 3,351 pairs retaining no PNOs,
+−35.462157 μEh. This energy also enters the PNO tail. The checks
+distinguish the two effects and leave their internal cause open.
+Electrolites checks PAO coverage and counts the tail once.
+
 ## Semiempirical CIS excited-state gradients
 
 Across [104 isolated positive roots](M6_NDO_CIS_GRAD.md#orca-700-cis-engrad-discrepancy)
