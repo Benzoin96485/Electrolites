@@ -10,6 +10,7 @@ import numpy as np
 from . import bt_eom, local_ee_pair as ee, local_eom as le, local_eom_ri as ri
 from ._local_ee_pair_density import _singles, _source, _strip
 from ._local_ee_pair_refine import Bulk
+from ._local_eom_pair_lambda import FockModel
 from ._local_eom_pair_reference import PairReference
 from ._local_eom_ri_factors import contract as ein
 from ._local_eom_space import _array, _integer
@@ -31,6 +32,7 @@ class Bra:
     full_residual: float | None
     singles_residual: float
     cache_bytes: int
+    matvecs: int = 0
 
 
 @dataclass(frozen=True)
@@ -59,7 +61,7 @@ def _disconnected(space, dual, singles):
     return (2*space.occupied @ y).reshape(len(dual), -1)
 
 
-def _assess(problem, dual, singles, source, add, coverage):
+def _assess(problem, dual, singles, source, add, coverage, model=None, observers=()):
     """Stream a complete transpose residual, with at most one target pair."""
     op = problem._direct
     space = op.space
@@ -72,41 +74,60 @@ def _assess(problem, dual, singles, source, add, coverage):
         a, _ = op._pair(p, eye, args, True)
         a += op.h.j[p.i, p.j]
         total += (1 if p.i == p.j else 2)*np.sum(a*a)
+        if model is not None and p.q.shape[1] < space.nvir:
+            a = model.correction(p, a)
+            for observer in observers:
+                observer.accumulate(p.i, p.j, a[0])
+                if p.i != p.j:
+                    observer.accumulate(p.j, p.i, a[0].T)
         if select:
             select.observe(p, [(a, None)])
     return float(np.sqrt(total)), select.finish() if select else space
 
 
-def _steps(reference, space, *, mode, backend, cache_mb, tile, tol, max_cycle,
-           target=None, add=0, max_steps=1, coverage=1., check_full=True):
+def _linear(p, space, singles, source, tol, max_cycle, guess=None):
+    """Solve a retained transpose system, optionally for a correction."""
     _integer(max_cycle, 'max_cycle')
     if not np.isfinite(tol) or tol <= 0:
         raise ValueError('tol must be finite and positive')
-    p = ee.Problem(reference, tile=tile, mode=mode, backend=backend, cache_mb=cache_mb)
-    if space is None:
-        space = p.local_space()
-    p.prepare(space)
-    singles = _singles(p._h)
-    steps = []
+    calls = 0
 
     def transpose(rows):
+        nonlocal calls
+        calls += len(rows)
         rows = np.asarray(rows)
         y = p.action(space, rows, left=True)
         y[:, :space.ns] += _disconnected(space, rows, singles)
         return y
 
+    x, error = bt_eom._lambda(transpose, source, p._diag, tol, max_cycle, guess=guess)
+    return x, error, calls
+
+
+def _steps(reference, space, *, mode, backend, cache_mb, tile, tol, max_cycle,
+           target=None, add=0, max_steps=1, coverage=1., check_full=True,
+           weight='residual', min_gap=.01, warm_start=False):
+    p = ee.Problem(reference, tile=tile, mode=mode, backend=backend, cache_mb=cache_mb)
+    if space is None:
+        space = p.local_space()
+    p.prepare(space)
+    singles = _singles(p._h)
+    steps, guess = [], None
     for step in range(max_steps):
         p.prepare(space)
         source = _source(p._h, space)
-        x, error = bt_eom._lambda(transpose, source, p._diag, tol, max_cycle)
+        x, error, calls = _linear(p, space, singles, source, tol, max_cycle, guess)
         full, larger = None, space
         if check_full:
-            full, larger = _assess(p, x[None], singles, source,
-                                   add if step+1 < max_steps else 0, coverage)
+            count = add if step+1 < max_steps else 0
+            model = FockModel(reference, min_gap) if count and weight == 'amplitude' else None
+            full, larger = _assess(p, x[None], singles, source, count, coverage, model)
         steps.append(Bra(reference, space, space.metric(x, inverse=True),
-                         float(error), full, float(np.linalg.norm(singles)), p.cache_bytes))
+                         float(error), full, float(np.linalg.norm(singles)), p.cache_bytes, calls))
         if target is None or full <= target or larger.size <= space.size:
             break
+        if warm_start:
+            guess = larger.project(space, x)
         space = larger
     return tuple(steps)
 
@@ -124,12 +145,15 @@ def solve_lambda(reference, space=None, *, mode='direct', backend='cpu', tile=32
 
 
 def refine_lambda(reference, space=None, *, target, add=1, max_steps=10, coverage=1.,
+                  weight='residual', min_gap=.01, warm_start=False,
                   mode='direct', backend='cpu', tile=32, cache_mb=None, tol=1e-9,
                   max_cycle=100):
     """Enlarge the Lambda domains by the leading external residual modes.
 
     coverage in (0, 1] selects a fraction of their summed squared weight,
-    ranked by weight per added coordinate. Inspect Path.converged.
+    ranked by weight per added coordinate. weight='amplitude' uses a
+    pair Fock inverse before selection. warm_start transfers the previous
+    solution. The stopping criterion always uses the full raw residual.
     """
     for value, name in ((add, 'add'), (max_steps, 'max_steps')):
         _integer(value, name)
@@ -137,9 +161,14 @@ def refine_lambda(reference, space=None, *, target, add=1, max_steps=10, coverag
         raise ValueError('target must be finite and positive')
     if not 0 < coverage <= 1:
         raise ValueError('coverage must be in (0, 1]')
+    if weight not in ('residual', 'amplitude'):
+        raise ValueError("use weight='residual' or 'amplitude'")
+    if not isinstance(warm_start, bool):
+        raise ValueError('warm_start must be a bool')
     steps = _steps(reference, space, mode=mode, backend=backend, cache_mb=cache_mb,
                    tile=tile, tol=tol, max_cycle=max_cycle, target=target, add=add,
-                   max_steps=max_steps, coverage=coverage)
+                   max_steps=max_steps, coverage=coverage, weight=weight,
+                   min_gap=min_gap, warm_start=warm_start)
     return Path(steps, target)
 
 

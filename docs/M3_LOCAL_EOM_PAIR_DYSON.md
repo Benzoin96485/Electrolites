@@ -9,6 +9,11 @@ of the [reconstructed reference](M3_LOCAL_EOM.md), with a separate and
 controllable projection for \(\Lambda\). A single bra serves both sectors
 and any number of charged states on that reference.
 
+An optional [external Lambda estimate](M3_LOCAL_EOM_PAIR_RESPONSE.md)
+adds a Fock inverse on omitted pairs and the induced response of the
+retained amplitudes. The latter can matter even when only strong
+Dyson lines are of interest.
+
 ## Example
 
 Given a completed restricted DLPNO-CCSD `solver`, first check the
@@ -48,6 +53,8 @@ for sector in ('IP', 'EA'):
   coordinate. A step limit or an exhausted set of directions can
   leave `path.converged` false. The target is an absolute dual
   residual in Eh, with no rigorous conversion to a residue error.
+  For optional Fock weighting and reuse of the previous solution,
+  see [alternative domain selection](M3_LOCAL_EOM_PAIR_RESPONSE.md).
 * For full charged vectors use `p.solve(space, 2, dyson=bra)` and
   read `result.dyson`. The explicit bra records the Lambda space
   and any residual left outside it. The `dyson='fixed_t'` shorthand
