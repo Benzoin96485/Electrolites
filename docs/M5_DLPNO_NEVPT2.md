@@ -19,6 +19,11 @@ r.e_tot, r.e_corr, r.e_class, r.residuals
 r.ranks['H'], r.ranks['G'], r.timings
 full = dlpno_nevpt2(mc, nfrozen=1, auxbasis='cc-pvdz-ri',
                     t_cut_pno=0, t_cut_do=0, t_cut_mkn=0)
+local = dlpno_nevpt2(mc, nfrozen=1, auxbasis='cc-pvdz-ri',
+                     extend_diagonal=True, pao_tol=1e-8, t_cut_doij=1e-5,
+                     t_cut_multipole=1e-6, t_cut_fock=1e-5)
+local.ri_storage, local.ri_entries, local.dense_ri_entries
+local.multipole_skipped, local.fock_links, local.residual_bounds
 ```
 
 Energies are in hartree. `root` and `nfrozen` index the supplied reference.
@@ -98,16 +103,22 @@ the G error at $10^{-6}$ from below $10^{-12}$ to $9.16\times10^{-7}$ Eh.
   it requests direct Coulomb exchange builds for small systems. With a
   density-fitted reference the default follows its auxiliary basis.
   `t_cut_mkn` defaults to 0.001 and screens the fitting centres by
-  Mulliken contributions. The inverse metric is constructed in each
+  ordinary Mulliken populations $\sum_{\mu\in A} C_{\mu i}(S C)_{\mu i}$,
+  testing their absolute values. The inverse metric is constructed in each
   retained auxiliary domain. Active orbitals share a domain union.
+- `extend_diagonal=True` gives the diagonal H and E pairs the PAO and
+  fitting union of $i$ and the active orbitals. H also generates the
+  PNOs for D. The $ii$ integrals in B only need the fitting domain of $i$.
+  The default keeps the smaller $i$ domain for all diagonal pairs.
 - `t_cut_pno` defaults to $10^{-8}$. Positive cutoffs keep populations
   strictly above the threshold. Zero bypasses the rank selection entirely.
   `ranks[cls][key]` reports (PAO count, retained count). A G key is
   `(i, removal_index)`, indexed by `g_shifts`. Other keys contain only
   the hole indices. `return_spaces=True` retains the local columns for
   nonempty blocks as `spaces[cls, key]` in the input virtual MO basis.
-- `projected` contains stationary Hylleraas energies in the retained
-  spaces. `pno_tail` is the initial PAO energy minus the contraction of
+- `projected` contains stationary Hylleraas energies for the packed equations.
+  The optional directed E equation uses the contraction below. `pno_tail`
+  is the initial PAO energy minus the contraction of
   the projected source with the **projected initial PAO amplitudes**.
   Recomputing diagonal amplitudes after projection changes this estimate.
   `pno_correction=False` omits it. The reported `norm` is the squared
@@ -119,14 +130,126 @@ the G error at $10^{-6}$ from below $10^{-12}$ to $9.16\times10^{-7}$ Eh.
   falls below `t_cut_pre` (default $10^{-6}$ Eh). This bound applies
   only to the dipole model. For a skipped pair the oriented dipoles
   give a strongly contracted `dipole_tail`. The default keeps all pairs.
-- `e_class` includes both enabled tails. At fixed RI domains, metric
-  cutoff and pair list, only the uncorrected projected energy has the
-  nested-space variational property as the PNO cutoff decreases.
+- `e_class` adds the enabled PNO, dipole and strongly contracted tails to
+  `projected`. At fixed RI domains, metric cutoff and pair list, the
+  uncorrected packed equation has a nested-space variational property as
+  the PNO cutoff decreases. Asymmetric E screening can break this property.
 - `thresh` defaults to $10^{-6}$ on the unscaled active metric for
   distinct labels. This choice gives a common internal basis in the
   localized equations. Cases where the rescaled repeated-label metric
   straddles the cutoff can differ from a canonical implementation
   filtering each repeated-label block separately.
+
+## Class screening
+
+`t_cut_multipole` defaults to zero. A positive value in Eh applies
+class-specific dipole screening to A, B and E independently of the DOI
+condition. It follows the optional joint B/E/H test. A pair already
+removed there receives no further screening. `multipole_skipped` records
+each ordered key and its estimate. `dipole_tail` sums all dipole estimates
+per class. The two-body estimate uses the orbital-centre separation $R$
+and transition moments $d,e$,
+
+```math
+K_\mathrm{test}=\frac{2|d||e|}{R^3},\qquad
+K_\mathrm{tail}=\frac{d\cdot e-3(d\cdot\hat R)(e\cdot\hat R)}{R^3}.
+```
+
+The test propagates absolute values through the active map. For A, each
+$(it|uv)$ uses centres $i,u$ and moments of $it,uv$ about the molecular
+centre of mass with average atomic masses. The $u=v$ moments make this
+origin choice consequential. A includes the one-body source. For B, both
+orders use the same estimate per direction. Coincident centres bypass
+the estimate. These prescriptions are numerical choices validated on
+the archive below. A dipole estimate can miss higher multipoles and
+short-range penetration. It supplies no rigorous energy error bound.
+
+For E, test $(ia|jt)$ with $a$ in the PAO space of $i$ and ignore exchange
+in the estimate, as in Guo et al., Eqs. (24)–(26). Test $ji$ separately.
+The retained amplitudes use the pair PNOs. In the normalized direct
+one-hole channels let $b_{ij}$ denote the direct source including the
+square root of the spin factor 2. Solve on retained **ordered** keys
+and evaluate
+
+```math
+A_\mathrm{kept} x=-b_\mathrm{kept},\qquad
+E_E^\mathrm{proj}=\sum_{ij\ \mathrm{kept}}
+     (b_{ij}-\tfrac12 b_{ji})^T x_{ij}.
+```
+
+The missing $x_{ji}$ is zero but $b_{ji}$ still enters this contraction.
+The PNO correction uses the same left factor. The physical norm uses
+$x_{ij}^T(x_{ij}-x_{ji}/2)$ with the appropriate domain overlap. The
+solver reports residuals for the direct equations. With both directions
+retained the energy, PNO correction and physical norm match the packed
+equations. If the active overlap filter leaves inconsistent exchange
+parities, the directed form raises an error. Lower `thresh` in that case.
+
+An independent option `t_cut_sc` (default zero, Eh) tests the packed A,
+B, D, E, G and H keys **after** local integrals have been built. It can
+save PNO and solver work. For either class screen the strongly contracted
+estimate in a semicanonical basis uses one state per external tuple $p$.
+For projected source $v_{rp}$ and diagonal denominator $D_{rp}$ it is
+
+```math
+E_\mathrm{SC}=-\sum_p
+\frac{(\sum_r |v_{rp}|^2)^2}{\sum_r |v_{rp}|^2 D_{rp}}.
+```
+
+Zero sources contribute zero. G combines all removal roots before taking
+this quotient. A packed pair includes both orders. Keys with
+$|E_\mathrm{SC}|$ below the threshold are omitted from iteration and added
+in `sc_tail`, with per-key estimates in `sc_skipped`. A partially screened
+E key bypasses the packed test. C and F have no inactive index. The
+local SC estimate depends on orbital choice. It is distinct from a
+canonical strongly contracted calculation and from the dipole test.
+
+## Sparse integral storage and Fock links
+
+`ri_storage='auto'` selects block-sparse RI when PAO and fit thresholds
+are active and the planned table has fewer real numbers than dense RI.
+The explicit settings `'dense'` and `'sparse'` require a fitting basis.
+Both give the same integral approximation for a fixed set of domains.
+The direct path remains available for an unfitted reference.
+
+1. Decide the B/E/H joint pair list before integral setup. Include each
+   mixed and active task. For each required auxiliary atom $Q$ and
+   internal orbital $i$, form the union of the raw PAO columns used
+   together with $(Q,i)$. A bit per raw column suffices during planning.
+2. Evaluate small batches of AO three-centre integrals and contract both
+   orbital indices. Store $(Q|i\tilde\mu)$ for that union and $(Q|it)$ for
+   active $t$. `ri_entries` counts the resulting real numbers and
+   `dense_ri_entries` counts the internal × AO × auxiliary alternative.
+3. Gather each pair's columns and apply the PAO overlap and Fock rotations.
+   Build the Coulomb metric on the pair's fitting atoms, apply its Cholesky
+   factor and form the local exchange block. At most four previous metric
+   factors are cached. `fit_sizes` lists sizes in evaluation order and
+   includes any extra diagonal B fits.
+
+For fitted references the core orbitals and the natural orbitals of the
+active density supply exact low-rank factors to the DF exchange builder.
+No active occupation truncation is introduced.
+
+The solver generates Fock links between existing keys sharing every
+index but one. `t_cut_fock` (default zero, Eh) drops links with
+$|F_{ik}|$ below the cutoff. `fock_links` counts retained and dropped
+directed terms per class. `residuals` measures convergence with this
+cutoff. To bound the residual with all links in the **same retained
+spaces**, sum the absolute dropped coefficients in each block row and
+column, including packed weights. With maximum sums $R,C$, overlap
+projection and exchange parity have operator norm at most one, so
+
+```math
+\|r_\mathrm{all}\|_2\ \leq\ \|r_\mathrm{kept}\|_2+\sqrt{RC}\|x\|_2.
+```
+
+`residual_bounds` combines independent removal groups in quadrature.
+The bound concerns the linear solve. It excludes pair, PAO, PNO and
+integral errors. At eight hydrogen dimers, a $10^{-5}$ Eh cutoff kept
+196 of 442 links, changed $E_2$ by $2.77\times10^{-11}$ Eh and gave a
+maximum bound of $5.54\times10^{-6}$ Eh. At $10^{-2}$ Eh all links
+vanished and the bound rose to $1.93\times10^{-3}$ Eh despite a converged
+screened solve. The energy changed by $1.72\times10^{-6}$ Eh.
 
 ## Independent checks
 
@@ -160,6 +283,15 @@ cc-pVDZ on an A100. They compare the complete-space total with the
 canonical GPU FIC solver to $10^{-9}$ Eh and the CPU and GPU active
 contractions to $10^{-10}$ Eh per class at cutoffs zero and $10^{-5}$.
 
+[Additional tests](../tests/test_dlpno_nevpt2_sparse.py) build the ordered
+and exchange-parity two-hole operators independently of the link code.
+They verify physical norms, reverse integrals, missing keys, distinct
+domain projections and the residual bound. For canonical NH₂ and H₂O
+in 6-31G at `thresh=1e-10`, forcing all six eligible classes into their
+SC tails reproduces PySCF's corresponding six NEVPT2 terms within
+$10^{-11}$ Eh each. A separate A100 control combines all four screens
+with sparse RI on eight dimers.
+
 ## ORCA 7.0.0 comparison
 
 [The compact archive](../benchmarks/data/dlpno_nevpt2_orca7.json)
@@ -192,6 +324,81 @@ direction of the initial pair density can acquire amplitude through
 off-diagonal inactive Fock couplings. Both programs reproduce this
 truncation effect. The comparison supplies no evidence of an ORCA bug.
 
+### Screening and domain controls on hydrogen complexes
+
+[A second archive](../benchmarks/data/dlpno_nevpt2_domains_orca7.json)
+contains 36 distinct ORCA 7.0.0 calculations on CH₂, NH₂ and NH₃, each
+with three nearby H₂ molecules. These are 54–59 AO numerical controls.
+The calculations use the same basis sets and active electron counts as
+above, one frozen core, a converged CASSCF gradient and tight local
+iterations. NH₂ and NH₃ report rotations between initial inactive and
+active orbitals. The extractor checks final frozen, remaining inactive
+and active spans separately against each complex's RI-FIC reference.
+It also checks the input files, normal termination, class sums
+and agreement of reference energies to $2\times10^{-10}$ Eh.
+
+The labels below name explicit numerical settings in the driver. They
+do not select a vendor preset.
+
+| Archive key | TCutPNO | TCutDO | TCutMKN | TCutDOij |
+|---|---:|---:|---:|---:|
+| zero | 0 | 0 | 0 | 0 |
+| full | 0 | 1e−7 | 1e−8 | 1e−8 |
+| tight | 1e−8 | 1e−7 | 1e−8 | 1e−8 |
+| pao | 1e−8 | 1e−2 | 1e−8 | 1e−8 |
+| mkn | 1e−8 | 1e−7 | 1e−3 | 1e−8 |
+| weak | 1e−8 | 1e−7 | 1e−8 | 1e−5 |
+| default | 1e−8 | 1e−2 | 1e−3 | 1e−5 |
+
+Even at `zero` the ORCA output shows `TCutPre` of $10^{-6}$ Eh, an
+inactive Fock cutoff of $10^{-5}$ Eh and skipped pairs. A separate input
+for each complex adding `TCutPre 0` under `%casscf PTSettings` to `full`
+was rejected with an unknown identifier. These three parser checks are
+excluded from the energy count. The observation concerns this particular
+input block and version.
+
+| Complex | A skipped | B skipped | E skipped | ORCA zero minus RI-FIC (μEh) | Local minus ORCA zero (Eh) |
+|---|---:|---:|---:|---:|---:|
+| NH₂·(H₂)₃ | 1/5 | 18/25 | 11/25 | +4.405477 | −5.40e−12 |
+| CH₂·(H₂)₃ | 2/5 | 18/25 | 10/25 | −0.084494 | −2.07e−13 |
+| NH₃·(H₂)₃ | 1/6 | 24/36 | 15/36 | +1.582344 | +3.59e−14 |
+
+With `t_cut_multipole=0` and the four explicit thresholds at zero, the
+replay recovers RI-FIC within $6\times10^{-12}$ Eh. Including only the
+reported Fock cutoff has negligible effect on these three complexes.
+Turning on `t_cut_multipole=1e-6` recovers every listed skip count and
+each printed A, B and E dipole correction to $2\times10^{-12}$ Eh.
+For NH₂, the E dipole correction is −0.548235 μEh and the change of E
+relative to RI-FIC is +4.376388 μEh. The change in the retained equations
+matters as much as the reported estimate. A control that keeps both
+directions whenever either survives changes E by −4.85 μEh from the
+ordered answer. The numerical evidence explains the residual through
+screening. It supplies no evidence of a defective canonical energy.
+
+Two further choices affect the comparison.
+
+- At `pao` the smaller diagonal domains and a $10^{-9}$ PAO overlap
+  floor give H errors of +15.700, +8.614 and +13.989 μEh respectively.
+  `extend_diagonal=True` and `pao_tol=1e-8` reduce each below
+  $2\times10^{-12}$ Eh. NH₃ was evaluated after choosing this convention
+  on NH₂ and CH₂.
+- Twelve additional CH₂ runs vary only `TCutMKN` from $10^{-4}$ to
+  $1.5\times10^{-3}$ in the `mkn` row. The two largest absolute active
+  Mulliken populations on the first added H₂ are approximately
+  $5.7\times10^{-4}$ and $7.8\times10^{-4}$. The F energies in Eh move
+  from −0.009272129627 at 0.0005 to −0.009272117112 at 0.00065 and
+  −0.009272096011 at 0.0008. Splitting the overlap by relative squared
+  coefficients instead gives a population of 0.001402 on one of these
+  atoms and misses the second step. The ordinary Mulliken split
+  reproduces the scan. This corrects the earlier local fitting rule.
+
+For all 36 jobs the largest observed correlation-energy and class
+differences are below $6\times10^{-12}$ Eh. Dense and sparse storage
+agree within $2\times10^{-14}$ Eh per class. The replay includes the
+class screens, extended diagonals and PAO floor above only for local
+jobs. Agreement on these systems constrains the conventions, without
+uniquely identifying internal implementation details.
+
 ## Size and resource check
 
 The scaling driver uses a CASCI(2,2) on a chain of hydrogen dimers, with
@@ -203,10 +410,10 @@ vectors and the RI construction.
 
 | Dimers | AOs | Pairs kept | Full H entries | Local H entries | Absolute error (Eh) | Full / local seconds |
 |---:|---:|---:|---:|---:|---:|---:|
-| 4 | 40 | 6 / 6 | 7,350 | 459 | 9.96e−6 | 0.066 / 0.091 |
-| 8 | 80 | 18 / 28 | 141,148 | 1,247 | 1.76e−5 | 0.202 / 0.222 |
-| 12 | 120 | 30 / 66 | 755,634 | 2,035 | 2.52e−5 | 0.837 / 0.621 |
-| 16 | 160 | 42 / 120 | 2,453,880 | 2,823 | 3.28e−5 | 2.476 / 1.420 |
+| 4 | 40 | 6 / 6 | 7,350 | 459 | 9.96e−6 | 0.064 / 0.108 |
+| 8 | 80 | 18 / 28 | 141,148 | 1,247 | 1.76e−5 | 0.158 / 0.188 |
+| 12 | 120 | 30 / 66 | 755,634 | 2,035 | 2.52e−5 | 0.566 / 0.358 |
+| 16 | 160 | 42 / 120 | 2,453,880 | 2,823 | 3.28e−5 | 1.743 / 0.622 |
 
 For 16 dimers, applying one approximation at a time gave errors of
 $8.30\times10^{-7}$ Eh for fitting domains, $3.17\times10^{-5}$ for PAO
@@ -216,21 +423,45 @@ about $3\times10^{-10}$ Eh.
 
 Timings are single warm driver calls on AMD EPYC 7763 with two OpenMP
 and BLAS threads. They exclude SCF and CASCI. The 160-AO screened call
-spent 0.817 s rebuilding the reference and localizing, 0.045 s on active
-contractions, 0.272 s on domain setup, 0.136 s on three-centre setup,
-0.108 s building pairs and 0.042 s solving. Peak process RSS across all
-sequential full and local controls was 1,031,344 KiB.
+spent 0.092 s rebuilding the reference and localizing, 0.046 s on active
+contractions, 0.209 s on domains, 0.048 s screening, 0.121 s on
+three-centre setup, 0.067 s building pairs and 0.040 s solving. Peak
+process RSS across sequential full and local controls was 1,037,412 KiB.
+
+A separate four-thread storage study fixes the local domains, the PNO
+cutoff and `t_cut_doij=1e-5` while varying only `ri_storage`.
+
+| Dimers | AOs | Unique H pairs | Dense factor entries | Sparse factor entries |
+|---:|---:|---:|---:|---:|
+| 8 | 80 | 18 | 264,960 | 78,752 |
+| 16 | 160 | 42 | 2,001,920 | 181,056 |
+| 24 | 240 | 66 | 6,624,000 | 283,360 |
+| 32 | 320 | 90 | 15,544,320 | 385,664 |
+| 48 | 480 | 138 | 51,932,160 | 590,272 |
+
+At 480 AOs the sparse table has 1.14% of the dense entries. The largest
+class difference across sizes was $1.33\times10^{-15}$ Eh. Counts exclude
+indices, metric factors, reference data and temporary arrays. A storage
+reduction of this size does not imply a comparable reduction in process
+RSS or time. The driver reports cumulative peak RSS and timings for each
+stage. On a shared CPU node, the final 480-AO run used 87.66 s for
+SCF/CASCI, 13.70 s for dense post-CASCI and 17.16 s for sparse post-CASCI.
+Gathering the sparse blocks added overhead. The main demonstrated gain
+here is factor storage.
 
 ## Reproduction and limits
 
 ```sh
-python -m pytest -q tests/test_dlpno_nevpt2.py
+python -m pytest -q tests/test_dlpno_nevpt2*.py
 python benchmarks/dlpno_nevpt2.py
+python benchmarks/dlpno_nevpt2_domains.py
 python benchmarks/dlpno_nevpt2_scaling.py --detail
+python benchmarks/dlpno_nevpt2_sparse.py 8 16 24 32 48
+python benchmarks/dlpno_nevpt2_sparse.py --scan 8
 ```
 
 With ORCA 7.0.0 and `orca_2mkl` on PATH, append
-`--run-orca /path/to/new/scratch/directory` to the replay command to
+`--run-orca /path/to/new/scratch/directory` to either replay command to
 generate a fresh archive. It checks normal termination, reference energy
 consistency and class sums.
 
@@ -238,15 +469,15 @@ consistency and class sums.
   No selected-CI or DMRG contraction, multistate coupling, density or
   gradient is provided. The active determinant intermediates remain a
   memory constraint.
-- The pair solver keeps local amplitudes for all retained pairs. The
-  RI path still stores a dense internal × AO × auxiliary tensor, and
-  builds an auxiliary metric. Off-diagonal Fock links can grow cubically
-  in the number of inactive orbitals. Linear scaling is unestablished.
-- The PCG solver, PAO rank filter, fitting maps and B/E/H dipole screen
-  have independent implementations. The ORCA validation above isolates
-  PNO truncation. Large-system screening, preset translations, treatment
-  of correlated deep cores and exact equivalence of local fitting
-  domains remain open.
+- The pair solver keeps amplitudes for all retained keys. AO batches
+  still span both AO indices. Sparse RI reduces factor storage while
+  dense electronic-structure operations remain in reference generation,
+  DOI evaluation and PAO setup. Off-diagonal Fock links can grow cubically
+  with weak screens. Linear scaling is unestablished. `max_memory` guards
+  the principal RI arrays and workspace, without limiting process RSS.
+- The controls isolate PNO truncation, PAO and fitting choices and the
+  A/B/E multipole step. Exact vendor equivalence for other dipole screens,
+  larger active spaces, correlated deep cores and presets remains open.
 
 The method follows ORCA 7 manual §3.18.3 and
 [Guo, Sivalingam, Valeev and Neese, J. Chem. Phys. 144, 094111 (2016)](https://doi.org/10.1063/1.4942769),

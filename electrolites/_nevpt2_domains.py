@@ -1,4 +1,5 @@
 """Projected AO and local RI domains for the FIC-NEVPT2 solver."""
+
 from dataclasses import dataclass
 from functools import lru_cache, partial
 
@@ -6,15 +7,20 @@ import numpy as np
 from pyscf import df, lib, scf
 from scipy.linalg import solve_triangular
 
-from .dlpno import setup
+from ._nevpt2_local_ri import fitting_centers
 from .dlpno.reference_cpu import compute_doi
 
 
 @dataclass
 class Domain:
     """Orthonormal columns in the common external MO basis, diagonal Fock."""
+
     u: np.ndarray
     eps: np.ndarray
+    # Raw PAO columns and the map to the orthonormal basis, needed only
+    # when projecting sparsely stored three-centre integrals.
+    columns: tuple | None = None
+    transform: np.ndarray | None = None
 
     @property
     def size(self):
@@ -24,7 +30,7 @@ class Domain:
         """PNOs, recanonicalized without leaving the retained eigenspace."""
         if cutoff == 0:
             return self
-        w, v = np.linalg.eigh(.5 * (density + density.T))
+        w, v = np.linalg.eigh(0.5 * (density + density.T))
         keep = w > cutoff
         if keep.all():
             return self
@@ -36,12 +42,15 @@ class Domain:
 class Domains:
     """All active orbitals share one union. The empty key selects that union."""
 
-    def __init__(self, mol, s, internal, nc, virtual, fv, t_cut_do, t_cut_doij, pao_tol):
+    def __init__(
+        self, mol, s, internal, nc, virtual, fv, t_cut_do, t_cut_doij, pao_tol
+    ):
         self.nc = nc
         eps, u = np.linalg.eigh(fv)
         self.full = Domain(u, eps)
         self.doi = None
         self.maps = None
+        self.raw = virtual
         if not (t_cut_do or t_cut_doij):
             return
         # P = C_v C_v^T S, projected into the supplied external space. This
@@ -50,36 +59,46 @@ class Domains:
         lengths = np.linalg.norm(x, axis=0)
         valid = lengths > 1e-12
         x[:, valid] /= lengths[valid]
-        x[:, ~valid] = 0.
-        self.doi, pao, _ = compute_doi(mol, internal, virtual @ x, need_uv=False)
+        x[:, ~valid] = 0.0
+        projected = virtual @ x
+        self.doi, pao, _ = compute_doi(mol, internal, projected, need_uv=False)
         if t_cut_do:
+            self.raw = projected
             bf_atom = np.array([a[0] for a in mol.ao_labels(fmt=False)])
             self.maps = []
             for row in list(pao[:nc]) + [pao[nc:].max(axis=0)]:
                 atom = np.unique(bf_atom[row > t_cut_do])
                 self.maps.append(np.isin(bf_atom, atom) & valid)
-        self._domain = lru_cache(maxsize=16)(partial(self._canonicalize, x, fv, pao_tol,
-                                                   self.full))
+        self._domain = lru_cache(maxsize=16)(
+            partial(self._canonicalize, x, fv, pao_tol, self.full)
+        )
+
+    def columns(self, *keys):
+        if self.maps is None:
+            return tuple(range(self.raw.shape[1]))
+        mask = np.logical_or.reduce([self.maps[i] for i in keys or (self.nc,)])
+        return tuple(np.flatnonzero(mask))
 
     def __call__(self, *keys):
         if self.maps is None:
             return self.full
-        mask = np.logical_or.reduce([self.maps[i] for i in keys or (self.nc,)])
-        return self._domain(tuple(np.flatnonzero(mask)))
+        return self._domain(self.columns(*keys))
 
     @staticmethod
     def _canonicalize(x, fv, pao_tol, full, indices):
         if not indices:
-            return Domain(np.zeros((len(fv), 0)), np.zeros(0))
+            return Domain(np.zeros((len(fv), 0)), np.zeros(0), (), np.zeros((0, 0)))
         x = x[:, indices]
         # SVD avoids squaring the PAO condition number. pao_tol refers
         # to the eigenvalues of the normalized overlap.
-        u, w, _ = np.linalg.svd(x, full_matrices=False)
-        u = u[:, w * w > pao_tol]
+        u, w, vh = np.linalg.svd(x, full_matrices=False)
+        keep = w * w > pao_tol
+        u = u[:, keep]
+        lowdin = vh[keep].T / w[keep]
         if u.shape[1] == len(fv):
-            return full
+            return Domain(full.u, full.eps, indices, lowdin @ (u.T @ full.u))
         eps, r = np.linalg.eigh(u.T @ fv @ u)
-        return Domain(u @ r, eps)
+        return Domain(u @ r, eps, indices, lowdin @ r)
 
 
 class Exchange:
@@ -90,53 +109,67 @@ class Exchange:
     *in the selected fitting domain* before forming any four-index block.
     """
 
-    def __init__(self, mol, s, internal, nc, auxbasis, t_cut_mkn):
+    def __init__(self, mol, s, internal, nc, auxbasis, t_cut_mkn, memory):
         self.mol, self.internal = mol, internal
         self.auxbasis = auxbasis
         self.fit_sizes = []
+        self.entries = self.dense_entries = 0
         self.maps = None
+        self.separate_diagonal = (False,) * nc
         if auxbasis is None:
             return
         aux = df.addons.make_auxmol(mol, auxbasis)
-        metric = aux.intor_symmetric('int2c2e')
+        self.entries = self.dense_entries = internal.shape[1] * mol.nao * aux.nao
+        room = memory * 1e6 - 8 * (self.entries + aux.nao**2)
+        shell = int(np.diff(aux.ao_loc_nr()).max())
+        if room < 8 * max(aux.nao**2, 3 * shell * mol.nao**2):
+            raise MemoryError("Insufficient max_memory for dense local RI arrays")
+        metric = aux.intor_symmetric("int2c2e")
         if t_cut_mkn:
-            pops = setup.mulliken_atom_pops(mol, s, internal).T
-            self.maps = []
+            centers = fitting_centers(mol, aux, s, internal, nc, t_cut_mkn)
+            self.separate_diagonal = tuple(
+                not set(centers[nc]).issubset(g) for g in centers[:nc]
+            )
             atom = np.array([a[0] for a in aux.ao_labels(fmt=False)])
-            for p in list(pops[:nc]) + [np.max(abs(pops[nc:]), axis=0)]:
-                keep = abs(p) > t_cut_mkn
-                if not keep.any():
-                    raise ValueError('t_cut_mkn leaves an empty auxiliary domain')
-                self.maps.append(keep[atom])
+            self.maps = [np.isin(atom, group) for group in centers]
         self._fit = lru_cache(maxsize=4)(partial(self._factorize, metric))
         n = mol.nao
         self.b = np.empty((internal.shape[1], n, aux.nao))
         loc = aux.ao_loc_nr()
-        for a, b in _shell_blocks(loc, n):
-            block = df.incore.aux_e2(mol, aux, aosym='s2ij',
-                                    shls_slice=(0, mol.nbas, 0, mol.nbas, a, b))
+        for a, b in _shell_blocks(loc, n, min(64 << 20, room / 3)):
+            block = df.incore.aux_e2(
+                mol, aux, aosym="s2ij", shls_slice=(0, mol.nbas, 0, mol.nbas, a, b)
+            )
             mats = lib.unpack_tril(block.T)
-            self.b[:, :, loc[a]:loc[b]] = (internal.T @ mats).transpose(1, 2, 0)
+            self.b[:, :, loc[a] : loc[b]] = (internal.T @ mats).transpose(1, 2, 0)
 
     @staticmethod
     def _factorize(metric, indices):
         m = metric if indices is None else metric[np.ix_(indices, indices)]
         return np.linalg.cholesky(m)
 
-    def __call__(self, i, j, external, keys):
+    def __call__(self, i, j, external, keys, domain=None):
         """Return [i, j, p, q]. Only one local integral block is live."""
         left, right = list(i), list(j)
         if self.auxbasis is None:
             # A batch of nonsymmetric densities, one for each (i,j).
-            dm = np.einsum('mi,nj->ijmn', self.internal[:, left], self.internal[:, right])
-            _, k = scf.hf.get_jk(self.mol, dm.reshape(-1, self.mol.nao, self.mol.nao),
-                                 hermi=0, with_j=False)
+            dm = np.einsum(
+                "mi,nj->ijmn", self.internal[:, left], self.internal[:, right]
+            )
+            _, k = scf.hf.get_jk(
+                self.mol,
+                dm.reshape(-1, self.mol.nao, self.mol.nao),
+                hermi=0,
+                with_j=False,
+            )
             s = (len(left), len(right), external.shape[1], external.shape[1])
             return (external.T @ k @ external).reshape(s)
 
         indices = None
         if self.maps is not None:
-            indices = tuple(np.flatnonzero(np.logical_or.reduce([self.maps[k] for k in keys])))
+            indices = tuple(
+                np.flatnonzero(np.logical_or.reduce([self.maps[k] for k in keys]))
+            )
         chol = self._fit(indices)
         self.fit_sizes.append(len(chol))
 
@@ -145,8 +178,11 @@ class Exchange:
             if indices is not None:
                 b = b[:, :, indices]
             x = external.T @ b
-            y = solve_triangular(chol, x.reshape(-1, len(chol)).T, lower=True, check_finite=False)
+            y = solve_triangular(
+                chol, x.reshape(-1, len(chol)).T, lower=True, check_finite=False
+            )
             return y.T.reshape(x.shape)
+
         x = factors(left)
         y = x if left == right else factors(right)
         return x[:, None] @ y[None].swapaxes(-1, -2)
@@ -155,32 +191,57 @@ class Exchange:
 class Dipoles:
     """Long-range exchange estimate for a pair with small differential overlap."""
 
-    def __init__(self, mol, core, active, virtual):
-        with mol.with_common_orig(mol.atom_coords().mean(axis=0)):
-            r = mol.intor_symmetric('int1e_r', comp=3)
+    def __init__(self, mol, core, active, virtual, mass_origin=False):
+        origin = mol.atom_coords().mean(axis=0)
+        if mass_origin:
+            mass = mol.atom_mass_list(isotope_avg=True)
+            if sum(mass) > 0:
+                origin = np.average(mol.atom_coords(), axis=0, weights=mass)
+        with mol.with_common_orig(origin):
+            r = mol.intor_symmetric("int1e_r", comp=3)
         cr = core.T @ r
-        self.centres = np.einsum('xim,mi->ix', cr, core)
+        self.centres = np.einsum("xim,mi->ix", cr, core)
         self.ca = cr @ active
         self.cv = cr @ virtual
+        self.aa = active.T @ r @ active
+        self.active_centres = np.einsum("xtt->tx", self.aa)
+
+    def single(self, i):
+        """A uses a distinct separation for each u in (i t | u v)."""
+        n = self.aa.shape[-1]
+        result = np.empty((2, n, n, n))
+        for u in range(n):
+            r = self.centres[i] - self.active_centres[u]
+            values = self._multipole(r, self.ca[:, i], self.aa[:, u])
+            if values is None:
+                return None
+            result[:, :, u, :] = values
+        return result
 
     def pair(self, i, j, domain):
         """Bound the dipole term, then use its oriented value for the tail."""
-        r = self.centres[i] - self.centres[j]
+        a, b = [np.hstack([self.ca[:, k], self.cv[:, k] @ domain.u]) for k in (i, j)]
+        return self.estimate(i, j, a, b)
+
+    def estimate(self, i, j, a, b):
+        return self._multipole(self.centres[i] - self.centres[j], a, b)
+
+    @staticmethod
+    def _multipole(r, a, b):
         distance = np.linalg.norm(r)
         if distance < 1e-10:
             return None
         u = r / distance
-        a, b = [np.hstack([self.ca[:, k], self.cv[:, k] @ domain.u]) for k in (i, j)]
         bound = 2 * np.outer(np.linalg.norm(a, axis=0), np.linalg.norm(b, axis=0))
         k = a.T @ b - 3 * np.outer(u @ a, u @ b)
         return bound / distance**3, k / distance**3
 
 
-def _shell_blocks(loc, n):
+def _shell_blocks(loc, n, cap):
     """Keep the uncompressed AO tensor for one block near 64 MiB."""
     i = 0
     while i < len(loc) - 1:
-        stop = loc[i] + max(1, (64 << 20) // (8 * n * n))
-        j = max(i + 1, np.searchsorted(loc, stop, side='right') - 1)
+        stop = loc[i] + max(1, int(cap // (8 * n * n)))
+        j = max(i + 1, np.searchsorted(loc, stop, side="right") - 1)
         yield i, j
         i = j

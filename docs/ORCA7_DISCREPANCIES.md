@@ -2538,3 +2538,20 @@ ORCA implementation error.
 
 [Exchange-grid inputs and results](../benchmarks/data/local_eom_cosx_orca7.json)
 and [independent test](../benchmarks/local_eom_cosx.py).
+
+## DLPNO-NEVPT2 and screening with four zero cutoffs
+
+In NH₂, CH₂ and NH₃ hydrogen complexes, zeroing the PNO, DOI,
+pair-overlap and fitting thresholds still allows A, B and E pairs to be
+skipped. ORCA's local and RI-FIC totals differ by up to 4.41 µEh.
+[Directed dipole estimates and separate contractions](M5_DLPNO_NEVPT2.md#screening-and-domain-controls-on-hydrogen-complexes)
+reproduce the reported tails and class energies. When only one E direction
+survives, the exchange contribution still enters its energy. With the
+tested diagonal domain extension, PAO floor and Mulliken partitioning,
+36 runs agree in total correlation energy and individual classes within
+$6\times10^{-12}$ Eh. This resolves the difference on those inputs
+through additional screening conventions. The separate three
+`TCutPre` parsing failures give no energies.
+
+[Hydrogen complexes and threshold scans](../benchmarks/data/dlpno_nevpt2_domains_orca7.json)
+and [replay](../benchmarks/dlpno_nevpt2_domains.py).
