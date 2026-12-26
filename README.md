@@ -231,6 +231,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [HF-3c, PBEh-3c, B3LYP-3c](docs/M6_COMPOSITE_3C.md) | `composite_3c` [E] | Energies, gradients and Hessians. HF-3c lacks a few elements |
 | [Nonorthogonal SCF states](docs/M3_NONORTHOGONAL_STATES.md) | `nonorthogonal` [E] | Transition moments, NOCI and Mulliken–Hush couplings between ΔSCF states |
 | [MOIST continuum models](docs/M3_MOIST.md) | `moist` [E] | Eight models on the SvdW-DROP cavity, GSOLV and gradients |
+| [Isodensity cavity and nonelectrostatic terms](docs/M3_CAVITY_TERMS.md) | `isodensity`, `nonelectrostatic` [E] | Self-consistent cavity, cavitation and dispersion, energies and gradients |
 | [openCOSMO-RS](docs/M6_COSMORS.md) | `cosmors` [E] | σ-profiles, activity coefficients and solvation free energies of neutral molecules |
 | [DRACO radii](docs/M6_DRACO.md) | `draco` [E] | Dynamic radii with gradients for DROP and iSwiG cavities. The user supplies the parameters |
 | [Hydrostatic pressure](docs/M3_PRESSURE.md) | `pressure` [E] | pV and GOSTSHYP energies and gradients |

@@ -226,10 +226,10 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
 | C01 | openCOSMO-RS | M6 | [openCOSMO-RS 24a](M6_COSMORS.md) for neutral molecules: σ-profiles, activity coefficients and solvation free energies. Mixtures against reference data, ions, Si and P were not checked. |
-| C02 | MOIST potentials, cavities, and GSOLV | M6 | [Eight continuum models, the SvdW-DROP cavity, GSOLV and gradients](M3_MOIST.md) on CPU and GPU. Isodensity and CFC cavities, nonelectrostatic terms and thermal GSOLV remain open. |
+| C02 | MOIST potentials, cavities, and GSOLV | M6 | [Eight continuum models, the SvdW-DROP cavity, GSOLV and gradients](M3_MOIST.md), and [the isodensity cavity with cavitation and dispersion terms](M3_CAVITY_TERMS.md), on CPU and GPU. The nonelectrostatic terms cover H, C, N and O. The CFC cavity, SES terms and thermal GSOLV remain open. |
 | C03 | DRACO dynamic radii | M6 | [DRACO radii and gradients](M6_DRACO.md), checked against the article. The element parameters are printed neither there nor in its supporting information, so the user supplies them. |
 | C04 | ALPB, ddCOSMO, CPCM-X for xTB | M6 | Select the xTB backend under A12 and match each solvent model's parameterization. |
-| C05 | pV and GOSTSHYP | M6 | [pV and GOSTSHYP](M3_PRESSURE.md) energies and gradients. The isodensity cavity remains open. |
+| C05 | pV and GOSTSHYP | M6 | [pV and GOSTSHYP](M3_PRESSURE.md) energies and gradients, also on the [isodensity cavity](M3_CAVITY_TERMS.md). Second-order response remains open. |
 | C06 | Continuum models beyond SCF and TDDFT | M3, M5 | [CASCI, CASSCF and SC-NEVPT2](M3_CAS_CPCM.md), and [MP2, double hybrids, RPA, CCSD(T) and EDA-NOCV](M3_SOLVENT_CORR.md). Coupled-cluster gradients, DLPNO, STEOM and nonequilibrium coupled cluster remain open. |
 
 ### D. MP2 and single-reference perturbation theory
