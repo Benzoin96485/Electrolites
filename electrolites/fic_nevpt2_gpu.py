@@ -90,28 +90,29 @@ class FICNEVPT2(C.CASPT2):
         """One H block: FIC E2, SC E2, FIC |x|^2 and, for transition
         right-hand sides ``ve``, sum (W^T ve) . x (FIC; ``sc``: the SC
         functions' sum_e (sum_k ve_k v_k) (-N_e / sum_k D_k v_k^2))."""
+        xp = self.xp
         hb, hs = self._subs.h, self._subs_sc.h
         masks = hb.masks(a0, a1)
         cv = hb.coords(v, masks)
         u = [-c / d for c, d in zip(cv, hb.energies(a0, a1, masks))]
-        ef = sum(float(self.xp.sum(c * x)) for c, x in zip(cv, u))
-        nn = sum(float(self.xp.sum(x * x)) for x in u)
+        ef = sum(float(xp.sum(c * x)) for c, x in zip(cv, u))
+        nn = sum(float(xp.sum(x * x)) for x in u)
         cs = hs.coords(v, masks)
         ds = hs.energies(a0, a1, masks)
         nrm = cs[0] ** 2 + cs[1] ** 2
         den = ds[0] * cs[0] ** 2 + ds[1] * cs[1] ** 2
         ok = nrm > 1e-30
-        fac = self.xp.where(ok, -nrm / self.xp.where(ok, den, 1.), 0.)
-        es = float(self.xp.sum(fac * nrm))
+        fac = xp.where(ok, -nrm / xp.where(ok, den, 1.), 0.)
+        es = float(xp.sum(fac * nrm))
         dots = []
         for w in ve:
             if sc:
                 ca = hs.coords(w, masks)
-                dots.append(float(self.xp.sum(
-                    (ca[0] * cs[0] + ca[1] * cs[1]) * fac)))
+                dots.append(float(xp.sum((ca[0] * cs[0] + ca[1] * cs[1])
+                                         * fac)))
             else:
                 ca = hb.coords(w, masks)
-                dots.append(sum(float(self.xp.sum(a * x)) for a, x in zip(ca, u)))
+                dots.append(sum(float(xp.sum(a * x)) for a, x in zip(ca, u)))
         return ef, es, nn, dots
 
     def h_transition(self, datas, sc=False):
@@ -127,6 +128,7 @@ class FICNEVPT2(C.CASPT2):
         if self.shift or self.imag_shift or self.ipea:
             raise ValueError('NEVPT2 has no level shifts')
         log = logger.new_logger(self)
+        xp = self.xp
         t0 = time.perf_counter()
         tm = self.timing
         self._prepare(mo_coeff, ci, log)
@@ -146,15 +148,15 @@ class FICNEVPT2(C.CASPT2):
             self._vt.append(v)
             c = -v / s.D
             x.append(c)
-            e_fic[s.cls] += float(self.xp.sum(v * c))
+            e_fic[s.cls] += float(xp.sum(v * c))
         self._vt_sc = []
         for s in subs_sc:
             v = s.W.T @ self._gather(self._V, s)
             self._vt_sc.append(v)
-            nrm = self.xp.sum(v * v, axis=0)
-            den = self.xp.sum(s.D * v * v, axis=0)
+            nrm = xp.sum(v * v, axis=0)
+            den = xp.sum(s.D * v * v, axis=0)
             ok = nrm > 1e-30
-            e_sc[s.cls] -= float(self.xp.sum(nrm[ok] ** 2 / den[ok]))
+            e_sc[s.cls] -= float(xp.sum(nrm[ok] ** 2 / den[ok]))
         norm_h = 0.
         if subs.h is not None:
             e_fic['H'] = e_sc['H'] = 0.
@@ -171,7 +173,7 @@ class FICNEVPT2(C.CASPT2):
         self.e_corr_sc = sum(e_sc.values())
         self.e_tot = self.e_ref + self.e_corr
         self.e_tot_sc = self.e_ref + self.e_corr_sc
-        self.norm = float(sum(self.xp.sum(a * a) for a in x)) + norm_h
+        self.norm = float(sum(xp.sum(a * a) for a in x)) + norm_h
         tm['total'] = time.perf_counter() - t0
         for cls in CLASSES:
             log.info('  class %s (%-7s) FIC E2 = %.12f  SC E2 = %.12f',
