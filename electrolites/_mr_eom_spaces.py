@@ -48,7 +48,7 @@ def _guard(nbytes, max_memory):
         )
 
 
-def _determinants(n, nc, no, na, nb, classes, max_memory):
+def _determinants(n, nc, no, na, nb, classes, max_memory, direct_roots=None):
     widths = nc, no - nc, n - no
     sectors = list(_sectors(widths, classes, na, nb))
     nd = sum(x[-1] for x in sectors)
@@ -56,7 +56,12 @@ def _determinants(n, nc, no, na, nb, classes, max_memory):
         raise ValueError(f"No determinants for spin {(na-nb)/2} in this EOM space")
     # Budget for the spin projector, projected Hamiltonian, eigensolver,
     # and one- and two-electron removal strings before constructing arrays.
-    budget = 96 * nd**2 + 256 * nd * (na + nb) ** 2
+    if direct_roots is not None:
+        from ._mr_eom_direct import storage
+
+        budget = storage(widths, sectors, na + nb, direct_roots)
+    else:
+        budget = 96 * nd**2 + 256 * nd * (na + nb) ** 2
     _guard(budget, max_memory)
     make = wide.strings if n > 31 else _strings
     det = np.empty(nd, dtype=object if n > 31 else np.uint64)
@@ -71,6 +76,8 @@ def _determinants(n, nc, no, na, nb, classes, max_memory):
     # Keep the public state ordering of a restricted PySCF FCI vector.
     order = np.lexsort((det >> n, det % (1 << n)))
     det, labels = det[order], labels[order]
+    if direct_roots is not None:
+        return det, labels
     if n > 31:
         # The wide join also splits large groups of equal residues.
         npair = nd * comb(na + nb, 2)
@@ -84,9 +91,9 @@ def _determinants(n, nc, no, na, nb, classes, max_memory):
     return det, labels
 
 
-def project(n, nc, no, na, nb, classes, max_memory):
+def project(n, nc, no, na, nb, classes, max_memory, *, direct_roots=None):
     """S^2 never mixes spatial occupations. Solve one connected block at a time."""
-    det, labels = _determinants(n, nc, no, na, nb, classes, max_memory)
+    det, labels = _determinants(n, nc, no, na, nb, classes, max_memory, direct_roots)
     s = (na - nb) * 0.5
     spin_square = wide.spin_square if n > 31 else _spin_square
     ss = spin_square(det, n, (na, nb)).tocsr()

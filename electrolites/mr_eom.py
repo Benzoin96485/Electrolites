@@ -19,6 +19,7 @@ from pyscf.data.nist import HARTREE2EV
 
 from ._mr_eom_algebra import Algebra
 from ._mr_eom_cis import CISOrbitals, cis_orbitals
+from ._mr_eom_direct import CIInfo, DirectCI
 from ._mr_eom_properties import Properties, density, properties, state_interaction
 from ._mr_eom_selection import Selection, SelectionBlock, check_space, choose
 from ._mr_eom_spaces import project
@@ -33,6 +34,7 @@ __all__ = [
     "kernel",
     "cis_orbitals",
     "CISOrbitals",
+    "CIInfo",
     "select_orbitals",
     "Result",
     "State",
@@ -98,13 +100,24 @@ class Result:
     ncore: int
     ncas: int
     u_vertex: str | None = None
+    ci_solver: str = "dense"
+    ci_tol: float = 1e-9
+    ci_max_cycle: int = 100
+    ci_info: dict | None = None
 
-    def diagonalize(self, roots, *, excitations=None):
+    def diagonalize(
+        self, roots, *, excitations=None, ci_solver=None, ci_tol=None, ci_max_cycle=None
+    ):
         """Resolve the stored Hamiltonian in new spin or excitation spaces.
 
         The same defaults as kernel apply, including on a result obtained
         with an override. No orbital selection or amplitude step is repeated.
+        Omitted CI options retain the previous solver settings.
         """
+        solver = self.ci_solver if ci_solver is None else ci_solver
+        tol = self.ci_tol if ci_tol is None else ci_tol
+        cycles = self.ci_max_cycle if ci_max_cycle is None else ci_max_cycle
+        direct = _direct(solver, self.ncore, self.ncore + self.ncas, tol, cycles)
         ne = self.mol.nelectron - 2 * self.frozen
         spaces = _spaces(
             len(self.h1),
@@ -115,9 +128,21 @@ class Result:
             self.level,
             self.max_memory,
             excitations,
+            direct=direct,
         )
-        states, dimensions, cas = _diagonalize(spaces, self.constant, self.h1, self.eri)
-        return replace(self, states=states, dimensions=dimensions, cas_energies=cas)
+        states, dimensions, cas = _diagonalize(
+            spaces, self.constant, self.h1, self.eri, direct
+        )
+        return replace(
+            self,
+            states=states,
+            dimensions=dimensions,
+            cas_energies=cas,
+            ci_solver=solver,
+            ci_tol=tol,
+            ci_max_cycle=cycles,
+            ci_info=direct.info if direct is not None else None,
+        )
 
     @property
     def e_tot(self):
@@ -379,7 +404,14 @@ def _classes(level, spin, excitations):
     return ((0, 0),) + tuple(v for k, v in _EXCITATIONS.items() if k in excitations)
 
 
-def _spaces(n, nc, no, ne, roots, level, max_memory, excitations=None):
+def _direct(solver, nc, no, tol, cycles):
+    if solver not in ("dense", "direct"):
+        raise ValueError("ci_solver must be 'dense' or 'direct'")
+    options = DirectCI(nc, no, tol, cycles)
+    return options if solver == "direct" else None
+
+
+def _spaces(n, nc, no, ne, roots, level, max_memory, excitations=None, *, direct=None):
     """Enumerate the selected classes and build spin projectors once."""
     if not isinstance(roots, dict) or not roots:
         raise ValueError("roots must be a nonempty {spin: count} mapping")
@@ -402,7 +434,16 @@ def _spaces(n, nc, no, ne, roots, level, max_memory, excitations=None):
             raise ValueError("Each requested root count must be a positive integer")
         na, nb = int(ne * 0.5 + spin), int(ne * 0.5 - spin)
         classes = _classes(level, spin, excitations)
-        det, masks, u, ref = project(n, nc, no, na, nb, classes, max_memory)
+        det, masks, u, ref = project(
+            n,
+            nc,
+            no,
+            na,
+            nb,
+            classes,
+            max_memory,
+            direct_roots=int(nr) if direct is not None else None,
+        )
         if nr > u.shape[1]:
             raise ValueError(
                 f"Requested {nr} roots for spin {spin}, only {u.shape[1]} available"
@@ -410,19 +451,25 @@ def _spaces(n, nc, no, ne, roots, level, max_memory, excitations=None):
         yield spin, nr, det, masks, u, ref
 
 
-def _diagonalize(spaces, constant, h1, eri):
+def _diagonalize(spaces, constant, h1, eri, direct=None):
     states, dimensions, cas = [], {}, {}
     for spin, nr, det, masks, u, reference_dim in spaces:
-        if len(h1) > 31:
-            h = _wide_hamiltonian(det, len(h1), h1, eri)
-            sub = u.T @ (h @ u)
+        if direct is not None:
+            e, coeff, reference = direct.solve(
+                spin, nr, det, masks, u, reference_dim, h1, eri
+            )
         else:
-            h = _internal_matrix(det, len(h1), h1, eri)
-            sub = (u.T @ (h @ u)).toarray()
-        dimensions[spin] = len(sub)
-        cas[spin] = np.linalg.eigvalsh(sub[:reference_dim, :reference_dim]) + constant
-        e, v = np.linalg.eigh(sub)
-        coeff = u @ v[:, :nr]
+            if len(h1) > 31:
+                h = _wide_hamiltonian(det, len(h1), h1, eri)
+                sub = u.T @ (h @ u)
+            else:
+                h = _internal_matrix(det, len(h1), h1, eri)
+                sub = (u.T @ (h @ u)).toarray()
+            reference = np.linalg.eigvalsh(sub[:reference_dim, :reference_dim])
+            e, v = np.linalg.eigh(sub)
+            coeff = u @ v[:, :nr]
+        dimensions[spin] = u.shape[1]
+        cas[spin] = reference + constant
         for i, x in enumerate(coeff.T):
             weights = {k: float(x[m] @ x[m]) for k, m in masks.items()}
             states.append(
@@ -450,6 +497,9 @@ def kernel(
     u_vertex=None,
     diis_space=14,
     solver="diis",
+    ci_solver="dense",
+    ci_tol=1e-9,
+    ci_max_cycle=100,
 ):
     """Compute state-universal MR-EOM spectra from a solved CAS reference.
 
@@ -472,6 +522,9 @@ def kernel(
     steps and 'newton-line' minimizes the scaled residual on each ray.
     Set e.g. solver={'T':'newton-line', 'SXD':'newton'} to override only
     selected iterative stages. Different choices can reach different roots.
+    ci_solver="direct" replaces the final dense eigensolve with spin-projected
+    block Davidson. ci_tol bounds every determinant residual in Hartree.
+    ci_max_cycle limits its iterations. See result.ci_info per spin.
     singular_pt>0 holds low-occupation active T pairs at a projected EKT estimate.
     u_threshold selects active hole pairs for U. The default algebra uses
     explicit sectors for 2 to 6 correlated MOs, direct rank-four traces
@@ -563,7 +616,10 @@ def kernel(
     no = nc + mc.ncas
     ne = 2 * nc + sum(mc.nelecas)
     algebra = _backend(n, algebra)
-    spaces = list(_spaces(n, nc, no, ne, roots, level, mc.max_memory, excitations))
+    direct = _direct(ci_solver, nc, no, ci_tol, ci_max_cycle)
+    spaces = list(
+        _spaces(n, nc, no, ne, roots, level, mc.max_memory, excitations, direct=direct)
+    )
     d, pair = _ensemble(mc, h, w, nc, no)
     if algebra == "spatial":
         g = SpatialAlgebra(n, d, pair, nc, no)
@@ -603,7 +659,7 @@ def kernel(
     h1 = g.spatial_one(bare[1])
     eri = g.spatial_two(bare[2]).transpose(0, 2, 1, 3)
     del g, t
-    states, dimensions, cas = _diagonalize(spaces, constant, h1, eri)
+    states, dimensions, cas = _diagonalize(spaces, constant, h1, eri, direct)
     return Result(
         level,
         ccpt,
@@ -624,4 +680,8 @@ def kernel(
         nc,
         mc.ncas,
         u_vertex,
+        ci_solver,
+        ci_tol,
+        ci_max_cycle,
+        direct.info if direct is not None else None,
     )
