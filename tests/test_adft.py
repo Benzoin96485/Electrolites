@@ -253,6 +253,15 @@ def test_gpu_fit_tensor(spin):
     b = gpu.RPA(auxbasis='def2-svp-ri').run()
     assert abs(a.e_tot-b.e_tot) < 1e-8
     np.testing.assert_allclose(a.gradient(), b.gradient(), atol=1e-7)
+    for method in ('TDDFT', 'TDA'):
+        solvers = [getattr(ref, method)(frozen=1) for ref in (cpu, gpu)]
+        if not spin and method == 'TDA':
+            for td in solvers:
+                td.singlet = False
+        e1, e2 = (td.dense_kernel(3)[0] for td in solvers)
+        np.testing.assert_allclose(e1, e2, atol=2.e-8, rtol=0)
+        g1, g2 = (td.Gradients().kernel(state=1) for td in solvers)
+        np.testing.assert_allclose(g1, g2, atol=1.e-7, rtol=0)
 
 
 @pytest.mark.parametrize('spin,singlet,frozen', [(0, True, None), (0, False, 1),
@@ -281,9 +290,14 @@ def test_excitation_matrices(spin, singlet, frozen):
         solver.set(nstates=3, singlet=singlet, conv_tol=2e-10, max_cycle=120).run()
         assert np.all(solver.converged)
         np.testing.assert_allclose(solver.e, ref[:3], atol=5e-9, rtol=0)
+        assert solver.nstates == len(solver.xy) == len(solver.converged) == 3
+        if solver.solver_used == 'iterative_extra_root':
+            assert not np.all(solver.initial_converged)
+            assert solver.retry_residual <= solver.conv_tol
         if singlet:
             reference = solver.oscillator_strength()
             assert np.isfinite(reference).all()
+        iterative = solver.Gradients().kernel(state=2)
         e, xy = solver.dense_kernel(nstates=3)
         np.testing.assert_allclose(e, ref[:3], atol=1e-10, rtol=0)
         if singlet:
@@ -299,8 +313,8 @@ def test_excitation_matrices(spin, singlet, frozen):
                 np.testing.assert_allclose(a@v + b@u, -value*v, atol=2e-12, rtol=0)
             else:
                 assert not v.any()
-        with pytest.raises(NotImplementedError, match='excited-state'):
-            solver.nuc_grad_method()
+        np.testing.assert_allclose(solver.nuc_grad_method().kernel(state=2),
+                                   iterative, atol=2.e-8, rtol=0)
 
 
 @pytest.mark.parametrize('order', [2, 4])
@@ -374,3 +388,44 @@ def test_orca_excitation_windows():
     archive['cases']['cation_td']['windows'][1][0] = 0
     with pytest.raises(ValueError, match='orbital window'):
         list(bench.audit(archive))
+
+
+@pytest.mark.parametrize('defect', ['none', 'disabled', 'metric', 'energy', 'residual',
+                                    'unconverged', 'linalg'])
+def test_iterative_retry(monkeypatch, defect):
+    from pyscf import lib, tdscf
+
+    mf = solve(gto.M(atom='H .15 .8 0;H 0 .1 .12', basis='6-31g', verbose=0))
+    td = mf.TDA().set(nstates=1, conv_tol=1e-9)
+    expected = td.copy().dense_kernel(1)[0]
+    kernel = tdscf.rhf.TDA.kernel
+    calls = []
+
+    def interrupted(self, *args, **kwargs):
+        result = kernel(self, *args, **kwargs)
+        calls.append(self.nstates)
+        if self.nstates == 1 or defect == 'unconverged':
+            self.converged[0] = False
+        elif defect == 'metric':
+            self.xy[-1][0][:] *= 1.2
+        elif defect == 'energy':
+            self.e[:] = self.e[::-1]
+        elif defect == 'residual':
+            self.e[-1] += .01
+        elif defect == 'linalg':
+            raise np.linalg.LinAlgError
+        return result
+
+    monkeypatch.setattr(tdscf.rhf.TDA, 'kernel', interrupted)
+    e, xy = td.kernel(retry=defect != 'disabled')
+    assert calls == ([1] if defect == 'disabled' else [1, 2])
+    assert td.nstates == len(xy) == len(e) == len(td.converged) == 1
+    assert not td.initial_converged[0]
+    assert bool(td.converged[0]) == (defect == 'none')
+    if defect == 'none':
+        assert td.solver_used == 'iterative_extra_root'
+        assert td.retry_residual <= td.conv_tol
+        np.testing.assert_allclose(e, expected, atol=1e-10, rtol=0)
+    else:
+        assert td.solver_used == 'iterative'
+    np.testing.assert_array_equal(lib.chkfile.load(td.chkfile, 'tddft/e'), e)

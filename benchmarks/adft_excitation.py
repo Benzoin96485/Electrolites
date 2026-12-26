@@ -154,6 +154,31 @@ def reference(deck, backend):
     return mf
 
 
+def analytical(td):
+    """Return the physical gradient and the sum of three explicit X terms.
+
+    Record each exchange derivative without modifying any potential,
+    amplitude, response equation or contracted gradient. Subtracting this
+    sum afterwards is an omission control only.
+    """
+    from unittest.mock import patch
+
+    mf = td._scf
+    skeleton = mf.fit._x_skeleton
+    terms = []
+
+    def record(*args):
+        value = skeleton(*args)
+        terms.append(mf._fac*value)
+        return value
+
+    with patch.object(mf.fit, '_x_skeleton', side_effect=record):
+        g = td.Gradients().kernel(state=1)
+    if len(terms) != 3:
+        raise RuntimeError('expected three analytical exchange contributions')
+    return g, sum(terms)
+
+
 def replay(data, backend='cpu'):
     refs = {}
     worst = {}
@@ -172,10 +197,20 @@ def replay(data, backend='cpu'):
                 if mf._fac == 2:
                     td.singlet = 'IRootMult Triplet' not in row['input']
                 e = td.dense_kernel(nstates=4)[0]
+                if i == 0:
+                    g, gx = analytical(td)
                 energies[i] += e[0]
                 roots.append(e)
-            checks['roots'] = abs(np.subtract(roots, row['roots'])).max(), 2e-8
-        checks['energy_fd'] = abs(differences(energies)[2]-fd), 1e-6
+            checks['roots'] = abs(np.subtract(roots, row['roots'])).max(), 2e-9
+            control = abs(g-gx-row['gradient']).max()
+            print(f'{name:18s} local Gz {g[1, 2]:+.9f} omit X, max |ΔORCA| {control:.6g}')
+        else:
+            g = refs[key][0].Gradients().kernel()
+        own_fd = differences(energies)[2]
+        checks['energy_fd'] = abs(own_fd-fd), 1e-7
+        checks['gradient_vs_own_fd'] = abs(g[1, 2]-own_fd), 1e-7
+        checks['gradient_vs_orca_fd'] = abs(g[1, 2]-fd), 1e-7
+        checks['translation'] = abs(g.sum(axis=0)).max(), 1e-8
         orca = row['gradient'][1][2]
         dj = differences(row['parts']['coulomb'])[2]
         dx = differences(row['parts']['exchange'])[2]
