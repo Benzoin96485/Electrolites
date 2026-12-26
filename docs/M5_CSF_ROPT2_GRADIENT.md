@@ -63,17 +63,50 @@ their size against `mf.max_memory` for construction. For larger systems
 leave `cache_jk=False`. This option concerns only SCF. It has no effect
 on the choice between RI and exact perturbation integrals.
 
-A two-thread CPU run on Perlmutter compared both paths on the same
-allocation with `order=2`. The times are single wall-clock observations
-in seconds per gradient, including orbital relaxation. A cache may
-cost more than it saves in small cases.
+A 63-AO check includes f functions and compares the packed J and K
+against PySCF on a symmetric random density. The pair matrices take
+62.02 MiB at 63 AOs. Adding one AO would require 66.02 MiB, and the
+test requires a failure before cache construction.
 
-| Revised case | Original CPU J/K | Packed CPU J/K | Largest gradient change, Eh/bohr |
+### Same-node comparison
+
+[The 16 measurements](../benchmarks/data/csf_ropt2_profile.json)
+use one Perlmutter A100-SXM4-40GB node, two host BLAS/OpenMP threads,
+PySCF 2.13.0, GPU4PySCF 1.8.1 and CuPy 14.0.1. Each process computes
+one full gradient at $h=0.005$ bohr and `order=2`. Timing begins
+after building the reference. It includes orbital relaxation, checks
+against the original mean field and the first calls to GPU kernels
+inside the derivative. Each cell shows direct J/K followed by packed
+J/K. The last column compares all four runs with the direct CPU result.
+
+| Case | CPU, s | A100, s | Maximum change, Eh/bohr |
 | --- | ---: | ---: | ---: |
-| CH₂ triplet RI | 1.00 | 0.90 | 6.4e−12 |
-| CH | 0.82 | 0.83 | 5.7e−12 |
-| HNO RI, frozen core, CISD density | 3.82 | 2.98 | 2.42e−9 |
-| LiH | 0.50 | 0.54 | 6.3e−13 |
+| CH₂ triplet RI | 0.78 / 0.87 | 102.84 / 12.61 | 9.95e−12 |
+| CH | 0.89 / 0.86 | 107.66 / 9.17 | 1.28e−11 |
+| HNO RI, frozen core, CISD density | 2.91 / 2.29 | 362.89 / 18.89 | 2.11e−9 |
+| LiH | 0.81 / 0.66 | 18.05 / 4.76 | 1.33e−12 |
+
+| Case | CPU host RSS, MiB | A100 host RSS, MiB | A100 device, MiB |
+| --- | ---: | ---: | ---: |
+| CH₂ triplet RI | 92.9 / 95.8 | 1157.3 / 1160.1 | 676 / 678 |
+| CH | 90.8 / 96.5 | 821.2 / 820.5 | 582 / 582 |
+| HNO RI, frozen core, CISD density | 97.6 / 104.0 | 1156.2 / 1175.6 | 678 / 684 |
+| LiH | 91.3 / 87.3 | 823.6 / 821.4 | 582 / 582 |
+
+Host memory is process peak RSS including imports. Device peaks are
+lower bounds from process-specific `nvidia-smi` samples every 0.5 s,
+including the CUDA context and memory pool. Each timing is a single
+observation. Packing reduced GPU times on all four small molecules.
+The CPU was faster throughout and packing slightly slowed CH₂ on CPU.
+For LiH both paths use the same explicit low-reference-weight override.
+Across all 16 gradients the largest deviation from the revised ORCA
+archive below was $1.35\times10^{-6}$ Eh/bohr.
+
+```bash
+python -m benchmarks.csf_ropt2_profile --replay benchmarks/data/csf_ropt2_profile.json
+OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 \
+    python -m benchmarks.csf_ropt2_profile --gpu --output "$SCRATCH/new-profile.json"
+```
 
 ## Tracking the same state
 

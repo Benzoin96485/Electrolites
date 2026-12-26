@@ -400,3 +400,23 @@ def test_cached_scf_rechecks_original_residual(monkeypatch):
     monkeypatch.setattr(pt, 'kernel', unconverged)
     with pytest.raises(RuntimeError, match='original J/K'):
         pt.numerical_gradient(mf, ref, atmlst=[1], order=2, cache_jk=True, **kw)
+
+
+def test_packed_ao_limit():
+    from pyscf import gto
+
+    atoms = ['N 0 0 0', 'N 0 0 1.15', 'H .1 0 1.9', 'H 0 .2 -.8']
+    basis = {'N': 'def2-tzvp', 'H': 'sto-3g'}
+    mol = gto.M(atom=atoms[:3], basis=basis, spin=1, verbose=0)
+    # A 63-AO packed pair of kernels costs 62.016 MiB. Check all elements
+    # of J and K using random symmetric densities, including f functions.
+    assert mol.nao == 63
+    mf = scf.ROHF(mol)
+    dm = np.random.default_rng(197).normal(size=(3, mol.nao, mol.nao))
+    dm += dm.transpose(0, 2, 1)
+    jk = fd._cached_scf(mf, np).get_jk(mol, dm)
+    assert_allclose(jk, mf.get_jk(mol, dm), atol=2.e-11, rtol=0.)
+    large = gto.M(atom=atoms, basis=basis, verbose=0)
+    assert large.nao == 64
+    with pytest.raises(MemoryError, match='64 MiB'):
+        fd._cached_scf(scf.ROHF(large), np)
