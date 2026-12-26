@@ -121,6 +121,41 @@ values call for inspection. A denominator within `gap_tol` (1e−10 Eh by
 default) of zero raises an error. `e_ext` sums all eight terms and
 `e_tot = e_ref + e_internal + e_ext`.
 
+## Sparse projection
+
+`projector='auto'` uses the dense determinant algorithm for up to six
+open orbitals and the sparse algorithm from seven. Explicit `'dense'`
+and `'sparse'` choices are available for comparison. The result records
+the actual `projector`. Both implementations retain the same unscaled
+metric, spin-adapted span, full internal spectrum and external denominators.
+
+For a single CSF every raw column has a definite spatial occupation. The
+creation and annihilation labels determine the change from one electron
+in each open orbital. A pair of masks identifies doubly occupied and
+nonempty orbitals. Different pairs have zero overlap. We orthogonalize
+each such block by SVD and collect the resulting columns in sparse form.
+For CEPA(0) the reference projection affects only the block of the starting
+occupation. The Hamiltonian still couples different occupations.
+
+For `cisd_density=True` the selected state can span many spatial
+occupations. In this case the external columns are stacked over all
+spectator spin sectors allowed by the class. One joint SVD preserves
+the relative amplitudes and phases between these sectors.
+
+In each spectator spin sector the active Hamiltonian is
+
+$$
+H_A = H_\alpha\otimes I + I\otimes H_\beta
+    + \sum_{pqrs}(pq|rs) E^\alpha_{pq}\otimes E^\beta_{rs}.
+$$
+
+The two like-spin matrices include the one-body terms. Each acts on
+one spin string. The two orderings of the mixed-spin term cancel the
+factor 1/2. Pairs of signed single-string links give the last term
+directly. Row blocks of this operator contract with $Q$ to accumulate
+$Q^T H_A Q$. The sparse algorithm never stores a square matrix over the
+full product of alpha and beta determinants.
+
 ## Scope and cost
 
 * Exact HF orbitals from PySCF or GPU4PySCF. An explicit `auxbasis` requests
@@ -130,19 +165,79 @@ default) of zero raises an error. `e_ext` sums all eight terms and
 * The four-index array holds only (open + virtual, open + correlated
   closed) pairs squared. `batch_size` bounds the external label batches,
   with at least a single first-virtual slice for Vijab. `mf.max_memory`
-  guards an estimate of the dense workspace in MB. Integral libraries
-  also allocate their own buffers. Active determinant counts still grow
-  combinatorially, especially at low spin. An eight-open-orbital `++++----`
-  calculation on C₂ at 3.0 Å with def2-SVP took about 18 s and 1.6 GiB
-  peak process memory on four Perlmutter CPU threads. Its internal
-  dimension was 330. For ten open orbitals coupled to a singlet the
-  estimated workspace already exceeds 200 GB.
+  guards a workspace estimate in MB. Integral libraries also allocate
+  their own buffers. The spin strings, determinant vectors and dense
+  reduced eigenproblems still grow quickly, especially at low spin.
+  A CISD density can require a much larger external SVD than a CSF.
 * GPU references use device J/K, inactive diagonalization, fitted
   three-center integrals and batched external contractions. Exact ERI
   transformation and the local spin and determinant problems run on the
   host. The returned MO array follows the input device.
 * Energy only. Density-fitted SCF references, solvent and QM/MM are
   outside the supported scope.
+
+## Larger active spaces
+
+[Five ORCA inputs and compact reference data](../benchmarks/data/csf_projection_orca7.json)
+cover C₂ and N₂ at 3.0 Å with def2-SVP, all electrons and exact integrals.
+[The replay](../benchmarks/csf_projection.py) uses identical occupied orbitals.
+The high-spin cases have unit reference weight. The low-spin cases use the
+lowest root only after an explicit warning and opt-in to the ORCA fallback.
+
+| System | Open path | CISD rank | Selected weight | Minimum external gap (Eh) | Absolute total difference (Eh) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| C₂ | `++++++++` | 1 | 1 | 0.961 | 1.14e−10 |
+| C₂ | `++++----` | 330 | 0.31562 | 0.641 | 1.13e−10 |
+| C₂, CISD density | `++++----` | 330 | 0.31562 | 0.862 | 4.86e−8 |
+| N₂ | `++++++++++` | 1 | 1 | 0.471 | 2.92e−11 |
+| N₂ | `+++++-----` | 827 | 0.00874 | −0.363 | 1.91e−10 |
+
+The low-spin N₂ case tests capacity and the fallback convention only.
+The largest available weight is 0.11095 and a negative denominator
+makes an energetic interpretation unsafe. For this case the dense
+workspace estimate exceeds 244 GB. The sparse estimate is below 0.8 GB.
+
+For C₂ with a CISD density the Va class accounts for 4.84e−8 Eh of the
+difference. The same `metric_thresh=1e-6` sensitivity check as for the
+six-orbital N₂ comparison below drops 90 of 8928 Va directions, leaving
+a total difference of 7.75e−11 Eh. No ORCA cutoff is inferred from this
+agreement. On two Perlmutter CPU threads, using the same C₂ occupied
+orbitals in separate processes, the dense CISD-density calculation took
+23.35 s and 1.51 GiB peak RSS. Sparse projection took 4.07 s and
+242 MiB. Their eight class energies agreed to 1e−14 Eh. Timings include
+the PT kernel and vary with the node and library configuration.
+
+A separate series uses stretched H₂ pairs with a distant He atom,
+6-31G, and the alternating singlet path. No root fallback is needed.
+As an independent check the benchmark applies the full active
+Hamiltonian with PySCF `contract_2e` and evaluates the residual against
+the reference and all spin-free singles and doubles with `trans_rdm12`.
+For CISD the residual is $(H_A-E)|\Psi\rangle$. For CEPA(0) it is
+$(H_A-E_0)(|0\rangle+|t\rangle)-\Delta E|0\rangle$. Only the projection
+of the residual must vanish.
+
+| Open orbitals | CISD / CEPA(0) rank | CISD weight | Minimum gap (Eh) | Largest projected residual (Eh) |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 675 / 674 | 0.95522 | 1.00653 | 4.6e−15 |
+| 10 | 2081 / 2080 | 0.94659 | 1.00272 | 8.9e−15 |
+| 12 | 5038 / 5037 | 0.93880 | 0.99927 | 2.7e−14 |
+
+```sh
+python -m pytest -q tests/test_csf_projection.py
+python -m benchmarks.csf_projection
+python -m benchmarks.csf_projection --gpu
+python -m benchmarks.csf_projection --dense
+python -m benchmarks.csf_projection --hydrogen 8 10 12
+```
+
+To regenerate the ORCA archive, run `python -m benchmarks.csf_projection
+--write-inputs DIR`. Start with `c2high` and `n2tenhigh`. In each
+directory run ORCA on `calc.inp`, save `calc.out` and export
+`orca_2json calc.gbw`. Then run `python -m benchmarks.csf_projection
+--seed DIR`. This inserts the original starting coefficients into the
+corresponding high-spin orbital files. Run `orca_2json seed.json -gbw`
+in each remaining directory before the calculation and export. Finish
+with `python -m benchmarks.csf_projection --collect DIR --output data.json`.
 
 ## Checks and ORCA 7.0.0 evidence
 
