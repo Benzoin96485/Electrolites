@@ -395,7 +395,7 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
         for s, p in enumerate(ch):
             if self.fragment_plan is not None:
                 cut, trace, energy = self.fragment_plan.pno_cuts(p)
-            scale = opt['T_CUT_PNO_DIAG_SCALE'] if xx[s] == yy[s] else 1.
+            scale = self._pno_scale(p)
             o = occ_h[s, :nval[s]]
             nfin[s] = self._truncate(o, ecum_h[s], e_h[s], scale * cut, trace, energy, lag)
         Xp = cp.matmul(Xa, V)
@@ -887,7 +887,7 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
             dens[p] = (Xo, D)
             occ, V = np.linalg.eigh(D)
             occ, V = occ[::-1], V[:, ::-1]
-            scale = opt['T_CUT_PNO_DIAG_SCALE'] if x == y else 1.
+            scale = self._pno_scale(p, opt)
             # pair energy kept by the first m PNOs; ranks: alpha / beta PNO m -> m+1, SOMO -> 0
             Y = (V.T @ Wa, scipy.linalg.block_diag(V, np.eye(ns)).T @ Wb)
             rank = (np.arange(1, npn + 1), np.concatenate([np.arange(1, npn + 1), np.zeros(ns, int)]))

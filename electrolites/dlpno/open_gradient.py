@@ -38,7 +38,8 @@ def _host_inputs(solver, *, dense_ri=True):
     l = base.orb.C_lmo
     base._energy_lmo = l
     base.orb.C_lmo = np.hstack([stationary_boys(base.mol, block)
-                                for block in (l[:, :base.nda], l[:, base.nda:])])
+                                for block in np.split(l, [base.ncore_corr, base.nda], axis=1)
+                                if block.shape[1]])
     if hasattr(base, '_orbital_reference'):
         base._orbital_reference = base.orb
     # Rebuild in PySCF AO ordering, independent of device storage/parking.
@@ -111,7 +112,21 @@ class OpenShellGradients:
         self.profile['integral_backend'] = kind
         return OpenAdjoint(base, level, self.diagnostics, ri=ri, backend=self.backend)
 
-    def kernel(self, atmlst=None):
+    def _atoms(self, atmlst):
+        natm = self.base.mf.mol.natm
+        atoms = list(range(natm)) if atmlst is None else list(atmlst)
+        if (not atoms or any(not isinstance(a, (int, np.integer)) or
+                            isinstance(a, (bool, np.bool_)) or a < 0 or a >= natm
+                            for a in atoms) or len(set(atoms)) != len(atoms)):
+            raise ValueError('atmlst must contain distinct valid atom indices')
+        return atoms
+
+    def replay(self, atmlst=None, *, fixed_pnos=False):
+        """Differentiable energy of the converged parent: (solver, atoms, response, energy).
+
+        ``fixed_pnos`` omits the response of the pair natural orbitals within
+        their PAO domains. The result is then no energy derivative (dlpno_hfc).
+        """
         parent = self.base
         self.profile = {}
         self.energy = self.de = None
@@ -119,12 +134,7 @@ class OpenShellGradients:
         wrapped = hasattr(parent, 'build_solver')
         localizer = parent.opts.get('localizer', 'boys') if wrapped else parent.localizer
         _validate(parent.mf, localizer)
-        natm = parent.mf.mol.natm
-        atoms = list(range(natm)) if atmlst is None else list(atmlst)
-        if (not atoms or any(not isinstance(a, (int, np.integer)) or
-                            isinstance(a, (bool, np.bool_)) or a < 0 or a >= natm
-                            for a in atoms) or len(set(atoms)) != len(atoms)):
-            raise ValueError('atmlst must contain distinct valid atom indices')
+        atoms = self._atoms(atmlst)
         if 'tot' not in parent.e or (wrapped and parent.solver is None):
             parent.kernel()
         solver = parent.solver if wrapped else parent
@@ -149,6 +159,9 @@ class OpenShellGradients:
             expected = parent.e['tot']
         self.diagnostics.update(reference=solver.reference, level=level, singles=singles)
         response = self._response(solver, level)
+        if fixed_pnos and level not in ('mp2', 'ccsd'):
+            raise NotImplementedError('Fixed PNOs are implemented for MP2 and CCSD, not for triples')
+        response.fixed_pnos = fixed_pnos
         energy = response.total_energy(singles=singles)
         _check_selection(solver, response, level)
         replay_energy = float(energy.v)
@@ -157,6 +170,11 @@ class OpenShellGradients:
         if not np.isfinite(error) or abs(error) > self.energy_tolerance:
             raise RuntimeError(f'Open-shell response energy differs by {error:.3e} Eh. '
                                'Check convergence, cutoffs and the localization basin')
+        return solver, atoms, response, energy
+
+    def kernel(self, atmlst=None):
+        solver, atoms, response, energy = self.replay(atmlst)
+        value = float(energy.v)        # the sweep releases the graph
         result = response.gradient(energy, atoms)
         self.profile.update(timings=response.timings, spatial_pairs=len(response.pl),
                             spin_pairs=len(response.sop), spin_triples=len(getattr(response, 'sot', ())))
@@ -172,7 +190,7 @@ class OpenShellGradients:
                     self.profile[key] = getattr(solver, key)
         if not np.isfinite(result).all():
             raise FloatingPointError('Nonfinite open-shell DLPNO gradient')
-        self.energy = replay_energy
+        self.energy = value
         self.de = result
         return result
 
