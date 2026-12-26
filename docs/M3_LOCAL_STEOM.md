@@ -11,6 +11,9 @@ and singlet and triplet excitations.
 For a DLPNO reference, [pair STEOM and IH-FSMR](M3_LOCAL_STEOM_PAIR.md)
 provide the same fixed-amplitude projection with compressed IP/EA
 operators, matrix-free neutral actions and streamed singlet densities.
+[Pair EE-EOM-CCSD](M3_LOCAL_EE_PAIR.md) applies the connected EE
+Jacobian and its transpose directly to singlet and triplet pair
+domains, including full residual checks and adaptive enlargement.
 
 In the expanded implementation below, the reduced Krylov vectors and
 eigensystem in local STEOM can be much smaller. The sigma kernels still

@@ -14,6 +14,7 @@ from scipy.linalg import eig
 from scipy.sparse.linalg import LinearOperator, gmres
 
 from . import cvs, local_eom as le, steom
+from ._local_ee_davidson import lowest
 from ._population import host
 from .ueom_dyson import _pair
 
@@ -127,8 +128,17 @@ class _Identity:
 def _solve(action, diag, cc, nroots, method, tol, max_cycle, max_space):
     n = len(diag)
     if method == 'davidson' or (method == 'auto' and n > 64):
-        e, rows = le._davidson(action, _Identity, diag, nroots, tol,
-                               max_cycle, max_space, cc.max_memory)
+        # Lowest diagonal guesses alone can miss a disconnected symmetry
+        # sector. Keep extra Ritz roots and low single-excitation directions.
+        want = min(n, nroots+2)
+        if min(n, max(max_space, 7*want))*n*8*4 > cc.max_memory*1e6:
+            # Preserve PySCF's out-of-core Krylov option for long EE vectors.
+            e, rows = le._davidson(action, _Identity, diag, want, tol,
+                                   max_cycle, max_space, cc.max_memory, cc.t1.size)
+            e, rows = e[:nroots], rows[:nroots]
+        else:
+            e, rows = lowest(action, diag, nroots, tol*.5, max_cycle, cc.max_memory,
+                             cc.t1.size, max_space)
     else:
         if 8*n*n > cc.max_memory*1e6/8:
             raise MemoryError('use method="davidson" for this EE dimension')

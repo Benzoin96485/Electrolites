@@ -1,58 +1,9 @@
 """Matrix-free closed-shell CIS selection and neutral singles diagonalization."""
 import numpy as np
-from scipy.linalg import eig
 
 from . import cvs, steom
+from ._local_ee_davidson import lowest
 from ._local_eom_ri_factors import contract
-
-
-def _orthogonal(rows, basis, limit):
-    """Reorthogonalize before the rank decision, especially near saturation."""
-    x = np.vstack((rows.real, rows.imag))
-    for _ in range(2):
-        x -= (x @ basis.T) @ basis
-    _, sigma, v = np.linalg.svd(x, full_matrices=False)
-    trial = v[:min(limit, np.count_nonzero(sigma > 1e-12))]
-    # A singular vector with a tiny nonzero singular value can pick up
-    # previously converged directions from the SVD backward error.
-    trial -= (trial @ basis.T) @ basis
-    return np.linalg.qr(trial.T)[0].T
-
-
-def _lowest(apply, diag, nroots, tol, max_cycle, max_memory):
-    """Real thick-restart Davidson with both directions of complex Ritz pairs."""
-    n = len(diag)
-    want = min(n, nroots+2)
-    limit = min(n, max(32, 7*want))
-    if limit*n*8*4 > max_memory*1e6:
-        raise MemoryError('insufficient memory for the neutral Davidson subspace')
-    trial = np.zeros((min(n, 2*want), n))
-    trial[np.arange(len(trial)), np.argsort(diag, kind='stable')[:len(trial)]] = 1
-    basis = images = np.empty((0, n))
-    for _ in range(max_cycle):
-        basis = np.vstack((basis, trial))
-        images = np.vstack((images, apply(trial)))
-        w, v = eig(basis @ images.T)
-        select = np.argsort(w.real, kind='stable')[:want]
-        e, c = w[select], v[:, select].T
-        x = c @ basis
-        r = c @ images-e[:, None]*x
-        norms = np.linalg.norm(r, axis=1)
-        if np.all(norms[:nroots] <= tol*.5) or len(basis) == n:
-            break
-        d = e[:, None]-diag
-        z = r/np.where(abs(d) < 1e-8, 1e-8, d)
-        z /= np.maximum(np.linalg.norm(z, axis=1, keepdims=True), 1e-14)
-        if len(basis)+want > limit and len(basis) < n and limit < n:
-            # Compress both bases by the same orthogonal transformation.
-            u = _orthogonal(c, np.empty((0, len(basis))), limit-want)
-            basis, images = u @ basis, u @ images
-        trial = _orthogonal(z[norms > tol*.25], basis, limit-len(basis))
-        if not len(trial):
-            break
-    if np.max(abs(e[:nroots].imag)) > 1e-9:
-        raise RuntimeError('complex singles eigenvalue, change the active space')
-    return e[:nroots].real, x[:nroots].real.copy()
 
 
 def roots(action, diagonal, nroots, core, valence, tol, max_cycle, max_memory):
@@ -77,7 +28,7 @@ def roots(action, diagonal, nroots, core, valence, tol, max_cycle, max_memory):
     def apply(x):
         return action(unpack(x))[:, holes].reshape(len(x), n)
 
-    e, x = _lowest(apply, diag, nroots, tol, max_cycle, max_memory)
+    e, x = lowest(apply, diag, nroots, tol, max_cycle, max_memory)
     x /= np.linalg.norm(x, axis=1)[:, None]
     residual = np.linalg.norm(apply(x)-e[:, None]*x, axis=1)
     if not np.all(residual <= max(tol, 1e-10)):
