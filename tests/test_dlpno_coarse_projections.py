@@ -47,7 +47,8 @@ def test_ordered_mp2_row_with_shared_neighbors_and_independent_amplitudes():
     g, t, u, v = var(5, 5), var(5, 5), var(7, 7), var(3, 3)
     s, r, w, zero = var(5, 7), var(5, 3), var(), ad.Variable(np.array(0.))
     links = [((3, 1), 0, w), ((0, 2), 1, w), ((3, 1), 0, zero)]
-    state = SimpleNamespace(_sp=lambda _: 0, ea=[a], eb=[b],
+    state = SimpleNamespace(_sp=lambda _: 0, ea=[SimpleNamespace(fock=ad.diag(a))],
+                            eb=[SimpleNamespace(fock=ad.diag(b))],
                             _fdiag=lambda i: (fi, fj)[i], S=lambda _, q: (s, r)[q],
                             _mp2_links=lambda i, j: links, T2={(0, 1): t, (3, 1): u, (0, 2): v})
     ix = np.where(np.triu(np.ones((5, 5), dtype=bool), 2))

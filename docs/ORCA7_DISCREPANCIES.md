@@ -2233,6 +2233,7 @@ the linked document. Unless stated, the internal cause in ORCA is unknown.
 | [ct-MC-PDFT with CI](M4_CAS_SRDFT.md) | CI-ctPBE and CI-ctPBE0 differ by up to 6 and 13 mEh. | A missing derivative with respect to the on-top density reproduces the difference. |
 | [gCP beyond Ca](M6_COMPOSITE_3C.md) | The correction differs by 2e-4 to 7e-3 Eh. ORCA's 3c basis also has d exponents of B and F exchanged relative to the article. | Open for gCP: the exponents of the original article were not available. |
 | [ADLD(NL)](M3_ADLD.md) | Atomic terms differ by up to 1e-3 Eh while the sums agree within 5e-7 Eh. | ORCA's atomic weights are not documented. Its own values change with the grid. |
+| [LED atomic dispersion](M3_ADLD.md) | Benzene–Li⁺ atoms differ by 3 to 11% at TightPNO. | Pair truncation. For cc-pVDZ small cutoffs reduce the difference to 0.3%. Which cutoff is responsible is unknown. |
 | [openCOSMO-RS](M6_COSMORS.md) | No ring atoms are passed on, which omits the ring term (1.58 kcal/mol for benzene). | `rings=0` reproduces ORCA. |
 | [DROP cavities](M3_CAVITY_TERMS.md) | Areas differ by 0.009 to 0.58 bohr² in 5 of 50 ambiguous geometries. The softmax parameter is 0.005, the article prints 0.05. | ORCA lacks projections that our search finds. The other 45 agree. |
 | [Cavitation energy](M3_CAVITY_TERMS.md) | ORCA's values follow from the denominator 4π(R_I + R_S)², the article prints 4πR_I². | With the former we agree within 1.2e-9 Eh in water. |
@@ -2251,7 +2252,9 @@ the linked document. Unless stated, the internal cause in ORCA is unknown.
 | [IH-FSMR](M3_STEOM.md) | Frozen-core N₂ is about 1 mEh too low. | Our values are those printed by Meissner. Origin in ORCA unknown. |
 | [SC-NEVPT2 on ICE](M4_SCI_NEVPT2.md) | Water CAS(8,8) at TGen 1e-2 differs by 1.2e-4 Eh from the full-rank energy. | With `CASCI_Approx true` ORCA equals the reduced commutator formulas. Neither setting is full rank. |
 | [CCSD g tensor](M6_CC_MAGNETIC.md) | With our centre of spin density as gauge origin NH₂ differs by 105 ppm and CN by 490 ppm. | ORCA does not document its centre. With its printed origin we agree within 0.05 ppm, excluding the two-electron gauge term, which is defined differently. |
+| [NMR spectra](M3_NMR_SPECTRUM.md) | `orca_nmrspectrum` gives an AB separation of sqrt(Δν² + J²/4) and equal intensities. | Exact diagonalization gives sqrt(Δν² + J²) and the roof effect. ORCA's lines match a Hamiltonian with half the flip-flop term within 0.004 Hz. |
 | [Decomposition of J](M3_EXCHANGE_ANALYSIS.md) | For [HFH]⁻ with PBE the frozen-core energy equals the fully relaxed one, so the kinetic term is −6032 instead of −5044 cm⁻¹. | An angle scan confirms our minimum. Six HF cases agree within 9e-10 Eh. |
+| [Decomposition of J, Mn(IV) dimer](M3_EXCHANGE_ANALYSIS.md) | The spin polarization term is −225.7 instead of 38.0 cm⁻¹ with B3LYP. | ORCA's constrained energy equals its relaxed energy within 2e-10 Eh, so its magnetic orbitals were not frozen. The other terms agree within 0.05 cm⁻¹. |
 
 The same work found errors in reference codes: missing long-range exchange
 in the restricted `gen_response(hermi=2)` of GPU4PySCF 1.8.1, mixing of

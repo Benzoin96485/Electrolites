@@ -17,7 +17,7 @@ def _random_tile():
         return rng.normal(scale=.21, size=shape)
 
     fields = dict(ov=block(g, q, a, n), vv=block(g, q, n, n), oo=block(g, q, m, a),
-                  f=block(g*a, n), e=block(g, n)+.8, diag=block(g*a)-1.,
+                  f=block(g*a, n), e=(block(g, n)+.8)[..., None]*np.eye(n), diag=block(g*a)-1.,
                   s=block(g*a, m, n, p), t=block(g*a, m, p, p),
                   ss=block(g*a, n, p), t1=block(g*a, p, 1))
     return dims, fields, labels
@@ -35,6 +35,9 @@ def test_each_source_with_independent_seeds(save):
     bars = _work(np, dims, fields, labels, save, seed)
     for name, array in fields.items():
         direction = rng.normal(size=array.shape)
+        if name == 'e':
+            # The Fock matrix is given in its eigenbasis.
+            direction *= np.eye(dims[2])
         h = 2.e-5
         plus = fun(dict(fields, **{name: array+h*direction}))
         minus = fun(dict(fields, **{name: array-h*direction}))
@@ -55,7 +58,8 @@ def test_truncated_spin_domains_match_scalar_pullback():
     state.total_energy()
     assert len({state.nv(q) for q in state.tp}) > 1
     inputs = [*state.T1, *state.T2.values(), state.Fa_lmo, state.Fb_lmo,
-              state.Fa_lp, state.Fb_lp, *state.Xa, *state.Xb, *state.ea, *state.eb]
+              state.Fa_lp, state.Fb_lp, *state.Xa, *state.Xb,
+              *(e.fock for e in state.ea+state.eb)]
     inputs = list({x._record: x for x in inputs if isinstance(x, ad.Variable)}.values())
 
     def outputs(energy):
@@ -121,7 +125,8 @@ def _check_projected_sources(devices):
         assert stats['unprojected_tiles'] == 0
         for x, y in zip(actual, baseline, strict=True):
             np.testing.assert_allclose(x.v, y.v, atol=2e-12, rtol=0.)
-        inputs = [*st.T1, *st.T2.values(), st.orb.S_pao, *st.Xa, *st.Xb, *st.ea, *st.eb,
+        inputs = [*st.T1, *st.T2.values(), st.orb.S_pao, *st.Xa, *st.Xb,
+                  *(e.fock for e in st.ea+st.eb),
                   st.Fa_lp, st.Fb_lp, st.Fb_lmo, st.Fa_lmo,
                   *(x for group in batches for b in group for x in (b.vv, b.ov, b.oo))]
         inputs = list({x._record: x for x in inputs if isinstance(x, ad.Variable)}.values())

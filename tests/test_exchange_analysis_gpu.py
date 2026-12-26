@@ -9,6 +9,7 @@ from gpu4pyscf import dft as gdft, scf as gscf  # noqa: E402
 from benchmarks.exchange_analysis import decomposition, network  # noqa: E402
 from electrolites import exchange_analysis as ea  # noqa: E402
 from electrolites import active_space  # noqa: E402
+from electrolites.exchange import multicenter_exchange  # noqa: E402
 
 
 @pytest.mark.parametrize('name', ['hhe_uhf', 'hfh_rohf', 'nhh_uhf'])
@@ -46,3 +47,23 @@ def test_gpu_vs_cpu(method):
         np.testing.assert_allclose(a.energies[key], b.energies[key], rtol=0, atol=1e-8)
     for key in ('direct', 'kinetic', 'polarization'):
         np.testing.assert_allclose(getattr(a, key), getattr(b, key), rtol=0, atol=.005)
+
+
+def test_recomposition_and_stable_network():
+    mol = gto.M(atom='H 0 0 0; He 0 0 1.6; H 0 0 3.2; He 0 0 4.75; H 0 0 6.3', spin=3,
+                basis='6-31g', verbose=0)
+    out = []
+    for hf in (scf, gscf):
+        mf = hf.UHF(mol)
+        mf.conv_tol_grad = 1e-8
+        mf.run(conv_tol=1e-13)
+        centers = [[0], [2], [4]]
+        r = ea.recompose(mf, centers, conv_tol=1e-12, conv_tol_grad=1e-8)
+        calc = multicenter_exchange(mf, centers, [.5]*3, conv_tol=1e-12, stability=True)
+        out.append((r, calc, ea.generalized_projection(calc)))
+    (r, calc, gp), (r2, calc2, gp2) = out
+    np.testing.assert_allclose(r.sum, r2.sum, rtol=0, atol=.002)
+    np.testing.assert_allclose(r.repulsion[[0, 2]], r2.repulsion[[0, 2]], rtol=1e-6)
+    np.testing.assert_allclose(gp.couplings, gp2.couplings, rtol=0, atol=.002)
+    assert calc.hessian_minimum.min() > 0
+    np.testing.assert_allclose(calc.hessian_minimum, calc2.hessian_minimum, rtol=0, atol=2e-3)

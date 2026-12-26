@@ -15,6 +15,7 @@ import time
 import numpy as np
 
 from . import reverse as ad
+from .fock_frame import off_diagonal, triples_bar
 
 
 @dataclass
@@ -106,7 +107,7 @@ def _pack(state, batch, *, project=False):
     """Expose every projection, Fock and RI operand to the reverse tape."""
     g, b, n, a, m, q, p = _dimensions(batch)
     shapes = dict(ov=(g, q, a, n), vv=(g, q, n, n), oo=(g, q, m, a),
-                  f=(g*a, n), e=(g, n), diag=(g*a,),
+                  f=(g*a, n), e=(g, n, n), diag=(g*a,),
                   s=(g*a, m, n, p), t=(g*a, m, p, p),
                   ss=(g*a, n, p), t1=(g*a, p, 1))
     operands, slots, rows = [], [], []
@@ -126,7 +127,7 @@ def _pack(state, batch, *, project=False):
         add('vv', (r, slice(nq)), d.vv)
         add('oo', (r, slice(nq), slice(no), slice(na)), oo)
         add('f', slice(r*a, r*a+na), state._f_ov(d.q, d.active))
-        add('e', r, state._evec(d.q))
+        add('e', r, state._virtual_fock(d.q))
         labels = {h: r*a+l for l, h in enumerate(d.active)}
         for i, label in labels.items():
             add('diag', label, state._fdiag(i))
@@ -172,7 +173,7 @@ def _work(xp, dims, fields, labels, save, seed=None):
     virtual = (xp.arange(n)[None] >= alpha[:, None]).astype(xp.int8)
     mask = (virtual[:, :, None, None] + virtual[:, None, :, None]
             + virtual[:, None, None, :] == beta[:, None, None, None])
-    e = fields['e'][group]
+    e = xp.diagonal(fields['e'], axis1=1, axis2=2)[group]
     fsum = fields['diag'][i].reshape(b, 3).sum(axis=1)
     denom = xp.where(mask, fsum[:, None, None, None]-e[:, :, None, None]
                      -e[:, None, :, None]-e[:, None, None, :], 1.)
@@ -231,7 +232,11 @@ def _work(xp, dims, fields, labels, save, seed=None):
     bars = {name: xp.zeros_like(value) for name, value in fields.items()}
     add = xp.add.at
     add(bars['diag'], i, xp.repeat(bd.sum(axis=(1, 2, 3)), 3))
-    add(bars['e'], group, -bd.sum(axis=(2, 3))-bd.sum(axis=(1, 3))-bd.sum(axis=(1, 2)))
+    # The diagonal includes the seed of the returned denominators. The other
+    # elements enter the iterative equations through their residual.
+    be = off_diagonal(triples_bar(rhs, t0))
+    be[:, range(n), range(n)] = -bd.sum(axis=(2, 3))-bd.sum(axis=(1, 3))-bd.sum(axis=(1, 2))
+    add(bars['e'], group, be)
     add(bars['f'], i, (yv @ tjk.reshape(r, n*n, 1))[..., 0])
     bz = xp.zeros((g*a, n, 1))
     add(bz, i, yv @ _tr(h))
@@ -346,7 +351,7 @@ def triples_sources(state, save, limit=None):
             for d in batch:
                 for key in d.keys:
                     w, v, denom = state._wv(d.t, *key)
-                    energy = ((w/denom)*(w+v)).sum()/6.
+                    energy = (state._semicanonical_t3(d.t, w, denom)*(w+v)).sum()/6.
                     terms[key] = (energy, w, v, denom) if save else (energy,)
                     stats['scalar_spin_triples'] += 1
             continue

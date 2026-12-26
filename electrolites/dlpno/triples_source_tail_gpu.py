@@ -6,6 +6,7 @@ No device intermediates are captured by a host-output checkpoint.
 import numpy as np
 import cupy as cp
 from . import reverse as ad
+from .fock_frame import triples_bar
 
 _AXES = ((0, 1, 2), (0, 2, 1), (1, 0, 2), (2, 0, 1), (1, 2, 0), (2, 1, 0))
 
@@ -26,16 +27,16 @@ def _axes(key):
     return _AXES[5]
 
 
-def source_tail(parts, singles, pairs, energies, occupied, labels, *,
+def source_tail(parts, singles, pairs, fock, occupied, labels, *,
                 output_backend, energy_only=False):
     """Return (E,) or (E,W,V,T0), with all repeated operand edges retained."""
-    operands = tuple(parts)+tuple(singles)+tuple(pairs)+(energies,)+tuple(occupied)
+    operands = tuple(parts)+tuple(singles)+tuple(pairs)+(fock,)+tuple(occupied)
     values = tuple(ad.primal(x) for x in operands)
     backends = tuple(ad._xp([x]) for x in operands)
     if len(operands) != 16:
         raise ValueError('Expected six permutations, three singles and three pairs')
-    n = values[12].size
-    expected = [(n,)*3]*6+[(n,)]*3+[(n, n)]*3+[(n,)]+[()]*3
+    n = len(values[12])
+    expected = [(n,)*3]*6+[(n,)]*3+[(n, n)]*4+[()]*3
     if any(x.shape != shape or np.dtype(x.dtype) != np.float64
            for x, shape in zip(values, expected)):
         raise ValueError('Source tail requires consistent real float64 operands')
@@ -54,7 +55,7 @@ def source_tail(parts, singles, pairs, energies, occupied, labels, *,
         v = w+s[0][:, None, None]*p[0][None]
         v += s[1][None, :, None]*p[1][:, None, :]
         v += s[2][None, None, :]*p[2][:, :, None]
-        e = cp.asarray(values[12])
+        e = cp.diagonal(cp.asarray(values[12]))
         d = e[:, None, None]+e[None, :, None]+e[None, None, :]
         for f in values[13:]:
             d -= cp.asarray(f)
@@ -100,7 +101,7 @@ def source_tail(parts, singles, pairs, energies, occupied, labels, *,
         if any(needed[12:]):
             bd = bt*w/(d*d)
             if needed[12]:
-                bars[12] = restore(bd.sum((1, 2))+bd.sum((0, 2))+bd.sum((0, 1)), backends[12])
+                bars[12] = restore(-triples_bar(bt/d, t), backends[12])
             for a in range(13, 16):
                 if needed[a]:
                     bars[a] = restore(-bd.sum(), backends[a])

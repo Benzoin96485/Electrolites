@@ -266,6 +266,22 @@ def test_geminal_fits():
     assert np.allclose(-d, [.3144, .3037, .1681, .09811, .06024, .03726], rtol=5e-4, atol=0)
 
 
+def test_cabs_without_gesdd(water, monkeypatch):
+    """The other SVD driver takes over when divide and conquer fails."""
+    ri = _f12.ri_mol(water.mol, {'H': [[0, [.9, 1.]]]}, False)
+    s = ri.intor_symmetric('int1e_ovlp')
+    ref, svd = _f12.cabs_orbitals(s, water.mo_coeff), scipy.linalg.svd
+
+    def fail(a, lapack_driver='gesdd', **kwargs):
+        if lapack_driver == 'gesdd':
+            raise np.linalg.LinAlgError
+        return svd(a, lapack_driver=lapack_driver, **kwargs)
+
+    monkeypatch.setattr(scipy.linalg, 'svd', fail)
+    cabs = _f12.cabs_orbitals(s, water.mo_coeff)
+    assert abs(cabs @ cabs.T - ref @ ref.T).max() < 1e-10
+
+
 def test_cabs_space(water):
     pt = small(water).space
     s = pt.rimol.intor_symmetric('int1e_ovlp')

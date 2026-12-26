@@ -12,6 +12,7 @@ import time
 import numpy as np
 import cupy as cp
 from . import reverse as ad
+from .fock_frame import frame
 from .parallel_local_gpu import Capture
 
 
@@ -87,7 +88,7 @@ def evaluate_subspace(spec, a):
     for k in sorted(set(ranks)):
         rows = np.where(ranks==k)[0]
         selected = u[rows,:,:k]
-        e, rotation, _ = batched_eigh(_transpose(selected)@(a['ep'][rows,:,None]*selected))
+        e, rotation = frame(_transpose(selected)@a['ep'][rows]@selected)
         x = (a['xp'][rows]@selected)@rotation
         for j, row in enumerate(rows):
             outputs[2*row],outputs[2*row+1]=x[j],e[j]
@@ -113,7 +114,7 @@ class Batch:
         b = len(spec['rows']);p, r = spec['p'], spec['r']
         q = max(row['q'] for row in spec['rows'])
         v = max(row['v'] for row in spec['rows'])
-        shapes = dict(xp=(b,p,r), ep=(b,r), x=(b,3,q,v), t=(b,3,v,v), s=(b,3,q,p))
+        shapes = dict(xp=(b,p,r), ep=(b,r,r), x=(b,3,q,v), t=(b,3,v,v), s=(b,3,q,p))
         field_offsets, length = {}, 0
         for field, shape in shapes.items():
             count = int(np.prod(shape));field_offsets[field]=(length,length+count);length+=count
@@ -161,7 +162,7 @@ class Batch:
 
 
 def _prepare(state, cut, cache):
-    from .adjoint import orthocanonicalize
+    from .adjoint import canonical_frame
     capture = Capture();rows=[];reads={}
     def read(paos, other):
         key=tuple(map(int,paos)),tuple(map(int,other))
@@ -170,7 +171,7 @@ def _prepare(state, cut, cache):
     for t,(i,j,k) in enumerate(state.trip):
         paos=state.t_paos[t];key=(float(state.opt['S_CUT']),tuple(map(int,paos)))
         if key not in cache:
-            cache[key]=orthocanonicalize(read(paos,paos),state.orb.F_pao[np.ix_(paos,paos)],state.opt['S_CUT'])
+            cache[key]=canonical_frame(read(paos,paos),state.orb.F_pao[np.ix_(paos,paos)],state.opt['S_CUT'])
         xp,ep=cache[key]
         row=dict(t=t,p=xp.shape[0],r=xp.shape[1],xp=capture.value(xp).index,ep=capture.value(ep).index,
                  x=[],tensors=[],s=[],weights=[],q=0,v=0,cut=float(state.tno_scale[t])*cut)

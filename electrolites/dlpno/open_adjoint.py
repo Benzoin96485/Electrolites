@@ -13,6 +13,7 @@ from scipy.linalg import solve_sylvester, solve_triangular
 
 from . import reverse as ad, setup as su
 from .adjoint import AdjointDLPNO, orthocanonicalize, orthonormalize, values
+from .fock_frame import frame, off_diagonal, quotient, triples_bar
 from .open_orbitals import OrbitalInputs, implicit
 from .open_overlap import mp2_row, spin_overlap, triples_residual
 from .open_source_window import source_window
@@ -97,19 +98,8 @@ def _singles(inputs, ncore):
 
 
 def _frame(f):
-    """Eigenbasis of f as a fixed frame, and f in this frame.
-
-    The pair equations are covariant, so the response of the eigenvectors is
-    not needed. It divides by the gaps and is undefined for degenerate
-    orbitals (symmetric molecules). The off-diagonal elements of f vanish here,
-    but not their derivatives. The energies keep them in ``fock``.
-    """
-    w, u = np.linalg.eigh(ad.primal(f))
-
-    def reverse(bar):
-        return (u @ ((bar+bar.T)*.5) @ u.T,)
-
-    fock = ad.operation(np.diag(w), [f], reverse)
+    """Orbital energies with the full Fock matrix attached, and a fixed frame."""
+    fock, u = frame(f)
     energies = ad.diag(fock)
     energies.fock = fock
     return energies, u
@@ -150,6 +140,7 @@ class OpenAdjoint(RefUDLPNO2):
                         R_CONVERGENCE=min(1e-10, self.opt['R_CONVERGENCE']),
                         MAXITER=max(150, self.opt['MAXITER']), T_CUT_ITER=0.)
         self.diagnostics = diagnostics
+        self._parent_scale = getattr(base, 'tno_scale', None)
         self.ri = ri
         self._fitted = None
         self._source_window = source_window(diagnostics, backend) if ri is not None else None
@@ -216,21 +207,23 @@ class OpenAdjoint(RefUDLPNO2):
             self.qab = ad.einsum('mnQ,mu,nv->Quv', b, p, p)
             self.qab *= (self.doi_uv > self.opt['T_CUT_DO_UV'])[None]
 
-    def _canonical(self, f, p):
-        # The triples equations still use the energies only.
-        return _frame(f) if p < len(self.pl) else ad.eigh(f)
+    @staticmethod
+    def _canonical(f):
+        return _frame(f)
 
     @staticmethod
     def _divide(k, shift, el, er):
-        """k/(shift-el-er), including the off-diagonal response of the Fock matrices."""
-        gap = ad.primal(shift)-el.v[:, None]-er.v[None, :]
-        t = ad.primal(k)/gap
+        return quotient(k, shift, el.fock, er.fock)
+
+    def _semicanonical_t3(self, t, w, d):
+        """w/d, where d holds the orbital energies only."""
+        value = ad.primal(w)/ad.primal(d)
 
         def reverse(bar):
-            z = bar/gap
-            return z, -np.sum(z*t), z @ t.T, z.T @ t
+            z = bar/ad.primal(d)
+            return z, -z*value, off_diagonal(triples_bar(z, value))
 
-        return ad.operation(t, [k, shift, el.fock, er.fock], reverse)
+        return ad.operation(value, [w, d, self._virtual_fock(self.tp[t])], reverse)
 
     def _virtual_fock(self, p):
         return _block_diag(self.ea[p].fock, self.eb[p].fock)
@@ -244,9 +237,7 @@ class OpenAdjoint(RefUDLPNO2):
 
         def reverse(bar):
             z = bar*mask
-            b = z @ t.T + z.T @ t
-            np.fill_diagonal(b, 0.)
-            return (b,)
+            return (off_diagonal(z @ t.T + z.T @ t),)
 
         return r+ad.operation(np.zeros(t.shape), [f], reverse)
 
@@ -586,6 +577,19 @@ class OpenAdjoint(RefUDLPNO2):
         self._reuse_tno_sources = self._triples_batch and not prescreen and self.triples in ('t', 't1')
         return super().triples_sparsity(prescreen)
 
+    def sort_triplets(self, e_total):
+        """Keep the classification of the parent for triplets with equal energies.
+
+        Roundoff orders the equivalent triplets of a symmetric molecule. They
+        can lie on both sides of the limit of the strong triplets.
+        """
+        super().sort_triplets(e_total)
+        scale = self._parent_scale
+        if scale is not None and len(scale) == len(self.tno_scale):
+            energies = ad.primal(self.e_ijk)[scale != self.tno_scale]
+            if energies.size and np.ptp(energies) <= 1e-8*abs(energies).max():
+                self.tno_scale = np.array(scale)
+
     def _tno_basis(self, paos):
         if not self._share_tno:
             return self._reference_tno_basis(paos)
@@ -654,10 +658,33 @@ class OpenAdjoint(RefUDLPNO2):
         else:
             residual = ad.concatenate([self._triples_residual(k, masks)[m]
                                        for k, m in masks.items()])
+        residual = self._triples_fock(x, residual, masks)
         assign(implicit('triples', x, residual, diag, self.diagnostics, transpose=transpose))
         if forward is not None and 'triples' in self.diagnostics:
             self.diagnostics['triples']['forward'] = forward
         return sum((self.T3[k]*(self.W3[k]+self.V3[k])).sum()/6. for k in keys)
+
+    def _triples_fock(self, x, residual, masks):
+        """Attach the off-diagonal response of f T3 to the triples residual."""
+        triplets = sorted({self._sot_trip[k] for k in masks})
+        focks = [self._virtual_fock(self.tp[t]) for t in triplets]
+
+        def reverse(seed, needed):
+            bars = [seed]+[None]*len(focks)
+            if not any(needed[1:]):
+                return bars
+            total, start = {}, 0
+            for key, mask in masks.items():
+                end = start+np.count_nonzero(mask)
+                z, t3 = np.zeros(mask.shape), np.zeros(mask.shape)
+                z[mask], t3[mask] = seed[start:end], x.v[start:end]
+                t = self._sot_trip[key]
+                total[t] = total.get(t, 0.)+triples_bar(z, t3)
+                start = end
+            return bars[:1]+[off_diagonal(total[t]) for t in triplets]
+
+        return ad.operation(residual.v, [residual, *focks],
+                            lambda seed: reverse(seed, [True]*(1+len(focks))), reverse)
 
     def total_energy(self, singles=False):
         energy = self.kernel()

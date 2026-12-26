@@ -8,12 +8,15 @@ H = E0 - 2 sum_ij J_ij S_i . S_j):
   of a pure spin level,
 * ``magnetic_orbitals`` gives the corresponding orbitals of a determinant
   and their overlap for each pair of centers,
-* ``decompose`` separates J into direct exchange, kinetic exchange and spin
-  polarization.
+* ``generalized_projection`` fits J with the <S_i . S_j> that follow from the
+  computed <S^2> (Shoji et al.),
+* ``recompose`` and ``decompose`` separate J into direct exchange, kinetic
+  exchange and spin polarization.
 
 See docs/M3_EXCHANGE_ANALYSIS.md.
 """
 from dataclasses import dataclass
+from itertools import combinations
 
 import numpy as np
 import scipy.sparse as sp
@@ -22,10 +25,74 @@ from pyscf.data.nist import HARTREE2WAVENUMBER
 from scipy.optimize import linear_sum_assignment
 
 from ._population import array_module, host, real_array
-from .exchange import _centers, _design, _model, _orientations, fit_exchange
+from .exchange import ExchangeFit, _centers, _design, _model, _orientations, fit_exchange
 
 __all__ = ['spin_levels', 'site_hyperfine', 'project', 'corresponding_orbitals',
-           'magnetic_orbitals', 'decompose']
+           'magnetic_orbitals', 'generalized_projection', 'hubbard_parameters',
+           'recompose', 'decompose']
+
+
+# ------------------------------------------- J from computed <S_i . S_j>
+@dataclass
+class ProjectedFit(ExchangeFit):
+    """``ExchangeFit`` with spin correlations from <S^2>, for each entry of ``pairs``.
+
+    ``antiparallel``: <S_i . S_j> in the states where i and j are antiparallel.
+    ``overlap_square``: the T^2 of eq 8 of Shoji et al. for 2 min(S) bonds.
+    ``polarization``: the constant excess of <S^2>.  ``square_residuals``: observed
+    minus fitted <S^2>.
+    """
+    antiparallel: np.ndarray
+    overlap_square: np.ndarray
+    polarization: float
+    square_residuals: np.ndarray
+
+    @property
+    def pair_energies(self):
+        i, j = np.array(self.pairs).T
+        parallel = self.signs[:, i]*self.signs[:, j] > 0
+        dot = np.where(parallel, self.spins[i]*self.spins[j], self.antiparallel)
+        return -2*dot*self.couplings/HARTREE2WAVENUMBER
+
+
+def generalized_projection(calc, spin_square=None):
+    """J of a network with the overlap of the magnetic orbitals (GP method).
+
+    ``calc`` comes from ``multicenter_exchange``, or pass an ``ExchangeFit`` and
+    ``spin_square``.  Parallel spins have <S_i . S_j> = S_i S_j.  The value for
+    antiparallel spins is one unknown for each fitted pair.  It follows from
+    <S^2> = sum_i S_i(S_i+1) + 2 sum_ij <S_i . S_j> + constant by least
+    squares.  Pairs outside the fit keep -S_i S_j.  For two centers the result
+    is the formula of Yamaguchi.
+    """
+    fit, square = (calc, spin_square) if spin_square is not None else (calc.fit, calc.spin_square)
+    square = np.asarray(square, dtype=float)
+    if square.shape != (len(fit.signs),) or not np.isfinite(square).all():
+        raise ValueError('give one finite <S^2> per state')
+    s, signs = fit.spins, fit.signs
+    full = np.array(list(combinations(range(len(s)), 2)))
+    i, j = full.T
+    dot = signs[:, i]*signs[:, j]*s[i]*s[j]
+    fitted = [tuple(b) in fit.pairs for b in full]
+    order = [fit.pairs.index(tuple(b)) for b in full[fitted]]
+    anti = np.zeros((len(signs), len(fit.pairs)))
+    anti[:, order] = dot[:, fitted] < 0
+    known = np.where((dot < 0) & fitted, 0, dot)
+    x = np.column_stack((np.ones(len(signs)), 2*anti))
+    y = square-(s*(s+1)).sum()-2*known.sum(axis=1)
+    beta, _, rank, _ = np.linalg.lstsq(x, y, rcond=None)
+    if rank != x.shape[1]:
+        raise ValueError('the states do not define all antiparallel correlations')
+    a, b = np.array(fit.pairs).T
+    nominal, value = s[a]*s[b], beta[1:]
+    if np.any(nominal-value <= 0):
+        raise ValueError('a computed <S_i . S_j> does not describe antiparallel spins')
+    # Every column of the nominal fit is an affine function of the new one.
+    couplings = fit.couplings*2*nominal/(nominal-value)
+    offset = fit.offset+np.sum(couplings*(nominal+value))/HARTREE2WAVENUMBER
+    return ProjectedFit(s, signs, fit.pairs, fit.energies, float(offset), couplings, fit.residuals,
+                        fit.singular_values, value, -(value+nominal)/np.minimum(s[a], s[b]),
+                        float(beta[0]), y-x @ beta)
 
 
 # ------------------------------------------------------- Heisenberg levels
@@ -403,6 +470,8 @@ def _relax(energy, frozen, space, occupied, conv_tol, conv_tol_grad, max_cycle):
         if grad < conv_tol_grad and last is not None and abs(e-last) < conv_tol:
             low = []
             for a, b, x in zip(f, u, space):
+                if not x.shape[1]:
+                    continue
                 w = host(xp.linalg.eigvalsh(a))
                 top = host(xp.linalg.eigvalsh(b.T @ a @ b))
                 n = b.shape[1]
@@ -412,6 +481,9 @@ def _relax(energy, frozen, space, occupied, conv_tol, conv_tol_grad, max_cycle):
         f = [xp.asarray(x) for x in _unpack(diis.update(_pack(f), xerr=_pack(err)), f)]
         c = []
         for v, a, u0 in zip(space, f, start):
+            if not v.shape[1]:
+                c.append(v)
+                continue
             w = xp.linalg.eigh(a)[1]
             keep = np.argsort(-host(((u0.T @ w)**2).sum(axis=0)), kind='stable')[:u0.shape[1]]
             c.append(v @ w[:, xp.asarray(np.sort(keep))])
@@ -427,19 +499,8 @@ def _unpack(vector, like):
     return [x.reshape(y.shape) for x, y in zip(np.split(vector, cut), like)]
 
 
-def decompose(mf_hs, centers, spins, *, pairs=None, signs=None, conv_tol=1e-10,
-              conv_tol_grad=1e-7, max_cycle=200, min_weight=.5):
-    """Direct, kinetic and spin-polarization parts of the exchange couplings.
-
-    ``mf_hs`` is a converged high-spin ROHF/ROKS, or a UHF/UKS whose
-    quasi-restricted orbitals are used (PySCF or GPU4PySCF).  The singly
-    occupied orbitals are localized (Pipek-Mezey) and assigned to the
-    centers.  For every spin configuration three energies are computed:
-    without orbital relaxation, with the magnetic orbitals relaxed among
-    themselves, and with only the nonmagnetic orbitals relaxed.  ``min_weight``
-    is the smallest accepted Loewdin population of a magnetic orbital on its
-    center.  Other arguments are those of ``multicenter_exchange``.
-    """
+def _reference(mf_hs, centers, spins, pairs, signs, min_weight):
+    """Checked model, spin configurations and the localized high-spin orbitals."""
     from .eda_nocv import _unrestricted
     from .rohf_variants import _mean_field
     _mean_field(mf_hs)
@@ -464,7 +525,136 @@ def decompose(mf_hs, centers, spins, *, pairs=None, signs=None, conv_tol=1e-10,
         raise ValueError(f'a magnetic orbital has only {weights.min():.2f} of its population '
                          'on its center')
     energy = _Energy(_unrestricted(mf_hs), xp, s)
-    opened, rest = xp.asarray(mag), xp.hstack([core, virt])
+    return spins, bonds, signs, energy, core, xp.asarray(mag), virt, site, weights
+
+
+@dataclass
+class ExchangeRecomposition:
+    """Contributions to J (cm^-1) in the order of ``pairs``, one electron per center.
+
+    ``hopping``, ``repulsion`` (cm^-1) and ``mixing`` (sin^2 of the angle) have one row
+    per pair and one column per relaxation: a into b and b into a with b
+    flipped, then the same with a flipped.  ``kinetic`` uses the first two,
+    ``kinetic_other`` the last two.
+    """
+    pairs: tuple
+    signs: np.ndarray
+    direct: np.ndarray
+    kinetic: np.ndarray
+    kinetic_other: np.ndarray
+    polarization: np.ndarray
+    hopping: np.ndarray
+    repulsion: np.ndarray
+    mixing: np.ndarray
+    residuals: dict
+    energies: dict
+    spin_square: dict
+    orbitals: np.ndarray
+    site: np.ndarray
+    weights: np.ndarray
+
+    @property
+    def sum(self):
+        return self.direct+self.kinetic+self.polarization
+
+    @property
+    def J(self):
+        """Symmetric matrix of the summed couplings, for ``spin_levels``."""
+        n = 1+max(max(p) for p in self.pairs)
+        out = np.zeros((max(n, len(self.site)),)*2)
+        for (i, j), x in zip(self.pairs, self.sum):
+            out[i, j] = out[j, i] = x
+        return out
+
+
+def hubbard_parameters(energy, weight):
+    """(t, U, -t^2/U) from one relaxed magnetic orbital, eqs 26 to 28 of David et al.
+
+    ``energy`` is E_FC - E_NO <= 0 and ``weight`` = 1-alpha the weight of the ionic
+    determinant.  U is nan if the orbital does not relax.
+    """
+    if not 0 <= weight < .5:
+        raise ValueError('the relaxed orbital must stay mainly on its center')
+    kinetic = energy*(1-weight)/(1-2*weight)
+    if weight == 0:
+        return 0., np.nan, kinetic
+    return energy*np.sqrt((1-weight)/weight), -energy*(1-2*weight)/weight, kinetic
+
+
+def recompose(mf_hs, centers, *, pairs=None, signs=None, conv_tol=1e-10, conv_tol_grad=1e-7,
+              max_cycle=200, min_weight=.5):
+    """Recomposition method of David, Ferre and Le Guennic for S = 1/2 centers.
+
+    Direct exchange and spin polarization are fitted to the unrelaxed
+    determinants and to those with relaxed nonmagnetic orbitals.  For the kinetic
+    exchange a single magnetic orbital relaxes into that of the other center.
+    The energy and <S^2> of this determinant give t and U, and
+    Delta J_KE = -t^2/U - t'^2/U'.  Arguments as in ``decompose``.
+    """
+    spins, bonds, signs, energy, core, opened, virt, site, weights = _reference(
+        mf_hs, centers, [.5]*len(centers), pairs, signs, min_weight)
+    xp, rest = energy.xp, energy.xp.hstack([core, virt])
+    none, tight = core[:, :0], (conv_tol, conv_tol_grad, max_cycle)
+
+    def split(row):
+        return [opened[:, xp.asarray(np.asarray(row) == k)] for k in (1, -1)]
+
+    e, s2 = dict(nopt=[], magnetic=[]), dict(nopt=[], magnetic=[])
+    for row in signs:
+        occ = split(row)
+        full = [xp.hstack([core, o]) for o in occ]
+        e['nopt'].append(energy(*full)[0])
+        s2['nopt'].append(energy.spin_square(*full))
+        value, orb, *_ = _relax(energy, occ, [rest]*2, [core]*2, *tight)
+        e['magnetic'].append(value)
+        s2['magnetic'].append(energy.spin_square(*(xp.hstack(p) for p in zip(occ, orb))))
+    fits = {k: fit_exchange(spins, signs, np.array(v), pairs=bonds) for k, v in e.items()}
+    t, u, mixing, kinetic = (np.empty((len(bonds), 4)) for _ in range(4))
+    for n, (a, b) in enumerate(bonds):
+        for m, (flipped, moving, target) in enumerate(((b, a, b), (b, b, a), (a, a, b), (a, b, a))):
+            row = np.ones(len(spins), dtype=int)
+            row[flipped] = -1
+            channel = int(moving == flipped)
+            occ = split(row)
+            full = [xp.hstack([core, o]) for o in occ]
+            e0 = energy(*full)[0]
+            keep = row == row[moving]
+            keep[moving] = False
+            frozen = list(full)
+            frozen[channel] = xp.hstack([core, opened[:, xp.asarray(keep)]])
+            space, start = [none, none], [none, none]
+            space[channel] = opened[:, xp.asarray(np.array([moving, target]))]
+            start[channel] = opened[:, moving:moving+1]
+            value, orb, *_ = _relax(energy, frozen, space, start, *tight)
+            # This weight of the ionic determinant is 1-alpha of eq 28: <S^2> is linear in it.
+            sin2 = float((opened[:, target] @ energy.s @ orb[channel][:, 0])**2)
+            mixing[n, m] = sin2
+            t[n, m], u[n, m], kinetic[n, m] = hubbard_parameters(
+                HARTREE2WAVENUMBER*(value-e0), sin2)
+    j0 = fits['nopt'].couplings
+    return ExchangeRecomposition(
+        bonds, signs, j0, kinetic[:, :2].sum(axis=1), kinetic[:, 2:].sum(axis=1),
+        fits['magnetic'].couplings-j0, t, u, mixing, {k: f.residuals for k, f in fits.items()},
+        {k: np.array(v) for k, v in e.items()}, {k: np.array(v) for k, v in s2.items()},
+        host(opened), site, weights)
+
+
+def decompose(mf_hs, centers, spins, *, pairs=None, signs=None, conv_tol=1e-10,
+              conv_tol_grad=1e-7, max_cycle=200, min_weight=.5):
+    """Direct, kinetic and spin-polarization parts of the exchange couplings.
+
+    ``mf_hs`` is a converged high-spin ROHF/ROKS, or a UHF/UKS whose
+    quasi-restricted orbitals are used (PySCF or GPU4PySCF).  The singly
+    occupied orbitals are localized (Pipek-Mezey) and assigned to the
+    centers.  For every spin configuration three energies are computed:
+    without orbital relaxation, with the magnetic orbitals relaxed among
+    themselves, and with only the nonmagnetic orbitals relaxed.  ``min_weight``
+    is the smallest accepted Loewdin population of a magnetic orbital on its
+    center.  Other arguments are those of ``multicenter_exchange``.
+    """
+    spins, bonds, signs, energy, core, opened, virt, site, weights = _reference(
+        mf_hs, centers, spins, pairs, signs, min_weight)
+    xp, rest = energy.xp, energy.xp.hstack([core, virt])
     keys = 'nopt', 'core', 'magnetic'
     e, s2, grad, low = ({k: [] for k in keys} for _ in range(4))
     tight = conv_tol, conv_tol_grad, max_cycle
@@ -495,4 +685,5 @@ def decompose(mf_hs, centers, spins, *, pairs=None, signs=None, conv_tol=1e-10,
         pair['sum'] = sum(pair.values())
     return ExchangeDecomposition(
         bonds, signs, j0, fits['core'].couplings-j0, fits['magnetic'].couplings-j0,
-        {k: f.residuals for k, f in fits.items()}, e, s2, grad, low, mag, site, weights, pair)
+        {k: f.residuals for k, f in fits.items()}, e, s2, grad, low, host(opened), site,
+        weights, pair)

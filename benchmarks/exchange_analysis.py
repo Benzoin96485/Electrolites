@@ -2,13 +2,16 @@
 Heisenberg levels from broken-symmetry energies with full CI."""
 import argparse
 import json
+from itertools import combinations
 from pathlib import Path
 
 import numpy as np
 from pyscf import gto
+from pyscf.data.nist import HARTREE2WAVENUMBER
 
 from electrolites.exchange import multicenter_exchange
-from electrolites.exchange_analysis import (decompose, magnetic_orbitals, site_hyperfine,
+from electrolites.exchange_analysis import (decompose, generalized_projection,
+                                            magnetic_orbitals, recompose, site_hyperfine,
                                             spin_levels)
 
 DATA = json.loads((Path(__file__).parent/'data/exchange_analysis_orca7.json').read_text())
@@ -79,6 +82,65 @@ def network(gpu=False):
                 site_A_iso=(np.trace(a, axis1=2, axis2=3)/3).tolist(), site_residual=residual)
 
 
+def effective_couplings(mf, orbitals, pairs):
+    """J of the des Cloizeaux Hamiltonian of a CASCI in the magnetic orbitals."""
+    from pyscf import ao2mo, fci, scf
+    mol, n = mf.mol, orbitals.shape[1]
+    core = mf.mo_coeff[:, mf.mo_occ == 2]
+    dm = 2*core @ core.T
+    vj, vk = scf.hf.get_jk(mol, dm)
+    h1 = orbitals.T @ (mf.get_hcore()+vj-.5*vk) @ orbitals
+    h2 = ao2mo.restore(1, ao2mo.kernel(mol, orbitals), n)
+    nelec = (n+1)//2, n//2
+    addr, h = fci.direct_spin1.pspace(h1, h2, n, nelec, np=10**4)
+    nb = fci.cistring.num_strings(n, nelec[1])
+    up = [int(fci.cistring.addr2str(n, nelec[0], a//nb)) for a in addr]
+    down = [int(fci.cistring.addr2str(n, nelec[1], a % nb)) for a in addr]
+    neutral = [k for k in range(len(addr)) if not up[k] & down[k]]
+    e, v = np.linalg.eigh(h)
+    weight = (v[neutral]**2).sum(axis=0)
+    pick = np.argsort(-weight)[:len(neutral)]
+    p = v[neutral][:, pick]
+    s, u = np.linalg.eigh(p.T @ p)
+    q = p @ (u/np.sqrt(s)) @ u.T
+    heff = q @ np.diag(e[pick]) @ q.T
+    out = []
+    for i, j in pairs:
+        # A spin exchange of i and j couples two neutral determinants by -J_ij.
+        x = [heff[a, b]*np.sign(h[neutral[a], neutral[b]]) for a, b in
+             combinations(range(len(neutral)), 2)
+             if up[neutral[a]] ^ up[neutral[b]] == (1 << i | 1 << j)]
+        out.append(np.mean(x)*HARTREE2WAVENUMBER)
+    return np.array(out)
+
+
+CLUSTERS = {
+    'H3 2.4': ('H 0 0 0; H 0 0 2.4; H 2.35 0 1.1', [[0], [1], [2]]),
+    'H3 3.0': ('H 0 0 0; H 0 0 3; H 2.9 0 1.3', [[0], [1], [2]]),
+    'H4': ('H 0 0 0; H 0 0 2.6; H 2.5 0 0; H 2.7 0 2.5', [[0], [1], [2], [3]]),
+    'H-He-H-He-H': ('H 0 0 0; He 0 0 1.6; H 0 0 3.2; He 0 0 4.75; H 0 0 6.3', [[0], [2], [4]])}
+
+
+def definitions(name):
+    """Kinetic exchange of both decompositions and of the CI, and relaxed couplings."""
+    from pyscf import scf
+    atoms, centers = CLUSTERS[name]
+    n = len(centers)
+    mol = gto.M(atom=atoms, spin=n, basis='6-31g', verbose=0)
+    ro, hf = (x(mol) for x in (scf.ROHF, scf.UHF))
+    for mf in (ro, hf):
+        mf.conv_tol_grad = 1e-8
+        mf.run(conv_tol=1e-13)
+    r, d = recompose(ro, centers), decompose(ro, centers, [.5]*n)
+    calc = multicenter_exchange(hf, centers, [.5]*n, conv_tol=1e-12)
+    gp = generalized_projection(calc)
+    return dict(system=name, pairs=r.pairs, direct=r.direct.tolist(),
+                kinetic_ci=(effective_couplings(ro, r.orbitals, r.pairs)-r.direct).tolist(),
+                kinetic_recompose=r.kinetic.tolist(), kinetic_network=d.kinetic.tolist(),
+                polarization=r.polarization.tolist(), J_nominal=calc.fit.couplings.tolist(),
+                J_projected=gp.couplings.tolist(), antiparallel=gp.antiparallel.tolist())
+
+
 def fci_levels(atoms, basis='6-31g'):
     """Heisenberg levels and spin populations of hydrogen clusters against full CI."""
     from pyscf import ao2mo, fci, scf
@@ -87,7 +149,7 @@ def fci_levels(atoms, basis='6-31g'):
     mf = scf.UHF(mol).run(conv_tol=1e-12)
     calc = multicenter_exchange(mf, [[i] for i in range(n)], [.5]*n, keep_states=True,
                                 conv_tol=1e-12)
-    levels = spin_levels(calc.fit)
+    levels, projected = spin_levels(calc.fit), spin_levels(generalized_projection(calc))
     ro = scf.ROHF(mol).run(conv_tol=1e-12)
     c = ro.mo_coeff
     h, eri = c.T @ ro.get_hcore() @ c, ao2mo.kernel(mol, c)
@@ -112,6 +174,8 @@ def fci_levels(atoms, basis='6-31g'):
     exact.sort()
     return dict(levels=[dict(S=float(a), E=float(b), c=p.tolist()) for a, b, p in
                         zip(levels.S, levels.total, levels.projection)],
+                projected=[dict(S=float(a), E=float(b), c=p.tolist()) for a, b, p in
+                           zip(projected.S, projected.total, projected.projection)],
                 fci=[dict(S=x[1], ss=x[2], E=x[0], c=x[3]) for x in exact],
                 J_cm=calc.fit.couplings.tolist())
 
@@ -124,6 +188,8 @@ if __name__ == '__main__':
         print(name, json.dumps(decomposition(name, args.gpu)), flush=True)
     print('network', json.dumps(network(args.gpu)), flush=True)
     if not args.gpu:
+        for name in CLUSTERS:
+            print('definitions', json.dumps(definitions(name)), flush=True)
         for atoms in ([(0, 0, 0), (0, 0, 2.4), (2.35, 0, 1.1)],
                       [(0, 0, 0), (0, 0, 3.), (2.9, 0, 1.3)],
                       [(0, 0, 0), (0, 0, 2.2), (2.3, 0, 0), (2.5, 0, 2.4)]):

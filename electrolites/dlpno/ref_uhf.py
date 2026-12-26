@@ -171,7 +171,7 @@ class RefUDLPNO:
     # The adjoint replaces the next two: orbital energies alone do not carry the
     # response of the Fock matrix between degenerate orbitals.
     @staticmethod
-    def _canonical(f, p):
+    def _canonical(f):
         return np.linalg.eigh(f)
 
     @staticmethod
@@ -424,7 +424,7 @@ class RefUDLPNO:
         (PAO domain + SOMOs), and orbital energies."""
         paos = self.pao[p]
         Fa = Xpno.T @ self.Fa_pao[np.ix_(paos, paos)] @ Xpno
-        ea, Ua = self._canonical(Fa, p)
+        ea, Ua = self._canonical(Fa)
         Xa = Xpno @ Ua
         selected = self._somos(p)-self.nda
         nv, ns = Xpno.shape[1], len(selected)
@@ -433,7 +433,7 @@ class RefUDLPNO:
         Fb[:nv, nv:] = Xpno.T @ self.Fb_ps[np.ix_(paos, selected)]
         Fb[nv:, :nv] = Fb[:nv, nv:].T
         Fb[nv:, nv:] = self.Fb_ss[np.ix_(selected, selected)]
-        eb, Ub = self._canonical(Fb, p)
+        eb, Ub = self._canonical(Fb)
         Xb = np.zeros((len(paos) + ns, nv + ns))
         Xb[:len(paos)] = Xpno @ Ub[:nv]
         Xb[len(paos):] = Ub[nv:]
@@ -1612,6 +1612,9 @@ class RefUDLPNO:
         D = np.where(msk, D, 1.)
         return W * msk, V * msk, D
 
+    def _semicanonical_t3(self, t, W, D):
+        return W / D
+
     def lccsd_t0(self, save=False):
         E = 0.
         self._last_triplet_ri = None
@@ -1620,7 +1623,7 @@ class RefUDLPNO:
             self.W3, self.V3, self.T3, self.D3 = {}, {}, {}, {}
         for (t, key) in self.sot:
             W, V, D = self._wv(t, *key)
-            T3 = W / D
+            T3 = self._semicanonical_t3(t, W, D)
             e = np.sum(T3 * (W + V)) / 6.
             e_ijk[t] += e
             E += e
