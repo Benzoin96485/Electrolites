@@ -186,6 +186,12 @@ def test_restricted_equals_unrestricted():
             assert abs(a.de-b.de).max() < 1e-8 and abs(a.dm1-b.dm1).max() < 1e-8
 
 
+def test_energy_only_methods():
+    for method in ('nacpf', 'acpf/2', 'ncepa/1'):
+        with pytest.raises(NotImplementedError):
+            cg.kernel(reference('water'), method)
+
+
 def test_localized_orbitals_with_free_rotations():
     """The bond orbitals of N2 can rotate about the axis. The canonical pi
     orbitals are degenerate, where CEPA(1) has no derivative."""

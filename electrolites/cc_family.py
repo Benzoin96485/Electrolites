@@ -1,5 +1,5 @@
 """Single-reference correlation energies around CCSD: MP3, MP4, CCD, QCISD,
-QCISD(T), CISD, CEPA and averaged coupled-pair methods (roadmap E02, D08;
+QCISD(T), CISD, CEPA, NCEPA and averaged coupled-pair methods (roadmap E02, D08;
 `docs/M5_CC_FAMILY.md`).
 
 All methods share one spin-blocked residual. With the canonical orbitals of
@@ -39,9 +39,15 @@ METHODS = {
     'cepa(1)': (True, False, 'cepa1'),
     'acpf': (True, False, 'acpf'),
     'aqcc': (True, False, 'aqcc'),
+    'acpf/2': (True, False, 'acpf2'),
+    'nacpf': (True, False, 'nacpf'),
+    'ncepa/1': (True, False, 'ncepa1'),
+    'ncepa/2': (True, False, 'ncepa2'),
+    'ncepa/3': (True, False, 'ncepa3'),
 }
+PAIRS = 'cepa(1)', 'ncepa/1', 'ncepa/2', 'ncepa/3'    # shifts from pair energies
 PERTURBATION = ('mp2', 'mp3', 'mp4(sdq)', 'mp4')
-_ALIAS = {'lccsd': 'cepa(0)', 'cepa/0': 'cepa(0)', 'cepa/1': 'cepa(1)',
+_ALIAS = {'lccsd': 'cepa(0)', 'cepa/0': 'cepa(0)', 'cepa/1': 'cepa(1)', 'acpf2': 'acpf/2',
           'mp4(sdtq)': 'mp4'}
 _PAIRS = (0, 0), (0, 1), (1, 1)
 
@@ -368,25 +374,39 @@ class _Engine:
             r2[s, u] = r+x
         return r1, r2
 
+    def coupled(self, kind, p):
+        """Shifts (singles[s][i], doubles[s, u][i, j]) of a CEPA variant from
+        the pair energies ``p``."""
+        e = [p[0, 0].sum(1)+p[0, 1].sum(1), p[1, 1].sum(1)+p[0, 1].sum(0)]
+        x2 = {(s, u): .5*(e[s][:, None]+e[u]) for s, u in self.pairs()}
+        if kind[-1] == '1':                     # spin orbitals
+            return ([2*x for x in e] if kind[0] == 'n' else e), x2
+        # closed shells: energies of the spatial pairs i <= j
+        x = p[0, 1]+p[0, 1].T
+        x = x+2*p[0, 0]-self.xp.diag(.5*x.diagonal())
+        if kind[-1] == '2':
+            return [2*x.diagonal()]*2, {(0, 1): x}
+        return [2*x.sum(1)]*2, {(0, 1): 2*x2[0, 1]-x}
+
     def shifted(self, kind, t1, t2, r1, r2):
         """r - shift t, in place."""
         if kind is None:
             return
-        if kind == 'cepa1':
-            p = self.pair_energies(t2)
-            e = [p[0, 0].sum(1)+p[0, 1].sum(1), p[1, 1].sum(1)+p[0, 1].sum(0)]
+        if 'cepa' in kind:
+            e1, e2 = self.coupled(kind, self.pair_energies(t2))
             for s, r in enumerate(r1):
-                r -= e[s][:, None]*t1[s]
-            for (s, u), r in r2.items():
-                r -= .5*(e[s][:, None]+e[u])[:, :, None, None]*t2[s, u]
+                r -= e1[s][:, None]*t1[s]
+            for p, r in r2.items():
+                r -= e2[p][:, :, None, None]*t2[p]
             return
-        n = sum(self.nocc)
-        factor = {'ci': 1., 'acpf': 2/n, 'aqcc': 1-(n-3)*(n-2)/(n*(n-1))}[kind]
-        e = factor*self.energy(t2)
+        n, e = sum(self.nocc), self.energy(t2)
+        aqcc = 1-(n-3)*(n-2)/(n*max(1, n-1))
+        g1, g2 = {'ci': (1., 1.), 'acpf': (2/n, 2/n), 'aqcc': (aqcc, aqcc),
+                  'acpf2': (aqcc, 2/n), 'nacpf': (4/n, 2/n)}[kind]
         for s, r in enumerate(r1 or ()):
-            r -= e*t1[s]
+            r -= g1*e*t1[s]
         for p, r in r2.items():
-            r -= e*t2[p]
+            r -= g2*e*t2[p]
 
     # --- vectors of the independent amplitudes
     def pack(self, t1, t2):
@@ -517,7 +537,7 @@ def _triples(eng, eps, t1, t2, max_memory, verbose):
     ints, nocc = eng.ints, eng.nocc
     if t1 is None:
         t1 = [eng.xp.zeros((len(o), len(v))) for o, v in zip(eng.eo, eng.ev)]
-    if hasattr(ints, 'B'):                      # DF on the GPU
+    if hasattr(ints, 'B') or (eng.xp is not np and isinstance(ints, _Factored)):   # on the GPU
         from . import uccsd_t_gpu
         eris = SimpleNamespace(ints=ints, focka=eng.xp.diag(eps[0]), fockb=eng.xp.diag(eps[1]))
         t = [eng.xp.ascontiguousarray(t2[p]) for p in _PAIRS]
@@ -629,16 +649,19 @@ def kernel(mf, method, *, frozen=0, auxbasis=None, conv_tol=1e-9, conv_tol_normt
     any case. ``frozen`` is the number of frozen core orbitals per spin.
     ``auxbasis`` selects density-fitted correlation integrals, for example
     'def2-svp-ri'. ``localize`` uses Foster-Boys active occupied orbitals.
-    It matters for CEPA(1), the only method here that is not invariant to
-    occupied rotations. The Fock matrix is always that of the SCF. A GPU4PySCF
-    reference runs the iterations on the GPU. ``max_memory`` in MB defaults
-    to that of the SCF and is checked for host calculations."""
+    It matters for the methods in ``PAIRS``, which are not invariant to
+    occupied rotations. NCEPA/2 and NCEPA/3 take RHF only. The Fock matrix is
+    always that of the SCF. A GPU4PySCF reference runs the iterations on the
+    GPU. ``max_memory`` in MB defaults to that of the SCF and is checked for
+    host calculations."""
     name = str(method).lower().replace(' ', '')
     name = _ALIAS.get(name, name)
     if name not in METHODS and name not in PERTURBATION:
         raise ValueError(f'unknown method {method!r}: {", ".join((*PERTURBATION, *METHODS))}')
     log = logger.new_logger(mf, verbose)
     xp, c, eps, nocc, restricted = _reference(mf, frozen)
+    if not restricted and name in ('ncepa/2', 'ncepa/3'):
+        raise NotImplementedError(f'{name}: defined for closed shells only, use NCEPA/1')
     if localize and (name in PERTURBATION or name == 'qcisd(t)'):
         raise ValueError(f'{name} needs canonical orbitals')
     if max_memory is None:

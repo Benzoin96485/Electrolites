@@ -7,6 +7,7 @@
 Run ``orca calc.inp > calc.out`` in each directory in between.
 """
 import argparse
+from contextlib import contextmanager
 import json
 from pathlib import Path
 import re
@@ -15,7 +16,7 @@ from benchmarks.cc_family import MOLECULES, scf_reference
 
 DATA = Path(__file__).with_name('data') / 'pccsd_orca7.json'
 BASIS = 'cc-pVDZ'
-METHODS = 'pCCSD/1a', 'pCCSD/2a', 'BCCD', 'OOCCD'
+METHODS = 'pCCSD/1a', 'pCCSD/1b', 'pCCSD/2a', 'pCCSD/2b', 'BCCD', 'OOCCD'
 
 
 def cases():
@@ -57,8 +58,29 @@ def extract(root):
     DATA.write_text(text.replace(' {"molecule"', '\n{"molecule"')+'\n')
 
 
+@contextmanager
+def scaled_cubic_term():
+    """ORCA's singles equation for gamma != 1, which scales the term
+    -v^kl_cd t_i^c t_k^a t_l^d along with E + F. The article does not."""
+    from electrolites import pccsd
+    plain = pccsd._Engine.full_residual
+
+    def residual(self, t2, t1=None):
+        r1, r2 = plain(self, t2, t1)
+        for s in self.spins() if t1 is not None else ():
+            n = self.nocc[s]
+            r1[s] -= (self.gamma-1)*t1[s] @ self.fock[s][:n, n:].T @ t1[s]
+        return r1, r2
+    pccsd._Engine.full_residual = residual
+    try:
+        yield
+    finally:
+        pccsd._Engine.full_residual = plain
+
+
 def compare(molecules=tuple(MOLECULES)):
-    """(row, this module minus ORCA or None) for each case."""
+    """(row, energy, difference from ORCA or None) for each case. The
+    difference of the b sets is taken with ``scaled_cubic_term``."""
     from electrolites import pccsd
     mfs = {}
     for row in json.loads(DATA.read_text())['rows']:
@@ -71,7 +93,12 @@ def compare(molecules=tuple(MOLECULES)):
                          frozen=MOLECULES[key[0]][2] if row['frozen_core'] else 0)
         if not r.converged:
             raise RuntimeError(f'{row} did not converge')
-        yield row, r.e_tot, None if row['energy'] is None else r.e_tot-row['energy']
+        energy = r.e_tot
+        if row['method'].endswith('b'):
+            with scaled_cubic_term():
+                r = pccsd.kernel(mfs[key], row['method'],
+                                 frozen=MOLECULES[key[0]][2] if row['frozen_core'] else 0)
+        yield row, energy, None if row['energy'] is None else r.e_tot-row['energy']
 
 
 if __name__ == '__main__':

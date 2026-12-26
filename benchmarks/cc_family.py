@@ -22,13 +22,16 @@ MOLECULES = {
     'cn': ('UHF', 1, 2, 'C 0 0 0; N 0 0 1.1718'),
 }
 AUTOCI = 'MP3', 'MP4(SDQ)', 'MP4', 'CCD', 'QCISD', 'CISD', 'CEPA(0)'
-MDCI = 'CISD', 'QCISD', 'QCISD(T)', 'CEPA/1', 'ACPF', 'AQCC'
+MDCI = ('CISD', 'QCISD', 'QCISD(T)', 'CEPA/1', 'ACPF', 'AQCC', 'ACPF/2', 'NACPF', 'NCEPA/1',
+        'NCEPA/2', 'NCEPA/3')
 
 
 def cases():
     """(name, molecule, reference, keyword, frozen core, conventional)."""
     for mol, (ref, *_) in MOLECULES.items():
         for key in [f'AUTOCI-{m}' for m in AUTOCI]+list(MDCI):
+            if ref == 'UHF' and key in ('NCEPA/2', 'NCEPA/3'):
+                continue                        # closed shells only
             for fc in (False, True):
                 yield mol, ref, key, fc, False
     # stored integrals change the UHF results of AUTOCI
@@ -48,6 +51,8 @@ def write_inputs(root):
         path = root / label(*case)
         path.mkdir(parents=True)
         block = '%autoci STol 1e-9 end' if 'AUTOCI' in key else '%mdci STol 1e-9 MaxIter 100 end'
+        if key == 'ACPF/2':                     # has no simple keyword
+            key, block = 'CISD', block.replace('%mdci', '%mdci citype ACPF_2')
         (path / 'calc.inp').write_text('\n'.join([
             f'! {ref} {key} {BASIS} VeryTightSCF {"" if fc else "No"}FrozenCore'
             + (' Conv' if conv else ''),
@@ -69,7 +74,7 @@ def extract(root):
     DATA.write_text(text.replace(' {"molecule"', '\n{"molecule"')+'\n')
 
 
-def _split_core(mf):
+def _split_core(mf, method):
     """The occupied localization of ORCA's MDCI module with all electrons
     correlated: alpha (and closed-shell) core and valence orbitals apart,
     the beta orbitals of a UHF together."""
@@ -84,7 +89,7 @@ def _split_core(mf):
         return u
     _localize._joint_diagonalize = rotate
     try:
-        return cc_family.kernel(mf, 'cepa(1)', localize=True)
+        return cc_family.kernel(mf, method, localize=True)
     finally:
         _localize._joint_diagonalize = plain
 
@@ -109,11 +114,11 @@ def compare():
         mf = mfs[mol, ref]
         method = row['keyword'].removeprefix('AUTOCI-')
         note = ''
-        if method == 'CEPA/1' and not fc and mol != 'cn':
-            r, note = _split_core(mf), 'ORCA core localization'
+        if 'CEPA/' in method and not fc and mol != 'cn':
+            r, note = _split_core(mf, method), 'ORCA core localization'
         else:
             r = cc_family.kernel(mf, method, frozen=MOLECULES[mol][2] if fc else 0,
-                                 localize=method == 'CEPA/1')
+                                 localize='CEPA/' in method)
         d = None if row['energy'] is None else row['energy']-r.e_tot
         if d is not None and not row['conventional']:
             worst = max(worst, abs(d))

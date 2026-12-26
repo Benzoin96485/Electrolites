@@ -5,7 +5,7 @@ import pytest
 from pyscf import cc, fci, gto, scf
 from pyscf.cc import bccd, ccd
 
-from benchmarks.pccsd import compare
+from benchmarks.pccsd import compare, scaled_cubic_term
 from electrolites import cc_family as cf
 from electrolites import pccsd
 from electrolites.cc_triples import Factors, _dress, _three_index
@@ -30,6 +30,14 @@ def _spin_orbitals(x):
     out[a, b, d, c] = -x[0, 1].transpose(0, 1, 3, 2)
     out[b, a, c, d] = -x[0, 1].transpose(1, 0, 2, 3)
     return out
+
+
+def _singles_products(v, t1, t2):
+    """The three spin-orbital terms E, F, G as in the article of 2012."""
+    e = np.einsum
+    return (-.5*e('klcd,klad,ic->ia', v, t2, t1, optimize=True),
+            e('klcd,lida,kc->ia', v, t2, t1, optimize=True),
+            -.5*e('klcd,ilcd,ka->ia', v, t2, t1, optimize=True))
 
 
 def _products(v, t):
@@ -70,6 +78,16 @@ def test_residual(name, frozen):
     d = det.t2(t2, det.ref)
     linear = ham(det.ref+d)
     want = det.doubles(exp(-1, ham(exp(1, det.ref, *two)), *two)-linear)
+    # E+F+G is the connected term in T1*T2, projected on the singles
+    s1, x = det.t1(t1, det.ref), det.t1(t1, d)
+    want1 = det.singles(ham(x)-det.t1(t1, ham(d))-det.t2(t2, ham(s1)))
+    single = [np.zeros((sum(eng.nocc), sum(map(len, eng.ev)))) for _ in range(2)]
+    for out, y in zip(single, (want1, t1)):
+        n, m = y[0].shape
+        out[:n, :m], out[n:, m:] = y
+    E, F, G = _singles_products(v, single[1], _spin_orbitals(t2))
+    np.testing.assert_allclose(E+F+G, single[0], atol=1e-9)
+    assert abs(E+F).max() > 1e-4
     quad = _spin_orbitals({p: want[p] for p in SPIN})
     np.testing.assert_allclose(sum(parts), quad, atol=1e-9)
 
@@ -81,14 +99,17 @@ def test_residual(name, frozen):
     x = np.einsum('ik,kjab->ijab', eta, _spin_orbitals(t2))
     coupled = {(0, 0): -.5*(x-x.transpose(1, 0, 2, 3)),     # CEPA-I like
                (-1, 0): -.5*np.einsum('ijkl,klab->ijab', omega, _spin_orbitals(t2))}
-    for alpha, beta in ((1, 1), (-1, 1), (-1.5, 1), (0, 0), (-1, 0), (.3, 1.7)):
-        eng.alpha, eng.beta = alpha, beta
-        r1, r2 = eng.full_residual(t2)
+    n, m = t1[0].shape
+    for alpha, beta, gamma in ((1, 1, 1), (-1, 1, -1), (-1.5, 1, 1), (0, 0, 0), (-1, 0, 1),
+                               (.3, 1.7, -.6)):
+        eng.alpha, eng.beta, eng.gamma = alpha, beta, gamma
+        r1, r2 = eng.full_residual(t2, t1)
+        change = (gamma-1)*(E+F)
         products = .5*(1+alpha)*A+alpha*B+beta*(C+D)
         if (alpha, beta) in coupled:
             np.testing.assert_allclose(products, coupled[alpha, beta], atol=1e-12)
         for i, r in enumerate(r1):
-            assert abs(r-s[i]).max() < 1e-9
+            assert abs(r-s[i]-(change[n:, m:] if i else change[:n, :m])).max() < 1e-9
         mine = {}
         for k in SPIN:
             e = [eng.eo[i][:, None]-eng.ev[i] for i in k]
@@ -117,12 +138,13 @@ def test_two_electrons_are_exact():
         conv_tol=1e-12, conv_tol_grad=1e-9)
     for mf in (singlet, triplet):
         exact = fci.FCI(mf).kernel()[0]
-        for par in ((1, 1), (-1, 1), (-1.5, 1), (0, 0), (-1, 0), (.3, 1.7)):
+        for par in ((1, 1), (-1, 1, -1), (-1.5, 1), (0, 0, 0), (-1, 0), (.3, 1.7, -2)):
             assert abs(_energy(mf, parameters=par).e_tot-exact) < 1e-8
-        assert abs(_energy(mf, 'bccd').e_tot-exact) < 1e-8
+        r = _energy(mf, 'bccd(t)')
+        assert abs(r.e_tot-exact) < 1e-8 and abs(r.parts['t']) < 1e-12
 
 
-@pytest.mark.parametrize('method', ['pccsd/1a', 'pccsd/2a', 'bccd', 'ooccd'])
+@pytest.mark.parametrize('method', ['pccsd/1a', 'pccsd/2b', 'bccd(t)', 'ooccd'])
 def test_rhf_equals_uhf_and_size_consistency(method):
     mf = reference('water')
     a, b = (_energy(x, method, frozen=1).e_corr for x in (mf, mf.to_uhf()))
@@ -145,6 +167,62 @@ def test_brueckner(name, frozen):
     r = _energy(mf, 'bccd', frozen=frozen)
     assert max(abs(np.asarray(x)).max() for x in ref.t1) < 1e-7
     assert abs(r.e_tot-ref.e_tot) < 1e-8
+
+
+def _triples_energy(mf, r, frozen):
+    """1/36 sum |W|^2/D from spin-orbital integrals, with W the antisymmetrized
+    <bc||ei> t_jk^ae - <ma||jk> t_im^bc, in semicanonical orbitals."""
+    mol, c, nocc = mf.mol, r.mo_coeff, [len(x) for x in r.t1]
+    full = mf.to_uhf()
+    dm = [x[:, :frozen] @ x[:, :frozen].T+y[:, :n] @ y[:, :n].T
+          for x, y, n in zip(full.mo_coeff, c, nocc)]
+    focks = full.get_fock(dm=np.array(dm))
+    n = mol.nao
+    occ, vir, eo, ev, us = [], [], [], [], []
+    for s in (0, 1):
+        f, k = c[s].T @ focks[s] @ c[s], nocc[s]
+        assert abs(f[:k, k:]).max() > 1e-4      # not Hartree-Fock orbitals
+        (a, u), (b, v) = np.linalg.eigh(f[:k, :k]), np.linalg.eigh(f[k:, k:])
+        for out, x in ((occ, c[s][:, :k] @ u), (vir, c[s][:, k:] @ v)):
+            y = np.zeros((2*n, x.shape[1]))
+            y[s*n:(s+1)*n] = x
+            out.append(y)
+        eo.append(a)
+        ev.append(b)
+        us.append((u, v))
+    u, v = (np.block([[us[0][k], np.zeros((len(us[0][k]), us[1][k].shape[1]))],
+                      [np.zeros((len(us[1][k]), us[0][k].shape[1])), us[1][k]]]) for k in (0, 1))
+    e = np.einsum
+    t = e('ijab,ik,jl,ac,bd->klcd', _spin_orbitals(dict(zip(SPIN, r.t2))), u, u, v, v,
+          optimize=True)
+    occ, vir, eo, ev = np.hstack(occ), np.hstack(vir), np.concatenate(eo), np.concatenate(ev)
+    ao = np.zeros((2*n,)*4)
+    for a in (slice(n), slice(n, None)):
+        for b in (slice(n), slice(n, None)):
+            ao[a, a, b, b] = mol.intor('int2e')
+
+    def bra(p, q, x, y):                        # <pq||xy>
+        z = e('mnrs,mp,nx,rq,sy->pqxy', ao, p, x, q, y, optimize=True)
+        return z-e('mnrs,mp,ny,rq,sx->pqxy', ao, p, y, q, x, optimize=True)
+    w = e('bcei,jkae->ijkabc', bra(vir, vir, vir, occ), t, optimize=True)
+    w -= e('majk,imbc->ijkabc', bra(occ, vir, occ, occ), t, optimize=True)
+    w = w-w.transpose(1, 0, 2, 3, 4, 5)-w.transpose(2, 1, 0, 3, 4, 5)
+    w = w-w.transpose(0, 1, 2, 4, 3, 5)-w.transpose(0, 1, 2, 5, 4, 3)
+    d = sum(np.expand_dims(x, tuple(set(range(6))-{k}))
+            for k, x in enumerate((eo, eo, eo, -ev, -ev, -ev)))
+    return float((w*w/d).sum()/36)
+
+
+@pytest.mark.parametrize('name, frozen', [('lih', 0), ('beh', 0), ('ch2', 1)])
+def test_brueckner_triples(name, frozen):
+    mf = reference(name)
+    r = _energy(mf, 'bccd(t)', frozen=frozen)
+    assert r.parts['t'] < -1e-6
+    assert abs(r.parts['t']-_triples_energy(mf, r, frozen)) < 1e-10
+    assert abs(r.parts['sd']-_energy(mf, 'bccd', frozen=frozen).e_corr) < 1e-10
+    if name != 'ch2':                           # closer to FCI than without triples
+        full = fci.FCI(mf).run(conv_tol=1e-11).e_tot
+        assert abs(r.e_tot-full) < .5*abs(r.e_hf+r.parts['sd']-full)
 
 
 def _without_singles(base):
@@ -199,13 +277,19 @@ def test_fitting_converges():
 def test_orca():
     """The CN radical is in benchmarks/pccsd.py."""
     rows = list(compare(('h2o', 'nh2')))
-    assert len(rows) == 17
+    assert len(rows) == 25
     assert max(abs(d) for *_, d in rows) < 1e-8
+    # stretched H2: exact here, not with the cubic term of ORCA
+    mf = scf.RHF(gto.M(atom='H 0 0 0; H 0 0 3', basis='cc-pvdz', verbose=0)).run(
+        conv_tol=1e-12, conv_tol_grad=1e-9)
+    assert abs(_energy(mf, 'pccsd/1b').e_tot-fci.FCI(mf).kernel()[0]) < 1e-8
+    with scaled_cubic_term():
+        assert abs(_energy(mf, 'pccsd/1b').e_tot+.999521982421) < 1e-8
 
 
 def test_unsupported_input():
     mf = reference('water')
-    for args in (('ccsd',), ('pccsd',), ('pccsd/1a', (1, 1)), ('pccsd', (1, np.nan))):
+    for args in (('ccsd',), ('pccsd',), ('pccsd/1a', (1, 1)), ('pccsd', (1, np.nan)), ('pccsd', (1,))):
         with pytest.raises(ValueError):
             pccsd.kernel(mf, args[0], parameters=args[1] if len(args) > 1 else None)
     with pytest.raises(ValueError):
@@ -226,7 +310,7 @@ def test_gpu_matches_the_host():
     for name in ('water', 'ch2'):
         mf = reference(name)
         gpu = mf.to_gpu().run(conv_tol=1e-12, conv_tol_grad=1e-7)
-        for method in ('pccsd/1a', 'bccd', 'ooccd'):
+        for method in ('pccsd/1b', 'bccd(t)', 'ooccd'):
             for aux in (None, 'cc-pvdz-ri'):
                 a, b = (_energy(x, method, auxbasis=aux, frozen=1, conv_tol_normt=1e-8)
                         for x in (mf, gpu))
