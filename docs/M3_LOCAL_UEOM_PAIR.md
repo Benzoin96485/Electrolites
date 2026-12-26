@@ -51,6 +51,8 @@ one spin channel. `solve` expands both vectors into the canonical
 joint-spin convention. [Spin-resolved pair Dyson amplitudes](M3_LOCAL_UEE_PAIR.md)
 accept either form of the charged roots. The back-transformed fixed-T
 Lambda workflow remains available as a full-tensor control.
+A [shared external and induced Lambda estimate](M3_LOCAL_UEOM_PAIR_RESPONSE.md)
+accepts both spin channels, including mixed IP and EA requests.
 
 [The projected EA cache](M3_LOCAL_EOM_EA_CACHE.md) shares RI factors
 independently by spin. Use `ea_cache='local'` to reproduce the original

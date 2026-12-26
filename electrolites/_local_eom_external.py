@@ -35,19 +35,46 @@ class External:
         return self.block_bounds.sum(axis=1)
 
 
-class FockBlocks:
-    """A semicanonical Fock inverse on omitted determinant blocks."""
-    def __init__(self, roots, occupied, fock, count, min_gap, norms, *, measure=False,
-                 amplitude=False):
-        if not np.isfinite(min_gap) or min_gap < 0:
-            raise ValueError('min_gap must be finite and nonnegative')
-        self.space = roots.space
+class FockFrames:
+    """Shared semicanonical frames for omitted charged, EE and Lambda blocks."""
+    def __init__(self, occupied, fock):
         self.holes, self.virtual = [], []
         self.full = {}
         for u, f in zip(occupied, fock):
             n = len(u)
             self.holes.append(np.diag(u.T @ f[:n, :n] @ u))
             self.virtual.append(f[n:, n:])
+
+    def basis(self, spin, q):
+        # Empty domains recur often. Cache at most one v-by-v rotation per spin.
+        if q.shape[1] in (0, len(q)):
+            if spin not in self.full:
+                self.full[spin] = np.linalg.eigh(self.virtual[spin])
+            return self.full[spin]
+        return split_fock(self.virtual[spin], q)
+
+    def omitted(self, s, t, q, r, wedge, holes):
+        """Return both rotations, an independent external mask and Fock diagonal."""
+        mask = np.ones((len(q), len(r)), dtype=bool)
+        mask[:q.shape[1], :r.shape[1]] = False
+        if wedge:
+            mask = np.tril(mask, -1)
+        if not mask.any():
+            return None
+        e, u = self.basis(s, q)
+        f, v = (e, u) if t == s else self.basis(t, r)
+        d = (e[:, None]+f[None, :]-holes)[mask]
+        return u, v, mask, d
+
+
+class FockBlocks(FockFrames):
+    """A semicanonical Fock inverse on omitted determinant blocks."""
+    def __init__(self, roots, occupied, fock, count, min_gap, norms, *, measure=False,
+                 amplitude=False):
+        if not np.isfinite(min_gap) or min_gap < 0:
+            raise ValueError('min_gap must be finite and nonnegative')
+        self.space = roots.space
+        super().__init__(occupied, fock)
         self.energies, self.min_gap = roots.energies, min_gap
         self.mix = Interaction(roots, norms=norms, amplitude=amplitude)
         self.gap = np.full_like(self.energies, np.inf)
@@ -59,14 +86,6 @@ class FockBlocks:
         if measure:
             self.residuals = np.zeros((2, *self.shifts.shape))
             self.gaps = np.full_like(self.shifts, np.inf)
-
-    def basis(self, spin, q):
-        # Empty domains recur often. Cache at most one v-by-v rotation per spin.
-        if q.shape[1] in (0, len(q)):
-            if spin not in self.full:
-                self.full[spin] = np.linalg.eigh(self.virtual[spin])
-            return self.full[spin]
-        return split_fock(self.virtual[spin], q)
 
     def consume(self, p, y, diagonal, label=None):
         """Two normalized residuals in physical packed external coordinates."""
@@ -91,15 +110,10 @@ class FockBlocks:
 
     def particles(self, p, s, t, q, r, wedge, holes, x, amplitude, label=None):
         """Consume a two-particle block, optionally returning estimated amplitudes."""
-        mask = np.ones((len(q), len(r)), dtype=bool)
-        mask[:q.shape[1], :r.shape[1]] = False
-        if wedge:
-            mask = np.tril(mask, -1)
-        if not mask.any():
+        data = self.omitted(s, t, q, r, wedge, holes)
+        if data is None:
             return None
-        e, u = self.basis(s, q)
-        f, v = (e, u) if t == s else self.basis(t, r)
-        d = (e[:, None]+f[None, :]-holes)[mask]
+        u, v, mask, d = data
         z = self.consume(p, (u.T @ x @ v)[:, :, mask], d, label)
         if not amplitude:
             return x

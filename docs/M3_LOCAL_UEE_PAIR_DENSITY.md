@@ -34,6 +34,9 @@ as `properties=bra` when solving, or to `p.absorption` with existing
 paired roots. The supplied bra retains its own diagnostics. Additional
 bra refinement affects only the ground-bra transition when charged
 or neutral excitation vectors are fixed.
+For an [external Fock step and induced bra response](M3_LOCAL_UEOM_PAIR_RESPONSE.md)
+at the same roots, use `local_ueom_pair_response.estimate`. It
+returns all three forward densities and strengths separately.
 
 For a closed-shell comparison at nonstationary amplitudes, choose
 [`properties='fixed_t_bra'` in the restricted solver](M3_LOCAL_EE_PAIR_DENSITY.md).

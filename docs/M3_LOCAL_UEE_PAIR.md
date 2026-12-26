@@ -78,6 +78,11 @@ the number of roots in intermediate charged panels. The bra and
 charged spaces can have different virtual frames, but must use the
 same pair reference and occupied rotations.
 
+An [optional Lambda truncation model](M3_LOCAL_UEOM_PAIR_RESPONSE.md)
+estimates the effect of discarded virtuals on both charged and
+neutral observables. To guide enlargement with these omitted
+amplitudes, pass `weight='amplitude'` to `dy.refine_lambda`.
+
 ## Determinant metric
 
 Let \(s,t\) denote \(\alpha,\beta\). Singles retain the full canonical

@@ -6,11 +6,13 @@ import numpy as np
 from scipy.linalg import block_diag
 
 from . import bt_eom, local_eom, local_uee_pair as ee, local_ueom_ri as ri
+from ._local_eom_multiplets import check_tolerance
 from ._local_eom_ri_factors import contract as ein
 from ._local_eom_space import _integer
 from ._local_uee_pair_global import _doubles_to_singles
 from ._local_uee_pair_refine import assess
 from ._local_uee_pair_space import SPINS
+from ._local_ueom_pair_lambda import FockModel
 from ._local_ueom_pair_reference import PairReference
 from ._local_ueom_space import AttachmentSpace, SpinSpace, _indices, _spin, _unpack
 from .ueom_dyson import DysonOrbitals
@@ -29,6 +31,8 @@ class Bra:
     singles_residual: float
     cache_bytes: int
     matvecs: int
+    external_norm: float | None = None
+    minimum_gap: float | None = None
 
 
 @dataclass(frozen=True)
@@ -84,26 +88,32 @@ def _disconnected(space, rows, singles):
     return out
 
 
-def _linear(problem, space, singles, tol, max_cycle, guess):
-    source = _source(problem._h, space)
+def _transpose(problem, space, singles, rows):
+    """Fixed-T left action including the disconnected singles-residual product."""
+    y = problem.action(space, rows, left=True)
+    delta = np.empty((len(rows), space.ns))
+    space._put_singles(delta, _disconnected(space, rows, singles))
+    y[:, :space.ns] += delta
+    return y
+
+
+def _linear(problem, space, singles, tol, max_cycle, guess, *, source=None):
+    if source is None:
+        source = _source(problem._h, space)
     calls = 0
 
     def transpose(rows):
         nonlocal calls
         rows = np.asarray(rows)
         calls += len(rows)
-        y = problem.action(space, rows, left=True)
-        delta = np.empty((len(rows), space.ns))
-        space._put_singles(delta, _disconnected(space, rows, singles))
-        y[:, :space.ns] += delta
-        return y
+        return _transpose(problem, space, singles, rows)
 
     x, err = bt_eom._lambda(transpose, source, problem._diag, tol, max_cycle, guess=guess)
     return x, float(err), calls
 
 
 def _steps(reference, space, *, mode, backend, cache_mb, tile, tol, max_cycle,
-           graph_mb=None, batch_mb=None,
+           graph_mb=None, batch_mb=None, weight='residual', min_gap=.01, tie_tol=1e-12,
            target=None, add=0, max_steps=1, coverage=1., check_full=True, warm_start=False):
     _integer(max_cycle, 'max_cycle')
     if not np.isfinite(tol) or tol <= 0:
@@ -119,14 +129,17 @@ def _steps(reference, space, *, mode, backend, cache_mb, tile, tol, max_cycle,
         p.prepare(space)
         x, error, calls = _linear(p, space, singles, tol, max_cycle, guess)
         full, larger = None, space
+        model = FockModel(reference, min_gap) if weight == 'amplitude' else None
         if check_full:
             count = add if step+1 < max_steps else 0
             delta = _disconnected(space, x[None], singles)
             offsets = [f+d for f, d in zip(p._h.f, delta)]
             z, larger = assess(p._direct, (None, x[None]), offsets=offsets,
-                               add=count, coverage=coverage)
+                               add=count, coverage=coverage, model=model, tie_tol=tie_tol)
             full = float(z[0])
-        steps.append(Bra(reference, space, x, error, full, norm, p.cache_bytes, calls))
+        steps.append(Bra(reference, space, x, error, full, norm, p.cache_bytes, calls,
+                         float(np.sqrt(model.norm2)) if model else None,
+                         model.minimum if model else None))
         if target is None or full <= target or larger.size <= space.size:
             break
         if warm_start:
@@ -151,15 +164,26 @@ def solve_lambda(reference, space=None, *, mode='direct', backend='cpu', tile=32
 
 def refine_lambda(reference, space=None, *, target, add=1, max_steps=10, coverage=1.,
                   warm_start=False, mode='direct', backend='cpu', tile=32,
-                  cache_mb=None, tol=1e-9, max_cycle=100, graph_mb=None, batch_mb=None):
-    """Enlarge both spin frames from the omitted bra equation residuals."""
+                  cache_mb=None, tol=1e-9, max_cycle=100, graph_mb=None, batch_mb=None,
+                  weight='residual', min_gap=.01, tie_tol=1e-12):
+    """Enlarge spin frames using omitted bra residuals or Fock amplitudes.
+
+    weight='amplitude' applies the split virtual Fock inverse before
+    selection. min_gap rejects unsafe separations. tie_tol retains ties
+    in squared weight after the per-leg cap. Stopping always uses the
+    unweighted norm of the full physical bra equation.
+    """
+    if weight not in ('residual', 'amplitude'):
+        raise ValueError("weight must be 'residual' or 'amplitude'")
+    check_tolerance(tie_tol)
     ee._check_steps(target, add, coverage, max_steps, low=1)
     if not isinstance(warm_start, bool):
         raise ValueError('warm_start must be a bool')
     steps = _steps(reference, space, mode=mode, backend=backend, cache_mb=cache_mb,
                    tile=tile, tol=tol, max_cycle=max_cycle, target=target, add=add,
                    graph_mb=graph_mb, batch_mb=batch_mb,
-                   max_steps=max_steps, coverage=coverage, warm_start=warm_start)
+                   max_steps=max_steps, coverage=coverage, warm_start=warm_start,
+                   weight=weight, min_gap=min_gap, tie_tol=tie_tol)
     return Path(steps, target)
 
 
@@ -174,18 +198,24 @@ def _ground(bra, s):
     return singles, panel
 
 
+def _ip_lookup(space, s):
+    """Packed spectator indices with the occupied-exchange phase."""
+    lookup = {}
+    for k, (i, j, same) in enumerate(_indices(space.nocc[s], space.nocc[1-s])):
+        lookup[s if same else 1-s, i, j] = k, 1
+        if same:
+            lookup[s, j, i] = k, -1
+    return lookup
+
+
 def _ip(bra, space, left, right):
     s = _spin(space.spin)
-    n, m = space.nocc[s], space.nocc[1-s]
+    n = space.nocc[s]
     u, t1 = space.occupied[s], bra.reference.singles[s]
     ell, panel = _ground(bra, s)
     x, r = left[:, :n] @ u, right[:, :n] @ u
     cv, gv, go = x @ t1, r @ ell[s], r.copy()
-    lookup = {}
-    for k, (i, j, same) in enumerate(_indices(n, m)):
-        lookup[s if same else 1-s, i, j] = k, 1
-        if same:
-            lookup[s, j, i] = k, -1
+    lookup = _ip_lookup(space, s)
 
     def columns(t, j):
         y = np.zeros((len(x), n, space.nvir[t]))

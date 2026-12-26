@@ -49,7 +49,7 @@ def _product(A, B, d, lam, weight):
     B += weight*ein('iae,ibe->ab', d, lam)
 
 
-def _blocks(ref, s, right, left, ground, ell, r0):
+def _blocks(ref, s, right, left, ground, ell, r0, extra=None):
     """Untransformed response blocks for one root and one observed spin."""
     u = ref.singles[s]
     x, r = right
@@ -70,6 +70,12 @@ def _blocks(ref, s, right, left, ground, ell, r0):
             _product(b, d, tau, m(s, t, j), mult)
             z += p @ g[t][j] + tau @ ell[t][j]
             w += tau @ y[t][j]
+    if extra is not None:
+        p, q, v1, v2 = extra
+        a += p
+        c += q
+        da += v1
+        dc += v2
     da += r0*a
     dc += r0*c
     oo = -ell[s] @ u.T-g[s] @ x[s].T-da
@@ -83,20 +89,25 @@ def _blocks(ref, s, right, left, ground, ell, r0):
     return forward, backward
 
 
-def _products(roots, bra):
+def _products(roots, bra, extra=None):
     """Contract the two normal-ordered densities without a global doubles block."""
     ref, sp = bra.reference, roots.space
     lam = sp.project(bra.space, bra.lam)
     r0 = -roots.right @ lam
+    if extra is not None:
+        r0 += extra.r0
     g = bra.space._panels(bra.lam)
     rotate = [block_diag(q, np.eye(v)) for q, v in zip(sp.occupied, sp.nvir)]
     forward, backward = [[], []], [[], []]
-    for r, y, c in zip(roots.right, roots.left, r0):
+    for k, (r, y, c) in enumerate(zip(roots.right, roots.left, r0)):
         right, left = sp._panels(r), sp._panels(y)
         z = dy._disconnected(bra.space, bra.lam[None], right[0])
         ell = tuple(v[0]+c*x for v, x in zip(z, g[0]))
+        if extra is not None:
+            ell = tuple(a+b[k] for a, b in zip(ell, extra.ell))
         for s, u in enumerate(rotate):
-            a, b = _blocks(ref, s, right, left, g, ell, c)
+            blocks = None if extra is None else extra.blocks(s, k)
+            a, b = _blocks(ref, s, right, left, g, ell, c, blocks)
             forward[s].append(u @ a @ u.T)
             backward[s].append(u @ b @ u.T)
     return r0, tuple(map(np.stack, forward)), tuple(map(np.stack, backward))
@@ -128,7 +139,12 @@ def absorption(p, roots, *, bra=None, tol=1e-9, max_cycle=100, check_full=False)
     left = roots.left
     error = p.action(sp, left, left=True)-roots.energies[:, None]*left
     residual = np.linalg.norm(error, axis=1)/np.linalg.norm(left, axis=1)
-    cc = p.reference.cc
+    fwd, rev, f = _moments(p.reference.cc, roots.energies, a, b)
+    return Absorption(bra, left, residual, r0, a, b, fwd, rev, f)
+
+
+def _moments(cc, energies, a, b):
+    """Length-gauge electronic transition dipoles in the active spin MOs."""
     dipole = -cc.mol.intor_symmetric('int1e_r', comp=3)
     mu = []
     for coeff, mask in zip(cc.mo_coeff, cc.get_frozen_mask()):
@@ -139,5 +155,5 @@ def absorption(p, roots, *, bra=None, tol=1e-9, max_cycle=100, check_full=False)
         return sum(ein('xpq,kqp->kx', op, dm) for op, dm in zip(mu, density))
 
     fwd, rev = moment(a), moment(b)
-    f = (2./3.)*roots.energies*np.sum(fwd*rev, axis=1)
-    return Absorption(bra, left, residual, r0, a, b, fwd, rev, f)
+    f = (2./3.)*energies*np.sum(fwd*rev, axis=1)
+    return fwd, rev, f
