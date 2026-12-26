@@ -355,6 +355,7 @@ def kernel(
     singular_pt=0.0,
     u_threshold=0.05,
     ccpt_singles="orca7",
+    sxd_equations="km",
     orbital_selection=None,
     algebra="auto",
 ):
@@ -363,6 +364,10 @@ def kernel(
     level='T', 'SXD', 'U' stops after T|Td, T|Td|SXD or T|Td|SXD|U.
     ccpt=True estimates T and SXD perturbatively. U remains iterative.
     ccpt_singles='ekt' uses only the EKT term for active singles.
+    sxd_equations='orca7' selects an empirical alternative to the default
+    KM equations only for SXD with CAS(1,1). With CCPT this changes the
+    transformed Hamiltonian at fixed amplitudes. The SXD step reports
+    the unmodified residual in its km_residual field.
     singular_pt>0 holds low-occupation active T pairs at a projected EKT estimate.
     u_threshold selects active hole pairs for U. The default algebra uses
     explicit sectors for 2 to 6 correlated MOs and direct rank-four traces
@@ -390,6 +395,12 @@ def kernel(
         )
     if ccpt and singular_pt:
         raise ValueError("singular_pt is only defined for iterative T")
+    if sxd_equations not in ("km", "orca7"):
+        raise ValueError("sxd_equations must be 'km' or 'orca7'")
+    if sxd_equations == "orca7" and (
+        level == "T" or mc.ncas != 1 or sum(mc.nelecas) != 1
+    ):
+        raise ValueError("sxd_equations='orca7' requires SXD and CAS(1,1)")
     selection = None
     if orbital_selection is not None:
         if (
@@ -431,6 +442,7 @@ def kernel(
             singular_pt,
             u_threshold,
             ccpt_singles,
+            sxd_equations,
         )
         steps.append(step)
         if name == "T":
