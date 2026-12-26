@@ -149,7 +149,7 @@ class Direct:
                 self.space._put(y, p, *self._pair(p, p.q, args, left))
         return y
 
-    def assess(self, roots, add=0):
+    def assess(self, roots, add=0, *, observers=()):
         """Full norms of right and optional left residuals, without a full vector."""
         sp = self.space
         n, v = sp.nocc, sp.nvir
@@ -164,9 +164,11 @@ class Direct:
             stream.append(args)
         for p in sp.pairs:
             q, i, j = p.q, p.i, p.j
-            new = []
+            new, samples = [], []
             for left, args, err in zip(modes, stream, errors):
                 a, d = self._pair(p, np.eye(v), args, left)
+                if observers:
+                    samples.append((a, d))
                 for y, src, scale in ((a, args[1], 2), (d, args[2], 4)):
                     if y is None:
                         continue
@@ -176,6 +178,8 @@ class Direct:
                     err += (1 if i == j else 2)*np.sum(y*y, axis=(1, 2))
                     if add:
                         new.extend((y, y.swapaxes(1, 2)))
+            for observer in observers:
+                observer.observe(p, samples)
             if add:
                 z = np.vstack(new).reshape(-1, v)
                 blocks[i*n+j] = blocks[j*n+i] = _extend(q, z, add)

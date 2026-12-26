@@ -42,3 +42,28 @@ def test_device(solver, missing, triplet):
         assert_allclose(r.absorption.lam, s.absorption.lam, atol=1e-8, rtol=0.)
     device.clear_cache()
     assert device.cache_bytes == 0
+
+
+@pytest.mark.parametrize('triplet', [False, True])
+def test_device_adaptive(solver, triplet):
+    """Compare both trajectories and their independently assessed tails."""
+    ref = pair.from_dlpno(solver, missing='zero')
+    options = dict(nroots=2, target=.001, add=2, max_steps=2,
+                   coverage=.85, weight='amplitude', tol=1e-8)
+    paths = []
+    for backend in ('cpu', 'gpu'):
+        p = ee.Problem(ref, triplet=triplet, mode='projected', backend=backend)
+        paths.append(p.refine(p.local_space(), **options))
+    cpu, gpu = paths
+    assert len(cpu.steps) == len(gpu.steps) > 1
+    for a, b in zip(cpu.steps, gpu.steps):
+        np.testing.assert_array_equal(a.space.domains.ranks, b.space.domains.ranks)
+        assert_allclose(a.energies, b.energies, atol=1e-8, rtol=0.)
+        assert_allclose(a.full_residual, b.full_residual, atol=1e-8, rtol=0.)
+        assert_allclose(a.external.shift, b.external.shift, atol=1e-8, rtol=0.)
+        print('EE adaptive', triplet, b.space.size, 'energy', np.max(abs(a.energies-b.energies)),
+              'shift', np.max(abs(a.external.shift-b.external.shift)),
+              'residual', np.max(abs(a.full_residual-b.full_residual)))
+    for a, b in zip(cpu.matches, gpu.matches):
+        np.testing.assert_array_equal(a.order, b.order)
+        assert_allclose(a.scores, b.scores, atol=1e-8, rtol=0.)

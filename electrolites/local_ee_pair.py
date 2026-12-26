@@ -4,7 +4,7 @@ Only ordered excitation pair blocks and active singles enter an iteration.
 The default direct action and full residual diagnostics use occupied strips.
 See docs/M3_LOCAL_EE_PAIR.md for the coordinates and fixed-T conventions.
 """
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from scipy.linalg import eig
@@ -12,13 +12,17 @@ from scipy.linalg import eig
 from . import local_eom_pair as pair
 from ._local_ee_davidson import lowest
 from ._local_ee_pair_direct import Direct
+from ._local_ee_pair_external import External, FockModel
 from ._local_ee_pair_projected import Projected
+from ._local_ee_pair_refine import Bulk
 from ._local_ee_pair_space import Space
+from ._local_eom_external_checks import path_warnings
 from ._local_eom_space import _integer
 from ._local_steom_pair_solver import diagonal
+from .local_eom import track
 from .ueom_dyson import _pair
 
-__all__ = ['Problem', 'Roots', 'Path', 'Space']
+__all__ = ['Problem', 'Roots', 'Path', 'Space', 'External', 'track']
 
 
 @dataclass(frozen=True)
@@ -31,8 +35,11 @@ class Roots:
     left: np.ndarray | None
     singles_weight: np.ndarray
     projected_residual: np.ndarray
+    _reference: pair.PairReference = field(repr=False, compare=False)
     full_residual: np.ndarray | None = None
     absorption: object = None
+    external: External | None = None
+    cache_bytes: int = 0
 
     @property
     def total_energies(self):
@@ -42,12 +49,45 @@ class Roots:
     def triplet(self):
         return self.space.triplet
 
+    @property
+    def active_mo(self):
+        cc = self._reference.cc
+        return cc.mo_coeff[:, cc.get_frozen_mask()]
+
+    def _local_score(self, other):
+        """Physical cosine scores with reduced-frame overlaps on both legs."""
+        if (self.left is None) != (other.left is None):
+            raise ValueError('both root sets must use the same left-vector option')
+
+        def normalized(roots, left):
+            sp = roots.space
+            x = sp.metric(roots.left, inverse=True) if left else roots.right
+            return x/np.sqrt(np.sum(sp.metric(x)*x, axis=1, keepdims=True))
+
+        def overlap(left):
+            x = self.space.metric(normalized(self, left))
+            y = self.space.project(other.space, normalized(other, left))
+            return np.abs(x @ y.T)
+
+        right = overlap(False)
+        return right if self.left is None else np.sqrt(right*overlap(True))
+
 
 @dataclass(frozen=True)
 class Path:
     """Steps of a residual-controlled solve, with explicit convergence status."""
     steps: tuple[Roots, ...]
     target: float
+
+    @property
+    def matches(self):
+        """One assignment per step. Inspect accepted before labeling roots."""
+        return tuple(track(a, b) for a, b in zip(self.steps, self.steps[1:]))
+
+    @property
+    def warnings(self):
+        """Close roots, estimated crossings and changes in state assignment."""
+        return path_warnings(self.steps, self.matches)
 
     @property
     def converged(self):
@@ -141,9 +181,21 @@ class Problem:
         y = self._op.apply(np.atleast_2d(x), left)
         return y[0] if x.ndim == 1 else y
 
+    def _assess(self, roots, estimate, min_gap, add=0, coverage=None, amplitude=False):
+        select = Bulk(roots.space, add, coverage) if coverage is not None and add else None
+        model = FockModel(roots, min_gap, select if amplitude else None) if estimate else None
+        observers = tuple(x for x in (model, None if amplitude else select) if x is not None)
+        error, larger = self._direct.assess(roots, 0 if select else add, observers=observers)
+        external = model.finish() if model else None
+        return (replace(roots, full_residual=error, external=external),
+                select.finish() if select else larger)
+
     def solve(self, space, nroots=1, *, method='davidson', tol=1e-8, max_cycle=100,
-              max_space=40, left=False, check_full=False, properties=False):
-        """Lowest EE roots. Request fixed-T singlet moments with properties='fixed_t'."""
+              max_space=40, left=False, check_full=False, properties=False,
+              estimate=False, min_gap=.01):
+        """Lowest EE roots with optional fixed-T singlet moments or a separate
+        external contribution. The estimate never changes the solved energies.
+        """
         for n, name in ((nroots, 'nroots'), (max_cycle, 'max_cycle'), (max_space, 'max_space')):
             _integer(n, name)
         if method not in ('dense', 'davidson') or not np.isfinite(tol) or tol <= 0:
@@ -171,7 +223,7 @@ class Problem:
         e, r = side(False)
         err = np.linalg.norm(self.action(space, r)-e[:, None]*r, axis=1)
         l = None
-        if left or properties:
+        if left or properties or estimate:
             el, x = side(True)
             l = _pair(e, r, el, x)
             z = self.action(space, l, left=True)-e[:, None]*l
@@ -180,28 +232,49 @@ class Problem:
             raise RuntimeError(f'EE residuals {err} exceed tolerance')
         norm = np.sum(r*space.metric(r), axis=1)
         weights = 2*np.sum(r[:, :space.ns]**2, axis=1)/norm
-        roots = Roots(space, self.reference.e_reference, e, r, l, weights, err)
-        if check_full:
-            roots = replace(roots, full_residual=self._direct.assess(roots)[0])
+        roots = Roots(space, self.reference.e_reference, e, r, l, weights, err, self.reference,
+                      cache_bytes=self.cache_bytes)
+        if check_full or estimate:
+            roots = self._assess(roots, estimate, min_gap)[0]
         if properties:
             from ._local_ee_pair_density import absorption
             roots = replace(roots, absorption=absorption(self, roots, tol, max_cycle))
         return roots
 
-    def refine(self, space, nroots=1, *, target, add=1, max_steps=10, **options):
-        """Append missing virtual directions of left and/or right residuals."""
+    def refine(self, space, nroots=1, *, target, add=1, max_steps=10, coverage=None,
+               weight='residual', estimate=False, min_gap=.01, **options):
+        """Enlarge domains by residual SVD. Optional coverage in (0, 1] ranks
+        directions across all pairs by squared residual weight per coordinate.
+        weight='amplitude' enables the external estimate and ranks first-order
+        amplitudes instead. Both modes stop on the actual full residual.
+        """
         if not np.isfinite(target) or target <= 0:
             raise ValueError('target must be finite and positive')
+        if coverage is not None and (isinstance(coverage, bool) or not 0 < coverage <= 1):
+            raise ValueError('coverage must be in (0, 1]')
+        if weight not in ('residual', 'amplitude'):
+            raise ValueError("weight must be 'residual' or 'amplitude'")
+        if weight == 'amplitude':
+            estimate = True
+            if coverage is None:
+                coverage = 1.
         _integer(add, 'add')
         _integer(max_steps, 'max_steps', 0)
         if 'check_full' in options:
             raise ValueError('refine always checks full residuals')
+        if estimate:
+            options['left'] = True
         steps = []
         for i in range(max_steps+1):
             roots = self.solve(space, nroots, **options)
-            error, larger = self._direct.assess(roots, add if i < max_steps else 0)
-            steps.append(replace(roots, full_residual=error))
-            if np.all(error <= target) or larger.size == space.size:
+            roots, larger = self._assess(roots, estimate, min_gap,
+                                        add if i < max_steps else 0, coverage,
+                                        weight == 'amplitude')
+            steps.append(roots)
+            # The first virtual in a triplet diagonal pair adds no
+            # coordinates, but the following step can make it active.
+            if np.all(roots.full_residual <= target) or np.array_equal(
+                    larger.domains.ranks, space.domains.ranks):
                 break
             space = larger
         return Path(tuple(steps), target)
