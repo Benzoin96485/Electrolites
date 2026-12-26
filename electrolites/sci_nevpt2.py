@@ -127,8 +127,8 @@ def _products(x, y, z, n, occ, vir, jb, jx, jw):
             g = _sgn(z, p, q)
             m = _one(m, n, p, q, g, z1, z, z1, y, jb, jx, jw)
             for j in range(i):
-                for l in range(k):
-                    r, s = vir[l], occ[j]
+                for o in range(k):
+                    r, s = vir[o], occ[j]
                     v = g*_sgn(z1, r, s)
                     m = _two(m, n, p, q, r, s, v, z1 ^ (1 << r) ^ (1 << s), jb, jx, jw)
     return m
@@ -213,27 +213,27 @@ def _vectors(n, x, z, i, row, touched, nt, keys, slot, base, JA, jptr, JB, Z, ne
         u[k*n+k] += (ka+kb)*zj
         if ka+kb == 0:
             continue
-        for l in range(n):
-            f = (1 << k) | (1 << l)
-            if ka and not (x >> l) & 1:
-                t = near[k, l]
+        for o in range(n):
+            f = (1 << k) | (1 << o)
+            if ka and not (x >> o) & 1:
+                t = near[k, o]
                 if t >= 0:
                     j = _search(JB, jptr[t], jptr[t+1], z)
                     if j >= 0:
-                        u[k*n+l] += _sgn(x, k, l)*Z[j]
-            if kb and not (z >> l) & 1:
+                        u[k*n+o] += _sgn(x, k, o)*Z[j]
+            if kb and not (z >> o) & 1:
                 at = _slot(keys, z ^ f)
                 if keys[at] != -1:
-                    u[k*n+l] += _sgn(z, k, l)*Z[base+slot[at]]
+                    u[k*n+o] += _sgn(z, k, o)*Z[base+slot[at]]
     ht, y = v[1], v[2]
     ht[:] = u
     # [H, E_kl]|0> and Y
     for k in range(n):
-        for l in range(n):
+        for o in range(n):
             t = 0.
             for p in range(n):
-                t += h[p, k]*v[0, p*n+l]-h[l, p]*v[0, k*n+p]
-            ht[k*n+l] += t
+                t += h[p, k]*v[0, p*n+o]-h[o, p]*v[0, k*n+p]
+            ht[k*n+o] += t
     for t in range(nt):
         q = touched[t]
         w = row[q]
@@ -270,9 +270,9 @@ def _strings_kernel(it, A, ptr, b, c, n, JA, jptr, JB, Z, h, g, nfam, part, part
         keys[at], slot[at] = JB[base+j], j
     near = np.full((n, n), -1)
     for k in range(n):
-        for l in range(n):
-            if (x >> k) & 1 and not (x >> l) & 1:
-                near[k, l] = _search(JA, 0, len(JA), x ^ (1 << k) ^ (1 << l))
+        for o in range(n):
+            if (x >> k) & 1 and not (x >> o) & 1:
+                near[k, o] = _search(JA, 0, len(JA), x ^ (1 << k) ^ (1 << o))
     size = _room(n, _pop(b[0]))
     jb, jx, jw = np.empty(size, np.int64), np.empty(size, np.int64), np.empty(size)
     occ, vir = np.empty(64, np.int64), np.empty(64, np.int64)
@@ -331,8 +331,8 @@ def _strings_kernel(it, A, ptr, b, c, n, JA, jptr, JB, Z, h, g, nfam, part, part
                 td[0, k] += t*cj
                 td[1, k] += t*zj
                 for f in range(4):
-                    for l in range(n2):
-                        tv[k, f, l] += t*v[f, l]
+                    for o in range(n2):
+                        tv[k, f, o] += t*v[f, o]
         for k in range(nt):
             q = touched[k]
             w = row[q]
@@ -345,8 +345,8 @@ def _strings_kernel(it, A, ptr, b, c, n, JA, jptr, JB, Z, h, g, nfam, part, part
                 mm += 1
             else:
                 r = R[q]
-                for l in range(wide):
-                    r[l] += w*vf[l]
+                for o in range(wide):
+                    r[o] += w*vf[o]
         row[n4:] = 0.
         if store:
             sp[i+1] = mm

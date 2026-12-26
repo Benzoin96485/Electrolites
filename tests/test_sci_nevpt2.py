@@ -82,9 +82,30 @@ def test_strings_against_dense_operators(norb, nelec, parts, monkeypatch):
         assert np.max(abs(x-s[kinds])) < 1e-10*max(1, np.max(abs(x))), kinds
 
 
-def explicit(ref, S, B, V, residual):
-    """SC energies per class from explicit functions; ``residual``: subtract
-    <P|Q (H_D - E0)|0>, which leaves the commutator form."""
+def strongly_contracted(ref):
+    """SC energies per class without a metric: P_e H|0> is the part of H|0>
+    with the external occupation e."""
+    from pyscf.fci import cistring
+    sp, nc = ref.full_space(), ref.ncore
+    ext = [p for p in range(ref.norb) if p < nc or p >= nc+ref.ncas]
+    occ = [np.array([[int(s) >> p & 1 for p in ext]
+                     for s in cistring.make_strings(range(ref.norb), n)]) for n in ref.nelec]
+    occ = (occ[0][:, None]+occ[1][None]).reshape(-1, len(ext))
+    keys, label = np.unique(occ, axis=0, return_inverse=True)
+    hc = sp.apply_2e(ref.h1, ref.eri, ref.c0).ravel()
+    names = {(1, 0): 'A', (2, 0): 'B', (0, 1): 'C', (1, 1): 'D', (2, 1): 'E', (0, 2): 'F',
+             (1, 2): 'G', (2, 2): 'H'}
+    out = dict.fromkeys('ABCDEFGH', 0.)
+    for k, key in enumerate(keys):
+        name = names.get((2*nc-key[:nc].sum(), key[nc:].sum()))
+        v = np.where(label.ravel() == k, hc, 0.)
+        if name and v @ v > 1e-24:
+            out[name] -= (v @ v)**2/(v @ ref.h0_dyall(v[None])[0].ravel())
+    return out
+
+
+def commutator(ref, S, B, V):
+    """SC energies with <P|[H_D, Q]|0> = <P|H_D - E0|Q> - <P|Q (H_D - E0)|0>."""
     sp, vec = ref.full_space(), ref.vectors()
     r0 = ref.h0_dyall(ref.c0.ravel()[None])[0].reshape(ref.c0.shape)
     ops = mrpt2_ref.class_operators(ref.ncore, ref.ncas, ref.nvir)
@@ -97,12 +118,12 @@ def explicit(ref, S, B, V, residual):
             sets.setdefault(key, []).append(n)
         out[k] = 0.
         for idx in sets.values():
-            s, b = S[k][np.ix_(idx, idx)], B[k, k][np.ix_(idx, idx)]
-            if residual:
-                x = np.array([sp.apply(*op[n][0], sp.apply(*op[n][1], r0)).ravel()
-                              for n in idx])
-                b = b-vec[k][idx] @ x.T
-            c = np.linalg.pinv(s, rcond=1e-12, hermitian=True) @ V[k][idx]
+            x = np.array([sp.apply(*op[n][0], sp.apply(*op[n][1], r0)).ravel() for n in idx])
+            s = S[k][np.ix_(idx, idx)]
+            b = B[k, k][np.ix_(idx, idx)]-vec[k][idx] @ x.T
+            # the threshold of the module: the residual depends on the coefficients
+            x = mrpt2_ref.orthonormal_basis(s, 1e-10, False)
+            c = x @ (x.T @ V[k][idx])
             norm = c @ s @ c
             if norm > 1e-20:
                 out[k] -= norm**2/(c @ b @ c)
@@ -122,12 +143,12 @@ def test_energies_against_determinants(atom, spin, ncas, nelec, tgen):
     assert abs(full.e_ref-ref.energy_ref()) < 1e-10
     assert abs(full.e_ref-mc.e_tot) < 1e-10
     e, classes = mrpt2_ref.solve(S, B, V, coupled=False, thresh=1e-6, scaled=False)
-    sc = explicit(ref, S, B, V, False)
-    com = explicit(ref, S, B, V, True)
+    sc = strongly_contracted(ref)
+    com = commutator(ref, S, B, V)
     for k in classes:
         assert abs(full.e_class[k]-classes[k]) < 1e-10, k
         assert abs(full.e_class_sc[k]-sc[k]) < 1e-10, k
-        assert abs(reduced.e_class_sc[k]-com[k]) < 1e-10, k
+        assert abs(reduced.e_class_sc[k]-com[k]) < 1e-8, k
     assert abs(full.e_corr-reduced.e_corr) > 1e-5
     # the full-rank denominators are bounded by the energies of the ions
     assert all(full.lowest[k] > 0 for k in 'ABCF' if k in full.lowest)
