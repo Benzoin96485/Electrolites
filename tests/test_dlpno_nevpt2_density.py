@@ -156,6 +156,12 @@ def test_projected_wavefunction_in_determinant_space(beryllium, cut):
     assert max(abs(v - result.norm_class[k]) for k, v in d.norm_class.items()) < 1e-10
     expected = coeff @ direct_density(m, psi, options) @ coeff.T
     assert np.max(abs(expected - d.dm1s_ao)) < 1e-9
+    compact = local.dlpno_nevpt2(
+        mc, t_cut_pno=cut, density=local.DensityOptions(storage="local"), **BASE
+    ).density
+    assert np.max(abs(expected - compact.dm1s_ao)) < 1e-9
+    assert abs(compact.norm - psi @ psi) < 1e-10
+    assert compact.amplitudes is None
     assert d.reference_weight == result.reference_weight
     assert d.norm == result.norm
     assert np.max(abs(d.dm1s.trace(axis1=1, axis2=2) - mc.mol.nelec)) < 1e-10
@@ -190,6 +196,12 @@ def test_normalization_and_truncation(beryllium, order, normalization):
     assert d.e_tot == result.e_tot
     assert abs(d.norm - wave @ wave) < 1e-10
     assert np.allclose(d.dm1s.trace(axis1=1, axis2=2), mc.mol.nelec, atol=1e-10, rtol=0)
+    kwargs["density"] = local.DensityOptions(
+        storage="local", order=order, normalization=normalization
+    )
+    compact = local.dlpno_nevpt2(mc, **kwargs).density
+    assert np.max(abs(compact.dm1s_ao - expected)) < 1e-9
+    assert set(compact.norm_class) == set(d.norm_class)
 
 
 @pytest.mark.parametrize(
@@ -212,6 +224,14 @@ def test_open_shell_zero_spaces_and_frozen_core(atoms, spin, n, nfrozen):
     frozen = mc.mo_coeff[:, :nfrozen]
     expected += frozen @ frozen.T
     assert np.max(abs(result.density.dm1s_ao - expected)) < 1e-9
+    compact = local.dlpno_nevpt2(
+        mc,
+        nfrozen=nfrozen,
+        t_cut_pno=0,
+        density=local.DensityOptions(storage="local"),
+        **BASE,
+    ).density
+    assert np.max(abs(compact.dm1s_ao - expected)) < 1e-9
     assert np.max(abs(result.density.dm1s.trace(axis1=1, axis2=2) - mol.nelec)) < 1e-10
 
 
@@ -238,6 +258,11 @@ def test_presets_ordered_exchange_and_diis_windows(beryllium):
     expected = c @ direct_density(m, psi, iterative.density.options) @ c.T
     assert np.max(abs(iterative.density.dm1s_ao - expected)) < 1e-9
     assert abs(psi @ psi - iterative.norm) < 1e-10
+    opts["density"] = local.DensityOptions(storage="local")
+    compact = local.dlpno_nevpt2(
+        mc, diis=local.DIISOptions(active_batch=1), h_backend="cpu", **opts
+    )
+    assert np.max(abs(compact.density.dm1s_ao - expected)) < 1e-9
 
 
 def test_rotation_and_solver_solution_are_independent(beryllium):
@@ -264,12 +289,13 @@ def test_rotation_and_solver_solution_are_independent(beryllium):
     assert np.max(abs(a.density.dipole() - b.density.dipole())) < 1e-9
 
 
-def test_mixed_spin_reused_core_and_masks():
+@pytest.mark.parametrize("storage", ["dense", "local"])
+def test_mixed_spin_reused_core_and_masks(storage):
     from benchmarks import dlpno_nevpt2_states as controls
 
     case = controls.origins.load(controls.DATA)["CH2mix"]
     mc = controls.reference(case)
-    d = local.DensityOptions()
+    d = local.DensityOptions(storage=storage)
     kwargs = dict(
         core=local.CoreOptions(),
         preset="NormalPNO",
@@ -314,12 +340,57 @@ def test_degenerate_removal_back_transformation():
     )
 
 
+def test_local_density_preflights_at_retained_ranks(beryllium, monkeypatch):
+    from electrolites._nevpt2_local_density import LocalSectors
+
+    def reject(*args):
+        pytest.fail("local spin tensors were constructed before the budget check")
+
+    opts = dict(t_cut_pno=0, **BASE)
+    full = local.dlpno_nevpt2(
+        beryllium, density=local.DensityOptions(storage="local"), **opts
+    )
+    limit = full.density.plan.estimated_bytes / 1e6
+    monkeypatch.setattr(LocalSectors, "_initialize", reject)
+    for budget in (1e-8, 0.99 * limit):
+        with pytest.raises(MemoryError, match="local storage"):
+            local.dlpno_nevpt2(
+                beryllium,
+                density=local.DensityOptions(storage="local", workspace_mb=budget),
+                **opts,
+            )
+
+
+def test_local_density_uses_retained_particle_spaces(monkeypatch):
+    from benchmarks import dlpno_nevpt2_presets as presets
+
+    case = presets.load_archive("water")["CH2-W3"]
+    mc = presets.reference(case, 1600)
+    opts = dict(nfrozen=case["nfrozen"], **presets.water.options("Default"))
+    with pytest.raises(MemoryError, match="local density"):
+        local.dlpno_nevpt2(mc, density=local.DensityOptions(workspace_mb=4), **opts)
+
+    def reject(*args):
+        pytest.fail("the dense spin tensor path was called")
+
+    monkeypatch.setattr(host, "first_order", reject)
+    d = local.dlpno_nevpt2(
+        mc, density=local.DensityOptions(storage="local", workspace_mb=4), **opts
+    ).density
+    assert d.plan.amplitude_bytes < 10**6
+    assert d.plan.estimated_bytes < d.plan.workspace_bytes
+    assert abs(d.norm - 0.18143375219) < 1e-8
+    assert np.max(abs(d.dipole() - [-0.001215084, 0.003679797, -1.51701670])) < 2e-7
+
+
 def test_density_guards(beryllium):
     for values in [
         dict(order="relaxed"),
         dict(normalization="none"),
         dict(order="first", normalization="expanded"),
         dict(keep_amplitudes=1),
+        dict(storage="other"),
+        dict(storage="local", keep_amplitudes=True),
         dict(workspace_mb=False),
         dict(workspace_mb=np.nan),
         dict(workspace_mb=-1),
@@ -374,3 +445,81 @@ def test_gpu_active_projection_density(beryllium):
     b = local.dlpno_nevpt2(beryllium, active_backend="gpu", h_backend="gpu", **opts)
     assert abs(a.norm - b.norm) < 1e-10
     assert np.max(abs(a.density.dm1s_ao - b.density.dm1s_ao)) < 1e-9
+    opts["density"] = local.DensityOptions(storage="local")
+    c = local.dlpno_nevpt2(beryllium, active_backend="gpu", h_backend="gpu", **opts)
+    assert np.max(abs(a.density.dm1s_ao - c.density.dm1s_ao)) < 1e-9
+
+
+@pytest.mark.parametrize(
+    "classes", ["H", "DH", "EH", "GH", "CG", "DG", "FG", "ABCDEFGH"]
+)
+def test_local_spin_contractions_against_arbitrary_determinant_vectors(classes):
+    """Exercise cross terms without physical zeros from a solved reference.
+
+    For every ordered hole tuple, give each class two overlapping particle
+    domains of different ranks. Rebuild the full CI vector independently
+    by applying ordered operators, including unphysical tensor gauges.
+    """
+    from itertools import product
+    from types import SimpleNamespace
+
+    from electrolites._nevpt2_local_density import LocalSectors
+
+    nc, n, nv = 2, 3, 3
+    ne = (2, 1)
+    norb = nc + n + nv
+    rng = np.random.default_rng(27)
+    ci = rng.standard_normal((3, 3))
+    ci /= np.linalg.norm(ci)
+    c0, electrons = ref.embed_ci(ci, nc, n, ne, norb)
+    model = SimpleNamespace(
+        ncore=nc, ncas=n, c0=c0, full_space=lambda: ref.FullSpace(norb, electrons)
+    )
+    sparse = LocalSectors(ci, n, ne, nc, nv, norb, 10**7)
+    sparse._initialize()
+    dense = {}
+    dims = dict(i=nc, j=nc, a=nv, b=nv, t=n, u=n, v=n)
+    for name, (_, _, axes) in host.CLASSES.items():
+        if name[0] not in classes:
+            continue
+        dense[name] = np.zeros([dims[x] for x in axes])
+        nh, npart = sum(x in "ij" for x in axes), sum(x in "ab" for x in axes)
+        active = [x for x in axes if x in "tuv"]
+        order = [x for x in axes if x not in "ij"]
+        for key in product(range(nc), repeat=nh):
+            for rank in (1, 2) if npart else (0,):
+                u = np.linalg.qr(rng.standard_normal((nv, rank)))[0] if rank else None
+                z = rng.standard_normal((n ** len(active), rank**npart)) * 0.01
+                sparse._add(name, key, u, z)
+                full = z
+                if npart == 1:
+                    full = z @ u.T
+                if npart == 2:
+                    full = u @ z.reshape(-1, rank, rank) @ u.T
+                x = full.reshape((n,) * len(active) + (nv,) * npart)
+                permutation = [("".join(active) + "ab").index(label) for label in order]
+                index = tuple(
+                    key["ij".index(k)] if k in "ij" else slice(None) for k in axes
+                )
+                dense[name][index] += x.transpose(permutation)
+    dm, norms = sparse.contract()
+    one = explicit_amplitudes(model, dense)
+    ci = c0 + one.reshape(c0.shape)
+    expected = np.asarray(fci.direct_spin1.make_rdm1s(ci, norb, electrons))
+    assert np.max(abs(dm - expected)) < 2e-12
+    assert abs(sum(norms.values()) - one @ one) < 1e-12
+    if len(classes) == 2:
+        components = []
+        for k in classes:
+            vec = explicit_amplitudes(
+                model, {a: b for a, b in dense.items() if a[0] == k}
+            )
+            components.append(
+                np.asarray(
+                    fci.direct_spin1.make_rdm1s(vec.reshape(c0.shape), norb, electrons)
+                )
+            )
+        quadratic = np.asarray(
+            fci.direct_spin1.make_rdm1s(one.reshape(c0.shape), norb, electrons)
+        )
+        assert np.max(abs(quadratic - sum(components))) > 1e-7

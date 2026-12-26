@@ -25,6 +25,9 @@ assert np.allclose((d.natural_orbitals * d.occupations)
 first = dlpno_nevpt2(mc, density=DensityOptions(order="first"), **options)
 assert np.isclose(first.norm, r.norm)
 print(first.density.dipole())
+compact = dlpno_nevpt2(
+    mc, density=DensityOptions(storage="local", workspace_mb=128), **options)
+assert np.max(abs(d.dm1s - compact.density.dm1s)) < 1e-10
 ```
 
 For [multiple roots](M5_DLPNO_NEVPT2_STATES.md), pass
@@ -105,6 +108,61 @@ rotation embeds the correlated occupied block and adds
 $I-MM^T$ in the input inactive block of each spin. This restores a
 possibly rotated frozen subspace even when several roots share a core.
 
+## Retaining the local particle spaces
+
+`DensityOptions(storage="local")` works with all three definitions. It
+contracts the retained local particle spaces directly, avoiding any
+$ijab$ tensor spanning all holes and virtual orbitals. The default
+`storage="dense"` remains useful for small systems, raw amplitude
+diagnostics and an independent implementation of the contractions.
+`keep_amplitudes=True` requires the dense format.
+
+In a sector with fixed spins for the inactive holes and virtual particles,
+factor the active strings once by singular value decomposition. Keep
+singular values above $10^{-13}$ times the largest. Let $X$ be the local
+coefficient matrix for a fixed ordered tuple of hole indices and one
+active basis vector. For a two-particle sector its global representation
+would be $U_X X U_X^T$. The overlap of this term with $Y$ only needs
+
+$$
+S_{YX}=U_Y^T U_X,\qquad
+\langle Y,X\rangle=\mathrm{Tr}(X^T S_{YX}^T Y S_{YX}).
+$$
+
+With one spectator particle only one factor of $S_{YX}$ remains.
+Keeping the ordered holes and spin labels explicit is important. Two
+different G removal roots can share a hole and have different particle
+spaces. The same holds for the reverse E orientation. Contributions on
+distinct domains are combined with their rectangular overlaps, including
+the off-diagonal terms within a sector. Equal-spin hole and particle
+pairs are each antisymmetrized and carry weight $1/2$ on summation.
+
+| MO block | Shared indices in a one-body matrix element | Example |
+|---|---|---|
+| Inactive–inactive | Group by the remaining holes and contract all particles | H–H with one common hole |
+| Virtual–virtual | Match all holes and contract spectator particles, then expand the two exposed particle legs in batches | H–H and G–G |
+| Active–active | Match holes and particles, then use the active Gram matrix with two active ladders | G–G |
+| Inactive–active | Remove one hole, keep particles, apply one active annihilator | H–G |
+| Active–virtual | Keep holes, remove one particle, apply one active creator | H–E |
+| Inactive–virtual | Match the remaining holes and particles and take an active overlap | H–D |
+
+There is no overlap threshold or additional domain truncation in this
+step. First order keeps only the reference bra in the off-diagonal
+blocks, symmetrizes the result and retains the reference alone in the
+diagonal blocks. The three reconstructed sector norms are checked before
+returning. At full order the occupied-space cost can still grow cubically
+in the number of holes when many pairs have the same spectator.
+
+Eight independent random-vector controls apply the ordered excitation
+operators explicitly to a CAS(3,3) vector with $M_S=1/2$ in an eight-orbital space
+of 3,920 determinants. Each particle-bearing term has two overlapping
+domains of different ranks at each ordered hole tuple. The controls
+isolate H–H, H–D, H–E, H–G, G–C, G–D and G–F and exercise every class
+together. Each two-class test first verifies a nonzero cross term.
+The unnormalized spin matrices match to $2\times10^{-12}$ per entry,
+and the squared norms match to $10^{-12}$. The physical BeH₂ tests
+below check both storage methods with the actual solver.
+
 ## Independent determinant and cutoff checks
 
 `tests/test_dlpno_nevpt2_density.py` embeds the BeH₂ CAS(2,2)/STO-3G
@@ -141,6 +199,27 @@ also localize the correlated orbitals and screen interactions.
 Tightening the preset reduces all five maxima on this sample. Individual
 states and medians can be nonmonotonic. For example the median occupation
 error is $8.46\times10^{-6}$ for Normal and $1.02\times10^{-5}$ for Tight.
+
+`benchmarks/dlpno_nevpt2_local_density.py` evaluates each of those 47
+selections at all four settings with both storage methods, including the
+zero-cutoff control. Repeating the comparison for all three definitions
+gives 564 paired CPU tests. These are numerical checks of the particle
+contractions, separate from any error due to the preset.
+
+| Definition | Largest MO spin matrix difference | Largest class norm difference | Largest dipole difference ($e\,a_0$) |
+|---|---:|---:|---:|
+| Full | 6.67e−16 | 4.86e−17 | 1.07e−14 |
+| Expanded | 7.78e−16 | 4.86e−17 | 1.07e−14 |
+| First order | 5.47e−16 | 4.86e−17 | 7.11e−15 |
+
+All 564 energy differences are zero. Repeating the 188 full-density
+comparisons with GPU active contractions gives maxima of
+$1.03\times10^{-12}$ in spin matrices, $1.55\times10^{-14}$ in class
+norms, $1.11\times10^{-13}\ e\,a_0$ in dipoles and
+$9.44\times10^{-15}$ Eh in energy. Local storage can be larger for
+small systems or broad domains because it keeps separate spin sectors.
+For instance the zero-cutoff `H2CO6ps` last singlet has about 1.25 MB
+of local spin amplitudes compared with 0.48 MB of dense raw coefficients.
 
 ## ORCA 7.0.0 density discrepancy and its integral dependence
 
@@ -271,14 +350,19 @@ energy error or of the same behavior in other versions.
 
 `DensityOptions(workspace_mb=1024)` guards principal **additional**
 density arrays on the host, capped also by `mc.max_memory`. `d.plan`
-reports the dense raw amplitude bytes, an estimate including spin strings,
-rank bounds, dense work arrays and inverse active maps, and the budget.
+reports amplitude bytes, an estimate including spin strings, rank bounds,
+work arrays and inverse active maps, and the budget. Amplitude bytes count
+raw ordered operators for dense storage and the actual spin tensors for
+local storage. For local storage a first check covers the inverse maps,
+the final matrices and fixed work arrays. A second check incorporates
+retained domain sizes after pair selection and before the local solves.
 This estimate does not limit RSS, library workspaces, the main solver,
 or retained results of previously completed roots. The default full
 density scatters into dense ordered tensors including $O(n_c^2 n_v^2)$
 for H. First order avoids that allocation entirely. The density contraction
 runs on the host after CPU or GPU solves. `timings["density"]` excludes
-the scattering done inside the equations.
+the scattering done inside the equations and the preparation of local
+spin bases at pair setup.
 
 The [81-atom CH₂ plus 26 waters control](M5_DLPNO_NEVPT2_H.md) has
 106 correlated inactive and 513 virtual orbitals. At a 128 MB density
@@ -290,6 +374,45 @@ $3\times10^{-14}$ and $3\times10^{-14}$ Eh, respectively. This is a
 memory and particle-count check. A norm this large calls for caution
 in interpreting first-order properties.
 
+The `--clusters` controls use the **full normalized** density and the
+default projected local energy settings. The 128 MB budget applies only
+to density construction in `storage="local"`. The larger basis,
+integral transformation and amplitude solver have their own memory
+requirements, with `mc.max_memory=8500` MB here. The table reports
+additional storage in decimal MB. Dense comparisons at 12 and 27 atoms
+use a separate 8,500 MB budget. The last row uses the rejected dense
+estimate without allocating the tensor.
+
+| Atoms | Correlated holes | Virtuals | Dense estimate | Local estimate | Local spin tensors | Largest CPU spin density difference, dense vs local |
+|---:|---:|---:|---:|---:|---:|---:|
+| 12 | 14 | 76 | 224.37 | 2.22 | 0.602 | 6.95e−15 |
+| 27 | 34 | 171 | 6,235.01 | 7.60 | 1.560 | 5.82e−14 |
+| 81 | 106 | 513 | 528,135.90 | 50.39 | 5.359 | Dense calculation omitted |
+
+At 81 atoms, 1,475 of 5,671 H pairs survive, with a median rank of
+six and a maximum of 21. The resulting H norm is 1.31834399. As an
+independent check on the density, each class has definite inactive
+hole and virtual particle counts $(h_k,p_k)$. The inactive charge
+loss and virtual population must therefore be
+
+$$
+\left(2 n_\mathrm{inactive}-\mathrm{Tr}(\gamma_{ii}),
+      \mathrm{Tr}(\gamma_{vv})\right)
+= \frac{\sum_k (h_k,p_k)\,N_k}{1+\sum_k N_k}.
+$$
+
+The numerator uses the norm per class from the solver. This test gives
+(1.13588936, 1.14106693) with a maximum discrepancy below
+$5.1\times10^{-14}$ on the A100 replay. Here both spin traces are 134,
+the smallest occupation is $2.035\times10^{-5}$ and the full dipole
+is approximately $(0.000344,0.012833,-0.670088)\ e\,a_0$. Comparing
+the local format on CPU and A100 at these same reference orbitals gives
+a maximum spin matrix error of $7.85\times10^{-15}$ and dipole error of
+$2.84\times10^{-13}\ e\,a_0$. The
+contraction took 4.82 s out of 37.43 s on one five-thread CPU run.
+These timings exclude building the common CAS reference. They are a
+capacity check rather than a scaling claim.
+
 Run from the repository root with the package on `PYTHONPATH`.
 
 ```bash
@@ -297,6 +420,10 @@ python -m pytest -q tests/test_dlpno_nevpt2_density.py
 python benchmarks/dlpno_nevpt2_density.py --scan
 python benchmarks/dlpno_nevpt2_density_paths.py
 python benchmarks/dlpno_nevpt2_density.py --water81
+python benchmarks/dlpno_nevpt2_local_density.py --scan
+python benchmarks/dlpno_nevpt2_local_density.py --scan --definition expanded
+python benchmarks/dlpno_nevpt2_local_density.py --scan --definition first
+python benchmarks/dlpno_nevpt2_local_density.py --clusters
 ```
 
 Append `--gpu` to replay with GPU active contractions. The water case

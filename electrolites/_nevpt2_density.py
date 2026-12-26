@@ -7,6 +7,7 @@ from numbers import Real
 import numpy as np
 
 from . import nevpt2_density as host
+from ._nevpt2_local_density import LocalSectors
 
 
 @dataclass(frozen=True)
@@ -19,12 +20,15 @@ class DensityOptions:
     reference and reference/first-order cross terms.
     workspace_mb bounds the estimated extra host storage in decimal MB.
     keep_amplitudes retains the dense raw operator tensors for diagnostics.
+    storage='local' contracts spin densities in retained domains without
+    a dense amplitude array over all virtual and inactive labels.
     """
 
     order: str = "full"
     normalization: str = "exact"
     workspace_mb: float = 1024
     keep_amplitudes: bool = False
+    storage: str = "dense"
 
     def __post_init__(self):
         if self.order not in ("first", "full"):
@@ -35,6 +39,10 @@ class DensityOptions:
             raise ValueError("expanded normalization requires the full density")
         if not isinstance(self.keep_amplitudes, bool):
             raise ValueError("keep_amplitudes must be boolean")
+        if self.storage not in ("local", "dense"):
+            raise ValueError("density storage must be 'local' or 'dense'")
+        if self.storage == "local" and self.keep_amplitudes:
+            raise ValueError("keep_amplitudes requires dense storage")
         if (
             not isinstance(self.workspace_mb, Real)
             or isinstance(self.workspace_mb, bool)
@@ -46,7 +54,11 @@ class DensityOptions:
 
 @dataclass(frozen=True)
 class DensityPlan:
-    """Dense tensors, principal host array estimate and workspace limit in bytes."""
+    """Amplitude tensors, principal host array estimate and budget in bytes.
+
+    The amplitude count covers dense raw operators or local spin tensors,
+    according to DensityOptions.storage.
+    """
 
     amplitude_bytes: int
     estimated_bytes: int
@@ -160,6 +172,7 @@ class DensityBuilder:
             raise TypeError("density must be a DensityOptions instance")
         self.mc = mc
         self.options = options
+        self.local = None
 
     def prepare(self, ci, ne, c, s, nv):
         self.ci = ci
@@ -175,16 +188,32 @@ class DensityBuilder:
             if self.options.order == "full" or name[0] in "ACD"
         }
         budget = int(min(self.options.workspace_mb, self.mc.max_memory) * 1e6)
+        self.classes = {name[0] for name in shapes}
+        if self.options.storage == "local":
+            self.local = LocalSectors(
+                ci,
+                n,
+                ne,
+                nc,
+                nv,
+                self.mc.mo_coeff.shape[1],
+                budget,
+                first=self.options.order == "first",
+            )
+            return
         self.plan = _plan(shapes, nc, n, nv, ne, self.mc.mo_coeff.shape[1], budget)
         self.raw = {name: np.zeros(shape) for name, shape in shapes.items()}
-        self.classes = {name[0] for name in shapes}
+
+    def reserve(self, equations):
+        if self.local is not None:
+            self.local.reserve(equations)
 
     def collect(self, equation, block, window, x):
         """Restore E_pq E_rs coefficients in the localized-correlated frame."""
         model = equation.model
         w = model.inverse if window is None else model.inverse[window]
-        if model.particles:
-            u = block.domain.u
+        u = block.domain.u if model.particles else None
+        if self.local is None and model.particles:
             x = x @ u.T if model.particles == 1 else u @ x @ u.T
         # The packed source contains sqrt(multiplicity)/sqrt(p! q!).
         # Its transpose maps one normalized coefficient to each raw
@@ -194,6 +223,9 @@ class DensityBuilder:
         if not equation.ordered:
             factor = 2 if len(key) == 2 and key[0] != key[1] else 1
             z *= np.sqrt(factor / (max(model.holes, 1) * max(model.particles, 1)))
+        if self.local is not None:
+            self.local.collect(equation.cls, key, u, z)
+            return
         a, n, v = self.raw, self.n, self.nv
         cls = equation.cls
         if cls == "A":
@@ -261,21 +293,31 @@ class DensityBuilder:
     def finish(self, result):
         mc, nc, n, nv = self.mc, self.nc, self.n, self.nv
         ref = host._reference(self.ci, self.ne)
-        one = host.first_order(self.ci, n, self.ne, self.raw)
         norms = {k: 0.0 for k in sorted(self.classes)}
-        for key, part in one.items():
-            k = _SECTORS[tuple(map(len, key))]
-            norms[k] += host.norm({key: part})
+        if self.local is not None:
+            dm, values = self.local.contract()
+            self.plan = DensityPlan(
+                self.local.amplitude_bytes, self.local.estimate, self.local.budget
+            )
+            for key, value in values.items():
+                norms[_SECTORS[key]] = value
+        else:
+            one = host.first_order(self.ci, n, self.ne, self.raw)
+            for key, part in one.items():
+                k = _SECTORS[tuple(map(len, key))]
+                norms[k] += host.norm({key: part})
+            dm = (
+                self._first(ref, one)
+                if self.options.order == "first"
+                else host.rdm1s({**ref, **one}, nc, n, nv)
+            )
         for k, value in norms.items():
             if not np.isclose(value, result.norm_class[k], rtol=2e-8, atol=1e-10):
                 raise ArithmeticError(
                     f"local {k} norm disagrees with the reconstructed state "
                     f"({result.norm_class[k]} vs {value})"
                 )
-        if self.options.order == "first":
-            dm = self._first(ref, one)
-        else:
-            dm = host.rdm1s({**ref, **one}, nc, n, nv)
+        if self.options.order == "full":
             if self.options.normalization == "expanded":
                 dm -= result.norm * host.rdm1s(ref, nc, n, nv)
             else:
