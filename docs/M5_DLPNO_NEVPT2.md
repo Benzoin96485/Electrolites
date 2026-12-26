@@ -7,6 +7,11 @@ atom-complete PAO domains and semicanonical PNOs enter the amplitude
 equations. The calculation can use direct exchange or local density
 fitting. The active contractions can run on the CPU or GPU.
 
+For independent corrections and gaps across a common set of orbitals,
+use [multiple roots and state-averaged references](M5_DLPNO_NEVPT2_STATES.md).
+The examples cover mixed multiplicities, selected roots, and two controls
+for the effect of root order on frozen and localized inactive orbitals.
+
 ```python
 from pyscf import gto, mcscf, scf
 from electrolites.dlpno_nevpt2 import dlpno_nevpt2
@@ -834,6 +839,7 @@ python benchmarks/dlpno_nevpt2_projected.py
 python benchmarks/dlpno_nevpt2_presets.py --suite water
 python benchmarks/dlpno_nevpt2_presets.py --suite large --gpu --memory 8192
 python benchmarks/dlpno_nevpt2_metals.py --complete --sensitivity
+python benchmarks/dlpno_nevpt2_states.py --complete --compare
 python benchmarks/dlpno_nevpt2_active.py
 python benchmarks/dlpno_nevpt2_active.py --gpu
 python benchmarks/dlpno_nevpt2_active.py --gpu --cas 12

@@ -39,10 +39,15 @@ from ._nevpt2_multipole import (
     removal_pair,
 )
 from ._nevpt2_pairs import Equation, channels
+from ._nevpt2_states import RootEnergy, StateEnergies, root_vector, solve_states, unwrap
 
 __all__ = [
     "dlpno_nevpt2",
     "LocalNEVPT2Result",
+    "dlpno_nevpt2_states",
+    "canonical_ri_states",
+    "RootEnergy",
+    "StateEnergies",
     "ActivePlan",
     "BoysReport",
     "CoreAtom",
@@ -138,9 +143,11 @@ def _reference(
     boys_reports=None,
     core_options=None,
     core_reports=None,
+    batch=None,
 ):
     start = perf_counter()
-    n, ne = int(mc.ncas), tuple(int(k) for k in mc.nelecas)
+    n = int(mc.ncas)
+    ci, ne = root_vector(mc, root)
     if not 1 <= n <= max_cas or not sum(ne):
         raise ValueError(f"need 1 to {max_cas} active orbitals and a nonempty CAS")
     mo = np.asarray(mc.mo_coeff)
@@ -160,13 +167,6 @@ def _reference(
         raise ValueError(
             "correlated_core exceeds the number of unfrozen inactive orbitals"
         )
-    s = mc.mol.intor_symmetric("int1e_ovlp")
-    if not np.allclose(mo.T @ s @ mo, np.eye(mo.shape[1]), atol=1e-7, rtol=0):
-        raise ValueError("the supplied orbitals are not orthonormal")
-    states = mc.ci if isinstance(mc.ci, (list, tuple)) else [mc.ci]
-    if not 0 <= root < len(states) or states[root] is None:
-        raise ValueError("the requested CASCI root is unavailable")
-    ci = np.asarray(states[root])
     if (
         np.iscomplexobj(ci)
         or ci.ndim != 2
@@ -179,26 +179,41 @@ def _reference(
         raise ValueError(
             "CI vector dimensions must match the active orbitals and electrons"
         )
-    ci = cas.spin_project(ci, n, ne)[0]
+    spin = None
+    if batch is not None:
+        ci = ci / np.linalg.norm(ci)
+        spin = batch.spin(root, ci, ne)
+    ci, removed = cas.spin_project(ci, n, ne, s=spin)
     a = mo[:, ncore : ncore + n]
     v = mo[:, ncore + n :]
     core = mo[:, :ncore]
-    d = 2 * core @ core.T
-    # The DF exchange builder can use the exact low-rank factors of a
-    # positive density. A plain AO array forces a full-rank exchange step.
     fitted = getattr(mc, "with_df", None) is not None
-    if fitted and ncore:
-        d = lib.tag_array(d, mo_coeff=core, mo_occ=np.full(ncore, 2.0))
-    h0 = mc.get_hcore()
-    h_in = h0 + mc.get_veff(mc.mol, d) if ncore else h0
-    e_core = mc.energy_nuc() + 0.5 * np.einsum("ij,ji", h0 + h_in, d)
-    h = a.T @ h_in @ a
-    g = ao2mo.restore(1, mc.get_h2eff(mo), n)
+    if batch is not None and batch.fixed is not None:
+        s, h_in, e_core, h, g = batch.fixed
+    else:
+        s = mc.mol.intor_symmetric("int1e_ovlp")
+        if not np.allclose(mo.T @ s @ mo, np.eye(mo.shape[1]), atol=1e-7, rtol=0):
+            raise ValueError("the supplied orbitals are not orthonormal")
+        d = 2 * core @ core.T
+        # The DF exchange builder can use the exact low-rank factors of a
+        # positive density. A plain AO array forces a full-rank exchange step.
+        if fitted and ncore:
+            d = lib.tag_array(d, mo_coeff=core, mo_occ=np.full(ncore, 2.0))
+        h0 = mc.get_hcore()
+        h_in = h0 + mc.get_veff(mc.mol, d) if ncore else h0
+        e_core = mc.energy_nuc() + 0.5 * np.einsum("ij,ji", h0 + h_in, d)
+        h = a.T @ h_in @ a
+        g = ao2mo.restore(1, mc.get_h2eff(mo), n)
+        if batch is not None:
+            batch.fixed = s, h_in, e_core, h, g
     h2 = direct_spin1.absorb_h1e(h, g, n, ne, 0.5)
     hc = direct_spin1.contract_2e(h2, ci, n, ne)
     e_act = float(np.vdot(ci, hc))
-    if not np.linalg.norm(hc - e_act * ci) < 1e-5:
+    residual = np.linalg.norm(hc - e_act * ci)
+    if not residual < 1e-5:
         raise ValueError("the supplied CI vector is not an eigenstate of H_act")
+    if batch is not None:
+        batch.check(root, ci, ne, spin, removed, residual, e_core + e_act)
     dm = direct_spin1.make_rdm1(ci, n, ne)
     dm_ao = a @ dm @ a.T
     if fitted:
@@ -207,13 +222,22 @@ def _reference(
             raise ValueError("active density is not positive semidefinite")
         dm_ao = lib.tag_array(dm_ao, mo_coeff=a @ natural, mo_occ=occupation)
     f = h_in + mc.get_veff(mc.mol, dm_ao)
-    if core_options is not None:
-        core, partition = partition_core(mc.mol, core, a, f, s, core_options)
-        nfrozen, correlated_core = partition.nfrozen, partition.correlated_core
-        if core_reports is not None:
-            core_reports.append(partition)
-    c = core[:, nfrozen:]
-    if localize and c.shape[1] > 1:
+    shared = batch is not None and batch.reuse
+    if shared and batch.inactive is not None:
+        # The selected first state's frozen span and Boys rotation are
+        # fixed. The target state's own Fock and all pair spaces follow.
+        columns, reports, partitions = batch.inactive
+        c = columns.copy()
+        boys_reports.extend(reports)
+        core_reports.extend(partitions)
+    else:
+        if core_options is not None:
+            core, partition = partition_core(mc.mol, core, a, f, s, core_options)
+            nfrozen, correlated_core = partition.nfrozen, partition.correlated_core
+            if core_reports is not None:
+                core_reports.append(partition)
+        c = core[:, nfrozen:]
+    if localize and c.shape[1] > 1 and (not shared or batch.inactive is None):
         with mc.mol.with_common_orig(mc.mol.atom_coords().mean(axis=0)):
             r = mc.mol.intor_symmetric("int1e_r", comp=3)
         c = c.copy()
@@ -233,6 +257,8 @@ def _reference(
                 block[:] = block @ rotation
                 if boys_reports is not None:
                     boys_reports.append(report)
+    if shared and batch.inactive is None:
+        batch.inactive = c.copy(), tuple(boys_reports), tuple(core_reports)
     fc, fv = c.T @ f @ c, v.T @ f @ v
     # Use the same number for both directions at a Fock cutoff boundary.
     fc, fv = 0.5 * (fc + fc.T), 0.5 * (fv + fv.T)
@@ -642,6 +668,7 @@ def canonical_ri_limit(
     The host RI table, BLAS workspace and allocator pools are additional.
     active_backend is independent of the selected H contraction.
     """
+    mc, batch = unwrap(mc)
     start = perf_counter()
     timings = {}
     fit = getattr(mc, "with_df", None)
@@ -671,6 +698,7 @@ def canonical_ri_limit(
         0,
         core_options=core,
         core_reports=core_reports,
+        batch=batch,
     )
     t = perf_counter()
     eps, u = np.linalg.eigh(fc)
@@ -875,6 +903,7 @@ def dlpno_nevpt2(
     DIISOptions(active_batch=1) solves each distinct active energy of
     A, B, D and E separately, preserving degenerate groups.
     """
+    mc, batch = unwrap(mc)
     total = perf_counter()
     timings = {}
     named = preset is not None
@@ -986,6 +1015,7 @@ def dlpno_nevpt2(
         boys_reports=boys_reports,
         core_options=core,
         core_reports=core_reports,
+        batch=batch,
     )
     if core_reports:
         correlated_core = core_reports[0].correlated_core
@@ -1195,3 +1225,57 @@ def dlpno_nevpt2(
     )
     log.note("DLPNO-NEVPT2 E2 = %.12f  E = %.12f", result.e_corr, result.e_tot)
     return result
+
+
+def dlpno_nevpt2_states(
+    mc,
+    *,
+    roots=None,
+    selected_roots=None,
+    inactive_basis="state",
+    keep_results=False,
+    **kwargs,
+):
+    """Independent local corrections in a shared CASCI or SA-CASSCF basis.
+
+    roots selects global zero-based CI indices. Alternatively, selected_roots
+    maps PySCF solver block indices to sequences of zero-based roots within
+    each block. Omit both to evaluate all roots. Preserve the caller's order.
+    Each state uses its own density, Fock matrix, domains and amplitudes.
+    inactive_basis="state" selects and localizes the core of each root.
+    "first" shares the frozen and localized inactive space of the first
+    requested root. This can change the energy when roots are reordered.
+    keep_results=True retains the corresponding LocalNEVPT2Result in each
+    RootEnergy. Pass ordinary dlpno_nevpt2 controls by keyword.
+    """
+    if inactive_basis not in ("state", "first"):
+        raise ValueError("inactive_basis must be 'state' or 'first'")
+    return solve_states(
+        mc,
+        dlpno_nevpt2,
+        inactive_basis == "first",
+        roots=roots,
+        selected_roots=selected_roots,
+        keep_results=keep_results,
+        **kwargs,
+    )
+
+
+def canonical_ri_states(
+    mc, *, roots=None, selected_roots=None, keep_results=False, **kwargs
+):
+    """Independent complete FIC energies for selected fitted CAS roots.
+
+    Selection and state labels follow dlpno_nevpt2_states. Forward the
+    remaining keywords to canonical_ri_limit. This driver shares the
+    inactive and active Hamiltonian integrals across the selected roots.
+    """
+    return solve_states(
+        mc,
+        canonical_ri_limit,
+        False,
+        roots=roots,
+        selected_roots=selected_roots,
+        keep_results=keep_results,
+        **kwargs,
+    )
