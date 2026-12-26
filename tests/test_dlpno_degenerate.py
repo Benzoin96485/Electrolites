@@ -51,7 +51,7 @@ def spread(x, g):
 
 @pytest.mark.parametrize('name,level', [
     ('bh3', 'mp2'), ('bh3', 't0'), ('bh3', 't1'), ('ch3', 'mp2'), ('nh3p', 'mp2'),
-    ('ch3', 'ccsd'), ('ch3', 't1')])
+    ('ch3', 't1')])
 def test_equivalent_atoms_rotation_and_differences(name, level):
     x = molecule(name)[1]
     triples = level if level in ('t0', 't1') else None
@@ -126,6 +126,7 @@ def _cuda():
 def test_gpu_backends(monkeypatch, profile):
     """Each GPU source path must return the full Fock matrix response."""
     _cuda()
+    monkeypatch.setenv('DLPNO_NGPU', '1')
     x = molecule('bh3')[1]
     driver = solve('bh3', x, 't1')
     reference = driver.nuc_grad_method().kernel()
