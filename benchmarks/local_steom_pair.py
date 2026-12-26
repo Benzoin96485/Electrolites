@@ -26,9 +26,9 @@ from .local_eom_ri import BASIS, geometry
 DATA = Path(__file__).parent / 'data' / 'local_steom_pair.json'
 
 
-def _reference(mf, cut):
-    x = mf.mo_coeff[:, 1:5]
-    solver = CPUDLPNO(mf, c_lmo=x @ le.boys(mf.mol, x), frozen_core=True,
+def _reference(mf, cut, core=True):
+    x = mf.mo_coeff[:, int(core):5]
+    solver = CPUDLPNO(mf, c_lmo=x @ le.boys(mf.mol, x), frozen_core=core,
                       triples=None, auxbasis=AUX, ORCA_COMPAT=True, T_CUT_PNO=cut,
                       T_CUT_DO=0., T_CUT_MKN=0., T_CUT_DO_IJ=0., T_CUT_DO_UV=0.,
                       T_CUT_DO_PRE=0., T_CUT_PAIRS=0., F_CUT=0., T_CUT_CLMO=0.,

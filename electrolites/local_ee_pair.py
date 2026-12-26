@@ -1,0 +1,207 @@
+"""Projected singlet and triplet EE-EOM-CCSD on RHF pair amplitudes.
+
+Only ordered excitation pair blocks and active singles enter an iteration.
+The default direct action and full residual diagnostics use occupied strips.
+See docs/M3_LOCAL_EE_PAIR.md for the coordinates and fixed-T conventions.
+"""
+from dataclasses import dataclass, replace
+
+import numpy as np
+from scipy.linalg import eig
+
+from . import local_eom_pair as pair
+from ._local_ee_davidson import lowest
+from ._local_ee_pair_direct import Direct
+from ._local_ee_pair_projected import Projected
+from ._local_ee_pair_space import Space
+from ._local_eom_space import _integer
+from ._local_steom_pair_solver import diagonal
+from .ueom_dyson import _pair
+
+__all__ = ['Problem', 'Roots', 'Path', 'Space']
+
+
+@dataclass(frozen=True)
+class Roots:
+    """Reduced rows with left @ right.T = I where left roots were requested."""
+    space: Space
+    e_reference: float
+    energies: np.ndarray
+    right: np.ndarray
+    left: np.ndarray | None
+    singles_weight: np.ndarray
+    projected_residual: np.ndarray
+    full_residual: np.ndarray | None = None
+    absorption: object = None
+
+    @property
+    def total_energies(self):
+        return self.e_reference+self.energies
+
+    @property
+    def triplet(self):
+        return self.space.triplet
+
+
+@dataclass(frozen=True)
+class Path:
+    """Steps of a residual-controlled solve, with explicit convergence status."""
+    steps: tuple[Roots, ...]
+    target: float
+
+    @property
+    def converged(self):
+        return bool(np.all(self.steps[-1].full_residual <= self.target))
+
+
+def _diagonal(h, space):
+    """Singles approximation and local particle-hole energy gaps."""
+    z = np.empty(space.size)
+    z[:space.ns] = diagonal(h, space.triplet).ravel()
+    for p in space.pairs:
+        if not p.size:
+            continue
+        v = (p.q.T @ h.lv @ p.q).diagonal()
+        e = v[:, None]+v[None, :]-h.lo[p.i, p.i]-h.lo[p.j, p.j]
+        if p.i == p.j:
+            z[p.ab] = e[np.tril_indices(len(v), -int(space.triplet))]
+        else:
+            z[p.ab] = e.ravel()
+            if space.triplet:
+                z[p.aa] = e[np.tril_indices(len(v), -1)]
+    return z
+
+
+def _dense(apply, n, want, max_memory):
+    if n*n*8 > max_memory*1e6/8:
+        raise MemoryError('use Davidson for this EE dimension')
+    mat = np.empty((n, n))
+    for i in range(0, n, 8):
+        width = min(8, n-i)
+        mat[:, i:i+width] = apply(np.eye(width, n, k=i)).T
+    w, x = eig(mat)
+    keep = np.argsort(w.real, kind='stable')[:want]
+    if np.max(abs(w[keep].imag)) > 1e-9:
+        raise RuntimeError('complex EE roots')
+    return w[keep].real, x[:, keep].T.real.copy()
+
+
+class Problem:
+    """Fixed-T EE Jacobian in one spin sector. Use the same ground LMO frame."""
+    def __init__(self, reference, *, triplet=False, tile=32, mode='direct', backend='cpu',
+                 cache_mb=None):
+        if not isinstance(triplet, bool):
+            raise ValueError('triplet must be a bool')
+        p = pair.Problem(reference, 'IP', tile=tile, mode=mode, backend=backend)
+        self.reference, self.triplet, self.mode = reference, triplet, mode
+        self.max_memory = float(reference.cc.max_memory)
+        limit = .5*self.max_memory if cache_mb is None else cache_mb
+        if not np.isfinite(limit) or limit <= 0:
+            raise ValueError('cache_mb must be finite and positive')
+        self._limit, self._xp = int(limit*1e6), p._xp
+        h = self._h = p._dressed(None)
+        h.c = h.vv-h.t.T @ h.ov
+        self.clear_cache()
+
+    def local_space(self):
+        """Retain the reference strong-pair PNO frames."""
+        return Space(self.reference.local_space('IP'), self.triplet)
+
+    def full_space(self):
+        """All physical EE coordinates, at unchanged ground amplitudes."""
+        return Space(self.reference.full_space('IP'), self.triplet)
+
+    def clear_cache(self):
+        self._space = self._op = self._direct = self._diag = None
+
+    @property
+    def cache_bytes(self):
+        """Projected link payload only, excluding device copies of ground factors."""
+        return getattr(self._op, 'nbytes', 0)
+
+    def prepare(self, space):
+        if self._space is not None and space is self._space:
+            return self
+        if (not isinstance(space, Space) or space.triplet != self.triplet
+                or (space.nocc, space.nvir) != self._h.t.shape
+                or not np.array_equal(space.occupied, self.reference.occupied)):
+            raise ValueError('incompatible EE spin, dimensions or ground occupied frame')
+        self.clear_cache()
+        self._direct = Direct(self._h, space)
+        self._op = (self._direct if self.mode == 'direct'
+                    else Projected(self._h, space, self._xp, self._limit))
+        self._diag = _diagonal(self._h, space)
+        self._space = space
+        return self
+
+    def action(self, space, rows, *, left=False):
+        """Apply the reduced operator or its algebraic transpose."""
+        self.prepare(space)
+        x = space._rows(rows)
+        y = self._op.apply(np.atleast_2d(x), left)
+        return y[0] if x.ndim == 1 else y
+
+    def solve(self, space, nroots=1, *, method='davidson', tol=1e-8, max_cycle=100,
+              max_space=40, left=False, check_full=False, properties=False):
+        """Lowest EE roots. Request fixed-T singlet moments with properties='fixed_t'."""
+        for n, name in ((nroots, 'nroots'), (max_cycle, 'max_cycle'), (max_space, 'max_space')):
+            _integer(n, name)
+        if method not in ('dense', 'davidson') or not np.isfinite(tol) or tol <= 0:
+            raise ValueError('invalid EE method or tolerance')
+        if properties is not False and properties != 'fixed_t':
+            raise ValueError("use properties='fixed_t' for unrelaxed singlet moments")
+        if properties and self.triplet:
+            raise NotImplementedError('moments are available for singlets only')
+        self.prepare(space)
+        if nroots > space.size:
+            raise ValueError('nroots exceeds the EE space')
+
+        def side(transpose):
+            def apply(rows):
+                return self._op.apply(rows, transpose)
+
+            if method == 'dense':
+                e, x = _dense(apply, space.size, nroots, self.max_memory)
+            else:
+                e, x = lowest(apply, self._diag, nroots, tol*.5, max_cycle,
+                              self.max_memory, space.ns, max_space)
+            x /= np.linalg.norm(x, axis=1)[:, None]
+            return e, x
+
+        e, r = side(False)
+        err = np.linalg.norm(self.action(space, r)-e[:, None]*r, axis=1)
+        l = None
+        if left or properties:
+            el, x = side(True)
+            l = _pair(e, r, el, x)
+            z = self.action(space, l, left=True)-e[:, None]*l
+            err = np.maximum(err, np.linalg.norm(z, axis=1)/np.linalg.norm(l, axis=1))
+        if not np.all(err <= tol):
+            raise RuntimeError(f'EE residuals {err} exceed tolerance')
+        norm = np.sum(r*space.metric(r), axis=1)
+        weights = 2*np.sum(r[:, :space.ns]**2, axis=1)/norm
+        roots = Roots(space, self.reference.e_reference, e, r, l, weights, err)
+        if check_full:
+            roots = replace(roots, full_residual=self._direct.assess(roots)[0])
+        if properties:
+            from ._local_ee_pair_density import absorption
+            roots = replace(roots, absorption=absorption(self, roots, tol, max_cycle))
+        return roots
+
+    def refine(self, space, nroots=1, *, target, add=1, max_steps=10, **options):
+        """Append missing virtual directions of left and/or right residuals."""
+        if not np.isfinite(target) or target <= 0:
+            raise ValueError('target must be finite and positive')
+        _integer(add, 'add')
+        _integer(max_steps, 'max_steps', 0)
+        if 'check_full' in options:
+            raise ValueError('refine always checks full residuals')
+        steps = []
+        for i in range(max_steps+1):
+            roots = self.solve(space, nroots, **options)
+            error, larger = self._direct.assess(roots, add if i < max_steps else 0)
+            steps.append(replace(roots, full_residual=error))
+            if np.all(error <= target) or larger.size == space.size:
+                break
+            space = larger
+        return Path(tuple(steps), target)

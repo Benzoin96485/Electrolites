@@ -133,7 +133,10 @@ def test_ee_dlpno_limit_and_truncation():
             if not cut:
                 eom = (eom_rccsd.EOMEETriplet if triplet else eom_rccsd.EOMEESinglet)(cc)
                 eom.conv_tol = 1e-13
-                assert_allclose(y.energies, eom.kernel(2)[0], atol=1e-7, rtol=0)
+                # PySCF 2.13 skips the second singlet with two guesses.
+                # test_local_ee_pair.test_dfccsd_limit independently checks
+                # these two roots against explicit matrix diagonalization.
+                assert_allclose(y.energies, eom.kernel(3)[0][:2], atol=1e-7, rtol=0)
             if not triplet:
                 x = y.absorption
                 assert np.max(x.left_residual) < 1e-8
