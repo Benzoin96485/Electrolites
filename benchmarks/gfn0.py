@@ -168,10 +168,14 @@ def errors(mf, gradient, record):
     return err
 
 
+def displacement(shape):
+    dr = np.random.default_rng(421).normal(size=shape)
+    return dr/np.linalg.norm(dr)
+
+
 def direction(case, driver, gradient, h=.001):
     """Five-point free-energy difference along an independent displacement."""
-    dr = np.random.default_rng(421).normal(size=gradient.shape)
-    dr /= np.linalg.norm(dr)
+    dr = displacement(gradient.shape)
     e = [driver(molecule(case, k*h*dr)).kernel() for k in (-2, -1, 1, 2)]
     return abs((e[0]-8*e[1]+8*e[2]-e[3])/(12*h)-np.sum(gradient*dr))
 
