@@ -2678,6 +2678,15 @@ reconstruction](M6_GFN_CUH2.md) include atom order and axis controls.
 The inconsistency is reproducible in the gas phase. Its source in the
 executable is unknown.
 
+The [thermal stability tests](M6_GFN_STABILITY.md) find two negative
+curvatures at the differentiable solution. Both an extra KDIIS keyword
+and a separate 45° rotation with the mixer off yield a lower ORCA state
+within 3e−9 Eh of the native minimum. The 467.303 μEh saddle-to-minimum
+gap is much smaller than the mixer discrepancy. In atomic O a rotated
+guess also recovers a lower energy at 300 K. At 432 and 433 K the
+relative ordering of split and equal occupations reverses, as predicted
+by a separate oxygen 2p calculation. These are state-selection effects.
+
 ## Native ALPB startup on small molecules
 
 [256 matched minimal inputs](M6_GFN_ALPB.md#small-systems-and-orca-700-startup)

@@ -230,34 +230,46 @@ class GFN:
         self._fock = fock
 
     def _frontier_trial(self):
-        """Probe occupation transfer within a degenerate frontier pair.
+        """Try a finite transfer within a degenerate frontier manifold."""
+        from scipy.optimize import minimize_scalar
 
-        A symmetric fixed point can be a free-energy maximum in this
-        direction. Restart from separated occupations only if a small
-        number-conserving trial lowers the full finite-T functional.
-        This is a local directional test, not a general stability analysis.
-        """
         m = self._model
         eps = np.broadcast_to(self.mo_energy, self.occupations.shape)
+        best, density = self.e_tot, None
         for s, n in enumerate(self.nelec):
             if not 0 < n < self.basis.nao or eps[s, n]-eps[s, n-1] > 1.e-7:
                 continue
             f = self.occupations
-            step = min(f[s, n], 1-f[s, n-1])
-            if step < 1.e-4:
+            if min(f[s, n], 1-f[s, n-1]) < 1.e-4:
                 continue
-            def transfer(u):
-                occ = f.copy()
-                occ[s, n-1] += u
-                occ[s, n] -= u
-                d = _density(m.value(self.mo_coeff), m.value(occ))
-                return occ, d if self.spin_polarized else d.sum(0)
+            # The twofold OH pi subspace admits one transfer. For a
+            # larger group also test one orbital against the rest. A
+            # finite-amplitude minimum may precede a sign change in
+            # the local Hessian, for example in triplet O.
+            group = np.flatnonzero(abs(eps[s]-eps[s, n-1]) <= 1.e-7)
+            splits = {1, len(group)-1, n-group[0]}
+            coeff = m.value(self.mo_coeff)
 
-            occ, d = transfer(min(.01, .2*step))
-            trial = float(sum(m.energy(d).values()))+_thermal(occ, self._kt)
-            if trial < self.e_tot - 1.e-11:
-                return transfer(step)[1]
-        return None
+            def transfer(u, direction):
+                occ = f.copy()
+                occ[s, group] += u*direction
+                d = _density(coeff, m.value(occ))
+                if not self.spin_polarized:
+                    d = d.sum(0)
+                return float(sum(m.energy(d).values()))+_thermal(occ, self._kt), d
+
+            for k in sorted(splits):
+                step = min(k*(1-f[s, group[:k]]).min(),
+                           (len(group)-k)*f[s, group[k:]].min())
+                direction = np.empty(len(group))
+                direction[:k] = 1/k
+                direction[k:] = -1/(len(group)-k)
+                result = minimize_scalar(lambda u: transfer(u, direction)[0],
+                                         bounds=(0., step), method='bounded',
+                                         options={'xatol': 1.e-7})
+                if result.success and result.fun < best-1.e-11:
+                    best, density = transfer(result.x, direction)
+        return density
 
     def run(self, dm0=None):
         self.kernel(dm0)
@@ -286,6 +298,16 @@ class GFN:
     def get_fock(self):
         self._check()
         return self._numpy(self._fock)
+
+    def stability(self, nroots=1, **options):
+        """Real, spin-conserving finite-temperature stability analysis."""
+        from .gfn_stability import stability
+        return stability(self, nroots, **options)
+
+    def minimum(self, dm0=None, **options):
+        """Return a checked local minimum, preserving this calculation."""
+        from .gfn_stability import minimum
+        return minimum(self, dm0, **options)
 
     def fod(self):
         """Fractional-occupation weighted AO density in the xTB convention.

@@ -119,8 +119,9 @@ $4.2\times10^{-11}$ Eh and the largest gradient difference below
 $3.8\times10^{-11}$ Eh/bohr. The remaining two are atomic triplet
 O with GFN2 and spGFN2 in water. Resolving frontier degeneracy lowers
 the native solution by 0.328 mEh compared with the symmetric tblite
-solution. Gas-phase GFN2 O also differs from ORCA by 0.274 mEh.
-These are occupation-sensitive cases. A separate gas-phase doublet
+solution. Gas-phase GFN2 O also differs from the default ORCA
+solution by 0.274 mEh. [Occupation and curvature controls](M6_GFN_STABILITY.md#independent-oxygen-2p-check)
+recover the lower state in ORCA with a rotated guess. A separate gas-phase doublet
 [CuH₂ control](M6_GFN_CUH2.md) has a much larger discrepancy.
 The minimal inputs are startup probes and use the default SCF thresholds.
 

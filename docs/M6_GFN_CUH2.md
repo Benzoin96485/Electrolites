@@ -91,6 +91,12 @@ A different stationary state alone would not explain the failed
 derivative test. These data cannot identify the internal update,
 storage or reporting step responsible, or prove a global minimum.
 
+The [fixed-spin stability follow-up](M6_GFN_STABILITY.md#cuh₂-at-300-k)
+identifies **two negative curvatures** at −4.925269152103 Eh.
+Both ORCA with KDIIS and a separate 45° start with the mixer off
+converge to a differentiable state 467.303 μEh lower. Use that state
+for comparisons of the lower solution at 300 K.
+
 ## Commands and data
 
 ```bash
