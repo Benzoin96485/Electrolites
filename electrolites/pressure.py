@@ -71,16 +71,16 @@ class Pressure(lib.StreamObject):
     vdw_scale, r_probe (Angstrom), radii_table (bohr, by nuclear charge),
     lebedev_order, surface_discretization_method ('ISWIG' or 'SWIG'): as in
     PySCF's PCM. The method 'DROP' selects the smooth surface of ``drop.py``
-    with an optional ``blend``.
+    with an optional ``blend`` and ``scheme``.
     suppress_negative : drop the points with a negative amplitude.
     """
     _keys = {'mol', 'gostshyp', 'pv', 'vdw_scale', 'r_probe', 'radii_table', 'lebedev_order',
              'surface_discretization_method', 'suppress_negative', 'surface', 'max_memory',
-             'info', 'e_gostshyp', 'e_pv', 'blend'}
+             'info', 'e_gostshyp', 'e_pv', 'blend', 'scheme'}
 
     def __init__(self, mol, gostshyp=0., pv=0., *, vdw_scale=1.2, r_probe=0., radii_table=None,
                  lebedev_order=29, surface_discretization_method='ISWIG',
-                 suppress_negative=False, blend=None):
+                 suppress_negative=False, blend=None, scheme=None):
         if hasattr(mol, 'lattice_vectors'):
             raise NotImplementedError('molecular systems only')
         if any(mol.atom_symbol(i).upper().startswith(('GHOST', 'X-'))
@@ -99,7 +99,7 @@ class Pressure(lib.StreamObject):
         self.lebedev_order = lebedev_order
         self.surface_discretization_method = surface_discretization_method
         self.suppress_negative = suppress_negative
-        self.blend = blend
+        self.blend, self.scheme = blend, scheme
         self.reset()
 
     def reset(self, mol=None):
@@ -119,7 +119,8 @@ class Pressure(lib.StreamObject):
             surface = drop.for_molecule(
                 self.mol, gen_grid.LEBEDEV_ORDER[self.lebedev_order],
                 method=self.surface_discretization_method, table=self.radii_table,
-                scale=self.vdw_scale, probe=self.r_probe, blend=self.blend)
+                scale=self.vdw_scale, probe=self.r_probe, blend=self.blend,
+                scheme=self.scheme)
         self.surface = surface
         area = surface['area']
         self._active = np.flatnonzero(area > AREA_WINDOW[0])
@@ -410,7 +411,7 @@ class SCFWithPressure:
         return attach(mf, m.gostshyp, m.pv, vdw_scale=m.vdw_scale, r_probe=m.r_probe,
                       radii_table=m.radii_table, lebedev_order=m.lebedev_order,
                       surface_discretization_method=m.surface_discretization_method,
-                      suppress_negative=m.suppress_negative, blend=m.blend)
+                      suppress_negative=m.suppress_negative, blend=m.blend, scheme=m.scheme)
 
     def to_gpu(self):
         return self._moved(self.undo_pressure().to_gpu())
@@ -487,7 +488,7 @@ def attach(mf, gostshyp=0., pv=0., **settings):
         if getattr(solvent, 'radii', None) is not None:
             raise NotImplementedError('no pressure model on geometry-dependent radii')
         for key in ('vdw_scale', 'r_probe', 'radii_table', 'lebedev_order',
-                    'surface_discretization_method', 'blend'):
+                    'surface_discretization_method', 'blend', 'scheme'):
             shared = getattr(solvent, key, None)
             if key in settings and settings[key] is not shared:
                 if not np.array_equal(settings[key], shared):

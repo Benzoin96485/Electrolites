@@ -49,11 +49,12 @@ def main(names):
         mf = scf.UHF(mol) if case['reference'] == 'UHF' else scf.RHF(mol)
         name, eps, extra, load = model(case)
         order = {110: 17, 170: 21, 194: 23}[case['points_per_atom']]
+        scheme = 'ORCA7' if case['cavity'] == 'DROP' else None
         if name:
-            mf = moist.attach(mf, name, eps, cavity=case['cavity'], lebedev_order=order,
+            mf = moist.attach(mf, name, eps, cavity=case['cavity'], scheme=scheme, lebedev_order=order,
                               point_potential=case['potential'] == 'point', **extra)
         if load:
-            cavity = {} if name else dict(lebedev_order=order,
+            cavity = {} if name else dict(lebedev_order=order, scheme=scheme,
                                           surface_discretization_method=case['cavity'])
             mf = pressure.attach(mf, **load, **cavity)
         mf.conv_tol, mf.conv_tol_grad = 1e-11, 1e-7

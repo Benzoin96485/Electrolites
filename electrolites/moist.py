@@ -354,12 +354,12 @@ class _Interface:
 class _Continuum:
     """Solvent object for the solvent interface of PySCF and GPU4PySCF."""
     _new = {'blend', 'point_potential', 'kappa', 'eps_inf', 'correlation_length', 'slic',
-            'phi_static', 'model', 'radii'}
+            'phi_static', 'model', 'radii', 'scheme'}
 
     def _set(self, method='C-PCM', eps=78.3553, cavity='DROP', lebedev_order=29,
              vdw_scale=1.2, r_probe=0., radii_table=None, blend=None, point_potential=False,
              kappa=None, eps_inf=None, correlation_length=None, slic=None, phi_static=0.,
-             radii=None):
+             radii=None, scheme=None):
         if method.upper() not in METHODS:
             raise ValueError(f'unknown continuum model {method}')
         self.method = method = METHODS[method.upper()]
@@ -401,7 +401,7 @@ class _Continuum:
                 raise ValueError('radii replaces radii_table, vdw_scale and r_probe')
             if cavity.upper() == 'SWIG':
                 raise ValueError('radii needs the DROP or ISWIG cavity')
-        self.radii = radii
+        self.radii, self.scheme = radii, scheme
         self.kappa, self.eps_inf, self.correlation_length = kappa, eps_inf, correlation_length
         self.slic, self.phi_static = slic, float(phi_static)
         # The solvent follows every density change, for example in Newton steps.
@@ -412,7 +412,7 @@ class _Continuum:
         return dict(cavity=self.surface_discretization_method, **{k: getattr(self, k) for k in (
             'method', 'eps', 'lebedev_order', 'vdw_scale', 'r_probe', 'radii_table', 'blend',
             'point_potential', 'kappa', 'eps_inf', 'correlation_length', 'slic', 'phi_static',
-            'radii')})
+            'radii', 'scheme')})
 
     def reset(self, mol=None):
         super().reset(mol)
@@ -447,7 +447,8 @@ class _Continuum:
         s = self._host = drop.for_molecule(
             self.mol, gen_grid.LEBEDEV_ORDER[self.lebedev_order] if ng is None else ng,
             method=self.surface_discretization_method, table=self.radii_table,
-            scale=self.vdw_scale, probe=self.r_probe, blend=self.blend, radii=radii)
+            scale=self.vdw_scale, probe=self.r_probe, blend=self.blend, radii=radii,
+            scheme=self.scheme)
         self.surface = s if xp is np else {
             k: xp.asarray(v) if isinstance(v, np.ndarray) else v for k, v in s.items()}
         self.model = self._make_model(xp, s)
@@ -804,6 +805,8 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
         in atomic units, for example ``SLIC_WATER``, and static potential (hartree/e).
     cavity : 'DROP' (default), or the spheres 'ISWIG' and 'SWIG' of PySCF.
     blend : k (1/bohr) and the one-, two-, three-body weights of the SvdW surface.
+    scheme : DROP anchors with several projections: 'DROP' (default), 'ORCA7' or 'MOIST2',
+        see ``drop.SCHEMES``.
     lebedev_order (29, 302 points), vdw_scale (1.2), r_probe (Angstrom),
     radii_table (bohr, by nuclear charge) : as in PySCF's PCM.
     radii : geometry-dependent radii instead of the table, for example ``draco.Draco``:
