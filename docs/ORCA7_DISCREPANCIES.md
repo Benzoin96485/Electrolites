@@ -2371,6 +2371,25 @@ state under the change from exact to fitted integrals. This last
 effect is common selection sensitivity. Check the weight and overlap
 at each displacement, including components inferred by translation.
 
+## RHF IP/EA Dyson orbital exports
+
+Among [16 ORCA 7.0.0 direct IP runs](M3_LOCAL_EOM_PAIR_DYSON.md#frozen-core-direct-ip-failure)
+on water and HF, freezing a core orbital and enabling `DoDyson`
+together leads to a BLAS dimension error in four cases. All three
+energies are unchanged from the paired calculation without Dyson
+orbitals. ORCA returns process status 0 but reports an MDCI error
+and writes no Dyson file. The other twelve jobs end normally.
+
+In a [separate twelve-input comparison](M3_LOCAL_EOM_PAIR_DYSON.md#an-extra-reference-mo-in-successful-exports),
+two export tools agree within 5e−13 on the AO coefficients in 33 root
+files. For symmetric water the mirror parities of the changed column
+in the frozen RI second IP and EA roots are −0.331154 and +0.337056.
+Subtracting the original HOMO or LUMO restores +1 and −1 and gives
+direction overlaps of 0.999607 and 0.999979. Direct all-electron IP
+also needs a change of occupied frame in this diagnostic. The intended
+normalization and storage convention remain open. None of these
+adjustments is applied to computed Dyson amplitudes.
+
 ## UHF DLPNO IP-EOM Dyson orbitals with frozen core
 
 For NH₂/def2-SVP, compare the same three alpha and three beta Dyson exports
