@@ -2415,6 +2415,11 @@ from the next root is 0.06331 Eh. The discrepancy persists with a
 full occupied space and with TDA. The reported excited-state total
 includes the excitation energy. The evidence excludes a simple
 extra ground-state Coulomb term for these derivatives.
+The [independent analytical derivatives](M6_ADFT_EXCITATION.md#analytical-derivative-validation-and-omission-control)
+agree with the same ORCA energy differences within 6.56 × 10⁻⁹
+Eh/bohr. Omitting three explicit fitted-exchange terms in postprocessing
+reduces the largest Cartesian discrepancies per state to 0.000382–0.0225
+Eh/bohr. This comparison still leaves a residual.
 
 ## External MRCC launch and integral export
 
