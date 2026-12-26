@@ -139,10 +139,13 @@ def _transitions(mf, result, frozen):
     return np.stack(trans, axis=1)
 
 
-def native_difference(mf, root, *, singlet=None, frozen=0, nvir=None, step=2e-4):
+def native_difference(mf, root, *, singlet=None, frozen=0, nvir=None, step=2e-4,
+                      solver='dense'):
     """Four-point, state-followed directional difference of total CIS energy."""
     import copy
-    options = dict(singlet=singlet, frozen=frozen, nvir=nvir, dipole='ndo')
+    options = dict(singlet=singlet, frozen=frozen, nvir=nvir, dipole='ndo', solver=solver)
+    if solver == 'davidson':
+        options.update(guard_roots=4, seed=309, tol=1e-10)
     ref = _transitions(mf, mf.cis(root, **options), frozen)[root-1]
     count = sum((n-frozen)*(nvir or mf.nao-n) for n in mf._occupied)
     direction = np.random.default_rng(117).normal(size=mf._coords.shape)
@@ -184,7 +187,7 @@ def auxiliary_h2_gradient(mf, triplet):
     return -1/length**2+2*dh-dk-2*hab*ds+(dj if triplet else 0.)
 
 
-def replay(data, backend='cpu', *, native=False, verbose=False):
+def replay(data, backend='cpu', *, native=False, verbose=False, solver='dense'):
     errors = {}
     models = {}
 
@@ -211,7 +214,7 @@ def replay(data, backend='cpu', *, native=False, verbose=False):
             if energy >= bad.e_tot:
                 raise AssertionError(f'{key} did not recover the negative CIS root')
             try:
-                bad.cis_gradient(root)
+                bad.cis_gradient(root, solver=solver)
             except ValueError as exc:
                 if 'nonpositive' not in str(exc):
                     raise
@@ -222,7 +225,12 @@ def replay(data, backend='cpu', *, native=False, verbose=False):
             models[token, name] = model(data, key, backend).run()
         mf = models[token, name]
         opts = {'singlet': False} if spin == 't' else {}
-        info = mf.cis_gradient(root, **opts)
+        info = mf.cis_gradient(root, solver=solver, **opts)
+        if solver == 'davidson':
+            dense = mf.cis_gradient(root, **opts)
+            report('iterative.vs_dense', key, abs(info.gradient-dense.gradient).max())
+            report('iterative.z_density', key,
+                   abs(info.response_density-dense.response_density).max())
         external = np.array(ref['gradient']).reshape(-1, 3)
         report('energy.total', key, info.e_tot-ref['total'])
         report('energy.excitation', key, info.e_exc-(ref['total']-ref['scf']))
@@ -252,7 +260,10 @@ def replay(data, backend='cpu', *, native=False, verbose=False):
             if not name.startswith('h2'):
                 window = dict(frozen=1, nvir=2, **opts)
                 direction, fd = native_difference(mf, root, **window)
-                value = mf.cis_gradient(root, **window)
+                value = mf.cis_gradient(root, solver=solver, **window)
+                if solver == 'davidson':
+                    dense = mf.cis_gradient(root, **window)
+                    report('window.vs_dense', key, abs(value.gradient-dense.gradient).max())
                 report('window.vs_native_fd', key, np.sum(value.gradient*direction)-fd)
     for label, group in sorted(errors.items()):
         worst, best = max(group, key=group.get), min(group, key=group.get)
@@ -262,6 +273,10 @@ def replay(data, backend='cpu', *, native=False, verbose=False):
               'analytic.vs_orca_fd.0.0001': 1.3e-4, 'auxiliary.vs_engrad': 6e-7}
     if native:
         limits.update({'analytic.vs_native_fd': 1e-8, 'window.vs_native_fd': 1e-8})
+    if solver == 'davidson':
+        limits.update({'iterative.vs_dense': 1e-8, 'iterative.z_density': 1e-8})
+        if native:
+            limits['window.vs_dense'] = 1e-8
     for label, limit in limits.items():
         if max(errors[label].values()) > limit:
             raise AssertionError(f'{label} exceeds {limit}')
@@ -272,6 +287,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--archive', type=Path, default=ARCHIVE)
     parser.add_argument('--backend', choices=('cpu', 'gpu'), default='cpu')
+    parser.add_argument('--solver', choices=('dense', 'davidson'), default='dense')
     parser.add_argument('--native', action='store_true', help='additional native energy differences')
     parser.add_argument('--verbose', action='store_true')
     group = parser.add_mutually_exclusive_group()
@@ -290,7 +306,7 @@ def main():
             for line in packed(data):
                 print(line, file=f)
     else:
-        replay(data, args.backend, native=args.native, verbose=args.verbose)
+        replay(data, args.backend, native=args.native, verbose=args.verbose, solver=args.solver)
 
 
 if __name__ == '__main__':
