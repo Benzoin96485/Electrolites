@@ -65,7 +65,8 @@ def _tables(path):
         for member in tar:
             name = member.name.removeprefix(_ROOT)
             if member.isfile() and (
-                    name in ('src/tblite/data/spin.f90', 'src/tblite/basis/slater.f90')
+                    name in ('src/tblite/data/spin.f90', 'src/tblite/basis/slater.f90',
+                             'src/tblite/solvation/data.f90', 'src/tblite/solvation/cm5.f90')
                     or '/param_alpb_' in name and name.endswith('.fh')):
                 out[name] = tar.extractfile(member).read().decode('utf8')
     return out
@@ -92,6 +93,52 @@ def shared_expansion(n, ang):
         return _numbers(block).reshape(2, 6)[n-4]
 
     return row('pCoeff6sp_'+'sp'[ang]), row('pAlpha6sp')
+
+
+SOLVENTS = ('acetone', 'acetonitrile', 'aniline', 'benzaldehyde', 'benzene',
+            'ch2cl2', 'chcl3', 'cs2', 'dioxane', 'dmf', 'dmso', 'ethanol',
+            'ether', 'ethylacetate', 'furane', 'hexadecane', 'hexane', 'methanol',
+            'nitromethane', 'octanol', 'phenol', 'thf', 'toluene', 'water', 'woctanol')
+
+_ALIASES = dict(h2o='water', dichloromethane='ch2cl2', dichlormethane='ch2cl2', dcm='ch2cl2',
+                methylenechloride='ch2cl2', chloroform='chcl3', carbondisulfide='cs2',
+                dimethylformamide='dmf', dimethylsulfoxide='dmso', diethylether='ether',
+                furan='furane', tetrahydrofuran='thf', nhexane='hexane', nhexan='hexane',
+                mecn='acetonitrile', ch3cn='acetonitrile', meno2='nitromethane',
+                wetoctanol='woctanol', **{'n-hexane': 'hexane', 'n-hexan': 'hexane',
+                '1,4-dioxane': 'dioxane', '1-octanol': 'octanol', 'octanol(wet)': 'woctanol',
+                'n,n-dimethylformamide': 'dmf', 'n-hexadecane': 'hexadecane'})
+
+
+def alpb_name(solvent):
+    """Resolve names only for the native ALPB parameter tables."""
+    if isinstance(solvent, str):
+        key = solvent.lower().replace(' ', '')
+        solvent = _ALIASES.get(key, key)
+    if not isinstance(solvent, str) or solvent not in SOLVENTS:
+        raise ValueError(f'unrecognized ALPB solvent {solvent!r}, choose from {SOLVENTS}')
+    return solvent
+
+
+def alpb_parameters(gfn, solvent):
+    """Return GFN-specific ALPB, cavity, shift, radius and CM5 data."""
+    if isinstance(gfn, bool) or gfn not in (1, 2):
+        raise ValueError('ALPB parameters require GFN1 or GFN2')
+    gfn = int(gfn)
+    solvent = alpb_name(solvent)
+    base = 'src/tblite/solvation/'
+    tables = _tables(archive_path())
+    records = {}
+    for part, size in [('alpb', 97), ('cds', 189), ('shift', 3)]:
+        table = tables[f'{base}data/{part}/param_alpb_{solvent}.fh']
+        block = table.partition(f':: gfn{gfn}_alpb_{solvent} ')[2].split('type(')[0]
+        records[part] = _numbers(block).reshape(size)
+    rad = tables[base+'data.f90'].partition(':: vdw_rad_d3(1:94)')[2].partition(']')[0]
+    records['radii'] = _numbers(rad).reshape(94)
+    if gfn == 1:
+        cm5 = tables[base+'cm5.f90'].partition(':: cm5_a0(max_elements)')[2].partition(']')[0]
+        records['cm5'] = _numbers(cm5)[:86].reshape(86)
+    return records
 
 
 def main():

@@ -12,7 +12,7 @@ import torch
 from ._gfn_basis import Basis
 from ._gfn_model import Model, _sum_by
 from .gfn_parameters import parameters as read_parameters
-from .xtb import _integer, _positive, _molecule, _KB
+from .xtb import _integer, _positive, _molecule, _KB, _solvation
 
 
 def _fermi(eps, n, kT):
@@ -80,13 +80,19 @@ class GFN:
     The molecule supplies nuclear positions, elements, charge and spin.
     Its AO basis is ignored. The default 300 K electronic temperature
     gives a Helmholtz free energy in Hartree. Gradient units are Eh/Bohr.
+    A named solvent enables self-consistent ALPB. Use state='gsolv',
+    'bar1mol' or 'reference' for the solution standard state.
     """
 
     def __init__(self, mol, gfn=2, *, parameters=None, layout='dxtb', device='cpu',
                  temperature=300., max_cycle=250, conv_tol=1.e-10,
-                 spin_polarized=False, resolve_degeneracy=True, expansion='separate'):
+                 spin_polarized=False, resolve_degeneracy=True, expansion='separate',
+                 solvent=None, state='gsolv'):
         self.mol = mol
         self.gfn = _integer('gfn', gfn, 1, 2)
+        self.solvent, self.state = _solvation('native', gfn,
+                                              'alpb' if solvent is not None else None,
+                                              solvent, state)
         self.params = read_parameters(gfn, parameters, layout=layout)
         if not isinstance(spin_polarized, bool):
             raise ValueError('spin_polarized must be a bool')
@@ -118,7 +124,7 @@ class GFN:
     @cached_property
     def _model(self):
         return Model(self.basis, self.z, self.xyz, self.gfn, self._parameters, self.device,
-                     spin_polarized=self.spin_polarized)
+                     spin_polarized=self.spin_polarized, solvent=self.solvent, state=self.state)
 
     @staticmethod
     def _numpy(x):
@@ -160,7 +166,7 @@ class GFN:
         cycles = _integer('max_cycle', self.max_cycle, 1)
         tol = _positive('conv_tol', self.conv_tol)
         self._setup()
-        self._options = (self.gfn, self.temperature, self.spin_polarized, self.expansion, self.device)
+        self._options = self._configuration()
         m = self._model
         val, vec = torch.linalg.eigh(m.s)
         if float(val[0]) < 1.e-8:
@@ -257,11 +263,14 @@ class GFN:
         self.kernel(dm0)
         return self
 
+    def _configuration(self):
+        return (self.gfn, self.temperature, self.spin_polarized, self.expansion, self.device,
+                self.solvent, self.state)
+
     def _check(self):
         if not self.converged:
             raise RuntimeError('a converged GFN calculation is required')
-        if (self.params != self._parameters or self._options !=
-                (self.gfn, self.temperature, self.spin_polarized, self.expansion, self.device)):
+        if self.params != self._parameters or self._options != self._configuration():
             raise RuntimeError('model changed, rerun GFN SCF')
         z, xyz, q, spin = _molecule(self.mol)
         if (not np.array_equal(z, self.z) or not np.array_equal(xyz, self.xyz)
@@ -312,5 +321,6 @@ class GFN:
         """Analytic derivative of e_tot, including the AO metric term."""
         self._check()
         m = Model(self.basis, self.z, self.xyz, self.gfn, self._parameters, self.device,
-                  spin_polarized=self.spin_polarized, deriv=True)
+                  spin_polarized=self.spin_polarized, solvent=self.solvent, state=self.state,
+                  deriv=True)
         return m.gradient(self._dm, self._weighted)

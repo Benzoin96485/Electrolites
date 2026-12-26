@@ -55,8 +55,8 @@ def deck(method, name, mode):
             f'* xyz {q} {mult}\n'+atoms.replace(';', '\n')+'\n*\n')
 
 
-def _parse(folder, text, name, *, fod=None):
-    q, mult, geom = MOLECULES[name]
+def _parse(folder, text, name, *, fod=None, geometry=None):
+    q, mult, geom = MOLECULES[name] if geometry is None else geometry
     atoms = [s.split() for s in geom.split(';')]
     z = [charge(row[0]) for row in atoms]
     xyz = np.asarray([row[1:] for row in atoms], float)/BOHR
