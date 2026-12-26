@@ -86,7 +86,8 @@ An uncontracted model gives an effective Hamiltonian that does not depend on the
 of degenerate roots. A contracted model uses a first-order space for each root. For an
 atomic D term the five roots are then not equivalent. `degeneracy_error_cm` in the
 metadata is the largest splitting of degenerate CASCI roots, with a warning above
-0.1 cm⁻¹. `average_degenerate=True` replaces diagonal corrections by their mean in each
+0.1 cm⁻¹. It is not set for `dcd-cas2` and `mrci`, which keep the degeneracy.
+`average_degenerate=True` replaces diagonal corrections by their mean in each
 degenerate set. The mean still depends slightly on the choice of the roots.
 
 Carbon atom, 6-31G*, CAS(2,3), all three terms, spin-orbit levels in cm⁻¹:
@@ -109,6 +110,7 @@ Carbon atom, 6-31G*, CAS(2,3), all three terms, spin-orbit levels in cm⁻¹:
 | MRCI | 13.32 | 39.83 | 12236.8 | 0 |
 
 The splittings depend on the orientation of the five roots and change from run to run.
+The mean ¹D₂ level then moves by 4 to 6 cm⁻¹ for CASPT2-K and AC0.
 QD-NEVPT2 and MS-CASPT2 do not remove them. For NEVPTS an excitation between degenerate
 roots has zero energy and its sign was rounding noise. It is now always left out.
 RMS-CASPT2 compared energies for exact equality and could average over two of three
@@ -174,8 +176,8 @@ $`\chi T`$ of ORCA is a finite difference with a step of 100 G.
 - Correlation enters the energies and the mixing of the roots. Transition densities,
   the spin-orbit mean field and all operators are those of the CASCI, except in `mrci`.
 - Hyperfine constants from an active space miss spin polarization. In H2CN/6-31G the N
-  matrix is (29.4, 46.7, 76.6) MHz for all CASCI-based models and (10.9, 24.2, 124.9) MHz
-  with `mrci`.
+  matrix is (29.4, 46.7, 76.6) MHz for CASCI, QD-NEVPT2, XMS-CASPT2 and FIC-MRCI,
+  (31.6, 45.8, 77.9) MHz for DCD-CAS(2) and (10.9, 24.2, 124.9) MHz with `mrci`.
 - Give complete degenerate sets of roots. An incomplete set breaks the symmetry before any
   correlation.
 - `with_spin_spin` needs CI vectors in the active space and does not accept `mrci`.
