@@ -48,8 +48,9 @@ The `projected` mode caches retained local links. Its optional
 and full residuals are evaluated on the host. `full_space` keeps the
 original occupied rotation while restoring all allowed excitations in
 one spin channel. `solve` expands both vectors into the canonical
-joint-spin convention. For Dyson amplitudes use the separate
-`local_ueom.back_transform` and fixed-T Lambda workflow.
+joint-spin convention. [Spin-resolved pair Dyson amplitudes](M3_LOCAL_UEE_PAIR.md)
+accept either form of the charged roots. The back-transformed fixed-T
+Lambda workflow remains available as a full-tensor control.
 
 [The projected EA cache](M3_LOCAL_EOM_EA_CACHE.md) shares RI factors
 independently by spin. Use `ea_cache='local'` to reproduce the original

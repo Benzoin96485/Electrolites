@@ -3,6 +3,8 @@
 Use direct CPU strips for bounded doubles storage, or a retained cache
 for repeated actions on CPU or GPU. See docs/M3_LOCAL_UEOM_PAIR.md.
 """
+from dataclasses import replace
+
 from scipy.linalg import block_diag
 
 from . import local_ueom_ri as ri
@@ -26,6 +28,19 @@ class Problem(_PairBackend, ri.Problem):
     """
     _direct = Direct
     _dressing = PairDressed
+
+    def solve(self, space, nroots=1, *, dyson=False, **options):
+        """Expanded roots with optional spin-resolved pair Dyson amplitudes.
+
+        For reduced roots call local_ueom_pair_dyson.orbitals after solve_local.
+        """
+        if dyson is False:
+            return super().solve(space, nroots, **options)
+        from .local_ueom_pair_dyson import Bra, orbitals
+        if not isinstance(dyson, Bra) or dyson.reference is not self.reference:
+            raise ValueError('Dyson requires a Lambda bra from solve_lambda on this reference')
+        roots = super().solve(space, nroots, **options)
+        return replace(roots, dyson=orbitals(dyson, roots))
 
     def _orbitals(self, reference):
         if not isinstance(reference, PairReference):
