@@ -2522,3 +2522,19 @@ and dense CIS confirm the lower set.
 
 [Observed outputs and inputs](../benchmarks/data/znddo.json) ·
 [Replay](../benchmarks/znddo.py) · [Independent checks](../tests/test_znddo.py)
+
+## EA-EOM satellite, COSX grid and particle ladder
+
+The [water exchange controls](M3_LOCAL_EOM_RI.md#exchange-grid-and-ri-ladder-controls)
+give a physical explanation for a 1.168 mEh difference in an EA satellite.
+In ORCA 7.0.0 the RI-MO benchmark is 0.653659 Eh. Using COSX for K(R)
+on 712 points gives 0.652491 Eh. At 49,240 points it is 0.653356 Eh.
+The 0.865 mEh grid effect repeats with conventional integrals. In an
+independent operator test, replacing only the bare particle ladder of the
+fitted Jacobian by conventional integrals accounts for 0.303 mEh. Both
+choices should be matched before attributing a shift to truncating or
+back-transforming a pair space. This example provides no evidence of an
+ORCA implementation error.
+
+[Exchange-grid inputs and results](../benchmarks/data/local_eom_cosx_orca7.json)
+and [independent test](../benchmarks/local_eom_cosx.py).

@@ -116,8 +116,13 @@ def track(previous, current, *, threshold=.7, gap=1e-7):
         raise ValueError('track requires a fixed sector and active MO basis')
     if len(previous.energies) > len(current.energies):
         raise ValueError('need at least as many candidates as tracked roots')
-    score = np.sqrt(abs((_unit(previous.left) @ _unit(current.left).T)
-                        * (_unit(previous.right) @ _unit(current.right).T)))
+    if hasattr(previous, '_local_score') or hasattr(current, '_local_score'):
+        if type(previous) is not type(current):
+            raise ValueError('track requires two full or two reduced sets of roots')
+        score = previous._local_score(current)
+    else:
+        score = np.sqrt(abs((_unit(previous.left) @ _unit(current.left).T)
+                            * (_unit(previous.right) @ _unit(current.right).T)))
     rows, cols = linear_sum_assignment(-score)
     best = score[rows, cols]
     accepted = best >= threshold
@@ -190,13 +195,13 @@ def _mask(cc):
 
 
 def _davidson(action, space, diagonal, nroots, tol, max_cycle, max_space, max_memory):
-    """Project both the canonical guesses and diagonal resolvent."""
+    """Project a canonical diagonal, or take a local one directly (space=None)."""
     idx = np.argsort(diagonal)
     guesses = []
     for i in idx:
         vec = np.zeros_like(diagonal)
         vec[i] = 1.
-        x = space.compress(vec)
+        x = space.compress(vec) if space is not None else vec
         for g in guesses:
             x -= g * (g @ x)
         norm = np.linalg.norm(x)
@@ -210,7 +215,7 @@ def _davidson(action, space, diagonal, nroots, tol, max_cycle, max_space, max_me
     def precond(r, energy, x):
         d = diagonal - energy
         d[abs(d) < 1e-6] = 1e-6
-        return space.compress(space.expand(r) / d)
+        return space.compress(space.expand(r) / d) if space is not None else r / d
 
     conv, energy, vectors = lib.davidson_nosym1(
         action, guesses, precond, nroots=nroots, max_cycle=max_cycle,
@@ -225,6 +230,18 @@ class Problem:
     """Reuse IP or EA intermediates for a fixed restricted reference."""
 
     def __init__(self, reference, sector):
+        self._reference(reference, sector)
+        if self.gpu:
+            from . import eom_gpu as provider
+        else:
+            provider = eom_rccsd
+        self.eom = (provider.EOMIP if self.sector == 'IP' else provider.EOMEA)(self.cc)
+        self.eom.partition = None
+        h = self.eom.make_imds()
+        self._right, self._diag = self.eom.gen_matvec(h)
+        self._left, _ = self.eom.gen_matvec(h, left=True)
+
+    def _reference(self, reference, sector):
         self.sector = _sector(sector)
         self.back_transformed = isinstance(reference, BackTransformed)
         self.cc = cc = reference.cc if self.back_transformed else reference
@@ -243,15 +260,12 @@ class Problem:
         self.active_mo = _array(cc.mo_coeff, 'MO coefficients')[:, _mask(cc)]
         self.e_reference = float(reference.e_reference if self.back_transformed else cc.e_tot)
         self.gpu = hasattr(cc, '_gscf') or type(cc).__module__.startswith('gpu4pyscf.')
-        if self.gpu:
-            from . import eom_gpu as provider
-        else:
-            provider = eom_rccsd
-        self.eom = (provider.EOMIP if self.sector == 'IP' else provider.EOMEA)(cc)
-        self.eom.partition = None
-        h = self.eom.make_imds()
-        self._right, self._diag = self.eom.gen_matvec(h)
-        self._left, _ = self.eom.gen_matvec(h, left=True)
+
+    def _preconditioner(self, space):
+        return space, self._diag
+
+    def _image(self, space, rows, left):
+        return np.asarray((self._left if left else self._right)(rows))
 
     def _check_space(self, space):
         if (self.sector, self.no, self.nv) != (space.sector, space.nocc, space.nvir):
@@ -283,27 +297,13 @@ class Problem:
     def _properties(self, energies, right, left):
         return _dyson(self.cc, self.sector, right, left)
 
-    def solve(self, space, nroots=1, *, method='auto', tol=1e-8,
-              max_cycle=100, max_space=30, dyson=False):
-        """Solve both sides, normalize, and recompute both residuals.
-
-        Dense selects the lowest real energies, rejecting complex roots
-        among the requested states. Davidson seeks low real roots from
-        diagonal guesses. Verify near crossings or intruders with extra
-        roots or a small dense solve. For reconstructed amplitudes the
-        fixed-T Lambda approximation requires explicit dyson='fixed_t'.
-        """
+    def _vectors(self, space, nroots, method, tol, max_cycle, max_space):
         self._check_space(space)
         nroots = _integer(nroots, 'nroots')
         max_cycle = _integer(max_cycle, 'max_cycle')
         max_space = _integer(max_space, 'max_space', 2)
         if nroots > space.size or not np.isfinite(tol) or tol <= 0:
             raise ValueError('invalid root count or residual tolerance')
-        if dyson is not False:
-            if self.back_transformed and dyson != 'fixed_t':
-                raise ValueError("a reconstructed reference needs dyson='fixed_t' for Lambda")
-            if not self.back_transformed and dyson is not True:
-                raise ValueError('use dyson=True or False with a converged reference')
         if method == 'auto':
             method = 'dense' if space.size <= 64 else 'davidson'
         if method == 'dense':
@@ -316,15 +316,33 @@ class Problem:
             er = el = w[idx].real
             right, left = right_vectors[:, idx].T.real, left_vectors[:, idx].T.real
         elif method == 'davidson':
-            options = (space, self._diag, nroots, tol, max_cycle, max_space, self.cc.max_memory)
+            options = (*self._preconditioner(space), nroots, tol, max_cycle, max_space,
+                       self.cc.max_memory)
             er, right = _davidson(lambda x: self.action(space, x), *options)
             el, left = _davidson(lambda x: self.action(space, x, left=True), *options)
         else:
             raise ValueError("method must be 'auto', 'dense' or 'davidson'")
-        left = _pair(er, right, el, left)
+        return er, right, _pair(er, right, el, left)
+
+    def solve(self, space, nroots=1, *, method='auto', tol=1e-8,
+              max_cycle=100, max_space=30, dyson=False):
+        """Solve both sides, normalize, and recompute both residuals.
+
+        Dense selects the lowest real energies, rejecting complex roots
+        among the requested states. Davidson seeks low real roots from
+        diagonal guesses. Verify near crossings or intruders with extra
+        roots or a small dense solve. For reconstructed amplitudes the
+        fixed-T Lambda approximation requires explicit dyson='fixed_t'.
+        """
+        if dyson is not False:
+            if self.back_transformed and dyson != 'fixed_t':
+                raise ValueError("a reconstructed reference needs dyson='fixed_t' for Lambda")
+            if not self.back_transformed and dyson is not True:
+                raise ValueError('use dyson=True or False with a converged reference')
+        er, right, left = self._vectors(space, nroots, method, tol, max_cycle, max_space)
         right, left = space.expand(right), space.expand(left)
-        dr = np.asarray(self._right(right)) - er[:, None]*right
-        dl = np.asarray(self._left(left)) - er[:, None]*left
+        dr = self._image(space, right, False) - er[:, None]*right
+        dl = self._image(space, left, True) - er[:, None]*left
         props = None
         if dyson:
             _lambda(self.cc, self.gpu)

@@ -9,11 +9,13 @@ domains, and return paired left and right vectors. Energies are
 electron affinities. Positive attachment energies in a finite basis
 give no evidence of a bound anion.
 
-**Scope.** The local excitation spaces reduce the size of the eigenproblem.
-The implementation uses canonical intermediates and applies the full
-connected EOM action inside each projection. It still needs dense ground
-amplitudes, full-space work vectors, and the underlying EOM integral
-storage. There is no linear-scaling claim or ORCA preset equivalence.
+For fitted restricted references the [native RI solver](M3_LOCAL_EOM_RI.md)
+directly contracts local amplitudes, streams the full residual diagnostic
+and supports adaptive expansion without full excitation vectors.
+The general solvers above apply the full connected EOM action inside each
+projection. They need dense ground amplitudes, full-space work vectors
+and the underlying EOM integral storage. There is no linear-scaling
+claim or ORCA preset equivalence.
 The [neutral extensions](M3_LOCAL_STEOM.md) use these spaces in
 STEOM and IH-FSMR and support full EE on reconstructed PNO amplitudes.
 
@@ -264,8 +266,10 @@ first two roots within 1.2e−6 Eh of the full DF-CCSD results. For bt-PNO
 the corresponding difference reaches 3.0e−5 Eh. The output reports
 `K(R) Formation` as `MO` for direct DLPNO and `COSX` for bt-PNO. Adding
 `DoCOSXEOM false`, `DoAOX3e false` and `TrafoType trafo_ri` to the
-bt-PNO inputs left that line and the printed energies unchanged. This
-control does not isolate the source of the small difference.
+bt-PNO inputs left that line and the printed energies unchanged.
+[Additional controls](M3_LOCAL_EOM_RI.md#exchange-grid-and-ri-ladder-controls)
+separate the COSX grid sensitivity and the choice of particle ladder
+for the EA satellite.
 
 **EA root order.** With three requested roots, ORCA RI-EOM reports
 0.653659 Eh as its third root. This matches the sixth dense root

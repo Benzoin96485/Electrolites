@@ -2,8 +2,8 @@
 from dataclasses import dataclass
 
 import numpy as np
-from pyscf import df
-from pyscf.cc import dfccsd
+from pyscf import df, lib
+from pyscf.cc import ccsd, dfccsd
 
 from ._local_eom_space import LocalSpace, _array, _matrix, _rotate, _sector, full_space
 
@@ -35,6 +35,24 @@ class BackTransformed:
     def full_space(self, sector):
         """Use all active MOs for a bt-PNO calculation."""
         return full_space(self.cc, sector)
+
+
+def _reference_eris(cc):
+    """Only the Fock and (ia|jb) enter MP2 fill and the reference energy."""
+    eris = ccsd._ChemistsERIs()._common_init_(cc)
+    co, cv = np.split(eris.mo_coeff, [cc.nocc], axis=1)
+    shape = (cc.nocc, cv.shape[1])
+    b = np.empty((cc.with_df.get_naoaux(), *shape))
+    end = 0
+    for block in cc.with_df.loop():
+        first, end = end, end+len(block)
+        b[first:end] = co.T @ lib.unpack_tril(block) @ cv
+    if end != len(b):
+        raise RuntimeError('incomplete RI factors for reconstructed reference')
+    b = b.reshape(len(b), -1)
+    eris.ovov = (b.T @ b).reshape(shape+shape)
+    eris.ovvo = eris.ovov.swapaxes(2, 3)
+    return eris
 
 
 def back_transform(solver, *, missing='mp2', backend='cpu'):
@@ -79,7 +97,7 @@ def back_transform(solver, *, missing='mp2', backend='cpu'):
     cc = dfccsd.DFCCSD(mf, frozen=nc)
     cc.with_df = df.DF(mf.mol)
     cc.with_df.auxbasis = aux
-    eris = cc.ao2mo()
+    eris = _reference_eris(cc)
     t1 = np.empty((n, nv))
     if missing == 'mp2' and not strong.all():
         t2 = _rotate(cc.init_amps(eris)[2], u)
