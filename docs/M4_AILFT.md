@@ -144,7 +144,7 @@ divided by $\sqrt{N-1}$. The last one is the most useful.
 
 ## Validation
 
-`python -m pytest tests/test_ailft.py` runs ten tests in about 30 s on 4 threads.
+`python -m pytest tests/test_ailft.py` runs 13 test cases in about 15 s.
 
 - The angular tensors reproduce all two-electron integrals of a single d or f
   function from libcint to 1e-12. The d² and f² (triplet) term energies and
