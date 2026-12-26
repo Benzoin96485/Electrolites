@@ -74,7 +74,7 @@ def prepare_task(state, triplets, energy_only, workspace_bytes, reuse_reads):
 
     spec = dict(triplets=tuple(triplets), energy_only=energy_only, workspace_bytes=workspace_bytes,
                 reuse_reads=reuse_reads, tensors=tensors, ij={}, trip={}, t_ribfs={}, t_paos={}, t_lmos={},
-                pao={}, X={}, T={}, T1={}, X_tno={}, e_tno={})
+                pao={}, X={}, T={}, T1={}, X_tno={}, f_tno={})
     for t in triplets:
         layout = _layout(state, t)
         labels, lm = layout['labels'], layout['lm']
@@ -83,7 +83,7 @@ def prepare_task(state, triplets, energy_only, workspace_bytes, reuse_reads):
         for name in ('t_ribfs', 't_paos', 't_lmos'):
             spec[name][t] = np.asarray(getattr(state, name)[t]).copy()
         spec['X_tno'][t] = operand(state.X_tno[t])
-        spec['e_tno'][t] = operand(state.e_tno[t])
+        spec['f_tno'][t] = operand(state.f_tno[t])
         for a in labels:
             for b in tuple(lm)+tuple(labels):
                 spec['ij'][a, b] = int(state.pl.ij[a, b])
@@ -107,7 +107,7 @@ def _restore(spec, inputs):
     view = SimpleNamespace(pl=SimpleNamespace(ij=spec['ij']))
     for name in ('trip', 't_ribfs', 't_paos', 't_lmos', 'pao'):
         setattr(view, name, spec[name])
-    for name in ('X', 'T', 'T1', 'X_tno', 'e_tno'):
+    for name in ('X', 'T', 'T1', 'X_tno', 'f_tno'):
         setattr(view, name, {key: inputs[index] for key, index in spec[name].items()})
     view.orb = SimpleNamespace()
     for name, table in spec['tensors'].items():

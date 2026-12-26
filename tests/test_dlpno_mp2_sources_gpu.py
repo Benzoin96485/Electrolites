@@ -30,6 +30,7 @@ def state_for(raw,cut=0.,physical=False):
             if i==j:s.K[p]=(s.K[p]+s.K[p].T)*.5;s.T[p]=(s.T[p]+s.T[p].T)*.5
             q=int(s.pl.ji[p]);s.pao[q]=s.pao[p];s.X[q]=s.X[p];s.e_pno[q]=s.e_pno[p]
             s.K[q]=s.K[p].T;s.T[q]=s.T[p].T
+    s.f_pno=[ad.diag(e) for e in s.e_pno]
     s.S=MethodType(rebind(RefDLPNO.S,**_names),s)
     return s
 

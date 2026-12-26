@@ -19,7 +19,7 @@ def multi_state(values):
     state.t_paos = [np.array(x) for x in ((5, 1, 3, 0), (3, 0, 1), (1, 1), (5, 1, 3, 0))]
     state.t_lmos = [np.array(x, dtype=int) for x in ((2, 0, 1), (), (1, 0), (2, 2, 0))]
     state.X_tno = [values['xt'], values['xt'][:3, :2], values['xt'][:2, :1], values['xt']]
-    state.e_tno = [values['eps'], values['eps'][:2], values['eps'][:1], values['eps']]
+    state.f_tno = [ad.diag(values['eps'][:n]) for n in (3, 2, 1, 3)]
     state.X[4] = state.X[0]
     state.T[4] = state.T[0]
     return state

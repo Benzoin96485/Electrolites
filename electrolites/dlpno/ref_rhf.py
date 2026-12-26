@@ -103,6 +103,16 @@ def _permute(X, a1, a2, a3):
     return X.transpose(2, 1, 0)
 
 
+# The adjoint replaces these two and _pair_fock. Orbital energies alone do not
+# carry the response of the Fock matrix between degenerate orbitals.
+def _fock(e):
+    return np.diag(e)
+
+
+def _quotient(k, shift, e):
+    return k / (shift - e[:, None] - e[None, :])
+
+
 class RefDLPNO:
     """Closed-shell DLPNO-CCSD(T) reference.
 
@@ -234,8 +244,11 @@ class RefDLPNO:
                                     orb.F_pao[np.ix_(paos, paos)], self.opt['S_CUT'])
         K = X.T @ K @ X
         f = orb.F_lmo
-        T = K / (f[i, i] + f[j, j] - e[:, None] - e[None, :])
+        T = _quotient(K, f[i, i] + f[j, j], e)
         return X, e, K, T
+
+    def _pair_fock(self, p):
+        return np.diag(self.e_pno[p])
 
     def sc_mp2_pair_energies(self):
         pl = self.pl
@@ -321,7 +334,7 @@ class RefDLPNO:
                 nfin += 1
         nfin = max(1, nfin)
         U = U[:, :nfin]
-        V, ep = su.canonicalize(U, np.diag(e))
+        V, ep = su.canonicalize(U, _fock(e))
         U = U @ V
         Kp = U.T @ K @ U
         Tp = U.T @ T @ U
@@ -420,7 +433,7 @@ class RefDLPNO:
             T = self.T[p]
             K = self.K[p]
             Tt = 2 * T - T.T
-            Finit = np.diag(self.e_pno[p])
+            Finit = self._pair_fock(p)
             D = Tt @ T.T + Tt.T @ T
             if i == j:
                 D *= .5
@@ -912,7 +925,7 @@ class RefDLPNO:
                    if abs(occ[a]) >= self.tno_scale[t] * t_cut or a < opt['MIN_TNOS'])
         nfin = max(1, nfin)
         U = U[:, :nfin]
-        V, e = su.canonicalize(U, np.diag(ep))
+        V, e = su.canonicalize(U, _fock(ep))
         return Xp @ U @ V, e
 
     def _S_tp(self, t, p):
@@ -962,11 +975,15 @@ class RefDLPNO:
         Kij = qv[i].T @ qv[j]
         V = (W + Ti[:, None, None] * Kjk[None] + Tj[None, :, None] * Kik[:, None, :]
              + Tk[None, None, :] * Kij[:, :, None])
-        e = self.e_tno[t]
-        Dn = e[:, None, None] + e[None, :, None] + e[None, None, :] - f[i, i] - f[j, j] - f[k, k]
-        T3 = -W / Dn
+        T3 = self._semicanonical_t3(t, W)
         eijk = self._e_ijk(i, j, k, V, T3)
         return eijk, W, V, T3
+
+    def _semicanonical_t3(self, t, W):
+        i, j, k = self.trip[t]
+        f, e = self.orb.F_lmo, self.e_tno[t]
+        Dn = e[:, None, None] + e[None, :, None] + e[None, None, :] - f[i, i] - f[j, j] - f[k, k]
+        return -W / Dn
 
     def lccsd_t0(self, save=False):
         E, energies = 0., []

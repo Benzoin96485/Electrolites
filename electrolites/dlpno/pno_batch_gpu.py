@@ -11,19 +11,20 @@ import numpy as np
 import cupy as cp
 
 from . import reverse as ad
+from .fock_frame import frame, quotient
 from .parallel_local_gpu import Capture
 from .tno_batch_gpu import Executor, Batch as TNOBuffer, batched_eigh, _transpose
 
 
 def _prepare(state, kind, cache, items):
-    from .adjoint import orthocanonicalize
+    from .adjoint import canonical_frame
     capture = Capture()
     rows, metrics, integrals = [], {}, {}
     for pair in items:
         i, j = state.pl.pairs[pair]
         row = dict(item=pair, diagonal=i == j)
         if kind == 'recompute':
-            fields = dict(x=state.X[pair], e=state.e_pno[pair],
+            fields = dict(x=state.X[pair], e=state.f_pno[pair],
                           k=state.K[pair], t=state.T[pair])
             row['aux'] = ()
         else:
@@ -31,7 +32,7 @@ def _prepare(state, kind, cache, items):
             domain, auxiliary = tuple(map(int, paos)), tuple(map(int, aux))
             key = (float(state.opt['S_CUT']), domain)
             if key not in cache:
-                cache[key] = orthocanonicalize(state.orb.S_pao[np.ix_(paos, paos)],
+                cache[key] = canonical_frame(state.orb.S_pao[np.ix_(paos, paos)],
                     state.orb.F_pao[np.ix_(paos, paos)], state.opt['S_CUT'])
             x, e = cache[key]
             if auxiliary not in metrics:
@@ -91,7 +92,7 @@ def evaluate_subspace(spec, a):
         rhs = qi.transpose((1, 0, 2)).reshape(na, b*r)
         solved = ad.solve(a['m'], rhs).reshape(na, b, r).transpose((1, 0, 2))
         k = _transpose(solved) @ qj
-        t = k / (a['f'][:, None, None] - a['e'][:, :, None] - a['e'][:, None, :])
+        t = quotient(k, a['f'], a['e'], a['e'])
     anti = 2*t - _transpose(t)
     energy = (k*anti).sum(axis=(1, 2))
     if kind == 'sc_mp2':
@@ -112,7 +113,7 @@ def evaluate_subspace(spec, a):
         for n in sorted(set(ranks)):
             selected_rows = np.where(ranks == n)[0]
             selected = u[selected_rows, :, :n]
-            ep, rotation, _ = batched_eigh(_transpose(selected) @ (a['e'][selected_rows, :, None]*selected))
+            ep, rotation = frame(_transpose(selected) @ a['e'][selected_rows] @ selected)
             transform = selected @ rotation
             x = a['x'][selected_rows] @ transform
             kp = (_transpose(transform) @ k[selected_rows]) @ transform
@@ -128,7 +129,7 @@ class Batch(TNOBuffer):
         spec, values = self.spec, self.values
         rows, kind = spec['rows'], spec['kind']
         b, p, r = len(rows), spec['p'], spec['r']
-        shapes = dict(x=(b, p, r), e=(b, r))
+        shapes = dict(x=(b, p, r), e=(b, r, r))
         if kind == 'recompute':
             shapes.update(k=(b, r, r), t=(b, r, r))
         else:

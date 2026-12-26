@@ -20,10 +20,10 @@ def mp2_row(state, key, ix, integral):
     """
     i, j = key
     p = state._sp(key)
-    inputs = [integral, state.T2[key], state.ea[p], state.eb[p],
+    inputs = [integral, state.T2[key], state.ea[p].fock, state.eb[p].fock,
               state._fdiag(i), state._fdiag(j)]
-    g, t, ea, eb, fi, fj = map(ad.primal, inputs)
-    e = np.concatenate((ea, eb))
+    g, t, fa, fb, fi, fj = map(ad.primal, inputs)
+    e = np.concatenate((np.diag(fa), np.diag(fb)))
     diagonal = e[:, None] + e[None, :] - fi - fj
     value = g + diagonal*t
     terms = []
@@ -40,9 +40,10 @@ def mp2_row(state, key, ix, integral):
         bars = [z, diagonal*z if needed[1] else None]
         if any(needed[2:6]):
             h = z*t
-            de = h.sum(axis=0) + h.sum(axis=1)
             df = -h.sum()
-            bars.extend((de[:len(ea)], de[len(ea):], df, df))
+            dv = z @ t.T + z.T @ t
+            na = len(fa)
+            bars.extend((dv[:na, :na], dv[na:, na:], df, df))
         else:
             bars.extend((None,)*4)
         for off, (s, u, w) in enumerate(terms):

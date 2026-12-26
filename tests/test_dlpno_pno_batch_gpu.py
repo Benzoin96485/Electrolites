@@ -4,18 +4,20 @@ from types import MethodType
 import numpy as np
 import pytest
 from electrolites.dlpno import reverse as ad
-from electrolites.dlpno.adjoint import _names, host
+from electrolites.dlpno.adjoint import AdjointDLPNO, _names, _store_pair, host
 from electrolites.dlpno.ref_rhf import RefDLPNO
 from electrolites.dlpno.reference_cpu import rebind
-from test_dlpno_parallel_local_gpu import raw_data, make_state, aligned
+from test_dlpno_parallel_local_gpu import raw_data, make_state, invariant
 
 
 def state_for(raw, truncation):
     state, _ = make_state(raw)
     state.e_pno = [raw['ep'+str(p)] for p in range(9)]
+    state.f_pno = {p: ad.diag(e) for p, e in enumerate(state.e_pno)}
+    state._pair_fock = MethodType(AdjointDLPNO._pair_fock, state)
     state.numeric = ad.Numpy(np)
     state.de_pno = state.numeric.zeros(9)
-    state._store_pair = MethodType(RefDLPNO._store_pair, state)
+    state._store_pair = MethodType(_store_pair, state)
     if truncation:
         state.opt.update(T_CUT_PNO_MP2=.06, T_CUT_TRACE_MP2=0., T_CUT_ENERGY_MP2=0., MIN_PNOS=1)
     for name in ('T_CUT_PNO', 'T_CUT_TRACE', 'T_CUT_ENERGY'):
@@ -27,7 +29,7 @@ def oracle(raw, kind, items, truncation):
     state = state_for(raw, truncation)
     if kind == 'recompute':
         rebind(RefDLPNO.recompute_pnos, **_names)(state)
-        return tuple(x for p in items for x in (state.X[p], state.e_pno[p], state.K[p], state.T[p], state.de_pno[p]))
+        return tuple(x for p in items for x in (state.X[p], state.f_pno[p], state.K[p], state.T[p], state.de_pno[p]))
     function = rebind(getattr(RefDLPNO, '_sc_mp2_pair_energy' if kind == 'sc_mp2' else '_lmp2_pno_pair'), **_names)
     return tuple(x for p in items for x in ((function(state, p),) if kind == 'sc_mp2' else function(state, p)))
 
@@ -52,7 +54,8 @@ def _check(kind, devices, batch_size, truncation):
     state = state_for(variables, truncation)
     items = (0, 1, 2, 4, 5, 8)
     inputs = list(variables.values())
-    expected = oracle(variables, kind, items, truncation)
+    alignment = 'pno' if kind != 'sc_mp2' else kind
+    expected = invariant(oracle(variables, kind, items, truncation), alignment)
     seeds = [rng.normal(size=x.shape) for x in expected]
     gold = ad.Linearization(expected, inputs)(seeds)
     executor, plan, second = Executor(devices), None, None
@@ -62,8 +65,7 @@ def _check(kind, devices, batch_size, truncation):
         plan = PNOPlan(state, kind, executor, cache=cache, items=items, batch_size=batch_size)
         result = plan.bridge()
         outputs = tuple(x for p in items for x in result[p])
-        alignment = 'pno' if kind != 'sc_mp2' else kind
-        actual = aligned(outputs, expected, alignment)
+        actual = invariant(outputs, alignment)
         graph = ad.Linearization(actual, inputs)
         bars = graph(seeds)
         value_error, vjp_error = error(actual, expected), error(bars, gold)
@@ -77,7 +79,7 @@ def _check(kind, devices, batch_size, truncation):
         h, targets = 2e-5, []
         for sign in (1, -1):
             shifted = {k: v+sign*h*directions[k] for k, v in raw.items()}
-            values = aligned(oracle(shifted, kind, items, truncation), expected, alignment)
+            values = invariant(oracle(shifted, kind, items, truncation), alignment)
             targets.append(sum(float(np.sum(host(x)*z)) for x, z in zip(values, seeds)))
         numerical = (targets[0]-targets[1])/(2*h)
         analytic = sum(float(np.sum(host(bar)*directions[k])) for k, bar in zip(variables, bars))
@@ -85,7 +87,7 @@ def _check(kind, devices, batch_size, truncation):
         assert fd_error < 2e-6, fd_error
         second = PNOPlan(state, kind, executor, cache=cache, items=items, batch_size=batch_size)
         second_result = second.bridge()
-        again = aligned(tuple(x for p in items for x in second_result[p]), expected, alignment)
+        again = invariant(tuple(x for p in items for x in second_result[p]), alignment)
         assert error(ad.Linearization(again, inputs)(seeds), gold) < 2e-8
         assert error(graph(seeds, release_graph=True, release_inputs=True), gold) < 2e-8
         assert all(x.v is None for x in inputs)
