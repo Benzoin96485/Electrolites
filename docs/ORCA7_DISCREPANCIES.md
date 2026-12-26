@@ -2252,3 +2252,45 @@ doubly occupied or empty active orbitals with inactive ones in the orbital
 canonicalization of PySCF SC-NEVPT2, and a missing Coulomb response in the
 unrestricted couplings of pyscf-properties. The linked documents and tests
 give the controls.
+
+## GFN0-xTB solvent gradients
+
+**Assessment.** On the test below, an energy derivative disagrees with
+the gradient printed by the external xtb 6.8.0 used by ORCA 7.0.0. The
+standalone program returns the same gradient. This localizes the observation
+to the shared external path. It does not establish a defect in ORCA's
+native GFN1 or GFN2 implementation or identify a particular missing term.
+
+Water (Å), `! GFN0-xTB ALPB(water) EnGrad` and `%xtb Accuracy 0.01 end`:
+
+```text
+* xyz 0 1
+O 0 0 0
+H .961 0 .015
+H -.251 .927 -.06
+*
+```
+
+Displace the first H along x, keeping the other eight coordinates fixed.
+The columns give the reported gradient $g$ and $(E(+h)-E(-h))/(2h)-g$
+in Eh/Bohr. Repeat without a solvent and with `DDCOSMO(water)`. This
+keyword invokes the legacy `--cosmo`, which xtb documents as nonvariational.
+
+| method | g | h = 0.004 Bohr | 0.002 | 0.001 |
+|---|---:|---:|---:|---:|
+| GFN0 gas | −0.002484826 | −5.43e-6 | −1.36e-6 | −3.39e-7 |
+| GFN0 ALPB | −0.010935451 | +3.7040e-3 | +3.7083e-3 | +3.7094e-3 |
+| GFN0 COSMO | −0.003508080 | −2.8070e-4 | −2.7658e-4 | −2.7555e-4 |
+| GFN2 gas | +0.000826034 | −5.22e-6 | −1.30e-6 | −3.29e-7 |
+| GFN2 ALPB | −0.002035880 | −5.23e-6 | −1.30e-6 | −3.25e-7 |
+| GFN2 COSMO | −0.001498184 | −5.21e-6 | −1.24e-6 | −2.36e-7 |
+
+Halving the step reduces the gas and GFN2/ALPB residuals about fourfold,
+as expected for a centered derivative. The two GFN0 solvent residuals
+persist. The GFN0 ALPB output also identifies the solvent parameters as
+GFN-FF. [Electrolites](M6_XTB.md) therefore offers explicit energy
+differences for GFN0 in solution and legacy COSMO. The reported gradients
+remain in the [numerical records](../benchmarks/data/xtb_orca7.json),
+alongside all displaced energies and the standalone `xtb_h1_x` controls.
+Recreate them with [the driver](../benchmarks/xtb_orca.py) and replay
+`tests/test_xtb.py::test_reference_displaced_gradient` without either executable.

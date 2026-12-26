@@ -26,6 +26,8 @@ dependencies = ["numpy", "pyscf>=2.8"]
 
 [project.optional-dependencies]
 test = ["pytest"]
+# GFN1/2 and spGFN1/2, parameterized ALPB and ddCOSMO (with ddX)
+xtb = ["tblite>=0.8"]
 # electrolites.selected_ci compiles its kernels with numba
 selected-ci = ["numba"]
 # pyscf-properties (no PyPI release): the CPU reference for the NMR / SSC

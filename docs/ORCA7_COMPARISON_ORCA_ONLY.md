@@ -42,7 +42,7 @@ For numerical checks and limitations see the [ORCA 7 discrepancy log](ORCA7_DISC
 | SGS-DFT (static ground-state DFT for X-ray spectra) | 1318–1332 | **done** for the model in the manual. [XES, XAS and RIXS](M3_SGSDFT.md) [E `sgsdft`]. SOC with X2C is not transformed. | — |
 | HFLD (HF plus London dispersion) | 1312 | **partial**. [Projected HFLD](M3_HFLD.md) and [experimental pair domains](M3_HFLD_LED.md) support RHF, high-spin ROHF and UHF-derived QRO. Of 20 RHF controls, 19 match strong energies and 15 also match LD and pair counts with default Boys, 16 with an SCDM start. Five of eight additional QRO controls match LD at 1e-8 Eh and three match all components. All three water–OH controls miss LD. | — |
 | FOD (fractional-occupation-weighted density) analysis | 873–879 | **done**. [Fermi smearing, FOD densities and atomic populations](M1_POPULATION_NTO_FOD.md) [E]. | — |
-| Semiempirical NDDO and NDO methods: MNDO, AM1, PM3, CNDO/INDO, ZINDO/1,2 and ZINDO/S (with CIS); native GFN0-, GFN1- and GFN2-xTB with ALPB | 333–343 | **absent**. Only PM6 [G], which is still under development | — |
+| Semiempirical NDDO and NDO methods: MNDO, AM1, PM3, CNDO/INDO, ZINDO/1,2 and ZINDO/S (with CIS); native GFN0-, GFN1- and GFN2-xTB with ALPB | 333–343 | **partial**. [Molecular GFN1/2 and spGFN1/2 via tblite, GFN0/1/2 via the xtb executable](M6_XTB.md) [E]. CPU energies, ALPB and gradients. PM6 [G] under development | — |
 | Finite *quadrupolar* electric fields | 251–253 | **done**. [Six Cartesian field components](M3_MULTIPOLE_RESPONSE.md) for molecular HF and KS with optional uniform field, fixed origin and nuclear energy on CPU and GPU [E]. | — |
 | ROHF variants and options (Fock-operator choices, UNO/UCO/QRO generation) | 291–295 | **done** for HF. [Canonicalizations, CAHF and SAHF](M1_ROHF_VARIANTS.md), [CSF-ROHF with gradients](M1_CSF_ROHF.md) [E], and public [UNO/UCO/QRO](M1_ACTIVE_SPACE.md). `ROHF_Restrict` is absent. | — |
 
@@ -61,7 +61,7 @@ For numerical checks and limitations see the [ORCA 7 discrepancy log](ORCA7_DISC
 | openCOSMO-RS (solvation free energy, σ-profiles and moments) | 163, 1740 | **done** for neutral molecules. [openCOSMO-RS 24a](M6_COSMORS.md) [E `cosmors`]. | — |
 | MOIST: LPB, SLIC, non-local electrostatics, DPCM; smooth and crevice-free SvdW-DROP, isodensity and CFC cavities; GSOLV in one run | 192–224 | **partial**. [Eight models, SvdW-DROP, GSOLV and gradients](M3_MOIST.md) [E `moist`]. Isodensity and CFC cavities and nonelectrostatic terms are absent. | partial (V1, ddCOSMO/ddPCM) |
 | DRACO dynamic radii | 163 | **partial**. [Equations and gradients](M6_DRACO.md) [E `draco`] with user-supplied parameters. | — |
-| ALPB, ddCOSMO and CPCM-X for xTB | 163 | **absent** (no xTB) | — |
+| ALPB, ddCOSMO and CPCM-X for xTB | 163 | **done** for [molecular xTB](M6_XTB.md) [E]. The legacy COSMO used by ORCA 7 and ddX are separate choices. GFN2-only CPCM-X. Numerical gradients for CPCM-X, legacy COSMO and GFN0 solution | — |
 | Pressure models (pV, GOSTSHYP) | 224–231 | **done** for PCM and DROP cavities. [pV and GOSTSHYP](M3_PRESSURE.md) [E `pressure`]. The isodensity cavity is absent. | — |
 | Continuum solvation beyond SCF and TDDFT: CPCM with CASSCF-based methods, RI-RPA, RIJK-MP2, EDA-NOCV, STEOM (experimental) and IH-FSMR | 1741, 1735–1740, 1040–1042 | **partial**. [CASCI, CASSCF and NEVPT2](M3_CAS_CPCM.md) [E `cas_pcm`], [MP2, double hybrids, RPA, CCSD(T) and EDA-NOCV](M3_SOLVENT_CORR.md) [E `solvent_corr`]. STEOM, IH-FSMR and DLPNO in solvent are absent. | — |
 

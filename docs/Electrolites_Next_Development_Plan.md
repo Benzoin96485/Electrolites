@@ -209,7 +209,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | A09 | SGS-DFT for X-ray spectroscopy | M3, M6 | [XES, XAS and RIXS](M3_SGSDFT.md) from ground-state orbitals with multipole intensities and SOC. X2C-transformed SOC and the spin magnetic moment remain open. |
 | A10 | HFLD | M3 | Projected solver, HF subtraction and experimental RHF, ROHF and QRO pair domains. Resolve the water–OH partition, H₂···H and OH singles and strong doubles, Ne···He pair selection and partially occupied external domains. See [controls](M3_HFLD_LED.md) and J04. |
 | A11 | FOD | M1 | [Fermi smearing, FOD densities and atomic populations](M1_POPULATION_NTO_FOD.md) available. |
-| A12 | NDDO/NDO/ZINDO and GFN0/1/2-xTB | M6 | Select a first method family and validate parameters, energies and gradients, then extend to ZINDO-CIS or ALPB. Document external and native backends. |
+| A12 | NDDO/NDO/ZINDO and GFN0/1/2-xTB | M6 | [GFN1/2, spGFN1/2 via tblite and GFN0/1/2 via xtb](M6_XTB.md) with CPU energies, gradients and ALPB. NDDO, NDO and ZINDO remain. |
 | A13 | Finite quadrupolar fields | M1, M3 | [Applied fields and total moments](M3_MULTIPOLE_RESPONSE.md) use six Cartesian components, a fixed origin and both nuclear and electronic terms. Includes mixed fields and energy derivatives. |
 | A14 | ROHF Fock variants and UNO/UCO/QRO | M1, M3 | Done for HF: [nine canonicalizations, CAHF, SAHF and orbital rotations](M1_ROHF_VARIANTS.md) and [ROHF for any single configuration state function](M1_CSF_ROHF.md) with gradients and stability. UNO, UCO and QRO are [available](M1_ACTIVE_SPACE.md). |
 
@@ -228,7 +228,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | C01 | openCOSMO-RS | M6 | [openCOSMO-RS 24a](M6_COSMORS.md) for neutral molecules: σ-profiles, activity coefficients and solvation free energies. Mixtures against reference data, ions, Si and P were not checked. |
 | C02 | MOIST potentials, cavities, and GSOLV | M6 | [Eight continuum models, the SvdW-DROP cavity, GSOLV and gradients](M3_MOIST.md) on CPU and GPU. Isodensity and CFC cavities, nonelectrostatic terms and thermal GSOLV remain open. |
 | C03 | DRACO dynamic radii | M6 | [DRACO radii and gradients](M6_DRACO.md), checked against the article. The element parameters are printed neither there nor in its supporting information, so the user supplies them. |
-| C04 | ALPB, ddCOSMO, CPCM-X for xTB | M6 | Select the xTB backend under A12 and match each solvent model's parameterization. |
+| C04 | ALPB, ddCOSMO, CPCM-X for xTB | M6 | [ALPB, ddX COSMO, legacy xtb COSMO and GFN2 CPCM-X](M6_XTB.md), with matched gas controls. Numerical derivatives for GFN0 solution, legacy COSMO and CPCM-X. |
 | C05 | pV and GOSTSHYP | M6 | [pV and GOSTSHYP](M3_PRESSURE.md) energies and gradients. The isodensity cavity remains open. |
 | C06 | Continuum models beyond SCF and TDDFT | M3, M5 | [CASCI, CASSCF and SC-NEVPT2](M3_CAS_CPCM.md), and [MP2, double hybrids, RPA, CCSD(T) and EDA-NOCV](M3_SOLVENT_CORR.md). Coupled-cluster gradients, DLPNO, STEOM and nonequilibrium coupled cluster remain open. |
 
