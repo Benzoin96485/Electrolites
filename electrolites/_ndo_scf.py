@@ -82,6 +82,8 @@ class _ValenceSCF(lib.StreamObject):
         self.verbose, self.stdout, self.max_memory = mol.verbose, mol.stdout, mol.max_memory
         self.conv_tol, self.conv_tol_grad, self.max_cycle = 1e-11, 1e-9, 150
         self.diis_space = 10
+        self.damp = 0.
+        self.level_shift = 0.
         self.reset(mol)
 
     def reset(self, mol=None):
@@ -180,27 +182,50 @@ class _ValenceSCF(lib.StreamObject):
         v = self._veff(spins)
         return self._fac*float((spins*(h + .5*v)).sum()) + self._nuc
 
-    def _diagonalize(self, f):
+    def _diagonalize(self, f, previous=None):
         xp = self._xp
         eps, c = xp.linalg.eigh(f)
+        if previous is not None:
+            # Rank eigenvectors by projection onto the previous occupied
+            # subspace. Preserve energy order within each partition.
+            score = (c*(previous @ c)).sum(axis=1)
+            for spin, n in enumerate(self._occupied):
+                ranking = xp.argsort(-score[spin])
+                order = xp.concatenate((xp.sort(ranking[:n]), xp.sort(ranking[n:])))
+                c[spin] = c[spin][:, order]
+                eps[spin] = eps[spin, order]
         occ = xp.asarray(self._occupied)[:, None] > xp.arange(self.nao)
         spins = (c * occ[:, None, :]) @ c.transpose(0, 2, 1)
         return spins, eps, c, occ
 
-    def kernel(self, dm0=None):
+    def kernel(self, dm0=None, *, mom=False):
+        """Run SCF, optionally following the previous occupied space.
+
+        mom=True requires an explicit determinant density in this valence
+        basis. It can converge to an excited or unstable determinant.
+        """
         xp = self._xp
         self.converged = False
+        if not isinstance(mom, (bool, np.bool_)) or (mom and dm0 is None):
+            raise ValueError('NDO: mom must be a boolean and requires an initial determinant')
         if not (isinstance(self.max_cycle, int) and isinstance(self.diis_space, int) and
                 self.max_cycle >= 1 and self.diis_space >= 1 and
+                0 <= self.damp < 1 and 0 <= self.level_shift < np.inf and
                 0 < self.conv_tol < np.inf and 0 < self.conv_tol_grad < np.inf):
             raise ValueError('NDO: invalid SCF controls')
         h = self.get_hcore()
         spins = self._guess() if dm0 is None else self._spins(dm0)
+        if mom:
+            norm = xp.linalg.norm(spins @ spins-spins)
+            traces = xp.trace(spins, axis1=1, axis2=2)
+            if float(norm) > 1.e-4 or not np.allclose(host(traces), self._occupied, atol=1.e-4):
+                raise ValueError('NDO: mom needs a determinant with the requested spin populations')
         diis = _DIIS(xp, self.diis_space)
         prev = np.inf
         f = h + self._veff(spins)
         for cycle in range(1, self.max_cycle+1):
-            spins, eps, c, occ = self._diagonalize(f)
+            trial = f
+            spins, eps, c, occ = self._diagonalize(f, spins if mom else None)
             v = self._veff(spins)
             e1 = self._fac*float((h*spins).sum())
             e2 = .5*self._fac*float((v*spins).sum())
@@ -213,7 +238,12 @@ class _ValenceSCF(lib.StreamObject):
                 self.converged = True
                 break
             prev = energy
-            f = diis.update(f, err)
+            if self.level_shift:
+                f -= self.level_shift*spins
+            if self.damp and cycle <= 15 and residual > 1.e-2:
+                f = self.damp*trial+(1-self.damp)*f
+            else:
+                f = diis.update(f, err)
         self.cycles, self.e_tot = cycle, energy
         self.scf_summary = dict(e1=e1, e2=e2, nuc=self._nuc, residual=residual)
         # Recompute orbital energies from the final physical Fock matrix.
@@ -233,6 +263,10 @@ class _ValenceSCF(lib.StreamObject):
         self.mo_occ = occ.astype(float) if self.unrestricted else 2.*occ[0]
         if not self.converged:
             raise RuntimeError(f'NDO: unconverged SCF in {cycle} cycles, residual {residual:.3g}')
+        self.scf_summary['mom'] = bool(mom)
+        self.scf_summary['gaps'] = tuple(
+            float(e[n]-e[n-1]) if 0 < n < self.nao else None
+            for e, n in zip(eps, self._occupied))
         return energy
 
     def make_rdm1(self):

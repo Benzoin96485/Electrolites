@@ -43,6 +43,8 @@ class NDO(_ValenceSCF):
             _scale('pp_sigma', pp_sigma, 1.267 if spectrum and self.method != 'CNDO/S' else 1.),
             _scale('pp_pi', pp_pi, .585 if spectrum else 1.))
         self._init_scf(mol, backend, parameters, unrestricted)
+        if not spectrum and any(a.nbf > 4 for a in self._atoms):
+            self.damp = .8
 
     def _atom(self, symbol):
         return _parameters(symbol, self.method, self.parameters.get(symbol))
