@@ -61,6 +61,7 @@ from pyscf.lib import logger
 
 from electrolites import mrpt2_sym as M
 from electrolites._population import host
+from electrolites.frozen_core import check_frozen
 from electrolites.nevpt2_gpu import _Excitations
 
 CLASSES = 'ABCDEFGH'
@@ -1267,6 +1268,7 @@ class CASPT2(lib.StreamObject):
             log.info('%s: spin contamination removed from the CAS '
                      'vector: %.2e', self.__class__.__name__, removed)
         mo, ci, f, h = self.canonicalize(mo, ci)
+        check_frozen(f, nf, ncore, ncas, self._fock_dm1(mo, ci))
         nmo = mo.shape[1]
         nc, n, nv = ncore - nf, ncas, nmo - nocc
         corr = slice(nf, nmo)
