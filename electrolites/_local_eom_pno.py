@@ -55,6 +55,16 @@ def _reference_eris(cc):
     return eris
 
 
+def _validate_fragments(s):
+    """Ordinary multilevel pair thresholds preserve the CCSD equations."""
+    plan = getattr(s, 'fragment_plan', None)
+    if plan is not None:
+        from .dlpno.fragments import FragmentPlan
+        if (type(plan) is not FragmentPlan or plan.subsystem is not None or plan.weak_only
+                or not hasattr(plan, 'lmo_fragments')):
+            raise ValueError('expected standard CCSD fragment thresholds')
+
+
 def back_transform(solver, *, missing='mp2', backend='cpu'):
     """Convert a finished restricted DLPNO-CCSD solver to a fitted EOM reference.
 
@@ -73,9 +83,9 @@ def back_transform(solver, *, missing='mp2', backend='cpu'):
         raise ValueError('expected a completed restricted DLPNO-CCSD calculation')
     mf = s.mf.to_cpu() if getattr(s.mf, 'device', None) == 'gpu' else s.mf
     occ = _array(mf.mo_occ, 'MO occupations')
-    if (not mf.converged or occ.ndim != 1 or not np.isin(occ, [0., 2.]).all()
-            or getattr(s, 'fragment_plan', None) is not None):
-        raise ValueError('back-transformation requires a converged, unfragmented RHF reference')
+    if not mf.converged or occ.ndim != 1 or not np.isin(occ, [0., 2.]).all():
+        raise ValueError('back-transformation requires a converged RHF reference')
+    _validate_fragments(s)
     orb, n = s.orb, s.n
     nc = orb.ncore
     mo = _array(mf.mo_coeff, 'MO coefficients')

@@ -6,6 +6,7 @@ import numpy as np
 from pyscf import df, lib, scf
 from pyscf.cc import dfuccsd
 
+from ._local_eom_pno import _validate_fragments
 from ._local_eom_ri_factors import _pair
 from ._local_eom_space import _array, _matrix, _rotate, _sector
 from ._local_ueom_space import (AttachmentSpace, SpinSpace, _dimensions,
@@ -124,8 +125,9 @@ def back_transform(solver, *, missing='mp2', backend='cpu'):
         raise ValueError("backend must be 'cpu' or 'gpu', missing 'mp2' or 'zero'")
     s = getattr(solver, 'solver', solver)
     if (not isinstance(s, RefUDLPNO) or 'ccsd' not in s.e or not hasattr(s, 'T1')
-            or not s.mf.converged or s.nda < 1 or getattr(s, 'fragment_plan', None) is not None):
-        raise ValueError('expected a completed unfragmented open-shell DLPNO-CCSD calculation')
+            or not s.mf.converged or s.nda < 1):
+        raise ValueError('expected a completed open-shell DLPNO-CCSD calculation')
+    _validate_fragments(s)
     mf = _reference(s)
     aux = s.auxmol.basis
     cc = dfuccsd.DFUCCSD(mf, frozen=s.ncore)

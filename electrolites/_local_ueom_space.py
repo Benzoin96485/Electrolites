@@ -303,15 +303,16 @@ def full_space(cc, spin, *, sector='IP'):
     return SpinSpace(spin, tuple(map(np.eye, o)), v, blocks)
 
 
-def _attachment(cc, spin, u, v, cutoff, min_rank):
+def _attachment(t2, spin, u, v, threshold, min_rank):
     """Natural particle spaces conditional on each localized spin hole."""
     s = _spin(spin)
-    ab = _rotate(_array(cc.t2[1], 'mixed-spin T2'), u[0], u[1])
+    ab = _rotate(_array(t2[1], 'mixed-spin T2'), u[0], u[1])
     blocks = []
     for h in (s, 1-s):
-        same = _rotate(_array(cc.t2[2*h], 'same-spin T2'), u[h])
+        same = _rotate(_array(t2[2*h], 'same-spin T2'), u[h])
         mixed = ab if h == 0 else ab.transpose(1, 0, 3, 2)
-        for a, b in zip(same, mixed):
+        for i, (a, b) in enumerate(zip(same, mixed)):
+            cutoff = threshold(i, i)
             d = np.einsum('jab,jcb->ac', a, a) + np.einsum('jab,jcb->ac', b, b)
             q = _natural(d, cutoff, min_rank)
             if h == s:
@@ -327,7 +328,7 @@ def pno_space(cc, spin, *, sector='IP', cutoff=1e-7, min_rank=1, rotation=None,
     """Use T2 virtual densities conditional on a pair of holes (IP) or one hole (EA)."""
     if not getattr(cc, 'converged', False):
         raise RuntimeError('converge UCCSD before constructing PNOs')
-    s = _spin(spin)
+    _spin(spin)
     o, v = _dimensions(cc)
     min_rank = _integer(min_rank, 'min_rank', 0)
     if min_rank > min(v):
@@ -342,12 +343,20 @@ def pno_space(cc, spin, *, sector='IP', cutoff=1e-7, min_rank=1, rotation=None,
     u = tuple(_matrix(a, n, 'LMOs') for a, n in zip(rotation, o))
     if any(a.shape[1] != len(a) for a in u):
         raise ValueError('expected square occupied rotations')
-    if _sector(sector) == 'EA':
-        if pair_cutoff:
-            raise ValueError('pair_cutoff is defined only for IP')
-        return _attachment(cc, spin, u, v, cutoff, min_rank)
-    ss = _rotate(_array(cc.t2[2*s], 'same-spin T2'), u[s])
-    ab = _array(cc.t2[1], 'mixed-spin T2')
+    sec = _sector(sector)
+    if sec == 'EA' and pair_cutoff:
+        raise ValueError('pair_cutoff is defined only for IP')
+    return _density_space(cc.t2, spin, sec, u, v, lambda i, j: cutoff, min_rank, pair_cutoff)
+
+
+def _density_space(t2, spin, sec, u, v, threshold, min_rank, pair_cutoff=0.):
+    """Use one occupation threshold per pair (IP) or spin hole (EA)."""
+    if sec == 'EA':
+        return _attachment(t2, spin, u, v, threshold, min_rank)
+    s = _spin(spin)
+    o = tuple(map(len, u))
+    ss = _rotate(_array(t2[2*s], 'same-spin T2'), u[s])
+    ab = _array(t2[1], 'mixed-spin T2')
     if s:
         ab = ab.transpose(1, 0, 3, 2)
     su = _rotate(ab, u[s], u[1-s])
@@ -356,6 +365,6 @@ def pno_space(cc, spin, *, sector='IP', cutoff=1e-7, min_rank=1, rotation=None,
         t = (ss if same else su)[i, j]
         d = t.T @ t
         q = (np.empty((len(d), 0)) if d.trace() < pair_cutoff
-             else _natural(d, cutoff, min_rank))
+             else _natural(d, threshold(i, j), min_rank))
         blocks.append(q)
     return SpinSpace(spin, u, v, tuple(blocks))
