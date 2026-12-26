@@ -258,6 +258,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [DLPNO hyperfine tensors](docs/M5_DLPNO_HFC.md) | `dlpno_hfc` [E] | DLPNO-CCSD spin densities, hyperfine and electric field gradient tensors |
 | [Cluster in molecule](docs/M5_CIM.md) | `cim` [E] | RHF energies with MP2, CCSD(T) and DLPNO-CCSD(T) clusters |
 | [CCSD polarizabilities](docs/M3_CC_POLARIZABILITY.md) | `cc_polarizability` [E] | Static, real and imaginary frequencies, orbital-unrelaxed |
+| [CCSD magnetic properties](docs/M6_CC_MAGNETIC.md) | `cc_magnetic` [E] | Shieldings, g, hyperfine, spin–spin D and Fermi-contact J, small molecules |
 | [Continuum solvation of correlated methods](docs/M3_SOLVENT_CORR.md) | `solvent_corr` [E] | MP2, double hybrids, OO-MP2 and RPA with gradients, CCSD(T) energies in four coupling schemes |
 | [MP2 and double-hybrid magnetic properties](docs/M3_MP2_MAGNETIC.md) | `mp2_magnetic` [E] | GIAO NMR and g tensors, hyperfine and field gradients |
 | G0W0 quasiparticle energies (analytic continuation) | `enable('gw')` [E] | 8–13x |

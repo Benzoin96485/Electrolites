@@ -254,7 +254,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | E02 | QCISD(T), CCD, BCCD, CEPA, CPF, ACPF, AQCC, pCC, OOCCD, CISD/CISDT | M3, M5 | [CCD, CISD, QCISD(T), CEPA(0), CEPA(1), ACPF, ACPF/2, NACPF, AQCC and NCEPA/1 to 3](M5_CC_FAMILY.md), [pCCSD, BCCD, BCCD(T) and OOCCD](M5_PCCSD.md) and [CISDT](M5_CC_TRIPLES.md) for RHF and UHF (NCEPA/2 and 3 for RHF). OOCCD(T), CPF, NCPF, and gradients of the newer methods remain open. |
 | E03 | CC2, CC3, CCSDT-n, CCSDT, CCSDTQ | M5 | [CC2, CC3, CCSDT-1/2/3/4 and CCSDT](M5_CC_TRIPLES.md) energies. CCSDTQ and gradients remain open. |
 | E04 | Analytic CC and CEPA gradients | M2, M5 | RCCSD, CCSD(T) and UCC, then the Lagrangian for each higher-order method. Require blocked densities for the scalable implementation. [MP3, MP4, CCD, CISD, QCISD(T), CEPA, ACPF and AQCC gradients](M6_CC_FAMILY_GRAD.md) are available for RHF and UHF. |
-| E05 | CC electric, magnetic and second-order response | M3, M5 | [Static and dynamic CCSD dipole polarizabilities](M3_CC_POLARIZABILITY.md). NMR, EPR and CC2/CC3 response remain open. |
+| E05 | CC electric, magnetic and second-order response | M3, M5 | [Static and dynamic CCSD dipole polarizabilities](M3_CC_POLARIZABILITY.md). [CCSD shieldings, g, hyperfine, spin–spin D and Fermi-contact J](M6_CC_MAGNETIC.md) for small molecules. CCSD(T), CC2 and CC3 response remain open. |
 | E06 | CIM-MP2, CIM-CC and CIM-DLPNO | M5 | [CIM energies](M5_CIM.md) for RHF with MP2, CCSD(T) and DLPNO-CCSD(T) clusters, one process per GPU. The domains are our own. Open shells, the published domains and tests on several GPUs remain open. |
 | E07 | MRCC interface | M6 | Validate external invocation, input and result conventions, and version or failure handling. |
 
@@ -315,13 +315,13 @@ IDs below use the section letter and row number in the [original comparison](ORC
 
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
-| I01 | SCF, CC and QDPT g-tensors | M2, M5 | QDPT and [SCF response](M3_EPR_RESPONSE.md) g tensors, also for [MP2 and double hybrids](M3_MP2_MAGNETIC.md). CC response remains open. |
-| I02 | Hyperfine, SOC0, FC/SD derivatives and EFG | M1, M2, M5 | FC, SD, EFG, [second-order SOC and its gauge correction](M3_EPR_RESPONSE.md), also for [MP2 and double hybrids](M3_MP2_MAGNETIC.md). The two-electron gauge term for CAS states and property gradients remain open. |
+| I01 | SCF, CC and QDPT g-tensors | M2, M5 | QDPT and [SCF response](M3_EPR_RESPONSE.md) g tensors, also for [MP2 and double hybrids](M3_MP2_MAGNETIC.md). [CCSD response](M6_CC_MAGNETIC.md) for small molecules. |
+| I02 | Hyperfine, SOC0, FC/SD derivatives and EFG | M1, M2, M5 | FC, SD, EFG, [second-order SOC and its gauge correction](M3_EPR_RESPONSE.md), also for [MP2 and double hybrids](M3_MP2_MAGNETIC.md) and [CCSD](M6_CC_MAGNETIC.md). The two-electron gauge term for CAS states and property gradients remain open. |
 | I03 | Spin–spin and SOC ZFS, CP and QDPT | M2, M3 | QDPT, and [spin–spin and coupled-perturbed SOC contributions](M3_EPR_RESPONSE.md) for SCF references. |
 | I04 | Magnetizability with meta-GGA, PCM and ECPs | M3 | [GIAO magnetizabilities](M3_MAGNETIZABILITY.md) from HF to range-separated hybrids and meta-GGA. PCM and ECPs remain open. |
 | I05 | NMR meta-GGA/RSH, NICS, paramagnetic shifts, decomposition and spectra | M1, M3, M5 | [Meta-GGA and range-separated shieldings, NICS](M3_NMR.md) for closed and open shells. Paramagnetic NMR, decomposition and spectra remain open. |
 | I06 | Spin-rotation constants | M3 | [Done in vacuum with all electrons](M3_MAGNETIZABILITY.md): spin-rotation and rotational g tensors. |
-| I07 | RSH spin–spin coupling and unrestricted/CC FC-J | M3, M5 | [Range-separated and unrestricted couplings](M3_NMR.md). Coupled-cluster Fermi contact remains open. |
+| I07 | RSH spin–spin coupling and unrestricted/CC FC-J | M3, M5 | [Range-separated and unrestricted couplings](M3_NMR.md). [CCSD Fermi contact](M6_CC_MAGNETIC.md) for RHF and UHF. The other coupled-cluster terms remain open. |
 | I08 | Mössbauer shifts and quadrupole splitting | M1, M3 | Electronic density at the nucleus and EFG first, then isotope and calibration under the specified Hamiltonian. |
 | I09 | Broken-symmetry exchange and decomposition | M1, M3 | [Pair estimates and multicenter fits](M3_MULTICENTER_EXCHANGE.md), and [spin levels, projected hyperfine tensors, magnetic orbitals per pair and the decomposition of J](M3_EXCHANGE_ANALYSIS.md). Transition-metal networks and the published multicenter recomposition remain open. |
 | I10 | SINGLE/POLY_ANISO, magnetic relaxation and MCD | M3, M4, M5 | [Single-center finite-field MCD](M3_MCD.md), and [pseudospin Hamiltonians, crystal-field parameters and coupled centers](M3_ANISO.md). Magnetic relaxation remains open. |
