@@ -9,6 +9,7 @@ from pyscf import dft, gto, scf
 from pyscf.data import nist
 from pyscf.scf import addons
 
+from benchmarks import dcdcas as cas_benchmark
 from benchmarks import epr_response as benchmark
 from electrolites import epr_response as epr
 
@@ -144,6 +145,12 @@ def test_orca(case):
     for a, o in zip(r.A, c['nuclei']):
         v = np.array(o['axes'])
         np.testing.assert_allclose(np.diag(v.T @ a @ v), o['gauge'], atol=2e-3)
+
+
+def test_orca_cas():
+    """The part printed for DCD-CAS(2), here with effective charges (at most 0.007 MHz)."""
+    d = cas_benchmark.compare(cas_benchmark.load()['NH2'])['kramers']
+    assert d['gauge'] < 1.5e-5
 
 
 def test_gpu():

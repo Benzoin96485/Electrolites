@@ -76,14 +76,12 @@ atomic triplets, never remove an orbital.
 ### Spin-dependent properties
 
 ```python
-from electrolites import aniso
 from electrolites.kramers import kramers_tensors
 
 so = res.spin_orbit()                    # SOC, a qdpt.Interaction
 both = so.with_spin_spin()               # adds direct spin-spin coupling
 both.levels_cm
 both.zfs(parent=0).tensor_cm             # D tensor, isolated multiplet, S >= 1
-aniso.SpinOrbitModel.from_qdpt(both).levels([0, 0, 7.])      # cm^-1 in a field (T)
 both.powder_moment(4., 7., order=9)      # mu_B at 4 K and 7 T
 
 k = kramers_tensors(so, first=0, atoms=[0, 1])               # odd electron number

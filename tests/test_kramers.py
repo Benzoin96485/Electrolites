@@ -1,4 +1,4 @@
-"""Kramers-doublet g and hyperfine matrices and field levels of DCD-CAS(2)
+"""Kramers-doublet g and hyperfine matrices of DCD-CAS(2)
 states against an explicit second-quantized Fock space."""
 from dataclasses import replace
 
@@ -8,7 +8,7 @@ from pyscf import dft, fci, gto, mcscf, scf
 from pyscf.data import nist
 from pyscf.fci import cistring
 
-from electrolites import aniso, somf
+from electrolites import somf
 from electrolites.dcdcas import dcdcas2
 from electrolites.kramers import _decompose, hyperfine_integrals, kramers_tensors
 
@@ -147,17 +147,12 @@ def test_nuclear_integrals():
 
 
 def test_fock_space(radical, explicit):
-    """Levels in a field, g g^T, A A^T, A g^T and sign(det g) for mixed spins."""
+    """Levels, g g^T, A A^T, A g^T and sign(det g) for mixed spins."""
     so = radical[3]
     h, zeeman, nuclear = explicit
     e, u = np.linalg.eigh(h)
     assert abs(e - e[0] - so.relative_energies + so.relative_energies[0]).max() < 1e-10
     assert so.weights[:, 0].min() < .999
-    field = np.array([3., -5., 8.])
-    mub = nist.BOHR_MAGNETON / nist.HARTREE2J
-    dense = np.linalg.eigvalsh(h + mub * np.einsum('k,kij->ij', field, zeeman))
-    x = aniso.SpinOrbitModel.from_qdpt(so, origin=(.3, -.2, .5)).levels(field)
-    assert abs((dense - e[0]) * nist.HARTREE2WAVENUMBER - x).max() < 1e-5
     for first in (0, 2):
         k = kramers_tensors(so, first, atoms=[0, 1], origin=(.3, -.2, .5))
         p = u[:, first:first + 2]

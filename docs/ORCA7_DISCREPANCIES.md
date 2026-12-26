@@ -2223,6 +2223,9 @@ the linked document. Unless stated, the internal cause in ORCA is unknown.
 | [AC0](M4_AC0.md#orca-700) | V0_ia is zero for a triplet with two electrons in two orbitals. The N₂ energy with RI depends on the CASSCF threshold. | The slope of the full connection gives −6.9e-3 Eh. ORCA without RI agrees with ours for N₂. |
 | [Polar surface](M1_POLAR_SURFACE.md#comparison-with-orca-700) | Hydrogens count as attached only in a narrow distance range. | Scans of O–H and N–H distances. |
 | [ROHF variants](M1_ROHF_VARIANTS.md) | `ROHF_Mode 2` energies are 0.9 to 5.6 mEh too high. SAHF for s¹pᴺ uses the molecular spin. | Applying the occupations twice reproduces the first within 2e-8 Eh, the second is reproduced within 1e-10 Eh. |
+| [ct-MC-PDFT with CI](M4_CAS_SRDFT.md) | CI-ctPBE and CI-ctPBE0 differ by up to 6 and 13 mEh. | A missing derivative with respect to the on-top density reproduces the difference. |
+| [Short-range PBE](M4_CAS_SRDFT.md) | Energies differ from ours by about 0.02 mEh. | Probably the rounded b = 0.21951 printed in the original articles. We use the PBE constants. |
+| [IH-FSMR](M3_STEOM.md) | Frozen-core N₂ is about 1 mEh too low. | Our values are those printed by Meissner. Origin in ORCA unknown. |
 
 The same work found errors in reference codes: missing long-range exchange
 in the restricted `gen_response(hermi=2)` of GPU4PySCF 1.8.1, mixing of
