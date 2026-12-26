@@ -9,6 +9,47 @@ from . import csf_rohf
 from ._population import array_module, host
 
 
+def _cached_scf(mf, xp):
+    """Use two exact Coulomb/exchange matrices only during SCF at one point."""
+    mol = mf.mol
+    if ('get_jk' in vars(mf)
+            or not type(mf).__module__.startswith(('pyscf.scf.', 'gpu4pyscf.scf.'))
+            or getattr(mf, 'with_df', None) is not None):
+        raise ValueError('cache_jk requires a plain molecular HF reference')
+    n = mol.nao
+    m = n*(n+1)//2
+    size = 16*m*m
+    if size > 64*2**20 or 2*size > mf.max_memory*1.e6:
+        raise MemoryError('cache_jk exceeds 64 MiB or max_memory, disable cache_jk')
+
+    # Ordered lower AO pairs. For a real symmetric D, the effective K
+    # kernel in this basis is [(pr|qs)+(ps|qr)]/2. Give diagonal pairs
+    # weight one and off-diagonal pairs weight two for both J and K.
+    p, q = np.tril_indices(n)
+    pair = np.empty((n, n), dtype=np.int32)
+    pair[p, q] = pair[q, p] = np.arange(m)
+    jk = np.empty((2*m, m))
+    jk[:m] = mol.intor('int2e', aosym='s4')
+    for first in range(0, m, 32):
+        rows = slice(first, first+32)
+        r, s = p[rows, None], q[rows, None]
+        jk[m+first:m+first+32] = .5*(jk[pair[r, p], pair[s, q]] + jk[pair[r, q], pair[s, p]])
+    packed = xp.asarray(jk)
+    weight = xp.asarray(np.where(p == q, 1., 2.))
+    p, q = xp.asarray(p), xp.asarray(q)
+    j, k = xp.asarray(pair), xp.asarray(pair+m)
+
+    def get_jk(geometry, dm, hermi=1):
+        if geometry is not mol or hermi != 1:
+            raise ValueError('cached J/K requires symmetric densities at the same geometry')
+        values = (dm[..., p, q]*weight) @ packed.T
+        return values[..., j], values[..., k]
+
+    cached = mf.copy()
+    cached.get_jk = get_jk
+    return cached
+
+
 def _guess(c, cross, s):
     """Project the central orbitals into the displaced AO span, then Löwdin."""
     x = np.linalg.solve(s, cross.T @ c)
@@ -93,7 +134,7 @@ def _same_branch(center, point):
 
 def numerical_gradient(mf, reference, *, step=.005, order=4, atmlst=None,
                        conv_tol_grad=1.e-10, max_cycle=500, min_overlap=.95,
-                       root_gap_tol=1.e-6, return_info=False, **options):
+                       root_gap_tol=1.e-6, cache_jk=False, return_info=False, **options):
     """Numerical derivative of a stationary CSF-ROPT2 energy in Eh/bohr.
 
     Each displaced CSF-ROHF is optimized from the projected central
@@ -107,12 +148,19 @@ def numerical_gradient(mf, reference, *, step=.005, order=4, atmlst=None,
     perturbative poles. Rank changes, branch changes and unconverged
     points raise before any derivative is returned.
 
+    ``cache_jk=True`` builds exact AO Coulomb and exchange matrices
+    once per displaced SCF for small plain HF references. The cache is
+    limited to 64 MiB. Each energy and stationary point is still checked
+    with the original mean-field J/K implementation.
+
     ``return_info=True`` returns a dictionary containing ``gradient``,
     its reference, internal and external components, all eight class
     gradients, the central result and per-displacement diagnostics.
     """
     from .csf_ropt2 import kernel
 
+    if not isinstance(cache_jk, bool):
+        raise ValueError('cache_jk must be a boolean')
     if order not in (2, 4) or not 0. < step < np.inf:
         raise ValueError('expected order 2 or 4 and positive finite step in bohr')
     if not 0. < min_overlap <= 1. or not 0. < root_gap_tol < np.inf:
@@ -155,8 +203,9 @@ def numerical_gradient(mf, reference, *, step=.005, order=4, atmlst=None,
         trial.chkfile = None
         cross = gto.intor_cross('int1e_ovlp', mol, moved)
         guess = _guess(c, cross, host(trial.get_ovlp()))
-        result = csf_rohf.scf(trial, pattern, mo_coeff=xp.asarray(guess), update='rotate',
-                              conv_tol=1.e-12, conv_tol_grad=conv_tol_grad, max_cycle=max_cycle)
+        result = csf_rohf.scf(_cached_scf(trial, xp) if cache_jk else trial, pattern,
+                              mo_coeff=xp.asarray(guess), update='rotate', conv_tol=1.e-12,
+                              conv_tol_grad=conv_tol_grad, max_cycle=max_cycle)
         aligned, shell = _align(c, host(result['mo_coeff']), cross, shells, min_overlap)
         # Report a requested fallback at the center only. Any change
         # of the fallback flag on the stencil is an error below.
@@ -165,6 +214,8 @@ def numerical_gradient(mf, reference, *, step=.005, order=4, atmlst=None,
                 warnings.filterwarnings('ignore', message='CISD reference weight .* below',
                                         category=RuntimeWarning)
             point = kernel(trial, dict(result, mo_coeff=xp.asarray(aligned)), **options)
+        if cache_jk and point['residual'] > conv_tol_grad:
+            raise ValueError('orbital residual exceeds conv_tol_grad with the original J/K')
         gap = _isolated(point, root_gap_tol)
         _same_branch(center, point)
         m = c[:, :closed+n].T @ cross @ host(point['mo_coeff'])[:, :closed+n]
