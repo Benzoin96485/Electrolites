@@ -8,6 +8,10 @@ DLPNO-CCSD. The equations below are an explicit Electrolites projection.
 Agreement with a particular published or ORCA excited-state domain
 prescription has yet to be established.
 
+[Spin-resolved neutral transition densities](M3_LOCAL_UEE_PAIR_DENSITY.md)
+provide unrelaxed length-gauge intensities and separate controls for
+the bra and both excited-state projections.
+
 The neutral model keeps \(M_s\). It does not project onto a pure total
 spin \(S\) or provide spin-flip roots. A local ground-state right
 amplitude remains fixed throughout. Converging the neutral projection,

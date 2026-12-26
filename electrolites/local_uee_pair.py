@@ -35,6 +35,7 @@ class Roots:
     _reference: pair.PairReference = field(repr=False, compare=False)
     full_residual: np.ndarray | None = None
     cache_bytes: int = 0
+    absorption: object = None
     external = None
 
     @property
@@ -157,9 +158,31 @@ class Problem:
         y = self._op.apply(np.atleast_2d(x), left)
         return y[0] if x.ndim == 1 else y
 
+    def absorption(self, roots, *, bra=None, tol=1e-9, max_cycle=100, check_full=False):
+        """Contract active spin densities for paired roots and a fixed-T bra.
+
+        If bra is omitted, reuse the preparation of the excited-state space
+        to solve its bra equation. check_full adds a full bra residual.
+        """
+        from ._local_uee_pair_density import absorption
+        return absorption(self, roots, bra=bra, tol=tol, max_cycle=max_cycle,
+                          check_full=check_full)
+
     def solve(self, space, nroots=1, *, method='davidson', tol=1e-8, max_cycle=100,
-              max_space=40, left=False, check_full=False):
-        """Lowest spin-conserving roots in the specified determinant space."""
+              max_space=40, left=False, check_full=False, properties=False):
+        """Lowest spin-conserving roots in the specified determinant space.
+
+        Pass properties='fixed_t' to solve for a bra in the same space
+        or supply a local_ueom_pair_dyson.Bra with its own domains.
+        """
+        bra = None
+        if properties is not False:
+            from .local_ueom_pair_dyson import Bra
+            if isinstance(properties, Bra) and properties.reference is self.reference:
+                bra = properties
+            elif not isinstance(properties, str) or properties != 'fixed_t':
+                raise ValueError("use properties='fixed_t' or a Lambda bra on this reference")
+            left = True
         for n, name in ((nroots, 'nroots'), (max_cycle, 'max_cycle'), (max_space, 'max_space')):
             _integer(n, name)
         if method not in ('dense', 'davidson') or not np.isfinite(tol) or tol <= 0:
@@ -191,8 +214,13 @@ class Problem:
             raise RuntimeError(f'EE residuals {error} exceed tolerance')
         weights = np.sum(r[:, :space.ns]**2, axis=1)
         full = assess(self._direct, (r, dual), energies=e)[0] if check_full else None
-        return Roots(space, self.reference.e_reference, e, r, dual, weights, error,
-                     self.reference, full, self.cache_bytes)
+        roots = Roots(space, self.reference.e_reference, e, r, dual, weights, error,
+                      self.reference, full, self.cache_bytes)
+        if properties is not False:
+            a = self.absorption(roots, bra=bra, tol=min(tol, 1e-9), max_cycle=max_cycle,
+                                check_full=check_full)
+            roots = replace(roots, absorption=a)
+        return roots
 
     def refine(self, space, nroots=1, *, target, add=1, max_steps=10, coverage=1., **options):
         """Grow both particle frames by the leading omitted residual modes.
