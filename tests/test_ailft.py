@@ -4,9 +4,11 @@ Run from the repository root. The stored ORCA 7.0.0 comparison is
 benchmarks/ailft.py. See docs/M4_AILFT.md.
 """
 import numpy as np
+import pytest
 from numpy.testing import assert_allclose, assert_raises
 from pyscf import ao2mo, fci, gto, mcscf, scf
 from pyscf.data import nist
+from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
 
 from electrolites import ailft
@@ -269,3 +271,22 @@ if __name__ == '__main__':
         if key.startswith('test_'):
             func()
             print(key)
+
+
+@pytest.mark.parametrize('triplets,singlets,want', [
+    ((11459, 18301, 30361), (15226, 25663, 26096, 30225, 38060, 40414, 64245), (11076, 1019, 3649, 544)),
+    ((14455, 22002, 31909), (13408, 23707, 27021, 30725, 41156, 42588, 59720), (13548, 925, 2786, 1072)),
+    ((9066, 14936, 25129), (13825, 21696, 22958, 25243, 31266, 33191, 53574), (8581, 931, 3016, 733))])
+def test_published_d2_energy_fits(triplets, singlets, want):
+    """Multiplets of CrF4 and CrCl4 in cm-1 (Atanasov et al. 2012, Table 8), fitted to energies."""
+    def error(p):
+        dq, b, c = p
+        f4 = 63*c/5
+        v = np.diag([dq, dq, 0., dq, 0.])       # xy, yz, z2, xz, x2-y2
+        t, s = (np.linalg.eigvalsh(ailft.ligand_field_matrix(v, {2: 49*b+5*f4/9, 4: f4}, 2, k))
+                for k in (1, 0))
+        t, s = (e[np.r_[True, np.diff(e) > 1e-3]]-t[0] for e in (t, s))
+        return np.r_[t[1:]-triplets, s-singlets]
+    r = least_squares(error, (10000., 900., 3000.), x_scale=(1e4, 1e3, 1e3))
+    assert np.allclose(r.x, want[:3], atol=1.5)
+    assert np.isclose(np.sqrt(np.mean(r.fun**2)), want[3], atol=1)
