@@ -131,8 +131,14 @@ def test_guards(solution):
         mf.polarizability(tol=0.)
     with pytest.raises(ValueError):
         mf.TDA().kernel(nstates=500)
+    td = mf.TDDFT()
+    td.frozen = 1
     with pytest.raises(NotImplementedError):
-        mf.TDDFT()
+        td.gen_vind()
+    with pytest.raises(NotImplementedError):
+        td.kernel()
+    with pytest.raises(NotImplementedError):
+        mf.dRPA()
     with pytest.raises(NotImplementedError):
         mf.Hessian()
     mf.grids.weights[0] += .01
@@ -247,12 +253,21 @@ def test_checkpoint_response(name, device):
     np.testing.assert_allclose(td.oscillator_strength(), exact['strengths'], atol=1.e-6, rtol=0)
     a = mf.polarizability()
     np.testing.assert_allclose(a['dipole_dipole'], exact['alpha'], atol=2.e-5, rtol=0)
+    refpath = Path(__file__).parents[1]/'benchmarks/data/skala_casida_microsoft.json'
+    full = json.loads(refpath.read_text())['cases'][f'{name}-sto-3g']
+    expect = full['channels']['unrestricted' if mol.spin else 'singlet']
+    td = mf.CasidaTDDFT()
+    td.kernel(nstates=3)
+    np.testing.assert_allclose(td.e, expect['energies'], atol=1.e-6, rtol=0)
+    np.testing.assert_allclose(td.oscillator_strength(), expect['strengths'], atol=1.e-6, rtol=0)
+    np.testing.assert_allclose(mf.polarizability(.08j)['dipole_dipole'],
+                               expect['response'][3]['alpha'], atol=2.e-5, rtol=0)
 
 
 def test_iterative_roots():
     """Exercise the large-space solver without a checkpoint or LibXC."""
     from types import SimpleNamespace
-    from electrolites._skala_tda import _eigh
+    from electrolites._skala_td import _eigh
     n = 61
     d = np.linspace(.21, 3., n)
     d[:5] = [.15, .2, .2000001, .2000002, .2000003]
@@ -267,3 +282,96 @@ def test_iterative_roots():
     args.max_cycle = 1
     with pytest.raises(RuntimeError, match='converge'):
         _eigh(args, lambda z: z @ matrix, d, x0, 1.e-9)
+
+
+def _flatten_amplitude(amplitude, spin):
+    if spin:
+        return np.concatenate([a.ravel() for a in amplitude])
+    return amplitude.ravel()*np.sqrt(2.)
+
+
+def test_full_casida(solution):
+    """Verify both excitation blocks and the driven equation at complex frequency."""
+    mf = solution
+    spin = mf.mol.spin
+    for singlet in ([None] if spin else [True, False]):
+        tda = mf.TDA()
+        tda.singlet = singlet
+        vind, gaps = tda.gen_vind()
+        a = vind(np.eye(len(gaps))).T
+        b = a-np.diag(gaps)
+        liouvillian = np.block([[a, b], [-b, -a]])
+        roots = np.linalg.eigvals(liouvillian)
+        assert np.max(abs(roots.imag)) < 1.e-9
+        td = mf.TDDFT()
+        td.singlet, td.conv_tol = singlet, 1.e-9
+        energies, xy = td.kernel(nstates=len(gaps))
+        np.testing.assert_allclose(energies, np.sort(roots.real)[len(gaps):], atol=1.e-10, rtol=0)
+        x, y = (np.stack([_flatten_amplitude(t[i], spin) for t in xy]) for i in (0, 1))
+        v = np.hstack((x, y))
+        np.testing.assert_allclose(v @ liouvillian.T, v*energies[:, None], atol=1.e-10, rtol=0)
+        np.testing.assert_allclose(x @ x.T-y @ y.T, np.eye(len(gaps)), atol=1.e-10, rtol=0)
+        assert np.max(td.residuals) < 1.e-9
+        if singlet is False:
+            np.testing.assert_array_equal(td.oscillator_strength(), 0.)
+            continue
+        mu = td.transition_dipole()
+        for f in (.13, .13j, -.13):
+            spectral = mu.T @ ((2*energies/(energies**2-f**2))[:, None]*mu)
+            result = mf.polarizability(f, tol=1.e-10)
+            assert result['frequency'] == f
+            np.testing.assert_allclose(result['dipole_dipole'], spectral, atol=1.e-8, rtol=0)
+        with pytest.raises(RuntimeError, match='electric response'):
+            mf.polarizability(energies[0], tol=1.e-10)
+    for freq in (True, np.nan, np.inf, .05+.03j):
+        with pytest.raises(ValueError, match='frequency'):
+            mf.polarizability(freq)
+
+
+def test_casida_instability(solution, monkeypatch):
+    mf = solution
+    td = mf.TDDFT()
+    # A negative eigenvalue of the squared-frequency operator is an
+    # instability. The remaining positive roots must never hide it.
+    def unstable(_):
+        return (lambda x: -x), np.ones(4), (lambda x: x)
+    monkeypatch.setattr(td, '_actions', unstable)
+    with pytest.raises(RuntimeError, match='nonpositive'):
+        td.kernel(nstates=1)
+
+
+@pytest.mark.parametrize('device', ('cpu', 'cuda'))
+def test_casida_archive(device):
+    base = Path(__file__).parents[1]/'benchmarks/data'
+    ref = json.loads((base/'skala_casida_microsoft.json').read_text())
+    record = json.loads((base/f'skala_casida_{device}.json').read_text())
+    assert record['device'] == device and not record['reference'] and ref['reference']
+    assert ref['frequencies'] == record['frequencies'] == [
+        [0., 0.], [.05, 0.], [.08, 0.], [0., .08], [0., .3]]
+    assert ref['cases'].keys() == record['cases'].keys() == {
+        f'{name}-{basis}' for name in ('water', 'amidogen') for basis in ('sto-3g', 'def2-svp')}
+    for key, row in record['cases'].items():
+        other = ref['cases'][key]
+        assert all(other[k] == row[k] for k in ('atom', 'basis', 'spin', 'ngrid'))
+        assert abs(other['energy']-row['energy']) < 1.e-7
+        assert other['channels'].keys() == row['channels'].keys() == (
+            {'unrestricted'} if row['spin'] else {'singlet', 'triplet'})
+        for name, channel in row['channels'].items():
+            exact = other['channels'][name]
+            assert exact['skew'] < 1.e-7
+            assert len(channel['energies']) == 3 and max(channel['residuals']) <= 3.e-6
+            for k in ('energies', 'strengths', 'deexcitation'):
+                np.testing.assert_allclose(channel[k], exact[k], atol=1.e-6, rtol=0)
+            assert min(channel['deexcitation']) > 0
+            if name == 'triplet':
+                np.testing.assert_array_equal(channel['strengths'], 0.)
+                continue
+            assert len(channel['response']) == len(exact['response']) == 5
+            for r, t in zip(channel['response'], exact['response']):
+                assert t['spectral_error'] < 1.e-10
+                assert r['residual'] < 1.e-6 and r['reciprocity_error'] < 3.e-7
+                np.testing.assert_allclose(r['alpha'], t['alpha'], atol=5.e-5, rtol=0)
+            # Imaginary-axis polarizabilities decrease away from zero for
+            # a stable reference and real electric dipole transition moments.
+            traces = [np.trace(channel['response'][j]['alpha']) for j in (0, 3, 4)]
+            assert traces[0] > traces[1] > traces[2] > 0.

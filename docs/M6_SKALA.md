@@ -54,7 +54,7 @@ the XC energy. For optimization use the full gradient after convergence.
 The code supports real, all-electron molecules in a spherical basis
 without ghosts, periodicity or point-group symmetry. There is no
 density-fitted J or analytic nuclear Hessian. See the [response controls](M6_SKALA_RESPONSE.md)
-for induced potentials, static dipole polarizability and adiabatic TDA.
+for induced potentials, static and dynamic polarizability, adiabatic TDA and full Casida roots.
 
 ## Evaluation and derivatives
 

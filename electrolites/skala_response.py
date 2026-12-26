@@ -4,7 +4,7 @@ The density features have a linear AO map L.  Its adjoint wraps one
 full-grid Hessian action, L.T @ (H_xc @ (L @ dP)), per direction.  The
 autograd graph of the first derivative is local to one response closure.
 """
-from numbers import Integral, Real
+from numbers import Complex, Integral, Real
 
 import numpy as np
 
@@ -80,7 +80,7 @@ def xc_response(mf, dm, dm1):
 
 
 def _reference(mf, mo_coeff=None, mo_occ=None):
-    if not mf.converged:
+    if not mf.converged or mf.grids.coords is None or mf.grids.weights is None:
         raise RuntimeError('a converged Skala SCF is required for orbital response')
     if any(getattr(mf, name, None) is not None
            for name in ('with_x2c', 'with_solvent', 'mm_mol', 'with_df')):
@@ -142,15 +142,23 @@ def gen_response(mf, mo_coeff, mo_occ, *, singlet=None, with_j=True, hermi=0, ma
     return response
 
 
-def polarizability(mf, *, tol=1.e-7, max_cycle=80):
-    """Clamped-nuclei static dipole polarizability in a.u., with diagnostics."""
+def polarizability(mf, freq=0., *, tol=1.e-7, max_cycle=80):
+    """Clamped-nuclei dipole polarizability in a.u., with diagnostics."""
     from ._polar_response import susceptibility
 
     _reference(mf)
     if (not isinstance(tol, Real) or isinstance(tol, bool) or not np.isfinite(tol) or tol <= 0
             or not isinstance(max_cycle, Integral) or isinstance(max_cycle, bool) or max_cycle < 1):
         raise ValueError('use a positive tolerance and iteration limit')
+    if (not isinstance(freq, Complex) or isinstance(freq, bool) or not np.isfinite(freq)
+            or (freq.real and freq.imag)):
+        raise ValueError('use a real or purely imaginary frequency in atomic units')
     r = mf.mol.intor_symmetric('int1e_r', comp=3)
-    alpha, residual = susceptibility(mf, r, np, tol, max_cycle)
-    return dict(dipole_dipole=alpha, residual=residual,
+    try:
+        alpha, residual = susceptibility(mf, r, np, tol, max_cycle, freq)
+    except np.linalg.LinAlgError as exc:
+        raise RuntimeError('singular Skala electric response, check the driving frequency') from exc
+    if not np.isfinite(alpha).all():
+        raise RuntimeError('non-finite Skala response, check the driving frequency')
+    return dict(frequency=freq, dipole_dipole=alpha, residual=residual,
                 reciprocity_error=float(np.max(abs(alpha-alpha.T))))
