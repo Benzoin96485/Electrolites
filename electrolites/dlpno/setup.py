@@ -285,7 +285,8 @@ def compute_doi(mol, C_lmo, C_pao, grid=(25, 50), blksize=4096, need_uv=True):
 
 def dipole_pair_energies(orb, doi_iu, t_cut_do_pre, s_cut, bf_atom, atom_bfs):
     """Approximate SC-MP2 pair energies of distant pairs from dipole
-    integrals (Pinski EQ 17).  Returns (estimate, bound) matrices.
+    integrals (Pinski EQ 17).  Returns (estimate, bound) matrices. Both hold
+    the complete energy of the unordered pair at [i, j] and at [j, i].
 
     On the device: the dipole PAO domains of all LMOs are orthocanonicalised
     in one batch (pivoted Cholesky selection at S_CUT, as ``orthocanonicalize``)

@@ -151,6 +151,7 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
         t = self._tick('doi', t)
         self.dip_e, self.dip_b = su.dipole_pair_energies(
             orb, self.doi_iu, opt['T_CUT_DO_PRE'], opt['S_CUT'], self.bf_atom, self.atom_bfs)
+        self.dip_e = self.dip_e*self._distant_weights()
         self.mkn = su.mulliken_atom_pops(mol, S, L)
         t = self._tick('dipole', t)
         mask, dom = su.extended_domains(self)

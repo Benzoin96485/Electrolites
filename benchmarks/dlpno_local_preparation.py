@@ -89,7 +89,7 @@ def main():
     original_mask = ((oracle.doi_ij > oracle.opt['T_CUT_DO_IJ'])
                      | (abs(oracle.dip_b) > oracle.opt['T_CUT_PRE']) | np.eye(oracle.n, dtype=bool))
     original_exclusions = tuple((i, j) for i, j in su.mask_pairs(original_mask) if i < j)
-    original_tail = float(np.sum(oracle.dip_e[~original_mask]))
+    original_tail = float(np.sum(oracle.dip_e[np.triu(~original_mask)]))
     for settings in ({}, dict(coefficient_cut=1e-10, grid_radius=25., partition_radius=60.)):
         report['phase'] = 'local_setup'; save()
         local = LocalDLPNO(mf, c_lmo=orb.C_lmo, triples='t0', pno='loose', verbose=0,

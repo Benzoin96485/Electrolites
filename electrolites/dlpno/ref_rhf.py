@@ -1219,9 +1219,10 @@ def _screen_pairs(self, plan):
         mask = (self._initial_pair_mask if hasattr(self, '_initial_pair_mask') else
                 ((self.doi_ij > opt['T_CUT_DO_IJ']) | (np.abs(self.dip_b) > opt['T_CUT_PRE'])
                  | np.eye(n, dtype=bool)))
+        # dip_e[i, j] is the complete energy of the unordered pair, so sum i < j.
         # Keep both the local and dense dipole corrections on the response graph.
         dipole = (self._distant_tail_energy if hasattr(self, '_distant_tail_energy')
-                  else self.dip_e[~mask].sum())
+                  else self.dip_e[np.triu(~mask)].sum())
         self.de_dipole = dipole if getattr(self, '_response_replay', False) else float(dipole)
         t = time.perf_counter()
         # crude prescreening
