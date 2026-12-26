@@ -38,7 +38,7 @@ Error of the frozen-core MRCI energy for HF, 6-31G, CAS(8,5):
 | the same, rotated by 0.1 | 6.8e-3 | 2.4 |
 
 The check is part of `mrci`, `fic_mrci`, `fic_nevpt`, `dcdcas`, `ac0`, `caspt2_gpu`, `caspt2k`,
-`fic_nevpt2_gpu` and `mrpt2_multistate`.
+`fic_nevpt2_gpu`, `sci_nevpt2` and `mrpt2_multistate`.
 
 ## Choosing the core orbitals
 
@@ -59,7 +59,7 @@ The result is a CASCI for the new orbitals, not a new CASSCF minimum.
 
 ## Limits
 
-- PySCF CASCI and CASSCF objects with restricted orbitals only.
+- `separate_core` needs a PySCF CASCI or CASSCF object with restricted orbitals and a full CI vector.
 - The thresholds are a choice based on the table above, not derived.
 - A mixture of core orbitals with partially occupied active orbitals is not repaired.
 

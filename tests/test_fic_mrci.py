@@ -2,6 +2,7 @@
 
     python -m pytest tests/test_fic_mrci.py
 """
+import importlib.util
 import json
 from pathlib import Path
 
@@ -199,6 +200,24 @@ def test_undefined_factor():
         with pytest.raises(ValueError, match='correlated electron'):
             F._lambda(method, n)
     assert F._lambda('aqcc', 2) == F._lambda('acpf', 2) == 1.
+
+
+def test_published_curves():
+    """HF and N2 of Sivalingam et al. (2016) from stored energies, two of
+    which (uncontracted HF) are computed again."""
+    path = DATA.parents[1] / 'fic_mrci_curves.py'
+    spec = importlib.util.spec_from_file_location('fic_mrci_curves', path)
+    curves = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(curves)
+    cases = json.loads(curves.DATA.read_text())
+    for case in cases:
+        r, e = np.array(case['r']), np.array(case['e'])
+        mu = curves.MASS['integer'][case['molecule']]
+        new = curves.constants(r[:-1], e[:-1], mu, 8, e[-1])
+        assert np.all(abs(np.array(new) - case['published']) < [1e-4, 1e-2, .3, .1])
+    k = [cases[0]['r'].index(x) for x in (.9, .95)]
+    e = curves.uncontracted([cases[0]['r'][i] for i in k])
+    assert np.allclose(e, [cases[0]['e'][i] for i in k], atol=1e-7, rtol=0)
 
 
 def test_input_checks():
