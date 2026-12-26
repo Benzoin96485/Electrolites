@@ -23,6 +23,8 @@ class Step:
     sxd_equations: str | None = None
     km_residual: float | None = None
     unprojected_residual: float | None = None
+    solver: str = "diis"
+    step_lengths: tuple[float, ...] = ()
 
 
 def _ekt(f, numerator, metric):
@@ -239,6 +241,7 @@ class Transform:
         ccpt_singles="orca7",
         sxd_equations="km",
         diis_space=14,
+        solver="diis",
     ):
         g = self.g
         h = g.prepare(km)
@@ -279,6 +282,12 @@ class Transform:
         initial_norm2 = float(0.5 * np.sum((2 * two - two.swapaxes(2, 3)) * two))
         history = []
         alternate = name == "SXD" and sxd_equations == "orca7"
+        newton = None
+        lengths = []
+        if iterative and solver != "diis":
+            from ._mr_eom_newton import Newton, line_factor
+
+            newton = Newton(self, km, name, m1, m2, null, alternate)
         if alternate:
             from ._mr_eom_sxd import (
                 SXDQuadratic,
@@ -349,11 +358,30 @@ class Transform:
                     sxd_equations if name == "SXD" else None,
                     km_residual,
                     unprojected,
+                    solver if iterative else "perturbative",
+                    tuple(lengths),
                 )
             if it == maxiter:
                 break
-            ds, dt = self.den.step(r1 @ self.inverse_d, r2, m1, m2, name)
-            x = _diis(history, x, pack(ds, project(dt)), diis_space)
+            if newton is None:
+                ds, dt = self.den.step(r1 @ self.inverse_d, r2, m1, m2, name)
+                x = _diis(history, x, pack(ds, project(dt)), diis_space)
+            else:
+                residual = newton.pack(r1, r2)
+                ds, dt = newton.step(one, two, residual)
+                delta = pack(ds, project(dt))
+                factor = 1.0
+                if solver == "newton-line":
+                    trial = x + delta
+                    one[m1], two[m2] = trial[:n1], trial[n1:]
+                    _, _, a1, a2, _ = evaluate(g.partial)
+                    factor = line_factor(residual, newton.pack(a1, a2))
+                    if factor < 1e-12:
+                        raise RuntimeError(
+                            f"MR-EOM {name} Newton search stalled (residual {err:.3g})"
+                        )
+                lengths.append(factor)
+                x = x + factor * delta
         raise RuntimeError(
             f"MR-EOM {name} did not converge in {maxiter} iterations "
             f"(residual {err:.3g})"

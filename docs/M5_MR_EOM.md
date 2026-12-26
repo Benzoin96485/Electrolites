@@ -82,6 +82,14 @@ the incoming and outgoing exchange block. Override that choice with
 uses the outgoing block. `diis_space` sets the mixing history (14).
 Use `Step.unprojected_residual` to inspect the effect of pair selection.
 
+The [dense Newton option](M5_MR_EOM_NEWTON.md) computes an analytic
+Jacobian for any iterative stage, including the alternate SXD equations.
+Use e.g. `solver={"T": "newton-line", "SXD": "newton"}` to search the
+T step length, take full SXD steps and keep DIIS for U. The water
+example reaches different solutions of the same projected T equation.
+Compare unprojected residuals and state character before interpreting
+a converged spectrum.
+
 ### Core and virtual orbital selection
 
 The optional selection follows [ORCA 7, section 3.23.5](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/mreom.html)

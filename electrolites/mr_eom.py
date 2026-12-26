@@ -240,7 +240,9 @@ def _backend(n, algebra):
     return algebra
 
 
-def _integrals(mc, frozen, selected=None, algebra="auto", *, history=0, iterative=()):
+def _integrals(
+    mc, frozen, selected=None, algebra="auto", *, history=0, iterative=(), newton=()
+):
     c = _orbitals(mc, frozen) if selected is None else selected
     n = c.shape[1] - frozen
     algebra = _backend(n, algebra)
@@ -248,6 +250,10 @@ def _integrals(mc, frozen, selected=None, algebra="auto", *, history=0, iterativ
     no = nc + na
     nv = n - no
     memory = _solver_memory(n, mc.mol.nao, no, na, algebra)
+    if newton:
+        from ._mr_eom_newton import workspace
+
+        memory += workspace(n, nc, no, newton)
     if history:
         # Largest packed residual, two history arrays, stacking and the
         # least-squares work arrays. No history spans multiple steps.
@@ -260,8 +266,9 @@ def _integrals(mc, frozen, selected=None, algebra="auto", *, history=0, iterativ
         memory += 8 * 8 * history * size
     memory /= 1e6
     if not memory <= mc.max_memory:
+        kind = "rank-four and Newton" if newton else "rank-four"
         raise MemoryError(
-            f"MR-EOM {algebra} rank-four array budget is {memory:.2f} MB for {n} MOs, "
+            f"MR-EOM {algebra} {kind} array budget is {memory:.2f} MB for {n} MOs, "
             f"max_memory is {mc.max_memory} MB"
         )
     e, h = _core_hamiltonian(mc, c, frozen)
@@ -439,6 +446,7 @@ def kernel(
     excitations=None,
     u_vertex=None,
     diis_space=14,
+    solver="diis",
 ):
     """Compute state-universal MR-EOM spectra from a solved CAS reference.
 
@@ -457,6 +465,10 @@ def kernel(
     default is midpoint for the orca7 equations and outgoing for km.
     diis_space limits the number of Jacobi updates retained for mixing.
     Use 1 for plain Jacobi. A larger space can help slowly converging SXD.
+    solver='diis' uses those updates. 'newton' takes full dense Newton
+    steps and 'newton-line' minimizes the scaled residual on each ray.
+    Set e.g. solver={'T':'newton-line', 'SXD':'newton'} to override only
+    selected iterative stages. Different choices can reach different roots.
     singular_pt>0 holds low-occupation active T pairs at a projected EKT estimate.
     u_threshold selects active hole pairs for U. The default algebra uses
     explicit sectors for 2 to 6 correlated MOs, direct rank-four traces
@@ -520,6 +532,20 @@ def kernel(
     order = tuple(_CLASSES)
     stages = order[: order.index(level) + 1]
     iterative = tuple(name for name in stages if not ccpt or name == "U")
+    methods = ("diis", "newton", "newton-line")
+    if isinstance(solver, dict):
+        if not solver.keys() <= set(iterative):
+            raise ValueError("solver keys must refer to iterative MR-EOM stages")
+        options = solver
+    else:
+        if not isinstance(solver, str) or solver not in methods:
+            raise ValueError("solver must be 'diis', 'newton', 'newton-line' or a dict")
+        if not iterative and solver != "diis":
+            raise ValueError("No iterative MR-EOM stage available for Newton")
+        options = dict.fromkeys(iterative, solver)
+    if any(not isinstance(v, str) or v not in methods for v in options.values()):
+        raise ValueError("solver values must be 'diis', 'newton' or 'newton-line'")
+    newton = tuple(name for name in iterative if options.get(name, "diis") != "diis")
     history = min(int(diis_space), int(max_cycle) - 1)
     e, h, w = _integrals(
         mc,
@@ -527,7 +553,8 @@ def kernel(
         selection.mo_coeff if selection else None,
         algebra,
         history=history,
-        iterative=iterative,
+        iterative=tuple(name for name in iterative if name not in newton),
+        newton=newton,
     )
     n, nc = len(h), mc.ncore - frozen
     no = nc + mc.ncas
@@ -563,6 +590,7 @@ def kernel(
             ccpt_singles,
             sxd_equations,
             diis_space,
+            options.get(name, "diis"),
         )
         steps.append(step)
         if name == "T":

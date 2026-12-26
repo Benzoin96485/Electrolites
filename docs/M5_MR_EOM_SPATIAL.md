@@ -170,6 +170,8 @@ The last reported residuals were 0.037668207 and 0.005342936. The
 projected H₂O calculation also reached the limit at 0.009404111.
 The archive retains these as failures and excludes them from spectrum
 error statistics.
+An [independent solution and FCI control](M5_MR_EOM_NEWTON.md)
+finds distinct real T solutions for the projected water problem.
 
 A single-thread CPU measurement on Perlmutter took 43.41 s for CC
 and 16.60 s for CCPT on the 72-MO reference. The respective peak process
