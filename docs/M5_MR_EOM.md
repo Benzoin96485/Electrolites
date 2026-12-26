@@ -114,6 +114,53 @@ limit or include all third-party workspace. Exceeding a budget raises
 adjusting a cutoff automatically. The diagnostic can still inspect the
 window before the rank-four step.
 
+### State densities, absorption, circular dichroism and spin–orbit coupling
+
+Use the spin-free result from the first example.
+
+```python
+dm = mr_eom.density(spectrum, 0, ao=True)
+tdm = mr_eom.density(spectrum, 0, 1)
+prop = mr_eom.properties(spectrum, origin="mass")
+print(prop.state_dipoles, prop.final, prop.oscillator_strength)
+print(prop.rotatory_strength_cgs)
+mixed = mr_eom.state_interaction(spectrum)
+print(mixed.levels_cm, mixed.dipole().shape)
+```
+
+These properties use the **bare final CI vectors**. As discussed in the
+[ORCA 7 manual, section 3.23.1](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/mreom.html),
+the property operators omit all similarity transformations. The moments
+are unrelaxed and should be used for qualitative interpretation. They do
+not include wavefunction response or a transformation of the dipole
+operator by the coupled-cluster amplitudes.
+
+* `density(result, bra, ket)` returns the spin sum of
+  $\langle\mathrm{bra}|a^\dagger_p a_q|\mathrm{ket}\rangle$. The first
+  axis is the creation index. The default basis is the correlated MOs.
+  Omit `ket` to get the state density. `ao=True` includes both the
+  original and newly frozen core in diagonal densities. State indices
+  are zero-based positions in `result.states`.
+* `properties` defaults to the lowest-energy initial state. `final` lists
+  all higher states in request order. Spin-forbidden intensities are zero.
+  The length-form oscillator strength is $2\Delta E|\mathbf d|^2/3$,
+  with $\Delta E$ in Eh. `electric` gives the transition electric dipole
+  and `magnetic_imag` gives the imaginary part of the orbital magnetic
+  dipole, both in atomic units with the initial state on the left. The
+  rotatory strength is $-\mathbf d\cdot\mathrm{Im}\,\mathbf m$.
+  `rotatory_strength_cgs` converts to $10^{-40}$ esu² cm². The origin
+  defaults to the center of mass. `"charge"` and points in bohr are also
+  accepted. The length-gauge rotatory strengths can depend on this choice.
+* `state_interaction` uses [the existing QDPT solver](M2_CAS_QDPT.md)
+  for first-order spin–orbit mean-field (SOMF) coupling of all returned
+  multiplets. It uses the spin-free MR-EOM energies on the diagonal and
+  the density of the lowest returned state in the SOMF operator. Pass
+  `density_ao` to choose a different mean field. The default `method="exact"`
+  uses four-center Coulomb and exchange integrals. `mixed.soc` is in Eh.
+  `mixed.dipole()` gives the complex electric dipole matrix in the mixed
+  basis. `mixed.levels_cm` reports energies relative to the lowest mixed
+  level in cm⁻¹.
+
 ## Operator and metric conventions
 
 The implementation follows [Huntington's thesis, chapter 3](https://uwspace.uwaterloo.ca/items/8e294187-eb41-43f8-8468-a1e8781952fd)
@@ -320,6 +367,45 @@ Use a threshold series and inspect reference weights and state character
 before drawing spectroscopic conclusions. Root order can change. The
 replay reports index-wise differences without inferring state identities.
 
+### Property and SOC controls
+
+`benchmarks/data/mr_eom_properties_orca7.json` adds seven ORCA 7.0.0
+runs with `soc dosoc true PrintLevel 3 end` in the MRCI block. Five use
+T|T† and cover H6, H7, state-averaged H6, distorted CH3 and orbital-selected
+CH4. The carbon systems freeze C 1s. In each case the replay compares
+four state dipoles, two same-spin transitions, the printed SOC elements
+and every mixed level. One phase per final eigenvector aligns both
+transition moments. The SOC comparison uses element magnitudes because
+the states can have different phase conventions.
+
+| Largest absolute difference | T and T† | H6 U-CCPT | H6-SA SXD-CCPT |
+| --- | ---: | ---: | ---: |
+| State dipole component (a.u.) | 4.3e−8 | 3.35e−4 | 3.04e−4 |
+| Electric transition moment component (a.u.) | 5.0e−6 | 2.97e−5 | 5.31e−5 |
+| Magnetic transition moment component (a.u.) | 4.9e−6 | 5.18e−6 | 2.06e−5 |
+| Oscillator strength | 9.1e−10 | 5.41e−6 | 5.84e−5 |
+| Rotatory strength (10⁻⁴⁰ esu² cm²) | 4.8e−5 | 4.22e−5 | 1.07e−4 |
+| SOC element magnitude (cm⁻¹) | 5.7e−4 | 3.94e−4 | 3.14e−4 |
+| SOC level (cm⁻¹) | 1.3e−4 | 0.237 | 2.17 |
+
+The larger deviations after SXD and U include differences already present
+in the spin-free energies and eigenvectors. The T|T† comparison on CH4
+helps separate units and origins. At the center of mass the computed
+rotatory strengths are −3.244192 and 3.451104, compared with −3.24424
+and 3.45115 in ORCA. Replacing the library conversion factor 471.443640
+by 471.45 **in the diagnostic only** brings both within 0.0000051 of the
+printed values. This observation is consistent with rounded constants.
+The center of nuclear charge instead gives −3.286481 and 3.584400.
+
+Using an equal average of all four root densities instead of the lowest
+root increases the maximum discrepancy of the SOC element magnitudes
+from 0.00050 to 0.02836 cm⁻¹ for CH4 and from 0.00056 to 0.35996 cm⁻¹
+for CH3. Independent tests build the transition densities by removing
+one electron from each determinant. For the carbon systems they also
+apply $S_-$ to each highest-weight state and contract every pair of
+magnetic components directly. These matrices agree within $10^{-10}$
+cm⁻¹ with the spin tensor construction in QDPT.
+
 ### Reproduction
 
 ```sh
@@ -327,6 +413,7 @@ python -m pytest -q tests/test_mr_eom*.py
 python benchmarks/mr_eom.py
 python benchmarks/mr_eom_fock.py
 python benchmarks/mr_eom_selection.py
+python benchmarks/mr_eom_properties.py
 ```
 
 For new ORCA jobs use a fresh scratch directory. Run `python benchmarks/mr_eom.py
@@ -338,10 +425,11 @@ the version, inputs, common orbitals and root ordering. Compare with
 The same three commands work with `mr_eom_selection.py` for the selection
 archive. The smaller systems reuse the unselected orbitals from
 `mr_eom_orca7.json`. H8, H6/6-31G and CH4 have separate unselected jobs
-in the selection archive.
+in the selection archive. `mr_eom_properties.py` accepts the same flags
+and reuses both archives except for its own CH3 orbitals.
 
-The implementation currently excludes transition properties, gradients,
-spin–orbit coupling, custom excitation classes, complex orbitals and GPU
+The implementation currently excludes transformed property operators,
+gradients, custom excitation classes, complex orbitals and GPU
 execution of the transformations. There is no large-molecule performance
 claim. Excitation energies of nearly degenerate roots can be sensitive to
 the reference orbitals, thresholds and the SXD residual convention.
