@@ -2332,8 +2332,26 @@ stored lower LDLᵀ factors reproduces the printed internal corrections
 within 1.61e−12 Eh. This is a numerical signature. The underlying code
 path and the ordering of larger blocks are unknown. Electrolites solves
 the projected linear equations. See [derivation and replay](M5_CSF_CEPA0.md).
-The N₂ metric sensitivity and optional internal CEPA observations are
-reported separately. Neither establishes an error in ORCA.
+
+### Displaced CSF-ROPT2 references
+
+The [137 gradient controls](M5_CSF_ROPT2_GRADIENT.md) separate two
+effects. In HNO the O y derivative shifts from −0.0057526652 to
++0.0029223734 Eh/bohr on adding only `ConvCheckMode 0` to VeryTightSCF.
+The maximum displaced orbital gradient drops from 3.15e−4 to
+9.55e−8 Eh. Check convergence at every displacement.
+
+In CH a transverse displacement can move to a different CSF. Both
+sides of a 0.005 bohr step do so. Even though they match each
+other after rotation, their `DoCEPA` corrections give a spurious
+derivative near −0.118 Eh/bohr. A fixed ordering for the resulting
+seven-dimensional complement reproduces 12 transverse and 16 angular
+corrections using the stored factors, within 7.14e−13 Eh. At constant
+bond length the SCF spread is below 1e−12 Eh, versus 1.18e−3 Eh in
+`DoCEPA`. A change of initial orbital signs reverted during SCF.
+The same complement ordering failed on three other systems. See the
+[azimuth and sign tests](M5_CSF_ROPT2_GRADIENT.md#a-transverse-displacement-can-change-the-csf-in-ch)
+for the limits on inferring a specific implementation.
 
 ## UHF DLPNO IP-EOM Dyson orbitals with frozen core
 
