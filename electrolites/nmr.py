@@ -221,8 +221,8 @@ def _expectation(mol, d0, d1, coords):
     return np.array(dia)*PPM, np.array(para)*PPM
 
 
-def orbital_shielding(mf, orbitals=None, atoms=None, *, points=None, tol=1e-10, max_cycle=80,
-                      block_size=4096):
+def orbital_shielding(mf, orbitals=None, atoms=None, *, points=None, origin=None, tol=1e-10,
+                      max_cycle=80, block_size=4096):
     """Shielding tensors divided over orthonormal orbitals and pairs of them.
 
     orbitals has the shape of mf.mo_coeff (the default); it may mix occupied
@@ -234,6 +234,9 @@ def orbital_shielding(mf, orbitals=None, atoms=None, *, points=None, tol=1e-10, 
       half each) and with virtual orbitals (assigned to the occupied one).
     * total -- their sum; summed over the orbitals (and spins) the shielding.
     * pairs -- pairs [center, p, q, B, m] of dia + para, whose full sum is the shielding.
+
+    origin (bohr) is the zero of the coordinates in the London phases, by default the
+    center of nuclear charge. The shielding does not depend on it, but the contributions do.
     """
     xp, kind, rsh, _ = _prepare(mf, tol, max_cycle, london=True)
     mol = mf.mol
@@ -244,6 +247,15 @@ def orbital_shielding(mf, orbitals=None, atoms=None, *, points=None, tol=1e-10, 
     if c.shape != shape or np.iscomplexobj(c):
         raise ValueError(f'expected real orbitals of shape {shape}')
     restricted = c.ndim == 2
+    slices = mol.aoslice_by_atom()[:, 2:]
+    centers = np.repeat(mol.atom_coords(), slices[:, 1]-slices[:, 0], axis=0)
+    if origin is None:
+        origin = mol.atom_charges() @ mol.atom_coords()/mol.atom_charges().sum()
+    origin = np.array(origin, dtype=float)
+    if origin.shape != (3,) or not np.isfinite(origin).all():
+        raise ValueError('origin must be one Cartesian point in bohr')
+    # moving the origin multiplies every London orbital by a constant phase [B, ao]
+    phase = .5*np.cross(origin, centers).T
     first = _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size)
     s, d0 = mol.intor('int1e_ovlp'), host(mf.make_rdm1())
     c, d0 = (c[None], d0[None]) if restricted else (c, d0)
@@ -253,16 +265,17 @@ def orbital_shielding(mf, orbitals=None, atoms=None, *, points=None, tol=1e-10, 
             raise ValueError('the orbitals are not orthonormal')
         sc = s @ cs
         p, x = sc.T @ dm @ sc, host(d1)
+        x = x.transpose(0, 2, 1)-x-(phase[:, :, None]-phase[:, None])*dm
         o = p.diagonal() > (1. if restricted else .5)
         if abs(p[o][:, ~o]).max(initial=0.) > 1e-5:
             raise ValueError('the orbitals mix occupied and virtual space')
         occ.append(o)
-        out.append((p, sc.T @ (x.transpose(0, 2, 1)-x) @ sc))
+        out.append((p, sc.T @ x @ sc))
     keys = ('dia', 'para_oo', 'para_ov', 'total', 'pairs')
     res = {k: [[] for _ in c] for k in keys}
     for r in coords:
         a, h = _shielding_operators(mol, r)
-        a = (a+a.transpose(0, 1, 3, 2))/2
+        a = (a+a.transpose(0, 1, 3, 2))/2+(phase[:, None, :, None]-phase[:, None, None])*h
         for i, (cs, (p, x), o) in enumerate(zip(c, out, occ)):
             dia = np.einsum('pq,xypq->pqxy', p, cs.T @ a @ cs)*PPM
             para = np.einsum('xpq,ypq->pqxy', x, cs.T @ h @ cs)*PPM

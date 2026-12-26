@@ -4,6 +4,7 @@
     python benchmarks/orbital_shielding.py --extract DIR      read DIR/{hf,pbe0}/calc.{inp,out}
 
 The ORCA input asks for %eprnmr LocOrbGBW "calc.gbw" PrintLevel 3.
+ORCA counts the coordinates of the London phases from the origin of the input.
 """
 import json
 import re
@@ -53,7 +54,7 @@ def compare():
         mf = dft.RKS(mol, xc=name)
         mf.grids.atom_grid, mf.grids.prune = (120, 590), None
         mf.run(conv_tol=1e-12, conv_tol_grad=1e-8)
-        r = nmr.orbital_shielding(mf)
+        r = nmr.orbital_shielding(mf, origin=(0, 0, 0))
         for atom, x in c['nuclei'].items():
             k, q = int(atom), np.array(x['axes'])
 

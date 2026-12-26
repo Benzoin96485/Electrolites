@@ -99,7 +99,30 @@ the orbital shielding. It applies to an isolated Kramers doublet
 high-temperature limit. `efg_hfc.hfc` gives the contact and dipolar $A$
 without spin-orbit terms. $A$ and $g_N$ must belong to the same isotope, and
 $A$ and $g$ to the same electron spin frame. Zero-field splitting, thermally
-populated states and a computed $g$ tensor are not included.
+populated states and a computed $g$ tensor are part of [M3_PNMR.md](M3_PNMR.md).
+
+### Division over orbitals
+
+`orbital_shielding(mf, orbitals=None)` divides the tensors over any orthonormal
+orbitals that do not mix occupied and virtual space, for example localized ones. With
+
+$$D_{pq} = c_p^T S D S c_q,\quad D^B_{pq} = c_p^T S D^B S c_q,\quad
+\sigma_{pq} = D_{pq} h^{BM}_{pq} + D^B_{pq} h^M_{pq},$$
+
+an occupied orbital gets
+
+$$\sigma_i = \sigma_{ii} + \tfrac12\sum_{j\ne i}(\sigma_{ij}+\sigma_{ji})
++ \sum_a(\sigma_{ia}+\sigma_{ai}).$$
+
+This is the scheme of the ORCA keyword `LocOrbGBW`. The result has `dia`, `para_oo`,
+`para_ov`, `total` and `pairs`, for both spins of an open shell. It differs from the natural
+chemical shielding of [M3_NCS.md](M3_NCS.md), which divides over NBOs.
+
+The contributions depend on the zero of the coordinates in the London phases, their
+sum does not. The default `origin` is the center of nuclear charge, so moving the molecule
+changes nothing. ORCA uses the origin of the input coordinates. In water a shift by
+3 Å changes single contributions by up to 640 ppm. Compare molecules only with the
+same choice.
 
 ## Spin-spin couplings
 
@@ -183,6 +206,12 @@ grids used here.
 | PBE0 | −8.859 | −13.187 | −11.249 | −29.543 |
 | CAM-B3LYP | −8.835 | −13.100 | −11.203 | −29.457 |
 
+`benchmarks/orbital_shielding.py` compares the division over canonical orbitals and
+their pairs for H₂CO with HF and PBE0
+([data](../benchmarks/data/orbital_shielding_orca7.json)). All contributions agree within
+0.0053 ppm, and ORCA prints 0.01 ppm. For an unrestricted reference ORCA ignores the
+keyword without a message.
+
 ### Differences from other programs
 
 - **FC–SD cross term.** ORCA prints −1/2 times our tensor in all 18 cases,
@@ -210,9 +239,8 @@ grids used here.
   The DSO integrals and the per-nucleus operators run on the CPU, also with a
   GPU reference. For large closed shells `ssc_gpu.SSC` has a faster grid DSO.
 - Relativistic operators for heavy elements are not available.
-- Nothing was compared with experiment. The paramagnetic term was not compared
-  with another program.
-- Orbital decomposition and spectrum simulation are not implemented.
+- Nothing was compared with experiment.
+- Spectra are in [M3_NMR_SPECTRUM.md](M3_NMR_SPECTRUM.md).
 
 ## Sources
 

@@ -218,6 +218,16 @@ def test_orbital_shielding(ch2):
     assert np.allclose(s['total'][:, 0], r['total'][:, 0], atol=1e-8)
     assert np.allclose(s['total'].sum(axis=1), total, atol=1e-8)
     assert abs(s['total']-r['total']).max() > 1
+    # moving the molecule is the same as moving the origin; the default moves along
+    shift = np.array([1., -2., 1.5])
+    moved = scf.RHF(mol.set_geom_(mol.atom_coords()+shift, unit='B', inplace=False))
+    moved.run(conv_tol=1e-12, conv_tol_grad=1e-8)
+    zero = [nmr.orbital_shielding(x, origin=(0, 0, 0)) for x in (mf, moved)]
+    back = nmr.orbital_shielding(mf, origin=-shift)
+    assert abs(zero[0]['total']-zero[1]['total']).max() > 1
+    for key in ('dia', 'para_oo', 'para_ov', 'total'):
+        assert np.allclose(back[key], zero[1][key], atol=1e-4)
+        assert np.allclose(nmr.orbital_shielding(moved)[key], r[key], atol=1e-4)
     # one spin block of a closed shell is half of the total; an open shell
     u = nmr.orbital_shielding(mf.to_uhf())
     assert np.allclose(u['total'], r['total']/2, atol=1e-6)
