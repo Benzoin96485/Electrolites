@@ -1,5 +1,8 @@
 # Adaptive RHF EE domains and an optional external estimate
 
+See [orbital multiplets](M3_LOCAL_EOM_MULTIPLETS.md) for the optional
+root window check, interaction matrix, subspace overlaps and coverage ties.
+
 [Parent equations](M3_LOCAL_EE_PAIR.md) · [Implementation](../electrolites/local_ee_pair.py) · [Tests](../tests/test_local_ee_pair_refine.py) · [Benchmark](../benchmarks/local_ee_pair_refine.py) · [Data](../benchmarks/data/local_ee_pair_refine.json)
 
 An inherited ground-state PNO basis can omit essential neutral response

@@ -3,7 +3,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ._local_eom_external_checks import root_warnings, split_fock
+from ._local_eom_external_checks import split_fock
+from ._local_eom_multiplets import Interaction
 
 
 @dataclass(frozen=True)
@@ -21,6 +22,8 @@ class External:
     left_norm: np.ndarray
     minimum_gap: np.ndarray
     warnings: tuple[str, ...]
+    effective: np.ndarray | None = None
+    spectrum: np.ndarray | None = None
 
     @property
     def shift(self):
@@ -50,9 +53,7 @@ class FockModel:
         self.shift = np.zeros((nr, n, n))
         self.bound = np.zeros_like(self.shift)
         self.norm2 = np.zeros((2, nr))
-        # assess() supplies unit-norm rows. Restore biorthogonal products.
-        self.scale = np.linalg.norm(roots.left, axis=1)*np.linalg.norm(roots.right, axis=1)
-        self.scale /= np.sum(roots.left*roots.right, axis=1)
+        self.mix = Interaction(roots, amplitude=selector is not None)
 
     def observe(self, p, samples):
         i, j, q = p.i, p.j, p.q
@@ -81,6 +82,7 @@ class FockModel:
             y = (u.T @ a @ u)[:, mask]
             z = (u.T @ b @ u)[:, mask]
             product -= np.sum(y*z/delta, axis=1)
+            self.mix.accumulate(z, -y/delta, 1 if i == j else 2)
             for side, x in enumerate((y, z)):
                 weights[side] += np.sum(x*x/delta, axis=1)
                 amplitude = -x/delta
@@ -89,13 +91,14 @@ class FockModel:
                     t = np.zeros_like(a)
                     t[:, mask] = amplitude
                     scaled[side].append(u @ t @ u.T)
-        self.shift[:, i, j] = self.shift[:, j, i] = product*self.scale
-        bound = np.sqrt(weights[0]*weights[1])*abs(self.scale)
+        self.shift[:, i, j] = self.shift[:, j, i] = product*self.mix.scale
+        bound = np.sqrt(weights[0]*weights[1])*abs(self.mix.scale)
         self.bound[:, i, j] = self.bound[:, j, i] = bound
         if self.selector is not None:
-            self.selector.observe(p, scaled)
+            # Each channel has its own (side, root, particle, particle) stack.
+            channels = [self.mix.select(x) for x in zip(*scaled)]
+            self.selector.observe(p, tuple(zip(*channels)))
 
     def finish(self):
-        warnings = root_warnings(self.energy, self.shift.sum(axis=(1, 2)),
-                                 self.bound.sum(axis=(1, 2)))
-        return External(self.shift, self.bound, *np.sqrt(self.norm2), self.gap, warnings)
+        estimates = self.mix.finish(self.shift.sum(axis=(1, 2)), self.bound.sum(axis=(1, 2)))
+        return External(self.shift, self.bound, *np.sqrt(self.norm2), self.gap, *estimates)

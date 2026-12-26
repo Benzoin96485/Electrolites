@@ -39,7 +39,7 @@ class _Group:
     def __init__(self, slots, legs, kind):
         self.slots, self.legs, self.kind = slots, legs, kind
 
-    def offer(self):
+    def offer(self, tie_tol=None):
         """Next block gain, cost and leg increments. Charge actual new coordinates."""
         x = self.legs[0]
         k = x.rank
@@ -56,6 +56,12 @@ class _Group:
         if k == nr == 0:
             gain = x.weight+y.weight if x.weight and y.weight else 0.
             return gain, 1, (1, 1)
+        if tie_tol is not None and k and nr and x.weight and y.weight:
+            a, b = x.weight/nr, y.weight/k
+            if min(a, b) >= max(a, b)*(1.-tie_tol):
+                # Preserve tied marginal directions as one rectangle.
+                # Both legs gain the corner determinant only once.
+                return x.weight+y.weight, k+nr+1, (1, 1)
         if k == 0 or (nr and x.weight*k >= y.weight*nr):
             return x.weight, nr, (1, 0)
         return y.weight, k, (0, 1)
@@ -70,7 +76,8 @@ class _Group:
 
 class Bulk:
     """Select directions by variance per incremental doubles coordinate."""
-    def __init__(self, space, add, coverage):
+    def __init__(self, space, add, coverage, tie_tol=None):
+        self.tie_tol = tie_tol
         self.space, self.add, self.coverage = space, add, coverage
         self.groups = []
 
@@ -100,7 +107,7 @@ class Bulk:
         heap = []
 
         def push(i):
-            gain, cost, step = self.groups[i].offer()
+            gain, cost, step = self.groups[i].offer(self.tie_tol)
             if gain:
                 heappush(heap, (-gain/cost, i, gain, step))
 
@@ -108,14 +115,18 @@ class Bulk:
         for i, group in enumerate(self.groups):
             total += sum(np.sum(leg.weights) for leg in group.legs)
             push(i)
-        selected = 0.
+        selected, cutoff = 0., None
         while heap:
-            _, i, gain, step = heappop(heap)
+            neg, i, gain, step = heappop(heap)
+            if cutoff is not None and -neg < cutoff:
+                break
             for leg, delta in zip(self.groups[i].legs, step):
                 leg.used += delta
             selected += gain
-            if self.coverage < 1 and selected >= self.coverage*total:
-                break
+            if cutoff is None and self.coverage < 1 and selected >= self.coverage*total:
+                if self.tie_tol is None:
+                    break
+                cutoff = -neg*(1.-self.tie_tol)
             # In a rectangular EA domain both marginal costs can change.
             push(i)
         blocks = list(self.space.blocks)

@@ -6,7 +6,8 @@ from ._local_eom_space import LocalSpace
 
 class Bulk:
     """Choose a global fraction of the residual weight available this step."""
-    def __init__(self, space, add, coverage):
+    def __init__(self, space, add, coverage, tie_tol=None):
+        self.tie_tol = tie_tol
         self.space, self.add, self.coverage = space, add, coverage
         self.rows, self.candidates = {}, []
 
@@ -43,12 +44,16 @@ class Bulk:
             return sp
         chosen = {}
         mass = sum(z[-1] for z in self.candidates)
-        selected = 0.
-        for _, i, j, a, weight in sorted(self.candidates):
+        selected, cutoff = 0., None
+        for neg, i, j, a, weight in sorted(self.candidates):
+            if cutoff is not None and -neg < cutoff:
+                break
             chosen[i, j] = a+1
             selected += weight
-            if self.coverage < 1. and selected >= self.coverage*mass:
-                break
+            if cutoff is None and self.coverage < 1. and selected >= self.coverage*mass:
+                if self.tie_tol is None:
+                    break
+                cutoff = -neg*(1.-self.tie_tol)
         blocks = list(sp.domains.blocks)
         for (i, j), count in chosen.items():
             q, rows = blocks[i*n+j], self.rows[i, j]

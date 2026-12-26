@@ -3,7 +3,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ._local_eom_external_checks import root_warnings, split_fock
+from ._local_eom_external_checks import split_fock
+from ._local_eom_multiplets import Interaction
 from ._local_eom_pair_selection import Bulk
 from ._local_ueom_ri_action import ea_labels, ip_labels
 from ._local_ueom_space import _spin
@@ -22,6 +23,8 @@ class External:
     left_norm: np.ndarray
     minimum_gap: np.ndarray
     warnings: tuple[str, ...]
+    effective: np.ndarray | None = None
+    spectrum: np.ndarray | None = None
 
     @property
     def shift(self):
@@ -34,7 +37,8 @@ class External:
 
 class FockBlocks:
     """A semicanonical Fock inverse on omitted determinant blocks."""
-    def __init__(self, roots, occupied, fock, count, min_gap, norms, *, measure=False):
+    def __init__(self, roots, occupied, fock, count, min_gap, norms, *, measure=False,
+                 amplitude=False):
         if not np.isfinite(min_gap) or min_gap < 0:
             raise ValueError('min_gap must be finite and nonnegative')
         self.space = roots.space
@@ -45,10 +49,7 @@ class FockBlocks:
             self.holes.append(np.diag(u.T @ f[:n, :n] @ u))
             self.virtual.append(f[n:, n:])
         self.energies, self.min_gap = roots.energies, min_gap
-        overlap = np.sum(roots.right*roots.left, axis=1)
-        if np.any(abs(overlap) <= 1e-12*norms[0]*norms[1]):
-            raise ValueError('singular left/right overlap in external estimate')
-        self.scale = norms[0]*norms[1]/overlap
+        self.mix = Interaction(roots, norms=norms, amplitude=amplitude)
         self.gap = np.full_like(self.energies, np.inf)
         self.shifts = np.zeros((len(self.energies), count))
         self.bounds = np.zeros_like(self.shifts)
@@ -58,8 +59,6 @@ class FockBlocks:
         if measure:
             self.residuals = np.zeros((2, *self.shifts.shape))
             self.gaps = np.full_like(self.shifts, np.inf)
-            self.matrix = np.diag(self.energies)
-            self.factors = norms[1][:, None]*norms[0][None, :]/overlap[:, None]
 
     def basis(self, spin, q):
         # Empty domains recur often. Cache at most one v-by-v rotation per spin.
@@ -83,11 +82,10 @@ class FockBlocks:
         if self.measure:
             self.residuals[:, :, p] = np.linalg.norm(y, axis=2)
             self.gaps[:, p] = minimum
-            # Use the energy of the incoming (right) root in each column.
-            self.matrix += (y[1] @ z[0].T)*self.factors
-        self.shifts[:, p] = np.sum(y[1]*z[0], axis=1)*self.scale
+        self.mix.accumulate(y[1], z[0])
+        self.shifts[:, p] = np.sum(y[1]*z[0], axis=1)*self.mix.scale
         pos = np.sum(y*y/gap, axis=2)
-        self.bounds[:, p] = np.sqrt(pos[0]*pos[1])*abs(self.scale)
+        self.bounds[:, p] = np.sqrt(pos[0]*pos[1])*abs(self.mix.scale)
         self.norm2 += np.sum(z*z, axis=2)
         return z
 
@@ -109,17 +107,17 @@ class FockBlocks:
         a[:, :, mask] = z
         if wedge:
             a -= a.swapaxes(-2, -1).copy()
-        return u @ a @ v.T
+        return self.mix.select(u @ a @ v.T)
 
-    def warnings(self):
-        return root_warnings(self.energies, self.shifts.sum(axis=1), self.bounds.sum(axis=1))
+    def finish(self):
+        return self.mix.finish(self.shifts.sum(axis=1), self.bounds.sum(axis=1))
 
 
 class Analysis:
     """Collect only per-block scalars and shortlisted orthogonal directions."""
-    def __init__(self, roots, fock, min_gap, add, coverage, amplitude):
+    def __init__(self, roots, fock, min_gap, add, coverage, amplitude, tie_tol=None):
         self.space = space = roots.space
-        self.selector = Bulk(space, add, coverage) if add else None
+        self.selector = Bulk(space, add, coverage, tie_tol) if add else None
         self.estimate, self.amplitude = fock is not None, amplitude and add
         self.norms = np.linalg.norm(roots.right, axis=1), np.linalg.norm(roots.left, axis=1)
         if not self.estimate:
@@ -134,7 +132,8 @@ class Analysis:
             self.labels = ([(0, i, j) for i in range(n) for j in range(n)]
                            if space.sector == 'IP' else [(0, j) for j in range(n)])
             occ, fock = (space.occupied,), (fock,)
-        self.model = FockBlocks(roots, occ, fock, len(space.blocks), min_gap, self.norms)
+        self.model = FockBlocks(roots, occ, fock, len(space.blocks), min_gap, self.norms,
+                                amplitude=self.amplitude)
 
     def ip(self, slots, rows):
         """Consume one spin determinant block or a shared RHF pair domain."""
@@ -151,7 +150,7 @@ class Analysis:
                 d = e[k:]-self.model.holes[self.s][i]-self.model.holes[t][j]
                 z = self.model.consume(p, x @ u[:, k:], d)
                 if self.amplitude:
-                    x = z @ u[:, k:].T
+                    x = self.model.mix.select(z @ u[:, k:].T)
             targets.append(x)
         if self.selector is not None:
             self.selector.ip(slots, q, targets)
@@ -179,5 +178,5 @@ class Analysis:
         if not self.estimate:
             return space, None
         m = self.model
-        result = External(m.shifts, m.bounds, *np.sqrt(m.norm2), m.gap, m.warnings())
+        result = External(m.shifts, m.bounds, *np.sqrt(m.norm2), m.gap, *m.finish())
         return space, result

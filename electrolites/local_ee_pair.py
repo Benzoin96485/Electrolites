@@ -9,8 +9,8 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 from scipy.linalg import eig
 
-from . import local_eom_pair as pair
-from ._local_ee_davidson import lowest
+from . import _local_eom_multiplets as multiplets, local_eom_pair as pair
+from ._local_ee_davidson import lowest, real_rows
 from ._local_ee_graph import GraphControls, optional_backend, wrap
 from ._local_ee_pair_direct import Direct
 from ._local_ee_pair_external import External, FockModel
@@ -42,6 +42,8 @@ class Roots:
     absorption: object = None
     external: External | None = None
     cache_bytes: int = 0
+    window_separation: float | None = None
+    pair_refined: bool = False
 
     @property
     def total_energies(self):
@@ -55,6 +57,8 @@ class Roots:
     def active_mo(self):
         cc = self._reference.cc
         return cc.mo_coeff[:, cc.get_frozen_mask()]
+
+    subspace_cosines = multiplets.subspace_cosines
 
     def _local_score(self, other):
         """Physical cosine scores with reduced-frame overlaps on both legs."""
@@ -123,9 +127,7 @@ def _dense(apply, n, want, max_memory):
         mat[:, i:i+width] = apply(np.eye(width, n, k=i)).T
     w, x = eig(mat)
     keep = np.argsort(w.real, kind='stable')[:want]
-    if np.max(abs(w[keep].imag)) > 1e-9:
-        raise RuntimeError('complex EE roots')
-    return w[keep].real, x[:, keep].T.real.copy()
+    return real_rows(w[keep], x[:, keep].T)
 
 
 class Problem(GraphControls):
@@ -202,8 +204,9 @@ class Problem(GraphControls):
         return absorption(self, roots, tol, max_cycle, physical=True, bra=bra,
                           check_full=check_full)
 
-    def _assess(self, roots, estimate, min_gap, add=0, coverage=None, amplitude=False):
-        select = Bulk(roots.space, add, coverage) if coverage is not None and add else None
+    def _assess(self, roots, estimate, min_gap, add=0, coverage=None, amplitude=False,
+                tie_tol=None):
+        select = Bulk(roots.space, add, coverage, tie_tol) if coverage is not None and add else None
         model = FockModel(roots, min_gap, select if amplitude else None) if estimate else None
         observers = tuple(x for x in (model, None if amplitude else select) if x is not None)
         error, larger = self._direct.assess(roots, 0 if select else add, observers=observers)
@@ -213,9 +216,10 @@ class Problem(GraphControls):
 
     def solve(self, space, nroots=1, *, method='davidson', tol=1e-8, max_cycle=100,
               max_space=40, left=False, check_full=False, properties=False,
-              estimate=False, min_gap=.01):
+              estimate=False, min_gap=.01, window_gap=None):
         """Lowest EE roots with optional fixed-T singlet moments or a separate
         external contribution. The estimate never changes the solved energies.
+        window_gap optionally checks a further root before the main solve.
 
         properties='fixed_t' uses the connected commutator adjoint.
         'fixed_t_bra' includes the disconnected singles residual in the
@@ -241,6 +245,11 @@ class Problem(GraphControls):
         if nroots > space.size:
             raise ValueError('nroots exceeds the EE space')
 
+        probe = multiplets.window_probe(
+            lambda x: self._op.apply(x, False), self._diag, nroots, window_gap, method=method,
+            nsingles=space.ns, tol=tol, max_cycle=max_cycle, max_space=max_space,
+            memory=self.max_memory)
+
         def side(transpose):
             def apply(rows):
                 return self._op.apply(rows, transpose)
@@ -254,11 +263,18 @@ class Problem(GraphControls):
             return e, x
 
         e, r = side(False)
-        err = np.linalg.norm(self.action(space, r)-e[:, None]*r, axis=1)
+        pair_refined = False
         dual = None
         if left or properties or estimate:
             el, x = side(True)
-            dual = _pair(e, r, el, x)
+            if window_gap is None:
+                dual = _pair(e, r, el, x)
+            else:
+                e, r, dual, pair_refined = multiplets.checked_pair(
+                    e, r, el, x, lambda v: self.action(space, v), tol)
+        separation = multiplets.window_separation(e, probe, window_gap, tol)
+        err = np.linalg.norm(self.action(space, r)-e[:, None]*r, axis=1)
+        if dual is not None:
             z = self.action(space, dual, left=True)-e[:, None]*dual
             err = np.maximum(err, np.linalg.norm(z, axis=1)/np.linalg.norm(dual, axis=1))
         if not np.all(err <= tol):
@@ -266,7 +282,8 @@ class Problem(GraphControls):
         norm = np.sum(r*space.metric(r), axis=1)
         weights = 2*np.sum(r[:, :space.ns]**2, axis=1)/norm
         roots = Roots(space, self.reference.e_reference, e, r, dual, weights, err, self.reference,
-                      cache_bytes=self.cache_bytes)
+                      cache_bytes=self.cache_bytes,
+                      window_separation=separation, pair_refined=pair_refined)
         if check_full or estimate:
             roots = self._assess(roots, estimate, min_gap)[0]
         if physical:
@@ -279,12 +296,15 @@ class Problem(GraphControls):
         return roots
 
     def refine(self, space, nroots=1, *, target, add=1, max_steps=10, coverage=None,
-               weight='residual', estimate=False, min_gap=.01, **options):
+               weight='residual', estimate=False, min_gap=.01, tie_tol=None, **options):
         """Enlarge domains by residual SVD. Optional coverage in (0, 1] ranks
         directions across all pairs by squared residual weight per coordinate.
         weight='amplitude' enables the external estimate and ranks first-order
         amplitudes instead. Both modes stop on the actual full residual.
+        Set tie_tol to a relative tolerance on gain per added coordinate
+        for a coverage boundary. None preserves the original hard cutoff.
         """
+        multiplets.check_tolerance(tie_tol, optional=True)
         if not np.isfinite(target) or target <= 0:
             raise ValueError('target must be finite and positive')
         if coverage is not None and (isinstance(coverage, bool) or not 0 < coverage <= 1):
@@ -306,7 +326,7 @@ class Problem(GraphControls):
             roots = self.solve(space, nroots, **options)
             roots, larger = self._assess(roots, estimate, min_gap,
                                         add if i < max_steps else 0, coverage,
-                                        weight == 'amplitude')
+                                        weight == 'amplitude', tie_tol)
             steps.append(roots)
             # The first virtual in a triplet diagonal pair adds no
             # coordinates, but the following step can make it active.

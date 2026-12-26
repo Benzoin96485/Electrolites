@@ -8,7 +8,7 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 from scipy.linalg import block_diag
 
-from . import local_ueom_pair as pair
+from . import _local_eom_multiplets as multiplets, local_ueom_pair as pair
 from ._local_ee_davidson import lowest
 from ._local_ee_graph import GraphControls, optional_backend, wrap
 from ._local_ee_pair_links import batch_limit
@@ -40,6 +40,8 @@ class Roots:
     cache_bytes: int = 0
     absorption: object = None
     external: External | None = None
+    window_separation: float | None = None
+    pair_refined: bool = False
 
     @property
     def total_energies(self):
@@ -50,34 +52,7 @@ class Roots:
         cc = self._reference.cc
         return block_diag(*(c[:, m] for c, m in zip(cc.mo_coeff, cc.get_frozen_mask())))
 
-    def subspace_cosines(self, other, indices, other_indices=None, *, left=False):
-        """Principal cosines between equal-size root spans on this reference.
-
-        Use zero-based index sequences. This compares determinant subspaces
-        without assigning individual labels within a degenerate multiplet.
-        """
-        if not isinstance(other, Roots) or other._reference is not self._reference:
-            raise ValueError('use neutral roots on the same reference')
-
-        def frame(roots, which):
-            rows = roots.left if left else roots.right
-            if rows is None:
-                raise ValueError('the comparison needs both sets of left roots')
-            idx = np.asarray(which)
-            if (idx.ndim != 1 or idx.dtype.kind not in 'iu' or not idx.size
-                    or np.any(idx < 0) or np.any(idx >= len(rows)) or len(set(idx)) != len(idx)):
-                raise ValueError('supply distinct zero-based root indices')
-            _, w, v = np.linalg.svd(rows[idx], full_matrices=False)
-            if w[-1] <= 1e-12*w[0]:
-                raise ValueError('linearly dependent EE root span')
-            return v
-
-        a = frame(self, indices)
-        b = frame(other, indices if other_indices is None else other_indices)
-        if len(a) != len(b):
-            raise ValueError('supply equally many roots on both sides')
-        gram = a @ self.space.project(other.space, b).T
-        return np.minimum(np.linalg.svd(gram, compute_uv=False), 1.)
+    subspace_cosines = multiplets.subspace_cosines
 
     def _local_score(self, other):
         if (self.left is None) != (other.left is None):
@@ -222,13 +197,14 @@ class Problem(GraphControls):
 
     def solve(self, space, nroots=1, *, method='davidson', tol=1e-8, max_cycle=100,
               max_space=40, left=False, check_full=False, properties=False,
-              estimate=False, min_gap=.01):
+              estimate=False, min_gap=.01, window_gap=None):
         """Lowest spin-conserving roots in the specified determinant space.
 
         Pass properties='fixed_t' to solve for a bra in the same space
         or supply a local_ueom_pair_dyson.Bra with its own domains.
         estimate=True requests both sides, their full residuals and a
         separate external Fock estimate at the solved energies.
+        window_gap optionally checks a further root before the main solve.
         """
         if estimate:
             left = True
@@ -248,6 +224,11 @@ class Problem(GraphControls):
         if nroots > space.size:
             raise ValueError('nroots exceeds the EE space')
 
+        probe = multiplets.window_probe(
+            lambda x: self._op.apply(x, False), self._diag, nroots, window_gap, method=method,
+            nsingles=space.ns, tol=tol, max_cycle=max_cycle, max_space=max_space,
+            memory=self.max_memory)
+
         def side(transpose):
             def apply(rows):
                 return self._op.apply(rows, transpose)
@@ -260,18 +241,26 @@ class Problem(GraphControls):
             return e, x/np.linalg.norm(x, axis=1, keepdims=True)
 
         e, r = side(False)
-        error = np.linalg.norm(self.action(space, r)-e[:, None]*r, axis=1)
+        pair_refined = False
         dual = None
         if left:
             el, x = side(True)
-            dual = _pair(e, r, el, x)
+            if window_gap is None:
+                dual = _pair(e, r, el, x)
+            else:
+                e, r, dual, pair_refined = multiplets.checked_pair(
+                    e, r, el, x, lambda v: self.action(space, v), tol)
+        separation = multiplets.window_separation(e, probe, window_gap, tol)
+        error = np.linalg.norm(self.action(space, r)-e[:, None]*r, axis=1)
+        if dual is not None:
             z = self.action(space, dual, left=True)-e[:, None]*dual
             error = np.maximum(error, np.linalg.norm(z, axis=1)/np.linalg.norm(dual, axis=1))
         if not np.all(error <= tol):
             raise RuntimeError(f'EE residuals {error} exceed tolerance')
         weights = np.sum(r[:, :space.ns]**2, axis=1)
         roots = Roots(space, self.reference.e_reference, e, r, dual, weights, error,
-                      self.reference, cache_bytes=self.cache_bytes)
+                      self.reference, cache_bytes=self.cache_bytes,
+                      window_separation=separation, pair_refined=pair_refined)
         if check_full or estimate:
             roots = self._assess(roots, estimate, min_gap)[0]
         if properties is not False:
@@ -292,8 +281,7 @@ class Problem(GraphControls):
         boundary, applied after the per-leg cap.
         """
         _check_steps(target, add, coverage, max_steps)
-        if isinstance(tie_tol, bool) or not 0 <= tie_tol < 1:
-            raise ValueError('tie_tol must be in [0, 1)')
+        multiplets.check_tolerance(tie_tol)
         if weight not in ('residual', 'amplitude'):
             raise ValueError("weight must be 'residual' or 'amplitude'")
         if weight == 'amplitude':

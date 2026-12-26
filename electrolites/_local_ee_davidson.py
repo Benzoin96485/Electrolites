@@ -16,6 +16,31 @@ def _orthogonal(rows, basis, limit):
     return np.linalg.qr(trial.T)[0].T
 
 
+def real_rows(energies, rows):
+    """Keep both directions of a numerically real conjugate Ritz pair.
+
+    Real LAPACK returns the two members consecutively. A stable sort on
+    the real energy retains that order. Taking only their real parts
+    would duplicate one root and lose the other before pairing. The
+    caller tests the true residual for every returned real direction.
+    """
+    if np.max(abs(energies.imag)) > 1e-9:
+        raise RuntimeError('complex neutral eigenvalue, change the active space')
+    real = rows.real.copy()
+    k = 0
+    while k+1 < len(rows):
+        if energies[k].imag and energies[k+1] == energies[k].conjugate():
+            block = np.vstack((rows[k].real, rows[k].imag))
+            _, w, v = np.linalg.svd(block, full_matrices=False)
+            if w[-1] <= 1e-12*w[0]:
+                raise RuntimeError('singular conjugate Ritz subspace')
+            real[k:k+2] = v
+            k += 2
+        else:
+            k += 1
+    return energies.real, real
+
+
 def lowest(apply, diag, nroots, tol, max_cycle, max_memory, nsingles=0, max_space=32):
     """Real thick-restart Davidson with both directions of complex Ritz pairs."""
     n = len(diag)
@@ -51,6 +76,4 @@ def lowest(apply, diag, nroots, tol, max_cycle, max_memory, nsingles=0, max_spac
         trial = _orthogonal(z[norms > tol*.25], basis, limit-len(basis))
         if not len(trial):
             break
-    if np.max(abs(e[:nroots].imag)) > 1e-9:
-        raise RuntimeError('complex neutral eigenvalue, change the active space')
-    return e[:nroots].real, x[:nroots].real.copy()
+    return real_rows(e[:nroots], x[:nroots])
