@@ -308,6 +308,28 @@ The energy changes alone would underestimate the [sensitivity of the
 derivative](M6_SKALA_CUBIC.md#grid-sensitivity), particularly on level 1.
 Even the level 3 results do not establish convergence.
 
+To isolate the angular effect, an [independent energy scan](../benchmarks/data/skala_tda_rotation_cuda.json)
+rotated the molecule around the centroid in the $y$ direction, relaxing
+the SCF and solving TDA again at each positive and negative angle.
+The default axial orientation of the grid was held fixed in space.
+A control rotated **both** the molecular frame and the quadrature
+points by the same angle. All 16 displaced points retain the same
+root assignments and absolute overlaps above 0.9999.
+
+| Angle (radian) | Fixed, root 1 | Fixed, root 2 | Co-rotated, root 1 | Co-rotated, root 2 |
+|---:|---:|---:|---:|---:|
+| 0.001 | 0.082105 | 0.257308 | 1.60e-6 | 5.69e-7 |
+| 0.00025 | 0.087374 | 0.273658 | −2.47e-6 | 1.45e-5 |
+| 0.0000625 | 0.087668 | 0.274721 | −3.52e-6 | −3.81e-6 |
+| 0.000015625 | 0.088259 | 0.275576 | −5.51e-5 | 9.98e-5 |
+
+At 0.0000625 radian the fixed-grid central slopes agree with the
+analytic angular derivatives to 7.0e-5 Eh/radian for both roots. The
+finest step amplifies numerical noise. The large fixed-grid derivative
+is reproducible by independent energy differences, and collapses on
+co-rotation. It would therefore be unsafe to infer a physical torque
+from the level 1 gradient.
+
 ## ORCA 7.0.0
 
 [Two explicit EnGrad requests](../benchmarks/data/skala_tda_orca7.json)
@@ -342,6 +364,8 @@ python -m benchmarks.skala_tda_track --device cuda \
     --checkpoint "$ELECTROLITES_SKALA_CUDA" --out skala_tda_track_cuda.json
 python -m benchmarks.skala_tda_grid --device cuda \
     --checkpoint "$ELECTROLITES_SKALA_CUDA" --out skala_tda_grid_cuda.json
+python -m benchmarks.skala_tda_rotation --device cuda \
+    --checkpoint "$ELECTROLITES_SKALA_CUDA" --out skala_tda_rotation_cuda.json
 python -m pytest -q tests/test_skala*.py
 
 python -m benchmarks.skala_orca_tda_gradient --orca "$ORCA_PATH/orca" \

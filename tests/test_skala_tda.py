@@ -184,3 +184,26 @@ def test_tda_orca7_gradient_request():
         assert row['input'] == text and 'EnGrad' in text and 'iroot 1 tda true' in text
         assert row['status'] == 25 and not row['normal_termination'] and not row['gradient']
         assert 'not compatible with excited state calculations' in row['warning']
+
+
+def test_nh2_rotation_slopes():
+    data = _data('rotation_cuda')
+    row = _data('grid_cuda')['cases'][1]
+    assert data['level'] == row['level'] == 1
+    np.testing.assert_array_equal(data['generator'], [[0, 0, 1], [0, 0, 0], [-1, 0, 0]])
+    reference = np.array([r['excitation_rotation_gradient'][1] for r in row['roots']])
+    steps = [.001, .00025, .0000625, .000015625]
+    assert [b['step'] for b in data['differences']] == steps
+    fixed, moving = [], []
+    for b in data['differences']:
+        for label, series in (('fixed', fixed), ('moving', moving)):
+            lo, hi = b[label]
+            for point in lo, hi:
+                assert min(abs(np.diag(point['overlap'])[:2])) > .9999
+                assert point['occupied'] > .99999 and max(point['residuals']) < 3.e-7
+            series.append(np.subtract(hi['energies'], lo['energies'])[:2]/(2*b['step']))
+    delta = abs(fixed-reference)
+    assert (delta[0] > .005).all() and (delta[0] > delta[1]).all()
+    assert (delta[1] > delta[2]).all() and (delta[2] < 8.e-5).all()
+    assert (delta[3] > delta[2]).all()  # amplification of energy noise
+    assert np.abs(moving).max() < 1.1e-4
