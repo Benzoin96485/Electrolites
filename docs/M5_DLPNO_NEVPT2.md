@@ -113,6 +113,17 @@ come from the numerical comparisons below. The local solver keeps its
 own convergence controls. When checking the complete external space,
 use `preset=None` and zero PNO, DO and MKN cutoffs as above.
 
+- **Preset compatibility.** Named presets now use `b_screen="exchange"`
+  and `boys_mode="auto"`. To reproduce the earlier localization and
+  class B test, set `boys_mode="jacobi", b_screen="absolute"`. Those
+  remain the defaults without a named preset. The
+  [quintet Fe controls](M5_DLPNO_NEVPT2_METALS.md) show where both
+  choices affect the answer.
+- With `boys_mode="auto"`, inactive blocks of 2–32 orbitals receive a
+  trust-region refinement of the Jacobi solution. Larger blocks keep
+  Jacobi. `boys_mode="newton"` requires every localized block to fit
+  this limit. `boys_reports` records stationarity and the largest
+  curvature when evaluated. `localize=False` bypasses both stages.
 - `g_domains='energy'` groups degenerate G channels. `'root'` gives
   each Koopmans removal root a separate PNO space. Within a degenerate
   group, relative signs and rotations of the positive and negative
@@ -218,12 +229,15 @@ and inter-hole coupling. `t_cut_sc` remains an independent option.
 When all three A, D and G tests discard the same hole, the code skips
 its one-hole integral block.
 
-For A and B the test propagates absolute values through the active map.
-For A, each
+For A the test propagates absolute values through the active map. Each
 $(it|uv)$ uses centres $i,u$ and moments of $it,uv$ about the molecular
 centre of mass with average atomic masses. The $u=v$ moments make this
-origin choice consequential. A includes the one-body source. For B, both
-orders use the same estimate per direction. In B, E and H we keep
+origin choice consequential. A includes the one-body source.
+For B, `b_screen="absolute"` propagates absolute values through the map.
+`b_screen="exchange"` resolves symmetric and antisymmetric active
+components before bounding the positive-input SC estimate and checks
+the oriented estimate separately. Both orders use the same estimate
+per direction. In B, E and H we keep
 pairs closer than one bohr explicitly. These are numerical choices checked on
 the archive below. A dipole estimate can miss higher multipoles and
 short-range penetration. It supplies no rigorous energy error bound.
@@ -280,8 +294,8 @@ over all removal roots $r$. Apply the SC quotient below with
 $D_{rab}=\omega_r+\epsilon_a+\epsilon_b-F_{ii}$. The direct test uses
 $|P|$ and the dipole upper estimate. Retained G and H equations include
 exchange. We inferred these screening conventions from numerical tests.
-The ORCA D prescreen remains unresolved. The local solver retains D
-explicitly unless the independent SC option below is enabled.
+The exact ORCA D prescreen remains unresolved. The local solver retains D
+explicitly unless `t_cut_d` above or the SC option below is enabled.
 
 An independent option `t_cut_sc` (default zero, Eh) tests the packed A,
 B, D, E, G and H keys **after** local integrals have been built. It can
@@ -808,6 +822,7 @@ python benchmarks/dlpno_nevpt2_presets.py --suite separation
 python benchmarks/dlpno_nevpt2_projected.py
 python benchmarks/dlpno_nevpt2_presets.py --suite water
 python benchmarks/dlpno_nevpt2_presets.py --suite large --gpu --memory 8192
+python benchmarks/dlpno_nevpt2_metals.py --complete --sensitivity
 python benchmarks/dlpno_nevpt2_active.py
 python benchmarks/dlpno_nevpt2_active.py --gpu
 python benchmarks/dlpno_nevpt2_active.py --gpu --cas 12
