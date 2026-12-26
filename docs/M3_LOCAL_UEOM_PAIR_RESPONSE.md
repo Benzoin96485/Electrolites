@@ -146,6 +146,11 @@ the previous solution into the enlarged space. The stopping test
 always uses the unscaled full norm \(\|r\|\). No estimate is
 silently added to a converged result.
 
+For a specified line or a weighted sum, the
+[observable-based Lambda selector](M3_LOCAL_UEOM_PAIR_GOAL.md)
+uses a retained dual solve and the same external denominators.
+Both routes accept `max_size` to cap the retained determinant count.
+
 This is a fixed-amplitude truncation diagnostic for Electrolites.
 It makes no assumption about an ORCA internal Lambda correction.
 The [restricted analogue](M3_LOCAL_EOM_PAIR_RESPONSE.md) uses

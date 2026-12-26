@@ -10,7 +10,7 @@ from ._local_eom_multiplets import check_tolerance
 from ._local_eom_ri_factors import contract as ein
 from ._local_eom_space import _integer
 from ._local_uee_pair_global import _doubles_to_singles
-from ._local_uee_pair_refine import assess
+from ._local_uee_pair_refine import assess, check_size
 from ._local_uee_pair_space import SPINS
 from ._local_ueom_pair_lambda import FockModel
 from ._local_ueom_pair_reference import PairReference
@@ -114,7 +114,8 @@ def _linear(problem, space, singles, tol, max_cycle, guess, *, source=None):
 
 def _steps(reference, space, *, mode, backend, cache_mb, tile, tol, max_cycle,
            graph_mb=None, batch_mb=None, weight='residual', min_gap=.01, tie_tol=1e-12,
-           target=None, add=0, max_steps=1, coverage=1., check_full=True, warm_start=False):
+           target=None, add=0, max_steps=1, coverage=1., check_full=True, warm_start=False,
+           max_size=None, keep_multiplets=False):
     _integer(max_cycle, 'max_cycle')
     if not np.isfinite(tol) or tol <= 0:
         raise ValueError('tol must be finite and positive')
@@ -122,6 +123,7 @@ def _steps(reference, space, *, mode, backend, cache_mb, tile, tol, max_cycle,
                    cache_mb=cache_mb, graph_mb=graph_mb, batch_mb=batch_mb)
     if space is None:
         space = p.local_space()
+    check_size(space, max_size)
     singles = _singles(p._h)
     norm = float(np.sqrt(sum(np.sum(x*x) for x in singles)))
     steps, guess = [], None
@@ -135,7 +137,8 @@ def _steps(reference, space, *, mode, backend, cache_mb, tile, tol, max_cycle,
             delta = _disconnected(space, x[None], singles)
             offsets = [f+d for f, d in zip(p._h.f, delta)]
             z, larger = assess(p._direct, (None, x[None]), offsets=offsets,
-                               add=count, coverage=coverage, model=model, tie_tol=tie_tol)
+                               add=count, coverage=coverage, model=model, tie_tol=tie_tol,
+                               max_size=max_size, keep_multiplets=keep_multiplets)
             full = float(z[0])
         steps.append(Bra(reference, space, x, error, full, norm, p.cache_bytes, calls,
                          float(np.sqrt(model.norm2)) if model else None,
@@ -165,13 +168,17 @@ def solve_lambda(reference, space=None, *, mode='direct', backend='cpu', tile=32
 def refine_lambda(reference, space=None, *, target, add=1, max_steps=10, coverage=1.,
                   warm_start=False, mode='direct', backend='cpu', tile=32,
                   cache_mb=None, tol=1e-9, max_cycle=100, graph_mb=None, batch_mb=None,
-                  weight='residual', min_gap=.01, tie_tol=1e-12):
+                  weight='residual', min_gap=.01, tie_tol=1e-12, max_size=None,
+                  keep_multiplets=False):
     """Enlarge spin frames using omitted bra residuals or Fock amplitudes.
 
     weight='amplitude' applies the split virtual Fock inverse before
     selection. min_gap rejects unsafe separations. tie_tol retains ties
-    in squared weight after the per-leg cap. Stopping always uses the
-    unweighted norm of the full physical bra equation.
+    in squared weight after the per-leg cap. max_size limits the total
+    number of retained determinants, including singles, without splitting
+    a tied group. keep_multiplets also keeps singular directions tied
+    at the per-leg cap, which can raise the actual per-leg increment.
+    Convergence uses the unweighted full bra equation.
     """
     if weight not in ('residual', 'amplitude'):
         raise ValueError("weight must be 'residual' or 'amplitude'")
@@ -179,11 +186,14 @@ def refine_lambda(reference, space=None, *, target, add=1, max_steps=10, coverag
     ee._check_steps(target, add, coverage, max_steps, low=1)
     if not isinstance(warm_start, bool):
         raise ValueError('warm_start must be a bool')
+    if not isinstance(keep_multiplets, bool):
+        raise ValueError('keep_multiplets must be a bool')
     steps = _steps(reference, space, mode=mode, backend=backend, cache_mb=cache_mb,
                    tile=tile, tol=tol, max_cycle=max_cycle, target=target, add=add,
                    graph_mb=graph_mb, batch_mb=batch_mb,
                    max_steps=max_steps, coverage=coverage, warm_start=warm_start,
-                   weight=weight, min_gap=min_gap, tie_tol=tie_tol)
+                   weight=weight, min_gap=min_gap, tie_tol=tie_tol, max_size=max_size,
+                   keep_multiplets=keep_multiplets)
     return Path(steps, target)
 
 
