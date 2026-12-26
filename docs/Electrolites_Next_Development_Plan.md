@@ -267,7 +267,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | F03 | Ground- and excited-state multi-level DLPNO | M2, M5 | Ground-state threshold rules, derivative or property consistency, then IP/EA-EOM threshold assignments. |
 | F04 | LED, pairwise LED, CovaLED, DID, ADLD | M2, M3, M5 | Noncovalent RHF and high-spin ROHF/QRO LED and fp-LED, automatic connected components, directed transfers and local versus crossed excitations. [Atomic dispersion partition](M3_ADLD.md) added. The [dispersion interaction density](M3_ADLD.md) is available. Covalent cuts remain open, as do the residual water transfer and TightPNO differences. Shared with J04. |
 | F05 | DLPNO-HFC1/2 | M5 | [Spin densities, hyperfine and electric field gradient tensors](M5_DLPNO_HFC.md) with the HFC1/HFC2 presets. The spin–orbit term, (T) spin densities and tests on metals remain open. |
-| F06 | Local IP/EA-EOM, bt-PNO and STEOM, Dyson orbitals | M5 | [Local IP/EA EOM](M3_LOCAL_EOM.md) with left and right vectors, root matching, Dyson orbitals and back-transformed amplitudes. RHF IP/EA and UHF IP covered. Neutral excitations and STEOM remain. |
+| F06 | Local IP/EA-EOM, bt-PNO and STEOM, Dyson orbitals | M5 | [IP/EA EOM and Dyson orbitals](M3_LOCAL_EOM.md), back-transformed DLPNO amplitudes, [local and bt-PNO STEOM, IH-FSMR and neutral EE](M3_LOCAL_STEOM.md). Projected solves still need full sigma vectors. |
 | F07 | DLPNO-NEVPT2 | M5 | [DLPNO-NEVPT2](M5_DLPNO_NEVPT2.md) for one CASCI or CASSCF root. Eight coupled FIC classes, local exchange and PNO truncation. Larger spaces, far-pair screening and preset equivalence remain open. |
 
 ### G. Single-reference excited states

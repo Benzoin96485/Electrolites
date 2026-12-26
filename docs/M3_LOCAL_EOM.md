@@ -14,7 +14,8 @@ The implementation uses canonical intermediates and applies the full
 connected EOM action inside each projection. It still needs dense ground
 amplitudes, full-space work vectors, and the underlying EOM integral
 storage. There is no linear-scaling claim or ORCA preset equivalence.
-This implementation covers neither excited neutral states nor STEOM.
+The [neutral extensions](M3_LOCAL_STEOM.md) use these spaces in
+STEOM and IH-FSMR and support full EE on reconstructed PNO amplitudes.
 
 ## Use
 

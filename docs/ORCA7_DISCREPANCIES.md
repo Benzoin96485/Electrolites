@@ -2426,3 +2426,21 @@ can be isolated experimentally.
 
 [Archive](../benchmarks/data/nddo.json) · [Reproduction](../benchmarks/nddo.py) ·
 [Regression tests](../tests/test_nddo.py)
+
+## Local STEOM and a nominally excluded EA mode
+
+The [water EA4 controls](M3_LOCAL_STEOM.md#a-fourth-ea-root-reported-as-excluded)
+report an excluded fourth particle mode in direct local STEOM for both
+rootwise and block solves. The first three IP and EA energies agree to
+1 µEh, yet S1 moves by 2228 µEh. Tightening the residual test or removing
+pair cutoffs fails to explain it. Removing the mode with `VThresh 0.005`
+restores agreement, as does retaining it with `EASThrs 0`. In the latter
+case the two solvers converge to EA4 = 0.815964 Eh. A dense charged
+diagonalization and an explicit selection of pole 14 reproduce eight
+neutral energies within 45.4 µEh. This implicates treatment of the
+low-singles component and leaves its internal normalization unresolved.
+A change of active space can change the physical model. It should not be
+treated as a universal fix.
+
+[Inputs and numerical evidence](../benchmarks/data/local_steom_orca7.json)
+and [replay driver](../benchmarks/local_steom.py).
