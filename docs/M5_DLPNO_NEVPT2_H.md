@@ -23,6 +23,9 @@ separation, inspect `diagonal_pao_additions`, `zero_rank_h`, the projected
 energy, each correction and the true solver residuals. Repeat with
 `t_cut_doij=0`, then with `t_cut_pno=0` if affordable. Use
 `canonical_ri_limit` for a global RI control at the same orbitals.
+An [ordered projection check](M5_DLPNO_NEVPT2_H_TILED.md) also solves
+the projected equations with both hole orders, rotated PNO spaces and
+an independently rebuilt source up to the 81-atom case.
 
 ## Minimal reproduction
 
