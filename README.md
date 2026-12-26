@@ -228,6 +228,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [TRAH SCF, frozen orbitals](docs/M1_TRAH_SCF.md) | `trah.kernel(mf)` [E] | Second-order SCF for RHF, UHF, ROHF and KS with a final Hessian check. Slower than DIIS when DIIS converges |
 | [ROHF variants, CAHF and SAHF](docs/M1_ROHF_VARIANTS.md) | `rohf_variants` [E] | Nine canonicalizations and averaged open shells |
 | [CSF-ROHF](docs/M1_CSF_ROHF.md) | `csf_rohf` [E] | ROHF for one configuration state function of any spin coupling, with gradients and stability |
+| [CSF-ROPT2](docs/M5_CSF_ROPT2.md) | `csf_ropt2.kernel(mf, reference)` [E] | Internal CISD and eight Dyall classes for a single CSF, exact or RI external integrals, CPU and GPU |
 | [HF-3c, PBEh-3c, B3LYP-3c](docs/M6_COMPOSITE_3C.md) | `composite_3c` [E] | Energies, gradients and Hessians. HF-3c lacks a few elements |
 | [Nonorthogonal SCF states](docs/M3_NONORTHOGONAL_STATES.md) | `nonorthogonal` [E] | Transition moments, NOCI and Mulliken–Hush couplings between ΔSCF states |
 | [MOIST continuum models](docs/M3_MOIST.md) | `moist` [E] | Eight models on the SvdW-DROP cavity, GSOLV and gradients |

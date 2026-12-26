@@ -2294,3 +2294,21 @@ remain in the [numerical records](../benchmarks/data/xtb_orca7.json),
 alongside all displaced energies and the standalone `xtb_h1_x` controls.
 Recreate them with [the driver](../benchmarks/xtb_orca.py) and replay
 `tests/test_xtb.py::test_reference_displaced_gradient` without either executable.
+
+## CSF-ROPT2 internal roots and zero closed shells
+
+[The fixed-orbital comparison](M5_CSF_ROPT2.md#checks-and-orca-700-evidence)
+includes HCN with spin path `+-++`. Two triplets have reference weights
+0.465176 and 0.453064. At `CISDThresh` 0.40 or 0.45 ORCA 7.0.0 selects
+the latter, with a correction of +0.03984799646 Eh. At 0.46 it returns
+−0.05209727350 Eh, the maximum-weight root. A separate CASCI spectrum
+identifies both roots. The external contributions differ by at most
+4.2e-12 Eh. Electrolites applies the manual's maximum-weight criterion
+at all three thresholds.
+
+Two H₃ tests with no doubly occupied orbital aborted in `TMatrix::CopyBlock`
+before producing a PT result, despite an exit status of zero. See the
+[27 controls](../benchmarks/data/csf_ropt2_orca7.json) and
+[replay instructions](M5_CSF_ROPT2.md#regenerating-the-comparison).
+The N₂ metric sensitivity and optional internal CEPA observations are
+reported separately. Neither establishes an error in ORCA.

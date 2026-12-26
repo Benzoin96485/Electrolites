@@ -242,7 +242,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | D04 | MP2/DH electric and magnetic response | M3, M5 | [Static dipole polarizabilities](M3_MP2_POLARIZABILITY.md) and [NMR, g, hyperfine and field-gradient tensors](M3_MP2_MAGNETIC.md) of MP2 and double hybrids. Dynamic response remains open. |
 | D05 | Standalone, multi-level, and open-shell DLPNO-MP2 | M1, M2, M5 | RHF energies and gradients, ROHF/QRO energies, multi-level thresholds, and [DLPNO-UMP2](M5_DLPNO_UMP2.md) energies, densities and gradients on the CPU. A GPU path and robust second-order properties remain open. |
 | D06 | MP2, CC, DLPNO and NEVPT2 F12 | M5 | [MP2-F12](M5_MP2_F12.md) and [CCSD(T)-F12](M5_CCSD_F12.md) for RHF and UHF, [DLPNO-F12](M5_DLPNO_F12.md) for RHF. NEVPT2-F12 remains open. |
-| D07 | Arbitrary-CSF ROPT2 | M5 | Define CSF reference, metric, and spin conventions, then contractions and an independent small-space reference. |
+| D07 | Arbitrary-CSF ROPT2 | M5 | [CSF-ROPT2 energies](M5_CSF_ROPT2.md) for arbitrary spin paths in a small open shell, internal CISD, eight external classes, frozen core and RI. Optional internal CEPA remains open. |
 | D08 | MP3/MP4/MP5 and gradients | M5 | [MP3 and MP4 energies](M5_CC_FAMILY.md) and [gradients](M6_CC_FAMILY_GRAD.md) for RHF and UHF. MP5 remains open. |
 | D09 | dRPA densities, gradients, σ-functionals and solvation | M3, M6 | [Energies, relaxed densities and gradients](M3_RPA.md) for closed and open shells, with the published W, P1, S1 and S2 σ-functionals. [PCM solvation](M3_SOLVENT_CORR.md) of RPA is available; σ-functionals in solvent were not tested. |
 
