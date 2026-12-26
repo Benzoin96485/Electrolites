@@ -8,6 +8,10 @@ The [RI equations and spin conventions](M3_LOCAL_UEOM_RI.md) and
 the [restricted pair solver](M3_LOCAL_EOM_PAIR.md) give the underlying
 definitions. No all-pairs active-space T2 is required.
 
+[Adaptive charged domains](M3_LOCAL_EOM_EXTERNAL.md) cover virtual
+selection for each spin, estimates of omitted contributions and
+state matching through the NH₂ root exchanges.
+
 This is an implementation of the specified projected fixed-T problem.
 The physical choices of ground truncation, missing amplitudes and
 excitation domains are independently testable. Exact excited-state

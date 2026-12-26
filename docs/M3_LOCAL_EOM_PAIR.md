@@ -11,6 +11,10 @@ fitted Hamiltonian as the [RI implementation](M3_LOCAL_EOM_RI.md).
 Both the canonical and localized four-index doubles arrays are
 absent from the direct algorithm.
 
+[Adaptive charged domains](M3_LOCAL_EOM_EXTERNAL.md) add optional
+cross-domain selection, external energy estimates and warnings about
+root order in the reduced solver.
+
 The physical approximations remain the supplied DLPNO reference,
 the choice of weak-pair completion, and the projected excitation
 space. The independent choice of excitation domains is important.

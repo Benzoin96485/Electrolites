@@ -13,6 +13,8 @@ import numpy as np
 
 from . import local_eom as le
 from . import _local_eom_overlap
+from ._local_eom_external import Analysis, External
+from ._local_eom_external_checks import path_warnings
 from ._local_eom_ri_action import IP, EA
 from ._local_eom_ri_factors import Dressed, Factors
 from ._local_eom_ri_residual import assess, image
@@ -30,6 +32,8 @@ class LocalRoots:
     projected_residual: np.ndarray
     active_mo: np.ndarray
     full_residual: np.ndarray | None = None
+    external: External | None = None
+    action_bytes: int = 0
 
     @property
     def total_energies(self):
@@ -37,6 +41,13 @@ class LocalRoots:
 
     _local_score = _local_eom_overlap.score
     in_basis = _local_eom_overlap.in_basis
+
+
+class Refinement(le.Refinement):
+    """Local trajectory including any assignment or estimate warnings."""
+    @property
+    def warnings(self):
+        return path_warnings(self.steps, self.matches)
 
 
 class _Reduced:
@@ -94,12 +105,32 @@ class _Reduced:
         y = self._op.apply(np.atleast_2d(x), left)
         return y[0] if x.ndim == 1 else y
 
+    def _measure(self, roots, estimate, min_gap, add=0, coverage=None, amplitude=False):
+        h = self._dressed(roots.space)
+        select = coverage is not None and add
+        observer = None
+        if estimate or select:
+            fock = None
+            if estimate:
+                fock = self._fit.fock if self._fit is not None else self.reference._fock
+            observer = Analysis(roots, fock, min_gap, add if select else 0, coverage, amplitude)
+        error, new = self._assess(h, self._op, roots, 0 if select else add, observer=observer)
+        external = None
+        if observer is not None:
+            selected, external = observer.finish()
+            if select:
+                new = selected
+        return replace(roots, full_residual=error, external=external), new
+
     def solve_local(self, space, nroots=1, *, method='auto', tol=1e-8,
-                    max_cycle=100, max_space=30, check_full=False):
+                    max_cycle=100, max_space=30, check_full=False,
+                    estimate=False, min_gap=.01):
         """Get reduced roots. Always check both projected residuals.
 
         Set check_full to accumulate the omitted-space diagnostic one
-        occupied label at a time. For Dyson properties use solve.
+        occupied label at a time. estimate=True adds the external Fock
+        model and full check. The returned solved energies are unchanged.
+        For Dyson properties use solve.
         """
         e, r, l = self._vectors(space, nroots, method, tol, max_cycle, max_space)
         dr = self.action(space, r) - e[:, None]*r
@@ -107,37 +138,48 @@ class _Reduced:
         err = np.maximum(le._norm(dr)/le._norm(r), le._norm(dl)/le._norm(l))
         if not np.all(err <= tol):
             raise RuntimeError(f'projected EOM residual {err.max():.3g} exceeds {tol:g}')
-        roots = self._roots(space, e, self.e_reference, r, l, err, self.active_mo)
-        if check_full:
-            error, _ = self._assess(self._dressed(space), self._op, roots)
-            roots = replace(roots, full_residual=error)
+        roots = self._roots(space, e, self.e_reference, r, l, err, self.active_mo,
+                            action_bytes=self.action_bytes)
+        if check_full or estimate:
+            roots = self._measure(roots, estimate, min_gap)[0]
         return roots
 
-    def refine_local(self, space, nroots=1, *, target=1e-3, add=1, max_steps=10, **options):
+    def refine_local(self, space, nroots=1, *, target=1e-3, add=1, max_steps=10,
+                     coverage=None, weight='residual', estimate=False, min_gap=.01, **options):
         """Enlarge virtual domains from streamed full-space residuals.
 
-        Returns a Refinement with reduced roots. As with refine, inspect
-        the root assignments separately from the residual stopping test.
+        Optional coverage in (0, 1] selects across domains by residual
+        weight per coordinate. weight='amplitude' enables the external
+        estimate and ranks first-order amplitudes. Inspect the assignments
+        and warnings separately from the actual full residual test.
         """
         add, max_steps = _integer(add, 'add'), _integer(max_steps, 'max_steps')
         if not (np.isfinite(target) and target > 0):
             raise ValueError('target must be finite and positive')
+        if coverage is not None and (isinstance(coverage, bool) or not 0 < coverage <= 1):
+            raise ValueError('coverage must be in (0, 1]')
+        if weight not in ('residual', 'amplitude'):
+            raise ValueError("weight must be 'residual' or 'amplitude'")
+        if weight == 'amplitude':
+            estimate = True
+            if coverage is None:
+                coverage = 1.
         options.pop('check_full', None)  # Already part of each enlargement pass.
         history, matches = [], []
         for step in range(max_steps):
             roots = self.solve_local(space, nroots, **options)
             full = getattr(space, 'sector_size', space.full_size)
             room = add if step+1 < max_steps and space.size < full else 0
-            residual, new = self._assess(self._dressed(space), self._op, roots, room)
-            roots = replace(roots, full_residual=residual)
+            roots, new = self._measure(roots, estimate, min_gap, room, coverage,
+                                       weight == 'amplitude')
             if history:
                 matches.append(le.track(history[-1], roots))
             history.append(roots)
-            converged = bool(np.all(residual <= target))
+            converged = bool(np.all(roots.full_residual <= target))
             if converged or new.size == space.size:
                 break
             space = new
-        return le.Refinement(tuple(history), tuple(matches), converged)
+        return Refinement(tuple(history), tuple(matches), converged)
 
 
 class Problem(_Reduced, le.Problem):

@@ -145,7 +145,7 @@ def image(h, op, space, rows, left):
     return full.expand(y)
 
 
-def assess(h, op, roots, add=0):
+def assess(h, op, roots, add=0, *, observer=None):
     """Accumulate packed norms and optional local singular directions."""
     space = roots.space
     blocks = list(space.blocks)
@@ -158,6 +158,11 @@ def assess(h, op, roots, add=0):
     for p, pair in enumerate(zip(*streams)):
         for err, z in zip(errors, pair):
             err += np.sum(_packed(space, p, z)**2, axis=1)
+        if observer is not None:
+            if space.sector == 'IP':
+                observer.ip((p,), (pair,))
+            else:
+                observer.ea(p, pair)
         if not add:
             continue
         if space.sector == 'IP':

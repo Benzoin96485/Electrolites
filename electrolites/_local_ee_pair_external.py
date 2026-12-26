@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ._local_eom_external_checks import root_warnings
+from ._local_eom_external_checks import root_warnings, split_fock
 
 
 @dataclass(frozen=True)
@@ -29,18 +29,6 @@ class External:
     @property
     def bound(self):
         return np.sum(self.pair_bounds, axis=(1, 2))
-
-
-def _basis(f, q):
-    """Semicanonicalize retained and discarded orbitals separately."""
-    rank = q.shape[1]
-    complement = np.linalg.qr(q, mode='complete')[0][:, rank:]
-    eps, basis = [], []
-    for u in (q, complement):
-        e, x = np.linalg.eigh(u.T @ f @ u)
-        eps.append(e)
-        basis.append(u @ x)
-    return np.concatenate(eps), np.column_stack(basis)
 
 
 class FockModel:
@@ -71,7 +59,7 @@ class FockModel:
         v, k = q.shape
         if k == v or (self.triplet and i == j and v < 2):
             return
-        e, u = _basis(self.f, q)
+        e, u = split_fock(self.f, q)
         mask = np.ones((v, v), dtype=bool)
         mask[:k, :k] = False
         if self.triplet and i == j:
