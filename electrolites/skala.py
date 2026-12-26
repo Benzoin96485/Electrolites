@@ -150,8 +150,14 @@ class _KS:
 
     dRPA = dTDA
 
-    def Hessian(self, *args, **kwargs):
-        raise NotImplementedError('no analytic nuclear Hessian for Skala')
+    def Hessian(self, *, tol=1.e-7, max_cycle=80):
+        """Analytic Cartesian Hessian and atomic polar tensor."""
+        from .skala_hessian import Hessian
+        return Hessian(self, tol=tol, max_cycle=max_cycle)
+
+    def ir(self, *, mass=None, tol=1.e-7, max_cycle=80):
+        """Harmonic frequencies in cm^-1 and IR intensities in km/mol."""
+        return self.Hessian(tol=tol, max_cycle=max_cycle).ir(mass=mass)
 
     def density_fit(self, *args, **kwargs):
         raise NotImplementedError('Skala currently uses exact Coulomb integrals')

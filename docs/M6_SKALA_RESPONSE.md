@@ -110,7 +110,8 @@ Eh). A small residual alone cannot certify the global ordering of
 iterative roots. The independent controls below check ordering against
 the entire orbital space. The full active space is used. There is no
 spin-flip, frozen-window or excited-state nuclear-gradient interface.
-The density kernel also leaves the nuclear Hessian unsupported.
+The [ground-state nuclear Hessian](M6_SKALA_HESSIAN.md) uses this density
+kernel together with explicit moving-grid derivatives.
 
 ## Independent checks
 
