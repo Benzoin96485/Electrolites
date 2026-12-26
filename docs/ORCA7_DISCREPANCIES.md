@@ -2402,6 +2402,15 @@ to less than 0.32 μEh. At the shared T† input, an independent
 exclude both effects alone as explanations. An additional approximation
 or different equation convention remains possible.
 
+The [mixed-double check](M5_MR_EOM.md#mixed-doubles-and-the-order-of-the-occupied-indices)
+on three H₅ examples distinguishes two readings of the supplement.
+It addresses the perturbative inputs, leaving the iterative discrepancy
+open. In a separate [LiH orbital selection test](M5_MR_EOM.md#selection-controls)
+the ORCA 30% cutoff keeps only one member of a degenerate π pair.
+Keeping either component by hand reproduces the printed roots to
+3 × 10⁻¹⁰ Eh. Electrolites retains the entire group at that boundary.
+The two selection conventions give different correlated spaces.
+
 ## NDDO parameters, derivatives and overlap continuity
 
 The [MNDO, AM1 and PM3 controls](M6_NDDO.md#validation-and-observed-differences)
