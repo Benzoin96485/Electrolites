@@ -2505,16 +2505,33 @@ is optional. These results alone do not establish a defect in ORCA.
 The [12-orbital state-averaged H₆ control](M5_MR_EOM.md#larger-unselected-spaces)
 gives T-CC roots within 4.1 × 10⁻¹⁰ Eh. With an initial SXD norm
 squared of 0.026552268 in both calculations, the first residuals
-are 0.023501698 in ORCA and 0.023870362 here. The final SXD-CC
-root difference reaches 515.307 μEh. In contrast, for SXD-CCPT
+are 0.023501698 in ORCA and 0.023870362 with the KM default. The final
+SXD-CC root difference reaches 515.307 μEh. For SXD-CCPT
 the 16 printed amplitude magnitudes and CAS roots agree to print
 precision while the third root in the enlarged space differs by
-77.315 μEh. The two discrepancies require separate checks.
+77.315 μEh.
+
+An [independently enumerated subset of the quadratic
+contractions](M5_MR_EOM_WICK.md#which-term-changed) accounts for both
+differences. Removing it recovers the initial CC residual, the
+iterative spectrum within 1.19 nEh and the CCPT spectrum within 0.6 nEh.
+At U, averaging the active exchange block across the transformation
+reduces a further 74.879 μEh difference to 0.49 nEh at CCPT. The
+amplitudes at U are unchanged by that average. These are empirical
+options. The public origin of the subtraction remains unresolved.
+
+In [twelve more single-virtual references](M5_MR_EOM_WICK.md#the-single-virtual-control-and-numerical-convergence)
+both iterative SXD and U stop at the first T residual with incompatible
+BLAS dimensions. Activating SingularPT in SXD preserves all twelve
+failures. Enlarging the basis of one H to give two virtuals removes
+all these BLAS errors, though several iterations then fail to converge.
+The [H₈ continuation](M5_MR_EOM_WICK.md) investigates an independent
+root-existence issue. It cannot explain a BLAS failure.
 
 The [mixed-double check](M5_MR_EOM.md#mixed-doubles-and-the-order-of-the-occupied-indices)
 on three H₅ examples distinguishes two readings of the supplement.
-It addresses the perturbative inputs, leaving the iterative discrepancy
-open. In a separate [LiH orbital selection test](M5_MR_EOM.md#selection-controls)
+It addresses the perturbative inputs. In a separate
+[LiH orbital selection test](M5_MR_EOM.md#selection-controls)
 the ORCA 30% cutoff keeps only one member of a degenerate π pair.
 Keeping either component by hand reproduces the printed roots to
 3 × 10⁻¹⁰ Eh. Electrolites retains the entire group at that boundary.
@@ -2636,10 +2653,32 @@ Some [ethylene, formaldehyde and ZrH₄ CIS calculations](M6_NDO.md#cis-root-set
 omit low roots that reappear on requesting more states. The largest
 ZrH₄ shift is 0.891980 eV. For semiempirical MP2, the
 [39 LEANSCF terminations](M6_NDO.md#mp2-program-termination) on this
-installation give no comparison energies.
+installation occur during printing. Adding only
+`%output Print[P_Loewdin] 0 end` lets [all 39
+finish](M6_NDO_MP2_GRAD.md#orca-700-printing-controls).
 
 [Main archive](../benchmarks/data/ndo.json) · [4d controls](../benchmarks/data/ndo_periodic.json) ·
 [Parameter controls](../benchmarks/data/ndo_custom.json) · [Replay](../benchmarks/ndo.py)
+
+## Valence MP2 gradients
+
+In [42 full-space ORCA 7.0.0 comparisons](M6_NDO_MP2_GRAD.md#orca-700-engrad-discrepancy)
+on H₂, water and NH₂ across fourteen Hamiltonians, the direct MP2
+`EnGrad` result differs from a four-point derivative of the same
+program's energy by 0.00565 to 1.147 Eh/bohr. Electrolites agrees
+with the energy derivative to 1.03e−7 Eh/bohr, or 1.52e−7 with
+nine further orbital windows. The 147 native derivative checks on
+CPU and A100 agree within 1.37e−9 Eh/bohr.
+
+Substituting derivatives of auxiliary Gaussian integrals into the
+valence problem reproduces 336 direct components to 3.00e−7 Eh/bohr.
+For [H₂ at 0.75 Å](M6_NDO_MP2_GRAD.md#independent-on-site-shift),
+changing both on-site terms from −7 to −20 eV leaves the energy
+slope invariant to 6e−13 Eh/bohr. The direct gradient changes by
+−0.319122275082 (CNDO/2) and −0.319463112445 (ZNDDO/1) Eh/bohr.
+The printed Gaussian overlap predicts both changes within 3e−12.
+This identifies a consistent differential model for the discrepancy.
+The internal implementation has not been established.
 
 ## ZNDDO stationary states, spectra and spin diagnostics
 

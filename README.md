@@ -242,6 +242,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [ZNDDO/1 and /2](docs/M6_ZNDDO.md) | `znddo.ZNDDO(mol, method).run()` [E] | Two-centre Slater Coulomb tensors, RHF/UHF, analytic SCF gradients, stability, CIS and MP2 |
 | [CNDO, INDO and ZINDO](docs/M6_NDO.md) | `ndo.NDO(mol, method).run()` [E] | /1, /2 and /S, RHF/UHF, analytic SCF gradients, CIS and MP2, CPU and CUDA |
 | [Valence CIS gradients](docs/M6_NDO_CIS_GRAD.md) | `mf.cis_gradient(root=1)` [E] | Relaxed gradients for isolated roots, dense or matrix-free, including truncated orbital windows |
+| [Valence MP2 gradients](docs/M6_NDO_MP2_GRAD.md) | `mf.mp2_gradient()` [E] | Analytic RHF/UHF gradients, spin-dependent energy windows, relaxed density, CPU and CUDA |
 | [Valence Davidson](docs/M6_NDO_DAVIDSON.md) | `mf.cis(3, solver="davidson")` | Matrix-free CIS and real orbital stability, RHF and UHF, CPU and CUDA |
 | [DRACO radii](docs/M6_DRACO.md) | `draco` [E] | Dynamic radii with gradients for DROP and iSwiG cavities. The user supplies the parameters |
 | [Hydrostatic pressure](docs/M3_PRESSURE.md) | `pressure` [E] | pV and GOSTSHYP energies and gradients |
@@ -382,7 +383,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [FIC-NEVPT3, NEVPT4(SD), NEVPTX](docs/M5_FIC_NEVPT.md) | `fic_nevpt` [E] | Energies, up to eight active orbitals |
 | [FIC-MRCI, CEPA(0), ACPF, AQCC](docs/M5_FIC_MRCI.md) | `fic_mrci` [E] | Energies, up to eight active orbitals |
 | [DFT/MRCI](docs/M5_DFT_MRCI.md) | `dftmrci.kernel(mf, 4, 4, auxbasis='def2-svp-ri')` [E] | R2016 and R2016-short from BHLYP, sparse CSF matrix, iterative selection, selected spin states, densities, transition moments, spectra and ORCA file exchange |
-| [MR-EOM-CC and CCPT](docs/M5_MR_EOM.md) | `mr_eom.kernel(mc, {0: 2})` [E] | Real restricted CAS, direct four-body traces, optional EKT selection, T, SXD and U, [spin-specific final CI](docs/M5_MR_EOM_CLASSES.md), [CAS(1,1) SXD option](docs/M5_MR_EOM_SXD.md), unrelaxed spectra and spin–orbit state interaction. CPU. |
+| [MR-EOM-CC and CCPT](docs/M5_MR_EOM.md) | `mr_eom.kernel(mc, {0: 2})` [E] | Real restricted CAS, direct four-body traces, optional EKT selection, T, SXD and U, [spin-specific final CI](docs/M5_MR_EOM_CLASSES.md), [multi-orbital SXD and U options](docs/M5_MR_EOM_WICK.md), unrelaxed spectra and spin–orbit state interaction. CPU. |
 | [Uncontracted MRCI, DDCI, SORCI, MRMP2](docs/M5_MRCI.md) | `mrci` [E] | Energies, dipoles and SOC of small molecules |
 | [DCD-CAS(2)](docs/M5_DCDCAS.md) | `dcdcas` [E] | Energies, SOC, D, g, hyperfine and magnetization, small active spaces |
 | [CAS-srDFT and ct-MC-PDFT](docs/M4_CAS_SRDFT.md) | `cas_srdft, ct_mcpdft` [E] | State-specific and state-averaged energies |
