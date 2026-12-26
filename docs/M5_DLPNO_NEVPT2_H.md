@@ -231,6 +231,51 @@ term. The agreement of the printed tails, threshold crossings, explicit
 spin sum and the controls with no empty keys are independent checks on
 that interpretation. The attribution remains an inference.
 
+## Observations throughout the H iterations
+
+The [iteration replay](../benchmarks/dlpno_nevpt2_diis_h.py) uses the
+[same six-atom cases](../benchmarks/data/dlpno_nevpt2_separation_orca7.npz)
+and [all 2,063 H iteration lines](../benchmarks/data/dlpno_nevpt2_h_iterations_orca7.json.gz)
+from their 79 DLPNO calculations. The 18 RI-FIC jobs in the separation
+suite provide the occupied spans. These are additional observables from
+the original runs. The replay uses the [local DIIS solver](M5_DLPNO_NEVPT2_DIIS.md)
+with energy and Euclidean residual thresholds of $10^{-11}$. At each
+step the ORCA `ELMP2` is compared with the updated linear contraction.
+`RMAX` is compared with the maximum direct component before that update.
+
+Classify the jobs by the locally computed active PAO coverage and PNO
+ranks before inspecting any printed ORCA energy. At update $k$ write
+$\Delta_k=E_k^\mathrm{ORCA}-E_k^\mathrm{local}$ for the projected
+energy. The range is $\max_k\Delta_k-\min_k\Delta_k$ within a job.
+
+| Local space | Jobs | Printed updates | Largest $\lvert\Delta_k-Z\rvert$ (Eh) | Largest range (Eh) |
+|---|---:|---:|---:|---:|
+| No additions, no empty keys | 31 | 403 | 3.70e−11 | 6.44e−12 |
+| No additions, some empty keys | 9 | 111 | 2.82e−11 | 6.36e−12 |
+| Missing PAOs in the H partner union | 39 | 1,549 | Diagnostic only | Diagnostic only |
+
+The first two rows compare every printed update. The residual maxima
+also agree to the two displayed significant digits within rounding.
+For example, at `x9.5` and `TCutPNO 8e-9`, five empty keys yield
+$Z=-1.73513712\times10^{-7}$ Eh. The first and final projected
+differences are $-1.73525533\times10^{-7}$ and
+$-1.73530976\times10^{-7}$ Eh. A near-constant offset from the first
+step, alongside the already matching PNO tail, strengthens the
+interpretation of an extra energy contribution. The solver does not
+add this offset to its answer.
+
+For all 39 coverage warnings the **initial residual already differs**.
+ORCA reports 0.037 to 0.067, compared with 0.008996 to 0.008998 locally.
+No H pair has zero retained rank in these jobs. At `x8.0`, changing
+`TCutDOij` from $10^{-8}$ to $10^{-7}$ changes the printed initial
+`RMAX` from 0.0090 to 0.041, while both local maxima round to
+0.0089964. The projected discrepancy after one update changes from
+$-1.62\times10^{-11}$ Eh to −18.91 mEh. For `x9.5` both `Projection`
+and `ProjectionDIIS` have an initial `RMAX` of 0.041, and the changes
+in shift and history length leave the final discrepancy at −71.24 mEh.
+These data locate the onset before any extrapolation from previous
+vectors. They leave the internal cause of that residual difference open.
+
 ## Size series
 
 The [cluster generator](../benchmarks/dlpno_nevpt2_water.py) adds water
@@ -372,6 +417,11 @@ on the positive dipole estimates is 0.999684 μEh. The phase-independent
 This comparison does not uniquely determine the vendor test.
 
 ## Replay
+
+Use `python benchmarks/dlpno_nevpt2_diis_h.py` for the H trajectory
+comparison. Its `--extract` accepts the raw separation directory,
+rechecks the reference and writes `h_iterations.json.gz` there.
+`--run-orca NEW_SCRATCH_DIRECTORY` regenerates the separation suite.
 
 The four archives contain the occupied orbitals in lossless NumPy arrays,
 JSON metadata, energies, screening counts, tails and H iteration summaries.
