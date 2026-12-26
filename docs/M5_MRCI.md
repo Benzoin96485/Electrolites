@@ -118,7 +118,10 @@ $E_0^{(0)}=\langle0|F|0\rangle$ and the generalized Fock operator $F=h+J(D)-\fra
 that root. `h0='diagonal'` keeps only $F_{pp}$ and needs canonical orbitals. `shift`
 is a real level shift $\epsilon$ with the correction $-\epsilon\langle1|1\rangle$. `g3=True`
 adds $-\frac12\,x\,K(x)\,x$ with $x=D(2-D)$ in the active space, which stabilizes open shells
-and is zero for closed shells. ORCA uses it by default. The state's `details` give the
+and is zero for closed shells. This is the correction $g_3$ of Andersson (1995, Eq. 14). The
+article also defines $g_1$ and $g_2$, which differ in the factors around $K(x)$. They are not
+implemented. The article notes that such corrections reduce the gaps between inactive and
+active orbitals, so small denominators may appear. ORCA uses it by default. The state's `details` give the
 smallest gap. A gap near zero or below signals an intruder state.
 
 ### Fink's zeroth-order Hamiltonian
@@ -210,6 +213,7 @@ out in the full determinant space:
 - `h0='re'` against Table 1 of Fink's article, valence electrons, cc-pVDZ: the errors from full
   CI agree to the printed 0.001 mEh for Ne, BeH₂, BH₃ and N₂. HF differs by 0.003 mEh and
   H₂O by 1.9 mEh, but for these two the SCF energies at the printed geometries differ as well.
+- MRMP2 with and without `g3` against Table 1 of Andersson's article (CH₂, below).
 - SORCI: natural orbitals from the FCI-code densities, the DDCI3 energies in them, dipole
   and transition moments, and the pair energy against PySCF's MP2 with a frozen orbital.
 - Invariance to rotations within the core, active and virtual orbitals to $10^{-9}$ Eh.
@@ -251,6 +255,24 @@ Energy of two H₂ molecules at 500 Å minus twice that of one (mEh). One refere
   other CAS states of the second fragment are absent from the calculation on one fragment.
 - SORCI is not size consistent, as any truncated CI.
 
+### Published values for `g3`
+
+CH₂, full valence active space, frozen core, in Hartree. The article takes the basis
+and geometry from another work. Those used here are a double-zeta set with polarization
+functions (Cartesian d on C, exponent 0.51 for the singlet and 0.74 for the triplet, p on H with 1.0) and
+2.11 bohr, 102.4° and 2.045 bohr, 132.4°. They are identified by the CASSCF energies, which
+agree in all six decimals. CASPT2 uses the same $H_0$ with contracted functions.
+
+| | ¹A₁, no correction | ¹A₁, `g3` | ³B₁, no correction | ³B₁, `g3` |
+|---|---:|---:|---:|---:|
+| Andersson, CASPT2 | −39.013078 | −39.013049 | −39.037664 | −39.033686 |
+| here, CASPT2 with the same Fock matrix | −39.013070 | −39.013041 | −39.037658 | −39.033680 |
+| here, MRMP2 (uncontracted) | −39.013305 | −39.013276 | −39.037945 | −39.033883 |
+
+The second row is a single check with the contracted CASPT2 code of this package. That code
+has no public option for `g3`. The differences of at most 8 μEh are the same with and
+without the correction. Their origin was not studied.
+
 ### ORCA 7.0.0
 
 The [benchmark](../benchmarks/mrci.py) compares CH₂ (RHF orbitals, CAS(2,2), three roots),
@@ -285,7 +307,7 @@ Observations:
 - **Default MRMP2.** The default Fock operator (`Fopt`) is `G3`, not `Standard`. We inferred
   the expression above from the printed zeroth-order energies of CH₂. It then gives the
   second-order energies of three CH₂ states, NH₂ and N₂. Equations 7 to 9 of Neese's SORCI
-  article give the same expression. Andersson's original article was not read.
+  article and Eq. 14 of Andersson's article give the same expression.
 - **Diagonal $H_0$.** ORCA is $7\times10^{-5}$ Eh higher for the singlet ground state. The whole
   difference comes from the class with two core holes and two external electrons. There
   ORCA leaves out the active part of the denominator. With this change our
@@ -376,5 +398,5 @@ The CPU node was shared with other jobs.
 - R. F. Fink, Chem. Phys. Lett. 428, 461 (2006), [doi:10.1016/j.cplett.2006.07.081](https://doi.org/10.1016/j.cplett.2006.07.081) (retained excitation degree)
 - K. Andersson, Theor. Chim. Acta 91, 31 (1995), [doi:10.1007/BF01113860](https://doi.org/10.1007/BF01113860) (modified Fock operators)
 
-The articles of Neese, Gdanitz (2001), Ruttink et al. and Fink were read. The other equations are
+The articles of Neese, Gdanitz (2001), Ruttink et al., Fink and Andersson were read. The other equations are
 the textbook forms, checked by the tests above and against ORCA.

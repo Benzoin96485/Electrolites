@@ -8,7 +8,8 @@ does not depend on a number of states chosen for the perturbation step.
 
 ## Definition
 
-The equations are those of the ORCA 7 manual, section 3.24. For the CASCI
+The equations are those of Pathak, Lang and Neese (2017) and of the ORCA 7
+manual, section 3.24. For the CASCI
 states $`I, J`$ of total spin $`S`$
 
 ```math
@@ -36,8 +37,8 @@ H^{DCD}_{IJ} = \langle I|H|J\rangle
 ```
 
   with $`n = 1`$ by default (`order`). The common $`E_{MP2}`$ has no bias. The
-  manual gives $`n = 1`$ only. The second order was inferred from the Taylor
-  series and agrees with ORCA (below).
+  article gives the full series (Eq. 22) and uses $`n = 1`$ (Eq. 24). ORCA agrees
+  for $`n = 2`$ too (below).
 
 The Dyall Hamiltonian separates into external and active parts. The code
 diagonalizes $`H_{act}`$ in each active sector with −2 to +2 electrons and sums
@@ -152,6 +153,37 @@ Definition, gauge tests and the omitted term $`B=K`$ are in
 | ORCA 7.0.0 spin-orbit levels, 65 states of CH2 and 28 of O | 1e-4 cm⁻¹ |
 | ORCA 7.0.0 Mulliken charges of the five CH2 states | 5e-7 |
 
+### Published values
+
+Pathak et al., all in def2-TZVP. The article calls the four variants DCD, bc-DCD, D3CD and
+bc-D3CD: "bc" is the bias correction, "D3" the difference-dedicated form. The default
+here, and in ORCA, is bc-D3CD.
+
+| LiF, CAS(2,2), two-state average | DCD | bc-DCD | D3CD | bc-D3CD |
+|---|---:|---:|---:|---:|
+| distance of the smallest gap, published (Å) | 5.65 | 5.80 | 5.70 | 5.85 |
+| same, here, grid of 0.05 Å | 5.65 | 5.80 | 5.70 to 5.75 | 5.85 |
+| gap, published (eV) | 0.20 | 0.12 | 0.18 | 0.13 |
+| gap, here | 0.1995 | 0.1196 | 0.1820 | 0.1302 |
+
+Size-consistency errors of a ground state (µEh, absolute values, all electrons):
+
+| Dimer at 100 Å | DCD | bc-DCD | D3CD | bc-D3CD |
+|---|---:|---:|---:|---:|
+| Li₂ at 1.0 Å, CAS(2,2), here | 3.947 | 0.251 | 2.489 | 0.325 |
+| published, row Be | 3.945 | 0.253 | 2.487 | 0.327 |
+| Be, CAS(2,4), here | 0.143 | 0.012 | 0.056 | 0.011 |
+| published, row Li₂ | 0.143 | 0.012 | 0.057 | 0.009 |
+
+All eight numbers agree, but with the two rows exchanged. The labels in the printed
+table are therefore probably interchanged.
+
+H–He–H singlet-triplet splitting (cm⁻¹): the printed article gives no geometry. With
+H–He = 1.625 Å full CI gives −524.4 (published −524.1). With state-averaged orbitals
+the dressed values are −509.49, −509.55, −509.53 and −509.54 (published −509.4,
+−509.5, −509.5, −509.5). The copper complexes and the
+excitation energies in the supplement were not computed.
+
 `tests/test_kramers.py` uses second-quantized operators in the full Fock space
 of CAS(3,3) NH2, with SOC scaled by 400 so that doublets and quartets mix:
 
@@ -210,6 +242,7 @@ The ground state changes from ionic to covalent smoothly near 8 bohr.
 
 ## Limits
 
+- The method is only nearly size consistent, see the published values above.
 - Closed-form energies only: no gradient and no first-order density.
 - Hyperfine operators are nonrelativistic: no picture change and no nuclei with an
   ECP. The gauge correction is optional and has no two-electron part. The g matrix has no spin-orbit gauge correction and
@@ -238,5 +271,7 @@ The ground state changes from ionic to covalent smoothly near 8 bohr.
 - L. Lang, E. Ravera, G. Parigi, C. Luchinat, F. Neese, J. Phys. Chem. Lett. 11, 8735 (2020),
   [10.1021/acs.jpclett.0c02462](https://doi.org/10.1021/acs.jpclett.0c02462): gauge correction.
 
-The dressing follows the manual. The spin-dependent part follows the 2019
-article. The 2017 article was not read.
+The dressing was compared with the 2017 article: zeroth-order Hamiltonian, common
+$`E_0`$, uncontracted FOIS, constant MP2 term and bias correction agree. The article
+treats one spin at a time and does not say which $`E_0`$ belongs to a second spin. The choice
+$`E_0^S`$ is that of the manual. The spin-dependent part follows the 2019 article.
