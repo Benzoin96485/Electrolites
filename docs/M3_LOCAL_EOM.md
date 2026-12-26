@@ -9,9 +9,10 @@ domains, and return paired left and right vectors. Energies are
 electron affinities. Positive attachment energies in a finite basis
 give no evidence of a bound anion.
 
-For fitted restricted references the [native RI solver](M3_LOCAL_EOM_RI.md)
-directly contracts local amplitudes, streams the full residual diagnostic
-and supports adaptive expansion without full excitation vectors.
+For fitted references the [restricted RI](M3_LOCAL_EOM_RI.md) and
+[spin-resolved RI](M3_LOCAL_UEOM_RI.md) solvers contract local
+amplitudes, stream full residuals and support adaptive expansion
+without full excitation vectors.
 The general solvers above apply the full connected EOM action inside each
 projection. They need dense ground amplitudes, full-space work vectors
 and the underlying EOM integral storage. There is no linear-scaling

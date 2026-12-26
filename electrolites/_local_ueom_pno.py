@@ -1,10 +1,12 @@
 """Map a spatial QRO/ROHF DLPNO reference to unrestricted IP or EA coordinates."""
 from dataclasses import dataclass
+from types import SimpleNamespace
 
 import numpy as np
-from pyscf import df, scf
+from pyscf import df, lib, scf
 from pyscf.cc import dfuccsd
 
+from ._local_eom_ri_factors import _pair
 from ._local_eom_space import _array, _matrix, _rotate, _sector
 from ._local_ueom_space import (AttachmentSpace, SpinSpace, _dimensions,
                                 _indices, _spin, full_space)
@@ -87,6 +89,28 @@ def _frames(s, mo):
     return tuple(occupied), frames, ortho
 
 
+def _ov_eris(cc):
+    """Only the three ov/ov spin blocks needed by UMP2 and the UCCSD energy."""
+    mf = cc._scf
+    dm = mf.make_rdm1(cc.mo_coeff, cc.mo_occ)
+    fock = mf.get_fock(dm=dm, vhf=mf.get_veff(cc.mol, dm))
+    mo = [c[:, mask] for c, mask in zip(cc.mo_coeff, cc.get_frozen_mask())]
+    fa, fb = [c.T @ f @ c for c, f in zip(mo, fock)]
+    naux = cc.with_df.get_naoaux()
+    factors = [np.empty((naux, n, c.shape[1]-n)) for n, c in zip(cc.nocc, mo)]
+    end = 0
+    for block in cc.with_df.loop():
+        first, end = end, end+len(block)
+        a = lib.unpack_tril(block)
+        for b, c, n in zip(factors, mo, cc.nocc):
+            b[first:end] = c[:, :n].T @ a @ c[:, n:]
+    if end != naux:
+        raise RuntimeError('incomplete DF three-index tensor')
+    x, y = factors
+    return SimpleNamespace(focka=fa, fockb=fb, mo_energy=(fa.diagonal(), fb.diagonal()),
+                           ovov=_pair(x, x), ovOV=_pair(x, y), OVOV=_pair(y, y))
+
+
 def back_transform(solver, *, missing='mp2', backend='cpu'):
     """Freeze a real UDLPNO-CCSD determinant and reconstruct spin amplitudes.
 
@@ -107,7 +131,7 @@ def back_transform(solver, *, missing='mp2', backend='cpu'):
     cc = dfuccsd.DFUCCSD(mf, frozen=s.ncore)
     cc.with_df = df.DF(mf.mol)
     cc.with_df.auxbasis = aux
-    eris = cc.ao2mo()
+    eris = _ov_eris(cc)
     strong = np.zeros((s.n, s.n), dtype=bool)
     for p, ij in enumerate(s.pl.pairs):
         strong[ij] = s.strong[p]
@@ -150,7 +174,6 @@ def back_transform(solver, *, missing='mp2', backend='cpu'):
     if backend == 'gpu':
         from .dfuccsd import DFUCCSD
         cc = DFUCCSD(mf, frozen=s.ncore, auxbasis=aux)
-        cc.ao2mo()
     cc.t1, cc.t2 = t1, t2
     cc.e_hf, cc.e_corr = mf.e_tot, e_corr
     cc.conv_tol_normt, cc.max_cycle = 1e-10, 150

@@ -29,7 +29,7 @@ class Problem(_Problem):
     integrals. It is the caller's responsibility to keep them consistent.
     """
 
-    def __init__(self, reference, sector='IP', *, eris=None):
+    def _reference(self, reference, sector):
         self.sector = _sector(sector)
         self.back_transformed = isinstance(reference, BackTransformed)
         self.cc = cc = reference.cc if self.back_transformed else reference
@@ -44,9 +44,14 @@ class Problem(_Problem):
             if not np.array_equal(_array(occ, 'occupations')[mask], np.repeat([1., 0.], [n, v])):
                 raise ValueError('expected real active occupied then virtual MOs in each spin')
             mo.append(_array(c, 'MO coefficients')[:, mask])
+        self.mo = tuple(mo)
         self.active_mo = block_diag(*mo)
         self.e_reference = float(reference.e_reference if self.back_transformed else cc.e_tot)
         self.gpu = hasattr(cc, '_gscf')
+
+    def __init__(self, reference, sector='IP', *, eris=None):
+        self._reference(reference, sector)
+        cc = self.cc
         if self.gpu and eris is not None:
             raise ValueError('explicit ERIs are supported only on CPU')
         kind = 'EOM'+self.sector
