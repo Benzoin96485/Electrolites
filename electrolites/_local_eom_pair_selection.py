@@ -52,12 +52,12 @@ class _Group:
                 return (sum(x.weights[:2]) if len(x.weights) >= 2 else 0.), 1, (2,)
             return x.weight, k, (1,)
         y = self.legs[1]
-        l = y.rank
-        if k == l == 0:
+        nr = y.rank
+        if k == nr == 0:
             gain = x.weight+y.weight if x.weight and y.weight else 0.
             return gain, 1, (1, 1)
-        if k == 0 or (l and x.weight*k >= y.weight*l):
-            return x.weight, l, (1, 0)
+        if k == 0 or (nr and x.weight*k >= y.weight*nr):
+            return x.weight, nr, (1, 0)
         return y.weight, k, (0, 1)
 
     def put(self, blocks):

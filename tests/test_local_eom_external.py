@@ -18,6 +18,9 @@ from test_local_ueom_pair import source, _solver
 from test_local_ueom_ri import _frames
 from test_steom import fock_space
 
+# Fixtures made available to pytest, including their dependencies.
+__all__ = ['water', 'solver', 'h5', 'source', 'fock_space']
+
 
 def _projected(f, q):
     p = q @ q.T
@@ -77,17 +80,17 @@ def _check(nominal, model, sp, full, f):
     aa, ab, ba, dd = b.T @ j @ b, b.T @ j @ q, q.T @ j @ b, q.T @ d @ q
     x = model.solve_local(sp, 1, method='dense', estimate=True)
     z = x.external
-    e, r, l = x.energies[0], x.right[0], x.left[0]
+    e, r, left = x.energies[0], x.right[0], x.left[0]
     assert_allclose(aa @ r, e*r, atol=1e-10)
-    assert_allclose(l @ aa, e*l, atol=1e-10)
+    assert_allclose(left @ aa, e*left, atol=1e-10)
     a = e*np.eye(len(dd))-dd
-    yr, yl = np.linalg.solve(a, ba @ r), np.linalg.solve(a.T, ab.T @ l)
-    assert_allclose(z.shift, l @ ab @ yr, atol=1e-11, rtol=0.)
+    yr, yl = np.linalg.solve(a, ba @ r), np.linalg.solve(a.T, ab.T @ left)
+    assert_allclose(z.shift, left @ ab @ yr, atol=1e-11, rtol=0.)
     assert_allclose(z.bound >= np.abs(z.shift)-1e-13, True)
     assert_allclose(z.right_norm, np.linalg.norm(yr)/np.linalg.norm(r), atol=1e-11, rtol=0.)
-    assert_allclose(z.left_norm, np.linalg.norm(yl)/np.linalg.norm(l), atol=1e-11, rtol=0.)
+    assert_allclose(z.left_norm, np.linalg.norm(yl)/np.linalg.norm(left), atol=1e-11, rtol=0.)
     assert_allclose(z.minimum_gap, np.linalg.eigvalsh(dd)[0]-e, atol=1e-11, rtol=0.)
-    terms = (q @ yr)*(q @ (ab.T @ l))
+    terms = (q @ yr)*(q @ (ab.T @ left))
     for k in range(len(sp.blocks)):
         sl = slice(full._offset[k], full._offset[k+1])
         assert_allclose(terms[sl].sum(), z.block_shifts[0, k], atol=1e-11, rtol=0.)

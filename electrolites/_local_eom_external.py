@@ -114,8 +114,8 @@ class Analysis:
         """Consume a spatial matrix, a packed wedge or two unlike particle legs."""
         frame = self.space.blocks[p]
         q, r = (frame[0], frame[-1]) if isinstance(frame, tuple) else (frame, frame)
-        k, l = q.shape[1], r.shape[1]
-        if (k, l) == (len(q), len(r)):
+        k, nr = q.shape[1], r.shape[1]
+        if (k, nr) == (len(q), len(r)):
             return
         wedge = isinstance(frame, tuple) and len(frame) == 1
         x = np.stack([a/b[:, None, None] for a, b in zip(side, self.norms)])
@@ -124,7 +124,7 @@ class Analysis:
             e, u = self._basis(self.s, q)
             f, v = (e, u) if t == self.s else self._basis(t, r)
             mask = np.ones((len(q), len(r)), dtype=bool)
-            mask[:k, :l] = False
+            mask[:k, :nr] = False
             if wedge:
                 mask = np.tril(mask, -1)
             if not mask.any():

@@ -8,6 +8,9 @@ from test_local_eom_gpu import mf
 from test_local_eom_pair_gpu import solver as rhf_solver
 from test_local_ueom_pair_gpu import solver as uhf_solver
 
+# Fixtures made available to pytest, including their dependencies.
+__all__ = ['mf', 'rhf_solver', 'uhf_solver']
+
 
 def _device(ref, sector, spin):
     if spin is None:
