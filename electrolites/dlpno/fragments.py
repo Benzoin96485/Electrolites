@@ -320,7 +320,10 @@ class FragmentPlan:
             self.mask[i] |= ((np.abs(solver.dip_b[i]) > pre[a, f])
                              | (solver.doi_ij[i] > doi[a, f]))
             self.mask[i, omitted] = False
-            weights = np.where(self.mask[i] | omitted, 0., solver.dip_e[i])
+            # The symmetric table holds complete pair energies: count i < j only.
+            distant = ~(self.mask[i] | omitted)
+            distant[:i+1] = False
+            weights = np.where(distant, getattr(solver, '_distant_count', 1)*solver.dip_e[i], 0.)
             tail[a] += np.bincount(f, weights=weights, minlength=self.nfrag)
         if self.subsystem is not None:
             tail[self.subsystem[:, None] == self.subsystem] = 0.

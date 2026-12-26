@@ -92,6 +92,10 @@ def _phase_log(key, dt):
         raise SystemExit(0)
 
 class RefUDLPNO:
+    # Open shells still count every unordered distant pair twice. See
+    # docs/DLPNO_DISTANT_PAIRS.md.
+    _distant_count = 2
+
     def __init__(self, mf, pno='normal', triples='t0', auxbasis=None,
                  frozen_core=True, localizer='boys', reference='rohf',
                  verbose=None, c_lmo=None,

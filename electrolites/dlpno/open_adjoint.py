@@ -168,7 +168,7 @@ class OpenAdjoint(RefUDLPNO2):
             orb = dict(s=s, cl=l, p=p, sp=self.orb.S_pao, fp=self.orb.F_pao,
                        fl=self.orb.F_lmo)
             dip = orbital_inputs(base, orb, r, einsum=ad.einsum, canonicalize=orthocanonicalize)
-            self._distant_tail_energy = base.dipole_tail_driver.energy_ad(
+            self._distant_tail_energy = self._distant_count*base.dipole_tail_driver.energy_ad(
                 *dip, exclusions=base._dipole_tail_exclusions, tree=base._dipole_tail_tree)
         else:
             self.dip_e = self._dipole_energy(r)

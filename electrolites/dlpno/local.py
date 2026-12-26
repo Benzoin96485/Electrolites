@@ -164,7 +164,8 @@ class LocalDLPNO(RefDLPNO):
                                                 **self.dipole_tail_driver.tree_options)
             result = self.dipole_tail_driver.evaluate(*inputs, exclusions=self._dipole_tail_exclusions,
                                                        tree=self._dipole_tail_tree, derivatives=False)
-            self._distant_tail_energy, self.dipole_tail_diagnostics = result[0], result[-1]
+            self._distant_tail_energy = self._distant_count*result[0]
+            self.dipole_tail_diagnostics = result[-1]
         else:
             # Reusing a driver after changing the optional backend must
             # not leave a scalar from an earlier energy definition.
