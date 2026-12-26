@@ -228,7 +228,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [TRAH SCF, frozen orbitals](docs/M1_TRAH_SCF.md) | `trah.kernel(mf)` [E] | Second-order SCF for RHF, UHF, ROHF and KS with a final Hessian check. Slower than DIIS when DIIS converges |
 | [ROHF variants, CAHF and SAHF](docs/M1_ROHF_VARIANTS.md) | `rohf_variants` [E] | Nine canonicalizations and averaged open shells |
 | [CSF-ROHF](docs/M1_CSF_ROHF.md) | `csf_rohf` [E] | ROHF for one configuration state function of any spin coupling, with gradients and stability |
-| [HF-3c, PBEh-3c, B3LYP-3c](docs/M6_COMPOSITE_3C.md) | `composite_3c` [E] | Energies, gradients and Hessians. The user supplies some basis tables |
+| [HF-3c, PBEh-3c, B3LYP-3c](docs/M6_COMPOSITE_3C.md) | `composite_3c` [E] | Energies, gradients and Hessians. HF-3c lacks a few elements |
 | [Nonorthogonal SCF states](docs/M3_NONORTHOGONAL_STATES.md) | `nonorthogonal` [E] | Transition moments, NOCI and Mulliken–Hush couplings between ΔSCF states |
 | [MOIST continuum models](docs/M3_MOIST.md) | `moist` [E] | Eight models on the SvdW-DROP cavity, GSOLV and gradients |
 | [openCOSMO-RS](docs/M6_COSMORS.md) | `cosmors` [E] | σ-profiles, activity coefficients and solvation free energies of neutral molecules |
@@ -252,6 +252,9 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [pCCSD, Brueckner and orbital-optimized CCD](docs/M5_PCCSD.md) | `pccsd` [E] | RHF/UHF energies with exact or fitted integrals |
 | [MP2-F12](docs/M5_MP2_F12.md) | `mp2_f12` [E] | RHF/UHF, approximations C and D, CABS singles |
 | [CCSD(T)-F12](docs/M5_CCSD_F12.md) | `ccsd_f12` [E] | Perturbative CCSD(2)F12 for RHF/UHF |
+| [DLPNO-F12](docs/M5_DLPNO_F12.md) | `dlpno_f12` [E] | DLPNO-MP2-F12 and DLPNO-CCSD(T)-F12 energies for RHF |
+| [DLPNO-UMP2](docs/M5_DLPNO_UMP2.md) | `dlpno_ump2` [E] | UHF and UKS double hybrids: energy, density and gradient, CPU |
+| [DLPNO hyperfine tensors](docs/M5_DLPNO_HFC.md) | `dlpno_hfc` [E] | DLPNO-CCSD spin densities, hyperfine and electric field gradient tensors |
 | [CCSD polarizabilities](docs/M3_CC_POLARIZABILITY.md) | `cc_polarizability` [E] | Static, real and imaginary frequencies, orbital-unrelaxed |
 | [Continuum solvation of correlated methods](docs/M3_SOLVENT_CORR.md) | `solvent_corr` [E] | MP2, double hybrids, OO-MP2 and RPA with gradients, CCSD(T) energies in four coupling schemes |
 | [MP2 and double-hybrid magnetic properties](docs/M3_MP2_MAGNETIC.md) | `mp2_magnetic` [E] | GIAO NMR and g tensors, hyperfine and field gradients |
@@ -359,6 +362,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [CAS-srDFT and ct-MC-PDFT](docs/M4_CAS_SRDFT.md) | `cas_srdft, ct_mcpdft` [E] | State-specific and state-averaged energies |
 | [NEVPT2 densities](docs/M4_NEVPT2_DENSITY.md) | `nevpt2_density` [E] | Unrelaxed FIC and SC densities and natural orbitals |
 | [Ab initio ligand field](docs/M4_AILFT.md) | `ailft` [E] | One d or f shell, CASSCF and NEVPT2 |
+| [Two-shell ligand field and ESAILFT](docs/M4_AILFT_SHELLS.md) | `ailft_shells` [E] | Slater–Condon parameters between two shells, extended active spaces |
 | [CAS and RAS core spectra](docs/M4_CAS_XRAY.md) | `cas_xray` [E] | XAS, XES and RIXS with SOC |
 
 ### Properties and analysis
@@ -380,7 +384,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Exchange networks](docs/M3_EXCHANGE_ANALYSIS.md) | `exchange_analysis` [E] | Spin levels, projected hyperfine tensors, UCO overlaps and decomposition of J |
 | [Anharmonic vibrations](docs/M3_VPT2.md) | `anharmonic` [E] | VPT2, GVPT2 and NEARIR |
 | [NPA, NBO and NLMO](docs/M3_NBO.md) | `nbo` [E] | Donor–acceptor energies and deletions, 1985 definition |
-| [Atomic dispersion decomposition](docs/M3_ADLD.md) | `adld` [E] | D3, D4, VV10, LED and HFLD |
+| [Atomic dispersion decomposition](docs/M3_ADLD.md) | `adld` [E] | D3, D4, VV10, LED and HFLD, interaction density |
 | [SGS-DFT core spectra](docs/M3_SGSDFT.md) | `sgsdft` [E] | XES, XAS and RIXS from ground-state orbitals with SOC |
 | [sTDA and sTD-DFT](docs/M6_STDA.md) | `stda` [E] | Absorption and ECD for restricted and unrestricted references |
 | [STEOM and IH-FSMR-CCSD](docs/M3_STEOM.md) | `steom` [E] | RHF singlets and triplets; STEOM dipoles and core excitations |
@@ -608,7 +612,7 @@ lifted ip2 kernels, which are correct but were measured not to pay off).
   written at `0f13575`, before M1 and M2. The roadmap's status tables record
   which Part 2 rows have shipped since.
 * **Remaining limitations** include fragment-dependent DLPNO gradients, spin-flip EOM left
-  vectors, local F12 and NEVPT2-F12, DMRG, two-shell AILFT, FIC-MRCC and nuclear gradients
+  vectors, NEVPT2-F12, DMRG, FIC-MRCC and nuclear gradients
   of most multireference methods. The [plan](docs/Electrolites_Next_Development_Plan.md) lists each item.
 
 ## Documentation map

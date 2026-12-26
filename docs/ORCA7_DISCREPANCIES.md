@@ -2234,6 +2234,11 @@ the linked document. Unless stated, the internal cause in ORCA is unknown.
 | [gCP beyond Ca](M6_COMPOSITE_3C.md) | The correction differs by 2e-4 to 7e-3 Eh. ORCA's 3c basis also has d exponents of B and F exchanged relative to the article. | Open for gCP: the exponents of the original article were not available. |
 | [ADLD(NL)](M3_ADLD.md) | Atomic terms differ by up to 1e-3 Eh while the sums agree within 5e-7 Eh. | ORCA's atomic weights are not documented. Its own values change with the grid. |
 | [openCOSMO-RS](M6_COSMORS.md) | No ring atoms are passed on, which omits the ring term (1.58 kcal/mol for benzene). | `rings=0` reproduces ORCA. |
+| [Two-shell AILFT](M4_AILFT_SHELLS.md) | F⁰ and F⁴ of the d shell are fixed at values of a single Slater function. | Free ions show 194 to 493 cm⁻¹ RMS there and an exact fit here. With its constraints we agree within 3e-6 Eh. |
+| [ESAILFT](M4_AILFT_SHELLS.md) | V²⁺ ⁴P–⁴F: ORCA 12011, ours 12594, exact 12672 cm⁻¹. Its ⁴F level splits by 362 cm⁻¹. | ORCA uses a diagonal outer space. The bias correction is printed with a plus sign, our derivation gives minus. |
+| [DLPNO-CCSD hyperfine](M5_DLPNO_HFC.md) | With `HFC2` A_iso is 0.3 to 9.2 MHz from canonical values, ours at most 1.9 MHz. | Without truncation both agree within 0.003 MHz. The origin of ORCA's remainder is not known. |
+| [3c composites](M6_COMPOSITE_3C.md) | The d exponents of B and F are exchanged, up to 6e-3 Eh. HF-3c for In to Xe uses other core potentials. | The article and ORCA's manual list the order used here. |
+| [DLPNO-F12](M5_DLPNO_F12.md) | Two distant waters differ by 1.1e-6 Eh with default domains. Plain `-F12` keywords use approximation C, D is recommended. | Vanishes with a zero domain threshold, not traced. |
 | [Short-range PBE](M4_CAS_SRDFT.md) | Energies differ from ours by about 0.02 mEh. | Probably the rounded b = 0.21951 printed in the original articles. We use the PBE constants. |
 | [Decomposition of J](M3_EXCHANGE_ANALYSIS.md) | For [HFH]⁻ with PBE the frozen-core energy equals the fully relaxed one, so the kinetic term is −6032 instead of −5044 cm⁻¹. | An angle scan confirms our minimum. Six HF cases agree within 9e-10 Eh. |
 

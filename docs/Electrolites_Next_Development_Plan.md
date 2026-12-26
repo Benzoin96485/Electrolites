@@ -203,7 +203,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | A03 | TRAH, SmartSCF, frozen and anti-core orbitals | M1, M3, M6 | [Trust-region augmented Hessian SCF](M1_TRAH_SCF.md) for restricted, unrestricted and restricted open-shell references, automatic switch from DIIS, frozen orbitals and active windows. SmartSCF BFGS/AH/NR and a rerun of a production failure set remain open. |
 | A04 | Skala energies and gradients | M6 | Confirm model definition, parameters, inference, and derivatives before adding support. |
 | A05 | Double hybrids, open shells, gradients, TD and magnetic properties | M2, M3, M5 | Ground-state energies and gradients cover RKS and UKS. [Nine global](M3_DH_TD.md) and [15 long-range corrected](M3_DH_TD_LC.md) TD models cover closed-shell and [open-shell](M3_DH_TD.md#open-shell-references) excitations with an optional [frozen core](M3_FROZEN_TD.md). Correlated NMR and g-tensors remain open. |
-| A06 | HF-3c, PBEh-3c, B3LYP-3c | M6 | [HF-3c, PBEh-3c and B3LYP-3c](M6_COMPOSITE_3C.md) energies, gradients and Hessians. The user must supply some basis tables: B–Ne shells of def2-mSVP and MINIX polarization exponents have no redistributable source yet. |
+| A06 | HF-3c, PBEh-3c, B3LYP-3c | M6 | [PBEh-3c and B3LYP-3c](M6_COMPOSITE_3C.md) for H to Rn. HF-3c without Li, Be, Na, Mg (missing exponents) and Tl to Rn. |
 | A07 | ADFT and RI-RPA@ADFT | M6 | Implement the fitted XC representation and energy, its derivatives, then RPA coupling. |
 | A08 | ΔSCF and associated properties | M1, M3 | [MOM/IMOM, spin purification and tracking](M1_DELTA_SCF.md), [transition densities and strengths between nonorthogonal states, NOCI, GMH couplings and a simple search](M3_NONORTHOGONAL_STATES.md). ORCA's AutoDeltaSCF algorithm remains open. |
 | A09 | SGS-DFT for X-ray spectroscopy | M3, M6 | [XES, XAS and RIXS](M3_SGSDFT.md) from ground-state orbitals with multipole intensities and SOC. X2C-transformed SOC and the spin magnetic moment remain open. |
@@ -240,8 +240,8 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | D02 | RIJCOSX-RI-MP2 gradients | M6 | [Available](M6_COSX.md) on the GPU for RHF and UHF references with RIJCOSX, and for the PT2 part of double hybrids without grid response. |
 | D03 | Orbital-optimized and regularized MP2 | M3 | [Regularized and orbital-optimized RI-MP2](M3_OOMP2.md) for RHF and UHF, with densities and gradients of the optimized-orbital energies. ROHF, orbital-optimized double hybrids and gradients of the regularized fixed-orbital energies remain open. |
 | D04 | MP2/DH electric and magnetic response | M3, M5 | [Static dipole polarizabilities](M3_MP2_POLARIZABILITY.md) and [NMR, g, hyperfine and field-gradient tensors](M3_MP2_MAGNETIC.md) of MP2 and double hybrids. Dynamic response remains open. |
-| D05 | Standalone, multi-level, and open-shell DLPNO-MP2 | M1, M2, M5 | RHF energies and gradients and existing ROHF/QRO energies, multi-level thresholds, general UHF, and second-order properties. |
-| D06 | MP2, CC, DLPNO and NEVPT2 F12 | M5 | [MP2-F12](M5_MP2_F12.md) and [CCSD(T)-F12](M5_CCSD_F12.md) for RHF and UHF. DLPNO-F12 and NEVPT2-F12 remain open. |
+| D05 | Standalone, multi-level, and open-shell DLPNO-MP2 | M1, M2, M5 | RHF energies and gradients, ROHF/QRO energies, multi-level thresholds, and [DLPNO-UMP2](M5_DLPNO_UMP2.md) energies, densities and gradients on the CPU. A GPU path and robust second-order properties remain open. |
+| D06 | MP2, CC, DLPNO and NEVPT2 F12 | M5 | [MP2-F12](M5_MP2_F12.md) and [CCSD(T)-F12](M5_CCSD_F12.md) for RHF and UHF, [DLPNO-F12](M5_DLPNO_F12.md) for RHF. NEVPT2-F12 remains open. |
 | D07 | Arbitrary-CSF ROPT2 | M5 | Define CSF reference, metric, and spin conventions, then contractions and an independent small-space reference. |
 | D08 | MP3/MP4/MP5 and gradients | M5 | [MP3 and MP4 energies](M5_CC_FAMILY.md) and [gradients](M6_CC_FAMILY_GRAD.md) for RHF and UHF. MP5 remains open. |
 | D09 | dRPA densities, gradients, σ-functionals and solvation | M3, M6 | [Energies, relaxed densities and gradients](M3_RPA.md) for closed and open shells, with the published W, P1, S1 and S2 σ-functionals. [PCM solvation](M3_SOLVENT_CORR.md) of RPA is available; σ-functionals in solvent were not tested. |
@@ -263,10 +263,10 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
 | F01 | Broader open-shell DLPNO-(T)/(T1) | M0, M2, M5 | Distinguish existing ROHF/QRO, genuine UHF, broken-symmetry single references, and cases requiring multireference treatment. Use E01 as the independent canonical reference. |
-| F02 | DLPNO-F12 C and D approximations | M5 | Share D06 infrastructure, then add local C/D definitions and matching thresholds. |
+| F02 | DLPNO-F12 C and D approximations | M5 | [DLPNO-MP2-F12 and DLPNO-CCSD(T)-F12](M5_DLPNO_F12.md) energies for RHF with approximations C and D. Open shells, linear-scaling integrals and a separate singles threshold remain open. |
 | F03 | Ground- and excited-state multi-level DLPNO | M2, M5 | Ground-state threshold rules, derivative or property consistency, then IP/EA-EOM threshold assignments. |
-| F04 | LED, pairwise LED, CovaLED, DID, ADLD | M2, M3, M5 | Noncovalent RHF and high-spin ROHF/QRO LED and fp-LED, automatic connected components, directed transfers and local versus crossed excitations. [Atomic dispersion partition](M3_ADLD.md) added. Covalent cuts and DID remain open, as do the residual water transfer and TightPNO differences. Shared with J04. |
-| F05 | DLPNO-HFC1/2 | M5 | Validate correlated spin density or response, local truncation, and each preset definition. |
+| F04 | LED, pairwise LED, CovaLED, DID, ADLD | M2, M3, M5 | Noncovalent RHF and high-spin ROHF/QRO LED and fp-LED, automatic connected components, directed transfers and local versus crossed excitations. [Atomic dispersion partition](M3_ADLD.md) added. The [dispersion interaction density](M3_ADLD.md) is available. Covalent cuts remain open, as do the residual water transfer and TightPNO differences. Shared with J04. |
+| F05 | DLPNO-HFC1/2 | M5 | [Spin densities, hyperfine and electric field gradient tensors](M5_DLPNO_HFC.md) with the HFC1/HFC2 presets. The spin–orbit term, (T) spin densities and tests on metals remain open. |
 | F06 | Local IP/EA-EOM, bt-PNO and STEOM, Dyson orbitals | M5 | Canonical left and right vectors, local spaces and state tracking, Dyson orbitals, then STEOM/bt-PNO. UHF depends on E01/G09. |
 | F07 | DLPNO-NEVPT2 | M5 | Connect the M4 contracted active-space backend to a local external space. Measure both truncation errors. |
 
@@ -307,7 +307,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | H11 | ct-MC-PDFT and variational long-range CAS/short-range DFT | M4, M5 | [Variational CAS-srDFT and complex-translated MC-PDFT](M4_CAS_SRDFT.md) energies. Gradients and response remain open. |
 | H12 | MC-RPA, XAS, NTOs and electric response | M4 | [Done for state-specific CASSCF](M4_MCRPA.md): excitations, transition orbitals, core window and polarizabilities. |
 | H13 | QDPT magnetism and correlated energies | M2, M3, M4, M5 | [CAS state mixing, g/ZFS, magnetic response and diagonal SC-NEVPT2](M2_CAS_QDPT.md), [spin–spin coupling](M2_CAS_SSC.md) and [MCD](M3_MCD.md). Higher-level energy adapters and correlated SOC operators remain open. |
-| H14 | AILFT and ESAILFT | M4 | [One-shell AILFT](M4_AILFT.md) with SOC and NEVPT2. Two-shell AILFT and ESAILFT remain open. |
+| H14 | AILFT and ESAILFT | M4 | [One-shell AILFT](M4_AILFT.md) with SOC and NEVPT2, [two-shell AILFT and ESAILFT](M4_AILFT_SHELLS.md). Three shells, two-shell orbital optimization and multistate PT2 remain open. |
 | H15 | CAS/RAS XAS, RIXS and XES | M4, M5 | [XAS, XES and RIXS](M4_CAS_XRAY.md) from CASCI and RASCI with SOC. Quadrupole intensity remains open. |
 | H16 | NEVPT2 unrelaxed densities and natural orbitals | M4 | [Unrelaxed FIC and SC densities, natural orbitals and dipoles](M4_NEVPT2_DENSITY.md) for small and medium molecules. |
 
@@ -336,7 +336,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | J01 | Population, bond order, local spin and UNO | M1, M3 | [M1 AO partitions](M1_POPULATION_NTO_FOD.md) and [stockholder analysis, SCF/CAS local spin and UNO populations](M3_POPULATION.md) available. Calibrated Hirshfeld profiles for H–Kr. Heavier elements and ECPs remain open. |
 | J02 | NBO/NPA, deletions and chemical shielding | M6 | [NPA, NBO, NLMO, second-order energies and deletions](M3_NBO.md), own implementation. Natural chemical shielding remains open. |
 | J03 | EDA-NOCV/ETS, BSSE, PCM, DH and ADLD | M3, M5 | [HF and KS EDA-NOCV with BSSE](M3_EDA_NOCV.md), PCM and [ADLD](M3_ADLD.md). Double hybrids remain open. |
-| J04 | LED, HFLD and ADLD(D/NL) | M2, M3, M5 | [LED mechanisms and HFLD comparisons](M3_HFLD_LED.md) are shared with F04 and A10. [D3, D4, VV10 and LED/HFLD atomic partitions](M3_ADLD.md) are available. ORCA's grid weights for NL and additional open-shell localizations remain open. |
+| J04 | LED, HFLD and ADLD(D/NL) | M2, M3, M5 | [LED mechanisms and HFLD comparisons](M3_HFLD_LED.md) are shared with F04 and A10. [D3, D4, VV10 and LED/HFLD atomic partitions and the dispersion interaction density](M3_ADLD.md) are available. ORCA's grid weights for NL and additional open-shell localizations remain open. |
 | J05 | Polar surface area | M1 | [Done](M1_POLAR_SURFACE.md) for atomic spheres and isodensity surfaces. |
 
 Review priorities after M1. Allocate more M2 effort to SOC and M4 state analysis if transition-metal spectroscopy is the primary workload. Emphasize correlation derivatives, multi-level DLPNO and LED for larger interaction and structure calculations. Bring forward the first active-space backend and PT2 contracts if CAS capacity already limits a target application. Advance M6 items when a real workload or measured accuracy, speed, or capacity gain supports the change.
