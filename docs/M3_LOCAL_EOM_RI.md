@@ -42,9 +42,10 @@ means the finite basis puts the attached state above the neutral.
   coordinates. Without it `full_residual` is `None`.
 * `refine_local` always checks that norm. Both sides, both hole orders
   for IP and both particle legs for EA contribute to the same singular
-  subspace update as `refine`. The occupied rotation must stay fixed
-  for `le.track` between reduced results. Different virtual frames are
-  allowed. Check both convergence and the overlap assignments.
+  subspace update as `refine`. For `le.track` keep the active MO basis
+  fixed. Independent occupied rotations and virtual frames are
+  supported for both reduced results. Check both convergence and
+  the overlap assignments. See the [rotation check](M3_LOCAL_UEOM_PAIR.md#tracking-across-localizations).
 * `solve` and `refine` keep the full-vector API, including the two Dyson
   directions. Reconstructed T requires `dyson='fixed_t'`. For a finished
   RHF DLPNO driver `d`, use `ref = le.back_transform(d)`, then

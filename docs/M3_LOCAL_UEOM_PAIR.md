@@ -173,6 +173,14 @@ global UMP2 initialization, construction of the old four-index
 spin blocks, trial-vector expansion, dense matrices and projected
 two-virtual ladders.
 
+A triplet CH₂/6-31G control with two SOMOs has 4 α and 2 β active
+occupied orbitals. It checks both sides of the IP and EA Jacobians
+in both spin channels, including the selected calculation with
+only diagonal strong pairs. For the complete case an independently
+converged DF-UCCSD reference verifies the energy, actions and the
+residuals of the two lowest left and right roots. The full sizes
+are 132 and 76 for IP and 280 and 420 for EA.
+
 ### Eight direct Davidson controls
 
 The [fresh control records](../benchmarks/data/local_ueom_pair_controls.json)
@@ -350,16 +358,173 @@ The largest projected residual is \(1.18\times10^{-9}\) Eh.
 The chain benchmark checks direct products and diagonals. The
 eight separate controls above check full direct Davidson solves.
 
+### Tracking across localizations
+
+For fixed active MOs, `local_eom.track(a, b)` and
+`local_ueom.track(a, b)` now compare reduced results with independent
+occupied rotations and virtual frames. The [overlap kernel](../electrolites/_local_eom_overlap.py)
+also works on [restricted results](M3_LOCAL_EOM_RI.md). The two
+arguments must represent the same sector and spin channel.
+Different geometries and different active MO gauges require a
+separate orbital transport procedure.
+
+Let \(U,V\) denote the source and target occupied rotations and
+\(M=U^T V\). For IP, a source hole pair \((i,j)\) and a target
+\((p,q)\) contribute with coefficient \(M_{ip} M'_{jq}\) and
+virtual overlap \(Q_{ij}^T Q'_{pq}\). For equal spins use the
+determinant \(M_{ip}M_{jq}-M_{iq}M_{jp}\) between unique
+ordered pairs. Accumulate the source over \(j\) at fixed \(q\)
+before rotating the primary hole. This needs only one \(ov\)
+strip per left or right row. For EA each hole contributes one
+occupied overlap \(M_{ip}\) and the two virtual overlaps. Unpack
+same-spin blocks antisymmetrically, transform the particle legs
+and repack before taking the inner product. Singles retain their
+canonical coordinates.
+
+Each match maximizes the sum of geometric means of absolute left
+and right cosines over a one-to-one assignment. As for the
+expanded vectors, check `match.accepted` before attributing energy
+changes to a common state. [Twelve randomized tests](../tests/test_local_eom_overlap.py)
+cover fixed and independent occupied rotations, empty and
+rectangular domains and each channel. They compare the whole score
+matrix in both directions against explicit vectors and prevent
+expansion while matching.
+
+A real semicanonical diagonalization can choose different signs or
+different axes of a degenerate subspace. In one repeated NH₂ QRO
+calculation three β virtual columns changed signs and the largest
+off-diagonal overlap was \(3.6\times10^{-14}\). For calculations
+in the same spatial AO basis, use the explicit alignment below.
+
+```python
+from electrolites import local_eom as le
+
+aligned = current.in_basis(previous, mf.get_ovlp())
+match = le.track(previous, aligned)
+print(match.order, match.scores, match.accepted)
+```
+
+`in_basis` checks the MO metric, forms the orthogonal factor
+of \(C_\mathrm{target}^T S C_\mathrm{source}\) within each spin
+and orbital block and verifies that it reconstructs the source
+columns to \(10^{-8}\) absolute tolerance. The rotated occupied
+and virtual frames retain their doubles coordinates. The single
+hole or particle vectors rotate explicitly. This operation requires
+unchanged occupied and virtual subspaces in the same AO ordering.
+A different determinant or different virtual span triggers an error.
+
+### Separating reference and projection errors
+
+The [two-basis scan](../benchmarks/local_ueom_pair_scan.py) uses
+the same AO columns for every threshold in a given localization.
+For each basis and localization it solves the first two levels of
+each channel and then restores the full excitation space at those
+same T amplitudes. All states are matched against the unscreened
+solution from the checked minimum. Explicit full vectors independently
+check the reduced overlap matrix to \(10^{-11}\).
+
+The [archive](../benchmarks/data/local_ueom_pair_scan.json) records the
+thresholds, AO frames, Boys Hessian tests, dimensions, energies, full
+residuals and assignments. `coarse` has pair and PNO cutoffs of
+0.005 and \(10^{-4}\). `pairs` lowers only the pair cutoff to
+0.001. `pno` uses \(10^{-4}\) for PNOs and restores the other
+screening parameters as in `limit`. `tight` sets only `T_CUT_PNO`
+to \(10^{-7}\) on the normal ground setup. `limit` uses the
+[unscreened overrides](../benchmarks/local_ueom.py).
+The cutoffs define separate controls, without a nesting assumption
+across PNO optimizations.
+
+For each basis, compare the checked minimum to the stationary
+saddle using the largest absolute difference across the eight matched
+IP and EA levels. `Selected` applies both T and excitation cutoffs.
+`Restored` holds each T fixed and restores every excitation. The
+remaining two columns give the maximum absolute error of each selected
+spectrum relative to the common unscreened result. All four columns
+are in **mEh**.
+
+| Basis | Protocol | Selected | Restored | Checked vs limit | Saddle vs limit |
+|---|---|---:|---:|---:|---:|
+| 6-31G | coarse | 31.976 | 0.411 | 78.699 | 72.064 |
+| 6-31G | pairs | 1.613 | 0.211 | 5.670 | 4.080 |
+| 6-31G | pno | 1.613 | 0.211 | 5.670 | 4.080 |
+| 6-31G | tight | 0.015 | 0.015 | 0.010 | 0.017 |
+| def2-SVP | coarse | 14.929 | 0.685 | 4.808 | 14.977 |
+| def2-SVP | pairs | 0.899 | 0.337 | 4.808 | 5.038 |
+| def2-SVP | pno | 0.901 | 0.340 | 4.786 | 5.049 |
+| def2-SVP | tight | 1.180 | 0.157 | 1.770 | 0.590 |
+
+In both bases the unscreened spectra from the two frames agree
+within \(10^{-9}\) Eh. For 6-31G, the coarse discrepancy is mostly
+due to excitation projection. The largest of the eight level
+differences falls from 31.976 to 0.411 mEh when only those domains
+are restored. The two lowest levels in each channel all have unique
+matches to the corresponding unscreened levels with scores above
+0.876. The comparison is restricted to those candidates.
+
+In def2-SVP the coarse saddle calculation reverses the first two
+α IP states. Its levels 0.44696209 and 0.45267083 Eh correspond
+to the second and first unscreened states, respectively. Their
+overlap scores exceed 0.993. Restoring the excitation space at
+the same T restores the original order. All other assignments
+preserve energy order. The checked orbitals leave a finite IP
+projection error even in the `tight` protocol. The second α IP
+moves from 0.44460316 to 0.44255428 Eh upon restoring the
+excitation space, with the full limit at 0.44283293 Eh. Energy
+ordering and a small projected residual alone cannot establish
+the correctness of the state assignment or of the truncation.
+
+### Replaying the AO columns
+
+Report actual RI domain sizes when checking a full limit. On this
+checkout `T_CUT_MKN=0` still uses a [strict greater-than
+test](../electrolites/dlpno/screening.py) on each absolute Mulliken
+population. A first attempt to store 15 decimal places turned the
+SOMO coefficients of the second H into exact zeros. Replaying those
+rounded columns shifted the first α IP by \(8.47\times10^{-8}\) Eh.
+The final scan stores lossless binary64 round-trip decimals. It
+also checks that every pair has all 76 fitting functions in the
+`limit` and `pno` controls.
+
+Replaying the three-thread scan with two CPU threads reproduced
+all 80 selected and 58 additional restored two-root solves. Energies
+and full residual norms match to 11 decimal places and assignment
+scores to 10 decimal places.
+
+The [independent control](../benchmarks/local_ueom_pair_aux.py)
+zeros only the last H entries in the saved 6-31G SOMO column.
+The largest change in a coefficient is \(1.08\times10^{-15}\).
+The [record](../benchmarks/data/local_ueom_pair_aux.json) shows that
+only the diagonal spatial pair of the SOMO changes its fitting
+domain. The last row uses a benchmark-only subclass that assigns
+all auxiliary functions while keeping the exact zeros.
+
+| Setup | H population | SOMO pair RI size | α IP 1 (Eh) | α IP 2 (Eh) |
+|---|---:|---:|---:|---:|
+| Independent DF-UCCSD | — | 76 | 0.414994336623 | 0.433113484041 |
+| Lossless columns | 1.37e−30 | 76 | 0.414994336626 | 0.433113484038 |
+| Exact zeros | 0 | 62 | 0.414994421369 | 0.433113504919 |
+| Exact zeros, full RI | 0 | 76 | 0.414994336626 | 0.433113484038 |
+
+The restored levels return to within \(8\times10^{-15}\) Eh of
+the lossless result and \(3\times10^{-12}\) Eh of independent
+DF-UCCSD. This test isolates the upstream domain choice on this
+system. The EOM solver does not modify ground domain settings.
+
 ## Reproduction
 
 Run inside a CPU compute allocation with the package on `PYTHONPATH`.
 The controls compare against saved ORCA records. Supplying
 `--out /path/to/result.json` retains a new benchmark record.
+The scan replays saved occupied columns. Use `--fresh` on the
+scan to regenerate them with the current ground solver.
 
 ```bash
 export OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=3 MKL_NUM_THREADS=3
 python -m benchmarks.local_ueom_pair --controls
 python -m benchmarks.local_ueom_pair
+python -m benchmarks.local_ueom_pair_scan
+python -m benchmarks.local_ueom_pair_aux
+python -m pytest -q tests/test_local_eom_overlap.py
 python -m pytest -q tests/test_local_ueom_pair.py tests/test_local_ueom_pair_archive.py
 ```
 

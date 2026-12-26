@@ -49,9 +49,10 @@ for sector in ('IP', 'EA'):
 * `size` counts retained coordinates, `sector_size` all coordinates
   of the selected spin and `full_size` both spin channels. Singles stay
   complete and canonical in the selected channel. The occupied rotations
-  of the two spins need not coincide. They must stay fixed for tracking
-  between reduced results. Check the root assignments separately from
-  residual convergence. Diagonal guesses can miss states near crossings.
+  of the two spins may differ. With fixed active MOs, `le.track`
+  compares reduced results in [independent localized frames](M3_LOCAL_UEOM_PAIR.md#tracking-across-localizations).
+  Check the root assignments separately from residual convergence.
+  Diagonal guesses can miss states near crossings.
 * `solve_local` returns packed coordinates and always checks both
   projected residuals. `check_full=True` streams the full residual
   norms. `refine_local` uses both residuals for singular-vector growth.
