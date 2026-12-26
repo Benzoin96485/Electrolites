@@ -2,6 +2,18 @@
 import numpy as np
 
 
+def split_fock(f, q):
+    """Semicanonicalize retained and discarded virtuals separately."""
+    rank = q.shape[1]
+    complement = np.linalg.qr(q, mode='complete')[0][:, rank:]
+    eps, basis = [], []
+    for u in (q, complement):
+        e, x = np.linalg.eigh(u.T @ f @ u)
+        eps.append(e)
+        basis.append(u @ x)
+    return np.concatenate(eps), np.column_stack(basis)
+
+
 def root_warnings(energies, shifts, bounds, gap=1e-7):
     """Check only the computed roots. Labels in diagnostic text start at one."""
     labels = []

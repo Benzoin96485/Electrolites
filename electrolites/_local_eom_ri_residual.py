@@ -201,20 +201,29 @@ def image(h, op, space, rows, left):
     return out
 
 
-def assess(h, op, roots, add=0):
+def assess(h, op, roots, add=0, *, observer=None):
     """Norm both residuals, optionally enlarge, without global excitation rows."""
     space = roots.space
     n, v = h.t.shape
     blocks = list(space.blocks)
     streams, norms, errors = [], [], []
     for left, x in ((False, roots.right), (True, roots.left)):
-        first, stream = _parts(h, op, space, x, roots.energies, left, bool(add))
+        first, stream = _parts(h, op, space, x, roots.energies, left,
+                               bool(add) or observer is not None)
         streams.append(stream)
         norms.append(np.linalg.norm(x, axis=1))
         errors.append(np.sum(first**2, axis=1))
     for j, pair in enumerate(zip(*streams)):
         for err, (r, _) in zip(errors, pair):
             err += np.sum(r*r, axis=(1, 2))
+        if observer is not None:
+            if space.sector == 'EA':
+                observer.ea(j, tuple(x for x, _ in pair))
+            else:
+                for i in range(j+1):
+                    slots = (i*n+j,) if i == j else (i*n+j, j*n+i)
+                    rows = tuple(tuple(x[k][:, i] for x in pair) for k in range(len(slots)))
+                    observer.ip(slots, rows)
         if not add:
             continue
         if space.sector == 'EA':
