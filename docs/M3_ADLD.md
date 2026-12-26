@@ -182,11 +182,28 @@ article, read later, confirms 1 and 3. It does not mention 2:
 | Quantity | Published | Here |
 | --- | --- | --- |
 | Li in C6H6-Li and C6H6-Li+, B3LYP-D3(BJ), 10 distances | -1.78 to -3.82 | all within 0.005 |
-| The same with D4 | -0.49 to -3.70 | all within 0.005 with, up to 0.014 without the three-body term |
+| The same with D4 | -0.49 to -3.70 | all within 0.005 with, up to 0.018 without the three-body term |
 | Total PBE0-D4 energy, C20H20 with CH4, C4H10, C5H12, C8H10; C60-CH4 | -40.99, -47.31, -49.53, -54.44; -125.48 | -40.99, -47.31, -49.53, -54.44; -125.48 |
 
 The interaction energies of the second set need the relaxed monomers, which are not given. The table
 prints -123.37 for the interaction of C60 with CH4. This is not total minus monomers (-2.11).
+
+LED for C6H6-Li+ and C6H6-Li (Li-ring distance 2.69 Angstrom, `cutoff=0.1`, strong pairs, TightPNO, `T_CUT_PAIRS=0`,
+Loewdin populations, kcal/mol):
+
+| System, basis, method | Atom | Published | ORCA 7.0.0 | Here |
+| --- | --- | --- | --- | --- |
+| Li+, cc-pVDZ, CCSD(T) (table S11) | Li / C | -0.024 / -0.004 | -0.0242 / -0.0039 | -0.0234 / -0.0037 |
+| Li+, aug-cc-pCVTZ, CCSD(T) (table S4) | Li / C | -0.089 / -0.015 | -0.0891 / -0.0146 | -0.0978 / -0.0161 |
+| Li, cc-pVDZ, CCSD(T) | Li / C | not given | -1.147 / -0.164 | -1.240 / -0.181 |
+| Li, aug-cc-pCVTZ, CCSD(T) (table S3) | Li / C | -1.202 / -0.246 | not run | -1.228 / -0.197 |
+| Li+, cc-pVDZ, CCSD, small cutoffs | Li / C | not given | -0.0247 / -0.0038 | -0.0246 / -0.0038 |
+
+Table S11 does not name its system or thresholds. The numbers identify it as C6H6-Li+. With TightPNO the atoms differ from ORCA by 3 to 11 %.
+For Li+ with cc-pVDZ and small cutoffs the difference falls to 0.3 % (1e-7 Eh; the auxiliary basis sets differ). There the difference
+comes from the truncations, not from the atomic rules. For neutral Li only TightPNO was compared. The ring atoms in
+table S3 differ from the values here by 20 %; this case is open. In table S3 the ring atoms add to -1.62 and Li to -1.20, although each fragment
+receives half of the pair dispersion before the triples scaling. ORCA 7.0.0 with cc-pVDZ gives nearly equal halves (-1.11 and -1.15).
 
 **DID.** ORCA cubes (`DoDIDplot`, 60 points per axis, all points compared). The norm of the
 difference relative to the norm of the density is 3e-5 for He2 and 5e-5 for the water dimer with small cutoffs.
@@ -203,7 +220,8 @@ LED energies. ORCA leaves weak pairs and triples out of the DID. For water-OH (o
   intra-fragment terms.
 * The libraries drop pairs beyond 60 Bohr.
 * VV10 atoms are not exactly invariant under rotation, because the angular grids do not rotate.
-* Not tested: heavy elements, charged systems, more than two fragments with LED or HFLD, large molecules, metal complexes.
+* LED values with TightPNO carry an uncertainty of up to about 10 % from the truncations (see the lithium table).
+* Not tested: heavy elements, charged systems other than C6H6-Li+, more than two fragments with LED or HFLD, large molecules, metal complexes.
 
 ## Sources
 
