@@ -167,7 +167,7 @@ For numerical checks and limitations see the [ORCA 7 discrepancy log](ORCA7_DISC
 | ORCA 7.0 capability | pp. | Electrolites | CPU PySCF |
 |---|---|---|---|
 | Mulliken, Löwdin, Mayer, Hirshfeld and MBIS populations, local spin, UNO populations | 847–862 | **partial**. [AO populations and bond orders](M1_POPULATION_NTO_FOD.md), [Hirshfeld and MBIS with spin and moments, SCF/CAS local spin and per-UNO populations](M3_POPULATION.md). Calibrated H–Kr Hirshfeld profiles. The original spherical HF option remains available. | Mulliken, meta-Löwdin and FCI local spin |
-| NBO and NPA (through NBO), NBO deletions, natural chemical shielding | 862–873 | **partial**. Own [NPA, NBO, NLMO and deletions](M3_NBO.md) [E `nbo`] with the 1985 orbital definition, which differs from NBO 7. Natural chemical shielding is absent. | — |
+| NBO and NPA (through NBO), NBO deletions, natural chemical shielding | 862–873 | **done**, own implementation. [NPA, NBO, NLMO and deletions](M3_NBO.md) [E `nbo`] and [natural chemical shielding](M3_NCS.md) [E `ncs`]. Cores differ from NBO 7. ORCA needs the external NBO program. | — |
 | EDA-NOCV / ETS-NOCV, with BSSE, solvation, double hybrids and ADLD | 1273–1288 | **partial**. [HF and KS with BSSE, PCM and ADLD](M3_EDA_NOCV.md) [E `eda_nocv`]. Double hybrids remain open. ALMO-EDA2 exists too [G]. | — |
 | LED family, HFLD, ADLD(D/NL) | 1288–1317 | **partial**. [LED and fp-LED](M2_LED.md) as in §F. [Pair mechanisms and HFLD models](M3_HFLD_LED.md) as in §A. [ADLD and DID](M3_ADLD.md) for D3, D4, VV10, LED and HFLD [E `adld`]; atomic NL terms depend on grid weights. | — |
 | Polar surface area | 879 | **done**. [Atomic spheres and isodensity surfaces](M1_POLAR_SURFACE.md) [E `polar_surface`]. | — |

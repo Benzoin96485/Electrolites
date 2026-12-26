@@ -334,7 +334,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
 | J01 | Population, bond order, local spin and UNO | M1, M3 | [M1 AO partitions](M1_POPULATION_NTO_FOD.md) and [stockholder analysis, SCF/CAS local spin and UNO populations](M3_POPULATION.md) available. Calibrated Hirshfeld profiles for H–Kr. Heavier elements and ECPs remain open. |
-| J02 | NBO/NPA, deletions and chemical shielding | M6 | [NPA, NBO, NLMO, second-order energies and deletions](M3_NBO.md), own implementation. Natural chemical shielding remains open. |
+| J02 | NBO/NPA, deletions and chemical shielding | M6 | [NPA, NBO, NLMO, second-order energies and deletions](M3_NBO.md), own implementation, and [natural chemical shielding](M3_NCS.md). The core treatment of NBO 6 and 7 remains open. |
 | J03 | EDA-NOCV/ETS, BSSE, PCM, DH and ADLD | M3, M5 | [HF and KS EDA-NOCV with BSSE](M3_EDA_NOCV.md), PCM and [ADLD](M3_ADLD.md). Double hybrids remain open. |
 | J04 | LED, HFLD and ADLD(D/NL) | M2, M3, M5 | [LED mechanisms and HFLD comparisons](M3_HFLD_LED.md) are shared with F04 and A10. [D3, D4, VV10 and LED/HFLD atomic partitions and the dispersion interaction density](M3_ADLD.md) are available. ORCA's grid weights for NL and additional open-shell localizations remain open. |
 | J05 | Polar surface area | M1 | [Done](M1_POLAR_SURFACE.md) for atomic spheres and isodensity surfaces. |

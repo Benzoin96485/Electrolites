@@ -385,6 +385,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Exchange networks](docs/M3_EXCHANGE_ANALYSIS.md) | `exchange_analysis` [E] | Spin levels, projected hyperfine tensors, UCO overlaps and decomposition of J |
 | [Anharmonic vibrations](docs/M3_VPT2.md) | `anharmonic` [E] | VPT2, GVPT2 and NEARIR |
 | [NPA, NBO and NLMO](docs/M3_NBO.md) | `nbo` [E] | Donor–acceptor energies and deletions, 1985 definition |
+| [Natural chemical shielding](docs/M3_NCS.md) | `ncs` [E] | GIAO shieldings by NBO, NLMO and MO, RHF/UHF/RKS/UKS |
 | [Atomic dispersion decomposition](docs/M3_ADLD.md) | `adld` [E] | D3, D4, VV10, LED and HFLD, interaction density |
 | [SGS-DFT core spectra](docs/M3_SGSDFT.md) | `sgsdft` [E] | XES, XAS and RIXS from ground-state orbitals with SOC |
 | [sTDA and sTD-DFT](docs/M6_STDA.md) | `stda` [E] | Absorption and ECD for restricted and unrestricted references |
