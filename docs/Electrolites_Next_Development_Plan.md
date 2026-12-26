@@ -302,7 +302,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | H06 | NEVPT3, NEVPT4(SD), NEVPTX | M5 | [FIC-NEVPT3, NEVPT4(SD) and NEVPTX(SD)](M5_FIC_NEVPT.md) energies for small active spaces. Properties remain open. |
 | H07 | FIC-MRCI/CEPA/ACPF/MRCC and RIC-MRCC | M5 | [FIC-MRCI, CEPA(0), ACPF and AQCC](M5_FIC_MRCI.md) for small active spaces. FIC-DDCI3, FIC-MRCC and RIC-MRCC remain open. |
 | H08 | Uncontracted MRCI/MRPT, SORCI and DDCI with SOC | M5 | [MRCI+Q, ACPF, ACPF-2, AQCC, CEPA(0), CEPA(R), DDCI, SORCI, MRMP2 and RE](M5_MRCI.md) with dipoles and SOC. ACPF-2a, MRMP3/4 and ORCA's exact selection rule remain open. |
-| H09 | MR-EOM and MR-EOM-CCPT | M5 | Requires a validated MR reference and metric and CC response. Use independent small-space diagonalization. |
+| H09 | MR-EOM and MR-EOM-CCPT | M5 | [MR-EOM-CC and MR-EOM-CCPT](M5_MR_EOM.md) for real restricted CASCI or CASSCF with 2–7 correlated spatial orbitals. Resolve the SXD convention, extend orbital selection and scale the algebra. |
 | H10 | DCD-CAS | M5 | [DCD-CAS(2)](M5_DCDCAS.md) energies, SOC, SSC, D, g, hyperfine and magnetization for small active spaces. Gradients remain open. |
 | H11 | ct-MC-PDFT and variational long-range CAS/short-range DFT | M4, M5 | [Variational CAS-srDFT and complex-translated MC-PDFT](M4_CAS_SRDFT.md) energies. Gradients and response remain open. |
 | H12 | MC-RPA, XAS, NTOs and electric response | M4 | [Done for state-specific CASSCF](M4_MCRPA.md): excitations, transition orbitals, core window and polarizabilities. |

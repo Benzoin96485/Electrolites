@@ -2383,3 +2383,21 @@ The same report records the tested AVX2 helper's failure with standalone
 CPU LibTorch 2.14.1 and successful convergence with 2.12.0 on identical
 input. Reject energies from failed `otool_skala` calls even when a final
 energy line is present.
+
+## MR-EOM singles and SXD amplitudes
+
+[The stage comparisons](M5_MR_EOM.md#validation-and-limitations) include
+41 completed runs and six failures at the first iterative T residual
+of H₃ and H₄. ORCA reports incompatible BLAS dimensions in these
+one-virtual examples. CCPT completes on the same references.
+[Active perturbative singles](M5_MR_EOM.md#a-perturbative-singles-convention)
+also require distinguishing an EKT expression in the paper from the
+additional contribution observed in ORCA 7.0.0.
+
+Across three H₅ geometries, using the reported SXD amplitudes in the
+independent final transformation reduces discrepancies of 72–337 μEh
+to less than 0.32 μEh. At the shared T† input, an independent
+1,024-state calculation reproduces the residual to 2 × 10⁻¹¹ Eh.
+[The sign enumeration and rounding bounds](M5_MR_EOM.md#distinguishing-the-h5-sxd-residual-from-final-diagonalization)
+exclude both effects alone as explanations. An additional approximation
+or different equation convention remains possible.
