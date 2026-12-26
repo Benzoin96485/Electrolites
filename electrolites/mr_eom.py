@@ -18,6 +18,7 @@ from pyscf import ao2mo, fci, scf
 from pyscf.data.nist import HARTREE2EV
 
 from ._mr_eom_algebra import Algebra
+from ._mr_eom_cis import CISOrbitals, cis_orbitals
 from ._mr_eom_properties import Properties, density, properties, state_interaction
 from ._mr_eom_selection import Selection, SelectionBlock, check_space, choose
 from ._mr_eom_spaces import project
@@ -30,6 +31,8 @@ from .mrci import _internal_matrix
 
 __all__ = [
     "kernel",
+    "cis_orbitals",
+    "CISOrbitals",
     "select_orbitals",
     "Result",
     "State",
