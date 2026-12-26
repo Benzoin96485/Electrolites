@@ -76,6 +76,12 @@ def score(previous, current):
     if a.nvir != b.nvir:
         raise ValueError('tracking requires the same active virtual dimensions')
     x, y = (np.stack([_unit(r.left), _unit(r.right)]) for r in (previous, current))
+    z = dot(a, b, x, y)
+    return np.sqrt(abs(z[0]*z[1]))
+
+
+def dot(a, b, x, y):
+    """Signed row overlaps, preserving batch dimensions for shared MOs."""
     k = a._offset[0]
     z = x[..., :k] @ y[..., :k].swapaxes(-1, -2)
     spin = getattr(a, 'spin', None)
@@ -100,7 +106,7 @@ def score(previous, current):
         _ip(a, b, x, y, z, u, u, same=spin is not None)
         if spin is not None:
             _ip(a, b, x, y, z, u, src[1].T @ dst[1], len(u)*(len(u)-1)//2)
-    return np.sqrt(abs(z[0]*z[1]))
+    return z
 
 
 def _rotations(current, target, overlap):

@@ -7,50 +7,51 @@ from ._local_eom_ri_factors import contract
 from ._local_eom_space import LocalSpace, _extend
 
 
-def _mixed(h, x, left, a, b):
+def _mixed(h, x, left, a, b, xp=np):
     """Cross the free occupied index in the mixed IP links.
 
     Contract (a Wovvo + b Wovov) with a batch of o-by-v slices. Each
     factor acts directly on x. Neither mixed four-index block is stored.
     """
     g, d, t, e = h.g, h.d, h.t, h.e
-    y = np.zeros_like(x)
+    ein = contract if xp is np else xp.einsum
+    y = xp.zeros_like(x)
     if a:
         if isinstance(g, Panels):
             z = h.ip_correlation(x, left, False)
         elif left:
-            z = contract('kica,ria->rkc', g, x)
-            z += contract('kmcd,rmd->rkc', h.j, contract('imad,ria->rmd', d, x))
-            z -= contract('kmcd,rmd->rkc', g, contract('miad,ria->rmd', d, x))
+            z = ein('kica,ria->rkc', g, x)
+            z += ein('kmcd,rmd->rkc', h.j, ein('imad,ria->rmd', d, x))
+            z -= ein('kmcd,rmd->rkc', g, ein('miad,ria->rmd', d, x))
         else:
-            z = contract('kica,rkc->ria', g, x)
-            z += contract('imad,rmd->ria', d, contract('kmcd,rkc->rmd', h.j, x))
-            z -= contract('miad,rmd->ria', d, contract('kmcd,rkc->rmd', g, x))
+            z = ein('kica,rkc->ria', g, x)
+            z += ein('imad,rmd->ria', d, ein('kmcd,rkc->rmd', h.j, x))
+            z -= ein('miad,rmd->ria', d, ein('kmcd,rkc->rmd', g, x))
         if left:
-            z -= contract('mkic,rmi->rkc', e, contract('ma,ria->rmi', t, x))
-            z += contract('Pkc,rP->rkc', h.ov, contract('Pia,ria->rP', t @ h.vv, x))
+            z -= ein('mkic,rmi->rkc', e, ein('ma,ria->rmi', t, x))
+            z += ein('Pkc,rP->rkc', h.ov, ein('Pia,ria->rP', t @ h.vv, x))
         else:
-            z -= contract('ma,rmi->ria', t, contract('mkic,rkc->rmi', e, x))
-            z += contract('Pia,rP->ria', t @ h.vv, contract('Pkc,rkc->rP', h.ov, x))
+            z -= ein('ma,rmi->ria', t, ein('mkic,rkc->rmi', e, x))
+            z += ein('Pia,rP->ria', t @ h.vv, ein('Pkc,rkc->rP', h.ov, x))
         y += a*z
     if b:
         if isinstance(g, Panels):
             z = -h.ip_correlation(x, left, True)
         elif left:
-            z = -contract('kmcd,rmc->rkd', g, contract('imcb,rib->rmc', d, x))
+            z = -ein('kmcd,rmc->rkd', g, ein('imcb,rib->rmc', d, x))
         else:
-            z = -contract('imcb,rmc->rib', d, contract('kmcd,rkd->rmc', g, x))
+            z = -ein('imcb,rmc->rib', d, ein('kmcd,rkd->rmc', g, x))
         step = getattr(h, 'tile', len(h.z))
         for start in range(0, len(h.z), step):
             sl = slice(start, start+step)
             if left:
-                z += contract('rPkb,Pbd->rkd', contract('Pki,rib->rPkb', h.z[sl], x), h.vv[sl])
+                z += ein('rPkb,Pbd->rkd', ein('Pki,rib->rPkb', h.z[sl], x), h.vv[sl])
             else:
-                z += contract('rPid,Pbd->rib', contract('Pki,rkd->rPid', h.z[sl], x), h.vv[sl])
+                z += ein('rPid,Pbd->rib', ein('Pki,rkd->rPid', h.z[sl], x), h.vv[sl])
         if left:
-            z -= contract('kmid,rmi->rkd', e, contract('mb,rib->rmi', t, x))
+            z -= ein('kmid,rmi->rkd', e, ein('mb,rib->rmi', t, x))
         else:
-            z -= contract('mb,rmi->rib', t, contract('kmid,rkd->rmi', e, x))
+            z -= ein('mb,rmi->rib', t, ein('kmid,rkd->rmi', e, x))
         y += b*z
     return y
 

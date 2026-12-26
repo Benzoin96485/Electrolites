@@ -72,6 +72,7 @@ class _Basis:
     def __init__(self, space, cc, core):
         self.space = space
         self.size, self.full_size = space.size, space.full_size
+        self.source_size = space.full_size
         self.indices = self.cvs = None
         if core is not None:
             from . import cvs
@@ -106,7 +107,7 @@ class _Basis:
 def _principal(action, diag, basis, q, tol, max_cycle, method, max_memory, indices):
     """Follow the active hole/particle orbital span in the reduced basis."""
     n1, want = q.shape
-    guess = np.zeros((want, basis.space.full_size))
+    guess = np.zeros((want, basis.source_size))
     guess[:, :n1] = q.T
     g = basis.compress(guess)
 
@@ -230,6 +231,28 @@ def _spaces(reference, cc, spaces, bt, cutoff, core):
     return dict(zip(('IP', 'EA'), spaces))
 
 
+def _validate(nroots, max_cycle, add, max_steps, charged_solver, bt, charged_indices,
+              exclusion, average, othresh, vthresh, min_singles, conv_tol, target):
+    for n, name in ((nroots, 'nroots'), (max_cycle, 'max_cycle'), (add, 'add')):
+        steom._positive(n, name)
+    le._integer(max_steps, 'max_steps', 0)
+    if charged_solver not in ('dense', 'davidson') or not isinstance(bt, bool):
+        raise ValueError('invalid charged solver or bt option')
+    if charged_indices is not None:
+        if (charged_solver != 'dense' or target is not None or not isinstance(charged_indices, dict)
+                or not set(charged_indices) <= {'IP', 'EA'}):
+            raise ValueError("charged_indices needs fixed dense spaces and 'IP' or 'EA' keys")
+    if exclusion not in ('project', 'omit') or average not in ('singlet', 'both'):
+        raise ValueError('invalid root exclusion or CIS averaging option')
+    for x, name in ((othresh, 'othresh'), (vthresh, 'vthresh'), (min_singles, 'min_singles')):
+        if not np.isfinite(x) or not 0 <= x < 1:
+            raise ValueError(f'{name} must be in [0, 1)')
+    if not np.isfinite(conv_tol) or conv_tol <= 0:
+        raise ValueError('conv_tol must be finite and positive')
+    if target is not None and (not np.isfinite(target) or target <= 0):
+        raise ValueError('target must be finite and positive')
+
+
 def prepare(reference, nroots=5, *, spaces=None, bt=False, cutoff=None, target=None,
             add=1, max_steps=10, charged_solver='davidson', charged_indices=None, active=None,
             average='singlet', othresh=1e-3, vthresh=1e-3, min_singles=.8,
@@ -251,24 +274,8 @@ def prepare(reference, nroots=5, *, spaces=None, bt=False, cutoff=None, target=N
     reconstructed = isinstance(reference, le.BackTransformed)
     cc = reference.cc if reconstructed else reference
     steom._check_cc(cc, fixed_t=reconstructed)
-    for n, name in ((nroots, 'nroots'), (max_cycle, 'max_cycle'), (add, 'add')):
-        steom._positive(n, name)
-    le._integer(max_steps, 'max_steps', 0)
-    if charged_solver not in ('dense', 'davidson') or not isinstance(bt, bool):
-        raise ValueError('invalid charged solver or bt option')
-    if charged_indices is not None:
-        if (charged_solver != 'dense' or target is not None or not isinstance(charged_indices, dict)
-                or not set(charged_indices) <= {'IP', 'EA'}):
-            raise ValueError("charged_indices needs fixed dense spaces and 'IP' or 'EA' keys")
-    if exclusion not in ('project', 'omit') or average not in ('singlet', 'both'):
-        raise ValueError('invalid root exclusion or CIS averaging option')
-    for x, name in ((othresh, 'othresh'), (vthresh, 'vthresh'), (min_singles, 'min_singles')):
-        if not np.isfinite(x) or not 0 <= x < 1:
-            raise ValueError(f'{name} must be in [0, 1)')
-    if not np.isfinite(conv_tol) or conv_tol <= 0:
-        raise ValueError('conv_tol must be finite and positive')
-    if target is not None and (not np.isfinite(target) or target <= 0):
-        raise ValueError('target must be finite and positive')
+    _validate(nroots, max_cycle, add, max_steps, charged_solver, bt, charged_indices,
+              exclusion, average, othresh, vthresh, min_singles, conv_tol, target)
     traces = {}
     domains = _spaces(reference, cc, spaces, bt, cutoff, core)
     solver = partial(_follow, spaces=domains, traces=traces, solver=charged_solver,

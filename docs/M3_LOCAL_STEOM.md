@@ -8,7 +8,11 @@ amplitudes. [bt_eom](../electrolites/bt_eom.py) solves the full EE problem
 at those amplitudes. Both modules support real closed-shell RHF references
 and singlet and triplet excitations.
 
-These are independent approximations. The reduced Krylov vectors and
+For a DLPNO reference, [pair STEOM and IH-FSMR](M3_LOCAL_STEOM_PAIR.md)
+provide the same fixed-amplitude projection with compressed IP/EA
+operators, matrix-free neutral actions and streamed singlet densities.
+
+In the expanded implementation below, the reduced Krylov vectors and
 eigensystem in local STEOM can be much smaller. The sigma kernels still
 act in the full space, using dense ground-state amplitudes, canonical
 intermediates and full-size work vectors. The second transformation uses
