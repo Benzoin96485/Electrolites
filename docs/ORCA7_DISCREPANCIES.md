@@ -2404,6 +2404,22 @@ the unscaled X-alpha control, element-dependent exchange potentials,
 a nine-field check of the third derivative, and instructions to replay
 [the numerical archive](../benchmarks/data/adft_orca7.json).
 
+In the [static Raman controls](M6_ADFT_RAMAN.md#numerical-frequencies-and-cp-scf-sensitivity)
+the H₂ transverse polarizability derivative changes from 4.35730004
+to 4.35113853 bohr² when ORCA's `Z_Tol` is set to $10^{-10}$.
+The analytic value is 4.35114015. This is consistent with sensitivity
+to the response convergence criterion.
+
+The [static first hyperpolarizability](M6_ADFT_RAMAN.md#finite-fields-and-a-separate-static-hyperpolarizability-discrepancy)
+shows different behavior. At this tighter tolerance ORCA gives −46.256786
+a.u. for NH₂ βzzz. Its own energy and polarizability differences give
+−45.866290 and −45.866293 a.u., and the analytic result is −45.866301.
+In six systems all 162 Cartesian polarizability differences match the
+analytic tensor within $1.51\times10^{-5}$ a.u. Direct ORCA output
+for the three permutations of βxyy differs by as much as 0.006171
+a.u. on H₂O⁺ and 0.004969 on NH₂. Smooth static energy derivatives
+should commute. The origin of the discrepancy remains undetermined.
+
 In a separate [TD-ADFT calculation](M6_ADFT_EXCITATION.md), matching
 the occupied window brings 400 excitation energies within 4.37 × 10⁻¹⁰
 Eh over 100 geometries. All four ground-state gradients agree with
