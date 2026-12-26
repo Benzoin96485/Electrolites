@@ -30,3 +30,16 @@ def test_gpu_matches_cpu(atom, spin, frozen):
         out.append(r)
     for x, y in zip(*out):
         assert abs(np.asarray(x)-np.asarray(y)).max() < 1e-6
+
+
+def test_derivative_of_large_arrays():
+    """Imaginary parts of arrays above 2 GiB in any memory layout."""
+    n = 109
+    x = cp.empty((n,)*4, complex)
+    for i in range(n):
+        x[i] = 1+1j*cc_magnetic._STEP*(i+cp.arange(n))
+    for y in (x, x.transpose(3, 0, 1, 2)):
+        d = cc_magnetic._derivative(cp, y)
+        for i in (0, n//2, n-1):
+            assert float(abs(d[i]-cp.ascontiguousarray(y[i]).imag/cc_magnetic._STEP).max()) == 0
+        assert abs(float(d.sum())/n**4-(n-1)) < 1e-9

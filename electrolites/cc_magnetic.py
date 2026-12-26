@@ -41,11 +41,11 @@ _STEP = 1e-40                   # complex step: its square is far below rounding
 
 # ------------------------------------------------------- Lagrangian algebra
 def _derivative(xp, x):
-    """Im x over the complex step, by slabs: in CuPy 14.0.1 the ``.imag`` view of an
-    array above 2 GiB reads wrong addresses."""
+    """Im x over the complex step, by contiguous slabs: in CuPy 14.0.1 an ``.imag``
+    view that spans more than 2 GiB reads wrong addresses."""
     out = xp.empty(x.shape)
     for i in range(len(x)):
-        out[i] = x[i].imag/_STEP
+        out[i] = xp.ascontiguousarray(x[i]).imag/_STEP
     return out
 
 
@@ -245,12 +245,10 @@ def solve(mf, method='ccsd', *, frozen=0, orbitals='relaxed', device='cpu', tol=
     if not grad < 1e-5:
         raise ValueError(f'the SCF orbital gradient {grad:.1e} is too large for response')
     n = sum(x.shape[1] for x in c)
-    need = 13*8e-6*n**4
+    need = (19 if device == 'gpu' else 13)*8e-6*n**4
     if device == 'gpu':
         import cupy as xp
-        if 16*n**4 >= 2**31:
-            raise NotImplementedError(f'{n} spin orbitals on the GPU: CuPy reads complex arrays '
-                                      "above 2 GiB wrongly (at most 107); use device='cpu'")
+        xp.get_default_memory_pool().free_all_blocks()
         limit = xp.cuda.Device().mem_info[0]*1e-6 if max_memory is None else max_memory
     else:
         xp = np

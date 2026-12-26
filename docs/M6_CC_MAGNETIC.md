@@ -131,13 +131,13 @@ The limits below are those of the tests.
 
 ### ORCA 7.0.0
 
-`python -m benchmarks.cc_magnetic` compares with [fifteen AUTOCI-CCSD calculations](../benchmarks/data/cc_magnetic_orca7.json),
+`python -m benchmarks.cc_magnetic` compares with [seventeen AUTOCI-CCSD calculations](../benchmarks/data/cc_magnetic_orca7.json),
 all electrons correlated because ORCA's second derivatives require it. Correlation energies agree within
 2e-9 Eh. Largest absolute differences of all tensor elements or principal values:
 
 | Property | Cases | Difference |
 |---|---|---:|
-| GIAO shielding, relaxed | H₂O, H₂CO, NH₂ cc-pVDZ, HF cc-pVTZ | dia 6e-7, para 2.2e-5 ppm (correlation parts up to 190 ppm) |
+| GIAO shielding, relaxed | H₂O, H₂CO, NH₂ cc-pVDZ, HF, H₂O and NH₃ cc-pVTZ | dia 6e-7, para 2.2e-5 ppm (correlation parts up to 190 ppm) |
 | g: mass, one-electron gauge and both spin–orbit terms | NH₂ and NH GIAO relaxed, NH₂ and CN unrelaxed | 0.05 ppm (ORCA prints 0.1 ppm) |
 | A(FC), A(SD) | the same | 2.3e-4 MHz, but A(FC) of CN 1.3e-3 MHz |
 | A(ORB) | the same | 5e-5 MHz (ORCA prints 1e-4) |
@@ -154,7 +154,7 @@ all electrons correlated because ORCA's second derivatives require it. Correlati
 ## Cost
 
 All integrals and densities over spin orbitals are kept, also for RHF. With $n$ spin orbitals
-about $13n^4$ numbers are needed, and `solve` checks this against `max_memory` or the free device memory.
+about $13n^4$ numbers are needed on the CPU and $19n^4$ on the GPU, and `solve` checks this against `max_memory` or the free device memory.
 Time scales as $n^4 n_{occ}^2$ for each iteration. The code is meant for small molecules.
 
 One run each on a shared node; the CPU numbers (16 threads) depend on its load.
@@ -163,11 +163,11 @@ One run each on a shared node; the CPU numbers (16 threads) depend on its load.
 |---|---:|---|---:|---:|---:|
 | NH (UHF) | 88 | A100 | 1.4 s | 2.7 s | 8.5 GB |
 | NH (UHF) | 88 | CPU | 33 s | 105 s | 6.4 GB |
+| H₂O | 116 | A100 | 2.6 s | 7.4 s | 27.2 GB |
 | H₂O | 116 | CPU | 65 s | 341 s | 19.2 GB |
 
-The GPU is limited to 107 spin orbitals. Above that a complex array over all indices exceeds 2 GiB. With
-CuPy 14.0.1 its `.real` and `.imag` views then read wrong addresses, and H₂O cc-pVTZ gave
-338.98 instead of 342.14 ppm for O (ORCA: 342.140). `solve` refuses such a calculation on the GPU.
+In CuPy 14.0.1 a `.real` or `.imag` view that spans more than 2 GiB (from 108 spin orbitals) reads wrong
+addresses. It gives wrong numbers or a crash. The code takes imaginary parts by contiguous slabs instead.
 
 ## Not tested
 
