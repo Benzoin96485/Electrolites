@@ -203,13 +203,15 @@ class PairDressed(Dressed):
 
     def _apply_g(self, x, swap=False):
         """G acting on occupied-virtual vectors, contracting the RI legs first."""
+        xp = getattr(self, 'xp', np)
+        ein = contract if xp is np else xp.einsum
         if not swap:
-            return contract('Pmd,rP->rmd', self.ov, contract('Pkc,rkc->rP', self.ov, x))
-        y = np.zeros_like(x)
+            return ein('Pmd,rP->rmd', self.ov, ein('Pkc,rkc->rP', self.ov, x))
+        y = xp.zeros_like(x)
         for start in range(0, len(self.ov), self.tile):
             b = self.ov[start:start+self.tile]
-            z = contract('Pmc,rkc->rPmk', b, x)
-            y += contract('rPmk,Pkd->rmd', z, b)
+            z = ein('Pmc,rkc->rPmk', b, x)
+            y += ein('rPmk,Pkd->rmd', z, b)
         return y
 
     def _apply_d(self, x, swap=False):
