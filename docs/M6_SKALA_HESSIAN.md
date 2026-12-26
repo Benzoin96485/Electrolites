@@ -2,6 +2,8 @@
 
 The molecular RKS and UKS [Skala driver](M6_SKALA.md) has an analytic
 Cartesian Hessian. Its first-order orbitals also give the dipole derivative.
+The [Raman driver](M6_SKALA_CUBIC.md) reuses these nuclear responses
+for the derivative of the electric polarizability.
 Only validation uses displaced SCFs. Install `pip install '.[skala]' 'tad-dftd3>=0.6.0'` and
 supply the matching local checkpoint. The default D3(BJ) Hessian needs
 `tad-dftd3>=0.6.0` in addition to `pyscf-dispersion>=1.5`.
