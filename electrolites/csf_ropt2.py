@@ -5,15 +5,17 @@ diagonalize each class in its actual span, using the full active Hamiltonian
 even when the CSF is far from a CAS eigenstate. See docs/M5_CSF_ROPT2.md.
 """
 from functools import lru_cache
+from itertools import chain, product
 from math import comb
 from numbers import Integral
 import warnings
 
 import numpy as np
+from scipy import sparse
 from pyscf import ao2mo, df
 from pyscf.fci import cistring, direct_spin1
 
-from . import csf_rohf
+from . import _csf_projection, csf_rohf
 from ._population import array_module, host, real_array
 from .mrpt2_ref import FullSpace, embed_ci
 
@@ -29,7 +31,8 @@ def _span(columns, thresh):
 class _Active:
     """Active FCI Hamiltonian blocks for different numbers of alpha and beta electrons."""
 
-    def __init__(self, h, g, csf):
+    def __init__(self, h, g, csf, projector='dense'):
+        self.projector = projector
         self.h, self.g = h, g
         self.n = len(csf)
         self.nelec = (csf.count('+'), csf.count('-'))
@@ -47,7 +50,13 @@ class _Active:
         """Spin-adapted internal singles and doubles, optionally orthogonal to the CSF."""
         ref = self.ci.ravel()
         if ref.size == 1:
-            return np.ones((1, 0 if complement else 1))
+            q = np.ones((1, 0 if complement else 1))
+            return sparse.csc_matrix(q) if self.projector == 'sparse' else q
+        if self.projector == 'sparse':
+            orbitals = range(self.n)
+            terms = chain([()], product(orbitals, repeat=2), product(orbitals, repeat=4))
+            return _csf_projection.basis(self.ci, self.n, self.nelec, 0, 0, terms, thresh,
+                                         complement=complement)[0]
         space = FullSpace(self.n, self.nelec)
 
         def excitations(v):
@@ -60,19 +69,27 @@ class _Active:
             cols -= (cols @ ref)[:, None]*ref
         return _span(cols.T, thresh)
 
+    def _problem(self, thresh, *, complement=False):
+        """Reference energy, H coupling and projected internal Hamiltonian."""
+        ref = self.ci.ravel()
+        q = self._basis(thresh, complement=complement)
+        if self.projector == 'sparse':
+            z = sparse.hstack((sparse.csc_matrix(ref[:, None]), q), format='csc')
+            projected = self.project(z, 0, 0)
+            self.e0 = float(projected[0, 0])
+            return q, projected[1:, 0], projected[1:, 1:]
+        h = self.matrix(*self.nelec)
+        self.e0 = float(ref @ h @ ref)
+        return q, q.T @ (h @ ref), q.T @ h @ q
+
     def cepa0(self, thresh, gap_tol, reference=None):
         """Linearized CI in the reference-orthogonal singles and doubles space.
 
         For the RI transform, reference is the original SCF energy minus
         the unchanged closed-shell and nuclear energy.
         """
-        h = self.matrix(*self.nelec)
-        ref = self.ci.ravel()
-        self.e0 = float(ref @ h @ ref)
+        q, v, a = self._problem(thresh, complement=True)
         shift = self.e0 if reference is None else reference
-        q = self._basis(thresh, complement=True)
-        v = q.T @ (h @ ref)
-        a = q.T @ h @ q
         a = .5*(a+a.T)-shift*np.eye(len(v))
         d, u = np.linalg.eigh(a)
         if np.any(abs(d) <= gap_tol):
@@ -88,14 +105,11 @@ class _Active:
 
     def internal(self, thresh, cisd_thresh, fallback):
         """Reference and active single and double excitations at fixed total spin."""
-        h = self.matrix(*self.nelec)
-        ref = self.ci.ravel()
-        self.e0 = float(ref @ h @ ref)
-        q = self._basis(thresh)
-        e, u = np.linalg.eigh(q.T @ h @ q)
+        q, _, h = self._problem(thresh)
+        e, u = np.linalg.eigh(h)
         # At a degeneracy the reference weight belongs to the entire
         # eigenspace. Select the normalized projection onto that space.
-        amp = (ref @ q) @ u
+        amp = (q.T @ self.ci.ravel()) @ u
         idx = np.r_[0, np.flatnonzero(np.diff(e) > 1.e-11)+1]
         weights = np.zeros_like(e)
         weights[idx] = np.add.reduceat(amp**2, idx)
@@ -121,6 +135,8 @@ class _Active:
         Determinants with the same spectators occur in active FCI order in
         each spin string list. Spectator creation signs cancel within a block.
         """
+        if self.projector == 'sparse':
+            return _csf_projection.project(self.h, self.g, self.n, self.nelec, q, nc, nv)
         n = self.n
         mask = ((1 << n)-1) << nc
 
@@ -169,15 +185,8 @@ def _model(active, ci, channels, thresh):
     n = active.n
     keys = set(''.join(channels))
     nc, nv = len(keys & set('ij')), len(keys & set('ab'))
-    ref, nelec = embed_ci(ci, nc, n, active.nelec, nc+n+nv)
-    space = FullSpace(nc+n+nv, nelec)
     ext = dict(i=0, j=1, a=nc+n, b=nc+n+1)
-
-    @lru_cache(maxsize=None)
-    def apply(p, q):
-        return space.apply(p, q, ref)
-
-    vectors, indices = [], []
+    terms, indices = [], []
     for ops in channels:
         letters = [s for s in ops if s in 'tuv']
         idx = (np.indices((n,)*len(letters)).reshape(len(letters), -1)
@@ -185,10 +194,35 @@ def _model(active, ci, channels, thresh):
         indices.append(dict(zip(letters, idx)))
         for row in idx.T:
             mo = dict(ext, **dict(zip(letters, row + nc)))
-            p, q = mo[ops[0]], mo[ops[1]]
-            col = apply(p, q) if len(ops) == 2 else space.apply(p, q, apply(mo[ops[2]], mo[ops[3]]))
-            vectors.append(col.ravel())
-    raw = np.stack(vectors, axis=1)
+            terms.append(tuple(mo[k] for k in ops))
+    if active.projector == 'sparse':
+        if ci is active.ci:
+            q, w = _csf_projection.basis(ci, n, active.nelec, nc, nv, terms, thresh,
+                                         coupling=True)
+            if q.shape[1] == 0:
+                return None
+            projected = active.project(q, nc, nv)
+        else:
+            model = _csf_projection.correlated(active.h, active.g, ci, n, active.nelec,
+                                               nc, nv, terms, thresh)
+            if model is None:
+                return None
+            projected, w = model
+        e, u = np.linalg.eigh(projected)
+        return e, u.T @ w, indices
+
+    ref, nelec = embed_ci(ci, nc, n, active.nelec, nc+n+nv)
+    space = FullSpace(nc+n+nv, nelec)
+
+    @lru_cache(maxsize=None)
+    def apply(p, q):
+        return space.apply(p, q, ref)
+
+    def column(term):
+        col = apply(*term[-2:])
+        return col if len(term) == 2 else space.apply(*term[:2], col)
+
+    raw = np.stack([column(t).ravel() for t in terms], axis=1)
     q = _span(raw, thresh)
     if q.shape[1] == 0:
         return None
@@ -233,7 +267,13 @@ def _external(active, ci, h, g, ec, ev, thresh, gap_tol, batch_size):
             energy -= xp.sum(v*(2*v-v.transpose(0, 3, 2, 1))/d)
     eclass['Vijab'], gaps['Vijab'] = float(energy), gap
     dimensions['Vijab'] = nc*nv*(nc*nv+1)//2
-    eh = float(ci.ravel() @ active.matrix(*active.nelec) @ ci.ravel())
+    if ci is active.ci:
+        eh = active.e0
+    elif active.projector == 'sparse':
+        h2 = direct_spin1.absorb_h1e(active.h, active.g, n, active.nelec, .5)
+        eh = float(np.vdot(ci, direct_spin1.contract_2e(h2, ci, n, active.nelec)))
+    else:
+        eh = float(ci.ravel() @ active.matrix(*active.nelec) @ ci.ravel())
     for name in ('Viab', 'Vab', 'Vija', 'Vij', 'Via', 'Va', 'Vi'):
         energy, gap, dim = 0., np.inf, 0
         for same in ((False, True) if 'j' in name or 'b' in name else (False,)):
@@ -357,7 +397,8 @@ def _memory(pattern, nc, nv, batch_size):
 
 def kernel(mf, reference, *, nfrozen=0, cisd_thresh=.9, cisd_density=False,
            cisd_fallback='error', auxbasis=None, metric_thresh=1.e-10,
-           gap_tol=1.e-10, stationarity_tol=1.e-5, batch_size=16384, internal='cisd'):
+           gap_tol=1.e-10, stationarity_tol=1.e-5, batch_size=16384, internal='cisd',
+           projector='auto'):
     """CSF-ROPT2 on a stationary result of ``csf_rohf.scf``.
 
     ``nfrozen`` removes the lowest closed Fock levels from external
@@ -370,6 +411,12 @@ def kernel(mf, reference, *, nfrozen=0, cisd_thresh=.9, cisd_density=False,
     ``internal='cepa0'`` solves the unshifted CEPA(0) projected amplitude
     equations. It uses the CSF density for all external classes. See
     docs/M5_CSF_ROPT2.md for differences from ORCA 7.0.0 DoCEPA.
+
+    ``projector='auto'`` uses sparse Hamiltonian products from seven singly
+    occupied orbitals. It orthogonalizes by occupation for a single CSF and
+    jointly over allowed spectator sectors for a CISD density. ``'dense'``
+    retains the full determinant algorithm. ``'sparse'`` requests the sparse
+    algorithm explicitly.
 
     Energies and denominators are in hartree. ``e_internal`` is the CISD
     or CEPA(0) correction. ``e_ext`` sums ``e_class``. ``cisd_energies`` gives
@@ -410,14 +457,20 @@ def kernel(mf, reference, *, nfrozen=0, cisd_thresh=.9, cisd_density=False,
         raise ValueError('CEPA(0) is incompatible with cisd_density')
     if n+3 >= 64:
         raise NotImplementedError('the local determinant strings require fewer than 64 orbitals')
-    work = _memory(pattern, nd-int(nfrozen), mo.shape[1]-nd-n, int(batch_size))
+    if projector not in ('auto', 'dense', 'sparse'):
+        raise ValueError("projector must be 'auto', 'dense' or 'sparse'")
+    if projector == 'auto':
+        projector = 'sparse' if n >= 7 else 'dense'
+    shape = (pattern, nd-int(nfrozen), mo.shape[1]-nd-n, int(batch_size))
+    work = (_csf_projection.memory(*shape, cisd_density) if projector == 'sparse'
+            else _memory(*shape))
     if work > mf.max_memory:
         raise MemoryError(f'CSF-ROPT2 workspace estimate {work:.1f} MB exceeds max_memory')
     c, heff, ecore, eref, residual, ec, ev = _orbitals(mf, mo, nd, pattern, stationarity_tol)
     if not abs(eref-reference['e_tot']) < 1.e-7:
         raise ValueError('reference energy inconsistent with orbitals and CSF')
     h, g = _integrals(mf, c, heff, nd, n, nfrozen, auxbasis)
-    active = _Active(host(h[:n, :n]), host(g[:n, :n, :n, :n]), pattern)
+    active = _Active(host(h[:n, :n]), host(g[:n, :n, :n, :n]), pattern, projector)
     ci = active.ci
     if internal == 'cepa0':
         info = active.cepa0(metric_thresh, gap_tol, eref-ecore if auxbasis is not None else None)
@@ -439,5 +492,5 @@ def kernel(mf, reference, *, nfrozen=0, cisd_thresh=.9, cisd_density=False,
                                    gap_tol, batch_size)
     eext = sum(eclass.values())
     return dict(e_tot=eref+de+eext, e_ref=eref, e_corr=de+eext, e_ext=eext, internal=internal,
-                e_internal=de, e_class=eclass, residual=residual, min_gap=min(gaps.values()),
-                gaps=gaps, dimensions=dims, mo_coeff=c, **info)
+                projector=projector, e_internal=de, e_class=eclass, residual=residual,
+                min_gap=min(gaps.values()), gaps=gaps, dimensions=dims, mo_coeff=c, **info)
