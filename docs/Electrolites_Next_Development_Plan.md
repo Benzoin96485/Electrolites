@@ -241,7 +241,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | D03 | Orbital-optimized and regularized MP2 | M3 | [Regularized and orbital-optimized RI-MP2](M3_OOMP2.md) for RHF and UHF, with densities and gradients of the optimized-orbital energies. ROHF, orbital-optimized double hybrids and gradients of the regularized fixed-orbital energies remain open. |
 | D04 | MP2/DH electric and magnetic response | M3, M5 | [Static dipole polarizabilities](M3_MP2_POLARIZABILITY.md) of MP2 and double hybrids. Dynamic and magnetic response remain open. |
 | D05 | Standalone, multi-level, and open-shell DLPNO-MP2 | M1, M2, M5 | RHF energies and gradients and existing ROHF/QRO energies, multi-level thresholds, general UHF, and second-order properties. |
-| D06 | MP2, CC, DLPNO and NEVPT2 F12 | M5 | Share CABS and F12 integrals. Implement MP2-F12, canonical CC-F12, then local and MR variants. |
+| D06 | MP2, CC, DLPNO and NEVPT2 F12 | M5 | [MP2-F12](M5_MP2_F12.md) for RHF and UHF. CC, DLPNO and NEVPT2 F12 remain open. |
 | D07 | Arbitrary-CSF ROPT2 | M5 | Define CSF reference, metric, and spin conventions, then contractions and an independent small-space reference. |
 | D08 | MP3/MP4/MP5 and gradients | M5 | [MP3 and MP4 energies](M5_CC_FAMILY.md) and [gradients](M6_CC_FAMILY_GRAD.md) for RHF and UHF. MP5 remains open. |
 | D09 | dRPA densities, gradients, σ-functionals and solvation | M3, M6 | [Energies, relaxed densities and gradients](M3_RPA.md) for closed and open shells, with the published W, P1, S1 and S2 σ-functionals. Solvation remains open. |
@@ -254,7 +254,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | E02 | QCISD(T), CCD, BCCD, CEPA, CPF, ACPF, AQCC, pCC, OOCCD, CISD/CISDT | M3, M5 | [CCD, CISD, QCISD(T), CEPA(0), CEPA(1), ACPF and AQCC](M5_CC_FAMILY.md) for RHF and UHF. BCCD, CPF, pCC, OOCCD and CISDT remain open. |
 | E03 | CC2, CC3, CCSDT-n, CCSDT, CCSDTQ | M5 | [CC2, CC3, CCSDT-1/2/3 and CCSDT](M5_CC_TRIPLES.md) energies. CCSDT-4, CCSDTQ and gradients remain open. |
 | E04 | Analytic CC and CEPA gradients | M2, M5 | RCCSD, CCSD(T) and UCC, then the Lagrangian for each higher-order method. Require blocked densities for the scalable implementation. [MP3, MP4, CCD, CISD, QCISD(T), CEPA, ACPF and AQCC gradients](M6_CC_FAMILY_GRAD.md) are available for RHF and UHF. |
-| E05 | CC electric, magnetic and second-order response | M3, M5 | Static, then dynamic electric response, followed by NMR/EPR/HFC/ZFS/FC-J and CC2/CC3 second-order response. Check gauge and nuclear-orbit terms. |
+| E05 | CC electric, magnetic and second-order response | M3, M5 | [Static and dynamic CCSD dipole polarizabilities](M3_CC_POLARIZABILITY.md). NMR, EPR and CC2/CC3 response remain open. |
 | E06 | CIM-MP2, CIM-CC and CIM-DLPNO | M5 | Define fragments, buffers and energy reconstruction, then adapt each correlation backend. |
 | E07 | MRCC interface | M6 | Validate external invocation, input and result conventions, and version or failure handling. |
 
