@@ -173,7 +173,7 @@ def _weights(eom, rows, triplet):
     return np.array(weights)
 
 
-def _lambda(action, source, diag, tol, max_cycle):
+def _lambda(action, source, diag, tol, max_cycle, *, guess=None):
     n = len(diag)
     inv = 1./np.where(abs(diag) > 1e-6, diag, 1.)
 
@@ -182,7 +182,7 @@ def _lambda(action, source, diag, tol, max_cycle):
 
     a = LinearOperator((n, n), matvec=mv, dtype=float)
     m = LinearOperator((n, n), matvec=lambda x: x*inv, dtype=float)
-    x, info = gmres(a, -source, M=m, atol=tol*.25, rtol=0., restart=30,
+    x, info = gmres(a, -source, M=m, x0=guess, atol=tol*.25, rtol=0., restart=30,
                     maxiter=max_cycle, callback_type='legacy', callback=lambda r: None)
     err = np.linalg.norm(mv(x)+source)
     if info or not err <= tol:

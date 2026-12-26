@@ -66,10 +66,10 @@ def _ip_singles(h, singles, blocks, left):
     return first @ h.u.T, tmp
 
 
-def _ea21_transpose(h, j, x):
+def _ea21_transpose(h, j, x, *, column=None):
     """Contract <2p1h|J|1p> with a left vector before the last free particle."""
     t, ov, d = h.t, h.ov, h.d
-    a, b, _, _ = h.column(j)
+    a, b, _, _ = h.column(j) if column is None else column
     y = -contract('lac,ral->rc', b, x @ t.T)-contract('kbc,rkb->rc', a, t @ x)
     h0 = contract('Pkc,Pl->klc', ov, h.oo[:, :, j])
     g = contract('Pkc,Pl->klc', ov, h.x[:, :, j])
@@ -80,9 +80,9 @@ def _ea21_transpose(h, j, x):
     z = ov[:, j]+contract('Pld,ldb->Pb', ov, 2*d1-d2)
     for c, leg in ((h.vv, z), (h.c, h.c @ t[j])):
         y += contract('Pac,rPa->rc', c, contract('Pb,rab->rPa', leg, x))
-    for l in range(len(t)):
-        pair = x @ d1[l].T + x.swapaxes(1, 2) @ d2[l].T
-        y -= contract('Pad,rad->rP', h.vv, pair) @ ov[:, l]
+    for k in range(len(t)):
+        pair = x @ d1[k].T + x.swapaxes(1, 2) @ d2[k].T
+        y -= contract('Pad,rad->rP', h.vv, pair) @ ov[:, k]
     return y
 
 
