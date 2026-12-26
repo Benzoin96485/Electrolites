@@ -234,7 +234,8 @@ def test_symmetry_lowering():
     assert mol.symmetry == 'C2v'
 
 
-def test_gpu_gradient():
+@pytest.mark.parametrize('cache_jk', [False, True], ids=['direct', 'cached'])
+def test_gpu_gradient(cache_jk):
     cp = pytest.importorskip('cupy')
     try:
         if not cp.cuda.runtime.getDeviceCount():
@@ -246,7 +247,8 @@ def test_gpu_gradient():
         for gpu in (False, True):
             mf, ref, kw = reference(FINE, name, gpu=gpu)
             result = pt.numerical_gradient(mf, ref, order=2, atmlst=[1], internal=method,
-                                           projector='sparse', return_info=True, **kw)
+                                           projector='sparse', return_info=True,
+                                           cache_jk=gpu and cache_jk, **kw)
             results.append(result)
         a, b = results
         assert_allclose(a['gradient'], b['gradient'], atol=3.e-8, rtol=0)
@@ -349,3 +351,52 @@ def test_held_out_ch_rotations():
     assert abs(p['internal']-q['internal']) > .001
     for p in points:
         assert abs(p['internal']-p['storage']) < 1.e-10
+
+
+def test_cached_jk_and_limits():
+    mf, ref, kw = reference(FINE, 'hnos_ri_fc_cisd')
+    original = mf.get_jk
+    cached = fd._cached_scf(mf, np)
+    rng = np.random.default_rng(1723)
+    d = rng.normal(size=(4, mf.mol.nao, mf.mol.nao))
+    d += d.transpose(0, 2, 1)
+    j, k = original(mf.mol, d, hermi=1)
+    cj, ck = cached.get_jk(mf.mol, d, hermi=1)
+    assert_allclose(cj, j, atol=2.e-11, rtol=0)
+    assert_allclose(ck, k, atol=2.e-11, rtol=0)
+    assert mf.get_jk == original
+    with pytest.raises(ValueError, match='same geometry'):
+        cached.get_jk(mf.mol.copy(), d)
+    with pytest.raises(ValueError, match='plain molecular HF'):
+        fd._cached_scf(cached, np)
+    with pytest.raises(ValueError, match='boolean'):
+        pt.numerical_gradient(mf, ref, cache_jk='yes', **kw)
+    mf.max_memory = 1.
+    with pytest.raises(MemoryError, match='disable cache_jk'):
+        fd._cached_scf(mf, np)
+
+
+@pytest.mark.parametrize('name,method', [('hnos_ri_fc_cisd', 'cisd'), ('lih', 'cepa0')])
+def test_cached_scf_relaxation(name, method):
+    mf, ref, kw = reference(FINE, name)
+    options = dict(atmlst=[1], order=2, internal=method, return_info=True, **kw)
+    direct = pt.numerical_gradient(mf, ref, **options)
+    cached = pt.numerical_gradient(mf, ref, cache_jk=True, **options)
+    assert_allclose(cached['gradient'], direct['gradient'], atol=3.e-8, rtol=0)
+    assert cached['min_overlap'] == pytest.approx(direct['min_overlap'], abs=1.e-7, rel=0)
+    assert cached['max_residual'] < 1.1e-10
+
+
+def test_cached_scf_rechecks_original_residual(monkeypatch):
+    mf, ref, kw = reference(FINE, 'ch2t_ri')
+    original = pt.kernel
+
+    def unconverged(trial, *args, **kwargs):
+        out = original(trial, *args, **kwargs)
+        if trial is not mf:
+            out['residual'] = 2.e-10
+        return out
+
+    monkeypatch.setattr(pt, 'kernel', unconverged)
+    with pytest.raises(RuntimeError, match='original J/K'):
+        pt.numerical_gradient(mf, ref, atmlst=[1], order=2, cache_jk=True, **kw)

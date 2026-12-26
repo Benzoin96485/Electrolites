@@ -202,6 +202,12 @@ phases and pivot handling of the executable have not been established.
 We report their linear solutions and external checks separately.
 The diagnostic contraction is confined to the benchmark.
 
+[Displaced-geometry controls](M5_CSF_ROPT2_GRADIENT.md#cepa0-derivative-checks)
+extend this comparison to all 12 components of an asymmetric H₄
+gradient. The [transverse CH tests](M5_CSF_ROPT2_GRADIENT.md#a-transverse-displacement-can-change-the-csf-in-ch)
+also examine a seven-dimensional pivoted block, a change of reference
+and an independent ring of rotated inputs.
+
 ## Reproduction
 
 The lightweight replay needs only the Python standard library. It

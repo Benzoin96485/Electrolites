@@ -2,6 +2,7 @@
 
     python -m benchmarks.csf_ropt2_gradient
     python -m benchmarks.csf_ropt2_gradient --gpu
+    python -m benchmarks.csf_ropt2_gradient --gpu --cache-jk
     python -m benchmarks.csf_ropt2_gradient --controls
     python -m benchmarks.csf_ropt2_gradient --write-inputs DIR
     python -m benchmarks.csf_ropt2_gradient --phase-seeds DIR
@@ -11,6 +12,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+from time import perf_counter
 
 import numpy as np
 
@@ -137,27 +139,39 @@ def torque(mol, grad):
     return float(np.linalg.norm(np.cross(mol.atom_coords(), grad).sum(0)))
 
 
-def compare(data, gpu=False):
+def compare(data, gpu=False, cache_jk=False):
     """Same second-order stencil, independently relaxed CSF at each point."""
     for group in GRADIENTS:
         if gpu and group != 'gradientfine':
             continue
         archive = data['runs'][group]
         print(f'{group} differences in Eh/bohr, torques in Eh')
-        print('case                  max |dG|  torque ORCA    torque EL    overlap   max residual')
+        print('case                  max |dG|  torque ORCA    torque EL    overlap   max residual   cycles   seconds')
         for name, item in archive['cases'].items():
             if gpu and name not in ('ch_exact', 'ch2t_ri', 'lih', 'hnos_ri_fc_cisd'):
                 continue
             mf, ref, options = reference(archive, name, gpu)
             if 'DoCEPA true' in item['deck']:
                 options['internal'] = 'cepa0'
+            start = perf_counter()
             result = csf_ropt2.numerical_gradient(
-                mf, ref, step=item['step'], order=2, return_info=True, **options)
+                mf, ref, step=item['step'], order=2, return_info=True,
+                cache_jk=cache_jk, **options)
+            elapsed = perf_counter()-start
+            cycles = sum(s['cycles'] for s in result['samples'])
             gradient = result['gradient']
             error = float(abs(gradient-item['gradient']).max())
             t0, t1 = (torque(mf.mol, g) for g in (item['gradient'], gradient))
             print(f"{name:20} {error:9.3g} {t0:12.3g} {t1:12.3g} "
-                  f"{result['min_overlap']:10.6f} {result['max_residual']:14.3g}", flush=True)
+                  f"{result['min_overlap']:10.6f} {result['max_residual']:14.3g} "
+                  f"{cycles:8d} {elapsed:9.3f}", flush=True)
+            if gpu and cache_jk:
+                cpu_mf, cpu_ref, kw = reference(archive, name)
+                cpu = csf_ropt2.numerical_gradient(cpu_mf, cpu_ref, step=item['step'], order=2, **kw)
+                delta = float(abs(cpu-gradient).max())
+                print(f'    maximum difference from uncached CPU {delta:.3g} Eh/bohr', flush=True)
+                if delta > 3.e-8:
+                    raise AssertionError(f'CPU/GPU disagreement in {name}')
             if group == 'gradientcepa':
                 for atom, axis in CEPA[name]:
                     linear = cepa_pair(data, name, atom, axis)[1]
@@ -178,6 +192,7 @@ def main():
     group.add_argument('--gpu', action='store_true')
     group.add_argument('--controls', action='store_true')
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--cache-jk', action='store_true')
     args = parser.parse_args()
     if args.phase_seeds:
         csf_ch_branch.phase_seeds(args.phase_seeds)
@@ -195,7 +210,7 @@ def main():
     if not args.gpu:
         controls(data)
     if not args.controls:
-        compare(data, args.gpu)
+        compare(data, args.gpu, args.cache_jk)
 
 
 if __name__ == '__main__':

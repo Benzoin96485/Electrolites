@@ -2353,6 +2353,21 @@ The same complement ordering failed on three other systems. See the
 [azimuth and sign tests](M5_CSF_ROPT2_GRADIENT.md#a-transverse-displacement-can-change-the-csf-in-ch)
 for the limits on inferring a specific implementation.
 
+### A CISD root change can dominate a numerical derivative
+
+For [HCN with competing internal roots](M5_CSF_ROPT2_ROOTS.md),
+changing only `CISDThresh` from 0.400 to 0.464 preserves the
+ORCA 7.0.0 energy at the center. It changes the reported C z
+derivative from +0.133774100 to −9.113015998 Eh/bohr. Only the
+positive displacement changes from root 4 to root 0. Twice halving
+the step approximately doubles the magnitude each time. At 0.000625
+bohr both sides again follow root 4. The derivative recovers a
+finite value near +0.13377. Independent diagonalizations recover
+smooth branches at fixed indices. At 0.464300 both programs change
+state under the change from exact to fitted integrals. This last
+effect is common selection sensitivity. Check the weight and overlap
+at each displacement, including components inferred by translation.
+
 ## UHF DLPNO IP-EOM Dyson orbitals with frozen core
 
 For NH₂/def2-SVP, compare the same three alpha and three beta Dyson exports
