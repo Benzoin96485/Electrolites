@@ -219,7 +219,7 @@ def summarize(mc, space, energies, vectors, errors):
     )
 
 
-def solve(basis, space, nroots, device, host_check=False):
+def solve(basis, space, nroots, device, host_check=False, *, observe=None):
     mc = reference(basis)
     constant, h, eri = integrals(mc)
     n = len(h)
@@ -258,7 +258,10 @@ def solve(basis, space, nroots, device, host_check=False):
         y = action(raw, x, n, ne).reshape(x.shape)
         errors.append(np.linalg.norm(y + (constant - e) * x))
         print("E", e, "unprojected norm", errors[-1], flush=True)
-    return summarize(mc, space, energies, vectors, errors)
+    data = summarize(mc, space, energies, vectors, errors)
+    if observe is not None:
+        observe(vectors)
+    return data
 
 
 def load(basis, space):

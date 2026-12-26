@@ -90,6 +90,13 @@ example reaches different solutions of the same projected T equation.
 Compare unprojected residuals and state character before interpreting
 a converged spectrum.
 
+### Choosing an active space
+
+Use [CIS natural orbitals and per-state projections](M5_MR_EOM_CIS.md)
+to inspect a proposed active space before starting a new CASCI. Supply
+RHF or a solved restricted CAS orbital frame. The optional construction
+leaves the original object untouched. It does not discard any orbital.
+
 ### Core and virtual orbital selection
 
 The optional selection follows [ORCA 7, section 3.23.5](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/mreom.html)
