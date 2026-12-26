@@ -42,15 +42,19 @@ class GFN0:
     default 300 K, e_tot includes the electronic entropy. The reported
     charges and dipole use EEQ, not the Mulliken populations of the
     tight-binding eigenvectors. Supply a named solvent to include
-    GFN-FF/ALPB in the charge equation. All results use atomic units.
+    GFN-FF/ALPB in the charge equation. The separate model='xtb-cosmo'
+    selects the P16 parameters used by xTB's GFN0 --cosmo option. See
+    docs/M6_GFN0_COSMO.md. All results use atomic units.
     """
     gfn = 0
     spin_polarized = False
 
-    def __init__(self, mol, *, device='cpu', temperature=300., solvent=None, state='gsolv'):
+    def __init__(self, mol, *, device='cpu', temperature=300., solvent=None, state='gsolv',
+                 model=None):
         self.mol = mol
         self.device = torch.device(device)
         self.temperature = temperature
+        self.model = 'alpb' if solvent is not None and model is None else model
         self.solvent = solvent
         self.state = state
         self.converged = False
@@ -62,9 +66,7 @@ class GFN0:
             raise ValueError('GFN0 requires a common Hamiltonian')
         if self.device.type not in ('cpu', 'cuda'):
             raise ValueError('GFN0 supports CPU and CUDA')
-        self.solvent, state = _solvation('native', 0,
-                                          'alpb' if self.solvent is not None else None,
-                                          self.solvent, self.state)
+        self.solvent, state = _solvation('native', 0, self.model, self.solvent, self.state)
         self.state = state or 'gsolv'
         self._kt = _KB*_positive('temperature', self.temperature)
         self.z, self.xyz, self.charge, self.spin = _molecule(self.mol)
@@ -75,14 +77,15 @@ class GFN0:
 
     def _build(self, deriv=False):
         return Model0(self.basis, self.z, self.xyz, self._params, self.device,
-                      solvent=self.solvent, state=self.state, deriv=deriv)
+                      solvent=self.solvent, state=self.state, model=self.model, deriv=deriv)
 
     @cached_property
     def _model(self):
         return self._build()
 
     def _configuration(self):
-        return self.gfn, self.spin_polarized, self.temperature, self.device, self.solvent, self.state
+        return (self.gfn, self.spin_polarized, self.temperature, self.device,
+                self.model, self.solvent, self.state)
 
     def _check(self):
         if not self.converged:

@@ -4,7 +4,9 @@
 [named ALPB solvents](../electrolites/gfn_data.py), with the
 [GFN-FF solvent tables selected for level 0 by xTB 6.8.0](https://github.com/grimme-lab/xtb/blob/v6.8.0/src/solv/model.f90#L352-L385).
 It uses the same optional verified archive as gas GFN0. No separate
-tblite data archive is needed. The [GFN1/2 solvation page](M6_GFN_ALPB.md)
+tblite data archive is needed. The separate [xTB GFN0 COSMO option](M6_GFN0_COSMO.md) uses
+a different parameter selection with the same P16 kernel.
+The [GFN1/2 solvation page](M6_GFN_ALPB.md)
 describes the P16 kernel, surface quadrature and reference states.
 
 ```python

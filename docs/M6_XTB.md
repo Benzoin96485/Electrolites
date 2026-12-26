@@ -61,7 +61,7 @@ must have parameters for the atoms and solvent.
 
 | backend | gfn | model | derivative |
 |---|---|---|---|
-| `native` | 0 | gas, [`alpb`](M6_GFN0_ALPB.md) | analytic, CPU or CUDA |
+| `native` | 0 | gas, [`alpb`](M6_GFN0_ALPB.md), [`xtb-cosmo`](M6_GFN0_COSMO.md) | analytic, CPU or CUDA |
 | `native` | 1, 2, with optional spGFN | gas, `alpb` | analytic, CPU or CUDA |
 | `tblite` | 1, 2, with optional spGFN | gas, `alpb`, `ddcosmo` | analytic |
 | `xtb` | 0, 1, 2 | gas | analytic |
@@ -93,7 +93,10 @@ solvent parameters, surface term and shift.
   take a solvent name or a relative permittivity above one. `ddcosmo` uses
   the variational ddX implementation and requires a ddX-enabled build.
   ORCA 7.0.0 `DDCOSMO(water)` calls `--cosmo WATER` without `--tblite`.
-  This selects the nonvariational legacy path. For water GFN2 the two totals
+  For GFN0 the external option selects a [P16 Born calculation with
+  COSMO parameters](M6_GFN0_COSMO.md), reproduced by the native
+  `xtb-cosmo` option. GFN1/2 use the nonvariational legacy COSMO
+  path. For water GFN2 the two totals
   are −5.076089297510 and −5.071497139554 Eh respectively. The method and
   backend are stored in every result. A missing ddX build raises an error.
 - [CPCM-X](https://xtb-docs.readthedocs.io/en/latest/gbsa.html) is an

@@ -39,7 +39,7 @@ class Model0:
     """Geometry-dependent GFN0 terms, with two independent EEQ systems."""
 
     def __init__(self, basis, numbers, xyz, parameters, device, *, solvent=None,
-                 state='gsolv', deriv=False):
+                 state='gsolv', model=None, deriv=False):
         self.gfn = 0
         self.basis = basis
         self.element, self.bond_coeff = parameters
@@ -67,8 +67,9 @@ class Model0:
         self.solvent = reaction = None
         if solvent is not None:
             from ._gfn_alpb import ALPB
-            from .gfn0_data import solvent_parameters
-            self.solvent = alpb = ALPB(self, solvent, state, parameters=solvent_parameters(solvent))
+            from .gfn0_data import solvent_parameters, xtb_cosmo_parameters
+            read = xtb_cosmo_parameters if model == 'xtb-cosmo' else solvent_parameters
+            self.solvent = alpb = ALPB(self, solvent, state, parameters=read(solvent))
             reaction = alpb.matrix+torch.diag(2*alpb.hydrogen)
             self.classical.update(alpb.classical)
         self.q, self.classical['electrostatic'], self.kkt = _eeq(

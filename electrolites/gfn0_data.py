@@ -9,6 +9,7 @@ from copy import deepcopy
 from functools import lru_cache
 from hashlib import sha256
 from io import BytesIO
+from numbers import Real
 import os
 from pathlib import Path
 import re
@@ -27,7 +28,8 @@ _PREFIX = 'xtb-6.8.0/'
 _BOHR = .529177210904492434
 _FILES = ('src/xtb/gfn0.f90', 'src/xtb/gfn2.f90', 'src/disp/encharges.f90',
           'src/approxrab.f90', 'src/param/atomicrad.f90', 'src/param/covalentradd3.f90',
-          'src/param/paulingen.f90', 'src/param/vdwradd3.f90')
+          'src/param/paulingen.f90', 'src/param/vdwradd3.f90', 'src/param/vdwradcosmo.f90',
+          'include/param_cosmo.fh', 'include/param_cosmo_inf.fh')
 
 
 def archive_path():
@@ -159,6 +161,46 @@ def solvent_parameters(name):
     rad = _array(source['src/param/vdwradd3.f90'], 'vanDerWaalsRadD3', 94)
     return {'alpb': np.r_[eps, scale, offset, screen], 'cds': np.r_[probe, tension, hbond],
             'radii': rad, 'shift': (mass, density, shift)}
+
+
+def xtb_cosmo_name(solvent):
+    """Validate the xTB level-0 --cosmo operand independently of ALPB."""
+    if isinstance(solvent, Real):
+        if isinstance(solvent, bool) or not np.isfinite(solvent) or solvent <= 1.:
+            raise ValueError('the dielectric constant must be finite and exceed one')
+        return float(solvent)
+    if isinstance(solvent, str) and solvent.lower() in ('inf', 'infinity'):
+        return 'infinity'
+    return alpb_name(solvent)
+
+
+def xtb_cosmo_parameters(solvent):
+    """Parameters of xTB 6.8.0's GFN0 Born model for --cosmo.
+
+    Named solvents keep the GFN-FF dielectric, mass, density and
+    surface-tension vector. Numeric permittivity uses the generic
+    COSMO vector. The literal infinity selects its own table.
+    """
+    solvent = xtb_cosmo_name(solvent)
+    source = _tables(archive_path())
+    suffix = '_inf' if solvent == 'infinity' else ''
+    values = _numbers(source[f'include/param_cosmo{suffix}.fh']).reshape(8+3*94)
+    _, mass, density, scale, probe, shift, offset, _ = values[:8]
+    tension, screen, hbond = values[8:].reshape(3, 94)
+    if suffix:
+        eps = np.inf
+    elif isinstance(solvent, float):
+        eps = solvent
+    else:
+        named = solvent_parameters(solvent)
+        eps = named['alpb'][0]
+        mass, density = named['shift'][:2]
+        tension = named['cds'][1:95]
+    rad = source['src/param/vdwradcosmo.f90']
+    fallback = re.search(r'cosmostub\s*=\s*([\d.]+_wp)', rad)[1]
+    radii = _array(rad.replace('cosmostub', fallback), 'vanDerWaalsRadCosmo', 94)
+    return {'alpb': np.r_[eps, scale, offset, screen], 'cds': np.r_[probe, tension, hbond],
+            'radii': radii*screen, 'shift': (mass, density, shift)}
 
 
 def main():
