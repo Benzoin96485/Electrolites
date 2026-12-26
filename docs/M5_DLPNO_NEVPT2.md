@@ -11,6 +11,8 @@ For independent corrections and gaps across a common set of orbitals,
 use [multiple roots and state-averaged references](M5_DLPNO_NEVPT2_STATES.md).
 The examples cover mixed multiplicities, selected roots, and two controls
 for the effect of root order on frozen and localized inactive orbitals.
+For spin densities, natural orbitals, dipoles and first-order norms see
+[unrelaxed densities of the local solution](M5_DLPNO_NEVPT2_DENSITY.md).
 
 ```python
 from pyscf import gto, mcscf, scf
@@ -855,8 +857,8 @@ consistency and class sums.
 
 - One complete active space at a time, default maximum ten orbitals.
   `max_cas=12` explicitly opts into the larger benchmark range.
-  No selected-CI or DMRG contraction, multistate coupling, density or
-  gradient is provided. The active determinant intermediates remain a
+  No selected-CI or DMRG contraction, multistate coupling, relaxed density
+  or gradient is provided. The active determinant intermediates remain a
   memory constraint.
 - The pair solver keeps amplitudes for all retained keys. AO batches
   still span both AO indices. Sparse RI reduces factor storage while
