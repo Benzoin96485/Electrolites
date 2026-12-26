@@ -33,6 +33,15 @@ def main():
                   f'{mf.scf_summary["e_solvent"]-ref["e_diel"]:9.1e} '
                   f'{cds-ref.get("e_cds", 0.):9.1e}')
 
+    print('radii without fitted parameters')
+    smd = draco.smd(mol, 'water')
+    for model, table in (('CPCM', draco.Draco({}).table), ('SMD', smd['table'])):
+        for z, r in data['unscaled_radii'][model].items():
+            print(f'{model:5s} Z = {z:3s} radius - ORCA {table[int(z)]-r:9.1e} bohr')
+    # R(O) is linear in the acidity: (R_DMSO - R_methanol)/(R_acetonitrile - R_methanol).
+    for name, ratios in data['oxygen_shift_ratio_dmso_acetonitrile'].items():
+        print(f'{name:22s} oxygen shifts', *(f'{v-.43/.36:9.1e}' for v in ratios))
+
 
 if __name__ == '__main__':
     main()

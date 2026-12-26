@@ -4,9 +4,10 @@ R_I = R0_I {1 + erf[a (q_I + k q_I CN_I - b)]} with EEQ charges and the GFN2-xTB
 coordination numbers (Plett et al. 2024, Wittmann et al. 2025). ``Draco`` is
 used as ``moist.attach(mf, 'C-PCM', eps, radii=Draco(parameters))``; energies and
 gradients contain the response of the radii. The element parameters a, b, k are
-an input: no table under a compatible license was found. ``docs/M6_DRACO.md``.
+an input: neither the article nor its supporting information prints them. ``docs/M6_DRACO.md``.
 """
 import numpy as np
+from pyscf.data import nist
 from pyscf.data.elements import charge as nuclear_charge
 from pyscf.solvent import smd as pyscf_smd
 from pyscf.solvent.pcm import modified_Bondi
@@ -16,6 +17,8 @@ from . import _eeq
 
 #: solvents with a smaller Abraham acidity change the radius of oxygen
 ACIDITY = .43
+#: H, C, N, O, F, S, Cl, Br: the elements that the article scales
+SCALED = (1, 6, 7, 8, 9, 16, 17, 35)
 
 
 class Draco:
@@ -23,7 +26,8 @@ class Draco:
 
     parameters : dictionary from element symbols or numbers to (a, b, k), or for
         oxygen (a, b, k, c) with the term c (0.43 - acidity). None keeps the
-        static radius of an element.
+        static radius of an element, and so do elements outside of ``SCALED``
+        without an entry. Water and the other solvents have separate sets.
     table : static radii R0 (bohr) by nuclear charge that belong to the
         parameters; by default 1.2 times the modified Bondi radii.
     acidity : Abraham hydrogen bond acidity of the solvent, needed for c.
@@ -52,11 +56,11 @@ class Draco:
 
     def evaluate(self, z, x, charge=0):
         z = _eeq.check(z)
-        missing = sorted(set(z.tolist())-set(self.parameters))
+        missing = sorted((set(z.tolist()) & set(SCALED))-set(self.parameters))
         if missing:
             raise ValueError(f'no DRACO parameters for the elements {missing}; '
                              'None keeps a static radius')
-        rows = [self.parameters[i] for i in z.tolist()]
+        rows = [self.parameters.get(i) for i in z.tolist()]
         a, b, k = np.array([(0., 0., 0.) if p is None else p[:3] for p in rows]).T
         q, q_pull = self.charges(z, x, charge)
         cn, cn_pull = _eeq.coordination(z, x, 'exp')
@@ -81,6 +85,8 @@ def smd(mol, solvent):
 
     Returns the dielectric constant and acidity, the static radii (bohr) by nuclear
     charge, and the CDS energy and gradient. DRACO changes the electrostatic part only.
+    The radii are those of the original SMD for DRACO: oxygen has 1.52 Angstrom in all
+    solvents, because the term with c replaces the solvent dependence of SMD.
     """
     if solvent not in pyscf_smd.solvent_db:
         raise ValueError(f'no SMD descriptors for the solvent {solvent}')
@@ -88,5 +94,8 @@ def smd(mol, solvent):
     model.solvent = solvent
     acidity, eps = (pyscf_smd.solvent_db[solvent][i] for i in (2, 5))
     energy, gradient = pyscf_smd.get_cds_legacy(model)
-    return {'eps': eps, 'acidity': acidity, 'table': pyscf_smd.smd_radii(acidity),
+    table = pyscf_smd.smd_radii(ACIDITY)
+    # PySCF has the later SMD18 values for these two elements.
+    table[35], table[53] = 3.06/nist.BOHR, 1.98/nist.BOHR
+    return {'eps': eps, 'acidity': acidity, 'table': table,
             'e_cds': energy, 'grad_cds': gradient}

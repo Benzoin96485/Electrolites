@@ -151,6 +151,38 @@ def test_scf_gradient(cavity, method):
     assert abs(solvent.grad(mf.make_rdm1())-frozen).max() > 1e-3
 
 
+def test_elements_that_are_not_scaled():
+    """The article scales H, C, N, O, F, S, Cl and Br and keeps the other radii."""
+    mol = gto.M(atom='Si 0 0 0; H 0 0 1.48; H 1.4 0 -.5; H -.7 1.2 -.5; H -.7 -1.2 -.5', verbose=0)
+    r, pull = draco.Draco(TEST, acidity=.1)(mol)
+    assert r[0] == pytest.approx(1.2*modified_Bondi[14], abs=1e-14)
+    assert abs(r[1:]/(1.2*modified_Bondi[1])-1.).min() > 1e-3
+    assert abs(pull(np.eye(5)[0])).max() == 0.
+    for symbol in ('H', 'C', 'N', 'O', 'F', 'S', 'Cl', 'Br'):
+        with pytest.raises(ValueError, match='no DRACO parameters'):
+            draco.Draco({})(gto.M(atom=f'{symbol} 0 0 0', spin=None, verbose=0))
+
+
+def test_static_radii_of_the_article():
+    """Figure 1 of the article draws 1.32 Angstrom for H and 1.82 for O."""
+    table = draco.Draco({}).table*.529177210903
+    assert table[[1, 8]] == pytest.approx([1.32, 1.824], abs=1e-3)
+
+
+def test_smd():
+    mol = gto.M(atom='H 0 0 -1.07; C 0 0 0; N 0 0 1.16', verbose=0)
+    for solvent, eps, acidity in (('water', 78.355, .82), ('dimethylsulfoxide', 46.826, 0.)):
+        out = draco.smd(mol, solvent)
+        assert (out['eps'], out['acidity']) == (eps, acidity)
+        # Original SMD; the same oxygen radius in all solvents.
+        assert out['table'][[1, 6, 7, 8, 35, 53]]*.529177210903 == pytest.approx(
+            [1.2, 1.85, 1.89, 1.52, 3.06, 1.98], abs=1e-6)
+    # Printed by ORCA 7 for HCN in water.
+    assert draco.smd(mol, 'water')['e_cds'] == pytest.approx(.00799486279898, abs=1e-8)
+    with pytest.raises(ValueError, match='descriptors'):
+        draco.smd(mol, 'nothing')
+
+
 def test_input():
     mol = gto.M(atom=FORMATE, charge=-1, verbose=0)
     with pytest.raises(ValueError, match='no DRACO parameters'):
