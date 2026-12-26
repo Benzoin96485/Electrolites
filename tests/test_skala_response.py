@@ -471,3 +471,144 @@ def test_curvature_guards(solution, monkeypatch):
     mf.mo_energy = np.zeros_like(mf.mo_energy)
     with pytest.raises(ValueError, match='gap'):
         mf.Hessian().kernel()
+
+
+def test_static_cubic(solution, monkeypatch):
+    """Fields, geometry, Pulay terms, nonzero third XC and projected activities."""
+    import torch
+    from electrolites import skala_hessian, vibrations
+
+    class Functional(_Functional):
+        def get_exc(self, f):
+            rho, w = f['density'], f['grid_weights']
+            return super().get_exc(f) + .0005*(w*rho**3/(1+rho)).sum()
+
+    mf = solution
+    mf._model = Functional()
+    mf.conv_tol_grad = 1.e-11
+    mf.kernel(dm0=mf.make_rdm1())
+    assert mf.converged
+    mol, dm = mf.mol, mf.make_rdm1()
+    core = mf.get_hcore()
+    r = mol.intor_symmetric('int1e_r', comp=3)
+    env = mol._env.copy()
+    tol = 1.e-10
+    with torch.no_grad():
+        beta = mf.hyperpolarizability(tol=tol)
+        original = skala_hessian._solve_nuclear
+        count = []
+
+        def solve(*args, **kwargs):
+            count.append(True)
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(skala_hessian, '_solve_nuclear', solve)
+        data = mf.raman(tol=tol, laser_nm=532.)
+        assert len(count) == 1
+    np.testing.assert_array_equal(mol._env, env)
+    np.testing.assert_allclose(beta, data['hyperpolarizability'], rtol=0, atol=1.e-9)
+    np.testing.assert_allclose(data['polarizability'], mf.polarizability(tol=tol)['dipole_dipole'],
+                               rtol=0, atol=1.e-9)
+    assert data['field_residual'] < 1.e-9 and data['nuclear_residual'] < 1.e-9
+    for key in ('alpha_skew', 'beta_skew', 'derivative_skew', 'translation_residual'):
+        assert data[key] < 1.e-9
+    da = data['derivative']
+    np.testing.assert_allclose(da, mf.raman_derivative(tol=tol), rtol=0, atol=1.e-9)
+    if mol.natm == 3:
+        other = vibrations.raman_modes(mol, data['hessian'], da, laser_nm=532.)
+        for key in ('activity', 'depolarization', 'stokes', 'frequency'):
+            np.testing.assert_allclose(data[key], other[key], rtol=1.e-8, atol=1.e-10)
+    else:
+        assert len(data['frequency']) == 1
+
+    def field(vec):
+        trial = mf.copy()
+        trial.chkfile = None
+        trial.get_hcore = lambda *args: core+np.einsum('x,xij->ij', vec, r)
+        trial.kernel(dm0=dm)
+        assert trial.converged
+        return trial.polarizability(tol=tol)['dipole_dipole']
+
+    for axis in np.eye(3):
+        actual = _central(field, 0., axis, h=1.e-4)
+        expected = beta @ axis
+        np.testing.assert_allclose(actual, expected, rtol=2.e-5, atol=2.e-6)
+
+    d = np.random.default_rng(123).normal(size=(mol.natm, 3))
+    d /= np.linalg.norm(d)
+
+    def geom(shift):
+        displaced = mol.set_geom_(mol.atom_coords()+shift, unit='Bohr', inplace=False)
+        mf.reset(displaced)
+        mf.kernel(dm0=dm)
+        assert mf.converged
+        return mf.polarizability(tol=tol)['dipole_dipole']
+
+    actual = _central(geom, 0., d, h=1.e-4)
+    expected = np.einsum('ax,axij->ij', d, da)
+    np.testing.assert_allclose(actual, expected, rtol=2.e-6, atol=2.e-6)
+
+
+def test_cubic_linear_empty_spin(monkeypatch):
+    torch = pytest.importorskip('torch')
+    monkeypatch.setattr(_skala, 'load', lambda *a: (_Functional(), torch.device('cpu')))
+    mol = gto.M(atom='He 0 .1 .2; H .2 -.1 1', charge=2, spin=1, basis='6-31g', verbose=0)
+    mf = skala.ks(mol, None, level=0, with_d3=False)
+    mf.conv_tol_grad = 1.e-9
+    mf.kernel()
+    assert mf.converged and mf.nelec == (1, 0)
+    base = mf.raman()
+    assert len(base['activity']) == 1 and base['activity'][0] > 0.
+    mass = mol.atom_mass_list(isotope_avg=True)
+    doubled = mf.raman(hessian=base['hessian'], mass=2*mass)
+    np.testing.assert_allclose(base['activity'], 2*doubled['activity'], rtol=1.e-7, atol=1.e-9)
+    np.testing.assert_allclose(base['depolarization'], doubled['depolarization'], atol=1.e-9)
+    # Shifting a charged molecule changes the absolute dipole, but all
+    # higher field derivatives are invariant, including the Pulay terms.
+    origin = np.array([-1.2, .5, 2.3])
+    shifted = mol.set_geom_(mol.atom_coords()+origin, unit='Bohr', inplace=False)
+    trial = skala.ks(shifted, None, level=0, with_d3=False)
+    trial.conv_tol_grad = mf.conv_tol_grad
+    trial.kernel(dm0=mf.make_rdm1())
+    assert trial.converged
+    change = trial.dip_moment(unit='AU', verbose=0)-mf.dip_moment(unit='AU', verbose=0)
+    np.testing.assert_allclose(change, mol.charge*origin, atol=2.e-8, rtol=0)
+    translated = trial.raman_derivative(return_info=True)
+    for key in ('polarizability', 'hyperpolarizability', 'derivative'):
+        np.testing.assert_allclose(translated[key], base[key], atol=1.e-7, rtol=0)
+    with pytest.raises(ValueError, match='laser_nm'):
+        mf.raman(laser_nm=-1.)
+    with pytest.raises(ValueError, match='temperature'):
+        mf.raman(laser_nm=532., temperature=0.)
+
+
+def test_cubic_guards(solution, monkeypatch):
+    mf = solution
+    with pytest.raises(ValueError, match='Hessian'):
+        mf.raman(hessian=np.zeros((3, 3)))
+    with pytest.raises(ValueError, match='positive tolerance'):
+        mf.hyperpolarizability(max_cycle=0)
+    with monkeypatch.context() as patch:
+        patch.setattr(mf, 'get_hcore', lambda *args: None)
+        with pytest.raises(NotImplementedError, match='unperturbed'):
+            mf.hyperpolarizability()
+    with monkeypatch.context() as patch:
+        patch.setattr(mf, 'mo_energy', np.zeros_like(mf.mo_energy))
+        with pytest.raises(ValueError, match='gap'):
+            mf.hyperpolarizability()
+    mf.converged = False
+    with pytest.raises(RuntimeError, match='converged'):
+        mf.raman_derivative()
+
+
+def test_cubic_rotation_diagnostic():
+    from electrolites.skala_cubic import _rotation
+    xyz = np.array([[0., 0., 0.], [0., 0., 1.]])
+    alpha = np.diag([2., 2., 3.])
+    # alpha = 2 I + n n^T, n the unit vector of a linear bond.
+    da = np.zeros((2, 3, 3, 3))
+    for i in (0, 1):
+        da[:, i, i, 2] = da[:, i, 2, i] = [-1., 1.]
+    assert _rotation(xyz, alpha, da) == (0., 1.)
+    with pytest.warns(RuntimeWarning, match='angular-grid'):
+        assert _rotation(xyz, alpha, da*5.) == (4., 1.)

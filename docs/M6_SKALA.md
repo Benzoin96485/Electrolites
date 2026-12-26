@@ -57,6 +57,8 @@ supported. See the [response controls](M6_SKALA_RESPONSE.md) for induced
 potentials, static and dynamic polarizability, adiabatic TDA and full Casida
 roots. The [nuclear Hessian and IR driver](M6_SKALA_HESSIAN.md) includes
 the moving grid, orbital response and optional dispersion derivatives.
+The [static third derivatives](M6_SKALA_CUBIC.md) give the first
+hyperpolarizability, polarizability derivatives and Raman activities.
 
 ## Evaluation and derivatives
 

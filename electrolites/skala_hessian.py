@@ -5,6 +5,7 @@ terms are analytic.  One set of coupled orbital derivatives supplies both
 the energy curvature and the dipole derivative.
 """
 from numbers import Integral, Real
+from typing import NamedTuple
 
 import numpy as np
 from pyscf.data import nist
@@ -62,13 +63,18 @@ def _core_j(mf, dm):
     mol = mf.mol
     core = mf.nuc_grad_method().hcore_generator(mol)
     total = dm if dm.ndim == 2 else dm.sum(0)
+    return _j_deriv(mol, total) + np.stack([core(i) for i in range(mol.natm)])
+
+
+def _j_deriv(mol, total):
+    """Fixed-density nuclear derivative of J for a symmetric AO argument."""
     deriv = []
-    for atom, (lo, hi, p, q) in enumerate(mol.aoslice_by_atom()):
+    for lo, hi, p, q in mol.aoslice_by_atom():
         inside, outside = rhf._get_jk(
             mol, 'int2e_ip1', 3, 's2kl', ['ji->s2kl', -total[:, p:q], 'lk->s1ij', -total],
             shls_slice=(lo, hi) + (0, mol.nbas)*3)
         inside[:, p:q] += outside
-        deriv.append(core(atom) + inside + inside.swapaxes(-1, -2))
+        deriv.append(inside + inside.swapaxes(-1, -2))
     return np.stack(deriv)
 
 
@@ -83,8 +89,20 @@ def _fixed_dipole(mol, dm):
     return apt
 
 
-def _relax(mf, dm, vxc1, tol, max_cycle):
-    """Return the unsymmetrized orbital relaxation term, APT and nuclear residual."""
+class _Nuclear(NamedTuple):
+    co: list
+    energies: list
+    dc: list
+    de: list
+    fac: float
+    core_j: np.ndarray
+    h1: np.ndarray
+    s1: np.ndarray
+    residual: float
+
+
+def _solve_nuclear(mf, dm, vxc1, tol, max_cycle):
+    """Occupied orbital and Lagrange multiplier derivatives for moving nuclei."""
     mol = mf.mol
     orbitals = _orbitals(mf, np)
     co, _, gaps, restricted, fac = orbitals
@@ -100,17 +118,22 @@ def _relax(mf, dm, vxc1, tol, max_cycle):
         raise ValueError('Skala Hessian requires a finite occupied-virtual gap above 1.e-7 Eh')
     ei = [e[w > 0] for e, w in zip(energy, occ)]
     ds = -mol.intor('int1e_ipovlp', comp=3)
-    h1 = vxc1 + _core_j(mf, dm)
+    core_j = _core_j(mf, dm)
+    h1 = vxc1 + core_j
     dc, de, residual = _nuclear(mf, orbitals, coeff, occ, ei, ds, h1, np, tol, max_cycle)
 
-    # Form both triangles independently.  The overlap derivative acts on
-    # the derivative of the *energy-weighted* density, including d epsilon.
     s1 = np.zeros_like(h1[0])
-    apt = _fixed_dipole(mol, dm)
-    r = mol.intor_symmetric('int1e_r', comp=3)
     for atom, (p, q) in enumerate(mol.aoslice_by_atom()[:, 2:]):
         s1[atom, :, p:q] = ds[:, p:q]
         s1[atom, :, :, p:q] += ds[:, p:q].swapaxes(-1, -2)
+    return _Nuclear(co, ei, dc, de, fac, core_j, h1, s1, residual)
+
+
+def _relax(mol, dm, solution):
+    """Form both triangles with the full energy-weighted density derivative."""
+    co, ei, dc, de, fac, _, h1, s1, _ = solution
+    apt = _fixed_dipole(mol, dm)
+    r = mol.intor_symmetric('int1e_r', comp=3)
     relax = np.zeros((mol.natm, mol.natm, 3, 3))
     for o, e, c1, e1, f1 in zip(co, ei, dc, de, h1):
         dp = (2*fac)*(c1 @ o.T)
@@ -118,7 +141,7 @@ def _relax(mf, dm, vxc1, tol, max_cycle):
         relax += np.einsum('axij,byij->abxy', f1, dp)
         relax -= np.einsum('axij,byij->abxy', s1, dw)
         apt -= np.einsum('yij,axij->axy', r, dp)
-    return relax, apt, residual
+    return relax, apt
 
 
 def _calculate(mf, dm, tol, max_cycle):
@@ -130,13 +153,14 @@ def _calculate(mf, dm, tol, max_cycle):
         # needed, even for a degenerate atomic multiplet.
         if np.max(abs(mixed)) > 1.e-6:
             raise RuntimeError('atomic Skala potential is not translation invariant')
-        return xc+disp, _fixed_dipole(mol, dm), 0., xc, disp
+        return xc+disp, _fixed_dipole(mol, dm), xc, disp, None
     ref = rhf if dm.ndim == 2 else uhf
     driver = ref.Hessian(mf)
     core, j, _ = ref._partial_hess_ejk(driver, max_memory=mf.max_memory, with_k=False)
-    relax, apt, residual = _relax(mf, dm, mixed, tol, max_cycle)
+    solution = _solve_nuclear(mf, dm, mixed, tol, max_cycle)
+    relax, apt = _relax(mol, dm, solution)
     h = core + j + xc + relax + driver.hess_nuc(mol) + disp
-    return h, apt, residual, xc, disp
+    return h, apt, xc, disp, solution
 
 
 class Hessian:
@@ -178,10 +202,14 @@ class Hessian:
 
     def kernel(self):
         """Return the Hessian in (atom, atom, direction, direction) order, Eh/bohr²."""
+        return self._kernel()[0]
+
+    def _kernel(self):
+        """Expose the same nuclear response for an accompanying Raman spectrum."""
         dm = self._check()
         self.de = None
         with _origin(self.mol):
-            h, apt, residual, xc, disp = _calculate(self.base, dm, self.tol, self.max_cycle)
+            h, apt, xc, disp, solution = _calculate(self.base, dm, self.tol, self.max_cycle)
         if not np.isfinite(h).all() or not np.isfinite(apt).all():
             raise FloatingPointError('non-finite Skala Hessian or dipole derivative')
         ht = h.transpose(1, 0, 3, 2)
@@ -194,10 +222,10 @@ class Hessian:
                                f'translation {self.translation_error:.3g}, '
                                f'charge {self.charge_error:.3g})')
         self.hess_xc, self.hess_disp = xc, disp
-        self.response_residual = residual
+        self.response_residual = 0. if solution is None else solution.residual
         self.dipole_derivative = apt
         self.de = .5*(h+ht)
-        return self.de
+        return self.de, solution
 
     def ir(self, *, mass=None):
         """Project the stored Hessian and dipole derivative, or solve once if needed."""
@@ -213,18 +241,24 @@ class Hessian:
         return result
 
 
-def _project(mol, hessian, apt, mass):
-    """Project the Cartesian result onto mass-normalized vibrational modes."""
+def _modes(mol, hessian, mass):
+    """Return the same mass-normalized modes for infrared and Raman spectra."""
     from .anharmonic import _normal_modes
     from .vibrations import _inputs
 
-    h, mass, _ = _inputs(mol, hessian, mass)
+    h, mass, skew = _inputs(mol, hessian, mass)
     # SVD of the rigid-body space handles rotated linear molecules
     # even when the smallest principal moment rounds below zero.
     matrix = h.transpose(0, 2, 1, 3).reshape(3*len(mass), -1)
     omega, basis = _normal_modes(mol.atom_coords(), mass, matrix)
     freq = omega*nist.HARTREE2WAVENUMBER
     modes = basis.reshape(-1, len(mass), 3)/np.sqrt(mass[:, None])
+    return freq, modes, h, skew
+
+
+def _project(mol, hessian, apt, mass):
+    """Project the Cartesian result onto mass-normalized vibrational modes."""
+    freq, modes, h, _ = _modes(mol, hessian, mass)
     polar = np.einsum('max,axy->my', modes, apt)
     scale = np.pi*nist.ALPHA**2*nist.AVOGADRO*nist.BOHR_SI/(3000*nist.AMU2AU)
     return dict(frequency=freq, modes=modes, polar=polar,

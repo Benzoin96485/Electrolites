@@ -129,6 +129,24 @@ class _KS:
         from .skala_response import polarizability
         return polarizability(self, freq, tol=tol, max_cycle=max_cycle)
 
+    def hyperpolarizability(self, *, return_info=False, tol=1.e-7, max_cycle=80):
+        """Static first hyperpolarizability beta[i,j,k] in a.u. with optional diagnostics."""
+        from .skala_cubic import cubic
+        result = cubic(self, tol, max_cycle, moving=False)
+        return result if return_info else result['hyperpolarizability']
+
+    def raman_derivative(self, *, return_info=False, tol=1.e-7, max_cycle=80):
+        """Static d(alpha)/dR in bohr², indexed by atom, direction and two fields."""
+        from .skala_cubic import cubic
+        result = cubic(self, tol, max_cycle, moving=True)
+        return result if return_info else result['derivative']
+
+    def raman(self, hessian=None, *, mass=None, laser_nm=None, temperature=298.15,
+              tol=1.e-7, max_cycle=80):
+        """Analytic harmonic Raman activities (Å⁴/amu) and optional relative Stokes weights."""
+        from .skala_cubic import raman
+        return raman(self, hessian, mass, laser_nm, temperature, tol, max_cycle)
+
     def TDA(self):
         """Adiabatic TDA on the current RKS or UKS solution."""
         from ._skala_td import RTDA, UTDA
