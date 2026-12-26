@@ -10,6 +10,7 @@ from numbers import Integral
 
 import numpy as np
 from pyscf import gto
+from scipy.linalg import expm
 
 from ._ndo_integrals import _density, _QUAD
 from ._population import host
@@ -36,6 +37,46 @@ class MP2Result:
     e_corr: float
     e_corr_os: float
     e_corr_ss: float
+
+
+@dataclass(frozen=True)
+class StabilityResult:
+    """Lowest real orbital Hessian mode for fixed spin populations.
+
+    Curvature is the second derivative along the reported, jointly
+    normalized occupied-virtual rotations. For a restricted reference
+    there is one rotation, applied to both spins with the same sign for
+    internal stability or with opposite signs for spin breaking.
+    """
+    curvature: float
+    rotations: tuple
+    spin_breaking: bool
+
+    @property
+    def stable(self):
+        return self.curvature >= -1.e-7
+
+    def perturbed_density(self, mf, angle=.1):
+        """Determinant seed along the mode. Spin breaking returns UHF blocks."""
+        mf._check_state()
+        if (not mf.converged or len(self.rotations) != len(mf._occupied)
+                or not np.isfinite(angle) or np.iscomplexobj(angle)):
+            raise ValueError('expected the original converged reference and a real angle')
+        densities = []
+        for spin, nocc in enumerate(mf.nelec):
+            x = self.rotations[spin if mf.unrestricted else 0]
+            if x.shape != (nocc, mf.nao-nocc):
+                raise ValueError('reference does not match the stability mode')
+            c = mf.mo_coeff[spin] if mf.unrestricted else mf.mo_coeff
+            generator = np.zeros((mf.nao, mf.nao))
+            generator[nocc:, :nocc] = x.T
+            generator[:nocc, nocc:] = -x
+            step = -angle if self.spin_breaking and spin else angle
+            occ = host(c) @ expm(step*generator)[:, :nocc]
+            densities.append(occ @ occ.T)
+        if self.spin_breaking or mf.unrestricted:
+            return np.stack(densities)
+        return sum(densities)
 
 
 # Stewart's STO-3G fits to individual unit-exponent Slater orbitals.
@@ -142,6 +183,53 @@ def _check_memory(mf, size):
         raise MemoryError('dense valence excitation space exceeds max_memory')
 
 
+def _response(mf, blocks, mult, *, static=False):
+    """CIS A or the real orbital response A+B in the same ordering."""
+    xp = mf._xp
+    h = xp.diag(xp.concatenate([gap.ravel() for _, _, gap in blocks]))
+    offset = 0
+    for spin, (o, v, gap) in enumerate(blocks):
+        if gap.size == 0:
+            continue
+        here = slice(offset, offset+gap.size)
+        if mult != 3 or static:
+            j = mf._mo_eri(o, v, o, v)
+            if mult != 3:
+                fac = (1 if mf.unrestricted else 2)*(2 if static else 1)
+                h[here, here] += fac*j.reshape((gap.size,)*2)
+            if static:
+                h[here, here] -= j.swapaxes(1, 3).reshape((gap.size,)*2)
+        k = mf._mo_eri(o, o, v, v).transpose(0, 2, 1, 3)
+        h[here, here] -= k.reshape((gap.size,)*2)
+        if spin and offset:
+            oa, va = blocks[0][:2]
+            cross = mf._mo_eri(oa, va, o, v).reshape(offset, gap.size)
+            h[:offset, here] = cross*(2 if static else 1)
+            h[here, :offset] = h[:offset, here].T
+        offset = here.stop
+    return (h+h.T)*.5
+
+
+def stability(mf, *, spin_breaking=False):
+    """Lowest real RHF/UHF curvature. No complex or spin-flip rotations."""
+    if not isinstance(spin_breaking, (bool, np.bool_)) or (mf.unrestricted and spin_breaking):
+        raise ValueError('spin_breaking=True requires a restricted reference')
+    blocks = _spaces(mf, 0, None)
+    size = sum(gap.size for _, _, gap in blocks)
+    if not size:
+        raise ValueError('no occupied-virtual rotations')
+    _check_memory(mf, size)
+    mult = None if mf.unrestricted else (3 if spin_breaking else 1)
+    h = _response(mf, blocks, mult, static=True)
+    e, modes = mf._xp.linalg.eigh(h)
+    rotations = []
+    start = 0
+    for _, _, gap in blocks:
+        rotations.append(host(modes[start:start+gap.size, 0]).reshape(gap.shape).copy())
+        start += gap.size
+    return StabilityResult(2*mf._fac*float(e[0]), tuple(rotations), bool(spin_breaking))
+
+
 def cis(mf, nroots=None, *, singlet=None, dipole='gaussian', frozen=0, nvir=None):
     """Valence singles from an RHF or UHF reference.
 
@@ -165,24 +253,7 @@ def cis(mf, nroots=None, *, singlet=None, dipole='gaussian', frozen=0, nvir=None
     nroots = size if nroots is None else _integer(nroots, 1, size, 'nroots')
     _check_memory(mf, size)
     xp = mf._xp
-    h = xp.diag(xp.concatenate([gap.ravel() for _, _, gap in blocks]))
-    offset = 0
-    for spin, (o, v, gap) in enumerate(blocks):
-        if gap.size == 0:
-            continue
-        here = slice(offset, offset+gap.size)
-        if mult != 3:
-            j = mf._mo_eri(o, v, o, v)
-            h[here, here] += (1 if mf.unrestricted else 2)*j.reshape((gap.size,)*2)
-        k = mf._mo_eri(o, o, v, v).transpose(0, 2, 1, 3)
-        h[here, here] -= k.reshape((gap.size,)*2)
-        if spin and offset:
-            oa, va = blocks[0][:2]
-            cross = mf._mo_eri(oa, va, o, v).reshape(offset, gap.size)
-            h[:offset, here] = cross
-            h[here, :offset] = cross.T
-        offset = here.stop
-    energies, vec = xp.linalg.eigh((h+h.T)*.5)
+    energies, vec = xp.linalg.eigh(_response(mf, blocks, mult))
     e = host(energies[:nroots])
     amplitudes = []
     mu = np.zeros((nroots, 3))

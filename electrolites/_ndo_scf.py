@@ -292,3 +292,8 @@ class _ValenceSCF(lib.StreamObject):
         """Canonical valence MP2 correlation energy at the converged density."""
         from .ndo_post import mp2
         return mp2(self, frozen=frozen, nvir=nvir)
+
+    def stability(self, *, spin_breaking=False):
+        """Test real orbital rotations in the orthonormal valence basis."""
+        from .ndo_post import stability
+        return stability(self, spin_breaking=spin_breaking)
