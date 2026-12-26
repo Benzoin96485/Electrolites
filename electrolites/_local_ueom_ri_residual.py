@@ -3,6 +3,7 @@ from dataclasses import replace
 
 import numpy as np
 
+from ._local_eom_panels import Panels
 from ._local_eom_ri_action import _ranges
 from ._local_eom_ri_factors import contract
 from ._local_eom_space import _extend
@@ -88,7 +89,10 @@ def _ea(h, op, space, a, b, tmp, energy, left):
             if left:
                 c1, c2 = c1.swapaxes(1, 2), c2.swapaxes(1, 2)
             y += ladder(c1 @ q, c2 @ r, x, op.tile, np)
-            z = contract('klcd,rcd->rkl', q.T @ g @ r, x)
+            if isinstance(g, Panels):
+                z = contract('klcd,rcd->rkl', g, q @ x @ r.T)
+            else:
+                z = contract('klcd,rcd->rkl', q.T @ g @ r, x)
             y += (.25 if s == t else 1.)*contract('klab,rkl->rab', d, z)
             y -= energy[:, None, None]*(q @ x @ r.T)
         yield y
@@ -96,6 +100,15 @@ def _ea(h, op, space, a, b, tmp, energy, left):
 
 def _parts(h, op, space, rows, energy, left):
     a, b = rows[:, :op.ns], rows[:, op.ns:]
+    if hasattr(op, 'singles'):
+        first, tmp = op.singles(h, space, a, b, left, op.tile)
+    else:
+        first, tmp = _cached_singles(op, a, b, left)
+    stream = _ip if space.sector == 'IP' else _ea
+    return first-energy[:, None]*a, stream(h, op, space, a, b, tmp, energy, left)
+
+
+def _cached_singles(op, a, b, left):
     h1, h12, h21, t, g = op.data[:5]
     if left:
         h1, h12, g = h1.T, h21.T, t.T
@@ -103,8 +116,7 @@ def _parts(h, op, space, rows, energy, left):
     first, tmp = u @ h1.T + v @ h12.T, v @ g.T
     if op.xp is not np:
         first, tmp = first.get(), tmp.get()
-    stream = _ip if space.sector == 'IP' else _ea
-    return first-energy[:, None]*a, stream(h, op, space, a, b, tmp, energy, left)
+    return first, tmp
 
 
 def _packed(space, p, z):

@@ -8,6 +8,7 @@ import numpy as np
 from pyscf import lib
 from pyscf.cc import dfuccsd
 
+from ._local_eom_panels import project
 from ._local_eom_ri_factors import _pair, contract
 from ._local_eom_space import _array, _rotate
 
@@ -70,7 +71,6 @@ class Dressed:
 
     def __init__(self, fit, u):
         self.u = u
-        o = tuple(map(len, u))
         t = [z.T @ v for z, v in zip(u, fit.t1)]
         oo = [z.T @ b['oo'] @ z for z, b in zip(u, fit.b)]
         ov = self.ov = [z.T @ b['ov'] for z, b in zip(u, fit.b)]
@@ -79,20 +79,33 @@ class Dressed:
         for s, w in ((0, 0), (0, 1), (1, 1)):
             self._g.append(_oovv(ov[s], ov[w]))
             self._d.append(np.ascontiguousarray(_rotate(fit.t2[s+w], u[s], u[w])))
+        self._dress(oo, ov, vv, t, fit.fock)
+
+    def _dress(self, oo, ov, vv, t, fock, *, recycle_tile=None):
+        """Common spin dressing for global arrays and occupied panels."""
+        u = self.u
+        o = tuple(map(len, u))
         self.f, self.fo, self.fv = [], [], []
         self.z, self.c, self.l, self.j = [], [], [], []
         rho = sum(contract('Pia,ia->P', b, a) for b, a in zip(ov, t))
-        for s, (n, a, r, f) in enumerate(zip(o, t, u, fit.fock)):
+        for s, (n, a, r, f) in enumerate(zip(o, t, u, fock)):
             z = oo[s] + ov[s] @ a.T
-            c = vv[s] - a.T @ ov[s]
-            # Store the vo block with its occupied index first.
-            l = ov[s] + (c @ a.T).swapaxes(1, 2) - oo[s].swapaxes(1, 2) @ a
-            j = l.copy()
             fov = r.T @ f[:n, n:]
             fo = r.T @ f[:n, :n] @ r + contract('Pmi,P->mi', oo[s], rho)
             fv = f[n:, n:] + contract('Pae,P->ae', vv[s], rho)
             fo -= contract('Pme,Pni,ne->mi', ov[s], oo[s], a)
             fv -= contract('Pme,Paf,mf->ae', ov[s], vv[s], a)
+            if recycle_tile is None:
+                c = vv[s] - a.T @ ov[s]
+            else:
+                # Only a private, single-use pair workspace can be recycled.
+                c = vv[s]
+                for first in range(0, len(c), recycle_tile):
+                    sl = slice(first, first+recycle_tile)
+                    c[sl] -= a.T @ ov[s][sl]
+            # Store the vo block with its occupied index first.
+            l = ov[s] + (c @ a.T).swapaxes(1, 2) - oo[s].swapaxes(1, 2) @ a
+            j = l.copy()
             for w in (0, 1):
                 g, d = self.g(s, w), self.d(s, w)
                 weight = .5 if s == w else 1.
@@ -120,37 +133,43 @@ class Dressed:
         The adjoint exchanges the bra and ket fields of each dressed
         factor and the roles of G and T2.
         """
-        g, d = (self.d, self.g) if left else (self.g, self.d)
-        ov, l = (self.l, self.ov) if left else (self.ov, self.l)
         if exchange or x == y:
             z = self.z[x][:, i] if left else self.z[x][:, :, i]
             c = self.c[y].swapaxes(1, 2) if left else self.c[y]
             w = -_pair(z, c)
             if x != y:
-                w += contract('mnfe,nfa->mae', g(x, y), d(x, y)[i])
-                return w
+                return w+self._mixed_link(x, y, i, True, left)
+        a = self._mixed_link(x, y, i, False, left)
+        return w+a if x == y else a
+
+    def _mixed_link(self, x, y, i, exchange, left):
+        g, d = (self.d, self.g) if left else (self.g, self.d)
+        if exchange:
+            return contract('mnfe,nfa->mae', g(x, y), d(x, y)[i])
+        ov, l = (self.l, self.ov) if left else (self.ov, self.l)
         a = _pair(ov[x], l[y][:, i]).swapaxes(1, 2)
         for r in (0, 1):
             a += contract('mnef,naf->mae', g(x, r), d(y, r)[i])
-        return w+a if x == y else a
+        return a
 
     def occupied(self, s, t, i, j, left=False):
         """Scalar coefficients for one target IP pair, including -P(ij) Foo."""
         if left:
             x, y = self.z[s][:, i], self.z[t][:, j]
             a, b = self.fo[s][i], self.fo[t][j]
-            g, d = self.d(s, t), self.g(s, t)
         else:
             x, y = self.z[s][:, :, i], self.z[t][:, :, j]
             a, b = self.fo[s][:, i], self.fo[t][:, j]
-            g, d = self.g(s, t), self.d(s, t)
         w = x.T @ y
         w[:, j] -= a
         w[i, :] -= b
         if s == t:
             w -= w.T.copy()
-        w += (.5 if s == t else 1.)*contract('klef,ef->kl', g, d[i, j])
-        return w
+        return w+self._occupied_correlation(s, t, i, j, left)
+
+    def _occupied_correlation(self, s, t, i, j, left):
+        g, d = (self.d(s, t), self.g(s, t)) if left else (self.g(s, t), self.d(s, t))
+        return (.5 if s == t else 1.)*contract('klef,ef->kl', g, d[i, j])
 
     def ip12(self, s, t, i, j):
         """Singles rows, doubles columns. IP singles remain canonical."""
@@ -204,12 +223,11 @@ class Dressed:
 
     def direct_strip(self, x, y, rows, left, tile):
         """Direct W links with one shared hole and a free target hole."""
-        g, d = (self.d, self.g) if left else (self.g, self.d)
         ov, l = (self.l, self.ov) if left else (self.ov, self.l)
         a = contract('rP,Pia->ria', contract('rme,Pme->rP', rows, ov[x]), l[y])
         for r in (0, 1):
-            u = contract('rme,mnef->rnf', rows, g(x, r))
-            a += contract('rnf,inaf->ria', u, d(y, r))
+            u = self._strip(x, r, rows, left, tile)
+            a += self._strip(r, y, u, not left, tile)
         if x == y:
             z = self.z[x].swapaxes(1, 2) if left else self.z[x]
             c = self.c[y].swapaxes(1, 2) if left else self.c[y]
@@ -218,6 +236,10 @@ class Dressed:
                 strip = contract('Pmi,rme->rPie', z[p], rows)
                 a -= contract('rPie,Pae->ria', strip, c[p])
         return a
+
+    def _strip(self, s, t, rows, amplitudes, tile):
+        factor = self.d(s, t) if amplitudes else self.g(s, t)
+        return contract('rme,mnef->rnf', rows, factor)
 
     def ea12(self, s, t, i, q=None, r=None, m=None):
         """EA singles rows and two outgoing particle legs, before packing.
@@ -233,7 +255,7 @@ class Dressed:
         z = contract('Pac,Pd->acd', a, b) + overlap[:, :, None]*f
         return z-z.swapaxes(1, 2) if s == t else z
 
-    def ea21(self, s, t, i, q=None, r=None, m=None):
+    def ea21(self, s, t, i, q=None, r=None, m=None, local_t=None):
         """W[a,b,e,i] with either (a,b) or e projected first."""
         d = self.d(s, t)
         x, y, b = self.c[s], self.c[t], self.ov[s]
@@ -241,7 +263,7 @@ class Dressed:
         if m is None:
             x, y, j = q.T @ x, r.T @ y, j @ r
             a, e = q.T @ d[:, i], d[:, i] @ r
-            d = q.T @ d @ r
+            d = project(d, q, r) if local_t is None else local_t
             z = contract('Pae,Pb->abe', x, j)
         else:
             a = e = d[:, i]

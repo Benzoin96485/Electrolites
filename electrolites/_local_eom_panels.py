@@ -1,6 +1,6 @@
 """Stream (i,j,a,b) tensors over one occupied label.
 
-All tensors here have the simultaneous exchange symmetry ijab = jiba.
+Each tensor and its spin-reversed partner satisfy ijab = jiba.
 Only one row or column is materialized at a time. There is deliberately
 no implicit conversion to a four-index array.
 """
@@ -12,8 +12,9 @@ def _at(axis, i):
 
 
 class Panels:
-    def __init__(self, n, make, *, cache=False):
-        self.n, self.make = n, make
+    def __init__(self, n, make, *, cache=False, partner=None, m=None):
+        self.occupied = (n, n if m is None else m)
+        self.make, self.partner = make, partner
         self.cache, self._last, self._data = cache, None, None
 
     def row(self, i):
@@ -29,7 +30,8 @@ class Panels:
             return self.row(key)
         i, j = key
         if i == slice(None):
-            return self.row(j).swapaxes(1, 2)
+            reverse = self.row(j) if self.partner is None else self.partner(j)
+            return reverse.swapaxes(1, 2)
         return self.row(i)[j]
 
 
@@ -47,7 +49,8 @@ def contract(expr, args):
     label = common[0]
     reduced = expr.replace(label, '')
     take = [s.find(label) for s in labels]
-    pos, n = out.find(label), panels[0][1].n
+    first, block = panels[0]
+    pos, n = out.find(label), block.occupied[first.index(label)]
     for i in range(n):
         pieces = [a[_at(p, i)] if p >= 0 else a for p, a in zip(take, args)]
         result = np.einsum(reduced, *pieces, optimize=True)
@@ -64,12 +67,13 @@ def contract(expr, args):
     return value
 
 
-def project(a, q):
+def project(a, q, r=None):
     """Project a two-virtual block, materializing retained indices only."""
+    if r is None:
+        r = q
     if not isinstance(a, Panels):
-        return q.T @ a @ q
-    rank = q.shape[1]
-    out = np.empty((a.n, a.n, rank, rank))
-    for k in range(a.n):
-        out[k] = q.T @ a[k] @ q
+        return q.T @ a @ r
+    out = np.empty((*a.occupied, q.shape[1], r.shape[1]))
+    for k in range(a.occupied[0]):
+        out[k] = q.T @ a[k] @ r
     return out

@@ -19,6 +19,26 @@ def _spin(g):
     return 2*g-g.swapaxes(1, 2)
 
 
+def _mp2_row(x, y, i, missing, antisymmetric=False):
+    """Semicanonical MP2 in one requested LMO row, allowing distinct spins."""
+    a, f, u = x
+    b, g, w = y
+    n, v = a.shape[1:]
+    m, r = b.shape[1:]
+    ex, ey = f.diagonal(), g.diagonal()
+    dx = ex[:n, None]-ex[None, n:]
+    dy = ey[:m, None]-ey[None, m:]
+    panel = np.zeros((m, v, r))
+    for k, weight in enumerate(u[:, i]):
+        if weight != 0.:
+            values = _pair(a[:, k], b).transpose(1, 0, 2)
+            values /= dx[k, :, None]+dy[:, None, :]
+            panel += weight*values
+    if antisymmetric:
+        panel -= panel.swapaxes(1, 2).copy()
+    return (w[:, missing].T @ panel.reshape(m, -1)).reshape(-1, v, r)
+
+
 @dataclass(frozen=True)
 class PairReference:
     """Fixed CCSD amplitudes in independent local PNO frames.
@@ -68,19 +88,6 @@ class PairReference:
         blocks = (np.eye(v),)*(n*n if sector == 'IP' else n)
         return LocalSpace(sector, self.occupied, blocks)
 
-    def _mp2(self, i, missing):
-        """Exact canonical RI-MP2, rotating one requested LMO row at a time."""
-        n, v = self.singles.shape
-        e = self._fock.diagonal()
-        delta = e[:n, None]-e[None, n:]
-        panel = np.zeros((n, v, v))
-        for k, weight in enumerate(self.occupied[:, i]):
-            if weight != 0.:
-                values = _eri(self._ov, k)
-                values /= delta[k, :, None]+delta[:, None, :]
-                panel += weight*values
-        return (self.occupied[:, missing].T @ panel.reshape(n, -1)).reshape(-1, v, v)
-
     def doubles(self, i):
         """One localized T2[i,j,a,b] panel in active virtual coordinates."""
         n, v = self.singles.shape
@@ -89,7 +96,8 @@ class PairReference:
         values = np.zeros((n, v, v))
         present = self.strong[i]
         if self.missing == 'mp2' and not present.all():
-            values[~present] = self._mp2(i, ~present)
+            x = self._ov, self._fock, self.occupied
+            values[~present] = _mp2_row(x, x, i, ~present)
         for j in np.flatnonzero(present):
             q = self.blocks[i*n+j]
             values[j] = q @ self.amplitudes[i*n+j] @ q.T
