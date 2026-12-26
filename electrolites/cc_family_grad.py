@@ -774,15 +774,16 @@ def _separable_gradient(mf, ref, p, d, w):
     return de
 
 
-def _finish_host(mf, ref, eng, sol, tri, gradient, tol):
+def _finish_host(mf, ref, ints, restricted, density, gradient, tol):
+    """``density(bar)`` returns dG/df_oo, dG/df_vv and adds dG/d(pq|rs) to bar."""
     mol, nf = ref.mol, ref.frozen
     if ref.auxmol is None:
-        bar = _ExactBar(eng.ints, eng.restricted)
+        bar = _ExactBar(ints, restricted)
     else:
-        bar = _FittedBar(eng.ints.b, eng.restricted)
-    oo, vv = _densities(eng, sol, bar, tri)
-    spins = (0,) if eng.restricted else (0, 1)
-    weight = 2 if eng.restricted else 1
+        bar = _FittedBar(ints.b, restricted)
+    oo, vv = density(bar)
+    spins = (0,) if restricted else (0, 1)
+    weight = 2 if restricted else 1
     # orbitals of the amplitudes: canonical, or with localized occupied ones
     rot = [np.eye(len(e)) for e in ref.eps]
     for s in spins if ref.u is not None else ():
@@ -870,6 +871,24 @@ def _finish_gpu(mf, ref, eng, sol, tri, gradient, tol):
 
 
 # ---------------------------------------------------------------- driver
+def _dipole(mol, dm1):
+    """Dipole moment in debye of the density (2, nao, nao)."""
+    from pyscf.data import nist
+    return nist.AU2DEBYE*(np.einsum('i,ix->x', mol.atom_charges(), mol.atom_coords())
+                          - np.einsum('xij,ji->x', mol.intor_symmetric('int1e_r'), dm1.sum(0)))
+
+
+def _fitted(ref, c, nocc, restricted):
+    """Active factors for all orbitals c. Those of all orbitals go to ref.b."""
+    ints, k = cf._Fitted(ref.mol, ref.auxbasis, c, ref.nocc, restricted), ref.frozen
+    if ints.b[0].shape[-1] != ref.auxmol.nao:
+        raise ValueError('linearly dependent auxiliary basis')
+    ref.b = ints.b
+    ints.b = [b[k:, k:] for b in ints.b]
+    ints.nocc, ints.nmo = nocc, tuple(x.shape[1]-k for x in c)
+    return ints
+
+
 def kernel(mf, method, *, frozen=0, auxbasis=None, gradient=True, localize=False,
            conv_tol=1e-10, conv_tol_normt=1e-8, max_cycle=100, diis_space=10, z_tol=1e-8,
            max_memory=None, verbose=None):
@@ -924,12 +943,7 @@ def kernel(mf, method, *, frozen=0, auxbasis=None, gradient=True, localize=False
         full = list(ref.c)
         for k in range(2) if localize else ():
             full[k] = np.hstack((full[k][:, :frozen], active[k]))
-        ints = cf._Fitted(mol, auxbasis, full, nocc_all, restricted)
-        if ints.b[0].shape[-1] != auxmol.nao:
-            raise ValueError('linearly dependent auxiliary basis')
-        ref.b = ints.b
-        ints.b = [b[frozen:, frozen:] for b in ints.b]
-        ints.nocc, ints.nmo = nocc, tuple(x.shape[1] for x in active)
+        ints = _fitted(ref, full, nocc, restricted)
     else:
         ints = cf._integrals(mf, xp, active, nocc, restricted, auxbasis)
     eng = cf._Engine(ints, e_active, restricted, xp, foo)
@@ -954,12 +968,12 @@ def kernel(mf, method, *, frozen=0, auxbasis=None, gradient=True, localize=False
         if tri is None:
             def tri(fit):
                 return _triples_gpu(eng, eps, *sol.triples, fit)[2:]
-    finish = _finish_host if xp is np else _finish_gpu
-    e, dm1, de, residual = finish(mf, ref, eng, sol, tri, gradient, z_tol)
+    if xp is np:
+        e, dm1, de, residual = _finish_host(
+            mf, ref, ints, restricted, lambda bar: _densities(eng, sol, bar, tri), gradient, z_tol)
+    else:
+        e, dm1, de, residual = _finish_gpu(mf, ref, eng, sol, tri, gradient, z_tol)
     if residual > 10*z_tol:
         log.warn('orbital response not converged (%.2g)', residual)
-    dip = (np.einsum('i,ix->x', mol.atom_charges(), mol.atom_coords())
-           - np.einsum('xij,ji->x', mol.intor_symmetric('int1e_r'), dm1.sum(0)))
-    from pyscf.data import nist
-    return Result(name, float(mf.e_tot), sol.e, float(e), dm1, dip*nist.AU2DEBYE, de,
+    return Result(name, float(mf.e_tot), sol.e, float(e), dm1, _dipole(mol, dm1), de,
                   sol.converged and residual <= 10*z_tol, max(sol.residual, residual))

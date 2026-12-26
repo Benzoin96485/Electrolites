@@ -41,8 +41,9 @@ _STEP = 1e-40                   # complex step: its square is far below rounding
 
 # ------------------------------------------------------- Lagrangian algebra
 def _derivative(xp, x):
-    """Im x over the complex step, by contiguous slabs: in CuPy 14.0.1 an ``.imag``
-    view that spans more than 2 GiB reads wrong addresses."""
+    """Im x over the complex step, by contiguous slabs: in CuPy 14.0.1 the ``.real``
+    and ``.imag`` views of complex arrays of about 2 to 4 GiB read wrong addresses.
+    Other strided views and tensor contractions of that size are correct."""
     out = xp.empty(x.shape)
     for i in range(len(x)):
         out[i] = xp.ascontiguousarray(x[i]).imag/_STEP
