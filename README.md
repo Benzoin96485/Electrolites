@@ -246,6 +246,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | High-spin ROHF-MP2 (RMP2): energy, relaxed density, gradient | `electrolites.dfromp2` [E] | Energies agree with ORCA 6.1.1 to 1e-9. The Cu macrocycle²⁺/def2-TZVP gradient takes 50.6 s |
 | Double hybrids: 25 named functionals with GGA, meta-GGA and range-separated parents, RKS and UKS, with gradients | `electrolites.dhdft.DoubleHybrid` [E] | Energies agree with ORCA 6.1.1. The UKS gradient takes 21–29 s on the Cu macrocycle²⁺ |
 | [Direct RPA and σ-functionals](docs/M3_RPA.md) | `rpa.RPA(mf).run()`, `.make_rdm1()`, `.gradient()` [E] | RHF/UHF/RKS/UKS energies, relaxed densities and gradients. Eleven published σ-functional sets agree with ORCA 7 to 3e-7 Eh |
+| [Analytic X-alpha DFT](docs/M6_ADFT.md) | `adft.ADFT(mol).run()`, `mf.RPA()` [E] | Grid-free SCF and response, gradients, TDA/TDDFT, numerical Hessians and RI-RPA. Optional GPU exchange fit. |
 | Closed-shell direct RPA energy | `enable('rpa')` [E] | 6–15x |
 | [Orbital-optimized and regularized RI-MP2](docs/M3_OOMP2.md) | `oomp2` [E] | RHF/UHF with SCS, SOS, κ, σ and σ². Densities and gradients of the optimized-orbital energies |
 | [MP2 and double-hybrid polarizabilities](docs/M3_MP2_POLARIZABILITY.md) | `mp2_polar.polarizability` [E] | Static dipole tensors, checked by finite fields |

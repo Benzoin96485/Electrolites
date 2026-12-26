@@ -2329,3 +2329,19 @@ An independent change in energies tracks the PNO cutoff. At `TCutPNO=1e-12`,
 reported UMP2 truncation correction vanishes. Energy comparisons must
 distinguish these spaces. The water EA test in the same report illustrates
 how changing the number of requested roots can change the selected states.
+
+## Analytic DFT and RI-RPA@ADFT
+
+In ten ORCA 7.0.0 calculations the RI-RPA reference energy exceeds
+four-center HF evaluated at the same exported orbitals by the printed
+ADFT Coulomb energy to within 3.69 × 10⁻¹⁰ Eh. On water this term is
+46.531196744 Eh. In five displacement tests the analytic ORCA gradients
+also disagree with central differences of the reported ORCA energies.
+Differencing `E − J` instead gives the independent RI-RPA derivatives
+within 3.2 × 10⁻⁷ Eh/bohr. This is a diagnostic for those data.
+The calculation in Electrolites evaluates its own HF reference directly.
+
+[The separate tests](M6_ADFT.md#observed-orca-700-differences) include
+the unscaled X-alpha control, element-dependent exchange potentials,
+a nine-field check of the third derivative, and instructions to replay
+[the numerical archive](../benchmarks/data/adft_orca7.json).

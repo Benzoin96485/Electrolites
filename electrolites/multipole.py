@@ -248,7 +248,9 @@ def hyperpolarizability(mf, *, origin=None, tol=1e-10, max_cycle=80, block_size=
     e3 *= response['occ_fac']
     e3 = (e3 + e3.transpose(1, 2, 0) + e3.transpose(2, 0, 1)
           + e3.transpose(0, 2, 1) + e3.transpose(1, 0, 2) + e3.transpose(2, 1, 0))
-    if kind != 'HF':
+    if hasattr(mf, '_adft_kxc'):
+        e3 += mf._adft_kxc(response['dms'])
+    elif kind != 'HF':
         e3 += _kxc_term(mf, response, kind, xp, block_size)
     if not bool(xp.isfinite(e3).all()):
         raise RuntimeError('nonfinite first hyperpolarizability')
