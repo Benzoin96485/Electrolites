@@ -703,9 +703,9 @@ def _external_first(space, c, x, t):
     nv = space.nv
     v = c[space.slices[x]].reshape(space.shape[x])
     if len(x) == 1:
-        return v.reshape(-1, nv, 1)
+        return v[:, :, None]
     if x == 'ab':
-        v = v.reshape(-1, nv, nv)
+        v = v.reshape(len(v), nv, nv)
         return v if t == 'a' else -v.transpose(0, 2, 1)
     lo, hi = np.tril_indices(nv, -1)
     out = np.zeros((len(v), nv, nv))
@@ -1478,7 +1478,7 @@ def mrpt2(mf, ncas, nelecas, roots, *, h0='projected', g3=False, shift=0.,
             norm = float(t @ t)
             e2 = float(v @ t) - shift*norm
             e = float(sec.e_ref[k])+p.ints.e0
-            details[sec.spin, k] = {'e2': e2, 'min_gap': float(gap[sec.external].min())}
+            details[sec.spin, k] = {'e2': e2, 'min_gap': float(gap[sec.external].min(initial=np.inf))}
             states.append(State(sec.spin, k, e+e2, e, e, 1/(1+norm), (c0+t)/np.sqrt(1+norm),
                                 sec.space, ndet=sec.space.size, mo=p.mo, nfrozen=p.frozen,
                                 mol=p.mol))
