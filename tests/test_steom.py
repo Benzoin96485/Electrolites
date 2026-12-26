@@ -381,6 +381,18 @@ def test_published_energies():
     assert np.allclose(b[pick], [.5936, .6603, .6616, .6704, 1.6139], atol=1e-4)
 
 
+def test_degenerate_levels():
+    """2p -> 3s of Ne: LAPACK returns tied levels as conjugate pairs. No vector may be lost."""
+    basis = gto.basis.load('6-31g', 'Ne') + [[0, [.04, 1]]]
+    m = steom.prepare(ccsd('Ne 0 0 0', {'Ne': basis}, frozen=1), active=(3, 1))
+    for triplet in (False, True):
+        r = m.solve(3, triplet=triplet)
+        assert np.ptp(r.energies) < 1e-9
+        assert np.linalg.svd(r.vectors.reshape(3, -1), compute_uv=False)[-1] > .1
+    f = [steom.properties(m, m.solve(3), left=x).oscillator.sum() for x in ('exact', 'inverse')]
+    assert f[0] > .01 and abs(f[0] - f[1]) < 1e-3
+
+
 def test_input_checks(water):
     for kw in (dict(active=(0, 1)), dict(active=(1,)), dict(active=(np.ones((4, 1)),)*2),
                dict(average='x'), dict(min_singles=1.), dict(exclusion='x'), dict(nroots=0),

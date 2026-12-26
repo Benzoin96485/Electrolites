@@ -146,10 +146,11 @@ def _eigenpairs(matrix, nroots, tol, max_cycle):
         order = np.argsort(w.real, kind='stable')[:nroots]
         if np.max(abs(w[order].imag)) > 1e-8:
             raise RuntimeError('complex STEOM eigenvalue, change the active space')
-        w, v = w[order].real, v[:, order].T.copy()
-        # Remove a common complex phase.
-        big = np.take_along_axis(v, np.argmax(abs(v), axis=1)[:, None], axis=1)
-        v = (v * (abs(big) / big)).real
+        w, v = w[order], v[:, order].T
+        # A tied level can come out as conjugate pairs. The real and the
+        # imaginary part are then two independent vectors of the level.
+        v = np.where(w.imag[:, None] < 0, v.imag, v.real)
+        w = w.real
     else:
         diag = host(matrix.diagonal())
         # Two extra roots protect against missing a close-lying state.
