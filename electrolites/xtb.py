@@ -1,6 +1,6 @@
-"""Molecular GFN-xTB on PySCF geometries, using tblite or the xtb program.
+"""Molecular GFN-xTB on PySCF geometries, native, tblite or the xtb program.
 
-Both backends run on the CPU. See docs/M6_XTB.md for the distinct continuum
+See docs/M6_XTB.md and docs/M6_GFN.md for distinct continuum
 models, state conventions, and gradient checks. No basis functions are read.
 """
 from dataclasses import dataclass, replace
@@ -81,7 +81,8 @@ def _solvation(backend, gfn, model, solvent, state):
         if solvent is not None or state != 'gsolv':
             raise ValueError('a solvent or solution state requires a model')
         return None, None
-    choices = {'tblite': ('alpb', 'ddcosmo'), 'xtb': ('alpb', 'cosmo', 'cpcmx')}
+    choices = {'tblite': ('alpb', 'ddcosmo'), 'xtb': ('alpb', 'cosmo', 'cpcmx'),
+               'native': ()}
     if model not in choices[backend]:
         raise ValueError(f'{backend} supports {choices[backend]}. See docs/M6_XTB.md')
     if model == 'cpcmx' and gfn != 2:
@@ -250,25 +251,29 @@ def _external(z, xyz, q, spin, meta, grad, accuracy, max_cycle, temperature,
 
 def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solvent=None, state='gsolv',
         grad=False, step=2.e-4, accuracy=.01, max_cycle=250, temperature=300.,
-        executable=None, scratch=None, timeout=None):
+        executable=None, scratch=None, timeout=None, device='cpu'):
     """Run GFN0/1/2-xTB at the coordinates, charge and spin of a PySCF Mole.
 
+    backend='native' supports GFN1/2 on device='cpu' or 'cuda' with
+    shell-charge and multipole tolerance accuracy*1e-8 (capped at 1e-6).
     backend='tblite' supports GFN1/2 in process. backend='xtb' runs a
     separately installed executable. A named ALPB solvent is available on both.
     Use 'ddcosmo' for tblite/ddX and 'cosmo' for the legacy xtb continuum
     used by ORCA 7. CPCM-X requires the executable and GFN2. Electronic temperature
-    is in K. spin_polarized=True adds the spGFN on-site spin term with tblite
+    is in K. spin_polarized=True adds the spGFN on-site spin term with tblite or native
     and returns separate alpha and beta orbitals. grad=True requests analytic
     derivatives, grad='central' an
     explicit two-sided energy difference with a step in Bohr. See docs/M6_XTB.md.
     """
     gfn = _integer('gfn', gfn, 0, 2)
-    if backend not in ('tblite', 'xtb'):
-        raise ValueError("backend must be 'tblite' or 'xtb'")
-    if backend == 'tblite' and (gfn == 0 or any(x is not None for x in (executable, scratch, timeout))):
+    if backend not in ('tblite', 'xtb', 'native'):
+        raise ValueError("backend must be 'tblite', 'xtb' or 'native'")
+    if device != 'cpu' and backend != 'native':
+        raise ValueError("device selection requires backend='native'")
+    if backend != 'xtb' and (gfn == 0 or any(x is not None for x in (executable, scratch, timeout))):
         raise ValueError("GFN0, executable, scratch and timeout require backend='xtb'")
-    if not isinstance(spin_polarized, bool) or (spin_polarized and backend != 'tblite'):
-        raise ValueError("spin_polarized is a bool and requires backend='tblite' when enabled")
+    if not isinstance(spin_polarized, bool) or (spin_polarized and backend == 'xtb'):
+        raise ValueError("spin_polarized is a bool and requires tblite or native when enabled")
     if not isinstance(grad, bool) and grad != 'central':
         raise ValueError("grad must be False, True or 'central'")
     solvent, state = _solvation(backend, gfn, model, solvent, state)
@@ -288,6 +293,16 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
         args = (z, coords, q, spin, meta, analytic, accuracy, max_cycle, temperature)
         if backend == 'tblite':
             return _tblite(*args)
+        if backend == 'native':
+            from .gfn import GFN
+            system = mol if coords is xyz else mol.set_geom_(coords, unit='Bohr',
+                                                            symmetry=False, inplace=False)
+            mf = GFN(system, gfn, device=device, spin_polarized=spin_polarized,
+                     temperature=temperature, max_cycle=max_cycle,
+                     conv_tol=min(accuracy*1.e-8, 1.e-6)).run()
+            return _result(mf.e_tot, mf.gradient() if analytic else None,
+                           mf.charges, mf.dipole(), mf.mo_energy, mf.mo_occ,
+                           dict(meta, version='native'), len(z), q, spin, analytic)
         return _external(*args, executable, scratch, timeout)
 
     result = evaluate(xyz, grad is True)

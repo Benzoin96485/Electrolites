@@ -5,12 +5,14 @@ round-trip checks](M6_GFN_PARAMETERS.md). Enabling parameter writing
 can change the energy of some transition-metal calculations.
 
 [ORCA 7, sections 3.5.2–3](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/semiempirical.html)
-distinguishes the external driver and native Hamiltonians. Electrolites uses
-two explicitly selected CPU implementations. The in-process implementation
-is [tblite](https://tblite.readthedocs.io/en/latest/api/python.html).
-The second runs a separately installed [xtb](https://xtb-docs.readthedocs.io/en/latest/)
-program in a fresh directory. Neither ORCA nor an AO basis is needed for a
-calculation. No semiempirical parameters, binary or model files are distributed here.
+distinguishes the external driver and native Hamiltonians. Electrolites
+includes a [native GFN1/2 and spGFN1/2 solver](M6_GFN.md) on CPU and
+CUDA, selected with `backend='native'`. This page describes the
+two other choices on CPU. The default uses the in-process
+[tblite](https://tblite.readthedocs.io/en/latest/api/python.html) library.
+The second runs the [xtb](https://xtb-docs.readthedocs.io/en/latest/)
+program in a fresh directory. The molecule supplies its geometry,
+charge and spin. None of the three requires ORCA.
 
 ## Use
 

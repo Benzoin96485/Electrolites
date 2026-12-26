@@ -2609,3 +2609,21 @@ ORCA 7.0.0 exports only.
 
 [134-run archive](../benchmarks/data/gfn_parameters.json) ·
 [Reproduction](../benchmarks/gfn_parameters.py) · [Tests](../tests/test_gfn_parameters.py)
+
+## Native xTB fractional-occupation populations
+
+With `XTBFOD true` the section headed `MULLIKEN ATOMIC CHARGES`
+can use the fractional-occupation density. For neutral H₂O at 300 K,
+GFN2 prints 6, 1 and 1 in this column, a sum of 8. The corresponding
+ground-state charges sum to zero. Across [36 controls](../benchmarks/data/gfn_fod.json)
+the column sums give the number of valence electrons minus the printed
+FOD trace. Atom by atom the expected values are the valence reference
+occupations minus the FOD density contracted with the AO overlap.
+The [tests](../tests/test_gfn.py) check both totals and individual
+atoms. This affects interpretation of a heading. Enabling FOD leaves
+the energies at the same temperature unchanged in the paired controls.
+
+The [independent GFN1 and GFN2 controls](M6_GFN.md#two-controls-that-distinguish-implementation-choices)
+also separate a 4sp/5sp Gaussian convention from two finite-temperature
+stationary states of OH. In both cases an explicit choice recovers the
+ORCA value. These tests give no indication of an ORCA energy error.

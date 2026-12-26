@@ -28,6 +28,9 @@ dependencies = ["numpy", "pyscf>=2.8"]
 test = ["pytest"]
 # GFN1/2 and spGFN1/2, parameterized ALPB and ddCOSMO (with ddX)
 xtb = ["tblite>=0.8"]
+# dxtb 0.4 supplies the parameter and STO-nG data. Its tad-dftd4 0.8
+# dependency requires NumPy < 2, so use Python 3.10–3.12 for this extra.
+gfn = ["dxtb==0.4.0", "dftd3>=1.2"]
 # electrolites.selected_ci compiles its kernels with numba
 selected-ci = ["numba"]
 # Local Skala 1.1 TorchScript checkpoints and two-body D3(BJ)

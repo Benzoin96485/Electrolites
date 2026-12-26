@@ -236,6 +236,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [openCOSMO-RS](docs/M6_COSMORS.md) | `cosmors` [E] | σ-profiles, activity coefficients and solvation free energies of neutral molecules |
 | [GFN-xTB and solvation](docs/M6_XTB.md) | `xtb.run(mol)` [E] | CPU tblite or external xtb, GFN0/1/2 and spGFN1/2, ALPB, ddCOSMO and CPCM-X. Analytic or explicit numerical gradients |
 | [GFN parameter exchange](docs/M6_GFN_PARAMETERS.md) | `gfn_parameters.write_parameters(...)` | Read and validate dxtb JSON or explicitly convert fresh ORCA 7.0.0 exports |
+| [Native GFN methods](docs/M6_GFN.md) | `gfn.GFN(mol, 2).run()` [E] | GFN1, GFN2, spGFN1 and spGFN2, spin and charge densities, FOD and analytic gradients on CPU and CUDA |
 | [MNDO, AM1 and PM3](docs/M6_NDDO.md) | `nddo.NDDO(mol, method).run()` [E] | RHF/UHF, OpenMOPAC and ORCA 7 parameter sets, analytic SCF gradients, CIS and MP2 |
 | [ZNDDO/1 and /2](docs/M6_ZNDDO.md) | `znddo.ZNDDO(mol, method).run()` [E] | Two-centre Slater Coulomb tensors, RHF/UHF, analytic SCF gradients, stability, CIS and MP2 |
 | [CNDO, INDO and ZINDO](docs/M6_NDO.md) | `ndo.NDO(mol, method).run()` [E] | /1, /2 and /S, RHF/UHF, analytic SCF gradients, CIS and MP2, CPU and CUDA |
