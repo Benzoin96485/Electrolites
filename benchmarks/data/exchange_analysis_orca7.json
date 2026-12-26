@@ -360,5 +360,85 @@
     }
    }
   ]
+ },
+ "metal": {
+  "cu2cl6_hf": {
+   "input": "! UHF def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart UCO\n%maxcore 3000\n%scf\n  MaxIter 400\n  ConvCheckMode 0\n  TolG 1.e-7\n  TolX 1.e-7\n  TolE 1.e-10\n  TolRMSP 1.e-8\n  TolMaxP 1.e-7\n  TolErr 1.e-7\n  DecompositionPath 1,1\nend\n%loc\n  Tol 1.e-10\n  MaxIter 500\nend\n* xyz -2 3\nCu          1.69573800        0.00000000        0.00000000\nCu         -1.69573800        0.00000000        0.00000000\nCl          0.00000000        1.55385700        0.00000000\nCl          0.00000000       -1.55385700        0.00000000\nCl          3.21581600        1.65887400        0.00000000\nCl          3.21581600       -1.65887400        0.00000000\nCl         -3.21581600        1.65887400        0.00000000\nCl         -3.21581600       -1.65887400        0.00000000\n*\n",
+   "energies": {
+    "hs_reference": -6033.915573175114,
+    "hs_magnetic": -6033.923101443559,
+    "bs_nopt": -6033.91547352552,
+    "bs_core": -6033.915524782478,
+    "bs_magnetic": -6033.922883005639,
+    "bs_relaxed": -6033.922951944352
+   },
+   "spin_square": {
+    "hs_reference": 2.0,
+    "hs_magnetic": 2.008666,
+    "bs_nopt": 1.0,
+    "bs_core": 0.999878,
+    "bs_magnetic": 1.008144,
+    "bs_relaxed": 1.007968
+   },
+   "printed_J_cm": {
+    "J_0": 21.87,
+    "J_KE": -11.25,
+    "J_SP": 26.07,
+    "J_sum": 36.69,
+    "yamaguchi": 32.79
+   }
+  },
+  "cu2cl6_b3lyp5": {
+   "input": "! UKS B3LYP DEFGRID3 def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart UCO\n%maxcore 3000\n%scf\n  MaxIter 400\n  ConvCheckMode 0\n  TolG 1.e-7\n  TolX 1.e-7\n  TolE 1.e-10\n  TolRMSP 1.e-8\n  TolMaxP 1.e-7\n  TolErr 1.e-7\n  DecompositionPath 1,1\nend\n%loc\n  Tol 1.e-10\n  MaxIter 500\nend\n* xyz -2 3\nCu          1.69573800        0.00000000        0.00000000\nCu         -1.69573800        0.00000000        0.00000000\nCl          0.00000000        1.55385700        0.00000000\nCl          0.00000000       -1.55385700        0.00000000\nCl          3.21581600        1.65887400        0.00000000\nCl          3.21581600       -1.65887400        0.00000000\nCl         -3.21581600        1.65887400        0.00000000\nCl         -3.21581600       -1.65887400        0.00000000\n*\n",
+   "energies": {
+    "hs_reference": -6040.762044963053,
+    "hs_magnetic": -6040.7640745277085,
+    "bs_nopt": -6040.76151948571,
+    "bs_core": -6040.76233317288,
+    "bs_magnetic": -6040.763486387305,
+    "bs_relaxed": -6040.764365175245
+   },
+   "spin_square": {
+    "hs_reference": 2.0,
+    "hs_magnetic": 2.004619,
+    "bs_nopt": 1.0,
+    "bs_core": 0.984413,
+    "bs_magnetic": 1.004329,
+    "bs_relaxed": 0.985208
+   },
+   "printed_J_cm": {
+    "J_0": 115.32,
+    "J_KE": -177.6,
+    "J_SP": 13.75,
+    "J_sum": -48.53,
+    "yamaguchi": -62.57
+   }
+  },
+  "mn2_b3lyp5": {
+   "input": "! UKS B3LYP DEFGRID3 def2-SVP NoRI NoCOSX VeryTightSCF NoAutoStart UCO\n%maxcore 3000\n%scf\n  MaxIter 400\n  ConvCheckMode 0\n  TolG 1.e-7\n  TolX 1.e-7\n  TolE 1.e-10\n  TolRMSP 1.e-8\n  TolMaxP 1.e-7\n  TolErr 1.e-7\n  DecompositionPath 3,3\nend\n%loc\n  Tol 1.e-10\n  MaxIter 500\nend\n* xyz 0 7\nMn          1.36000000        0.00000000        0.00000000\nMn         -1.36000000        0.00000000        0.00000000\nO           0.00000000        1.17915224        0.00000000\nO           0.00000000       -1.17915224        0.00000000\nO           2.66814755        1.30814755        0.00000000\nH           3.54273456        0.90032092        0.00000000\nO           2.66814755       -1.30814755        0.00000000\nH           3.54273456       -0.90032092        0.00000000\nN           1.36000000        0.00000000        2.08000000\nH           2.30623467        0.00000000        2.45273175\nH           0.88688267        0.81946326        2.45273175\nH           0.88688267       -0.81946326        2.45273175\nN           1.36000000        0.00000000       -2.08000000\nH           2.30623467        0.00000000       -2.45273175\nH           0.88688267        0.81946326       -2.45273175\nH           0.88688267       -0.81946326       -2.45273175\nO          -2.66814755        1.30814755        0.00000000\nH          -3.54273456        0.90032092        0.00000000\nO          -2.66814755       -1.30814755        0.00000000\nH          -3.54273456       -0.90032092        0.00000000\nN          -1.36000000        0.00000000        2.08000000\nH          -2.30623467        0.00000000        2.45273175\nH          -0.88688267        0.81946326        2.45273175\nH          -0.88688267       -0.81946326        2.45273175\nN          -1.36000000        0.00000000       -2.08000000\nH          -2.30623467        0.00000000       -2.45273175\nH          -0.88688267        0.81946326       -2.45273175\nH          -0.88688267       -0.81946326       -2.45273175\n*\n",
+   "energies": {
+    "hs_reference": -2980.8137559697293,
+    "hs_magnetic": -2980.8249365656507,
+    "bs_nopt": -2980.8063659246286,
+    "bs_core": -2980.8141070657607,
+    "bs_magnetic": -2980.8268033352915,
+    "bs_relaxed": -2980.8268033354684
+   },
+   "spin_square": {
+    "hs_reference": 12.0,
+    "hs_magnetic": 12.081414,
+    "bs_nopt": 3.0,
+    "bs_core": 2.924729,
+    "bs_magnetic": 2.987776,
+    "bs_relaxed": 2.987776
+   },
+   "printed_J_cm": {
+    "J_0": 180.2,
+    "J_KE": -188.69,
+    "J_SP": -225.72,
+    "J_sum": -234.21,
+    "yamaguchi": -45.05
+   }
+  }
  }
 }

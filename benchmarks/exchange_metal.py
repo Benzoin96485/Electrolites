@@ -8,6 +8,7 @@ The structure of the copper trimer is in the supporting information of
 """
 import argparse
 import json
+from pathlib import Path
 from time import perf_counter
 
 import numpy as np
@@ -17,6 +18,7 @@ from electrolites.exchange import follow_stability, multicenter_exchange
 from electrolites.exchange_analysis import (decompose, generalized_projection,
                                             magnetic_orbitals, recompose, spin_levels)
 
+DATA = json.loads((Path(__file__).parent/'data/exchange_analysis_orca7.json').read_text())['metal']
 CU2CL6 = ('Cu 1.695738 0 0; Cu -1.695738 0 0; Cl 0 1.553857 0; Cl 0 -1.553857 0; '
           'Cl 3.215816 1.658874 0; Cl 3.215816 -1.658874 0; Cl -3.215816 1.658874 0; '
           'Cl -3.215816 -1.658874 0')
@@ -63,6 +65,7 @@ def system(name, xyz=None):
 
 def mean_field(mol, method, df, restricted=False):
     """HF, or Kohn-Sham with the functional ``method``. ROKS starts from the UKS density."""
+    import cupy
     from gpu4pyscf import dft, scf
     hf = method == 'hf'
     mf = scf.UHF(mol) if hf else dft.UKS(mol, xc=method)
@@ -79,7 +82,8 @@ def mean_field(mol, method, df, restricted=False):
         if not hf:
             ro.grids.level = 4
         ro.conv_tol, ro.conv_tol_grad, ro.max_cycle = 1e-11, 1e-6, 200
-        ro.kernel(dm0=mf.make_rdm1())
+        # without the UKS orbital tags, which ROKS would misread
+        ro.kernel(dm0=cupy.asarray(mf.make_rdm1()).copy().view(cupy.ndarray))
         return ro
     return mf
 
@@ -128,6 +132,14 @@ def run(name, method='b3lyp5', *, df=False, restricted=False, relaxed=True, xyz=
             overlap_square=gp.overlap_square.tolist(),
             pair_square=[magnetic_orbitals(x, centers).pair_square.tolist() for x in calc.states],
             S=levels.S.tolist(), levels_cm=levels.energies.tolist(), time=perf_counter()-t0)
+    if f'{name}_{method}' in DATA and not df:
+        ref, e = DATA[f'{name}_{method}'], out['decompose']['energies']
+        mine = dict(hs_reference=e['nopt'][0], hs_magnetic=e['magnetic'][0], bs_nopt=e['nopt'][1],
+                    bs_core=e['core'][1], bs_magnetic=e['magnetic'][1])
+        if 'relaxed' in out:
+            mine['bs_relaxed'] = out['relaxed']['energies'][1]
+        out['minus_orca'] = {k: v-ref['energies'][k] for k, v in mine.items()}
+        out['orca_J_cm'] = ref['printed_J_cm']
     return out
 
 

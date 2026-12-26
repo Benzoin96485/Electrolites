@@ -196,8 +196,17 @@ Without ORCA:
 | high-spin `magnetic` energy against UHF (equal for quasi-restricted orbitals) | 1e-9 Eh |
 | GPU4PySCF against PySCF: H₃ with PBE0 UKS and density-fitted UHF, H-He-H with PBE0 ROKS | 1e-8 Eh |
 
+| 23 of the 28 printed $J$ of Shoji et al. (Tables 2 and 4, Ni₉ and Fe₈S₇ models) from their Ising $J$ and $\langle\mathbf S_i\cdot\mathbf S_j\rangle$ | 0.055 cm⁻¹, the rounding of the input |
+| $t$, $U$, $-t^2/U$ of David et al. (Table 2) from their printed energies and $\langle S^2\rangle$ (Table S3) | 3e-4 relative or 0.6 cm⁻¹ |
+| $t$ and $U$ of `recompose` for H₃ against Fock-type integrals | 1e-6 relative |
+| `generalized_projection` for two centers against the formula of Yamaguchi | 1e-8 cm⁻¹ |
+| `recompose` and `stability=True`, GPU4PySCF against PySCF | 0.002 cm⁻¹ |
+
+The structures of Shoji et al. are not in their article. Only their projection step
+was reproduced, not their SCF energies.
+
 Levels from broken-symmetry UHF energies against full CI (6-31G, H clusters).
-Both use total energies:
+Both use total energies and nominal $S_iS_j$:
 
 | system | largest $J$ (cm⁻¹) | largest energy error (mEh) | largest error of $c_i$ |
 |---|---:|---:|---:|
@@ -205,7 +214,10 @@ Both use total energies:
 | H₃, 2.4 Å | −911 | 0.139 | 0.0087 |
 | H₄, 2.2 Å | −1718 | 1.147 | 0.034 |
 
-The Heisenberg model and UHF both lose accuracy at short distance.
+The Heisenberg model and UHF both lose accuracy at short distance. The computed
+correlations do not improve these levels. With `generalized_projection` the largest
+energy errors are 0.040, 0.380 and 1.601 mEh. The method removes the overlap
+error of the determinants, but not the error of UHF. For these clusters the two partly cancel.
 
 ### ORCA 7.0.0
 
@@ -250,20 +262,76 @@ own $\langle S^2\rangle$ requires 0.2219 and 0.1565, the values found here.
 The spin levels were not compared with `orca_eca`. The program stops with
 a segmentation fault in our installation, also for the example of the manual.
 
+### Transition metals
+
+Unrestricted B3LYP (VWN5) or HF, def2-SVP, GPU4PySCF with exact integrals and grid level 4.
+[Cu₂Cl₆]²⁻ is planar. The Mn(IV) dimer [Mn₂(μ-O)₂(OH)₄(NH₃)₄] is an idealized model. ORCA
+used `VeryTightSCF` with tighter limits (inputs in the data file). $J$ in cm⁻¹, here / ORCA:
+
+| system | $J_0$ | $\Delta J_{KE}$ | $\Delta J_{SP}$ | relaxed, Yamaguchi |
+|---|---:|---:|---:|---:|
+| [Cu₂Cl₆]²⁻, HF | 21.87 / 21.87 | −11.25 / −11.25 | 26.07 / 26.07 | 32.79 / 32.79 |
+| [Cu₂Cl₆]²⁻, B3LYP | 115.35 / 115.32 | −177.65 / −177.60 | 13.75 / 13.75 | −62.60 / −62.57 |
+| Mn(IV) dimer, B3LYP | 180.25 / 180.20 | −188.70 / −188.69 | 38.04 / **−225.72** | −45.03 / −45.05 |
+
+- Total energies differ by at most 1.2e-8 Eh for HF and 1.8e-5 Eh for B3LYP. The B3LYP offset
+  is nearly the same for all determinants of a system.
+- $\Delta J_{SP}$ of the Mn dimer: the energy of the constrained broken-symmetry step in ORCA,
+  −2980.826803335 Eh, equals its fully relaxed energy to 2e-10 Eh. $\langle S^2\rangle$ is also
+  equal. The magnetic orbitals were not frozen. The constrained energy here is
+  −2980.815973583 Eh. This is the same failure as for [H-F-H]⁻ with PBE.
+- All relaxed determinants are stable. The lowest Hessian eigenvalue is 0.069 (Cu, HF), 0.110
+  (Cu, B3LYP) and 0.120 Eh (Mn).
+- `recompose` gives $\Delta J_{KE}=-180.32$ for Cu/B3LYP ($t=-1444$, $U=23130$ cm⁻¹) and −11.25 for HF.
+- The sum of the terms for the Mn dimer is +29.6, the relaxed value is −45.0 cm⁻¹. The steps are
+  not additive, and here even the sign differs. Do not use the sum as a prediction of $J$.
+- The Mn dimer with HF is rejected. A magnetic orbital has only 3 % of its population on Mn,
+  because the high-spin UHF solution ($\langle S^2\rangle=12.78$ in ORCA) has unpaired electrons on the ligands.
+
+### Published copper trimer
+
+Trinuclear Cu(II) cation HAKKEJ of David et al. [6], structure from their supporting
+information, charge +2 (from the composition), ROKS B3LYP (VWN5), def2-QZVPP on Cu and def2-SVP elsewhere, as in
+the article. Here with density fitting (def2-universal-jkfit). cm⁻¹, here / printed:
+
+| pair | $J_0$ | $\Delta J_{KE}$ | $\Delta J_{SP}$ | sum | $t$ | $U$ |
+|---|---:|---:|---:|---:|---:|---:|
+| AB, a into b | 52.8 / 53 | −359.8 / −360 | 0.6 / 1 | −306.5 / −306 | −2535 / −2534 | 39530 / 39589 |
+| AB, b into a | | | | | −2514 / −2516 | 32038 / 32105 |
+| BC, b into c | 51.5 / 52 | −334.1 / −335 | 1.2 / 1 | −281.4 / −282 | −2391 / −2393 | 30591 / 30624 |
+| BC, c into b | | | | | −2425 / −2425 | 39954 / 39947 |
+| AC | 0.3 / 0 | −0.1 / 0 | 0.0 / 0 | 0.2 / 0 | | |
+
+The total energies are 5.5e-4 Eh higher than the printed ones. This offset is the same for all four
+spin configurations to 1e-6 Eh. We did not separate the parts from density fitting and the grid.
+`decompose` gives −359.9, −334.3 and −2.8 cm⁻¹ for $\Delta J_{KE}$ (AB, BC, AC). The
+two definitions agree for neighbours. The value for AC shows the coupling through the
+central ion.
+
+Relaxed broken-symmetry UKS energies with nominal spins give −331.2, −305.1 and −3.8 cm⁻¹
+(printed: −331, −305, −4). `generalized_projection` gives −323.3, −298.2 and −3.8. All four determinants
+are stable (lowest Hessian eigenvalue 0.160 Eh). The tetranuclear complex of the
+article (Tables 6 to 8) was not computed. The structure of the trimer and these results are not in the data file.
+
+
 ```bash
 python -m benchmarks.exchange_analysis [--gpu]
+python -m benchmarks.exchange_metal cu2cl6 mn2          # GPU, B3LYP; add --method hf
+python -m benchmarks.exchange_metal trimer --xyz trimer.xyz --df [--restricted]
 python -m pytest -q tests/test_exchange_analysis.py tests/test_exchange_analysis_gpu.py
 ```
 
 ## Limits
 
-- No transition-metal system was tested here. Systems with several magnetic
-  orbitals per center were tested up to two (NH, CH₂) and three (N, network only).
+- Transition metals were tested for Cu(II) ($S=1/2$) and Mn(IV) ($S=3/2$) only.
+  Centers with $S>3/2$ were not decomposed.
+- `recompose` needs one unpaired electron per center.
 - Isotropic bilinear exchange only: no biquadratic, antisymmetric or
   anisotropic terms.
 - No solvent, QM/MM or periodic references in `decompose`, integer occupations
   only.
-- A converged determinant is not tested for stability.
+- Without `stability=True` a converged determinant is not tested for stability. `recompose` and
+  `decompose` do not test their high-spin reference.
 - No gradients of projected energies.
 
 ## Sources

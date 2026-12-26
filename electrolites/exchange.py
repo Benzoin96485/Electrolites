@@ -215,7 +215,7 @@ def follow_stability(mf, conv_tol=1e-10, max_cycle=100):
     from . import trah
     state = _fresh_state(mf, mf.mol.spin)
     out = trah.kernel(state, mo_coeff=mf.mo_coeff, mo_occ=mf.mo_occ, conv_tol=conv_tol,
-                      max_macro=max_cycle)
+                      max_macro=max_cycle, max_micro=100)
     if not out['converged'] or not out['stable']:
         raise RuntimeError(f"no stable determinant: {out['status']}")
     lowest = float(out['eigenvalues'][0]) if len(out['eigenvalues']) else np.inf
