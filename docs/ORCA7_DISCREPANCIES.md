@@ -2318,6 +2318,18 @@ also differs. A direct charge solution may be stationary with negative
 curvature, as for H₂ in water (−0.0786533 Eh/e²). Check
 `charge_stability()` separately from the derivative test.
 
+At GFN level 0, ORCA 7.0.0 forwards `DDCOSMO(water)` to
+`otool_xtb --cosmo WATER`. The [version 6.8.0 dispatch and solvent
+controls](M6_GFN0_COSMO.md) identify this as a P16 Born model with
+different solvent tables. The corresponding native GFN0 option is
+`model="xtb-cosmo"`. On the water component the printed gradient
+is −0.003508079921 Eh/Bohr, the native derivative −0.003783288843
+and a five-point external energy derivative −0.003783288333.
+The explicit and charge-response terms of P16 account for the
+gradient difference within 7.02e−11 Eh/Bohr in 191 molecules.
+This evidence concerns level 0, with a different implementation
+from GFN1/2 or the domain-decomposition COSMO method in ddX.
+
 ## CSF-ROPT2 internal roots and zero closed shells
 
 [The fixed-orbital comparison](M5_CSF_ROPT2.md#checks-and-orca-700-evidence)
