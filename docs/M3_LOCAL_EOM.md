@@ -1,7 +1,7 @@
 # Local IP and EA EOM-CCSD
 
 [local_eom](../electrolites/local_eom.py) solves restricted IP and EA.
-[local_ueom](../electrolites/local_ueom.py) solves alpha or beta IP from
+[local_ueom](../electrolites/local_ueom.py) solves alpha or beta IP and EA from
 UCCSD, including the open-shell ROHF and QRO DLPNO references. Both
 modules solve a projected non-Hermitian eigenproblem, can enlarge its
 domains, and return paired left and right vectors. Energies are
@@ -60,8 +60,8 @@ print(ref.e_reference, ref.e_corrected, local.total_energies)
 print(le.track(local, bt))
 ```
 
-For unrestricted IP, select the removal spin separately. A single
-`Problem` reuses the intermediates for both spins. Given a converged
+For unrestricted IP and EA, select the removed or attached spin separately.
+A single `Problem` reuses the intermediates for both spins. Given a converged
 PySCF UCCSD or Electrolites DFUCCSD `uc`, use
 `ue.kernel(uc, ue.pno_space(uc, 'alpha'), 2, dyson=True)`. A QRO
 calculation uses the original open-shell DLPNO determinant.
@@ -75,17 +75,20 @@ umf = scf.UHF(rad).run(conv_tol=1e-13)
 ud = CPUUDLPNO(umf, reference='qro', triples=None, auxbasis='def2-svp-ri')
 ud.kernel()
 uref = ue.back_transform(ud)
-up = ue.Problem(uref)
-for spin in ('alpha', 'beta'):
-    space = uref.local_space(spin)
-    result = up.solve(space, 2, dyson='fixed_t')
-    print(spin, space.size, space.sector_size, result.dyson.spin_residue)
+for sector in ('IP', 'EA'):
+    up = ue.Problem(uref, sector)
+    for spin in ('alpha', 'beta'):
+        space = uref.local_space(spin, sector=sector)
+        result = up.solve(space, 2, dyson='fixed_t')
+        bt = up.solve(uref.full_space(spin, sector=sector), 2)
+        print(sector, spin, space.size, space.sector_size, result.dyson.spin_residue)
+        print(ue.track(result, bt))
 ```
 
 Both `back_transform` functions use host reconstruction and accept
 `backend='gpu'` for subsequent fitted EOM contractions. Keep the original
 reference, orbitals and amplitudes fixed for the lifetime of a `Problem`.
-Only real orbitals are supported. Open-shell IP requires active occupied
+Only real orbitals are supported. Open-shell EOM requires active occupied
 and virtual MOs of both spins. The bridges require unfragmented
 calculations, including every diagonal pair in the strong list.
 
@@ -121,6 +124,17 @@ projections of low diagonal guesses.
    spectator. Its particle has the spectator spin. `sector_size` counts
    the complete chosen spin sector. `full_size` includes both spins for
    PySCF vector compatibility. The unused spin-removal sector is zero.
+4. **Unrestricted EA.** Keep every 1p coordinate of the attached spin
+   \(s\). Each localized hole of spin \(s\) contributes the antisymmetric
+   product of a single orthonormal particle frame \(Q_I\). Embed the
+   strictly lower triangle of an antisymmetric \(X_I\) through
+   \(Q_I X_I Q_I^T\). The packed-coordinate norm is preserved, with
+   \(k(k-1)/2\) coordinates for rank \(k\). A hole of the opposite spin
+   contributes \(Q_I X_I R_I^T\), with the attached spin first and
+   \(k_s k_{\bar s}\) coordinates. Back-rotate each hole index with the
+   occupied matrix of that spin. This projection is an Electrolites
+   extension. The ORCA 7.0.0 direct open-shell EA path is unavailable
+   in the controls below.
 
 ### Sources of the domains
 
@@ -129,7 +143,12 @@ projections of low diagonal guesses.
   Supply `rotation` to use another orthogonal frame. With \(T=T_{IJ}\)
   in the localized occupied frame and \(B=2T-T^T\), the restricted
   density is \((BT^T+B^TT)/(1+\delta_{IJ})\). The unrestricted
-  spectator density is \(T^TT\) for the ordered spin block. These
+  IP spectator density is \(T^TT\) for the ordered spin block. For
+  unrestricted EA, condition on a hole \(I\) of spin \(h\).
+  Set \(A_J=T^{hh}_{IJ}\) and \(B_K=T^{h\bar h}_{IK}\) with the
+  \(h\)-particle first. The virtual density for \(h\) is
+  \(\sum_J A_JA_J^T+\sum_K B_KB_K^T\). When \(h\ne s\), use
+  \(\sum_K B_K^TB_K\) for the attached spin. These unnormalized
   densities use **CCSD** doubles. `cutoff` is an absolute occupation
   threshold with a `min_rank` floor and protection against splitting
   tied occupations. `pair_cutoff` screens IP pairs by density trace
@@ -146,6 +165,8 @@ projections of low diagonal guesses.
   Weak and omitted doubles use full fitted MP2 transformed to the LMO
   basis, or zero for `missing='zero'`. This fill affects the reference.
   The initial local IP excitation space still excludes those pairs.
+  EA uses the actual diagonal-pair PNOs of the hole for the two particle
+  legs, including spin-specific ranks in the open-shell case.
 * `ref.full_space` uses exactly the same reconstructed T with every
   excitation coordinate retained, a bt-PNO calculation. `e_reference`
   is the determinant energy plus the fitted CC energy of those amplitudes.
@@ -163,7 +184,8 @@ includes the discarded components. Both diagnostics report the larger
 of the two sides per root. `refine` adds up to `add` leading singular
 directions to each incomplete block from these residuals, combining both
 sides and all requested roots. IP combines reversed restricted pairs.
-EA includes both particle legs. Even an empty block can re-enter. The
+EA includes both particle legs. An empty same-spin EA block can add two
+directions at once, as one alone has no antisymmetric product. The
 full residual is a diagnostic of the excitation truncation at fixed T.
 There is no variational bound on energy errors or guarantee of monotonic
 energy changes.
@@ -209,8 +231,8 @@ the joint spin decomposition, full-space recovery and failure reporting.
 The [A100 checks](../tests/test_local_eom_gpu.py) exercised conventional
 and fitted ground states and actual GPU DLPNO solvers. On water/def2-SVP
 and NH₂/6-31G, the largest CPU/device discrepancies were below
-2.6e−11 for random Jacobian actions, 5.4e−13 Eh for energies and
-4.4e−13 for Dyson residues. These are numerical checks on small cases.
+2.6e−11 for random Jacobian actions, 6.3e−12 Eh for energies and
+2.8e−11 for Dyson residues. These are numerical checks on small cases.
 
 ### H₂O/def2-SVP
 
@@ -255,7 +277,7 @@ these lists unchanged. This is evidence of different selection among
 weak states. Comparing the third entries directly would misstate the
 energy error.
 
-### NH₂/def2-SVP and ORCA 7.0.0
+### NH₂/def2-SVP IP and ORCA 7.0.0
 
 The [NH₂ archive](../benchmarks/data/local_ueom_orca7.json) includes
 both spin channels, amplitude counts, QRO overlaps, localized Dyson
@@ -302,6 +324,90 @@ the benchmark. Original coefficients and overlaps are retained. It
 does not establish equivalence of the two Dyson approximations or
 explain energy differences.
 
+### NH₂/def2-SVP EA and ORCA 7.0.0
+
+The [EA archive](../benchmarks/data/local_uea_orca7.json) uses the same
+geometry, frozen N 1s, QRO determinant and def2-SVP/C correlation fit.
+At zero thresholds, the lowest five Davidson energies per spin agree
+with complete diagonalization to 1.5e−12 Eh. Re-solving DF-UCCSD on the
+same determinant changes energies and signed residues by less than
+2e−10 at the saved precision. For this small matrix check the driver
+materializes the three fitted virtual integral blocks. It compares
+random left and right actions to the usual DF implementation first.
+On CPU, `ue.Problem(cc, 'EA', eris=...)` expects exactly the same active
+MOs and Hamiltonian as `cc`. Lambda still uses that object's own integrals.
+
+The table gives maximum absolute errors in Eh for the two lowest roots
+against independently converged QRO DF-UCCSD. Each row varies only
+`T_CUT_PNO` in the ground calculation. Local and full EA (bt) share T.
+
+| Cutoff | α size | α local | α bt | β size | β local | β bt |
+|---|---:|---:|---:|---:|---:|---:|
+| 1e−4 | 1063 | 4.625e−3 | 7.535e−5 | 1241 | 5.049e−3 | 1.120e−4 |
+| 1e−5 | 1649 | 8.910e−5 | 1.657e−4 | 1874 | 8.763e−4 | 1.083e−4 |
+| 1e−6 | 1843 | 1.129e−4 | 1.129e−4 | 2110 | 7.025e−5 | 7.025e−5 |
+| 0 | 1843 | <2e−10 | <2e−10 | 2110 | <2e−10 | <2e−10 |
+
+At 1e−6 the diagonal-pair domains already span both EA sectors, while
+the reconstructed T still carries ground truncation error. At 1e−4,
+four-direction residual expansion at fixed T takes the β space through
+1241, 1855, 2053 and 2110 coordinates. The maximum full residual drops
+from 0.12364 through 0.03416 and 0.00858 to below 2e−10 Eh. Every
+successive α and β match scores above 0.993. The adaptive solution
+recovers the full EA result for that T.
+
+**Comparing poles.** With three requested roots and `DoDyson false`,
+ORCA's `bt-PNO-EA-EOM-CCSD`, `TCutPNO 0` and the five other cutoffs
+at 1e−12 select different third poles from RI-EA-EOM-CCSD with
+`UseQROs true` and `EASThrs 0`. The first two per spin agree with
+the full calculation within 8.7e−5 Eh. The assignments below use the
+nearest real energy among the first 32 and the percentage of 1p
+character in the normalized right vector. They are provisional as
+interprogram eigenvector overlaps are unavailable.
+
+| Spin | ORCA path | Third energy (Eh) | ORCA 1p (%) | Dense index | Dense energy (Eh) | Dense 1p (%) |
+|---|---|---:|---:|---:|---:|---:|
+| α | RI | 0.328733 | 0.01 | 3 | 0.328811 | 0.0068 |
+| α | bt | 0.704842 | 65.01 | 14 | 0.705026 | 63.93 |
+| β | RI | 0.237543 | 1.76 | 3 | 0.237495 | 1.76 |
+| β | bt | 0.245651 | 97.13 | 4 | 0.245638 | 97.11 |
+
+Turning `RootHoming` off leaves these third energies unchanged to
+printed precision in the default-threshold controls. Requesting five
+RI roots also recovers the low-weight third states. The large
+differences by ordinal index are consistent with root selection.
+
+**Unreliable convergence flag.** Requesting five β bt roots with
+`TCutPNO 0` and `DTol 1e-8` fails at the default iteration limit.
+With `MaxIter 250`, two separate scratch runs both end normally at
+step 213. ORCA prints 267 `Faking convergence` warnings, including all
+five roots in the final step, followed by a convergence banner. The
+last ΔE and residual columns read 17.800369229900 and 113.648984909284.
+The printed energies are 0.202902, −1.596883, 0.202902, −0.018395 and
+8.681926 Eh. The dense β spectrum starts at 0.045664, 0.169902,
+0.237495, 0.245638 and 0.314320 Eh. With `EASThrs 0` ORCA instead
+reports failure to converge. Adding `DoRootWise true` and
+`FollowCIS true` at the default singles threshold still gives an
+early stop on root five with residual 0.393961. At zero threshold the
+root-wise run exits with an MDCI error after four roots. This evidence
+implicates the stopping/reporting rule on this case. It does not
+identify the origin of the unstable iterations. The archive excludes
+all warning-affected runs from its reference energies, even where a
+separate unfiltered control reproduces the same printed energy.
+
+**Dyson failure independent of frozen cores.** In 14 paired tests,
+switching `DoDyson` from false to true leaves the three printed
+energies unchanged, then aborts in the second-order Dyson step with
+a BLAS dimension error. The pairs cover both spins and include
+conventional UHF, RI-UHF, RI-QRO and bt-PNO, with both frozen-core
+and all-electron controls for RI-QRO and bt-PNO. All 14 disabled
+cases terminate normally. Four direct `EA-EOM-DLPNO-CCSD` controls
+stop in input validation before the calculation. The postprocessing
+failure therefore limits the ORCA Dyson comparison even for the
+conventional controls. There is no evidence tying it to the IP
+export offset. Electrolites tests use explicit determinant matrix
+elements for both EA Dyson directions.
+
 ### Reproduction
 
 Run from the checkout with it on `PYTHONPATH`. GPU checks require a CUDA
@@ -310,8 +416,16 @@ and a writable scratch directory. Each invocation creates a fresh
 subdirectory. Omit `--orca` for the independent host calculations alone.
 
 ```sh
-python -m pytest -q tests/test_local_eom.py tests/test_local_ueom.py tests/test_ueom_dyson.py
+python -m pytest -q tests/test_local_eom.py tests/test_local_ueom.py tests/test_ueom_dyson.py tests/test_local_uea_archive.py
 python -m pytest -sq tests/test_local_eom_gpu.py
 python benchmarks/local_eom.py --orca "$ORCA_PATH/orca" --scratch "$TMPDIR" --out "$TMPDIR/rhf.json"
 python benchmarks/local_ueom.py --orca "$ORCA_PATH/orca" --scratch "$TMPDIR" --out "$TMPDIR/uhf.json"
+python -m benchmarks.local_uea
+python -m benchmarks.local_uea --orca "$ORCA_PATH/orca" --scratch "$TMPDIR" --out "$TMPDIR/ea.json"
 ```
+
+The EA driver runs 50 serial ORCA cases. Use `--collect DIR [DIR ...]`
+to reparse existing runs. The two identical five-root inputs need
+distinct directories. The saved failure diagnostics describe this
+binary and machine. Divergent iterations may differ across builds.
+Use `--out` to retain a separate record in that case.

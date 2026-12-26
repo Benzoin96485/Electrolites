@@ -1,4 +1,4 @@
-"""Spin-sector local IP checks on an odd-electron determinant and NH2."""
+"""Spin-sector local IP/EA checks on an odd-electron determinant and NH2."""
 from copy import copy
 import numpy as np
 from numpy.testing import assert_allclose
@@ -34,7 +34,8 @@ def h5():
 
 @pytest.mark.parametrize('spin', ['alpha', 'beta'])
 @pytest.mark.parametrize('fixed', [False, True])
-def test_explicit_spin_sector(h5, spin, fixed):
+@pytest.mark.parametrize('sector', ['IP', 'EA'])
+def test_explicit_spin_sector(h5, spin, fixed, sector):
     c = copy(h5)
     s = int(spin == 'beta')
     a, b = c.nocc
@@ -46,7 +47,8 @@ def test_explicit_spin_sector(h5, spin, fixed):
     occ, vir = ops[:no], ops[no:]
     ref = np.zeros(1 << len(spins))
     ref[(1 << no)-1] = 1.
-    space = le.pno_space(c, spin, cutoff=1., min_rank=1)
+    # Two retained particles give a nonzero same-spin wedge for EA.
+    space = le.pno_space(c, spin, sector=sector, cutoff=1., min_rank=2 if sector == 'EA' else 1)
     if fixed:
         c.t1, c.t2 = [tuple(.8*x for x in z) for z in (c.t1, c.t2)]
         c.e_corr = c.energy(c.t1, c.t2)
@@ -56,7 +58,7 @@ def test_explicit_spin_sector(h5, spin, fixed):
                                        'zero', c.e_tot, c.e_tot)
     else:
         reference = c
-    p = le.Problem(reference)
+    p = le.Problem(reference, sector)
     roots = p.solve(space, 2, method='dense', dyson='fixed_t' if fixed else True)
     h = _hamiltonian(c._scf, coeff, spins, ops)
     t = _cluster((c.t1, c.t2), spins, occ, vir)
@@ -65,7 +67,7 @@ def test_explicit_spin_sector(h5, spin, fixed):
     bra = _exp_action(-t.T, ref + lam @ ref, no)
     assert space.size < space.sector_size < space.full_size
     def apply_eom(v):
-        return np.column_stack([_state('IP', p.eom, spins, x, v, occ, vir)
+        return np.column_stack([_state(sector, p.eom, spins, x, v, occ, vir)
                                 for x in space.expand(np.eye(space.size))])
 
     model = apply_eom(ref)
@@ -82,7 +84,7 @@ def test_explicit_spin_sector(h5, spin, fixed):
     assert_allclose(p.action(space, eye, left=True), exact, atol=2e-9, rtol=0)
     assert roots.full_residual.max() > 1e-5
     assert_allclose(roots.dyson.spin_residue[:, 1-s], 0., atol=1e-15)
-    field = [op for op, t in zip(ops, spins) if t == s]
+    field = [op if sector == 'IP' else op.T for op, t in zip(ops, spins) if t == s]
     c0 = _exp_action(-t.T, model, no).T @ np.column_stack([op @ ket for op in field])
     g0 = _exp_action(t, model, no).T @ np.column_stack([op @ bra for op in field])
     assert_allclose(roots.dyson.charged_mo[s], space.compress(roots.left) @ c0,
@@ -91,20 +93,21 @@ def test_explicit_spin_sector(h5, spin, fixed):
                     atol=1e-12, rtol=0)
 
 
-def test_joint_limit_and_empty_blocks(h5):
+@pytest.mark.parametrize('sector', ['IP', 'EA'])
+def test_joint_limit_and_empty_blocks(h5, sector):
     c = h5
-    p = le.Problem(c)
-    canonical = eom_uccsd.EOMIP(c)
+    p = le.Problem(c, sector)
+    canonical = getattr(eom_uccsd, 'EOM'+sector)(c)
     h = canonical.make_imds()
     full = np.stack([canonical.matvec(v, h) for v in np.eye(canonical.vector_size())]).T
     both, roots = [], []
     for spin in ('alpha', 'beta'):
-        f = le.pno_space(c, spin, cutoff=0.)
+        f = le.pno_space(c, spin, sector=sector, cutoff=0.)
         assert f.size == f.sector_size
         mat = f.expand(np.eye(f.size))
         both.append(mat)
         assert_allclose(p.matrix(f), mat @ full @ mat.T, atol=1e-12, rtol=0)
-        seed = le.pno_space(c, spin, pair_cutoff=1., cutoff=1., min_rank=0)
+        seed = le.pno_space(c, spin, sector=sector, cutoff=1., min_rank=0)
         assert not seed.ranks.any()
         history = p.refine(seed, 2, target=1e-7, add=2)
         assert history.converged and len(history.steps) >= 2
@@ -120,6 +123,60 @@ def test_joint_limit_and_empty_blocks(h5):
         le.full_space(c, 'unknown')
 
 
+@pytest.mark.parametrize('spin', ['alpha', 'beta'])
+def test_attachment_frame_rotations(h5, spin):
+    """Check the wedge metric, unlike-spin order and retained-frame gauge."""
+    s = int(spin == 'beta')
+    rng = np.random.default_rng(123)
+
+    def rotate(n):
+        return np.linalg.qr(rng.normal(size=(n, n)))[0]
+
+    full = le.full_space(h5, spin, sector='EA')
+    u = tuple(map(rotate, full.nocc))
+    frames = tuple(tuple(rotate(len(x))[:, :2] for x in frame) for frame in full.blocks)
+    rotated = tuple(tuple(q @ rotate(2) for q in frame) for frame in frames)
+    a = le.AttachmentSpace(spin, u, full.nvir, frames)
+    b = le.AttachmentSpace(spin, u, full.nvir, rotated)
+    assert a.size == full.nvir[s] + full.nocc[s] + 4*full.nocc[1-s]
+    assert a.size < full.size
+    eye = np.eye(a.size)
+    x, y = a.expand(eye), b.expand(eye)
+    assert_allclose(x @ x.T, eye, atol=2e-15)
+    assert_allclose(a.compress(x), eye, atol=2e-15)
+    assert_allclose(x.T @ x, y.T @ y, atol=2e-15)
+    problem = le.Problem(h5, 'EA', eris=h5.ao2mo())
+    canonical = eom_uccsd.EOMEA(h5)
+    h = canonical.make_imds()
+    j = np.stack([canonical.matvec(v, h) for v in x])
+    assert_allclose(problem.matrix(a), x @ j.T, atol=1e-12, rtol=0)
+    assert_allclose(problem.action(a, eye, left=True), x @ j.T, atol=1e-12, rtol=0)
+    trans = y @ x.T
+    assert_allclose(problem.matrix(b), trans @ problem.matrix(a) @ trans.T, atol=1e-12)
+    new = a.enlarge(rng.normal(size=(2, full.full_size)), add=1)
+    assert new.size == full.size
+    assert_allclose(new.expand(new.compress(x)), x, atol=2e-15)
+
+
+def test_attachment_shape_and_sector_checks(h5):
+    a = le.full_space(h5, 'alpha', sector='EA')
+    with pytest.raises(ValueError, match='domain per active'):
+        le.AttachmentSpace(a.spin, a.occupied, a.nvir, a.blocks[:-1])
+    with pytest.raises(ValueError, match='two unlike-spin'):
+        le.AttachmentSpace(a.spin, a.occupied, a.nvir, a.blocks[:-1]+(a.blocks[0],))
+    with pytest.raises(ValueError, match='nvir'):
+        le.AttachmentSpace(a.spin, a.occupied, (0, 2), a.blocks)
+    with pytest.raises(ValueError, match='pair_cutoff'):
+        le.pno_space(h5, 'alpha', sector='EA', pair_cutoff=1e-7)
+    with pytest.raises(ValueError, match='sector'):
+        le.Problem(h5).solve(a)
+    # A one-virtual spin has no same-spin 2p1h configuration.
+    s = le.AttachmentSpace('alpha', (np.eye(1), np.eye(1)), (1, 2),
+                           ((np.eye(1),), (np.eye(1), np.eye(2))))
+    assert s.size == s.sector_size == 3
+    assert_allclose(s.compress(s.expand(np.eye(3))), np.eye(3))
+
+
 def _reference(mf, **options):
     s = CPUUDLPNO(mf, reference='qro', auxbasis=AUX, triples=None,
                   E_CONVERGENCE=1e-11, R_CONVERGENCE=1e-10, **options)
@@ -127,7 +184,8 @@ def _reference(mf, **options):
     return s
 
 
-def test_qro_limit():
+@pytest.mark.parametrize('sector', ['IP', 'EA'])
+def test_qro_limit(sector):
     mf = _mf(NH2, '6-31g')
     s = _reference(mf, T_CUT_DO=0., T_CUT_MKN=0., T_CUT_DO_IJ=0., T_CUT_DO_UV=0.,
                    T_CUT_DO_PRE=0., T_CUT_PAIRS=0., T_CUT_PAIRS_MP2=0.,
@@ -141,10 +199,10 @@ def test_qro_limit():
     assert_allclose(ref.e_reference, c.e_tot, atol=1e-8, rtol=0)
     for x, y in zip(ref.cc.t1 + ref.cc.t2, c.t1 + c.t2):
         assert_allclose(x, y, atol=5e-8, rtol=0)
-    exact, p = le.Problem(c), le.Problem(ref)
+    exact, p = le.Problem(c, sector), le.Problem(ref, sector)
     for spin in ('alpha', 'beta'):
-        target = exact.solve(le.full_space(c, spin), 2, dyson=True)
-        model = p.solve(ref.local_space(spin), 2, dyson='fixed_t')
+        target = exact.solve(le.full_space(c, spin, sector=sector), 2, dyson=True)
+        model = p.solve(ref.local_space(spin, sector=sector), 2, dyson='fixed_t')
         assert model.space.size == model.space.sector_size
         assert_allclose(target.energies, model.energies, atol=1e-7, rtol=0)
         assert_allclose(target.dyson.residue, model.dyson.residue, atol=1e-7, rtol=0)

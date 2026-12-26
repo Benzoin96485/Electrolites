@@ -21,7 +21,7 @@ from ._local_eom_space import (LocalSpace, _array, _integer, _sector, boys,
 from .ueom_dyson import DysonOrbitals, _one_spin, _pair
 
 if TYPE_CHECKING:
-    from ._local_ueom_space import SpinSpace
+    from ._local_ueom_space import AttachmentSpace, SpinSpace
 
 
 __all__ = ['LocalSpace', 'BackTransformed', 'back_transform', 'boys',
@@ -64,7 +64,7 @@ class Roots:
     Vectors and residuals are rows in the full active MO coordinates.
     Left and right satisfy left @ right.T = I.
     """
-    space: LocalSpace | SpinSpace
+    space: LocalSpace | SpinSpace | AttachmentSpace
     energies: np.ndarray
     e_reference: float
     right: np.ndarray
