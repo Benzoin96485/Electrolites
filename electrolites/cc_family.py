@@ -517,7 +517,7 @@ def _triples(eng, eps, t1, t2, max_memory, verbose):
     ints, nocc = eng.ints, eng.nocc
     if t1 is None:
         t1 = [eng.xp.zeros((len(o), len(v))) for o, v in zip(eng.eo, eng.ev)]
-    if hasattr(ints, 'B'):                      # DF on the GPU
+    if hasattr(ints, 'B') or (eng.xp is not np and isinstance(ints, _Factored)):   # on the GPU
         from . import uccsd_t_gpu
         eris = SimpleNamespace(ints=ints, focka=eng.xp.diag(eps[0]), fockb=eng.xp.diag(eps[1]))
         t = [eng.xp.ascontiguousarray(t2[p]) for p in _PAIRS]

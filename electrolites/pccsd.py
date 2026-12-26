@@ -1,19 +1,21 @@
 """Parametrized CCSD, and Brueckner and orbital-optimized CCD (roadmap E02;
 `docs/M5_PCCSD.md`).
 
-pCCSD(alpha, beta) of Huntington and Nooijen keeps the CCSD singles equation
-and scales the four products T2*T2 of the doubles equation,
+pCCSD(alpha, beta, gamma) of Huntington et al. scales the four products T2*T2
+of the CCSD doubles equation and two of the three products T1*T2 of the
+singles equation,
 
-    A + B + C + D  ->  (1+alpha)/2 A + alpha B + beta (C + D).
+    A + B + C + D  ->  (1+alpha)/2 A + alpha B + beta (C + D)
+    E + F + G      ->  gamma (E + F) + G.
 
-Two electrons stay exact and pCCSD(1, 1) is CCSD. The doubles residual is
+Two electrons stay exact and pCCSD(1, 1, 1) is CCSD. The doubles residual is
 that of ``cc_family`` with one-body dressed integrals: exp(-T1) H exp(T1) for
 pCCSD and orbitals rotated by exp(K) for the CCD variants.
 
     from electrolites import pccsd
     r = pccsd.kernel(mf, 'pccsd/1a', frozen=1)
     r = pccsd.kernel(mf, 'pccsd', parameters=(-1, 1.25), auxbasis='cc-pvdz-ri')
-    r = pccsd.kernel(mf, 'bccd')                # or 'ooccd'
+    r = pccsd.kernel(mf, 'bccd(t)')             # or 'bccd', 'ooccd'
 """
 from types import SimpleNamespace
 
@@ -26,20 +28,22 @@ from .cc_triples import Factors, _dress, _need, _singles_energy, _three_index
 
 __all__ = ['PARAMETERS', 'kernel']
 
-# (alpha, beta). ORCA calls these pCCSD(-1,1,1) and pCCSD(-1.5,1,1).
-PARAMETERS = {'pccsd/1a': (-1., 1.), 'pccsd/2a': (-1.5, 1.)}
+# (alpha, beta, gamma)
+PARAMETERS = {'pccsd/1a': (-1., 1., 1.), 'pccsd/1b': (-1., 1., -1.),
+              'pccsd/2a': (-1.5, 1., 1.), 'pccsd/2b': (-1.5, 1., -1.)}
 
 
 class _Engine(cf._Engine):
     """The doubles residual for a general Fock matrix and factors that need
-    not be symmetric, with the products of doubles scaled."""
-    alpha = beta = 1.
+    not be symmetric, with the products of amplitudes scaled."""
+    alpha = beta = gamma = 1.
 
     def ph(self, w, u):
         return self.get(w, 'ov', u, 'vo').transpose(0, 1, 3, 2)
 
     def dressed(self, q1, q2):
         d, a, b = super().dressed(q1, q2), self.alpha, self.beta
+        self.contracted = d.fvv
         return SimpleNamespace(
             foo=[.5*(1+a)*x for x in d.foo], fvv=[b*x for x in d.fvv], fov=d.fov,
             ring=lambda w, u: b*d.ring(w, u), cross=lambda s, u: b*d.cross(s, u),
@@ -55,16 +59,20 @@ class _Engine(cf._Engine):
         self.fvv = [f[n:, n:]-diag(e) for f, n, e in zip(self.fock, self.nocc, self.ev)]
         self.v2 = {p: self.exchange(*p).transpose(0, 2, 1, 3) for p in self.pairs()}
 
-    def full_residual(self, t2):
-        """(r1, r2) with the terms free of amplitudes and without D t."""
+    def full_residual(self, t2, t1=None):
+        """(r1, r2) with the terms free of amplitudes and without D t. ``t1``
+        is the singles that dress the integrals. Only gamma != 1 needs it."""
         zero = [self.xp.zeros((len(o), len(v))) for o, v in zip(self.eo, self.ev)]
         r1, r2 = self.residual(zero, t2, (zero, t2))
         for s in self.spins():
             f = self.fock[s]
             r1[s] += f[self.nocc[s]:, :self.nocc[s]].T
             for w in (0, 1):
-                r1[s] += self.ein('imae,me->ia', cf._order(t2, s, w),
-                                  self.fock[w][:self.nocc[w], self.nocc[w]:])
+                # the dressed f_me is linear in T1: this is F
+                r1[s] += self.gamma*self.ein('imae,me->ia', cf._order(t2, s, w),
+                                             self.fock[w][:self.nocc[w], self.nocc[w]:])
+            if self.gamma != 1:                 # E came with the dressed (mi|ne)
+                r1[s] += (self.gamma-1)*t1[s] @ self.contracted[s].T
         for s, u in self.pairs():
             v = self.get(s, 'vo', u, 'vo')
             r2[s, u] += v.transpose(1, 3, 0, 2)
@@ -82,7 +90,7 @@ class _Clusters:
     def step(self, t1, t2):
         eng = self.eng
         eng.load(*_dress(self.factors, t1))     # zip stops at the computed spins
-        x, t2 = eng.divide(*eng.full_residual(t2))
+        x, t2 = eng.divide(*eng.full_residual(t2, t1))
         return [a+b for a, b in zip(t1, x)], t2     # the dressed f_ai holds -D t1
 
     def energy(self, t1, t2):
@@ -137,6 +145,29 @@ class _Brueckner:
     def energy(self, kappa, t2):
         self.orbitals(kappa)
         return self.e_ref-self.mf.e_tot+self.eng.energy(t2)
+
+    def semicanonical(self, t2):
+        """Integrals, orbital energies and doubles in the orbitals that
+        diagonalize f_ij and f_ab, for the triples."""
+        eng, xp = self.eng, self.eng.xp
+        eps, b, us = [], [], []
+        for s in eng.spins():
+            n, f, u = eng.nocc[s], eng.fock[s], xp.zeros_like(eng.fock[s])
+            eo, u[:n, :n] = xp.linalg.eigh(f[:n, :n])
+            ev, u[n:, n:] = xp.linalg.eigh(f[n:, n:])
+            eps.append(xp.concatenate((eo, ev)))
+            b.append(eng.ein('prP,rq->pqP', eng.ein('rsP,rp->psP', eng.ints.b[s], u), u))
+            us.append((u[:n, :n], u[n:, n:]))
+        two = 3-len(us)
+        eps, us = eps*two, us*two
+        rotated = cf._Engine(cf._Factored(xp, b*two, eng.nocc), eps, eng.restricted, xp)
+        out = {}
+        for s, w in eng.pairs():
+            x = eng.ein('ijab,ik->kjab', t2[s, w], us[s][0])
+            x = eng.ein('kjab,jl->klab', x, us[w][0])
+            x = eng.ein('klab,ac->klcb', x, us[s][1])
+            out[s, w] = xp.ascontiguousarray(eng.ein('klcb,bd->klcd', x, us[w][1]))
+        return rotated, eps, eng.pack2(out)
 
 
 class _Joint:
@@ -205,22 +236,22 @@ def kernel(mf, method='pccsd/1a', *, parameters=None, frozen=0, auxbasis=None, c
            verbose=None):
     """pCCSD, Brueckner or orbital-optimized CCD energy of a converged RHF or UHF.
 
-    ``method``: 'pccsd/1a', 'pccsd/2a', 'pccsd' with ``parameters`` = (alpha,
-    beta), 'bccd' or 'ooccd'. The other arguments and the returned ``Result`` are
+    ``method``: 'pccsd/1a', '/1b', '/2a', '/2b', 'pccsd' with ``parameters`` =
+    (alpha, beta) or (alpha, beta, gamma), 'bccd', 'bccd(t)' or 'ooccd'. The other arguments and the returned ``Result`` are
     those of ``cc_family.kernel``. Exact integrals enter through Cholesky
-    factors with the threshold ``cd_tol``. For 'bccd' and
-    'ooccd' the attribute ``mo_coeff`` holds the final active orbitals of
+    factors with the threshold ``cd_tol``. For the
+    rotated orbitals the attribute ``mo_coeff`` holds the final active orbitals of
     each spin, ``t2`` refers to them, and ``t1`` is the rotation K_ia."""
     name = str(method).lower().replace(' ', '')
     if name not in ('pccsd', *PARAMETERS, *_ROTATED):
         raise ValueError(f'unknown method {method!r}: '
                          f'{", ".join(("pccsd", *PARAMETERS, *_ROTATED))}')
     if (parameters is None) == (name == 'pccsd'):
-        raise ValueError("give parameters = (alpha, beta) with 'pccsd' and only with it")
-    alpha, beta = PARAMETERS.get(name, (1., 1.)) if parameters is None else (
-        float(x) for x in parameters)
-    if not np.isfinite([alpha, beta]).all():
-        raise ValueError('parameters must be finite')
+        raise ValueError("give parameters = (alpha, beta[, gamma]) with 'pccsd' and only with it")
+    scale = PARAMETERS.get(name, (1., 1., 1.)) if parameters is None else [
+        float(x) for x in parameters]
+    if len(scale) not in (2, 3) or not np.isfinite(scale).all():
+        raise ValueError('parameters must be two or three finite numbers')
     log = logger.new_logger(mf, verbose)
     xp, c, eps, nocc, restricted = cf._reference(mf, frozen)
     max_memory = max_memory or mf.max_memory
@@ -230,7 +261,7 @@ def kernel(mf, method='pccsd/1a', *, parameters=None, frozen=0, auxbasis=None, c
     _need(xp, max_memory, need, f'{name} intermediates')
     factors = Factors(eps[:spins], b, nocc[:spins])
     eng = _Engine(cf._Factored(xp, b*2 if restricted else b, nocc), eps, restricted, xp)
-    eng.alpha, eng.beta = alpha, beta
+    eng.alpha, eng.beta, eng.gamma = (*scale, 1.)[:3]
     t2, vector = eng.start(), eng
     if name in _ROTATED:
         core = _core_density(mf, xp, c, nocc, spins)
@@ -244,14 +275,18 @@ def kernel(mf, method='pccsd/1a', *, parameters=None, frozen=0, auxbasis=None, c
         vector, problem.step, problem.energy, t1, t2, conv_tol, conv_tol_normt, max_cycle,
         diis_space, log, name)
     t2 = t2[0] if name == 'ooccd' else t2
-    out = cf.Result(name, float(mf.e_tot), e, {'sd': e}, conv, cycle, norm, tuple(t1),
+    parts = {'sd': e}
+    if name == 'bccd(t)' and conv:
+        rotated, levels, x = problem.semicanonical(t2)
+        parts['t'] = float(cf._triples(rotated, levels, None, x, max_memory, log.verbose))
+    out = cf.Result(name, float(mf.e_tot), sum(parts.values()), parts, conv, cycle, norm, tuple(t1),
                     tuple(t2[p] for p in cf._PAIRS))
     if name in _ROTATED:
         out.mo_coeff = tuple(problem.c*(3-spins))
     return out
 
 
-_ROTATED = {'bccd': _Brueckner, 'ooccd': _Optimized}
+_ROTATED = {'bccd': _Brueckner, 'bccd(t)': _Brueckner, 'ooccd': _Optimized}
 
 
 def _core_density(mf, xp, c, nocc, spins):
