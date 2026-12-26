@@ -257,3 +257,6 @@ python -m pytest -q tests/test_skala*.py
 The archive and double-precision synthetic checks can run without model
 files. Setting either checkpoint variable also runs the corresponding
 live tests.
+
+For the ORCA 7.0.0 comparison see [numerical frequency requests, projection
+and SCF convergence controls](M6_SKALA_ORCA_HESSIAN.md).
