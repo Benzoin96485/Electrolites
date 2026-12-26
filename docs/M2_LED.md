@@ -90,8 +90,9 @@ caller must choose the appropriate electronic minimum and relaxed
 structure. No geometry optimization or counterpoise correction is implied.
 The current scope is real all-electron HF with point nuclei in vacuum.
 [Projected HFLD](M3_HFLD.md) has its own driver and energy convention.
-[ADLD](M3_ADLD.md) resolves the dispersion energy by atoms.
-Covalent cuts, mixed spin coupling between radicals and DID remain open.
+[ADLD](M3_ADLD.md) resolves the dispersion energy by atoms and
+writes the dispersion interaction density (DID).
+Covalent cuts and mixed spin coupling between radicals remain open.
 
 ## Energy partition
 

@@ -99,6 +99,11 @@ def local(data):
                 x = adld.local(d, population=pop, cutoff=cutoff, weak=False,
                                triples='scaled' if ref['method'] == 'ccsd(t)' else None)
                 show(f'{name} {pop}', x.atoms, ref[pop], f'cutoff {cutoff}')
+        if name in data['did']:
+            did = data['did'][name]
+            v = np.array(did['values'])
+            x = adld.interaction_density(d, did['coords_bohr'], weak=False)
+            print(f'{name} DID, relative norm {np.linalg.norm(x - v)/np.linalg.norm(v):.1e}')
 
 
 if __name__ == '__main__':
