@@ -254,7 +254,7 @@ of three GPU runs.
 
 ## Sources
 
-* T. Helmich-Paris, *J. Chem. Phys.* **2021**, 154, 164104,
+* B. Helmich-Paris, *J. Chem. Phys.* **2021**, 154, 164104,
   [10.1063/5.0040798](https://doi.org/10.1063/5.0040798): TRAH for RHF, UHF and Kohn-Sham.
 * S. Høst et al., *J. Chem. Phys.* **2008**, 129, 124106,
   [10.1063/1.2974099](https://doi.org/10.1063/1.2974099): augmented Roothaan-Hall.

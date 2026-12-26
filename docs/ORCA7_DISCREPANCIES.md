@@ -2234,6 +2234,7 @@ the linked document. Unless stated, the internal cause in ORCA is unknown.
 | [gCP beyond Ca](M6_COMPOSITE_3C.md) | The correction differs by 2e-4 to 7e-3 Eh. ORCA's 3c basis also has d exponents of B and F exchanged relative to the article. | Open for gCP: the exponents of the original article were not available. |
 | [ADLD(NL)](M3_ADLD.md) | Atomic terms differ by up to 1e-3 Eh while the sums agree within 5e-7 Eh. | ORCA's atomic weights are not documented. Its own values change with the grid. |
 | [openCOSMO-RS](M6_COSMORS.md) | No ring atoms are passed on, which omits the ring term (1.58 kcal/mol for benzene). | `rings=0` reproduces ORCA. |
+| [Short-range PBE](M4_CAS_SRDFT.md) | Energies differ from ours by about 0.02 mEh. | Probably the rounded b = 0.21951 printed in the original articles. We use the PBE constants. |
 | [Decomposition of J](M3_EXCHANGE_ANALYSIS.md) | For [HFH]⁻ with PBE the frozen-core energy equals the fully relaxed one, so the kinetic term is −6032 instead of −5044 cm⁻¹. | An angle scan confirms our minimum. Six HF cases agree within 9e-10 Eh. |
 
 The same work found errors in reference codes: missing long-range exchange
