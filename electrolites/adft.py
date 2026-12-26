@@ -160,8 +160,13 @@ class _SCF:
     def density_fit(self, *args, **kwargs):
         raise NotImplementedError('ADFT already fits J and X. Use auxbasis and x_basis.')
 
-    def Hessian(self, step=.002, order=4):
-        """Numerical nuclear Hessian from gradients, step in bohr."""
+    def Hessian(self, step=.002, order=4, *, analytic=False):
+        """Nuclear Hessian. Choose analytic=True for full orbital and fit response."""
+        if analytic:
+            if step != .002 or order != 4:
+                raise ValueError('ADFT: step and order apply only to numerical Hessians')
+            from ._adft_hessian import AnalyticHessian
+            return AnalyticHessian(self)
         return NumericalHessian(self, step, order)
 
     def TDA(self, frozen=None):
