@@ -228,7 +228,7 @@ class _SpinOrbital:
         self.no, self.nv = t1.shape
         no, n = self.no, sum(t1.shape)
         o, vir = slice(0, no), slice(no, n)
-        self.P, self.Q = xp.eye(n), xp.eye(n)
+        self.P, self.Q = xp.eye(n, dtype=t1.dtype), xp.eye(n, dtype=t1.dtype)
         self.P[o, vir] = -t1
         self.Q[vir, o] = t1.T
         f = fock+self.ein('pkqc,kc->pq', v[:, o, :, vir], t1)
@@ -388,12 +388,14 @@ class _Vector:
         return v[:self.n1].reshape(cc.t1.shape), v[self.n1:].reshape(cc.t2.shape)
 
 
-def _solve(cc, sources, shifts, tol, max_cycle, max_space, log):
+def _solve(cc, sources, shifts, tol, max_cycle, max_space, log, *, matvec=None, vec=None):
     """Solve (A - z) x = -b for every source and shift in one real subspace.
+    ``matvec`` replaces the CC Jacobian and ``vec`` the default flat view.
 
     Returns {shift: [x real, x imag or None per source]} as flat vectors and
     the largest relative residual."""
-    xp, vec = cc.xp, _Vector(cc)
+    xp, vec = cc.xp, vec or _Vector(cc)
+    matvec = matvec or (lambda x: _jacobian(cc, x))
     b = xp.stack([vec.pack(s) for s in sources])
     bnorm = host(xp.linalg.norm(b, axis=1))
     active = [k for k in range(len(b)) if bnorm[k] > 1e-13]
@@ -419,7 +421,7 @@ def _solve(cc, sources, shifts, tol, max_cycle, max_space, log):
             for q in V:
                 x = x-q*xp.vdot(q, x)
             V.append(x/xp.linalg.norm(x))
-            W.append(vec.pack(_jacobian(cc, vec.unpack(V[-1]))))
+            W.append(vec.pack(matvec(vec.unpack(V[-1]))))
             count += 1
         return count
 
