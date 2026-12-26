@@ -13,10 +13,13 @@ from electrolites import moist, pressure  # noqa: E402
 
 WATER = 'O 0 0 .12; H 0 .77 -.47; H .1 -.75 -.46'
 NH2 = 'N 0 0 .1; H 0.1 .80 -.52; H 0 -.82 -.50'
+ISO = {'cavity': 'ISODENSITY'}
 CASES = [('rhf', 'C-PCM', {}), ('uhf', 'IEF-PCM', {}), ('rks', 'SS(V)PE', {}),
          ('rhf', 'COSMO', {'point_potential': True}), ('df', 'LPB', {'kappa': .3}),
          ('rhf', 'NLE', {'eps_inf': 1.8, 'correlation_length': 8.}), ('uhf', 'DPCM', {}),
-         ('rhf', 'SLIC', {'slic': moist.SLIC_WATER}), ('pressure', 'C-PCM', {})]
+         ('rhf', 'SLIC', {'slic': moist.SLIC_WATER}), ('pressure', 'C-PCM', {}),
+         ('rhf', 'C-PCM', ISO), ('uhf', 'DPCM', ISO), ('rks', 'IEF-PCM', ISO),
+         ('pressure', 'C-PCM', ISO), ('pressure', 'C-PCM', {'nonelectrostatic': 'water'})]
 
 
 @pytest.mark.parametrize('kind, name, kw', CASES)
@@ -42,8 +45,10 @@ def test_gpu(kind, name, kw):
         g = m.nuc_grad_method().kernel()
         dm = m.make_rdm1()
         dm = dm if dm.ndim == 2 else dm[0]+dm[1]
-        m.with_solvent.kernel(dm)
-        out.append((m.e_tot, g, m.with_solvent._B_dot_x((dm @ dm)[None]*1e-2)))
+        v = m.with_solvent.kernel(dm)[1]
+        if 'cavity' not in kw:
+            v = m.with_solvent._B_dot_x((dm @ dm)[None]*1e-2)
+        out.append((m.e_tot, g, v))
     assert isinstance(out[1][2], cp.ndarray)
     assert out[1][0] == pytest.approx(out[0][0], abs=1e-8)
     assert abs(cp.asnumpy(out[1][1])-out[0][1]).max() < 1e-6

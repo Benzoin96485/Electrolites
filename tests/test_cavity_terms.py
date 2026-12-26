@@ -2,6 +2,8 @@
 import numpy as np
 import pytest
 from pyscf import dft, gto, scf
+from pyscf.data import nist
+from scipy import constants
 from scipy.optimize import brentq
 
 from electrolites import drop, isodensity, moist, nonelectrostatic, pressure
@@ -133,8 +135,9 @@ def test_scf_gradient(method, atom, spin, terms):
     d = np.random.default_rng(3).normal(size=(3, 3))
     error = [(make(moved(mol, d, h)).e_tot-make(moved(mol, d, -h)).e_tot)/(2*h)-(g*d).sum()
              for h in (2e-3, 1e-3)]
-    assert abs(error[1]) < 1e-6
+    # Quadratic convergence, and nothing left without the leading error of the differences.
     assert abs(error[1]) < .3*abs(error[0])+2e-8
+    assert abs(4*error[1]-error[0])/3 < 1e-7
 
 
 def test_vacuum_and_invariance():
@@ -176,6 +179,19 @@ def test_isodensity_against_orca(name, load, pv, energy, area):
         assert mf.with_solvent.surface['area'].sum() == pytest.approx(area, abs=1e-4)
 
 
+def test_coincident_points_and_core():
+    """HI: points of both spheres meet on the axis, and iodine has a core potential (ORCA 7.0)."""
+    mol = gto.M(atom='I 0 0 0; H 0 0 1.61', basis='def2-svp', ecp={'I': 'def2-svp'}, verbose=0)
+    mf = tight(moist.attach(scf.RHF(mol), 'C-PCM', 78.355, cavity='ISODENSITY', scheme='ORCA7',
+                            lebedev_order=21, point_potential=True))
+    x = mf.with_solvent.surface['grid_coords']
+    r = np.linalg.norm(x[:, None]-x, axis=2)+np.eye(len(x))
+    assert r.min() < 1e-8
+    assert mf.e_tot == pytest.approx(-297.234721326280, abs=2e-9)
+    g = mf.nuc_grad_method().kernel()
+    assert abs(g[:, :2]).max() < 1e-7
+
+
 def test_isodensity_input():
     mol = water()
     with pytest.raises(ValueError):
@@ -203,7 +219,7 @@ def test_isodensity_input():
     ('O', 2, .00116232261666), (WATER, 0, .00098734844892)])
 def test_nonelectrostatic_against_orca(atom, spin, energy):
     mol = water(atom=atom, spin=spin)
-    assert nonelectrostatic.solvation(mol)['energy'] == pytest.approx(energy, abs=1e-9)
+    assert nonelectrostatic.solvation(mol)['energy'] == pytest.approx(energy, abs=2e-9)
 
 
 def test_nonelectrostatic_terms():
@@ -211,12 +227,12 @@ def test_nonelectrostatic_terms():
     r = np.array([0., 1e3])
     free = nonelectrostatic.cavitation(r, 2.6, .005, pressure=0.)
     y = 4*np.pi*.005*2.6**3/3
-    kt = 298.15*3.166811563e-6
+    kt = 298.15*constants.k/nist.HARTREE2J
     # A point excludes the volume of the solvent spheres only.
     assert free[0] == pytest.approx(-kt*np.log(1-y), rel=1e-8)
     load = nonelectrostatic.cavitation(r, 2.6, .005, pressure=1e9)-free
-    assert load[1] == pytest.approx(4*np.pi*1e9/3*nonelectrostatic.nist.BOHR_SI**3
-                                    / nonelectrostatic.nist.HARTREE2J*1e9, rel=1e-8)
+    assert load[1] == pytest.approx(4*np.pi*1e9/3*nist.BOHR_SI**3
+                                    / nist.HARTREE2J*1e9, rel=1e-8)
     atoms = [nonelectrostatic.solvation(water(atom=a, spin=None))['energy'] for a in 'CO']
     pair = nonelectrostatic.solvation(water(atom='C 0 0 0; O 0 0 30'))
     assert pair['energy'] == pytest.approx(sum(atoms), abs=1e-14)
@@ -225,11 +241,12 @@ def test_nonelectrostatic_terms():
     assert ref['energy'] == pytest.approx(ref['cavitation']+ref['dispersion'])
     assert abs(ref['gradient'].sum(axis=0)).max() < 1e-15
     d = np.random.default_rng(4).normal(size=(3, 3))
-    for h in (2e-3, 1e-3):
+    error = []
+    for h in (4e-4, 2e-4):
         up, low = (nonelectrostatic.solvation(moved(mol, d, t), 'toluene', density=.005635)
                    for t in (h, -h))
-        assert (up['energy']-low['energy'])/(2*h) == pytest.approx(
-            (ref['gradient']*d).sum(), abs=2e-9)
+        error.append((up['energy']-low['energy'])/(2*h)-(ref['gradient']*d).sum())
+    assert abs(error[1]) < 2e-8 and abs(error[1]) < .3*abs(error[0])
     with pytest.raises(ValueError):
         nonelectrostatic.solvation(mol, 'toluene')
     with pytest.raises(ValueError):

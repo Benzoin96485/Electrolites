@@ -52,7 +52,8 @@ def _kernel(xp, r, x, kappa):
     if not kappa:
         k = sp.erf(x*r)/r
         k1 = (x*gauss-k)/r
-        return k, k1, -2.*x*x*(x*gauss)-2.*k1/r, gauss, -2.*x*x*r*gauss
+        k, k1, k2 = _close(xp, r, x, 0., (k, k1, -2.*x*x*(x*gauss)-2.*k1/r))
+        return k, k1, k2, gauss, -2.*x*x*r*gauss
     a = .5*kappa/x
     # Two equal forms: exp(a^2) overflows in the first, erfcx(y < 0) in the second.
     y = a-x*r
@@ -61,8 +62,32 @@ def _kernel(xp, r, x, kappa):
     t2 = .5*xp.exp(-(x*r)**2)*sp.erfcx(a+x*r)
     k = (t1-t2)/r
     k1 = (x*gauss-kappa*(t1+t2)-k)/r
+    k, k1, k2 = _close(xp, r, x, kappa, (k, k1, kappa**2*k-2.*x*x*(x*gauss)-2.*k1/r))
     c = .5*kappa**2/x**3
-    return (k, k1, kappa**2*k-2.*x*x*(x*gauss)-2.*k1/r, gauss-c*k, -2.*x*x*r*gauss-c*k1)
+    return k, k1, k2, gauss-c*k, -2.*x*x*r*gauss-c*k1
+
+
+def _close(xp, r, x, kappa, values):
+    """Replace k, k', k'' of nearly coincident points by the power series in r.
+
+    The coefficients follow from (laplacian-kappa^2) k = -4 pi rho of the Gaussian rho.
+    """
+    near = r*(x+kappa) < 1e-2
+    if not near.any():
+        return values
+    r, x = r[near], x[near]
+    a = 2.*x/np.sqrt(np.pi)-(kappa*_special(xp).erfcx(.5*kappa/x) if kappa else 0.)
+    k, k1, k2 = a, 0.*r, 0.*r
+    source = -4.*x**3/np.sqrt(np.pi)
+    for n in range(1, 5):
+        a = (source+kappa**2*a)/(2*n*(2*n+1))
+        k = k+a*r**(2*n)
+        k1 = k1+2*n*a*r**(2*n-1)
+        k2 = k2+2*n*(2*n-1)*a*r**(2*n-2)
+        source = -source*x*x/n
+    for v, new in zip(values, (k, k1, k2)):
+        v[near] = new
+    return values
 
 
 def _self_yukawa(xp, xi, kappa):
@@ -81,6 +106,8 @@ def _pairs(xp, s, rows):
     i = xp.arange(rows.start, rows.stop)
     diagonal = (i-rows.start, i)
     r[diagonal] = 1.
+    # Points of two spheres can coincide on a symmetry axis.
+    r = xp.maximum(r, 1e-30)
     return d, r, xi[rows, None]*xi/xp.hypot(xi[rows, None], xi), diagonal
 
 
