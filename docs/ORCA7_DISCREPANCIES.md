@@ -2298,12 +2298,25 @@ keyword invokes the legacy `--cosmo`, which xtb documents as nonvariational.
 Halving the step reduces the gas and GFN2/ALPB residuals about fourfold,
 as expected for a centered derivative. The two GFN0 solvent residuals
 persist. The GFN0 ALPB output also identifies the solvent parameters as
-GFN-FF. [Electrolites](M6_XTB.md) therefore offers explicit energy
+GFN-FF. The [external interface](M6_XTB.md) therefore offers explicit energy
 differences for GFN0 in solution and legacy COSMO. The reported gradients
 remain in the [numerical records](../benchmarks/data/xtb_orca7.json),
 alongside all displaced energies and the standalone `xtb_h1_x` controls.
 Recreate them with [the driver](../benchmarks/xtb_orca.py) and replay
 `tests/test_xtb.py::test_reference_displaced_gradient` without either executable.
+
+The [native GFN0 ALPB solver](M6_GFN0_ALPB.md) includes both direct
+and charge-response terms. For the same water component its analytic
+derivative is −0.007225730833 Eh/Bohr. An independent five-point
+difference of external energies gives −0.007225731249. Across 173
+successful molecular controls the explicit P16 term, its response
+through the band energy and half the analogous hydrogen-bond response
+account for the external gradient defect within 7.01e−11 Eh/Bohr.
+Ten independent external energy derivatives agree with the native
+gradients within 6.50e−9 Eh/Bohr. The isolated-ion energy convention
+also differs. A direct charge solution may be stationary with negative
+curvature, as for H₂ in water (−0.0786533 Eh/e²). Check
+`charge_stability()` separately from the derivative test.
 
 ## CSF-ROPT2 internal roots and zero closed shells
 

@@ -237,7 +237,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [openCOSMO-RS](docs/M6_COSMORS.md) | `cosmors` [E] | σ-profiles, activity coefficients and solvation free energies of neutral molecules |
 | [GFN-xTB and solvation](docs/M6_XTB.md) | `xtb.run(mol)` [E] | Native GFN, CPU tblite or external xtb, GFN0/1/2 and spGFN1/2, ALPB, ddCOSMO and CPCM-X. Analytic or explicit numerical gradients |
 | [GFN parameter exchange](docs/M6_GFN_PARAMETERS.md) | `gfn_parameters.write_parameters(...)` | Read and validate dxtb JSON or explicitly convert fresh ORCA 7.0.0 exports |
-| [Native GFN0-xTB](docs/M6_GFN0.md) | `xtb.run(mol, 0, backend="native", grad=True)` [E] | Gas-phase charge equilibration, orbitals and analytic gradients on CPU and CUDA |
+| [Native GFN0-xTB](docs/M6_GFN0.md) | `xtb.run(mol, 0, backend="native", grad=True)` [E] | Gas and [ALPB](docs/M6_GFN0_ALPB.md) charge equilibration, stability diagnostics, orbitals and analytic gradients on CPU and CUDA |
 | [Native GFN methods](docs/M6_GFN.md) | `gfn.GFN(mol, 2).run()` [E] | GFN1, GFN2, spGFN1 and spGFN2, spin and charge densities, FOD, [thermal stability and variational SCF](docs/M6_GFN_STABILITY.md), [ALPB](docs/M6_GFN_ALPB.md) and analytic gradients on CPU and CUDA |
 | [MNDO, AM1 and PM3](docs/M6_NDDO.md) | `nddo.NDDO(mol, method).run()` [E] | RHF/UHF, OpenMOPAC and ORCA 7 parameter sets, analytic SCF gradients, CIS and MP2 |
 | [ZNDDO/1 and /2](docs/M6_ZNDDO.md) | `znddo.ZNDDO(mol, method).run()` [E] | Two-centre Slater Coulomb tensors, RHF/UHF, analytic SCF gradients, stability, CIS and MP2 |
@@ -336,7 +336,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [EOM-EE-CCSD state tracking](docs/M3_EOM_TRACKING.md) | `tracker = EETracker(index=0)` [E] | Call `tracker.update(mc, props)` at each geometry. Request `with_density=True` for RHF singlets or spin-conserving DF-UCCSD valence or CVS roots. Inspect `accepted` before using the index. |
 | [Local IP and EA EOM-CCSD](docs/M3_LOCAL_EOM.md) | `local_eom`, `local_ueom` [E] | RHF and UHF IP/EA, paired left and right roots, DLPNO back transformation and Dyson orbitals |
 | [RHF local RI EOM](docs/M3_LOCAL_EOM_RI.md) | `local_eom_ri.Problem` [E] | Reduced left and right IP/EA, streamed residuals and adaptive virtual domains |
-| [Pair-based RHF IP and EA](docs/M3_LOCAL_EOM_PAIR.md) | `local_eom_pair.from_dlpno(solver)` [E] | Direct or cached projected actions on CPU and GPU without a dense ground-state doubles tensor, [projected Λ and Dyson amplitudes](docs/M3_LOCAL_EOM_PAIR_DYSON.md) |
+| [Pair-based RHF IP and EA](docs/M3_LOCAL_EOM_PAIR.md) | `local_eom_pair.from_dlpno(solver)` [E] | Direct or cached projected actions on CPU and GPU without a dense ground-state doubles tensor, [projected Λ and Dyson amplitudes](docs/M3_LOCAL_EOM_PAIR_DYSON.md) and [Λ response](docs/M3_LOCAL_EOM_PAIR_RESPONSE.md) |
 | [Pair-based UHF IP and EA](docs/M3_LOCAL_UEOM_PAIR.md) | `local_ueom_pair.from_dlpno(solver)` [E] | QRO and ROHF inputs, both spin channels, left and right actions on CPU and GPU, [IP/EA refinement and external estimates](docs/M3_LOCAL_EOM_EXTERNAL.md) |
 | [Shared EA factors](docs/M3_LOCAL_EOM_EA_CACHE.md) | `ea_cache="auto"` | RHF and UHF particle attachment, bounded GPU batches and compact storage |
 | [UHF local RI EOM](docs/M3_LOCAL_UEOM_RI.md) | `local_ueom_ri.Problem` [E] | Spin-resolved IP/EA with adaptive local spaces, streamed residuals and optional Dyson analysis |
@@ -385,7 +385,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [FIC-NEVPT3, NEVPT4(SD), NEVPTX](docs/M5_FIC_NEVPT.md) | `fic_nevpt` [E] | Energies, up to eight active orbitals |
 | [FIC-MRCI, CEPA(0), ACPF, AQCC](docs/M5_FIC_MRCI.md) | `fic_mrci` [E] | Energies, up to eight active orbitals |
 | [DFT/MRCI](docs/M5_DFT_MRCI.md) | `dftmrci.kernel(mf, 4, 4, auxbasis='def2-svp-ri')` [E] | R2016 and R2016-short from BHLYP, sparse CSF matrix, iterative selection, selected spin states, densities, transition moments, spectra and ORCA file exchange |
-| [MR-EOM-CC and CCPT](docs/M5_MR_EOM.md) | `mr_eom.kernel(mc, {0: 2})` [E] | Real restricted CAS, direct four-body traces, optional EKT selection, T, SXD and U, [spin-specific final CI](docs/M5_MR_EOM_CLASSES.md), [multi-orbital SXD and U options](docs/M5_MR_EOM_WICK.md), unrelaxed spectra and spin–orbit state interaction. CPU. |
+| [MR-EOM-CC and CCPT](docs/M5_MR_EOM.md) | `mr_eom.kernel(mc, {0: 2})` [E] | Real restricted CAS, direct four-body traces or [spatial contractions through 72 MOs](docs/M5_MR_EOM_SPATIAL.md), optional EKT selection, T, SXD and U, [spin-specific final CI](docs/M5_MR_EOM_CLASSES.md), [multi-orbital SXD and U options](docs/M5_MR_EOM_WICK.md), unrelaxed spectra and spin–orbit state interaction. CPU. |
 | [Uncontracted MRCI, DDCI, SORCI, MRMP2](docs/M5_MRCI.md) | `mrci` [E] | Energies, dipoles and SOC of small molecules |
 | [DCD-CAS(2)](docs/M5_DCDCAS.md) | `dcdcas` [E] | Energies, SOC, D, g, hyperfine and magnetization, small active spaces |
 | [CAS-srDFT and ct-MC-PDFT](docs/M4_CAS_SRDFT.md) | `cas_srdft, ct_mcpdft` [E] | State-specific and state-averaged energies |
