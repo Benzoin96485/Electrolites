@@ -16,6 +16,19 @@ from test_ueom_dyson import _cluster, _destroy, _exp_action, _hamiltonian, _stat
 WATER = 'O 0 0 0; H 0 -.757 .587; H 0 .757 .587'
 
 
+@pytest.mark.parametrize('transpose', [False, True])
+def test_davidson_disconnected_sector(transpose):
+    # A symmetry-isolated double has the lowest diagonal. The lower
+    # mixed single/double state cannot be reached from that double.
+    a = np.array([[.4, 0., -.55], [0., .2, 0.], [-.5, 0., .8]])
+    if transpose:
+        a = a.T
+    e, v = le._davidson(lambda x: np.asarray(x)@a.T, None, a.diagonal(),
+                        1, 1.e-8, 40, 10, 1000, nsingles=1)
+    assert_allclose(e, np.linalg.eigvals(a).min(), atol=1.e-12)
+    assert_allclose(a@v[0], e[0]*v[0], atol=1.e-12)
+
+
 def _mf(atom, basis='sto-3g'):
     mol = gto.M(atom=atom, basis=basis, verbose=0)
     mf = scf.RHF(mol).run(conv_tol=1e-13)
