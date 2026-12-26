@@ -68,3 +68,28 @@ def test_core_matches_cpu(rhf):
                     steom.properties(m, r).oscillator))
     print('core', [abs(x - y).max() for x, y in zip(*out)])
     assert all(np.allclose(x, y, atol=1e-7, rtol=0) for x, y in zip(*out))
+
+
+def test_solvent_and_spin_orbit_match_cpu():
+    from gpu4pyscf import scf as gscf
+    from gpu4pyscf.solvent.pcm import PCM as GPCM
+    from pyscf.solvent.pcm import PCM
+    import electrolites
+    from electrolites import solvent_corr, steom_pcm, steom_soc
+    electrolites.patch_all()
+    mol = gto.M(atom='O 0 0 0; H 0 .757 .587; H .015 -.757 .587', basis='6-31g', verbose=0)
+    out = []
+    for module, model in ((scf, PCM), (gscf, GPCM)):
+        s = model(mol)
+        s.lebedev_order, s.surface_discretization_method = 11, 'ISWIG'
+        mf = module.RHF(mol).PCM(s).run(conv_tol=1e-12, conv_tol_grad=1e-9)
+        c = solvent_corr.CCSD(mf, 'ptes', frozen=1, auxbasis='def2-svp-ri')
+        c.conv_tol, c.conv_tol_normt = 1e-11, 1e-8
+        c.run()
+        m = steom_pcm.prepare(c, active=(3, 2))
+        a, b = m.solve(3), m.solve(3, triplet=True)
+        o = steom_soc.mix(m, a, b)
+        out.append((a.energies, b.energies, steom_pcm.shifts(m, a), steom_pcm.shifts(m, a, 1.776),
+                    o.energies, o.oscillator_strengths))
+    print('solvent, soc', [abs(x - y).max() for x, y in zip(*out)])
+    assert all(np.allclose(x, y, atol=1e-7, rtol=0) for x, y in zip(*out))
