@@ -56,6 +56,9 @@ print(path.converged, path.steps[-1].energies)
   `release_intermediates()` frees this host dressing without
   changing the cached action. Direct evaluation or full diagnostics
   will regenerate the dressing.
+  [The projected EA cache](M3_LOCAL_EOM_EA_CACHE.md) now selects
+  factor sharing automatically. To reproduce the layout in the
+  original measurements below, pass `ea_cache='local'` for EA.
 * `ref.local_space` retains the strong pairs in IP and the diagonal
   pair frames in EA. `ref.full_space` keeps the same occupied rotation
   and restores every active virtual direction. The latter solves the

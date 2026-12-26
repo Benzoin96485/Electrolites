@@ -148,6 +148,10 @@ differ only by orthogonal gauge, so they share one ladder per spin
 combination. Scalar and mixed terms and the exact reduced diagonal
 remain in the supplied frames.
 
+[Projected EA cache choices](M3_LOCAL_EOM_EA_CACHE.md) allow either
+leg of a partial rectangle to share an RI factor with other holes.
+The timings below refer to the original `ea_cache='local'` layout.
+
 [Full checks](../electrolites/_local_ueom_ri_residual.py) accumulate
 \(\|(H-\omega)r\|/\|r\|\) and \(\|(H^T-\omega)l\|/\|l\|\) in the packed
 metric. IP restores a shared-hole strip to contract \(G,D\) once and

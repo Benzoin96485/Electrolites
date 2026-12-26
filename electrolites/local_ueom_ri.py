@@ -29,6 +29,8 @@ class Problem(_Reduced, local_ueom.Problem):
     via the space. Host projection handles both spins. The optional GPU
     backend applies the retained operator on device. The tile parameter
     bounds auxiliary batches and IP virtual panels.
+    Projected EA accepts ea_cache='auto', 'compact' or 'local' as in
+    local_eom_ri.Problem.
     """
 
     _operators = {'IP': IP, 'EA': EA}

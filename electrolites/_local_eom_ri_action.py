@@ -3,9 +3,14 @@
 The input is a batch of row vectors. Each side uses the same projected
 coefficients, including the occupied-only term and the RI particle ladder.
 """
+from collections import Counter
+
 import numpy as np
 from scipy.sparse import csr_matrix
 
+from . import _local_eom_ea_links as ea_links
+from ._local_eom_ea_cache import CacheInfo, ParticleFactors, active_rows, diagonal, rotate
+from ._local_eom_ea_cache import ladder as _ladder
 from ._local_eom_panels import project
 
 
@@ -171,16 +176,11 @@ class IP(_Projected):
                 y[:, idx] += (z[rows] @ q[:, sl]).transpose(1, 0, 2)
 
 
-def ladder(c, x, left, tile, xp):
+def ladder(c, x, left, tile, xp, *, merge=False):
     """Sum_P C_P X C_P.T, or its transpose, in auxiliary tiles."""
     if left:
         c = c.swapaxes(1, 2)
-    y = xp.zeros((len(x), c.shape[1], c.shape[1]), dtype=x.dtype)
-    for start in range(0, len(c), tile):
-        a = c[start:start+tile]
-        z = (a @ x[:, None]) @ a.swapaxes(1, 2)
-        y += z.sum(axis=1)
-    return y
+    return _ladder(c, c, x, tile, xp, merge=merge)
 
 
 def coupling(h, j, ell, wa, wb, left=False):
@@ -194,7 +194,7 @@ def coupling(h, j, ell, wa, wb, left=False):
 
 
 class EA(_Projected):
-    def __init__(self, h, space, xp, tile):
+    def __init__(self, h, space, xp, tile, *, ea_cache='auto'):
         n, v = h.t.shape
         size = space.size-v
         self.tile = tile
@@ -203,19 +203,30 @@ class EA(_Projected):
         diag = np.empty(size)
         blocks = list(_ranges(space))
         ladders, links = [], []
+        factors = ParticleFactors(ea_cache, h.c, ((q, False) for _, q, _ in blocks))
+        cache = {}
+        uses = Counter(id(q) for _, q, _ in blocks)
         for j, q, sl in blocks:
             a, b, wa, wb = h.column(j)
-            d = project(h.d, q)
-            c = q.T @ h.c @ q
+            c, rotation = factors.get(q)
+            uses[id(q)] -= 1
+            if id(q) in cache:
+                local, d, b2 = cache[id(q)]
+                if not uses[id(q)]:
+                    del cache[id(q)]
+            else:
+                local = project(h.d, q)
+                b2 = project(h.g, q).reshape(n*n, -1)
+                d, b2 = active_rows(local.reshape(n*n, -1), b2, ea_cache)
+                if uses[id(q)] and ea_cache != 'local':
+                    cache[id(q)] = local, d, b2
             f[:, sl] = h.ea12(j, q=q).reshape(v, -1)
-            r[sl] = h.ea21(j, a, b, q=q, local_t=d).reshape(-1, v)
-            b = project(h.g, q)
-            t[sl] = d[:, j].reshape(n, -1).T
+            r[sl] = h.ea21(j, a, b, q=q, local_t=local).reshape(-1, v)
+            t[sl] = local[:, j].reshape(n, -1).T
             g[:, sl] = (q.T @ h.j[:, j] @ q).reshape(n, -1)
-            d, b = d.reshape(n*n, -1), b.reshape(n*n, -1)
-            ladders.append((sl, c, d, b))
-            a = c.diagonal(axis1=1, axis2=2)
-            diag[sl] = (a.T @ a).ravel()+np.sum(d*b, axis=0)
+            ladders.append((sl, c, d, b2, rotation))
+            a, _ = diagonal(c, rotation, tile)
+            diag[sl] = (a.T @ a).ravel()+np.sum(d*b2, axis=0)
             for ell, u, ix in blocks:
                 s = q.T @ u
                 m, w, p = (q.T @ z @ u for z in coupling(h, j, ell, wa, wb))
@@ -223,17 +234,32 @@ class EA(_Projected):
                     diag[sl] += (np.outer(s.diagonal(), m.diagonal())
                                  - np.outer(w.diagonal(), s.diagonal()) - s*p.T).ravel()
                 links.append((sl, ix, s, m, w, p))
+        keys = [(q.shape[1], q.shape[1], False) for _, q, _ in blocks]
+        self.batched, links = ea_links.pack(keys, links, tile, xp, ea_cache)
+        self.ea_cache_info = CacheInfo(
+            ea_cache, len(ladders), sum(z[4] is not None for z in ladders),
+            _memory([z[1] for z in ladders]), _memory([z[4] for z in ladders]),
+            _memory([z[2:4] for z in ladders]), len(keys)**2, len(links))
         self._finish(h.lv, f, r, t, g, (ladders, links), diag, xp)
 
     def doubles(self, x, y, left, extra):
         ladders, links = extra
-        for sl, c, d, g in ladders:
+        panels = []
+        for sl, c, d, g, q in ladders:
             z = x[:, sl]
-            k = c.shape[1]
+            k = c.shape[1] if q is None else q.shape[1]
             if left:
                 g, d = d, g
-            a = ladder(c, z.reshape(len(z), k, k), left, self.tile, self.xp)
+            local = z.reshape(len(z), k, k)
+            if self.batched:
+                panels.append(local)
+            a = rotate(local, q, q)
+            a = ladder(c, a, left, self.tile, self.xp, merge=self.ea_cache_info.policy != 'local')
+            a = rotate(a, q, q, back=True)
             y[:, sl] += (z @ g.T) @ d + a.reshape(len(z), -1)
+        if self.batched:
+            layout = [(z[0], None) for z in ladders]
+            return ea_links.add(y, panels, layout, links, left, self.xp, spin=False)
         for out, source, s, m, n, p in links:
             if left:
                 out, source = source, out

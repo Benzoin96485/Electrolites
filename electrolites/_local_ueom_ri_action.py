@@ -2,9 +2,10 @@
 import numpy as np
 from scipy.sparse import csr_matrix
 
+from . import _local_eom_ea_links as ea_links
+from ._local_eom_ea_cache import CacheInfo, ParticleFactors, active_rows, diagonal, ladder, rotate
 from ._local_eom_panels import Panels, project
-from ._local_eom_ri_action import _Projected, _ranges
-from ._local_eom_ri_factors import contract
+from ._local_eom_ri_action import _Projected, _memory, _ranges
 from ._local_ueom_space import _indices, _pack, _spin
 
 
@@ -135,16 +136,6 @@ def ea_labels(space):
     return [(t, j) for t in (s, 1-s) for j in range(space.nocc[t])]
 
 
-def ladder(c, b, x, tile, xp):
-    """RI product on a rectangular or antisymmetric particle pair."""
-    y = xp.zeros((len(x), c.shape[1], b.shape[1]), dtype=x.dtype)
-    for start in range(0, len(c), tile):
-        a = c[start:start+tile]
-        w = b[start:start+tile]
-        y += ((a @ x[:, None]) @ w.swapaxes(1, 2)).sum(axis=1)
-    return y
-
-
 def links(h, s, t, j, left=False):
     """Mixed links to one hole, with spin s attached and t spectator."""
     direct = [h.link(u, t, j, left=left) for u in (0, 1)]
@@ -190,7 +181,7 @@ def _occupied_pairs(d, same):
 class EA(_Projected):
     """EA on wedge and rectangular product domains, without a local v^4 block."""
 
-    def __init__(self, h, space, xp, tile):
+    def __init__(self, h, space, xp, tile, *, ea_cache='auto'):
         self.tile = tile
         s = _spin(space.spin)
         n, v = space.nocc[s], space.nvir[s]
@@ -199,15 +190,24 @@ class EA(_Projected):
         d, g = np.empty((size, n)), np.empty((n, size))
         diag = np.empty(size)
         labels = ea_labels(space)
-        blocks = []
+        blocks, full, frames = [], [], [[], []]
         for p, frame, sl in _ranges(space):
-            k, l = frame[0].shape[1], frame[-1].shape[1]
+            t, j = labels[p]
+            a, b = frame[0], frame[-1]
+            k, nr = a.shape[1], b.shape[1]
             tri = np.tril_indices(k, -1) if len(frame) == 1 else None
-            blocks.append((*labels[p], frame[0], frame[-1], (sl, k, l, tri)))
+            blocks.append((t, j, a, b, (sl, k, nr, tri)))
+            # Only a dense reference already owns the canonical D/G tensors.
+            use_full = k == len(a) and nr == len(b) and not isinstance(h.d(s, t), Panels)
+            full.append(use_full)
+            frames[s].append((a, use_full))
+            if s != t:
+                frames[t].append((b, use_full))
+        factors = [ParticleFactors(ea_cache, c, legs) for c, legs in zip(h.c, frames)]
         ladders, projected, operators = [], [], []
         cache = {}
         for target, (t, j, a, b, out) in enumerate(blocks):
-            sl, k, l, tri = out
+            sl, _, _, tri = out
             f[:, sl] = _fold(h.ea12(s, t, j, a, b), tri)
             p = project(h.d(s, t), a, b)
             singles = h.ea21(s, t, j, a, b, local_t=p)
@@ -216,27 +216,30 @@ class EA(_Projected):
             d[sl] = _fold(p[:, j], tri).T
             g[:, sl] = _fold(z[:, j], tri)
             p, z = _occupied_pairs(p, s == t), _occupied_pairs(z, s == t)
-            c = a.T @ h.c[s] @ a
-            e = None if s == t else b.T @ h.c[t] @ b
-            # A full pair of particle frames only changes gauge. Share one
-            # ladder per spin combination, retaining rotations at each hole.
-            full = k == len(a) and l == len(b) and not isinstance(h.d(s, t), Panels)
-            key = (t,) if full else (t, id(a), id(b))
+            use_full = full[target]
+            key = (t,) if use_full else (t, id(a), id(b))
             if key not in cache:
-                cache[key] = len(operators)
-                if full:
+                if use_full:
                     d0 = _occupied_pairs(h.d(s, t), s == t)
                     g0 = _occupied_pairs(h.g(s, t), s == t)
+                    cache[key] = len(operators), None, None
                     operators.append((h.c[s], None if s == t else h.c[t], d0, g0))
                 else:
-                    operators.append((c, e, p, z))
-            rotation = (a, None if s == t else b) if full else None
-            ladders.append((out, cache[key], rotation))
-            b2 = c if e is None else e
+                    c, qa = factors[s].get(a)
+                    e, qb = (None, qa) if s == t else factors[t].get(b)
+                    cache[key] = len(operators), qa, qb
+                    operators.append((c, e, *active_rows(p, z, ea_cache)))
+            op, qa, qb = cache[key]
+            if use_full:
+                qa, qb = a, b
+            ladders.append((out, op, qa, qb, use_full))
+            c, e = operators[op][:2]
+            x, exchange = diagonal(c, qa, tile, exchange=s == t)
+            y = x if s == t else diagonal(e, qb, tile)[0]
             direct, second, fo = links(h, s, t, j)
-            value = c.diagonal(axis1=1, axis2=2).T @ b2.diagonal(axis1=1, axis2=2)
+            value = x.T @ y
             if s == t:
-                value -= contract('Pab,Pba->ab', c, c)
+                value -= exchange
             for source, (u, i, q, w, _) in enumerate(blocks):
                 overlap = a.T @ q
                 m = b.T @ direct[u][i] @ w
@@ -251,12 +254,20 @@ class EA(_Projected):
                             value -= overlap*m.T + h1*h2.T
                 projected.append((target, source, overlap, m, h1, h2))
             diag[sl] = _fold(value[None], tri)[0]+np.sum(p*z, axis=0)
+        shared = sum((a is not None) + (out[3] is None and b is not None)
+                     for out, _, a, b, _ in ladders)
+        keys = [(k, nr, tri is not None) for (_, k, nr, tri), *_ in ladders]
+        self.batched, projected = ea_links.pack(keys, projected, tile, xp, ea_cache)
+        self.ea_cache_info = CacheInfo(
+            ea_cache, sum(map(len, frames)), shared,
+            _memory([z[:2] for z in operators]), _memory([z[2:4] for z in ladders]),
+            _memory([z[2:] for z in operators]), len(keys)**2, len(projected))
         self._finish(h.fv[s], f, r, d, g, (ladders, projected, operators), diag, xp)
 
     def doubles(self, x, y, left, extra):
         ladders, projected, operators = extra
         panels = []
-        for block, op, rotation in ladders:
+        for block, op, q, r, full in ladders:
             sl, _, _, tri = block
             c, e, p, z = operators[op]
             a = _unfold(x, block, self.xp)
@@ -265,14 +276,12 @@ class EA(_Projected):
             if left:
                 p, z = z, p
                 c, e = c.swapaxes(1, 2), e.swapaxes(1, 2)
-            if rotation is None:
-                w = ladder(c, e, a, self.tile, self.xp)
+            v = rotate(a, q, r)
+            w = ladder(c, e, v, self.tile, self.xp, merge=self.ea_cache_info.policy != 'local')
+            if not full:
+                w = rotate(w, q, r, back=True)
                 y[:, sl] += _fold(w, tri) + (x[:, sl] @ z.T) @ p
             else:
-                q, r = rotation
-                r = q if r is None else r
-                v = q @ a @ r.T
-                w = ladder(c, e, v, self.tile, self.xp)
                 corr = (_fold(v, tri) @ z.T) @ p
                 if tri is None:
                     w += corr.reshape(w.shape)
@@ -280,7 +289,10 @@ class EA(_Projected):
                     i, j = tri
                     w[:, i, j] += corr
                     w[:, j, i] -= corr
-                y[:, sl] += _fold(q.T @ w @ r, tri)
+                y[:, sl] += _fold(rotate(w, q, r, back=True), tri)
+        if self.batched:
+            layout = [(sl, tri) for (sl, _, _, tri), *_ in ladders]
+            return ea_links.add(y, panels, layout, projected, left, self.xp, spin=True)
         for out, source, a, m, n, b in projected:
             if left:
                 out, source = source, out

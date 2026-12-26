@@ -141,6 +141,10 @@ sides of \(X_j\), summed in auxiliary batches of width `tile`.
 The T2 and G contribution to the ladder factors through occupied
 pairs. This avoids even a per-hole four-index particle tensor.
 
+[Projected EA cache choices](M3_LOCAL_EOM_EA_CACHE.md) describe how
+large or repeated particle frames can share the same factors. The
+measurements below use the original `ea_cache='local'` layout.
+
 ### Residuals and cost
 
 [The full residual check](../electrolites/_local_eom_ri_residual.py)
