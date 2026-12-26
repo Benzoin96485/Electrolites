@@ -11,6 +11,8 @@ from numbers import Real
 
 import numpy as np
 
+from ._nevpt2_denominators import DyallDenominatorError, validate_shift
+
 
 @dataclass(frozen=True)
 class HPlan:
@@ -91,15 +93,30 @@ def _view(x, shape):
     return x[:size].reshape(shape)
 
 
-def contract_h(factors, core, virtual, plan):
-    """Return the H energy, squared norm and squared true linear residual."""
+def contract_h(
+    factors,
+    core,
+    virtual,
+    plan,
+    *,
+    imag_shift=0.0,
+    allow_negative=False,
+    return_projected=False,
+    root=None,
+):
+    """H energy, squared norm, squared scaled residual and optional projection."""
+    validate_shift(imag_shift)
     nc, nv, naux = factors.shape
     if (nc, nv) != (len(core), len(virtual)) or factors.dtype != np.float64:
         raise ValueError("expected real FP64 B[i,a,P] in semicanonical order")
     if not nc or not nv:
-        return 0.0, 0.0, 0.0
-    if not np.min(virtual) > np.max(core):
-        raise ValueError("nonpositive Dyall denominator in class H")
+        return (0.0,) * (4 if return_projected else 3)
+    gap = np.min(virtual) - np.max(core)
+    if not np.isfinite([gap, np.max(virtual), np.min(core)]).all():
+        raise ArithmeticError("nonfinite class H gap")
+    if gap <= 0 and not (imag_shift or allow_negative):
+        i, a = int(np.argmax(core)), int(np.argmin(virtual))
+        raise DyallDenominatorError("H", (i, i), 0, (a, a), 2 * gap, root)
     if plan.backend == "gpu":
         import cupy as xp
     else:
@@ -108,7 +125,7 @@ def contract_h(factors, core, virtual, plan):
     left, right = (xp.empty(q * p) for _ in range(2))
     raw, exchange, den, spin, trial, work = (xp.empty(q * q) for _ in range(6))
     gap1, gap2 = xp.empty(q), xp.empty(q)
-    totals = xp.zeros(3)
+    totals = xp.zeros(4)
     staging = np.empty(q * p) if xp is not np else None
     loaded = None
 
@@ -166,16 +183,47 @@ def contract_h(factors, core, virtual, plan):
             weight = (1 if i == j else 2) * (1 if a == b else 2)
             source = _view(spin, k.shape)
             t, r = _view(trial, k.shape), _view(work, k.shape)
+            if gap <= 0 and not imag_shift:
+                xp.abs(d, out=r)
+                if float(r.min()) == 0.0:
+                    di, da, dj, db = np.unravel_index(int(r.argmin()), r.shape)
+                    raise DyallDenominatorError(
+                        "H",
+                        (i.start + di, j.start + dj),
+                        0,
+                        (a.start + da, b.start + db),
+                        0.0,
+                        root,
+                    )
             for operation, factor in ((xp.add, 0.5), (xp.subtract, 0.5 * np.sqrt(3.0))):
                 operation(k, kt, out=source)
                 source *= factor
-                xp.divide(source, d, out=t)
-                xp.multiply(t, d, out=r)
-                r -= source
-                totals[0] -= weight * xp.dot(t.ravel(), source.ravel())
+                if imag_shift:
+                    # Reuse the diagonal for the scaled source and
+                    # restore it for the Hylleraas energy. No extra tile.
+                    xp.hypot(d, imag_shift, out=r)
+                    xp.divide(d, r, out=d)
+                    d *= source
+                    xp.divide(d, r, out=t)
+                    r *= t
+                    r -= d
+                else:
+                    xp.divide(source, d, out=t)
+                    xp.multiply(t, d, out=r)
+                    r -= source
+                projected = -weight * xp.dot(t.ravel(), source.ravel())
                 totals[1] += weight * xp.dot(t.ravel(), t.ravel())
                 totals[2] += weight * xp.dot(r.ravel(), r.ravel())
+                if imag_shift:
+                    xp.add(x[:, :, None, None], y[None, None, :, :], out=d)
+                    xp.multiply(d, t, out=r)
+                    totals[0] += 2 * projected + weight * xp.dot(t.ravel(), r.ravel())
+                    totals[3] += projected
+                else:
+                    totals[0] += projected
     values = totals if xp is np else xp.asnumpy(totals)
     if not np.isfinite(values).all():
         raise ArithmeticError("nonfinite tiled class H result")
-    return tuple(map(float, values))
+    if not imag_shift:
+        values[3] = values[0]
+    return tuple(map(float, values if return_projected else values[:3]))

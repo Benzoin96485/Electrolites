@@ -10,6 +10,7 @@ from pyscf.fci import spin_op
 from pyscf.mcscf.addons import StateAverageFCISolver, StateAverageMixFCISolver
 
 if TYPE_CHECKING:
+    from ._nevpt2_denominators import DenominatorReport
     from .dlpno_nevpt2 import CanonicalRIResult, LocalNEVPT2Result
 
 
@@ -30,6 +31,9 @@ class RootEnergy:
     e_ref: float
     e_class: dict[str, float]
     result: "LocalNEVPT2Result | CanonicalRIResult | None" = field(repr=False)
+    denominators: dict[str, "DenominatorReport"] = field(
+        default_factory=dict, repr=False
+    )
 
     @property
     def e_corr(self):
@@ -264,6 +268,7 @@ def solve_states(
                 result.e_ref,
                 dict(result.e_class),
                 result if keep_results else None,
+                result.denominators,
             )
         )
         del result

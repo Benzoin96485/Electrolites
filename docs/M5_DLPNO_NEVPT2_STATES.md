@@ -8,6 +8,9 @@ second-order energies and signed gaps in hartree. There are no off-diagonal
 matrix elements or quasidegenerate state mixing.
 For [per-root unrelaxed densities](M5_DLPNO_NEVPT2_DENSITY.md), pass
 `density=DensityOptions(), keep_results=True` to the local driver.
+Both drivers retain [per-root denominator diagnostics](M5_DLPNO_NEVPT2_DENOMINATORS.md)
+on `RootEnergy` when `denominators=DenominatorOptions()` is set.
+Only `canonical_ri_states` accepts `imag_shift`, in hartree.
 
 ## Example with two singlets and a triplet
 
