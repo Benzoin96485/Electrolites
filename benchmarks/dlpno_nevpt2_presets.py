@@ -1,6 +1,8 @@
 """ORCA 7 DLPNO-NEVPT2 preset and active-space checks.
 
 python benchmarks/dlpno_nevpt2_presets.py
+python benchmarks/dlpno_nevpt2_presets.py --suite rijk
+python benchmarks/dlpno_nevpt2_presets.py --suite large --gpu
 python benchmarks/dlpno_nevpt2_presets.py --run-orca NEW_DIRECTORY
 """
 
@@ -13,13 +15,24 @@ import subprocess
 
 import numpy as np
 
+from electrolites.dlpno_nevpt2 import canonical_ri_limit
+
 if __package__:
     from . import dlpno_nevpt2_domains as domains
+    from . import dlpno_nevpt2_water_cases as water
 else:
     import dlpno_nevpt2_domains as domains
+    import dlpno_nevpt2_water_cases as water
 
 base = domains.base
 DATA = Path(__file__).with_name("data") / "dlpno_nevpt2_presets_orca7.json"
+ARCHIVES = {
+    "presets": DATA,
+    "rijk": DATA.with_name("dlpno_nevpt2_rijk_orca7.json"),
+    "large": DATA.with_name("dlpno_nevpt2_large_orca7.json"),
+    **{name: DATA.with_name(f"dlpno_nevpt2_{name}_orca7.npz") for name in water.SUITES},
+}
+JK_AUX = "def2-universal-jkfit"
 PRESETS = ("FIC", "Default", "LoosePNO", "NormalPNO", "TightPNO")
 PARSER = {"literal": "TCutPNO_Core", "joined": "TCutPNOCore"}
 ONE_INACTIVE = {"H4-2", "CH2-4", "NH3-6", "N2-8"}
@@ -54,7 +67,32 @@ def _base_cases():
         yield f"{label}-{n}", dict(atom=base.CASES[label][0], spin=0, n=n, nfrozen=1)
 
 
-def cases():
+def cases(suite="presets"):
+    if suite in water.SUITES:
+        yield from water.cases(suite)
+        return
+    if suite == "rijk":
+        for label, (atom, spin, n) in base.CASES.items():
+            yield label, dict(atom=atom, spin=spin, n=n, nfrozen=1, rijk=True)
+        for label, case in _base_cases():
+            if label == "N2-6" or label.endswith("-3"):
+                yield label, dict(case, rijk=True)
+        return
+    if suite == "large":
+        yield (
+            "F2-12",
+            dict(
+                atom="F 0 0 0; F 0 0 2.65",
+                n=12,
+                spin=0,
+                nfrozen=0,
+                correlated_core=2,
+                maxcore=3600,
+            ),
+        )
+        return
+    if suite != "presets":
+        raise ValueError(f"unknown comparison suite {suite}")
     yield from _base_cases()
     controls = dict(_base_cases())
     for label in ("O2-8", "F2-8", "F2-10"):
@@ -68,9 +106,11 @@ def cases():
 
 
 def tags(label):
+    if label.startswith("CH2-W") or re.fullmatch(r"(?:swap-)?[xyzu]\d+\.\d", label):
+        return water.tags(label)
     if label.endswith(("-ci", "-ps")):
         return PRESETS[:2]
-    if label in ("N2-8-all", "F2-10", "H4-2", "H6-2", "NH3-6", "CH2-4"):
+    if label in ("N2-8-all", "F2-10", "F2-12", "H4-2", "H6-2", "NH3-6", "CH2-4"):
         return PRESETS[:2]
     if label.endswith("-all"):
         return (*PRESETS, *PARSER)
@@ -85,7 +125,9 @@ def _input(case, preset):
         inp = inp.replace("FrozenCore", "NoFrozenCore")
     if preset != "FIC":
         inp = re.sub(r"(?m)^  TCut.*\n", "", inp)
-        if preset in PARSER:
+        if "ch2_start" in case and preset not in PRESETS:
+            inp = water.customize(inp, preset)
+        elif preset in PARSER:
             inp = inp.replace(
                 " PTSettings\n", f" PTSettings\n  {PARSER[preset]} 1e-2\n"
             )
@@ -99,15 +141,19 @@ def _input(case, preset):
                 " PTMethod FIC_NEVPT2\n", " PTMethod FIC_NEVPT2\n PTSettings\n end\n"
             )
         inp = inp.replace(" PTSettings\n", " PTSettings\n  D3TPre 0\n  D4TPre 0\n")
+    if case.get("rijk"):
+        inp = inp.replace("cc-pVDZ cc-pVDZ/C", "def2-SVP def2/JK conv RIJK")
+    if "maxcore" in case:
+        inp = inp.replace("%maxcore 1800", f"%maxcore {case['maxcore']}")
     return inp
 
 
-def run(root):
+def run(root, suite="presets"):
     orca, converter = shutil.which("orca"), shutil.which("orca_2mkl")
     if not orca or not converter:
         raise ValueError("put ORCA 7.0.0 and orca_2mkl on PATH")
     root.mkdir()
-    for label, case in cases():
+    for label, case in cases(suite):
         for preset in tags(label):
             folder = root / f"{label}-{preset}"
             folder.mkdir()
@@ -150,7 +196,11 @@ def _settings(out):
 
 def _molecule(case):
     return base.gto.M(
-        atom=case["atom"], basis=base.BASIS, spin=case["spin"], unit="Bohr", verbose=0
+        atom=case["atom"],
+        basis="def2-svp" if case.get("rijk") else base.BASIS,
+        spin=case["spin"],
+        unit="Bohr",
+        verbose=0,
     )
 
 
@@ -182,11 +232,11 @@ def _diagnostics(out, case):
     return dict(tol_r=expected, ci_residual=float(residuals[-1]), truncation=counts)
 
 
-def extract(root):
+def extract(root, suite="presets"):
     from pyscf.tools import molden
 
     data = {}
-    for label, case in cases():
+    for label, case in cases(suite):
         data[label] = case
         mol = _molecule(case)
         n, nf = case["n"], case["nfrozen"]
@@ -194,6 +244,8 @@ def extract(root):
         if (nc - nf == 1) != (label in ONE_INACTIVE):
             raise ValueError(f"{label} inconsistent inactive count")
         s = mol.intor_symmetric("int1e_ovlp")
+        if case.get("rijk"):
+            case["naux"] = base.df.addons.make_auxmol(mol, JK_AUX).nao
         case["results"] = {}
         for tag in tags(label):
             folder = root / f"{label}-{tag}"
@@ -202,6 +254,19 @@ def extract(root):
             out = (folder / "case.out").read_text()
             if "Program Version 7.0.0" not in out:
                 raise ValueError(f"{folder} expected ORCA 7.0.0")
+            if case.get("rijk") and (
+                "Your calculation utilizes the auxiliary basis: def2/JK" not in out
+                or "RIJK/Conv" not in out
+                or "SHARK RI TRANSFORMATION (CONV" not in out
+                or re.findall(r"Number of AuxJK basis functions\s*\.{4}\s*(\d+)", out)
+                != [str(case["naux"])]
+                or any(
+                    re.findall(rf"basis functions in Aux-{slot}\s+\.{{3}}\s*(\d+)", out)
+                    != [str(case["naux"])]
+                    for slot in ("C", "JK")
+                )
+            ):
+                raise ValueError(f"{folder} inconsistent RIJK setup")
             if tag in PARSER:
                 token = PARSER[tag].upper()
                 if (
@@ -242,6 +307,15 @@ def extract(root):
                     raise ValueError(f"{folder} MO metric mismatch")
                 if tag == "FIC":
                     case["occupied"] = c[:, : nc + n].tolist()
+                    if "ch2_start" in case:
+                        first = case["ch2_start"]
+                        atoms = mol.aoslice_by_atom()
+                        block = slice(atoms[first, 2], atoms[first + 2, 3])
+                        active = c[:, nc : nc + n]
+                        pop = (active[block] * (s @ active)[block]).sum(axis=0)
+                        if np.min(pop) < 0.9:
+                            raise ValueError(f"{label} active populations on CH2 {pop}")
+                        case["active_populations"] = pop.tolist()
                     if parent := case.get("full_density"):
                         # A threshold-only comparison requires unchanged
                         # CASSCF orbitals, as well as the same energy.
@@ -275,26 +349,71 @@ def extract(root):
                 )
             if tag != "FIC":
                 row["settings"] = _settings(out)
+                if "ch2_start" in case:
+                    if row["settings"] != water.printed(tag):
+                        raise ValueError(f"{folder} inconsistent printed thresholds")
+                    row["screen"] = water.diagnostics(out, tag, nc - nf)
             case["results"][tag] = row
-    (root / DATA.name).write_text(
-        json.dumps(data, allow_nan=False).replace("}, ", "},\n") + "\n"
-    )
+    target = root / ARCHIVES[suite].name
+    if target.suffix == ".npz":
+        # Keep the occupied coefficients in lossless numeric arrays. The
+        # small case descriptions and scalar controls remain plain JSON.
+        arrays = {label: np.asarray(case["occupied"]) for label, case in data.items()}
+        metadata = {
+            label: {k: v for k, v in case.items() if k != "occupied"}
+            for label, case in data.items()
+        }
+        np.savez_compressed(
+            target, metadata=json.dumps(metadata, allow_nan=False), **arrays
+        )
+    else:
+        target.write_text(
+            json.dumps(data, allow_nan=False).replace("}, ", "},\n") + "\n"
+        )
     return data
 
 
-def reference(case):
+def load_archive(suite="presets"):
+    path = ARCHIVES[suite]
+    if path.suffix == ".npz":
+        with np.load(path, allow_pickle=False) as archive:
+            data = json.loads(str(archive["metadata"]))
+            for label, case in data.items():
+                case["occupied"] = archive[label]
+        return data
+    return json.loads(path.read_text())
+
+
+def reference(case, memory=None):
     """Independently solve the RI-CASCI eigenproblem in the archived span."""
     from pyscf import fci
 
     mol = _molecule(case)
+    if memory is not None:
+        if memory <= 0:
+            raise ValueError("memory must be positive")
+        mol.max_memory = memory
     c = np.asarray(case["occupied"])
     chol = np.linalg.cholesky(mol.intor_symmetric("int1e_ovlp"))
-    if np.max(abs((chol.T @ c).T @ (chol.T @ c) - np.eye(c.shape[1]))) > 1e-8:
+    overlap = (chol.T @ c).T @ (chol.T @ c)
+    if np.max(abs(overlap - np.eye(c.shape[1]))) > 1e-8:
         raise ValueError("archive and AO metric disagree")
+    if "active_populations" in case:
+        # Roundoff in a Molden export accumulates in extensive reference
+        # energies. Restore the metric in frozen/inactive/active order.
+        c = base.solve_triangular(np.linalg.cholesky(overlap), c.T, lower=True).T
     q = np.linalg.qr(chol.T @ c, mode="complete")[0]
     v = base.solve_triangular(chol.T, q[:, c.shape[1] :])
-    mc = base._ActiveRI(base.scf.ROHF(mol), case["n"], case["n"])
-    mc.fit = base.df.DF(mol, base.AUX).build()
+    n = case["n"]
+    if case.get("rijk"):
+        # Share one PySCF DF object between reference JK and active ERIs.
+        mf = base.scf.ROHF(mol).density_fit(auxbasis=JK_AUX)
+        mc = base.mcscf.CASCI(mf, n, n).density_fit(auxbasis=JK_AUX)
+        if mc.with_df is not mf.with_df or mc.with_df.get_naoaux() != case["naux"]:
+            raise ValueError("RIJK auxiliary basis mismatch")
+    else:
+        mc = base._ActiveRI(base.scf.ROHF(mol), n, n)
+        mc.fit = base.df.DF(mol, base.AUX).build()
     mc.fcisolver = (fci.direct_spin0 if case["spin"] == 0 else fci.direct_spin1).FCI(
         mol
     )
@@ -305,7 +424,10 @@ def reference(case):
     mc.fcisolver.max_space = 40
     mc.canonicalization = False
     mc.kernel(np.column_stack([c, v]))
-    if not mc.converged or abs(mc.e_tot - case["e0"]) > 1.0e-9:
+    tol = 1.0e-9
+    if "active_populations" in case:
+        tol = max(tol, 2.0e-12 * abs(case["e0"]))
+    if not mc.converged or abs(mc.e_tot - case["e0"]) > tol:
         raise ArithmeticError(f"RI-CASCI reference {mc.e_tot} vs {case['e0']}")
     return mc
 
@@ -314,17 +436,20 @@ def options(case, tag):
     kwargs = dict(
         nfrozen=case["nfrozen"],
         correlated_core=case.get("correlated_core", 0),
-        auxbasis=base.AUX,
+        auxbasis=None if case.get("rijk") else base.AUX,
+        max_cas=max(10, case["n"]),
     )
     if tag == "FIC":
         kwargs.update(t_cut_do=0, t_cut_pno=0, t_cut_mkn=0)
+    elif "ch2_start" in case:
+        kwargs.update(water.options(tag))
     else:
         kwargs.update(preset="NormalPNO" if tag == "Default" else tag)
     return kwargs
 
 
-def replay(data, backend="cpu"):
-    if set(data) != set(dict(cases())):
+def replay(data, backend="cpu", suite="presets", memory=None):
+    if set(data) != set(dict(cases(suite))):
         raise ValueError("incomplete case list")
     expected = {
         "Default": (1e-8, 0.01),
@@ -332,14 +457,15 @@ def replay(data, backend="cpu"):
         "LoosePNO": (1e-7, 0.02),
         "TightPNO": (1e-9, 0.005),
     }
-    count = failed = rejected = 0
-    for label, case in cases():
+    is_water = suite in water.SUITES
+    count = failed = rejected = diagnostic = 0
+    for label, case in cases(suite):
         record = data[label]
         if any(record[k] != v for k, v in case.items()) or set(
             record["results"]
         ) != set(tags(label)):
             raise ValueError(f"inconsistent archive for {label}")
-        mc = reference(record)
+        mc = reference(record, memory)
         print(label, "dE0 %.4e" % (mc.e_tot - record["e0"]), flush=True)
         for tag in tags(label):
             row = record["results"][tag]
@@ -348,7 +474,10 @@ def replay(data, backend="cpu"):
                     raise ValueError(f"missing rejected keyword for {label}")
                 rejected += 1
                 continue
-            if tag != "FIC":
+            if is_water and tag != "FIC":
+                if row["settings"] != water.printed(tag):
+                    raise ValueError(f"unexpected controls in {label} {tag}")
+            elif tag != "FIC":
                 pno, do = expected[tag]
                 if row["settings"] != dict(
                     t_cut_pno=pno,
@@ -358,7 +487,20 @@ def replay(data, backend="cpu"):
                     t_cut_fock=1e-5,
                 ):
                     raise ValueError(f"unexpected printed preset in {label} {tag}")
-            result = base.dlpno_nevpt2(mc, active_backend=backend, **options(case, tag))
+            if tag == "FIC" and is_water:
+                result = canonical_ri_limit(
+                    mc, nfrozen=case["nfrozen"], active_backend=backend
+                )
+            else:
+                result = base.dlpno_nevpt2(
+                    mc, active_backend=backend, **options(case, tag)
+                )
+            if suite == "large":
+                print(result.active_plan, result.timings, flush=True)
+            if suite == "rijk" and tag == "FIC" and result.ri_storage != "reference":
+                raise ArithmeticError(
+                    "the complete RIJK calculation must reuse its reference fit"
+                )
             if label in ONE_INACTIVE and tag != "FIC":
                 if row.get("error") != ERROR or not np.isfinite(result.e_corr):
                     raise ValueError(f"unexpected failure record for {label}")
@@ -385,16 +527,29 @@ def replay(data, backend="cpu"):
                 % (errors[0], max(abs(errors[1:])), max(abs(differential))),
                 flush=True,
             )
+            if is_water:
+                issues = water.audit(label, tag, record, result, errors)
+                if issues:
+                    diagnostic += 1
+                    print("  diagnostic only", ", ".join(issues), flush=True)
+                else:
+                    count += 1
+                continue
             tol = (
                 3e-7
-                if label in ("F2-8", "O2-8", "F2-10", "N2-8-He")
-                or label.endswith("-ci")
+                if label
+                in ("F2-8", "O2-8", "F2-10", "F2-12", "N2-8-He", "O2-8-ci", "F2-8-ci")
                 else 3e-9
             )
+            if suite == "rijk":
+                tol = 1e-10
             if not (np.max(abs(errors)) < tol and np.max(abs(differential)) < 1e-9):
                 raise ArithmeticError(f"{label} {tag} replay discrepancy {errors}")
             count += 1
-    print(f"{count} energies, {failed} Vijab errors and {rejected} parser rejections")
+    print(
+        f"{count} matching energies, {diagnostic} diagnostic comparisons, "
+        f"{failed} Vijab errors and {rejected} parser rejections"
+    )
 
 
 if __name__ == "__main__":
@@ -403,11 +558,23 @@ if __name__ == "__main__":
     mode.add_argument("--run-orca", type=Path)
     mode.add_argument("--extract", type=Path)
     parser.add_argument("--gpu", action="store_true")
-    args = parser.parse_args()
-    if args.run_orca:
-        run(args.run_orca)
-    root = args.run_orca or args.extract
-    replay(
-        extract(root) if root else json.loads(DATA.read_text()),
-        "gpu" if args.gpu else "cpu",
+    parser.add_argument(
+        "--memory",
+        type=int,
+        help="override the reference and post-CASCI array budgets in MB",
     )
+    parser.add_argument("--suite", choices=tuple(ARCHIVES), default="presets")
+    parser.add_argument(
+        "--write-only",
+        action="store_true",
+        help="extract and verify the archive without a local solver replay",
+    )
+    args = parser.parse_args()
+    if args.write_only and not (args.run_orca or args.extract):
+        parser.error("--write-only requires --run-orca or --extract")
+    if args.run_orca:
+        run(args.run_orca, args.suite)
+    root = args.run_orca or args.extract
+    data = extract(root, args.suite) if root else load_archive(args.suite)
+    if not args.write_only:
+        replay(data, "gpu" if args.gpu else "cpu", args.suite, args.memory)

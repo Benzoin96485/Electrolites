@@ -6,23 +6,31 @@ block at a time and never constructs a global (ia|jb) tensor.
 """
 
 from dataclasses import dataclass, field
+from itertools import combinations_with_replacement
 from math import comb
 from numbers import Integral, Real
 from time import perf_counter
 
 import numpy as np
-from pyscf import ao2mo, lib
+from pyscf import ao2mo, df, lib
 from pyscf.fci import direct_spin1
 from pyscf.lib import logger
 
 from . import caspt2_gpu as cas
 from ._localize import _joint_diagonalize
 from ._nevpt2_active import ActivePlan, active_plan, host_strings
-from ._nevpt2_domains import Domains, Exchange, Dipoles
+from ._nevpt2_domains import Domain, Domains, Exchange, Dipoles, ReferenceExchange
 from ._nevpt2_local_ri import SparseExchange, SparsePlan
+from ._nevpt2_multipole import direct_removal_bound, inactive_pair, removal_pair
 from ._nevpt2_pairs import Equation, channels
 
-__all__ = ["dlpno_nevpt2", "LocalNEVPT2Result", "ActivePlan"]
+__all__ = [
+    "dlpno_nevpt2",
+    "LocalNEVPT2Result",
+    "ActivePlan",
+    "canonical_ri_limit",
+    "CanonicalRIResult",
+]
 
 _PRESETS = {
     "LoosePNO": (1e-7, 2e-2),
@@ -43,6 +51,8 @@ class LocalNEVPT2Result:
     sc_tail: dict
     sc_skipped: dict
     multipole_skipped: dict
+    diagonal_pao_additions: dict
+    zero_rank_h: dict
     residuals: dict
     residual_bounds: dict
     fock_links: dict
@@ -187,15 +197,18 @@ def _inactive(key, n, k, pao, B, E, H, bound=False):
     )
 
 
-def _directed_screen(dipoles, domains, pairs, A, B, E, h, nele, cutoff):
-    """SC dipole estimates of A, B and E, including both directed E terms.
+def _directed_screen(
+    dipoles, domains, pairs, eqs, h, nele, cutoff, t_cut_doij, t_cut_pre
+):
+    """SC dipole estimates by class, including both directed E terms.
 
     In the estimate of (i a | j t) only i sets the PAO domain. In the
     iteration i and j share H's PNOs and the exchange integral is retained
     in the energy even when only one amplitude is being solved.
     """
+    A, B, E, H = (eqs[k][0] for k in "ABEH")
     E.order_e()
-    skipped = {"A": {}, "B": {}, "E": {}}
+    skipped = {k: {} for k in "ABEGH"}
     n = h.shape[1]
     identity = np.eye(n) / nele
     for i, row in enumerate(h):
@@ -210,15 +223,29 @@ def _directed_screen(dipoles, domains, pairs, A, B, E, h, nele, cutoff):
             skipped["A"][i,] = e
             A.screened += e
     paos = {}
+    active_domain = domains()
+    active = active_domain, dipoles.av @ active_domain.u
+    for i in range(len(h)):
+        pao = domains(i)
+        left = pao, dipoles.cv[:, i] @ pao.u
+        paos[i] = left
+        g = removal_pair(dipoles, i, left, active, eqs["G"], cutoff)
+        if g is not None:
+            skipped["G"][i,] = g
+            # The estimate already sums all removal roots.
+            eqs["G"][0].screened += g
     for i, j in pairs:
-        if i == j:
+        # Nearly coincident orbital centres invalidate a far-field test.
+        if i == j or np.linalg.norm(dipoles.centres[i] - dipoles.centres[j]) < 1.0:
             continue
+        if t_cut_doij and t_cut_pre and domains.doi[i, j] < t_cut_doij:
+            e = inactive_pair(dipoles, H.fc, i, j, paos[i], paos[j], t_cut_pre)
+            if e is not None:
+                skipped["H"][i, j] = e
+                H.screened += e
         for p, q in ((i, j), (j, i)):
-            if p not in paos:
-                domain = domains(p)
-                left = np.hstack((dipoles.ca[:, p], dipoles.cv[:, p] @ domain.u))
-                paos[p] = domain, left
-            domain, left = paos[p]
+            domain, virtual = paos[p]
+            left = np.hstack((dipoles.ca[:, p], virtual))
             estimate = dipoles.estimate(p, q, left, dipoles.ca[:, q])
             if estimate is None:
                 continue
@@ -230,8 +257,8 @@ def _directed_screen(dipoles, domains, pairs, A, B, E, h, nele, cutoff):
                     e = 0.5 * B.trial((i, j), None, oriented[:n]).sc_energy()
                     skipped["B"][i, j] = skipped["B"][j, i] = e
                     B.screened += 2 * e
-            trial = E.ordered_trial((p, q), domain, upper[n:].T, bound=True)
-            if abs(trial.sc_energy()) < cutoff:
+            trial = E.ordered_trial((p, q), domain, upper[n:].T)
+            if direct_removal_bound(E.direct, trial.diag, upper[n:].T) < cutoff:
                 e = E.ordered_trial((p, q), domain, oriented[n:].T).sc_energy()
                 skipped["E"][p, q] = e
                 E.screened += e
@@ -244,7 +271,7 @@ def _screen(
     """Decide which inactive pairs require explicit three-centre integrals."""
     nc, n = c.shape[1], a.shape[1]
     B, E, H = (eqs[k][0] for k in "BEH")
-    joint = t_cut_doij and t_cut_pre
+    joint = t_cut_doij and t_cut_pre and not t_cut_multipole
     dipoles = (
         Dipoles(mol, c, a, v, mass_origin=bool(t_cut_multipole))
         if joint or t_cut_multipole
@@ -267,19 +294,30 @@ def _screen(
                             eq.screened += block.sc_energy()
                         continue
             retained.append(key)
-    directed = {"A": {}, "B": {}, "E": {}}
+    directed = {k: {} for k in "ABEGH"}
     if t_cut_multipole:
         directed = _directed_screen(
             dipoles,
             domains,
             retained,
-            eqs["A"][0],
-            B,
-            E,
+            eqs,
             c.T @ h_in @ a,
             nele,
             t_cut_multipole,
+            t_cut_doij,
+            t_cut_pre,
         )
+        # An H decision does not determine which B or E terms survive.
+        # Omit the integral build only if every consumer was screened.
+        skipped = [
+            key
+            for key in directed["H"]
+            if key in directed["B"]
+            and key in directed["E"]
+            and key[::-1] in directed["E"]
+        ]
+        removed = set(skipped)
+        retained = [key for key in retained if key not in removed]
     return retained, tuple(skipped), directed
 
 
@@ -299,6 +337,7 @@ def _build(
     t_cut_sc,
     extend_diagonal,
     directed,
+    fixed_external=None,
 ):
     """Coefficients of H|0> in each class before active orthogonalization.
 
@@ -311,6 +350,11 @@ def _build(
     A, B, C, D, E, F, H = (eqs[k][0] for k in "ABCDEFH")
     screened = {k: {} for k in eqs}
 
+    def external(pao):
+        if fixed_external is not None:
+            return fixed_external
+        return np.column_stack([a, v @ pao.u])
+
     def keep(cls, block, *others):
         # The threshold refers to one *packed* pair (both orders). The
         # estimate already includes this multiplicity through trial.rhs.
@@ -321,7 +365,7 @@ def _build(
                 return False
         return True
 
-    singles = {}
+    singles, zero_rank_h = {}, {}
     for i, j in pairs:
         key = (i, j)
         # The ii PNO density is also used in D, whose source has an
@@ -329,7 +373,7 @@ def _build(
         # Its sparse factors are already scheduled by the (i, nc) task.
         domain_key = (i, nc) if extend_diagonal and i == j else key
         pao = domains(*domain_key)
-        ext = np.column_stack([a, v @ pao.u])
+        ext = external(pao)
         k = exchange([i], [j], ext, domain_key, pao)[0, 0]
         b, e, trial = _inactive(key, n, k, pao, B, E, H)
         # B has no virtual label. Its (i t | i u) needs only i's fitting
@@ -339,7 +383,7 @@ def _build(
             b = B.trial(key, None, small)
         if key not in directed["B"] and keep("B", b):
             B.keep(b)
-        use_h = keep("H", trial)
+        use_h = key not in directed["H"] and keep("H", trial)
         directions = (key,) if i == j else (key, key[::-1])
         surviving = [d for d in directions if d not in directed["E"]]
         # A partly screened key already has a dipole tail. A second SC
@@ -356,6 +400,10 @@ def _build(
             pno = pao.truncate(density, pair_cut)
             if use_h:
                 H.keep(trial, pno)
+                if pao.size and not pno.size:
+                    # No amplitude survives. The full initial pair energy
+                    # is already in the PNO tail, once per packed pair.
+                    zero_rank_h[key] = trial.energy()
             if use_e and E.ordered:
                 for d in surviving:
                     direct, reverse = k[n:, :n].T, k[:n, n:]
@@ -370,7 +418,7 @@ def _build(
     for i in range(nc):
         key = (i,)
         pao = domains(i, nc)
-        ext = np.column_stack([a, v @ pao.u])
+        ext = external(pao)
         k = exchange([i], active, ext, (i, nc), pao)[0]
         h = ext.T @ h_in @ c[:, i]
         aa = k[:, :n, :n].transpose(1, 0, 2) + h[:n, None, None] * identity
@@ -386,6 +434,8 @@ def _build(
         d_trial = D.trial(key, di, d)
         if keep("D", d_trial):
             D.keep(d_trial, si)
+        if key in directed["G"]:
+            continue
         g = k[:, n:, n:]
         raw = np.stack([g, g.swapaxes(1, 2)])
         trials = (G.trial(key, pao, raw) for G in eqs["G"])
@@ -401,14 +451,150 @@ def _build(
             G.keep(trial, pao.truncate(density, t_cut_pno))
 
     pao = domains()
-    ext = np.column_stack([a, v @ pao.u])
+    ext = external(pao)
     k = exchange(active, active, ext, (nc,), pao)
     F.keep(F.trial((), pao, k[:, :, n:, n:]))
     # Write E_at E_uv - delta_tu E_av in the raw E_at E_uv basis.
     h = a.T @ h_in @ ext[:, n:] - np.einsum("ttav->va", k[:, :, n:, :n])
     raw = k[:, :, n:, :n].swapaxes(2, 3) + h[:, None, None, :] * identity[:, :, None]
     C.keep(C.trial((), pao, raw))
-    return screened
+    return screened, zero_rank_h
+
+
+class _DiagonalEquation(Equation):
+    """Apply a diagonal Dyall inverse immediately, then release the pair."""
+
+    def __init__(self, cls, model, fc):
+        super().__init__(cls, model, fc)
+        self.energy = 0.0
+        self.norm2 = 0.0
+        self.residual2 = 0.0
+
+    def keep(self, trial, domain=None):
+        if (
+            domain is not None and trial.domain is not domain
+        ) or trial.contraction is not None:
+            raise ValueError("the canonical limit requires complete unscreened pairs")
+        b, d = trial.rhs.ravel(), trial.diag.ravel()
+        t = -b / d
+        r = b + d * t
+        self.energy += float(t @ b)
+        self.norm2 += float(t @ t)
+        self.residual2 += float(r @ r)
+
+
+@dataclass
+class CanonicalRIResult:
+    """Complete RI-FIC energies and squared first-order norm."""
+
+    e_ref: float
+    e_class: dict
+    norm: float
+    residuals: dict
+    active_plan: ActivePlan
+    ri_entries: int
+    timings: dict
+
+    @property
+    def e_corr(self):
+        return sum(self.e_class.values())
+
+    @property
+    def e_tot(self):
+        return self.e_ref + self.e_corr
+
+
+def canonical_ri_limit(
+    mc,
+    *,
+    root=0,
+    nfrozen=0,
+    active_backend="cpu",
+    max_cas=10,
+    thresh=1e-6,
+    conv_tol=1e-10,
+):
+    """Evaluate the unscreened FIC limit of a fitted restricted reference.
+
+    Rotate unfrozen inactive and virtual orbitals to their respective
+    Fock eigenbases. The eight source constructions and active metric
+    cutoff match dlpno_nevpt2. Pair denominators are now diagonal, so
+    no global list of pair amplitudes or iterative solver is needed.
+    The three-index integral transformation uses the CAS fit on the CPU.
+    """
+    start = perf_counter()
+    timings = {}
+    fit = getattr(mc, "with_df", None)
+    if not isinstance(fit, df.DF):
+        raise ValueError("canonical_ri_limit requires a fitted PySCF CAS reference")
+    if active_backend not in ("cpu", "gpu"):
+        raise ValueError("active_backend must be 'cpu' or 'gpu'")
+    for name, x in (("root", root), ("nfrozen", nfrozen), ("max_cas", max_cas)):
+        if not isinstance(x, Integral) or x < 0:
+            raise ValueError(f"{name} must be a nonnegative integer")
+    for name, x in (("conv_tol", conv_tol), ("thresh", thresh)):
+        if not isinstance(x, Real) or not np.isfinite(x) or x <= 0:
+            raise ValueError(f"{name} must be positive and finite")
+    e0, _, c, a, v, h_in, fc, fv, eqs, active = _reference(
+        mc, nfrozen, root, False, thresh, max_cas, active_backend, timings, "energy", 0
+    )
+    t = perf_counter()
+    eps, u = np.linalg.eigh(fc)
+    c = c @ u
+    fc = np.diag(eps)
+    eps, u = np.linalg.eigh(fv)
+    domain = Domain(u, eps)
+    external = np.column_stack([a, v @ u])
+    systems = {
+        k: [_DiagonalEquation(k, eq.model, fc) for eq in group]
+        for k, group in eqs.items()
+    }
+    nc, n = len(fc), a.shape[1]
+    # The largest active-active block and its projected source, inverse
+    # denominators, amplitudes and residuals all fit alongside the RI table.
+    scratch = 8 * 10 * max(n * n, 2) * external.shape[1] ** 2
+    exchange = ReferenceExchange(
+        fit,
+        np.column_stack([c, a]),
+        nc,
+        mc.max_memory - scratch * 1e-6,
+        external=external,
+    )
+    timings["integrals"] = perf_counter() - t
+    t = perf_counter()
+    _build(
+        systems,
+        c,
+        a,
+        v,
+        h_in,
+        sum(mc.nelecas),
+        lambda *keys: domain,
+        exchange,
+        t_cut_pno=0,
+        correlated_core=0,
+        t_cut_pno_core=1,
+        pairs=combinations_with_replacement(range(nc), 2),
+        t_cut_sc=0,
+        extend_diagonal=False,
+        directed={k: {} for k in "ABEGH"},
+        fixed_external=external,
+    )
+    timings["pairs"] = perf_counter() - t
+    energies = {k: sum(e.energy for e in group) for k, group in systems.items()}
+    residuals = {
+        k: float(np.sqrt(sum(e.residual2 for e in group)))
+        for k, group in systems.items()
+    }
+    if not all(x <= conv_tol for x in residuals.values()):
+        raise ArithmeticError("canonical FIC residual exceeds conv_tol")
+    norm = sum(eq.norm2 for group in systems.values() for eq in group)
+    if not np.isfinite([e0, norm, *energies.values()]).all():
+        raise ArithmeticError("nonfinite canonical FIC energy or norm")
+    timings["total"] = perf_counter() - start
+    return CanonicalRIResult(
+        e0, energies, norm, residuals, active, exchange.entries, timings
+    )
 
 
 def dlpno_nevpt2(
@@ -459,18 +645,21 @@ def dlpno_nevpt2(
     orbitals. Set all three to zero for the complete-external-space limit.
     pno_correction adds the semicanonical PAO minus PNO energy. The
     uncorrected answer is always available as sum(result.projected.values()).
-    t_cut_doij > 0 enables a dipole screen on distant inactive pairs in
-    B/E/H. t_cut_pre bounds the estimated pair energy in the dipole
-    approximation. conv_tol is the 2-norm tolerance on each residual.
+    t_cut_doij > 0 enables a dipole screen on distant inactive pairs.
+    Without class-specific estimates it tests B/E/H together. With
+    t_cut_multipole > 0 it tests H alone. t_cut_pre bounds this dipole
+    estimate. conv_tol is the 2-norm tolerance on each residual.
     return_spaces retains the local columns in the input virtual MO basis.
     active_backend='gpu' uses the folded GPU FIC-NEVPT2 active contractions.
     Both active backends block determinant vectors subject to mc.max_memory.
     active_plan reports column counts and array estimates. max_cas controls
     an additional user limit on the number of active orbitals.
     Localization, external integrals and the pair solver stay on the host.
-    ri_storage='auto' uses block-sparse local RI when both PAO and fitting
-    domains are enabled and the planned factors need fewer elements than
-    dense RI. 'dense' and 'sparse' select either implementation.
+    ri_storage='auto' reuses a fitted PySCF reference's global RI factors
+    when t_cut_mkn=0 and auxbasis is omitted. 'reference' requests this
+    route explicitly. Otherwise 'auto' uses block-sparse local RI when
+    both PAO and fitting domains are enabled and the planned factors need
+    fewer elements than dense RI. 'dense' and 'sparse' select either route.
     t_cut_fock (Eh) drops weaker off-diagonal inactive Fock couplings.
     residual_bounds includes the effect of these omissions in the chosen
     pair spaces. residuals tests the actual solve at the requested cutoff.
@@ -479,10 +668,13 @@ def dlpno_nevpt2(
     The estimate for a skipped key is included in sc_tail and e_class.
     extend_diagonal=True includes active PAO and auxiliary domains for ii
     to match the mixed source used for D. Other inactive pairs are unchanged.
-    t_cut_multipole (Eh) enables independent A, B and ordered E dipole
-    estimates after the optional joint dipole test. E then solves each
-    surviving direction separately and includes both exchange integrals
-    in the energy. multipole_skipped stores the estimates per ordered key.
+    diagonal_pao_additions lists PAO columns not otherwise covered by
+    retained H partners before t_cut_sc. t_cut_multipole (Eh) enables
+    independent A, B, ordered E and G dipole tests. E solves each surviving
+    direction separately and includes both exchange integrals in the energy.
+    multipole_skipped stores the estimates per key, with packed H pairs.
+    zero_rank_h reports the part of pno_tail['H'] from PAO domains
+    losing every PNO. These energies do not enter projected['H'].
     """
     total = perf_counter()
     timings = {}
@@ -510,8 +702,8 @@ def dlpno_nevpt2(
         raise ValueError("g_domains must be 'energy' or 'root'")
     if active_backend not in ("cpu", "gpu"):
         raise ValueError("active_backend must be 'cpu' or 'gpu'")
-    if ri_storage not in ("auto", "dense", "sparse"):
-        raise ValueError("ri_storage must be 'auto', 'dense' or 'sparse'")
+    if ri_storage not in ("auto", "dense", "sparse", "reference"):
+        raise ValueError("ri_storage must be 'auto', 'dense', 'sparse' or 'reference'")
     if not isinstance(extend_diagonal, (bool, np.bool_)):
         raise ValueError("extend_diagonal must be boolean")
     for name, x in (
@@ -541,16 +733,29 @@ def dlpno_nevpt2(
             raise ValueError(f"{name} must be finite and nonnegative")
     if min(thresh, pao_tol, conv_tol) == 0:
         raise ValueError("thresh, pao_tol and conv_tol must be positive")
-    if getattr(mc, "with_df", None) is not None and auxbasis is None:
-        auxbasis = mc.with_df.auxbasis
+    fit = getattr(mc, "with_df", None)
+    reuse = isinstance(fit, df.DF) and auxbasis is None and not t_cut_mkn
+    if ri_storage == "reference" and not reuse:
+        raise ValueError(
+            "reference RI requires a fitted PySCF CAS, no auxbasis override and t_cut_mkn=0"
+        )
+    if reuse and ri_storage in ("auto", "reference"):
+        ri_storage = "reference"
+    else:
+        if fit is not None and auxbasis is None:
+            auxbasis = fit.auxbasis
+            if auxbasis is None:
+                # A built PySCF DF may use an automatically chosen basis.
+                # Externally supplied factors alone do not identify it.
+                auxbasis = getattr(getattr(fit, "auxmol", None), "basis", None)
+            if auxbasis is None:
+                raise ValueError("specify auxbasis for this fitted CAS reference")
         if auxbasis is None:
-            raise ValueError("specify auxbasis for this fitted CAS reference")
-    if auxbasis is None:
-        if ri_storage != "auto":
-            raise ValueError("explicit ri_storage requires an auxiliary basis")
-        ri_storage = "direct"
-    elif ri_storage == "auto" and not (t_cut_mkn and t_cut_do):
-        ri_storage = "dense"
+            if ri_storage != "auto":
+                raise ValueError("explicit ri_storage requires an auxiliary basis")
+            ri_storage = "direct"
+        elif ri_storage == "auto" and not (t_cut_mkn and t_cut_do):
+            ri_storage = "dense"
     e_ref, s, c, a, v, h_in, fc, fv, eqs, active = _reference(
         mc,
         nfrozen,
@@ -583,6 +788,15 @@ def dlpno_nevpt2(
         h_in,
         sum(mc.nelecas),
     )
+    extra = domains.diagonal_additions(pairs, directed["H"]) if extend_diagonal else {}
+    if extra:
+        logger.warn(
+            mc,
+            "H partner domains alone omit active PAOs needed by %d extended "
+            "diagonal domains. Including up to %d additional PAOs per diagonal.",
+            len(extra),
+            max(map(len, extra.values())),
+        )
     timings["screen"] = perf_counter() - start
     start = perf_counter()
     nc = len(fc)
@@ -594,12 +808,14 @@ def dlpno_nevpt2(
             ri_storage = "sparse" if plan.entries < plan.dense_entries else "dense"
     if ri_storage == "sparse":
         exchange = SparseExchange(mc.mol, internal, domains.raw, plan, mc.max_memory)
+    elif ri_storage == "reference":
+        exchange = ReferenceExchange(fit, internal, nc, mc.max_memory)
     else:
         exchange = Exchange(mc.mol, s, internal, nc, auxbasis, t_cut_mkn, mc.max_memory)
     del plan
     timings["integrals"] = perf_counter() - start
     start = perf_counter()
-    screened = _build(
+    screened, zero_rank_h = _build(
         eqs,
         c,
         a,
@@ -658,6 +874,10 @@ def dlpno_nevpt2(
             + sc_tail[k]
             + (tails[k] if pno_correction else 0.0)
         )
+        if not np.isfinite([e_ref, energies[k], tails[k], norm, bounds[k]]).all():
+            raise ArithmeticError(f"nonfinite local NEVPT2 result in class {k}")
+        if not residuals[k] <= conv_tol * (1 + 1e-12):
+            raise ArithmeticError(f"combined residual exceeds conv_tol in class {k}")
         log.info(
             "  %s (%-7s) E2 = %.12f  PNO tail = %.12f  residual %.2e",
             k,
@@ -679,6 +899,8 @@ def dlpno_nevpt2(
         sc_tail=sc_tail,
         sc_skipped=screened,
         multipole_skipped=directed,
+        diagonal_pao_additions=extra,
+        zero_rank_h=zero_rank_h,
         residual_bounds=bounds,
         fock_links=links,
         iterations=iterations,

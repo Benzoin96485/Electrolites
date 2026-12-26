@@ -148,6 +148,10 @@ use `preset=None` and zero PNO, DO and MKN cutoffs as above.
   fitting union of $i$ and the active orbitals. H also generates the
   PNOs for D. The $ii$ integrals in B only need the fitting domain of $i$.
   The default keeps the smaller $i$ domain for all diagonal pairs.
+  `diagonal_pao_additions[i]` lists the extra raw PAO columns needed
+  beyond the ordinary domains of $i$ and its retained H partners.
+  This diagnostic precedes optional post-integral SC screening. A
+  warning reports nonempty additions. They are included automatically.
 - `t_cut_pno` defaults to $10^{-8}$. Positive cutoffs keep populations
   strictly above the threshold. Zero bypasses the rank selection entirely.
   `ranks[cls][key]` reports (PAO count, retained count). A G key is
@@ -161,11 +165,16 @@ use `preset=None` and zero PNO, DO and MKN cutoffs as above.
   Recomputing diagonal amplitudes after projection changes this estimate.
   `pno_correction=False` omits it. The reported `norm` is the squared
   norm of the projected solution.
+  `zero_rank_h` reports the initial H energies of nonempty PAO spaces
+  losing every PNO. Each contributes once to `pno_tail["H"]` and zero
+  to `projected["H"]`. See the [separated-fragment checks](M5_DLPNO_NEVPT2_H.md).
 - The optional distant-pair screen starts at `t_cut_doij > 0`. For pairs
   below this DOI, bound each dipole integral by
   $2\lVert d_i\rVert\lVert d_j\rVert/R^3$, propagate absolute values
-  through the active map, and screen if the estimated B+E+H magnitude
-  falls below `t_cut_pre` (default $10^{-6}$ Eh). This bound applies
+  through the active map, and screen below `t_cut_pre` (default
+  $10^{-6}$ Eh). With `t_cut_multipole=0` the test uses a joint
+  B+E+H magnitude in the pair union. With a class-specific screen
+  it tests only H on separate domains. This bound applies
   only to the dipole model. For a skipped pair the oriented dipoles
   give a strongly contracted `dipole_tail`. The default keeps all pairs.
 - `e_class` adds the enabled PNO, dipole and strongly contracted tails to
@@ -181,10 +190,11 @@ use `preset=None` and zero PNO, DO and MKN cutoffs as above.
 ## Class screening
 
 `t_cut_multipole` defaults to zero. A positive value in Eh applies
-class-specific dipole screening to A, B and E independently of the DOI
-condition. It follows the optional joint B/E/H test. A pair already
-removed there receives no further screening. `multipole_skipped` records
-each ordered key and its estimate. `dipole_tail` sums all dipole estimates
+class-specific dipole screening to A, B, E and G independently of DOI.
+Only H requires both the DOI condition and its separate dipole test.
+The code skips the integral block when H, B and both E directions
+have all been screened. `multipole_skipped` records each ordered key
+and its estimate, using packed keys for H. `dipole_tail` sums all dipole estimates
 per class. The two-body estimate uses the orbital-centre separation $R$
 and transition moments $d,e$,
 
@@ -193,17 +203,34 @@ K_\mathrm{test}=\frac{2|d||e|}{R^3},\qquad
 K_\mathrm{tail}=\frac{d\cdot e-3(d\cdot\hat R)(e\cdot\hat R)}{R^3}.
 ```
 
-The test propagates absolute values through the active map. For A, each
+For A and B the test propagates absolute values through the active map.
+For A, each
 $(it|uv)$ uses centres $i,u$ and moments of $it,uv$ about the molecular
 centre of mass with average atomic masses. The $u=v$ moments make this
 origin choice consequential. A includes the one-body source. For B, both
-orders use the same estimate per direction. Coincident centres bypass
-the estimate. These prescriptions are numerical choices validated on
+orders use the same estimate per direction. In B, E and H we keep
+pairs closer than one bohr explicitly. These are numerical choices checked on
 the archive below. A dipole estimate can miss higher multipoles and
 short-range penetration. It supplies no rigorous energy error bound.
 
 For E, test $(ia|jt)$ with $a$ in the PAO space of $i$ and ignore exchange
 in the estimate, as in Guo et al., Eqs. (24)–(26). Test $ji$ separately.
+For an ordered key and a fixed virtual $a$, write the source as $x=P k$
+and the positive diagonal denominators as $D$. The test uses
+
+```math
+\frac{(x^T x)^2}{x^T D x}
+\le x^T D^{-1} x
+\le u^T |P^T D^{-1} P| u,
+\qquad |k|\le u.
+```
+
+The first inequality is Cauchy–Schwarz and the second takes entrywise
+absolute values. This bounds the strongly contracted direct dipole model
+with $u=K_\mathrm{test}$. Summing over roots before taking absolute
+values preserves cancellations fixed by the active metric. The result
+is unchanged by active orbital sign choices and rotations among roots
+sharing the same denominator. The tail uses the oriented SC estimate.
 The retained amplitudes use the pair PNOs. In the normalized direct
 one-hole channels let $b_{ij}$ denote the direct source including the
 square root of the spin factor 2. Solve on retained **ordered** keys
@@ -222,6 +249,24 @@ solver reports residuals for the direct equations. With both directions
 retained the energy, PNO correction and physical norm match the packed
 equations. If the active overlap filter leaves inconsistent exchange
 parities, the directed form raises an error. Lower `thresh` in that case.
+
+For $i<j$ the H estimate neglects exchange. With $a$ in the PAO domain
+of $i$ and $b$ in that of $j$, it uses both orders of the holes,
+
+```math
+E_{ij}^H=-4\sum_{ab}
+\frac{K_{ia,jb}^2}{\epsilon_a+\epsilon_b-F_{ii}-F_{jj}}.
+```
+
+For G use $a$ in the domain of $i$ and $b$ in the active PAO union.
+The direct source is $v_{rab}=\sum_t P_{rt}K_{ia,tb}$ with $P$ equal to
+$\sqrt 2$ times the first block of the normalized projection, stacked
+over all removal roots $r$. Apply the SC quotient below with
+$D_{rab}=\omega_r+\epsilon_a+\epsilon_b-F_{ii}$. The direct test uses
+$|P|$ and the dipole upper estimate. Retained G and H equations include
+exchange. We inferred these screening conventions from numerical tests.
+The ORCA D prescreen remains unresolved. The local solver retains D
+explicitly unless the independent SC option below is enabled.
 
 An independent option `t_cut_sc` (default zero, Eh) tests the packed A,
 B, D, E, G and H keys **after** local integrals have been built. It can
@@ -249,6 +294,21 @@ are active and the planned table has fewer real numbers than dense RI.
 The explicit settings `'dense'` and `'sparse'` require a fitting basis.
 Both give the same integral approximation for a fixed set of domains.
 The direct path remains available for an unfitted reference.
+
+With a PySCF DF reference, `t_cut_mkn=0` and no auxiliary basis override,
+`'auto'` reuses the reference fit. `ri_storage='reference'` selects that
+route explicitly. For each block of packed metric-orthogonalized AO
+factors $B_{P,\mu\nu}$, the solver stores
+$B_{P,i\nu}=\sum_\mu C_{\mu i}B_{P,\mu\nu}$. It rotates the other AO
+index into each pair's active and external space and contracts over $P$.
+The source can be an in-memory array or a PySCF HDF5 file. This avoids
+another three-centre integral build, metric factorization and the
+individual triangular solves. `ri_entries` counts the transformed
+table, excluding the existing reference data. A fitting-domain cutoff
+requires the metric of each subset. Selecting rows of an already
+orthogonalized global fit would generally change the answer.
+
+For local fitting the sparse route proceeds as follows.
 
 1. Decide the B/E/H joint pair list before integral setup. Include each
    mixed and active task. For each required auxiliary atom $Q$ and
@@ -540,6 +600,79 @@ controls have ORCA energies for comparison. The preset archive has 74
 successful energy calculations, seven `Vijab` errors and six input
 parser rejections. Failed controls never enter energy error statistics.
 
+### Shared RIJK fit and complete-space comparison
+
+The [RIJK archive](../benchmarks/data/dlpno_nevpt2_rijk_orca7.json)
+contains 35 additional ORCA 7.0.0 energies. Its input follows manual
+§§3.18.2–3 using `def2-SVP def2/JK conv RIJK`. The input requests
+`def2/JK` without a `/C` keyword. ORCA reports matching Aux-C and
+Aux-JK dimensions. The seven systems are CH₂, NH₂, NH₃,
+the same molecules with three nearby H₂ units, and N₂ (6,6). Each has
+the canonical RI-FIC, Default, LoosePNO, NormalPNO and TightPNO results.
+The extractor requires ORCA to report the requested RIJK transformation
+and the same auxiliary dimension as PySCF `def2-universal-jkfit`.
+The replay solves the fixed-orbital CASCI problem with one shared DF
+object for core JK and active ERIs. The local solver inherits the same
+auxiliary basis. This differs from the earlier cc-pVDZ/C controls, which
+use exact JK.
+
+Across these 35 jobs, the largest observed energy correction error is
+$2.28\times10^{-11}$ Eh and the largest single-class error is below
+$1.2\times10^{-11}$ Eh. The CH₂ controls check that switching only the
+external fit to `def2-svp-ri` changes $E_2$ by over $10^{-6}$ Eh while
+preserving the reference energy. Using exact JK with the same fitted
+active integrals and fixed orbitals changes the reference energy by over
+$10^{-6}$ Eh. These probes distinguish the two uses of RI.
+
+`canonical_ri_limit` evaluates the untruncated reference for a local
+calculation on a PySCF density-fitted CAS. For example,
+
+```python
+from pyscf import fci, gto, mcscf, scf
+from electrolites.dlpno_nevpt2 import canonical_ri_limit, dlpno_nevpt2
+
+mol = gto.M(atom="C 0 0 0; H 0 1.03 -.53; H 0 -.99 -.56",
+            basis="def2-svp", verbose=0)
+aux = "def2-universal-jkfit"
+mf = scf.RHF(mol).density_fit(auxbasis=aux).run()
+mc = mcscf.CASCI(mf, 2, 2).density_fit(auxbasis=aux)
+mc.fcisolver = fci.direct_spin0.FCI(mol)
+mc.kernel()
+full = canonical_ri_limit(mc, nfrozen=1)
+local = dlpno_nevpt2(mc, nfrozen=1, preset="NormalPNO")
+delta = local.e_corr - full.e_corr
+```
+
+The reference uses the same eight source terms and metric truncation
+as the local calculation. It diagonalizes the Fock matrix in unfrozen
+inactive and virtual blocks separately, then transforms both orbital
+indices of the reference fit once. For each pair with source $b$ and
+diagonal denominators $d$ it accumulates $t^Tb$, $t^Tt$ and
+$\|d\circ t+b\|^2$ with $t=-b/d$. It releases the pair before moving
+to the next one. `norm` is the squared first-order norm, and `residuals`
+contains the class residual norms. No matrix of all occupied-virtual
+pairs is kept. The transformed table needs
+$(n_\mathrm{inactive}+n_\mathrm{act})(n_\mathrm{act}+n_v)n_\mathrm{aux}$
+entries, using the correlated inactive count. The active-active exchange
+and the projected source arrays can still be large. This comparator
+isolates the external approximations. Its active algebra is shared
+with the local solver.
+
+### ORCA comparison at 12 active orbitals
+
+The [large-space archive](../benchmarks/data/dlpno_nevpt2_large_orca7.json)
+uses F₂ at 2.65 bohr, cc-pVDZ/C, exact JK, CAS(12,12), `NoFrozenCore`
+and the two 1s orbitals as `correlated_core=2`. ORCA 7.0.0 gives
+−0.19822382263715 Eh for RI-FIC and −0.19822360105931 Eh for Default.
+The independently re-solved active reference shifts these corrections
+by about −0.18896 and −0.18897 μEh respectively. The local truncation
+effect agrees within $1.3\times10^{-11}$ Eh across total and class
+energies. The final ORCA Davidson residual is $2.92\times10^{-5}$, and
+D3 and D4 retain 17,458 and 13,273 of 73,789 configurations. The two
+thresholds and CI convergence were independently varied on the smaller
+systems above. Their separate contributions at CAS(12,12) remain
+undetermined.
+
 ## Active-space memory and accuracy
 
 Write $T_{pq}=E_{pq}|c\rangle$ and
@@ -648,6 +781,11 @@ python -m pytest -q tests/test_dlpno_nevpt2*.py
 python benchmarks/dlpno_nevpt2.py
 python benchmarks/dlpno_nevpt2_domains.py
 python benchmarks/dlpno_nevpt2_presets.py
+python benchmarks/dlpno_nevpt2_presets.py --suite rijk
+python benchmarks/dlpno_nevpt2_presets.py --suite separation
+python benchmarks/dlpno_nevpt2_projected.py
+python benchmarks/dlpno_nevpt2_presets.py --suite water
+python benchmarks/dlpno_nevpt2_presets.py --suite large --gpu --memory 8192
 python benchmarks/dlpno_nevpt2_active.py
 python benchmarks/dlpno_nevpt2_active.py --gpu
 python benchmarks/dlpno_nevpt2_active.py --gpu --cas 12
@@ -673,8 +811,10 @@ consistency and class sums.
   with weak screens. Linear scaling is unestablished. `max_memory` guards
   the principal RI arrays and workspace, without limiting process RSS.
 - The controls isolate PNO truncation, PAO and fitting choices and the
-  A/B/E multipole step. Exact vendor equivalence for other systems,
-  additional dipole screens or deep-core assignments remains open.
+  A/B/E/G/H multipole step. The [methylene and water study](M5_DLPNO_NEVPT2_H.md)
+  includes 6 to 81 atoms, two distinct H discrepancies, bounds and
+  replay instructions. The D dipole rule and general deep-core
+  assignments remain open.
 
 The method follows ORCA 7 manual §3.18.3 and
 [Guo, Sivalingam, Valeev and Neese, J. Chem. Phys. 144, 094111 (2016)](https://doi.org/10.1063/1.4942769),

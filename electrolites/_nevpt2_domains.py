@@ -84,6 +84,27 @@ class Domains:
             return self.full
         return self._domain(self.columns(*keys))
 
+    def diagonal_additions(self, pairs, screened_h):
+        """Additional PAO columns needed for the H diagonals shared with D.
+
+        A union over *surviving H partners* can be incomplete even when
+        every individual pair has a large PAO domain. Compute the missing
+        columns before any optional post-integral strongly contracted test.
+        """
+        if self.maps is None:
+            return {}
+        ordinary = [m.copy() for m in self.maps[: self.nc]]
+        for i, j in pairs:
+            if (i, j) not in screened_h:
+                ordinary[i] |= self.maps[j]
+                ordinary[j] |= self.maps[i]
+        extra = {}
+        for i, columns in enumerate(ordinary):
+            missing = np.flatnonzero(self.maps[self.nc] & ~columns)
+            if missing.size:
+                extra[i] = tuple(map(int, missing))
+        return extra
+
     @staticmethod
     def _canonicalize(x, fv, pao_tol, full, indices):
         if not indices:
@@ -188,6 +209,76 @@ class Exchange:
         return x[:, None] @ y[None].swapaxes(-1, -2)
 
 
+class ReferenceExchange:
+    """Transform the CAS reference's metric-orthogonalized RI factors once.
+
+    For a full auxiliary domain each packed AO block already includes
+    the inverse square root of the metric. A row subset of these factors
+    has no atom-local interpretation. The driver only enters here at
+    zero fitting-domain cutoff, even for localized virtual spaces.
+    """
+
+    def __init__(self, fit, internal, nc, memory, external=None):
+        n, ni = internal.shape
+        self.external = external
+        m = n if external is None else external.shape[1]
+        naux = fit.get_naoaux()
+        if naux < 1:
+            raise ValueError("the reference has no RI factors")
+        self.fit_sizes = []
+        self.separate_diagonal = (False,) * nc
+        self.entries = self.dense_entries = ni * m * naux
+        # Allow for prefetched packed blocks, unpacking and a transformed
+        # tile. This counts only extra storage beyond the supplied fit.
+        room = memory * 1e6 - 8 * self.entries
+        batch = min(64, int(room // (8 * 4 * n * n)))
+        if batch < 1:
+            raise MemoryError("Insufficient max_memory for reference RI arrays")
+        self.b = np.empty((ni, m, naux))
+        offset = 0
+        for packed in fit.loop(blksize=batch):
+            end = offset + len(packed)
+            if (
+                packed.ndim != 2
+                or packed.shape[1] != n * (n + 1) // 2
+                or np.iscomplexobj(packed)
+                or end > naux
+                or len(packed) > batch
+            ):
+                raise ValueError("expected batches of real packed AO-pair RI factors")
+            block = internal.T @ lib.unpack_tril(packed)
+            if external is not None:
+                # The canonical limit shares the same external basis for
+                # all pairs. Transform the second AO index just once.
+                block = block @ external
+            self.b[:, :, offset:end] = block.transpose(1, 2, 0)
+            del block
+            offset = end
+        if offset != naux:
+            raise ValueError("incomplete reference RI factors")
+
+    def __call__(self, i, j, external, keys, domain=None):
+        left, right = list(i), list(j)
+        self.fit_sizes.append(self.b.shape[-1])
+
+        def factors(indices):
+            # The requests are single orbitals or a contiguous active
+            # range. Retain a view of the full table in either case.
+            if indices == list(range(indices[0], indices[-1] + 1)):
+                block = self.b[indices[0] : indices[-1] + 1]
+            else:
+                block = self.b[indices]
+            if self.external is None:
+                return external.T @ block
+            if external is not self.external:
+                raise ValueError("reference factors use a fixed external basis")
+            return block
+
+        x = factors(left)
+        y = x if left == right else factors(right)
+        return x[:, None] @ y[None].swapaxes(-1, -2)
+
+
 class Dipoles:
     """Long-range exchange estimate for a pair with small differential overlap."""
 
@@ -203,7 +294,9 @@ class Dipoles:
         self.centres = np.einsum("xim,mi->ix", cr, core)
         self.ca = cr @ active
         self.cv = cr @ virtual
-        self.aa = active.T @ r @ active
+        ar = active.T @ r
+        self.aa = ar @ active
+        self.av = ar @ virtual
         self.active_centres = np.einsum("xtt->tx", self.aa)
 
     def single(self, i):

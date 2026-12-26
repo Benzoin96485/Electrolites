@@ -182,6 +182,15 @@ class SparseExchange:
                 for q in atoms:
                     index, b = self.blocks[q, orb]
                     idx = np.searchsorted(index, columns)
+                    # A search insertion point alone does not establish
+                    # membership. In particular an extended diagonal can
+                    # require active PAOs absent from every other H pair.
+                    if idx.size and (
+                        idx[-1] >= len(index) or not np.array_equal(index[idx], columns)
+                    ):
+                        raise RuntimeError(
+                            f"incomplete RI domain for auxiliary atom {q}, orbital {orb}"
+                        )
                     stop = start + b.shape[1]
                     x[p, :na, start:stop] = b[:na]
                     x[p, na:, start:stop] = rot.T @ b[na + idx]
