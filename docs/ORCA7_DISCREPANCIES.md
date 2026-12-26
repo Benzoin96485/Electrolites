@@ -2689,3 +2689,19 @@ systems with three or more atoms return ALPB energies. A separate set
 repeats the spGFN1 CuH⁺ failure in 25 solvents. Both the native and
 tblite solvers here evaluate these systems. The archive separates
 startup failures, zero-valence rejections and post-SCF failures.
+
+## Multi-level IP-EOM fragment assignments in the manual
+
+The example in `3.12.12 (printed p. 419) specifies NormalPNO and
+LoosePNO for the same pair `{1 1}`, leaving `{1 2}` implicit.
+[ORCA 7.0.0 controls](M5_MULTILEVEL_EOM.md#orca-700-and-the-manuals-ip-example)
+on a water dimer give Normal on both pairs for either ordering of
+the duplicate rules. Omitting the duplicate leaves all three IP
+roots unchanged. Explicit Loose on the contact changes the number
+of included pairs from 17 to 10 and the third IP from 0.527914
+to 0.530788 Eh. The distinction matters for reproducing the example.
+The actual settings used for the hydrated thymine table are unknown.
+
+In the same controls `MP2FragInter` changed the ground correlation
+energy but left the first three IP and EA roots unchanged at printed
+precision. We retain the manual's limitation on MP2 layers in EOM.

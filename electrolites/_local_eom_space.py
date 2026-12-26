@@ -272,6 +272,12 @@ def pno_space(cc, sector, *, cutoff=1e-7, min_rank=1, rotation=None,
     t = _array(cc.t2, 'T2')
     if t.shape != (n, n, v, v):
         raise ValueError('inconsistent restricted CCSD amplitudes')
+    return _density_space(t, sec, u, lambda i, j: cutoff, min_rank, pair_cutoff)
+
+
+def _density_space(t, sec, u, threshold, min_rank, pair_cutoff=0.):
+    """The same natural spaces for canonical or explicitly supplied densities."""
+    n, v = len(u), t.shape[-1]
     t = _rotate(t, u)
     ip = sec == 'IP'
     blocks = [None] * (n*n if ip else n)
@@ -283,7 +289,7 @@ def pno_space(cc, sector, *, cutoff=1e-7, min_rank=1, rotation=None,
             if i != j and d.trace() < pair_cutoff:
                 q = np.empty((v, 0))
             else:
-                q = _natural(d, cutoff, min_rank)
+                q = _natural(d, threshold(i, j), min_rank)
             if ip:
                 blocks[i*n+j] = blocks[j*n+i] = q
             else:

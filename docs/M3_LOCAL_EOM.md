@@ -92,8 +92,10 @@ Both `back_transform` functions use host reconstruction and accept
 `backend='gpu'` for subsequent fitted EOM contractions. Keep the original
 reference, orbitals and amplitudes fixed for the lifetime of a `Problem`.
 Only real orbitals are supported. Open-shell EOM requires active occupied
-and virtual MOs of both spins. The bridges require unfragmented
-calculations, including every diagonal pair in the strong list.
+and virtual MOs of both spins. The bridges accept ordinary CCSD and
+[fragment-dependent thresholds](M5_MULTILEVEL_EOM.md), including
+every diagonal pair in the input strong list. HFLD references have
+different amplitude constraints and are excluded.
 
 ## Scientific definition
 

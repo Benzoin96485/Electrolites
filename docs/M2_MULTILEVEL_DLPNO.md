@@ -79,8 +79,10 @@ ORCA. Pair-specific rules require the standard RI backend with iterative
 LMP2. Uniform RHF CC calculations also support fragment accounting
 with semicanonical PNOs. The local integral backend and fragment
 gradients are rejected. Per-fragment frozen cores, mixing MP2-only
-pairs into CC, unrestricted doubles without QROs, and IP/EA-EOM
-assignments remain open.
+pairs into CC and unrestricted doubles without QROs remain open.
+See [fragment thresholds for local IP and EA](M5_MULTILEVEL_EOM.md)
+for assignments in the charged-state Jacobian and the optional
+constrained HF environment.
 
 ## Reading the energy breakdown
 
