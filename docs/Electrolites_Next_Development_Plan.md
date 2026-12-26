@@ -254,7 +254,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | E02 | QCISD(T), CCD, BCCD, CEPA, CPF, ACPF, AQCC, pCC, OOCCD, CISD/CISDT | M3, M5 | [CCD, CISD, QCISD(T), CEPA(0), CEPA(1), ACPF, ACPF/2, NACPF, AQCC and NCEPA/1 to 3](M5_CC_FAMILY.md), [pCCSD, BCCD, BCCD(T) and OOCCD](M5_PCCSD.md) and [CISDT](M5_CC_TRIPLES.md) for RHF and UHF (NCEPA/2 and 3 for RHF). OOCCD(T), CPF, NCPF, and gradients of the newer methods remain open. |
 | E03 | CC2, CC3, CCSDT-n, CCSDT, CCSDTQ | M5 | [CC2, CC3, CCSDT-1/2/3/4 and CCSDT](M5_CC_TRIPLES.md) energies. CCSDTQ and gradients remain open. |
 | E04 | Analytic CC and CEPA gradients | M2, M5 | RCCSD, CCSD(T) and UCC, then the Lagrangian for each higher-order method. Require blocked densities for the scalable implementation. [MP3, MP4, CCD, CISD, QCISD(T), CEPA, ACPF and AQCC gradients](M6_CC_FAMILY_GRAD.md) are available for RHF and UHF. |
-| E05 | CC electric, magnetic and second-order response | M3, M5 | [Static and dynamic CCSD dipole polarizabilities](M3_CC_POLARIZABILITY.md). NMR, EPR and CC2/CC3 response remain open. |
+| E05 | CC electric, magnetic and second-order response | M3, M5 | [Static and dynamic CCSD dipole polarizabilities](M3_CC_POLARIZABILITY.md). [CCSD shieldings, g, hyperfine, spin–spin D and Fermi-contact J](M6_CC_MAGNETIC.md) for small molecules. CCSD(T), CC2 and CC3 response remain open. |
 | E06 | CIM-MP2, CIM-CC and CIM-DLPNO | M5 | [CIM energies](M5_CIM.md) for RHF with MP2, CCSD(T) and DLPNO-CCSD(T) clusters, one process per GPU. The domains are our own. Open shells, the published domains and tests on several GPUs remain open. |
 | E07 | MRCC interface | M6 | [External MRCC interface](M6_MRCC.md) for canonical closed-shell RHF, frozen-core integrals, checked invocation and method-specific energies. Four live comparisons with a licensed release remain. |
 
@@ -295,7 +295,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
 | H01 | RAS and ORMAS CASSCF | M4 | [RAS and ORMAS CI and CASSCF](M4_ORMAS.md) with state averaging. Perturbation theory on these references remains open. |
-| H02 | ICE/CIPSI, DMRG, and corresponding SCF/PT2 methods | M0, M4 | [Selected CI](M4_SELECTED_CI.md) as a native CASCI and CASSCF solver with PT2 and extrapolation. DMRG and PT2 for large active spaces remain open. |
+| H02 | ICE/CIPSI, DMRG, and corresponding SCF/PT2 methods | M0, M4 | [Selected CI](M4_SELECTED_CI.md) as a native CASCI and CASSCF solver with PT2 and extrapolation, and [FIC- and SC-NEVPT2 on these references](M4_SCI_NEVPT2.md), run up to CAS(18,18). DMRG, multistate NEVPT2 and larger active spaces remain open. |
 | H03 | Active-space selection, symmetry, CPCM | M1, M3, M4 | Done: [AVAS](M1_ACTIVE_SPACE.md), [DMET-CAS and APC-N](M3_ACTIVE_SELECTION.md), [point-group symmetry](M4_SYMMETRY.md) and [C-PCM](M3_CAS_CPCM.md). Solvent cannot be combined with symmetry. |
 | H04 | CASPT2-K | M4 | [Energies](M5_CASPT2K.md) with exact or fitted integrals, shifts, frozen core and MS-CASPT2-K. ORCA differs in one excitation class. |
 | H05 | AC0 and NEVPTS | M4, M5 | [AC0, AC0D and NEVPTS energies](M4_AC0.md) for any spin and selected roots. Larger active spaces remain open. |
@@ -315,13 +315,13 @@ IDs below use the section letter and row number in the [original comparison](ORC
 
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
-| I01 | SCF, CC and QDPT g-tensors | M2, M5 | QDPT and [SCF response](M3_EPR_RESPONSE.md) g tensors, also for [MP2 and double hybrids](M3_MP2_MAGNETIC.md). CC response remains open. |
-| I02 | Hyperfine, SOC0, FC/SD derivatives and EFG | M1, M2, M5 | FC, SD, EFG, [second-order SOC and its gauge correction](M3_EPR_RESPONSE.md), also for [MP2 and double hybrids](M3_MP2_MAGNETIC.md). The two-electron gauge term for CAS states and property gradients remain open. |
+| I01 | SCF, CC and QDPT g-tensors | M2, M5 | QDPT and [SCF response](M3_EPR_RESPONSE.md) g tensors, also for [MP2 and double hybrids](M3_MP2_MAGNETIC.md). [CCSD response](M6_CC_MAGNETIC.md) for small molecules. |
+| I02 | Hyperfine, SOC0, FC/SD derivatives and EFG | M1, M2, M5 | FC, SD, EFG, [second-order SOC and its gauge correction](M3_EPR_RESPONSE.md), also for [MP2 and double hybrids](M3_MP2_MAGNETIC.md) and [CCSD](M6_CC_MAGNETIC.md). The two-electron gauge term for CAS states and property gradients remain open. |
 | I03 | Spin–spin and SOC ZFS, CP and QDPT | M2, M3 | QDPT, and [spin–spin and coupled-perturbed SOC contributions](M3_EPR_RESPONSE.md) for SCF references. |
 | I04 | Magnetizability with meta-GGA, PCM and ECPs | M3 | [GIAO magnetizabilities](M3_MAGNETIZABILITY.md) from HF to range-separated hybrids and meta-GGA. PCM and ECPs remain open. |
 | I05 | NMR meta-GGA/RSH, NICS, paramagnetic shifts, decomposition and spectra | M1, M3, M5 | [Meta-GGA and range-separated shieldings, NICS](M3_NMR.md) for closed and open shells. Paramagnetic NMR, decomposition and spectra remain open. |
 | I06 | Spin-rotation constants | M3 | [Done in vacuum with all electrons](M3_MAGNETIZABILITY.md): spin-rotation and rotational g tensors. |
-| I07 | RSH spin–spin coupling and unrestricted/CC FC-J | M3, M5 | [Range-separated and unrestricted couplings](M3_NMR.md). Coupled-cluster Fermi contact remains open. |
+| I07 | RSH spin–spin coupling and unrestricted/CC FC-J | M3, M5 | [Range-separated and unrestricted couplings](M3_NMR.md). [CCSD Fermi contact](M6_CC_MAGNETIC.md) for RHF and UHF. The other coupled-cluster terms remain open. |
 | I08 | Mössbauer shifts and quadrupole splitting | M1, M3 | Electronic density at the nucleus and EFG first, then isotope and calibration under the specified Hamiltonian. |
 | I09 | Broken-symmetry exchange and decomposition | M1, M3 | [Pair estimates and multicenter fits](M3_MULTICENTER_EXCHANGE.md), and [spin levels, projected hyperfine tensors, magnetic orbitals per pair and the decomposition of J](M3_EXCHANGE_ANALYSIS.md). Transition-metal networks and the published multicenter recomposition remain open. |
 | I10 | SINGLE/POLY_ANISO, magnetic relaxation and MCD | M3, M4, M5 | [Single-center finite-field MCD](M3_MCD.md), and [pseudospin Hamiltonians, crystal-field parameters and coupled centers](M3_ANISO.md). Magnetic relaxation remains open. |

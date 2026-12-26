@@ -8,8 +8,8 @@ targets small active spaces and small molecules.
 
 The basis is the reference $`|0\rangle`$ and the functions
 $`\Phi_P = E_{pq}E_{rs}|0\rangle`$ of the eight classes used by FIC-NEVPT2 and
-CASPT2 in this package. With $`\Psi = |0\rangle + \sum_P x_P \Phi_P`$ (ORCA 7
-manual, section 3.13.6)
+CASPT2 in this package (Sivalingam et al., Table II). With
+$`\Psi = |0\rangle + \sum_P x_P \Phi_P`$
 
 ```math
 \langle\Phi_P|H - E_{CAS} - \lambda E_c|\Psi\rangle = 0, \qquad
@@ -24,9 +24,14 @@ E_c = \sum_P x_P \langle 0|H|\Phi_P\rangle,
 | `aqcc` | $`1 - (N-3)(N-2)/(N(N-1))`$ |
 
 $`N`$ is the number of correlated electrons, without the frozen core. Both the
-CI coefficients inside $`|0\rangle`$ and the orbitals stay fixed. The Davidson
-correction of the MRCI is $`(1-c_0^2)E_c`$ with
-$`c_0^2 = 1/\langle\Psi|\Psi\rangle`$ (`c0` is this weight).
+CI coefficients inside $`|0\rangle`$ and the orbitals stay fixed. The factors
+$`\lambda`$ and the equations are those of Saitow et al. (Eqs. 47, 50 and 51, Table III).
+
+The Davidson correction of the MRCI is $`(1-c_0^2)E_c`$ with
+$`c_0^2 = 1/\langle\Psi|\Psi\rangle`$ (`c0` is this weight), as in ORCA. Saitow et al. use
+other forms, among them the renormalized one $`(1-c_0^2)E_c/c_0^2`$, which is larger in
+magnitude. Their "+Q" energies are therefore not comparable with `e_davidson`.
+Sivalingam et al. apply no size-consistency correction.
 
 The code derives $`\langle\Phi_P|H|\Phi_Q\rangle`$ with the operator algebra of
 `mrpt2_sym`. Active strings hold at most four $`E`$ operators, that is, up to
@@ -78,8 +83,39 @@ The ORCA runs used `D3TPre 0` and `D4TPre 0`. The comparison takes the
 orbitals of ORCA. Independently converged CASSCF orbitals changed the
 energies by about 1e-8 Eh, since the energy is linear in an orbital error.
 
+### Published values
+
+HF, full valence CAS(8,5), def2-TZVP, compared with Table VII of Sivalingam et al. (2016).
+UC is the uncontracted MRCI of `electrolites.mrci`. The core is frozen here. The article does
+not state its choice. Correlating the core changes the UC values by 0.0003 Å, 0.005 eV and 6 cm⁻¹.
+
+| | $`R_e`$ (Å) | $`D_0`$ (eV) | $`\omega_e`$ (cm⁻¹) |
+|---|---:|---:|---:|
+| UC, article | 0.9222 | 5.52 | 4246.6 |
+| UC, here | 0.9207 | 5.51 | 4147 |
+| FIC, article | 0.9211 | 5.48 | 4266.3 |
+| FIC, here | 0.9194 | 5.48 | 4167 |
+| FIC − UC, article | −0.0011 | −0.04 | +19.7 |
+| FIC − UC, here | −0.0013 | −0.03 | +20 |
+
+The dissociation energies and the effect of the contraction agree. $`\omega_e`$ is about
+100 cm⁻¹ lower here for both methods. The article fits a polynomial of ninth order
+to a curve whose range is not given. Such fits to our UC curve change $`\omega_e`$ by up to
+50 cm⁻¹ with the range, so the fit explains only a part.
+The FIC curve here is the UC curve (nine points) plus a parabola through the FIC − UC differences
+at 0.881, 0.921 and 0.961 Å.
+
+N₂ with CAS(6,6) is not reproduced: $`R_e`$ = 1.1026 Å and $`\omega_e`$ = 2347 cm⁻¹ here (FIC at three
+distances, frozen core), 1.0990 Å and 2419 cm⁻¹ in the article. The frequency deviates in the same
+direction as for HF. The cause is open. $`D_0`$ of N₂ was not computed.
+
 ## Limits
 
+- `nfrozen` freezes the first orbitals of the reference. If active orbitals are doubly occupied,
+  the CASSCF energy does not fix the rotation between them and the core. The 1s orbital can then be mixed
+  with a valence orbital. For HF at 10 Å this raised the energy by 53 mEh. Separate
+  the core orbitals, for example with the Fock matrix in the doubly occupied space,
+  before a frozen-core calculation.
 - One reference state at a time: no coupling between roots of the same spin, no
   transition densities and no spin-orbit coupling.
 - `max_cas = 8`, and all molecular-orbital integrals are held in memory.
@@ -89,6 +125,9 @@ energies by about 1e-8 Eh, since the energy is linear in an orbital error.
 - The ACPF equations may lack a stable solution when the reference is
   poor. For triplet BeH2 with CAS(2,2) in STO-3G ACPF does not converge, while
   the other three methods do. `converged` is then False.
+- The reference coefficients do not relax. The strongly contracted MRCI of Sivalingam et al.
+  and the cumulant approximation of the four-particle density of Saitow et al. are not
+  implemented.
 - FIC-DDCI3, FIC-MRCC and RIC-MRCC are not implemented. FIC-NEVPT3 and NEVPT4(SD) are in
   [M5_FIC_NEVPT.md](M5_FIC_NEVPT.md).
 
@@ -96,7 +135,8 @@ energies by about 1e-8 Eh, since the energy is linear in an orbital error.
 
 - ORCA 7.0 manual, section 3.13.6.
 - K. Sivalingam, M. Krupicka, A. A. Auer, F. Neese, J. Chem. Phys. 145, 054104 (2016),
-  [10.1063/1.4959029](https://doi.org/10.1063/1.4959029). It was not read.
+  [10.1063/1.4959029](https://doi.org/10.1063/1.4959029): contraction, function classes and
+  published energies. It was read.
 - M. Saitow, Y. Kurashige, T. Yanai, J. Chem. Phys. 139, 044118 (2013),
-  [10.1063/1.4816627](https://doi.org/10.1063/1.4816627), cited by the manual for
-  the CEPA(0), ACPF and AQCC variants. It was not read.
+  [10.1063/1.4816627](https://doi.org/10.1063/1.4816627): CEPA(0), ACPF and AQCC variants.
+  It was read.

@@ -270,6 +270,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [DLPNO hyperfine tensors](docs/M5_DLPNO_HFC.md) | `dlpno_hfc` [E] | DLPNO-CCSD spin densities, hyperfine and electric field gradient tensors |
 | [Cluster in molecule](docs/M5_CIM.md) | `cim` [E] | RHF energies with MP2, CCSD(T) and DLPNO-CCSD(T) clusters |
 | [CCSD polarizabilities](docs/M3_CC_POLARIZABILITY.md) | `cc_polarizability` [E] | Static, real and imaginary frequencies, orbital-unrelaxed |
+| [CCSD magnetic properties](docs/M6_CC_MAGNETIC.md) | `cc_magnetic` [E] | Shieldings, g, hyperfine, spin–spin D and Fermi-contact J, small molecules |
 | [Continuum solvation of correlated methods](docs/M3_SOLVENT_CORR.md) | `solvent_corr` [E] | MP2, double hybrids, OO-MP2 and RPA with gradients, CCSD(T) energies in four coupling schemes |
 | [MP2 and double-hybrid magnetic properties](docs/M3_MP2_MAGNETIC.md) | `mp2_magnetic` [E] | GIAO NMR and g tensors, hyperfine and field gradients |
 | G0W0 quasiparticle energies (analytic continuation) | `enable('gw')` [E] | 8–13x |
@@ -373,6 +374,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [CASSCF linear response](docs/M4_MCRPA.md) (MC-RPA, MC-TDA) | `mcrpa.run(mc, nstates=5)`, `mcrpa.polarizability(mc, omega)` [E] | Excitation energies, strengths, transition orbitals, core window and dynamic polarizabilities on CPU or GPU |
 | [RAS and ORMAS](docs/M4_ORMAS.md) | `ormas` [E] | CI and CASSCF with occupation restrictions |
 | [Selected CI](docs/M4_SELECTED_CI.md) | `selected_ci.SelectedCI` [E] | CASCI and CASSCF solver with PT2 and extrapolation |
+| [NEVPT2 on selected CI](docs/M4_SCI_NEVPT2.md) | `sci_nevpt2.SCINEVPT2` [E] | FIC and SC energies without the full determinant space, CPU and GPU |
 | [CASCI, CASSCF and NEVPT2 in PCM](docs/M3_CAS_CPCM.md) | `cas_pcm` [E] | Variational coupling, vertical excitations |
 | [CASPT2-K](docs/M5_CASPT2K.md) | `caspt2k.CASPT2K` [E] | CPU/GPU, exact or fitted integrals, shifts, MS-CASPT2-K |
 | [FIC-NEVPT3, NEVPT4(SD), NEVPTX](docs/M5_FIC_NEVPT.md) | `fic_nevpt` [E] | Energies, up to eight active orbitals |

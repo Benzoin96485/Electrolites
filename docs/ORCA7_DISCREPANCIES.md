@@ -2248,6 +2248,9 @@ the linked document. Unless stated, the internal cause in ORCA is unknown.
 | [3c composites](M6_COMPOSITE_3C.md) | The d exponents of B and F are exchanged, up to 6e-3 Eh. HF-3c for In to Xe uses other core potentials. | The article and ORCA's manual list the order used here. |
 | [DLPNO-F12](M5_DLPNO_F12.md) | Two distant waters differ by 1.1e-6 Eh with default domains. Plain `-F12` keywords use approximation C, D is recommended. | Vanishes with a zero domain threshold, not traced. |
 | [Short-range PBE](M4_CAS_SRDFT.md) | Energies differ from ours by about 0.02 mEh. | Probably the rounded b = 0.21951 printed in the original articles. We use the PBE constants. |
+| [IH-FSMR](M3_STEOM.md) | Frozen-core N₂ is about 1 mEh too low. | Our values are those printed by Meissner. Origin in ORCA unknown. |
+| [SC-NEVPT2 on ICE](M4_SCI_NEVPT2.md) | Water CAS(8,8) at TGen 1e-2 differs by 1.2e-4 Eh from the full-rank energy. | With `CASCI_Approx true` ORCA equals the reduced commutator formulas. Neither setting is full rank. |
+| [CCSD g tensor](M6_CC_MAGNETIC.md) | With our centre of spin density as gauge origin NH₂ differs by 105 ppm and CN by 490 ppm. | ORCA does not document its centre. With its printed origin we agree within 0.05 ppm, excluding the two-electron gauge term, which is defined differently. |
 | [Decomposition of J](M3_EXCHANGE_ANALYSIS.md) | For [HFH]⁻ with PBE the frozen-core energy equals the fully relaxed one, so the kinetic term is −6032 instead of −5044 cm⁻¹. | An angle scan confirms our minimum. Six HF cases agree within 9e-10 Eh. |
 
 The same work found errors in reference codes: missing long-range exchange
