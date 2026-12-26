@@ -2460,6 +2460,15 @@ to less than 0.32 μEh. At the shared T† input, an independent
 exclude both effects alone as explanations. An additional approximation
 or different equation convention remains possible.
 
+For CAS(1,1), [subtracting a quadratic SXD term](M5_MR_EOM_SXD.md)
+brings the largest error in 60 additional final energies below
+2 × 10⁻¹⁰ Eh. All 770 printed amplitude magnitudes agree within
+rounding. The CCPT comparison with unchanged amplitudes isolates a
+contribution to the Hamiltonian itself. The direct Fock calculation
+agrees with the unmodified KM equations and independently recovers
+this residual at the alternative solution. The compatible convention
+is optional. These results alone do not establish a defect in ORCA.
+
 The [12-orbital state-averaged H₆ control](M5_MR_EOM.md#larger-unselected-spaces)
 gives T-CC roots within 4.1 × 10⁻¹⁰ Eh. With an initial SXD norm
 squared of 0.026552268 in both calculations, the first residuals
