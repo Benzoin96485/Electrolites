@@ -2233,6 +2233,7 @@ the linked document. Unless stated, the internal cause in ORCA is unknown.
 | [ct-MC-PDFT with CI](M4_CAS_SRDFT.md) | CI-ctPBE and CI-ctPBE0 differ by up to 6 and 13 mEh. | A missing derivative with respect to the on-top density reproduces the difference. |
 | [gCP beyond Ca](M6_COMPOSITE_3C.md) | The correction differs by 2e-4 to 7e-3 Eh. ORCA's 3c basis also has d exponents of B and F exchanged relative to the article. | Open for gCP: the exponents of the original article were not available. |
 | [ADLD(NL)](M3_ADLD.md) | Atomic terms differ by up to 1e-3 Eh while the sums agree within 5e-7 Eh. | ORCA's atomic weights are not documented. Its own values change with the grid. |
+| [LED atomic dispersion](M3_ADLD.md) | Benzene–Li⁺ atoms differ by 3 to 11% at TightPNO. | Pair truncation. For cc-pVDZ small cutoffs reduce the difference to 0.3%. Which cutoff is responsible is unknown. |
 | [openCOSMO-RS](M6_COSMORS.md) | No ring atoms are passed on, which omits the ring term (1.58 kcal/mol for benzene). | `rings=0` reproduces ORCA. |
 | [DROP cavities](M3_CAVITY_TERMS.md) | Areas differ by 0.009 to 0.58 bohr² in 5 of 50 ambiguous geometries. The softmax parameter is 0.005, the article prints 0.05. | ORCA lacks projections that our search finds. The other 45 agree. |
 | [Cavitation energy](M3_CAVITY_TERMS.md) | ORCA's values follow from the denominator 4π(R_I + R_S)², the article prints 4πR_I². | With the former we agree within 1.2e-9 Eh in water. |
