@@ -2254,6 +2254,7 @@ the linked document. Unless stated, the internal cause in ORCA is unknown.
 | [CCSD g tensor](M6_CC_MAGNETIC.md) | With our centre of spin density as gauge origin NH₂ differs by 105 ppm and CN by 490 ppm. | ORCA does not document its centre. With its printed origin we agree within 0.05 ppm, excluding the two-electron gauge term, which is defined differently. |
 | [NMR spectra](M3_NMR_SPECTRUM.md) | `orca_nmrspectrum` gives an AB separation of sqrt(Δν² + J²/4) and equal intensities. | Exact diagonalization gives sqrt(Δν² + J²) and the roof effect. ORCA's lines match a Hamiltonian with half the flip-flop term within 0.004 Hz. |
 | [Decomposition of J](M3_EXCHANGE_ANALYSIS.md) | For [HFH]⁻ with PBE the frozen-core energy equals the fully relaxed one, so the kinetic term is −6032 instead of −5044 cm⁻¹. | An angle scan confirms our minimum. Six HF cases agree within 9e-10 Eh. |
+| [Decomposition of J, Mn(IV) dimer](M3_EXCHANGE_ANALYSIS.md) | The spin polarization term is −225.7 instead of 38.0 cm⁻¹ with B3LYP. | ORCA's constrained energy equals its relaxed energy within 2e-10 Eh, so its magnetic orbitals were not frozen. The other terms agree within 0.05 cm⁻¹. |
 
 The same work found errors in reference codes: missing long-range exchange
 in the restricted `gen_response(hermi=2)` of GPU4PySCF 1.8.1, mixing of

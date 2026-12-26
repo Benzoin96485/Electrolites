@@ -388,7 +388,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [SCF response for EPR](docs/M3_EPR_RESPONSE.md) | `epr_response` [E] | g tensors, hyperfine SOC and gauge terms, zero-field splitting |
 | [Magnetic anisotropy](docs/M3_ANISO.md) | `aniso` [E] | Pseudospin Hamiltonians, crystal field, coupled centers |
 | [Magnetism of correlated CAS states](docs/M5_CAS_MAGNETIC.md) | `cas_magnetic` [E] | SOC, D, g, A, magnetization and susceptibility with NEVPT2, CASPT2, AC0, DCD-CAS(2) and MRCI |
-| [Exchange networks](docs/M3_EXCHANGE_ANALYSIS.md) | `exchange_analysis` [E] | Spin levels, projected hyperfine tensors, UCO overlaps and decomposition of J |
+| [Exchange networks](docs/M3_EXCHANGE_ANALYSIS.md) | `exchange_analysis` [E] | Spin levels, projected J and hyperfine tensors, decomposition and recomposition of J, stability checks |
 | [Anharmonic vibrations](docs/M3_VPT2.md) | `anharmonic` [E] | VPT2, GVPT2 and NEARIR |
 | [NPA, NBO and NLMO](docs/M3_NBO.md) | `nbo` [E] | Donor–acceptor energies and deletions, 1985 definition |
 | [Natural chemical shielding](docs/M3_NCS.md) | `ncs` [E] | GIAO shieldings by NBO, NLMO and MO, RHF/UHF/RKS/UKS |
