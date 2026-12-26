@@ -1,0 +1,316 @@
+"""Small-space multireference EOM-CC and EOM-CCPT spectra (roadmap H09).
+
+    from electrolites import mr_eom
+    result = mr_eom.kernel(mc, {0: 3, 1: 1}, level='U')
+    print(result.e_tot, result.excitation_ev)
+
+The reference is a solved real, restricted CASCI or CASSCF. The root keys
+are spins S as in electrolites.mrci. Energies are in Hartree. See
+docs/M5_MR_EOM.md for conventions and the measured ORCA differences.
+"""
+
+from dataclasses import dataclass
+from math import comb
+from numbers import Integral, Real
+
+import numpy as np
+from pyscf import ao2mo, fci, scf
+from pyscf.data.nist import HARTREE2EV
+
+from ._mr_eom_algebra import Algebra
+from ._mr_eom_steps import Step, Transform
+from ._population import host, real_array
+from .mrci import _count, _internal_matrix, _spin_square
+
+__all__ = ["kernel", "Result", "State", "Step"]
+
+_CLASSES = {
+    "T": ((0, 0), (1, 0), (0, 1), (2, 0), (1, 1), (2, 1)),
+    "SXD": ((0, 0), (1, 0), (0, 1), (2, 0)),
+    "U": ((0, 0), (1, 0), (0, 1)),
+}
+
+
+@dataclass(frozen=True)
+class State:
+    """Normalized EOM eigenvector in M_S=S. Bits are alpha then beta."""
+
+    spin: float
+    root: int
+    energy: float
+    codes: np.ndarray
+    coefficients: np.ndarray
+    weights: dict
+
+    @property
+    def ref_weight(self):
+        return self.weights[0, 0]
+
+
+@dataclass(frozen=True)
+class Result:
+    """One state-universal Hamiltonian, shared by all requested spin blocks."""
+
+    level: str
+    ccpt: bool
+    reference_energy: float
+    steps: tuple[Step, ...]
+    states: tuple[State, ...]
+    dimensions: dict
+    cas_energies: dict
+    constant: float
+    h1: np.ndarray
+    eri: np.ndarray
+
+    @property
+    def e_tot(self):
+        """Energies in spin request order, sorted within each spin."""
+        return np.asarray([s.energy for s in self.states])
+
+    @property
+    def excitation_ev(self):
+        """Energy differences from the lowest returned eigenstate in eV."""
+        energies = self.e_tot
+        return (energies - energies.min()) * HARTREE2EV
+
+
+def _real(x, name):
+    return real_array(np, host(x), name)
+
+
+def _integrals(mc, frozen):
+    mol = mc.mol
+    if hasattr(mol, "lattice_vectors"):
+        raise NotImplementedError("MR-EOM is molecular only")
+    if not np.all(getattr(mc, "converged", True)) or mc.ci is None:
+        raise ValueError("Converge the CAS reference before MR-EOM")
+    c = _real(mc.mo_coeff, "orbitals")
+    if c.ndim != 2 or c.shape[0] != mol.nao:
+        raise NotImplementedError("MR-EOM requires one restricted spatial orbital set")
+    if (
+        not isinstance(frozen, Integral)
+        or isinstance(frozen, bool)
+        or not 0 <= frozen <= mc.ncore
+    ):
+        raise ValueError(
+            "frozen must count a leading subset of doubly occupied orbitals"
+        )
+    n = c.shape[1] - frozen
+    if not 2 <= n <= 7:
+        raise ValueError(
+            "The rank-four MR-EOM solver supports 2 to 7 unfrozen orbitals"
+        )
+    if not np.allclose(
+        c.T @ mol.intor_symmetric("int1e_ovlp") @ c,
+        np.eye(c.shape[1]),
+        atol=1e-8,
+        rtol=0.0,
+    ):
+        raise ValueError("Reference MOs are not orthonormal")
+    h = _real(mc.get_hcore(), "core Hamiltonian")
+    e = float(mol.energy_nuc())
+    if frozen:
+        d = 2 * c[:, :frozen] @ c[:, :frozen].T
+        j, k = scf.hf.get_jk(mol, d)
+        v = j - 0.5 * k
+        e += np.sum(d * (h + 0.5 * v))
+        h = h + v
+    c = c[:, frozen:]
+    eri = ao2mo.restore(1, ao2mo.kernel(mol, c), n)
+    return e, c.T @ h @ c, eri.transpose(0, 2, 1, 3)
+
+
+def _electron_counts(shape, ncas, nelecas):
+    """State-average mixes can have different M_S for the same spatial CAS."""
+    n = sum(nelecas)
+    options = [nelecas] + [(n - i, i) for i in range(n // 2 + 1) if n - i <= ncas]
+    for na, nb in options:
+        if shape == (comb(ncas, na), comb(ncas, nb)):
+            return int(na), int(nb)
+    raise ValueError("Need full alpha/beta determinant CI tensors for the stated CAS")
+
+
+def _ensemble(mc, h, w, nc, no):
+    """Construct the spin-free RDMs and check each root against the CAS Hamiltonian."""
+    ncas = mc.ncas
+    if not 0 < sum(mc.nelecas) < 2 * ncas:
+        raise ValueError("Need an active space with both electrons and holes")
+    ci = list(mc.ci) if isinstance(mc.ci, (list, tuple)) else [mc.ci]
+    weights = _real(getattr(mc, "weights", [1.0]), "state weights")
+    if (
+        weights.shape != (len(ci),)
+        or np.any(weights < 0.0)
+        or abs(weights.sum() - 1.0) > 1e-9
+    ):
+        raise ValueError("Need normalized nonnegative weights for all reference roots")
+    a = slice(nc, no)
+    f = h + 2 * np.einsum("piqi->pq", w[:, :nc, :, :nc])
+    f -= np.einsum("piiq->pq", w[:, :nc, :nc, :])
+    eri = w[a, a, a, a].transpose(0, 2, 1, 3)
+    d = np.zeros_like(h)
+    d[:nc, :nc] = np.eye(nc) * 2.0
+    pair = np.zeros_like(eri)
+    for weight, root in zip(weights, ci):
+        x = _real(root, "CAS vector")
+        ne = _electron_counts(x.shape, ncas, mc.nelecas)
+        if abs(np.linalg.norm(x) - 1) > 1e-8:
+            raise ValueError("Each reference CI vector must have unit norm")
+        h2 = fci.direct_spin1.absorb_h1e(f[a, a], eri, ncas, ne, 0.5)
+        sigma = fci.direct_spin1.contract_2e(h2, x, ncas, ne)
+        if np.linalg.norm(sigma - np.vdot(x, sigma) * x) > 1e-6:
+            raise ValueError(
+                "Reference is not a CAS eigenstate of the supplied orbitals"
+            )
+        d1, d2 = fci.direct_spin1.make_rdm12(x, ncas, ne)
+        d[a, a] += weight * d1
+        pair += weight * d2
+    dm2 = np.einsum("pr,qs->pqrs", d, d) - 0.5 * np.einsum("ps,qr->pqrs", d, d)
+    dm2[a, a, a, a] = pair.transpose(0, 2, 1, 3)
+    return d, dm2
+
+
+def _spaces(n, nc, no, ne, roots, level):
+    """Enumerate the selected classes and build spin projectors once."""
+    if not isinstance(roots, dict) or not roots:
+        raise ValueError("roots must be a nonempty {spin: count} mapping")
+    classes = _CLASSES[level]
+    core = (1 << nc) - 1
+    virt = (1 << n) - (1 << no)
+    for spin, nr in roots.items():
+        if (
+            not isinstance(spin, Real)
+            or isinstance(spin, bool)
+            or not np.isfinite(spin)
+            or not 0 <= spin <= min(ne, 2 * n - ne) * 0.5
+            or (ne * 0.5 - spin) % 1
+        ):
+            raise ValueError(f"Spin {spin} is incompatible with the electron count")
+        if not isinstance(nr, Integral) or isinstance(nr, bool) or nr <= 0:
+            raise ValueError("Each requested root count must be a positive integer")
+        na, nb = int(ne * 0.5 + spin), int(ne * 0.5 - spin)
+        a, b = (
+            fci.cistring.make_strings(range(n), k).astype(np.uint64) for k in (na, nb)
+        )
+        det = (a[:, None] | (b << n)).ravel()
+        nh = 2 * nc - _count(det & (core | (core << n)))
+        nv = _count(det & (virt | (virt << n)))
+        groups = {key: (nh == key[0]) & (nv == key[1]) for key in classes}
+        keep = np.any(list(groups.values()), axis=0)
+        masks = {k: sel[keep] for k, sel in groups.items()}
+        det = det[keep]
+        ss = _spin_square(det, n, (na, nb)).toarray()
+        # S^2 preserves each class. Separate the reference so that the CAS
+        # principal submatrix remains identifiable in a degenerate spin space.
+        projectors = []
+        for sel in masks.values():
+            e, v = np.linalg.eigh(ss[np.ix_(sel, sel)])
+            good = abs(e - spin * (spin + 1)) < 1e-8
+            block = np.zeros((len(det), good.sum()))
+            block[sel] = v[:, good]
+            projectors.append(block)
+        u = np.column_stack(projectors)
+        if nr > u.shape[1]:
+            raise ValueError(
+                f"Requested {nr} roots for spin {spin}, only {u.shape[1]} available"
+            )
+        yield spin, nr, det, masks, u, projectors[0].shape[1]
+
+
+def _diagonalize(spaces, constant, h1, eri):
+    states, dimensions, cas = [], {}, {}
+    for spin, nr, det, masks, u, reference_dim in spaces:
+        h = _internal_matrix(det, len(h1), h1, eri)
+        sub = u.T @ (h @ u)
+        dimensions[spin] = len(sub)
+        cas[spin] = np.linalg.eigvalsh(sub[:reference_dim, :reference_dim]) + constant
+        e, v = np.linalg.eigh(sub)
+        coeff = u @ v[:, :nr]
+        for i, x in enumerate(coeff.T):
+            weights = {k: float(x[m] @ x[m]) for k, m in masks.items()}
+            states.append(
+                State(float(spin), i, float(e[i] + constant), det, x, weights)
+            )
+    return tuple(states), dimensions, cas
+
+
+def kernel(
+    mc,
+    roots,
+    *,
+    level="U",
+    ccpt=False,
+    frozen=0,
+    tol=1e-8,
+    max_cycle=100,
+    singular_pt=0.0,
+    u_threshold=0.05,
+    ccpt_singles="orca7",
+):
+    """Compute state-universal MR-EOM spectra from a solved CAS reference.
+
+    level='T', 'SXD', 'U' stops after T|Td, T|Td|SXD or T|Td|SXD|U.
+    ccpt=True estimates T and SXD perturbatively. U remains iterative.
+    ccpt_singles='ekt' uses only the EKT term for active singles.
+    singular_pt>0 holds low-occupation active T pairs at a projected EKT estimate.
+    u_threshold selects active hole pairs for U. This small-space solver
+    uses exact molecular integrals and at most seven unfrozen spatial MOs.
+    """
+    if level not in _CLASSES:
+        raise ValueError("level must be T, SXD or U")
+    if not isinstance(ccpt, bool) or ccpt_singles not in ("orca7", "ekt"):
+        raise ValueError("Use ccpt=True or False and ccpt_singles='orca7' or 'ekt'")
+    if (
+        not isinstance(max_cycle, Integral)
+        or isinstance(max_cycle, bool)
+        or max_cycle <= 0
+        or not np.isfinite(tol)
+        or tol <= 0
+    ):
+        raise ValueError("tol and max_cycle must be positive")
+    if not (0 <= singular_pt <= 1 and 0 < u_threshold <= 1):
+        raise ValueError(
+            "singular_pt and u_threshold must lie in [0,1], u_threshold > 0"
+        )
+    if ccpt and singular_pt:
+        raise ValueError("singular_pt is only defined for iterative T")
+    e, h, w = _integrals(mc, frozen)
+    n, nc = len(h), mc.ncore - frozen
+    no = nc + mc.ncas
+    ne = 2 * nc + sum(mc.nelecas)
+    spaces = list(_spaces(n, nc, no, ne, roots, level))
+    d, pair = _ensemble(mc, h, w, nc, no)
+    g = Algebra(n, d, pair)
+    km = g.normal([np.array([e]), g.one(h), g.two(w)])
+    reference = float(km[0][0])
+    if abs(reference - float(mc.e_tot)) > 1e-6:
+        raise ValueError(
+            "The CAS energy does not match the conventional-integral Hamiltonian"
+        )
+    t = Transform(g, km, nc, no)
+    steps = []
+    for name in _CLASSES:
+        if name == "U":
+            km = t.symmetrize(km, "SXD")
+        km, step = t.solve(
+            km,
+            name,
+            not ccpt or name == "U",
+            tol,
+            max_cycle,
+            singular_pt,
+            u_threshold,
+            ccpt_singles,
+        )
+        steps.append(step)
+        if name == "T":
+            km = t.adjoint(km, step)
+        if level == name:
+            break
+    bare = g.bare(t.symmetrize(km, level))
+    constant = float(bare[0][0])
+    h1 = bare[1][g.ia]
+    eri = bare[2][g.iab].transpose(0, 2, 1, 3)
+    states, dimensions, cas = _diagonalize(spaces, constant, h1, eri)
+    return Result(
+        level, ccpt, reference, tuple(steps), states, dimensions, cas, constant, h1, eri
+    )
