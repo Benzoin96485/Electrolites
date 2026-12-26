@@ -85,37 +85,42 @@ energies by about 1e-8 Eh, since the energy is linear in an orbital error.
 
 ### Published values
 
-HF, full valence CAS(8,5), def2-TZVP, compared with Table VII of Sivalingam et al. (2016).
-UC is the uncontracted MRCI of `electrolites.mrci`. The core is frozen here. The article does
-not state its choice. Correlating the core changes the UC values by 0.0003 Å, 0.005 eV and 6 cm⁻¹.
+HF with CAS(8,5) and N₂ with CAS(6,6) in def2-TZVP, compared with Tables VI and VII of Sivalingam
+et al. (2016). UC is the uncontracted MRCI of `electrolites.mrci`. The FIC energies
+are from ORCA 7.0.0. They agree with this module as shown below.
 
-| | $`R_e`$ (Å) | $`D_0`$ (eV) | $`\omega_e`$ (cm⁻¹) |
-|---|---:|---:|---:|
-| UC, article | 0.9222 | 5.52 | 4246.6 |
-| UC, here | 0.9207 | 5.51 | 4147 |
-| FIC, article | 0.9211 | 5.48 | 4266.3 |
-| FIC, here | 0.9194 | 5.48 | 4167 |
-| FIC − UC, article | −0.0011 | −0.04 | +19.7 |
-| FIC − UC, here | −0.0013 | −0.03 | +20 |
+| | $`R_e`$ (Å) | $`D_0`$ (eV) | $`\omega_e`$ (cm⁻¹) | $`\omega_ex_e`$ (cm⁻¹) |
+|---|---:|---:|---:|---:|
+| HF, UC, article | 0.9222 | 5.52 | 4246.6 | 101.8 |
+| same energies and fit as the article | 0.9222 | 5.52 | 4246.6 | 101.8 |
+| local fit | 0.9204 | 5.51 | 4153.5 | 92.7 |
+| HF, FIC, article | 0.9211 | 5.48 | 4266.3 | 100.8 |
+| same energies and fit as the article | 0.9211 | 5.49 | 4266.1 | 100.7 |
+| local fit | 0.9192 | 5.48 | 4173.7 | 92.3 |
+| N₂, FIC, article | 1.0990 | 9.33 | 2419.0 | 16.7 |
+| same energies and fit as the article | 1.0990 | 9.34 | 2418.8 | 16.7 |
+| local fit | 1.1012 | 9.30 | 2351.4 | 14.4 |
 
-The dissociation energies and the effect of the contraction agree. $`\omega_e`$ is about
-100 cm⁻¹ lower here for both methods. The article fits a polynomial of ninth order
-to a curve whose range is not given. Such fits to our UC curve change $`\omega_e`$ by up to
-50 cm⁻¹ with the range, so the fit explains only a part.
-The FIC curve here is the UC curve (nine points) plus a parabola through the FIC − UC differences
-at 0.881, 0.921 and 0.961 Å.
+Three details of the setup are needed for this agreement. We inferred the last two.
 
-N₂ with CAS(6,6) is not reproduced: $`R_e`$ = 1.1026 Å and $`\omega_e`$ = 2347 cm⁻¹ here (FIC at three
-distances, frozen core), 1.0990 Å and 2419 cm⁻¹ in the article. The frequency deviates in the same
-direction as for HF. The cause is open. $`D_0`$ of N₂ was not computed.
+- **All electrons are correlated.** The article gives 12.94 million functions for UC-MRCI of
+  N₂. The count is 12.946 million with all electrons and 4.0 million with a frozen core.
+- **The fit is global.** The distances can be read from Figures 3 and 4: 19 points up to 4 Å.
+  A polynomial with nine coefficients (degree 8) through all of them gives the published values. Degree
+  9 gives 2356 cm⁻¹ for N₂.
+- **The masses are integers** (1 and 19). This raises $`\omega_e`$ of HF by 16 cm⁻¹.
+
+The published constants thus contain the error of the global fit, which misses the N₂ energies
+by 1.6 mEh (rms). The local fit (0.75 to 1.35 Å, degree 8, exact masses) is the better value for the method. It
+lowers $`\omega_e`$ by 67 cm⁻¹ for N₂ and by 92 cm⁻¹ for HF.
+`benchmarks/fic_mrci_curves.py` prints the table.
+
+ORCA and this module agree for N₂ with a frozen core at 1.059, 1.099 and 1.139 Å within 2e-8 Eh.
 
 ## Limits
 
-- `nfrozen` freezes the first orbitals of the reference. If active orbitals are doubly occupied,
-  the CASSCF energy does not fix the rotation between them and the core. The 1s orbital can then be mixed
-  with a valence orbital. For HF at 10 Å this raised the energy by 53 mEh. Separate
-  the core orbitals, for example with the Fock matrix in the doubly occupied space,
-  before a frozen-core calculation.
+- `nfrozen` freezes the first orbitals of the reference. They can be mixed with doubly occupied
+  active orbitals. This is checked, see [M5_FROZEN_CORE.md](M5_FROZEN_CORE.md).
 - One reference state at a time: no coupling between roots of the same spin, no
   transition densities and no spin-orbit coupling.
 - `max_cas = 8`, and all molecular-orbital integrals are held in memory.

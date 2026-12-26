@@ -1268,7 +1268,8 @@ class CASPT2(lib.StreamObject):
             log.info('%s: spin contamination removed from the CAS '
                      'vector: %.2e', self.__class__.__name__, removed)
         mo, ci, f, h = self.canonicalize(mo, ci)
-        check_frozen(f, nf, ncore, ncas, self._fock_dm1(mo, ci))
+        if nf:
+            check_frozen(f, nf, ncore, ncas, self._fock_dm1(mo, ci))
         nmo = mo.shape[1]
         nc, n, nv = ncore - nf, ncas, nmo - nocc
         corr = slice(nf, nmo)
