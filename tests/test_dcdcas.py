@@ -192,6 +192,33 @@ def test_avoided_crossing():
     assert 0 < np.argmin(gaps) < 5
 
 
+def test_published_lif_gaps():
+    """Pathak, Lang and Neese (2017), Table IV: the smallest gap of LiF, CAS(2,2)/
+    def2-TZVP, for the four variants, at the printed distances."""
+    ref = {5.65: (False, 'e_dressed', .20), 5.80: (False, 'e_tot', .12),
+           5.70: (True, 'e_dressed', .18), 5.85: (True, 'e_tot', .13)}
+    mo = mol0 = None
+    for r in sorted(ref):
+        mol = gto.M(atom=f'Li 0 0 0; F 0 0 {r}', basis='def2-tzvp', verbose=0)
+        mf = scf.RHF(mol).run()
+        mc = mcscf.CASSCF(mf, 2, 2).state_average_([.5, .5])
+        mc.fix_spin_(ss=0)
+        mc.conv_tol = 1e-9
+        if mo is None:                          # F 2p sigma and Li 2s
+            sc = abs(mf.get_ovlp() @ mf.mo_coeff)
+            p = np.argmax(sc[mol.search_ao_label('F 2pz')][:, :6].sum(axis=0))
+            s = np.argmax(sc[mol.search_ao_label('Li 2s')][:, 6:12].sum(axis=0))
+            guess = mcscf.sort_mo(mc, mf.mo_coeff, [p + 1, s + 7])
+        else:
+            guess = mcscf.project_init_guess(mc, mo, prev_mol=mol0)
+        mc.kernel(guess)
+        assert mc.converged
+        mo, mol0 = mc.mo_coeff, mol
+        dedicated, energy, gap = ref[r]
+        block = dcdcas2(mc, difference_dedicated=dedicated).blocks[0.]
+        assert abs(np.diff(getattr(block, energy)[:2])[0] * 27.21139 - gap) < .006
+
+
 def test_input_checks():
     mc = cas(2, 2, 0)
     for kw in (dict(spins=[.5]), dict(spins=[2.]), dict(order=-1), dict(nfrozen=9),
