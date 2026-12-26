@@ -41,8 +41,9 @@ def _angular_grid(ell):
 
 def _ylm(xyz, ell):
     """Orthonormal real harmonics (npoint, 2l+1) in PySCF's AO order."""
-    if ell == 0:                              # cart2sph drops this factor
-        return np.full((len(xyz), 1), (4*np.pi)**-.5)
+    if ell < 2:                               # cart2sph drops these factors
+        return ((4*np.pi)**-.5 * np.ones((len(xyz), 1)) if ell == 0
+                else (3/(4*np.pi))**.5 * xyz)
     return gto.mole.cart2sph(ell, normalized='sp').T.dot(np.array(
         [xyz[:, 0]**i * xyz[:, 1]**j * xyz[:, 2]**(ell-i-j)
          for i in range(ell, -1, -1) for j in range(ell-i, -1, -1)])).T
@@ -294,7 +295,9 @@ class ManifoldSolver:
 
 
 def shell_orbitals(mol, active, atom, shell='d'):
-    """Rotate active orbitals onto the real d or f functions of one atom.
+    """Rotate active orbitals onto the real functions of a shell of one atom.
+
+    shell is 'd' or 'f', or any angular momentum as an integer.
 
     One radial combination of the atom's AO shells is chosen to maximize the
     summed squared overlap with the active space. The orthogonal rotation is
@@ -302,7 +305,7 @@ def shell_orbitals(mol, active, atom, shell='d'):
     order (that of the AOs) and all phases. Returns the orbitals and the
     singular values of the overlap (1 = pure metal function).
     """
-    ell = _shell(shell)
+    ell = shell if isinstance(shell, int) else _shell(shell)
     norb = 2*ell + 1
     if mol.cart:
         raise ValueError('AILFT needs spherical basis functions')
@@ -314,7 +317,7 @@ def shell_orbitals(mol, active, atom, shell='d'):
              if mol.bas_atom(b) == atom and mol.bas_angular(b) == ell
              for c in range(mol.bas_nctr(b))]
     if not first:
-        raise ValueError(f'atom {atom} has no {shell} functions')
+        raise ValueError(f'atom {atom} has no functions with l={ell}')
     first = np.array(first)
     ovlp = mol.intor_symmetric('int1e_ovlp')
     if not np.allclose(active.T @ ovlp @ active, np.eye(norb), atol=1e-8, rtol=0):
@@ -382,8 +385,11 @@ class AILFT:
 
 
 def fit_zeta(z, shell='d'):
-    """(zeta, RMS error) of z ~ zeta a, where i z.s is the SOC operator."""
-    a = angular_momentum(_shell(shell))
+    """(zeta, RMS error) of z ~ zeta a, where i z.s is the SOC operator.
+
+    shell is 'd' or 'f', or a positive angular momentum as an integer.
+    """
+    a = angular_momentum(shell if isinstance(shell, int) else _shell(shell))
     z = host(z)
     if z.shape != a.shape or not np.allclose(z, -z.transpose(0, 2, 1), atol=1e-10, rtol=0):
         raise ValueError('expected three real antisymmetric matrices')
