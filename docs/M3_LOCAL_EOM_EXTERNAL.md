@@ -1,5 +1,8 @@
 # Adaptive IP and EA domains for restricted and unrestricted references
 
+See [orbital multiplets](M3_LOCAL_EOM_MULTIPLETS.md) for the optional
+root window check, interaction matrix, subspace overlaps and coverage ties.
+
 [RI driver](../electrolites/local_eom_ri.py) · [Selection](../electrolites/_local_eom_pair_selection.py) · [External model](../electrolites/_local_eom_external.py) · [Tests](../tests/test_local_eom_external.py) · [Numerical data](../benchmarks/data/local_eom_external.json)
 
 This extension addresses errors caused by projecting a charged

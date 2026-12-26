@@ -1,5 +1,8 @@
 # External determinants of spin-conserving pair EE-EOM-UCCSD
 
+See [orbital multiplets](M3_LOCAL_EOM_MULTIPLETS.md) for the optional
+root window check, interaction matrix, subspace overlaps and coverage ties.
+
 The [open-shell neutral solver](M3_LOCAL_UEE_PAIR.md) can evaluate
 omitted-pair residuals, a diagonal Fock estimate and a small effective
 matrix for the requested roots. These diagnostics and a corresponding

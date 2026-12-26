@@ -26,7 +26,9 @@ def root_warnings(energies, shifts, bounds, gap=1e-7):
                 labels.append(f'near-degenerate {name} have basis-dependent diagonal estimates')
             elif abs(d) <= bounds[i]+bounds[j]:
                 labels.append(f'external shift bounds overlap for {name}')
-            if (adjusted[j]-adjusted[i])*d < 0:
+            # Ordering has no individual meaning inside an unresolved span.
+            change = adjusted[j]-adjusted[i]
+            if abs(d) > gap and abs(change) > gap and change*d < 0:
                 labels.append(f'estimated energies exchange the order of {name}')
     return tuple(labels)
 
