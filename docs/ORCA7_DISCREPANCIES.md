@@ -2778,6 +2778,21 @@ was traced to a flat Boys direction in Electrolites. Refining the
 localization to a maximum restores the ORCA negative curvature and
 the same B selection.
 
+## DLPNO-NEVPT2 reports a total correction at the iteration limit
+
+ORCA 7.0.0 terminates normally and prints an E₂ in [three quintet
+CAS(6,5) cases](M5_DLPNO_NEVPT2_DIIS.md#iteration-limit-evidence-in-orca-700)
+where local iterations exhaust the PT limit above tolerance. For FeH₂
+and FeF₂ with `PTSettings MaxIter` of 1 and 3, none of the 51 traces
+carry a convergence mark. Their last H residuals are 7.1e−3 and
+9.3e−4 Eh. Repeating with 100 updates changes E₂ by 1.748 and
+0.148 mEh. In FeO with one DIIS vector, four traces lack a mark at
+30 steps and the difference is 2.775 nEh. The CASSCF limit stays at
+100 and all three references converge. For these inputs, check the
+individual local residuals before using the reported energy.
+Electrolites raises on an exhausted iteration limit and retains the
+trace for inspection.
+
 ## DLPNO-NEVPT2 isotope dependence and a separate He abort
 
 In [CH₂ and water at 7 Å](M5_DLPNO_NEVPT2_D.md#what-changes-in-orca-at-fixed-nuclei),
