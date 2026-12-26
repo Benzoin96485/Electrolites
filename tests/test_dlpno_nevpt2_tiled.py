@@ -57,8 +57,12 @@ def test_tiled_h_ordered_spin_sum(shape, mb):
 
 def test_gpu_h_ordered_spin_sum():
     require_gpu()
+    import cupy as cp
+
     for mb in (0.002, 0.02, 1.0):
         check_tiles((4, 7, 39), mb, "gpu")
+    with cp.cuda.Stream(non_blocking=True):
+        check_tiles((5, 9, 71), 0.005, "gpu")
 
 
 @pytest.mark.parametrize("label", ["NH2", "NH3-3", "N2-6"])

@@ -340,11 +340,12 @@ class Equation:
         self.dropped_norm = float(np.sqrt(max(rows.values()) * max(cols.values())))
         return links
 
-    def solve(self, tol, max_cycle, t_cut_fock=0.0):
+    def solve(self, tol, max_cycle, t_cut_fock=0.0, *, projector=None):
         """Preconditioned CG with the semicanonical solution as the start.
 
         The projected equation is A t = -v. Overlaps S_ij,kl = U_ij^T U_kl
-        are made on demand so there is no table of all pairwise overlaps.
+        are made on demand by default. An optional batched projector may
+        cache a bounded subset of overlaps on the retained link graph.
         """
         if not self.blocks:
             return 0.0, 0, 0.0, 0.0
@@ -358,7 +359,7 @@ class Equation:
         q = self.model.particles
         signs = self.model.parity.reshape((-1,) + (1,) * q)
 
-        def apply(x):
+        def on_demand(x):
             y = diag * x
             for key, other, f, exchange in links:
                 a, b = self.blocks[key], self.blocks[other]
@@ -370,6 +371,11 @@ class Equation:
                 y[sections[key]] += f * z.ravel()
             return y
 
+        apply = (
+            on_demand
+            if projector is None
+            else projector.prepare(self, sections, links, diag)
+        )
         x = -rhs / diag
         r = -rhs - apply(x)
         p = r / diag

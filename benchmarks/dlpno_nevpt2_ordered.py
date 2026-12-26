@@ -164,7 +164,52 @@ def audit(mc, result, mkn=1e-3, cutoff=1e-5, seed=720):
     delta = data["projected"] - result.projected["H"]
     if not abs(delta) < 1e-9:
         raise ArithmeticError(f"ordered and packed H differ by {delta:g} Eh")
-    return dict(data, difference=delta)
+    norm2_delta = data["norm"] ** 2 - result.norm_class["H"]
+    if not abs(norm2_delta) < 1e-9:
+        raise ArithmeticError(f"ordered and packed H norms differ by {norm2_delta:g}")
+    return dict(data, difference=delta, squared_norm_difference=norm2_delta)
+
+
+def verify(mc, case, label, tag, backend, sizes, check_host):
+    options = archive.water.options(tag)
+    plans = [(backend, size) for size in sizes]
+    if backend is not None and check_host:
+        plans.insert(0, (None, 0.0))
+    reference = None
+    for mode, size in plans:
+        result = dlpno_nevpt2(
+            mc,
+            nfrozen=case["nfrozen"],
+            return_spaces=True,
+            h_backend=mode,
+            h_workspace_mb=size,
+            **options,
+        )
+        if mode is not None and not result.h_plan.workspace_bytes <= size * 1e6:
+            raise ArithmeticError("projected H arrays exceed the budget")
+        print(label, tag, result.h_plan, result.timings, flush=True)
+        if reference is None:
+            reference = result
+            data = audit(mc, result, options.get("t_cut_mkn", 1e-3))
+            observed = case["results"][tag]["screen"]["H"]["projected"]
+            print(
+                label,
+                tag,
+                data,
+                "ORCA H minus ordered",
+                observed - data["projected"],
+                flush=True,
+            )
+        else:
+            delta = max(
+                abs(result.e_corr - reference.e_corr),
+                abs(result.norm - reference.norm),
+                abs(result.projected["H"] - reference.projected["H"]),
+                abs(result.norm_class["H"] - reference.norm_class["H"]),
+            )
+            if not delta < 1e-10 or reference.fock_links != result.fock_links:
+                raise ArithmeticError("inconsistent projected H solve")
+            print(label, tag, "maximum change", delta, flush=True)
 
 
 def main():
@@ -173,6 +218,9 @@ def main():
         "--suite", choices=["separation", "water", "water81"], default="separation"
     )
     parser.add_argument("--memory", type=int, default=4000)
+    parser.add_argument("--h-backend", choices=("cpu", "gpu"))
+    parser.add_argument("--workspace", nargs="+", type=float, default=[64])
+    parser.add_argument("--check-host", action="store_true")
     args = parser.parse_args()
     records = archive.load_archive(args.suite)
     if args.suite == "separation":
@@ -191,19 +239,8 @@ def main():
         case = records[label]
         mc = archive.reference(case, args.memory)
         for tag in tags:
-            options = archive.water.options(tag)
-            result = dlpno_nevpt2(
-                mc, nfrozen=case["nfrozen"], return_spaces=True, **options
-            )
-            data = audit(mc, result, options.get("t_cut_mkn", 1e-3))
-            observed = case["results"][tag]["screen"]["H"]["projected"]
-            print(
-                label,
-                tag,
-                data,
-                "ORCA H minus ordered",
-                observed - data["projected"],
-                flush=True,
+            verify(
+                mc, case, label, tag, args.h_backend, args.workspace, args.check_host
             )
 
 
