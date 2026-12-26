@@ -198,12 +198,30 @@ class _ValenceSCF(lib.StreamObject):
         spins = (c * occ[:, None, :]) @ c.transpose(0, 2, 1)
         return spins, eps, c, occ
 
+    def _canonicalize(self, f, c, eps):
+        """Diagonalize the physical Fock operator inside both subspaces."""
+        ordered = True
+        for i, n in enumerate(self._occupied):
+            for lo, hi in ((0, n), (n, self.nao)):
+                if lo == hi:
+                    continue
+                q = c[i, :, lo:hi]
+                w, u = self._xp.linalg.eigh(q.T @ f[i] @ q)
+                c[i, :, lo:hi] = q @ u
+                eps[i, lo:hi] = w
+            if (0 < n < self.nao
+                    and float(eps[i, n]-eps[i, n-1])+self.level_shift < -self.conv_tol_grad):
+                ordered = False
+        return ordered
+
     def kernel(self, dm0=None, *, mom=False):
         """Run SCF, optionally following the previous occupied space.
 
         mom=True requires an explicit determinant density in this valence
-        basis. It can converge to an excited or unstable determinant.
+        basis. Overlap tracking and explicit level shifting can converge
+        to excited or unstable determinants. Reported gaps are unshifted.
         """
+        self._check_state()
         xp = self._xp
         self.converged = False
         if not isinstance(mom, (bool, np.bool_)) or (mom and dm0 is None):
@@ -234,9 +252,20 @@ class _ValenceSCF(lib.StreamObject):
             r = f @ spins
             err = r-r.transpose(0, 2, 1)
             residual = float(xp.linalg.norm(err))
-            if residual < self.conv_tol_grad and abs(energy-prev) < self.conv_tol:
-                self.converged = True
-                break
+            if residual < self.conv_tol_grad:
+                # Symmetry can make the commutator exactly zero even when
+                # the wrong shell is occupied. DIIS then has no information
+                # about which determinant to choose. Refill from the physical
+                # Fock matrix unless overlap tracking was explicitly requested.
+                ordered = self._canonicalize(f, c, eps)
+                if (ordered or mom) and abs(energy-prev) < self.conv_tol:
+                    self.converged = True
+                    break
+                prev = energy
+                diis = _DIIS(xp, self.diis_space)
+                if self.level_shift:
+                    f -= self.level_shift*spins
+                continue
             prev = energy
             if self.level_shift:
                 f -= self.level_shift*spins
@@ -246,23 +275,13 @@ class _ValenceSCF(lib.StreamObject):
                 f = diis.update(f, err)
         self.cycles, self.e_tot = cycle, energy
         self.scf_summary = dict(e1=e1, e2=e2, nuc=self._nuc, residual=residual)
-        # Recompute orbital energies from the final physical Fock matrix.
-        # Rotating each subspace independently leaves the converged
-        # determinant invariant even for a degenerate frontier.
-        if self.converged:
-            for i, nocc in enumerate(self._occupied):
-                for low, high in ((0, nocc), (nocc, self.nao)):
-                    if low == high:
-                        continue
-                    q = c[i, :, low:high]
-                    w, u = xp.linalg.eigh(q.T @ f[i] @ q)
-                    c[i, :, low:high] = q @ u
-                    eps[i, low:high] = w
         self.mo_coeff = c if self.unrestricted else c[0]
         self.mo_energy = eps if self.unrestricted else eps[0]
         self.mo_occ = occ.astype(float) if self.unrestricted else 2.*occ[0]
         if not self.converged:
-            raise RuntimeError(f'NDO: unconverged SCF in {cycle} cycles, residual {residual:.3g}')
+            why = (', inverted occupation' if residual < self.conv_tol_grad
+                   and not ordered and not mom else '')
+            raise RuntimeError(f'NDO: unconverged SCF in {cycle} cycles, residual {residual:.3g}{why}')
         self.scf_summary['mom'] = bool(mom)
         self.scf_summary['gaps'] = tuple(
             float(e[n]-e[n-1]) if 0 < n < self.nao else None
