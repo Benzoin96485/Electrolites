@@ -69,6 +69,12 @@ energy to the selected shift. For example the open-shell singlet CH₂
 has a zero internal shift by symmetry and a −2.65035e−6 Eh RI offset.
 Maximum-spin CSFs skip the internal step entirely.
 
+Alternatively `internal='cepa0'` solves the unshifted linear amplitude
+equations in the reference-orthogonal singles and doubles space.
+See [internal CEPA(0)](M5_CSF_CEPA0.md) for the derivation, singularity
+checks and evidence of an ORCA 7.0.0 `DoCEPA` discrepancy.
+`e_internal` gives the chosen correction for either method.
+
 **External energy.** For each fixed set of holes and particles, a small
 determinant space contains all open orbitals and only those closed and
 empty orbitals appearing in that set. A repeated external index forms a
@@ -113,7 +119,7 @@ The inactive Fock matrix stays that of the CSF. `gaps` gives the smallest
 signed denominator per class. Empty classes have infinite gaps. Negative
 values call for inspection. A denominator within `gap_tol` (1e−10 Eh by
 default) of zero raises an error. `e_ext` sums all eight terms and
-`e_tot = e_ref + e_cisd + e_ext`.
+`e_tot = e_ref + e_internal + e_ext`.
 
 ## Scope and cost
 
@@ -135,8 +141,8 @@ default) of zero raises an error. `e_ext` sums all eight terms and
   three-center integrals and batched external contractions. Exact ERI
   transformation and the local spin and determinant problems run on the
   host. The returned MO array follows the input device.
-* Energy only. Density-fitted SCF references, solvent, QM/MM and the
-  optional ORCA `DoCEPA` prescription are outside the supported scope.
+* Energy only. Density-fitted SCF references, solvent and QM/MM are
+  outside the supported scope.
 
 ## Checks and ORCA 7.0.0 evidence
 
@@ -207,9 +213,9 @@ in `orca_mp2` even though the shell return code was zero. Collection checks
 the termination banner. In `hnos_cepa`, ORCA gives −0.002916388645 Eh for
 the internal CEPA correction. Solving the complementary unshifted
 linearized CI equation $Q(H-E_0)Qx=-QH|0\rangle$ for the same CAS(4,4)
-gives −0.010337089017 Eh. The manual lists the switch without the
-corresponding working equations. The replay reports both numbers as a
-diagnostic. It makes no claim that this definition of CEPA matches ORCA.
+gives −0.010337089017 Eh. The [independent CEPA(0) investigation](M5_CSF_CEPA0.md)
+isolates a representation dependence in one- and two-dimensional
+controls. The HNO case remains a higher-dimensional discrepancy.
 
 ## Regenerating the comparison
 
