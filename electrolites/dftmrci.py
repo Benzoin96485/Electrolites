@@ -314,7 +314,7 @@ def _intra(data, active, occ, base, codes, det_id, param, backend):
 
 @dataclass
 class _Space:
-    matrix: sparse.csr_matrix
+    matrix: sparse.csr_matrix | None
     codes: np.ndarray
     projector: sparse.csr_matrix
     csf_id: np.ndarray
@@ -586,44 +586,16 @@ def _update(result, weights, settings):
     return result.configs[keep]
 
 
-def kernel(source, ncas, nelecas, *, spin=0, nroots=1, refs=None,
-           model='r2016', auxbasis=None, frozen=0, nmo=None, window=None,
-           ddci2=False, max_det=8000, backend='cpu', tol=1e-10, engine='auto',
-           max_rank=None, refinement=None):
-    """Build and solve a spin-complete, selected MRCI-SD from a BHLYP anchor.
-
-    `source` is an Interface or a converged canonical RKS calculation.
-    `auxbasis` specifies the RI-C basis for RKS input. `spin` is S.
-    The CAS straddles the occupied-virtual boundary. Pass `refs` to select
-    explicit active occupations. Keep the lowest `nmo` orbitals and freeze
-    the first `frozen` occupied orbitals during configuration generation.
-    With `ddci2=True`, at most two holes in always-doubly-occupied MOs
-    plus electrons in always-empty MOs of the reference space are allowed.
-
-    `model` is 'r2016', 'r2016_short', or an explicit Parameters instance.
-    The selection window defaults to that parametrization's fitted cutoff.
-    Override it (in hartree) for convergence tests, e.g. window=np.inf.
-    The optional 'links' engine uses Numba and handles up to 128 changing
-    orbitals. 'residue' uses the NumPy N-1 and N-2 string joins (up to 32).
-    'auto' prefers links for larger problems when installed.
-    `max_rank` bounds electrons promoted out of the occupied KS space,
-    including in the CAS. Pass a `Refinement` to update references.
-    """
+def _prepare_inputs(source, ncas, nelecas, spin, nroots, refs, model, auxbasis, frozen,
+                    nmo, window, ddci2, max_det, backend, tol, max_rank):
+    """Validate the common R2016 orbital, reference and SD selection inputs."""
     if (not all(isinstance(i, Integral) for i in (ncas, nelecas, spin, nroots, frozen, max_det))
             or min(ncas, nelecas, spin, frozen) < 0 or min(nroots, max_det) < 1):
         raise ValueError('invalid CAS, spin, frozen orbitals, root count or determinant limit')
     if backend not in ('cpu', 'gpu') or not np.isfinite(tol) or tol <= 0:
         raise ValueError('invalid backend or solver tolerance')
-    if engine not in ('auto', 'residue', 'links'):
-        raise ValueError('invalid Slater–Condon engine')
     if max_rank is not None and (not isinstance(max_rank, Integral) or max_rank < 0):
         raise ValueError('max_rank must be a nonnegative integer')
-    if refinement is not None and not isinstance(refinement, Refinement):
-        raise ValueError('expected Refinement settings or None')
-    if refinement is not None and refinement.criterion == 'csf':
-        if engine == 'residue':
-            raise ValueError('individual CSF selection requires the genealogical links engine')
-        engine = 'links'
     if not isinstance(ddci2, bool):
         raise ValueError('ddci2 must be boolean')
     if isinstance(model, Parameters):
@@ -650,6 +622,43 @@ def kernel(source, ncas, nelecas, *, spin=0, nroots=1, refs=None,
     anchor = 2*(np.arange(data.mol.nao) < data.nocc).astype(np.int8)
     rank = 2*data.nocc if max_rank is None else max_rank
     ref = _references(anchor, ncas, nelecas, refs, spin, frozen, nmo, max_det, rank)
+    return data, anchor, ref, param, nmo, window, rank
+
+
+def kernel(source, ncas, nelecas, *, spin=0, nroots=1, refs=None,
+           model='r2016', auxbasis=None, frozen=0, nmo=None, window=None,
+           ddci2=False, max_det=8000, backend='cpu', tol=1e-10, engine='auto',
+           max_rank=None, refinement=None):
+    """Build and solve a spin-complete, selected MRCI-SD from a BHLYP anchor.
+
+    `source` is an Interface or a converged canonical RKS calculation.
+    `auxbasis` specifies the RI-C basis for RKS input. `spin` is S.
+    The CAS straddles the occupied-virtual boundary. Pass `refs` to select
+    explicit active occupations. Keep the lowest `nmo` orbitals and freeze
+    the first `frozen` occupied orbitals during configuration generation.
+    With `ddci2=True`, at most two holes in always-doubly-occupied MOs
+    plus electrons in always-empty MOs of the reference space are allowed.
+
+    `model` is 'r2016', 'r2016_short', or an explicit Parameters instance.
+    The selection window defaults to that parametrization's fitted cutoff.
+    Override it (in hartree) for convergence tests, e.g. window=np.inf.
+    The optional 'links' engine uses Numba and handles up to 128 changing
+    orbitals. 'residue' uses the NumPy N-1 and N-2 string joins (up to 32).
+    'auto' prefers links for larger problems when installed.
+    `max_rank` bounds electrons promoted out of the occupied KS space,
+    including in the CAS. Pass a `Refinement` to update references.
+    """
+    if engine not in ('auto', 'residue', 'links'):
+        raise ValueError('invalid Slater–Condon engine')
+    if refinement is not None and not isinstance(refinement, Refinement):
+        raise ValueError('expected Refinement settings or None')
+    if refinement is not None and refinement.criterion == 'csf':
+        if engine == 'residue':
+            raise ValueError('individual CSF selection requires the genealogical links engine')
+        engine = 'links'
+    data, anchor, ref, param, nmo, window, rank = _prepare_inputs(
+        source, ncas, nelecas, spin, nroots, refs, model, auxbasis, frozen,
+        nmo, window, ddci2, max_det, backend, tol, max_rank)
     previous = retained = None
     history, visited = [], set()
     while True:

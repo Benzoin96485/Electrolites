@@ -24,7 +24,7 @@ def _spin_strings(k, spin):
     return out
 
 
-def _couplings(k, spin):
+def _couplings(k, spin, order=None):
     """Sequential spin-1/2 coupling to S=M=spin on k unpaired sites.
 
     Paths record *twice* the partial S. The sign on each determinant
@@ -49,26 +49,27 @@ def _couplings(k, spin):
     z = np.zeros((m, 1))
     for p in range(k):
         sj = tree[:, p]
-        sigma = 2*bits[:, p, None]-1
+        site = p if order is None else order[p]
+        sigma = 2*bits[:, site, None]-1
         raising = sj < tree[:, p+1]
         c2 = np.where(raising, sj+2+sigma*z, sj-sigma*z) / (2*(sj+1))
         # A path that violates |M| <= S already has a zero amplitude.
         coeff *= np.sqrt(np.maximum(c2, 0)) * np.where(raising, 1, -sigma)
         z += sigma
+    # Determinant signs and bit strings stay in canonical MO order even
+    # if the spin tree couples the reference orbitals first.
     swaps = ((1-bits).cumsum(axis=1)*bits).sum(axis=1)
     coeff *= (1-2*(swaps % 2))[:, None]
     return coeff
 
 
-def _projector(occ, spin):
-    """Construct only one spin tree per number of unpaired sites."""
+def _projector(occ, spin, internal=None):
+    """Share spin trees across configurations with the same coupling order."""
     nopen = np.count_nonzero(occ == 1, axis=1)
     forms = {k: _couplings(int(k), spin) for k in np.unique(nopen)}
     blocks = [forms[k] for k in nopen]
     nd = np.array([m.shape[0] for m in blocks])
     nc = np.array([m.shape[1] for m in blocks])
-    u = sparse.block_diag(blocks, format='csr')
-    u.eliminate_zeros()
     up = np.repeat(occ == 2, nd, axis=0)
     start = np.cumsum(nd) - nd
     for k, block in forms.items():
@@ -76,8 +77,17 @@ def _projector(occ, spin):
             continue
         group = np.flatnonzero(nopen == k)
         sites = np.nonzero(occ[group] == 1)[1].reshape(len(group), k)
+        if internal is not None and k > 2*spin:
+            order = np.argsort(~internal[sites], axis=1, kind='stable')
+            unique, labels = np.unique(order, axis=0, return_inverse=True)
+            forms_k = [block if np.all(z == np.arange(k)) else _couplings(int(k), spin, z)
+                       for z in unique]
+            for g, label in zip(group, labels.ravel()):
+                blocks[g] = forms_k[label]
         rows = start[group, None]+np.arange(len(block))
         up[rows[:, :, None], sites[:, None, :]] = _spin_strings(int(k), spin)
+    u = sparse.block_diag(blocks, format='csr')
+    u.eliminate_zeros()
     return up, u, nd, nc
 
 
@@ -249,8 +259,8 @@ def _blocks(nd, rows=256):
     yield start, len(nd)
 
 
-def _embed(ref, active, occ, base, det_id):
-    """Embed the earlier reference block and its transition lists.
+def _parity(ref, active, occ, base):
+    """Embed the earlier reference orbitals in a larger MO set.
 
     Inserting a new doubly occupied site crosses all earlier open-shell
     creators. Every determinant in the same configuration has the same
@@ -261,6 +271,13 @@ def _embed(ref, active, occ, base, det_id):
     extra = np.setdiff1d(np.flatnonzero(base), idx)
     later = len(extra)-np.searchsorted(extra, idx)
     phase = 1-2*((occ[:nref, idx] @ later) % 2)
+    return phase, idx
+
+
+def _embed(ref, active, occ, base, det_id):
+    """Embed the earlier reference block and its transition lists."""
+    phase, idx = _parity(ref, active, occ, base)
+    nref = len(phase)
     block = ref.matrix
     if np.any(phase != phase[0]):
         sign = sparse.diags(phase[ref.csf_id].astype(float))
@@ -273,10 +290,10 @@ def _embed(ref, active, occ, base, det_id):
     return block, links, nref
 
 
-def build(occ, base, eps, eri, spin, param, correction, reuse=None):
-    """Assemble the selected CSF matrix with a triangular orbital-pair Gram matrix."""
+def _prepare(occ, base, eps, eri, spin, param, correction, internal=None):
+    """Shared determinant data for variational and perturbative solvers."""
     n = len(base)
-    up, u, nd, nc = _projector(occ, spin)
+    up, u, nd, nc = _projector(occ, spin, internal)
     det_id = np.repeat(np.arange(len(occ)), nd)
     csf_id = np.repeat(np.arange(len(occ)), nc)
     p, q = np.indices((n, n))
@@ -294,6 +311,13 @@ def build(occ, base, eps, eri, spin, param, correction, reuse=None):
     diagonal = diag[det_id] - .5*np.sum((up@k)*up + (down@k)*down, axis=1)
     diagonal += correction(occ, base, j, k, det_id, up, param)
     a, b = _strings(up), _strings(down)
+    return u, nd, nc, det_id, csf_id, a, b, diagonal, h, pair
+
+
+def build(occ, base, eps, eri, spin, param, correction, reuse=None):
+    """Assemble the selected CSF matrix with a triangular orbital-pair Gram matrix."""
+    u, nd, nc, det_id, csf_id, a, b, diagonal, h, pair = _prepare(
+        occ, base, eps, eri, spin, param, correction)
     d, c = np.append(0, np.cumsum(nd)), np.append(0, np.cumsum(nc))
     nref = 0
     if reuse is not None:
@@ -323,3 +347,101 @@ def build(occ, base, eps, eri, spin, param, correction, reuse=None):
         matrix = sparse.vstack((upper, matrix), format='csr')
         singles = np.vstack((saved, singles))
     return matrix, np.column_stack((a[0], b[0])), u, csf_id, singles
+
+
+@sci._jit
+def _one_body(same, other, n):
+    """Single replacements for properties, even if their energy coupling is zero."""
+    ids, _, _, words, phase, _, _, _ = same
+    links = np.empty((1024, 3), np.int32)
+    count = 0
+    for i in range(len(ids)):
+        spectator, j = other[0][i], ids[i]
+        for pos in range(other[1][spectator], other[1][spectator+1]):
+            row = other[2][pos]
+            if row <= i:
+                continue
+            k = ids[row]
+            if _distance(words, j, k) != 2:
+                continue
+            p, _ = _difference(words, j, k)
+            q, _ = _difference(words, k, j)
+            signed = phase[j, p]*phase[k, q]*(1+p*n+q)
+            if count == len(links):
+                links = np.concatenate((links, np.empty_like(links)))
+            links[count, 0], links[count, 1], links[count, 2] = i, row, signed
+            count += 1
+    return links[:count].copy()
+
+
+def _spin_diagonal(occ, spin, k, pf, u, diagonal, nc, internal):
+    """CSF diagonal including off-diagonal spin exchanges within an occupation.
+
+    An opposite-spin swap has fermion sign (-1)^m for m intervening open
+    sites. Closed sites contribute two sign changes. Contract each pair
+    with the common spin tree once per seniority, then use its exchange
+    integrals for all configurations in that group.
+    """
+    energy = u.power(2).T @ diagonal
+    start = np.cumsum(nc) - nc
+    nopen = np.count_nonzero(occ == 1, axis=1)
+    for m in np.unique(nopen):
+        if m == 2 * spin:
+            continue
+        m = int(m)
+        which = np.flatnonzero(nopen == m)
+        sites = np.nonzero(occ[which] == 1)[1].reshape(len(which), m)
+        if internal is not None:
+            order = np.argsort(~internal[sites], axis=1, kind='stable')
+            sites = np.take_along_axis(sites, order, axis=1)
+        alpha = _spin_strings(m, spin)
+        csf = _couplings(m, spin)
+        index = {s.tobytes(): i for i, s in enumerate(alpha)}
+        p, q = np.triu_indices(m, 1)
+        factors = np.zeros((len(p), csf.shape[1]))
+        for i, (a, b) in enumerate(zip(p, q)):
+            first = np.flatnonzero((alpha[:, a] == 1) & (alpha[:, b] == 0))
+            swapped = alpha[first].copy()
+            swapped[:, a], swapped[:, b] = 0, 1
+            second = [index[s.tobytes()] for s in swapped]
+            sign = 1 if (b-a) % 2 else -1
+            factors[i] = 2*sign*(1-pf)*np.sum(csf[first]*csf[second], axis=0)
+        slots = start[which, None] + np.arange(csf.shape[1])
+        energy[slots] += k[sites[:, p], sites[:, q]] @ factors
+    return energy
+
+
+def perturbative(occ, base, eps, eri, spin, param, correction, ref, active):
+    """Return Q diagonals and Q-to-reference couplings in matching CSF order."""
+    phase, _ = _parity(ref, active, occ, base)
+    nref = len(phase)
+    # An EN diagonal depends on the CSF basis. Couple orbitals occupied
+    # in any reference first, then the remaining orbitals. The groups
+    # can interleave after a reference update. No reference CSF changes.
+    internal = np.any(occ[:nref], axis=0)
+    if not np.any(internal[1:] & ~internal[:-1]):
+        internal = None
+    u, nd, nc, det_id, csf_id, a, b, diagonal, h, pair = _prepare(
+        occ, base, eps, eri, spin, param, correction, internal)
+    d, c = np.append(0, np.cumsum(nd)), np.append(0, np.cumsum(nc))
+    nr = c[nref]
+    diag = _spin_diagonal(occ, spin, eri.diagonal()[pair], param.p_f, u, diagonal, nc, internal)
+    mean = np.bincount(csf_id, diag) / nc
+    q = u[d[nref]:, nr:]
+    args = 0, a, b, det_id, diagonal, param.p_f, h, eri, pair
+
+    def project(lo, hi):
+        count, indices, values, _ = _rows(d[lo], d[hi], *args)
+        shape = (d[hi]-d[lo], len(det_id))
+        slab = sparse.csr_matrix((values, indices, np.append(0, np.cumsum(count))), shape=shape)
+        left = u[d[lo]:d[hi], c[lo]:c[hi]]
+        return left.T.tocsr() @ slab[:, d[nref]:] @ q
+
+    # Only reference rows are evaluated. No external-external Hamiltonian.
+    slabs = sci._threads(project, _blocks(nd[:nref]))
+    qr = sparse.vstack(slabs, format='csr').T.tocsr()
+    _damp(qr.indptr, qr.indices, qr.data, csf_id, mean, param.p1, param.p2, nr)
+    qr.eliminate_zeros()
+    singles = np.vstack((_one_body(a, b, len(base)), _one_body(b, a, len(base))))
+    return (diag[nr:], qr, phase[ref.csf_id], np.column_stack((a[0], b[0])),
+            u, csf_id, singles)
