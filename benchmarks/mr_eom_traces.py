@@ -151,7 +151,7 @@ def reference(system, rec):
     return mc
 
 
-def compare(table):
+def compare(table, *, sxd_equations="km"):
     from electrolites import mr_eom
 
     if table["version"] != "7.0.0":
@@ -179,6 +179,7 @@ def compare(table):
             level=level,
             frozen=frozen,
             ccpt=method == "CCPT",
+            sxd_equations="km" if level == "T" else sxd_equations,
             tol=1e-10,
         )
         elapsed = perf_counter() - start
@@ -198,6 +199,9 @@ def compare(table):
         )
         if level == "T":
             np.testing.assert_allclose(result.e_tot, run["ci"], atol=1e-8, rtol=0.0)
+        if level != "T" and sxd_equations == "orca7":
+            np.testing.assert_allclose(result.e_tot, run["ci"], atol=3e-9, rtol=0)
+            np.testing.assert_allclose(cas, run["cas"], atol=3e-9, rtol=0)
         if "s_magnitudes" in run:
             step = result.steps[1]
             delta = max(
@@ -216,6 +220,11 @@ def compare(table):
                 print(
                     f"  First SXD residual {step.initial_residual:.9f}, ORCA {run['s_residual0']:.9f}"
                 )
+                if sxd_equations == "orca7":
+                    np.testing.assert_allclose(
+                        step.initial_residual, run["s_residual0"], atol=2e-9, rtol=0
+                    )
+                    assert delta < 5.1e-7
 
 
 if __name__ == "__main__":
@@ -224,6 +233,7 @@ if __name__ == "__main__":
     group.add_argument("--inputs", type=Path)
     group.add_argument("--extract", type=Path)
     parser.add_argument("--data", type=Path, default=DATA)
+    parser.add_argument("--sxd-equations", choices=("km", "orca7"), default="km")
     args = parser.parse_args()
     if args.inputs:
         write_inputs(args.inputs)
@@ -231,4 +241,4 @@ if __name__ == "__main__":
         result = json.dumps(extract(args.extract), allow_nan=False)
         args.data.write_text(result.replace("}, ", "},\n") + "\n")
     else:
-        compare(json.loads(args.data.read_text()))
+        compare(json.loads(args.data.read_text()), sxd_equations=args.sxd_equations)

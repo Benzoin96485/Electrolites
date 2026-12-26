@@ -148,7 +148,3 @@ def test_domain_guards(controls):
         mr_eom.kernel(mc, {0.5: 1}, sxd_equations="unknown")
     with pytest.raises(ValueError, match="requires SXD"):
         mr_eom.kernel(mc, {0.5: 1}, sxd_equations="orca7", level="T")
-    rec = json.loads(original.DATA.read_text())["systems"]["H6"]
-    mc = original.reference("H6", rec)
-    with pytest.raises(ValueError, match="requires SXD"):
-        mr_eom.kernel(mc, {0.0: 1}, sxd_equations="orca7")

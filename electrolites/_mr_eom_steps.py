@@ -22,6 +22,7 @@ class Step:
     initial_doubles_norm2: float
     sxd_equations: str | None = None
     km_residual: float | None = None
+    unprojected_residual: float | None = None
 
 
 def _ekt(f, numerator, metric):
@@ -133,10 +134,10 @@ def _masks(n, nc, no, name):
     return m1, m2
 
 
-def _diis(history, x, correction):
+def _diis(history, x, correction, space=14):
     """Pulay mixing of Jacobi updates with linearly dependent directions dropped."""
     history.append((x + correction, correction))
-    if len(history) > 14:
+    if len(history) > space:
         del history[0]
     if len(history) == 1:
         return history[-1][0]
@@ -146,13 +147,18 @@ def _diis(history, x, correction):
 
 
 def _pair_projector(g, nc, no, name, threshold):
-    """Retain alpha-beta pair modes in the active electron or hole metric."""
+    """Select spin-summed T pairs or opposite-spin U hole modes."""
     if name == "SXD" or (name == "T" and threshold == 0.0):
         return (lambda w: w), np.empty((0, 0))
     a = slice(nc, no)
     dim = no - nc
     pair = g.gamma[2][g.iab][a, a, a, a].reshape(dim**2, dim**2)
-    if name == "U":
+    if name == "T":
+        # The spin sum is 2 A - A(exchange). A symmetric spatial
+        # mode keeps its eigenvalue, an antisymmetric one gets 3x.
+        exchange = pair.reshape((dim,) * 4).swapaxes(2, 3)
+        pair = 2 * pair - exchange.reshape(pair.shape)
+    else:
         d = g.d[a, a]
         eye = np.eye(dim)
         pair = pair + np.eye(dim**2) - np.kron(eye, d) - np.kron(d, eye)
@@ -221,6 +227,7 @@ class Transform:
         u_threshold=0.05,
         ccpt_singles="orca7",
         sxd_equations="km",
+        diis_space=14,
     ):
         g = self.g
         h = g.sectors(g.bare(km))
@@ -261,12 +268,17 @@ class Transform:
         alternate = name == "SXD" and sxd_equations == "orca7"
         if alternate:
             from ._mr_eom_sxd import (
+                SXDQuadratic,
                 closed_creation_difference,
                 single_active_difference,
             )
 
-            fock, interaction = km[1][g.ia], km[2][g.iab]
             w, o, v = self.nc, slice(None, self.no), slice(self.no, None)
+            single = self.no == w + 1 and abs(g.d[w, w] - 0.5) < 1e-12
+            if single:
+                fock, interaction = km[1][g.ia], km[2][g.iab]
+            else:
+                quadratic = SXDQuadratic(g, km, self.no)
         for it in range(1, maxiter + 1):
             one[m1], two[m2] = x[:n1], x[n1:]
             out = self._transform(h, one, two, name)
@@ -274,9 +286,14 @@ class Transform:
             if alternate:
                 r = out[2][g.iab]
                 km_residual = float(np.max(abs(r[m2]), initial=0.0))
-                q = single_active_difference(fock, interaction, two, self.nc)
-                r[v, w, o, o] -= q
-                r[w, v, o, o] -= q.swapaxes(1, 2)
+                if single:
+                    q = single_active_difference(fock, interaction, two, self.nc)
+                    r[v, w, o, o] -= q
+                    r[w, v, o, o] -= q.swapaxes(1, 2)
+                else:
+                    q = quadratic.difference(two[v, o, o, o])
+                    r[v, o, o, o] -= q
+                    r[o, v, o, o] -= q.transpose(1, 0, 3, 2)
                 out[2] = g.two(r)
             r1, r2 = g.projected(out), project(out[2][g.iab])
             err = np.max(abs(pack(r1, r2)), initial=0.0)
@@ -285,13 +302,18 @@ class Transform:
             if not np.isfinite(err):
                 raise RuntimeError(f"MR-EOM {name} residual diverged")
             if not iterative or err < tol:
-                if alternate:
+                if alternate and single:
                     # This unprojected block is needed only by the final operator.
                     c = slice(None, w)
                     q = closed_creation_difference(fock, interaction, two, self.nc)
                     r[v, c, o, o] -= q
                     r[c, v, o, o] -= q.transpose(1, 0, 3, 2)
                     out[2] = g.two(r)
+                unprojected = None
+                if null.size:
+                    unprojected = float(
+                        np.max(abs(pack(r1, out[2][g.iab])), initial=0.0)
+                    )
                 return out, Step(
                     name,
                     iterative,
@@ -305,19 +327,31 @@ class Transform:
                     initial_norm2,
                     sxd_equations if name == "SXD" else None,
                     km_residual,
+                    unprojected,
                 )
+            if it == maxiter:
+                break
             ds, dt = self.den.step(r1 @ self.inverse_d, r2, m1, m2)
-            x = _diis(history, x, pack(ds, project(dt)))
+            x = _diis(history, x, pack(ds, project(dt)), diis_space)
         raise RuntimeError(
             f"MR-EOM {name} did not converge in {maxiter} iterations "
             f"(residual {err:.3g})"
         )
 
-    def symmetrize(self, km, level="SXD"):
+    def symmetrize(self, km, level="SXD", *, u_input=None):
         """Hermitize and impose the vertex symmetry of two-electron integrals."""
         f = km[1][self.g.ia]
         w = km[2][self.g.iab]
         o, v = slice(None, self.no), slice(self.no, None)
+        if u_input is not None:
+            if level != "U":
+                raise ValueError("The U midpoint requires the U step")
+            # The active exchange block couples 1h to 1p. Average before
+            # enforcing Hermiticity and vertex symmetry, outside the solver.
+            a, c = slice(self.nc, self.no), slice(None, self.nc)
+            pre = u_input[2][self.g.iab[v, a, a, c]]
+            w[v, a, a, c] = 0.5 * (pre + w[v, a, a, c])
+            w[a, v, c, a] = w[v, a, a, c].transpose(1, 0, 3, 2)
         h = 0.5 * (f + f.T)
         b = 0.5 * (w + w.transpose(2, 3, 0, 1))
         # At most one virtual electron occurs in the EOM space. Complete

@@ -126,7 +126,7 @@ def extract(root):
     return {"version": "7.0.0", "systems": systems, "transforms": transforms}
 
 
-def solve(sys, level, method):
+def solve(sys, level, method, *, multi="km"):
     from electrolites import mr_eom
 
     entry = json.loads(base.DATA.read_text())["systems"][sys]
@@ -137,7 +137,7 @@ def solve(sys, level, method):
         base.roots(sys),
         level=level,
         ccpt=method == "CCPT",
-        sxd_equations="orca7" if single else "km",
+        sxd_equations="km" if level == "T" else "orca7" if single else multi,
         tol=1.0e-10,
     )
 
@@ -161,21 +161,21 @@ def check(out, sys, name, rec):
         if r.ncas == 1:
             reduced = r.constant + r.h1[r.ncore, r.ncore]
             np.testing.assert_allclose(reduced, rec["ci"][0], atol=2e-9, rtol=0)
-    elif r.level == "T" or r.ncas == 1:
+    elif r.level == "T" or r.steps[1].sxd_equations == "orca7":
         np.testing.assert_allclose(delta, 0, atol=3e-9)
         np.testing.assert_allclose(dc, 0, atol=3e-9)
         np.testing.assert_allclose(dw, 0, atol=5.2e-5)
     return delta, dc, dw
 
 
-def compare(data):
+def compare(data, *, multi="km"):
     if data["version"] != "7.0.0" or data["systems"].keys() != dict(inputs()).keys():
         raise ValueError("Incomplete MR-EOM class archive")
     print(
         "case                               roots   maximum abs delta (E, CAS in Eh and weight)"
     )
     for sys, level, method, labels in groups():
-        out = solve(sys, level, method)
+        out = solve(sys, level, method, multi=multi)
         transform = data["transforms"][f"{sys}-{level}-{method}"]
         np.testing.assert_allclose(
             out.steps[0].energy, transform["t_energy"], rtol=0, atol=3.0e-9
@@ -204,6 +204,7 @@ def main():
     group.add_argument("--inputs", type=Path)
     group.add_argument("--extract", type=Path)
     p.add_argument("--data", type=Path, default=DATA)
+    p.add_argument("--multi", choices=("km", "orca7"), default="km")
     args = p.parse_args()
     if args.inputs:
         for key, text in inputs():
@@ -214,7 +215,7 @@ def main():
         data = extract(args.extract)
         args.data.write_text(json.dumps(data, indent=1, allow_nan=False) + "\n")
     else:
-        compare(json.loads(args.data.read_text()))
+        compare(json.loads(args.data.read_text()), multi=args.multi)
 
 
 if __name__ == "__main__":

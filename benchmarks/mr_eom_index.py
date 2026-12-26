@@ -168,19 +168,19 @@ def shifted(out, roots, *, shift=True):
     return replace(out, h1=h, eri=v).diagonalize(roots, excitations=()).e_tot
 
 
-def reference(case, rec):
+def reference(case, rec, *, norb=None, basis="sto-3g"):
     from pyscf import gto, scf, mcscf, fci
 
     spin = case.n % 2
     mol = gto.M(
         atom=case.atoms,
-        basis="sto-3g",
+        basis=basis,
         unit="Bohr",
         charge=case.charge,
         spin=spin,
         verbose=0,
     )
-    mc = mcscf.CASCI(scf.RHF(mol), case.n, case.n)
+    mc = mcscf.CASCI(scf.RHF(mol), case.n if norb is None else norb, case.n)
     if not spin:
         mc.fcisolver = fci.direct_spin0.FCI(mol)
     mc.canonicalization = False

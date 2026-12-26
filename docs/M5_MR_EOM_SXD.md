@@ -26,8 +26,10 @@ cases this precedes vertex averaging and the final CI diagonalization.
 The [unprojected two-body block](#closed-creation-index) is replaced
 once, when returning the converged operator.
 The option requires a sequence containing SXD. For U it also affects
-the input to U. It never changes T, T†, the orbital partition, or the
-choice of perturbative singles denominator.
+the input to U and selects the [midpoint exchange
+block](M5_MR_EOM_WICK.md#isolating-the-u-contribution) unless overridden.
+It leaves T, T†, the orbital partition and the perturbative singles
+denominator unchanged.
 
 ## Independent evaluation and how to interpret the difference
 
@@ -62,9 +64,10 @@ $\frac12[[f_{cv},Y],Y]$ projected onto S. The final expression uses
 only fixed integer and fractional coefficients and molecular tensors.
 The validation systems and the reference energies never enter the
 solver. No published derivation of this particular subtraction has
-been verified. In particular, the origin of the difference in the
-inverse normal-ordered expansion and its extension to multiple active
-orbitals remain open. Useful references for that step include
+been verified. A [spin-orbital rule for multiple active
+orbitals](M5_MR_EOM_WICK.md) reduces to the expression below.
+The relation to the inverse normal-ordered expansion remains open.
+Useful references for that step include
 [Demel, Datta and Nooijen, Appendix A](https://doi.org/10.1063/1.4796523)
 and [Nooijen](https://doi.org/10.1063/1.470988).
 

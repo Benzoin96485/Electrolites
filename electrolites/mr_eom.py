@@ -92,6 +92,7 @@ class Result:
     algebra: str
     ncore: int
     ncas: int
+    u_vertex: str | None = None
 
     def diagonalize(self, roots, *, excitations=None):
         """Resolve the stored Hamiltonian in new spin or excitation spaces.
@@ -231,14 +232,25 @@ def _backend(n, algebra):
     return algebra
 
 
-def _integrals(mc, frozen, selected=None, algebra="auto"):
+def _integrals(mc, frozen, selected=None, algebra="auto", *, history=0, iterative=()):
     c = _orbitals(mc, frozen) if selected is None else selected
     n = c.shape[1] - frozen
     algebra = _backend(n, algebra)
-    memory = (
-        _solver_memory(n, mc.mol.nao, mc.ncore - frozen + mc.ncas, mc.ncas, algebra)
-        / 1e6
-    )
+    nc, na = mc.ncore - frozen, mc.ncas
+    no = nc + na
+    nv = n - no
+    memory = _solver_memory(n, mc.mol.nao, no, na, algebra)
+    if history:
+        # Largest packed residual, two history arrays, stacking and the
+        # least-squares work arrays. No history spans multiple steps.
+        counts = {
+            "T": nv * no * (1 + nv * no),
+            "SXD": 2 * nv * na * (no**2 - na**2),
+            "U": na**2 * nc**2,
+        }
+        size = max((counts[name] for name in iterative), default=0)
+        memory += 8 * 8 * history * size
+    memory /= 1e6
     if not memory <= mc.max_memory:
         raise MemoryError(
             f"MR-EOM {algebra} rank-four array budget is {memory:.2f} MB for {n} MOs, "
@@ -413,6 +425,8 @@ def kernel(
     orbital_selection=None,
     algebra="auto",
     excitations=None,
+    u_vertex=None,
+    diis_space=14,
 ):
     """Compute state-universal MR-EOM spectra from a solved CAS reference.
 
@@ -423,9 +437,14 @@ def kernel(
     ccpt=True estimates T and SXD perturbatively. U remains iterative.
     ccpt_singles='ekt' uses only the EKT term for active singles.
     sxd_equations='orca7' selects an empirical alternative to the default
-    KM equations only for SXD with CAS(1,1). With CCPT this changes the
+    KM equations for the SXD step. With CCPT this changes the
     transformed Hamiltonian at fixed amplitudes. The SXD step reports
     the unmodified residual in its km_residual field.
+    u_vertex="midpoint" averages the active exchange block before and
+    after U, whereas "outgoing" uses the final block. At level U the
+    default is midpoint for the orca7 equations and outgoing for km.
+    diis_space limits the number of Jacobi updates retained for mixing.
+    Use 1 for plain Jacobi. A larger space can help slowly converging SXD.
     singular_pt>0 holds low-occupation active T pairs at a projected EKT estimate.
     u_threshold selects active hole pairs for U. The default algebra uses
     explicit sectors for 2 to 6 correlated MOs and direct rank-four traces
@@ -451,14 +470,24 @@ def kernel(
         raise ValueError(
             "singular_pt and u_threshold must lie in [0,1], u_threshold > 0"
         )
+    if (
+        not isinstance(diis_space, Integral)
+        or isinstance(diis_space, bool)
+        or diis_space <= 0
+    ):
+        raise ValueError("diis_space must be a positive integer")
     if ccpt and singular_pt:
         raise ValueError("singular_pt is only defined for iterative T")
     if sxd_equations not in ("km", "orca7"):
         raise ValueError("sxd_equations must be 'km' or 'orca7'")
-    if sxd_equations == "orca7" and (
-        level == "T" or mc.ncas != 1 or sum(mc.nelecas) != 1
+    if sxd_equations == "orca7" and level == "T":
+        raise ValueError("sxd_equations='orca7' requires SXD")
+    if u_vertex is not None and (
+        level != "U" or u_vertex not in ("outgoing", "midpoint")
     ):
-        raise ValueError("sxd_equations='orca7' requires SXD and CAS(1,1)")
+        raise ValueError("u_vertex requires level U and 'outgoing' or 'midpoint'")
+    if level == "U" and u_vertex is None:
+        u_vertex = "midpoint" if sxd_equations == "orca7" else "outgoing"
     selection = None
     if orbital_selection is not None:
         if (
@@ -475,7 +504,18 @@ def kernel(
             virtual_threshold=orbital_selection[1],
         )
         frozen = selection.frozen
-    e, h, w = _integrals(mc, frozen, selection.mo_coeff if selection else None, algebra)
+    order = tuple(_CLASSES)
+    stages = order[: order.index(level) + 1]
+    iterative = tuple(name for name in stages if not ccpt or name == "U")
+    history = min(int(diis_space), int(max_cycle) - 1)
+    e, h, w = _integrals(
+        mc,
+        frozen,
+        selection.mo_coeff if selection else None,
+        algebra,
+        history=history,
+        iterative=iterative,
+    )
     n, nc = len(h), mc.ncore - frozen
     no = nc + mc.ncas
     ne = 2 * nc + sum(mc.nelecas)
@@ -488,26 +528,28 @@ def kernel(
     _check_energy(mc, reference)
     t = Transform(g, km, nc, no)
     steps = []
-    for name in _CLASSES:
+    u_input = None
+    for name in stages:
         if name == "U":
             km = t.symmetrize(km, "SXD")
+            if u_vertex == "midpoint":
+                u_input = km
         km, step = t.solve(
             km,
             name,
-            not ccpt or name == "U",
+            name in iterative,
             tol,
             max_cycle,
             singular_pt,
             u_threshold,
             ccpt_singles,
             sxd_equations,
+            diis_space,
         )
         steps.append(step)
         if name == "T":
             km = t.adjoint(km, step)
-        if level == name:
-            break
-    bare = g.bare(t.symmetrize(km, level))
+    bare = g.bare(t.symmetrize(km, level, u_input=u_input))
     constant = float(bare[0][0])
     h1 = bare[1][g.ia]
     eri = bare[2][g.iab].transpose(0, 2, 1, 3)
@@ -532,4 +574,5 @@ def kernel(
         algebra,
         nc,
         mc.ncas,
+        u_vertex,
     )
