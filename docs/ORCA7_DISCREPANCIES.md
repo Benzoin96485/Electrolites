@@ -2533,6 +2533,16 @@ check to `%scf ConvCheckMode 0 end` reduces the differences to
 ORCA within 0.0003 cm⁻¹ and 0.000005 km/mol. These controls indicate
 SCF path sensitivity. They give no evidence for a projection error.
 
+[Eight further Skala jobs](M6_SKALA_CUBIC.md#orca-700-requests) cover
+the same two molecules. Four Hyperpol requests stopped before the SCF
+with exit status 25. Four Freq or NumFreq Raman jobs converged the SCF,
+then failed an exchange-kernel check in PROPINT with process status zero.
+The latter produced no normal termination marker, Hessian or Raman table.
+The [replay](../benchmarks/skala_orca_cubic.py) checks these conditions.
+Neither group supplies a reference value for third derivatives. The
+independent Skala calculations also show angular grid sensitivity for
+the high-frequency NH₂ Raman activity through grid level 6.
+
 ## MR-EOM singles and SXD amplitudes
 
 [The stage comparisons](M5_MR_EOM.md#validation-and-limitations) include
@@ -2912,6 +2922,24 @@ at most 2.15e−17 Eh to 0.00920–0.0567 Eh. This points to an inconsistency
 in the unrelaxed density or its intermediates. The controls cannot
 identify its implementation in ORCA. Both changes are confined to the
 diagnostic benchmark.
+
+## Reading shifted FIC-NEVPT2 denominator warnings
+
+[Ninety-two ORCA 7.0.0 controls](M5_DLPNO_NEVPT2_DENOMINATORS.md) include
+high reference roots with 24 negative denominators. For BeH₂ the class A
+warning changes from −0.00191604478125 Eh at zero shift to −10.43960645312077
+Eh at an imaginary shift of 0.2 Eh. The latter is consistent with the
+effective denominator of the Hylleraas energy. Its expression
+$(d^2+\eta^2)^2/[d(d^2+2\eta^2)]$ predicts the printed values across the
+shifted controls within $7.1\times10^{-12}$ Eh. Use the raw signed diagonal
+to assess a near-zero gap. The calculation does not establish which
+internal quantity ORCA passes to its warning routine.
+
+With `MaxWarnings 1`, CH₄ prints six D entries but only one C entry.
+Positive small gaps can also go unreported under `TSmallDenom`.
+The independent checks therefore count each signed class directly.
+The archived local DLPNO calculations did not change energy when the
+imaginary shift was changed. The shift comparison applies to canonical FIC.
 
 ## DLPNO-NEVPT2 reports a total correction at the iteration limit
 
