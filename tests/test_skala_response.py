@@ -1,0 +1,269 @@
+"""Skala 1.1 kernel, static response and TDA, including model-free controls."""
+import json
+import os
+from pathlib import Path
+
+import numpy as np
+from pyscf import gto
+import pytest
+
+from electrolites import _skala, skala
+
+
+class _Functional:
+    """Spin-symmetric double-precision model with interatomic and spin coupling."""
+    def get_exc(self, f):
+        rho, tau, grad = (f[k] for k in ('density', 'kin', 'grad'))
+        w = f['grid_weights']
+        x = (f['grid_coords'] - f['coarse_0_atomic_coords'][1]).square().sum(1)
+        r = (w*rho*(-x).exp()).sum(1)
+        local = w*(.2*rho**2 + .01*grad.square().sum(1) + .03*rho*tau)
+        return -.005*r.sum()**2 - .003*r.square().sum() + .0001*local.sum()
+
+
+@pytest.fixture(params=(0, 1), ids=('rks', 'uks'))
+def solution(request, monkeypatch):
+    torch = pytest.importorskip('torch')
+    monkeypatch.setattr(_skala, 'load', lambda *a: (_Functional(), torch.device('cpu')))
+    spin = request.param
+    if spin:
+        m = gto.M(atom='H 0 0 0; He 1.1 .5 .2', spin=spin, basis='6-31g', verbose=0)
+    else:
+        m = gto.M(atom='O 0 0 0; H .961 0 .015; H -.251 .927 -.06', verbose=0)
+    mf = skala.ks(m, None, level=0, with_d3=False, block_size=512)
+    mf.conv_tol, mf.conv_tol_grad = 1.e-12, 1.e-8
+    mf.kernel()
+    assert mf.converged
+    return mf
+
+
+def _central(function, dm, d, h=1.e-4):
+    return (function(dm+h*d) - function(dm-h*d))/(2*h)
+
+
+def test_density_response(solution):
+    import torch
+    mf = solution
+    dm = mf.make_rdm1()
+    raw = np.random.default_rng(65).normal(size=dm.shape)
+    d = .5*(raw+raw.swapaxes(-1, -2))
+    batch = np.stack((d, -.35*d), axis=mf.mol.spin)
+    with torch.no_grad():
+        xc = mf.xc_response(dm, batch)
+        potential = mf.gen_response(mf.mo_coeff.copy(), mf.mo_occ.copy(), hermi=1)
+        value = potential(d)
+    expected = _central(lambda p: mf.xc_energy(p)[1], dm, d)
+    np.testing.assert_allclose(xc, np.stack((expected, -.35*expected), axis=mf.mol.spin),
+                               atol=2.e-11, rtol=0)
+    np.testing.assert_allclose(value, _central(lambda p: mf.get_veff(dm=p), dm, d),
+                               atol=3.e-10, rtol=0)
+    np.testing.assert_allclose(potential(batch), np.stack((value, -.35*value), axis=mf.mol.spin),
+                               atol=2.e-11, rtol=0)
+    np.testing.assert_allclose(mf.gen_response(hermi=0)(raw), value, atol=1.e-12, rtol=0)
+    np.testing.assert_array_equal(mf.gen_response(hermi=2)(raw-raw.swapaxes(-1, -2)), 0.)
+    if mf.mol.spin:
+        np.testing.assert_allclose(mf.gen_response(with_j=False)(d), expected, atol=2.e-11, rtol=0)
+    else:
+        np.testing.assert_allclose(mf.gen_response(singlet=True)(d), value, atol=1.e-12, rtol=0)
+        base = np.stack((dm, dm))*.5
+        perturbation = np.stack((d, -d))*.5
+        a, b = _central(lambda p: mf.xc_energy(p)[1], base, perturbation)
+        np.testing.assert_allclose(mf.gen_response(singlet=False)(d), .5*(a-b), atol=2.e-11, rtol=0)
+
+
+def test_clamped_field(solution):
+    mf = solution
+    mol = mf.mol
+    core = mf.get_hcore()
+    dm = mf.make_rdm1()
+    r = mol.intor_symmetric('int1e_r', comp=3)
+    result = mf.polarizability(tol=1.e-10)
+    assert result['residual'] < 1.e-9 and result['reciprocity_error'] < 1.e-9
+    direction = np.array([.7, -.2, .4])
+
+    def dipole(h):
+        trial = mf.copy()
+        trial.chkfile = None
+        trial.get_hcore = lambda *args: core+h*np.einsum('i,ijk->jk', direction, r)
+        trial.kernel(dm0=dm)
+        assert trial.converged
+        p = trial.make_rdm1()
+        return -np.einsum('xij,ji->x', r, p.sum(0) if p.ndim == 3 else p)
+
+    delta = _central(dipole, 0., 1.)
+    np.testing.assert_allclose(result['dipole_dipole'] @ direction, delta, atol=2.e-5, rtol=0)
+
+
+def test_tda_matrix(solution):
+    mf = solution
+    for spin in ([None] if mf.mol.spin else [True, False]):
+        td = mf.TDA()
+        td.singlet, td.conv_tol = spin, 1.e-9
+        vind, gaps = td.gen_vind()
+        a = vind(np.eye(len(gaps)))
+        np.testing.assert_allclose(a, a.T, atol=2.e-11, rtol=0)
+        e, xy = td.kernel(nstates=3)
+        assert len(xy) == 3 and td.converged.all()
+        assert np.max(td.residuals) <= 1.e-9
+        np.testing.assert_allclose(e, np.linalg.eigvalsh(a)[:3], atol=1.e-10, rtol=0)
+        if spin is False:
+            np.testing.assert_array_equal(td.oscillator_strength(), 0.)
+        with pytest.raises(NotImplementedError):
+            td.nuc_grad_method()
+        with pytest.raises(NotImplementedError):
+            td.get_ab()
+
+
+def test_guards(solution):
+    mf = solution
+    dm = mf.make_rdm1()
+    response = mf.gen_response(hermi=1)
+    for d in (np.triu(dm), dm.astype(complex), np.full_like(dm, np.nan), dm.ravel()):
+        with pytest.raises(ValueError):
+            response(d)
+        with pytest.raises(ValueError):
+            mf.xc_response(dm, d)
+    with pytest.raises(ValueError):
+        mf.gen_response(hermi=3)
+    with pytest.raises(ValueError):
+        mf.gen_response(mo_coeff=mf.mo_coeff*.95)
+    with pytest.raises(ValueError):
+        mf.polarizability(tol=0.)
+    with pytest.raises(ValueError):
+        mf.TDA().kernel(nstates=500)
+    with pytest.raises(NotImplementedError):
+        mf.TDDFT()
+    with pytest.raises(NotImplementedError):
+        mf.Hessian()
+    mf.grids.weights[0] += .01
+    with pytest.raises(RuntimeError, match='stale'):
+        response(dm)
+    mf.reset(mf.mol.copy())
+    with pytest.raises(RuntimeError, match='stale'):
+        response(dm)
+    with pytest.raises(RuntimeError, match='converged'):
+        mf.polarizability()
+
+
+def test_linear_and_singular_features(solution):
+    mf = solution
+    dm = mf.make_rdm1()
+
+    class Linear:
+        def get_exc(self, f):
+            return f['density'].sum()+f['grad'].sum()+f['kin'].sum()
+
+    class Singular(Linear):
+        def get_exc(self, f):
+            x = f['density']
+            return super().get_exc(f) + (x-x.detach()).pow(1.5).sum()
+
+    mf._model = Linear()
+    np.testing.assert_array_equal(mf.xc_response(dm, dm), 0.)
+    mf._model = Singular()
+    with pytest.raises(FloatingPointError, match='second derivative'):
+        mf.xc_response(dm, dm)
+
+
+def _archive(device):
+    path = Path(__file__).parents[1]/'benchmarks/data'/f'skala_response_{device}.json'
+    return json.loads(path.read_text())
+
+
+@pytest.mark.parametrize('device', ('cpu', 'cuda'))
+def test_response_archive(device):
+    """Independent projector, finite fields and model products, without the weights."""
+    archive = _archive(device)
+    ref = _archive('microsoft')
+    assert archive['device'] == device and not archive['reference'] and ref['reference']
+    assert archive['cases'].keys() == ref['cases'].keys() == {
+        f'{name}-{basis}-{level}' for name in ('water', 'amidogen')
+        for basis, level in (('sto-3g', 0), ('def2-svp', 0), ('def2-svp', 1))}
+    for key, row in archive['cases'].items():
+        other = ref['cases'][key]
+        assert all(other[k] == row[k] for k in ('atom', 'basis', 'spin', 'level', 'ngrid'))
+        assert abs(other['energy']-row['energy']) < 1.e-7
+        for k in ('norms', 'products'):
+            np.testing.assert_allclose(row['response'][k], other['response'][k], atol=5.e-7, rtol=0)
+        for item in (row, other):
+            a = np.array(item['response']['products'])
+            np.testing.assert_allclose(a, a.T, atol=1.e-8, rtol=0)
+            steps, errors = np.array(item['response']['fd']).T
+            np.testing.assert_array_equal(steps, [.004, .002, .001, .0001])
+            assert max(errors[:3]) < 1.3e-4 and errors[1] < 4.e-5 and errors[3] < 3.e-4
+        if row['level']:
+            continue
+        assert row['residual'] < 3.e-7 and row['reciprocity_error'] < 2.e-7
+        assert other['dense'].keys() == row['tda'].keys() == (
+            {'unrestricted'} if row['spin'] else {'singlet', 'triplet'})
+        for channel, exact in other['dense'].items():
+            assert exact['min_static'] > 0 and exact['skew'] < 1.e-7
+            td = row['tda'][channel]
+            assert len(td['energies']) == 3 and max(td['residuals']) <= 3.e-6
+            for k in ('energies', 'strengths'):
+                np.testing.assert_allclose(td[k], exact[k], atol=1.e-6, rtol=0)
+            if 'alpha' in exact:
+                np.testing.assert_allclose(row['dipole_dipole'], exact['alpha'], atol=2.e-5, rtol=0)
+            if row['basis'] == 'sto-3g':
+                central = other['dense_fd'][channel]
+                for k in ('energies', 'strengths'):
+                    np.testing.assert_allclose(central[k], exact[k], atol=3.e-5, rtol=0)
+                if 'alpha' in exact:
+                    np.testing.assert_allclose(central['alpha'], exact['alpha'], atol=2.e-4, rtol=0)
+        if row['basis'] == 'def2-svp':
+            if device == 'cuda':
+                pair = row['paired']
+                assert max(pair['same_density']) < 1.5e-7
+                if row['spin']:
+                    assert min(pair['same_backend']) > 10*max(pair['same_density'])
+                    assert abs(pair['combined']/min(pair['same_backend'])-1) < .1
+            assert [a['step'] for a in row['fields']] == [.004, .002, .001]
+            for i, field in enumerate(row['fields']):
+                mu = np.asarray(field['dipoles'])
+                e = np.asarray(field['energies'])
+                h = field['step']
+                alpha = (mu[1::2]-mu[::2]).T/(2*h)
+                diag = (2*row['energy']-e[::2]-e[1::2])/h**2
+                a = np.array(row['dipole_dipole'])
+                np.testing.assert_allclose(alpha, a, atol=(.004, .001, .0005)[i], rtol=0)
+                np.testing.assert_allclose(diag, np.diag(a), atol=(.02, .05, .2)[i], rtol=0)
+
+
+@pytest.mark.parametrize('device', ('cpu', 'cuda'))
+@pytest.mark.parametrize('name', ('water', 'amidogen'))
+def test_checkpoint_response(name, device):
+    checkpoint = os.environ.get(f'ELECTROLITES_SKALA_{device.upper()}')
+    if not checkpoint:
+        pytest.skip(f'set ELECTROLITES_SKALA_{device.upper()} to the 1.1 checkpoint')
+    ref = _archive('microsoft')['cases'][f'{name}-sto-3g-0']
+    mol = gto.M(atom=ref['atom'], spin=ref['spin'], basis=ref['basis'], verbose=0)
+    mf = skala.ks(mol, checkpoint, level=0, device=device)
+    mf.kernel()
+    assert mf.converged
+    td = mf.TDA()
+    td.kernel(nstates=3)
+    exact = ref['dense']['unrestricted' if mol.spin else 'singlet']
+    np.testing.assert_allclose(td.e, exact['energies'], atol=1.e-6, rtol=0)
+    np.testing.assert_allclose(td.oscillator_strength(), exact['strengths'], atol=1.e-6, rtol=0)
+    a = mf.polarizability()
+    np.testing.assert_allclose(a['dipole_dipole'], exact['alpha'], atol=2.e-5, rtol=0)
+
+
+def test_iterative_roots():
+    """Exercise the large-space solver without a checkpoint or LibXC."""
+    from types import SimpleNamespace
+    from electrolites._skala_tda import _eigh
+    n = 61
+    d = np.linspace(.21, 3., n)
+    d[:5] = [.15, .2, .2000001, .2000002, .2000003]
+    q = np.random.default_rng(192).normal(size=(n, 5))*.03
+    matrix = np.diag(d)+q @ q.T
+    args = SimpleNamespace(nstates=3, max_memory=128, max_cycle=80, lindep=1.e-12,
+                           verbose=0, get_precond=lambda diag: diag)
+    x0 = np.eye(n)[:6]
+    w, x = _eigh(args, lambda z: z @ matrix, d, x0, 1.e-9)
+    np.testing.assert_allclose(w, np.linalg.eigvalsh(matrix)[:3], atol=1.e-10, rtol=0)
+    np.testing.assert_allclose(x @ matrix, w[:, None]*x, atol=1.e-9, rtol=0)
+    args.max_cycle = 1
+    with pytest.raises(RuntimeError, match='converge'):
+        _eigh(args, lambda z: z @ matrix, d, x0, 1.e-9)

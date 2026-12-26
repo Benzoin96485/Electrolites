@@ -1,9 +1,10 @@
-# Skala 1.1 energies and nuclear gradients (A04)
+# Skala 1.1 energies, nuclear gradients and linear response (A04)
 
 `electrolites.skala.ks` builds a restricted or unrestricted molecular KS
 mean field. PySCF supplies AO evaluation, the exact Coulomb matrix, SCF
 and the conventional gradient terms. PyTorch evaluates the learned XC
-energy and its first derivatives on the CPU or a CUDA device. The default
+energy, its first derivatives and the [XC density kernel](M6_SKALA_RESPONSE.md)
+on the CPU or a CUDA device. The default
 includes two-body D3(BJ), with the `b3lyp5` parameters of Skala 1.1.
 
 ## Setup and use
@@ -52,7 +53,8 @@ the XC energy. For optimization use the full gradient after convergence.
 `level` selects PySCF quadrature and `block_size` bounds AO work arrays.
 The code supports real, all-electron molecules in a spherical basis
 without ghosts, periodicity or point-group symmetry. There is no
-density-fitted J, second XC derivative or analytic Hessian.
+density-fitted J or analytic nuclear Hessian. See the [response controls](M6_SKALA_RESPONSE.md)
+for induced potentials, static dipole polarizability and adiabatic TDA.
 
 ## Evaluation and derivatives
 

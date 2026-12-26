@@ -101,8 +101,12 @@ def test_input_checks(probe):
     mf = skala.ks(m, None, level=0, with_d3=False)
     with pytest.raises(RuntimeError, match='converged'):
         mf.nuc_grad_method().kernel()
-    with pytest.raises(NotImplementedError):
+    with pytest.raises(RuntimeError, match='converged'):
         mf.gen_response()
+    with pytest.raises(RuntimeError, match='converged'):
+        mf.TDA()
+    with pytest.raises(NotImplementedError):
+        mf.Hessian()
     with pytest.raises(NotImplementedError):
         mf.density_fit()
     with pytest.raises(ValueError):

@@ -1,4 +1,4 @@
-"""Skala 1.1 molecular KS energies and analytic nuclear gradients.
+"""Skala 1.1 molecular KS energies, analytic nuclear gradients and linear response.
 
 PySCF performs the SCF and AO evaluation. The functional, feature contractions
 and their derivatives run on the requested PyTorch device. The original
@@ -84,13 +84,16 @@ class _KS:
             self.grids.build(self.mol, sort_grids=False)
         return self
 
+    def _check_grid(self):
+        if self.xc != 'Skala-1.1' or self.nlc or self.small_rho_cutoff != 0:
+            raise ValueError('Skala requires its original functional and complete atom grids')
+        self.initialize_grids()
+
     def xc_energy(self, dm, *, nuclear=False):
         """Return E_xc and V_xc, or E_xc and explicit dE_xc/dR at fixed AO density."""
         if not isinstance(nuclear, bool):
             raise ValueError('nuclear must be True or False')
-        if self.xc != 'Skala-1.1' or self.nlc or self.small_rho_cutoff != 0:
-            raise ValueError('Skala requires its original functional and complete atom grids')
-        self.initialize_grids()
+        self._check_grid()
         return _skala.evaluate(self._model, self.device, self.mol, self.grids,
                                dm, self.block_size, nuclear=nuclear)
 
@@ -116,10 +119,30 @@ class _KS:
 
     Gradients = nuc_grad_method
 
-    def gen_response(self, *args, **kwargs):
-        raise NotImplementedError('no second functional derivatives for Skala')
+    def xc_response(self, dm, dm1):
+        """Return the induced AO XC potential at a fixed density, without J."""
+        from .skala_response import xc_response
+        return xc_response(self, dm, dm1)
 
-    Hessian = gen_response
+    def polarizability(self, *, tol=1.e-7, max_cycle=80):
+        """Static dipole response (a.u.), equation residual and reciprocity error."""
+        from .skala_response import polarizability
+        return polarizability(self, tol=tol, max_cycle=max_cycle)
+
+    def TDA(self):
+        """Adiabatic TDA on the current RKS or UKS solution."""
+        from ._skala_tda import RTDA, UTDA
+        if not self.converged:
+            raise RuntimeError('a converged Skala SCF is required for TDA')
+        return (UTDA if isinstance(self, dft.uks.UKS) else RTDA)(self)
+
+    def TDDFT(self, *args, **kwargs):
+        raise NotImplementedError('only the TDA excitation solver is supported for Skala')
+
+    CasidaTDDFT = TDDFTNoHybrid = dTDA = dRPA = TDDFT
+
+    def Hessian(self, *args, **kwargs):
+        raise NotImplementedError('no analytic nuclear Hessian for Skala')
 
     def density_fit(self, *args, **kwargs):
         raise NotImplementedError('Skala currently uses exact Coulomb integrals')
@@ -129,11 +152,21 @@ class _KS:
 
 
 class _RKS(_KS, dft.rks.RKS):
-    pass
+    def gen_response(self, mo_coeff=None, mo_occ=None, singlet=None, hermi=0,
+                     max_memory=None, with_nlc=True):
+        """Real AO potential response, charge (default) or spin (singlet=False)."""
+        from .skala_response import gen_response
+        return gen_response(self, mo_coeff, mo_occ, singlet=singlet, hermi=hermi,
+                            max_memory=max_memory)
 
 
 class _UKS(_KS, dft.uks.UKS):
-    pass
+    def gen_response(self, mo_coeff=None, mo_occ=None, with_j=True, hermi=0,
+                     max_memory=None, with_nlc=True):
+        """Real spin-resolved AO potential response with optional Coulomb term."""
+        from .skala_response import gen_response
+        return gen_response(self, mo_coeff, mo_occ, with_j=with_j, hermi=hermi,
+                            max_memory=max_memory)
 
 
 class _Grad:
