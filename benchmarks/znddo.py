@@ -77,6 +77,13 @@ def _matrices(out, mf):
         lines = lines[1+n:]
     if not np.allclose(hcore, hcore.T, atol=1e-6):
         raise ValueError('asymmetric printed Hamiltonian')
+    packed_h = np.rint(hcore[np.tril_indices(n)]*1e6).astype(int).tolist()
+    return packed_h, _occupied(out, mf)
+
+
+def _occupied(out, mf):
+    """Occupied MO columns in ORCA AO order, scaled by 1e6."""
+    n = mf.nao
     lines = out.split('MOLECULAR ORBITALS (')[1].splitlines()[2:]
     occupied = []
     for no in mf._occupied:
@@ -92,7 +99,7 @@ def _matrices(out, mf):
         if not np.array_equal(occ, mf._fac*(np.arange(n) < no)):
             raise ValueError('unexpected MO occupations')
         occupied.append(np.rint(coeff[:, :no].ravel()*1e6).astype(int).tolist())
-    return np.rint(hcore[np.tril_indices(n)]*1e6).astype(int).tolist(), occupied
+    return occupied
 
 
 def _extract(data, key, folder):

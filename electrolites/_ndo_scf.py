@@ -307,6 +307,11 @@ class _ValenceSCF(lib.StreamObject):
         from .ndo_post import cis
         return cis(self, nroots, singlet=singlet, dipole=dipole, frozen=frozen, nvir=nvir)
 
+    def cis_gradient(self, root=1, **kwargs):
+        """Analytic gradient and response diagnostics for one isolated CIS root."""
+        from .ndo_cis_grad import cis_gradient
+        return cis_gradient(self, root, **kwargs)
+
     def mp2(self, *, frozen=0, nvir=None):
         """Canonical valence MP2 correlation energy at the converged density."""
         from .ndo_post import mp2
