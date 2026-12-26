@@ -17,6 +17,7 @@ from pyscf.lib import logger
 
 from electrolites import mrpt2_sym as M
 from electrolites._population import host
+from electrolites.frozen_core import check_frozen
 from electrolites.mrpt2_ref import FullSpace
 
 __all__ = ['fic_mrci', 'FICResult', 'METHODS']
@@ -349,6 +350,9 @@ def _setup(mc, root, nfrozen, xp):
     dm = direct_spin1.make_rdm1(ci, ncas, nelecas)
     vj, vk = scf.hf.get_jk(mc.mol, act @ dm @ act.T)
     fock = hcore + vc + vj - .5 * vk
+    if nfrozen:
+        occupied = mo[:, :ncore + ncas]
+        check_frozen(occupied.T @ fock @ occupied, nfrozen, ncore, ncas, dm)
     mo, energies = mo.copy(), []
     for part in (slice(0, nfrozen), slice(nfrozen, ncore), slice(ncore + ncas, None)):
         e, u = np.linalg.eigh(mo[:, part].T @ fock @ mo[:, part])
