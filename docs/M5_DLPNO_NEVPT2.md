@@ -146,8 +146,13 @@ use `preset=None` and zero PNO, DO and MKN cutoffs as above.
   pairs containing at least one such hole use `t_cut_pno_core` times
   the ordinary cutoff in H and E, by default a factor of 0.01. Class
   D uses 0.01 times that pair cutoff for $ii$. G uses the ordinary
-  cutoff for every hole. These choices model the measured behavior,
-  without assigning deep cores from element labels.
+  cutoff for every hole.
+- `core=CoreOptions()` selects a chemical core automatically from the
+  inactive Fock space. The default `core=None` preserves the original
+  input order and explicit counts. See [chemical cores and atom-order
+  controls](M5_DLPNO_NEVPT2_CORE.md) for ECPs, Sc–Zn semicore choices,
+  multiple-start Boys localization and an ORCA 7.0.0 partial-freeze
+  sensitivity in Zn, Br, Kr and I.
 
 - `t_cut_do` defaults to 0.01. Normalize projected AOs in the supplied
   virtual space, integrate differential overlaps with the existing DLPNO

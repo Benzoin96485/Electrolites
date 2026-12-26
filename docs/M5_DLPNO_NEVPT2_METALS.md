@@ -264,8 +264,9 @@ cutoff. Grouping the four Fe 3s/3p orbitals with the deep core changes
 the all-electron local correction by +425.28 and +481.88 μEh,
 respectively. In the corresponding frozen cases treating them as
 a separate core instead shifts it by −18.37 and −49.83 μEh.
-This tests two explicit partitions. There is no automatic classification
-for general metal complexes.
+These explicit partitions can also be selected using the
+[chemical-core options](M5_DLPNO_NEVPT2_CORE.md). Automatic semicore
+classification currently covers Sc through Zn.
 
 For the all-electron controls the reported PNO corrections agree within
 $10^{-12}$ Eh. The difference is in the projected H contribution.

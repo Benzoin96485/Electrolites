@@ -1,6 +1,6 @@
 """Stationarity checks for small inactive Boys blocks in local NEVPT2."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from scipy.linalg import expm
@@ -24,6 +24,8 @@ class BoysReport:
     zero_modes: int | None = None
     initial_gradient: float | None = None
     initial_curvature: float | None = None
+    objectives: tuple[float | None, ...] = ()
+    winner: int = 0
 
 
 def _centers(r):
@@ -152,11 +154,74 @@ def refine(r, first=0, *, max_cycle=60):
     )
 
 
-def localize_block(r, first, mode):
+def _position_starts(r, coordinates):
+    """Build a centered position tensor and ordered starting rotations."""
+    xyz = np.asarray(coordinates, dtype=float)
+    if xyz.ndim != 2 or xyz.shape[1] != 3 or not len(xyz) or not np.isfinite(xyz).all():
+        raise ValueError("multistart Boys needs finite atomic coordinates")
+    centered = xyz - xyz.mean(axis=0)
+    axes = np.linalg.eigh(centered.T @ centered)[1]
+    # Principal axes and body diagonals. Both signs are needed because
+    # reversing the order of a Jacobi sweep can change its basin.
+    directions = (
+        np.array(
+            [
+                [1, 0, 0],
+                [0, 1, 0],
+                [0, 0, 1],
+                [1, 1, 1],
+                [1, -1, -1],
+                [1, 1, -1],
+                [1, -1, 1],
+            ]
+        )
+        @ axes.T
+    )
+    n = r.shape[1]
+    x = (r + r.transpose(0, 2, 1)) * 0.5
+    i = np.arange(n)
+    x[:, i, i] -= _centers(x).mean(axis=1)[:, None]
+    starts = [np.eye(n)]
+    for direction in directions:
+        projection = np.einsum("i,ijk->jk", direction, x)
+        v = np.linalg.eigh(projection)[1]
+        starts.extend((v, v[:, ::-1]))
+    return x, starts
+
+
+def _multistart(r, first, coordinates):
+    """Probe distinct stationary points without changing the orbital span."""
+    x, starts = _position_starts(r, coordinates)
+    n = x.shape[1]
+    best = None
+    scores = []
+    precision = 128 * np.finfo(float).eps * max(1.0, np.sum(x * x))
+    for k, start in enumerate(starts):
+        try:
+            u, report = localize_block(start.T @ x @ start, first, "newton")
+        except RuntimeError:
+            scores.append(None)
+            continue
+        rotation = start @ u
+        score = float(np.sum(_centers(rotation.T @ x @ rotation) ** 2))
+        scores.append(score)
+        if best is None or score > best[0] + precision:
+            best = score, k, rotation, report
+    if best is None:
+        raise RuntimeError(f"all Boys starts failed for block [{first}, {first+n})")
+    _, k, rotation, report = best
+    return rotation, replace(
+        report, mode="multistart", objectives=tuple(scores), winner=k
+    )
+
+
+def localize_block(r, first, mode, *, coordinates=None):
     """Keep Jacobi for large blocks. Explicit Newton requests must fit."""
     n = r.shape[1]
-    if mode == "newton" and n > MAX_NEWTON:
+    if mode in ("newton", "multistart") and n > MAX_NEWTON:
         raise ValueError(f"explicit Boys refinement limited to {MAX_NEWTON} orbitals")
+    if mode == "multistart":
+        return _multistart(r, first, coordinates)
     u = _joint_diagonalize(r, 1e-11, 96, "Boys")
     x = u.T @ r @ u
     if mode == "jacobi" or n > MAX_NEWTON:

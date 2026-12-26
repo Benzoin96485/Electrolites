@@ -19,6 +19,13 @@ from pyscf.lib import logger
 from . import caspt2_gpu as cas
 from ._nevpt2_active import ActivePlan, active_plan, host_strings
 from ._nevpt2_boys import BoysReport, localize_block
+from ._nevpt2_core import (
+    CoreAtom,
+    CoreOptions,
+    CoreReport,
+    atomic_cores,
+    partition_core,
+)
 from ._nevpt2_d_screen import screen_d
 from ._nevpt2_diis import DIISConvergenceError, DIISOptions, DIISReport, DIISStep
 from ._nevpt2_domains import Domain, Domains, Exchange, Dipoles, ReferenceExchange
@@ -38,6 +45,10 @@ __all__ = [
     "LocalNEVPT2Result",
     "ActivePlan",
     "BoysReport",
+    "CoreAtom",
+    "CoreOptions",
+    "CoreReport",
+    "atomic_cores",
     "DIISOptions",
     "DIISReport",
     "DIISStep",
@@ -99,6 +110,7 @@ class LocalNEVPT2Result:
         default_factory=dict, repr=False
     )
     diis_seed_bytes: int = 0
+    core_report: CoreReport | None = None
 
     @property
     def e_corr(self):
@@ -124,6 +136,8 @@ def _reference(
     d_fields=False,
     boys_mode="jacobi",
     boys_reports=None,
+    core_options=None,
+    core_reports=None,
 ):
     start = perf_counter()
     n, ne = int(mc.ncas), tuple(int(k) for k in mc.nelecas)
@@ -133,6 +147,13 @@ def _reference(
     if mo.ndim != 2 or np.iscomplexobj(mo):
         raise ValueError("real restricted orbitals are required")
     ncore = int(mc.ncore)
+    if core_options is not None:
+        if not isinstance(core_options, CoreOptions):
+            raise TypeError("core must be a CoreOptions instance")
+        if nfrozen or correlated_core:
+            raise ValueError(
+                "core and explicit nfrozen or correlated_core are mutually exclusive"
+            )
     if not 0 <= nfrozen <= ncore:
         raise ValueError("nfrozen must lie between 0 and ncore")
     if correlated_core > ncore - nfrozen:
@@ -161,20 +182,6 @@ def _reference(
     ci = cas.spin_project(ci, n, ne)[0]
     a = mo[:, ncore : ncore + n]
     v = mo[:, ncore + n :]
-    c = mo[:, nfrozen:ncore]
-    if localize and c.shape[1] > 1:
-        with mc.mol.with_common_orig(mc.mol.atom_coords().mean(axis=0)):
-            r = mc.mol.intor_symmetric("int1e_r", comp=3)
-        c = c.copy()
-        for first, block in (
-            (0, c[:, :correlated_core]),
-            (correlated_core, c[:, correlated_core:]),
-        ):
-            if block.shape[1] > 1:
-                rotation, report = localize_block(block.T @ r @ block, first, boys_mode)
-                block[:] = block @ rotation
-                if boys_reports is not None:
-                    boys_reports.append(report)
     core = mo[:, :ncore]
     d = 2 * core @ core.T
     # The DF exchange builder can use the exact low-rank factors of a
@@ -200,6 +207,32 @@ def _reference(
             raise ValueError("active density is not positive semidefinite")
         dm_ao = lib.tag_array(dm_ao, mo_coeff=a @ natural, mo_occ=occupation)
     f = h_in + mc.get_veff(mc.mol, dm_ao)
+    if core_options is not None:
+        core, partition = partition_core(mc.mol, core, a, f, s, core_options)
+        nfrozen, correlated_core = partition.nfrozen, partition.correlated_core
+        if core_reports is not None:
+            core_reports.append(partition)
+    c = core[:, nfrozen:]
+    if localize and c.shape[1] > 1:
+        with mc.mol.with_common_orig(mc.mol.atom_coords().mean(axis=0)):
+            r = mc.mol.intor_symmetric("int1e_r", comp=3)
+        c = c.copy()
+        for first, block in (
+            (0, c[:, :correlated_core]),
+            (correlated_core, c[:, correlated_core:]),
+        ):
+            if block.shape[1] > 1:
+                rotation, report = localize_block(
+                    block.T @ r @ block,
+                    first,
+                    boys_mode,
+                    coordinates=mc.mol.atom_coords()
+                    if boys_mode == "multistart"
+                    else None,
+                )
+                block[:] = block @ rotation
+                if boys_reports is not None:
+                    boys_reports.append(report)
     fc, fv = c.T @ f @ c, v.T @ f @ v
     # Use the same number for both directions at a Fock cutoff boundary.
     fc, fv = 0.5 * (fc + fc.T), 0.5 * (fv + fv.T)
@@ -570,6 +603,7 @@ class CanonicalRIResult:
     ri_entries: int
     timings: dict
     h_plan: HPlan | None = None
+    core_report: CoreReport | None = None
 
     @property
     def e_corr(self):
@@ -585,6 +619,7 @@ def canonical_ri_limit(
     *,
     root=0,
     nfrozen=0,
+    core=None,
     active_backend="cpu",
     max_cas=10,
     thresh=1e-6,
@@ -594,6 +629,8 @@ def canonical_ri_limit(
 ):
     """Evaluate the unscreened FIC limit of a fitted restricted reference.
 
+    core=CoreOptions() uses the same chemical core selection as the local
+    solver. Otherwise nfrozen freezes the first input inactive orbitals.
     Rotate unfrozen inactive and virtual orbitals to their respective
     Fock eigenbases. The eight source constructions and active metric
     cutoff match dlpno_nevpt2. Pair denominators are now diagonal, so
@@ -620,8 +657,20 @@ def canonical_ri_limit(
     for name, x in (("conv_tol", conv_tol), ("thresh", thresh)):
         if not isinstance(x, Real) or not np.isfinite(x) or x <= 0:
             raise ValueError(f"{name} must be positive and finite")
+    core_reports = []
     e0, _, c, a, v, h_in, fc, fv, eqs, active = _reference(
-        mc, nfrozen, root, False, thresh, max_cas, active_backend, timings, "energy", 0
+        mc,
+        nfrozen,
+        root,
+        False,
+        thresh,
+        max_cas,
+        active_backend,
+        timings,
+        "energy",
+        0,
+        core_options=core,
+        core_reports=core_reports,
     )
     t = perf_counter()
     eps, u = np.linalg.eigh(fc)
@@ -701,7 +750,15 @@ def canonical_ri_limit(
         raise ArithmeticError("nonfinite canonical FIC energy or norm")
     timings["total"] = perf_counter() - start
     return CanonicalRIResult(
-        e0, energies, norm, residuals, active, exchange.entries, timings, h_plan
+        e0,
+        energies,
+        norm,
+        residuals,
+        active,
+        exchange.entries,
+        timings,
+        h_plan,
+        core_reports[0] if core_reports else None,
     )
 
 
@@ -711,6 +768,7 @@ def dlpno_nevpt2(
     root=0,
     nfrozen=0,
     correlated_core=0,
+    core=None,
     localize=True,
     auxbasis=None,
     preset=None,
@@ -752,6 +810,9 @@ def dlpno_nevpt2(
     orbitals to localize separately from the valence orbitals. For any
     inactive pair involving such an orbital, multiply the H, E and D
     occupation cutoffs by t_cut_pno_core. G uses t_cut_pno unchanged.
+    core=CoreOptions() selects chemical cores in the inactive Fock basis.
+    This is optional and excludes explicit nfrozen or correlated_core.
+    With core=None the original input orbital ordering is retained.
     auxbasis selects RI exchange, otherwise use direct AO exchange or
     the DF reference's own auxiliary basis. t_cut_do selects normalized
     PAO domains by differential overlap, t_cut_mkn selects fitting
@@ -802,7 +863,10 @@ def dlpno_nevpt2(
     dipoles plus an oriented test) and boys_mode='auto' (Newton polish
     of inactive Boys blocks up to 32 orbitals). The previous manual
     behavior is b_screen='absolute', boys_mode='jacobi'. Explicit
-    boys_mode='newton' rejects larger localization blocks.
+    boys_mode='newton' rejects larger localization blocks. 'multistart'
+    applies the same cap and tries the initial and fourteen directed
+    projected-position starts. boys_reports records each objective and
+    the winning start. An unconverged start has objective None.
     diis=None keeps preconditioned conjugate gradients. Pass DIISOptions()
     to use residual DIIS with a shifted update and an energy criterion.
     conv_tol and max_cycle apply to both methods. diis_reports stores
@@ -840,8 +904,8 @@ def dlpno_nevpt2(
         boys_mode = "auto" if named else "jacobi"
     if b_screen not in ("absolute", "exchange"):
         raise ValueError("b_screen must be 'absolute' or 'exchange'")
-    if boys_mode not in ("auto", "jacobi", "newton"):
-        raise ValueError("boys_mode must be 'auto', 'jacobi' or 'newton'")
+    if boys_mode not in ("auto", "jacobi", "newton", "multistart"):
+        raise ValueError("boys_mode must be 'auto', 'jacobi', 'newton' or 'multistart'")
     if diis is not None and not isinstance(diis, DIISOptions):
         raise TypeError("diis must be None or DIISOptions")
     if g_domains not in ("energy", "root"):
@@ -905,6 +969,7 @@ def dlpno_nevpt2(
             ri_storage = "dense"
     use_d_screen = bool(t_cut_d and t_cut_doij)
     boys_reports = []
+    core_reports = []
     reference = _reference(
         mc,
         nfrozen,
@@ -919,7 +984,11 @@ def dlpno_nevpt2(
         d_fields=use_d_screen,
         boys_mode=boys_mode,
         boys_reports=boys_reports,
+        core_options=core,
+        core_reports=core_reports,
     )
+    if core_reports:
+        correlated_core = core_reports[0].correlated_core
     if use_d_screen:
         reference, dm, cross = reference
     e_ref, s, c, a, v, h_in, fc, fv, eqs, active = reference
@@ -1122,6 +1191,7 @@ def dlpno_nevpt2(
         boys_reports=tuple(boys_reports),
         diis_reports=diis_reports,
         diis_seed_bytes=diis_seed_bytes,
+        core_report=core_reports[0] if core_reports else None,
     )
     log.note("DLPNO-NEVPT2 E2 = %.12f  E = %.12f", result.e_corr, result.e_tot)
     return result

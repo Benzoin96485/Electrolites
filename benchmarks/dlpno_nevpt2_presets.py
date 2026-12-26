@@ -197,7 +197,8 @@ def _settings(out):
 def _molecule(case):
     return base.gto.M(
         atom=case["atom"],
-        basis="def2-svp" if case.get("rijk") else base.BASIS,
+        basis=case.get("basis", "def2-svp" if case.get("rijk") else base.BASIS),
+        ecp=case.get("ecp", {}),
         charge=case.get("charge", 0),
         spin=case["spin"],
         unit="Bohr",
@@ -431,6 +432,9 @@ def reference(case, memory=None):
     if "fe_d_spectrum" in case:
         # The exported Fe coefficients are printed to 12 decimal places.
         tol = 5e-9
+    if case.get("ecp"):
+        # The def2 Au ECP control differs by 7.9 nEh before correlation.
+        tol = 1e-8
     if not mc.converged or abs(mc.e_tot - case["e0"]) > tol:
         raise ArithmeticError(f"RI-CASCI reference {mc.e_tot} vs {case['e0']}")
     return mc
