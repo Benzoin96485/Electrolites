@@ -81,6 +81,7 @@ no solvent, no ROHF. Correlated methods are not covered.
 | CH4, article: all contributions except the core at C (203.90, printed 203.85) | 0.01 |
 | CO and H2CO, article: MO contributions, totals (see below) | all digits (0.05) |
 | CO, article: $\sigma$ bond; sum of the $\pi$ bonds | 0.05; 0.13 |
+| GPU against CPU: HF, B3LYP, TPSS, UHF, UB3LYP; totals, L and NLMO parts | below 1e-4 (test limit) |
 
 In methylamine a shift of the origin by 9 bohr changes single contributions of a tensor by up to 139 ppm, while the total changes by less than 1e-10 ppm.
 
