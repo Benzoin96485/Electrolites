@@ -139,9 +139,12 @@ def test_guards(solution):
         td.kernel()
     with pytest.raises(NotImplementedError):
         mf.dRPA()
-    with pytest.raises(NotImplementedError):
-        mf.Hessian()
+    with pytest.raises(ValueError, match='positive'):
+        mf.Hessian(tol=0.)
+    hessian = mf.Hessian()
     mf.grids.weights[0] += .01
+    with pytest.raises(RuntimeError, match='stale'):
+        hessian.kernel()
     with pytest.raises(RuntimeError, match='stale'):
         response(dm)
     mf.reset(mf.mol.copy())
@@ -375,3 +378,96 @@ def test_casida_archive(device):
             # a stable reference and real electric dipole transition moments.
             traces = [np.trace(channel['response'][j]['alpha']) for j in (0, 3, 4)]
             assert traces[0] > traces[1] > traces[2] > 0.
+
+
+def test_explicit_curvature(solution):
+    """Isolate fixed-density XC and its AO derivative from the coupled equations."""
+    import torch
+    from electrolites._skala_moving_grid import explicit_xc
+
+    mf, dm = solution, solution.make_rdm1()
+    with torch.no_grad():
+        grad, h, v = explicit_xc(mf, dm)
+    np.testing.assert_allclose(grad, mf.xc_energy(dm, nuclear=True)[1], atol=1.e-12, rtol=0)
+    np.testing.assert_allclose(h, h.transpose(1, 0, 3, 2), atol=1.e-12, rtol=0)
+    for array in (h, v):
+        np.testing.assert_allclose(array.sum(0), 0., atol=1.e-12)
+    mol = mf.mol
+    d = np.random.default_rng(248).normal(size=grad.shape)
+    d /= np.linalg.norm(d)
+    step = 5.e-5
+    gradients, potentials = [], []
+    for sign in (-1, 1):
+        xyz = mol.atom_coords()+sign*step*d
+        mf.reset(mol.set_geom_(xyz, unit='Bohr', inplace=False))
+        gradients.append(mf.xc_energy(dm, nuclear=True)[1])
+        potentials.append(mf.xc_energy(dm)[1])
+    for analytic, records in ((np.einsum('ax,abxy->by', d, h), gradients),
+                              (np.einsum('ax,ax...->...', d, v), potentials)):
+        np.testing.assert_allclose(analytic, (records[1]-records[0])/(2*step), atol=1.e-9, rtol=0)
+
+
+def test_relaxed_curvature(solution, monkeypatch):
+    """Differentiate the *entire* gradient and dipole including moving orbitals."""
+    mf = solution
+    mol, dm = mf.mol, mf.make_rdm1()
+    env = mol._env.copy()
+    hess = mf.Hessian(tol=1.e-10)
+    h = hess.kernel()
+    np.testing.assert_array_equal(mol._env, env)
+    np.testing.assert_array_equal(h, h.transpose(1, 0, 3, 2))
+    assert hess.response_residual < 1.e-9
+    assert max(hess.translation_error, hess.charge_error, hess.reciprocity_error) < 1.e-8
+    np.testing.assert_array_equal(hess.hess_disp, 0.)
+    # A Maxwell check solves three electric perturbations instead of 3N
+    # nuclear perturbations, and differentiates the variational gradient.
+    from benchmarks.skala_mixed_check import _electric
+    from electrolites._nuclear_response import _origin
+    with _origin(mol):
+        electric, _ = _electric(mf, 1.e-10)
+    np.testing.assert_allclose(hess.dipole_derivative, electric['apt'], rtol=0, atol=1.e-9)
+    # Neither initial projection nor isotope substitution needs another solve.
+    monkeypatch.setattr(hess, 'kernel', lambda: pytest.fail('second response calculation'))
+    ir = hess.ir()
+    doubled = hess.ir(mass=2*mol.atom_mass_list(isotope_avg=True))
+    np.testing.assert_allclose(ir['frequency'], np.sqrt(2)*doubled['frequency'], atol=1.e-9)
+    np.testing.assert_allclose(ir['ir_intensity'], 2*doubled['ir_intensity'], atol=1.e-9)
+    with pytest.raises(ValueError):
+        hess.ir(mass=np.zeros(mol.natm))
+    d = np.random.default_rng(40).normal(size=(mol.natm, 3))
+    d /= np.linalg.norm(d)
+    # A displaced orbital residual is amplified by 1/step in the difference.
+    mf.conv_tol_grad = 1.e-10
+    step = 5.e-4
+    gradients, moments = [], []
+    for sign in (-1, 1):
+        xyz = mol.atom_coords()+sign*step*d
+        mf.reset(mol.set_geom_(xyz, unit='Bohr', inplace=False))
+        mf.kernel(dm0=dm)
+        assert mf.converged
+        gradients.append(mf.nuc_grad_method().kernel())
+        moments.append(mf.dip_moment(unit='AU', verbose=0))
+    dg = (gradients[1]-gradients[0])/(2*step)
+    dmu = (moments[1]-moments[0])/(2*step)
+    np.testing.assert_allclose(dg, np.einsum('ax,abxy->by', d, h), atol=2.e-6, rtol=0)
+    expected = np.einsum('ax,axy->y', d, ir['dipole_derivative'])
+    np.testing.assert_allclose(dmu, expected, atol=2.e-6, rtol=0)
+    with pytest.raises(RuntimeError, match='stale'):
+        hess.ir()
+
+
+def test_curvature_guards(solution, monkeypatch):
+    from electrolites._skala_moving_grid import explicit_xc
+    mf = solution
+    with monkeypatch.context() as m:
+        m.setattr(mf, 'get_hcore', lambda *_: None)
+        with pytest.raises(NotImplementedError, match='unperturbed'):
+            mf.Hessian().kernel()
+    dm = mf.make_rdm1()
+    mf.grids.weights[0] += .01
+    with pytest.raises(ValueError, match='weights'):
+        explicit_xc(mf, dm)
+    mf.grids.weights[0] -= .01
+    mf.mo_energy = np.zeros_like(mf.mo_energy)
+    with pytest.raises(ValueError, match='gap'):
+        mf.Hessian().kernel()

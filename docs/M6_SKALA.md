@@ -52,9 +52,11 @@ the XC energy. For optimization use the full gradient after convergence.
 `with_d3=False` omits the dispersion energy and force together.
 `level` selects PySCF quadrature and `block_size` bounds AO work arrays.
 The code supports real, all-electron molecules in a spherical basis
-without ghosts, periodicity or point-group symmetry. There is no
-density-fitted J or analytic nuclear Hessian. See the [response controls](M6_SKALA_RESPONSE.md)
-for induced potentials, static and dynamic polarizability, adiabatic TDA and full Casida roots.
+without ghosts, periodicity or point-group symmetry. Only exact J is
+supported. See the [response controls](M6_SKALA_RESPONSE.md) for induced
+potentials, static and dynamic polarizability, adiabatic TDA and full Casida
+roots. The [nuclear Hessian and IR driver](M6_SKALA_HESSIAN.md) includes
+the moving grid, orbital response and optional dispersion derivatives.
 
 ## Evaluation and derivatives
 

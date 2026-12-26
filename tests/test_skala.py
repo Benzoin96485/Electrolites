@@ -107,7 +107,7 @@ def test_input_checks(probe):
         mf.TDA()
     with pytest.raises(RuntimeError, match='converged'):
         mf.TDDFT()
-    with pytest.raises(NotImplementedError):
+    with pytest.raises(RuntimeError, match='converged'):
         mf.Hessian()
     with pytest.raises(NotImplementedError):
         mf.density_fit()
