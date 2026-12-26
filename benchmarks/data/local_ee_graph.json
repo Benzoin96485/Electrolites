@@ -1,0 +1,516 @@
+{
+  "cpu": {
+    "meta": {
+      "package": "2.3.5",
+      "device": "cpu",
+      "runtime_s": 0.000002,
+      "threads": 2
+    },
+    "rows": {
+      "uhf": {
+        "dim": 2352,
+        "batches": {
+          "2": {
+            "payload_bytes": 7160320,
+            "setup_s": 0.152588,
+            "first_s": 0.023078,
+            "median_s": 0.021357,
+            "max_error": 0
+          },
+          "8": {
+            "payload_bytes": 7160320,
+            "setup_s": 0.131367,
+            "first_s": 0.046148,
+            "median_s": 0.045983,
+            "max_error": 0
+          }
+        },
+        "solve": {
+          "seconds": 0.78469,
+          "energy": [0.0862584424, 0.2779043112],
+          "residual": 1.00156e-9
+        }
+      },
+      "uhf_full": {
+        "dim": 6292,
+        "batches": {
+          "2": {
+            "payload_bytes": 34423960,
+            "setup_s": 0.204604,
+            "first_s": 0.044752,
+            "median_s": 0.034467,
+            "max_error": 0
+          },
+          "8": {
+            "payload_bytes": 34423960,
+            "setup_s": 0.187571,
+            "first_s": 0.074549,
+            "median_s": 0.075632,
+            "max_error": 0
+          }
+        },
+        "solve": {
+          "seconds": 1.51413,
+          "energy": [0.0742397019, 0.2647946119],
+          "residual": 1.76079e-9
+        }
+      },
+      "singlet": {
+        "dim": 1213,
+        "batches": {
+          "2": {
+            "payload_bytes": 3723648,
+            "setup_s": 0.061633,
+            "first_s": 0.013583,
+            "median_s": 0.013401,
+            "max_error": 0
+          },
+          "8": {
+            "payload_bytes": 3723648,
+            "setup_s": 0.055056,
+            "first_s": 0.020091,
+            "median_s": 0.020076,
+            "max_error": 0
+          }
+        },
+        "solve": {
+          "seconds": 0.34374,
+          "energy": [0.36675837, 0.4333465065],
+          "residual": 1.08025e-9
+        }
+      },
+      "triplet": {
+        "dim": 1433,
+        "batches": {
+          "2": {
+            "payload_bytes": 3723648,
+            "setup_s": 0.056659,
+            "first_s": 0.017435,
+            "median_s": 0.017664,
+            "max_error": 0
+          },
+          "8": {
+            "payload_bytes": 3723648,
+            "setup_s": 0.055771,
+            "first_s": 0.026617,
+            "median_s": 0.02727,
+            "max_error": 0
+          }
+        },
+        "solve": {
+          "seconds": 0.42535,
+          "energy": [0.3391094527, 0.4154954928],
+          "residual": 2.14929e-9
+        }
+      }
+    }
+  },
+  "cupy": {
+    "meta": {
+      "package": "14.0.1",
+      "device": "NVIDIA A100-SXM4-80GB",
+      "runtime_s": 0.855141,
+      "threads": 2
+    },
+    "rows": {
+      "uhf": {
+        "dim": 2352,
+        "batches": {
+          "2": {
+            "payload_bytes": 7160320,
+            "setup_s": 0.229577,
+            "first_s": 0.621019,
+            "median_s": 0.544129,
+            "max_error": 7.10543e-15
+          },
+          "8": {
+            "payload_bytes": 7160320,
+            "setup_s": 0.194604,
+            "first_s": 0.525385,
+            "median_s": 0.555229,
+            "max_error": 7.10543e-15
+          }
+        },
+        "solve": {
+          "seconds": 11.18133,
+          "energy": [0.0862584424, 0.2779043112],
+          "residual": 1.00156e-9
+        }
+      },
+      "uhf_full": {
+        "dim": 6292,
+        "batches": {
+          "2": {
+            "payload_bytes": 34423960,
+            "setup_s": 0.318766,
+            "first_s": 0.53714,
+            "median_s": 0.546929,
+            "max_error": 7.10543e-15
+          },
+          "8": {
+            "payload_bytes": 34423960,
+            "setup_s": 0.278496,
+            "first_s": 0.557999,
+            "median_s": 0.559941,
+            "max_error": 7.10543e-15
+          }
+        },
+        "solve": {
+          "seconds": 14.05863,
+          "energy": [0.0742397019, 0.2647946119],
+          "residual": 1.76079e-9
+        }
+      },
+      "singlet": {
+        "dim": 1213,
+        "batches": {
+          "2": {
+            "payload_bytes": 3723648,
+            "setup_s": 0.092779,
+            "first_s": 0.292726,
+            "median_s": 0.271629,
+            "max_error": 7.10543e-15
+          },
+          "8": {
+            "payload_bytes": 3723648,
+            "setup_s": 0.074418,
+            "first_s": 0.318406,
+            "median_s": 0.303084,
+            "max_error": 1.06581e-14
+          }
+        },
+        "solve": {
+          "seconds": 4.76833,
+          "energy": [0.36675837, 0.4333465065],
+          "residual": 1.08025e-9
+        }
+      },
+      "triplet": {
+        "dim": 1433,
+        "batches": {
+          "2": {
+            "payload_bytes": 3723648,
+            "setup_s": 0.080469,
+            "first_s": 0.465967,
+            "median_s": 0.451749,
+            "max_error": 7.10543e-15
+          },
+          "8": {
+            "payload_bytes": 3723648,
+            "setup_s": 0.080635,
+            "first_s": 0.45815,
+            "median_s": 0.462553,
+            "max_error": 1.06581e-14
+          }
+        },
+        "solve": {
+          "seconds": 7.29193,
+          "energy": [0.3391094527, 0.4154954928],
+          "residual": 2.14929e-9
+        }
+      }
+    }
+  },
+  "eager": {
+    "meta": {
+      "package": "2.13.0+cu130",
+      "cuda": "13.0",
+      "device": "NVIDIA A100-SXM4-80GB",
+      "runtime_s": 8.679353,
+      "threads": 2
+    },
+    "rows": {
+      "uhf": {
+        "dim": 2352,
+        "batches": {
+          "2": {
+            "payload_bytes": 7160320,
+            "setup_s": 0.193585,
+            "first_s": 0.339696,
+            "median_s": 0.24844,
+            "max_error": 5.32907e-15
+          },
+          "8": {
+            "payload_bytes": 7160320,
+            "setup_s": 0.155565,
+            "first_s": 0.256792,
+            "median_s": 0.228549,
+            "max_error": 7.10543e-15
+          }
+        },
+        "solve": {
+          "seconds": 4.61511,
+          "energy": [0.0862584424, 0.2779043112],
+          "residual": 1.00156e-9,
+          "eager": 38,
+          "replays": 0,
+          "retained_bytes": 0,
+          "fallback": []
+        }
+      },
+      "uhf_full": {
+        "dim": 6292,
+        "batches": {
+          "2": {
+            "payload_bytes": 34423960,
+            "setup_s": 0.261502,
+            "first_s": 0.265213,
+            "median_s": 0.24184,
+            "max_error": 7.10543e-15
+          },
+          "8": {
+            "payload_bytes": 34423960,
+            "setup_s": 0.218545,
+            "first_s": 0.245144,
+            "median_s": 0.238169,
+            "max_error": 7.10543e-15
+          }
+        },
+        "solve": {
+          "seconds": 5.99245,
+          "energy": [0.0742397019, 0.2647946119],
+          "residual": 1.76079e-9,
+          "eager": 49,
+          "replays": 0,
+          "retained_bytes": 0,
+          "fallback": []
+        }
+      },
+      "singlet": {
+        "dim": 1213,
+        "batches": {
+          "2": {
+            "payload_bytes": 3723648,
+            "setup_s": 0.067959,
+            "first_s": 0.128606,
+            "median_s": 0.126144,
+            "max_error": 5.32907e-15
+          },
+          "8": {
+            "payload_bytes": 3723648,
+            "setup_s": 0.064338,
+            "first_s": 0.128697,
+            "median_s": 0.128043,
+            "max_error": 1.06581e-14
+          }
+        },
+        "solve": {
+          "seconds": 2.14024,
+          "energy": [0.36675837, 0.4333465065],
+          "residual": 1.08025e-9,
+          "eager": 32,
+          "replays": 0,
+          "retained_bytes": 0,
+          "fallback": []
+        }
+      },
+      "triplet": {
+        "dim": 1433,
+        "batches": {
+          "2": {
+            "payload_bytes": 3723648,
+            "setup_s": 0.06359,
+            "first_s": 0.197206,
+            "median_s": 0.201601,
+            "max_error": 1.06581e-14
+          },
+          "8": {
+            "payload_bytes": 3723648,
+            "setup_s": 0.069583,
+            "first_s": 0.20148,
+            "median_s": 0.202613,
+            "max_error": 1.06581e-14
+          }
+        },
+        "solve": {
+          "seconds": 3.30969,
+          "energy": [0.3391094527, 0.4154954928],
+          "residual": 2.14929e-9,
+          "eager": 32,
+          "replays": 0,
+          "retained_bytes": 0,
+          "fallback": []
+        }
+      }
+    }
+  },
+  "graph": {
+    "meta": {
+      "package": "2.13.0+cu130",
+      "cuda": "13.0",
+      "device": "NVIDIA A100-SXM4-80GB",
+      "runtime_s": 4.663774,
+      "threads": 2
+    },
+    "rows": {
+      "uhf": {
+        "dim": 2352,
+        "batches": {
+          "2": {
+            "payload_bytes": 7160320,
+            "setup_s": 0.201556,
+            "first_s": 0.581201,
+            "median_s": 0.024808,
+            "max_error": 3.55271e-15,
+            "retained_bytes": 71378432,
+            "replays": 10,
+            "payback": {
+              "cpu": [null, null],
+              "cupy": [1, 9],
+              "eager": [3, 1]
+            }
+          },
+          "8": {
+            "payload_bytes": 7160320,
+            "setup_s": 0.15509,
+            "first_s": 0.46424,
+            "median_s": 0.023864,
+            "max_error": 7.10543e-15,
+            "retained_bytes": 4495360,
+            "replays": 10,
+            "payback": {
+              "cpu": [21, 232],
+              "cupy": [1, 8],
+              "eager": [3, 1]
+            }
+          }
+        },
+        "solve": {
+          "seconds": 2.50796,
+          "energy": [0.0862584424, 0.2779043112],
+          "residual": 1.00156e-9,
+          "eager": 8,
+          "replays": 30,
+          "retained_bytes": 220840704,
+          "fallback": []
+        }
+      },
+      "uhf_full": {
+        "dim": 6292,
+        "batches": {
+          "2": {
+            "payload_bytes": 34423960,
+            "setup_s": 0.225952,
+            "first_s": 0.468372,
+            "median_s": 0.024355,
+            "max_error": 7.10543e-15,
+            "retained_bytes": 4395648,
+            "replays": 10,
+            "payback": {
+              "cpu": [46, 507],
+              "cupy": [1, 8],
+              "eager": [2, 1]
+            }
+          },
+          "8": {
+            "payload_bytes": 34423960,
+            "setup_s": 0.218597,
+            "first_s": 0.515028,
+            "median_s": 0.037533,
+            "max_error": 1.06581e-14,
+            "retained_bytes": 4999680,
+            "replays": 10,
+            "payback": {
+              "cpu": [14, 136],
+              "cupy": [1, 9],
+              "eager": [3, 1]
+            }
+          }
+        },
+        "solve": {
+          "seconds": 2.93697,
+          "energy": [0.0742397019, 0.2647946119],
+          "residual": 1.76079e-9,
+          "eager": 8,
+          "replays": 41,
+          "retained_bytes": 18488640,
+          "fallback": []
+        }
+      },
+      "singlet": {
+        "dim": 1213,
+        "batches": {
+          "2": {
+            "payload_bytes": 3723648,
+            "setup_s": 0.074661,
+            "first_s": 0.283946,
+            "median_s": 0.012337,
+            "max_error": 7.10543e-15,
+            "retained_bytes": 4233120,
+            "replays": 10,
+            "payback": {
+              "cpu": [268, 4651],
+              "cupy": [1, 16],
+              "eager": [3, 1]
+            }
+          },
+          "8": {
+            "payload_bytes": 3723648,
+            "setup_s": 0.070686,
+            "first_s": 0.289228,
+            "median_s": 0.014529,
+            "max_error": 7.10543e-15,
+            "retained_bytes": 4349568,
+            "replays": 10,
+            "payback": {
+              "cpu": [53, 894],
+              "cupy": [1, 15],
+              "eager": [3, 1]
+            }
+          }
+        },
+        "solve": {
+          "seconds": 1.05845,
+          "energy": [0.36675837, 0.4333465065],
+          "residual": 1.08025e-9,
+          "eager": 6,
+          "replays": 26,
+          "retained_bytes": 12854624,
+          "fallback": []
+        }
+      },
+      "triplet": {
+        "dim": 1433,
+        "batches": {
+          "2": {
+            "payload_bytes": 3723648,
+            "setup_s": 0.063843,
+            "first_s": 0.41261,
+            "median_s": 0.019405,
+            "max_error": 7.10543e-15,
+            "retained_bytes": 4240160,
+            "replays": 10,
+            "payback": {
+              "cpu": [null, null],
+              "cupy": [1, 10],
+              "eager": [3, 1]
+            }
+          },
+          "8": {
+            "payload_bytes": 3723648,
+            "setup_s": 0.063911,
+            "first_s": 0.416343,
+            "median_s": 0.020483,
+            "max_error": 7.10543e-15,
+            "retained_bytes": 4377728,
+            "replays": 10,
+            "payback": {
+              "cpu": [60, 747],
+              "cupy": [1, 10],
+              "eager": [3, 1]
+            }
+          }
+        },
+        "solve": {
+          "seconds": 1.60397,
+          "energy": [0.3391094527, 0.4154954928],
+          "residual": 2.14929e-9,
+          "eager": 6,
+          "replays": 26,
+          "retained_bytes": 12903904,
+          "fallback": []
+        }
+      }
+    }
+  }
+}

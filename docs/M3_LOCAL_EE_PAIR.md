@@ -6,6 +6,9 @@ The [adaptive-domain guide](M3_LOCAL_EE_PAIR_REFINE.md) covers
 selection across pairs, physical root overlaps, warnings and an
 optional second-order estimate of the external contribution.
 
+[CUDA graph replay](M3_LOCAL_EE_GRAPH.md) gives an optional PyTorch
+backend for repeated GPU actions, with setup and crossover timings.
+
 The solver consumes the [restricted pair reference](M3_LOCAL_EOM_PAIR.md)
 without assembling the full ground-state doubles tensor. It projects the
 connected CCSD excitation-energy commutator at a fixed, generally

@@ -44,7 +44,7 @@ def _symmetry(a, d, b, t, sign, left):
         a *= .5
     if d is not None:
         d = d-t
-        d -= d.swapaxes(1, 2).copy()
+        d = d-d.swapaxes(1, 2)
         if left:
             d *= .25
     return a, d
@@ -77,9 +77,9 @@ def _base(h, i, j, q, src, blocks, w, left):
     z = np.zeros((len(next(iter(src.values()))), q.shape[1], q.shape[1]))
     if (i, j) in blocks:
         z += _self(h, q, blocks[i, j], src[i, j], left)
-    for (k, l), p in blocks.items():
+    for (k, j2), p in blocks.items():
         overlap = q.T @ p
-        z += w[k, l]*(overlap @ src[k, l] @ overlap.T)
+        z += w[k, j2]*(overlap @ src[k, j2] @ overlap.T)
     return z
 
 

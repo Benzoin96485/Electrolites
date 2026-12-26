@@ -54,13 +54,19 @@ class Select:
         if not self.candidates:
             return self.space
         goal = self.coverage*sum(-z[0] for z in self.candidates)
-        selected, keep = 0., {}
+        selected, keep, boundary = 0., {}, None
         for neg, key, counts in sorted(self.candidates):
+            # A previously empty rectangular block has identical left and
+            # right singular values for a single Lambda residual. Cutting
+            # between its two legs loses the whole next singular component
+            # and can make a roundoff error decide which leg survives.
+            if boundary is not None and -neg < boundary*(1.-1e-12):
+                break
             last = keep.get(key, (0,)*len(counts))
             keep[key] = tuple(max(i, j) for i, j in zip(counts, last))
             selected -= neg
-            if self.coverage < 1 and selected >= goal:
-                break
+            if boundary is None and self.coverage < 1 and selected >= goal:
+                boundary = -neg
         frames = self.space.frames.copy()
         for key, counts in keep.items():
             frames[key] = tuple(

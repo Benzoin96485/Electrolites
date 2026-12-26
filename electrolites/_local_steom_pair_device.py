@@ -43,7 +43,7 @@ class Device:
         row = xp.zeros((n, v, v))
         for k in range(n):
             z = b[:, k].T @ b.reshape(len(b), -1)
-            z = z.reshape(v, n, v).transpose(1, 0, 2)
+            z = z.reshape(v, n, v).swapaxes(0, 1)
             row += self.u[k, i]*z/(dx[k, :, None]+dx[:, None, :])
         return (self.u[:, weak].T @ row.reshape(n, -1)).reshape(-1, v, v)
 

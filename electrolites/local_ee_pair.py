@@ -11,6 +11,7 @@ from scipy.linalg import eig
 
 from . import local_eom_pair as pair
 from ._local_ee_davidson import lowest
+from ._local_ee_graph import GraphControls, optional_backend, wrap
 from ._local_ee_pair_direct import Direct
 from ._local_ee_pair_external import External, FockModel
 from ._local_ee_pair_projected import Projected
@@ -126,19 +127,21 @@ def _dense(apply, n, want, max_memory):
     return w[keep].real, x[:, keep].T.real.copy()
 
 
-class Problem:
+class Problem(GraphControls):
     """Fixed-T EE Jacobian in one spin sector. Use the same ground LMO frame."""
     def __init__(self, reference, *, triplet=False, tile=32, mode='direct', backend='cpu',
-                 cache_mb=None):
+                 cache_mb=None, graph_mb=None):
         if not isinstance(triplet, bool):
             raise ValueError('triplet must be a bool')
-        p = pair.Problem(reference, 'IP', tile=tile, mode=mode, backend=backend)
+        optional = optional_backend(mode, backend, graph_mb)
+        p = pair.Problem(reference, 'IP', tile=tile, mode=mode,
+                         backend='cpu' if optional else backend)
         self.reference, self.triplet, self.mode = reference, triplet, mode
         self.max_memory = float(reference.cc.max_memory)
         limit = .5*self.max_memory if cache_mb is None else cache_mb
         if not np.isfinite(limit) or limit <= 0:
             raise ValueError('cache_mb must be finite and positive')
-        self._limit, self._xp = int(limit*1e6), p._xp
+        self._limit, self._xp = int(limit*1e6), optional or p._xp
         h = self._h = p._dressed(None)
         h.c = h.vv-h.t.T @ h.ov
         self.clear_cache()
@@ -168,8 +171,11 @@ class Problem:
             raise ValueError('incompatible EE spin, dimensions or ground occupied frame')
         self.clear_cache()
         self._direct = Direct(self._h, space)
-        self._op = (self._direct if self.mode == 'direct'
-                    else Projected(self._h, space, self._xp, self._limit))
+        if self.mode == 'direct':
+            self._op = self._direct
+        else:
+            op = Projected(self._h, space, self._xp, self._limit)
+            self._op = wrap(op, self._xp)
         self._diag = _diagonal(self._h, space)
         self._space = space
         return self
@@ -222,17 +228,17 @@ class Problem:
 
         e, r = side(False)
         err = np.linalg.norm(self.action(space, r)-e[:, None]*r, axis=1)
-        l = None
+        dual = None
         if left or properties or estimate:
             el, x = side(True)
-            l = _pair(e, r, el, x)
-            z = self.action(space, l, left=True)-e[:, None]*l
-            err = np.maximum(err, np.linalg.norm(z, axis=1)/np.linalg.norm(l, axis=1))
+            dual = _pair(e, r, el, x)
+            z = self.action(space, dual, left=True)-e[:, None]*dual
+            err = np.maximum(err, np.linalg.norm(z, axis=1)/np.linalg.norm(dual, axis=1))
         if not np.all(err <= tol):
             raise RuntimeError(f'EE residuals {err} exceed tolerance')
         norm = np.sum(r*space.metric(r), axis=1)
         weights = 2*np.sum(r[:, :space.ns]**2, axis=1)/norm
-        roots = Roots(space, self.reference.e_reference, e, r, l, weights, err, self.reference,
+        roots = Roots(space, self.reference.e_reference, e, r, dual, weights, err, self.reference,
                       cache_bytes=self.cache_bytes)
         if check_full or estimate:
             roots = self._assess(roots, estimate, min_gap)[0]

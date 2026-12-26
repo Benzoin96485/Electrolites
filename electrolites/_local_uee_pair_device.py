@@ -44,10 +44,10 @@ class Factors:
         panel = self.xp.zeros((m, v, w))
         for k in range(len(self.u[s])):
             z = a[:, k].T @ b.reshape(len(b), -1)
-            z = z.reshape(v, m, w).transpose(1, 0, 2)
+            z = z.reshape(v, m, w).swapaxes(0, 1)
             panel += self.u[s][k, i]*z/(self.dx[s][k, :, None]+self.dx[t][:, None, :])
         if s == t:
-            panel -= panel.swapaxes(1, 2).copy()
+            panel = panel-panel.swapaxes(1, 2)
         return (self.u[t][:, index].T @ panel.reshape(m, -1)).reshape(-1, v, w)
 
     def _apply_d(self, x):

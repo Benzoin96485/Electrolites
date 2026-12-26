@@ -12,6 +12,9 @@ prescription has yet to be established.
 provide unrelaxed length-gauge intensities and separate controls for
 the bra and both excited-state projections.
 
+[CUDA graph replay](M3_LOCAL_EE_GRAPH.md) covers repeated neutral
+contractions, their initialization cost and the device memory budget.
+
 The neutral model keeps \(M_s\). It does not project onto a pure total
 spin \(S\) or provide spin-flip roots. A local ground-state right
 amplitude remains fixed throughout. Converging the neutral projection,
@@ -253,10 +256,28 @@ A completely absent rectangular pair enters with one vector on each
 leg. For `coverage` below one, select the requested fraction of the
 candidate squared singular-value mass after this per-leg cap and a
 \(10^{-13}\) singular-value floor. Directions needed to create a
-nonempty block enter together. This is a ranking criterion. The actual
+nonempty block enter together. When the coverage cut lands inside
+a group of equal weights, retain all candidate weights within
+\(10^{-12}\) relative to the boundary. This rule acts after the
+per-leg cap and can exceed the requested fraction. The actual
 full residual, including retained components, controls convergence.
 `warm_start=True` transfers the previous Lambda solution into the
 enlarged frames.
+
+For a single Lambda residual \(Z\) on a previously empty rectangular
+pair, the particle legs use \(Z\) and \(Z^T\). Their nonzero singular
+values coincide. Keeping the next direction on only one side projects
+the corresponding rank-one term to zero. The
+[cutoff test](../tests/test_local_uee_pair_refine.py) uses frozen-core
+QRO NH₂/6-31G with MP2 weak-pair completion. In the first expansion
+with two candidates per leg and 90% coverage, the second squared
+singular value on pair \((3\alpha,0\beta)\) was 0.00169409741995909
+on both legs. The coverage target fell between the two contributions.
+Rounding could therefore select either the 1 by 2 or 2 by 1 frame.
+Both 662-dimensional controls gave a full residual of 0.08065694 Eh,
+with 1,048,376 or 1,048,032 projected bytes. Taking both directions
+gave 664 coordinates, 1,052,304 bytes and 0.06909220 Eh. These values
+refer to the first expansion and do not certify convergence.
 
 Check `path.matches` for root order, scores and individually accepted
 labels. The score is the absolute cosine of right rows or the geometric
@@ -345,8 +366,8 @@ PySCF Lambda and all active ground amplitudes.
 
 | System | Lambda dimensions | Initial bra residual (Eh) | Initial → final residue error | Final ground-bra MO error |
 |---|---:|---:|---:|---:|
-| NH₂/6-31G QRO | 655 → 1184 | 0.2103 | 0.00732 → 7.78e−13 | 1.69e−10 |
-| CH₂/6-31G triplet QRO | 148 → 905 | 0.2540 | 0.00680 → 8.47e−13 | 2.54e−11 |
+| NH₂/6-31G QRO | 655 → 1169 | 0.2103 | 0.00732 → 8.63e−13 | 2.16e−10 |
+| CH₂/6-31G triplet QRO | 148 → 891 | 0.2540 | 0.00680 → 4.45e−12 | 6.68e−10 |
 | NH₂/def2-SVP QRO | 2352 → 6292 | 0.06246 | 0.000162 → 5.93e−13 | 1.87e−11 |
 | NH₂/def2-SVP ROHF | 2352 → 6292 | 0.06238 | 0.000166 → 5.40e−13 | 1.73e−11 |
 
@@ -372,9 +393,9 @@ built. Timings are medians of three repetitions with two BLAS
 threads. Allocation peaks use `tracemalloc` and include tracing
 during setup. They do not measure process RSS. The [A100 tests](../tests/test_local_uee_pair_gpu.py)
 on NH₂/6-31G with zero and MP2 completion found maximum CPU/GPU
-differences of \(5.33\times10^{-15}\) in the neutral action,
-\(3.47\times10^{-17}\) in the Lambda coefficients after matching
-frames, and \(8.89\times10^{-16}\) in the Dyson residues.
+differences of \(4.45\times10^{-15}\) in the neutral action,
+\(1.05\times10^{-16}\) in the Lambda coefficients after matching
+frames, and \(4.45\times10^{-16}\) in the Dyson residues.
 
 [Additional timings](../benchmarks/data/local_uee_pair_gpu.json)
 use a single A100 node, the same CPU reference on both backends,
@@ -396,6 +417,7 @@ a CUDA device. Use scratch for temporary PySCF files.
 ```sh
 export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2
 python -m pytest -q tests/test_local_uee_pair.py tests/test_local_ueom_pair_dyson.py tests/test_local_uee_pair_archive.py
+python -m pytest -q tests/test_local_uee_pair_refine.py
 python -m benchmarks.local_uee_pair
 python -m benchmarks.local_uee_pair --cases limit --full-matrix
 python -m pytest -q tests/test_local_uee_pair_gpu.py
