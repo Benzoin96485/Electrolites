@@ -91,9 +91,61 @@ def _determinants(n, nc, no, na, nb, classes, max_memory, direct_roots=None):
     return det, labels
 
 
+def _repeated_blocks(det, labels, n, na, nb):
+    """Reuse S² diagonalizations for equal numbers of open sites.
+
+    The determinants of any spatial occupation are already in increasing
+    alpha-string order. Closed sites do not affect relative spin-exchange
+    signs. With fixed M_S, block size determines the number of open sites.
+    Preserve the class and first-determinant order of the general projector.
+    """
+    alpha = det % (1 << n)
+    beta = det >> n
+    signature = ((alpha & beta) << n) | (alpha ^ beta)
+    order = np.argsort(signature, kind="stable")
+    keys = signature[order]
+    start = np.r_[0, np.flatnonzero(keys[1:] != keys[:-1]) + 1]
+    counts = np.diff(np.r_[start, len(det)])
+    first = order[start]
+    rank = np.empty(len(first), dtype=int)
+    blocks, rows, groups = [], [], []
+    square = wide.spin_square if n > 31 else _spin_square
+    s = (na - nb) * 0.5
+    for size in np.unique(counts):
+        where = np.flatnonzero(counts == size)
+        idx = order[start[where, None] + np.arange(size)]
+        if size == 1:
+            block = np.ones((1, 1))
+        else:
+            ss = square(det[idx[0]], n, (na, nb)).toarray()
+            e, v = np.linalg.eigh(ss)
+            block = v[:, abs(e - s * (s + 1)) < 1e-8]
+        rank[where] = block.shape[1]
+        rows.append(idx.ravel())
+        groups.append(where)
+        blocks.append(
+            sparse.kron(sparse.eye(len(where)), sparse.csr_matrix(block), format="csr")
+        )
+    classes = labels[first]
+    sequence = np.lexsort((first, classes))
+    base = np.empty_like(rank)
+    base[sequence] = np.cumsum(rank[sequence]) - rank[sequence]
+    cols = np.concatenate(
+        [(base[g, None] + np.arange(rank[g[0]])).ravel() for g in groups]
+    )
+    u = sparse.block_diag(blocks, format="csr")
+    return u[np.argsort(np.concatenate(rows))][:, np.argsort(cols)], int(
+        rank[classes == 0].sum()
+    )
+
+
 def project(n, nc, no, na, nb, classes, max_memory, *, direct_roots=None):
     """S^2 never mixes spatial occupations. Solve one connected block at a time."""
     det, labels = _determinants(n, nc, no, na, nb, classes, max_memory, direct_roots)
+    masks = {key: labels == j for j, key in enumerate(classes)}
+    if direct_roots is not None:
+        u, reference_dim = _repeated_blocks(det, labels, n, na, nb)
+        return det, masks, u, reference_dim
     s = (na - nb) * 0.5
     spin_square = wide.spin_square if n > 31 else _spin_square
     ss = spin_square(det, n, (na, nb)).tocsr()
@@ -113,5 +165,4 @@ def project(n, nc, no, na, nb, classes, max_memory, *, direct_roots=None):
         if labels[idx[0]] == 0:
             reference_dim += block.shape[1]
     u = sparse.block_diag(blocks, format="csr")[np.argsort(order)]
-    masks = {key: labels == j for j, key in enumerate(classes)}
     return det, masks, u, reference_dim

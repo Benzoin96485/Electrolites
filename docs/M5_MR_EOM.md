@@ -155,7 +155,9 @@ two-electron removal links through 31 MOs and budgets batches of those
 links for wider strings. The [direct CI option](M5_MR_EOM_DIRECT.md),
 `ci_solver="direct"`, applies the Hamiltonian through a signed removal
 map and small pair matrices. It budgets their working arrays, the CAS
-principal block and the block Davidson space. Use `ci_tol`,
+principal block and the block Davidson space. With
+`ci_solver="direct-cuda"` CuPy evaluates the pair products and Davidson
+vectors on one device. Both modes check final residuals on CPU. Use `ci_tol`,
 `ci_max_cycle` and the returned `ci_info` for the final eigensolve.
 The estimates exclude process overhead and some third-party
 workspace. Exceeding a budget raises `MemoryError`. The spatial backend

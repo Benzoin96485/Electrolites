@@ -215,20 +215,21 @@ class CIInfo:
     determinant_count: int
 
 
-def _orthogonal(q, z):
+def _orthogonal(q, z, xp):
     """Orthonormalize new directions and discard dependent columns."""
     for _ in range(2):
         z -= q @ (q.T @ z)
-    u, s, _ = np.linalg.svd(z, full_matrices=False)
+    u, s, _ = xp.linalg.svd(z, full_matrices=False)
     return u[:, s > 1e-10]
 
 
-def _davidson(action, diagonal, roots, tol, max_cycle):
+def _davidson(action, diagonal, roots, tol, max_cycle, *, xp=np):
     """Block Davidson in the exact spin space, with thick restarts."""
     n = len(diagonal)
     width, capacity = _subspace(n, roots)
-    q = np.empty((n, 0))
-    y = np.empty_like(q)
+    q = xp.empty((n, 0))
+    y = xp.empty_like(q)
+    host = np.asarray if xp is np else xp.asnumpy
     if width == n:
         trial = np.eye(n)
     else:
@@ -238,19 +239,21 @@ def _davidson(action, diagonal, roots, tol, max_cycle):
         trial = rng.standard_normal((n, width)) / np.sqrt(n)
         trial[np.argsort(diagonal)[:width], np.arange(width)] += 1
         trial = np.linalg.qr(trial)[0]
+    trial = xp.asarray(trial)
+    diagonal = xp.asarray(diagonal)
     vectors = 0
     for step in range(1, max_cycle + 1):
         vectors += trial.shape[1]
-        q = np.column_stack((q, trial))
-        y = np.column_stack((y, action(trial)))
-        projected = q.T @ y
+        q = xp.column_stack((q, trial))
+        y = xp.column_stack((y, action(trial)))
+        projected = host(q.T @ y)
         e, z = np.linalg.eigh(0.5 * (projected + projected.T))
-        e, z = e[:width], z[:, :width]
+        e, z = e[:width], xp.asarray(z[:, :width])
         x, ax = q @ z, y @ z
-        r = ax - x * e
-        errors = np.linalg.norm(r, axis=0)
+        r = ax - x * xp.asarray(e)
+        errors = host(xp.linalg.norm(r, axis=0))
         if np.max(errors[:roots]) <= 0.8 * tol:
-            return e[:roots], x[:, :roots], step, vectors
+            return e[:roots], host(x[:, :roots]), step, vectors
         if step == max_cycle:
             break
         active = errors > 0.8 * tol
@@ -258,10 +261,10 @@ def _davidson(action, diagonal, roots, tol, max_cycle):
             q, y = x, ax
         # A positive floor prevents both zero denominators and sign
         # changes near the current Ritz values.
-        delta = np.maximum(diagonal[:, None] - e[active], 0.1)
-        z = r[:, active] / delta
-        z /= np.linalg.norm(z, axis=0)
-        trial = _orthogonal(q, z)
+        delta = xp.maximum(diagonal[:, None] - xp.asarray(e[active]), 0.1)
+        z = r[:, xp.asarray(np.flatnonzero(active))] / delta
+        z /= xp.linalg.norm(z, axis=0)
+        trial = _orthogonal(q, z, xp)
         if not trial.shape[1]:
             raise RuntimeError("MR-EOM direct CI subspace stopped growing")
     raise RuntimeError(
@@ -300,7 +303,7 @@ def _cas(nc, no, h, eri, det, u):
 
 
 class DirectCI:
-    def __init__(self, nc, no, tol, max_cycle):
+    def __init__(self, nc, no, tol, max_cycle, *, gpu=False):
         if (
             not isinstance(tol, Real)
             or isinstance(tol, bool)
@@ -316,6 +319,7 @@ class DirectCI:
             raise ValueError("ci_max_cycle must be a positive integer")
         self.nc, self.no = nc, no
         self.tol, self.max_cycle = tol, max_cycle
+        self.gpu = gpu
         self.info = {}
 
     def solve(self, spin, roots, det, masks, u, ref, h, eri):
@@ -327,9 +331,16 @@ class DirectCI:
         def action(x):
             return u.T @ op.apply(u @ x)
 
-        values, v, iterations, vectors = _davidson(
-            action, approximate, roots, self.tol, self.max_cycle
-        )
+        if self.gpu:
+            from ._mr_eom_direct_cuda import solve
+
+            values, v, iterations, vectors = solve(
+                op, u, approximate, roots, self.tol, self.max_cycle
+            )
+        else:
+            values, v, iterations, vectors = _davidson(
+                action, approximate, roots, self.tol, self.max_cycle
+            )
         coeff = u @ v
         residuals = np.linalg.norm(op.apply(coeff) - coeff * values, axis=0)
         if not np.all(residuals <= self.tol) or not np.allclose(

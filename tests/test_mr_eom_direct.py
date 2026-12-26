@@ -73,6 +73,29 @@ def test_reference_across_bit_boundary():
     np.testing.assert_allclose(direct._cas(0, n, h, eri, det, u), np.diag(h))
 
 
+@pytest.mark.parametrize(
+    "n,nc,no,a,b",
+    [
+        (7, 2, 5, 4, 3),
+        (8, 2, 6, 4, 4),
+        (9, 1, 5, 5, 2),
+        (7, 0, 6, 3, 3),
+        (35, 1, 4, 3, 2),
+    ],
+)
+def test_reused_spin_blocks(n, nc, no, a, b):
+    args = (n, nc, no, a, b, mr_eom._CLASSES["T"], 3000)
+    d1, _, u1, r1 = mr_eom.project(*args)
+    d2, _, u2, r2 = mr_eom.project(*args, direct_roots=3)
+    np.testing.assert_array_equal(d1, d2)
+    assert r1 == r2 and u1.shape == u2.shape
+    # Compare projectors without assuming an eigenvector phase convention.
+    diff = u1 @ u1.T - u2 @ u2.T
+    assert np.max(abs(diff.data), initial=0) < 1e-12
+    ref = u1[:, :r1] @ u1[:, :r1].T - u2[:, :r2] @ u2[:, :r2].T
+    assert np.max(abs(ref.data), initial=0) < 1e-12
+
+
 def test_complete_subspace_and_nonconvergence():
     h = np.diag(np.arange(7, dtype=float))
     e, u, steps, count = direct._davidson(lambda x: h @ x, np.diag(h), 7, 1e-11, 1)
