@@ -1,0 +1,195 @@
+{
+ "basis": "cc-pVDZ, cc-pVDZ/C",
+ "orca": "7.0.0",
+ "e_hf": {
+  "ice6": -456.1834106232395,
+  "alkane8": -313.45208431201394
+ },
+ "rows": [
+  {
+   "system": "ice6",
+   "method": "mp2",
+   "threshold": null,
+   "orca": -1.227312546,
+   "electrolites": -1.227312531
+  },
+  {
+   "system": "ice6",
+   "method": "mp2",
+   "threshold": 0.01,
+   "orca": -1.216181432,
+   "electrolites": -1.225591913
+  },
+  {
+   "system": "ice6",
+   "method": "mp2",
+   "threshold": 0.001,
+   "orca": -1.216181432,
+   "electrolites": -1.227272394
+  },
+  {
+   "system": "ice6",
+   "method": "mp2",
+   "threshold": 0.0001,
+   "orca": -1.216181432,
+   "electrolites": -1.227312531
+  },
+  {
+   "system": "ice6",
+   "method": "ccsd(t)",
+   "threshold": null,
+   "orca": -1.300566097,
+   "electrolites": -1.301364803
+  },
+  {
+   "system": "ice6",
+   "method": "ccsd(t)",
+   "threshold": 0.01,
+   "orca": -1.289344413,
+   "electrolites": -1.299699943
+  },
+  {
+   "system": "ice6",
+   "method": "ccsd(t)",
+   "threshold": 0.001,
+   "orca": -1.289344413,
+   "electrolites": -1.30131341
+  },
+  {
+   "system": "ice6",
+   "method": "ccsd(t)",
+   "threshold": 0.0001,
+   "orca": -1.289344413,
+   "electrolites": -1.301364801
+  },
+  {
+   "system": "ice6",
+   "method": "dlpno-ccsd(t)",
+   "threshold": null,
+   "orca": -1.299461536,
+   "electrolites": -1.299585201
+  },
+  {
+   "system": "ice6",
+   "method": "dlpno-ccsd(t)",
+   "threshold": 0.01,
+   "orca": -1.287661287,
+   "electrolites": -1.298316669
+  },
+  {
+   "system": "ice6",
+   "method": "dlpno-ccsd(t)",
+   "threshold": 0.001,
+   "orca": -1.287661287,
+   "electrolites": -1.299565346
+  },
+  {
+   "system": "ice6",
+   "method": "dlpno-ccsd(t)",
+   "threshold": 0.0001,
+   "orca": -1.287661287,
+   "electrolites": -1.299585201
+  },
+  {
+   "system": "ice6",
+   "method": "mp2",
+   "threshold": 1e-08,
+   "orca": -1.216181432
+  },
+  {
+   "system": "ice6",
+   "method": "mp2",
+   "threshold": 0.5,
+   "orca": -1.216181432
+  },
+  {
+   "system": "alkane8",
+   "method": "mp2",
+   "threshold": null,
+   "orca": -1.161270165,
+   "electrolites": -1.161270191
+  },
+  {
+   "system": "alkane8",
+   "method": "mp2",
+   "threshold": 0.01,
+   "orca": -1.095466572,
+   "electrolites": -1.160321789
+  },
+  {
+   "system": "alkane8",
+   "method": "mp2",
+   "threshold": 0.001,
+   "orca": -1.095466572,
+   "electrolites": -1.16127019
+  },
+  {
+   "system": "alkane8",
+   "method": "mp2",
+   "threshold": 0.0001,
+   "orca": -1.095466572,
+   "electrolites": -1.16127019
+  },
+  {
+   "system": "alkane8",
+   "method": "ccsd(t)",
+   "threshold": 0.01,
+   "orca": -1.249639369,
+   "electrolites": -1.319628709
+  },
+  {
+   "system": "alkane8",
+   "method": "ccsd(t)",
+   "threshold": 0.001,
+   "orca": -1.249639369,
+   "electrolites": -1.31336518
+  },
+  {
+   "system": "alkane8",
+   "method": "dlpno-ccsd(t)",
+   "threshold": null,
+   "orca": -1.310080709,
+   "electrolites": -1.310690494
+  },
+  {
+   "system": "alkane8",
+   "method": "dlpno-ccsd(t)",
+   "threshold": 0.01,
+   "orca": -1.247719712,
+   "electrolites": -1.318090594
+  },
+  {
+   "system": "alkane8",
+   "method": "dlpno-ccsd(t)",
+   "threshold": 0.001,
+   "orca": -1.247719712,
+   "electrolites": -1.310690493
+  },
+  {
+   "system": "alkane8",
+   "method": "dlpno-ccsd(t)",
+   "threshold": 0.0001,
+   "orca": -1.247719712,
+   "electrolites": -1.310690493
+  },
+  {
+   "system": "alkane8",
+   "method": "mp2",
+   "threshold": 1e-08,
+   "orca": -1.095466572
+  },
+  {
+   "system": "alkane8",
+   "method": "mp2",
+   "threshold": 0.5,
+   "orca": -1.095466572
+  },
+  {
+   "system": "alkane8",
+   "method": "ccsd(t)",
+   "threshold": null,
+   "orca": -1.312595891,
+   "electrolites": -1.313365185
+  }
+ ]
+}

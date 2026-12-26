@@ -888,7 +888,7 @@ class DFInts:
                 self.qij = cp.zeros((naux, n, n))
             for g_atoms, g_sup in sgroups:
               g_atoms = [a for a in g_atoms if len(atom_ribfs[a])]
-              if not g_atoms:
+              if not g_atoms or not g_sup.any():      # no orbitals near these atoms
                   continue
               shells = np.unique(self._ao_shell[g_sup])
               smol, ao = sub_mol_shells(mol, shells)

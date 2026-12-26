@@ -296,6 +296,9 @@ class FragmentPlan:
                     or not hasattr(solver, 'sc_pnos') or np.any(self.levels != solver.opt['PNO'])):
                 raise NotImplementedError('fragment rules require iterative LMP2 except for uniform RHF CC')
 
+    def orbital_labels(self):
+        return self.populations.argmax(axis=0)
+
     def bind(self, solver):
         # Assign each LMO by its signed gross population. The pair-domain
         # model also uses these atomic populations for the RI screening.
@@ -306,7 +309,7 @@ class FragmentPlan:
         if self.strong_model == 'pair_domain':
             solver.mkn = np.zeros((len(self.atom_fragment), solver.n))
             np.add.at(solver.mkn, solver.bf_atom, gross)
-        self.lmo_fragments = f = pop.argmax(axis=0)
+        self.lmo_fragments = f = self.orbital_labels()
         self.exclude_triples = np.isin(f, list(self.no_triples))
         self.pair_terms, self.triple_terms = {}, {}
         self.orbital_pairs, self.orbital_triples = {}, []
@@ -446,3 +449,17 @@ class FragmentPlan:
         if not np.isclose(ledger.e_corr, energies['corr'], rtol=1e-12, atol=1e-10):
             raise RuntimeError('fragment terms do not reconstruct the correlation energy')
         return ledger
+
+
+class OrbitalPlan(FragmentPlan):
+    """The energy ledger for marked (label 1) and other (label 0) localized
+    orbitals instead of atoms, with one set of thresholds."""
+
+    def __init__(self, natm, opt, marked):
+        super().__init__(natm, opt, {}, [range(natm)], None, None)
+        self.marked = np.asarray(marked, dtype=int)
+        self.nfrag = 2
+        self.levels = np.full((2, 2), opt['PNO'], dtype=object)
+
+    def orbital_labels(self):
+        return self.marked
