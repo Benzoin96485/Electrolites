@@ -194,11 +194,13 @@ def _mask(cc):
                       dtype=bool)
 
 
-def _davidson(action, space, diagonal, nroots, tol, max_cycle, max_space, max_memory):
+def _davidson(action, space, diagonal, nroots, tol, max_cycle, max_space, max_memory,
+              nsingles=0):
     """Project a canonical diagonal, or take a local one directly (space=None)."""
     idx = np.argsort(diagonal)
     guesses = []
-    for i in idx:
+
+    def seed(i):
         vec = np.zeros_like(diagonal)
         vec[i] = 1.
         x = space.compress(vec) if space is not None else vec
@@ -207,23 +209,46 @@ def _davidson(action, space, diagonal, nroots, tol, max_cycle, max_space, max_me
         norm = np.linalg.norm(x)
         if norm > 1e-6:
             guesses.append(x / norm)
+            return True
+        return False
+
+    n1 = 0
+    for i in idx:
+        if seed(i) and i < nsingles:
+            n1 += 1
         if len(guesses) == nroots:
             break
     if len(guesses) != nroots:
         raise RuntimeError('not enough independent EOM guesses')
+
+    # Doubles can have the lowest diagonal entries and lie in a different
+    # symmetry sector from the lowest 1h/1p root. A tiny residual on both
+    # sides then gives no warning of a missing pole. Retain the diagonal
+    # guesses for satellites and supplement with low 1h/1p projections.
+    target = min(nroots, 4)
+    if n1 < target and nsingles:
+        for i in np.argsort(diagonal[:nsingles]):
+            if seed(i):
+                n1 += 1
+                if n1 == target:
+                    break
 
     def precond(r, energy, x):
         d = diagonal - energy
         d[abs(d) < 1e-6] = 1e-6
         return space.compress(space.expand(r) / d) if space is not None else r / d
 
+    # Iterate the added directions too. If the lowest diagonal guess
+    # is already an eigenvector of one block, merely adding initial
+    # vectors can still stop before the other block has been explored.
     conv, energy, vectors = lib.davidson_nosym1(
-        action, guesses, precond, nroots=nroots, max_cycle=max_cycle,
+        action, guesses, precond, nroots=len(guesses), max_cycle=max_cycle,
         max_space=max_space, tol=min(1e-12, tol*.01), tol_residual=tol*.25,
         lindep=1e-24, max_memory=max_memory, verbose=0)
-    if len(energy) != nroots or not np.all(conv):
+    keep = np.argsort(energy)[:nroots]
+    if len(keep) != nroots or not np.all(np.asarray(conv)[keep]):
         raise RuntimeError('local EOM Davidson did not converge')
-    return np.asarray(energy), np.asarray(vectors)
+    return np.asarray(energy)[keep], np.asarray(vectors)[keep]
 
 
 class Problem:
@@ -316,8 +341,15 @@ class Problem:
             er = el = w[idx].real
             right, left = right_vectors[:, idx].T.real, left_vectors[:, idx].T.real
         elif method == 'davidson':
-            options = (*self._preconditioner(space), nroots, tol, max_cycle, max_space,
-                       self.cc.max_memory)
+            projector, diag = self._preconditioner(space)
+            if projector is None:
+                # Direct RI uses the retained single spin channel.
+                nsingles = space._offset[0]
+            else:
+                # Canonical UHF packing includes both spin channels.
+                nsingles = int(np.sum(space.nocc if self.sector == 'IP' else space.nvir))
+            options = (projector, diag, nroots, tol, max_cycle, max_space,
+                       self.cc.max_memory, nsingles)
             er, right = _davidson(lambda x: self.action(space, x), *options)
             el, left = _davidson(lambda x: self.action(space, x, left=True), *options)
         else:
@@ -330,7 +362,7 @@ class Problem:
 
         Dense selects the lowest real energies, rejecting complex roots
         among the requested states. Davidson seeks low real roots from
-        diagonal guesses. Verify near crossings or intruders with extra
+        diagonal and one-hole/one-particle guesses. Verify near crossings with extra
         roots or a small dense solve. For reconstructed amplitudes the
         fixed-T Lambda approximation requires explicit dyson='fixed_t'.
         """

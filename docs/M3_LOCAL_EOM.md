@@ -193,8 +193,26 @@ full residual is a diagnostic of the excitation truncation at fixed T.
 There is no variational bound on energy errors or guarantee of monotonic
 energy changes.
 
-Dense solves reject requested complex eigenpairs. Davidson seeks low real
-states and can miss weak roots or change state at a crossing. Solve extra
+Dense solves reject requested complex eigenpairs. Davidson starts with
+the lowest independent projected diagonal entries. To prevent an
+initial space made up entirely of 2h1p or 2p1h excitations, it also
+includes low diagonal 1h or 1p directions, up to the smaller of four
+and the requested root count. It iterates the added roots on both sides
+and returns the requested lowest converged roots. The direct RI solver
+forms these guesses entirely in the retained spin channel.
+
+In the [NH₂ EA test](../tests/test_local_ueom.py), the six lowest
+projected canonical β diagonal entries are doubles. Starting just
+one diagonal vector gave 0.21106152 Eh with small left and right
+residuals. Diagonalizing the 405-dimensional β block gives 0.05052276
+and 0.21106152 Eh as its first two roots. The 336-dimensional α
+counterpart gives 0.20159767 and 0.28680208 Eh. The supplemented
+solver reproduces the lowest poles even on a one-root request. An
+[isolated-block test](../tests/test_local_eom.py) checks why the
+additional directions must participate in the iteration. A single
+diagonal guess can already be an exact eigenvector in the wrong block.
+
+Davidson can still miss weak roots or change state at a crossing. Solve extra
 roots when needed. For fixed active MOs, `track` assigns candidate roots
 by maximizing the geometric mean of absolute left and right cosines in
 the full coordinates. Check `accepted` for low scores, nonunique matches

@@ -216,6 +216,14 @@ def test_qro_limit(sector):
         model = p.solve(ref.local_space(spin, sector=sector), 2, dyson='fixed_t')
         assert model.space.size == model.space.sector_size
         assert_allclose(target.energies, model.energies, atol=1e-7, rtol=0)
+        if sector == 'EA':
+            # Dense eigenvalues of the 336/405 dimensional spin blocks.
+            # Diagonal-only guesses could miss the lowest pole on both
+            # sides, even if the canonical and reconstructed roots agreed.
+            low = {'alpha': [.20159767, .28680208], 'beta': [.05052276, .21106152]}
+            assert_allclose(target.energies, low[spin], atol=2.e-7, rtol=0)
+            one = p.solve(model.space, 1, method='davidson')
+            assert_allclose(one.energies, low[spin][:1], atol=2.e-7, rtol=0)
         assert_allclose(target.dyson.residue, model.dyson.residue, atol=1e-7, rtol=0)
         assert_allclose(model.dyson.charged_mo[0][:, 0], 0.)
         assert_allclose(model.dyson.ground_mo[1][:, 0], 0.)
