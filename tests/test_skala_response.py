@@ -108,8 +108,9 @@ def test_tda_matrix(solution):
         np.testing.assert_allclose(e, np.linalg.eigvalsh(a)[:3], atol=1.e-10, rtol=0)
         if spin is False:
             np.testing.assert_array_equal(td.oscillator_strength(), 0.)
-        with pytest.raises(NotImplementedError):
-            td.nuc_grad_method()
+        assert td.nuc_grad_method().base is td
+        with pytest.raises(NotImplementedError, match='TDA'):
+            mf.TDDFT().nuc_grad_method()
         with pytest.raises(NotImplementedError):
             td.get_ab()
 
@@ -612,3 +613,175 @@ def test_cubic_rotation_diagnostic():
     assert _rotation(xyz, alpha, da) == (0., 1.)
     with pytest.warns(RuntimeWarning, match='angular-grid'):
         assert _rotation(xyz, alpha, da*5.) == (4., 1.)
+
+
+def _tda_roots(mf, singlet, n=3):
+    td = mf.TDA()
+    td.singlet, td.conv_tol, td.chkfile = singlet, 1.e-10, None
+    td.kernel(nstates=n)
+    assert all(td.converged)
+    return td
+
+
+def test_tda_derivatives(solution):
+    """Compare relaxed energies to TDA gradients and permanent dipoles."""
+    from benchmarks.skala_cubic_check import _field_run, _geometry
+
+    class Cubic(_Functional):
+        def get_exc(self, f):
+            rho = f['density']
+            return super().get_exc(f)+.0005*(f['grid_weights']*rho**3/(1+rho)).sum()
+
+    mf = solution
+    mf._model = Cubic()
+    mf.max_cycle, mf.diis_space = 120, 12
+    mf.conv_tol, mf.conv_tol_grad = 1.e-14, 1.e-10
+    mf.kernel(dm0=mf.make_rdm1())
+    assert mf.converged
+    mol, dm = mf.mol, mf.make_rdm1()
+    xyz = mol.atom_coords()
+    d = np.random.default_rng(36).normal(size=xyz.shape)
+    d /= np.linalg.norm(d)
+    axis = np.array([1., -2., 2.])/3
+    for singlet in ([None] if mol.spin else [False, True]):
+        td = _tda_roots(mf, singlet)
+        np.testing.assert_allclose(td.state_overlap(td), np.eye(3), rtol=0, atol=1.e-10)
+        grad = td.Gradients(tol=1.e-10)
+        result = grad.kernel(state=1, with_dipole=True, return_info=True)
+        assert result['energy_error'] < 2.e-9 and result['translation_error'] < 1.e-9
+        np.testing.assert_allclose(td.relaxed_dipole(tol=1.e-10), result['dipole'], atol=1.e-9, rtol=0)
+        np.testing.assert_allclose(grad.kernel(), result['gradient'], atol=1.e-9, rtol=0)
+
+        def energies(trial, nuclear_energy=0.):
+            shifted = _tda_roots(trial, singlet)
+            match = td.follow_state(shifted, return_info=True)
+            assert match['overlap'] > .99999 and match['margin'] > .995
+            w = shifted.e[match['state']-1]
+            return np.array([trial.e_tot+nuclear_energy+w, w])
+
+        def field(h):
+            trial = _field_run(mf, axis*h)
+            return energies(trial, -mol.atom_charges() @ xyz @ (axis*h))
+
+        def displacement(h):
+            return energies(_geometry(mf, xyz+d*h))
+
+        dipoles = np.stack((result['dipole'], result['difference_dipole']))
+        slopes = [(d*result[k]).sum() for k in ('gradient', 'excitation_gradient')]
+        np.testing.assert_allclose(-_central(field, 0., 1., h=2.e-4), dipoles @ axis, rtol=0, atol=2.e-6)
+        np.testing.assert_allclose(_central(displacement, 0., 1.), slopes, rtol=0, atol=2.e-6)
+        np.testing.assert_allclose(mf.make_rdm1(), dm, rtol=0, atol=1.e-14)
+
+
+def test_tda_determinant_tracking(solution):
+    """Check every signed overlap against explicit spin Slater determinants."""
+    from benchmarks.skala_cubic_check import _geometry
+    from benchmarks.skala_tda_check import _det_overlap
+
+    def vectors(td):
+        if td.singlet is None:
+            return np.stack([np.hstack([a.ravel(), b.ravel()]) for (a, b), _ in td.xy])
+        sign = 1. if td.singlet else -1.
+        return np.stack([np.hstack((a.ravel(), sign*a.ravel())) for a, _ in td.xy])
+
+    mf = solution
+    xyz = mf.mol.atom_coords()
+    xyz[0] += [.01, -.02, .005]
+    trial = _geometry(mf, xyz)
+    determinants = _det_overlap(mf, trial)
+    for singlet in ([None] if mf.mol.spin else [True, False]):
+        td = _tda_roots(mf, singlet)
+        other = _tda_roots(trial, singlet, n=4)
+        raw = vectors(td) @ determinants @ vectors(other).T
+        np.testing.assert_allclose(td.state_overlap(other), raw, atol=1.e-12, rtol=0)
+        np.testing.assert_allclose(other.state_overlap(td), raw.T, atol=1.e-12, rtol=0)
+        assert td.follow_state(other) == 1
+        with pytest.raises(RuntimeError, match='ambiguous'):
+            td.follow_state(other, min_overlap=1.)
+        if not mf.mol.spin:
+            with pytest.raises(ValueError, match='spin'):
+                td.state_overlap(_tda_roots(trial, not singlet))
+
+
+def test_tda_state_guards(solution):
+    from copy import copy
+    from electrolites.skala_tda_grad import _States
+    mf = solution
+    singlet = None if mf.mol.spin else True
+    with pytest.raises(RuntimeError, match='solve'):
+        mf.TDA().Gradients()
+    td = _tda_roots(mf, singlet, n=2)
+    grad = td.Gradients()
+    with pytest.raises(ValueError, match='one-based'):
+        grad.kernel(state=0)
+    with pytest.raises(RuntimeError, match='nearly degenerate'):
+        td.Gradients(min_gap=2.).kernel(state=1)
+    with pytest.raises(ValueError, match='overlap'):
+        td.follow_state(td, min_overlap=1.1)
+    # Controlled swaps and degeneracy for the matching code only.
+    swap = copy(td)
+    swap.xy = td.xy[::-1]
+    swap._tda_states = _States(swap)
+    assert td.follow_state(swap) == 2
+    with pytest.raises(RuntimeError, match='nearly degenerate'):
+        swap.follow_state(swap, min_gap=2.)
+    swap.e = np.repeat(td.e[0], 2)
+    swap._tda_states = _States(swap)
+    with pytest.raises(RuntimeError, match='nearly degenerate'):
+        swap.follow_state(swap)
+    # Ask for the last root to check the extra solve. Keep the original roots.
+    old_e = td.e.copy()
+    last = td.relaxed_dipole(state=2, return_info=True)
+    np.testing.assert_array_equal(td.e, old_e)
+    assert np.isfinite(last['root_gap'])
+    td.e[0] *= 1.1
+    with pytest.raises(RuntimeError, match='stale'):
+        grad.kernel()
+    td.kernel(nstates=2)
+    with pytest.raises(RuntimeError, match='stale'):
+        grad.kernel()
+    current = td.Gradients()
+    mf.mo_energy = np.zeros_like(mf.mo_energy)
+    with pytest.raises(RuntimeError, match='stale'):
+        current.kernel()
+
+
+def test_tda_static_instability(solution, monkeypatch):
+    """A positive TDA spectrum alone cannot exclude an unstable A+B."""
+    mf = solution
+    td = mf.TDA()
+    size = len(td.gen_vind()[1])
+    assert size <= 24
+    a = np.linspace(.4, 1.2, size)
+
+    def action(x):
+        return np.asarray(x)*a
+
+    monkeypatch.setattr(td, '_actions', lambda mf: (action, np.ones(size), action))
+    td.kernel(nstates=2)
+    assert min(td.e) > 0.
+    with pytest.raises(RuntimeError, match='unstable'):
+        td.nuc_grad_method().kernel()
+
+
+def test_tda_one_electron(monkeypatch):
+    """An empty beta spin block still has a well-defined occupied determinant."""
+    torch = pytest.importorskip('torch')
+    monkeypatch.setattr(_skala, 'load', lambda *a: (_Functional(), torch.device('cpu')))
+    mol = gto.M(atom='He 0 .1 .2; H .2 -.1 1', charge=2, spin=1, basis='6-31g', verbose=0)
+
+    def solve(m):
+        mf = skala.ks(m, None, level=0, with_d3=False)
+        mf.conv_tol_grad = 1.e-9
+        mf.kernel()
+        return _tda_roots(mf, None, n=2)
+
+    ref = solve(mol)
+    shift = np.array([.12, -.05, .23])
+    moved = solve(mol.set_geom_(mol.atom_coords()+shift, unit='Bohr', inplace=False))
+    assert ref.follow_state(moved) == 1
+    left = ref.Gradients().kernel(with_dipole=True, return_info=True)
+    right = moved.Gradients().kernel(with_dipole=True, return_info=True)
+    for key in ('difference_dipole', 'gradient'):
+        np.testing.assert_allclose(left[key], right[key], rtol=0, atol=5.e-8)
+    np.testing.assert_allclose(right['dipole']-left['dipole'], mol.charge*shift, atol=5.e-8, rtol=0)

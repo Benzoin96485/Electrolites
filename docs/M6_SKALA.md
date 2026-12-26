@@ -55,7 +55,9 @@ The code supports real, all-electron molecules in a spherical basis
 without ghosts, periodicity or point-group symmetry. Only exact J is
 supported. See the [response controls](M6_SKALA_RESPONSE.md) for induced
 potentials, static and dynamic polarizability, adiabatic TDA and full Casida
-roots. The [nuclear Hessian and IR driver](M6_SKALA_HESSIAN.md) includes
+roots. The [TDA derivative driver](M6_SKALA_TDA_GRADIENTS.md) gives
+excited-state gradients, relaxed permanent dipoles and state matching.
+The [nuclear Hessian and IR driver](M6_SKALA_HESSIAN.md) includes
 the moving grid, orbital response and optional dispersion derivatives.
 The [static third derivatives](M6_SKALA_CUBIC.md) give the first
 hyperpolarizability, polarizability derivatives and Raman activities.
