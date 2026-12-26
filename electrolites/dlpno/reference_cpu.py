@@ -138,7 +138,10 @@ def minimum_boys(mol, coefficients, tol=1e-10):
         if info['scaled_curvature'] < -1e-8:
             # Escape a collective saddle even if every individual pair
             # rotation is locally stable.  Select the lower-cost sign.
-            rotations = [expm(sign*.03*loc.unpack_uniq_var(direction)) for sign in (-1, 1)]
+            # On a soft mode the polishing below can return to the same
+            # saddle, so later attempts move further.
+            step = .03*min(2**attempt, 16)
+            rotations = [expm(sign*step*loc.unpack_uniq_var(direction)) for sign in (-1, 1)]
             rotation = min(rotations, key=loc.cost_function)
             c = c@rotation
         dip = lo.boys.dipole_integral(mol, c)
