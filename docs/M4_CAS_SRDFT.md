@@ -180,10 +180,12 @@ $$
 \qquad \zeta=\sqrt{1-R}.
 $$
 
-Translated functionals (`tLDA`, `tPBE`, `tPBE0`) set $\zeta=0$ where $R>1$. The
+Translated functionals (`tLDA`, `tPBE`, `tPBE0`; Li Manni et al., Eq. 11) set
+$\zeta=0$ where $R>1$. The
 complex-translated ones (`ctLDA`, `ctPBE`, `ctPBE0`) keep the imaginary $\zeta$.
 LDA and PBE are analytic and even in $\zeta$, so the energy is real and
-smooth at $R=1$. LDA correlation is VWN5. The energy is not variational.
+smooth at $R=1$ (Rodrigues et al.). The gradient of $\Pi$ is neglected, as in both articles.
+LDA correlation is VWN5. The energy is not variational.
 
 `PBE0` is by default $0.75\,E_{\rm PBE}+0.25\,E_{\rm CASSCF}$, as in PySCF.
 `hybrid='exchange'` replaces only 25 % of the exchange by that of the alpha and beta
@@ -219,6 +221,41 @@ article and in ORCA.
 | sr-ct, CI-sr-ct and CI-ct on the GPU against the CPU | < 1e-6 Hartree |
 | GPU against CPU, water and O₂, srLDA and srPBE0: DF CASSCF, exact CASCI | < 1e-7 Hartree |
 | GPU exact CASSCF, water, srLDA (single run, not in the tests) | < 1e-10 Hartree |
+
+### Published MC-PDFT values
+
+Singlet-triplet splittings of Rodrigues et al., cc-pVDZ, CAS(2,2), as errors against the
+reference of the article (kcal/mol, here / published). Atoms need no geometry. For the
+molecules experimental distances were assumed (O₂ 1.208, OH⁺ 1.029, NH 1.036, NF 1.317 Å).
+
+| System | CASSCF | tPBE | ctPBE |
+|---|---:|---:|---:|
+| O | 6.05 / 6.1 | −14.8 to −15.4 / −15.1 | −1.68 / −1.7 |
+| C | 7.29 / 7.3 | −6.2 to −6.4 / −6.3 | 3.55 / 3.6 |
+| Si | 7.72 / 7.7 | −3.7 / −3.7 | 2.04 / 2.0 |
+| O₂ | 7.18 / 7.1 | −6.4 / −6.7 | 0.68 / 0.6 |
+| OH⁺ | 4.11 / 4.1 | −17.7 / −17.5 | −2.93 / −2.9 |
+| NH | 7.00 / 7.0 | −10.2 / −10.3 | 1.03 / 1.0 |
+| NF | 7.40 / 7.5 | −13.2 / −13.6 | −2.90 / −2.8 |
+
+ctPBE agrees within 0.1. tPBE has a kink at $R=1$. Its energy for the open-shell singlets depends on
+the grid and on the orientation of the orbitals by up to 0.6 kcal/mol, with PySCF as
+well (both codes give the same energy for the same state and grid). ctPBE does
+not change to 0.001.
+
+The LDA values of the article are 0.5 to 1.7 kcal/mol lower than ours. For O, C and Si tLDA
+with the RPA form of VWN (libxc `VWN_RPA`, in PySCF) gives −17.0, −8.1 and −5.5 against
+−16.8, −8.2 and −5.5. The article only writes LSDA, so it most likely uses that form.
+The LDA energies here use VWN5, as ORCA does, and are not comparable digit by digit.
+
+tPBE excitation energies of Li Manni et al., cc-pVTZ, valence active space, in eV. The
+values for N, O and O⁺ are those of the correction of 2015. The original values are
+0.0 to 0.3 eV lower for nonsinglet states because of a program error.
+
+| | Be ¹S→³P | C ³P→¹D | N⁺ ³P→¹D | O ³P→¹D | N ⁴S→²D | O⁺ ⁴S→²D |
+|---|---:|---:|---:|---:|---:|---:|
+| here | 2.57 | 1.06 | 1.51 | 1.31 | 2.06 | 2.79 |
+| published | 2.6 | 1.1 | 1.5 | 1.3 | 2.1 | 2.8 |
 
 ## Comparison with ORCA 7.0.0
 
@@ -306,7 +343,8 @@ of ethylene agree like the state energies.
   [10.1039/B509242F](https://doi.org/10.1039/B509242F), and *Chem. Phys.* **329**, 276 (2006),
   [10.1016/j.chemphys.2006.05.020](https://doi.org/10.1016/j.chemphys.2006.05.020).
 * G. Li Manni et al., *J. Chem. Theory Comput.* **10**, 3669 (2014),
-  [10.1021/ct500483t](https://doi.org/10.1021/ct500483t).
+  [10.1021/ct500483t](https://doi.org/10.1021/ct500483t), corrected in **12**, 458 (2016),
+  [10.1021/acs.jctc.5b01182](https://doi.org/10.1021/acs.jctc.5b01182).
 * G. L. S. Rodrigues, M. Scott, M. G. Delcey, *J. Phys. Chem. A* **127**, 9381 (2023),
   [10.1021/acs.jpca.3c05663](https://doi.org/10.1021/acs.jpca.3c05663) (complex translation).
 * ORCA 7.0 manual, section 3.21.
@@ -316,4 +354,6 @@ exchange follow Helmich-Paris et al. The preprints of Paziani et al.
 ([cond-mat/0601343](https://arxiv.org/abs/cond-mat/0601343)) and Hedegård et al.
 ([1711.03882](https://arxiv.org/abs/1711.03882)) were used for the correlation energy
 and the spin density. The functional was compared with both articles of Goll et al.
-The articles of Li Manni et al. and Rodrigues et al. were not consulted.
+The on-top density, the ratio $R$ and both translations were compared with Li Manni et
+al. and Rodrigues et al. The working equations for complex $\zeta$ in the supporting
+information of the latter were not available. The continuation is tested numerically instead.

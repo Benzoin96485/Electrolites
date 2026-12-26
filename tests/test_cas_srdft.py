@@ -421,6 +421,26 @@ def test_ct_mcpdft():
         ct_mcpdft.energy(mc, 'ctBLYP')
 
 
+@pytest.mark.parametrize('atom,cas,ct', [('O', 51.5, 43.7), ('C', 36.4, 32.7),
+                                         ('Si', 25.0, 19.3)])
+def test_published_singlet_triplet_splitting(atom, cas, ct):
+    """Rodrigues, Scott and Delcey (2023), Table 3, minimal CAS(2,2)/cc-pVDZ:
+    reference value plus error, kcal/mol.  The open-shell singlet has R > 1."""
+    mf = scf.ROHF(gto.M(atom=atom, basis='cc-pvdz', spin=2, verbose=0)).run(conv_tol=1e-11)
+    e = []
+    for nelec, ss in (((1, 1), 0), ((2, 0), 2)):
+        mc = mcscf.CASSCF(mf, 2, nelec)
+        mc.fcisolver.spin = nelec[0] - nelec[1]
+        mc.fix_spin_(shift=.5, ss=ss)
+        mc.conv_tol = 1e-10
+        mc.kernel()
+        e.append((mc.e_tot, ct_mcpdft.energy(mc, 'ctPBE')['e_tot'],
+                  ct_mcpdft.energy(mc, 'tPBE')['e_tot']))
+    gap = 627.5095 * (np.array(e[0]) - e[1])
+    assert abs(gap[:2] - [cas, ct]).max() < .11
+    assert gap[1] - gap[2] > 5                  # the real translation is far lower
+
+
 # --------------------------------------- published variants, on-top functionals
 def test_vwn5_correlation(o2):
     """VWN5 at mu = 0, derivatives, and the PW92 result at large mu."""
