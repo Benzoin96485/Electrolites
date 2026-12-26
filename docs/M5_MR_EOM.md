@@ -7,7 +7,10 @@ correlated spatial orbitals with no orbital truncation. The method still
 has substantial memory and CPU costs. The largest observed difference in
 a final root against ORCA 7.0.0 is 515.31 μEh for iterative SXD on
 state-averaged H6/6-31G. The H5 and H6 controls below distinguish errors
-in the amplitudes from differences in the final diagonalization.
+in the amplitudes from differences in the final diagonalization. For
+CAS(1,1), an [alternative SXD convention](M5_MR_EOM_SXD.md) reproduces
+60 additional CC and CCPT roots to within 1.98e−10 Eh. Results on this
+page use the default KM equations unless explicitly indicated.
 
 ## Usage
 
@@ -64,6 +67,10 @@ systems. Both calculate the same retained terms. `Step.initial_residual`
 and `Step.residual` report maximum absolute coefficients before and after
 iteration. `Step.initial_doubles_norm2` gives the starting spin-adapted
 doubles norm $\frac12\sum_{pqij}(2Y_{pqij}-Y_{pqji})Y_{pqij}$.
+
+Set `sxd_equations="orca7"` to test the empirical single-active-orbital
+convention. The SXD step also reports the unmodified `km_residual`.
+All other active spaces require the default `sxd_equations="km"`.
 
 ### Core and virtual orbital selection
 
@@ -378,7 +385,8 @@ $D_{ai}=Z_{aiw}$. At the print-derived amplitudes, define
 $b=\frac12\sum_{aij}(2Z_{aij}-Z_{aji})V_{aij}$ and
 $c=-\frac14\sum_{ai}X_{ai}V_{awi}$. The X and D residuals are close to
 $(b+2c)X$ and $bD+cX$ on all three geometries. The benchmark reports
-the remainders. This empirical pattern does not enter the solver.
+the remainders. The optional [SXD equations](M5_MR_EOM_SXD.md) also
+resolve the S projection and test the pattern on independent systems.
 The evidence rules out signs and print rounding alone for the shared
 input. An additional approximation, a different equation convention or an
 implementation difference could explain the remaining disagreement. A

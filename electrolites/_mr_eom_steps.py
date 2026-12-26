@@ -20,6 +20,8 @@ class Step:
     omitted_pairs: int
     initial_residual: float
     initial_doubles_norm2: float
+    sxd_equations: str | None = None
+    km_residual: float | None = None
 
 
 def _ekt(f, numerator, metric):
@@ -218,6 +220,7 @@ class Transform:
         singular_pt=0.0,
         u_threshold=0.05,
         ccpt_singles="orca7",
+        sxd_equations="km",
     ):
         g = self.g
         h = g.sectors(g.bare(km))
@@ -255,9 +258,23 @@ class Transform:
         x = pack(one, two)
         initial_norm2 = float(0.5 * np.sum((2 * two - two.swapaxes(2, 3)) * two))
         history = []
+        alternate = name == "SXD" and sxd_equations == "orca7"
+        if alternate:
+            from ._mr_eom_sxd import single_active_difference
+
+            fock, interaction = km[1][g.ia], km[2][g.iab]
+            w, o, v = self.nc, slice(None, self.no), slice(self.no, None)
         for it in range(1, maxiter + 1):
             one[m1], two[m2] = x[:n1], x[n1:]
             out = self._transform(h, one, two, name)
+            km_residual = None
+            if alternate:
+                r = out[2][g.iab]
+                km_residual = float(np.max(abs(r[m2]), initial=0.0))
+                q = single_active_difference(fock, interaction, two, self.nc)
+                r[v, w, o, o] -= q
+                r[w, v, o, o] -= q.swapaxes(1, 2)
+                out[2] = g.two(r)
             r1, r2 = g.projected(out), project(out[2][g.iab])
             err = np.max(abs(pack(r1, r2)), initial=0.0)
             if it == 1:
@@ -276,6 +293,8 @@ class Transform:
                     null.shape[1],
                     initial_residual,
                     initial_norm2,
+                    sxd_equations if name == "SXD" else None,
+                    km_residual,
                 )
             ds, dt = self.den.step(r1 @ self.inverse_d, r2, m1, m2)
             x = _diis(history, x, pack(ds, project(dt)))
