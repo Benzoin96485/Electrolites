@@ -63,6 +63,7 @@ class SvdW:
         # The surface lies at most this far outside of the spheres.
         self.bulge = max(0., np.log(self.s1*n+self.s2*n*(n-1)/2.
                                     +self.s3*n*(n-1)*(n-2)/6.)/self.k)
+        self.depth = self.bulge
 
     def _radial(self, r):
         """Unit vectors, distances, u^m and the smallest signed distance."""
@@ -220,7 +221,7 @@ def _lattice(level, spacing):
     gap = np.full(len(x), np.inf)
     for c, rad in zip(level.centers, level.radii):
         gap = np.minimum(gap, np.linalg.norm(x-c, axis=1)-rad)
-    near = abs(gap) < level.bulge+1.5*spacing
+    near = (gap < level.bulge+1.5*spacing) & (gap > -level.depth-1.5*spacing)
     s = gap
     s[near] = level.value(x[near])
     s, x = s.reshape(shape), x.reshape(shape+(3,))
@@ -317,11 +318,16 @@ class Spheres(dict):
         return float(np.einsum('g,gx,gx->', self['area'], r, self['norm_vec']))/3.
 
     def volume_gradient(self):
+        terms = self.volume_terms()
+        out = self.pullback(**terms)
+        return out-terms['coords'].sum(axis=0)/len(out)
+
+    def volume_terms(self):
+        """Derivatives of the volume for positions, normals and areas, for ``pullback``."""
         r = self['grid_coords']-self['atom_coords'].mean(axis=0)
-        flux = self['area'][:, None]*self['norm_vec']
-        out = self.pullback(coords=flux, normals=self['area'][:, None]*r,
-                            area=np.einsum('gx,gx->g', r, self['norm_vec']))
-        return (out-flux.sum(axis=0)/len(out))/3.
+        return {'coords': self['area'][:, None]*self['norm_vec']/3.,
+                'normals': self['area'][:, None]*r/3.,
+                'area': np.einsum('gx,gx->g', r, self['norm_vec'])/3.}
 
     def pullback(self, coords=None, normals=None, area=None, switch=None, exponent=None,
                  curvature=None):
@@ -391,6 +397,21 @@ class Surface(Spheres):
         The arguments are its derivatives with respect to positions, normals,
         areas, switching factors, Gaussian exponents and mean curvatures.
         """
+        out, rad1, weights = self._weights(coords, normals, area, switch, exponent, curvature)
+        for w in weights:
+            atoms, _, moved = self._level.contract(*w)
+            out += atoms
+            rad1 += moved
+        return out, rad1 if radii else None
+
+    def response(self, **derivatives):
+        """Derivative for the density matrix of an isodensity surface; arguments as above."""
+        return sum(self._level.fock(*w) for w in self._weights(**derivatives)[2])
+
+    def _weights(self, coords=None, normals=None, area=None, switch=None, exponent=None,
+                 curvature=None):
+        """Derivatives at a fixed level set for atoms and radii, and those for the level set
+        as a list of points with weights of S, its gradient and its Hessian."""
         st, level = self._state, self._level
         n = len(self['area'])
         zero = np.zeros(n)
@@ -435,16 +456,14 @@ class Surface(Spheres):
             phi1[idx] += np.einsum('ai,aij->aj', weight1[idx], dx)
         gate1, phi1 = gate1[kept], phi1*br['slope']
         # The distances are stationary for moving surface points.
+        weights = []
         i = np.flatnonzero(phi1)
         if len(i):
-            none = np.zeros((len(i), 3))
-            atoms, _, moved = level.contract(br['r'][i], phi1[i]*br['lam'][i], none,
-                                             np.zeros((len(i), 3, 3)))
+            weights.append((br['r'][i], phi1[i]*br['lam'][i], np.zeros((len(i), 3)),
+                            np.zeros((len(i), 3, 3))))
             shift = phi1[i, None]*(br['a'][i]-br['r'][i])
-            np.add.at(atoms, br['owner'][i], shift)
-            np.add.at(moved, br['owner'][i], np.einsum('gx,gx->g', shift, br['u'][i]))
-            out += atoms
-            rad1 += moved
+            np.add.at(out, br['owner'][i], shift)
+            np.add.at(rad1, br['owner'][i], np.einsum('gx,gx->g', shift, br['u'][i]))
         p, size, tr, det, jac = (st[k] for k in ('p', 'size', 'tr', 'det', 'jac'))
         gates, slopes = st['gates'], st['slopes']
         g1 = [gate1*slopes[i]*np.prod(np.delete(gates, i, axis=0), axis=0) for i in range(4)]
@@ -482,20 +501,14 @@ class Surface(Spheres):
         g1 += size1[:, None]*nrm
 
         # Motion of the projected point: adjoint of the projection equations.
-        atoms, point, moved = level.contract(self['grid_coords'], zero, g1, h1)
-        out += atoms
-        rad1 += moved
         rhs = np.zeros((n, 4))
-        rhs[:, :3] = r1+point
+        rhs[:, :3] = r1+level.contract(self['grid_coords'], zero, g1, h1)[1]
         y = np.linalg.solve(st['kkt'], rhs[..., None])[..., 0]
-        atoms, _, moved = level.contract(self['grid_coords'], -y[:, 3], -st['lam'][:, None]*y[:, :3],
-                                         np.zeros_like(h1))
-        out += atoms
-        rad1 += moved
+        weights.append((self['grid_coords'], -y[:, 3], g1-st['lam'][:, None]*y[:, :3], h1))
         anchor1 += y[:, :3]
         np.add.at(out, owner, anchor1)
         np.add.at(rad1, owner, np.einsum('gx,gx->g', anchor1, st['u']))
-        return out, rad1 if radii else None
+        return out, rad1, weights
 
 
 def _anchors(level, sphere):
@@ -552,20 +565,30 @@ def build(centers, radii, points=302, *, blend=(5.5, 1., 0., 3.), spacing=.4, to
         projections of an anchor in concave regions.
     scheme : treatment of anchors with several projections, a key of ``SCHEMES``.
     """
-    if scheme not in SCHEMES:
-        raise ValueError(f'the scheme must be one of {", ".join(SCHEMES)}')
-    scheme = SCHEMES[scheme]
+    centers, radii = checked(centers, radii)
+    return project(SvdW(centers, radii, *blend), points, spacing=spacing, tol=tol, scheme=scheme)
+
+
+def checked(centers, radii):
+    """Centers and radii as valid arrays."""
     centers = np.asarray(centers, dtype=float).reshape(-1, 3)
     radii = np.asarray(radii, dtype=float)
     if radii.shape != (len(centers),) or not (np.isfinite(radii).all() and (radii > 0.).all()):
         raise ValueError('one positive radius per centre is needed')
     if not np.isfinite(centers).all():
         raise ValueError('finite coordinates are needed')
+    return centers, radii
+
+
+def project(level, points=302, *, spacing=.4, tol=1e-11, scheme='DROP'):
+    """Surface S = 0 of a level set such as ``SvdW``; arguments as in ``build``."""
+    if scheme not in SCHEMES:
+        raise ValueError(f'the scheme must be one of {", ".join(SCHEMES)}')
     if points not in XI:
         raise ValueError('no Gaussian exponent for this number of Lebedev points')
     if not .05 <= spacing <= 1.:
         raise ValueError('the lattice spacing must be between 0.05 and 1 bohr')
-    level = SvdW(centers, radii, *blend)
+    scheme, centers, radii = SCHEMES[scheme], level.centers, level.radii
     index, owner, u, a, w0, xi0, fa = _anchors(level, gen_grid.MakeAngularGrid(points))
 
     r, lam, ok = _project(level, a, a, tol)
@@ -665,9 +688,7 @@ def build(centers, radii, points=302, *, blend=(5.5, 1., 0., 3.), spacing=.4, to
 
 def spheres(centers, radii, points=302):
     """iSwiG spheres of any centers and radii (bohr), in the format of PySCF."""
-    centers, radii = np.asarray(centers, dtype=float), np.asarray(radii, dtype=float)
-    if radii.shape != (len(centers),) or not (np.isfinite(radii).all() and (radii > 0.).all()):
-        raise ValueError('one positive radius per centre is needed')
+    centers, radii = checked(centers, radii)
     _, owner, u, a, w0, xi, f = _anchors(SvdW(centers, radii), gen_grid.MakeAngularGrid(points))
     ends = np.searchsorted(owner, np.arange(len(centers)+1))
     rad = radii[owner]
@@ -679,13 +700,15 @@ def spheres(centers, radii, points=302):
 
 
 def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe=0., blend=None,
-                 radii=None, scheme=None):
-    """Surface of a molecule: 'DROP', or the spheres 'ISWIG' and 'SWIG' of PySCF.
+                 radii=None, scheme=None, dm=None, rho0=None, xp=np):
+    """Surface of a molecule: 'DROP', 'ISODENSITY', or the spheres 'ISWIG' and 'SWIG' of PySCF.
 
     table : radii in bohr by nuclear charge; by default ``scale`` times the
     modified Bondi radii of PySCF plus ``probe`` (Angstrom).
     radii : one radius per atom (bohr) instead, for DROP and ISWIG.
     scheme : as in ``build``, 'DROP' by default.
+    dm, rho0, xp : for ISODENSITY, the total AO density, the density of the surface in
+        atomic units (default 0.001) and the array module for the orbitals.
     """
     if hasattr(mol, 'lattice_vectors'):
         raise NotImplementedError('molecular systems only')
@@ -698,8 +721,16 @@ def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe
         rad = [table[nuclear_charge(e)] for e in mol.elements] if radii is None else radii
         return build(mol.atom_coords(), rad, points, scheme=scheme or 'DROP',
                      **({'blend': blend} if blend else {}))
+    if method == 'ISODENSITY':
+        from . import isodensity
+        if dm is None or blend is not None or radii is not None:
+            raise ValueError('an isodensity surface needs a density matrix and takes neither a '
+                             'blend nor radii per atom')
+        return isodensity.build(mol, dm, [table[nuclear_charge(e)] for e in mol.elements], points,
+                                rho0=isodensity.DENSITY if rho0 is None else rho0,
+                                scheme=scheme or 'DROP', xp=xp)
     if method not in ('ISWIG', 'SWIG'):
-        raise ValueError("the surface must be 'DROP', 'ISWIG' or 'SWIG'")
+        raise ValueError("the surface must be 'DROP', 'ISODENSITY', 'ISWIG' or 'SWIG'")
     if blend is not None:
         raise ValueError('only the DROP surface has a blend')
     if scheme is not None:

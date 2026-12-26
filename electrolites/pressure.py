@@ -71,23 +71,27 @@ class Pressure(lib.StreamObject):
     vdw_scale, r_probe (Angstrom), radii_table (bohr, by nuclear charge),
     lebedev_order, surface_discretization_method ('ISWIG' or 'SWIG'): as in
     PySCF's PCM. The method 'DROP' selects the smooth surface of ``drop.py``
-    with an optional ``blend`` and ``scheme``.
+    with an optional ``blend`` and ``scheme``. 'ISODENSITY' follows the density
+    matrix, with the density ``isovalue`` (0.001 atomic units) on the surface.
     suppress_negative : drop the points with a negative amplitude.
     """
     _keys = {'mol', 'gostshyp', 'pv', 'vdw_scale', 'r_probe', 'radii_table', 'lebedev_order',
              'surface_discretization_method', 'suppress_negative', 'surface', 'max_memory',
-             'info', 'e_gostshyp', 'e_pv', 'blend', 'scheme'}
+             'info', 'e_gostshyp', 'e_pv', 'blend', 'scheme', 'isovalue'}
 
     def __init__(self, mol, gostshyp=0., pv=0., *, vdw_scale=1.2, r_probe=0., radii_table=None,
                  lebedev_order=29, surface_discretization_method='ISWIG',
-                 suppress_negative=False, blend=None, scheme=None):
+                 suppress_negative=False, blend=None, scheme=None, isovalue=None):
         if hasattr(mol, 'lattice_vectors'):
             raise NotImplementedError('molecular systems only')
         if any(mol.atom_symbol(i).upper().startswith(('GHOST', 'X-'))
                for i in range(mol.natm)):
             raise NotImplementedError('ghost atoms have no cavity radius')
-        if surface_discretization_method.upper() not in ('SWIG', 'ISWIG', 'DROP'):
-            raise ValueError("the surface must be 'ISWIG', 'SWIG' or 'DROP'")
+        if surface_discretization_method.upper() not in ('SWIG', 'ISWIG', 'DROP', 'ISODENSITY'):
+            raise ValueError("the surface must be 'ISWIG', 'SWIG', 'DROP' or 'ISODENSITY'")
+        self.follows_density = surface_discretization_method.upper() == 'ISODENSITY'
+        if not self.follows_density and isovalue is not None:
+            raise ValueError('isovalue belongs to the ISODENSITY surface')
         if gen_grid.LEBEDEV_ORDER.get(lebedev_order) not in pcm.XI:
             raise ValueError('no switching-Gaussian exponent for this Lebedev order')
         self.mol = mol
@@ -99,7 +103,7 @@ class Pressure(lib.StreamObject):
         self.lebedev_order = lebedev_order
         self.surface_discretization_method = surface_discretization_method
         self.suppress_negative = suppress_negative
-        self.blend, self.scheme = blend, scheme
+        self.blend, self.scheme, self.isovalue = blend, scheme, isovalue
         self.reset()
 
     def reset(self, mol=None):
@@ -112,7 +116,7 @@ class Pressure(lib.StreamObject):
         self.e_gostshyp = self.e_pv = 0.
         return self
 
-    def build(self, surface=None):
+    def build(self, surface=None, dm=None):
         """Build the cavity, or use a given surface of ``drop.for_molecule``."""
         self.reset()
         if surface is None:
@@ -120,7 +124,7 @@ class Pressure(lib.StreamObject):
                 self.mol, gen_grid.LEBEDEV_ORDER[self.lebedev_order],
                 method=self.surface_discretization_method, table=self.radii_table,
                 scale=self.vdw_scale, probe=self.r_probe, blend=self.blend,
-                scheme=self.scheme)
+                scheme=self.scheme, dm=dm, rho0=self.isovalue, xp=array_module(dm))
         self.surface = surface
         area = surface['area']
         self._active = np.flatnonzero(area > AREA_WINDOW[0])
@@ -222,11 +226,10 @@ class Pressure(lib.StreamObject):
     def kernel(self, dm):
         """Return E_pV + E_GOSTSHYP and the potential matrix of the latter."""
         xp, dm = self._total(dm)
-        if self.surface is None:
-            self.build()
+        self._follow(dm)
         self.e_pv = self.pv*GPA*self.volume()
         if not self.gostshyp:
-            return self.e_pv, xp.zeros_like(dm)
+            return self.e_pv, self._moving(dm) if self.follows_density else xp.zeros_like(dm)
         g, f = self._moments(dm[None])[:, 0]
         r, r1, _ = _reciprocal(f, self.suppress_negative)
         amplitude = self._weight*r
@@ -236,10 +239,30 @@ class Pressure(lib.StreamObject):
                      'energy': energies, 'negative': int((f < 0.).sum()),
                      'switched_off': len(self.surface['area'])-len(self._active)}
         v = self._matrix(xp, amplitude[None], (self._weight*g*r1)[None])[0]
+        if self.follows_density:
+            v = v+self._moving(dm)
         return self.e_pv+self.e_gostshyp, v
+
+    def _follow(self, dm):
+        """Build the surface if there is none, or if it depends on the density."""
+        if self.follows_density:
+            self.build(dm=dm)
+        elif self.surface is None:
+            self.build()
+
+    def _moving(self, dm):
+        """Potential from the motion of an isodensity surface with the density."""
+        out = 0.
+        if self.pv:
+            out = self.pv*GPA*self.surface.response(**self.surface.volume_terms())
+        if self.gostshyp:
+            out = out+self.surface.response(**self._surface_derivatives(host(dm))[1])
+        return out
 
     def response(self, dm, dm1):
         """First-order potential for total first-order densities (n, nao, nao)."""
+        if self.follows_density:
+            raise NotImplementedError('no second-order response of an isodensity surface')
         xp, dm = self._total(dm)
         if self.surface is None:
             self.build()
@@ -252,13 +275,18 @@ class Pressure(lib.StreamObject):
 
     def grad(self, dm):
         """Explicit nuclear derivative (hartree/bohr) at a fixed AO density."""
-        dm = host(self._total(dm)[1])
-        dm = .5*(dm+dm.T)
-        if self.surface is None:
-            self.build()
+        dm = self._total(dm)[1]
+        self._follow(dm)
+        dm = host(dm)
         out = self.pv*GPA*self.surface.volume_gradient()
-        if not self.gostshyp:
-            return out
+        if self.gostshyp:
+            atoms, surface = self._surface_derivatives(dm)
+            out = out+atoms+self.surface.pullback(**surface)
+        return out
+
+    def _surface_derivatives(self, dm):
+        """Nuclear derivatives of GOSTSHYP at a fixed surface, and those for the surface."""
+        dm = .5*(dm+dm.T)
         g, f = self._moments(dm[None])[:, 0]
         r, r1, _ = _reciprocal(f, self.suppress_negative)
         eg, ef = self._weight*r, self._weight*g*r1
@@ -285,10 +313,8 @@ class Pressure(lib.StreamObject):
         full = [np.zeros((len(self.surface['area']),)+x.shape[1:]) for x in (point, normal, slope)]
         for a, x in zip(full, (point, normal, slope)):
             a[self._active] = x
-        out += self.surface.pullback(coords=full[0], normals=full[1], area=full[2])
-        for a, (lo, hi) in enumerate(self.mol.aoslice_by_atom()[:, 2:]):
-            out[a] += ao[:, lo:hi].sum(axis=1)
-        return out
+        atoms = np.array([ao[:, i:j].sum(axis=1) for i, j in self.mol.aoslice_by_atom()[:, 2:]])
+        return atoms, dict(coords=full[0], normals=full[1], area=full[2])
 
 
 def _first(name):
@@ -379,6 +405,8 @@ class SCFWithPressure:
             mo_coeff = self.mo_coeff
         if mo_occ is None:
             mo_occ = self.mo_occ
+        if self.with_pressure.follows_density:
+            raise NotImplementedError('no second-order response of an isodensity surface')
         uhf = getattr(mo_occ, 'ndim', 2) == 2 or isinstance(self, scf.rohf.ROHF)
         if uhf:
             vind = self.undo_pressure().gen_response(mo_coeff, mo_occ, *args, **kwargs)
@@ -411,7 +439,8 @@ class SCFWithPressure:
         return attach(mf, m.gostshyp, m.pv, vdw_scale=m.vdw_scale, r_probe=m.r_probe,
                       radii_table=m.radii_table, lebedev_order=m.lebedev_order,
                       surface_discretization_method=m.surface_discretization_method,
-                      suppress_negative=m.suppress_negative, blend=m.blend, scheme=m.scheme)
+                      suppress_negative=m.suppress_negative, blend=m.blend, scheme=m.scheme,
+                      isovalue=m.isovalue)
 
     def to_gpu(self):
         return self._moved(self.undo_pressure().to_gpu())
@@ -488,7 +517,7 @@ def attach(mf, gostshyp=0., pv=0., **settings):
         if getattr(solvent, 'radii', None) is not None:
             raise NotImplementedError('no pressure model on geometry-dependent radii')
         for key in ('vdw_scale', 'r_probe', 'radii_table', 'lebedev_order',
-                    'surface_discretization_method', 'blend', 'scheme'):
+                    'surface_discretization_method', 'blend', 'scheme', 'isovalue'):
             shared = getattr(solvent, key, None)
             if key in settings and settings[key] is not shared:
                 if not np.array_equal(settings[key], shared):

@@ -13,7 +13,7 @@ from pyscf.dft import gen_grid
 from pyscf.solvent import _attach_solvent, pcm
 from scipy import constants, linalg, special
 
-from . import drop
+from . import drop, nonelectrostatic
 from ._population import host
 from .pressure import _first, _missing, gaussian_shells
 
@@ -354,12 +354,12 @@ class _Interface:
 class _Continuum:
     """Solvent object for the solvent interface of PySCF and GPU4PySCF."""
     _new = {'blend', 'point_potential', 'kappa', 'eps_inf', 'correlation_length', 'slic',
-            'phi_static', 'model', 'radii', 'scheme'}
+            'phi_static', 'model', 'radii', 'scheme', 'isovalue', 'nonelectrostatic', 'cds'}
 
     def _set(self, method='C-PCM', eps=78.3553, cavity='DROP', lebedev_order=29,
              vdw_scale=1.2, r_probe=0., radii_table=None, blend=None, point_potential=False,
              kappa=None, eps_inf=None, correlation_length=None, slic=None, phi_static=0.,
-             radii=None, scheme=None):
+             radii=None, scheme=None, isovalue=None, nonelectrostatic=None):
         if method.upper() not in METHODS:
             raise ValueError(f'unknown continuum model {method}')
         self.method = method = METHODS[method.upper()]
@@ -391,17 +391,23 @@ class _Continuum:
             raise ValueError('phi_static belongs to SLIC')
         if gen_grid.LEBEDEV_ORDER.get(lebedev_order) not in pcm.XI:
             raise ValueError('no Gaussian exponent for this Lebedev order')
-        if cavity.upper() not in ('DROP', 'ISWIG', 'SWIG'):
-            raise ValueError("the cavity must be 'DROP', 'ISWIG' or 'SWIG'")
+        if cavity.upper() not in ('DROP', 'ISODENSITY', 'ISWIG', 'SWIG'):
+            raise ValueError("the cavity must be 'DROP', 'ISODENSITY', 'ISWIG' or 'SWIG'")
+        self.follows_density = cavity.upper() == 'ISODENSITY'
+        if not self.follows_density and isovalue is not None:
+            raise ValueError('isovalue belongs to the ISODENSITY cavity')
         self.surface_discretization_method = cavity.upper()
         self.lebedev_order, self.vdw_scale, self.r_probe = lebedev_order, vdw_scale, r_probe
         self.radii_table, self.blend, self.point_potential = radii_table, blend, point_potential
         if radii is not None:
             if radii_table is not None or vdw_scale != 1.2 or r_probe:
                 raise ValueError('radii replaces radii_table, vdw_scale and r_probe')
-            if cavity.upper() == 'SWIG':
+            if cavity.upper() not in ('DROP', 'ISWIG'):
                 raise ValueError('radii needs the DROP or ISWIG cavity')
-        self.radii, self.scheme = radii, scheme
+        self.radii, self.scheme, self.isovalue = radii, scheme, isovalue
+        if isinstance(nonelectrostatic, str):
+            nonelectrostatic = {'solvent': nonelectrostatic}
+        self.nonelectrostatic = nonelectrostatic
         self.kappa, self.eps_inf, self.correlation_length = kappa, eps_inf, correlation_length
         self.slic, self.phi_static = slic, float(phi_static)
         # The solvent follows every density change, for example in Newton steps.
@@ -412,13 +418,28 @@ class _Continuum:
         return dict(cavity=self.surface_discretization_method, **{k: getattr(self, k) for k in (
             'method', 'eps', 'lebedev_order', 'vdw_scale', 'r_probe', 'radii_table', 'blend',
             'point_potential', 'kappa', 'eps_inf', 'correlation_length', 'slic', 'phi_static',
-            'radii', 'scheme')})
+            'radii', 'scheme', 'isovalue', 'nonelectrostatic')})
 
     def reset(self, mol=None):
         super().reset(mol)
         self._intermediates = {}
-        self.model = self._stored = self._matrix = self._fields = None
+        self.model = self._stored = self._matrix = self._fields = self._density = self.cds = None
         return self
+
+    def _follow(self, dm):
+        """Rebuild an isodensity cavity for a density matrix."""
+        if self.follows_density:
+            self._density = self._total(dm)
+            self.build()
+
+    def _terms(self, gradient=False):
+        """Cavitation and dispersion energies; they depend on the geometry alone."""
+        if self.nonelectrostatic is None:
+            return {'energy': 0., 'gradient': 0.}
+        if self.cds is None or gradient and 'gradient' not in self.cds:
+            self.cds = nonelectrostatic.solvation(self.mol, gradient=gradient,
+                                                  **self.nonelectrostatic)
+        return self.cds
 
     def _make_model(self, xp, s):
         eps = self.eps
@@ -442,13 +463,15 @@ class _Continuum:
     def build(self, ng=None):
         if self.frozen:
             raise NotImplementedError('a frozen solvent is not supported')
+        if self.follows_density and self._density is None:
+            raise RuntimeError('an isodensity cavity needs a density matrix: call kernel(dm)')
         xp = self._xp
         radii, self._radii_pull = (None, None) if self.radii is None else self.radii(self.mol)
         s = self._host = drop.for_molecule(
             self.mol, gen_grid.LEBEDEV_ORDER[self.lebedev_order] if ng is None else ng,
             method=self.surface_discretization_method, table=self.radii_table,
             scale=self.vdw_scale, probe=self.r_probe, blend=self.blend, radii=radii,
-            scheme=self.scheme)
+            scheme=self.scheme, dm=self._density, rho0=self.isovalue, xp=xp)
         self.surface = s if xp is np else {
             k: xp.asarray(v) if isinstance(v, np.ndarray) else v for k, v in s.items()}
         self.model = self._make_model(xp, s)
@@ -580,16 +603,24 @@ class _Continuum:
 
     def kernel(self, dm):
         """Polarization energy and its derivative with respect to the density."""
+        self._follow(dm)
         self.e, self.v = self._get_vind(dm)
+        self.e += self._terms()['energy']
+        if self.follows_density:
+            # The surface moves with the density.
+            self.v = self.v+self._host.response(**self._surface_derivatives(self._density)[1])
         return self.e, self.v
 
     def charges(self, dm):
         """Apparent surface charges for an AO density."""
+        self._follow(dm)
         return host(self.model.charges(*self._solute(dm))) if self.model else \
             self.build().charges(dm)
 
     def _B_dot_x(self, dms):
         """First-order solvent potential; SLIC refers to the last density of ``kernel``."""
+        if self.follows_density:
+            raise NotImplementedError('no second-order response of an isodensity cavity')
         if self._fields is None:
             raise RuntimeError('evaluate the solvent at the reference density first')
         nao = self.mol.nao
@@ -601,7 +632,15 @@ class _Continuum:
 
     def grad(self, dm):
         """Explicit nuclear gradient (hartree/bohr) at a fixed AO density."""
-        dm = self._total(dm)
+        self._follow(dm)
+        atoms, surface = self._surface_derivatives(self._total(dm))
+        moved, radii = self._host.adjoint(radii=self.radii is not None, **surface)
+        if radii is not None:
+            moved = moved+self._radii_pull(radii)
+        return atoms+moved+self._terms(True)['gradient']
+
+    def _surface_derivatives(self, dm):
+        """Nuclear derivatives at a fixed surface, and those for the surface."""
         v, vn = self._solute(dm)
         xp, model, s = self._xp, self.model, self._host
         # Surface operators at a fixed solute potential.
@@ -634,10 +673,7 @@ class _Continuum:
         out['exponent'] += nuclear[2]+electronic[2]
         if vn is not None:
             out['normals'] += m[:, None]*(self._nuclear()[1]+electronic[3])
-        moved, radii = s.adjoint(area=host(area1), radii=self.radii is not None, **out)
-        if radii is not None:
-            moved = moved+self._radii_pull(radii)
-        return nuclear[0]+electronic[0]+moved
+        return nuclear[0]+electronic[0], dict(out, area=host(area1))
 
     def _electronic(self, dm, q, dipole):
         """Energy derivatives of charges and dipoles in the electronic potential for
@@ -767,6 +803,8 @@ def _mixin(base):
             first = (mo_coeff, mo_occ) if spin else (mo_coeff, mo_occ, singlet)
             vind = self.undo_solvent().gen_response(*first, *args, **kwargs)
             solvent = self.with_solvent
+            if solvent.follows_density:
+                raise NotImplementedError('no second-order response of an isodensity cavity')
 
             def with_solvent(dm1):
                 v = vind(dm1)
@@ -803,7 +841,11 @@ def attach(mf, method='C-PCM', eps=78.3553, **settings):
     eps_inf, correlation_length : NLE, optical dielectric constant and length (bohr).
     slic, phi_static : SLIC, dictionary of alpha, beta, gamma[, mu] with the field
         in atomic units, for example ``SLIC_WATER``, and static potential (hartree/e).
-    cavity : 'DROP' (default), or the spheres 'ISWIG' and 'SWIG' of PySCF.
+    cavity : 'DROP' (default), 'ISODENSITY', or the spheres 'ISWIG' and 'SWIG' of PySCF.
+        The isodensity surface follows the density in every SCF cycle.
+    isovalue : its density in atomic units, 0.001 by default.
+    nonelectrostatic : solvent name or arguments of ``nonelectrostatic.solvation``, for
+        cavitation and dispersion energies. They enter the solvent energy.
     blend : k (1/bohr) and the one-, two-, three-body weights of the SvdW surface.
     scheme : DROP anchors with several projections: 'DROP' (default), 'ORCA7' or 'MOIST2',
         see ``drop.SCHEMES``.
@@ -843,7 +885,8 @@ def gsolv(mf, method='C-PCM', eps=78.3553, *, optimize=False, **settings):
 
     mf : gas-phase SCF object. method, eps and settings: as in ``attach``. With
     optimize=True the geometry is relaxed in both phases with geomeTRIC.
-    Returns a dictionary (hartree): the energies, the model energy, the
+    Returns a dictionary (hartree): the energies, the model energy with its
+    nonelectrostatic part, the
     polarization of the solute, the relaxation of its geometry, and both SCF
     objects. Thermal contributions are not included.
     """
@@ -875,6 +918,7 @@ def gsolv(mf, method='C-PCM', eps=78.3553, *, optimize=False, **settings):
     model = float(solution.scf_summary['e_solvent'])
     total = float(solution.e_tot-gas.e_tot)
     return {'e_gas': float(gas.e_tot), 'e_solution': float(solution.e_tot), 'dgsolv': total,
-            'model': model, 'polarization': total-model-relaxation, 'relaxation': relaxation,
+            'model': model, 'nonelectrostatic': solution.with_solvent._terms()['energy'],
+            'polarization': total-model-relaxation, 'relaxation': relaxation,
             'dgsolv_kcal': total*nist.HARTREE2J*constants.N_A/4184.,
             'gas': gas, 'solution': solution}
