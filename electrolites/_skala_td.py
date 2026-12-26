@@ -16,6 +16,11 @@ def _eigh(td, apply, diagonal, x0, tol):
         # miss a weakly coupled root, even with a small Ritz residual.
         matrix = apply(np.eye(len(diagonal)))
         w, x = np.linalg.eigh(.5*(matrix+matrix.T))
+        if not td._casida:
+            # For a density-only kernel A-B is the orbital gap matrix.
+            # Record the cheapest available stability check for derivatives.
+            static = matrix+matrix.T-np.diag(diagonal)
+            td._min_static = float(np.linalg.eigvalsh(static)[0])
         return w[:n], x[:, :n].T
     # The dependence threshold is applied to a squared norm. A larger
     # cutoff can suppress corrections still needed at tight tolerances.
@@ -75,6 +80,7 @@ class _Excitations:
         return self._actions(self._scf)[:2]
 
     def kernel(self, x0=None, nstates=None):
+        self._tda_states = self._min_static = None
         mf = self._scf
         dm = _reference(mf)
         restricted = dm.ndim == 2
@@ -126,11 +132,31 @@ class _Excitations:
         if self.chkfile:
             lib.chkfile.save(self.chkfile, 'tddft/e', self.e)
             lib.chkfile.save(self.chkfile, 'tddft/xy', self.xy)
+        if not self._casida:
+            from .skala_tda_grad import _States
+            self._tda_states = _States(self)
         self._finalize()
         return self.e, self.xy
 
-    def Gradients(self, *args, **kwargs):
-        raise NotImplementedError('no Skala excited-state gradients')
+    def Gradients(self, *, tol=1.e-7, max_cycle=80, min_gap=1.e-5):
+        """TDA derivatives at the solved electronic state."""
+        from .skala_tda_grad import Gradients
+        return Gradients(self, tol=tol, max_cycle=max_cycle, min_gap=min_gap)
+
+    def relaxed_dipole(self, state=1, *, return_info=False, **kwargs):
+        """TDA permanent dipole in a.u., including ground-state orbital response."""
+        return self.Gradients(**kwargs).relaxed_dipole(state, return_info=return_info)
+
+    def state_overlap(self, other):
+        """Signed overlaps of stored TDA states, with arbitrary orbital phases."""
+        from .skala_tda_grad import state_overlap
+        return state_overlap(self, other)
+
+    def follow_state(self, other, state=1, *, min_overlap=.8, min_margin=.1, min_gap=1.e-5,
+                     return_info=False):
+        """Return the one-based index of a unique matching TDA state of other."""
+        from .skala_tda_grad import follow_state
+        return follow_state(self, other, state, min_overlap, min_margin, min_gap, return_info)
 
     def get_ab(self, *args, **kwargs):
         raise NotImplementedError('use the matrix-free Skala gen_vind operation')
