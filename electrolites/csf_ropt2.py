@@ -104,7 +104,7 @@ class _Active:
                     cepa0_residual=residual,
                     cepa0_norm2=float(t @ t), cepa0_first_order=(q @ t).reshape(self.ci.shape))
 
-    def internal(self, thresh, cisd_thresh, fallback):
+    def internal(self, thresh, cisd_thresh, fallback, root=None):
         """Reference and active single and double excitations at fixed total spin."""
         q, _, h = self._problem(thresh)
         e, u = np.linalg.eigh(h)
@@ -114,7 +114,12 @@ class _Active:
         idx = np.r_[0, np.flatnonzero(np.diff(e) > 1.e-11)+1]
         weights = np.zeros_like(e)
         weights[idx] = np.add.reduceat(amp**2, idx)
-        root = int(np.argmax(weights))
+        if root is None:
+            root = int(np.argmax(weights))
+        elif root >= len(e):
+            raise ValueError(f'cisd_root {root} outside CISD dimension {len(e)}')
+        elif np.min(abs(np.delete(e, root)-e[root]), initial=np.inf) <= 1.e-11:
+            raise ValueError('cisd_root belongs to a degenerate CISD eigenspace')
         failed = weights[root]+1.e-12 < cisd_thresh
         if failed:
             reason = f'CISD reference weight {weights[root]:.8f} below cisd_thresh {cisd_thresh}'
@@ -413,7 +418,7 @@ def _memory(pattern, nc, nv, batch_size):
 def kernel(mf, reference, *, nfrozen=0, cisd_thresh=.9, cisd_density=False,
            cisd_fallback='error', auxbasis=None, metric_thresh=1.e-10,
            gap_tol=1.e-10, stationarity_tol=1.e-5, batch_size=16384, internal='cisd',
-           projector='auto'):
+           projector='auto', cisd_root=None):
     """CSF-ROPT2 on a stationary result of ``csf_rohf.scf``.
 
     ``nfrozen`` removes the lowest closed Fock levels from external
@@ -422,6 +427,9 @@ def kernel(mf, reference, *, nfrozen=0, cisd_thresh=.9, cisd_density=False,
     with the CSF for root selection. If it fails, ``cisd_fallback='lowest'``
     opts into a warning and the lowest CISD root. ``cisd_density=True``
     uses that internal state in the eight external interaction classes.
+    ``cisd_root`` explicitly selects an isolated zero-based root in energy
+    order. It still has to pass ``cisd_thresh``. The default selects by
+    maximum CSF weight. Explicit indices and fallback cannot be combined.
 
     ``internal='cepa0'`` solves the unshifted CEPA(0) projected amplitude
     equations. It uses the CSF density for all external classes. See
@@ -472,6 +480,11 @@ def kernel(mf, reference, *, nfrozen=0, cisd_thresh=.9, cisd_density=False,
         raise ValueError("internal must be 'cisd' or 'cepa0'")
     if internal == 'cepa0' and cisd_density:
         raise ValueError('CEPA(0) is incompatible with cisd_density')
+    if cisd_root is not None:
+        if (not isinstance(cisd_root, Integral) or isinstance(cisd_root, bool)
+                or cisd_root < 0 or internal != 'cisd' or cisd_fallback != 'error'):
+            raise ValueError('cisd_root requires a nonnegative CISD index without fallback')
+        cisd_root = int(cisd_root)
     if n+3 >= 64:
         raise NotImplementedError('the local determinant strings require fewer than 64 orbitals')
     if projector not in ('auto', 'dense', 'sparse'):
@@ -494,7 +507,7 @@ def kernel(mf, reference, *, nfrozen=0, cisd_thresh=.9, cisd_density=False,
         de = info['e_cepa0']
     else:
         energies, weights, root, state, failed = active.internal(
-            metric_thresh, cisd_thresh, cisd_fallback)
+            metric_thresh, cisd_thresh, cisd_fallback, cisd_root)
         # Eq. 3.117 subtracts the actual SCF energy. RI changes the active
         # Hamiltonian and hence the zero of its CISD spectrum. A maximum-spin
         # CSF has no internal correlation step.
@@ -502,7 +515,7 @@ def kernel(mf, reference, *, nfrozen=0, cisd_thresh=.9, cisd_density=False,
         de = float(energies[root])+offset
         info = dict(e_cisd=de, cisd_weight=float(weights[root]), cisd_dimension=len(weights),
                     cisd_ci=state, cisd_root=root, cisd_weights=weights, cisd_energies=energies,
-                    cisd_offset=offset, cisd_fallback_used=failed)
+                    cisd_offset=offset, cisd_fallback_used=failed, cisd_fixed=cisd_root is not None)
         if cisd_density:
             ci = state
     eclass, gaps, dims, absolute, negative = _external(

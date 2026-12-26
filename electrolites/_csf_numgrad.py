@@ -108,7 +108,7 @@ def _isolated(out, tol):
     gap = float(np.abs(np.delete(energy, root)-energy[root]).min(initial=np.inf))
     if gap <= tol:
         raise ValueError('near-degenerate CISD root')
-    if not out['cisd_fallback_used'] and len(energy) > 1:
+    if not (out['cisd_fallback_used'] or out.get('cisd_fixed')) and len(energy) > 1:
         other = np.delete(out['cisd_weights'], root).max()
         if out['cisd_weight']-other <= 1.e-10:
             raise ValueError('ambiguous CISD reference weight')
@@ -141,6 +141,8 @@ def numerical_gradient(mf, reference, *, step=.005, order=4, atmlst=None,
     orbitals. ``step`` is in bohr. Central differences use ``order=2`` or
     ``4``. ``atmlst`` selects zero-based atoms, preserving the requested
     order. Remaining options are passed unchanged to ``csf_ropt2.kernel``.
+    ``cisd_root`` fixes an energy-ordered root index on the entire stencil.
+    The weight threshold, gap and many-electron overlap tests still apply.
 
     ``min_overlap`` applies to the singular values of matched orbital
     subspaces and the absolute many-electron overlap. ``root_gap_tol``
@@ -229,11 +231,13 @@ def numerical_gradient(mf, reference, *, step=.005, order=4, atmlst=None,
         overlap = _overlap(m, closed, nelec, state, _state(point, u))
         if not abs(overlap) >= min_overlap:
             raise ValueError(f'many-electron overlap {overlap:.6g} below {min_overlap}')
+        max_root = int(point['cisd_weights'].argmax()) if point['internal'] == 'cisd' else None
         samples.append(dict(atom=int(atom), axis=axis, delta=delta, cycles=result['cycles'],
                             residual=point['residual'], shell_overlaps=shell,
                             orbital_overlap=lowest, state_overlap=overlap, internal_gap=gap,
                             min_abs_gap=min(point['abs_gaps'].values()), e_tot=point['e_tot'],
-                            root=point.get('cisd_root'), weight=point.get('cisd_weight')))
+                            root=point.get('cisd_root'), weight=point.get('cisd_weight'),
+                            max_weight_root=max_root))
         return np.array([point['e_tot'], point['e_ref'], point['e_internal'], point['e_ext'],
                          *(point['e_class'][key] for key in labels)])
 

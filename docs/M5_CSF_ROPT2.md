@@ -54,12 +54,17 @@ energy differences.
 $E_{tu}|0\rangle$ and $E_{tu}E_{vw}|0\rangle$, with
 $E_{pq}=\sum_\sigma a^\dagger_{p\sigma}a_{q\sigma}$. The resulting CISD
 matrix is $Q^T H_A Q$ for an orthonormal basis $Q$. The root of largest
-squared reference overlap is selected. At a degeneracy within 1e−11 Eh,
+squared reference overlap is selected by default. At a degeneracy within 1e−11 Eh,
 the reference projection into the degenerate subspace defines the vector
 and the total weight is assigned to its first root. `cisd_thresh` defaults
 to 0.90. Failure raises `ValueError` unless `cisd_fallback='lowest'` was
 explicitly requested. That setting warns and repeats the observed ORCA
 fallback, which can select a state with essentially zero CSF weight.
+
+To follow a particular isolated state, `cisd_root=i` selects its
+zero-based energy index and retains the weight threshold. See
+[explicit root selection](M5_CSF_ROPT2_ROOTS.md) for checks against
+independent triplet spectra and the gradient at a weight crossing.
 
 `e_cisd` is the internal correction, with `cisd_energies` giving all shifts
 relative to the active CSF expectation. The optional RI transformation
