@@ -109,7 +109,6 @@ class RefDLPNO:
     triples: None, 't0' (semicanonical) or 't' / 't1' (iterative)."""
 
     pair_domains = None
-    _distant_count = 1          # times each unordered distant pair enters
 
     def __init__(self, mf, pno='normal', triples='t0', auxbasis=None,
                  frozen_core=True, localizer='boys', c_lmo=None, verbose=None,
@@ -1223,7 +1222,7 @@ def _screen_pairs(self, plan):
         # dip_e[i, j] is the complete energy of the unordered pair, so sum i < j.
         # Keep both the local and dense dipole corrections on the response graph.
         dipole = (self._distant_tail_energy if hasattr(self, '_distant_tail_energy')
-                  else self._distant_count*self.dip_e[np.triu(~mask)].sum())
+                  else self.dip_e[np.triu(~mask)].sum())
         self.de_dipole = dipole if getattr(self, '_response_replay', False) else float(dipole)
         t = time.perf_counter()
         # crude prescreening

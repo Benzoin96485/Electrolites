@@ -136,7 +136,7 @@ class LocalDLPNO(RefDLPNO):
             self.pao_pair_mask = self.doi_uv > opt['T_CUT_DO_UV']
         t = self._tick('doi', t)
         if self.dipole_tail_options is not None:
-            from .dipole_tail import DipoleTail, orbital_inputs
+            from .dipole_tail import DipoleTail, orbital_inputs, weighted_inputs
             from .dipole_tree import MutualTree
             from .dipole_prescreen import covered_centers, select_dipole_pairs
             self.dipole_tail_driver = DipoleTail(**self.dipole_tail_options)
@@ -162,10 +162,12 @@ class LocalDLPNO(RefDLPNO):
             self._dipole_tail_exclusions = tuple((i, j) for i, j in su.mask_pairs(mask) if i < j)
             self._dipole_tail_tree = MutualTree(inputs[0], exclusions=self._dipole_tail_exclusions,
                                                 **self.dipole_tail_driver.tree_options)
+            if hasattr(self, '_orbital_weights'):
+                # Pair selection above uses the unweighted dipoles.
+                inputs = weighted_inputs(*inputs, self._orbital_weights())
             result = self.dipole_tail_driver.evaluate(*inputs, exclusions=self._dipole_tail_exclusions,
                                                        tree=self._dipole_tail_tree, derivatives=False)
-            self._distant_tail_energy = self._distant_count*result[0]
-            self.dipole_tail_diagnostics = result[-1]
+            self._distant_tail_energy, self.dipole_tail_diagnostics = result[0], result[-1]
         else:
             # Reusing a driver after changing the optional backend must
             # not leave a scalar from an earlier energy definition.
