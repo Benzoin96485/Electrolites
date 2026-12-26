@@ -24,7 +24,9 @@ Here the high-spin calculation supplies the starting orbitals. The path
 `+++---` couples two quartets to a singlet. The initial localization matters.
 For this N₂ example we find a CSF energy near −108.625905740 Eh, a reference
 weight of 0.92245 and an all-electron CSF-ROPT2 energy near −108.81561209 Eh.
-This stationary solution is a saddle point of the reference optimization.
+The localized solution has positive real intershell curvature. The
+[orbital Hessian checks](M5_CSF_ROPT2_ANALYTIC.md#coupled-orbital-equations)
+give +0.54108116 Eh for the lowest eigenvalue.
 A different initial guess in ORCA gave −107.637039888 Eh at the same geometry
 and a maximum weight of only 0.45746. Check the state before interpreting
 relative energies.
@@ -178,9 +180,12 @@ full product of alpha and beta determinants.
   three-center integrals and batched external contractions. Exact ERI
   transformation and the local spin and determinant problems run on the
   host. The returned MO array follows the input device.
-* [State-checked numerical gradients](M5_CSF_ROPT2_GRADIENT.md) are
-  available via `csf_ropt2.numerical_gradient`. Analytic PT gradients,
-  density-fitted SCF references, solvent and QM/MM are outside this scope.
+* [Analytical gradients](M5_CSF_ROPT2_ANALYTIC.md) are available via
+  `csf_ropt2.gradient` on a complete PySCF orbital basis. This path uses
+  dense orbital response and integral derivatives on the CPU.
+  `csf_ropt2.numerical_gradient` provides a separate
+  [state-checked numerical derivative](M5_CSF_ROPT2_GRADIENT.md).
+  Density-fitted SCF references, solvent and QM/MM are outside this scope.
 
 ## Larger active spaces
 
