@@ -16,10 +16,11 @@ from pyscf import ao2mo, df
 from pyscf.fci import cistring, direct_spin1
 
 from . import _csf_projection, csf_rohf
+from ._csf_numgrad import numerical_gradient
 from ._population import array_module, host, real_array
 from .mrpt2_ref import FullSpace, embed_ci
 
-__all__ = ['kernel']
+__all__ = ['kernel', 'numerical_gradient']
 
 
 def _span(columns, thresh):
@@ -253,20 +254,28 @@ def _external(active, ci, h, g, ec, ev, thresh, gap_tol, batch_size):
     n = active.n
     nc, nv = len(ec), len(ev)
     eclass, gaps, dimensions = {}, {}, {}
+    absolute, negative = {}, {}
     # Pure external doubles are the ordinary closed-pair MP2 expression.
-    energy, gap = 0., np.inf
+    energy, gap, closest, count_neg = 0., np.inf, np.inf, 0
     if nv and nc:
         gap = 2*float(ev[0]-ec[-1])
         step = max(1, batch_size//(nv*nc*nc))
         for a in range(0, nv, step):
             d = (ev[a:a+step, None, None, None]+ev[None, None, :, None]
                  -ec[None, :, None, None]-ec[None, None, None, :])
-            if gap <= gap_tol and float(abs(d).min()) <= gap_tol:
-                raise ValueError('singular Dyall denominator in Vijab')
+            if gap <= gap_tol:
+                closest = min(closest, float(abs(d).min()))
+                if closest <= gap_tol:
+                    raise ValueError('singular Dyall denominator in Vijab')
+                count_neg += int(xp.count_nonzero(d < 0.))
             v = g[n+a:n+a+step, n:, n:, n:]
             energy -= xp.sum(v*(2*v-v.transpose(0, 3, 2, 1))/d)
     eclass['Vijab'], gaps['Vijab'] = float(energy), gap
     dimensions['Vijab'] = nc*nv*(nc*nv+1)//2
+    # The ordered MP2 sum visits each off-diagonal pair twice.
+    diagonal = int(xp.count_nonzero(ev[:, None] < ec)) if count_neg else 0
+    negative['Vijab'] = (count_neg+diagonal)//2
+    absolute['Vijab'] = gap if gap > 0. else closest
     if ci is active.ci:
         eh = active.e0
     elif active.projector == 'sparse':
@@ -276,6 +285,7 @@ def _external(active, ci, h, g, ec, ev, thresh, gap_tol, batch_size):
         eh = float(ci.ravel() @ active.matrix(*active.nelec) @ ci.ravel())
     for name in ('Viab', 'Vab', 'Vija', 'Vij', 'Via', 'Va', 'Vi'):
         energy, gap, dim = 0., np.inf, 0
+        closest, count_neg = np.inf, 0
         for same in ((False, True) if 'j' in name or 'b' in name else (False,)):
             cols = _indices(xp, name, same, nc, nv)
             count = len(next(iter(cols.values())))
@@ -294,9 +304,13 @@ def _external(active, ci, h, g, ec, ev, thresh, gap_tol, batch_size):
             for start in range(0, count, batch_size):
                 ext = {k: x[None, start:start+batch_size] for k, x in cols.items()}
                 den = e[:, None]+sum(-ec[x] if k in 'ij' else ev[x] for k, x in ext.items())
-                if float(abs(den).min()) <= gap_tol:
+                closest = min(closest, float(abs(den).min()))
+                if closest <= gap_tol:
                     raise ValueError(f'singular Dyall denominator in {name}')
-                gap = min(gap, float(den.min()))
+                lower = float(den.min())
+                gap = min(gap, lower)
+                if lower < 0.:
+                    count_neg += int(xp.count_nonzero(den < 0.))
                 outer = {k: x+n for k, x in ext.items()}
                 values = []
                 for ops, slot in zip(channels, slots):
@@ -305,7 +319,8 @@ def _external(active, ci, h, g, ec, ev, thresh, gap_tol, batch_size):
                 v = w @ xp.concatenate(values, axis=0)
                 energy -= xp.sum(v*v/den)
         eclass[name], gaps[name], dimensions[name] = float(energy), gap, dim
-    return eclass, gaps, dimensions
+        absolute[name], negative[name] = closest, count_neg
+    return eclass, gaps, dimensions, absolute, negative
 
 
 def _orbitals(mf, mo, nd, pattern, stationarity_tol):
@@ -425,8 +440,10 @@ def kernel(mf, reference, *, nfrozen=0, cisd_thresh=.9, cisd_density=False,
     CEPA(0) returns ``e_cepa0``, the unnormalized ``cepa0_first_order``
     correction in the active determinant basis, its ``cepa0_norm2`` and
     the signed spectrum ``cepa0_denominators``. ``min_gap`` covers external
-    classes only. The returned orbitals are semicanonical in the closed
-    and virtual blocks.
+    classes only. ``abs_gaps`` and ``negative_gaps`` give the smallest
+    absolute denominator and the negative count in each external class.
+    ``frozen_gap`` measures the frozen/correlated closed-shell split.
+    The returned orbitals are semicanonical in the closed and virtual blocks.
     """
     csf_rohf._hartree_fock(mf)
     if getattr(mf, 'with_df', None) is not None:
@@ -488,9 +505,11 @@ def kernel(mf, reference, *, nfrozen=0, cisd_thresh=.9, cisd_density=False,
                     cisd_offset=offset, cisd_fallback_used=failed)
         if cisd_density:
             ci = state
-    eclass, gaps, dims = _external(active, ci, h, g, ec[nfrozen:], ev, metric_thresh,
-                                   gap_tol, batch_size)
+    eclass, gaps, dims, absolute, negative = _external(
+        active, ci, h, g, ec[nfrozen:], ev, metric_thresh, gap_tol, batch_size)
+    frozen_gap = float(ec[nfrozen]-ec[nfrozen-1]) if 0 < nfrozen < nd else np.inf
     eext = sum(eclass.values())
     return dict(e_tot=eref+de+eext, e_ref=eref, e_corr=de+eext, e_ext=eext, internal=internal,
                 projector=projector, e_internal=de, e_class=eclass, residual=residual,
-                min_gap=min(gaps.values()), gaps=gaps, dimensions=dims, mo_coeff=c, **info)
+                min_gap=min(gaps.values()), gaps=gaps, dimensions=dims, mo_coeff=c,
+                abs_gaps=absolute, negative_gaps=negative, frozen_gap=frozen_gap, **info)

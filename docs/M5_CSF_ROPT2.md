@@ -173,8 +173,9 @@ full product of alpha and beta determinants.
   three-center integrals and batched external contractions. Exact ERI
   transformation and the local spin and determinant problems run on the
   host. The returned MO array follows the input device.
-* Energy only. Density-fitted SCF references, solvent and QM/MM are
-  outside the supported scope.
+* [State-checked numerical gradients](M5_CSF_ROPT2_GRADIENT.md) are
+  available via `csf_ropt2.numerical_gradient`. Analytic PT gradients,
+  density-fitted SCF references, solvent and QM/MM are outside this scope.
 
 ## Larger active spaces
 
