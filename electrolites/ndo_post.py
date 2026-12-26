@@ -165,20 +165,28 @@ def _integer(value, low, high, label):
     return int(value)
 
 
-def _spaces(mf, frozen, nvir):
+def _spaces(mf, frozen, nvir, *, spin_windows=False):
     mf._check_state()
     if not mf.converged:
         raise ValueError('converge the NDO reference first')
-    nmax = max(mf._occupied)
-    frozen = _integer(frozen, 0, min(mf.nelec), 'frozen')
-    if nvir is not None:
-        nvir = _integer(nvir, 1, mf.nao-nmax, 'nvir')
+
+    def spin_value(value, index, name):
+        if isinstance(value, tuple) and spin_windows:
+            if not mf.unrestricted or len(value) != 2:
+                raise ValueError(f'{name} pairs require unrestricted alpha and beta counts')
+            return value[index]
+        return value
+
     blocks = []
     for spin, n in enumerate(mf._occupied):
+        start = _integer(spin_value(frozen, spin, 'frozen'), 0, n, 'frozen')
+        count = spin_value(nvir, spin, 'nvir')
+        if count is not None:
+            count = _integer(count, 1, mf.nao-n, 'nvir')
         c = mf.mo_coeff[spin] if mf.unrestricted else mf.mo_coeff
         e = mf.mo_energy[spin] if mf.unrestricted else mf.mo_energy
-        v = slice(n, n+nvir if nvir is not None else mf.nao)
-        o = slice(frozen, n)
+        v = slice(n, n+count if count is not None else mf.nao)
+        o = slice(start, n)
         blocks.append((c[:, o], c[:, v], e[v][None, :]-e[o][:, None]))
     return blocks
 
@@ -332,8 +340,13 @@ def cis(mf, nroots=None, *, singlet=None, dipole='gaussian', frozen=0, nvir=None
 
 
 def mp2(mf, *, frozen=0, nvir=None):
-    """Unscaled canonical MP2 for a valence Hamiltonian, energy only."""
-    blocks = _spaces(mf, frozen, nvir)
+    """Unscaled canonical MP2 for a valence Hamiltonian, energy only.
+
+    Freeze the lowest frozen occupied orbitals and retain the lowest nvir
+    virtual orbitals per spin (None keeps all). UHF also accepts separate
+    (alpha, beta) counts for either keyword.
+    """
+    blocks = _spaces(mf, frozen, nvir, spin_windows=True)
     _check_memory(mf, max(gap.size for _, _, gap in blocks))
     if any(gap.size and float(gap.min()) <= 1.e-10 for _, _, gap in blocks):
         raise ValueError('MP2 requires a positive occupied-virtual gap')

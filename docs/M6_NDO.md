@@ -178,9 +178,14 @@ state need not be the lowest solution.
   auxiliary basis first. `'ndo'` keeps the one-centre Slater integrals
   and site positions only.
 - `mf.mp2()` returns the unscaled canonical MP2 energy, with separate
-  same- and opposite-spin terms. The same valence window controls apply.
+  same- and opposite-spin terms. UHF accepts separate `(alpha, beta)` counts
+  for `frozen` and `nvir` in addition to common per-spin counts.
   Nonpositive or near-zero denominators are rejected. Using a conventional
   correlation model on a fitted Hamiltonian can double-count correlation.
+- [`mf.mp2_gradient()`](M6_NDO_MP2_GRAD.md) returns total and correlation
+  gradients, the relaxed density correction and response diagnostics for
+  a stable canonical reference. The optional `solver='davidson'` avoids a
+  dense orbital Hessian. Doubles remain in core.
 - `mf.gradient()` is the analytic Cartesian SCF derivative in Eh/bohr.
   There is no metric derivative in this basis. Gradients contain the
   orbital populations, the same-spin exchange density, the analytic
@@ -193,7 +198,7 @@ state need not be the lowest solution.
 The reference implementation stores a dense CIS or stability matrix and
 solves the whole requested space. MP2 transforms occupied–virtual blocks.
 The corresponding memory estimates are checked against `mf.max_memory`.
-The three interfaces apply to [MNDO, AM1, PM3](M6_NDDO.md) and
+These interfaces apply to [MNDO, AM1, PM3](M6_NDDO.md) and
 [ZNDDO/1 and /2](M6_ZNDDO.md) as well.
 
 ## Independent checks and ORCA 7.0.0 observations
@@ -356,9 +361,13 @@ H -.26 .904 .03
 *
 ```
 
-The archive classifies these as failures. None provides an MP2 reference
-or proves that another installation will fail. The native MP2 comparisons
-use the independent determinant check described above.
+The original archive retains these failures. In a [paired repeat](M6_NDO_MP2_GRAD.md#orca-700-printing-controls)
+all 39 stopped at the same point. Adding only `%output Print[P_Loewdin] 0 end`
+let all 39 finish and supplied external MP2 energies. The independent
+determinant checks remain in place. Use energy differences for comparison
+with a [valence MP2 gradient](M6_NDO_MP2_GRAD.md#orca-700-engrad-discrepancy).
+Direct `EnGrad` disagreed with the same program's energy derivatives in all
+42 tight probes.
 
 ## Reproduction
 
