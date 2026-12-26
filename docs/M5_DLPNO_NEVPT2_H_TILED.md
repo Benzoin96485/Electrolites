@@ -68,6 +68,7 @@ size.
 ```sh
 python benchmarks/dlpno_nevpt2_tiled.py --check-host
 python benchmarks/dlpno_nevpt2_tiled.py --suite rijk --check-host --workspace 0.007 1
+python benchmarks/dlpno_nevpt2_tiled.py --suite water81 --memory 8500 --workspace 256 --check-host
 python benchmarks/dlpno_nevpt2_tiled.py --suite water81 --memory 8500 --workspace 16 --gpu
 python benchmarks/dlpno_nevpt2_tiled.py --suite water81 --memory 8500 --workspace 64 128 --gpu
 ```
@@ -100,6 +101,11 @@ class difference from ORCA RI-FIC is $3.38\times10^{-9}$ Eh. This
 control is independent of the local pair approximation. In particular,
 reducing the explicit budget to 16 MB still requires over 16 MB of
 available device memory.
+
+With six CPU threads and a 256 MB budget, the same reference gives
+666 tiles, 188,792,336 explicit bytes and a maximum difference of
+$1.03\times10^{-13}$ in class energies, total correction and squared
+norm from the ordinary packed solver.
 
 ## Ordered equations in local spaces
 
@@ -161,3 +167,87 @@ with the independent [variational bound](M5_DLPNO_NEVPT2_H.md), this
 rules out packed spin normalization and residual convergence as
 explanations for the observed excursion in these tests. The cause
 inside ORCA remains unknown.
+
+## Batched local H solve
+
+`dlpno_nevpt2` optionally batches H overlap projections during the local
+conjugate-gradient solve. The default keeps the original host loop that
+computes an overlap whenever an individual link needs it. Both routes
+use the same sources, pair graph, diagonal preconditioner, stopping rule,
+true residual check and energy corrections. `norm_class["H"]` reports the
+squared projected norm and `timings["h_solve"]` times this part of the
+solve, including the projection setup.
+
+```python
+from electrolites.dlpno_nevpt2 import dlpno_nevpt2
+
+batched = dlpno_nevpt2(
+    mc, nfrozen=1, preset="NormalPNO", h_backend="cpu", h_workspace_mb=12
+)
+print(batched.projected["H"], batched.norm_class["H"], batched.h_plan)
+```
+
+For a packed target pair $p$ and source pair $q$, each link contributes
+$-F_{ik}\sqrt{w_p/w_q}\,\sigma S_{pq} X_q S_{pq}^T$. The multiplicity
+$w$ is one for a diagonal pair and two otherwise. $\sigma$ is the
+channel parity if the source has been reordered, and one otherwise.
+The overlap $S_{pq}=U_p^T U_q$ acts on both virtual labels. The solver
+groups links by similar ranks. A batch of $m$ links with padded target
+and source ranks $r,s$ and $c$ active channels uses $8mc(r+s)^2$ bytes
+for overlaps, source amplitudes and two products. If necessary the
+solver uses the exact ranks. A budget too small for a single link raises
+`MemoryError`. The remaining budget caches unique host overlaps.
+The GPU uses an additional host transfer buffer the size of the largest
+work batch.
+
+With `h_backend="gpu"` the solver first checks whether the full graph
+and work arrays fit. If so, `h_plan.resident` is true. Two CuPy kernels
+handle the variable ranks directly. The first forms the left products,
+one thread block per edge. The second sums the right products in a
+fixed link order, one block per target. Only the input and output
+vectors cross the device boundary on each multiplication. For $N$
+packed pairs, $L$ directed links, $R=\sum_l r_l s_l$ overlap entries
+and $M$ amplitudes, the resident arrays occupy
+
+$$
+8[3(N+1)+(4+c)L+(1+c)R+3M]\ \mathrm{bytes}.
+$$
+
+The local `h_workspace_mb` budget defaults to 64 decimal MB. It bounds
+the resident arrays or the streamed work arrays plus the host overlap
+cache. Host staging is reported separately. The Krylov vectors, PNO
+bases, link metadata on the host, allocator pools, runtime libraries
+and the rest of the calculation require additional memory. Selection
+is based on the requested budget. Ensure enough device memory is free
+before running.
+
+```sh
+python benchmarks/dlpno_nevpt2_ordered.py --h-backend cpu --workspace 0.12 1 --check-host
+python benchmarks/dlpno_nevpt2_ordered.py --suite water81 --memory 8500 --h-backend cpu --workspace 12 64 --check-host
+python benchmarks/dlpno_nevpt2_ordered.py --suite water81 --memory 8500 --h-backend gpu --workspace 12 64 --check-host
+```
+
+At 26 waters the packed graph had 28,600 directed links. All settings
+used the same fitted reference on each node. `--check-host` runs the
+ordinary host projection first, audits it in the independent ordered
+basis, then compares each plan with that host answer. The last column
+gives the maximum absolute change in $E_2$, projected $E_H$, squared
+total norm and squared H norm. Timings are single observations on
+shared nodes with six host threads. They exclude constructing the
+CAS object and the independent audit.
+
+| Node | H projection | Batches | Explicit bytes | H solve (s) | Total (s) | Max change |
+|---|---|---:|---:|---:|---:|---:|
+| CPU | Host loop | — | — | 7.78 | 34.29 | — |
+| CPU | CPU, 12 MB | 89 | 11,999,976 | 6.04 | 30.19 | 1.55e−13 |
+| CPU | CPU, 64 MB | 34 | 39,891,408 | 5.85 | 32.12 | 9.06e−14 |
+| GPU | Host loop | — | — | 6.60 | 28.46 | — |
+| GPU | A100, 12 MB | 89 | 11,999,976 | 5.52 | 26.38 | 4.45e−14 |
+| GPU | A100, 64 MB | 1 | 61,272,744 | 0.52 | 20.44 | 3.65e−14 |
+
+Here the 12 MB GPU plan used 6,003,432 bytes of host overlap cache,
+5,996,544 bytes of explicit GPU work arrays and 5,996,544 additional
+bytes for host staging. The 64 MB plan held all directed overlaps
+on the device and needed 19,264,632 bytes of host staging at setup.
+The H speedup is specific to this graph and budget. Reference, RI,
+domain setup and the other seven classes still run on the host.

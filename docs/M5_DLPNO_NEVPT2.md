@@ -164,10 +164,16 @@ use `preset=None` and zero PNO, DO and MKN cutoffs as above.
   the projected source with the **projected initial PAO amplitudes**.
   Recomputing diagonal amplitudes after projection changes this estimate.
   `pno_correction=False` omits it. The reported `norm` is the squared
-  norm of the projected solution.
+  norm of the projected solution, with contributions in `norm_class`.
   `zero_rank_h` reports the initial H energies of nonempty PAO spaces
   losing every PNO. Each contributes once to `pno_tail["H"]` and zero
   to `projected["H"]`. See the [separated-fragment checks](M5_DLPNO_NEVPT2_H.md).
+- `h_backend="cpu"` or `h_backend="gpu"` batches the H overlap
+  projections. `h_workspace_mb` defaults to 64 MB for this local solve.
+  The GPU can hold the complete retained graph when the budget allows.
+  `h_plan` reports storage and the selected strategy. By default the
+  solver projects individual links on the host. See the
+  [H solver controls](M5_DLPNO_NEVPT2_H_TILED.md#batched-local-h-solve).
 - The optional distant-pair screen starts at `t_cut_doij > 0`. For pairs
   below this DOI, bound each dipole integral by
   $2\lVert d_i\rVert\lVert d_j\rVert/R^3$, propagate absolute values

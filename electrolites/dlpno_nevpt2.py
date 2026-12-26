@@ -20,6 +20,7 @@ from . import caspt2_gpu as cas
 from ._localize import _joint_diagonalize
 from ._nevpt2_active import ActivePlan, active_plan, host_strings
 from ._nevpt2_domains import Domain, Domains, Exchange, Dipoles, ReferenceExchange
+from ._nevpt2_h_projected import HProjection, HProjectionPlan
 from ._nevpt2_h_tiled import HPlan, contract_h, plan_h
 from ._nevpt2_local_ri import SparseExchange, SparsePlan
 from ._nevpt2_multipole import direct_removal_bound, inactive_pair, removal_pair
@@ -32,6 +33,7 @@ __all__ = [
     "canonical_ri_limit",
     "CanonicalRIResult",
     "HPlan",
+    "HProjectionPlan",
 ]
 
 _PRESETS = {
@@ -76,6 +78,8 @@ class LocalNEVPT2Result:
     fock_core: np.ndarray = field(repr=False)
     localized: np.ndarray = field(repr=False)
     spaces: dict = field(repr=False)
+    h_plan: HProjectionPlan | None = None
+    norm_class: dict = field(default_factory=dict)
 
     @property
     def e_corr(self):
@@ -675,6 +679,8 @@ def dlpno_nevpt2(
     t_cut_sc=0.0,
     extend_diagonal=None,
     t_cut_multipole=None,
+    h_backend=None,
+    h_workspace_mb=64,
 ):
     """Local PC-NEVPT2 on a real restricted PySCF CASCI/CASSCF root.
 
@@ -724,10 +730,16 @@ def dlpno_nevpt2(
     multipole_skipped stores the estimates per key, with packed H pairs.
     zero_rank_h reports the part of pno_tail['H'] from PAO domains
     losing every PNO. These energies do not enter projected['H'].
+    h_backend='cpu' or 'gpu' batches two-sided projections in the H
+    equations. h_workspace_mb limits the work arrays and host overlap
+    cache together. GPU transfers also use a host staging buffer.
+    The default computes overlaps individually on demand. norm_class
+    contains squared first-order norms before energy corrections.
     """
     total = perf_counter()
     timings = {}
     named = preset is not None
+    h_projection = None if h_backend is None else HProjection(h_backend, h_workspace_mb)
     if named and (not isinstance(preset, str) or preset not in _PRESETS):
         raise ValueError("preset must be LoosePNO, NormalPNO or TightPNO")
     pno, do = _PRESETS[preset] if named else (1e-8, 1e-2)
@@ -890,17 +902,24 @@ def dlpno_nevpt2(
     log = logger.new_logger(mc)
     energies, projected, tails, residuals, iterations, ranks = {}, {}, {}, {}, {}, {}
     spaces, dipole, bounds, links = {}, {}, {}, {}
+    norm_class = {}
     norm = 0.0
     for k, systems in eqs.items():
+        class_start = perf_counter()
         projected[k] = tails[k] = residuals[k] = bounds[k] = 0.0
+        norm_class[k] = 0.0
         iterations[k] = 0
         ranks[k] = {}
         for index, eq in enumerate(systems):
             e, steps, resid, w = eq.solve(
-                conv_tol / np.sqrt(len(systems)), max_cycle, t_cut_fock
+                conv_tol / np.sqrt(len(systems)),
+                max_cycle,
+                t_cut_fock,
+                projector=h_projection if k == "H" else None,
             )
             projected[k] += e
             norm += w
+            norm_class[k] += w
             iterations[k] = max(iterations[k], steps)
             residuals[k] = float(np.hypot(residuals[k], resid))
             bounds[k] = float(
@@ -912,6 +931,8 @@ def dlpno_nevpt2(
                 ranks[k][label] = rank
                 if return_spaces and key in eq.blocks:
                     spaces[k, label] = eq.blocks[key].domain.u
+        if k == "H":
+            timings["h_solve"] = perf_counter() - class_start
         dipole[k] = sum(eq.screened for eq in systems)
         links[k] = (
             sum(eq.links for eq in systems),
@@ -970,6 +991,8 @@ def dlpno_nevpt2(
         fock_core=fc,
         localized=c,
         spaces=spaces,
+        h_plan=h_projection.plan if h_projection is not None else None,
+        norm_class=norm_class,
     )
     log.note("DLPNO-NEVPT2 E2 = %.12f  E = %.12f", result.e_corr, result.e_tot)
     return result
