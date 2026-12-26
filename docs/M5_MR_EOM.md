@@ -26,31 +26,31 @@ print([(s.name, s.iterations, s.residual) for s in spectrum.steps])
 ```
 
 This example gave −2.16486768 Eh for the first singlet and −1.95400256 Eh
-for the first triplet. The keys of `roots» are spin **S**, so the request
+for the first triplet. The keys of `roots` are spin **S**, so the request
 above asks for three singlets and one triplet. Roots follow request order
-and increasing energy within each spin. `excitation_ev» uses the lowest
-returned energy as its origin. `states» holds normalized eigenvectors and
-weights by (inactive holes, virtual particles). `codes» packs the alpha
+and increasing energy within each spin. `excitation_ev` uses the lowest
+returned energy as its origin. `states` holds normalized eigenvectors and
+weights by (inactive holes, virtual particles). `codes` packs the alpha
 occupations into the low bits, followed by beta occupations.
-`constant», `h1» and `eri» give the final vacuum-normal effective Hamiltonian,
-with `eri» in chemists' order.
+`constant`, `h1` and `eri` give the final vacuum-normal effective Hamiltonian,
+with `eri` in chemists' order.
 
 The levels follow [ORCA 7, section 3.23, Tables 3.70 and 3.71](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/mreom.html).
 Every space includes the CAS, 1h and 1p classes.
 
-| `level» | Transformations | Other classes |
+| `level` | Transformations | Other classes |
 | --- | --- | --- |
-| `"T"» | T, T† | 2h, 1h1p, 2h1p |
-| `"SXD"» | T, T†, S+X+D | 2h |
-| `"U"» (default) | T, T†, S+X+D, U | None |
+| `"T"` | T, T† | 2h, 1h1p, 2h1p |
+| `"SXD"` | T, T†, S+X+D | 2h |
+| `"U"` (default) | T, T†, S+X+D, U | None |
 
-`ccpt=False» iterates T, SXD and U as applicable. `ccpt=True» estimates T
+`ccpt=False` iterates T, SXD and U as applicable. `ccpt=True` estimates T
 and SXD perturbatively and still iterates U. A perturbative step reports
 the residual of its estimate, which can be appreciable. An iterative step
-must satisfy `tol» (default $10^{-8}$ Eh) within `max_cycle» (100) or the
-calculation raises. A state average uses `mc.weights» and the full determinant
-arrays in `mc.ci». All requested EOM spins share the same amplitudes.
-`frozen» counts leading doubly occupied MOs. Their Coulomb and exchange
+must satisfy `tol` (default $10^{-8}$ Eh) within `max_cycle` (100) or the
+calculation raises. A state average uses `mc.weights` and the full determinant
+arrays in `mc.ci`. All requested EOM spins share the same amplitudes.
+`frozen` counts leading doubly occupied MOs. Their Coulomb and exchange
 potential and energy are included exactly. The code checks orthogonality,
 normalization, the active CI eigenvectors and the CAS energy against the
 conventional-integral Hamiltonian.
@@ -64,7 +64,7 @@ over inactive orbitals, $w,x$ over active orbitals and $a,b$ over virtual
 orbitals. Each generator uses spin-free amplitudes, stored in creation then
 annihilation order. $W_{pqrs}$ stands for $(pr|qs)$.
 
-* In `_mr_eom_algebra.py» ordered spin-orbital subsets encode antisymmetry.
+* In `_mr_eom_algebra.py` ordered spin-orbital subsets encode antisymmetry.
   Spectator addition lifts vacuum coefficients to particle sectors 0–4.
   A triangular subtraction recovers vacuum coefficients from those matrices.
   Kutzelnigg–Mukherjee (KM) normal ordering contracts spectators with the
@@ -93,13 +93,13 @@ annihilation order. $W_{pqrs}$ stands for $(pr|qs)$.
   orthogonalizes each metric symmetrically and completes null directions
   with semicanonical orbitals. T and SXD estimates and the Jacobi updates
   use these modes. Iterative updates use Pulay mixing.
-* `singular_pt=0.01» enables the optional T-pair projection. For discarded
+* `singular_pt=0.01` enables the optional T-pair projection. For discarded
   eigenmodes $Q$ of $A$ the code solves $Q(Dt+V)=0$ within $Q$ for each
   virtual pair, with positive excitation denominator operator $D$. Inverting
   $D$ before projection would change this result. The other modes are
   iterated. See the [projection scheme of Datta, Kong and Nooijen](https://doi.org/10.1063/1.3592494)
   and the manual's SingularPT discussion. U projects onto retained modes of
-  $I-d\otimes I-I\otimes d+A$. The configurable default `u_threshold=0.05»
+  $I-d\otimes I-I\otimes d+A$. The configurable default `u_threshold=0.05`
   reproduces the U amplitudes printed for H7. In H7 the threshold 0.01
   retains two more modes near 0.028. The data do not fix a unique cutoff.
 * The h-v step enforces Hermiticity and eightfold spatial ERI symmetry.
@@ -116,8 +116,8 @@ annihilation order. $W_{pqrs}$ stands for $(pr|qs)$.
 
 [The perturbative paper, Eqs. (6)–(19)](https://doi.org/10.1080/00268976.2021.1939185)
 gives first-order doubles, followed by the singles residual evaluated with
-those doubles. `ccpt_singles="ekt"» applies the EKT-IP term in Eq. (10)
-to the per-spin active residual. `ccpt_singles="orca7"» (default) also
+those doubles. `ccpt_singles="ekt"` applies the EKT-IP term in Eq. (10)
+to the per-spin active residual. `ccpt_singles="orca7"` (default) also
 adds $r_{aw}/(F_{ww}-\epsilon_a)$ for active holes, with $F_{ww}$ evaluated
 in natural orbitals. Both choices use the same inactive singles and doubles.
 Degenerate natural occupation blocks are semicanonicalized. A vanishing
@@ -135,9 +135,9 @@ The comparison cannot determine their origin inside ORCA.
 
 ## Validation and limitations
 
-`benchmarks/data/mr_eom_orca7.json» holds 41 completed ORCA 7.0.0
+`benchmarks/data/mr_eom_orca7.json` holds 41 completed ORCA 7.0.0
 comparisons (125 final roots) and six explicit failures. Geometries,
-active spaces and commands are in `benchmarks/mr_eom.py». All use STO-3G,
+active spaces and commands are in `benchmarks/mr_eom.py`. All use STO-3G,
 no RI and no frozen core. A replay reconstructs the conventional-integral
 CASCI in the saved CASSCF MO basis, checks the reference within $10^{-9}$ Eh,
 then solves the MR-EOM equations. H6-SA averages the two lowest singlets.
@@ -153,7 +153,7 @@ root requests to the reference CSF count. The replay uses those actual counts.
 | U, iterative | 192.88 μEh |
 
 For H3 and H4 all three iterative runs fail in ORCA 7.0.0 at the first
-T residual evaluation with `BLAS-ERROR» and incompatible matrix dimensions.
+T residual evaluation with `BLAS-ERROR` and incompatible matrix dimensions.
 Both have one virtual orbital. The perturbative runs terminate normally
 on the same references. The sample does not establish a general cause.
 The tests independently apply the PySCF full-CI Hamiltonian to embedded H4
@@ -163,7 +163,7 @@ eigenvectors, project back onto each manifold and check spin and energy.
 
 H5 has one singly occupied active orbital. The ensemble comprises two
 determinants, so higher active cumulants vanish. In
-`benchmarks/mr_eom_fock.py» explicit fermion matrices on all 1,024 Fock
+`benchmarks/mr_eom_fock.py` explicit fermion matrices on all 1,024 Fock
 states construct $Y$ and $\{Y^2\}$. The code expands the inverse and the
 right exponential directly and extracts two-body coefficients by nested
 commutators and anticommutators. At a shared T† input Hamiltonian both
@@ -209,11 +209,11 @@ python benchmarks/mr_eom_fock.py
 ```
 
 For new ORCA jobs use a fresh scratch directory. Run `python benchmarks/mr_eom.py
---inputs DIR», then `orca case.inp > case.out 2>&1» inside each case
-directory. For normal terminations also run `orca_2mkl case -molden».
-`python benchmarks/mr_eom.py --extract DIR --data new.json» validates
+--inputs DIR`, then `orca case.inp > case.out 2>&1` inside each case
+directory. For normal terminations also run `orca_2mkl case -molden`.
+`python benchmarks/mr_eom.py --extract DIR --data new.json` validates
 the version, inputs, common orbitals and root ordering. Compare with
-`python benchmarks/mr_eom.py --data new.json».
+`python benchmarks/mr_eom.py --data new.json`.
 
 The implementation currently excludes transition properties, gradients,
 spin–orbit coupling, custom excitation classes, complex orbitals and GPU
