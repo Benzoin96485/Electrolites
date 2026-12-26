@@ -34,12 +34,15 @@ class Space:
     Packed coordinates preserve the sum of Frobenius norms squared of
     singles, opposite-spin doubles and (for triplets) same-spin doubles.
     """
+    sector = 'EE'
+
     def __init__(self, domains, triplet=False):
         if not isinstance(domains, LocalSpace) or domains.sector != 'IP':
             raise ValueError('expected ordered pair domains in an RHF IP LocalSpace')
         if not isinstance(triplet, bool):
             raise ValueError('triplet must be a bool')
         self.domains, self.triplet = domains, triplet
+        self.spin = 'T' if triplet else 'S'
         self.nocc, self.nvir = n, v = domains.nocc, domains.nvir
         self.occupied = domains.occupied
         self.ns = cursor = n*v
@@ -124,6 +127,25 @@ class Space:
             y[:, p.ab] = _S*a.reshape(len(a), -1)
             if self.triplet:
                 y[:, p.aa] = 2*d[:, u, v]
+
+    def project(self, source, rows):
+        """Project rows from another pair space in the same orbital basis."""
+        if (not isinstance(source, Space) or source.triplet != self.triplet
+                or source.nvir != self.nvir or not np.array_equal(
+                    self.occupied, source.occupied)):
+            raise ValueError('projection requires the same EE spin and occupied frame')
+        data = source._rows(rows)
+        x = np.atleast_2d(data)
+        z = np.zeros((len(x), self.size))
+        z[:, :self.ns] = x[:, :self.ns]
+        _, a, d = source._split(x)
+        for p in self.pairs:
+            ij = p.i, p.j
+            if not p.size or ij not in a:
+                continue
+            s = p.q.T @ source.blocks[ij]
+            self._put(z, p, s @ a[ij] @ s.T, s @ d[ij] @ s.T if d else None)
+        return z[0] if data.ndim == 1 else z
 
     def expand(self, rows):
         """Diagnostic only. Return PySCF packed rows in active canonical MOs."""

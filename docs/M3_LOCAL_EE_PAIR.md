@@ -2,6 +2,10 @@
 
 [Code](../electrolites/local_ee_pair.py) · [Independent tests](../tests/test_local_ee_pair.py) · [Water and chains](../benchmarks/data/local_ee_pair.json) · [Root selection](../benchmarks/data/local_ee_pair_roots.json)
 
+The [adaptive-domain guide](M3_LOCAL_EE_PAIR_REFINE.md) covers
+selection across pairs, physical root overlaps, warnings and an
+optional second-order estimate of the external contribution.
+
 The solver consumes the [restricted pair reference](M3_LOCAL_EOM_PAIR.md)
 without assembling the full ground-state doubles tensor. It projects the
 connected CCSD excitation-energy commutator at a fixed, generally
