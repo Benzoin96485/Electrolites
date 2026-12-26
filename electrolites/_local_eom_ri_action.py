@@ -1,0 +1,232 @@
+"""Projected IP and EA actions on local coordinates, with algebraic transpose.
+
+The input is a batch of row vectors. Each side uses the same projected
+coefficients, including the occupied-only term and the RI particle ladder.
+"""
+import numpy as np
+from scipy.sparse import csr_matrix
+
+
+def _ranges(space):
+    n = space._offset[0]
+    for p, q in enumerate(space.blocks):
+        start, end = space._offset[p:p+2]
+        if start != end:
+            yield p, q, slice(int(start-n), int(end-n))
+
+
+def _memory(items):
+    if isinstance(items, (list, tuple)):
+        return sum(map(_memory, items))
+    if hasattr(items, 'indptr'):
+        return items.data.nbytes + items.indptr.nbytes + items.indices.nbytes
+    return getattr(items, 'nbytes', 0)
+
+
+def _device(x, xp):
+    if xp is np:
+        return x
+    if isinstance(x, tuple):
+        return tuple(_device(y, xp) for y in x)
+    if isinstance(x, list):
+        return [_device(y, xp) for y in x]
+    if isinstance(x, csr_matrix):
+        from cupyx.scipy.sparse import csr_matrix as device_csr
+        return device_csr(x)
+    return xp.asarray(x) if isinstance(x, np.ndarray) else x
+
+
+class _Projected:
+    def _finish(self, single, h12, h21, t, g, extra, diag, xp):
+        self.xp = xp
+        self.ns = len(single)
+        self.diagonal = np.concatenate((single.diagonal(), diag-np.sum(t * g.T, axis=1)))
+        packed = single, h12, h21, t, g, extra
+        self.nbytes = _memory(packed) + self.diagonal.nbytes
+        self.data = _device(packed, xp)
+
+    def apply(self, vectors, left):
+        xp, n = self.xp, self.ns
+        x = xp.asarray(vectors)
+        a, b = x[:, :n], x[:, n:]
+        single, h12, h21, t, g, extra = self.data
+        if left:
+            single, h12, h21, t, g = single.T, h21.T, h12.T, g.T, t.T
+        out = xp.empty_like(x)
+        out[:, :n] = a @ single.T + b @ h12.T
+        if b.shape[1]:
+            out[:, n:] = a @ h21.T - (b @ g.T) @ t.T
+            self.doubles(b, out[:, n:], left, extra)
+        return out if xp is np else out.get()
+
+
+def _ip_sparse(h, blocks, size):
+    """CSR for the Lvv and three shared-hole couplings only."""
+    n = len(h.u)
+    source = {p: (q, sl) for p, q, sl in blocks}
+    graph = {p: {p: q.T @ h.lv @ q} for p, q, _ in blocks}
+
+    def add(out, inp, value):
+        if out in source and inp in source:
+            term = source[out][0].T @ value @ source[inp][0]
+            graph[out][inp] = graph[out].get(inp, 0.) + term
+
+    for j in range(n):
+        _, _, wa, wb = h.column(j)
+        for l in range(n):
+            m = 2*wa[l] - wb[l]
+            for i in range(n):
+                add(i*n+j, i*n+l, m)
+                add(i*n+j, l*n+i, -wa[l])
+                add(j*n+i, l*n+i, -wb[l])
+    data, indices, counts = [], [], []
+    for pair, _, _ in blocks:
+        links = graph.pop(pair)
+        idx = sorted(links)
+        panel = np.hstack([links[p] for p in idx])
+        cols = np.concatenate([np.arange(source[p][1].start, source[p][1].stop) for p in idx])
+        data.append(panel.ravel())
+        indices.append(np.tile(cols, len(panel)))
+        counts.extend([len(cols)]*len(panel))
+    if not data:
+        return csr_matrix((0, 0))
+    mat = csr_matrix((np.concatenate(data), np.concatenate(indices), np.cumsum([0]+counts)),
+                     shape=(size, size))
+    mat.eliminate_zeros()
+    return mat
+
+
+def _occupied(h, blocks):
+    """Select the scalar part of H22 only for retained IP pairs."""
+    n = len(h.u)
+    pairs = np.array([p for p, _, _ in blocks], dtype=int)
+    i, j = np.divmod(pairs, n)
+    w = np.empty((len(pairs), len(pairs)))
+    for k in np.unique(i):
+        cols = np.flatnonzero(i == k)
+        z = h.occupied(k)
+        z[:, k, :] -= h.lo
+        for l in range(n):
+            z[l, :, l] -= h.lo[k]
+        w[:, cols] = z[j[cols, None], i, j].T
+    return w
+
+class IP(_Projected):
+    def __init__(self, h, space, xp, tile):
+        n, v = h.t.shape
+        m = space.size-n
+        self.tile = tile
+        blocks = list(_ranges(space))
+        f = np.empty((n, m))
+        r = np.empty((m, n))
+        t = np.empty((m, v))
+        g = np.empty((v, m))
+        w = _occupied(h, blocks)
+        sparse = _ip_sparse(h, blocks, m)
+        diag = sparse.diagonal().copy()
+        groups = {}
+        for idx, (p, q, sl) in enumerate(blocks):
+            i, j = divmod(p, n)
+            a = h.e[j, i]-2*h.e[i, j]
+            a[i] += 2*h.f[j]
+            a[j] -= h.f[i]
+            f[:, sl] = h.u @ a @ q
+            r[sl] = -q.T @ h.y[:, :, i, j].T @ h.u.T
+            t[sl] = q.T @ h.d[i, j].T
+            g[:, sl] = h.j[i, j] @ q
+            diag[sl] += w[idx, idx]*np.sum(q*q, axis=0)
+            groups.setdefault(q.shape[1], []).append((idx, q, np.arange(sl.start, sl.stop)))
+        # Group equal ranks to use batched matrix products without padding.
+        groups = [tuple(np.stack(col) for col in zip(*group)) for group in groups.values()]
+        extra = (sparse, w, groups)
+        self.nnz = sparse.nnz
+        self._finish(-h.u @ h.lo.T @ h.u.T, f, r, t, g, extra, diag, xp)
+
+    def doubles(self, x, y, left, extra):
+        sparse, w, groups = extra
+        if left:
+            sparse, w = sparse.T, w.T
+        y += (sparse @ x.T).T
+        v = groups[0][1].shape[1]
+        for start in range(0, v, self.tile):
+            sl = slice(start, min(v, start+self.tile))
+            z = self.xp.empty((len(w), len(x), sl.stop-sl.start))
+            for rows, q, idx in groups:
+                z[rows] = x[:, idx].transpose(1, 0, 2) @ q[:, sl].transpose(0, 2, 1)
+            z = (w @ z.reshape(len(w), -1)).reshape(z.shape)
+            for rows, q, idx in groups:
+                y[:, idx] += (z[rows] @ q[:, sl]).transpose(1, 0, 2)
+
+
+def ladder(c, x, left, tile, xp):
+    """Sum_P C_P X C_P.T, or its transpose, in auxiliary tiles."""
+    if left:
+        c = c.swapaxes(1, 2)
+    y = xp.zeros((len(x), c.shape[1], c.shape[1]), dtype=x.dtype)
+    for start in range(0, len(c), tile):
+        a = c[start:start+tile]
+        z = (a @ x[:, None]) @ a.swapaxes(1, 2)
+        y += z.sum(axis=1)
+    return y
+
+
+def coupling(h, j, l, wa, wb, left=False):
+    """Virtual matrices for the (j,l) EA link, before its two projections."""
+    p, n = wa[l], wb[l]
+    m = 2*p-n-(h.lo[j, l] if left else h.lo[l, j])*np.eye(len(n))
+    if j == l:
+        m = m+h.lv
+        n = n-h.lv
+    return m, n, p
+
+
+class EA(_Projected):
+    def __init__(self, h, space, xp, tile):
+        n, v = h.t.shape
+        size = space.size-v
+        self.tile = tile
+        f, r = np.empty((v, size)), np.empty((size, v))
+        t, g = np.empty((size, n)), np.empty((n, size))
+        diag = np.empty(size)
+        blocks = list(_ranges(space))
+        ladders, links = [], []
+        for j, q, sl in blocks:
+            a, b, wa, wb = h.column(j)
+            d = q.T @ h.d @ q
+            c = q.T @ h.c @ q
+            f[:, sl] = h.ea12(j, q=q).reshape(v, -1)
+            r[sl] = h.ea21(j, a, b, q=q, local_t=d).reshape(-1, v)
+            b = q.T @ h.g @ q
+            t[sl] = d[:, j].reshape(n, -1).T
+            g[:, sl] = (q.T @ h.j[:, j] @ q).reshape(n, -1)
+            d, b = d.reshape(n*n, -1), b.reshape(n*n, -1)
+            ladders.append((sl, c, d, b))
+            a = c.diagonal(axis1=1, axis2=2)
+            diag[sl] = (a.T @ a).ravel()+np.sum(d*b, axis=0)
+            for l, u, ix in blocks:
+                s = q.T @ u
+                m, w, p = (q.T @ z @ u for z in coupling(h, j, l, wa, wb))
+                if j == l:
+                    diag[sl] += (np.outer(s.diagonal(), m.diagonal())
+                                 - np.outer(w.diagonal(), s.diagonal()) - s*p.T).ravel()
+                links.append((sl, ix, s, m, w, p))
+        self._finish(h.lv, f, r, t, g, (ladders, links), diag, xp)
+
+    def doubles(self, x, y, left, extra):
+        ladders, links = extra
+        for sl, c, d, g in ladders:
+            z = x[:, sl]
+            k = c.shape[1]
+            if left:
+                g, d = d, g
+            a = ladder(c, z.reshape(len(z), k, k), left, self.tile, self.xp)
+            y[:, sl] += (z @ g.T) @ d + a.reshape(len(z), -1)
+        for out, source, s, m, n, p in links:
+            if left:
+                out, source = source, out
+                s, m, n, p = s.T, m.T, n.T, p.T
+            z = x[:, source].reshape(len(x), s.shape[1], s.shape[1])
+            # Transpose of S X.T P.T is P.T Y.T S.
+            a, b = (p, s) if left else (s, p)
+            y[:, out] += (s @ z @ m.T - n @ z @ s.T -
+                          a @ z.swapaxes(1, 2) @ b.T).reshape(len(x), -1)

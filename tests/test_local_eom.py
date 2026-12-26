@@ -5,7 +5,7 @@ from dataclasses import replace
 import numpy as np
 from numpy.testing import assert_allclose
 import pytest
-from pyscf import cc, gto, scf
+from pyscf import ao2mo, cc, gto, scf
 from pyscf.cc import dfccsd, eom_rccsd
 
 from electrolites import local_eom as le
@@ -102,6 +102,19 @@ def test_fock_space(h4, sector, fixed):
     assert_allclose(eq[excited], 0., atol=1e-9, rtol=0)
     assert_allclose(p.matrix(space), exact, atol=1e-9, rtol=0)
     assert_allclose(p.action(space, np.eye(space.size), left=True), exact, atol=1e-9, rtol=0)
+
+    # Exact pair factors for this tiny basis isolate the local RI algebra
+    # from the usual density-fitting error. Reuse the determinant result.
+    from electrolites import local_eom_ri as ri
+    eri = ao2mo.restore(4, c.mol.intor('int2e'), c.mol.nao)
+    fit = dfccsd.DFCCSD(c._scf)
+    fit.with_df._cderi = np.ascontiguousarray(np.linalg.cholesky(eri).T)
+    fit.t1, fit.t2, fit.converged = c.t1, c.t2, c.converged
+    fit.e_hf, fit.e_corr = c.e_hf, c.e_corr
+    native = ri.Problem(replace(reference, cc=fit) if fixed else fit, sector)
+    assert_allclose(native.matrix(space), exact, atol=1e-9, rtol=0)
+    assert_allclose(native.action(space, np.eye(space.size), left=True), exact,
+                    atol=1e-9, rtol=0)
 
     field = operations[::2]
     if sector == 'EA':
