@@ -13,9 +13,8 @@ atom-pairwise corrections that depend on the geometry only:
     mf.Hessian().kernel()
 
 ``composite`` replaces the basis set of ``mol``. Some element tables have no
-source that this package can redistribute (def2-mSVP: B-Ne; MINIX
-polarization: Li, Be, Na-Ar). They are passed with ``basis`` or
-``polarization``. The result is an ordinary
+source that this package can redistribute (MINIX: p function of Li, Be, Na, Mg).
+They are passed with ``basis`` or ``polarization``. The result is an ordinary
 RHF/UHF/RKS/UKS object, so scanners, geometry optimizers and thermochemistry
 work as usual. D3, gCP and SRB are evaluated on the CPU with the s-dftd3
 library of ``pyscf-dispersion``. The equations, the source of every
@@ -49,14 +48,13 @@ _XC = {
                 130: (.03, (1 - np.log(2)) / np.pi**2, 1.)}),    # beta, gamma, B
 }
 
-# HF-3c combines def2-SVP with the older def-ECPs. They equal the def2-ECPs
-# except for In-Xe and Tl-Rn, where the def-ECPs have larger cores.
-_NO_DEF_ECP = {*range(49, 55), *range(81, 87)}
+# The HF-3c article ends at Xe. ORCA's def-ECPs of Tl-Rn have no source that
+# this package can redistribute and differ from the def2-ECPs.
+_NO_DEF_ECP = {*range(81, 87)}
 
-# MINIX adds one p (Li, Be, Na, Mg) or d (Al-Ar) function to scaled MINI.
-# The exponents have no source that this package can redistribute.
-_MINIX_POLARIZED = {**dict.fromkeys((3, 4, 11, 12), 1),
-                    **dict.fromkeys(range(13, 19), 2)}
+# MINIX adds a p function to scaled MINI. The exponents have no source that
+# this package can redistribute.
+_MINIX_P = {3, 4, 11, 12}
 
 
 def _spec(method):
@@ -121,14 +119,16 @@ def _shells(name, z):
 def _minix(z, exponent):
     if z <= 18:
         shells = _shells('Scaled MINI', z)
-        if z in _MINIX_POLARIZED:
+        if z in _MINIX_P:
             if exponent is None:
                 raise ValueError(
                     f'the MINIX polarization exponent of {elements.ELEMENTS[z]}'
                     ' is not distributed with this package; pass it as '
                     'polarization={symbol: exponent}. It is defined in '
                     'doi:10.1002/jcc.23317')
-            shells.append([_MINIX_POLARIZED[z], [float(exponent), 1.]])
+            shells.append([1, [float(exponent), 1.]])
+        elif z > 12:
+            shells += [s for s in _shells('def2-SV(P)', z) if s[0] == 2]
         return shells
     if z <= 30:
         return _shells('Ahlrichs VDZ', z)
@@ -136,13 +136,7 @@ def _minix(z, exponent):
 
 
 def _msvp(z):
-    if 5 <= z <= 10:
-        raise ValueError(
-            f'the def2-mSVP basis set of {elements.ELEMENTS[z]} is not '
-            'distributed with this package; pass it as basis={symbol: shells}. '
-            'It is the DZ set of doi:10.1063/1.463096 with the d function of '
-            'doi:10.1063/1.4927476')
-    if z > 36:
+    if z > 36 or 21 <= z <= 30:
         return _shells('def2-SVP', z)
     shells = _shells('def2-SV(P)', z)
     if z == 1:      # exponents scaled by 1.2**2
@@ -150,6 +144,9 @@ def _msvp(z):
                   for am, *prims in shells]
     elif z == 2:
         shells = [s for s in shells if s[0] == 0]
+    elif 5 <= z <= 10:
+        d = [[2, [.8, 1.]]] if 6 <= z <= 9 else [s for s in shells if s[0] == 2]
+        shells = _shells('Ahlrichs DZ', z) + d
     return shells
 
 
@@ -162,16 +159,16 @@ def basis_3c(symbols, method, polarization=None, basis=None):
     """Basis set and ECP dictionaries of ``method`` for element symbols.
 
     ``polarization`` maps symbols to the exponent of the added MINIX p
-    function (Li, Be, Na, Mg) or d function (Al-Ar). ``basis`` maps symbols
+    function (Li, Be, Na, Mg). ``basis`` maps symbols
     to complete shells in PySCF format, which replace the stored ones.
     """
     spec = _spec(method)
     given = {}
     for symbol, exponent in (polarization or {}).items():
         z = gto.charge(symbol)
-        if spec['basis'] != 'minix' or z not in _MINIX_POLARIZED:
-            raise ValueError('polarization applies to Li, Be, Na, Mg and '
-                             'Al-Ar in HF-3c only')
+        if spec['basis'] != 'minix' or z not in _MINIX_P:
+            raise ValueError('polarization applies to Li, Be, Na and Mg in '
+                             'HF-3c only')
         if not (np.isfinite(exponent) and exponent > 0):
             raise ValueError('polarization exponents must be positive')
         given[z] = exponent

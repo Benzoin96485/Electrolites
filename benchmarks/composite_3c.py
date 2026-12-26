@@ -5,9 +5,11 @@
     python benchmarks/composite_3c.py --collect DIR      # rebuild the data from DIR/*/calc.out
     python benchmarks/composite_3c.py --make-basis FILE  # rebuild basis_3c.json (needs basis_set_exchange)
 
-Cases with B-Ne in def2-mSVP or with Li, Be, Na-Ar in MINIX need shells that this
-package does not contain. ``--basis FILE`` reads them from a JSON file
-``{"minix": {symbol: shells}, "def2-msvp": {symbol: shells}}`` in PySCF format.
+In def2-mSVP, ORCA 7.0.0 uses the d exponents 0.8 for B and 0.5 for F. The articles
+and this package use 0.5 and 0.8. The comparison uses the values of ORCA, unless
+``--published`` is given. ``--polarization Li=X Na=Y ...`` adds the MINIX p exponents that
+this package does not contain. ORCA uses other ECPs for HI and XeF2 with HF-3c, so
+their SCF energies are not comparable.
 """
 import argparse
 import json
@@ -17,7 +19,7 @@ from pathlib import Path
 import numpy as np
 from pyscf import gto
 
-from electrolites.composite_3c import composite
+from electrolites.composite_3c import basis_3c, composite
 
 DATA = Path(__file__).with_name('data')/'composite_3c_orca7.json'
 
@@ -61,6 +63,8 @@ THIRD = {
 }
 CASES = {m: {**SMALL, **THIRD} for m in ('HF-3c', 'PBEh-3c', 'B3LYP-3c')}
 
+OTHER_ECP = ('HF-3c_hi', 'HF-3c_xef2')
+
 
 def deck(method, atoms, charge, spin):
     xc = '' if method == 'HF-3c' else ' NoRI NoCOSX DefGrid3'
@@ -101,6 +105,15 @@ def collect(folder):
                                indent=1) + '\n')
 
 
+def orca_d(method):
+    """B and F shells of def2-mSVP with the d exponents that ORCA 7.0.0 uses."""
+    if method == 'HF-3c':
+        return None
+    shells = basis_3c(['B', 'F'], method)[0]
+    return {x: [[2, [e, 1.]] if s[0] == 2 else s for s in shells[x]]
+            for x, e in (('B', .8), ('F', .5))}
+
+
 def run(method, name, grid=(150, 770), **kwargs):
     """Components of this package for one stored case."""
     atoms, charge, spin = CASES[method][name]
@@ -116,8 +129,7 @@ def run(method, name, grid=(150, 770), **kwargs):
     return {**mf.components_3c(), 'nao': int(mf.mol.nao)}
 
 
-def compare(only=None, basis=None):
-    basis = json.loads(Path(basis).read_text()) if basis else {}
+def compare(only=None, published=False, polarization=None):
     rows = json.loads(DATA.read_text())['rows']
     print(f'{"case":27s}{"nao":>5s}' + ''.join(f'{k:>11s}' for k in ('scf', 'd3', 'gcp', 'srb')))
     worst = np.zeros(4)
@@ -126,12 +138,15 @@ def compare(only=None, basis=None):
         if only and not re.search(only, key):
             continue
         try:
-            e = run(method, name, basis=basis.get('minix' if method == 'HF-3c' else 'def2-msvp'))
+            e = run(method, name, basis=None if published else orca_d(method),
+                    polarization=polarization if method == 'HF-3c' else None)
         except (ValueError, RuntimeError) as error:   # missing tables
             print(f'{key:27s} {str(error)[:70]}')
             continue
         diff = np.array([e[k] - ref[k] for k in ('scf', 'd3', 'gcp', 'srb')])
-        worst = np.maximum(worst, abs(diff))
+        if key in OTHER_ECP:
+            diff[0] = np.nan
+        worst = np.fmax(worst, abs(diff))
         note = '' if e['nao'] == ref['nao'] else f' nao ORCA {ref["nao"]}'
         print(f'{key:27s}{e["nao"]:5d}' + ''.join(f'{x:11.2e}' for x in diff) + note, flush=True)
     print(f'{"largest":32s}' + ''.join(f'{x:11.2e}' for x in worst))
@@ -141,9 +156,11 @@ def make_basis(path):
     """Extract the parent basis sets from the Basis Set Exchange package."""
     import basis_set_exchange as bse
     from importlib.metadata import distribution
+
+    import dz_basis
     parents = {'Scaled MINI': range(1, 19), 'Ahlrichs VDZ': range(19, 31),
-               'Ahlrichs pVDZ': range(31, 37), 'def2-SV(P)': [*range(1, 5), *range(11, 37)],
-               'def2-SVP': range(37, 87)}
+               'Ahlrichs pVDZ': range(31, 37), 'def2-SV(P)': [*range(1, 21), *range(31, 37)],
+               'def2-SVP': [*range(21, 31), *range(37, 87)]}
     sets, versions = {}, {}
     for name, span in parents.items():
         data = bse.get_basis(name, elements=list(span))
@@ -153,6 +170,7 @@ def make_basis(path):
                  [[float(e), float(c)] for e, c in zip(sh['exponents'], coeff)]]
                 for sh in entry['electron_shells'] for coeff in sh['coefficients']]
             for z, entry in data['elements'].items()}
+    sets['Ahlrichs DZ'] = dz_basis.derive(sets['def2-SV(P)'])
     ecp = {}
     for z, entry in bse.get_basis('def2-SVP', elements=list(range(58, 72)))['elements'].items():
         parts, top = [], max(p['angular_momentum'][0] for p in entry['ecp_potentials'])
@@ -167,6 +185,7 @@ def make_basis(path):
     out = {'source': f'Basis Set Exchange {bse.version()}, https://www.basissetexchange.org',
            'license': 'BSD-3-Clause, Copyright (c) 2020 The Molecular Sciences Software '
                       'Institute, Virginia Tech',
+           'derived': 'Ahlrichs DZ: energy minimization of benchmarks/dz_basis.py',
            'license_text':
            distribution('basis_set_exchange').read_text('licenses/LICENSE'),
            'versions': versions, 'sets': sets, 'ecp': ecp}
@@ -180,7 +199,8 @@ if __name__ == '__main__':
     parser.add_argument('--collect')
     parser.add_argument('--make-basis')
     parser.add_argument('--only', help='regular expression on the case names')
-    parser.add_argument('--basis', help='JSON file with additional shells')
+    parser.add_argument('--published', action='store_true')
+    parser.add_argument('--polarization', nargs='+', default=[])
     args = parser.parse_args()
     if args.write:
         write(args.write)
@@ -189,4 +209,5 @@ if __name__ == '__main__':
     elif args.make_basis:
         make_basis(args.make_basis)
     else:
-        compare(args.only, args.basis)
+        compare(args.only, args.published,
+                {k: float(v) for k, v in (x.split('=') for x in args.polarization)})
