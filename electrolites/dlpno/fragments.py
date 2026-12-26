@@ -313,7 +313,7 @@ class FragmentPlan:
         self.exclude_triples = np.isin(f, list(self.no_triples))
         self.pair_terms, self.triple_terms = {}, {}
         self.orbital_pairs, self.orbital_triples = {}, []
-        distant = []
+        kept = []
         self.mask = np.eye(solver.n, dtype=bool)
 
         def thresholds(key):
@@ -331,17 +331,17 @@ class FragmentPlan:
                              | (solver.doi_ij[i] > doi[a, f]))
             self.mask[i, omitted] = False
             # The symmetric table holds complete pair energies: count i < j only.
-            distant = ~(self.mask[i] | omitted)
-            distant[:i+1] = False
-            weights = np.where(distant, solver.dip_e[i], 0.)
+            count = ~(self.mask[i] | omitted)
+            count[:i+1] = False
+            weights = np.where(count, solver.dip_e[i], 0.)
             tail[a] += np.bincount(f, weights=weights, minlength=self.nfrag)
             if self.led_requested:
                 k = np.flatnonzero(weights)
-                distant.append((np.full(len(k), i), k, weights[k]))
+                kept.append((np.full(len(k), i), k, weights[k]))
         if self.subsystem is not None:
             tail[self.subsystem[:, None] == self.subsystem] = 0.
-        if distant:
-            i, j, e = map(np.concatenate, zip(*distant))
+        if kept:
+            i, j, e = map(np.concatenate, zip(*kept))
             if self.subsystem is not None:
                 e = np.where(self.subsystem[f[i]] == self.subsystem[f[j]], 0., e)
             self._keep('dipole', i, j, e)
