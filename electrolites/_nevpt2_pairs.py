@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import caspt2_gpu as cas
+from ._nevpt2_diis import solve_diis
 from .fic_nevpt2_gpu import _dyall_terms
 
 
@@ -224,6 +225,8 @@ class Equation:
         self.dropped_norm = 0.0
         self.ordered = False
         self.amplitude_norm = 0.0
+        self.diis_report = None
+        self.initial = None
 
     def order_e(self):
         """Use directed (i a | j t) sources and the full exchange contraction.
@@ -288,10 +291,44 @@ class Equation:
             # tail because projection and taking the inverse do not commute.
             t = _project(-trial.rhs / trial.diag, u, self.model.particles)
             self.correction += trial.energy() - float(np.vdot(block.left, t))
+            if self.initial is not None and block.rhs.size:
+                self.initial[key] = t
         if trial.domain is not None:
             self.ranks[key] = (trial.domain.size, block.domain.size)
         if block.rhs.size:
             self.blocks[key] = block
+
+    def _pair_diis(self, rhs, sections, options):
+        """Restore the direct-pair residual metric inside the extrapolation.
+
+        The positive and negative channels are symmetric and antisymmetric
+        in the two external particles. The negative channel carries the
+        square root of the triplet multiplicity. For H each off-diagonal
+        hole pair also carries the square root of two.
+        """
+        if self.cls not in ("G", "H"):
+            return None, None
+        parity = self.model.parity
+        metric = None
+        if options.pair_metric and options.max_diis > 1:
+            metric = np.empty_like(rhs)
+            factor = np.where(parity > 0, 1.0, 1 / 3)
+            for key, block in self.blocks.items():
+                view = metric[sections[key]].reshape(block.rhs.shape)
+                view[:] = factor[:, None, None] / _weight(key)
+        if self.cls != "H":
+            return metric, None
+
+        def h_max(r):
+            root = np.where(parity > 0, 1.0, 1 / np.sqrt(3))
+            largest = 0.0
+            for key, block in self.blocks.items():
+                a = r[sections[key]].reshape(len(root), -1)
+                direct = (root[:, None] * a).sum(axis=0)
+                largest = max(largest, np.max(abs(direct)) / np.sqrt(_weight(key)))
+            return float(largest)
+
+        return metric, h_max
 
     def _links(self, cutoff):
         """Neighbors sharing a hole in the retained graph, with exchange parity.
@@ -340,13 +377,24 @@ class Equation:
         self.dropped_norm = float(np.sqrt(max(rows.values()) * max(cols.values())))
         return links
 
-    def solve(self, tol, max_cycle, t_cut_fock=0.0, *, projector=None):
-        """Preconditioned CG with the semicanonical solution as the start.
+    def solve(
+        self,
+        tol,
+        max_cycle,
+        t_cut_fock=0.0,
+        *,
+        projector=None,
+        diis=None,
+        group=0,
+        groups=1,
+    ):
+        """Preconditioned CG or DIIS from the semicanonical solution.
 
         The projected equation is A t = -v. Overlaps S_ij,kl = U_ij^T U_kl
         are made on demand by default. An optional batched projector may
         cache a bounded subset of overlaps on the retained link graph.
         """
+        self.diis_report = None
         if not self.blocks:
             return 0.0, 0, 0.0, 0.0
         sections, offset = {}, 0
@@ -376,6 +424,55 @@ class Equation:
             if projector is None
             else projector.prepare(self, sections, links, diag)
         )
+
+        def finish(x, r, cycle, norm):
+            norm2 = float(x @ x)
+            self.amplitude_norm = np.sqrt(norm2)
+            if not self.ordered:
+                return float(x @ (rhs - r)), cycle, norm, norm2
+            # A missing reverse amplitude contributes zero to the
+            # norm but its integral remains in the energy functional.
+            energy = 0.0
+            for key, block in self.blocks.items():
+                t = x[sections[key]]
+                energy += float(t @ block.left.ravel())
+                if key[::-1] in sections:
+                    other = self.blocks[key[::-1]]
+                    y = x[sections[key[::-1]]]
+                    if other.domain is not block.domain:
+                        overlap = other.domain.u.T @ block.domain.u
+                        y = (y.reshape(other.rhs.shape) @ overlap).ravel()
+                    norm2 -= 0.5 * float(t @ y)
+            return energy, cycle, norm, norm2
+
+        if diis is not None:
+            initial = None
+            if diis.projected_start and self.initial:
+                initial = -rhs / diag
+                for key, t in self.initial.items():
+                    initial[sections[key]] = t.ravel()
+            left = None
+            if self.ordered:
+                left = np.concatenate([b.left.ravel() for b in self.blocks.values()])
+            metric, h_max = self._pair_diis(rhs, sections, diis)
+            label = f"class {self.cls}" + (f"[{group}]" if groups > 1 else "")
+            x, r, self.diis_report = solve_diis(
+                apply,
+                rhs,
+                diag,
+                diis,
+                tol,
+                max_cycle,
+                label,
+                initial=initial,
+                left=left,
+                groups=groups,
+                metric=metric,
+                h_max=h_max,
+            )
+            last = self.diis_report.trace[-1]
+            return finish(x, r, last.iteration, last.residual)
+
         x = -rhs / diag
         r = -rhs - apply(x)
         p = r / diag
@@ -386,24 +483,7 @@ class Equation:
                 r = -rhs - apply(x)
                 norm = float(np.linalg.norm(r))
                 if norm <= tol:
-                    norm2 = float(x @ x)
-                    self.amplitude_norm = np.sqrt(norm2)
-                    if not self.ordered:
-                        return float(x @ (rhs - r)), cycle, norm, norm2
-                    # A missing reverse amplitude contributes zero to the
-                    # norm but its integral remains in the energy functional.
-                    energy = 0.0
-                    for key, block in self.blocks.items():
-                        t = x[sections[key]]
-                        energy += float(t @ block.left.ravel())
-                        if key[::-1] in sections:
-                            other = self.blocks[key[::-1]]
-                            y = x[sections[key[::-1]]]
-                            if other.domain is not block.domain:
-                                overlap = other.domain.u.T @ block.domain.u
-                                y = (y.reshape(other.rhs.shape) @ overlap).ravel()
-                            norm2 -= 0.5 * float(t @ y)
-                    return energy, cycle, norm, norm2
+                    return finish(x, r, cycle, norm)
                 p = r / diag
                 rz = r @ p
             if cycle == max_cycle:

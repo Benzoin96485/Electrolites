@@ -186,6 +186,34 @@ def _read(folder, tag, case, mol, s):
             raise ArithmeticError(f"unexpected TCutPre result in {folder}")
         return dict(rejected="TCUTPRE")
 
+    row = _reference_row(folder, case, mol, s, out, fic=tag == "FIC")
+    if tag == "FIC":
+        return row
+    control = CONTROL.get(tag, tag)
+    expected = archive.water.printed("Default" if tag == "Iter" else control)
+    if archive._settings(out) != expected:
+        raise ArithmeticError(f"unexpected thresholds in {folder}")
+    nc = (mol.nelectron - 6) // 2
+    row["screen"] = archive.water.diagnostics(out, control, nc - case["nfrozen"])
+    row["boys"] = list(
+        map(float, re.findall(r"Eigenvalues of the Hessian:\s+0\s+([-+.\deE]+)", out))
+    )
+    if len(row["boys"]) != 1 + bool(case["correlated_core"]):
+        raise ArithmeticError(f"unexpected Boys block count in {folder}")
+    if tag == "Iter":
+        for label, value in (
+            ("Amplitude update damping", 0.9),
+            ("Damping factor 1", 0.2),
+            ("Damping factor 2", 0.1),
+        ):
+            match = re.search(rf"{label}\s+\.{{3}}\s+([-+.\deE]+)", out)
+            if not match or float(match[1]) != value:
+                raise ArithmeticError(f"unexpected DIIS setting {label} in {folder}")
+    return row
+
+
+def _reference_row(folder, case, mol, s, out, *, fic=False):
+    """Check the quintet RIJK reference and compare each occupied span."""
     nc, nf = (mol.nelectron - 6) // 2, case["nfrozen"]
     frozen = re.findall(r"Last\s+frozen\s+orbital\s*\.{3}\s*(\d+)", out)
     if not (
@@ -219,7 +247,7 @@ def _read(folder, tag, case, mol, s):
         raise ArithmeticError(f"unexpected natural occupations in {folder}")
     occupied = c[:, : nc + 5]
     row.update(e0=e0, ci_residual=archive._diagnostics(out, case)["ci_residual"])
-    if tag == "FIC":
+    if fic:
         case["occupied"] = occupied
         case.update(errors)
         mask = [
@@ -241,25 +269,6 @@ def _read(folder, tag, case, mol, s):
     )
     if row["span_error"] > 1e-8:
         raise ArithmeticError(f"occupied span changed in {folder}")
-    control = CONTROL.get(tag, tag)
-    expected = archive.water.printed("Default" if tag == "Iter" else control)
-    if archive._settings(out) != expected:
-        raise ArithmeticError(f"unexpected thresholds in {folder}")
-    row["screen"] = archive.water.diagnostics(out, control, nc - nf)
-    row["boys"] = list(
-        map(float, re.findall(r"Eigenvalues of the Hessian:\s+0\s+([-+.\deE]+)", out))
-    )
-    if len(row["boys"]) != 1 + bool(case["correlated_core"]):
-        raise ArithmeticError(f"unexpected Boys block count in {folder}")
-    if tag == "Iter":
-        for label, value in (
-            ("Amplitude update damping", 0.9),
-            ("Damping factor 1", 0.2),
-            ("Damping factor 2", 0.1),
-        ):
-            match = re.search(rf"{label}\s+\.{{3}}\s+([-+.\deE]+)", out)
-            if not match or float(match[1]) != value:
-                raise ArithmeticError(f"unexpected DIIS setting {label} in {folder}")
     return row
 
 

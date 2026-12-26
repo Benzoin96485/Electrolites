@@ -292,3 +292,7 @@ against RI-FIC. On FeH₂ the input `TCutPre 0` in `CASSCF::PTSettings`
 is rejected with last token `TCUTPRE`, even though the iteration
 output lists a `TCutPre` value. The benchmark records this as a
 parser control specific to this block and version.
+
+The [DIIS benchmark](M5_DLPNO_NEVPT2_DIIS.md) reuses these occupied
+spans, replays the H and G iteration histories and checks three normal
+ORCA exits where local equations reached the iteration limit.
