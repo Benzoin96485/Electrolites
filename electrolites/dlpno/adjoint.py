@@ -15,6 +15,7 @@ from scipy.sparse.linalg import LinearOperator, gmres
 
 from . import reverse as ad
 from . import setup as su
+from .fock_frame import frame, quotient, root_response, triples_quotient
 from .ref_rhf import RefDLPNO
 from .reference_cpu import rebind
 from .response import ResponseDLPNO, _SHARED
@@ -59,7 +60,7 @@ def _compact_triples_primal_state(source):
     return state
 
 
-def orthocanonicalize(s, f, cut):
+def orthonormalize(s, cut):
     nrm = 1 / np.sqrt(np.diag(s))
     sn = s*nrm[:, None]*nrm[None, :]
     piv = sorted(su.pivoted_cholesky(host(sn), cut))
@@ -74,13 +75,25 @@ def orthocanonicalize(s, f, cut):
     x = ad.Variable(xp.zeros((len(s), len(piv))), tracked=False)
     x[piv] = ad.sym_power(metric, -.5)@frame
     x *= nrm[:, None]
+    return x
+
+
+def orthocanonicalize(s, f, cut):
+    x = orthonormalize(s, cut)
     eps, v = ad.eigh(x.T@f@x)
     return x@v, eps
 
 
+def canonical_frame(s, f, cut):
+    """As orthocanonicalize, with the full Fock matrix in a fixed frame."""
+    x = orthonormalize(s, cut)
+    fock, v = frame(x.T@f@x)
+    return x@v, fock
+
+
 def canonicalize(x, f):
-    eps, v = ad.eigh(x.T@f@x)
-    return v, eps
+    fock, v = frame(x.T@f@x)
+    return v, fock
 
 
 def inverse_sqrt_solver(a):
@@ -392,6 +405,19 @@ class AdjointDLPNO(RefDLPNO):
             from .resident_regions_gpu import configure
             configure(self)
 
+        # The pair and triples spaces return Fock matrices in a fixed frame.
+        self.f_pno, self.f_tno = {}, []
+        self._store_pair = MethodType(_store_pair, self)
+        self.tno_transform = MethodType(partial(_tno_transform, self.tno_transform.__func__), self)
+
+    def _pair_fock(self, p):
+        return self.f_pno[p]
+
+    def _semicanonical_t3(self, t, w):
+        f = self.orb.F_lmo
+        i, j, k = self.trip[t]
+        return triples_quotient(w, f[i, i]+f[j, j]+f[k, k], self.f_tno[t])
+
     def _dual(self, value):
         # Name retained for the shared continuous dipole expression.
         if isinstance(value, ad.Variable):
@@ -425,7 +451,7 @@ class AdjointDLPNO(RefDLPNO):
 
     def _primal_state(self):
         state = object.__new__(RefDLPNO)
-        exclude = {'_base', 'xp', 'numeric', 'inputs', 'leaves', 'diagnostics', '_densities', '_cc_residual', '_batched_ccsd_source_plan', '_triples_residual', '_resident_triples_plan', '_tno_batch_executor', '_tno_batch_plans', '_tno_basis_cache', '_pno_batch_executor', '_pno_batch_plans', '_resident_region_pool', '_resident_region_plans', '_mp2_source_plan'} | set(_SHARED)
+        exclude = {'f_pno', 'f_tno', '_base', 'xp', 'numeric', 'inputs', 'leaves', 'diagnostics', '_densities', '_cc_residual', '_batched_ccsd_source_plan', '_triples_residual', '_resident_triples_plan', '_tno_batch_executor', '_tno_batch_plans', '_tno_basis_cache', '_pno_batch_executor', '_pno_batch_plans', '_resident_region_pool', '_resident_region_plans', '_mp2_source_plan'} | set(_SHARED)
         state.__dict__ = {k: values(v) for k, v in self.__dict__.items() if k not in exclude}
         state._S = {}
         return state
@@ -470,6 +496,7 @@ class AdjointDLPNO(RefDLPNO):
                     krylov_solver_backend='cupy' if gpu_krylov else 'scipy',
                     krylov_basis_backend='cupy' if gpu_krylov else 'numpy')
         self.diagnostics[name] = info
+        focks, fock_bars = root_response(variables, independent.v)
 
         def pullback(seed):
             if self.progress is not None:
@@ -514,6 +541,7 @@ class AdjointDLPNO(RefDLPNO):
                 iteration_count = len(iterations)
             if status or error > 1e-8:
                 raise RuntimeError(f'{name} adjoint failed: status={status}, residual={error:.3e}')
+            bars = fock_bars(lam)
             if gpu_krylov and self.xp is np:
                 # Only the accepted solution returns to the host density
                 # graph; Arnoldi work vectors never cross this boundary.
@@ -533,9 +561,9 @@ class AdjointDLPNO(RefDLPNO):
                             operator_release_seconds=time.perf_counter()-start)
             if self.progress is not None:
                 self.progress(dict(event='adjoint_done', stage=name, **info))
-            return (self.xp.asarray(lam),)
+            return (self.xp.asarray(lam), *bars)
 
-        return ad.operation(independent.v.copy(), [residual], pullback)
+        return ad.operation(independent.v.copy(), [residual, *focks], pullback)
 
     def lmp2_iterations(self):
         state = self._primal_state()
@@ -709,6 +737,17 @@ class AdjointDLPNO(RefDLPNO):
         self.diagnostics['density_graph'] = dict(graph.statistics, sweep=graph.last_statistics)
         self._densities = {name: host(bar) for name, bar in zip(self.leaves, bars)}
         return self._densities
+
+
+def _store_pair(self, p, x, fock, k, t):
+    self.f_pno[p] = self.f_pno[self.pl.ji[p]] = fock
+    RefDLPNO._store_pair(self, p, x, ad.diag(fock), k, t)
+
+
+def _tno_transform(evaluate, self, cut):
+    evaluate(self, cut)
+    self.f_tno = self.e_tno
+    self.e_tno = [ad.diag(fock) for fock in self.f_tno]
 
 
 def _checkpointed_pair_build(self, p, name):
@@ -969,7 +1008,7 @@ def _checkpointed_triples(self, save=False):
     # Capture just the immutable inputs to one triples stage. In
     # particular, do not capture self.e_ijk, which changes during the
     # loop, or the full state/implicit-solve closure cycles.
-    names = ('pl', 'orb', 'trip', 't_ribfs', 't_paos', 't_lmos', 'X_tno', 'e_tno',
+    names = ('pl', 'orb', 'trip', 't_ribfs', 't_paos', 't_lmos', 'X_tno', 'f_tno',
              'qij', 'qia', 'qab', 'J2c', 'pao', 'X', 'T', 'T1')
     view = SimpleNamespace(**{name: getattr(self, name) for name in names})
     view._S_tp = MethodType(self._S_tp.__func__, view)
@@ -1070,11 +1109,12 @@ def _checkpointed_triples(self, save=False):
 
 
 _setup = SimpleNamespace(**{name: getattr(su, name) for name in dir(su) if not name.startswith('__')})
-_setup.orthocanonicalize = orthocanonicalize
+_setup.orthocanonicalize = canonical_frame
 _setup.canonicalize = canonicalize
 _names = dict(np=ad.Numpy(), lib=SimpleNamespace(einsum=ad.einsum), su=_setup,
               scipy=SimpleNamespace(linalg=ad.scipy_linalg), _sym_inv_sqrt_solver=inverse_sqrt_solver,
-              orthocanonicalize=orthocanonicalize, einsum=ad.einsum)
+              orthocanonicalize=orthocanonicalize, einsum=ad.einsum,
+              _fock=lambda f: f, _quotient=lambda k, shift, f: quotient(k, shift, f, f))
 for _name in ('kernel', '_dipole_energy', '_mp2_residual', '_cc_residual', '_triples_residual'):
     setattr(AdjointDLPNO, _name, rebind(getattr(ResponseDLPNO, _name), **_names))
 AdjointDLPNO._e_ijk = staticmethod(rebind(RefDLPNO._e_ijk, **_names))

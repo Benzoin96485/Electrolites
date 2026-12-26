@@ -6,7 +6,7 @@ import pytest
 
 from benchmarks.dlpno_open_local import driver
 from electrolites.dlpno import reverse as ad
-from electrolites.dlpno.open_adjoint import OpenAdjoint
+from electrolites.dlpno.open_adjoint import OpenAdjoint, _frame
 from electrolites.dlpno.open_overlap import _spin_links, _tile, spin_overlap, triples_residual
 
 
@@ -271,9 +271,10 @@ def test_joint_fock_and_ri_assembly(occ, somo):
     state.Fa_lmo, state.Fb_lmo = rand(5, 5), rand(5, 5)
     state.Fa_lp, state.Fb_lp = rand(5, 7), rand(5, 7)
     state.Xa, state.Xb = [rand(4, 2)], [rand(4+len(somo), 3)]
-    state.ea, state.eb = [rand(2)], [rand(3)]
+    fock = rand(2, 2), rand(3, 3)
+    state.ea, state.eb = ([_frame(f+f.T)[0]] for f in fock)
     inputs = [state.Fa_lmo, state.Fb_lmo, state.Fa_lp, state.Fb_lp,
-              *state.Xa, *state.Xb, *state.ea, *state.eb]
+              *state.Xa, *state.Xb, *fock]
     _compare(virtual_fock(state, 0, occ), state._f_ov(0, occ), inputs, rng)
     o, v = len(occ), state.nv(0)
     blocks = rand(13, o, o), rand(13, o, v), rand(13, v, v)

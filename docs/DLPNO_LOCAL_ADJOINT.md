@@ -159,6 +159,62 @@ chain; an unverified stationary saddle must not be used as evidence for
 bounded localized domains.  User-supplied LMOs retain their chosen
 branch, with their stationarity checked by the gradient.
 
+### Degenerate virtual orbitals
+
+The PNO and TNO equations contain the energies of canonical virtual
+orbitals. The derivative of an eigenvector divides by the energy gaps. It is
+undefined between degenerate orbitals, which exist in every molecule with a
+threefold or higher axis. The pair equations do not depend on the choice of
+the eigenvectors, but this holds only for the full Fock matrix, and not for
+the energies alone.
+
+The adjoint of the pair and triplet spaces therefore keeps the eigenvectors $U$ constant and differentiates
+$\tilde F=U^TFU$. This matrix is diagonal, but the derivatives with respect to
+its off-diagonal elements do not vanish. For the semicanonical amplitudes
+$T_{ab}=K_{ab}/D_{ab}$ with $D_{ab}=f_{ii}+f_{jj}-\epsilon_a-\epsilon_b$
+and the incoming derivative $\bar T$,
+
+$$
+\bar F_{ac}=\sum_b\frac{\bar T_{ab}}{D_{ab}}T_{cb}
++\sum_b\frac{\bar T_{ba}}{D_{ba}}T_{bc}.
+$$
+
+The iterative equations give the same expression with the multipliers
+$\Lambda$ of the residual in place of $\bar T/D$. CCSD adds
+$\lambda_a t_c$ from the singles. The triples have one such term for each of
+the three virtual indices. The gradient symmetrizes $\bar F$ and returns
+$U\bar FU^T$ to the PAO basis. Without degeneracy this equals the derivative
+of the eigenvectors. `fock_frame.py` holds these operations for all CPU and
+GPU backends.
+
+Earlier versions used the diagonal part and the eigenvector derivative, and
+dropped the elements between degenerate orbitals. LMP2, CCSD, (T0) and
+iterative (T) gradients were affected. The energies were correct. The table
+gives the largest difference between the forces on equivalent atoms in
+Hartree/bohr (6-31G, normal cutoffs).
+
+| Molecule | Method | Before | Now |
+|---|---|---:|---:|
+| BH₃ | LMP2 | 4e-5 | < 1e-14 |
+| BH₃ | CCSD, (T0), (T) | 9e-5 | < 1e-14 |
+| NH₃ | LMP2 | 1.4e-4 | < 1e-14 |
+| NH₃ | CCSD, (T0), (T) | 3.4e-4 | < 1e-14 |
+| CH₄ | LMP2 | 1e-4 | < 1e-14 |
+| CH₄ | CCSD, (T0) | 2e-4 | < 1e-14 |
+| C₃H₃⁺ | LMP2 | 4e-6 | < 1e-13 |
+| C₃H₃⁺ | CCSD, (T) | 2e-5 | < 1e-13 |
+
+With tight cutoffs the (T) error of C₃H₃⁺ was 5e-4. The sum over equivalent
+atoms was correct, so a finite difference along a totally symmetric mode does
+not show the error. The error needs a pair that has lower symmetry than its
+virtual space. Molecules without degenerate virtual orbitals are not affected.
+
+Three limits remain. The dipole energy of distant pairs still uses the
+orbital energies of its own domains and the eigenvector derivative. A cut through a degenerate block of occupation numbers is
+still an error. The energy with truncated spaces is not continuous at a
+symmetric geometry when symmetry forbids some occupations, and the gradient
+belongs to the spaces of the given geometry.
+
 ## Shared local integral producer
 
 `LocalRIBlocks` evaluates a requested transformed block as

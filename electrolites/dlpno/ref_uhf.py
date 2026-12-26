@@ -149,6 +149,16 @@ class RefUDLPNO:
         L_s = localize(c_s, 'somo') if ns > 1 else c_s
         return np.hstack([L_d, L_s])
 
+    # The adjoint replaces the next two: orbital energies alone do not carry the
+    # response of the Fock matrix between degenerate orbitals.
+    @staticmethod
+    def _canonical(f):
+        return np.linalg.eigh(f)
+
+    @staticmethod
+    def _divide(k, shift, el, er):
+        return k / (shift - el[:, None] - er[None, :])
+
     def setup(self):
         mf, mol, opt = self.mf, self.mol, self.opt
         S = su.asnumpy(mf.get_ovlp())
@@ -289,7 +299,7 @@ class RefUDLPNO:
         fa, fb = np.diag(self.Fa_lmo), np.diag(self.Fb_lmo)
         dx, dy = not self.is_somo[x], not self.is_somo[y]
         Kaa = Xa.T @ Kp @ Xa
-        taa = (Kaa - Kaa.T) / (fa[x] + fa[y] - ea[:, None] - ea[None, :])
+        taa = self._divide(Kaa - Kaa.T, fa[x] + fa[y], ea, ea)
         e2 = .5 * np.sum((Kaa - Kaa.T) * taa)
         Bm = np.zeros_like(taa)
         O = np.zeros_like(taa)
@@ -297,19 +307,19 @@ class RefUDLPNO:
         amps = dict(aa=(taa, Kaa))
         if dx and dy:
             Kbb = Xb.T @ Kp @ Xb
-            tbb = (Kbb - Kbb.T) / (fb[x] + fb[y] - eb[:, None] - eb[None, :])
+            tbb = self._divide(Kbb - Kbb.T, fb[x] + fb[y], eb, eb)
             e2 += .5 * np.sum((Kbb - Kbb.T) * tbb)
             Bm = U @ tbb @ U.T
             amps['bb'] = (tbb, Kbb)
         if dy:
             Kab = Xa.T @ Kp @ Xb
-            tab = Kab / (fa[x] + fb[y] - ea[:, None] - eb[None, :])
+            tab = self._divide(Kab, fa[x] + fb[y], ea, eb)
             e2 += np.sum(Kab * tab)
             O = tab @ U.T
             amps['ab'] = (tab, Kab)
         if dx:
             Kba = Xb.T @ Kp @ Xa
-            tba = Kba / (fb[x] + fa[y] - eb[:, None] - ea[None, :])
+            tba = self._divide(Kba, fb[x] + fa[y], eb, ea)
             e2 += np.sum(Kba * tba)
             Op = (U @ tba).T          # (y alpha, x beta) in alpha coordinates
             amps['ba'] = (tba, Kba)
@@ -389,7 +399,7 @@ class RefUDLPNO:
         (PAO domain + SOMOs), and orbital energies."""
         paos = self.pao[p]
         Fa = Xpno.T @ self.Fa_pao[np.ix_(paos, paos)] @ Xpno
-        ea, Ua = np.linalg.eigh(Fa)
+        ea, Ua = self._canonical(Fa)
         Xa = Xpno @ Ua
         selected = self._somos(p)-self.nda
         nv, ns = Xpno.shape[1], len(selected)
@@ -398,7 +408,7 @@ class RefUDLPNO:
         Fb[:nv, nv:] = Xpno.T @ self.Fb_ps[np.ix_(paos, selected)]
         Fb[nv:, :nv] = Fb[:nv, nv:].T
         Fb[nv:, nv:] = self.Fb_ss[np.ix_(selected, selected)]
-        eb, Ub = np.linalg.eigh(Fb)
+        eb, Ub = self._canonical(Fb)
         Xb = np.zeros((len(paos) + ns, nv + ns))
         Xb[:len(paos)] = Xpno @ Ub[:nv]
         Xb[len(paos):] = Ub[nv:]
@@ -480,6 +490,9 @@ class RefUDLPNO:
 
     def _evec(self, p):
         return np.concatenate([self.ea[p], self.eb[p]])
+
+    def _virtual_fock(self, p):
+        return np.diag(self._evec(p))
 
     def _spin_mask(self, p, s, t):
         v = self.nv(p)
@@ -927,7 +940,7 @@ class RefUDLPNO:
         fov = self._f_ov(p, occ)
         f[:o, o:] = fov
         f[o:, :o] = fov.T
-        f[o:, o:] = np.diag(self._evec(p))
+        f[o:, o:] = self._virtual_fock(p)
         return B, f
 
     def _mixed(self, p, q):
@@ -1570,6 +1583,9 @@ class RefUDLPNO:
         D = np.where(msk, D, 1.)
         return W * msk, V * msk, D
 
+    def _semicanonical_t3(self, t, W, D):
+        return W / D
+
     def lccsd_t0(self, save=False):
         E = 0.
         self._last_triplet_ri = None
@@ -1578,7 +1594,7 @@ class RefUDLPNO:
             self.W3, self.V3, self.T3, self.D3 = {}, {}, {}, {}
         for (t, key) in self.sot:
             W, V, D = self._wv(t, *key)
-            T3 = W / D
+            T3 = self._semicanonical_t3(t, W, D)
             e = np.sum(T3 * (W + V)) / 6.
             e_ijk[t] += e
             E += e

@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from electrolites.dlpno import reverse as ad
 from electrolites.dlpno.adjoint import host
-from test_dlpno_parallel_local_gpu import raw_data,make_state,oracle,aligned
+from test_dlpno_parallel_local_gpu import raw_data,make_state,oracle,invariant
 
 
 @pytest.mark.parametrize('devices',[(0,),(0,1)])
@@ -15,14 +15,14 @@ def test_batched_tno_all_sources(devices,gpu_output,batch_size):
     from electrolites.dlpno.tno_batch_gpu import Executor,TNOPlan
     assert cp.cuda.runtime.getDeviceCount()>=len(devices)
     raw,rng=raw_data();variables={k:ad.Variable(v.copy()) for k,v in raw.items()}
-    expected=oracle(variables,'tno',(0,1,2,3));inputs=list(variables.values())
+    expected=invariant(oracle(variables,'tno',(0,1,2,3)),'tno');inputs=list(variables.values())
     seeds=[rng.normal(size=x.shape) for x in expected]
     gold=ad.Linearization(expected,inputs)(seeds)
     state,_=make_state(variables);executor=Executor(devices);cache={};plan=None;second=None
     try:
         plan=TNOPlan(state,.008,executor,cache=cache,batch_size=batch_size)
         x,e=plan.bridge(gpu_output=gpu_output);outputs=tuple(y for pair in zip(x,e) for y in pair)
-        actual=aligned(outputs,expected,'tno')
+        actual=invariant(outputs,'tno')
         gpu_seeds=[cp.asarray(z) if gpu_output else z for z in seeds]
         graph=ad.Linearization(actual,inputs);bars=graph(gpu_seeds)
         error=lambda a,b:max(float(np.max(abs(host(x)-host(y)),initial=0.)) for x,y in zip(a,b))
@@ -36,14 +36,14 @@ def test_batched_tno_all_sources(devices,gpu_output,batch_size):
         directions={k:.02*rng.normal(size=v.shape) for k,v in raw.items()};h=2e-5;targets=[]
         for sign in (1,-1):
             shifted={k:v+sign*h*directions[k] for k,v in raw.items()}
-            values=aligned(oracle(shifted,'tno',(0,1,2,3)),expected,'tno')
+            values=invariant(oracle(shifted,'tno',(0,1,2,3)),'tno')
             targets.append(sum(float(np.sum(host(v)*z)) for v,z in zip(values,seeds)))
         numerical=(targets[0]-targets[1])/(2*h)
         analytic=sum(float(np.sum(host(bar)*directions[k])) for k,bar in zip(variables,bars))
         fd_error=abs(analytic-numerical);assert fd_error<2e-6
         # Reusing the domain bases must preserve every source path.
         second=TNOPlan(state,.008,executor,cache=cache,batch_size=batch_size)
-        sx,se=second.bridge();second_outputs=aligned(tuple(y for p in zip(sx,se) for y in p),expected,'tno')
+        sx,se=second.bridge();second_outputs=invariant(tuple(y for p in zip(sx,se) for y in p),'tno')
         assert error(ad.Linearization(second_outputs,inputs)(seeds),gold)<2e-8
         assert len(cache)==3
         assert error(graph(gpu_seeds,release_graph=True,release_inputs=True),gold)<2e-8
