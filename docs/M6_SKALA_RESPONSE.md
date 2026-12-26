@@ -271,3 +271,79 @@ python -m benchmarks.skala_casida_check \
 python -m benchmarks.skala_casida_check --device cuda \
   --checkpoint "$ELECTROLITES_SKALA_CUDA" --out cuda.json
 ```
+
+## ORCA 7.0.0 scope and grid sensitivity
+
+[The ORCA controls](../benchmarks/skala_orca_response.py) use the same
+def2-SVP geometries as above with `TightSCF NoRI NoSym` and three helper
+threads. The CPU helper was run with the compatible standalone
+LibTorch 2.12.0 installation described in [the KS notes](M6_SKALA.md).
+The archived responses have two distinct outcomes.
+
+* In [six DefGrid2 inputs](../benchmarks/data/skala_response_orca7.json),
+  ORCA explicitly rejects `%tddft NRoots 3 TDA true end`, `TDA false`
+  and `%elprop Polar 1 end` for Skala, for both water and NH₂. Each
+  invocation exits with status 25 at input validation, before SCF or any
+  property result. The script verifies the specific compatibility warning.
+  Consequently the adiabatic spectra above extend beyond these ORCA entry
+  points. They have no direct ORCA excitation reference in this release.
+* In 34 zero-field and finite-field runs, `%scf EField ... end` permits
+  a fresh SCF and dipole evaluation. The script requires convergence
+  and normal termination and checks each full-precision dipole in
+  `job.property.txt` against the printed result. It also checks the field
+  and the quadrature weight cutoff.
+
+At $F_j=\pm0.002$ a.u. the ORCA DefGrid2 dipole difference yields
+$\alpha_{ij}=[\mu_i(+F_j)-\mu_i(-F_j)]/(2F_j)$. The largest antisymmetric
+difference $|\alpha_{ij}-\alpha_{ji}|$ is 0.00179 for water and 0.00526
+for NH₂. The x direction was repeated with steps 0.004 and 0.001.
+Across all five field pairs per molecule, the negative first central
+energy derivative agrees with the zero-field dipole to 1.54e−4 a.u.
+The energy curvature differs from the diagonal dipole derivative by up
+to 0.0348 a.u., with the largest errors at step 0.001.
+
+| Source for $\alpha_{xx}$ (a.u.) | H₂O | NH₂ |
+|---|---:|---:|
+| ORCA [DefGrid2](../benchmarks/data/skala_response_orca7.json), default cutoff | 6.500647 | 8.664427 |
+| ORCA [DefGrid2](../benchmarks/data/skala_response_orca7_uncut.json), WeightCut 0 | 6.502365 | 8.657329 |
+| ORCA [DefGrid3](../benchmarks/data/skala_response_orca7_grid3.json), default cutoff | 6.527950 | 8.575156 |
+| ORCA [DefGrid3](../benchmarks/data/skala_response_orca7_grid3_uncut.json), WeightCut 0 | 6.529185 | 8.573097 |
+| Electrolites on A100, PySCF [level 1](../benchmarks/data/skala_response_grids.json) | 6.554067 | 8.852257 |
+| Level 2 | 6.516096 | 8.717273 |
+| Level 3 | 6.515760 | 8.596443 |
+| [Level 4](../benchmarks/data/skala_response_grids_fine.json) | 6.514325 | 8.601545 |
+| Level 5 | 6.515199 | 8.597472 |
+| Level 6 | 6.513155 | 8.599179 |
+
+All four ORCA rows use the same x-field step of 0.002. At the default
+cutoff, changing DefGrid2 to DefGrid3 shifts $\alpha_{xx}$ by +0.0273
+and −0.0893 a.u., respectively. Disabling the weight cutoff at fixed
+ORCA grid changes it by at most 0.00710 a.u. The point count is constant
+within each opposite-field pair. On level 6, the native analytic kernel
+uses 132,380 and 131,660 points respectively. The independent dipole
+difference on **that same grid** agrees with the x column within 6.07e−5
+and 1.17e−3 a.u. The corresponding level 3 discrepancies are 8.17e−5 and
+5.35e−4 a.u. The finer native grids give values between the two default
+ORCA grids. The grid choices are different, and these checks show
+substantial quadrature sensitivity. They do not identify a defect in
+either code or establish a complete-grid limit.
+
+Use fresh directories on scratch for each ORCA invocation. The status,
+input and output retained in each directory allow another collection
+with `--collect` in place of `--orca "$ORCA_PATH/orca"`.
+
+```bash
+for grid in 2 3
+do
+  python -m benchmarks.skala_orca_response --orca "$ORCA_PATH/orca" \
+    --grid "$grid" --work "$SCRATCH/skala-grid$grid" --out "grid$grid.json"
+  python -m benchmarks.skala_orca_response --orca "$ORCA_PATH/orca" \
+    --grid "$grid" --no-weight-cut --work "$SCRATCH/skala-uncut$grid" --out "uncut$grid.json"
+done
+
+python -m benchmarks.skala_orca_response --checkpoint "$ELECTROLITES_SKALA_CUDA" \
+  --device cuda --levels 1 2 3 --out standard.json
+python -m benchmarks.skala_orca_response --checkpoint "$ELECTROLITES_SKALA_CUDA" \
+  --device cuda --levels 4 5 6 --out fine.json
+python -m pytest -q tests/test_skala_response_orca.py
+```
