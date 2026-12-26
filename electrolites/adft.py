@@ -169,6 +169,32 @@ class _SCF:
             return AnalyticHessian(self)
         return NumericalHessian(self, step, order)
 
+    def raman_derivative(self, *, return_info=False, curvature_tol=1.e-6, residual_tol=1.e-7):
+        """Static analytical d(alpha)/dR in (atom, xyz, field, field) order, bohr².
+
+        With return_info, return a dictionary containing the derivative, static
+        polarizability and first hyperpolarizability (a.u.) and residuals.
+        The dense real electric response needs a stable zero-field reference.
+        """
+        from ._adft_raman import derivative
+        result = derivative(self, curvature_tol, residual_tol)
+        return result if return_info else result['derivative']
+
+    def raman(self, hessian=None, *, mass=None, laser_nm=None, temperature=298.15):
+        """Harmonic Raman activities in Å⁴/amu with static analytical derivatives.
+
+        Use the analytical ADFT Hessian unless a Cartesian Hessian in Eh/bohr²
+        is supplied. Optional masses are in amu. laser_nm requests relative
+        Stokes weights at the given temperature in K.
+        """
+        from .vibrations import raman_modes
+        result = self.raman_derivative(return_info=True)
+        if hessian is None:
+            hessian = self.Hessian(analytic=True).kernel()
+        result.update(raman_modes(self.mol, hessian, result['derivative'], mass=mass,
+                                  laser_nm=laser_nm, temperature=temperature))
+        return result
+
     def TDA(self, frozen=None):
         return excitations(self, True, frozen)
 
