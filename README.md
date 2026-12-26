@@ -363,6 +363,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [CASPT2-K](docs/M5_CASPT2K.md) | `caspt2k.CASPT2K` [E] | CPU/GPU, exact or fitted integrals, shifts, MS-CASPT2-K |
 | [FIC-NEVPT3, NEVPT4(SD), NEVPTX](docs/M5_FIC_NEVPT.md) | `fic_nevpt` [E] | Energies, up to eight active orbitals |
 | [FIC-MRCI, CEPA(0), ACPF, AQCC](docs/M5_FIC_MRCI.md) | `fic_mrci` [E] | Energies, up to eight active orbitals |
+| [DFT/MRCI](docs/M5_DFT_MRCI.md) | `dftmrci.kernel(mf, 4, 4, auxbasis='def2-svp-ri')` [E] | R2016 and R2016-short from BHLYP, selected spin states, densities, transition moments, spectra and ORCA file exchange |
 | [Uncontracted MRCI, DDCI, SORCI, MRMP2](docs/M5_MRCI.md) | `mrci` [E] | Energies, dipoles and SOC of small molecules |
 | [DCD-CAS(2)](docs/M5_DCDCAS.md) | `dcdcas` [E] | Energies, SOC, D, g, hyperfine and magnetization, small active spaces |
 | [CAS-srDFT and ct-MC-PDFT](docs/M4_CAS_SRDFT.md) | `cas_srdft, ct_mcpdft` [E] | State-specific and state-averaged energies |
