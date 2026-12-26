@@ -72,3 +72,21 @@ def test_sparse_cupy_roots_and_transition_links(formaldehyde, monkeypatch, spin)
     np.testing.assert_allclose(gpu.oscillator_strength(), host.oscillator_strength(),
                                atol=1e-8, rtol=0)
     assert max(gpu.residuals) < 1e-9
+
+@pytest.mark.parametrize('spin,reg', [(0, 'isa'), (1, 'sigmap')])
+def test_perturbative_cpu_gpu(formaldehyde, spin, reg):
+    pytest.importorskip('numba')
+    from electrolites import dftmrci2 as pt
+
+    data = io.from_rks(formaldehyde, 'def2-svp-ri')
+    kwargs = dict(nroots=5, spin=spin, regularizer=reg,
+                  refinement=pt.Refinement(max_cycles=2), max_det=60000)
+    host = pt.kernel(data, 4, 4, **kwargs)
+    gpu = pt.kernel(data, 4, 4, backend='gpu', **kwargs)
+    assert gpu.space.matrix is None
+    assert [h.nref for h in gpu.history] == [h.nref for h in host.history]
+    np.testing.assert_allclose(gpu.e_tot, host.e_tot, atol=2e-10, rtol=0)
+    np.testing.assert_allclose(gpu.q_norm, host.q_norm, atol=2e-9, rtol=0)
+    np.testing.assert_allclose(gpu.oscillator_strength(), host.oscillator_strength(),
+                               atol=2e-9, rtol=0)
+    np.testing.assert_allclose(abs(gpu.overlap(host)), np.eye(5), atol=2e-8, rtol=0)

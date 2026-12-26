@@ -9,7 +9,8 @@ fitting basis and flags this interface as unmaintained.
 Electrolites also provides an [independent R2016
 solver](../electrolites/dftmrci.py). It accepts the imported files or a
 native BHLYP calculation. The independent numerical comparison for that
-model uses GRaCI.
+model uses GRaCI. For a perturbative alternative with a rectangular
+external-to-reference block, see [DFT/MRCI(2)](M5_DFT_MRCI2.md).
 
 ## Exchanging the ORCA 7 files
 
