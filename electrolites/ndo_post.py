@@ -29,6 +29,7 @@ class CISResult:
     transition_dipoles: np.ndarray
     oscillator_strengths: np.ndarray
     multiplicity: int | None
+    spin_square: np.ndarray
 
 
 @dataclass(frozen=True)
@@ -230,6 +231,36 @@ def stability(mf, *, spin_breaking=False):
     return StabilityResult(2*mf._fac*float(e[0]), tuple(rotations), bool(spin_breaking))
 
 
+def _spin_square(mf, amplitudes, frozen):
+    """S_z(S_z+1) + ||S_+ psi||² for spin-conserving unrestricted CIS.
+
+    With X,Y the alpha and beta excitation operators, the commutator
+    [S_+,X+Y] creates a spin-flip single. Applying X+Y to S_+|ref>
+    gives two orthogonal double sectors, antisymmetric in the two alpha
+    particles or the two beta holes. Evaluate their squared norms via
+    Gram identities without constructing a determinant basis.
+    """
+    na, nb = mf.nelec
+    sz = .5*(na-nb)
+    ca, cb = host(mf.mo_coeff)
+    ov = ca.T @ cb
+    vo = ov[na:, :nb]
+    oo = ov[frozen:na, :nb]
+    xa, xb = amplitudes
+    vv = ov[na:, nb:nb+xb.shape[2]]
+    out = np.empty(len(xa))
+    for k, (x, y) in enumerate(zip(xa, xb)):
+        single = np.zeros_like(vo)
+        single[:, frozen:] = vv @ y.T
+        single[:x.shape[1]] -= x.T @ oo
+        aa = x @ vo[:x.shape[1]]
+        bb = vo[:, frozen:] @ y
+        raised = (np.sum(single**2) + np.sum(vo**2)*(np.sum(x*x)+np.sum(y*y))
+                  - np.sum(aa**2) - np.sum(bb**2))
+        out[k] = sz*(sz+1)+max(0., raised)
+    return out
+
+
 def cis(mf, nroots=None, *, singlet=None, dipole='gaussian', frozen=0, nvir=None):
     """Valence singles from an RHF or UHF reference.
 
@@ -269,7 +300,9 @@ def cis(mf, nroots=None, *, singlet=None, dipole='gaussian', frozen=0, nvir=None
     if mult == 1:
         mu *= sqrt(2)
     f = (2./3)*np.maximum(e, 0.)*(mu**2).sum(axis=1)
-    return CISResult(e, tuple(amplitudes), mu, f, mult)
+    ss = (_spin_square(mf, amplitudes, frozen) if mf.unrestricted
+          else np.full(nroots, (mult**2-1)/4))
+    return CISResult(e, tuple(amplitudes), mu, f, mult, ss)
 
 
 def mp2(mf, *, frozen=0, nvir=None):
