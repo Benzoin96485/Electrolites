@@ -34,7 +34,7 @@ gfn = ["dxtb==0.4.0", "dftd3>=1.2"]
 # electrolites.selected_ci compiles its kernels with numba
 selected-ci = ["numba"]
 # Local Skala 1.1 TorchScript checkpoints and two-body D3(BJ)
-skala = ["torch>=2.13", "pyscf-dispersion>=1.5"]
+skala = ["torch>=2.13", "pyscf-dispersion>=1.5", "tad-dftd3>=0.6.0"]
 # pyscf-properties (no PyPI release): the CPU reference for the NMR / SSC
 # features (tests/test_ssc_gpu.py, test_nmr_uks.py, benchmarks/ssc_bench.py,
 # nmr_uks_bench.py --cpu).  Pinned to the commit they were validated on.

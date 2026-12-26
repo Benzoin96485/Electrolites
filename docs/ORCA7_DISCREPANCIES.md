@@ -2877,6 +2877,28 @@ of 3.74–3.85 μEh in all-electron calculations is sensitive to the
 multipole cutoff. Doubling it restores the E contribution but shifts a
 different state's B contribution by about 1 μEh. We retain the default.
 
+## FIC-NEVPT2 unrelaxed density depends on the integral transformation
+
+In [47 complete-space RI comparisons](M5_DLPNO_NEVPT2_DENSITY.md#matched-state-selections-with-ri-integral-transformation)
+the ORCA 7.0.0 second-order energy agrees within 1.74e−11 Eh.
+The first-order density also agrees, but the squared first-order norm
+differs by more than 1e−8 for 38 states. Doubling the class B amplitudes
+with two distinct inactive holes in the canonical basis reproduces all
+47 unrelaxed density matrices within 5.04e−9. For the third N₂⋯He
+singlet this predicts a norm excess of 0.00766154618, compared with
+0.00766154579 observed.
+
+[Sixteen controls](M5_DLPNO_NEVPT2_DENSITY.md#a-separate-switch-experiment)
+separate the JK algorithm from the integral transformation. Conventional
+transformation instead requires exchanging the two inactive hole indices
+in class E to reproduce the output. On CH₂ and NH₂, eight explicit
+determinant checks recover the unchanged spin densities within 4.22e−15.
+Each matching modification increases the projected Dyall residual from
+at most 2.15e−17 Eh to 0.00920–0.0567 Eh. This points to an inconsistency
+in the unrelaxed density or its intermediates. The controls cannot
+identify its implementation in ORCA. Both changes are confined to the
+diagnostic benchmark.
+
 ## DLPNO-NEVPT2 reports a total correction at the iteration limit
 
 ORCA 7.0.0 terminates normally and prints an E₂ in [three quintet
