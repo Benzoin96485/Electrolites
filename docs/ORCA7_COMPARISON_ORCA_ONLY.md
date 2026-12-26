@@ -101,7 +101,7 @@ For numerical checks and limitations see the [ORCA 7 discrepancy log](ORCA7_DISC
 | Local energy decomposition: closed- and open-shell LED, fragment-pairwise LED, CovaLED (open-shell CovaLED is new in 7.0), dispersion interaction density, automatic fragmentation, ADLD | 1288–1317 | **partial**. M2 supports [LED and fp-LED](M2_LED.md) on noncovalent RHF and high-spin ROHF/QRO fragments. M3 adds [connected components](M3_HFLD.md#fragments-and-subsystems), [pair mechanisms and particle localization choices](M3_HFLD_LED.md). [ADLD and DID](M3_ADLD.md) are available. CovaLED remains open. | — |
 | DLPNO-CCSD hyperfine couplings (DLPNO-HFC1/2 presets) | 445 | **partial**. [Spin densities and hyperfine tensors with both presets](M5_DLPNO_HFC.md) [E `dlpno_hfc`]. No spin–orbit term or (T). | — |
 | DLPNO excited and charged states: IP/EA-EOM-DLPNO (RHF; UHF IP-EOM-DLPNO with Dyson orbitals is new in 7.0), bt-PNO-EOM and bt-PNO-STEOM, DLPNO-STEOM | 897–901, 1043–1046, 1739 | **absent** | — |
-| DLPNO-NEVPT2 | 590 | **absent** | — |
+| DLPNO-NEVPT2 | 590 | **partial**. [Single-root DLPNO-NEVPT2 energies](M5_DLPNO_NEVPT2.md) [E] in all eight FIC classes, CPU or GPU active contractions, CPU pair solve. Small active spaces, no large-system scaling claim | — |
 
 ## G. Excited states (single-reference)
 

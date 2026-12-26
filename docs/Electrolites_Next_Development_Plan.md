@@ -268,7 +268,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | F04 | LED, pairwise LED, CovaLED, DID, ADLD | M2, M3, M5 | Noncovalent RHF and high-spin ROHF/QRO LED and fp-LED, automatic connected components, directed transfers and local versus crossed excitations. [Atomic dispersion partition](M3_ADLD.md) added. The [dispersion interaction density](M3_ADLD.md) is available. Covalent cuts remain open, as do the residual water transfer and TightPNO differences. Shared with J04. |
 | F05 | DLPNO-HFC1/2 | M5 | [Spin densities, hyperfine and electric field gradient tensors](M5_DLPNO_HFC.md) with the HFC1/HFC2 presets. The spin–orbit term, (T) spin densities and tests on metals remain open. |
 | F06 | Local IP/EA-EOM, bt-PNO and STEOM, Dyson orbitals | M5 | Canonical left and right vectors, local spaces and state tracking, Dyson orbitals, then STEOM/bt-PNO. UHF depends on E01/G09. |
-| F07 | DLPNO-NEVPT2 | M5 | Connect the M4 contracted active-space backend to a local external space. Measure both truncation errors. |
+| F07 | DLPNO-NEVPT2 | M5 | [DLPNO-NEVPT2](M5_DLPNO_NEVPT2.md) for one CASCI or CASSCF root. Eight coupled FIC classes, local exchange and PNO truncation. Larger spaces, far-pair screening and preset equivalence remain open. |
 
 ### G. Single-reference excited states
 

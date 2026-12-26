@@ -137,15 +137,15 @@ class Exchange:
         indices = None
         if self.maps is not None:
             indices = tuple(np.flatnonzero(np.logical_or.reduce([self.maps[k] for k in keys])))
-        l = self._fit(indices)
-        self.fit_sizes.append(len(l))
+        chol = self._fit(indices)
+        self.fit_sizes.append(len(chol))
 
         def factors(orb):
             b = self.b[orb]
             if indices is not None:
                 b = b[:, :, indices]
             x = external.T @ b
-            y = solve_triangular(l, x.reshape(-1, len(l)).T, lower=True, check_finite=False)
+            y = solve_triangular(chol, x.reshape(-1, len(chol)).T, lower=True, check_finite=False)
             return y.T.reshape(x.shape)
         x = factors(left)
         y = x if left == right else factors(right)

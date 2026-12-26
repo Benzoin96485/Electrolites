@@ -1,6 +1,6 @@
 # F07. Domain-based local FIC-NEVPT2
 
-`electrolites.dlpno_nevpt2.dlpno_nevpt2» computes the energy of one real,
+`electrolites.dlpno_nevpt2.dlpno_nevpt2` computes the energy of one real,
 restricted CASCI or CASSCF root in all eight fully internally contracted
 (also called partially contracted) NEVPT2 classes. Inactive Boys orbitals,
 atom-complete PAO domains and semicanonical PNOs enter the amplitude
@@ -21,8 +21,8 @@ full = dlpno_nevpt2(mc, nfrozen=1, auxbasis='cc-pvdz-ri',
                     t_cut_pno=0, t_cut_do=0, t_cut_mkn=0)
 ```
 
-Energies are in hartree. `root» and `nfrozen» index the supplied reference.
-`active_backend='gpu'» uses the existing GPU folded Dyall contractions.
+Energies are in hartree. `root` and `nfrozen` index the supplied reference.
+`active_backend='gpu'` uses the existing GPU folded Dyall contractions.
 The remaining steps run on the host. The CPU implementation uses the
 same symbolic reductions and constructs the folded strings with determinant
 operators. Both paths contract the four-body terms before storing active
@@ -89,40 +89,40 @@ the G error at $10^{-6}$ from below $10^{-12}$ to $9.16\times10^{-7}$ Eh.
 
 ## Controls and returned quantities
 
-- `t_cut_do» defaults to 0.01. Normalize projected AOs in the supplied
+- `t_cut_do` defaults to 0.01. Normalize projected AOs in the supplied
   virtual space, integrate differential overlaps with the existing DLPNO
-  quadrature, include whole atoms and form orbital unions. `pao_tol»
+  quadrature, include whole atoms and form orbital unions. `pao_tol`
   removes directions below $10^{-9}$ in the PAO overlap. A zero DOI
   cutoff directly selects the entire virtual space.
-- `auxbasis» selects RI exchange. With an exact reference, omitting
+- `auxbasis` selects RI exchange. With an exact reference, omitting
   it requests direct Coulomb exchange builds for small systems. With a
   density-fitted reference the default follows its auxiliary basis.
-  `t_cut_mkn» defaults to 0.001 and screens the fitting centres by
+  `t_cut_mkn` defaults to 0.001 and screens the fitting centres by
   Mulliken contributions. The inverse metric is constructed in each
   retained auxiliary domain. Active orbitals share a domain union.
-- `t_cut_pno» defaults to $10^{-8}$. Positive cutoffs keep populations
+- `t_cut_pno` defaults to $10^{-8}$. Positive cutoffs keep populations
   strictly above the threshold. Zero bypasses the rank selection entirely.
-  `ranks[cls][key]» reports (PAO count, retained count). A G key is
-  `(i, removal_index)», indexed by `g_shifts». Other keys contain only
-  the hole indices. `return_spaces=True» retains the local columns for
-  nonempty blocks as `spaces[cls, key]» in the input virtual MO basis.
-- `projected» contains stationary Hylleraas energies in the retained
-  spaces. `pno_tail» is the initial PAO energy minus the contraction of
+  `ranks[cls][key]` reports (PAO count, retained count). A G key is
+  `(i, removal_index)`, indexed by `g_shifts`. Other keys contain only
+  the hole indices. `return_spaces=True` retains the local columns for
+  nonempty blocks as `spaces[cls, key]` in the input virtual MO basis.
+- `projected` contains stationary Hylleraas energies in the retained
+  spaces. `pno_tail` is the initial PAO energy minus the contraction of
   the projected source with the **projected initial PAO amplitudes**.
   Recomputing diagonal amplitudes after projection changes this estimate.
-  `pno_correction=False» omits it. The reported `norm» is the squared
+  `pno_correction=False` omits it. The reported `norm` is the squared
   norm of the projected solution.
-- The optional distant-pair screen starts at `t_cut_doij > 0». For pairs
+- The optional distant-pair screen starts at `t_cut_doij > 0`. For pairs
   below this DOI, bound each dipole integral by
   $2\lVert d_i\rVert\lVert d_j\rVert/R^3$, propagate absolute values
   through the active map, and screen if the estimated B+E+H magnitude
-  falls below `t_cut_pre» (default $10^{-6}$ Eh). This bound applies
+  falls below `t_cut_pre` (default $10^{-6}$ Eh). This bound applies
   only to the dipole model. For a skipped pair the oriented dipoles
-  give a strongly contracted `dipole_tail». The default keeps all pairs.
-- `e_class» includes both enabled tails. At fixed RI domains, metric
+  give a strongly contracted `dipole_tail`. The default keeps all pairs.
+- `e_class` includes both enabled tails. At fixed RI domains, metric
   cutoff and pair list, only the uncorrected projected energy has the
   nested-space variational property as the PNO cutoff decreases.
-- `thresh» defaults to $10^{-6}$ on the unscaled active metric for
+- `thresh` defaults to $10^{-6}$ on the unscaled active metric for
   distinct labels. This choice gives a common internal basis in the
   localized equations. Cases where the rescaled repeated-label metric
   straddles the cutoff can differ from a canonical implementation
@@ -130,7 +130,7 @@ the G error at $10^{-6}$ from below $10^{-12}$ to $9.16\times10^{-7}$ Eh.
 
 ## Independent checks
 
-`tests/test_dlpno_nevpt2.py» checks all eight classes against explicit
+`tests/test_dlpno_nevpt2.py` checks all eight classes against explicit
 determinants for H₂O, NH₂ and BeH₂, including an excited singlet, a frozen
 core and a fitted Hamiltonian. For LiH₂ in a doublet, the test replaces
 each virtual orbital in each excitation operator by the selected local
@@ -165,11 +165,11 @@ contractions to $10^{-10}$ Eh per class at cutoffs zero and $10^{-5}$.
 [The compact archive](../benchmarks/data/dlpno_nevpt2_orca7.json)
 stores the occupied and active orbitals and all eight class energies.
 Each of three molecules uses RI-FIC and five DLPNO calculations at
-`TCutPNO» = 0, $10^{-13}$, $10^{-8}$, $10^{-6}$ and $10^{-5}$. The
+`TCutPNO` = 0, $10^{-13}$, $10^{-8}$, $10^{-6}$ and $10^{-5}$. The
 inputs use cc-pVDZ, cc-pVDZ/C, one frozen core, and tight PAO and fit
 thresholds. All PAOs and fitting centres survive. The orbital replay
 rebuilds an arbitrary orthonormal virtual complement. Its CASCI uses
-exact J/K and fitted active ERIs to match `TrafoStep RI». The replayed
+exact J/K and fitted active ERIs to match `TrafoStep RI`. The replayed
 reference energies agree within $9\times10^{-11}$ Eh. Across the 18
 calculations, the maximum total correlation and individual class
 differences are both below $6\times10^{-13}$ Eh.
@@ -196,7 +196,7 @@ truncation effect. The comparison supplies no evidence of an ORCA bug.
 
 The scaling driver uses a CASCI(2,2) on a chain of hydrogen dimers, with
 the first bond stretched. The table compares all-external RI with PAO,
-PNO and local RI restrictions plus `t_cut_doij=1e-5». The counts are the
+PNO and local RI restrictions plus `t_cut_doij=1e-5`. The counts are the
 sum of squared retained ranks over the unique H pairs. They measure the
 space for one matrix per pair. The solver also needs channel and CG
 vectors and the RI construction.
@@ -229,8 +229,8 @@ python benchmarks/dlpno_nevpt2.py
 python benchmarks/dlpno_nevpt2_scaling.py --detail
 ```
 
-With ORCA 7.0.0 and `orca_2mkl» on PATH, append
-`--run-orca /path/to/new/scratch/directory» to the replay command to
+With ORCA 7.0.0 and `orca_2mkl` on PATH, append
+`--run-orca /path/to/new/scratch/directory` to the replay command to
 generate a fresh archive. It checks normal termination, reference energy
 consistency and class sums.
 

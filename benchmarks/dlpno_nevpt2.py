@@ -126,11 +126,11 @@ def reference(case):
     spin, n = case['spin'], case['n']
     mol = gto.M(atom=case['atom'], unit='Bohr', basis=BASIS, spin=spin, verbose=0)
     c = np.asarray(case['occupied'])
-    l = np.linalg.cholesky(mol.intor_symmetric('int1e_ovlp'))
-    if np.max(abs((l.T @ c).T @ (l.T @ c) - np.eye(c.shape[1]))) > 1e-8:
+    chol = np.linalg.cholesky(mol.intor_symmetric('int1e_ovlp'))
+    if np.max(abs((chol.T @ c).T @ (chol.T @ c) - np.eye(c.shape[1]))) > 1e-8:
         raise ValueError('archive and AO metric disagree')
-    q = np.linalg.qr(l.T @ c, mode='complete')[0]
-    v = solve_triangular(l.T, q[:, c.shape[1]:])
+    q = np.linalg.qr(chol.T @ c, mode='complete')[0]
+    v = solve_triangular(chol.T, q[:, c.shape[1]:])
     mc = _ActiveRI(scf.ROHF(mol), n, n)
     mc.fit = df.DF(mol, AUX).build()
     mc.fix_spin_(ss=spin / 2 * (spin / 2 + 1))
