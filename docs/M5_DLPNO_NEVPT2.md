@@ -69,10 +69,16 @@ projected equation has the form
 Here $F$ is the inactive Fock matrix, $U_{ij}$ the local virtual basis,
 $f_{ij}=U_{ij}^T F_v U_{ij}$ and $S_{ij,kl}=U_{ij}^T U_{kl}$. Each
 other class keeps the terms for its own holes and particles. In H the
-active shift is zero. The solver uses preconditioned conjugate gradients
+active shift is zero. The solver defaults to preconditioned conjugate gradients
 and verifies the true Euclidean residual of each class. Its diagonal
 preconditioner includes the diagonal inactive Fock elements. An
 unconverged solve or a nonpositive denominator raises an error.
+
+Pass `diis=DIISOptions()` for residual DIIS with bounded history,
+projected PAO starting amplitudes and a simultaneous energy criterion.
+See [DIIS, memory and iteration limits](M5_DLPNO_NEVPT2_DIIS.md) for
+the API, the 2,233-point H/G trajectory comparison and three ORCA 7.0.0
+jobs that terminated normally with unconverged local equations.
 
 | Class | External labels | Local treatment |
 |---|---|---|

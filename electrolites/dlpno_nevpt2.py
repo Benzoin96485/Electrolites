@@ -20,6 +20,7 @@ from . import caspt2_gpu as cas
 from ._nevpt2_active import ActivePlan, active_plan, host_strings
 from ._nevpt2_boys import BoysReport, localize_block
 from ._nevpt2_d_screen import screen_d
+from ._nevpt2_diis import DIISConvergenceError, DIISOptions, DIISReport, DIISStep
 from ._nevpt2_domains import Domain, Domains, Exchange, Dipoles, ReferenceExchange
 from ._nevpt2_h_projected import HProjection, HProjectionPlan
 from ._nevpt2_h_tiled import HPlan, contract_h, plan_h
@@ -37,6 +38,10 @@ __all__ = [
     "LocalNEVPT2Result",
     "ActivePlan",
     "BoysReport",
+    "DIISOptions",
+    "DIISReport",
+    "DIISStep",
+    "DIISConvergenceError",
     "canonical_ri_limit",
     "CanonicalRIResult",
     "HPlan",
@@ -90,6 +95,10 @@ class LocalNEVPT2Result:
     d_model_bounds: dict = field(default_factory=dict)
     boys_reports: tuple[BoysReport, ...] = ()
     b_screen: str = "absolute"
+    diis_reports: dict[tuple[str, int], DIISReport] = field(
+        default_factory=dict, repr=False
+    )
+    diis_seed_bytes: int = 0
 
     @property
     def e_corr(self):
@@ -730,6 +739,7 @@ def dlpno_nevpt2(
     t_cut_d=0.0,
     b_screen=None,
     boys_mode=None,
+    diis=None,
 ):
     """Local PC-NEVPT2 on a real restricted PySCF CASCI/CASSCF root.
 
@@ -793,6 +803,11 @@ def dlpno_nevpt2(
     of inactive Boys blocks up to 32 orbitals). The previous manual
     behavior is b_screen='absolute', boys_mode='jacobi'. Explicit
     boys_mode='newton' rejects larger localization blocks.
+    diis=None keeps preconditioned conjugate gradients. Pass DIISOptions()
+    to use residual DIIS with a shifted update and an energy criterion.
+    conv_tol and max_cycle apply to both methods. diis_reports stores
+    a trace for each nonempty (class, group) equation. diis_seed_bytes
+    counts projected initial amplitude data kept during pair assembly.
     """
     total = perf_counter()
     timings = {}
@@ -825,6 +840,8 @@ def dlpno_nevpt2(
         raise ValueError("b_screen must be 'absolute' or 'exchange'")
     if boys_mode not in ("auto", "jacobi", "newton"):
         raise ValueError("boys_mode must be 'auto', 'jacobi' or 'newton'")
+    if diis is not None and not isinstance(diis, DIISOptions):
+        raise TypeError("diis must be None or DIISOptions")
     if g_domains not in ("energy", "root"):
         raise ValueError("g_domains must be 'energy' or 'root'")
     if active_backend not in ("cpu", "gpu"):
@@ -967,6 +984,10 @@ def dlpno_nevpt2(
     del plan
     timings["integrals"] = perf_counter() - start
     start = perf_counter()
+    if diis is not None and diis.projected_start:
+        for systems in eqs.values():
+            for eq in systems:
+                eq.initial = {}
     screened, zero_rank_h = _build(
         eqs,
         c,
@@ -994,6 +1015,8 @@ def dlpno_nevpt2(
     energies, projected, tails, residuals, iterations, ranks = {}, {}, {}, {}, {}, {}
     spaces, dipole, bounds, links = {}, {}, {}, {}
     norm_class = {}
+    diis_reports = {}
+    diis_seed_bytes = 0
     norm = 0.0
     for k, systems in eqs.items():
         class_start = perf_counter()
@@ -1007,7 +1030,15 @@ def dlpno_nevpt2(
                 max_cycle,
                 t_cut_fock,
                 projector=h_projection if k == "H" else None,
+                diis=diis,
+                group=index,
+                groups=len(systems),
             )
+            if eq.diis_report is not None:
+                diis_reports[k, index] = eq.diis_report
+            if eq.initial is not None:
+                diis_seed_bytes += sum(t.nbytes for t in eq.initial.values())
+                eq.initial = None
             projected[k] += e
             norm += w
             norm_class[k] += w
@@ -1087,6 +1118,8 @@ def dlpno_nevpt2(
         d_model_bounds=d_bounds,
         b_screen=b_screen,
         boys_reports=tuple(boys_reports),
+        diis_reports=diis_reports,
+        diis_seed_bytes=diis_seed_bytes,
     )
     log.note("DLPNO-NEVPT2 E2 = %.12f  E = %.12f", result.e_corr, result.e_tot)
     return result
