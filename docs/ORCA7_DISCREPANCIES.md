@@ -2504,6 +2504,36 @@ Keeping either component by hand reproduces the printed roots to
 3 × 10⁻¹⁰ Eh. Electrolites retains the entire group at that boundary.
 The two selection conventions give different correlated spaces.
 
+## MR-EOM CAS-only spin blocks and the orbital range
+
+**Assessment.** Explicitly suppressing all final excitations can
+give an inconsistent CI spectrum in ORCA 7.0.0. The [class and
+orbital-index controls](M5_MR_EOM_CLASSES.md#orca-700-cas-only-range-anomaly)
+isolate the effect at T-CCPT, before SXD. Ordinary default spaces
+are outside this observation.
+
+* For H₅ CAS(1,1), allow 2h with no virtual particle. Three active
+  electrons would need to fit in one orbital. Both inputs have one
+  CSF. The energy changes from +1.580068748249 to −2.596206640261 Eh.
+  The first agrees with the vacuum scalar plus the active one-body
+  diagonal. The second agrees with the full Slater–Condon expression.
+* In H₂O CAS(2,2), only the **triplet** gains 1h. The three-CSF
+  singlet ground energy changes by 69.203894606 Eh. Its internal
+  range changes from 4–3 to 0–3. The CASSCF orbitals, printed T
+  amplitudes and T energy are unchanged.
+* Reversing the input atoms changes H₆ CAS(4,4) by 0.036994023 Eh
+  and NH₂ CAS(3,3) by 0.026525372 Eh. After restoring the AO order,
+  the orbitals agree up to signs within 1e−12. Both changes fall
+  below 1e−9 Eh with 1h in the higher spin block.
+
+`python -m benchmarks.mr_eom_index` replays 35 completed pairs and
+records three failed pairs separately. Dropping correlated inactive
+occupations and shifting one index per integral pair reproduces all
+140 anomalous roots within 5.54e−10 Eh. This identifies a numerically
+equivalent contraction without claiming knowledge of the implementation.
+The solver retains the inactive contributions and is invariant to the
+phase test. It reproduces all 140 control roots within 5.22e−10 Eh.
+
 ## NDDO parameters, derivatives and overlap continuity
 
 The [MNDO, AM1 and PM3 controls](M6_NDDO.md#validation-and-observed-differences)

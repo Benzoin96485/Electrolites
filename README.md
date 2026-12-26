@@ -255,7 +255,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | High-spin ROHF-MP2 (RMP2): energy, relaxed density, gradient | `electrolites.dfromp2` [E] | Energies agree with ORCA 6.1.1 to 1e-9. The Cu macrocycle²⁺/def2-TZVP gradient takes 50.6 s |
 | Double hybrids: 25 named functionals with GGA, meta-GGA and range-separated parents, RKS and UKS, with gradients | `electrolites.dhdft.DoubleHybrid` [E] | Energies agree with ORCA 6.1.1. The UKS gradient takes 21–29 s on the Cu macrocycle²⁺ |
 | [Direct RPA and σ-functionals](docs/M3_RPA.md) | `rpa.RPA(mf).run()`, `.make_rdm1()`, `.gradient()` [E] | RHF/UHF/RKS/UKS energies, relaxed densities and gradients. Eleven published σ-functional sets agree with ORCA 7 to 3e-7 Eh |
-| [Analytic X-alpha DFT](docs/M6_ADFT.md) | `adft.ADFT(mol).run()`, `mf.RPA()` [E] | Grid-free SCF and response, gradients, TDA/TDDFT, numerical Hessians and RI-RPA. Optional GPU exchange fit. |
+| [Analytic X-alpha DFT](docs/M6_ADFT.md) | `adft.ADFT(mol).run()`, `mf.RPA()` [E] | Grid-free SCF and response, gradients, TDA/TDDFT, [analytic and numerical Hessians, dipole derivatives](docs/M6_ADFT_HESSIAN.md) and RI-RPA. Optional GPU exchange fit. |
 | Closed-shell direct RPA energy | `enable('rpa')` [E] | 6–15x |
 | [Orbital-optimized and regularized RI-MP2](docs/M3_OOMP2.md) | `oomp2` [E] | RHF/UHF with SCS, SOS, κ, σ and σ². Densities and gradients of the optimized-orbital energies |
 | [MP2 and double-hybrid polarizabilities](docs/M3_MP2_POLARIZABILITY.md) | `mp2_polar.polarizability` [E] | Static dipole tensors, checked by finite fields |
@@ -338,7 +338,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Pair-based UHF IP and EA](docs/M3_LOCAL_UEOM_PAIR.md) | `local_ueom_pair.from_dlpno(solver)` [E] | QRO and ROHF inputs, both spin channels, left and right actions on CPU and GPU |
 | [UHF local RI EOM](docs/M3_LOCAL_UEOM_RI.md) | `local_ueom_ri.Problem` [E] | Spin-resolved IP/EA with adaptive local spaces, streamed residuals and optional Dyson analysis |
 | [Multi-level IP/EA-EOM](docs/M5_MULTILEVEL_EOM.md) | `multilevel_eom.from_dlpno(d)` [E] | Fragment thresholds for RHF, ROHF and QRO, optional HF regions, state character, residuals and refinement by fragment |
-| [Local STEOM and bt-PNO excitations](docs/M3_LOCAL_STEOM.md) | `local_steom`, `bt_eom` [E] | Local and back-transformed PNO STEOM and IH-FSMR, singlet and triplet EE, fixed-amplitude left and right properties |
+| [Local STEOM and bt-PNO excitations](docs/M3_LOCAL_STEOM.md) | `local_steom`, `bt_eom` [E] | Local and back-transformed PNO STEOM and IH-FSMR, [RHF pair implementation](docs/M3_LOCAL_STEOM_PAIR.md), singlet and triplet EE, fixed-amplitude left and right properties |
 | [Analytic EOM-EE-CCSD gradients and geometry optimization](docs/M3_EOM_GRAD.md) | `mc.eomee_grad(index=0)` or `eom_grad.Scanner(mf, nroots=3)` [E] | Valence RHF singlets and spin-conserving UHF or high-spin ROHF states. The largest error in 27 gradient components against independent PySCF energy derivatives is 2.0e-9 Eh/Bohr. |
 | [EOM-EE-CCSD and EE-ADC(2) state populations](docs/M3_EOM_POPULATION.md) | `eom_population.solve(mc)` or `adc_population.solve(adc)` [E] | Mulliken, Löwdin and Hirshfeld charges and spin, attachment and detachment, natural difference orbitals and both directions of the transition. EOM supports relaxed and fixed orbitals. ADC uses fixed orbitals. |
 | [EOM-CCSD(2)](docs/M3_EOM_CCSD2.md) with RHF orbitals | `electrolites.eom_ccsd2.EOMCCSD2(mf).solve("EE", nroots=3)` [E] | Singlet EE, IP and EA energies and right vectors. One MP2 reference serves all three sectors. Conventional or fitted integrals, with optional frozen orbitals. |
@@ -366,7 +366,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | MC-PDFT: translated and hybrid on-top functionals, state averaging | `enable('mcpdft')`, `mcpdft_gpu.MCPDFT` [E] | 8–10x |
 | CASCI spin–orbit state interaction on common orbitals, optional diagonal SC-NEVPT2 | `qdpt.casci(mf, ncas, nelec, roots)` [E] | CPU and GPU CASCI and SOMF. With matched orbitals, CH2 and H2CN SOC levels agree with ORCA 7 to 4.1e-5 cm⁻¹ ([M2_CAS_QDPT](docs/M2_CAS_QDPT.md)). |
 | SC-NEVPT2 | `enable('nevpt2')`, `nevpt2_gpu.NEVPT` [E] | 15–24x. CAS(14,14) takes 209 s, against 3201 s on the CPU |
-| [DLPNO-NEVPT2](docs/M5_DLPNO_NEVPT2.md) | `dlpno_nevpt2.dlpno_nevpt2(mc)` [E] | Batched active contractions, eight FIC classes, PAO domains, PNO compression, sparse RI storage, dipole and strongly contracted screening |
+| [DLPNO-NEVPT2](docs/M5_DLPNO_NEVPT2.md) | `dlpno_nevpt2.dlpno_nevpt2(mc)` [E] | Batched active contractions, eight FIC classes, PAO domains, PNO compression, sparse RI storage, [bounded GPU H projection](docs/M5_DLPNO_NEVPT2_H_TILED.md), dipole and strongly contracted screening |
 | FIC-CASPT2 with real, imaginary and IPEA shifts and frozen core, with exact or DF integrals | `caspt2_gpu.CASPT2(mc)` [E] | Agrees with ORCA 6.1.1 to 1e-8 Eh (1e-6 with IPEA). 23–50x faster than ORCA's fastest CPU-node run (Fe porphyrin: 14x). Naphthalene CAS(10,10)/cc-pVTZ takes 6.3 s |
 | FIC- (= PC-) and SC-NEVPT2 on the same engine | `fic_nevpt2_gpu.FICNEVPT2` [E] | 6–9x faster than ORCA 6.1.1 |
 | MS-, XMS-, XDW- and RMS-CASPT2, XMS-CASPT2 with the MS-MR contraction, and QD-NEVPT2 (SC or FIC) | `mrpt2_multistate.MSCASPT2`, `QDNEVPT2` [E] | MS- and XMS-CASPT2 agree with a determinant-space brute force to 5e-12 Eh. QD-NEVPT2 (SC) agrees with ORCA 6.1.1 to 2e-8 Eh ([plan and results](docs/MRPT2_PLAN.md)) |
@@ -382,7 +382,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [FIC-NEVPT3, NEVPT4(SD), NEVPTX](docs/M5_FIC_NEVPT.md) | `fic_nevpt` [E] | Energies, up to eight active orbitals |
 | [FIC-MRCI, CEPA(0), ACPF, AQCC](docs/M5_FIC_MRCI.md) | `fic_mrci` [E] | Energies, up to eight active orbitals |
 | [DFT/MRCI](docs/M5_DFT_MRCI.md) | `dftmrci.kernel(mf, 4, 4, auxbasis='def2-svp-ri')` [E] | R2016 and R2016-short from BHLYP, sparse CSF matrix, iterative selection, selected spin states, densities, transition moments, spectra and ORCA file exchange |
-| [MR-EOM-CC and CCPT](docs/M5_MR_EOM.md) | `mr_eom.kernel(mc, {0: 2})` [E] | Real restricted CAS, direct four-body traces, optional EKT selection, T, SXD and U, [CAS(1,1) SXD option](docs/M5_MR_EOM_SXD.md), unrelaxed spectra and spin–orbit state interaction. CPU. |
+| [MR-EOM-CC and CCPT](docs/M5_MR_EOM.md) | `mr_eom.kernel(mc, {0: 2})` [E] | Real restricted CAS, direct four-body traces, optional EKT selection, T, SXD and U, [spin-specific final CI](docs/M5_MR_EOM_CLASSES.md), [CAS(1,1) SXD option](docs/M5_MR_EOM_SXD.md), unrelaxed spectra and spin–orbit state interaction. CPU. |
 | [Uncontracted MRCI, DDCI, SORCI, MRMP2](docs/M5_MRCI.md) | `mrci` [E] | Energies, dipoles and SOC of small molecules |
 | [DCD-CAS(2)](docs/M5_DCDCAS.md) | `dcdcas` [E] | Energies, SOC, D, g, hyperfine and magnetization, small active spaces |
 | [CAS-srDFT and ct-MC-PDFT](docs/M4_CAS_SRDFT.md) | `cas_srdft, ct_mcpdft` [E] | State-specific and state-averaged energies |
