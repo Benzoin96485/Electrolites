@@ -84,7 +84,8 @@ def test_gpu_dlpno_reference(mf):
         _compare(cpu, gpu, gpu.full_space(sector), dyson=False)
 
 
-def test_open_shell_ip(mf):
+@pytest.mark.parametrize('sector', ['IP', 'EA'])
+def test_open_shell(mf, sector):
     from pyscf.cc.dfuccsd import DFUCCSD as CPU
     from electrolites import local_ueom as ue
     from electrolites.dfuccsd import DFUCCSD
@@ -99,16 +100,17 @@ def test_open_shell_ip(mf):
         c.conv_tol, c.conv_tol_normt, c.max_cycle = 1e-12, 1e-10, 120
         c.kernel()
         assert c.converged
-    d = UDLPNO(source.to_gpu(), reference='qro', auxbasis=AUX, triples=None,
+    kw = {'T_CUT_PNO': 1e-4} if sector == 'EA' else {}
+    d = UDLPNO(source.to_gpu(), reference='qro', auxbasis=AUX, triples=None, **kw,
                E_CONVERGENCE=1e-10, R_CONVERGENCE=1e-9, T_CUT_PAIRS=.01)
     d.kernel()
     a, b = ue.back_transform(d), ue.back_transform(d, backend='gpu')
     for host, device, dyson in ((cpu, gpu, True), (a, b, 'fixed_t')):
-        p, q = ue.Problem(host), ue.Problem(device)
+        p, q = ue.Problem(host, sector), ue.Problem(device, sector)
         assert not p.gpu and q.gpu
         for spin in ('alpha', 'beta'):
-            space = (ue.pno_space(cpu, spin, cutoff=1e-4) if dyson is True
-                     else a.local_space(spin))
+            space = (ue.pno_space(cpu, spin, sector=sector, cutoff=1e-4) if dyson is True
+                     else a.local_space(spin, sector=sector))
             assert space.size < space.sector_size
             x = np.random.default_rng(741).normal(size=(2, space.size))
             for left in (False, True):

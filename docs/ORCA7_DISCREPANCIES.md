@@ -2453,3 +2453,21 @@ treated as a universal fix.
 
 [Inputs and numerical evidence](../benchmarks/data/local_steom_orca7.json)
 and [replay driver](../benchmarks/local_steom.py).
+
+## Open-shell electron attachment and unreliable convergence flags
+
+In the [NH₂ β attachment test](M3_LOCAL_EOM.md#nh₂def2-svp-ea-and-orca-700)
+with five bt-PNO roots and `TCutPNO 0`, increasing `MaxIter` to 250
+yields a normal exit at iteration 213. Two independent directories give
+the same five warnings about forced convergence on the last step. The
+last residual is 113.648984909284 for `DTol 1e-8`. The spectrum includes
+−1.596883 Eh, a repeated 0.202902 Eh and 8.681926 Eh. With `EASThrs 0`
+ORCA reports nonconvergence. These outputs establish a conflict between
+the stopping message and the numerical residual. They cannot serve as
+converged reference energies.
+
+In 14 three-root pairs, enabling `DoDyson` preserves the printed EA
+energies and then aborts in the second-order Dyson stage. Runs with and
+without a frozen core are affected. The [archive](../benchmarks/data/local_uea_orca7.json)
+retains the diagnostics. [Its parser](../benchmarks/local_uea.py) rejects
+failed and warning-affected cases as numerical references.

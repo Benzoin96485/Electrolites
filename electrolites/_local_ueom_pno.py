@@ -1,12 +1,13 @@
-"""Map a spatial QRO/ROHF DLPNO reference to unrestricted IP coordinates."""
+"""Map a spatial QRO/ROHF DLPNO reference to unrestricted IP or EA coordinates."""
 from dataclasses import dataclass
 
 import numpy as np
 from pyscf import df, scf
 from pyscf.cc import dfuccsd
 
-from ._local_eom_space import _array, _matrix, _rotate
-from ._local_ueom_space import SpinSpace, _dimensions, _indices, _spin, full_space
+from ._local_eom_space import _array, _matrix, _rotate, _sector
+from ._local_ueom_space import (AttachmentSpace, SpinSpace, _dimensions,
+                                _indices, _spin, full_space)
 
 
 @dataclass(frozen=True)
@@ -20,18 +21,23 @@ class BackTransformed:
     e_reference: float
     e_corrected: float
 
-    def local_space(self, spin):
+    def local_space(self, spin, *, sector='IP'):
         s = _spin(spin)
         o, v = _dimensions(self.cc)
         frames = []
+        if _sector(sector) == 'EA':
+            frames.extend((self.blocks[i, i, s],) for i in range(o[s]))
+            frames.extend((self.blocks[i, i, s], self.blocks[i, i, 1-s])
+                          for i in range(o[1-s]))
+            return AttachmentSpace(spin, self.occupied, v, tuple(frames))
         for i, j, same in _indices(o[s], o[1-s]):
             spectator = s if same else 1-s
             frames.append(self.blocks[i, j, spectator] if self.strong[i, j]
                           else np.empty((v[spectator], 0)))
         return SpinSpace(spin, self.occupied, v, tuple(frames))
 
-    def full_space(self, spin):
-        return full_space(self.cc, spin)
+    def full_space(self, spin, *, sector='IP'):
+        return full_space(self.cc, spin, sector=sector)
 
 
 def _reference(s):
