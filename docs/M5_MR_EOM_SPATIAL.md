@@ -114,8 +114,10 @@ optical properties use the selected strings directly. A full PySCF CI
 array is optional and restricted to fewer than 64 orbitals.
 
 Two costs still grow rapidly. The integral tensors and several work
-arrays are quartic in the number of MOs. The CI Hamiltonian in the
-selected determinant basis and the projected eigensolve are dense.
+arrays are quartic in the number of MOs. The default CI Hamiltonian in
+the wide determinant basis and the projected eigensolve are dense.
+The [direct option](M5_MR_EOM_DIRECT.md) can instead factor the
+determinant action by residue populations and iterate on a few roots.
 `mc.max_memory` checks array estimates before large allocations. Allow
 additional space for Python, BLAS and third-party workspace. A short
 trajectory or a small number of requested roots need not imply a small

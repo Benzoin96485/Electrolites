@@ -150,10 +150,14 @@ the transformations and the final CI. Selection counts AO matrices and
 the three active-containing doubles blocks. The transform budget includes
 the history vectors and either spatial tensors or spin-conserving
 coefficients with spectator maps. The CI budget counts permitted
-determinants before construction. Up to 31 MOs it counts common
-two-electron removal links. For wider strings it budgets a batch of
-those links. Each energy calculation still diagonalizes a dense projected
-Hamiltonian. The estimates exclude process overhead and some third-party
+determinants before construction. The dense default counts common
+two-electron removal links through 31 MOs and budgets batches of those
+links for wider strings. The [direct CI option](M5_MR_EOM_DIRECT.md),
+`ci_solver="direct"`, applies the Hamiltonian through a signed removal
+map and small pair matrices. It budgets their working arrays, the CAS
+principal block and the block Davidson space. Use `ci_tol`,
+`ci_max_cycle` and the returned `ci_info` for the final eigensolve.
+The estimates exclude process overhead and some third-party
 workspace. Exceeding a budget raises `MemoryError`. The spatial backend
 supports arbitrary-width determinants. Memory and time limit the accessible
 space. The solver never tightens an orbital
