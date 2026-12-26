@@ -63,9 +63,9 @@ def _build(h, space, xp, limit):
                     _gamma(h, column, i, j, q))
             packed[key] = data
             w = _occupied(h, i, j, False)
-            for (k, l), p in space.blocks.items():
-                mixed = (q.T @ wa[l] @ p, q.T @ wb[l] @ p) if i == k else None
-                couplings.append((key, (k, l), w[k, l], q.T @ p, mixed))
+            for (k, j2), p in space.blocks.items():
+                mixed = (q.T @ wa[j2] @ p, q.T @ wb[j2] @ p) if i == k else None
+                couplings.append((key, (k, j2), w[k, j2], q.T @ p, mixed))
     stored = _memory((list(packed.values()), couplings))
     if stored > limit:
         raise MemoryError('projected EE cache exceeds the budget, use direct mode')
@@ -161,8 +161,11 @@ class Projected:
         return _finish(ya, yd, z)
 
     def apply(self, rows, left):
+        y = self._contract(self.xp.asarray(rows), left)
+        return y if self.xp is np else y.get()
+
+    def _contract(self, rows, left):
         sp, xp = self.space, self.xp
-        rows = xp.asarray(rows)
         y = xp.empty_like(rows)
         y[:, :sp.ns], args = self._start(rows, left)
         for p in sp.pairs:
@@ -173,4 +176,4 @@ class Projected:
             b, t = (a, d) if i == j else self._orientation((j, i), args, left)
             a, d = _symmetry(a, d, b, t, sp.sign, left)
             sp._put(y, p, a, d, self.indices)
-        return y if xp is np else y.get()
+        return y

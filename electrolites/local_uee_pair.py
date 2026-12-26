@@ -10,6 +10,7 @@ from scipy.linalg import block_diag
 
 from . import local_ueom_pair as pair
 from ._local_ee_davidson import lowest
+from ._local_ee_graph import GraphControls, optional_backend, wrap
 from ._local_eom_external_checks import path_warnings
 from ._local_eom_space import _integer
 from ._local_uee_pair_direct import Direct
@@ -103,16 +104,19 @@ def _check_steps(target, add, coverage, max_steps, low=0):
         raise ValueError('coverage must be in (0, 1]')
 
 
-class Problem:
+class Problem(GraphControls):
     """Neutral spin-conserving commutator in the ground occupied frame."""
-    def __init__(self, reference, *, tile=32, mode='direct', backend='cpu', cache_mb=None):
-        p = pair.Problem(reference, 'IP', tile=tile, mode=mode, backend=backend)
+    def __init__(self, reference, *, tile=32, mode='direct', backend='cpu', cache_mb=None,
+                 graph_mb=None):
+        optional = optional_backend(mode, backend, graph_mb)
+        p = pair.Problem(reference, 'IP', tile=tile, mode=mode,
+                         backend='cpu' if optional else backend)
         self.reference, self.mode, self.tile = reference, mode, tile
         self.max_memory = float(reference.cc.max_memory)
         limit = .5*self.max_memory if cache_mb is None else cache_mb
         if not np.isfinite(limit) or limit <= 0:
             raise ValueError('cache_mb must be finite and positive')
-        self._limit, self._xp = int(limit*1e6), p._xp
+        self._limit, self._xp = int(limit*1e6), optional or p._xp
         self._h = p._dressed(None)
         self.clear_cache()
 
@@ -144,7 +148,8 @@ class Problem:
         self._direct = Direct(self._h, space, self.tile)
         if self.mode == 'projected':
             from ._local_uee_pair_projected import Projected
-            self._op = Projected(self._h, space, self.tile, self._xp, self._limit)
+            op = Projected(self._h, space, self.tile, self._xp, self._limit)
+            self._op = wrap(op, self._xp)
         else:
             self._op = self._direct
         self._diag = _diagonal(self._h, space)

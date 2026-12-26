@@ -104,10 +104,11 @@ def _linear(p, space, singles, source, tol, max_cycle, guess=None):
     return x, error, calls
 
 
-def _steps(reference, space, *, mode, backend, cache_mb, tile, tol, max_cycle,
+def _steps(reference, space, *, mode, backend, cache_mb, tile, tol, max_cycle, graph_mb=None,
            target=None, add=0, max_steps=1, coverage=1., check_full=True,
            weight='residual', min_gap=.01, warm_start=False):
-    p = ee.Problem(reference, tile=tile, mode=mode, backend=backend, cache_mb=cache_mb)
+    p = ee.Problem(reference, tile=tile, mode=mode, backend=backend,
+                   cache_mb=cache_mb, graph_mb=graph_mb)
     if space is None:
         space = p.local_space()
     p.prepare(space)
@@ -133,7 +134,7 @@ def _steps(reference, space, *, mode, backend, cache_mb, tile, tol, max_cycle,
 
 
 def solve_lambda(reference, space=None, *, mode='direct', backend='cpu', tile=32,
-                 cache_mb=None, tol=1e-9, max_cycle=100, check_full=True):
+                 cache_mb=None, tol=1e-9, max_cycle=100, check_full=True, graph_mb=None):
     """Solve the physical fixed-T bra equation in an EE singlet space.
 
     Defaults to the ground strong-pair frames. For the full active bra
@@ -141,13 +142,14 @@ def solve_lambda(reference, space=None, *, mode='direct', backend='cpu', tile=32
     the connected EE action on a GPU. Remaining operations use the CPU.
     """
     return _steps(reference, space, mode=mode, backend=backend, cache_mb=cache_mb,
-                  tile=tile, tol=tol, max_cycle=max_cycle, check_full=check_full)[0]
+                  tile=tile, tol=tol, max_cycle=max_cycle, check_full=check_full,
+                  graph_mb=graph_mb)[0]
 
 
 def refine_lambda(reference, space=None, *, target, add=1, max_steps=10, coverage=1.,
                   weight='residual', min_gap=.01, warm_start=False,
                   mode='direct', backend='cpu', tile=32, cache_mb=None, tol=1e-9,
-                  max_cycle=100):
+                  max_cycle=100, graph_mb=None):
     """Enlarge the Lambda domains by the leading external residual modes.
 
     coverage in (0, 1] selects a fraction of their summed squared weight,
@@ -167,6 +169,7 @@ def refine_lambda(reference, space=None, *, target, add=1, max_steps=10, coverag
         raise ValueError('warm_start must be a bool')
     steps = _steps(reference, space, mode=mode, backend=backend, cache_mb=cache_mb,
                    tile=tile, tol=tol, max_cycle=max_cycle, target=target, add=add,
+                   graph_mb=graph_mb,
                    max_steps=max_steps, coverage=coverage, weight=weight,
                    min_gap=min_gap, warm_start=warm_start)
     return Path(steps, target)

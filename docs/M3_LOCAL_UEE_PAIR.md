@@ -12,6 +12,9 @@ prescription has yet to be established.
 provide unrelaxed length-gauge intensities and separate controls for
 the bra and both excited-state projections.
 
+[CUDA graph replay](M3_LOCAL_EE_GRAPH.md) covers repeated neutral
+contractions, their initialization cost and the device memory budget.
+
 The neutral model keeps \(M_s\). It does not project onto a pure total
 spin \(S\) or provide spin-flip roots. A local ground-state right
 amplitude remains fixed throughout. Converging the neutral projection,

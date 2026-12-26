@@ -102,12 +102,13 @@ def _linear(problem, space, singles, tol, max_cycle, guess):
     return x, float(err), calls
 
 
-def _steps(reference, space, *, mode, backend, cache_mb, tile, tol, max_cycle,
+def _steps(reference, space, *, mode, backend, cache_mb, tile, tol, max_cycle, graph_mb=None,
            target=None, add=0, max_steps=1, coverage=1., check_full=True, warm_start=False):
     _integer(max_cycle, 'max_cycle')
     if not np.isfinite(tol) or tol <= 0:
         raise ValueError('tol must be finite and positive')
-    p = ee.Problem(reference, tile=tile, mode=mode, backend=backend, cache_mb=cache_mb)
+    p = ee.Problem(reference, tile=tile, mode=mode, backend=backend,
+                   cache_mb=cache_mb, graph_mb=graph_mb)
     if space is None:
         space = p.local_space()
     singles = _singles(p._h)
@@ -134,7 +135,7 @@ def _steps(reference, space, *, mode, backend, cache_mb, tile, tol, max_cycle,
 
 
 def solve_lambda(reference, space=None, *, mode='direct', backend='cpu', tile=32,
-                 cache_mb=None, tol=1e-9, max_cycle=100, check_full=True):
+                 cache_mb=None, tol=1e-9, max_cycle=100, check_full=True, graph_mb=None):
     """Solve the projected fixed-T bra equation with a singles residual term.
 
     The default retains the strong ground-pair frames. Use
@@ -142,18 +143,20 @@ def solve_lambda(reference, space=None, *, mode='direct', backend='cpu', tile=32
     active bra with the same ground amplitudes.
     """
     return _steps(reference, space, mode=mode, backend=backend, cache_mb=cache_mb,
-                  tile=tile, tol=tol, max_cycle=max_cycle, check_full=check_full)[0]
+                  tile=tile, tol=tol, max_cycle=max_cycle, check_full=check_full,
+                  graph_mb=graph_mb)[0]
 
 
 def refine_lambda(reference, space=None, *, target, add=1, max_steps=10, coverage=1.,
                   warm_start=False, mode='direct', backend='cpu', tile=32,
-                  cache_mb=None, tol=1e-9, max_cycle=100):
+                  cache_mb=None, tol=1e-9, max_cycle=100, graph_mb=None):
     """Enlarge both spin frames from the omitted bra equation residuals."""
     ee._check_steps(target, add, coverage, max_steps, low=1)
     if not isinstance(warm_start, bool):
         raise ValueError('warm_start must be a bool')
     steps = _steps(reference, space, mode=mode, backend=backend, cache_mb=cache_mb,
                    tile=tile, tol=tol, max_cycle=max_cycle, target=target, add=add,
+                   graph_mb=graph_mb,
                    max_steps=max_steps, coverage=coverage, warm_start=warm_start)
     return Path(steps, target)
 

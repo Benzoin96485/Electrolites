@@ -170,8 +170,11 @@ class Projected:
         return y
 
     def apply(self, rows, left):
+        out = self._contract(self.xp.asarray(rows), left)
+        return out if self.xp is np else out.get()
+
+    def _contract(self, data, left):
         xp, sp = self.xp, self.space
-        data = xp.asarray(rows)
         out = xp.empty_like(data)
         y, args = self._start(data, left)
         sp._put_singles(out, y, self.h.u)
@@ -182,7 +185,7 @@ class Projected:
             b = self._orientation(reverse(p.key), args, left)
             z = _symmetry(a, b, p.same)
             ld = self.ladders[p.key]
-            ladder = args[1][p.key].reshape(len(rows), -1) @ (ld if left else ld.T)
+            ladder = args[1][p.key].reshape(len(data), -1) @ (ld if left else ld.T)
             z += ladder.reshape(z.shape)
             sp._put(out, p, z, self.indices)
-        return out if xp is np else out.get()
+        return out
