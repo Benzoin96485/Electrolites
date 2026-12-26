@@ -164,7 +164,8 @@ def _rohf(c0, s, mf, fixed, n, diagnostics):
     return orbitals(k)
 
 
-def _uhf(coeff, s, mf, fixed, n, diagnostics):
+def _uhf_orbitals(coeff, s, mf, fixed, n, diagnostics):
+    """Both spins' orbital frames with occupied-virtual rotations relaxed."""
     frames = [_transport(c, s) for c in coeff]
     indices = []
     for c, no in zip(coeff, n):
@@ -186,7 +187,12 @@ def _uhf(coeff, s, mf, fixed, n, diagnostics):
         residual.append(mo[a, i])
         diag.append(mo.v[a, a]-mo.v[i, i])
     k = implicit('uhf', x, ad.concatenate(residual), np.concatenate(diag), diagnostics)
-    densities = [_density(c, no) for c, no in zip(orbitals(k), n)]
+    return orbitals(k)
+
+
+def _uhf(coeff, s, mf, fixed, n, diagnostics):
+    cs = _uhf_orbitals(coeff, s, mf, fixed, n, diagnostics)
+    densities = [_density(c, no) for c, no in zip(cs, n)]
     return densities, _fock(mf, fixed, densities)
 
 
