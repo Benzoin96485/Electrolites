@@ -112,6 +112,26 @@ def _amplitudes(log, name):
     return [[int(i), int(w), int(j), int(a), float(v)] for i, w, j, a, v in values]
 
 
+def extract_spectrum(log, wanted, tag):
+    """Collect consecutive CAS and EOM roots from each printed spin block."""
+    lines = re.findall(
+        r"STATE\s+\d+:\s+Energy=\s+(-[\d.]+) Eh RefWeight=\s*([\d.]+)", log
+    )
+    if len(lines) != 2 * sum(wanted.values()):
+        raise ValueError(f"Unexpected root count in {tag}")
+    cas, ci, weights = [], [], []
+    for nr in wanted.values():
+        cas.extend(float(e) for e, _ in lines[:nr])
+        ci.extend(float(e) for e, _ in lines[nr : 2 * nr])
+        weights.extend(float(w) for _, w in lines[nr : 2 * nr])
+        lines = lines[2 * nr :]
+    full = float(re.search(r"FINAL SINGLE POINT ENERGY\s+(-[\d.]+)", log)[1])
+    if abs(full - ci[0]) > 6e-10:
+        raise ValueError(f"Unexpected root ordering in {tag}")
+    ci[0] = full
+    return {"cas": cas, "ci": ci, "weights": weights}
+
+
 def extract(directory):
     from pyscf.tools import molden
 
@@ -154,19 +174,7 @@ def extract(directory):
         run["csfs"] = list(
             map(int, re.findall(r"Total number of generated CSFs\s*:\s*(\d+)", log))
         )
-        run["cas"], run["ci"], run["weights"] = [], [], []
-        lines = re.findall(
-            r"STATE\s+\d+:\s+Energy=\s+(-[\d.]+) Eh RefWeight=\s*([\d.]+)", log
-        )
-        for nr in roots(system).values():
-            run["cas"].extend(float(e) for e, _ in lines[:nr])
-            run["ci"].extend(float(e) for e, _ in lines[nr : 2 * nr])
-            run["weights"].extend(float(w) for _, w in lines[nr : 2 * nr])
-            lines = lines[2 * nr :]
-        full = float(re.search(r"FINAL SINGLE POINT ENERGY\s+(-[\d.]+)", log)[1])
-        if lines or abs(full - run["ci"][0]) > 6e-10:
-            raise ValueError(f"Unexpected root ordering in {tag}")
-        run["ci"][0] = full
+        run.update(extract_spectrum(log, roots(system), tag))
         if level == "SXD" and method == "CC":
             table = log.split("MR-EOM S GUESS")[1].split("LARGEST S AMPLITUDES")[0]
             run["s_norm2"] = float(re.search(r"<T\|T>\s+\.\.\.\s+([\d.]+)", table)[1])

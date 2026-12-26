@@ -18,11 +18,20 @@ from pyscf import ao2mo, fci, scf
 from pyscf.data.nist import HARTREE2EV
 
 from ._mr_eom_algebra import Algebra
+from ._mr_eom_selection import Selection, SelectionBlock, check_space, choose
 from ._mr_eom_steps import Step, Transform
 from ._population import host, real_array
 from .mrci import _count, _internal_matrix, _spin_square
 
-__all__ = ["kernel", "Result", "State", "Step"]
+__all__ = [
+    "kernel",
+    "select_orbitals",
+    "Result",
+    "State",
+    "Step",
+    "Selection",
+    "SelectionBlock",
+]
 
 _CLASSES = {
     "T": ((0, 0), (1, 0), (0, 1), (2, 0), (1, 1), (2, 1)),
@@ -61,6 +70,7 @@ class Result:
     constant: float
     h1: np.ndarray
     eri: np.ndarray
+    selection: Selection | None
 
     @property
     def e_tot(self):
@@ -78,7 +88,7 @@ def _real(x, name):
     return real_array(np, host(x), name)
 
 
-def _integrals(mc, frozen):
+def _orbitals(mc, frozen):
     mol = mc.mol
     if hasattr(mol, "lattice_vectors"):
         raise NotImplementedError("MR-EOM is molecular only")
@@ -88,17 +98,25 @@ def _integrals(mc, frozen):
     if c.ndim != 2 or c.shape[0] != mol.nao:
         raise NotImplementedError("MR-EOM requires one restricted spatial orbital set")
     if (
+        not isinstance(mc.ncore, Integral)
+        or not isinstance(mc.ncas, Integral)
+        or mc.ncore < 0
+        or mc.ncas <= 0
+        or mc.ncore + mc.ncas > c.shape[1]
+        or len(mc.nelecas) != 2
+        or any(not isinstance(x, Integral) or not 0 <= x <= mc.ncas for x in mc.nelecas)
+        or 2 * mc.ncore + sum(mc.nelecas) != mol.nelectron
+    ):
+        raise ValueError(
+            "The CAS electron count and orbital window must match the molecule"
+        )
+    if (
         not isinstance(frozen, Integral)
         or isinstance(frozen, bool)
         or not 0 <= frozen <= mc.ncore
     ):
         raise ValueError(
             "frozen must count a leading subset of doubly occupied orbitals"
-        )
-    n = c.shape[1] - frozen
-    if not 2 <= n <= 7:
-        raise ValueError(
-            "The rank-four MR-EOM solver supports 2 to 7 unfrozen orbitals"
         )
     if not np.allclose(
         c.T @ mol.intor_symmetric("int1e_ovlp") @ c,
@@ -107,7 +125,14 @@ def _integrals(mc, frozen):
         rtol=0.0,
     ):
         raise ValueError("Reference MOs are not orthonormal")
+    return c
+
+
+def _core_hamiltonian(mc, c, frozen):
+    mol = mc.mol
     h = _real(mc.get_hcore(), "core Hamiltonian")
+    if h.shape != (mol.nao, mol.nao) or not np.allclose(h, h.T, rtol=0.0, atol=1e-9):
+        raise ValueError("Need a real symmetric spatial core Hamiltonian")
     e = float(mol.energy_nuc())
     if frozen:
         d = 2 * c[:, :frozen] @ c[:, :frozen].T
@@ -115,8 +140,41 @@ def _integrals(mc, frozen):
         v = j - 0.5 * k
         e += np.sum(d * (h + 0.5 * v))
         h = h + v
+    return e, h
+
+
+def _solver_memory(n, nao):
+    """Budget in bytes for the small-space algebra and dense diagonalization."""
+    # Count spin-conserving rank-j coefficients. A spectator map from i to j
+    # has at most binom(j,i)^2 ways to strip spectators from each row.
+    # Reserve 8-byte values + 4-byte indices, including assembly temporaries.
+    budget = 12 * 8 * nao**2
+    for j in range(1, 5):
+        size = sum((comb(n, k) * comb(n, j - k)) ** 2 for k in range(j + 1))
+        neighbors = [comb(j, i) ** 2 for i in range(1, j)]
+        budget += 4 * comb(2 * n, j) ** 2
+        budget += size * (8 * 32 + 12 * sum(neighbors) + 32 * max(neighbors, default=0))
+    # Allow square spin and CI matrices even when no determinant is removed.
+    budget += 8 * 6 * comb(n, n // 2) ** 4
+    return budget
+
+
+def _integrals(mc, frozen, selected=None):
+    c = _orbitals(mc, frozen) if selected is None else selected
+    n = c.shape[1] - frozen
+    if not 2 <= n <= 7:
+        raise ValueError(
+            f"The rank-four MR-EOM solver supports 2 to 7 unfrozen orbitals, got {n}"
+        )
+    memory = _solver_memory(n, mc.mol.nao) / 1e6
+    if not memory <= mc.max_memory:
+        raise MemoryError(
+            f"MR-EOM rank-four array budget is {memory:.2f} MB for {n} MOs, "
+            f"max_memory is {mc.max_memory} MB"
+        )
+    e, h = _core_hamiltonian(mc, c, frozen)
     c = c[:, frozen:]
-    eri = ao2mo.restore(1, ao2mo.kernel(mol, c), n)
+    eri = ao2mo.restore(1, ao2mo.kernel(mc.mol, c, max_memory=mc.max_memory), n)
     return e, c.T @ h @ c, eri.transpose(0, 2, 1, 3)
 
 
@@ -167,6 +225,37 @@ def _ensemble(mc, h, w, nc, no):
     dm2 = np.einsum("pr,qs->pqrs", d, d) - 0.5 * np.einsum("ps,qr->pqrs", d, d)
     dm2[a, a, a, a] = pair.transpose(0, 2, 1, 3)
     return d, dm2
+
+
+def _check_energy(mc, value):
+    ref = _real(mc.e_tot, "CAS energy")
+    if ref.ndim or not np.isfinite(value) or abs(value - float(ref)) > 1e-6:
+        raise ValueError(
+            "The CAS energy does not match the conventional-integral Hamiltonian"
+        )
+
+
+def select_orbitals(mc, *, frozen=0, core_threshold=0.0, virtual_threshold=1.0):
+    """Inspect first-order core and virtual selection before the rank-four solve.
+
+    Each percentage limits discarded cumulative density weight. The initial
+    frozen prefix and active columns are preserved. The returned MO array
+    starts with all frozen orbitals, including the newly discarded core.
+    """
+    c = _orbitals(mc, frozen)
+    nc, na = mc.ncore, mc.ncas
+    thresholds = core_threshold, virtual_threshold
+    check_space(
+        mc.mol.nao, nc - frozen, na, c.shape[1] - nc - na, thresholds, mc.max_memory
+    )
+    e, core_h = _core_hamiltonian(mc, c, nc)
+    ca = c[:, nc : nc + na]
+    h = ca.T @ core_h @ ca
+    eri = ao2mo.restore(1, ao2mo.kernel(mc.mol, ca, max_memory=mc.max_memory), na)
+    w = eri.transpose(0, 2, 1, 3)
+    dm, pair = _ensemble(mc, h, w, 0, na)
+    _check_energy(mc, e + np.sum(h * dm) + 0.5 * np.sum(w * pair))
+    return choose(mc, c, frozen, core_h, dm, pair, w, thresholds)
 
 
 def _spaces(n, nc, no, ne, roots, level):
@@ -245,6 +334,7 @@ def kernel(
     singular_pt=0.0,
     u_threshold=0.05,
     ccpt_singles="orca7",
+    orbital_selection=None,
 ):
     """Compute state-universal MR-EOM spectra from a solved CAS reference.
 
@@ -254,6 +344,8 @@ def kernel(
     singular_pt>0 holds low-occupation active T pairs at a projected EKT estimate.
     u_threshold selects active hole pairs for U. This small-space solver
     uses exact molecular integrals and at most seven unfrozen spatial MOs.
+    orbital_selection=(core_percent, virtual_percent) enables the first-order
+    selection before applying that size limit.
     """
     if level not in _CLASSES:
         raise ValueError("level must be T, SXD or U")
@@ -263,6 +355,8 @@ def kernel(
         not isinstance(max_cycle, Integral)
         or isinstance(max_cycle, bool)
         or max_cycle <= 0
+        or not isinstance(tol, Real)
+        or isinstance(tol, bool)
         or not np.isfinite(tol)
         or tol <= 0
     ):
@@ -273,7 +367,23 @@ def kernel(
         )
     if ccpt and singular_pt:
         raise ValueError("singular_pt is only defined for iterative T")
-    e, h, w = _integrals(mc, frozen)
+    selection = None
+    if orbital_selection is not None:
+        if (
+            not isinstance(orbital_selection, (tuple, list))
+            or len(orbital_selection) != 2
+        ):
+            raise ValueError(
+                "orbital_selection must contain core and virtual percentages"
+            )
+        selection = select_orbitals(
+            mc,
+            frozen=frozen,
+            core_threshold=orbital_selection[0],
+            virtual_threshold=orbital_selection[1],
+        )
+        frozen = selection.frozen
+    e, h, w = _integrals(mc, frozen, selection.mo_coeff if selection else None)
     n, nc = len(h), mc.ncore - frozen
     no = nc + mc.ncas
     ne = 2 * nc + sum(mc.nelecas)
@@ -282,10 +392,7 @@ def kernel(
     g = Algebra(n, d, pair)
     km = g.normal([np.array([e]), g.one(h), g.two(w)])
     reference = float(km[0][0])
-    if abs(reference - float(mc.e_tot)) > 1e-6:
-        raise ValueError(
-            "The CAS energy does not match the conventional-integral Hamiltonian"
-        )
+    _check_energy(mc, reference)
     t = Transform(g, km, nc, no)
     steps = []
     for name in _CLASSES:
@@ -312,5 +419,15 @@ def kernel(
     eri = bare[2][g.iab].transpose(0, 2, 1, 3)
     states, dimensions, cas = _diagonalize(spaces, constant, h1, eri)
     return Result(
-        level, ccpt, reference, tuple(steps), states, dimensions, cas, constant, h1, eri
+        level,
+        ccpt,
+        reference,
+        tuple(steps),
+        states,
+        dimensions,
+        cas,
+        constant,
+        h1,
+        eri,
+        selection,
     )

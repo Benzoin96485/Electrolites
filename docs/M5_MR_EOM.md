@@ -4,7 +4,8 @@
 sequences on a solved real, restricted molecular CASCI or CASSCF reference.
 It is designed for small systems and for checking amplitude equations. The
 cost of explicitly representing the four-body algebra currently limits the
-correlated space to 2–7 spatial orbitals. The largest observed difference in a
+correlated space to 2–7 spatial orbitals **after** optional selection. The
+selection itself can use a larger orbital basis. The largest observed difference in a
 final root against ORCA 7.0.0 is 337 μEh for iterative SXD. The section on
 the H5 controls separates the residual and diagonalization effects.
 
@@ -54,6 +55,64 @@ arrays in `mc.ci`. All requested EOM spins share the same amplitudes.
 potential and energy are included exactly. The code checks orthogonality,
 normalization, the active CI eigenvectors and the CAS energy against the
 conventional-integral Hamiltonian.
+
+### Core and virtual orbital selection
+
+The optional selection follows [ORCA 7, section 3.23.5](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/mreom.html)
+Eqs. (3.182)–(3.187). This example runs from a source checkout using an
+archived ORCA CASSCF orbital basis. It deliberately uses large percentages
+to exercise the code on the eight-orbital H8 chain.
+
+```python
+import json
+from benchmarks.mr_eom_selection import DATA, reference
+from electrolites import mr_eom
+
+mc = reference("H8", json.loads(DATA.read_text()))
+window = mr_eom.select_orbitals(mc, core_threshold=20, virtual_threshold=20)
+print(window.ncorrelated, window.frozen)
+print(window.core.discarded_percent, window.virtual.discarded_percent)
+r = mr_eom.kernel(mc, {0: 3, 1: 1}, level="T", ccpt=True,
+                  orbital_selection=(20, 20))
+print(r.e_tot)
+```
+
+`kernel` leaves the orbital space unchanged by default. The separate
+`select_orbitals` diagnostic defaults to (0, 1) percent and returns the
+same `Selection` structure as `r.selection` in a selected calculation.
+It forms the active block of the Hamiltonian and the three integral blocks
+needed for first-order doubles. EKT ionization and attachment modes enter
+the denominators before either cutoff is applied. No full four-index
+tensor over the original MO space is required.
+
+For each space, the T contribution and the S or S+U contribution to the
+selection density are rescaled to equal trace. If only one contribution
+exists, that one determines the spectrum. A zero trace in both leaves the
+space intact. `core` and `virtual` each report the ascending eigenvalues,
+cumulative percentages, number discarded and retained size. The algorithm
+discards the largest prefix whose cumulative weight lies strictly below
+the requested percentage in $[0,100)$. Within roundoff it treats equality
+as retained. A tie at the boundary, within $10^{-9}$ times the spectral
+radius, retains the full degenerate group.
+
+The original frozen prefix and active columns stay unchanged. Newly
+discarded occupied modes follow the original frozen prefix in `mo_coeff`.
+They are doubly occupied in the reference and frozen in the correlated
+calculation. The discarded virtuals are removed. The code verifies the
+active eigenstates and reference energy before and after selection. It
+never alters the supplied CAS object. The selected Hamiltonian acts on
+`window.mo_coeff[:, window.frozen:]`. A change in `frozen` in the initial
+reference changes which orbitals enter the selection densities.
+
+`mc.max_memory` in MB bounds separate storage estimates for selection and
+the rank-four calculation. The first counts AO matrices and the three
+active-containing doubles blocks. The second counts spin-conserving
+coefficients, sparse spectator maps and dense diagonalization arrays.
+These are conservative array budgets. They do not enforce a process RSS
+limit or include all third-party workspace. Exceeding a budget raises
+`MemoryError`. An oversized selected space raises `ValueError` without
+adjusting a cutoff automatically. The diagnostic can still inspect the
+window before the rank-four step.
 
 ## Operator and metric conventions
 
@@ -133,6 +192,30 @@ SXD. The 3p1h and 4p coefficients retain bare integrals. The extra active
 term and decoupling choices are empirical compatibility conventions.
 The comparison cannot determine their origin inside ORCA.
 
+### Mixed doubles and the order of the occupied indices
+
+The [Lechner et al. supplement, page 2](https://doi.org/10.6084/m9.figshare.14784359.v1)
+gives the EKT-IP formula for mixed active–inactive T doubles in Eqs. (1)–(2).
+Its Eq. (3) writes the spin-flip and spectator amplitudes as equal. The
+operator definitions in [the article, Eq. (14)](https://doi.org/10.1080/00268976.2021.1939185)
+order their occupied indices differently. With an active hole $t$, inactive
+hole $i$, active particle $u$ and virtual $a$, the code uses the same
+EKT-IP/EA denominators for X and D, and separate transformed matrix
+elements $\tilde H_{au,ti}$ and $\tilde H_{au,it}$. Interchanging $t,i$
+at fixed $a,u$ changes the numerator in general.
+
+On H5 the CCPT magnitudes for $(a,u,t,i)=(3,2,2,1)$ in zero-based
+indexing are 0.036860 and 0.014300 in the two orders printed by ORCA 7.
+The separate-numerator calculation gives 0.03686049 and 0.01430001.
+The same convention recovers all 48 printed SXD magnitudes on H5, H5-B
+and H5-C to their displayed precision. A literal equality of the two
+amplitudes in this convention fails that control. The supplement does
+not specify the additional active singles term or the iterative SXD
+residual. `tests/test_mr_eom_perturbative.py` also builds the charged
+CAS(2,2) Hamiltonians on actual electron-removal and attachment vectors,
+then solves the mixed T, X and D equations in a rotated MO basis without
+using the production EKT eigenvectors.
+
 ## Validation and limitations
 
 `benchmarks/data/mr_eom_orca7.json` holds 41 completed ORCA 7.0.0
@@ -200,12 +283,50 @@ input. An additional approximation, a different equation convention or an
 implementation difference could explain the remaining disagreement. A
 specific ORCA defect has not been established.
 
+### Selection controls
+
+`benchmarks/data/mr_eom_selection_orca7.json` adds 20 normal ORCA 7.0.0
+runs, including three unselected references. All 17 selection runs agree
+on the density eigenvalues within $5.1\times10^{-9}$ and on the cumulative
+percentages within $5.1\times10^{-7}$ percentage points. The 15 equal-window
+solves within the size limit have maximum absolute final-root errors of
+0.0026 μEh for T|T† and 1.46 μEh for U-CCPT. The cases include singlet
+state averaging, an open-shell doublet, independent truncation of either
+window and a chemically frozen carbon 1s orbital.
+
+Two selection runs need separate treatment.
+
+* H6/6-31G at (0, 10) retains eight correlated MOs. Its spectrum of
+  selection weights is reproducible, while the solver rejects this size.
+* LiH/STO-3G at (0, 30) splits a degenerate pair in ORCA. The first two
+  virtual eigenvalues both print as 0.00337563, with cumulative percentages
+  23.581947 and 47.163894. ORCA keeps two of three virtuals. Electrolites
+  keeps all three to preserve the full π subspace. Manually retaining one
+  π component at either of two angles plus the σ virtual reproduces all
+  four ORCA roots within $3\times10^{-10}$ Eh. At 50% both programs
+  discard both π components. The 30% difference is a boundary convention.
+
+Agreement for a selected window says little about **truncation error**.
+For the deliberately severe cutoffs below, ORCA T|T†-CCPT gives these
+changes in the lowest singlet relative to the same unselected reference.
+
+| System | Core, virtual cutoffs (%) | Correlated MOs | Energy shift (mEh) |
+| --- | ---: | ---: | ---: |
+| H8/STO-3G | 20, 20 | 8 → 6 | +17.2074 |
+| H6/6-31G | 0, 20 | 12 → 7 | +22.0172 |
+| Distorted CH4/STO-3G, C 1s frozen | 45, 35 | 8 → 6 | +36.3583 |
+
+Use a threshold series and inspect reference weights and state character
+before drawing spectroscopic conclusions. Root order can change. The
+replay reports index-wise differences without inferring state identities.
+
 ### Reproduction
 
 ```sh
-python -m pytest -q tests/test_mr_eom.py
+python -m pytest -q tests/test_mr_eom*.py
 python benchmarks/mr_eom.py
 python benchmarks/mr_eom_fock.py
+python benchmarks/mr_eom_selection.py
 ```
 
 For new ORCA jobs use a fresh scratch directory. Run `python benchmarks/mr_eom.py
@@ -214,6 +335,10 @@ directory. For normal terminations also run `orca_2mkl case -molden`.
 `python benchmarks/mr_eom.py --extract DIR --data new.json` validates
 the version, inputs, common orbitals and root ordering. Compare with
 `python benchmarks/mr_eom.py --data new.json`.
+The same three commands work with `mr_eom_selection.py` for the selection
+archive. The smaller systems reuse the unselected orbitals from
+`mr_eom_orca7.json`. H8, H6/6-31G and CH4 have separate unselected jobs
+in the selection archive.
 
 The implementation currently excludes transition properties, gradients,
 spin–orbit coupling, custom excitation classes, complex orbitals and GPU
