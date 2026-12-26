@@ -6,6 +6,7 @@ block at a time and never constructs a global (ia|jb) tensor.
 """
 
 from dataclasses import dataclass, field
+from math import comb
 from numbers import Integral, Real
 from time import perf_counter
 
@@ -16,11 +17,18 @@ from pyscf.lib import logger
 
 from . import caspt2_gpu as cas
 from ._localize import _joint_diagonalize
+from ._nevpt2_active import ActivePlan, active_plan, host_strings
 from ._nevpt2_domains import Domains, Exchange, Dipoles
 from ._nevpt2_local_ri import SparseExchange, SparsePlan
-from ._nevpt2_pairs import Equation, channels, host_strings
+from ._nevpt2_pairs import Equation, channels
 
-__all__ = ["dlpno_nevpt2", "LocalNEVPT2Result"]
+__all__ = ["dlpno_nevpt2", "LocalNEVPT2Result", "ActivePlan"]
+
+_PRESETS = {
+    "LoosePNO": (1e-7, 2e-2),
+    "NormalPNO": (1e-8, 1e-2),
+    "TightPNO": (1e-9, 5e-3),
+}
 
 
 @dataclass
@@ -50,6 +58,9 @@ class LocalNEVPT2Result:
     skipped: tuple
     timings: dict
     active_backend: str
+    active_plan: ActivePlan
+    preset: str | None
+    g_domains: str
     fock_core: np.ndarray = field(repr=False)
     localized: np.ndarray = field(repr=False)
     spaces: dict = field(repr=False)
@@ -63,7 +74,18 @@ class LocalNEVPT2Result:
         return self.e_ref + self.e_corr
 
 
-def _reference(mc, nfrozen, root, localize, thresh, max_cas, backend, timings):
+def _reference(
+    mc,
+    nfrozen,
+    root,
+    localize,
+    thresh,
+    max_cas,
+    backend,
+    timings,
+    g_domains,
+    correlated_core,
+):
     start = perf_counter()
     n, ne = int(mc.ncas), tuple(int(k) for k in mc.nelecas)
     if not 1 <= n <= max_cas or not sum(ne):
@@ -74,6 +96,10 @@ def _reference(mc, nfrozen, root, localize, thresh, max_cas, backend, timings):
     ncore = int(mc.ncore)
     if not 0 <= nfrozen <= ncore:
         raise ValueError("nfrozen must lie between 0 and ncore")
+    if correlated_core > ncore - nfrozen:
+        raise ValueError(
+            "correlated_core exceeds the number of unfrozen inactive orbitals"
+        )
     s = mc.mol.intor_symmetric("int1e_ovlp")
     if not np.allclose(mo.T @ s @ mo, np.eye(mo.shape[1]), atol=1e-7, rtol=0):
         raise ValueError("the supplied orbitals are not orthonormal")
@@ -81,8 +107,18 @@ def _reference(mc, nfrozen, root, localize, thresh, max_cas, backend, timings):
     if not 0 <= root < len(states) or states[root] is None:
         raise ValueError("the requested CASCI root is unavailable")
     ci = np.asarray(states[root])
-    if np.iscomplexobj(ci) or ci.ndim != 2 or not np.linalg.norm(ci) > 0:
+    if (
+        np.iscomplexobj(ci)
+        or ci.ndim != 2
+        or not np.isfinite(ci).all()
+        or not np.linalg.norm(ci) > 0
+    ):
         raise ValueError("need a real, nonzero CI vector in determinant form")
+    plan = active_plan(n, ne, mc.max_memory, backend)
+    if ci.shape != tuple(comb(n, k) for k in ne):
+        raise ValueError(
+            "CI vector dimensions must match the active orbitals and electrons"
+        )
     ci = cas.spin_project(ci, n, ne)[0]
     a = mo[:, ncore : ncore + n]
     v = mo[:, ncore + n :]
@@ -90,7 +126,12 @@ def _reference(mc, nfrozen, root, localize, thresh, max_cas, backend, timings):
     if localize and c.shape[1] > 1:
         with mc.mol.with_common_orig(mc.mol.atom_coords().mean(axis=0)):
             r = mc.mol.intor_symmetric("int1e_r", comp=3)
-        c = c @ _joint_diagonalize(c.T @ r @ c, 1e-11, 96, "Boys")
+        c = c.copy()
+        for block in (c[:, :correlated_core], c[:, correlated_core:]):
+            if block.shape[1] > 1:
+                block[:] = block @ _joint_diagonalize(
+                    block.T @ r @ block, 1e-11, 96, "Boys"
+                )
     core = mo[:, :ncore]
     d = 2 * core @ core.T
     # The DF exchange builder can use the exact low-rank factors of a
@@ -122,16 +163,18 @@ def _reference(mc, nfrozen, root, localize, thresh, max_cas, backend, timings):
     timings["reference"] = perf_counter() - start
     start = perf_counter()
     if backend == "gpu":
-        strings, e_act = cas.dyall_strings(ci, h, g, n, ne)
+        strings, e_act = cas.dyall_strings(
+            ci, h, g, n, ne, max_bytes=plan.workspace_bytes
+        )
     else:
-        strings = host_strings(ci, h, g, n, ne)
+        strings = host_strings(ci, h, g, n, ne, plan)
     eqs = {}
     for k in cas.CLASSES:
         model = channels(k, strings, h, g, e_act, thresh, backend)
-        groups = model.by_energy() if k == "G" else [model]
+        groups = model.by_energy(g_domains == "root") if k == "G" else [model]
         eqs[k] = [Equation(k, m, fc) for m in groups]
     timings["active"] = perf_counter() - start
-    return float(e_core + e_act), s, c, a, v, h_in, fc, fv, eqs
+    return float(e_core + e_act), s, c, a, v, h_in, fc, fv, eqs, plan
 
 
 def _inactive(key, n, k, pao, B, E, H, bound=False):
@@ -250,6 +293,8 @@ def _build(
     domains,
     exchange,
     t_cut_pno,
+    correlated_core,
+    t_cut_pno_core,
     pairs,
     t_cut_sc,
     extend_diagonal,
@@ -302,9 +347,13 @@ def _build(
         use_e = bool(surviving) and (len(surviving) < len(directions) or keep("E", e))
         if not use_h and not use_e and i != j:
             continue
-        density = trial.density() if t_cut_pno else None
+        # Inactive pairs are packed with i <= j. Tighten both H/E and
+        # the diagonal source for D when either hole belongs to the core.
+        # The active removal class G uses its ordinary cutoff.
+        pair_cut = t_cut_pno * (t_cut_pno_core if i < correlated_core else 1.0)
+        density = trial.density() if pair_cut else None
         if use_h or use_e:
-            pno = pao.truncate(density, t_cut_pno)
+            pno = pao.truncate(density, pair_cut)
             if use_h:
                 H.keep(trial, pno)
             if use_e and E.ordered:
@@ -316,7 +365,7 @@ def _build(
             elif use_e:
                 E.keep(e, pno)
         if i == j:
-            singles[i] = pao, pao.truncate(density, 0.01 * t_cut_pno)
+            singles[i] = pao, pao.truncate(density, 0.01 * pair_cut)
 
     for i in range(nc):
         key = (i,)
@@ -367,29 +416,42 @@ def dlpno_nevpt2(
     *,
     root=0,
     nfrozen=0,
+    correlated_core=0,
     localize=True,
     auxbasis=None,
-    t_cut_pno=1e-8,
-    t_cut_do=1e-2,
-    t_cut_doij=0.0,
+    preset=None,
+    g_domains=None,
+    t_cut_pno=None,
+    t_cut_pno_core=1e-2,
+    t_cut_do=None,
+    t_cut_doij=None,
     t_cut_mkn=1e-3,
     t_cut_pre=1e-6,
-    pao_tol=1e-9,
+    pao_tol=None,
     thresh=1e-6,
     pno_correction=True,
     conv_tol=1e-10,
     max_cycle=100,
-    max_cas=6,
+    max_cas=10,
     return_spaces=False,
     active_backend="cpu",
     ri_storage="auto",
-    t_cut_fock=0.0,
+    t_cut_fock=None,
     t_cut_sc=0.0,
-    extend_diagonal=False,
-    t_cut_multipole=0.0,
+    extend_diagonal=None,
+    t_cut_multipole=None,
 ):
     """Local PC-NEVPT2 on a real restricted PySCF CASCI/CASSCF root.
 
+    preset='LoosePNO', 'NormalPNO' or 'TightPNO' uses the numerical
+    settings calibrated against ORCA 7.0.0. Explicit options override
+    preset defaults. With preset=None, use the original local defaults.
+    g_domains='energy' uses a common PNO space for degenerate G removal
+    roots. 'root' builds separate spaces as in the preset comparisons.
+    correlated_core is the number of leading unfrozen doubly occupied
+    orbitals to localize separately from the valence orbitals. For any
+    inactive pair involving such an orbital, multiply the H, E and D
+    occupation cutoffs by t_cut_pno_core. G uses t_cut_pno unchanged.
     auxbasis selects RI exchange, otherwise use direct AO exchange or
     the DF reference's own auxiliary basis. t_cut_do selects normalized
     PAO domains by differential overlap, t_cut_mkn selects fitting
@@ -402,6 +464,9 @@ def dlpno_nevpt2(
     approximation. conv_tol is the 2-norm tolerance on each residual.
     return_spaces retains the local columns in the input virtual MO basis.
     active_backend='gpu' uses the folded GPU FIC-NEVPT2 active contractions.
+    Both active backends block determinant vectors subject to mc.max_memory.
+    active_plan reports column counts and array estimates. max_cas controls
+    an additional user limit on the number of active orbitals.
     Localization, external integrals and the pair solver stay on the host.
     ri_storage='auto' uses block-sparse local RI when both PAO and fitting
     domains are enabled and the planned factors need fewer elements than
@@ -421,6 +486,28 @@ def dlpno_nevpt2(
     """
     total = perf_counter()
     timings = {}
+    named = preset is not None
+    if named and (not isinstance(preset, str) or preset not in _PRESETS):
+        raise ValueError("preset must be LoosePNO, NormalPNO or TightPNO")
+    pno, do = _PRESETS[preset] if named else (1e-8, 1e-2)
+    if t_cut_pno is None:
+        t_cut_pno = pno
+    if t_cut_do is None:
+        t_cut_do = do
+    if t_cut_doij is None:
+        t_cut_doij = 1e-5 if named else 0.0
+    if t_cut_fock is None:
+        t_cut_fock = 1e-5 if named else 0.0
+    if t_cut_multipole is None:
+        t_cut_multipole = 1e-6 if named else 0.0
+    if pao_tol is None:
+        pao_tol = 1e-8 if named else 1e-9
+    if extend_diagonal is None:
+        extend_diagonal = named
+    if g_domains is None:
+        g_domains = "root" if named else "energy"
+    if g_domains not in ("energy", "root"):
+        raise ValueError("g_domains must be 'energy' or 'root'")
     if active_backend not in ("cpu", "gpu"):
         raise ValueError("active_backend must be 'cpu' or 'gpu'")
     if ri_storage not in ("auto", "dense", "sparse"):
@@ -430,6 +517,7 @@ def dlpno_nevpt2(
     for name, x in (
         ("root", root),
         ("nfrozen", nfrozen),
+        ("correlated_core", correlated_core),
         ("max_cycle", max_cycle),
         ("max_cas", max_cas),
     ):
@@ -437,6 +525,7 @@ def dlpno_nevpt2(
             raise ValueError(f"{name} must be a nonnegative integer")
     for name, x in (
         ("t_cut_pno", t_cut_pno),
+        ("t_cut_pno_core", t_cut_pno_core),
         ("t_cut_do", t_cut_do),
         ("t_cut_doij", t_cut_doij),
         ("t_cut_mkn", t_cut_mkn),
@@ -462,8 +551,17 @@ def dlpno_nevpt2(
         ri_storage = "direct"
     elif ri_storage == "auto" and not (t_cut_mkn and t_cut_do):
         ri_storage = "dense"
-    e_ref, s, c, a, v, h_in, fc, fv, eqs = _reference(
-        mc, nfrozen, root, localize, thresh, max_cas, active_backend, timings
+    e_ref, s, c, a, v, h_in, fc, fv, eqs, active = _reference(
+        mc,
+        nfrozen,
+        root,
+        localize,
+        thresh,
+        max_cas,
+        active_backend,
+        timings,
+        g_domains,
+        correlated_core,
     )
     start = perf_counter()
     internal = np.column_stack([c, a])
@@ -511,6 +609,8 @@ def dlpno_nevpt2(
         domains,
         exchange,
         t_cut_pno,
+        correlated_core,
+        t_cut_pno_core,
         pairs,
         t_cut_sc,
         extend_diagonal,
@@ -593,6 +693,9 @@ def dlpno_nevpt2(
         dense_ri_entries=dense_entries,
         timings=timings,
         active_backend=active_backend,
+        active_plan=active,
+        preset=preset,
+        g_domains=g_domains,
         fock_core=fc,
         localized=c,
         spaces=spaces,
