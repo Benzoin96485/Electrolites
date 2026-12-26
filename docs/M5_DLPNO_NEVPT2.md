@@ -197,7 +197,7 @@ use `preset=None` and zero PNO, DO and MKN cutoffs as above.
 
 `t_cut_multipole` defaults to zero. A positive value in Eh applies
 class-specific dipole screening to A, B, E and G independently of DOI.
-Only H requires both the DOI condition and its separate dipole test.
+H requires both the DOI condition and its separate dipole test.
 The code skips the integral block when H, B and both E directions
 have all been screened. `multipole_skipped` records each ordered key
 and its estimate, using packed keys for H. `dipole_tail` sums all dipole estimates
@@ -208,6 +208,15 @@ and transition moments $d,e$,
 K_\mathrm{test}=\frac{2|d||e|}{R^3},\qquad
 K_\mathrm{tail}=\frac{d\cdot e-3(d\cdot\hat R)(e\cdot\hat R)}{R^3}.
 ```
+
+D uses the explicit local equations by default. A positive `t_cut_d`
+in Eh and a positive `t_cut_doij` enable a separate
+[neutral transition-density model](M5_DLPNO_NEVPT2_D.md).
+`d_model_bounds` bounds its dipole estimates for eligible holes.
+The bound excludes the effects of omitted exchange, higher multipoles
+and inter-hole coupling. `t_cut_sc` remains an independent option.
+When all three A, D and G tests discard the same hole, the code skips
+its one-hole integral block.
 
 For A and B the test propagates absolute values through the active map.
 For A, each
@@ -826,8 +835,10 @@ consistency and class sums.
 - The controls isolate PNO truncation, PAO and fitting choices and the
   A/B/E/G/H multipole step. The [methylene and water study](M5_DLPNO_NEVPT2_H.md)
   includes 6 to 81 atoms, two distinct H discrepancies, bounds and
-  replay instructions. The D dipole rule and general deep-core
-  assignments remain open.
+  replay instructions. The [mass controls](M5_DLPNO_NEVPT2_D.md)
+  constrain the PAO domain used for D and reproduce an isolated-hole
+  failure. The exact ORCA D selection and correction as well as general
+  deep-core assignments remain open.
 
 The method follows ORCA 7 manual §3.18.3 and
 [Guo, Sivalingam, Valeev and Neese, J. Chem. Phys. 144, 094111 (2016)](https://doi.org/10.1063/1.4942769),

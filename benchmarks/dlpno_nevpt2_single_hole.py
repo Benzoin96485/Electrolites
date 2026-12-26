@@ -62,8 +62,9 @@ class SingleHole:
         occ = fc[np.ix_(ix, ix)]
         screened = np.where(mask | (abs(occ) >= 1e-5), occ, 0.0)
         self.a = mask * (all_p.T @ fv @ all_p) - screened * (all_p.T @ all_p)
-        # Mulliken ordering for the case generator's 24 AOs per fragment.
-        pop = (c * (s @ c)).reshape(-1, 24, nc).sum(axis=1)
+        # Methylene, then three atoms per water or a single helium atom.
+        starts = mc.mol.aoslice_by_atom()[::3, 2]
+        pop = np.add.reduceat(c * (s @ c), starts, axis=0)
         if min(pop.max(axis=0)) < 0.98:
             raise ArithmeticError("ambiguous inactive fragment labels")
         self.fragments = pop.argmax(axis=0)
