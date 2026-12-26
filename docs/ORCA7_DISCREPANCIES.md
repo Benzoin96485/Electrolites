@@ -2731,6 +2731,14 @@ tracks the initial energy sum of 3,351 pairs retaining no PNOs,
 distinguish the two effects and leave their internal cause open.
 Electrolites checks PAO coverage and counts the tail once.
 
+In [four all-electron iron controls](M5_DLPNO_NEVPT2_METALS.md#frozen-semicore-and-all-electron-results)
+the H discrepancy also agrees with the signed sum over zero-rank
+pairs to within 0.1 nEh. It vanishes at `TCutPNO 0`. A separate
+[FeO screening difference](M5_DLPNO_NEVPT2_METALS.md#flat-boys-directions-in-feo)
+was traced to a flat Boys direction in Electrolites. Refining the
+localization to a maximum restores the ORCA negative curvature and
+the same B selection.
+
 ## DLPNO-NEVPT2 isotope dependence and a separate He abort
 
 In [CH₂ and water at 7 Å](M5_DLPNO_NEVPT2_D.md#what-changes-in-orca-at-fixed-nuclei),
