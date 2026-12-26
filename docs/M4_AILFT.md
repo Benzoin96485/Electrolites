@@ -66,12 +66,30 @@ functions with $M=S$. The parameters minimize
 
 $$ \sum_S \lVert H^S_{CI} - H^S_{LF} \rVert_F^2 . $$
 
-This is linear. Each multiplet counts once, and all matrix elements count,
+This is linear, and it is Eq. (9) of Atanasov et al., whose sum also runs over all pairs of states. Each multiplet counts once, and all matrix elements count,
 including both triangles. The sum does not depend on the many-electron basis
 or on the phases of CI vectors. A singular value decomposition finds the
 parameter combinations that the chosen states leave open. Those parameters are
 returned as NaN and named in `undetermined`. Examples are $F^2$, $F^4$ for d¹
 and d⁹, and all but $B$ for the high-spin states of d².
+
+**Fit to energies.** The numbers in the application part of that chapter come from another fit:
+the parameters were fitted to the state energies, not to the matrix. Do not compare them directly
+with this module. For CrF₄ and CrCl₄ an unweighted fit of the ten printed multiplet energies to
+the eigenvalues of `ligand_field_matrix` returns the printed $10Dq$, $B$, $C$ and standard deviation within
+1 cm⁻¹:
+
+| Case | $10Dq$ | $B$ | $C$ | σ |
+|---|---:|---:|---:|---:|
+| CrF₄, CASSCF | 11076 | 1019 | 3649 | 544 |
+| CrF₄, NEVPT2 | 13548 | 925 | 2786 | 1072 |
+| CrCl₄, CASSCF | 8581 | 931 | 3016 | 733 |
+
+For our CASSCF states of CrF₄ (1.717 Å, def2-TZVP) this fit gives 11170, 1023 and 3666 cm⁻¹, and the
+matrix fit of the module 11130, 973 and 3768 cm⁻¹. The state energies themselves are up to 0.9 % above the printed CASSCF
+values. ORCA 7 gives the same energies as this module (0.1 cm⁻¹), and with ZORA all are within 0.4 % of the printed
+values. The printed NEVPT2 energies are not reproduced: ³T₂ is 14455 cm⁻¹ there, 13401 to
+13483 cm⁻¹ in ORCA 7 and 13476 to 13496 cm⁻¹ here. We do not know the reason.
 
 **F0.** At fixed $n$, $F^0$ and the trace of $V$ have the same effect, so
 $F^0 = \sum_{pq}(pp|qq)/(2l+1)^2$ is taken from the active integrals.
@@ -126,7 +144,7 @@ divided by $\sqrt{N-1}$. The last one is the most useful.
 
 ## Validation
 
-`python -m pytest tests/test_ailft.py` runs ten tests in about 30 s on 4 threads.
+`python -m pytest tests/test_ailft.py` runs 13 test cases in about 15 s.
 
 - The angular tensors reproduce all two-electron integrals of a single d or f
   function from libcint to 1e-12. The d² and f² (triplet) term energies and
@@ -173,7 +191,8 @@ in our code reproduces ORCA:
    intervals. For d⁸ their ratios are 0.7527, 4.492 and 5.805 (off-diagonal
    $V$, $F^2$ and $F^4$ over diagonal $V$). The lower triangle gives the same
    values, and the full matrix gives 0.5601, 3.921 and 5.260. The result
-   of this choice depends on the many-electron basis, so we do not use it.
+   of this choice depends on the many-electron basis, so we do not use it. Eq. (9) of
+   Atanasov et al. sums over the full matrix, as here.
 2. **Axes in the active space.** The orbitals of both programs span the same
    space but differ by rotations of up to 4e-3. The ORCA rule is
    not established. For NiW₂ neither our alignment nor the eigenfunctions of
@@ -238,7 +257,9 @@ NEVPT2 parameters of high-symmetry systems therefore vary between runs, by about
 
 - The original definition is in M. Atanasov, D. Ganyushin, K. Sivalingam, F. Neese,
   *Structure and Bonding* (2012), [DOI 10.1007/430_2011_57](https://doi.org/10.1007/430_2011_57).
-  We could not access it. The code follows the ORCA 7.0 manual, section
+  Eqs. (5) and (9) define the linear model and the fit. The signs of $H^{eff}$ and of the solution in Eqs. (10) to (16)
+  do not follow from Eq. (9): $b_k=\sum H^{(k)}(H^{eff}-H^{(0)})$ and $p=A^{-1}b$ do.
+  The code was written before from the ORCA 7.0 manual, section
   3.15.16, the open article below and the derivation above.
 - Extended Active Space Ab Initio Ligand Field Theory, *Inorg. Chem.*,
   [DOI 10.1021/acs.inorgchem.4c03893](https://doi.org/10.1021/acs.inorgchem.4c03893),

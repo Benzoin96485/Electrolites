@@ -421,6 +421,25 @@ def host_transition_strings(ci_bra, ci_ket, norb, nelec):
     return out
 
 
+def host_dyall_strings(civec, h1, g, norb, nelec):
+    """``dyall_strings`` with NumPy, for small active spaces."""
+    from electrolites.fic_mrci import _Strings
+    c = np.ascontiguousarray(civec, dtype=np.float64)
+    h1, g = np.asarray(h1), np.asarray(g)
+    st = _Strings(c, h1, g, norb, nelec, np)
+    out = {k: st(k) for k in (('E',), ('E', 'E'), ('E', 'E', 'E'), ('H', 'E'),
+                              ('H', 'E', 'E'), ('E', 'H', 'E'), ('E', 'H', 'E', 'E'))}
+    eh = out['H',] = float(st(('H',)))
+    # Y_fx = sum_y E_xy W_fy, W_fy = sum_wz (wz|fy) E_wz; <E_ab E_cd Y_fx>
+    t = st._right(('E',))
+    w = np.einsum('wzfy,wzij->fyij', g, t)
+    y = np.array([[sum(st.sp.apply(x, j, w[f, j]) for j in range(norb))
+                   for x in range(norb)] for f in range(norb)])
+    ey = np.array([[st.sp.apply(p, q, y) for q in range(norb)] for p in range(norb)])
+    out['E', 'E', 'Y'] = np.einsum('baij,cdfxij->abcdfx', t, ey)
+    return out, eh
+
+
 def _apply_h(vecs, h1, g, norb, nelec, out=None):
     """H vecs for the active Hamiltonian (one-electron h1, ERIs g),
     vecs (m, na, nb) on the device: the GPU sigma build of ``fci_gpu``

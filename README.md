@@ -233,6 +233,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [HF-3c, PBEh-3c, B3LYP-3c](docs/M6_COMPOSITE_3C.md) | `composite_3c` [E] | Energies, gradients and Hessians. HF-3c lacks a few elements |
 | [Nonorthogonal SCF states](docs/M3_NONORTHOGONAL_STATES.md) | `nonorthogonal` [E] | Transition moments, NOCI and Mulliken–Hush couplings between ΔSCF states |
 | [MOIST continuum models](docs/M3_MOIST.md) | `moist` [E] | Eight models on the SvdW-DROP cavity, GSOLV and gradients |
+| [Isodensity cavity and nonelectrostatic terms](docs/M3_CAVITY_TERMS.md) | `isodensity`, `nonelectrostatic` [E] | Self-consistent cavity, cavitation and dispersion, energies and gradients |
 | [openCOSMO-RS](docs/M6_COSMORS.md) | `cosmors` [E] | σ-profiles, activity coefficients and solvation free energies of neutral molecules |
 | [GFN-xTB and solvation](docs/M6_XTB.md) | `xtb.run(mol)` [E] | Native GFN, CPU tblite or external xtb, GFN0/1/2 and spGFN1/2, ALPB, ddCOSMO and CPCM-X. Analytic or explicit numerical gradients |
 | [GFN parameter exchange](docs/M6_GFN_PARAMETERS.md) | `gfn_parameters.write_parameters(...)` | Read and validate dxtb JSON or explicitly convert fresh ORCA 7.0.0 exports |
@@ -401,6 +402,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Polar surface area](docs/M1_POLAR_SURFACE.md) | `polar_surface` [E] | Atomic spheres or an isodensity surface |
 | [SCF response for EPR](docs/M3_EPR_RESPONSE.md) | `epr_response` [E] | g tensors, hyperfine SOC and gauge terms, zero-field splitting |
 | [Magnetic anisotropy](docs/M3_ANISO.md) | `aniso` [E] | Pseudospin Hamiltonians, crystal field, coupled centers |
+| [Magnetism of correlated CAS states](docs/M5_CAS_MAGNETIC.md) | `cas_magnetic` [E] | SOC, D, g, A, magnetization and susceptibility with NEVPT2, CASPT2, AC0, DCD-CAS(2) and MRCI |
 | [Exchange networks](docs/M3_EXCHANGE_ANALYSIS.md) | `exchange_analysis` [E] | Spin levels, projected hyperfine tensors, UCO overlaps and decomposition of J |
 | [Anharmonic vibrations](docs/M3_VPT2.md) | `anharmonic` [E] | VPT2, GVPT2 and NEARIR |
 | [NPA, NBO and NLMO](docs/M3_NBO.md) | `nbo` [E] | Donor–acceptor energies and deletions, 1985 definition |

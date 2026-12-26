@@ -218,11 +218,9 @@ They show how uncertain the large cases are: a factor of two or more.
   is not implemented here.
 - RHF and UHF variants of the method differ when PNOs are truncated. Do not
   subtract a restricted energy from an unrestricted one at finite thresholds.
-- The dipole energy of distant pairs is half of the value in the restricted
-  code. For two waters at 9 Å the distant pairs contribute -8.3e-7 exactly,
-  -7.4e-7 here and -1.54e-6 there. At 14 Å the numbers are -5.8e-8, -5.2e-8
-  and -1.06e-7. The restricted code counts each distant pair twice. It is not
-  changed here.
+- The dipole energy of distant pairs counts each pair once, as in the restricted code
+  ([DLPNO_DISTANT_PAIRS.md](DLPNO_DISTANT_PAIRS.md)). For two waters at 9 Å it is -7.4e-7, the exact
+  value is -8.3e-7. At 14 Å the numbers are -5.2e-8 and -5.8e-8.
 - Not tested: transition metals, diffuse basis sets, hidden symmetry breaking
   of the localization, and molecules above the sizes in the timing table.
 

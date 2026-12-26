@@ -226,10 +226,10 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
 | C01 | openCOSMO-RS | M6 | [openCOSMO-RS 24a](M6_COSMORS.md) for neutral molecules: σ-profiles, activity coefficients and solvation free energies. Mixtures against reference data, ions, Si and P were not checked. |
-| C02 | MOIST potentials, cavities, and GSOLV | M6 | [Eight continuum models, the SvdW-DROP cavity, GSOLV and gradients](M3_MOIST.md) on CPU and GPU. Isodensity and CFC cavities, nonelectrostatic terms and thermal GSOLV remain open. |
+| C02 | MOIST potentials, cavities, and GSOLV | M6 | [Eight continuum models, the SvdW-DROP cavity, GSOLV and gradients](M3_MOIST.md), and [the isodensity cavity with cavitation and dispersion terms](M3_CAVITY_TERMS.md), on CPU and GPU. The nonelectrostatic terms cover H, C, N and O. The CFC cavity, SES terms and thermal GSOLV remain open. |
 | C03 | DRACO dynamic radii | M6 | [DRACO radii and gradients](M6_DRACO.md), checked against the article. The element parameters are printed neither there nor in its supporting information, so the user supplies them. |
 | C04 | ALPB, ddCOSMO, CPCM-X for xTB | M6 | [ALPB, ddX COSMO, legacy xtb COSMO and GFN2 CPCM-X](M6_XTB.md), with matched gas controls. [In-tree GFN1/2 ALPB](M6_GFN_ALPB.md) on CPU and CUDA. Numerical derivatives for GFN0 solution, legacy COSMO and CPCM-X. |
-| C05 | pV and GOSTSHYP | M6 | [pV and GOSTSHYP](M3_PRESSURE.md) energies and gradients. The isodensity cavity remains open. |
+| C05 | pV and GOSTSHYP | M6 | [pV and GOSTSHYP](M3_PRESSURE.md) energies and gradients, also on the [isodensity cavity](M3_CAVITY_TERMS.md). Second-order response remains open. |
 | C06 | Continuum models beyond SCF and TDDFT | M3, M5 | [CASCI, CASSCF and SC-NEVPT2](M3_CAS_CPCM.md), and [MP2, double hybrids, RPA, CCSD(T) and EDA-NOCV](M3_SOLVENT_CORR.md). Coupled-cluster gradients, DLPNO, STEOM and nonequilibrium coupled cluster remain open. |
 
 ### D. MP2 and single-reference perturbation theory
@@ -306,7 +306,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | H10 | DCD-CAS | M5 | [DCD-CAS(2)](M5_DCDCAS.md) energies, SOC, SSC, D, g, hyperfine and magnetization for small active spaces. Gradients remain open. |
 | H11 | ct-MC-PDFT and variational long-range CAS/short-range DFT | M4, M5 | [Variational CAS-srDFT and complex-translated MC-PDFT](M4_CAS_SRDFT.md) energies. Gradients and response remain open. |
 | H12 | MC-RPA, XAS, NTOs and electric response | M4 | [Done for state-specific CASSCF](M4_MCRPA.md): excitations, transition orbitals, core window and polarizabilities. |
-| H13 | QDPT magnetism and correlated energies | M2, M3, M4, M5 | [CAS state mixing, g/ZFS, magnetic response and diagonal SC-NEVPT2](M2_CAS_QDPT.md), [spin–spin coupling](M2_CAS_SSC.md) and [MCD](M3_MCD.md). Higher-level energy adapters and correlated SOC operators remain open. |
+| H13 | QDPT magnetism and correlated energies | M2, M3, M4, M5 | [CAS state mixing, g/ZFS and magnetic response](M2_CAS_QDPT.md), [spin–spin coupling](M2_CAS_SSC.md), [MCD](M3_MCD.md), and [one interface](M5_CAS_MAGNETIC.md) for SOC, D, g, A, magnetization and susceptibility with NEVPT2, NEVPT3/4, CASPT2, AC0, DCD-CAS(2), MRCI and MRPT2. Density fitting and ECPs were not tested. |
 | H14 | AILFT and ESAILFT | M4 | [One-shell AILFT](M4_AILFT.md) with SOC and NEVPT2, [two-shell AILFT and ESAILFT](M4_AILFT_SHELLS.md). Three shells, two-shell orbital optimization and multistate PT2 remain open. |
 | H15 | CAS/RAS XAS, RIXS and XES | M4, M5 | [XAS, XES and RIXS](M4_CAS_XRAY.md) from CASCI and RASCI with SOC. Quadrupole intensity remains open. |
 | H16 | NEVPT2 unrelaxed densities and natural orbitals | M4 | [Unrelaxed FIC and SC densities, natural orbitals and dipoles](M4_NEVPT2_DENSITY.md) for small and medium molecules. |

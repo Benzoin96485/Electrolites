@@ -43,14 +43,9 @@ $$S(\mathbf r)=-\frac1k\ln\Big[s_1\sum_Iu_I^3+s_2\sum_{I<J}(u_Iu_J)^{3/2}
 
 with $k=5.5$ bohr⁻¹, $s_1=1$, $s_2=0$, $s_3=3$ (`blend`).
 
-**Origin of this formula.** The public documentation describes the exponential
-kernel, the one-, two- and three-body weights and the normalization for one
-atom. It does not print the combined expression, and the preprint that defines
-it could not be opened. The form above was inferred from that description and
-then tested on surface points printed by ORCA for water and methanol, also
-with $k=3.7$ and weights 1.2, 0.7, 1.9. $|S|$ is below 1.4e-9 at all points,
-which is the print precision. Without the three-body term it reaches 0.1 to
-0.3. This is strong numerical evidence, but not a citation.
+This is the definition of the DROP article (first source below), where
+$s_1=1$. It also holds at all surface points that ORCA prints for water and
+methanol, also with $k=3.7$ and weights 1.2, 0.7, 1.9, within 1.4e-9.
 
 DROP (Discretization via Reference-Onto-Surface Projection) works as follows.
 
@@ -63,9 +58,9 @@ DROP (Discretization via Reference-Onto-Surface Projection) works as follows.
    $p=(\mathbf a-\mathbf r)\cdot\mathbf n$ and the sum $T$ and product $K$ of
    the principal curvatures.
 4. An anchor may have several solutions. Smooth gates remove solutions close
-   to critical points of $S$, focal points, the horizon and beyond 5.67 bohr.
-   The rest share the anchor with weights that depend on their distance
-   (window 0.35 bohr).
+   to critical points of $S$ and focal points. The rest share the anchor with
+   weights that depend on their distance. See the
+   [branching schemes](M3_CAVITY_TERMS.md#branches-of-the-projection).
 
 The switched area is $f\,w$. The Gaussian width is $\xi=\zeta/\sqrt w$, and
 the diagonal elements are $S_{ii}=\sqrt{2/\pi}\,\xi/f$ and
@@ -74,9 +69,13 @@ $D_{ii}=-\xi H/\sqrt{2\pi}$ with the mean curvature $H$.
 areas, switching factors, widths and curvatures into nuclear derivatives by one
 adjoint solution of the projection equations per point.
 
-The gates and branch weights follow the MOIST 2.0 documentation. ORCA 7.0
-contains an earlier version with other gates. The two can differ where an
-anchor has several solutions or lies close to a gate.
+`scheme='DROP'` (default) follows the article, `'ORCA7'` reproduces ORCA 7.0 and
+`'MOIST2'` follows the documentation of MOIST 2.0. They differ only where an
+anchor has several solutions or lies close to a gate. The first two can jump
+where a second solution appears.
+
+The cavity can also be a [contour of the electron density](M3_CAVITY_TERMS.md#isodensity-cavity)
+with `cavity='ISODENSITY'`.
 
 ## Models
 
@@ -124,7 +123,8 @@ need integrals of the field as well.
   systems, ghost atoms, frozen solvent.
 
 `gsolv` returns the electronic $\Delta G=E(\text{solution})-E(\text{gas})$ and
-its parts. It has no thermal or nonelectrostatic terms.
+its parts. `nonelectrostatic='water'` adds [cavitation and dispersion](M3_CAVITY_TERMS.md#cavitation-and-dispersion).
+Thermal terms are not included.
 
 ### Limits to keep in mind
 
@@ -178,15 +178,14 @@ Gaussian charges and no pruning of its grid.
 | GOSTSHYP and pV on DROP, alone and with IEF-PCM | 8e-10 | 3.1e-7 |
 | NH₂ UHF, IEF-PCM | 3e-10 | 5.3e-6 |
 | C-PCM with ORCA's default pruned grid and point charges | 4e-10 | 4e-8 |
-| Li₃F₃ rings, C-PCM, anchors with several solutions | 3.1e-7 | 2.4e-6 |
+| Li₃F₃ rings, C-PCM, anchors with several solutions | 4.2e-9 | 1.5e-8 |
 | **NLE** | **3.4e-6** | **1.5e-5** |
 
-- Except for the rings, areas and volumes agree to 3.3e-6 bohr² and bohr³. ORCA keeps up to eight
-  more points; which ones was not examined.
-- Li₃F₃ rings: some anchors have two solutions here (12 of 516 and 38 of 549
-  points). The areas are 5e-4 and 7e-4 (relative) larger than in ORCA 7.0. The
-  gates and branch weights of the two versions differ, as described above. This
-  is the likely cause, but it was not isolated by running the older scheme.
+- Areas and volumes agree to 4e-6 bohr² and bohr³. ORCA keeps up to eight more
+  points. In the [50 surfaces compared point by point](M3_CAVITY_TERMS.md#orca-700)
+  such points have no area within the print precision.
+- The script uses `scheme='ORCA7'`. The rings differed by 3.1e-7 Eh with the
+  scheme of MOIST 2.0.
 - NH₂: ORCA stopped with an orbital gradient of 4.8e-6, above its own threshold
   of 2e-6. With `ExtremeSCF` its gradient agrees to 5e-9.
 - **NLE differs and is not explained completely.** For Na⁺ with 110 points
@@ -195,21 +194,16 @@ Gaussian charges and no pruning of its grid.
   (194 points) and −0.0678311 (590 points). ORCA gives −0.0678345 with 590
   points, already 1e-6 Eh below it. For $\varepsilon_\infty=\varepsilon$ both
   codes are independent of $\lambda$, but ORCA then agrees with its IEF-PCM to
-  2e-8 Eh, as here. The release notes of MOIST mention a later correction of
-  the NLE right-hand side; whether it accounts for the difference was not
-  tested.
+  2e-8 Eh, as here. The release notes of MOIST 2.0 correct the solute potential
+  in the right-hand sides of NLE; ORCA 7.0 contains an earlier version. Whether
+  this accounts for the difference was not tested.
 - GSOLV for water: $\Delta G$ agrees to 1e-9 Eh at a fixed geometry and to
   4e-8 Eh with separately optimized geometries.
 
 ## Not done
 
-- **Isodensity-DROP and CFC-DROP cavities,** the original form of DPCM, grid
-  pruning, iterative solvers and the resolution of the identity for the
-  potential.
-- **Nonelectrostatic terms.** MOIST itself has none besides the static
-  potential of SLIC (`phi_static`) and the pressure terms. The manual gives an
-  empirical formula without units for the surface area, and a cavitation term
-  whose radii and parameters are in an article that was not available.
+- **CFC-DROP cavity,** the original form of DPCM, grid pruning, iterative
+  solvers and the resolution of the identity for the potential.
 - Free energies with frequencies, and Hessians in solution.
 - ORCA comparisons for ROHF and DFT.
 
@@ -217,6 +211,8 @@ Gaussian charges and no pruning of its grid.
 
 Read:
 
+- L. Wittmann, A. Pausch, ChemRxiv (2026), doi:10.26434/chemrxiv.15003893/v2
+  (SvdW-DROP), without its supporting information.
 - ORCA 7.0 manual, chapter on implicit solvation, and the public MOIST
   documentation (moist.readthedocs.io). No source code of MOIST was read.
 - PySCF (Apache 2.0) for the switched spheres and Gaussian exponents.
@@ -234,10 +230,5 @@ Cited for the models, not all read in full:
 - A. Hildebrandt et al., Phys. Rev. Lett. 93, 108104 (2004),
   doi:10.1103/PhysRevLett.93.108104 (nonlocal model).
 
-Not accessible, and needed for what is missing:
-
-| Source | Needed for |
-|---|---|
-| L. Wittmann, A. Pausch, ChemRxiv, doi:10.26434/chemrxiv.15003893/v2 | definition of the level set, branch weights, thresholds (SI C.2.c) |
-| L. Wittmann et al., J. Chem. Theory Comput. (2026), doi:10.1021/acs.jctc.6c01905 | isodensity cavity and its response |
-| M. Garcia-Ratés, F. Neese, J. Comput. Chem. 41, 922 (2020), doi:10.1002/jcc.26139 (reference to be verified) | radii and parameters of the cavitation and dispersion terms |
+Not accessible: the supporting information of the DROP article, which defines the
+switching function and the remaining thresholds.

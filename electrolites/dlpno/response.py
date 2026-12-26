@@ -333,7 +333,7 @@ class ResponseDLPNO(RefDLPNO):
                 ((self.doi_ij > opt['T_CUT_DO_IJ']) | (np.abs(self.dip_b) > opt['T_CUT_PRE'])
                  | np.eye(self.n, dtype=bool)))
         self.de_dipole = (self._distant_tail_energy if hasattr(self, '_distant_tail_energy')
-                          else np.sum(self.dip_e[~mask]))
+                          else np.sum(self.dip_e[np.triu(~mask)]))
         self.set_pairs(mask, self.domains(opt['T_CUT_MKN_PRE'], opt['T_CUT_DO'] * 2))
         crude = self.sc_mp2_pair_energies()
         keep = su.empty_mask_like(mask)

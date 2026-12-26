@@ -84,6 +84,11 @@ class DipoleTail:
         return ad.operation(np.asarray(energy), parents, lambda incoming: tuple(incoming*b for b in bars))
 
 
+def weighted_inputs(centers, dipoles, gaps, weights):
+    """Scale the pair energies by weights[i]*weights[j]."""
+    return centers, [np.sqrt(w)*d for w, d in zip(weights, dipoles)], gaps
+
+
 def orbital_inputs(base, orb, position_integrals, *, einsum=np.einsum, canonicalize=None):
     """Prepare transition dipoles, with the parent's fixed orbital supports.
 

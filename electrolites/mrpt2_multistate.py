@@ -162,7 +162,8 @@ class _MultiState(lib.StreamObject):
         pt.stdout = self.stdout
         for k, v in self.options.items():
             setattr(pt, k, v)
-        pt.fock_dm_ao = fock_dm_ao
+        if fock_dm_ao is not None:
+            pt.fock_dm_ao = fock_dm_ao
         pt.kernel(ci=ci)
         return pt
 
@@ -188,10 +189,10 @@ class _MultiState(lib.StreamObject):
 def xdw_weights(h_diag, zeta):
     """XDW weights w[K, L] (rows sum to 1) from the rotated states'
     energies <K~|H|K~>; ``zeta`` in Eh^-2, ``inf`` = RMS (equal weights
-    only among exactly degenerate states)."""
+    only among states degenerate within 1e-7 Eh)."""
     d2 = np.subtract.outer(h_diag, h_diag) ** 2
     if np.isinf(zeta):
-        w = (d2 == 0).astype(float)
+        w = (d2 < 1e-14).astype(float)
     else:
         w = np.exp(-zeta * (d2 - d2.min(axis=1, keepdims=True)))
     return w / w.sum(axis=1, keepdims=True)
@@ -784,7 +785,8 @@ class _MSMR(C.CASPT2):
 
 class QDNEVPT2(_MultiState):
     """QD-NEVPT2, Van Vleck form, on SC (``contraction='sc'``, default;
-    ORCA's QD-NEVPT2) or FIC first-order functions."""
+    ORCA's QD-NEVPT2) or FIC first-order functions. ``backend='cpu'``
+    is for small active spaces."""
 
     def __init__(self, mc, states=None, nfrozen=0, contraction='sc',
                  **options):
@@ -800,6 +802,7 @@ class QDNEVPT2(_MultiState):
         if self.contraction not in ('sc', 'fic'):
             raise ValueError(self.contraction)
         pts = [self._single(N.FICNEVPT2, root=r) for r in roots]
+        xp = pts[0].xp
         self.pts = pts
         b = np.zeros((m, m))
         for j, pt in enumerate(pts):
@@ -807,9 +810,10 @@ class QDNEVPT2(_MultiState):
                 # -N_e / sum_k D_k v_k^2 per external index set
                 fac = []
                 for s, v in zip(pt._subs_sc, pt._vt_sc):
-                    nrm = cp.sum(v * v, axis=0)
-                    den = cp.sum(s.D * v * v, axis=0)
-                    fac.append(cp.where(nrm > 1e-30, -nrm / den, 0.))
+                    nrm = xp.sum(v * v, axis=0)
+                    den = xp.sum(s.D * v * v, axis=0)
+                    ok = nrm > 1e-30
+                    fac.append(xp.where(ok, -nrm / xp.where(ok, den, 1.), 0.))
             for i in range(m):
                 if i == j:
                     b[j, j] = pt.e_corr_sc if sc else pt.e_corr
@@ -818,7 +822,7 @@ class QDNEVPT2(_MultiState):
                     data = transition_data(pt, cis[i])
                     vt = transition_vt(pt, cis[i], pt._subs_sc, data)
                     b[i, j] = float(sum(
-                        cp.sum(cp.sum(a * v, axis=0) * f)
+                        xp.sum(xp.sum(a * v, axis=0) * f)
                         for a, v, f in zip(vt, pt._vt_sc, fac)))
                     if pt._subs.h is not None:
                         b[i, j] += pt.h_transition([data], sc=True)[0]

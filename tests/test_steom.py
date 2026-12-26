@@ -361,6 +361,26 @@ def test_charge_transfer_separability():
     assert abs(err[1].mean(axis=1)).max() < 2e-8
 
 
+def test_published_energies():
+    """N2 and Ne of Nooijen and Bartlett (1997, Table X) and Meissner (1998, Tables I and IV).
+
+    N2: cc-pVDZ, 2.068 bohr, 1s frozen, four active holes and two particles. Ne: cc-pVDZ with
+    diffuse s (0.04) and p (0.03). The printed EOM-CCSD energies confirm geometry and basis.
+    """
+    def energies(c, n, k):
+        m = steom.prepare(c, active=(4, k))
+        return [m.solve(n, method=x).energies for x in ('steom', 'ih-fsmr')]
+    n2 = ccsd('N 0 0 0; N 0 0 2.068', 'cc-pvdz', frozen=2, unit='B')
+    a, b = energies(n2, 7, 2)
+    assert np.allclose(27.2113961*a[[0, 2, 3, 5]], [9.446, 10.368, 10.833, 13.981], atol=1e-3)
+    assert np.allclose(b[[0, 2, 3, 5]], [.3458, .3791, .3966, .5149], atol=1e-4)
+    basis = gto.basis.load('cc-pvdz', 'Ne') + [[0, [.04, 1]], [1, [.03, 1]]]
+    a, b = energies(ccsd('Ne 0 0 0', {'Ne': basis}), 13, 4)
+    pick = [0, 3, 8, 11, 12]        # P, D, P, S, S
+    assert np.allclose(a[pick], [.5939, .6606, .6620, .6711, 1.6143], atol=1e-4)
+    assert np.allclose(b[pick], [.5936, .6603, .6616, .6704, 1.6139], atol=1e-4)
+
+
 def test_input_checks(water):
     for kw in (dict(active=(0, 1)), dict(active=(1,)), dict(active=(np.ones((4, 1)),)*2),
                dict(average='x'), dict(min_singles=1.), dict(exclusion='x'), dict(nroots=0),

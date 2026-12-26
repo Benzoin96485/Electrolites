@@ -20,10 +20,19 @@ from scipy.special import erf
 BLOCK = 2_000_000
 #: exponents m of the power sums P_m = sum_I u_I^m, u_I = exp(-k d_I/3)
 POWERS = np.array([1., 1.5, 2., 3.])
-#: off and on edges of the gates (gradient norm, focal margin, horizon) and,
-#: in bohr, of the projection distance, and the branch window (bohr)
-GATES = {'critical': (.1, .6), 'focal': (.2, .6), 'horizon': (0., .15), 'reach': (5.67, 3.78)}
-WINDOW = .35
+#: Anchors with several or ill-conditioned projections: off and on edges of the gates
+#: (gradient norm, focal margin, horizon and, in bohr, projection distance), and the
+#: branch weights, either a softmax of half the squared distance (``tau``, bohr^2) or a
+#: compositing of the distances within a ``window`` (bohr).
+#: 'DROP' is the published scheme, 'ORCA7' has the softmax width found in ORCA 7.0 and
+#: 'MOIST2' follows the documentation of MOIST 2.0.
+SCHEMES = {
+    'DROP': {'critical': (.25, .6), 'focal': (.2, .6), 'tau': .05},
+    'ORCA7': {'critical': (.25, .6), 'focal': (.2, .6), 'tau': .005},
+    'MOIST2': {'critical': (.1, .6), 'focal': (.2, .6), 'horizon': (0., .15),
+               'reach': (5.67, 3.78), 'window': .35}}
+#: branches with a smaller softmax weight are not searched for
+FAINT = 1e-12
 #: points with a smaller area (bohr^2) are dropped
 CUTOFF = 5e-12
 
@@ -34,10 +43,10 @@ def smoothstep(x, off, on):
     f = (t >= 1.).astype(float)
     df = np.zeros_like(f)
     i = (t > 0.) & (t < 1.)
-    a, b = 1./t[i], 1./(1.-t[i])
-    s = 1./(1.+np.exp(np.clip(a-b, -700., 700.)))
+    a, b = t[i], 1.-t[i]
+    s = 1./(1.+np.exp(np.clip(1.6*(a**-.8-b**-.8), -700., 700.)))
     f[i] = s
-    df[i] = s*(1.-s)*(a*a+b*b)/(on-off)
+    df[i] = s*(1.-s)*1.28*(a**-1.8+b**-1.8)/(on-off)
     return f, df
 
 
@@ -54,6 +63,7 @@ class SvdW:
         # The surface lies at most this far outside of the spheres.
         self.bulge = max(0., np.log(self.s1*n+self.s2*n*(n-1)/2.
                                     +self.s3*n*(n-1)*(n-2)/6.)/self.k)
+        self.depth = self.bulge
 
     def _radial(self, r):
         """Unit vectors, distances, u^m and the smallest signed distance."""
@@ -211,7 +221,7 @@ def _lattice(level, spacing):
     gap = np.full(len(x), np.inf)
     for c, rad in zip(level.centers, level.radii):
         gap = np.minimum(gap, np.linalg.norm(x-c, axis=1)-rad)
-    near = abs(gap) < level.bulge+1.5*spacing
+    near = (gap < level.bulge+1.5*spacing) & (gap > -level.depth-1.5*spacing)
     s = gap
     s[near] = level.value(x[near])
     s, x = s.reshape(shape), x.reshape(shape+(3,))
@@ -279,6 +289,14 @@ def _share(x, g):
     return w, dx, dg
 
 
+def _softmax(phi, g, tau):
+    """Gates times the softmax of -phi/tau; arguments and result as in ``_share``."""
+    soft = np.exp((phi.min(axis=1, keepdims=True)-phi)/tau)
+    soft /= soft.sum(axis=1, keepdims=True)
+    eye = np.eye(phi.shape[1])
+    return (g*soft, (g*soft)[:, :, None]*(soft[:, None]-eye)/tau, soft[:, :, None]*eye)
+
+
 def _switch(xi, radii, rho, own):
     """Logarithmic derivatives of the iSwiG factors of points and spheres.
 
@@ -300,11 +318,16 @@ class Spheres(dict):
         return float(np.einsum('g,gx,gx->', self['area'], r, self['norm_vec']))/3.
 
     def volume_gradient(self):
+        terms = self.volume_terms()
+        out = self.pullback(**terms)
+        return out-terms['coords'].sum(axis=0)/len(out)
+
+    def volume_terms(self):
+        """Derivatives of the volume for positions, normals and areas, for ``pullback``."""
         r = self['grid_coords']-self['atom_coords'].mean(axis=0)
-        flux = self['area'][:, None]*self['norm_vec']
-        out = self.pullback(coords=flux, normals=self['area'][:, None]*r,
-                            area=np.einsum('gx,gx->g', r, self['norm_vec']))
-        return (out-flux.sum(axis=0)/len(out))/3.
+        return {'coords': self['area'][:, None]*self['norm_vec']/3.,
+                'normals': self['area'][:, None]*r/3.,
+                'area': np.einsum('gx,gx->g', r, self['norm_vec'])/3.}
 
     def pullback(self, coords=None, normals=None, area=None, switch=None, exponent=None,
                  curvature=None):
@@ -361,7 +384,8 @@ class Surface(Spheres):
     """Surface in the format of PySCF's PCM, with nuclear derivatives.
 
     ``area`` = ``geometric_area`` * ``switch_fun``; ``charge_exp`` belongs to
-    the unswitched area. ``R_vdw`` is the inverse mean curvature, which PCM
+    ``geometric_area``. The gates and branch weights scale ``geometric_area``
+    in the published scheme and ``switch_fun`` in that of MOIST 2.0. ``R_vdw`` is the inverse mean curvature, which PCM
     uses in the diagonal of the double-layer matrix. ``anchor`` numbers the
     Lebedev points, so equal numbers mark the branches of one anchor.
     """
@@ -373,6 +397,21 @@ class Surface(Spheres):
         The arguments are its derivatives with respect to positions, normals,
         areas, switching factors, Gaussian exponents and mean curvatures.
         """
+        out, rad1, weights = self._weights(coords, normals, area, switch, exponent, curvature)
+        for w in weights:
+            atoms, _, moved = self._level.contract(*w)
+            out += atoms
+            rad1 += moved
+        return out, rad1 if radii else None
+
+    def response(self, **derivatives):
+        """Derivative for the density matrix of an isodensity surface; arguments as above."""
+        return sum(self._level.fock(*w) for w in self._weights(**derivatives)[2])
+
+    def _weights(self, coords=None, normals=None, area=None, switch=None, exponent=None,
+                 curvature=None):
+        """Derivatives at a fixed level set for atoms and radii, and those for the level set
+        as a list of points with weights of S, its gradient and its Hessian."""
         st, level = self._state, self._level
         n = len(self['area'])
         zero = np.zeros(n)
@@ -385,6 +424,7 @@ class Surface(Spheres):
         w, f = self['geometric_area'], self['switch_fun']
         w1 = a1*f-.5*x1*self['charge_exp']/w
         f1 = f1+a1*w
+        soft = 'tau' in st['scheme']
         owner = st['owner']
         out = np.zeros_like(level.centers)
         rad1 = np.zeros_like(level.radii)
@@ -407,23 +447,33 @@ class Surface(Spheres):
             out -= v.sum(axis=0)
             anchor1[b] += v.sum(axis=1)
 
-        # Branch weights to gates and distances.
-        gate1, x1 = zero.copy(), zero.copy()
-        weight1 = f1*st['fa']
-        for idx, _, dx, dg in st['shares']:
-            gate1[idx] = np.einsum('ai,aij->aj', weight1[idx], dg)
-            x1[idx] = np.einsum('ai,aij->aj', weight1[idx], dx)
+        # Branch weights to gates and half squared distances of all branches.
+        br, kept = st['branches'], st['kept']
+        gate1, phi1, weight1 = (np.zeros(len(kept)) for _ in range(3))
+        weight1[kept] = w1*st['bare'] if soft else f1*st['fa']
+        for idx, dx, dg in st['shares']:
+            gate1[idx] += np.einsum('ai,aij->aj', weight1[idx], dg)
+            phi1[idx] += np.einsum('ai,aij->aj', weight1[idx], dx)
+        gate1, phi1 = gate1[kept], phi1*br['slope']
+        # The distances are stationary for moving surface points.
+        weights = []
+        i = np.flatnonzero(phi1)
+        if len(i):
+            weights.append((br['r'][i], phi1[i]*br['lam'][i], np.zeros((len(i), 3)),
+                            np.zeros((len(i), 3, 3))))
+            shift = phi1[i, None]*(br['a'][i]-br['r'][i])
+            np.add.at(out, br['owner'][i], shift)
+            np.add.at(rad1, br['owner'][i], np.einsum('gx,gx->g', shift, br['u'][i]))
         p, size, tr, det, jac = (st[k] for k in ('p', 'size', 'tr', 'det', 'jac'))
-        p1 = x1*p/(WINDOW**2*st['x'])
         gates, slopes = st['gates'], st['slopes']
         g1 = [gate1*slopes[i]*np.prod(np.delete(gates, i, axis=0), axis=0) for i in range(4)]
         size1 = g1[0].copy()
         q = st['q']
         safe = np.where(q > 1e-9, q, np.inf)
-        p1 += g1[1]*(.5*tr-np.sign(p)*q)+g1[3]*np.sign(p)
+        p1 = g1[1]*(.5*tr-np.sign(p)*q)+g1[3]*np.sign(p)
         t1 += g1[1]*(.5*p-.25*abs(p)*tr/safe)
         det1 = g1[1]*.5*abs(p)/safe
-        cos1 = g1[2]+w1*st['w0']/jac
+        cos1 = g1[2]+w1*w/st['cos']
         jac1 = -w1*w/jac
         p1 += jac1*(tr+2.*p*det)
         t1 += jac1*p
@@ -451,20 +501,14 @@ class Surface(Spheres):
         g1 += size1[:, None]*nrm
 
         # Motion of the projected point: adjoint of the projection equations.
-        atoms, point, moved = level.contract(self['grid_coords'], zero, g1, h1)
-        out += atoms
-        rad1 += moved
         rhs = np.zeros((n, 4))
-        rhs[:, :3] = r1+point
+        rhs[:, :3] = r1+level.contract(self['grid_coords'], zero, g1, h1)[1]
         y = np.linalg.solve(st['kkt'], rhs[..., None])[..., 0]
-        atoms, _, moved = level.contract(self['grid_coords'], -y[:, 3], -st['lam'][:, None]*y[:, :3],
-                                         np.zeros_like(h1))
-        out += atoms
-        rad1 += moved
+        weights.append((self['grid_coords'], -y[:, 3], g1-st['lam'][:, None]*y[:, :3], h1))
         anchor1 += y[:, :3]
         np.add.at(out, owner, anchor1)
         np.add.at(rad1, owner, np.einsum('gx,gx->g', anchor1, st['u']))
-        return out, rad1 if radii else None
+        return out, rad1, weights
 
 
 def _anchors(level, sphere):
@@ -488,8 +532,8 @@ def _anchors(level, sphere):
     return index, owner[keep], u[keep], a[keep], w0[keep], xi[keep], f[keep]
 
 
-def _evaluate(level, a, u, r, lam):
-    """Local geometry and gate of projected points."""
+def _evaluate(level, a, u, r, lam, scheme):
+    """Local geometry, gate and scaled distance of projected points."""
     _, g, h = level.jet(r)
     n, size, tr, det, hn, adj = _shape(g, h)
     p = np.einsum('gx,gx->g', a-r, n)
@@ -498,31 +542,53 @@ def _evaluate(level, a, u, r, lam):
     cos = np.einsum('gx,gx->g', n, u)
     args = (size, 1.+.5*p*tr-abs(p)*q, cos, abs(p))
     gates, slopes = (np.array(z) for z in zip(*(
-        smoothstep(x, *GATES[k]) for x, k in zip(args, ('critical', 'focal', 'horizon', 'reach')))))
+        smoothstep(x, *scheme[k]) if k in scheme else (np.ones_like(x), np.zeros_like(x))
+        for x, k in zip(args, ('critical', 'focal', 'horizon', 'reach')))))
+    # The argument of the branch weights and its slope with half the squared distance.
+    if 'tau' in scheme:
+        x, slope = .5*p*p, np.ones_like(p)
+    else:
+        x = np.sqrt(p*p/scheme['window']**2+.25)
+        slope = 1./(scheme['window']**2*x)
     return {'g': g, 'h': h, 'n': n, 'size': size, 'tr': tr, 'det': det, 'hn': hn, 'adj': adj,
             'p': p, 'jac': jac, 'q': q, 'cos': cos, 'gates': gates, 'slopes': slopes,
-            'gate': gates.prod(axis=0), 'lam': lam, 'x': np.sqrt(p*p/WINDOW**2+.25)}
+            'gate': gates.prod(axis=0), 'margin': args[1], 'lam': lam, 'x': x, 'slope': slope}
 
 
-def build(centers, radii, points=302, *, blend=(5.5, 1., 0., 3.), spacing=.4, tol=1e-11):
+def build(centers, radii, points=302, *, blend=(5.5, 1., 0., 3.), spacing=.4, tol=1e-11,
+          scheme='DROP'):
     """Build the SvdW-DROP surface of spheres (bohr).
 
     points : Lebedev points per sphere.
     blend : k (1/bohr) and the one-, two- and three-body weights.
     spacing : lattice (bohr) that supplies starting points for further
         projections of an anchor in concave regions.
+    scheme : treatment of anchors with several projections, a key of ``SCHEMES``.
     """
+    centers, radii = checked(centers, radii)
+    return project(SvdW(centers, radii, *blend), points, spacing=spacing, tol=tol, scheme=scheme)
+
+
+def checked(centers, radii):
+    """Centers and radii as valid arrays."""
     centers = np.asarray(centers, dtype=float).reshape(-1, 3)
     radii = np.asarray(radii, dtype=float)
     if radii.shape != (len(centers),) or not (np.isfinite(radii).all() and (radii > 0.).all()):
         raise ValueError('one positive radius per centre is needed')
     if not np.isfinite(centers).all():
         raise ValueError('finite coordinates are needed')
+    return centers, radii
+
+
+def project(level, points=302, *, spacing=.4, tol=1e-11, scheme='DROP'):
+    """Surface S = 0 of a level set such as ``SvdW``; arguments as in ``build``."""
+    if scheme not in SCHEMES:
+        raise ValueError(f'the scheme must be one of {", ".join(SCHEMES)}')
     if points not in XI:
         raise ValueError('no Gaussian exponent for this number of Lebedev points')
     if not .05 <= spacing <= 1.:
         raise ValueError('the lattice spacing must be between 0.05 and 1 bohr')
-    level = SvdW(centers, radii, *blend)
+    scheme, centers, radii = SCHEMES[scheme], level.centers, level.radii
     index, owner, u, a, w0, xi0, fa = _anchors(level, gen_grid.MakeAngularGrid(points))
 
     r, lam, ok = _project(level, a, a, tol)
@@ -530,14 +596,18 @@ def build(centers, radii, points=302, *, blend=(5.5, 1., 0., 3.), spacing=.4, to
     r, lam = r[ok], lam[ok]
     if len(centers) > 1:
         # Further branches: solve from lattice points that are nearly stationary.
-        local = _evaluate(level, a[row], u[row], r, lam)
-        reach = np.full(len(a), GATES['reach'][0])
-        full = local['gate'] == 1.
-        near = np.sqrt((np.sqrt(local['p'][full]**2+.25*WINDOW**2)+WINDOW)**2-.25*WINDOW**2)
-        reach[row[full]] = np.minimum(near, reach[row[full]])
         x, g, h = _lattice(level, spacing)
+        tree = cKDTree(x)
+        if 'tau' in scheme:
+            reach = np.sqrt(tree.query(a)[0]**2-2.*scheme['tau']*np.log(FAINT))
+        else:
+            local = _evaluate(level, a[row], u[row], r, lam, scheme)
+            reach = np.full(len(a), scheme['reach'][0])
+            full, window = local['gate'] == 1., scheme['window']
+            near = np.sqrt((np.sqrt(local['p'][full]**2+.25*window**2)+window)**2-.25*window**2)
+            reach[row[full]] = np.minimum(near, reach[row[full]])
         n, size, tr, det, _, _ = _shape(g, h)
-        hits = cKDTree(x).query_ball_point(a, reach+spacing)
+        hits = tree.query_ball_point(a, reach+spacing)
         count = np.array([len(i) for i in hits])
         rows = np.repeat(np.arange(len(a)), count)
         seeds = np.concatenate([np.asarray(i, dtype=int) for i in hits])
@@ -552,7 +622,9 @@ def build(centers, radii, points=302, *, blend=(5.5, 1., 0., 3.), spacing=.4, to
             wd -= np.einsum('gx,gx->g', wd, n[j])[:, None]*n[j]
             step = ((1.+p*tr[j])[:, None]*d-p[:, None]*wd)/np.where(jac > .01, jac, np.inf)[:, None]
             good = ((np.linalg.norm(step, axis=1) < 1.5*spacing) & (jac > .01)
-                    & (1.+.5*p*tr[j] > 0.) & (np.einsum('gx,gx->g', n[j], u[i]) > -.3))
+                    & (1.+.5*p*tr[j] > 0.))
+            if 'horizon' in scheme:
+                good &= np.einsum('gx,gx->g', n[j], u[i]) > -.3
             i, start = i[good], x[j[good]]+step[good]
             rn, ln, okn = _project(level, a[i], start, tol)
             row = np.concatenate((row, i[okn]))
@@ -569,9 +641,11 @@ def build(centers, radii, points=302, *, blend=(5.5, 1., 0., 3.), spacing=.4, to
             keep[lag:] &= ~(same & close & keep[:-lag])
         row, r, lam = row[keep], r[keep], lam[keep]
 
-    geo = _evaluate(level, a[row], u[row], r, lam)
-    # Constrained minima with weight only.
-    keep = (geo['gate'] > 0.) & (geo['jac'] > 0.)
+    geo = _evaluate(level, a[row], u[row], r, lam, scheme)
+    # Constrained minima; in the compositing, a closed gate removes the branch.
+    keep = (geo['margin'] > 0.) & (geo['jac'] > 0.)
+    if 'window' in scheme:
+        keep &= geo['gate'] > 0.
     row, r = row[keep], r[keep]
     geo = {k: v[..., keep] if k in ('gates', 'slopes') else v[keep] for k, v in geo.items()}
     weight = np.zeros(len(row))
@@ -580,33 +654,25 @@ def build(centers, radii, points=302, *, blend=(5.5, 1., 0., 3.), spacing=.4, to
     shares = []
     for n in np.unique(number):
         idx = first[number == n][:, None]+np.arange(n)
-        w, dx, dg = _share(geo['x'][idx], geo['gate'][idx])
-        weight[idx] = w
-        shares.append([idx, w, dx, dg])
-    area0 = w0[row]*geo['cos']/geo['jac']
-    switch = fa[row]*weight
+        args = geo['x'][idx], geo['gate'][idx]
+        weight[idx], dx, dg = _softmax(*args, scheme['tau']) if 'tau' in scheme else _share(*args)
+        shares.append((idx, dx, dg))
+    bare = w0[row]*abs(geo['cos'])/geo['jac']
+    area0, switch = (bare*weight, fa[row]) if 'tau' in scheme else (bare, fa[row]*weight)
     keep = area0*switch > CUTOFF
     if not keep.any():
         raise RuntimeError('the cavity has no surface points')
 
-    new = np.cumsum(keep)-1
-    row, r = row[keep], r[keep]
+    branches = {'r': r, 'lam': geo['lam'], 'a': a[row], 'u': u[row], 'owner': owner[row],
+                'slope': geo['slope'], 'anchor': index[row]}
+    row, r, bare, area0, switch = (v[keep] for v in (row, r, bare, area0, switch))
     state = {k: v[..., keep] if k in ('gates', 'slopes') else v[keep] for k, v in geo.items()}
-    # Dropped branches carry no weight; keep the derivative blocks of the others.
-    kept = []
-    for idx, w, dx, dg in shares:
-        for pattern in np.unique(keep[idx], axis=0):
-            if not pattern.any():
-                continue
-            pick = (keep[idx] == pattern).all(axis=1)
-            sel = np.ix_(pick, pattern, pattern)
-            kept.append((new[idx[np.ix_(pick, pattern)]], None, dx[sel], dg[sel]))
-    area0, switch = area0[keep], switch[keep]
     kkt = np.zeros((len(row), 4, 4))
     kkt[:, :3, :3] = np.eye(3)+state['lam'][:, None, None]*state['h']
     kkt[:, :3, 3] = kkt[:, 3, :3] = state['g']
     state.update(kkt=kkt, owner=owner[row], a=a[row], u=u[row], w0=w0[row], xi0=xi0[row],
-                 fa=fa[row], shares=kept)
+                 fa=fa[row], shares=shares, branches=branches, kept=keep, bare=bare,
+                 scheme=scheme)
     mean = .5*state['tr']
     curved = np.where(abs(mean) > 1e-12, mean, 1e-12)
     ends = np.searchsorted(state['owner'], np.arange(len(centers)+1))
@@ -622,9 +688,7 @@ def build(centers, radii, points=302, *, blend=(5.5, 1., 0., 3.), spacing=.4, to
 
 def spheres(centers, radii, points=302):
     """iSwiG spheres of any centers and radii (bohr), in the format of PySCF."""
-    centers, radii = np.asarray(centers, dtype=float), np.asarray(radii, dtype=float)
-    if radii.shape != (len(centers),) or not (np.isfinite(radii).all() and (radii > 0.).all()):
-        raise ValueError('one positive radius per centre is needed')
+    centers, radii = checked(centers, radii)
     _, owner, u, a, w0, xi, f = _anchors(SvdW(centers, radii), gen_grid.MakeAngularGrid(points))
     ends = np.searchsorted(owner, np.arange(len(centers)+1))
     rad = radii[owner]
@@ -636,12 +700,15 @@ def spheres(centers, radii, points=302):
 
 
 def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe=0., blend=None,
-                 radii=None):
-    """Surface of a molecule: 'DROP', or the spheres 'ISWIG' and 'SWIG' of PySCF.
+                 radii=None, scheme=None, dm=None, rho0=None, xp=np):
+    """Surface of a molecule: 'DROP', 'ISODENSITY', or the spheres 'ISWIG' and 'SWIG' of PySCF.
 
     table : radii in bohr by nuclear charge; by default ``scale`` times the
     modified Bondi radii of PySCF plus ``probe`` (Angstrom).
     radii : one radius per atom (bohr) instead, for DROP and ISWIG.
+    scheme : as in ``build``, 'DROP' by default.
+    dm, rho0, xp : for ISODENSITY, the total AO density, the density of the surface in
+        atomic units (default 0.001) and the array module for the orbitals.
     """
     if hasattr(mol, 'lattice_vectors'):
         raise NotImplementedError('molecular systems only')
@@ -652,11 +719,22 @@ def for_molecule(mol, points=302, *, method='DROP', table=None, scale=1.2, probe
     method = method.upper()
     if method == 'DROP':
         rad = [table[nuclear_charge(e)] for e in mol.elements] if radii is None else radii
-        return build(mol.atom_coords(), rad, points, **({'blend': blend} if blend else {}))
+        return build(mol.atom_coords(), rad, points, scheme=scheme or 'DROP',
+                     **({'blend': blend} if blend else {}))
+    if method == 'ISODENSITY':
+        from . import isodensity
+        if dm is None or blend is not None or radii is not None:
+            raise ValueError('an isodensity surface needs a density matrix and takes neither a '
+                             'blend nor radii per atom')
+        return isodensity.build(mol, dm, [table[nuclear_charge(e)] for e in mol.elements], points,
+                                rho0=isodensity.DENSITY if rho0 is None else rho0,
+                                scheme=scheme or 'DROP', xp=xp)
     if method not in ('ISWIG', 'SWIG'):
-        raise ValueError("the surface must be 'DROP', 'ISWIG' or 'SWIG'")
+        raise ValueError("the surface must be 'DROP', 'ISODENSITY', 'ISWIG' or 'SWIG'")
     if blend is not None:
         raise ValueError('only the DROP surface has a blend')
+    if scheme is not None:
+        raise ValueError('only the DROP surface has a branching scheme')
     if radii is not None:
         if method != 'ISWIG':
             raise NotImplementedError('radii per atom need the DROP or ISWIG surface')

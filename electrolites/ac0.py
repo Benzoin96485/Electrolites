@@ -243,7 +243,8 @@ class ActiveSpace:
         if negative not in ('drop', 'keep'):
             raise ValueError("negative must be 'drop' or 'keep'")
         if negative == 'drop':
-            k = self.w > 0
+            # the sign of a zero, from a degenerate root, is rounding noise
+            k = self.w > SAME_ENERGY
             self.omitted = self.w[~k]
             self.w, self.z, self.t = self.w[k], self.z[..., k], self.t[..., k]
         self.hole2 = (4 * _es('tv,uw->vtwu', one, one)

@@ -86,9 +86,15 @@ Y=Q\left(S_2^{IP}+S_2^{EA}+S_2^{IP}S_1^{EA}+S_1^{IP}S_2^{EA}+S_2^{IP}S_2^{EA}\ri
 $$
 
 where both orbitals of the model space $P_M$ are active. The manual prints one
-symbol, $P_O$, for the space of $H_I$. We read it as all singles, model plus
-intermediate. This gives $H_I=\bar H_{PP}+WP_M$ with the $W$ above. The two
+symbol, $P_O$, for the space of $H_I$. In Meissner's article it is the space $M_0$ of all singles, model plus
+intermediate, and $H_I$ is his Eq. (16). This gives $H_I=\bar H_{PP}+WP_M$ with the $W$ above. The two
 methods coincide when all orbitals are active ($X=1$, $P_M=1$).
+
+**Articles.** $G$ and $S$ are Eqs. (8)–(10) of the second article of Nooijen and Bartlett, the
+conditions on $G$ are Eq. (12), and $S$ from the EOM vectors is Eqs. (28)–(30). Their
+$S^{IP}$ has the opposite sign, because their operator contains one more contraction over the hole line.
+They leave out $S_1$, which does not change the eigenvalues (Eqs. 31 and 32). $W$ replaces
+their matrix elements, Eqs. (34)–(63). Meissner calls the energies FSCC-SD.
 
 **Spin.** For $S$ from doublet IP and EA vectors the spin summation is closed.
 With $\tilde s=2s-s^{T}$, a triplet contraction keeps $s$ where the singlet has
@@ -190,19 +196,37 @@ O 1s root lies among satellites of C 1s and did not converge. It raises an error
 
 ## Validation
 
-`python -m pytest tests/test_steom.py` (20 tests, about 10 s):
+`python -m pytest tests/test_steom.py` (21 tests, about 15 s):
 
 | Check | Result |
 |---|---|
 | H₄ without symmetry, STO-3G: $\bar H$, $S$, $\lbrace e^S\rbrace$ and $G$ as 256 × 256 spin-orbital Fock-space matrices, four active spaces. All eigenvalues in the singles space against singlets plus three times the triplets, STEOM and IH-FSMR | 1.2e-12 Eh (test limit 1e-9) |
 | Same matrices: $PG\lvert0\rangle=0$, active hole decoupled from inactive $1h$ and all $2h1p$ | < 1e-8 |
 | All orbitals active: STEOM = IH-FSMR | < 1e-10 Eh |
+| Printed energies of N₂ and Ne, both methods, see below | all printed digits |
 | MO sign changes, rotation among active orbitals | < 1e-8 Eh |
 | Water plus He at 60 Å, same active orbitals: size intensivity | < 2e-7 Eh |
 | Densities, $r_0$: every element against $\lbrace e^S\rbrace$, $e^{T}$ and $E_{pq}$ as Fock-space matrices, three active spaces, with and without the $L_2$, $\Lambda_2$ terms | < 1e-8 |
 | Core-valence separation: projected Fock-space matrices, both variants of the last step, singlets and triplets | < 1e-9 Eh |
 | Fitted CPU path against the exact path fed with the same fitted integrals | < 1e-9 Eh |
 | Iterative against full diagonalization | < 1e-9 Eh |
+
+**Printed energies.** With the basis, geometry and active space of the articles, all energies agree
+with the printed digits (one CO value by one unit of the last digit). The table lists the printed numbers. The tables of Nooijen and Bartlett are in eV, those of Meissner in Eh.
+
+| Case | Active holes, particles | STEOM-CCSD | IH-FSMR-CCSD |
+|---|---|---|---|
+| N₂, 1s frozen, four states | 4, 2 | 9.446, 10.368, 10.833, 13.981 eV | 0.3458, 0.3791, 0.3966, 0.5149 Eh |
+| Ne, five states | 4, 4 | 0.5939, 0.6606, 0.6620, 0.6711, 1.6143 Eh | 0.5936, 0.6603, 0.6616, 0.6704, 1.6139 Eh |
+| C₂, 1s frozen, ¹Πu and ¹Σu⁺ | 3, 9 | 1.422, 5.726 eV | 0.0514, 0.2101 Eh |
+| CO, six singlets, one σ and one π active | 4, 3 | 9.33, 12.19, 11.04, 11.19, 11.20, 11.77 eV | not printed |
+| CO, six singlets, two σ and two π active | 4, 6 | 8.82, 11.88, 10.33, 10.47, 11.10, 11.61 eV | not printed |
+
+The articles do not print basis and geometry of N₂, Ne and C₂. We used cc-pVDZ, for Ne and C₂ with one
+diffuse s and p function, and bond lengths of 2.068 and 2.348 bohr. The printed EOM-CCSD energies
+of the same tables, which agree to all digits, confirm them. N₂ and Ne are in the tests, C₂ and CO (1.1282 Å, Sadlej basis, all electrons) were run by hand. C₂ needs `min_singles=0`, because two of
+its EA roots have less than 80 % singles. The water and CH₂ tables were not repeated, because their
+basis is not given and our guess for water did not reproduce EOM-CCSD.
 
 `tests/test_steom_gpu.py` (3 tests, one A100) compares formaldehyde, 6-31G*,
 frozen core, with exact and with fitted integrals: the GPU and CPU paths agree
@@ -267,7 +291,8 @@ signs the strengths agree within 2.1e-5, $r_0$ within 1.3e-5 and the state
 dipoles within 2.3e-4 au. The core excitations below follow the same pattern,
 with dipoles within 1.9e-3 au. Only for the tied pair of HF do the right-only and
 left-only strengths depend on the choice of vectors, their product agrees. The
-operator matrices and the EOM-EE doubles support the signs used here. This is
+operator matrices and the EOM-EE doubles support the signs used here, and so does Eq. (94) of
+the second article of Nooijen and Bartlett with the signs of their $S$. This is
 inferred from printed numbers, not from the ORCA source. `as_orca` in
 `benchmarks/steom.py` contains the changed signs for the comparison only.
 
@@ -299,7 +324,10 @@ threshold is an unlikely cause. ORCA runs with two edges at once are not reprodu
   where both ORCA methods lie within 27 µEh of ours. In six further active
   spaces of water the first root differs by 0.47 to 1.01 mEh, independent of the
   number of active holes. Without $S_1^{EA}$ this falls to 0.03 to 0.32 mEh but
-  does not vanish. The cause is not known.
+  does not vanish. The article decides: for N₂ with frozen core, Meissner prints
+  0.3458, 0.3791, 0.3966 and 0.5149 Eh, as here. ORCA gives 9.388, 10.286, 10.762 and 13.978 eV, that is
+  0.3450, 0.3780, 0.3955 and 0.5137 Eh. With all electrons it agrees with this module
+  (0.001 eV). The frozen-core IH-FSMR energies of ORCA are therefore wrong by about 1 mEh. The cause is not known.
 * **Excluded roots.** ORCA can keep an unconverged charged root and exclude it
   later ("Faking convergence"). In water with averaged singlets and triplets it
   excludes such an EA root (0.7424 Eh, 53 % singles). The converged root is at
@@ -326,13 +354,12 @@ roots are returned, a complex pair among them raises an error.
   densities.
 * M. Nooijen, R. J. Bartlett, J. Chem. Phys. 106, 6441 (1997),
   [10.1063/1.474000](https://doi.org/10.1063/1.474000), and 107, 6812 (1997),
-  [10.1063/1.474922](https://doi.org/10.1063/1.474922). Cited as the origin of
-  the method. The full texts were not available. The equations above were
-  derived from the definition of $G$ in the ORCA manual and checked with the
-  matrices described under Validation.
+  [10.1063/1.474922](https://doi.org/10.1063/1.474922), STEOM-CCSD. The code was derived from the
+  definition of $G$ before the articles were available. Not used: the left doubles
+  of Eq. (82), the triples part of the densities, Eq. (96), and doubly ionized or attached states.
 * L. Meissner, J. Chem. Phys. 108, 9227 (1998),
   [10.1063/1.476377](https://doi.org/10.1063/1.476377), intermediate
-  Hamiltonian. Not read either.
+  Hamiltonian, Eqs. (7)–(17).
 * [ORCA 7 manual](https://www.faccts.de/docs/orca/7.0/manual/), sections 5.11
   (STEOM-CCSD) and 5.12 (IH-FSMR-CCSD).
 * PySCF `eom_rccsd` for the first transformation, and

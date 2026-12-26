@@ -103,11 +103,41 @@ def test_branch_weights():
             dx[:, :, j], abs=1e-8)
         assert (drop._share(x, g+e)[0]-drop._share(x, g-e)[0])/(2*h) == pytest.approx(
             dg[:, :, j], abs=1e-8)
+    # Softmax of the published scheme.
+    w, dx, dg = drop._softmax(x, g, .3)
+    assert w == pytest.approx(g*np.exp(-x/.3)/np.exp(-x/.3).sum(), abs=1e-14)
+    for j in range(4):
+        e = np.zeros((1, 4))
+        e[0, j] = h
+        assert (drop._softmax(x+e, g, .3)[0]-drop._softmax(x-e, g, .3)[0])/(2*h) == \
+            pytest.approx(dx[:, :, j], abs=1e-8)
+        assert (drop._softmax(x, g+e, .3)[0]-drop._softmax(x, g-e, .3)[0])/(2*h) == \
+            pytest.approx(dg[:, :, j], abs=1e-8)
 
 
-def functional(centers, radii, points=50, gradient=False):
+HELIUM = {
+    819.973730: [[0, 0, 0], [-.107076, -1.415836, -1.692806], [-.107076, 1.415836, -1.692806],
+                 [1.816142, .998915, -3.792356], [1.816142, -.998915, -3.792356],
+                 [.412514, 1.449535, -5.254985], [.412514, -1.449535, -5.254985],
+                 [2.484329, 0, -.836448], [-.367554, -1.972795, 2.201839],
+                 [-.367554, 1.972795, 2.201839], [-1.254186, 0, -2.251373],
+                 [-1.028014, 0, -4.860351]],
+    405.971401: [[0, 0, 0], [-2.62598, .79534, -.53145], [-.00884, 1.67486, -2.05513],
+                 [-2.69356, -1.00671, -3.35151]]}
+
+
+@pytest.mark.parametrize('area', HELIUM)
+def test_branches_against_orca(area):
+    """Areas printed by ORCA 7.0: equidistant branches, and a closed gate on the nearest one."""
+    x = np.array(HELIUM[area])/.529177210903
+    s = drop.build(x, np.full(len(x), 3.174739889), 110, blend=(2., 1., 0., 3.), scheme='ORCA7')
+    assert np.bincount(s._state['branches']['anchor']).max() > 1
+    assert s['area'].sum() == pytest.approx(area, abs=2e-5)
+
+
+def functional(centers, radii, points=50, gradient=False, scheme='DROP'):
     """A function of all surface quantities and its nuclear gradient."""
-    s = drop.build(centers, radii, points)
+    s = drop.build(centers, radii, points, scheme=scheme)
     c = np.array([.3, -.2, .5])
     x, a, f = s['grid_coords'], s['area'], s['switch_fun']
     xi, curve, n = s['charge_exp'], s['mean_curvature'], s['norm_vec'] @ c
@@ -118,14 +148,15 @@ def functional(centers, radii, points=50, gradient=False):
                          area=density, switch=2*a*f, exponent=-a/xi**2, curvature=2*a*curve)
 
 
-def test_cavity_derivatives():
+@pytest.mark.parametrize('scheme', ['DROP', 'MOIST2'])
+def test_cavity_derivatives(scheme):
     """Two step sizes, also for a ring whose hole closes (several branches, open gates)."""
     t = np.arange(6)*np.pi/3
     ring = np.c_[np.cos(t), np.sin(t), .1*np.cos(3*t)]
     water = gto.M(atom=WATER, verbose=0).atom_coords()
     rng = np.random.default_rng(1)
     for x, rad, branches in ((water, [3.4, 2.5, 2.5], 1), (6.05*ring, [3.]*6, 2)):
-        s, g = functional(x, rad, 50 if len(x) == 3 else 110, True)
+        s, g = functional(x, rad, 50 if len(x) == 3 else 110, True, scheme)
         most = max(idx.shape[1] for idx, *_ in s._state['shares'])
         assert most >= branches
         d = rng.normal(size=x.shape)
@@ -133,7 +164,8 @@ def test_cavity_derivatives():
         error = []
         for h in (1e-4, 5e-5):
             points = 50 if len(x) == 3 else 110
-            fd = (functional(x+h*d, rad, points)-functional(x-h*d, rad, points))/(2*h)
+            up, low = (functional(x+t*d, rad, points, scheme=scheme) for t in (h, -h))
+            fd = (up-low)/(2*h)
             error.append(abs(fd-(g*d).sum()))
         assert error[1] < 1e-4 and error[1] < .3*error[0]+1e-8
 
@@ -143,14 +175,15 @@ def test_bond_scan_is_smooth():
 
     The area rises by 3 bohr^2 within 0.05 bohr here. The defect of the
     trapezoid rule per step falls with the third power of the step; a jump
-    would stay.
+    would stay. The published softmax does jump where a second solution
+    appears, so this holds for the compositing scheme.
     """
     defect = []
     for n in (40, 160):
         z = np.linspace(6.7, 6.85, n+1)
         values, slopes = [], []
         for x in z:
-            s = drop.build([[0, 0, 0], [.1, .2, x]], [3.5, 3.], 50)
+            s = drop.build([[0, 0, 0], [.1, .2, x]], [3.5, 3.], 50, scheme='MOIST2')
             values.append([s['area'].sum(), s.volume()])
             slopes.append([s.pullback(area=np.ones(len(s['area'])))[1, 2],
                            s.volume_gradient()[1, 2]])
@@ -199,6 +232,8 @@ def test_cavity_input():
         drop.build([[0, 0, 0]], [-1.])
     with pytest.raises(ValueError):
         drop.build([[0, 0, 0]], [1.], 111)
+    with pytest.raises(ValueError):
+        drop.build([[0, 0, 0]], [1.], scheme='nearest')
     with pytest.raises(ValueError):
         drop.build([[0, 0, 0]], [1.], blend=(0., 1., 0., 3.))
     with pytest.raises(NotImplementedError):

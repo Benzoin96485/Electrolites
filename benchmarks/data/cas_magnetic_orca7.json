@@ -1,0 +1,718 @@
+{
+ "ch2": {
+  "sc": {
+   "deck": "! def2-TZVP MORead NoRI NoFrozenCore\n%moinp \"../rohf.gbw\"\n\n%rel\n  SOCType 3\n  SOCFlags 1,4,3,0\n  SOCMaxCenter 4\nend\n\n%casscf\n  PTMethod SC_NEVPT2\n  PTSettings\n    PrintLevel 4\n  end\n  maxiter 1\n  mult 1,3\n  nroots 3,1\n  nel 2\n  nOrb 2\n  rel\n    dosoc true\n    dossc false\n    DoMagnetization true\n    LebedevPrec 5\n    nPointsFStep 5\n    MAGFieldStep 100.0\n    MAGTemperatureMIN 4.0\n    MAGTemperatureMAX 4.0\n    MAGTemperatureNPoints 1\n    MAGFieldMIN 0.0\n    MAGFieldMAX 70000.0\n    MAGNPoints 3\n    DoSusceptibility true\n    SUSTempMIN 100.0\n    SUSTempMAX 300.0\n    SUSNPoints 2\n    SUSStatFieldMIN 0.0\n    SUSStatFieldMAX 0.0\n    SUSStatFieldNPoints 1\n    PrintLevel 3\n  end\nend\n\n* xyz 0 3\nC   0.000000   0.000000   0.105000\nH   0.000000   0.990000  -0.315000\nH   0.000000  -0.990000  -0.315000\n*\n",
+   "e_corr": [
+    -0.13404608239694,
+    -0.15160758806062,
+    -0.15804556085874,
+    -0.17302813422975
+   ],
+   "e_ref": [],
+   "levels_cm": [
+    0.0,
+    0.0285,
+    0.0285,
+    8281.63,
+    12443.3043,
+    28577.6475
+   ],
+   "moment_4K": [
+    -0.0,
+    1.291321,
+    1.797246
+   ],
+   "chiT": [
+    1.002727,
+    1.002732
+   ],
+   "D_cm": 0.028538
+  },
+  "qd": {
+   "deck": "! def2-TZVP MORead NoRI NoFrozenCore\n%moinp \"../rohf.gbw\"\n\n%rel\n  SOCType 3\n  SOCFlags 1,4,3,0\n  SOCMaxCenter 4\nend\n\n%casscf\n  PTMethod SC_NEVPT2\n  PTSettings\n    PrintLevel 4\n    QDType QD_VanVleck\n  end\n  maxiter 1\n  mult 1,3\n  nroots 3,1\n  nel 2\n  nOrb 2\n  rel\n    dosoc true\n    dossc false\n    DoMagnetization true\n    LebedevPrec 5\n    nPointsFStep 5\n    MAGFieldStep 100.0\n    MAGTemperatureMIN 4.0\n    MAGTemperatureMAX 4.0\n    MAGTemperatureNPoints 1\n    MAGFieldMIN 0.0\n    MAGFieldMAX 70000.0\n    MAGNPoints 3\n    DoSusceptibility true\n    SUSTempMIN 100.0\n    SUSTempMAX 300.0\n    SUSNPoints 2\n    SUSStatFieldMIN 0.0\n    SUSStatFieldMAX 0.0\n    SUSStatFieldNPoints 1\n    PrintLevel 3\n  end\nend\n\n* xyz 0 3\nC   0.000000   0.000000   0.105000\nH   0.000000   0.990000  -0.315000\nH   0.000000  -0.990000  -0.315000\n*\n",
+   "e_corr": [
+    -0.13404608239694,
+    -0.15188158444052,
+    -0.15804556085872,
+    -0.17275413784983
+   ],
+   "e_ref": [
+    -38.932664894005,
+    -38.877369683774,
+    -38.85196967934,
+    -38.763473711246
+   ],
+   "levels_cm": [
+    0.0,
+    0.0307,
+    0.0307,
+    8221.4999,
+    12443.3065,
+    28637.784
+   ],
+   "moment_4K": [
+    -0.0,
+    1.29132,
+    1.797245
+   ],
+   "chiT": [
+    1.002726,
+    1.002728
+   ],
+   "D_cm": 0.03068
+  },
+  "fic": {
+   "deck": "! def2-TZVP MORead NoRI NoFrozenCore\n%moinp \"../rohf.gbw\"\n\n%rel\n  SOCType 3\n  SOCFlags 1,4,3,0\n  SOCMaxCenter 4\nend\n\n%casscf\n  PTMethod FIC_NEVPT2\n  PTSettings\n    PrintLevel 4\n  end\n  maxiter 1\n  mult 1,3\n  nroots 3,1\n  nel 2\n  nOrb 2\n  rel\n    dosoc true\n    dossc false\n    DoMagnetization true\n    LebedevPrec 5\n    nPointsFStep 5\n    MAGFieldStep 100.0\n    MAGTemperatureMIN 4.0\n    MAGTemperatureMAX 4.0\n    MAGTemperatureNPoints 1\n    MAGFieldMIN 0.0\n    MAGFieldMAX 70000.0\n    MAGNPoints 3\n    DoSusceptibility true\n    SUSTempMIN 100.0\n    SUSTempMAX 300.0\n    SUSNPoints 2\n    SUSStatFieldMIN 0.0\n    SUSStatFieldMAX 0.0\n    SUSStatFieldNPoints 1\n    PrintLevel 3\n  end\nend\n\n* xyz 0 3\nC   0.000000   0.000000   0.105000\nH   0.000000   0.990000  -0.315000\nH   0.000000  -0.990000  -0.315000\n*\n",
+   "e_corr": [
+    -0.13404936354132,
+    -0.15161066726363,
+    -0.15804708915931,
+    -0.17303276936033
+   ],
+   "e_ref": [],
+   "levels_cm": [
+    0.0,
+    0.0285,
+    0.0285,
+    8281.6743,
+    12443.689,
+    28577.3503
+   ],
+   "moment_4K": [
+    0.0,
+    1.291321,
+    1.797246
+   ],
+   "chiT": [
+    1.002726,
+    1.002727
+   ],
+   "D_cm": 0.028539
+  },
+  "caspt2": {
+   "deck": "! def2-TZVP MORead NoRI NoFrozenCore\n%moinp \"../rohf.gbw\"\n\n%rel\n  SOCType 3\n  SOCFlags 1,4,3,0\n  SOCMaxCenter 4\nend\n\n%casscf\n  PTMethod FIC_CASPT2\n  PTSettings\n    PrintLevel 4\n  end\n  maxiter 1\n  mult 1,3\n  nroots 3,1\n  nel 2\n  nOrb 2\n  rel\n    dosoc true\n    dossc false\n    DoMagnetization true\n    LebedevPrec 5\n    nPointsFStep 5\n    MAGFieldStep 100.0\n    MAGTemperatureMIN 4.0\n    MAGTemperatureMAX 4.0\n    MAGTemperatureNPoints 1\n    MAGFieldMIN 0.0\n    MAGFieldMAX 70000.0\n    MAGNPoints 3\n    DoSusceptibility true\n    SUSTempMIN 100.0\n    SUSTempMAX 300.0\n    SUSNPoints 2\n    SUSStatFieldMIN 0.0\n    SUSStatFieldMAX 0.0\n    SUSStatFieldNPoints 1\n    PrintLevel 3\n  end\nend\n\n* xyz 0 3\nC   0.000000   0.000000   0.105000\nH   0.000000   0.990000  -0.315000\nH   0.000000  -0.990000  -0.315000\n*\n",
+   "e_corr": [
+    -0.14238201643473,
+    -0.15662792798532,
+    -0.16932427667108,
+    -0.18094457584636
+   ],
+   "e_ref": [],
+   "levels_cm": [
+    0.0,
+    0.0276,
+    0.0276,
+    9009.317,
+    11797.4375,
+    28669.7144
+   ],
+   "moment_4K": [
+    0.0,
+    1.291322,
+    1.797246
+   ],
+   "chiT": [
+    1.002727,
+    1.002731
+   ],
+   "D_cm": 0.027627
+  },
+  "caspt2k": {
+   "deck": "! def2-TZVP MORead NoRI NoFrozenCore\n%moinp \"../rohf.gbw\"\n\n%rel\n  SOCType 3\n  SOCFlags 1,4,3,0\n  SOCMaxCenter 4\nend\n\n%casscf\n  PTMethod FIC_CASPT2K\n  PTSettings\n    PrintLevel 4\n  end\n  maxiter 1\n  mult 1,3\n  nroots 3,1\n  nel 2\n  nOrb 2\n  rel\n    dosoc true\n    dossc false\n    DoMagnetization true\n    LebedevPrec 5\n    nPointsFStep 5\n    MAGFieldStep 100.0\n    MAGTemperatureMIN 4.0\n    MAGTemperatureMAX 4.0\n    MAGTemperatureNPoints 1\n    MAGFieldMIN 0.0\n    MAGFieldMAX 70000.0\n    MAGNPoints 3\n    DoSusceptibility true\n    SUSTempMIN 100.0\n    SUSTempMAX 300.0\n    SUSNPoints 2\n    SUSStatFieldMIN 0.0\n    SUSStatFieldMAX 0.0\n    SUSStatFieldNPoints 1\n    PrintLevel 3\n  end\nend\n\n* xyz 0 3\nC   0.000000   0.000000   0.105000\nH   0.000000   0.990000  -0.315000\nH   0.000000  -0.990000  -0.315000\n*\n",
+   "e_corr": [
+    -0.13530064175559,
+    -0.1518332365392,
+    -0.16103825832329,
+    -0.17970690803286
+   ],
+   "e_ref": [],
+   "levels_cm": [
+    0.0,
+    0.029,
+    0.029,
+    8507.4501,
+    12061.8276,
+    27387.1713
+   ],
+   "moment_4K": [
+    0.0,
+    1.291321,
+    1.797246
+   ],
+   "chiT": [
+    1.002728,
+    1.002733
+   ],
+   "D_cm": 0.029039
+  },
+  "ac0": {
+   "deck": "! def2-TZVP MORead NoRI NoFrozenCore\n%moinp \"../rohf.gbw\"\n\n%rel\n  SOCType 3\n  SOCFlags 1,4,3,0\n  SOCMaxCenter 4\nend\n\n%casscf\n  PTMethod AC0\n  PTSettings\n    PrintLevel 4\n  end\n  maxiter 1\n  mult 1,3\n  nroots 3,1\n  nel 2\n  nOrb 2\n  rel\n    dosoc true\n    dossc false\n    DoMagnetization true\n    LebedevPrec 5\n    nPointsFStep 5\n    MAGFieldStep 100.0\n    MAGTemperatureMIN 4.0\n    MAGTemperatureMAX 4.0\n    MAGTemperatureNPoints 1\n    MAGFieldMIN 0.0\n    MAGFieldMAX 70000.0\n    MAGNPoints 3\n    DoSusceptibility true\n    SUSTempMIN 100.0\n    SUSTempMAX 300.0\n    SUSNPoints 2\n    SUSStatFieldMIN 0.0\n    SUSStatFieldMAX 0.0\n    SUSStatFieldNPoints 1\n    PrintLevel 3\n  end\nend\n\n* xyz 0 3\nC   0.000000   0.000000   0.105000\nH   0.000000   0.990000  -0.315000\nH   0.000000  -0.990000  -0.315000\n*\n",
+   "e_corr": [
+    -0.12096443200117,
+    -0.14031569149653,
+    -0.12865636903051,
+    -0.1516523590651
+   ],
+   "e_ref": [],
+   "levels_cm": [
+    0.0,
+    0.028,
+    0.028,
+    7888.8244,
+    16022.3954,
+    30397.9958
+   ],
+   "moment_4K": [
+    -0.0,
+    1.291321,
+    1.797246
+   ],
+   "chiT": [
+    1.002724,
+    1.002721
+   ],
+   "D_cm": 0.027989
+  }
+ },
+ "h2cn": {
+  "sc": {
+   "deck": "! def2-TZVP MORead NoRI NoFrozenCore\n%moinp \"../rohf.gbw\"\n\n%rel\n  SOCType 3\n  SOCFlags 1,4,3,0\n  SOCMaxCenter 4\nend\n\n%casscf\n  PTMethod SC_NEVPT2\n  PTSettings\n    PrintLevel 4\n  end\n  maxiter 1\n  mult 2,4\n  nroots 3,1\n  nel 3\n  nOrb 3\n  rel\n    dosoc true\n    dossc false\n    DoMagnetization true\n    LebedevPrec 5\n    nPointsFStep 5\n    MAGFieldStep 100.0\n    MAGTemperatureMIN 4.0\n    MAGTemperatureMAX 4.0\n    MAGTemperatureNPoints 1\n    MAGFieldMIN 0.0\n    MAGFieldMAX 70000.0\n    MAGNPoints 3\n    DoSusceptibility true\n    SUSTempMIN 100.0\n    SUSTempMAX 300.0\n    SUSNPoints 2\n    SUSStatFieldMIN 0.0\n    SUSStatFieldMAX 0.0\n    SUSStatFieldNPoints 1\n    GTensor true\n    NDoubGtensor 1\n    AMatrix true\n    AMatrixNuc 0,1\n    PrintLevel 3\n  end\nend\n\n* xyz 0 4\nC   0.000000   0.000000   0.000000\nN   0.020000   0.050000   1.250000\nH   0.950000   0.100000  -0.560000\nH  -0.900000   0.300000  -0.580000\n*\n",
+   "e_corr": [
+    -0.30755340836278,
+    -0.34367174754625,
+    -0.3418360791086,
+    -0.35861558901686
+   ],
+   "e_ref": [],
+   "levels_cm": [
+    0.0,
+    0.0,
+    33440.2251,
+    33440.2251,
+    40683.4014,
+    40683.4014,
+    41242.4625,
+    41242.4625,
+    41246.7114,
+    41246.7114
+   ],
+   "moment_4K": [
+    -0.0,
+    0.529309,
+    0.827345
+   ],
+   "chiT": [
+    0.376237,
+    0.376852
+   ],
+   "g_spin": [
+    [
+     -1.533431,
+     1.28133,
+     0.126695
+    ],
+    [
+     -1.256198,
+     -1.532031,
+     0.290026
+    ],
+    [
+     0.282533,
+     0.142625,
+     1.977148
+    ]
+   ],
+   "g_orbital": [
+    [
+     -4e-06,
+     -4e-06,
+     1e-05
+    ],
+    [
+     -1e-06,
+     -9e-06,
+     0.000235
+    ],
+    [
+     -0.000203,
+     -0.000182,
+     -0.000573
+    ]
+   ],
+   "A_values": [
+    [
+     34.273,
+     10.1827,
+     3.6543
+    ],
+    [
+     79.5203,
+     48.3215,
+     30.92
+    ]
+   ],
+   "A_gauge": [
+    [
+     -0.0003,
+     0.0008,
+     0.0001
+    ],
+    [
+     -0.0,
+     -0.0002,
+     -0.0
+    ]
+   ]
+  },
+  "qd": {
+   "deck": "! def2-TZVP MORead NoRI NoFrozenCore\n%moinp \"../rohf.gbw\"\n\n%rel\n  SOCType 3\n  SOCFlags 1,4,3,0\n  SOCMaxCenter 4\nend\n\n%casscf\n  PTMethod SC_NEVPT2\n  PTSettings\n    PrintLevel 4\n    QDType QD_VanVleck\n  end\n  maxiter 1\n  mult 2,4\n  nroots 3,1\n  nel 3\n  nOrb 3\n  rel\n    dosoc true\n    dossc false\n    DoMagnetization true\n    LebedevPrec 5\n    nPointsFStep 5\n    MAGFieldStep 100.0\n    MAGTemperatureMIN 4.0\n    MAGTemperatureMAX 4.0\n    MAGTemperatureNPoints 1\n    MAGFieldMIN 0.0\n    MAGFieldMAX 70000.0\n    MAGNPoints 3\n    DoSusceptibility true\n    SUSTempMIN 100.0\n    SUSTempMAX 300.0\n    SUSNPoints 2\n    SUSStatFieldMIN 0.0\n    SUSStatFieldMAX 0.0\n    SUSStatFieldNPoints 1\n    GTensor true\n    NDoubGtensor 1\n    AMatrix true\n    AMatrixNuc 0,1\n    PrintLevel 3\n  end\nend\n\n* xyz 0 4\nC   0.000000   0.000000   0.000000\nN   0.020000   0.050000   1.250000\nH   0.950000   0.100000  -0.560000\nH  -0.900000   0.300000  -0.580000\n*\n",
+   "e_corr": [
+    -0.30755340836278,
+    -0.34367421031507,
+    -0.34208499616982,
+    -0.35836420918677
+   ],
+   "e_ref": [
+    -93.320768975185,
+    -93.472564965993,
+    -93.322035900443,
+    -93.272234859974
+   ],
+   "levels_cm": [
+    0.0,
+    0.0,
+    33386.1288,
+    33386.1288,
+    40738.7489,
+    40738.7489,
+    41243.003,
+    41243.003,
+    41247.6223,
+    41247.6223
+   ],
+   "moment_4K": [
+    0.0,
+    0.529318,
+    0.827356
+   ],
+   "chiT": [
+    0.376302,
+    0.377051
+   ],
+   "g_spin": [
+    [
+     1.464253,
+     1.360038,
+     0.124616
+    ],
+    [
+     -1.362644,
+     1.442559,
+     0.267388
+    ],
+    [
+     0.091839,
+     -0.28034,
+     1.980469
+    ]
+   ],
+   "g_orbital": [
+    [
+     -4e-06,
+     4e-06,
+     1.2e-05
+    ],
+    [
+     -1e-05,
+     4e-06,
+     0.000241
+    ],
+    [
+     -0.00015,
+     0.000215,
+     -0.000524
+    ]
+   ],
+   "A_values": [
+    [
+     34.2476,
+     10.2903,
+     3.6813
+    ],
+    [
+     79.5169,
+     48.3114,
+     30.9165
+    ]
+   ],
+   "A_gauge": [
+    [
+     -0.0003,
+     0.0008,
+     0.0001
+    ],
+    [
+     -0.0,
+     -0.0002,
+     -0.0
+    ]
+   ]
+  },
+  "fic": {
+   "deck": "! def2-TZVP MORead NoRI NoFrozenCore\n%moinp \"../rohf.gbw\"\n\n%rel\n  SOCType 3\n  SOCFlags 1,4,3,0\n  SOCMaxCenter 4\nend\n\n%casscf\n  PTMethod FIC_NEVPT2\n  PTSettings\n    PrintLevel 4\n  end\n  maxiter 1\n  mult 2,4\n  nroots 3,1\n  nel 3\n  nOrb 3\n  rel\n    dosoc true\n    dossc false\n    DoMagnetization true\n    LebedevPrec 5\n    nPointsFStep 5\n    MAGFieldStep 100.0\n    MAGTemperatureMIN 4.0\n    MAGTemperatureMAX 4.0\n    MAGTemperatureNPoints 1\n    MAGFieldMIN 0.0\n    MAGFieldMAX 70000.0\n    MAGNPoints 3\n    DoSusceptibility true\n    SUSTempMIN 100.0\n    SUSTempMAX 300.0\n    SUSNPoints 2\n    SUSStatFieldMIN 0.0\n    SUSStatFieldMAX 0.0\n    SUSStatFieldNPoints 1\n    GTensor true\n    NDoubGtensor 1\n    AMatrix true\n    AMatrixNuc 0,1\n    PrintLevel 3\n  end\nend\n\n* xyz 0 4\nC   0.000000   0.000000   0.000000\nN   0.020000   0.050000   1.250000\nH   0.950000   0.100000  -0.560000\nH  -0.900000   0.300000  -0.580000\n*\n",
+   "e_corr": [
+    -0.30786719638469,
+    -0.34440190314167,
+    -0.34249195537183,
+    -0.35965098592993
+   ],
+   "e_ref": [],
+   "levels_cm": [
+    0.0,
+    0.0,
+    33456.5276,
+    33456.5276,
+    40617.3421,
+    40617.3421,
+    41333.8446,
+    41333.8446,
+    41337.1602,
+    41337.1602
+   ],
+   "moment_4K": [
+    -0.0,
+    0.529309,
+    0.827345
+   ],
+   "chiT": [
+    0.376264,
+    0.376903
+   ],
+   "g_spin": [
+    [
+     -0.417254,
+     1.954256,
+     -0.126695
+    ],
+    [
+     1.941286,
+     0.395683,
+     -0.290026
+    ],
+    [
+     -0.258028,
+     -0.18327,
+     -1.977148
+    ]
+   ],
+   "g_orbital": [
+    [
+     5e-06,
+     1e-06,
+     -1e-05
+    ],
+    [
+     8e-06,
+     -4e-06,
+     -0.000236
+    ],
+    [
+     0.000256,
+     9.4e-05,
+     0.000574
+    ]
+   ],
+   "A_values": [
+    [
+     34.2731,
+     10.1827,
+     3.6543
+    ],
+    [
+     79.5203,
+     48.3216,
+     30.92
+    ]
+   ],
+   "A_gauge": [
+    [
+     -0.0003,
+     0.0008,
+     0.0001
+    ],
+    [
+     -0.0,
+     -0.0002,
+     -0.0
+    ]
+   ]
+  },
+  "caspt2": {
+   "deck": "! def2-TZVP MORead NoRI NoFrozenCore\n%moinp \"../rohf.gbw\"\n\n%rel\n  SOCType 3\n  SOCFlags 1,4,3,0\n  SOCMaxCenter 4\nend\n\n%casscf\n  PTMethod FIC_CASPT2\n  PTSettings\n    PrintLevel 4\n  end\n  maxiter 1\n  mult 2,4\n  nroots 3,1\n  nel 3\n  nOrb 3\n  rel\n    dosoc true\n    dossc false\n    DoMagnetization true\n    LebedevPrec 5\n    nPointsFStep 5\n    MAGFieldStep 100.0\n    MAGTemperatureMIN 4.0\n    MAGTemperatureMAX 4.0\n    MAGTemperatureNPoints 1\n    MAGFieldMIN 0.0\n    MAGFieldMAX 70000.0\n    MAGNPoints 3\n    DoSusceptibility true\n    SUSTempMIN 100.0\n    SUSTempMAX 300.0\n    SUSNPoints 2\n    SUSStatFieldMIN 0.0\n    SUSStatFieldMAX 0.0\n    SUSStatFieldNPoints 1\n    GTensor true\n    NDoubGtensor 1\n    AMatrix true\n    AMatrixNuc 0,1\n    PrintLevel 3\n  end\nend\n\n* xyz 0 4\nC   0.000000   0.000000   0.000000\nN   0.020000   0.050000   1.250000\nH   0.950000   0.100000  -0.560000\nH  -0.900000   0.300000  -0.580000\n*\n",
+   "e_corr": [
+    -0.32316158938734,
+    -0.35157126453225,
+    -0.35806357303102,
+    -0.3815943282534
+   ],
+   "e_ref": [],
+   "levels_cm": [
+    0.0,
+    0.0,
+    31612.4485,
+    31612.4485,
+    37377.0556,
+    37377.0556,
+    39550.6092,
+    39550.6092,
+    39551.7031,
+    39551.7031
+   ],
+   "moment_4K": [
+    0.0,
+    0.529302,
+    0.827337
+   ],
+   "chiT": [
+    0.376322,
+    0.377079
+   ],
+   "g_spin": [
+    [
+     0.872157,
+     1.797931,
+     0.126696
+    ],
+    [
+     -1.790491,
+     0.84811,
+     0.290033
+    ],
+    [
+     0.206765,
+     -0.239624,
+     1.977147
+    ]
+   ],
+   "g_orbital": [
+    [
+     -5e-06,
+     3e-06,
+     1.1e-05
+    ],
+    [
+     -9e-06,
+     -2e-06,
+     0.000256
+    ],
+    [
+     -0.00024,
+     0.000162,
+     -0.000626
+    ]
+   ],
+   "A_values": [
+    [
+     34.2743,
+     10.1779,
+     3.6531
+    ],
+    [
+     79.521,
+     48.3236,
+     30.9207
+    ]
+   ],
+   "A_gauge": [
+    [
+     -0.0003,
+     0.0008,
+     0.0001
+    ],
+    [
+     -0.0,
+     -0.0002,
+     -0.0
+    ]
+   ]
+  },
+  "caspt2k": {
+   "deck": "! def2-TZVP MORead NoRI NoFrozenCore\n%moinp \"../rohf.gbw\"\n\n%rel\n  SOCType 3\n  SOCFlags 1,4,3,0\n  SOCMaxCenter 4\nend\n\n%casscf\n  PTMethod FIC_CASPT2K\n  PTSettings\n    PrintLevel 4\n  end\n  maxiter 1\n  mult 2,4\n  nroots 3,1\n  nel 3\n  nOrb 3\n  rel\n    dosoc true\n    dossc false\n    DoMagnetization true\n    LebedevPrec 5\n    nPointsFStep 5\n    MAGFieldStep 100.0\n    MAGTemperatureMIN 4.0\n    MAGTemperatureMAX 4.0\n    MAGTemperatureNPoints 1\n    MAGFieldMIN 0.0\n    MAGFieldMAX 70000.0\n    MAGNPoints 3\n    DoSusceptibility true\n    SUSTempMIN 100.0\n    SUSTempMAX 300.0\n    SUSNPoints 2\n    SUSStatFieldMIN 0.0\n    SUSStatFieldMAX 0.0\n    SUSStatFieldNPoints 1\n    GTensor true\n    NDoubGtensor 1\n    AMatrix true\n    AMatrixNuc 0,1\n    PrintLevel 3\n  end\nend\n\n* xyz 0 4\nC   0.000000   0.000000   0.000000\nN   0.020000   0.050000   1.250000\nH   0.950000   0.100000  -0.560000\nH  -0.900000   0.300000  -0.580000\n*\n",
+   "e_corr": [
+    -0.30971137410178,
+    -0.34275431626337,
+    -0.34789657179813,
+    -0.36712792829337
+   ],
+   "e_ref": [],
+   "levels_cm": [
+    0.0,
+    0.0,
+    31908.7499,
+    31908.7499,
+    38616.8397,
+    38616.8397,
+    40567.4926,
+    40567.4926,
+    40568.7112,
+    40568.7112
+   ],
+   "moment_4K": [
+    0.0,
+    0.529305,
+    0.827341
+   ],
+   "chiT": [
+    0.376293,
+    0.377051
+   ],
+   "g_spin": [
+    [
+     -1.973406,
+     0.314461,
+     0.126695
+    ],
+    [
+     -0.293597,
+     -1.959324,
+     0.290029
+    ],
+    [
+     0.169524,
+     0.267264,
+     1.977148
+    ]
+   ],
+   "g_orbital": [
+    [
+     -1e-06,
+     -6e-06,
+     1.1e-05
+    ],
+    [
+     4e-06,
+     -8e-06,
+     0.000248
+    ],
+    [
+     -8.5e-05,
+     -0.000273,
+     -0.000604
+    ]
+   ],
+   "A_values": [
+    [
+     34.2738,
+     10.1798,
+     3.6535
+    ],
+    [
+     79.5207,
+     48.3228,
+     30.9204
+    ]
+   ],
+   "A_gauge": [
+    [
+     -0.0003,
+     0.0008,
+     0.0001
+    ],
+    [
+     -0.0,
+     -0.0002,
+     -0.0
+    ]
+   ]
+  },
+  "ac0": {
+   "deck": "! def2-TZVP MORead NoRI NoFrozenCore\n%moinp \"../rohf.gbw\"\n\n%rel\n  SOCType 3\n  SOCFlags 1,4,3,0\n  SOCMaxCenter 4\nend\n\n%casscf\n  PTMethod AC0\n  PTSettings\n    PrintLevel 4\n  end\n  maxiter 1\n  mult 2,4\n  nroots 3,1\n  nel 3\n  nOrb 3\n  rel\n    dosoc true\n    dossc false\n    DoMagnetization true\n    LebedevPrec 5\n    nPointsFStep 5\n    MAGFieldStep 100.0\n    MAGTemperatureMIN 4.0\n    MAGTemperatureMAX 4.0\n    MAGTemperatureNPoints 1\n    MAGFieldMIN 0.0\n    MAGFieldMAX 70000.0\n    MAGNPoints 3\n    DoSusceptibility true\n    SUSTempMIN 100.0\n    SUSTempMAX 300.0\n    SUSNPoints 2\n    SUSStatFieldMIN 0.0\n    SUSStatFieldMAX 0.0\n    SUSStatFieldNPoints 1\n    GTensor true\n    NDoubGtensor 1\n    AMatrix true\n    AMatrixNuc 0,1\n    PrintLevel 3\n  end\nend\n\n* xyz 0 4\nC   0.000000   0.000000   0.000000\nN   0.020000   0.050000   1.250000\nH   0.950000   0.100000  -0.560000\nH  -0.900000   0.300000  -0.580000\n*\n",
+   "e_corr": [
+    -0.27397352967316,
+    -0.33315378188186,
+    -0.33026266874022,
+    -0.34542959130903
+   ],
+   "e_ref": [],
+   "levels_cm": [
+    0.0,
+    0.0,
+    33671.8689,
+    33671.8689,
+    41272.7413,
+    41272.7413,
+    46303.9666,
+    46303.9666,
+    46304.4395,
+    46304.4395
+   ],
+   "moment_4K": [
+    -0.0,
+    0.529311,
+    0.827347
+   ],
+   "chiT": [
+    0.376319,
+    0.377016
+   ],
+   "g_spin": [
+    [
+     0.456247,
+     1.945522,
+     -0.126693
+    ],
+    [
+     1.924592,
+     -0.470224,
+     -0.290007
+    ],
+    [
+     -0.311534,
+     -0.055694,
+     -1.977151
+    ]
+   ],
+   "g_orbital": [
+    [
+     5e-06,
+     -1e-06,
+     -1e-05
+    ],
+    [
+     6e-06,
+     -7e-06,
+     -0.000232
+    ],
+    [
+     0.000269,
+     -2.4e-05,
+     0.000565
+    ]
+   ],
+   "A_values": [
+    [
+     34.2729,
+     10.1836,
+     3.6545
+    ],
+    [
+     79.5201,
+     48.3212,
+     30.9198
+    ]
+   ],
+   "A_gauge": [
+    [
+     -0.0003,
+     0.0008,
+     0.0001
+    ],
+    [
+     -0.0,
+     -0.0002,
+     -0.0
+    ]
+   ]
+  }
+ }
+}
