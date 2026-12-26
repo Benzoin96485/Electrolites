@@ -86,12 +86,12 @@ def _ip_sparse(h, blocks, size):
 
     for j in range(n):
         _, _, wa, wb = h.column(j)
-        for l in range(n):
-            m = 2*wa[l] - wb[l]
+        for ell in range(n):
+            m = 2*wa[ell] - wb[ell]
             for i in range(n):
-                add(i*n+j, i*n+l, m)
-                add(i*n+j, l*n+i, -wa[l])
-                add(j*n+i, l*n+i, -wb[l])
+                add(i*n+j, i*n+ell, m)
+                add(i*n+j, ell*n+i, -wa[ell])
+                add(j*n+i, ell*n+i, -wb[ell])
     data, indices, counts = [], [], []
     for pair, _, _ in blocks:
         links = graph.pop(pair)
@@ -119,8 +119,8 @@ def _occupied(h, blocks):
         cols = np.flatnonzero(i == k)
         z = h.occupied(k)
         z[:, k, :] -= h.lo
-        for l in range(n):
-            z[l, :, l] -= h.lo[k]
+        for ell in range(n):
+            z[ell, :, ell] -= h.lo[k]
         w[:, cols] = z[j[cols, None], i, j].T
     return w
 
@@ -183,11 +183,11 @@ def ladder(c, x, left, tile, xp):
     return y
 
 
-def coupling(h, j, l, wa, wb, left=False):
-    """Virtual matrices for the (j,l) EA link, before its two projections."""
-    p, n = wa[l], wb[l]
-    m = 2*p-n-(h.lo[j, l] if left else h.lo[l, j])*np.eye(len(n))
-    if j == l:
+def coupling(h, j, ell, wa, wb, left=False):
+    """Virtual matrices for the (j,ell) EA link, before its two projections."""
+    p, n = wa[ell], wb[ell]
+    m = 2*p-n-(h.lo[j, ell] if left else h.lo[ell, j])*np.eye(len(n))
+    if j == ell:
         m = m+h.lv
         n = n-h.lv
     return m, n, p
@@ -216,10 +216,10 @@ class EA(_Projected):
             ladders.append((sl, c, d, b))
             a = c.diagonal(axis1=1, axis2=2)
             diag[sl] = (a.T @ a).ravel()+np.sum(d*b, axis=0)
-            for l, u, ix in blocks:
+            for ell, u, ix in blocks:
                 s = q.T @ u
-                m, w, p = (q.T @ z @ u for z in coupling(h, j, l, wa, wb))
-                if j == l:
+                m, w, p = (q.T @ z @ u for z in coupling(h, j, ell, wa, wb))
+                if j == ell:
                     diag[sl] += (np.outer(s.diagonal(), m.diagonal())
                                  - np.outer(w.diagonal(), s.diagonal()) - s*p.T).ravel()
                 links.append((sl, ix, s, m, w, p))

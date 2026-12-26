@@ -43,18 +43,18 @@ def _ip(h, op, space, a, b, tmp, energy, left):
                 else:
                     y += single(t, i, j) - tmp @ h.d(s, t)[i, j]
                 w = h.occupied(s, t, i, j, left)
-                for (u, k, l), q, x in blocks:
+                for (u, k, j2), q, x in blocks:
                     if u == t:
                         z = x @ q.T
-                        y += w[k, l]*z
-                        if (k, l) == (i, j):
+                        y += w[k, j2]*z
+                        if (k, j2) == (i, j):
                             y += z @ fv - energy[:, None]*z
-                        if s != t and l == j:
+                        if s != t and j2 == j:
                             y += z @ exchange[k].T
                     if s == t:
                         if k == j:
-                            y -= x @ (other[u][l] @ q).T
-                        if s == u and l == j:
+                            y -= x @ (other[u][j2] @ q).T
+                        if s == u and j2 == j:
                             y += x @ (other[u][k] @ q).T
                 yield y
 

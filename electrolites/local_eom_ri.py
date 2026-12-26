@@ -132,13 +132,13 @@ class _Reduced:
         model and full check. The returned solved energies are unchanged.
         For Dyson properties use solve.
         """
-        e, r, l = self._vectors(space, nroots, method, tol, max_cycle, max_space)
+        e, r, left = self._vectors(space, nroots, method, tol, max_cycle, max_space)
         dr = self.action(space, r) - e[:, None]*r
-        dl = self.action(space, l, left=True) - e[:, None]*l
-        err = np.maximum(le._norm(dr)/le._norm(r), le._norm(dl)/le._norm(l))
+        dl = self.action(space, left, left=True) - e[:, None]*left
+        err = np.maximum(le._norm(dr)/le._norm(r), le._norm(dl)/le._norm(left))
         if not np.all(err <= tol):
             raise RuntimeError(f'projected EOM residual {err.max():.3g} exceeds {tol:g}')
-        roots = self._roots(space, e, self.e_reference, r, l, err, self.active_mo,
+        roots = self._roots(space, e, self.e_reference, r, left, err, self.active_mo,
                             action_bytes=self.action_bytes)
         if check_full or estimate:
             roots = self._measure(roots, estimate, min_gap)[0]
