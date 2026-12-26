@@ -208,11 +208,13 @@ available.
 by $-1.2\times10^{-4}$ Eh for water at $10^{-2}$ and
 $-2.2\times10^{-5}$ at $10^{-3}$. In ORCA's space at $10^{-2}$ PySCF's
 rank-reduced SC formulas give ORCA's energy within $3\times10^{-10}$ Eh in every
-class. ORCA's SC-NEVPT2 is therefore of reduced rank, also with
-`CASCI_Approx true`. With `CASCI_Approx false` its FIC energies are unchanged,
-so for ICE this setting does not select the reduced form of FIC.
+class, if ORCA runs with `CASCI_Approx true`. With `false` its classes `Vm1_a` and
+`V1_i` move by $3\times10^{-5}$ and $-1\times10^{-8}$ Eh, independent of
+`D4Step`, and are again not the full-rank values. ORCA's SC-NEVPT2 on ICE is
+therefore not of full rank with either setting. Its FIC energies do not
+depend on `CASCI_Approx` here, so ORCA's reduced form of FIC could not be compared.
 
-**The reduced form is not unique.** PySCF, and with it ORCA, agree with
+**The reduced form is not unique.** PySCF, and with it ORCA (`true`), agree with
 $\langle P_e|[H,P_e]\rangle$ for the true operators in the classes `V2_ij`,
 `V1_ija`, `Vm2_ab` and `Vm1_iab` but not in `V1_i`, `Vm1_a` and `V0_ia`.
 `rank='reduced'` here uses the coefficients in the independent functions and
