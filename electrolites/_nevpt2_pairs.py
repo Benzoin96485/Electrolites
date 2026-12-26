@@ -11,32 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import caspt2_gpu as cas
-from . import fic_mrci as fic
 from .fic_nevpt2_gpu import _dyall_terms
-
-
-def host_strings(ci, h, g, n, ne):
-    """CPU version of the folded Dyall strings of caspt2_gpu.
-
-    Contract Y_fx = sum_y E_xy sum_wz (wz|fy) E_wz before forming
-    <E E Y>. This avoids the active four-body density. Keep explicit
-    H|0> strings so that residual CI errors affect both backends alike.
-    """
-    s = fic._Strings(ci, h, g, n, ne, np)
-    strings = {
-        tuple(k): s(tuple(k))
-        for k in ("E", "EE", "EEE", "H", "HE", "HEE", "EHE", "EHEE")
-    }
-    t = s._right(("E",)).reshape(n * n, -1)
-    w = (g.reshape(n * n, n * n).T @ t).reshape(n, n, *ci.shape)
-    y = np.zeros_like(w)
-    for x in range(n):
-        for j in range(n):
-            y[:, x] += s.sp.apply(x, j, w[:, j])
-    left = s._right(("E", "E")).reshape(n**4, -1)
-    eey = (left @ y.reshape(n * n, -1).T).reshape((n,) * 6)
-    strings["E", "E", "Y"] = eey.transpose(3, 2, 1, 0, 4, 5)
-    return strings
 
 
 @dataclass
@@ -47,22 +22,72 @@ class Channels:
     holes: int
     particles: int
 
-    def by_energy(self):
+    def by_energy(self, split=False):
         """Group the two exchange parities of a Koopmans root.
 
-        Exactly degenerate roots share a density. Selecting their PNOs
-        separately would depend on the arbitrary eigenvectors.
+        Exactly degenerate roots share a density by default. The optional
+        per-root mode first aligns opposite exchange parities, since their
+        eigenvectors can differ by any rotation within a degenerate group.
         """
         order = np.argsort(self.shifts)
         for k in np.split(order, np.where(np.diff(self.shifts[order]) > 1e-9)[0] + 1):
-            if len(k):
-                yield Channels(
-                    self.shifts[k],
-                    self.project[k],
-                    self.parity[k],
-                    self.holes,
-                    self.particles,
-                )
+            if not len(k):
+                continue
+            group = Channels(
+                self.shifts[k],
+                self.project[k],
+                self.parity[k],
+                self.holes,
+                self.particles,
+            )
+            if split and len(k) > 1 and np.all(group.parity == group.parity[0]):
+                # The cutoff on the raw metric can retain only the larger
+                # exchange eigenvalue of a very weak removal mode.
+                for i in k:
+                    yield Channels(
+                        self.shifts[i : i + 1],
+                        self.project[i : i + 1],
+                        self.parity[i : i + 1],
+                        self.holes,
+                        self.particles,
+                    )
+            elif split and len(k) > 2:
+                yield from group._roots()
+            else:
+                yield group
+
+    def _roots(self):
+        """Pair G removal eigenvectors by the two equal-index model blocks.
+
+        The overlap has diagonal and exchange weights 2 and -1, so the
+        negative-parity projection is sqrt(3) times the positive one on
+        the first block. Solve the orthogonal Procrustes problem on that
+        block. A single overlap column is insufficient in a degenerate
+        space. Preserve distinct eigenvalues when they can be resolved.
+        """
+        pos = self.parity > 0
+        p, q = self.project[pos], self.project[~pos]
+        n = p.shape[1] // 2
+        if len(p) != len(q):
+            raise ValueError(
+                "per-root G requires matching exchange parities, reduce thresh"
+            )
+        u, _, vh = np.linalg.svd(p[:, :n] @ q[:, :n].T)
+        rotation = u @ vh
+        q = rotation @ q
+        if not np.allclose(q[:, :n], np.sqrt(3.0) * p[:, :n], rtol=1e-8, atol=1e-10):
+            raise ValueError("inconsistent G exchange projections")
+        op = (rotation * self.shifts[~pos]) @ rotation.T
+        if np.max(abs(op - np.diag(self.shifts[pos]))) > 1e-9:
+            raise ValueError("inconsistent G exchange energies")
+        for i, energy in enumerate(self.shifts[pos]):
+            yield Channels(
+                np.array([energy, op[i, i]]),
+                np.stack([p[i], q[i]]),
+                np.array([1, -1]),
+                self.holes,
+                self.particles,
+            )
 
 
 def channels(cls, strings, h, g, e_act, thresh, backend):
@@ -80,15 +105,23 @@ def channels(cls, strings, h, g, e_act, thresh, backend):
     ix = [(p, idx[:, 0]) for p, idx, _, _ in pair.groups]
 
     def matrix(blocks):
-        x = np.block([[blocks[p, q][np.ix_(i, j)] for q, j in ix] for p, i in ix])
+        if cls in "AC":
+            # Each of the two n^3-index classes has a single raw pattern.
+            # Its indices already occur in the model's native order.
+            p, i = ix[0]
+            x = blocks[p, p]
+            if not np.array_equal(i, np.arange(len(x))):
+                raise ValueError("unexpected active triple ordering")
+        else:
+            x = np.block([[blocks[p, q][np.ix_(i, j)] for q, j in ix] for p, i in ix])
         return 0.5 * (x + x.T)
 
     s, b = matrix(s), matrix(b)
     # B/F exchange two active labels. In E/G/H exchange permutes the
     # two raw operator groups instead. H has equal hole and particle parity.
-    eye = np.eye(len(s))
-    projectors = [(1, eye)]
+    projectors = [(1, None)]
     if max(nc, nv) == 2:
+        eye = np.eye(len(s))
         perm = (
             np.arange(n * n).reshape(n, n).T.ravel()
             if cls in "BF"
@@ -102,12 +135,16 @@ def channels(cls, strings, h, g, e_act, thresh, backend):
             projectors.append((sign, x / np.linalg.norm(x, axis=0)))
     energies, maps, parity = [], [], []
     for sign, p in projectors:
-        w, u = np.linalg.eigh(p.T @ s @ p)
+        w, u = np.linalg.eigh(s if p is None else p.T @ s @ p)
         keep = w > thresh
-        t = (p @ u[:, keep]) / np.sqrt(w[keep])
+        u = u[:, keep] if p is None else p @ u[:, keep]
+        root = np.sqrt(w[keep])
+        t = u / root
         e, v = np.linalg.eigh(t.T @ b @ t)
         energies.append(e)
-        maps.append((t @ v).T @ s)
+        # In an unsplit metric eigenspace S U = U w. This also avoids a
+        # product of two large dense matrices for each of A and C.
+        maps.append(v.T @ (root[:, None] * u.T) if p is None else (t @ v).T @ s)
         parity.extend([sign] * len(e))
     # For ordered external indices the normalization includes 1/sqrt(p! q!).
     # On a diagonal the raw positive-parity function has sqrt(2) times

@@ -2580,6 +2580,21 @@ through additional screening conventions. The separate three
 [Hydrogen complexes and threshold scans](../benchmarks/data/dlpno_nevpt2_domains_orca7.json)
 and [replay](../benchmarks/dlpno_nevpt2_domains.py).
 
+### One correlated inactive orbital and the core threshold keyword
+
+Seven ORCA 7.0.0 DLPNO calculations on H₄, CH₂, NH₃ and N₂ with exactly
+one correlated doubly occupied inactive orbital terminate in `Vijab`
+with a missing-column error in `qcdomain.cpp`. All four matching RI-FIC
+calculations succeeded, as did local controls with two or three correlated
+inactive orbitals. Six further parser probes rejected both `TCutPNO_Core`
+(manual §3.18.3) and `TCutPNOCore` in `CASSCF::PTSettings`.
+See [matched controls, core scaling and inputs](M5_DLPNO_NEVPT2.md#orca-700-termination-with-a-single-correlated-inactive-orbital).
+
+A separate difference up to 0.216 μEh in N₂⋯He is accounted for by
+active CI and density prescreening. The [matched local and RI-FIC
+comparison](M5_DLPNO_NEVPT2.md#separating-ci-and-density-prescreening-errors)
+does not implicate the PNO truncation or an error in ORCA.
+
 ## Semiempirical CIS excited-state gradients
 
 Across [104 isolated positive roots](M6_NDO_CIS_GRAD.md#orca-700-cis-engrad-discrepancy)

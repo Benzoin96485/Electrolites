@@ -20,10 +20,10 @@ r.ranks['H'], r.ranks['G'], r.timings
 full = dlpno_nevpt2(mc, nfrozen=1, auxbasis='cc-pvdz-ri',
                     t_cut_pno=0, t_cut_do=0, t_cut_mkn=0)
 local = dlpno_nevpt2(mc, nfrozen=1, auxbasis='cc-pvdz-ri',
-                     extend_diagonal=True, pao_tol=1e-8, t_cut_doij=1e-5,
-                     t_cut_multipole=1e-6, t_cut_fock=1e-5)
+                     preset='NormalPNO')
 local.ri_storage, local.ri_entries, local.dense_ri_entries
 local.multipole_skipped, local.fock_links, local.residual_bounds
+local.active_plan
 ```
 
 Energies are in hartree. `root` and `nfrozen` index the supplied reference.
@@ -86,13 +86,51 @@ unconverged solve or a nonpositive denominator raises an error.
 The H density in the normalized channels is $2\sum_r T_r T_r^T$, with
 $T_r=-v_r/\mathrm{diag}(A_r)$, including the packed-pair weight. For G
 we use $4\sum_r T_r T_r^T$ per removal energy, combining both exchange
-parities. Equal energies within $10^{-9}$ Eh share a density, preserving
-freedom to rotate a degenerate subspace. The normalization and the
+parities. By default equal energies within $10^{-9}$ Eh share a density,
+preserving freedom to rotate a degenerate subspace. The normalization and the
 treatment of the PNO tail were checked by varying the ORCA cutoff.
 For example, in the CH₂ control, replacing the G factor 4 by 2 changes
 the G error at $10^{-6}$ from below $10^{-12}$ to $9.16\times10^{-7}$ Eh.
 
 ## Controls and returned quantities
+
+The default `preset=None` keeps the original explicit controls below.
+Use `preset='LoosePNO'`, `'NormalPNO'` or `'TightPNO'` for the following
+settings. Individual keyword arguments take precedence. The caller
+still chooses the auxiliary basis, frozen and correlated core orbitals,
+and the reference Hamiltonian.
+
+| Preset | `t_cut_pno` | `t_cut_do` | `t_cut_mkn` | `t_cut_pre` | `t_cut_fock` |
+|---|---:|---:|---:|---:|---:|
+| LoosePNO | 1e−7 | 0.02 | 0.001 | 1e−6 | 1e−5 |
+| NormalPNO | 1e−8 | 0.01 | 0.001 | 1e−6 | 1e−5 |
+| TightPNO | 1e−9 | 0.005 | 0.001 | 1e−6 | 1e−5 |
+
+These five values are printed by ORCA 7.0.0. For the named presets,
+`t_cut_doij=1e-5` follows manual §3.18.3. The choices `pao_tol=1e-8`,
+`extend_diagonal=True`, `t_cut_multipole=1e-6` and `g_domains='root'`
+come from the numerical comparisons below. The local solver keeps its
+own convergence controls. When checking the complete external space,
+use `preset=None` and zero PNO, DO and MKN cutoffs as above.
+
+- `g_domains='energy'` groups degenerate G channels. `'root'` gives
+  each Koopmans removal root a separate PNO space. Within a degenerate
+  group, relative signs and rotations of the positive and negative
+  parity projections are resolved by an orthogonal Procrustes fit of
+  their first blocks. The negative block has $\sqrt{3}$ times the
+  weight in amplitude, from the raw metric with diagonal 2 and
+  off-diagonal −1. Alignment preserves the full projection Gram matrix.
+  Separate truncation can depend on the basis chosen within an accidental
+  degeneracy. The solver rejects ambiguous partial-rank matches.
+- `correlated_core=k` designates the first $k$ inactive orbitals **after**
+  the frozen orbitals for separate Boys localization. This requires
+  orbitals ordered by chemical core, with a recognized deep-core span.
+  The default $k=0$ leaves this designation to the caller. Inactive
+  pairs containing at least one such hole use `t_cut_pno_core` times
+  the ordinary cutoff in H and E, by default a factor of 0.01. Class
+  D uses 0.01 times that pair cutoff for $ii$. G uses the ordinary
+  cutoff for every hole. These choices model the measured behavior,
+  without assigning deep cores from element labels.
 
 - `t_cut_do` defaults to 0.01. Normalize projected AOs in the supplied
   virtual space, integrate differential overlaps with the existing DLPNO
@@ -399,6 +437,160 @@ class screens, extended diagonals and PAO floor above only for local
 jobs. Agreement on these systems constrains the conventions, without
 uniquely identifying internal implementation details.
 
+### Named presets, degeneracy and correlated core
+
+The [preset archive](../benchmarks/data/dlpno_nevpt2_presets_orca7.json)
+uses spherical cc-pVDZ, cc-pVDZ/C, bohr geometries and one CASSCF root.
+`Default` omits the simple PNO keyword. All four local variants use
+`LMP2TolE 1e-11`, `LMP2TolR 1e-10` and `MaxIter 100` to separate threshold
+changes from incomplete solves. `FIC` uses `TrafoStep RI` and
+`PTMethod FIC_NEVPT2`. The driver checks CI residuals, printed cutoffs,
+reference energies and frozen, correlated core, remaining inactive and
+active orbital spans. It reconstructs the virtual complement and solves
+the RI-CASCI problem independently in PySCF. ORCA may declare CASSCF
+convergence on the energy or the gradient. The archive records which
+criteria were met.
+
+In 30 energy calculations on the three hydrogen complexes and three
+isolated molecules with correlated 1s cores, total corrections and
+individual classes agree within $2\times10^{-12}$ Eh across presets.
+The following changes have observable consequences.
+
+- For N₂ at 2.40 bohr in CAS(6,6) with frozen 1s orbitals, grouping
+  degenerate G removal roots gives four densities per inactive orbital.
+  The `LoosePNO` class G differs by about −0.450 μEh. Pairing the two
+  exchange sectors for each of the six removal roots separately brings
+  all classes within $10^{-9}$ Eh.
+- For N₂ at the same geometry in CAS(8,8) with `NoFrozenCore`, including
+  1s and valence orbitals in one localization gives a correlation
+  energy discrepancy around 35.18 μEh. Localizing the two 1s orbitals
+  separately reduces the magnitude to 0.311 μEh. `correlated_core=2`
+  also applies the core occupation factor to H, E and D, with a residual
+  below $10^{-9}$ Eh. Applying that same factor to G moved the error
+  back to approximately −0.0034 μEh.
+- ORCA 7.0.0 manual §3.18.3, printed page 571, lists `TCutPNO_Core 1e-2`
+  in `PTSettings`. On CH₂, NH₂ and NH₃ the literal spelling and the
+  alternative `TCutPNOCore` are both rejected as unknown identifiers in
+  `CASSCF::PTSettings`. The archived parser checks use the reported last
+  token and absence of normal termination. This points to a manual or
+  parser mismatch for that block and version. The core scaling above
+  is inferred from the energy controls.
+
+### Separating CI and density prescreening errors
+
+The values below are local-code minus ORCA RI-FIC $E_2$ in μEh.
+Each uses a fresh CASCI solution at the corresponding ORCA orbitals.
+The first column uses standard `TightSCF` with final printed Davidson
+`TolR` of $5\times10^{-5}$. The next column changes only the `%casscf ci`
+subblock to `RTol 1e-18`, which prints `TolR = 1.000e-09`. This changes
+the CASSCF trajectory as well as the final solver residual. The last
+column also sets `D3TPre 0` and `D4TPre 0` in `PTSettings` (manual
+§3.18.5). For N₂⋯He the initial CI residual is already
+$1.33\times10^{-13}$ and only the density thresholds change.
+
+| System | Ordinary CI | Tighter CI | Full densities |
+|---|---:|---:|---:|
+| Triplet O₂ (8,8) | +0.15868 | +0.07289 | +0.00004 |
+| F₂ (8,8) | +0.04991 | +0.04991 | −0.00006 |
+| F₂ (10,10) | −0.18574 | +0.00024 | +0.00010 |
+| N₂⋯He (8,8) | +0.21598 | — | −0.00011 |
+
+For N₂⋯He ORCA retains 384 of 1107 configurations for D3 and 198
+for D4. With the same orbitals and reference energy, the ORCA
+RI-FIC correction changes from −0.17666047076372 Eh to
+−0.17666025467577 Eh on disabling both screens. This accounts for
+the observed difference to $1.1\times10^{-10}$ Eh. The active
+contractions here always use the full CI vector. For each successful
+pair of calculations the replay also checks
+
+```math
+\big(E_2^\mathrm{local}-E_2^\mathrm{FIC}\big)_\mathrm{Electrolites}
+-\big(E_2^\mathrm{local}-E_2^\mathrm{FIC}\big)_\mathrm{ORCA}.
+```
+
+This removes errors common to the two variants. The maximum absolute
+difference in the total and each class is below $10^{-9}$ Eh. The
+larger raw discrepancies here are consistent with the active-reference
+approximations. They provide no evidence of an ORCA implementation error.
+
+### ORCA 7.0.0 termination with a single correlated inactive orbital
+
+The following inputs share exactly one doubly occupied orbital after
+freezing and before the active space. All have a converged CASSCF and
+a successful RI-FIC calculation. In seven local runs ORCA exits during
+`Vijab` with `No columns have been set to construct intermediate matrix`
+from `qcdomain.cpp`, line 1972. The extractor checks the final CASSCF
+state energy against the corresponding RI-FIC reference, the error
+location and abnormal termination.
+
+| System | Frozen orbitals | Failing local controls |
+|---|---:|---|
+| H₄ (2,2) | 0 | Default |
+| CH₂ (4,4) | 1 | Default |
+| NH₃ (6,6) | 1 | Default |
+| N₂ (8,8) | 2 | Default, LoosePNO, NormalPNO, TightPNO |
+
+H₆ (2,2), N₂⋯He (8,8) and N₂ (8,8) with `NoFrozenCore` leave two,
+two and three correlated inactive orbitals respectively. All terminate
+normally. The shared failure is evidence for an edge case of that ORCA
+version. Its internal cause is unknown. In the local solver an $ii$
+density still exists when there are no $i<j$ pairs, and all seven
+calculations return finite corrections. Only their complete-space
+controls have ORCA energies for comparison. The preset archive has 74
+successful energy calculations, seven `Vijab` errors and six input
+parser rejections. Failed controls never enter energy error statistics.
+
+## Active-space memory and accuracy
+
+Write $T_{pq}=E_{pq}|c\rangle$ and
+$Y_{fx}|c\rangle=\sum_y E_{xy}\sum_{wz}(wz|fy)T_{wz}$. The CPU path
+forms the six-index strings in blocks of $\langle E_{sr}T_{pq}|V_{kl}\rangle$
+with $V=T, H_\mathrm{act}T, Y|c\rangle$. The factors
+$E_{kl}H_\mathrm{act}|c\rangle$ enter the lower-order strings so that
+these identities still hold away from an exact eigenstate. The GPU path
+uses the existing Dyall string contractions under the same array budget.
+An independent test builds spin-summed excitation matrices by applying
+fermion creation and annihilation operators to bit patterns. It checks
+nine operator products, including open-shell and spin-polarized
+non-eigenvectors, with full and deliberately uneven blocks.
+
+With $N$ determinants and $n$ active orbitals, the former CPU array of
+all $E_{rs}T_{pq}$ took $8n^4N$ bytes. Current determinant storage is
+$O((b_\mathrm{bra}+b_\mathrm{ket})N)$ plus $O(n^6)$ for strings and
+dense projections. A and C avoid identity projections on $n^3$ labels
+and apply $SU=U\Lambda$ directly to metric eigenvectors. `active_plan`
+reports both block sizes and byte estimates for work arrays, string
+construction and projection. The latter two stages each check
+`mc.max_memory` in decimal MB. For a GPU, three quarters of reported
+available memory also bounds the estimate. These estimates cover
+principal arrays. They exclude the rest of PySCF, allocation pools,
+index tables and library-specific scratch buffers. They do not cap RSS.
+
+The [active benchmark](../benchmarks/dlpno_nevpt2_active.py) uses
+singlet RHF/CASCI in cc-pVDZ, all inactive electrons correlated. It
+compares the untruncated conventional calculation with the canonical
+GPU FIC solver and compares `NormalPNO` using cc-pVDZ-RI and
+`correlated_core=2` at two memory settings. The canonical solver shares
+the folded GPU strings with the local GPU path. The determinant tests
+and the separate ORCA runs supply independent controls.
+
+| System | Determinants | Old single array | Lower budget | Higher budget |
+|---|---:|---:|---:|---:|
+| N₂ at 2.40 bohr (10,10) | 63,504 | 5.080 GB | 224 MB | 1,024 MB |
+| F₂ at 2.65 bohr (12,12) | 853,776 | 141.631 GB | 1,024 MB | 8,192 MB |
+
+For N₂ the low-budget CPU plan uses 44 bra and 40 ket columns,
+222.78 MB for the strings, and 136.32 MB for the projection stage.
+The high budget fits all 100 columns. On an A100, F₂ uses 29 bra
+and 12 ket columns at 1,024 MB and all 144 at 8,192 MB. Single
+post-CASCI local calls took 44.24 and 4.38 seconds respectively.
+The largest class change across these two plans was
+$6.99\times10^{-15}$ Eh. The untruncated F₂ energy correction was
+−0.208331074612 Eh with a maximum class difference of
+$1.58\times10^{-14}$ Eh against canonical FIC. For N₂, CPU batching,
+CPU/GPU agreement and the canonical check were each within
+$10^{-12}$ Eh. These are energy and storage checks on small molecules.
+
 ## Size and resource check
 
 The scaling driver uses a CASCI(2,2) on a chain of hydrogen dimers, with
@@ -455,17 +647,22 @@ here is factor storage.
 python -m pytest -q tests/test_dlpno_nevpt2*.py
 python benchmarks/dlpno_nevpt2.py
 python benchmarks/dlpno_nevpt2_domains.py
+python benchmarks/dlpno_nevpt2_presets.py
+python benchmarks/dlpno_nevpt2_active.py
+python benchmarks/dlpno_nevpt2_active.py --gpu
+python benchmarks/dlpno_nevpt2_active.py --gpu --cas 12
 python benchmarks/dlpno_nevpt2_scaling.py --detail
 python benchmarks/dlpno_nevpt2_sparse.py 8 16 24 32 48
 python benchmarks/dlpno_nevpt2_sparse.py --scan 8
 ```
 
 With ORCA 7.0.0 and `orca_2mkl` on PATH, append
-`--run-orca /path/to/new/scratch/directory` to either replay command to
+`--run-orca /path/to/new/scratch/directory` to a replay command to
 generate a fresh archive. It checks normal termination, reference energy
 consistency and class sums.
 
-- One complete active space at a time, default maximum six orbitals.
+- One complete active space at a time, default maximum ten orbitals.
+  `max_cas=12` explicitly opts into the larger benchmark range.
   No selected-CI or DMRG contraction, multistate coupling, density or
   gradient is provided. The active determinant intermediates remain a
   memory constraint.
@@ -476,8 +673,8 @@ consistency and class sums.
   with weak screens. Linear scaling is unestablished. `max_memory` guards
   the principal RI arrays and workspace, without limiting process RSS.
 - The controls isolate PNO truncation, PAO and fitting choices and the
-  A/B/E multipole step. Exact vendor equivalence for other dipole screens,
-  larger active spaces, correlated deep cores and presets remains open.
+  A/B/E multipole step. Exact vendor equivalence for other systems,
+  additional dipole screens or deep-core assignments remains open.
 
 The method follows ORCA 7 manual §3.18.3 and
 [Guo, Sivalingam, Valeev and Neese, J. Chem. Phys. 144, 094111 (2016)](https://doi.org/10.1063/1.4942769),
