@@ -227,7 +227,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 |---|---|---|---|
 | C01 | openCOSMO-RS | M6 | [openCOSMO-RS 24a](M6_COSMORS.md) for neutral molecules: σ-profiles, activity coefficients and solvation free energies. Mixtures against reference data, ions, Si and P were not checked. |
 | C02 | MOIST potentials, cavities, and GSOLV | M6 | [Eight continuum models, the SvdW-DROP cavity, GSOLV and gradients](M3_MOIST.md) on CPU and GPU. Isodensity and CFC cavities, nonelectrostatic terms and thermal GSOLV remain open. |
-| C03 | DRACO dynamic radii | M6 | [Equations, charges and gradients](M6_DRACO.md) implemented. The published parameter table is not included, so the user supplies the parameters. |
+| C03 | DRACO dynamic radii | M6 | [DRACO radii and gradients](M6_DRACO.md), checked against the article. The element parameters are printed neither there nor in its supporting information, so the user supplies them. |
 | C04 | ALPB, ddCOSMO, CPCM-X for xTB | M6 | Select the xTB backend under A12 and match each solvent model's parameterization. |
 | C05 | pV and GOSTSHYP | M6 | [pV and GOSTSHYP](M3_PRESSURE.md) energies and gradients. The isodensity cavity remains open. |
 | C06 | Continuum models beyond SCF and TDDFT | M3, M5 | [CASCI, CASSCF and SC-NEVPT2](M3_CAS_CPCM.md), and [MP2, double hybrids, RPA, CCSD(T) and EDA-NOCV](M3_SOLVENT_CORR.md). Coupled-cluster gradients, DLPNO, STEOM and nonequilibrium coupled cluster remain open. |
@@ -255,7 +255,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | E03 | CC2, CC3, CCSDT-n, CCSDT, CCSDTQ | M5 | [CC2, CC3, CCSDT-1/2/3/4 and CCSDT](M5_CC_TRIPLES.md) energies. CCSDTQ and gradients remain open. |
 | E04 | Analytic CC and CEPA gradients | M2, M5 | RCCSD, CCSD(T) and UCC, then the Lagrangian for each higher-order method. Require blocked densities for the scalable implementation. [MP3, MP4, CCD, CISD, QCISD(T), CEPA, ACPF and AQCC gradients](M6_CC_FAMILY_GRAD.md) are available for RHF and UHF. |
 | E05 | CC electric, magnetic and second-order response | M3, M5 | [Static and dynamic CCSD dipole polarizabilities](M3_CC_POLARIZABILITY.md). NMR, EPR and CC2/CC3 response remain open. |
-| E06 | CIM-MP2, CIM-CC and CIM-DLPNO | M5 | Define fragments, buffers and energy reconstruction, then adapt each correlation backend. |
+| E06 | CIM-MP2, CIM-CC and CIM-DLPNO | M5 | [CIM energies](M5_CIM.md) for RHF with MP2, CCSD(T) and DLPNO-CCSD(T) clusters, one process per GPU. The domains are our own. Open shells, the published domains and tests on several GPUs remain open. |
 | E07 | MRCC interface | M6 | Validate external invocation, input and result conventions, and version or failure handling. |
 
 ### F. Local correlation
