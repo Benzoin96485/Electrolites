@@ -2830,6 +2830,30 @@ diagonal PAO additions already have a different maximum residual
 before the first update. The 31 remaining controls agree throughout
 to 3.70e−11 Eh.
 
+## DLPNO-NEVPT2 atom order with partial core freezing
+
+The [core-selection archive](M5_DLPNO_NEVPT2_CORE.md#partial-freezing-in-orca-700)
+contains 142 successful ORCA 7.0.0 runs on synthetic CH₂ plus X systems.
+Move X from the last line to the first without changing the geometry or
+options. At `FrozenCore -10` the local second-order energy changes by
+−1.34260 mEh for Zn, −2.10120 mEh for Br and +4.35983 mEh for Kr.
+I with `FrozenCore -2` gives +2.21469 mEh. These inputs freeze ten or
+two electrons, respectively. The corresponding FIC changes are below
+6.1e−12 Eh and local changes for full or chemical-core correlation are
+below 1e−10 Eh. Matched occupied subspaces survive the AO permutation.
+
+Setting `TCutDOij`, `TCutDO`, `TCutMKN` and `TCutPNO` to zero leaves
+a +4.44182 mEh Kr change. Preselection and Fock cutoffs remain active.
+In Zn, keeping different members of the printed six-orbital localized
+core reproduces both partial-freeze energies within 0.15 μEh. An
+order-dependent choice of retained orbitals is plausible. The internal
+coefficient matrix would be needed to confirm the mechanism.
+
+[Independent multiple-start Boys checks](M5_DLPNO_NEVPT2_CORE.md#separating-multiple-boys-extrema-from-the-core-choice)
+separate this effect from smaller differences due to local extrema.
+Choosing by localization objective reduces the Electrolites permutation
+difference to at most 4.94e−12 Eh across 13 pairs.
+
 ## DLPNO-NEVPT2 reports a total correction at the iteration limit
 
 ORCA 7.0.0 terminates normally and prints an E₂ in [three quintet
