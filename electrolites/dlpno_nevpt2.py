@@ -927,6 +927,8 @@ def dlpno_nevpt2(
     A, B, D and E separately, preserving degenerate groups.
     density=DensityOptions() reconstructs the unrelaxed one-particle
     density of the retained local amplitudes in the input MO frame.
+    DensityOptions(storage="local") contracts spectator particles using
+    domain overlaps without reconstructing a dense ijab tensor.
     Scalar PNO and screened energy tails have no wavefunction amplitudes.
     The optional spin-string contraction uses additional host memory.
     """
@@ -1139,6 +1141,8 @@ def dlpno_nevpt2(
     fit_sizes = tuple(exchange.fit_sizes)
     entries, dense_entries = exchange.entries, exchange.dense_entries
     del exchange
+    if builder is not None:
+        builder.reserve(eqs)
     timings["pairs"] = perf_counter() - start
     start = perf_counter()
     log = logger.new_logger(mc)
