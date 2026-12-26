@@ -2345,3 +2345,24 @@ The calculation in Electrolites evaluates its own HF reference directly.
 the unscaled X-alpha control, element-dependent exchange potentials,
 a nine-field check of the third derivative, and instructions to replay
 [the numerical archive](../benchmarks/data/adft_orca7.json).
+
+## External MRCC launch and integral export
+
+[Replaying 22 missing-program controls](M6_MRCC.md#orca-700-interface-diagnostics)
+shows status zero, normal termination and a final energy of 0 Eh even
+though the MRCC process failed to launch (`res=32512`). The files
+already written by ORCA allow two independent checks.
+
+- The control record for the manual's `CCSD(T)_L` keyword matches
+  the `CISD` control in all 21 fields on H₄/STO-3G.
+- Contracting `fort.55` back to the occupied determinant reproduces
+  all-electron RHF to 7.2 × 10⁻¹⁴ Eh. Freezing one orbital gives
+  −0.393658572029 Eh on H₂O/STO-3G and −4.200612635193 Eh on
+  HF/cc-pVDZ **relative to RHF**. The core and one-electron terms
+  agree. Applying an extra unit offset to the first pair of indices
+  in the all-electron ERIs explains all 120 and 5227 signed in-range
+  comparisons respectively. The remaining indices cannot be recovered
+  by this comparison.
+
+[The numerical records](../benchmarks/data/mrcc_orca7.npz) concern ORCA's
+external interface. No external correlated energy is inferred from them.

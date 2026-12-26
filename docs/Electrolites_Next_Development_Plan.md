@@ -256,7 +256,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | E04 | Analytic CC and CEPA gradients | M2, M5 | RCCSD, CCSD(T) and UCC, then the Lagrangian for each higher-order method. Require blocked densities for the scalable implementation. [MP3, MP4, CCD, CISD, QCISD(T), CEPA, ACPF and AQCC gradients](M6_CC_FAMILY_GRAD.md) are available for RHF and UHF. |
 | E05 | CC electric, magnetic and second-order response | M3, M5 | [Static and dynamic CCSD dipole polarizabilities](M3_CC_POLARIZABILITY.md). NMR, EPR and CC2/CC3 response remain open. |
 | E06 | CIM-MP2, CIM-CC and CIM-DLPNO | M5 | [CIM energies](M5_CIM.md) for RHF with MP2, CCSD(T) and DLPNO-CCSD(T) clusters, one process per GPU. The domains are our own. Open shells, the published domains and tests on several GPUs remain open. |
-| E07 | MRCC interface | M6 | Validate external invocation, input and result conventions, and version or failure handling. |
+| E07 | MRCC interface | M6 | [External MRCC interface](M6_MRCC.md) for canonical closed-shell RHF, frozen-core integrals, checked invocation and method-specific energies. Four live comparisons with a licensed release remain. |
 
 ### F. Local correlation
 

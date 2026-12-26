@@ -252,6 +252,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [MP2 and double-hybrid polarizabilities](docs/M3_MP2_POLARIZABILITY.md) | `mp2_polar.polarizability` [E] | Static dipole tensors, checked by finite fields |
 | [MP3, MP4, CCD, CISD, QCISD(T), CEPA, NCEPA, ACPF, NACPF, AQCC](docs/M5_CC_FAMILY.md) | `cc_family` [E] | RHF/UHF energies with exact or fitted integrals. [Relaxed densities, dipoles and gradients](docs/M6_CC_FAMILY_GRAD.md) |
 | [CC2, CC3, CCSDT-1/2/3/4, CCSDT and CISDT](docs/M5_CC_TRIPLES.md) | `cc_triples` [E] | RHF energies on CPU and GPU, UHF triples on CPU, singlet excitations with DF-CC2 |
+| [External MRCC](docs/M6_MRCC.md) | `mrcc.write_input(mf, path)`, `mrcc.run(mf)` [E] | Experimental RHF single points. Integral and driver checks pass. Live energy tests require a separate MRCC installation. |
 | [pCCSD, BCCD(T) and orbital-optimized CCD](docs/M5_PCCSD.md) | `pccsd` [E] | RHF/UHF energies with exact or fitted integrals |
 | [MP2-F12](docs/M5_MP2_F12.md) | `mp2_f12` [E] | RHF/UHF, approximations C and D, CABS singles |
 | [CCSD(T)-F12](docs/M5_CCSD_F12.md) | `ccsd_f12` [E] | Perturbative CCSD(2)F12 for RHF/UHF |
