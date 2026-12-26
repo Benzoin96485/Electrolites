@@ -355,6 +355,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [CASSCF linear response](docs/M4_MCRPA.md) (MC-RPA, MC-TDA) | `mcrpa.run(mc, nstates=5)`, `mcrpa.polarizability(mc, omega)` [E] | Excitation energies, strengths, transition orbitals, core window and dynamic polarizabilities on CPU or GPU |
 | [RAS and ORMAS](docs/M4_ORMAS.md) | `ormas` [E] | CI and CASSCF with occupation restrictions |
 | [Selected CI](docs/M4_SELECTED_CI.md) | `selected_ci.SelectedCI` [E] | CASCI and CASSCF solver with PT2 and extrapolation |
+| [NEVPT2 on selected CI](docs/M4_SCI_NEVPT2.md) | `sci_nevpt2.SCINEVPT2` [E] | FIC and SC energies without the full determinant space, CPU and GPU |
 | [CASCI, CASSCF and NEVPT2 in PCM](docs/M3_CAS_CPCM.md) | `cas_pcm` [E] | Variational coupling, vertical excitations |
 | [CASPT2-K](docs/M5_CASPT2K.md) | `caspt2k.CASPT2K` [E] | CPU/GPU, exact or fitted integrals, shifts, MS-CASPT2-K |
 | [FIC-NEVPT3, NEVPT4(SD), NEVPTX](docs/M5_FIC_NEVPT.md) | `fic_nevpt` [E] | Energies, up to eight active orbitals |

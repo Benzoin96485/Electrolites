@@ -295,7 +295,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
 | H01 | RAS and ORMAS CASSCF | M4 | [RAS and ORMAS CI and CASSCF](M4_ORMAS.md) with state averaging. Perturbation theory on these references remains open. |
-| H02 | ICE/CIPSI, DMRG, and corresponding SCF/PT2 methods | M0, M4 | [Selected CI](M4_SELECTED_CI.md) as a native CASCI and CASSCF solver with PT2 and extrapolation. DMRG and PT2 for large active spaces remain open. |
+| H02 | ICE/CIPSI, DMRG, and corresponding SCF/PT2 methods | M0, M4 | [Selected CI](M4_SELECTED_CI.md) as a native CASCI and CASSCF solver with PT2 and extrapolation, and [FIC- and SC-NEVPT2 on these references](M4_SCI_NEVPT2.md), run up to CAS(18,18). DMRG, multistate NEVPT2 and larger active spaces remain open. |
 | H03 | Active-space selection, symmetry, CPCM | M1, M3, M4 | Done: [AVAS](M1_ACTIVE_SPACE.md), [DMET-CAS and APC-N](M3_ACTIVE_SELECTION.md), [point-group symmetry](M4_SYMMETRY.md) and [C-PCM](M3_CAS_CPCM.md). Solvent cannot be combined with symmetry. |
 | H04 | CASPT2-K | M4 | [Energies](M5_CASPT2K.md) with exact or fitted integrals, shifts, frozen core and MS-CASPT2-K. ORCA differs in one excitation class. |
 | H05 | AC0 and NEVPTS | M4, M5 | [AC0, AC0D and NEVPTS energies](M4_AC0.md) for any spin and selected roots. Larger active spaces remain open. |

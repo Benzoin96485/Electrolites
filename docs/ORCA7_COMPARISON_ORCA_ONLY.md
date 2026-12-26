@@ -128,7 +128,7 @@ For numerical checks and limitations see the [ORCA 7 discrepancy log](ORCA7_DISC
 | ORCA 7.0 capability | pp. | Electrolites | CPU PySCF |
 |---|---|---|---|
 | RAS and ORMAS CASSCF | 473–491 | **done**. [RAS and ORMAS CI and CASSCF](M4_ORMAS.md) [E `ormas`]. | — |
-| Large active spaces: ICE-CI / CIPSI and ICE-SCF; DMRG (DMRG-SCF and DMRG-NEVPT2); ICE-NEVPT2 | 561–586, 595 | **partial**. [Selected CI with PT2](M4_SELECTED_CI.md) as CASCI and CASSCF solver [E `selected_ci`]. DMRG and ICE-NEVPT2 are absent. The practical limit of PT2 is about CAS(14,14) on 80 GB. | partial (M9, selected CI) |
+| Large active spaces: ICE-CI / CIPSI and ICE-SCF; DMRG (DMRG-SCF and DMRG-NEVPT2); ICE-NEVPT2 | 561–586, 595 | **partial**. [Selected CI with PT2](M4_SELECTED_CI.md) as CASCI and CASSCF solver [E `selected_ci`]. [FIC- and SC-NEVPT2](M4_SCI_NEVPT2.md) on these references [E `sci_nevpt2`], run up to CAS(18,18). The selection differs from ICE. DMRG is absent. The practical limit of PT2 is about CAS(14,14) on 80 GB. | partial (M9, selected CI) |
 | Automatic active spaces (AVAS) as a CASSCF guess, CASSCF with symmetry and with CPCM | 498–510, 1741 | **done**. [AVAS](M1_ACTIVE_SPACE.md), [DMET-CAS and APC-N](M3_ACTIVE_SELECTION.md), CASSCF with [symmetry](M4_SYMMETRY.md) and with [C-PCM](M3_CAS_CPCM.md). | yes (M9, AVAS/DMET-CAS/APC) |
 | CASPT2-K (revised H0) | 603–607 | **done**. [Energies and MS-CASPT2-K](M5_CASPT2K.md) [E `caspt2k`]. Seven of eight excitation classes agree with ORCA. | — |
 | AC0 (linearised adiabatic connection) and NEVPTS | 608–609 | **done** for energies. [AC0, AC0D and NEVPTS](M4_AC0.md) [E `ac0`]. Deviations from ORCA for three inputs are explained there. | — |
