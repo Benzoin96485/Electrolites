@@ -43,7 +43,7 @@ class Model:
     """Geometry-dependent integrals, interaction kernels and observables."""
 
     def __init__(self, basis, numbers, xyz, gfn, params, device, *,
-                 spin_polarized=False, deriv=False):
+                 spin_polarized=False, solvent=None, state='gsolv', deriv=False):
         self.basis, self.gfn, self.p = basis, gfn, params
         self.element = params['element']
         self.opts = dict(device=device, dtype=torch.float64)
@@ -81,6 +81,11 @@ class Model:
                 [self.p['thirdorder']['shell']['spd'[ang]] for ang in basis.ang])
             self._init_multipoles()
             self._init_d4()
+        self.solvent = None
+        if solvent is not None:
+            from ._gfn_alpb import ALPB
+            self.solvent = ALPB(self, solvent, state)
+            self.classical.update(self.solvent.classical)
 
     def value(self, x):
         return torch.as_tensor(x, **self.opts)
@@ -224,6 +229,8 @@ class Model:
         cubic = atom if self.gfn == 1 else q
         terms = {'second_order': .5*q@(self.gamma@q),
                  'third_order': self.gam3@cubic.pow(3)/3}
+        if self.solvent is not None:
+            terms.update(self.solvent.energy(atom))
         if self.polarized:
             spin = state[-1]
             terms['spin'] = .5*spin@(self.exchange@spin)

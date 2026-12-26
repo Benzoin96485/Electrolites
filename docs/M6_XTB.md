@@ -7,7 +7,8 @@ can change the energy of some transition-metal calculations.
 [ORCA 7, sections 3.5.2–3](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/semiempirical.html)
 distinguishes the external driver and native Hamiltonians. Electrolites
 includes a [native GFN1/2 and spGFN1/2 solver](M6_GFN.md) on CPU and
-CUDA, selected with `backend='native'`. This page describes the
+CUDA, selected with `backend='native'`, including
+[self-consistent ALPB and its derivatives](M6_GFN_ALPB.md). This page describes the
 two other choices on CPU. The default uses the in-process
 [tblite](https://tblite.readthedocs.io/en/latest/api/python.html) library.
 The second runs the [xtb](https://xtb-docs.readthedocs.io/en/latest/)
@@ -59,6 +60,7 @@ must have parameters for the atoms and solvent.
 
 | backend | gfn | model | derivative |
 |---|---|---|---|
+| `native` | 1, 2, with optional spGFN | gas, `alpb` | analytic, CPU or CUDA |
 | `tblite` | 1, 2, with optional spGFN | gas, `alpb`, `ddcosmo` | analytic |
 | `xtb` | 0, 1, 2 | gas | analytic |
 | `xtb` | 1, 2 | `alpb` | analytic |

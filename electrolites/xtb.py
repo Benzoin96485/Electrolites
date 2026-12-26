@@ -82,14 +82,17 @@ def _solvation(backend, gfn, model, solvent, state):
             raise ValueError('a solvent or solution state requires a model')
         return None, None
     choices = {'tblite': ('alpb', 'ddcosmo'), 'xtb': ('alpb', 'cosmo', 'cpcmx'),
-               'native': ()}
+               'native': ('alpb',)}
     if model not in choices[backend]:
         raise ValueError(f'{backend} supports {choices[backend]}. See docs/M6_XTB.md')
     if model == 'cpcmx' and gfn != 2:
         raise ValueError('CPCM-X was parameterized for GFN2-xTB')
     if state not in _STATES or (model != 'alpb' and state != 'gsolv'):
         raise ValueError('only ALPB accepts a choice of gsolv, bar1mol or reference')
-    if model in ('ddcosmo', 'cosmo') and isinstance(solvent, Real):
+    if backend == 'native':
+        from .gfn_data import alpb_name
+        solvent = alpb_name(solvent)
+    elif model in ('ddcosmo', 'cosmo') and isinstance(solvent, Real):
         solvent = _positive('dielectric constant', solvent)
         if solvent <= 1:
             raise ValueError('dielectric constant must exceed one')
@@ -257,7 +260,7 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
     backend='native' supports GFN1/2 on device='cpu' or 'cuda' with
     shell-charge and multipole tolerance accuracy*1e-8 (capped at 1e-6).
     backend='tblite' supports GFN1/2 in process. backend='xtb' runs a
-    separately installed executable. A named ALPB solvent is available on both.
+    separately installed executable. All three support a named ALPB solvent.
     Use 'ddcosmo' for tblite/ddX and 'cosmo' for the legacy xtb continuum
     used by ORCA 7. CPCM-X requires the executable and GFN2. Electronic temperature
     is in K. spin_polarized=True adds the spGFN on-site spin term with tblite or native
@@ -298,6 +301,7 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
             system = mol if coords is xyz else mol.set_geom_(coords, unit='Bohr',
                                                             symmetry=False, inplace=False)
             mf = GFN(system, gfn, device=device, spin_polarized=spin_polarized,
+                     solvent=solvent, state=state or 'gsolv',
                      temperature=temperature, max_cycle=max_cycle,
                      conv_tol=min(accuracy*1.e-8, 1.e-6)).run()
             return _result(mf.e_tot, mf.gradient() if analytic else None,

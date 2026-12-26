@@ -2657,3 +2657,31 @@ The [independent GFN1 and GFN2 controls](M6_GFN.md#two-controls-that-distinguish
 also separate a 4sp/5sp Gaussian convention from two finite-temperature
 stationary states of OH. In both cases an explicit choice recovers the
 ORCA value. These tests give no indication of an ORCA energy error.
+
+## Native GFN2 on doublet CuH₂
+
+With strict SCF checks, the ORCA 7.0.0 default mixer reported convergence
+in 44 cycles with the occupied orbital 6 above empty orbital 8 by 0.460803
+Eh. The first H z derivative was −0.091911 Eh/bohr. Six central differences
+of ORCA's own tight energies were between −3.01601 and −3.01425 Eh/bohr.
+Changing only `UseXTBMixer false` gave convergence in 271 cycles, lowered
+the energy by 2.140708 Eh and brought all six differences within
+5e−7 Eh/bohr of the reported −0.027152 Eh/bohr derivative.
+
+The printed orbitals give consistent energy, charges and Fock matrix
+only in the latter test. The [60 calculations and independent orbital
+reconstruction](M6_GFN_CUH2.md) include atom order and axis controls.
+The inconsistency is reproducible in the gas phase. Its source in the
+executable is unknown.
+
+## Native ALPB startup on small molecules
+
+[256 matched minimal inputs](M6_GFN_ALPB.md#small-systems-and-orca-700-startup)
+vary only the method and gas/water switch per geometry. All nine tested
+atoms with valence electrons stop during ALPB startup for all four
+GFN1/2 and spGFN1/2 models in ORCA 7.0.0. All 13 diatomics stop under
+GFN1 and spGFN1 in water. GFN2 and spGFN2 diatomics and all tested
+systems with three or more atoms return ALPB energies. A separate set
+repeats the spGFN1 CuH⁺ failure in 25 solvents. Both the native and
+tblite solvers here evaluate these systems. The archive separates
+startup failures, zero-valence rejections and post-SCF failures.

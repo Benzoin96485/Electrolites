@@ -303,3 +303,41 @@ def test_fock_derivative(gfn):
     h = 2.e-5
     diff = (8*(e(h)-e(-h))-e(2*h)+e(-2*h))/(12*h)
     assert abs(diff-float((f*v).sum())) < 1.e-9
+
+
+def test_cuh2_mixer_archive():
+    from benchmarks import gfn_cuh2 as cu
+    d = json.loads(cu.ARCHIVE.read_text())
+    assert len(d) == 60
+    assert set(d) == {f'{k}_{mode}' for k, mode in cu.cases()}
+    assert {k for k, r in d.items() if not r['converged']} == {'5_tight', '5_tightstd'}
+    a, b = d['0_tight'], d['0_tightstd']
+    for k in range(4):
+        assert abs(d[f'{k}_tight']['energy']-a['energy']) < 5.e-11
+        assert abs(d[f'{k}_tightstd']['energy']-b['energy']) < 5.e-11
+        assert abs(d[f'{k}_minimal']['energy']-d[f'{k}_print']['energy']) < 5.e-11
+    assert a['gap'] < -.46 and b['gap'] > .29
+    assert a['energy']-b['energy'] > 2.14
+    for step, g in cu.derivatives(d, 'tight'):
+        assert abs(g+3.015) < .002
+        assert abs(g-a['gradient'][1][2]) > 2.92
+    for step, g in cu.derivatives(d, 'tightstd'):
+        assert abs(g-b['gradient'][1][2]) < 5.e-7
+
+
+def test_cuh2_orbitals(gfn):
+    from benchmarks import gfn_alpb, gfn_cuh2 as cu
+    d = json.loads(cu.ARCHIVE.read_text())
+    a, b = d['0_tight'], d['0_tightstd']
+    mf = gfn(gfn_alpb.molecule('startup', 'cuh2')).run()
+    assert abs(mf.e_tot-b['energy']) < 3.e-9
+    np.testing.assert_allclose(mf.gradient(), b['gradient'], atol=2.e-9, rtol=0)
+    np.testing.assert_allclose(mf.charges, b['charges'], atol=6.e-7, rtol=0)
+    high, low = (cu.rebuild(mf, r) for r in (a, b))
+    assert high['metric_error'] < 2.e-6 and low['metric_error'] < 2.e-6
+    assert abs(high['energy']-a['energy']) > .86
+    assert abs(low['energy']-b['energy']) < 3.e-9
+    assert abs(high['q_cu']-a['charges'][0]) > .42
+    assert abs(low['q_cu']-b['charges'][0]) < 2.e-6
+    assert high['fock_error'] > .37
+    assert low['fock_error'] < 6.e-7

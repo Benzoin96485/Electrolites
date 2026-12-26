@@ -32,7 +32,13 @@ a CPU. This is a double precision, molecular implementation. Periodic
 boundaries, external ECPs, ghost atoms and a linearly dependent AO
 metric are unsupported. Use the [external driver](M6_XTB.md) for GFN0.
 
-Spin polarization and optional shared exponents require data from
+For [self-consistent ALPB](M6_GFN_ALPB.md), pass `solvent='water'`
+to `GFN` or `model='alpb', solvent='water'` to `xtb.run`. This
+supports all four GFN variants and their analytic gradients.
+For a gas-phase transition-metal convergence check, see the
+[CuH₂ mixer, derivative and orbital tests](M6_GFN_CUH2.md).
+
+Spin polarization, ALPB and optional shared exponents require data from
 the original [tblite 0.8.0 source distribution](https://pypi.org/project/tblite/0.8.0/).
 Run `python -m electrolites.gfn_data --download` once, or set
 `ELECTROLITES_TBLITE_DATA` to that PyPI `tblite-0.8.0.tar.gz` on
