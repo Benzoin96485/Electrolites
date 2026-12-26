@@ -62,6 +62,31 @@ def direct_removal_bound(project, diagonal, upper):
     return energy
 
 
+def angular_removal_bound(project, diagonal, left, right, distance):
+    """Bound the oriented direct E energy for one ordered pair.
+
+    left[:, a] and right[:, t] are the transition dipoles of i and j.
+    For x = P right.T T left[:, a] / R^3, the dipole tensor T has
+    spectral norm 2. Hence x.T D^-1 x is bounded by the largest
+    eigenvalue of (P right.T).T D^-1 (P right.T), times 4 |left|^2/R^6.
+    The SC estimate is no larger for positive D. The angular form
+    retains the signs and geometry of all active transition dipoles.
+    """
+    if not np.isfinite(distance) or distance <= 0:
+        raise ValueError("angular E bound needs a positive separation")
+    if not np.isfinite(diagonal).all() or np.any(diagonal <= 0):
+        raise ValueError("angular E bound needs positive finite denominators")
+    moments = project @ right.T
+    scale = 4.0 / distance**6
+    energy = 0.0
+    for start in range(0, left.shape[1], 64):
+        sl = slice(start, start + 64)
+        gram = moments.T @ (moments[None, :, :] / diagonal[:, sl].T[:, :, None])
+        peak = np.linalg.eigvalsh(gram)[:, -1]
+        energy += float(peak @ (left[:, sl] ** 2).sum(axis=0))
+    return scale * energy
+
+
 def inactive_pair(dipoles, fc, i, j, left, right, cutoff):
     """Packed H pair, counting both orders of the distinct occupied labels."""
     p, x = left

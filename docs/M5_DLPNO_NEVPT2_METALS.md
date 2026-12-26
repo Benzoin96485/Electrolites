@@ -113,6 +113,10 @@ A manual calculation with `t_cut_multipole=0` bypasses the separate
 B test. `localize=False` bypasses both localization stages. The shared
 ground-state localization routines are unchanged.
 
+The optional diagnostic `b_screen="positive"` is sensitive to the signs
+of the active orbitals. See the [H₂CO and CH₄ comparisons](M5_DLPNO_NEVPT2_SCREENING.md)
+for the evidence and limitations. The metal presets retain `exchange`.
+
 ### Exchange-resolved B prescreen
 
 Class B transfers two inactive electrons to the active space. Use

@@ -280,6 +280,16 @@ with $u=K_\mathrm{test}$. Summing over roots before taking absolute
 values preserves cancellations fixed by the active metric. The result
 is unchanged by active orbital sign choices and rotations among roots
 sharing the same denominator. The tail uses the oriented SC estimate.
+
+The default `e_screen="bound"` uses this componentwise inequality.
+`e_screen="angular"` gives a tighter, rotation-invariant upper bound
+on the same direct SC dipole model for positive denominators.
+`b_screen="positive"` and `e_screen="positive"` independently enable
+phase-sensitive SC tests for diagnostic comparisons. They issue a
+warning because changing active orbital signs can change the skipped
+pairs. See the [orbital sign and geometry controls](M5_DLPNO_NEVPT2_SCREENING.md)
+for the derivation, evidence from ORCA and a fixed-geometry example.
+
 The retained amplitudes use the pair PNOs. In the normalized direct
 one-hole channels let $b_{ij}$ denote the direct source including the
 square root of the spin factor 2. Solve on retained **ordered** keys
@@ -853,6 +863,7 @@ python benchmarks/dlpno_nevpt2_presets.py --suite large --gpu --memory 8192
 python benchmarks/dlpno_nevpt2_metals.py --complete --sensitivity
 python benchmarks/dlpno_nevpt2_states.py --complete --compare
 python benchmarks/dlpno_nevpt2_denominators.py
+python benchmarks/dlpno_nevpt2_screening.py
 python benchmarks/dlpno_nevpt2_active.py
 python benchmarks/dlpno_nevpt2_active.py --gpu
 python benchmarks/dlpno_nevpt2_active.py --gpu --cas 12
