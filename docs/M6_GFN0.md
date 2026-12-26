@@ -38,7 +38,8 @@ They never download data or execute the archive. Upstream xTB is
 [LGPL-3.0-or-later](https://github.com/grimme-lab/xtb/blob/v6.8.0/COPYING.LESSER).
 No xTB source code, executable or parameter file is bundled here.
 
-For solutions see [GFN0/ALPB energies, derivatives and charge stability](M6_GFN0_ALPB.md).
+For solutions see [GFN0/ALPB energies, derivatives and charge stability](M6_GFN0_ALPB.md)
+and [the GFN0-specific xTB COSMO option](M6_GFN0_COSMO.md).
 
 ## Energy and derivative
 

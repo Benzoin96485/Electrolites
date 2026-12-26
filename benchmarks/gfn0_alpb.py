@@ -54,9 +54,9 @@ def cases():
     return out
 
 
-def ion(symbol, q, solvent, *, dielectric=None):
+def ion(symbol, q, solvent, *, dielectric=None, parameters=None):
     """One-sphere limit at zero coordination, with all signed contributions."""
-    data = gfn0_data.solvent_parameters(solvent)
+    data = gfn0_data.solvent_parameters(solvent) if parameters is None else parameters
     p = gfn0_data._parameters(gfn0_data.archive_path())[0][symbol]
     z = charge(symbol)-1
     a = data['radii'][z]/.529177210903
@@ -78,9 +78,9 @@ def ion(symbol, q, solvent, *, dielectric=None):
                 shift=data['shift'][2]/627.509474063, radius=a, born=b, k=k, beta=beta)
 
 
-def pair(symbol, q, solvent, r):
+def pair(symbol, q, solvent, r, *, parameters=None):
     """Symmetric distant pair. The shift occurs once per molecule."""
-    p = ion(symbol, q, solvent)
+    p = ion(symbol, q, solvent, parameters=parameters)
     a, b, k, beta = (p[key] for key in ('radius', 'born', 'k', 'beta'))
     size = (a**2*(a**2+r**2/1.6)**2)**(1/6)
     t = 1+1.028*r/(16*b)
@@ -192,14 +192,14 @@ def record(args):
         gas.write(args.out, dict(pool.map(one, systems)))
 
 
-def fixed_surface_step(case, solvent, h=1.e-4):
+def fixed_surface_step(case, solvent, h=1.e-4, *, parameters=None):
     """Keep the surface quadrature mask fixed using only the input geometry."""
     if solvent == 'gas':
         return h
     from pyscf.dft.gen_grid import MakeAngularGrid
     names, xyz, _, _ = gas.geom(case)
     dr = gas.displacement(xyz.shape)
-    p = gfn0_data.solvent_parameters(solvent)
+    p = gfn0_data.solvent_parameters(solvent) if parameters is None else parameters
     z = np.array([charge(a)-1 for a in names])
     a = (p['radii'][z]+p['cds'][0])/.529177210903
     grid = MakeAngularGrid(230)[:, :3]
@@ -221,9 +221,9 @@ def fixed_surface_step(case, solvent, h=1.e-4):
     raise ValueError('no constant-mask surface stencil')
 
 
-def external_fd(data, label):
-    e = [data[f'{label}_{h}']['energy'] for h in (-.002, -.001, .001, .002)]
-    return (e[0]-8*e[1]+8*e[2]-e[3])/.012
+def external_fd(data, label, step=.001):
+    e = [data[f'{label}_{step*k}']['energy'] for k in (-2, -1, 1, 2)]
+    return (e[0]-8*e[1]+8*e[2]-e[3])/(12*step)
 
 
 def saturation_scan(device='cpu'):

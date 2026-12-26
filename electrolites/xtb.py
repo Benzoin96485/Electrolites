@@ -82,14 +82,17 @@ def _solvation(backend, gfn, model, solvent, state):
             raise ValueError('a solvent or solution state requires a model')
         return None, None
     choices = {'tblite': ('alpb', 'ddcosmo'), 'xtb': ('alpb', 'cosmo', 'cpcmx'),
-               'native': ('alpb',)}
+               'native': ('alpb', 'xtb-cosmo') if gfn == 0 else ('alpb',)}
     if model not in choices[backend]:
         raise ValueError(f'{backend} supports {choices[backend]}. See docs/M6_XTB.md')
     if model == 'cpcmx' and gfn != 2:
         raise ValueError('CPCM-X was parameterized for GFN2-xTB')
     if state not in _STATES or (model != 'alpb' and state != 'gsolv'):
         raise ValueError('only ALPB accepts a choice of gsolv, bar1mol or reference')
-    if backend == 'native':
+    if model == 'xtb-cosmo':
+        from .gfn0_data import xtb_cosmo_name
+        solvent = xtb_cosmo_name(solvent)
+    elif backend == 'native':
         from .gfn_data import alpb_name
         solvent = alpb_name(solvent)
     elif model in ('ddcosmo', 'cosmo') and isinstance(solvent, Real):
@@ -263,7 +266,9 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
     backend='tblite' supports GFN1/2 in process. backend='xtb' runs a
     separately installed executable. All three support a named ALPB solvent.
     Use 'ddcosmo' for tblite/ddX and 'cosmo' for the legacy xtb continuum
-    used by ORCA 7. CPCM-X requires the executable and GFN2. Electronic temperature
+    used by ORCA 7. Only native GFN0 accepts 'xtb-cosmo' for the P16
+    parameters used by the external program's GFN0 --cosmo option.
+    CPCM-X requires the executable and GFN2. Electronic temperature
     is in K. spin_polarized=True adds the spGFN on-site spin term with tblite or native
     and returns separate alpha and beta orbitals. grad=True requests analytic
     derivatives, grad='central' an
@@ -305,7 +310,7 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
                                                             symmetry=False, inplace=False)
             if gfn == 0:
                 from .gfn0 import GFN0
-                mf = GFN0(system, device=device, temperature=temperature,
+                mf = GFN0(system, device=device, temperature=temperature, model=model,
                           solvent=solvent, state=state or 'gsolv').run()
             else:
                 from .gfn import GFN

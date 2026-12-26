@@ -87,14 +87,16 @@ def molecule(case, delta=None):
                  basis=[[0, [1., 1.]]], verbose=0)
 
 
-def deck(case, solvent='gas', move=0.):
+def deck(case, solvent='gas', move=0., model='alpb'):
     symbols, xyz, q, spin = geom(case, move)
     text = ''.join(' '.join(f'{v:.16g}' for v in row)+' '+a.lower()+'\n'
                    for a, row in zip(symbols, xyz))
     options = ['coord', '--gfn', '0', '--grad', '--json', '--chrg', str(q), '--uhf',
                str(spin), '--parallel', '1', '--norestart', '--acc', '0.01']
     if solvent != 'gas':
-        options += ['--alpb', solvent]
+        if model not in ('alpb', 'cosmo'):
+            raise ValueError('expected alpb or cosmo')
+        options += ['--'+model, solvent]
     return '$coord\n'+text+'$end\n', options
 
 
@@ -116,7 +118,7 @@ def execute(exe, folder, case, *options):
 
 def extract(folder, case, *options):
     coord, args = deck(case, *options)
-    names, xyz, q, spin = geom(case, *options[1:])
+    names, xyz, q, spin = geom(case, *options[1:2])
     out = (folder/'run.out').read_text()
     info = json.loads((folder/'xtbout.json').read_text())
     if ((folder/'coord').read_text() != coord or 'normal termination of xtb' not in out
@@ -143,7 +145,7 @@ def extract(folder, case, *options):
         ('short_range', 'short-range corr.'))}
     if abs(sum(data.values())-energy) > 4.e-12:
         raise ValueError(f'energy sum inconsistent in {folder}')
-    if '--alpb' in args:
+    if '--alpb' in args or '--cosmo' in args:
         data.update(cavity=terms['-> Gsasa'], shift=terms['-> Gshift'])
     return dict(sha256=digest(case, *options), energy=energy, gradient=grad.tolist(), terms=data,
                 charges=info['partial charges'], dipole=info['dipole / a.u.'],
@@ -212,21 +214,26 @@ def replay(path, device, fd):
     return results
 
 
-def parser(doc, archive):
+def parser(doc, archive, *, orca_archive=None):
     ap = argparse.ArgumentParser(description=doc)
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument('--run', type=Path, metavar='EXECUTABLE')
     mode.add_argument('--extract', action='store_true')
+    if orca_archive is not None:
+        mode.add_argument('--orca', type=Path)
     ap.add_argument('--work', type=Path)
-    ap.add_argument('--out', type=Path, default=archive)
+    ap.add_argument('--out', type=Path)
     ap.add_argument('--jobs', type=int, default=1)
     ap.add_argument('--device', default='cpu')
     ap.add_argument('--fd', action='store_true')
     args = ap.parse_args()
-    if args.run or args.extract:
+    orca = getattr(args, 'orca', None)
+    if args.out is None:
+        args.out = orca_archive if orca else archive
+    if args.run or args.extract or orca:
         if not args.work:
             ap.error('--work required')
-        if args.run:
+        if args.run or orca:
             args.work.mkdir(parents=True, exist_ok=True)
             if any(args.work.iterdir()):
                 ap.error('work directory must be empty')
