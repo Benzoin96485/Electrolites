@@ -55,7 +55,7 @@ def deck(method, name, mode):
             f'* xyz {q} {mult}\n'+atoms.replace(';', '\n')+'\n*\n')
 
 
-def _parse(folder, text, name):
+def _parse(folder, text, name, *, fod=None):
     q, mult, geom = MOLECULES[name]
     atoms = [s.split() for s in geom.split(';')]
     z = [charge(row[0]) for row in atoms]
@@ -72,7 +72,10 @@ def _parse(folder, text, name):
         raise ValueError(f'{folder}: inconsistent gradient or geometry')
     section = text.split('MULLIKEN ATOMIC CHARGES')[-1].split('Sum of atomic charges')[0]
     rows = np.asarray([line.split(':')[1].split() for line in section.splitlines() if ':' in line], float)
-    if (len(rows) != len(z) or abs(sum(rows[:, 0])-q) > 1.e-5
+    # With XTBFOD the printed "charges" subtract FOD populations from
+    # valence reference occupations. They are not SCF Mulliken charges.
+    expected = q if fod is None else {'water': 8, 'fecl2': 22, 'oh': 7}[name]-fod
+    if (len(rows) != len(z) or not np.isfinite(rows).all() or abs(sum(rows[:, 0])-expected) > 1.e-5
             or (rows.shape[1] == 2 and abs(sum(rows[:, 1])-mult+1) > 1.e-5)):
         raise ValueError(f'{folder}: inconsistent Mulliken populations')
     block = text.split('ORBITAL ENERGIES')[-1].split('MOLECULAR ORBITALS')[0]
