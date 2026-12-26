@@ -42,7 +42,8 @@ class F12Space:
     (P x|O|Q y) = sum_X C[x,X,P] M[y,X,Q] + M[x,X,P] C[y,X,Q]."""
 
     def __init__(self, mol, mo_coeff, nocc, ncore, cabs, auxbasis, geminal,
-                 decontract=True, cabs_tol=1e-8, fit='robust', xp=np, max_memory=2000):
+                 decontract=True, cabs_tol=1e-8, fit='robust', xp=np, max_memory=2000,
+                 ri_fock=_f12.ri_fock):
         self.mol, self.xp, self.nocc, self.ncore = mol, xp, nocc, ncore
         self.geminal = geminal
         self.nspin, self.nobs = len(mo_coeff), mo_coeff[0].shape[1]
@@ -57,7 +58,7 @@ class F12Space:
             self.coeff.append(np.hstack((full, self.cabs)))
         occ = [c[:, :n] for c, n in zip(mo_coeff, nocc)]
         dms = np.array([c @ c.T for c in occ] * (2 if self.nspin == 1 else 1))
-        hj, vk = _f12.ri_fock(rimol, dms)
+        hj, vk = ri_fock(rimol, dms)
         self.h = [c.T @ hj @ c for c in self.coeff]
         self.k = [c.T @ k @ c for c, k in zip(self.coeff, vk)]
         self.fock = [h - k for h, k in zip(self.h, self.k)]
@@ -67,8 +68,9 @@ class F12Space:
         self.cocc = np.hstack([c[:, a] for c, a in zip(mo_coeff, self.act)])
         self._hocc = xp.asarray(np.hstack([
             self.coeff[0].T @ hj @ c[:, a] for c, a in zip(self.coeff, self.act)]))
-        self.aux = gto.M(atom=mol._atom, unit='Bohr', basis=auxbasis, charge=mol.charge,
-                         spin=mol.spin, cart=mol.cart, verbose=0)
+        self.aux = auxbasis if isinstance(auxbasis, gto.MoleBase) else gto.M(
+            atom=mol._atom, unit='Bohr', basis=auxbasis, charge=mol.charge,
+            spin=mol.spin, cart=mol.cart, verbose=0)
         self.fitting = _f12.Fit(self.aux, geminal, fit)
         self.max_memory = max_memory
         self._ao, self._factor, self._ladder = {}, {}, {}
@@ -264,13 +266,17 @@ class MP2F12(lib.StreamObject):
     def e_tot(self):
         return self._scf.e_tot + self.e_corr + self.e_cabs
 
-    def _reference(self):
+    def _reference(self, fitted=False):
+        """Orbitals, energies and occupations.  fitted admits a density-fitted
+        SCF, which needs the matching ``ri_fock_df``."""
         mf, mol = self._scf, self.mol
         if (mf.istype('KohnShamDFT') or mf.istype('ROHF') or mf.istype('GHF')
                 or not (mf.istype('RHF') or mf.istype('UHF')) or hasattr(mol, 'lattice_vectors')):
             raise NotImplementedError('MP2-F12 needs a molecular RHF or UHF reference')
-        if getattr(mf, 'with_df', None) is not None or getattr(mf, 'with_solvent', None):
-            raise NotImplementedError('MP2-F12 needs an SCF with four-center integrals in vacuum')
+        if getattr(mf, 'with_solvent', None):
+            raise NotImplementedError('MP2-F12 needs an SCF in vacuum')
+        if getattr(mf, 'with_df', None) is not None and not fitted:
+            raise NotImplementedError('MP2-F12 needs an SCF with four-center integrals')
         if mol.has_ecp():
             raise NotImplementedError('MP2-F12 with effective core potentials')
         if getattr(mf, 'with_x2c', None):

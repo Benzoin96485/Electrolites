@@ -260,6 +260,10 @@ def test_geminal_fits():
     a, d = _f12._refit(1.1, *_f12.stg6(1.))
     assert abs(a / _f12.stg6(1.1)[0] - 1).max() < 1e-3
     assert abs(d / _f12.stg6(1.1)[1] - 1).max() < 1e-4
+    # exp(-r), Table III of doi:10.1063/1.1999632, given with four digits
+    a, d = _f12._refit(1., *_f12.stg6(.9))
+    assert np.allclose(a, [.2209, 1.004, 3.622, 12.16, 45.87, 254.4], rtol=1.5e-3, atol=0)
+    assert np.allclose(-d, [.3144, .3037, .1681, .09811, .06024, .03726], rtol=5e-4, atol=0)
 
 
 def test_cabs_space(water):

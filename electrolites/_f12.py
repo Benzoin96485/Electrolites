@@ -43,7 +43,8 @@ def stg6(gamma):
     """Exponents and coefficients of a six-Gaussian -exp(-gamma r)/gamma.
 
     The tabulated fits minimize int r^2 exp(-2 r^2) (f - f_fit)^2 dr.  Other
-    values of gamma solve the same problem, starting from the nearest one."""
+    values of gamma solve the same problem (Tew and Klopper,
+    doi:10.1063/1.1999632, Eq. 21), starting from the nearest one."""
     if not np.isfinite(gamma) or not .3 <= gamma <= 3:
         raise ValueError('the six-Gaussian fit covers 0.3 <= gamma <= 3')
     near = min(_FITS, key=lambda g: abs(g - gamma))
@@ -276,6 +277,47 @@ def ri_fock(rimol, dms):
     return scf.hf.get_hcore(rimol) + vj.sum(axis=0), vk
 
 
+def ri_fock_df(rimol, dms, auxmol, max_memory=2000):
+    """``ri_fock`` for a density-fitted SCF with the fitting basis auxmol."""
+    dms = np.asarray(dms)
+    n, nri = dms.shape[-1], rimol.nao
+    nbas_obs = int(np.searchsorted(rimol.ao_loc, n))
+    metric = scipy.linalg.cho_factor(auxmol.intor('int2c2e'), lower=True)
+    rho, vk = 0., np.zeros((len(dms), nri, nri))
+    for s, dm in enumerate(dms):
+        w, u = np.linalg.eigh(dm)
+        occ = u[:, w > 1e-10] * np.sqrt(w[w > 1e-10])
+        b = kernel_3c(rimol, nbas_obs, auxmol, 'g', None, occ, max_memory=max_memory)
+        rho = rho + np.einsum('kmx,mx->k', b[:, :n], occ)
+        half = scipy.linalg.solve_triangular(metric[0], b.reshape(len(b), -1), lower=True,
+                                             overwrite_b=True).reshape(b.shape)
+        for h in half:
+            vk[s] += h @ h.T
+    rho = scipy.linalg.cho_solve(metric, rho)
+    vj = np.zeros((nri, nri))
+    pmol = gto.conc_mol(rimol, auxmol)
+    loc = auxmol.ao_loc
+    size = max(int(np.diff(loc).max()), int(max_memory * 1e6 / 8 / nri**2 / 2))
+    for k0, k1 in _batches(loc, size):
+        v = moleintor.getints(
+            pmol._add_suffix('int3c2e'), pmol._atm, pmol._bas, pmol._env, comp=1, aosym='s2ij',
+            shls_slice=(0, rimol.nbas, 0, rimol.nbas, rimol.nbas + k0, rimol.nbas + k1))
+        v = np.asarray(v).reshape(nri * (nri + 1) // 2, -1, order='A')
+        vj += lib.unpack_tril(v @ rho[loc[k0]:loc[k1]])
+    return scf.hf.get_hcore(rimol) + vj, vk
+
+
+def metric_inverse(m, xp=np):
+    """Inverse of a fitting metric.  Eigenvalues below LINDEP of the largest
+    one, for a unit diagonal, are dropped."""
+    diag = abs(xp.diag(m))
+    scale = 1 / xp.sqrt(xp.where(diag > 0, diag, 1.))    # zero without a geminal
+    w, u = (scipy.linalg if xp is np else xp.linalg).eigh(m * scale * scale[:, None])
+    keep = abs(w) > LINDEP * abs(w).max()
+    u = u[:, keep] * scale[:, None]
+    return (u / w[keep]) @ u.T
+
+
 class Fit:
     """Density-fitted (p x|O|q y) in the form C^T M + M^T C.
 
@@ -294,13 +336,7 @@ class Fit:
     def solve(self, op, b):
         """Metric inverse of the kernel times b[X, ...]."""
         if op not in self._inverse:
-            m = self.metric[op]
-            diag = abs(np.diag(m))
-            scale = 1 / np.sqrt(np.where(diag > 0, diag, 1.))    # zero without a geminal
-            w, u = scipy.linalg.eigh(m * scale * scale[:, None])
-            keep = abs(w) > LINDEP * abs(w).max()
-            u = u[:, keep] * scale[:, None]
-            self._inverse[op] = (u / w[keep]) @ u.T
+            self._inverse[op] = metric_inverse(self.metric[op])
         return (self._inverse[op] @ b.reshape(len(b), -1)).reshape(b.shape)
 
     def coulomb(self, b):
