@@ -294,20 +294,13 @@ def npa(obj, dm=None, *, valence=None):
 
 
 # --------------------------------------------------------- search for the NBOs
-def _top(p, idx):
-    """Eigenvalues (descending) and eigenvectors in the full space of one block."""
-    e, v = np.linalg.eigh(p[np.ix_(idx, idx)])
-    full = np.zeros((len(p), len(idx)))
-    full[idx] = v[:, ::-1]
-    return e[::-1], full
-
-
 class _Search:
     """One spin block. Orbitals are vectors in the NAO basis."""
 
     def __init__(self, npa_, p, ncore, npair, qmax, projection, fock=None):
         self.p, self.npair, self.qmax, self.projection = p, npair, qmax, projection
-        self.fock = fock
+        self.floor = 0.
+        self.fock, self.angular = fock, npa_.angular
         self.natm = npa_.mol.natm
         self.idx = [np.where(npa_.atom == a)[0] for a in range(self.natm)]
         self.nval = np.bincount(npa_.atom, npa_.kind == 'valence', self.natm).astype(int)
@@ -328,6 +321,23 @@ class _Search:
         self.hybrids = [[] for _ in self.idx]
         for i in self.core:                         # unhybridized core NAOs
             self._accept('CR', (self.atom[i],), np.eye(len(self.p))[i], self.p[i, i])
+
+    def _top(self, p, idx):
+        """Eigenvalues (descending) and eigenvectors in the full space of one block.
+
+        Equal occupancies do not define their orbitals: the block of a diatomic
+        molecule is the whole density, where sigma and pi bonds both have 2. Such sets
+        are made eigenvectors of the mean angular momentum of their NAOs, lowest first.
+        """
+        e, v = np.linalg.eigh(p[np.ix_(idx, idx)])
+        e, v = e[::-1], v[:, ::-1].copy()
+        for same in np.split(np.arange(len(e)), np.where(-np.diff(e) > _TIE)[0] + 1):
+            if len(same) > 1 and e[same[0]] > self.floor:
+                x = v[:, same]
+                v[:, same] = x @ np.linalg.eigh(x.T * self.angular[idx] @ x)[1]
+        full = np.zeros((len(p), len(idx)))
+        full[idx] = v
+        return e, full
 
     def _new(self, atoms, vec):
         """Every hybrid must add a new direction on its atom."""
@@ -384,7 +394,7 @@ class _Search:
     def _candidate(self, atoms):
         """Occupancy left by the orbitals found, best new vector, and its eigenvalue."""
         idx = np.concatenate([self.idx[a] for a in atoms])
-        e, v = _top(self.lone_free, idx)
+        e, v = self._top(self.lone_free, idx)
         left = np.linalg.eigvalsh(self.rest[np.ix_(idx, idx)])[-1]
         if left < self.floor:
             return None
@@ -395,7 +405,7 @@ class _Search:
 
     def _lone(self, threshold):
         for a, idx in enumerate(self.idx):
-            e, v = _top(self.rest, idx)
+            e, v = self._top(self.rest, idx)
             for k in range(len(e)):
                 if e[k] < threshold - _TIE:
                     if e[k] >= self.floor:
@@ -410,7 +420,7 @@ class _Search:
         self._start()
         self._lone(threshold)
         if seed is not None:
-            e, v = _top(self.lone_free, np.concatenate([self.idx[a] for a in seed]))
+            e, v = self._top(self.lone_free, np.concatenate([self.idx[a] for a in seed]))
             if len(self.found) < self.npair:
                 self._accept('BD', seed, v[:, 0], e[0])
         self._multicenter(self.pairs, threshold, 'BD')
@@ -422,7 +432,7 @@ class _Search:
         while len(self.found) < self.npair:
             best = []
             for a, idx in enumerate(self.idx):
-                e, v = _top(self.rest, idx)
+                e, v = self._top(self.rest, idx)
                 best += [(e[k], a, v[:, k]) for k in range(len(e))
                          if self._new((a,), v[:, k]) is not None][:1]
             if not best:
@@ -442,7 +452,7 @@ class _Search:
             if not atoms or len(set(atoms)) != len(atoms) or not 0 < len(atoms) < 4 \
                     or min(atoms) < 0 or max(atoms) >= self.natm:
                 raise ValueError(f'invalid atoms {atoms} in the structure')
-            e, v = _top(self.lone_free, np.concatenate([self.idx[a] for a in atoms]))
+            e, v = self._top(self.lone_free, np.concatenate([self.idx[a] for a in atoms]))
             done = 0
             for k in range(len(e)):
                 done += done < n and self._accept(kind, atoms, v[:, k], e[k])

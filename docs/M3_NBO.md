@@ -32,6 +32,8 @@ $2\sum(P^{\alpha2}_{ij}+P^{\beta2}_{ij})$ for spin densities.
 2. Eigenvectors of the two-atom blocks above the threshold are bonds (BD), in order of occupancy. A bond is
    accepted if its occupancy is still there after subtraction of the earlier bonds, each atom has a weight of at
    least 1 %, and each hybrid has at least 20 % outside the hybrids already found on its atom.
+   Orbitals with equal occupancies (all bonds of a diatomic molecule, the lone pairs of an ion) are not defined by them.
+   They are made eigenvectors of the mean NAO angular momentum, which separates $\sigma$ from $\pi$.
 3. Missing pairs are filled with the most occupied remaining one-center orbitals.
 4. The hybrids of each atom are orthogonalized symmetrically. The density in the space of the hybrids of a
    bond gives the bond and its antibond (BD*). The rest of each atom gives empty valence (LV) and Rydberg (RY)
@@ -88,12 +90,14 @@ Atoms and orbitals count from 0. Core orbitals are implied in `structure`.
 * Deletions for all these SCF types. A density functional is not made for such densities.
 * The `.47` file follows section B.7 of the public NBO 7 manual.
 
-Not implemented: natural resonance theory, natural chemical shielding, steric and dipole analysis, bonds over
+[Natural chemical shielding](M3_NCS.md) is a separate module.
+
+Not implemented: natural resonance theory, steric and dipole analysis, bonds over
 more than three atoms, hybrid directions, complex or periodic densities.
 
 ## Validation
 
-`tests/test_nbo.py` (29 CPU tests, 20 s on 4 threads, and 2 GPU tests) and `python benchmarks/nbo.py`:
+`tests/test_nbo.py` (32 CPU tests, 20 s on 4 threads, and 2 GPU tests) and `python benchmarks/nbo.py`:
 
 | Check | Agreement |
 | --- | --- |
@@ -134,7 +138,8 @@ ORCA 7.0.0 skips the analysis without the external program. Its manual prints NB
 The SCF energy is the same. NBO 3.0 and JANPA agree with this module for the same molecules, so newer versions
 of the NBO program appear to use a changed NAO procedure. The printed core occupancies (almost exactly 2) suggest
 that the cores are treated differently. The public manual does not describe the change. It was not guessed, and the 1985 definition
-is kept. Compare natural charges only between results of the same procedure.
+is kept. The [shielding of the core orbitals](M3_NCS.md) shows the same change between NBO 4.0 and NBO 7.
+Compare natural charges only between results of the same procedure.
 
 ## Limits
 

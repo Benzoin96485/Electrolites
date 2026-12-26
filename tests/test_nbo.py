@@ -156,6 +156,20 @@ def test_rotation_translation_order(cart):
     assert np.allclose(*e2, atol=1e-5, rtol=0)
 
 
+@pytest.mark.parametrize('atom, m', [('C 0 0 0; O .5 .6 .8', [0, 0, 0, 1, 1]),
+                                     ('N 0 0 0; N .5 .6 .7', [0, 0, 0, 1, 1]),
+                                     ('F 0 0 0; H .4 .5 .66', [0, 0, 1, 1])])
+def test_sigma_and_pi_do_not_mix(atom, m):
+    """All occupancies of a diatomic density are 2, so they do not separate sigma from pi."""
+    mf = rhf(atom, 'def2-svp')
+    o = nbo.nbo(mf)[0]
+    axis = mf.mol.atom_coord(1) / np.linalg.norm(mf.mol.atom_coord(1))
+    rot = np.einsum('x,xpq->pq', axis, mf.mol.intor('int1e_cg_irxp'))
+    c = o.coeff[:, o.kind.index('LP'):o.nlewis]
+    square = np.einsum('pi,pq,qi->i', c, -rot @ np.linalg.solve(mf.get_ovlp(), rot), c)
+    assert np.allclose(np.sort(abs(square)), m, atol=1e-6)
+
+
 def test_cartesian_functions():
     """r^2 S(l-2) combinations rotate as pure functions of lower l."""
     mol = gto.M(atom='Ne 0 0 0', basis={'Ne': [[4, [.8, 1.]]]}, cart=True, verbose=0)
