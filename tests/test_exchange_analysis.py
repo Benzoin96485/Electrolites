@@ -8,9 +8,11 @@ from pyscf.data.nist import HARTREE2WAVENUMBER
 from scipy.optimize import minimize
 
 from benchmarks.exchange_analysis import DATA, decomposition, fci_levels, network
+from benchmarks.exchange_analysis import effective_couplings
 from electrolites import csf_rohf
 from electrolites import exchange_analysis as ea
-from electrolites.exchange import multicenter_exchange, spin_flip
+from electrolites.exchange import (fit_exchange, follow_stability, multicenter_exchange,
+                                   spin_flip)
 
 H3 = 'H 0 0 0; H 0 0 2.4; H 2.35 0 1.1'
 
@@ -264,3 +266,120 @@ def test_invalid_input():
     calc = multicenter_exchange(mf, [[0], [1], [2]], [.5]*3)
     with pytest.raises(ValueError, match='keep_states'):
         ea.site_hyperfine(calc, [0])
+
+
+def test_generalized_projection_reproduces_published_tables():
+    """Tables 1 to 4 of Shoji et al. (10.1016/j.cplett.2006.10.023).
+
+    Input: printed Ising J and <S_i . S_j>. Output: printed Heisenberg J.
+    """
+    nickel = (1., 1.), [(-1.002, 4.64, 4.64), (-1.002, 3.38, 3.37), (-1.014, -68.91, -68.44),
+                        (-1.003, -29.29, -29.25), (-1.003, 4.32, 4.31), (-1.007, -16.35, -16.29),
+                        (-1.001, 6.27, 6.26)]
+    mixed = (2.5, 2.), [(-5.216, -196.74, -192.58), (-5.217, -207.45, -203.04),
+                        (-5.090, -132.27, -131.09), (-5.086, -113.36, -112.40)]
+    iron = (2., 2.), [(-4.178, 75.01, 73.37), (-4.203, -54.57, -53.22), (-4.069, 113.70, 112.72),
+                      (-4.072, -89.28, -88.48), (-4.014, -82.40, -82.26), (-4.024, 50.61, 50.46),
+                      (-4.057, 88.76, 88.12), (-4.049, 37.53, 37.30), (-4.020, 149.71, 149.33),
+                      (-4.014, -21.30, -21.26), (-4.009, -52.05, -52.00), (-4.021, -23.57, -23.51)]
+    for (a, b), rows in (nickel, mixed, iron):
+        for anti, ising, want in rows:
+            gap = -4*a*b*ising/HARTREE2WAVENUMBER          # E(parallel) - E(antiparallel)
+            fit = fit_exchange([a, b], [[1, 1], [1, -1]], [gap, 0.])
+            square = a*(a+1)+b*(b+1)+2*np.array([a*b, anti])+.05
+            gp = ea.generalized_projection(fit, square)
+            assert gp.couplings[0] == pytest.approx(want, abs=.055)
+            assert gp.antiparallel[0] == pytest.approx(anti) and gp.polarization == pytest.approx(.05)
+
+
+def test_generalized_projection_of_a_network():
+    mf = _h3(scf.UHF)
+    calc = multicenter_exchange(mf, [[0], [1], [2]], [.5]*3, keep_states=True, conv_tol=1e-12)
+    gp = ea.generalized_projection(calc)
+    np.testing.assert_allclose(gp.fitted, calc.fit.fitted, atol=1e-11)
+    np.testing.assert_allclose(gp.fitted+gp.residuals, calc.fit.energies, atol=1e-11)
+    assert abs(gp.square_residuals).max() < 1e-12 and abs(gp.polarization) < 1e-9
+    # Without core electrons T^2 is the squared overlap of the magnetic orbitals.
+    pairs = np.mean([ea.magnetic_orbitals(x, calc.centers).pair_square for x in calc.states[1:]],
+                    axis=0)*3/2                             # antiparallel in two of three states
+    np.testing.assert_allclose(gp.overlap_square, [pairs[p] for p in gp.pairs], atol=2e-4)
+    assert np.all(abs(gp.couplings) < abs(calc.fit.couplings))
+    levels = ea.spin_levels(gp)                             # the quartet is the HS energy
+    assert levels.total[levels.S == 1.5][0] == pytest.approx(mf.e_tot, abs=1e-10)
+    # Two centers: the Yamaguchi formula.
+    two = _h3(scf.UHF, 'H 0 0 -1.5; He 0 0 0; H 0 0 1.6', 2)
+    calc = multicenter_exchange(two, [[0], [2]], [.5]*2, conv_tol=1e-12)
+    e, s2 = calc.fit.energies, calc.spin_square
+    want = -HARTREE2WAVENUMBER*(e[0]-e[1])/(s2[0]-s2[1])
+    assert ea.generalized_projection(calc).couplings[0] == pytest.approx(want, abs=1e-8)
+    with pytest.raises(ValueError, match='per state'):
+        ea.generalized_projection(calc.fit, [1.])
+
+
+def test_hubbard_parameters_reproduce_published_table():
+    """Tables S3 (input) and 2 (output, cm^-1) of 10.1021/acs.jctc.2c01022."""
+    neutral = {'a': -.01819826, 'b': -.01796489, 'c': -.01820390}
+    rows = [('a', -.01893403, 1.745954, -2534, 39589, -162), ('b', -.01870272, 1.745937, -2535, 39532, -163),
+            ('b', -.01885803, 1.743968, -2516, 32105, -197), ('a', -.01909133, 1.743978, -2518, 32156, -197),
+            ('b', -.01881140, 1.744006, -2393, 30624, -187), ('c', -.01905027, 1.744017, -2394, 30676, -187),
+            ('c', -.01887221, 1.746355, -2425, 39947, -147), ('b', -.01863509, 1.746341, -2427, 39906, -148)]
+    for flipped, e, s2, t, u, kinetic in rows:
+        got = ea.hubbard_parameters(HARTREE2WAVENUMBER*(e-neutral[flipped]), 1.75-s2)
+        np.testing.assert_allclose(got, (t, u, kinetic), rtol=3e-4, atol=.6)
+    # Direct exchange and polarization of the same table, through our network fit.
+    signs = [[1, 1, 1], [-1, 1, 1], [1, -1, 1], [1, 1, -1]]
+    direct = fit_exchange([.5]*3, signs, [-.01843990, -.01819826, -.01796489, -.01820390])
+    frozen = fit_exchange([.5]*3, signs, [-.02255228, -.02230829, -.02206889, -.02231113])
+    np.testing.assert_allclose(direct.couplings, [53, 0, 52], atol=.6)
+    np.testing.assert_allclose(frozen.couplings-direct.couplings, [1, 0, 1], atol=.6)
+    assert ea.hubbard_parameters(0., 0.)[2] == 0
+    with pytest.raises(ValueError, match='mainly'):
+        ea.hubbard_parameters(-1., .6)
+
+
+def test_recomposition_against_effective_hamiltonian():
+    mf = _h3(atom='H 0 0 0; He 0 0 1.6; H 0 0 3.2; He 0 0 4.75; H 0 0 6.3')
+    centers = [[0], [2], [4]]
+    r = ea.recompose(mf, centers, conv_tol=1e-12, conv_tol_grad=1e-8)
+    d = ea.decompose(mf, centers, [.5]*3, conv_tol=1e-12, conv_tol_grad=1e-8)
+    np.testing.assert_allclose(r.direct, d.direct, atol=1e-6)
+    np.testing.assert_allclose(r.polarization, d.polarization, atol=1e-4)
+    exact = effective_couplings(mf, r.orbitals, r.pairs)-r.direct
+    # Neighbours: within 1 % for both. The coupling of the outer pair through the
+    # central atom is of higher order and is absent from t^2/U.
+    for x in (r.kinetic, r.kinetic_other, d.kinetic):
+        np.testing.assert_allclose(x[[0, 2]], exact[[0, 2]], rtol=.012)
+    assert exact[1] == pytest.approx(-.9, abs=.1) and r.kinetic[1] > -.3
+    assert d.kinetic[1] == pytest.approx(exact[1], abs=.3)
+    np.testing.assert_allclose(-r.hopping**2/r.repulsion,
+                               np.where(r.mixing > 0, -abs(r.hopping**2/r.repulsion), 0))
+    np.testing.assert_allclose(r.J[0, 1], r.sum[0])
+
+
+def test_relaxed_orbital_against_the_angle_scan():
+    # E(theta) of eq 21 is exact for Hartree-Fock: t and U from integrals.
+    mf = _h3()
+    r = ea.recompose(mf, [[0], [1], [2]], conv_tol=1e-13, conv_tol_grad=1e-9)
+    c, n = r.orbitals, mf.mol.nao
+    h = c.T @ mf.get_hcore() @ c
+    g = ao2mo.restore(1, ao2mo.kernel(mf.mol, c), 3)
+    # alpha a and c, beta b: a relaxes into b
+    fock = h+g[:, :, 1, 1]+g[:, :, 2, 2]-g[:, 2, 2, :]
+    u, t = fock[1, 1]-fock[0, 0], fock[0, 1]
+    assert r.repulsion[0, 0] == pytest.approx(u*HARTREE2WAVENUMBER, rel=1e-6)
+    assert abs(r.hopping[0, 0]) == pytest.approx(abs(t)*HARTREE2WAVENUMBER, rel=1e-6)
+    assert n == 6
+
+
+def test_follow_stability():
+    mol = gto.M(atom='H 0 0 0; H 0 0 2.5', basis='6-31g', verbose=0)
+    dm = scf.RHF(mol).run().make_rdm1()/2
+    mf = scf.UHF(mol)
+    mf.conv_tol = 1e-11
+    mf.kernel(dm0=np.array([dm, dm]))
+    # The unstable direction has another spatial symmetry than the determinant.
+    stable, lowest = follow_stability(mf)
+    assert lowest > 0 and stable is not mf and stable.e_tot < mf.e_tot-1e-3
+    assert stable.spin_square()[0] > .5 and follow_stability(stable)[0] is stable
+    calc = multicenter_exchange(_h3(scf.UHF), [[0], [1], [2]], [.5]*3, stability=True)
+    assert calc.fit.dof == 0 and calc.hessian_minimum.min() > 0

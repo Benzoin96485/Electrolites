@@ -116,6 +116,7 @@ class ExchangeCalculation:
     spin_square: np.ndarray
     spin_populations: np.ndarray
     states: tuple = ()
+    hessian_minimum: np.ndarray = None      # Eh, with stability=True
 
 
 def _centers(mol, centers, size=None):
@@ -204,8 +205,26 @@ def _require_unrestricted(mf):
             raise TypeError('multicenter exchange requires UHF or UKS')
 
 
+def follow_stability(mf, conv_tol=1e-10, max_cycle=100):
+    """Internally stable UHF/UKS determinant and the lowest Hessian eigenvalue (Eh).
+
+    ``trah.kernel`` starts from the orbitals of ``mf`` and leaves saddle points.
+    Its starting vectors have no spatial symmetry, so an instability of another
+    symmetry is found.  ``mf`` is returned if its energy is already the minimum.
+    """
+    from . import trah
+    state = _fresh_state(mf, mf.mol.spin)
+    out = trah.kernel(state, mo_coeff=mf.mo_coeff, mo_occ=mf.mo_occ, conv_tol=conv_tol,
+                      max_macro=max_cycle, max_micro=100)
+    if not out['converged'] or not out['stable']:
+        raise RuntimeError(f"no stable determinant: {out['status']}")
+    lowest = float(out['eigenvalues'][0]) if len(out['eigenvalues']) else np.inf
+    return (mf if out['saddles'] == 0 and abs(state.e_tot-mf.e_tot) < 1e-7 else state), lowest
+
+
 def multicenter_exchange(mf_hs, centers, spins, *, pairs=None, signs=None,
-                         conv_tol=1e-10, max_cycle=200, min_spin=0., keep_states=False):
+                         conv_tol=1e-10, max_cycle=200, min_spin=0., keep_states=False,
+                         stability=False):
     """Run collinear UHF/UKS spin flips on a converged high-spin reference.
 
     Each center is a disjoint list of zero-based atom indices. Unassigned
@@ -215,6 +234,8 @@ def multicenter_exchange(mf_hs, centers, spins, *, pairs=None, signs=None,
     that lost a requested local spin sign. min_spin is a lower bound on
     the magnitude of each summed Mulliken spin population (alpha - beta).
     With ``keep_states`` the converged objects are returned in ``states``.
+    With ``stability`` each determinant, also the high-spin one, is followed to
+    an internally stable solution before the sign test (``follow_stability``).
     """
     _require_unrestricted(mf_hs)
     mol = mf_hs.mol
@@ -230,11 +251,13 @@ def multicenter_exchange(mf_hs, centers, spins, *, pairs=None, signs=None,
     if np.linalg.matrix_rank(x) != x.shape[1]:
         raise ValueError('rank-deficient spin configurations')
     signs[signs @ spins < 0] *= -1
+    if stability:
+        mf_hs, lowest_hs = follow_stability(mf_hs, conv_tol, max_cycle)
     high = mf_hs.make_rdm1()
     # Drop the HS orbital tags, which would describe the wrong density.
     high = array_module(high).asarray(high)
     overlap = mf_hs.get_ovlp()
-    energies, s2, pops, states = [], [], [], []
+    energies, s2, pops, states, lowest = [], [], [], [], []
     for row in signs:
         flip = [a for bit, center in zip(row, centers) if bit < 0 for a in center]
         if flip:
@@ -243,8 +266,13 @@ def multicenter_exchange(mf_hs, centers, spins, *, pairs=None, signs=None,
             state.kernel(dm0=dm0)
             if not state.converged:
                 raise RuntimeError(f'SCF failed for spin configuration {row.tolist()}')
+            if stability:
+                state, value = follow_stability(state, conv_tol, max_cycle)
+                lowest.append(value)
         else:
             state = mf_hs
+            if stability:
+                lowest.append(lowest_hs)
         da, db = state.make_rdm1()
         ao = ((da-db)*overlap.T).real.sum(axis=1)
         if hasattr(ao, 'get'):
@@ -260,4 +288,4 @@ def multicenter_exchange(mf_hs, centers, spins, *, pairs=None, signs=None,
             states.append(state)
     fit = fit_exchange(spins, signs, energies, pairs=bonds)
     return ExchangeCalculation(fit, centers, np.array(s2), np.array(pops),
-                               tuple(states))
+                               tuple(states), np.array(lowest) if stability else None)
