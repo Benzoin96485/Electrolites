@@ -4,6 +4,7 @@ Use a PySCF Mole to supply geometry (in bohr internally), charge and spin.
 The driver constructs its own orthonormal valence basis. It does not use
 the Gaussian basis or AO integrals attached to the input molecule.
 """
+from collections.abc import Mapping
 from numbers import Real
 
 import numpy as np
@@ -12,6 +13,29 @@ from ._ndo_integrals import gamma, one_center, resonance
 from ._ndo_parameters import parameters as _parameters, parse_method
 from ._ndo_scf import _ValenceSCF
 from ._population import host
+
+_CHANNELS = {f'{left}{right}_{name}': (i, j, m)
+             for i, left in enumerate('SPD') for j, right in enumerate('SPD') if i <= j
+             for m, name in enumerate(('SIGMA', 'PI', 'DELTA')[:i+1])}
+
+
+def _interaction_factors(entries, pp_sigma, pp_pi):
+    if entries is None:
+        return {}
+    if not isinstance(entries, Mapping):
+        raise ValueError('expected a mapping of interaction factors')
+    factors = {}
+    for name, value in entries.items():
+        key = name.upper() if isinstance(name, str) else None
+        if (key not in _CHANNELS or not isinstance(value, Real)
+                or isinstance(value, bool) or not np.isfinite(value)):
+            raise ValueError(f'invalid interaction factor {name!r}')
+        channel = _CHANNELS[key]
+        if (channel in factors or (key == 'PP_SIGMA' and pp_sigma is not None)
+                or (key == 'PP_PI' and pp_pi is not None)):
+            raise ValueError(f'duplicate interaction factor {name}')
+        factors[channel] = float(value)
+    return factors
 
 
 def _scale(name, x, default):
@@ -25,29 +49,40 @@ def _scale(name, x, default):
 class NDO(_ValenceSCF):
     """Closed- or open-shell CNDO, INDO, ZINDO with variants /1, /2, /S.
 
-    Parameter overrides are per element, in eV (positive beta convention).
-    For example, ``parameters={'O': {'us': -30.0}}``. The /S variant uses
+    Parameter overrides are per element. Supply energies in eV (positive
+    beta convention), exponents in inverse bohr and occupations in electrons.
+    For example, ``parameters={'O': {'us': -30.0}}``. The dimensionless
+    ``interaction_factors={'PD_PI': 0.8}`` scales just the p-d pi resonance
+    channel in either bond orientation. The /S variant uses
     Mataga–Nishimoto interpolation. The other variants integrate spherical
     Slater distributions. GPU mode keeps the valence SCF and integrals on
     device. Integral construction and gradients run on the CPU.
     """
 
     def __init__(self, mol, method='CNDO/2', *, unrestricted=None, backend='cpu',
-                 parameters=None, pp_sigma=None, pp_pi=None, fgamma=None):
+                 parameters=None, pp_sigma=None, pp_pi=None, fgamma=None,
+                 interaction_factors=None):
         self.method = parse_method(method)
         spectrum = self.method.endswith('/S')
         if not spectrum and fgamma is not None:
             raise ValueError('fgamma is specific to the /S variants')
         self.fgamma = _scale('fgamma', fgamma, 1.2)
+        self._factors = _interaction_factors(interaction_factors, pp_sigma, pp_pi)
         self.pp_scale = (
             _scale('pp_sigma', pp_sigma, 1.267 if spectrum and self.method != 'CNDO/S' else 1.),
             _scale('pp_pi', pp_pi, .585 if spectrum else 1.))
         self._init_scf(mol, backend, parameters, unrestricted)
         if not spectrum and any(a.nbf > 4 for a in self._atoms):
+            # Metal valence shells can leave several nearly independent
+            # slow density modes even close to a stationary point (RhH).
+            self.diis_space = 18
             self.damp = .8
 
     def _atom(self, symbol):
         return _parameters(symbol, self.method, self.parameters.get(symbol))
+
+    def _resonance(self, a, b, vector, derivative=True):
+        return resonance(a, b, vector, self.pp_scale, factors=self._factors, derivative=derivative)
 
     def _reset_integrals(self):
         self._local = []
@@ -76,7 +111,7 @@ class NDO(_ValenceSCF):
         nuc = 0.
         for _, _, a, b, left, right, vector, r in self._pairs():
             ab, _ = gamma(a, b, r, self.fgamma)
-            hab, _ = resonance(a, b, vector, self.pp_scale, derivative=False)
+            hab, _ = self._resonance(a, b, vector, derivative=False)
             g[left, right], g[right, left] = ab, ab.T
             h[left, right], h[right, left] = hab, hab.T
             nuc += a.core*b.core/r
@@ -141,7 +176,7 @@ class NDO(_ValenceSCF):
         delta = population-self._neutral
         grad = np.zeros_like(self._coords)
         for i, j, a, b, left, right, vector, r in self._pairs():
-            _, dh = resonance(a, b, vector, self.pp_scale)
+            _, dh = self._resonance(a, b, vector)
             _, dg = gamma(a, b, r, self.fgamma)
             weight = (np.outer(delta[left], delta[right])
                       - np.outer(self._neutral[left], self._neutral[right])

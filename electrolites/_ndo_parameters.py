@@ -47,6 +47,18 @@ _SHELLS = {
     'Cu': (((4, 1.482, 1.0), (4, 1.482, 1.0), (3, 6.79466, 0.44729, 2.76527, 0.69683)), (1.0956, 0.0, 9.9044)),
     'Zn': (((4, 1.509, 1.0), (4, 1.509, 1.0), (3, 4.6261, 1.0)), (2.0, 0.0, 10.0)),
     'Br': (((4, 2.638, 1.0), (4, 2.257, 1.0)), (2.0, 5.0)),
+    'Ca': (((4, 1.21, 1.0), (4, 1.21, 1.0)), (1.9608, 0.0392)),
+    'Y': (((5, 1.275, 1.0), (5, 1.275, 1.0), (4, 3.83698, 0.28655, 1.739, 0.82468)), (1.901, 0.0, 1.0825)),
+    'Zr': (((5, 1.337, 1.0), (5, 1.337, 1.0), (4, 3.63932, 0.39924, 1.80383, 0.71381)), (1.8693, 0.0, 2.1303)),
+    'Nb': (((5, 1.393, 1.0), (5, 1.393, 1.0), (4, 3.7741, 0.44775, 1.9251, 0.66301)), (1.7779, 0.0, 3.2221)),
+    'Mo': (((5, 1.44, 1.0), (5, 1.44, 1.0), (4, 3.95409, 0.48013, 2.04659, 0.62892)), (1.5563, 0.0, 4.4443)),
+    'Tc': (((5, 1.461, 1.0), (5, 1.461, 1.0), (4, 4.12429, 0.51241, 2.15492, 0.59542)), (1.1573, 0.0, 5.8616)),
+    'Ru': (((5, 1.47, 1.0), (5, 1.47, 1.0), (4, 4.25911, 0.53423, 2.09384, 0.59271)), (0.7278, 0.0, 7.2722)),
+    'Rh': (((5, 1.482, 1.0), (5, 1.482, 1.0), (4, 4.48485, 0.54409, 2.21685, 0.58137)), (0.3232, 0.0, 8.6777)),
+    'Pd': (((5, 1.497, 1.0), (5, 1.497, 1.0), (4, 4.72335, 0.54902, 2.34159, 0.57561)), (0.136, 0.0, 9.865)),
+    'Ag': (((5, 1.507, 1.0), (5, 1.507, 1.0), (4, 4.98896, 0.55763, 2.58374, 0.55359)), (1.0, 0.0, 10.0)),
+    'Cd': (((5, 1.699, 1.0), (5, 1.699, 1.0), (4, 5.21258, 0.56165, 2.70557, 0.54887)), (2.0, 0.0, 10.0)),
+    'I': (((5, 2.92, 0.5918, 1.671, 0.5068), (5, 1.9, 1.0)), (2.0, 5.0)),
 }
 
 # Diagonal core energies in eV, in the order /1, /2, /S.
@@ -77,9 +89,22 @@ _U = {
     'Cu': ((-107.609583, -103.432022, -265.505215), (-108.490331, -104.478665, -266.684953), (-97.252846, -93.075284, -139.169954)),
     'Zn': ((-126.720293, -121.325005, -304.008551), (-126.720293, -121.325005, -304.008551), (-110.620093, -105.224805, -161.738551)),
     'Br': ((-97.470883, -83.503441), (-99.071842, -85.390892), (-71.417083, -62.184561)),
+    'Ca': (None, None, (-9.234514, -6.911615)),
+    'Y': ((-18.818779, -16.011046, -19.920455), (-18.818779, -16.011046, -19.920455), (-11.288727, -8.480994, -11.162798)),
+    'Zr': ((-27.256659, -24.122537, -33.943306), (-27.256659, -24.122537, -33.943306), (-15.77279, -13.742264, -16.692509)),
+    'Nb': ((-36.119061, -32.745406, -50.156035), (-36.119061, -32.745406, -50.156035), (-21.089522, -19.162797, -23.931416)),
+    'Mo': ((-45.316429, -41.877393, -68.29513), (-45.316429, -41.877393, -68.29513), (-27.312553, -23.873518, -32.778415)),
+    'Tc': ((-54.292037, -50.948692, -87.824339), (-54.292037, -50.948692, -87.824339), (-33.375171, -30.031826, -42.83288)),
+    'Ru': ((-62.494409, -59.127061, -107.412427), (-62.494409, -59.127061, -107.412427), (-42.913083, -39.545735, -55.120621)),
+    'Rh': ((-71.080022, -67.561749, -129.792107), (-71.080022, -67.561749, -129.792107), (-52.78767, -49.269396, -69.013138)),
+    'Pd': ((-79.827984, -76.158063, -152.861682), (-79.827984, -76.158063, -152.861682), (-64.009763, -60.339843, -84.726899)),
+    'Ag': ((-88.571419, -84.797112, -181.229821), (-88.571419, -84.797112, -181.229821), (-76.523188, -72.748882, -102.583165)),
+    'Cd': ((-104.931328, -100.051508, -130.058218), (-104.931328, -100.051508, -130.058218), (-90.816487, -85.936667, -122.528918)),
+    'I': ((-79.457583, -67.904585), (-79.457583, -67.904585), None),
 }
 
-# Positive resonance parameters in eV, in the order Pople, Zerner and /S.
+# Resonance parameters in eV, in the order Pople, Zerner and /S.
+# The Ca spectroscopic fit uses a negative input in this sign convention.
 _BETA = {
     'H': ((9.0,), (11.8,), (12.0,)),
     'Li': ((9.0, 9.0), (9.0, 9.0), (1.0, 1.0)),
@@ -107,6 +132,18 @@ _BETA = {
     'Cu': ((35.0, 35.0, 30.0), (1.0, 1.0, 30.0), (1.0, 1.0, 20.0)),
     'Zn': ((7.0, 7.0, 34.0), (10.0, 10.0, 34.0), (10.0, 10.0, 34.0)),
     'Br': ((22.0, 22.0), (8.0, 8.0), (8.0, 8.0)),
+    'Ca': (None, None, (-2.0, -2.0)),
+    'Y': ((1.0, 1.0, 14.14), (1.0, 1.0, 14.14), (1.0, 1.0, 7.0)),
+    'Zr': ((1.0, 1.0, 17.03), (1.0, 1.0, 17.03), (1.0, 1.0, 10.0)),
+    'Nb': ((1.0, 1.0, 19.81), (1.0, 1.0, 19.81), (1.0, 1.0, 13.0)),
+    'Mo': ((1.0, 1.0, 21.83), (1.0, 1.0, 21.83), (1.0, 1.0, 15.0)),
+    'Tc': ((1.0, 1.0, 23.55), (1.0, 1.0, 23.55), (1.0, 1.0, 17.0)),
+    'Ru': ((1.0, 1.0, 26.29), (1.0, 1.0, 26.29), (2.0, 2.0, 20.0)),
+    'Rh': ((1.0, 1.0, 27.17), (1.0, 1.0, 27.17), (1.0, 1.0, 21.0)),
+    'Pd': ((1.0, 1.0, 27.59), (1.0, 1.0, 27.59), (1.0, 1.0, 21.5)),
+    'Ag': ((1.0, 1.0, 27.94), (1.0, 1.0, 27.94), (1.0, 1.0, 22.0)),
+    'Cd': ((1.0, 1.0, 30.0), (1.0, 1.0, 30.0), (1.0, 1.0, 23.0)),
+    'I': ((22.0, 22.0), (8.0, 8.0), None),
 }
 
 # Spectroscopic F0 (ss, sp, pp, sd, pd, dd) and higher Slater-Condon terms in eV.
@@ -137,6 +174,18 @@ _REP = {
     'Cu': ((7.68, 7.68, 7.68, 9.01, 9.01, 13.84), (2.5664, 1.1158, 0.553, 1.3266, 0.6968, 0.8592, 10.6599, 7.1866)),
     'Zn': ((7.98, 7.98, 7.98, 9.39, 9.39, 14.55), (2.5292, 1.1778, 0.6199, 1.4878, 0.8679, 0.9919, 11.4063, 7.6249)),
     'Br': ((9.08, 9.08, 9.08), (8.4035, 6.0446)),
+    'Ca': ((3.25, 3.25, 3.25), (1.5622, 0.2883)),
+    'Y': ((2.57, 2.57, 2.57, 2.41, 2.41, 4.28), (2.5617, 2.0087, 1.0096, 1.4811, 1.313, 0.8111, 3.2799, 2.0905)),
+    'Zr': ((3.06, 3.06, 3.06, 2.93, 3.45, 3.38), (2.6863, 2.1064, 0.9262, 1.445, 1.2109, 0.7415, 3.6772, 2.3446)),
+    'Nb': ((3.52, 3.52, 3.52, 3.45, 3.9, 4.28), (2.7988, 2.1946, 0.8469, 1.4148, 1.1091, 0.6772, 4.0721, 2.603)),
+    'Mo': ((3.98, 3.98, 3.98, 3.99, 3.99, 5.22), (2.8932, 2.2687, 0.7729, 1.3795, 1.0132, 0.6175, 4.4383, 2.8423)),
+    'Tc': ((4.4, 4.4, 4.4, 4.34, 4.34, 6.12), (2.9354, 2.3018, 0.6683, 1.2988, 0.8771, 0.5336, 4.7922, 3.0742)),
+    'Ru': ((4.81, 4.81, 4.81, 5.12, 5.12, 7.01), (2.9535, 2.3159, 0.6974, 1.3037, 0.9173, 0.556, 4.7341, 3.0163)),
+    'Rh': ((5.19, 5.19, 5.19, 5.71, 5.71, 7.88), (2.9776, 2.3348, 0.6005, 1.2215, 0.7899, 0.4787, 5.0587, 3.2266)),
+    'Pd': ((5.61, 5.61, 5.61, 6.33, 6.33, 8.73), (3.0078, 2.3585, 0.5249, 1.1546, 0.6903, 0.4186, 5.3682, 3.426)),
+    'Ag': ((6.0, 6.0, 6.0, 6.96, 6.96, 9.55), (3.0279, 2.3742, 0.3868, 1.024, 0.5083, 0.3086, 5.965, 3.8285)),
+    'Cd': ((6.43, 6.43, 6.43, 7.6, 7.6, 10.3), (3.4136, 2.6767, 0.5535, 1.2849, 0.7278, 0.4414, 6.2672, 4.0242)),
+    'I': ((), (7.1057, 5.2354)),
 }
 
 
@@ -156,7 +205,10 @@ class Atom:
 
     @property
     def core(self):
-        return round(sum(self.population))
+        # The effective atomic shell occupancies enter the attraction.
+        # The number of explicit electrons and ionic charge must be
+        # integral and independent of any shell-population overrides.
+        return round(sum(_SHELLS[self.symbol][1]))
 
     @property
     def angular(self):
@@ -169,8 +221,34 @@ def parse_method(method):
     return method.upper().replace('_', '/')
 
 
+def _basis_overrides(shells, labels, edits):
+    """Edit an existing single- or double-zeta basis without renormalizing."""
+    result = []
+    for x, shell in zip(labels, shells):
+        count = edits.pop('nz'+x, len(shell)//2)
+        if count not in (1, 2):
+            raise ValueError(f'nz{x} must be 1 or 2')
+        new = [shell[0]]
+        for j in range(1, int(count)+1):
+            for i, name in enumerate(('z', 'c')):
+                pos = 2*j-1+i
+                value = edits.pop(f'{name}{x}{j}', shell[pos] if pos < len(shell) else None)
+                if value is None:
+                    raise ValueError('supply exponent and coefficient for the added Slater primitive')
+                if i == 0 and value <= 0:
+                    raise ValueError('Slater exponents must be positive')
+                new.append(value)
+        if (not any(new[2::2]) or
+                (len(new) == 5 and new[1] == new[3] and new[2]+new[4] == 0)):
+            raise ValueError('empty Slater contraction')
+        result.append(tuple(new))
+    if edits:
+        raise ValueError(f'invalid Slater parameter {next(iter(edits))!r}')
+    return tuple(result)
+
+
 def parameters(symbol, method, overrides=None):
-    """One atom's parameters. Input energies are in eV, returned values in Eh."""
+    """Valence atom. Energies enter in eV and return in Eh. Pops are electrons."""
     if symbol not in _SHELLS:
         raise ValueError(f'no NDO parameters for element {symbol}')
     family, variant = parse_method(method).split('/')
@@ -178,6 +256,8 @@ def parameters(symbol, method, overrides=None):
     direct, terms = _REP[symbol]
     u = _U[symbol]['12S'.index(variant)]
     beta = _BETA[symbol][2 if variant == 'S' else int(family == 'ZINDO')]
+    if u is None or beta is None:
+        raise ValueError(f'no NDO parameters for {method} on {symbol}')
     if variant != 'S':
         direct = ()  # computed from Slater charge distributions
     if family == 'CNDO':
@@ -189,13 +269,35 @@ def parameters(symbol, method, overrides=None):
     if overrides is not None:
         if not isinstance(overrides, Mapping):
             raise ValueError(f'expected a parameter mapping for {symbol}')
+        pop = list(pop)
+        populations = {'n'+x: i for i, x in enumerate(labels)}
+        seen = set()
+        basis = {}
         for name, value in overrides.items():
-            if (not isinstance(name, str) or name.lower() not in table
-                    or isinstance(value, bool) or not isinstance(value, Real) or not np.isfinite(value)):
+            if (not isinstance(name, str) or isinstance(value, bool)
+                    or not isinstance(value, Real) or not np.isfinite(value)):
                 raise ValueError(f'invalid parameter for {method} {symbol}: {name!r}')
-            if name.lower() not in ('us', 'up', 'ud') and value < 0:
-                raise ValueError('beta and repulsion parameters use the positive convention')
-            table[name.lower()] = float(value)
+            key = name.lower()
+            if key in seen:
+                raise ValueError(f'duplicate parameter {name!r} for {symbol}')
+            seen.add(key)
+            if key.startswith(('nz', 'z', 'c')):
+                basis[key] = float(value)
+                continue
+            if key in populations:
+                index = populations[key]
+                if not 0 <= value <= 2*(2*index+1):
+                    raise ValueError('invalid shell population')
+                pop[index] = float(value)
+                continue
+            if key not in table:
+                raise ValueError(f'invalid parameter for {method} {symbol}: {name!r}')
+            if key.startswith(('g', 'f')) and value < 0:
+                raise ValueError('repulsion parameters must be non-negative')
+            table[key] = float(value)
+        pop = tuple(pop)
+        if basis:
+            shells = _basis_overrides(shells, labels, basis)
     if any(table['g'+x] <= 0 for x in _DIRECT[:len(direct)]):
         raise ValueError('Coulomb parameters must be positive')
     values = iter(x/EV for x in table.values())

@@ -87,6 +87,11 @@ def _coulomb(p, q, a, b, r):
 
 @lru_cache(maxsize=4096)
 def slater_gamma(sa, sb, r):
+    if len(sa) == len(sb) == 3:
+        # For two uncontracted STOs the inter-site potential uses unit
+        # charges. The one-site repulsion and the resonance still carry
+        # the coefficients. See the H2 coefficient scan in M6_NDO.
+        return _coulomb(2*sa[0], 2*sb[0], 2*sa[1], 2*sb[1], r)
     val = grad = 0.
     for a, ca in _density(sa):
         for b, cb in _density(sb):
@@ -217,7 +222,8 @@ def _radial(sa, sb, la, lb, m, r):
     return value, slope
 
 
-def resonance(a, b, vector, pp_scale=(1., 1.), *, derivative=True, unscaled=False):
+def resonance(a, b, vector, pp_scale=(1., 1.), *, derivative=True, unscaled=False,
+              factors=None):
     """Off-diagonal H_AB and dH_AB/d(R_B - R_A) in s, px, py, pz, d order.
 
     unscaled=True returns the Slater overlap itself without beta or
@@ -239,8 +245,9 @@ def resonance(a, b, vector, pp_scale=(1., 1.), *, derivative=True, unscaled=Fals
             parts = [_projectors(s, p, i, j) for s, p in rotations]
             for m, terms in enumerate(zip(*parts)):
                 scale = coeff
-                if not unscaled and i == j == 1:
-                    scale *= pp_scale[m]
+                if not unscaled:
+                    default = pp_scale[m] if i == j == 1 else 1.
+                    scale *= default if not factors else factors.get((min(i, j), max(i, j), m), default)
                 x, dx = _radial(sa, sb, i, j, m, r)
                 h[ij] += scale*x*terms[0][0]
                 if derivative:
