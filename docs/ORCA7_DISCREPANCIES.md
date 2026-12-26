@@ -2366,3 +2366,20 @@ already written by ORCA allow two independent checks.
 
 [The numerical records](../benchmarks/data/mrcc_orca7.npz) concern ORCA's
 external interface. No external correlated energy is inferred from them.
+
+## Skala grid sensitivity and helper compatibility
+
+For H₂O/def2-SVP with ORCA 7.0.0 DefGrid2, the H1 x gradient differs
+from centered energy differences by 2.13, 4.32 and 8.66 × 10⁻⁴ Eh/bohr
+at 0.004, 0.002 and 0.001 bohr. The negative and positive displacements
+retain 12,749 and 12,748 points. Setting `WeightCut 0` gives 12,781
+points on both sides and reduces the three errors below 6.4 × 10⁻⁶.
+[The 56 controls](M6_SKALA.md#orca-700-controls) localize a discontinuity
+to the interval where the count changes. DefGrid3 does not improve
+consistently. The evidence concerns the sampled quadrature, with no
+general conclusion about the derivative formula.
+
+The same report records the tested AVX2 helper's failure with standalone
+CPU LibTorch 2.14.1 and successful convergence with 2.12.0 on identical
+input. Reject energies from failed `otool_skala` calls even when a final
+energy line is present.

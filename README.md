@@ -225,6 +225,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [Point-group symmetry](docs/M4_SYMMETRY.md) in D2h and its subgroups | `symmetry` [E] | Symmetrized geometry, orbital and state labels, occupations per irrep in SCF, CI and CASSCF on CPU or GPU. No integral speedup |
 | [Scalar DKH2, ZORA and sfX2C1e](docs/M6_DKH_ZORA.md) | `scalar_rel` [E] | Finite nuclei and picture-change corrected dipoles, electric field gradients and contact densities. ZORA grid and model-potential choices are documented |
 | [RIJCOSX](docs/M6_COSX.md) | `cosx.cosx(mf)` [E] | RHF/UHF/RKS/UKS with range separation, energies and gradients on CPU or GPU, RI-MP2 gradients on the GPU |
+| [Skala 1.1](docs/M6_SKALA.md) | `skala.ks(mol, checkpoint)` [E] | RKS and UKS, energies and analytic gradients with D3(BJ). PyTorch CPU or CUDA XC, host SCF and Coulomb integrals. |
 | [TRAH SCF, frozen orbitals](docs/M1_TRAH_SCF.md) | `trah.kernel(mf)` [E] | Second-order SCF for RHF, UHF, ROHF and KS with a final Hessian check. Slower than DIIS when DIIS converges |
 | [ROHF variants, CAHF and SAHF](docs/M1_ROHF_VARIANTS.md) | `rohf_variants` [E] | Nine canonicalizations and averaged open shells |
 | [CSF-ROHF](docs/M1_CSF_ROHF.md) | `csf_rohf` [E] | ROHF for one configuration state function of any spin coupling, with gradients and stability |
