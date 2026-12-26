@@ -6,6 +6,8 @@ shared with dlpno_nevpt2_metals.py.
 """
 
 import argparse
+from dataclasses import replace
+import gzip
 import json
 from pathlib import Path
 import re
@@ -28,6 +30,7 @@ else:
 
 
 DATA = metal.DATA.with_name("dlpno_nevpt2_diis_orca7.json")
+CHANNEL_DATA = DATA.with_name("dlpno_nevpt2_channels_orca7.json.gz")
 SETTINGS = {
     "Default": "",
     "Iter": metal.ADDITIONS["Iter"],
@@ -174,17 +177,23 @@ def _traces(out, tag):
     )
     if not projected or abs(float(projected[0]) - h[-1][0]) > 1e-12:
         raise ArithmeticError(f"projected energy mismatch in {tag}")
-    return dict(
+    summary = dict(
         solves=n,
         unmarked=unmarked,
         h=[r[0] for r in h],
         h_rmax=[r[2] for r in h],
         g=[[r[0] for r in group] for group in traces["Viab"]],
     )
+    active = {
+        k: [[r[0] for r in group] for group in traces[name]]
+        for k, name in dict(A="Vi", B="Vij", D="Via", E="Vija").items()
+    }
+    return summary, active
 
 
 def extract(root, metals, sources=None):
     data = {}
+    active = {}
     for name, tags in TAGS.items():
         case = metals[name]
         mol = metal.archive._molecule(case)
@@ -210,12 +219,18 @@ def extract(root, metals, sources=None):
                     raise ArithmeticError(f"unexpected parser result in {folder}")
                 data[key] = dict(rejected=token)
                 continue
-            row = metal._reference_row(folder, case, mol, s, out)
+            row = metal._reference_row(
+                folder, case, mol, s, out, diagnostic=tag in LIMITS
+            )
             _check_settings(out, tag)
-            row.update(termination="normal", **_traces(out, tag))
+            summary, active[key] = _traces(out, tag)
+            row.update(termination="normal", **summary)
             data[key] = row
     rows = [f"  {json.dumps(k)}: {json.dumps(row)}" for k, row in data.items()]
     (root / "diis.json").write_text("{\n" + ",\n".join(rows) + "\n}\n")
+    (root / "channels.json.gz").write_bytes(
+        gzip.compress(json.dumps(active, separators=(",", ":")).encode(), mtime=0)
+    )
     return data
 
 
@@ -242,6 +257,49 @@ def _compare(row, result):
     if error > 1e-10:
         raise ArithmeticError(f"projected DIIS energy trace differs by {error:.3e}")
     return count, error
+
+
+def _active_compare(expected, result):
+    """Compare summed energies within each degenerate active eigenspace.
+
+    Use the overlap of all printed iteration ranges for the trajectory.
+    Check other points separately against converged endpoints, including
+    a completed member of a still-iterating degenerate manifold.
+    """
+    if {k: len(v) for k, v in expected.items()} != dict(A=10, B=6, D=25, E=4):
+        raise ArithmeticError("unexpected active trace counts")
+    common = other = total = 0
+    overlap_error = endpoint_error = 0.0
+    for k, roots in expected.items():
+        seen = []
+        total += sum(map(len, roots))
+        for (cls, i), report in result.diis_reports.items():
+            if cls != k:
+                continue
+            # Ordered E contains two representations of the same removal
+            # energy. ORCA already sums their contribution into one line.
+            indices = (i,) if k == "E" else report.channels
+            seen.extend(indices)
+            grouped = [roots[j] for j in indices]
+            end = max(map(len, grouped))
+            n = min(len(report.trace) - 1, min(map(len, grouped)))
+            for j in range(end):
+                measured = report.trace[min(j + 1, len(report.trace) - 1)].energy
+                printed = sum(g[min(j, len(g) - 1)] for g in grouped)
+                delta = abs(measured - printed)
+                if j < n:
+                    common += 1
+                    overlap_error = max(overlap_error, delta)
+                else:
+                    other += 1
+                    endpoint_error = max(endpoint_error, delta)
+        if sorted(seen) != list(range(len(roots))):
+            raise ArithmeticError(f"missing or repeated channels in {k}")
+    if max(overlap_error, endpoint_error) > 1e-9:
+        raise ArithmeticError(
+            f"active DIIS trace differs by {overlap_error}, {endpoint_error}"
+        )
+    return total, common, other, overlap_error, endpoint_error
 
 
 def synthetic():
@@ -285,12 +343,17 @@ def synthetic():
             raise ArithmeticError("full unregularized SPD solve failed")
 
 
-def verify(data, metals, selected=None, *, gpu=False):
+def verify(data, metals, selected=None, *, gpu=False, channels=None):
     if set(data) != {f"{name}-{tag}" for name, tags in TAGS.items() for tag in tags}:
         raise ArithmeticError("incomplete DIIS archive")
     device = dict(active_backend="gpu", h_backend="gpu") if gpu else {}
     total = passed = stopped = rejected = 0
     largest = largest_cg = largest_trace = 0.0
+    active_stats = []
+    if channels is not None and set(channels) != {
+        k for k, row in data.items() if "e2" in row
+    }:
+        raise ArithmeticError("incomplete active archive")
     for name, tags in TAGS.items():
         if selected and name not in selected:
             continue
@@ -318,7 +381,16 @@ def verify(data, metals, selected=None, *, gpu=False):
             ):
                 raise ArithmeticError(f"invalid control {key}")
             diis = options(tag)
+            if channels is not None:
+                diis = replace(diis, active_batch=1)
             if tag in LIMITS:
+                paired = data[f"{name}-{'Max1' if tag=='Jacobi30' else 'Default'}"]
+                if (
+                    len(row["unmarked"]) != (4 if tag == "Jacobi30" else 51)
+                    or row["h"] != paired["h"][: LIMITS[tag]]
+                    or abs(paired["e0"] - row["e0"]) > 2e-10
+                ):
+                    raise ArithmeticError(f"inconsistent paired controls for {key}")
                 try:
                     dlpno_nevpt2(mc, **fixed, diis=diis, max_cycle=LIMITS[tag])
                 except DIISConvergenceError as exc:
@@ -340,6 +412,22 @@ def verify(data, metals, selected=None, *, gpu=False):
             count, error = _compare(row, result)
             total += count
             largest_trace = max(largest_trace, error)
+            if channels is not None:
+                stats = _active_compare(channels[key], result)
+                active_stats.append(stats)
+                peak = {
+                    k: max(
+                        r.history_bytes
+                        for (cls, _), r in result.diis_reports.items()
+                        if cls == k
+                    )
+                    for k in "ABDE"
+                }
+                print(
+                    f"{key} active updates {stats[:3]} max {stats[3]:.3e} "
+                    f"endpoint {stats[4]:.3e} history {peak}",
+                    flush=True,
+                )
             if tag in LIMITS:
                 continue
             delta = max(
@@ -368,6 +456,62 @@ def verify(data, metals, selected=None, *, gpu=False):
         f"{total} H/G updates. Max errors ORCA {largest:.3e}, CG {largest_cg:.3e}, "
         f"trajectory {largest_trace:.3e}"
     )
+    if active_stats:
+        raw, common, other, errors, ends = zip(*active_stats)
+        print(
+            f"{sum(raw)} A/B/D/E values, {sum(common)} common updates, "
+            f"{sum(other)} endpoint checks. Max errors {max(errors):.3e}, {max(ends):.3e}"
+        )
+
+
+def water81(memory, gpu):
+    """Check two history caps and independent ordered-pair H on 81 atoms."""
+    if __package__:
+        from . import dlpno_nevpt2_ordered as ordered
+    else:
+        import dlpno_nevpt2_ordered as ordered
+    device = (
+        dict(active_backend="gpu", h_backend="gpu") if gpu else dict(h_backend="cpu")
+    )
+    for name, case in metal.archive.load_archive("water81").items():
+        mc = metal.archive.reference(case, memory)
+        opts = dict(
+            nfrozen=case["nfrozen"],
+            return_spaces=True,
+            **metal.archive.water.options("Default"),
+            **device,
+        )
+        first = None
+        for history in (128, 8):
+            result = dlpno_nevpt2(
+                mc, **opts, diis=DIISOptions(active_batch=1, history_mb=history)
+            )
+            h = result.diis_reports["H", 0]
+            if any(
+                r.history_bytes > history * 1e6 or not r.converged
+                for r in result.diis_reports.values()
+            ):
+                raise ArithmeticError("invalid bounded DIIS report")
+            print(
+                f"{name} E2 {result.e_corr:.12f} H {result.projected['H']:.12f} "
+                f"seed {result.diis_seed_bytes} vectors {h.capacity+1} "
+                f"history {h.history_bytes} metric {h.metric_bytes} "
+                f"steps {h.trace[-1].iteration} residual {h.trace[-1].residual:.3e} "
+                f"H solve {result.timings['h_solve']:.2f} s",
+                flush=True,
+            )
+            if first is None:
+                first = result
+                print("Ordered H", ordered.audit(mc, result), flush=True)
+            else:
+                delta = max(
+                    abs(result.e_corr - first.e_corr),
+                    abs(result.norm - first.norm),
+                    *(abs(result.e_class[k] - first.e_class[k]) for k in "ABCDEFGH"),
+                )
+                if h.capacity >= first.diis_reports["H", 0].capacity or delta > 1e-9:
+                    raise ArithmeticError("unexpected history sweep")
+                print(f"Max change versus long history {delta:.3e}", flush=True)
 
 
 def main():
@@ -375,6 +519,12 @@ def main():
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--run-orca", type=Path)
     action.add_argument("--extract", type=Path)
+    action.add_argument(
+        "--water81",
+        action="store_true",
+        help="audit two DIIS memory limits for CH2 and 26 waters",
+    )
+    parser.add_argument("--memory", type=int, default=8500)
     parser.add_argument(
         "--metals",
         type=Path,
@@ -382,16 +532,28 @@ def main():
     )
     parser.add_argument("--case", action="append", choices=tuple(TAGS))
     parser.add_argument("--gpu", action="store_true")
+    parser.add_argument(
+        "--channels",
+        action="store_true",
+        help="solve A/B/D/E by active eigenvalue and check all trajectories",
+    )
     args = parser.parse_args()
     if args.metals and not args.extract:
         parser.error("--metals requires --extract")
+    if args.water81:
+        water81(args.memory, args.gpu)
+        return
     if args.run_orca:
         run(args.run_orca)
     root = args.run_orca or args.extract
     metals = metal.origins.load(metal.DATA)
     data = extract(root, metals, args.metals) if root else json.loads(DATA.read_text())
+    channels = None
+    if args.channels:
+        path = root / "channels.json.gz" if root else CHANNEL_DATA
+        channels = json.loads(gzip.decompress(path.read_bytes()))
     synthetic()
-    verify(data, metals, args.case, gpu=args.gpu)
+    verify(data, metals, args.case, gpu=args.gpu, channels=channels)
 
 
 if __name__ == "__main__":

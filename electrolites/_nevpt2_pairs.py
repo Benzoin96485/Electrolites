@@ -225,7 +225,7 @@ class Equation:
         self.dropped_norm = 0.0
         self.ordered = False
         self.amplitude_norm = 0.0
-        self.diis_report = None
+        self.diis_reports = {}
         self.initial = None
 
     def order_e(self):
@@ -377,6 +377,18 @@ class Equation:
         self.dropped_norm = float(np.sqrt(max(rows.values()) * max(cols.values())))
         return links
 
+    def _windows(self, diis):
+        """Group active eigenchannels without cutting through a degeneracy."""
+        if diis is None or diis.active_batch is None or self.cls not in "ABDE":
+            return (None,)
+        batch = int(diis.active_batch)
+        e = self.model.shifts
+        order = np.argsort(e, kind="stable")
+        edges = np.flatnonzero(np.diff(e[order]) > 1e-9) + 1
+        if batch > len(edges):
+            return (None,)
+        return tuple(np.split(order, edges[batch - 1 :: batch]))
+
     def solve(
         self,
         tol,
@@ -394,23 +406,71 @@ class Equation:
         are made on demand by default. An optional batched projector may
         cache a bounded subset of overlaps on the retained link graph.
         """
-        self.diis_report = None
+        self.diis_reports = {}
+        self.amplitude_norm = 0.0
         if not self.blocks:
             return 0.0, 0, 0.0, 0.0
+        links = self._links(t_cut_fock)
+        windows = self._windows(diis)
+        n = len(windows)
+        energy = residual = norm2 = 0.0
+        steps = 0
+        for i, window in enumerate(windows):
+            e, count, r, w = self._solve_window(
+                tol if n == 1 else tol / np.sqrt(n),
+                max_cycle,
+                links,
+                projector,
+                diis,
+                group * n + i,
+                groups * n,
+                window,
+            )
+            if n == 1:
+                return e, count, r, w
+            energy += e
+            steps = max(steps, count)
+            residual = float(np.hypot(residual, r))
+            norm2 += w
+        return energy, steps, residual, norm2
+
+    def _solve_window(
+        self, tol, max_cycle, links, projector, diis, group, groups, window
+    ):
+        # Every retained link acts independently on each active eigenspace.
+        # Contiguous windows are views. Gather only the current window for
+        # interleaved parities. The screened graph and tails are shared.
+        blocks = self.blocks
+        parity = self.model.parity
+        channels = ()
+        if window is not None:
+            channels = tuple(map(int, window))
+            if np.all(np.diff(window) == 1):
+                window = slice(window[0], window[-1] + 1)
+            parity = parity[window]
+            blocks = {
+                k: Block(
+                    k,
+                    b.domain,
+                    b.rhs[window],
+                    b.diag[window],
+                    b.contraction[window] if b.contraction is not None else None,
+                )
+                for k, b in self.blocks.items()
+            }
         sections, offset = {}, 0
-        for key, block in self.blocks.items():
+        for key, block in blocks.items():
             sections[key] = slice(offset, offset + block.rhs.size)
             offset += block.rhs.size
-        rhs = np.concatenate([block.rhs.ravel() for block in self.blocks.values()])
-        diag = np.concatenate([block.diag.ravel() for block in self.blocks.values()])
-        links = self._links(t_cut_fock)
+        rhs = np.concatenate([block.rhs.ravel() for block in blocks.values()])
+        diag = np.concatenate([block.diag.ravel() for block in blocks.values()])
         q = self.model.particles
-        signs = self.model.parity.reshape((-1,) + (1,) * q)
+        signs = parity.reshape((-1,) + (1,) * q)
 
         def on_demand(x):
             y = diag * x
             for key, other, f, exchange in links:
-                a, b = self.blocks[key], self.blocks[other]
+                a, b = blocks[key], blocks[other]
                 z = x[sections[other]].reshape(b.rhs.shape)
                 if q and a.domain is not b.domain:
                     z = _project(z, b.domain.u.T @ a.domain.u, q)
@@ -427,17 +487,17 @@ class Equation:
 
         def finish(x, r, cycle, norm):
             norm2 = float(x @ x)
-            self.amplitude_norm = np.sqrt(norm2)
+            self.amplitude_norm = np.hypot(self.amplitude_norm, np.sqrt(norm2))
             if not self.ordered:
                 return float(x @ (rhs - r)), cycle, norm, norm2
             # A missing reverse amplitude contributes zero to the
             # norm but its integral remains in the energy functional.
             energy = 0.0
-            for key, block in self.blocks.items():
+            for key, block in blocks.items():
                 t = x[sections[key]]
                 energy += float(t @ block.left.ravel())
                 if key[::-1] in sections:
-                    other = self.blocks[key[::-1]]
+                    other = blocks[key[::-1]]
                     y = x[sections[key[::-1]]]
                     if other.domain is not block.domain:
                         overlap = other.domain.u.T @ block.domain.u
@@ -450,13 +510,15 @@ class Equation:
             if diis.projected_start and self.initial:
                 initial = -rhs / diag
                 for key, t in self.initial.items():
-                    initial[sections[key]] = t.ravel()
+                    initial[sections[key]] = (
+                        t if window is None else t[window]
+                    ).ravel()
             left = None
             if self.ordered:
-                left = np.concatenate([b.left.ravel() for b in self.blocks.values()])
+                left = np.concatenate([b.left.ravel() for b in blocks.values()])
             metric, h_max = self._pair_diis(rhs, sections, diis)
             label = f"class {self.cls}" + (f"[{group}]" if groups > 1 else "")
-            x, r, self.diis_report = solve_diis(
+            x, r, report = solve_diis(
                 apply,
                 rhs,
                 diag,
@@ -469,8 +531,10 @@ class Equation:
                 groups=groups,
                 metric=metric,
                 h_max=h_max,
+                channels=channels,
             )
-            last = self.diis_report.trace[-1]
+            self.diis_reports[group] = report
+            last = report.trace[-1]
             return finish(x, r, last.iteration, last.residual)
 
         x = -rhs / diag
