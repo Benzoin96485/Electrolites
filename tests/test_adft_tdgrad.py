@@ -166,3 +166,20 @@ def test_empty_beta_channel_and_triplet_instability():
         return trial.e_tot + trial.TDDFT().dense_kernel(1)[0][0]
 
     assert abs((total(1)-total(-1))/(2*step)-gradient) < 1e-7
+
+
+def test_external_numgrad_records():
+    import json
+    from benchmarks import adft_numgrad as bench
+
+    rows = list(bench.collect(json.loads(bench.DATA.read_text())))
+    assert len(rows) == 8
+    for name, row, g1, g2, fourth in rows:
+        assert abs(g1-g2).max() < 5e-6
+        assert .15 < abs(fourth-row['gradient']).max() < .40
+        np.testing.assert_allclose(fourth.sum(axis=0), 0., atol=1e-10)
+        if name == 'cation_td':
+            mf = bench.reference(row['input'], 'cpu')
+            td = mf.TDDFT(frozen=1)
+            td.dense_kernel(1)
+            np.testing.assert_allclose(td.Gradients().kernel(), fourth, atol=5e-7, rtol=0)

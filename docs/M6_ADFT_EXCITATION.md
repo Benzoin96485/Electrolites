@@ -292,3 +292,31 @@ Use fresh paths for the generated input directory and archive. Every
 input is reconstructed from the center text and checked exactly before
 collection. The default replay uses the committed data and computes
 all independent SCF and excited-state energies from scratch.
+
+### ORCA NumGrad cross-check on all Cartesian components
+
+[Sixteen additional ORCA 7.0.0 NumGrad calculations](../benchmarks/data/adft_numgrad_orca7.json)
+check eight first roots, each at two step sizes. All four molecules use
+full TDDFT in their default orbital windows. H₂ and H₂O also use
+restricted triplet TDA, while H₂O⁺ and NH₂ use unrestricted TDA. All
+TDA controls here include every occupied orbital. For each calculation
+the collector verifies the orbital ranges, four roots, central energy,
+finite-difference settings and displacement count against the previous
+controls. ORCA reports using translation invariance and $6(N-1)$
+displaced energies for $N$ atoms, or 168 displacements in total.
+
+The maxima over all 66 Cartesian entries are in Eh/bohr.
+
+| ORCA self-contained numerical gradient | Deviation from local analytical gradient |
+| --- | ---: |
+| Central at 0.002 bohr | 1.68e−6 |
+| Central at 0.004 bohr | 6.24e−6 |
+| Richardson extrapolation to fourth order | 3.68e−7 |
+
+The discrepancy between ORCA EnGrad and its own extrapolated NumGrad
+reaches 0.389608 Eh/bohr for NH₂ TDA. This confirms the discrepancy
+using the program's own displacement driver. Count and orientation
+differ from the one-coordinate table above. To reproduce all Cartesian
+checks, use the same procedure with `benchmarks.adft_numgrad` and fresh
+paths. The templates add `NumGrad` and set `%numgrad CentralDiff true DX`
+to each stated step.
