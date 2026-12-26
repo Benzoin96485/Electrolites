@@ -31,6 +31,7 @@ from pyscf.fci import rdm
 
 from electrolites._ac0_active import CIBlocks, Contracted3
 from electrolites._population import array_module, host
+from electrolites.frozen_core import check_frozen
 
 COMPONENTS = ('ia,jb', 'ia,jt', 'ia,tb', 'it,ju', 'ta,ub', 'it,uv',
               'ta,uv', 'ia,tu', 'it,ua')
@@ -578,6 +579,7 @@ class _Setup:
         v = vj - .5 * vk
         fc = np.asarray(host(mc.get_hcore())) + v[0]   # h + core field
         f = fc + v[1]
+        check_frozen(mo.T @ f @ mo, nfrozen, ncore, n, self.d1)
         for a, b in ((nfrozen, ncore), (nocc, mo.shape[1])):
             if b > a:
                 mo[:, a:b] = mo[:, a:b] @ np.linalg.eigh(

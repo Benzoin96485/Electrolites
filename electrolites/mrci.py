@@ -19,10 +19,11 @@ from numbers import Integral
 import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
-from pyscf import ao2mo, lib
+from pyscf import ao2mo, lib, scf
 from pyscf.lib import logger
 
 from ._population import host
+from .frozen_core import check_frozen
 
 __all__ = ['kernel', 'sorci', 'mrpt2', 'cas_references', 'ras_references', 'natural_orbitals',
            'state_interaction', 'davidson_correction', 'Result', 'State']
@@ -1189,6 +1190,12 @@ class _Problem:
         s = mol.intor_symmetric('int1e_ovlp')
         if abs(mo.T @ s @ mo - np.eye(mo.shape[1])).max() > 1e-8:
             raise ValueError('orbitals must be orthonormal')
+        if frozen:
+            # no active density yet: equal occupations
+            occ = mo[:, :ndoc+ncas]
+            dm = (occ * np.repeat([2., nelecas/ncas], [ndoc, ncas])) @ occ.T
+            vj, vk = scf.hf.get_jk(mol, dm)
+            check_frozen(occ.T @ (np.asarray(mf.get_hcore())+vj-.5*vk) @ occ, frozen, ndoc, ncas)
         self.mo, self.frozen, self.ncore, self.ncas = mo, frozen, ndoc-frozen, ncas
         self.reject_refs, self.backend = reject_refs, backend
         self.classes = EXCITATIONS[excitations]
