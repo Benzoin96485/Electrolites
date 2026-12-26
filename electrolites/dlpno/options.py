@@ -24,6 +24,9 @@ DEFAULTS = dict(
     # PNO truncation for the preceding LMP2
     T_CUT_PNO_MP2=3.33e-9, T_CUT_TRACE_MP2=0.999, T_CUT_ENERGY_MP2=0.997,
     T_CUT_PNO_DIAG_SCALE=3e-2, T_CUT_PNO_CORE_SCALE=1e-2,
+    # open shell only: scales of pairs of a DOMO with a SOMO and of pairs with a
+    # correlated core orbital, and separate localization of the core orbitals
+    T_CUT_PNO_SD_SCALE=1., T_CUT_PNO_OPEN_CORE_SCALE=1., SEPARATE_CORE=False,
     # domains
     T_CUT_DO=1e-2, T_CUT_MKN=1e-3, T_CUT_DO_IJ=1e-5, T_CUT_DO_UV=1e-5,
     T_CUT_DO_PRE=3e-2, T_CUT_CLMO=1e-4, T_CUT_CPAO=1e-4, S_CUT=1e-8,

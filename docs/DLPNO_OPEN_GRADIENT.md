@@ -501,7 +501,19 @@ R_{IJ}=G_{IJ}+D_{IJ}\odot T_{IJ}
 $$
 
 where $D^{AB}_{IJ}=\epsilon_A+\epsilon_B-f_{II}-f_{JJ}$ and the sums
-follow the energy driver's allowed pairs and Fock cutoff. The standalone
+follow the energy driver's allowed pairs and Fock cutoff.
+
+The eigenvectors of the pair Fock matrices are held fixed in the reverse
+sweep. The complete matrix $U^TFU$ is differentiated instead. Its
+off-diagonal elements vanish, but their derivatives do not. No gap between
+virtual orbital energies enters. Before this change the density between
+degenerate virtual orbitals was lost. In planar CH₃ (UHF, 6-31G, exact
+$D_{3h}$) the forces on equivalent hydrogens differed by 3e-4 Hartree/bohr
+and changed between runs. They now agree to 1e-9. The triples equations
+still use the orbital energies only, so that error can remain in (T)
+gradients at symmetric geometries.
+
+The standalone
 singles term can be evaluated without differentiating individual
 semicanonical eigenvectors. For each spin solve
 $A X-X B=V$ with $A=F_{oo}$ (active), $B=F_{vv}$ and $V=F_{ov}$.

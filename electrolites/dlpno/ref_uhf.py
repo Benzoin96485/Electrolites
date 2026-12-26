@@ -126,28 +126,61 @@ class RefUDLPNO:
         """Localize doubly and singly occupied orbitals without mixing the two spaces."""
         mol, opt, mf = self.mol, self.opt, self.mf
         self.localization_info = {}
+        # correlated core orbitals kept apart from the valence DOMOs
+        self.ncore_corr = su.count_frozen_core(mol) if opt['SEPARATE_CORE'] and not nfc else 0
+        if opt['T_CUT_PNO_OPEN_CORE_SCALE'] != 1. and not (nfc or opt['SEPARATE_CORE']):
+            raise ValueError('T_CUT_PNO_OPEN_CORE_SCALE requires SEPARATE_CORE')
+        ncc = self.ncore_corr
         if self.c_lmo is not None:
             L = su.asnumpy(self.c_lmo)
             if L.shape != (mol.nao, nd + ns - nfc) or not np.isrealobj(L):
                 raise ValueError('c_lmo must contain the active DOMOs followed by the SOMOs')
             if not np.allclose(L.T @ S @ L, np.eye(L.shape[1]), rtol=0, atol=1e-8):
                 raise ValueError('c_lmo must be orthonormal in the AO metric')
-            for start, end in ((nfc, nd), (nd, nd + ns)):
+            for start, end in ((nfc, nfc + ncc), (nfc + ncc, nd), (nd, nd + ns)):
                 ref = C[:, start:end]
                 occ = L[:, start-nfc:end-nfc]
                 if not np.allclose(ref @ (ref.T @ S @ occ), occ, rtol=0, atol=1e-8):
-                    raise ValueError('c_lmo must preserve the separate DOMO and SOMO spaces')
+                    raise ValueError('c_lmo must preserve the separate DOMO and SOMO (and core) spaces')
             return L
         def localize(coefficients, block):
             if getattr(self, 'ensure_minimum', False) and coefficients.shape[1] > 1:
                 return self._minimum_boys(coefficients, block)
             return su.localize(mol, coefficients, self.localizer, opt['LOCAL_CONVERGENCE'], mf)
 
-        c_d = C[:, nfc:nd]
+        c_d = C[:, nfc + ncc:nd]
         c_s = C[:, nd:nd + ns]
         L_d = localize(c_d, 'domo')
+        if ncc:
+            c_c = C[:, :ncc]
+            L_d = np.hstack([localize(c_c, 'core') if ncc > 1 else c_c, L_d])
         L_s = localize(c_s, 'somo') if ns > 1 else c_s
         return np.hstack([L_d, L_s])
+
+    def _pno_scale(self, p, opt=None):
+        """Scale of T_CUT_PNO for the class of the spatial pair p."""
+        opt = opt or self.opt
+        x, y = self.pl.pairs[p]
+        scale = opt['T_CUT_PNO_DIAG_SCALE'] if x == y else 1.
+        if self.is_somo[x] != self.is_somo[y]:
+            scale *= opt['T_CUT_PNO_SD_SCALE']
+        if min(x, y) < self.ncore_corr:
+            scale *= opt['T_CUT_PNO_OPEN_CORE_SCALE']
+        return scale
+
+    # The adjoint replaces the next two: orbital energies alone do not carry the
+    # response of the Fock matrix between degenerate orbitals.
+    @staticmethod
+    def _canonical(f, p):
+        return np.linalg.eigh(f)
+
+    @staticmethod
+    def _divide(k, shift, el, er):
+        return k / (shift - el[:, None] - er[None, :])
+
+    def _natural_basis(self, V, X=None, S=None):
+        """Natural orbitals V in the frame X. The adjoint can hold X V fixed."""
+        return V
 
     def setup(self):
         mf, mol, opt = self.mf, self.mol, self.opt
@@ -170,8 +203,9 @@ class RefUDLPNO:
             mfu = mfu.density_fit(auxbasis=mf.with_df.auxbasis)
         h = su.asnumpy(mf.get_hcore())
         vhf = mfu.get_veff(mol, np.array([Da, Db]))
-        Fa, Fb = h + su.asnumpy(vhf[0]), h + su.asnumpy(vhf[1])
-        self.e_ref = float(mfu.energy_tot(dm=np.array([Da, Db]), vhf=vhf))
+        ha, hb = h if h.ndim == 3 else (h, h)     # h may depend on the spin (finite fields)
+        Fa, Fb = ha + su.asnumpy(vhf[0]), hb + su.asnumpy(vhf[1])
+        self.e_ref = float(mfu.energy_tot(dm=np.array([Da, Db]), h1e=np.array([ha, hb]), vhf=vhf))
         self.Fa_ao, self.Fb_ao = Fa, Fb
         nfc = su.count_frozen_core(mol) if self.frozen_core else 0
         assert nfc <= nd
@@ -275,7 +309,7 @@ class RefUDLPNO:
         fa, fb = np.diag(self.Fa_lmo), np.diag(self.Fb_lmo)
         dx, dy = not self.is_somo[x], not self.is_somo[y]
         Kaa = Xa.T @ Kp @ Xa
-        taa = (Kaa - Kaa.T) / (fa[x] + fa[y] - ea[:, None] - ea[None, :])
+        taa = self._divide(Kaa - Kaa.T, fa[x] + fa[y], ea, ea)
         e2 = .5 * np.sum((Kaa - Kaa.T) * taa)
         Bm = np.zeros_like(taa)
         O = np.zeros_like(taa)
@@ -283,19 +317,19 @@ class RefUDLPNO:
         amps = dict(aa=(taa, Kaa))
         if dx and dy:
             Kbb = Xb.T @ Kp @ Xb
-            tbb = (Kbb - Kbb.T) / (fb[x] + fb[y] - eb[:, None] - eb[None, :])
+            tbb = self._divide(Kbb - Kbb.T, fb[x] + fb[y], eb, eb)
             e2 += .5 * np.sum((Kbb - Kbb.T) * tbb)
             Bm = U @ tbb @ U.T
             amps['bb'] = (tbb, Kbb)
         if dy:
             Kab = Xa.T @ Kp @ Xb
-            tab = Kab / (fa[x] + fb[y] - ea[:, None] - eb[None, :])
+            tab = self._divide(Kab, fa[x] + fb[y], ea, eb)
             e2 += np.sum(Kab * tab)
             O = tab @ U.T
             amps['ab'] = (tab, Kab)
         if dx:
             Kba = Xb.T @ Kp @ Xa
-            tba = Kba / (fb[x] + fa[y] - eb[:, None] - ea[None, :])
+            tba = self._divide(Kba, fb[x] + fa[y], eb, ea)
             e2 += np.sum(Kba * tba)
             Op = (U @ tba).T          # (y alpha, x beta) in alpha coordinates
             amps['ba'] = (tba, Kba)
@@ -310,7 +344,8 @@ class RefUDLPNO:
             D *= .5
         occ, V = np.linalg.eigh(D)
         occ, V = occ[::-1], V[:, ::-1]
-        scale = self.opt['T_CUT_PNO_DIAG_SCALE'] if x == y else 1.
+        V = self._natural_basis(V, Xa, Sd)
+        scale = self._pno_scale(p)
         Vb = U.T @ V                     # PNO vectors in beta-canonical coordinates
         # energy of the first m PNOs (prefix sums)
         M = np.zeros((len(occ), len(occ)))
@@ -375,7 +410,7 @@ class RefUDLPNO:
         (PAO domain + SOMOs), and orbital energies."""
         paos = self.pao[p]
         Fa = Xpno.T @ self.Fa_pao[np.ix_(paos, paos)] @ Xpno
-        ea, Ua = np.linalg.eigh(Fa)
+        ea, Ua = self._canonical(Fa, p)
         Xa = Xpno @ Ua
         selected = self._somos(p)-self.nda
         nv, ns = Xpno.shape[1], len(selected)
@@ -384,7 +419,7 @@ class RefUDLPNO:
         Fb[:nv, nv:] = Xpno.T @ self.Fb_ps[np.ix_(paos, selected)]
         Fb[nv:, :nv] = Fb[:nv, nv:].T
         Fb[nv:, nv:] = self.Fb_ss[np.ix_(selected, selected)]
-        eb, Ub = np.linalg.eigh(Fb)
+        eb, Ub = self._canonical(Fb, p)
         Xb = np.zeros((len(paos) + ns, nv + ns))
         Xb[:len(paos)] = Xpno @ Ub[:nv]
         Xb[len(paos):] = Ub[nv:]
@@ -466,6 +501,9 @@ class RefUDLPNO:
 
     def _evec(self, p):
         return np.concatenate([self.ea[p], self.eb[p]])
+
+    def _virtual_fock(self, p):
+        return np.diag(self._evec(p))
 
     def _spin_mask(self, p, s, t):
         v = self.nv(p)
@@ -788,7 +826,8 @@ class RefUDLPNO:
             dens[p] = (Xo, D)
             occ, V = np.linalg.eigh(D)
             occ, V = occ[::-1], V[:, ::-1]
-            scale = opt['T_CUT_PNO_DIAG_SCALE'] if x == y else 1.
+            V = self._natural_basis(V)
+            scale = self._pno_scale(p, opt)
             # pair energy (spin summed, both orders) kept by the first m PNOs
             ks = self.sop_of.get(p, []) + (self.sop_of.get(q, []) if q != p else [])
             ns = len(self._somos(p))
@@ -863,10 +902,13 @@ class RefUDLPNO:
                 continue
             occ, V = np.linalg.eigh(acc / cnt)
             occ, V = occ[::-1], V[:, ::-1]
+            V = self._natural_basis(V, X0, S[np.ix_(paos, paos)])
             if self.fragment_plan is not None:
                 opt = self.fragment_plan.pair_options[p]
             cut = opt['T_CUT_PNO'] * opt['T_CUT_PNO_DIAG_SCALE']
             nfin = max(int(np.count_nonzero(occ >= cut)), min(opt['MIN_PNOS'], len(occ)), 1)
+            if cut == 0.:
+                nfin = len(occ)
             while nfin < len(occ) and abs(occ[nfin] - occ[nfin - 1]) <= 1e-9 * abs(occ[nfin - 1]):
                 nfin += 1
             newX[p] = X0 @ V[:, :nfin]
@@ -913,7 +955,7 @@ class RefUDLPNO:
         fov = self._f_ov(p, occ)
         f[:o, o:] = fov
         f[o:, :o] = fov.T
-        f[o:, o:] = np.diag(self._evec(p))
+        f[o:, o:] = self._virtual_fock(p)
         return B, f
 
     def _mixed(self, p, q):

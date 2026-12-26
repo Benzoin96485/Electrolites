@@ -328,15 +328,20 @@ class OrbitalInputs:
         else:
             c = _rohf(c0, s, mu, fixed, self.n, diagnostics)
             canonical = _fock(mu, fixed, [_density(c, no) for no in self.n])
-        self.c = c = _freeze(c, canonical, base.ncore, nb)
+        # A correlated core localized separately is defined like a frozen one.
+        nk = base.ncore + getattr(base, 'ncore_corr', 0)
+        self.c = c = _freeze(c, canonical, nk, nb)
         dm = [_density(c, no) for no in self.n]
         self.f = _fock(mu, fixed, dm)
         # E_ref is the QRO determinant energy, generally nonstationary
         # with respect to the underlying UHF orbital variables.
         self.energy = base.e_ref + sum(((d-d.v)*f).sum() for d, f in zip(dm, fixed.v))
         minimum = getattr(base, 'localization_info', {})
-        self.lmo = ad.concatenate([
-            _boys(mol, c[:, base.ncore:nb], base.orb.C_lmo[:, :base.nda], s, r,
+        ncc = nk-base.ncore
+        core = [_boys(mol, c[:, :nk], base.orb.C_lmo[:, :ncc], s, r, 'boys_core',
+                      diagnostics, minimum.get('core'))] if ncc else []
+        self.lmo = ad.concatenate(core+[
+            _boys(mol, c[:, nk:nb], base.orb.C_lmo[:, ncc:base.nda], s, r,
                   'boys_domo', diagnostics, minimum.get('domo')),
             _boys(mol, c[:, nb:na], base.orb.C_lmo[:, base.nda:], s, r,
                   'boys_somo', diagnostics, minimum.get('somo'))], axis=1)

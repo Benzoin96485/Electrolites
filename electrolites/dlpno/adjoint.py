@@ -59,7 +59,7 @@ def _compact_triples_primal_state(source):
     return state
 
 
-def orthocanonicalize(s, f, cut):
+def orthonormalize(s, cut):
     nrm = 1 / np.sqrt(np.diag(s))
     sn = s*nrm[:, None]*nrm[None, :]
     piv = sorted(su.pivoted_cholesky(host(sn), cut))
@@ -74,6 +74,11 @@ def orthocanonicalize(s, f, cut):
     x = ad.Variable(xp.zeros((len(s), len(piv))), tracked=False)
     x[piv] = ad.sym_power(metric, -.5)@frame
     x *= nrm[:, None]
+    return x
+
+
+def orthocanonicalize(s, f, cut):
+    x = orthonormalize(s, cut)
     eps, v = ad.eigh(x.T@f@x)
     return x@v, eps
 
