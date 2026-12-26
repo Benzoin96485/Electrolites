@@ -6,6 +6,11 @@ a separate DFT/MRCI program. The ORCA comparison below covers that exporter.
 The manual recommends a restricted BHLYP calculation with a correlation
 fitting basis and flags this interface as unmaintained.
 
+Electrolites also provides an [independent small-space R2016
+solver](../electrolites/dftmrci.py). It accepts the imported files or a
+native BHLYP calculation. The independent numerical comparison for that
+model uses GRaCI.
+
 ## Exchanging the ORCA 7 files
 
 ```python
@@ -102,4 +107,181 @@ for folder in "$scratch"/*; do
     (cd "$folder" && "$ORCA_PATH/orca" calc.inp > calc.out)
 done
 python benchmarks/dftmrci_orca7.py --extract "$scratch"
+```
+
+## Selected, spin-adapted DFT/MRCI
+
+```python
+import numpy as np
+from electrolites import dftmrci
+
+# Use the 'data' object above, or io.read_interface('calc') after an ORCA run.
+singlet = dftmrci.kernel(data, 4, 4, nroots=4)
+triplet = dftmrci.kernel(mf, 4, 4, nroots=4, spin=1, auxbasis='def2-svp-ri')
+print(singlet.e_tot, singlet.excitation_ev, singlet.oscillator_strength())
+print(triplet.e_tot[0] - singlet.e_tot[0])  # T1-S0, hartree
+print(singlet.rdm1(1), singlet.dipole(0, 1), singlet.reference_weight)
+curve = singlet.spectrum(np.linspace(0., 15., 3001), fwhm=.15)
+```
+
+The two positional arguments after the input are the number of active
+orbitals and the number of active electrons. Use integer `spin` equal to
+$S$. By default the CAS spans the highest occupied and lowest virtual
+orbitals. Supply `refs` for a list of active-space spatial occupations,
+for example `[[2, 0], [1, 1]]` for a two-orbital, two-electron reference.
+The first `frozen` occupied orbitals and orbitals at or above the
+zero-based index `nmo` cannot change occupation. Orbitals fixed in all
+selected configurations at their anchor occupations cancel algebraically
+in the normal-ordered Hamiltonian. They still contribute to state
+densities and permanent dipoles.
+
+The returned `e_tot` and `e_ref` include the BHLYP anchor energy.
+`excitation_ev`, the absorption oscillator strengths, and the Gaussian
+spectrum refer to the lowest root **of the requested spin** by default.
+An optional `initial` selects a different root for absorption. The
+spin-summed MO density is $D^{ij}_{pq}=\langle i|E_{pq}|j\rangle$.
+Dipoles use the molecular coordinate origin, are in atomic units and
+include nuclear charges on the diagonal. The length-gauge stick strength
+is $2(E_j-E_i)|\boldsymbol\mu_{ij}|^2/3$. Each Gaussian integrates to
+the corresponding strength. All root indices start at zero.
+
+### Hamiltonian
+
+The equations are those of [Lyskov, Kleinschmidt and Marian, J. Chem. Phys.
+144, 034104 (2016)](https://doi.org/10.1063/1.4940036), Eqs. (6)–(10).
+An [author's reprint](https://www.theochem.hhu.de/fileadmin/redaktion/Fakultaeten/Mathematisch-Naturwissenschaftliche_Fakultaet/Chemie/Theo_Chem/Abschlussarbeiten/Lyskov.Igor_Diss.pdf#page=63)
+contains the derivation and Table II. The constants below retain the
+additional digits in the [public parameter table in GRaCI](https://github.com/schuurman-group/graci/blob/255e2c06196709bf2f69bd7557465f32bbea2b4d/graci/dep/bitci/src/common/include/dftmrci_param.f90).
+
+| `model` | $p_J$ | $p_F$ | $p_1$ | $p_2$ (Eh⁻¹) | Window (Eh) |
+|---|---:|---:|---:|---:|---:|
+| `r2016` | 0.507894 | 0.355895 | 0.568168 | 1.788 | 1.0 |
+| `r2016_short` | 0.503506 | 0.368122 | 0.579809 | 2.187 | 0.8 |
+
+Let $n^0$ be the closed-shell anchor, $\Delta=n-n^0$, $h=\max(-\Delta,0)$
+and $a=\max(\Delta,0)$. The fitted MO integrals yield $J_{ij}=(ii|jj)$
+and $K_{ij}=(ij|ji)$. Form a Slater–Condon Hamiltonian using
+
+$$
+h^\prime_{pq}=\delta_{pq}\epsilon_p-\sum_i n_i^0
+\left[(pq|ii)-\tfrac12(pi|iq)\right].
+$$
+
+Subtract the expectation at the anchor. This replaces the full HF Fock
+matrix of the normal-ordered problem by the diagonal KS energies, including
+zeroing the off-diagonal Fock contribution. Each determinant receives the
+diagonal correction
+
+$$
+-\frac{p_J}{2}\left[\Delta^T J\Delta-\sum_i|\Delta_i|J_{ii}\right]
+-p_F\left[\tfrac12 h^T K a+
+\sum_{i\in O_\alpha,j\in O_\beta}K_{ij}\right].
+$$
+
+Here $O_\alpha$ and $O_\beta$ are singly occupied orbitals. For these
+orbitals the structural factor $E_{ij}E_{ji}$ equals one minus the spin
+permutation. It contributes one on opposite-spin determinant diagonals.
+Off-diagonal spin couplings of the same spatial occupation are multiplied
+by $1-p_F$. We project each occupation block from $M=S$ onto the exact
+$S(S+1)$ eigenspace. The interaction of two **different** occupations
+is damped by
+
+$$
+f(\Delta E)=\frac{p_1}{1+x\arctan x},\qquad
+x=(p_2\Delta E)^5 ,
+$$
+
+where $\Delta E$ is the difference of corrected CSF means, each the
+trace of a spin-projected diagonal block divided by its dimension.
+This definition is invariant to CSF rotations within that block.
+
+### Configuration selection and scope
+
+We diagonalize the reference space first. Keep every reference occupation
+and add spin-allowed single and double promotions from each reference
+when $\Delta\cdot\epsilon < E^\mathrm{ref}_\mathrm{highest}
+-E_\mathrm{BHLYP}+\delta E_\mathrm{sel}$. This test occurs before
+building the correlated CI matrix. With `ddci2=True` the sum of holes
+in always-doubly-occupied reference MOs and particles in always-empty
+reference MOs may not exceed two. The default uses the SD union.
+`window` overrides the fitted energy cutoff for convergence studies.
+`window=np.inf` recovers the full chosen promotion space. A finite window
+requires at least as many reference CSFs as requested roots. Holding
+the other parameters fixed yields nested spaces as the window grows.
+Changing to `r2016_short` changes **both** the fit and the window.
+
+This is a single reference-selection pass from a specified CAS or list.
+It has no iterative reference refinement, perturbative external-space
+correction, spin-orbit mixing or open-shell KS anchor. The implementation
+is intended for small systems, with up to 32 orbitals changing occupation
+and a default `max_det=8000` safety bound. It builds the selected
+Slater–Condon matrix and spin projector on the CPU, and materializes
+the fourth-rank ERI tensor of the changing orbitals. CPU solves use
+dense diagonalization or sparse Lanczos for larger low-root problems.
+`backend='gpu'` offloads the fitted Gram product and a dense symmetric
+eigensolve in addition to the native AO-to-MO transform. Density
+contractions use the host. No timing advantage is assumed.
+
+### Validation
+
+1. Feeding all seven ORCA files to the Electrolites solver and replacing
+   only the RI-C factors by a new PySCF fit changes the four lowest
+   singlet energies by at most $1.86\times10^{-12}$ Eh and the oscillator
+   strengths by $8.62\times10^{-13}$. The [file archive](../benchmarks/data/dftmrci_orca7.json)
+   labels these **Electrolites** results explicitly. Water gives singlet
+   energies of 8.25660, 10.15457 and 10.63129 eV above the ground state.
+2. [CPU tests](../tests/test_dftmrci.py) check the two-orbital analytic
+   singlet and triplet formulae for both parameter sets. Switching off the
+   empirical terms in asymmetric H₄ reproduces spin-classified PySCF FCI
+   energies and densities for the same normal-ordered Hamiltonian. A
+   pair of inequivalent H₂ fragments separated by 30 Å gives a degenerate
+   triplet-pair manifold for $S=0,1,2$ within $2\times10^{-10}$ Eh.
+   Other tests cover nested windows, reduced reference lists, DDCI2,
+   orbital phases, auxiliary rotations, trace identities and spectra.
+3. [CUDA tests](../tests/test_dftmrci_gpu.py) compare formaldehyde CPU
+   and A100 energies within $10^{-10}$ Eh for both spin sectors and
+   exercise an actual GPU4PySCF water calculation, export and readback.
+4. [GRaCI at revision 255e2c0](https://github.com/schuurman-group/graci/tree/255e2c06196709bf2f69bd7557465f32bbea2b4d)
+   supplied [12 independent double-precision calculations and three
+   screening controls](../benchmarks/data/dftmrci_graci.json). Each uses
+   a single unpruned reference iteration and a C1 BHLYP/def2-SVP reference.
+   Here the SCF also uses def2-SVP-RI for density fitting, as in the
+   independent program. The two solvers share PySCF SCF and integral
+   machinery. They use separate CSF construction, Hamiltonian, diagonalization
+   and property routines. Across H₂O, H₂CO, twisted ethene and H₄ all
+   27–564 CSF dimensions agree. The maximum total energy difference is
+   $1.15\times10^{-10}$ Eh and the maximum oscillator-strength difference
+   is $7.72\times10^{-9}$.
+
+Two selection controls are significant. The [GRaCI backend](https://github.com/schuurman-group/graci/blob/255e2c06196709bf2f69bd7557465f32bbea2b4d/graci/dep/bitci/src/ci/init/initci.f90#L176-L185)
+freezes virtuals at 1 Eh even with a higher transformation cutoff.
+Raising `mo_cutoff` from 1 to 2 Eh transforms 9 versus 17 water MOs
+and retains the same 35 triplet CSFs and roots. Explicit `nmo` in
+Electrolites permits including both additional allowed CSFs. The DDCI2
+option reduces the formaldehyde singlet dimension from 202 to 185 and
+the ethene triplet dimension from 564 to 556. We match it explicitly.
+
+The largest difference in absolute transition dipole components is
+$6.56\times10^{-6}$ a.u. for twisted ethene. A separate build changed
+only the [GRaCI threshold for storing off-diagonal matrix elements](https://github.com/schuurman-group/graci/blob/255e2c06196709bf2f69bd7557465f32bbea2b4d/graci/dep/bitci/src/common/include/bitglobal.f90#L159)
+from `epshij=1e-6_dp` to `epshij=1e-12_dp`. With the same three ethene
+inputs, the maximum difference falls to $1.31\times10^{-12}$ a.u. and the
+energy difference to $2.14\times10^{-13}$ Eh. This isolates the effect of
+screening. Electrolites keeps the couplings within its selected space.
+
+```bash
+python -m pytest -q tests/test_dftmrci.py tests/test_dftmrci_gpu.py
+python benchmarks/dftmrci_graci.py
+# Fresh independent comparison with the pinned GRaCI environment
+python benchmarks/dftmrci_graci.py --inputs "$graci_cases"
+for folder in "$graci_cases"/*; do
+    (cd "$folder" && graci calc.inp > calc.out)
+done
+python benchmarks/dftmrci_graci.py --extract "$graci_cases"
+# Optional second GRaCI build with the epshij change above
+python benchmarks/dftmrci_graci.py --inputs "$tight_cases"
+for folder in "$tight_cases"/ethene*; do
+    (cd "$folder" && graci calc.inp > calc.out)
+done
+python benchmarks/dftmrci_graci.py --extract-tight "$tight_cases"
 ```

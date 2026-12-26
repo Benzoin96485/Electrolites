@@ -8,6 +8,7 @@
 The standalone DFT/MRCI calculation has its own GRaCI comparison.
 """
 import argparse
+from dataclasses import replace
 import hashlib
 import json
 from pathlib import Path
@@ -17,7 +18,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 from pyscf import dft, gto
 
-from electrolites import dftmrci_io as io
+from electrolites import dftmrci, dftmrci_io as io
 
 DATA = Path(__file__).with_name('data') / 'dftmrci_orca7.json'
 WATER = 'O 0 0 0; H 0 -.757 .587; H 0 .757 .587'
@@ -58,6 +59,15 @@ def _extract(case, prefix):
     err = info.max_eri_error(auxbasis)
     embedded_err = info.max_eri_error() if info.auxmol is not None else None
     assert err < 2e-8 and (embedded_err or 0) < 2e-8
+    # These two calculations are both Electrolites DFT/MRCI. ORCA is
+    # the exporter. Only the source of the RI-C tensor changes.
+    nelecas = 2 if case == 'h2' else 4
+    refit = replace(info, bkji=io._fit(info.mol, info.mo_coeff, auxbasis, 'cpu'))
+    a = dftmrci.kernel(info, 4, nelecas, nroots=4)
+    b = dftmrci.kernel(refit, 4, nelecas, nroots=4)
+    delta = np.max(np.abs(a.e_tot-b.e_tot))
+    delta_f = np.max(np.abs(a.oscillator_strength()-b.oscillator_strength()))
+    assert a.ncsf == b.ncsf and max(delta, delta_f) < 2e-8
     # Independently check the file writer against every numerical matrix
     # field of the untouched ORCA files, before undoing any permutations.
     with TemporaryDirectory() as tmp:
@@ -76,6 +86,10 @@ def _extract(case, prefix):
                 hcore_max=float(np.max(np.abs(info.hcore - c.T @
                               (info.mol.intor('int1e_kin') + info.mol.intor('int1e_nuc')) @ c))),
                 ri_max=err, embedded_ri_max=embedded_err,
+                electrolites_r2016=dict(ncsf=a.ncsf, excitation_ev=a.excitation_ev.tolist(),
+                                        f=a.oscillator_strength().tolist(),
+                                        refit_energy_max=float(delta),
+                                        refit_f_max=float(delta_f)),
                 **{ext: hashlib.sha256(prefix.with_suffix(ext).read_bytes()).hexdigest()
                    for ext in ('.DFTMRCI.inp', '.bkji')})
 
@@ -98,6 +112,8 @@ def replay():
         assert data.mol.nao == row['nmo'] and data.naux == row['naux']
         assert np.max(np.abs(delta)) < 3e-4 and error < 1e-8
         assert row['ri_max'] < 2e-8 and row['metric_max'] < 1e-10
+        check = row['electrolites_r2016']
+        assert max(check['refit_energy_max'], check['refit_f_max']) < 2e-8
     for key in ('.DFTMRCI.inp', '.bkji'):
         assert records['water'][key] == records['water_all'][key]
 
