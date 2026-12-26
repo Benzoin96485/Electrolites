@@ -319,6 +319,11 @@ class _ValenceSCF(lib.StreamObject):
         from .ndo_post import mp2
         return mp2(self, frozen=frozen, nvir=nvir)
 
+    def mp2_gradient(self, *, frozen=0, nvir=None, **kwargs):
+        """Analytic total and correlation gradients of the valence MP2 state."""
+        from .ndo_mp2_grad import mp2_gradient
+        return mp2_gradient(self, frozen=frozen, nvir=nvir, **kwargs)
+
     def stability(self, *, spin_breaking=False, solver='dense', **solver_options):
         """Test real orbital rotations with dense or matrix-free A+B."""
         from .ndo_post import stability

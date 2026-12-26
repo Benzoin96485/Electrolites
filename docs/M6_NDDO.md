@@ -20,7 +20,9 @@ print(mf.cis(3).energies, mf.mp2().e_corr)
 The [shared valence solver](M6_NDO.md#scf-states-and-correlated-properties)
 also supports occupation tracking, stability, spin-conserving CIS and
 canonical MP2 energies. Direct determinant checks cover RHF and UHF.
-See the [MP2 comparison limitation](M6_NDO.md#mp2-program-termination)
+Analytic [CIS](M6_NDO_CIS_GRAD.md) and [MP2](M6_NDO_MP2_GRAD.md) gradients
+include orbital relaxation. See the [ORCA printing control](M6_NDO_MP2_GRAD.md#orca-700-printing-controls)
+and [MP2 gradient discrepancy](M6_NDO_MP2_GRAD.md#orca-700-engrad-discrepancy)
 before using external outputs as references.
 
 Only coordinates, element identities, charge and spin enter from the

@@ -9,7 +9,7 @@ from pyscf import gto
 from benchmarks.ndo_cis_grad import ARCHIVE, model, native_difference
 from benchmarks.ndo_davidson import molecule
 from benchmarks.znddo import determinant
-from electrolites import ndo_cis_grad, ndo_post
+from electrolites import _ndo_grad, ndo_post
 from electrolites._ndo_zvector import _cg
 from electrolites.ndo_cis_grad import CISResponseError
 from electrolites.ndo_davidson import DavidsonConvergenceError
@@ -71,7 +71,7 @@ def test_no_dense_hessian(monkeypatch):
         pytest.fail('explicit MO integrals or dense response requested')
 
     monkeypatch.setattr(ndo_post, '_response', forbidden)
-    monkeypatch.setattr(ndo_cis_grad, '_response', forbidden)
+    monkeypatch.setattr(_ndo_grad, '_response', forbidden)
     monkeypatch.setattr(mf, '_mo_eri', forbidden)
     for opts in [{}, {'singlet': False, 'nvir': 4, 'frozen': 2}]:
         g = mf.cis_gradient(solver='davidson', **opts)

@@ -1,4 +1,4 @@
-"""Matrix-free valence CIS gradient response in the real orbital metric."""
+"""Matrix-free valence orbital gradient response in the real orbital metric."""
 from dataclasses import dataclass
 
 import numpy as np
@@ -7,12 +7,23 @@ from .ndo_davidson import DavidsonInfo, _iterate, _prepare, solve
 
 
 @dataclass(frozen=True)
-class CISGradientInfo:
+class OrbitalGradientInfo:
     """Eigensolver and preconditioned conjugate gradient diagnostics.
 
     Internal and spin-breaking Ritz diagnostics refer to the unscaled
     static response. cg_matvecs includes the direct final residual check.
     """
+    internal: DavidsonInfo
+    spin_breaking: DavidsonInfo | None
+    cg_iterations: int
+    cg_matvecs: int
+    rhs_norm: float
+    cg_threshold: float
+
+
+@dataclass(frozen=True)
+class CISGradientInfo:
+    """CIS eigenproblem and reference orbital response diagnostics."""
     cis: DavidsonInfo
     internal: DavidsonInfo
     spin_breaking: DavidsonInfo | None
@@ -22,15 +33,18 @@ class CISGradientInfo:
     cg_threshold: float
 
 
-class CISResponseError(RuntimeError):
+class OrbitalResponseError(RuntimeError):
     """The valence Z-vector solve failed to meet its true residual bound."""
 
     def __init__(self, reason, iterations, residual, threshold):
         self.iterations = iterations
         self.residual = residual
         self.threshold = threshold
-        super().__init__(f'CIS response CG {reason} at iteration {iterations}, '
+        super().__init__(f'valence response CG {reason} at iteration {iterations}, '
                          f'residual {residual:.3e} Eh, threshold {threshold:.3e} Eh')
+
+
+CISResponseError = OrbitalResponseError
 
 
 def _cg(action, diagonal, b, threshold, max_cg):
@@ -43,7 +57,7 @@ def _cg(action, diagonal, b, threshold, max_cg):
     if error <= threshold:
         return z, 0, 0
     if not bool(xp.all(xp.isfinite(diagonal) & (diagonal > 0))):
-        raise CISResponseError('has nonpositive or invalid diagonal', 0, error, threshold)
+        raise OrbitalResponseError('has nonpositive or invalid diagonal', 0, error, threshold)
     p = r/diagonal
     rho = r @ p
     matvecs = 0
@@ -52,13 +66,13 @@ def _cg(action, diagonal, b, threshold, max_cg):
         matvecs += 1
         curvature = p @ hp
         if not bool(xp.isfinite(curvature) & (curvature > 0)):
-            raise CISResponseError('lost positive curvature', iteration, error, threshold)
+            raise OrbitalResponseError('lost positive curvature', iteration, error, threshold)
         alpha = rho/curvature
         z += alpha*p
         r -= alpha*hp
         error = float(norm(r))
         if not np.isfinite(error):
-            raise CISResponseError('encountered nonfinite residual', iteration, error, threshold)
+            raise OrbitalResponseError('encountered nonfinite residual', iteration, error, threshold)
         if error <= threshold or iteration == max_cg:
             # The recursive residual can drift from the true residual.
             # Restart at the current iterate if the tentative finish fails.
@@ -74,7 +88,7 @@ def _cg(action, diagonal, b, threshold, max_cg):
         new = r @ u
         p = u+(new/rho)*p
         rho = new
-    raise CISResponseError('did not converge', max_cg, error, threshold)
+    raise OrbitalResponseError('did not converge', max_cg, error, threshold)
 
 
 def _scalar_residual(mf, blocks, b, z):
@@ -115,6 +129,8 @@ def response(mf, blocks, b, tol, cis_info, options, max_cg):
     z, cycles, matvecs = _cg(op, diag, b, threshold, max_cg)
     residual = _scalar_residual(mf, blocks, b, z)
     if not np.isfinite(residual) or residual > threshold:
-        raise CISResponseError('failed the independent SCF check', cycles, residual, threshold)
-    info = CISGradientInfo(cis_info, internal, spin_info, cycles, matvecs+1, rhs_norm, threshold)
+        raise OrbitalResponseError('failed the independent SCF check', cycles, residual, threshold)
+    values = internal, spin_info, cycles, matvecs+1, rhs_norm, threshold
+    info = (OrbitalGradientInfo(*values) if cis_info is None
+            else CISGradientInfo(cis_info, *values))
     return z, residual, 2*mf._fac*minimum, breaking, info

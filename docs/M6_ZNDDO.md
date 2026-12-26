@@ -43,8 +43,9 @@ print(mf.mp2().e_corr)
 - `mf.cis()` uses spin-adapted RHF or spin-conserving UHF singles.
   `singlet=False` selects RHF triplets. `dipole='gaussian'` uses the
   shared three-Gaussian transition-dipole approximation. `frozen` and
-  `nvir` select the per-spin windows in CIS and MP2. Only SCF gradients
-  are implemented. Inspect spin, stability and orbital gaps before
+  `nvir` select the per-spin windows in CIS and MP2. Analytic gradients
+  are available for SCF, [CIS](M6_NDO_CIS_GRAD.md) and
+  [MP2](M6_NDO_MP2_GRAD.md). Inspect spin, stability and orbital gaps before
   interpreting an excitation spectrum or a perturbative correction.
   MP2 rejects inverted and vanishing occupied–virtual gaps.
 - This model shares valence parameters with ZINDO/1 and /2. The
@@ -307,5 +308,7 @@ $4\times10^{-7}$ Eh.
 
 CIS is further checked against explicit dense spin-orbital singles
 matrices, and MP2 against a sum over distinct occupied and virtual
-spin-orbital pairs for water, OH, CuCl and MnH. No direct ORCA MP2
-agreement is claimed.
+spin-orbital pairs for water, OH, CuCl and MnH. Additional
+[direct ORCA MP2 controls](M6_NDO_MP2_GRAD.md) include ZNDDO/1 and /2.
+The reported MP2 gradient differs from the derivative of the corresponding
+energy even for H₂.
