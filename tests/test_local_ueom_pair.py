@@ -4,7 +4,7 @@ from dataclasses import replace
 import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 import pytest
-from pyscf import scf
+from pyscf import gto, scf
 from pyscf.cc.dfuccsd import DFUCCSD
 
 from benchmarks.local_ueom import UNCUT
@@ -195,3 +195,42 @@ def test_validation(source):
         p.prepare(replace(space, occupied=tuple(-x for x in space.occupied)))
     with pytest.raises(ValueError, match='Lambda'):
         p.solve(space, dyson='fixed_t')
+
+
+@pytest.mark.parametrize('uncut', (False, True))
+def test_two_somos(uncut):
+    """Triplet CH2 has two SOMOs and a 4/2 active-occupied partition."""
+    atom = 'C 0 0 0; H .03 .89 .74; H 0 -.91 .69'
+    mf = scf.UHF(gto.M(atom=atom, basis='6-31g', spin=2, verbose=0)).run(conv_tol=1e-13)
+    assert mf.converged
+    cuts = UNCUT if uncut else dict(T_CUT_PAIRS=.004, T_CUT_PNO=1e-4)
+    solver = _reference(mf, ensure_minimum=True, **cuts)
+    ref = pair.from_dlpno(solver)
+    assert tuple(map(len, ref.occupied)) == (4, 2)
+    if uncut:
+        control = DFUCCSD(ref.cc._scf, frozen=1)
+        control.with_df.auxbasis = AUX
+        control.run(conv_tol=1e-12, conv_tol_normt=1e-10, max_cycle=120)
+        assert control.converged
+        assert_allclose(ref.e_reference, control.e_tot, rtol=0., atol=1e-8)
+    else:
+        control = le.back_transform(solver)
+        assert_allclose(ref.e_reference, control.e_reference, rtol=0., atol=1e-11)
+    rng = np.random.default_rng(392)
+    for sector in ('IP', 'EA'):
+        full = le.Problem(control, sector)
+        direct = pair.Problem(ref, sector)
+        cache = pair.Problem(ref, sector, mode='projected')
+        for spin in ('alpha', 'beta'):
+            space = ref.local_space(spin, sector=sector)
+            if uncut:
+                assert space.size == space.sector_size
+            x = rng.normal(size=(2, space.size))
+            answer = cache.solve_local(space, 2, method='davidson', check_full=True)
+            for left in (False, True):
+                y = full.action(space, x, left=left)
+                assert_allclose(direct.action(space, x, left=left), y,
+                                atol=1e-8 if uncut else 1e-11, rtol=0.)
+                vectors = answer.left if left else answer.right
+                error = full.action(space, vectors, left=left)-answer.energies[:, None]*vectors
+                assert max(np.linalg.norm(error, axis=1)) < 1e-8

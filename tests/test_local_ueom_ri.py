@@ -168,8 +168,11 @@ def test_ri_guardrails(nh2, h5):
     s = le.pno_space(nh2, 'alpha', cutoff=1e-4)
     u = le.pno_space(nh2, 'alpha', cutoff=1e-4, rotation=tuple(map(np.eye, s.nocc)))
     r = p.solve_local(s)
-    with pytest.raises(ValueError, match='occupied rotations'):
-        le.track(r, p.solve_local(u))
+    match = le.track(r, p.solve_local(u))
+    expanded = le.track(p.solve(s), p.solve(u))
+    assert_allclose(match.scores, expanded.scores, atol=1e-12, rtol=0.)
+    with pytest.raises(ValueError, match='active MO basis'):
+        le.track(r, replace(r, active_mo=-r.active_mo))
     with pytest.raises(ValueError, match='two reduced'):
         le.track(r, p.solve(s))
 

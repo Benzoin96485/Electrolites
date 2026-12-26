@@ -11,8 +11,7 @@ from . import local_ueom
 from ._local_ueom_ri_action import EA, IP
 from ._local_ueom_ri_factors import Dressed, Factors
 from ._local_ueom_ri_residual import assess, image
-from ._local_ueom_space import AttachmentSpace, SpinSpace, _pack, _unpack
-from .local_eom import _unit
+from ._local_ueom_space import AttachmentSpace, SpinSpace
 from .local_eom_ri import LocalRoots as _Roots, _Reduced
 
 
@@ -21,35 +20,6 @@ class LocalRoots(_Roots):
     """Roots in a single spin channel with its packed determinant metric."""
 
     space: SpinSpace | AttachmentSpace
-
-    def _local_score(self, other):
-        a, b = self.space, other.space
-        if any(not np.allclose(u, v, rtol=0., atol=1e-12)
-               for u, v in zip(a.occupied, b.occupied)):
-            raise ValueError('tracking reduced roots requires the same occupied rotations')
-        n = a._offset[0]
-        scores = []
-        for x, y in ((self.right, other.right), (self.left, other.left)):
-            u, v = _unit(x), _unit(y)
-            z = u[:, :n] @ v[:, :n].T
-            for i, (p, q) in enumerate(zip(a.blocks, b.blocks)):
-                r = u[:, a._offset[i]:a._offset[i+1]]
-                s = v[:, b._offset[i]:b._offset[i+1]]
-                if not (r.size and s.size):
-                    continue
-                if a.sector == 'IP':
-                    projected = r @ (p.T @ q)
-                else:
-                    f = p[0].T @ q[0]
-                    if len(p) == 1:
-                        projected = _pack(f.T @ _unpack(r, len(f)) @ f)
-                    else:
-                        g = p[1].T @ q[1]
-                        w = f.T @ r.reshape(len(r), len(f), len(g)) @ g
-                        projected = w.reshape(len(r), -1)
-                z += projected @ s.T
-            scores.append(z)
-        return np.sqrt(abs(scores[0]*scores[1]))
 
 
 class Problem(_Reduced, local_ueom.Problem):

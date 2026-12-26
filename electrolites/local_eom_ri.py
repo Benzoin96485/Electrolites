@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from . import local_eom as le
+from . import _local_eom_overlap
 from ._local_eom_ri_action import IP, EA
 from ._local_eom_ri_factors import Dressed, Factors
 from ._local_eom_ri_residual import assess, image
@@ -34,29 +35,8 @@ class LocalRoots:
     def total_energies(self):
         return self.e_reference + self.energies
 
-    def _local_score(self, other):
-        """Cosines in a shared occupied basis, allowing unrelated virtual frames."""
-        a, b = self.space, other.space
-        if not np.allclose(a.occupied, b.occupied, rtol=0., atol=1e-12):
-            raise ValueError('tracking reduced roots requires the same occupied rotation')
-        n = a._offset[0]
-        scores = []
-        for x, y in ((self.right, other.right), (self.left, other.left)):
-            u, v = le._unit(x), le._unit(y)
-            z = u[:, :n] @ v[:, :n].T
-            for i, (p, q) in enumerate(zip(a.blocks, b.blocks)):
-                if not (p.shape[1] and q.shape[1]):
-                    continue
-                s = p.T @ q
-                r = u[:, a._offset[i]:a._offset[i+1]]
-                if a.sector == 'IP':
-                    projected = r @ s
-                else:
-                    k = len(s)
-                    projected = (s.T @ r.reshape(len(u), k, k) @ s).reshape(len(u), -1)
-                z += projected @ v[:, b._offset[i]:b._offset[i+1]].T
-            scores.append(z)
-        return np.sqrt(abs(scores[0]*scores[1]))
+    _local_score = _local_eom_overlap.score
+    in_basis = _local_eom_overlap.in_basis
 
 
 class _Reduced:
