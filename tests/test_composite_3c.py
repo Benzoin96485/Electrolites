@@ -41,9 +41,11 @@ def benchmark():
 
 @pytest.mark.parametrize('method,name,scf_tol', [
     ('HF-3c', 'water_dimer', 1e-8), ('HF-3c', 'bf3_he_ne', 1e-8), ('HF-3c', 'no2', 1e-8),
-    ('HF-3c', 'csf', 1e-8), ('PBEh-3c', 'h2s_hcl', 1e-7), ('B3LYP-3c', 'h2s_hcl', 1e-7)])
+    ('HF-3c', 'csf', 1e-8), ('HF-3c', 'h2s_hcl', 1e-8), ('PBEh-3c', 'water_dimer', 1e-7),
+    ('PBEh-3c', 'formamide_hf', 1e-7), ('B3LYP-3c', 'h2s_hcl', 1e-7)])
 def test_components_equal_orca(method, name, scf_tol):
-    e, ref = benchmark().run(method, name, grid=(100, 590)), DATA[f'{method}_{name}']
+    bench, ref = benchmark(), DATA[f'{method}_{name}']
+    e = bench.run(method, name, basis=bench.orca_d(method))
     assert e['nao'] == ref['nao']
     assert abs(e['scf'] - ref['scf']) < scf_tol
     assert abs(e['d3'] - ref['d3']) < 1e-9
@@ -86,7 +88,7 @@ def test_pbeh_functional():
 
 @pytest.mark.parametrize('method,atom,spin', [
     ('HF-3c', WATER, 0), ('HF-3c', 'O 0 0 0; H 0.1 0 .98', 1), ('PBEh-3c', PH3, 0),
-    ('PBEh-3c', 'S 0 0 0; H 0.1 0 1.35', 1), ('B3LYP-3c', PH3, 0)])
+    ('PBEh-3c', 'O 0 0 0; H 0.1 0 .98', 1), ('B3LYP-3c', WATER, 0)])
 def test_gradient(method, atom, spin):
     mf = tight(composite(molecule(atom, spin=spin), method))
     mf.kernel()
@@ -211,8 +213,11 @@ def test_basis_sets():
     e = [scf.UHF(gto.M(atom='H', spin=1, basis={'H': b}, verbose=0)).kernel() for b in (h, sv)]
     assert 5e-4 < e[0] - e[1] < 2e-3
     assert all(s[0] == 0 for s in basis_3c(['He'], 'PBEh-3c')[0]['He'])
-    p = basis_3c(['Mg', 'Cl'], 'HF-3c', polarization={'Mg': .2, 'Cl': .5})[0]
-    assert p['Mg'][-1] == [1, [.2, 1.]] and p['Cl'][-1] == [2, [.5, 1.]]
+    p = basis_3c(['Mg', 'Cl'], 'HF-3c', polarization={'Mg': .2})[0]
+    assert p['Mg'][-1] == [1, [.2, 1.]] and p['Cl'][-1] == [2, [.65, 1.]]
+    d = basis_3c(['B', 'C', 'F', 'Ne', 'Fe'], 'B3LYP-3c')[0]
+    assert [d[x][-1][1][0] for x in ('B', 'C', 'F', 'Ne')] == [.5, .8, .8, 1.888]
+    assert sum(2*s[0] + 1 for s in d['Fe']) == 31    # as in the gCP parametrization
     own = [[0, [1., 1.]]]
     assert basis_3c(['C'], 'PBEh-3c', basis={'C': own})[0]['C'] == own
     mol = molecule('Yb 0 0 0; F 0 0 2.; F 2. 0 0', spin=0)
@@ -220,15 +225,30 @@ def test_basis_sets():
     assert mf.mol.nelectron == 70 - 28 + 18
 
 
+def test_dz_shells_are_the_energy_minimum(monkeypatch):
+    """Atomic energies and stationarity that define the DZ sets of B-Ne."""
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[1]/'benchmarks'))
+    import dz_basis as dz
+    for z, x in zip(range(5, 11), ('B', 'C', 'N', 'O', 'F', 'Ne')):
+        sp = [s for s in basis_3c([x], 'PBEh-3c')[0][x] if s[0] < 2]
+        assert abs(dz.Atom(sp, z).scf()[0] - dz.ENERGY_DZ[x]) < 6e-7   # article: six decimals
+        s, p = [np.array(b[1:]) for b in sp if b[0] == 0], [np.array(b[1:]) for b in sp if b[0]]
+        par = np.log(np.concatenate([
+            *(b[:, 0] for b in s), s[0][1:, 1]/s[0][0, 1], *(b[:, 0] for b in p),
+            p[0][1:, 1]/p[0][0, 1]]))
+        assert abs(dz.gradient(par, z)).max() < 1e-7
+    # the closed-form atomic energy against PySCF, closed shell
+    ne = gto.M(atom='Ne', basis={'Ne': sp}, verbose=0)
+    assert abs(scf.RHF(ne).run(conv_tol=1e-12).e_tot - dz.Atom(sp, 10).scf()[0]) < 1e-9
+
+
 def test_errors():
     with pytest.raises(ValueError, match='unknown composite'):
         composite(molecule(WATER), 'HSE-3c')
-    with pytest.raises(ValueError, match='463096'):
-        composite(molecule(WATER), 'PBEh-3c')
     with pytest.raises(ValueError, match='jcc.23317'):
-        composite(molecule(SIH4), 'HF-3c')
+        composite(molecule('Li 0 0 0; H 0 0 1.6'), 'HF-3c')
     with pytest.raises(ValueError, match='def-ECP'):
-        composite(molecule('I 0 0 0; H 0 0 1.6'), 'HF-3c')
+        composite(molecule('Pb 0 0 0; O 0 0 1.9'), 'HF-3c')
     with pytest.raises(ValueError, match='H-Rn'):
         basis_3c(['U'], 'HF-3c')
     with pytest.raises(ValueError, match='ghost'):
@@ -260,7 +280,8 @@ def test_gpu():
     except cupy.cuda.runtime.CUDARuntimeError:
         pytest.skip('no GPU')
     for method, atom, spin in (('HF-3c', WATER, 0), ('PBEh-3c', PH3, 0), ('B3LYP-3c', PH3, 0),
-                               ('PBEh-3c', 'S 0 0 0; H 0 0 1.35', 1)):
+                               ('PBEh-3c', 'N 0 0 0; H 0 .8 .6; H 0 -.8 .63', 1)):
+        # NH2 has no degenerate hole, whose orientation would change the grid error.
         mol = molecule(atom, spin=spin)
         cpu = tight(composite(mol, method)).run()
         gpu = tight(composite(mol, method, gpu=True)).run()
