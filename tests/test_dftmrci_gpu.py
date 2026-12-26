@@ -48,3 +48,27 @@ def test_gpu4pyscf_orbitals_and_export(tmp_path):
     restored = ci.kernel(data, 4, 4, nroots=4)
     fresh = ci.kernel(mf, 4, 4, nroots=4, auxbasis='def2-svp-ri', backend='gpu')
     np.testing.assert_allclose(restored.e_tot, fresh.e_tot, atol=1e-10, rtol=0)
+
+
+@pytest.mark.parametrize('spin', [0, 1])
+def test_sparse_cupy_roots_and_transition_links(formaldehyde, monkeypatch, spin):
+    pytest.importorskip('numba')
+    from scipy.sparse import csr_matrix
+    data = io.from_rks(formaldehyde, 'def2-svp-ri')
+    options = dict(nroots=5, spin=spin, nmo=12, frozen=2, max_det=30000, engine='links',
+                   window=1.8)
+    host = ci.kernel(data, 4, 4, **options)
+    assert host.ncsf > 400
+    original = csr_matrix.toarray
+
+    def checked(matrix, *args, **kwargs):
+        assert matrix.shape[0] <= 400
+        return original(matrix, *args, **kwargs)
+
+    monkeypatch.setattr(csr_matrix, 'toarray', checked)
+    gpu = ci.kernel(data, 4, 4, backend='gpu', **options)
+    np.testing.assert_allclose(gpu.e_tot, host.e_tot, atol=1e-10, rtol=0)
+    np.testing.assert_allclose(abs(host.overlap(gpu)), np.eye(5), atol=1e-7, rtol=0)
+    np.testing.assert_allclose(gpu.oscillator_strength(), host.oscillator_strength(),
+                               atol=1e-8, rtol=0)
+    assert max(gpu.residuals) < 1e-9
