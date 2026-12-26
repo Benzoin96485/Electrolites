@@ -188,16 +188,17 @@ class OpenAdjoint(RefUDLPNO2):
         ls = l[:, self.nda:]
         self.Fb_ps, self.Fb_ss = p.T @ fb @ ls, ls.T @ fb @ ls
         if self.ri is not None and hasattr(self.ri.base, '_initial_pair_mask'):
-            from .dipole_tail import orbital_inputs
+            from .dipole_tail import orbital_inputs, weighted_inputs
             base = self.ri.base
             self._initial_pair_mask = base._initial_pair_mask
             orb = dict(s=s, cl=l, p=p, sp=self.orb.S_pao, fp=self.orb.F_pao,
                        fl=self.orb.F_lmo)
             dip = orbital_inputs(base, orb, r, einsum=ad.einsum, canonicalize=orthocanonicalize)
+            dip = weighted_inputs(*dip, self._orbital_weights())
             self._distant_tail_energy = base.dipole_tail_driver.energy_ad(
                 *dip, exclusions=base._dipole_tail_exclusions, tree=base._dipole_tail_tree)
         else:
-            self.dip_e = self._dipole_energy(r)
+            self.dip_e = self._dipole_energy(r)*self._distant_weights()
         if self.ri is not None:
             self.ri.attach_ri(self)
             if os.environ.get('DLPNO_OPEN_FUSED_RI', '1') == '1':

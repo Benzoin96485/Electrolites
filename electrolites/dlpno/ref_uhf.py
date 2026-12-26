@@ -238,6 +238,7 @@ class RefUDLPNO:
             self.doi_ij, self.doi_iu, self.doi_uv = su.compute_doi(mol, L, P, opt['DOI_GRID'])
             self.dip_e, self.dip_b = su.dipole_pair_energies(
                 orb, self.doi_iu, opt['T_CUT_DO_PRE'], opt['S_CUT'], self.bf_atom, self.atom_bfs)
+            self.dip_e = self.dip_e*self._distant_weights()
             self.mkn = su.mulliken_atom_pops(mol, S, L)
         self._setup_ri()
         if self.fragment_plan is not None:
@@ -245,6 +246,19 @@ class RefUDLPNO:
         # spin orbitals of the active occupied space: (lmo, spin)
         self.so = [(x, 0) for x in range(n)] + [(x, 1) for x in range(self.nda)]
         self.so_index = {k: I for I, k in enumerate(self.so)}
+
+    def _orbital_weights(self):
+        """Half the occupation number of each active localized orbital."""
+        return np.where(np.arange(self.n) < self.nda, 1., .5)
+
+    def _distant_weights(self):
+        """Spin cases of a distant pair relative to the four of a closed shell.
+
+        Two closed orbitals have four, a closed and a singly occupied one
+        two, and two singly occupied ones of equal spin have one.
+        """
+        w = self._orbital_weights()
+        return np.outer(w, w)
 
     def _setup_ri(self):
         mol, auxmol, opt = self.mol, self.auxmol, self.opt

@@ -169,22 +169,22 @@ def dipole_kernel(displacement):
     return kernel, gradient
 
 
-def quadrature_pair(left, right, displacement, multiplicity=2.):
-    """One pair energy and sources; multiplicity=2 matches ordered ij/ji."""
+def quadrature_pair(left, right, displacement):
+    """Energy and sources of one unordered pair (four spin cases)."""
     kernel, derivative = dipole_kernel(displacement)
-    factor = -4*multiplicity
+    factor = -4
     energy = factor*np.einsum('qa,ab,qb->', left, kernel, right, optimize=True)
     bar_left, bar_right = factor*right@kernel.T, factor*left@kernel
     gradient = factor*np.einsum('qa,xab,qb->x', left, derivative, right, optimize=True)
     return float(energy), bar_left, bar_right, gradient
 
 
-def exact_pair(dipoles_i, gaps_i, dipoles_j, gaps_j, displacement, multiplicity=2., derivatives=True):
+def exact_pair(dipoles_i, gaps_i, dipoles_j, gaps_j, displacement, derivatives=True):
     """Independent virtual-index reference for the parent dipole formula."""
     tensor, derivative = dipole_tensor(displacement)
     coupled = dipoles_i.T@tensor@dipoles_j
     denominator = np.asarray(gaps_i)[:, None]+np.asarray(gaps_j)[None, :]
-    factor = -4*multiplicity
+    factor = -4
     energy = factor*np.sum(coupled**2/denominator)
     if not derivatives:
         return float(energy), None, None, None, None, None
