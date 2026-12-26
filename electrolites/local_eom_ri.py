@@ -8,6 +8,7 @@ residual and supports Dyson amplitudes and refinement.
 See docs/M3_LOCAL_EOM_RI.md for scope and memory scaling.
 """
 from dataclasses import dataclass, replace
+import warnings
 
 import numpy as np
 
@@ -53,8 +54,14 @@ class Refinement(le.Refinement):
 class _Reduced:
     """Common Davidson, reduced roots and streamed refinement for RI EOM."""
 
-    def __init__(self, reference, sector, *, tile=32, backend=None):
+    def __init__(self, reference, sector, *, tile=32, backend=None, ea_cache='auto'):
         self._reference(reference, sector)
+        if ea_cache not in ('auto', 'local', 'compact'):
+            raise ValueError("ea_cache must be 'auto', 'local' or 'compact'")
+        self._project_ea = self.sector == 'EA' and getattr(self, 'mode', 'projected') == 'projected'
+        if not self._project_ea and ea_cache != 'auto':
+            raise ValueError("ea_cache applies only to projected EA problems")
+        self.ea_cache = ea_cache
         self.tile = _integer(tile, 'tile')
         if backend is None:
             backend = 'gpu' if self.gpu else 'cpu'
@@ -74,9 +81,24 @@ class _Reduced:
         if self._space is not space:
             self._space = self._op = None
             cls = self._operators[self.sector]
-            self._op = cls(self._dressed(space), space, self._xp, self.tile)
+            args = (self._dressed(space), space, self._xp, self.tile)
+            if self._project_ea:
+                self._op = self._prepare_ea(cls, args)
+            else:
+                self._op = cls(*args)
             self._space = space
         return self
+
+    def _prepare_ea(self, cls, args):
+        if self.backend != 'gpu' or self.ea_cache != 'auto':
+            return cls(*args, ea_cache=self.ea_cache)
+        try:
+            return cls(*args, ea_cache='auto')
+        except self._xp.cuda.memory.OutOfMemoryError:
+            warnings.warn("Insufficient GPU memory for the automatic EA cache. "
+                          "Retrying with ea_cache='compact'.", RuntimeWarning, stacklevel=3)
+        # Outside except, the failed operator no longer owns device arrays.
+        return cls(*args, ea_cache='compact')
 
     def release_intermediates(self):
         """Free host setup tensors after projection. Regenerate for diagnostics."""
@@ -86,6 +108,11 @@ class _Reduced:
     def action_bytes(self):
         """Stored numeric payload of the reduced action and local diagonal."""
         return self._op.nbytes if self._op is not None else 0
+
+    @property
+    def ea_cache_info(self):
+        """Ladder counts and bytes, or None until a projected EA action exists."""
+        return getattr(self._op, 'ea_cache_info', None)
 
     def diagonal(self, space):
         """Exact diagonal of the reduced, generally nonsymmetric operator."""
@@ -189,7 +216,9 @@ class Problem(_Reduced, le.Problem):
     from local_eom.back_transform(). Host setup projects the RI blocks.
     The GPU option places the subsequent reduced actions on device.
     Without backend, follow the reference. tile bounds the IP virtual
-    panel width or the EA auxiliary batch size.
+    panel width or the EA auxiliary batch size. ea_cache='auto' shares RI
+    factors on large EA particle legs when storage falls. 'compact' drops
+    the work bound and 'local' keeps the original per-hole layout.
     """
 
     _operators = {'IP': IP, 'EA': EA}

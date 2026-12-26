@@ -51,6 +51,10 @@ one spin channel. `solve` expands both vectors into the canonical
 joint-spin convention. For Dyson amplitudes use the separate
 `local_ueom.back_transform` and fixed-T Lambda workflow.
 
+[The projected EA cache](M3_LOCAL_EOM_EA_CACHE.md) shares RI factors
+independently by spin. Use `ea_cache='local'` to reproduce the original
+EA storage layout measured below.
+
 ## Reference
 
 Let \(i,j\) be local occupied indices of spins \(s,t\). The pair's

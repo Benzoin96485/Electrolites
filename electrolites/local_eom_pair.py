@@ -18,7 +18,8 @@ __all__ = ['PairReference', 'Problem', 'from_dlpno']
 class _PairBackend:
     """Common occupied-strip and retained-cache dispatch for RHF and UHF."""
 
-    def __init__(self, reference, sector, *, mode='direct', tile=32, backend='cpu'):
+    def __init__(self, reference, sector, *, mode='direct', tile=32, backend='cpu',
+                 ea_cache='auto'):
         if mode not in ('direct', 'projected'):
             raise ValueError("mode must be 'direct' or 'projected'")
         if mode == 'direct' and backend != 'cpu':
@@ -26,7 +27,7 @@ class _PairBackend:
         self.mode = mode
         if mode == 'direct':
             self._operators = {'IP': self._direct, 'EA': self._direct}
-        super().__init__(reference, sector, tile=tile, backend=backend)
+        super().__init__(reference, sector, tile=tile, backend=backend, ea_cache=ea_cache)
 
     def _reference(self, reference, sector):
         self.sector = _sector(sector)
@@ -71,8 +72,8 @@ class Problem(_PairBackend, ri.Problem):
 
     'direct' stores only the diagonal in addition to RI factors and
     occupied intermediates. 'projected' trades memory for faster repeated
-    actions and enables backend='gpu'. The latter cache can become large
-    when the retained virtual dimensions approach the full space.
+    actions and enables backend='gpu'. Projected EA accepts ea_cache
+    with the same storage choices as local_eom_ri.Problem.
     """
 
     _direct = Direct

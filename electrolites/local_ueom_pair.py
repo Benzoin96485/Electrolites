@@ -21,6 +21,8 @@ class Problem(_PairBackend, ri.Problem):
     Pick 'IP' or 'EA' here and 'alpha' or 'beta' when defining the
     space. mode='direct' uses CPU strips. mode='projected' caches
     the local links and supports backend='gpu'.
+    Projected EA accepts ea_cache='auto', 'compact' or 'local' as in
+    local_eom_ri.Problem.
     """
     _direct = Direct
     _dressing = PairDressed

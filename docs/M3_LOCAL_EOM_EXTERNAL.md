@@ -43,6 +43,10 @@ spin. With restricted amplitudes construct the problem through
 `local_eom_pair` and the space with `reference.local_space('EA')`.
 Both direct CPU and cached CPU/GPU actions accept these controls.
 
+[EA cache measurements](M3_LOCAL_EOM_EA_CACHE.md) reuse the initial
+and selected spaces from the charged archive. The archived action
+sizes correspond to the original `ea_cache='local'` layout.
+
 * The default `refine_local` keeps the existing uniform residual
   expansion. `max_steps` counts solves including the initial solve.
   Residual and amplitude selections both terminate on the maximum
