@@ -30,7 +30,7 @@ eigensolves, multipoles, the GFN2 D4 terms and their differentiation
 use the chosen PyTorch device. Small molecules generally run faster on
 a CPU. This is a double precision, molecular implementation. Periodic
 boundaries, external ECPs, ghost atoms and a linearly dependent AO
-metric are unsupported. Use the [external driver](M6_XTB.md) for GFN0.
+metric are unsupported. See [native GFN0](M6_GFN0.md) for the direct solver.
 
 For [self-consistent ALPB](M6_GFN_ALPB.md), pass `solvent='water'`
 to `GFN` or `model='alpb', solvent='water'` to `xtb.run`. This
