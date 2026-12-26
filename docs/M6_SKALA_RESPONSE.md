@@ -27,6 +27,10 @@ print(alpha['dipole_dipole'], alpha['residual'], alpha['reciprocity_error'])
 td = mf.TDA()
 energies, xy = td.kernel(nstates=3)
 print(energies, td.oscillator_strength(), td.residuals)
+td = mf.TDDFT()
+omega, xy = td.kernel(nstates=3)
+print(omega, td.oscillator_strength(), td.residuals)
+print(mf.polarizability(.08j)['dipole_dipole'])
 ```
 
 Use `device='cuda'` with the CUDA checkpoint. The first and second
@@ -193,4 +197,77 @@ python -m benchmarks.skala_response_check --device cuda \
   --checkpoint "$ELECTROLITES_SKALA_CUDA" \
   --cpu-checkpoint "$ELECTROLITES_SKALA_CPU" --out cuda.json
 python -m pytest -q tests/test_skala.py tests/test_skala_response.py
+```
+
+## Full Casida equations and dynamic polarizability
+
+Call `mf.TDDFT()` or `mf.CasidaTDDFT()` for adiabatic excitations
+and de-excitations. The TDA spin choices, real integer occupations,
+eigenpair checks and limitations apply here too. Skala supplies a
+density-dependent potential without an exact exchange term. With real
+orbitals the induced potential vanishes for antisymmetric AO
+perturbations. Thus $A-B=\Delta$ and $A+B=2A-\Delta$. The transformed
+eigenproblem is
+
+$$
+\sqrt{\Delta}\,(2A-\Delta)\sqrt{\Delta}\,Z_k
+   =\omega_k^2 Z_k,\qquad
+X_k+Y_k=\sqrt{\Delta/\omega_k}\,Z_k,\qquad
+X_k-Y_k=\sqrt{\omega_k/\Delta}\,Z_k .
+$$
+
+`td.gen_vind()` applies the squared-frequency operator in this mode.
+`td.kernel()` returns positive energies in Eh and both amplitude blocks
+with PySCF spin normalization. A nonpositive squared frequency raises a
+stability error. The code checks the indefinite metric
+$X^\mathsf{T}X-Y^\mathsf{T}Y=I$ before the restricted $1/\sqrt{2}$
+rescaling and reevaluates the residuals of the **original** coupled
+equations. There is no positivity filter during the eigensolve.
+
+`mf.polarizability(freq)` accepts a real or purely imaginary frequency
+in atomic units, with zero as the static limit. The driven response
+uses the even and odd orbital amplitudes of the common molecular
+linear solver. The imaginary-frequency odd block is represented by its
+real coefficient after factoring out $i$. Mixed complex frequencies,
+damping and spin-flip response are unsupported. Use real frequencies
+away from poles. The solver rejects a failed residual check, which by
+itself does not guarantee a small error near a pole. A small number of
+low roots is insufficient to reconstruct the full driven response.
+
+[The Casida control](../benchmarks/skala_casida_check.py) evaluates the
+same four level-0 references as the TDA comparison. It explicitly forms
+the doubled non-Hermitian matrix
+$\left(\begin{smallmatrix} A&B\\-B&-A\end{smallmatrix}\right)$ from the
+[Microsoft AO products](../benchmarks/data/skala_casida_microsoft.json).
+All positive and negative roots pair up. Direct complex linear solves
+at $0,0.05,0.08,0.08i,0.30i$ agree with the complete spectral sum
+$2\sum_k\omega_k\mu_k\mu_k^\mathsf{T}/(\omega_k^2-\omega^2)$ within
+2.1e−13 a.u. The comparison includes 18 low roots (three per spin
+channel), 20 dipole tensors and the squared norms of $Y$ before the
+restricted spin scaling.
+
+| Maximum absolute difference or residual | [CPU](../benchmarks/data/skala_casida_cpu.json) | [A100](../benchmarks/data/skala_casida_cuda.json) |
+|---|---:|---:|
+| Excitation energy (Eh) | 1.78e−8 | 3.13e−7 |
+| Length-gauge oscillator strength | 1.51e−7 | 4.71e−8 |
+| Squared norm of de-excitation amplitudes | 8.42e−9 | 5.39e−7 |
+| Doubled equation residual (Eh) | 1.11e−7 | 1.11e−7 |
+| Dipole tensor (a.u.) | 3.17e−7 | 3.68e−5 |
+| Driven orbital residual | 3.66e−7 | 3.69e−7 |
+
+For NH₂/def2-SVP the first excitation drops from 0.12627947 Eh (TDA)
+to 0.11396091 Eh (full doubled reference). The largest difference in
+the CUDA dipole response occurs at 0.08 Eh, closer to that pole than
+the other tested real frequencies. The model-free tests independently
+check the doubled eigenproblem, both amplitude blocks, the static
+limit, the imaginary axis, rejection of an unstable model problem and failure
+of the driven solver at a dipole-active pole.
+
+```bash
+python -m benchmarks.skala_casida_check --reference \
+  --checkpoint "$ELECTROLITES_SKALA_CPU" --out microsoft.json
+python -m benchmarks.skala_casida_check \
+  --checkpoint "$ELECTROLITES_SKALA_CPU" --out cpu.json
+python -m benchmarks.skala_casida_check --device cuda \
+  --checkpoint "$ELECTROLITES_SKALA_CUDA" --out cuda.json
 ```

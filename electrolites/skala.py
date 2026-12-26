@@ -124,22 +124,31 @@ class _KS:
         from .skala_response import xc_response
         return xc_response(self, dm, dm1)
 
-    def polarizability(self, *, tol=1.e-7, max_cycle=80):
-        """Static dipole response (a.u.), equation residual and reciprocity error."""
+    def polarizability(self, freq=0., *, tol=1.e-7, max_cycle=80):
+        """Dipole response (a.u.) at real or imaginary frequency, plus diagnostics."""
         from .skala_response import polarizability
-        return polarizability(self, tol=tol, max_cycle=max_cycle)
+        return polarizability(self, freq, tol=tol, max_cycle=max_cycle)
 
     def TDA(self):
         """Adiabatic TDA on the current RKS or UKS solution."""
-        from ._skala_tda import RTDA, UTDA
+        from ._skala_td import RTDA, UTDA
         if not self.converged:
             raise RuntimeError('a converged Skala SCF is required for TDA')
         return (UTDA if isinstance(self, dft.uks.UKS) else RTDA)(self)
 
-    def TDDFT(self, *args, **kwargs):
-        raise NotImplementedError('only the TDA excitation solver is supported for Skala')
+    def TDDFT(self):
+        """Adiabatic full Casida equations on an RKS or UKS solution."""
+        from ._skala_td import RCasida, UCasida
+        if not self.converged:
+            raise RuntimeError('a converged Skala SCF is required for TDDFT')
+        return (UCasida if isinstance(self, dft.uks.UKS) else RCasida)(self)
 
-    CasidaTDDFT = TDDFTNoHybrid = dTDA = dRPA = TDDFT
+    CasidaTDDFT = TDDFTNoHybrid = TDDFT
+
+    def dTDA(self, *args, **kwargs):
+        raise NotImplementedError('Skala excitations require the full XC kernel')
+
+    dRPA = dTDA
 
     def Hessian(self, *args, **kwargs):
         raise NotImplementedError('no analytic nuclear Hessian for Skala')

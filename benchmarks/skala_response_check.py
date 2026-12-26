@@ -77,7 +77,7 @@ def _dense_spectrum(gaps, h, matrix, spin, triplet=False):
     return result
 
 
-def dense(mf, model, finite_difference=False):
+def dense(mf, model, finite_difference=False, *, spectrum=_dense_spectrum):
     """Independent Microsoft HVP or central differences of its AO potentials."""
     from skala.pyscf.dft import SkalaUKS
     spin = mf.mol.spin
@@ -109,7 +109,7 @@ def dense(mf, model, finite_difference=False):
             else:
                 dv = kernel(d)
             cols.append(np.einsum('kspq,spq->k', q, dv)/(1 if spin else 2))
-        spectra[channel] = _dense_spectrum(gaps, h, np.stack(cols, axis=1), spin, triplet)
+        spectra[channel] = spectrum(gaps, h, np.stack(cols, axis=1), spin, triplet)
     return spectra
 
 
@@ -141,6 +141,7 @@ def finite_field(mf):
 
 def electrolites_results(mf, basis):
     result = mf.polarizability()
+    result.pop('frequency', None)
     result['dipole_dipole'] = result['dipole_dipole'].tolist()
     tda = {}
     for channel in (['unrestricted'] if mf.mol.spin else ['singlet', 'triplet']):

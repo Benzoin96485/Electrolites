@@ -105,6 +105,8 @@ def test_input_checks(probe):
         mf.gen_response()
     with pytest.raises(RuntimeError, match='converged'):
         mf.TDA()
+    with pytest.raises(RuntimeError, match='converged'):
+        mf.TDDFT()
     with pytest.raises(NotImplementedError):
         mf.Hessian()
     with pytest.raises(NotImplementedError):
