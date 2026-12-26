@@ -57,10 +57,29 @@ end
 """
 
 
-def _parse(path):
+def _unmarked(out):
+    """Count incomplete local iterations independently of ORCA exit status."""
+    missing = expected = solves = 0
+    for number, line in re.findall(r'LMP2-Iter=\s*(\d+):([^\n]*)', out):
+        i = int(number)
+        if i == 0:
+            solves += 1
+            missing += bool(expected)
+        elif i != expected:
+            raise ValueError('broken LMP2 iteration sequence')
+        expected = 0 if '=> CONVERGED' in line else i + 1
+    if not solves and 'DLPNO-NEVPT2 CALCULATION FOR' in out:
+        raise ValueError('missing local convergence diagnostics')
+    return missing + bool(expected)
+
+
+def _parse(path, *, diagnostic=False):
     out = path.read_text()
     if 'ORCA TERMINATED NORMALLY' not in out or 'Program Version 7.0.0' not in out:
         raise RuntimeError(f'expected a successful ORCA 7.0.0 calculation in {path}')
+    missing = _unmarked(out)
+    if missing and not diagnostic:
+        raise RuntimeError(f'{missing} unconverged local equations in {path}')
 
     def number(pattern):
         hits = re.findall(pattern + r'\s*=\s*([-.\d]+)', out)
@@ -126,11 +145,12 @@ def reference(case):
     spin, n = case['spin'], case['n']
     mol = gto.M(atom=case['atom'], unit='Bohr', basis=BASIS, spin=spin, verbose=0)
     c = np.asarray(case['occupied'])
-    chol = np.linalg.cholesky(mol.intor_symmetric('int1e_ovlp'))
-    if np.max(abs((chol.T @ c).T @ (chol.T @ c) - np.eye(c.shape[1]))) > 1e-8:
+    factor = np.linalg.cholesky(mol.intor_symmetric('int1e_ovlp'))
+    metric_c = factor.T @ c
+    if np.max(abs(metric_c.T @ metric_c - np.eye(c.shape[1]))) > 1e-8:
         raise ValueError('archive and AO metric disagree')
-    q = np.linalg.qr(chol.T @ c, mode='complete')[0]
-    v = solve_triangular(chol.T, q[:, c.shape[1]:])
+    q = np.linalg.qr(metric_c, mode='complete')[0]
+    v = solve_triangular(factor.T, q[:, c.shape[1]:])
     mc = _ActiveRI(scf.ROHF(mol), n, n)
     mc.fit = df.DF(mol, AUX).build()
     mc.fix_spin_(ss=spin / 2 * (spin / 2 + 1))

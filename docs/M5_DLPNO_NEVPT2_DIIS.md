@@ -119,7 +119,8 @@ including multiple wraps of the ring.
 For an equation of length $N$, the persistent history costs exactly
 $8(2Nm+m^2+3m)$ numerical bytes. `history_mb` (default 128 decimal MB)
 limits this storage. The solver decreases $m$ from
-$\min(N,\mathrm{max\_diis}-1)$ as needed. A positive request that cannot
+$\mathrm{max\_diis}-1$ as needed, subject to the number of remaining
+updates. With `bias=1` it also limits $m$ to $N$. A positive request that cannot
 fit even one difference raises `MemoryError`. `max_diis=1` uses no
 history. The returned `capacity` counts differences. Equations are
 solved in sequence, so use the largest `history_bytes` across reports.
@@ -133,6 +134,49 @@ temporaries, traces, and any GPU projection workspace. All DIIS
 coefficients, histories and vectors reside on the host, including when
 `h_backend="gpu"` executes the H matrix action. The [H projection
 budget](M5_DLPNO_NEVPT2_H_TILED.md) is independent.
+
+With the diagonal bias active, a history longer than the size of a small
+system can still alter the coefficients. For the FeH₂ `Iter` control,
+one six-component A channel has a peak trajectory error of
+$1.63\times10^{-10}$ Eh with six differences. Keeping the requested
+nine reduces the maximum over all A channels to $6.8\times10^{-13}$ Eh.
+
+### Active-channel batches
+
+`DIISOptions(active_batch=1)` solves each distinct active energy of
+A, B, D and E separately. Larger positive integers combine that many
+successive energies. `None` keeps the original joint class solve. The
+projected Dyall operator is diagonal in these active labels, including
+the parity sign for reversed pairs. Every batch sees the same external
+spaces, screened links and Fock elements. The link graph, screening
+corrections and PNO tail are counted once. The squared amplitude norms
+and squared residuals add across batches. The ordered E norm includes
+its contraction with the reversed hole order.
+
+After sorting the shifts, adjacent gaps up to $10^{-9}$ Eh stay within
+one group. This retains both copies of an E root and avoids choosing a
+particular orientation inside a degenerate D space. For example, the
+first two D shifts on FeH₂ are within $4\times10^{-15}$ Eh of zero.
+Comparing these two individual energies across programs gives differences
+as large as $3.24\times10^{-5}$ Eh even after reordering them. Their
+grouped energy agrees with the sum over the same interval to within
+$3\times10^{-12}$ Eh. A separate test rotates a degenerate D pair
+before the solve and checks invariance of the iteration energies.
+
+`report.channels` gives the original active eigenvector indices of a
+split batch. An empty tuple indicates the whole equation. The report key
+`(class_name, group_index)` counts batches from zero. The same residual
+and energy tolerance partition as for G applies. The batch count can
+increase run time since each batch has its own convergence history. It
+reduces the simultaneous host vectors, with no reduction in the size of
+the underlying active contraction or the largest H solve.
+
+| FeH₂ default history (bytes) | Joint | Largest batch at `active_batch=1` |
+|---|---:|---:|
+| A | 6,192 | 1,008 |
+| B | 11,376 | 2,256 |
+| D | 355,632 | 28,848 |
+| E | 578,736 | 145,008 |
 
 ## Controls and diagnostics
 
@@ -201,17 +245,28 @@ amplitudes on this version. This observation concerns reporting and
 termination at the specified limits. It does not establish an error
 in converged DLPNO-NEVPT2 energies.
 
+The F07 [raw output parser](../benchmarks/dlpno_nevpt2.py) now rejects
+unfinished local iteration sequences, missing local diagnostics and gaps
+in the printed iteration numbers. Only the three designated limit
+controls request diagnostic extraction. The DIIS benchmark checks the
+length, last residual, energy change and missing convergence markers,
+and verifies the prefix against the longer run.
+
 ## Reproduction and bounds
 
 ```bash
 python benchmarks/dlpno_nevpt2_diis.py
 python benchmarks/dlpno_nevpt2_diis.py --gpu
+python benchmarks/dlpno_nevpt2_diis.py --channels
+python benchmarks/dlpno_nevpt2_diis.py --channels --gpu
+python benchmarks/dlpno_nevpt2_diis.py --water81 --memory 8500
 python benchmarks/dlpno_nevpt2_diis.py --run-orca NEW_SCRATCH_DIRECTORY
 python -m pytest -q tests/test_dlpno_nevpt2_diis.py
 ```
 
 Regeneration requires `orca` and `orca_2mkl` on PATH. Only the fresh
-scratch directory receives raw outputs and `diis.json`. Use `--extract`
+scratch directory receives raw outputs, `diis.json` and
+`channels.json.gz`. Use `--extract`
 on an existing raw directory. `--metals` with `--extract` can supply the
 `Default` and `Iter` jobs from the metal benchmark directory.
 
@@ -225,9 +280,19 @@ the short prefixes, the CPU and A100 replays recover all 481 H and
 includes FeH₂ and FeF₂ with a 0.9 post-activation damping factor and
 36 and 43 H updates respectively. The stricter Euclidean stopping
 criterion requires 39 and 48 updates locally. The comparison uses
-every printed ORCA point. A, B, D and E currently solve all active
-channels together. Their final class energies are checked, without
-assuming that their individual iteration paths agree.
+every printed H and G point.
+
+With `--channels` the benchmark additionally replays the
+[compressed A/B/D/E traces](../benchmarks/data/dlpno_nevpt2_channels_orca7.json.gz)
+with `active_batch=1`. The archive contains 15,489 printed energy values
+from these four classes. After summing the degenerate groups, 14,770
+updates have matching iteration numbers for all members and the local
+solver. Their maximum difference is $1.26\times10^{-10}$ Eh on the
+Fe diaqua D channels. In 157 further comparisons a sequence has already
+stopped. Holding its last value gives a maximum endpoint difference
+of $9.59\times10^{-12}$ Eh. These comparisons are reported separately.
+The maximum final energy difference over all classes and totals against
+ORCA is $1.13\times10^{-10}$ Eh in the 26 fully converged controls.
 
 For FeO, H requires 20 CG, 23 default DIIS and 42 one-vector updates.
 The seven-vector H history uses 3,971,184 bytes, the H metric uses
@@ -240,3 +305,28 @@ CPU and agrees with direct inversion to a relative error below
 $4\times10^{-13}$. The default bias still misses the target with 13
 vectors. This illustrates a conditioning limit and the value of checking
 the actual residual. The recommended starting solver remains CG.
+
+### 81-atom history sweep
+
+The `--water81` control uses the fixed CASSCF reference for
+[CH₂ and 26 water molecules](M5_DLPNO_NEVPT2_H.md), the default local
+thresholds, `active_batch=1` and a 64 MB H projection workspace.
+The 8,500 MB reference memory setting in the example is independent of
+both workspace limits. The measured host iteration times on Perlmutter
+exclude reference preparation, integral and pair construction.
+
+| History budget (MB) | H history (bytes) | H vectors including current | H steps | Final residual | H solve (s) |
+|---:|---:|---:|---:|---:|---:|
+| 128 | 25,181,616 | 7 | 13 | 7.80e−11 | 5.39 |
+| 8 | 4,196,896 | 2 | 17 | 3.34e−11 | 6.42 |
+
+The H metric occupies another 2,098,432 bytes. All projected seeds
+together use 2,340,352 bytes. Both runs yield
+$E_2=-5.323426287670$ Eh and a projected H energy of
+−5.282720451550 Eh. Reducing history changes the energies and the
+first-order norm by at most $1.01\times10^{-12}$. The independently
+rebuilt [ordered equations](M5_DLPNO_NEVPT2_H_TILED.md) have 223,999
+amplitudes and 54,052 links. Their H energy differs from the
+seven-vector DIIS solution by $2.7\times10^{-15}$ Eh, and the squared
+norm differs by $4.1\times10^{-12}$. The large ORCA projected H
+discrepancy on this case persists across local solvers.

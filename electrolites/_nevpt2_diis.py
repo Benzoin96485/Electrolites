@@ -20,6 +20,8 @@ class DIISOptions:
     bias multiplies residual-Gram diagonal entries except the one of
     lowest energy. Use 1 for ordinary DIIS. pair_metric restores the
     spin-free direct-pair residual metric for H and G.
+    active_batch bounds the number of distinct active energies solved
+    together in A, B, D and E. Degenerate channels stay together.
     """
 
     max_diis: int = 7
@@ -33,6 +35,7 @@ class DIISOptions:
     projected_start: bool = True
     bias: float = 1.05
     pair_metric: bool = True
+    active_batch: int | None = None
 
     def __post_init__(self):
         if (
@@ -47,6 +50,12 @@ class DIISOptions:
             or self.start < 0
         ):
             raise ValueError("start must be a nonnegative integer")
+        if self.active_batch is not None and (
+            isinstance(self.active_batch, bool)
+            or not isinstance(self.active_batch, Integral)
+            or self.active_batch < 1
+        ):
+            raise ValueError("active_batch must be None or a positive integer")
         for k in ("projected_start", "pair_metric"):
             if not isinstance(getattr(self, k), bool):
                 raise TypeError(f"{k} must be boolean")
@@ -99,6 +108,7 @@ class DIISReport:
     metric_bytes: int
     matvecs: int
     trace: tuple[DIISStep, ...]
+    channels: tuple[int, ...] = ()
 
     @property
     def converged(self):
@@ -125,6 +135,9 @@ class DIISConvergenceError(RuntimeError):
             f"rank {last.rank}, restarts {report.restarts})"
         )
 
+    def __reduce__(self):
+        return type(self), (self.report,)
+
 
 class _History:
     """Ring of secants for the affine residual minimization.
@@ -134,8 +147,14 @@ class _History:
     same scaling to the corresponding amplitude difference.
     """
 
-    def __init__(self, size, options, label, metric=None):
-        requested = min(int(options.max_diis) - 1, size)
+    def __init__(self, size, options, label, metric=None, available=None):
+        # With a positive penalty, two histories spanning the same
+        # residual space can yield different affine coefficients.
+        requested = int(options.max_diis) - 1
+        if options.bias == 1:
+            requested = min(requested, size)
+        if available is not None:
+            requested = min(requested, available)
         limit = options.history_mb * 1e6
 
         def cost(m):
@@ -228,6 +247,7 @@ def solve_diis(
     groups=1,
     metric=None,
     h_max=None,
+    channels=(),
 ):
     """Minimize the true residual and iterate the unshifted Dyall system.
 
@@ -254,6 +274,7 @@ def solve_diis(
             metric.nbytes if metric is not None else 0,
             matvecs,
             tuple(trace),
+            channels,
         )
 
     def action(x):
@@ -280,7 +301,7 @@ def solve_diis(
     inverse = 1.0 / (diagonal + options.level_shift)
     for cycle in range(1, max_cycle + 1):
         if cycle > options.start and history is None:
-            history = _History(len(x), options, label, metric)
+            history = _History(len(x), options, label, metric, max_cycle - cycle)
         # After meeting only the residual criterion, do one plain update
         # to test the energy change without reintroducing older errors.
         base, error, rank = (

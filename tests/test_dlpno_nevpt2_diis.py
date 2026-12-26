@@ -1,13 +1,17 @@
 """Independent residual, conditioning and local DIIS regression checks."""
 
 from dataclasses import replace
+import gzip
 import json
+import pickle
 
 import numpy as np
 import pytest
 
 from benchmarks import dlpno_nevpt2_diis as bench
 from electrolites._nevpt2_diis import _History, solve_diis
+from electrolites._nevpt2_domains import Domain
+from electrolites._nevpt2_pairs import Channels, Equation
 from electrolites.dlpno_nevpt2 import DIISConvergenceError, DIISOptions, dlpno_nevpt2
 
 
@@ -72,6 +76,7 @@ def test_ill_conditioned_independent_solution_and_failure():
     with pytest.raises(DIISConvergenceError, match="difficult") as caught:
         solve(DIISOptions(bias=1))
     report = caught.value.report
+    assert pickle.loads(pickle.dumps(caught.value)).report == report
     assert not report.converged and len(report.trace) == 101
     assert report.trace[-1].residual > 1e-6
     x, r, report = solve(DIISOptions(max_diis=n + 1, bias=1))
@@ -125,7 +130,7 @@ def test_zero_and_delayed_start_no_history():
             x = x + 0.6 * (-b - a @ x) / (d + 0.2)
             assert step.energy == pytest.approx(x @ b, abs=1e-14)
     with pytest.raises(MemoryError):
-        solve_diis(lambda x: a @ x, b, d, opts, 1e-12, 3, "starts")
+        solve_diis(lambda x: a @ x, b, d, opts, 1e-12, 4, "starts")
 
 
 def test_energy_and_residual_both_required_ordered_left():
@@ -162,6 +167,9 @@ def test_energy_and_residual_both_required_ordered_left():
         dict(bias=0.99),
         dict(projected_start=1),
         dict(pair_metric=0),
+        dict(active_batch=0),
+        dict(active_batch=False),
+        dict(active_batch=1.5),
     ],
 )
 def test_invalid_options(kw):
@@ -264,3 +272,118 @@ def test_gpu_diis_projected_residual(controls, budget):
     )
     assert local.h_plan.resident == (budget > 1)
     assert bench._compare(rows["FeH2-Default"], local)[1] < 1e-10
+
+
+def test_history_limit_for_regularized_small_problem():
+    # Six unknowns can have more than six useful biased history columns.
+    biased = DIISOptions(max_diis=10)
+    assert _History(6, biased, "A").capacity == 9
+    assert _History(6, replace(biased, bias=1), "A").capacity == 6
+    assert _History(6, biased, "A", available=2).capacity == 2
+    tiny = replace(biased, history_mb=1e-12)
+    assert _History(6, tiny, "A", available=0).nbytes == 0
+
+
+def test_active_degeneracy_rotation_memory_and_link_counts():
+    rng = np.random.default_rng(754)
+    f = rng.normal(scale=0.04, size=(6, 6))
+    fc = f + f.T - 0.8 * np.eye(6)
+    dom = Domain(np.eye(11), np.linspace(0.1, 1.3, 11))
+    sources = rng.normal(size=(6, 4, 11))
+    e = np.array([1.6, 1.2, 1.2, 1.4])
+    channels = Channels(e, np.eye(4), np.ones(4), 1, 1)
+
+    def build(raw):
+        eq = Equation("D", channels, fc)
+        for i, v in enumerate(raw):
+            eq.keep(eq.trial((i,), dom, v))
+        return eq
+
+    eq = build(sources)
+    ref = eq.solve(1e-10, 100, 0.005)
+    graph = (eq.links, eq.screened_links, eq.dropped_norm)
+    ref_amplitude = eq.amplitude_norm
+    opts = DIISOptions(history_mb=0.003)
+    with pytest.raises(MemoryError):
+        eq.solve(1e-10, 100, 0.005, diis=opts)
+    opts = replace(opts, active_batch=1)
+    grouped = eq.solve(1e-10, 100, 0.005, diis=opts)
+    assert len(eq.diis_reports) == 3
+    assert [r.channels for r in eq.diis_reports.values()] == [(1, 2), (3,), (0,)]
+    assert max(r.history_bytes for r in eq.diis_reports.values()) <= 3000
+    assert grouped[2] <= 1e-10 and abs(grouped[0] - ref[0]) < 1e-10
+    assert abs(grouped[3] - ref[3]) < 1e-9
+    assert (eq.links, eq.screened_links, eq.dropped_norm) == graph
+    assert abs(eq.amplitude_norm - ref_amplitude) < 1e-10
+    rotation = np.eye(4)
+    rotation[1:3, 1:3] = np.linalg.qr(rng.normal(size=(2, 2)))[0]
+    rotated = build(rotation @ sources)
+    other = rotated.solve(1e-10, 100, 0.005, diis=opts)
+    assert abs(grouped[0] - other[0]) < 1e-10
+    assert abs(grouped[3] - other[3]) < 1e-9
+    for i, a in eq.diis_reports.items():
+        b = rotated.diis_reports[i]
+        assert np.allclose(
+            [s.energy for s in a.trace], [s.energy for s in b.trace], atol=1e-11, rtol=0
+        )
+    with pytest.raises(DIISConvergenceError) as caught:
+        eq.solve(1e-10, 0, 0.005, diis=opts)
+    assert caught.value.report.channels == (1, 2)
+
+
+@pytest.mark.parametrize("name,tag", [("FeH2", "Iter"), ("FeO", "Default")])
+def test_active_channel_trajectory_and_ordered_norm(controls, name, tag):
+    mc, opts, rows = controls(name)
+    key = f"{name}-{tag}"
+    channels = json.loads(gzip.decompress(bench.CHANNEL_DATA.read_bytes()))[key]
+    choice = bench.options(tag)
+    main = dlpno_nevpt2(mc, **opts, diis=choice)
+    for batch in [1, 3]:
+        split = dlpno_nevpt2(mc, **opts, diis=replace(choice, active_batch=batch))
+        assert split.e_class == pytest.approx(main.e_class, abs=5e-11, rel=0)
+        assert split.norm_class == pytest.approx(main.norm_class, abs=2e-10, rel=0)
+        assert split.pno_tail == main.pno_tail and split.fock_links == main.fock_links
+        assert split.diis_seed_bytes == main.diis_seed_bytes
+        assert max(split.residuals.values()) <= 1.00001e-10
+        for cls in "ABDE":
+            reports = [r for (k, _), r in split.diis_reports.items() if k == cls]
+            assert sum(r.energy_tol for r in reports) == pytest.approx(
+                choice.energy_tol, abs=1e-21
+            )
+            assert sum(r.residual_tol**2 for r in reports) == pytest.approx(
+                1e-20, abs=1e-32
+            )
+            assert (
+                max(r.history_bytes for r in reports)
+                < main.diis_reports[cls, 0].history_bytes
+            )
+        if batch == 1:
+            total, common, other, err, last = bench._active_compare(channels, split)
+            assert total > common > 300 and other >= 0 and max(err, last) < 1e-10
+            assert bench._compare(rows[key], split)[1] < 1e-10
+            assert set(split.diis_reports["D", 0].channels) == {0, 1}
+            assert all(len(split.diis_reports["E", i].channels) == 2 for i in range(4))
+
+
+def test_archive_refuses_unmarked_local_output(tmp_path):
+    base = bench.metal.archive.base
+    assert base._unmarked("canonical FIC") == 0
+    with pytest.raises(ValueError, match="missing local"):
+        base._unmarked("DLPNO-NEVPT2 CALCULATION FOR Vijab CLASS")
+    with pytest.raises(ValueError, match="broken"):
+        base._unmarked("LMP2-Iter=  0:\nLMP2-Iter=  2: => CONVERGED")
+    lines = (
+        "Program Version 7.0.0\n"
+        "LMP2-Iter=  0: ELMP2= 0\n"
+        "LMP2-Iter=  1: ELMP2= 0\n"
+        "LMP2-Iter=  0: ELMP2= 0 => CONVERGED\n"
+        "LMP2-Iter=  0: ELMP2= 0\n"
+        "Reference Energy : E0 = -1\n"
+        "Total Energy Correction : dE = 0\n"
+    )
+    lines += "".join(f"Class {v} : dE = 0\n" for v in base.ORCA_NAMES.values())
+    path = tmp_path / "case.out"
+    path.write_text(lines + "ORCA TERMINATED NORMALLY\n")
+    with pytest.raises(RuntimeError, match="2 unconverged"):
+        base._parse(path)
+    assert base._parse(path, diagnostic=True)[0] == -1

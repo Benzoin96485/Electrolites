@@ -808,6 +808,8 @@ def dlpno_nevpt2(
     conv_tol and max_cycle apply to both methods. diis_reports stores
     a trace for each nonempty (class, group) equation. diis_seed_bytes
     counts projected initial amplitude data kept during pair assembly.
+    DIISOptions(active_batch=1) solves each distinct active energy of
+    A, B, D and E separately, preserving degenerate groups.
     """
     total = perf_counter()
     timings = {}
@@ -1034,8 +1036,8 @@ def dlpno_nevpt2(
                 group=index,
                 groups=len(systems),
             )
-            if eq.diis_report is not None:
-                diis_reports[k, index] = eq.diis_report
+            for group, report in eq.diis_reports.items():
+                diis_reports[k, group] = report
             if eq.initial is not None:
                 diis_seed_bytes += sum(t.nbytes for t in eq.initial.values())
                 eq.initial = None

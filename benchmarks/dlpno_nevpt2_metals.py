@@ -212,7 +212,7 @@ def _read(folder, tag, case, mol, s):
     return row
 
 
-def _reference_row(folder, case, mol, s, out, *, fic=False):
+def _reference_row(folder, case, mol, s, out, *, fic=False, diagnostic=False):
     """Check the quintet RIJK reference and compare each occupied span."""
     nc, nf = (mol.nelectron - 6) // 2, case["nfrozen"]
     frozen = re.findall(r"Last\s+frozen\s+orbital\s*\.{3}\s*(\d+)", out)
@@ -235,7 +235,7 @@ def _reference_row(folder, case, mol, s, out, *, fic=False):
         and (nf or "NoFrozenCore" in out)
     ):
         raise ArithmeticError(f"unexpected Fe reference settings in {folder}")
-    e0, row = archive.base._parse(folder / "case.out")
+    e0, row = archive.base._parse(folder / "case.out", diagnostic=diagnostic)
     if abs(case.setdefault("e0", e0) - e0) > 2e-10:
         raise ArithmeticError(f"reference energy changed in {folder}")
     c, occ, errors = _orbitals(folder / "case.molden.input", mol, s)
