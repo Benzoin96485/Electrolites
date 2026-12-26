@@ -186,9 +186,9 @@ def _iterate(action, diagonal, nroots, target, *, max_cycle, max_space, nguess,
     raise DavidsonConvergenceError('did not converge', values, diagnostics(), tol)
 
 
-def solve(mf, blocks, mult, nroots, *, static=False, tol=1e-8, max_cycle=120,
-          max_space=None, block_size=8, nguess=None, guard_roots=2, seed=8731):
-    """Dispatch a matrix-free valence response with bounded trial blocks.
+def _prepare(mf, blocks, mult, nroots, *, static=False, tol=1e-8, max_cycle=120,
+             max_space=None, block_size=8, nguess=None, guard_roots=2, seed=8731):
+    """Prepare the response operator for Davidson and the optional adjoint solve.
 
     tol bounds every Ritz residual in Eh, including guard_roots additional
     states. max_space limits basis rows and block_size limits simultaneous
@@ -217,5 +217,12 @@ def solve(mf, blocks, mult, nroots, *, static=False, tol=1e-8, max_cycle=120,
     if mb > mf.max_memory:
         raise MemoryError(f'valence Davidson needs approximately {mb:.2f} MB, exceeds max_memory')
     op = _Action(mf, blocks, mult, static=static, block_size=batch, tile=tile)
-    return _iterate(op, op.diagonal(), nroots, target, max_cycle=max_cycle,
+    controls = dict(nroots=nroots, target=target, max_cycle=max_cycle,
                     max_space=space, nguess=nguess, tol=tol, seed=seed, workspace_mb=mb)
+    return op, op.diagonal(), controls
+
+
+def solve(mf, blocks, mult, nroots, *, static=False, **options):
+    """Diagonalize the response directly from its action and exact diagonal."""
+    op, diagonal, controls = _prepare(mf, blocks, mult, nroots, static=static, **options)
+    return _iterate(op, diagonal, **controls)

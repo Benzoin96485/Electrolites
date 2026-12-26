@@ -11,15 +11,17 @@ from numbers import Real
 import numpy as np
 
 from ._ndo_integrals import gamma, resonance
+from ._ndo_zvector import CISGradientInfo, CISResponseError, response as _iterative_response
 from ._population import host
 from .nddo import NDDO
 from .nddo_integrals import pair
 from .ndo import NDO
+from .ndo_davidson import _positive_integer
 from .ndo_post import _check_memory, _integer, _response, _spaces
 from .znddo import ZNDDO
 from .znddo_integrals import interaction
 
-__all__ = ['CISGradient', 'cis_gradient']
+__all__ = ['CISGradient', 'CISGradientInfo', 'CISResponseError', 'cis_gradient']
 
 
 @dataclass(frozen=True)
@@ -44,6 +46,7 @@ class CISGradient:
     min_orbital_gap: float
     curvature: float
     spin_breaking_curvature: float | None
+    diagnostics: CISGradientInfo | None = None
 
     @property
     def excitation_gradient(self):
@@ -109,22 +112,8 @@ def _boundary_density(mf, rhs, c, frozen, nvir, tol):
     return c @ (w+_transpose(w)) @ _transpose(c)
 
 
-def _solve(mf, p, u, t, triplet, frozen, nvir, tol):
-    """One full occupied-virtual adjoint solve, including frozen orbitals."""
+def _dense_response(mf, blocks, b, tol):
     xp = mf._xp
-    blocks = _spaces(mf, 0, None)
-    _check_memory(mf, sum(g.size for _, _, g in blocks))
-    gap = min(float(g.min()) for _, _, g in blocks if g.size)
-    if gap <= tol:
-        raise ValueError('CIS gradient requires a positive, resolved occupied-virtual gap')
-    c = mf.mo_coeff if mf.unrestricted else mf.mo_coeff[None]
-    rhs, value = _orbital_rhs(mf, p, u, t, c, triplet)
-    w = _boundary_density(mf, rhs, c, frozen, nvir, tol)
-    if frozen or nvir is not None:
-        # Perturbations of occupied-virtual rotations change F within
-        # the occupied and virtual spaces through the reference density.
-        rhs += 2*(_transpose(c) @ mf._veff(w) @ c)
-    b = xp.concatenate([rhs[s, :n, n:].ravel() for s, n in enumerate(mf._occupied)])
     breaking = None
     if not mf.unrestricted:
         trip = _response(mf, blocks, 3, static=True)
@@ -141,12 +130,37 @@ def _solve(mf, p, u, t, triplet, frozen, nvir, tol):
     residual = float(xp.linalg.norm(h @ z+b))
     if not np.isfinite(residual) or residual > 1.e-9*(1+float(xp.linalg.norm(b))):
         raise RuntimeError('inaccurate CIS orbital response solve')
+    return z, residual, 2*mf._fac*float(e[0]), breaking, None
+
+
+def _solve(mf, p, u, t, triplet, frozen, nvir, tol, cis_info, options, max_cg):
+    """One full occupied-virtual adjoint solve, including frozen orbitals."""
+    xp = mf._xp
+    blocks = _spaces(mf, 0, None)
+    if cis_info is None:
+        _check_memory(mf, sum(g.size for _, _, g in blocks))
+    gap = min(float(g.min()) for _, _, g in blocks if g.size)
+    if gap <= tol:
+        raise ValueError('CIS gradient requires a positive, resolved occupied-virtual gap')
+    c = mf.mo_coeff if mf.unrestricted else mf.mo_coeff[None]
+    rhs, value = _orbital_rhs(mf, p, u, t, c, triplet)
+    w = _boundary_density(mf, rhs, c, frozen, nvir, tol)
+    if frozen or nvir is not None:
+        # Perturbations of occupied-virtual rotations change F within
+        # the occupied and virtual spaces through the reference density.
+        rhs += 2*(_transpose(c) @ mf._veff(w) @ c)
+    b = xp.concatenate([rhs[s, :n, n:].ravel() for s, n in enumerate(mf._occupied)])
+    if cis_info is None:
+        z, residual, curvature, breaking, info = _dense_response(mf, blocks, b, tol)
+    else:
+        z, residual, curvature, breaking, info = _iterative_response(
+            mf, blocks, b, tol, cis_info, options, max_cg)
     start = 0
     for s, (o, v, d) in enumerate(blocks):
         half = o @ z[start:start+d.size].reshape(d.shape) @ v.T
         w[s] += .5*(half+half.T)
         start += d.size
-    return w, value, residual, gap, 2*mf._fac*float(e[0]), breaking
+    return w, value, residual, gap, curvature, breaking, info
 
 
 def _pair_derivatives(mf, a, b, vector):
@@ -205,12 +219,18 @@ def _explicit(mf, p, u, t, w, triplet):
     return grad
 
 
-def cis_gradient(mf, root=1, *, singlet=None, frozen=0, nvir=None, tol=1e-7):
+def cis_gradient(mf, root=1, *, singlet=None, frozen=0, nvir=None, tol=1e-7,
+                 solver='dense', residual_tol=None, max_cg=None, **solver_options):
     """Differentiate a one-based CIS root of an NDO, NDDO or ZNDDO reference.
 
     Singlet, frozen and nvir follow mf.cis. The threshold in Eh excludes
     unresolved excitation roots, orbital gaps, window boundaries and
     small or negative eigenvalues of the static response matrix.
+
+    solver='davidson' checks CIS and both required real stability channels
+    iteratively, then solves the full orbital adjoint by preconditioned CG.
+    residual_tol (default 1e-11) controls the eigenpair and adjoint residuals.
+    max_cg defaults to 300. Other iterative controls follow mf.cis.
     """
     if not isinstance(mf, (NDO, NDDO, ZNDDO)):
         raise TypeError('expected an NDO, NDDO or ZNDDO reference')
@@ -224,18 +244,32 @@ def cis_gradient(mf, root=1, *, singlet=None, frozen=0, nvir=None, tol=1e-7):
     if not size:
         raise ValueError('no occupied-to-virtual excitations in this space')
     root = _integer(root, 1, size, 'root')
-    cis = mf.cis(min(size, root+1), singlet=singlet, frozen=frozen, nvir=nvir, dipole='ndo')
+    if solver == 'davidson':
+        if residual_tol is None:
+            residual_tol = 1e-11
+        if (not isinstance(residual_tol, Real) or isinstance(residual_tol, bool)
+                or not 0 < residual_tol < np.inf):
+            raise ValueError('residual_tol must be a positive finite threshold')
+        # Preserve the dense residual bound and resolve the gap threshold.
+        solver_options['tol'] = min(residual_tol, 1e-9, .01*tol)
+        max_cg = 300 if max_cg is None else _positive_integer(max_cg, 'max_cg')
+    elif residual_tol is not None or max_cg is not None:
+        raise ValueError('iterative response controls require solver="davidson"')
+    cis = mf.cis(min(size, root+1), singlet=singlet, frozen=frozen, nvir=nvir,
+                 dipole='ndo', solver=solver, **solver_options)
     k = root-1
     omega = float(cis.energies[k])
     separation = min(abs(np.delete(cis.energies, k)-omega), default=np.inf)
-    if omega <= tol or separation <= tol:
+    uncertainty = 0. if cis.diagnostics is None else max(cis.diagnostics.residuals)
+    if omega <= tol+uncertainty or separation <= tol+2*uncertainty:
         raise ValueError('CIS root is nonpositive or near-degenerate')
     triplet = cis.multiplicity == 3
     p, u, t = _densities(mf, cis, k, spaces)
-    w, value, residual, gap, curvature, breaking = _solve(mf, p, u, t, triplet, frozen, nvir, tol)
+    w, value, residual, gap, curvature, breaking, info = _solve(
+        mf, p, u, t, triplet, frozen, nvir, tol, cis.diagnostics, solver_options, max_cg)
     if not np.isfinite(value) or abs(value-omega) > 1e-8:
         raise RuntimeError('CIS eigenvalue and transition-density contraction disagree')
     unrelaxed, response = _explicit(mf, host(p), host(u), host(t), host(w), triplet)
     return CISGradient(root, cis.multiplicity, float(cis.spin_square[k]), omega,
                        mf.e_tot+omega, mf.gradient(), unrelaxed, response, host(w),
-                       residual, float(separation), gap, curvature, breaking)
+                       residual, float(separation), gap, curvature, breaking, info)

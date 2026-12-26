@@ -171,7 +171,13 @@ Eh tolerance and seven CIS roots. The first four energies and lowest
 curvatures agreed within $9.44\times10^{-16}$ Eh. These larger
 comparisons test reproducibility of the low subspace. All 18 cases
 also use the scalar SCF contraction to recompute each requested
-residual separately.
+residual separately. An A100 replay of all 18 calculations agreed
+with the CPU energies and curvatures of the low modes within
+$6.21\times10^{-14}$ Eh. All requested and guard residuals were below
+$9.38\times10^{-9}$ Eh on that device.
+
+For analytic derivatives of isolated CIS roots use the
+[matrix-free Z-vector path](M6_NDO_CIS_GRAD.md#matrix-free-adjoint).
 
 ### Electronic-state limits of the capacity tests
 

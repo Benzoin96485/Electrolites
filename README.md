@@ -239,7 +239,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [MNDO, AM1 and PM3](docs/M6_NDDO.md) | `nddo.NDDO(mol, method).run()` [E] | RHF/UHF, OpenMOPAC and ORCA 7 parameter sets, analytic SCF gradients, CIS and MP2 |
 | [ZNDDO/1 and /2](docs/M6_ZNDDO.md) | `znddo.ZNDDO(mol, method).run()` [E] | Two-centre Slater Coulomb tensors, RHF/UHF, analytic SCF gradients, stability, CIS and MP2 |
 | [CNDO, INDO and ZINDO](docs/M6_NDO.md) | `ndo.NDO(mol, method).run()` [E] | /1, /2 and /S, RHF/UHF, analytic SCF gradients, CIS and MP2, CPU and CUDA |
-| [Valence CIS gradients](docs/M6_NDO_CIS_GRAD.md) | `mf.cis_gradient(root=1)` [E] | Relaxed, isolated excited states of all 14 NDO, NDDO and ZNDDO models, including truncated orbital windows |
+| [Valence CIS gradients](docs/M6_NDO_CIS_GRAD.md) | `mf.cis_gradient(root=1)` [E] | Relaxed gradients for isolated roots, dense or matrix-free, including truncated orbital windows |
 | [Valence Davidson](docs/M6_NDO_DAVIDSON.md) | `mf.cis(3, solver="davidson")` | Matrix-free CIS and real orbital stability, RHF and UHF, CPU and CUDA |
 | [DRACO radii](docs/M6_DRACO.md) | `draco` [E] | Dynamic radii with gradients for DROP and iSwiG cavities. The user supplies the parameters |
 | [Hydrostatic pressure](docs/M3_PRESSURE.md) | `pressure` [E] | pV and GOSTSHYP energies and gradients |

@@ -48,12 +48,13 @@ explicit state-selection prescription. Neither is attempted here.
 The method does not test complex orbital rotations, spin flips or
 nonadiabatic couplings.
 
-The implementation builds dense CIS and full occupied–virtual response
-matrices. The static solve uses the full reference space even for a
-small excitation window. `max_memory` guards the dense matrices.
-`backend='gpu'` uses the GPU for MO transformations, the eigensystems,
-orbital contractions and Z-vector solution. Pair derivatives are assembled
-on the CPU. Result arrays are NumPy arrays.
+The default `solver='dense'` builds explicit CIS and orbital response
+matrices. `solver='davidson'` computes the CIS state, the lowest real
+curvatures and the adjoint without building either matrix. Both use
+the full orbital rotation space even for a small excitation window.
+`max_memory` guards the respective solver workspaces. `backend='gpu'`
+uses the GPU for orbital contractions, eigensystems and Z-vector solution.
+Pair derivatives are assembled on the CPU. Result arrays are NumPy arrays.
 
 ## Derivation in the orthogonal valence basis
 
@@ -118,6 +119,59 @@ finite rotations in the tests include occupied–occupied and
 virtual–virtual directions. They verify that the derivative of an
 independently constructed off-canonical CIS matrix element is cancelled
 by $W:F$.
+
+### Matrix-free adjoint
+
+```python
+state = mf.cis_gradient(root=1, singlet=False, solver='davidson',
+                        residual_tol=1e-11, max_cg=300)
+d = state.diagnostics
+print(d.cis.residuals, d.internal.residuals)
+print(d.cg_iterations, state.response_residual, d.cg_threshold)
+```
+
+The [block Davidson solver](M6_NDO_DAVIDSON.md) requests the selected
+root and its immediate neighbours where available. The guard roots
+are additional. It then checks the lowest internal eigenvalue and, for
+RHF, the lowest spin-breaking eigenvalue of the full static response.
+The gap tests include the achieved Ritz residuals as safety margins.
+The limitations of low-root searches still apply. Repeat with larger
+trial and guard spaces or check the dense problem when a branch choice
+is sensitive to small gaps.
+
+Write $H=A+B$ for the internal operator and $b$ for the orbital
+derivative including window coupling, so $HZ=-b$. After the real
+stability checks, preconditioned conjugate gradients use the same AO
+operator and its exact diagonal. This uses a fixed number of vectors
+in the full occupied–virtual space. If a recursive residual passes,
+the solver applies $H$ to $Z$ afresh and restarts the iteration if
+necessary. A final independent implementation recomputes $HZ+b$ via
+the scalar SCF Fock map on the symmetrized response density.
+
+- `tol` retains its meaning as the physical energy separation threshold.
+  The iterative residual bound is
+  $\eta=\min(\mathtt{residual\_tol},10^{-9},0.01\,\mathtt{tol})$
+  with a default `residual_tol=1e-11`. It applies to each Ritz
+  residual including the guards. The adjoint bound is
+  $\eta(1+\lVert b\rVert_2)$. These are equation residuals. Small gaps
+  can amplify errors in the amplitudes and derivatives.
+- `max_cg` limits adjoint iterations. `max_cycle`, `max_space`,
+  `block_size`, `nguess`, `guard_roots` and `seed` control the CIS and
+  stability eigensystems. `state.diagnostics` gives `cis`, `internal`,
+  `spin_breaking`, `cg_iterations`, `cg_matvecs`, `rhs_norm` and
+  `cg_threshold`. The dense path sets `diagnostics=None`.
+- An unconverged eigensystem raises `DavidsonConvergenceError`.
+  Invalid CG curvature, a failed independent residual check or
+  adjoint nonconvergence raises `electrolites.ndo_cis_grad.CISResponseError`,
+  with `iterations`, `residual` and `threshold`. No partial gradient
+  is returned. For example, limiting PM3 formaldehyde to one CG
+  step gives a residual of 0.02628 Eh against $1.131\times10^{-11}$
+  Eh. This failure is exercised by the tests.
+- A slightly distorted methane test has a positive singlet gap of
+  $1.94\times10^{-8}$ Eh. At an H₂ distance of 1.22600853409 Å the
+  ZNDDO/1 spin-breaking eigenvalue is about $5\times10^{-8}$ Eh
+  before curvature scaling. Both calculations reject gradients at
+  the default separation threshold.
 
 ### Nuclear derivative
 
@@ -189,6 +243,56 @@ start independently from the default SCF guess.
 | Orbital response residual | 104 | $5.13\times10^{-15}$ Eh |
 | Native four-point derivative, complete window | 104 | $5.51\times10^{-9}$ Eh/bohr |
 | Native four-point derivative, `frozen=1, nvir=2` | 62 | $5.96\times10^{-9}$ Eh/bohr |
+
+## Iterative gradient checks
+
+```bash
+python -m pytest -q tests/test_ndo_zvector.py
+python -m benchmarks.ndo_cis_grad --solver davidson --native
+python -m benchmarks.ndo_zvector
+```
+
+The first benchmark uses the same archive of isolated states, the
+independent dense gradient and dense, state-followed displaced energies.
+Across the 104 positive roots the largest component difference from the
+dense gradient was $1.55\times10^{-12}$ Eh/bohr on CPU. The corresponding
+bound for 62 frozen/truncated windows was $1.02\times10^{-12}$ Eh/bohr.
+Maximum errors against the independent four-point energy derivatives were
+$3.49\times10^{-9}$ and $3.17\times10^{-9}$ Eh/bohr, respectively.
+The largest full-space multiplier difference was $2.13\times10^{-11}$.
+The four archived negative roots were rejected. An A100 replay with
+`--backend gpu` gave maximum differences of $1.72\times10^{-12}$
+and $1.02\times10^{-12}$ Eh/bohr from dense gradients, and
+$3.39\times10^{-9}$ and $3.03\times10^{-9}$ Eh/bohr from displaced
+energies, for the same two sets.
+
+The [larger chain benchmark](../benchmarks/data/ndo_zvector.json)
+uses the [same polyene geometries](M6_NDO_DAVIDSON.md#capacity-and-reproducibility)
+and a 64 MB solver budget. Every dense static solve exceeds that budget.
+The displaced energies use four guard roots and a different random seed
+in the matrix-free solver. The table gives CPU errors against four-point
+state-followed differences for $h=0.001$ and $0.0005$ bohr. The triplet
+window freezes two occupied orbitals and retains six virtuals.
+
+| State | CIS dimension | Full rotations | CG steps | True residual, Eh | Max error over both steps, Eh/bohr |
+|---|---:|---:|---:|---:|---:|
+| ZNDDO/1 C₂₄H₂₆ singlet | 3,721 | 3,721 | 14 | 4.29e−12 | 6.23e−10 |
+| ZNDDO/1 C₂₄H₂₆ triplet, window | 354 | 3,721 | 15 | 2.97e−12 | 6.11e−10 |
+| PM3 C₂₀H₂₂⁺ UHF | 5,201 | 5,201 | 26 | 8.82e−12 | 1.08e−9 |
+
+On A100 the maximum directional derivative difference from the CPU
+was $1.39\times10^{-13}$ Eh/bohr across the three cases. The maximum
+difference against the two GPU displacement checks was
+$1.66\times10^{-9}$ Eh/bohr. The A100 regression run passed all 210
+tests across `test_ndo_zvector.py`, `test_ndo_davidson.py` and
+`test_ndo_cis_grad.py`.
+
+The ZNDDO/1 restricted reference has positive real internal and
+spin-breaking curvatures. The PM3 cation is a numerical stress test on
+a spin-contaminated branch with $\langle S^2\rangle=1.9494$. Neutral
+PM3 C₈H₁₀, PM3 C₂₀H₂₂ and ZINDO/S C₁₂H₁₄ were rejected due to RHF
+spin-breaking instabilities. The smaller regression tests explicitly
+block dense builders and MO-ERI transformations on the iterative path.
 
 ## ORCA 7.0.0 CIS EnGrad discrepancy
 
