@@ -7,14 +7,15 @@ import torch
 from ._gfn_model import _EV_TO_EH
 
 
-def _eeq(r, charge, chi, kcn, gamma, width, cn):
+def _eeq(r, charge, chi, kcn, gamma, width, cn, reaction=None):
     """Constrained Gaussian-charge equilibration. Retain the solve for AD."""
     n = len(chi)
     spread = width.square()
     j = torch.erf(r/(spread[:, None]+spread).sqrt())/r
     j = j.diagonal_scatter(gamma+sqrt(2/pi)/width)
+    a = j if reaction is None else j+reaction
     one = chi.new_ones(n, 1)
-    matrix = torch.cat((torch.cat((j, one), dim=1),
+    matrix = torch.cat((torch.cat((a, one), dim=1),
                         torch.cat((one.T, chi.new_zeros(1, 1)), dim=1)))
     # Keep an isolated atom differentiable even at exactly zero CN.
     linear = chi-kcn*cn/(cn.clamp_min(1.e-30).sqrt()+1.e-14)
@@ -23,7 +24,7 @@ def _eeq(r, charge, chi, kcn, gamma, width, cn):
     if not float((matrix@result-rhs).detach().abs().max()) <= 1.e-9:
         raise RuntimeError('inaccurate GFN0 charge-equilibration solve')
     q = result[:-1]
-    return q, q@(.5*(j@q)+linear)
+    return q, q@(.5*(j@q)+linear), matrix
 
 
 def _pair_factors(numbers):
@@ -37,7 +38,8 @@ def _pair_factors(numbers):
 class Model0:
     """Geometry-dependent GFN0 terms, with two independent EEQ systems."""
 
-    def __init__(self, basis, numbers, xyz, parameters, device, *, deriv=False):
+    def __init__(self, basis, numbers, xyz, parameters, device, *, solvent=None,
+                 state='gsolv', deriv=False):
         self.gfn = 0
         self.basis = basis
         self.element, self.bond_coeff = parameters
@@ -57,13 +59,23 @@ class Model0:
         self.en = self.atoms('electronegativity')
         charge = basis.mol.charge
         self.cn, covalent = self._coordination()
-        self.d4_q, _ = _eeq(self.r, charge, self.atoms('d4_chi'), self.atoms('d4_kcn'),
-                            self.atoms('d4_gam'), self.atoms('d4_alp'), self.cn)
+        self.d4_q, _, self.d4_kkt = _eeq(
+            self.r, charge, self.atoms('d4_chi'), self.atoms('d4_kcn'),
+            self.atoms('d4_gam'), self.atoms('d4_alp'), self.cn)
         self.classical = {'repulsion': self._repulsion(), 'short_range': self._short_range(),
                           'dispersion': self._d4(covalent)}
-        self.q, self.classical['electrostatic'] = _eeq(
+        self.solvent = reaction = None
+        if solvent is not None:
+            from ._gfn_alpb import ALPB
+            from .gfn0_data import solvent_parameters
+            self.solvent = alpb = ALPB(self, solvent, state, parameters=solvent_parameters(solvent))
+            reaction = alpb.matrix+torch.diag(2*alpb.hydrogen)
+            self.classical.update(alpb.classical)
+        self.q, self.classical['electrostatic'], self.kkt = _eeq(
             self.r, charge, self.atoms('eeqChi'), self.atoms('eeqkCN'),
-            self.atoms('eeqGam'), self.atoms('eeqAlp'), self.cn)
+            self.atoms('eeqGam'), self.atoms('eeqAlp'), self.cn, reaction)
+        if self.solvent is not None:
+            self.classical.update(self.solvent.energy(self.q))
         self.h = self._hcore(numbers)
 
     def value(self, data):

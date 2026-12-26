@@ -61,7 +61,7 @@ must have parameters for the atoms and solvent.
 
 | backend | gfn | model | derivative |
 |---|---|---|---|
-| `native` | 0 | gas | analytic, CPU or CUDA |
+| `native` | 0 | gas, [`alpb`](M6_GFN0_ALPB.md) | analytic, CPU or CUDA |
 | `native` | 1, 2, with optional spGFN | gas, `alpb` | analytic, CPU or CUDA |
 | `tblite` | 1, 2, with optional spGFN | gas, `alpb`, `ddcosmo` | analytic |
 | `xtb` | 0, 1, 2 | gas | analytic |
@@ -109,7 +109,8 @@ solvent parameters, surface term and shift.
 $[E(R+h)-E(R-h)]/(2h)$ with `step=2e-4` Bohr by default and 6N additional
 single points. Check step dependence and state continuity for each use.
 [GFN0 solvent gradient controls](ORCA7_DISCREPANCIES.md#gfn0-xtb-solvent-gradients)
-explain the guard. The executable runs serially, accepts `scratch=` or
+explain the executable guard. [Native GFN0/ALPB](M6_GFN0_ALPB.md)
+differentiates the full charge response. The executable runs serially, accepts `scratch=` or
 `TMPDIR` and a per-call `timeout=` in seconds, and checks termination,
 convergence, method, spin, electron count, total charge, energy and the
 returned gradient geometry. Use xtb 6.8.0 for the tested output format.

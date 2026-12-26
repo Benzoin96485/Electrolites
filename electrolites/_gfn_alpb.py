@@ -38,7 +38,7 @@ def _cm5(model, coeff):
     return (pairs[z[:, None], z]*torch.exp(-2.474*_BOHR*delta)).sum(1)
 
 
-def _born(model, radius, screen, scale, offset):
+def _descreen(model, radius, screen, offset):
     # Integrate 1/r^4 over each neighbor's descreening sphere outside
     # atom i's own radius. The same limits apply to intersecting spheres.
     r = model.r
@@ -51,8 +51,7 @@ def _born(model, radius, screen, scale, offset):
     keep = (upper > lower) & ~model.eye & (r <= 35/_BOHR)
     shifted = radius-offset*.1/_BOHR
     psi = .5*shifted*torch.where(keep, integral, 0.).sum(1)
-    obc = torch.tanh(psi*(1-.8*psi+4.85*psi.square()))
-    return scale/(1/shifted-obc/radius)
+    return shifted, psi*(1-.8*psi+4.85*psi.square())
 
 
 def _size(model, rad):
@@ -88,17 +87,28 @@ def _surface(model, radius, points=230):
 class ALPB:
     """Molecular P16 kernel, finite-size correction and cavity terms."""
 
-    def __init__(self, model, solvent, state):
-        p = alpb_parameters(model.gfn, solvent)
+    def __init__(self, model, solvent, state, *, parameters=None):
+        p = alpb_parameters(model.gfn, solvent) if parameters is None else parameters
         z = model.z-1
         radius = model.value(p['radii'])[z]/_BOHR
         dielectric, scale, offset = p['alpb'][:3]
         screen = model.value(p['alpb'][3:])[z]
-        self.born = _born(model, radius, screen, scale, offset)
         self.size = _size(model, radius)
-        b = (self.born[:, None]*self.born).sqrt()
         r = model.r.masked_fill(model.eye, 0.)
-        kernel = 1/(r+b*(1+(1.028/16)*r/b)**-16)
+        shifted, x = _descreen(model, radius, screen, offset)
+        if model.gfn == 0 and offset == 0:
+            # In RbH/water tanh(x) rounds to 1. Compute 1/sqrt(B)
+            # directly from 1-tanh(x) = 2/(1+exp(2x)) and scale the
+            # P16 kernel to stay finite in the infinite-radius limit.
+            self.log_born = (.5*scale*radius).log()+torch.logaddexp(2*x, torch.zeros_like(x))
+            self.born = self.log_born.exp()
+            u = (-.5*self.log_born).exp()
+            inverse = u[:, None]*u
+            kernel = inverse/(r*inverse+(1+(1.028/16)*r*inverse)**-16)
+        else:
+            self.born = scale/(1/shifted-x.tanh()/radius)
+            b = (self.born[:, None]*self.born).sqrt()
+            kernel = 1/(r+b*(1+(1.028/16)*r/b)**-16)
         beta = .571412/dielectric
         self.matrix = ((1/dielectric-1)/(1+beta))*(kernel+beta/self.size)
         self.cm5 = _cm5(model, p['cm5']) if model.gfn == 1 else 0.

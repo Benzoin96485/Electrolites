@@ -1,4 +1,5 @@
 """Native, non-self-consistent GFN0-xTB. See docs/M6_GFN0.md."""
+from dataclasses import dataclass
 from functools import cached_property
 
 import numpy as np
@@ -9,7 +10,7 @@ from ._gfn_basis import Basis
 from ._gfn0_model import Model0
 from ._gfn_model import _sum_by
 from .gfn import _density, _fermi, _thermal
-from .xtb import _molecule, _positive
+from .xtb import _molecule, _positive, _solvation
 
 # Keep the xTB 6.8.0 convention also for partially occupied degenerate levels.
 _KB = 3.166808578545117e-6
@@ -19,6 +20,20 @@ def _numpy(t):
     return t.detach().cpu().numpy().copy()
 
 
+@dataclass(frozen=True)
+class ChargeStability:
+    """Curvatures (Eh/e²), normalized charge directions and full KKT condition."""
+
+    eigenvalues: np.ndarray
+    directions: np.ndarray
+    condition_number: float
+
+    @property
+    def stable(self):
+        """Whether the charge quadratic is strictly convex at fixed total charge."""
+        return bool(np.all(self.eigenvalues > 0.))
+
+
 class GFN0:
     """GFN0-xTB for a molecular PySCF geometry in double precision.
 
@@ -26,15 +41,18 @@ class GFN0:
     counts. No SCF cycles or spin polarization are involved. At the
     default 300 K, e_tot includes the electronic entropy. The reported
     charges and dipole use EEQ, not the Mulliken populations of the
-    tight-binding eigenvectors. All results use atomic units.
+    tight-binding eigenvectors. Supply a named solvent to include
+    GFN-FF/ALPB in the charge equation. All results use atomic units.
     """
     gfn = 0
     spin_polarized = False
 
-    def __init__(self, mol, *, device='cpu', temperature=300.):
+    def __init__(self, mol, *, device='cpu', temperature=300., solvent=None, state='gsolv'):
         self.mol = mol
         self.device = torch.device(device)
         self.temperature = temperature
+        self.solvent = solvent
+        self.state = state
         self.converged = False
         self.e_tot = None
         self._setup()
@@ -44,6 +62,10 @@ class GFN0:
             raise ValueError('GFN0 requires a common Hamiltonian')
         if self.device.type not in ('cpu', 'cuda'):
             raise ValueError('GFN0 supports CPU and CUDA')
+        self.solvent, state = _solvation('native', 0,
+                                          'alpb' if self.solvent is not None else None,
+                                          self.solvent, self.state)
+        self.state = state or 'gsolv'
         self._kt = _KB*_positive('temperature', self.temperature)
         self.z, self.xyz, self.charge, self.spin = _molecule(self.mol)
         self._params = gfn0_data._parameters(gfn0_data.archive_path())
@@ -52,14 +74,15 @@ class GFN0:
         self.__dict__.pop('_model', None)
 
     def _build(self, deriv=False):
-        return Model0(self.basis, self.z, self.xyz, self._params, self.device, deriv=deriv)
+        return Model0(self.basis, self.z, self.xyz, self._params, self.device,
+                      solvent=self.solvent, state=self.state, deriv=deriv)
 
     @cached_property
     def _model(self):
         return self._build()
 
     def _configuration(self):
-        return self.gfn, self.spin_polarized, self.temperature, self.device
+        return self.gfn, self.spin_polarized, self.temperature, self.device, self.solvent, self.state
 
     def _check(self):
         if not self.converged:
@@ -123,6 +146,23 @@ class GFN0:
     def make_rdm1(self, *, spin_resolved=False):
         self._check()
         return _numpy(self._spin_dm if spin_resolved else self._dm)
+
+    def charge_stability(self, *, dispersion=False):
+        """Check the EEQ quadratic on the constant-charge subspace.
+
+        Use dispersion=True for the separate D4 charge problem. This is
+        an optional dense diagnostic on the host, independent of the band
+        energy. Each row of directions is one neutral transfer mode.
+        An isolated atom has zero such modes.
+        """
+        from scipy.linalg import helmert
+        self._check()
+        if not isinstance(dispersion, bool):
+            raise ValueError('dispersion must be a bool')
+        matrix = _numpy(self._model.d4_kkt if dispersion else self._model.kkt)
+        basis = helmert(len(self.z))
+        values, modes = np.linalg.eigh(basis@matrix[:-1, :-1]@basis.T)
+        return ChargeStability(values, modes.T@basis, float(np.linalg.cond(matrix)))
 
     def dipole(self):
         """EEQ dipole about the Cartesian origin, in e Bohr."""

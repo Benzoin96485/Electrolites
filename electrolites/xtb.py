@@ -257,7 +257,7 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
         executable=None, scratch=None, timeout=None, device='cpu'):
     """Run GFN0/1/2-xTB at the coordinates, charge and spin of a PySCF Mole.
 
-    backend='native' supports gas-phase GFN0 and GFN1/2 on CPU or CUDA.
+    backend='native' supports GFN0/1/2 on CPU or CUDA.
     For GFN1/2, the shell-charge and multipole tolerance is accuracy*1e-8
     (capped at 1e-6). GFN0 uses a direct charge and orbital solve.
     backend='tblite' supports GFN1/2 in process. backend='xtb' runs a
@@ -278,14 +278,13 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
         raise ValueError("executable, scratch and timeout require backend='xtb'")
     if gfn == 0 and (backend == 'tblite' or spin_polarized):
         raise ValueError("GFN0 requires native or xtb, without spin polarization")
-    if gfn == 0 and backend == 'native' and model is not None:
-        raise ValueError("native GFN0 currently requires a gas-phase calculation")
     if not isinstance(spin_polarized, bool) or (spin_polarized and backend == 'xtb'):
         raise ValueError("spin_polarized is a bool and requires tblite or native when enabled")
     if not isinstance(grad, bool) and grad != 'central':
         raise ValueError("grad must be False, True or 'central'")
     solvent, state = _solvation(backend, gfn, model, solvent, state)
-    if grad is True and (model == 'cpcmx' or (gfn == 0 and model) or model == 'cosmo'):
+    if grad is True and (model in ('cpcmx', 'cosmo')
+                         or (backend == 'xtb' and gfn == 0 and model)):
         raise ValueError("no reliable analytic gradient for this model, use grad='central'")
     accuracy = _positive('accuracy', accuracy)
     max_cycle = _integer('max_cycle', max_cycle, 1)
@@ -306,7 +305,8 @@ def run(mol, gfn=2, *, backend='tblite', spin_polarized=False, model=None, solve
                                                             symmetry=False, inplace=False)
             if gfn == 0:
                 from .gfn0 import GFN0
-                mf = GFN0(system, device=device, temperature=temperature).run()
+                mf = GFN0(system, device=device, temperature=temperature,
+                          solvent=solvent, state=state or 'gsolv').run()
             else:
                 from .gfn import GFN
                 mf = GFN(system, gfn, device=device, spin_polarized=spin_polarized,

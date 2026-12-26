@@ -19,7 +19,7 @@ from urllib.request import urlopen
 import numpy as np
 from pyscf.data.elements import ELEMENTS
 
-from .gfn_data import _numbers
+from .gfn_data import _numbers, alpb_name
 
 _URL = 'https://codeload.github.com/grimme-lab/xtb/tar.gz/refs/tags/v6.8.0'
 _SHA256 = '73e3dc7d88b58309f35e7f3eab069cc3999a4211acd2ed98d768ffbd41c5acdf'
@@ -27,7 +27,7 @@ _PREFIX = 'xtb-6.8.0/'
 _BOHR = .529177210904492434
 _FILES = ('src/xtb/gfn0.f90', 'src/xtb/gfn2.f90', 'src/disp/encharges.f90',
           'src/approxrab.f90', 'src/param/atomicrad.f90', 'src/param/covalentradd3.f90',
-          'src/param/paulingen.f90')
+          'src/param/paulingen.f90', 'src/param/vdwradd3.f90')
 
 
 def archive_path():
@@ -70,7 +70,7 @@ def _tables(path):
     with tarfile.open(fileobj=BytesIO(_verified(path.read_bytes())), mode='r:gz') as tar:
         for member in tar:
             name = member.name.removeprefix(_PREFIX)
-            if member.isfile() and name in _FILES:
+            if member.isfile() and (name in _FILES or name.startswith('include/param_alpb_')):
                 text = tar.extractfile(member).read().decode('utf8')
                 out[name] = re.sub(r'!.*', '', text)
     return out
@@ -147,6 +147,20 @@ def parameters():
     return deepcopy(_parameters(archive_path()))
 
 
+def solvent_parameters(name):
+    """GFN-FF/ALPB tables selected by xTB v6.8.0 for GFN0."""
+    name = alpb_name(name)
+    source = _tables(archive_path())
+    text = source[f'include/param_alpb_{name}.fh']
+    block = text.partition(f':: gfnff_alpb_{name} ')[2].partition('type(')[0]
+    values = _numbers(block).reshape(8+3*94)
+    eps, mass, density, scale, probe, shift, offset, _ = values[:8]
+    tension, screen, hbond = values[8:].reshape(3, 94)
+    rad = _array(source['src/param/vdwradd3.f90'], 'vanDerWaalsRadD3', 94)
+    return {'alpb': np.r_[eps, scale, offset, screen], 'cds': np.r_[probe, tension, hbond],
+            'radii': rad, 'shift': (mass, density, shift)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--download', action='store_true', help='fetch the 2 MB xTB archive')
@@ -154,6 +168,7 @@ def main():
     if args.download:
         download()
     parameters()
+    solvent_parameters('water')
     print(f'Checked {archive_path()} ({_SHA256})')
 
 

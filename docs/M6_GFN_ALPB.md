@@ -1,5 +1,9 @@
 # Molecular ALPB in native GFN1, GFN2 and spGFN (A12 and C04)
 
+For the separate, direct [GFN0/ALPB charge model](M6_GFN0_ALPB.md),
+see its derivative controls and isolated-ion conventions.
+
+
 Use the [native solver](M6_GFN.md) with its optional parameter data.
 Install `.[gfn]`, then use `python -m electrolites.gfn_data --download`
 once or point `ELECTROLITES_TBLITE_DATA` at the verified tblite 0.8.0
