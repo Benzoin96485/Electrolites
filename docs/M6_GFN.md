@@ -138,18 +138,22 @@ basis. This is a difference of conventions.
 
 With a symmetric initial density, GFN2 OH can converge with two
 degenerate β orbitals occupied by 0.5 electrons each. The default
-driver tests a small, number-conserving occupation transfer between
-degenerate frontier orbitals. If the free energy decreases it starts
+driver optimizes finite, number-conserving occupation transfers
+within a degenerate frontier group. If the free energy decreases it starts
 a second SCF with separated occupations and requires a lower final
 free energy. `initial_energy` records the original stationary value.
 `resolve_degeneracy=False` retains the first solution. This directional
 test cannot certify stability against arbitrary perturbations.
+Use [`mf.stability()` and `mf.minimum()`](M6_GFN_STABILITY.md) for
+the fixed-spin free-energy curvature, a variational SCF and
+reoptimization along negative modes.
 
 At 300 K the two solutions differ by 0.000282704 Eh. In spGFN2 the
 lower solution has β occupations 0.943645 and 0.056355. Its standard
 gradient is practically identical to that of the symmetric solution.
 At 500 K both starts converge to the symmetric state. The separate
 temperature scan brackets the change between 475 and 500 K.
+The oxygen 2p analysis gives a limiting temperature of 476.408 K.
 The lower solution reproduces ORCA 7.0.0. tblite 0.8.0 with its
 standard guess reaches the symmetric solution on this input. A
 small SCF residual or agreement of the gradient alone cannot
