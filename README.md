@@ -235,7 +235,9 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [MOIST continuum models](docs/M3_MOIST.md) | `moist` [E] | Eight models on the SvdW-DROP cavity, GSOLV and gradients |
 | [openCOSMO-RS](docs/M6_COSMORS.md) | `cosmors` [E] | σ-profiles, activity coefficients and solvation free energies of neutral molecules |
 | [GFN-xTB and solvation](docs/M6_XTB.md) | `xtb.run(mol)` [E] | CPU tblite or external xtb, GFN0/1/2 and spGFN1/2, ALPB, ddCOSMO and CPCM-X. Analytic or explicit numerical gradients |
-| [MNDO, AM1 and PM3](docs/M6_NDDO.md) | `nddo.NDDO(mol, method).run()` [G] | RHF and UHF, OpenMOPAC and ORCA 7 parameter sets, analytic first derivatives |
+| [MNDO, AM1 and PM3](docs/M6_NDDO.md) | `nddo.NDDO(mol, method).run()` [E] | RHF/UHF, OpenMOPAC and ORCA 7 parameter sets, analytic SCF gradients, CIS and MP2 |
+| [ZNDDO/1 and /2](docs/M6_ZNDDO.md) | `znddo.ZNDDO(mol, method).run()` [E] | Two-centre Slater Coulomb tensors, RHF/UHF, analytic SCF gradients, stability, CIS and MP2 |
+| [CNDO, INDO and ZINDO](docs/M6_NDO.md) | `ndo.NDO(mol, method).run()` [E] | /1, /2 and /S, RHF/UHF, analytic SCF gradients, CIS and MP2, CPU and CUDA |
 | [DRACO radii](docs/M6_DRACO.md) | `draco` [E] | Dynamic radii with gradients for DROP and iSwiG cavities. The user supplies the parameters |
 | [Hydrostatic pressure](docs/M3_PRESSURE.md) | `pressure` [E] | pV and GOSTSHYP energies and gradients |
 

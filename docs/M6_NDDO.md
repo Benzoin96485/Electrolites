@@ -13,7 +13,15 @@ mf = NDDO(mol, "AM1", profile="orca7").run()
 print(mf.e_tot, mf.scf_summary)  # Eh
 print(mf.gradient())            # Eh/bohr
 print(mf.charges(), mf.spin_square())
+print(mf.stability().curvature)
+print(mf.cis(3).energies, mf.mp2().e_corr)
 ```
+
+The [shared valence solver](M6_NDO.md#scf-states-and-correlated-properties)
+also supports occupation tracking, stability, spin-conserving CIS and
+canonical MP2 energies. Direct determinant checks cover RHF and UHF.
+See the [MP2 comparison limitation](M6_NDO.md#mp2-program-termination)
+before using external outputs as references.
 
 Only coordinates, element identities, charge and spin enter from the
 molecule. The basis consists of one 1s function on H and one valence s,p

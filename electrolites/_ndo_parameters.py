@@ -292,6 +292,8 @@ def parameters(symbol, method, overrides=None):
                 continue
             if key not in table:
                 raise ValueError(f'invalid parameter for {method} {symbol}: {name!r}')
+            if key.startswith('beta') and table[key] >= 0 and value < 0:
+                raise ValueError('beta parameters use the positive convention')
             if key.startswith(('g', 'f')) and value < 0:
                 raise ValueError('repulsion parameters must be non-negative')
             table[key] = float(value)

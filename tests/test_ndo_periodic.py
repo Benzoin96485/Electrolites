@@ -91,7 +91,11 @@ def test_element_and_parameter_boundaries():
     with pytest.raises(ValueError, match='no NDO parameters'):
         parameters('Ca', 'INDO/2')
     assert parameters('I', 'INDO/2').core == 7
-    assert parameters('Ca', 'INDO/S').core == 2
+    ca = parameters('Ca', 'INDO/S')
+    assert ca.core == 2
+    assert ca == parameters('Ca', 'INDO/S', {'betas': -2., 'betap': -2.})
+    with pytest.raises(ValueError, match='positive'):
+        parameters('O', 'INDO/S', {'betap': -2.})
     for valence, symbol in enumerate('Y Zr Nb Mo Tc Ru Rh Pd Ag Cd'.split(), 3):
         atom = parameters(symbol, 'ZINDO/1')
         assert (atom.core, atom.nbf) == (valence, 9)

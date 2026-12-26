@@ -78,8 +78,11 @@ $$
  \sum_{m=0}^{\min(l_\mu,l_\nu)} k_{l_\mu l_\nu m} S^{(m)}_{\mu\nu}.
 $$
 
-Here positive $\beta$ values follow the convention of the
+The $\beta$ values follow the positive convention of the
 [manual, Table 3.25](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/semiempirical.html).
+An exception in the reported parameters is Ca in the spectroscopic
+variants, where both s and p use −2 eV. The sign is retained, including
+when repeating these values in a parameter override.
 The radial Slater overlaps use prolate spheroidal coordinates. Analytic
 derivatives include the changes of the σ, π and δ projectors. Rotations
 of complete transverse subspaces avoid a singular local axis on a linear

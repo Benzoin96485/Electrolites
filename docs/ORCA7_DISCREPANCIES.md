@@ -2471,3 +2471,54 @@ energies and then aborts in the second-order Dyson stage. Runs with and
 without a frozen core are affected. The [archive](../benchmarks/data/local_uea_orca7.json)
 retains the diagnostics. [Its parser](../benchmarks/local_uea.py) rejects
 failed and warning-affected cases as numerical references.
+
+## NDO spectroscopic forces, electron counts and CIS roots
+
+On 14 [CNDO/S, INDO/S and ZINDO/S components](M6_NDO.md#reported-spectroscopic-gradients)
+the gradient and the central difference of the program's own energy have
+opposite signs. For ZINDO/S H₂ at 0.74 Å they are +0.61067485 and
+−0.09933739 Eh/bohr, respectively, using a 0.001 bohr displacement.
+The analytic derivative is −0.09933710 Eh/bohr. A separate closed-form
+test varies bond length, charge, resonance and Coulomb parameters. All 72
+reported energies agree within $5\times10^{-13}$ Eh. Reproducing all
+72 printed gradients at this precision requires a different scale in
+the two-centre Coulomb denominator and a 0.01 bohr central quotient.
+See the [three-step controls and formulas](M6_NDO.md#reported-spectroscopic-gradients).
+Even a consistent derivative of this spectroscopic model should not be
+used for geometry optimization.
+
+The [24 Y and Zr controls](M6_NDO.md#electron-count-on-y-and-zr)
+print one fewer valence electron per neutral atom than the integer
+valence implied by a krypton core. Explicit parameter 29 corrects both
+the electron count and the nuclear repulsion. Adjusting only the
+fractional d-shell population does not correct either quantity.
+
+Some [ethylene, formaldehyde and ZrH₄ CIS calculations](M6_NDO.md#cis-root-sets)
+omit low roots that reappear on requesting more states. The largest
+ZrH₄ shift is 0.891980 eV. For semiempirical MP2, the
+[39 LEANSCF terminations](M6_NDO.md#mp2-program-termination) on this
+installation give no comparison energies.
+
+[Main archive](../benchmarks/data/ndo.json) · [4d controls](../benchmarks/data/ndo_periodic.json) ·
+[Parameter controls](../benchmarks/data/ndo_custom.json) · [Replay](../benchmarks/ndo.py)
+
+## ZNDDO stationary states, spectra and spin diagnostics
+
+For [linear ZnH₂ at 1.51 Å](M6_ZNDDO.md#inverted-occupations-and-insufficient-scf-convergence),
+the `VeryTightSCF` ZNDDO/1 solution has an inverted gap of −0.009299 Eh.
+A direct symmetric occupied–virtual rotation confirms negative curvature
+of −1.336953 Eh/rad². With `ConvCheckMode 0` ORCA finds a state
+0.356935315 Eh lower. A reported stationary solution needs a separate
+occupation and stability check.
+
+For [doublet OH](M6_ZNDDO.md#cis-and-spin-diagnostics), the four ZNDDO/1
+CIS spin expectations include −0.665466 and all lie below 0.75. This is
+incompatible with $\langle S^2\rangle=M_S(M_S+1)+\|S_+\Psi\|^2$.
+An explicit determinant expansion agrees with the native spin calculation
+to $10^{-13}$, while the excitation energies agree with ORCA to
+$4\times10^{-7}$ Eh. For FeCl₂, increasing the requested root count
+from 16 to 40 changes the lowest four roots. A full 122-root comparison
+and dense CIS confirm the lower set.
+
+[Observed outputs and inputs](../benchmarks/data/znddo.json) ·
+[Replay](../benchmarks/znddo.py) · [Independent checks](../tests/test_znddo.py)
