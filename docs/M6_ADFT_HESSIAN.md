@@ -156,7 +156,7 @@ the 144 displaced-gradient records, center energies, elements, atom
 order and coordinates. The XFit/3 primitive exponents are from the
 corresponding [ground-state case](../benchmarks/data/adft_orca7.json).
 
-Absolute maxima over all six molecules are shown below. Extrapolation
+Absolute maxima over all six cases are shown below. Extrapolation
 combines the two central stencils as $(4D_h-D_{2h})/3$. The independent
 local test uses every Cartesian direction. It reconverges the SCF at
 $\pm0.001$ and $\pm0.002$ bohr, evaluates analytical first gradients
@@ -181,6 +181,48 @@ element-dependent-alpha test uses the second derivative of the total
 SCF energy along a general direction (five-point stencil, 0.004 bohr).
 It checks the corresponding projected force constant within
 $2\times10^{-7}$ Eh/bohr² without using gradients in the stencil.
+
+### Mass weighting and infrared observables
+
+The benchmark also preserves the atomic masses and all 32 internal
+mode records from the same twelve `.hess` files. At each step there
+are 16 modes across the six calculations. They are positive and
+nondegenerate. These off-equilibrium geometries test derivatives,
+units and index order. Predicting equilibrium spectra would require
+a geometry optimization.
+
+The replay uses PySCF `harmonic_analysis` with the recorded masses in
+amu. After translation and rotation projection, contract each
+mass-normalized Cartesian mode $L_k$ with the dipole derivative matrix
+to get $D_k=L_k^T\mu'$. Let $u$ be the mass of 1 amu in electron masses,
+$a_0$ the Bohr radius in meters and $\epsilon_k$ the vibrational quantum
+in Hartree. The transition dipole in atomic units and integrated
+infrared intensity in km/mol are
+
+$$
+T_k = \frac{D_k}{\sqrt{2u\epsilon_k}},\qquad
+I_k = \frac{\pi\alpha_{\rm fs}^2 N_A a_0}{3000u}\|D_k\|^2 .
+$$
+
+The comparison uses the `Int` column. A single overall sign per mode
+aligns all three transition components before extrapolating each
+observable. H₂ is an IR-inactive control. The other modes check all
+three components, including their relative signs. Maxima below use
+unscaled frequencies and the PySCF physical constants.
+
+| Inputs and reference | Wavenumber, cm⁻¹ | Intensity, km/mol | Largest $T$ component error, au |
+| --- | ---: | ---: | ---: |
+| ORCA tensors vs its printed observables, both steps | 2.57e−4 | 1.35e−5 | 5.01e−7 |
+| Analytical tensors vs ORCA 0.002 bohr | 1.68e−2 | 2.07e−3 | 1.14e−6 |
+| Analytical tensors vs ORCA 0.004 bohr | 6.42e−2 | 6.18e−3 | 1.59e−6 |
+| Analytical tensors vs ORCA extrapolated | 3.39e−3 | 1.73e−3 | 1.47e−6 |
+
+The first row isolates conversion and printed precision from errors
+in the underlying derivatives. Across the set the relative wavenumber
+offset in this control is $5.58\times10^{-8}$. The transition components
+are printed with six decimal places. The largest component error
+in this control exceeds half a print unit by $3.1\times10^{-10}$ au.
+The replay applies no empirical offset or scale correction.
 
 ## Limits and reproduction
 

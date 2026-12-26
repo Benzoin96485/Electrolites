@@ -166,7 +166,8 @@ def test_hessian_guards():
 
 
 def test_numfreq_archive():
-    cases = list(bench.collect(json.loads(bench.ARCHIVE.read_text())))
+    data = json.loads(bench.ARCHIVE.read_text())
+    cases = list(bench.collect(data))
     assert len(cases) == 6
     for name, model, _, _, ref in cases:
         if name == 'water_3':
@@ -176,6 +177,28 @@ def test_numfreq_archive():
             np.testing.assert_allclose(h, ref[:, :9], atol=1.e-6, rtol=0)
             np.testing.assert_allclose(calc.dipole_derivatives.reshape(9, 3),
                                        ref[:, 9:], atol=8.e-6, rtol=0)
+
+            row = data['cases'][f'{name}_{bench.H}']
+            modes = bench.spectrum(mf.mol, h, calc.dipole_derivatives, row['mass'])
+            error = abs(bench.aligned(row, modes)-modes)
+            assert np.all(error <= [.02, .003, 2e-6, 2e-6, 2e-6])
+
+
+def test_internal_mode_archive_checks():
+    data = json.loads(bench.ARCHIVE.read_text())
+    assert sum(len(row['spectrum']) for row in data['cases'].values()) == 32
+    # Eigenvector phases are arbitrary. A single Cartesian reversal or
+    # inconsistent intensity corrupts the archived observable.
+    first = data['cases'][f'water_{bench.H}']['spectrum'][0]
+    first[2:] = [-v for v in first[2:]]
+    assert len(list(bench.collect(data))) == 6
+    first[3] *= -1
+    with pytest.raises(ValueError, match='inconsistent NumFreq spectrum'):
+        list(bench.collect(data))
+    first[3] *= -1
+    first[1] += .01
+    with pytest.raises(ValueError, match='inconsistent NumFreq spectrum'):
+        list(bench.collect(data))
 
 
 def test_gpu_hessian():
