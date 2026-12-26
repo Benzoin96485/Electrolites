@@ -1,0 +1,389 @@
+"""Dyall second-order perturbation theory for a single spin-coupled CSF.
+
+The active electrons are the singly occupied orbitals of a CSF-ROHF. We
+diagonalize each class in its actual span, using the full active Hamiltonian
+even when the CSF is far from a CAS eigenstate. See docs/M5_CSF_ROPT2.md.
+"""
+from functools import lru_cache
+from math import comb
+from numbers import Integral
+import warnings
+
+import numpy as np
+from pyscf import ao2mo, df
+from pyscf.fci import cistring, direct_spin1
+
+from . import csf_rohf
+from ._population import array_module, host, real_array
+from .mrpt2_ref import FullSpace, embed_ci
+
+__all__ = ['kernel']
+
+
+def _span(columns, thresh):
+    """Orthogonal basis after removing null directions of the Gram matrix."""
+    q, s, _ = np.linalg.svd(columns, full_matrices=False)
+    return q[:, s*s > thresh]
+
+
+class _Active:
+    """Active FCI Hamiltonian blocks for different numbers of alpha and beta electrons."""
+
+    def __init__(self, h, g, csf):
+        self.h, self.g = h, g
+        self.n = len(csf)
+        self.nelec = (csf.count('+'), csf.count('-'))
+        self.ci = csf_rohf.ci_vector(csf)
+        self.blocks = {}
+
+    def matrix(self, na, nb):
+        k = (na, nb)
+        if k not in self.blocks:
+            size = comb(self.n, na)*comb(self.n, nb)
+            self.blocks[k] = direct_spin1.pspace(self.h, self.g, self.n, k, np=size)[1]
+        return self.blocks[k]
+
+    def internal(self, thresh, cisd_thresh, fallback):
+        """Reference and active single and double excitations at fixed total spin."""
+        h = self.matrix(*self.nelec)
+        ref = self.ci.ravel()
+        self.e0 = float(ref @ h @ ref)
+        if ref.size == 1:
+            return np.zeros(1), np.ones(1), 0, self.ci, False
+        space = FullSpace(self.n, self.nelec)
+
+        def excitations(v):
+            return np.array([space.apply(p, q, v) for p in range(self.n) for q in range(self.n)])
+
+        singles = excitations(self.ci)
+        cols = np.vstack([ref, singles.reshape(-1, ref.size),
+                          excitations(singles).reshape(-1, ref.size)])
+        q = _span(cols.T, thresh)
+        e, u = np.linalg.eigh(q.T @ h @ q)
+        # At a degeneracy the reference weight belongs to the entire
+        # eigenspace. Select the normalized projection onto that space.
+        amp = (ref @ q) @ u
+        idx = np.r_[0, np.flatnonzero(np.diff(e) > 1.e-11)+1]
+        weights = np.zeros_like(e)
+        weights[idx] = np.add.reduceat(amp**2, idx)
+        root = int(np.argmax(weights))
+        failed = weights[root]+1.e-12 < cisd_thresh
+        if failed:
+            reason = f'CISD reference weight {weights[root]:.8f} below cisd_thresh {cisd_thresh}'
+            if fallback == 'error':
+                raise ValueError(reason)
+            warnings.warn(f'{reason}, using the lowest root by request', RuntimeWarning,
+                          stacklevel=3)
+            root = 0
+        end = np.searchsorted(idx, root, side='right')
+        group = slice(root, idx[end] if end < len(idx) else len(e))
+        vec = u[:, root]
+        if weights[root] > 1.e-24:
+            vec = u[:, group] @ amp[group]/np.sqrt(weights[root])
+        return e-self.e0, weights, root, (q @ vec).reshape(self.ci.shape), failed
+
+    def project(self, q, nc, nv):
+        """Q.T H_act Q. H_act conserves every spectator spin occupation.
+
+        Determinants with the same spectators occur in active FCI order in
+        each spin string list. Spectator creation signs cancel within a block.
+        """
+        n = self.n
+        mask = ((1 << n)-1) << nc
+
+        def sectors(ne):
+            other = cistring.make_strings(range(nc+n+nv), nc+ne) & ~mask
+            for x in np.unique(other):
+                yield nc+ne-int(x).bit_count(), np.flatnonzero(other == x)
+
+        s = q.shape[1]
+        dim = comb(nc+n+nv, self.nelec[0]+nc)
+        z = q.reshape(dim, -1, s)
+        result = np.zeros((s, s))
+        for na, ia in sectors(self.nelec[0]):
+            for nb, ib in sectors(self.nelec[1]):
+                b = z[ia[:, None], ib].reshape(-1, s)
+                if abs(b).max() > 1.e-14:
+                    result += b.T @ self.matrix(na, nb) @ b
+        return result
+
+
+# For fixed external holes i <= j and particles a <= b, H|0> is a
+# linear combination of E_pq and E_pq E_rs on the reference. The keys
+# below are these strings in application order (rightmost acts first).
+# h includes the closed-shell potential. Place E_uv on the *left* of
+# E_at in Va to absorb the one-body subtraction in the two-body term.
+def _channels(name, same):
+    if name == 'Vi':
+        return ('ti', 'tiuv')
+    if name == 'Va':
+        return ('at', 'uvat')
+    if name == 'Via':
+        return ('ai', 'aitu', 'tiau')
+    if name == 'Vij':
+        return ('tiui' if same else 'tiuj',)
+    if name == 'Vab':
+        return ('atau' if same else 'atbu',)
+    if name == 'Vija':
+        return ('aiti',) if same else ('aitj', 'ajti')
+    if name == 'Viab':
+        return ('aiat',) if same else ('aibt', 'biat')
+    raise KeyError(name)
+
+
+def _model(active, ci, channels, thresh):
+    """Orthonormal Dyall eigenstates for one representative set of spectators."""
+    n = active.n
+    keys = set(''.join(channels))
+    nc, nv = len(keys & set('ij')), len(keys & set('ab'))
+    ref, nelec = embed_ci(ci, nc, n, active.nelec, nc+n+nv)
+    space = FullSpace(nc+n+nv, nelec)
+    ext = dict(i=0, j=1, a=nc+n, b=nc+n+1)
+
+    @lru_cache(maxsize=None)
+    def apply(p, q):
+        return space.apply(p, q, ref)
+
+    vectors, indices = [], []
+    for ops in channels:
+        letters = [s for s in ops if s in 'tuv']
+        idx = (np.indices((n,)*len(letters)).reshape(len(letters), -1)
+               if letters else np.empty((0, 1), int))
+        indices.append(dict(zip(letters, idx)))
+        for row in idx.T:
+            mo = dict(ext, **dict(zip(letters, row + nc)))
+            p, q = mo[ops[0]], mo[ops[1]]
+            col = apply(p, q) if len(ops) == 2 else space.apply(p, q, apply(mo[ops[2]], mo[ops[3]]))
+            vectors.append(col.ravel())
+    raw = np.stack(vectors, axis=1)
+    q = _span(raw, thresh)
+    if q.shape[1] == 0:
+        return None
+    e, u = np.linalg.eigh(active.project(q, nc, nv))
+    return e, (q @ u).T @ raw, indices
+
+
+def _indices(xp, name, same, nc, nv):
+    """Unique external labels for each equality pattern."""
+    cols = {}
+    for count, first, second in ((nc, 'i', 'j'), (nv, 'a', 'b')):
+        if first in name:
+            if second in name and not same:
+                cols[first], cols[second] = xp.triu_indices(count, 1)
+            else:
+                cols[first] = xp.arange(count)
+                if second in name:
+                    cols[second] = cols[first]
+    if name in ('Via', 'Vija', 'Viab'):
+        ni, na = cols['i'].size, cols['a'].size
+        cols = {k: xp.repeat(x, na) if k in 'ij' else xp.tile(x, ni) for k, x in cols.items()}
+    return cols
+
+
+def _external(active, ci, h, g, ec, ev, thresh, gap_tol, batch_size):
+    """All external interactions use only (active+virtual, active+closed) pairs."""
+    xp = array_module(g)
+    n = active.n
+    nc, nv = len(ec), len(ev)
+    eclass, gaps, dimensions = {}, {}, {}
+    # Pure external doubles are the ordinary closed-pair MP2 expression.
+    energy, gap = 0., np.inf
+    if nv and nc:
+        gap = 2*float(ev[0]-ec[-1])
+        step = max(1, batch_size//(nv*nc*nc))
+        for a in range(0, nv, step):
+            d = (ev[a:a+step, None, None, None]+ev[None, None, :, None]
+                 -ec[None, :, None, None]-ec[None, None, None, :])
+            if gap <= gap_tol and float(abs(d).min()) <= gap_tol:
+                raise ValueError('singular Dyall denominator in Vijab')
+            v = g[n+a:n+a+step, n:, n:, n:]
+            energy -= xp.sum(v*(2*v-v.transpose(0, 3, 2, 1))/d)
+    eclass['Vijab'], gaps['Vijab'] = float(energy), gap
+    dimensions['Vijab'] = nc*nv*(nc*nv+1)//2
+    eh = float(ci.ravel() @ active.matrix(*active.nelec) @ ci.ravel())
+    for name in ('Viab', 'Vab', 'Vija', 'Vij', 'Via', 'Va', 'Vi'):
+        energy, gap, dim = 0., np.inf, 0
+        for same in ((False, True) if 'j' in name or 'b' in name else (False,)):
+            cols = _indices(xp, name, same, nc, nv)
+            count = len(next(iter(cols.values())))
+            if not count:
+                continue
+            channels = _channels(name, same)
+            model = _model(active, ci, channels, thresh)
+            if model is None:
+                continue
+            e, w, slots = model
+            e, w = xp.asarray(e-eh), xp.asarray(w)
+            if same and name in ('Vij', 'Vab'):
+                w *= .5
+            dim += len(e)*count
+            slots = [{k: xp.asarray(x)[:, None] for k, x in slot.items()} for slot in slots]
+            for start in range(0, count, batch_size):
+                ext = {k: x[None, start:start+batch_size] for k, x in cols.items()}
+                den = e[:, None]+sum(-ec[x] if k in 'ij' else ev[x] for k, x in ext.items())
+                if float(abs(den).min()) <= gap_tol:
+                    raise ValueError(f'singular Dyall denominator in {name}')
+                gap = min(gap, float(den.min()))
+                outer = {k: x+n for k, x in ext.items()}
+                values = []
+                for ops, slot in zip(channels, slots):
+                    idx = {**outer, **slot}
+                    values.append((h if len(ops) == 2 else g)[tuple(idx[k] for k in ops)])
+                v = w @ xp.concatenate(values, axis=0)
+                energy -= xp.sum(v*v/den)
+        eclass[name], gaps[name], dimensions[name] = float(energy), gap, dim
+    return eclass, gaps, dimensions
+
+
+def _orbitals(mf, mo, nd, pattern, stationarity_tol):
+    """Rebuild CSF energy and gradient. Diagonalize the inactive Fock blocks."""
+    xp = array_module(mo)
+    c = real_array(xp, mo, 'orbitals').copy()
+    nmo = c.shape[1]
+    if not xp.allclose(c.T @ xp.asarray(mf.get_ovlp()) @ c, xp.eye(nmo),
+                       rtol=0., atol=1.e-8):
+        raise ValueError('nonorthonormal CSF orbitals')
+    runs, (_, beta) = csf_rohf.coupling(pattern)
+    edges = np.cumsum([nd, *(k for k, _ in runs)])
+    shells = [slice(i, j) for i, j in zip(edges, edges[1:])]
+    dm = xp.stack([c[:, s] @ c[:, s].T for s in [slice(nd), *shells]])
+    j, k = (xp.asarray(z) for z in mf.get_jk(mf.mol, dm, hermi=1))
+    h = xp.asarray(mf.get_hcore())
+    heff = h+2*j[0]-k[0]
+    fock = heff+j[1:].sum(0)-.5*k[1:].sum(0)
+    ecore = float(mf.energy_nuc())+float(xp.sum(dm[0]*(h+heff)))
+    f = heff+j[1:].sum(0)-.5*xp.einsum('ab,bpq->apq', xp.asarray(beta), k[1:])
+    eref = ecore+.5*float(xp.sum(dm[1:]*(heff+f)))
+    grad = xp.zeros((nmo, nmo))
+    grad[:, :nd] = 2*c.T @ fock @ c[:, :nd]
+    for s, field in zip(shells, f):
+        grad[:, s] = c.T @ field @ c[:, s]
+    residual = 2*float(abs(grad-grad.T).max())
+    if not residual <= stationarity_tol:
+        raise ValueError(f'nonstationary CSF orbitals, gradient residual {residual:.3g}')
+    levels = []
+    for part in (slice(nd), slice(edges[-1], None)):
+        block = c[:, part]
+        if block.shape[1]:
+            e, u = xp.linalg.eigh(block.T @ fock @ block)
+            c[:, part] = block @ u
+            levels.append(e)
+        else:
+            levels.append(xp.empty(0))
+    return c, heff, ecore, eref, residual, *levels
+
+
+def _integrals(mf, c, heff, nd, n, nfrozen, auxbasis):
+    """Transform (pq|rs) for p,r active or virtual, q,s active or closed."""
+    xp = array_module(c)
+    p = c[:, nd:]
+    q = xp.hstack((c[:, nd:nd+n], c[:, nfrozen:nd]))
+    h = p.T @ heff @ q
+    if auxbasis is None:
+        eris = ao2mo.general(mf.mol, (host(p), host(q))*2, compact=False,
+                             max_memory=mf.max_memory)
+    elif xp is np:
+        fitting = df.DF(mf.mol, auxbasis=auxbasis)
+        fitting.max_memory = mf.max_memory
+        eris = fitting.ao2mo((p, q)*2, compact=False)
+    else:
+        from .casscf_gpu import GPUDF
+        factors = GPUDF(mf.mol, auxbasis).lmo(p, q).reshape(h.size, -1)
+        eris = factors @ factors.T
+    return h, xp.asarray(eris).reshape(h.shape*2)
+
+
+def _memory(pattern, nc, nv, batch_size):
+    """Estimate dense matrix and amplitude work in MB before allocating it."""
+    n, na, nb = len(pattern), pattern.count('+'), pattern.count('-')
+
+    def size(holes, particles):
+        m = n+holes+particles
+        return comb(m, na+holes)*comb(m, nb+holes)
+
+    # Active Hamiltonians (each spectator spin sector), determinant
+    # columns, reduced SVD and external work arrays. Integral libraries
+    # maintain additional buffers under their own memory policies.
+    matrices = sum((comb(n, a)*comb(n, b))**2
+                   for a in range(max(0, na-2), min(n, na+2)+1)
+                   for b in range(max(0, nb-2), min(n, nb+2)+1)
+                   if abs(a-na)+abs(b-nb) <= 2)
+    cols = [size(0, 0)*(1+n*n+n**4)]
+    batch = [max(nc*nc*nv, min(batch_size, (nc*nv)**2))]
+    if nc or nv:
+        cols += [max(size(0, 1), size(1, 0))*(n+n**3),
+                 max(size(0, 2), size(2, 0))*n*n]
+        batch += [min(batch_size, max(nc, nv))*(n+n**3),
+                  min(batch_size, max(nc, nv)**2)*n*n]
+    if nc and nv:
+        cols += [max(size(1, 2), size(2, 1))*2*n, size(1, 1)*(1+2*n*n)]
+        batch += [min(batch_size, nc*nv)*(1+2*n*n),
+                  min(batch_size, nc*nv*max(nc, nv))*2*n]
+    return 8.e-6*(2*((nc+n)*(nv+n))**2+matrices+6*max(cols)+6*max(batch))
+
+
+def kernel(mf, reference, *, nfrozen=0, cisd_thresh=.9, cisd_density=False,
+           cisd_fallback='error', auxbasis=None, metric_thresh=1.e-10,
+           gap_tol=1.e-10, stationarity_tol=1.e-5, batch_size=16384):
+    """CSF-ROPT2 on a stationary result of ``csf_rohf.scf``.
+
+    ``nfrozen`` removes the lowest closed Fock levels from external
+    excitations. ``auxbasis`` selects RI for the two-electron integral
+    transformation only. ``cisd_thresh`` is the minimum squared overlap
+    with the CSF for root selection. If it fails, ``cisd_fallback='lowest'``
+    opts into a warning and the lowest CISD root. ``cisd_density=True``
+    uses that internal state in the eight external interaction classes.
+
+    Energies and denominators are in hartree. ``e_cisd`` is the internal
+    correction, ``e_ext`` the sum over ``e_class``. ``cisd_energies`` gives
+    the root shifts relative to the CSF in the active Hamiltonian.
+    ``cisd_weights`` combines degenerate roots at the first root of a group.
+    The returned orbitals are semicanonical in the closed and virtual blocks.
+    """
+    csf_rohf._hartree_fock(mf)
+    if getattr(mf, 'with_df', None) is not None:
+        raise NotImplementedError('use an exact CSF reference and pass auxbasis for RI')
+    pattern = reference['csf']
+    if not isinstance(pattern, str) or set(pattern)-set('+-'):
+        raise ValueError('expected the normalized path from csf_rohf.scf')
+    n = len(csf_rohf._signs(pattern)[0])
+    nd, rem = divmod(mf.mol.nelectron-n, 2)
+    if nd < 0 or rem:
+        raise ValueError('CSF inconsistent with electron count')
+    mo = reference['mo_coeff']
+    if mo.ndim != 2 or mo.shape[0] != mf.mol.nao or mo.shape[1] < nd+n:
+        raise ValueError('expected restricted orbitals in closed, open, virtual order')
+    if not isinstance(nfrozen, Integral) or isinstance(nfrozen, bool) or not 0 <= nfrozen <= nd:
+        raise ValueError('nfrozen must count closed orbitals')
+    if not isinstance(batch_size, Integral) or isinstance(batch_size, bool) or batch_size < 1:
+        raise ValueError('batch_size must be a positive integer')
+    if not 0. <= cisd_thresh <= 1. or not 0. < metric_thresh < 1.:
+        raise ValueError('invalid CISD or metric threshold')
+    if not 0. < gap_tol < np.inf or not 0. < stationarity_tol < np.inf:
+        raise ValueError('invalid denominator or stationarity threshold')
+    if not isinstance(cisd_density, bool) or cisd_fallback not in ('error', 'lowest'):
+        raise ValueError('invalid cisd_density or cisd_fallback option')
+    if n+3 >= 64:
+        raise NotImplementedError('the local determinant strings require fewer than 64 orbitals')
+    work = _memory(pattern, nd-int(nfrozen), mo.shape[1]-nd-n, int(batch_size))
+    if work > mf.max_memory:
+        raise MemoryError(f'CSF-ROPT2 workspace estimate {work:.1f} MB exceeds max_memory')
+    c, heff, ecore, eref, residual, ec, ev = _orbitals(mf, mo, nd, pattern, stationarity_tol)
+    if not abs(eref-reference['e_tot']) < 1.e-7:
+        raise ValueError('reference energy inconsistent with orbitals and CSF')
+    h, g = _integrals(mf, c, heff, nd, n, nfrozen, auxbasis)
+    active = _Active(host(h[:n, :n]), host(g[:n, :n, :n, :n]), pattern)
+    energies, weights, root, ci, failed = active.internal(metric_thresh, cisd_thresh, cisd_fallback)
+    # Eq. 3.117 subtracts the actual SCF energy. RI changes the active
+    # Hamiltonian and hence the zero of its CISD spectrum. A maximum-spin
+    # CSF has no internal correlation step.
+    offset = ecore+active.e0-eref if auxbasis is not None and '-' in pattern else 0.
+    de = float(energies[root])+offset
+    eclass, gaps, dims = _external(active, ci if cisd_density else active.ci,
+                                   h, g, ec[nfrozen:], ev, metric_thresh, gap_tol, batch_size)
+    eext = sum(eclass.values())
+    return dict(e_tot=eref+de+eext, e_ref=eref, e_corr=de+eext, e_ext=eext, e_cisd=de,
+                e_class=eclass, cisd_weight=float(weights[root]), cisd_dimension=len(weights),
+                cisd_ci=ci, cisd_root=root, cisd_weights=weights, cisd_energies=energies,
+                cisd_offset=offset, cisd_fallback_used=failed, residual=residual,
+                min_gap=min(gaps.values()), gaps=gaps, dimensions=dims, mo_coeff=c)
