@@ -251,7 +251,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
 | E01 | UHF/ROHF CCSD and CCSD(T) | M2 | UCCSD, UCCSD(T), then semicanonical ROHF conventions. Check spin blocks, frozen core, and the restricted limit. |
-| E02 | QCISD(T), CCD, BCCD, CEPA, CPF, ACPF, AQCC, pCC, OOCCD, CISD/CISDT | M3, M5 | [CCD, CISD, QCISD(T), CEPA(0), CEPA(1), ACPF and AQCC](M5_CC_FAMILY.md), [pCCSD, BCCD and OOCCD](M5_PCCSD.md) and [CISDT](M5_CC_TRIPLES.md) for RHF and UHF. CPF, NCEPA, NACPF, triples for BCCD and OOCCD, and gradients of the newer methods remain open. |
+| E02 | QCISD(T), CCD, BCCD, CEPA, CPF, ACPF, AQCC, pCC, OOCCD, CISD/CISDT | M3, M5 | [CCD, CISD, QCISD(T), CEPA(0), CEPA(1), ACPF, ACPF/2, NACPF, AQCC and NCEPA/1 to 3](M5_CC_FAMILY.md), [pCCSD, BCCD, BCCD(T) and OOCCD](M5_PCCSD.md) and [CISDT](M5_CC_TRIPLES.md) for RHF and UHF (NCEPA/2 and 3 for RHF). OOCCD(T), CPF, NCPF, and gradients of the newer methods remain open. |
 | E03 | CC2, CC3, CCSDT-n, CCSDT, CCSDTQ | M5 | [CC2, CC3, CCSDT-1/2/3/4 and CCSDT](M5_CC_TRIPLES.md) energies. CCSDTQ and gradients remain open. |
 | E04 | Analytic CC and CEPA gradients | M2, M5 | RCCSD, CCSD(T) and UCC, then the Lagrangian for each higher-order method. Require blocked densities for the scalable implementation. [MP3, MP4, CCD, CISD, QCISD(T), CEPA, ACPF and AQCC gradients](M6_CC_FAMILY_GRAD.md) are available for RHF and UHF. |
 | E05 | CC electric, magnetic and second-order response | M3, M5 | [Static and dynamic CCSD dipole polarizabilities](M3_CC_POLARIZABILITY.md). NMR, EPR and CC2/CC3 response remain open. |
