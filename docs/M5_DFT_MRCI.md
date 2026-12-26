@@ -6,7 +6,7 @@ a separate DFT/MRCI program. The ORCA comparison below covers that exporter.
 The manual recommends a restricted BHLYP calculation with a correlation
 fitting basis and flags this interface as unmaintained.
 
-Electrolites also provides an [independent small-space R2016
+Electrolites also provides an [independent R2016
 solver](../electrolites/dftmrci.py). It accepts the imported files or a
 native BHLYP calculation. The independent numerical comparison for that
 model uses GRaCI.
@@ -210,17 +210,117 @@ requires at least as many reference CSFs as requested roots. Holding
 the other parameters fixed yields nested spaces as the window grows.
 Changing to `r2016_short` changes **both** the fit and the window.
 
-This is a single reference-selection pass from a specified CAS or list.
-It has no iterative reference refinement, perturbative external-space
-correction, spin-orbit mixing or open-shell KS anchor. The implementation
-is intended for small systems, with up to 32 orbitals changing occupation
-and a default `max_det=8000` safety bound. It builds the selected
-Slater–Condon matrix and spin projector on the CPU, and materializes
-the fourth-rank ERI tensor of the changing orbitals. CPU solves use
-dense diagonalization or sparse Lanczos for larger low-root problems.
-`backend='gpu'` offloads the fitted Gram product and a dense symmetric
-eigensolve in addition to the native AO-to-MO transform. Density
-contractions use the host. No timing advantage is assumed.
+The default is a single pass from a specified CAS or list. The optional
+`max_rank` counts electrons promoted above the occupied KS space,
+including in the reference. The reference builder groups each spin
+string by its virtual occupation count before forming compatible
+products. For instance, `max_rank=1` reduces a singlet CAS(20,20)
+from $\binom{20}{10}^2$ determinants to 201 before any SD generation.
+The SD builder visits each distinct one-hole or two-hole occupation
+once, with possible particle additions sorted by orbital energy.
+Moving back into a fully occupied site requires a compensating removal,
+so the resulting configuration was already covered at lower order.
+The strict energy test is repeated on the final occupations with
+accurate summation for near-boundary cases.
+
+### Larger spaces and reference refinement
+
+Install the `selected-ci` extra for the Numba kernels. For example,
+the following computes the six lowest singlets of a slightly distorted
+hexatriene. The benchmark provides geometries and settings for each
+chain length.
+
+```python
+from benchmarks.dftmrci_polyenes import geometry
+
+mol = gto.M(atom=geometry(6), basis='def2-svp')
+mf = dft.RKS(mol, xc='bhandhlyp').density_fit(auxbasis='def2-svp-ri')
+mf.diis_space = 14
+data = io.from_rks(mf.run(conv_tol=1e-11), 'def2-svp-ri')
+settings = dftmrci.Refinement(max_cycles=2, criterion='csf', amplitude=.055)
+states = dftmrci.kernel(data, 6, 6, nroots=6, engine='links', max_det=100_000,
+                       nmo=int((data.mo_energy < 1.).sum()), max_rank=8,
+                       refinement=settings)
+for step in states.history:
+    print(step.nref, step.ncsf, step.reference_weight, step.matched_weight)
+print(states.stop_reason, states.excitation_ev, states.oscillator_strength())
+```
+
+`Refinement()` selects a new reference occupation if its amplitude
+reaches the threshold in any requested root. The default amplitude
+is the Euclidean norm over all CSFs of the occupation, invariant to
+rotations among those CSFs. `criterion='csf'` uses the largest individual
+coefficient magnitude in a genealogical basis and requires the links
+engine. It depends on spin coupling order. If necessary the threshold
+falls to the largest value that retains enough reference CSFs. All
+occupations retain their complete target-spin block. The new reference
+is diagonalized and the energy window applied again. `nested=True`
+keeps all previous references and selected configurations as well,
+including any beyond the new selection limit. Only this nested option
+guarantees nonincreasing ordered Ritz energies between refinements.
+
+After at least one reference update, `target_weight` checks the smallest
+**squared** norm projected onto the current reference among all roots.
+The default is 0.9. `stop_reason` distinguishes reaching this target,
+unchanged or repeated reference lists, exhausting `max_cycles` and the
+default single pass. A stationary list can miss the target. The returned
+roots always follow energy order. Each step records the signed overlap
+matrix between successive determinant expansions and the one-to-one
+assignment maximizing the sum of squared overlaps. Embedding both
+expansions in the full MO basis accounts for signs from inserting a fixed
+occupied orbital between changing ones. `left.overlap(right)` also works
+across engines for two results with the same spin and same `Interface`
+instance. Individual eigenvectors have arbitrary phases. Inspect the
+whole overlap submatrix for a degenerate manifold. The assignment
+diagnoses changes among the computed roots and cannot recover states
+that leave that set.
+
+### Hamiltonian construction and cost
+
+`engine='residue'` uses common $N-1$ and $N-2$ strings, a full four-index
+MO tensor and the numerical spin eigenspace. It supports 32 changing
+orbitals. [`engine='links'`](../electrolites/_dftmrci_links.py) supports
+128 changing orbitals. It couples the ordered unpaired sites sequentially
+using spin one-half Clebsch–Gordan coefficients, rephases the determinants
+to alpha-then-beta order and uses one spin tree per number of open sites.
+The default `auto` prefers this engine above 1,500 determinants or 32
+changing orbitals. To exceed the default `max_det=8000` safety bound,
+raise it explicitly.
+
+The links engine stores two-electron integrals as an orbital-pair Gram
+matrix of dimension $m(m+1)/2$ for $m$ changing orbitals. Same-spin
+replacements hold the other string fixed. Opposite-spin doubles use
+the intersection of the single-replacement lists for both spins with
+the actual determinant list. This includes the exchange between two
+open-shell assignments of the same occupation. Signed one-electron
+links survive even when the Hamiltonian coupling vanishes. They are
+reused for every state and transition density. The algorithm uses
+the [selected-CI](../electrolites/selected_ci.py) bit operations and
+thread pool with multiword occupation strings.
+
+Rows are processed in slabs of complete occupations, normally up to
+256 determinants per slab. The two spin projections are applied before
+retaining a slab. If the reference comprises at least one third of
+the final determinants and both builds use links, its spin-adapted
+matrix and transition lists are reused. The orbital ordering and
+frozen-pair phases are updated. The missing reference-to-external
+block follows from the transpose of the new external rows.
+
+The selected CSF matrix remains in memory in CSR form. With 32-bit
+indices it needs about $12\,\mathrm{nnz}+4(N_\mathrm{CSF}+1)$ bytes.
+Transient slabs, the packed Gram matrix, projectors and transition lists
+add to this. String-neighbour discovery is quadratic in the numbers of
+distinct alpha and beta strings. Large single-occupation spin blocks
+are also expensive and a dense tree above eight million entries is
+rejected. These limits matter independently of the determinant guard.
+For up to 400 CSFs or when at least a third of all roots are requested,
+the solve is dense. Otherwise the CPU uses Lanczos with threaded
+nonzero-balanced row slabs for large matrices. `backend='gpu'`
+offloads the Gram product and the dense or sparse solve to CuPy, in
+addition to the native AO-to-MO transform. Host residuals are checked
+for all returned eigenpairs. Selection, spin adaptation, row construction
+and density contractions use the CPU. There is no perturbative external
+correction, spin-orbit mixing or open-shell KS anchor here.
 
 ### Validation
 
@@ -284,4 +384,109 @@ for folder in "$tight_cases"/ethene*; do
     (cd "$folder" && graci calc.inp > calc.out)
 done
 python benchmarks/dftmrci_graci.py --extract-tight "$tight_cases"
+```
+
+### Polyene controls
+
+The [polyene archive](../benchmarks/data/dftmrci_polyenes.json) contains
+12 six-root runs and five separate GRaCI controls. All use C1,
+def2-SVP, def2-SVP-RI for both fits and the same BHLYP
+convention as above. The [benchmark](../benchmarks/dftmrci_polyenes.py)
+places the last hydrogen 0.04 Å out of plane to avoid exact symmetry.
+All 17 GRaCI runs use the `epshij=1e-12_dp` change above.
+The benchmark applies the 1 Eh virtual cutoff, `max_rank=8` and
+the individual CSF amplitude rule for two-pass calculations.
+
+| Molecule | Initial CAS | Spin | Pass | Reference occupations | Determinants | CSFs | Lowest reference weight |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Butadiene | (6,6) | 0 | 1 | 141 | 7,171 | 2,695 | 0.0143 |
+| Butadiene | (6,6) | 0 | 2 | 31 | 6,461 | 2,426 | 0.9749 |
+| Butadiene | (8,8) | 0 | 1 | 1,107 | 10,860 | 3,981 | 0.9558 |
+| Butadiene | (10,10) | 0 | 1 | 8,927 | 68,599 | 21,289 | 0.9729 |
+| Hexatriene | (6,6) | 0 | 1 | 141 | 24,932 | 8,950 | 0.5682 |
+| Hexatriene | (6,6) | 0 | 2 | 39 | 24,554 | 8,805 | 0.9519 |
+| Hexatriene | (6,6) | 1 | 1 | 121 | 13,554 | 10,529 | 0.5754 |
+| Hexatriene | (6,6) | 1 | 2 | 32 | 14,803 | 11,484 | 0.9511 |
+| Octatetraene | (6,6) | 0 | 1 | 141 | 72,223 | 24,934 | 0.4094 |
+| Octatetraene | (8,8) | 0 | 1 | 1,107 | 70,165 | 24,372 | 0.7100 |
+
+The largest differences across the 12 primary comparisons were
+$7.4\times10^{-13}$ Eh for total energies, $4.7\times10^{-11}$ for
+oscillator strengths and $1.4\times10^{-10}$ a.u. for absolute transition
+dipole components. All CSF and reference occupation counts agree.
+All four second passes have minimum assigned squared overlaps above
+0.9984 with their first-pass states. The small one-pass reference
+weights signal that the initial reference misses important configurations
+despite good solver agreement. Replacing the reference and recomputing the
+window can reduce the selected space even when the initial CAS is larger.
+
+The largest case changes occupations in 76 MOs. The stored sparse
+matrix takes about 444 MiB for 38.8 million entries, compared with
+4.63 GiB for a dense 24,934 by 24,934 float64 matrix. These are matrix
+sizes alone. On a Perlmutter CPU node using four library threads, the
+measured time for selection, assembly and diagonalization was 10.1 s
+for octatetraene (6,6) and 11.9 s for butadiene (10,10). This was a
+single run with warmed Numba kernels, excluding SCF, the initial RI
+transform, I/O and properties. Use `--measure FILE` for per-case counts,
+times and residuals on the current host.
+
+Three implementation details affect reproduction.
+
+* [GRaCI's limits](https://github.com/schuurman-group/graci/blob/255e2c06196709bf2f69bd7557465f32bbea2b4d/graci/dep/bitci/src/common/include/bitglobal.f90#L40-L46)
+  include an excitation rank of eight relative to the base determinant
+  and ten open shells. The [reference generator](https://github.com/schuurman-group/graci/blob/255e2c06196709bf2f69bd7557465f32bbea2b4d/graci/dep/bitci/src/ci/conf_ref/refconf.f90#L234-L245)
+  applies both. In (10,10) the rank limit removes one rank-ten occupation
+  and 25 rank-nine occupations. The latter each choose one remaining
+  electron in five occupied orbitals and one vacancy in five virtuals.
+  Electrolites leaves rank unrestricted by default. Removing
+  `max_rank=8` in the butadiene calculation produces 8,953 reference
+  occupations and 21,315 CSFs. The six low energies still agree with
+  the rank-limited GRaCI values within $3\times10^{-13}$ Eh.
+* [GRaCI's iterative reference solve](https://github.com/schuurman-group/graci/blob/255e2c06196709bf2f69bd7557465f32bbea2b4d/graci/dep/bitci/src/ci/diag_ref/ref_diag.f90#L172-L207)
+  sets its residual tolerance to $10^{-4}$ for reference dimensions above
+  1,200. Across four controls, changing only this tolerance to $10^{-10}$
+  reduces the largest reference energy discrepancy from $1.59\times10^{-8}$
+  to $8.0\times10^{-13}$ Eh. The selected dimensions stay fixed.
+* [The second pass of GRaCI](https://github.com/schuurman-group/graci/blob/255e2c06196709bf2f69bd7557465f32bbea2b4d/graci/interfaces/bitci/mrci_diag.py#L168-L182)
+  uses $10^{-3}$ when deflation is disabled, even with `diag_tol=1e-10`.
+  For butadiene (6,6) the final logged maximum residual is
+  $8.75\times10^{-4}$ and the maximum differences are $1.51\times10^{-6}$
+  Eh in energy and $1.36\times10^{-3}$ in oscillator strength.
+  Changing only `diag_deflate=True` in the input brings the residual
+  to $8.68\times10^{-11}$ and the respective differences to
+  $4.55\times10^{-13}$ Eh and $6.82\times10^{-12}$. Both runs have the
+  same 31 second-pass reference occupations and 2,426 CSFs by count.
+
+[Coefficient selection in GRaCI](https://github.com/schuurman-group/graci/blob/255e2c06196709bf2f69bd7557465f32bbea2b4d/graci/dep/bitci/src/ci/conf_ref/ref_refine.f90#L934-L1015)
+uses individual CSFs. Our default configuration norm can select different
+references. Using `criterion='configuration'` for the hexatriene triplet
+gives 39 updated references and 11,023 CSFs. The minimum reference
+weight reaches 0.9627 and the maximum energy change relative to the
+individual-CSF comparison is $2.37\times10^{-4}$ Eh. Neither selection
+is a subset of the other in general after the window is recomputed.
+The 0.055 threshold, coupling order and two passes suffice
+for the four iterative comparisons here. Automatic threshold relaxation
+and stopping criteria need separate matching in other cases.
+
+[Tests](../tests/test_dftmrci_links.py) verify the genealogical spin
+projectors against the explicit spin operator through ten open sites.
+They compare both Hamiltonian constructions for $S=0,1,2$, embed a
+seven-orbital Hamiltonian across a 64-bit boundary, enumerate SD spaces
+independently and verify the signs when reinserting a fixed occupied MO.
+The GPU regression exercises sparse singlet and triplet solves with
+large dense conversions disabled. On A100, octatetraene (6,6),
+butadiene (10,10) and the second-pass hexatriene triplet (6,6) agreed
+with the six GRaCI total energies within $4.6\times10^{-13}$ Eh.
+The largest host-evaluated residual was $7.9\times10^{-11}$ Eh.
+
+```bash
+python -m pytest -q tests/test_dftmrci_links.py tests/test_dftmrci_gpu.py
+python benchmarks/dftmrci_polyenes.py
+python benchmarks/dftmrci_polyenes.py --case c8_6_0_1 --case c4_10_0_1 --case c6_6_1_2 --gpu
+# Write inputs into three separate groups under a fresh directory
+python benchmarks/dftmrci_polyenes.py --inputs "$tmp"
+# Use the pinned epshij=1e-12_dp build for standard and no_deflation.
+# For reference_tight set tol=1e-10_dp in ci/diag_ref/ref_diag.f90 too.
+# Run graci calc.inp > calc.out in each case folder, then extract.
+python benchmarks/dftmrci_polyenes.py --extract "$tmp"
 ```

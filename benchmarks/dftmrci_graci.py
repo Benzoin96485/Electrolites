@@ -47,8 +47,12 @@ CASES = {
 
 
 def _input(key):
-    spin, roots, ncas, nelec, cutoff, model = CASES[key]
     geom = MOLECULES[key.split('_')[0]]
+    return _template(geom, *CASES[key], ddci2=key.endswith('_ddci2'))
+
+
+def _template(geom, spin, roots, ncas, nelec, cutoff, model, *, ddci2=False,
+              cycles=1, extra=''):
     mol = gto.M(atom=geom, basis=BASIS, verbose=0)
     start = (mol.nelectron-nelec)//2 + 1
     ras = ' '.join(str(i) for i in range(start, start+ncas))
@@ -75,9 +79,9 @@ $dftmrci section
  nstates = [{roots}]
  ras2 = [{ras}]
  ref_prune = False
- refiter = 1
- ddci = {key.endswith('_ddci2')}
- diag_tol = 1e-10
+ refiter = {cycles}
+ ddci = {ddci2}
+ diag_tol = 1e-10{extra}
  mo_cutoff = {cutoff}
 $end
 $transition section
@@ -92,10 +96,14 @@ $end
 
 
 def _extract(folder, key):
-    assert (folder/'calc.inp').read_text() == _input(key)
+    return _read(folder, _input(key))
+
+
+def _read(folder, expected):
+    assert (folder/'calc.inp').read_text() == expected
     out = (folder/'calc.out').read_text()
-    assert 'DFT/MRCI Eigenstates' in out and 'Transition.run' in out
-    ncsf = int(re.search(r'CSF basis dimension:\s+([0-9]+)', out)[1])
+    assert 'DFT/MRCI Eigenstates' in out and 'Transitions, initial state' in out
+    ncsf = int(re.findall(r'CSF basis dimension:\s+([0-9]+)', out)[-1])
     with h5py.File(folder/'calc.chkpt.h5') as data:
         calc = data['Dftmrci.valence']
         trans = data['Transition.spectrum']
