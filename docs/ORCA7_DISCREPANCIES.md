@@ -2404,6 +2404,18 @@ the unscaled X-alpha control, element-dependent exchange potentials,
 a nine-field check of the third derivative, and instructions to replay
 [the numerical archive](../benchmarks/data/adft_orca7.json).
 
+In a separate [TD-ADFT calculation](M6_ADFT_EXCITATION.md), matching
+the occupied window brings 400 excitation energies within 4.37 × 10⁻¹⁰
+Eh over 100 geometries. All four ground-state gradients agree with
+ORCA's own fourth-order differences within 6.55 × 10⁻¹⁰ Eh/bohr.
+All 20 excited-state checks disagree by 0.152–0.355 Eh/bohr. For
+H₂O⁺, the second atom's z component is −0.42113957 Eh/bohr and the
+finite difference is −0.06708888 Eh/bohr. The smallest separation
+from the next root is 0.06331 Eh. The discrepancy persists with a
+full occupied space and with TDA. The reported excited-state total
+includes the excitation energy. The evidence excludes a simple
+extra ground-state Coulomb term for these derivatives.
+
 ## External MRCC launch and integral export
 
 [Replaying 22 missing-program controls](M6_MRCC.md#orca-700-interface-diagnostics)
