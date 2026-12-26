@@ -220,7 +220,8 @@ def test_guards(gfn):
                dict(gfn=2, expansion='shared'), dict(resolve_degeneracy=2)]:
         with pytest.raises(ValueError):
             gfn(m, **kw)
-    for kw in [dict(backend='native', gfn=0), dict(backend='native', executable='xtb'),
+    for kw in [dict(backend='native', gfn=0, spin_polarized=True),
+               dict(backend='native', executable='xtb'),
                dict(backend='tblite', device='cuda')]:
         with pytest.raises(ValueError):
             xtb.run(m, **kw)
