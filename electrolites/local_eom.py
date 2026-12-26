@@ -307,14 +307,14 @@ class Problem:
         if method == 'auto':
             method = 'dense' if space.size <= 64 else 'davidson'
         if method == 'dense':
-            w, l, r = scipy.linalg.eig(self.matrix(space), left=True)
+            w, left_vectors, right_vectors = scipy.linalg.eig(self.matrix(space), left=True)
             idx = np.argsort(w.real)[:nroots]
             if (np.any(abs(w[idx].imag) > 1e-12)
-                    or np.any(abs(r[:, idx].imag) > 1e-9)
-                    or np.any(abs(l[:, idx].imag) > 1e-9)):
+                    or np.any(abs(right_vectors[:, idx].imag) > 1e-9)
+                    or np.any(abs(left_vectors[:, idx].imag) > 1e-9)):
                 raise RuntimeError('complex local EOM root')
             er = el = w[idx].real
-            right, left = r[:, idx].T.real, l[:, idx].T.real
+            right, left = right_vectors[:, idx].T.real, left_vectors[:, idx].T.real
         elif method == 'davidson':
             options = (space, self._diag, nroots, tol, max_cycle, max_space, self.cc.max_memory)
             er, right = _davidson(lambda x: self.action(space, x), *options)

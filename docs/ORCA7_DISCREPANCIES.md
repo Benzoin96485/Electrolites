@@ -2312,3 +2312,20 @@ before producing a PT result, despite an exit status of zero. See the
 [replay instructions](M5_CSF_ROPT2.md#regenerating-the-comparison).
 The N₂ metric sensitivity and optional internal CEPA observations are
 reported separately. Neither establishes an error in ORCA.
+
+## UHF DLPNO IP-EOM Dyson orbitals with frozen core
+
+For NH₂/def2-SVP, compare the same three alpha and three beta Dyson exports
+from ORCA 7.0.0 with all electrons or a frozen N 1s. Project them onto
+ORCA's own localized orbitals, including the frozen orbital. The normalized
+direction overlaps are 0.000425–0.670962. Inserting a zero for the frozen
+core before the active coefficients raises all six to at least 0.9999968.
+The [projections and controls](M3_LOCAL_EOM.md#nh₂def2-svp-and-orca-700)
+support an indexing offset in this export. The adjustment is a diagnostic
+on the saved data only.
+
+An independent change in energies tracks the PNO cutoff. At `TCutPNO=1e-12`,
+6597 of 8062 amplitudes are optimized. At zero, 8061 remain and the
+reported UMP2 truncation correction vanishes. Energy comparisons must
+distinguish these spaces. The water EA test in the same report illustrates
+how changing the number of requested roots can change the selected states.
