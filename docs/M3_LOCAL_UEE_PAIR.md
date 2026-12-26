@@ -12,6 +12,12 @@ prescription has yet to be established.
 provide unrelaxed length-gauge intensities and separate controls for
 the bra and both excited-state projections.
 
+[External determinant estimates](M3_LOCAL_UEE_PAIR_EXTERNAL.md)
+separate the omitted left and right residuals, include strong-pair
+virtual truncation, and report a small effective matrix for the chosen
+root window. Amplitude-based domain growth and root-span comparisons
+are available alongside the original residual ranking.
+
 [CUDA graph replay](M3_LOCAL_EE_GRAPH.md) covers repeated neutral
 contractions, their initialization cost and the device memory budget.
 
