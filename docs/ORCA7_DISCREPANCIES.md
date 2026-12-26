@@ -2797,6 +2797,14 @@ was traced to a flat Boys direction in Electrolites. Refining the
 localization to a maximum restores the ORCA negative curvature and
 the same B selection.
 
+The [2,063 H iterations from the separation series](M5_DLPNO_NEVPT2_H.md#observations-throughout-the-h-iterations)
+distinguish the two effects in the original 79 jobs. For the nine
+controls with empty keys and full PAO coverage the same additive offset
+is present at every step to 2.82e−11 Eh. All 39 controls that need
+diagonal PAO additions already have a different maximum residual
+before the first update. The 31 remaining controls agree throughout
+to 3.70e−11 Eh.
+
 ## DLPNO-NEVPT2 reports a total correction at the iteration limit
 
 ORCA 7.0.0 terminates normally and prints an E₂ in [three quintet
