@@ -282,7 +282,23 @@ def test_excitation_matrices(spin, singlet, frozen):
         assert np.all(solver.converged)
         np.testing.assert_allclose(solver.e, ref[:3], atol=5e-9, rtol=0)
         if singlet:
-            assert np.isfinite(solver.oscillator_strength()).all()
+            reference = solver.oscillator_strength()
+            assert np.isfinite(reference).all()
+        e, xy = solver.dense_kernel(nstates=3)
+        np.testing.assert_allclose(e, ref[:3], atol=1e-10, rtol=0)
+        if singlet:
+            np.testing.assert_allclose(solver.oscillator_strength(), reference,
+                                       atol=5e-8, rtol=0)
+        for value, (x, y) in zip(e, xy):
+            def flatten(t):
+                return np.concatenate([v.ravel() for v in t]) if spin else t.ravel()
+            u, v = flatten(x), flatten(y)
+            assert abs(mf._fac * (u@u-v@v)-1) < 2e-12
+            np.testing.assert_allclose(a@u + b@v, value*u, atol=2e-12, rtol=0)
+            if solver is td:
+                np.testing.assert_allclose(a@v + b@u, -value*v, atol=2e-12, rtol=0)
+            else:
+                assert not v.any()
         with pytest.raises(NotImplementedError, match='excited-state'):
             solver.nuc_grad_method()
 
@@ -317,3 +333,44 @@ def test_reference_checks(name):
     checks, _ = bench.compare(name, cases[name])
     for label, (error, tol) in checks.items():
         assert abs(error) <= tol, label
+
+
+def test_dense_spectrum_guards():
+    mf = solve(gto.M(atom='H 0 0 0;H 0 0 .76', basis='6-31g', verbose=0))
+    td = mf.TDDFT()
+    with pytest.raises(ValueError, match='positive integer'):
+        td.dense_kernel(0)
+    with pytest.raises(ValueError, match='requested'):
+        td.dense_kernel(4)
+    with pytest.raises(ValueError, match='empty'):
+        mf.TDA(frozen=1).dense_kernel(1)
+    with pytest.raises(NotImplementedError, match='symmetry'):
+        mf.TDA().set(wfnsym=1).dense_kernel(1)
+    with pytest.raises(MemoryError, match='max_memory'):
+        mf.TDDFT().set(max_memory=0).dense_kernel(1)
+    mf.mo_energy[0] = mf.mo_energy[-1]
+    with pytest.raises(ValueError, match='nonpositive'):
+        td.dense_kernel(1)
+
+
+def test_orca_excitation_windows():
+    import json
+    from benchmarks import adft_excitation as bench
+
+    archive = json.loads(bench.ARCHIVE.read_text())
+    cases = list(bench.audit(archive))
+    assert len(cases) == 24
+    diff = []
+    for name, row, fd in cases:
+        error = row['gradient'][1][2]-fd
+        if 'roots' not in row:
+            assert abs(error) < 2e-8
+            continue
+        diff.append(abs(error))
+        # A simple extra or missing ground-state J cannot account for this.
+        dj = bench.differences(row['parts']['coulomb'])[2]
+        assert abs(abs(error)-abs(dj)) > 1e-3
+    assert len(diff) == 20 and min(diff) > .15 and max(diff) < .36
+    archive['cases']['cation_td']['windows'][1][0] = 0
+    with pytest.raises(ValueError, match='orbital window'):
+        list(bench.audit(archive))

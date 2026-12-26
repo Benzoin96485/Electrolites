@@ -13,10 +13,91 @@ def excitations(mf, tda, frozen):
     mod = tdscf.rhf if mf._fac == 2 else tdscf.uhf
     td = (mod.TDA if tda else mod.TDHF)(mf)
     td.frozen = frozen
+    td._adft_tda = tda
     return lib.set_class(td, (_TD, type(td)))
 
 
+def _matrix(block):
+    if not isinstance(block, tuple):
+        n = int(np.prod(block.shape[:2]))
+        return block.reshape(n, n)
+    aa, ab, bb = block
+    n, m = (int(np.prod(x.shape[:2])) for x in (aa, bb))
+    cross = ab.reshape(n, m)
+    return np.block([[aa.reshape(n, n), cross], [cross.T, bb.reshape(m, m)]])
+
+
+def _channels(td):
+    """Expose one alpha channel for RHF amplitudes or two channels for UHF."""
+    mf = td._scf
+    c, e, occ = map(np.asarray, (mf.mo_coeff, mf.mo_energy, mf.mo_occ))
+    mask = np.asarray(td.get_frozen_mask())
+    if mf._fac == 2:
+        c, e, occ, mask = c[None], e[None], occ[None], mask[None]
+    return c, e, occ > 0, mask
+
+
+def _matrices(td):
+    """Conservative allocation check for small dense excitation problems."""
+    if not td._scf.converged:
+        raise ValueError('ADFT: SCF convergence required for the response')
+    if td.wfnsym is not None:
+        raise NotImplementedError('ADFT: dense response with symmetry selection')
+    _, _, occ, mask = _channels(td)
+    n = sum(int((o & f).sum()) * int((~o & f).sum()) for o, f in zip(occ, mask))
+    if not n:
+        raise ValueError('ADFT: empty occupied-virtual space')
+    if 12*8*n**2 > 1e6*td.max_memory:
+        raise MemoryError(f'ADFT: dense response workspace exceeds max_memory ({n} pairs)')
+    return tuple(map(_matrix, td.get_ab()))
+
+
+def _spectrum(td, a, b):
+    """Squared-frequency equation for a real local kernel with A-B diagonal."""
+    gap = np.diag(a-b)
+    if np.min(gap) <= 0:
+        raise ValueError('ADFT: nonpositive occupied-virtual gap')
+    if td._adft_tda:
+        e, u = np.linalg.eigh(a)
+    else:
+        root = np.sqrt(gap)
+        e, u = np.linalg.eigh(root[:, None]*(a+b)*root)
+    if e[0] <= 0:
+        raise ValueError('ADFT: unstable excitation problem')
+    if td._adft_tda:
+        return e, u/np.sqrt(td._scf._fac), np.zeros_like(u)
+    e = np.sqrt(e)
+    ratio = root[:, None] / np.sqrt(e)
+    u = u / (2*np.sqrt(td._scf._fac))
+    return e, u*(ratio+1/ratio), u*(ratio-1/ratio)
+
+
 class _TD:
+    def dense_kernel(self, nstates=None):
+        """Solve the complete small TDA or TDDFT problem and keep the lowest roots.
+
+        Uses PySCF's X, Y conventions. This explicit alternative to kernel()
+        refuses a nonpositive spectrum and never filters out unstable roots.
+        """
+        n = self.nstates if nstates is None else nstates
+        if not isinstance(n, (int, np.integer)) or isinstance(n, bool) or n < 1:
+            raise ValueError('ADFT: nstates must be a positive integer')
+        _, _, occ, mask = _channels(self)
+        shapes = [((o & f).sum(), (~o & f).sum()) for o, f in zip(occ, mask)]
+        cuts = np.cumsum([i*a for i, a in shapes])[:-1]
+        e, x, y = _spectrum(self, *_matrices(self))
+        if n > len(e):
+            raise ValueError(f'ADFT: requested {n} states for {len(e)} pairs')
+
+        def unpack(v):
+            parts = tuple(t.reshape(shape) for t, shape in zip(np.split(v, cuts), shapes))
+            return parts[0] if self._scf._fac == 2 else parts
+
+        self.nstates, self.e = n, e[:n].copy()
+        self.xy = [(unpack(x[:, i].copy()), unpack(y[:, i].copy())) for i in range(n)]
+        self.converged = np.ones(n, dtype=bool)
+        return self.e, self.xy
+
     def get_ab(self, mf=None, frozen=None):
         """Explicit A, B for small-system checks and transition analyses.
 
@@ -27,16 +108,13 @@ class _TD:
             raise ValueError('ADFT: use the reference associated with this TD object')
         mf = self._scf
         td = self if frozen is None else self.copy().set(frozen=frozen)
-        mask = td.get_frozen_mask()
         restricted = mf._fac == 2
-        c, e, occ = map(np.asarray, (mf.mo_coeff, mf.mo_energy, mf.mo_occ))
-        if restricted:
-            c, e, occ, mask = c[None], e[None], occ[None], [mask]
+        c, e, occ, mask = _channels(td)
         fit = mf.fit
         o = fit.o.reshape(-1, mf.mol.nao, mf.mol.nao)
         j, x, gap = [], [], []
         for i, f in enumerate(mf.exchange_fit()):
-            io, iv = (occ[i] > 0) & mask[i], (occ[i] == 0) & mask[i]
+            io, iv = occ[i] & mask[i], ~occ[i] & mask[i]
             co, cv = c[i][:, io], c[i][:, iv]
             gap.append(e[i][iv][None, :] - e[i][io][:, None])
             raw = fit.jfit.raw(co, cv)

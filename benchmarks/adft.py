@@ -168,6 +168,33 @@ def _number(text, label):
     return float(re.findall(re.escape(label)+r'\s*:\s*([-+0-9.eE]+)', text)[-1])
 
 
+def excitation_output(path, text, triplet=False):
+    """Read actual inclusive orbital bounds and full-precision excited energies."""
+    if 'ORCA-CIS/TD-DFT FINISHED WITHOUT ERROR' not in text:
+        raise ValueError(f'failed excitation solver in {path}')
+    windows = [list(map(int, m)) for m in re.findall(
+        r'Operator \d+:\s+Orbitals\s+(\d+)\.\.\.\s*(\d+)\s+to\s+(\d+)\.\.\.\s*(\d+)', text)]
+    block = (path/'calc.property.txt').read_text().split('$CIS_Energies')[1].split('$End')[0]
+    e0 = float(re.search(r'&e0 \[&Type "Double"\]\s+(\S+)', block)[1])
+    rows = block.split('&totalEnergy')[1].split('&Mult')[0]
+    values = [float(v)-e0 for v in re.findall(r'^\d+\s+(\S+)$', rows, re.M)]
+    if len(values) != 4*(1+triplet) or abs(e0-_number(text, 'Total Energy')) > 1e-10:
+        raise ValueError(f'inconsistent excitation energies in {path}')
+    printed = re.findall(r'(?m)^STATE\s+\d+:\s+E=\s+([\d.]+) au', text)
+    if len(printed) != len(values) or max(abs(float(a)-b) for a, b in zip(printed, values)) > 5.1e-7:
+        raise ValueError(f'inconsistent printed excitation energies in {path}')
+    return dict(windows=windows, excitation=values[-4:])
+
+
+def frozen_count(mol, windows):
+    """Verify the archive contains only a common occupied core cut on each spin."""
+    occupied = mol.nelec if mol.spin else mol.nelec[:1]
+    ncore = windows[0][0]
+    if windows != [[ncore, n-1, n, mol.nao-1] for n in occupied]:
+        raise ValueError('unexpected TD orbital window')
+    return ncore
+
+
 def extract(folder):
     cases = {}
     for name in (*GROUND, *SCALED, *RPA):
@@ -211,10 +238,8 @@ def extract(folder):
             data = read_hessian(folder/'h2_nV', deck, 'calc.hess')
             row['hessian_upper'] = data['hessian_upper']
         if name in EXCITED:
-            roots = re.findall(r'(?m)^STATE\s+\d+:\s+E=\s+([\d.]+) au', outputs.pop())
-            if len(roots) != 4:
-                raise ValueError(f'expected four excitation energies in {name}')
-            row['excitation'] = list(map(float, roots))
+            row.update(excitation_output(folder/(name+'_nt'), outputs.pop()))
+            frozen_count(molecule(deck), row['windows'])
         cases[name] = row
     return cases
 
@@ -293,10 +318,11 @@ def compare(name, row, backend='cpu'):
     if name in EXCITED:
         # Keep one extra search root. Four alone can stall the unrestricted
         # Davidson solver for the water cation in def2-SVP.
-        td = mf.TDDFT().run(nstates=5, conv_tol=1e-9, max_cycle=120)
+        ncore = frozen_count(mf.mol, row['windows'])
+        td = mf.TDDFT(frozen=ncore).run(nstates=5, conv_tol=1e-9, max_cycle=120)
         if not np.all(td.converged):
             raise RuntimeError(f'{name}: excited states did not converge')
-        checks['excitation'] = abs(td.e[:4]-row['excitation']).max(), 5e-5
+        checks['excitation'] = abs(td.e[:4]-row['excitation']).max(), 3e-7
     if name == 'h2':
         calc = mf.Hessian(step=.005, order=2)
         h = calc.kernel().transpose(0, 2, 1, 3).reshape(6, 6)
