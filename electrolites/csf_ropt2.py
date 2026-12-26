@@ -16,11 +16,12 @@ from pyscf import ao2mo, df
 from pyscf.fci import cistring, direct_spin1
 
 from . import _csf_projection, csf_rohf
+from ._csf_gradient import gradient
 from ._csf_numgrad import numerical_gradient
 from ._population import array_module, host, real_array
 from .mrpt2_ref import FullSpace, embed_ci
 
-__all__ = ['kernel', 'numerical_gradient']
+__all__ = ['kernel', 'gradient', 'numerical_gradient']
 
 
 def _span(columns, thresh):
@@ -186,9 +187,8 @@ def _channels(name, same):
     raise KeyError(name)
 
 
-def _model(active, ci, channels, thresh):
-    """Orthonormal Dyall eigenstates for one representative set of spectators."""
-    n = active.n
+def _terms(n, channels):
+    """Spectator counts and active excitation indices in coupling order."""
     keys = set(''.join(channels))
     nc, nv = len(keys & set('ij')), len(keys & set('ab'))
     ext = dict(i=0, j=1, a=nc+n, b=nc+n+1)
@@ -201,6 +201,13 @@ def _model(active, ci, channels, thresh):
         for row in idx.T:
             mo = dict(ext, **dict(zip(letters, row + nc)))
             terms.append(tuple(mo[k] for k in ops))
+    return nc, nv, terms, indices
+
+
+def _model(active, ci, channels, thresh):
+    """Orthonormal Dyall eigenstates for one representative set of spectators."""
+    n = active.n
+    nc, nv, terms, indices = _terms(n, channels)
     if active.projector == 'sparse':
         if ci is active.ci:
             q, w = _csf_projection.basis(ci, n, active.nelec, nc, nv, terms, thresh,

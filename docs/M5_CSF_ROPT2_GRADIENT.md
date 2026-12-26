@@ -5,8 +5,9 @@ after reoptimizing the CSF-ROHF orbitals at each geometry. It supports
 CISD, a CISD density, [CEPA(0)](M5_CSF_CEPA0.md), frozen cores and the
 exact and RI perturbation integrals of the energy solver. The result is
 a NumPy array in Eh/bohr. This is a numerical derivative for isolated
-molecular states. The analytical nuclear gradient of the CSF-ROHF
-reference alone is available separately as `csf_rohf.gradient`.
+molecular states. For a direct [analytical gradient of the same PT
+model](M5_CSF_ROPT2_ANALYTIC.md), use `csf_ropt2.gradient`. The nuclear
+gradient of the CSF-ROHF reference alone is `csf_rohf.gradient`.
 
 ```python
 from pyscf import gto, scf

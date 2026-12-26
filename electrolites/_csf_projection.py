@@ -186,8 +186,8 @@ def project(h, g, n, nelec, q, nc=0, nv=0):
     return out
 
 
-def correlated(h, g, ci, n, nelec, nc, nv, terms, thresh):
-    """Reduced H and Q.T raw for a CISD density with many occupations.
+def raw_columns(ci, n, nelec, nc, nv, terms):
+    """Excitation columns grouped into allowed spectator spin sectors.
 
     The spectator occupations are still fixed by the class. Stack the
     allowed spectator spin sectors in active determinant order before one
@@ -224,6 +224,15 @@ def correlated(h, g, ci, n, nelec, nc, nv, terms, thresh):
     raw = np.zeros((len(ids), len(terms)))
     for col, (rows, values) in enumerate(_columns(space, ci, n, nc, nelec, strings, terms)):
         np.add.at(raw[:, col], order[np.searchsorted(ids, rows)], values)
+    return raw, blocks
+
+
+def correlated(h, g, ci, n, nelec, nc, nv, terms, thresh):
+    """Reduced H and Q.T raw for a CISD density with many occupations."""
+    result = raw_columns(ci, n, nelec, nc, nv, terms)
+    if result is None:
+        return None
+    raw, blocks = result
     u, s, vt = np.linalg.svd(raw, full_matrices=False)
     keep = s*s > thresh
     if not np.any(keep):
