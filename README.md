@@ -380,6 +380,8 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | GIAO NMR shielding for UHF/UKS, with the GIAO two-electron term on the GPU (also for RKS) | `enable('nmr_uks')` [E], `patch_all()` (`fastnmr`) [G+E] | UKS is 1.6–4.1x faster and RKS 1.4–3.3x faster |
 | NMR spin–spin couplings (DSO, PSO, FC, FC+SD), RHF/RKS | `enable('ssc')` [E] | 16–67x |
 | [NMR shieldings, NICS and spin–spin couplings](docs/M3_NMR.md) | `electrolites.nmr` [E] | RHF/UHF/RKS/UKS including range-separated hybrids and meta-GGA |
+| [Paramagnetic NMR](docs/M3_PNMR.md) | `pnmr` [E] | Shieldings with zero-field splitting from SCF, CAS or user tensors |
+| [NMR spectra](docs/M3_NMR_SPECTRUM.md) | `nmr_spectrum` [E] | Strong coupling, equivalent nuclei and line shapes |
 | [Magnetizability, spin-rotation and rotational g tensors](docs/M3_MAGNETIZABILITY.md) | `magnetizability` [E] | GIAO response for HF, LDA to range-separated hybrids (CPU/GPU) and meta-GGA (CPU) |
 | [EDA-NOCV / ETS](docs/M3_EDA_NOCV.md) | `eda_nocv` [E] | HF/KS with two or more fragments, open shells, counterpoise, NOCV pair energies and cube files |
 | [Polar surface area](docs/M1_POLAR_SURFACE.md) | `polar_surface` [E] | Atomic spheres or an isodensity surface |

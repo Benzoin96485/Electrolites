@@ -222,8 +222,6 @@ The canonical RI-CCSD of ORCA (`UseQROs`) differs from the present canonical lim
 
 * High-spin states, real orbitals, HF references, no ECP, solvent or relativistic Hamiltonian, and
   Boys localization, as for the analytic gradient. No multilevel (fragment) thresholds.
-* With triples, the response of virtual orbitals with equal energies is still incomplete. Use
-  `triples` with care at symmetric geometries.
 * `'unrelaxed'` and `'relaxed'` are not implemented with triples. `'derivative'` accepts
   `triples='t0'` or `'t1'`. The (T) spin density was not tested here beyond the gradient tests.
 * First-order terms only. The spin-orbit contribution to the hyperfine tensor is missing.
