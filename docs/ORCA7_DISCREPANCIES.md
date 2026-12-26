@@ -2715,6 +2715,24 @@ tracks the initial energy sum of 3,351 pairs retaining no PNOs,
 distinguish the two effects and leave their internal cause open.
 Electrolites checks PAO coverage and counts the tail once.
 
+## DLPNO-NEVPT2 isotope dependence and a separate He abort
+
+In [CH₂ and water at 7 Å](M5_DLPNO_NEVPT2_D.md#what-changes-in-orca-at-fixed-nuclei),
+changing just the carbon mass to 13.003355 u changes the ORCA 7.0.0
+correlation energy from −0.295187083037 to −0.295187069351 Eh. Changing
+just oxygen to 17.99916 u gives −0.295187106243 Eh. The CASSCF energy
+and the numbers of screened terms are unchanged. Only the A and D
+corrections move. This small dependence on the choice of mass occurs
+without a finite nuclear mass correction. The optional Electrolites
+D model uses neutral transition densities. Its mass independence
+does not extend to the A compatibility model.
+
+With [one isolated He atom](M5_DLPNO_NEVPT2_D.md#four-atoms-and-an-isolated-h-hole)
+7 Å along z from carbon, ORCA skips two H pairs and stops at
+`qcdomain.cpp:1972`. Setting `TCutDOij 0` restores six pairs and gives
+−0.078817634111 Eh, within $2.4\times10^{-12}$ Eh of the independent local
+calculation. The cause inside ORCA remains open.
+
 ## Semiempirical CIS excited-state gradients
 
 Across [104 isolated positive roots](M6_NDO_CIS_GRAD.md#orca-700-cis-engrad-discrepancy)
