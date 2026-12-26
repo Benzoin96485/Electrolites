@@ -123,7 +123,38 @@ def class_scan():
     )
 
 
-def run(key, method, level, check):
+def timings(result, roots):
+    """Cold call and three repeats in both modes on the same Hamiltonian."""
+    for solver in ("direct", "direct-cuda"):
+        seconds = []
+        errors = []
+        for _ in range(4):
+            t = perf_counter()
+            out = result.diagonalize(roots, ci_solver=solver)
+            seconds.append(perf_counter() - t)
+            errors.append(np.max(abs(out.e_tot - result.e_tot)))
+            for x, y in zip(out.states, result.states, strict=True):
+                np.testing.assert_allclose(
+                    abs(x.coefficients @ y.coefficients), 1, atol=1e-7, rtol=0
+                )
+        np.testing.assert_allclose(errors, 0, atol=1e-10)
+        print(
+            "CI",
+            solver,
+            "first",
+            seconds[0],
+            "repeats",
+            seconds[1:],
+            "median",
+            np.median(seconds[1:]),
+            "max energy change",
+            max(errors),
+            flush=True,
+        )
+
+
+def run(key, method, level, check, cuda=False):
+    solver = "direct-cuda" if cuda else "direct"
     roots = {0: 3, 1: 1}
     if key in ("6-31G", "def2-SVP"):
         anchor = water.reference(key)
@@ -140,7 +171,7 @@ def run(key, method, level, check):
             max_cycle=150,
             diis_space=45,
             algebra="spatial",
-            ci_solver="direct",
+            ci_solver=solver,
             ci_tol=1e-10,
         )
         elapsed = perf_counter() - t0
@@ -148,6 +179,31 @@ def run(key, method, level, check):
             water.load(key, "even")["energy"], water.load(key, "ms1")["energy"][0]
         ]
         print("FCI error in mEh", 1000 * (result.e_tot - ref))
+    elif key == "expanded":
+        if level != "U":
+            raise ValueError("Use level U for expanded formaldehyde")
+        name = "CH2O_def2-TZVP"
+        anchor = spatial.reference(
+            name, json.loads(spatial.DATA.read_text())["systems"][name]
+        )
+        anchor.max_memory = 12000
+        choice = mr_eom.cis_orbitals(anchor, {0: 3, 1: 3}, frozen=2)
+        mc = choice.casci(6, 6)
+        roots = {0: 6, 1: 6}
+        t0 = perf_counter()
+        result = mr_eom.kernel(
+            mc,
+            roots,
+            frozen=2,
+            ci_solver=solver,
+            algebra="spatial",
+            tol=1e-9,
+            ci_tol=1e-9,
+            ccpt=method == "CCPT",
+            diis_space=18,
+        )
+        elapsed = perf_counter() - t0
+        print("Minimum reference weight", min(s.ref_weight for s in result.states))
     else:
         rec = json.loads(spatial.DATA.read_text())["systems"][key]
         mc = spatial.reference(key, rec)
@@ -156,7 +212,7 @@ def run(key, method, level, check):
         if level != "U":
             raise ValueError("Use the U level for the spatial archive")
         t0 = perf_counter()
-        result = spatial.solve(key, mc, method, ci_solver="direct", ci_tol=1e-10)
+        result = spatial.solve(key, mc, method, ci_solver=solver, ci_tol=1e-10)
         elapsed = perf_counter() - t0
         print(
             "ORCA comparison",
@@ -168,6 +224,25 @@ def run(key, method, level, check):
         print("Dense CI seconds, E, CAS, oscillator", dense(result, roots, 17000))
     if check == "lanczos":
         lanczos(result, roots)
+    if check == "timings":
+        timings(result, roots)
+    if check == "host":
+        start = perf_counter()
+        other = result.diagonalize(roots, ci_solver="direct")
+        print("CPU direct CI seconds", perf_counter() - start)
+        de = np.max(abs(other.e_tot - result.e_tot))
+        overlap = min(
+            abs(x.coefficients @ y.coefficients)
+            for x, y in zip(other.states, result.states, strict=True)
+        )
+        df = np.max(
+            abs(
+                mr_eom.properties(other).oscillator_strength
+                - mr_eom.properties(result).oscillator_strength
+            )
+        )
+        print("Max E change", de, "minimum overlap", overlap, "max f change", df)
+        assert de < 1e-10 and overlap > 1 - 1e-7 and df < 1e-7
 
 
 if __name__ == "__main__":
@@ -175,9 +250,10 @@ if __name__ == "__main__":
     p.add_argument("system", nargs="?", default="def2-SVP")
     p.add_argument("--method", choices=("CC", "CCPT"), default="CC")
     p.add_argument("--level", choices=("U", "SXD", "T"), default="U")
-    p.add_argument("--check", choices=("dense", "lanczos"))
+    p.add_argument("--cuda", action="store_true")
+    p.add_argument("--check", choices=("dense", "lanczos", "timings", "host"))
     args = p.parse_args()
     if args.system == "classes":
         class_scan()
     else:
-        run(args.system, args.method, args.level, args.check)
+        run(args.system, args.method, args.level, args.check, args.cuda)

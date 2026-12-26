@@ -405,10 +405,10 @@ def _classes(level, spin, excitations):
 
 
 def _direct(solver, nc, no, tol, cycles):
-    if solver not in ("dense", "direct"):
-        raise ValueError("ci_solver must be 'dense' or 'direct'")
-    options = DirectCI(nc, no, tol, cycles)
-    return options if solver == "direct" else None
+    if solver not in ("dense", "direct", "direct-cuda"):
+        raise ValueError("ci_solver must be 'dense', 'direct' or 'direct-cuda'")
+    options = DirectCI(nc, no, tol, cycles, gpu=solver == "direct-cuda")
+    return options if solver != "dense" else None
 
 
 def _spaces(n, nc, no, ne, roots, level, max_memory, excitations=None, *, direct=None):
@@ -525,6 +525,8 @@ def kernel(
     ci_solver="direct" replaces the final dense eigensolve with spin-projected
     block Davidson. ci_tol bounds every determinant residual in Hartree.
     ci_max_cycle limits its iterations. See result.ci_info per spin.
+    ci_solver="direct-cuda" keeps the Davidson vectors and actions on a
+    CuPy device and verifies the final residuals on the host.
     singular_pt>0 holds low-occupation active T pairs at a projected EKT estimate.
     u_threshold selects active hole pairs for U. The default algebra uses
     explicit sectors for 2 to 6 correlated MOs, direct rank-four traces

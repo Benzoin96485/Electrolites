@@ -141,3 +141,63 @@ python -m benchmarks.mr_eom_direct --level T --check lanczos
 python -m benchmarks.mr_eom_direct CH2O_def2-TZVP --check dense
 python -m benchmarks.mr_eom_direct CH2O_def2-TZVP --method CCPT --check dense
 ```
+
+## CUDA CI and repeat solves
+
+With `ci_solver="direct-cuda"`, CuPy keeps the two CSR directions of
+the spin and pair maps, the pair matrices, and the Davidson vectors on
+one CUDA device. The host builds the maps, diagonalizes the small Ritz
+matrix and checks every converged vector by an independent CPU action
+in the determinant basis. Both direct modes reuse one $S^2$ decomposition
+for each distinct number of singly occupied sites at fixed $M_S$.
+In increasing alpha-string order a doubly occupied spectator contributes
+two exchange signs, so its position cannot change the block. The
+original class and determinant order is retained.
+
+Use a CUDA-matched CuPy installation. Device array storage is checked
+separately against available CUDA and pool memory, with 32-bit sparse
+indices. Library workspace, fragmentation and other processes may
+reduce the largest usable space. A device memory failure raises an
+exception. Amplitude equations, reference construction and properties
+still run on the CPU.
+
+On a Perlmutter A100 node, with three BLAS threads, rediagonalizing the
+same water Hamiltonian and checking overlaps against the initial CPU
+solution gave the following wall times in seconds. Each measurement
+includes the two spin spaces, construction of maps, data transfers and
+host verification. Orbital selection and amplitude solves are excluded.
+"First" is the first call to the timing loop after obtaining the host
+reference, followed by three repeats. The CUDA context starts inside
+its first call.
+
+| CC level | CPU first | CPU median | A100 first | A100 median | max energy difference (Eh) |
+|---|---:|---:|---:|---:|---:|
+| U | 0.545 | 0.544 | 1.956 | 0.311 | 7.11e−14 |
+| T | 6.325 | 6.347 | 2.311 | 0.841 | 8.53e−14 |
+
+The smaller U case costs more on the first GPU call. The T-level
+Lanczos check of the device results gives a maximum independent
+energy difference of $9.95\times10^{-14}$ Eh.
+
+A separate capacity check starts from the formaldehyde def2-TZVP
+geometry in the [spatial comparison](M5_MR_EOM_SPATIAL.md). It selects
+virtual orbitals by CIS with three singlets and three triplets, and
+enlarges the CAS to (6,6) for a U-level CCPT calculation with two frozen
+cores. The final six singlets and six triplets use 40,000 and 25,965
+determinants. For a fixed transformed Hamiltonian, CPU and GPU agree
+within $2.28\times10^{-13}$ Eh and $7.03\times10^{-13}$ in oscillator
+strength. All absolute vector overlaps exceed $1-10^{-12}$. This
+calculation changes the reference from the ORCA benchmark. Its smallest
+final reference weight is only 0.03855. The iterative CC variant with
+18 DIIS vectors still has a T residual of 0.0182 after 100 cycles.
+Neither matching backends nor converged CI establishes the quality of
+this enlarged reference.
+
+```sh
+export OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=3 MKL_NUM_THREADS=3
+python -m pytest -q tests/test_mr_eom_direct*.py
+python -m benchmarks.mr_eom_direct --check timings
+python -m benchmarks.mr_eom_direct --level T --check timings
+python -m benchmarks.mr_eom_direct --level T --cuda --check lanczos
+python -m benchmarks.mr_eom_direct expanded --method CCPT --cuda --check host
+```
