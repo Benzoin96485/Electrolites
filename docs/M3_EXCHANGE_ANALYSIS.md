@@ -14,15 +14,18 @@ so positive $J$ is ferromagnetic.
 ```python
 from pyscf import gto, scf
 from electrolites.exchange import multicenter_exchange, spin_flip
-from electrolites.exchange_analysis import (decompose, magnetic_orbitals, project,
+from electrolites.exchange_analysis import (decompose, generalized_projection,
+                                            magnetic_orbitals, project, recompose,
                                             site_hyperfine, spin_levels)
 
 mol = gto.M(atom='H 0 0 0; H 0 0 2.4; H 2.35 0 1.1', spin=3, basis='def2-svp')
 mf = scf.UHF(mol).run(conv_tol=1e-12)
 centers, spins = [[0], [1], [2]], [.5]*3
 
-calc = multicenter_exchange(mf, centers, spins, keep_states=True)
-levels = spin_levels(calc.fit)            # or spin_levels(spins, J_matrix)
+calc = multicenter_exchange(mf, centers, spins, keep_states=True, stability=True)
+gp = generalized_projection(calc)         # J with computed <S_i . S_j>
+print(calc.fit.couplings, gp.couplings, gp.antiparallel, calc.hessian_minimum)
+levels = spin_levels(calc.fit)            # or spin_levels(gp), spin_levels(spins, J_matrix)
 print(levels.S, levels.energies, levels.total, levels.projection)
 
 a, residual = site_hyperfine(calc, [0, 1, 2])  # (center, nucleus, 3, 3) in MHz
@@ -32,7 +35,9 @@ for state in calc.states:
     m = magnetic_orbitals(state, centers)
     print(m.sigma, m.weights_a, m.weights_b, m.pair_square)
 
-d = decompose(mf, centers, spins)
+r = recompose(mf, centers)                # one unpaired electron per center
+print(r.pairs, r.direct, r.kinetic, r.polarization, r.sum, r.hopping, r.repulsion)
+d = decompose(mf, centers, spins)         # any spin
 print(d.pairs, d.direct, d.kinetic, d.polarization, d.sum)
 
 state, dm0 = spin_flip(mf, [1], final_ms=.5)   # guess for one configuration
@@ -87,39 +92,93 @@ $\sum\sigma_k^2$ of the magnetic pairs, which is their exact contribution to
 $\langle S^2\rangle$. One determinant only shows pairs of centers with
 opposite spins.
 
+## J with computed spin correlations
+
+`multicenter_exchange` uses $\langle\mathbf S_i\cdot\mathbf S_j\rangle=\pm S_iS_j$ (Ising).
+`generalized_projection` is the GP method of Shoji et al. [8]. Parallel spins
+keep $+S_iS_j$. The value $x_{ij}$ for antiparallel spins is one unknown per
+fitted pair. It comes from a least-squares fit of the computed
+
+$$\langle S^2\rangle = \sum_i S_i(S_i+1) + 2\sum_{i<j}\langle\mathbf S_i\cdot\mathbf S_j\rangle + C ,$$
+
+where $C$ is the spin polarization, equal in all states. The energies then give
+
+$$J_{ij}^{GP} = J_{ij}^{Ising}\,\frac{2S_iS_j}{S_iS_j-x_{ij}} .$$
+
+For two centers this is the formula of Yamaguchi. A pair outside the fit keeps
+$-S_iS_j$. `square_residuals` shows how well the model describes $\langle S^2\rangle$, and
+`overlap_square` is $T^2=-(x_{ij}+S_iS_j)/\min(S_i,S_j)$. The high-spin energy and all
+fitted energies are the same in both forms, so only $J$ and the levels change.
+
 ## Decomposition of J
 
-The steps are those of section 5.29 of the ORCA 7 manual, after Coulaud et
-al. [5]. The high-spin ROHF/ROKS orbitals, or the quasi-restricted orbitals of a
+The high-spin ROHF/ROKS orbitals, or the quasi-restricted orbitals of a
 UHF/UKS, define doubly occupied, magnetic (singly occupied) and virtual
-orbitals. The magnetic orbitals are localized and assigned to the centers.
-Each spin configuration then has three energies:
+orbitals. The magnetic orbitals are localized and assigned to the centers. Both
+functions fit the direct exchange $J_0$ to the energies without relaxation (`nopt`)
+and $J_0+\Delta J_{SP}$ to the energies with relaxed nonmagnetic orbitals (`magnetic`).
+These two terms are identical in both. The kinetic term differs.
 
-| key | orbitals that relax |
-|---|---|
-| `nopt` | none |
-| `core` | the magnetic orbitals among themselves |
-| `magnetic` | the doubly occupied orbitals into the virtual space |
+**`recompose`: published method** of David, Ferré and Le Guennic [6], for one
+unpaired electron per center. In the determinant with $b$ reversed only the magnetic
+orbital of $a$ relaxes, $a\cos\theta+b\sin\theta$. All other orbitals are frozen. With
+$\Delta E$ the energy gain and $\alpha=\cos^2\theta$ the weight of the neutral determinant,
 
-For two centers `d.yamaguchi` contains, with $\Delta X = X_{HS}-X_{BS}$,
+$$U=\Delta E\,\frac{2\alpha-1}{\alpha-1},\qquad
+t=\Delta E\sqrt{\frac{\alpha}{1-\alpha}},\qquad
+-\frac{t^2}{U}=\Delta E\,\frac{\alpha}{2\alpha-1},$$
+
+and $\Delta J_{KE}=-t^2/U-t'^2/U'$ with the second term from $b$ relaxing into $a$. The
+code takes $\alpha$ from the overlap with $b$. For these determinants this equals the
+$\langle S^2\rangle$ expression of the article. `kinetic_other` is the same quantity with
+$a$ reversed instead of $b$, and their difference is an error estimate.
+
+**`decompose`: network definition of this module**, for any spin. All magnetic
+orbitals relax among themselves (`core`), and $J_0+\Delta J_{KE}$ is fitted to these energies.
+For two centers `d.yamaguchi` contains the terms of ORCA (manual, section 5.29,
+after Coulaud et al. [5]), with $\Delta X = X_{HS}-X_{BS}$:
 
 $$J_0=-\frac{\Delta E^{nopt}}{\Delta\langle S^2\rangle^{nopt}},\quad
 \Delta J_{KE}=-\frac{\Delta E^{core}}{\Delta\langle S^2\rangle^{core}}-J_0,\quad
 \Delta J_{SP}=-\frac{\Delta E^{magnetic}}{\Delta\langle S^2\rangle^{nopt}}-J_0 .$$
 
-For any number of centers `direct`, `kinetic` and `polarization` come from the
-network fit of the same three sets of energies with nominal spins. This is
-the definition of this module. It is **not** the published multicenter
-recomposition method [6], which we could not check. $J_0$ and $\Delta J_{SP}$ are
-identical in both forms for two centers. $\Delta J_{KE}$ differs because
-$\langle S^2\rangle$ of the `core` state is not nominal. The sum differs from the
-fully relaxed $J$, because the steps are not additive.
+Use `recompose` when every center has $S=1/2$. `decompose` stays in the module for
+two purposes: centers with $S>1/2$, where the published equations do not
+apply, and the comparison with two-center results of ORCA.
+
+Kinetic exchange in cm⁻¹ of both definitions against the effective Hamiltonian
+(des Cloizeaux) of the full CI in the same magnetic orbitals, 6-31G:
+
+| system | pair | CI | `recompose` | `decompose` |
+|---|---|---:|---:|---:|
+| H₃, 2.4 Å | 1-2 | −1102.2 | −1120.0 | −1121.3 |
+| | 1-3 | −605.3 | −605.7 | −610.3 |
+| | 2-3 | −446.2 | −443.9 | −449.1 |
+| H₃, 3.0 Å | 1-2 | −210.3 | −210.2 | −210.9 |
+| | 2-3 | −64.6 | −64.1 | −64.6 |
+| H₄ | 1-2 | −656.8 | −679.1 | −673.0 |
+| | 1-4 (diagonal) | −14.2 | −0.7 | −5.0 |
+| H-He-H-He-H | 1-2 | −314.6 | −316.9 | −316.0 |
+| | 1-3 (outer) | −0.9 | −0.2 | −1.1 |
+
+Neither definition is better for all pairs. $t^2/U$ is of second order. It misses the
+coupling of distant centers through a third one, which the network fit contains in part.
 
 For Hartree-Fock, $J_0$ is exact: $J_{0,ij}=\sum_{t\in i,u\in j}K_{tu}/(4S_iS_j)$, and
-the network model has no residual. The `core` occupation follows the
-overlap with the unrelaxed orbitals. `aufbau` tells whether these are also the
-lowest orbitals. `weights` are the Löwdin populations of the magnetic orbitals on
-their centers. A value below `min_weight` (0.5) is an error.
+the network model has no residual. The steps are not additive, so the sum differs from the
+fully relaxed $J$. The `core` occupation follows the overlap with the unrelaxed
+orbitals. `aufbau` tells whether these are also the lowest orbitals. `weights`
+are the Löwdin populations of the magnetic orbitals on their centers. A value below
+`min_weight` (0.5) is an error.
+
+## Stability
+
+With `stability=True` every determinant, also the high-spin one, continues with the
+[trust-region SCF](M1_TRAH_SCF.md) until the lowest eigenvalue of the internal
+orbital Hessian is not negative (`hessian_minimum`, in Eh). The start vectors contain noise.
+This finds instabilities of another spatial symmetry, which `mf.stability()` of
+PySCF misses for symmetric H₂. A stable state is a local minimum, not necessarily the
+lowest one. `broken_symmetry(..., stability=True)` uses the same function.
 
 ## Validation
 
@@ -207,15 +266,6 @@ python -m pytest -q tests/test_exchange_analysis.py tests/test_exchange_analysis
 - A converged determinant is not tested for stability.
 - No gradients of projected energies.
 
-Not implemented for lack of the articles:
-
-- Multicenter recomposition: David, Ferré, Le Guennic, J. Chem. Theory Comput.
-  19, 157 (2022), [10.1021/acs.jctc.2c01022](https://doi.org/10.1021/acs.jctc.2c01022),
-  theory section (working equations for more than two centers).
-- $J$ of several centers with computed $\langle\mathbf S_i\cdot\mathbf S_j\rangle$: Shoji et al.,
-  Chem. Phys. Lett. 432, 343 (2006),
-  [10.1016/j.cplett.2006.10.023](https://doi.org/10.1016/j.cplett.2006.10.023), theory section.
-
 ## Sources
 
 1. Pantazis et al., Chem. Eur. J. 15, 5108 (2009), [10.1002/chem.200802456](https://doi.org/10.1002/chem.200802456)
@@ -223,9 +273,10 @@ Not implemented for lack of the articles:
 3. Amos, Hall, Proc. R. Soc. A 263, 483 (1961), [10.1098/rspa.1961.0175](https://doi.org/10.1098/rspa.1961.0175)
 4. Neese, J. Phys. Chem. Solids 65, 781 (2004), [10.1016/j.jpcs.2003.11.015](https://doi.org/10.1016/j.jpcs.2003.11.015)
 5. Coulaud et al., J. Chem. Theory Comput. 9, 3429 (2013), [10.1021/ct400305h](https://doi.org/10.1021/ct400305h)
-6. David et al., J. Chem. Theory Comput. 19, 157 (2022), [10.1021/acs.jctc.2c01022](https://doi.org/10.1021/acs.jctc.2c01022)
+6. David et al., J. Chem. Theory Comput. 19, 157 (2023), [10.1021/acs.jctc.2c01022](https://doi.org/10.1021/acs.jctc.2c01022)
 7. Kambe, J. Phys. Soc. Jpn. 5, 48 (1950), [10.1143/JPSJ.5.48](https://doi.org/10.1143/JPSJ.5.48)
+8. Shoji et al., Chem. Phys. Lett. 432, 343 (2006), [10.1016/j.cplett.2006.10.023](https://doi.org/10.1016/j.cplett.2006.10.023)
 
-Sources 1, 2, 5 and 6 were not read. The equations of the decomposition are those
-of the ORCA manual, and the projection formulas follow from the
+Sources 1, 2 and 5 were not read. The equations of the two-center decomposition are
+those of the ORCA manual, and the projection formulas follow from the
 Hamiltonian above.

@@ -29,7 +29,7 @@ import cupy as cp
 from pyscf.data import nist
 from pyscf.lib import logger
 
-from .exchange import _flip_blocks, fit_exchange, multicenter_exchange
+from .exchange import _flip_blocks, fit_exchange, follow_stability, multicenter_exchange
 
 __all__ = ['exchange_couplings', 'flip_guess', 'broken_symmetry',
            'fit_exchange', 'multicenter_exchange']
@@ -69,8 +69,7 @@ def broken_symmetry(mf_hs, flip_atoms, n_flip=None, conv_tol=1e-10,
     electrons (default: all of fragment B's, i.e. ``S_B = n_flip / 2``) are
     flipped; the BS state has ``mol.spin = 2 S_max - 2 n_flip``.  With
     ``stability=True`` both determinants are followed to an internally
-    stable UHF/UKS solution (``mf.stability()`` from
-    ``electrolites.enable('stability')``).
+    stable UHF/UKS solution (``exchange.follow_stability``).
 
     Returns a dict with ``J`` (J1, J2, J3 in cm^-1), ``e_hs``, ``e_bs``,
     ``s2_hs``, ``s2_bs``, ``s_a``, ``s_b``, ``spin_pop_bs`` (Mulliken spin
@@ -84,7 +83,7 @@ def broken_symmetry(mf_hs, flip_atoms, n_flip=None, conv_tol=1e-10,
     if not getattr(mf_hs, 'converged', False):
         _run(mf_hs, None, conv_tol, max_cycle)
     if stability:
-        mf_hs = _follow(mf_hs, conv_tol, max_cycle)
+        mf_hs, _ = follow_stability(mf_hs, conv_tol, max_cycle)
     s_max = .5 * mol.spin
     if n_flip is None:
         _, ms = mulliken_spin_pop(mol, mf_hs.make_rdm1(), mf_hs.get_ovlp(),
@@ -105,7 +104,7 @@ def broken_symmetry(mf_hs, flip_atoms, n_flip=None, conv_tol=1e-10,
     dm0 = flip_guess(mol, mf_hs.make_rdm1(), flip_atoms)
     _run(mf_bs, dm0, conv_tol, max_cycle)
     if stability:
-        mf_bs = _follow(mf_bs, conv_tol, max_cycle)
+        mf_bs, _ = follow_stability(mf_bs, conv_tol, max_cycle)
     s2_hs = float(mf_hs.spin_square()[0])
     s2_bs = float(mf_bs.spin_square()[0])
     j = exchange_couplings(mf_hs.e_tot, mf_bs.e_tot, s2_hs, s2_bs, s_max)
@@ -122,16 +121,3 @@ def broken_symmetry(mf_hs, flip_atoms, n_flip=None, conv_tol=1e-10,
              'J1 %.2f J2 %.2f J3 %.2f cm-1 (H = -2J SA.SB)', out['e_hs'],
              out['e_bs'], s2_hs, s2_bs, j['J1'], j['J2'], j['J3'])
     return out
-
-
-def _follow(mf, conv_tol, max_cycle, steps=5):
-    """Follow internal UHF/UKS instabilities to a stable determinant."""
-    import electrolites
-    electrolites.enable('stability')
-    for _ in range(steps):
-        mo_i, _, stable_i, _ = mf.stability(return_status=True)
-        if stable_i:
-            break
-        dm0 = mf.make_rdm1(mo_i, mf.mo_occ)
-        _run(mf, dm0, conv_tol, max_cycle)
-    return mf
