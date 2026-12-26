@@ -1,4 +1,4 @@
-"""Small-space multireference EOM-CC and EOM-CCPT spectra (roadmap H09).
+"""Multireference EOM-CC and EOM-CCPT spectra (roadmap H09).
 
     from electrolites import mr_eom
     result = mr_eom.kernel(mc, {0: 3, 1: 1}, level='U')
@@ -21,8 +21,10 @@ from ._mr_eom_algebra import Algebra
 from ._mr_eom_properties import Properties, density, properties, state_interaction
 from ._mr_eom_selection import Selection, SelectionBlock, check_space, choose
 from ._mr_eom_spaces import project
+from ._mr_eom_wide import hamiltonian as _wide_hamiltonian
 from ._mr_eom_steps import Step, Transform
 from ._mr_eom_traces import TracedAlgebra
+from ._mr_eom_spatial import SpatialAlgebra
 from ._population import host, real_array
 from .mrci import _internal_matrix
 
@@ -191,6 +193,10 @@ def _solver_memory(n, nao, no, ncas, algebra):
     # has at most binom(j,i)^2 ways to strip spectators from each row.
     # Reserve 8-byte values + 4-byte indices, including assembly temporaries.
     budget = 12 * 8 * nao**2
+    if algebra == "spatial":
+        # Integrals, density, step results, masks and Jacobi work arrays.
+        # Intermediate contractions are bounded separately in _path.
+        return budget + 8 * (40 * n**4 + 32 * n**2)
     if algebra == "traced":
         # Several triples vectors, at most two expanded spin blocks, and
         # working memory for the direct traces and sparse sector products.
@@ -217,9 +223,9 @@ def _solver_memory(n, nao, no, ncas, algebra):
 
 
 def _backend(n, algebra):
-    if algebra not in ("auto", "traced", "explicit"):
-        raise ValueError("algebra must be 'auto', 'traced' or 'explicit'")
-    if not 2 <= n <= 31:
+    if algebra not in ("auto", "traced", "explicit", "spatial"):
+        raise ValueError("algebra must be 'auto', 'traced', 'explicit' or 'spatial'")
+    if n < 2 or (n > 31 and algebra in ("traced", "explicit")):
         raise ValueError(
             f"MR-EOM requires 2 to 31 unfrozen MOs for 64-bit strings, got {n}"
         )
@@ -228,6 +234,8 @@ def _backend(n, algebra):
             f"Explicit rank-four MR-EOM supports at most 7 unfrozen orbitals, got {n}"
         )
     if algebra == "auto":
+        if n > 16:
+            return "spatial"
         return "explicit" if n <= 6 else "traced"
     return algebra
 
@@ -395,8 +403,12 @@ def _spaces(n, nc, no, ne, roots, level, max_memory, excitations=None):
 def _diagonalize(spaces, constant, h1, eri):
     states, dimensions, cas = [], {}, {}
     for spin, nr, det, masks, u, reference_dim in spaces:
-        h = _internal_matrix(det, len(h1), h1, eri)
-        sub = (u.T @ (h @ u)).toarray()
+        if len(h1) > 31:
+            h = _wide_hamiltonian(det, len(h1), h1, eri)
+            sub = u.T @ (h @ u)
+        else:
+            h = _internal_matrix(det, len(h1), h1, eri)
+            sub = (u.T @ (h @ u)).toarray()
         dimensions[spin] = len(sub)
         cas[spin] = np.linalg.eigvalsh(sub[:reference_dim, :reference_dim]) + constant
         e, v = np.linalg.eigh(sub)
@@ -447,8 +459,9 @@ def kernel(
     Use 1 for plain Jacobi. A larger space can help slowly converging SXD.
     singular_pt>0 holds low-occupation active T pairs at a projected EKT estimate.
     u_threshold selects active hole pairs for U. The default algebra uses
-    explicit sectors for 2 to 6 correlated MOs and direct rank-four traces
-    above that. Force 'explicit' (up to 7 MOs) or 'traced' for cross-checks.
+    explicit sectors for 2 to 6 correlated MOs, direct rank-four traces
+    for 7 to 16 and spatial tensor products above 16. Force 'explicit'
+    (up to 7 MOs), 'traced' or 'spatial' for cross-checks.
     orbital_selection=(core_percent, virtual_percent) enables the first-order
     selection before the transform and EOM memory checks.
     """
@@ -522,7 +535,12 @@ def kernel(
     algebra = _backend(n, algebra)
     spaces = list(_spaces(n, nc, no, ne, roots, level, mc.max_memory, excitations))
     d, pair = _ensemble(mc, h, w, nc, no)
-    g = TracedAlgebra(n, d, pair, no) if algebra == "traced" else Algebra(n, d, pair)
+    if algebra == "spatial":
+        g = SpatialAlgebra(n, d, pair, nc, no)
+    elif algebra == "traced":
+        g = TracedAlgebra(n, d, pair, no)
+    else:
+        g = Algebra(n, d, pair)
     km = g.normal([np.array([e]), g.one(h), g.two(w)])
     reference = float(km[0][0])
     _check_energy(mc, reference)
@@ -551,8 +569,8 @@ def kernel(
             km = t.adjoint(km, step)
     bare = g.bare(t.symmetrize(km, level, u_input=u_input))
     constant = float(bare[0][0])
-    h1 = bare[1][g.ia]
-    eri = bare[2][g.iab].transpose(0, 2, 1, 3)
+    h1 = g.spatial_one(bare[1])
+    eri = g.spatial_two(bare[2]).transpose(0, 2, 1, 3)
     del g, t
     states, dimensions, cas = _diagonalize(spaces, constant, h1, eri)
     return Result(

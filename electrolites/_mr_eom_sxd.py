@@ -24,10 +24,10 @@ class SXDQuadratic:
 
     def __init__(self, g, km, no):
         o, v = slice(None, no), slice(no, None)
-        f = self.f = km[1][g.ia][o, v]
-        h = self.h = km[2][g.iab[o, o, v, o]]
+        f = self.f = g.spatial_one(km[1])[o, v]
+        h = self.h = g.spatial_two(km[2], (o, o, v, o))
         d = self.d = g.d[o, o]
-        lam = self.lam = g.lambda2[g.iab[o, o, o, o]]
+        lam = self.lam = g.spatial_two(g.lambda2, (o, o, o, o))
         eta = self.eta = np.eye(no) - d
         # Opposite-spin lambda, with its exchange partner for like spins.
         self.u = _contract("wn,rx->wrxn", d, eta) - lam.swapaxes(2, 3)

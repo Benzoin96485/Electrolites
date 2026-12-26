@@ -42,8 +42,8 @@ def _ekt(f, numerator, metric):
     return e, c
 
 
-def _rotate(w, p, h):
-    return np.einsum("abcd,ai,bj,ck,dl->ijkl", w, p, p, h, h, optimize=True)
+def _rotate(w, *matrices):
+    return np.einsum("abcd,ai,bj,ck,dl->ijkl", w, *matrices, optimize=True)
 
 
 def _natural_fock(f, d):
@@ -58,7 +58,7 @@ def _natural_fock(f, d):
 class _Energies:
     def __init__(self, alg, km, nc, no):
         a = slice(nc, no)
-        f = km[1][alg.ia]
+        f = alg.spatial_one(km[1])
         h = alg.projected(km)[a, a]
         p = f[a, a] - h
         d = alg.d[a, a]
@@ -69,22 +69,38 @@ class _Energies:
         self.hole = block_diag(c, i, v)
         self.particle = block_diag(c, b, v)
         self.one = np.r_[ec, ea, ev][:, None] - np.r_[ec, ei, ev]
-        self.two = self.one[:, None, :, None] + self.one[None, :, None, :]
+        self.nc, self.no = nc, no
         self.natural = _natural_fock(f[a, a], d)
         self.virtual = ev, v
         self.ip = (i * ei) @ i.T
 
-    def step(self, r1, r2, m1, m2):
+    def step(self, r1, r2, m1, m2, name=None):
         """Negative inverse zeroth-order denominators applied in the EKT bases."""
         p, h = self.particle, self.hole
         one = np.zeros_like(r1)
         two = np.zeros_like(r2)
-        if np.any(abs(self.one[m1]) < 1e-9) or np.any(abs(self.two[m2]) < 1e-9):
+        if np.any(abs(self.one[m1]) < 1e-9):
             raise ValueError("Degenerate MR-EOM denominator, check the active space")
         if m1.any():
             one[m1] = -(p.T @ r1 @ h)[m1] / self.one[m1]
-        two[m2] = -_rotate(r2, p, h)[m2] / self.two[m2]
-        return p @ one @ h.T, _rotate(two, p.T, h.T)
+        # Both EKT rotations are block diagonal in inactive, active and
+        # virtual orbitals. Transform only the rectangular excitation blocks.
+        blocks = _blocks(self.nc, self.no, name) if name else ((slice(None),) * 4,)
+        for block in blocks:
+            if not r2[block].size:
+                continue
+            a, b, i, j = block
+            gaps = self.one[a, i][:, None, :, None] + self.one[b, j][None, :, None, :]
+            mask = m2[block]
+            if np.any(abs(gaps[mask]) < 1e-9):
+                raise ValueError(
+                    "Degenerate MR-EOM denominator, check the active space"
+                )
+            rot = (p[a, a], p[b, b], h[i, i], h[j, j])
+            work = _rotate(r2[block], *rot)
+            work = np.divide(-work, gaps, out=np.zeros_like(work), where=mask)
+            two[block] = _rotate(work, *(q.T for q in rot))
+        return p @ one @ h.T, two
 
     def singular_t(self, w, null):
         """Solve the projected perturbative equation Q (V + D T) = 0.
@@ -108,29 +124,22 @@ class _Energies:
         )
 
 
+def _blocks(nc, no, name):
+    c, a, o, v = slice(nc), slice(nc, no), slice(no), slice(no, None)
+    if name == "T":
+        return ((v, v, o, o),)
+    if name == "SXD":
+        return ((v, a, c, o), (v, a, a, c), (a, v, o, c), (a, v, c, a))
+    return ((a, a, c, c),)
+
+
 def _masks(n, nc, no, name):
-    c, o, a, v = (
-        np.arange(n) < nc,
-        np.arange(n) < no,
-        np.arange(n) >= nc,
-        np.arange(n) >= no,
-    )
-    a = a & o
-
-    def mask(p, q, i, j):
-        return (
-            p[:, None, None, None] & q[None, :, None, None] & i[None, None, :, None] & j
-        )
-
     m1 = np.zeros((n, n), dtype=bool)
+    m2 = np.zeros((n,) * 4, dtype=bool)
     if name == "T":
         m1[no:, :no] = True
-        m2 = mask(v, v, o, o)
-    elif name == "SXD":
-        half = mask(v, a, c, o) | mask(v, a, a, c)
-        m2 = half | half.transpose(1, 0, 3, 2)
-    else:
-        m2 = mask(a, a, c, c)
+    for block in _blocks(nc, no, name):
+        m2[block] = True
     return m1, m2
 
 
@@ -152,7 +161,7 @@ def _pair_projector(g, nc, no, name, threshold):
         return (lambda w: w), np.empty((0, 0))
     a = slice(nc, no)
     dim = no - nc
-    pair = g.gamma[2][g.iab][a, a, a, a].reshape(dim**2, dim**2)
+    pair = g.spatial_two(g.gamma[2], (a, a, a, a)).reshape(dim**2, dim**2)
     if name == "T":
         # The spin sum is 2 A - A(exchange). A symmetric spatial
         # mode keeps its eigenvalue, an antisymmetric one gets 3x.
@@ -186,32 +195,34 @@ class Transform:
         self.nc, self.no = nc, no
         self.den = _Energies(alg, km, nc, no)
         self.inverse_d = np.linalg.pinv(alg.d, rcond=1e-10, hermitian=True)
-        # The 4p and 3p1h components are held at their bare values.
-        v = np.arange(alg.n) >= no
-        z = v[:, None].astype(int) + v
-        self.preserve = alg.iab[z[:, :, None, None] + z >= 3]
 
-    def _operator(self, one, two):
-        return self.g.bare([np.zeros(1), self.g.one(one), self.g.two(two)])
-
-    def _transform(self, h, one, two, name):
-        op = self._operator(one, two)
-        out = self.g.transformed(h, op, normal_exp=name == "SXD")
-        v = self.preserve
-        out[2][v] = self.h[2][v]
-        out[2] = self.g.two(out[2][self.g.iab])
+    def _transform(self, h, one, two, name, partial=False):
+        out = self.g.action(h, one, two, name, partial)
+        if not partial:
+            # The 4p and 3p1h components are held at their bare values.
+            o, v = slice(self.no), slice(self.no, None)
+            w = self.g.spatial_two(out[2])
+            for block in (
+                (v, v, v, v),
+                (o, v, v, v),
+                (v, o, v, v),
+                (v, v, o, v),
+                (v, v, v, o),
+            ):
+                w[block] = self.g.spatial_two(self.h[2], block)
+            out[2] = self.g.two(w)
         return out
 
     def adjoint(self, km, t):
         """Apply the second transformation with generator -T^dagger."""
         if not t.iterative or t.omitted_pairs:
-            w = km[2][self.g.iab]
+            w = self.g.spatial_two(km[2]).copy()
             w[self.no :, self.no :, : self.no, : self.no] = 0.0
             km = [km[0], km[1], self.g.two(w)]
-        h = self.g.sectors(self.g.bare(km))
+        h = self.g.prepare(km)
         out = self._transform(h, -t.one.T, -t.two.transpose(2, 3, 0, 1), "Td")
         # The decoupled two-virtual blocks do not enter the SXD equations.
-        w = out[2][self.g.iab]
+        w = self.g.spatial_two(out[2])
         w[: self.no, : self.no, self.no :, self.no :] = 0.0
         out[2] = self.g.two(w)
         return out
@@ -230,7 +241,7 @@ class Transform:
         diis_space=14,
     ):
         g = self.g
-        h = g.sectors(g.bare(km))
+        h = g.prepare(km)
         m1, m2 = _masks(g.n, self.nc, self.no, name)
         n1 = m1.sum()
         project, null = _pair_projector(
@@ -240,17 +251,19 @@ class Transform:
         def pack(a, b):
             return np.r_[a[m1], b[m2]]
 
-        one, two = self.den.step(np.zeros_like(g.d), km[2][g.iab], m1, m2)
+        one, two = self.den.step(np.zeros_like(g.d), g.spatial_two(km[2]), m1, m2, name)
         if name == "U":
             two = project(two)
         if name == "T" and null.size and iterative:
             a, v = slice(self.nc, self.no), slice(self.no, None)
             two = project(two)
-            two[v, v, a, a] += self.den.singular_t(km[2][g.iab][v, v, a, a], null)
+            two[v, v, a, a] += self.den.singular_t(
+                g.spatial_two(km[2], (v, v, a, a)), null
+            )
         if not iterative and name == "T" and n1:
-            doubles = self._transform(h, one, two, name)
+            doubles = self._transform(h, one, two, name, partial=g.partial)
             r = g.projected(doubles)
-            one, _ = self.den.step(r, np.zeros_like(two), m1, m2)
+            one, _ = self.den.step(r, np.zeros_like(two), m1, m2, name)
             if ccpt_singles == "orca7":
                 # Empirical ORCA 7.0.0 convention, see docs/M5_MR_EOM.md.
                 a, v = slice(self.nc, self.no), slice(self.no, None)
@@ -276,43 +289,51 @@ class Transform:
             w, o, v = self.nc, slice(None, self.no), slice(self.no, None)
             single = self.no == w + 1 and abs(g.d[w, w] - 0.5) < 1e-12
             if single:
-                fock, interaction = km[1][g.ia], km[2][g.iab]
+                fock, interaction = g.spatial_one(km[1]), g.spatial_two(km[2])
             else:
                 quadratic = SXDQuadratic(g, km, self.no)
-        for it in range(1, maxiter + 1):
-            one[m1], two[m2] = x[:n1], x[n1:]
-            out = self._transform(h, one, two, name)
+
+        def evaluate(partial):
+            out = self._transform(h, one, two, name, partial)
             km_residual = None
             if alternate:
-                r = out[2][g.iab]
+                r = g.spatial_two(out[2])
                 km_residual = float(np.max(abs(r[m2]), initial=0.0))
                 if single:
                     q = single_active_difference(fock, interaction, two, self.nc)
                     r[v, w, o, o] -= q
                     r[w, v, o, o] -= q.swapaxes(1, 2)
+                    if not partial:
+                        c = slice(None, w)
+                        q = closed_creation_difference(fock, interaction, two, self.nc)
+                        r[v, c, o, o] -= q
+                        r[c, v, o, o] -= q.transpose(1, 0, 3, 2)
                 else:
                     q = quadratic.difference(two[v, o, o, o])
                     r[v, o, o, o] -= q
                     r[o, v, o, o] -= q.transpose(1, 0, 3, 2)
                 out[2] = g.two(r)
-            r1, r2 = g.projected(out), project(out[2][g.iab])
+            r1, r2 = g.projected(out), project(g.spatial_two(out[2]))
             err = np.max(abs(pack(r1, r2)), initial=0.0)
+            return out, km_residual, r1, r2, err
+
+        for it in range(1, maxiter + 1):
+            one[m1], two[m2] = x[:n1], x[n1:]
+            partial = g.partial and iterative
+            out, km_residual, r1, r2, err = evaluate(partial)
+            if partial and err < tol:
+                # Assemble the full operator and recheck convergence before
+                # passing it to the next transformation or to the CI solve.
+                out, km_residual, r1, r2, err = evaluate(False)
             if it == 1:
                 initial_residual = float(err)
             if not np.isfinite(err):
                 raise RuntimeError(f"MR-EOM {name} residual diverged")
             if not iterative or err < tol:
-                if alternate and single:
-                    # This unprojected block is needed only by the final operator.
-                    c = slice(None, w)
-                    q = closed_creation_difference(fock, interaction, two, self.nc)
-                    r[v, c, o, o] -= q
-                    r[c, v, o, o] -= q.transpose(1, 0, 3, 2)
-                    out[2] = g.two(r)
                 unprojected = None
                 if null.size:
                     unprojected = float(
-                        np.max(abs(pack(r1, out[2][g.iab])), initial=0.0)
+                        np.max(abs(pack(r1, g.spatial_two(out[2]))), initial=0.0)
                     )
                 return out, Step(
                     name,
@@ -331,7 +352,7 @@ class Transform:
                 )
             if it == maxiter:
                 break
-            ds, dt = self.den.step(r1 @ self.inverse_d, r2, m1, m2)
+            ds, dt = self.den.step(r1 @ self.inverse_d, r2, m1, m2, name)
             x = _diis(history, x, pack(ds, project(dt)), diis_space)
         raise RuntimeError(
             f"MR-EOM {name} did not converge in {maxiter} iterations "
@@ -340,8 +361,8 @@ class Transform:
 
     def symmetrize(self, km, level="SXD", *, u_input=None):
         """Hermitize and impose the vertex symmetry of two-electron integrals."""
-        f = km[1][self.g.ia]
-        w = km[2][self.g.iab]
+        f = self.g.spatial_one(km[1])
+        w = self.g.spatial_two(km[2])
         o, v = slice(None, self.no), slice(self.no, None)
         if u_input is not None:
             if level != "U":
@@ -349,7 +370,8 @@ class Transform:
             # The active exchange block couples 1h to 1p. Average before
             # enforcing Hermiticity and vertex symmetry, outside the solver.
             a, c = slice(self.nc, self.no), slice(None, self.nc)
-            pre = u_input[2][self.g.iab[v, a, a, c]]
+            w = w.copy()
+            pre = self.g.spatial_two(u_input[2], (v, a, a, c))
             w[v, a, a, c] = 0.5 * (pre + w[v, a, a, c])
             w[a, v, c, a] = w[v, a, a, c].transpose(1, 0, 3, 2)
         h = 0.5 * (f + f.T)
