@@ -248,3 +248,13 @@ class _ValenceSCF(lib.StreamObject):
         starts = np.cumsum([0]+[a.nbf for a in self._atoms])
         return np.array([a.core-d.diagonal()[lo:hi].sum()
                          for a, lo, hi in zip(self._atoms, starts, starts[1:])])
+
+    def cis(self, nroots=None, *, singlet=None, dipole='gaussian', frozen=0, nvir=None):
+        """Spin-adapted RHF or spin-conserving UHF valence CIS."""
+        from .ndo_post import cis
+        return cis(self, nroots, singlet=singlet, dipole=dipole, frozen=frozen, nvir=nvir)
+
+    def mp2(self, *, frozen=0, nvir=None):
+        """Canonical valence MP2 correlation energy at the converged density."""
+        from .ndo_post import mp2
+        return mp2(self, frozen=frozen, nvir=nvir)
