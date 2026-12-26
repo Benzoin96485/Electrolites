@@ -2519,6 +2519,20 @@ CPU LibTorch 2.14.1 and successful convergence with 2.12.0 on identical
 input. Reject energies from failed `otool_skala` calls even when a final
 energy line is present.
 
+## Skala displaced SCFs in numerical frequencies
+
+[Eight frequency jobs and twelve independent gradients](M6_SKALA_ORCA_HESSIAN.md)
+isolate a separate effect on H₂O and NH₂. With ORCA 7.0.0, DefGrid2 and
+0.002 bohr displacements, restarting the negative H(1)x points from
+saved orbitals stops after three cycles. The density changes still
+exceed the printed 1e−7 threshold under the default energy-based test.
+The H(1)xx dipole derivatives differ from those of independent EnGrad
+jobs by −0.01707348 and −0.01414102 e. Changing only the convergence
+check to `%scf ConvCheckMode 0 end` reduces the differences to
++7.681e−6 and −2.134e−5 e. Reprojecting the archived tensors matches
+ORCA within 0.0003 cm⁻¹ and 0.000005 km/mol. These controls indicate
+SCF path sensitivity. They give no evidence for a projection error.
+
 ## MR-EOM singles and SXD amplitudes
 
 [The stage comparisons](M5_MR_EOM.md#validation-and-limitations) include
