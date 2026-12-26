@@ -32,6 +32,8 @@ $2\sum(P^{\alpha2}_{ij}+P^{\beta2}_{ij})$ for spin densities.
 2. Eigenvectors of the two-atom blocks above the threshold are bonds (BD), in order of occupancy. A bond is
    accepted if its occupancy is still there after subtraction of the earlier bonds, each atom has a weight of at
    least 1 %, and each hybrid has at least 20 % outside the hybrids already found on its atom.
+   Orbitals with equal occupancies (all bonds of a diatomic molecule, the lone pairs of an ion) are not defined by them.
+   They are made eigenvectors of the mean NAO angular momentum, which separates $\sigma$ from $\pi$.
 3. Missing pairs are filled with the most occupied remaining one-center orbitals.
 4. The hybrids of each atom are orthogonalized symmetrically. The density in the space of the hybrids of a
    bond gives the bond and its antibond (BD*). The rest of each atom gives empty valence (LV) and Rydberg (RY)
@@ -93,7 +95,7 @@ more than three atoms, hybrid directions, complex or periodic densities.
 
 ## Validation
 
-`tests/test_nbo.py` (29 CPU tests, 20 s on 4 threads, and 2 GPU tests) and `python benchmarks/nbo.py`:
+`tests/test_nbo.py` (32 CPU tests, 20 s on 4 threads, and 2 GPU tests) and `python benchmarks/nbo.py`:
 
 | Check | Agreement |
 | --- | --- |
