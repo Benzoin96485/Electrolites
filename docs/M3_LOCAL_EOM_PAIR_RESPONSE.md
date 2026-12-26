@@ -8,6 +8,8 @@ model estimates the missing ground-bra contribution at fixed \(T\)
 and fixed charged roots. It also lets the solver choose virtuals by
 estimated Lambda amplitudes. The basic solver still uses unscaled
 residuals and reports its original properties.
+The [unrestricted variant](M3_LOCAL_UEOM_PAIR_RESPONSE.md) works in
+independent spin determinants and supports neutral strengths as well.
 
 ## Example
 
