@@ -35,6 +35,10 @@ paired roots. The supplied bra retains its own diagnostics. Additional
 bra refinement affects only the ground-bra transition when charged
 or neutral excitation vectors are fixed.
 
+For a closed-shell comparison at nonstationary amplitudes, choose
+[`properties='fixed_t_bra'` in the restricted solver](M3_LOCAL_EE_PAIR_DENSITY.md).
+Its original `'fixed_t'` option uses a connected ground adjoint.
+
 ## Equations
 
 Let \(\phi\) denote the reference and \(R_k,L_k\) denote the physical

@@ -104,6 +104,20 @@ def _linear(p, space, singles, source, tol, max_cycle, guess=None):
     return x, error, calls
 
 
+def _solve_bra(p, space, singles, tol, max_cycle, *, check_full, add=0,
+               coverage=1., model=None, guess=None):
+    """Solve one physical bra against an existing neutral projection."""
+    p.prepare(space)
+    source = _source(p._h, space)
+    x, error, calls = _linear(p, space, singles, source, tol, max_cycle, guess)
+    full, larger = None, space
+    if check_full:
+        full, larger = _assess(p, x[None], singles, source, add, coverage, model)
+    result = Bra(p.reference, space, space.metric(x, inverse=True), float(error), full,
+                 float(np.linalg.norm(singles)), p.cache_bytes, calls)
+    return result, x, larger
+
+
 def _steps(reference, space, *, mode, backend, cache_mb, tile, tol, max_cycle,
            graph_mb=None, batch_mb=None,
            target=None, add=0, max_steps=1, coverage=1., check_full=True,
@@ -116,17 +130,12 @@ def _steps(reference, space, *, mode, backend, cache_mb, tile, tol, max_cycle,
     singles = _singles(p._h)
     steps, guess = [], None
     for step in range(max_steps):
-        p.prepare(space)
-        source = _source(p._h, space)
-        x, error, calls = _linear(p, space, singles, source, tol, max_cycle, guess)
-        full, larger = None, space
-        if check_full:
-            count = add if step+1 < max_steps else 0
-            model = FockModel(reference, min_gap) if count and weight == 'amplitude' else None
-            full, larger = _assess(p, x[None], singles, source, count, coverage, model)
-        steps.append(Bra(reference, space, space.metric(x, inverse=True),
-                         float(error), full, float(np.linalg.norm(singles)), p.cache_bytes, calls))
-        if target is None or full <= target or larger.size <= space.size:
+        count = add if step+1 < max_steps else 0
+        model = FockModel(reference, min_gap) if count and weight == 'amplitude' else None
+        bra, x, larger = _solve_bra(p, space, singles, tol, max_cycle, check_full=check_full,
+                                    add=count, coverage=coverage, model=model, guess=guess)
+        steps.append(bra)
+        if target is None or bra.full_residual <= target or larger.size <= space.size:
             break
         if warm_start:
             guess = larger.project(space, x)
