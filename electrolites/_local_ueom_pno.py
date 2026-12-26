@@ -25,25 +25,31 @@ class BackTransformed:
     e_corrected: float
 
     def local_space(self, spin, *, sector='IP'):
-        s = _spin(spin)
         o, v = _dimensions(self.cc)
-        frames = []
-        if _sector(sector) == 'EA':
-            frames.extend((self.blocks[i, i, s],) for i in range(o[s]))
-            frames.extend((self.blocks[i, i, s], self.blocks[i, i, 1-s])
-                          for i in range(o[1-s]))
-            return AttachmentSpace(spin, self.occupied, v, tuple(frames))
-        for i, j, same in _indices(o[s], o[1-s]):
-            spectator = s if same else 1-s
-            frames.append(self.blocks[i, j, spectator] if self.strong[i, j]
-                          else np.empty((v[spectator], 0)))
-        return SpinSpace(spin, self.occupied, v, tuple(frames))
+        return _space(self, o, v, spin, sector)
 
     def full_space(self, spin, *, sector='IP'):
         return full_space(self.cc, spin, sector=sector)
 
 
-def _reference(s):
+def _space(ref, o, v, spin, sector, full=False):
+    s = _spin(spin)
+    eyes = tuple(map(np.eye, v)) if full else None
+
+    def frame(i, j, t):
+        if full:
+            return eyes[t]
+        return ref.blocks[i, j, t] if ref.strong[i, j] else np.empty((v[t], 0))
+
+    if _sector(sector) == 'EA':
+        frames = [(frame(i, i, s),) for i in range(o[s])]
+        frames.extend((frame(i, i, s), frame(i, i, 1-s)) for i in range(o[1-s]))
+        return AttachmentSpace(spin, ref.occupied, v, tuple(frames))
+    frames = tuple(frame(i, j, s if same else 1-s) for i, j, same in _indices(o[s], o[1-s]))
+    return SpinSpace(spin, ref.occupied, v, frames)
+
+
+def _reference(s, *, reuse_fock=False):
     """Keep the determinant. Rotate the active occupied and virtual blocks."""
     mf = scf.UHF(s.mol)
     if getattr(s.mf, 'with_df', None) is not None:
@@ -60,7 +66,14 @@ def _reference(s):
         occ.append((np.arange(len(fm)) < no).astype(float))
         energy.append(np.diag(rot.T @ fm @ rot))
     mf.mo_coeff, mf.mo_occ, mf.mo_energy = map(np.asarray, (mo, occ, energy))
-    mf.e_tot = float(mf.energy_tot(dm=mf.make_rdm1()))
+    if reuse_fock:
+        # Check the rotated density using the same AO potential as the
+        # ground solver. Rebuilding J/K here can retain a fresh AO ERI.
+        h = _array(s.mf.get_hcore(), 'core Hamiltonian')
+        vhf = np.stack((s.Fa_ao, s.Fb_ao))-h
+        mf.e_tot = float(mf.energy_tot(dm=mf.make_rdm1(), h1e=h, vhf=vhf))
+    else:
+        mf.e_tot = float(mf.energy_tot(dm=mf.make_rdm1()))
     if abs(mf.e_tot-s.e_ref) > 1e-7:
         raise ValueError('cannot reproduce the DLPNO reference determinant energy')
     return mf
@@ -90,50 +103,48 @@ def _frames(s, mo):
     return tuple(occupied), frames, ortho
 
 
-def _ov_eris(cc):
-    """Only the three ov/ov spin blocks needed by UMP2 and the UCCSD energy."""
-    mf = cc._scf
-    dm = mf.make_rdm1(cc.mo_coeff, cc.mo_occ)
-    fock = mf.get_fock(dm=dm, vhf=mf.get_veff(cc.mol, dm))
+def _ov_factors(cc, tile=None, fock=None):
+    """Read spin Fock matrices and canonical occupied-virtual RI factors."""
+    if fock is None:
+        mf = cc._scf
+        dm = mf.make_rdm1(cc.mo_coeff, cc.mo_occ)
+        fock = mf.get_fock(dm=dm, vhf=mf.get_veff(cc.mol, dm))
     mo = [c[:, mask] for c, mask in zip(cc.mo_coeff, cc.get_frozen_mask())]
     fa, fb = [c.T @ f @ c for c, f in zip(mo, fock)]
     naux = cc.with_df.get_naoaux()
     factors = [np.empty((naux, n, c.shape[1]-n)) for n, c in zip(cc.nocc, mo)]
     end = 0
-    for block in cc.with_df.loop():
+    for block in cc.with_df.loop(blksize=tile):
         first, end = end, end+len(block)
         a = lib.unpack_tril(block)
         for b, c, n in zip(factors, mo, cc.nocc):
             b[first:end] = c[:, :n].T @ a @ c[:, n:]
     if end != naux:
         raise RuntimeError('incomplete DF three-index tensor')
-    x, y = factors
+    return (fa, fb), tuple(factors)
+
+
+def _ov_eris(cc):
+    """Only the three ov/ov spin blocks needed by UMP2 and the UCCSD energy."""
+    (fa, fb), (x, y) = _ov_factors(cc)
     return SimpleNamespace(focka=fa, fockb=fb, mo_energy=(fa.diagonal(), fb.diagonal()),
                            ovov=_pair(x, x), ovOV=_pair(x, y), OVOV=_pair(y, y))
 
 
-def back_transform(solver, *, missing='mp2', backend='cpu'):
-    """Freeze a real UDLPNO-CCSD determinant and reconstruct spin amplitudes.
-
-    Both ROHF and QRO references use their actual occupied projectors.
-    Weak and eliminated pairs are replaced by semicanonical RI-MP2
-    doubles or omitted ('zero'). No UHF reoptimization is performed.
-    """
+def _inputs(solver, *, reuse_fock=False):
+    """Common frozen open-shell determinant, spin frames and singles."""
     from .dlpno.ref_uhf import RefUDLPNO
 
-    if backend not in ('cpu', 'gpu') or missing not in ('mp2', 'zero'):
-        raise ValueError("backend must be 'cpu' or 'gpu', missing 'mp2' or 'zero'")
     s = getattr(solver, 'solver', solver)
     if (not isinstance(s, RefUDLPNO) or 'ccsd' not in s.e or not hasattr(s, 'T1')
             or not s.mf.converged or s.nda < 1):
         raise ValueError('expected a completed open-shell DLPNO-CCSD calculation')
     _validate_fragments(s)
-    mf = _reference(s)
+    mf = _reference(s, reuse_fock=reuse_fock)
     aux = s.auxmol.basis
     cc = dfuccsd.DFUCCSD(mf, frozen=s.ncore)
     cc.with_df = df.DF(mf.mol)
     cc.with_df.auxbasis = aux
-    eris = _ov_eris(cc)
     strong = np.zeros((s.n, s.n), dtype=bool)
     for p, ij in enumerate(s.pl.pairs):
         strong[ij] = s.strong[p]
@@ -146,6 +157,28 @@ def back_transform(solver, *, missing='mp2', backend='cpu'):
     for k, (i, t) in enumerate(s.so):
         sl = s._vslice(s.pl.ij[i, i], t)
         singles[t][i] = raw[i, i, t] @ _array(s.T1[k], 'spin singles')[sl]
+    return s, cc, strong, occ, raw, blocks, tuple(singles)
+
+
+def _amplitudes(s, i, j, t, u):
+    p = s.pl.ij[i, j]
+    k = (s.so_index[i, t], s.so_index[j, u])
+    return _array(s.T2[k], 'spin doubles')[s._vslice(p, t), s._vslice(p, u)]
+
+
+def back_transform(solver, *, missing='mp2', backend='cpu'):
+    """Freeze a real UDLPNO-CCSD determinant and reconstruct spin amplitudes.
+
+    Both ROHF and QRO references use their actual occupied projectors.
+    Weak and eliminated pairs are replaced by semicanonical RI-MP2
+    doubles or omitted ('zero'). No UHF reoptimization is performed.
+    """
+    if backend not in ('cpu', 'gpu') or missing not in ('mp2', 'zero'):
+        raise ValueError("backend must be 'cpu' or 'gpu', missing 'mp2' or 'zero'")
+    s, cc, strong, occ, raw, blocks, singles = _inputs(solver)
+    mf = cc._scf
+    no, nv = zip(*(x.shape for x in singles))
+    eris = _ov_eris(cc)
     t1 = tuple(u @ t for u, t in zip(occ, singles))
 
     mp = cc.init_amps(eris)[2] if missing == 'mp2' and not strong.all() else None
@@ -159,9 +192,7 @@ def back_transform(solver, *, missing='mp2', backend='cpu'):
             for j in range(i if t == u else no[u]):
                 if not strong[i, j]:
                     continue
-                p = s.pl.ij[i, j]
-                k = (s.so_index[i, t], s.so_index[j, u])
-                x = _array(s.T2[k], 'spin doubles')[s._vslice(p, t), s._vslice(p, u)]
+                x = _amplitudes(s, i, j, t, u)
                 a = raw[i, j, t] @ x @ raw[i, j, u].T
                 if t == u:
                     a = .5 * (a-a.T)
@@ -175,7 +206,7 @@ def back_transform(solver, *, missing='mp2', backend='cpu'):
         raise RuntimeError('nonfinite reconstructed reference energy')
     if backend == 'gpu':
         from .dfuccsd import DFUCCSD
-        cc = DFUCCSD(mf, frozen=s.ncore, auxbasis=aux)
+        cc = DFUCCSD(mf, frozen=s.ncore, auxbasis=cc.with_df.auxbasis)
     cc.t1, cc.t2 = t1, t2
     cc.e_hf, cc.e_corr = mf.e_tot, e_corr
     cc.conv_tol_normt, cc.max_cycle = 1e-10, 150

@@ -15,14 +15,8 @@ from ._local_eom_space import _array, _sector
 __all__ = ['PairReference', 'Problem', 'from_dlpno']
 
 
-class Problem(ri.Problem):
-    """Projected EOM equations with no back-transformed global T2.
-
-    'direct' stores only the diagonal in addition to RI factors and
-    occupied intermediates. 'projected' trades memory for faster repeated
-    actions and enables backend='gpu'. The latter cache can become large
-    when the retained virtual dimensions approach the full space.
-    """
+class _PairBackend:
+    """Common occupied-strip and retained-cache dispatch for RHF and UHF."""
 
     def __init__(self, reference, sector, *, mode='direct', tile=32, backend='cpu'):
         if mode not in ('direct', 'projected'):
@@ -31,24 +25,21 @@ class Problem(ri.Problem):
             raise ValueError("use mode='projected' for GPU actions")
         self.mode = mode
         if mode == 'direct':
-            self._operators = {'IP': Direct, 'EA': Direct}
+            self._operators = {'IP': self._direct, 'EA': self._direct}
         super().__init__(reference, sector, tile=tile, backend=backend)
 
     def _reference(self, reference, sector):
-        if not isinstance(reference, PairReference):
-            raise TypeError('use local_eom_pair.from_dlpno on a restricted DLPNO reference')
         self.sector = _sector(sector)
         self.reference = reference
-        self.cc = cc = reference.cc
-        self.no, self.nv = reference.singles.shape
-        self.active_mo = _array(cc.mo_coeff, 'MO coefficients')[:, le._mask(cc)]
+        self._orbitals(reference)
+        self.cc = reference.cc
         self.e_reference = reference.e_reference
         self.back_transformed = True
         self.gpu = False
 
     def _check_space(self, space):
         super()._check_space(space)
-        if not np.array_equal(space.occupied, self.reference.occupied):
+        if any(not np.array_equal(x, y) for x, y in zip(space.occupied, self.reference.occupied)):
             raise ValueError('pair contractions require the ground occupied frame')
 
     def _factors(self):
@@ -57,7 +48,7 @@ class Problem(ri.Problem):
 
     def _dressed(self, space):
         if self._h is None:
-            self._h = PairDressed(self.reference, self.active_mo, self.sector, self.tile)
+            self._h = self._dressing(self.reference, self.mo, self.sector, self.tile)
         return self._h
 
     def action(self, space, vectors, *, left=False):
@@ -73,3 +64,23 @@ class Problem(ri.Problem):
         if dyson is not False:
             raise ValueError('Dyson orbitals require the separate back_transform Lambda path')
         return super().solve(space, nroots, **options)
+
+
+class Problem(_PairBackend, ri.Problem):
+    """Projected EOM equations with no back-transformed global T2.
+
+    'direct' stores only the diagonal in addition to RI factors and
+    occupied intermediates. 'projected' trades memory for faster repeated
+    actions and enables backend='gpu'. The latter cache can become large
+    when the retained virtual dimensions approach the full space.
+    """
+
+    _direct = Direct
+    _dressing = PairDressed
+
+    def _orbitals(self, reference):
+        if not isinstance(reference, PairReference):
+            raise TypeError('use local_eom_pair.from_dlpno on a restricted DLPNO reference')
+        cc = reference.cc
+        self.no, self.nv = reference.singles.shape
+        self.mo = self.active_mo = _array(cc.mo_coeff, 'MO coefficients')[:, le._mask(cc)]

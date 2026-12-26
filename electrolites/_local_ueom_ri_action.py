@@ -2,6 +2,7 @@
 import numpy as np
 from scipy.sparse import csr_matrix
 
+from ._local_eom_panels import Panels, project
 from ._local_eom_ri_action import _Projected, _ranges
 from ._local_eom_ri_factors import contract
 from ._local_ueom_space import _indices, _pack, _spin
@@ -208,9 +209,10 @@ class EA(_Projected):
         for target, (t, j, a, b, out) in enumerate(blocks):
             sl, k, l, tri = out
             f[:, sl] = _fold(h.ea12(s, t, j, a, b), tri)
-            r[sl] = _fold(h.ea21(s, t, j, a, b).transpose(2, 0, 1), tri).T
-            p = a.T @ h.d(s, t) @ b
-            z = a.T @ h.g(s, t) @ b
+            p = project(h.d(s, t), a, b)
+            singles = h.ea21(s, t, j, a, b, local_t=p)
+            r[sl] = _fold(singles.transpose(2, 0, 1), tri).T
+            z = project(h.g(s, t), a, b)
             d[sl] = _fold(p[:, j], tri).T
             g[:, sl] = _fold(z[:, j], tri)
             p, z = _occupied_pairs(p, s == t), _occupied_pairs(z, s == t)
@@ -218,7 +220,7 @@ class EA(_Projected):
             e = None if s == t else b.T @ h.c[t] @ b
             # A full pair of particle frames only changes gauge. Share one
             # ladder per spin combination, retaining rotations at each hole.
-            full = k == len(a) and l == len(b)
+            full = k == len(a) and l == len(b) and not isinstance(h.d(s, t), Panels)
             key = (t,) if full else (t, id(a), id(b))
             if key not in cache:
                 cache[key] = len(operators)
