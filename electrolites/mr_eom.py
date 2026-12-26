@@ -20,9 +20,11 @@ from pyscf.data.nist import HARTREE2EV
 from ._mr_eom_algebra import Algebra
 from ._mr_eom_properties import Properties, density, properties, state_interaction
 from ._mr_eom_selection import Selection, SelectionBlock, check_space, choose
+from ._mr_eom_spaces import project
 from ._mr_eom_steps import Step, Transform
+from ._mr_eom_traces import TracedAlgebra
 from ._population import host, real_array
-from .mrci import _count, _internal_matrix, _spin_square
+from .mrci import _internal_matrix
 
 __all__ = [
     "kernel",
@@ -80,6 +82,7 @@ class Result:
     mo_coeff: np.ndarray
     frozen: int
     max_memory: float
+    algebra: str
 
     @property
     def e_tot(self):
@@ -152,33 +155,64 @@ def _core_hamiltonian(mc, c, frozen):
     return e, h
 
 
-def _solver_memory(n, nao):
-    """Budget in bytes for the small-space algebra and dense diagonalization."""
+def _solver_memory(n, nao, no, ncas, algebra):
+    """Array budget in bytes for the transform, independent of the EOM space."""
     # Count spin-conserving rank-j coefficients. A spectator map from i to j
     # has at most binom(j,i)^2 ways to strip spectators from each row.
     # Reserve 8-byte values + 4-byte indices, including assembly temporaries.
     budget = 12 * 8 * nao**2
+    if algebra == "traced":
+        # Several triples vectors, at most two expanded spin blocks, and
+        # working memory for the direct traces and sparse sector products.
+        size = [
+            sum((comb(n, k) * comb(n, j - k)) ** 2 for k in range(j + 1))
+            for j in range(4)
+        ]
+        budget += 8 * (24 * sum(size) + 4 * n**6 + 100 * n**4)
+        budget += 4 * comb(2 * n, 3) ** 2
+        # Sparse spectator maps through rank three with a diagonal core,
+        # dense active density and empty virtuals. Allow COO construction.
+        d = 2 * (no - ncas + ncas**2)
+        pair = no**4 + 2 * comb(no, 2) ** 2
+        budget += 32 * (
+            (2 * n + d) * (size[1] + size[2]) + (comb(2 * n, 2) + pair) * size[1]
+        )
+        return budget
     for j in range(1, 5):
         size = sum((comb(n, k) * comb(n, j - k)) ** 2 for k in range(j + 1))
         neighbors = [comb(j, i) ** 2 for i in range(1, j)]
         budget += 4 * comb(2 * n, j) ** 2
         budget += size * (8 * 32 + 12 * sum(neighbors) + 32 * max(neighbors, default=0))
-    # Allow square spin and CI matrices even when no determinant is removed.
-    budget += 8 * 6 * comb(n, n // 2) ** 4
     return budget
 
 
-def _integrals(mc, frozen, selected=None):
+def _backend(n, algebra):
+    if algebra not in ("auto", "traced", "explicit"):
+        raise ValueError("algebra must be 'auto', 'traced' or 'explicit'")
+    if not 2 <= n <= 31:
+        raise ValueError(
+            f"MR-EOM requires 2 to 31 unfrozen MOs for 64-bit strings, got {n}"
+        )
+    if algebra == "explicit" and n > 7:
+        raise ValueError(
+            f"Explicit rank-four MR-EOM supports at most 7 unfrozen orbitals, got {n}"
+        )
+    if algebra == "auto":
+        return "explicit" if n <= 6 else "traced"
+    return algebra
+
+
+def _integrals(mc, frozen, selected=None, algebra="auto"):
     c = _orbitals(mc, frozen) if selected is None else selected
     n = c.shape[1] - frozen
-    if not 2 <= n <= 7:
-        raise ValueError(
-            f"The rank-four MR-EOM solver supports 2 to 7 unfrozen orbitals, got {n}"
-        )
-    memory = _solver_memory(n, mc.mol.nao) / 1e6
+    algebra = _backend(n, algebra)
+    memory = (
+        _solver_memory(n, mc.mol.nao, mc.ncore - frozen + mc.ncas, mc.ncas, algebra)
+        / 1e6
+    )
     if not memory <= mc.max_memory:
         raise MemoryError(
-            f"MR-EOM rank-four array budget is {memory:.2f} MB for {n} MOs, "
+            f"MR-EOM {algebra} rank-four array budget is {memory:.2f} MB for {n} MOs, "
             f"max_memory is {mc.max_memory} MB"
         )
     e, h = _core_hamiltonian(mc, c, frozen)
@@ -267,13 +301,11 @@ def select_orbitals(mc, *, frozen=0, core_threshold=0.0, virtual_threshold=1.0):
     return choose(mc, c, frozen, core_h, dm, pair, w, thresholds)
 
 
-def _spaces(n, nc, no, ne, roots, level):
+def _spaces(n, nc, no, ne, roots, level, max_memory):
     """Enumerate the selected classes and build spin projectors once."""
     if not isinstance(roots, dict) or not roots:
         raise ValueError("roots must be a nonempty {spin: count} mapping")
     classes = _CLASSES[level]
-    core = (1 << nc) - 1
-    virt = (1 << n) - (1 << no)
     for spin, nr in roots.items():
         if (
             not isinstance(spin, Real)
@@ -286,39 +318,19 @@ def _spaces(n, nc, no, ne, roots, level):
         if not isinstance(nr, Integral) or isinstance(nr, bool) or nr <= 0:
             raise ValueError("Each requested root count must be a positive integer")
         na, nb = int(ne * 0.5 + spin), int(ne * 0.5 - spin)
-        a, b = (
-            fci.cistring.make_strings(range(n), k).astype(np.uint64) for k in (na, nb)
-        )
-        det = (a[:, None] | (b << n)).ravel()
-        nh = 2 * nc - _count(det & (core | (core << n)))
-        nv = _count(det & (virt | (virt << n)))
-        groups = {key: (nh == key[0]) & (nv == key[1]) for key in classes}
-        keep = np.any(list(groups.values()), axis=0)
-        masks = {k: sel[keep] for k, sel in groups.items()}
-        det = det[keep]
-        ss = _spin_square(det, n, (na, nb)).toarray()
-        # S^2 preserves each class. Separate the reference so that the CAS
-        # principal submatrix remains identifiable in a degenerate spin space.
-        projectors = []
-        for sel in masks.values():
-            e, v = np.linalg.eigh(ss[np.ix_(sel, sel)])
-            good = abs(e - spin * (spin + 1)) < 1e-8
-            block = np.zeros((len(det), good.sum()))
-            block[sel] = v[:, good]
-            projectors.append(block)
-        u = np.column_stack(projectors)
+        det, masks, u, ref = project(n, nc, no, na, nb, classes, max_memory)
         if nr > u.shape[1]:
             raise ValueError(
                 f"Requested {nr} roots for spin {spin}, only {u.shape[1]} available"
             )
-        yield spin, nr, det, masks, u, projectors[0].shape[1]
+        yield spin, nr, det, masks, u, ref
 
 
 def _diagonalize(spaces, constant, h1, eri):
     states, dimensions, cas = [], {}, {}
     for spin, nr, det, masks, u, reference_dim in spaces:
         h = _internal_matrix(det, len(h1), h1, eri)
-        sub = u.T @ (h @ u)
+        sub = (u.T @ (h @ u)).toarray()
         dimensions[spin] = len(sub)
         cas[spin] = np.linalg.eigvalsh(sub[:reference_dim, :reference_dim]) + constant
         e, v = np.linalg.eigh(sub)
@@ -344,6 +356,7 @@ def kernel(
     u_threshold=0.05,
     ccpt_singles="orca7",
     orbital_selection=None,
+    algebra="auto",
 ):
     """Compute state-universal MR-EOM spectra from a solved CAS reference.
 
@@ -351,10 +364,11 @@ def kernel(
     ccpt=True estimates T and SXD perturbatively. U remains iterative.
     ccpt_singles='ekt' uses only the EKT term for active singles.
     singular_pt>0 holds low-occupation active T pairs at a projected EKT estimate.
-    u_threshold selects active hole pairs for U. This small-space solver
-    uses exact molecular integrals and at most seven unfrozen spatial MOs.
+    u_threshold selects active hole pairs for U. The default algebra uses
+    explicit sectors for 2 to 6 correlated MOs and direct rank-four traces
+    above that. Force 'explicit' (up to 7 MOs) or 'traced' for cross-checks.
     orbital_selection=(core_percent, virtual_percent) enables the first-order
-    selection before applying that size limit.
+    selection before the transform and EOM memory checks.
     """
     if level not in _CLASSES:
         raise ValueError("level must be T, SXD or U")
@@ -392,13 +406,14 @@ def kernel(
             virtual_threshold=orbital_selection[1],
         )
         frozen = selection.frozen
-    e, h, w = _integrals(mc, frozen, selection.mo_coeff if selection else None)
+    e, h, w = _integrals(mc, frozen, selection.mo_coeff if selection else None, algebra)
     n, nc = len(h), mc.ncore - frozen
     no = nc + mc.ncas
     ne = 2 * nc + sum(mc.nelecas)
-    spaces = list(_spaces(n, nc, no, ne, roots, level))
+    algebra = _backend(n, algebra)
+    spaces = list(_spaces(n, nc, no, ne, roots, level, mc.max_memory))
     d, pair = _ensemble(mc, h, w, nc, no)
-    g = Algebra(n, d, pair)
+    g = TracedAlgebra(n, d, pair, no) if algebra == "traced" else Algebra(n, d, pair)
     km = g.normal([np.array([e]), g.one(h), g.two(w)])
     reference = float(km[0][0])
     _check_energy(mc, reference)
@@ -426,6 +441,7 @@ def kernel(
     constant = float(bare[0][0])
     h1 = bare[1][g.ia]
     eri = bare[2][g.iab].transpose(0, 2, 1, 3)
+    del g, t
     states, dimensions, cas = _diagonalize(spaces, constant, h1, eri)
     return Result(
         level,
@@ -443,4 +459,5 @@ def kernel(
         selection.mo_coeff if selection else _real(mc.mo_coeff, "orbitals").copy(),
         frozen,
         mc.max_memory,
+        algebra,
     )

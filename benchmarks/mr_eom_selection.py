@@ -183,14 +183,20 @@ def compare(table):
     )
     for case in cases():
         system, level, method, thresholds = case
-        if thresholds is None:
-            continue
         tag = label(*case)
         run = table["runs"][tag]
         if system not in refs:
             refs[system] = reference(system, table)
         mc = refs[system]
         frozen = EXTENDED[system][2] if system in EXTENDED else 0
+        if thresholds is None:
+            r = mr_eom.kernel(mc, roots(system), level=level, ccpt=True, frozen=frozen)
+            np.testing.assert_allclose(r.e_tot, run["ci"], atol=1e-9, rtol=0.0)
+            print(
+                f"{tag:<24} {len(r.h1):2d} full  "
+                + " ".join(f"{x:10.5f}" for x in 1e6 * (r.e_tot - run["ci"]))
+            )
+            continue
         s = mr_eom.select_orbitals(
             mc,
             frozen=frozen,
@@ -208,9 +214,6 @@ def compare(table):
             print(f"{message}   intact degenerate pair, ORCA kept two virtuals")
             continue
         assert run["virtual"]["range"] == [no, no + s.virtual.kept - 1]
-        if s.ncorrelated > 7:
-            print(f"{message}   exceeds solver size limit")
-            continue
         r = mr_eom.kernel(
             mc,
             roots(system),

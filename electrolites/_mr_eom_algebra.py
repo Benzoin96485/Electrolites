@@ -11,6 +11,18 @@ import numpy as np
 from scipy import sparse
 
 
+class _Lookup:
+    """Index only the represented strings, without a full Fock address table."""
+
+    def __init__(self, codes):
+        self.order = np.argsort(codes).astype(np.int32)
+        self.codes = codes[self.order]
+
+    def __getitem__(self, key):
+        i = np.searchsorted(self.codes, key).clip(max=len(self.codes) - 1)
+        return np.where(self.codes[i] == key, self.order[i], -1)
+
+
 class _Rank:
     """The k-electron space grouped by alpha count, with flattened blocks."""
 
@@ -18,9 +30,8 @@ class _Rank:
         modes = np.array(list(combinations(range(2 * n), k)), dtype=np.int32)
         na = (modes < n).sum(axis=1)
         self.modes = modes[np.argsort(na, kind="stable")]
-        self.codes = (1 << self.modes).sum(axis=1)
-        self.address = np.full(1 << (2 * n), -1, dtype=np.int32)
-        self.address[self.codes] = np.arange(len(modes))
+        self.codes = (np.int64(1) << self.modes.astype(np.int64)).sum(axis=1)
+        self.address = _Lookup(self.codes)
         self.blocks = []
         self.pos = np.full((len(modes), len(modes)), -1, dtype=np.int32)
         d = at = 0
@@ -44,12 +55,14 @@ class Algebra:
     map with RDM weights contracts operators to lower body ranks.
     """
 
-    def __init__(self, n, dm1, dm2):
+    def __init__(self, n, dm1, dm2, *, max_rank=4):
         self.n = n
-        self.rank = [_Rank(n, k) for k in range(5)]
+        self.rank = [_Rank(n, k) for k in range(max_rank + 1)]
         self._unions = {}
         self.lift = {
-            (i, j): self._transfer(i, j) for j in range(2, 5) for i in range(1, j)
+            (i, j): self._transfer(i, j)
+            for j in range(2, len(self.rank))
+            for i in range(1, j)
         }
         one, two = self.rank[1:3]
         p, q = np.arange(n), np.arange(n, 2 * n)
@@ -57,7 +70,9 @@ class Algebra:
         b = two.address[(1 << p[:, None]) | (1 << q)]
         self.ia = one.pos[a[:, None], a]
         self.iab = two.pos[b[:, :, None, None], b]
-        self.delta = [np.array([1.0])] + [self._identity(i) for i in range(1, 5)]
+        self.delta = [np.array([1.0])] + [
+            self._identity(i) for i in range(1, len(self.rank))
+        ]
         self._rdms(dm1, dm2)
 
     def _identity(self, k):
@@ -127,22 +142,24 @@ class Algebra:
         # The exterior power d1^k/k! is the disconnected determinant.
         det = [np.ones(1), d1]
         self.contract = {}
-        for j in range(2, 5):
+        for j in range(2, len(self.rank)):
             m = self._transfer(j - 1, j, d1)
             self.contract[j - 1, j] = m.T.tocsr()
             det.append((m @ det[-1]) / j)
         self.lambda2 = lam = d2 - det[2]
         d3 = det[3] + self.contract[2, 3].T @ lam
-        d4 = det[4] + self._transfer(2, 4, lam) @ (det[2] + 0.5 * lam)
-        self.gamma = [np.ones(1), d1, d2, d3, d4]
-        for j in range(2, 5):
+        self.gamma = [np.ones(1), d1, d2, d3]
+        if len(self.rank) > 4:
+            d4 = det[4] + self._transfer(2, 4, lam) @ (det[2] + 0.5 * lam)
+            self.gamma.append(d4)
+        for j in range(2, len(self.rank)):
             for i in range(1, j - 1):
                 self.contract[i, j] = self._transfer(i, j, self.gamma[j - i]).T.tocsr()
 
     def sectors(self, op):
         """Matrices on 0 to 4 electrons from vacuum-normal coefficients."""
         result = []
-        for j in range(5):
+        for j in range(len(self.rank)):
             v = op[j].copy() if j < len(op) else np.zeros(self.rank[j].size)
             if j:
                 v += op[0][0] * self.delta[j]

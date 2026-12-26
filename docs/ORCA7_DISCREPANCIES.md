@@ -2402,6 +2402,15 @@ to less than 0.32 μEh. At the shared T† input, an independent
 exclude both effects alone as explanations. An additional approximation
 or different equation convention remains possible.
 
+The [12-orbital state-averaged H₆ control](M5_MR_EOM.md#larger-unselected-spaces)
+gives T-CC roots within 4.1 × 10⁻¹⁰ Eh. With an initial SXD norm
+squared of 0.026552268 in both calculations, the first residuals
+are 0.023501698 in ORCA and 0.023870362 here. The final SXD-CC
+root difference reaches 515.307 μEh. In contrast, for SXD-CCPT
+the 16 printed amplitude magnitudes and CAS roots agree to print
+precision while the third root in the enlarged space differs by
+77.315 μEh. The two discrepancies require separate checks.
+
 The [mixed-double check](M5_MR_EOM.md#mixed-doubles-and-the-order-of-the-occupied-indices)
 on three H₅ examples distinguishes two readings of the supplement.
 It addresses the perturbative inputs, leaving the iterative discrepancy

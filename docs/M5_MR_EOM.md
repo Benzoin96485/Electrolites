@@ -2,12 +2,12 @@
 
 **Partial coverage.** The CPU solver computes all three transformation
 sequences on a solved real, restricted molecular CASCI or CASSCF reference.
-It is designed for small systems and for checking amplitude equations. The
-cost of explicitly representing the four-body algebra currently limits the
-correlated space to 2–7 spatial orbitals **after** optional selection. The
-selection itself can use a larger orbital basis. The largest observed difference in a
-final root against ORCA 7.0.0 is 337 μEh for iterative SXD. The section on
-the H5 controls separates the residual and diagonalization effects.
+Direct traces of the four-body terms extend the tested space to 16
+correlated spatial orbitals with no orbital truncation. The method still
+has substantial memory and CPU costs. The largest observed difference in
+a final root against ORCA 7.0.0 is 515.31 μEh for iterative SXD on
+state-averaged H6/6-31G. The H5 and H6 controls below distinguish errors
+in the amplitudes from differences in the final diagonalization.
 
 ## Usage
 
@@ -55,6 +55,15 @@ arrays in `mc.ci`. All requested EOM spins share the same amplitudes.
 potential and energy are included exactly. The code checks orthogonality,
 normalization, the active CI eigenvectors and the CAS energy against the
 conventional-integral Hamiltonian.
+
+`algebra="auto"` uses explicit particle sectors for 2–6 correlated MOs and
+direct four-body traces above six. `spectrum.algebra` reports the choice.
+Use `algebra="explicit"` for the independent small-space calculation up
+to seven MOs or `algebra="traced"` to force traces even for the smallest
+systems. Both calculate the same retained terms. `Step.initial_residual`
+and `Step.residual` report maximum absolute coefficients before and after
+iteration. `Step.initial_doubles_norm2` gives the starting spin-adapted
+doubles norm $\frac12\sum_{pqij}(2Y_{pqij}-Y_{pqji})Y_{pqij}$.
 
 ### Core and virtual orbital selection
 
@@ -104,15 +113,18 @@ never alters the supplied CAS object. The selected Hamiltonian acts on
 `window.mo_coeff[:, window.frozen:]`. A change in `frozen` in the initial
 reference changes which orbitals enter the selection densities.
 
-`mc.max_memory` in MB bounds separate storage estimates for selection and
-the rank-four calculation. The first counts AO matrices and the three
-active-containing doubles blocks. The second counts spin-conserving
-coefficients, sparse spectator maps and dense diagonalization arrays.
-These are conservative array budgets. They do not enforce a process RSS
-limit or include all third-party workspace. Exceeding a budget raises
-`MemoryError`. An oversized selected space raises `ValueError` without
-adjusting a cutoff automatically. The diagnostic can still inspect the
-window before the rank-four step.
+`mc.max_memory` in MB bounds separate array estimates for selection,
+the transformations and the final CI. Selection counts AO matrices and
+the three active-containing doubles blocks. The transform budget includes
+spin-conserving coefficients, sparse spectator maps and temporary spin
+blocks. The CI budget counts permitted determinants before construction
+and checks the number of common two-electron removal links before matrix
+assembly. Each energy calculation still diagonalizes a dense projected
+Hamiltonian. The estimates exclude process overhead and some third-party
+workspace. Exceeding a budget raises `MemoryError`. Signed 64-bit strings
+limit the traced backend to 31 spatial orbitals. In practice memory and
+time become limiting much earlier. The solver never tightens an orbital
+cutoff to fit a budget.
 
 ### State densities, absorption, circular dichroism and spin–orbit coupling
 
@@ -161,6 +173,12 @@ operator by the coupled-cluster amplitudes.
   basis. `mixed.levels_cm` reports energies relative to the lowest mixed
   level in cm⁻¹.
 
+For these observables the code matches common $(N-1)$-electron strings
+of the selected determinants. It uses the PySCF per-spin string phase for
+spin flips. The full CI tensor is only built on an explicit request for
+`mixed.states[i].highest`, `ci` or `components`. A separate memory estimate
+guards that conversion, which can be much larger than the EOM space.
+
 ## Operator and metric conventions
 
 The implementation follows [Huntington's thesis, chapter 3](https://uwspace.uwaterloo.ca/items/8e294187-eb41-43f8-8468-a1e8781952fd)
@@ -171,13 +189,13 @@ orbitals. Each generator uses spin-free amplitudes, stored in creation then
 annihilation order. $W_{pqrs}$ stands for $(pr|qs)$.
 
 * In `_mr_eom_algebra.py` ordered spin-orbital subsets encode antisymmetry.
-  Spectator addition lifts vacuum coefficients to particle sectors 0–4.
+  Spectator addition lifts vacuum coefficients to particle sectors 0–4
+  for the explicit solver and 0–3 for direct traces.
   A triangular subtraction recovers vacuum coefficients from those matrices.
   Kutzelnigg–Mukherjee (KM) normal ordering contracts spectators with the
   spin-averaged ensemble RDMs. The one-spin density is $d=\gamma/2$ and the
   opposite-spin pair density is $A_{pqrs}=(2\Gamma_{pqrs}+\Gamma_{pqsr})/6$.
-  Cumulants above order two are discarded. Four-body storage grows as
-  $O(n^8)$, even though blocking by spin saves space.
+  Cumulants above order two are discarded.
 * For ordinary exponentials the solver retains
   $K=H+[H,Y]+\frac12[[H,Y],Y]$. Each input has at most two-body rank.
   Consequently the nested commutator has rank at most four. The output is
@@ -214,9 +232,45 @@ annihilation order. $W_{pqrs}$ stands for $(pr|qs)$.
   unused two-virtual excitation block is completed from the exchange
   block before vertex averaging. The U step takes the symmetrized SXD
   operator as input. These choices are based on stage-resolved numerical
-  comparisons. The MRCI determinant routines assemble the restricted
-  Hamiltonian and $S^2$. Dense spin projection gives the requested
-  eigenvectors without an energy penalty.
+  comparisons. Only permitted counts of alpha and beta holes, active
+  occupations and virtual particles enter the determinant list. The MRCI
+  routines assemble the restricted Hamiltonian and $S^2$. Since $S^2$
+  preserves each spatial occupation, the code diagonalizes its connected
+  blocks separately and places the CAS columns first in the sparse spin
+  projector.
+
+### Direct four-body traces
+
+Explicit rank-four storage scales as $O(n^8)$. `_mr_eom_traces.py`
+reduces tensor storage to $O(n^6)$ by contracting spectators before the
+four-body matrix would be assembled. In vacuum order the only rank-four
+term of the double commutator is $[C_3,Y_2]_4$, where $C_3=[H,Y]_3$.
+Exactly one line joins the two factors. The code antisymmetrizes
+$C_{pqr,xst}Y_{xu,vw}$ over both sets of external labels and subtracts
+the reversed product. It sums conserved spin assignments, merges dummy
+permutations and uses global spin reversal for scalar operators. A
+virtual-only excitation line cannot serve as a density spectator. All
+support tests use exact zeros.
+
+Write $D=d\wedge d/2$, $L=\lambda_2$ and let $V$ denote the rank-four
+coefficient. Define $A=V\mathbin{\lrcorner}D$ and
+$B=V\mathbin{\lrcorner}L$, where each contraction sums ordered spectator
+subsets once. The lower KM terms follow by counting spectator partitions.
+
+$$
+\Delta K_2=A+B,\qquad
+\Delta K_1=(A/3+B)\mathbin{\lrcorner}d,\qquad
+\Delta K_0=A\cdot D/6+(A+B/2)\cdot L.
+$$
+
+The SXD normal exponential also needs the disconnected four-body
+part of $Y_2^2$. The same traces apply with zero internal lines. Its
+rank-three contraction uses a one-body spectator on one of the two
+factors or a sparse product of the two factors with a shared spectator.
+The additional commutator uses the resulting vacuum three-body term.
+Tests compare these terms separately with explicit four-electron
+matrices on nonsymmetric random operators and compare complete T, SXD
+and U amplitudes, effective integrals and spectra on molecular references.
 
 ### A perturbative singles convention
 
@@ -330,21 +384,72 @@ input. An additional approximation, a different equation convention or an
 implementation difference could explain the remaining disagreement. A
 specific ORCA defect has not been established.
 
+### Larger unselected spaces
+
+`benchmarks/data/mr_eom_traces_orca7.json` records 27 ORCA 7.0.0
+attempts, 21 converged spectra and 75 final roots. H3 uses 6-311G, all
+other systems use 6-31G. The water calculation freezes O 1s. The replay
+checks the AO metric, CASCI reference, CSF counts, T energy and the
+root ordering within each spin. All five T-CCPT cases and the iterative
+H6-SA T calculation agree within $5\times10^{-10}$ Eh for every root.
+The table gives the largest absolute difference among final roots in μEh.
+
+| System | Correlated MOs | SXD-CCPT | U-CCPT | SXD-CC | U-CC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| H6 | 12 | 1.231 | 3.197 | failed | failed |
+| H6-SA | 12 | 77.315 | 14.639 | 515.307 | 458.820 |
+| H7 | 14 | 1.768 | 0.922 | — | failed |
+| H8 | 16 | 1.426 | 3.968 | — | failed |
+| H₂O | 12 | 2.952 | 2.584 | — | failed |
+| H3 | 9 | — | — | — | 20.935 |
+| H5 | 10 | — | — | — | 185.593 |
+| H5-B | 10 | — | — | — | 347.780 |
+
+The six failed jobs, including H6 T-CC, reached the 100-iteration limit
+on the ORCA T step. The last printed residuals range from $1.33\times10^{-5}$
+to $9.96\times10^{-3}$. Their input and residuals are reproducible from the
+benchmark. They provide no converged energy comparison. A dash denotes
+an unrequested combination.
+
+The state-averaged H6 control isolates a stage-dependent difference.
+In iterative T, the four CI roots agree to $4.1\times10^{-10}$ Eh.
+The initial SXD doubles norm squared is 0.026552268426 in Electrolites
+and 0.026552268 in the ORCA log. The first residuals are 0.023870362 and
+0.023501698, respectively. The leading amplitude magnitude for
+$(a,w,i,j)=(4,2,3,1)$ converges to 0.122961273 and 0.120415. The largest
+CAS-block difference already reaches 875.99 μEh after SXD. This establishes
+that the disagreement precedes U and the final CI diagonalization.
+
+For perturbative SXD on the same orbitals, all 16 printed amplitude
+magnitudes agree to $5\times10^{-7}$ and the CAS roots agree to
+$5\times10^{-10}$ Eh. A 77.315 μEh difference remains in the third
+singlet after final CI. Only a subset of the 192 amplitudes is printed.
+These observations cannot distinguish differences in the unprinted
+amplitudes from differences in the transformed Hamiltonian. They do
+not establish an ORCA defect.
+
+In one replay on a Perlmutter CPU node with two BLAS threads, unselected
+H8 T, SXD and U with CCPT took 6.04, 12.28 and 22.90 seconds respectively.
+The full replay peaked at 1,335,404 KiB RSS. These measurements include
+the effective Hamiltonian and spin-resolved eigensolves. They exclude
+the original ORCA jobs. A separate determinant test enumerates the 116
+selected strings of a 30-orbital, 26-electron U singlet sector. That
+test exercises only class generation and spin projection.
+
 ### Selection controls
 
 `benchmarks/data/mr_eom_selection_orca7.json` adds 20 normal ORCA 7.0.0
 runs, including three unselected references. All 17 selection runs agree
 on the density eigenvalues within $5.1\times10^{-9}$ and on the cumulative
-percentages within $5.1\times10^{-7}$ percentage points. The 15 equal-window
-solves within the size limit have maximum absolute final-root errors of
+percentages within $5.1\times10^{-7}$ percentage points. The 16 equal-window
+solves have maximum absolute final-root errors of
 0.0026 μEh for T|T† and 1.46 μEh for U-CCPT. The cases include singlet
 state averaging, an open-shell doublet, independent truncation of either
 window and a chemically frozen carbon 1s orbital.
 
-Two selection runs need separate treatment.
-
-* H6/6-31G at (0, 10) retains eight correlated MOs. Its spectrum of
-  selection weights is reproducible, while the solver rejects this size.
+* H6/6-31G at (0, 10) retains eight correlated MOs. Both this calculation
+  and the unselected 12-MO calculation reproduce all T-CCPT roots within
+  $5\times10^{-10}$ Eh.
 * LiH/STO-3G at (0, 30) splits a degenerate pair in ORCA. The first two
   virtual eigenvalues both print as 0.00337563, with cumulative percentages
   23.581947 and 47.163894. ORCA keeps two of three virtuals. Electrolites
@@ -414,6 +519,7 @@ python benchmarks/mr_eom.py
 python benchmarks/mr_eom_fock.py
 python benchmarks/mr_eom_selection.py
 python benchmarks/mr_eom_properties.py
+python benchmarks/mr_eom_traces.py
 ```
 
 For new ORCA jobs use a fresh scratch directory. Run `python benchmarks/mr_eom.py
@@ -427,6 +533,8 @@ archive. The smaller systems reuse the unselected orbitals from
 `mr_eom_orca7.json`. H8, H6/6-31G and CH4 have separate unselected jobs
 in the selection archive. `mr_eom_properties.py` accepts the same flags
 and reuses both archives except for its own CH3 orbitals.
+`mr_eom_traces.py` also accepts these flags and uses an independent
+archive with all its orbitals included.
 
 The implementation currently excludes transformed property operators,
 gradients, custom excitation classes, complex orbitals and GPU
