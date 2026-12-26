@@ -658,6 +658,13 @@ and the projected source arrays can still be large. This comparator
 isolates the external approximations. Its active algebra is shared
 with the local solver.
 
+Set `h_backend="cpu"` or `h_backend="gpu"` on `canonical_ri_limit` to
+contract the complete H term in tiles. `h_workspace_mb` limits the
+explicit H work arrays in decimal MB. The default `h_backend=None`
+retains the packed spin solver. See [bounded H contractions and ordered
+projection checks](M5_DLPNO_NEVPT2_H_TILED.md) for memory accounting,
+an independent local H solver and the 81-atom comparison.
+
 ### ORCA comparison at 12 active orbitals
 
 The [large-space archive](../benchmarks/data/dlpno_nevpt2_large_orca7.json)

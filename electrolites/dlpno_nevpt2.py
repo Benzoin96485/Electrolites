@@ -20,6 +20,7 @@ from . import caspt2_gpu as cas
 from ._localize import _joint_diagonalize
 from ._nevpt2_active import ActivePlan, active_plan, host_strings
 from ._nevpt2_domains import Domain, Domains, Exchange, Dipoles, ReferenceExchange
+from ._nevpt2_h_tiled import HPlan, contract_h, plan_h
 from ._nevpt2_local_ri import SparseExchange, SparsePlan
 from ._nevpt2_multipole import direct_removal_bound, inactive_pair, removal_pair
 from ._nevpt2_pairs import Equation, channels
@@ -30,6 +31,7 @@ __all__ = [
     "ActivePlan",
     "canonical_ri_limit",
     "CanonicalRIResult",
+    "HPlan",
 ]
 
 _PRESETS = {
@@ -338,6 +340,7 @@ def _build(
     extend_diagonal,
     directed,
     fixed_external=None,
+    tiled_h=False,
 ):
     """Coefficients of H|0> in each class before active orthogonalization.
 
@@ -368,6 +371,19 @@ def _build(
     singles, zero_rank_h = {}, {}
     for i, j in pairs:
         key = (i, j)
+        if tiled_h:
+            # The complete-space H contribution has already been summed.
+            # Form only the active rows/columns used by B and E. D uses
+            # the same full virtual domain for every inactive orbital.
+            pao = domains()
+            x, y = exchange.b[i], exchange.b[j]
+            top = x[:n] @ y.T
+            reverse = y[:n] @ x[n:].T
+            B.keep(B.trial(key, None, top[:, :n]))
+            E.keep(E.trial(key, pao, np.stack([top[:, n:], reverse])))
+            if i == j:
+                singles[i] = pao, pao
+            continue
         # The ii PNO density is also used in D, whose source has an
         # active label. Optionally give both the same PAO and RI union.
         # Its sparse factors are already scheduled by the (i, nc) task.
@@ -494,6 +510,7 @@ class CanonicalRIResult:
     active_plan: ActivePlan
     ri_entries: int
     timings: dict
+    h_plan: HPlan | None = None
 
     @property
     def e_corr(self):
@@ -513,6 +530,8 @@ def canonical_ri_limit(
     max_cas=10,
     thresh=1e-6,
     conv_tol=1e-10,
+    h_backend=None,
+    h_workspace_mb=256,
 ):
     """Evaluate the unscreened FIC limit of a fitted restricted reference.
 
@@ -521,6 +540,11 @@ def canonical_ri_limit(
     cutoff match dlpno_nevpt2. Pair denominators are now diagonal, so
     no global list of pair amplitudes or iterative solver is needed.
     The three-index integral transformation uses the CAS fit on the CPU.
+    By default H uses the same packed spin equations as the local solver.
+    h_backend='cpu' or 'gpu' tiles H over inactive, virtual and auxiliary
+    indices, with h_workspace_mb (decimal MB) for explicit work arrays.
+    The host RI table, BLAS workspace and allocator pools are additional.
+    active_backend is independent of the selected H contraction.
     """
     start = perf_counter()
     timings = {}
@@ -529,6 +553,8 @@ def canonical_ri_limit(
         raise ValueError("canonical_ri_limit requires a fitted PySCF CAS reference")
     if active_backend not in ("cpu", "gpu"):
         raise ValueError("active_backend must be 'cpu' or 'gpu'")
+    if h_backend not in (None, "cpu", "gpu"):
+        raise ValueError("h_backend must be 'cpu', 'gpu' or None")
     for name, x in (("root", root), ("nfrozen", nfrozen), ("max_cas", max_cas)):
         if not isinstance(x, Integral) or x < 0:
             raise ValueError(f"{name} must be a nonnegative integer")
@@ -553,6 +579,21 @@ def canonical_ri_limit(
     # The largest active-active block and its projected source, inverse
     # denominators, amplitudes and residuals all fit alongside the RI table.
     scratch = 8 * 10 * max(n * n, 2) * external.shape[1] ** 2
+    h_plan = None
+    if h_backend is not None:
+        h_plan = plan_h(nc, len(eps), fit.get_naoaux(), h_backend, h_workspace_mb)
+        host = (
+            h_plan.workspace_bytes if h_backend == "cpu" else h_plan.host_staging_bytes
+        )
+        scratch = max(scratch, host)
+        if h_plan.tiles:
+            model = systems["H"][0].model
+            gram = model.project.T @ model.project
+            if not (
+                np.allclose(gram, [[1, -0.5], [-0.5, 1]], atol=1e-10, rtol=0)
+                and np.allclose(model.shifts, 0, atol=1e-10, rtol=0)
+            ):
+                raise ValueError("tiled H requires the complete two-channel H metric")
     exchange = ReferenceExchange(
         fit,
         np.column_stack([c, a]),
@@ -561,6 +602,13 @@ def canonical_ri_limit(
         external=external,
     )
     timings["integrals"] = perf_counter() - t
+    if h_plan is not None:
+        t = perf_counter()
+        h = systems["H"][0]
+        h.energy, h.norm2, h.residual2 = contract_h(
+            exchange.b[:nc, n:], np.diag(fc), eps, h_plan
+        )
+        timings["h"] = perf_counter() - t
     t = perf_counter()
     _build(
         systems,
@@ -579,6 +627,7 @@ def canonical_ri_limit(
         extend_diagonal=False,
         directed={k: {} for k in "ABEGH"},
         fixed_external=external,
+        tiled_h=h_plan is not None,
     )
     timings["pairs"] = perf_counter() - t
     energies = {k: sum(e.energy for e in group) for k, group in systems.items()}
@@ -593,7 +642,7 @@ def canonical_ri_limit(
         raise ArithmeticError("nonfinite canonical FIC energy or norm")
     timings["total"] = perf_counter() - start
     return CanonicalRIResult(
-        e0, energies, norm, residuals, active, exchange.entries, timings
+        e0, energies, norm, residuals, active, exchange.entries, timings, h_plan
     )
 
 

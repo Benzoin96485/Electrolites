@@ -72,8 +72,8 @@ def check_reference(mc, result, nfrozen):
     )
 
 
-def operators(mc, result, t_cut_fock):
-    """Return a lower bound g for A and upper bound d for ||A' - A||."""
+def projected_fock(mc, result):
+    """Build the inactive and external Fock matrices from the CAS density."""
     core = mc.mo_coeff[:, : mc.ncore]
     act = mc.mo_coeff[:, mc.ncore : mc.ncore + mc.ncas]
     vir = mc.mo_coeff[:, mc.ncore + mc.ncas :]
@@ -89,6 +89,12 @@ def operators(mc, result, t_cut_fock):
     fc = result.localized.T @ f @ result.localized
     if not np.allclose(fc, result.fock_core, rtol=0, atol=1e-10):
         raise ArithmeticError("recomputed inactive Fock matrix disagrees")
+    return fc, fv
+
+
+def operators(mc, result, t_cut_fock):
+    """Return a lower bound g for A and upper bound d for ||A' - A||."""
+    fc, fv = projected_fock(mc, result)
     g = 2 * (np.linalg.eigvalsh(fv).min() - np.linalg.eigvalsh(fc).max())
     dropped = np.where(abs(fc) < t_cut_fock, fc, 0)
     np.fill_diagonal(dropped, 0.0)
