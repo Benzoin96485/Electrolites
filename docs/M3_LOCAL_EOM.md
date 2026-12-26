@@ -13,6 +13,9 @@ For fitted references the [restricted RI](M3_LOCAL_EOM_RI.md) and
 [spin-resolved RI](M3_LOCAL_UEOM_RI.md) solvers contract local
 amplitudes, stream full residuals and support adaptive expansion
 without full excitation vectors.
+The [RHF pair implementation](M3_LOCAL_EOM_PAIR.md) also reads
+ground-state amplitudes by pair. It can trade a cache of projected
+contractions for lower memory by recomputing occupied slices.
 The general solvers above apply the full connected EOM action inside each
 projection. They need dense ground amplitudes, full-space work vectors
 and the underlying EOM integral storage. There is no linear-scaling

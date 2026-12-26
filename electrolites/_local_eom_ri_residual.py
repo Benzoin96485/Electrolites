@@ -1,6 +1,7 @@
 """Stream full RI IP/EA residuals one occupied label at a time."""
 import numpy as np
 
+from ._local_eom_panels import Panels
 from ._local_eom_ri_action import _ranges, coupling, ladder
 from ._local_eom_ri_factors import contract
 from ._local_eom_space import LocalSpace, _extend
@@ -15,27 +16,40 @@ def _mixed(h, x, left, a, b):
     g, d, t, e = h.g, h.d, h.t, h.e
     y = np.zeros_like(x)
     if a:
-        if left:
+        if isinstance(g, Panels):
+            z = h.ip_correlation(x, left, False)
+        elif left:
             z = contract('kica,ria->rkc', g, x)
             z += contract('kmcd,rmd->rkc', h.j, contract('imad,ria->rmd', d, x))
             z -= contract('kmcd,rmd->rkc', g, contract('miad,ria->rmd', d, x))
-            z -= contract('mkic,rmi->rkc', e, contract('ma,ria->rmi', t, x))
-            z += contract('Pkc,rP->rkc', h.ov, contract('Pia,ria->rP', t @ h.vv, x))
         else:
             z = contract('kica,rkc->ria', g, x)
             z += contract('imad,rmd->ria', d, contract('kmcd,rkc->rmd', h.j, x))
             z -= contract('miad,rmd->ria', d, contract('kmcd,rkc->rmd', g, x))
+        if left:
+            z -= contract('mkic,rmi->rkc', e, contract('ma,ria->rmi', t, x))
+            z += contract('Pkc,rP->rkc', h.ov, contract('Pia,ria->rP', t @ h.vv, x))
+        else:
             z -= contract('ma,rmi->ria', t, contract('mkic,rkc->rmi', e, x))
             z += contract('Pia,rP->ria', t @ h.vv, contract('Pkc,rkc->rP', h.ov, x))
         y += a*z
     if b:
+        if isinstance(g, Panels):
+            z = -h.ip_correlation(x, left, True)
+        elif left:
+            z = -contract('kmcd,rmc->rkd', g, contract('imcb,rib->rmc', d, x))
+        else:
+            z = -contract('imcb,rmc->rib', d, contract('kmcd,rkd->rmc', g, x))
+        step = getattr(h, 'tile', len(h.z))
+        for start in range(0, len(h.z), step):
+            sl = slice(start, start+step)
+            if left:
+                z += contract('rPkb,Pbd->rkd', contract('Pki,rib->rPkb', h.z[sl], x), h.vv[sl])
+            else:
+                z += contract('rPid,Pbd->rib', contract('Pki,rkd->rPid', h.z[sl], x), h.vv[sl])
         if left:
-            z = contract('rPkb,Pbd->rkd', contract('Pki,rib->rPkb', h.z, x), h.vv)
-            z -= contract('kmcd,rmc->rkd', g, contract('imcb,rib->rmc', d, x))
             z -= contract('kmid,rmi->rkd', e, contract('mb,rib->rmi', t, x))
         else:
-            z = contract('rPid,Pbd->rib', contract('Pki,rkd->rPid', h.z, x), h.vv)
-            z -= contract('imcb,rmc->rib', d, contract('kmcd,rkd->rmc', g, x))
             z -= contract('mb,rmi->rib', t, contract('kmid,rkd->rmi', e, x))
         y += b*z
     return y
@@ -130,7 +144,10 @@ def _ea(h, blocks, s, tmp, energy, left, tile):
             if j == ell:
                 c = h.c.swapaxes(1, 2) if left else h.c
                 y += ladder(c @ q, z, False, tile, np)
-                t = contract('klcd,rcd->rkl', q.T @ g @ q, z)
+                if isinstance(g, Panels):
+                    t = contract('klcd,rcd->rkl', g, q @ z @ q.T)
+                else:
+                    t = contract('klcd,rcd->rkl', q.T @ g @ q, z)
                 y += contract('klab,rkl->rab', d, t)
                 y -= energy[:, None, None]*(q @ z @ q.T)
         yield y, None
@@ -139,6 +156,19 @@ def _ea(h, blocks, s, tmp, energy, left, tile):
 def _parts(h, op, space, rows, energy, left, reverse=False):
     """Compute the complete singles and the low-rank global intermediate once."""
     a, b = rows[:, :op.ns], rows[:, op.ns:]
+    blocks = [(p, q, b[:, sl]) for p, q, sl in _ranges(space)]
+    if hasattr(op, 'singles'):
+        first, tmp = op.singles(h, a, blocks, left)
+    else:
+        first, tmp = _cached_singles(op, a, b, left)
+    if space.sector == 'IP':
+        stream = _ip(h, blocks, a, tmp, energy, left, reverse)
+    else:
+        stream = _ea(h, blocks, a, tmp, energy, left, op.tile)
+    return first-energy[:, None]*a, stream
+
+
+def _cached_singles(op, a, b, left):
     h1, h12, h21, t, g = op.data[:5]
     if left:
         h1, h12, g = h1.T, h21.T, t.T
@@ -146,12 +176,7 @@ def _parts(h, op, space, rows, energy, left, reverse=False):
     first, tmp = u @ h1.T + v @ h12.T, v @ g.T
     if op.xp is not np:
         first, tmp = first.get(), tmp.get()
-    blocks = [(p, q, b[:, sl]) for p, q, sl in _ranges(space)]
-    if space.sector == 'IP':
-        stream = _ip(h, blocks, a, tmp, energy, left, reverse)
-    else:
-        stream = _ea(h, blocks, a, tmp, energy, left, op.tile)
-    return first-energy[:, None]*a, stream
+    return first, tmp
 
 
 def image(h, op, space, rows, left):

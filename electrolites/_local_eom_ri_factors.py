@@ -9,10 +9,13 @@ import numpy as np
 from pyscf import lib
 from pyscf.cc import dfccsd
 
+from . import _local_eom_panels as panels
 from ._local_eom_space import _array, _rotate
 
 
 def contract(expr, *args):
+    if any(isinstance(a, panels.Panels) for a in args):
+        return panels.contract(expr, args)
     return np.einsum(expr, *args, optimize=True)
 
 
@@ -69,15 +72,22 @@ class Dressed:
         ov = self.ov = u.T @ b[:, :n, n:]
         vv = self.vv = b[:, n:, n:]
         fock = factors.fock
-        f = u.T @ fock[:n, n:]
         # g[klcd] = (kc|ld). Use contiguous spin combinations for GEMMs.
         g = self.g = _pair(ov, ov).transpose(0, 2, 1, 3)
         j = self.j = np.ascontiguousarray(2*g)
         j -= g.swapaxes(2, 3)
-        h = _pair(ov, oo)
-        x = self.x = ov @ t.T
         tau = contract('ic,jd->ijcd', t, t)
         tau += d
+        self._dress(fock, sector, tau)
+
+    def _dress(self, fock, sector, tau):
+        """Shared dressing for global tensors and streamed pair panels."""
+        t, d, g, j = self.t, self.d, self.g, self.j
+        oo, ov, vv, u = self.oo, self.ov, self.vv, self.u
+        n = len(u)
+        f = u.T @ fock[:n, n:]
+        h = _pair(ov, oo)
+        x = self.x = ov @ t.T
         self.f = f + contract('klcd,ld->kc', j, t)
         self.lo = (u.T @ fock[:n, :n] @ u + f @ t.T
                    + contract('klcd,ilcd->ki', j, tau)
@@ -107,10 +117,12 @@ class Dressed:
         y -= contract('klcj,ilcb->kbij', contract('klcd,jd->klcj', g, t), d)
         for k in range(n):
             y[k] -= contract('lij,lb->bij', self.occupied(k), t)
+        for j0 in range(n):
+            panel = tau[j0]
             for start in range(0, len(ov), 32):
                 sl = slice(start, start+32)
-                aux = contract('Pc,jidc->Pjid', ov[sl, k], tau)
-                y[k] += contract('Pbd,Pjid->bij', vv[sl], aux)
+                aux = contract('Pkc,idc->Pkid', ov[sl], panel)
+                y[:, :, :, j0] += contract('Pbd,Pkid->kbi', vv[sl], aux)
 
     def occupied(self, k):
         """One W[k,ell,i,j] slab. The full o^4 block is never assembled."""
@@ -119,31 +131,41 @@ class Dressed:
 
     def column(self, i):
         """All mixed links ending at i, using four o x v x v panels."""
-        t, g, d = self.t, self.g, self.d
-        a = (g[:, i].transpose(0, 2, 1)
-             + contract('klcd,lad->kac', self.j, d[i])
-             - contract('klcd,lad->kac', g, d[:, i]))
-        b = (_pair(self.oo[:, :, i], self.vv)
-             - contract('klcd,lcb->kbd', g, d[i]))
+        t = self.t
+        a, b = self._column_ab(i)
         wa = (a - contract('la,lkc->kac', t, self.e[:, :, i])
               + contract('Pkc,Pa->kac', self.ov, self.vv @ t[i]))
         wb = (b - contract('kld,lb->kbd', self.e[:, :, i], t)
               + _pair(self.x[:, :, i], self.vv))
         return a, b, wa, wb
 
+    def _column_ab(self, i):
+        g, d = self.g, self.d
+        a = (g[:, i].transpose(0, 2, 1)
+             + contract('klcd,lad->kac', self.j, d[i])
+             - contract('klcd,lad->kac', g, d[:, i]))
+        b = (_pair(self.oo[:, :, i], self.vv)
+             - contract('klcd,lcb->kbd', g, d[i]))
+        return a, b
+
     def row(self, k):
         """Transposed connectivity for omitted-space diagnostics."""
-        t, g, d = self.t, self.g, self.d
-        a = (g[k].transpose(0, 2, 1)
-             + contract('lcd,ilad->iac', self.j[k], d)
-             - contract('lcd,liad->iac', g[k], d))
-        b = (_pair(self.oo[:, k], self.vv)
-             - contract('lcd,ilcb->ibd', g[k], d))
+        t = self.t
+        a, b = self._row_ab(k)
         wa = (a - contract('la,lic->iac', t, self.e[:, k])
               + contract('Pc,Pia->iac', self.ov[:, k], t @ self.vv))
         wb = (b - contract('lid,lb->ibd', self.e[k], t)
               + _pair(self.x[:, k], self.vv))
         return wa, wb
+
+    def _row_ab(self, k):
+        g, d = self.g, self.d
+        a = (g[k].transpose(0, 2, 1)
+             + contract('lcd,ilad->iac', self.j[k], d)
+             - contract('lcd,liad->iac', g[k], d))
+        b = (_pair(self.oo[:, k], self.vv)
+             - contract('lcd,ilcb->ibd', g[k], d))
+        return a, b
 
     def ea12(self, j, q=None, m=None):
         """<singles m|J|2p1h j,q,q>. None denotes an identity frame."""

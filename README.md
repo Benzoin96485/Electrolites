@@ -334,6 +334,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [EOM-EE-CCSD state tracking](docs/M3_EOM_TRACKING.md) | `tracker = EETracker(index=0)` [E] | Call `tracker.update(mc, props)` at each geometry. Request `with_density=True` for RHF singlets or spin-conserving DF-UCCSD valence or CVS roots. Inspect `accepted` before using the index. |
 | [Local IP and EA EOM-CCSD](docs/M3_LOCAL_EOM.md) | `local_eom`, `local_ueom` [E] | RHF and UHF IP/EA, paired left and right roots, DLPNO back transformation and Dyson orbitals |
 | [RHF local RI EOM](docs/M3_LOCAL_EOM_RI.md) | `local_eom_ri.Problem` [E] | Reduced left and right IP/EA, streamed residuals and adaptive virtual domains |
+| [Pair-based RHF IP and EA](docs/M3_LOCAL_EOM_PAIR.md) | `local_eom_pair.from_dlpno(solver)` [E] | Direct or cached projected actions on CPU and GPU without a dense ground-state doubles tensor |
 | [UHF local RI EOM](docs/M3_LOCAL_UEOM_RI.md) | `local_ueom_ri.Problem` [E] | Spin-resolved IP/EA with adaptive local spaces, streamed residuals and optional Dyson analysis |
 | [Multi-level IP/EA-EOM](docs/M5_MULTILEVEL_EOM.md) | `multilevel_eom.from_dlpno(d)` [E] | Fragment thresholds for RHF, ROHF and QRO, optional HF regions, state character, residuals and refinement by fragment |
 | [Local STEOM and bt-PNO excitations](docs/M3_LOCAL_STEOM.md) | `local_steom`, `bt_eom` [E] | Local and back-transformed PNO STEOM and IH-FSMR, singlet and triplet EE, fixed-amplitude left and right properties |

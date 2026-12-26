@@ -161,7 +161,9 @@ frame and virtual factors. Its scalar contractions cost
 \(O(o(a+o^2)k^2)\) and the single/double couplings \(O(ovk^2)\).
 The leading EA actions include \(O(oa k^3 + o^3k^2 + o^2k^3)\).
 At full rank the single/double couplings themselves can reach
-\(O(ov^3)\). The setup still uses globally fitted three-index
+\(O(ov^3)\). See the [pair-amplitude backend](M3_LOCAL_EOM_PAIR.md)
+for an alternative that streams ground-state doubles as well.
+The setup here still uses globally fitted three-index
 integrals, dense T2 and \(O(o^2v^2)\) blocks. Ground CCSD, RI setup
 and repeated adaptive passes can dominate. There is no linear or
 near-linear scaling claim.
