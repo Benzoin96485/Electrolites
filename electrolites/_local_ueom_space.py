@@ -277,16 +277,18 @@ class AttachmentSpace(_Channel):
     def enlarge(self, residuals, add=1):
         add = _integer(add, 'add')
         rows = np.atleast_2d(self._rows(residuals, self.full_size))
-        blocks = []
-        for m, frame in zip(self._local(rows), self.blocks):
-            group = []
-            for q, z in zip(frame, (m.swapaxes(1, 2), m)):
-                # An empty antisymmetric block needs a pair of directions.
-                count = max(2, add) if len(frame) == 1 and q.shape[1] == 0 else add
-                full = q.shape[1] == len(q)
-                group.append(q if full else _extend(q, z.reshape(-1, len(q)), count))
-            blocks.append(tuple(group))
+        blocks = [_extend_ea(frame, m, add) for m, frame in zip(self._local(rows), self.blocks)]
         return AttachmentSpace(self.spin, self.occupied, self.nvir, tuple(blocks))
+
+
+def _extend_ea(frame, m, add):
+    group = []
+    for q, z in zip(frame, (m.swapaxes(1, 2), m)):
+        # An empty antisymmetric block needs a pair of directions.
+        count = max(2, add) if len(frame) == 1 and q.shape[1] == 0 else add
+        full = q.shape[1] == len(q)
+        group.append(q if full else _extend(q, z.reshape(-1, len(q)), count))
+    return tuple(group)
 
 
 def full_space(cc, spin, *, sector='IP'):

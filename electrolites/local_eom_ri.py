@@ -59,15 +59,8 @@ class LocalRoots:
         return np.sqrt(abs(scores[0]*scores[1]))
 
 
-class Problem(le.Problem):
-    """Cache one projected operator for a fixed fitted RHF ground reference.
-
-    Use a PySCF DFCCSD or Electrolites GPU DFCCSD, including a reference
-    from local_eom.back_transform(). Host setup projects the RI blocks.
-    The GPU option places the subsequent reduced actions on device.
-    Without backend, follow the reference. tile bounds the IP virtual
-    panel width or the EA auxiliary batch size.
-    """
+class _Reduced:
+    """Common Davidson, reduced roots and streamed refinement for RI EOM."""
 
     def __init__(self, reference, sector, *, tile=32, backend=None):
         self._reference(reference, sector)
@@ -82,22 +75,14 @@ class Problem(le.Problem):
             raise ValueError("backend must be 'cpu' or 'gpu'")
         self.backend, self._xp = backend, xp
         self._op = self._space = self._h = None
-        self._fit = Factors(self.cc, self.active_mo, self.gpu)
-
-    def _dressed(self, space):
-        if self._h is None or not np.array_equal(self._h.u, space.occupied):
-            self._h = None
-            if self._fit is None:
-                self._fit = Factors(self.cc, self.active_mo, self.gpu)
-            self._h = Dressed(self._fit, space.occupied, self.sector)
-        return self._h
+        self._fit = self._factors()
 
     def prepare(self, space):
         """Project and cache the operator. Treat input spaces as read only."""
         self._check_space(space)
         if self._space is not space:
             self._space = self._op = None
-            cls = IP if self.sector == 'IP' else EA
+            cls = self._operators[self.sector]
             self._op = cls(self._dressed(space), space, self._xp, self.tile)
             self._space = space
         return self
@@ -120,7 +105,7 @@ class Problem(le.Problem):
 
     def _image(self, space, rows, left):
         self.prepare(space)
-        return image(self._dressed(space), self._op, space, rows, left)
+        return self._full_image(self._dressed(space), self._op, space, rows, left)
 
     def action(self, space, vectors, *, left=False):
         """Apply the retained Jacobian or its transpose to a row or batch."""
@@ -142,9 +127,9 @@ class Problem(le.Problem):
         err = np.maximum(le._norm(dr)/le._norm(r), le._norm(dl)/le._norm(left))
         if not np.all(err <= tol):
             raise RuntimeError(f'projected EOM residual {err.max():.3g} exceeds {tol:g}')
-        roots = LocalRoots(space, e, self.e_reference, r, left, err, self.active_mo)
+        roots = self._roots(space, e, self.e_reference, r, left, err, self.active_mo)
         if check_full:
-            error, _ = assess(self._dressed(space), self._op, roots)
+            error, _ = self._assess(self._dressed(space), self._op, roots)
             roots = replace(roots, full_residual=error)
         return roots
 
@@ -161,8 +146,9 @@ class Problem(le.Problem):
         history, matches = [], []
         for step in range(max_steps):
             roots = self.solve_local(space, nroots, **options)
-            room = add if step+1 < max_steps and space.size < space.full_size else 0
-            residual, new = assess(self._dressed(space), self._op, roots, room)
+            full = getattr(space, 'sector_size', space.full_size)
+            room = add if step+1 < max_steps and space.size < full else 0
+            residual, new = self._assess(self._dressed(space), self._op, roots, room)
             roots = replace(roots, full_residual=residual)
             if history:
                 matches.append(le.track(history[-1], roots))
@@ -172,6 +158,33 @@ class Problem(le.Problem):
                 break
             space = new
         return le.Refinement(tuple(history), tuple(matches), converged)
+
+
+class Problem(_Reduced, le.Problem):
+    """Cache one projected operator for a fixed fitted RHF ground reference.
+
+    Use a PySCF DFCCSD or Electrolites GPU DFCCSD, including a reference
+    from local_eom.back_transform(). Host setup projects the RI blocks.
+    The GPU option places the subsequent reduced actions on device.
+    Without backend, follow the reference. tile bounds the IP virtual
+    panel width or the EA auxiliary batch size.
+    """
+
+    _operators = {'IP': IP, 'EA': EA}
+    _roots = LocalRoots
+    _full_image = staticmethod(image)
+    _assess = staticmethod(assess)
+
+    def _factors(self):
+        return Factors(self.cc, self.active_mo, self.gpu)
+
+    def _dressed(self, space):
+        if self._h is None or not np.array_equal(self._h.u, space.occupied):
+            self._h = None
+            if self._fit is None:
+                self._fit = self._factors()
+            self._h = Dressed(self._fit, space.occupied, self.sector)
+        return self._h
 
 
 def kernel(reference, space, nroots=1, **options):

@@ -6,7 +6,7 @@ import pytest
 from pyscf import cc, gto, scf
 from pyscf.cc import dfuccsd, eom_uccsd
 
-from electrolites import local_ueom as le
+from electrolites import local_ueom as le, local_ueom_ri as ri
 from electrolites.dlpno.reference_cpu import CPUUDLPNO
 from test_ueom_dyson import _cluster, _destroy, _exp_action, _hamiltonian, _state
 
@@ -35,8 +35,18 @@ def h5():
 @pytest.mark.parametrize('spin', ['alpha', 'beta'])
 @pytest.mark.parametrize('fixed', [False, True])
 @pytest.mark.parametrize('sector', ['IP', 'EA'])
-def test_explicit_spin_sector(h5, spin, fixed, sector):
+@pytest.mark.parametrize('fitted', [False, True])
+def test_explicit_spin_sector(h5, spin, fixed, sector, fitted):
     c = copy(h5)
+    if fitted:
+        c = dfuccsd.DFUCCSD(h5._scf)
+        # Exact AO pair factorization avoids fitting errors in the independent
+        # Fock-space Hamiltonian and its non-stationary commutator.
+        c.with_df._cderi = np.linalg.cholesky(c.mol.intor('int2e', aosym='s4')).T.copy()
+        c.t1, c.t2, c.l1, c.l2 = h5.t1, h5.t2, h5.l1, h5.l2
+        c.e_hf, c.e_corr = h5.e_hf, h5.e_corr
+        c.conv_tol_normt, c.max_cycle = h5.conv_tol_normt, h5.max_cycle
+        c.converged = c.converged_lambda = True
     s = int(spin == 'beta')
     a, b = c.nocc
     no = a+b
@@ -58,7 +68,8 @@ def test_explicit_spin_sector(h5, spin, fixed, sector):
                                        'zero', c.e_tot, c.e_tot)
     else:
         reference = c
-    p = le.Problem(reference, sector)
+    p = (ri if fitted else le).Problem(reference, sector)
+    eom = getattr(eom_uccsd, 'EOM'+sector)(c)
     roots = p.solve(space, 2, method='dense', dyson='fixed_t' if fixed else True)
     h = _hamiltonian(c._scf, coeff, spins, ops)
     t = _cluster((c.t1, c.t2), spins, occ, vir)
@@ -67,7 +78,7 @@ def test_explicit_spin_sector(h5, spin, fixed, sector):
     bra = _exp_action(-t.T, ref + lam @ ref, no)
     assert space.size < space.sector_size < space.full_size
     def apply_eom(v):
-        return np.column_stack([_state(sector, p.eom, spins, x, v, occ, vir)
+        return np.column_stack([_state(sector, eom, spins, x, v, occ, vir)
                                 for x in space.expand(np.eye(space.size))])
 
     model = apply_eom(ref)

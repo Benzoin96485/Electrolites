@@ -15,25 +15,36 @@ def _ranges(space):
             yield p, q, slice(int(start-n), int(end-n))
 
 
-def _memory(items):
+def _memory(items, seen=None):
+    if seen is None:
+        seen = set()
     if isinstance(items, (list, tuple)):
-        return sum(map(_memory, items))
+        return sum(_memory(x, seen) for x in items)
+    if id(items) in seen:
+        return 0
+    seen.add(id(items))
     if hasattr(items, 'indptr'):
         return items.data.nbytes + items.indptr.nbytes + items.indices.nbytes
     return getattr(items, 'nbytes', 0)
 
 
-def _device(x, xp):
+def _device(x, xp, cache=None):
     if xp is np:
         return x
+    if cache is None:
+        cache = {}
     if isinstance(x, tuple):
-        return tuple(_device(y, xp) for y in x)
+        return tuple(_device(y, xp, cache) for y in x)
     if isinstance(x, list):
-        return [_device(y, xp) for y in x]
+        return [_device(y, xp, cache) for y in x]
     if isinstance(x, csr_matrix):
         from cupyx.scipy.sparse import csr_matrix as device_csr
         return device_csr(x)
-    return xp.asarray(x) if isinstance(x, np.ndarray) else x
+    if isinstance(x, np.ndarray):
+        if id(x) not in cache:
+            cache[id(x)] = xp.asarray(x)
+        return cache[id(x)]
+    return x
 
 
 class _Projected:
