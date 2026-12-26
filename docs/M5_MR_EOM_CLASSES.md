@@ -62,6 +62,10 @@ The first group agrees to 4.94e−5 in reference weight, at the
 four-decimal print precision. The second group uses the default
 Kutzelnigg–Mukherjee equations. It retains the multi-orbital SXD
 difference and has a maximum weight difference of 0.000326.
+Repeating these 32 cases with `python -m benchmarks.mr_eom_classes
+--multi orca7` selects the [multi-active SXD rule](M5_MR_EOM_WICK.md).
+The maximum CI and CAS errors fall to 9.30e−10 and 5.08e−10 Eh
+respectively, with a maximum weight difference of 4.94e−5.
 The last group exposes an independent issue, including at T before
 any SXD step.
 

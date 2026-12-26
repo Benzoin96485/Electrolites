@@ -205,7 +205,7 @@ def reference(system, rec):
     return mc
 
 
-def compare(out, selected=None):
+def compare(out, selected=None, *, sxd_equations="km"):
     from electrolites import mr_eom
 
     if out["version"] != "7.0.0":
@@ -228,6 +228,7 @@ def compare(out, selected=None):
                 wanted,
                 level=level,
                 ccpt=method == "CCPT",
+                sxd_equations="km" if level == "T" else sxd_equations,
                 tol=1e-10,
                 singular_pt=0.01 if method == "SingularPT" else 0.0,
             )
@@ -249,6 +250,19 @@ def compare(out, selected=None):
                 )
             if "s_residual0" in run:
                 print(f'  ORCA initial SXD residual {run["s_residual0"]:.9f} Eh')
+            if level != "T" and sxd_equations == "orca7":
+                np.testing.assert_allclose(r.e_tot, run["ci"], atol=3e-9, rtol=0)
+                # The printed LiH CC CAS eigenvalues change by up to 15 nEh
+                # when the ORCA T stopping tolerance goes from 1e-9 to 1e-10.
+                budget = 1.8e-8 if system == "LiH" and method == "CC" else 3e-9
+                np.testing.assert_allclose(cas, run["cas"], atol=budget, rtol=0)
+                if "s_residual0" in run:
+                    np.testing.assert_allclose(
+                        r.steps[1].initial_residual,
+                        run["s_residual0"],
+                        atol=2e-9,
+                        rtol=0,
+                    )
 
 
 if __name__ == "__main__":
@@ -258,6 +272,7 @@ if __name__ == "__main__":
     group.add_argument("--extract", type=Path)
     p.add_argument("--data", type=Path, default=DATA)
     p.add_argument("--system", choices=SYSTEMS, action="append")
+    p.add_argument("--sxd-equations", choices=("km", "orca7"), default="km")
     args = p.parse_args()
     if args.inputs:
         write_inputs(args.inputs)
@@ -265,4 +280,8 @@ if __name__ == "__main__":
         table = json.dumps(extract(args.extract), allow_nan=False)
         args.data.write_text(table.replace("}, ", "},\n") + "\n")
     else:
-        compare(json.loads(args.data.read_text()), args.system)
+        compare(
+            json.loads(args.data.read_text()),
+            args.system,
+            sxd_equations=args.sxd_equations,
+        )

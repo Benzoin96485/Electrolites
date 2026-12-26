@@ -1,11 +1,78 @@
-"""An opt-in SXD residual convention for one active electron.
+"""An opt-in SXD residual convention for a general active space.
 
 The difference from the explicit KM transformation is homogeneous of
 degree two in the amplitudes and linear in the supplied T-dagger
-Hamiltonian. See docs/M5_MR_EOM_SXD.md for evidence and limitations.
+Hamiltonian. See docs/M5_MR_EOM_WICK.md for the contraction rule
+and docs/M5_MR_EOM_SXD.md for the single-orbital reduction.
 """
 
 import numpy as np
+
+
+def _contract(subscripts, *arrays):
+    return np.einsum(subscripts, *arrays, optimize=True)
+
+
+class SXDQuadratic:
+    """Linked Y H Y terms with no contraction joining the first two factors.
+
+    All remaining links join either Y on the left or H to Y on the
+    right, including two-body cumulants. A virtual contraction joins H
+    to the right factor. At least one link must join the two Y factors.
+    The result has one virtual creation index. See M5_MR_EOM_WICK.md.
+    """
+
+    def __init__(self, g, km, no):
+        o, v = slice(None, no), slice(no, None)
+        f = self.f = km[1][g.ia][o, v]
+        h = self.h = km[2][g.iab[o, o, v, o]]
+        d = self.d = g.d[o, o]
+        lam = self.lam = g.lambda2[g.iab[o, o, o, o]]
+        eta = self.eta = np.eye(no) - d
+        # Opposite-spin lambda, with its exchange partner for like spins.
+        self.u = _contract("wn,rx->wrxn", d, eta) - lam.swapaxes(2, 3)
+        self.v = self.u + 2 * lam
+        self.fd = _contract("kb,kn->bn", f, d) + _contract(
+            "klbu,klnu->bn", h, 2 * lam - lam.swapaxes(2, 3)
+        )
+        self.hd = _contract("plbj,lk->pkbj", h, d)
+        self.hx = _contract("lpbj,lk->pkbj", h, d)
+
+    def difference(self, y):
+        """KM minus alternative in [virtual, occupied, occupied, occupied]."""
+        e = _contract
+        bar = 2 * y - y.swapaxes(2, 3)
+        yd = e("brnm,kn,lm->brkl", bar, self.d, self.d)
+        # One free occupied index on the right, or all three on the left.
+        b = self.eta.T @ (
+            e("klbj,brkl->rj", self.h, yd) - e("bn,brnj->rj", self.fd, bar)
+        )
+        a = (
+            e("kb,bpkw->wp", self.f, yd)
+            + e("plbu,ru,brwl->wp", self.h, self.eta, yd)
+            + e("kpbu,ru,brkw->wp", self.h, self.eta, yd)
+        )
+        q = e("apix,xj->apij", y, b) + e("apxj,xi->apij", y, b)
+        q += e("awij,wp->apij", y, a)
+
+        # Two active lines connect the two amplitudes. Include both
+        # density products and the irreducible active four-leg link.
+        hbar = self.hd - 2 * self.hx
+        direct = e("pb,brjn->prjn", self.f, y) - e("pkbj,brkn->prjn", hbar, y)
+        cross = e("pb,brnj->prjn", self.f, y) - e("pkbj,brnk->prjn", self.hd, y)
+        k = e("pkbj,brnk->prjn", self.hx, y)
+        mixed = cross + 2 * k
+        s = e("prjn,wrxn->wxpj", mixed - 2 * direct, self.v)
+        t = (
+            e("prjn,wrxn->wxpj", direct, self.v)
+            - e("prjn,wrxn->wxpj", mixed, self.lam)
+            - e("prjn,wrxn->wxpj", k, self.u)
+        )
+        z = e("prjn,wrxn->wxpj", cross, self.u)
+        q += e("awix,wxpj->apij", y, s)
+        q += e("awxi,wxpj->apij", y, t)
+        q += e("awxj,wxpi->apij", y, z)
+        return q
 
 
 def single_active_difference(fock, interaction, two, nc):

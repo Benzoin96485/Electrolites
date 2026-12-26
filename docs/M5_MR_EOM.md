@@ -4,12 +4,11 @@
 sequences on a solved real, restricted molecular CASCI or CASSCF reference.
 Direct traces of the four-body terms extend the tested space to 16
 correlated spatial orbitals with no orbital truncation. The method still
-has substantial memory and CPU costs. The largest observed difference in
-a final root against ORCA 7.0.0 is 515.31 μEh for iterative SXD on
-state-averaged H6/6-31G. The H5 and H6 controls below distinguish errors
-in the amplitudes from differences in the final diagonalization. For
-CAS(1,1), an [alternative SXD convention](M5_MR_EOM_SXD.md) reproduces
-60 additional CC and CCPT roots to within 1.98e−10 Eh. Results on this
+has substantial memory and CPU costs. The [optional SXD and U
+conventions](M5_MR_EOM_WICK.md) reduce the 515.31 μEh difference
+against ORCA 7.0.0 on state-averaged H6/6-31G to 1.19 nEh for
+iterative SXD. The [CAS(1,1) reduction](M5_MR_EOM_SXD.md) reproduces
+60 additional CC and CCPT roots within 1.98e−10 Eh. Results on this
 page use the default KM equations unless explicitly indicated.
 
 ## Usage
@@ -74,9 +73,13 @@ and `Step.residual` report maximum absolute coefficients before and after
 iteration. `Step.initial_doubles_norm2` gives the starting spin-adapted
 doubles norm $\frac12\sum_{pqij}(2Y_{pqij}-Y_{pqji})Y_{pqij}$.
 
-Set `sxd_equations="orca7"` to test the empirical single-active-orbital
-convention. The SXD step also reports the unmodified `km_residual`.
-All other active spaces require the default `sxd_equations="km"`.
+Set `sxd_equations="orca7"` to test an empirical quadratic subtraction
+for one or more active orbitals. The SXD step also reports the
+unmodified `km_residual`. At U, this option selects the midpoint of
+the incoming and outgoing exchange block. Override that choice with
+`u_vertex="outgoing"` or `"midpoint"`. The default `sxd_equations="km"`
+uses the outgoing block. `diis_space` sets the mixing history (14).
+Use `Step.unprojected_residual` to inspect the effect of pair selection.
 
 ### Core and virtual orbital selection
 
@@ -231,14 +234,17 @@ annihilation order. $W_{pqrs}$ stands for $(pr|qs)$.
   with semicanonical orbitals. T and SXD estimates and the Jacobi updates
   use these modes. Iterative updates use Pulay mixing.
 * `singular_pt=0.01` enables the optional T-pair projection. For discarded
-  eigenmodes $Q$ of $A$ the code solves $Q(Dt+V)=0$ within $Q$ for each
+  eigenmodes $Q$ of $\Gamma/2=2A-A_{\mathrm{ex}}$ the code solves
+  $Q(Dt+V)=0$ within $Q$ for each
   virtual pair, with positive excitation denominator operator $D$. Inverting
   $D$ before projection would change this result. The other modes are
   iterated. See the [projection scheme of Datta, Kong and Nooijen](https://doi.org/10.1063/1.3592494)
   and the manual's SingularPT discussion. U projects onto retained modes of
   $I-d\otimes I-I\otimes d+A$. The configurable default `u_threshold=0.05`
   reproduces the U amplitudes printed for H7. In H7 the threshold 0.01
-  retains two more modes near 0.028. The data do not fix a unique cutoff.
+  retains two more modes near 0.028. The [T and U threshold
+  scans](M5_MR_EOM_WICK.md#t-and-u-retain-different-pair-spaces)
+  distinguish these metrics and bracket the U cutoff near 0.05.
 * The h-v step enforces Hermiticity and eightfold spatial ERI symmetry.
   T-ending sequences average the two directions, including 3h1p and 1h1p.
   After SXD the excitation direction supplies the latter blocks. The
@@ -438,9 +444,9 @@ For perturbative SXD on the same orbitals, all 16 printed amplitude
 magnitudes agree to $5\times10^{-7}$ and the CAS roots agree to
 $5\times10^{-10}$ Eh. A 77.315 μEh difference remains in the third
 singlet after final CI. Only a subset of the 192 amplitudes is printed.
-These observations cannot distinguish differences in the unprinted
-amplitudes from differences in the transformed Hamiltonian. They do
-not establish an ORCA defect.
+The [multi-active control](M5_MR_EOM_WICK.md) changes only the
+quadratic SXD operator for this CCPT input and brings the spectrum
+within 0.6 nEh. This does not establish an ORCA defect.
 
 In one replay on a Perlmutter CPU node with two BLAS threads, unselected
 H8 T, SXD and U with CCPT took 6.04, 12.28 and 22.90 seconds respectively.
@@ -551,7 +557,7 @@ and reuses both archives except for its own CH3 orbitals.
 archive with all its orbitals included.
 
 The implementation currently excludes transformed property operators,
-gradients, custom excitation classes, complex orbitals and GPU
+gradients, custom excitation classes at U, complex orbitals and GPU
 execution of the transformations. There is no large-molecule performance
 claim. Excitation energies of nearly degenerate roots can be sensitive to
 the reference orbitals, thresholds and the SXD residual convention.
