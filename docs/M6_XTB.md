@@ -1,5 +1,9 @@
 # Molecular GFN-xTB and solvation (A12, C04)
 
+For native xTB parameter files, see [the ORCA 7.0.0 export and
+round-trip checks](M6_GFN_PARAMETERS.md). Enabling parameter writing
+can change the energy of some transition-metal calculations.
+
 [ORCA 7, sections 3.5.2–3](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/semiempirical.html)
 distinguishes the external driver and native Hamiltonians. Electrolites uses
 two explicitly selected CPU implementations. The in-process implementation

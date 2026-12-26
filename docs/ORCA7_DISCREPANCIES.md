@@ -2578,3 +2578,25 @@ The exact internal source remains unconfirmed.
 
 [Gradient and displacement archive](../benchmarks/data/ndo_cis_grad.json) ·
 [Reproduction](../benchmarks/ndo_cis_grad.py) · [Tests](../tests/test_ndo_cis_grad.py)
+
+## Native GFN1 and GFN2 parameter export
+
+Setting `WriteXTBParam true` alone changes the calculated electronic
+state or energy for 16 of 22 molecule and method combinations. For
+[AuF with native GFN2](M6_GFN_PARAMETERS.md#a-minimal-control) the
+reported energy moves from −8.577870345810 to −6.368159787063 Eh.
+Even an explicit `ReadXTBParam false` leaves the shift intact. Reading
+the raw JSON in a fresh process reproduces the shifted value.
+
+Where the declared shell order is d,s,p the exported `refocc`,
+`lgam`, `shpoly` and (GFN2 only) `kcn` follow s,p,d. Reordering just
+those arrays in a copy and reading that copy restores the default
+energies, gradients, orbital energies, occupations and Mulliken
+populations for all 22 combinations at output precision. Other arrays
+already match the declared order. This identifies a sufficient repair
+for these files. The internal point at which writing affects the energy
+is unknown. The [conversion](M6_GFN_PARAMETERS.md) is for fresh
+ORCA 7.0.0 exports only.
+
+[134-run archive](../benchmarks/data/gfn_parameters.json) ·
+[Reproduction](../benchmarks/gfn_parameters.py) · [Tests](../tests/test_gfn_parameters.py)
