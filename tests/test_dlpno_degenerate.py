@@ -17,7 +17,8 @@ TURN = np.linalg.qr(np.array([[.3, 1., .2], [-.7, .4, .9], [.5, -.2, .8]]))[0]
 
 
 def molecule(name):
-    centre, r, z, spin, charge = dict(bh3=('B', 1.19, 0., 0, 0), ch3=('C', 1.079, 0., 1, 0), nh3p=('N', 1.02, 0., 1, 1))[name]
+    centre, r, z, spin, charge = dict(
+        bh3=('B', 1.19, 0., 0, 0), ch3=('C', 1.079, 0., 1, 0), nh3p=('N', 1.02, 0., 1, 1))[name]
     a = 2*np.pi/3*np.arange(3)
     x = np.vstack([np.zeros(3), np.stack([r*np.sin(a), r*np.cos(a), np.full(3, z)], axis=1)])
     return [centre, 'H', 'H', 'H'], x/.529177210903, spin, charge
