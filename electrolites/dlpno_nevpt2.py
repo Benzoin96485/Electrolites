@@ -27,6 +27,7 @@ from ._nevpt2_core import (
     partition_core,
 )
 from ._nevpt2_d_screen import screen_d
+from ._nevpt2_density import DensityBuilder, DensityOptions, DensityPlan, LocalDensity
 from ._nevpt2_diis import DIISConvergenceError, DIISOptions, DIISReport, DIISStep
 from ._nevpt2_domains import Domain, Domains, Exchange, Dipoles, ReferenceExchange
 from ._nevpt2_h_projected import HProjection, HProjectionPlan
@@ -44,6 +45,9 @@ from ._nevpt2_states import RootEnergy, StateEnergies, root_vector, solve_states
 __all__ = [
     "dlpno_nevpt2",
     "LocalNEVPT2Result",
+    "DensityOptions",
+    "DensityPlan",
+    "LocalDensity",
     "dlpno_nevpt2_states",
     "canonical_ri_states",
     "RootEnergy",
@@ -116,6 +120,12 @@ class LocalNEVPT2Result:
     )
     diis_seed_bytes: int = 0
     core_report: CoreReport | None = None
+    density: LocalDensity | None = field(default=None, repr=False)
+
+    @property
+    def reference_weight(self):
+        """Reference probability in the normalized projected wavefunction."""
+        return 1.0 / (1.0 + self.norm)
 
     @property
     def e_corr(self):
@@ -144,6 +154,7 @@ def _reference(
     core_options=None,
     core_reports=None,
     batch=None,
+    density=None,
 ):
     start = perf_counter()
     n = int(mc.ncas)
@@ -262,6 +273,8 @@ def _reference(
     fc, fv = c.T @ f @ c, v.T @ f @ v
     # Use the same number for both directions at a Fock cutoff boundary.
     fc, fv = 0.5 * (fc + fc.T), 0.5 * (fv + fv.T)
+    if density is not None:
+        density.prepare(ci, ne, c, s, v.shape[1])
     timings["reference"] = perf_counter() - start
     start = perf_counter()
     if backend == "gpu":
@@ -272,7 +285,16 @@ def _reference(
         strings = host_strings(ci, h, g, n, ne, plan)
     eqs = {}
     for k in cas.CLASSES:
-        model = channels(k, strings, h, g, e_act, thresh, backend)
+        model = channels(
+            k,
+            strings,
+            h,
+            g,
+            e_act,
+            thresh,
+            backend,
+            inverse=density is not None and k in density.classes,
+        )
         groups = model.by_energy(g_domains == "root") if k == "G" else [model]
         eqs[k] = [Equation(k, m, fc) for m in groups]
     timings["active"] = perf_counter() - start
@@ -826,6 +848,7 @@ def dlpno_nevpt2(
     b_screen=None,
     boys_mode=None,
     diis=None,
+    density=None,
 ):
     """Local PC-NEVPT2 on a real restricted PySCF CASCI/CASSCF root.
 
@@ -902,6 +925,10 @@ def dlpno_nevpt2(
     counts projected initial amplitude data kept during pair assembly.
     DIISOptions(active_batch=1) solves each distinct active energy of
     A, B, D and E separately, preserving degenerate groups.
+    density=DensityOptions() reconstructs the unrelaxed one-particle
+    density of the retained local amplitudes in the input MO frame.
+    Scalar PNO and screened energy tails have no wavefunction amplitudes.
+    The optional spin-string contraction uses additional host memory.
     """
     mc, batch = unwrap(mc)
     total = perf_counter()
@@ -997,6 +1024,7 @@ def dlpno_nevpt2(
         elif ri_storage == "auto" and not (t_cut_mkn and t_cut_do):
             ri_storage = "dense"
     use_d_screen = bool(t_cut_d and t_cut_doij)
+    builder = DensityBuilder(mc, density) if density is not None else None
     boys_reports = []
     core_reports = []
     reference = _reference(
@@ -1016,6 +1044,7 @@ def dlpno_nevpt2(
         core_options=core,
         core_reports=core_reports,
         batch=batch,
+        density=builder,
     )
     if core_reports:
         correlated_core = core_reports[0].correlated_core
@@ -1134,6 +1163,9 @@ def dlpno_nevpt2(
                 diis=diis,
                 group=index,
                 groups=len(systems),
+                amplitudes=builder.collect
+                if builder is not None and k in builder.classes
+                else None,
             )
             for group, report in eq.diis_reports.items():
                 diis_reports[k, group] = report
@@ -1223,6 +1255,11 @@ def dlpno_nevpt2(
         diis_seed_bytes=diis_seed_bytes,
         core_report=core_reports[0] if core_reports else None,
     )
+    if builder is not None:
+        start = perf_counter()
+        result.density = builder.finish(result)
+        timings["density"] = perf_counter() - start
+        timings["total"] = perf_counter() - total
     log.note("DLPNO-NEVPT2 E2 = %.12f  E = %.12f", result.e_corr, result.e_tot)
     return result
 

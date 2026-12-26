@@ -212,6 +212,8 @@ def solve_states(
         raise ValueError("keep_results must be boolean")
     if kwargs.get("return_spaces") and not keep_results:
         raise ValueError("return_spaces requires keep_results=True")
+    if kwargs.get("density") is not None and not keep_results:
+        raise ValueError("a state density requires keep_results=True")
     if not np.all(getattr(mc, "converged", False)):
         raise ValueError("a converged CASCI or CASSCF reference is required")
     blocks = _blocks(mc)

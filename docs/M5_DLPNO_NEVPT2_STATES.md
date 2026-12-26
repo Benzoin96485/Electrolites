@@ -6,6 +6,8 @@ reference. `canonical_ri_states` uses the same root labels with the
 complete RI-FIC solver on a density-fitted reference. Both give separate
 second-order energies and signed gaps in hartree. There are no off-diagonal
 matrix elements or quasidegenerate state mixing.
+For [per-root unrelaxed densities](M5_DLPNO_NEVPT2_DENSITY.md), pass
+`density=DensityOptions(), keep_results=True` to the local driver.
 
 ## Example with two singlets and a triplet
 

@@ -22,6 +22,9 @@ class Channels:
     parity: np.ndarray
     holes: int
     particles: int
+    # Rows of W^T for back-transforming solved amplitudes. Retained only
+    # when this class contributes to a requested one-particle density.
+    inverse: np.ndarray | None = None
 
     def by_energy(self, split=False):
         """Group the two exchange parities of a Koopmans root.
@@ -40,6 +43,7 @@ class Channels:
                 self.parity[k],
                 self.holes,
                 self.particles,
+                None if self.inverse is None else self.inverse[k],
             )
             if split and len(k) > 1 and np.all(group.parity == group.parity[0]):
                 # The cutoff on the raw metric can retain only the larger
@@ -51,6 +55,7 @@ class Channels:
                         self.parity[i : i + 1],
                         self.holes,
                         self.particles,
+                        None if self.inverse is None else self.inverse[i : i + 1],
                     )
             elif split and len(k) > 2:
                 yield from group._roots()
@@ -76,6 +81,9 @@ class Channels:
         u, _, vh = np.linalg.svd(p[:, :n] @ q[:, :n].T)
         rotation = u @ vh
         q = rotation @ q
+        if self.inverse is not None:
+            pw = self.inverse[pos]
+            qw = rotation @ self.inverse[~pos]
         if not np.allclose(q[:, :n], np.sqrt(3.0) * p[:, :n], rtol=1e-8, atol=1e-10):
             raise ValueError("inconsistent G exchange projections")
         op = (rotation * self.shifts[~pos]) @ rotation.T
@@ -88,10 +96,11 @@ class Channels:
                 np.array([1, -1]),
                 self.holes,
                 self.particles,
+                None if self.inverse is None else np.stack([pw[i], qw[i]]),
             )
 
 
-def channels(cls, strings, h, g, e_act, thresh, backend):
+def channels(cls, strings, h, g, e_act, thresh, backend, *, inverse=False):
     """Active energies relative to the reference and the map W^T S.
 
     S and B are evaluated on a tiny model with at most two holes and
@@ -134,7 +143,7 @@ def channels(cls, strings, h, g, e_act, thresh, backend):
             k = i[i <= perm] if sign == 1 else i[i < perm]
             x = eye[:, k] + sign * eye[:, perm[k]]
             projectors.append((sign, x / np.linalg.norm(x, axis=0)))
-    energies, maps, parity = [], [], []
+    energies, maps, parity, transforms = [], [], [], []
     for sign, p in projectors:
         w, u = np.linalg.eigh(s if p is None else p.T @ s @ p)
         keep = w > thresh
@@ -145,14 +154,22 @@ def channels(cls, strings, h, g, e_act, thresh, backend):
         energies.append(e)
         # In an unsplit metric eigenspace S U = U w. This also avoids a
         # product of two large dense matrices for each of A and C.
-        maps.append(v.T @ (root[:, None] * u.T) if p is None else (t @ v).T @ s)
+        w = (t @ v).T if inverse or p is not None else None
+        maps.append(v.T @ (root[:, None] * u.T) if p is None else w @ s)
+        if inverse:
+            transforms.append(w)
         parity.extend([sign] * len(e))
     # For ordered external indices the normalization includes 1/sqrt(p! q!).
     # On a diagonal the raw positive-parity function has sqrt(2) times
     # its distinct-index norm, cancelling that factor on the repeated axis.
     scale = np.sqrt(max(nc, 1) * max(nv, 1))
     return Channels(
-        np.concatenate(energies), np.vstack(maps) / scale, np.asarray(parity), nc, nv
+        np.concatenate(energies),
+        np.vstack(maps) / scale,
+        np.asarray(parity),
+        nc,
+        nv,
+        np.vstack(transforms) if inverse else None,
     )
 
 
@@ -399,6 +416,7 @@ class Equation:
         diis=None,
         group=0,
         groups=1,
+        amplitudes=None,
     ):
         """Preconditioned CG or DIIS from the semicanonical solution.
 
@@ -425,6 +443,7 @@ class Equation:
                 group * n + i,
                 groups * n,
                 window,
+                amplitudes,
             )
             if n == 1:
                 return e, count, r, w
@@ -435,7 +454,7 @@ class Equation:
         return energy, steps, residual, norm2
 
     def _solve_window(
-        self, tol, max_cycle, links, projector, diis, group, groups, window
+        self, tol, max_cycle, links, projector, diis, group, groups, window, amplitudes
     ):
         # Every retained link acts independently on each active eigenspace.
         # Contiguous windows are views. Gather only the current window for
@@ -488,6 +507,11 @@ class Equation:
         def finish(x, r, cycle, norm):
             norm2 = float(x @ x)
             self.amplitude_norm = np.hypot(self.amplitude_norm, np.sqrt(norm2))
+            if amplitudes is not None:
+                for key, block in blocks.items():
+                    amplitudes(
+                        self, block, window, x[sections[key]].reshape(block.rhs.shape)
+                    )
             if not self.ordered:
                 return float(x @ (rhs - r)), cycle, norm, norm2
             # A missing reverse amplitude contributes zero to the
