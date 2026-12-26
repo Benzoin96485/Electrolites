@@ -151,6 +151,8 @@ Every root uses its own density, with canonical core and virtual orbitals
 for that density. For an excited root the ERPA has excitations with
 negative energy that lead to lower roots. Drwal et al. (2021) discard them
 as spurious, and ORCA leaves them out. ORCA also leaves them out of NEVPTS.
+An excitation below 1e-6 Eh, to a degenerate partner of the reference root, is
+left out with them. Its sign is rounding noise.
 Guo and Pernal (2025) seem to keep them there, since they report that
 omitting them changes little. In water below, keeping them changes NEVPTS
 by −0.0054 Eh for root 2. `negative='keep'` includes them with their sign,
