@@ -141,7 +141,12 @@ def replay(data, gpu=False):
             continue
         mf, r, opts = reference(data, name, gpu)
         if 'DoCEPA true' in item['deck']:
-            print(f"{name:20} diagnostic only, linearized CI {cepa_diagnostic(mf, r):.12f}, "
+            out = csf_ropt2.kernel(mf, r, internal='cepa0', **opts)
+            if abs(out['e_cepa0']-cepa_diagnostic(mf, r)) > 1e-9:
+                raise AssertionError(f'internal CEPA(0) linear solve mismatch in {name}')
+            if max(abs(out['e_class'][k]-item['e_class'][k]) for k in CLASSES) > 1e-9:
+                raise AssertionError(f'external CEPA(0) class mismatch in {name}')
+            print(f"{name:20} CEPA(0) linear solve {out['e_cepa0']:.12f}, "
                   f"ORCA DoCEPA {item['e_internal']:.12f}")
             probes += 1
             continue

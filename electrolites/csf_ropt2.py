@@ -43,13 +43,11 @@ class _Active:
             self.blocks[k] = direct_spin1.pspace(self.h, self.g, self.n, k, np=size)[1]
         return self.blocks[k]
 
-    def internal(self, thresh, cisd_thresh, fallback):
-        """Reference and active single and double excitations at fixed total spin."""
-        h = self.matrix(*self.nelec)
+    def _basis(self, thresh, *, complement=False):
+        """Spin-adapted internal singles and doubles, optionally orthogonal to the CSF."""
         ref = self.ci.ravel()
-        self.e0 = float(ref @ h @ ref)
         if ref.size == 1:
-            return np.zeros(1), np.ones(1), 0, self.ci, False
+            return np.ones((1, 0 if complement else 1))
         space = FullSpace(self.n, self.nelec)
 
         def excitations(v):
@@ -58,7 +56,42 @@ class _Active:
         singles = excitations(self.ci)
         cols = np.vstack([ref, singles.reshape(-1, ref.size),
                           excitations(singles).reshape(-1, ref.size)])
-        q = _span(cols.T, thresh)
+        if complement:
+            cols -= (cols @ ref)[:, None]*ref
+        return _span(cols.T, thresh)
+
+    def cepa0(self, thresh, gap_tol, reference=None):
+        """Linearized CI in the reference-orthogonal singles and doubles space.
+
+        For the RI transform, reference is the original SCF energy minus
+        the unchanged closed-shell and nuclear energy.
+        """
+        h = self.matrix(*self.nelec)
+        ref = self.ci.ravel()
+        self.e0 = float(ref @ h @ ref)
+        shift = self.e0 if reference is None else reference
+        q = self._basis(thresh, complement=True)
+        v = q.T @ (h @ ref)
+        a = q.T @ h @ q
+        a = .5*(a+a.T)-shift*np.eye(len(v))
+        d, u = np.linalg.eigh(a)
+        if np.any(abs(d) <= gap_tol):
+            raise ValueError('singular internal CEPA(0) denominator')
+        t = -u @ ((u.T @ v)/d)
+        residual = float(np.linalg.norm(a @ t+v))
+        if not np.isfinite(residual) or residual > 1e-9*(1+np.linalg.norm(v)):
+            raise RuntimeError('inaccurate internal CEPA(0) amplitude solve')
+        return dict(e_cepa0=float(v @ t), cepa0_dimension=len(v),
+                    cepa0_denominators=d, cepa0_min_abs_gap=float(abs(d).min(initial=np.inf)),
+                    cepa0_residual=residual,
+                    cepa0_norm2=float(t @ t), cepa0_first_order=(q @ t).reshape(self.ci.shape))
+
+    def internal(self, thresh, cisd_thresh, fallback):
+        """Reference and active single and double excitations at fixed total spin."""
+        h = self.matrix(*self.nelec)
+        ref = self.ci.ravel()
+        self.e0 = float(ref @ h @ ref)
+        q = self._basis(thresh)
         e, u = np.linalg.eigh(q.T @ h @ q)
         # At a degeneracy the reference weight belongs to the entire
         # eigenspace. Select the normalized projection onto that space.
@@ -324,7 +357,7 @@ def _memory(pattern, nc, nv, batch_size):
 
 def kernel(mf, reference, *, nfrozen=0, cisd_thresh=.9, cisd_density=False,
            cisd_fallback='error', auxbasis=None, metric_thresh=1.e-10,
-           gap_tol=1.e-10, stationarity_tol=1.e-5, batch_size=16384):
+           gap_tol=1.e-10, stationarity_tol=1.e-5, batch_size=16384, internal='cisd'):
     """CSF-ROPT2 on a stationary result of ``csf_rohf.scf``.
 
     ``nfrozen`` removes the lowest closed Fock levels from external
@@ -334,11 +367,19 @@ def kernel(mf, reference, *, nfrozen=0, cisd_thresh=.9, cisd_density=False,
     opts into a warning and the lowest CISD root. ``cisd_density=True``
     uses that internal state in the eight external interaction classes.
 
-    Energies and denominators are in hartree. ``e_cisd`` is the internal
-    correction, ``e_ext`` the sum over ``e_class``. ``cisd_energies`` gives
+    ``internal='cepa0'`` solves the unshifted CEPA(0) projected amplitude
+    equations. It uses the CSF density for all external classes. See
+    docs/M5_CSF_ROPT2.md for differences from ORCA 7.0.0 DoCEPA.
+
+    Energies and denominators are in hartree. ``e_internal`` is the CISD
+    or CEPA(0) correction. ``e_ext`` sums ``e_class``. ``cisd_energies`` gives
     the root shifts relative to the CSF in the active Hamiltonian.
     ``cisd_weights`` combines degenerate roots at the first root of a group.
-    The returned orbitals are semicanonical in the closed and virtual blocks.
+    CEPA(0) returns ``e_cepa0``, the unnormalized ``cepa0_first_order``
+    correction in the active determinant basis, its ``cepa0_norm2`` and
+    the signed spectrum ``cepa0_denominators``. ``min_gap`` covers external
+    classes only. The returned orbitals are semicanonical in the closed
+    and virtual blocks.
     """
     csf_rohf._hartree_fock(mf)
     if getattr(mf, 'with_df', None) is not None:
@@ -363,6 +404,10 @@ def kernel(mf, reference, *, nfrozen=0, cisd_thresh=.9, cisd_density=False,
         raise ValueError('invalid denominator or stationarity threshold')
     if not isinstance(cisd_density, bool) or cisd_fallback not in ('error', 'lowest'):
         raise ValueError('invalid cisd_density or cisd_fallback option')
+    if internal not in ('cisd', 'cepa0'):
+        raise ValueError("internal must be 'cisd' or 'cepa0'")
+    if internal == 'cepa0' and cisd_density:
+        raise ValueError('CEPA(0) is incompatible with cisd_density')
     if n+3 >= 64:
         raise NotImplementedError('the local determinant strings require fewer than 64 orbitals')
     work = _memory(pattern, nd-int(nfrozen), mo.shape[1]-nd-n, int(batch_size))
@@ -373,17 +418,26 @@ def kernel(mf, reference, *, nfrozen=0, cisd_thresh=.9, cisd_density=False,
         raise ValueError('reference energy inconsistent with orbitals and CSF')
     h, g = _integrals(mf, c, heff, nd, n, nfrozen, auxbasis)
     active = _Active(host(h[:n, :n]), host(g[:n, :n, :n, :n]), pattern)
-    energies, weights, root, ci, failed = active.internal(metric_thresh, cisd_thresh, cisd_fallback)
-    # Eq. 3.117 subtracts the actual SCF energy. RI changes the active
-    # Hamiltonian and hence the zero of its CISD spectrum. A maximum-spin
-    # CSF has no internal correlation step.
-    offset = ecore+active.e0-eref if auxbasis is not None and '-' in pattern else 0.
-    de = float(energies[root])+offset
-    eclass, gaps, dims = _external(active, ci if cisd_density else active.ci,
-                                   h, g, ec[nfrozen:], ev, metric_thresh, gap_tol, batch_size)
+    ci = active.ci
+    if internal == 'cepa0':
+        info = active.cepa0(metric_thresh, gap_tol, eref-ecore if auxbasis is not None else None)
+        de = info['e_cepa0']
+    else:
+        energies, weights, root, state, failed = active.internal(
+            metric_thresh, cisd_thresh, cisd_fallback)
+        # Eq. 3.117 subtracts the actual SCF energy. RI changes the active
+        # Hamiltonian and hence the zero of its CISD spectrum. A maximum-spin
+        # CSF has no internal correlation step.
+        offset = ecore+active.e0-eref if auxbasis is not None and '-' in pattern else 0.
+        de = float(energies[root])+offset
+        info = dict(e_cisd=de, cisd_weight=float(weights[root]), cisd_dimension=len(weights),
+                    cisd_ci=state, cisd_root=root, cisd_weights=weights, cisd_energies=energies,
+                    cisd_offset=offset, cisd_fallback_used=failed)
+        if cisd_density:
+            ci = state
+    eclass, gaps, dims = _external(active, ci, h, g, ec[nfrozen:], ev, metric_thresh,
+                                   gap_tol, batch_size)
     eext = sum(eclass.values())
-    return dict(e_tot=eref+de+eext, e_ref=eref, e_corr=de+eext, e_ext=eext, e_cisd=de,
-                e_class=eclass, cisd_weight=float(weights[root]), cisd_dimension=len(weights),
-                cisd_ci=ci, cisd_root=root, cisd_weights=weights, cisd_energies=energies,
-                cisd_offset=offset, cisd_fallback_used=failed, residual=residual,
-                min_gap=min(gaps.values()), gaps=gaps, dimensions=dims, mo_coeff=c)
+    return dict(e_tot=eref+de+eext, e_ref=eref, e_corr=de+eext, e_ext=eext, internal=internal,
+                e_internal=de, e_class=eclass, residual=residual, min_gap=min(gaps.values()),
+                gaps=gaps, dimensions=dims, mo_coeff=c, **info)

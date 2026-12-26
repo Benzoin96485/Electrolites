@@ -2310,6 +2310,21 @@ Two H₃ tests with no doubly occupied orbital aborted in `TMatrix::CopyBlock`
 before producing a PT result, despite an exit status of zero. See the
 [27 controls](../benchmarks/data/csf_ropt2_orca7.json) and
 [replay instructions](M5_CSF_ROPT2.md#regenerating-the-comparison).
+
+### Internal CEPA(0) under an exchange of singly occupied orbitals
+
+In two open-shell singlets, exchanging the two singly occupied orbitals
+leaves the reference invariant up to a phase. ORCA 7.0.0 changes the
+`DoCEPA` correction by 66.12 μEh in LiH and 34.07 μEh in H₄ after the
+exchange and tight reoptimization. The unshifted projected linear
+equations change by less than 0.00076 μEh with those same orbitals.
+The eight external classes agree within 5.81e−11 Eh under the exchange.
+
+For 27 one- or two-dimensional blocks a direct quadratic form using the
+stored lower LDLᵀ factors reproduces the printed internal corrections
+within 1.61e−12 Eh. This is a numerical signature. The underlying code
+path and the ordering of larger blocks are unknown. Electrolites solves
+the projected linear equations. See [derivation and replay](M5_CSF_CEPA0.md).
 The N₂ metric sensitivity and optional internal CEPA observations are
 reported separately. Neither establishes an error in ORCA.
 
