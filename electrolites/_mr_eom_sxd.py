@@ -48,3 +48,31 @@ def single_active_difference(fock, interaction, two, nc):
         + x[:, :, None] * (k[c] + 0.25 * (fw @ x))
     )
     return q
+
+
+def closed_creation_difference(fock, interaction, two, nc):
+    """Companion KM minus alternative block with a closed creation index.
+
+    It does not enter the residual. It contributes to couplings between
+    different hole counts in a final CI including 1h1p or 2h1p.
+    """
+    w = nc
+    c, o, v = slice(None, nc), slice(None, nc + 1), slice(nc + 1, None)
+    z = two[v, w, o, o]
+    s, x, d = z[:, c, c], z[:, w, c], z[:, c, w]
+    m = interaction[c, c, v, w]
+    mixed = np.einsum("pkb,bk->p", m, x - 0.5 * d)
+    mixed += np.einsum("kpb,bk->p", m, d - 0.5 * x)
+    k = -0.25 * np.einsum("pkb,bk->p", m, x)
+    t = fock[c, v] @ x - np.einsum("pkbi,bk->pi", interaction[c, c, v, c], x)
+    q = np.zeros_like(two[v, c, o, o])
+    q[:, :, w, c] = (0.5 * mixed + 2 * k)[None, :, None] * x[:, None, :]
+    q[:, :, c, w] = (0.5 * mixed)[None, :, None] * d[:, None, :] + k[None, :, None] * x[
+        :, None, :
+    ]
+    q[:, :, c, c] = (
+        0.5 * mixed[None, :, None, None] * s[:, None]
+        + 0.25 * x[:, None, :, None] * t[None, :, None, :]
+        + 0.5 * x[:, None, None, :] * t[None, :, :, None]
+    )
+    return q

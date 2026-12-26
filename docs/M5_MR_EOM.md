@@ -40,13 +40,19 @@ occupations into the low bits, followed by beta occupations.
 with `eri` in chemists' order.
 
 The levels follow [ORCA 7, section 3.23, Tables 3.70 and 3.71](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/mreom.html).
-Every space includes the CAS, 1h and 1p classes.
+The default spaces include the CAS, 1h and 1p classes.
 
 | `level` | Transformations | Other classes |
 | --- | --- | --- |
 | `"T"` | T, T† | 2h, 1h1p, 2h1p |
 | `"SXD"` | T, T†, S+X+D | 2h |
 | `"U"` (default) | T, T†, S+X+D, U | None |
+
+For T and SXD the `excitations` option replaces these classes except
+for the CAS and can vary by spin. Use `result.diagonalize(roots, excitations=...)`
+to reuse a stored Hamiltonian. See [class choices and the CAS-only
+indexing control](M5_MR_EOM_CLASSES.md), including ORCA 7.0.0 examples
+in which a change in another spin block affects the reported CAS spectrum.
 
 `ccpt=False` iterates T, SXD and U as applicable. `ccpt=True` estimates T
 and SXD perturbatively and still iterates U. A perturbative step reports
