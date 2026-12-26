@@ -17,20 +17,26 @@ from pyscf.fci import direct_spin1
 from pyscf.lib import logger
 
 from . import caspt2_gpu as cas
-from ._localize import _joint_diagonalize
 from ._nevpt2_active import ActivePlan, active_plan, host_strings
+from ._nevpt2_boys import BoysReport, localize_block
 from ._nevpt2_d_screen import screen_d
 from ._nevpt2_domains import Domain, Domains, Exchange, Dipoles, ReferenceExchange
 from ._nevpt2_h_projected import HProjection, HProjectionPlan
 from ._nevpt2_h_tiled import HPlan, contract_h, plan_h
 from ._nevpt2_local_ri import SparseExchange, SparsePlan
-from ._nevpt2_multipole import direct_removal_bound, inactive_pair, removal_pair
+from ._nevpt2_multipole import (
+    AttachmentScreen,
+    direct_removal_bound,
+    inactive_pair,
+    removal_pair,
+)
 from ._nevpt2_pairs import Equation, channels
 
 __all__ = [
     "dlpno_nevpt2",
     "LocalNEVPT2Result",
     "ActivePlan",
+    "BoysReport",
     "canonical_ri_limit",
     "CanonicalRIResult",
     "HPlan",
@@ -82,6 +88,8 @@ class LocalNEVPT2Result:
     h_plan: HProjectionPlan | None = None
     norm_class: dict = field(default_factory=dict)
     d_model_bounds: dict = field(default_factory=dict)
+    boys_reports: tuple[BoysReport, ...] = ()
+    b_screen: str = "absolute"
 
     @property
     def e_corr(self):
@@ -105,6 +113,8 @@ def _reference(
     correlated_core,
     *,
     d_fields=False,
+    boys_mode="jacobi",
+    boys_reports=None,
 ):
     start = perf_counter()
     n, ne = int(mc.ncas), tuple(int(k) for k in mc.nelecas)
@@ -147,11 +157,15 @@ def _reference(
         with mc.mol.with_common_orig(mc.mol.atom_coords().mean(axis=0)):
             r = mc.mol.intor_symmetric("int1e_r", comp=3)
         c = c.copy()
-        for block in (c[:, :correlated_core], c[:, correlated_core:]):
+        for first, block in (
+            (0, c[:, :correlated_core]),
+            (correlated_core, c[:, correlated_core:]),
+        ):
             if block.shape[1] > 1:
-                block[:] = block @ _joint_diagonalize(
-                    block.T @ r @ block, 1e-11, 96, "Boys"
-                )
+                rotation, report = localize_block(block.T @ r @ block, first, boys_mode)
+                block[:] = block @ rotation
+                if boys_reports is not None:
+                    boys_reports.append(report)
     core = mo[:, :ncore]
     d = 2 * core @ core.T
     # The DF exchange builder can use the exact low-rank factors of a
@@ -211,7 +225,7 @@ def _inactive(key, n, k, pao, B, E, H, bound=False):
 
 
 def _directed_screen(
-    dipoles, domains, pairs, eqs, h, nele, cutoff, t_cut_doij, t_cut_pre
+    dipoles, domains, pairs, eqs, h, nele, cutoff, t_cut_doij, t_cut_pre, b_screen
 ):
     """SC dipole estimates by class, including both directed E terms.
 
@@ -237,6 +251,7 @@ def _directed_screen(
             A.screened += e
     paos = {}
     active_domain = domains()
+    attachment = AttachmentScreen(B.model, n) if b_screen == "exchange" else None
     active = active_domain, dipoles.av @ active_domain.u
     for i in range(len(h)):
         pao = domains(i)
@@ -265,9 +280,18 @@ def _directed_screen(
             upper, oriented = estimate
             if p == i:
                 # B is packed with multiplicity two for distinct holes.
-                trial = B.trial((i, j), None, upper[:n], bound=True)
-                if abs(trial.sc_energy()) < 2 * cutoff:
-                    e = 0.5 * B.trial((i, j), None, oriented[:n]).sc_energy()
+                if attachment is None:
+                    trial = B.trial((i, j), None, upper[:n], bound=True)
+                    discard = abs(trial.sc_energy()) < 2 * cutoff
+                else:
+                    trial = B.trial((i, j), None, oriented[:n])
+                    discard = abs(trial.sc_energy()) < 2 * cutoff and (
+                        attachment.bound(trial.diag, upper[:n]) < cutoff
+                    )
+                if discard:
+                    if attachment is None:
+                        trial = B.trial((i, j), None, oriented[:n])
+                    e = 0.5 * trial.sc_energy()
                     skipped["B"][i, j] = skipped["B"][j, i] = e
                     B.screened += 2 * e
             trial = E.ordered_trial((p, q), domain, upper[n:].T)
@@ -292,6 +316,7 @@ def _screen(
     nele,
     *,
     dipoles=None,
+    b_screen="absolute",
 ):
     """Decide which inactive pairs require explicit three-centre integrals."""
     nc, n = c.shape[1], a.shape[1]
@@ -328,6 +353,7 @@ def _screen(
             t_cut_multipole,
             t_cut_doij,
             t_cut_pre,
+            b_screen,
         )
         # An H decision does not determine which B or E terms survive.
         # Omit the integral build only if every consumer was screened.
@@ -702,6 +728,8 @@ def dlpno_nevpt2(
     h_backend=None,
     h_workspace_mb=64,
     t_cut_d=0.0,
+    b_screen=None,
+    boys_mode=None,
 ):
     """Local PC-NEVPT2 on a real restricted PySCF CASCI/CASSCF root.
 
@@ -760,6 +788,11 @@ def dlpno_nevpt2(
     for D at positive t_cut_doij. d_model_bounds bounds this model only.
     The default solves D explicitly. The optional model is independent
     of ORCA's D prescreening procedure.
+    Named presets use b_screen='exchange' (exchange-resolved positive
+    dipoles plus an oriented test) and boys_mode='auto' (Newton polish
+    of inactive Boys blocks up to 32 orbitals). The previous manual
+    behavior is b_screen='absolute', boys_mode='jacobi'. Explicit
+    boys_mode='newton' rejects larger localization blocks.
     """
     total = perf_counter()
     timings = {}
@@ -784,6 +817,14 @@ def dlpno_nevpt2(
         extend_diagonal = named
     if g_domains is None:
         g_domains = "root" if named else "energy"
+    if b_screen is None:
+        b_screen = "exchange" if named else "absolute"
+    if boys_mode is None:
+        boys_mode = "auto" if named else "jacobi"
+    if b_screen not in ("absolute", "exchange"):
+        raise ValueError("b_screen must be 'absolute' or 'exchange'")
+    if boys_mode not in ("auto", "jacobi", "newton"):
+        raise ValueError("boys_mode must be 'auto', 'jacobi' or 'newton'")
     if g_domains not in ("energy", "root"):
         raise ValueError("g_domains must be 'energy' or 'root'")
     if active_backend not in ("cpu", "gpu"):
@@ -844,6 +885,7 @@ def dlpno_nevpt2(
         elif ri_storage == "auto" and not (t_cut_mkn and t_cut_do):
             ri_storage = "dense"
     use_d_screen = bool(t_cut_d and t_cut_doij)
+    boys_reports = []
     reference = _reference(
         mc,
         nfrozen,
@@ -856,6 +898,8 @@ def dlpno_nevpt2(
         g_domains,
         correlated_core,
         d_fields=use_d_screen,
+        boys_mode=boys_mode,
+        boys_reports=boys_reports,
     )
     if use_d_screen:
         reference, dm, cross = reference
@@ -885,6 +929,7 @@ def dlpno_nevpt2(
         h_in,
         sum(mc.nelecas),
         dipoles=dipoles,
+        b_screen=b_screen,
     )
     d_bounds = {}
     directed["D"] = {}
@@ -1040,6 +1085,8 @@ def dlpno_nevpt2(
         h_plan=h_projection.plan if h_projection is not None else None,
         norm_class=norm_class,
         d_model_bounds=d_bounds,
+        b_screen=b_screen,
+        boys_reports=tuple(boys_reports),
     )
     log.note("DLPNO-NEVPT2 E2 = %.12f  E = %.12f", result.e_corr, result.e_tot)
     return result

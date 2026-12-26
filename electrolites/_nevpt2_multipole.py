@@ -7,6 +7,42 @@ exchange and rotates both virtual labels into the pair's PAO union.
 import numpy as np
 
 
+class AttachmentScreen:
+    """Exchange-resolved test of the positive dipole input in class B.
+
+    For distinct holes each order has unit weight. Combine the two
+    permutations of the active indices before taking absolute values.
+    Their relative sign is fixed by exchange parity, even when active
+    orbitals or degenerate Koopmans roots change phase.
+    """
+
+    def __init__(self, model, n):
+        self.blocks = []
+        for sign in (1, -1):
+            rows = model.parity == sign
+            if not np.any(rows):
+                continue
+            i, j = np.triu_indices(n, 0 if sign == 1 else 1)
+            scale = np.where(i == j, 0.5, np.sqrt(0.5))
+            p = model.project[rows].reshape(-1, n, n)
+            project = (p[:, i, j] + sign * p[:, j, i]) * scale
+            self.blocks.append((sign, rows, i, j, scale, project))
+
+    def bound(self, diagonal, upper):
+        """Bound the positive-input SC quotient for any orbital phases.
+
+        Antisymmetric projection can cancel a positive input completely.
+        This bound does not cover the oriented dipoles, whose actual
+        energy must be checked separately.
+        """
+        energy = 0.0
+        for sign, rows, i, j, scale, project in self.blocks:
+            trial = abs(upper[i, j] + sign * upper[j, i]) * scale
+            gram = project.T @ (project / diagonal[rows, None])
+            energy += float(trial @ abs(gram) @ trial)
+        return energy
+
+
 def direct_removal_bound(project, diagonal, upper):
     """Upper bound on one ordered E key within the direct dipole model.
 

@@ -198,6 +198,7 @@ def _molecule(case):
     return base.gto.M(
         atom=case["atom"],
         basis="def2-svp" if case.get("rijk") else base.BASIS,
+        charge=case.get("charge", 0),
         spin=case["spin"],
         unit="Bohr",
         verbose=0,
@@ -404,15 +405,15 @@ def reference(case, memory=None):
         c = base.solve_triangular(np.linalg.cholesky(overlap), c.T, lower=True).T
     q = np.linalg.qr(chol.T @ c, mode="complete")[0]
     v = base.solve_triangular(chol.T, q[:, c.shape[1] :])
-    n = case["n"]
+    n, electrons = case["n"], case.get("nel", case["n"])
     if case.get("rijk"):
         # Share one PySCF DF object between reference JK and active ERIs.
         mf = base.scf.ROHF(mol).density_fit(auxbasis=JK_AUX)
-        mc = base.mcscf.CASCI(mf, n, n).density_fit(auxbasis=JK_AUX)
+        mc = base.mcscf.CASCI(mf, n, electrons).density_fit(auxbasis=JK_AUX)
         if mc.with_df is not mf.with_df or mc.with_df.get_naoaux() != case["naux"]:
             raise ValueError("RIJK auxiliary basis mismatch")
     else:
-        mc = base._ActiveRI(base.scf.ROHF(mol), n, n)
+        mc = base._ActiveRI(base.scf.ROHF(mol), n, electrons)
         mc.fit = base.df.DF(mol, base.AUX).build()
     mc.fcisolver = (fci.direct_spin0 if case["spin"] == 0 else fci.direct_spin1).FCI(
         mol
@@ -427,6 +428,9 @@ def reference(case, memory=None):
     tol = 1.0e-9
     if "active_populations" in case:
         tol = max(tol, 2.0e-12 * abs(case["e0"]))
+    if "fe_d_spectrum" in case:
+        # The exported Fe coefficients are printed to 12 decimal places.
+        tol = 5e-9
     if not mc.converged or abs(mc.e_tot - case["e0"]) > tol:
         raise ArithmeticError(f"RI-CASCI reference {mc.e_tot} vs {case['e0']}")
     return mc
