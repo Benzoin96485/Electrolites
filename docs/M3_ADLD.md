@@ -6,7 +6,8 @@ dispersion energy of DLPNO-CCSD, DLPNO-CCSD(T) and HFLD.
 
 ## Definition
 
-**Pairs and triples.** Each pair energy is halved between its atoms, each three-body energy is divided by three:
+**Pairs and triples.** Each pair energy is halved between its atoms, each three-body energy is divided by three
+(Regni et al., Supporting Information, S4):
 
 $$E_A = \frac12\sum_{B\ne A}\varepsilon_{AB} + \frac13\sum_{B<C;\,B,C\ne A}\varepsilon_{ABC},\qquad \sum_A E_A = E_\mathrm{disp}$$
 
@@ -32,13 +33,14 @@ $\sum_A\omega_{Ai}=1$. Three choices are options:
 
 * `tails='fragment'` (default) uses only the atoms of the orbital's own fragment. The atoms of one
   fragment then add to half of its LED dispersion. `'molecule'` uses all atoms.
-* `cutoff` (default 0) drops smaller populations before normalization. The published equation has no
-  cutoff. `cutoff=0.1` reproduces ORCA, see below.
+* `cutoff` (default 0) drops smaller populations before normalization. The published numbers and ORCA use
+  `cutoff=0.1` (Regni et al., Supporting Information, S1).
 * `weak=True` (default) includes weak pairs. ORCA leaves them out.
 
 **Triples.** `triples='scaled'` multiplies $E_A$ by $c_A^{(T)}/c_A$, the ratio of the atomic
 correlation energies with and without triples. In $c_A^{(T)}$ each triples energy is divided equally
-over its three orbitals. This rule was inferred from ORCA output. Afterwards the two atoms of
+over its three orbitals. This is the published rule (Supporting Information, S5):
+$E_A^{(T)}=E_A\,(1+t_A/c_A)$ with the atomic triples energy $t_A$. Afterwards the two atoms of
 a pair can have different shares, and the atoms do not add to the LED dispersion.
 
 **Dispersion density.**
@@ -103,7 +105,7 @@ Not implemented: D2, periodic systems, spin-resolved LED contributions, and the 
 
 ## Validation
 
-`tests/test_adld.py` (20 CPU tests, 23 s on 8 threads, and 7 GPU tests):
+`tests/test_adld.py` (21 CPU tests, 23 s on 8 threads, and 7 GPU tests):
 
 | Check | Agreement |
 | --- | --- |
@@ -166,13 +168,42 @@ grids and only names Becke's weighting scheme. The formula behind "mBecke (2022)
 implemented. In ORCA itself, a larger grid changes the atoms by up to 1e-5 (water) and 6e-5 Eh (methane).
 Differences between a complex and its fragments depend less on this choice. Use the same grid settings for all systems that you compare.
 
-**LED and HFLD.** Three conventions of ORCA were inferred from its output:
+**LED and HFLD.** Three conventions of ORCA were first inferred from its output. The Supporting Information of the ADLD
+article, read later, confirms 1 and 3. It does not mention 2:
 
 1. Atomic populations below a cutoff are dropped, and the rest is normalized. Orbitals of water,
    formamide, N2O and ozone with He place the cutoff between 0.081 and 0.124.
    With `cutoff=0` the atoms differ from ORCA by up to 3e-5 Eh in the water dimer.
 2. Only strong pairs are decomposed. In the water dimer with TightPNO, 1.9e-5 of 1.18e-3 Eh are missing.
 3. With triples, the ratio rule above holds in the ORCA output to 11 digits (water dimer, water-OH, Ne-He, H2 trimer).
+
+**Published tables** (Regni et al., Supporting Information; kcal/mol, geometries from tables S12 and S16 to S20):
+
+| Quantity | Published | Here |
+| --- | --- | --- |
+| Li in C6H6-Li and C6H6-Li+, B3LYP-D3(BJ), 10 distances | -1.78 to -3.82 | all within 0.005 |
+| The same with D4 | -0.49 to -3.70 | all within 0.005 with, up to 0.018 without the three-body term |
+| Total PBE0-D4 energy, C20H20 with CH4, C4H10, C5H12, C8H10; C60-CH4 | -40.99, -47.31, -49.53, -54.44; -125.48 | -40.99, -47.31, -49.53, -54.44; -125.48 |
+
+The interaction energies of the second set need the relaxed monomers, which are not given. The table
+prints -123.37 for the interaction of C60 with CH4. This is not total minus monomers (-2.11).
+
+LED for C6H6-Li+ and C6H6-Li (Li-ring distance 2.69 Angstrom, `cutoff=0.1`, strong pairs, TightPNO, `T_CUT_PAIRS=0`,
+Loewdin populations, kcal/mol):
+
+| System, basis, method | Atom | Published | ORCA 7.0.0 | Here |
+| --- | --- | --- | --- | --- |
+| Li+, cc-pVDZ, CCSD(T) (table S11) | Li / C | -0.024 / -0.004 | -0.0242 / -0.0039 | -0.0234 / -0.0037 |
+| Li+, aug-cc-pCVTZ, CCSD(T) (table S4) | Li / C | -0.089 / -0.015 | -0.0891 / -0.0146 | -0.0978 / -0.0161 |
+| Li, cc-pVDZ, CCSD(T) | Li / C | not given | -1.147 / -0.164 | -1.240 / -0.181 |
+| Li, aug-cc-pCVTZ, CCSD(T) (table S3) | Li / C | -1.202 / -0.246 | not run | -1.228 / -0.197 |
+| Li+, cc-pVDZ, CCSD, small cutoffs | Li / C | not given | -0.0247 / -0.0038 | -0.0246 / -0.0038 |
+
+Table S11 does not name its system or thresholds. The numbers identify it as C6H6-Li+. With TightPNO the atoms differ from ORCA by 3 to 11 %.
+For Li+ with cc-pVDZ and small cutoffs the difference falls to 0.3 % (1e-7 Eh; the auxiliary basis sets differ). There the difference
+comes from the truncations, not from the atomic rules. For neutral Li only TightPNO was compared. The ring atoms in
+table S3 differ from the values here by 20 %; this case is open. In table S3 the ring atoms add to -1.62 and Li to -1.20, although each fragment
+receives half of the pair dispersion before the triples scaling. ORCA 7.0.0 with cc-pVDZ gives nearly equal halves (-1.11 and -1.15).
 
 **DID.** ORCA cubes (`DoDIDplot`, 60 points per axis, all points compared). The norm of the
 difference relative to the norm of the density is 3e-5 for He2 and 5e-5 for the water dimer with small cutoffs.
@@ -189,14 +220,14 @@ LED energies. ORCA leaves weak pairs and triples out of the DID. For water-OH (o
   intra-fragment terms.
 * The libraries drop pairs beyond 60 Bohr.
 * VV10 atoms are not exactly invariant under rotation, because the angular grids do not rotate.
-* Not tested: heavy elements, charged systems, more than two fragments with LED or HFLD, large molecules, metal complexes.
+* LED values with TightPNO carry an uncertainty of up to about 10 % from the truncations (see the lithium table).
+* Not tested: heavy elements, charged systems other than C6H6-Li+, more than two fragments with LED or HFLD, large molecules, metal complexes.
 
 ## Sources
 
 * L. Baldinelli, F. De Angelis, G. Bistoni, J. Chem. Theory Comput. 20, 1923 (2024), doi:10.1021/acs.jctc.3c00977 (ADLD; abstract only)
 * G. Regni, L. Baldinelli, G. Bistoni, ACS Cent. Sci. 11, 890 (2025), doi:10.1021/acscentsci.5c00356 (LED equations and
-  density; the Supporting Information was not available. The article defines the LED partition and the density. For D3, D4 and
-  triples it refers to the Supporting Information)
+  density; Supporting Information S1: population cutoff, S4: D3 and D4, S5: triples)
 * A. Altun, F. Neese, G. Bistoni, J. Chem. Theory Comput. 15, 215 (2019), doi:10.1021/acs.jctc.8b00915 (DID, eq. 13)
 * B. Helmich-Paris, B. de Souza, F. Neese, R. Izsák, J. Chem. Phys. 155, 104109 (2021), doi:10.1063/5.0058766 (ORCA grids)
 * O. A. Vydrov, T. Van Voorhis, J. Chem. Phys. 133, 244103 (2010), doi:10.1063/1.3521275 (VV10)

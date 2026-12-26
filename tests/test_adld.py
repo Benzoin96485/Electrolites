@@ -125,6 +125,23 @@ def test_orca_d3_d4(system):
         assert abs(d.atoms - atoms).max() < 1e-9                 # printed to 1e-9
 
 
+def test_published_benzene_lithium():
+    """Li in C6H6-Li and C6H6-Li+, B3LYP-D3(BJ) and D4, kcal/mol, printed with two decimals
+    (Regni et al. 2025, Supporting Information, tables S1, S2 and S12)."""
+    ring = """C 1.31455 -.4565 .00055; C 1.05272 .91022 .00303; C -.2619 1.3667 .00264
+        C -1.31455 .45648 -.00046; C -1.05271 -.91024 -.0032; C .2619 -1.36671 -.00264
+        H 2.33657 -.81161 -.00589; H 1.87126 1.61775 -.00183; H -1.87122 -1.61775 -.0124
+        H .46562 -2.42928 -.01146; H -.46562 2.4293 -.00253; H -2.33652 .81168 -.00783"""
+    ref = {1.9: (-1.83, -.53, -.49), 2.689: (-2.73, -3.70, -3.41), 2.9: (-3.82, -3.48, -3.21),
+           3.7: (-2.21, -1.98, -1.82)}
+    for r, values in ref.items():
+        for (version, charge), x in zip((('d3bj', 0), ('d4', 0), ('d4', 1)), values):
+            mol = gto.M(atom=f'{ring}; Li 0 0 {r}', charge=charge, spin=1 - charge, verbose=0)
+            cls = dftd4.DFTD4Dispersion if version == 'd4' else dftd3.DFTD3Dispersion
+            d = adld.library_model(mol, cls(mol, 'b3lyp', version=version, atm=version == 'd4'))
+            assert abs(d.atoms[12]*627.5095 - x) < .0075
+
+
 def test_mean_field_settings():
     mol = molecule(WATER)
     mf = dft.RKS(mol, xc='pbe')
