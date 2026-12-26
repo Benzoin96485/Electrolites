@@ -89,3 +89,82 @@ def test_cisd_density_uses_requested_root(key, root):
     other = pt.kernel(mf, ref, cisd_root=4-root, **kw)
     assert abs(other['e_ext']-result['e_ext']) > .009
     assert abs(np.vdot(result['cisd_ci'], other['cisd_ci'])) < 1.e-10
+
+
+def _strings(n):
+    return [x for x in range(16) if x.bit_count() == n]
+
+
+def _lower_triplet(states, na):
+    """Apply sum_p b^+_p a_p explicitly to four-orbital bit strings."""
+    nb = 4-na
+    up, down = _strings(na-1), _strings(nb+1)
+    out = np.zeros((len(states), len(up), len(down)))
+    for i, a in enumerate(_strings(na)):
+        for j, b in enumerate(_strings(nb)):
+            for p in range(4):
+                mask = 1 << p
+                if a & mask and not b & mask:
+                    # Alpha electrons precede beta electrons in a determinant.
+                    parity = ((a & (mask-1)).bit_count()+na-1+(b & (mask-1)).bit_count())
+                    out[:, up.index(a ^ mask), down.index(b | mask)] += (-1)**parity*states[:, i, j]
+    # S=1, both M=1 -> 0 and M=0 -> -1 have ladder coefficient sqrt(2).
+    return out/np.sqrt(2.)
+
+
+def _occupations(na):
+    """All occupied spin orbitals, including the five closed shells."""
+    def occ(bits):
+        return [*range(5), *(5+i for i in range(4) if bits & (1 << i))]
+    return np.array([occ(a)+[9+k for k in occ(b)] for a in _strings(na)
+                     for b in _strings(4-na)])
+
+
+def test_triplet_projections_and_full_ci_minors():
+    from pyscf import fci, gto, mcscf
+    from electrolites._csf_numgrad import _overlap
+
+    systems = []
+    for key in ('t400', 't400p'):
+        mf, ref, kw = reference(HCN, key)
+        c = ref['mo_coeff']
+        states = np.stack([pt.kernel(mf, ref, cisd_root=i, **kw)['cisd_ci'] for i in (0, 4)])
+        mc = mcscf.CASCI(mf, 4, (3, 1))
+        h, core = mc.get_h1eff(c)
+        eri = mc.get_h2eff(c)
+        energies = point(HCN, key)['shifts']+ref['e_tot']-core
+        by_spin = {}
+        for na in (3, 2, 1):
+            if na != 3:
+                states = _lower_triplet(states, na+1)
+            nelec = na, 4-na
+            flat = states.reshape(2, -1)
+            assert_allclose(flat @ flat.T, np.eye(2), atol=3.e-13, rtol=0.)
+            heff = fci.direct_spin1.absorb_h1e(h, eri, 4, nelec, .5)
+            for v, energy in zip(states, energies):
+                hv = fci.direct_spin1.contract_2e(heff, v, 4, nelec)
+                assert_allclose(hv, v*energy, atol=1.e-10, rtol=0.)
+            by_spin[na] = states
+        systems.append((mf.mol, c[:, :9], by_spin))
+
+    (mol, c, left), (other, d, right) = systems
+    m = c.T @ gto.intor_cross('int1e_ovlp', mol, other) @ d
+    spin = np.kron(np.eye(2), m)
+    expected = None
+    for na in (3, 2, 1):
+        x = left[na]
+        rows = _occupations(na)
+        for nb in (3, 2, 1):
+            y = right[nb]
+            cols = _occupations(nb)
+            # Independent 14-electron overlaps of all determinant pairs.
+            blocks = spin[rows[:, None, :, None], cols[None, :, None, :]]
+            direct = x.reshape(2, -1) @ np.linalg.det(blocks) @ y.reshape(2, -1).T
+            if na != nb:
+                assert_allclose(direct, 0., atol=1.e-13, rtol=0)
+                continue
+            if expected is None:
+                expected = direct
+            reduced = [[_overlap(m, 5, (na, 4-na), u, v) for v in y] for u in x]
+            assert_allclose(direct, expected, atol=1.e-13, rtol=0)
+            assert_allclose(reduced, direct, atol=1.e-13, rtol=0)

@@ -40,6 +40,34 @@ give `root`, `max_weight_root` and the selected `weight`. With
 `cisd_density=True` both the active density used in the external
 classes and the internal shift refer to the selected eigenvector.
 
+## Spin projection of the overlap
+
+The public calculation uses a common quantization axis and the
+highest-weight component $M_S=S$ of the selected spin path at every
+geometry. The overlap routine accepts any common pair $N_\alpha$,
+$N_\beta$ for the two real CI vectors in the active space. Equal
+vector shapes alone do not establish equal spin projection.
+
+The [HCN test](../tests/test_csf_ropt2_roots.py) starts from both
+triplet eigenstates at the center and the positive C z displacement.
+It applies the spin lowering operator in the determinant basis twice,
+
+$$
+|S,M-1\rangle =
+\frac{\sum_p a^\dagger_{p\beta}a_{p\alpha}|S,M\rangle}
+     {\sqrt{(S+M)(S-M+1)}} .
+$$
+
+Both lowered states satisfy the full CI eigenvalue equations in
+their respective sectors. For each pair of spin projections the test
+takes explicit minors in the 14-electron spin-orbital basis including
+all five closed shells. The signed 2 × 2 overlap matrices for
+$M_S=1,0,-1$ agree with each other and the Schur complement calculation
+within 1e−13. All six off-sector matrices vanish to the same tolerance.
+For a common spin axis, an overlap between different $M_S$ values is
+zero by spin orthogonality and cannot track orbital continuity. The
+gradient API never mixes spin projections.
+
 ## ORCA 7.0.0 derivative at a weight crossing
 
 The [archive](../benchmarks/data/csf_ropt2_roots_orca7.json) contains
