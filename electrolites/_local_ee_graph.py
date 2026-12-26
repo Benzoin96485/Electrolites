@@ -70,6 +70,13 @@ def optional_backend(mode, backend, graph_mb):
 
 class GraphControls:
     @property
+    def batch_info(self):
+        """Batched link payload and row limit of this projection, if requested."""
+        op = self._op.op if isinstance(self._op, Runner) else self._op
+        batch = getattr(op, 'batch', None)
+        return batch.info if batch is not None else None
+
+    @property
     def graph_info(self):
         """Statistics for the current projected torch action, or None."""
         return self._op.info if isinstance(self._op, Runner) else None

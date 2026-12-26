@@ -9,6 +9,10 @@ replays them on the GPU. It supports [RHF singlets and triplets](M3_LOCAL_EE_PAI
 and [spin-conserving unrestricted states](M3_LOCAL_UEE_PAIR.md). All
 amplitude operations use real double precision.
 
+[Optional link batches](M3_LOCAL_EE_PAIR_LINKS.md) reduce the number of
+small matrix products on all three backends. That guide also measures
+live and reserved device allocation peaks with and without batching.
+
 ## Usage
 
 Given a completed unrestricted DLPNO solver, choose a budget in decimal MB.

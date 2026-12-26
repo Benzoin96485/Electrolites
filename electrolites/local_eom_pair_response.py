@@ -120,7 +120,7 @@ class _Collect:
 
 
 def solve(reference, *roots, space=None, mode='direct', backend='cpu', cache_mb=None,
-          tile=32, min_gap=.01, tol=1e-9, max_cycle=100, batch=8, graph_mb=None):
+          tile=32, min_gap=.01, tol=1e-9, max_cycle=100, batch=8, graph_mb=None, batch_mb=None):
     """Solve the projected bra and its external estimate with one EE setup.
 
     The retained bra is available as result.bra. Both solves share the
@@ -129,7 +129,7 @@ def solve(reference, *roots, space=None, mode='direct', backend='cpu', cache_mb=
     if not roots:
         raise ValueError('provide at least one set of IP or EA roots')
     p = ee.Problem(reference, mode=mode, backend=backend, cache_mb=cache_mb,
-                   tile=tile, graph_mb=graph_mb)
+                   tile=tile, graph_mb=graph_mb, batch_mb=batch_mb)
     if space is None:
         space = p.local_space()
     p.prepare(space)
@@ -141,7 +141,7 @@ def solve(reference, *roots, space=None, mode='direct', backend='cpu', cache_mb=
 
 
 def estimate(bra, *roots, mode='direct', backend='cpu', cache_mb=None, tile=32,
-             min_gap=.01, tol=1e-9, max_cycle=100, batch=8, graph_mb=None):
+             min_gap=.01, tol=1e-9, max_cycle=100, batch=8, graph_mb=None, batch_mb=None):
     """Apply one external Fock step and solve its induced retained response.
 
     Supply reduced or expanded roots from one or more restricted IP or
@@ -153,7 +153,7 @@ def estimate(bra, *roots, mode='direct', backend='cpu', cache_mb=None, tile=32,
     if not roots:
         raise ValueError('provide at least one set of IP or EA roots')
     p = ee.Problem(bra.reference, mode=mode, backend=backend, cache_mb=cache_mb,
-                   tile=tile, graph_mb=graph_mb)
+                   tile=tile, graph_mb=graph_mb, batch_mb=batch_mb)
     p.prepare(bra.space)
     return _estimate(p, bra, roots, _singles(p._h), _source(p._h, bra.space),
                      min_gap, tol, max_cycle, batch)

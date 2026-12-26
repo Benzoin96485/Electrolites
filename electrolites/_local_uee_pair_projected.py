@@ -1,6 +1,7 @@
 """Host/device projected links for the spin-conserving EE Jacobian."""
 import numpy as np
 
+from ._local_ee_pair_links import prepare
 from ._local_eom_panels import Panels
 from ._local_eom_ri_action import _device, _memory
 from ._local_eom_ri_factors import contract as ein
@@ -63,7 +64,7 @@ def _budget(sp):
     return 8*n
 
 
-def _build(h, space, tile, xp, limit, cache):
+def _build(h, space, tile, xp, limit, cache, batch_limit):
     packed, couplings, ladders = {}, [], {}
     for p in space.pairs:
         if p.size:
@@ -94,20 +95,21 @@ def _build(h, space, tile, xp, limit, cache):
         forward[dst].append((src, wt, ov, b, m, c))
         transpose = tuple(None if a is None else a.T for a in (ov, b, m, c))
         backward[src].append((dst, wt, *transpose))
-    return stored, packed, ladders, (forward, backward)
+    batch = prepare(space, couplings, xp, batch_limit, spin=True)
+    return stored, packed, ladders, (forward, backward), batch
 
 
 class Projected:
     """CPU setup and optional device-resident action, with host Davidson rows."""
-    def __init__(self, h, space, tile, xp, limit):
+    def __init__(self, h, space, tile, xp, limit, batch_limit=0):
         if _budget(space) > limit:
             raise MemoryError('projected UHF EE cache exceeds the budget, use direct mode')
         cache = {}
         self.space, self.xp, self.tile = space, xp, tile
         self.h = Factors(h, tile, xp, cache)
         self.indices = {n: _device(idx, xp, cache) for n, idx in space._indices.items()}
-        self.nbytes, self.data, self.ladders, self.links = _build(
-            h, space, tile, xp, limit, cache)
+        self.nbytes, self.data, self.ladders, self.links, self.batch = _build(
+            h, space, tile, xp, limit, cache, batch_limit)
 
     def _start(self, rows, left):
         xp, h, sp = self.xp, self.h, self.space
@@ -138,7 +140,7 @@ class Projected:
                 a1 += delta
         return y, (x, a, u, w)
 
-    def _orientation(self, key, args, left):
+    def _orientation(self, key, args, left, images):
         ein = self.xp.einsum
         s, t, i, _ = key
         q, fv, phi, gamma = self.data[key]
@@ -156,6 +158,9 @@ class Projected:
             scale = 1
         y += scale*(q.T @ u[s] @ v-ein('rm,mab->rab', w[s][:, :, i], panel))
         y += (fv.T if left else fv) @ a[key]
+        if images is not None:
+            y += images[key][0]
+            return y
         for src, weight, ov, b, link, cross in self.links[int(left)][key]:
             z = ov @ a[src]
             if b is not None:
@@ -174,15 +179,18 @@ class Projected:
         return out if self.xp is np else out.get()
 
     def _contract(self, data, left):
+        if self.batch is not None and 0 < self.batch.max_rows < len(data):
+            return self.batch.split(self._contract, data, left)
         xp, sp = self.xp, self.space
         out = xp.empty_like(data)
         y, args = self._start(data, left)
         sp._put_singles(out, y, self.h.u)
+        images = self.batch.apply(args[1], left) if self.batch is not None else None
         for p in sp.pairs:
             if not p.size:
                 continue
-            a = self._orientation(p.key, args, left)
-            b = self._orientation(reverse(p.key), args, left)
+            a = self._orientation(p.key, args, left, images)
+            b = self._orientation(reverse(p.key), args, left, images)
             z = _symmetry(a, b, p.same)
             ld = self.ladders[p.key]
             ladder = args[1][p.key].reshape(len(data), -1) @ (ld if left else ld.T)
