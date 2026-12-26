@@ -83,8 +83,39 @@ The ORCA runs used `D3TPre 0` and `D4TPre 0`. The comparison takes the
 orbitals of ORCA. Independently converged CASSCF orbitals changed the
 energies by about 1e-8 Eh, since the energy is linear in an orbital error.
 
+### Published values
+
+HF, full valence CAS(8,5), def2-TZVP, compared with Table VII of Sivalingam et al. (2016).
+UC is the uncontracted MRCI of `electrolites.mrci`. The core is frozen here. The article does
+not state its choice. Correlating the core changes the UC values by 0.0003 Å, 0.005 eV and 6 cm⁻¹.
+
+| | $`R_e`$ (Å) | $`D_0`$ (eV) | $`\omega_e`$ (cm⁻¹) |
+|---|---:|---:|---:|
+| UC, article | 0.9222 | 5.52 | 4246.6 |
+| UC, here | 0.9207 | 5.51 | 4147 |
+| FIC, article | 0.9211 | 5.48 | 4266.3 |
+| FIC, here | 0.9194 | 5.48 | 4167 |
+| FIC − UC, article | −0.0011 | −0.04 | +19.7 |
+| FIC − UC, here | −0.0013 | −0.03 | +20 |
+
+The dissociation energies and the effect of the contraction agree. $`\omega_e`$ is about
+100 cm⁻¹ lower here for both methods. The article fits a polynomial of ninth order
+to a curve whose range is not given. Such fits to our UC curve change $`\omega_e`$ by up to
+50 cm⁻¹ with the range, so the fit explains only a part.
+The FIC curve here is the UC curve (nine points) plus a parabola through the FIC − UC differences
+at 0.881, 0.921 and 0.961 Å.
+
+N₂ with CAS(6,6) is not reproduced: $`R_e`$ = 1.1026 Å and $`\omega_e`$ = 2347 cm⁻¹ here (FIC at three
+distances, frozen core), 1.0990 Å and 2419 cm⁻¹ in the article. The frequency deviates in the same
+direction as for HF. The cause is open. $`D_0`$ of N₂ was not computed.
+
 ## Limits
 
+- `nfrozen` freezes the first orbitals of the reference. If active orbitals are doubly occupied,
+  the CASSCF energy does not fix the rotation between them and the core. The 1s orbital can then be mixed
+  with a valence orbital. For HF at 10 Å this raised the energy by 53 mEh. Separate
+  the core orbitals, for example with the Fock matrix in the doubly occupied space,
+  before a frozen-core calculation.
 - One reference state at a time: no coupling between roots of the same spin, no
   transition densities and no spin-orbit coupling.
 - `max_cas = 8`, and all molecular-orbital integrals are held in memory.
