@@ -290,14 +290,13 @@ def _symmetric(n, i, j, e):
     return m
 
 
-def local_solver(solver, strong, weak_names, population='loewdin', tails='fragment', cutoff=0.,
-                 weak=True, triples=None):
-    """:func:`local` for a DLPNO solver and its LED excitations."""
+def _orbital_dispersion(solver, strong, weak_names):
+    """Strong and weak inter-fragment dispersion energies of the orbital pairs,
+    and all pair correlation energies, as symmetric matrices."""
     s, plan = solver, solver.fragment_plan
     if not plan.led_requested:
         raise ValueError('ADLD: run the DLPNO calculation with led=True')
     f, n = plan.lmo_fragments, s.n
-    omega = _orbital_populations(s, population, tails, cutoff)
     keys = list(strong.interfragment)
     ij = np.array(keys, dtype=int).reshape(-1, 2).T
     e_strong = _symmetric(n, *ij, [strong.interfragment[k].dispersion for k in keys])
@@ -307,6 +306,16 @@ def local_solver(solver, strong, weak_names, population='loewdin', tails='fragme
             off = f[i] != f[j]
             e_weak += _symmetric(n, i[off], j[off], e[off])
         corr += _symmetric(n, i, j, e)
+    return e_strong, e_weak, corr
+
+
+def local_solver(solver, strong, weak_names, population='loewdin', tails='fragment', cutoff=0.,
+                 weak=True, triples=None):
+    """:func:`local` for a DLPNO solver and its LED excitations."""
+    s, plan = solver, solver.fragment_plan
+    e_strong, e_weak, corr = _orbital_dispersion(s, strong, weak_names)
+    n = s.n
+    omega = _orbital_populations(s, population, tails, cutoff)
     shares = omega @ (e_strong + (e_weak if weak else 0.)) @ omega.T
     details = {'strong': float(e_strong.sum()), 'weak': float(e_weak.sum()),
                'populations': omega}
@@ -329,6 +338,17 @@ def local_solver(solver, strong, weak_names, population='loewdin', tails='fragme
     return Decomposition(s.mol, shares, 'LED', details=details)
 
 
+def _ledger(driver):
+    """Strong-pair excitations, names of the weak terms, and both fragment sums."""
+    if driver.solver is not None and getattr(driver, 'excitations', None) is not None:   # HFLD
+        return (driver.excitations, ('dipole', 'sc_lmp2', 'hfld_weak', 'hfld_trunc'),
+                (driver.excitations.dispersion, driver.weak))
+    if driver.solver is not None and getattr(driver, 'led', None) is not None:
+        return (driver.led.strong, ('weak', 'sc_lmp2', 'dipole', 'pno_trunc'),
+                (driver.led.strong.dispersion, np.triu(driver.led.weak, 1)))
+    raise ValueError('ADLD: run HFLD, or DLPNO_CCSD_T with led=True, first')
+
+
 def local(driver, population='loewdin', tails='fragment', cutoff=0., weak=True, triples=None):
     """ADLD of the inter-fragment LED dispersion of a DLPNO_CCSD_T or HFLD object.
 
@@ -339,22 +359,44 @@ def local(driver, population='loewdin', tails='fragment', cutoff=0., weak=True, 
     dropped. The fractions are normalized to one. ``weak=False`` leaves out
     weak pairs. ``triples='scaled'`` multiplies each atomic value with the ratio
     of the atomic CCSD(T) and CCSD correlation energies."""
-    opts = dict(population=population, tails=tails, cutoff=cutoff, weak=weak, triples=triples)
-    s = driver.solver
-    if s is not None and getattr(driver, 'excitations', None) is not None:      # HFLD
-        out = local_solver(s, driver.excitations,
-                           ('dipole', 'sc_lmp2', 'hfld_weak', 'hfld_trunc'), **opts)
-        parts = driver.excitations.dispersion, driver.weak
-    elif s is not None and getattr(driver, 'led', None) is not None:
-        out = local_solver(s, driver.led.strong, ('weak', 'sc_lmp2', 'dipole', 'pno_trunc'),
-                           **opts)
-        parts = driver.led.strong.dispersion, np.triu(driver.led.weak, 1)
-    else:
-        raise ValueError('ADLD: run HFLD, or DLPNO_CCSD_T with led=True, first')
+    strong, weak_names, parts = _ledger(driver)
+    out = local_solver(driver.solver, strong, weak_names, population=population, tails=tails,
+                       cutoff=cutoff, weak=weak, triples=triples)
     for name, part in zip(('strong', 'weak'), parts):
         if abs(out.details[name] - part.sum()) > 1e-10:
             raise RuntimeError(f'ADLD: the {name} orbital pairs do not add to the LED dispersion')
     return out
+
+
+def interaction_density_solver(solver, strong, weak_names, coords, fragments=None, weak=True):
+    """:func:`interaction_density` for a DLPNO solver and its LED excitations."""
+    from pyscf.dft.numint import eval_ao
+    e_strong, e_weak, _ = _orbital_dispersion(solver, strong, weak_names)
+    e = e_strong + (e_weak if weak else 0.)
+    if fragments is not None:
+        x, y = fragments
+        nfrag = solver.fragment_plan.nfrag
+        if x == y or not (0 <= x < nfrag and 0 <= y < nfrag):
+            raise ValueError('DID: give two different fragment indices')
+        f = solver.fragment_plan.lmo_fragments
+        e = e*(((f[:, None] == x) & (f == y)) | ((f[:, None] == y) & (f == x)))
+    coords = np.asarray(coords, dtype=float)
+    e, c = e.sum(axis=1), np.asarray(solver.orb.C_lmo)
+    out = np.empty(len(coords))
+    for p in range(0, len(coords), 8192):
+        out[p:p+8192] = (eval_ao(solver.mol, coords[p:p+8192]) @ c)**2 @ e
+    return out
+
+
+def interaction_density(driver, coords, fragments=None, weak=True):
+    """Dispersion interaction density (DID) of a DLPNO_CCSD_T or HFLD object.
+
+    1/2 sum_ij e_ij (|phi_i|^2 + |phi_j|^2) with normalized localized orbitals i
+    and j on different fragments, at ``coords`` (Bohr). It integrates to the LED
+    dispersion energy. ``fragments=(X, Y)`` selects one pair of fragments.
+    ``weak=False`` leaves out weak pairs."""
+    strong, weak_names, _ = _ledger(driver)
+    return interaction_density_solver(driver.solver, strong, weak_names, coords, fragments, weak)
 
 
 # ------------------------------------------------------- differences and output
@@ -396,26 +438,35 @@ def table(d, unit=627.5094740631):
     return '\n'.join(out)
 
 
-def density(d, coords, alpha=.5, normalized=True):
+def density(d, coords, alpha=.5):
     """London dispersion density: a Gaussian exp(-alpha r^2) at each atom.
 
-    ``coords`` in Bohr, ``alpha`` in Bohr^-2. The normalized density integrates
-    to the energy. ``normalized=False`` uses the prefactor (pi*alpha)^(-3/2)
-    printed in the ADLD article, which is larger by alpha^-3."""
+    ``coords`` in Bohr, ``alpha`` in Bohr^-2. The density integrates to
+    the energy."""
     if not alpha > 0:
         raise ValueError('ADLD: alpha must be positive')
-    pre = (alpha/np.pi)**1.5 if normalized else (np.pi*alpha)**-1.5
+    pre = (alpha/np.pi)**1.5
     out = np.zeros(len(coords))
     for e, r in zip(d.atoms, d.mol.atom_coords()):
         out += pre*e*np.exp(-alpha*((coords - r)**2).sum(axis=1))
     return out
 
 
-def write_cube(d, outfile, alpha=.5, normalized=True, nx=80, ny=80, nz=80, resolution=None,
-               margin=6.):
-    """Write :func:`density` (Eh/Bohr^3) as a cube file and return the values."""
+def write_cube(d, outfile, alpha=.5, nx=80, ny=80, nz=80, resolution=None, margin=6., **did):
+    """Write a density (Eh/Bohr^3) as a cube file and return the values.
+
+    A :class:`Decomposition` gives :func:`density`. A DLPNO_CCSD_T or HFLD
+    object gives :func:`interaction_density` with the options ``did``."""
     from pyscf.tools.cubegen import Cube
-    cube = Cube(d.mol, nx, ny, nz, resolution, margin)
-    values = density(d, cube.get_coords(), alpha, normalized).reshape(cube.nx, cube.ny, cube.nz)
-    cube.write(values, str(outfile), comment='London dispersion density (Eh/Bohr^3)')
+    atomic = isinstance(d, Decomposition)
+    cube = Cube(d.mol if atomic else d.solver.mol, nx, ny, nz, resolution, margin)
+    if atomic:
+        if did:
+            raise TypeError(f'ADLD: unknown options {sorted(did)}')
+        values = density(d, cube.get_coords(), alpha)
+    else:
+        values = interaction_density(d, cube.get_coords(), **did)
+    values = values.reshape(cube.nx, cube.ny, cube.nz)
+    name = 'London dispersion density' if atomic else 'Dispersion interaction density'
+    cube.write(values, str(outfile), comment=f'{name} (Eh/Bohr^3)')
     return values

@@ -281,13 +281,36 @@ def test_density_and_cube(tmp_path):
     x = adld.difference(whole, parts, W2)
     g = dft.gen_grid.Grids(mol).build()
     assert abs(adld.density(x, g.coords)@g.weights - x.energy) < 1e-7
-    raw = adld.density(x, g.coords[:9], alpha=.7, normalized=False)
-    assert np.allclose(raw, adld.density(x, g.coords[:9], alpha=.7)/.7**3, rtol=1e-12)
+    assert abs(adld.density(x, g.coords, alpha=.8)@g.weights - x.energy) < 1e-7
     val = adld.write_cube(x, tmp_path/'d.cube', nx=40, ny=40, nz=40)
     text = (tmp_path/'d.cube').read_text().split('\n')
     step = np.prod([float(text[3+k].split()[1+k]) for k in range(3)])
     assert abs(val.sum()*step - x.energy) < 2e-3*abs(x.energy)
     assert 'Sum' in adld.table(x)
+
+
+def test_interaction_density_rules():
+    """Three fragments with one s orbital each: the DID is a sum of three known densities."""
+    mol = molecule('He 0 0 0; He 0 0 3; He 0 4 0')
+    s1 = mol.intor('int1e_ovlp')
+    c = np.zeros((mol.nao, 3))
+    for k, ao in enumerate(mol.aoslice_by_atom()[:, 2]):
+        c[ao, k] = s1[ao, ao]**-.5
+    plan = SimpleNamespace(led_requested=True, nfrag=3, lmo_fragments=np.arange(3),
+                           orbital_pairs={'weak': (np.array([0]), np.array([2]), np.array([-8.]))})
+    s = SimpleNamespace(fragment_plan=plan, n=3, mol=mol, orb=SimpleNamespace(C_lmo=c))
+    strong = SimpleNamespace(interfragment={(0, 1): SimpleNamespace(dispersion=-4.),
+                                            (1, 2): SimpleNamespace(dispersion=-6.)})
+    g = dft.gen_grid.Grids(mol).build()
+    rho = (mol.eval_gto('GTOval', g.coords) @ c)**2
+    for kw, x in (({}, [6, 5, 7]), ({'weak': False}, [2, 5, 3]), ({'fragments': (1, 0)}, [2, 2, 0]),
+                  ({'fragments': (0, 2)}, [4, 0, 4])):
+        d = adld.interaction_density_solver(s, strong, ('weak',), g.coords, **kw)
+        assert abs(d + rho @ x).max() < 1e-12
+        assert abs(d @ g.weights + sum(x)) < 1e-5
+    for bad in ((0, 0), (0, 3)):
+        with pytest.raises(ValueError, match='fragment indices'):
+            adld.interaction_density_solver(s, strong, (), g.coords, fragments=bad)
 
 
 def test_input_errors():
@@ -364,5 +387,9 @@ def test_gpu_local_against_orca(name):
     else:
         ld = d.led.dispersion
         assert abs(whole.details['correlation'].sum() - d.e['ccsd']) < 1e-9
+    if name in DATA['did']:
+        did = DATA['did'][name]
+        val, v = adld.interaction_density(d, did['coords_bohr'], weak=False), np.array(did['values'])
+        assert np.linalg.norm(val - v) < (5e-2 if name == 't_water' else 2e-4)*np.linalg.norm(v)
     groups = [np.flatnonzero(d.solver.fragment_plan.atom_fragment == k) for k in range(2)]
     assert abs(whole.fragments(groups) - ld).max() < 1e-12

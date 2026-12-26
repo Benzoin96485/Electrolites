@@ -45,9 +45,17 @@ a pair can have different shares, and the atoms do not add to the LED dispersion
 
 $$\rho_\mathrm{disp}(r)=\left(\frac{\alpha}{\pi}\right)^{3/2}\sum_A E_A\,e^{-\alpha|r-R_A|^2}$$
 
-It integrates to the energy. The article prints the prefactor $(\pi\alpha)^{-3/2}$, which does not. It is available with
-`normalized=False`. The default $\alpha=0.5$ is the article's value. The article gives no
+It integrates to the energy. The default $\alpha=0.5$ is the article's value. The article gives no
 unit. Here it is Bohr$^{-2}$. The density is a picture of the atomic numbers, not an observable.
+
+**Dispersion interaction density (DID).** For the LED dispersion of DLPNO-CCSD and HFLD, `interaction_density` gives
+
+$$\Gamma(r)=\frac12\sum_{i\in X}\sum_{j\in Y}\varepsilon^\mathrm{disp}_{ij}\left(|\varphi_i(r)|^2+|\varphi_j(r)|^2\right)$$
+
+with normalized localized orbitals, for one pair of fragments or summed over all pairs. It integrates to the LED
+dispersion energy. The article (Altun et al.) divides $|\varphi_i|^2$ by the occupation number $N_i$. This is
+the same function if $|\varphi_i|^2$ there is the density of the occupied orbital. The article does
+not say so, but the ORCA cubes confirm it. No population analysis and no cutoff enter. Triples are not included.
 
 **Interaction.** `difference` subtracts fragments, or another geometry, atom by atom.
 
@@ -70,6 +78,7 @@ adld.write_cube(x, 'disp.cube', alpha=0.5)
 
 cc = mf_hf.DLPNO_CCSD_T(fragments=groups, led=True); cc.kernel()
 adld.local(cc, triples='scaled')     # also for an HFLD object
+adld.write_cube(cc, 'did.cube', fragments=(0, 1))        # DID; weak=False leaves out weak pairs
 res = eda_nocv.eda(mf, [[0, 1, 2], [3, 4, 5]])
 res['adld'].atoms                    # automatic with D3/D4, adld=True for VV10
 ```
@@ -90,12 +99,11 @@ without the three-body term. GPU4PySCF 1.8.1 and ORCA include it. `atm=True` add
 * EDA-NOCV: D3, D4, VV10, two or more fragments. With counterpoise the VV10 fragments
   use the grid of the complex, and ghost atoms carry small terms, so that the sum is exact.
 
-Not implemented: D2, periodic systems, spin-resolved LED contributions, the decomposition of exchange
-(ADEX), and the dispersion interaction density built from orbitals (DID).
+Not implemented: D2, periodic systems, spin-resolved LED contributions, and the decomposition of exchange (ADEX).
 
 ## Validation
 
-`tests/test_adld.py` (19 CPU tests, 36 s on 4 threads, and 7 GPU tests):
+`tests/test_adld.py` (20 CPU tests, 23 s on 8 threads, and 7 GPU tests):
 
 | Check | Agreement |
 | --- | --- |
@@ -112,6 +120,7 @@ Not implemented: D2, periodic systems, spin-resolved LED contributions, the deco
 | EDA-NOCV: atoms add to the dispersion term (D3) and to the change of the VV10 energy | 1e-14; 1e-10 Eh |
 | LED rules on a hand-made three-orbital example | 1e-12 Eh |
 | Integral of the density (DFT grid) | 1e-7 Eh |
+| DID of three orbitals with known densities: values; integral | 1e-12; 1e-5 |
 
 The distance check is not tighter because the fragments have a finite size.
 
@@ -142,11 +151,20 @@ differ by a similar amount at TightPNO ([LED](M2_LED.md)). The test for this cas
 loose bound of 3e-5 Eh, set after the difference was measured.
 
 **NL.** The totals agree, the atomic numbers do not. The energy density inside a molecule must be assigned to
-atoms by the partition weights, and these are a free choice. PySCF moves the cell boundaries with
-atomic radii. ORCA uses its own weights ("mBecke (2022)"), which are not implemented here. With
-`grids.radii_adjust = None` the numbers come closer to ORCA. In ORCA itself, a larger grid changes the atoms by up
-to 1e-5 (water) and 6e-5 Eh (methane). Differences between a complex and its fragments
-depend less on this choice. Use the same grid settings for all systems that you compare.
+atoms by the partition weights, and these are a free choice. The atoms do not depend on the quadrature: a level 5 grid without
+pruning changes them by about 1e-7 Eh. Largest atomic difference from ORCA (self-consistent NL, larger ORCA grid):
+
+| Cell function | Water dimer | Methane dimer |
+| --- | --- | --- |
+| Becke, no size adjustment | 7e-5 | 1.1e-4 |
+| Stratmann-Scuseria-Frisch | 6e-5 | 1.0e-4 |
+| Treutler-Ahlrichs radii (PySCF default form) | 4e-4 | 9e-4 |
+| Becke size adjustment, Bragg radii | 7e-4 | 1.7e-3 |
+
+ORCA prints its weights as "mBecke (2022)". The 2021 article on the ORCA grids (Helmich-Paris et al.) defines the radial and angular
+grids and only names Becke's weighting scheme. The formula behind "mBecke (2022)" was not found, so it is not
+implemented. In ORCA itself, a larger grid changes the atoms by up to 1e-5 (water) and 6e-5 Eh (methane).
+Differences between a complex and its fragments depend less on this choice. Use the same grid settings for all systems that you compare.
 
 **LED and HFLD.** Three conventions of ORCA were inferred from its output:
 
@@ -155,6 +173,13 @@ depend less on this choice. Use the same grid settings for all systems that you 
    With `cutoff=0` the atoms differ from ORCA by up to 3e-5 Eh in the water dimer.
 2. Only strong pairs are decomposed. In the water dimer with TightPNO, 1.9e-5 of 1.18e-3 Eh are missing.
 3. With triples, the ratio rule above holds in the ORCA output to 11 digits (water dimer, water-OH, Ne-He, H2 trimer).
+
+**DID.** ORCA cubes (`DoDIDplot`, 60 points per axis, all points compared). The norm of the
+difference relative to the norm of the density is 3e-5 for He2 and 5e-5 for the water dimer with small cutoffs.
+The cube header rounds coordinates to 1e-6 Bohr. For the water dimer with TightPNO it is
+2.4e-2, with the largest deviation in one localized orbital (1.2e-5 Eh). This is again the TightPNO difference of the
+LED energies. ORCA leaves weak pairs and triples out of the DID. For water-OH (open shell, TightPNO) the deviation is
+6e-2 without and 3e-2 with the weak pairs of this program. Open-shell DID was not checked with small cutoffs.
 
 ## Limits
 
@@ -170,7 +195,10 @@ depend less on this choice. Use the same grid settings for all systems that you 
 
 * L. Baldinelli, F. De Angelis, G. Bistoni, J. Chem. Theory Comput. 20, 1923 (2024), doi:10.1021/acs.jctc.3c00977 (ADLD; abstract only)
 * G. Regni, L. Baldinelli, G. Bistoni, ACS Cent. Sci. 11, 890 (2025), doi:10.1021/acscentsci.5c00356 (LED equations and
-  density; the Supporting Information was not available)
+  density; the Supporting Information was not available. The article defines the LED partition and the density. For D3, D4 and
+  triples it refers to the Supporting Information)
+* A. Altun, F. Neese, G. Bistoni, J. Chem. Theory Comput. 15, 215 (2019), doi:10.1021/acs.jctc.8b00915 (DID, eq. 13)
+* B. Helmich-Paris, B. de Souza, F. Neese, R. Izsák, J. Chem. Phys. 155, 104109 (2021), doi:10.1063/5.0058766 (ORCA grids)
 * O. A. Vydrov, T. Van Voorhis, J. Chem. Phys. 133, 244103 (2010), doi:10.1063/1.3521275 (VV10)
 * S. Grimme et al., J. Chem. Phys. 132, 154104 (2010), doi:10.1063/1.3382344 (D3)
 * E. Caldeweyher et al., J. Chem. Phys. 150, 154122 (2019), doi:10.1063/1.5090222 (D4)
