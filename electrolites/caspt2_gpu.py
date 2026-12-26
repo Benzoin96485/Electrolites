@@ -1056,6 +1056,7 @@ class CASPT2(lib.StreamObject):
         self.density_fit = density_fit
         self.auxbasis = auxbasis
         self.backend = 'gpu'
+        self.canonical_active = True
         self.shift = 0.
         self.imag_shift = 0.
         self.ipea = 0.
@@ -1194,7 +1195,7 @@ class CASPT2(lib.StreamObject):
         m_ao = None
         self._uact = np.eye(ncas)
         for a, b in ((nf, ncore), (ncore, nocc), (nocc, mo.shape[1])):
-            if b > a:
+            if b > a and (a != ncore or b != nocc or self.canonical_active):
                 e, u = np.linalg.eigh(f[a:b, a:b])
                 if np.any(np.diff(e) < 1e-5):
                     # degenerate orbitals in a fixed orientation: the

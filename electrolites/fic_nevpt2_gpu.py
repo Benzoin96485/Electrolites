@@ -35,7 +35,6 @@ import functools
 import time
 
 import numpy as np
-import cupy as cp
 from pyscf.lib import logger
 
 from electrolites import mrpt2_sym as M
@@ -69,7 +68,7 @@ class FICNEVPT2(C.CASPT2):
 
     def _strings(self, ci, n, nelec):
         if self.backend != 'gpu':
-            raise ValueError('FICNEVPT2 runs on the GPU only')
+            raise ValueError('the strings of a full CI vector need the GPU')
         h, g, _ = self._active_hamiltonian(ci)
         st, eh = C.dyall_strings(ci, h, g, n, nelec)
         self._hact, self._gact, self._eh = h, g, eh
@@ -78,7 +77,7 @@ class FICNEVPT2(C.CASPT2):
     def _model_blocks(self, cls):
         data = C._model_data(cls, self.mc.ncas, self._data.strings,
                              h_act=self._hact, g_act=self._gact,
-                             eh=self._eh)
+                             eh=self._eh, xp=self.xp)
         return C._model_blocks(cls, data, _dyall_terms, self._eh)
 
     # ------------------------------------------------ the H class by blocks
@@ -92,28 +91,29 @@ class FICNEVPT2(C.CASPT2):
         """One H block: FIC E2, SC E2, FIC |x|^2 and, for transition
         right-hand sides ``ve``, sum (W^T ve) . x (FIC; ``sc``: the SC
         functions' sum_e (sum_k ve_k v_k) (-N_e / sum_k D_k v_k^2))."""
+        xp = self.xp
         hb, hs = self._subs.h, self._subs_sc.h
         masks = hb.masks(a0, a1)
         cv = hb.coords(v, masks)
         u = [-c / d for c, d in zip(cv, hb.energies(a0, a1, masks))]
-        ef = sum(float(cp.sum(c * x)) for c, x in zip(cv, u))
-        nn = sum(float(cp.sum(x * x)) for x in u)
+        ef = sum(float(xp.sum(c * x)) for c, x in zip(cv, u))
+        nn = sum(float(xp.sum(x * x)) for x in u)
         cs = hs.coords(v, masks)
         ds = hs.energies(a0, a1, masks)
         nrm = cs[0] ** 2 + cs[1] ** 2
         den = ds[0] * cs[0] ** 2 + ds[1] * cs[1] ** 2
         ok = nrm > 1e-30
-        fac = cp.where(ok, -nrm / cp.where(ok, den, 1.), 0.)
-        es = float(cp.sum(fac * nrm))
+        fac = xp.where(ok, -nrm / xp.where(ok, den, 1.), 0.)
+        es = float(xp.sum(fac * nrm))
         dots = []
         for w in ve:
             if sc:
                 ca = hs.coords(w, masks)
-                dots.append(float(cp.sum((ca[0] * cs[0] + ca[1] * cs[1])
+                dots.append(float(xp.sum((ca[0] * cs[0] + ca[1] * cs[1])
                                          * fac)))
             else:
                 ca = hb.coords(w, masks)
-                dots.append(sum(float(cp.sum(a * x)) for a, x in zip(ca, u)))
+                dots.append(sum(float(xp.sum(a * x)) for a, x in zip(ca, u)))
         return ef, es, nn, dots
 
     def h_transition(self, datas, sc=False):
@@ -129,6 +129,7 @@ class FICNEVPT2(C.CASPT2):
         if self.shift or self.imag_shift or self.ipea:
             raise ValueError('NEVPT2 has no level shifts')
         log = logger.new_logger(self)
+        xp = self.xp
         t0 = time.perf_counter()
         tm = self.timing
         self._prepare(mo_coeff, ci, log)
@@ -148,15 +149,15 @@ class FICNEVPT2(C.CASPT2):
             self._vt.append(v)
             c = -v / s.D
             x.append(c)
-            e_fic[s.cls] += float(cp.sum(v * c))
+            e_fic[s.cls] += float(xp.sum(v * c))
         self._vt_sc = []
         for s in subs_sc:
             v = s.W.T @ self._gather(self._V, s)
             self._vt_sc.append(v)
-            nrm = cp.sum(v * v, axis=0)
-            den = cp.sum(s.D * v * v, axis=0)
+            nrm = xp.sum(v * v, axis=0)
+            den = xp.sum(s.D * v * v, axis=0)
             ok = nrm > 1e-30
-            e_sc[s.cls] -= float(cp.sum(nrm[ok] ** 2 / den[ok]))
+            e_sc[s.cls] -= float(xp.sum(nrm[ok] ** 2 / den[ok]))
         norm_h = 0.
         if subs.h is not None:
             e_fic['H'] = e_sc['H'] = 0.
@@ -173,7 +174,7 @@ class FICNEVPT2(C.CASPT2):
         self.e_corr_sc = sum(e_sc.values())
         self.e_tot = self.e_ref + self.e_corr
         self.e_tot_sc = self.e_ref + self.e_corr_sc
-        self.norm = float(sum(cp.sum(a * a) for a in x)) + norm_h
+        self.norm = float(sum(xp.sum(a * a) for a in x)) + norm_h
         tm['total'] = time.perf_counter() - t0
         for cls in CLASSES:
             log.info('  class %s (%-7s) FIC E2 = %.12f  SC E2 = %.12f',
