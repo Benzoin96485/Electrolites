@@ -113,18 +113,29 @@ coefficients agree with Table I of Kollmar [14] for iron(II) porphine
 ($e_g^3a_{1g}^1$, triplet).
 
 A pair of matrices (A, B) sets $a=A\,n_An_B$ and $b=B\,n_An_B/2$. This is the
-convention of Zerner that ORCA prints. For example, one high-spin shell has
+convention of Zerner that ORCA prints, Eqs. (26) and (30) of Edwards and Zerner [10]. For example, one high-spin shell has
 A = 1, B = 2. The open-shell singlet of two orbitals has $A_{12}=1$,
 $B_{12}=-2$.
 
+Table 1 of [10] gives the coefficients of common states. Those of one high-spin shell and
+of six configurations of $t_{2g}$ and $e_g$ shells agree with `high_spin`. Three rows need care.
+Integrals set to one must give $N(N-1)/2$ electron pairs:
+
+* One shell with $N>M$: $B$ is printed with $2M^2N^2-N-2NM$ in the numerator. The correct form is
+  $2M^2+N^2-N-2NM$. It agrees with the row above it for $N=M+1$ and with Eq. (14) of [11].
+* Quartet $t_{2g}^2e_g^1$: 3/4 and 3/2 are printed between the shells, which gives 2.5 instead of 3
+  pairs. The high-spin average has 1 and 2.
+* Singlet of four electrons in three orbitals: the printed numbers give 7 instead of 6 pairs.
+  Do not use them.
+
 With $F_A=n_Ah+\sum_B(a_{AB}J_B-b_{AB}K_B)$ the stationary condition is
-$(F_A-F_B)_{pq}=0$ between shells ($F=0$ for the virtual space). DIIS acts on
+$(F_A-F_B)_{pq}=0$ between shells ($F=0$ for the virtual space), Eq. (12) of [10]. DIIS acts on
 one matrix that has these gradients as off-diagonal blocks. `grad` is the
 largest element of $2(F_A-F_B)$. This matrix is the general open-shell operator of
 Kollmar, Eqs. (24)–(26) of [13], with damping factors of one: his $F^\mu$ is
 $F_A/n_A$ here, his off-diagonal blocks are $(n_AF^A-n_BF^B)/(n_A-n_B)$, and
 the virtual operator is that of the closed shell. The returned energies are the eigenvalues of
-$F_A/n_A$. Virtual energies use the mean field $h+\sum_Bn_B(J_B-K_B/2)$.
+$F_A/n_A$, as in Eqs. (33) and (34a) of [10]. Virtual energies use the mean field $h+\sum_Bn_B(J_B-K_B/2)$.
 
 **Orbital rotations.** `average_scf(..., update='rotate')` uses the
 diagonalization-free method of Kollmar [13, 14]. The orbitals are multiplied by $e^Q$ with
@@ -160,6 +171,7 @@ state in such cases.
 | `sahf` and `high_spin` of CH2 against ROHF | 1e-9 Eh |
 | open-shell singlet against $J+K$ | 1e-9 Eh |
 | `cahf` and `sahf` coefficients against Eqs. (11), (13), (14) of [11], all shells up to seven orbitals | 1e-12 |
+| `high_spin` coefficients against Table 1 of [10], one shell and $t_{2g}$, $e_g$ pairs | 1e-12 |
 | rotation step against finite differences of a one-electron model | 1e-4 relative to one |
 | `update='rotate'` against the diagonalization, four cases from the initial guess | 1e-9 Eh |
 | orbital derivative of the average energy, two step sizes | 1e-6 Eh |
@@ -185,13 +197,15 @@ state in such cases.
   of [13], is $2F^c-F^o=F^\beta$. The one found is $4F^c-F^o=F^\alpha+2F^\beta$, in which
   the occupation numbers enter squared. Solving this wrong condition here reproduces the three ORCA
   energies within 2e-8 Eh. A likely cause is that the formula of Kollmar,
-  whose operators exclude the occupation number, was combined with operators that already contain it. The
+  whose operators exclude the occupation number, was combined with operators that already contain it.
+  Edwards and Zerner [10] use the symbol $F^\mu$ for both: with the factor $n^\mu$ in Eqs. (11)–(17)
+  and (32a), without it from Eq. (33) on. The ORCA
   source was not seen. The article is correct. NH2, O2 and N are not affected, because
   symmetry forbids the mixing of closed and open orbitals. Avoid this mode otherwise.
 * **One open shell.** CAHF and SAHF agree for C, O, B, N, NH2, CH2, O2 and
   Ti(2+) d²: coefficients to the printed digits, energies within 2e-9 Eh,
   occupied orbital energies within 3e-5 Eh. ORCA takes the virtual operator
-  from the last open shell, $F_o/n_o$ (trace within 1e-5 Eh).
+  from the last open shell, $F_o/n_o$ (trace within 1e-5 Eh), as in section 6 of [10].
 * **Two open shells, CAHF.** Agreement within 2e-10 Eh for six cases.
 * **Two open shells, SAHF.** ORCA couples the shells by their mean, like
   `sahf` here. With two one-orbital shells the energies agree within

@@ -206,6 +206,48 @@ def test_coefficients_of_stavrev_and_zerner():
                 np.testing.assert_allclose([a[0, 0]/occ[0]**2, 2*b[0, 0]/occ[0]**2], x, atol=1e-12)
 
 
+def test_coefficients_of_edwards_and_zerner():
+    """Table 1 of Theor. Chim. Acta 72, 347: high-spin shells, and a sum rule for each row."""
+    def zerner(shells):
+        n, a, b = rv.coupling(shells, 'high_spin')
+        return a/np.outer(n, n), 2*b/np.outer(n, n)
+
+    def pairs(shells, a, b):
+        """Electron pairs in the energy: all integrals set to one, J_pp = K_pp once per orbital."""
+        m, e = np.array(shells, dtype=float).T
+        n = e/m
+        a, b = a*np.outer(n, n), .5*b*np.outer(n, n)
+        return .5*(m @ a @ m-np.diag(b) @ m)
+
+    for m in range(2, 8):
+        for n in range(1, 2*m):
+            a, b = zerner([(m, n)])
+            if n <= m:
+                want = m*(n-1)/(n*(m-1)), 2*m*(n-1)/(n*(m-1))
+            else:           # the printed B has 2 M^2 N^2 for 2 M^2 + N^2
+                want = (m*(2*m+n*n-3*n)/(n*n*(m-1)),
+                        2*m*(2*m*m+n*n-n-2*n*m)/(n*n*(m-1)))
+            if n == m+1:
+                np.testing.assert_allclose(want, [m*(m+2)/(m+1)**2, 2*m*m/(m+1)**2])
+            np.testing.assert_allclose([a[0, 0], b[0, 0]], want, atol=1e-12)
+    # t2g and eg shells: (tt, te, ee)
+    for t, e, a0, b0 in ((1, 1, (0, 1, 0), (0, 2, 0)), (1, 2, (0, 1, 1), (0, 2, 2)),
+                         (3, 1, (1, 1, 0), (2, 2, 0)), (2, 2, (.75, 1, 1), (1.5, 2, 2)),
+                         (3, 2, (1, 1, 1), (2, 2, 2)), (5, 2, (.96, 1, 1), (.96, 1.2, 2))):
+        a, b = zerner([(3, t), (2, e)])
+        np.testing.assert_allclose(a[[0, 0, 1], [0, 1, 1]], a0, atol=1e-12)
+        np.testing.assert_allclose(b[[0, 0, 1], [0, 1, 1]], b0, atol=1e-12)
+        assert np.isclose(pairs([(3, t), (2, e)], a, b), (t+e)*(t+e-1)/2)
+    # The quartet of t2g(2)eg(1) is printed with 3/4 and 3/2 between the shells. It misses half a pair.
+    a, b = zerner([(3, 2), (2, 1)])
+    np.testing.assert_allclose([a[0, 1], b[0, 1]], [1, 2], atol=1e-12)
+    a[0, 1] = a[1, 0] = .75
+    assert np.isclose(pairs([(3, 2), (2, 1)], a, b), 2.5)
+    # The singlet of four electrons in three orbitals counts seven pairs instead of six.
+    b = 9/16*np.array([[2/3, 1, 1], [1, 2/3, 1], [1, 1, 2/3]])
+    assert np.isclose(pairs([(1, 4/3)]*3, np.full((3, 3), 15/16), b), 7)
+
+
 def test_coefficients_of_kollmar():
     """Table I of Int. J. Quantum Chem. 62, 617: e(3) and e(3)a(1) triplet."""
     n, a, b = rv.coupling([(2, 3), (1, 1)], 'high_spin')
