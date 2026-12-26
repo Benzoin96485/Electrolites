@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from electrolites.dlpno import reverse as ad
-from electrolites.dlpno.adjoint import _names, host
+from electrolites.dlpno.adjoint import AdjointDLPNO, _names, host
 from electrolites.dlpno.ref_rhf import RefDLPNO
 from electrolites.dlpno.reference_cpu import rebind
 from electrolites.dlpno.triples_adjoint import triplet_source
@@ -34,12 +34,13 @@ def state_from(values, triplet, empty):
         X=[values['x'+str(p)] for p in range(9)],
         T=[values['t'+str(p)] for p in range(9)],
         T1=[values['s'+str(i)] for i in range(3)],
-        X_tno=[values['xt']], e_tno=[values['eps']],
+        X_tno=[values['xt']], f_tno=[ad.diag(values['eps'])],
         qij=values['qo'], qia=values['qv'], qab=values['qvv'],
         J2c=(values['metric']+values['metric'].T)*.5,
         orb=SimpleNamespace(S_pao=(values['overlap']+values['overlap'].T)*.5,
                             F_lmo=(values['fock']+values['fock'].T)*.5))
     state._S_tp = MethodType(rebind(RefDLPNO._S_tp, **_names), state)
+    state._semicanonical_t3 = MethodType(AdjointDLPNO._semicanonical_t3, state)
     state._e_ijk = rebind(RefDLPNO._e_ijk, **_names)
     return state
 

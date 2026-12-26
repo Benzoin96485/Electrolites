@@ -503,15 +503,23 @@ $$
 where $D^{AB}_{IJ}=\epsilon_A+\epsilon_B-f_{II}-f_{JJ}$ and the sums
 follow the energy driver's allowed pairs and Fock cutoff.
 
-The eigenvectors of the pair Fock matrices are held fixed in the reverse
-sweep. The complete matrix $U^TFU$ is differentiated instead. Its
+The eigenvectors of the pair and triplet Fock matrices are held fixed in the
+reverse sweep. The complete matrix $U^TFU$ is differentiated instead. Its
 off-diagonal elements vanish, but their derivatives do not. No gap between
-virtual orbital energies enters. Before this change the density between
-degenerate virtual orbitals was lost. In planar CH₃ (UHF, 6-31G, exact
-$D_{3h}$) the forces on equivalent hydrogens differed by 3e-4 Hartree/bohr
-and changed between runs. They now agree to 1e-9. The triples equations
-still use the orbital energies only, so that error can remain in (T)
-gradients at symmetric geometries.
+virtual orbital energies enters. The LMP2, CCSD, (T0) and iterative (T)
+equations all return this matrix. See the closed-shell section on
+[degenerate virtual orbitals](DLPNO_LOCAL_ADJOINT.md#degenerate-virtual-orbitals)
+for the equations.
+
+Earlier versions differentiated the orbital energies only and lost the
+density between degenerate virtual orbitals. In planar CH₃ and NH₃⁺
+(UHF, 6-31G, exact $D_{3h}$) the forces on equivalent hydrogens differed by
+up to 3e-4 Hartree/bohr. They now agree to 1e-14 for all four methods.
+
+The strong triplets of the iterative method hold 90% of the (T0) energy.
+Equivalent triplets have equal energies, and roundoff can order them
+differently in the gradient. The gradient then keeps the choice of the
+energy calculation.
 
 The standalone
 singles term can be evaluated without differentiating individual

@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from electrolites.dlpno import reverse as ad
 from electrolites.dlpno.adjoint import host
-from test_dlpno_parallel_local_gpu import raw_data,make_state,oracle as tno_oracle,aligned
+from test_dlpno_parallel_local_gpu import raw_data,make_state,oracle as tno_oracle,invariant
 from test_dlpno_pno_batch_gpu import state_for,oracle as pno_oracle
 
 
@@ -37,7 +37,7 @@ def test_shared_subspace_complete_sources(monkeypatch,kind,devices,executor,batc
     def oracle(values):return tno_oracle(values,'tno',(0,1,2,3)) if kind=='tno' else pno_oracle(values,kind,items,truncated)
     original=make_state(variables)[0] if kind=='tno' else state_for(variables,truncated)
     state=Owner();state.__dict__.update(original.__dict__);state.diagnostics={};state._release_transposes=False
-    expected=oracle(variables);seeds=[rng.normal(size=x.shape) for x in expected]
+    expected=invariant(oracle(variables),alignment);seeds=[rng.normal(size=x.shape) for x in expected]
     gold=ad.Linearization(expected,inputs)(seeds)
     error=lambda a,b:max(float(np.max(abs(host(x)-host(y)),initial=0.)) for x,y in zip(a,b))
     def stage():
@@ -45,7 +45,7 @@ def test_shared_subspace_complete_sources(monkeypatch,kind,devices,executor,batc
             x,e=tno_stage(state,.008);return tuple(y for pair in zip(x,e) for y in pair)
         result=pno_stage(state,kind,items=items);return tuple(x for p in items for x in result[p])
     try:
-        actual=aligned(stage(),expected,alignment)
+        actual=invariant(stage(),alignment)
         if gpu:assert all(isinstance(ad.primal(x),cp.ndarray) for x in actual)
         z=[cp.asarray(x) if gpu else x for x in seeds]
         graph=ad.Linearization(actual,inputs);bars=graph(z)
@@ -58,13 +58,13 @@ def test_shared_subspace_complete_sources(monkeypatch,kind,devices,executor,batc
         assert error(ad.Linearization(actual,selected,boundary=inputs)(z),wanted)<2e-8
         directions={k:.02*rng.normal(size=v.shape) for k,v in raw.items()};h=2e-5;targets=[]
         for sign in (1,-1):
-            values=aligned(oracle({k:v+sign*h*directions[k] for k,v in raw.items()}),expected,alignment)
+            values=invariant(oracle({k:v+sign*h*directions[k] for k,v in raw.items()}),alignment)
             targets.append(sum(float(np.sum(host(x)*seed)) for x,seed in zip(values,seeds)))
         finite_difference=(targets[0]-targets[1])/(2*h)
         analytic=sum(float(np.sum(host(b)*directions[k])) for k,b in zip(variables,bars))
         fd_error=abs(finite_difference-analytic);assert fd_error<2e-6,fd_error
         # A second stage shares canonical inputs but owns separate spectra.
-        second=aligned(stage(),expected,alignment)
+        second=invariant(stage(),alignment)
         assert error(ad.Linearization(second,inputs)(z),gold)<2e-8
         expected_domains=(3 if kind=='tno' else 0 if kind=='recompute' else len({tuple(map(int,state.pao[p])) for p in items}))
         assert len(state._tno_basis_cache)==expected_domains

@@ -9,6 +9,7 @@ or is captured by the retained graph.
 import numpy as np
 import cupy as cp
 from . import reverse as ad
+from .fock_frame import triples_bar
 from .triples_source_tail_gpu import _AXES, _axes
 from .triples_overlap_adjoint_gpu import triplet_overlaps
 
@@ -33,7 +34,7 @@ def triplet_source(state, t, *, energy_only=False, max_workspace_bytes=2 << 30):
         return None
     overlaps = triplet_overlaps(state, t, overlap_keys)
     operands = (x, state.J2c[np.ix_(aux, aux)], state.qab[np.ix_(aux, paos, paos)],
-                state.e_tno[t])+tuple(state.orb.F_lmo[a, a] for a in labels)
+                state.f_tno[t])+tuple(state.orb.F_lmo[a, a] for a in labels)
     operands += tuple(state.qij[np.ix_(aux, [a], lm)][:, 0] for a in occ)
     operands += tuple(state.qia[np.ix_(aux, [a], paos)][:, 0] for a in occ)
     s0 = len(operands)
@@ -58,7 +59,8 @@ def triplet_source(state, t, *, energy_only=False, max_workspace_bytes=2 << 30):
     workspace_key = object()
 
     def rebuild():
-        x, metric, raw, e = (cp.asarray(v) for v in values[:4])
+        x, metric, raw, fock = (cp.asarray(v) for v in values[:4])
+        e = cp.diagonal(fock)
         qo = {a: cp.asarray(values[7+pos]) for pos, a in enumerate(occ)}
         qi = {a: cp.asarray(values[7+no+pos]) for pos, a in enumerate(occ)}
         b = {a: qi[a] @ x for a in occ}
@@ -128,7 +130,7 @@ def triplet_source(state, t, *, energy_only=False, max_workspace_bytes=2 << 30):
         if any(needed[3:7]):
             bd = bt*w/(denom*denom)
             if needed[3]:
-                bars[3] = restore(bd.sum((1, 2))+bd.sum((0, 2))+bd.sum((0, 1)), 3)
+                bars[3] = restore(-triples_bar(bt/denom, t3), 3)
             for a in range(4, 7):
                 if needed[a]:
                     bars[a] = restore(-bd.sum(), a)
