@@ -225,7 +225,8 @@ fitting error of that term.
   implemented, because ORCA does not use them.
 - $\hat\Lambda$ is replaced by $\hat T^\dagger$. The error grows when the
   CCSD state is a poor zeroth-order function. It was not measured.
-- No densities, gradients, F12 contribution to (T), or DLPNO.
+- No densities, gradients or F12 contribution to (T). DLPNO is in
+  [DLPNO-F12](M5_DLPNO_F12.md).
 - Elements beyond Ne were not tested.
 
 ## Sources
