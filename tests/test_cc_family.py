@@ -138,13 +138,28 @@ def test_residual_is_the_determinant_projection(name, frozen):
     # pair energies in the spin-orbital basis for CEPA(1)
     g = {p: eng.exchange(*p).transpose(0, 2, 1, 3) for p in SPIN}
     p = {k: np.einsum('ijab,ijab->ij', g[k], t2[k])*(.5 if k[0] == k[1] else 1) for k in SPIN}
-    pair = np.block([[p[0, 0], p[0, 1]], [p[0, 1].T, p[1, 1]]]).sum(1)
+    pairs = np.block([[p[0, 0], p[0, 1]], [p[0, 1].T, p[1, 1]]])
+    # NCEPA of closed shells: energies of i <= j, and the shifts of the
+    # topological matrix [d_ik + d_il + d_jk + d_jl]/4 with their variants
+    k = det.nelec[0]
+    space = pairs[:k, :k]+pairs[k:, k:]+pairs[:k, k:]+pairs[k:, :k] if eng.restricted else None
+    if eng.restricted:
+        space[np.diag_indices(k)] /= 2
+        topo = np.array([[sum(((i == m)+(i == n)+(j == m)+(j == n))/4*space[m, n]
+                               for m in range(k) for n in range(m+1)) for j in range(k)]
+                         for i in range(k)])
+        assert abs(np.tril(space).sum()-e) < 1e-12
+        closed = {'ncepa1': (space.diagonal()+space.sum(1), topo),
+                  'ncepa2': (2*space.diagonal(), space), 'ncepa3': (2*space.sum(1), 2*topo-space)}
+    pair = pairs.sum(1)
     pair = pair[:det.nelec[0]], pair[det.nelec[0]:]
 
     quad = det.ham(.5*det.t2(t2, d))-det.e0*.5*det.t2(t2, d)
     triple = det.t1(t1, d)
     triple = det.ham(triple)-det.e0*triple
     for method, (_, quadratic, kind) in cf.METHODS.items():
+        if method in ('ncepa/2', 'ncepa/3') and not eng.restricted:
+            continue
         x1, x2 = (t1, t2) if method not in ('ccd', 'cid') else (None, t2)
         r1, r2 = eng.residual(x1, x2, (x1, x2) if quadratic else None)
         eng.shifted(kind, x1, x2, r1, r2)
@@ -155,16 +170,24 @@ def test_residual_is_the_determinant_projection(name, frozen):
             q1, q2 = det.singles(triple), det.doubles(quad)
             want1 = [a+b-e*t for a, b, t in zip(want1, q1, t1)]
             want2 = {k: want2[k]+q2[k]-e*t2[k] for k in SPIN}
-        shift = {'ci': e, 'acpf': 2*e/n, 'aqcc': aqcc*e}.get(kind, 0.)
+        shift = {'ci': e, 'acpf': 2*e/n, 'aqcc': aqcc*e, 'nacpf': 2*e/n,
+                 'acpf2': 2*e/n}.get(kind, 0.)
+        single = {'nacpf': 4*e/n, 'acpf2': aqcc*e}.get(kind, shift)
         for k, r in r2.items():
             a, b = (eng.eo[i][:, None]-eng.ev[i] for i in k)
             dt = (a[:, None, :, None]+b[None, :, None])*t2[k]
             sh = shift
-            if kind == 'cepa1':
+            if eng.restricted and 'ncepa' in str(kind):
+                sh = closed[kind][1][:, :, None, None]
+            elif 'cepa1' in str(kind):
                 sh = .5*(pair[k[0]][:, None]+pair[k[1]])[:, :, None, None]
             assert abs(r+eng.v2[k]-dt-want2[k]+sh*t2[k]).max() < 1e-9, (method, k)
         for i, r in enumerate(r1 or ()):
-            sh = pair[i][:, None] if kind == 'cepa1' else shift
+            sh = single
+            if eng.restricted and 'ncepa' in str(kind):
+                sh = closed[kind][0][:, None]
+            elif 'cepa1' in str(kind):
+                sh = pair[i][:, None]*(2 if kind == 'ncepa1' else 1)
             dt = (eng.eo[i][:, None]-eng.ev[i])*t1[i]
             assert abs(r-dt-want1[i]+sh*t1[i]).max() < 1e-9, (method, i)
 
@@ -230,6 +253,10 @@ def test_pyscf_ucisd():
 @pytest.mark.parametrize('method', [*cf.METHODS, 'mp4'])
 def test_rhf_equals_uhf(method):
     mf = reference('water')
+    if method in ('ncepa/2', 'ncepa/3'):
+        with pytest.raises(NotImplementedError):
+            cf.kernel(mf.to_uhf(), method)
+        return
     a, b = (cf.kernel(x, method, frozen=1, conv_tol_normt=1e-9) for x in (mf, mf.to_uhf()))
     assert a.converged and b.converged
     assert abs(a.e_corr-b.e_corr) < 1e-9
@@ -243,7 +270,7 @@ def test_two_electrons_are_exact():
     from pyscf import fci
     mf = reference('h2')
     exact = fci.FCI(mf).kernel()[0]
-    for method in ('cisd', 'qcisd', 'qcisd(t)', 'cepa(1)', 'acpf', 'aqcc'):
+    for method in ('cisd', 'qcisd', 'qcisd(t)', 'cepa(1)', 'acpf', 'aqcc', 'acpf/2'):
         assert abs(cf.kernel(mf, method).e_tot-exact) < 1e-8, method
     assert abs(cf.kernel(mf, 'mp4').parts['e4_t']) < 1e-14
     assert abs(cf.kernel(mf, 'cepa(0)').e_tot-exact) > 1e-5
@@ -259,20 +286,21 @@ def test_size_consistency():
     for method in ('cisd', 'aqcc'):
         d = cf.kernel(two, method).e_corr-2*cf.kernel(one, method).e_corr
         assert d > 1e-5, method
-    # CEPA(1) pair energies are additive for orbitals of one molecule
-    d = cf.kernel(two, 'cepa(1)', localize=True).e_corr-2*cf.kernel(one, 'cepa(1)').e_corr
-    assert abs(d) < 2e-8
+    # pair energies are additive for orbitals of one molecule
+    for method in cf.PAIRS:
+        d = cf.kernel(two, method, localize=True).e_corr-2*cf.kernel(one, method).e_corr
+        assert abs(d) < 2e-8, method
 
 
 @pytest.mark.parametrize('name', ['water', 'ch2'])
 def test_occupied_rotations(name):
     mf = reference(name)
     for method in cf.METHODS:
-        if method == 'qcisd(t)':
+        if method == 'qcisd(t)' or name == 'ch2' and method in ('ncepa/2', 'ncepa/3'):
             continue
         a, b = (cf.kernel(mf, method, frozen=1, localize=k, conv_tol_normt=1e-8).e_corr
                 for k in (False, True))
-        assert (abs(a-b) > 1e-6) if method == 'cepa(1)' else (abs(a-b) < 2e-9), method
+        assert (abs(a-b) > 1e-6) if method in cf.PAIRS else (abs(a-b) < 2e-9), method
     with pytest.raises(ValueError):
         cf.kernel(mf, 'mp4', localize=True)
 
@@ -343,7 +371,7 @@ def test_gpu_matches_the_host():
     for name in ('water', 'ch2'):
         mf = reference(name)
         gpu = mf.to_gpu().run(conv_tol=1e-12, conv_tol_grad=1e-7)
-        for method in ('mp4', 'qcisd(t)', 'cepa(1)', 'aqcc'):
+        for method in ('mp4', 'qcisd(t)', 'ncepa/1', 'acpf/2'):
             for aux in (None, 'cc-pvdz-ri'):
                 a, b = (cf.kernel(x, method, auxbasis=aux, frozen=1, conv_tol_normt=1e-8)
                         for x in (mf, gpu))

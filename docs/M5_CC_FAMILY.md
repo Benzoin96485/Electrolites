@@ -13,7 +13,10 @@ RHF or UHF determinant with one spin-blocked residual and a few switches.
 | `cepa(0)` (LCCSD) | yes | no | 0 |
 | `cepa(1)` | yes | no | pair energies, see below |
 | `acpf` | yes | no | $2E_c/n$ |
-| `aqcc` | yes | no | $[1-(n-3)(n-2)/(n(n-1))]\,E_c$ |
+| `aqcc` | yes | no | $g_AE_c$, $g_A=1-(n-3)(n-2)/(n(n-1))$ |
+| `acpf/2` | yes | no | singles $g_AE_c$, doubles $2E_c/n$ |
+| `nacpf` | yes | no | singles $4E_c/n$, doubles $2E_c/n$ |
+| `ncepa/1`, `ncepa/2`, `ncepa/3` | yes | no | pair energies, see below |
 
 Here $n$ is the number of correlated electrons.
 
@@ -62,14 +65,28 @@ $-E_2\langle\Psi_1|\Psi_1\rangle$, and `mp4(sdq)` is the sum without `e4_t`.
 $\varepsilon_{ij}=\frac12\sum_{ab}\langle ij\Vert ab\rangle t_{ij}^{ab}$ and
 $e_i=\sum_k\varepsilon_{ik}$, the shifts are $\Delta_i=e_i$ and
 $\Delta_{ij}=\frac12(e_i+e_j)$. For closed shells this is the topological matrix of
-Ahlrichs et al., and RHF and UHF agree. CEPA(1) is the only method here that
-depends on the choice of occupied orbitals. `localize=True` takes Foster-Boys active
+Ahlrichs et al., and RHF and UHF agree. CEPA(1) and NCEPA are the only methods here that
+depend on the choice of occupied orbitals. `localize=True` takes Foster-Boys active
 occupied orbitals of each spin, as ORCA does. Freeze the core in that case, otherwise
 core and valence orbitals are localized together. CEPA(2) and CEPA(3) are left out:
 their closed-shell shifts depend on how the spin adaptation is done.
 
-**ACPF and AQCC** make $E=\langle\Psi|H-E_0|\Psi\rangle/(1+g\langle\Psi_c|\Psi_c\rangle)$
-stationary, with $g$ the factor of $E_c$ in the table, for singles and doubles alike.
+**NCEPA.** These variants of Wennmohs and Neese double the singles shift. NCEPA/1 has $\Delta_i=2e_i$ and
+$\Delta_{ij}=\frac12(e_i+e_j)$ in spin orbitals. NCEPA/2 and NCEPA/3 are offered for closed shells only. With the energies
+$\varepsilon_{ij}$ of the spatial pairs, $E_c=\sum_{i\le j}\varepsilon_{ij}$,
+
+| | $\Delta_i$ | $\Delta_{ij}$ |
+|---|---|---|
+| NCEPA/1 | $\varepsilon_{ii}+\sum_k\varepsilon_{ik}$ | $\bar\Delta_{ij}=\frac14(\varepsilon_{ii}+\varepsilon_{jj})+\frac14\sum_k(\varepsilon_{ik}+\varepsilon_{jk})$ |
+| NCEPA/2 | $2\varepsilon_{ii}$ | $\varepsilon_{ij}$ |
+| NCEPA/3 | $2\sum_k\varepsilon_{ik}$ | $2\bar\Delta_{ij}-\varepsilon_{ij}$ |
+
+$\bar\Delta$ is the sum over pairs with the topological matrix, and variant 1 is the mean of 2 and 3. The table
+of shifts in the ORCA manual lacks the term $\frac14(\varepsilon_{ii}+\varepsilon_{jj})$ in the doubles of variants 1 and 3. Its text and
+equations give it, two electrons need it, and the ORCA energies contain it.
+
+**ACPF, ACPF/2, NACPF and AQCC** make $E=\langle\Psi|H-E_0|\Psi\rangle/(1+g_S\langle S|S\rangle+g_D\langle D|D\rangle)$
+stationary, with $g_S$ and $g_D$ the factors of $E_c$ in the table.
 
 ## Cost
 
@@ -102,12 +119,13 @@ fitted RHF QCISD and 0.8 s with triples.
 - MP2, MP3, MP4(SDQ) and MP4 equal the determinant Rayleigh-Schrödinger series, without
   triples for SDQ, to $10^{-9}$ for the same systems.
 - RHF QCISD, (T), CCD and CISD and UHF CISD equal PySCF to $10^{-8}$ or better.
-- RHF and UHF agree to $10^{-9}$ for a closed shell, and all methods but CEPA(1) are
+- RHF and UHF agree to $10^{-9}$ for a closed shell, and all methods but CEPA(1) and NCEPA are
   invariant to the localization.
-- Two electrons: CISD, QCISD, QCISD(T), CEPA(1), ACPF and AQCC equal FCI, for the singlet
-  and, for CISD, QCISD(T) and CEPA(1), the triplet. CEPA(0) does not.
+- Two electrons: CISD, QCISD, QCISD(T), CEPA(1), ACPF, ACPF/2 and AQCC equal FCI, for the singlet
+  and, for CISD, QCISD(T) and CEPA(1), the triplet. CEPA(0) does not. NACPF and NCEPA are not
+  exact either once singles contribute, because their singles shift is twice $E_c$.
 - Two H₂ at 200 Å are additive to $2\times10^{-8}$ for MP4, CCD, QCISD(T), CEPA(0),
-  ACPF and localized CEPA(1). CISD and AQCC are not, as expected. ACPF is additive only for
+  ACPF and localized CEPA(1) and NCEPA. CISD and AQCC are not, as expected. ACPF is additive only for
   identical fragments, not in general.
 - Fitted MP2 equals PySCF's DF-MP2, and fitted QCISD(T) approaches the exact result with
   the auxiliary basis. GPU and host agree to $10^{-8}$.
@@ -115,8 +133,8 @@ fitted RHF QCISD and 0.8 s with triples.
 ### ORCA 7.0.0
 
 The [benchmark](../benchmarks/cc_family.py) covers H₂O (RHF), NH₂ and CN (UHF) in cc-pVDZ,
-with and without a frozen core. The MDCI module gives CISD, QCISD, QCISD(T), CEPA/1, ACPF
-and AQCC, AUTOCI gives MP3, MP4, CCD, QCISD, CISD and CEPA(0). All converged
+with and without a frozen core. The MDCI module gives CISD, QCISD, QCISD(T), CEPA/1, ACPF,
+AQCC, ACPF/2, NACPF and NCEPA, AUTOCI gives MP3, MP4, CCD, QCISD, CISD and CEPA(0). All converged
 energies from integral-direct SCF runs agree within $10^{-7}$. The largest differences, up to
 $10^{-7}$ for CEPA(0) and $4\times10^{-8}$ otherwise, are those of CN, which has a
 spin-contaminated reference ($\langle S^2\rangle=1.15$).
@@ -131,12 +149,12 @@ Three observations on ORCA:
   CISD falls 0.003 Eh (NH₂) below the MDCI result, and therefore below the variational minimum. Without
   `Conv` everything agrees. `TrafoType RITrafo` gave energies close to the wrong ones for NH₂. Use
   direct SCF for these references.
-- **CEPA/1 with a correlated core.** ORCA localizes core and valence orbitals separately for
+- **CEPA/1 and NCEPA with a correlated core.** ORCA localizes core and valence orbitals separately for
   H₂O and for the α spin of NH₂, but together for the β spin of NH₂. Repeating this choice
   reproduces its energies to $10^{-8}$. Localizing all orbitals together changes them by
   $3\times10^{-7}$.
-- CEPA/1 of CN with a correlated core does not converge in ORCA (default settings, 100
-  iterations). It converges here, without an ORCA value to compare.
+- CEPA/1 and NCEPA/1 of CN with a correlated core do not converge in ORCA (default settings, 100
+  iterations). They converge here, without an ORCA value to compare.
 
 ## Limits
 
@@ -151,7 +169,12 @@ Three observations on ORCA:
   Inspect `r.t1`.
 - CEPA(0) has no protection against small denominators. Its CN energy lies 0.1 Eh below
   the other methods, and its amplitudes converge slowly.
-- No MP5, CPF, NCEPA, ACPF/2 or NACPF. Parametrized CCSD, Brueckner and orbital-optimized CCD
+- ACPF/2, NACPF and NCEPA have energies only. NCEPA/2 and /3 of a UHF are refused, because the
+  open-shell singles shifts were not found in a source at hand.
+- No CPF or NCPF. ORCA 7 no longer runs CPF. For NCPF, the functional, the denominators and the shifts of
+  the ORCA manual reproduce ORCA without singles (within $2\times10^{-8}$ Eh for H₂O), but miss
+  it by up to $4\times10^{-6}$ Eh with them. The original article is needed to settle the singles.
+- No MP5. Parametrized CCSD, Brueckner and orbital-optimized CCD
   are in [pccsd](M5_PCCSD.md), CISDT is in [cc_triples](M5_CC_TRIPLES.md).
 
 ## Sources
@@ -165,5 +188,7 @@ Three observations on ORCA:
 - P. G. Szalay, R. J. Bartlett, Chem. Phys. Lett. 214, 481 (1993), [doi:10.1016/0009-2614(93)85670-J](https://doi.org/10.1016/0009-2614(93)85670-J) (AQCC)
 - F. Wennmohs, F. Neese, Chem. Phys. 343, 217 (2008), [doi:10.1016/j.chemphys.2007.07.001](https://doi.org/10.1016/j.chemphys.2007.07.001) (coupled-pair shifts)
 
+- R. J. Gdanitz, Int. J. Quantum Chem. 85, 281 (2001), [doi:10.1002/qua.10019](https://doi.org/10.1002/qua.10019) (ACPF-2, consulted)
+
 The equations and shifts were checked by the tests above and against the ORCA 7.0.0 manual.
-The articles themselves were not consulted.
+Except for ACPF-2 the articles themselves were not consulted.

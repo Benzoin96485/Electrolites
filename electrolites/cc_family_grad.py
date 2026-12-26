@@ -887,6 +887,8 @@ def kernel(mf, method, *, frozen=0, auxbasis=None, gradient=True, localize=False
     if name not in cf.METHODS and name not in cf.PERTURBATION:
         raise ValueError(f'unknown method {method!r}: '
                          f'{", ".join((*cf.PERTURBATION, *cf.METHODS))}')
+    if cf.METHODS.get(name, (0, 0, None))[2] not in (None, 'ci', 'acpf', 'aqcc', 'cepa1'):
+        raise NotImplementedError(f'no gradient for {name}')
     if localize and name != 'cepa(1)':
         raise ValueError(f'{name} does not depend on the localization')
     log = logger.new_logger(mf, verbose)
