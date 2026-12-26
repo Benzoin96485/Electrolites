@@ -348,7 +348,11 @@ on two waters.
 In `x7.0` the best match omits the water orbital farthest from CH₂.
 The other four six-atom cases omit all four water orbitals. This
 evidence isolates the D discrepancy to screening and its correction.
-The selection rule and the estimated D energy remain unresolved.
+The [mass and domain controls](M5_DLPNO_NEVPT2_D.md) constrain the
+virtual space in the D estimate and identify an origin dependence.
+The exact ORCA selection rule and full D correction remain unresolved.
+The same study includes an isolated He orbital with both cross pairs
+screened and a reproducible ORCA 7.0.0 failure in H.
 
 Keeping all D keys also gives smaller absolute D deviations from the
 common RI-FIC reference in these tests. At `x8.0` the default local

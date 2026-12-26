@@ -19,6 +19,7 @@ from pyscf.lib import logger
 from . import caspt2_gpu as cas
 from ._localize import _joint_diagonalize
 from ._nevpt2_active import ActivePlan, active_plan, host_strings
+from ._nevpt2_d_screen import screen_d
 from ._nevpt2_domains import Domain, Domains, Exchange, Dipoles, ReferenceExchange
 from ._nevpt2_h_projected import HProjection, HProjectionPlan
 from ._nevpt2_h_tiled import HPlan, contract_h, plan_h
@@ -80,6 +81,7 @@ class LocalNEVPT2Result:
     spaces: dict = field(repr=False)
     h_plan: HProjectionPlan | None = None
     norm_class: dict = field(default_factory=dict)
+    d_model_bounds: dict = field(default_factory=dict)
 
     @property
     def e_corr(self):
@@ -101,6 +103,8 @@ def _reference(
     timings,
     g_domains,
     correlated_core,
+    *,
+    d_fields=False,
 ):
     start = perf_counter()
     n, ne = int(mc.ncas), tuple(int(k) for k in mc.nelecas)
@@ -190,7 +194,10 @@ def _reference(
         groups = model.by_energy(g_domains == "root") if k == "G" else [model]
         eqs[k] = [Equation(k, m, fc) for m in groups]
     timings["active"] = perf_counter() - start
-    return float(e_core + e_act), s, c, a, v, h_in, fc, fv, eqs, plan
+    reference = float(e_core + e_act), s, c, a, v, h_in, fc, fv, eqs, plan
+    if d_fields:
+        return reference, dm, v.T @ f @ c
+    return reference
 
 
 def _inactive(key, n, k, pao, B, E, H, bound=False):
@@ -272,17 +279,26 @@ def _directed_screen(
 
 
 def _screen(
-    mol, eqs, c, a, v, domains, t_cut_doij, t_cut_pre, t_cut_multipole, h_in, nele
+    mol,
+    eqs,
+    c,
+    a,
+    v,
+    domains,
+    t_cut_doij,
+    t_cut_pre,
+    t_cut_multipole,
+    h_in,
+    nele,
+    *,
+    dipoles=None,
 ):
     """Decide which inactive pairs require explicit three-centre integrals."""
     nc, n = c.shape[1], a.shape[1]
     B, E, H = (eqs[k][0] for k in "BEH")
     joint = t_cut_doij and t_cut_pre and not t_cut_multipole
-    dipoles = (
-        Dipoles(mol, c, a, v, mass_origin=bool(t_cut_multipole))
-        if joint or t_cut_multipole
-        else None
-    )
+    if dipoles is None and (joint or t_cut_multipole):
+        dipoles = Dipoles(mol, c, a, v, mass_origin=bool(t_cut_multipole))
     retained, skipped = [], []
     for i in range(nc):
         for j in range(i, nc):
@@ -373,6 +389,7 @@ def _build(
         return True
 
     singles, zero_rank_h = {}, {}
+    omitted_d = directed.get("D", {})
     for i, j in pairs:
         key = (i, j)
         if tiled_h:
@@ -432,11 +449,13 @@ def _build(
                     E.keep(E.ordered_trial(d, pao, direct, reverse), pno)
             elif use_e:
                 E.keep(e, pno)
-        if i == j:
+        if i == j and (i,) not in omitted_d:
             singles[i] = pao, pao.truncate(density, 0.01 * pair_cut)
 
     for i in range(nc):
         key = (i,)
+        if key in omitted_d and key in directed["A"] and key in directed["G"]:
+            continue
         pao = domains(i, nc)
         ext = external(pao)
         k = exchange([i], active, ext, (i, nc), pao)[0]
@@ -445,15 +464,16 @@ def _build(
         a_trial = A.trial(key, None, aa)
         if key not in directed["A"] and keep("A", a_trial):
             A.keep(a_trial)
-        d1 = k[:, n:, :n].transpose(2, 0, 1) + identity[:, :, None] * h[n:]
-        d2 = k[:, :n, n:].transpose(1, 0, 2)
-        di, si = singles[i]
-        d = np.stack([d1, d2])
-        if di is not pao:
-            d = d @ (pao.u.T @ di.u)
-        d_trial = D.trial(key, di, d)
-        if keep("D", d_trial):
-            D.keep(d_trial, si)
+        if key not in omitted_d:
+            d1 = k[:, n:, :n].transpose(2, 0, 1) + identity[:, :, None] * h[n:]
+            d2 = k[:, :n, n:].transpose(1, 0, 2)
+            di, si = singles[i]
+            d = np.stack([d1, d2])
+            if di is not pao:
+                d = d @ (pao.u.T @ di.u)
+            d_trial = D.trial(key, di, d)
+            if keep("D", d_trial):
+                D.keep(d_trial, si)
         if key in directed["G"]:
             continue
         g = k[:, n:, n:]
@@ -681,6 +701,7 @@ def dlpno_nevpt2(
     t_cut_multipole=None,
     h_backend=None,
     h_workspace_mb=64,
+    t_cut_d=0.0,
 ):
     """Local PC-NEVPT2 on a real restricted PySCF CASCI/CASSCF root.
 
@@ -735,6 +756,10 @@ def dlpno_nevpt2(
     cache together. GPU transfers also use a host staging buffer.
     The default computes overlaps individually on demand. norm_class
     contains squared first-order norms before energy corrections.
+    t_cut_d (Eh) opts into a neutral transition-density dipole model
+    for D at positive t_cut_doij. d_model_bounds bounds this model only.
+    The default solves D explicitly. The optional model is independent
+    of ORCA's D prescreening procedure.
     """
     total = perf_counter()
     timings = {}
@@ -786,6 +811,7 @@ def dlpno_nevpt2(
         ("t_cut_fock", t_cut_fock),
         ("t_cut_sc", t_cut_sc),
         ("t_cut_multipole", t_cut_multipole),
+        ("t_cut_d", t_cut_d),
         ("pao_tol", pao_tol),
         ("thresh", thresh),
         ("conv_tol", conv_tol),
@@ -817,7 +843,8 @@ def dlpno_nevpt2(
             ri_storage = "direct"
         elif ri_storage == "auto" and not (t_cut_mkn and t_cut_do):
             ri_storage = "dense"
-    e_ref, s, c, a, v, h_in, fc, fv, eqs, active = _reference(
+    use_d_screen = bool(t_cut_d and t_cut_doij)
+    reference = _reference(
         mc,
         nfrozen,
         root,
@@ -828,7 +855,11 @@ def dlpno_nevpt2(
         timings,
         g_domains,
         correlated_core,
+        d_fields=use_d_screen,
     )
+    if use_d_screen:
+        reference, dm, cross = reference
+    e_ref, s, c, a, v, h_in, fc, fv, eqs, active = reference
     start = perf_counter()
     internal = np.column_stack([c, a])
     domains = Domains(
@@ -836,6 +867,11 @@ def dlpno_nevpt2(
     )
     timings["domains"] = perf_counter() - start
     start = perf_counter()
+    dipoles = (
+        Dipoles(mc.mol, c, a, v, mass_origin=bool(t_cut_multipole))
+        if use_d_screen
+        else None
+    )
     pairs, skipped, directed = _screen(
         mc.mol,
         eqs,
@@ -848,7 +884,17 @@ def dlpno_nevpt2(
         t_cut_multipole,
         h_in,
         sum(mc.nelecas),
+        dipoles=dipoles,
     )
+    d_bounds = {}
+    directed["D"] = {}
+    if use_d_screen:
+        d = eqs["D"][0]
+        d_bounds, directed["D"] = screen_d(
+            dipoles, domains, d, dm, cross, t_cut_doij, t_cut_d
+        )
+        d.screened = sum(directed["D"].values(), 0.0)
+        del dipoles, dm, cross
     extra = domains.diagonal_additions(pairs, directed["H"]) if extend_diagonal else {}
     if extra:
         logger.warn(
@@ -993,6 +1039,7 @@ def dlpno_nevpt2(
         spaces=spaces,
         h_plan=h_projection.plan if h_projection is not None else None,
         norm_class=norm_class,
+        d_model_bounds=d_bounds,
     )
     log.note("DLPNO-NEVPT2 E2 = %.12f  E = %.12f", result.e_corr, result.e_tot)
     return result
