@@ -15,13 +15,14 @@ from ._local_ee_pair_links import batch_limit
 from ._local_eom_external_checks import path_warnings
 from ._local_eom_space import _integer
 from ._local_uee_pair_direct import Direct
+from ._local_uee_pair_external import External, FockModel
 from ._local_uee_pair_refine import assess
 from ._local_uee_pair_space import SPINS, Space
 from .local_ee_pair import _dense
 from .local_eom import track
 from .ueom_dyson import _pair
 
-__all__ = ['Problem', 'Roots', 'Path', 'Space', 'track']
+__all__ = ['Problem', 'Roots', 'Path', 'Space', 'External', 'track']
 
 
 @dataclass(frozen=True)
@@ -38,7 +39,7 @@ class Roots:
     full_residual: np.ndarray | None = None
     cache_bytes: int = 0
     absorption: object = None
-    external = None
+    external: External | None = None
 
     @property
     def total_energies(self):
@@ -48,6 +49,35 @@ class Roots:
     def active_mo(self):
         cc = self._reference.cc
         return block_diag(*(c[:, m] for c, m in zip(cc.mo_coeff, cc.get_frozen_mask())))
+
+    def subspace_cosines(self, other, indices, other_indices=None, *, left=False):
+        """Principal cosines between equal-size root spans on this reference.
+
+        Use zero-based index sequences. This compares determinant subspaces
+        without assigning individual labels within a degenerate multiplet.
+        """
+        if not isinstance(other, Roots) or other._reference is not self._reference:
+            raise ValueError('use neutral roots on the same reference')
+
+        def frame(roots, which):
+            rows = roots.left if left else roots.right
+            if rows is None:
+                raise ValueError('the comparison needs both sets of left roots')
+            idx = np.asarray(which)
+            if (idx.ndim != 1 or idx.dtype.kind not in 'iu' or not idx.size
+                    or np.any(idx < 0) or np.any(idx >= len(rows)) or len(set(idx)) != len(idx)):
+                raise ValueError('supply distinct zero-based root indices')
+            _, w, v = np.linalg.svd(rows[idx], full_matrices=False)
+            if w[-1] <= 1e-12*w[0]:
+                raise ValueError('linearly dependent EE root span')
+            return v
+
+        a = frame(self, indices)
+        b = frame(other, indices if other_indices is None else other_indices)
+        if len(a) != len(b):
+            raise ValueError('supply equally many roots on both sides')
+        gram = a @ self.space.project(other.space, b).T
+        return np.minimum(np.linalg.svd(gram, compute_uv=False), 1.)
 
     def _local_score(self, other):
         if (self.left is None) != (other.left is None):
@@ -175,13 +205,33 @@ class Problem(GraphControls):
         return absorption(self, roots, bra=bra, tol=tol, max_cycle=max_cycle,
                           check_full=check_full)
 
+    def _assess(self, roots, estimate, min_gap, add=0, coverage=1., amplitude=False,
+                tie_tol=1e-12):
+        model = FockModel(roots, min_gap, amplitude and add > 0) if estimate else None
+        error, larger = assess(self._direct, (roots.right, roots.left), energies=roots.energies,
+                               add=add, coverage=coverage, model=model, tie_tol=tie_tol)
+        return replace(roots, full_residual=error,
+                       external=model.finish() if model else None), larger
+
+    def estimate(self, roots, *, min_gap=.01):
+        """Estimate omitted pair contributions to existing paired EE roots."""
+        if not isinstance(roots, Roots) or roots._reference is not self.reference:
+            raise ValueError('use paired EE roots on this reference')
+        self.prepare(roots.space)
+        return self._assess(roots, True, min_gap)[0].external
+
     def solve(self, space, nroots=1, *, method='davidson', tol=1e-8, max_cycle=100,
-              max_space=40, left=False, check_full=False, properties=False):
+              max_space=40, left=False, check_full=False, properties=False,
+              estimate=False, min_gap=.01):
         """Lowest spin-conserving roots in the specified determinant space.
 
         Pass properties='fixed_t' to solve for a bra in the same space
         or supply a local_ueom_pair_dyson.Bra with its own domains.
+        estimate=True requests both sides, their full residuals and a
+        separate external Fock estimate at the solved energies.
         """
+        if estimate:
+            left = True
         bra = None
         if properties is not False:
             from .local_ueom_pair_dyson import Bra
@@ -220,32 +270,45 @@ class Problem(GraphControls):
         if not np.all(error <= tol):
             raise RuntimeError(f'EE residuals {error} exceed tolerance')
         weights = np.sum(r[:, :space.ns]**2, axis=1)
-        full = assess(self._direct, (r, dual), energies=e)[0] if check_full else None
         roots = Roots(space, self.reference.e_reference, e, r, dual, weights, error,
-                      self.reference, full, self.cache_bytes)
+                      self.reference, cache_bytes=self.cache_bytes)
+        if check_full or estimate:
+            roots = self._assess(roots, estimate, min_gap)[0]
         if properties is not False:
             a = self.absorption(roots, bra=bra, tol=min(tol, 1e-9), max_cycle=max_cycle,
                                 check_full=check_full)
             roots = replace(roots, absorption=a)
         return roots
 
-    def refine(self, space, nroots=1, *, target, add=1, max_steps=10, coverage=1., **options):
+    def refine(self, space, nroots=1, *, target, add=1, max_steps=10, coverage=1.,
+               weight='residual', estimate=False, min_gap=.01, tie_tol=1e-12, **options):
         """Grow both particle frames by the leading omitted residual modes.
 
         coverage sets the fraction of candidate squared weight retained
         each step. The initial equal-spin wedge needs at least two vectors.
+        weight='amplitude' enables the external estimate and uses estimated
+        first-order vectors for selection. Stopping uses raw full residuals.
+        tie_tol is the relative squared-weight tolerance at the coverage
+        boundary, applied after the per-leg cap.
         """
         _check_steps(target, add, coverage, max_steps)
+        if isinstance(tie_tol, bool) or not 0 <= tie_tol < 1:
+            raise ValueError('tie_tol must be in [0, 1)')
+        if weight not in ('residual', 'amplitude'):
+            raise ValueError("weight must be 'residual' or 'amplitude'")
+        if weight == 'amplitude':
+            estimate = True
+        if estimate:
+            options['left'] = True
         if 'check_full' in options:
             raise ValueError('refine always checks full residuals')
         steps = []
         for i in range(max_steps+1):
             roots = self.solve(space, nroots, **options)
-            error, larger = assess(self._direct, (roots.right, roots.left),
-                                   energies=roots.energies, add=add if i < max_steps else 0,
-                                   coverage=coverage)
-            steps.append(replace(roots, full_residual=error))
-            if np.all(error <= target) or larger.size <= space.size:
+            roots, larger = self._assess(roots, estimate, min_gap, add if i < max_steps else 0,
+                                         coverage, weight == 'amplitude', tie_tol)
+            steps.append(roots)
+            if np.all(roots.full_residual <= target) or larger.size <= space.size:
                 break
             space = larger
         return Path(tuple(steps), target)

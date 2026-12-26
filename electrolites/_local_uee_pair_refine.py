@@ -16,7 +16,8 @@ def _modes(x, q, limit):
 
 class Select:
     """Rank residual modes by weight, keeping both legs of a new pair."""
-    def __init__(self, space, add, coverage):
+    def __init__(self, space, add, coverage, tie_tol=1e-12):
+        self.tie_tol = tie_tol
         self.space, self.add, self.coverage = space, add, coverage
         self.modes, self.candidates = {}, []
 
@@ -60,7 +61,7 @@ class Select:
             # right singular values for a single Lambda residual. Cutting
             # between its two legs loses the whole next singular component
             # and can make a roundoff error decide which leg survives.
-            if boundary is not None and -neg < boundary*(1.-1e-12):
+            if boundary is not None and -neg < boundary*(1.-self.tie_tol):
                 break
             last = keep.get(key, (0,)*len(counts))
             keep[key] = tuple(max(i, j) for i, j in zip(counts, last))
@@ -76,7 +77,8 @@ class Select:
         return Space(self.space.occupied, self.space.nvir, frames)
 
 
-def assess(op, rows, *, energies=None, offsets=None, add=0, coverage=1.):
+def assess(op, rows, *, energies=None, offsets=None, add=0, coverage=1., model=None,
+           tie_tol=1e-12):
     """Return norms and an optional larger space, at fixed ground amplitudes.
 
     rows holds (right, left) excitation rows or (None, Lambda). For
@@ -84,7 +86,7 @@ def assess(op, rows, *, energies=None, offsets=None, add=0, coverage=1.):
     the disconnected transpose product. The doubles source is just G.
     """
     sp = op.space
-    select = Select(sp, add, coverage) if add else None
+    select = Select(sp, add, coverage, tie_tol) if add else None
     eyes = tuple(map(np.eye, sp.nvir))
     sides = []
     for left, vectors in enumerate(rows):
@@ -101,7 +103,7 @@ def assess(op, rows, *, energies=None, offsets=None, add=0, coverage=1.):
                 a -= energies[:, None, None]*x
         total = sum(np.sum(a*a, axis=(1, 2)) for a in y)
         sides.append((bool(left), args, total, scale))
-    for p in sp.pairs:
+    for index, p in enumerate(sp.pairs):
         s, t, i, j = p.key
         errors = []
         for left, args, total, scale in sides:
@@ -111,9 +113,11 @@ def assess(op, rows, *, energies=None, offsets=None, add=0, coverage=1.):
             elif p.size:
                 a -= energies[:, None, None]*(p.q @ args[1][p.key] @ p.r.T)
             total += _weights(p.key)*np.sum(a*a, axis=(1, 2))
-            if select:
+            if select or model is not None:
                 errors.append(a/scale[:, None, None])
-        if select:
+        if model is not None:
+            errors = model.observe(index, p, errors)
+        if select and errors is not None:
             select.observe(p, errors)
     error = np.maximum.reduce([np.sqrt(t)/s for _, _, t, s in sides])
     return error, select.finish() if select else sp
