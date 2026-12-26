@@ -218,6 +218,15 @@ screening criterion, without justifying a global threshold change or
 establishing ORCA's internal test. The replay checks the default residual
 and the distinct cutoff probe separately. The default remains $10^{-6}$ Eh.
 
+A [fixed-geometry phase test](M5_DLPNO_NEVPT2_SCREENING.md) explains
+both orders without adjusting the cutoff. With `b_screen="positive"`
+and `e_screen="positive"` the same four archived roots match every
+printed E count and tail to rounding. The largest B and E energy
+differences are below $3\times10^{-12}$ Eh. A rigid rotation of H₂CO
+changes which directions ORCA skips. Rephasing the active orbitals
+and transforming the CI at fixed coordinates reproduces this change.
+The diagnostic options therefore remain explicit and issue a warning.
+
 ### Isolating high-rank density screening
 
 Electrolites builds the folded three- and four-body contractions from

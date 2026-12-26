@@ -10,6 +10,7 @@ from itertools import combinations_with_replacement
 from math import comb
 from numbers import Integral, Real
 from time import perf_counter
+import warnings
 
 import numpy as np
 from pyscf import ao2mo, df, lib
@@ -45,6 +46,7 @@ from ._nevpt2_h_tiled import HPlan, contract_h, plan_h
 from ._nevpt2_local_ri import SparseExchange, SparsePlan
 from ._nevpt2_multipole import (
     AttachmentScreen,
+    angular_removal_bound,
     direct_removal_bound,
     inactive_pair,
     removal_pair,
@@ -136,6 +138,7 @@ class LocalNEVPT2Result:
     core_report: CoreReport | None = None
     density: LocalDensity | None = field(default=None, repr=False)
     denominators: dict[str, DenominatorReport] = field(default_factory=dict, repr=False)
+    e_screen: str = "bound"
 
     @property
     def reference_weight(self):
@@ -330,7 +333,17 @@ def _inactive(key, n, k, pao, B, E, H, bound=False):
 
 
 def _directed_screen(
-    dipoles, domains, pairs, eqs, h, nele, cutoff, t_cut_doij, t_cut_pre, b_screen
+    dipoles,
+    domains,
+    pairs,
+    eqs,
+    h,
+    nele,
+    cutoff,
+    t_cut_doij,
+    t_cut_pre,
+    b_screen,
+    e_screen="bound",
 ):
     """SC dipole estimates by class, including both directed E terms.
 
@@ -369,7 +382,10 @@ def _directed_screen(
             eqs["G"][0].screened += g
     for i, j in pairs:
         # Nearly coincident orbital centres invalidate a far-field test.
-        if i == j or np.linalg.norm(dipoles.centres[i] - dipoles.centres[j]) < 1.0:
+        if i == j:
+            continue
+        distance = np.linalg.norm(dipoles.centres[i] - dipoles.centres[j])
+        if distance < 1.0:
             continue
         if t_cut_doij and t_cut_pre and domains.doi[i, j] < t_cut_doij:
             e = inactive_pair(dipoles, H.fc, i, j, paos[i], paos[j], t_cut_pre)
@@ -386,7 +402,9 @@ def _directed_screen(
             if p == i:
                 # B is packed with multiplicity two for distinct holes.
                 if attachment is None:
-                    trial = B.trial((i, j), None, upper[:n], bound=True)
+                    trial = B.trial(
+                        (i, j), None, upper[:n], bound=b_screen == "absolute"
+                    )
                     discard = abs(trial.sc_energy()) < 2 * cutoff
                 else:
                     trial = B.trial((i, j), None, oriented[:n])
@@ -397,11 +415,24 @@ def _directed_screen(
                     if attachment is None:
                         trial = B.trial((i, j), None, oriented[:n])
                     e = 0.5 * trial.sc_energy()
-                    skipped["B"][i, j] = skipped["B"][j, i] = e
-                    B.screened += 2 * e
+                    if b_screen != "positive" or abs(e) < cutoff:
+                        skipped["B"][i, j] = skipped["B"][j, i] = e
+                        B.screened += 2 * e
             trial = E.ordered_trial((p, q), domain, upper[n:].T)
-            if direct_removal_bound(E.direct, trial.diag, upper[n:].T) < cutoff:
+            if e_screen == "positive":
+                estimate_e = abs(trial.sc_energy())
+            elif e_screen == "angular":
+                estimate_e = angular_removal_bound(
+                    E.direct, trial.diag, virtual, dipoles.ca[:, q], distance
+                )
+            else:
+                estimate_e = direct_removal_bound(E.direct, trial.diag, upper[n:].T)
+            if estimate_e < cutoff:
                 e = E.ordered_trial((p, q), domain, oriented[n:].T).sc_energy()
+                # The positive-input trial can cancel even when the
+                # oriented tensor is nonzero. Require a small tail too.
+                if e_screen == "positive" and abs(e) >= cutoff:
+                    continue
                 skipped["E"][p, q] = e
                 E.screened += e
     return skipped
@@ -422,6 +453,7 @@ def _screen(
     *,
     dipoles=None,
     b_screen="absolute",
+    e_screen="bound",
 ):
     """Decide which inactive pairs require explicit three-centre integrals."""
     nc, n = c.shape[1], a.shape[1]
@@ -459,6 +491,7 @@ def _screen(
             t_cut_doij,
             t_cut_pre,
             b_screen,
+            e_screen,
         )
         # An H decision does not determine which B or E terms survive.
         # Omit the integral build only if every consumer was screened.
@@ -934,6 +967,7 @@ def dlpno_nevpt2(
     h_workspace_mb=64,
     t_cut_d=0.0,
     b_screen=None,
+    e_screen="bound",
     boys_mode=None,
     diis=None,
     density=None,
@@ -1002,7 +1036,12 @@ def dlpno_nevpt2(
     Named presets use b_screen='exchange' (exchange-resolved positive
     dipoles plus an oriented test) and boys_mode='auto' (Newton polish
     of inactive Boys blocks up to 32 orbitals). The previous manual
-    behavior is b_screen='absolute', boys_mode='jacobi'. Explicit
+    behavior is b_screen='absolute', boys_mode='jacobi'.
+    e_screen='angular' uses a rotation-invariant tensor bound on
+    oriented direct dipoles. The default e_screen='bound' uses the
+    componentwise bound. Positive-input SC tests b_screen='positive'
+    and e_screen='positive' are phase-sensitive diagnostic options.
+    Both additionally require a small oriented SC tail.
     boys_mode='newton' rejects larger localization blocks. 'multistart'
     applies the same cap and tries the initial and fourteen directed
     projected-position starts. boys_reports records each objective and
@@ -1052,8 +1091,17 @@ def dlpno_nevpt2(
         b_screen = "exchange" if named else "absolute"
     if boys_mode is None:
         boys_mode = "auto" if named else "jacobi"
-    if b_screen not in ("absolute", "exchange"):
-        raise ValueError("b_screen must be 'absolute' or 'exchange'")
+    if b_screen not in ("absolute", "exchange", "positive"):
+        raise ValueError("b_screen must be 'absolute', 'exchange' or 'positive'")
+    if e_screen not in ("bound", "angular", "positive"):
+        raise ValueError("e_screen must be 'bound', 'angular' or 'positive'")
+    if t_cut_multipole and "positive" in (b_screen, e_screen):
+        warnings.warn(
+            "The positive-input B/E prescreen depends on active orbital phases. "
+            "Use it only to diagnose screening differences.",
+            UserWarning,
+            stacklevel=2,
+        )
     if boys_mode not in ("auto", "jacobi", "newton", "multistart"):
         raise ValueError("boys_mode must be 'auto', 'jacobi', 'newton' or 'multistart'")
     if diis is not None and not isinstance(diis, DIISOptions):
@@ -1171,6 +1219,7 @@ def dlpno_nevpt2(
         sum(mc.nelecas),
         dipoles=dipoles,
         b_screen=b_screen,
+        e_screen=e_screen,
     )
     d_bounds = {}
     directed["D"] = {}
@@ -1347,6 +1396,7 @@ def dlpno_nevpt2(
         norm_class=norm_class,
         d_model_bounds=d_bounds,
         b_screen=b_screen,
+        e_screen=e_screen,
         boys_reports=tuple(boys_reports),
         diis_reports=diis_reports,
         diis_seed_bytes=diis_seed_bytes,
