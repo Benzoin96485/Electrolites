@@ -185,6 +185,10 @@ state need not be the lowest solution.
   There is no metric derivative in this basis. Gradients contain the
   orbital populations, the same-spin exchange density, the analytic
   derivatives of the resonance and Coulomb terms, and ionic repulsion.
+- [`mf.cis_gradient(root=1)`](M6_NDO_CIS_GRAD.md) differentiates a
+  positive, isolated CIS root and includes orbital relaxation. The root
+  number starts at one within the requested spin sector. The result
+  includes a total gradient and a separate excitation-energy derivative.
 
 The reference implementation stores a dense CIS or stability matrix and
 solves the whole requested space. MP2 transforms occupied–virtual blocks.

@@ -2555,3 +2555,26 @@ through additional screening conventions. The separate three
 
 [Hydrogen complexes and threshold scans](../benchmarks/data/dlpno_nevpt2_domains_orca7.json)
 and [replay](../benchmarks/dlpno_nevpt2_domains.py).
+
+## Semiempirical CIS excited-state gradients
+
+Across [104 isolated positive roots](M6_NDO_CIS_GRAD.md#orca-700-cis-engrad-discrepancy)
+for 14 Hamiltonians, the printed component and the program's own
+excited-state energy difference at $10^{-4}$ bohr differ by at least
+0.0007449 and up to 1.6931 Eh/bohr. The native analytic gradient agrees
+with a four-point same-state derivative of native energies within
+$6\times10^{-9}$ Eh/bohr, including truncated orbital windows.
+
+A [closed-form H₂ control](M6_NDO_CIS_GRAD.md#closed-form-h₂-control)
+has only one excited configuration in each spin sector. Its total energy
+is independent of the resonance parameter. Changing it from 11.8 to 16 eV
+in ZNDDO/1 leaves all three ORCA singlet energies unchanged to 12 decimal
+places, while the reported gradient changes from +0.298853254018 to
++0.229552790042 Eh/bohr. The central energy derivative is −0.12310532.
+An independent [Gaussian AO derivative substitution](M6_NDO_CIS_GRAD.md#independent-derivative-substitution-test)
+reproduces 42 such reported gradients within $3.54\times10^{-7}$
+Eh/bohr. This supports a mismatch of energy and derivative models.
+The exact internal source remains unconfirmed.
+
+[Gradient and displacement archive](../benchmarks/data/ndo_cis_grad.json) ·
+[Reproduction](../benchmarks/ndo_cis_grad.py) · [Tests](../tests/test_ndo_cis_grad.py)
