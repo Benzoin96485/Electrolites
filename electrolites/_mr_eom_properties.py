@@ -17,6 +17,7 @@ from pyscf.data.nist import HARTREE2EV
 from . import ecd
 from .isc.soc import SpinState
 from .mrci import _annihilate, _join
+from ._mr_eom_wide import annihilate as _wide_annihilate
 
 
 @dataclass(frozen=True)
@@ -88,7 +89,10 @@ class _SelectedState:
 
     @cached_property
     def _removed(self):
-        i, p, residue, phase = _annihilate(self.codes, range(2 * self.norb))
+        if self.norb > 31:
+            i, p, residue, phase = _wide_annihilate(self.codes)
+        else:
+            i, p, residue, phase = _annihilate(self.codes, range(2 * self.norb))
         # Our bitstrings count occupied modes below p. PySCF counts above
         # p within each spin, with the same alpha prefix on beta removal.
         # The difference cancels for scalar densities but affects spin flips.
@@ -121,12 +125,15 @@ class _SelectedState:
             raise MemoryError(
                 f"Explicit MR-EOM spin components need {budget/1e6:.2f} MB"
             )
+        if n >= 64:
+            raise ValueError("Use spin_blocks for MR-EOM states with 64 or more MOs")
         a, b = (fci.cistring.make_strings(range(n), k) for k in self.nelec)
-        det = self.codes.astype(np.int64)
+        det = self.codes
         x = np.zeros((len(a), len(b)))
-        x[np.searchsorted(a, det % (1 << n)), np.searchsorted(b, det >> n)] = (
-            self.coefficients
-        )
+        x[
+            np.searchsorted(a, (det % (1 << n)).astype(np.int64)),
+            np.searchsorted(b, (det >> n).astype(np.int64)),
+        ] = self.coefficients
         return SpinState(self.s, x, self.nelec, n, self.energy, self.label)
 
     @property

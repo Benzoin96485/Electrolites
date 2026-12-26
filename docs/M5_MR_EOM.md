@@ -2,8 +2,9 @@
 
 **Partial coverage.** The CPU solver computes all three transformation
 sequences on a solved real, restricted molecular CASCI or CASSCF reference.
-Direct traces of the four-body terms extend the tested space to 16
-correlated spatial orbitals with no orbital truncation. The method still
+The [spatial expansion](M5_MR_EOM_SPATIAL.md) extends the tests to
+72 correlated MOs, including the formaldehyde example from §3.23.1 of
+the ORCA 7 manual without virtual orbital truncation. The method still
 has substantial memory and CPU costs. The [optional SXD and U
 conventions](M5_MR_EOM_WICK.md) reduce the 515.31 μEh difference
 against ORCA 7.0.0 on state-averaged H6/6-31G to 1.19 nEh for
@@ -64,11 +65,11 @@ potential and energy are included exactly. The code checks orthogonality,
 normalization, the active CI eigenvectors and the CAS energy against the
 conventional-integral Hamiltonian.
 
-`algebra="auto"` uses explicit particle sectors for 2–6 correlated MOs and
-direct four-body traces above six. `spectrum.algebra` reports the choice.
-Use `algebra="explicit"` for the independent small-space calculation up
-to seven MOs or `algebra="traced"` to force traces even for the smallest
-systems. Both calculate the same retained terms. `Step.initial_residual`
+`algebra="auto"` uses explicit particle sectors for 2–6 correlated MOs,
+direct four-body traces for 7–16, and spin-free spatial contractions
+above 16. `spectrum.algebra` reports the choice. Set `algebra="explicit"`
+(up to seven MOs), `"traced"` (up to 31) or `"spatial"` for a specific
+implementation of the same retained terms. `Step.initial_residual`
 and `Step.residual` report maximum absolute coefficients before and after
 iteration. `Step.initial_doubles_norm2` gives the starting spin-adapted
 doubles norm $\frac12\sum_{pqij}(2Y_{pqij}-Y_{pqji})Y_{pqij}$.
@@ -132,14 +133,15 @@ reference changes which orbitals enter the selection densities.
 `mc.max_memory` in MB bounds separate array estimates for selection,
 the transformations and the final CI. Selection counts AO matrices and
 the three active-containing doubles blocks. The transform budget includes
-spin-conserving coefficients, sparse spectator maps and temporary spin
-blocks. The CI budget counts permitted determinants before construction
-and checks the number of common two-electron removal links before matrix
-assembly. Each energy calculation still diagonalizes a dense projected
+the history vectors and either spatial tensors or spin-conserving
+coefficients with spectator maps. The CI budget counts permitted
+determinants before construction. Up to 31 MOs it counts common
+two-electron removal links. For wider strings it budgets a batch of
+those links. Each energy calculation still diagonalizes a dense projected
 Hamiltonian. The estimates exclude process overhead and some third-party
-workspace. Exceeding a budget raises `MemoryError`. Signed 64-bit strings
-limit the traced backend to 31 spatial orbitals. In practice memory and
-time become limiting much earlier. The solver never tightens an orbital
+workspace. Exceeding a budget raises `MemoryError`. The spatial backend
+supports arbitrary-width determinants. Memory and time limit the accessible
+space. The solver never tightens an orbital
 cutoff to fit a budget.
 
 ### State densities, absorption, circular dichroism and spin–orbit coupling
@@ -194,6 +196,8 @@ of the selected determinants. It uses the PySCF per-spin string phase for
 spin flips. The full CI tensor is only built on an explicit request for
 `mixed.states[i].highest`, `ci` or `components`. A separate memory estimate
 guards that conversion, which can be much larger than the EOM space.
+Dense PySCF spin components require fewer than 64 MOs. The selected
+transition densities and `spin_blocks` work for wider strings.
 
 ## Operator and metric conventions
 
@@ -540,6 +544,8 @@ python benchmarks/mr_eom_fock.py
 python benchmarks/mr_eom_selection.py
 python benchmarks/mr_eom_properties.py
 python benchmarks/mr_eom_traces.py
+python -m benchmarks.mr_eom_traces --algebra spatial --sxd-equations orca7
+python -m benchmarks.mr_eom_spatial
 ```
 
 For new ORCA jobs use a fresh scratch directory. Run `python benchmarks/mr_eom.py

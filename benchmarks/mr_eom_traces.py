@@ -151,7 +151,7 @@ def reference(system, rec):
     return mc
 
 
-def compare(table, *, sxd_equations="km"):
+def compare(table, *, sxd_equations="km", algebra="traced"):
     from electrolites import mr_eom
 
     if table["version"] != "7.0.0":
@@ -180,10 +180,11 @@ def compare(table, *, sxd_equations="km"):
             frozen=frozen,
             ccpt=method == "CCPT",
             sxd_equations="km" if level == "T" else sxd_equations,
+            algebra=algebra,
             tol=1e-10,
         )
         elapsed = perf_counter() - start
-        assert result.algebra == "traced"
+        assert result.algebra == algebra
         np.testing.assert_array_equal(list(result.dimensions.values()), run["csfs"])
         cas = np.concatenate([result.cas_energies[s][:n] for s, n in wanted.items()])
         dc = 1e6 * abs(cas - run["cas"]).max()
@@ -234,6 +235,7 @@ if __name__ == "__main__":
     group.add_argument("--extract", type=Path)
     parser.add_argument("--data", type=Path, default=DATA)
     parser.add_argument("--sxd-equations", choices=("km", "orca7"), default="km")
+    parser.add_argument("--algebra", choices=("traced", "spatial"), default="traced")
     args = parser.parse_args()
     if args.inputs:
         write_inputs(args.inputs)
@@ -241,4 +243,8 @@ if __name__ == "__main__":
         result = json.dumps(extract(args.extract), allow_nan=False)
         args.data.write_text(result.replace("}, ", "},\n") + "\n")
     else:
-        compare(json.loads(args.data.read_text()), sxd_equations=args.sxd_equations)
+        compare(
+            json.loads(args.data.read_text()),
+            sxd_equations=args.sxd_equations,
+            algebra=args.algebra,
+        )

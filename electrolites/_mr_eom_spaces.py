@@ -6,6 +6,7 @@ import numpy as np
 from pyscf import fci
 from scipy import sparse
 
+from . import _mr_eom_wide as wide
 from .mrci import _pairs, _spin_square
 
 
@@ -57,17 +58,24 @@ def _determinants(n, nc, no, na, nb, classes, max_memory):
     # and one- and two-electron removal strings before constructing arrays.
     budget = 96 * nd**2 + 256 * nd * (na + nb) ** 2
     _guard(budget, max_memory)
-    det, labels = np.empty(nd, dtype=np.uint64), np.empty(nd, dtype=np.int8)
+    make = wide.strings if n > 31 else _strings
+    det = np.empty(nd, dtype=object if n > 31 else np.uint64)
+    labels = np.empty(nd, dtype=np.int8)
     start = 0
     for label, a, b, size in sectors:
-        alpha = _strings(widths, a)
-        beta = _strings(widths, b)
+        alpha = make(widths, a)
+        beta = make(widths, b)
         det[start : start + size] = (alpha[:, None] | (beta << n)).ravel()
         labels[start : start + size] = label
         start += size
     # Keep the public state ordering of a restricted PySCF FCI vector.
     order = np.lexsort((det >> n, det % (1 << n)))
     det, labels = det[order], labels[order]
+    if n > 31:
+        # The wide join also splits large groups of equal residues.
+        npair = nd * comb(na + nb, 2)
+        _guard(budget + 192 * min(wide._BATCH, max(nd, npair) ** 2), max_memory)
+        return det, labels
     # The Slater-Condon join can exceed Ndet**2 due to repeated residues.
     # Count the actual links without forming the Cartesian products.
     residues = _pairs(det, range(2 * n))[3]
@@ -80,7 +88,8 @@ def project(n, nc, no, na, nb, classes, max_memory):
     """S^2 never mixes spatial occupations. Solve one connected block at a time."""
     det, labels = _determinants(n, nc, no, na, nb, classes, max_memory)
     s = (na - nb) * 0.5
-    ss = _spin_square(det, n, (na, nb)).tocsr()
+    spin_square = wide.spin_square if n > 31 else _spin_square
+    ss = spin_square(det, n, (na, nb)).tocsr()
     _, component = sparse.csgraph.connected_components(ss, directed=False)
     # Order classes first to preserve the CAS principal submatrix.
     order = np.lexsort((component, labels))

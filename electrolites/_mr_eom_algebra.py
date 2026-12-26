@@ -55,6 +55,8 @@ class Algebra:
     map with RDM weights contracts operators to lower body ranks.
     """
 
+    partial = False
+
     def __init__(self, n, dm1, dm2, *, max_rank=4):
         self.n = n
         self.rank = [_Rank(n, k) for k in range(max_rank + 1)]
@@ -122,6 +124,19 @@ class Algebra:
         r = self.rank[1]
         p = r.modes[:, 0] % self.n
         return h[p[r.row], p[r.col]]
+
+    def spatial_one(self, f):
+        return f[self.ia]
+
+    def spatial_two(self, w, block=Ellipsis):
+        return w[self.iab[block]]
+
+    def prepare(self, km):
+        return self.sectors(self.bare(km))
+
+    def action(self, h, one, two, name, partial=False):
+        generator = self.bare([np.zeros(1), self.one(one), self.two(two)])
+        return self.transformed(h, generator, normal_exp=name == "SXD")
 
     def two(self, w):
         """w[p,q,r,s] is (p r|q s). Include exchange for like spins."""
