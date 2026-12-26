@@ -31,6 +31,10 @@ class Atom:
     def nbf(self):
         return 1 if self.symbol == 'H' else 4
 
+    @property
+    def shells(self):
+        return tuple((self.n, z, 1.) for z in (self.p.zs, self.p.zp)[:1 if self.nbf == 1 else 2])
+
 
 @lru_cache(maxsize=128)
 def one_center(atom):

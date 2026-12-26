@@ -5,10 +5,9 @@ The orthonormal NDDO basis and electron count differ from Gaussian SCF.
 All energies are absolute valence energies in Eh. See docs/M6_NDDO.md.
 """
 import numpy as np
-from pyscf import lib
 
 from ._population import host
-from ._ndo_scf import _DIIS
+from ._ndo_scf import _ValenceSCF, _transform_pairs
 from .nddo_integrals import Atom, one_center, pair
 from .nddo_params import TABLES, ORCA7
 
@@ -51,7 +50,7 @@ def _atom(name, method, profile, overrides):
     return Atom(name, *_VALENCE[name], p, method, *_UNITS[profile], profile)
 
 
-class NDDO(lib.StreamObject):
+class NDDO(_ValenceSCF):
     """RHF or UHF NDDO single point, with independent molecular gradients.
 
     ``mol`` is a PySCF molecule. The driver maintains only a minimal valence
@@ -65,56 +64,15 @@ class NDDO(lib.StreamObject):
             raise ValueError('NDDO: choose MNDO, AM1 or PM3')
         if profile not in _UNITS:
             raise ValueError('NDDO: choose the mopac or orca7 profile')
-        if backend not in ('cpu', 'gpu'):
-            raise ValueError('NDDO: choose cpu or gpu')
-        if backend == 'gpu':
-            import cupy as xp
-        else:
-            xp = np
-        self._xp = xp
-        self.method, self.backend, self.profile = method.upper(), backend, profile
-        self.parameters = parameters or {}
-        self.unrestricted = bool(mol.spin) if unrestricted is None else unrestricted
-        self._fac = 1 if self.unrestricted else 2
-        self.verbose, self.stdout, self.max_memory = mol.verbose, mol.stdout, mol.max_memory
-        self.conv_tol, self.conv_tol_grad, self.max_cycle = 1e-11, 1e-9, 150
-        self.diis_space = 10
-        self.reset(mol)
+        self.method, self.profile = method.upper(), profile
+        self._init_scf(mol, backend, parameters, unrestricted)
 
-    def reset(self, mol=None):
-        if mol is None:
-            mol = self.mol
-        if hasattr(mol, 'lattice_vectors') or mol.has_ecp() or getattr(mol, 'pseudo', None):
-            raise NotImplementedError('NDDO: use a molecular geometry without ECPs')
-        if not mol.natm or any(mol.atom_charge(i) <= 0 for i in range(mol.natm)):
-            raise ValueError('NDDO: expected a nonempty molecule without ghosts')
-        if (not np.isfinite(mol.atom_coords()).all() or int(mol.charge) != mol.charge or
-                int(mol.spin) != mol.spin):
-            raise ValueError('NDDO: expected finite coordinates and integer charge and spin')
-        unknown = set(self.parameters) - {mol.atom_pure_symbol(i) for i in range(mol.natm)}
-        if unknown:
-            raise ValueError(f'NDDO: parameter overrides for absent elements {unknown}')
-        self.mol = mol
-        atoms = [_atom(mol.atom_pure_symbol(i), self.method, self.profile, self.parameters)
-                 for i in range(mol.natm)]
-        self._atoms = atoms
-        self._coords = mol.atom_coords()
-        self.nao = sum(a.nbf for a in atoms)
-        n = self.nelectron = sum(a.core for a in atoms)-int(mol.charge)
-        if not self.unrestricted and mol.spin:
-            raise ValueError('NDDO: nonzero spin requires UHF')
-        self.nelec = ((n+int(mol.spin))//2, (n-int(mol.spin))//2)
-        if sum(self.nelec) != n or min(self.nelec) < 0 or max(self.nelec) > self.nao:
-            raise ValueError('NDDO: invalid charge or spin for the valence basis')
-        self._active = self._xp.asarray([4*i+j for i, a in enumerate(atoms)
+    def _atom(self, symbol):
+        return _atom(symbol, self.method, self.profile, self.parameters)
+
+    def _reset_integrals(self):
+        self._active = self._xp.asarray([4*i+j for i, a in enumerate(self._atoms)
                                         for j in range(a.nbf)])
-        self._occupied = self.nelec if self.unrestricted else self.nelec[:1]
-        self._eri = self._hcore = self._nuc = None
-        self.mo_coeff = self.mo_energy = self.mo_occ = self.e_tot = None
-        self.scf_summary = {}
-        self.converged = False
-        self.cycles = 0
-        return self
 
     def _compact(self, full):
         return full[..., self._active[:, None], self._active]
@@ -149,31 +107,6 @@ class NDDO(lib.StreamObject):
         self._hcore = self._compact(self._xp.asarray(h.transpose(0, 2, 1, 3).reshape(4*n, 4*n)))
         self._nuc = float(nuc)
 
-    def get_ovlp(self):
-        """Metric in the SCF equations. STO overlaps enter resonance alone."""
-        return self._xp.eye(self.nao)
-
-    def spin_square(self):
-        """Expectation of S² and corresponding effective multiplicity."""
-        if not self.converged:
-            raise ValueError('NDDO: converge the SCF before computing S²')
-        if not self.unrestricted:
-            return 0., 1.
-        na, nb = self.nelec
-        a = self.mo_coeff[0, :, :na]
-        b = self.mo_coeff[1, :, :nb]
-        s = abs(na-nb)*.5
-        ss = max(s*(s+1), s*(s+1) + min(na, nb) - float(((a.T @ b)**2).sum()))
-        return ss, float(np.sqrt(4*ss+1))
-
-    def get_hcore(self):
-        self._build()
-        return self._hcore
-
-    def energy_nuc(self):
-        self._build()
-        return self._nuc
-
     def _veff(self, spins):
         xp = self._xp
         n = self.mol.natm
@@ -186,29 +119,8 @@ class NDDO(lib.StreamObject):
         v[:, ii, ii] += j
         return self._compact(v.transpose(0, 1, 3, 2, 4).reshape(len(d), 4*n, 4*n))
 
-    def _spins(self, dm):
-        dm = self._xp.asarray(dm)
-        if dm.shape != ((2, self.nao, self.nao) if self.unrestricted else (self.nao, self.nao)):
-            raise ValueError('NDDO: density must be in the valence basis')
-        if dm.dtype.kind == 'c' or not bool(self._xp.isfinite(dm).all()):
-            raise ValueError('NDDO: expected finite real densities')
-        if not bool(self._xp.allclose(dm, dm.swapaxes(-2, -1), atol=1e-10, rtol=1e-10)):
-            raise ValueError("NDDO: density must be symmetric")
-        dm = dm.astype(self._xp.float64, copy=False)
-        return dm if self.unrestricted else dm[None]*.5
-
-    def get_veff(self, dm):
-        self._build()
-        v = self._veff(self._spins(dm))
-        return v if self.unrestricted else v[0]
-
-    def energy_tot(self, dm=None):
-        if dm is None:
-            dm = self.make_rdm1()
-        h = self.get_hcore()
-        spins = self._spins(dm)
-        v = self._veff(spins)
-        return self._fac*float((spins*(h + .5*v)).sum()) + self._nuc
+    def _mo_eri(self, c1, c2, c3, c4):
+        return _transform_pairs(self._xp, self._eri, self._active, c1, c2, c3, c4)
 
     def _guess(self):
         # Spherical valence populations leave no artificial preference
@@ -216,74 +128,6 @@ class NDDO(lib.StreamObject):
         pop = [a.core/a.nbf for a in self._atoms for _ in range(a.nbf)]
         diag = self._xp.diag(self._xp.asarray(pop))/sum(pop)
         return self._xp.stack([n*diag for n in self._occupied])
-
-    def _diagonalize(self, f):
-        xp = self._xp
-        eps, c = xp.linalg.eigh(f)
-        occ = xp.asarray(self._occupied)[:, None] > xp.arange(self.nao)
-        spins = (c * occ[:, None, :]) @ c.transpose(0, 2, 1)
-        return spins, eps, c, occ
-
-    def kernel(self, dm0=None):
-        xp = self._xp
-        self.converged = False
-        if not (isinstance(self.max_cycle, int) and isinstance(self.diis_space, int) and
-                self.max_cycle >= 1 and self.diis_space >= 1 and
-                self.conv_tol > 0 and self.conv_tol_grad > 0):
-            raise ValueError('NDDO: invalid SCF controls')
-        h = self.get_hcore()
-        spins = self._guess() if dm0 is None else self._spins(dm0)
-        diis = _DIIS(xp, self.diis_space)
-        prev = np.inf
-        f = h + self._veff(spins)
-        for cycle in range(1, self.max_cycle+1):
-            spins, eps, c, occ = self._diagonalize(f)
-            v = self._veff(spins)
-            e1 = self._fac*float((h*spins).sum())
-            e2 = .5*self._fac*float((v*spins).sum())
-            energy = e1+e2+self._nuc
-            f = h+v
-            r = f @ spins
-            err = r-r.transpose(0, 2, 1)
-            residual = float(xp.linalg.norm(err))
-            if residual < self.conv_tol_grad and abs(energy-prev) < self.conv_tol:
-                self.converged = True
-                break
-            prev = energy
-            f = diis.update(f, err)
-        self.cycles, self.e_tot = cycle, energy
-        self.scf_summary = dict(e1=e1, e2=e2, nuc=self._nuc, residual=residual)
-        # Recompute orbital energies from the final physical Fock matrix.
-        # Rotating each subspace independently leaves the converged
-        # determinant invariant even for a degenerate frontier.
-        if self.converged:
-            for i, nocc in enumerate(self._occupied):
-                for low, high in ((0, nocc), (nocc, self.nao)):
-                    if low == high:
-                        continue
-                    q = c[i, :, low:high]
-                    w, u = xp.linalg.eigh(q.T @ f[i] @ q)
-                    c[i, :, low:high] = q @ u
-                    eps[i, low:high] = w
-        self.mo_coeff = c if self.unrestricted else c[0]
-        self.mo_energy = eps if self.unrestricted else eps[0]
-        self.mo_occ = occ.astype(float) if self.unrestricted else 2.*occ[0]
-        if not self.converged:
-            raise RuntimeError(f'NDDO: unconverged SCF in {cycle} cycles, residual {residual:.3g}')
-        return energy
-
-    def make_rdm1(self):
-        if self.mo_coeff is None:
-            raise ValueError('NDDO: run the SCF first')
-        c = self.mo_coeff
-        return (c*self.mo_occ[..., None, :]) @ c.swapaxes(-2, -1)
-
-    def charges(self):
-        """Net valence charges in the orthonormal NDDO basis."""
-        d = host(self.make_rdm1()).reshape(-1, self.nao, self.nao).sum(axis=0)
-        starts = np.cumsum([0]+[a.nbf for a in self._atoms])
-        return np.array([a.core-d.diagonal()[lo:hi].sum()
-                         for a, lo, hi in zip(self._atoms, starts, starts[1:])])
 
     def gradient(self):
         """Variational Cartesian derivative in hartree per bohr."""
