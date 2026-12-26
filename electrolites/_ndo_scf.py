@@ -35,6 +35,31 @@ class _DIIS:
         return xp.tensordot(xp.asarray(weights), xp.stack(self.values), axes=1)
 
 
+def _transform_pairs(xp, eri, indices, c1, c2, c3, c4):
+    """Transform same-atom AO products to a chemist-ordered MO block.
+
+    eri[A,B,p,q,r,s] holds (Ap Aq|Br Bs). The padded AO stride can
+    exceed the actual basis size for lighter atoms. Never expand a
+    four-index tensor over the entire AO space.
+    """
+    nat, _, width = eri.shape[:3]
+
+    def product(first, second):
+        def padded(c):
+            out = xp.zeros((nat*width, c.shape[1]), dtype=c.dtype)
+            out[indices] = c
+            return out.reshape(nat, width, -1)
+        a = padded(first)
+        b = a if first is second else padded(second)
+        return xp.einsum('api,aqj->apqij', a, b).reshape(nat, width, width, -1)
+
+    left = product(c1, c2)
+    right = left if c1 is c3 and c2 is c4 else product(c3, c4)
+    tmp = xp.einsum('abpqrs,brsk->apqk', eri, right, optimize=True)
+    result = left.reshape(-1, left.shape[-1]).T @ tmp.reshape(-1, tmp.shape[-1])
+    return result.reshape(c1.shape[1], c2.shape[1], c3.shape[1], c4.shape[1])
+
+
 class _ValenceSCF(lib.StreamObject):
     """Common driver. Subclasses supply atom data, integrals, Fock and gradients."""
 

@@ -7,7 +7,7 @@ All energies are absolute valence energies in Eh. See docs/M6_NDDO.md.
 import numpy as np
 
 from ._population import host
-from ._ndo_scf import _ValenceSCF
+from ._ndo_scf import _ValenceSCF, _transform_pairs
 from .nddo_integrals import Atom, one_center, pair
 from .nddo_params import TABLES, ORCA7
 
@@ -118,6 +118,9 @@ class NDDO(_ValenceSCF):
         v = -xp.einsum('abijkl,sabjl->sabik', self._eri, d)
         v[:, ii, ii] += j
         return self._compact(v.transpose(0, 1, 3, 2, 4).reshape(len(d), 4*n, 4*n))
+
+    def _mo_eri(self, c1, c2, c3, c4):
+        return _transform_pairs(self._xp, self._eri, self._active, c1, c2, c3, c4)
 
     def _guess(self):
         # Spherical valence populations leave no artificial preference
