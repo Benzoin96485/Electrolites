@@ -21,15 +21,17 @@ EOM = dict(tol=1e-9, max_space=72, max_cycle=160)
 TAGS = ('IP_alpha', 'IP_beta', 'EA_alpha', 'EA_beta', 'EE')
 
 
-def _roots(ref):
+def _roots(ref, *, window_gap=None):
     states = []
     for sector in ('IP', 'EA'):
         p = pair.Problem(ref, sector, mode='projected')
         for spin in ('alpha', 'beta'):
             sp = ref.local_space(spin, sector=sector)
-            states.append(p.solve_local(sp, 2, method='auto', check_full=True, **EOM))
+            states.append(p.solve_local(sp, 2, method='auto', check_full=True,
+                                        window_gap=window_gap, **EOM))
     p = ee.Problem(ref, mode='projected')
-    states.append(p.solve(p.local_space(), 3, left=True, check_full=True, **EOM))
+    states.append(p.solve(p.local_space(), 3, left=True, check_full=True,
+                          window_gap=window_gap, **EOM))
     return states
 
 

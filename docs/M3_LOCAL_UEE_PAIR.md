@@ -82,6 +82,8 @@ An [optional Lambda truncation model](M3_LOCAL_UEOM_PAIR_RESPONSE.md)
 estimates the effect of discarded virtuals on both charged and
 neutral observables. To guide enlargement with these omitted
 amplitudes, pass `weight='amplitude'` to `dy.refine_lambda`.
+A [separate observable selector](M3_LOCAL_UEOM_PAIR_GOAL.md)
+can prioritize a specified signed residue or oscillator strength.
 
 ## Determinant metric
 
