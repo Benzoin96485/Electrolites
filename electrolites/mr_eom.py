@@ -18,6 +18,7 @@ from pyscf import ao2mo, fci, scf
 from pyscf.data.nist import HARTREE2EV
 
 from ._mr_eom_algebra import Algebra
+from ._mr_eom_properties import Properties, density, properties, state_interaction
 from ._mr_eom_selection import Selection, SelectionBlock, check_space, choose
 from ._mr_eom_steps import Step, Transform
 from ._population import host, real_array
@@ -31,6 +32,10 @@ __all__ = [
     "Step",
     "Selection",
     "SelectionBlock",
+    "density",
+    "properties",
+    "Properties",
+    "state_interaction",
 ]
 
 _CLASSES = {
@@ -71,6 +76,10 @@ class Result:
     h1: np.ndarray
     eri: np.ndarray
     selection: Selection | None
+    mol: object
+    mo_coeff: np.ndarray
+    frozen: int
+    max_memory: float
 
     @property
     def e_tot(self):
@@ -430,4 +439,8 @@ def kernel(
         h1,
         eri,
         selection,
+        mc.mol,
+        selection.mo_coeff if selection else _real(mc.mo_coeff, "orbitals").copy(),
+        frozen,
+        mc.max_memory,
     )

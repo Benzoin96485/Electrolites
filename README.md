@@ -368,7 +368,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [FIC-NEVPT3, NEVPT4(SD), NEVPTX](docs/M5_FIC_NEVPT.md) | `fic_nevpt` [E] | Energies, up to eight active orbitals |
 | [FIC-MRCI, CEPA(0), ACPF, AQCC](docs/M5_FIC_MRCI.md) | `fic_mrci` [E] | Energies, up to eight active orbitals |
 | [DFT/MRCI](docs/M5_DFT_MRCI.md) | `dftmrci.kernel(mf, 4, 4, auxbasis='def2-svp-ri')` [E] | R2016 and R2016-short from BHLYP, selected spin states, densities, transition moments, spectra and ORCA file exchange |
-| [MR-EOM-CC and CCPT](docs/M5_MR_EOM.md) | `mr_eom.kernel(mc, {0: 2})` [E] | Small real restricted CAS references, optional orbital selection and T, SXD and U sequences with spin-resolved spectra. CPU. |
+| [MR-EOM-CC and CCPT](docs/M5_MR_EOM.md) | `mr_eom.kernel(mc, {0: 2})` [E] | Small real restricted CAS references, optional EKT selection, T, SXD and U, unrelaxed spectra and spin–orbit state interaction. CPU. |
 | [Uncontracted MRCI, DDCI, SORCI, MRMP2](docs/M5_MRCI.md) | `mrci` [E] | Energies, dipoles and SOC of small molecules |
 | [DCD-CAS(2)](docs/M5_DCDCAS.md) | `dcdcas` [E] | Energies, SOC, D, g, hyperfine and magnetization, small active spaces |
 | [CAS-srDFT and ct-MC-PDFT](docs/M4_CAS_SRDFT.md) | `cas_srdft, ct_mcpdft` [E] | State-specific and state-averaged energies |
