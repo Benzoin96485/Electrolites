@@ -189,6 +189,19 @@ class Problem(GraphControls):
         y = self._op.apply(np.atleast_2d(x), left)
         return y[0] if x.ndim == 1 else y
 
+    def absorption(self, roots, *, bra=None, tol=1e-9, max_cycle=100, check_full=False):
+        """Singlet transition densities with the physical fixed-T ground bra.
+
+        Supply a local_eom_pair_dyson.Bra with independent particle domains
+        or solve in the excited-state domains, reusing this projection.
+        check_full measures the full residual of a newly solved bra.
+        """
+        if not isinstance(roots, Roots):
+            raise ValueError('use paired singlet roots on this reference')
+        from ._local_ee_pair_density import absorption
+        return absorption(self, roots, tol, max_cycle, physical=True, bra=bra,
+                          check_full=check_full)
+
     def _assess(self, roots, estimate, min_gap, add=0, coverage=None, amplitude=False):
         select = Bulk(roots.space, add, coverage) if coverage is not None and add else None
         model = FockModel(roots, min_gap, select if amplitude else None) if estimate else None
@@ -203,15 +216,27 @@ class Problem(GraphControls):
               estimate=False, min_gap=.01):
         """Lowest EE roots with optional fixed-T singlet moments or a separate
         external contribution. The estimate never changes the solved energies.
+
+        properties='fixed_t' uses the connected commutator adjoint.
+        'fixed_t_bra' includes the disconnected singles residual in the
+        ground bra equation. A supplied physical Bra can use other domains.
         """
         for n, name in ((nroots, 'nroots'), (max_cycle, 'max_cycle'), (max_space, 'max_space')):
             _integer(n, name)
         if method not in ('dense', 'davidson') or not np.isfinite(tol) or tol <= 0:
             raise ValueError('invalid EE method or tolerance')
-        if properties is not False and properties != 'fixed_t':
-            raise ValueError("use properties='fixed_t' for unrelaxed singlet moments")
-        if properties and self.triplet:
-            raise NotImplementedError('moments are available for singlets only')
+        physical, bra = False, None
+        if properties is not False:
+            from .local_eom_pair_dyson import Bra
+            if isinstance(properties, Bra) and properties.reference is self.reference:
+                physical, bra = True, properties
+            elif isinstance(properties, str) and properties in ('fixed_t', 'fixed_t_bra'):
+                physical = properties == 'fixed_t_bra'
+            else:
+                raise ValueError("use properties='fixed_t', 'fixed_t_bra' or a Lambda bra "
+                                 "on this reference")
+            if self.triplet:
+                raise NotImplementedError('moments are available for singlets only')
         self.prepare(space)
         if nroots > space.size:
             raise ValueError('nroots exceeds the EE space')
@@ -244,7 +269,11 @@ class Problem(GraphControls):
                       cache_bytes=self.cache_bytes)
         if check_full or estimate:
             roots = self._assess(roots, estimate, min_gap)[0]
-        if properties:
+        if physical:
+            result = self.absorption(roots, bra=bra, tol=min(tol, 1e-9), max_cycle=max_cycle,
+                                     check_full=check_full)
+            roots = replace(roots, absorption=result)
+        elif properties:
             from ._local_ee_pair_density import absorption
             roots = replace(roots, absorption=absorption(self, roots, tol, max_cycle))
         return roots

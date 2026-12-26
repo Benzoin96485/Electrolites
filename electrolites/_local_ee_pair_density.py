@@ -1,9 +1,21 @@
 """Unrelaxed fixed-T EE singlet transition moments, by occupied strips."""
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
 import numpy as np
 from scipy.linalg import block_diag
 
 from . import bt_eom
 from ._local_eom_ri_factors import contract as ein
+
+if TYPE_CHECKING:
+    from .local_eom_pair_dyson import Bra
+
+
+@dataclass(frozen=True)
+class BraAbsorption(bt_eom.Absorption):
+    """Physical ground bra and singlet densities. The Lambda row is in bra.space."""
+    bra: 'Bra' = field(repr=False, compare=False)
 
 
 def _singles(h):
@@ -62,11 +74,11 @@ def _gamma(t, doubles, left, lam):
     return 2*np.block([[-left @ t.T-oo, left], [z.T, t.T @ left+vv]])
 
 
-def _products(h, space, right, left, lam, r0):
+def _products(h, space, right, left, lam_space, lam, r0):
     t, v = h.t, h.t.shape[1]
     base = np.zeros((sum(t.shape),)*2)
     base[len(t):, :len(t)] = 2*t.T
-    l1, l2 = _strip(space, lam)
+    l1, l2 = _strip(lam_space, lam)
     transform = block_diag(h.u, np.eye(v))
     fwd, rev = [], []
     for y, x, c in zip(right, left, r0):
@@ -86,25 +98,42 @@ def _products(h, space, right, left, lam, r0):
     return np.stack(fwd), np.stack(rev)
 
 
-def absorption(problem, roots, tol, max_cycle):
-    """Solve the retained transpose equation, then use physical Lambda rows."""
+def absorption(problem, roots, tol, max_cycle, *, physical=False, bra=None, check_full=False):
+    """Apply a connected adjoint or an independently truncated physical bra."""
+    if problem.triplet or roots.triplet:
+        raise NotImplementedError('moments are available for singlets only')
+    if roots._reference is not problem.reference or roots.left is None:
+        raise ValueError('use paired left and right roots on this reference')
     h, space = problem._h, roots.space
-    source = _source(h, space)
+    problem.prepare(space)
+    if physical:
+        from . import local_eom_pair_dyson as dy
+        if bra is None:
+            bra = dy._solve_bra(problem, space, _singles(h), tol, max_cycle,
+                                check_full=check_full)[0]
+        elif not isinstance(bra, dy.Bra) or bra.reference is not problem.reference:
+            raise ValueError('supply a Lambda bra on this reference')
+        lam_space, lam = bra.space, bra.lam
+        error, singles = bra.projected_residual, bra.singles_residual
+        dual = lam_space.metric(lam)
+        x = dual if lam_space is space else space.project(lam_space, dual)
+    else:
+        def transpose(rows):
+            return problem.action(space, rows, left=True)
 
-    def transpose(rows):
-        return problem.action(space, rows, left=True)
-
-    x, error = bt_eom._lambda(transpose, source, problem._diag, min(tol, 1e-9), max_cycle)
+        x, error = bt_eom._lambda(transpose, _source(h, space), problem._diag,
+                                  min(tol, 1e-9), max_cycle)
+        lam_space, lam = space, space.metric(x, inverse=True)
+        singles = float(np.linalg.norm(_singles(h)))
     left = space.metric(roots.left, inverse=True)
-    lam = space.metric(x, inverse=True)
     r0 = -roots.right @ x
-    res = transpose(roots.left)-roots.energies[:, None]*roots.left
+    res = problem.action(space, roots.left, left=True)-roots.energies[:, None]*roots.left
     err = np.linalg.norm(space.metric(res, inverse=True), axis=1)/np.linalg.norm(left, axis=1)
-    a, b = _products(h, space, roots.right, left, lam, r0)
+    a, b = _products(h, space, roots.right, left, lam_space, lam, r0)
     cc = problem.reference.cc
     mo = cc.mo_coeff[:, cc.get_frozen_mask()]
     dip = -mo.T @ cc.mol.intor_symmetric('int1e_r', comp=3) @ mo
     p, q = (ein('xpq,kqp->kx', dip, dm) for dm in (a, b))
     f = 2/3*roots.energies*np.sum(p*q, axis=1)
-    return bt_eom.Absorption(left, err, lam, error, float(np.linalg.norm(_singles(h))),
-                             r0, a, b, p, q, f)
+    result = left, err, lam, error, singles, r0, a, b, p, q, f
+    return BraAbsorption(*result, bra) if physical else bt_eom.Absorption(*result)

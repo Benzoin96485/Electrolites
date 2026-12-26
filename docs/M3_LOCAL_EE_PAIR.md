@@ -165,6 +165,11 @@ The energy derivative uses \(2f_{ia}\) and \(2g_{ijab}-g_{ijba}\).
 This uses a connected Jacobian even if the supplied T has a nonzero
 CCSD singles residual. `absorption.singles_residual` reports its norm.
 
+Use `properties='fixed_t_bra'` for the physical ground-bra equation
+with the disconnected singles residual. The [two-bra comparison](M3_LOCAL_EE_PAIR_DENSITY.md)
+also shows how to supply a separately refined Lambda and how to
+compare with the unrestricted solver.
+
 Both ordered spin-summed densities use active canonical MOs and the
 PySCF one-body convention. The odd part of the ground density under
 \(T\mapsto T\pm R\) gives the exact directional derivative because
