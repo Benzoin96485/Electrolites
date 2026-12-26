@@ -52,6 +52,136 @@ raises an error. The dense implementation does not select a symmetry
 sector. Its memory check reserves twelve square pair matrices against
 `td.max_memory`. Auxiliary and SCF data also consume memory.
 
+### Iterative convergence and recovery
+
+An unconverged root can indicate a stalled iterative subspace even
+when its energy looks correct. With PySCF 2.13.0 on one BLAS thread,
+the water example in 6-31G showed `[True, False, True]` for three
+singlet TDA roots at `conv_tol=2e-10`. Requesting a fourth vector
+allowed the same solver to converge with an independently evaluated
+maximum residual of $1.61\times10^{-10}$. Simply lowering the threshold
+for linear dependence gave spurious unconverged low roots in this
+example.
+
+With the default initial guess, `kernel()` retries an incomplete
+iterative search once with one more root when the window permits.
+All trial roots must converge in ascending positive energy order.
+The implementation checks the X/Y metric and reapplies the AO operator
+to the amplitudes. The largest norm of the normalized residual, including
+the extra root, must satisfy the original tolerance. Only the requested
+roots and amplitudes are returned and saved. A failed retry leaves the
+original result and flags intact. `initial_converged`, `solver_used` and
+`retry_residual` record what happened. Passing `retry=False` to `kernel`,
+giving an explicit starting subspace or selecting a symmetry disables
+the retry. Spin windows with unequal numbers of retained orbitals require
+`dense_kernel` because the iterative unpacker uses the alpha MO count for
+both spins.
+
+Always check `converged` after iterative calculations. For example,
+the unrestricted water cation in def2-SVP converged four TDDFT roots on
+retry at the same tolerance, while TDA with the same settings could still
+stall. Use the explicit dense solution for a small problem in this case.
+
+## Analytical excited-state gradient
+
+`td.Gradients().kernel(state=1)` differentiates the total energy of the
+lowest computed state in Eh/bohr. `state=0` returns the ground-state
+derivative. `excitation_gradient` on the gradient object holds the
+excitation-only derivative. The dense and iterative amplitudes use
+the same analytical derivative implementation.
+
+```python
+calc = td.Gradients()
+g = calc.kernel(state=1)
+print(g, calc.excitation_gradient)
+print(calc.root_gap, calc.min_curvature, calc.scf_residual,
+      calc.td_residual, calc.orbital_residual)
+```
+
+The derivation uses the [stationary exchange equations](M6_ADFT.md).
+All densities below are per spin. Each represented spin has weight $f$.
+For restricted triplets the two spins have opposite transition densities
+and identical difference densities. The Coulomb part of the transition
+kernel vanishes. Orbital relaxation still uses the charge response.
+In the occupied and virtual blocks of the TD window define
+
+$$
+D_{oo}=-(XX^T+YY^T),\qquad D_{vv}=X^TX+Y^TY,\qquad
+T_{ov}=T_{vo}^T=(X+Y)/2.
+$$
+
+The remaining entries vanish. Let $P$ be the ground-state spin density,
+$F$ the Fock matrix, $K=\partial F/\partial P$ the induced potential
+operator and $N=\partial(T:K[T])/\partial P$ the third derivative
+contraction. The colon denotes a trace contraction. At stationary
+amplitudes the excitation part of the Lagrangian is the weighted spin
+sum of $F:(D+Z)+T:K[T]$, with the metric constraint for the orbitals.
+$Z$ is symmetric and makes the expression stationary under allowed
+orbital rotations.
+
+For diagonal occupation $n$ (one or zero per spin) and canonical MO
+energies $\epsilon$, write
+
+$$
+G(Q)=(K[Q]+N)n+\epsilon Q+2K[T]T,\qquad R=G-G^T.
+$$
+
+1. Across a frozen/active boundary within an occupied or virtual block,
+   set $Z_{pq}=-R_{pq}(D)/(\epsilon_p-\epsilon_q)$. Call this initial
+   same-occupation response $Z_f$.
+2. Solve $(A+B)z=-R_{vo}(D+Z_f)$ in the **full** SCF charge channel.
+   Include both spins for the unrestricted reference. Use the solution
+   in the symmetric occupied–virtual blocks of $Z$.
+3. With $Q=D+Z$, check that $G(Q)$ is symmetric using the AO response
+   operator. Its symmetric part transformed to the AO basis supplies
+   the excitation correction to the energy-weighted density $W$.
+
+At fixed AO densities the excitation derivative is
+$F^{[x]}:Q + T:K^{[x]}[T] - W:S^{[x]}$, summed with spin weights.
+$F^{[x]}:Q$ includes the core Hamiltonian derivative and the first
+variation of the fitted interaction gradient. The Coulomb part of the
+kernel derivative is twice the RI-J energy gradient at the summed
+transition density. The exchange part needs the second variation of
+the fitted gradient, including both auxiliary bases and the metric.
+
+Using the notation $H=W_{\rm fit}(a,:,:)$ for the whitened exchange
+tensor contraction, put $a_1=M^{-1}q(T)$ and
+$V=W_{\rm fit}(a_1,:,:)$, where $M$ is the electronic fit Hessian.
+Differentiating the stationary fit twice along $P+tT$ gives
+
+$$
+a_2=-M^{-1}(4VH^Ta_1+2HV^Ta_1),\quad
+b_1=2L^{-T}H^Ta_1,\quad
+b_2=2L^{-T}(H^Ta_2+V^Ta_1).
+$$
+
+The fitted $a_2$ induces $N$ directly. The other occurrence of these
+responses is the exact second product derivative of the AO–AO–A,
+A–A–B and B-overlap contractions in the gradient. The tests compare
+both derivatives with independent variations of the first-order fit.
+
+### Scope and checks
+
+Real canonical integer occupations and an isolated spin-conserving
+state are required. This implementation forms the full dense spectrum
+and the full dense real orbital Hessian even for an iterative input.
+It checks the requested root against the ordered spectrum and measures
+its gap including roots beyond the returned list. It rejects near-zero
+or degenerate roots, degeneracy across the frozen boundary, an unstable
+or singular SCF response in the solved channel and large residuals.
+The defaults are `gap_tol=1e-6` and `residual_tol=1e-7`. Check each
+tolerance against the actual accuracy needed. The Hessian check covers
+the represented real rotations. It is not a general test for spin
+breaking, complex instabilities or changes of state at other geometries.
+
+Tests include separate occupied and virtual masks for the two spins,
+an empty beta channel in H₂⁺, higher roots, an unstable triplet in
+stretched H₂, a degenerate omitted partner, closed-shell spin reduction,
+translation and rotation checks, and fourth-order energy differences
+along a general nuclear direction for element-dependent alpha. The
+GPU fit option offloads the cubic exchange contractions. The TD solver,
+orbital response and nuclear integrals remain on the CPU.
+
 ## Independent ORCA checks
 
 [The 120 archived calculations](../benchmarks/data/adft_excitation_orca7.json)
@@ -122,12 +252,35 @@ on a grid during the excited-state gradient. This warrants checking
 the exchange response. The log alone cannot establish the cause.
 Treat the analytical ORCA entries here as diagnostics.
 
+### Analytical derivative validation and omission control
+
+The replay also computes the present analytical ground and excited
+gradients for all 24 centers. Here are absolute maxima in Eh/bohr for
+the second atom's z component.
+
+| Fit backend | Against local total energy differences | Against ORCA total energy differences |
+| --- | ---: | ---: |
+| CPU, two threads | 1.33e−8 | 6.56e−9 |
+| A100 fit, one host thread | 1.48e−8 | 6.56e−9 |
+
+As a diagnostic, the benchmark records the three explicit exchange
+gradient contributions from $E_x(P)$, its first variation along $Q$
+and its second variation along $T$. Subtracting their sum **after**
+the calculation leaves the orbitals, response solution and all
+non-exchange contributions unchanged. The maximum Cartesian deviation
+from the ORCA analytical output per excited state then ranges from
+0.000382 to 0.0225 Eh/bohr. The water cation first TDDFT root gives the
+smallest value. The H₂ TDA triplet gives the largest. This identifies
+an important set of terms to inspect. A residual remains and these
+data cannot identify which terms the external implementation uses.
+The omission control is never used in an energy, derivative or fit.
+
 ### Reproduction
 
 ```bash
 python -m benchmarks.adft_excitation
 python -m benchmarks.adft_excitation --fit-backend gpu
-python -m pytest -q tests/test_adft.py
+python -m pytest -q tests/test_adft*.py
 python -m benchmarks.adft_excitation --inputs "$WORK/adft_td"
 for d in "$WORK"/adft_td/*; do
     (cd "$d" && "$ORCA_PATH/orca" calc.inp > calc.out) || exit 1

@@ -298,6 +298,36 @@ class Fit:
                 ab = np.outer(da, a)
                 a_terms.extend(((ab + ab.T, b), (np.outer(a, a), db)))
                 bb += np.outer(db, b) + np.outer(b, db)
+        return self._x_skeleton(ao_terms, a_terms, bb)
+
+    def x_kernel_gradient(self, densities, fits, transitions):
+        """Nuclear and density derivatives of sum_s T_s K_x[P_s] T_s.
+
+        All inputs refer to one spin and are held fixed in the AO basis.
+        Dots below are along the density perturbation P_s + t T_s.
+        The same second-order fit response enters the two derivatives.
+        """
+        ao_terms, a_terms, d2a = [], [], []
+        bb = np.zeros((self.bmol.nao, self.bmol.nao))
+        for p, f, t in zip(densities, fits, transitions):
+            a, b, h = f.a, f.b, f._h
+            da = f.response(self.q(t))
+            dh = self.contract_a(da)
+            u1 = 2 * (da @ h)
+            db = self._b(u1)
+            # M a'' = -2 H' u' - 2 H (H'^T a'), u = H^T a.
+            dda = -2 * f.response(dh @ u1 + h @ (da @ dh))
+            ddb = 2 * self._b(dda @ h + da @ dh)
+            d2a.append(dda)
+            ao_terms.extend(((self.scale * p, dda), (2 * self.scale * t, da)))
+            aa = np.outer(dda, a)
+            ab = np.outer(da, a)
+            a_terms.extend(((aa + aa.T + 2 * np.outer(da, da), b),
+                            (2 * (ab + ab.T), db), (np.outer(a, a), ddb)))
+            bb += np.outer(ddb, b) + np.outer(b, ddb) + 2 * np.outer(db, db)
+        return self._x_skeleton(ao_terms, a_terms, bb), self.vx(np.array(d2a))
+
+    def _x_skeleton(self, ao_terms, a_terms, bb):
         f = np.einsum('xij,ij->xi', self.bmol.intor('int1e_ipovlp'), bb)
         return CX * (_overlap3_grad(self.mol, self.amol, ao_terms)
                      - .5 * _overlap3_grad(self.amol, self.bmol, a_terms)

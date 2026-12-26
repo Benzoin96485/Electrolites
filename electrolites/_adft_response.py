@@ -31,6 +31,8 @@ def _channels(td):
     """Expose one alpha channel for RHF amplitudes or two channels for UHF."""
     mf = td._scf
     c, e, occ = map(np.asarray, (mf.mo_coeff, mf.mo_energy, mf.mo_occ))
+    if np.iscomplexobj(c) or not np.all((occ == 0) | (occ == mf._fac)):
+        raise NotImplementedError('ADFT: real, integer-occupation SCF orbitals required')
     mask = np.asarray(td.get_frozen_mask())
     if mf._fac == 2:
         c, e, occ, mask = c[None], e[None], occ[None], mask[None]
@@ -73,6 +75,76 @@ def _spectrum(td, a, b):
 
 
 class _TD:
+    solver_used = retry_residual = initial_converged = None
+
+    def kernel(self, x0=None, nstates=None, *, retry=True):
+        """Use one extra trial root if the default iterative search stalls.
+
+        A caller-supplied guess or symmetry target disables the retry. Keep
+        the original results on failure, including their convergence flags.
+        """
+        _, _, occ, mask = _channels(self)
+        if len(mask) == 2 and mask[0].sum() != mask[1].sum():
+            # PySCF's iterative unpacker uses the alpha MO count for beta.
+            raise NotImplementedError('ADFT: use dense_kernel for unequal spin window sizes')
+        self.solver_used, self.retry_residual = 'iterative', None
+        result = super().kernel(x0=x0, nstates=nstates)
+        self.initial_converged = np.array(self.converged, copy=True)
+        n = self.nstates
+        if (not retry or x0 is not None or self.wfnsym is not None
+                or self.max_cycle <= 1 or (len(self.e) == n and np.all(self.converged))):
+            return result
+        size = sum((o & m).sum() * (~o & m).sum() for o, m in zip(occ, mask))
+        if n >= size:
+            return result
+
+        lib.logger.info(self, 'ADFT: retrying with %d trial roots', n+1)
+        trial = self.copy()
+        trial.chkfile = None
+        try:
+            super(_TD, trial).kernel(nstates=n+1)
+        except np.linalg.LinAlgError:
+            lib.logger.warn(self, 'ADFT: enlarged iterative search failed')
+            return result
+        if (len(trial.e) != n+1 or len(trial.xy) != n+1
+                or len(trial.converged) != n+1 or not np.all(trial.converged)
+                or not np.all(np.diff(trial.e) >= 0) or not np.all(trial.e > 0)):
+            return result
+        self.retry_residual = trial._residual()
+        if not self.retry_residual <= self.conv_tol:
+            return result
+
+        self.solver_used = 'iterative_extra_root'
+        self.e, self.xy = trial.e[:n].copy(), trial.xy[:n]
+        self.converged = np.array(trial.converged[:n], copy=True)
+        if self.chkfile:
+            lib.chkfile.save(self.chkfile, 'tddft/e', self.e)
+            lib.chkfile.save(self.chkfile, 'tddft/xy', self.xy)
+        self._finalize()
+        return self.e, self.xy
+
+    def _residual(self):
+        """Independent AO residual and metric check of normalized X, Y."""
+        def flatten(v):
+            if self._scf._fac == 2:
+                return v.ravel()
+            return np.concatenate([s.ravel() for s in v])
+
+        x = np.array([flatten(u) for u, _ in self.xy])
+        y = (np.zeros_like(x) if self._adft_tda else
+             np.array([flatten(v) for _, v in self.xy]))
+        metric = self._scf._fac * (x @ x.T - y @ y.T)
+        if not np.allclose(metric, np.eye(len(x)), atol=max(1e-10, self.conv_tol), rtol=0):
+            return np.inf
+        vectors = x if self._adft_tda else np.hstack((x, y))
+        vind = self.gen_vind(self._scf)[0]
+        residuals = []
+        for first, last in lib.prange(0, len(x), 4):
+            block = vectors[first:last]
+            delta = vind(block) - self.e[first:last, None] * block
+            residuals.extend(np.linalg.norm(delta, axis=1))
+        return float(np.sqrt(self._scf._fac) * np.max(residuals))
+
     def dense_kernel(self, nstates=None):
         """Solve the complete small TDA or TDDFT problem and keep the lowest roots.
 
@@ -93,6 +165,8 @@ class _TD:
             parts = tuple(t.reshape(shape) for t, shape in zip(np.split(v, cuts), shapes))
             return parts[0] if self._scf._fac == 2 else parts
 
+        self.solver_used = 'dense'
+        self.initial_converged = self.retry_residual = None
         self.nstates, self.e = n, e[:n].copy()
         self.xy = [(unpack(x[:, i].copy()), unpack(y[:, i].copy())) for i in range(n)]
         self.converged = np.ones(n, dtype=bool)
@@ -138,7 +212,8 @@ class _TD:
         return (aa[0], bb[0]) if restricted else (tuple(aa), tuple(bb))
 
     def nuc_grad_method(self):
-        raise NotImplementedError('ADFT: excited-state gradients')
+        from ._adft_tdgrad import ExcitedGradient
+        return ExcitedGradient(self)
 
     Gradients = nuc_grad_method
 
