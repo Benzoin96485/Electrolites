@@ -196,7 +196,7 @@ O 1s root lies among satellites of C 1s and did not converge. It raises an error
 
 ## Validation
 
-`python -m pytest tests/test_steom.py` (21 tests, about 15 s):
+`python -m pytest tests/test_steom.py` (22 tests, about 15 s):
 
 | Check | Result |
 |---|---|
@@ -204,6 +204,7 @@ O 1s root lies among satellites of C 1s and did not converge. It raises an error
 | Same matrices: $PG\lvert0\rangle=0$, active hole decoupled from inactive $1h$ and all $2h1p$ | < 1e-8 |
 | All orbitals active: STEOM = IH-FSMR | < 1e-10 Eh |
 | Printed energies of N₂ and Ne, both methods, see below | all printed digits |
+| Tied levels (Ne $2p\to3s$): as many independent vectors as roots | smallest singular value > 0.1 |
 | MO sign changes, rotation among active orbitals | < 1e-8 Eh |
 | Water plus He at 60 Å, same active orbitals: size intensivity | < 2e-7 Eh |
 | Densities, $r_0$: every element against $\lbrace e^S\rbrace$, $e^{T}$ and $E_{pq}$ as Fock-space matrices, three active spaces, with and without the $L_2$, $\Lambda_2$ terms | < 1e-8 |
@@ -289,8 +290,8 @@ differences disappear when three signs are changed: the $S^{EA}_2$ part of the
 doubles, both $S_2$ parts in $r_0$, and the $T_1$ term named above. With these
 signs the strengths agree within 2.1e-5, $r_0$ within 1.3e-5 and the state
 dipoles within 2.3e-4 au. The core excitations below follow the same pattern,
-with dipoles within 1.9e-3 au. Only for the tied pair of HF do the right-only and
-left-only strengths depend on the choice of vectors, their product agrees. The
+with dipoles within 1.9e-3 au. For the tied pair of HF the strengths agree within 1e-6, while
+the left-only values, which depend on the choice of vectors, differ by 9e-4. The
 operator matrices and the EOM-EE doubles support the signs used here, and so does Eq. (94) of
 the second article of Nooijen and Bartlett with the signs of their $S$. This is
 inferred from printed numbers, not from the ORCA source. `as_orca` in
@@ -340,10 +341,11 @@ threshold is an unlikely cause. ORCA runs with two edges at once are not reprodu
 ## Limits
 
 Not implemented: open shells, complex orbitals, densities of triplets and
-of IH-FSMR, STEOM-DD terms, spin-orbit coupling, solvent, CCSD(2) amplitudes, TDDFT-based
-active spaces, COSX and local (PNO) versions. A frozen core is supported.
+of IH-FSMR, STEOM-DD terms, CCSD(2) amplitudes, TDDFT-based
+active spaces, COSX and local (PNO) versions. A frozen core is supported. Separate modules add
+[spin-orbit coupling](M3_STEOM_SOC.md) and [a continuum solvent](M3_STEOM_PCM.md).
 Not tested: molecules above the size of formaldehyde, linear dependence,
-near-degenerate references, ORCA triplets for IH-FSMR and core
+near-degenerate references and core
 triplets, core IH-FSMR, and the accuracy of the strengths against other methods. Only the lowest real
 roots are returned, a complex pair among them raises an error.
 

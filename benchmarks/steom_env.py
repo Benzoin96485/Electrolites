@@ -21,7 +21,7 @@ CM = nist.HARTREE2WAVENUMBER
 
 
 class Cavity(Surface):
-    LEB = {**Surface.LEB, 6: (194, 4.903)}
+    LEB = {**Surface.LEB, 6: (302, 4.905)}      # 302 points on C
 
 
 Cavity.__name__ = 'PCM'         # the name selects the solvent model
