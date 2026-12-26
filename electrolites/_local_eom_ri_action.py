@@ -6,6 +6,8 @@ coefficients, including the occupied-only term and the RI particle ladder.
 import numpy as np
 from scipy.sparse import csr_matrix
 
+from ._local_eom_panels import project
+
 
 def _ranges(space):
     n = space._offset[0]
@@ -203,11 +205,11 @@ class EA(_Projected):
         ladders, links = [], []
         for j, q, sl in blocks:
             a, b, wa, wb = h.column(j)
-            d = q.T @ h.d @ q
+            d = project(h.d, q)
             c = q.T @ h.c @ q
             f[:, sl] = h.ea12(j, q=q).reshape(v, -1)
             r[sl] = h.ea21(j, a, b, q=q, local_t=d).reshape(-1, v)
-            b = q.T @ h.g @ q
+            b = project(h.g, q)
             t[sl] = d[:, j].reshape(n, -1).T
             g[:, sl] = (q.T @ h.j[:, j] @ q).reshape(n, -1)
             d, b = d.reshape(n*n, -1), b.reshape(n*n, -1)
