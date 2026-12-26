@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 from numpy.testing import assert_allclose
 import pytest
-from pyscf import ao2mo, ci, fci, gto, mp, scf
+from pyscf import ao2mo, ci, fci, gto, mcscf, mp, scf
 from scipy.stats import ortho_group
 
 from electrolites import mrci, qdpt
@@ -566,3 +566,26 @@ def test_gpu():
               mrci.mrpt2(*args, frozen=1, h0=h0).e_tot, 1e-9)
     close(*(mrci.sorci(*args, frozen=1, backend=x, conv_tol=1e-8).e_tot for x in ('gpu', 'cpu')),
           1e-9)
+
+
+@pytest.mark.parametrize('spin,r,theta,ad,ref', [
+    (0, 2.11, 102.4, .51, (-38.945529, -39.013078, -39.013049)),
+    (1, 2.045, 132.4, .74, (-38.965954, -39.037664, -39.033686))])
+def test_published_g3_fock_operator(spin, r, theta, ad, ref):
+    """Andersson (1995), Table 1: CASSCF and CASPT2 of CH2 without and with g3.
+    The article uses contracted functions, so MRMP2 lies slightly lower."""
+    t = np.radians(theta / 2)
+    y, z = r * np.sin(t), r * np.cos(t)
+    basis = {'C': gto.basis.load('dz', 'C') + [[2, [ad, 1.]]],
+             'H': gto.basis.load('dz', 'H') + [[1, [1., 1.]]]}
+    mol = gto.M(atom=[['C', (0, 0, 0)], ['H', (0, y, z)], ['H', (0, -y, z)]], unit='B',
+                basis=basis, cart=True, spin=2 * spin, verbose=0)
+    mc = mcscf.CASSCF(scf.ROHF(mol).run(), 6, (3 + spin, 3 - spin))
+    mc.fix_spin_(ss=spin * (spin + 1))
+    mc.conv_tol = 1e-9
+    mc.kernel()
+    assert abs(mc.e_tot - ref[0]) < 2e-6
+    e = [mrci.mrpt2(mc, 6, 6, {spin: 1}, frozen=1, g3=g).e_tot[0] for g in (False, True)]
+    for a, b in zip(e, ref[1:]):
+        assert 0 < b - a < 4e-4
+    assert abs(e[1] - e[0] - ref[2] + ref[1]) < 1e-4       # 0.03 and 3.98 mEh
