@@ -2854,6 +2854,29 @@ separate this effect from smaller differences due to local extrema.
 Choosing by localization objective reduces the Electrolites permutation
 difference to at most 4.94e−12 Eh across 13 pairs.
 
+## DLPNO-NEVPT2 with selected roots and a shared inactive basis
+
+In [85 completed ORCA 7.0.0 controls](M5_DLPNO_NEVPT2_STATES.md#selecting-states-and-reading-energies)
+the final energy equals the sum over the selected states with their
+original weights. Selecting only a zero-weight state of CH₂ yields a
+final value of zero even though its corrected energy is −38.874261455990 Eh.
+Use the per-state block and original root index for comparisons.
+
+[Reversing the selection order](M5_DLPNO_NEVPT2_STATES.md#reversing-only-the-selected-roots)
+changes the local energy of NH₂ doublet 2 by −16.462 μEh. The canonical
+RI-FIC value stays unchanged. Reusing the first selected state's
+localized inactive basis reproduces the shift, even in complete external
+domains. Fixing the frozen span removes the shift to 1e−10 Eh in that
+limit. The corresponding truncated ORCA calculation without frozen
+orbitals changes by −0.267 μEh. These controls implicate the choice of
+frozen orbitals. They do not identify the internal implementation.
+The default here chooses each state's inactive space independently.
+
+The [separate H₂CO E-class difference](M5_DLPNO_NEVPT2_STATES.md#an-independent-e-discrepancy-for-correlated-cores)
+of 3.74–3.85 μEh in all-electron calculations is sensitive to the
+multipole cutoff. Doubling it restores the E contribution but shifts a
+different state's B contribution by about 1 μEh. We retain the default.
+
 ## DLPNO-NEVPT2 reports a total correction at the iteration limit
 
 ORCA 7.0.0 terminates normally and prints an E₂ in [three quintet
