@@ -13,6 +13,8 @@ The examples cover mixed multiplicities, selected roots, and two controls
 for the effect of root order on frozen and localized inactive orbitals.
 For spin densities, natural orbitals, dipoles and first-order norms see
 [unrelaxed densities of the local solution](M5_DLPNO_NEVPT2_DENSITY.md).
+For a class-by-class audit of active eigenvalues and small gaps see
+[Dyall denominators and canonical imaginary shifts](M5_DLPNO_NEVPT2_DENOMINATORS.md).
 
 ```python
 from pyscf import gto, mcscf, scf
@@ -693,7 +695,7 @@ delta = local.e_corr - full.e_corr
 The reference uses the same eight source terms and metric truncation
 as the local calculation. It diagonalizes the Fock matrix in unfrozen
 inactive and virtual blocks separately, then transforms both orbital
-indices of the reference fit once. For each pair with source $b$ and
+indices of the reference fit once. By default, for each pair with source $b$ and
 diagonal denominators $d$ it accumulates $t^Tb$, $t^Tt$ and
 $\|d\circ t+b\|^2$ with $t=-b/d$. It releases the pair before moving
 to the next one. `norm` is the squared first-order norm, and `residuals`
@@ -704,6 +706,14 @@ entries, using the correlated inactive count. The active-active exchange
 and the projected source arrays can still be large. This comparator
 isolates the external approximations. Its active algebra is shared
 with the local solver.
+
+`denominators=DenominatorOptions()` enables signed and absolute gap
+reports on the canonical and local drivers. Both require positive
+diagonals by default. The canonical comparator alone provides an
+explicit signed diagnostic and a regularized `imag_shift` in hartree.
+For a positive shift, `e_corr` sums the corrected Hylleraas energies.
+The [denominator controls](M5_DLPNO_NEVPT2_DENOMINATORS.md) compare
+these values with complex determinant solves and ORCA 7.0.0.
 
 Set `h_backend="cpu"` or `h_backend="gpu"` on `canonical_ri_limit` to
 contract the complete H term in tiles. `h_workspace_mb` limits the
@@ -842,6 +852,7 @@ python benchmarks/dlpno_nevpt2_presets.py --suite water
 python benchmarks/dlpno_nevpt2_presets.py --suite large --gpu --memory 8192
 python benchmarks/dlpno_nevpt2_metals.py --complete --sensitivity
 python benchmarks/dlpno_nevpt2_states.py --complete --compare
+python benchmarks/dlpno_nevpt2_denominators.py
 python benchmarks/dlpno_nevpt2_active.py
 python benchmarks/dlpno_nevpt2_active.py --gpu
 python benchmarks/dlpno_nevpt2_active.py --gpu --cas 12

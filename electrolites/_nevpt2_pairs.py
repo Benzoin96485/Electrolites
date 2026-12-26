@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import caspt2_gpu as cas
+from ._nevpt2_denominators import check_diagonal
 from ._nevpt2_diis import solve_diis
 from .fic_nevpt2_gpu import _dyall_terms
 
@@ -151,6 +152,12 @@ def channels(cls, strings, h, g, e_act, thresh, backend, *, inverse=False):
         root = np.sqrt(w[keep])
         t = u / root
         e, v = np.linalg.eigh(t.T @ b @ t)
+        if cls == "H":
+            # H acts as the identity on the active state. Remove cancellation
+            # noise in <H_act> - E_act before looking for a real pole.
+            if not np.allclose(e, 0, atol=1e-10, rtol=0):
+                raise ArithmeticError("nonzero active contribution in class H")
+            e.fill(0)
         energies.append(e)
         # In an unsplit metric eigenspace S U = U w. This also avoids a
         # product of two large dense matrices for each of A and C.
@@ -229,10 +236,13 @@ class Block:
 class Equation:
     """One class in a direct sum of local spaces, packed unless ordered E."""
 
-    def __init__(self, cls, model, fc):
+    def __init__(self, cls, model, fc, *, root=None):
         self.cls = cls
         self.model = model
         self.fc = fc
+        self.root = root
+        self.allow_negative = False
+        self.imag_shift = 0.0
         self.blocks = {}
         self.correction = 0.0
         self.screened = 0.0
@@ -277,9 +287,37 @@ class Equation:
         if q == 1:
             d = e[:, None] + domain.eps
         if q == 2:
-            d = e[:, None, None] + domain.eps[:, None] + domain.eps
-        if d.size and d.min() <= 0:
-            raise ValueError(f"nonpositive Dyall denominator in class {self.cls} {key}")
+            if self.cls == "H":
+                # Keep the same summation order as in the tiled spin sum.
+                x, y = (domain.eps - self.fc[k, k] for k in key)
+                d = np.broadcast_to(x[:, None] + y, rhs.shape).copy()
+            else:
+                d = e[:, None, None] + domain.eps[:, None] + domain.eps
+        # Exchange-odd channels with identical indices vanish. Padding
+        # must not introduce a false pole. Never lower a positive padding
+        # energy: roundoff can access these directions in the coupled
+        # iteration, where the inactive Fock off-diagonals remain.
+        odd = np.flatnonzero(self.model.parity < 0)
+        if not self.ordered and len(key) == 2 and key[0] == key[1]:
+            for channel in odd:
+                if q:
+                    np.maximum(d[channel], 1.0, out=d[channel])
+                else:
+                    d[channel] = max(d[channel], 1.0)
+            rhs[odd] = 0.0
+        elif q == 2:
+            rows = odd[:, None]
+            a = np.arange(domain.size)
+            d[rows, a, a] = np.maximum(d[rows, a, a], 1.0)
+            rhs[rows, a, a] = 0.0
+        check_diagonal(
+            self.cls,
+            key,
+            d,
+            root=self.root,
+            allow_negative=self.allow_negative,
+            imag_shift=self.imag_shift,
+        )
         return Block(key, domain, rhs, d)
 
     def trial(self, key, domain, raw, bound=False):

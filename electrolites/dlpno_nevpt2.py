@@ -27,6 +27,16 @@ from ._nevpt2_core import (
     partition_core,
 )
 from ._nevpt2_d_screen import screen_d
+from ._nevpt2_denominators import (
+    Denominator,
+    DenominatorOptions,
+    DenominatorReport,
+    DyallDenominatorError,
+    local_reports,
+    scans,
+    validate_denominators,
+    validate_shift,
+)
 from ._nevpt2_density import DensityBuilder, DensityOptions, DensityPlan, LocalDensity
 from ._nevpt2_diis import DIISConvergenceError, DIISOptions, DIISReport, DIISStep
 from ._nevpt2_domains import Domain, Domains, Exchange, Dipoles, ReferenceExchange
@@ -48,6 +58,10 @@ __all__ = [
     "DensityOptions",
     "DensityPlan",
     "LocalDensity",
+    "Denominator",
+    "DenominatorOptions",
+    "DenominatorReport",
+    "DyallDenominatorError",
     "dlpno_nevpt2_states",
     "canonical_ri_states",
     "RootEnergy",
@@ -121,6 +135,7 @@ class LocalNEVPT2Result:
     diis_seed_bytes: int = 0
     core_report: CoreReport | None = None
     density: LocalDensity | None = field(default=None, repr=False)
+    denominators: dict[str, DenominatorReport] = field(default_factory=dict, repr=False)
 
     @property
     def reference_weight(self):
@@ -296,7 +311,7 @@ def _reference(
             inverse=density is not None and k in density.classes,
         )
         groups = model.by_energy(g_domains == "root") if k == "G" else [model]
-        eqs[k] = [Equation(k, m, fc) for m in groups]
+        eqs[k] = [Equation(k, m, fc, root=root) for m in groups]
     timings["active"] = perf_counter() - start
     reference = float(e_core + e_act), s, c, a, v, h_in, fc, fv, eqs, plan
     if d_fields:
@@ -620,9 +635,16 @@ def _build(
 class _DiagonalEquation(Equation):
     """Apply a diagonal Dyall inverse immediately, then release the pair."""
 
-    def __init__(self, cls, model, fc):
-        super().__init__(cls, model, fc)
+    def __init__(
+        self, cls, model, fc, *, root, group, scan, imag_shift, allow_negative
+    ):
+        super().__init__(cls, model, fc, root=root)
+        self.group = group
+        self.scan = scan
+        self.imag_shift = imag_shift
+        self.allow_negative = allow_negative
         self.energy = 0.0
+        self.projected = 0.0
         self.norm2 = 0.0
         self.residual2 = 0.0
 
@@ -631,10 +653,25 @@ class _DiagonalEquation(Equation):
             domain is not None and trial.domain is not domain
         ) or trial.contraction is not None:
             raise ValueError("the canonical limit requires complete unscreened pairs")
+        if self.scan is not None:
+            self.scan.block(
+                self, self.group, trial.key, trial.domain.eps if trial.domain else ()
+            )
         b, d = trial.rhs.ravel(), trial.diag.ravel()
-        t = -b / d
-        r = b + d * t
-        self.energy += float(t @ b)
+        if self.imag_shift:
+            # Real part of -(D+i eta)^-1 b. The scaled equation avoids
+            # division by D and also defines the exact-pole limit.
+            scale = np.hypot(d, self.imag_shift)
+            shifted = b * (d / scale)
+            t = -shifted / scale
+            r = shifted + scale * t
+            self.projected += float(t @ b)
+            self.energy += float(t @ (2 * b + d * t))
+        else:
+            t = -b / d
+            r = b + d * t
+            self.energy += float(t @ b)
+            self.projected = self.energy
         self.norm2 += float(t @ t)
         self.residual2 += float(r @ r)
 
@@ -652,6 +689,15 @@ class CanonicalRIResult:
     timings: dict
     h_plan: HPlan | None = None
     core_report: CoreReport | None = None
+    denominators: dict[str, DenominatorReport] = field(default_factory=dict, repr=False)
+    norm_class: dict[str, float] = field(default_factory=dict)
+    imag_shift: float = 0.0
+    projected: dict[str, float] = field(default_factory=dict)
+
+    @property
+    def shift_correction(self):
+        """Hylleraas minus projected energies, by excitation class."""
+        return {k: self.e_class[k] - v for k, v in self.projected.items()}
 
     @property
     def e_corr(self):
@@ -674,6 +720,8 @@ def canonical_ri_limit(
     conv_tol=1e-10,
     h_backend=None,
     h_workspace_mb=256,
+    denominators=None,
+    imag_shift=0.0,
 ):
     """Evaluate the unscreened FIC limit of a fitted restricted reference.
 
@@ -689,8 +737,19 @@ def canonical_ri_limit(
     indices, with h_workspace_mb (decimal MB) for explicit work arrays.
     The host RI table, BLAS workspace and allocator pools are additional.
     active_backend is independent of the selected H contraction.
+    denominators=DenominatorOptions() audits active and external gaps.
+    The unshifted default requires positive diagonals. Explicitly setting
+    allow_negative=True on the diagnostic options admits finite signed
+    inverses except at a pole. A positive imag_shift in hartree gives
+    real first-order coefficients and Hylleraas-corrected energies.
+    It also enables the unshifted denominator reports automatically.
     """
     mc, batch = unwrap(mc)
+    validate_shift(imag_shift)
+    validate_denominators(denominators, canonical=True)
+    if imag_shift and denominators is None:
+        denominators = DenominatorOptions()
+    allow_negative = denominators is not None and denominators.allow_negative
     start = perf_counter()
     timings = {}
     fit = getattr(mc, "with_df", None)
@@ -729,8 +788,21 @@ def canonical_ri_limit(
     eps, u = np.linalg.eigh(fv)
     domain = Domain(u, eps)
     external = np.column_stack([a, v @ u])
+    reports = scans(eqs, denominators, root)
     systems = {
-        k: [_DiagonalEquation(k, eq.model, fc) for eq in group]
+        k: [
+            _DiagonalEquation(
+                k,
+                eq.model,
+                fc,
+                root=root,
+                group=index,
+                scan=reports.get(k),
+                imag_shift=imag_shift,
+                allow_negative=allow_negative,
+            )
+            for index, eq in enumerate(group)
+        ]
         for k, group in eqs.items()
     }
     nc, n = len(fc), a.shape[1]
@@ -763,8 +835,18 @@ def canonical_ri_limit(
     if h_plan is not None:
         t = perf_counter()
         h = systems["H"][0]
-        h.energy, h.norm2, h.residual2 = contract_h(
-            exchange.b[:nc, n:], np.diag(fc), eps, h_plan
+        if h.scan is not None:
+            for key in combinations_with_replacement(range(nc), 2):
+                h.scan.block(h, 0, key, eps)
+        h.energy, h.norm2, h.residual2, h.projected = contract_h(
+            exchange.b[:nc, n:],
+            np.diag(fc),
+            eps,
+            h_plan,
+            imag_shift=imag_shift,
+            allow_negative=allow_negative,
+            return_projected=True,
+            root=root,
         )
         timings["h"] = perf_counter() - t
     t = perf_counter()
@@ -789,6 +871,8 @@ def canonical_ri_limit(
     )
     timings["pairs"] = perf_counter() - t
     energies = {k: sum(e.energy for e in group) for k, group in systems.items()}
+    projected = {k: sum(e.projected for e in group) for k, group in systems.items()}
+    norms = {k: sum(e.norm2 for e in group) for k, group in systems.items()}
     residuals = {
         k: float(np.sqrt(sum(e.residual2 for e in group)))
         for k, group in systems.items()
@@ -796,7 +880,7 @@ def canonical_ri_limit(
     if not all(x <= conv_tol for x in residuals.values()):
         raise ArithmeticError("canonical FIC residual exceeds conv_tol")
     norm = sum(eq.norm2 for group in systems.values() for eq in group)
-    if not np.isfinite([e0, norm, *energies.values()]).all():
+    if not np.isfinite([e0, norm, *energies.values(), *projected.values()]).all():
         raise ArithmeticError("nonfinite canonical FIC energy or norm")
     timings["total"] = perf_counter() - start
     return CanonicalRIResult(
@@ -809,6 +893,10 @@ def canonical_ri_limit(
         timings,
         h_plan,
         core_reports[0] if core_reports else None,
+        denominators={k: v.finish(mc) for k, v in reports.items()},
+        norm_class=norms,
+        imag_shift=float(imag_shift),
+        projected=projected,
     )
 
 
@@ -849,6 +937,7 @@ def dlpno_nevpt2(
     boys_mode=None,
     diis=None,
     density=None,
+    denominators=None,
 ):
     """Local PC-NEVPT2 on a real restricted PySCF CASCI/CASSCF root.
 
@@ -931,8 +1020,11 @@ def dlpno_nevpt2(
     domain overlaps without reconstructing a dense ijab tensor.
     Scalar PNO and screened energy tails have no wavefunction amplitudes.
     The optional spin-string contraction uses additional host memory.
+    denominators=DenominatorOptions() reports the retained preconditioner
+    diagonals. Nonpositive diagonals are rejected in all local solvers.
     """
     mc, batch = unwrap(mc)
+    validate_denominators(denominators, canonical=False)
     total = perf_counter()
     timings = {}
     named = preset is not None
@@ -1141,6 +1233,7 @@ def dlpno_nevpt2(
     fit_sizes = tuple(exchange.fit_sizes)
     entries, dense_entries = exchange.entries, exchange.dense_entries
     del exchange
+    denominator_reports = local_reports(mc, eqs, denominators, root)
     if builder is not None:
         builder.reserve(eqs)
     timings["pairs"] = perf_counter() - start
@@ -1258,6 +1351,7 @@ def dlpno_nevpt2(
         diis_reports=diis_reports,
         diis_seed_bytes=diis_seed_bytes,
         core_report=core_reports[0] if core_reports else None,
+        denominators=denominator_reports,
     )
     if builder is not None:
         start = perf_counter()
