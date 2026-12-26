@@ -226,7 +226,7 @@ def check(data, system="H5"):
             r[trial != 0.0], km[2][g.iab][trial != 0.0], atol=2e-11, rtol=0.0
         )
         b = g.bare(t.symmetrize(km))
-        spaces = theory._spaces(5, 2, 3, 5, {0.5: 1}, "SXD")
+        spaces = theory._spaces(5, 2, 3, 5, {0.5: 1}, "SXD", mc.max_memory)
         states, _, _ = theory._diagonalize(
             spaces, b[0][0], b[1][g.ia], b[2][g.iab].transpose(0, 2, 1, 3)
         )

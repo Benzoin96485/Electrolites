@@ -147,12 +147,19 @@ def test_window_definition_and_empty_spaces():
 def test_size_and_memory(table):
     mc = replay.reference("H6-631G", table)
     with pytest.raises(ValueError, match="got 12"):
-        mr_eom.kernel(mc, {0: 1})
+        mr_eom.kernel(mc, {0: 1}, algebra="explicit")
     s = mr_eom.select_orbitals(mc, virtual_threshold=10.0)
     replay.check_density(s, table["runs"]["H6-631G_T_CCPT_0_10"])
     assert s.ncorrelated == 8
     with pytest.raises(ValueError, match="got 8"):
-        mr_eom.kernel(mc, {0: 1}, orbital_selection=(0, 10))
+        mr_eom.kernel(mc, {0: 1}, orbital_selection=(0, 10), algebra="explicit")
+    for window, n in ((None, 12), ((0, 10), 8)):
+        result = mr_eom.kernel(
+            mc, {0: 3, 1: 1}, level="T", ccpt=True, orbital_selection=window
+        )
+        assert len(result.h1) == n and result.algebra == "traced"
+        rec = table["runs"][replay.label("H6-631G", "T", "CCPT", window)]
+        np.testing.assert_allclose(result.e_tot, rec["ci"], atol=1e-9, rtol=0.0)
     mc.max_memory = 1
     with pytest.raises(MemoryError, match="rank-four"):
         mr_eom.kernel(mc, {0: 1}, orbital_selection=(0, 20))

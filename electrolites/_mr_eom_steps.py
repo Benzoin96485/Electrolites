@@ -18,6 +18,8 @@ class Step:
     one: np.ndarray
     two: np.ndarray
     omitted_pairs: int
+    initial_residual: float
+    initial_doubles_norm2: float
 
 
 def _ekt(f, numerator, metric):
@@ -251,12 +253,15 @@ class Transform:
                     )
                 one[v, a] -= u @ ((u.T @ r[v, a] @ b) / gap) @ b.T
         x = pack(one, two)
+        initial_norm2 = float(0.5 * np.sum((2 * two - two.swapaxes(2, 3)) * two))
         history = []
         for it in range(1, maxiter + 1):
             one[m1], two[m2] = x[:n1], x[n1:]
             out = self._transform(h, one, two, name)
             r1, r2 = g.projected(out), project(out[2][g.iab])
             err = np.max(abs(pack(r1, r2)), initial=0.0)
+            if it == 1:
+                initial_residual = float(err)
             if not np.isfinite(err):
                 raise RuntimeError(f"MR-EOM {name} residual diverged")
             if not iterative or err < tol:
@@ -269,6 +274,8 @@ class Transform:
                     one,
                     two,
                     null.shape[1],
+                    initial_residual,
+                    initial_norm2,
                 )
             ds, dt = self.den.step(r1 @ self.inverse_d, r2, m1, m2)
             x = _diis(history, x, pack(ds, project(dt)))

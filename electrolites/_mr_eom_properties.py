@@ -6,6 +6,8 @@ dressed by T, T-adjoint, SXD or U.
 """
 
 from dataclasses import dataclass
+from functools import cached_property
+from math import comb
 from numbers import Integral
 
 import numpy as np
@@ -14,6 +16,7 @@ from pyscf.data.nist import HARTREE2EV
 
 from . import ecd
 from .isc.soc import SpinState
+from .mrci import _annihilate, _join
 
 
 @dataclass(frozen=True)
@@ -61,31 +64,90 @@ def _index(result, i):
     return int(i)
 
 
-def _spin_state(result, i):
-    """Embed one selected M_S=S vector in the full correlated determinant basis."""
-    st = result.states[_index(result, i)]
-    n = len(result.h1)
-    ne = result.mol.nelectron - 2 * result.frozen
-    na = int(ne / 2 + st.spin)
-    nb = ne - na
-    a, b = (fci.cistring.make_strings(range(n), k) for k in (na, nb))
-    det = st.codes.astype(np.int64)
-    x = np.zeros((len(a), len(b)))
-    x[np.searchsorted(a, det % (1 << n)), np.searchsorted(b, det >> n)] = (
-        st.coefficients
-    )
-    return SpinState(
-        st.spin, x, (na, nb), n, st.energy, label=f"S={st.spin} root {st.root}"
-    )
+class _SelectedState:
+    """Highest-weight state for QDPT, using only selected determinants."""
+
+    def __init__(self, result, i):
+        st = result.states[_index(result, i)]
+        self.norb = len(result.h1)
+        ne = result.mol.nelectron - 2 * result.frozen
+        na = int(ne / 2 + st.spin)
+        self.nelec = (na, ne - na)
+        self.s, self.energy = st.spin, st.energy
+        self.label = f"S={st.spin} root {st.root}"
+        self.codes = st.codes
+        self.coefficients = st.coefficients
+        self.max_memory = result.max_memory
+
+    def overlap(self, other):
+        if self.s != other.s:
+            return 0.0
+        if not np.array_equal(self.codes, other.codes):
+            raise ValueError("Need MR-EOM states from the same solve")
+        return self.coefficients @ other.coefficients
+
+    @cached_property
+    def _removed(self):
+        i, p, residue, phase = _annihilate(self.codes, range(2 * self.norb))
+        # Our bitstrings count occupied modes below p. PySCF counts above
+        # p within each spin, with the same alpha prefix on beta removal.
+        # The difference cancels for scalar densities but affects spin flips.
+        na, nb = self.nelec
+        phase *= np.where(p < self.norb, 2 * (na % 2) - 1, 2 * (nb % 2) - 1)
+        return p, residue, phase * self.coefficients[i]
+
+    def spin_blocks(self, other):
+        """Contract a_p |bra> and a_q |ket> over common N-1 strings."""
+        n = self.norb
+        p, left, x = self._removed
+        q, right, y = other._removed
+        a, b = _join(left, right)
+        d = np.bincount(p[a] * (2 * n) + q[b], x[a] * y[b], minlength=(2 * n) ** 2)
+        blocks = d.reshape(2, n, 2, n)
+        return {
+            (s, t): blocks[s, :, t, :]
+            for s, t in np.ndindex(2, 2)
+            if self.s - other.s == t - s
+        }
+
+    @cached_property
+    def _dense(self):
+        """Compatibility for callers explicitly requesting spin descendants."""
+        na, nb = self.nelec
+        n = self.norb
+        sizes = [comb(n, na - i) * comb(n, nb + i) for i in range(na - nb + 1)]
+        budget = 8 * (sum(sizes) + 5 * max(sizes))
+        if budget > self.max_memory * 1e6:
+            raise MemoryError(
+                f"Explicit MR-EOM spin components need {budget/1e6:.2f} MB"
+            )
+        a, b = (fci.cistring.make_strings(range(n), k) for k in self.nelec)
+        det = self.codes.astype(np.int64)
+        x = np.zeros((len(a), len(b)))
+        x[np.searchsorted(a, det % (1 << n)), np.searchsorted(b, det >> n)] = (
+            self.coefficients
+        )
+        return SpinState(self.s, x, self.nelec, n, self.energy, self.label)
+
+    @property
+    def highest(self):
+        return self._dense.highest
+
+    @property
+    def ci(self):
+        return self._dense.ci
+
+    @property
+    def components(self):
+        return self._dense.components
 
 
 def _rdm(left, right):
     """Spin-free gamma[p,q] = <left|a^+_p a_q|right> in correlated MOs."""
     if left.s != right.s:
         return np.zeros((left.norb, left.norb))
-    return fci.direct_spin1.trans_rdm1(
-        left.highest, right.highest, left.norb, left.nelec
-    ).T
+    blocks = left.spin_blocks(right)
+    return blocks[0, 0] + blocks[1, 1]
 
 
 def density(result, bra=0, ket=None, *, ao=False):
@@ -97,8 +159,8 @@ def density(result, bra=0, ket=None, *, ao=False):
     """
     if ket is None:
         ket = bra
-    left = _spin_state(result, bra)
-    right = left if _index(result, ket) == bra else _spin_state(result, ket)
+    left = _SelectedState(result, bra)
+    right = left if _index(result, ket) == bra else _SelectedState(result, ket)
     d = _rdm(left, right)
     if not ao:
         return d
@@ -137,7 +199,7 @@ def properties(result, *, initial=None, origin="mass"):
     fixed -= 2 * np.einsum("xij,ik,jk->x", r, f, f)
     electric = -(c.T @ r @ c)
     magnetic = 0.5 * (c.T @ angular @ c)
-    states = [_spin_state(result, i) for i in range(len(result.states))]
+    states = [_SelectedState(result, i) for i in range(len(result.states))]
     dipoles = np.array(
         [fixed + np.einsum("xpq,pq->x", electric, _rdm(st, st)) for st in states]
     )
@@ -179,7 +241,7 @@ def state_interaction(
     z = somf.somf_integrals(result.mol, dm, method, auxbasis, device=somf_device)
     f = result.mo_coeff[:, : result.frozen]
     c = result.mo_coeff[:, result.frozen :]
-    states = tuple(_spin_state(result, i) for i in range(len(result.states)))
+    states = tuple(_SelectedState(result, i) for i in range(len(result.states)))
     out = qdpt.state_interaction(states, c.T @ z @ c)
     out.core, out.active, out.mol, out.density = f, c, result.mol, dm
     out.metadata.update(
