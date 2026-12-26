@@ -14,6 +14,7 @@ from ._local_ee_davidson import lowest
 from ._local_ee_graph import GraphControls, optional_backend, wrap
 from ._local_ee_pair_direct import Direct
 from ._local_ee_pair_external import External, FockModel
+from ._local_ee_pair_links import batch_limit
 from ._local_ee_pair_projected import Projected
 from ._local_ee_pair_refine import Bulk
 from ._local_ee_pair_space import Space
@@ -130,9 +131,10 @@ def _dense(apply, n, want, max_memory):
 class Problem(GraphControls):
     """Fixed-T EE Jacobian in one spin sector. Use the same ground LMO frame."""
     def __init__(self, reference, *, triplet=False, tile=32, mode='direct', backend='cpu',
-                 cache_mb=None, graph_mb=None):
+                 cache_mb=None, graph_mb=None, batch_mb=None):
         if not isinstance(triplet, bool):
             raise ValueError('triplet must be a bool')
+        self._batch = batch_limit(mode, batch_mb)
         optional = optional_backend(mode, backend, graph_mb)
         p = pair.Problem(reference, 'IP', tile=tile, mode=mode,
                          backend='cpu' if optional else backend)
@@ -174,7 +176,7 @@ class Problem(GraphControls):
         if self.mode == 'direct':
             self._op = self._direct
         else:
-            op = Projected(self._h, space, self._xp, self._limit)
+            op = Projected(self._h, space, self._xp, self._limit, self._batch)
             self._op = wrap(op, self._xp)
         self._diag = _diagonal(self._h, space)
         self._space = space

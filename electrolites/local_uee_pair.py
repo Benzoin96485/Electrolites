@@ -11,6 +11,7 @@ from scipy.linalg import block_diag
 from . import local_ueom_pair as pair
 from ._local_ee_davidson import lowest
 from ._local_ee_graph import GraphControls, optional_backend, wrap
+from ._local_ee_pair_links import batch_limit
 from ._local_eom_external_checks import path_warnings
 from ._local_eom_space import _integer
 from ._local_uee_pair_direct import Direct
@@ -107,7 +108,8 @@ def _check_steps(target, add, coverage, max_steps, low=0):
 class Problem(GraphControls):
     """Neutral spin-conserving commutator in the ground occupied frame."""
     def __init__(self, reference, *, tile=32, mode='direct', backend='cpu', cache_mb=None,
-                 graph_mb=None):
+                 graph_mb=None, batch_mb=None):
+        self._batch = batch_limit(mode, batch_mb)
         optional = optional_backend(mode, backend, graph_mb)
         p = pair.Problem(reference, 'IP', tile=tile, mode=mode,
                          backend='cpu' if optional else backend)
@@ -148,7 +150,7 @@ class Problem(GraphControls):
         self._direct = Direct(self._h, space, self.tile)
         if self.mode == 'projected':
             from ._local_uee_pair_projected import Projected
-            op = Projected(self._h, space, self.tile, self._xp, self._limit)
+            op = Projected(self._h, space, self.tile, self._xp, self._limit, self._batch)
             self._op = wrap(op, self._xp)
         else:
             self._op = self._direct
