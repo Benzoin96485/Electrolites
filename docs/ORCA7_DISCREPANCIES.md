@@ -2901,6 +2901,27 @@ of 3.74–3.85 μEh in all-electron calculations is sensitive to the
 multipole cutoff. Doubling it restores the E contribution but shifts a
 different state's B contribution by about 1 μEh. We retain the default.
 
+## Local NEVPT2 screening under active-orbital sign changes
+
+The [rotation and translation controls](M5_DLPNO_NEVPT2_SCREENING.md#observations-in-the-orca-output)
+separate this H₂CO effect from a frozen-core choice. Across 24 axis
+orientations ORCA 7.0.0 changes the numbers of omitted E and B orders
+for singlets 0 and 2 from (4,6) to (2,8). The CASSCF energies differ
+by less than 5.1e−11 Eh. Translations and atom permutations leave both
+counts unchanged. The E energy moves by −3.8543 μEh and B by +1.0201 μEh.
+For CH₄ the B contribution moves by −0.4219 μEh.
+
+At [fixed geometry](M5_DLPNO_NEVPT2_SCREENING.md#independent-tests-and-interpretation),
+changing the active MO signs and CI representation together leaves the
+physical state unchanged. Feeding positive dipole magnitudes into a
+signed active-space projection reproduces all three jumps within
+4e−12 Eh. It also reproduces the printed B and E counts across 128
+local roots. A separate determinant contraction explains which estimates
+cross 1 μEh. This is evidence for a phase-sensitive screening convention.
+ORCA prints aggregate counts and tails, so the exact internal rule is
+undetermined. The default screen, the angular bound and complete RI-FIC
+preserve all eight contributions in the fixed-geometry controls.
+
 ## FIC-NEVPT2 unrelaxed density depends on the integral transformation
 
 In [47 complete-space RI comparisons](M5_DLPNO_NEVPT2_DENSITY.md#matched-state-selections-with-ri-integral-transformation)
