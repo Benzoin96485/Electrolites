@@ -74,8 +74,13 @@ def _layout(mol, grids, device):
 
 
 def _features(mol, grids, dm, device, block_size):
-    import torch
     inputs = _layout(mol, grids, device)
+    inputs.update(_density_features(mol, grids, dm, device, block_size))
+    return inputs
+
+
+def _density_features(mol, grids, dm, device, block_size):
+    import torch
     n = grids.size
     rho = dm.new_empty((2, n))
     grad = dm.new_empty((2, 3, n))
@@ -84,18 +89,17 @@ def _features(mol, grids, dm, device, block_size):
         sl = slice(first, first+block_size)
         ao = dft.numint.eval_ao(mol, grids.coords[sl], deriv=1)
         rho[:, sl], grad[:, :, sl], tau[:, sl] = _local(torch.as_tensor(ao, device=device), dm)
-    inputs.update(density=rho, grad=grad, kin=tau)
-    return inputs
+    return dict(density=rho, grad=grad, kin=tau)
 
 
-def _adjoint(model, inputs, nuclear):
+def _adjoint(model, inputs, nuclear, *, create_graph=False):
     import torch
     keys = ['density', 'grad', 'kin']
     if nuclear:
         keys += ['grid_coords', 'grid_weights', 'coarse_0_atomic_coords']
     args = [inputs[k].requires_grad_() for k in keys]
     exc = model.get_exc(inputs)
-    derivatives = torch.autograd.grad(exc, args)
+    derivatives = torch.autograd.grad(exc, args, create_graph=create_graph)
     if not torch.isfinite(exc).all() or not all(torch.isfinite(x).all() for x in derivatives):
         raise FloatingPointError('non-finite Skala energy or first derivative')
     return float(exc.detach()), dict(zip(keys, derivatives))
@@ -152,17 +156,22 @@ def _nuclear(mol, grids, dm, adj, block_size):
     return grad
 
 
-def evaluate(model, device, mol, grids, dm, block_size, *, nuclear=False):
-    """Return E_xc and either dE_xc/dD or the explicit dE_xc/dR."""
-    import torch
+def _density_matrix(mol, dm):
     dm = np.asarray(dm)
     nao = mol.nao_nr()
     if (dm.shape not in ((nao, nao), (2, nao, nao)) or dm.dtype.kind not in 'fiu'
             or not np.isfinite(dm).all()
             or not np.allclose(dm, dm.swapaxes(-2, -1), atol=1.e-11, rtol=0)):
         raise ValueError('expected a real finite restricted or two-spin density matrix')
+    return np.ascontiguousarray(dm, dtype=np.float64)
+
+
+def evaluate(model, device, mol, grids, dm, block_size, *, nuclear=False):
+    """Return E_xc and either dE_xc/dD or the explicit dE_xc/dR."""
+    import torch
+    dm = _density_matrix(mol, dm)
     with torch.enable_grad():
-        p = torch.as_tensor(np.ascontiguousarray(dm), device=device, dtype=torch.float64)
+        p = torch.as_tensor(dm, device=device)
         inputs = _features(mol, grids, p, device, block_size)
         energy, adj = _adjoint(model, inputs, nuclear)
         contract = _nuclear if nuclear else _potential
