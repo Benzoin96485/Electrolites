@@ -2401,3 +2401,28 @@ to less than 0.32 μEh. At the shared T† input, an independent
 [The sign enumeration and rounding bounds](M5_MR_EOM.md#distinguishing-the-h5-sxd-residual-from-final-diagonalization)
 exclude both effects alone as explanations. An additional approximation
 or different equation convention remains possible.
+
+## NDDO parameters, derivatives and overlap continuity
+
+The [MNDO, AM1 and PM3 controls](M6_NDDO.md#validation-and-observed-differences)
+compare ORCA 7.0.0 with OpenMOPAC 23.2.6. Three sources of disagreement
+can be isolated experimentally.
+
+* Explicitly changing the first Sb Gaussian coefficient in PM3 from
+  −3.002028 to +3.002028 changes the SbH₃ nuclear repulsion in ORCA by
+  0.023843658232 Eh. The latter choice reproduces OpenMOPAC. This is a
+  parameter convention. The controls do not rank chemical accuracy.
+* For 15 gradients a frozen-density central difference at ±0.01 bohr
+  matches the ORCA printout to 7.69 × 10⁻⁸ Eh/bohr. With relaxation at
+  ±0.0001 bohr, the derivative instead matches Electrolites to
+  1.07 × 10⁻⁸. The two limits can differ by 1.04 × 10⁻⁴ Eh/bohr.
+* The [GeH₄ breathing scan](M6_NDDO.md#a-discontinuity-in-hydride-overlaps)
+  shows a discontinuity near a Slater integral expansion boundary.
+  Shrinking the central step from 10⁻³ to 10⁻⁶ bohr reverses the sign
+  (+0.20521 to −1.15706 Eh/bohr) in ORCA. Independent quadrature with a
+  converged exponential gives a smooth derivative. A change of Taylor
+  order in OpenMOPAC reproduces the jump to the available overlap
+  precision. ORCA's internal implementation remains unknown.
+
+[Archive](../benchmarks/data/nddo.json) · [Reproduction](../benchmarks/nddo.py) ·
+[Regression tests](../tests/test_nddo.py)
