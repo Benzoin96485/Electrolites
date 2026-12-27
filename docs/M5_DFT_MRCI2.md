@@ -4,6 +4,8 @@
 [variational DFT/MRCI solver and an ORCA file interface](M5_DFT_MRCI.md).
 ORCA 7 exports orbitals and integrals. The independent numerical reference
 for this perturbative extension is GRaCI.
+See [p-DFT/MRCI](M5_DFT_MRCI_PRUNED.md) for first-order importance
+selection and a variational calculation on retained configurations.
 
 ## Usage
 

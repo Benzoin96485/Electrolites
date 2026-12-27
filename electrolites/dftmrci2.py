@@ -103,7 +103,7 @@ def _contract(qr, c0, e0, diag, regularizer, regfac, maximum, backend):
     return tuple(cp.asnumpy(x) for x in result)
 
 
-def _external(data, configs, anchor, spin, param, max_det, backend, ref):
+def _external(data, configs, anchor, spin, param, max_det, backend, ref, *, densities=True):
     """Build only external CSF diagonals and couplings to reference CSFs."""
     from . import _dftmrci_links as links
 
@@ -128,6 +128,7 @@ def _external(data, configs, anchor, spin, param, max_det, backend, ref):
         ci._correction,
         ref,
         active,
+        densities=densities,
     )
     return diag, qr, phase, ci._Space(None, codes, u, csf_id, active, singles)
 

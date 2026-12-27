@@ -11,6 +11,8 @@ solver](../electrolites/dftmrci.py). It accepts the imported files or a
 native BHLYP calculation. The independent numerical comparison for that
 model uses GRaCI. For a perturbative alternative with a rectangular
 external-to-reference block, see [DFT/MRCI(2)](M5_DFT_MRCI2.md).
+[p-DFT/MRCI](M5_DFT_MRCI_PRUNED.md) uses that block for importance
+estimates, then diagonalizes a smaller variational Hamiltonian.
 
 ## Exchanging the ORCA 7 files
 

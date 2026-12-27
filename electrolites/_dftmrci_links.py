@@ -411,7 +411,7 @@ def _spin_diagonal(occ, spin, k, pf, u, diagonal, nc, internal):
     return energy
 
 
-def perturbative(occ, base, eps, eri, spin, param, correction, ref, active):
+def perturbative(occ, base, eps, eri, spin, param, correction, ref, active, *, densities=True):
     """Return Q diagonals and Q-to-reference couplings in matching CSF order."""
     phase, _ = _parity(ref, active, occ, base)
     nref = len(phase)
@@ -442,6 +442,8 @@ def perturbative(occ, base, eps, eri, spin, param, correction, ref, active):
     qr = sparse.vstack(slabs, format='csr').T.tocsr()
     _damp(qr.indptr, qr.indices, qr.data, csf_id, mean, param.p1, param.p2, nr)
     qr.eliminate_zeros()
-    singles = np.vstack((_one_body(a, b, len(base)), _one_body(b, a, len(base))))
+    singles = None
+    if densities:
+        singles = np.vstack((_one_body(a, b, len(base)), _one_body(b, a, len(base))))
     return (diag[nr:], qr, phase[ref.csf_id], np.column_stack((a[0], b[0])),
             u, csf_id, singles)
