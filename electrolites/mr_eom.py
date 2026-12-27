@@ -269,7 +269,16 @@ def _backend(n, algebra):
 
 
 def _integrals(
-    mc, frozen, selected=None, algebra="auto", *, history=0, iterative=(), newton=()
+    mc,
+    frozen,
+    selected=None,
+    algebra="auto",
+    *,
+    history=0,
+    iterative=(),
+    newton=(),
+    krylov=(),
+    krylov_space=48,
 ):
     c = _orbitals(mc, frozen) if selected is None else selected
     n = c.shape[1] - frozen
@@ -278,10 +287,10 @@ def _integrals(
     no = nc + na
     nv = n - no
     memory = _solver_memory(n, mc.mol.nao, no, na, algebra)
-    if newton:
+    if newton or krylov:
         from ._mr_eom_newton import workspace
 
-        memory += workspace(n, nc, no, newton)
+        memory += workspace(n, nc, no, newton, krylov, krylov_space)
     if history:
         # Largest packed residual, two history arrays, stacking and the
         # least-squares work arrays. No history spans multiple steps.
@@ -294,7 +303,7 @@ def _integrals(
         memory += 8 * 8 * history * size
     memory /= 1e6
     if not memory <= mc.max_memory:
-        kind = "rank-four and Newton" if newton else "rank-four"
+        kind = "rank-four and Newton" if newton or krylov else "rank-four"
         raise MemoryError(
             f"MR-EOM {algebra} {kind} array budget is {memory:.2f} MB for {n} MOs, "
             f"max_memory is {mc.max_memory} MB"
@@ -497,6 +506,8 @@ def kernel(
     u_vertex=None,
     diis_space=14,
     solver="diis",
+    krylov_space=48,
+    krylov_rtol=0.1,
     ci_solver="dense",
     ci_tol=1e-9,
     ci_max_cycle=100,
@@ -520,6 +531,14 @@ def kernel(
     Use 1 for plain Jacobi. A larger space can help slowly converging SXD.
     solver='diis' uses those updates. 'newton' takes full dense Newton
     steps and 'newton-line' minimizes the scaled residual on each ray.
+    'newton-krylov' applies the analytic tangent without the dense Jacobian
+    and minimizes the residual along the inexact step. krylov_space limits
+    the number of GMRES directions retained between restarts. krylov_rtol
+    caps the adaptive inner tolerance, either globally (default 0.1)
+    or by stage, e.g. {'SXD': 1e-6} to tighten only SXD. Use
+    'newton-krylov-cuda' for double-precision CuPy products and Arnoldi
+    vectors or 'newton-krylov-graph' for CUDA PyTorch with graph replay
+    in T and SXD. Nonlinear residuals and line minimizations run on CPU.
     Set e.g. solver={'T':'newton-line', 'SXD':'newton'} to override only
     selected iterative stages. Different choices can reach different roots.
     ci_solver="direct" replaces the final dense eigensolve with spin-projected
@@ -590,20 +609,50 @@ def kernel(
     order = tuple(_CLASSES)
     stages = order[: order.index(level) + 1]
     iterative = tuple(name for name in stages if not ccpt or name == "U")
-    methods = ("diis", "newton", "newton-line")
+    if (
+        not isinstance(krylov_space, Integral)
+        or isinstance(krylov_space, bool)
+        or krylov_space < 1
+    ):
+        raise ValueError("krylov_space must be a positive integer")
+    krylov_space = int(krylov_space)
+    methods = (
+        "diis",
+        "newton",
+        "newton-line",
+        "newton-krylov",
+        "newton-krylov-cuda",
+        "newton-krylov-graph",
+    )
     if isinstance(solver, dict):
         if not solver.keys() <= set(iterative):
             raise ValueError("solver keys must refer to iterative MR-EOM stages")
         options = solver
     else:
         if not isinstance(solver, str) or solver not in methods:
-            raise ValueError("solver must be 'diis', 'newton', 'newton-line' or a dict")
+            raise ValueError(f"solver must be one of {methods} or a dict")
         if not iterative and solver != "diis":
             raise ValueError("No iterative MR-EOM stage available for Newton")
         options = dict.fromkeys(iterative, solver)
     if any(not isinstance(v, str) or v not in methods for v in options.values()):
-        raise ValueError("solver values must be 'diis', 'newton' or 'newton-line'")
-    newton = tuple(name for name in iterative if options.get(name, "diis") != "diis")
+        raise ValueError(f"solver values must be one of {methods}")
+    newton = tuple(
+        name for name in iterative if options.get(name) in ("newton", "newton-line")
+    )
+    krylov = tuple(
+        name for name in iterative if options.get(name, "").startswith("newton-krylov")
+    )
+    if isinstance(krylov_rtol, dict):
+        if not krylov_rtol.keys() <= set(krylov):
+            raise ValueError("krylov_rtol keys must refer to Newton-Krylov stages")
+        limits = krylov_rtol
+    else:
+        limits = dict.fromkeys(stages, krylov_rtol)
+    if any(
+        not isinstance(v, Real) or isinstance(v, bool) or not 0 < v <= 0.1
+        for v in limits.values()
+    ):
+        raise ValueError("krylov_rtol must be in (0, 0.1]")
     history = min(int(diis_space), int(max_cycle) - 1)
     e, h, w = _integrals(
         mc,
@@ -611,8 +660,12 @@ def kernel(
         selection.mo_coeff if selection else None,
         algebra,
         history=history,
-        iterative=tuple(name for name in iterative if name not in newton),
+        iterative=tuple(
+            name for name in iterative if options.get(name, "diis") == "diis"
+        ),
         newton=newton,
+        krylov=krylov,
+        krylov_space=krylov_space,
     )
     n, nc = len(h), mc.ncore - frozen
     no = nc + mc.ncas
@@ -652,6 +705,8 @@ def kernel(
             sxd_equations,
             diis_space,
             options.get(name, "diis"),
+            krylov_space,
+            limits.get(name, 0.1),
         )
         steps.append(step)
         if name == "T":

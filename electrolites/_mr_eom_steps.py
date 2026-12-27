@@ -25,6 +25,8 @@ class Step:
     unprojected_residual: float | None = None
     solver: str = "diis"
     step_lengths: tuple[float, ...] = ()
+    linear_iterations: tuple[int, ...] = ()
+    linear_residuals: tuple[float, ...] = ()
 
 
 def _ekt(f, numerator, metric):
@@ -242,6 +244,8 @@ class Transform:
         sxd_equations="km",
         diis_space=14,
         solver="diis",
+        krylov_space=48,
+        krylov_rtol=0.1,
     ):
         g = self.g
         h = g.prepare(km)
@@ -284,7 +288,24 @@ class Transform:
         alternate = name == "SXD" and sxd_equations == "orca7"
         newton = None
         lengths = []
-        if iterative and solver != "diis":
+        krylov = iterative and solver.startswith("newton-krylov")
+        if krylov:
+            from ._mr_eom_krylov import Krylov, line_minimum
+
+            newton = Krylov(
+                self,
+                km,
+                name,
+                m1,
+                m2,
+                null,
+                alternate,
+                krylov_space,
+                tol,
+                rtol=krylov_rtol,
+                device=solver.removeprefix("newton-krylov").lstrip("-") or None,
+            )
+        elif iterative and solver != "diis":
             from ._mr_eom_newton import Newton, line_factor
 
             newton = Newton(self, km, name, m1, m2, null, alternate)
@@ -360,6 +381,8 @@ class Transform:
                     unprojected,
                     solver if iterative else "perturbative",
                     tuple(lengths),
+                    tuple(newton.iterations) if krylov else (),
+                    tuple(newton.errors) if krylov else (),
                 )
             if it == maxiter:
                 break
@@ -371,11 +394,15 @@ class Transform:
                 ds, dt = newton.step(one, two, residual)
                 delta = pack(ds, project(dt))
                 factor = 1.0
-                if solver == "newton-line":
+                if solver == "newton-line" or krylov:
                     trial = x + delta
                     one[m1], two[m2] = trial[:n1], trial[n1:]
                     _, _, a1, a2, _ = evaluate(g.partial)
-                    factor = line_factor(residual, newton.pack(a1, a2))
+                    end = newton.pack(a1, a2)
+                    if krylov:
+                        factor = line_minimum(residual, newton.slope, end)
+                    else:
+                        factor = line_factor(residual, end)
                     if factor < 1e-12:
                         raise RuntimeError(
                             f"MR-EOM {name} Newton search stalled (residual {err:.3g})"

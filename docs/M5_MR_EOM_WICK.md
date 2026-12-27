@@ -76,11 +76,25 @@ At iterative SXD the modified coefficient enters every solve. The
 reported `km_residual` is the maximum original residual at those same
 amplitudes. In CCPT the estimate is fixed, so changing the coefficient
 affects the subsequent operator only. None of these choices modifies
-T, T† or the EKT denominators. A comparison with the inverse expansion
-cited by [Huntington, chapter 3](https://uwspace.uwaterloo.ca/items/8e294187-eb41-43f8-8468-a1e8781952fd)
-in [Demel, Datta and Nooijen, Appendix A](https://doi.org/10.1063/1.4796523)
-is still needed. The numerical evidence does not identify how an
-external program generates its equations.
+T, T† or the EKT denominators. The inverse expansion cited by
+[Huntington, chapter 3](https://uwspace.uwaterloo.ca/items/8e294187-eb41-43f8-8468-a1e8781952fd)
+can be checked directly in
+[Demel, Datta and Nooijen, Appendix A](https://doi.org/10.1063/1.4796523).
+Equations (A1)–(A5) give the recursion from $WG=HW$. Expanding
+(A6)–(A9) to second order with the notation above gives
+
+$
+ \tfrac12 H\{Y^2\}-YHY+YYH-\tfrac12\{Y^2\}H=K_2.
+$
+
+This supports the full coefficient used by default. The simplification
+after (A9) to an ordinary nested commutator relies on the absence of
+contractions between the particular generators discussed there.
+[Nooijen (1996), Eqs. (19)–(20)](https://doi.org/10.1063/1.470988)
+also gives a projected equation consistent with this construction.
+Neither derivation establishes the extra subtraction used in our
+ORCA compatibility option. The numerical comparison constrains its
+effect on these observables and leaves the internal ORCA derivation open.
 
 ## Isolating the U contribution
 

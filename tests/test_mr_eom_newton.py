@@ -8,6 +8,7 @@ import pytest
 from benchmarks import mr_eom as base, mr_eom_spatial as wide, mr_eom_traces as traces
 from electrolites import mr_eom
 from electrolites._mr_eom_algebra import Algebra
+from electrolites._mr_eom_krylov import Krylov, line_minimum
 from electrolites._mr_eom_newton import Newton, line_factor
 from electrolites._mr_eom_steps import Transform, _masks, _pair_projector
 from electrolites._mr_eom_sxd import SXDQuadratic
@@ -82,11 +83,28 @@ def test_explicit_jacobian(algebra, name, threshold, alternate):
     np.testing.assert_array_equal(b, b.transpose(1, 0, 3, 2))
     assert np.count_nonzero(a[~masks[0]]) == np.count_nonzero(b[~masks[1]]) == 0
     jac = solver.jacobian(a, b)
+    iterative = Krylov(tr, km, name, *masks, null, alternate, 20)
+    action = iterative.tangent(a, b)
+    from electrolites._mr_eom_krylov_cuda import actions
+
+    device, pre, hold = actions(iterative, a, b, xp=np)
     # Central polarization of the explicit Fock-sector polynomial is
     # exact at arbitrary step lengths. No analytic tangent is reused.
     for z in rng.normal(size=(3, len(x))):
         exact = (residual(x + z) - residual(x - z)) / 2
         np.testing.assert_allclose(jac @ z, exact, atol=1e-11, rtol=0)
+        np.testing.assert_allclose(action(z), exact, atol=1e-11, rtol=0)
+        np.testing.assert_allclose(device(z), exact, atol=1e-11, rtol=0)
+        np.testing.assert_allclose(hold(z), iterative.frozen(z), atol=1e-12, rtol=0)
+        r1, r2 = solver.unpack(z)
+        ds, dt = tr.den.step(r1, project(r2), *masks, name)
+        expected = np.r_[
+            -ds[masks[0]], solver.scale * (r2 - project(r2) - project(dt))[solver.ix]
+        ]
+        np.testing.assert_allclose(
+            iterative.precondition(z), expected, atol=1e-10, rtol=0
+        )
+        np.testing.assert_allclose(pre(z), expected, atol=1e-10, rtol=0)
     if name == "T":
         for z in np.eye(len(x))[: solver.n1]:
             exact = (residual(x + z) - residual(x - z)) / 2
@@ -101,6 +119,7 @@ def test_quartic_search():
         t = line_factor(r, trial)
         x = (1 - t) * r + t * t * trial
         assert t > 0 and abs(x @ (-r + 2 * t * trial)) < 2e-12
+        assert line_minimum(r, -r, trial) == pytest.approx(t)
         for scale in [0, 0.01, 0.25, 1.0, 1.5, 3.0]:
             val = (1 - scale) * r + scale**2 * trial
             assert np.linalg.norm(x) <= np.linalg.norm(val) + 1e-14
@@ -111,6 +130,9 @@ def test_quartic_search():
     [
         ("newton", "explicit"),
         ("newton-line", "traced"),
+        ("newton-krylov", "spatial"),
+        ("newton-krylov", "explicit"),
+        ({"T": "newton-krylov", "SXD": "newton-krylov"}, "traced"),
         ({"T": "newton", "U": "newton-line"}, "spatial"),
     ],
 )
@@ -123,6 +145,10 @@ def test_solver_options(six, solver, backend):
         assert b.solver == expected
         assert len(b.step_lengths) == (b.iterations - 1 if expected != "diis" else 0)
         assert all(z > 0 for z in b.step_lengths)
+        count = b.iterations - 1 if expected == "newton-krylov" else 0
+        assert len(b.linear_iterations) == len(b.linear_residuals) == count
+        assert all(z > 0 for z in b.linear_iterations)
+        assert all(0 <= z < 0.101 for z in b.linear_residuals)
         if a.name == "T":
             assert (
                 b.omitted_pairs == a.omitted_pairs > 0 and b.unprojected_residual > 1e-5
@@ -208,3 +234,102 @@ def test_frozen_water_fci(basis):
         rows["odd"]["ref"], rows["ms1"]["ref"], atol=1e-6, rtol=0
     )
     assert rows["even"]["ref"][0] > 0.94 and rows["even"]["ref"][2] < 1e-4
+
+
+def test_quartic_inexact_directions():
+    rng = np.random.default_rng(331)
+    for i in range(20):
+        r, t, q = rng.normal(size=(3, 9))
+        slope = -r + 0.2 * t
+        if i == 0:
+            q = 0.0
+        alpha = line_minimum(r, slope, r + slope + q)
+        assert alpha > 0
+        x = r + alpha * (slope + alpha * q)
+        assert abs(x @ (slope + 2 * alpha * q)) < 2e-12
+        for b in np.linspace(0, 2, 40):
+            assert np.linalg.norm(x) <= np.linalg.norm(r + b * (slope + b * q)) + 1e-14
+
+
+def test_tangent_fallback_and_no_dense_jacobian(six, monkeypatch):
+    from electrolites import _mr_eom_krylov as kernels
+
+    def reject(*a, **kw):
+        pytest.fail("matrix-free solve attempted to build a dense Jacobian")
+
+    monkeypatch.setattr(Newton, "jacobian", reject)
+    kw = dict(level="T", solver="newton-krylov", tol=1e-10, algebra="spatial")
+    out = mr_eom.kernel(six, base.roots("H6"), **kw)
+    monkeypatch.setattr(kernels, "_chain", lambda *args: None)
+    again = mr_eom.kernel(six, base.roots("H6"), **kw)
+    np.testing.assert_allclose(out.e_tot, again.e_tot, atol=1e-11, rtol=0)
+    for step in (out.steps[0], again.steps[0]):
+        assert step.residual <= 1e-10
+        assert max(step.linear_residuals) <= 0.101
+
+
+def test_krylov_controls(six, monkeypatch):
+    kwargs = dict(solver="newton-krylov", algebra="spatial")
+    for space in [False, 0, 2.5, -1]:
+        with pytest.raises(ValueError, match="krylov_space"):
+            mr_eom.kernel(six, {0: 1}, krylov_space=space, **kwargs)
+    for rtol in [True, 0, np.nan, 0.11, {"X": 0.01}, {"SXD": -1}]:
+        with pytest.raises(ValueError, match="krylov_rtol"):
+            mr_eom.kernel(six, {0: 1}, krylov_rtol=rtol, **kwargs)
+    with pytest.raises(ValueError, match="krylov_rtol"):
+        mr_eom.kernel(
+            six, {0: 1}, krylov_rtol={"U": 1.0e-6}, solver={"T": "newton-krylov"}
+        )
+    with pytest.raises(MemoryError, match="Newton"):
+        monkeypatch.setattr(six, "max_memory", 0.001)
+        mr_eom.kernel(six, {0: 1}, **kwargs)
+    monkeypatch.setattr(six, "max_memory", 1000)
+
+    def failed(op, target, **kw):
+        return np.zeros_like(target), 1
+
+    monkeypatch.setattr("electrolites._mr_eom_krylov.gmres", failed)
+    with pytest.raises(RuntimeError, match="GMRES did not converge"):
+        mr_eom.kernel(six, {0: 1}, **kwargs)
+
+
+@pytest.mark.parametrize("limit", [1e-7, {"SXD": 1e-7}])
+def test_inner_tolerance(six, limit):
+    out = mr_eom.kernel(
+        six, base.roots("H6"), solver="newton-krylov", krylov_rtol=limit
+    )
+    for s in out.steps:
+        if s.name == "SXD" or not isinstance(limit, dict):
+            assert max(s.linear_residuals) < 1.01e-7
+        else:
+            assert max(s.linear_residuals) > 1e-7
+
+
+def test_krylov_ccpt_u(six):
+    kwargs = dict(algebra="spatial", ccpt=True, tol=1e-10)
+    out = mr_eom.kernel(six, base.roots("H6"), solver="newton-krylov", **kwargs)
+    assert [s.solver for s in out.steps] == [
+        "perturbative",
+        "perturbative",
+        "newton-krylov",
+    ]
+    ref = mr_eom.kernel(six, base.roots("H6"), solver="newton", **kwargs)
+    np.testing.assert_allclose(ref.e_tot, out.e_tot, atol=5e-10, rtol=0)
+
+
+def test_restarted_arnoldi_host():
+    from electrolites._mr_eom_krylov_cuda import solve
+
+    rng = np.random.default_rng(212)
+    h = np.eye(35) + 0.05 * rng.normal(size=(35, 35))
+    b = rng.normal(size=35)
+    target = np.linalg.solve(h, b)
+    x, steps, success = solve(lambda z: h @ z, b, 7, 1e-11, xp=np)
+    assert success and 7 < steps <= 28
+    np.testing.assert_allclose(x, target, atol=1e-10, rtol=0)
+    x, steps, success = solve(lambda z: h @ z, b, 2, 1e-11, xp=np, cycles=1)
+    assert not success and steps == 2
+    with pytest.raises(RuntimeError, match="breakdown"):
+        solve(np.zeros_like, b, 3, 1e-9, xp=np)
+    with pytest.raises(ValueError, match="nonzero"):
+        solve(lambda z: z, b * 0, 2, 1e-9, xp=np)

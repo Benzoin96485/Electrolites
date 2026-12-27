@@ -11,8 +11,8 @@ from scipy.linalg import solve
 from ._mr_eom_spatial import _plan
 
 
-def workspace(n, nc, no, stages):
-    """Additional bytes for the largest requested dense Jacobian step."""
+def workspace(n, nc, no, stages, krylov=(), space=48):
+    """Additional bytes for the largest requested dense or Krylov step."""
     v, a = n - no, no - nc
     count = {
         "T": v * no * (v * no + 3) // 2,
@@ -26,6 +26,12 @@ def workspace(n, nc, no, stages):
         m = count[name]
         extra = v * a**3 if name == "T" else 0
         size = max(size, 8 * (10 * m**2 + 6 * extra * m + 4 * n**4))
+    for name in krylov:
+        m = count[name]
+        k = min(space, m)
+        # Spatial index maps, partial blocks, right-preconditioned GMRES,
+        # rotations and fresh directions. No dense tangent in this mode.
+        size = max(size, 8 * (6 * n**4 + m * (k + 96) + 3 * k**2))
     return size
 
 
