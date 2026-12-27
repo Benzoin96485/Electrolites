@@ -113,8 +113,9 @@ def boys_response(mol, c_lmo, dc_transport, r, dr, tol=1e-9):
     n = c_lmo.shape[1]
     if n < 2:
         return dc_transport, dict(residual=0., null_rhs=0., nullity=0., stationary_residual=0.)
+    from .reference_cpu import boys_response_operator
     loc = lo.Boys(mol, c_lmo)
-    g, hop, _ = loc.gen_g_hop(np.eye(n))
+    g, hop, _ = boys_response_operator(loc)
     if np.max(np.abs(g)) > 1e-8:
         raise RuntimeError('Boys orbitals are not stationary enough for analytic response '
                            f'(residual={np.max(np.abs(g)):.3e}); use stationary_boys '

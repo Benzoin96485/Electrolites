@@ -146,6 +146,15 @@ parallel transport, with nullity and the projected-out source reported.
 An arbitrary singular-mode result must not be called a unique gradient
 of an orbital-dependent energy.
 
+The response code uses \(2g\) throughout, including the explicit
+differential, sparse Hessian and adjoint. PySCF's `Boys.gen_g_hop`
+uses \(2g\) or \(4g\) as its gradient depending on the release.
+A common factor cancels in a localization Newton step. In a response
+solve the right-hand side is computed independently, so the Hessian
+must use the same convention. `boys_response_operator` checks the
+curvature of two diagonal dipoles one unit apart and expresses the
+gradient, Hessian action and diagonal in the \(2g\) convention.
+
 The actual normalized PAOs are
 
 \[

@@ -250,8 +250,9 @@ def _boys(mol, c, lmo, s, r, name, diagnostics, minimum=None):
     # Use the same Newton operator as the energy localizer. Project any
     # continuous localization degeneracy, reporting the discarded source.
     from pyscf import lo
+    from .reference_cpu import boys_response_operator
     loc = lo.Boys(mol, lmo)
-    g, hop, diagonal = loc.gen_g_hop(np.eye(size))
+    g, hop, diagonal = boys_response_operator(loc)
     if max(abs(g)) > 1e-8 or max(abs(residual.v-g)) > 1e-8:
         raise RuntimeError(f'{name} Boys orbitals are not stationary')
     info = diagnostics[name] = dict(stationary_residual=float(max(abs(g))),

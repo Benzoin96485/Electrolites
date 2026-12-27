@@ -6,7 +6,7 @@ from pyscf import gto, lo, scf
 from electrolites.dlpno.local_boys import (
     LocalBoysResidualError, SparseBoysHessian, solve_projected_boys, constraint_dipole_density,
 )
-from electrolites.dlpno.reference_cpu import rebind
+from electrolites.dlpno.reference_cpu import boys_response_operator
 
 
 def test_default_boys_escapes_symmetric_occupied_saddle():
@@ -25,13 +25,67 @@ def test_default_boys_escapes_symmetric_occupied_saddle():
     assert np.min(np.abs(np.diag(v.T @ r[2] @ v))) > 3.
 
 
+def test_boys_response_cancels_a_pure_occupied_rotation():
+    """Rotating the input frame cannot move the stationary Boys orbitals."""
+    from electrolites.dlpno.orbital_response import boys_response
+    from electrolites.dlpno.orbital_adjoint import _boys_pullback
+    from electrolites.dlpno import reverse as ad
+    from electrolites.dlpno.open_orbitals import _boys
+
+    mol = gto.M(atom='He 0 0 -1; He 0 0 1', basis='sto-3g', verbose=0)
+    # By reflection symmetry, the Lowdin orbitals diagonalize the dipole.
+    s = mol.intor_symmetric('int1e_ovlp')
+    c = lo.orth.lowdin(s)
+    r = mol.intor_symmetric('int1e_r', comp=3)
+    dc = c @ np.array([[0., -1.], [1., 0.]])
+    dl, _ = boys_response(mol, c, dc, r, np.zeros_like(r))
+    np.testing.assert_allclose(dl, 0., atol=1e-12)
+
+    # A pure frame rotation must also vanish in each adjoint.
+    for radius in (None, 20.):
+        bar, _, _ = _boys_pullback(mol, c, r, np.eye(2), 0, 2, dc, radius)
+        assert abs(np.sum(bar*dc)) < 1e-12
+
+    frame = ad.Variable(c)
+    localized = _boys(mol, frame, c, ad.Variable(s), ad.Variable(r), 'domo', {})
+    bar, = ad.gradients(np.sum(localized*dc), [frame])
+    assert abs(np.sum(bar*dc)) < 1e-12
+
+
+def test_formaldehyde_t1_gradient_against_relocalized_energies():
+    """A small frozen-core case with appreciable Boys response."""
+    from electrolites.dlpno.local import LocalDLPNO
+
+    mol = gto.M(atom='O .60 0 0; C -.60 0 0; H -1.19 .94 0; H -1.19 -.94 0',
+                basis='sto-3g', verbose=0)
+
+    def driver(dx):
+        x = mol.atom_coords()
+        x[0, 0] += dx
+        m = mol.set_geom_(x, unit='Bohr', inplace=False)
+        mf = scf.RHF(m).density_fit().run(conv_tol=1e-13, conv_tol_grad=1e-10)
+        assert mf.converged
+        # Truncate the small virtual space, but use the same TNO cutoff
+        # on both sides of ties in the triplet energy ordering.
+        return LocalDLPNO(mf, triples='t1', frozen_core=True, verbose=0,
+                          MIN_PNOS=1, MIN_TNOS=1, T_CUT_PNO=1e-4, T_CUT_TNO=1e-4,
+                          T_CUT_TRACE=0., T_CUT_ENERGY=0.,
+                          T_CUT_TNO_STRONG_SCALE=10., T_CUT_TNO_WEAK_SCALE=10.,
+                          E_CONVERGENCE=1e-11, R_CONVERGENCE=1e-10, T_CUT_ITER=0.,
+                          LOCAL_CONVERGENCE=1e-12, MAXITER=150)
+
+    _, gradient = driver(0.).nuc_grad_method().energy_and_gradient()
+    h = 1e-4
+    fd = (driver(h).kernel() - driver(-h).kernel()) / (2*h)
+    assert abs(gradient[0, 0] - fd) < 1e-7
+
+
 def reference_action(dipoles):
     # The molecular integral is replaced, not the reference Hessian code.
     n = dipoles.shape[1]
     mol = gto.M(atom='He 0 0 0', basis='sto-3g', verbose=0)
     loc = lo.Boys(mol, np.eye(n))
-    generate = rebind(type(loc).gen_g_hop, dipole_integral=lambda mol, c: dipoles)
-    return generate(loc, np.eye(n))[1]
+    return boys_response_operator(loc, dipoles)[1]
 
 
 @pytest.mark.parametrize('stride', [1, 3])
