@@ -278,6 +278,122 @@ center, and bound the number of passes. Replay can still fail e.g. at a
 degeneracy or if an enlarged rank is unavailable. Use the same final
 snapshot for all columns of a numerical Hessian.
 
+## Common PAO pivots on a finite stencil
+
+A fixed PAO column set can become nearly singular on a displacement.
+Check the full stencil before running expensive gradients. Supply fresh
+drivers with converged RHF references, starting at the snapshot geometry.
+
+```python
+from electrolites.dlpno.pao_stencil import common_pivots
+from electrolites.dlpno.selection import evaluate
+
+center = at(0.)
+ref = evaluate(center).selection
+neighbors = [at(-h), at(h)]
+plan = common_pivots(center, ref, *neighbors, minimum=1.e-10)
+print(len(plan.changed), plan.worst_before, plan.worst_after)
+ref = plan.selection
+g = evaluate(center, ref, gradient=True).gradient
+energies = [evaluate(d, ref).energy for d in neighbors]
+```
+
+For each reference domain the score is the smallest eigenvalue of the
+normalized PAO overlap block, minimized over the supplied geometries.
+Keep the original columns when their score exceeds the requested floor.
+Otherwise try the pivoted Cholesky proposals from all samples, using the
+driver's `S_CUT`. Among proposals with the original rank take the one with
+the highest score. Raise `SelectionError` if no such proposal clears the
+floor. The floor must be at least 1e-12. Ordinary replay retains its own
+linear-dependence check.
+
+The planner checks orbital tracking and constructs PAO metrics without
+running the correlation solver. It changes only the selected pivot lists.
+A column change can alter the approximate subspace even at fixed rank.
+Recompute the center and **every** displacement with the returned selection.
+After any downstream rebuild check the new domains and ranks again. The
+candidate list is finite and gives no conditioning guarantee at untested
+geometries. For a Hessian, include displacements for every column in one
+plan.
+
+## Experimental interpolation of one CC PNO rank
+
+Use this diagnostic to isolate a known CC rank change between `low` and
+`low + 1`. Supply a CC selection containing one of the two ranks. The pair
+uses zero-based occupied labels in increasing order, including equal labels.
+Other discrete choices, including the upstream MP2 ranks, pair classes and
+triples selections, remain frozen.
+
+```python
+from electrolites.dlpno.pno_window import cc_pno_weight, interpolate_cc_pno
+
+# Example for the tuned H2 case in benchmarks/dlpno_selection_window.py
+opts = dict(reference=ref, pair=(0, 0), low=1, width=.02)
+probe = cc_pno_weight(center, **opts)
+print(probe.margins, probe.value)
+point = interpolate_cc_pno(center, gradient=True, **opts)
+a, b = [interpolate_cc_pno(d, **opts) for d in neighbors]
+fd = (b.energy - a.energy) / (2*h)
+```
+
+The probe stops after iterative local MP2. It recomputes the CC pair density
+and evaluates three dimensionless margins for keeping the next PNO. Here
+`r = low`, occupations are in decreasing order, `cut` includes diagonal and
+core scaling, and the retained fractions are evaluated in the leading
+`r`-dimensional space. The energy fraction uses the absolute projected pair
+energy divided by the absolute full pair energy.
+
+```text
+m_occ    = abs(occ[r]) / cut - 1
+m_trace  = (T_CUT_TRACE  - retained_trace_fraction)  / (1 - T_CUT_TRACE)
+m_energy = (T_CUT_ENERGY - retained_energy_fraction) / (1 - T_CUT_ENERGY)
+x(m)     = clip(0.5 + m / (2 width), 0, 1)
+q(m)     = x(m)^3 (10 - 15 x(m) + 6 x(m)^2)
+w        = 1 - product(1 - q(m))
+```
+
+A positive margin favors retention. Disabled fraction criteria are omitted.
+The occupation cutoff must be positive, fraction targets lie in [0, 1),
+and the relative half-width lies in (0, 1). The lower rank must satisfy
+`MIN_PNOS` and both ranks must be available without splitting a degenerate
+subspace. A 1% half-width on a retained-energy target of 0.99 corresponds
+to 0.0001 in the retained fraction.
+
+Inside the window the code solves **two complete coupled problems**,
+each at a fixed rank. At saturation only the active branch is solved and
+the unused endpoint energy is `None`. The gradient includes the response
+of the weight through the MP2 amplitudes, orbitals and integrals. Its
+adjoint uses a constant seed scaling that is undone on the result.
+
+```text
+E = E_low + w (E_high - E_low)
+g = (1 - w) g_low + w g_high + (E_high - E_low) grad(w)
+```
+
+Omitting the final term generally breaks the energy derivative. Keeping
+it can produce a large gradient contribution that scales inversely with
+the width at a crossing. Check against an independent accuracy reference
+as well as finite differences. A change in the upstream MP2 rank can
+take the weight directly from zero to one. This conditional interpolation
+does not smooth that change or resolve simultaneous switches. For routine
+finite differences prefer a common selection for the full stencil.
+
+Run the small CPU example with the package on the Python path. The first
+step spans the tuned hard boundary. The second resolves the derivative
+near the center of the window.
+
+```bash
+python benchmarks/dlpno_selection_window.py
+python benchmarks/dlpno_selection_window.py --step 5e-6
+```
+
+For a neutral closed-shell XYZ geometry, use
+`--xyz molecule.xyz --basis cc-pvdz --atom 2 --axis y --pivots-only`
+to plan columns on one three-point stencil. The example computes an initial
+CCSD(T1) energy to obtain the reference selection. Replace `--pivots-only`
+with `--pair I J --low R` to evaluate a known adjacent rank boundary.
+Atom numbers start at one and pair labels start at zero.
+
 ## Experimental regular T0 interpolation
 
 ```python

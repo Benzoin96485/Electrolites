@@ -274,7 +274,7 @@ class LocalGradients:
         result._response_restart = arrays['local_force']
         return result
 
-    def _finish_response(self, base, atoms, local_force, reference):
+    def _finish_response(self, base, atoms, local_force, reference, *, include_hf=True):
         if reference is not None:
             t = time.perf_counter()
             reference.prepare_force_contractions()
@@ -285,7 +285,10 @@ class LocalGradients:
         self._record('orbital_contraction', t)
         t = time.perf_counter()
         mf = validate_reference(base)
-        hf_force = mf.nuc_grad_method().kernel() if reference is None else reference.hf_gradient()
+        if include_hf:
+            hf_force = mf.nuc_grad_method().kernel() if reference is None else reference.hf_gradient()
+        else:
+            hf_force = np.zeros_like(orbital_force)
         self._record('hf_gradient', t)
         self.components = dict(hf=hf_force[atoms], local_ri=local_force[atoms], orbital=orbital_force[atoms])
         self.de = sum(self.components.values())
@@ -328,7 +331,10 @@ class LocalGradients:
                 return self._kernel(atmlst)
         return self._kernel(atmlst)
 
-    def _kernel(self, atmlst=None):
+    def _kernel(self, atmlst=None, *, mp2_observable=None):
+        if mp2_observable is not None and (self.level != 'mp2' or self.response_checkpoint is not None
+                                           or self._response_restart is not None):
+            raise ValueError('An MP2 observable requires a fresh MP2 adjoint without restart')
         base = self.base
         if self._response_restart is not None:
             atoms = list(range(base.mol.natm)) if atmlst is None else list(atmlst)
@@ -348,7 +354,7 @@ class LocalGradients:
             if base.solver is None:
                 base.kernel()
             base = base.solver
-        shared_forward = getattr(self, '_shared_forward', False)
+        shared_forward = mp2_observable is not None or getattr(self, '_shared_forward', False)
         if shared_forward:
             # Set up reference orbitals, supports and integral envelopes once.
             # The following tracked kernel supplies both energy and gradient.
@@ -408,6 +414,10 @@ class LocalGradients:
         self._record('energy_graph', t)
         t = time.perf_counter()
         primitive_statistics = provider.statistics()['blocks']
+        # A scalar observable of the converged local MP2 amplitudes can
+        # reuse the same implicit and orbital response without the HF force.
+        if mp2_observable is not None:
+            state.e['lmp2'] = mp2_observable(state)
         bars = state.densities(release_graph=True, release_inputs=True)
         amplitude_info = state.diagnostics
         self._record('amplitude_adjoint', t)
@@ -457,6 +467,7 @@ class LocalGradients:
             self.diagnostics['response_checkpoint'] = save_response_checkpoint(
                 self.response_checkpoint, self, base, local_force)
             self._record('response_checkpoint', t)
-        return self._finish_response(base, atoms, local_force, reference)
+        return self._finish_response(base, atoms, local_force, reference,
+                                     include_hf=mp2_observable is None)
 
     run = kernel

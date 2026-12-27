@@ -397,3 +397,169 @@ def test_gpu_pair_promotion_matches_cpu(pair_driver, gpu_driver):
     gpu = evaluate(pair_driver(0., gpu_driver), device.selection, gradient=True,
                    gradient_options=dict(backend='cupy', checkpoint_pnos=True, triples_backend='cupy'))
     np.testing.assert_allclose(gpu.gradient, cpu.gradient, rtol=0., atol=2.e-8)
+
+
+@pytest.mark.parametrize('criterion', ('occupation', 'trace', 'energy', 'combined'))
+def test_cc_rank_window_includes_weight_response(criterion):
+    from electrolites.dlpno.pno_window import cc_pno_weight, interpolate_cc_pno
+
+    def at(t):
+        obj = hydrogen(t)
+        if criterion != 'occupation':
+            # Set one or both retained-fraction criteria near equality for
+            # rank one, with the occupation criterion inactive.
+            obj.opt.update(T_CUT_PNO=.1,
+                           T_CUT_TRACE=.73835 if criterion in ('trace', 'combined') else 0.,
+                           T_CUT_ENERGY=.72240 if criterion in ('energy', 'combined') else 0.)
+        return obj
+
+    obj = at(0.)
+    ref = evaluate(obj).selection
+    h = 5.e-6
+    options = dict(reference=ref, pair=(0, 0), low=1, width=.02)
+    point = interpolate_cc_pno(obj, gradient=True, **options)
+    assert not obj.e and not hasattr(obj, 'orb')
+    assert .4 < point.weight.value < .85
+    assert abs(point.high_energy - point.low_energy) > 1.e-5
+    assert abs(point.weight.gradient[1, 2]) > 1.
+    w = cc_pno_weight(obj, **options)
+    assert point.weight.value == pytest.approx(w.value, abs=1.e-9)
+    left, right = (interpolate_cc_pno(at(t), **options) for t in (-h, h))
+    assert abs((right.energy-left.energy)/(2*h) - point.gradient[1, 2]) < 3.e-7
+    assert abs((right.weight.value-left.weight.value)/(2*h) - point.weight.gradient[1, 2]) < 5.e-5
+    np.testing.assert_allclose(point.gradient.sum(axis=0), 0., atol=1.e-9)
+
+
+def test_cc_rank_window_edges_and_guards():
+    from electrolites.dlpno.pno_window import cc_pno_weight, interpolate_cc_pno
+
+    obj = hydrogen(0.)
+    ref = evaluate(obj).selection
+    for t, expected in ((-.005, 1.), (.005, 0.)):
+        z = interpolate_cc_pno(hydrogen(t), ref, (0, 0), 1, width=.001, gradient=True)
+        assert z.weight.value == expected
+        assert (z.low_energy is None) == bool(expected)
+        assert (z.high_energy is None) != bool(expected)
+        hard = evaluate(hydrogen(t), ref, gradient=True, refresh=True)
+        assert z.energy == pytest.approx(hard.energy, abs=1.e-10)
+        np.testing.assert_allclose(z.gradient, hard.gradient, atol=1.e-9, rtol=0.)
+    for bad in (-1., 0., 1., np.nan):
+        with pytest.raises(ValueError, match='width'):
+            cc_pno_weight(obj, ref, (0, 0), 1, width=bad)
+    with pytest.raises(SelectionError, match='target pair'):
+        cc_pno_weight(obj, ref, (0, 1), 1, width=.1)
+    with pytest.raises(ValueError, match='integer pair'):
+        cc_pno_weight(obj, ref, (1, 0), 1, width=.1)
+    with pytest.raises(SelectionError, match='target pair'):
+        cc_pno_weight(obj, ref, (0, 0), 3, width=.1)
+
+
+def test_same_rank_pao_candidates_need_to_work_everywhere():
+    from electrolites.dlpno.pao_stencil import _common_columns
+
+    # Both rank-two candidate sets work at the center, one is nearly
+    # singular at a neighbor. S is a normalized Gram matrix.
+    def metric(x):
+        a = np.array([[1., 0.], [np.cos(x), np.sin(x)], [0., 1.]])
+        return a @ a.T
+
+    blocks = [metric(.6), metric(1.e-7)]
+    proposed, before, after = _common_columns(blocks, (0, 1, 2), [0, 1], 1.e-8, 1.e-6)
+    assert proposed == [0, 2] and before < 1.e-12 and after > .99
+    with pytest.raises(SelectionError, match='same-rank'):
+        _common_columns(blocks, (0, 1, 2), [0, 1, 2], 1.e-8, 1.e-6)
+
+
+def test_common_pivots_replay_whole_water_stencil():
+    from electrolites.dlpno.pao_stencil import common_pivots
+
+    m = water('t1').mol
+
+    def at(delta):
+        x = m.atom_coords()
+        x[1, 1] += delta
+        return driver(m.set_geom_(x, unit='Bohr', inplace=False), triples='t1')
+
+    c = at(0.)
+    ref = evaluate(c).selection
+    d = ref._decode()
+    key = next(k for k in d['choices'] if k.startswith('pivots/'))
+    d['choices'][key] = list(range(len(d['choices'][key])))
+    poor = Selection(json.dumps(d))
+    h = .0001
+    left, right = at(-h), at(h)
+    result = common_pivots(c, poor, left, right, minimum=.1)
+    assert result.changed == (key,)
+    assert result.worst_before < .1 < result.worst_after
+    assert result.selection._decode()['choices'] == ref._decode()['choices']
+    noop = common_pivots(c, result.selection, right, left, minimum=.1)
+    assert not noop.changed and noop.selection == result.selection
+    g = evaluate(c, result.selection, gradient=True)
+    fd = (evaluate(right, result.selection).energy-evaluate(left, result.selection).energy)/(2*h)
+    assert abs(fd-g.gradient[1, 1]) < 2.e-7
+    with pytest.raises(ValueError, match='minimum'):
+        common_pivots(c, ref, left, minimum=0.)
+    with pytest.raises(SelectionError, match='First driver'):
+        common_pivots(left, ref, c)
+    with pytest.raises(SelectionError, match='settings'):
+        common_pivots(c, ref, hydrogen(0.))
+
+
+def test_gpu_pno_window_and_pivot_plan(gpu_driver):
+    from electrolites.dlpno.pao_stencil import common_pivots
+    from electrolites.dlpno.pno_window import interpolate_cc_pno
+
+    ref = evaluate(hydrogen(0.)).selection
+    plan = common_pivots(hydrogen(0., gpu_driver), ref, hydrogen(.0002, gpu_driver))
+    assert plan.selection == ref
+    args = dict(reference=ref, pair=(0, 0), low=1, width=.02)
+    gpu = interpolate_cc_pno(hydrogen(0., gpu_driver), **args)
+    cpu = interpolate_cc_pno(hydrogen(0.), **args)
+    assert abs(gpu.energy-cpu.energy) < 1.e-9
+    assert abs(gpu.weight.value-cpu.weight.value) < 1.e-7
+
+
+def test_cc_rank_window_t1_off_diagonal_pair():
+    from electrolites.dlpno.pno_window import interpolate_cc_pno
+
+    mol = water('t1').mol
+
+    def at(dx):
+        xyz = mol.atom_coords()
+        xyz[1, 1] += dx
+        displaced = mol.set_geom_(xyz, unit='Bohr', inplace=False)
+        # Place the sixth occupation of pair (0, 1) inside the window.
+        return driver(displaced, triples='t1', T_CUT_TRACE=0., T_CUT_ENERGY=0.,
+                      T_CUT_PNO=8.5734e-6, MIN_PNOS=1)
+
+    center = at(0.)
+    ref = evaluate(center).selection
+    options = dict(reference=ref, pair=(0, 1), low=5, width=.05)
+    mixed = interpolate_cc_pno(center, gradient=True, **options)
+    assert .4 < mixed.weight.value < .6
+    assert abs(mixed.high_energy - mixed.low_energy) > 1.e-8
+    h = 1.e-5
+    left, right = (interpolate_cc_pno(at(x), **options) for x in (-h, h))
+    fd = (right.energy-left.energy)/(2*h)
+    assert abs(fd-mixed.gradient[1, 1]) < 3.e-7
+    assert abs((mixed.high_energy-mixed.low_energy)*mixed.weight.gradient[1, 1]) > 1.e-6
+
+
+def test_cc_rank_window_requires_isolated_orbital():
+    from types import SimpleNamespace
+
+    from electrolites.dlpno.pno_window import _scores
+
+    opt = dict(T_CUT_PNO=.01, MIN_PNOS=1, T_CUT_TRACE=0., T_CUT_ENERGY=0.)
+    pair = (0, 1)
+    state = SimpleNamespace(opt=opt, ncore_scale=0, pl=SimpleNamespace(ij={pair: 0}),
+                            K=[np.eye(3)], T=[np.diag([1., .25, .25])])
+    # Either the lower or upper retained subspace would split a doublet.
+    for low in (1, 2):
+        with pytest.raises(SelectionError, match='degenerate'):
+            _scores(state, pair, low)
+    with pytest.raises(SelectionError, match='outside'):
+        _scores(state, pair, 3)
+    state.opt['T_CUT_PNO'] = 0.
+    with pytest.raises(ValueError, match='positive finite'):
+        _scores(state, pair, 1)
