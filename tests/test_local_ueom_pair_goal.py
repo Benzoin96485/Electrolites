@@ -10,6 +10,7 @@ from benchmarks.local_uee_pair_external import _reference
 from benchmarks.local_ueom_pair_goal import POLICY, WINDOW
 from electrolites import local_uee_pair as ee, local_ueom_pair_dyson as dy
 from electrolites import _local_ueom_pair_goal as source
+from electrolites._local_eom_goal import _rank
 from electrolites._local_uee_pair_refine import Select, _modes
 from electrolites import local_ueom_pair_goal as goal
 from electrolites import local_ueom_pair_response as response
@@ -281,7 +282,7 @@ def test_tied_activation_and_dimension_limits():
 def test_numerical_null_modes():
     for e in [0., 3e-15]:
         z = np.diag([e, e, 0., 0.])
-        assert np.count_nonzero(source._rank(z, np.eye(4), .01)) == 0
+        assert np.count_nonzero(_rank(z, np.eye(4), .01)) == 0
         modes, mass = _modes(z[None], np.empty((4, 0)), 1, tie_tol=.9)
         assert modes.shape == (4, 0) and not mass.size
     # The first two are tied. A zero and an exceedingly small relative
@@ -290,7 +291,7 @@ def test_numerical_null_modes():
     m, a = _modes(x[None], np.empty((4, 0)), 4, tie_tol=1e-8)
     assert m.shape == (4, 2)
     assert_allclose(a, [4e8, 4e8], atol=1e-13, rtol=0.)
-    assert np.linalg.matrix_rank(source._rank(x, np.eye(4), .01)) == 2
+    assert np.linalg.matrix_rank(_rank(x, np.eye(4), .01)) == 2
 
 
 def test_physical_double_degeneracy():

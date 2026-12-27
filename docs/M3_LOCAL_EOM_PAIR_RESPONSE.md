@@ -1,11 +1,11 @@
-# Estimating the Lambda truncation error in RHF pair Dyson orbitals
+# Estimating the Lambda truncation error in RHF pair Dyson orbitals and singlet strengths
 
 [External response](../electrolites/local_eom_pair_response.py) · [Pair contractions](../electrolites/_local_eom_pair_lambda.py) · [Tests](../tests/test_local_eom_pair_response.py) · [Numerics](../benchmarks/data/local_eom_pair_response.json)
 
 A small [projected Lambda residual](M3_LOCAL_EOM_PAIR_DYSON.md)
 can coexist with appreciable errors in a Dyson orbital. This optional
 model estimates the missing ground-bra contribution at fixed \(T\)
-and fixed charged roots. It also lets the solver choose virtuals by
+and fixed charged or neutral singlet roots. It also lets the solver choose virtuals by
 estimated Lambda amplitudes. The basic solver still uses unscaled
 residuals and reports its original properties.
 The [unrestricted variant](M3_LOCAL_UEOM_PAIR_RESPONSE.md) works in
@@ -36,7 +36,7 @@ print(path.converged, [x.matvecs for x in path.steps])
 result = response.estimate(path.steps[-1], ip, ea, mode='projected')
 ```
 
-Both functions accept one or more sets of IP or EA roots in any
+Both functions accept one or more sets of IP, EA or singlet EE roots in any
 order. The additional solve is shared across them all. `solve`
 also shares the retained operator and streams the full residual
 only once. `estimate` builds the operator again from a saved
@@ -44,6 +44,41 @@ bra. It can use a different backend. Projected actions support
 `backend='gpu'` within the [EE cache budget](M3_LOCAL_EE_PAIR.md).
 Setup, omitted rows, GMRES control and property contractions remain
 on the host.
+
+## Neutral singlet transitions
+
+Pass paired left and right neutral roots in any position. Charged
+and neutral transitions can share the same Lambda solve and induced
+correction. For example, with the reference and IP roots above,
+
+```python
+from electrolites import local_ee_pair as ee
+
+p = ee.Problem(ref, mode="projected")
+roots = p.solve(p.local_space(), 2, left=True)
+out = response.solve(ref, ip, roots, mode="projected")
+change = out.shifts[1]
+print(change.original.f, change.external.f, change.corrected.f)
+print(change.strength_shift, out.full_residual, out.response_residual)
+```
+
+Each neutral result carries the scalar overlap `r0`, both spin-summed
+transition densities, both electronic moments and the signed oscillator
+strength. The three fields use the original bra, the external correction
+alone added to it, and both the external and induced retained responses.
+Recompute the scalar overlap in each contraction. The returned
+`strength_shift` is a finite difference of strengths with the same
+EOM roots. `out.induced_lambda` uses the restricted pair metric.
+No individual intensity is invariant to a change of basis in a
+degenerate subspace.
+
+[The neutral tests](../tests/test_local_ee_pair_response.py) use
+explicit determinant fields, an independent closed-shell limit of the
+unrestricted response, omitted pairs and nonstationary ground amplitudes.
+They check reciprocal rescaling of left and right roots, origin changes
+and zero shift in the complete Lambda space. This extends the response
+estimator. Property-guided selection remains available in the
+[unrestricted implementation](M3_LOCAL_UEOM_PAIR_GOAL.md).
 
 ## Equations
 

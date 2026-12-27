@@ -19,12 +19,30 @@ The physical approximations remain the supplied DLPNO reference,
 the choice of weak-pair completion, and the projected excitation
 space. The independent choice of excitation domains is important.
 The inherited ground-state PNOs can give poor IP or EA results.
-Detailed excited-state selections and screening prescriptions from
-the Dutta [IP](https://doi.org/10.1063/1.5029470) and
-[EA](https://doi.org/10.1063/1.5089637) papers await verification
-against their full texts. Treat this as a specified projection with
-a convergence check. Equal thresholds in ORCA and Electrolites do
-not imply equal projected matrices.
+### Comparison with the original closed-shell formulations
+
+* [Dutta et al., IP, section II C](https://doi.org/10.1063/1.5029470),
+  Eqs. (19)–(20), restrict the 2h1p sector to strong pairs and connect
+  different PNO frames by overlap matrices. Here the initial IP space
+  follows the strong-pair list. The projected action can be checked
+  by applying the full fixed-T operator and projecting its result.
+* [Dutta et al., EA, sections II B–C](https://doi.org/10.1063/1.5089637),
+  Eqs. (31)–(34), keep the bare Fock term in the complete canonical
+  virtual space. The paper distinguishes tighter singles PNOs from
+  diagonal doubles PNOs, including two sets of three-external integrals.
+  Here the 1p block is complete. The two particle legs in the initial
+  2p1h space use the available diagonal-pair frames. The projected
+  dressing does not assume the paper's separate integral truncations.
+* [Dutta et al., bt-PNO](https://doi.org/10.1063/1.4958734), Eqs. (11)–(12),
+  transform the singles and doubles via PAOs and AOs into the virtual
+  MO basis and use semicanonical MP2 for weak pairs. The formulas below
+  combine the transforms and state exactly how *all* missing pairs are
+  handled here. The zero-fill option is a separate control.
+
+These comparisons establish which approximations coincide. Numerical
+equivalence at a common threshold and the original asymptotic scaling
+remain unverified. The supplementary benchmark tables are external
+targets. No values from them were used to fit the projection.
 
 ## Usage
 

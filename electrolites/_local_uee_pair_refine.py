@@ -3,12 +3,6 @@ import numpy as np
 
 from ._local_uee_pair_global import _weights
 from ._local_uee_pair_space import Space
-from ._local_eom_space import _integer
-
-
-def check_size(space, max_size):
-    if max_size is not None and _integer(max_size, 'max_size') < space.size:
-        raise ValueError('max_size is smaller than the starting Lambda space')
 
 
 def _modes(x, q, limit, tie_tol=None):

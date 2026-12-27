@@ -58,7 +58,7 @@ def _strip(space, row):
     return x[0], panel
 
 
-def _gamma(t, doubles, left, lam):
+def _gamma(t, doubles, left, lam, extra=None):
     """Unsymmetrized spin-summed one-body density in the PySCF convention."""
     no, nv = t.shape
     oo = np.zeros((no, no))
@@ -70,18 +70,21 @@ def _gamma(t, doubles, left, lam):
         oo += ein('iab,jab->ij', u, theta)
         vv += ein('ica,icb->ab', theta, u)
         z[k] += ein('mae,me->a', theta, left)
+    if extra is not None:
+        oo += extra[0]
+        vv += extra[1]
     z -= oo.T @ t+t @ vv.T
     return 2*np.block([[-left @ t.T-oo, left], [z.T, t.T @ left+vv]])
 
 
-def _products(h, space, right, left, lam_space, lam, r0):
+def _products(h, space, right, left, lam_space, lam, r0, extra=None):
     t, v = h.t, h.t.shape[1]
     base = np.zeros((sum(t.shape),)*2)
     base[len(t):, :len(t)] = 2*t.T
     l1, l2 = _strip(lam_space, lam)
     transform = block_diag(h.u, np.eye(v))
     fwd, rev = [], []
-    for y, x, c in zip(right, left, r0):
+    for k, (y, x, c) in enumerate(zip(right, left, r0)):
         a, b = _strip(space, y)
         z = np.empty_like(t)
         for i in range(len(t)):
@@ -89,13 +92,24 @@ def _products(h, space, right, left, lam_space, lam, r0):
             z[i] = ein('jab,jb->a', 2*d-d.swapaxes(1, 2), a)
         # The CCSD density is at most quadratic in T. Its odd part under
         # T -> T +/- R gives the exact derivative along R.
-        plus = _gamma(t+a, lambda i: h.d[i]+b(i), l1, l2)
-        minus = _gamma(t-a, lambda i: h.d[i]-b(i), l1, l2)
-        g = .5*(plus-minus)+_gamma(t, h.d.row, z+c*l1, lambda i: c*l2(i))-base
-        k = _gamma(t, h.d.row, *_strip(space, x))-base
+        inc_pos = inc_neg = inc_ground = None
+        if extra is not None:
+            z += extra.z[k]
+            inc_pos, inc_neg, inc_ground = extra.blocks(k, c)
+        plus = _gamma(t+a, lambda i: h.d[i]+b(i), l1, l2, inc_pos)
+        minus = _gamma(t-a, lambda i: h.d[i]-b(i), l1, l2, inc_neg)
+        g = .5*(plus-minus)+_gamma(t, h.d.row, z+c*l1, lambda i: c*l2(i), inc_ground)-base
+        reverse = _gamma(t, h.d.row, *_strip(space, x))-base
         fwd.append(transform @ g @ transform.T)
-        rev.append(transform @ k @ transform.T)
+        rev.append(transform @ reverse @ transform.T)
     return np.stack(fwd), np.stack(rev)
+
+
+def _moments(cc, energies, a, b):
+    mo = cc.mo_coeff[:, cc.get_frozen_mask()]
+    dip = -mo.T @ cc.mol.intor_symmetric('int1e_r', comp=3) @ mo
+    p, q = (ein('xpq,kqp->kx', dip, dm) for dm in (a, b))
+    return p, q, 2/3*energies*np.sum(p*q, axis=1)
 
 
 def absorption(problem, roots, tol, max_cycle, *, physical=False, bra=None, check_full=False):
@@ -130,10 +144,6 @@ def absorption(problem, roots, tol, max_cycle, *, physical=False, bra=None, chec
     res = problem.action(space, roots.left, left=True)-roots.energies[:, None]*roots.left
     err = np.linalg.norm(space.metric(res, inverse=True), axis=1)/np.linalg.norm(left, axis=1)
     a, b = _products(h, space, roots.right, left, lam_space, lam, r0)
-    cc = problem.reference.cc
-    mo = cc.mo_coeff[:, cc.get_frozen_mask()]
-    dip = -mo.T @ cc.mol.intor_symmetric('int1e_r', comp=3) @ mo
-    p, q = (ein('xpq,kqp->kx', dip, dm) for dm in (a, b))
-    f = 2/3*roots.energies*np.sum(p*q, axis=1)
+    p, q, f = _moments(problem.reference.cc, roots.energies, a, b)
     result = left, err, lam, error, singles, r0, a, b, p, q, f
     return BraAbsorption(*result, bra) if physical else bt_eom.Absorption(*result)
