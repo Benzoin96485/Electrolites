@@ -219,7 +219,9 @@ class TriplesGPU:
         mm = m[:, :, None] * m[:, None, :]
         St = S_d[gi[:, :, None], gi[:, None, :]] * mm
         Ft = F_d[gi[:, :, None], gi[:, None, :]] * mm
-        X, keep = orthonormal_domain(St, npao, opt['S_CUT'], getattr(self, 'PAO_ORTHO', 'pivchol'))
+        selection = getattr(self, '_selection', None)
+        X, keep = orthonormal_domain(St, npao, opt['S_CUT'], getattr(self, 'PAO_ORTHO', 'pivchol'),
+                                     selection, idx)
         Z = self._projection_source(S_d, gi, m, X)
         Dt = cp.zeros((b, Pv, Pv))
         tr = trip[ch]
@@ -240,6 +242,10 @@ class TriplesGPU:
                      & (cp.arange(Pv)[None, :] < nkeep[:, None]), axis=1)
         nkeep, cnt = nkeep.get(), cnt.get()
         nfin = np.maximum(1, np.maximum(cnt, np.minimum(opt['MIN_TNOS'], nkeep)))
+        if selection is not None:
+            occupations = cp.asnumpy(occ)
+            for s, labels in enumerate(tr):
+                nfin[s] = selection.rank(self._tno_stage, labels, nfin[s], occupations[s, :nkeep[s]])
         Nt = int(nfin.max())
         cm = (cp.arange(Nt)[None, :] < cp.asarray(nfin)[:, None]).astype(cp.float64)
         Uq = cp.matmul(X, Vt[:, :, :Nt]) * cm[:, None, :]
@@ -254,6 +260,8 @@ class TriplesGPU:
         opt = self.opt
         mkn = opt['T_CUT_MKN_TRIPLES_PRE'] if prescreen else opt['T_CUT_MKN_TRIPLES']
         ria = [su.column_above(self.mkn, i, mkn) for i in range(self.n)]
+        if getattr(self, '_selection', None) is not None:
+            ria = self._selection.indices(f'ri/{mkn}', ria, self.mol.natm)
         return [np.unique(np.concatenate([ria[i], ria[j], ria[k]])) for (i, j, k) in self.trip]
 
     def triples_sparsity(self, prescreen):
@@ -550,7 +558,7 @@ class TriplesGPU:
         for r in (2, 1, 0):
             selected = [(t, u, key, f[occ, old])
                         for t, row in enumerate(connections) for key, u, occ, old in row
-                        if key[r] != tri[t, r] and abs(f[occ, old]) >= opt['F_CUT_T']]
+                        if key[r] != tri[t, r] and su.triples_coupled(self, occ, old, f[occ, old])]
             key = np.asarray([item[2] for item in selected], dtype=int).reshape(-1, 3)
             a1, a2, a3 = key[:, 0], key[:, 1], key[:, 2]
             case = np.select([(a1 <= a2) & (a2 <= a3), (a1 <= a3) & (a3 <= a2), (a2 <= a1) & (a1 <= a3),

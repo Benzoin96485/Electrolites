@@ -11,6 +11,7 @@ import numpy as np
 import cupy as cp
 from . import reverse as ad
 from .local_projection import projection_bars
+from .setup import mp2_coupled
 
 
 def host(x):
@@ -188,7 +189,7 @@ class SourcePlan:
                 for q,a,b,active in [(state.pl.ij[k,j],i,k,i!=k),(state.pl.ij[i,k],k,j,j!=k)]:
                     if q<0 or not active:continue
                     fi,weight=fentry(a,b)
-                    if abs(weight)<=state.opt['F_CUT']:continue
+                    if not mp2_coupled(state, a, b, weight):continue
                     key=(p,int(q))
                     if key not in unique:unique[key]=len(unique)
                     edges.append((p,int(q),fi,key))

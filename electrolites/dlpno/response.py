@@ -34,10 +34,12 @@ def _values(x):
     return x
 
 
-def orthocanonicalize(s, f, cut):
+def orthocanonicalize(s, f, cut, selection=None, domain=None):
     nrm = 1 / np.sqrt(np.diag(s))
     sn = s * nrm[:, None] * nrm[None, :]
     piv = sorted(su.pivoted_cholesky(_host(primal(sn)), cut))
+    if selection is not None:
+        piv = selection.pivots(domain, piv, primal(sn))
     e, u = eigh(sn[np.ix_(piv, piv)])
     x = Dual(array_module(s).zeros((len(s), len(piv))))
     x[piv] = u / np.sqrt(e)
@@ -203,10 +205,10 @@ class ResponseDLPNO(RefDLPNO):
             r = self.K[p] + (e[:, None] + e[None, :] - f[i, i] - f[j, j]) * self.T[p]
             for k in np.union1d(pl.neighbors(i), pl.neighbors(j)):
                 kj, ik = pl.ij[k, j], pl.ij[i, k]
-                if kj >= 0 and i != k and abs(f[i, k]) > self.opt['F_CUT']:
+                if kj >= 0 and i != k and su.mp2_coupled(self, i, k, f[i, k]):
                     s = self.S(p, kj)
                     r -= f[i, k] * (s @ self.T[kj] @ s.T)
-                if ik >= 0 and j != k and abs(f[k, j]) > self.opt['F_CUT']:
+                if ik >= 0 and j != k and su.mp2_coupled(self, k, j, f[k, j]):
                     s = self.S(p, ik)
                     r -= f[k, j] * (s @ self.T[ik] @ s.T)
             out[p], out[pl.ji[p]] = r, r.T
@@ -339,7 +341,10 @@ class ResponseDLPNO(RefDLPNO):
         keep = su.empty_mask_like(mask)
         self.de_lmp2_eliminated = 0.
         for p, (i, j) in enumerate(self.pl.pairs):
-            if abs(crude[p]) >= opt['T_CUT_PAIRS_MP2'] or i == j:
+            use = abs(crude[p]) >= opt['T_CUT_PAIRS_MP2'] or i == j
+            if getattr(self, '_selection', None) is not None:
+                use = self._selection.choose(f'pairs/keep/{i},{j}', bool(use))
+            if use:
                 keep[i, j] = True
             else:
                 self.de_lmp2_eliminated += crude[p]
@@ -348,6 +353,8 @@ class ResponseDLPNO(RefDLPNO):
         eij = self.lmp2_iterations()
         self.strong = np.array([bool(abs(eij[p]) >= opt['T_CUT_PAIRS']) or i == j
                                 for p, (i, j) in enumerate(self.pl.pairs)])
+        if getattr(self, '_selection', None) is not None:
+            self.strong = self._selection.mask('pairs/strong', self.strong)
         self.e['lmp2'] = self.e_lmp2 + self.de_lmp2_eliminated + self.de_dipole + self.de_pno_total
         if self.level == 'mp2':
             return self.e['lmp2']

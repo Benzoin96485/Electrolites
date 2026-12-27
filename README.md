@@ -284,6 +284,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 [DLPNO energy guide](docs/README_dlpno.md),
 [gradient usage and validation](docs/DLPNO_MULTIGPU_VALIDATED.md),
 [shared-forward API](docs/DLPNO_SHARED_FORWARD.md),
+[reference screening for finite differences](docs/DLPNO_SELECTION.md),
 [analytic derivation](docs/DLPNO_ANALYTIC_GRADIENT.md),
 [open-shell derivation and validation](docs/DLPNO_OPEN_GRADIENT.md),
 [local adjoint](docs/DLPNO_LOCAL_ADJOINT.md),

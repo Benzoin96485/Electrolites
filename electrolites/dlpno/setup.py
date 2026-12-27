@@ -67,7 +67,7 @@ def pivoted_cholesky(S, tol):
     return piv
 
 
-def orthocanonicalize(S, F, s_cut):
+def orthocanonicalize(S, F, s_cut, selection=None, domain=None):
     """Orthonormal, canonical combination of a (redundant) set of functions.
 
     Psi4 ``DLPNO::orthocanonicalizer``: normalise, partial (pivoted)
@@ -77,6 +77,8 @@ def orthocanonicalize(S, F, s_cut):
     Sn = S * nrm[:, None] * nrm[None, :]
     piv = pivoted_cholesky(Sn, s_cut)
     piv = sorted(piv)
+    if selection is not None:
+        piv = selection.pivots(domain, piv, Sn)
     e, U = np.linalg.eigh(Sn[np.ix_(piv, piv)])
     Xs = U / np.sqrt(e)
     X = np.zeros((S.shape[0], len(piv)))
@@ -392,15 +394,19 @@ class Domains:
     """LMO aux / PAO domains for one setting of (T_CUT_MKN, T_CUT_DO)."""
 
     def __init__(self, mkn_pops, doi_iu, t_cut_mkn, t_cut_do, bf_atom,
-                 atom_bfs, atom_ribfs):
+                 atom_bfs, atom_ribfs, selection=None):
         n = doi_iu.shape[0]
         self.lmo_riatoms = [column_above(mkn_pops, i, t_cut_mkn)
                             for i in range(n)]
+        if selection is not None:
+            self.lmo_riatoms = selection.indices(f'ri/{t_cut_mkn}', self.lmo_riatoms, len(atom_ribfs))
         self.lmo_ribfs = [np.concatenate([atom_ribfs[a] for a in at]).astype(int)
                           if len(at) else np.zeros(0, int)
                           for at in self.lmo_riatoms]
         self.lmo_paos = [contract_to_atoms(row_above(doi_iu, i, t_cut_do),
                                            bf_atom, atom_bfs) for i in range(n)]
+        if selection is not None:
+            self.lmo_paos = selection.indices(f'pao/{t_cut_do}', self.lmo_paos, len(bf_atom))
 
 
 def union(*lists):
@@ -489,6 +495,20 @@ def extended_domains(solver):
     return mask, dom
 
 
+def mp2_coupled(state, i, j, weight):
+    selection = getattr(state, '_selection', None)
+    if selection is not None:
+        return selection.mp2[i, j]
+    return abs(weight) > state.opt['F_CUT']
+
+
+def triples_coupled(state, i, j, weight):
+    selection = getattr(state, '_selection', None)
+    if selection is not None:
+        return selection.triples[i, j]
+    return abs(weight) >= state.opt['F_CUT_T']
+
+
 def select_triplets(solver, prescreen):
     """Select spatial triplets before spin expansion in either driver."""
     opt, pl = solver.opt, solver.pl
@@ -510,6 +530,11 @@ def select_triplets(solver, prescreen):
                 trip.append((i, j, k))
         solver.trip = trip
         solver.de_t_screened = 0.
+    elif getattr(solver, '_selection', None) is not None:
+        flags = [bool(abs(e) >= opt['T_CUT_TRIPLES_WEAK']) for e in solver.e_ijk]
+        keep = solver._selection.mask('triples/keep', flags)
+        solver.de_t_screened = sum(e for e, use in zip(solver.e_ijk, keep) if not use)
+        solver.trip = [t for t, use in zip(solver.trip, keep) if use]
     else:
         keep = [t for t, e in zip(solver.trip, solver.e_ijk)
                 if abs(e) >= opt['T_CUT_TRIPLES_WEAK']]

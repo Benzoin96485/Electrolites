@@ -227,7 +227,7 @@ def compute_doi(mol, cl, p, grid=(25, 50), blksize=4096, need_uv=True):
         np.sqrt(np.maximum(uv, 0)) if need_uv else None)
 
 
-def dipole_pair_energies(orb, doi_iu, t_cut_do_pre, s_cut, bf_atom, atom_bfs):
+def dipole_pair_energies(orb, doi_iu, t_cut_do_pre, s_cut, bf_atom, atom_bfs, selection=None):
     with orb.mol.with_common_orig((0., 0., 0.)):
         r = orb.mol.intor('int1e_r', comp=3)
     cl, p = orb.C_lmo, orb.C_pao
@@ -236,8 +236,10 @@ def dipole_pair_energies(orb, doi_iu, t_cut_do_pre, s_cut, bf_atom, atom_bfs):
     ds, es = [], []
     for i in range(orb.naocc):
         dom = su.contract_to_atoms(np.where(abs(doi_iu[i]) > t_cut_do_pre)[0], bf_atom, atom_bfs)
+        if selection is not None:
+            dom, = selection.indices(f'dipole/{i}', [dom], len(bf_atom))
         x, e = su.orthocanonicalize(orb.S_pao[np.ix_(dom, dom)],
-                                    orb.F_pao[np.ix_(dom, dom)], s_cut)
+                                    orb.F_pao[np.ix_(dom, dom)], s_cut, selection, dom)
         ds.append(lp[i][:, dom] @ x)
         es.append(e)
     energy, bound = np.zeros((orb.naocc, orb.naocc)), np.zeros((orb.naocc, orb.naocc))
