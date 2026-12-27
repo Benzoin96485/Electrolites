@@ -52,6 +52,12 @@ from ._nevpt2_multipole import (
     removal_pair,
 )
 from ._nevpt2_pairs import Equation, channels
+from ._nevpt2_ri_bounds import (
+    RIBoundBuilder,
+    RIBoundsOptions,
+    RIBoundsPlan,
+    RIClassBounds,
+)
 from ._nevpt2_states import RootEnergy, StateEnergies, root_vector, solve_states, unwrap
 
 __all__ = [
@@ -64,6 +70,9 @@ __all__ = [
     "DenominatorOptions",
     "DenominatorReport",
     "DyallDenominatorError",
+    "RIBoundsOptions",
+    "RIBoundsPlan",
+    "RIClassBounds",
     "dlpno_nevpt2_states",
     "canonical_ri_states",
     "RootEnergy",
@@ -139,6 +148,8 @@ class LocalNEVPT2Result:
     density: LocalDensity | None = field(default=None, repr=False)
     denominators: dict[str, DenominatorReport] = field(default_factory=dict, repr=False)
     e_screen: str = "bound"
+    ri_bounds: dict[str, RIClassBounds] = field(default_factory=dict)
+    ri_bounds_plan: RIBoundsPlan | None = None
 
     @property
     def reference_weight(self):
@@ -972,6 +983,7 @@ def dlpno_nevpt2(
     diis=None,
     density=None,
     denominators=None,
+    ri_bounds=None,
 ):
     """Local PC-NEVPT2 on a real restricted PySCF CASCI/CASSCF root.
 
@@ -1061,6 +1073,10 @@ def dlpno_nevpt2(
     The optional spin-string contraction uses additional host memory.
     denominators=DenominatorOptions() reports the retained preconditioner
     diagonals. Nonpositive diagonals are rejected in all local solvers.
+    ri_bounds=RIBoundsOptions() measures complete-space B and E residuals
+    for a fitted CAS and estimates intervals for the reported local class
+    energies minus complete RI-FIC with the same active metric and fit
+    of the CAS. No interval is given for an unresolved positive gap.
     """
     mc, batch = unwrap(mc)
     validate_denominators(denominators, canonical=False)
@@ -1143,6 +1159,11 @@ def dlpno_nevpt2(
     if min(thresh, pao_tol, conv_tol) == 0:
         raise ValueError("thresh, pao_tol and conv_tol must be positive")
     fit = getattr(mc, "with_df", None)
+    if ri_bounds is not None:
+        if not isinstance(ri_bounds, RIBoundsOptions):
+            raise TypeError("ri_bounds must be None or RIBoundsOptions")
+        if not isinstance(fit, df.DF):
+            raise ValueError("RI bounds require a fitted PySCF CAS reference")
     reuse = isinstance(fit, df.DF) and auxbasis is None and not t_cut_mkn
     if ri_storage == "reference" and not reuse:
         raise ValueError(
@@ -1285,6 +1306,18 @@ def dlpno_nevpt2(
     denominator_reports = local_reports(mc, eqs, denominators, root)
     if builder is not None:
         builder.reserve(eqs)
+    audit = None
+    if ri_bounds is not None:
+        audit = RIBoundBuilder(
+            ri_bounds, fit, mc.max_memory, c, a, v, domains.full, eqs
+        )
+
+    def collect(eq, block, window, x):
+        if builder is not None and eq.cls in builder.classes:
+            builder.collect(eq, block, window, x)
+        if audit is not None and eq.cls in audit.eqs:
+            audit.collect(eq, block, window, x)
+
     timings["pairs"] = perf_counter() - start
     start = perf_counter()
     log = logger.new_logger(mc)
@@ -1309,8 +1342,9 @@ def dlpno_nevpt2(
                 diis=diis,
                 group=index,
                 groups=len(systems),
-                amplitudes=builder.collect
-                if builder is not None and k in builder.classes
+                amplitudes=collect
+                if (builder is not None and k in builder.classes)
+                or (audit is not None and k in audit.eqs)
                 else None,
             )
             for group, report in eq.diis_reports.items():
@@ -1403,6 +1437,13 @@ def dlpno_nevpt2(
         core_report=core_reports[0] if core_reports else None,
         denominators=denominator_reports,
     )
+    if audit is not None:
+        start = perf_counter()
+        result.ri_bounds = audit.finish(energies)
+        result.ri_bounds_plan = audit.plan
+        audit = None
+        timings["ri_bounds"] = perf_counter() - start
+        timings["total"] = perf_counter() - total
     if builder is not None:
         start = perf_counter()
         result.density = builder.finish(result)

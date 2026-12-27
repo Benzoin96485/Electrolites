@@ -1,5 +1,7 @@
 # F07. Domain-based local FIC-NEVPT2
 
+For signed errors in B and E see the [full RI residuals and energy intervals](M5_DLPNO_NEVPT2_RI_BOUNDS.md).
+
 `electrolites.dlpno_nevpt2.dlpno_nevpt2` computes the energy of one real,
 restricted CASCI or CASSCF root in all eight fully internally contracted
 (also called partially contracted) NEVPT2 classes. Inactive Boys orbitals,
