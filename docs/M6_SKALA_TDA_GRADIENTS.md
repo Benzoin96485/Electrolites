@@ -1,5 +1,7 @@
 # Skala 1.1 TDA gradients, permanent dipoles and state tracking (A04)
 
+For excited states with de-excitation amplitudes see [full Casida gradients](M6_SKALA_CASIDA_GRADIENTS.md).
+
 The molecular [Skala driver](M6_SKALA.md) supports analytic total
 excited-state gradients and relaxed permanent dipoles for isolated
 adiabatic TDA roots. The supported channels are RKS singlets, RKS

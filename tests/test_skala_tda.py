@@ -1,4 +1,4 @@
-"""Independent TDA energy slopes, spin-adapted channels and state diagnostics."""
+"""Independent TDA and Casida slopes, spin channels and state diagnostics."""
 import json
 import os
 from pathlib import Path
@@ -10,8 +10,9 @@ import pytest
 from electrolites import skala
 
 
-def _data(key):
-    path = Path(__file__).parents[1]/'benchmarks/data'/f'skala_tda_{key}.json'
+def _data(key, casida=False):
+    prefix = 'casida_grad' if casida else 'tda'
+    path = Path(__file__).parents[1]/'benchmarks/data'/f'skala_{prefix}_{key}.json'
     return json.loads(path.read_text())
 
 
@@ -25,8 +26,9 @@ def _deltas(root):
 
 
 @pytest.mark.parametrize('prefix', ['', 'svp_'])
-def test_tda_devices(prefix):
-    cpu, gpu = [_data(prefix+d)['cases'] for d in ('cpu', 'cuda')]
+@pytest.mark.parametrize('casida', [False, True], ids=['tda', 'casida'])
+def test_excited_devices(prefix, casida):
+    cpu, gpu = [_data(prefix+d, casida)['cases'] for d in ('cpu', 'cuda')]
     assert cpu.keys() == gpu.keys() == {'water', 'amidogen'}
     for name in cpu:
         channels = {'unrestricted'} if name == 'amidogen' else {'singlet', 'triplet'}
@@ -42,11 +44,11 @@ def test_tda_devices(prefix):
                     assert root['translation_error'] < 1.e-7
                     assert max(root['nuclear_residual'], root['field_residual']) < 1.e-6
                 delta = abs(_deltas(a)-_deltas(b))
-                assert delta[:, :3].max() < 1.5e-6
+                assert delta[:, :3].max() < (1.7e-6 if casida else 1.5e-6)
                 assert delta[:, 3:].max() < 6.e-7
 
 
-def _check_samples(reference, calc, name):
+def _check_samples(reference, calc, name, casida=False):
     """Replay independent energy calculations including the nuclear field term."""
     assert calc['atom'] == reference['atom'] and calc['ngrid'] == reference['ngrid']
     np.testing.assert_allclose(calc['ground_energy'], reference['ground_energy'], atol=1.e-7, rtol=0)
@@ -66,7 +68,7 @@ def _check_samples(reference, calc, name):
                 values = []
                 for sample in delta['samples']:
                     point = sample['channels'][channel]
-                    assert sample['occupied'] > .999 and abs(point['overlap'][i][i]) > .99
+                    assert sample['occupied'] > .999 and abs(point['similarity' if casida else 'overlap'][i][i]) > .99
                     assert point['skew'] < 1.e-6 and point['lowest'] > .05
                     e0 = sample['ground_energy']
                     w = point['energies'][i]
@@ -102,17 +104,18 @@ def test_tda_microsoft_all_coordinates(device):
 @pytest.mark.parametrize('device', ['cpu', 'cuda'])
 @pytest.mark.parametrize('name,channel,spin', [
     ('water', 'singlet', True), ('water', 'triplet', False), ('amidogen', 'unrestricted', None)])
-def test_checkpoint_tda_gradients(name, channel, spin, device):
+@pytest.mark.parametrize('casida', [False, True], ids=['tda', 'casida'])
+def test_checkpoint_excitation_gradients(name, channel, spin, device, casida):
     checkpoint = os.environ.get(f'ELECTROLITES_SKALA_{device.upper()}')
     if not checkpoint:
         pytest.skip(f'set ELECTROLITES_SKALA_{device.upper()} to the verified checkpoint')
-    data = _data(device)
+    data = _data(device, casida)
     row = data['cases'][name]
     mol = gto.M(atom=row['atom'], spin=row['spin'], basis=data['basis'], verbose=0)
     mf = skala.ks(mol, checkpoint, device=device, level=data['level'])
     mf.conv_tol_grad = 1.e-7
     mf.kernel()
-    td = mf.TDA()
+    td = mf.TDDFT() if casida else mf.TDA()
     td.singlet, td.conv_tol, td.chkfile = spin, 3.e-7, None
     td.kernel(nstates=3)
     driver = td.Gradients()
@@ -120,6 +123,54 @@ def test_checkpoint_tda_gradients(name, channel, spin, device):
         result = driver.kernel(state=index+1, with_dipole=True, return_info=True)
         assert result['energy_error'] < 1.e-7 and result['translation_error'] < 1.e-6
         np.testing.assert_allclose(_deltas(result), _deltas(ref), atol=3.e-6, rtol=0)
+
+
+@pytest.mark.parametrize('device', ['cpu', 'cuda'])
+@pytest.mark.parametrize('prefix', ['', 'svp_'])
+def test_casida_independent_slopes(device, prefix):
+    calc = _data(prefix+device, True)
+    ref = _data(prefix+'microsoft', True)
+    assert ref['casida'] and calc['casida'] and ref['reference'] and not calc['reference']
+    assert calc['basis'] == ref['basis'] and calc['level'] == ref['level']
+    for name in ('water', 'amidogen'):
+        row = ref['cases'][name]
+        steps = [.001, .0005, .00025] if prefix else [.004, .002, .001]
+        assert [x['step'] for x in row['differences']] == steps
+        if not prefix:
+            np.testing.assert_array_equal(row['directions'], np.eye(12))
+        elif name == 'water':
+            assert [p['step'] for p in row['wide_field']] == [-.004, .004]
+            for p in row['wide_field']:
+                assert abs(p['sample']['channels']['singlet']['similarity'][1][1]) < .99
+        for _, field, errors in _check_samples(row, calc['cases'][name], name, True):
+            coarse, fine = (4*errors[1:]-errors[:-1])/3
+            assert abs(coarse[field]).max() < (2.e-4 if prefix else 1.4e-4)
+            assert abs(coarse[~field]).max() < (1.2e-4 if prefix else 2.1e-5)
+            assert abs(fine[field]).max() < (1.5e-4 if prefix else 4.e-5)
+            assert abs(fine[~field]).max() < (2.3e-4 if prefix else 8.e-5)
+
+
+def test_casida_track_direct_sum_and_metric():
+    scan = _data('track_cuda', True)
+    assert scan['casida'] and len(scan['samples']) == 12
+    change = np.subtract(*scan['dipole'][::-1])
+    field = np.asarray(scan['crossing'])
+    np.testing.assert_allclose(field @ change, np.diff(scan['energies'])[1], atol=1.e-15, rtol=0)
+    for point in scan['samples']:
+        assert max(point['error'], point['local_error']) < 2.e-14
+        assert [a['state'] for a in point['local']] == [2, 3]
+        for i, match in enumerate(point['local'], 1):
+            assert match['similarity'] == abs(point['local_similarity'][i][i])
+            assert match['similarity'] > .97
+            assert match['metric'] == point['local_metric'][i][i]
+        factor = point['factor']
+        ids = [m.get('state') for m in point['matches']]
+        if factor <= .75:
+            assert ids == [2, 3]
+        elif factor <= 2:
+            assert ids == [None, None]
+        elif factor >= 2.5:
+            assert ids == [3, 2]
 
 
 def test_water_state_character_and_adiabatic_order():
@@ -175,13 +226,15 @@ def test_nh2_angular_grid_dependence():
     assert max(rotation[2]) < .007 and max(rotation[3]) < .014
 
 
-def test_tda_orca7_gradient_request():
+@pytest.mark.parametrize('casida', [False, True], ids=['tda', 'casida'])
+def test_excitation_orca7_gradient_request(casida):
     from benchmarks.skala_orca_tda_gradient import jobs
-    rows = _data('orca7')['cases']
-    assert rows.keys() == {'water-tda-0', 'amidogen-tda-0'}
-    for key, text, *_ in jobs():
+    rows = _data('orca7', casida)['cases']
+    method, keyword = ('casida', 'false') if casida else ('tda', 'true')
+    assert rows.keys() == {f'{name}-{method}-0' for name in ('water', 'amidogen')}
+    for key, text, *_ in jobs(casida):
         row = rows[key]
-        assert row['input'] == text and 'EnGrad' in text and 'iroot 1 tda true' in text
+        assert row['input'] == text and 'EnGrad' in text and f'iroot 1 tda {keyword}' in text
         assert row['status'] == 25 and not row['normal_termination'] and not row['gradient']
         assert 'not compatible with excited state calculations' in row['warning']
 

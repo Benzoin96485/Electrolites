@@ -6,15 +6,16 @@ from pathlib import Path
 from benchmarks.skala_orca_response import calculate, inputs
 
 
-def jobs():
+def jobs(casida=False):
     for key, text, kind, _ in inputs():
-        if kind == 'tda':
+        if kind == ('casida' if casida else 'tda'):
             text = text.replace(' NoSym\n', ' NoSym EnGrad\n').replace('nroots 3', 'nroots 3 iroot 1')
             yield key, text, kind, None
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--casida', action='store_true')
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--orca', type=Path)
     mode.add_argument('--collect', action='store_true')
@@ -24,7 +25,7 @@ def main():
     if opts.orca:
         opts.work.mkdir(parents=True)
     data = dict(version='7.0.0', cases={})
-    for job in jobs():
+    for job in jobs(opts.casida):
         row = calculate(opts, job)
         key, text = job[:2]
         path = opts.work/key

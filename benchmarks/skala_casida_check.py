@@ -13,9 +13,8 @@ from benchmarks.skala_response_check import dense
 FREQUENCIES = (0., .05, .08, .08j, .3j)
 
 
-def full_blocks(gaps, h, matrix, spin, triplet):
-    """Solve the nonsymmetric doubled eigenproblem and complex driven systems."""
-    scale = 1 if spin else 2
+def positive_modes(gaps, matrix):
+    """Diagonalize the complete doubled problem and retain the positive modes."""
     b = .25*(matrix+matrix.T)
     a = b+np.diag(gaps)
     liouvillian = np.block([[a, b], [-b, -a]])
@@ -31,6 +30,14 @@ def full_blocks(gaps, h, matrix, spin, triplet):
     metric = (x*x-y*y).sum(axis=0)
     if min(metric) <= 0 or min(w) <= 0:
         raise ValueError('reference has a negative norm or nonpositive excitation')
+    return liouvillian, w, x, y, metric
+
+
+def full_blocks(gaps, h, matrix, spin, triplet):
+    """Solve the nonsymmetric doubled eigenproblem and complex driven systems."""
+    scale = 1 if spin else 2
+    n = len(gaps)
+    liouvillian, w, x, y, metric = positive_modes(gaps, matrix)
     t = np.sqrt(scale)*(h.T @ (x+y))/np.sqrt(metric)
     f = np.zeros(n) if triplet else (2./3)*w*(t**2).sum(axis=0)
     result = dict(energies=w[:3].tolist(), strengths=f[:3].tolist(),

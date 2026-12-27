@@ -1,8 +1,9 @@
-"""Skala TDA energy derivatives and spin-resolved singles overlaps.
+"""Skala TDA and Casida derivatives and spin-resolved root tracking.
 
-For a normalized TDA root, the Rayleigh quotient is the second
+For a metric-normalized root the Rayleigh quotient is the second
 derivative along the AO density path P + z T + z² Q/2. T is the
-symmetric transition density and Q the unrelaxed difference density.
+symmetric transition density of X+Y and Q the sum of the unrelaxed
+difference densities of X and Y separately. In TDA, Y vanishes.
 Its derivative needs first-order orbitals but no eigenvector response.
 """
 from copy import copy
@@ -26,28 +27,36 @@ def _scalar(value, name, bound=np.inf):
 
 
 def _amplitudes(td):
+    """One array per spin, indexed by X/Y, root, occupied and virtual."""
+    def spin(values):
+        if td.singlet is None:
+            return tuple(np.stack(blocks) for blocks in zip(*values))
+        a = np.stack(values)
+        return a, a if td.singlet else -a
+
     x, y = zip(*td.xy)
+    if td._casida:
+        return tuple(np.stack(blocks) for blocks in zip(spin(x), spin(y)))
     if np.any(y):
-        raise NotImplementedError('Skala TDA derivatives require zero de-excitation amplitudes')
-    if td.singlet is None:
-        return tuple(np.stack(blocks) for blocks in zip(*x))
-    a = np.stack(x)
-    return a, a if td.singlet else -a
+        raise RuntimeError('stale Skala TDA roots with nonzero de-excitation amplitudes')
+    return tuple(a[None] for a in spin(x))
 
 
 class _States:
-    """Keep the solved orbitals and X fixed even if an SCF scanner moves."""
+    """Keep the solved orbitals and amplitudes fixed even if an SCF scanner moves."""
 
     def __init__(self, td):
         self.reference = Hessian(td._scf)
         self.mol = td._scf.mol.copy()
         self.singlet = td.singlet
         self.e = np.array(td.e)
-        self.x = _amplitudes(td)
+        self.casida = td._casida
+        self.vectors = _amplitudes(td)
+        self.norm = np.sqrt(sum((a*a).sum(axis=(0, 2, 3)) for a in self.vectors))
         self.residuals = np.array(td.residuals)
         self.min_static = td._min_static
-        blocks = self.x if self.singlet is None else self.x[:1]
-        self.dimension = sum(a[0].size for a in blocks)
+        blocks = self.vectors if self.singlet is None else self.vectors[:1]
+        self.dimension = sum(a[0, 0].size for a in blocks)
 
     def orbitals(self):
         c = self.reference._coeff
@@ -59,37 +68,38 @@ class _States:
     def index(self, state):
         if (isinstance(state, bool) or not isinstance(state, Integral)
                 or not 1 <= state <= len(self.e)):
-            raise ValueError('use an available one-based Skala TDA state')
+            raise ValueError('use an available one-based Skala excitation state')
         return int(state)-1
 
 
 def _states(td):
-    if getattr(td, '_casida', False):
-        raise NotImplementedError('Skala excited-state derivatives and tracking require TDA')
-    ref = getattr(td, '_tda_states', None)
+    ref = getattr(td, '_excited_states', None)
     if ref is None:
-        raise RuntimeError('solve the Skala TDA roots first')
+        raise RuntimeError('solve the Skala excitation roots first')
     if (td._scf is not ref.reference.base or td.singlet != ref.singlet
-            or td.frozen is not None or td.wfnsym is not None
+            or td._casida != ref.casida or td.frozen is not None or td.wfnsym is not None
             or td.xy is None or not np.array_equal(td.e, ref.e)
             or not np.array_equal(td.residuals, ref.residuals)
             or not np.all(td.converged)
-            or any(not np.array_equal(x, y) for x, y in zip(ref.x, _amplitudes(td)))):
-        raise RuntimeError('stale Skala TDA roots, repeat the excitation calculation')
+            or any(not np.array_equal(x, y) for x, y in zip(ref.vectors, _amplitudes(td)))):
+        raise RuntimeError('stale Skala excitation roots, repeat the excitation calculation')
     return ref
 
 
-def _overlap(left, right):
-    """Exact overlap of normalized spin-conserving single replacements."""
+def _similarity(left, right):
+    """Contract determinant overlaps separately for X and Y."""
+    if left.casida != right.casida:
+        raise ValueError('use the same excitation model on both sides of the match')
     if (left.singlet != right.singlet
             or left.mol.nelec != right.mol.nelec
             or not np.array_equal(left.mol.atom_charges(), right.mol.atom_charges())):
         raise ValueError('state tracking requires matching atoms, electron counts and spin channels')
     s = gto.intor_cross('int1e_ovlp', left.mol, right.mol)
-    overlap = np.zeros((len(left.e), len(right.e)))
-    d1, d2 = np.zeros(len(left.e)), np.zeros(len(right.e))
+    components = 2 if left.casida else 1
+    overlap = np.zeros((components, len(left.e), len(right.e)))
+    d1, d2 = np.zeros((components, len(left.e))), np.zeros((components, len(right.e)))
     prefactor = 1.
-    for (o, v), (p, w), x, y in zip(left.orbitals(), right.orbitals(), left.x, right.x):
+    for (o, v), (p, w), x, y in zip(left.orbitals(), right.orbitals(), left.vectors, right.vectors):
         if not o.shape[1]:
             continue
         a = o.T @ s @ p
@@ -100,19 +110,28 @@ def _overlap(left, right):
         # Ratios to the occupied determinant for one row or column change.
         column_ratio = np.linalg.solve(a, c)
         row_ratio = np.linalg.solve(a.T, b.T)
-        d1 += np.einsum('ia,xia->x', row_ratio, x)
-        d2 += np.einsum('ia,xia->x', column_ratio, y)
+        d1 += np.einsum('ia,kxia->kx', row_ratio, x)
+        d2 += np.einsum('ia,kxia->kx', column_ratio, y)
         # Same-spin double replacement has one extra Schur-complement term.
         schur = v.T @ s @ w-b @ column_ratio
-        inv_x = np.linalg.solve(a[None], x)
-        overlap += np.einsum('xjb,yjb->xy', inv_x @ schur, y)
-    return prefactor*(overlap+np.outer(d1, d2))
+        inv_x = np.linalg.solve(a[None, None], x)
+        overlap += np.einsum('kxjb,kyjb->kxy', inv_x @ schur, y)
+    overlap = prefactor*(overlap+d1[:, :, None]*d2[:, None, :])
+    if not left.casida:
+        return overlap[0], overlap[0]
+    # Only the direct-sum Euclidean cosine is bounded. The indefinite
+    # metric diagnoses normalization but must never rank competing roots.
+    x, y = overlap
+    cosine = (x+y)/np.outer(left.norm, right.norm)
+    return cosine, x-y
 
 
 def _isolation(td, ref, index, min_gap):
     """Check both neighbours, obtaining an extra root at a truncated upper edge."""
     gap_limit = _scalar(min_gap, 'minimum root gap')
-    e, r = ref.e, ref.residuals
+    # In the doubled Casida problem the left eigenvector is (X,-Y).
+    # Its Euclidean norm amplifies the residual near an instability.
+    e, r = ref.e, ref.residuals*ref.norm
     if index == len(e)-1 and len(e) < ref.dimension:
         # Do not replace the caller's amplitudes, root list or checkpoint.
         mf = td._scf
@@ -120,24 +139,31 @@ def _isolation(td, ref, index, min_gap):
                 or not np.array_equal(mf.mol.atom_coords(), ref.mol.atom_coords())
                 or not np.array_equal(mf.mo_coeff, ref.reference._coeff)
                 or not np.array_equal(mf.mo_energy, ref.reference._energy)):
-            raise RuntimeError('retain an extra TDA root before changing the reference')
+            raise RuntimeError('retain an extra excitation root before changing the reference')
         guard = copy(td)
         guard.chkfile = None
         guard.kernel(nstates=len(e)+1)
         candidate = _states(guard)
         if np.max(abs(e-candidate.e[:-1])) > max(1.e-7, 5*max(r.max(), candidate.residuals.max())):
-            raise RuntimeError('Skala TDA root ordering changed in the extended solve')
-        e, r = candidate.e, candidate.residuals
+            raise RuntimeError('Skala excitation root ordering changed in the extended solve')
+        e, r = candidate.e, candidate.residuals*candidate.norm
     other = np.arange(len(e)) != index
     gaps = np.r_[e[index], abs(e[other]-e[index])]
     uncertainty = r[index]+np.r_[0., r[other]]
     if np.any(gaps <= np.maximum(gap_limit, 10*uncertainty)):
-        raise RuntimeError('unresolved or nearly degenerate Skala TDA state')
+        raise RuntimeError('unresolved or nearly degenerate Skala excitation state')
     return float(gaps.min())
 
 
 def state_overlap(td, other):
-    return _overlap(_states(td), _states(other))
+    if td._casida or getattr(other, '_casida', False):
+        raise NotImplementedError('Casida amplitudes are not CIS states, use state_similarity')
+    return state_similarity(td, other)
+
+
+def state_similarity(td, other, *, return_metric=False):
+    values = _similarity(_states(td), _states(other))
+    return values if return_metric else values[0]
 
 
 def follow_state(td, other, state, min_overlap, min_margin, min_gap, return_info):
@@ -146,20 +172,23 @@ def follow_state(td, other, state, min_overlap, min_margin, min_gap, return_info
     min_margin = _scalar(min_margin, 'minimum margin', 1.)
     left, right = _states(td), _states(other)
     i = left.index(state)
-    overlap = abs(_overlap(left, right))
+    signed, metric = _similarity(left, right)
+    overlap = abs(signed)
     j = int(np.argmax(overlap[i]))
     best = float(overlap[i, j])
     competitor = max(np.delete(overlap[i], j).max(initial=0.),
                      np.delete(overlap[:, j], i).max(initial=0.))
-    if best < min_overlap or best-competitor < min_margin:
-        raise RuntimeError('weak or ambiguous Skala TDA state overlap, reduce the step or add roots')
+    if not (best >= min_overlap and best-competitor >= min_margin):
+        raise RuntimeError('weak or ambiguous Skala excitation match, reduce the step or add roots')
     gaps = (_isolation(td, left, i, min_gap), _isolation(other, right, j, min_gap))
     if return_info:
-        return dict(state=j+1, overlap=best, margin=float(best-competitor), gaps=gaps)
+        score = (dict(similarity=best, metric=float(metric[i, j]))
+                 if left.casida else dict(overlap=best))
+        return dict(state=j+1, margin=float(best-competitor), gaps=gaps, **score)
     return j+1
 
 
-def _densities(mf, orbitals, field, nuclear, x):
+def _densities(mf, orbitals, field, nuclear, amplitudes):
     """Return (P,T,Q) and first derivatives along the ground-state response."""
     co, cv, _, restricted, _ = orbitals
     s = mf.get_ovlp()
@@ -168,7 +197,7 @@ def _densities(mf, orbitals, field, nuclear, x):
     if nuclear is not None:
         s1[-3*mf.mol.natm:] = nuclear.s1.reshape(-1, *s.shape)
     values, derivatives = [], []
-    for spin, u in enumerate(x):
+    for spin, u in enumerate(amplitudes):
         k = 0 if restricted else spin
         o, v = co[k], cv[k]
         tangents = []
@@ -181,16 +210,22 @@ def _densities(mf, orbitals, field, nuclear, x):
         # skew rotation. No division by occupied or virtual splittings.
         dv = -o @ (do.swapaxes(-1, -2) @ s @ v + o.T @ s1 @ v)
         dv -= .5*v @ (v.T @ s1 @ v)
-        w, y = v @ u.T, o @ u
-        dw, dy = dv @ u.T, do @ u
-        values.append(np.stack((o @ o.T, .5*(w @ o.T+o @ w.T), w @ w.T-y @ y.T)))
-        d = np.stack((do @ o.T, .5*(dw @ o.T+do @ w.T), dw @ w.T-dy @ y.T))
+        # Only T couples X and Y. Q(X)+Q(Y) has no cross terms.
+        w, y = v @ u.swapaxes(-1, -2), o @ u
+        dw = dv @ u[:, None].swapaxes(-1, -2)
+        dy = do @ u[:, None]
+        wt, yt = w.swapaxes(-1, -2), y.swapaxes(-1, -2)
+        q = (w @ wt-y @ yt).sum(axis=0)
+        dq = (dw @ wt[:, None]-dy @ yt[:, None]).sum(axis=0)
+        w, dw = w.sum(axis=0), dw.sum(axis=0)
+        values.append(np.stack((o @ o.T, .5*(w @ o.T+o @ w.T), q)))
+        d = np.stack((do @ o.T, .5*(dw @ o.T+do @ w.T), dq))
         derivatives.append(d+d.swapaxes(-1, -2))
     p = np.stack(values, axis=1)
     dp = np.stack(derivatives, axis=2)
     charges = np.einsum('nxsmk,mk->nxs', dp, s)+np.einsum('nsmk,xmk->nxs', p, s1)
     if not np.max(abs(charges)) < 1.e-7:
-        raise RuntimeError('inconsistent Skala TDA orbital transport')
+        raise RuntimeError('inconsistent Skala excitation orbital transport')
     return p, dp
 
 
@@ -238,7 +273,7 @@ def _rayleigh(mf, values, derivatives, r, nuclear):
 
 
 class Gradients:
-    """Analytic total TDA gradients and optional relaxed permanent dipoles."""
+    """Analytic total excited-state gradients and optional relaxed permanent dipoles."""
 
     def __init__(self, td, *, tol=1.e-7, max_cycle=80, min_gap=1.e-5):
         self.base = td
@@ -268,31 +303,34 @@ class Gradients:
         td, mf = self.base, self.base._scf
         ref = _states(td)
         if self._ref is not ref:
-            raise RuntimeError('stale Skala TDA derivative driver, construct a new one')
+            raise RuntimeError('stale Skala excitation derivative driver, construct a new one')
         dm = ref.reference._check()
         i = ref.index(state)
         if ref.min_static is not None and not ref.min_static > 1.e-7:
-            raise RuntimeError('unstable or singular Skala static response in the TDA channel')
+            raise RuntimeError('unstable or singular Skala static response in the selected spin channel')
         if ref.residuals[i] > 3.e-6:
-            raise RuntimeError('tighten the Skala TDA residual for derivatives')
+            raise RuntimeError('tighten the Skala excitation residual for derivatives')
         orbitals = _orbitals(mf, np)
         if any(np.any(g <= 1.e-7) for g in orbitals[2]):
-            raise ValueError('Skala TDA derivatives require a positive orbital gap')
+            raise ValueError('Skala excitation derivatives require a positive orbital gap')
         if any(o.shape[1]+v.shape[1] != mf.mol.nao for o, v in zip(*orbitals[:2])):
-            raise NotImplementedError('Skala TDA derivatives need a full-rank MO basis')
+            raise NotImplementedError('Skala excitation derivatives need a full-rank MO basis')
         gap = _isolation(td, ref, i, self.min_gap)
         result = dict(state=i+1, root_gap=gap, residual=float(ref.residuals[i]),
                       excitation_energy=float(ref.e[i]), energy=float(mf.e_tot+ref.e[i]))
         if ref.min_static is not None:
             result['min_static'] = ref.min_static
+        if ref.casida:
+            result['deexcitation'] = float(sum((a[1, i]**2).sum() for a in ref.vectors))
         with _origin(mf.mol):
             field, nuclear = self._responses(mf, dm, moving, electric)
             r = field['int_r'] if electric else None
-            values, derivatives = _densities(mf, orbitals, field, nuclear, [x[i] for x in ref.x])
+            amplitudes = [a[:, i] for a in ref.vectors]
+            values, derivatives = _densities(mf, orbitals, field, nuclear, amplitudes)
             energy, derivative = _rayleigh(mf, values, derivatives, r, nuclear)
             result['energy_error'] = abs(energy-ref.e[i])
             if (not result['energy_error'] < 2.e-6 or not np.isfinite(derivative).all()):
-                raise RuntimeError('inconsistent Skala TDA Rayleigh quotient or derivative')
+                raise RuntimeError('inconsistent Skala excitation Rayleigh quotient or derivative')
             if electric:
                 ground = mf.dip_moment(unit='AU', verbose=0)
                 result.update(field_residual=field['residual'], ground_dipole=ground,
@@ -305,7 +343,7 @@ class Gradients:
                 total = ground+excited
                 error = max(abs(total.sum(0)).max(), abs(excited.sum(0)).max())
                 if not error < 2.e-5:
-                    raise RuntimeError('Skala TDA gradient violates translation invariance')
+                    raise RuntimeError('Skala excitation gradient violates translation invariance')
                 xyz = mf.mol.atom_coords()
                 centered = xyz-xyz.mean(axis=0)
                 result.update(nuclear_residual=nuclear.residual, translation_error=float(error),

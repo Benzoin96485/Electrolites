@@ -16,11 +16,13 @@ def _eigh(td, apply, diagonal, x0, tol):
         # miss a weakly coupled root, even with a small Ritz residual.
         matrix = apply(np.eye(len(diagonal)))
         w, x = np.linalg.eigh(.5*(matrix+matrix.T))
-        if not td._casida:
-            # For a density-only kernel A-B is the orbital gap matrix.
-            # Record the cheapest available stability check for derivatives.
+        # Recover A+B from either A or sqrt(gaps) (A+B) sqrt(gaps).
+        if td._casida:
+            roots = diagonal**.25
+            static = .5*(matrix+matrix.T)/np.outer(roots, roots)
+        else:
             static = matrix+matrix.T-np.diag(diagonal)
-            td._min_static = float(np.linalg.eigvalsh(static)[0])
+        td._min_static = float(np.linalg.eigvalsh(static)[0])
         return w[:n], x[:, :n].T
     # The dependence threshold is applied to a squared norm. A larger
     # cutoff can suppress corrections still needed at tight tolerances.
@@ -80,7 +82,7 @@ class _Excitations:
         return self._actions(self._scf)[:2]
 
     def kernel(self, x0=None, nstates=None):
-        self._tda_states = self._min_static = None
+        self._excited_states = self._min_static = None
         mf = self._scf
         dm = _reference(mf)
         restricted = dm.ndim == 2
@@ -132,19 +134,18 @@ class _Excitations:
         if self.chkfile:
             lib.chkfile.save(self.chkfile, 'tddft/e', self.e)
             lib.chkfile.save(self.chkfile, 'tddft/xy', self.xy)
-        if not self._casida:
-            from .skala_tda_grad import _States
-            self._tda_states = _States(self)
+        from .skala_tda_grad import _States
+        self._excited_states = _States(self)
         self._finalize()
         return self.e, self.xy
 
     def Gradients(self, *, tol=1.e-7, max_cycle=80, min_gap=1.e-5):
-        """TDA derivatives at the solved electronic state."""
+        """TDA or Casida derivatives at the solved electronic state."""
         from .skala_tda_grad import Gradients
         return Gradients(self, tol=tol, max_cycle=max_cycle, min_gap=min_gap)
 
     def relaxed_dipole(self, state=1, *, return_info=False, **kwargs):
-        """TDA permanent dipole in a.u., including ground-state orbital response."""
+        """Permanent dipole in a.u., including ground-state orbital response."""
         return self.Gradients(**kwargs).relaxed_dipole(state, return_info=return_info)
 
     def state_overlap(self, other):
@@ -152,9 +153,14 @@ class _Excitations:
         from .skala_tda_grad import state_overlap
         return state_overlap(self, other)
 
+    def state_similarity(self, other, *, return_metric=False):
+        """Signed normalized (X,Y) similarity and optional raw X-X minus Y-Y metric."""
+        from .skala_tda_grad import state_similarity
+        return state_similarity(self, other, return_metric=return_metric)
+
     def follow_state(self, other, state=1, *, min_overlap=.8, min_margin=.1, min_gap=1.e-5,
                      return_info=False):
-        """Return the one-based index of a unique matching TDA state of other."""
+        """Match by absolute TDA overlap or bounded Casida similarity."""
         from .skala_tda_grad import follow_state
         return follow_state(self, other, state, min_overlap, min_margin, min_gap, return_info)
 
