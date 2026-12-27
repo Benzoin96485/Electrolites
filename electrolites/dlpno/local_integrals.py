@@ -96,6 +96,8 @@ class CoefficientMaps:
                     selected = np.unique(np.concatenate([supports[int(c)] for c in columns]))
                     for column in columns:
                         supports[int(column)] = selected
+            if getattr(base, '_selection', None) is not None:
+                supports = base._selection.indices('support/'+kind, supports, base.mol.natm)
             self.atoms[kind] = supports
 
     def union(self, kind, columns):
@@ -847,7 +849,11 @@ def dipole_objective(base, orb, r, weights):
     for i in needed:
         dom = su.contract_to_atoms(np.flatnonzero(abs(base.doi_iu[i]) > opt['T_CUT_DO_PRE']),
                                     base.bf_atom, base.atom_bfs)
-        x, e = orthocanonicalize(orb['sp'][np.ix_(dom, dom)], orb['fp'][np.ix_(dom, dom)], opt['S_CUT'])
+        selection = getattr(base, '_selection', None)
+        if selection is not None:
+            dom, = selection.indices(f'dipole/{i}', [dom], len(base.bf_atom))
+        x, e = orthocanonicalize(orb['sp'][np.ix_(dom, dom)], orb['fp'][np.ix_(dom, dom)],
+                                opt['S_CUT'], selection, dom)
         ds[i], es[i] = lp[i][:, dom]@x, e
     result = 0.
     for position, i in enumerate(needed):

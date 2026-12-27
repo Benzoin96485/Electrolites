@@ -215,7 +215,8 @@ class LMP2GPU:
         mm = gpm[:, :, None] * gpm[:, None, :]
         S = self.S_pao_d[gp[:, :, None], gp[:, None, :]] * mm
         F = self.F_pao_d[gp[:, :, None], gp[:, None, :]] * mm
-        X0, keep = orthonormal_domain(S, npao, opt['S_CUT'], self.PAO_ORTHO)
+        selection = getattr(self, '_selection', None)
+        X0, keep = orthonormal_domain(S, npao, opt['S_CUT'], self.PAO_ORTHO, selection, pidx)
         Fo = cp.matmul(X0.transpose(0, 2, 1), cp.matmul(F, X0))
         Fo += 1e6 * cp.eye(P)[None] * (~keep)[:, :, None]
         e, Vf = eigh_batched(Fo)
@@ -260,7 +261,7 @@ class LMP2GPU:
             nf = _truncate(o, ecum_h[s], *args)
             if nf is None:
                 nf = _truncate_exact(o, Kn[s].get(), Ttn[s].get(), *args)
-            nfin[s] = nf
+            nfin[s] = nf if selection is None else selection.rank('pno_mp2', (i, j), nf, o)
         Nv = int(nfin.max())
         cm = (cp.arange(Nv)[None, :] < cp.asarray(nfin)[:, None]).astype(cp.float64)
         Uq = Uo[:, :, :Nv] * cm[:, None, :]
@@ -398,7 +399,9 @@ class LMP2GPU:
             kk = np.concatenate(adjacent) if adjacent else np.zeros(0, np.int64)
             q = pl.ij[kk, other[pp_]] if side == 0 else pl.ij[other[pp_], kk]
             weight = f[x[pp_], kk]
-            ok = (q >= 0) & (kk != x[pp_]) & (np.abs(weight) > opt['F_CUT'])
+            selection = getattr(self, '_selection', None)
+            coupled = np.abs(weight) > opt['F_CUT'] if selection is None else selection.mp2[x[pp_], kk]
+            ok = (q >= 0) & (kk != x[pp_]) & coupled
             if getattr(self, 'lmp2_mask', None) is not None:
                 ok &= self.lmp2_mask[pp_] == self.lmp2_mask[q]
             cps.append(pp_[ok])
@@ -562,7 +565,8 @@ class LMP2GPU:
                 nf = _truncate(o, ecum_h[s], *args)
                 if nf is None:
                     nf = _truncate_exact(o, Kn[s].get(), Ttn[s].get(), *args)
-                nfin[s] = nf
+                selection = getattr(self, '_selection', None)
+                nfin[s] = nf if selection is None else selection.rank('pno_cc', (i, j), nf, o)
             Nv = int(nfin.max())
             cm = (cp.arange(Nv)[None, :] < cp.asarray(nfin)[:, None]).astype(cp.float64)
             Uq = U[:, :, :Nv] * cm[:, None, :]

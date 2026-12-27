@@ -205,7 +205,8 @@ class RefDLPNO:
 
     def domains(self, t_cut_mkn, t_cut_do):
         return su.Domains(self.mkn, self.doi_iu, t_cut_mkn, t_cut_do,
-                          self.bf_atom, self.atom_bfs, self.atom_ribfs)
+                          self.bf_atom, self.atom_bfs, self.atom_ribfs,
+                          getattr(self, '_selection', None))
 
     def set_pairs(self, mask, dom):
         self.pl = pl = su.PairList(self.n, mask, sparse=getattr(self, 'sparse_pairs', False))
@@ -231,7 +232,8 @@ class RefDLPNO:
         K = iqa.T @ jqa
         orb = self.orb
         X, e = su.orthocanonicalize(orb.S_pao[np.ix_(paos, paos)],
-                                    orb.F_pao[np.ix_(paos, paos)], self.opt['S_CUT'])
+                                    orb.F_pao[np.ix_(paos, paos)], self.opt['S_CUT'],
+                                    getattr(self, '_selection', None), paos)
         K = X.T @ K @ X
         f = orb.F_lmo
         T = K / (f[i, i] + f[j, j] - e[:, None] - e[None, :])
@@ -320,6 +322,8 @@ class RefDLPNO:
                 occ_pno += occ[a]
                 nfin += 1
         nfin = max(1, nfin)
+        if getattr(self, '_selection', None) is not None:
+            nfin = self._selection.rank('pno_mp2', (i, j), nfin, occ)
         U = U[:, :nfin]
         V, ep = su.canonicalize(U, np.diag(e))
         U = U @ V
@@ -368,11 +372,11 @@ class RefDLPNO:
                 r = self.K[p] + (e[:, None] + e[None, :] - f[i, i] - f[j, j]) * self.T[p]
                 for k in np.union1d(pl.neighbors(i), pl.neighbors(j)):
                     kj, ik = pl.ij[k, j], pl.ij[i, k]
-                    if (kj >= 0 and i != k and abs(f[i, k]) > opt['F_CUT']
+                    if (kj >= 0 and i != k and su.mp2_coupled(self, i, k, f[i, k])
                             and (active is None or active[p] == active[kj])):
                         s = self.S(p, kj)
                         r -= f[i, k] * (s @ self.T[kj] @ s.T)
-                    if (ik >= 0 and j != k and abs(f[k, j]) > opt['F_CUT']
+                    if (ik >= 0 and j != k and su.mp2_coupled(self, k, j, f[k, j])
                             and (active is None or active[p] == active[ik])):
                         s = self.S(p, ik)
                         r -= f[k, j] * (s @ self.T[ik] @ s.T)
@@ -448,6 +452,8 @@ class RefDLPNO:
                     occ_pno += occ[a]
                     nfin += 1
             nfin = max(1, nfin)
+            if getattr(self, '_selection', None) is not None:
+                nfin = self._selection.rank('pno_cc', (i, j), nfin, occ)
             U = U[:, :nfin]
             V, ep = su.canonicalize(U, Finit)
             U = U @ V
@@ -866,6 +872,7 @@ class RefDLPNO:
         # Keep their individual graph edges until this filter has run.
         self._split_screen = prescreen and getattr(self, '_split_t0_sources', False)
         su.select_triplets(self, prescreen)
+        self._tno_stage = 'tno_pre' if prescreen else 'tno_t0'
         self.trip_idx = {}
         for t, (i, j, k) in enumerate(self.trip):
             for perm in ((i, j, k), (i, k, j), (j, i, k), (j, k, i), (k, i, j), (k, j, i)):
@@ -894,7 +901,8 @@ class RefDLPNO:
         i, j, k = self.trip[t]
         paos = self.t_paos[t]
         Xp, ep = su.orthocanonicalize(orb.S_pao[np.ix_(paos, paos)],
-                                      orb.F_pao[np.ix_(paos, paos)], opt['S_CUT'])
+                                      orb.F_pao[np.ix_(paos, paos)], opt['S_CUT'],
+                                      getattr(self, '_selection', None), paos)
         D = 0.
         for a, b in ((i, j), (j, k), (i, k)):
             p = pl.ij[a, b]
@@ -911,6 +919,8 @@ class RefDLPNO:
         nfin = sum(1 for a in range(len(occ))
                    if abs(occ[a]) >= self.tno_scale[t] * t_cut or a < opt['MIN_TNOS'])
         nfin = max(1, nfin)
+        if getattr(self, '_selection', None) is not None:
+            nfin = self._selection.rank(self._tno_stage, (i, j, k), nfin, occ)
         U = U[:, :nfin]
         V, e = su.canonicalize(U, np.diag(ep))
         return Xp @ U @ V, e
@@ -1010,6 +1020,11 @@ class RefDLPNO:
             e += self.e_ijk[t]
             if e / e_total > 0.9:
                 break
+        self._tno_stage = 'tno_t1'
+        if getattr(self, '_selection', None) is not None:
+            self.strong_trip = self._selection.mask('triples/strong', self.strong_trip)
+            for t, flag in enumerate(self.strong_trip):
+                self.tno_scale[t] = opt['T_CUT_TNO_STRONG_SCALE' if flag else 'T_CUT_TNO_WEAK_SCALE']
 
     def _matmul_3d(self, A, S):
         return lib.einsum('aA,bB,cC,ABC->abc', S, S, S, A)
@@ -1045,7 +1060,7 @@ class RefDLPNO:
         r = self.W3[t]+self.T3[t]*den
         for key, u, occ, old in connections:
             fl = f[occ, old]
-            if abs(fl) < self.opt['F_CUT_T']:
+            if not su.triples_coupled(self, occ, old, fl):
                 continue
             s = (self.X_tno[t].T@orb.S_pao[np.ix_(self.t_paos[t], self.t_paos[u])]
                  @self.X_tno[u])
@@ -1110,6 +1125,8 @@ class RefDLPNO:
         else:
             self.strong = np.array([abs(e_ij[p]) >= opt['T_CUT_PAIRS'] or i == j
                                     for p, (i, j) in enumerate(pl.pairs)])
+        if getattr(self, '_selection', None) is not None:
+            self.strong = self._selection.mask('pairs/strong', self.strong)
         self.e['lmp2'] = (self.e_lmp2 + self.de_lmp2_eliminated + self.de_dipole
                           + self.de_pno_total)
         if self.verbose >= 2:
@@ -1230,7 +1247,10 @@ def _screen_pairs(self, plan):
         keep = su.empty_mask_like(mask)
         self.de_lmp2_eliminated = 0.
         for p, (i, j) in enumerate(self.pl.pairs):
-            if abs(e_crude[p]) >= opt['T_CUT_PAIRS_MP2'] or i == j:
+            use = abs(e_crude[p]) >= opt['T_CUT_PAIRS_MP2'] or i == j
+            if getattr(self, '_selection', None) is not None:
+                use = self._selection.choose(f'pairs/keep/{i},{j}', bool(use))
+            if use:
                 keep[i, j] = True
             else:
                 self.de_lmp2_eliminated += e_crude[p]

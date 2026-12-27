@@ -134,6 +134,13 @@ class LocalDLPNO(RefDLPNO):
                 self.pao_pair_mask = atom_mask[self.bf_atom[:, None], self.bf_atom[None, :]]
         else:
             self.pao_pair_mask = self.doi_uv > opt['T_CUT_DO_UV']
+        selection = getattr(self, '_selection', None)
+        if selection is not None:
+            self.pao_pair_mask = selection.mask('pao/pairs', self.pao_pair_mask)
+            f = abs(orb.F_lmo)
+            selection.mp2 = selection.mask('fock/mp2', f > opt['F_CUT'])
+            if self.triples in ('t', 't1'):
+                selection.triples = selection.mask('fock/triples', f >= opt['F_CUT_T'])
         t = self._tick('doi', t)
         if self.dipole_tail_options is not None:
             from .dipole_tail import DipoleTail, orbital_inputs
@@ -173,7 +180,11 @@ class LocalDLPNO(RefDLPNO):
             self.__dict__.pop('dipole_tail_diagnostics', None)
             self.__dict__.pop('dipole_prescreen_diagnostics', None)
             self.dip_e, self.dip_b = dipole_pair_energies(
-                orb, self.doi_iu, opt['T_CUT_DO_PRE'], opt['S_CUT'], self.bf_atom, self.atom_bfs)
+                orb, self.doi_iu, opt['T_CUT_DO_PRE'], opt['S_CUT'], self.bf_atom, self.atom_bfs, selection)
+            if selection is not None:
+                initial = ((self.doi_ij > opt['T_CUT_DO_IJ']) | (abs(self.dip_b) > opt['T_CUT_PRE'])
+                           | np.eye(self.n, dtype=bool))
+                self._initial_pair_mask = selection.mask('pairs/initial', initial)
             self._dipole_reference = self.dip_e
         self._tick('dipole', t)
         if self.local_screening_options is None:

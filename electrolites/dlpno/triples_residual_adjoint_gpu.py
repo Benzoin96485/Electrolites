@@ -10,6 +10,7 @@ import cupy as cp
 
 from . import reverse as ad
 from .ref_rhf import _permute
+from .setup import triples_coupled
 from .triples_overlap_adjoint_gpu import common_left_batch, overlap_batches
 
 
@@ -147,7 +148,7 @@ def triplet_residual(state, t, connections, *, max_workspace_bytes=8 << 30):
         fl = f[occ, old]
         fl_value = ad.primal(fl)
         fl_host = fl_value if ad._xp([fl]) is np else cp.asnumpy(fl_value)
-        if abs(float(fl_host)) < state.opt['F_CUT_T']:
+        if not triples_coupled(state, occ, old, float(fl_host)):
             continue
         # Use a genuine residual operand for metadata. Neighbor orbital
         # energies are not dependencies here and may already be released

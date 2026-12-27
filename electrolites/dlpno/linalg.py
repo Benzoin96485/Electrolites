@@ -137,7 +137,7 @@ def pivoted_cholesky_batched(A, nn, tol):
     return mask
 
 
-def orthonormal_domain(S, nn, s_cut, method='pivchol'):
+def orthonormal_domain(S, nn, s_cut, method='pivchol', selection=None, domains=None):
     """Orthonormal basis of the span of each (redundant) function set:
     S (b, n, n) zero-padded overlap, nn true sizes.  Psi4's
     orthocanonicalizer: normalise, pivoted-Cholesky selection at S_CUT,
@@ -159,10 +159,19 @@ def orthonormal_domain(S, nn, s_cut, method='pivchol'):
         selp = pivoted_cholesky_batched(Sp, nn, s_cut)
         sel = cp.zeros_like(selp)
         sel[bi, order] = selp
+        if selection is not None:
+            selected = cp.asnumpy(sel)
+            for i, size in enumerate(nn):
+                pivots = selection.pivots(domains[i, :size], np.flatnonzero(selected[i]), Sn[i])
+                selected[i] = False
+                selected[i, pivots] = True
+            sel = cp.asarray(selected)
         sm = sel[:, :, None] & sel[:, None, :]
         Ss = cp.where(sm, Sn, 0.)
         w, U = eigh_batched(Ss)
         keep = w > 1e-12
+        if selection is not None and bool(cp.any(keep.sum(axis=1) != sel.sum(axis=1))):
+            raise ValueError('Reference PAO columns lost rank')
         # The padded zero block is a null eigenspace. Roundoff can mix
         # its rows into an eigenvector with a small positive eigenvalue;
         # division by sqrt(w) then amplifies those forbidden PAO rows.

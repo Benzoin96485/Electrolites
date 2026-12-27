@@ -53,16 +53,19 @@ def _compact_triples_primal_state(source):
     names = ('n', 'verbose', 'opt', 'trip', 'trip_idx', 't_paos',
              'X_tno', 'e_tno', 'W3', 'V3', 'T3', 'e_ijk')
     state.__dict__ = {name: values(getattr(source, name)) for name in names}
+    state._selection = getattr(source, '_selection', None)
     state.orb = SimpleNamespace(S_pao=values(source.orb.S_pao),
                                 F_lmo=values(source.orb.F_lmo))
     state._S = {}
     return state
 
 
-def orthocanonicalize(s, f, cut):
+def orthocanonicalize(s, f, cut, selection=None, domain=None):
     nrm = 1 / np.sqrt(np.diag(s))
     sn = s*nrm[:, None]*nrm[None, :]
     piv = sorted(su.pivoted_cholesky(host(sn), cut))
+    if selection is not None:
+        piv = selection.pivots(domain, piv, ad.primal(sn))
     xp = ad._xp([s])
     metric = sn[np.ix_(piv, piv)]
     # The metric's eigenvectors are only an intermediate orthonormal
@@ -112,7 +115,7 @@ class TriplesTranspose:
         for t, rows in enumerate(state._triples_couplings()):
             for key, u, occ, old in rows:
                 weight = float(host(state.orb.F_lmo[occ, old]))
-                if abs(weight) < state.opt['F_CUT_T']:
+                if not su.triples_coupled(state, occ, old, weight):
                     continue
                 if (t, u) not in overlaps:
                     metric = ad.primal(state.orb.S_pao[np.ix_(state.t_paos[t], state.t_paos[u])])
@@ -716,6 +719,7 @@ def _checkpointed_pair_build(self, p, name):
     # Each local replay retains its own immutable stage view.
     names = ('pl', 'orb', 'pao', 'ribfs', 'opt', 'qia', 'J2c', 'ncore_scale')
     view = SimpleNamespace(**{key: getattr(self, key) for key in names})
+    view._selection = getattr(self, '_selection', None)
     view._K_pao = MethodType(self._K_pao.__func__, view)
     scalar = name == '_sc_mp2_pair_energy'
     evaluate = rebind(getattr(RefDLPNO, name), **dict(_names, np=self.numeric))
@@ -752,6 +756,8 @@ def _checkpointed_tno_triplet(self, t, cut):
     # list is immutable after its implicit solve and is shared by views.
     names = ('opt', 'pl', 'orb', 'trip', 't_paos', 'T', 'X', 'pao', 'tno_scale')
     view = SimpleNamespace(**{name: getattr(self, name) for name in names})
+    view._selection = getattr(self, '_selection', None)
+    view._tno_stage = getattr(self, '_tno_stage', None)
     evaluate = rebind(RefDLPNO._tno_triplet, **dict(_names, np=self.numeric))
 
     def forward():
@@ -897,6 +903,7 @@ def _checkpointed_ccsd_pair(self, p, beta, gamma, delta, fdd):
 def _checkpointed_triplet_residual(self, t, connections):
     names = ('trip', 'orb', 'e_tno', 'W3', 'T3', 'X_tno', 't_paos', 'opt')
     view = SimpleNamespace(**{name: getattr(self, name) for name in names})
+    view._selection = getattr(self, '_selection', None)
     view._matmul_3d = MethodType(self._matmul_3d.__func__, view)
     evaluate = rebind(RefDLPNO._triplet_residual, **dict(_names, np=self.numeric))
     gpu_residual = getattr(self, 'triples_backend', None) == 'cupy'
