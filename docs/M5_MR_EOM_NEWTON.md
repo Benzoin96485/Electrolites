@@ -86,7 +86,9 @@ The memory check includes the derivative products, constraints and
 linear solve before integral transformation. The def2-SVP water
 calculation below has 4,185 T unknowns. For 72 correlated orbitals
 in the [formaldehyde example](M5_MR_EOM_SPATIAL.md) the dense T solve
-exceeds the supplied budget. The standard DIIS path remains applicable.
+exceeds the supplied budget. See [Newton–Krylov](M5_MR_EOM_KRYLOV.md)
+for the same derivative without the dense matrix and a comparison
+with DIIS on a larger active space.
 
 ## Same Hamiltonian and starting point, different roots
 

@@ -90,6 +90,11 @@ example reaches different solutions of the same projected T equation.
 Compare unprojected residuals and state character before interpreting
 a converged spectrum.
 
+For large T or SXD spaces, the [Newton–Krylov solver](M5_MR_EOM_KRYLOV.md)
+contracts the Jacobian with trial vectors on the CPU or on one CUDA
+device. The H₂CO example solves 161,595 T equations without a dense
+Jacobian and compares the reference weights of all twelve final roots.
+
 ### Choosing an active space
 
 Use [CIS natural orbitals and per-state projections](M5_MR_EOM_CIS.md)

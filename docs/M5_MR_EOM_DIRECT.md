@@ -158,8 +158,10 @@ Use a CUDA-matched CuPy installation. Device array storage is checked
 separately against available CUDA and pool memory, with 32-bit sparse
 indices. Library workspace, fragmentation and other processes may
 reduce the largest usable space. A device memory failure raises an
-exception. Amplitude equations, reference construction and properties
-still run on the CPU.
+exception. Reference construction and properties still run on the CPU.
+The amplitude solver is independent of the CI backend. For device
+products in the Newton equations, see
+[Newton–Krylov](M5_MR_EOM_KRYLOV.md).
 
 On a Perlmutter A100 node, with three BLAS threads, rediagonalizing the
 same water Hamiltonian and checking overlaps against the initial CPU
