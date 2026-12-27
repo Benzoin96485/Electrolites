@@ -110,3 +110,65 @@ the hierarchical dipole tail and open shells are outside this interface.
 Use a single GPU and leave `DLPNO_{PNO_BATCH,TNO_BATCH,GRADIENT,RESIDENT_REGION,TRIPLES_RESIDENT}_DEVICES`
 unset for the gradient. No global hook or default production setting is
 installed by the selection API.
+
+## Tracking and optimization experiments
+
+With the checkout on PYTHONPATH, use the following commands for small,
+standalone diagnostics.
+
+```bash
+python benchmarks/dlpno_selection_tracking.py molecule.xyz --axis 0
+python benchmarks/dlpno_selection_opt.py water dynamic
+python benchmarks/dlpno_selection_opt.py formaldehyde adaptive
+python benchmarks/dlpno_selection_opt.py methanol dynamic --torsion
+python benchmarks/dlpno_selection_opt.py eclipsed dynamic --torsion
+```
+
+The tracking scan displaces one Cartesian coordinate in both directions
+at six step lengths. It times orbital transport or independent localization
+after SCF. It does not run a correlated step. The reported agreement compares
+the two sets of aligned Boys orbitals in the displaced AO metric.
+
+The optimization script is a diagnostic BFGS trajectory with a fixed
+translation/rotation-free frame, an RHF Hessian preconditioner and a
+0.04 bohr per-atom step cap. It resets the approximate Hessian on a
+change of screening. Each output line reports a joint evaluation, including
+coordinates in bohr, energy, maximum absolute Cartesian gradient, matched
+overlap and the observed choices that changed. Every endpoint must pass
+a fresh screening with a maximum gradient below 3×10⁻⁷ Eh/bohr.
+
+| Mode | When to make a fresh selection |
+| --- | --- |
+| `dynamic` | Every geometry |
+| `terminal` | When the frozen-branch stopping test passes |
+| `radius` | Also recompute at a trial geometry when any atom has moved at least 0.025 bohr from the reference |
+| `adaptive` | Rescreen before evaluating an out-of-radius step or the step after an observed change. Recheck a frozen endpoint as usual. |
+
+### Observations
+
+The following small tests use NormalPNO DLPNO-CCSD(T1), cc-pVDZ for
+water and formaldehyde and 6-31G for staggered methanol. Counts include
+same-coordinate checks. The last two columns show the maximum gradient
+in Eh/bohr just before and after the **first** terminal check in
+`terminal` mode.
+
+| Case | Dynamic | Terminal | Radius | Adaptive | Frozen endpoint | Rescreened |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Water | 6 | 10 | 8 | 7 | 2.83e-8 | 8.99e-6 |
+| Formaldehyde | 5 | 9 | 10 | 7 | 1.51e-7 | 2.16e-5 |
+| Methanol | 9 | 13 | 15 | 10 | 1.13e-7 | 9.86e-6 |
+
+All three first terminal checks would have accepted a geometry outside
+the requested tolerance on the freshly screened potential. In these
+trajectories, refreshing on observed changes reduced the number of calls
+relative to terminal-only refresh. Dynamic rescreening still needed the
+fewest calls. These small examples do not establish a general speedup
+or a recommended universal refresh radius.
+
+The optional `--torsion` check takes a second energy difference on a
+fixed selection along the unit Cartesian tangent to methyl rotation
+around C–O. At the dynamically converged eclipsed geometry it gives
+−6.10×10⁻⁴ Eh/bohr² at both 0.001 and 0.003 bohr. At the staggered
+geometry the corresponding values are +8.82×10⁻⁴ Eh/bohr². The negative
+curvature excludes the eclipsed stationary point as a minimum.
+A single positive directional curvature does not certify a minimum.
