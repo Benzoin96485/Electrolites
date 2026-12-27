@@ -19,16 +19,38 @@ from benchmarks.skala_hessian_check import _scf
 from benchmarks.skala_tda_check import _det_overlap
 
 
-def _roots(mf):
-    td = mf.TDA()
+def _roots(mf, casida):
+    td = mf.TDDFT() if casida else mf.TDA()
     td.conv_tol = 3.e-7
     td.chkfile = None
     td.kernel(nstates=5)
     return td
 
 
-def _vectors(td):
-    return np.stack([np.tile(x.ravel(), 2) for x, _ in td.xy])
+def _vectors(td, part):
+    return np.stack([np.tile(pair[part].ravel(), 2) for pair in td.xy])
+
+
+def _checked_similarity(td, shifted, casida, prefix=''):
+    """Independent contractions using explicit determinant products."""
+    similarity, metric = td.state_similarity(shifted, return_metric=True)
+    overlap = _det_overlap(td._scf, shifted._scf)
+    x1, x2 = _vectors(td, 0), _vectors(shifted, 0)
+    xx = x1 @ overlap @ x2.T
+    if casida:
+        y1, y2 = _vectors(td, 1), _vectors(shifted, 1)
+        yy = y1 @ overlap @ y2.T
+        n1 = np.linalg.norm(np.hstack((x1, y1)), axis=1)
+        n2 = np.linalg.norm(np.hstack((x2, y2)), axis=1)
+        raw = (xx+yy)/np.outer(n1, n2)
+        error = float(max(abs(raw-similarity).max(), abs(xx-yy-metric).max()))
+        results = dict(similarity=similarity.tolist(), metric=metric.tolist())
+    else:
+        error = float(abs(similarity-xx).max())
+        results = dict(overlap=similarity.tolist())
+    if not error < 1.e-10:
+        raise RuntimeError(f'Slater determinant contraction error {error}')
+    return {prefix+k: v for k, v in dict(results, error=error).items()}
 
 
 def _match(td, shifted, state):
@@ -46,12 +68,13 @@ def main():
     parser.add_argument('--checkpoint', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--device', choices=('cpu', 'cuda'), default='cpu')
+    parser.add_argument('--casida', action='store_true')
     opts = parser.parse_args()
     opts.reference = False
     _, atom, spin = MOLECULES[0]
     mol = gto.M(atom=atom, spin=spin, basis='def2-svp', verbose=0)
     mf = _scf(mol, opts, 0, None)
-    td = _roots(mf)
+    td = _roots(mf, opts.casida)
     driver = td.nuc_grad_method()
     dipole = np.stack([driver.relaxed_dipole(state=s) for s in (2, 3)])
     gap = td.e[2]-td.e[1]
@@ -62,29 +85,22 @@ def main():
                 device=opts.device, basis='def2-svp', level=0, atom=atom,
                 dipole=dipole.tolist(), crossing=crossing.tolist(), energies=td.e.tolist(),
                 samples=[])
+    if opts.casida:
+        data['casida'] = True
     previous = td
     for factor in np.arange(.25, 3.01, .25):
         trial = _field_run(mf, factor*crossing)
-        shifted = _roots(trial)
-        overlap = td.state_overlap(shifted)
-        explicit = _vectors(td) @ _det_overlap(mf, trial) @ _vectors(shifted).T
-        error = float(abs(overlap-explicit).max())
-        if not error < 1.e-10:
-            raise RuntimeError(f'Slater determinant overlap error {error}')
+        shifted = _roots(trial, opts.casida)
+        direct = _checked_similarity(td, shifted, opts.casida)
+        nearby = _checked_similarity(previous, shifted, opts.casida, 'local_')
         matches = [_match(td, shifted, state) for state in (2, 3)]
         local = [_match(previous, shifted, state) for state in (2, 3)]
-        step_ov = previous.state_overlap(shifted)
-        prev = previous._scf
-        check = _vectors(previous) @ _det_overlap(prev, trial) @ _vectors(shifted).T
-        local_error = float(abs(step_ov-check).max())
-        if not local_error < 1.e-10:
-            raise RuntimeError(f'local determinant overlap error {local_error}')
         data['samples'].append(dict(factor=float(factor), energies=shifted.e.tolist(),
-                                    occupied=_minimum(mf, trial), matches=matches,
-                                    overlap=overlap.tolist(), error=error, local=local,
-                                    local_overlap=step_ov.tolist(), local_error=local_error))
+                                    occupied=_minimum(mf, trial), matches=matches, local=local,
+                                    **direct, **nearby))
         previous = shifted
-        print(factor, shifted.e[1:3], overlap[1:3, 1:3], matches, flush=True)
+        scores = np.array(direct['similarity' if opts.casida else 'overlap'])
+        print(factor, shifted.e[1:3], scores[1:3, 1:3], matches, flush=True)
         opts.out.write_text(json.dumps(data, allow_nan=False, separators=(',', ':'))+'\n')
 
 

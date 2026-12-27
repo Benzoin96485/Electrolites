@@ -1,4 +1,4 @@
-"""Skala TDA nuclear and electric derivatives against independent displaced roots.
+"""Skala TDA or Casida derivatives against independent displaced roots.
 
 With --reference use the Microsoft CPU package for the complete static
 kernel, solve a dense spin-resolved matrix at every displaced point and
@@ -32,6 +32,31 @@ def _spectrum(gaps, h, matrix, spin, triplet):
     if not spin:
         vectors = np.hstack((vectors, (-1 if triplet else 1)*vectors))/np.sqrt(2.)
     return dict(energies=w[:3].tolist(), lowest=lowest, skew=skew, vectors=vectors)
+
+
+def _full_spectrum(gaps, h, matrix, spin, triplet):
+    """Solve the doubled, nonsymmetric eigenproblem with both X and Y."""
+    from benchmarks.skala_casida_check import positive_modes
+    _, w, x, y, metric = positive_modes(gaps, matrix)
+    skew = float(abs(matrix-matrix.T).max())*.5
+    lowest = float(np.linalg.eigvalsh(np.diag(gaps)+.5*(matrix+matrix.T))[0])
+    if not (skew < 1.e-5 and lowest > 1.e-6):
+        raise RuntimeError(f'inconsistent Casida reference, skew {skew}, curvature {lowest}')
+    vectors = np.stack([x[:, :3].T, y[:, :3].T])/np.sqrt(metric[:3, None])
+    if not spin:
+        sign = -1 if triplet else 1
+        vectors = np.concatenate((vectors, sign*vectors), axis=-1)/np.sqrt(2.)
+    y2 = (vectors[1]**2).sum(axis=1)
+    return dict(energies=w[:3].tolist(), lowest=lowest, skew=skew,
+                vectors=vectors, deexcitation=y2.tolist())
+
+
+def _project(left, right, determinants, casida):
+    if not casida:
+        return dict(overlap=(left @ determinants @ right.T)[:2].tolist())
+    x, y = left @ determinants @ right.swapaxes(1, 2)
+    norm = np.sqrt(np.outer((left*left).sum(axis=(0, 2)), (right*right).sum(axis=(0, 2))))
+    return dict(similarity=((x+y)/norm)[:2].tolist(), metric=(x-y)[:2].tolist())
 
 
 def _determinants(mf):
@@ -70,7 +95,8 @@ def _reference(mf, opts, model):
     mol = mf.mol
     coords = mol.atom_coords()
     dm = mf.make_rdm1()
-    ref = dense(mf, model, spectrum=_spectrum)
+    spectrum = _full_spectrum if opts.casida else _spectrum
+    ref = dense(mf, model, spectrum=spectrum)
 
     def sample(direction, step, *, probe=False):
         shift = step*direction
@@ -80,11 +106,11 @@ def _reference(mf, opts, model):
         else:
             geom = mol.set_geom_(coords+shift[3:].reshape(coords.shape), unit='Bohr', inplace=False)
             trial = _scf(geom, opts, opts.level, model, dm)
-        result = dense(trial, model, spectrum=_spectrum)
+        result = dense(trial, model, spectrum=spectrum)
         overlap = _det_overlap(mf, trial)
         for kind, row in result.items():
-            ov = ref[kind]['vectors'] @ overlap @ row.pop('vectors').T
-            row['overlap'] = ov[:2].tolist()
+            row.update(_project(ref[kind]['vectors'], row.pop('vectors'), overlap, opts.casida))
+            ov = np.array(row['similarity' if opts.casida else 'overlap'])
             if not probe and min(abs(ov.diagonal()[:2])) < .99:
                 raise ValueError(f'check the displaced {kind} roots, overlap {ov}')
         energy = trial.e_tot - (mol.atom_charges() @ coords) @ field
@@ -103,7 +129,8 @@ def _reference(mf, opts, model):
         for step in (-.004, .004):
             data = sample(directions[0], step, probe=True)
             diagnostic.append(dict(step=step, sample=data))
-            print('  wide field', step, data['channels']['singlet']['overlap'], flush=True)
+            key = 'similarity' if opts.casida else 'overlap'
+            print('  wide field', step, data['channels']['singlet'][key], flush=True)
     steps = (.001, .0005, .00025) if opts.directional else (.004, .002, .001)
     for h in steps:
         samples = []
@@ -135,11 +162,11 @@ def _analytic_channel(td):
     return dict(energies=td.e.tolist(), roots=rows)
 
 
-def _analytic(mf):
+def _analytic(mf, casida=False):
     output = {}
     for name, spin in ([('unrestricted', None)] if mf.mol.spin else
                        [('singlet', True), ('triplet', False)]):
-        td = mf.TDA()
+        td = mf.TDDFT() if casida else mf.TDA()
         td.singlet = spin
         output[name] = _analytic_channel(td)
     return dict(channels=output)
@@ -150,6 +177,7 @@ def main():
     parser.add_argument('--checkpoint', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--reference', action='store_true')
+    parser.add_argument('--casida', action='store_true')
     parser.add_argument('--basis', default='sto-3g')
     parser.add_argument('--level', type=int, default=0)
     parser.add_argument('--directional', action='store_true')
@@ -161,13 +189,15 @@ def main():
     data = dict(versions={k: version(k) for k in ('pyscf', 'torch', *packages)},
                 level=opts.level, basis=opts.basis, device=opts.device,
                 reference=opts.reference, cases={})
+    if opts.casida:
+        data['casida'] = True
     model = reference_model(opts.checkpoint) if opts.reference else None
     for name, atom, spin in MOLECULES:
         mol = gto.M(atom=atom, spin=spin, basis=opts.basis, verbose=0)
         mf = _scf(mol, opts, opts.level, model)
         row = dict(atom=atom, spin=spin, ground_energy=float(mf.e_tot), ngrid=int(mf.grids.size))
         print(name, row['ground_energy'], flush=True)
-        row.update(_reference(mf, opts, model) if opts.reference else _analytic(mf))
+        row.update(_reference(mf, opts, model) if opts.reference else _analytic(mf, opts.casida))
         data['cases'][name] = row
         opts.out.write_text(json.dumps(data, allow_nan=False, separators=(',', ':'))+'\n')
 

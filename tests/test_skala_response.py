@@ -109,7 +109,7 @@ def test_tda_matrix(solution):
         if spin is False:
             np.testing.assert_array_equal(td.oscillator_strength(), 0.)
         assert td.nuc_grad_method().base is td
-        with pytest.raises(NotImplementedError, match='TDA'):
+        with pytest.raises(RuntimeError, match='solve'):
             mf.TDDFT().nuc_grad_method()
         with pytest.raises(NotImplementedError):
             td.get_ab()
@@ -615,16 +615,17 @@ def test_cubic_rotation_diagnostic():
         assert _rotation(xyz, alpha, da*5.) == (4., 1.)
 
 
-def _tda_roots(mf, singlet, n=3):
-    td = mf.TDA()
+def _excited_roots(mf, singlet, n=3, *, casida=False):
+    td = mf.TDDFT() if casida else mf.TDA()
     td.singlet, td.conv_tol, td.chkfile = singlet, 1.e-10, None
     td.kernel(nstates=n)
     assert all(td.converged)
     return td
 
 
-def test_tda_derivatives(solution):
-    """Compare relaxed energies to TDA gradients and permanent dipoles."""
+@pytest.mark.parametrize('casida', [False, True], ids=['tda', 'casida'])
+def test_excited_derivatives(solution, casida):
+    """Compare relaxed energies to analytic gradients and permanent dipoles."""
     from benchmarks.skala_cubic_check import _field_run, _geometry
 
     class Cubic(_Functional):
@@ -644,8 +645,15 @@ def test_tda_derivatives(solution):
     d /= np.linalg.norm(d)
     axis = np.array([1., -2., 2.])/3
     for singlet in ([None] if mol.spin else [False, True]):
-        td = _tda_roots(mf, singlet)
-        np.testing.assert_allclose(td.state_overlap(td), np.eye(3), rtol=0, atol=1.e-10)
+        td = _excited_roots(mf, singlet, casida=casida)
+        similarity, metric = td.state_similarity(td, return_metric=True)
+        np.testing.assert_allclose(metric, np.eye(3), rtol=0, atol=1.e-10)
+        np.testing.assert_allclose(similarity.diagonal(), 1., rtol=0, atol=1.e-10)
+        if casida:
+            with pytest.raises(NotImplementedError, match='state_similarity'):
+                td.state_overlap(td)
+        else:
+            np.testing.assert_allclose(td.state_overlap(td), np.eye(3), rtol=0, atol=1.e-10)
         grad = td.Gradients(tol=1.e-10)
         result = grad.kernel(state=1, with_dipole=True, return_info=True)
         assert result['energy_error'] < 2.e-9 and result['translation_error'] < 1.e-9
@@ -653,9 +661,12 @@ def test_tda_derivatives(solution):
         np.testing.assert_allclose(grad.kernel(), result['gradient'], atol=1.e-9, rtol=0)
 
         def energies(trial, nuclear_energy=0.):
-            shifted = _tda_roots(trial, singlet)
+            shifted = _excited_roots(trial, singlet, casida=casida)
             match = td.follow_state(shifted, return_info=True)
-            assert match['overlap'] > .99999 and match['margin'] > .995
+            score = match['similarity' if casida else 'overlap']
+            assert score > .99999 and match['margin'] > .9
+            if not casida:
+                assert match['margin'] > .995
             w = shifted.e[match['state']-1]
             return np.array([trial.e_tot+nuclear_energy+w, w])
 
@@ -673,16 +684,18 @@ def test_tda_derivatives(solution):
         np.testing.assert_allclose(mf.make_rdm1(), dm, rtol=0, atol=1.e-14)
 
 
-def test_tda_determinant_tracking(solution):
+@pytest.mark.parametrize('casida', [False, True], ids=['tda', 'casida'])
+def test_excited_determinant_tracking(solution, casida):
     """Check every signed overlap against explicit spin Slater determinants."""
     from benchmarks.skala_cubic_check import _geometry
     from benchmarks.skala_tda_check import _det_overlap
 
-    def vectors(td):
+    def vectors(td, part):
+        values = [pair[part] for pair in td.xy]
         if td.singlet is None:
-            return np.stack([np.hstack([a.ravel(), b.ravel()]) for (a, b), _ in td.xy])
+            return np.stack([np.hstack([a.ravel(), b.ravel()]) for a, b in values])
         sign = 1. if td.singlet else -1.
-        return np.stack([np.hstack((a.ravel(), sign*a.ravel())) for a, _ in td.xy])
+        return np.stack([np.hstack((a.ravel(), sign*a.ravel())) for a in values])
 
     mf = solution
     xyz = mf.mol.atom_coords()
@@ -690,27 +703,42 @@ def test_tda_determinant_tracking(solution):
     trial = _geometry(mf, xyz)
     determinants = _det_overlap(mf, trial)
     for singlet in ([None] if mf.mol.spin else [True, False]):
-        td = _tda_roots(mf, singlet)
-        other = _tda_roots(trial, singlet, n=4)
-        raw = vectors(td) @ determinants @ vectors(other).T
-        np.testing.assert_allclose(td.state_overlap(other), raw, atol=1.e-12, rtol=0)
-        np.testing.assert_allclose(other.state_overlap(td), raw.T, atol=1.e-12, rtol=0)
+        td = _excited_roots(mf, singlet, casida=casida)
+        other = _excited_roots(trial, singlet, n=4, casida=casida)
+        x, u = vectors(td, 0), vectors(other, 0)
+        xx = x @ determinants @ u.T
+        if casida:
+            y, v = vectors(td, 1), vectors(other, 1)
+            yy = y @ determinants @ v.T
+            norm1 = np.linalg.norm(np.hstack((x, y)), axis=1)
+            norm2 = np.linalg.norm(np.hstack((u, v)), axis=1)
+            raw = (xx+yy)/np.outer(norm1, norm2)
+            np.testing.assert_allclose(td.state_similarity(other, return_metric=True)[1],
+                                       xx-yy, atol=1.e-12, rtol=0)
+        else:
+            raw = xx
+            np.testing.assert_allclose(td.state_overlap(other), raw, atol=1.e-12, rtol=0)
+        np.testing.assert_allclose(td.state_similarity(other), raw, atol=1.e-12, rtol=0)
+        np.testing.assert_allclose(other.state_similarity(td), raw.T, atol=1.e-12, rtol=0)
         assert td.follow_state(other) == 1
         with pytest.raises(RuntimeError, match='ambiguous'):
             td.follow_state(other, min_overlap=1.)
         if not mf.mol.spin:
             with pytest.raises(ValueError, match='spin'):
-                td.state_overlap(_tda_roots(trial, not singlet))
+                td.state_similarity(_excited_roots(trial, not singlet, casida=casida))
+        with pytest.raises(ValueError, match='same excitation model'):
+            td.state_similarity(_excited_roots(trial, singlet, casida=not casida))
 
 
-def test_tda_state_guards(solution):
+@pytest.mark.parametrize('casida', [False, True], ids=['tda', 'casida'])
+def test_excited_state_guards(solution, casida):
     from copy import copy
     from electrolites.skala_tda_grad import _States
     mf = solution
     singlet = None if mf.mol.spin else True
     with pytest.raises(RuntimeError, match='solve'):
-        mf.TDA().Gradients()
-    td = _tda_roots(mf, singlet, n=2)
+        (mf.TDDFT() if casida else mf.TDA()).Gradients()
+    td = _excited_roots(mf, singlet, n=2, casida=casida)
     grad = td.Gradients()
     with pytest.raises(ValueError, match='one-based'):
         grad.kernel(state=0)
@@ -721,12 +749,12 @@ def test_tda_state_guards(solution):
     # Controlled swaps and degeneracy for the matching code only.
     swap = copy(td)
     swap.xy = td.xy[::-1]
-    swap._tda_states = _States(swap)
+    swap._excited_states = _States(swap)
     assert td.follow_state(swap) == 2
     with pytest.raises(RuntimeError, match='nearly degenerate'):
         swap.follow_state(swap, min_gap=2.)
     swap.e = np.repeat(td.e[0], 2)
-    swap._tda_states = _States(swap)
+    swap._excited_states = _States(swap)
     with pytest.raises(RuntimeError, match='nearly degenerate'):
         swap.follow_state(swap)
     # Ask for the last root to check the extra solve. Keep the original roots.
@@ -734,6 +762,12 @@ def test_tda_state_guards(solution):
     last = td.relaxed_dipole(state=2, return_info=True)
     np.testing.assert_array_equal(td.e, old_e)
     assert np.isfinite(last['root_gap'])
+    if casida:
+        old_xy = td.xy
+        td.xy = [(a, b if i else a) for i, (a, b) in enumerate(old_xy)]
+        with pytest.raises(RuntimeError, match='stale'):
+            td.state_similarity(td)
+        td.xy = old_xy
     td.e[0] *= 1.1
     with pytest.raises(RuntimeError, match='stale'):
         grad.kernel()
@@ -764,7 +798,8 @@ def test_tda_static_instability(solution, monkeypatch):
         td.nuc_grad_method().kernel()
 
 
-def test_tda_one_electron(monkeypatch):
+@pytest.mark.parametrize('casida', [False, True], ids=['tda', 'casida'])
+def test_excited_one_electron(monkeypatch, casida):
     """An empty beta spin block still has a well-defined occupied determinant."""
     torch = pytest.importorskip('torch')
     monkeypatch.setattr(_skala, 'load', lambda *a: (_Functional(), torch.device('cpu')))
@@ -774,7 +809,7 @@ def test_tda_one_electron(monkeypatch):
         mf = skala.ks(m, None, level=0, with_d3=False)
         mf.conv_tol_grad = 1.e-9
         mf.kernel()
-        return _tda_roots(mf, None, n=2)
+        return _excited_roots(mf, None, n=2, casida=casida)
 
     ref = solve(mol)
     shift = np.array([.12, -.05, .23])
@@ -785,3 +820,33 @@ def test_tda_one_electron(monkeypatch):
     for key in ('difference_dipole', 'gradient'):
         np.testing.assert_allclose(left[key], right[key], rtol=0, atol=5.e-8)
     np.testing.assert_allclose(right['dipole']-left['dipole'], mol.charge*shift, atol=5.e-8, rtol=0)
+
+
+def test_casida_similarity_metric(solution):
+    """A unit pseudo-norm allows a raw cross metric larger than one."""
+    from copy import copy
+    from electrolites.skala_tda_grad import _States
+    singlet = None if solution.mol.spin else True
+    tda = _excited_roots(solution, singlet)
+    td = _excited_roots(solution, singlet, casida=True)
+
+    def scale(a, c):
+        return tuple(x*c for x in a) if singlet is None else a*c
+
+    # Synthetic metric-normalized vectors only. No energies or derivatives
+    # are inferred from these artificial hyperbolic rotations.
+    def rotate(angle):
+        fake = copy(td)
+        fake.xy = [(scale(a, np.cosh(angle)), scale(a, np.sinh(angle))) for a, _ in tda.xy]
+        fake._excited_states = _States(fake)
+        return fake
+
+    left, right = rotate(0.), rotate(.6)
+    similarity, metric = left.state_similarity(right, return_metric=True)
+    expected = np.cosh(.6)/np.sqrt(np.cosh(1.2))
+    np.testing.assert_allclose(similarity, np.eye(3)*expected, rtol=0, atol=1.e-12)
+    np.testing.assert_allclose(metric, np.eye(3)*np.cosh(.6), rtol=0, atol=1.e-12)
+    assert min(metric.diagonal()) > 1.18
+    assert left.follow_state(right, min_overlap=.85) == 1
+    with pytest.raises(RuntimeError, match='ambiguous'):
+        left.follow_state(right, min_overlap=.9)
