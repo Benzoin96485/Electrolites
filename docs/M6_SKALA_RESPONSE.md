@@ -204,7 +204,9 @@ python -m pytest -q tests/test_skala.py tests/test_skala_response.py
 ## Full Casida equations and dynamic polarizability
 
 Call `mf.TDDFT()` or `mf.CasidaTDDFT()` for adiabatic excitations
-and de-excitations. The TDA spin choices, real integer occupations,
+and de-excitations. For isolated positive roots see [analytic gradients,
+relaxed permanent dipoles and state tracking](M6_SKALA_CASIDA_GRADIENTS.md).
+The TDA spin choices, real integer occupations,
 eigenpair checks and limitations apply here too. Skala supplies a
 density-dependent potential without an exact exchange term. With real
 orbitals the induced potential vanishes for antisymmetric AO

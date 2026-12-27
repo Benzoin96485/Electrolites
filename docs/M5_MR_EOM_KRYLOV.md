@@ -142,9 +142,11 @@ and took 72 s. Times exclude preparation of the CAS reference.
 
 Keeping the projection and changing SXD and U to dense Newton with
 line search gave a first SXD length of 0.843365 versus 0.967458.
-SXD converged to $1.80\times10^{-11}$, the minimum final reference
-weight rose to 0.66991 and the largest difference among ordered
-energies was 0.00871032 Eh. Capping the relative SXD linear tolerance
+SXD converged to $1.80\times10^{-11}$, and the minimum final reference
+weight was 0.01176 (fifth triplet). The largest weight change was
+0.66991 for the sixth singlet in energy order, from 0.72166 to
+0.05175. The largest absolute energy difference was 0.00871032 Eh
+for the first singlet. Capping the relative SXD linear tolerance
 at $10^{-6}$ recovered this dense solution on the A100 within
 $1.79\times10^{-11}$ Eh. The dense hybrid took 2,543 s with seven
 host threads and the tighter graph run took 82 s. Reproduce with
@@ -157,6 +159,26 @@ python -m benchmarks.mr_eom_krylov formaldehyde --solver hybrid \
 python -m benchmarks.mr_eom_krylov formaldehyde --solver newton-krylov-graph \
     --ci-solver direct-cuda --space 1536 --memory 28000 --singular-pt .01 \
     --sxd-rtol 1e-6 --compare "$SCRATCH/hybrid.npz"
+```
+
+The [formaldehyde archive](../benchmarks/data/mr_eom_krylov.json)
+contains ten converged runs. Its [regression checks](../tests/test_mr_eom_krylov_archive.py)
+separate projected residuals from the full equations and compare solver
+and reference changes. Each run has six singlets followed by six
+triplets in energy order within each spin. The following checks
+compare ordered lists. They do not establish a one-to-one physical
+state assignment across solutions.
+
+```python
+import json
+from pathlib import Path
+import numpy as np
+
+runs = json.loads(Path("benchmarks/data/mr_eom_krylov.json").read_text())["runs"]
+for name in ("projected_cpu", "tight_sxd"):
+    for key in ("energy", "weight"):
+        delta = np.abs(np.subtract(runs[name][key], runs["hybrid"][key]))
+        print(name, key, delta.argmax() + 1, delta.max())
 ```
 
 The small projected residuals alone cannot select the physically
@@ -205,8 +227,8 @@ T stalled for six orbitals (0.00171 and 0.00446 respectively).
 SXD stalled for seven orbitals (0.0094 and 0.033).
 The seven-orbital calculation with three roots in both selections
 previously hit a wall-time limit. A bounded rerun with the graph
-solver, `--space 4096 --ncas 7 --cis 3 --sa 3 --u-threshold 1e-10
---cycles 12`, failed in T at 0.00928. Individual relative linear
+solver, `--space 4096 --ncas 7 --cis 3 --sa 3 --u-threshold 1e-10` and
+`--cycles 12`, failed in T at 0.00928. Individual relative linear
 residuals met their targets, but the nonlinear maximum first fell
 from 0.556 to 0.00802 and then increased. The rerun establishes
 nonconvergence within that budget only. No failed calculation

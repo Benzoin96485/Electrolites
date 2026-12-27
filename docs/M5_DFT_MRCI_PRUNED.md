@@ -134,14 +134,24 @@ outside that statistic.
 | `h2co_t_short` | 46 | 49 | 65 |
 | `h2co_t_short_tight` | 76 | 79 | 85 |
 
-There is a second, independent ordering issue. In `c12_6_0_1_tight`
-the external correction reverses two adjacent roots by
-$4.37677\times10^{-5}$ Eh. Combining sorted gaps with the dipoles in
-variational order reproduces the archived strengths within
-$4.34\times10^{-19}$, but the largest change when pairing each
-dipole with its own gap is 0.0008120054. The replay checks the
-original strengths first. It then reorders energy and transition
-moment together and computes $f=2\Delta E|\mu|^2/3$.
+The archived properties also expose an independent ordering issue.
+After the external correction, four records have adjacent roots in
+reverse energy order. The root numbers below start at 1 and include
+the ground state. The last column gives the largest change in an
+oscillator strength when each dipole is paired with its own gap.
+
+| Loop | Case | Roots | Reversal (Eh) | Max change in $f$ |
+| --- | --- | --- | ---: | ---: |
+| Original | `c8_8_0_1` | 5, 6 | 1.08119e-5 | 3.48e-10 |
+| Original | `c12_6_0_1_tight` | 2, 3 | 4.37677e-5 | 8.12005e-4 |
+| All flags | `c8_6_0_1` | 5, 6 | 1.32551e-3 | 5.22e-8 |
+| All flags | `c12_6_0_1_tight` | 2, 3 | 4.37742e-5 | 8.12119e-4 |
+
+Combining sorted gaps with dipoles in variational order reproduces
+the archived strengths for these cases within $4.45\times10^{-16}$.
+The [replay](../benchmarks/dftmrci_pruned_graci.py) checks that
+relation first. It then reorders energy and transition moment
+together and computes $f=2\Delta E|\mu|^2/3$.
 
 With this alignment, the six unshifted and 31 full-mask runs agree
 in retained configuration and CSF counts. Maximum absolute differences

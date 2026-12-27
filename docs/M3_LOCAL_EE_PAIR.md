@@ -5,6 +5,9 @@
 The [adaptive-domain guide](M3_LOCAL_EE_PAIR_REFINE.md) covers
 selection across pairs, physical root overlaps, warnings and an
 optional second-order estimate of the external contribution.
+For singlets, [Lambda response](M3_LOCAL_EOM_PAIR_RESPONSE.md#neutral-singlet-transitions)
+estimates the effect of the ground-state bra truncation on transition
+moments and oscillator strengths.
 
 [CUDA graph replay](M3_LOCAL_EE_GRAPH.md) gives an optional PyTorch
 backend for repeated GPU actions, with setup and crossover timings.

@@ -35,7 +35,9 @@ estimate. If a single tile cannot fit, the calculation raises
 Restore the local trial $x$ to the full ordered hole basis. The two
 orientations of an off-diagonal pair carry the exchange parity and a
 factor $1/\sqrt{2}$, even when only one direction survives screening.
-A diagonal pair occurs once. For each active eigenchannel and each
+A packed diagonal pair occurs once. For ordered E, add each directed
+amplitude and its parity-weighted exchange with the same normalization,
+including when both map to a diagonal pair. For each active eigenchannel and each
 canonical virtual $a$ of E, write
 
 $$
