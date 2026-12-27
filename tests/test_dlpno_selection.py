@@ -1,4 +1,5 @@
 """End-to-end selection replay and guards, using fresh SCFs at every geometry."""
+from dataclasses import replace
 import json
 
 import numpy as np
@@ -6,7 +7,10 @@ import pytest
 from pyscf import gto, scf
 
 from electrolites.dlpno.local import LocalDLPNO
-from electrolites.dlpno.selection import Selection, SelectionError, _Decisions, _align, evaluate
+from electrolites.dlpno.selection import (
+    Selection, SelectionError, _Decisions, _align, _union_mask, evaluate,
+    probe_pairs, promote_pairs,
+)
 
 
 def driver(mol, cls=LocalDLPNO, **options):
@@ -120,7 +124,8 @@ def test_signed_assignment_and_rank_guards():
         _Decisions({'extra': 1}, True).finish()
 
 
-def test_local_gpu_rank_replay():
+@pytest.fixture
+def gpu_driver():
     cp = pytest.importorskip('cupy')
     try:
         available = cp.cuda.runtime.getDeviceCount()
@@ -129,25 +134,28 @@ def test_local_gpu_rank_replay():
     if not available:
         pytest.skip('CUDA device required')
     from electrolites.dlpno.local_gpu import LocalGPUDLPNO
+    return LocalGPUDLPNO
 
+
+def test_local_gpu_rank_replay(gpu_driver):
     center = evaluate(hydrogen(0.))
     expected = evaluate(hydrogen(1.e-4), center.selection)
-    actual = evaluate(hydrogen(1.e-4, LocalGPUDLPNO), center.selection)
+    actual = evaluate(hydrogen(1.e-4, gpu_driver), center.selection)
     assert actual.energy == pytest.approx(expected.energy, abs=1.e-9)
     assert 'pno_cc/0,0' in actual.changes
     lower = evaluate(hydrogen(.0005)).selection
-    probe = evaluate(hydrogen(0., LocalGPUDLPNO), lower)
+    probe = evaluate(hydrogen(0., gpu_driver), lower)
     enlarged = lower.common_ranks(probe)
     assert enlarged != lower
     assert evaluate(hydrogen(0.), enlarged).energy == pytest.approx(center.energy, abs=1.e-9)
     with pytest.raises(NotImplementedError, match='CPU'):
-        evaluate(water('t1', LocalGPUDLPNO), t0_width=.1)
+        evaluate(water('t1', gpu_driver), t0_width=.1)
     ref = evaluate(water('t1'))
-    gpu = evaluate(water('t1', LocalGPUDLPNO), ref.selection)
+    gpu = evaluate(water('t1', gpu_driver), ref.selection)
     assert gpu.energy == pytest.approx(ref.energy, abs=1.e-9)
     back = evaluate(water('t1'), gpu.selection, gradient=True)
     assert back.energy == pytest.approx(gpu.energy, abs=1.e-9)
-    device = evaluate(water('t1', LocalGPUDLPNO), ref.selection, gradient=True,
+    device = evaluate(water('t1', gpu_driver), ref.selection, gradient=True,
                       gradient_options=dict(backend='cupy', checkpoint_pnos=True,
                                             triples_backend='cupy'))
     np.testing.assert_allclose(device.gradient, back.gradient, rtol=0., atol=2.e-8)
@@ -283,3 +291,109 @@ def test_t0_window_outside_transition_keeps_hard_energy():
     plain = evaluate(water('t0'))
     smooth = evaluate(water('t0'), t0_width=1.e-8)
     assert smooth.energy == pytest.approx(plain.energy, abs=1.e-11)
+
+
+@pytest.fixture
+def pair_driver():
+    mol = water('t1').mol
+
+    def at(delta, cls=LocalDLPNO):
+        xyz = mol.atom_coords()
+        xyz[1, 1] += delta
+        moved = mol.set_geom_(xyz, unit='Bohr', inplace=False)
+        # Put pair (0, 1) just below the strong-pair cutoff at the center.
+        return driver(moved, cls, triples='t1', T_CUT_PAIRS=.0065375)
+
+    return at
+
+
+def test_promote_rebuilds_triples_and_replays_gradient(pair_driver, tmp_path):
+    h = .0005
+    base = pair_driver(0.)
+    ref = evaluate(base).selection
+    left, right = (probe_pairs(pair_driver(t), ref) for t in (-h, h))
+    assert left.promotions() == ()
+    assert right.promotions() == ((0, 1),)
+    assert probe_pairs(base, ref).promotions(.0001) == right.promotions()
+    noop = promote_pairs(base, ref, left)
+    assert not noop.promoted_pairs
+    assert noop.selection._decode()['choices'] == ref._decode()['choices']
+    common = promote_pairs(base, ref, right, left)
+    assert common.promoted_pairs == ((0, 1),)
+    assert 'pairs/strong' in common.changes
+    before = ref._decode()['choices']
+    after = common.selection._decode()['choices']
+    assert sum(after['pairs/strong']) == sum(before['pairs/strong']) + 2
+    assert not any(before['triples/keep'])
+    assert sum(after['triples/keep']) == 2
+    assert base.opt['T_CUT_PAIRS'] == .0065375 and not base.e
+    buffered = promote_pairs(base, ref, margin=.0001)
+    assert buffered.promoted_pairs == common.promoted_pairs
+    assert buffered.energy == pytest.approx(common.energy, abs=1.e-10)
+    path = tmp_path / 'common.json'
+    common.selection.save(path)
+    branch = Selection.load(path)
+    assert not promote_pairs(base, branch, margin=.0001).promoted_pairs
+    g = evaluate(base, branch, gradient=True, gradient_options=dict(checkpoint_pnos=True))
+    assert g.energy == pytest.approx(common.energy, abs=1.e-10)
+    minus, plus = (evaluate(pair_driver(t), branch) for t in (-h, h))
+    for point in (g, minus, plus):
+        assert point.selection._decode()['choices'] == after
+    fd = (plus.energy - minus.energy) / (2*h)
+    assert abs(fd - g.gradient[1, 1]) < 2.e-7
+    assert evaluate(base, branch, refresh=True).energy == pytest.approx(noop.energy, abs=1.e-10)
+
+
+def test_pair_probe_guards(pair_driver):
+    base = pair_driver(0.)
+    ref = evaluate(base).selection
+    moved = pair_driver(.0005)
+    point = probe_pairs(moved, ref)
+    for invalid in (-.01, 1., float('nan')):
+        with pytest.raises(ValueError, match='margin'):
+            promote_pairs(base, ref, point, margin=invalid)
+    with pytest.raises(ValueError, match='at least one'):
+        promote_pairs(base, ref)
+    with pytest.raises(SelectionError, match='reference geometry'):
+        promote_pairs(moved, ref, point)
+    other = evaluate(moved).selection
+    for bad in (replace(point, _reference=other), replace(point, cutoff=1.)):
+        with pytest.raises(SelectionError, match='same reference'):
+            promote_pairs(base, ref, bad)
+    for bad in (replace(point, min_overlap=.7), replace(point, min_subspace_overlap=.7)):
+        with pytest.raises(SelectionError, match='overlap'):
+            promote_pairs(base, ref, bad)
+    with pytest.raises(SelectionError, match='labels'):
+        promote_pairs(base, ref, replace(point, pairs=point.pairs[::-1]))
+    with pytest.raises(SelectionError, match='settings'):
+        probe_pairs(water('t1'), ref)
+    base.stop_after = 'mp2'
+    with pytest.raises(ValueError, match='CC driver'):
+        probe_pairs(base, ref)
+
+
+def test_pair_union_uses_both_directions_and_never_demotes():
+    labels = ((0, 0), (0, 1), (1, 0), (1, 2), (2, 1))
+    old = [True, False, False, True, True]
+    mask, added = _union_mask(labels, old, [(0., .99, -1., .1, .1)], 1.)
+    assert all(mask) and added == ((0, 1),)
+    with pytest.raises(SelectionError, match='reverse'):
+        _union_mask(labels[:-1], old[:-1], [], 1.)
+    with pytest.raises(SelectionError, match='energies'):
+        _union_mask(labels, old, [(np.nan,) * len(old)], 1.)
+
+
+def test_gpu_pair_promotion_matches_cpu(pair_driver, gpu_driver):
+    ref = evaluate(pair_driver(0.)).selection
+
+    def sample(cls):
+        point = probe_pairs(pair_driver(.0005, cls), ref)
+        return promote_pairs(pair_driver(0., cls), ref, point)
+
+    host, device = sample(LocalDLPNO), sample(gpu_driver)
+    assert device.promoted_pairs == host.promoted_pairs == ((0, 1),)
+    assert device.energy == pytest.approx(host.energy, abs=1.e-9)
+    cpu = evaluate(pair_driver(0.), host.selection, gradient=True)
+    gpu = evaluate(pair_driver(0., gpu_driver), device.selection, gradient=True,
+                   gradient_options=dict(backend='cupy', checkpoint_pnos=True, triples_backend='cupy'))
+    np.testing.assert_allclose(gpu.gradient, cpu.gradient, rtol=0., atol=2.e-8)

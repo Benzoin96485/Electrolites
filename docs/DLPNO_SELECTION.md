@@ -173,6 +173,73 @@ geometry the corresponding values are +8.82×10⁻⁴ Eh/bohr². The negative
 curvature excludes the eclipsed stationary point as a minimum.
 A single positive directional curvature does not certify a minimum.
 
+## Experimental common strong pairs
+
+A displaced geometry can promote a weak pair into the CC space. This also
+changes which triplets can exist, so taking a maximum over TNO ranks alone
+cannot represent the new branch. Use the same LMP2 reference for the
+**whole** finite-difference stencil, including all coordinates of a Hessian.
+
+```python
+from electrolites.dlpno.selection import probe_pairs, promote_pairs
+
+# Reuse driver, ref and h from the first example.
+points = [probe_pairs(driver(d), ref) for d in (-h, h)]
+print([p.promotions() for p in points])
+common = promote_pairs(driver(0.), ref, *points)
+print(common.promoted_pairs)
+branch = common.selection
+center = evaluate(driver(0.), branch, gradient=True)
+minus, plus = [evaluate(driver(d), branch, gradient=True) for d in (-h, h)]
+column = (plus.gradient - minus.gradient) / (2*h)
+```
+
+Each probe tracks the occupied orbitals, replays the upstream domains,
+pair list and MP2 ranks, solves iterative local MP2, then stops before CC.
+It stores directed occupied-pair labels, signed energies in Eh and overlap
+diagnostics. `probe.promotions(margin=0.)` reports the unordered, zero-based
+pairs requested at that point. For an ordinary freshly screened reference,
+if all probes request nothing at zero margin, the reference can be reused.
+
+`promote_pairs` runs one full center energy calculation. It keeps every
+strong pair and adds both orders of a retained pair if either absolute
+LMP2 pair energy reaches `(1 - margin) * T_CUT_PAIRS` at the center or any
+probe. A positive margin also permits a center-only buffer with no probes.
+The margin is fractional, so `.005` denotes 0.5%. Other cutoffs and the
+caller's driver are unchanged. No discarded MP2 pairs can be recovered.
+
+Changed membership requires new downstream CC and triples decisions. With
+no additions the original choices are replayed. Use the returned selection
+for **every** energy and gradient, including the center. Build any common
+ranks on that branch afterwards. This experiment uses the ordinary hard
+T0 selection and the same local adjoint restrictions as above. A fresh
+screen drops the promotions. When changing branches in an optimization,
+evaluate both at the same geometry before comparing energies or gradients.
+A fixed branch can still differ from a canonical gradient.
+
+Run `python benchmarks/dlpno_selection_pairs.py` for a deliberately tuned
+water crossing, or supply `--xyz molecule.xyz --atom 1 --axis x` for normal
+screening. Each output row compares a finite difference with the analytic
+gradient of its own center. For the water example the dynamic residual is
+about 0.666 Eh/bohr. Both fixed branches give about 3.4e-8 Eh/bohr in
+absolute value, even though their center gradients differ. With
+`--hessian`, the pilot set spans all Cartesian directions. Each branch
+then costs another 6N analytic gradients. The reported defect is
+H − Hᵀ before any symmetrization, in Eh/bohr².
+
+In the built-in example the largest absolute entry of that defect was
+
+| Step (bohr) | Fresh screening | Center replay | Common strong pairs |
+| --- | ---: | ---: | ---: |
+| 0.0005 | 0.552 | 9.41e-8 | 9.41e-8 |
+| 0.00025 | 1.10 | 2.37e-8 | 2.37e-8 |
+| 0.000125 | 2.57 | 1.28e-8 | 1.28e-8 |
+
+At the smallest step even the fresh energy difference for the chosen H
+coordinate agrees with its gradient to 2.3e-9 Eh/bohr. A different axis
+still crosses the cutoff. This deliberately constructed case illustrates
+why checking a single column can miss an inconsistent Hessian.
+
 ## Experimental common ranks on a finite stencil
 
 Replaying a low-rank center may omit an orbital retained at one end of
