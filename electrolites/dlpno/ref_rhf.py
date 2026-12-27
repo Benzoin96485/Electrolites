@@ -889,6 +889,7 @@ class RefDLPNO:
         self.tno_scale = np.ones(len(self.trip))
 
     def tno_transform(self, t_cut):
+        self._t0_branches = {}
         self.X_tno, self.e_tno = [], []
         for t in range(len(self.trip)):
             X, e = self._tno_triplet(t, t_cut)
@@ -921,6 +922,16 @@ class RefDLPNO:
         nfin = max(1, nfin)
         if getattr(self, '_selection', None) is not None:
             nfin = self._selection.rank(self._tno_stage, (i, j, k), nfin, occ)
+            width = getattr(self._selection, 't0_width', 0.)
+            if width and self._tno_stage == 'tno_t0':
+                from .tno_window import window
+                nfin, weights = window(occ, self.tno_scale[t]*t_cut, opt['MIN_TNOS'], width)
+                if weights:
+                    branches = self._t0_branches[t] = []
+                    for rank, weight in enumerate(weights, start=nfin+1):
+                        sub = U[:, :rank]
+                        rot, eps = su.canonicalize(sub, np.diag(ep))
+                        branches.append((weight, Xp @ sub @ rot, eps))
         U = U[:, :nfin]
         V, e = su.canonicalize(U, np.diag(ep))
         return Xp @ U @ V, e
@@ -984,6 +995,18 @@ class RefDLPNO:
             self.W3, self.V3, self.T3 = [], [], []
         for t in range(len(self.trip)):
             eijk, W, V, T3 = self._triplet_t0(t)
+            if t in getattr(self, '_t0_branches', {}):
+                from .tno_window import interpolate
+                original = self.X_tno[t], self.e_tno[t]
+
+                def energy(x, e):
+                    self.X_tno[t], self.e_tno[t] = x, e
+                    return self._triplet_t0(t)[0]
+
+                try:
+                    eijk = interpolate(eijk, self._t0_branches[t], energy)
+                finally:
+                    self.X_tno[t], self.e_tno[t] = original
             energies.append(eijk)
             E += eijk
             if save:

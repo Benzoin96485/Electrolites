@@ -1073,6 +1073,19 @@ def _checkpointed_triples(self, save=False):
         diagnostics['discarded_value_bytes'] += info['inner_value_bytes']
         diagnostics['stored_output_bytes'] += info['output_bytes']
         diagnostics['largest_local_value_bytes'] = max(diagnostics['largest_local_value_bytes'], info['inner_value_bytes'])
+    for t, branches in getattr(self, '_t0_branches', {}).items():
+        from .tno_window import interpolate
+
+        def energy(x, e, t=t):
+            # The reverse sweep replays this source after the solver has
+            # moved on to other ranks. Keep a private view for each rank.
+            alt = SimpleNamespace(**vars(view))
+            alt.X_tno, alt.e_tno = {t: x}, {t: e}
+            alt._S_tp = MethodType(self._S_tp.__func__, alt)
+            result, _ = ad.checkpoint(lambda: evaluate(alt, t))
+            return result[0]
+
+        energies[t] = interpolate(energies[t], branches, energy)
     return self._t0_total(energies)
 
 

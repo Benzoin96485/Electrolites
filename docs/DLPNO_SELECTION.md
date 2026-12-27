@@ -172,3 +172,96 @@ around C–O. At the dynamically converged eclipsed geometry it gives
 geometry the corresponding values are +8.82×10⁻⁴ Eh/bohr². The negative
 curvature excludes the eclipsed stationary point as a minimum.
 A single positive directional curvature does not certify a minimum.
+
+## Experimental common ranks on a finite stencil
+
+Replaying a low-rank center may omit an orbital retained at one end of
+a displacement. Use frozen evaluations as pilot calculations to discover
+the requested ranks on the center's branch. Each entry of
+`rank_increases` is a key and the larger *absolute* rank proposed there.
+Recompute energies and derivatives after any enlargement.
+
+```python
+# at(x) returns a fresh driver with a converged reference at displacement x.
+h = 5.e-4
+ref = evaluate(at(0.)).selection
+for _ in range(4):
+    points = [evaluate(at(x), ref) for x in (-h, 0., h)]
+    if not any(p.rank_increases for p in points):
+        break
+    ref = ref.common_ranks(*points)
+else:
+    raise RuntimeError("Ranks still growing on this stencil")
+center = evaluate(at(0.), ref, gradient=True)
+fd = (points[2].energy - points[0].energy)/(2*h)
+```
+
+The maximum includes the original rank. All probes in a pass must have
+replayed the same snapshot. Independent localizations, fresh screening,
+and probes from an earlier pass are rejected. The new snapshot retains
+the center coordinates and orbital labels, domains, PAO pivots, pair and
+triplet membership, and strong/weak classifications. These choices can
+also cause energy jumps. This procedure makes no attempt to combine them.
+
+The natural orbitals are recomputed at each geometry. This yields a common
+dimension for each labeled block, with no guarantee of an identical
+projector or an optimal subspace. A change to an upstream rank can affect
+downstream occupations. Check the whole stencil again, including the
+center, and bound the number of passes. Replay can still fail e.g. at a
+degeneracy or if an enlarged rank is unavailable. Use the same final
+snapshot for all columns of a numerical Hessian.
+
+## Experimental regular T0 interpolation
+
+```python
+width = .01
+center = evaluate(at(0.), gradient=True, t0_width=width)
+left, right = [evaluate(at(x), center.selection, t0_width=width) for x in (-h, h)]
+```
+
+A positive relative half-width `b = t0_width < 1` changes the energy model.
+The default is zero. This experiment covers the regular T0 sum in closed-shell
+CPU `LocalDLPNO` T0 and T1 calculations. For T1 the prescreen, iterative
+subspace, crude T0 subtraction and iterative correction retain their ordinary
+rules. Replay freezes their discrete choices. Fresh screening can still
+switch any of them, including the strong-triplet mask that depends on the
+T0 energies. In the interpolated stage the snapshot records the nominal
+hard rank for diagnostics. Actual weights and spaces always follow the
+current occupations. A different width requires a new snapshot.
+
+For a triplet, let `E(r)` be the energy evaluated with its leading `r`
+natural orbitals, canonicalized anew at each rank. Respect the minimum
+rank, keep occupations above `(1+b) cutoff` and discard those below
+`(1-b) cutoff`. Starting at the resulting lower rank `L`, add increments
+through the upper rank `H`. With zero-based occupation indices,
+
+```text
+x(j) = clip(0.5 + (occ(j)/cutoff - 1)/(2 b), 0, 1)
+w(j) = x(j)^3 (10 - 15 x(j) + 6 x(j)^2)
+E    = E(L) + sum_{j=L}^{H-1} w(j) [E(j+1) - E(j)]
+```
+
+Each increment costs one extra triplet evaluation. The reverse sweep
+differentiates both the energies and the weights. The latter contribute
+`w'(j) [E(j+1) - E(j)]` and can dominate at small widths. The scalar switch
+has zero first and second derivatives at its endpoints. Degenerate
+subspaces, changing masks and orbital rearrangements preclude a general
+smoothness guarantee. PNO checkpointing, response checkpoints and GPU
+triples sources are unsupported in this experiment. The default CPU
+triples checkpoint and an uncheckpointed CPU gradient are both tested.
+
+Run the small crossing experiment from the repository root with the
+package on the Python path.
+
+```bash
+python benchmarks/dlpno_selection_ranks.py
+python benchmarks/dlpno_selection_ranks.py --offset=-0.0005 --width
+```
+
+The built-in water geometry uses a deliberately tuned TNO cutoff. The
+second run starts on the lower-rank side. For other systems supply
+`--xyz molecule.xyz --basis cc-pvdz --atom 1 --axis x`. The benchmark
+reports a directional energy difference and a curvature in atomic units.
+Check the gradient against the energy on each method's own branch, then
+compare with a separate accuracy reference. Agreement in the first test
+does not establish accuracy in the second.

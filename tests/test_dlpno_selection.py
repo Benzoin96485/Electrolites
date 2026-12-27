@@ -135,6 +135,13 @@ def test_local_gpu_rank_replay():
     actual = evaluate(hydrogen(1.e-4, LocalGPUDLPNO), center.selection)
     assert actual.energy == pytest.approx(expected.energy, abs=1.e-9)
     assert 'pno_cc/0,0' in actual.changes
+    lower = evaluate(hydrogen(.0005)).selection
+    probe = evaluate(hydrogen(0., LocalGPUDLPNO), lower)
+    enlarged = lower.common_ranks(probe)
+    assert enlarged != lower
+    assert evaluate(hydrogen(0.), enlarged).energy == pytest.approx(center.energy, abs=1.e-9)
+    with pytest.raises(NotImplementedError, match='CPU'):
+        evaluate(water('t1', LocalGPUDLPNO), t0_width=.1)
     ref = evaluate(water('t1'))
     gpu = evaluate(water('t1', LocalGPUDLPNO), ref.selection)
     assert gpu.energy == pytest.approx(ref.energy, abs=1.e-9)
@@ -196,3 +203,83 @@ def test_t0_crossing_in_iterative_triples():
     assert any(k.startswith('tno_t0/') for k in minus.changes)
     assert abs(minus.energy-evaluate(at(-h), center.selection, refresh=True).energy) > 1.e-9
     assert (plus.energy-minus.energy)/(2*h) == pytest.approx(center.gradient[1, 1], abs=2.e-7)
+
+
+def test_common_ranks_uses_conditional_proposals(tmp_path):
+    h = .0005
+    # The center starts on the lower-rank side of the crossing.
+    ref = evaluate(hydrogen(h)).selection
+    left = evaluate(hydrogen(0.), ref)
+    right = evaluate(hydrogen(2*h), ref)
+    assert left.rank_increases == (('pno_cc/0,0', 2),)
+    assert not right.rank_increases
+    common = ref.common_ranks(left, right)
+    assert common == ref.common_ranks(right, left, left)
+    assert common != ref
+    assert ref.common_ranks(right) == ref
+    path = tmp_path/'common.json'
+    common.save(path)
+    assert Selection.load(path) == common
+    center = evaluate(hydrogen(h), common, gradient=True)
+    lo, hi = [evaluate(hydrogen(x), common) for x in (0., 2*h)]
+    assert common.common_ranks(lo, center, hi) == common
+    assert lo.energy == pytest.approx(hydrogen(0.).kernel(), abs=1.e-11)
+    assert abs(lo.energy-left.energy) > 1.e-5
+    assert (hi.energy-lo.energy)/(2*h) == pytest.approx(center.gradient[1, 2], abs=1.e-7)
+    with pytest.raises(ValueError, match='probe'):
+        ref.common_ranks()
+    for unrelated in (evaluate(hydrogen(0.)), evaluate(hydrogen(h), ref, refresh=True), lo):
+        with pytest.raises(SelectionError, match='same reference'):
+            ref.common_ranks(left, unrelated)
+
+
+def test_t0_window_nested_ranks_and_guards():
+    from electrolites.dlpno.tno_window import interpolate, window
+
+    occ = np.array([3., 1.1, 1., .98, .9, .4])
+    low, weights = window(occ, 1., 1, .1)
+    assert low == 2
+    assert len(weights) == 2 and weights[0] == .5 and 0. < weights[1] < .5
+    branches = [(weights[0], 3, 0), (weights[1], 4, 0)]
+    assert interpolate(4., branches, lambda x, e: x**2) == pytest.approx(4.+5.*.5+7.*weights[1])
+    assert window(occ, 1., 4, .1) == (4, [])
+    assert window(occ, 1., 100, .1) == (len(occ), [])
+    with pytest.raises(ValueError, match='degenerate'):
+        window(np.array([2., 1., 1.]), 1., 1, .1)
+    with pytest.raises(ValueError, match='t0_width'):
+        evaluate(water('t0'), t0_width=float('nan'))
+    with pytest.raises(NotImplementedError, match='CPU'):
+        evaluate(hydrogen(0.), t0_width=.1)
+    with pytest.raises(NotImplementedError, match='PNO'):
+        evaluate(water('t0'), t0_width=.1, gradient=True,
+                 gradient_options=dict(checkpoint_pnos=True))
+
+
+@pytest.mark.parametrize('level,checkpoint', [('t0', False), ('t1', True)])
+def test_t0_window_occupation_response(level, checkpoint):
+    mol = water(level).mol
+
+    def at(h):
+        xyz = mol.atom_coords()
+        xyz[1, 1] += h
+        return driver(mol.set_geom_(xyz, unit='Bohr', inplace=False), triples=level,
+                      MIN_TNOS=1, T_CUT_TNO=5.4028e-6)
+
+    width = .1
+    hard = evaluate(at(0.), gradient=True)
+    center = evaluate(at(0.), gradient=True, t0_width=width,
+                      gradient_options=dict(checkpoint_triples=checkpoint))
+    assert abs(center.gradient[1, 1]-hard.gradient[1, 1]) > 1.e-4
+    assert evaluate(at(0.), t0_width=width).energy == pytest.approx(center.energy, abs=1.e-10)
+    with pytest.raises(SelectionError, match='settings'):
+        evaluate(at(0.), center.selection)
+    h = .0005
+    lo, hi = [evaluate(at(s*h), center.selection, t0_width=width) for s in (-1, 1)]
+    assert any(k.startswith('tno_t0/') for k in lo.changes)
+    assert (hi.energy-lo.energy)/(2*h) == pytest.approx(center.gradient[1, 1], abs=2.e-7)
+
+
+def test_t0_window_outside_transition_keeps_hard_energy():
+    plain = evaluate(water('t0'))
+    smooth = evaluate(water('t0'), t0_width=1.e-8)
+    assert smooth.energy == pytest.approx(plain.energy, abs=1.e-11)

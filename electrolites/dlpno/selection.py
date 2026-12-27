@@ -1,6 +1,6 @@
 """Discrete reference screening for nearby closed-shell DLPNO geometries."""
 from copy import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import os
 from pathlib import Path
@@ -37,6 +37,26 @@ class Selection:
         result._decode()
         return result
 
+    def common_ranks(self, *probes):
+        """Return a new center with ranks enlarged by frozen pilot evaluations.
+
+        Each probe must have replayed this exact snapshot. The proposals
+        are conditioned on the same pair, domain, pivot, strength and rank
+        decisions, so orbital labels and the spaces being compared agree.
+        Re-evaluate every point, including the center, with the result.
+        Repeat if new upstream ranks trigger further downstream increases.
+        """
+        if not probes:
+            raise ValueError('At least one replay probe is required')
+        data = self._decode()
+        choices = data['choices']
+        for probe in probes:
+            if not isinstance(probe, Evaluation) or probe._pilot_reference != self:
+                raise SelectionError('Common ranks require replays of the same reference')
+            for key, n in probe.rank_increases:
+                choices[key] = max(n, choices[key])
+        return Selection(_json(data))
+
     def _decode(self):
         data = json.loads(self._text)
         if (not isinstance(data, dict) or data.get('version') != 1 or
@@ -56,6 +76,8 @@ class Evaluation:
     changes: tuple
     min_overlap: float
     min_subspace_overlap: float
+    rank_increases: tuple = ()
+    _pilot_reference: Selection | None = field(default=None, repr=False, compare=False)
 
 
 def _settings(base):
@@ -129,6 +151,8 @@ class _Decisions:
         self.freeze = freeze
         self.used = {}
         self.changes = set()
+        self.increases = {}
+        self.t0_width = 0.
 
     def choose(self, key, proposed):
         if self.freeze and key not in self.previous:
@@ -165,6 +189,8 @@ class _Decisions:
             raise SelectionError(f'Rank {n} unavailable for {key} (dimension {len(occ)})')
         if n < len(occ) and abs(occ[n-1]-occ[n]) <= 32*len(occ)*np.finfo(float).eps*max(abs(occ)):
             raise SelectionError(f'Rank {n} splits a degenerate subspace for {key}')
+        if proposed > n and not (self.t0_width and stage == 'tno_t0'):
+            self.increases[key] = max(int(proposed), self.increases.get(key, 0))
         return n
 
     def pivots(self, domain, proposed, metric):
@@ -189,7 +215,7 @@ class _Decisions:
 
 
 def evaluate(solver, reference=None, *, gradient=False, refresh=False,
-             tracking='project', min_overlap=.98, gradient_options=None):
+             tracking='project', min_overlap=.98, gradient_options=None, t0_width=0.):
     """Evaluate a fresh LocalDLPNO driver and record or replay its selection.
 
     Pass the center result's selection at each displaced geometry. With
@@ -201,6 +227,11 @@ def evaluate(solver, reference=None, *, gradient=False, refresh=False,
     check the smallest occupied-space singular value and matched orbital
     overlap against min_overlap. As in the adjoint, iterate all triples
     throughout the solve (T_CUT_ITER=0) on the private driver.
+
+    Experimental t0_width is the relative half-width of a quintic
+    interpolation of regular T0 rank increments. The reference stores
+    nominal hard ranks for diagnostics only at this stage. Other stages
+    retain their normal replay semantics. Use the same width on replay.
     """
     from .local import LocalDLPNO
 
@@ -219,11 +250,26 @@ def evaluate(solver, reference=None, *, gradient=False, refresh=False,
     if gradient and any(os.environ.get('DLPNO_'+key+'_DEVICES') for key in
                         ('PNO_BATCH', 'TNO_BATCH', 'GRADIENT', 'RESIDENT_REGION', 'TRIPLES_RESIDENT')):
         raise NotImplementedError('Selection requires the unbatched local adjoint')
+    if not 0. <= t0_width < 1.:
+        raise ValueError('t0_width must be in [0, 1)')
+    if t0_width:
+        opts = gradient_options or {}
+        if (type(solver) is not LocalDLPNO or solver.triples not in ('t0', 't', 't1')
+                or getattr(solver, 'stop_after', None) is not None
+                or opts.get('backend', 'numpy') != 'numpy'
+                or opts.get('triples_backend') not in (None, 'numpy')
+                or opts.get('checkpoint_pnos') or opts.get('response_checkpoint')):
+            raise NotImplementedError('T0 interpolation requires CPU LocalDLPNO triples '
+                                      'without PNO or response checkpointing')
+        if not 0. < solver.opt['T_CUT_TNO'] < np.inf:
+            raise ValueError('T0 interpolation requires a positive finite T_CUT_TNO')
     # Keep the caller's energy driver fresh, including after a failed replay.
     base = copy(solver)
     base.timings, base.e = {}, {}
     base.opt = dict(solver.opt, T_CUT_ITER=0.)
     settings = _settings(base)
+    if t0_width:
+        settings = _json(dict(json.loads(settings), t0_width=float(t0_width)))
     overlap, subspace, choices = 1., 1., None
     if reference is not None:
         data = reference._decode()
@@ -232,6 +278,7 @@ def evaluate(solver, reference=None, *, gradient=False, refresh=False,
         base.c_lmo, overlap, subspace = _track(base, data, tracking, min_overlap)
         choices = data['choices']
     decisions = base._selection = _Decisions(choices, reference is not None and not refresh)
+    decisions.t0_width = t0_width
     if gradient:
         level = 'mp2' if getattr(base, 'stop_after', None) == 'mp2' else 'auto'
         energy, g = base.nuc_grad_method(level=level, **(gradient_options or {})).energy_and_gradient()
@@ -244,4 +291,6 @@ def evaluate(solver, reference=None, *, gradient=False, refresh=False,
         raise FloatingPointError('Nonfinite DLPNO result')
     snapshot = Selection(_json(dict(version=1, settings=settings, xyz=base.mol.atom_coords(),
                                     lmo=base._orbital_reference.C_lmo, choices=decisions.used)))
-    return Evaluation(float(energy), g, snapshot, changes, overlap, subspace)
+    return Evaluation(float(energy), g, snapshot, changes, overlap, subspace,
+                      tuple(sorted(decisions.increases.items())),
+                      reference if decisions.freeze else None)
