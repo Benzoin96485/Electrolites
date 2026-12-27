@@ -26,6 +26,36 @@ def rebind(function, **names):
     return result
 
 
+def boys_response_operator(loc, dipoles=None):
+    """PySCF Boys derivatives in the DLPNO response convention.
+
+    Our constraint and its sparse Hessian use 2 (D_ii - D_jj) . D_ij.
+    PySCF versions differ by a factor of two in both the gradient and
+    Hessian. This cancels in localization Newton steps, but not when
+    coupling the Hessian to an independently differentiated constraint.
+
+    Measure the convention on a unit-separated, diagonal two-orbital
+    dipole. Its only curvature is exactly 2 in our convention, even if
+    the actual orbitals have zero gradient or a singular Hessian.
+    """
+    generate = type(loc).gen_g_hop
+    unit = np.zeros((3, 2, 2))
+    unit[0, 0, 0] = 1.
+    probe = rebind(generate, dipole_integral=lambda mol, c: unit)
+    pair = lo.Boys(loc.mol, loc.mo_coeff[:, :2])
+    _, action, _ = probe(pair, np.eye(2))
+    curvature = action(np.ones(1))[0]
+    if curvature not in (2., 4.):
+        raise RuntimeError(f'Unexpected PySCF Boys unit curvature: {curvature}')
+
+    if dipoles is not None:
+        generate = rebind(generate, dipole_integral=lambda mol, c: dipoles)
+    g, hop, diagonal = generate(loc, np.eye(loc.mo_coeff.shape[1]))
+    if curvature == 2.:
+        return g, hop, diagonal
+    return .5*g, lambda x: .5*hop(x), .5*diagonal
+
+
 def orbitals(mol, s, f, c, nocc, ncore, localizer='boys', c_lmo=None,
              mf=None, conv_tol=1e-12, ensure_minimum=False):
     localization = dict(verified_minimum=False, supplied=c_lmo is not None)

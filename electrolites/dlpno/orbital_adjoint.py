@@ -10,7 +10,7 @@ from pyscf import df, gto, lo
 from scipy.sparse.linalg import LinearOperator, gmres, minres
 
 from . import reverse as ad
-from .reference_cpu import rebind
+from .reference_cpu import boys_response_operator, rebind
 
 
 def _exact_density_factorization(mf_grad, mol, density):
@@ -83,12 +83,8 @@ def _boys_pullback(mol, cl, r, rotation, ncore, nocc, bar_cl, pair_radius=None):
     info = dict(solves=0, residual=0., stationary_residual=0.)
     if n > 1:
         loc = lo.Boys(mol, cl)
-        if pair_radius is None:
-            g, hop, _ = loc.gen_g_hop(np.eye(n))
-        else:
-            dipole_reference = lo.boys.dipole_integral(mol, cl)
-            generate = rebind(type(loc).gen_g_hop, dipole_integral=lambda mol, c: dipole_reference)
-            g, hop, _ = generate(loc, np.eye(n))
+        dipole_reference = None if pair_radius is None else lo.boys.dipole_integral(mol, cl)
+        g, hop, _ = boys_response_operator(loc, dipole_reference)
         info['stationary_residual'] = float(np.max(abs(g)))
         if info['stationary_residual'] > 1e-8:
             raise RuntimeError('The Boys orbitals must be stationary for their adjoint')
