@@ -6,11 +6,12 @@ import numpy as np
 from scipy.linalg import block_diag
 
 from . import bt_eom, local_eom, local_uee_pair as ee, local_ueom_ri as ri
+from ._local_eom_goal import check_size
 from ._local_eom_multiplets import check_tolerance
 from ._local_eom_ri_factors import contract as ein
 from ._local_eom_space import _integer
 from ._local_uee_pair_global import _doubles_to_singles
-from ._local_uee_pair_refine import assess, check_size
+from ._local_uee_pair_refine import assess
 from ._local_uee_pair_space import SPINS
 from ._local_ueom_pair_lambda import FockModel
 from ._local_ueom_pair_reference import PairReference

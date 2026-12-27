@@ -3,6 +3,7 @@ import numpy as np
 from scipy.linalg import block_diag
 
 from . import local_eom, local_uee_pair as ee, local_ueom_pair_dyson as dy
+from ._local_eom_goal import dressed, field_action, importance
 from ._local_eom_ri_factors import contract as ein
 from ._local_uee_pair_density import _moments, _products
 from ._local_uee_pair_global import _weights
@@ -114,19 +115,16 @@ class _Transition:
         ov, self.g, dg = [], [], []
         for s, (t, x, c, mask) in enumerate(zip(ref.singles, self.x, ref.cc.mo_coeff,
                                                   ref.cc.get_frozen_mask())):
-            n = len(t)
             orbital = c[:, mask] @ block_diag(space.occupied[s], np.eye(t.shape[1]))
             f = orbital.T @ ao @ orbital
-            v = f[:n, n:]
-            a = f[:n, :n]+v @ t.T
-            b = f[n:, n:]-t.T @ v
+            v, a, b, da, db, g, derivative = dressed(f, t, x)
             ov.append(v)
             self.oo.append(a)
             self.vv.append(b)
-            self.dot_oo.append(v @ x.T)
-            self.dot_vv.append(-x.T @ v)
-            self.g.append((f[n:, :n]+f[n:, n:] @ t.T-t.T @ a).T)
-            dg.append((b @ x.T-x.T @ a).T)
+            self.dot_oo.append(da)
+            self.dot_vv.append(db)
+            self.g.append(g)
+            dg.append(derivative)
         for s in SPINS:
             for t in SPINS:
                 for j, f in enumerate(ov[t]):
@@ -135,19 +133,15 @@ class _Transition:
         self.mean = bra.lam @ _pack(bra.space, self.g, self._ground)
         self.singles = [d+r0*g-self.mean*x for d, g, x in zip(dg, self.g, self.x)]
 
-    @staticmethod
-    def _action(occupied, virtual, i, d):
-        return virtual @ d[i]-ein('m,mab->ab', occupied[:, i], d)
-
     def _term(self, key, derivative):
         s, t, i, j = key
         d = self.h.d(s, t)[:, j]
-        y = self._action(self.oo[s], self.vv[s], i, d)
+        y = field_action(self.oo[s], self.vv[s], i, d)
         if not derivative:
             return y
         w = self.panel(s, t, j)
-        return (self.r0*y+self._action(self.dot_oo[s], self.dot_vv[s], i, d)
-                +self._action(self.oo[s], self.vv[s], i, w)-.5*self.mean*w[i])
+        return (self.r0*y+field_action(self.dot_oo[s], self.dot_vv[s], i, d)
+                +field_action(self.oo[s], self.vv[s], i, w)-.5*self.mean*w[i])
 
     def _ground(self, key):
         return self._term(key, False)+self._term(reverse(key), False).T
@@ -198,55 +192,6 @@ def forward(problem, space, residual, rows):
     return out
 
 
-def _rank(x, y, floor):
-    """Weight a singular direction by its unsigned property contribution.
-
-    Replace the diagonal probe by a Frobenius bound for a repeated
-    singular value. This handles equal-spin skew pairs without choosing
-    an orientation in their two-dimensional singular subspace.
-    """
-    if not x.size:
-        return x
-    u, s, vt = np.linalg.svd(x, full_matrices=False)
-    # Remove roundoff before taking square roots of direction scores.
-    noise = 32*np.finfo(float).eps*max(x.shape)*s[0]
-    cutoff = max(1e-13, noise)
-    if s[0] <= cutoff:
-        return np.zeros_like(x)
-    keep = s > cutoff
-    u, s, vt = u[:, keep], s[keep], vt[keep]
-    pair = u.T @ y @ vt.T
-    probe = np.abs(np.diag(pair))
-    split = np.flatnonzero(-np.diff(s) > np.maximum(1e-10*s[:-1], noise))+1
-    for a, b in zip(np.r_[0, split], np.r_[split, len(s)]):
-        if b-a > 1:
-            probe[a:b] = np.linalg.norm(pair[a:b, a:b])/np.sqrt(b-a)
-    score = s*(probe+floor*s)
-    return (u*np.sqrt(score)) @ vt
-
-
-def _importance(p, delta, gradient, floor):
-    """Probe the singly omitted legs and the jointly omitted block separately."""
-    q, r = p.q, p.r
-
-    def split(x):
-        # Inputs are orthogonal to the retained product q (x) r.
-        a, b = x @ r, q.T @ x
-        return a, b, x-a @ r.T-q @ b
-
-    a, b, c = split(delta)
-    d, e, f = split(gradient)
-    z = np.zeros_like(delta)
-    if len(q) > q.shape[1]:
-        z += _rank(a, d, floor) @ r.T
-    if len(r) > r.shape[1]:
-        z += q @ _rank(b, e, floor)
-    if len(q) > q.shape[1] and len(r) > r.shape[1]:
-        # A joint direction contributes on both missing legs.
-        z += _rank(c, f, floor)/np.sqrt(2.)
-    return .5*(z-z.T) if p.same else z
-
-
 class Model(FockModel):
     """Stream r_Q, the omitted dual residual and their Fock-weighted product."""
     def __init__(self, op, singles, obj, norm, v, min_gap, floor, select):
@@ -278,5 +223,5 @@ class Model(FockModel):
         self.dual[index] = self.norm*np.sqrt(_weights(p.key))*np.linalg.norm(w)
         self.bounds[index] = self.norms[-1]*self.dual[index]
         if self.select:
-            return (_importance(p, step, w, self.floor)[None],)
+            return (importance(p.q, p.r, step, w, self.floor, wedge=p.same)[None],)
         return None

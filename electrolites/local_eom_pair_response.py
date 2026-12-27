@@ -1,7 +1,7 @@
-"""First-order corrections for Lambda truncation in RHF pair Dyson orbitals.
+"""External Lambda response in RHF pair Dyson orbitals and singlet transitions.
 
-Use estimate(bra, ip_roots, ea_roots) with fixed charged states. This
-leaves the input bra and both charged eigenproblems unchanged. See
+Use estimate(bra, ip_roots, ea_roots, ee_roots) with fixed states. This
+leaves the input bra and the excitation eigenproblems unchanged. See
 docs/M3_LOCAL_EOM_PAIR_RESPONSE.md for the external model and limits.
 """
 from dataclasses import dataclass, replace
@@ -9,12 +9,12 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from . import local_ee_pair as ee, local_eom as le, local_eom_pair_dyson as dy
-from ._local_ee_pair_density import _singles, _source
+from ._local_ee_pair_density import _moments, _products, _singles, _source
 from ._local_eom_pair_lambda import FockModel, Response
 from ._local_eom_ri_factors import contract as ein
 from ._local_eom_space import _integer
 
-__all__ = ['Estimate', 'Shift', 'estimate', 'solve']
+__all__ = ['Estimate', 'Shift', 'Transition', 'NeutralShift', 'estimate', 'solve']
 
 
 @dataclass(frozen=True)
@@ -32,6 +32,30 @@ class Shift:
 
 
 @dataclass(frozen=True)
+class Transition:
+    """Spin-summed singlet densities, electronic moments and signed strengths."""
+    r0: np.ndarray
+    dm_0k: np.ndarray
+    dm_k0: np.ndarray
+    mu_0k: np.ndarray
+    mu_k0: np.ndarray
+    f: np.ndarray
+
+
+@dataclass(frozen=True)
+class NeutralShift:
+    """Finite changes with the scalar overlap evaluated at each trial bra."""
+    original: Transition
+    external: Transition
+    corrected: Transition
+    sector: str = 'EE'
+
+    @property
+    def strength_shift(self):
+        return self.corrected.f-self.original.f
+
+
+@dataclass(frozen=True)
 class Estimate:
     """One external Lambda response shared across the requested root sets.
 
@@ -40,7 +64,7 @@ class Estimate:
     about convergence in the external coordinates.
     """
     bra: dy.Bra
-    shifts: tuple[Shift, ...]
+    shifts: tuple[Shift | NeutralShift, ...]
     full_residual: float
     minimum_gap: float
     external_dual_norm: float
@@ -49,6 +73,7 @@ class Estimate:
     matvecs: int
     cache_bytes: int
     warnings: tuple[str, ...]
+    induced_lambda: np.ndarray | None = None
 
 
 class _Property:
@@ -107,6 +132,58 @@ class _Property:
         return Shift(self.sp.sector, base, external, new.ground_mo-base.ground_mo, corrected)
 
 
+class _Neutral:
+    """Contract one ordered algebraic dual increment with all singlet roots."""
+    def __init__(self, bra, roots, batch, response):
+        if roots._reference is not bra.reference or roots.left is None:
+            raise ValueError('use paired left and right roots on this reference')
+        if roots.triplet:
+            raise NotImplementedError('moments are available for singlets only')
+        self.bra, self.roots, self.batch, self.response = bra, roots, batch, response
+        self.sp = sp = roots.space
+        self.x, self.r, _ = sp._split(roots.right)
+        self.left = sp.metric(roots.left, inverse=True)
+        n = len(roots.right)
+        self.r0 = np.zeros(n)
+        self.z = np.zeros_like(self.x)
+        self.oo = np.zeros((n, sp.nocc, sp.nocc))
+        self.vv = np.zeros((n, sp.nvir, sp.nvir))
+
+    def accumulate(self, i, j, dx, t):
+        self.z[:, i] += self.x[:, j] @ dx.T
+        for m in range(self.sp.nocc):
+            if (m, j) not in self.r:
+                continue
+            q, x = self.sp.blocks[m, j], self.r[m, j]
+            z = ein('kab,ab->k', x, q.T @ dx @ q)
+            self.oo[:, i, m] += z
+            if m == i:
+                self.r0 -= z
+                for k in range(0, len(x), self.batch):
+                    sl = slice(k, k+self.batch)
+                    self.vv[sl] += q @ x[sl] @ (dx @ q).T
+
+    def blocks(self, k, c):
+        # Both ordered orientations have already been accumulated. Move
+        # the spin metric from T/R to Lambda in the two density products.
+        a, b = -.5*self.response.w.T, .5*self.response.u.T
+        return ((a+self.oo[k], b+self.vv[k]), (a-self.oo[k], b-self.vv[k]), (c*a, c*b))
+
+    def finish(self, induced):
+        sp, root = self.sp, self.roots
+
+        def fields(bra, extra):
+            dual = bra.space.metric(bra.lam)
+            r0 = -root.right @ sp.project(bra.space, dual)
+            if extra is not None:
+                r0 += extra.r0
+            a, b = _products(self.response.h, sp, root.right, self.left,
+                             bra.space, bra.lam, r0, extra)
+            return Transition(r0, a, b, *_moments(bra.reference.cc, root.energies, a, b))
+
+        return NeutralShift(fields(self.bra, None), fields(self.bra, self), fields(induced, self))
+
+
 class _Collect:
     def __init__(self, response, properties):
         self.response = response
@@ -127,7 +204,7 @@ def solve(reference, *roots, space=None, mode='direct', backend='cpu', cache_mb=
     projected cache in projected mode, including on a GPU.
     """
     if not roots:
-        raise ValueError('provide at least one set of IP or EA roots')
+        raise ValueError('provide at least one set of IP, EA or singlet EE roots')
     p = ee.Problem(reference, mode=mode, backend=backend, cache_mb=cache_mb,
                    tile=tile, graph_mb=graph_mb, batch_mb=batch_mb)
     if space is None:
@@ -144,14 +221,14 @@ def estimate(bra, *roots, mode='direct', backend='cpu', cache_mb=None, tile=32,
              min_gap=.01, tol=1e-9, max_cycle=100, batch=8, graph_mb=None, batch_mb=None):
     """Apply one external Fock step and solve its induced retained response.
 
-    Supply reduced or expanded roots from one or more restricted IP or
-    EA problems on this fixed-T reference. Returned shifts follow input
+    Supply reduced or expanded restricted IP or EA roots, or paired
+    singlet EE roots on this fixed-T reference. Returned shifts follow input
     order. A small denominator or failed retained solve raises an error.
     """
     if not isinstance(bra, dy.Bra):
         raise TypeError('expected a pair Lambda bra from solve_lambda')
     if not roots:
-        raise ValueError('provide at least one set of IP or EA roots')
+        raise ValueError('provide at least one set of IP, EA or singlet EE roots')
     p = ee.Problem(bra.reference, mode=mode, backend=backend, cache_mb=cache_mb,
                    tile=tile, graph_mb=graph_mb, batch_mb=batch_mb)
     p.prepare(bra.space)
@@ -163,21 +240,23 @@ def _estimate(p, bra, roots, singles, source, min_gap, tol, max_cycle, batch):
     _integer(batch, 'batch')
     ref, sp = bra.reference, bra.space
     model = FockModel(ref, min_gap)
-    props = [_Property(bra, x, batch) for x in roots]
     resp = Response(p._h, sp, singles)
+    props = [(_Neutral(bra, x, batch, resp) if isinstance(x, ee.Roots) else
+              _Property(bra, x, batch)) for x in roots]
     observer = _Collect(resp, props)
     full, _ = dy._assess(p, sp.metric(bra.lam)[None], singles, source,
                          0, 1., model, [observer])
     update, err, calls = dy._linear(p, sp, singles, resp.finish(), tol, max_cycle)
-    induced = replace(bra, lam=bra.lam+sp.metric(update, inverse=True))
+    correction = sp.metric(update, inverse=True)
+    induced = replace(bra, lam=bra.lam+correction)
     shifts = tuple(prop.finish(induced) for prop in props)
     warnings = []
     for i, states in enumerate(roots):
-        for k, gap in enumerate(np.diff(states.energies)):
-            if abs(gap) < 1e-7:
-                warnings.append(f'set {i+1}, roots {k+1} and {k+2} are nearly degenerate. '
-                                'Individual residues depend on the charged basis.')
+        for j, e in enumerate(states.energies):
+            for k in np.flatnonzero(abs(states.energies[:j]-e) < 1e-7):
+                warnings.append(f'set {i+1}, roots {k+1} and {j+1} are nearly degenerate. '
+                                'Individual intensities depend on the root basis.')
     return Estimate(replace(bra, full_residual=full), shifts, full, model.minimum,
                     float(np.sqrt(model.norm2)),
                     float(np.linalg.norm(update)), float(err), calls, p.cache_bytes,
-                    tuple(warnings))
+                    tuple(warnings), correction)
