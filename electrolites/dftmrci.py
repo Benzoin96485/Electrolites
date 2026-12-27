@@ -659,12 +659,19 @@ def kernel(source, ncas, nelecas, *, spin=0, nroots=1, refs=None,
     data, anchor, ref, param, nmo, window, rank = _prepare_inputs(
         source, ncas, nelecas, spin, nroots, refs, model, auxbasis, frozen,
         nmo, window, ddci2, max_det, backend, tol, max_rank)
+    def solve(current, retained):
+        return _solve(data, current, anchor, spin, param, max_det, backend, engine,
+                      nroots, window, tol, frozen, nmo, ddci2, rank, retained)
+    return _refine(solve, ref, refinement)
+
+
+def _refine(solve, ref, refinement):
+    """Follow variational roots across reference and configuration changes."""
     previous = retained = None
     history, visited = [], set()
     while True:
         visited.add(_key(ref))
-        result = _solve(data, ref, anchor, spin, param, max_det, backend, engine, nroots,
-                        window, tol, frozen, nmo, ddci2, rank, retained)
+        result = solve(ref, retained)
         if refinement is None:
             return result
         current = _expansion(result)

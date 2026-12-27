@@ -90,3 +90,24 @@ def test_perturbative_cpu_gpu(formaldehyde, spin, reg):
     np.testing.assert_allclose(gpu.oscillator_strength(), host.oscillator_strength(),
                                atol=2e-9, rtol=0)
     np.testing.assert_allclose(abs(gpu.overlap(host)), np.eye(5), atol=2e-8, rtol=0)
+
+
+@pytest.mark.parametrize('spin,shift,criterion', [(0, 0., 'configuration'), (1, .005, 'csf')])
+def test_pruned_states(formaldehyde, spin, shift, criterion):
+    pytest.importorskip('numba')
+    from electrolites import dftmrci_pruned as p
+
+    data = io.from_rks(formaldehyde, 'def2-svp-ri')
+    options = dict(nroots=5, spin=spin, regfac=shift, criterion=criterion,
+                   window=1.2, max_det=60000, nmo=14, frozen=2)
+    host = p.kernel(data, 4, 4, **options)
+    gpu = p.kernel(data, 4, 4, backend='gpu', **options)
+    assert gpu.ncsf < gpu.screening.ncsf
+    np.testing.assert_array_equal(gpu.configs, host.configs)
+    np.testing.assert_array_equal(gpu.screening.damped, host.screening.damped)
+    np.testing.assert_allclose(gpu.e_tot, host.e_tot, atol=1e-10, rtol=0)
+    np.testing.assert_allclose(gpu.correction, host.correction, atol=1e-10, rtol=0)
+    np.testing.assert_allclose(gpu.screening.fraction, host.screening.fraction, atol=1e-9, rtol=0)
+    np.testing.assert_allclose(gpu.oscillator_strength(), host.oscillator_strength(),
+                               atol=2e-9, rtol=0)
+    np.testing.assert_allclose(abs(gpu.overlap(host)), np.eye(5), atol=1e-8, rtol=0)
