@@ -11,9 +11,10 @@ from pyscf import cc, df, gto, lo
 from pyscf.data import elements, nist
 from scipy.linalg import expm, logm
 
+from electrolites.dlpno.adaptive_pno import _supplement, plan_cc_pnos
 from electrolites.dlpno.local import LocalDLPNO
 from electrolites.dlpno.reference_cpu import boys_curvature
-from electrolites.dlpno.selection import Selection, _Decisions, _prepare, _result
+from electrolites.dlpno.selection import Selection, _Decisions, _json, _prepare, _result
 from electrolites.dlpno.setup import count_frozen_core
 
 if __package__:
@@ -93,12 +94,16 @@ def split_rotation(rotation, generator):
     return expm(low), expm(a - low)
 
 
+def _solver(mf, level):
+    return LocalDLPNO(mf, pno=level, triples='t1', lmo_cut=1.e-6, pao_cut=1.e-6,
+                      cache_bytes=2 << 30, E_CONVERGENCE=1.e-11, R_CONVERGENCE=1.e-10,
+                      MAXITER=150, T_CUT_ITER=0., LOCAL_CONVERGENCE=1.e-12)
+
+
 def local(mf, level, snapshot=None, *, center_lmo=None, projected=False, refresh=False,
           rotation=None):
     """Inspect the private energy driver before disposing of its intermediates."""
-    solver = LocalDLPNO(mf, pno=level, triples='t1', lmo_cut=1.e-6, pao_cut=1.e-6,
-                        cache_bytes=2 << 30, E_CONVERGENCE=1.e-11, R_CONVERGENCE=1.e-10,
-                        MAXITER=150, T_CUT_ITER=0., LOCAL_CONVERGENCE=1.e-12)
+    solver = _solver(mf, level)
     base, settings, ov, sub, previous = _prepare(solver, snapshot, 'project', .98, refresh=refresh)
     if center_lmo is not None:
         if snapshot is not None or projected:
@@ -130,7 +135,18 @@ def rotation_response(info, generator, minus, plus, step):
                 orbital_shares=(np.sum(generator**2, axis=1) / 2).tolist())
 
 
-def study(mol, vector, masses, steps, levels, projected=False, anchor=None, isolate=False):
+def response_plan(ref, full, speeds):
+    """Ablate the occupied-orbital criterion, keeping only projector motion."""
+    active = set(_supplement(speeds, ()))
+    data = ref._decode()
+    increases = [row for row in full.increases if row[0] in active]
+    for pair, _, rank in increases:
+        data['choices']['pno_cc/%d,%d' % pair] = rank
+    return Selection(_json(data)), dict(increases=increases, extra_rank=sum(n-m for _, m, n in increases))
+
+
+def study(mol, vector, masses, steps, levels, projected=False, anchor=None, isolate=False,
+          adaptive=False, response_step=None):
     projected = projected or isolate
     if mol.natm != len(masses):
         raise ValueError('Expected one mass per atom')
@@ -152,6 +168,37 @@ def study(mol, vector, masses, steps, levels, projected=False, anchor=None, isol
         if isolate:
             centers[level + '_soft'] = centers[level + '_rest'] = values
 
+    plans = {}
+    if adaptive or response_step is not None:
+        level = levels[0]
+        solver = _solver(mf, level)
+        branches = {}
+        for name, coverage in (('adaptive', .95), ('all_pairs', 1.)):
+            plan = plan_cc_pnos(solver, snapshots[level], coverage=coverage)
+            plans[name] = dict(level=level, scaled_curvature=plan.scaled_curvature,
+                               weights=plan.weights, orbitals=plan.orbitals,
+                               increases=plan.increases, extra_rank=plan.extra_rank)
+            branches[name] = plan.selection
+            if name == 'all_pairs':
+                full = plan
+        if response_step is not None:
+            joint = plan_cc_pnos(solver, snapshots[level], response_step=response_step)
+            plans['joint'] = dict(level=level, step_rad=response_step, speeds=joint.response_speeds,
+                                  additional_pairs=joint.additional_pairs, increases=joint.increases,
+                                  extra_rank=joint.extra_rank)
+            branches['joint'] = joint.selection
+            branch, details = response_plan(snapshots[level], full, joint.response_speeds)
+            plans['response'] = dict(level=level, **details)
+            branches['response'] = branch
+        for name, branch in branches.items():
+            source = next((k for k, v in snapshots.items() if v == branch), None)
+            if source is None:
+                centers[name], _ = local(mf, level, branch)
+                snapshots[name] = branch
+            else:
+                plans[name]['reuse'] = source
+                centers[name] = centers[source]
+
     generator = None
     if projected:
         info, d = boys_curvature(mol, np.asarray(lmo))
@@ -166,6 +213,9 @@ def study(mol, vector, masses, steps, levels, projected=False, anchor=None, isol
             mf = reference(mol.set_geom_(x + sign * h * v, unit='Bohr', inplace=False))
             values = {'canonical': canonical(mf)}
             for level, snap in snapshots.items():
+                if level in plans:
+                    values[level], _ = local(mf, plans[level]['level'], snap)
+                    continue
                 values[level], relaxed = local(mf, level, snap)
                 if projected:
                     values[level + '_transport'], fixed = local(mf, level, snap, projected=True)
@@ -179,6 +229,9 @@ def study(mol, vector, masses, steps, levels, projected=False, anchor=None, isol
                         for label, rot in (('_soft', soft), ('_rest', rest)):
                             values[level + label], _ = local(mf, level, snap, projected=True,
                                                               rotation=rot)
+            for name, plan_info in plans.items():
+                if name not in values:
+                    values[name] = values[plan_info['reuse']]
             samples.append(values)
         cases = {k: curvature(samples[0][k], center, samples[1][k], h, mass)
                  for k, center in centers.items()}
@@ -187,7 +240,10 @@ def study(mol, vector, masses, steps, levels, projected=False, anchor=None, isol
                                  for k, t in case['terms_cm2'].items()}
         response = (rotation_response(info, generator, *rotations, h)
                     if generator is not None else None)
-        yield dict(step_bohr=h, effective_mass_u=mass, cases=cases, boys=response)
+        record = dict(step_bohr=h, effective_mass_u=mass, cases=cases, boys=response)
+        if plans:
+            record['plans'] = plans
+        yield record
 
 
 def main():
@@ -203,13 +259,17 @@ def main():
     p.add_argument('--transport', action='store_true', help='also suppress occupied Boys rotations')
     p.add_argument('--isolate-soft', action='store_true',
                    help='add transport and two complementary single-mode controls')
+    p.add_argument('--adaptive', action='store_true',
+                   help='compare soft-mode and all-pair CC expansions at the first level')
+    p.add_argument('--response-step', type=float, metavar='RADIANS',
+                   help='also test selection by projector response to an occupied rotation')
     args = p.parse_args()
     mol = gto.M(atom=args.xyz, basis=args.basis, verbose=0)
     mass = (args.masses if args.masses else
             mol.atom_mass_list(mass_table=elements.COMMON_ISOTOPE_MASSES))
     anchor = Selection.load(args.anchor) if args.anchor else None
     for record in study(mol, np.loadtxt(args.vector, ndmin=2), mass, args.steps, args.levels,
-                        args.transport, anchor, args.isolate_soft):
+                        args.transport, anchor, args.isolate_soft, args.adaptive, args.response_step):
         print(json.dumps(record, allow_nan=False), flush=True)
 
 

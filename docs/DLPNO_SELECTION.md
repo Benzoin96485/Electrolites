@@ -671,3 +671,92 @@ the selected generator. A negligible derivative has no reported fraction.
 These controls only characterize the local energy near one center. They
 do not provide a path-independent optimization energy or a replacement
 for the analytic Boys response.
+
+## Planning CC PNO ranks from the center Boys curvature
+
+`plan_cc_pnos` is an opt-in experiment for closed-shell iterative local MP2
+and CC. Start with a center selection as in the first example. The driver
+passed to the planner must have the same settings, atom order and coordinates.
+The planner reuses the ordinary selection format and leaves its inputs intact.
+
+```python
+from electrolites.dlpno.adaptive_pno import plan_cc_pnos
+
+plan = plan_cc_pnos(driver(0.), ref)
+print(plan.scaled_curvature, plan.orbitals, plan.extra_rank)
+print(plan.increases)  # ((i, j), old rank, new rank) per unique pair
+branch = plan.selection
+center = evaluate(driver(0.), branch, gradient=True)
+plus = evaluate(driver(h), branch, gradient=True)
+minus = evaluate(driver(-h), branch, gradient=True)
+column = (plus.gradient - minus.gradient) / (2*h)
+```
+
+The trigger is a lowest diagonally scaled Boys Hessian eigenvalue below
+`curvature_cutoff` (default 0.05). A single active occupied orbital has no
+rotation and never triggers. Map the lowest mode back to a skew generator
+A normalized to unit norm over independent entries. Assign orbital i
+weight ½ Σⱼ Aᵢⱼ². Take the heaviest orbitals up to cumulative `coverage`
+(default 0.95), including ties. The sign of the mode cancels. In a
+degenerate lowest eigenspace this ranking can depend on the chosen vector.
+
+A triggered plan replays iterative local MP2 once. It applies the existing
+CC rank rule with `pno_cutoff=1e-8`, `trace=.999`, `energy=.997` to each
+retained pair touching the selected orbitals. It keeps the larger of this
+rank and the original CC rank within the existing MP2 space. Pair domains,
+strong masks, MP2 ranks, PAO pivots and downstream TNO choices are fixed.
+The ordinary replay guards still apply. Untriggered plans skip the MP2
+solve. With `coverage=1.`, the same trigger includes every retained pair.
+Extra rank counts dimensions summed over unique pairs. Measure cost separately.
+
+Use the same plan for a complete stencil. An enlarged space changes the
+energy and can move a minimum. For an endpoint check, call
+`evaluate(endpoint_solver, ref, refresh=True)` to track the original Boys
+orbitals and rescreen the original method, then call `plan_cc_pnos` on that
+new selection at the endpoint and check the new gradient. Plain refresh
+alone drops the plan. Changes reported by a frozen evaluation compare
+proposed and retained choices, so intentional expansions can appear there
+even when the evaluated ranks are identical across displacements.
+
+The thresholds are exploratory. The trigger does not estimate a frequency
+error or guarantee that switching between plans will be smooth. Append
+`--adaptive` to the directional curvature benchmark to compare the first
+requested level with `adaptive` and `all_pairs` at identical geometries.
+The JSON `plans` field records the weights and individual increases.
+Unchanged cases reuse the baseline. Reference energies, frequencies and
+the displacement direction play no role in selecting the ranks.
+
+### Checking the response of omitted pairs
+
+With `plan_cc_pnos(driver(0.), ref, response_step=.001)`, a triggered
+plan also runs two MP2 pilots at the same geometry. Rotate the occupied
+frame by exp(±δA) with δ in radians. Replay the original ranks in each
+pilot and measure the change of each CC PNO subspace. For AO columns U
+and V orthonormal in overlap S, the speed estimate is
+
+```text
+R = V - U (Uᵀ S V)
+v = sqrt(trace(Rᵀ S R)) / (2δ)
+```
+
+This estimate is invariant to internal rotations and signs of either
+frame. The pilots use nonstationary rotations only for screening. All
+energy and gradient evaluations use the usual stationary Boys response.
+The pilots store both sets of AO columns and can be expensive in large
+bases.
+
+First count the squared speeds covered by the incident pairs. If coverage
+is below 95%, include the remaining pairs with highest speeds up to 95%
+of the total, including ties within 1e-6 relative speed. Inspect
+`response_speeds`, `additional_pairs` and the actual `increases`. A
+selected pair can already be at the target rank. Compare at least two
+steps before interpreting a new system.
+
+For the same comparison in the benchmark, pass `--response-step .001`.
+This enables `--adaptive` and adds `joint` (supplement) and `response`
+(projector criterion alone). Identical selections reuse the same
+energies. A large subspace speed can come from a small occupation gap
+and need not translate into a large energy error. Treat these settings
+as diagnostic controls. Verify convergence against broader spaces and
+check downstream rank compatibility. A split degeneracy still stops
+replay.

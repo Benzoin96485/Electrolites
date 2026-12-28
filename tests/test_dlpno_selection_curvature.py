@@ -84,3 +84,15 @@ def test_rotation_split_uses_the_tangent_and_is_sign_invariant(probe):
         np.testing.assert_allclose(v, expm(-.05 * high), atol=1.e-12)
     with pytest.raises(ValueError, match='real occupied rotation'):
         probe.rotation_log(np.diag([-1., 1.]))
+
+
+def test_adaptive_inactive_aliases_first_level(probe):
+    import json
+
+    mol = gto.M(atom='O 0 0 0; H 0 .76 .59; H .07 -.75 .57', basis='sto-3g', verbose=0)
+    case, = probe.study(mol, [[0., 0., 0.], [1., 0., 0.], [0., 0., 0.]],
+                        [16., 1., 1.], [.001], ['normal'], adaptive=True, response_step=.001)
+    json.dumps(case, allow_nan=False)
+    for name in ['adaptive', 'all_pairs', 'response', 'joint']:
+        assert case['plans'][name]['extra_rank'] == 0
+        assert case['cases'][name] == case['cases']['normal']
