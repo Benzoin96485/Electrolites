@@ -563,3 +563,190 @@ def test_cc_rank_window_requires_isolated_orbital():
     state.opt['T_CUT_PNO'] = 0.
     with pytest.raises(ValueError, match='positive finite'):
         _scores(state, pair, 1)
+
+
+def mp2_edge(dx, cls=LocalDLPNO, criterion='occupation'):
+    obj = hydrogen(dx, cls)
+    # At low=2 the MP2 energy test still uses just the leading orbital.
+    obj.opt.update(T_CUT_PNO_MP2=.00158537 if criterion == 'occupation' else .1,
+                   T_CUT_TRACE_MP2=.73834729 if criterion == 'trace' else 0.,
+                   T_CUT_ENERGY_MP2=.72239666 if criterion == 'energy' else 0.)
+    return obj
+
+
+@pytest.mark.parametrize('criterion,low', [('occupation', 1), ('trace', 1), ('energy', 2)])
+def test_mp2_weight_matches_rank_test_and_derivative(criterion, low):
+    from electrolites.dlpno.pno_window import mp2_pno_weight
+
+    def at(x):
+        return mp2_edge(x, criterion=criterion)
+
+    center = at(0.)
+    ref = evaluate(center).selection
+    opts = dict(reference=ref, pair=(0, 0), low=low, width=.02)
+    w = mp2_pno_weight(center, gradient=True, **opts)
+    assert abs(w.value-.5) < .003
+    assert len(w.margins) == (1 if criterion == 'occupation' else 2)
+    h = 1.e-5
+    a, b = (mp2_pno_weight(at(x), **opts) for x in (-h, h))
+    assert abs((b.value-a.value)/(2*h)-w.gradient[1, 2]) < 1.e-4
+    np.testing.assert_allclose(w.gradient.sum(axis=0), 0., atol=2.e-8)
+    ranks = []
+    for dx in (-.001, .001):
+        point = at(dx)
+        probe = mp2_pno_weight(point, **opts)
+        actual = evaluate(point, ref, refresh=True).selection
+        n = actual._decode()['choices']['pno_mp2/0,0']
+        assert n == low + int(max(probe.margins) > 0.)
+        ranks.append(n)
+    assert sorted(ranks) == [low, low+1]
+
+
+@pytest.mark.parametrize('stage', ['cc', 'mp2'])
+def test_two_width_energy_and_gradient(stage):
+    from electrolites.dlpno.pno_window import interpolate_cc_pno, interpolate_mp2_pno
+
+    if stage == 'cc':
+        at, mix, kwargs = hydrogen, interpolate_cc_pno, {}
+    else:
+        at, mix, kwargs = mp2_edge, interpolate_mp2_pno, dict(cc_ranks=(1, 2))
+    center = at(0.)
+    ref = evaluate(center).selection
+    opts = dict(reference=ref, pair=(0, 0), low=1, width=.001, **kwargs)
+    anchor = mix(center, gradient=True, **opts)
+    gap = anchor.high_energy - anchor.low_energy
+    assert abs(gap) > 1.e-5
+    assert anchor.gap_weight is None
+    corrected = dict(opts, gap=gap, gap_width=.02)
+    same = mix(center, **opts, gap=gap, gap_width=opts['width'])
+    assert same.energy == pytest.approx(anchor.energy, abs=1.e-11)
+    for t in (0., .005):
+        point = mix(at(t), gradient=True, **corrected)
+        assert 0. < point.gap_weight.value < 1.
+        if t:
+            # The narrow switch has saturated. No second CC solve is
+            # needed, but the broad gap term still has a derivative.
+            assert point.weight.value == 0. and point.high_energy is None
+            assert abs(point.energy-point.low_energy) > 1.e-6
+        else:
+            assert abs(point.gradient[1, 2]) < abs(anchor.gradient[1, 2])*.2
+        h = 1.e-6
+        a, b = (mix(at(t+x), **corrected) for x in (-h, h))
+        assert abs((b.energy-a.energy)/(2*h)-point.gradient[1, 2]) < 3.e-6
+    for t, expected in ((-.06, 1.), (.06, 0.)):
+        plain = mix(at(t), gradient=True, **opts)
+        z = mix(at(t), gradient=True, **corrected)
+        assert z.weight.value == z.gap_weight.value == expected
+        assert abs(z.energy-plain.energy) < 1.e-10
+        np.testing.assert_allclose(z.gradient, plain.gradient, atol=1.e-8, rtol=0.)
+    assert not center.e and not hasattr(center, 'orb')
+
+
+def test_mp2_pno_window_validation():
+    from electrolites.dlpno.pno_window import interpolate_mp2_pno, mp2_pno_weight
+
+    c = mp2_edge(0.)
+    ref = evaluate(c).selection
+    opts = dict(solver=c, reference=ref, pair=(0, 0), low=1, width=.01)
+    for kwargs in (dict(gap=.1), dict(gap_width=.005), dict(gap_width=1.),
+                   dict(gap_width=.1, gap=np.nan)):
+        with pytest.raises(ValueError, match='gap'):
+            interpolate_mp2_pno(**opts, **kwargs)
+    for ranks in ((0, 1), (2, 2), (1, 3), (1,)):
+        with pytest.raises(SelectionError, match='CC ranks'):
+            interpolate_mp2_pno(**opts, cc_ranks=ranks)
+    broken = ref._decode()
+    broken['choices']['pairs/keep/0,0'] = False
+    with pytest.raises(SelectionError, match='refined MP2'):
+        mp2_pno_weight(c, Selection(json.dumps(broken)), (0, 0), 1, width=.01)
+
+
+def test_gpu_mp2_pno_probe_and_joint_energy(gpu_driver):
+    from electrolites.dlpno.pno_window import interpolate_mp2_pno
+
+    ref = evaluate(mp2_edge(0.)).selection
+    opts = dict(reference=ref, pair=(0, 0), low=1, width=.01, cc_ranks=(1, 2),
+                gap=-1.e-4, gap_width=.04)
+    cpu = interpolate_mp2_pno(mp2_edge(.001), **opts)
+    gpu = interpolate_mp2_pno(mp2_edge(.001, gpu_driver), **opts)
+    assert abs(gpu.energy-cpu.energy) < 1.e-9
+    assert abs(gpu.weight.value-cpu.weight.value) < 1.e-7
+    assert abs(gpu.gap_weight.value-cpu.gap_weight.value) < 1.e-7
+
+
+@pytest.mark.parametrize('cc_ranks', [None, (5, 6)])
+def test_mp2_pno_window_t1_off_diagonal(cc_ranks):
+    from electrolites.dlpno.pno_window import interpolate_mp2_pno
+
+    m = water('t1').mol
+
+    def at(dx):
+        x = m.atom_coords()
+        x[1, 1] += dx
+        return driver(m.set_geom_(x, unit='Bohr', inplace=False), triples='t1',
+                      T_CUT_ENERGY_MP2=0., T_CUT_TRACE_MP2=0., T_CUT_PNO_MP2=7.63789e-6,
+                      T_CUT_TRACE=0., T_CUT_ENERGY=0., T_CUT_PNO=1.e-5, MIN_PNOS=1)
+
+    c = at(0.)
+    ref = evaluate(c).selection
+    opts = dict(pair=(0, 1), low=5, reference=ref, cc_ranks=cc_ranks, width=.02)
+    z = interpolate_mp2_pno(c, gradient=True, **opts)
+    assert abs(z.weight.value-.5) < .001
+    assert abs(z.weight.gradient[1, 1]) > 1.
+    assert abs(z.high_energy-z.low_energy) > 1.e-5
+    h = 1.e-5
+    a, b = (interpolate_mp2_pno(at(t), **opts) for t in (-h, h))
+    assert abs((b.energy-a.energy)/(2*h) - z.gradient[1, 1]) < 3.e-7
+    np.testing.assert_allclose(z.gradient.sum(axis=0), 0., atol=1.e-8)
+
+
+def test_linearized_gap_is_invariant_and_reports_projection_error():
+    from electrolites.dlpno.pno_window import LinearizedGap
+
+    mol = water('t1').mol
+    xyz = mol.atom_coords()
+    v = (xyz[1]-xyz[0])/np.linalg.norm(xyz[1]-xyz[0])
+    dg = np.array([-v, v, np.zeros(3)]) * .002
+    model = LinearizedGap.fit(mol, -1.e-4, dg)
+    assert model.residual_rms < 1.e-13
+    assert LinearizedGap.fit(mol, 0., dg+.001).residual_rms == pytest.approx(.001)
+    rot = np.array([[0., 1., 0.], [-1., 0., 0.], [0., 0., 1.]])
+    geom = mol.set_geom_(xyz @ rot + 2., unit='Bohr', inplace=False)
+    e, g = model.at(geom)
+    assert e == pytest.approx(-1.e-4, abs=1.e-12)
+    np.testing.assert_allclose(g, dg @ rot, atol=1.e-12)
+    geom = mol.set_geom_(xyz + .5*dg, unit='Bohr', inplace=False)
+    assert model.at(geom)[0] == pytest.approx(-1.e-4 + 4.e-6, abs=1.e-12)
+    with pytest.raises(ValueError, match='atom order'):
+        model.at(hydrogen(0.).mol)
+    with pytest.raises(ValueError, match='gradient'):
+        LinearizedGap.fit(mol, .01, dg[1:])
+
+
+@pytest.mark.parametrize('stage', ['cc', 'mp2'])
+def test_linearized_gap_includes_model_response_outside_narrow_gate(stage):
+    from electrolites.dlpno.pno_window import interpolate_cc_pno, interpolate_mp2_pno
+
+    if stage == 'cc':
+        at, mix, kwargs = hydrogen, interpolate_cc_pno, {}
+    else:
+        at, mix, kwargs = mp2_edge, interpolate_mp2_pno, dict(cc_ranks=(1, 2))
+    center = at(0.)
+    ref = evaluate(center).selection
+    opts = dict(reference=ref, pair=(0, 0), low=1, width=.001, **kwargs)
+    anchor = mix(center, gradient=True, **opts)
+    model = anchor.linearize_gap(center.mol)
+    assert model.residual_rms < 1.e-9
+    with pytest.raises(ValueError, match='gap_width'):
+        mix(center, gap=model, **opts)
+    t = .005
+    right = at(t)
+    opts.update(gap=model, gap_width=.02)
+    z = mix(right, gradient=True, **opts)
+    assert z.weight.value == 0. and z.high_energy is None
+    with pytest.raises(ValueError, match='both endpoint'):
+        z.linearize_gap(right.mol)
+    assert abs(z.gap_weight.value*model.at(right.mol)[1][1, 2]) > 1.e-5
+    h = 5.e-6
+    a, b = (mix(at(t+x), **opts) for x in (-h, h))
+    assert abs((b.energy-a.energy)/(2*h)-z.gradient[1, 2]) < 3.e-7

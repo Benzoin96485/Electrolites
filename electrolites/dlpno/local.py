@@ -397,9 +397,14 @@ class LocalGradients:
                                   checkpoint_ccsd=self.checkpoint_ccsd,
                                   triples_primal_backend=self.triples_primal_backend,
                                   checkpoint_pnos=self.checkpoint_pnos)
-        energy = state.kernel()
+        # A scalar MP2 probe builds its own forward graph. Semicanonical
+        # pair probes need only the specified PAO block, without iterations.
+        energy = state.kernel() if mp2_observable is None else mp2_observable(state)
         target = 'lmp2' if self.level == 'mp2' else ('ccsd' if self.level == 'ccsd' else 'corr')
-        if shared_forward:
+        if mp2_observable is not None:
+            state.e['lmp2'] = energy
+            error = None
+        elif shared_forward:
             from .adjoint import host
             self.energy_components = {key: float(host(value)) for key, value in state.e.items()}
             self.energy = float(mf.e_tot) + float(host(energy))
@@ -414,10 +419,6 @@ class LocalGradients:
         self._record('energy_graph', t)
         t = time.perf_counter()
         primitive_statistics = provider.statistics()['blocks']
-        # A scalar observable of the converged local MP2 amplitudes can
-        # reuse the same implicit and orbital response without the HF force.
-        if mp2_observable is not None:
-            state.e['lmp2'] = mp2_observable(state)
         bars = state.densities(release_graph=True, release_inputs=True)
         amplitude_info = state.diagnostics
         self._record('amplitude_adjoint', t)

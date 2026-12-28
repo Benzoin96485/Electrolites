@@ -394,6 +394,105 @@ CCSD(T1) energy to obtain the reference selection. Replace `--pivots-only`
 with `--pair I J --low R` to evaluate a known adjacent rank boundary.
 Atom numbers start at one and pair labels start at zero.
 
+## Experimental MP2 PNO interpolation
+
+`mp2_pno_weight` builds the semicanonical pair in the refined PAO and
+fitting domains of a replayed selection. This probe needs no iterative
+amplitudes. It uses the MP2 cutoffs and the same diagonal and core factors
+as the hard screen. For a lower rank `r`, the occupation and trace tests
+use the next occupation and the first `r` occupations. The iterative MP2
+energy test in `RefDLPNO._lmp2_pno_pair` lags by one orbital, so use the
+projected energy of the first `r-1` orbitals (zero at `r=1`). The probe
+checks the additional subspace boundary when this test is enabled.
+
+`interpolate_mp2_pno` evaluates complete coupled energies on the two
+MP2 branches. By default it freezes the CC rank. If changing the MP2
+rank causes a known change in the CC rank of the **same pair**, specify
+`cc_ranks=(r0, r1)` for the two endpoints. One of those ranks must be the
+reference CC rank and each must fit inside the corresponding MP2 space.
+The joint option weights this pair of branches with the MP2 gate alone.
+It does not independently rescreen the downstream CC rank. Pair and
+triplet membership and all unrelated choices stay fixed.
+
+```python
+from electrolites.dlpno.pno_window import interpolate_mp2_pno, mp2_pno_weight
+
+# Example labels for a known 36 -> 37 MP2 switch in a CC selection.
+opts = dict(reference=ref, pair=(8, 9), low=36, width=.01)
+probe = mp2_pno_weight(center, **opts)
+fixed_cc = interpolate_mp2_pno(center, **opts)
+joint = dict(opts, cc_ranks=(20, 21))
+anchor = interpolate_mp2_pno(center, gradient=True, **joint)
+```
+
+### Spreading the gap over a wider interval
+
+A quintic gate on [-b, b] has peak slope 15/(16 b) in margin units.
+Every differentiable gate connecting zero to one across the same interval
+has peak slope at least 1/(2 b) by the mean value theorem. Changing only
+the gate shape leaves this inverse-width dependence. A second width can
+distribute a specified part of the **energy difference** over a broader
+interval. This changes the energy surface and retains both endpoints.
+
+Let `D = E_high - E_low`, `w` be the gate at `width` and `W` the gate at
+`gap_width`, where `0 < width <= gap_width < 1`. For a model `A` of the gap,
+both interpolation functions evaluate
+
+```text
+E = E_low + w D + (W - w) A
+g = (1 - w) g_low + w g_high
+    + (D - A) grad(w) + A grad(W) + (W - w) grad(A)
+```
+
+For a constant gap in Eh use the difference at one fixed anchor. A
+`LinearizedGap` also fits the gradient difference once, by a least-squares
+projection onto all interatomic distance derivatives. Its energy is
+linear in distance changes from the anchor. It preserves translation and
+rotation invariance. Use a calibration point with both branches active.
+
+```python
+# At the same geometry used for the uncorrected anchor solve above.
+constant = anchor.high_energy - anchor.low_energy
+model = anchor.linearize_gap(center.mol)
+print(model.residual_rms)  # Eh/bohr
+for gap in (constant, model):
+    settings = dict(joint, gap=gap, gap_width=.05)
+    z = interpolate_mp2_pno(center, gradient=True, **settings)
+    a, b = [interpolate_mp2_pno(d, **settings) for d in neighbors]
+    print(z.energy, (b.energy - a.energy)/(2*h))
+```
+
+Use the same model, atom order, pair, ranks, reference and widths across
+the stencil. Recalibrating at each point would omit derivatives of that
+calibration. The constant version only needs the anchor energies.
+`linearize_gap` needs both anchor gradients and the matching geometry.
+Inspect the fit residual, especially for planar or linear geometries.
+The fit discards singular values below `rcond` times the largest singular
+value and uses a dense distance Jacobian. Treat it as a local diagnostic
+for small systems.
+
+Against ordinary interpolation at the broad width, the energy difference
+is `(w - W) (D - A)`. At an isolated crossing with both weights equal
+to 1/2, matching the gap reproduces the broad gradient. Matching its
+gradient as well reproduces the broad Hessian there, up to projection
+and solver errors. This identity gives no accuracy guarantee relative to
+a canonical calculation or at other geometries.
+
+In the region where only the narrow weight has saturated, one CC solve
+suffices. The gap correction and its derivative still contribute. For two
+different widths the gradient path runs two weight adjoints. The energy
+path reuses the margins. Compare the cost and accuracy against simply
+widening the gate and against both fixed branches.
+
+```bash
+python benchmarks/dlpno_selection_window.py --stage mp2 --width .01 --gap-width .05 --step 5e-6
+python benchmarks/dlpno_selection_window.py --stage cc --width .01 --gap-width .05 --step 5e-6
+```
+
+The tuned MP2 example couples the two CC ranks to the MP2 switch.
+With an XYZ file specify `--stage mp2 --pair I J --low R` for a fixed CC
+rank, or add `--cc-ranks R0 R1` for a joint switch.
+
 ## Experimental regular T0 interpolation
 
 ```python
