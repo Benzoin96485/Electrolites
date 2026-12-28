@@ -610,3 +610,64 @@ defect is ‖H−Hᵀ‖F/‖H‖F in the internal mass-weighted basis. A small 
 does not establish frequency accuracy. Check at multiple steps and against
 a separate reference. Harmonic wavenumbers alone do not provide the full
 vibrational correction to a ground-state rotational constant.
+
+## Locating a large curvature error
+
+Use the energy-only benchmark to distinguish errors in the local energy
+surface from errors in differentiating it. Supply a neutral closed-shell
+geometry in angstrom and one Cartesian displacement vector (three numbers
+per atom, same order). For an eigenvector of the mass-weighted Hessian,
+divide each atom's three components by the square root of its mass first.
+The input direction is normalized internally. It should already be free
+of rigid translations and rotations for a vibrational comparison.
+
+```bash
+python benchmarks/dlpno_selection_curvature.py molecule.xyz vector.txt \
+    --basis cc-pvdz --steps .0005 .001 --levels normal tight very_tight
+```
+
+The RHF solution at each point, frozen core, RI basis convention, isotope
+masses, step and direction are shared. The first level supplies the center
+Boys orbitals. An optional `--anchor` is a selection compatible with that
+level for tracking those orbitals. All levels screen freshly at the center
+and replay their own choices at both displacements. The canonical control
+uses PySCF DF-CCSD(T). Local calculations use iterative DLPNO-CCSD(T1).
+This benchmark targets small systems where the canonical comparison fits.
+
+For unit Cartesian direction **v**, the effective mass is
+Σᵢ mᵢ ‖**v**ᵢ‖². The second central energy difference divided by this mass
+and by the squared step gives the directional curvature in atomic energy
+and length units per u. The JSON output reports the following quantities.
+
+- `terms_cm2` contains signed contributions from RHF, MP2 correlation,
+  CCSD correlation minus MP2 correlation, and triples. Their sum is
+  `total_cm2`. The corresponding local minus canonical differences in
+  `error_cm2` are additive. A change to the CC pair space can also change
+  the triples contribution.
+- `projected_cm` is the signed square root of the sum. A fixed direction
+  need not be an eigenmode of other levels or geometries.
+- `slope_hartree_per_bohr` measures the total energy derivative along the
+  Cartesian unit vector. Recheck stationarity whenever a control changes
+  the energy definition. Check multiple steps for cancellation and
+  finite-displacement errors.
+
+Two optional controls isolate occupied-orbital response while retaining
+the changing RHF occupied subspace. `--transport` uses its closest
+orthonormal frame to the center orbitals, without the additional Boys
+rotation. The regular localization and overlap checks still run.
+`--isolate-soft` also takes the matrix logarithm of the rotation from that
+frame to the polished Boys orbitals. Project the skew generator onto the
+center's lowest diagonally scaled Boys Hessian mode in unscaled rotation
+coordinates. Exponentiating this component alone gives `_soft` and
+exponentiating the remaining component alone gives `_rest`. The two
+energies need not be additive. The sign of the selected eigenvector has
+no effect. At a degenerate lowest curvature a single direction is
+basis-dependent.
+
+The `boys` record reports the scaled curvature, norm of the occupied
+rotation derivative per bohr (one independent entry per orbital pair),
+its squared projection fraction, and the normalized orbital shares in
+the selected generator. A negligible derivative has no reported fraction.
+These controls only characterize the local energy near one center. They
+do not provide a path-independent optimization energy or a replacement
+for the analytic Boys response.
