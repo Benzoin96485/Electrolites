@@ -547,3 +547,66 @@ reports a directional energy difference and a curvature in atomic units.
 Check the gradient against the energy on each method's own branch, then
 compare with a separate accuracy reference. Agreement in the first test
 does not establish accuracy in the second.
+
+## Optimization and full harmonic spectra
+
+Run the small-system diagnostic from the repository root with the checkout on
+the Python path. The built-in example is neutral water in 6-31G.
+
+```bash
+python benchmarks/dlpno_selection_spectrum.py
+python benchmarks/dlpno_selection_spectrum.py --freeze-below .0005 --steps .0002 .001 .002
+python benchmarks/dlpno_selection_spectrum.py --xyz molecule.xyz --basis cc-pvdz --mode replay
+```
+
+The default trajectory uses a fixed translation/rotation-free slice,
+an RHF Hessian preconditioner, BFGS and a 0.05 bohr maximum atom displacement.
+A new set of screening decisions resets the BFGS model. Each orbital
+projection starts from the preceding geometry. Both the largest gradient
+component and the predicted displacement must meet the stopping test.
+
+- `--mode dynamic` refreshes at each step. With `--freeze-below`, once the
+  maximum absolute gradient component falls below the specified value in
+  Eh/bohr, the trajectory reuses the current choices. At each proposed
+  minimum, repeat the gradient at the same geometry with fresh screening.
+  If it fails, reset the preconditioner and take a new block of replay steps.
+  The output flags these repeated evaluations with `verification`.
+- `--mode replay` keeps the initial choices for the entire run. The final
+  fresh gradient is reported independently. A large residual means the
+  branch minimum fails the fresh-screen stopping test.
+- `--mode mp2` or `--mode cc` holds the other choices fixed at the initial
+  geometry and follows one specified pair. Example arguments are
+  `--pair 0 1 --low 23 --width .05` if that boundary exists. Use
+  `--cc-ranks R0 R1` to couple a downstream CC change to MP2. To compare a
+  first-order gap model use `--width .01 --gap-width .05 --anchor crossing.xyz`
+  with a separate, aligned geometry inside the narrow window. The anchor
+  requires both endpoint gradients. Sum the two endpoint solves wherever
+  the narrow weight is strictly between zero and one when comparing costs.
+
+For a labelled four-atom branch, `--signed-volume` additionally projects the
+distance-fit residual onto the derivative of the signed triple product of
+three edges from atom zero. At a planar geometry, distances cannot represent
+a linear response normal to the plane. Selecting just one of several
+symmetry-related pairs can produce such a response. This optional test is
+sensitive to atom order and reverses the sign of the volume term under
+reflection. It is a diagnostic for the selected branch only. The solver and
+the distance-only model are unchanged.
+
+Each accepted branch gets a complete vibrational Hessian for a nonlinear
+molecule. The default masses are the most common isotope masses in PySCF.
+Specify `--masses` in u for a particular isotopologue. The Cartesian
+displacements along each mass-normalized direction have Euclidean norm
+equal to the specified step in bohr. The gradient difference is scaled
+back to the mass-normalized coordinate before projection. Each step size
+uses 2(3N−6) nuclear gradients per spectrum. The dynamic case compares
+fresh screening with replay **at the same confirmed geometry**. The
+remaining modes use their own energy definition throughout the stencil.
+For replay, `changed_points` counts geometries with rejected proposals.
+
+Read the JSON lines for geometry, rigid rotational constants (MHz), fresh
+residuals, signed harmonic frequencies (cm⁻¹, negative for imaginary modes)
+and the antisymmetry before diagonalizing the symmetric part. The relative
+defect is ‖H−Hᵀ‖F/‖H‖F in the internal mass-weighted basis. A small defect
+does not establish frequency accuracy. Check at multiple steps and against
+a separate reference. Harmonic wavenumbers alone do not provide the full
+vibrational correction to a ground-state rotational constant.
