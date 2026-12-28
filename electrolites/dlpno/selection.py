@@ -78,6 +78,7 @@ class Evaluation:
     min_subspace_overlap: float
     rank_increases: tuple = ()
     _pilot_reference: Selection | None = field(default=None, repr=False, compare=False)
+    promoted_pairs: tuple = ()
 
 
 def _settings(base):
@@ -165,6 +166,9 @@ class _Decisions:
         self.used[key] = choice
         return choice
 
+    def strong_pairs(self, pairs, energies, proposed):
+        return self.mask('pairs/strong', proposed)
+
     def mask(self, key, proposed):
         values = np.asarray(proposed, dtype=bool)
         result = np.asarray(self.choose(key, values.tolist()), dtype=bool)
@@ -214,25 +218,8 @@ class _Decisions:
         return tuple(sorted(self.changes))
 
 
-def evaluate(solver, reference=None, *, gradient=False, refresh=False,
-             tracking='project', min_overlap=.98, gradient_options=None, t0_width=0.):
-    """Evaluate a fresh LocalDLPNO driver and record or replay its selection.
-
-    Pass the center result's selection at each displaced geometry. With
-    refresh=True, track the same orbitals but make fresh discrete choices.
-    Changes report differences given the upstream choices actually used.
-    A refresh gives an independent rescreening. With tracking='match',
-    independently localize before orbital assignment. By default project
-    the reference into the new occupied space and polish Boys. Both modes
-    check the smallest occupied-space singular value and matched orbital
-    overlap against min_overlap. As in the adjoint, iterate all triples
-    throughout the solve (T_CUT_ITER=0) on the private driver.
-
-    Experimental t0_width is the relative half-width of a quintic
-    interpolation of regular T0 rank increments. The reference stores
-    nominal hard ranks for diagnostics only at this stage. Other stages
-    retain their normal replay semantics. Use the same width on replay.
-    """
+def _prepare(solver, reference, tracking, min_overlap, *, gradient=False, refresh=False,
+             gradient_options=None, t0_width=0.):
     from .local import LocalDLPNO
 
     if not isinstance(solver, LocalDLPNO) or solver.e or hasattr(solver, 'orb'):
@@ -277,6 +264,31 @@ def evaluate(solver, reference=None, *, gradient=False, refresh=False,
             raise SelectionError('Reference molecule, basis or DLPNO settings differ')
         base.c_lmo, overlap, subspace = _track(base, data, tracking, min_overlap)
         choices = data['choices']
+    return base, settings, overlap, subspace, choices
+
+
+def evaluate(solver, reference=None, *, gradient=False, refresh=False,
+             tracking='project', min_overlap=.98, gradient_options=None, t0_width=0.):
+    """Evaluate a fresh LocalDLPNO driver and record or replay its selection.
+
+    Pass the center result's selection at each displaced geometry. With
+    refresh=True, track the same orbitals but make fresh discrete choices.
+    Changes report differences given the upstream choices actually used.
+    A refresh gives an independent rescreening. With tracking='match',
+    independently localize before orbital assignment. By default project
+    the reference into the new occupied space and polish Boys. Both modes
+    check the smallest occupied-space singular value and matched orbital
+    overlap against min_overlap. As in the adjoint, iterate all triples
+    throughout the solve (T_CUT_ITER=0) on the private driver.
+
+    Experimental t0_width is the relative half-width of a quintic
+    interpolation of regular T0 rank increments. The reference stores
+    nominal hard ranks for diagnostics only at this stage. Other stages
+    retain their normal replay semantics. Use the same width on replay.
+    """
+    base, settings, overlap, subspace, choices = _prepare(
+        solver, reference, tracking, min_overlap, gradient=gradient, refresh=refresh,
+        gradient_options=gradient_options, t0_width=t0_width)
     decisions = base._selection = _Decisions(choices, reference is not None and not refresh)
     decisions.t0_width = t0_width
     if gradient:
@@ -286,11 +298,145 @@ def evaluate(solver, reference=None, *, gradient=False, refresh=False,
         if gradient_options:
             raise ValueError('gradient_options requires gradient=True')
         energy, g = base.kernel(), None
+    return _result(base, settings, overlap, subspace, energy, g, reference)
+
+
+def _result(base, settings, overlap, subspace, energy, g, reference=None):
+    decisions = base._selection
     changes = decisions.finish()
     if not np.isfinite(energy) or (g is not None and not np.isfinite(g).all()):
         raise FloatingPointError('Nonfinite DLPNO result')
     snapshot = Selection(_json(dict(version=1, settings=settings, xyz=base.mol.atom_coords(),
                                     lmo=base._orbital_reference.C_lmo, choices=decisions.used)))
     return Evaluation(float(energy), g, snapshot, changes, overlap, subspace,
-                      tuple(sorted(decisions.increases.items())),
-                      reference if decisions.freeze else None)
+                      rank_increases=tuple(sorted(decisions.increases.items())),
+                      _pilot_reference=reference if decisions.freeze else None,
+                      promoted_pairs=getattr(decisions, 'promoted_pairs', ()))
+
+
+@dataclass(frozen=True)
+class PairProbe:
+    """Directed LMP2 pair labels and energies (Eh) on a reference selection."""
+
+    pairs: tuple
+    energies: tuple
+    cutoff: float
+    min_overlap: float
+    min_subspace_overlap: float
+    _reference: Selection = field(repr=False)
+
+    def promotions(self, margin=0.):
+        """Unordered zero-based pairs that this probe alone would add."""
+        old = self._reference._decode()['choices'].get('pairs/strong')
+        _, added = _union_mask(self.pairs, old, [self.energies],
+                               _pair_threshold(self.cutoff, margin))
+        return added
+
+
+class _PairScreen(_Decisions):
+    def strong_pairs(self, pairs, energies, proposed):
+        self.pairs = tuple((int(i), int(j)) for i, j in pairs)
+        self.energies = tuple(map(float, energies))
+        if len(self.pairs) != len(self.energies) or not np.isfinite(self.energies).all():
+            raise SelectionError('Invalid local MP2 pair energies')
+        return super().strong_pairs(pairs, energies, proposed)
+
+
+def _pair_driver(solver, reference, tracking, min_overlap):
+    if reference is None or getattr(solver, 'stop_after', None) is not None:
+        raise ValueError('Pair screening requires a CC driver and a reference selection')
+    base, settings, overlap, subspace, choices = _prepare(solver, reference, tracking, min_overlap)
+    if not 0. < base.opt['T_CUT_PAIRS'] < np.inf:
+        raise ValueError('Expected a positive finite strong-pair cutoff')
+    return base, settings, overlap, subspace, choices
+
+
+def probe_pairs(solver, reference, *, tracking='project', min_overlap=.98):
+    """Replay the reference only through iterative local MP2, skipping the CC solve."""
+    base, _, overlap, subspace, choices = _pair_driver(solver, reference, tracking, min_overlap)
+    base.stop_after = 'mp2'
+    decisions = base._selection = _PairScreen(choices, True)
+    if not np.isfinite(base.kernel()):
+        raise FloatingPointError('Nonfinite local MP2 energy')
+    return PairProbe(decisions.pairs, decisions.energies, base.opt['T_CUT_PAIRS'],
+                     overlap, subspace, reference)
+
+
+def _pair_threshold(cutoff, margin):
+    if not 0. <= margin < 1.:
+        raise ValueError('Pair margin must be in [0, 1)')
+    return (1. - margin) * cutoff
+
+
+def _union_mask(pairs, current, samples, threshold):
+    """OR by *unordered* label. Pair energies can differ by roundoff in the two orders."""
+    if current is None:
+        raise SelectionError('No reference strong-pair mask')
+    present = set(pairs)
+    if len(pairs) != len(present) or np.shape(current) != (len(pairs),):
+        raise SelectionError('Invalid reference pair list')
+    if any((j, i) not in present for i, j in pairs):
+        raise SelectionError('Missing reverse pair label')
+    requested = np.array(current, dtype=bool)
+    for energies in samples:
+        if np.shape(energies) != (len(pairs),) or not np.isfinite(energies).all():
+            raise SelectionError('Invalid local MP2 pair energies')
+        requested |= np.abs(energies) >= threshold
+    strong = {(i, j) for (i, j), keep in zip(pairs, requested) if keep}
+    mask = [i == j or (i, j) in strong or (j, i) in strong for i, j in pairs]
+    added = {(min(i, j), max(i, j)) for (i, j), before, after in zip(pairs, current, mask)
+             if after and not before}
+    return mask, tuple(sorted(added))
+
+
+class _Promote(_Decisions):
+    """Replay through LMP2. New strong pairs invalidate the downstream choices."""
+
+    def __init__(self, choices, probes, threshold):
+        super().__init__(choices, True)
+        self.probes = probes
+        self.threshold = threshold
+
+    def strong_pairs(self, pairs, energies, proposed):
+        labels = tuple((int(i), int(j)) for i, j in pairs)
+        if any(p.pairs != labels for p in self.probes):
+            raise SelectionError('Pair labels or order differ from the reference')
+        old = self.previous.get('pairs/strong')
+        samples = [energies, *(p.energies for p in self.probes)]
+        new, self.promoted_pairs = _union_mask(labels, old, samples, self.threshold)
+        if self.promoted_pairs:
+            self.freeze = False
+        return self.mask('pairs/strong', new)
+
+
+def promote_pairs(solver, reference, *probes, margin=0., tracking='project', min_overlap=.98):
+    """Build a center branch with strong pairs covering an LMP2 neighborhood.
+
+    Keep every original strong pair. Promote both directions if the magnitude
+    of either directed pair energy reaches (1 - margin) * T_CUT_PAIRS at
+    the center or any probe. This only considers pairs retained by the
+    reference MP2 screen. With no probes, a positive margin is a center-only
+    buffer. The original cutoffs and caller's driver remain unchanged.
+    Probes must also satisfy the requested minimum orbital overlaps.
+
+    This is one full center energy calculation. Pass the returned selection
+    to evaluate at *all* geometries, including for the center gradient. A
+    refresh drops the promotions. Recompute any common ranks on the new
+    branch, as triplet membership and PNO/TNO ranks can change.
+    """
+    if not probes and not margin:
+        raise ValueError('Supply at least one pair probe or a positive margin')
+    base, settings, overlap, subspace, choices = _pair_driver(solver, reference, tracking, min_overlap)
+    if not np.allclose(base.mol.atom_coords(), reference._decode()['xyz'], rtol=0., atol=1.e-10):
+        raise SelectionError('Promote pairs at the reference geometry')
+    cutoff = base.opt['T_CUT_PAIRS']
+    threshold = _pair_threshold(cutoff, margin)
+    if any(not isinstance(p, PairProbe) or p._reference != reference or p.cutoff != cutoff
+           for p in probes):
+        raise SelectionError('Pair probes must use the same reference and cutoff')
+    if any(not (p.min_overlap >= min_overlap and p.min_subspace_overlap >= min_overlap)
+           for p in probes):
+        raise SelectionError('Insufficient orbital overlap in a pair probe')
+    base._selection = _Promote(choices, probes, threshold)
+    energy = base.kernel()
+    return _result(base, settings, overlap, subspace, energy, None)

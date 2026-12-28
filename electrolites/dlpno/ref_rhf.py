@@ -1149,7 +1149,7 @@ class RefDLPNO:
             self.strong = np.array([abs(e_ij[p]) >= opt['T_CUT_PAIRS'] or i == j
                                     for p, (i, j) in enumerate(pl.pairs)])
         if getattr(self, '_selection', None) is not None:
-            self.strong = self._selection.mask('pairs/strong', self.strong)
+            self.strong = self._selection.strong_pairs(pl.pairs, e_ij, self.strong)
         self.e['lmp2'] = (self.e_lmp2 + self.de_lmp2_eliminated + self.de_dipole
                           + self.de_pno_total)
         if self.verbose >= 2:
