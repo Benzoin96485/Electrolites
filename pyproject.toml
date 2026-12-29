@@ -26,6 +26,15 @@ dependencies = ["numpy", "pyscf>=2.8"]
 
 [project.optional-dependencies]
 test = ["pytest"]
+# GFN1/2 and spGFN1/2, parameterized ALPB and ddCOSMO (with ddX)
+xtb = ["tblite>=0.8"]
+# dxtb 0.4 supplies the parameter and STO-nG data. Its tad-dftd4 0.8
+# dependency requires NumPy < 2, so use Python 3.10–3.12 for this extra.
+gfn = ["dxtb==0.4.0", "dftd3>=1.2"]
+# Compiled determinant kernels for DFT/MRCI and CCSDTQ
+selected-ci = ["numba"]
+# Local Skala 1.1 TorchScript checkpoints and two-body D3(BJ)
+skala = ["torch>=2.13", "pyscf-dispersion>=1.5", "tad-dftd3>=0.6.0"]
 # pyscf-properties (no PyPI release): the CPU reference for the NMR / SSC
 # features (tests/test_ssc_gpu.py, test_nmr_uks.py, benchmarks/ssc_bench.py,
 # nmr_uks_bench.py --cpu).  Pinned to the commit they were validated on.
