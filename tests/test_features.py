@@ -124,6 +124,7 @@ drivers = {
     'ac0': 'analyze',
     'cas_srdft': 'CASsrDFT', 'ct_mcpdft': 'energy',
     'fic_nevpt': 'fic_nevpt', 'smartscf': 'kernel',
+    'dcdcas': 'dcdcas2', 'dcdcas_grad': 'response',
     'atomic_response': 'analyze', 'scalar_rel': 'scaled_zora', 'adc': 'UADC',
     'uadc_cvs': 'CVSIP',
 }
