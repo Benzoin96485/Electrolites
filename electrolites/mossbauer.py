@@ -10,12 +10,13 @@ from pyscf import gto, lib
 
 from . import efg_hfc, scalar_rel
 from ._mossbauer_basis import basis_labels, romelt_basis
-from ._mossbauer_calibration import Calibration, Protocol, Regression, fit, romelt
+from ._mossbauer_calibration import (_WATER_EPS, Calibration, Protocol, Regression,
+                                      fit, romelt)
 from ._mossbauer_nuclear import (FE57, MU_N_MHZ_T, Fe57, _array, field_from_hfc,
                                 lines, powder, quadrupole, spectrum)
 from ._population import array_module, real_array
 
-__all__ = ['Calibration', 'Protocol', 'Regression', 'fit', 'romelt', 'romelt_basis',
+__all__ = ['Calibration', 'Protocol', 'Regression', 'fit', 'romelt', 'romelt_basis', 'romelt_water',
            'FE57', 'MU_N_MHZ_T', 'Fe57', 'field_from_hfc', 'lines', 'quadrupole',
            'spectrum', 'powder', 'configure_grid', 'protocol', 'analyze']
 
@@ -65,6 +66,49 @@ def configure_grid(mf, *, radial=360, angular=590, ligand_level=5):
     return mf
 
 
+def romelt_water(mf):
+    """Return the SCF with an aqueous COSMO reaction field, before convergence.
+
+    Uses the PCM implementation with the COSMO dielectric factor and
+    ORCA 7 CPCMC(water) permittivity. This specifies a modern transfer
+    protocol for the aqueous condition in Römelt et al., footnote 17.
+    The historical cavity and dielectric were not specified there.
+    """
+    if getattr(mf, 'converged', False) or getattr(mf, 'with_solvent', None) is not None:
+        raise ValueError('add water before SCF to a model without an existing solvent')
+    if any(cls.__name__ == 'HF1e' for cls in type(mf).__mro__):
+        raise ValueError('HF1e skips solvent iterations, use scf.uhf.UHF(mol)')
+    if getattr(mf, 'device', 'cpu') == 'gpu':
+        from gpu4pyscf import solvent
+    else:
+        from pyscf import solvent
+    wet = solvent.PCM(mf)
+    wet.with_solvent.method = 'COSMO'
+    wet.with_solvent.eps = _WATER_EPS
+    return wet
+
+
+def _solvent_label(solvent):
+    name = type(solvent).__name__
+    method = getattr(solvent, 'method', None)
+    if method:
+        name += f'/{method}'
+    label = f'{name}(eps={getattr(solvent, "eps", "?")})'
+    if (getattr(solvent, 'frozen', False)
+            or getattr(solvent, 'frozen_dm0_for_finite_difference_without_response', None) is not None):
+        label += '+frozen'
+    if name.upper() == 'PCM/COSMO':
+        from pyscf.solvent.pcm import modified_Bondi
+        # GPU4PySCF populates the default radii table during build().
+        rad = getattr(solvent, 'radii_table', None)
+        if rad is not None and not np.array_equal(rad, 1.2*modified_Bondi):
+            label += '+custom radii'
+        if (solvent.vdw_scale != 1.2 or solvent.r_probe != 0
+                or getattr(solvent, 'surface_discretization_method', 'SWIG') != 'SWIG'):
+            label += '+custom cavity'
+    return label
+
+
 def _nucleus(mol, sites):
     exponents = mol._env[mol._atm[:, gto.PTR_ZETA]]
     ze = np.unique(exponents[sites])
@@ -108,6 +152,8 @@ def protocol(mf, geometry, *, atoms=None):
         fe += '-CART'
         ligands += '-CART'
     method = getattr(mf, 'xc', None) or 'HF'
+    if mol.spin and any(c.__name__ in ('ROHF', 'ROKS') for c in type(mf).__mro__):
+        method = 'RO-'+method
     if getattr(mf, 'omega', None) is not None:
         method += f'(omega={mf.omega})'
     if getattr(mf, 'disp', None):
@@ -115,7 +161,7 @@ def protocol(mf, geometry, *, atoms=None):
     environment = []
     solvent = getattr(mf, 'with_solvent', None)
     if solvent is not None:
-        environment.append(f'{type(solvent).__name__}(eps={getattr(solvent, "eps", "?")})')
+        environment.append(_solvent_label(solvent))
     if getattr(mf, 'mm_mol', None) is not None:
         environment.append('QM/MM')
     if 'get_hcore' in vars(mf):
@@ -178,6 +224,10 @@ def analyze(mf, atoms=None, *, dm=None, geometry=None, calibration=None, isotope
     p = protocol(mf, geometry if geometry is not None else 'unspecified', atoms=sites)
     if calibration is not None:
         _check_conditions(calibration, p)
+        solvent = getattr(mf, 'with_solvent', None)
+        if (dm is None and solvent is not None and type(solvent).__name__ == 'PCM'
+                and (solvent.e is None or (mf.scf_summary and 'e_solvent' not in mf.scf_summary))):
+            raise ValueError('converge the SCF with the calibrated solvent attached')
     d = _density(mf, dm)
     if p.nucleus != 'POINT' and getattr(mf, 'with_x2c', None) is None:
         # The scalar helper integrates over the actual Gaussian charge distribution.

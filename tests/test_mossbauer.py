@@ -74,7 +74,8 @@ def test_bad_calibration_data(x, w):
 def test_romelt_s41_and_s60():
     fit = mb.romelt()
     r = fit.regression
-    assert fit.protocol == mb.Protocol('b3lyp5', 'cp(ppp)', 'TZVP', 'TPSS')
+    assert fit.protocol == mb.Protocol('b3lyp5', 'cp(ppp)', 'TZVP', 'TPSS',
+                                      environment='pcm/cosmo(eps=80.151)')
     assert fit.alpha == pytest.approx(-.3660698403)
     assert fit.beta == pytest.approx(2.851837136)
     assert r.r2 == pytest.approx(.97518, abs=5.e-6)
@@ -215,10 +216,14 @@ def test_transfer_guards():
         return dft.UKS(mol, xc=xc)
     ref = mb.romelt()
     mf = model(mb.romelt_basis())
-    assert mb.protocol(mf, 'TPSS') == ref.protocol
+    assert mb.protocol(mf, 'TPSS').environment == 'VACUUM'
+    with pytest.raises(ValueError, match='environment'):
+        mb.analyze(mf, geometry='TPSS', calibration=ref)
+    assert mb.protocol(mb.romelt_water(mf), 'TPSS') == ref.protocol
     assert mf.mol.nao == 79
     fit2 = mb.romelt(ligand_basis='def2-tzvpp')
-    assert mb.protocol(model(mb.romelt_basis('def2-tzvpp')), 'tpss') == fit2.protocol
+    wet = mb.romelt_water(model(mb.romelt_basis('def2-tzvpp')))
+    assert mb.protocol(wet, 'tpss') == fit2.protocol
     edited = mb.romelt_basis()
     edited['Fe'][0][1][0] *= .99
     for changed, label in [(model(edited), 'fe_basis'), (model('def2-svp'), 'ligand_basis'),

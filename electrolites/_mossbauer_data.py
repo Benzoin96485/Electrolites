@@ -1,6 +1,6 @@
-"""CP(PPP) subset of Römelt, Ye & Neese, Inorg. Chem. 48 (2009).
+"""Calibration data of Römelt, Ye & Neese, Inorg. Chem. 48 (2009).
 
-Derived from the numerical data in 10.1021/ic801535v.s001, pp. S35–S57.
+Refits use numerical data in 10.1021/ic801535v.s001, pp. S35–S57.
 Use the tabulated experimental values. Omit fe3cl6 (shift unavailable).
 S47's feno605 and fesme2 correspond to feno6 and fesme, respectively.
 """
@@ -64,4 +64,65 @@ DENSITIES = {
     ('B2PLYP', 'TZVP', 'BP86'): ('S56', (
         490, 796, 391, 504, 690, 612, 780, 602, 648, None,
         None, 548, None, None, 1041, 822, None, None, 675, 657,)),
+}
+
+# Additional experimental standards appearing only in some of the TZVP series.
+TZVP_SITES = SITES + ('fe2sr3', 'fe3poroac', 'fe4tmco')
+TZVP_SHIFTS = SHIFTS + (56, 40, 17)
+
+# Nonrelativistic TZVP on all atoms. Same units, center 11580.
+# S39 reports 13813.84 at fe3cn6, also printed under ZORA on S40.
+# Retain the position but exclude this entry from the refit.
+TZVP_DENSITIES = {
+    ('TPSS', 'TPSS'): ('S36–S37', (
+        161, 382, -61, 177, 288, 329, 408, 257, 254, 336,
+        309, 182, 399, 414, 602, 460, 279, 319, 300, 279, 270, 285, 337,)),
+    ('BP86', 'TPSS'): ('S39', (
+        68, 276, -61, 86, 177, 230, None, 151, 146, 231,
+        199, 83, 293, 314, 602, 358, 279, 217, None, None, 173, 181, 226,)),
+    ('B3LYP5', 'TPSS'): ('S42', (
+        111, 324, -33, 83, 256, 311, 362, 223, 230, 307,
+        271, 128, 389, 371, 714, 409, 342, 274, 239, 140, 228, 257, 305,)),
+    ('B2PLYP', 'TPSS'): ('S45', (
+        236, 538, 103, 226, 388, 400, 529, 365, 377, None,
+        None, 346, 523, 540, None, 619, 647, 528, 482, 450, None, 365, 437,)),
+    ('TPSSH', 'TPSS'): ('S47', (
+        200, 419, 68, 183, 337, 386, 451, 309, 302, 386,
+        357, 236, 458, 458, 773, 501, 430, 369, 334, 312, None, None, None,)),
+    ('TPSS', 'BP86'): ('S49–S50', (
+        164, 386, 38, 182, 283, 327, 412, 229, 241, 334,
+        297, 187, 399, None, 705, 466, 384, 322, 295, 276, None, None, None,)),
+    ('BP86', 'BP86'): ('S51–S52', (
+        75, 282, -53, 94, 174, 231, 308, 121, 136, 232,
+        189, 90, 296, None, 603, 367, 283, 223, 196, 178, None, None, None,)),
+    ('TPSSH', 'BP86'): ('S53', (
+        200, 427, 67, 196, 337, 385, 457, 284, 300, 387,
+        349, 230, 462, None, 769, 507, 431, 368, 333, 314, None, None, None,)),
+    ('B3LYP5', 'BP86'): ('S55', (
+        117, 330, -25, 93, 252, 312, 366, 208, 220, 307,
+        263, 146, 391, None, 710, 416, 346, 281, 238, 219, None, None, None,)),
+    ('B2PLYP', 'BP86'): ('S57', (
+        241, 548, 109, None, 424, 401, 534, 374, 419, None,
+        None, 282, None, None, 920, 611, None, None, 425, 403, None, None, None,)),
+}
+
+# Table 1 of the main article 10.1021/ic801535v, TPSS geometries.
+# (alpha, beta, C, R², printed standard deviation). The last two are
+# supplied for comparison only. They do not define a refit covariance.
+TABLE1 = {
+    ('BP86', 'CP(PPP)'): (-.425, 7.916, 11810, .95, .11),
+    ('BP86', 'TZVP'): (-.340, 1.034, 11580, .93, .12),
+    ('BP86', 'ZORA-TZVP'): (-.362, 4.957, 13800, .92, .12),
+    ('B3LYP5', 'CP(PPP)'): (-.366, 2.852, 11810, .98, .09),
+    ('B3LYP5', 'TZVP'): (-.298, 1.118, 11580, .94, .11),
+    ('B3LYP5', 'ZORA-TZVP'): (-.307, 4.045, 13770, .97, .08),
+    ('TPSS', 'CP(PPP)'): (-.421, 5.154, 11810, .96, .10),
+    ('TPSS', 'TZVP'): (-.336, 1.327, 11580, .90, .14),
+    ('TPSS', 'ZORA-TZVP'): (-.365, 1.385, 13800, .94, .10),
+    ('TPSSH', 'CP(PPP)'): (-.376, 4.130, 11810, .97, .08),
+    ('TPSSH', 'TZVP'): (-.321, 1.466, 11580, .96, .10),
+    ('TPSSH', 'ZORA-TZVP'): (-.322, 1.830, 13780, .97, .08),
+    ('B2PLYP', 'CP(PPP)'): (-.336, 2.642, 11810, .97, .09),
+    ('B2PLYP', 'TZVP'): (-.261, 1.483, 11580, .84, .12),
+    ('B2PLYP', 'ZORA-TZVP'): (-.311, 2.256, 13790, .97, .08),
 }
