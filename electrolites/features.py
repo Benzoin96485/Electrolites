@@ -267,6 +267,9 @@ register('nevpt2', 'nevpt2_gpu',
 register('caspt2', 'caspt2_gpu',
          doc='[R2/R3] FIC-CASPT2 (real/imaginary/IPEA shifts, DF or exact) on '
              'the GPU (caspt2_gpu.CASPT2), ORCA-validated')
+register('ac0', 'ac0',
+         doc='[H05, M4] AC0, AC0D and NEVPTS for CASSCF or CASCI roots. '
+             'CPU and GPU, with blocked determinant contractions for larger spaces.')
 register('cas_srdft', 'cas_srdft',
          doc='[H11, M4] Variational long-range CASSCF with short-range DFT, '
              'state-specific and state-averaged energies and nuclear gradients.')
