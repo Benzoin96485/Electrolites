@@ -285,6 +285,31 @@ def _long_range(mc, mu, is_scf, spin):
     return lib.set_class(new, (mixin, new.__class__))
 
 
+class _PotentialDIIS(lib.diis.DIIS):
+    """Solve the same small constrained problem if LAPACK's eigensolver fails."""
+
+    def extrapolate(self, nd=None):
+        try:
+            return super().extrapolate(nd)
+        except np.linalg.LinAlgError:
+            # The error Gram matrix becomes nearly rank deficient as the
+            # potential converges. Use a different factorization of the
+            # augmented system, retaining PySCF's absolute 1e-14 cutoff.
+            n = self.get_num_vec() if nd is None else nd
+            h = self._H[:n+1, :n+1]
+            if not np.isfinite(h).all():
+                raise
+            u, values, vt = np.linalg.svd(h)
+            keep = values > 1.e-14
+            # The first equation imposes sum(c)=1. Skip its multiplier
+            # when forming the linear combination of real potentials.
+            coeff = vt[keep, 1:].T @ (u[0, keep] / values[keep])
+            out = np.zeros_like(self.get_vec(0))
+            for i, c in enumerate(coeff):
+                out += c * np.asarray(self.get_vec(i))
+            return out
+
+
 class CASsrDFT:
     """Long-range CASCI/CASSCF plus short-range DFT.
 
@@ -488,7 +513,7 @@ class CASsrDFT:
             dm, m = (dm, 0 * dm) if dm.ndim == 2 else (dm[0] + dm[1], dm[0] - dm[1])
             m = m * self.spin_density
         v_c, v_s = self._short_range(dm, m)[2:]
-        diis = lib.diis.DIIS()
+        diis = _PotentialDIIS()
         diis.space, diis.verbose = 8, 0
         self.history, self.converged, err = [], False, 1.
         for cycle in range(self.max_cycle):

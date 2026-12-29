@@ -9,6 +9,58 @@ from electrolites.cas_srdft import CASsrDFT
 from electrolites.cas_srdft_grad import _fit_response
 
 
+@pytest.mark.parametrize('duplicate', [False, True])
+def test_potential_diis_factorization(monkeypatch, duplicate):
+    from pyscf import lib
+    from electrolites.cas_srdft import _PotentialDIIS
+
+    # Three independent residuals of lengths 1, 2, 3 give coefficients
+    # proportional to their inverse squares. A duplicate splits the weight.
+    errors = np.diag([1., 2., 3.])
+    if duplicate:
+        errors = errors[[0, 1, 2, 0]]
+    vectors = np.eye(len(errors))
+    expected = np.array([1., .25, 1./9.])
+    if duplicate:
+        expected = np.array([.5, .25, 1./9., .5])
+    expected /= expected.sum()
+
+    def fail(self, nd=None):
+        raise np.linalg.LinAlgError('simulated DIIS failure')
+
+    diis = _PotentialDIIS()
+    monkeypatch.setattr(lib.diis.DIIS, 'extrapolate', fail)
+    for x, e in zip(vectors, errors):
+        out = diis.update(x, xerr=e)
+    np.testing.assert_allclose(out, expected, atol=3.e-14, rtol=0)
+    assert abs(out.sum()-1) < 1.e-14
+    diis._H[1, 1] = np.nan
+    with pytest.raises(np.linalg.LinAlgError, match='simulated'):
+        diis.extrapolate()
+
+
+def test_potential_diis_stationarity(monkeypatch):
+    from pyscf import lib
+    from electrolites.cas_srdft import _PotentialDIIS
+
+    original = lib.diis.DIIS.extrapolate
+    calls = []
+
+    def fail(self, nd=None):
+        if isinstance(self, _PotentialDIIS):
+            calls.append(nd)
+            raise np.linalg.LinAlgError('simulated DIIS failure')
+        return original(self, nd)
+
+    ref = solve('water-df')
+    expected = ref.nuc_grad_method().kernel()
+    monkeypatch.setattr(lib.diis.DIIS, 'extrapolate', fail)
+    sr = solve('water-df')
+    assert sr.converged and len(calls) > 1
+    assert abs(sr.e_tot - ref.e_tot) < 1.e-10
+    np.testing.assert_allclose(sr.nuc_grad_method().kernel(), expected, atol=3.e-8, rtol=0)
+
+
 @pytest.mark.parametrize('rank', [3, 5])
 def test_metric_frechet(rank):
     rng = np.random.default_rng(231)

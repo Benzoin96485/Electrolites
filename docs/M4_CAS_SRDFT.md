@@ -122,6 +122,10 @@ At fixed potentials $v_c=\partial E^{sr}/\partial\rho$ and $v_s=\partial E^{sr}/
 the problem is a CASSCF with long-range integrals and an extra one-body field.
 PySCF's one-step solver, or the GPU version, solves it. The potentials are then
 updated with DIIS until their norm changes by less than `conv_tol_v` (1e-5).
+If the DIIS eigensolver raises a linear algebra error on a finite matrix,
+the potential update uses a singular value decomposition of the same
+augmented system with the same absolute cutoff of 1e−14. Both orbital
+and potential convergence checks still apply.
 The fixed point is stationary for $E$. The energy error is quadratic in the
 remaining change. Typical runs need 6 to 12 updates.
 
