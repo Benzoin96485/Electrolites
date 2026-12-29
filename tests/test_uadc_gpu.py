@@ -285,6 +285,7 @@ def test_exceptions_and_no_stale_results(nh2, monkeypatch):
     for bad in (np.nan, 0.):
         with pytest.raises(ValueError, match='trial vectors'):
             a.kernel(guess=np.full(147, bad))
+    monkeypatch.setattr(uadc_gpu, '_DENSE_LIMIT', 0)
     a.max_cycle = 1
     with pytest.raises(RuntimeError, match='converge'):
         a.kernel()
@@ -310,7 +311,7 @@ def test_unselected_channel_failure(monkeypatch, kind, failed, mode, error):
                           get_diag=lambda *args: cp.arange(4, dtype=float),
                           matvec=lambda *args: lambda x: x)
 
-    def block(adc, sigma, diag, count, guess):
+    def block(adc, sigma, diag, count, guess, blocks):
         bad = int(diag[0]) == failed
         e = cp.array([10. if bad else 1.])
         x, conv, res = cp.eye(1, 2), cp.ones(1, dtype=bool), cp.zeros(1)
@@ -330,7 +331,7 @@ def test_unselected_channel_failure(monkeypatch, kind, failed, mode, error):
         uadc_gpu._solve(adc, mod, None, 1, None)
 
 
-def test_high_guesses_still_seek_lowest(nh2):
+def test_high_guesses_still_seek_lowest(nh2, monkeypatch):
     a = UADC(nh2, method_type='ip', frozen=1)
     d = cp.arange(20, dtype=float)
     e, _, conv, _ = uadc_gpu._solve_block(a, lambda x: d*x, d, 5, cp.eye(20)[-5:])
@@ -338,5 +339,104 @@ def test_high_guesses_still_seek_lowest(nh2):
     assert_allclose(e.get(), np.arange(5), atol=1.e-13)
     _, matrix = explicit(nh2, 'ip', (1, 1))
     values, vectors = np.linalg.eigh(matrix)
-    low, *_ = a.kernel(nroots=2, guess=vectors[:, -2:])
-    assert_allclose(low, values[:2], atol=1.e-10, rtol=0.)
+    for cutoff in (uadc_gpu._DENSE_LIMIT, 0):
+        monkeypatch.setattr(uadc_gpu, '_DENSE_LIMIT', cutoff)
+        low, *_ = a.kernel(nroots=2, guess=vectors[:, -2:])
+        assert_allclose(low, values[:2], atol=1.e-10, rtol=0.)
+
+
+def test_direct_reconstruction_checks_original_action():
+    matrix = cp.array([[.1, .1], [.2, .9]])
+    diag = matrix.diagonal()
+    # The computed lower coupling is 0.2. Reflecting it would hide the
+    # incorrect 0.1 upper coupling in the original action.
+    _, _, conv, res = uadc_gpu._dense_block(lambda x: matrix@x, diag, 2, 1, 1.e-9)
+    assert not bool(conv.any()) and float(res.min()) > 1.e-3
+    with pytest.raises(ArithmeticError, match='nonsymmetric'):
+        uadc_gpu._dense_block(lambda x: matrix@x, diag, 2, 2, 1.e-9)
+    with pytest.raises(ArithmeticError, match='diagonal'):
+        uadc_gpu._dense_block(lambda x: matrix@x, diag+1., 2, 1, 1.e-9)
+
+
+@pytest.mark.parametrize('name,counts', [
+    ('NH', (1, 2, 3, 4)), ('O2', (1, 2, 5)), ('N2', (2, 3, 6, 10, 12)),
+    ('N2-IP', (2, 3, 6)), ('CO', (2, 3, 6)), ('Li-EA', (2, 4)),
+])
+@pytest.mark.parametrize('iterative', [False, True])
+def test_missing_symmetries(name, counts, iterative, monkeypatch):
+    """Cross degenerate cutoffs and check both direct and iterative paths."""
+    from benchmarks.uadc_roots import control, errors
+
+    if iterative:
+        monkeypatch.setattr(uadc_gpu, '_DENSE_LIMIT', 0)
+    solver, ref, matrix = control(name)
+    if name != 'Li-EA':
+        assert abs(ref.E[0]-ref.E[1]) < 1.e-10
+    else:
+        assert np.ptp(ref.E[1:4]) < 1.e-10
+    for n in counts:
+        diff = errors(solver, ref, matrix, n)
+        print(name, n, diff)
+        assert diff['energy'] < 1.e-10
+        assert diff['orthogonality'] < 1.e-10
+        assert diff['residual'] < 1.1e-7
+        assert max(diff.values()) < (2.e-5 if iterative else 1.e-9)
+
+
+def test_nonstandard_order_and_large_block():
+    from benchmarks.uadc_roots import control, errors
+
+    solver, ref, matrix = control('N2-all', reorder=True)
+    assert len(matrix) > uadc_gpu._DENSE_LIMIT
+    assert any(np.any(np.diff(e) < -1.e-6) for e in (solver.mo_energy_a, solver.mo_energy_b))
+    solver.conv_tol, solver.tol_residual = 1.e-11, 1.e-9
+    for count in (1, 3, 6):
+        diff = errors(solver, ref, matrix, count)
+        assert diff['energy'] < 1.e-10 and diff['residual'] < 1.1e-9
+        assert max(diff.values()) < 2.e-7
+
+
+def test_high_diagonal_disconnected_subspace():
+    """All low coordinate vectors are exact, but the lowest state is elsewhere."""
+    adc = SimpleNamespace(max_cycle=60, max_space=64, tol_residual=1.e-9, conv_tol=1.e-11)
+    d = cp.linspace(.3, .5, 600)
+
+    def sigma(v):
+        out = d*v
+        out[-4:] += .4*v[-4:].reshape(2, 2)[:, ::-1].reshape(-1)
+        return out
+
+    expected = np.linalg.eigvalsh(np.diag(d[-4:].get()) + np.kron(np.eye(2), [[0., .4], [.4, 0.]]))
+    e, _, conv, res = uadc_gpu._solve_block(adc, sigma, d, 2, None, (300, 300))
+    assert bool(conv.all()) and float(res.max()) < 1.e-9
+    assert_allclose(e.get(), expected[:2], atol=1.e-11, rtol=0.)
+
+
+def test_degenerate_orbital_rotations():
+    """Independent alpha/beta rotations of the occupied and virtual pi pairs."""
+    mol = gto.M(atom='N 0 0 0; N 0 0 1.10', symmetry=True, basis='sto-3g', verbose=0)
+    mf = scf.RHF(mol).run(conv_tol=1.e-12).to_uhf()
+    ref = run(mf, 'ee')
+    assert abs(ref.E[0]-ref.E[1]) < 1.e-10 and ref.E[2]-ref.E[1] > 1.e-3
+
+    def transition_sum(a):
+        t = np.array(a.transition_density(ao_repr=True))
+        t = t.swapaxes(0, 1).reshape(len(a.E), -1)
+        return t[:2].T @ t[:2], np.outer(t[2], t[2])
+
+    expected = transition_sum(ref)
+    rng = np.random.default_rng(708)
+    for _ in range(3):
+        mf2 = copy(mf)
+        mf2.mo_coeff = np.array(mf.mo_coeff)
+        for c, eps in zip(mf2.mo_coeff, mf.mo_energy):
+            pairs = np.flatnonzero(abs(np.diff(eps)) < 1.e-10)
+            assert len(pairs) == 2
+            for i in pairs:
+                angle = rng.uniform(0, 2*np.pi)
+                a, b = np.cos(angle), np.sin(angle)
+                c[:, i:i+2] = c[:, i:i+2] @ np.array([[a, b], [-b, a]])
+        result = run(mf2, 'ee')
+        assert_allclose(result.E, ref.E, atol=1.e-10, rtol=0.)
+        assert_allclose(transition_sum(result), expected, atol=2.e-8, rtol=0.)
+        assert_allclose(result.P[:2].sum(), ref.P[:2].sum(), atol=1.e-9, rtol=0.)
