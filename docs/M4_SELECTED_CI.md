@@ -33,9 +33,7 @@ mc = mc.state_average_([1/3]*3).run()
 | `casscf_gpu` | integrals and orbital step on the GPU | used as it is, with this solver attached |
 | `pyscf.fci.selected_ci` | selects alpha and beta strings; the space is their full product | selection of determinants or configurations, spin completeness, PT2 |
 
-The repository had no other selected CI or DMRG interface.
-
-## Method
+## Projected selection (default)
 
 The space $V$ is a list of determinants. Root $k$ has coefficients $c_{Ik}$,
 energy $E_k$ and relative state weight $w_k$ (the largest is one).
@@ -53,12 +51,71 @@ $$\sum_k w_k\sum_{D\in\Phi}
 
 The defaults are $T_\mathrm{gen}=10^{-4}$ and
 $T_\mathrm{var}=10^{-7}T_\mathrm{gen}$, as in the ORCA manual.
-Determinants are only added, so the iteration cannot oscillate. The first
-cycle is different. It diagonalizes in all singles and doubles of the start
-configuration to locate the roots, and then begins again from their
+The score uses a denominator floor of $10^{-6}$ Eh. For configuration
+screening, individual determinants below $T_\mathrm{var}/(1000\,n_\Phi)$
+are discarded before the sum over the $n_\Phi$ spin partners. This approximation
+can affect selection at a boundary. After the initial scan and restart,
+the variational space only grows. The first cycle diagonalizes in all
+singles and doubles of the start configuration to locate the roots,
+and then begins again from their
 generators. A calculation with a guess vector, such as each CASSCF
 macro-iteration, also begins again from the generators. The start is a
 determinant of low energy reached by descent, or the occupations in `refs`.
+
+## Contracted selection
+
+Set `contracted=True` to use the generator eigensystem. For example,
+
+```python
+mc = mcscf.CASCI(mf, 6, 6)
+mc.fcisolver = SelectedCI(mol, contracted=True, tgen=1e-4, tvar=1e-7,
+                          ss=0, ss_shift=1., nroots=2, weights=[.7, .3],
+                          refs=[[2, 2, 2], [2, 2, 1, 1]])
+mc.kernel()
+print(mc.fcisolver.history)
+```
+
+* For a cold start with seed set $A$, use the magnitude of
+  $\sum_{I\in A} H_{DI}^2/(H_{II}-H_{DD})$. Each seed contributes
+  independently. Columns of the identity are processed in batches of 16.
+  Contributions from repeated external determinants are summed before
+  applying the threshold.
+* Select $G$ by the same weighted squared coefficients as above. Diagonalize
+  the projected Hamiltonian $P_G^\dagger H P_G$. Match the generator eigenpairs
+  $(\tilde E_n,\tilde c_n)$ to the variational roots by maximizing the sum of
+  squared overlaps with their normalized projections, subject to a one-to-one
+  assignment. This associates unequal weights with the corresponding state
+  across reorderings inside the requested root manifold. It does not track
+  roots across geometry steps. The solver reports `generator_order`,
+  `generator_e` and `generator_overlap` in the corresponding `history` entry.
+  Insufficient rank, a lost state, missing target spin or an unconverged
+  generator solve raises an exception. Add appropriate `refs`, lower
+  `tgen` or request more roots when needed.
+* In determinant mode accept the external $D$ if
+
+$$\left|\sum_n w_n
+\frac{|\sum_{I\in G} H_{DI}\tilde c_{In}|^2}{\tilde E_n-H_{DD}}\right|
+\ \ge T_\mathrm{var}.$$
+
+  The signed sum precedes the magnitude. Coupled denominators below
+  $10^{-16}$ Eh in magnitude enter directly. Configurations use the
+  fixed-$M_S$ mean diagonal at both steps and the signed sum over their
+  external spin partners, with no preliminary screen. Spin-completed
+  determinant selection also closes $G$ under $S^2$ before rediagonalization.
+  Cold-start selections stay in the variational space. A restart on new
+  orbitals starts expansion from the retained generators.
+
+The unweighted determinant equations are those of [Chilkuri and Neese,
+JCC sections 6.2–6.4, Eqs. (37)–(47)](https://doi.org/10.1002/jcc.26518) and
+[their JCTC paper, Eqs. (1)–(8)](https://doi.org/10.1021/acs.jctc.1c00081).
+The absolute threshold on the final signed contribution, unequal weights,
+overlap assignment and the mean-diagonal configuration convention specify
+this implementation. The papers do not establish that ORCA 7.0.0 uses
+these details for each driver. A low-dimensional or symmetry-specific seed
+can miss a desired root in both modes. [The H02 audit](M4_SCI_AUDIT.md)
+compares the two modes on identical inputs and includes an explicit crossing.
+
+## Shared behavior
 
 **Spin.** A configuration enters with all its determinants of the given
 $M_S$. The space is then closed under $S^2$ and every nondegenerate root is a
@@ -75,7 +132,9 @@ outside $V$ that couples to the vector, without a selection threshold:
 $$E_2^{(k)}=\sum_{D\notin V}\frac{\left|\sum_{I\in V}H_{DI}c_{Ik}\right|^2}{E_k-H_{DD}}$$
 
 `below` counts external determinants with $H_{DD}\le E_k$. The correction is
-unreliable if it is not zero. `extrapolate` repeats the CI for decreasing
+unreliable if it is not zero. For nonzero coupling a denominator below
+$10^{-16}$ Eh in magnitude raises an exception. Small finite denominators
+above that limit retain their sign and magnitude. `extrapolate` repeats the CI for decreasing
 thresholds and fits $E_\mathrm{var}$ against $E_2$: a line through the last
 three points, and a parabola through all of them. Their difference `spread`
 is an indication and not an error bar.
@@ -87,7 +146,10 @@ two-particle, spin-resolved and transition, in PySCF's index order.
 selection and PT2 sums treat one external alpha string at a time, so the PT2
 stores no list of external determinants. $H$ is kept as a sparse matrix if it
 fits `max_memory` and is otherwise recomputed in every product. `gpu=True`
-runs the Davidson iterations with the stored matrix on the GPU. Selection,
+runs the Davidson iterations with the stored matrix on the GPU. A direct
+CPU product requires `gpu=False`. Requesting GPU Davidson when the sparse
+matrix would exceed the memory budget raises `MemoryError`. Dense
+diagonalization up to 600 determinants always runs on the host. Selection,
 matrix elements, PT2 and density matrices stay on the CPU.
 
 ## CASSCF
@@ -102,7 +164,8 @@ not tested.
 
 ## Validation
 
-`tests/test_selected_ci.py` has 15 tests and takes 33 s on 4 threads.
+`tests/test_selected_ci.py` covers both selection modes. The original
+checks for the projected mode are retained below.
 
 | check | result |
 |---|---|
@@ -179,16 +242,15 @@ Matched thresholds, configuration selection:
 | three singlets, $10^{-6}$ | 15343 / 15237 | $-2$ to $-4\times10^{-8}$ |
 
 Both programs have 64 and 67 generators in the first two cycles at $10^{-4}$.
-The spaces here are about 1 % larger. The manual does not give the
-perturbative formula, in particular the denominator, so the origin of this
-remainder is not established.
+The projected spaces here are about 1 % larger. A comparison of contracted
+selection at looser thresholds is given in [the audit](M4_SCI_AUDIT.md).
 
 **Several roots.** With weights that sum to one, the three-singlet space at
 $10^{-4}$ has 5558 configurations and the energies are 14 to 18 µEh above
 ORCA. With weights relative to the largest it has 6188 (ORCA 6149). This form
 is the default because a normalized average loosens the thresholds as roots
-are added. The data do not tell whether ORCA uses a sum over roots or a
-maximum.
+are added. Eq. (45) of the JCC article specifies a sum over
+roots. The counts alone would not resolve this question.
 
 **Degenerate orbitals.** A selected space depends on the orientation of
 orbitals inside a degenerate shell, which the SCF leaves arbitrary. N2,
@@ -218,8 +280,9 @@ $7\times10^{-5}$ Eh at this threshold.
   one configuration, and the final roots have the symmetries found there. A
   state that is not among the lowest ones in that space can be missed. Give
   `refs` or ask for more roots in doubtful cases.
-- No three- or four-particle density matrices, so no NEVPT2 or CASPT2 on this
-  reference. No second-order (`newton`) CASSCF. No DMRG backend.
+- For [FIC/SC-NEVPT2](M4_SCI_NEVPT2.md) the implementation builds the required
+  strings directly. There is no generic higher-density API, selected-CI
+  CASPT2 or second-order (`newton`) CASSCF. No DMRG backend.
 - `max_dets` (default 5 million) stops the expansion. The energy is then still
   variational but `converged` is false.
 - At finite thresholds the energy is not size consistent.
@@ -230,8 +293,10 @@ $7\times10^{-5}$ Eh at this threshold.
 
 - CIPSI: Huron, Malrieu, Rancurel, *J. Chem. Phys.* 58, 5745 (1973), [10.1063/1.1679199](https://doi.org/10.1063/1.1679199).
 - ICE-CI: Chilkuri, Neese, *J. Comput. Chem.* 42, 982 (2021), [10.1002/jcc.26518](https://doi.org/10.1002/jcc.26518), and *J. Chem. Theory Comput.* 17, 2868 (2021), [10.1021/acs.jctc.1c00081](https://doi.org/10.1021/acs.jctc.1c00081).
-- ORCA 7.0 manual, section 3.16.
+- [ORCA 7.0 manual, section 3.16](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/iceci.html).
 
-The three articles are cited but were not read. The kernels follow the
-Slater-Condon rules. No source code of another selected-CI program was used,
-apart from PySCF's interface (Apache-2.0).
+The primary papers were checked during the H02 audit. Huron et al. discuss
+selection by first-order amplitudes and coherent summation over repeated
+paths to a determinant (Eq. 36 and the iterative procedure). The solver here
+uses energy contributions for its selection. It implements Slater–Condon
+matrix elements and the PySCF solver interface.

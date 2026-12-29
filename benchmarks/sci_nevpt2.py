@@ -85,21 +85,25 @@ def orca(largest=10):
             _report(name if own else '  in the space of ORCA', mc, ref, method)
 
 
+def deck(name, atom=None):
+    mol, ne, no, mult, t, method = _case(name)
+    full = t > 0 and '_false_' not in name
+    ci = '' if t == 0 else (f' CIStep ICE\n ci TGen {t:g} TVar {1e-3*t:g} ETol 1e-10 '
+                            'RTol 1e-10 TPrint 0 end\n')
+    xyz = '\n'.join(x.strip() for x in (atom or GEOMETRY[mol]).split(';'))
+    return (
+        '! 6-31G NoIter MORead VeryTightSCF NoFrozenCore\n%moinp "hf.gbw"\n'
+        f'%casscf\n nel {ne}\n norb {no}\n mult {mult}\n nroots 1\n ActOrbs Unchanged\n{ci}'
+        f' PTMethod {method}_NEVPT2\n PTSettings\n  CASCI_Approx {str(full).lower()}\n'
+        f'  D4TPre 0.0\n  D3TPre 0.0\n  D4Step {"fly" if full else "efficient"}\n end\nend\n'
+        f'* xyz 0 {mult}\n{xyz}\n*\n')
+
+
 def inputs(path):
     root = pathlib.Path(path)
     for name in json.loads(DATA.read_text()):
-        mol, ne, no, mult, t, method = _case(name)
-        full = t > 0 and '_false_' not in name
-        ci = '' if t == 0 else (f' CIStep ICE\n ci TGen {t:g} TVar {1e-3*t:g} ETol 1e-10 '
-                                'RTol 1e-10 TPrint 0 end\n')
-        xyz = '\n'.join(x.strip() for x in GEOMETRY[mol].split(';'))
         (root/name).mkdir(parents=True, exist_ok=True)
-        (root/name/'calc.inp').write_text(
-            '! 6-31G NoIter MORead VeryTightSCF NoFrozenCore\n%moinp "hf.gbw"\n'
-            f'%casscf\n nel {ne}\n norb {no}\n mult {mult}\n nroots 1\n ActOrbs Unchanged\n{ci}'
-            f' PTMethod {method}_NEVPT2\n PTSettings\n  CASCI_Approx {str(full).lower()}\n'
-            f'  D4TPre 0.0\n  D3TPre 0.0\n  D4Step {"fly" if full else "efficient"}\n end\nend\n'
-            f'* xyz 0 {mult}\n{xyz}\n*\n')
+        (root/name/'calc.inp').write_text(deck(name))
 
 
 def _acene(rings):

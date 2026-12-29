@@ -1,8 +1,8 @@
 # M4 NEVPT2 on selected-CI references (H02)
 
 `electrolites.sci_nevpt2` computes FIC- and SC-NEVPT2 energies for a
-[selected-CI](M4_SELECTED_CI.md) reference. It never builds the full
-determinant space and stores no four- or five-particle density matrix.
+[selected-CI](M4_SELECTED_CI.md) reference. It works directly with the
+determinant list and stores no four- or five-particle density matrix.
 
 ```python
 from pyscf import gto, mcscf, scf
@@ -51,7 +51,13 @@ with the changed electron number.
 $E_0=\langle 0|H|0\rangle$ belongs to the vector in use. `tcut` drops
 configurations up to a weight and then uses the $E_0$ and the reference energy
 of the shortened, normalized vector. `e0` sets another value in the
-denominators, for tests.
+denominators, for tests. The core energy, active Hamiltonian and right-hand
+side use the same exact or density-fitted integrals even when `density_fit`
+overrides the underlying CASCI or CASSCF. This matters for the reported
+total energy. `tcut` is a strict threshold on each configuration's sum of
+squared amplitudes in the normalized input. The implementation consistently
+uses that truncated vector for every class. There is no separate screening
+of selected high-order densities or cumulant approximation.
 
 ## Method
 
@@ -78,12 +84,28 @@ The work grows as the number of nonzero $W_J$ elements times $n^2$.
 elements $W_J$ and $V_J$ are always made on the CPU.
 
 The active orbitals are not rotated, because a selected CI is tied to its
-orbitals. Dyall's Hamiltonian does not require canonical ones.
+orbitals. Dyall's Hamiltonian does not require canonical ones. The vector must
+contain complete spin partners and have finite nonzero norm. For a multiroot
+reference select a zero-based `root`. Each solve uses a single state's
+density and energy.
+
+An optional `pair_basis='spin'` expresses the distinct-external B and F
+pairs as symmetric and antisymmetric combinations of the two ordered
+active indices, with a factor $1/\sqrt{2}$ on each sum or difference.
+The diagonal active pair belongs to the symmetric sector and carries a
+$\sqrt{2}$ factor relative to the ordered function. A finite absolute
+overlap cutoff can retain different directions in the two conventions.
+`pair_basis='ordered'` is the original default. [The audit](M4_SCI_AUDIT.md)
+derives the convention and compares both metrics with the full 2-RDM
+and ORCA 7.0.0 outputs. Both choices retain every residual in `rank='full'`.
+
 
 ## Validation
 
-`tests/test_sci_nevpt2.py`: 19 tests, 16 on the CPU in 37 s on 4 threads and 3 on the
-GPU.
+The original 19 tests in `tests/test_sci_nevpt2.py` remain. New tests cover
+the pair metric and its GPU evaluation, root and norm validation, a selected
+excited state against an explicit determinant solve, and exact versus fitted
+reference energy when the integral setting changes.
 
 | check | largest difference |
 |---|---|
@@ -171,13 +193,13 @@ in turn and comparing the CI energy. In this space, FIC, all differences in Eh:
 | H2CO singlet CAS(10,10), $10^{-2}$ | 63 | $8\times10^{-10}$ | $-4\times10^{-8}$ |
 | H2CO triplet CAS(10,10), $10^{-2}$ | 86 | $8\times10^{-9}$ | $-1\times10^{-8}$ |
 
-The $6\times10^{-7}$ of the first case is all in class `Vm2_ab`. The other
-classes agree within $3\times10^{-10}$. Its origin is not established. A
-metric eigenvalue near the threshold of $10^{-6}$ is a possible reason. At
-tighter thresholds several candidates for the missing configuration fit
-equally well, and the energies agree within $4\times10^{-7}$.
-
-So the full-rank FIC-NEVPT2 is the same method in both programs.
+For water at $10^{-2}$, class `Vm2_ab` accounts for the $5.55\times10^{-7}$
+Eh difference. Resolving the active pair into symmetric and antisymmetric
+sectors explicitly moves one direction across the default metric cutoff.
+On this reconstructed space, `pair_basis='spin'` brings the difference
+in that class below $10^{-9}$ Eh. Details and a threshold sweep are in
+[the audit](M4_SCI_AUDIT.md). A close match on a reconstructed space does
+not determine every implementation detail of either program.
 
 **Matched thresholds.** The spaces differ, as `tvar` is now large enough to
 matter. Differences here − ORCA in mEh, FIC:
@@ -201,8 +223,9 @@ differences become smaller with the threshold, and vanish in the same space. The
 come from the selection. With the default $T_\mathrm{var}=10^{-7}T_\mathrm{gen}$ the
 two programs differ much less ([M4_SELECTED_CI.md](M4_SELECTED_CI.md)). ORCA at
 $10^{-4}$ for CAS(12,16) was not completed.
-We make no claim about ORCA's selection algorithm, whose articles were not
-available.
+The two original ICE-CI articles specify a contracted generator solve.
+[The audit](M4_SCI_AUDIT.md) compares it with the earlier projected
+selection without assuming ORCA's configuration scoring details.
 
 **SC-NEVPT2.** The full-rank SC energies here differ from ORCA's for an ICE reference
 by $-1.2\times10^{-4}$ Eh for water at $10^{-2}$ and
@@ -210,11 +233,13 @@ $-2.2\times10^{-5}$ at $10^{-3}$. In ORCA's space at $10^{-2}$ PySCF's
 rank-reduced SC formulas give ORCA's energy within $3\times10^{-10}$ Eh in every
 class, if ORCA runs with `CASCI_Approx true`. With `false` its classes `Vm1_a` and
 `V1_i` move by $3\times10^{-5}$ and $-1\times10^{-8}$ Eh, independent of
-`D4Step`, and are again not the full-rank values. ORCA's SC-NEVPT2 on ICE is
-therefore not of full rank with either setting. Its FIC energies do not
-depend on `CASCI_Approx` here, so ORCA's reduced form of FIC could not be compared.
+`D4Step`. Both observations concern the tested inputs. They do not establish
+the internal residual expression used by ORCA. The FIC energies show no
+dependence on `CASCI_Approx` in these archived cases, so the option alone
+does not provide a comparison with the reduced FIC expression.
 
-**The reduced form is not unique.** PySCF, and with it ORCA (`true`), agree with
+**Reduced forms.** For this reconstructed reference PySCF and the ORCA
+output with `CASCI_Approx true` agree with
 $\langle P_e|[H,P_e]\rangle$ for the true operators in the classes `V2_ij`,
 `V1_ija`, `Vm2_ab` and `Vm1_iab` but not in `V1_i`, `Vm1_a` and `V0_ia`.
 `rank='reduced'` here uses the coefficients in the independent functions and
@@ -240,7 +265,7 @@ the assembly and diagonalization of the matrices.
 - The $n^6$ arrays limit the active space. The largest run has 18 orbitals.
 - The FIC metric threshold is that of `fic_nevpt2_gpu` ($10^{-6}$).
 - Not tested: transition metals, optimized selected-CI orbitals together with
-  NEVPT2, excited roots, more than 18 active orbitals. The results of
+  NEVPT2, extended excited-state manifolds, more than 18 active orbitals. The results of
   the article for FeP and the larger acenes were not reproduced.
 - For reliable relative energies compare at least two thresholds.
 
@@ -252,9 +277,21 @@ the assembly and diagonalization of the matrices.
 - C. Angeli and co-workers, *J. Chem. Phys.* 114, 10252 (2001),
   [10.1063/1.1361246](https://doi.org/10.1063/1.1361246), and 117, 9138 (2002),
   [10.1063/1.1515317](https://doi.org/10.1063/1.1515317): NEVPT2.
-- ORCA 7.0 manual, section 3.18.
+- [ORCA 7.0 manual, section 3.18](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/NEVPT2.html).
+- [Kollmar et al. (2021)](https://doi.org/10.1063/5.0072129),
+  Eqs. (13)–(14) and (21), residuals and resolution over the interacting
+  space. The explicit `H|0>` intermediate carries the residual here.
+- [Guo et al., part I (2021)](https://doi.org/10.1063/5.0051211),
+  Eqs. (11)–(14) and (17), conditions for rank reduction and the
+  configuration-weight prescreen.
+- [Guo et al., part III (2025)](https://doi.org/10.1063/5.0262473),
+  Eqs. (2)–(7) and (8)–(10). Seven nontrivial residuals are required for a
+  non-eigenstate reference. The energy must be recomputed on truncation.
 
-Not available, and not used: parts I and II of the series and the article on
-the intermediates ([10.1063/5.0072129](https://doi.org/10.1063/5.0072129)),
-and the two ICE-CI articles cited in [M4_SELECTED_CI.md](M4_SELECTED_CI.md).
-The algorithm above was derived here.
+The [public supplement to part II](https://pure.mpg.de/rest/items/item_3338543_1/component/file_3338544/content)
+contains numerical tables for N₂ and O₂. We could not obtain the
+[main text of part II](https://doi.org/10.1063/5.0051218).
+The full-rank implementation uses the explicit matrix elements above
+and can be checked against direct determinant algebra independently
+of that paper. No claim is made to reproduce its detailed implementation,
+prescreening options or individual benchmark tables.
