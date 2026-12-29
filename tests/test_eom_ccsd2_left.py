@@ -78,8 +78,8 @@ def explicit_h4(mf, fitted):
               + [e[o+a, j] @ destroy[2*i] for i, j, a in np.ndindex(o, o, v)],
         'EA': [destroy[2*(o+a)].T for a in range(v)]
               + [destroy[2*(o+a)].T @ e[o+b, i] for i, a, b in np.ndindex(o, v, v)],
-        'EE': singles + [(1. if k != l else .5)*(singles[k] @ singles[l])
-                         for k, l in zip(*np.tril_indices(o*v))],
+        'EE': singles + [(1. if k != partner else .5)*(singles[k] @ singles[partner])
+                         for k, partner in zip(*np.tril_indices(o*v))],
     }
     jac, metric, shifted = {}, {}, {}
     for key, operators in ops.items():

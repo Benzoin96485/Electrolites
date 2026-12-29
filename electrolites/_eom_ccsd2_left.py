@@ -215,10 +215,10 @@ def solve(eom, sector, nroots, degeneracy_tol=None):
     rn = _residuals(right, w, r, 2*tol, 'right', cc.t1.shape)
     del right
     left = _blocked(make_left(), *cc.t1.shape)
-    el, l, converged = _davidson(eom, left, diag, stop, tol, split, guess=r)
+    el, raw_left, converged = _davidson(eom, left, diag, stop, tol, split, guess=r)
     if not np.all(converged):
         raise RuntimeError('left EOM-CCSD(2) roots did not converge')
-    el, dual = _pair(w, r, el, l, tol)
+    el, dual = _pair(w, r, el, raw_left, tol)
     ln = _residuals(left, w, dual, 10*tol, 'left', cc.t1.shape)
     return PairedRoots(w, r, np.ones(stop, dtype=bool), dual, el, rn, ln,
                        groups[:end+1], nroots)

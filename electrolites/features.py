@@ -235,7 +235,7 @@ register('eom_degenerate', 'eom_degenerate',
          doc='[G10, M3] Analytic derivative matrices and directional slopes for '
              'isolated degenerate EOM-CCSD EE, IP, EA and CVS-EE/IP subspaces')
 register('eom_ccsd2', 'eom_ccsd2',
-         doc='[G09, M3] RHF EOM-CCSD(2) singlet EE, IP and EA energies and right vectors')
+         doc='[G09, M3] RHF EOM-CCSD(2) singlet EE, IP and EA left and right eigenvectors')
 register('eom_tracking', 'eom_tracking',
          doc='[G10, M3] Track EOM-EE-CCSD roots by both transition densities across geometries')
 register('eom_grad', 'eom_grad',

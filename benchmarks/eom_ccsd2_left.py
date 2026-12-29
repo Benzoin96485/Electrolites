@@ -105,13 +105,13 @@ def run(name, case, fitted):
         if sector == 'EE':
             apply, z = host_left_ee(ref, eris)
             print(label, 'CCSD singles residual at MP2', z, flush=True)
-            l = residual(apply, roots.left, w)
+            lerr = residual(apply, roots.left, w)
         else:
-            l = residual(lambda x: obj.l_matvec(x, h), roots.left, w)
+            lerr = residual(lambda x: obj.l_matvec(x, h), roots.left, w)
         err = dict(cpu_energy=np.max(abs(w-cpu_w[:len(w)])),
                    pair=np.max(abs(w-roots.left_energies)),
                    overlap=np.max(abs(roots.overlap-np.eye(len(w)))),
-                   cpu_r=r, cpu_l=l, gpu_r=max(roots.right_residual),
+                   cpu_r=r, cpu_l=lerr, gpu_r=max(roots.right_residual),
                    gpu_l=max(roots.left_residual))
         if not fitted:
             err['orca'] = max(abs(w[np.array(ranks)-1] - case['energy'][sector]))
@@ -121,7 +121,7 @@ def run(name, case, fitted):
         assert roots.converged.all()
         assert err['cpu_energy'] < 1e-7 and err['pair'] < 2e-8
         assert err['overlap'] < 1e-9
-        assert max(r, l) < 1e-7 and max(err['gpu_r'], err['gpu_l']) < 1e-8
+        assert max(r, lerr) < 1e-7 and max(err['gpu_r'], err['gpu_l']) < 1e-8
         if not fitted:
             assert err['orca'] < 2e-6
             if sector == 'EE':

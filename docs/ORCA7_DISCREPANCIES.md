@@ -37,6 +37,25 @@ the requested state throughout. An independent control in the same guide
 isolates the response of a spin-cancelled transition charge in
 GPU4PySCF 1.8.1.
 
+## Electron attachment to N₂ in RHF EOM-CCSD(2)
+
+A difference in root numbering is distinguishable from an error in a
+computed eigenvalue. The [N₂ controls](M3_EOM_CCSD2_LEFT.md#nitrogen-root-assignment)
+use STO-3G, two frozen occupied orbitals and stable RHF references at
+1.00 and 1.05 Å. With six or ten roots requested ORCA reports three.
+The third energies, 1.067378 and 1.032017 Eh, agree with the **fifteenth**
+eigenvalues of the full 48-dimensional problem to within 4.2e−7 Eh.
+Their one-particle weights also match. The weights of states 3–14
+are below 1e−26. A search restricted to the one-particle sector can
+miss this subspace even with excellent residuals on the returned states.
+The exact choice of trial vectors or selection criteria in ORCA is unknown.
+
+The earlier Electrolites right-only routine returned the fifth eigenvalue
+as the third in the same tests. Both modes now include independent trials
+in the satellite sector. Use `python -m benchmarks.eom_ccsd2_left_nitrogen`
+to check requested root counts, residuals and rotations within degenerate
+orbital spaces against the explicit matrix.
+
 ## Core PNO-ROCIS
 
 **Assessment.** The printed PNO populations in ORCA 7.0.0 and the
