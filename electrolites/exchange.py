@@ -12,6 +12,8 @@ from numbers import Integral
 import numpy as np
 from pyscf.data.nist import HARTREE2WAVENUMBER
 
+from ._population import array_module
+
 
 @dataclass
 class ExchangeFit:
@@ -113,6 +115,19 @@ class ExchangeCalculation:
     centers: tuple
     spin_square: np.ndarray
     spin_populations: np.ndarray
+    states: tuple = ()
+    hessian_minimum: np.ndarray = None      # Eh, with stability=True
+
+
+def _centers(mol, centers, size=None):
+    """Check disjoint groups of atom indices and return them as tuples."""
+    centers = tuple(tuple(c) for c in centers)
+    atoms = [a for c in centers for a in c]
+    if (not centers or (size is not None and len(centers) != size) or not all(centers)
+            or any(isinstance(a, bool) or not isinstance(a, Integral) or not 0 <= a < mol.natm
+                   for a in atoms) or len(set(atoms)) != len(atoms)):
+        raise ValueError('supply one nonempty, disjoint group of atom indices per center')
+    return centers
 
 
 def _orientations(spins, bonds):
@@ -155,8 +170,62 @@ def _fresh_state(mf, spin):
     return state
 
 
+def _spin_flip(mf, density, atoms, spin):
+    """New object with ``mol.spin = spin`` and its spin-exchanged starting density."""
+    return _fresh_state(mf, spin), _flip_blocks(mf.mol, density, atoms)
+
+
+def spin_flip(mf_hs, atoms, final_ms):
+    """Broken-symmetry guess: exchange alpha and beta on the listed atoms.
+
+    Returns an unconverged UHF/UKS object with 2 M = ``mol.spin`` and the
+    starting density for its ``kernel(dm0)``.  The parent object must be
+    converged and is unchanged.  ``final_ms`` is not deduced from the density.
+    """
+    _require_unrestricted(mf_hs)
+    mol = mf_hs.mol
+    atoms, = _centers(mol, [atoms])
+    twice = 2*final_ms
+    if (not np.isfinite(twice) or twice != int(twice) or twice < 0
+            or (mol.nelectron-int(twice)) % 2 or twice > mol.nelectron):
+        raise ValueError('final_ms must be nonnegative and fit the number of electrons')
+    if not mf_hs.converged:
+        raise ValueError('converge the high-spin determinant first')
+    high = mf_hs.make_rdm1()
+    return _spin_flip(mf_hs, array_module(high).asarray(high), atoms, int(twice))
+
+
+def _require_unrestricted(mf):
+    from pyscf.scf.uhf import UHF
+    if not isinstance(mf, UHF):
+        try:
+            from gpu4pyscf.scf.uhf import UHF as GPUUHF
+        except ImportError:
+            raise TypeError('multicenter exchange requires UHF or UKS') from None
+        if not isinstance(mf, GPUUHF):
+            raise TypeError('multicenter exchange requires UHF or UKS')
+
+
+def follow_stability(mf, conv_tol=1e-10, max_cycle=100):
+    """Internally stable UHF/UKS determinant and the lowest Hessian eigenvalue (Eh).
+
+    ``trah.kernel`` starts from the orbitals of ``mf`` and leaves saddle points.
+    Its starting vectors have no spatial symmetry, so an instability of another
+    symmetry is found.  ``mf`` is returned if its energy is already the minimum.
+    """
+    from . import trah
+    state = _fresh_state(mf, mf.mol.spin)
+    out = trah.kernel(state, mo_coeff=mf.mo_coeff, mo_occ=mf.mo_occ, conv_tol=conv_tol,
+                      max_macro=max_cycle, max_micro=100)
+    if not out['converged'] or not out['stable']:
+        raise RuntimeError(f"no stable determinant: {out['status']}")
+    lowest = float(out['eigenvalues'][0]) if len(out['eigenvalues']) else np.inf
+    return (mf if out['saddles'] == 0 and abs(state.e_tot-mf.e_tot) < 1e-7 else state), lowest
+
+
 def multicenter_exchange(mf_hs, centers, spins, *, pairs=None, signs=None,
-                         conv_tol=1e-10, max_cycle=200, min_spin=0.):
+                         conv_tol=1e-10, max_cycle=200, min_spin=0., keep_states=False,
+                         stability=False):
     """Run collinear UHF/UKS spin flips on a converged high-spin reference.
 
     Each center is a disjoint list of zero-based atom indices. Unassigned
@@ -165,52 +234,46 @@ def multicenter_exchange(mf_hs, centers, spins, *, pairs=None, signs=None,
     the spin-reversed orientation. Reject nonconvergence and determinants
     that lost a requested local spin sign. min_spin is a lower bound on
     the magnitude of each summed Mulliken spin population (alpha - beta).
+    With ``keep_states`` the converged objects are returned in ``states``.
+    With ``stability`` each determinant, also the high-spin one, is followed to
+    an internally stable solution before the sign test (``follow_stability``).
     """
-    from pyscf.scf.uhf import UHF
-    if not isinstance(mf_hs, UHF):
-        try:
-            from gpu4pyscf.scf.uhf import UHF as GPUUHF
-        except ImportError:
-            raise TypeError('multicenter exchange requires UHF or UKS') from None
-        if not isinstance(mf_hs, GPUUHF):
-            raise TypeError('multicenter exchange requires UHF or UKS')
+    _require_unrestricted(mf_hs)
     mol = mf_hs.mol
     spins, bonds = _model(spins, pairs)
     if not mf_hs.converged or mol.spin != 2*spins.sum() or tuple(mf_hs.nelec) != tuple(mol.nelec):
         raise ValueError('a converged high-spin determinant with 2 sum(S) = mol.spin is required')
     if not np.isfinite(min_spin) or min_spin < 0:
         raise ValueError('min_spin must be finite and nonnegative')
-    centers = tuple(tuple(c) for c in centers)
-    atoms = [a for c in centers for a in c]
-    if (len(centers) != len(spins) or not all(centers)
-            or any(isinstance(a, bool) or not isinstance(a, Integral) or not 0 <= a < mol.natm
-                   for a in atoms) or len(set(atoms)) != len(atoms)):
-        raise ValueError('supply one nonempty, disjoint group of atom indices per center')
+    centers = _centers(mol, centers, len(spins))
     if signs is None:
         signs = _orientations(spins, bonds)
     signs, x, _ = _design(spins, signs, bonds, None)
     if np.linalg.matrix_rank(x) != x.shape[1]:
         raise ValueError('rank-deficient spin configurations')
     signs[signs @ spins < 0] *= -1
+    if stability:
+        mf_hs, lowest_hs = follow_stability(mf_hs, conv_tol, max_cycle)
     high = mf_hs.make_rdm1()
-    if hasattr(high, 'get'):
-        import cupy as xp
-    else:
-        xp = np
     # Drop the HS orbital tags, which would describe the wrong density.
-    high = xp.asarray(high)
+    high = array_module(high).asarray(high)
     overlap = mf_hs.get_ovlp()
-    energies, s2, pops = [], [], []
+    energies, s2, pops, states, lowest = [], [], [], [], []
     for row in signs:
         flip = [a for bit, center in zip(row, centers) if bit < 0 for a in center]
         if flip:
-            state = _fresh_state(mf_hs, int(2*(row @ spins)))
+            state, dm0 = _spin_flip(mf_hs, high, flip, int(2*(row @ spins)))
             state.conv_tol, state.max_cycle = conv_tol, max_cycle
-            state.kernel(dm0=_flip_blocks(mol, high, flip))
+            state.kernel(dm0=dm0)
             if not state.converged:
                 raise RuntimeError(f'SCF failed for spin configuration {row.tolist()}')
+            if stability:
+                state, value = follow_stability(state, conv_tol, max_cycle)
+                lowest.append(value)
         else:
             state = mf_hs
+            if stability:
+                lowest.append(lowest_hs)
         da, db = state.make_rdm1()
         ao = ((da-db)*overlap.T).real.sum(axis=1)
         if hasattr(ao, 'get'):
@@ -222,5 +285,8 @@ def multicenter_exchange(mf_hs, centers, spins, *, pairs=None, signs=None,
         pops.append(pop)
         energies.append(float(state.e_tot))
         s2.append(float(state.spin_square()[0]))
+        if keep_states:
+            states.append(state)
     fit = fit_exchange(spins, signs, energies, pairs=bonds)
-    return ExchangeCalculation(fit, centers, np.array(s2), np.array(pops))
+    return ExchangeCalculation(fit, centers, np.array(s2), np.array(pops),
+                               tuple(states), np.array(lowest) if stability else None)
