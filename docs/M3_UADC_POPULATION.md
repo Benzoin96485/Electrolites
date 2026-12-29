@@ -1,8 +1,8 @@
 # State populations and natural orbitals for UHF-ADC(2) (G15)
 
 `electrolites.uadc_population.solve` analyzes selected spin-conserving
-EE, IP, EA and CVS-IP roots from [Electrolites UADC](M1_UADC_GPU.md),
-[CVSIP](M1_UADC_CVS.md) or a molecular [PySCF UADC](https://pyscf.org/user/adc.html)
+EE, IP, EA, CVS-IP and CVS-EE roots from [Electrolites UADC](M1_UADC_GPU.md),
+[CVSIP](M1_UADC_CVS.md), [CVSEE](M1_UADC_XAS.md) or a molecular [PySCF UADC](https://pyscf.org/user/adc.html)
 calculation. It uses real, fixed-orbital state densities in the full AO
 basis. The [closed-shell EE and EOM interfaces](M3_EOM_POPULATION.md)
 remain separate. [ORCA 7.0 §5.5.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)

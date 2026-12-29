@@ -5,7 +5,9 @@ Dyson orbitals and pole-strength spectra for a real, canonical molecular
 UHF reference. The core-valence separation (CVS) approximation removes
 the coupling between configurations with a selected core hole and
 configurations containing only other holes. It allows a lowest-root
-solver to reach a specified ionization edge directly.
+solver to reach a specified ionization edge directly. For neutral
+absorption with an excited electron in the virtual space, use
+[CVS-EE-UADC(2)](M1_UADC_XAS.md).
 
 This is an extension to [GPU UADC](M1_UADC_GPU.md).
 [ORCA 7.0 §5.5.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
