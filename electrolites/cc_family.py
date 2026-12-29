@@ -1,5 +1,5 @@
 """Single-reference correlation energies around CCSD: MP3, MP4, CCD, QCISD,
-QCISD(T), CISD, CEPA and averaged coupled-pair methods (roadmap E02, D08;
+QCISD(T), CISD, CEPA, NCEPA and averaged coupled-pair methods (roadmap E02, D08;
 `docs/M5_CC_FAMILY.md`).
 
 All methods share one spin-blocked residual. With the canonical orbitals of
@@ -39,9 +39,15 @@ METHODS = {
     'cepa(1)': (True, False, 'cepa1'),
     'acpf': (True, False, 'acpf'),
     'aqcc': (True, False, 'aqcc'),
+    'acpf/2': (True, False, 'acpf2'),
+    'nacpf': (True, False, 'nacpf'),
+    'ncepa/1': (True, False, 'ncepa1'),
+    'ncepa/2': (True, False, 'ncepa2'),
+    'ncepa/3': (True, False, 'ncepa3'),
 }
+PAIRS = 'cepa(1)', 'ncepa/1', 'ncepa/2', 'ncepa/3'    # shifts from pair energies
 PERTURBATION = ('mp2', 'mp3', 'mp4(sdq)', 'mp4')
-_ALIAS = {'lccsd': 'cepa(0)', 'cepa/0': 'cepa(0)', 'cepa/1': 'cepa(1)',
+_ALIAS = {'lccsd': 'cepa(0)', 'cepa/0': 'cepa(0)', 'cepa/1': 'cepa(1)', 'acpf2': 'acpf/2',
           'mp4(sdtq)': 'mp4'}
 _PAIRS = (0, 0), (0, 1), (1, 1)
 
@@ -179,6 +185,7 @@ def _name(s, xy, u, zw):
 class _Engine:
     """The shared residual on one set of integrals. In the restricted case
     only the alpha singles and the alpha-beta doubles are computed."""
+    fvv = None                                  # off-diagonal f_ae (``pccsd``)
 
     def __init__(self, ints, eps, restricted, xp, foo=None):
         self.ints, self.restricted, self.xp = ints, restricted, xp
@@ -210,6 +217,10 @@ class _Engine:
         """(m e|n f) - delta_su (m f|n e)."""
         v = self.get(s, 'ov', u, 'ov')
         return v-v.transpose(0, 3, 2, 1) if s == u else v
+
+    def ph(self, w, u):
+        """(m e|b j) as [m, e, j, b] of the ring terms."""
+        return self.get(w, 'ov', u, 'ov')
 
     def pack2(self, t2):
         """Complete the restricted case from its alpha-beta block."""
@@ -277,11 +288,11 @@ class _Engine:
         adds the products of q and t. t1 = None leaves out all singles.
         With q = t the quadratic terms are those of CCD and QCISD."""
         ein, get, spins, tt = self.ein, self.get, self.spins(), _order
-        foo = self.foo if bare else None
+        foo, fvv = (self.foo, self.fvv) if bare else (None, None)
         dressed = self.dressed(*dress) if dress is not None else None
         if dressed is not None:
-            foq, fvv = dressed.foo, dressed.fvv
-            foo = foq if foo is None else [a+b for a, b in zip(foo, foq)]
+            foo, fvv = (y if x is None else [a+b for a, b in zip(x, y)]
+                        for x, y in ((foo, dressed.foo), (fvv, dressed.fvv)))
 
         # terms with three virtual labels: one pass over (m e|a f)
         r1 = None
@@ -306,8 +317,9 @@ class _Engine:
                 r1[s] -= ein('me,miae->ia', t1[s], get(s, 'oo', s, 'vv'))
             for s in spins if foo is not None else ():
                 r1[s] -= foo[s].T @ t1[s]
-            for s in spins if dressed is not None else ():
+            for s in spins if fvv is not None else ():
                 r1[s] += t1[s] @ fvv[s].T
+            for s in spins if dressed is not None else ():
                 for w in (0, 1):
                     r1[s] += ein('imae,me->ia', tt(t2, s, w), dressed.fov(w))
 
@@ -318,7 +330,7 @@ class _Engine:
             if (w, u) not in rings:
                 x = 0.
                 if bare:
-                    x = get(w, 'ov', u, 'ov')
+                    x = self.ph(w, u)
                     if w == u:
                         x = x-get(u, 'oo', u, 'vv').transpose(0, 3, 1, 2)
                 if dressed is not None:
@@ -336,7 +348,7 @@ class _Engine:
                     g = g+dressed.cross(s, u)
                 x += ein('mjae,mibe->iajb', t, g)
             f = .5 if s == u else 1.
-            if dressed is not None:
+            if fvv is not None:
                 x += f*ein('ijae,be->iajb', t, fvv[u])
             if foo is not None:
                 x -= f*ein('imab,mj->iajb', t, foo[u])
@@ -362,25 +374,42 @@ class _Engine:
             r2[s, u] = r+x
         return r1, r2
 
+    def coupled(self, kind, p):
+        """Shifts (singles[s][i], doubles[s, u][i, j]) of a CEPA variant from
+        the pair energies ``p``."""
+        e = [p[0, 0].sum(1)+p[0, 1].sum(1), p[1, 1].sum(1)+p[0, 1].sum(0)]
+        x2 = {(s, u): .5*(e[s][:, None]+e[u]) for s, u in self.pairs()}
+        if kind[-1] == '1':                     # spin orbitals
+            return ([2*x for x in e] if kind[0] == 'n' else e), x2
+        # closed shells: energies of the spatial pairs i <= j
+        x = p[0, 1]+p[0, 1].T
+        x = x+2*p[0, 0]-self.xp.diag(.5*x.diagonal())
+        if kind[-1] == '2':
+            return [2*x.diagonal()]*2, {(0, 1): x}
+        return [2*x.sum(1)]*2, {(0, 1): 2*x2[0, 1]-x}
+
     def shifted(self, kind, t1, t2, r1, r2):
         """r - shift t, in place."""
         if kind is None:
             return
-        if kind == 'cepa1':
-            p = self.pair_energies(t2)
-            e = [p[0, 0].sum(1)+p[0, 1].sum(1), p[1, 1].sum(1)+p[0, 1].sum(0)]
+        if 'cepa' in kind:
+            e1, e2 = self.coupled(kind, self.pair_energies(t2))
             for s, r in enumerate(r1):
-                r -= e[s][:, None]*t1[s]
-            for (s, u), r in r2.items():
-                r -= .5*(e[s][:, None]+e[u])[:, :, None, None]*t2[s, u]
+                r -= e1[s][:, None]*t1[s]
+            for p, r in r2.items():
+                r -= e2[p][:, :, None, None]*t2[p]
             return
         n = sum(self.nocc)
-        factor = {'ci': 1., 'acpf': 2/n, 'aqcc': 1-(n-3)*(n-2)/(n*(n-1))}[kind]
-        e = factor*self.energy(t2)
+        if n < 2:                              # no pairs or correlation energy
+            return
+        e = self.energy(t2)
+        aqcc = 1-(n-3)*(n-2)/(n*(n-1))
+        g1, g2 = {'ci': (1., 1.), 'acpf': (2/n, 2/n), 'aqcc': (aqcc, aqcc),
+                  'acpf2': (aqcc, 2/n), 'nacpf': (4/n, 2/n)}[kind]
         for s, r in enumerate(r1 or ()):
-            r -= e*t1[s]
+            r -= g1*e*t1[s]
         for p, r in r2.items():
-            r -= e*t2[p]
+            r -= g2*e*t2[p]
 
     # --- vectors of the independent amplitudes
     def pack(self, t1, t2):
@@ -511,7 +540,7 @@ def _triples(eng, eps, t1, t2, max_memory, verbose):
     ints, nocc = eng.ints, eng.nocc
     if t1 is None:
         t1 = [eng.xp.zeros((len(o), len(v))) for o, v in zip(eng.eo, eng.ev)]
-    if hasattr(ints, 'B'):                      # DF on the GPU
+    if hasattr(ints, 'B') or (eng.xp is not np and isinstance(ints, _Factored)):   # on the GPU
         from . import uccsd_t_gpu
         eris = SimpleNamespace(ints=ints, focka=eng.xp.diag(eps[0]), fockb=eng.xp.diag(eps[1]))
         t = [eng.xp.ascontiguousarray(t2[p]) for p in _PAIRS]
@@ -575,14 +604,14 @@ def _perturbation(eng, method, triples):
 
 def _solve(eng, step, energy, t1, t2, conv_tol, conv_tol_normt, max_cycle, diis_space, log, name):
     """DIIS iterations of (t1, t2) = step(t1, t2). Returns the last value of
-    ``energy(t2)``, convergence, cycles, |dt| and the amplitudes."""
+    ``energy(t1, t2)``, convergence, cycles, |dt| and the amplitudes."""
     if eng.xp is np:
         from pyscf.lib.diis import DIIS
     else:
         from gpu4pyscf.lib.diis import DIIS
     adiis = DIIS()
     adiis.space, adiis.verbose = diis_space, 0
-    e, conv, norm = energy(t2), False, np.inf
+    e, conv, norm = energy(t1, t2), False, np.inf
     cycle = 0
     for cycle in range(1, max_cycle+1):
         new = eng.pack(*step(t1, t2))
@@ -591,7 +620,7 @@ def _solve(eng, step, energy, t1, t2, conv_tol, conv_tol_normt, max_cycle, diis_
             break
         # DIIS drops overlaps of the changes below 1e-14, hence the scale
         t1, t2 = eng.unpack(adiis.update(1e4*new)/1e4, t1, t2)
-        last, e = e, energy(t2)
+        last, e = e, energy(t1, t2)
         log.info('cycle %d  E(%s) = %.12f  dE = %.3g  |dt| = %.3g', cycle, name, e, e-last, norm)
         if abs(e-last) < conv_tol and norm < conv_tol_normt:
             conv = True
@@ -612,7 +641,7 @@ def _iterate(eng, method, *args):
         return eng.divide(r1, r2)
 
     t1 = [eng.xp.zeros((len(o), len(v))) for o, v in zip(eng.eo, eng.ev)] if singles else None
-    return _solve(eng, step, eng.energy, t1, eng.start(), *args, method)
+    return _solve(eng, step, lambda _, t2: eng.energy(t2), t1, eng.start(), *args, method)
 
 
 def kernel(mf, method, *, frozen=0, auxbasis=None, conv_tol=1e-9, conv_tol_normt=1e-7,
@@ -623,16 +652,19 @@ def kernel(mf, method, *, frozen=0, auxbasis=None, conv_tol=1e-9, conv_tol_normt
     any case. ``frozen`` is the number of frozen core orbitals per spin.
     ``auxbasis`` selects density-fitted correlation integrals, for example
     'def2-svp-ri'. ``localize`` uses Foster-Boys active occupied orbitals.
-    It matters for CEPA(1), the only method here that is not invariant to
-    occupied rotations. The Fock matrix is always that of the SCF. A GPU4PySCF
-    reference runs the iterations on the GPU. ``max_memory`` in MB defaults
-    to that of the SCF and is checked for host calculations."""
+    It matters for the methods in ``PAIRS``, which are not invariant to
+    occupied rotations. NCEPA/2 and NCEPA/3 take RHF only. The Fock matrix is
+    always that of the SCF. A GPU4PySCF reference runs the iterations on the
+    GPU. ``max_memory`` in MB defaults to that of the SCF and is checked for
+    host calculations."""
     name = str(method).lower().replace(' ', '')
     name = _ALIAS.get(name, name)
     if name not in METHODS and name not in PERTURBATION:
         raise ValueError(f'unknown method {method!r}: {", ".join((*PERTURBATION, *METHODS))}')
     log = logger.new_logger(mf, verbose)
     xp, c, eps, nocc, restricted = _reference(mf, frozen)
+    if not restricted and name in ('ncepa/2', 'ncepa/3'):
+        raise NotImplementedError(f'{name}: defined for closed shells only, use NCEPA/1')
     if localize and (name in PERTURBATION or name == 'qcisd(t)'):
         raise ValueError(f'{name} needs canonical orbitals')
     if max_memory is None:
