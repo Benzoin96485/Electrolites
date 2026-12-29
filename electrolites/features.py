@@ -334,6 +334,9 @@ register('cc_lambda', 'ccsd_lambda_gpu',
 register('adc', 'adc_gpu',
          doc='[P10, G12] ADC(2) EE/IP/EA energies, transition properties and '
              'densities on the GPU for RHF and UHF (adc_gpu.RADC, adc_gpu.UADC)')
+register('uadc_cvs', 'uadc_cvs',
+         doc='[G12] Molecular CVS-IP-UADC(2), Dyson orbitals and spin-resolved '
+             'XPS for UHF references (uadc_cvs.CVSIP)')
 register('kmp2', 'kmp2_gpu',
          doc='[X4] k-point RMP2 on the GPU from the GDF cderi '
              '(kmp2_gpu.kernel)')

@@ -32,7 +32,7 @@ and a reproduction of an experiment are separate claims.
 | CIS(D) and double hybrids | [Spin-resolved orbital lists](M3_TD_WINDOWS.md) for response and all four RI doubles terms | Real RHF/UHF CIS or RKS/UKS TDA and full TDDFT, both backends. Independent determinants cover three missing ORCA calculations. No individual pair masks or corrected transition moments. |
 | Triplet state gradients | [Vacuum](M3_TRIPLET_GRAD.md) and [LR-C-PCM](M3_TRIPLET_CPCM.md) TDA and full response for conventional RHF/RKS | The full-response extension is for first derivatives. The [ORCA displacement tests](M3_TRIPLET_CPCM_ORCA.md) include a separate [integral reconstruction](M3_TRIPLET_VACUUM_REFERENCE.md). |
 | EOM-CCSD(2) | [IP, EA and singlet EE](M3_EOM_CCSD2.md), including [left eigenvectors](M3_EOM_CCSD2_LEFT.md) for conventional or fitted RHF | Paired searches retain the whole degeneracy at a cut. Compare eigenvector subspaces and excitation ranks before comparing root numbers. Transition moments are outside this extension. |
-| ADC(2) | [Restricted](M1_ADC_PROPERTIES_ECD.md) and [unrestricted](M1_UADC_GPU.md) transition amplitudes, strengths and state densities | UHF requires a populated occupied and virtual space in each spin. See the [PySCF 2.13 packed-axis control](M1_UADC_GPU.md#pyscf-2130-packed-axis-ambiguity) for coincident tensor dimensions. [Symmetry and low-root checks](M1_UADC_GPU.md#low-roots-spin-channels-and-degeneracies) compare full subspaces. Above 512 configurations per spin block the finite trial space cannot guarantee completeness. |
+| ADC(2) | [Restricted](M1_ADC_PROPERTIES_ECD.md) and [unrestricted](M1_UADC_GPU.md) transition amplitudes, strengths and state densities, plus [core ionization and XPS](M1_UADC_CVS.md) | UHF requires a populated occupied and virtual space in each spin. See the [PySCF 2.13 packed-axis control](M1_UADC_GPU.md#pyscf-2130-packed-axis-ambiguity) for coincident tensor dimensions. [Symmetry and low-root checks](M1_UADC_GPU.md#low-roots-spin-channels-and-degeneracies) compare full subspaces. Above 512 configurations per spin block the finite trial space cannot guarantee completeness. |
 | Electric and magnetic response | [Velocity gauges](M3_VELOCITY_RESPONSE.md), [hyperfine and EFG derivatives](M3_EFG_HFC_GRAD.md), [Kramers gauge term](M5_KRAMERS_GAUGE.md), [anisotropy](M3_ANISO.md) and [relaxation](M3_MAGRELAX.md) | The electron-pair gauge term is optional. The relaxation model uses harmonic modes, linear spin–phonon coupling and a secular approximation. |
 | Ligand fields | [Single-shell AILFT](M4_AILFT.md), [two shells and extended spaces](M4_AILFT_SHELLS.md) | Check the spin and spatial subspaces before fitting. Published tables can constrain Slater parameters differently from a free fit. |
 | Exchange coupling | [Pair decomposition, network fits and recomposition](M3_EXCHANGE_ANALYSIS.md) | The two-center projection follows ORCA 7 section 5.29. The published multicenter recomposition applies to spin-½ centers. For higher spins, the network definition is specific to Electrolites. |
@@ -56,6 +56,8 @@ python -m pytest -q -rs tests/test_triplet_cpcm*.py tests/test_triplet_vacuum_re
 python -m benchmarks.triplet_cpcm_orca
 python -m benchmarks.triplet_vacuum_reference --full
 python -m pytest -q -rs tests/test_uadc_inputs.py tests/test_uadc_gpu.py
+python -m pytest -q -rs tests/test_uadc_cvs.py tests/test_uadc_cvs_gpu.py
+python -m benchmarks.uadc_cvs
 python -m benchmarks.uadc --axis-only
 python -m benchmarks.uadc_roots
 python -m benchmarks.uadc_roots --iterative

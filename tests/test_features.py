@@ -125,6 +125,7 @@ drivers = {
     'cas_srdft': 'CASsrDFT', 'ct_mcpdft': 'energy',
     'fic_nevpt': 'fic_nevpt', 'smartscf': 'kernel',
     'atomic_response': 'analyze', 'scalar_rel': 'scaled_zora', 'adc': 'UADC',
+    'uadc_cvs': 'CVSIP',
 }
 electrolites.enable(*drivers)
 for feature, driver in drivers.items():
