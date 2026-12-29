@@ -60,7 +60,7 @@ def guess(site, inp):
     return cp, base._guess(inp, cp, project)
 
 
-def independent(site, basis, inp, initial, gpu=False, method='B3LYP5'):
+def converge(site, basis, inp, initial, gpu=False, method='B3LYP5'):
     """Reoptimize in COSMO without ORCA basis data, densities or orbitals."""
     cp, dm = initial
     if basis == 'tz':
@@ -76,21 +76,26 @@ def independent(site, basis, inp, initial, gpu=False, method='B3LYP5'):
     mf.kernel(dm0=dm)
     if not mf.converged:
         raise RuntimeError(f'failed aqueous {site} {basis} SCF')
+    return mf
+
+
+def independent(site, basis, inp, initial, gpu=False, method='B3LYP5'):
+    mf = converge(site, basis, inp, initial, gpu, method)
     p, = mb.analyze(mf, geometry='TPSS', calibration=mb.romelt(method, fe_basis=IRON[basis]),
                     extrapolate='allow')
     return dict(energy_Eh=float(mf.e_tot), rho0=p['rho0'], V=p['V'].tolist(),
                 dEQ_mm_s=p['dEQ_mm_s'], protocol=vars(p['protocol']))
 
 
-def chloride_paths(root, basis):
-    """Test the two solvated chloride branches on one common grid by energy differences."""
+def chloride_paths(root, basis, method='B3LYP5'):
+    """Relax two distinct B3LYP5 seeds on the same grid with the chosen functional."""
     key = 'fe2cl4.'+basis
     records, dms = [], []
     for name in ('orca', 'stable'):
         folder = root/name/key
         row = base.extract(folder)
         mol, dm, _ = base._read(folder, row)
-        mf = mb.configure_grid(mb.romelt_water(dft.UKS(mol, xc='B3LYP5')))
+        mf = mb.configure_grid(mb.romelt_water(dft.UKS(mol, xc=method)))
         mf.conv_tol, mf.conv_tol_grad, mf.max_cycle = 1.e-10, 1.e-6, 100
         mf.diis_space = 14
         mf.kernel(dm0=dm)
@@ -170,32 +175,48 @@ def read_orca(root, sites):
 def read_controls(root, sites):
     records = {}
     for folder, inp in orca_inputs(root, sites, True):
-        a = base.extract(folder)
+        a = base.collect(folder)
         out = (folder/'scf.out').read_text()
         wet = folder.name.endswith('.water')
         cosmo = re.search(r'Epsilon function type\s+\.\.\.\s+COSMO', out)
         if (a['input'] != inp or a['version'] != '7.0.0' or bool(cosmo) != wet
                 or (wet and not re.search(r'Epsilon\s+\.\.\.\s+80\.1510*\b', out))):
             raise ValueError(f'check ORCA 7 input, version and environment in {folder}')
-        records[folder.name] = {k: a[k] for k in ('energy_Eh', 'rho0', 'dEQ_MHz', 's2') if k in a}
+        records[folder.name] = {k: a[k] for k in ('energy_Eh', 'rho0', 'dEQ_MHz', 's2', 'V', 'shared') if k in a}
     return records
 
 
-def combine(orca, cpu, gpu, paths):
+def combine(orca, cpu, gpu, paths, control_cpu=None, control_gpu=None):
     """Join freshly generated output and check the independent SCF protocols."""
     expect = {s+'.'+b for s, b in product(base.SITES, IRON)}
-    cases = orca['cases']
+    cases = {k: dict(v) for k, v in orca['cases'].items()}
+    controls = {k: dict(v) for k, v in orca['controls'].items()}
     if any(set(d) != expect for d in (cases, cpu, gpu)) or set(paths) != set(IRON):
         raise ValueError('expected the complete set of sites and bases')
-    if len(orca['controls']) != len(expect)*len(CONTROL_METHODS)*2:
+    names = {f'{s}.{m}.{b}' for s, m, b in product(base.SITES, CONTROL_METHODS, IRON)}
+    paired = {k+'.'+env for k, env in product(names, ('gas', 'water'))}
+    if set(controls) != paired:
         raise ValueError('missing paired controls')
+    if (control_cpu is None) != (control_gpu is None):
+        raise ValueError('provide both CPU and GPU control runs')
+    for side, data in [('cpu', control_cpu), ('gpu', control_gpu)]:
+        if data is None:
+            continue
+        if set(data) != {k+'.water' for k in names}:
+            raise ValueError(f'incomplete {side} control set')
+        for key, record in data.items():
+            _, method, basis, _ = key.split('.')
+            p = mb.romelt(method, fe_basis=IRON[basis], source='table1').protocol
+            if mb.Protocol(**record['protocol']) != p:
+                raise ValueError(f'check {side} {key} control protocol')
+            controls[key][side] = record
     for key, row in cases.items():
         p = mb.romelt(fe_basis=IRON[key.split('.')[-1]]).protocol
         for name, data in [('cpu', cpu), ('gpu', gpu)]:
             if mb.Protocol(**data[key]['protocol']) != p:
                 raise ValueError(f'check {name} {key} SCF protocol')
             row[name] = data[key]
-    return {**orca, 'paths': paths}
+    return {**orca, 'cases': cases, 'controls': controls, 'paths': paths}
 
 
 def density_errors(data, method, basis):
@@ -218,12 +239,33 @@ def density_errors(data, method, basis):
     return rows
 
 
+def control_errors(data, method, basis):
+    """Max absolute discrepancies by site in fresh aqueous SCFs, in bohr^-3 and mm/s."""
+    out = {}
+    for site in base.SITES:
+        r = data['controls'][f'{site}.{method}.{basis}.water']
+        c, g = r['cpu'], r['gpu']
+        out[site] = (abs(c['rho0']-r['rho0']), abs(g['rho0']-r['rho0']),
+                     abs(c['rho0']-g['rho0']), abs(abs(c['dEQ_mm_s'])-abs(g['dEQ_mm_s'])))
+    return out
+
+
 def report(data):
     print('Protocol       N  MAE(vacuum)   MAE(water)  closer in water (bohr^-3)')
     for method, basis in product(('B3LYP5', *CONTROL_METHODS), IRON):
         pairs = np.abs(list(density_errors(data, method, basis).values()))
         print(f'{method:8} {basis:3} {len(pairs):3} {pairs[:, 0].mean():12.6f} '
               f'{pairs[:, 1].mean():12.6f} {np.sum(pairs[:, 0]>pairs[:, 1]):6}')
+    if all({'cpu', 'gpu'} <= set(r) for k, r in data['controls'].items() if k.endswith('.water')):
+        print('Maximum |Δρ| CPU/ORCA, GPU/ORCA, CPU/GPU and |Δ separation| CPU/GPU (mm/s)')
+        for method, basis in product(CONTROL_METHODS, IRON):
+            errors = control_errors(data, method, basis)
+            print(method, basis, np.max(list(errors.values()), axis=0))
+    if all('shared' in r for r in data['controls'].values()):
+        for key in ('rho0', 'V'):
+            error, name = max((np.max(abs(np.asarray(r[key])-r['shared'][key])), k)
+                              for k, r in data['controls'].items())
+            print(f'largest shared {key} control difference {error:.6g} for {name}')
     cases = data['cases']
     for backend in ('shared', 'cpu', 'gpu'):
         for observable in ('rho0', 'V'):
@@ -240,10 +282,14 @@ def main():
     group.add_argument('--chloride-paths', type=Path)
     group.add_argument('--scf', choices=['cpu', 'gpu'])
     group.add_argument('--combine', nargs=4, type=Path, metavar=('ORCA', 'CPU', 'GPU', 'PATHS'))
+    p.add_argument('--control-scfs', nargs=2, type=Path, metavar=('CTRL_CPU', 'CTRL_GPU'),
+                   help='add independent water control SCFs to --combine')
     p.add_argument('--sites', nargs='+', choices=base.SITES, default=base.SITES)
     p.add_argument('--controls', action='store_true', help='include BP86, TPSS and TPSSh (with --scf, only those methods)')
     p.add_argument('--output', type=Path)
     args = p.parse_args()
+    if args.control_scfs and not args.combine:
+        p.error('--control-scfs requires --combine')
     if args.run_orca:
         for controls in range(1+args.controls):
             for folder, inp in orca_inputs(args.run_orca, args.sites, controls):
@@ -254,7 +300,8 @@ def main():
         if args.controls:
             result['controls'] = read_controls(args.collect, args.sites)
     elif args.combine:
-        result = combine(*(json.loads(f.read_text()) for f in args.combine))
+        files = args.combine + (args.control_scfs or [])
+        result = combine(*(json.loads(f.read_text()) for f in files))
     elif args.chloride_paths:
         result = {b: chloride_paths(args.chloride_paths, b) for b in IRON}
     elif args.scf:
