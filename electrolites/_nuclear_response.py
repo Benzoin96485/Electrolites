@@ -8,6 +8,25 @@ from ._polar_response import _solve
 from ._population import host
 
 
+def _normalized_solve(aop, rhs, xp, tol, max_cycle):
+    """One failed column of (I+A)x=b, with normalized Arnoldi vectors."""
+    def action(x):
+        return x + aop(x[None])[0]
+
+    if xp is np:
+        from scipy.sparse.linalg import LinearOperator, gmres
+        op = LinearOperator((rhs.size, rhs.size), matvec=action, dtype=rhs.dtype)
+        u, status = gmres(op, rhs, atol=tol, rtol=0., restart=max_cycle, maxiter=1)
+    else:
+        from .dlpno.krylov_gpu import gmres
+        u, info = gmres(action, rhs, xp.ones_like(rhs), atol=tol, rtol=0.,
+                        restart=max_cycle, maxiter=1)
+        status = info['status']
+    if status:
+        raise RuntimeError('unconverged orbital response in normalized GMRES')
+    return u
+
+
 def _coupled(mf, orbitals, rhs, xp, tol, max_cycle, *, oo=None, odd=False, kernel=None):
     """Solve for spin-dependent VO perturbations, including magnetic overlap.
 
@@ -50,8 +69,18 @@ def _coupled(mf, orbitals, rhs, xp, tol, max_cycle, *, oo=None, odd=False, kerne
 
     u = _solve(aop, b/gap, xp, tol, max_cycle)
     f = apply(u)
-    residual = float(abs(u*gap + vo(f)-b).max())
-    if not np.isfinite(residual) or residual > max(1.e-8, 20*tol):
+    limit = max(1.e-8, 20*tol)
+    errors = host(abs(u*gap + vo(f)-b).max(axis=1))
+    residual = float(errors.max())
+    if np.isfinite(residual) and residual > limit and u.dtype == np.float64:
+        # Unnormalized block Krylov vectors can cross the absolute
+        # linear-dependence cutoff before the equation is solved. Retry
+        # only failed columns and recheck the full physical residual.
+        for i in np.flatnonzero(errors > limit):
+            u[i] = _normalized_solve(aop, b[i]/gap, xp, tol, max_cycle)
+        f = apply(u)
+        residual = float(abs(u*gap + vo(f)-b).max())
+    if not np.isfinite(residual) or residual > limit:
         raise RuntimeError(f'unconverged orbital response (max residual {residual:.3g})')
     if oo is not None:
         f += f_occ

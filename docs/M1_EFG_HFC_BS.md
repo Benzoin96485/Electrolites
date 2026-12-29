@@ -49,7 +49,9 @@ spin density (hyperfine). Its trace is the contact term,
   - The signed `mossbauer_e2qQ_MHz` is also returned.
   - `rho0` gives the contact density in bohr⁻³ from the same operator.
     [57Fe Mössbauer spectroscopy](M3_MOSSBAUER.md) covers calibration,
-    signed splittings, magnetic fields and spectra.
+    signed splittings, magnetic fields and spectra. See the [electric
+    response](M6_ELECTRIC_PC_GRAD.md) for nuclear derivatives of DKH
+    and X2C properties.
 
 **Hyperfine** (MHz), for `H = S·A·I` with `S = mol.spin/2`:
 

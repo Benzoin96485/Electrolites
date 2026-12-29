@@ -3118,6 +3118,20 @@ to 1.42e−7 bohr⁻⁴. The X2C discrepancy of 3.90e−5 bohr⁻⁴ is explaine
 5.5e−8 by triangular selection alone. These are finite differences of
 printed static tensors. No ORCA analytic HFC gradient is assumed.
 
+A [many-electron control on sextet FeF₃](M6_ELECTRIC_PC_GRAD.md#independent-orca-700-comparisons)
+uses [30 further displacements](../benchmarks/data/electric_pc_grad_orca7.json).
+The two sets of UHF solutions agree within 2.25e−9 Eh in energy and
+4.60e−7 in ⟨S²⟩. Removing the common 10⁶ MHz bohr³ prefactor leaves
+a DKH2 symmetric spin-dipole slope difference of 8.31e−5 bohr⁻⁴ for
+both point and Gaussian nuclei. With the previously inferred selection
+the entire tensor agrees to 6.15e−8 bohr⁻⁴. Meanwhile the EFG and
+contact slopes agree within 2.4e−7 bohr⁻⁴ for all five models.
+Both X2C HFC conventions are within numerical noise for this direction.
+An earlier FeF²⁺ series failed the SCF state check and was excluded.
+The [numerical controls](M6_ELECTRIC_PC_GRAD.md#precision-of-the-scalar-core-and-orbital-equations)
+also document a separate roundoff problem in the Electrolites scalar
+core reconstruction, corrected before comparing these derivatives.
+
 ## Water PBE0 SmartSCF after rejected Newton steps
 
 In the ORCA 7.0.0 DefGrid3 RKS calculation, two rejected NR proposals
@@ -3584,6 +3598,32 @@ checks `Current IROOT`, left and right energies and the selected gradient.
 It reads the total energy from the requested right-hand root in the EE
 table. The [archive](../benchmarks/data/eom_degenerate_orca7.json)
 also contains the IP and EA controls.
+
+## LR-C-PCM gradients and populations depend on the solute potential
+
+For optical CH₂ PBE0 TDA/def2-SVP in water, ORCA 7.0.0 roots 2 and
+3 lie 0.002183 Eh apart. The leading weight for root 2 is 0.643166,
+versus 0.620737 with native PySCF surface integrals. The largest
+relaxed Mulliken difference is 0.034 e. Before orbital relaxation
+the difference is already 0.0382 e.
+
+[Matched-surface controls](M3_UTD_CPCM.md#isolating-the-solute-potential)
+change only the solute–surface potential. The surface charge interaction,
+switching factors and sphere radii stay fixed. For CH₂ optical UHF full
+response at 220 matched points, the point limit reduces the surface
+potential discrepancy from 1.13e−3 to 2.23e−9 a.u. and the gradient
+difference from 3.65e−4 to 2.99e−8 Eh/bohr. On the independent water
+TDHF S₁ archive the gradient difference falls from 3.15e−5 to 6.15e−9
+Eh/bohr. PBE0 retains sensitivity to the XC quadrature. For the
+sensitive CH₂ state, the level-5 Mulliken difference drops from
+0.0314 to 8.25e−5 e at 110 angular points.
+
+[Separate energy differences](M3_UTD_CPCM.md#checking-each-energy-independently)
+confirm the ORCA gradient components to 3.46e−6 Eh/bohr in four controls,
+and the two Electrolites potential conventions to 1.43e−9. These results
+support a model and grid effect. They give no reason to replace the
+default Gaussian potential or to classify the difference as an ORCA
+gradient error.
 
 ## Unrestricted RPA vectors in orca_2json
 

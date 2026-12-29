@@ -289,6 +289,8 @@ With a point nucleus the relativistic density diverges as steep functions are ad
 so use finite nuclei. [57Fe Mössbauer spectroscopy](M3_MOSSBAUER.md)
 shows how to fit and validate a calibration for the selected Hamiltonian and
 nuclear model. The packaged Römelt fits require nonrelativistic point nuclei.
+[Analytic EFG, contact density and spectrum derivatives](M6_ELECTRIC_PC_GRAD.md)
+include the response of the DKH1, DKH2 or X2C picture change in vacuum.
 
 Nuclear gradients differentiate $S$, $T$, $V$ and $W$, including the rotation of the $p^2$
 basis. They are available for all methods. The ZORA gradient differentiates the quadrature: weights,

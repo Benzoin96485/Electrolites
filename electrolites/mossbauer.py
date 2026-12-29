@@ -254,8 +254,8 @@ def analyze(mf, atoms=None, *, dm=None, geometry=None, calibration=None, isotope
     picture and method as mf.
 
     spin optionally supplies a Cartesian electronic spin expectation
-    in units of hbar for a nonrelativistic open shell. The returned
-    field_t is the Fermi-contact plus spin-dipole hyperfine field in
+    in units of hbar for an open shell. The returned
+    field_t is the spin contribution to the hyperfine field in
     tesla. lines() uses it by default. An explicit field_t replaces
     this value and must contain all desired contributions.
     """
@@ -302,7 +302,7 @@ def analyze(mf, atoms=None, *, dm=None, geometry=None, calibration=None, isotope
 def gradients(mf, atoms=None, *, geometry=None, calibration=None, isotope=FE57, spin=None,
               extrapolate='warn', sign_tol=1.e-6, grid_response=True, tol=1.e-10, max_cycle=80,
               directions=None):
-    """Analytic Cartesian 57Fe response of a converged point-nucleus HF/KS state.
+    """Analytic Cartesian 57Fe response of a converged HF/KS state.
 
     Returns each analyze() row augmented by nuclear derivatives with leading
     shape (natm, 3), per bohr. With directions of shape (natm, 3) or
@@ -319,12 +319,13 @@ def gradients(mf, atoms=None, *, geometry=None, calibration=None, isotope=FE57, 
     near a sign switch, where d_abs_dEQ_mm_s can still be used. A vanishing
     EFG generally has neither derivative. d_doublet_mm_s gives the two
     ordered line slopes for a calibrated field-free spectrum. spin enables
-    the FC + SD contribution d_field_t (tesla/bohr). See
-    docs/M3_MOSSBAUER_GRAD.md for assumptions, domains and examples.
+    the spin contribution d_field_t (tesla/bohr). Use scalar_relativistic
+    in vacuum for DKH1/2, X2C or finite nuclei, with a calibration matching
+    the reference. See docs/M3_MOSSBAUER_GRAD.md.
     """
     sites = _sites(mf.mol, atoms)
-    if getattr(mf, 'with_x2c', None) is not None or _nucleus(mf.mol, sites) != 'Point':
-        raise NotImplementedError('57Fe gradients require nonrelativistic point nuclei')
+    if getattr(mf, 'with_x2c', None) is None and _nucleus(mf.mol, sites) != 'Point':
+        raise NotImplementedError('use point nuclei or an explicit scalar_relativistic reference')
     sign_tol = _sign_tolerance(sign_tol)
     values = analyze(mf, sites, geometry=geometry, calibration=calibration, isotope=isotope,
                      spin=spin, extrapolate=extrapolate)

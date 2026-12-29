@@ -234,6 +234,9 @@ register('dfueom', 'dfueom',
 register('ueom_sf_density', 'ueom_sf_density',
          doc='[G09, G15] Spin-flip EOM-CCSD state densities, spin transition '
              'orbitals and same-sector interstate absorption')
+register('ueom_sf_tracking', 'ueom_sf_tracking',
+         doc='[G10, M3] Follow isolated EOM spin-flip states across geometries '
+             'using both ordered spin-changing transition densities')
 register('cvs', 'cvs',
          doc='[G09, M3] CVS-EOM-IP and EE with selected core holes on RHF, UHF and '
              'high-spin ROHF, including spin-conserving absorption')
@@ -483,6 +486,10 @@ register('excited_population', 'excited_population',
              'Löwdin and Hirshfeld partitions. Optional orbital relaxation '
              'for conventional RHF/RKS and UHF/UKS on CPU or GPU.')
 
+register('utd_cpcm', 'utd_cpcm',
+         doc='[G15] Spin-conserving UHF/UKS LR-C-PCM gradients and relaxed '
+             'charge and spin densities for TDA and full TDHF/TDDFT')
+
 register('td_cpcm', 'td_cpcm',
          doc='[G01, G02, G15] Restricted singlet and triplet LR-C-PCM gradients '
              'and relaxed densities with TDA or full TDHF/TDDFT on CPU or GPU.')
@@ -585,8 +592,9 @@ register('kramers', 'kramers',
          doc='[I02, M5] Kramers-doublet g and hyperfine tensors with optional '
              'two-electron gauge contributions for CAS and RAS')
 register('mossbauer', 'mossbauer',
-         doc='[I08, M3] Calibrated 57Fe isomer shifts, quadrupole splitting '
-             'and static hyperfine spectra with Cartesian and mode derivatives')
+         doc='[I08, M3/M6] Calibrated 57Fe isomer shifts, quadrupole splitting '
+             'and hyperfine spectra with Cartesian and mode derivatives, '
+             'including scalar DKH and X2C')
 
 register('cas_xray', 'cas_xray',
          doc='[H15, M4] CAS and RAS core spectra with spin-orbit coupling and '
@@ -601,10 +609,10 @@ register('magnetic_pc', 'magnetic_pc',
              'magnetic operators with point or Gaussian magnetization')
 
 register('efg_hfc', 'efg_hfc',
-         doc='[I02, M1/M3] Electric field gradients, contact densities, Fermi-contact '
-             'and spin-dipolar hyperfine tensors with analytic HF and KS nuclear '
-             'derivatives in vacuum and equilibrium PCM. Scalar DKH, X2C and ZORA '
-             'spin hyperfine derivatives in vacuum, including selected displacements')
+         doc='[I02, M1/M3/M6] Electric field gradients, contact densities and '
+             'spin hyperfine tensors with analytic HF and KS nuclear derivatives '
+             'in vacuum and equilibrium PCM. Scalar DKH and X2C derivatives in '
+             'vacuum, plus ZORA spin response')
 
 register('broken_symmetry', 'broken_symmetry',
          doc='[roadmap M1-5] broken-symmetry exchange couplings: fragment '
