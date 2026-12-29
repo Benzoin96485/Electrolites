@@ -56,12 +56,12 @@ def carbon():
     return CASReference(mf, 3, 2, {1: 3, 0: 6}, mo_coeff=mc.mo_coeff)
 
 
-def rotated(ref):
+def rotated(ref, seed=4):
     """The same reference with mixed degenerate roots."""
     import copy
     new = copy.copy(ref)
     new.sectors = {}
-    rng = np.random.default_rng(4)
+    rng = np.random.default_rng(seed)
     for nelec, st in ref.sectors.items():
         n = 3 if len(st) == 3 else 5
         u = np.linalg.qr(rng.normal(size=(n, n)))[0]
@@ -233,6 +233,54 @@ def test_gpu_degenerate(carbon):
     assert np.ptp(good.levels_cm[9:14]) < 1e-5
     assert good.metadata['degeneracy_error_cm'] == pytest.approx(
         bad.metadata['degeneracy_error_cm'], abs=1e-3)
+
+
+def test_rms_weights():
+    from electrolites.mrpt2_multistate import RMS_DEGENERACY, xdw_weights
+    h = -37. + np.array([2., 0., 1., .1, .2, 5.]) * RMS_DEGENERACY
+    # A pairwise-neighbour rule would make the last member of a group
+    # overlap the next group, yielding a non-symmetric averaging matrix.
+    w = xdw_weights(h, np.inf)
+    assert np.allclose(w, w.T) and np.allclose(w @ w, w)
+    assert np.allclose(w.sum(axis=1), 1.)
+    assert np.allclose(xdw_weights(h, 0.), 1./len(h))
+    assert np.array_equal(xdw_weights([0., 1e-7], np.inf), np.eye(2))
+    assert np.allclose(xdw_weights([-37., -37., np.nextafter(-37., 0.)], np.inf), 1./3)
+
+
+def test_rms_double_degeneracy():
+    """Distinct CAS terms can share an entire Fock eigenspace."""
+    from electrolites.mrpt2_multistate import _rms_gauge
+    rng = np.random.default_rng(393)
+    w = np.array([0., 2e-13, 4e-13, 7e-13])
+    e = np.array([-37., -37., -37., -36.91])
+    c = np.linalg.qr(rng.normal(size=(10, 4)))[0].T
+    for i in range(10):
+        r = np.eye(4)
+        r[:3, :3] = np.linalg.qr(rng.normal(size=(3, 3)))[0]
+        u = np.linalg.qr(rng.normal(size=(4, 4)))[0]
+        q = _rms_gauge(w, u, e, r @ c)
+        assert abs(q.T @ np.diag(e) @ q - np.diag(e)).max() < 1e-11
+        vectors = q.T @ r @ c
+        if i == 0:
+            baseline = vectors
+        assert abs(abs(vectors @ baseline.T) - np.eye(4)).max() < 1e-10
+
+
+def test_gpu_rms_root_rotations(carbon):
+    """Under arbitrary real rotations of 3P and 1D, compare full spectra."""
+    r = carbon.interaction('rms-caspt2', **gpu())
+    for seed in (4, 923):
+        ref = rotated(carbon, seed)
+        other = ref.interaction('rms-caspt2', **gpu())
+        assert abs(other.levels_cm - r.levels_cm).max() < 1e-3
+        for sector, roots in carbon.sectors.items():
+            x = np.array([[a.highest.ravel() @ b.highest.ravel()
+                           for b in ref.sectors[sector]] for a in roots])
+            spin = roots[0].s
+            h = r.metadata['effective_hamiltonian'][spin]
+            transformed = other.metadata['effective_hamiltonian'][spin]
+            assert abs(x.T @ h @ x - transformed).max() < 1e-9
 
 
 @pytest.mark.parametrize('device', ['cpu', 'gpu'])

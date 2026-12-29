@@ -108,8 +108,8 @@ print(k.g.values, k.hyperfine[1].values)
   sectors and equal weights within each sector for SC, FIC, QD-NEVPT2,
   CASPT2 and MS-CASPT2. It is independent of SOMF density weights. XMS
   averages over one spin at a time. XDW requires finite `zeta >= 0` in
-  Eh⁻². RMS uses the multistate engine's infinite-`zeta` limit, where exactly
-  equal rotated energies share the same weight. `msmr=True` is available for
+  Eh⁻². RMS uses the multistate engine's infinite-`zeta` limit with equal
+  weights in numerically degenerate blocks. `msmr=True` is available for
   XMS only. MS-MR with a nonzero IPEA shift follows the local
   [state-averaged convention](MRPT2_PLAN.md) and has no ORCA counterpart
   in this benchmark. The driver conservatively rejects a PCG solve
@@ -137,6 +137,54 @@ print(k.g.values, k.hyperfine[1].values)
   couplings even if experiments or another program agree on energy gaps.
   X2C references are rejected. The checks below used light all-electron
   elements and do not establish ECP accuracy.
+
+### Numerical degeneracy in RMS-CASPT2
+
+[Battaglia and Lindh, JCTC 16, 1555 (2020)](https://doi.org/10.1021/acs.jctc.9b01129),
+[author version, pp. 5–7](https://arxiv.org/pdf/1911.04996), Eqs. (15)
+and (21)–(28), rotate model states with the state-averaged Fock operator
+and define normalized weights proportional to exp(−ζ Δ²). At fixed
+nonzero gaps the off-diagonal weights vanish for ζ → ∞. Exactly zero
+gaps leave equal factors in this exponential. The following conventions
+for that numerical limit are specific to this implementation.
+
+1. Group sorted Fock eigenvalues into disjoint blocks spanning at most
+   10⁻⁹ Eh. Within each degenerate block diagonalize the projected,
+   centered CAS Hamiltonian. This separates physically distinct terms
+   that share a Fock eigenvalue.
+2. If both operators are degenerate, select a reproducible orientation
+   by projecting determinants into the block in order of decreasing
+   residual norm. A relative tie within 10⁻⁸ in squared norm is broken
+   by the first determinant index. This fixes a basis for the
+   state-specific contracted spaces at fixed orbitals.
+3. Compute weights by equal averaging in disjoint blocks of the rotated
+   reference energies, again with a maximum span of 10⁻⁹ Eh. The cutoff
+   is independent of the warning option `degeneracy_tol`. Finite-ζ XDW,
+   XMS, and the final correlated eigenvalues have no such averaging.
+
+In the 6-31G carbon example a 7.11×10⁻¹⁵ Eh difference among three ³P
+roots gave two equal weights for two states and one unit weight for
+the other. This split the J=2 multiplet by 377.995 cm⁻¹. Correcting the
+weights alone can leave spurious ¹D/¹S mixing, with ¹D spreads as
+large as 1004 cm⁻¹. Resolving both operators gave a ³P spread below
+2×10⁻⁵ cm⁻¹ and a residual ¹D spread of 5.898 cm⁻¹. The latter illustrates
+the residual dependence of single-state contraction on the choice of
+states. The code reports this splitting instead of forcing degenerate
+final levels.
+
+On an A100, run the following from the checkout. Each process checks
+the original roots and two independent orthogonal transformations of
+the real ³P and ¹D roots. Add `--controls` for the former exact-equality
+and weights-only diagnostics. The former is sensitive to rounding and
+can also give a small spread in a particular run.
+
+```bash
+for n in 1 2 3 4 8
+do
+    OMP_NUM_THREADS=$n MKL_NUM_THREADS=$n OPENBLAS_NUM_THREADS=$n \
+        python -m benchmarks.cas_magnetic_rms
+done
+```
 
 ## Independent checks
 

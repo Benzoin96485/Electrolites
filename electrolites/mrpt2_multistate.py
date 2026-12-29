@@ -73,6 +73,7 @@ from electrolites import fic_nevpt2_gpu as N
 
 # PCG tolerance of the first-order equations here (``options`` override)
 MS_CONV_TOL = 1e-9
+RMS_DEGENERACY = 1e-9  # Eh, below the energy precision used to resolve terms
 
 
 def _states(mc, states):
@@ -184,15 +185,67 @@ class _MultiState(lib.StreamObject):
         return e
 
 
+def _rms_blocks(e):
+    """Disjoint numerical eigenspaces, each spanning at most RMS_DEGENERACY."""
+    order = np.argsort(e, kind='stable')
+    start = 0
+    for i in range(1, len(order)):
+        if e[order[i]] - e[order[start]] > RMS_DEGENERACY:
+            yield order[start:i]
+            start = i
+    if len(order):
+        yield order[start:]
+
+
+def _rms_gauge(w, u, e_cas, cis):
+    """Fix the RMS basis inside numerically degenerate SA Fock eigenspaces.
+
+    Different CAS terms can share the same Fock eigenvalue. Resolve them
+    with the projected CAS Hamiltonian before computing the RMS weights.
+    Where both operators are degenerate, choose the same projected
+    determinants regardless of the signs or rotations of the incoming CI
+    vectors. This matters because SS-SR contraction is basis dependent.
+    """
+    e = np.asarray(e_cas) - np.mean(e_cas)
+    ci = None
+    for group in _rms_blocks(w):
+        if len(group) < 2:
+            continue
+        z = u[:, group]
+        h = z.T @ (e[:, None] * z)
+        energy, rotation = np.linalg.eigh(.5 * (h + h.T))
+        z = z @ rotation
+        for block in _rms_blocks(energy):
+            if len(block) < 2:
+                continue
+            if ci is None:
+                ci = np.stack([c.ravel() for c in cis])
+            # Pivoted Gram-Schmidt in the small root space. Break ties
+            # between equal projected norms by the first determinant index.
+            residual = z[:, block].T @ ci
+            q = []
+            for _ in block:
+                norm2 = np.einsum('ij,ij->j', residual, residual)
+                p = np.flatnonzero(norm2 >= (1 - 1e-8) * norm2.max())[0]
+                v = residual[:, p] / np.sqrt(norm2[p])
+                q.append(v)
+                residual -= np.outer(v, v @ residual)
+            z[:, block] = z[:, block] @ np.column_stack(q)
+        u[:, group] = z
+    return u
+
+
 def xdw_weights(h_diag, zeta):
     """XDW weights w[K, L] (rows sum to 1) from the rotated states'
     energies <K~|H|K~>; ``zeta`` in Eh^-2, ``inf`` = RMS (equal weights
-    only among exactly degenerate states)."""
-    d2 = np.subtract.outer(h_diag, h_diag) ** 2
+    within a numerical degeneracy of ``RMS_DEGENERACY`` Eh)."""
     if np.isinf(zeta):
-        w = (d2 == 0).astype(float)
-    else:
-        w = np.exp(-zeta * (d2 - d2.min(axis=1, keepdims=True)))
+        w = np.zeros((len(h_diag), len(h_diag)))
+        for block in _rms_blocks(h_diag):
+            w[np.ix_(block, block)] = 1. / len(block)
+        return w
+    d2 = np.subtract.outer(h_diag, h_diag) ** 2
+    w = np.exp(-zeta * (d2 - d2.min(axis=1, keepdims=True)))
     return w / w.sum(axis=1, keepdims=True)
 
 
@@ -236,6 +289,8 @@ class MSCASPT2(_MultiState):
                 fm[i, j] = np.einsum('tu,tu', fa, fci.direct_spin1.
                                      trans_rdm1(cis[i], cis[j], n, nelec))
         w, u = np.linalg.eigh(.5 * (fm + fm.T))
+        if self.zeta is not None and np.isinf(self.zeta):
+            u = _rms_gauge(w, u, e_cas, cis)
         self.u_xms = u
         rot = [sum(u[i, k] * cis[i] for i in range(m)) for k in range(m)]
         return dm_ao, rot, u.T @ np.diag(e_cas) @ u
