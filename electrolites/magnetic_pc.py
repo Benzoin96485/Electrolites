@@ -111,20 +111,27 @@ def _zora_delta(helper, mol, atom, zeta):
     return out
 
 
+def _picture_order(helper, picture_change):
+    """Check the order without constructing magnetic transformation matrices."""
+    if not isinstance(helper, ScalarHelper):
+        raise TypeError('expected a scalar_rel.ScalarHelper')
+    method = helper.method
+    maximum = {'nr': 0, 'dkh1': 1, 'dkh2': 2, 'x2c': 2, 'zora': 1}[method]
+    order = maximum if picture_change is None else picture_change
+    if (not isinstance(order, (int, np.integer)) or isinstance(order, bool)
+            or not 0 <= order <= maximum):
+        raise ValueError(f'picture_change for {method} must be an integer in [0,{maximum}]')
+    if order and helper.one_centre and helper.mol.natm > 1:
+        raise NotImplementedError('molecular one-centre magnetic picture change')
+    return int(order)
+
+
 class _Magnetic:
     """Build one decoupling and reuse it for all sites of a density."""
 
     def __init__(self, helper, picture_change):
-        if not isinstance(helper, ScalarHelper):
-            raise TypeError('expected a scalar_rel.ScalarHelper')
+        order = _picture_order(helper, picture_change)
         method = helper.method
-        maximum = {'nr': 0, 'dkh1': 1, 'dkh2': 2, 'x2c': 2, 'zora': 1}[method]
-        order = maximum if picture_change is None else picture_change
-        if (not isinstance(order, (int, np.integer)) or isinstance(order, bool)
-                or not 0 <= order <= maximum):
-            raise ValueError(f'picture_change for {method} must be an integer in [0,{maximum}]')
-        if order and helper.one_centre and helper.mol.natm > 1:
-            raise NotImplementedError('molecular one-centre magnetic picture change')
         self.helper, self.order, self.xp = helper, order, helper.xp
         self.project = None
         if not order or method == 'zora':
