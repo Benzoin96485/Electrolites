@@ -1,7 +1,5 @@
 """End-to-end fifth-order perturbation energies and arbitrary spin references."""
 
-from functools import lru_cache
-
 import numpy as np
 import pytest
 from pyscf import ao2mo, gto, scf
@@ -11,7 +9,6 @@ from electrolites import cc_family, mp5
 from benchmarks.mp5 import MOLECULES
 
 
-@lru_cache(None)
 def _reference(name, basis="6-31g", unrestricted=False):
     spin, atoms = MOLECULES[name]
     mol = gto.M(atom=atoms, spin=spin, basis=basis, verbose=0)

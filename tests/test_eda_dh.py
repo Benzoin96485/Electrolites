@@ -1,7 +1,5 @@
 """Double-hybrid EDA against explicit RI-MP2 and field derivatives (J03)."""
 
-from functools import lru_cache
-
 import numpy as np
 import pytest
 from pyscf import df, dft, gto, scf
@@ -30,7 +28,6 @@ SYSTEMS = {
 }
 
 
-@lru_cache(None)
 def reference(name, uhf=False, fit=False):
     atoms, _, spins = SYSTEMS[name]
     mol = gto.M(atom=atoms, spin=sum(spins), basis="6-31g", verbose=0)
