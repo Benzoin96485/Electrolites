@@ -3246,3 +3246,28 @@ within 1.2e−10 Eh of the independent packed-amplitude energy. The strict
 run was interrupted and excluded. Water reaches the stricter threshold
 in 43 iterations. The diagnostic concerns the stopping criterion, with
 no evidence here of an error in the converged energy.
+
+## MBIS stopping criteria, local solutions and electronic states
+
+[Zero-field tests](M3_MBIS_ECP.md#symmetry-and-premature-termination-in-orca-700)
+on N₂, Cl₂ and I₂⁻ show that atomic charges can converge before widths,
+populations and moments. At the 1e−8 charge threshold, ORCA 7.0.0
+reports 11.994712 electrons in the outer iodine shell after three
+iterations. Averaging opposite fields of 1e−4 with the 1e−12 charge
+threshold gives 6.701844. Independent zero-field minimization gives
+6.701842. At fixed grid, changing only the [charge threshold](M3_MBIS_ECP.md#same-grid-threshold-tests)
+moves Ba and La charges by up to 0.048 e in selected HF controls.
+
+[Different minima](M3_MBIS_ECP.md#distinct-local-minima) can also give
+different charges with converged iterations. In all-electron AuH the
+neutral-start charge is 1.131208 e, near ORCA's 1.131388 e. A finite
+split lowers the objective by 0.039234 and gives 1.032463 e, confirmed
+by a separate BFGS fit. This choice is exposed as `mbis_restart`.
+
+Check the molecular state first. In [PBE0 LaO](M3_MBIS_ECP.md#electronic-state-in-pbe0-lao)
+the default PySCF guess gives an unstable solution. Restarting it
+changes the MBIS charge by 0.07656 e. The stable solution agrees within
+4e−6 e with the same partition of ORCA's orbitals.
+The [HgCl₂ grid scan](M3_MBIS_ECP.md#dft-grid-effect-in-hgcl₂) shows
+a different effect. PBE and PBE0 reproduce the Hirshfeld shift seen
+for HF, while the MBIS charges stay within 4e−7 e over the same grids.
