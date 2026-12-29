@@ -22,8 +22,7 @@ def _groups(e):
 
 def _partition(result, core):
     """Project the one-core-hole CSFs into each mixed eigenspace."""
-    e, vectors = result['energies'], result['vectors']
-    n = len(result['populations'])
+    vectors = result['vectors']
     # Each configuration can have at most one hole in the closed set.
     # Within each spin block the scalar projector is diagonal in M.
     projected = np.zeros_like(vectors)
@@ -40,9 +39,16 @@ def _partition(result, core):
             sl = slice(offset+j, stop, m)
             projected[sl] = op @ vectors[sl]
         offset = stop
+    _classify(result, projected)
+
+
+def _classify(result, projected, tol=1.e-8):
+    """Select intermediate and final levels from the core-hole operator times vectors."""
+    e, vectors = result['energies'], result['vectors']
+    n = len(result['populations'])
     holes = np.sum(vectors.conj()*projected, axis=0).real
-    if (not np.isfinite(holes).all() or holes.min() < -1.e-8 or holes.max() > 1.+1.e-8):
-        raise RuntimeError('invalid ROCIS core-hole populations')
+    if (not np.isfinite(holes).all() or holes.min() < -1.e-8 or holes.max() > 1.+tol):
+        raise RuntimeError('invalid core-hole populations')
     # A rotation of an exactly degenerate group must not change the
     # partition. Check its extremal possible weights before assigning it.
     for first, size in zip(*_groups(e)):
