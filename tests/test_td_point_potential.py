@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from pyscf import dft, scf
+from pyscf import dft, scf, tdscf
 from pyscf.solvent import pcm
 from pyscf.solvent.grad import pcm as grad
 
@@ -217,6 +217,23 @@ def test_method_guards_and_mixed_drivers():
     assert other._scf.with_solvent.surface is not None
     with pytest.raises(ValueError, match='original model'):
         mf.kernel()
+
+
+def test_pyscf_td_factories():
+    from electrolites import solvent_corr
+    mf = converged(point.attach(scf.RHF(water()), lebedev_order=11))
+    for driver in (tdscf.TDA, tdscf.TDHF):
+        td = roots(driver(mf))
+        assert not td.equilibrium_solvation
+        assert td_cpcm.analyze(td)['cpcm']['transition_eps'] == 1.78
+    with pytest.raises(NotImplementedError, match='point-potential'):
+        tdscf.rhf.TDHF(mf).gen_response()
+    with pytest.raises(NotImplementedError, match='solvent model'):
+        solvent_corr.Field(mf)
+    ks = dft.RKS(water(), xc='pbe0')
+    ks.grids.level = 0
+    td = tdscf.TDDFT(converged(point.attach(ks, lebedev_order=11)))
+    assert not td.equilibrium_solvation and td.with_solvent.eps == 1.78
 
 
 def test_configuration_and_memory():
