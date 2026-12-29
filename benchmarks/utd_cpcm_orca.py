@@ -1,11 +1,8 @@
 """Replay unrestricted ORCA LR-C-PCM calculations and read spin density matrices."""
 import argparse
-from contextlib import contextmanager, nullcontext
 import re
 import json
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
 
 import numpy as np
 
@@ -15,26 +12,6 @@ ARCHIVE = Path(__file__).with_name('data')/'utd_cpcm_orca7.npz'
 PROBE_ARCHIVE = ARCHIVE.with_name('utd_cpcm_probes_orca7.npz')
 CONFIG = dict(MOCoefficients=False, BasisSet=True, **{'1elIntegrals': ['S']}, Densities=['all'])
 PROBES = ('ch2-pbe0-tda-opt', 'ch2-pbe0-rpa-eq', 'ch2-uhf-rpa-opt', 'nh2-pbe0-rpa-opt')
-
-
-@contextmanager
-def point_potential():
-    """CPU diagnostic for one isolated process. Keep the Gaussian surface.
-
-    Apply the point-potential limit of benchmarks.solvent_corr.Cavity
-    to the solute integrals only. The unmodified Gaussian widths are
-    needed for K, the switching functions and their nuclear derivatives.
-    Both modules use gto.fakemol_for_charges for the potential integrals.
-    Omitting expnt selects PySCF's point-charge limit. Restore both module
-    bindings after the comparison. Do not use in concurrent calculations.
-    """
-    from pyscf import gto
-    from pyscf.solvent import pcm
-    from electrolites import _tda_cpcm
-    point = SimpleNamespace(**vars(gto))
-    point.fakemol_for_charges = lambda coords, expnt=None: gto.fakemol_for_charges(coords)
-    with patch.object(pcm, 'gto', point), patch.object(_tda_cpcm, 'gto', point):
-        yield
 
 
 def inputs():
@@ -233,7 +210,7 @@ def dominant(td, state):
     return max(pairs)
 
 
-def compare(data, name, *, level=3, gpu=False):
+def compare(data, name, *, level=3, gpu=False, point=False):
     from electrolites import excited_population, stockholder, utd_cpcm
     from electrolites._population import host
     from .eom_population import _partition
@@ -244,7 +221,7 @@ def compare(data, name, *, level=3, gpu=False):
     order = {'302': 29, '590': 41}[surface[-1]] if surface else 17
     mol, state = molecule(system, 'def2-svp'), ref['state']
     td = solve(mol, method, tda=mode == 'tda', level=level, order=order,
-               equilibrium=regime == 'eq', gpu=gpu)
+               equilibrium=regime == 'eq', gpu=gpu, point=point)
     result = utd_cpcm.analyze(td, state)
     delta = result['excitation']-ref['excitation']
     weight, orbitals = dominant(td, state)
@@ -303,18 +280,14 @@ if __name__ == '__main__':
         arrays = collect_probes(args.collect_probes)
         with (args.collect_probes/PROBE_ARCHIVE.name).open('xb') as file:
             np.savez_compressed(file, **arrays)
-    elif args.point and args.gpu:
-        parser.error('point-potential diagnostic requires CPU')
+    elif args.water:
+        from . import td_cpcm_orca
+        cases = json.loads(td_cpcm_orca.ARCHIVE.read_text())['cases']
+        for name in args.cases or cases:
+            row = td_cpcm_orca.compare(name, cases[name], gpu=args.gpu, point=args.point)
+            print(json.dumps(dict(row, point=args.point), allow_nan=False), flush=True)
     else:
-        with point_potential() if args.point else nullcontext():
-            if args.water:
-                from . import td_cpcm_orca
-                cases = json.loads(td_cpcm_orca.ARCHIVE.read_text())['cases']
-                for name in args.cases or cases:
-                    row = td_cpcm_orca.compare(name, cases[name], gpu=args.gpu)
-                    print(json.dumps(dict(row, point=args.point), allow_nan=False), flush=True)
-            else:
-                with np.load(PROBE_ARCHIVE if args.compare_probes else ARCHIVE) as data:
-                    for name in args.cases or json.loads(str(data['cases'])):
-                        row = compare(data, name, level=args.level, gpu=args.gpu)
-                        print(json.dumps(dict(row, point=args.point), allow_nan=False), flush=True)
+        with np.load(PROBE_ARCHIVE if args.compare_probes else ARCHIVE) as data:
+            for name in args.cases or json.loads(str(data['cases'])):
+                row = compare(data, name, level=args.level, gpu=args.gpu, point=args.point)
+                print(json.dumps(dict(row, point=args.point), allow_nan=False), flush=True)

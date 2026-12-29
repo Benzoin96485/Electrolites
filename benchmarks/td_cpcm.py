@@ -146,7 +146,7 @@ def benchmark(case, *, gpu=False, basis='6-31g', fd='axis', field=False, step=.0
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('cases', nargs='+')
-    for name in ('gpu', 'fast', 'iterative', 'tda', 'field', 'partitions', 'optical'):
+    for name in ('gpu', 'fast', 'iterative', 'tda', 'field', 'partitions', 'optical', 'point'):
         parser.add_argument('--'+name, action='store_true')
     parser.add_argument('--basis', default='6-31g')
     parser.add_argument('--step', type=float, default=.001)
@@ -162,6 +162,7 @@ if __name__ == '__main__':
         if not args['gpu']:
             parser.error('--fast requires --gpu')
         import electrolites
-        patches = electrolites.patch('fastj', 'fastk', 'fastjk', 'fasttdejk')
+        extras = ('fastpcmbatch',) if args.get('point') else ()
+        patches = electrolites.patch('fastj', 'fastk', 'fastjk', 'fasttdejk', *extras)
     for name in args.pop('cases'):
         print(json.dumps(dict(benchmark(name, **args), patches=patches), allow_nan=False), flush=True)
