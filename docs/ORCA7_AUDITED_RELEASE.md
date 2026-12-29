@@ -25,7 +25,7 @@ and a reproduction of an experiment are separate claims.
 | Multireference methods | [AC0D](M4_AC0.md), [NEVPT2 densities](M4_NEVPT2_DENSITY.md), [uncontracted MRCI](M5_MRCI.md), [MR-EOM](M5_MR_EOM.md), [DFT/MRCI](M5_DFT_MRCI.md) | RE-PT2 accepts one closed-shell determinant. The general multireference extension awaits the [2009 formulation](https://doi.org/10.1016/j.chemphys.2008.10.004). |
 | Fully internally contracted models | [FIC-MRCI, CEPA(0), ACPF and AQCC](M5_FIC_MRCI.md), [FIC-NEVPT3, NEVPT4(SD) and higher SD orders](M5_FIC_NEVPT.md) | The projected FIC space retains more directions than the strongly contracted model. The default fixed-energy recurrence follows the manual. The optional renormalized recurrence is checked against the eigenvalues of an explicit finite matrix. |
 | Excited states | [TDA Hessians](M3_TDA_HESSIAN.md), [core excitation and ionization derivatives](M3_CVS_GRAD.md), [degenerate clusters](M3_EOM_DEGENERATE.md), [CAS/RAS X-ray transitions](M4_CAS_XRAY_VALIDATION.md) | Track the root or subspace at every displacement. The X-ray calculations use explicit energy and population conventions. No empirical absorption-edge correction is assumed. |
-| ADC(2) | [Restricted](M1_ADC_PROPERTIES_ECD.md) and [unrestricted](M1_UADC_GPU.md) transition amplitudes, strengths and state densities | UHF requires a populated occupied and virtual space in each spin. See the [PySCF 2.13 packed-axis control](M1_UADC_GPU.md#pyscf-2130-packed-axis-ambiguity) for coincident tensor dimensions. |
+| ADC(2) | [Restricted](M1_ADC_PROPERTIES_ECD.md) and [unrestricted](M1_UADC_GPU.md) transition amplitudes, strengths and state densities | UHF requires a populated occupied and virtual space in each spin. See the [PySCF 2.13 packed-axis control](M1_UADC_GPU.md#pyscf-2130-packed-axis-ambiguity) for coincident tensor dimensions. [Symmetry and low-root checks](M1_UADC_GPU.md#low-roots-spin-channels-and-degeneracies) compare full subspaces. Above 512 configurations per spin block the finite trial space cannot guarantee completeness. |
 | Electric and magnetic response | [Velocity gauges](M3_VELOCITY_RESPONSE.md), [hyperfine and EFG derivatives](M3_EFG_HFC_GRAD.md), [Kramers gauge term](M5_KRAMERS_GAUGE.md), [anisotropy](M3_ANISO.md) and [relaxation](M3_MAGRELAX.md) | The electron-pair gauge term is optional. The relaxation model uses harmonic modes, linear spin–phonon coupling and a secular approximation. |
 | Ligand fields | [Single-shell AILFT](M4_AILFT.md), [two shells and extended spaces](M4_AILFT_SHELLS.md) | Check the spin and spatial subspaces before fitting. Published tables can constrain Slater parameters differently from a free fit. |
 | Exchange coupling | [Pair decomposition, network fits and recomposition](M3_EXCHANGE_ANALYSIS.md) | The two-center projection follows ORCA 7 section 5.29. The published multicenter recomposition applies to spin-½ centers. For higher spins, the network definition is specific to Electrolites. |
@@ -44,6 +44,8 @@ export PYTHONPATH="$PWD"
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 python -m pytest -q -rs tests/test_uadc_inputs.py tests/test_uadc_gpu.py
 python -m benchmarks.uadc --axis-only
+python -m benchmarks.uadc_roots
+python -m benchmarks.uadc_roots --iterative
 python -m pytest -q -rs tests/test_scaled_zora.py tests/test_scalar_rel.py
 python -m pytest -q -rs tests/test_trah.py tests/test_csf_rohf.py tests/test_csf_cepa0.py
 python -m pytest -q -rs tests/test_fic_mrci.py tests/test_fic_nevpt.py tests/test_fic_models_gpu.py
