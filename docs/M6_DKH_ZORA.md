@@ -144,7 +144,9 @@ the small component near the nucleus. The code therefore raises for them.
 For a Gaussian nucleus the contact density is averaged over the nuclear charge. It is the
 quantity in the Mössbauer isomer shift, $dE/d\langle r^2\rangle=\frac{2\pi}{3}Z\bar\rho$.
 With a point nucleus the relativistic density diverges as steep functions are added,
-so use finite nuclei. No isomer-shift calibration is supplied.
+so use finite nuclei. [57Fe Mössbauer spectroscopy](M3_MOSSBAUER.md)
+shows how to fit and validate a calibration for the selected Hamiltonian and
+nuclear model. The packaged Römelt fits require nonrelativistic point nuclei.
 
 Nuclear gradients differentiate $S$, $T$, $V$ and $W$, including the rotation of the $p^2$
 basis. They are available for all methods. The ZORA gradient differentiates the quadrature: weights,
