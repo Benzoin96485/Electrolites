@@ -1,0 +1,107 @@
+"""Fully internally contracted NEVPT3, NEVPT4(SD) and NEVPTX(SD).
+
+Perturbation series with Dyall's zeroth-order Hamiltonian in the space of
+|0> and E_pq E_rs |0>. The basis, metric and <P|H|Q> are those of
+``fic_mrci``. Energies are in hartree. See docs/M5_FIC_NEVPT.md.
+"""
+from dataclasses import dataclass, field
+from numbers import Integral
+
+import numpy as np
+from pyscf.lib import logger
+
+from electrolites import fic_mrci as F
+from electrolites._population import host
+
+__all__ = ['fic_nevpt', 'NEVPTResult']
+
+
+@dataclass
+class NEVPTResult(F._State):
+    """Energies in hartree. ``energies[m]`` is the term of order m (0 for
+    m < 2). c0 is the weight 1 / <Psi|Psi> of |0> in the wave function
+    |0> + sum_k Psi_k with k up to order // 2."""
+    order: int
+    e_ref: float
+    energies: np.ndarray
+    renormalize: bool
+    c0: float
+    dimension: int
+    min_gap: float
+    mo_coeff: np.ndarray = field(repr=False)
+    nfrozen: int = 0
+    _space: object = field(default=None, repr=False)
+    _x: object = field(default=None, repr=False)
+    _dm0: np.ndarray = field(default=None, repr=False)
+
+    # make_rdm1 is the expectation value of the normalized wave function
+    _factor = 1.
+
+    @property
+    def e_corr(self):
+        return float(self.energies.sum())
+
+    @property
+    def cumulative(self):
+        """Correlation energy through each order."""
+        return np.cumsum(self.energies)
+
+
+def _series(v, gap, apply_w, order, renormalize):
+    """Energies of order 0 to ``order`` and [x_1, x_2, ...] of
+    H(l) = [[0, l v], [l v, gap + l W]] by the 2n + 1 rule."""
+    e, x, w = np.zeros(order + 1), [None, -v / gap], [None]
+    e[2] = float(v @ x[1])
+
+    def overlaps(m, ks, js):
+        """sum_kj E_(m-k-j) <x_k|x_j>."""
+        if not renormalize:
+            return 0.
+        return sum(e[m - k - j] * float(x[k] @ x[j])
+                   for k in ks for j in js if m - k - j > 1)
+
+    for m in range(3, order + 1):
+        n = m // 2
+        if m % 2:
+            w.append(apply_w(x[n]))
+            e[m] = float(x[n] @ w[n]) - overlaps(m, range(1, n + 1), range(1, n + 1))
+        else:
+            r = w[n - 1]
+            if renormalize:
+                for k in range(2, n):
+                    r = r - e[k] * x[n - k]
+            x.append(-r / gap)
+            e[m] = float(w[n - 1] @ x[n]) - overlaps(m, range(1, n + 1), range(1, n))
+    return e, x[1:]
+
+
+def fic_nevpt(mc, order=4, *, renormalize=False, root=0, nfrozen=0, thresh=1e-6,
+              backend='cpu', max_cas=8):
+    """FIC-NEVPT energies through ``order`` for one CASCI root.
+
+    order 3 is NEVPT3, 4 is NEVPT4(SD) and higher ones are NEVPTX(SD).
+    renormalize=True keeps the terms -E_k <Psi_m|Psi_n> of
+    Rayleigh-Schroedinger theory, which are not size consistent without
+    quadruple excitations. mc, root, nfrozen, thresh and backend are those
+    of ``fic_mrci``. The active space is never changed.
+    """
+    if not isinstance(order, Integral) or order < 2:
+        raise ValueError('order must be an integer of at least 2')
+    xp = F._check(mc, thresh, backend, max_cas)
+    log = logger.new_logger(mc)
+    data, mo, (ec, ev), dm0, e0, e_ref, _ = F._setup(mc, root, nfrozen, xp)
+    space = F._Space(data, thresh, ec, ev)
+    e, x, gap = np.zeros(order + 1), xp.zeros(0), np.inf
+    if space.size:
+        gap = float(host(space.diag.min()))
+        if gap < .05:
+            log.warn('FIC-NEVPT: small zeroth-order gap %.3f Eh', gap)
+        e, xs = _series(space.coupling(), space.diag,
+                        lambda y: space.sigma(y) - (e0 + space.diag) * y, order, renormalize)
+        x = sum(xs)
+    for m in range(2, order + 1):
+        log.note('FIC-NEVPT E(%d) = %.10f  E_c = %.10f', m, e[m], e[:m + 1].sum())
+    if order > 4 and abs(e[-2:]).max() > abs(e[-4:-2]).max():
+        log.warn('FIC-NEVPT: the last terms of the series grow, it may diverge')
+    return NEVPTResult(int(order), e_ref, e, bool(renormalize), 1. / (1. + float(x @ x)),
+                       space.size, gap, mo, nfrozen, space, x, dm0)
