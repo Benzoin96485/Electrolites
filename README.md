@@ -206,7 +206,8 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | DLPNO-CCSD(T0), DLPNO-CCSD(T) | RHF, ROHF / QRO | [E] | [E] RHF, high-spin ROHF / QRO (CPU, optional GPU acceleration) | — |
 | CASSCF, SA-CASSCF (DF) | any spin | [E] | [E], with SA-CASSCF NACs | — |
 | MC-PDFT, NEVPT2, CASPT2 and multistate variants | CASSCF / CASCI | [E] | — | — |
-| EOM-CCSD, EOM-CCSD(2), RR-EOM-CCSD, ADC(2) | RHF | [E] | — | — |
+| EOM-CCSD, EOM-CCSD(2), RR-EOM-CCSD | RHF | [E] | — | — |
+| ADC(2) EE/IP/EA | RHF, UHF | [E] | — | — |
 | EOM-IP/EA/EE-CCSD, spin-flip EOM-CCSD (DF) | UHF, high-spin ROHF | [E] | — | — |
 
 ### SCF and DFT
@@ -334,7 +335,8 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [EOM-EE-CCSD and EE-ADC(2) state populations](docs/M3_EOM_POPULATION.md) | `eom_population.solve(mc)` or `adc_population.solve(adc)` [E] | Mulliken, Löwdin and Hirshfeld charges and spin, attachment and detachment, natural difference orbitals and both directions of the transition. EOM supports relaxed and fixed orbitals. ADC uses fixed orbitals. |
 | [EOM-CCSD(2)](docs/M3_EOM_CCSD2.md) with RHF orbitals | `electrolites.eom_ccsd2.EOMCCSD2(mf).solve("EE", nroots=3)` [E] | Singlet EE, IP and EA energies and right vectors. One MP2 reference serves all three sectors. Conventional or fitted integrals, with optional frozen orbitals. |
 | Rank-reduced CCSD, Λ and EOM-EE-CCSD (TeraChem's scheme), with transition properties | `electrolites.rreom_gpu.run(mycc, nroots)` [E] | On 22 TM complexes, it is 3.1 meV (median) from TeraChem and takes a median 6.7x less wall time. The largest case (o 66, v 288) runs on one A100-80GB |
-| ADC(2) excitation, ionisation and attachment energies, EE oscillator strengths and IP/EA spectroscopic factors | `enable('adc')` [E] | EE is 19x, IP 2–7x and EA 5–14x faster |
+| [Restricted ADC(2) energies and transition properties](docs/M1_ADC_PROPERTIES_ECD.md) | `enable('adc')`, `adc_gpu.RADC` [E] | EE is 19x, IP 2–7x and EA 5–14x faster |
+| [Unrestricted ADC(2) energies and transition properties](docs/M1_UADC_GPU.md) | `adc_gpu.UADC` [E] | Spin-conserving EE and spin-resolved IP/EA with Dyson orbitals and unrelaxed state densities. Conventional UHF integrals. |
 | [RI-CIS(D) for RHF singlets and triplets](docs/M3_CIS_D.md) and [UHF references](docs/M3_CIS_D.md#unrestricted-references) with independent scaling of the four spin components | `enable('cis_d')`, `cis_d.analyze`, `cis_d.rescale` [E] | 84 RHF and 90 UHF excitation energies on CPU and GPU agree with ORCA 7 to within 4.56e-7 and 4.88e-7 Eh |
 | [Nine global double hybrids for TDA and full TDDFT](docs/M3_DH_TD.md), including SCS and SOS singlets and triplets | `enable('dh_td')`, `dh_td.reference`, `dh_td.analyze`, `dh_td.reweight` [E] | 240 corrected excitation energies on CPU and GPU agree with ORCA 7 to within 7.6e-7 Eh |
 | [15 long-range corrected double hybrids](docs/M3_DH_TD_LC.md) for singlet and triplet TDA and full TDDFT | `dh_td.reference`, `dh_td.analyze`, `dh_td.reweight` [E] | 768 corrected energies within 4.43e-6 Eh of matched ORCA 7.0.0 NoRI and RIJONX controls, CPU and GPU within 3.48e-9 Eh |

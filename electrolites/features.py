@@ -315,8 +315,8 @@ register('cc_lambda', 'ccsd_lambda_gpu',
          doc='[P6] CCSD Lambda equations on the device '
              '(ccsd_lambda_gpu.kernel; CCSD.solve_lambda)')
 register('adc', 'adc_gpu',
-         doc='[P10] ADC(2) EE/IP/EA on the GPU: PySCF\'s ADC algebra on '
-             'device arrays (adc_gpu.RADC)')
+         doc='[P10, G12] ADC(2) EE/IP/EA energies, transition properties and '
+             'densities on the GPU for RHF and UHF (adc_gpu.RADC, adc_gpu.UADC)')
 register('kmp2', 'kmp2_gpu',
          doc='[X4] k-point RMP2 on the GPU from the GDF cderi '
              '(kmp2_gpu.kernel)')
