@@ -160,6 +160,47 @@ def test_orca_aqcc_convention():
             assert -1.5e-4 < delta(26/56) < -1.4e-4
 
 
+@pytest.mark.parametrize('backend', ['cpu', 'gpu'])
+def test_exact_zero_coupling(backend):
+    """One-electron H with an s reference and three p orbitals."""
+    if backend == 'gpu':
+        cp = pytest.importorskip('cupy')
+        try:
+            if not cp.cuda.runtime.getDeviceCount():
+                pytest.skip('no CUDA device')
+        except cp.cuda.runtime.CUDARuntimeError as exc:
+            pytest.skip(f'CUDA unavailable: {exc}')
+    mol = gto.M(atom='H 0 0 0', spin=1, verbose=0,
+                basis={'H': [[0, [1., 1.]], [1, [.5, 1.]]]})
+    mc = mcscf.CASCI(scf.ROHF(mol).run(), 1, 1)
+    mc.kernel()
+    mo = mc.mo_coeff.copy()
+    h = mo.T @ mc.get_hcore() @ mo
+    r = F.fic_mrci(mc, backend=backend)
+    assert r.dimension == 3 and r.converged and r.cycles == 0
+    assert r.e_corr == r.residual == 0. and r.c0 == 1.
+    np.testing.assert_allclose(r.make_rdm1(), np.diag([1., 0., 0., 0.]), atol=1e-13)
+
+    # Rotate by a tiny angle to break parity. The initial residual is
+    # smaller than conv_tol, yet MRCI must recover the exact energy change.
+    angle = 1.e-8
+    c, s = np.cos(angle), np.sin(angle)
+    mo[:, :2] = mo[:, :2] @ np.array([[c, -s], [s, c]])
+    mc.kernel(mo)
+    r = F.fic_mrci(mc, backend=backend)
+    assert r.converged and r.cycles > 0
+    expected = -(h[1, 1] - h[0, 0]) * s**2
+    assert expected < 0.
+    np.testing.assert_allclose(r.e_corr, expected, rtol=1.e-7, atol=0.)
+
+
+def test_undefined_factor():
+    for method, n in (('aqcc', 1), ('aqcc', 0), ('acpf', 0)):
+        with pytest.raises(ValueError, match='correlated electron'):
+            F._lambda(method, n)
+    assert F._lambda('aqcc', 2) == F._lambda('acpf', 2) == 1.
+
+
 def test_input_checks():
     mc = casci(BEH2, 2, 2)
     for args, kw in ((('ccsd',), {}), ((), dict(max_cas=1)), ((), dict(nfrozen=9)),

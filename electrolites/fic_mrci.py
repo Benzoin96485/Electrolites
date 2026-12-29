@@ -31,8 +31,12 @@ def _lambda(method, nelec):
     if method == 'cepa0':
         return 0.
     if method == 'acpf':
+        if nelec < 1:
+            raise ValueError('ACPF requires at least one correlated electron')
         return 2. / nelec
     if method == 'aqcc':
+        if nelec < 2:
+            raise ValueError('AQCC requires at least two correlated electrons')
         return 1. - (nelec - 3.) * (nelec - 2.) / (nelec * (nelec - 1.))
     raise ValueError(f'method must be one of {METHODS}')
 
@@ -415,8 +419,12 @@ def fic_mrci(mc, method='mrci', *, root=0, nfrozen=0, thresh=1e-6, conv_tol=1e-6
     v = space.coupling()
     if space.size and float(space.diag.min()) < .05:
         log.warn('FIC-%s: small zeroth-order gap %.3f Eh', method, float(space.diag.min()))
-    x, e, res, conv, cycle = 0. * v, 0., 0., space.size == 0, 0
-    basis, images, new = [], [], -v / space.diag if space.size else v
+    # Symmetry can decouple |0> even in a nonempty external space. In that
+    # case x=0 solves the equations and there is no first search direction.
+    # Test the components exactly, never the size relative to conv_tol.
+    conv = space.size == 0 or not bool(xp.any(v))
+    x, e, res, cycle = xp.zeros_like(v), 0., 0., 0
+    basis, images, new = [], [], v if conv else -v / space.diag
     while not conv and cycle < max_cycle:
         cycle += 1
         for _ in range(2):
