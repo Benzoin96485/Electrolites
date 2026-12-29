@@ -192,6 +192,9 @@ register('stability', 'stability',
                  ('gpu4pyscf.scf.rohf', 'ROHF.stability')],
          gpu_modules=['gpu4pyscf.scf.stability'],
          doc='[S2] RHF/RKS, UHF/UKS internal + external, ROHF/ROKS internal')
+register('symmetry', 'symmetry',
+         doc='[A02, M4] Symmetry-adapted SCF, CI and CASSCF in D2h subgroups '
+             'and optional unique shell quartets for conventional J/K')
 register('scalar_rel', 'scalar_rel',
          doc='[B01, B02] Molecular DKH, sfX2C and ZORA Hamiltonians, gradients '
              'and post-SCF scaled ZORA orbital energies')
