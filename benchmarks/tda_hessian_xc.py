@@ -39,7 +39,7 @@ def _lxc_roundoff(mf, r, p, singlet, t, size):
     h = np.zeros((len(t), len(t)))
     point = None
     for center, coords, w, _, _ in _tda_grid._blocks(mf, size):
-        a, a1, _ = _tda_grid._fields(mf.mol, r.kind, center, coords, 2)
+        a, a1, _ = _tda_grid._fields(mf, r.kind, center, coords, 2)
         rho = _td_grid._density(a, r.ground, r.kind, np)
         q = _td_grid._density(a, .5*(p+p.T), r.kind, np)
         dr = _tda_grid._density1(a, a1+a @ t[:, None], r.ground, r.kind)

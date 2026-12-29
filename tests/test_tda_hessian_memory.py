@@ -9,7 +9,27 @@ from pyscf.dft import libxc
 from benchmarks.tda_hessian_cost import WATER
 from benchmarks.tda_hessian_xc import check as xc_check
 from benchmarks.triplet_grad import solve
-from electrolites import _tda_grid, _tda_integrals, tda_hessian
+from electrolites import _td_response, _tda_grid, _tda_integrals, tda_hessian
+
+
+@pytest.mark.parametrize('xc', ['rhf', 'pbe', 'cam-b3lyp', 'tpssh'])
+def test_charge_matrix_adjoint(xc):
+    """Exercise the matrix used on device against an independent CPU GMRES solve."""
+    mol = gto.M(atom=WATER, basis='sto-3g', verbose=0)
+    td = solve(mol, xc, True, level=0, dense=True, polish=True, singlet=True)
+    amps = _td_response._amplitudes(td, 1)
+    expected = _td_response.quadratic(td, amps, tol=1.e-12)
+
+    def direct(response, o, v, gap, rhs):
+        matrix = tda_hessian._charge_matrix(response, o, v, gap)
+        return np.linalg.solve(matrix.T, -rhs.ravel()).reshape(gap.shape)
+
+    actual = _td_response.quadratic(td, amps, orbital_solver=direct)
+    assert actual.orbital_residual < 1.e-10
+    for key in ('difference', 'weighted'):
+        np.testing.assert_allclose(getattr(actual, key), getattr(expected, key), atol=1.e-10, rtol=0.)
+    with pytest.raises(RuntimeError, match='unconverged orbital response'):
+        _td_response.quadratic(td, amps, orbital_solver=lambda *args: direct(*args)+1.e-4)
 
 
 @pytest.mark.parametrize('exchange,singlet', [

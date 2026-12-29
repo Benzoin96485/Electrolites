@@ -1,8 +1,8 @@
 # Analytic Hessians of isolated TDA states
 
 [Roadmap G01](Electrolites_Next_Development_Plan.md) covers second
-nuclear derivatives of the total excited-state energy. The initial CPU
-implementation handles singlet and triplet CIS on an RHF reference and
+nuclear derivatives of the total excited-state energy. The CPU and
+[GPU](M3_TDA_HESSIAN_GPU.md) drivers handle singlet and triplet CIS on an RHF reference and
 TDA on a restricted Kohn–Sham reference. Use vacuum or
 [linear-response C-PCM](M3_TDA_CPCM.md). Both the electronic response
 and the integral and grid derivatives are analytic. The
@@ -67,8 +67,11 @@ shell, nonrelativistic and all electron. Supply all occupied
 and virtual orbitals. Frozen orbitals, filters on excitation symmetry,
 density fitting, ECPs, X2C, unrestricted references, embedding beyond
 LR-C-PCM, dispersion corrections, full TD/RPA and degenerate multiplets
-are outside this implementation. No GPU execution is provided by this
-Hessian path. The [gradient](M3_TRIPLET_GRAD.md) has a broader scope.
+are outside this implementation. GPU4PySCF inputs use CuPy response
+solvers, Rys integral derivatives and moving-grid contractions. See
+[device and host work](M3_TDA_HESSIAN_GPU.md) for the extra GPU
+restrictions and the host Libxc requirement. The
+[gradient](M3_TRIPLET_GRAD.md) has a broader scope.
 
 The XC code handles LDA, GGA, kinetic-energy-density meta-GGA and their
 global and erf range-separated hybrids with the original Becke partition

@@ -1,11 +1,13 @@
 # Analytic TDA gradients and Hessians with LR-C-PCM
 
-The [TDA Hessian](M3_TDA_HESSIAN.md) accepts PySCF C-PCM calculations
+The [TDA Hessian](M3_TDA_HESSIAN.md) accepts PySCF and GPU4PySCF C-PCM calculations
 in either equilibrium or non-equilibrium linear response. It differentiates
 the **total energy** of an isolated CIS or TDA state, including the
 solvated ground state. The implementation covers restricted closed-shell
 RHF and RKS, both spin sectors, fixed atomic radii and Gaussian charges
-on SWIG or ISWIG surfaces. It uses the CPU.
+on SWIG or ISWIG surfaces. The [GPU implementation](M3_TDA_HESSIAN_GPU.md)
+uses the supplied cavity and GPU4PySCF dielectric solver. The two
+libraries have different thresholds for retaining buried points.
 
 ## Example
 
