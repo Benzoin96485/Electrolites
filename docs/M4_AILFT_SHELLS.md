@@ -147,6 +147,19 @@ of the one-shell orbitals into the larger space.
 
 ## Validation
 
+**Free-ion symmetry.** For the Ni²⁺ control, ROHF selects two holes
+within the five degenerate 3d orbitals. If the orbital optimization
+starts directly from that reference, small residual splittings can
+separate members of the same term at the 1e−8 Eh grouping threshold.
+In one run the resulting fitted NEVPT2 levels split by more than
+6e−4 Eh. The test starts the full CASSCF manifold from the angular
+average of the converged Fock operator, then optimizes the orbitals
+without a symmetry constraint. With one, two, four and eight BLAS
+threads, seven repetitions each, the one-shell fitted 3d level
+spread stayed below 4.1e−14 Eh and the independent two-shell tests
+passed at the original tolerances. For molecules, angular averaging
+can erase real ligand splittings and is not part of the default driver.
+
 Run `python -m pytest tests/test_ailft_shells.py` for eleven CPU tests.
 Use `python -m pytest tests/test_ailft_shells_gpu.py` for the integral comparison
 and `python -m benchmarks.ailft_shells Ni_2p3d V_es` for the two ORCA checks.

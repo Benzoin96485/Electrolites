@@ -156,7 +156,15 @@ def test_terms_and_recovery():
 def nickel():
     mol = gto.M(atom='Ni 0 0 0', basis='def2-svp', charge=2, spin=2, verbose=0)
     mf = scf.ROHF(mol).run(conv_tol=1e-12)
-    return mf, ailft.ailft(mf, 8, soc='exact')
+    assert mf.converged
+    # The ROHF state selects two holes out of a degenerate 3d shell.
+    # Start the complete manifold optimization from angularly averaged
+    # radial orbitals so that arbitrary hole rotations cannot split terms.
+    from pyscf.scf.atom_hf import AtomSphAverageRHF
+    e, c = AtomSphAverageRHF(mol).eig(mf.get_fock(), mf.get_ovlp())
+    idx = e.argsort(kind='stable')
+    assert np.ptp(e[idx[9:14]]) < 1.e-12
+    return mf, ailft.ailft(mf, 8, soc='exact', mo_coeff=c[:, idx], conv_tol=1.e-11)
 
 
 def test_free_ion():
