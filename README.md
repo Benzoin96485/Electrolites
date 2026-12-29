@@ -396,7 +396,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [NEVPT2 densities](docs/M4_NEVPT2_DENSITY.md) | `nevpt2_density` [E] | Unrelaxed FIC and SC densities and natural orbitals |
 | [Ab initio ligand field](docs/M4_AILFT.md) | `ailft` [E] | One d or f shell, CASSCF and NEVPT2 |
 | [Two-shell ligand field and ESAILFT](docs/M4_AILFT_SHELLS.md) | `ailft_shells` [E] | Slater–Condon parameters between two shells, extended active spaces |
-| [CAS and RAS core spectra](docs/M4_CAS_XRAY.md) | `cas_xray` [E] | XAS, XES and RIXS with SOC |
+| [CAS and RAS core spectra](docs/M4_CAS_XRAY.md) | `cas_xray` [E] | XAS, XES and RIXS with SOC. [Testing the phase of both dipole factors](docs/M4_CAS_XRAY_RIXS.md) |
 | [Electric quadrupole X-ray spectra](docs/M4_CAS_XRAY_E2.md) | `cas_xray.couple`, `polarized`, `rixs` [E] | E1 and E2 with SOC, length and velocity forms, both photon legs and orientational averaging |
 
 ### Properties and analysis

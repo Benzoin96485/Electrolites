@@ -171,9 +171,10 @@ high core-hole states are not meaningful in either program. One of them is
 +19 Eh and gives a warning here. The lowest core-hole state has -0.430 Eh,
 the ground state -0.122 Eh. This lowers the first edge level by 8.4 eV.
 
-**RIXS.** ORCA writes the products
-$\sqrt{p_i}\,\langle f|D_\rho|v\rangle\langle v|D_\lambda|i\rangle$ of every
-path to `*.casscf.rixssoc`. Three observations on these files:
+**RIXS.** The expected products
+$\sqrt{p_i}\,\langle f|D_\rho|v\rangle\langle v|D_\lambda|i\rangle$ of each
+path enter the coherent sum. Three observations on the ORCA 7.0.0
+`*.casscf.rixssoc` files follow.
 
 1. The real part of the xx product stands in the place of its imaginary
    part, for every path in both files. Each product of two dipole vectors
@@ -189,10 +190,15 @@ path to `*.casscf.rixssoc`. Three observations on these files:
    total maps (0.4 eV core-hole width, sum over each final level) therefore
    differ by up to 15% and 0.6% of the peak. In a second NH₂ run with
    almost the same orbitals the imaginary part was 0.03, although the levels
-   and strengths agreed. The products thus seem to depend on the arbitrary
-   phases of the eigenvectors. A missing complex conjugation of one dipole
-   leg would do this, and gives violations of the same size for Ti when put
-   into this module on purpose. This is likely, but not proven.
+   and strengths agreed.
+
+The [absorption-vector check](M4_CAS_XRAY_RIXS.md) now isolates the phase
+dependence. Extract the absorption factor from the property file of
+each run and conjugate just that factor in the restored products.
+On the eight incident energies used here, the largest level errors
+relative to the peak fall from 0.15296 to below 3.7e−8 for Ti and
+from 0.005800 to below 2.1e−10 for NH₂. This is a diagnostic on the
+exported data. The native amplitude definition is unchanged.
 
 The plots of `orca_mapspc` were not compared.
 

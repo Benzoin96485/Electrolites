@@ -3151,9 +3151,18 @@ state and leave the source of the difference open.
   the SOC file repeats the real xx component in the imaginary slot.
   Restoring xx from the rank-one condition gives individual pathway
   strengths within 1.92e−8 of peak. The L-edge map then agrees to
-  2.17e−7 of peak, whereas the Kα map still differs by 3.27%. Relative
-  phases between paths remain unresolved. Quadrupole scattering has
-  independent amplitude tests only.
+  2.17e−7 of peak. For the Kα map the remaining difference is 3.27%.
+* A [separate check of the two dipole factors](M4_CAS_XRAY_RIXS.md)
+  uses the SOC absorption vector in the property file of the same
+  ORCA run. Conjugating this factor after recovering xx reduces the
+  Mn Kα error below 6.2e−8 across five active-orbital rotations
+  including the identity. The printed singlet coefficients provide
+  an independent check. In Ti L-edge and NH₂ K-edge spectra the
+  relative imaginary parts of the time-reversal Gram matrices
+  fall from 0.32 and 0.048 to below 5.1e−11. The eight-energy
+  level comparisons improve from 15.30% and 0.580% to below 3.7e−8
+  and 2.1e−10 of peak. This supports a missing conjugation in the
+  exported products. It does not test downstream readers or E2 scattering.
 
 ## Single-ion magnetic relaxation
 

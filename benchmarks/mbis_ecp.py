@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from benchmarks import hirshfeld_heavy as heavy
+from benchmarks._orca_property import read_array
 
 
 DATA = Path(__file__).with_name('data') / 'mbis_ecp_orca7.json'
@@ -61,28 +62,6 @@ def deck(name, acc, threshold, field, group=None):
     return inp
 
 
-def _table(block, tag, n, size):
-    """ORCA property arrays print in panels of up to eight columns."""
-    lines = iter(block.split('&'+tag+' ')[1].splitlines()[1:])
-    result = np.zeros((n, size))
-    first = 0
-    while first < size:
-        cols = [int(x) for x in next(lines).split()]
-        if not cols or cols != list(range(first, first+len(cols))):
-            raise ValueError(f'invalid {tag} columns')
-        if next(lines).strip():
-            raise ValueError(f'malformed {tag} array')
-        for i in range(n):
-            row = next(lines).split()
-            if int(row[0]) != i or len(row) != len(cols)+1:
-                raise ValueError(f'invalid {tag} row')
-            result[i, cols] = [float(v) for v in row[1:]]
-        first += len(cols)
-    if not np.isfinite(result).all():
-        raise ValueError(f'nonfinite {tag} array')
-    return result[:, 0] if size == 1 else result
-
-
 def read(folder, name):
     """Check termination, charge sums and the electron trace of the MOs."""
     h = heavy.read(folder, name)
@@ -97,9 +76,9 @@ def read(folder, name):
     for key, tag in [('charges', 'AtomicCharges'), ('spin', 'AtomicSpin'),
                      ('valence_population', 'NPOPVAL'), ('valence_width', 'SIGMAVAL'),
                      ('radial3', 'ThirdRadialMoment')]:
-        data[key] = _table(block, tag, mol.natm, 1).tolist()
+        data[key] = read_array(block, tag, mol.natm, 1).tolist()
     for key, labels in AXES.items():
-        data[key] = _table(block, 'Atomic'+key.title(), mol.natm, len(labels.split())).tolist()
+        data[key] = read_array(block, 'Atomic'+key.title(), mol.natm, len(labels.split())).tolist()
     alpha, beta = float(scalar('DENSA')), float(scalar('DENSB'))
     np.testing.assert_allclose([mol.atom_charges().sum()-sum(data['charges']), sum(data['spin'])],
                                [alpha+beta, alpha-beta], atol=5e-9, rtol=0.)

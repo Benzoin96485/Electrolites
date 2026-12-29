@@ -378,10 +378,13 @@ within $2.2\times10^{-13}$ of the peak amplitude.
 | Mn Kα | 20 × 60 | 2.81e-9 | 0.06358 | 0.03273 |
 | Mn L | 60 × 20 | 1.92e-8 | 0.01713 | 2.17e-7 |
 
-Errors are maximum absolute deviations divided by the peak. The Kα
-interference discrepancy remains after repairing xx. Path strengths
-alone cannot establish the relative complex phases across intermediate
-levels. No phase adjustment enters the implementation. The ORCA files
+Errors are maximum absolute deviations divided by the peak. Repairing xx
+leaves a Kα interference discrepancy. The [two-factor check](M4_CAS_XRAY_RIXS.md)
+extracts the absorption vector from the same ORCA run. Conjugating
+this factor in the restored paths reduces the Kα map error to below
+6.2e−8 in five choices of active orbitals. Independently inferring
+the phase from three spin-free singlets gives errors below 6.7e−8.
+No phase adjustment enters the native calculation. The ORCA files
 do not validate E2 scattering. The E2 tests independently sum the
 complex Cartesian photon amplitudes on the full frequency grid. They
 use a Lebedev sphere with ten axial twists for the powder average,
