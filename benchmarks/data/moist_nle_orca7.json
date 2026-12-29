@@ -1,0 +1,57 @@
+{
+  "na_default_110": {
+    "energy": -161.681244451137,
+    "model": -0.06781467885513,
+    "orbital_gradient": 1.4499e-06
+  },
+  "na_fixed_110": {
+    "energy": -161.681244453127,
+    "model": -0.06781468084474,
+    "orbital_gradient": 1.4499e-06
+  },
+  "na_local_110": {
+    "energy": -161.709326905397,
+    "model": -0.09589709438183,
+    "orbital_gradient": 1.4282e-06
+  },
+  "na_fixed_194": {
+    "energy": -161.681254489948,
+    "model": -0.06782471668512,
+    "orbital_gradient": 1.4495e-06
+  },
+  "na_default_590": {
+    "energy": -161.6812642772,
+    "model": -0.06783450309216,
+    "orbital_gradient": 1.4491e-06
+  },
+  "na_fixed_590": {
+    "energy": -161.681264279187,
+    "model": -0.06783450507852,
+    "orbital_gradient": 1.4491e-06
+  },
+  "na_local_590": {
+    "energy": -161.709326824511,
+    "model": -0.09589701246057,
+    "orbital_gradient": 1.4274e-06
+  },
+  "na_fixed_1202": {
+    "energy": -161.681266933708,
+    "model": -0.06783715939076,
+    "orbital_gradient": 1.4491e-06
+  },
+  "water_default_110": {
+    "energy": -75.964479675874,
+    "model": -0.00402798930857,
+    "orbital_gradient": 1.5517e-06
+  },
+  "water_fixed_110": {
+    "energy": -75.964479676291,
+    "model": -0.00402798975575,
+    "orbital_gradient": 1.5517e-06
+  },
+  "water_local_110": {
+    "energy": -75.970801777493,
+    "model": -0.01119462305577,
+    "orbital_gradient": 5.1305e-06
+  }
+}
