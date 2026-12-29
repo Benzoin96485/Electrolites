@@ -172,6 +172,12 @@ Treat the model as a diagnostic for these ORCA 7.0.0 inputs. It does
 not justify altering TDA results, applying a universal correction or
 extrapolating to other versions.
 
+An [independent vacuum reconstruction](M3_TRIPLET_VACUUM_REFERENCE.md)
+uses RHF orbitals and four-index integrals. It resolves the displaced
+eigenproblems without the archived excitation vectors. It obtains the
+coefficient of the overlap term by differentiating a fixed-amplitude
+metric, providing a separate test of the two energy choices.
+
 ## Running the checks
 
 The replay below needs only the archived inputs and numerical data.

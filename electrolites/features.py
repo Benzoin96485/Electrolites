@@ -404,7 +404,7 @@ register('excited_population', 'excited_population',
 register('triplet_grad', 'triplet_grad',
          doc='[roadmap G02] Analytic triplet TDA and TDHF/TDDFT gradients '
              'from conventional molecular RHF/RKS on CPU or GPU, including '
-             'the motion of KS quadrature points and weights.')
+             'moving grids, LR-C-PCM and cavity derivatives.')
 
 register('cis_d', 'cis_d',
          doc='[roadmap G05] Spin-resolved RI-CIS(D) excitation energies '

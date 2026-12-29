@@ -7,6 +7,36 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## Higher triplet gradients in full TDHF and TDDFT
+
+For asymmetric water in vacuum, ORCA gives −0.073204652 Eh/bohr for
+the T₂ oxygen y gradient. Its own two-step extrapolated energy derivative
+is −0.087580656. A [separate RHF integral reconstruction](M3_TRIPLET_VACUUM_REFERENCE.md)
+gives −0.087580640. The same discrepancy occurs in H₂S and survives adding
+LR-C-PCM. The vacuum comparison eliminates the cavity as a necessary cause.
+Tracking the occupied and virtual subspaces across displacements keeps
+the states distinct. The first triplet and TDA controls agree on the
+tested water axis within 2.82e−7 Eh/bohr.
+
+The [archived displacements and hypothesis tests](M3_TRIPLET_CPCM_ORCA.md)
+include a prediction for T₄ made from the amplitudes of an earlier T₂
+calculation. In a full-response record the excitation energy occurs twice,
+once each for X+Y and X−Y. Substituting the energy at one-based index
+`ceil(k/2)` for that of state `k` in the overlap derivative predicts the
+observed signed errors for the T₄ vectors in water (vacuum and C-PCM)
+and H₂S (vacuum) to within 2.73e−7 Eh/bohr. Using the previous state
+instead leaves 0.00789 to 0.0221 Eh/bohr. For water PBE0/C-PCM the two
+tested y components agree with the repeated-energy prediction within
+5.81e−6 Eh/bohr. The results support a numerical hypothesis for these
+inputs. Which quantity the program uses internally remains unknown.
+
+Run `python -m benchmarks.triplet_cpcm_orca` and
+`python -m benchmarks.triplet_vacuum_reference --full` from the source
+tree. [Electrolites gradients](M3_TRIPLET_CPCM.md) use the energy of
+the requested state throughout. An independent control in the same guide
+isolates the response of a spin-cancelled transition charge in
+GPU4PySCF 1.8.1.
+
 ## Core PNO-ROCIS
 
 **Assessment.** The printed PNO populations in ORCA 7.0.0 and the
