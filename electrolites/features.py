@@ -442,6 +442,10 @@ register('excited_population', 'excited_population',
              'Löwdin and Hirshfeld partitions. Optional orbital relaxation '
              'for conventional RHF/RKS and UHF/UKS on CPU or GPU.')
 
+register('utd_cpcm', 'utd_cpcm',
+         doc='[G15] Spin-conserving UHF/UKS LR-C-PCM gradients and relaxed '
+             'charge and spin densities for TDA and full TDHF/TDDFT')
+
 register('td_cpcm', 'td_cpcm',
          doc='[G01, G02, G15] Restricted singlet and triplet LR-C-PCM gradients '
              'and relaxed densities with TDA or full TDHF/TDDFT on CPU or GPU.')
