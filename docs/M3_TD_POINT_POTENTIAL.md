@@ -5,6 +5,8 @@ solute potential evaluated at each surface center. The cavity still
 carries Gaussian surface charges. Ordinary `mf.PCM()` calculations
 continue to use the native Gaussian integrals. Each driver owns its
 choice, so both models can be used in the same process.
+For a scalar core with ground-state EFG, hyperfine and contact probes
+use [the scalar driver](M6_SCALAR_POINT_POTENTIAL.md).
 
 ## Example
 
