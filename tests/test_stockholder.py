@@ -149,9 +149,9 @@ def test_unconverged_reference_and_explicit_density(water):
         stockholder.mbis(water, grids=bad)
 
 
-def test_decline_ecp_and_cartesian():
+def test_unconverged_ecp_and_unsupported_cartesian():
     mol = gto.M(atom='Cu 0 0 0', basis='lanl2dz', ecp='lanl2dz', spin=1, verbose=0)
-    with pytest.raises(NotImplementedError, match='all-electron'):
+    with pytest.raises(ValueError, match='converge'):
         stockholder.mbis(scf.UHF(mol))
     mol = gto.M(atom='He 0 0 0', basis='cc-pvdz', cart=True, verbose=0)
     with pytest.raises(NotImplementedError, match='spherical'):

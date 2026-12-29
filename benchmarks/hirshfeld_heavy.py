@@ -45,9 +45,13 @@ CASES = {
 }
 CASES.update({k+'-tight': CASES[k] for k in ('srf', 'baf', 'lao')})
 
+# Additional all-electron symmetry controls for benchmarks.mbis_ecp.
+SYSTEMS = {**CASES, 'n2': (0, 1, 'N 0 0 0; N 0 0 2.08'),
+           'cl2': (0, 1, 'Cl 0 0 0; Cl 0 0 3.76')}
+
 
 def molecule(name):
-    q, mult, xyz = CASES[name]
+    q, mult, xyz = SYSTEMS[name]
     ae = name.endswith('-ae')
     basis = 'dzp-dkh' if ae else 'def2-svp'
     ecp = {} if ae else {a.split()[0]: basis for a in xyz.split(';')
@@ -58,7 +62,7 @@ def molecule(name):
 
 def deck(name, accuracy=7.5):
     mol = molecule(name)
-    q, mult, xyz = CASES[name]
+    q, mult, xyz = SYSTEMS[name]
     method = 'UHF' if mol.spin else 'RHF'
     lines = [f'! {method} def2-SVP NoRI NoCOSX VeryTightSCF Hirshfeld NoAutoStart NoSym Bohrs',
              f'%method AngularGrid 7 IntAcc {accuracy} end',
@@ -91,10 +95,11 @@ def deck(name, accuracy=7.5):
     return '\n'.join([*lines, f'* xyz {q} {mult}', *xyz.split('; '), '*', ''])
 
 
-def run(folder, exe, name, accuracy=7.5):
+def run(folder, exe, name, accuracy=7.5, *, inp=None):
     path = folder/name
     path.mkdir(parents=True, exist_ok=True)
-    inp = deck(name, accuracy)
+    if inp is None:
+        inp = deck(name, accuracy)
     fn = path/'calc.inp'
     if fn.exists() and fn.read_text() != inp:
         raise ValueError(f'input mismatch for {name}, use a fresh folder')

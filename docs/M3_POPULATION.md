@@ -28,8 +28,10 @@ updates and moment integrations use device arrays. PySCF prepares a
 common Becke grid on the CPU. A small radial table supplies the default
 Hirshfeld references. A supplied
 `grids=` object must already have coordinates in bohr and weights.
-No SCF grid is changed. [Heavy atoms and molecular ECPs](M3_HIRSHFELD_HEAVY.md)
-are supported for calibrated Hirshfeld populations. Ghost atoms, Cartesian
+No SCF grid is changed. Molecular ECPs are supported for [calibrated
+Hirshfeld populations](M3_HIRSHFELD_HEAVY.md) and [explicit-shell
+MBIS](M3_MBIS_ECP.md). Both use the effective nuclear charge and explicit
+density. MBIS requires a known closed-shell core. Ghost atoms, Cartesian
 bases, periodic cells and complex densities are outside this implementation.
 
 Each point uses the fraction of the promolecular density belonging to
@@ -56,7 +58,12 @@ checked against the grid integral before returning.
   N from the assigned density and σ from its mean radius divided by
   three. Convergence requires the largest absolute change in **both**
   shell populations and widths to fall below `tol` (default 1e-8).
-  The code raises on failure, including exhaustion of `max_cycle`.
+  If two outer shells coalesce, a second start tests whether a small,
+  diffuse shell can improve the fit. Each trial has a separate
+  `max_cycle` limit (default 5000). Only converged trials qualify. An
+  incomplete trial gives a warning if another succeeds, and total
+  failure raises. See [diagnostics and controls](M3_MBIS_ECP.md) for
+  the objective, `mbis_restart=False` and unresolved valence populations.
   The returned atomic observables use the final weights.
 
 The default `moments=True` gives full symmetric Cartesian `dipole`,
