@@ -26,6 +26,30 @@ ROUGH = {'H2': ('H 0 0 0; H 0 0 2.5', 'UHF', 0, 0),
          'FeO': ('Fe 0 0 0; O 0 0 1.62', 'UHF', 0, 4)}
 
 
+def small_reference(kind, *, fit=False, pcm=False, basis='6-31g'):
+    """A small exact or fitted SCF for independent host and device controls."""
+    charge = int(kind in ('UHF', 'UKS', 'ROHF', 'ROKS'))
+    mol = gto.M(atom=WATER, charge=charge, spin=charge, basis=basis, verbose=0)
+    if kind.endswith('KS'):
+        mf = getattr(dft, kind)(mol, xc='pbe0')
+        mf.grids.level = 0
+        mf.small_rho_cutoff = 0
+    else:
+        mf = getattr(scf, kind)(mol)
+    if fit:
+        mf = mf.density_fit()
+    if pcm:
+        mf = mf.PCM()
+        mf.with_solvent.lebedev_order = 11
+    return mf
+
+
+def tight(mf):
+    mf.run(conv_tol=1.e-12, conv_tol_grad=1.e-9)
+    assert mf.converged
+    return mf
+
+
 def reference(spec, gpu=False):
     atom, kind, q, spin = spec
     xyz = []

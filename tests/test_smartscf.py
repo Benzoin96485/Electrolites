@@ -1,38 +1,12 @@
 """Independent checks of the local orbital optimizers and their safeguards."""
 import numpy as np
 import pytest
-from pyscf import dft, gto, scf
+from pyscf import gto, scf
 from scipy.linalg import expm
 from scipy.optimize import brentq, minimize_scalar
 
+from benchmarks.smartscf import small_reference as reference, tight
 from electrolites import smartscf, trah
-
-
-def molecule(charge=0, basis='6-31g'):
-    return gto.M(atom='O 0 0 0; H 0 .8 .6; H .1 -.75 .62', charge=charge, spin=charge,
-                 basis=basis, verbose=0)
-
-
-def reference(kind, *, fit=False, pcm=False, basis='6-31g'):
-    mol = molecule(int(kind in ('UHF', 'UKS', 'ROHF', 'ROKS')), basis)
-    if kind.endswith('KS'):
-        mf = getattr(dft, kind)(mol, xc='pbe0')
-        mf.grids.level = 0
-        mf.small_rho_cutoff = 0
-    else:
-        mf = getattr(scf, kind)(mol)
-    if fit:
-        mf = mf.density_fit()
-    if pcm:
-        mf = mf.PCM()
-        mf.with_solvent.lebedev_order = 11
-    return mf
-
-
-def tight(mf):
-    mf.run(conv_tol=1.e-12, conv_tol_grad=1.e-9)
-    assert mf.converged
-    return mf
 
 
 def test_limited_history_inverse():

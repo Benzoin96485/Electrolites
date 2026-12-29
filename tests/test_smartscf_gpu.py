@@ -3,8 +3,8 @@ import numpy as np
 import pytest
 from scipy.linalg import expm
 
+from benchmarks.smartscf import small_reference as reference, tight
 from electrolites import smartscf, trah
-from test_smartscf import reference, tight
 
 cp = pytest.importorskip('cupy')
 try:
