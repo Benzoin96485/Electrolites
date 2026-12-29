@@ -2,10 +2,12 @@
 
 Use --fixed to import the ORCA orbitals from benchmarks.mbis_ecp or
 omit it to run PySCF. The optimizer fits log populations and log widths
-by direct minimization. The optional restart audit uses the conventional fit to identify merged
-components, then independently optimizes an alternative distribution.
+by direct minimization. The optional restart audit identifies merged
+components and independently optimizes an alternative distribution.
+Use --orientation to test for a common rotation of two PbO+ reports.
 """
 import argparse
+from itertools import permutations
 import json
 from pathlib import Path
 
@@ -176,14 +178,72 @@ def lao_stability(level=5, guess='minao'):
     return states
 
 
+def _moments(row):
+    """Restore full symmetric Cartesian tensors from the archive's unique entries."""
+    from benchmarks.mbis_ecp import AXES
+
+    for rank, (key, names) in enumerate(AXES.items(), start=1):
+        values = np.asarray(row[key])
+        if values.shape != (2, len(names.split())) or not np.isfinite(values).all():
+            raise ValueError(f'invalid PbO+ {key}')
+        tensor = np.empty((2,)+(3,)*rank)
+        for name, column in zip(names.split(), values.T):
+            for indices in permutations(map('xyz'.index, name)):
+                tensor[(slice(None), *indices)] = column
+        yield key, tensor
+
+
+def orientation(source, target):
+    """Predict every Cartesian moment from the Pb transverse quadrupole alone.
+
+    The molecular axis in pbop-stab is z. A second-rank transverse component
+    transforms as exp(2i*angle), so the angle is defined modulo pi. The
+    axial UHF solution has C2 symmetry about the bond.
+    """
+    a, b = dict(_moments(source)), dict(_moments(target))
+
+    def phase(moments):
+        q = moments['quadrupole'][0]
+        z = q[0, 0] - q[1, 1] + 2j*q[0, 1]
+        if abs(z) < 1e-8:
+            raise ValueError('undefined azimuth for an isotropic Pb transverse quadrupole')
+        return z
+
+    angle = .5*np.angle(phase(b)/phase(a))
+    c, s = np.cos(angle), np.sin(angle)
+    rot = np.array([[c, -s, 0.], [s, c, 0.], [0., 0., 1.]])
+    result = dict(degrees=float(np.degrees(angle)), raw={}, aligned={})
+    for key, x in a.items():
+        result['raw'][key] = float(abs(x-b[key]).max())
+        for axis in range(1, x.ndim):
+            x = np.moveaxis(np.tensordot(rot, x, axes=(1, axis)), 0, axis)
+        result['aligned'][key] = float(abs(x-b[key]).max())
+    return result
+
+
+def _pbo_report(path):
+    rows = [r for r in json.loads(path.read_text())
+            if r['group'] == 'base' and r['name'] == 'pbop-stab']
+    if len(rows) != 1:
+        raise ValueError(f'expected one base/pbop-stab record in {path}')
+    return rows[0]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fixed', type=Path, help='MBIS archive directory')
     parser.add_argument('--level', type=int, default=5)
     parser.add_argument('--stability', action='store_true', help='also inspect LaO UKS solutions')
     parser.add_argument('--restarts', action='store_true', help='audit coalesced primary fits only')
+    parser.add_argument('--orientation', nargs=2, type=Path, metavar=('SOURCE', 'TARGET'),
+                        help='compare stable PbO+ moments from two mbis_ecp reports')
     args = parser.parse_args()
     root = args.fixed
+    if args.orientation:
+        if root or args.stability or args.restarts:
+            parser.error('--orientation reads two reports and runs separately')
+        print(json.dumps(orientation(*map(_pbo_report, args.orientation)), indent=2))
+        return
     if args.restarts:
         if root is None:
             parser.error('--restarts requires --fixed')

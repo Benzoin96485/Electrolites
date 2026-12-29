@@ -286,3 +286,26 @@ def test_pbe_density_with_two_distinct_minima():
     assert not new['valence_coalesced'][0]
     assert base['mbis_objective']-new['mbis_objective'] > .04
     assert abs(base['charges'][0]-new['charges'][0]) > .015
+
+
+def test_orientation_uses_one_azimuth_for_both_atoms_and_all_ranks():
+    def moments(xyz):
+        return {key: np.column_stack([np.prod(xyz[:, list(map('xyz'.index, label))], axis=1)
+                                      for label in labels.split()])
+                for key, labels in mbis_ecp.AXES.items()}
+
+    xyz = np.array([[.2, -.8, .4], [-1.2, .2, .1]])
+    c, s = np.cos(.8), np.sin(.8)
+    a = moments(xyz)
+    b = moments(xyz @ np.array([[c, s, 0], [-s, c, 0], [0, 0, 1]]))
+    audit = mbis_audit.orientation(a, b)
+    assert_allclose(audit['degrees'], np.degrees(.8), atol=1e-13)
+    assert min(audit['raw'].values()) > .1
+    assert max(audit['aligned'].values()) < 1e-14
+    # A discrepancy on O must survive the rotation fitted on Pb.
+    b['octupole'][1, -1] += .3
+    assert_allclose(mbis_audit.orientation(a, b)['aligned']['octupole'], .3, atol=1e-14)
+    with pytest.raises(ValueError, match='undefined azimuth'):
+        mbis_audit.orientation(a, moments(np.zeros_like(xyz)))
+    with pytest.raises(ValueError, match='invalid PbO'):
+        mbis_audit.orientation(a, dict(b, dipole=np.zeros(2)))

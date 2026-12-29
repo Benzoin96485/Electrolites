@@ -267,6 +267,33 @@ charge here is 0.655829 e. Level 7 also confirms the two states. In
 state occurs in the ORCA calculation. Both examples require checking
 the electronic state before comparing partitions.
 
+### Azimuth of the stable PbO⁺ state
+
+Even after finding the lower HF state, compare the tensors in matching
+frames. The two nuclei lie on the z axis. The lower UHF density breaks
+axial symmetry, and independent calculations can choose different
+azimuths. This makes component-by-component comparisons sensitive even
+to the numerical libraries or thread count.
+
+Determine a single rotation from the Pb transverse quadrupole. Define
+$u = Q_{xx}-Q_{yy}+2i Q_{xy}$. Half the phase of $u_2/u_1$ gives the
+angle about z modulo 180°. The density has twofold symmetry about this
+axis. Apply the same rotation to **every** Cartesian index of both sites'
+dipole, quadrupole and octupole. The comparison below uses MBIS here
+throughout. Each entry is the maximum absolute component difference
+over both atoms in atomic units.
+
+| Compared stable densities | Angle | Raw quadrupole | Aligned quadrupole | Raw octupole | Aligned octupole |
+|---|---:|---:|---:|---:|---:|
+| Two PySCF runs | 37.896° | 0.49813 | 7.74e−9 | 0.25718 | 7.40e−10 |
+| PySCF and ORCA export | −43.087° | 0.55004 | 1.34e−7 | 0.28398 | 2.72e−7 |
+
+Angles are run dependent. In the second pair the largest dipole
+difference was 1.58e−8. Neither the oxygen moments nor any octupole
+entered the choice of angle. This diagnostic leaves all raw results
+unchanged. The original unstable state has an isotropic transverse
+quadrupole and cannot be related to these solutions by such a rotation.
+
 ### DFT grid effect in HgCl₂
 
 Each row uses a fresh ORCA SCF calculation. The two right-hand columns
@@ -308,6 +335,7 @@ python -m benchmarks.mbis_ecp --fixed "$SCRATCH/mbis" --level 5 --tol 1e-10 \
 python -m benchmarks.mbis_ecp --fixed "$SCRATCH/mbis" --level 5 --tol 1e-10 \
     --gpu --report "$SCRATCH/mbis-gpu.json"
 python -m benchmarks.mbis_ecp --level 5 --tol 1e-10 --report "$SCRATCH/mbis-scf.json"
+python -m benchmarks.mbis_audit --orientation "$SCRATCH/mbis-scf.json" "$SCRATCH/mbis-cpu.json"
 python -m benchmarks.mbis_audit --fixed "$SCRATCH/mbis" --level 5 --stability
 python -m benchmarks.mbis_audit --fixed "$SCRATCH/mbis" --level 5 --restarts
 python -m pytest -q tests/test_mbis_ecp.py tests/test_mbis_ecp_gpu.py
