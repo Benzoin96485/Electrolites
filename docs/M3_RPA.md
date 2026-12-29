@@ -88,7 +88,8 @@ with the derivative of F, the overlap term, and
 $\Gamma\cdot(ia|P)^x-\frac12\,c^T\Gamma\cdot V^x$ with $c=(ia|Q)V^{-1}$.
 
 `grid_response=True` moves the Kohn-Sham grid points and weights with the
-atoms (host only). Without it the gradient has the error of the finite grid,
+atoms on CPU and on [supported device grids](M3_RPA_GRID.md).
+Without it the gradient has the error of the finite grid,
 1e-6 to 1e-5 Eh/Bohr for the coarse level-1 grid of the tests.
 
 ## σ-functionals
@@ -113,8 +114,10 @@ is 3e-6 Eh. The published functionals use 50 points with x0 = 2.5.
 
 - RHF, RKS, UHF and UKS with integer occupations and real orbitals. LDA, GGA,
   meta-GGA, global and range-separated hybrids. Exact or fitted J and K.
-- Not supported, with an error: ROHF/ROKS, frozen virtual orbitals, fractional
-  occupations, solvent models, periodic systems, and references without a
+- [Equilibrium PCM and SMD](M3_RPA_PCM.md) include reference-field
+  response, relaxed solute densities and analytic nuclear gradients.
+- The solver rejects ROHF/ROKS, frozen virtual orbitals, fractional
+  occupations, periodic systems and references without a
   positive gap. Densities and gradients also exclude nonlocal (VV10)
   functionals. Host gradients exclude fitted range-separated references.
 - Dispersion corrections of the reference are not part of the energy.
@@ -184,9 +187,11 @@ for the σ-functionals. The columns are our value minus the ORCA value in a.u.
 - **Kohn-Sham dipoles.** For water PBE the field derivative of ORCA's own
   total energy is 0.72326228 along z (four fields, ±0.001 and ±0.002). Ours is
   0.72326227 and ORCA's analytic value is 0.72326392. The difference is thus
-  in ORCA's analytic density. It appears only for Kohn-Sham references. ORCA
-  uses a separate grid for its response equations, which is a plausible cause.
-  We did not establish it: `Z_GridXC 3` left the ORCA values unchanged.
+  visible in ORCA's own analytic and finite-field results. Changing only
+  `Z_GridXC` to 7 and `Z_IntAccXC` to 8 leaves the printed energy
+  unchanged and gives 0.723262276, within 7e−9 a.u. of the four-field
+  result at steps 0.0005 and 0.001. The [grid controls](M3_RPA_PCM.md#scf-and-response-grids)
+  also test TPSS_W1 in vacuum and both solvents.
 - **Z-vector tolerance.** The table uses `Z_Tol 1e-9`. The ORCA default gives
   dipole differences up to 1.6e-5.
 - **Frozen core.** ORCA correlates all electrons in RPA. `FrozenCore
@@ -195,15 +200,16 @@ for the σ-functionals. The columns are our value minus the ORCA value in a.u.
 - **Printed energy.** For σ-functionals the ORCA line "RPA-correlation
   energy" is the dRPA part. The total includes the correction.
 
-Not compared: solvent models, the minimax grids of ORCA, and larger molecules.
+For comparisons in solution see [the PCM archive](M3_RPA_PCM.md).
+ORCA's minimax grids and larger solvated molecules remain untested.
 
 ## Not covered
 
-- Solvation and the self-consistent (OEP) RPA.
+- A field iterated against the correlated density and self-consistent (OEP) RPA.
 - Transition metals and molecules larger than formaldehyde were not tested for
   densities and gradients. The largest energy test is glycine.
-- One-electron references run on the host only, because PySCF cannot convert
-  them to the device.
+- PySCF's one-electron `HF1e` shortcut cannot be converted to the device
+  and bypasses solvation. Use the full UHF class for a solvated H atom.
 
 ## Sources
 

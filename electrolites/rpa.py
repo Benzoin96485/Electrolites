@@ -850,6 +850,9 @@ class RPA(lib.StreamObject):
         if 'energy_nuc' in vars(self._scf):
             raise NotImplementedError('RPA gradient: modified nuclear energy')
         ks, hyb = _exchange(self._scf)
+        if grid_response and ks and hasattr(self._scf.mo_coeff[0], '__cuda_array_interface__'):
+            from ._rpa_grid import check
+            check(self._scf)
         w = self._derivative()
 
         def aux(basis):

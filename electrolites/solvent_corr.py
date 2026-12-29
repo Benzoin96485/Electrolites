@@ -168,6 +168,11 @@ class MP2(rpa.RPA):
 
     e_ref = property(lambda self: self.e_hf)
 
+    def reset(self, mol=None):
+        super().reset(mol)
+        self.e_os = self.e_ss = None
+        return self
+
     def kernel(self):
         """Scaled correlation energy; also sets e_ref and e_tot."""
         w = self._prepare()
@@ -224,8 +229,11 @@ class MP2(rpa.RPA):
     plasmon_energy = quadrature_report
 
     def gradient(self, grid_response=False):
-        """Nuclear gradient of e_tot, (natm, 3) in Eh/Bohr. grid_response (host
-        only) includes the motion of the KS quadrature grid."""
+        """Nuclear gradient of e_tot, (natm, 3) in Eh/Bohr.
+
+        grid_response includes the motion of the KS quadrature grid.
+        The cavity follows the nuclei independently of this option.
+        """
         de = super().gradient(grid_response)
         g = self._scf.nuc_grad_method()
         g.verbose = 0

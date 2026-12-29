@@ -1,5 +1,6 @@
 """RPA moving grids on CUDA. See docs/M3_RPA_GRID.md for the longer runs."""
 import inspect
+from importlib import import_module
 
 import numpy as np
 import pytest
@@ -13,11 +14,9 @@ try:
         pytest.skip('GPU required', allow_module_level=True)
 except cp.cuda.runtime.CUDARuntimeError:
     pytest.skip('GPU required', allow_module_level=True)
-pytest.importorskip('gpu4pyscf')
-
-from gpu4pyscf import dft as gdft
-from gpu4pyscf.dft import gen_grid
-from electrolites import _rpa_grid
+gdft = pytest.importorskip('gpu4pyscf.dft')
+gen_grid = import_module('gpu4pyscf.dft.gen_grid')
+_rpa_grid = import_module('electrolites._rpa_grid')
 
 
 WATER = 'O 0 0 .05; H 0 -.757 .587; H .1 .79 .55'

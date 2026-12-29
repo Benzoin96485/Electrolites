@@ -147,3 +147,51 @@ def test_matched_orca_cavity(key):
         assert abs(errors['dielectric']) < 1.e-8
         assert abs(errors['dipole']).max() < 3.e-8
         assert abs(errors['gradient']).max() < 2.e-8
+
+
+def test_smd_double_hybrid_reuses_parent_only_once():
+    from pyscf import gto
+    from pyscf.solvent import smd
+
+    mol = gto.M(atom='H 0 0 0; F 0 0 .95', basis='6-31g', verbose=0)
+    pcm = smd.SMD(mol)
+    pcm.solvent = 'water'
+    dh = solvent_corr.double_hybrid(mol, solvent=pcm, grid_level=1, ri_auxbasis=AUX).run()
+    assert dh.field.e_cds != 0.
+    assert dh._solvent_ref.with_solvent is pcm
+    assert abs(dh.e_tot - dh._solvent_ref.e_tot - dh.e_os - dh.e_ss) < 1.e-11
+    old = dh.field
+    assert dh.reset() is dh and dh.field is not old
+    assert dh.e_os is dh.e_ss is dh.e_corr is dh.e_ref is None
+
+
+@pytest.mark.parametrize('name', ['water TPSS_W1', 'water PBE'])
+def test_orca_grid_controls(name):
+    """Each response grid controls the derivative of the same SCF energy."""
+    from benchmarks import rpa_pcm_grid as grid
+
+    jobs = list(grid.decks(name))
+    assert len(jobs) == len({(key, tag) for key, tag, _ in jobs}) == 89
+    assert len({inp for _, _, inp in jobs}) == len(jobs)
+    for model in grid.SOLVENTS:
+        a, b, c, d = [grid.inputs(model, tag, name) for tag in grid.GRIDS]
+        assert a['e_tot'] == c['e_tot']
+        assert b['e_tot'] == d['e_tot']
+        assert a['e_tot'] != b['e_tot']
+
+        def slope(record, key, h):
+            vals = [record[key+str(j)] for j in grid.STEPS]
+            return grid.d4(vals, h)
+
+        default = -slope(a, 'f', grid.F)
+        refined = -slope(d, 'f', grid.F)
+        assert abs(default - a['dipole'][2]) > 1.e-6
+        assert abs(default - c['dipole'][2]) < 6.e-8
+        assert abs(refined - d['dipole'][2]) < 6.e-8
+        assert abs(slope(d, 'h', grid.H) - d['gradient'][5]) < 5.e-8
+        if model == 'smd':
+            assert abs(slope(d, 's', grid.SMALL) - d['gradient'][2]) < 1.e-7
+        else:
+            assert abs(slope(d, 'z', grid.H) - d['gradient'][2]) < 1.e-7
+        if name == 'water TPSS_W1':
+            assert abs(slope(a, 'h', grid.H) - a['gradient'][5]) > 1.e-5

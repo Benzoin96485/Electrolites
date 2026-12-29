@@ -73,7 +73,14 @@ def reference(c, *, gpu=False, step=0., field=0., basis='6-31g', level=1):
         mf.get_hcore = lambda *args: h
         mf.energy_nuc = lambda: v
     mf.set(conv_tol=1.e-12, conv_tol_grad=1.e-8, direct_scf_tol=1.e-13, max_cycle=150)
-    mf.kernel()
+    if gpu:
+        # Each displacement uses a fresh, full precision Fock build. In a
+        # tight energy difference an accumulated SCF error can dominate h^4.
+        from electrolites.scf_recovery import strict_builds
+        with strict_builds(mf, full_fock=True):
+            mf.kernel()
+    else:
+        mf.kernel()
     if not mf.converged:
         raise RuntimeError(f'parent SCF failed for {c}')
     return mf

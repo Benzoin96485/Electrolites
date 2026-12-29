@@ -24,12 +24,14 @@ print(dh.e_tot, dh.make_rdm1(), dh.gradient(grid_response=True))
 
 Supported references are conventional or density-fitted RHF/UHF
 and RKS/UKS on the CPU or GPU. The PCM choices are C-PCM, COSMO,
-IEF-PCM and SS(V)PE. Use the solvent object of the same backend
+IEF-PCM and SS(V)PE. [SMD](M3_RPA_PCM.md) adds its density-independent
+CDS term once to the energy and gradient. Use the solvent object of the same backend
 as the SCF. Frozen fields and open-shell restricted references are
 unsupported. PySCF's one-electron shortcut bypasses the solvent,
 so use `scf.uhf.UHF(mol)` explicitly for a one-electron reference.
 For a GPU double hybrid pass `gpu=True`. Moving the KS quadrature
-grid in a nuclear gradient is available on CPU.
+grid in a nuclear gradient is available on CPU and for
+[supported GPU grids](M3_RPA_GRID.md) with `grid_response=True`.
 
 The MP2 driver accepts `c_os` and `c_ss` and optionally one
 [regularizer](M3_OOMP2.md), `kappa`, `sigma` or `sigma2`.
@@ -40,11 +42,12 @@ original solvated KS object and the `double_hybrid` option.
 
 ## Reference field and derivatives
 
-Write the linear continuum energy for the spin-summed AO density
+Write the electrostatic part of the linear continuum energy for the spin-summed AO density
 $D$ as $G[D]=\tfrac12\varphi[D]^TQ\varphi[D]$. Here $Q$ is the
 symmetrized surface response and $\varphi$ includes the nuclear
 and electronic potentials. The density derivative $V[D]$ satisfies
-$V[D+P]=V[D]+B[P]$ with a linear operator $B$.
+$V[D+P]=V[D]+B[P]$ with a linear operator $B$. For SMD, the
+following formulas use $G$ including CDS. Its density derivative vanishes.
 
 The reference determinant has density $D_0$. We use the MP2
 perturbation-to-energy scheme (PTE) in [Mewes, Herbert and Dreuw,

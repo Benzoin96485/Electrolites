@@ -167,6 +167,19 @@ def replay(names, models):
             print(f'{name:15s} {model:5s}', ' '.join(
                 f'{k}={v:.2e}' if v.ndim == 0 else f'{k}={abs(v).max():.2e}'
                 for k, v in diffs.items()), flush=True)
+            # Reproduce the default-grid archive, including known response
+            # grid differences. Tighter comparisons are in rpa_pcm_grid.
+            if name.endswith(' HF'):
+                e, g, mu = 1.e-8, 2.e-8, 3.e-8
+            elif CASES[name][2] is None:
+                e, g, mu = 2.e-8, 1.e-6, 4.e-6
+            else:
+                e, g, mu = 4.e-7, 1.5e-5, 1.e-5
+            limits = dict(e_tot=e, e_hf=8.e-8, e_corr=4.e-7, gradient=g, dipole=mu,
+                          e_cds=2.e-9, area=3.e-6, dielectric=6.e-8, cds_gradient=4.e-9)
+            for key, delta in diffs.items():
+                np.testing.assert_allclose(delta, 0., rtol=0, atol=limits[key],
+                                           err_msg=f'{name} {model} {key}')
 
 
 if __name__ == '__main__':

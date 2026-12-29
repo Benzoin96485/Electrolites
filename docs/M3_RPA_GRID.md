@@ -250,5 +250,6 @@ GPU settings on that same dense grid.
 
 In these four comparisons the maximum grid correction is at most 1.3%
 of the maximum difference from ORCA. Switching on grid motion on this
-dense grid cannot account for the earlier discrepancies. The controls
-do not isolate ORCA's internal quadrature or response equations.
+dense grid cannot account for the earlier discrepancies. These four controls hold ORCA's settings fixed.
+An independent [SCF and response grid comparison](M3_RPA_PCM.md#scf-and-response-grids)
+tests ORCA's reported derivatives against its own displaced energies.
