@@ -1,7 +1,7 @@
 """Electric field gradients and first-order hyperfine couplings (Fermi
 contact and spin dipolar) on the GPU (roadmap M1, first queue item 5).
 
-Both are one-electron expectation values at the nuclei, of the total and of
+Both nonrelativistic properties are one-electron expectation values of the total and of
 the spin density, and come from one device integral: GPU4PySCF's
 ``int1e_grids_ipip2`` contracted with a density gives, at every nucleus
 ``K`` at once, ``M_ab(K) = sum P_{mu nu} <mu| d_a d_b 1/|r - R_K| |nu>``
@@ -34,6 +34,7 @@ Conventions (the same as pyscf-properties ``prop.efg`` / ``prop.hfc``):
   A_iso I`` (spin dipolar) and ``A`` itself; ``g_N`` of the default isotope
   of ``pyscf.data.nucprop.ISOTOPE_GYRO`` unless given.  No spin-orbit
   (PSO) term: second-order SOC contributions are a separate deliverable.
+  With scalar_rel, the hyperfine operators instead come from magnetic_pc.
 
     from electrolites import efg_hfc
     efg_hfc.efg(mf)          # every atom
@@ -185,7 +186,8 @@ def _hyperfine_site(mol, k, g_factors):
     return iso, g_n, fac * g_n
 
 
-def hfc(mf, atoms=None, dm=None, g_factors=None, verbose=None):
+def hfc(mf, atoms=None, dm=None, g_factors=None, verbose=None, *,
+        picture_change=None, magnetization='charge'):
     """Fermi-contact and spin-dipolar hyperfine tensors (MHz) at the listed
     nuclei of an open-shell (UHF/UKS/ROHF/ROKS) ``mf``.
 
@@ -193,32 +195,59 @@ def hfc(mf, atoms=None, dm=None, g_factors=None, verbose=None):
     list of dicts: ``atom``, ``symbol``, ``isotope``, ``g_N``, ``A``,
     ``A_iso`` (FC), ``A_dip`` (SD, traceless), ``principal_dip`` and
     ``rho_spin`` (spin density at the nucleus, a.u.).
+
+    With ``scalar_rel.scalar_relativistic`` use the picture-changed nuclear
+    dipole operator. See ``magnetic_pc.magnetic_operators`` for options.
+    ``A_iso`` and ``A_dip`` are the isotropic and symmetric traceless
+    projections of the combined spin term. The remainder is ``A_antisym``.
+    ``rho_spin`` is the bare spin density averaged over the magnetization,
+    not a density inferred from the relativistic isotropic coupling.
     """
     mol = mf.mol
-    if hasattr(getattr(mf, 'with_x2c', None), 'field_gradient'):
-        raise NotImplementedError('hyperfine operators have no DKH/ZORA/X2C picture change')
-    if mol.spin == 0:
+    if mol.spin <= 0:
         raise ValueError('hyperfine couplings need an open-shell state '
                          '(mol.spin > 0)')
     atoms = _atoms(mol, atoms)
-    if dm is None:
-        dm = mf.make_rdm1()
-    if dm.ndim != 3:
-        raise ValueError('hfc needs the alpha and beta densities')
-    ms = field_gradient_integrals(mol, dm[0] - dm[1], atoms)
+    scalar = getattr(mf, 'with_x2c', None)
+    if scalar is not None:
+        from electrolites._population import host, spin_dm
+        from electrolites.magnetic_pc import _Magnetic
+        from electrolites.scalar_rel import ScalarHelper
+        if not isinstance(scalar, ScalarHelper) or scalar.mol is not mol:
+            raise NotImplementedError('use scalar_rel.scalar_relativistic '
+                                      'for magnetic picture change')
+        xp, d = spin_dm(mf, dm)
+        spin = d[0] - d[1]
+        spin = scalar.xp.asarray(host(spin) if xp is not scalar.xp else spin)
+        op = _Magnetic(scalar, picture_change)
+    else:
+        if picture_change not in (None, 0) or magnetization != 'charge':
+            raise ValueError('use scalar_rel.scalar_relativistic for magnetic operator options')
+        if dm is None:
+            dm = mf.make_rdm1()
+        if dm.ndim != 3:
+            raise ValueError('hfc needs the alpha and beta densities')
+        ms = field_gradient_integrals(mol, dm[0] - dm[1], atoms)
     log = logger.new_logger(mf, verbose)
     out = []
-    for k, mk in zip(atoms, ms):
+    for i, k in enumerate(atoms):
+        if scalar is not None:
+            f, rho, zeta = op.site(k, magnetization, spin_dm=spin)
+        else:
+            mk = ms[i]
+            f = mk - np.eye(3) * np.trace(mk)
+            rho = -np.trace(mk) / (4 * np.pi)
         symb = mol.atom_pure_symbol(k)
         iso, g_n, prefactor = _hyperfine_site(mol, k, g_factors)
-        f = mk - np.eye(3) * np.trace(mk)
         a = prefactor * f
         a_iso = np.trace(a) / 3
-        a_dip = a - np.eye(3) * a_iso
+        a_dip = .5 * (a + a.T) - np.eye(3) * a_iso
         out.append(dict(atom=k, symbol=symb, isotope=iso, g_N=g_n, A=a,
                         A_iso=a_iso, A_dip=a_dip,
-                        principal_dip=np.linalg.eigvalsh(a_dip),
-                        rho_spin=-np.trace(mk) / (4 * np.pi)))
+                        principal_dip=np.linalg.eigvalsh(a_dip), rho_spin=rho))
+        if scalar is not None:
+            out[-1].update(A_antisym=.5 * (a - a.T), picture_change=op.order,
+                           magnetization_zeta=zeta)
         log.note('HFC %3d %d%-2s  A_iso %12.4f MHz  A_dip %s', k, iso, symb,
                  a_iso, np.round(np.linalg.eigvalsh(a_dip), 4))
     return out
