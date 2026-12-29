@@ -12,8 +12,8 @@ guesses and diagonals are PySCF's term for term. What is ours:
   ``get_ovvv`` & co. formed from B on request;
 - the four-virtual contractions (``_contract_vvvv_t2`` and siblings) as
   fitted ladders in virtual blocks, never a v^4 array;
-- the packed transposes for IP/EA (``_ueom_left``) and spin-conserving
-  EE (the homogeneous UCCSD Lambda equations);
+- the packed transposes for IP/EA (``_ueom_left``), spin-conserving EE
+  (the homogeneous UCCSD Lambda equations) and spin-flip EE (``_ueom_sf_left``);
 - the Davidson solver (``eom_gpu._davidson_nosym``) on the device.
 
     mycc = DFUCCSD(mf, frozen=ncore).run()
@@ -21,7 +21,8 @@ guesses and diagonals are PySCF's term for term. What is ours:
     e, v = mycc.eaccsd(nroots=4)          # EOM-EA (N+1)
     e, lvec = mycc.eaccsd(nroots=4, left=True)
     e, v = mycc.eomee_ccsd(nroots=4)      # EOM-EE, spin-conserving
-    e, v = mycc.eomsf_ccsd(nroots=4)      # EOM-EE, spin-flip (M_s - 1)
+    e, v = mycc.eomsf_ccsd(nroots=4)      # EOM-EE, spin-flip (M_s +/- 1)
+    el, lvec = mycc.eomsf_ccsd(nroots=4, guess=v, left=True)
     e, v = mycc.eeccsd(nroots=4)          # the lowest of both
 
 The diagonal includes the fitted four-virtual terms even without stored
@@ -36,7 +37,7 @@ import cupyx
 
 from pyscf.lib import logger
 
-from electrolites import _ueom_left, adc_gpu
+from electrolites import _ueom_left, _ueom_sf_left, adc_gpu
 from electrolites import dfuccsd as _du
 from electrolites.eom_gpu import _on_pool, _davidson_nosym
 
@@ -455,15 +456,19 @@ def _ladder_inputs(kind, eom, v, t1, left=False):
     if kind == 'EE-SF':
         (r1ab, r1ba), (r2baaa, r2aaba, r2abbb, r2bbab) = \
             eom.vector_to_amplitudes(v, nmo, nocc)
-        t1a, t1b = t1
-        baaa = cp.einsum('ia,jb->ijab', r1ba, t1a)
-        baaa = baaa - baaa.transpose(0, 1, 3, 2) + r2baaa
-        abbb = cp.einsum('ia,jb->ijab', r1ab, t1b)
-        abbb = abbb - abbb.transpose(0, 1, 3, 2) + r2abbb
-        aaba = cp.einsum('ia,jb->ijab', r1ab, t1a)
-        aaba = aaba - aaba.transpose(1, 0, 2, 3) + r2aaba
-        bbab = cp.einsum('ia,jb->ijab', r1ba, t1b)
-        bbab = bbab - bbab.transpose(1, 0, 2, 3) + r2bbab
+        if left:
+            # The bare ladders of the dual act on the doubles alone.
+            baaa, aaba, abbb, bbab = r2baaa, r2aaba, r2abbb, r2bbab
+        else:
+            t1a, t1b = t1
+            baaa = cp.einsum('ia,jb->ijab', r1ba, t1a)
+            baaa = baaa - baaa.transpose(0, 1, 3, 2) + r2baaa
+            abbb = cp.einsum('ia,jb->ijab', r1ab, t1b)
+            abbb = abbb - abbb.transpose(0, 1, 3, 2) + r2abbb
+            aaba = cp.einsum('ia,jb->ijab', r1ab, t1a)
+            aaba = aaba - aaba.transpose(1, 0, 2, 3) + r2aaba
+            bbab = cp.einsum('ia,jb->ijab', r1ba, t1b)
+            bbab = bbab - bbab.transpose(1, 0, 2, 3) + r2bbab
         return [(baaa * .5, 0, 0, True, False),
                 (abbb * .5, 1, 1, True, False),
                 (bbab * .5, 0, 1, False, True),
@@ -637,8 +642,6 @@ def _ee_left_imds(eom):
 
 def _action_data(eom, imds, diag, left):
     """Use the same preconditioner on both sides of the eigenproblem."""
-    if left and eom._kind == 'EE-SF':
-        raise NotImplementedError('left spin-flip EOM vectors are unavailable')
     if left and eom._kind == 'EE':
         # Drop a temporary right-hand W_vovv before allocating W_vvvo.
         if diag is None:
@@ -734,6 +737,9 @@ def _gpu_class(name, kind, matvec, diag, imds_maker, diag_index=None):
         def __init__(self, mycc):
             if mycc.t1 is None or mycc.t2 is None:
                 raise ValueError('run DFUCCSD before EOM-CCSD')
+            if kind == 'EE-SF' and any(min(t.shape) < 1 for t in mycc.t1):
+                raise ValueError('spin-flip EOM needs active occupied and virtual '
+                                 'orbitals of each spin')
             base.__init__(self, _CC(mycc))
             self._base_cc = mycc
 
@@ -769,7 +775,8 @@ def _gpu_class(name, kind, matvec, diag, imds_maker, diag_index=None):
                         cc.base, cc.t1, cc.t2, l1, l2, cc._eris, imds,
                         linear=True, ladders=ladders)
                     return amplitudes_to_vector(y1, y2)
-                raise NotImplementedError('left spin-flip EOM vectors are unavailable')
+                return _ueom_sf_left.sf(self, v, imds, _einsum,
+                                        _du.make_tau, _du._oblk)
             return getattr(_eu(), matvec)(self, v, imds)
 
         def matvec(self, vector, imds=None, diag=None):
@@ -789,15 +796,13 @@ def _gpu_class(name, kind, matvec, diag, imds_maker, diag_index=None):
         def _run(self, nroots, koopmans, guess, imds, diag=None, left=False):
             return _kernel(self, kind, nroots, koopmans, guess, imds, diag, left)
 
-    if kind in ('IP', 'EA', 'EE'):
         def l_matvec(self, vector, imds=None, diag=None):
-            """Apply the transpose. For repeated EE calls use gen_matvec."""
+            """Apply the packed transpose. For repeated EE calls use gen_matvec."""
             if kind == 'EE':
                 imds = _ee_left_imds(self)
             elif imds is None:
                 imds = self.make_imds()
             return cp.asnumpy(self._matvec(cp.asarray(vector), imds, left=True))
-        GPU.l_matvec = l_matvec
 
     if kind in ('IP', 'EA'):
         def kernel(self, nroots=1, left=False, koopmans=False, guess=None,

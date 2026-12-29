@@ -209,8 +209,10 @@ on the same Dyson interface. The chosen core must remain active.
 
 For neutral excitations, [spin-conserving EE](M3_UEOM_PROPERTIES.md)
 provides left vectors and ground-state transition densities.
+[Spin flip](M3_UEOM_SF_LEFT.md) provides left eigenvectors and
+biorthogonal pairs in the two spin-flip sectors.
 
-Spin-flip left eigenvectors, open-shell CCSD(2), transitions
+Spin-flip transition properties, open-shell CCSD(2), transitions
 from electronically excited initial states, local EOM, gradients and
 complex orbitals remain outside this implementation. The tests cover
 small molecules. See the [memory limits](M2_DFUEOM.md#limits) for

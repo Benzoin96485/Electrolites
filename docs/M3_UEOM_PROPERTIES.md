@@ -55,8 +55,10 @@ independent. `eomee_properties` requires convergence of CCSD, both EOM
 solves and CCSD Λ. A cached triples Λ is replaced. Select roots by
 overlap with full packed `guess` vectors or use `koopmans=True` for
 singles guesses. The keyword-only `left` preserves the positional
-arguments of `eomee_ccsd`. The combined and spin-flip solvers still
-provide right eigenvectors only.
+arguments of `eomee_ccsd`. The combined solver provides right
+eigenvectors only. [Spin flip](M3_UEOM_SF_LEFT.md) has separate
+left-vector and spin-resolved pair solvers. Transition densities
+here require the spin-conserving sector.
 
 A CVS core is a column of the full MO coefficients, indexed from zero.
 Keep that column active. The returned transition densities use active

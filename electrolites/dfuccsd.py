@@ -902,8 +902,26 @@ class DFUCCSD(pyscf_uccsd.UCCSD):
         from electrolites import eom_charged_grad
         return eom_charged_grad.kernel(self, 'EA', index, **kwargs)
 
-    def eomsf_ccsd(self, nroots=1, koopmans=False, guess=None, eris=None):
-        return self.EOMEESpinFlip().kernel(nroots, koopmans, guess, eris)
+    def eomsf_ccsd(self, nroots=1, koopmans=False, guess=None, eris=None, *, left=False):
+        """Real spin-flip EOM-CCSD roots in the combined M_s +/- 1 space.
+
+        Set left=True for independently normalized packed left eigenvectors.
+        To target the same states, pass the right vectors as guess rows.
+        """
+        return self.EOMEESpinFlip().kernel(nroots, koopmans, guess, eris, left=left)
+
+    def eomsf_pairs(self, nroots=1, *, delta_ms=None, conv_tol=1e-12,
+                    degeneracy_tol=1e-7):
+        """Biorthogonal low spin-flip roots, with both residuals in Eh.
+
+        delta_ms=-1 selects alpha to beta, +1 selects beta to alpha.
+        None merges both spectra. Complete a group crossing nroots within
+        degeneracy_tol (Eh). See docs/M3_UEOM_SF_LEFT.md for conventions.
+        """
+        from electrolites import _ueom_sf_left
+        from electrolites.eom_gpu import _on_pool
+        return _on_pool(_ueom_sf_left.pairs)(self, nroots, delta_ms,
+                                              conv_tol, degeneracy_tol)
 
     def eeccsd(self, nroots=1, koopmans=False, guess=None, eris=None):
         return self.EOMEE().kernel(nroots, koopmans, guess, eris)
