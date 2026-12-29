@@ -6,6 +6,7 @@ RHF, UHF, ROHF, GHF and the matching KS classes. Two-electron integrals stay
 nonrelativistic, as in the usual one-electron DKH and X2C methods.
 
 ```python
+from pyscf import gto, scf
 from electrolites.scalar_rel import scalar_relativistic, contact_density
 from electrolites import efg_hfc
 
@@ -122,6 +123,147 @@ geometry, so its matrices add nothing to the nonrelativistic gradient expression
 **Finite nuclei** follow `mol.nucmod`: a Gaussian charge distribution with exponent $\zeta$ and
 $\langle r^2\rangle=3/(2\zeta)$. $V$, $W$, the field-gradient operator, the contact density and
 the gradient all use the same $\zeta$. The nuclear repulsion is that of point charges.
+
+## Scaled ZORA orbital energies
+
+Use `scaled_zora` after a converged ZORA single point. It returns arrays in
+the original orbital order with the same shape as `mf.mo_energy`. The
+unrestricted form has separate alpha and beta rows. ROHF and ROKS use
+the effective canonical energies supplied by the reference. For spinors,
+both spin components contribute to the same norm.
+
+```python
+from pyscf import gto, scf
+from electrolites.scalar_rel import scalar_relativistic, scaled_zora
+
+mol = gto.M(atom='Ar 0 0 0', basis='def2-svp', verbose=0)
+mf = scalar_relativistic(scf.RHF(mol), 'zora', potential='nuclear',
+                         light_speed=137.0359895).run(conv_tol=1e-12)
+result = scaled_zora(mf)
+print(result['unscaled'][0], result['mo_energy'][0])   # Eh
+print(result['small_norm2'][0], result['scale'][0])    # dimensionless
+q_ao = mf.with_x2c.zora_norm_matrix()
+```
+
+Use `scf.RHF(mol).to_gpu()` in the call to `scalar_relativistic` for a
+GPU reference. AO values and potentials use the same host routines as
+the kinetic integral. Matrix contractions and the returned arrays stay
+on the chosen backend. Ordinary SCF and gradients need no extra grid
+pass. Scaling never replaces the SCF eigenvalues or updates the density,
+total energy, energy derivatives or denominators of later methods.
+
+Wrapping a converged nonrelativistic calculation retains the old orbitals
+as a guess. Run the new SCF before scaling. After changing the potential
+or grid, reset the reference and reconverge. Rebuilding `get_hcore()`
+alone cannot make old eigenpairs valid. A CPU/GPU conversion preserves
+convergence only for the same ZORA settings.
+
+The one-electron GPU solver can encounter a separate problem. On the
+tested A100 with GPU4PySCF 1.8.1, the generalized eigensolver raised
+`LinAlgError` even for a pair of 23-dimensional identity matrices.
+The scalar `HF1e` wrapper then uses GPU4PySCF's usual overlap
+orthogonalizer and the standard Hermitian solver on the GPU. It retries
+only a non-overwriting generalized solve. The global solver is unchanged.
+
+For an orbital normalized in the AO overlap metric, the scalar form of
+[van Lenthe, Ehlers and Baerends, Eqs. (5) and (6b)](https://research.vu.nl/ws/files/1622313/123236.pdf#page=3)
+gives
+
+```math
+Q[\tilde V]=\boldsymbol p\cdot\frac{c^2}{(2c^2-\tilde V)^2}\boldsymbol p,
+\quad q_i=C_i^\dagger Q C_i,\quad
+\epsilon_i^\mathrm{scaled}=\frac{\epsilon_i^\mathrm{ZORA}}{1+q_i}.
+```
+
+`small_norm2` is the squared norm $q_i$ of the approximate small
+component for a unit large component. The energy scale is $1/(1+q_i)$.
+The same potential, finite nucleus, primitive basis, quadrature and
+contraction enter both operators. For the free-particle term we use
+$Q[0]=T/(2c^2)$ analytically. If $f=\tilde V/[2(2c^2-\tilde V)]$ is the
+gradient weight of the kinetic correction, the weight of $Q[\tilde V]-Q[0]$
+is $f(1+f)/c^2$. This avoids subtracting two nearly equal weights at large
+$c$. The one-centre approximation keeps all of $Q[0]$ and limits the
+correction to atomic blocks, exactly as for $T$. A negative orbital norm
+raises an error. The result applies to each input orbital. A rotation
+within a degenerate subspace can change individual diagonal expectations.
+
+The tests compare a one-Gaussian radial integral for a point and a
+Gaussian nucleus, the derivative of the kinetic matrix with respect to
+a constant in the denominator (with the same analytic free-particle
+term), and the nonrelativistic limit. For a hydrogenic 1s orbital put
+$\gamma=\sqrt{1-(Z/c)^2}$. The exact ratio is $q=(1-\gamma)/(1+\gamma)$.
+The scaled limit is $-Z^2/(1+\gamma)$, the Dirac binding energy. In a
+23-function even-tempered basis the absolute errors for $Z=10,20,40,80$
+are $8.8\times10^{-7}$, $1.2\times10^{-5}$, $2.8\times10^{-4}$ and
+$3.2\times10^{-2}$ Eh. For $Z=80$ the error drops to $3.7\times10^{-4}$
+and $1.4\times10^{-5}$ Eh with 31 and 39 functions, respectively,
+and 4600 radial points. This separates basis convergence from the
+magnitude of the scaling. Adding 3.5 Eh to both the explicit potential and
+the potential in the denominator shifts the Ca¹⁹⁺ level by 3.5 Eh to
+within $2\times10^{-8}$ Eh after scaling. This constant-shift check
+applies to the one-electron ion.
+
+### ScaleZORA in ORCA 7.0.0
+
+The [ORCA 7 manual, Eq. (2.60) and Table 2.86](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/relativistic.html)
+describes `ScaleZORA` for single-point orbital energies. We ran eight
+pairs, changing only `ScaleZORA false` to `ScaleZORA true` in each.
+All 200 corresponding orbital energies were identical between the
+paired final GBW files at the precision exported by `orca_2json`. The printed 1s
+levels and the final total energies also agreed within each pair.
+These observations concern the tested outputs of 7.0.0. They do not
+establish which internal operators the program computed.
+
+The table gives 1s energies in Eh. The final column is the unscaled
+Electrolites energy minus the ORCA value from the GBW.
+
+| Case | Unscaled | $q_i$ | Scaled | ORCA, either setting | Difference |
+|---|---:|---:|---:|---:|---:|
+| Ar | −119.790168009 | 0.004042954 | −119.307811984 | −119.790167912 | −9.7e−8 |
+| Ar, $c=200$ | −119.135848441 | 0.001911633 | −118.908538952 | −119.135848010 | −4.3e−7 |
+| Ca¹⁹⁺ | −202.158829126 | 0.005382616 | −201.076511497 | −202.158829125 | −9.9e−10 |
+| HBr | −506.547191121 | 0.016706050 | −498.223838867 | −506.547191118 | −3.0e−9 |
+| HBr, one centre | −506.541164625 | 0.016706292 | −498.217792531 | −506.541164622 | −2.6e−9 |
+
+These five cases use only nuclear attraction in the denominator. Ar
+uses def2-SVP, Ca¹⁹⁺ the 23 s functions above, and HBr contracted
+cc-pVDZ-DK at 2.7 bohr. Except for the positive control at $c=200$,
+$c=137.0359895$. Changing `C` in the same `%rel` block visibly changes
+the Ar level. For Ca¹⁹⁺ the 1.082 Eh predicted scaling exceeds both
+the basis error and the precision of the output by many orders of
+magnitude.
+
+Three more Ar pairs isolate model-potential choices. With `! ZORA`
+and only the switch in `%rel`, ORCA printed a ZORA density and gave
+−119.614854872 Eh. With `Method ZORA` and `ModelPot 1,1,1,1,0`,
+the output identified a DKH4 density and gave −119.614985118 Eh.
+Adding `ModelDens rhoZORA` reproduced the simple-keyword value even
+with `ScaleZORA` last in the block. Electrolites uses an independent
+fit, so these three pairs test only the switch. The difference between
+fits cannot explain the five nuclear-only controls.
+
+To replay the [archived data](../benchmarks/data/scaled_zora_orca7.json)
+or generate new inputs, run from the repository root. Use a new scratch
+directory to keep restart files separate.
+
+```bash
+python -m pytest -q tests/test_scaled_zora.py
+python -m benchmarks.scaled_zora
+python -m benchmarks.scaled_zora --gpu
+work=$(mktemp -d "$SCRATCH/scaled-zora.XXXXXX")
+python -m benchmarks.scaled_zora --inputs "$work"
+(
+  set -e
+  cd "$work"
+  for f in *.inp
+  do
+    base=${f%.inp}
+    "$ORCA_PATH/orca" "$f" > "$base.out"
+    "$ORCA_PATH/orca_2json" "$base.gbw" -json > "$base.tojson"
+  done
+)
+python -m benchmarks.scaled_zora --collect "$work" > "$work/check.json"
+```
 
 ## Properties and gradients
 
@@ -295,7 +437,7 @@ GPU4PySCF results agree with PySCF for energies, gradients, dipole moments, EFG 
 - Molecules without ECP only. No periodic systems, no two-electron or spin-orbit terms.
 - No analytic Hessian. GPU excited-state gradients raise.
 - No picture change for magnetic operators; `efg_hfc.hfc` raises for these objects.
-- No scaled ZORA orbital energies.
+- Scaled ZORA is available for single-point orbital energies only.
 - The model densities of ORCA are not available here. Total ZORA energies of the two programs cannot
   be mixed.
 - Modules that read `with_x2c` treat these objects as relativistic and refuse
@@ -309,6 +451,8 @@ GPU4PySCF results agree with PySCF for energies, gradients, dipole moments, EFG 
 - B. A. Hess, *Phys. Rev. A* **33**, 3742 (1986). doi:10.1103/PhysRevA.33.3742
 - E. van Lenthe, E. J. Baerends, J. G. Snijders, *J. Chem. Phys.* **99**, 4597 (1993).
   doi:10.1063/1.466059
+- E. van Lenthe, A. W. Ehlers, E. J. Baerends, *J. Chem. Phys.* **110**, 8943 (1999).
+  [doi:10.1063/1.478813](https://doi.org/10.1063/1.478813).
 - C. van Wüllen, *J. Chem. Phys.* **109**, 392 (1998). doi:10.1063/1.476576. Model potential, densities and gradient.
 - L. Visscher, K. G. Dyall, *At. Data Nucl. Data Tables* **67**, 207 (1997).
   doi:10.1006/adnd.1997.0751
