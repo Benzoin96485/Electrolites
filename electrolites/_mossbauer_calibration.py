@@ -220,7 +220,11 @@ def romelt(method='B3LYP5', *, fe_basis='CP(PPP)', ligand_basis=None,
         sites, shifts, center = TZVP_SITES, TZVP_SHIFTS, 11580.
         if (p.method, p.geometry) == ('BP86', 'TPSS'):
             note = ', excluding S39 fe3cn6 (13813.84 also appears in S40 ZORA)'
-            warnings.warn('BP86/TZVP refit'+note, UserWarning, stacklevel=2)
+        elif (p.method, p.geometry) == ('TPSS', 'TPSS'):
+            note = (', retaining S36 fe2f6, fe6o4 and feno6 despite identical BP86/TZVP '
+                    'values on S39, see docs/M3_MOSSBAUER_WATER.md')
+        if note:
+            warnings.warn(p.method+'/TZVP refit'+note, UserWarning, stacklevel=2)
     elif zora:
         raise ValueError("ZORA refits unavailable, use source='table1' for external densities")
     else:
