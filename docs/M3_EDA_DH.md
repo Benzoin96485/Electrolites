@@ -37,10 +37,12 @@ Its own parameters then apply. For [PCM](M3_SOLVENT_CORR.md) pass the
 converged PCM KS object with `double_hybrid`. The reference field and its
 linear response enter the correlation calculation.
 
-The default `double_hybrid_parameters(name)` uses `dhdft.PARAMETERS`.
+For the 25 methods in `dhdft.PARAMETERS` the default
+`double_hybrid_parameters(name)` uses that table.
 `orca7=True` selects the PZ81 local term for P86 and the rounded ORCA
-coefficients for PBE-QIDH and PBE0-2. The three returned values can also
-be passed together to the existing double-hybrid drivers as `xc`.
+coefficients for PBE-QIDH and PBE0-2. This interface also includes
+`REVDOD-PBEP86/2021` and the DSD fits below. The three returned values
+can be passed together to the existing double-hybrid drivers as `xc`.
 
 ### Dispersion
 
@@ -51,6 +53,29 @@ method name, specify the fit as e.g. `dh_dispersion=("b2plyp", "d4", True)`.
 The optional third value enables the three-body term, on by default only
 for D4. Choose parameters fitted for the same functional. The table of
 KS parents and MP2 scale factors alone activates no dispersion correction.
+
+**Choose the DSD fit before SCF.** Pass the same `dh_dispersion` argument to
+both `double_hybrid_parameters` and `eda`. With D3(BJ) the following fits
+change the KS functional and MP2 coefficients together, as specified in
+[ORCA 7, table 3.12](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/DensityFunctionalTheory.html).
+The code rejects named calculations with the wrong KS parent.
+
+| D3(BJ) method | HF fraction | Semilocal correlation fraction | $c_\mathrm{os}$ | $c_\mathrm{ss}$ |
+| --- | ---: | ---: | ---: | ---: |
+| `DSD-BLYP` | 0.69 | 0.54 | 0.46 | 0.37 |
+| `DSD-BLYP/2013` | 0.71 | 0.54 | 0.47 | 0.40 |
+| `DSD-PBEP86` | 0.70 | 0.43 | 0.53 | 0.25 |
+| `DSD-PBEP86/2013` | 0.69 | 0.44 | 0.52 | 0.22 |
+| `DSD-PBEB95` | 0.66 | 0.55 | 0.46 | 0.09 |
+
+```python
+opts = dict(dh_dispersion="d3bj")
+name = "DSD-PBEP86/2013"
+xc, c_os, c_ss = eda.double_hybrid_parameters(name, orca7=True, **opts)
+mf = dft.UKS(mol, xc=xc).run(conv_tol=1e-11)
+r = eda.eda(mf, [[0, 1, 2], [3, 4]], spins=[1, 0], double_hybrid=name,
+            ri_auxbasis="def2-svp-ri", frozen="auto", **opts)
+```
 
 This uses `pyscf.dispersion` on the host for the real atoms of each
 endpoint, including relaxed structures. Both own-basis and counterpoise
@@ -65,8 +90,13 @@ specifies $(s_6,s_8,a_1,a_2,s_9)=(0.5917,0,0.371,4.2014,1)$.
 Selecting this fit by name in the installed D4 library gave
 −0.0004122744 Eh for the hydrogen dimer of dimers, the same as for
 `revdsd-pbep86`. Passing the 2021 parameters explicitly gave −0.0003382302
-Eh, consistent with ORCA's −0.000338230 Eh. This interface sets those
-parameters explicitly when the year is part of the name.
+Eh, consistent with ORCA's −0.000338230 Eh. The interface supplies
+explicit parameters for both 2021 revDSD and revDOD fits, and for D3(BJ)
+fits missing from the library or ambiguous by name.
+Specifically, the 2013 DSD methods have no matching D4 fit under those
+names. The installed D4 version accepted the suffix and gave the same
+result as the unversioned method. A 2013 DSD name with D4 is rejected
+to avoid silently selecting the wrong damping coefficients.
 
 ## Accounting
 
@@ -154,9 +184,9 @@ scaling. Response is solved only for the requested densities.
 overrides their distribution and must sum to the adduct count. The code
 checks each fragment's occupied pairs. Orbital optimization, regularized
 MP2, frozen orbital index lists and restricted open-shell references are
-outside this interface. The general [EDA restrictions](M3_EDA_NOCV.md)
+outside this interface. Each correlated endpoint needs positive active
+occupied–virtual gaps. The general [EDA restrictions](M3_EDA_NOCV.md)
 also apply.
-
 
 ## Verification
 
@@ -170,11 +200,12 @@ atom indices. Finite differences of these independent energies check
 relaxed electric and spin-field derivatives, including PCM and a signed
 fragment reversal. The tolerance is $3\times10^{-7}$ in atomic units.
 `tests/test_eda_dh_gpu.py` checks GPU4PySCF DF-(U)MP2 endpoint energies
-and compares host and device results, including spin densities.
+and compares host and device results, including spin densities and the
+coupled response for closed-shell C-PCM and open-shell IEF-PCM.
 
 ### ORCA 7.0.0
 
-`benchmarks/data/eda_dh_orca7.json` contains 45 double-hybrid calculations
+`benchmarks/data/eda_dh_orca7.json` contains 74 double-hybrid calculations
 on $(\mathrm{H}_2)_2$, $\mathrm{NH}_2\cdots\mathrm{H}_2$, ethane split
 into oppositely oriented methyl radicals, the water dimer and
 $\mathrm{Li}^+\cdots\mathrm{NH}_3$. The calculations use def2-SVP,
@@ -183,7 +214,7 @@ tighten `Z_Tol` to $10^{-10}$. The `T` controls also request ExtremeSCF,
 `Thresh 1e-14` and `TCut 1e-15`. Both the adduct and the independent
 fragment method file specify the MP2 density and thresholds.
 
-There are 41 complete decompositions and four failed ORCA EDA jobs with
+There are 70 complete decompositions and four failed ORCA EDA jobs with
 valid adduct and fragment single points. For the latter, only endpoint
 subtraction is used. No absent orbital term, NOCV or DP matrix is filled
 in. The archive stores raw endpoint energies, reported components, the
@@ -192,25 +223,40 @@ of the deformation densities. Raw replay additionally compares every
 AO element after checking the spherical AO permutation against the
 exported overlap matrix.
 
+The archive exercises every method from `dhdft.PARAMETERS`, plus
+revDOD-PBEP86/2021, and both original and revised DSD fits. The separate
+audit runs five HF controls, three more ωB2GP-PLYP inputs, one B95
+response failure and two denser B95 quadratures. The two method issues
+below explain the choice of ORCA input for the primary comparisons.
+
 On the CPU with level-5 KS grids and $10^{-12}$ Eh SCF tolerance the
 largest absolute differences were as follows.
 
 | Quantity | Maximum |
 | --- | ---: |
-| Interaction | 5.04e-7 Eh |
-| Scaled MP2 interaction | 3.28e-8 Eh |
-| Single-point MP2 correlation | 3.61e-8 Eh |
-| Single-point total | 3.97e-6 Eh |
+| Interaction | 5.20e-6 Eh |
+| Scaled MP2 interaction | 1.01e-7 Eh |
+| Single-point MP2 correlation | 9.99e-8 Eh |
+| Single-point total | 5.20e-6 Eh |
 | Electrostatic | 2.41e-7 Eh |
-| Pauli kinetic and potential | 5.81e-7 Eh |
-| Frozen XC change | 4.99e-7 Eh |
+| Pauli kinetic and potential | 1.60e-6 Eh |
+| Frozen XC change | 3.89e-6 Eh |
 | Orbital term by quadrature | 1.83e-5 Eh |
 | Leading NOCV occupation | 1.52e-5 electrons |
 | Leading pair energy | 0.0101 kcal/mol |
 | D3(BJ) or D4 interaction | 4.90e-11 Eh |
-| Atomic dispersion interaction | 4.70e-10 Eh |
+| D3(0) interaction | 3.35e-10 Eh |
+| Atomic dispersion interaction | 5.14e-10 Eh |
 | `mp2` per-spin AO element | 3.86e-5 |
 | `mp2_orca` AO element, RKS summed or UKS per spin | 7.72e-5 |
+
+The A100 replay of all 74 cases used level 5, `conv_tol=1e-11` and
+`conv_tol_grad=1e-7`. The CPU thresholds did not converge one ethane
+fragment SCF with ghosts on this device. On the A100 the largest
+interaction and MP2 interaction differences from ORCA were
+$5.20\times10^{-6}$ and $1.01\times10^{-7}$ Eh. The maximum AO
+element discrepancies in `mp2` and `mp2_orca` were $3.85\times10^{-5}$
+and $7.70\times10^{-5}$.
 
 **Functional version.** ORCA 7 explicitly reports `LDAOpt PZ81` for
 P86. For the hydrogen dimer of dimers with DSD-PBEP86/2013 the maximum
@@ -226,6 +272,60 @@ $P_0=C(C^TSC)^{-1}C^T$. Direct summation of $D$ alone misses
 the saved matrices to $3\times10^{-15}$ over all successful cases. This
 identifies the reference density used by ORCA independently of the
 Electrolites SCF and the response solver.
+
+### ORCA method and grid controls
+
+**ωB2GP-PLYP scaling.** [ORCA 7 table
+3.13](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/DensityFunctionalTheory.html)
+specifies a 36% MP2 contribution for
+[ωB2GP-PLYP](https://doi.org/10.1021/acs.jctc.9b00013).
+For the hydrogen dimer of dimers the `RI-WB2GP-PLYP` keyword and
+`WB2GP-PLYP` with `RI true` in `%mp2` each gave the following results.
+The second run explicitly sets `ScalMP2C 0.36` in `%method` for all
+three endpoints.
+
+| Setting | Printed factor | Adduct RI-MP2 (Eh) | MP2 interaction (Eh) | Interaction (Eh) |
+| --- | ---: | ---: | ---: | ---: |
+| Default, either RI spelling | 1.00 | −0.056053368 | −0.0005407548 | 0.0023623631 |
+| Explicit, either RI spelling | 0.36 | −0.020179212 | −0.0001946717 | 0.0027084462 |
+
+All other EDA components agree to printed precision. Multiplication
+by 0.36 reproduces the second MP2 interaction to $10^{-10}$ Eh and
+the pure MP2 deformation density to $1.6\times10^{-11}$ per AO
+element. This isolates the default scale in ORCA 7.0.0. Electrolites
+keeps 0.36, including in `orca7=True` mode. With the explicit scale the
+CPU difference from ORCA in the MP2 interaction is $3.44\times10^{-9}$
+Eh. The archive uses this explicit input.
+
+**DSD-PBEB95 response.** On the same geometry, `RI-DSD-PBEB95` with
+`Density Relaxed` fails while forming the MP2 XC kernel. ORCA 7.0.0
+reports an invalid correlation functional in `qcfxc.cpp` and suggests
+LibXC. Native `Density Unrelaxed` completes. Setting
+`Exchange gga_x_pbe Correlation mgga_c_bc95` in `%method` for all
+three endpoints gives a complete relaxed calculation. The unrelaxed
+and relaxed interactions agree to $2.2\times10^{-9}$ Eh. The archive
+uses LibXC for both relaxed B95 comparisons, with and without D3(BJ).
+
+**B95 integration grids.** These four B95 cases account for the largest
+interaction differences. As a control, the audit independently changes
+the PySCF grid from level 5 to 7 and [ORCA's
+quadrature](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/numericalintegration.html)
+from DefGrid3 to `GridPruning Unpruned AngularGrid 7 IntAcc 10`. For
+DSD-PBEB95 with D3(BJ), the ORCA adduct grid grows from 36,673 to
+207,191 points and its interaction falls from 0.0031795751 to
+0.0031742419 Eh. The signed interaction differences (Electrolites
+minus ORCA) are in µEh.
+
+| PySCF grid | ORCA DefGrid3 | ORCA unpruned |
+| --- | ---: | ---: |
+| Level 5 | −5.1939 | +0.1393 |
+| Level 7 | −5.4236 | −0.0904 |
+
+At the denser settings the difference in the MP2 interaction is
+−0.0040 µEh. The dispersion-free B95 control gives the same trend.
+Its total interaction discrepancy changes from −4.9388 to −0.0884
+µEh with both grids refined. The primary table retains all the
+original DefGrid3 results.
 
 ### Two ORCA issues with unrestricted references
 

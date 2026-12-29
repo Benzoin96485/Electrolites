@@ -4,6 +4,7 @@ The scaled MP2 correction is an endpoint difference. NOCV orbitals,
 occupations and transition-state matrix elements retain their KS definition.
 """
 
+import ctypes
 from dataclasses import dataclass
 from math import fsum
 from numbers import Integral, Real
@@ -17,18 +18,65 @@ from .dhdft import DoubleHybrid, PARAMETERS
 from .solvent_corr import MP2
 
 
+def _key(name):
+    return name.upper().replace("-", "").replace("_", "")
+
+
+_PARENTS = {_key(k): v for k, v in PARAMETERS.items()}
+_PARENTS["REVDODPBEP86/2021"] = ("0.69*HF + 0.31*PBE, 0.4301*GGA_C_P86", 0.6131, 0.0)
+
+# Table 3.12 of the ORCA 7 manual. These fits change the orbitals and
+# spin scaling along with the dispersion parameters. Resolve before SCF.
+_D3BJ_PARENTS = {
+    "DSDBLYP": ("0.69*HF + 0.31*B88, 0.54*LYP", 0.46, 0.37),
+    "DSDBLYP/2013": ("0.71*HF + 0.29*B88, 0.54*LYP", 0.47, 0.40),
+    "DSDPBEP86": ("0.70*HF + 0.30*PBE, 0.43*GGA_C_P86", 0.53, 0.25),
+    "DSDPBEP86/2013": ("0.69*HF + 0.31*PBE, 0.44*GGA_C_P86", 0.52, 0.22),
+    "DSDPBEB95": ("0.66*HF + 0.34*PBE, 0.55*MGGA_C_BC95", 0.46, 0.09),
+}
+
+# ORCA 7 tables 3.19 and 3.20 (s6, s8, a1, a2). The dispersion libraries
+# omit several of these fits or map a year suffix to the original fit.
+_D4 = {
+    "REVDSDPBEP86/2021": (0.5917, 0.0, 0.3710, 4.2014),
+    "REVDODPBEP86/2021": (0.6158, 0.0, 0.3440, 4.2427),
+}
+_D3BJ = {
+    **_D4,
+    "DSDBLYP": (0.50, 0.213, 0.0, 6.052),
+    "DSDBLYP/2013": (0.57, 0.0, 0.0, 5.400),
+    "DSDPBEP86": (0.418, 0.0, 0.0, 5.650),
+    "DSDPBEP86/2013": (0.48, 0.0, 0.0, 5.600),
+    "DSDPBEB95": (0.61, 0.0, 0.0, 6.200),
+    "PBE0DH": (0.88, 1.089, 0.0, 6.385),
+    "PBE02": (0.54, 0.515, 0.0, 8.345),
+    "PBEQIDH": (0.61, 0.566, 0.114, 7.538),
+    "R2SCAN0DH": (0.9424, 0.3856, 0.4271, 5.8565),
+    "R2SCANCIDH": (0.8666, 0.5336, 0.4171, 5.9125),
+    "R2SCANQIDH": (0.7867, 0.2955, 0.4001, 5.8300),
+    "R2SCAN02": (0.7386, 0.0, 0.4030, 5.5142),
+    "PR2SCAN50": (0.7964, 0.3421, 0.4663, 5.7916),
+    "PR2SCAN69": (0.7167, 0.0, 0.4644, 5.2563),
+}
+
+
 def _core(value):
     if isinstance(value, bool) or not isinstance(value, Integral) or value < 0:
         raise ValueError("EDA-NOCV: frozen counts must be nonnegative integers")
     return int(value)
 
 
-def parameters(name, orca7):
-    names = {k.replace("-", ""): v for k, v in PARAMETERS.items()}
-    key = name.upper().replace("-", "").replace("_", "")
-    if key not in names:
+def parameters(name, orca7, dispersion=None):
+    key = _key(name)
+    if dispersion is not None:
+        fit = _Dispersion.parse(dispersion, name)
+        if fit.version == "d3bj" and key in _D3BJ_PARENTS:
+            if _key(fit.method) != key:
+                raise ValueError("EDA-NOCV: the DSD parent and its D3(BJ) fit must match")
+            return _D3BJ_PARENTS[key]
+    if key not in _PARENTS:
         raise ValueError(f"EDA-NOCV: unknown double hybrid {name!r}")
-    xc, os, ss = names[key]
+    xc, os, ss = _PARENTS[key]
     if orca7:
         # Keep the earlier ground-state library intact. ORCA 7.0 uses
         # PZ81 underneath P86 and rounded parameters on the two PBE forms.
@@ -40,14 +88,17 @@ def parameters(name, orca7):
     return xc, os, ss
 
 
-def _scales(mf, spec):
+def _scales(mf, spec, dispersion):
     if isinstance(spec, str):
         # Only attach the scaling belonging to the actual SCF parent.
         for orca7 in (False, True):
-            xc, os, ss = parameters(spec, orca7)
+            xc, os, ss = parameters(spec, orca7, dispersion)
             if "".join(mf.xc.lower().split()) == "".join(xc.lower().split()):
                 return spec, (os, ss)
-        raise ValueError(f"EDA-NOCV: {spec} requires KS orbitals from double_hybrid_parameters")
+        raise ValueError(
+            f"EDA-NOCV: {spec} requires KS orbitals from double_hybrid_parameters "
+            "with the same dh_dispersion"
+        )
     if not isinstance(spec, (tuple, list)) or len(spec) != 2:
         raise ValueError("EDA-NOCV: double_hybrid must be a name or (c_os,c_ss)")
     return "custom", spec
@@ -87,6 +138,9 @@ class _Dispersion:
         version = version.lower()
         if version not in ("d3bj", "d3zero", "d4"):
             raise ValueError("EDA-NOCV: expected d3bj, d3zero or d4")
+        if version == "d4" and _key(method) in ("DSDBLYP/2013", "DSDPBEP86/2013"):
+            # D4's name lookup drops the suffix and silently uses a different fit.
+            raise ValueError("EDA-NOCV: no D4 fit for the 2013 DSD model, specify a D4 method")
         atm = value[2] if len(value) == 3 else version == "d4"
         if not isinstance(atm, bool):
             raise ValueError("EDA-NOCV: dispersion atm flag must be boolean")
@@ -101,18 +155,30 @@ class _Dispersion:
         d4 = self.version == "d4"
         model_type = dftd4.DFTD4Dispersion if d4 else dftd3.DFTD3Dispersion
         name = self.method.lower().replace("_", "-")
-        rev2021 = d4 and name.replace("-", "") == "revdsdpbep86/2021"
+        params = {"d4": _D4, "d3bj": _D3BJ}.get(self.version, {}).get(_key(name))
         model = model_type(
-            mol, xc="revdsd-pbep86" if rev2021 else name, version=self.version, atm=self.atm
+            mol, xc="pbe" if params else name, version=self.version, atm=self.atm
         )
-        if rev2021:
-            # The library lookup can silently return the older revDSD fit.
-            # The 2021 parameters are explicit in ORCA 7 manual section 3.4.
-            # PySCF's set_param creates a new handle, replacing the old one.
-            import ctypes
-
-            dftd4.libdftd4.dftd4_delete_param(ctypes.byref(model._param))
-            model.set_param(s6=0.5917, s8=0.0, a1=0.371, a2=4.2014, s9=float(self.atm))
+        if params:
+            # PySCF only looks up named fits on construction. Release the
+            # original handle when replacing it with the requested fit.
+            s6, s8, a1, a2 = params
+            if d4:
+                dftd4.libdftd4.dftd4_delete_param(ctypes.byref(model._param))
+                model.set_param(s6=s6, s8=s8, a1=a1, a2=a2, s9=float(self.atm))
+            else:
+                lib = dftd3.libdftd3
+                new = lib.dftd3_new_rational_damping
+                new.restype = dftd3._d3_p
+                err = lib.dftd3_new_error()
+                try:
+                    args = (s6, s8, float(self.atm), a1, a2, 14.0)
+                    param = new(err, *map(ctypes.c_double, args))
+                    dftd3.error_check(err)
+                finally:
+                    lib.dftd3_delete_error(ctypes.byref(err))
+                lib.dftd3_delete_param(ctypes.byref(model._param))
+                model._param = param
         label = self.version + ("+ATM" if self.atm else "")
         return library_model(mol, model, label)
 
@@ -177,7 +243,9 @@ class Hybrid:
         else:
             mp.kernel()
         # The response driver skips its solve when the RHS is already zero.
-        residual = getattr(mp, "z_residual", 0.0) if density and self.density == "relaxed" else None
+        residual = (
+            getattr(mp, "z_residual", 0.0) if density and self.density == "relaxed" else None
+        )
         result = _Contribution(float(mp.e_os), float(mp.e_ss), dm, residual)
         if not np.isfinite(result.energy):
             raise ArithmeticError("EDA-NOCV: nonfinite MP2 correlation energy")
@@ -219,7 +287,9 @@ class Hybrid:
             if res["counterpoise"]:
                 dfrag += d
             else:
-                idx = xp.asarray(np.concatenate([np.arange(*slices[i, 2:]) for i in f["atoms"]]))
+                idx = xp.asarray(
+                    np.concatenate([np.arange(*slices[i, 2:]) for i in f["atoms"]])
+                )
                 dfrag[:, idx[:, None], idx] += d
 
         os = adduct.os - fsum(p.os for p in parts)
@@ -254,7 +324,7 @@ class Hybrid:
             res.update(dm_mp2_adduct=dc, dm_mp2_fragments=dfrag, dm_mp2_correction=dc - dfrag)
 
 
-def reference(obj, spec, frozen, auxbasis):
+def reference(obj, spec, frozen, auxbasis, dispersion):
     """Extract the converged KS reference and consistently scaled settings."""
     if isinstance(obj, (DoubleHybrid, MP2)):
         if spec is not None or frozen is not None or auxbasis is not None:
@@ -263,7 +333,9 @@ def reference(obj, spec, frozen, auxbasis):
         frozen = obj.frozen
         scales = obj.c_os, obj.c_ss
         if isinstance(obj, DoubleHybrid):
-            name = obj.name
+            name = obj.name if _key(obj.name) in _PARENTS else "custom"
+            if name != "custom" and dispersion is not None:
+                _scales(mf, name, dispersion)
             auxbasis = obj.ri_auxbasis
             if obj.mp is not None:
                 auxbasis = obj.mp.auxmol.basis
@@ -271,16 +343,20 @@ def reference(obj, spec, frozen, auxbasis):
             if obj.reg.kind is not None:
                 raise NotImplementedError("EDA-NOCV: regularized MP2")
             if obj.field is not None:
-                raise ValueError("EDA-NOCV: pass the original PCM KS reference and double_hybrid")
+                raise ValueError(
+                    "EDA-NOCV: pass the original PCM KS reference and double_hybrid"
+                )
             name, auxbasis = "custom", obj.auxbasis
     else:
         mf = obj
         if not hasattr(mf, "xc"):
             raise ValueError("EDA-NOCV: double hybrids require a KS reference")
-        name, scales = _scales(mf, spec)
+        name, scales = _scales(mf, spec, dispersion)
     if not hasattr(mf, "xc"):
         raise ValueError("EDA-NOCV: double hybrids require a KS reference")
-    if any(isinstance(c, bool) or not isinstance(c, Real) or not np.isfinite(c) for c in scales):
+    if any(
+        isinstance(c, bool) or not isinstance(c, Real) or not np.isfinite(c) for c in scales
+    ):
         raise ValueError("EDA-NOCV: MP2 scale factors must be finite real numbers")
     return mf, (name, *map(float, scales), auxbasis, frozen)
 
@@ -306,7 +382,9 @@ def settings(options, mol, frags, charges, spins, fragment_frozen, density, disp
         except TypeError as exc:
             raise ValueError("EDA-NOCV: fragment_frozen needs one count per fragment") from exc
     if len(cores) != len(frags) or sum(cores) != nf:
-        raise ValueError("EDA-NOCV: fragment_frozen needs one count per fragment summing to frozen")
+        raise ValueError(
+            "EDA-NOCV: fragment_frozen needs one count per fragment summing to frozen"
+        )
     for atoms, q, s, n in zip(frags, charges, spins, cores):
         if 2 * n > sum(mol.atom_charges()[atoms]) - q - abs(s):
             raise ValueError("EDA-NOCV: frozen count exceeds occupied pairs on a fragment")

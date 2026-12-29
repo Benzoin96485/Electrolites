@@ -31,7 +31,9 @@ ATOMS.update(
     nh2h2="N 0 0 0; H .1 .8 .63; H 0 -.85 .6; H 0 .15 2.85; H .74 .17 2.82",
 )
 PARTITIONS = dict(
-    SYSTEMS, hh=([[0, 1], [2, 3]], [0, 0], [0, 0]), nh2h2=([[0, 1, 2], [3, 4]], [0, 0], [1, 0])
+    SYSTEMS,
+    hh=([[0, 1], [2, 3]], [0, 0], [0, 0]),
+    nh2h2=([[0, 1, 2], [3, 4]], [0, 0], [1, 0]),
 )
 BASES = ("calc", "calc_frag1", "calc_frag2")
 LABELS = {
@@ -55,6 +57,10 @@ class Case:
     functional: str = "B2PLYP"
     quadrature: str = "simpson"
     dispersion: str | None = None
+    ri_block: bool = False
+    explicit_mp2: bool = False
+    libxc: bool = False
+    dense_grid: bool = False
 
     @property
     def uks(self):
@@ -66,19 +72,30 @@ class Case:
         scf = "ExtremeSCF" if self.tight == "T" else "VeryTightSCF"
         core = "NoFrozenCore" if name == "hh" else "FrozenCore"
         tag = "UHF " if self.force_uks else ""
-        ri = "" if self.functional == "REVDSD-PBEP86/2021" else "RI-"
+        rev = self.functional in ("REVDSD-PBEP86/2021", "REVDOD-PBEP86/2021")
+        ri = "" if rev or self.ri_block else "RI-"
         keyword = ri + self.functional
         if self.dispersion:
-            if ri:
-                keyword += " " + self.dispersion.upper()
+            if rev and self.dispersion == "d4":
+                keyword = self.functional.replace("/2021", "-D4/2021")
             else:
-                keyword = "REVDSD-PBEP86-D4/2021"
+                keyword += " " + self.dispersion.upper()
         method = (
-            f"{tag}{keyword} NoRI NoCOSX def2-SVP def2-SVP/C " f"DefGrid3 {scf} {core} NoAutoStart"
+            f"{tag}{keyword} NoRI NoCOSX def2-SVP def2-SVP/C "
+            f"DefGrid3 {scf} {core} NoAutoStart"
         )
         block = "%scf Thresh 1e-14 TCut 1e-15 end\n" if self.tight == "T" else ""
+        options = []
+        if self.explicit_mp2:
+            options.append("ScalMP2C 0.36")
+        if self.libxc:
+            options.append("Exchange gga_x_pbe Correlation mgga_c_bc95")
+        if self.dense_grid:
+            options.append("GridPruning Unpruned AngularGrid 7 IntAcc 10")
         if self.tight:
-            block += "%method Z_Tol 1e-10 end\n"
+            options.append("Z_Tol 1e-10")
+        if options:
+            block += "%method " + " ".join(options) + " end\n"
         block += "%mp2\n"
         if not ri:
             block += " RI true\n"
@@ -137,6 +154,19 @@ EXTRA = {
         "WB88PP86",
         "WPBEPP86",
         "REVDSD-PBEP86/2021",
+        "MPW2PLYP",
+        "PBE0-DH",
+        "B2K-PLYP",
+        "B2T-PLYP",
+        "B2NC-PLYP",
+        "R2SCAN-CIDH",
+        "R2SCAN-QIDH",
+        "R2SCAN0-2",
+        "PR2SCAN50",
+        "PR2SCAN69",
+        "RSX-QIDH",
+        "RSX-0DH",
+        "REVDOD-PBEP86/2021",
     ),
     "nh2h2": ("DSD-PBEP86/2013",),
     "water_dimer": ("DSD-BLYP/2013",),
@@ -149,10 +179,32 @@ CASES.update(
         "hh-d3bj": Case("hh", tight="Z", dispersion="d3bj"),
         "hh-d4": Case("hh", tight="Z", dispersion="d4"),
         "hh-revdsd-d4": Case("hh", tight="Z", functional="REVDSD-PBEP86/2021", dispersion="d4"),
+        "hh-revdod-d4": Case("hh", tight="Z", functional="REVDOD-PBEP86/2021", dispersion="d4"),
+        "hh-WB2GP-PLYP": Case("hh", tight="Z", functional="WB2GP-PLYP", explicit_mp2=True),
+        "hh-d3zero": Case("hh", tight="Z", dispersion="d3zero"),
+        "hh-PR2SCAN69-d4": Case("hh", tight="Z", functional="PR2SCAN69", dispersion="d4"),
         "nh2h2-d3bj": Case("nh2h2", tight="Z", dispersion="d3bj"),
         "water-d4": Case("water_dimer", tight="Z", dispersion="d4"),
     }
 )
+for method in (
+    "DSD-BLYP",
+    "DSD-BLYP/2013",
+    "DSD-PBEP86",
+    "DSD-PBEP86/2013",
+    "PBE0-DH",
+    "PBE0-2",
+    "PBE-QIDH",
+    "R2SCAN-QIDH",
+):
+    CASES[f"hh-{method.replace('/', '_')}-d3bj"] = Case(
+        "hh", tight="Z", functional=method, dispersion="d3bj"
+    )
+for version in (None, "d3bj"):
+    key = "hh-DSD-PBEB95" + ("-d3bj" if version else "")
+    c = Case("hh", tight="Z", functional="DSD-PBEB95", dispersion=version)
+    CASES[key] = replace(c, libxc=True)
+    CASES[key + "-unrelaxed"] = replace(c, density="Unrelaxed")
 
 
 def generate(p, case, orca):
@@ -164,8 +216,14 @@ def generate(p, case, orca):
     with (p / "calc.out").open("w") as out:
         result = subprocess.run([orca, "calc.inp"], cwd=p, stdout=out, stderr=subprocess.STDOUT)
     (p / "exit_status").write_text(str(result.returncode))
-    status(p, case)
-    cfg = {"MOCoefficients": False, "BasisSet": True, "1elIntegrals": ["S"], "Densities": ["all"]}
+    if status(p, case) == "B95 response unavailable":
+        return  # no endpoint results in this negative control
+    cfg = {
+        "MOCoefficients": False,
+        "BasisSet": True,
+        "1elIntegrals": ["S"],
+        "Densities": ["all"],
+    }
     for base in BASES:
         (p / f"{base}.json.conf").write_text(json.dumps(cfg))
         subprocess.run(
@@ -190,13 +248,26 @@ def status(p, case):
     )
     if case.uks and not case.cp and all(s in text for s in signature):
         return "UKS BSSE False BLAS error"
+    if (
+        case.functional == "DSD-PBEB95"
+        and not case.libxc
+        and case.density == "Relaxed"
+        and "Calculating the xc-kernel" in text
+        and "unknown or invalid correlation functional" in text
+        and "ORCA finished by error termination in MP2" in text
+    ):
+        return "B95 response unavailable"
     raise RuntimeError(f"{p}: unexpected failure, inspect calc.out")
 
 
 def molecule(case):
     _, q, spin = PARTITIONS[case.system]
     return gto.M(
-        atom=ATOMS[case.system], basis="def2-svp", charge=sum(q), spin=sum(spin), verbose=0
+        atom=ATOMS[case.system],
+        basis="def2-svp",
+        charge=sum(q),
+        spin=sum(spin),
+        verbose=0,
     )
 
 
@@ -327,14 +398,16 @@ def reference_densities(p, case, success=True):
 @lru_cache(None)
 def calculate(case, gpu):
     mol = molecule(case)
-    xc, _, _ = eda.double_hybrid_parameters(case.functional, orca7=True)
+    xc, _, _ = eda.double_hybrid_parameters(
+        case.functional, orca7=True, dh_dispersion=case.dispersion
+    )
     mf = (dft.UKS if case.uks else dft.RKS)(mol, xc=xc)
     if gpu:
         from electrolites import xc_omega
 
         xc_omega.apply()
         mf = mf.to_gpu()
-    mf.grids.level = 5
+    mf.grids.level = 7 if case.dense_grid else 5
     tol, grad = (1e-11, 1e-7) if gpu else (1e-12, 1e-8)
     mf.run(conv_tol=tol, conv_tol_grad=grad, max_cycle=100)
     r = eda.eda(
@@ -396,9 +469,13 @@ def main():
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--gpu", action="store_true")
     parser.add_argument("--inputs", type=Path, help="new folder for ORCA inputs")
-    parser.add_argument("--orca", type=Path, help="run this ORCA binary after generating inputs")
+    parser.add_argument(
+        "--orca", type=Path, help="run this ORCA binary after generating inputs"
+    )
     parser.add_argument("--raw", type=Path, help="read ORCA outputs and orca_2json matrices")
-    parser.add_argument("--record", type=Path, help="write a compact reference from --raw and exit")
+    parser.add_argument(
+        "--record", type=Path, help="write a compact reference from --raw and exit"
+    )
     args = parser.parse_args()
     if args.list:
         print(*CASES, sep="\n")
@@ -414,7 +491,11 @@ def main():
         parser.error("unknown case, see --list")
     if args.inputs:
         for name in names:
-            generate(args.inputs / name, CASES[name], args.orca.resolve() if args.orca else None)
+            generate(
+                args.inputs / name,
+                CASES[name],
+                args.orca.resolve() if args.orca else None,
+            )
         return
     records = {} if args.raw else json.loads(ARCHIVE.read_text())["results"]
     maxima = {}

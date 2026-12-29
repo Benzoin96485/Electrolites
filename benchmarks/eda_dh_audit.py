@@ -1,6 +1,6 @@
-"""Audit the open-shell orbital term and sensitive ghost-basis densities.
+"""Audit ORCA method settings, open-shell orbital terms and ghost densities.
 
-Use the DH jobs in benchmarks.eda_dh. Generate the additional HF controls
+Use the DH jobs in benchmarks.eda_dh. Generate the additional controls
 with --inputs DIR --orca /path/to/orca and evaluate all with --raw DIR.
 """
 
@@ -17,10 +17,12 @@ from benchmarks.eda_dh import (
     LABELS,
     PARTITIONS,
     ao_order,
+    compare,
     generate,
     molecule,
     number,
     orthogonal,
+    read,
     reference_densities,
     status,
 )
@@ -28,10 +30,62 @@ from electrolites.eda_nocv import _ghosted_mol, double_hybrid_parameters
 from electrolites.solvent_corr import MP2
 
 OPEN = ("nh2h2", "nh2h2-midpoint", "nh2h2-boole")
-HF = {"hf-" + key: replace(CASES[key], functional="HF") for key in (*OPEN, "nh2h2-own", "ethane")}
-DH = {
-    key: CASES[key] for key in (*OPEN, "nh2h2-T", "nh2h2-DSD-PBEP86", "ethane", "hh-uks-cp-relaxed")
+HF = {
+    "hf-" + key: replace(CASES[key], functional="HF") for key in (*OPEN, "nh2h2-own", "ethane")
 }
+DH = {
+    key: CASES[key]
+    for key in (*OPEN, "nh2h2-T", "nh2h2-DSD-PBEP86", "ethane", "hh-uks-cp-relaxed")
+}
+WB = CASES["hh-WB2GP-PLYP"]
+CONTROLS = {
+    "hh-WB2GP-default": replace(WB, explicit_mp2=False),
+    "hh-WB2GP-block": replace(WB, explicit_mp2=False, ri_block=True),
+    "hh-WB2GP-block-scaled": replace(WB, ri_block=True),
+    "hh-DSD-PBEB95-native": replace(CASES["hh-DSD-PBEB95"], libxc=False),
+}
+B95 = ("hh-DSD-PBEB95", "hh-DSD-PBEB95-d3bj")
+DENSE = {key + "-dense": replace(CASES[key], dense_grid=True) for key in B95}
+
+
+def check_methods(folder):
+    """Check two RI spellings, implicit and explicit MP2 scaling and B95 response."""
+    wb = {k: c for k, c in CONTROLS.items() if c.functional == WB.functional}
+    ref, mat = read(folder / "hh-WB2GP-default", wb["hh-WB2GP-default"])
+    for key, case in {**wb, "hh-WB2GP-PLYP": WB}.items():
+        p = folder / key
+        record, matrices = read(p, case)
+        output = (p / "calc.out").read_text()
+        factor = float(output.split("Overall scaling of the MP2 energy")[1].split()[1])
+        corr = record["terms"]["mp2"]
+        np.testing.assert_allclose(corr, factor * ref["terms"]["mp2"], atol=1e-10, rtol=0)
+        for name, val in record["terms"].items():
+            if name not in ("interaction", "mp2"):
+                np.testing.assert_allclose(val, ref["terms"][name], atol=1e-9, rtol=0)
+        delta = abs(matrices["pure"] - factor * mat["pure"]).max()
+        print(
+            key,
+            f"printed factor={factor} MP2={corr} scaled AO error={delta:.3g}",
+            flush=True,
+        )
+    key = "hh-DSD-PBEB95-native"
+    p = folder / key
+    for name, data in CONTROLS[key].inputs().items():
+        if (p / name).read_text().split() != data.split():
+            raise ValueError(f"{p/name}: unexpected input")
+    print(key, status(p, CONTROLS[key]), flush=True)
+    # Independently vary the grids of the two programs.
+    for key in B95:
+        dense = key + "-dense"
+        for name, case in ((key, CASES[key]), (dense, DENSE[dense])):
+            data, matrices = read(folder / name, case)
+            for level, source in ((5, CASES[key]), (7, DENSE[dense])):
+                err = compare(source, data, matrices, False)
+                print(
+                    name,
+                    f"level={level} interaction={err['interaction']:.6g} MP2={err['mp2']:.6g}",
+                    flush=True,
+                )
 
 
 def audit(p, case):
@@ -71,7 +125,11 @@ def audit(p, case):
         pot = mf.get_veff(mol, dm)
         energies.append(float(mf.energy_elec(dm, h, pot)[0]))
         derivatives.append(float(np.einsum("sij,sji", h + pot, delta)))
-    weights = {"midpoint": [0, 0, 1, 0, 0], "simpson": [1, 0, 4, 0, 1], "boole": [7, 32, 12, 32, 7]}
+    weights = {
+        "midpoint": [0, 0, 1, 0, 0],
+        "simpson": [1, 0, 4, 0, 1],
+        "boole": [7, 32, 12, 32, 7],
+    }
     coeff = weights[case.quadrature]
     direct = float(np.dot(coeff, derivatives) / sum(coeff))
     return dict(
@@ -156,20 +214,27 @@ def main():
     group.add_argument("--raw", type=Path)
     parser.add_argument("--orca", type=Path)
     parser.add_argument(
-        "--fields", action="store_true", help="also test charged and neutral CP fragments"
+        "--fields",
+        action="store_true",
+        help="also test charged and neutral CP fragments",
     )
     args = parser.parse_args()
     if args.inputs:
-        for key, case in HF.items():
+        for key, case in {**HF, **CONTROLS, **DENSE}.items():
             generate(args.inputs / key, case, args.orca.resolve() if args.orca else None)
     elif args.orca:
         parser.error("--orca requires --inputs")
     else:
+        check_methods(args.raw)
         for name, case in {**HF, **DH}.items():
             print(name, json.dumps(audit(args.raw / name, case)), flush=True)
         if args.fields:
             for name, fr, idx in (("li-nh3-T", 0, (0, 36)), ("nh2h2-T", 1, (2, 24))):
-                print(name, json.dumps(ghost_response(args.raw, name, fr, idx)), flush=True)
+                print(
+                    name,
+                    json.dumps(ghost_response(args.raw, name, fr, idx)),
+                    flush=True,
+                )
 
 
 if __name__ == "__main__":

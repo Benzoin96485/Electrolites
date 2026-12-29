@@ -91,7 +91,15 @@ def _signed(d, res, i):
 
 
 def _closure(r):
-    terms = ("electrostatic", "pauli", "orbital", "dispersion", "numerical", "solvent", "mp2")
+    terms = (
+        "electrostatic",
+        "pauli",
+        "orbital",
+        "dispersion",
+        "numerical",
+        "solvent",
+        "mp2",
+    )
     assert abs(r["interaction"] - sum(r.get(k, 0.0) for k in terms)) < 2e-10
     assert abs(r["interaction"] - r["interaction_ks"] - r["mp2"]) < 2e-12
     assert abs(r["interaction_uncorrected"] + (r["bsse"] or 0.0) - r["interaction"]) < 2e-11
@@ -201,7 +209,10 @@ def test_relaxed_density_field_derivative(name, cp, fit, spin, pcm):
         from pyscf.solvent.pcm import PCM
 
         solv = PCM(mf.mol).set(
-            method="C-PCM", eps=20.0, lebedev_order=11, surface_discretization_method="ISWIG"
+            method="C-PCM",
+            eps=20.0,
+            lebedev_order=11,
+            surface_discretization_method="ISWIG",
         )
         mf = mf.copy().PCM(solv).run()
     _, frags, spins = SYSTEMS[name]
@@ -237,7 +248,9 @@ def test_relaxed_density_field_derivative(name, cp, fit, spin, pcm):
 def test_wrapped_and_preparation(tmp_path):
     _, frags, _ = SYSTEMS["hh"]
     mol = reference("hh").mol
-    wrapped = solvent_corr.double_hybrid(mol, grid_level=1, ri_auxbasis=AUX, conv_tol=1e-12).run()
+    wrapped = solvent_corr.double_hybrid(
+        mol, grid_level=1, ri_auxbasis=AUX, conv_tol=1e-12
+    ).run()
     base = eda.eda(wrapped._scf, frags)
     target = gto.M(atom="H 0 0 0; H 0 0 .73", basis=mol.basis, verbose=0)
     relaxed = solvent_corr.double_hybrid(
@@ -262,7 +275,11 @@ def test_wrapped_and_preparation(tmp_path):
     assert cub.shape == (10, 11, 12)
     assert out.is_file()
     plain = eda.eda(
-        wrapped._scf, frags, double_hybrid="b2-plyp", ri_auxbasis=AUX, mp2_density="none"
+        wrapped._scf,
+        frags,
+        double_hybrid="b2-plyp",
+        ri_auxbasis=AUX,
+        mp2_density="none",
     )
     assert abs(plain["interaction"] - r["interaction"]) < 1e-10
     assert "dm_mp2_correction" not in plain
@@ -295,7 +312,12 @@ def test_fully_frozen_fragment():
     mf = reference("hh")
     _, frags, _ = SYSTEMS["hh"]
     r = eda.eda(
-        mf, frags, double_hybrid="B2PLYP", ri_auxbasis=AUX, frozen=1, fragment_frozen=[1, 0]
+        mf,
+        frags,
+        double_hybrid="B2PLYP",
+        ri_auxbasis=AUX,
+        frozen=1,
+        fragment_frozen=[1, 0],
     )
     _closure(r)
     f = r["fragments"][0]
@@ -319,6 +341,8 @@ def test_validation():
         ("B2PLYP", dict(mp2_density="bad"), "mp2_density"),
         ("B2PLYP", dict(dh_dispersion="unknown"), "d3bj"),
         ("B2PLYP", dict(dh_dispersion=("b2plyp", "d4", 1)), "boolean"),
+        ("DSD-BLYP/2013", dict(dh_dispersion="d4"), "no D4 fit"),
+        ("DSD-BLYP/2013", dict(dh_dispersion=("dsd-blyp", "d3bj")), "must match"),
         ((0.2, 0.2), dict(dh_dispersion="d3bj"), "dh_dispersion"),
         ("B2GPPLYP", {}, "requires KS"),
         ("unsupported", {}, "unknown"),
@@ -428,7 +452,9 @@ def test_dispersion_adld_and_preparation(version, atm):
     _closure(r)
 
     def energy(mol):
-        return float(model(mol, xc="b2plyp", version=version, atm=atm).get_dispersion()["energy"])
+        return float(
+            model(mol, xc="b2plyp", version=version, atm=atm).get_dispersion()["energy"]
+        )
 
     parts = [energy(f["mf_own"].mol) for f in r["fragments"]]
     value = energy(mf.mol) - sum(parts)
@@ -476,3 +502,41 @@ def test_revdsd_dispersion_parameters():
     assert "adld" not in r
     assert abs(r["dispersion_adduct"] + 0.0003382302314340) < 2e-11
     assert abs(r["dispersion"] + 0.0002033768) < 1e-10
+
+
+@pytest.mark.parametrize(
+    "name,scales",
+    [
+        ("DSD-BLYP", (0.46, 0.37)),
+        ("DSD-BLYP/2013", (0.47, 0.40)),
+        ("DSD-PBEP86", (0.53, 0.25)),
+        ("DSD-PBEP86/2013", (0.52, 0.22)),
+        ("DSD-PBEB95", (0.46, 0.09)),
+    ],
+)
+def test_joint_d3bj_fit(name, scales):
+    import json
+
+    pytest.importorskip("pyscf.dispersion")
+    from benchmarks.eda_dh import ARCHIVE, CASES, compare
+
+    xc, os, ss = eda.double_hybrid_parameters(name, orca7=True, dh_dispersion="D3BJ")
+    assert (os, ss) == scales
+    if name in PARAMETERS:
+        plain = eda.double_hybrid_parameters(name, orca7=True)
+        assert plain[0] != xc
+        assert plain[1:] != scales
+        wrong = reference("hh").copy()
+        wrong.xc = plain[0]
+        with pytest.raises(ValueError, match="same dh_dispersion"):
+            eda.eda(wrong, SYSTEMS["hh"][1], double_hybrid=name, dh_dispersion="d3bj")
+    key = f"hh-{name.replace('/', '_')}-d3bj"
+    arch = json.loads(ARCHIVE.read_text())["results"]
+    errors = compare(CASES[key], arch[key], {}, False)
+    # The B95 meta-GGA is more grid sensitive. Its two grid controls in
+    # benchmarks.eda_dh_audit vary both programs' quadratures independently.
+    b95 = name == "DSD-PBEB95"
+    assert abs(errors["mp2"]) < (1.2e-7 if b95 else 2e-8)
+    assert abs(errors["interaction"]) < (6e-6 if b95 else 1e-6)
+    assert abs(errors["dispersion"]) < 1e-10
+    assert errors["adld"] < 1e-9

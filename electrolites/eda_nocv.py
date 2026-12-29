@@ -324,15 +324,17 @@ def _quadrature(rule):
 
 
 # ------------------------------------------------------------------ public API
-def double_hybrid_parameters(name, *, orca7=False):
+def double_hybrid_parameters(name, *, orca7=False, dh_dispersion=None):
     """Return ``(xc, c_os, c_ss)`` for an EDA reference calculation.
 
     The default follows ``dhdft.PARAMETERS``. Use ``orca7=True`` for the
     PZ81 local part of P86 and rounded PBE-QIDH and PBE0-2 coefficients.
-    Pass ``xc`` to RKS/UKS, or the entire tuple to a double-hybrid driver.
+    Pass the same ``dh_dispersion`` as in ``eda``. For DSD functionals the
+    D3(BJ) fit changes the KS functional and MP2 scaling. Pass ``xc``
+    to RKS/UKS, or the entire tuple to a double-hybrid driver.
     """
     from ._eda_dh import parameters
-    return parameters(name, orca7)
+    return parameters(name, orca7, dh_dispersion)
 
 
 def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='simpson',
@@ -384,7 +386,7 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
     hybrid = None
     if double_hybrid is not None or (hasattr(mf, 'c_os') and hasattr(mf, '_scf')):
         from . import _eda_dh
-        mf, hybrid = _eda_dh.reference(mf, double_hybrid, frozen, ri_auxbasis)
+        mf, hybrid = _eda_dh.reference(mf, double_hybrid, frozen, ri_auxbasis, dh_dispersion)
     elif any(x is not None for x in (ri_auxbasis, frozen, fragment_frozen, mp2_density,
                                       dh_dispersion)):
         raise ValueError('EDA-NOCV: MP2 options require a double hybrid')
