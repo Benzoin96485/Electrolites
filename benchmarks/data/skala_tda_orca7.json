@@ -1,0 +1,19 @@
+{
+  "version": "7.0.0",
+  "cases": {
+    "water-tda-0": {
+      "input": "! Skala def2-SVP DefGrid2 TightSCF NoRI NoSym EnGrad\n%method NThreads_Skala 3 end\n%tddft nroots 3 iroot 1 tda true end\n* xyz 0 1\nO 0 0 0\nH 0.961 0 0.015\nH -0.251 0.927 -0.06\n*\n",
+      "gradient": false,
+      "normal_termination": false,
+      "status": 25,
+      "warning": "WARNING: Skala DFT functional is not compatible with excited state calculations"
+    },
+    "amidogen-tda-0": {
+      "input": "! Skala def2-SVP DefGrid2 TightSCF NoRI NoSym EnGrad\n%method NThreads_Skala 3 end\n%tddft nroots 3 iroot 1 tda true end\n* xyz 0 2\nN 0 0 0\nH 1.021 0.03 0\nH -0.285 0.996 0.055\n*\n",
+      "gradient": false,
+      "normal_termination": false,
+      "status": 25,
+      "warning": "WARNING: Skala DFT functional is not compatible with excited state calculations"
+    }
+  }
+}

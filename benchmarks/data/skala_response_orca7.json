@@ -1,0 +1,411 @@
+{
+  "orca": "7.0.0",
+  "basis": "def2-svp",
+  "grid": "DefGrid2",
+  "systems": {
+    "water": [
+      1,
+      "O",
+      [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0.961,
+          0,
+          0.015
+        ],
+        [
+          -0.251,
+          0.927,
+          -0.06
+        ]
+      ]
+    ],
+    "amidogen": [
+      2,
+      "N",
+      [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          1.021,
+          0.03,
+          0
+        ],
+        [
+          -0.285,
+          0.996,
+          0.055
+        ]
+      ]
+    ]
+  },
+  "weight_cut": 1e-14,
+  "requests": {
+    "tda": "%tddft nroots 3 tda true end",
+    "casida": "%tddft nroots 3 tda false end",
+    "polar": "%elprop polar 1 end"
+  },
+  "cases": {
+    "water-tda-0": {
+      "status": 25,
+      "warning": "WARNING: Skala DFT functional is not compatible with excited state calculations"
+    },
+    "water-casida-0": {
+      "status": 25,
+      "warning": "WARNING: Skala DFT functional is not compatible with excited state calculations"
+    },
+    "water-polar-0": {
+      "status": 25,
+      "warning": "WARNING: Skala DFT functional is not compatible with Polarizabilities"
+    },
+    "water-field-0": {
+      "status": 0,
+      "field": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dipole": [
+        0.47004574659849063,
+        0.6131442907960548,
+        -0.029753506954279578
+      ],
+      "energy": -76.322297121892,
+      "ngrid": 12748
+    },
+    "water-field-1": {
+      "status": 0,
+      "field": [
+        -0.004,
+        -0.0,
+        -0.0
+      ],
+      "dipole": [
+        0.44387220533904415,
+        0.6171135993578265,
+        -0.03020934556748764
+      ],
+      "energy": -76.320469196595,
+      "ngrid": 12748
+    },
+    "water-field-2": {
+      "status": 0,
+      "field": [
+        0.004,
+        0.0,
+        0.0
+      ],
+      "dipole": [
+        0.49587024194322443,
+        0.6091271177218788,
+        -0.02929929181044558
+      ],
+      "energy": -76.324229053127,
+      "ngrid": 12748
+    },
+    "water-field-3": {
+      "status": 0,
+      "field": [
+        -0.002,
+        -0.0,
+        -0.0
+      ],
+      "dipole": [
+        0.45700003727711314,
+        0.6151303858997086,
+        -0.029981009747457554
+      ],
+      "energy": -76.321370068753,
+      "ngrid": 12748
+    },
+    "water-field-4": {
+      "status": 0,
+      "field": [
+        0.002,
+        0.0,
+        0.0
+      ],
+      "dipole": [
+        0.48300262684970496,
+        0.6111423621135003,
+        -0.029526217466882762
+      ],
+      "energy": -76.323250187635,
+      "ngrid": 12748
+    },
+    "water-field-5": {
+      "status": 0,
+      "field": [
+        -0.001,
+        -0.0,
+        -0.0
+      ],
+      "dipole": [
+        0.46353139168468094,
+        0.6141353302269218,
+        -0.02986704398923736
+      ],
+      "energy": -76.321830333831,
+      "ngrid": 12748
+    },
+    "water-field-6": {
+      "status": 0,
+      "field": [
+        0.001,
+        0.0,
+        0.0
+      ],
+      "dipole": [
+        0.476529989432837,
+        0.612138503967503,
+        -0.029639520016526047
+      ],
+      "energy": -76.322770444057,
+      "ngrid": 12748
+    },
+    "water-field-7": {
+      "status": 0,
+      "field": [
+        -0.0,
+        -0.002,
+        -0.0
+      ],
+      "dipole": [
+        0.47205133310190894,
+        0.601183056429077,
+        -0.02936945289364047
+      ],
+      "energy": -76.321082783596,
+      "ngrid": 12748
+    },
+    "water-field-8": {
+      "status": 0,
+      "field": [
+        0.0,
+        0.002,
+        0.0
+      ],
+      "dipole": [
+        0.46805614237367227,
+        0.6250251342373079,
+        -0.030133186578243702
+      ],
+      "energy": -76.323535306227,
+      "ngrid": 12748
+    },
+    "water-field-9": {
+      "status": 0,
+      "field": [
+        -0.0,
+        -0.0,
+        -0.002
+      ],
+      "dipole": [
+        0.46981161745112016,
+        0.6135168597531881,
+        -0.03590516125573624
+      ],
+      "energy": -76.322362770975,
+      "ngrid": 12748
+    },
+    "water-field-10": {
+      "status": 0,
+      "field": [
+        0.0,
+        0.0,
+        0.002
+      ],
+      "dipole": [
+        0.47027114031683065,
+        0.6127594268096137,
+        -0.023600524939675994
+      ],
+      "energy": -76.32224378239,
+      "ngrid": 12748
+    },
+    "amidogen-tda-0": {
+      "status": 25,
+      "warning": "WARNING: Skala DFT functional is not compatible with excited state calculations"
+    },
+    "amidogen-casida-0": {
+      "status": 25,
+      "warning": "WARNING: Skala DFT functional is not compatible with excited state calculations"
+    },
+    "amidogen-polar-0": {
+      "status": 25,
+      "warning": "WARNING: Skala DFT functional is not compatible with Polarizabilities"
+    },
+    "amidogen-field-0": {
+      "status": 0,
+      "field": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "dipole": [
+        0.4564837122925406,
+        0.6205832686392387,
+        0.03331292158838915
+      ],
+      "energy": -55.797683784686,
+      "ngrid": 12749
+    },
+    "amidogen-field-1": {
+      "status": 0,
+      "field": [
+        -0.004,
+        -0.0,
+        -0.0
+      ],
+      "dipole": [
+        0.4213455391591916,
+        0.6255289461296893,
+        0.033594489563596494
+      ],
+      "energy": -55.795927772916,
+      "ngrid": 12749
+    },
+    "amidogen-field-2": {
+      "status": 0,
+      "field": [
+        0.004,
+        0.0,
+        0.0
+      ],
+      "dipole": [
+        0.4906832232655717,
+        0.6155164319425422,
+        0.03302702959863998
+      ],
+      "energy": -55.79957841591,
+      "ngrid": 12749
+    },
+    "amidogen-field-3": {
+      "status": 0,
+      "field": [
+        -0.002,
+        -0.0,
+        -0.0
+      ],
+      "dipole": [
+        0.4390345466372775,
+        0.6230862132796104,
+        0.033454678433201324
+      ],
+      "energy": -55.796788201828,
+      "ngrid": 12749
+    },
+    "amidogen-field-4": {
+      "status": 0,
+      "field": [
+        0.002,
+        0.0,
+        0.0
+      ],
+      "dipole": [
+        0.4736922536468522,
+        0.618059970987326,
+        0.03317047005069333
+      ],
+      "energy": -55.798614001372,
+      "ngrid": 12749
+    },
+    "amidogen-field-5": {
+      "status": 0,
+      "field": [
+        -0.001,
+        -0.0,
+        -0.0
+      ],
+      "dipole": [
+        0.44778292961359073,
+        0.6218182298127339,
+        0.033382501677633465
+      ],
+      "energy": -55.797231613538,
+      "ngrid": 12749
+    },
+    "amidogen-field-6": {
+      "status": 0,
+      "field": [
+        0.001,
+        0.0,
+        0.0
+      ],
+      "dipole": [
+        0.46510657774435316,
+        0.619309460366429,
+        0.03324091209971863
+      ],
+      "energy": -55.798144584412,
+      "ngrid": 12749
+    },
+    "amidogen-field-7": {
+      "status": 0,
+      "field": [
+        -0.0,
+        -0.002,
+        -0.0
+      ],
+      "dipole": [
+        0.4590082988904168,
+        0.6042479450567311,
+        0.03303519540183511
+      ],
+      "energy": -55.796458874115,
+      "ngrid": 12749
+    },
+    "amidogen-field-8": {
+      "status": 0,
+      "field": [
+        0.0,
+        0.002,
+        0.0
+      ],
+      "dipole": [
+        0.45398795301665706,
+        0.6366942872520509,
+        0.03358014374645195
+      ],
+      "energy": -55.798941098978,
+      "ngrid": 12749
+    },
+    "amidogen-field-9": {
+      "status": 0,
+      "field": [
+        -0.0,
+        -0.0,
+        -0.002
+      ],
+      "dipole": [
+        0.45662040762118106,
+        0.6203054505205757,
+        0.02199017765518679
+      ],
+      "energy": -55.797628436174,
+      "ngrid": 12749
+    },
+    "amidogen-field-10": {
+      "status": 0,
+      "field": [
+        0.0,
+        0.0,
+        0.002
+      ],
+      "dipole": [
+        0.45632559413428947,
+        0.6208293649291976,
+        0.04462636061987702
+      ],
+      "energy": -55.797761728459,
+      "ngrid": 12749
+    }
+  }
+}

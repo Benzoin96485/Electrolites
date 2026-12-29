@@ -1,0 +1,77 @@
+{
+  "orca": "7.0.0",
+  "cases": {
+    "beta-water": {
+      "input": "! Skala def2-SVP DefGrid2 TightSCF NoRI NoSym SP\n%elprop Hyperpol true end\n%method NThreads_Skala 3 WeightCut 0.0 end\n* xyz 0 1\nO 0 0 0\nH 0.961 0 0.015\nH -0.251 0.927 -0.06\n*\n",
+      "status": 25,
+      "normal_termination": false,
+      "hessian": false,
+      "numerical_fallback": false,
+      "marker": "WARNING: Skala DFT functional is not compatible with Polarizabilities"
+    },
+    "beta-polar-water": {
+      "input": "! Skala def2-SVP DefGrid2 TightSCF NoRI NoSym SP\n%elprop Polar true Hyperpol true end\n%method NThreads_Skala 3 WeightCut 0.0 end\n* xyz 0 1\nO 0 0 0\nH 0.961 0 0.015\nH -0.251 0.927 -0.06\n*\n",
+      "status": 25,
+      "normal_termination": false,
+      "hessian": false,
+      "numerical_fallback": false,
+      "marker": "WARNING: Skala DFT functional is not compatible with Polarizabilities"
+    },
+    "raman-water": {
+      "input": "! Skala def2-SVP DefGrid2 TightSCF NoRI NoSym Freq Raman\n%method NThreads_Skala 3 WeightCut 0.0 end\n* xyz 0 1\nO 0 0 0\nH 0.961 0 0.015\nH -0.251 0.927 -0.06\n*\n",
+      "status": 0,
+      "normal_termination": false,
+      "hessian": false,
+      "numerical_fallback": true,
+      "marker": "Invalid or unknown value for Exchange in DFT XC-Kernel",
+      "termination": "ORCA finished by error termination in PROPINT",
+      "cycles": 11
+    },
+    "numerical-water": {
+      "input": "! Skala def2-SVP DefGrid2 TightSCF NoRI NoSym NumFreq Raman\n%method NThreads_Skala 3 WeightCut 0.0 end\n* xyz 0 1\nO 0 0 0\nH 0.961 0 0.015\nH -0.251 0.927 -0.06\n*\n",
+      "status": 0,
+      "normal_termination": false,
+      "hessian": false,
+      "numerical_fallback": false,
+      "marker": "Invalid or unknown value for Exchange in DFT XC-Kernel",
+      "termination": "ORCA finished by error termination in PROPINT",
+      "cycles": 11
+    },
+    "beta-amidogen": {
+      "input": "! Skala def2-SVP DefGrid2 TightSCF NoRI NoSym SP\n%elprop Hyperpol true end\n%method NThreads_Skala 3 WeightCut 0.0 end\n* xyz 0 2\nN 0 0 0\nH 1.021 0.03 0\nH -0.285 0.996 0.055\n*\n",
+      "status": 25,
+      "normal_termination": false,
+      "hessian": false,
+      "numerical_fallback": false,
+      "marker": "WARNING: Skala DFT functional is not compatible with Polarizabilities"
+    },
+    "beta-polar-amidogen": {
+      "input": "! Skala def2-SVP DefGrid2 TightSCF NoRI NoSym SP\n%elprop Polar true Hyperpol true end\n%method NThreads_Skala 3 WeightCut 0.0 end\n* xyz 0 2\nN 0 0 0\nH 1.021 0.03 0\nH -0.285 0.996 0.055\n*\n",
+      "status": 25,
+      "normal_termination": false,
+      "hessian": false,
+      "numerical_fallback": false,
+      "marker": "WARNING: Skala DFT functional is not compatible with Polarizabilities"
+    },
+    "raman-amidogen": {
+      "input": "! Skala def2-SVP DefGrid2 TightSCF NoRI NoSym Freq Raman\n%method NThreads_Skala 3 WeightCut 0.0 end\n* xyz 0 2\nN 0 0 0\nH 1.021 0.03 0\nH -0.285 0.996 0.055\n*\n",
+      "status": 0,
+      "normal_termination": false,
+      "hessian": false,
+      "numerical_fallback": true,
+      "marker": "Invalid or unknown value for Exchange in DFT XC-Kernel",
+      "termination": "ORCA finished by error termination in PROPINT",
+      "cycles": 9
+    },
+    "numerical-amidogen": {
+      "input": "! Skala def2-SVP DefGrid2 TightSCF NoRI NoSym NumFreq Raman\n%method NThreads_Skala 3 WeightCut 0.0 end\n* xyz 0 2\nN 0 0 0\nH 1.021 0.03 0\nH -0.285 0.996 0.055\n*\n",
+      "status": 0,
+      "normal_termination": false,
+      "hessian": false,
+      "numerical_fallback": false,
+      "marker": "Invalid or unknown value for Exchange in DFT XC-Kernel",
+      "termination": "ORCA finished by error termination in PROPINT",
+      "cycles": 9
+    }
+  }
+}
