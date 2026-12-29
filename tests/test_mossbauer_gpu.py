@@ -70,3 +70,31 @@ def test_gpu_water_transfer(basis):
     a, b = pair
     for key in ('rho0', 'V', 'isomer_shift_mm_s', 'dEQ_mm_s'):
         np.testing.assert_allclose(a[key], b[key], atol=2.e-5, rtol=0, err_msg=key)
+
+
+def test_aqueous_calibrated_cartesian_response():
+    from pyscf import dft
+
+    mol = gto.M(atom='Fe .1 -.05 .2; F .25 .12 1.96', basis=mb.romelt_basis(fe_basis='TZVP'),
+                charge=2, spin=5, verbose=0)
+    mf = mb.configure_grid(mb.romelt_water(dft.UKS(mol, xc='B3LYP5')),
+                           radial=90, angular=194, ligand_level=1)
+    mf.with_solvent.lebedev_order = 11
+    mf.small_rho_cutoff = 0.
+    mf.run(conv_tol=1.e-11, conv_tol_grad=1.e-7)
+    assert mf.converged
+    cal = mb.romelt(fe_basis='TZVP')
+    opts = dict(geometry='TPSS', calibration=cal, spin=[.5, -.1, .7], extrapolate='allow')
+    device = mf.to_gpu()
+    a, = mb.gradients(mf, **opts)
+    b, = mb.gradients(device, **opts)
+    assert b['backend'] == 'gpu' and b['solvent'] == a['solvent']
+    assert b['solvent']['equilibrium'] and b['grid_response']
+    assert b['protocol'] == cal.protocol and b['response_residual'] < 1.e-8
+    assert not device.with_solvent.equilibrium_solvation
+    assert b['splitting_status'] == a['splitting_status'] == 'regular'
+    for key in ['drho0', 'dV', 'd_isomer_shift_mm_s', 'd_dEQ_mm_s', 'd_abs_dEQ_mm_s',
+                'dA', 'd_field_t']:
+        tol = 2.e-5 if key in ('dA', 'd_field_t') else 2.e-7
+        np.testing.assert_allclose(b[key], a[key], atol=tol, rtol=0., err_msg=key)
+    np.testing.assert_allclose(b['d_isomer_shift_mm_s'], cal.alpha*b['drho0'])

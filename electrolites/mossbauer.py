@@ -1,4 +1,4 @@
-"""57Fe Mössbauer parameters, calibrations and static absorption spectra.
+"""57Fe Mössbauer parameters, calibrations, static absorption spectra and derivatives.
 
 See docs/M3_MOSSBAUER.md for an end-to-end calculation, units, ORCA
 comparisons, literature provenance and limitations.
@@ -12,13 +12,16 @@ from . import efg_hfc, scalar_rel
 from ._mossbauer_basis import basis_labels, romelt_basis
 from ._mossbauer_calibration import (_WATER_EPS, Calibration, Protocol, Regression,
                                       fit, romelt)
-from ._mossbauer_nuclear import (FE57, MU_N_MHZ_T, Fe57, _array, field_from_hfc,
-                                lines, powder, quadrupole, spectrum)
+from ._mossbauer_nuclear import (FE57, MU_N_MHZ_T, Fe57, _array, _sign_tolerance,
+                                field_from_hfc, lines, powder, quadrupole,
+                                quadrupole_gradient, spectrum)
+from ._mossbauer_spectral_response import spectrum_gradient
 from ._population import array_module, real_array
 
 __all__ = ['Calibration', 'Protocol', 'Regression', 'fit', 'romelt', 'romelt_basis', 'romelt_water',
            'FE57', 'MU_N_MHZ_T', 'Fe57', 'field_from_hfc', 'lines', 'quadrupole',
-           'spectrum', 'powder', 'configure_grid', 'protocol', 'analyze']
+           'quadrupole_gradient', 'spectrum', 'spectrum_gradient', 'powder', 'configure_grid',
+           'protocol', 'analyze', 'gradients']
 
 
 def _sites(mol, atoms):
@@ -254,3 +257,51 @@ def analyze(mf, atoms=None, *, dm=None, geometry=None, calibration=None, isotope
             q.update(hfc=a, field_t=field_from_hfc(a['A'], s, isotope=isotope))
         result.append(q)
     return result
+
+
+def gradients(mf, atoms=None, *, geometry=None, calibration=None, isotope=FE57, spin=None,
+              extrapolate='warn', sign_tol=1.e-6, grid_response=True, tol=1.e-10, max_cycle=80):
+    """Analytic Cartesian 57Fe response of a converged point-nucleus HF/KS state.
+
+    Returns each analyze() row augmented by nuclear derivatives with leading
+    shape (natm, 3), per bohr. atoms selects Fe probes only. There is one
+    coupled response for all probes and observables. Keep the calibration,
+    spin expectation and experimental reference fixed. A PCM surface
+    follows the nuclei with equilibrium electronic response. grid_response
+    controls the motion of the exchange-correlation grid.
+
+    d_isomer_shift_mm_s is None without calibration. d_dEQ_mm_s is None
+    near a sign switch, where d_abs_dEQ_mm_s can still be used. A vanishing
+    EFG generally has neither derivative. d_doublet_mm_s gives the two
+    ordered line slopes for a calibrated field-free spectrum. spin enables
+    the FC + SD contribution d_field_t (tesla/bohr). See
+    docs/M3_MOSSBAUER_GRAD.md for assumptions, domains and examples.
+    """
+    sites = _sites(mf.mol, atoms)
+    if getattr(mf, 'with_x2c', None) is not None or _nucleus(mf.mol, sites) != 'Point':
+        raise NotImplementedError('57Fe gradients require nonrelativistic point nuclei')
+    sign_tol = _sign_tolerance(sign_tol)
+    values = analyze(mf, sites, geometry=geometry, calibration=calibration, isotope=isotope,
+                     spin=spin, extrapolate=extrapolate)
+    kwargs = dict(grid_response=grid_response, tol=tol, max_cycle=max_cycle)
+    if spin is None:
+        response = efg_hfc.efg_grad(mf, sites, **kwargs)
+    else:
+        s = _array(spin, (3,), 'spin')
+        response = efg_hfc.gradients(mf, sites, g_factors={'Fe': isotope.g_ground}, **kwargs)
+
+    out = []
+    for site, derivatives in zip(values, response):
+        # The electronic HFC helper reports a mass number under 'isotope'.
+        # Preserve the complete Fe57 record used for the parent spectrum.
+        row = {**derivatives, **site}
+        row.update(quadrupole_gradient(site['V'], row['dV'], isotope=isotope, sign_tol=sign_tol))
+        shift = None if calibration is None else calibration.alpha*row['drho0']
+        row['d_isomer_shift_mm_s'] = shift
+        if spin is not None:
+            row['d_field_t'] = -(s @ row['dA'])/(isotope.g_ground*MU_N_MHZ_T)
+        elif shift is not None and row['d_abs_dEQ_mm_s'] is not None:
+            half = .5*row['d_abs_dEQ_mm_s']
+            row['d_doublet_mm_s'] = np.stack((shift-half, shift+half), axis=-1)
+        out.append(row)
+    return out
