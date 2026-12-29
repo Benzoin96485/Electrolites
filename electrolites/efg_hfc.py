@@ -294,7 +294,18 @@ def efg_grad(mf, atoms=None, *, grid_response=True, tol=1e-10, max_cycle=80, dir
 
 
 def hfc_grad(mf, atoms=None, *, g_factors=None, grid_response=True, tol=1e-10,
-             max_cycle=80, directions=None):
-    """FC and SD derivatives only for open-shell UHF/UKS. See `gradients`."""
+             max_cycle=80, directions=None, picture_change=None, magnetization='charge'):
+    """Analytic spin hyperfine derivatives. See `gradients` for axes and units.
+
+    With scalar_rel.scalar_relativistic, picture_change and magnetization
+    have the same meaning as for hfc. The derivative of the antisymmetric
+    part is returned separately as dA_antisym.
+    """
+    if getattr(mf, 'with_x2c', None) is not None:
+        from ._magnetic_pc_grad import derivatives
+        return derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle,
+                           directions, picture_change, magnetization)
+    if picture_change is not None or magnetization != 'charge':
+        raise ValueError('use scalar_rel.scalar_relativistic for magnetic operator options')
     from ._efg_hfc_grad import derivatives
     return derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, 'hfc', directions)

@@ -74,7 +74,8 @@ def _momentum(xp, t, tau):
             _function(xp, 1 / p, -dd / (p[:, None] * p), tau))
 
 
-def _dkh(xp, t, tau, v, w, c, order):
+def _dkh_factors(xp, t, tau, c):
+    """Free-particle factors and directional derivatives in a fixed gauge."""
     e = c * xp.sqrt(2 * t + c**2)
     dd = 2 * c**2 / (e[:, None] + e)
     a = xp.sqrt(.5 + .5 * c**2 / e)
@@ -82,7 +83,12 @@ def _dkh(xp, t, tau, v, w, c, order):
     E = _function(xp, e, dd, tau)
     A = _function(xp, a, -.5 * c**2 * dd / (e[:, None] * e * (a[:, None] + a)), tau)
     K = _function(xp, c / ec, -c * dd / (ec[:, None] * ec), tau)
-    B = A @ K
+    return e, dd, E, A, A @ K
+
+
+def _dkh(xp, t, tau, v, w, c, order):
+    e, dd, E, A, B = _dkh_factors(xp, t, tau, c)
+    ec = e + c**2
     h = _function(xp, 2 * t * c**2 / ec, dd, tau) + A @ v @ A + B @ w @ B
     if order == 1:
         return h
@@ -425,6 +431,7 @@ class ScalarHelper(lib.StreamObject):
             _check_mol(mol)
             self.mol = mol
         self._cache = None
+        self._built_settings = None
         self._zora_settings = None
         return self
 
@@ -489,6 +496,7 @@ class ScalarHelper(lib.StreamObject):
             w = xmol.intor_symmetric('int1e_pnucp') + we
             parts = _Transformer(xp, self.method, self.light_speed, s, t, v, w)
             h = parts.h0
+        self._built_settings = self.settings()
         self._cache = xmol, xp.asarray(contr), parts, h
         return self._cache
 
@@ -599,36 +607,48 @@ class ScalarHelper(lib.StreamObject):
         zora = None
         if self.method == 'zora' and not self.one_centre:
             zora = _zora_correction_deriv(xp, xmol, self.potential, self.light_speed, self.grid)
-        s1, t1, v1 = (xmol.intor(k, comp=3) for k in
-                      ('int1e_ipovlp', 'int1e_ipkin', 'int1e_ipnuc'))
-        w1 = xmol.intor('int1e_ippnucp', comp=3) if full else None
-        slices = xmol.aoslice_by_atom()
-
-        def sym(m):
-            return m + m.transpose(0, 2, 1)
-
-        def own(m, sl):
-            out = np.zeros_like(m)
-            out[:, sl] = -m[:, sl]
-            return sym(out)
+        integrals = _integral_derivatives(xmol, full)
 
         def hcore_deriv(ia):
-            sl = slice(*slices[ia, 2:])
-            z = -xmol.atom_charge(ia)
-            with xmol.with_rinv_at_nucleus(ia):
-                dv = z * xmol.intor('int1e_iprinv', comp=3)
-                dw = z * xmol.intor('int1e_ipprinvp', comp=3) if full else None
-            dv[:, sl] -= v1[:, sl]
+            ds, dt, dv, dw = integrals(ia)
             if full:
-                dw[:, sl] -= w1[:, sl]
-                h1 = parts.deriv(sym(dv), sym(dw), own(s1, sl), own(t1, sl))
+                h1 = parts.deriv(dv, dw, ds, dt)
             else:
-                h1 = xp.asarray(sym(dv) + own(t1, sl))
+                h1 = xp.asarray(dv + dt)
                 if zora is not None:
                     h1 += zora[ia]
             return contr.T @ h1 @ contr
 
         return hcore_deriv
+
+
+def _integral_derivatives(xmol, full=True):
+    """Atom-wise S, T, V and p.Vp derivatives before scalar decoupling."""
+    s1 = xmol.intor('int1e_ipovlp', comp=3) if full else None
+    t1, v1 = (xmol.intor(k, comp=3) for k in ('int1e_ipkin', 'int1e_ipnuc'))
+    w1 = xmol.intor('int1e_ippnucp', comp=3) if full else None
+    slices = xmol.aoslice_by_atom()
+
+    def sym(m):
+        return m + m.transpose(0, 2, 1)
+
+    def own(m, sl):
+        out = np.zeros_like(m)
+        out[:, sl] = -m[:, sl]
+        return sym(out)
+
+    def derivatives(ia):
+        sl = slice(*slices[ia, 2:])
+        z = -xmol.atom_charge(ia)
+        with xmol.with_rinv_at_nucleus(ia):
+            dv = z * xmol.intor('int1e_iprinv', comp=3)
+            dw = z * xmol.intor('int1e_ipprinvp', comp=3) if full else None
+        dv[:, sl] -= v1[:, sl]
+        if full:
+            dw[:, sl] -= w1[:, sl]
+        return own(s1, sl) if full else None, own(t1, sl), sym(dv), sym(dw) if full else None
+
+    return derivatives
 
 
 def _check_mol(mol):
@@ -687,8 +707,27 @@ class _ScalarSCF:
         return self
 
     def reset(self, mol=None):
-        self.with_x2c.reset(mol)
-        if self.with_x2c.method == 'zora':
+        helper = self.with_x2c
+        # The outer DF converter can copy the original helper back onto
+        # the target just before calling reset(). Do not mutate the source.
+        if _is_gpu(self) != (helper.xp is not np):
+            if helper.external is not None:
+                raise NotImplementedError('convert before setting an external potential')
+            xp = np
+            if _is_gpu(self):
+                import cupy as xp
+            settings = helper.settings()
+            target = self.mol if mol is None else mol
+            self.with_x2c = ScalarHelper(target, xp=xp, **settings)
+            if helper.method == 'zora':
+                valid = (mol is None and self.converged
+                         and self._zora_reference is helper._zora_settings
+                         and settings == self._zora_reference)
+                self.converged = valid
+                self.with_x2c._zora_settings = self._zora_reference = settings if valid else None
+            return super().reset(mol)
+        helper.reset(mol)
+        if helper.method == 'zora':
             self.converged = False
             self._zora_reference = None
         return super().reset(mol)
@@ -743,7 +782,14 @@ class _ScalarSCF:
             return self
         if self.with_x2c.external is not None:
             raise NotImplementedError('convert before setting an external potential')
-        obj = getattr(self.undo_x2c(), name)()
+        bare = self.undo_x2c()
+        if name == 'to_gpu':
+            from pyscf.scf import uhf
+            # GPU4PySCF provides restricted HF1e only. Preserve the two UHF
+            # spin blocks, including the unoccupied beta space.
+            if type(bare) is uhf.HF1e:
+                bare = lib.view(bare, uhf.UHF)
+        obj = getattr(bare, name)()
         settings = self.with_x2c.settings()
         converted = scalar_relativistic(obj, **settings)
         if (self.with_x2c.method == 'zora' and self.converged

@@ -49,10 +49,13 @@ def _model(frame):
     return xyz, basis, 14
 
 
-def diagnostic_input(case, frame):
+def diagnostic_input(case, frame, *, displacement=None):
     """One electron, no fitted SCF density and a measured full Cartesian tensor."""
     method, order, finite = ref._options(case)
     xyz, basis, charge = _model(frame)
+    if displacement is not None:
+        xyz = [(s, np.round(r + d, 14).tolist())
+               for (s, r), d in zip(xyz, displacement, strict=True)]
     key = method.upper() if method != 'nr' else ''
     lines = [f'! UHF {key} NoRI NoCOSX VeryTightSCF Bohrs NoAutoStart HCore']
     if key:
@@ -69,11 +72,11 @@ def diagnostic_input(case, frame):
     return '\n'.join(lines)
 
 
-def parse(path, case, frame):
+def parse(path, case, frame, *, displacement=None):
     """Validate the echoed calculation, including its positive total energy."""
     text = path.read_text()
     inputs = re.findall(r'^\|\s*\d+> (.*)$', text, re.M)
-    expected = diagnostic_input(case, frame).splitlines()
+    expected = diagnostic_input(case, frame, displacement=displacement).splitlines()
     xyz, _, _ = _model(frame)
     site = xyz[0][0]
     energies = re.findall(r'FINAL SINGLE POINT ENERGY\s+([+-]?[0-9]+\.[0-9]+)', text)

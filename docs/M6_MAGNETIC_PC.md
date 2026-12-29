@@ -184,9 +184,11 @@ to DKH and X2C. Scaled ZORA orbital energies are independent of this operator.
 * This is the spin contribution in [ORCA 7 §5.23.2, Eqs. 5.133–138](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/epr.html).
   The NOC matrix alone gives no second-order SOC response (`A_orb`).
   There is no diamagnetic gauge correction, external uniform field,
-  two-electron picture change, many-reference SOC state mixing, or nuclear
-  derivative of a relativistic HFC. No gauge-invariance claim is made for
-  an incomplete response tensor.
+  two-electron picture change or many-reference SOC state mixing. No
+  gauge-invariance claim is made for an incomplete response tensor.
+* [Analytic spin-tensor nuclear derivatives](M6_MAGNETIC_PC_GRAD.md)
+  include orbital relaxation, decoupling and moving probe terms. The
+  antisymmetric part is differentiated before taking tensor projections.
 * CPU and GPU use the same host libcint integrals. ZORA grid coordinates,
   AO evaluation and potential values are also formed on the host. The
   helper's NumPy or CuPy backend performs the eigensolves, quadrature
