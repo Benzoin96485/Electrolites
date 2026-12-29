@@ -77,6 +77,9 @@ def quadrupole(efg, *, isotope=FE57):
         raise ValueError('EFG must be symmetric and traceless')
     v = .5*(v+v.T)-np.eye(3)*np.trace(v)/3
     e, axes, eta = _principal(v)
+    if 0. < abs(e[2]) <= 1.e-12:
+        # Preserve the homogeneous norm for very small nonzero tensors.
+        eta = (e[0]-e[1])/e[2]
     if np.linalg.det(axes) < 0:
         axes[:, 0] *= -1
     coupling = AU_BARN_TO_MHZ*isotope.q_barn*e[2]
@@ -85,6 +88,53 @@ def quadrupole(efg, *, isotope=FE57):
     return dict(V=v, principal=e, axes=axes, eta=eta, isotope=isotope,
                 coupling_MHz=coupling, dEQ_MHz=splitting, dEQ_mm_s=speed,
                 abs_dEQ_mm_s=abs(speed))
+
+
+def _sign_tolerance(value):
+    tol = _number(value, 'sign_tol')
+    if tol < 0.:
+        raise ValueError('use nonnegative sign_tol')
+    return tol
+
+
+def quadrupole_gradient(efg, derivative, *, isotope=FE57, sign_tol=1.e-6):
+    """Differentiate 57Fe splitting along one or more Cartesian EFG changes.
+
+    Both arguments use atomic units for the EFG. The derivative array
+    ends in (3, 3) and may have any leading perturbation axes. Returns
+    derivatives of the signed splitting and its magnitude in mm/s per
+    perturbation unit. The principal-value gap and sign_tol are in EFG
+    atomic units. See docs/M3_MOSSBAUER_GRAD.md for singular cases.
+    """
+    site = quadrupole(efg, isotope=isotope)
+    dv = host(derivative)
+    if dv.shape[-2:] != (3, 3):
+        raise ValueError('EFG derivatives must end in (3, 3)')
+    dv = _array(dv, dv.shape, 'EFG derivatives')
+    tol = _sign_tolerance(sign_tol)
+    v = site['V']
+    norm = np.linalg.norm(v)
+    _, second, largest = abs(site['principal'])
+    gap = largest-second
+    if isotope.q_barn == 0.:
+        signed = magnitude = np.zeros(dv.shape[:-2])
+        status = 'zero_moment'
+    elif norm == 0.:
+        signed = magnitude = None
+        status = 'zero_efg'
+    else:
+        # |Delta| = |Q| C ||V||_F / sqrt(6). The contraction with V
+        # automatically removes antisymmetric and trace components of dV.
+        scale = abs(isotope.q_barn)*AU_BARN_TO_MHZ/(np.sqrt(6.)*isotope.mhz_per_mm_s)
+        magnitude = scale*np.einsum('ij,...ij->...', v/norm, dv)
+        if gap <= max(tol, 64*np.finfo(float).eps*norm):
+            signed = None
+            status = 'ambiguous_sign'
+        else:
+            signed = np.sign(site['dEQ_mm_s'])*magnitude
+            status = 'regular'
+    return dict(d_dEQ_mm_s=signed, d_abs_dEQ_mm_s=magnitude,
+                vzz_abs_gap=gap, splitting_status=status)
 
 
 def field_from_hfc(a_mhz, spin, *, isotope=FE57):
@@ -100,14 +150,18 @@ def field_from_hfc(a_mhz, spin, *, isotope=FE57):
     return -(a.T @ s)/(isotope.g_ground*MU_N_MHZ_T)
 
 
-def _levels(p, field):
+def _hamiltonians(isotope, v, field):
     """Nuclear energies divided by h in MHz. Both spins use the same laboratory frame."""
-    isotope = p['isotope']
     g, e = _spin(.5), _spin(1.5)
     hg = -isotope.g_ground*MU_N_MHZ_T*np.einsum('...a,aij->...ij', field, g)
     he = -isotope.g_excited*MU_N_MHZ_T*np.einsum('...a,aij->...ij', field, e)
     # e Q sum(V_ab I_a I_b)/(2 I (2 I - 1)) with I = 3/2.
-    he += isotope.q_barn*AU_BARN_TO_MHZ/6*np.einsum('ab,aij,bjk->ik', p['V'], e, e)
+    he += isotope.q_barn*AU_BARN_TO_MHZ/6*np.einsum('...ab,aij,bjk->...ik', v, e, e)
+    return hg, he
+
+
+def _levels(p, field):
+    hg, he = _hamiltonians(p['isotope'], p['V'], field)
     return np.linalg.eigh(hg), np.linalg.eigh(he)
 
 
@@ -231,6 +285,27 @@ def _powder_projector(projector, axis, b):
             + 1j*helicity*np.cross(np.eye(3), b[:, None, :]))
 
 
+def _orientations(internal, applied_field_t, direction, polarization, order):
+    if not isinstance(order, Integral) or isinstance(order, bool) or order < 2:
+        raise ValueError('order must be an integer of at least two')
+    applied = _array(applied_field_t, (3,), 'applied_field_t')
+    projector = _projector(direction, polarization)
+    magnitude = np.linalg.norm(applied)
+    if magnitude == 0.:
+        b, weight, projectors = np.zeros((1, 3)), np.ones(1), np.eye(3)[None]/3
+    else:
+        z, wz = np.polynomial.legendre.leggauss(order)
+        phi = np.arange(2*order)*np.pi/order
+        z = np.repeat(z, len(phi))
+        weight = np.repeat(wz, len(phi))/(2*len(phi))
+        r = np.sqrt(1-z**2)
+        phi = np.tile(phi, order)
+        b = np.column_stack((r*np.cos(phi), r*np.sin(phi), z))
+        projectors = _powder_projector(projector, applied/magnitude, b)
+    fields = internal+magnitude*b
+    return fields, weight, projectors, applied
+
+
 def powder(site, applied_field_t, *, internal_field_t=None, shift_mm_s=None,
            direction=(0., 0., 1.), polarization=None, temperature=None,
            isotope=None, order=16):
@@ -247,24 +322,9 @@ def powder(site, applied_field_t, *, internal_field_t=None, shift_mm_s=None,
     rotation analytically. Check convergence of the broadened spectrum
     in order. For a powder with no applied field use lines() directly.
     """
-    if not isinstance(order, Integral) or isinstance(order, bool) or order < 2:
-        raise ValueError('order must be an integer of at least two')
-    applied = _array(applied_field_t, (3,), 'applied_field_t')
-    projector = _projector(direction, polarization)
     p, internal, center = _site(site, internal_field_t, shift_mm_s, isotope)
-    magnitude = np.linalg.norm(applied)
-    if magnitude == 0.:
-        b, weight, projectors = np.zeros((1, 3)), np.ones(1), np.eye(3)[None]/3
-    else:
-        z, wz = np.polynomial.legendre.leggauss(order)
-        phi = np.arange(2*order)*np.pi/order
-        z = np.repeat(z, len(phi))
-        weight = np.repeat(wz, len(phi))/(2*len(phi))
-        r = np.sqrt(1-z**2)
-        phi = np.tile(phi, order)
-        b = np.column_stack((r*np.cos(phi), r*np.sin(phi), z))
-        projectors = _powder_projector(projector, applied/magnitude, b)
-    fields = internal+magnitude*b
+    fields, weight, projectors, applied = _orientations(internal, applied_field_t, direction,
+                                                        polarization, order)
     eg, ee, _, w = _transitions(p, fields, projectors, temperature)
     nu = ee[:, :, None]-eg[:, None, :]
     # Preserve changes in total line area from nuclear polarization until
@@ -272,6 +332,17 @@ def powder(site, applied_field_t, *, internal_field_t=None, shift_mm_s=None,
     w *= weight[:, None, None]
     return dict(_group(p, center, nu, w), internal_field_t=internal,
                 applied_field_t=applied, order=order, area=w.sum())
+
+
+def _profile_grid(grid_mm_s, fwhm_mm_s, gaussian_fwhm_mm_s):
+    x = host(grid_mm_s)
+    if x.ndim != 1 or not x.size or x.dtype.kind not in 'fiu' or not np.isfinite(x).all():
+        raise ValueError('grid_mm_s must be a nonempty finite real vector')
+    gamma = .5*_number(fwhm_mm_s, 'fwhm_mm_s')
+    sigma = _number(gaussian_fwhm_mm_s, 'gaussian_fwhm_mm_s')/np.sqrt(8*np.log(2.))
+    if min(gamma, sigma) < 0 or gamma+sigma <= 0:
+        raise ValueError('widths must be nonnegative with at least one positive width')
+    return x.astype(float, copy=False), gamma, sigma
 
 
 def spectrum(sticks, grid_mm_s, *, fwhm_mm_s=.194, gaussian_fwhm_mm_s=0., weights=None):
@@ -282,13 +353,7 @@ def spectrum(sticks, grid_mm_s, *, fwhm_mm_s=.194, gaussian_fwhm_mm_s=0., weight
     Gaussian FWHM gives a Voigt profile. weights are nonnegative relative
     site areas including any recoilless fractions, equal by default.
     """
-    x = host(grid_mm_s)
-    if x.ndim != 1 or not x.size or x.dtype.kind not in 'fiu' or not np.isfinite(x).all():
-        raise ValueError('grid_mm_s must be a nonempty finite real vector')
-    gamma = .5*_number(fwhm_mm_s, 'fwhm_mm_s')
-    sigma = _number(gaussian_fwhm_mm_s, 'gaussian_fwhm_mm_s')/np.sqrt(8*np.log(2.))
-    if min(gamma, sigma) < 0 or gamma+sigma <= 0:
-        raise ValueError('widths must be nonnegative with at least one positive width')
+    x, gamma, sigma = _profile_grid(grid_mm_s, fwhm_mm_s, gaussian_fwhm_mm_s)
     items = [sticks] if isinstance(sticks, dict) else list(sticks)
     if not items:
         raise ValueError('provide at least one site')

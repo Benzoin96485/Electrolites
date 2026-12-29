@@ -4,7 +4,9 @@
 gradients (EFGs), signed quadrupole splittings and calibrated isomer shifts.
 A nuclear spin Hamiltonian combines the EFG with a magnetic field. Spectra
 can describe a single orientation or a powder, including a laboratory-fixed
-applied field. All atom indices start at zero.
+applied field. [Analytic derivatives](M3_MOSSBAUER_GRAD.md) cover the
+calibrated shift, splitting, hyperfine field and broadened spectrum.
+All atom indices start at zero.
 
 ## Molecular calculation
 
