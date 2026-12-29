@@ -50,7 +50,7 @@ each one.
 | layer | entry point | what it does | protection against upstream changes |
 |---|---|---|---|
 | Kernel replacements | `electrolites.patch_all()`, `patch(name, ...)` | 51 modules. Most replace a GPU4PySCF entry point with a faster kernel that computes the same quantity. The last three are not kernels: `gridresp_on` adds the grid response to DFT Hessians, `guards` makes wrong answers raise, and `fixes` repairs crashes | `check_targets()` refuses to patch if an entry point it replaces has moved |
-| Added methods | `electrolites.enable(name)`, `enable_all()`, or the module's class | 66 features. Some are bound where PySCF binds its own methods (`mf.CASSCF`, `mf.stability`, `mf.DLPNO_CCSD_T`, `mycc.ipccsd`, …). Others are new classes (`DFCCSD`, `DFUCCSD`, `CASPT2`, `DoubleHybrid`, …) | `check_absent()` refuses to shadow a method that GPU4PySCF has since added |
+| Added methods | `electrolites.enable(name)`, `enable_all()`, or the module's class | 86 features. Some are bound where PySCF binds its own methods (`mf.CASSCF`, `mf.stability`, `mf.DLPNO_CCSD_T`, `mycc.ipccsd`, …). Others are new classes (`DFCCSD`, `DFUCCSD`, `CASPT2`, `DoubleHybrid`, …) | `check_absent()` refuses to shadow a method that GPU4PySCF has since added |
 | Packages and workflows | `electrolites.dlpno`, `electrolites.isc`, `electrolites.rreom_gpu`, `electrolites.warmup` | Multi-stage drivers with checkpoints and restarts | — |
 | Opt-in policies | `ELECTROLITES_ADAPTIVE_SCF=1`, `ELECTROLITES_DF_METRIC_GUARD=1` | SCF recovery for labeling runs, and a rank check on the DF metric | Off by default |
 
@@ -264,6 +264,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [MP3, MP4, CCD, CISD, QCISD(T), CEPA, NCEPA, ACPF, NACPF, AQCC](docs/M5_CC_FAMILY.md) | `cc_family` [E] | RHF/UHF energies with exact or fitted integrals. [Relaxed densities, dipoles and gradients](docs/M6_CC_FAMILY_GRAD.md) |
 | [Fifth-order Møller–Plesset perturbation theory](docs/M5_MP5.md) | `mp5.kernel` [E] | RHF and UHF energies, relaxed densities, dipoles and analytic gradients on CPU or GPU. Exact or fitted integrals and optional frozen core |
 | [CC2, CC3, CCSDT-1/2/3/4, CCSDT and CISDT](docs/M5_CC_TRIPLES.md) | `cc_triples` [E] | RHF energies on CPU and GPU, UHF triples on CPU, singlet excitations with DF-CC2 |
+| [Iterative CCSDTQ](docs/M5_CCSDTQ.md) | `ccsdtq.CCSDTQ` [E] | RHF, UHF and high-spin ROHF energies on CPU or one GPU, exact or fitted integrals and frozen orbitals. Requires the `selected-ci` extra. |
 | [External MRCC](docs/M6_MRCC.md) | `mrcc.write_input(mf, path)`, `mrcc.run(mf)` [E] | Experimental RHF single points. Integral and driver checks pass. Live energy tests require a separate MRCC installation. |
 | [pCCSD, BCCD(T) and orbital-optimized CCD](docs/M5_PCCSD.md) | `pccsd` [E] | RHF/UHF energies with exact or fitted integrals |
 | [MP2-F12](docs/M5_MP2_F12.md) | `mp2_f12` [E] | RHF/UHF, approximations C and D, CABS singles |

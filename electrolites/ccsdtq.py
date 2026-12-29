@@ -16,9 +16,7 @@ import numpy as np
 from pyscf import ao2mo, df, lib
 from pyscf.lib import logger
 
-from ._ccsdtq_ops import Projection
 from ._ccsdtq_solve import solve
-from ._ccsdtq_space import Layout
 from ._population import array_module, host
 from .cc_triples import _check_reference, _three_index
 
@@ -206,6 +204,12 @@ class CCSDTQ:
                 raise ValueError(f'invalid {name}')
 
     def _space(self):
+        # Enabling features must also work without the optional JIT package.
+        try:
+            import numba  # noqa: F401
+        except ImportError as exc:
+            raise ImportError('CCSDTQ needs numba. Install electrolites[selected-ci].') from exc
+        from ._ccsdtq_space import Layout
         self._settings()
         mf = self.mf
         occ = host(mf.mo_occ)
@@ -331,6 +335,7 @@ class CCSDTQ:
         self.e_hf = float(mf.e_tot)
         if not np.isfinite(self.e_hf):
             raise ValueError('nonfinite HF energy')
+        from ._ccsdtq_ops import Projection
         self._op = Projection(layout, fock, eri, xp)
         self._built = self._configuration()
         self._resources = self._budget()

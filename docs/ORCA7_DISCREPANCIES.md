@@ -3229,3 +3229,20 @@ For ferrate, [changing the auxiliary basis](M3_MOSSBAUER.md#auxiliary-basis-and-
 also changes the contact density. Applying the same slope would move
 the isomer shift by 0.17554 mm/s. Check the fit and grid against those
 used for the calibration before comparing predictions.
+
+## AUTOCI convergence for NH₂ and water at CCSDTQ
+
+The [iteration and residual audit](M5_CCSDTQ.md#an-orca-700-convergence-diagnostic)
+covers UHF/6-31G with ORCA 7.0.0. In ten saved DIIS records, the
+reported maximum residual matches a quadruple with a repeated same-spin
+virtual index. Such an excitation vanishes by antisymmetry. In NH₂ at
+iteration 68 the maximum falls from 8.739e−6 to 1.924e−9 after projecting
+the inspected triples and quadruples. This projection cannot certify all
+the equations or locate the origin of the drift.
+
+For NH₂ with `STol 1e-8` the first 32 iterations match the stricter
+`1e-10` run at printed precision. The former terminates normally there,
+within 1.2e−10 Eh of the independent packed-amplitude energy. The strict
+run was interrupted and excluded. Water reaches the stricter threshold
+in 43 iterations. The diagnostic concerns the stopping criterion, with
+no evidence here of an error in the converged energy.

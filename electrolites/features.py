@@ -233,6 +233,9 @@ register('eom_grad', 'eom_grad',
          doc='[G10, M3] Analytic valence EOM-EE-CCSD gradients and tracked geometry scans')
 register('eom_charged_grad', 'eom_charged_grad',
          doc='[G10, M3] IP/EA-EOM-CCSD gradients, densities and tracked geometry scans')
+register('ccsdtq', 'ccsdtq',
+         doc='[E03, M5] Iterative CCSDTQ energies on CPU or one CUDA GPU for '
+             'RHF, UHF and high-spin ROHF. Requires the selected-ci extra.')
 register('mp5', 'mp5',
          doc='[D08, M5] MP5 energies, analytic gradients and dipoles with '
              'exact or fitted integrals, RHF or UHF')
