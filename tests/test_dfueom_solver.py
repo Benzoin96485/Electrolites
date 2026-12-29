@@ -79,31 +79,27 @@ def check_api():
         r1, r2 = obj.vector_to_amplitudes(x)
         assert_allclose(cp.asnumpy(obj.amplitudes_to_vector(r1, r2)), x)
         assert_raises(NotImplementedError, obj.kernel, eris=object())
-        if attr in ('EOMIP', 'EOMEA', 'EOMEESpinKeep'):
-            h = obj.make_imds()
-            mv, diag = obj.gen_matvec(h, left=True)
-            y = np.random.default_rng(2).normal(size=len(diag))
-            assert_allclose(mv([x])[0], obj.l_matvec(x, h), atol=1e-12)
-            assert_allclose(mv([x])[0] @ y, x @ obj.matvec(y, h), atol=1e-11)
-            er, vr = obj.kernel(2, imds=h)
-            assert np.all(obj.converged)
-            el, vl = obj.kernel(2, left=True, guess=vr, imds=h)
-            assert np.all(obj.converged)
-            assert_allclose(el, er, rtol=0, atol=1e-8)
-            for energy, vleft in zip(el, vl):
-                assert np.linalg.norm(obj.l_matvec(vleft, h) - energy*vleft) < 2e-6
-            solve = {'EOMIP': cc.ipccsd, 'EOMEA': cc.eaccsd,
-                     'EOMEESpinKeep': cc.eomee_ccsd}[attr]
-            with patch.dict(os.environ, {'EOM_DAVIDSON_HOST': '1'}):
-                wl, xl = solve(left=True, guess=[vr[-1]])
-            assert np.isscalar(wl) and xl.ndim == 1
-            assert_allclose(wl, er[-1], atol=1e-8, rtol=0)
-            assert np.linalg.norm(obj.l_matvec(xl, h) - wl*xl) < 2e-6
-            obj.conv_tol_residual = np.nan
-            assert_raises(ValueError, obj.kernel, left=True)
-        else:
-            assert_raises(NotImplementedError, obj.gen_matvec, left=True)
-            assert_raises(NotImplementedError, obj.kernel, left=True)
+        h = obj.make_imds()
+        mv, diag = obj.gen_matvec(h, left=True)
+        y = np.random.default_rng(2).normal(size=len(diag))
+        assert_allclose(mv([x])[0], obj.l_matvec(x, h), atol=1e-12)
+        assert_allclose(mv([x])[0] @ y, x @ obj.matvec(y, h), atol=1e-11)
+        er, vr = obj.kernel(2, imds=h)
+        assert np.all(obj.converged)
+        el, vl = obj.kernel(2, left=True, guess=vr, imds=h)
+        assert np.all(obj.converged)
+        assert_allclose(el, er, rtol=0, atol=1e-8)
+        for energy, vleft in zip(el, vl):
+            assert np.linalg.norm(obj.l_matvec(vleft, h) - energy*vleft) < 2e-6
+        solve = {'EOMIP': cc.ipccsd, 'EOMEA': cc.eaccsd,
+                 'EOMEESpinKeep': cc.eomee_ccsd, 'EOMEESpinFlip': cc.eomsf_ccsd}[attr]
+        with patch.dict(os.environ, {'EOM_DAVIDSON_HOST': '1'}):
+            wl, xl = solve(left=True, guess=[vr[-1]])
+        assert np.isscalar(wl) and xl.ndim == 1
+        assert_allclose(wl, er[-1], atol=1e-8, rtol=0)
+        assert np.linalg.norm(obj.l_matvec(xl, h) - wl*xl) < 2e-6
+        obj.conv_tol_residual = np.nan
+        assert_raises(ValueError, obj.kernel, left=True)
     e1 = cc.eomee_ccsd()[0]
     e2 = cc.eomsf_ccsd()[0]
     em, vm = cc.eeccsd()

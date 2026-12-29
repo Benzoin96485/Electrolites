@@ -90,8 +90,11 @@ orbital_response_charges`. The reference charges and spin are unchanged.
 `orbital_response_spin` vanishes for both restricted spin sectors.
 Both functions return `orbital_residual` and `root_residual`. Restricted relaxation
 requires a real all-electron closed shell, conventional integrals, all
-orbitals, a spherical basis, vacuum and an isolated root. It shares the
-functional and convergence checks of the triplet gradients. Restricted
+orbitals, a spherical basis and an isolated root. It supports vacuum and
+[equilibrium or optical LR-C-PCM](M3_TD_CPCM.md) for both TDA and full
+response. The SCF relaxation always uses the static dielectric. For a
+singlet, the transition term also uses the TD dielectric. The functional
+and convergence checks are shared with the gradient drivers. Restricted
 frozen-orbital analyses can still use the unrelaxed path.
 
 In the [ORCA 7 controls](../benchmarks/data/triplet_orca7.json), the

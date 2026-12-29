@@ -230,7 +230,7 @@ register('dfuccsd', 'dfuccsd',
 register('dfueom', 'dfueom',
          doc='[G09, M2/M3] DF-UCCSD IP/EA left and right vectors and Dyson orbitals, '
              'spin-conserving EE left and right vectors, absorption and transition densities, '
-             'and spin-flip EE right vectors on UHF and high-spin ROHF')
+             'and paired spin-flip EE roots on UHF and high-spin ROHF')
 register('cvs', 'cvs',
          doc='[G09, M3] CVS-EOM-IP and EE with selected core holes on RHF, UHF and '
              'high-spin ROHF, including spin-conserving absorption')
@@ -339,6 +339,9 @@ register('cc_lambda', 'ccsd_lambda_gpu',
 register('adc', 'adc_gpu',
          doc='[P10, G12] ADC(2) EE/IP/EA energies, transition properties and '
              'densities on the GPU for RHF and UHF (adc_gpu.RADC, adc_gpu.UADC)')
+register('uadc_population', 'uadc_population',
+         doc='[G15] Spin-resolved fixed-orbital UADC(2) state populations, '
+             'EE transition orbitals and charged-state Dyson analysis')
 register('uadc_cvs', 'uadc_cvs',
          doc='[G12] Molecular CVS-IP-UADC(2), Dyson orbitals and spin-resolved '
              'XPS for UHF references (uadc_cvs.CVSIP)')
@@ -425,6 +428,10 @@ register('excited_population', 'excited_population',
              'difference densities, attachment and detachment with Mulliken, '
              'Löwdin and Hirshfeld partitions. Optional orbital relaxation '
              'for conventional RHF/RKS and UHF/UKS on CPU or GPU.')
+
+register('td_cpcm', 'td_cpcm',
+         doc='[G01, G02, G15] Restricted singlet and triplet LR-C-PCM gradients '
+             'and relaxed densities with TDA or full TDHF/TDDFT on CPU or GPU.')
 
 register('triplet_grad', 'triplet_grad',
          doc='[roadmap G02] Analytic triplet TDA and TDHF/TDDFT gradients '

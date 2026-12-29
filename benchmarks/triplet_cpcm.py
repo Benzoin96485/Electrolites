@@ -24,7 +24,7 @@ from electrolites._population import array_module, host
 
 def solve(mol, method='hf', *, tda=False, singlet=False, gpu=False, equilibrium=False,
           eps=80.151, optical=1.3328**2, surface='ISWIG', order=11, level=1,
-          perturbation=None, iterative=False):
+          perturbation=None, iterative=False, nstates=4):
     """Rebuild the entire PCM-SCF and response problem, without any gradient code."""
     mf = scf.RHF(mol) if method == 'hf' else dft.RKS(mol, xc=METHODS[method])
     xp = np
@@ -65,7 +65,7 @@ def solve(mol, method='hf', *, tda=False, singlet=False, gpu=False, equilibrium=
         td.with_solvent.build()
     td.singlet = singlet
     n = mol.nelectron//2
-    td.nstates = min(4, n*(mol.nao-n))
+    td.nstates = min(nstates, n*(mol.nao-n))
     if iterative:
         td.run(conv_tol=1e-8, lindep=1e-22 if gpu else 1e-16, max_cycle=200)
         if len(td.e) != td.nstates or not np.all(host(td.converged)):

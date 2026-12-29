@@ -26,6 +26,8 @@ PySCF's attributes (`conv_tol`, `max_cycle`, `max_space`) and methods
 PySCF's packed layouts. [M3](M3_UEOM_DYSON.md) adds IP and EA left
 vectors, `l_matvec` and ground-state Dyson orbitals. [Neutral EE](M3_UEOM_PROPERTIES.md)
 adds spin-conserving left vectors and absorption with or without CVS.
+[Spin flip](M3_UEOM_SF_LEFT.md) adds `eomsf_ccsd(left=True)` and
+`eomsf_pairs` for spin-resolved, biorthogonal roots.
 
 **Definition.** The spin-block equations and vector layouts follow
 [PySCF EOM-CCSD](https://pyscf.org/user/cc.html) and
@@ -341,7 +343,9 @@ device cannot hold it beside the intermediates (ferrocenium spin flip,
 
 ## Limits
 
-- Spin flip provides right vectors. Spin-conserving EE supports
+- [Spin flip](M3_UEOM_SF_LEFT.md) provides left and right vectors.
+  Spin-flip transition properties and gradients remain open.
+  The combined EE solver returns right vectors. Spin-conserving EE supports
   [left vectors and ground-state transition densities](M3_UEOM_PROPERTIES.md).
   [Analytic gradients](M3_EOM_GRAD.md) cover isolated spin-conserving valence EE states.
   The charged IP/EA solvers support `left=True` and
