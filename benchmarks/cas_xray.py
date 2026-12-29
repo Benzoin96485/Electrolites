@@ -9,6 +9,7 @@ data contain the input decks, orbitals, state energies and line tables.
 """
 import argparse
 import json
+from itertools import islice
 from pathlib import Path
 import re
 from time import perf_counter
@@ -61,31 +62,51 @@ def table(text, title):
             for i, f, e, x in LINE.findall(part[:end.start()] if end else part)]
 
 
-def read_rixs(path):
-    """Energies and path products of a casscf.rixssoc file.
+def read_rixs(path, *, weights=False):
+    """Energies and path products from a CASSCF SOC inelastic file.
 
     Each path has nine real parts and nine imaginary parts in the order
     xx, xy, ..., zz. The file repeats the real xx part in place of the
-    imaginary one, see rank_one. Return the state energies and, for each
-    pair of an initial and a final state, the products as written.
+    imaginary one, see rank_one. Keep the printed products unchanged.
+    With weights=True also return the last column used for the direct
+    plane by orca_mapspc, separately from the amplitudes.
     """
-    lines = [x.split() for x in path.read_text().split('\n')]
-    k = 3
-    energies = []
-    while len(lines[k]) < 6:
-        energies += [float(x) for x in lines[k]]
-        k += 1
-    out, e = [], {}
-    while len(lines[k]) == 6:
-        n, i, f = (int(lines[k][j]) for j in (1, 2, 3))
-        v = np.array([[float(x) for x in y] for y in lines[k+1:k+1+n]])
-        raw = (v[:, 1:10]+1j*v[:, 10:19]).reshape(-1, 3, 3)
-        states = v[:, 0].astype(int)
-        e.update({i: float(lines[k][4]), f: float(lines[k][5])})
-        e.update(zip(states.tolist(), energies))
-        out.append((i, f, states, raw))
-        k += n+1
-    return np.array([e.get(j, np.nan) for j in range(max(e)+1)]), out
+    paths, direct, energies = [], [], {}
+    with path.open() as lines:
+        if next(lines, '').strip() != '$casscf_socrixs' or next(lines, '').strip() != '1':
+            raise ValueError('expected a single CASSCF SOC scattering block')
+        n, pairs = map(int, next(lines, '').split())
+        if min(n, pairs) < 1:
+            raise ValueError('empty scattering block')
+        poles = [float(next(lines, '')) for _ in range(n)]
+        for _ in range(pairs):
+            _, size, i, f, ei, ef = next(lines, '').split()
+            i, f = int(i), int(f)
+            if int(size) != n or min(i, f) < 0:
+                raise ValueError('invalid scattering pair')
+            a = np.loadtxt(islice(lines, n), ndmin=2, comments=None)
+            if a.shape != (n, 20) or not np.isfinite(a).all():
+                raise ValueError('invalid scattering products')
+            states = a[:, 0].astype(int)
+            if (not np.array_equal(states, a[:, 0]) or states.min() < 0
+                    or np.unique(states).size != n
+                    or (paths and not np.array_equal(states, paths[0][2]))):
+                raise ValueError('inconsistent intermediate states')
+            if not paths:
+                energies.update(zip(states, poles))
+            for k, val in ((i, float(ei)), (f, float(ef))):
+                if val != energies.setdefault(k, val):
+                    raise ValueError('inconsistent scattering energies')
+            raw = (a[:, 1:10]+1j*a[:, 10:19]).reshape(n, 3, 3)
+            paths.append((i, f, states, raw))
+            if weights:
+                direct.append(a[:, 19].copy())
+        if next(lines, '').strip() != '-1' or any(line.strip() for line in lines):
+            raise ValueError('invalid scattering block terminator')
+    if not np.isfinite(list(energies.values())).all() or len({x[:2] for x in paths}) != pairs:
+        raise ValueError('nonfinite energies or duplicate scattering pairs')
+    e = np.array([energies.get(j, np.nan) for j in range(max(energies)+1)])
+    return (e, paths, np.array(direct)) if weights else (e, paths)
 
 
 def rank_one(a):

@@ -3162,7 +3162,18 @@ state and leave the source of the difference open.
   fall from 0.32 and 0.048 to below 5.1e−11. The eight-energy
   level comparisons improve from 15.30% and 0.580% to below 3.7e−8
   and 2.1e−10 of peak. This supports a missing conjugation in the
-  exported products. It does not test downstream readers or E2 scattering.
+  exported products. The check covers E1 scattering only.
+* The [`orca_mapspc` tests](M4_CAS_XRAY_MAPSPC.md) use the same
+  ten original files, ten copies and ten synthetic controls. The
+  last field of each product agrees with $\mathrm{Re}\sum_{ab} A_{ab}^2$
+  after recovering xx. Of 204,480 fields, 94,388 are negative.
+  Replacing only this scalar by $\sum_{ab}|A_{ab}|^2$ removes all
+  3,261 negative direct grid values with no change in the totals.
+  On both Lorentzian axes the output can be reproduced within 1e−10
+  of peak using the modulus of each resonant denominator and an
+  extra Gaussian factor on the loss axis. Two real equal-amplitude
+  paths discriminate this rule from the complex denominator even
+  when xx vanishes. Electrolites retains complex denominators.
 
 ## Single-ion magnetic relaxation
 

@@ -6,8 +6,9 @@ controls. It uses the length-gauge absorption vectors in `*.property.txt`
 and the inelastic two-dipole products in `*.inel.casscf.rixssoc` from
 **the same run**. The numerical evidence is consistent with one missing
 complex conjugation in the exported products. It does not locate a
-particular instruction in the program or establish how any downstream
-reader processes these files.
+particular instruction in the program. Separate [plotting tests](M4_CAS_XRAY_MAPSPC.md)
+examine how `orca_mapspc` uses the original products and the signed
+scalar that follows each product.
 
 The test is confined to the [benchmark](../benchmarks/cas_xray_rixs.py).
 The native [CAS and RAS implementation](../electrolites/cas_xray.py)

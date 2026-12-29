@@ -200,7 +200,10 @@ relative to the peak fall from 0.15296 to below 3.7e−8 for Ti and
 from 0.005800 to below 2.1e−10 for NH₂. This is a diagnostic on the
 exported data. The native amplitude definition is unchanged.
 
-The plots of `orca_mapspc` were not compared.
+For the separate [`orca_mapspc` controls](M4_CAS_XRAY_MAPSPC.md), a
+copy with only the last field changed removes the negative direct
+intensities at every tested point. The total planes also depend on
+the treatment of the resonant denominator.
 
 ### Cost
 
