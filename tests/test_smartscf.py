@@ -330,7 +330,8 @@ def test_auto_activates_ah():
 def test_orca_archive_independent_replay():
     import json
 
-    from benchmarks.smartscf_orca import DATA, audit, decks
+    from pyscf import ao2mo
+    from benchmarks.smartscf_orca import DATA, audit, decks, molecule
 
     data = json.loads(DATA.read_text())
     assert data['decks'] == dict(decks())
@@ -345,6 +346,16 @@ def test_orca_archive_independent_replay():
     assert max(abs(row['one_error']) for row in replay.values()) < 2.e-9
     assert abs(replay['rks-ah']['jk_error']) < 2.e-9
     assert replay['rks-nr']['jk_error'] == pytest.approx(.001560203, abs=2.e-9)
+    # Recompute the grid-independent terms using only occupied integrals.
+    # This tests the J/K trace without another SCF or Fock build.
+    for name, block in data['occupied'].items():
+        mol = molecule(data['decks'][name], 'def2-svp')
+        o = np.asarray(block)
+        gram = o.T @ mol.intor('int1e_ovlp') @ o
+        o = np.linalg.solve(np.linalg.cholesky(gram), o.T).T
+        eri = ao2mo.kernel(mol, o, compact=False).reshape((o.shape[1],)*4)
+        jk = 2.*np.einsum('iijj->', eri) - .25*np.einsum('ijji->', eri)
+        assert abs(jk - replay[name]['jk']) < 5.e-11
     for row in replay.values():
         for point in row['directions']:
             assert abs(point['extrapolated']-point['slope']) < 2.e-8
