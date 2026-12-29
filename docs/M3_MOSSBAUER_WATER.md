@@ -9,6 +9,10 @@ nuclei (footnote 22). The [supporting information](https://doi.org/10.1021/ic801
 gives molecular coordinates, spins and the regression inputs. It does
 not fully define the historical cavity, dielectric or numerical settings.
 
+The [matched training and test sets](M3_MOSSBAUER_TRANSFER.md) give a
+separate measure of prediction error and identify which nuclear contacts
+are most sensitive to the choice of Coulomb fitting basis.
+
 ## Selecting a fit
 
 ```python

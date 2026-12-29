@@ -3274,6 +3274,15 @@ also changes the contact density. Applying the same slope would move
 the isomer shift by 0.17554 mm/s. Check the fit and grid against those
 used for the calibration before comparing predictions.
 
+In a [128-job decomposition of the RI-J error](M3_MOSSBAUER_TRANSFER.md#which-part-of-the-coulomb-fit-affects-the-fe-nucleus)
+for eight aqueous compounds at BP86 and TPSS with CP(PPP) on iron,
+releasing just the Fe s contraction in def2/J reduces the maximum contact
+error from 0.48319 to 0.00211 bohr⁻³. The original primary basis is
+unchanged. Evaluating the operator independently on all exported
+orbitals reproduces the ORCA densities within 4.90e−10 bohr⁻³. This
+identifies an auxiliary basis limitation in this setting. The published
+calibration's detailed numerical settings remain unknown.
+
 For the [eight solvated chloride controls](M3_MOSSBAUER_WATER.md#four-functionals-and-two-fe-bases),
 seven ORCA jobs found and left a saddle. The remaining BP86/TZVP
 job reached positive curvature directly. In that job the apparent

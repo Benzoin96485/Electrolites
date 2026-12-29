@@ -418,7 +418,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [EDA-NOCV / ETS](docs/M3_EDA_NOCV.md) | `eda_nocv` [E] | HF, KS and [double hybrids](docs/M3_EDA_DH.md) with two or more fragments, open shells, counterpoise, NOCV pair energies and cube files |
 | [Polar surface area](docs/M1_POLAR_SURFACE.md) | `polar_surface` [E] | Atomic spheres or an isodensity surface |
 | [SCF response for EPR](docs/M3_EPR_RESPONSE.md) | `epr_response` [E] | g tensors, hyperfine SOC and gauge terms, zero-field splitting |
-| [⁵⁷Fe Mössbauer spectra](docs/M3_MOSSBAUER.md) | `mossbauer.analyze`, `mossbauer.fit` [E] | Isomer shifts, signed splittings and oriented or powder spectra. [Aqueous calibration and stability controls](docs/M3_MOSSBAUER_WATER.md) |
+| [⁵⁷Fe Mössbauer spectra](docs/M3_MOSSBAUER.md) | `mossbauer.analyze`, `mossbauer.fit` [E] | Isomer shifts, signed splittings and oriented or powder spectra. [Aqueous calibration and stability](docs/M3_MOSSBAUER_WATER.md), [held-out shifts and the Fe Coulomb fit](docs/M3_MOSSBAUER_TRANSFER.md) |
 | [⁵⁷Fe nuclear derivatives](docs/M3_MOSSBAUER_GRAD.md) | `mossbauer.gradients`, `mossbauer.spectrum_gradient` [E] | Analytic Cartesian and mode derivatives of shifts, splittings, internal fields and the full velocity profile, including level degeneracy at finite temperature |
 | [CAS and RAS hyperfine gauge corrections](docs/M5_KRAMERS_GAUGE.md) | `kramers.kramers_tensors(si, atoms=[0], gauge_2e=True)` [E] | Opt-in electron-pair contribution from the full transition two-particle density |
 | [Magnetic anisotropy](docs/M3_ANISO.md) | `aniso` [E] | Pseudospin Hamiltonians, crystal field, coupled centers |

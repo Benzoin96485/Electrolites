@@ -93,6 +93,10 @@ The direct `mb.romelt` calibrations do not match this RI calculation.
 Use `mb.fit` with standards computed under the same conditions before
 reporting calibrated shifts.
 
+See the [eight-compound holdout and controlled changes to the Fe s
+contraction](M3_MOSSBAUER_TRANSFER.md) for the error of the fitted
+contact densities and the experimental test of the direct calibrations.
+
 ## Calibration and transfer
 
 The [ORCA 7 Mössbauer section](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/moessbauer.html)
