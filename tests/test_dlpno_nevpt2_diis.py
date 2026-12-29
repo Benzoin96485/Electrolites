@@ -342,7 +342,10 @@ def test_active_channel_trajectory_and_ordered_norm(controls, name, tag):
         split = dlpno_nevpt2(mc, **opts, diis=replace(choice, active_batch=batch))
         assert split.e_class == pytest.approx(main.e_class, abs=5e-11, rel=0)
         assert split.norm_class == pytest.approx(main.norm_class, abs=2e-10, rel=0)
-        assert split.pno_tail == main.pno_tail and split.fock_links == main.fock_links
+        # Each PNO tail sums differences of much larger pair energies. Independent
+        # threaded RI builds need an absolute rounding tolerance in hartree.
+        assert split.pno_tail == pytest.approx(main.pno_tail, abs=1e-14, rel=0)
+        assert split.fock_links == main.fock_links
         assert split.diis_seed_bytes == main.diis_seed_bytes
         assert max(split.residuals.values()) <= 1.00001e-10
         for cls in "ABDE":

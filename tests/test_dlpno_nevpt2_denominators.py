@@ -229,7 +229,9 @@ def test_local_diagonals_match_canonical_in_semicanonical_orbitals():
     assert not unreported.denominators and not any(unreported.shift_correction.values())
     opts = local.DenominatorOptions(max_warnings=0)
     canonical = local.canonical_ri_limit(mc, denominators=opts, **args)
-    assert canonical.e_class == unreported.e_class
+    # These are independent RI builds. Parallel dot products can reorder the
+    # last few bits even with the diagnostic disabled. Compare in hartree.
+    assert canonical.e_class == pytest.approx(unreported.e_class, abs=1e-15, rel=0)
     d = canonical.denominators["D"]
     assert d.negative_koopmans and d.minimum_koopmans < 0 < d.minimum_gap
     assert not d.negative
