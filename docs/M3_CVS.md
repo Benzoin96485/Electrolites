@@ -144,8 +144,11 @@ IP by 0.015108 Eh (0.411 eV). Requiring the removed spin to carry the
 core hole gives the agreement in the table. The largest UHF singles
 weight difference is 0.00445 percentage points on CPU and 0.00518 on
 GPU, rounded up. These comparisons establish behavior for the recorded
-inputs. The RHF difference of up to 0.00103 eV remains unexplained.
-The values include no empirical energy shifts.
+inputs. The [occupied-ordering diagnostic](M3_CVS_IP_PROJECTION.md)
+reproduces all four RHF values within ORCA's print precision and
+accounts for the discrepancy of up to 0.00103 eV. It uses extra
+single-hole rows that depend on the orbital labels. The solver keeps
+the invariant two-sided projection and applies no empirical shift.
 
 Example ORCA input for the alpha root of NH₂ follows.
 
