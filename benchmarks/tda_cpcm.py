@@ -11,6 +11,7 @@ from .tda_hessian import flat
 from .triplet_grad import _polish
 from electrolites import soc_td, tda_hessian
 from electrolites._ic_subspace import _singles
+from electrolites._population import host
 
 
 ATOMS = {
@@ -51,10 +52,10 @@ def reference(mol, method, spin, equilibrium, *, order=17, surface='ISWIG', leve
 def overlap(td, other, state):
     """Spin-adapted determinant overlap with all displaced roots."""
     s = gto.intor_cross('int1e_ovlp', td.mol, other.mol)
-    s = td._scf.mo_coeff.T @ s @ other._scf.mo_coeff
+    s = host(td._scf.mo_coeff).T @ s @ host(other._scf.mo_coeff)
     project = _singles(s, td.mol.nelectron//2, td.singlet)
-    p = project(np.stack([x for x, _ in other.xy]))
-    values = abs(np.einsum('ia,kia->k', td.xy[state-1][0], p))
+    p = project(np.stack([host(x) for x, _ in other.xy]))
+    values = abs(np.einsum('ia,kia->k', host(td.xy[state-1][0]), p))
     if values.argmax() != state-1 or values[state-1] < .95:
         raise RuntimeError(f'check displaced root identity {values}')
     return float(values[state-1])
@@ -82,7 +83,7 @@ def differences(td, state, build, directions, center, hessian, gradient, steps, 
                 if getattr(td._scf, 'with_solvent', None) is not None:
                     changed += (len(td._scf.with_solvent.v_grids_n)
                                 != len(moved._scf.with_solvent.v_grids_n))
-                e.append(moved._scf.e_tot + moved.e[state-1]-center)
+                e.append(float(moved._scf.e_tot) + float(moved.e[state-1])-center)
                 if not energy_only:
                     g.append(tda_hessian.gradient(moved, state).ravel())
             energies.append(e)

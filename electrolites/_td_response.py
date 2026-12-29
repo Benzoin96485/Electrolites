@@ -111,7 +111,7 @@ def _adjoint(aop, b, tol, max_cycle, xp):
     return z
 
 
-def _relax(response, o, v, gap, rhs, tol, max_cycle, xp):
+def _relax(response, o, v, gap, rhs, tol, max_cycle, xp, orbital_solver=None):
     """Solve the charge-channel adjoint and check it before preconditioning."""
     def potential(z):
         d = v @ z.reshape(gap.shape) @ o.T
@@ -120,8 +120,13 @@ def _relax(response, o, v, gap, rhs, tol, max_cycle, xp):
     def aop(z):
         return (2*(v.T @ potential(z) @ o)/gap).reshape(z.shape)
 
-    b = (-rhs/gap).reshape(1, -1)
-    z = _adjoint(aop, b, tol, max_cycle, xp).reshape(gap.shape)
+    if orbital_solver is None:
+        b = (-rhs/gap).reshape(1, -1)
+        z = _adjoint(aop, b, tol, max_cycle, xp).reshape(gap.shape)
+    else:
+        # A Hessian driver can reuse its CP-SCF matrix. Still check the
+        # unpreconditioned equation with the original response action.
+        z = orbital_solver(response, o, v, gap, rhs)
     vz = potential(z)
     residual = float(abs(rhs + z*gap + 2*v.T @ vz @ o).max())
     if not np.isfinite(residual) or residual > max(1e-8, 20*tol):
@@ -144,7 +149,7 @@ def _charge_response(mf, solvent=None):
 
 
 def quadratic(td, amplitudes, partner=None, sign=1, *, block_size=4096, tol=1e-10,
-              max_cycle=80, root_tol=1e-6, solvent=None):
+              max_cycle=80, root_tol=1e-6, solvent=None, orbital_solver=None):
     """Evaluate the response for one root or (I ± F)/sqrt(2).
 
     The adjoint and weighted density are quadratic forms. For a superposition
@@ -202,7 +207,7 @@ def quadratic(td, amplitudes, partner=None, sign=1, *, block_size=4096, tol=1e-1
     rhs = v.T @ f0 @ o
     for a, f in channels:
         rhs += (v.T @ f @ v).T @ a - a @ (o.T @ f @ o).T
-    z, vz, res = _relax(response, o, v, gap, 2*rhs, tol, max_cycle, xp)
+    z, vz, res = _relax(response, o, v, gap, 2*rhs, tol, max_cycle, xp, orbital_solver)
     relax = v @ z @ o.T
     diff += .5*(relax+relax.T)
     # Energy-weighted density for the moving AO metric. Only its

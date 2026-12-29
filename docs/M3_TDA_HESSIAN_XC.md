@@ -4,8 +4,8 @@ The [restricted TDA Hessian](M3_TDA_HESSIAN.md) supports isolated
 singlet and triplet roots of erf range-separated hybrids, $\tau$-dependent
 meta-GGAs and their combinations. The same derivatives apply in vacuum
 and [LR-C-PCM](M3_TDA_CPCM.md), with static or optical transition response.
-The CPU implementation uses a conventional all-electron RKS reference.
-It differentiates the supplied PySCF TDA operator, including its choice
+The CPU and [GPU](M3_TDA_HESSIAN_GPU.md) implementations use a conventional
+all-electron RKS reference. Each differentiates the supplied TDA operator, including its choice
 of kinetic-energy density. Keep the range parameter fixed. No current
 density, Laplacian, nonlocal correlation or dispersion terms are included.
 The [reference restrictions](M3_TDA_HESSIAN.md#scope-and-dependencies)
