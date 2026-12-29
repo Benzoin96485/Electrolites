@@ -432,8 +432,17 @@ class ScalarHelper(lib.StreamObject):
             self.mol = mol
         self._cache = None
         self._built_settings = None
+        self._built_nuclei = None
         self._zora_settings = None
         return self
+
+    def _nuclei(self):
+        # _atm can alias the uncontracted molecule. Snapshot values, not
+        # pointers, ignoring the integral origins in the same environment.
+        mol = self.mol
+        return tuple(a.tobytes() for a in (
+            mol.atom_coords(), mol.atom_charges(), mol._atm[:, gto.NUC_MOD_OF],
+            mol._env[mol._atm[:, gto.PTR_ZETA]]))
 
     def settings(self):
         return dict(method=self.method, potential=self.potential,
@@ -473,6 +482,8 @@ class ScalarHelper(lib.StreamObject):
     def _build(self):
         """(uncontracted molecule, contraction, transformers, h over xmol)."""
         if self._cache is not None:
+            if self._built_nuclei != self._nuclei():
+                raise ValueError('nuclei changed since building the Hamiltonian, reset and rerun SCF')
             return self._cache
         xp = self.xp
         xmol, contr = self.get_xmol()
@@ -497,6 +508,7 @@ class ScalarHelper(lib.StreamObject):
             parts = _Transformer(xp, self.method, self.light_speed, s, t, v, w)
             h = parts.h0
         self._built_settings = self.settings()
+        self._built_nuclei = self._nuclei()
         self._cache = xmol, xp.asarray(contr), parts, h
         return self._cache
 
@@ -679,6 +691,7 @@ class _ScalarSCF:
     def __init__(self, mf, helper):
         self.__dict__.update(mf.__dict__)
         self.with_x2c = helper
+        self._scalar_reference = None
         if helper.method == 'zora':
             # A previous Hamiltonian supplies an initial guess only.
             self.converged = False
@@ -686,6 +699,9 @@ class _ScalarSCF:
 
     def _finalize(self):
         result = super()._finalize()
+        helper = self.with_x2c
+        self._scalar_reference = ((helper._built_settings, helper._built_nuclei)
+                                  if self.converged and helper.external is None else None)
         if self.with_x2c.method == 'zora':
             # Bind the orbitals to this build. Resetting just the helper and
             # rebuilding hcore must not validate stale orbitals, even if the
@@ -696,6 +712,7 @@ class _ScalarSCF:
     def undo_x2c(self):
         obj = lib.view(self, lib.drop_class(self.__class__, _ScalarSCF))
         del obj.with_x2c
+        obj.__dict__.pop('_scalar_reference', None)
         if self.with_x2c.method == 'zora':
             obj.converged = False
             obj.__dict__.pop('_zora_reference', None)
@@ -792,6 +809,7 @@ class _ScalarSCF:
         obj = getattr(bare, name)()
         settings = self.with_x2c.settings()
         converted = scalar_relativistic(obj, **settings)
+        converted._scalar_reference = self._scalar_reference
         if (self.with_x2c.method == 'zora' and self.converged
                 and self._zora_reference is self.with_x2c._zora_settings
                 and settings == self._zora_reference):
