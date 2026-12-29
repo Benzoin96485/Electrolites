@@ -344,7 +344,9 @@ device cannot hold it beside the intermediates (ferrocenium spin flip,
 ## Limits
 
 - [Spin flip](M3_UEOM_SF_LEFT.md) provides left and right vectors.
-  Spin-flip transition properties and gradients remain open.
+  [Property analysis](M3_UEOM_SF_DENSITY.md) adds unrelaxed densities,
+  spin transition orbitals and optical transitions between targets with
+  equal ΔMₛ. Spin-flip gradients remain open.
   The combined EE solver returns right vectors. Spin-conserving EE supports
   [left vectors and ground-state transition densities](M3_UEOM_PROPERTIES.md).
   [Analytic gradients](M3_EOM_GRAD.md) cover isolated spin-conserving valence EE states.

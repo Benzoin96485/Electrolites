@@ -13,12 +13,14 @@ from .efg_hfc import _hyperfine_site
 from .multipole import _reference
 
 
-def _explicit(mol, dm):
+def _explicit(mol, dm, *, one_sided=False):
     """Differentiate both AOs in M at a fixed probe, in atom-sized blocks.
 
     Integrating the two probe derivatives by parts gives four placements
     of a,b on the AO pair. A derivative wrt the bra center adds -d_c on the
     bra. The ket-center contribution is equal for a real symmetric density.
+    For one_sided, contract only B_ab = <i|F_a d_b|j>. The effective
+    relativistic density need not be symmetric in that case.
     """
     slices = mol.aoslice_by_atom()
     out = np.zeros((len(dm), mol.natm, 3, 3, 3))
@@ -26,19 +28,21 @@ def _explicit(mol, dm):
     for a, (i, j, p, q) in enumerate(slices):
         shls = (i, j, 0, mol.nbas)
         d = dm[:, p:q]
+        dt = dm[:, :, p:q].swapaxes(-1, -2) if one_sided else d
         shape = (3, 3, 3, q-p, mol.nao)
         t = mol.intor('int1e_ipipiprinv', comp=27, shls_slice=shls).reshape(shape)
-        out[:, a] = np.einsum('cabij,sij->scab', t, d)
+        out[:, a] = np.einsum('cabij,sij->scab', t, dt)
         del t
         v = mol.intor('int1e_ipiprinvip', comp=27, shls_slice=shls).reshape(shape)
         cross = np.einsum('cabij,sij->scab', v, d)
-        out[:, a] += cross + cross.swapaxes(-1, -2)
+        other_cross = np.einsum('cabij,sij->scab', v, dt) if one_sided else cross
+        out[:, a] += cross + other_cross.swapaxes(-1, -2)
         # For <ab|c> the differentiated AO belongs to the other atom.
-        other += np.einsum('abcij,sij->sjcab', v, d)
+        other += np.einsum('abcij,sij->sjcab', v, dt)
         del v
     for a, (_, _, p, q) in enumerate(slices):
         out[:, a] += other[:, p:q].sum(axis=1)
-    return -2*out
+    return -out if one_sided else -2*out
 
 
 def _directions(value, natm):
@@ -245,7 +249,7 @@ def _mode_response(mf, orbitals, coeff, occ, ei, ds, h1, xp, tol, max_cycle, axe
     return [xp.concatenate(rows) for rows in rotations], residual
 
 
-def _response(mf, xp, dm, kind, moving, tol, max_cycle, axes):
+def _response(mf, xp, dm, kind, moving, tol, max_cycle, axes, *, replace_core=None):
     """One nuclear response for all probe nuclei and both observables."""
     orbitals = _orbitals(mf, xp)
     c, occ, energy = xp.asarray(mf.mo_coeff), host(mf.mo_occ), xp.asarray(mf.mo_energy)
@@ -276,6 +280,8 @@ def _response(mf, xp, dm, kind, moving, tol, max_cycle, axes):
     h1 = driver.make_h1(mf.mo_coeff, mf.mo_occ)
     if orbitals[3]:
         h1 = [h1]
+    if replace_core is not None:
+        replace_core(mf, h1)
     if moving and xp is np:
         _moving_grid(mf, kind, dm, h1)
     ei = [e[w > 0] for e, w in zip(energy, occ)]
