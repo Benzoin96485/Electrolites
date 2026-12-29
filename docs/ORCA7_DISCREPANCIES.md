@@ -3068,6 +3068,20 @@ to 1.42e−7 bohr⁻⁴. The X2C discrepancy of 3.90e−5 bohr⁻⁴ is explaine
 5.5e−8 by triangular selection alone. These are finite differences of
 printed static tensors. No ORCA analytic HFC gradient is assumed.
 
+A [many-electron control on sextet FeF₃](M6_ELECTRIC_PC_GRAD.md#independent-orca-700-comparisons)
+uses [30 further displacements](../benchmarks/data/electric_pc_grad_orca7.json).
+The two sets of UHF solutions agree within 2.25e−9 Eh in energy and
+4.60e−7 in ⟨S²⟩. Removing the common 10⁶ MHz bohr³ prefactor leaves
+a DKH2 symmetric spin-dipole slope difference of 8.31e−5 bohr⁻⁴ for
+both point and Gaussian nuclei. With the previously inferred selection
+the entire tensor agrees to 6.15e−8 bohr⁻⁴. Meanwhile the EFG and
+contact slopes agree within 2.4e−7 bohr⁻⁴ for all five models.
+Both X2C HFC conventions are within numerical noise for this direction.
+An earlier FeF²⁺ series failed the SCF state check and was excluded.
+The [numerical controls](M6_ELECTRIC_PC_GRAD.md#precision-of-the-scalar-core-and-orbital-equations)
+also document a separate roundoff problem in the Electrolites scalar
+core reconstruction, corrected before comparing these derivatives.
+
 ## Water PBE0 SmartSCF after rejected Newton steps
 
 In the ORCA 7.0.0 DefGrid3 RKS calculation, two rejected NR proposals
