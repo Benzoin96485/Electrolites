@@ -250,3 +250,22 @@ of light to magnify small terms. The maximum CPU error is
 $2.13\times10^{-9}$ bohr$^{-4}$ across both step sizes. Grid level zero
 on the UKS controls tests differentiation of that discrete functional.
 It is not a grid-convergence recommendation.
+
+Ten independent A100 runs with GPU4PySCF 1.8.1 gave a maximum of
+$6.33\times10^{-9}$ bohr$^{-4}$ for the same checks. In an initial run
+the default DIIS history lost the fine residual directions, and the X2C
+reference did not meet the tight convergence criterion. The benchmark
+now uses the same constant factor of $10^5$ on the DIIS error vectors on
+both backends. This keeps their Gram matrix above the numerical rank
+threshold without changing the SCF equations. The driver checks
+convergence at every displacement. The scaling is local to the
+benchmark. The default SCF algorithms are unchanged.
+
+Also tested are a random nonsymmetric operator basis, an infinitesimal
+rotation ($A'=\Omega A-A\Omega$), translation, dependent directions,
+the nonrelativistic limit, both one-electron spin representations and
+round trips through density fitting. The fitted backend conversions
+keep a separate helper and Hamiltonian cache for the CPU and the GPU.
+Only real decoupling and response algebra, matrix products and quadrature
+contractions run on the GPU. libcint, preparation of grid values and
+per-site result records use host memory.
