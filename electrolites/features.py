@@ -326,6 +326,9 @@ register('cc_lambda', 'ccsd_lambda_gpu',
 register('adc', 'adc_gpu',
          doc='[P10, G12] ADC(2) EE/IP/EA energies, transition properties and '
              'densities on the GPU for RHF and UHF (adc_gpu.RADC, adc_gpu.UADC)')
+register('uadc_population', 'uadc_population',
+         doc='[G15] Spin-resolved fixed-orbital UADC(2) state populations, '
+             'EE transition orbitals and charged-state Dyson analysis')
 register('uadc_cvs', 'uadc_cvs',
          doc='[G12] Molecular CVS-IP-UADC(2), Dyson orbitals and spin-resolved '
              'XPS for UHF references (uadc_cvs.CVSIP)')
