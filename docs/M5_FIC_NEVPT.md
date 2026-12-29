@@ -59,6 +59,13 @@ the reference weight, the reciprocal of its squared norm before normalization.
 This density contains neither CI nor orbital response. It is not an energy
 derivative and need not be size consistent.
 
+For orders three and above, `result.properties()` also computes
+[one-electron energy derivatives and dipoles](M5_FIC_NEVPT_PROPERTIES.md)
+at fixed orbitals, reference CI and contracted space. Its default
+`kind='dyall'` includes the field dependence of the projected Dyall
+operator. `kind='fixed'` keeps the gaps constant. Use `kind='expectation'`
+for the same normalized state as `result.make_rdm1()`.
+
 ## Checks against the original definitions
 
 ### Contraction and Dyall operator
