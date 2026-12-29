@@ -527,11 +527,21 @@ class RPA(lib.StreamObject):
         reference, 'exact' with exact integrals, 'fit' fitted in auxbasis.
     sigma: None (dRPA) or a key of ``SIGMA``.
     nw, x0: number and scale of the Gauss-Legendre frequency points.
+
+    An equilibrium PCM or SMD on mf polarizes the parent orbitals and
+    enters the coupled response. The exact-exchange energy includes the
+    field energy once, including CDS for SMD. The correlation kernel uses
+    bare Coulomb integrals. The density and dipole refer to the solute.
     """
 
     def __init__(self, mf, frozen=None, auxbasis=None, exx='scf', sigma=None,
                  nw=40, x0=.5):
         from pyscf import df
+        if getattr(mf, 'with_solvent', None) is not None:
+            from .solvent_corr import in_field
+            mf = in_field(mf)
+        self._solvent_ref = getattr(mf, '_solvent_reference', None)
+        self.field = mf.field if self._solvent_ref is not None else None
         self._scf = mf
         self.mol = mf.mol
         self.verbose, self.stdout = mf.verbose, mf.stdout
@@ -557,8 +567,6 @@ class RPA(lib.StreamObject):
         kinds = [c.__name__ for c in type(mf).__mro__]
         if any(k in kinds for k in ('ROHF', 'ROKS', 'GHF', 'GKS', 'DHF')):
             raise NotImplementedError('RPA: RHF/RKS or UHF/UKS references only')
-        if getattr(mf, 'with_solvent', None) is not None:
-            raise NotImplementedError('RPA: solvent models')
         if not mf.converged:
             raise ValueError('RPA: converge the SCF first')
         if self.exx not in ('scf', 'exact', 'fit'):
@@ -636,9 +644,16 @@ class RPA(lib.StreamObject):
 
     def reset(self, mol=None):
         """Forget the integrals and energies of the previous SCF solution."""
+        if self._solvent_ref is not None:
+            from .solvent_corr import in_field
+            if mol is not None and mol is not self._solvent_ref.mol:
+                raise ValueError('reset and reconverge the solvent SCF on the new molecule first')
+            self._scf = in_field(self._solvent_ref)
+            self.field = self._scf.field
+            mol = self._scf.mol
         if mol is not None:
             self.mol = mol
-        self._ints = self.e_hf = self.e_corr = None
+        self._ints = self.e_hf = self.e_corr = self.de = None
         return self
 
     # -- energies
@@ -830,6 +845,8 @@ class RPA(lib.StreamObject):
         from pyscf import df
         if 'get_hcore' in vars(self._scf):
             raise NotImplementedError('RPA gradient: modified core Hamiltonian')
+        if 'energy_nuc' in vars(self._scf):
+            raise NotImplementedError('RPA gradient: modified nuclear energy')
         ks, hyb = _exchange(self._scf)
         w = self._derivative()
 
@@ -840,4 +857,10 @@ class RPA(lib.StreamObject):
         w['exx_aux'] = w['scf_aux'] if exx is self._scf_aux else aux(exx)
         de = w['back'].skeleton(w, ks, hyb, grid_response and ks)
         self.de = de + host(self._scf.nuc_grad_method().grad_nuc(self.mol))
+        if self.field is not None:
+            # The reference field is absorbed in hcore for the energy
+            # and Z-vector. Its explicit cavity derivative is still needed.
+            d = w['fac']*sum(c @ c.T for c in w['co'])
+            p = w['fac']*sum(c @ x @ c.T for c, x in zip(w['c'], w['prel']))
+            self.de += self.field.grad(d, p)
         return self.de

@@ -45,11 +45,14 @@ class Cavity(pcm.PCM):
     are Gaussian in S and points in the solute potential."""
     LEB = {1: (110, 4.901), 7: (194, 4.903), 8: (194, 4.903)}
 
+    def radius(self, q):
+        return 1.2*pcm.modified_Bondi[q]
+
     def build(self, ng=None):
         super().build(ng)
         mol, x = self.mol, self.mol.atom_coords()
         z = [gto.charge(mol.atom_symbol(i)) for i in range(mol.natm)]
-        rad = [1.2*pcm.modified_Bondi[q] for q in z]
+        rad = [self.radius(q) for q in z]
         rows, slices, n0 = [], [], 0
         for i, (q, r) in enumerate(zip(z, rad)):
             ng, xi = self.LEB[q]
@@ -65,16 +68,30 @@ class Cavity(pcm.PCM):
             slices.append([n0, n0+keep.sum()])
             n0 += keep.sum()
         t = np.vstack(rows)
-        self.surface.update(grid_coords=t[:, :3], switch_fun=t[:, 3], charge_exp=t[:, 4],
+        self.surface_discretization_method = 'ISWIG'
+        self.surface.update(R_J=np.asarray(rad), grid_coords=t[:, :3], switch_fun=t[:, 3], charge_exp=t[:, 4],
                             weights=t[:, 5], area=t[:, 6], R_vdw=t[:, 7], norm_vec=t[:, 8:],
                             gslice_by_atom=slices)
         s = pcm.get_D_S(self.surface, with_S=True, with_D=False)[1]
         f = (self.eps-1)/self.eps
         self._intermediates = dict(S=s, D=None, A=None, K=s, R=-f*np.eye(n0), f_epsilon=f)
+        self.gaussian_exp = self.surface['charge_exp']
         self.surface['charge_exp'] = np.full(n0, 1e9)       # points in the potential
         grid = gto.fakemol_for_charges(t[:, :3], expnt=self.surface['charge_exp']**2)
         self.v_grids_n = mol.atom_charges() @ gto.mole.intor_cross(
             'int2c2e', gto.fakemol_for_charges(x), grid)
+        return self
+
+    def grad(self, dm):
+        """Differentiate point charges in the potential, Gaussians in S."""
+        from pyscf.solvent.grad.pcm import grad_qv, grad_nuc, grad_solver
+        self._get_vind(dm)
+        electrostatic = grad_nuc(self, dm) + grad_qv(self, dm)
+        # grad_solver uses the cached point-charge potential. It needs
+        # Gaussian exponents to differentiate the ISWIG switch and S.
+        solver = self.copy()
+        solver.surface = dict(self.surface, charge_exp=self.gaussian_exp)
+        return electrostatic + grad_solver(solver, dm)
 
 
 Cavity.__name__ = 'PCM'         # the name selects the solvent model

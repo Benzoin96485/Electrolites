@@ -1,4 +1,4 @@
-"""DF-MP2 and double hybrids in the reference PCM reaction field.
+"""Reference reaction field for RI-RPA, DF-MP2 and double hybrids.
 
     mf = scf.RHF(mol).PCM().run()
     MP2(mf, frozen=1).run().gradient()
@@ -23,14 +23,16 @@ _PCM = ('C-PCM', 'CPCM', 'COSMO', 'IEF-PCM', 'IEFPCM', 'SS(V)PE')
 # --------------------------------------------------------- reaction field
 class Field:
     """Polarization energy G[D], quadratic in the total AO density D, with the
-    cavity, charges and derivatives of the solvent model of ``mf``."""
+    cavity, charges and derivatives of the solvent model of ``mf``. For SMD
+    the density-independent CDS term is included once in G and its gradient."""
 
     def __init__(self, mf):
         pcm = mf.with_solvent
         name = type(pcm).__name__
-        if name != 'PCM' or pcm.method.upper() not in _PCM:
+        self.smd = name == 'SMD' and pcm.method.upper() == 'SMD'
+        if not self.smd and (name != 'PCM' or pcm.method.upper() not in _PCM):
             raise NotImplementedError(f'solvent model {name} {getattr(pcm, "method", "")}: '
-                                      f'PCM ({", ".join(_PCM)}) expected')
+                                      f'PCM ({", ".join(_PCM)}) or SMD expected')
         if pcm.frozen:
             raise ValueError('the reference has a frozen reaction field')
         self.xp = array_module(mf.mo_coeff if hasattr(mf.mo_coeff, 'ndim') else mf.mo_coeff[0])
@@ -41,6 +43,7 @@ class Field:
         self.pcm._intermediates = dict(pcm._intermediates or {})
         if not self.pcm._intermediates:
             self.pcm.build()
+        self.e_cds = float(host(self.pcm.get_cds()).item()) if self.smd else 0.
 
     def _dm(self, dm):
         dm = self.xp.asarray(dm).view(self.xp.ndarray)
@@ -50,7 +53,7 @@ class Field:
         """(G, dG/dD) at the total density."""
         e, v = self.pcm._get_vind(self._dm(dm))
         v = self.xp.asarray(v)
-        return float(e), .5*(v+v.T)
+        return float(e) + self.e_cds, .5*(v+v.T)
 
     def linear(self, dm):
         """The part of dG/dD that is linear in the density, B[dm]."""
@@ -59,17 +62,32 @@ class Field:
 
     def grad(self, d, p=None):
         """Nuclear derivative of G[d] + p . dG/dD[d] at fixed AO densities."""
+        # PySCF 2.13 SMD.grad includes CDS. GPU4PySCF 1.8.1 adds it
+        # outside SMD.grad. Assemble the two contributions explicitly
+        # to avoid either counting CDS twice or dropping it on device.
+        if self.smd:
+            if self.xp is np:
+                from pyscf.solvent.grad.pcm import grad_qv, grad_nuc
+                from pyscf.solvent.grad.smd import grad_solver, get_cds
+            else:
+                from gpu4pyscf.solvent.grad.pcm import grad_qv, grad_nuc, grad_solver
+                from gpu4pyscf.solvent.grad.smd import get_cds
+
         def g(x):
-            return host(self.pcm.grad(self._dm(x)))
+            dm = self._dm(x)
+            if not self.smd:
+                return host(self.pcm.grad(dm))
+            return host(grad_qv(self.pcm, dm) + grad_solver(self.pcm, dm)
+                        + grad_nuc(self.pcm, dm))
         de = g(d) if p is None else g(d) + .5*(g(d+p) - g(d-p))
-        return de
+        return de + host(get_cds(self.pcm)) if self.smd else de
 
 
 class _InField:
     """SCF mixin: the reaction field of the converged density is part of the
     core Hamiltonian, and that of a perturbed density part of the response."""
     __name_mixin__ = 'InField'
-    _keys = {'field', 'v_field', 'e_field'}
+    _keys = {'field', 'v_field', 'e_field', '_solvent_reference'}
 
     def get_hcore(self, mol=None):
         return super().get_hcore(mol) + self.v_field
@@ -105,7 +123,7 @@ def in_field(mf):
     total energy are those of ``mf``. Correlation energies computed with
     this object belong to the scheme PTE."""
     if not _solvated(mf):
-        raise ValueError('a mean field with a PCM solvent is needed')
+        raise ValueError('a mean field with a PCM or SMD solvent is needed')
     if not mf.converged:
         raise ValueError('converge the SCF first')
     if mf.istype('ROHF') or mf.istype('GHF'):
@@ -115,50 +133,20 @@ def in_field(mf):
     e, v = field(dm)
     new = mf.undo_solvent()
     new.scf_summary = dict(getattr(mf, 'scf_summary', None) or {})
+    new._solvent_reference = mf
     new.field, new.v_field = field, v
     new.e_field = e - float((v*dm).sum())
     if 'get_hcore' in vars(new):
         # an operator set by the user would hide the method of the mixin
         hcore = new.get_hcore
         new.get_hcore = lambda *args: hcore(*args) + new.v_field
+    if 'energy_nuc' in vars(new):
+        energy_nuc = new.energy_nuc
+        new.energy_nuc = lambda: energy_nuc() + new.e_field
     return lib.set_class(new, (_InField, new.__class__))
 
 
-class _FieldResponse(rpa.RPA):
-    """Add the reference reaction field to the common density and gradient driver."""
-
-    _gradient_inputs = None
-
-    def __init__(self, mf, *args, **kwargs):
-        self.field = None
-        if _solvated(mf):
-            mf = in_field(mf)
-            self.field = mf.field
-        super().__init__(mf, *args, **kwargs)
-
-    def _derivative(self, relaxed=True):
-        w = super()._derivative(relaxed)
-        if self._gradient_inputs is not None:
-            # The solvent gradient needs only these densities. Keep the
-            # three-index derivative tensors local to the response driver.
-            self._gradient_inputs.update({k: w[k] for k in ('fac', 'c', 'co', 'prel')})
-        return w
-
-    def gradient(self, grid_response=False):
-        """Nuclear gradient of e_tot, (natm, 3) in Eh/Bohr."""
-        if self.field is None:
-            return super().gradient(grid_response)
-        w = {}
-        with lib.temporary_env(self, _gradient_inputs=w):
-            de = super().gradient(grid_response)
-        fac = w['fac']
-        d = fac*sum(c @ c.T for c in w['co'])
-        p = fac*sum(c @ x @ c.T for c, x in zip(w['c'], w['prel']))
-        self.de = de + self.field.grad(d, p)
-        return self.de
-
-
-class MP2(_FieldResponse):
+class MP2(rpa.RPA):
     """DF-MP2 energy, relaxed density and gradient on RHF, UHF, RKS or UKS
     orbitals, in solution (PTE) or in vacuum.
 
@@ -253,7 +241,7 @@ def double_hybrid(mol, xc='B2PLYP', solvent=None, gpu=False, density_fit=False, 
     """Converged KS part and ``MP2`` object (call ``run()``) of a double hybrid.
 
     ``xc`` is a name from ``dhdft.PARAMETERS`` or (xc string, c_os, c_ss).
-    ``solvent`` is a PCM object of the matching program, or None."""
+    ``solvent`` is a PCM or SMD object of the matching backend, or None."""
     from .dhdft import PARAMETERS
     if isinstance(xc, str):
         table = {k.replace('-', ''): v for k, v in PARAMETERS.items()}
