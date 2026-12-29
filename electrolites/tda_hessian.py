@@ -19,11 +19,17 @@ def _change(t, d):
     return t @ d+d @ t.transpose(0, 2, 1)
 
 
-def _potential(mf, p, hybrid, singlet):
-    if not hybrid:
-        return 2*mf.get_j(mf.mol, p, hermi=0) if singlet else np.zeros_like(p)
-    j, k = mf.get_jk(mf.mol, p, hermi=0)
-    return 2.*singlet*j-hybrid*k
+def _potential(mf, p, exchange, singlet=None):
+    """Coulomb and exact exchange for a charge or a TDA transition density."""
+    charge = singlet is None
+    hartree = 1. if charge else 2.*singlet
+    out = np.zeros_like(p)
+    if hartree:
+        out += hartree*mf.get_j(mf.mol, p, hermi=int(charge))
+    for k, omega in exchange:
+        out -= (.5 if charge else 1.)*k*mf.get_k(
+            mf.mol, p, hermi=int(charge), omega=omega or None)
+    return out
 
 
 def _orbitals(mf, o, v, eo, ev, s1, f1, solvent=None):
@@ -70,27 +76,27 @@ def _excitation(td, energy, x, rhs, min_gap, root_tol):
     return 2*rhs @ dx.T, gap, float(abs(residual).max())
 
 
-def _stationary(mf, r, p, hybrid, singlet, t, explicit):
-    """Second variation with fixed adjoint, metric multiplier and TDA vector."""
+def _stationary(mf, r, p, singlet, t, explicit):
+    """Integral curvature and transition potential at fixed TDA vector."""
     d, z, w = r.ground, r.difference, r.weighted
     s1, h1, z1, p1 = explicit
     d1, r1, q1, w1 = [_change(t, m) for m in (d, z, p, w)]
     mixed = _product(d1+r1, h1)+_product(d1, z1)+2*_product(q1, p1)-_product(w1, s1)
     s = mf.get_ovlp()
-    j, k = mf.get_jk(mf.mol, np.stack((d, z)))
-    f, fz = j-.5*hybrid*k
+    f, fz = _potential(mf, np.stack((d, z)), r.exchange)
     f += mf.get_hcore()
-    tp = _potential(mf, p, hybrid, singlet)
+    tp = _potential(mf, p, r.exchange, singlet)
+    tq = _potential(mf, q1, r.exchange, singlet)
     # Bilinear part of C D C^T when C varies linearly with each coordinate.
     for m, op in ((d, f+fz), (z, f), (p, 2*tp), (w, -s)):
         mixed += _product(t @ m, op @ t)
-    j, k = mf.get_jk(mf.mol, d1)
-    h = _product(d1, j-.5*hybrid*k)
-    mixed += _product(r1, j-.5*hybrid*k)
-    h += 2*_product(q1, _potential(mf, q1, hybrid, singlet))
+    v1 = _potential(mf, d1, r.exchange)
+    h = _product(d1, v1)
+    mixed += _product(r1, v1)
+    h += 2*_product(q1, tq)
     h += mixed+mixed.T
-    h += _tda_integrals.second(mf, d, z, p, w, hybrid, singlet)
-    return h
+    h += _tda_integrals.second(mf, d, z, p, w, r.exchange, singlet)
+    return h, tp, p1+tq
 
 
 def _prepare(td, state, block_size, root_tol, max_memory, *, second):
@@ -118,12 +124,13 @@ def _prepare(td, state, block_size, root_tol, max_memory, *, second):
     n, m = mol.nao, 3*mol.natm
     if len(occ) != n:
         raise NotImplementedError('requires a complete orbital basis')
-    kind, terms = _td_response._functional(mf)
-    if kind not in (None, 'LDA', 'GGA') or any(omega for _, omega in terms):
-        raise NotImplementedError('requires HF, LDA or GGA with at most global exact exchange')
+    kind, _ = _td_response._functional(mf)
     work = 8.e-6*(14*n**4+32*m*n*n) if second else 0.
     if kind:
-        work += 8.e-6*block_size*(24*m*n+3*m*m+9000)
+        # The polarized LXC transform carries four spin-component indices.
+        nvar = {'LDA': 1, 'GGA': 4, 'MGGA': 5}[kind]
+        derivatives = 2*(2*nvar)**(4 if second else 3)+2*(2*nvar)**2
+        work += 8.e-6*block_size*(24*m*n+3*m*m+derivatives+800)
     if solvent is not None:
         work += solvent.workspace(second)
     if work > max_memory:
@@ -161,7 +168,8 @@ def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_m
     The one-based root must be isolated in its spin block. min_gap and
     root_tol are in Hartree. max_memory (MB) bounds the estimated dense
     workspace, defaulting to the reference setting. Vacuum and linear
-    response C-PCM are supported. See docs/M3_TDA_HESSIAN.md.
+    response C-PCM support erf range-separated hybrids and tau-dependent
+    meta-GGAs. See docs/M3_TDA_HESSIAN.md and docs/M3_TDA_HESSIAN_XC.md.
     """
     if (not isinstance(min_gap, Real) or isinstance(min_gap, bool)
             or not np.isfinite(min_gap) or min_gap <= 0):
@@ -169,15 +177,14 @@ def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_m
     g, mf, plus, r, work, solvent = _prepare(
         td, state, block_size, root_tol, max_memory, second=True)
     mol, energy, kind = mf.mol, r.excitation, r.kind
-    hybrid = r.exchange[0][0] if r.exchange else 0.
     x, p = np.sqrt(2.)*plus, np.sqrt(2.)*r.plus
     c, e, occ = mf.mo_coeff, mf.mo_energy, np.asarray(mf.mo_occ)
     o, v = c[:, occ > 0], c[:, occ == 0]
     eo, ev = e[occ > 0], e[occ == 0]
     s = mf.get_ovlp()
     with _origin(mol):
-        explicit = _tda_integrals.first(mf, r.ground, r.difference, p, hybrid, td.singlet)
-        s1, f1, _, p1 = explicit
+        explicit = _tda_integrals.first(mf, r.ground, r.difference, p, r.exchange, td.singlet)
+        s1, f1 = explicit[:2]
         f1 = f1.copy()
         if kind:
             from . import _tda_grid
@@ -186,9 +193,7 @@ def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_m
             f1 += solvent.fock1()
         o1, v1, f1, cp = _orbitals(mf, o, v, eo, ev, s1, f1, solvent)
         t = (o1 @ o.T+v1 @ v.T) @ s
-        trans = _potential(mf, p, hybrid, td.singlet)
-        trans1 = p1+_potential(mf, _change(t, p), hybrid, td.singlet)
-        h = _stationary(mf, r, p, hybrid, td.singlet, t, explicit)
+        h, trans, trans1 = _stationary(mf, r, p, td.singlet, t, explicit)
         if kind:
             hxc, txc, txc1 = _tda_grid.second(mf, r, p, td.singlet, t, block_size)
             h += hxc

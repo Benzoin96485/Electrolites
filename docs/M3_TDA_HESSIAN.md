@@ -70,12 +70,15 @@ LR-C-PCM, dispersion corrections, full TD/RPA and degenerate multiplets
 are outside this implementation. No GPU execution is provided by this
 Hessian path. The [gradient](M3_TRIPLET_GRAD.md) has a broader scope.
 
-The XC code handles LDA, GGA and their global hybrids with the original
-Becke partition and standard radius adjustments. It differentiates
+The XC code handles LDA, GGA, kinetic-energy-density meta-GGA and their
+global and erf range-separated hybrids with the original Becke partition
+and standard radius adjustments. It differentiates
 atomic grid positions, the partition weights and AO fields through second
 order. As in the gradient, changes in discrete quadrature pruning are
 excluded. Use `mf.small_rho_cutoff = 0` when comparing displaced grids.
-Range separation, meta-GGA and nonlocal correlation require further terms.
+Laplacian dependence and nonlocal correlation remain outside this scope.
+See [range separation and meta-GGA](M3_TDA_HESSIAN_XC.md) for the
+exchange weights, $\tau$ derivatives, tail screening and grid tests.
 
 The validation set includes Slater exchange (`'lda'`), `'lda,vwn'`,
 `'pbe'` and `'pbe0'`. Fourth derivatives of the XC energy density enter
@@ -90,8 +93,9 @@ library loaded by the application.
 
 ## Stationary second derivative
 
-The method follows the excited-state Lagrangian and coupled-response
-approach of [Liu and Liang, JCP 135, 184111 (2011)](https://doi.org/10.1063/1.3659312).
+For the excited-state Lagrangian and coupled-response approach see
+Liu and Liang on [TDA](https://doi.org/10.1063/1.3605504) and
+[full TDDFT](https://doi.org/10.1063/1.3659312).
 Here the reference uses a spin-adapted TDA vector $X$ of unit norm
 in virtual-by-occupied order. PySCF stores its transpose divided by
 $\sqrt{2}$. Let $O,V$ be the occupied and virtual AO coefficient
@@ -101,8 +105,9 @@ density $R$ and energy-weighted density $W$ come from the
 includes the symmetric part of $VZO^T$. In the orbital frame the
 occupied and virtual changes of population are $-X^TX$ and $XX^T$.
 
-Let $G=J-aK/2$ and $T=2sJ-aK$, where $a$ is the fraction of exact
-exchange and $s$ is one for a singlet or zero for a triplet. With
+Let $G=J-K_{\rm eff}/2$ and $T=2sJ-K_{\rm eff}$, where $K_{\rm eff}$
+is the weighted sum of full and long-range exchange and $s$ is one for
+a singlet or zero for a triplet. With
 Frobenius contraction denoted by a dot, the part of the stationary
 functional containing nuclear and AO integrals is
 
@@ -114,7 +119,7 @@ $$
 For each quadrature point, use charge density variables $\rho$, relaxed
 difference variables $r$ and transition variables $p$ obtained from
 $D,R,(P+P^T)/2$. GGA variables include all three Cartesian gradient
-components. Add the weighted density
+components. For meta-GGAs the fifth component is $\tau$. Add the weighted density
 
 $$
  e_{\rm xc}(\rho)+v(\rho)\cdot r+p^T f_t(\rho)p,\qquad

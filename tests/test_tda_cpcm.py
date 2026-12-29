@@ -33,6 +33,10 @@ def singlet(water):
     ('lda', 's', False, 'SWIG', 1), ('lda', 't', True, 'ISWIG', 1),
     ('vwn', 't', False, 'SWIG', 1), ('pbe', 's', True, 'ISWIG', 1),
     ('pbe0', 's', False, 'ISWIG', 1), ('pbe0', 't', True, 'SWIG', 1),
+    ('cam', 's', True, 'ISWIG', 1), ('cam', 't', False, 'SWIG', 1),
+    ('tpssh', 's', False, 'SWIG', 1), ('tpss', 't', True, 'ISWIG', 1),
+    ('m11', 's', False, 'ISWIG', 1), ('m11', 't', True, 'SWIG', 1),
+    ('cam', 's', False, 'SWIG', 2), ('m11', 't', True, 'ISWIG', 2),
 ])
 def test_reoptimized_derivatives(water, method, spin, eq, surface, state):
     if method not in ('hf', 'lda') and not libxc.test_deriv_order(METHODS[method], 4):
