@@ -1,5 +1,6 @@
 """Analytic SCF derivatives of contact densities and field-gradient tensors."""
 
+from copy import copy
 from numbers import Integral
 
 import numpy as np
@@ -133,6 +134,67 @@ def _moving_grid(mf, kind, dm, h1):
                         h1[s][a][x] += _matrix(ao, weight*v[s], np)
 
 
+def _equilibrium_pcm(mf, bare, xp):
+    """Attach a private equilibrium reaction field to the same SCF orbitals."""
+    from pyscf.dft.gen_grid import LEBEDEV_ORDER
+
+    if xp is np:
+        from pyscf.solvent.pcm import PCM
+    else:
+        from gpu4pyscf.solvent.pcm import PCM
+
+    if any(cls.__name__ == 'HF1e' for cls in type(mf).__mro__):
+        raise ValueError('HF1e ignores the solvent during SCF, use scf.uhf.UHF(mol).PCM()')
+    pcm = copy(mf.with_solvent)
+    conductors = ('COSMO', 'C-PCM', 'CPCM')
+    if (type(pcm) is not PCM or pcm.method.upper() not in
+            conductors + ('IEF-PCM', 'IEFPCM', 'SS(V)PE') or
+            pcm.surface_discretization_method.upper() not in ('SWIG', 'ISWIG')):
+        raise NotImplementedError('use a molecular PCM with a SWIG or ISWIG cavity')
+    if pcm.frozen or getattr(pcm, 'frozen_dm0_for_finite_difference_without_response', None) is not None:
+        raise ValueError('equilibrium response is incompatible with a frozen reaction field')
+    # Conversion to GPU makes separate views of the same Mole for the SCF
+    # and solvent, clears scf_summary and the surface, but retains the
+    # converged reaction-field energy. A post-hoc PCM wrapper has none.
+    if pcm.e is None or (mf.scf_summary and 'e_solvent' not in mf.scf_summary):
+        raise ValueError('converge the SCF with PCM attached to the reference molecule')
+    if pcm.mol is not mf.mol:
+        if (pcm.mol.cart != mf.mol.cart or
+                any(not np.array_equal(getattr(pcm.mol, key), getattr(mf.mol, key))
+                    for key in ('_atm', '_bas', '_env'))):
+            raise ValueError('inconsistent PCM and SCF molecules')
+        pcm.mol = mf.mol
+    eps, method = float(pcm.eps), pcm.method.upper()
+    if np.isnan(eps) or eps < 1.:
+        raise ValueError('invalid PCM dielectric constant')
+    if pcm.lebedev_order not in LEBEDEV_ORDER:
+        raise ValueError('invalid PCM Lebedev order')
+    # Keep the caller's vertical-response setting, surface and charges intact.
+    # A backend conversion can reset the surface while retaining the SCF.
+    pcm.equilibrium_solvation = True
+    pcm._intermediates = dict(pcm._intermediates or {})
+    pcm.surface = copy(pcm.surface)
+    if not pcm._intermediates:
+        energy = pcm.e
+        current = pcm.kernel(mf.make_rdm1())[0]
+        if not np.isclose(host(current), host(energy), rtol=1.e-8, atol=1.e-10):
+            raise ValueError('stale PCM energy, rebuild and solve again')
+    surface = pcm.surface
+    shift = .5 if method == 'COSMO' else (0. if method in conductors else 1.)
+    factor = (eps-1)/(eps+shift) if np.isfinite(eps) else 1.
+    if (not np.isclose(pcm._intermediates['f_epsilon'], factor, rtol=0., atol=1.e-14)
+            or surface['ng'] != LEBEDEV_ORDER[pcm.lebedev_order]
+            or ('R_sw_J' in surface) != (pcm.surface_discretization_method.upper() == 'SWIG')
+            or not np.array_equal(host(surface['atom_coords']), mf.mol.atom_coords())):
+        raise ValueError('stale PCM surface or dielectric, rebuild and solve again')
+    if method in conductors:
+        # Both conductor models have K=S and R=-f I, with different f.
+        from ._raman import _fixed_cavity
+        _fixed_cavity(pcm, xp)
+    # Attach last so density fitting cannot shadow the solvent Hessian.
+    return bare.PCM(pcm)
+
+
 def _response(mf, xp, dm, kind, moving, tol, max_cycle):
     """One nuclear response for all probe nuclei and both observables."""
     orbitals = _orbitals(mf, xp)
@@ -156,6 +218,8 @@ def _response(mf, xp, dm, kind, moving, tol, max_cycle):
     if kind != 'HF':
         # GPU4PySCF has its own analytic moving-grid implementation.
         driver.grid_response = moving and xp is not np
+    # With PCM this includes dV_solv/dR at fixed AO density. The induced
+    # field B[dD_alpha+dD_beta] enters separately in mf.gen_response.
     h1 = driver.make_h1(mf.mo_coeff, mf.mo_occ)
     if orbitals[3]:
         h1 = [h1]
@@ -169,7 +233,11 @@ def _response(mf, xp, dm, kind, moving, tol, max_cycle):
 
 
 def derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, properties):
-    xp = _reference(mf, tol, max_cycle)
+    pcm = getattr(mf, 'with_solvent', None)
+    if pcm is not None and (type(pcm).__name__ != 'PCM' or not hasattr(mf, 'undo_solvent')):
+        raise NotImplementedError('only equilibrium PCM solvent derivatives are supported')
+    bare = mf if pcm is None else mf.undo_solvent()
+    xp = _reference(bare, tol, max_cycle)
     mol = mf.mol
     if (hasattr(mf, 'field_components') or np.any(mol._atm[:, NUC_MOD_OF] != NUC_POINT)
             or getattr(mf, 'only_dfj', False)):
@@ -190,7 +258,7 @@ def derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, properties)
         raise NotImplementedError('unsupported exchange-correlation functional')
     if not sites:
         return []
-    mf = mf.copy()
+    mf = mf.copy() if pcm is None else _equilibrium_pcm(mf, bare, xp)
     mf.chkfile = None
     dm = host(mf.make_rdm1()).reshape(-1, mol.nao, mol.nao)
     moving = bool(grid_response and kind != 'HF')
@@ -208,6 +276,10 @@ def derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, properties)
             grad = _electronic(mol, k, dm, orbitals, c, mo1, xp)
         result = dict(atom=k, symbol=mol.atom_pure_symbol(k), response_residual=residual,
                       grid_response=moving, backend='cpu' if xp is np else 'gpu')
+        if pcm is not None:
+            result['solvent'] = dict(method=pcm.method, eps=pcm.eps, equilibrium=True,
+                                     surface=pcm.surface_discretization_method,
+                                     lebedev_order=pcm.lebedev_order)
         if properties != 'hfc':
             total = grad.sum(axis=0)
             trace = np.trace(total, axis1=-2, axis2=-1)
