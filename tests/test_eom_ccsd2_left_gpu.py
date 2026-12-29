@@ -64,6 +64,11 @@ def test_explicit_jacobian_both_sides(fitted):
             assert_allclose(cp.asnumpy(make_left()(eye)), j, atol=1e-9, rtol=0)
             roots = model.solve(sector, nroots=3, left=True)
             check_roots(j, roots)
+            only = model.solve(sector, nroots=3)
+            assert type(only) is Roots and only.converged.all()
+            assert_allclose(only.energies, roots.energies[:3], atol=1e-8, rtol=0)
+            assert_allclose(only.vectors @ j.T, only.energies[:, None]*only.vectors,
+                            atol=1e-8, rtol=0)
             # Artificially wide tolerance forces repeated growth up to
             # the last row. The individual eigenvalues must stay intact.
             full = model.solve(sector, nroots=1, left=True, degeneracy_tol=3.)
@@ -107,13 +112,27 @@ def test_contract_and_noncontiguous_freeze():
     frozen = [1, 6]
     model = EOMCCSD2(mf, frozen=frozen)
     ref, eris = reference(mf, False, frozen=frozen)
+
+    get_actions = paired._actions
+
+    def no_adjoint(cc, kind):
+        diag, right, _ = get_actions(cc, kind)
+
+        def forbidden():
+            raise AssertionError('right-only solve requested a transpose')
+
+        return diag, right, forbidden
+
     for sector, cls in SECTORS.items():
         eom = cls(ref)
         imds = eom.make_imds(eris)
         j = np.column_stack([eom.matvec(x, imds) for x in np.eye(eom.vector_size())])
-        with patch.object(paired, 'solve', side_effect=AssertionError):
+        with patch.object(paired, '_actions', side_effect=no_adjoint):
             only = model.solve(sector)
+            early = model.solve(sector, nroots=2, max_cycle=1)
         assert type(only) is Roots and only.vectors.shape == (1, len(j))
+        assert type(early) is Roots and early.vectors.shape == (2, len(j))
+        assert early.converged.shape == (2,) and not early.converged.any()
         roots = model.solve(sector, left=True)
         assert roots.groups == ((0,),)
         check_roots(j, roots)
@@ -150,11 +169,12 @@ def test_guard_reaches_end_or_widens_beyond_first_neighbor(threefold):
         check_roots(j, roots)
 
 
+@pytest.mark.parametrize('fitted', [False, True])
 @pytest.mark.parametrize('sector,bond,requests', [
     ('EA', 1.00, (3,)), ('EA', 1.05, (3,)),
     ('IP', 1.60, (4,)), ('EE', 1.80, (1, 2, 3)),
 ])
-def test_nitrogen_dark_satellites(sector, bond, requests):
+def test_nitrogen_dark_satellites(sector, bond, requests, fitted):
     """Validate rank, multiplicity and projectors even with vanishing 1p weight.
 
     Stretched N2 has an unstable RHF determinant. The long bonds only
@@ -162,14 +182,18 @@ def test_nitrogen_dark_satellites(sector, bond, requests):
     """
     mol = gto.M(atom=f'N 0 0 0; N 0 0 {bond}', basis='sto-3g', verbose=0)
     mf = scf.RHF(mol).run(conv_tol=1e-13, conv_tol_grad=1e-10)
-    ref, eris = reference(mf, False, frozen=2)
+    ref, eris = reference(mf, fitted, frozen=2)
     eom = SECTORS[sector](ref)
     imds = eom.make_imds(eris)
     j = np.column_stack([eom.matvec(x, imds) for x in np.eye(eom.vector_size())])
-    model = EOMCCSD2(mf, frozen=2)
+    model = EOMCCSD2(mf, frozen=2, density_fit=fitted, auxbasis=AUX if fitted else None)
     for count in requests:
         roots = model.solve(sector, nroots=count, left=True)
         check_roots(j, roots)
+        right = model.solve(sector, nroots=count)
+        assert type(right) is Roots and right.converged.all()
+        assert right.vectors.shape == (count, len(j))
+        assert_allclose(right.energies, roots.energies[:count], rtol=0, atol=1e-8)
         if sector == 'EE':
             assert len(roots.energies) == (4 if count == 3 else count)
             assert np.linalg.norm(roots.right[0, :ref.t1.size])**2 < 1e-3

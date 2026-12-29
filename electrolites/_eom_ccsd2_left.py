@@ -1,4 +1,4 @@
-"""Two-sided, matrix-free RHF EOM-CCSD(2) in packed Euclidean coordinates."""
+"""Matrix-free RHF EOM-CCSD(2) roots in packed Euclidean coordinates."""
 
 import numpy as np
 
@@ -156,10 +156,11 @@ def _davidson(eom, action, diag, nroots, tol, split, guess=None):
     conv, w, x = _davidson_nosym(
         action, starts, diag, nroots, eom.conv_tol, tol, eom.max_cycle,
         max(28 + len(starts), 5*nroots), logger.new_logger(eom), target=guess is not None)
-    if len(w) != nroots or not np.all(conv):
+    if len(w) != nroots:
         side = 'right' if guess is None else 'left'
-        raise RuntimeError(f'{side} EOM-CCSD(2) roots did not converge')
-    return w, x if isinstance(x, np.ndarray) else cp.asnumpy(x)
+        raise RuntimeError(f'missing {side} EOM-CCSD(2) roots')
+    vectors = x if isinstance(x, np.ndarray) else cp.asnumpy(x)
+    return w, vectors, conv
 
 
 def _residuals(action, energy, rows, tol, side, shape):
@@ -179,10 +180,10 @@ def _residuals(action, energy, rows, tol, side, shape):
     return errors
 
 
-def solve(eom, sector, nroots, degeneracy_tol):
-    """Compute both sides without forming a matrix in excitation space."""
+def solve(eom, sector, nroots, degeneracy_tol=None):
+    """Search both excitation classes. Optionally complete and pair the roots."""
     import cupy as cp
-    from .eom_ccsd2 import PairedRoots
+    from .eom_ccsd2 import PairedRoots, Roots
 
     cc = eom._cc
     diag, right, make_left = _actions(cc, sector)
@@ -197,7 +198,13 @@ def solve(eom, sector, nroots, degeneracy_tol):
     # with satellites can require a wider window (see the ZnH2 IP control).
     count = min(len(diag), max(4, min(8, split), nroots + 2))
     while True:
-        w, r = _davidson(eom, right, diag, count, tol, split)
+        w, r, converged = _davidson(eom, right, diag, count, tol, split)
+        if degeneracy_tol is None:
+            # Preserve the requested row count and per-root flags. Do not
+            # build any transpose intermediates for a right-only call.
+            return Roots(w[:nroots].copy(), r[:nroots].copy(), converged[:nroots].copy())
+        if not np.all(converged):
+            raise RuntimeError('right EOM-CCSD(2) roots did not converge')
         groups = _groups(w, degeneracy_tol)
         end = next(i for i, block in enumerate(groups) if nroots-1 in block)
         stop = groups[end][-1] + 1
@@ -208,7 +215,9 @@ def solve(eom, sector, nroots, degeneracy_tol):
     rn = _residuals(right, w, r, 2*tol, 'right', cc.t1.shape)
     del right
     left = _blocked(make_left(), *cc.t1.shape)
-    el, l = _davidson(eom, left, diag, stop, tol, split, guess=r)
+    el, l, converged = _davidson(eom, left, diag, stop, tol, split, guess=r)
+    if not np.all(converged):
+        raise RuntimeError('left EOM-CCSD(2) roots did not converge')
     el, dual = _pair(w, r, el, l, tol)
     ln = _residuals(left, w, dual, 10*tol, 'left', cc.t1.shape)
     return PairedRoots(w, r, np.ones(stop, dtype=bool), dual, el, rn, ln,

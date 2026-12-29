@@ -192,10 +192,8 @@ class EOMCCSD2:
             if (not isinstance(degeneracy_tol, Real) or isinstance(degeneracy_tol, bool)
                     or not np.isfinite(degeneracy_tol) or degeneracy_tol <= 0):
                 raise ValueError('degeneracy_tol must be finite and positive')
-            from pyscf.lib import logger
-            from ._eom_ccsd2_left import solve
-            return eom_gpu._on_pool(eom_gpu._drop_vvvv_on_oom)(
-                self._cc, logger.new_logger(obj), solve, obj, sector.upper(),
-                int(nroots), float(degeneracy_tol))
-        e, v = obj.kernel(nroots=nroots)
-        return Roots(np.atleast_1d(e), np.atleast_2d(v), np.atleast_1d(obj.converged))
+        from pyscf.lib import logger
+        from ._eom_ccsd2_left import solve
+        return eom_gpu._on_pool(eom_gpu._drop_vvvv_on_oom)(
+            self._cc, logger.new_logger(obj), solve, obj, sector.upper(),
+            int(nroots), float(degeneracy_tol) if left else None)

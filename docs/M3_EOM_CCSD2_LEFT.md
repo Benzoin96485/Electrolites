@@ -105,7 +105,10 @@ and diagonal weights. No determinant matrix enters a production solve.
 
 ## Root selection and pairing
 
-The device block Davidson solver uses products with $J$ and $J^T$.
+Both modes share the right-hand block Davidson search. The default
+returns exactly the requested rows, with individual convergence flags.
+It never constructs or evaluates the transpose. Paired solves
+add products with $J^T$.
 It can keep the subspace in pinned host memory (`EOM_DAVIDSON_HOST=1`).
 For $m$ requested roots in a space of dimension $d$ with $p$ primary
 coordinates (1h, 1p, or singles), the initial window of actively
@@ -125,7 +128,8 @@ Ties within 1e-6 Eh at a diagonal cut can add up to the same number
 of extra starts. This avoids starving the second block when the
 lowest diagonal entries all belong to the first.
 
-A group begins at the first remaining energy and ends at the last root within
+In paired mode a group begins at the first remaining energy and ends
+at the last root within
 `degeneracy_tol` Eh of that energy. This bounds the group width even
 in a chain of small adjacent gaps. If the group containing the requested
 last root reaches the edge of the window, the solver widens the window
@@ -253,10 +257,13 @@ compares requests for one through six roots against the full PySCF
 matrices at the two EA and one IP geometries above. It repeats this
 for EE from 1.60 to 1.90 Å in 0.05 Å steps and at 2.00 Å. At each of
 the five points from 1.70 to 1.90 Å it also checks ten independent
-choices of axes for the two degenerate $\pi$ pairs. All 116 solves
-agreed with the dense energy ordering and multiplicities to within
-7.76e-12 Eh. The stretched references failed both internal and
-external RHF stability tests.
+choices of axes for the two degenerate $\pi$ pairs. On the A100 all
+232 solves (116 per mode) returned the expected number of rows and
+matched the dense ordering within 1.61e-11 Eh. The stretched references
+failed both internal and external RHF stability tests. The GPU tests
+also check the 1.00 and 1.05 Å EA, 1.60 Å IP and 1.80 Å EE satellite
+states against independent cc-pVDZ-RI matrices in the same STO-3G
+orbital basis.
 
 ### ORCA 7.0.0
 
@@ -318,3 +325,60 @@ or `KC_AOX` completed both sides and yielded identical printed water
 energies and leading amplitudes. These controls isolate an option
 combination in this build. They give no evidence of a wrong right-root
 energy or of a general failure of the EE adjoint.
+
+### Nitrogen root assignment
+
+For N₂/STO-3G both the previous right-only search and ORCA can
+converge to a higher state when low states have almost zero weight
+in the first excitation block. These are two distinct observations.
+
+In the earlier right-only implementation, three-root EA searches
+returned 0.83824407 Eh (1.00 Å) and 0.78910280 Eh (1.05 Å) as the
+third energy. Both are **fifth** in the respective 48-dimensional
+spectrum. The revised search returns the true third energy in
+right-only mode and the whole third/fourth pair in paired mode.
+On stretched N₂ at 1.80 Å a one-root EE search formerly returned
+the second state at 0.36453270 Eh. Both modes now recover the first
+at 0.35854892 Eh.
+
+Reproduce the executable control with
+
+```
+! RHF EA-EOM-CCSD STO-3G VeryTightSCF NoAutoStart NoSym FrozenCore
+%mdci
+ NRoots 6
+ CCSD2 true
+ DTol 1e-8
+ MaxIter 150
+end
+* xyz 0 1
+N 0 0 0
+N 0 0 1.00
+*
+```
+
+Repeat at 1.05 Å. ORCA 7.0.0 printed three virtual orbitals, three
+CIS guesses and three roots to optimize. Requests for 3, 4, 6 or
+10 roots all returned three. Setting `RootHoming false` with
+`NRoots 6` also gave the same three. The first two matched the
+lowest degenerate EA pair. The third matched a higher state by
+energy and singles character.
+
+| Bond (Å) | Dense EA roots 3–4 (Eh) | Dense root 15 (Eh) | ORCA root 3 (Eh) | Dense root 15 1p (%) | ORCA root 3 singles (%) |
+|---|---:|---:|---:|---:|---:|
+| 1.00 | 0.83747047 | 1.06737767 | 1.067378 | 2.4029 | 2.40 |
+| 1.05 | 0.76728999 | 1.03201742 | 1.032017 | 4.4773 | 4.48 |
+
+The dense right vectors at ranks 3–14 had squared 1p norms below
+1e-26. A pure 1p search can have negligible overlap with these
+states. The observed three-root cap and assignments are consistent
+with that limitation. These data establish the roots selected in
+these cases, without establishing an internal screening rule.
+
+For the analogous EE input at 1.80 Å, requests for 1, 3, 6 and 10
+roots all began at 0.364533 Eh. This also held for six roots with
+`RootHoming false`. The MP2 correlation energies agree within
+1.1e-8 Eh. The reported first EE root matches the second eigenvalue
+of the commutator, consistent with the low singles weight of the
+missing state. The unstable reference precludes drawing conclusions
+about physical excitation energies at this geometry.
