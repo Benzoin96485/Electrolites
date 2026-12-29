@@ -259,6 +259,10 @@ def _validate(mf, helper, tol, max_cycle):
     if helper.method == 'zora' and (mf._zora_reference is not helper._zora_settings
                                     or helper.settings() != mf._zora_reference):
         raise ValueError('ZORA settings changed since SCF, reset and rerun')
+    # A converged nonrelativistic reference can pass even a tight residual
+    # check for light elements. Also validate what was used in the SCF.
+    if mf._scalar_reference != (helper.settings(), helper._nuclei()):
+        raise ValueError('missing scalar solution or settings or nuclei changed, reset and rerun SCF')
     bare = mf.undo_x2c()
     bare.converged = True  # undo_x2c clears this flag on a ZORA view
     bare.chkfile = None

@@ -216,3 +216,30 @@ def test_orca_displacements(case):
         assert .007 < final['sd'] < .008
     else:
         assert 3e-5 < final['sd'] < 4e-5
+
+@pytest.mark.parametrize('method', ['dkh2', 'x2c', 'zora'])
+def test_stale_nucleus(method):
+    ref = reference(method)
+    ref.mol.set_nuc_mod(0, 1.1)
+    with pytest.raises(ValueError, match='nuclei changed'):
+        ref.get_hcore()
+    with pytest.raises(ValueError, match='nuclei changed'):
+        efg_hfc.hfc_grad(ref)
+    if method != 'zora':
+        ref.with_x2c.reset()
+        with pytest.raises(ValueError, match='nuclei changed'):
+            efg_hfc.hfc_grad(ref)
+    ref.reset().kernel()
+    assert np.isfinite(efg_hfc.hfc_grad(ref)[0]['dA']).all()
+
+
+def test_wrapping_converged_light_molecule_needs_new_solution():
+    mol = gto.M(atom='H 0 0 0; H .18 1.5 -.05; H .3 .26 1.77',
+                spin=1, basis='sto-3g', verbose=0)
+    nr = scf.UHF(mol).run(conv_tol=1e-12, conv_tol_grad=1e-10)
+    ref = scalar_relativistic(nr, 'dkh2')
+    with pytest.raises(ValueError, match='rerun SCF'):
+        efg_hfc.hfc_grad(ref)
+    ref.conv_tol_grad = 1e-8
+    ref.kernel(dm0=nr.make_rdm1())
+    assert np.isfinite(efg_hfc.hfc_grad(ref)[0]['dA']).all()

@@ -269,3 +269,16 @@ keep a separate helper and Hamiltonian cache for the CPU and the GPU.
 Only real decoupling and response algebra, matrix products and quadrature
 contractions run on the GPU. libcint, preparation of grid values and
 per-site result records use host memory.
+
+### Reference consistency
+
+Run the scalar SCF before taking derivatives. Wrapping previously converged
+nonrelativistic orbitals can give a small Fock residual even though the
+response is wrong. For UHF H₃/STO-3G at (0,0,0), (0.18,1.5,−0.05) and
+(0.3,0.26,1.77) Å the residual after wrapping with DKH2 is about
+3.18e−5 Eh. Rerunning the SCF changes the spin derivative by up to
+0.042 MHz/bohr. The derivative checks both the solved Hamiltonian and
+the current canonical orbitals. The Hamiltonian cache snapshots nuclear
+coordinates, charges, model flags and Gaussian widths independently of
+the temporary integral origins. After changing a nucleus, call
+`mf.reset()` and converge the SCF again.
