@@ -91,6 +91,41 @@ Each magnetic partner gives the same result by spin symmetry.
 right side directly from AO integrals. For Fe³⁺/def2-SVP using PySCF
 ROHF orbitals it equals $1.9054525166\times10^{-4}$ bohr².
 
+The independent [ORCA 7.0.0 run](../benchmarks/data/cas_xray_mainline_orca7.json)
+used its own ROHF/def2-SVP orbitals, a single RASCI step and full SOMF.
+The [benchmark](../benchmarks/cas_xray_mainline.py) takes those orbitals
+and solves the active problem again. The ORCA table contains all
+132 × 421 = 55,572 downward pairs. Spin counting and the two large gaps
+in that output locate the 2,772 mainline pairs independently of the
+native hole operators. Oscillator strengths printed to nine decimal
+places are summed over magnetic partners before comparison.
+
+| Quantity | Largest absolute difference |
+|---|---:|
+| 109 spin-free energies | 2.74e−9 Eh |
+| 553 spin-orbit levels | 0.01735 cm⁻¹ |
+| Mainline oscillator strengths by final level, peak 0.09869 | 8.70e−9 |
+| Change in centroid with initial population | 9.58e−7 eV |
+
+The last comparison tests the practical effect of the selection. From
+the ORCA table alone, weighting photon energies by oscillator strength
+gives 7048.78972 eV for the lowest septet and 7045.39762 eV for all
+132 core-hole levels equally populated. Both averages use the same
+3p-hole final states. Electrolites gives a change of 3.392102 eV.
+This difference describes the atomic control and the two choices of
+initial ensemble. It is not an experimental calibration.
+
+Run the archive comparison on CPU, repeat on GPU, or regenerate the
+reference in a fresh scratch directory.
+
+```bash
+python -m benchmarks.cas_xray_mainline
+python -m benchmarks.cas_xray_mainline --backend gpu
+python -m benchmarks.cas_xray_mainline --run "$SCRATCH/fe-mainline" \
+    --orca "$ORCA_PATH/orca" --output "$SCRATCH/fe-mainline.json"
+python -m pytest -q tests/test_cas_xray_mainline.py
+```
+
 ## What is known about edge positions
 
 [Chantzis et al., JCTC 14, 3686 (2018)](https://doi.org/10.1021/acs.jctc.8b00249)
@@ -137,3 +172,33 @@ denominator. Both analyses describe output observed with ORCA 7.0.0.
 The native solver uses the coherent complex Kramers-Heisenberg sum. No
 file repair, element-specific shift or XES population model enters that
 calculation.
+
+### Release checks
+
+The CAS/RAS solver and regression data follow development through
+`92ff10d`, the quadrupole work in `4aa06cc` and `598f3c0`, and the
+two diagnostics in `4504b13` and `1244ed6`. This extraction adds the
+Fe control above. The velocity norm explicitly uses the Hermitian
+absolute square for complex spin-orbit moments. Integrating the two
+circular polarizations over the sphere independently checks this
+choice for both absorption and emission.
+
+The release check reused complete paired ORCA files for the Ti K,
+NH₂ K and distorted Mn L inputs. The remaining seven were rerun from
+the same SCF data with the archived input decks. The
+[plotting report](../benchmarks/data/cas_xray_mapspc_orca7.json)
+was reproduced byte for byte, including the 94,388 negative scalar
+weights and the change from 3,261 to zero negative direct grid values
+after replacing just those scalar weights by squared norms. No
+replacement is made in the source files. To regenerate all ten cases,
+follow the [phase comparison instructions](M4_CAS_XRAY_RIXS.md#reproduction)
+with `--gpu` on the collection step and then run the
+[plotting controls](M4_CAS_XRAY_MAPSPC.md#reproduction).
+
+This release replay covered all 204,480 products. The largest native
+CPU–A100 map difference relative to the CPU peak was 1.03e−10. The
+largest differences from the absorption-vector diagnostic were 4.70e−7
+on both devices. For tetrahedral MnO₄⁻ and its four orbital rotations,
+the independent singlet reconstruction agreed with the native CPU map
+within 6.60e−8 of peak. Comparisons use the complete grids, including
+off-resonant energies.
