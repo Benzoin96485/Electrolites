@@ -418,6 +418,15 @@ register('raman_uks', 'raman_uks',
              '(raman_uks.eval_raman_intensity)')
 register('ssc', 'ssc_gpu',
          doc='[O2] NMR spin-spin coupling (RHF/RKS) on the GPU (ssc_gpu.SSC)')
+register('nmr', 'nmr',
+         doc='[I05, I07, M3] Shielding tensors, orbital decomposition, '
+             'NICS and nuclear spin couplings at the SCF level.')
+register('pnmr', 'pnmr',
+         doc='[I05, M3] Thermal spin shielding with zero-field splitting, '
+             'state sums, susceptibility and point-dipole estimates.')
+register('nmr_spectrum', 'nmr_spectrum',
+         doc='[I05, M3] Coupled spin spectra with equivalent nuclei, '
+             'isotope fractions and CPU or GPU diagonalization.')
 register('nmr_uks', 'nmr_uks',
          doc='[O1] GIAO NMR shielding for UHF/UKS (nmr_uks.NMR), the GIAO '
              'two-electron term on the GPU (giao_jk)')
@@ -543,6 +552,9 @@ register('dlpno_mp2', 'dlpno_mp2',
 
 register('somf', 'somf',
          doc='[B03, M2] Spin-orbit mean-field AO operators with an explicit total density')
+register('cas_magnetic', 'cas_magnetic',
+         doc='[H13, M5] Scalar correlated energies and effective Hamiltonians '
+             'for spin-orbit state mixing and CAS magnetic observables.')
 register('qdpt', 'qdpt',
          doc='[H13, I01, I03, M2] CASCI spin-orbit state interaction, diagonal SC-NEVPT2, '
              'mixed-state operators, effective g, zero-field splitting and magnetic response')
