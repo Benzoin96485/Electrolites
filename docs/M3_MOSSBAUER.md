@@ -80,9 +80,11 @@ density generator or every change of numerical integration.
 
 ### Literature data and reproduction
 
-`mb.romelt()` refits numerical points from the
-[2009 paper](https://doi.org/10.1021/ic801535v) and its
-[SI, pp. S35–S57](https://doi.org/10.1021/ic801535v.s001).
+`mb.romelt()` refits the rounded numerical points on
+[pp. S35–S57 of the supporting information](https://doi.org/10.1021/ic801535v.s001)
+for the [2009 paper](https://doi.org/10.1021/ic801535v). The regression
+coefficients and transfer conditions still need a check against the
+main article.
 `electrolites/_mossbauer_data.py` stores integer hundredths of ρ − 11810
 and of the experimental shifts. The table includes the following 14
 nonrelativistic CP(PPP) protocols.
