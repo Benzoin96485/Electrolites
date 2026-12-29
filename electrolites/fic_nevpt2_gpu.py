@@ -54,16 +54,19 @@ class FICNEVPT2(C.CASPT2):
     ``casscf_gpu``).
 
     Attributes as ``caspt2_gpu.CASPT2`` (nfrozen, root, metric, thresh,
-    spin_project, density_fit); no level shifts.  ``sc_thresh``: the
+    spin_project, density_fit). No level shifts. Set ``backend='cpu'`` for
+    small active spaces with host integrals. The shared
+    modules require a CuPy installation but the host contractions need
+    no CUDA device. The default is ``backend='gpu'``. ``sc_thresh``: the
     eigenvalue threshold (raw metric) of the SC projection.  After
     ``kernel``: e_corr, e_tot, e_class (FIC) and e_corr_sc, e_tot_sc,
     e_class_sc.
     """
 
     def __init__(self, mc, nfrozen=0, root=0, density_fit=None,
-                 auxbasis=None):
+                 auxbasis=None, *, backend='gpu'):
         C.CASPT2.__init__(self, mc, nfrozen, root, density_fit, auxbasis)
-        self.backend = 'gpu'
+        self.backend = backend
         self.coupled = False
         self.sc_thresh = 1e-10
         self.e_corr_sc = None
@@ -97,9 +100,8 @@ class FICNEVPT2(C.CASPT2):
 
     def _strings(self, ci, n, nelec):
         h, g, _ = self._active_hamiltonian(ci)
-        if self.xp is np:
-            raise NotImplementedError('dense FIC-NEVPT2 active strings require a GPU')
-        st, eh = C.dyall_strings(ci, h, g, n, nelec)
+        fn = C.host_dyall_strings if self.xp is np else C.dyall_strings
+        st, eh = fn(ci, h, g, n, nelec)
         self._hact, self._gact, self._eh = h, g, eh
         return st
 
