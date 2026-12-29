@@ -1,4 +1,4 @@
-# RHF EOM-CCSD(2) energies and right eigenvectors
+# RHF EOM-CCSD(2) energies and eigenvectors
 
 This part of [G09](Electrolites_Next_Development_Plan.md) supports
 singlet neutral excitations (EE), ionization (IP) and electron
@@ -42,6 +42,14 @@ $E_{N+1}-E_N$, so a bound attachment has negative energy. Both
 `conv_tol` (default 1e-12) and `max_cycle` (150) pass through to the
 iterative solver. Check the convergence flag for every root.
 
+The default returns exactly the requested number of right roots,
+even if that cuts a degenerate group. For
+[paired left and right roots](M3_EOM_CCSD2_LEFT.md) use
+`model.solve(sector, nroots=5, left=True)`. This option solves the two
+eigenproblems, completes a near-degenerate group at the cut and checks
+the residuals of the returned biorthogonal vectors. It can return more
+than five rows. Existing right-only calls retain their original layout.
+
 ## Construction
 
 In spatial orbitals and chemists' integral notation set
@@ -56,14 +64,17 @@ $E_\mathrm{MP2}=\sum_{ijab} t_{ij}^{ab}[2(ia|jb)-(ib|ja)]$.
 It bypasses the iterative ground-state CCSD solve. It retains the
 complete singles and doubles blocks of the existing
 [`eom_gpu`](../electrolites/eom_gpu.py) matrix action evaluated at
-these amplitudes. IP and EA use PySCF Davidson iterations with GPU
-matrix actions. Singlet EE uses the device Davidson solver. The private
-reference is never marked as converged CCSD.
+these amplitudes. All three sectors use the device block Davidson
+solver. Both modes seed the primary and satellite configurations
+separately and expand additional Ritz vectors during the right search.
+This helps retain low states with negligible singles character. The
+default completes only the right eigenproblem and returns the
+per-root convergence flags. The private reference is never marked as
+converged CCSD.
 
 CC2 and partitioned doubles models have different equations. This
 implementation makes no lower-scaling claim for the EOM iterations.
-The current interface provides right eigenpairs. Left states,
-transition moments, CVS, open-shell CCSD(2) and derivatives require
+Transition moments, CVS, open-shell CCSD(2) and derivatives require
 separate implementations. For full open-shell EOM-CCSD see
 [charged states](M3_UEOM_DYSON.md) and [neutral states](M3_UEOM_PROPERTIES.md).
 
@@ -126,10 +137,12 @@ are one-based and refer to the expanded spectrum.
 
 | EA calculation | Indices compared to ORCA | Intervening roots | Squared norms of their one-particle blocks |
 |---|---|---|---|
-| HF | 1, 4, 5 | 2, 3 | 2.59e-5, 2.59e-5 |
+| HF | 1, 4, 5 | 2, 3 | 2.60e-5, 2.58e-5 |
 | H₂O | 1, 2, 5 | 3, 4 | 2.41e-5, 2.99e-5 |
 
 These squared norms are diagnostics of normalized right vectors.
+They can vary under rotation within a degenerate pair. For a more
+extreme example, see the [N₂ EA rank check](M3_EOM_CCSD2_LEFT.md#nitrogen-root-assignment).
 The solver retains all these predominantly 2p1h states. For example,
 the water levels at 0.506250 and 0.558036 Eh precede the level at
 0.594674 Eh. The benchmark checks the complete expanded spectrum and
@@ -170,25 +183,22 @@ shell to oxygen and checks that the three solvers preserve every
 cached integral.
 
 For the six-molecule comparison, the maximum absolute error against
-54 ORCA energies was below 9.36e-7 Eh. The largest difference from
-CPU PySCF across all 120 GPU energies was below 4.2e-9 Eh and the
-largest normalized residual was below 9.83e-7 Eh. The corresponding
+54 ORCA energies was below 9.35e-7 Eh. The largest difference from
+CPU PySCF across all 120 GPU energies was below 6.0e-9 Eh and the
+largest normalized residual was below 5.38e-10 Eh. The corresponding
 test limits are 2e-6 Eh, 1e-7 Eh and 2e-6 Eh.
 
 | Sector | GPU roots | ORCA energies | Max ORCA difference (Eh) | Max CPU difference (Eh) | Max residual (Eh) |
 |---|---:|---:|---:|---:|---:|
-| IP | 30 | 18 | 9.36e-7 | 3.31e-13 | 9.83e-7 |
-| EA | 60 | 18 | 5.47e-7 | 1.19e-11 | 6.75e-7 |
-| EE | 30 | 18 | 6.69e-7 | 4.15e-9 | 7.44e-10 |
+| IP | 30 | 18 | 9.35e-7 | 3.78e-9 | 3.52e-10 |
+| EA | 60 | 18 | 5.47e-7 | 5.99e-9 | 5.38e-10 |
+| EE | 30 | 18 | 6.69e-7 | 4.15e-9 | 2.74e-10 |
 
-The full benchmark took 98.7 s on one A100-SXM4 40 GB with four
-CPU threads, including CPU controls and initialization. A fresh
-process spent 0.91 s on the six SCF calculations, 45.57 s setting
-up the GPU MP2 references and 6.45, 10.65 and 9.75 s on IP, EA and
-EE solves respectively. The first model initialization took 12.33 s.
-The ZnH₂ pair-density route took 30.94 s to initialize. The host
-high-water mark was 1042116 KiB. Sampling at 0.3 s intervals gave
-a device peak of at least 6842 MiB.
+On an A100-SXM4 40 GB with four CPU threads and warm kernel caches,
+the six SCF calculations took 0.82 s and GPU MP2 setup took 34.60 s
+including 30.89 s for the ZnH₂ pair-density transformation. The
+right-only IP, EA and EE solves took 6.93, 12.08 and 9.76 s in total,
+respectively. These stage times exclude the independent CPU controls.
 
 These checks measure agreement between implementations
 of the same approximation. They do not estimate its accuracy relative

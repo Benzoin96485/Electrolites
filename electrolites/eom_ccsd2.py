@@ -4,6 +4,7 @@ Use the full EOM singles and doubles blocks. The MP2 reference is private
 so no caller can accidentally reuse it as a converged CCSD state.
 """
 from dataclasses import dataclass
+from numbers import Real
 
 import numpy as np
 
@@ -15,6 +16,33 @@ class Roots:
     energies: np.ndarray
     vectors: np.ndarray
     converged: np.ndarray
+
+
+@dataclass(frozen=True)
+class PairedRoots(Roots):
+    """Real, biorthogonal eigenvectors of the packed MP2-reference Jacobian.
+
+    Each row of ``left`` is a covector in the coordinates of ``vectors``,
+    including for singlet EE. Both residuals are relative to the norm of
+    the respective row, in Eh. ``left_energies`` are the independent left
+    Ritz values in matched order. ``groups`` holds zero-based root indices.
+    A group straddling ``nrequested`` is returned in full.
+    """
+
+    left: np.ndarray
+    left_energies: np.ndarray
+    right_residual: np.ndarray
+    left_residual: np.ndarray
+    groups: tuple
+    nrequested: int
+
+    @property
+    def right(self):
+        return self.vectors
+
+    @property
+    def overlap(self):
+        return self.left @ self.vectors.T
 
 
 def _check_active_space(mf, frozen):
@@ -130,11 +158,18 @@ class EOMCCSD2:
         self._cc = _on_pool(_reference)(mf, frozen, density_fit, auxbasis)
         self.e_corr = self._cc.e_corr
 
-    def solve(self, sector='EE', nroots=1, *, conv_tol=1e-12, max_cycle=150):
-        """Return low right eigenpairs. EE is restricted to singlets.
+    def solve(self, sector='EE', nroots=1, *, conv_tol=1e-12, max_cycle=150,
+              left=False, degeneracy_tol=1e-7):
+        """Return low eigenpairs. EE is restricted to singlets.
 
         The EA and IP spaces include satellite states with small or zero
         one-particle or one-hole weight. Check the convergence flags.
+
+        With left=True solve for both sides, complete a group cut by nroots
+        (energy width degeneracy_tol in Eh) and return PairedRoots. The
+        packed left and right vectors satisfy left @ right.T = I. This
+        mode raises on nonconvergence, a missing partner or a failed
+        residual check. The default right-only path returns Roots.
         """
         from electrolites import eom_gpu
         methods = {'IP': eom_gpu.EOMIP, 'EA': eom_gpu.EOMEA,
@@ -147,8 +182,18 @@ class EOMCCSD2:
                 raise ValueError('nroots and max_cycle must be positive integers')
         if nroots > obj.vector_size():
             raise ValueError('more roots requested than the sector dimension')
-        if isinstance(conv_tol, bool) or not np.isfinite(conv_tol) or conv_tol <= 0:
+        if (not isinstance(conv_tol, Real) or isinstance(conv_tol, bool)
+                or not np.isfinite(conv_tol) or conv_tol <= 0):
             raise ValueError('conv_tol must be finite and positive')
         obj.conv_tol, obj.max_cycle = conv_tol, max_cycle
-        e, v = obj.kernel(nroots=nroots)
-        return Roots(np.atleast_1d(e), np.atleast_2d(v), np.atleast_1d(obj.converged))
+        if not isinstance(left, (bool, np.bool_)):
+            raise ValueError('left must be a boolean')
+        if left:
+            if (not isinstance(degeneracy_tol, Real) or isinstance(degeneracy_tol, bool)
+                    or not np.isfinite(degeneracy_tol) or degeneracy_tol <= 0):
+                raise ValueError('degeneracy_tol must be finite and positive')
+        from pyscf.lib import logger
+        from ._eom_ccsd2_left import solve
+        return eom_gpu._on_pool(eom_gpu._drop_vvvv_on_oom)(
+            self._cc, logger.new_logger(obj), solve, obj, sector.upper(),
+            int(nroots), float(degeneracy_tol) if left else None)
