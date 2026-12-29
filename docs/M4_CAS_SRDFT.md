@@ -32,6 +32,9 @@ print(ct_mcpdft.ci_energies(mc, 'ctPBE')[0])     # CI-ctPBE
   counts the potentials linearly and is not the energy.
 * `sr.gradient()` returns the orbital and CI gradient of the full functional,
   `sr.energy(mo, ci)` its value at any point, `sr.dip_moment()` the dipole.
+* `sr.nuc_grad_method().kernel()` returns the [analytical nuclear
+  gradient](M4_CAS_SRDFT_GRAD.md) of the stationary CASSCF functional
+  `sr.e_tot`, including the motion of the short-range quadrature.
 
 ## Energy
 
@@ -306,9 +309,10 @@ of ethylene agree like the state energies.
 
 ## Limits
 
-* Energies and one-particle properties only. No nuclear gradients, linear
-  response, NEVPT2 or solvent. `sr.mc.nuc_grad_method()` is not the
-  gradient of this functional.
+* Nuclear gradients require variational CAS-srDFT with optimized orbitals.
+  For a state average, only the fixed-weight functional is supported.
+  The raw `sr.mc` holds a linearized Hamiltonian. Use the gradient method
+  on `sr` itself. Linear response, NEVPT2 and solvent remain outside scope.
 * No variational optimization with the on-top density. Linearized energies need a
   ground state or a state average, not `state_specific_`.
 * No point-group symmetry, no averages over different spins, no second-order

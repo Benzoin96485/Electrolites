@@ -379,7 +379,7 @@ class CASsrDFT:
             v_c, v_s = v_c - .5 * hyb * (k[0] + k[1]), -.5 * hyb * (k[0] - k[1])
         return e_h, e_x, v_c, v_s
 
-    def _short_range(self, dm, m):
+    def _short_range(self, dm, m, *, split_exchange=False):
         """(E_H^sr, E_xc^sr, v_c, v_s) for total and spin AO densities."""
         e_h, e_x, v_c, v_s = self._hartree_exchange(
             dm, m if self.exchange == 'spin' else 0 * m)
@@ -394,9 +394,11 @@ class CASsrDFT:
         if self.spin_density:
             _, e, v = self._ni.nr_uks(*args, conv(spins))
             va, vb = host(v)
-            return e_h, e_x + float(e), v_c + .5 * (va + vb), v_s + .5 * (va - vb)
-        _, e, v = self._ni.nr_rks(*args, conv(dm))
-        return e_h, e_x + float(e), v_c + host(v), None
+            fields = e_h, e_x + float(e), v_c + .5 * (va + vb), v_s + .5 * (va - vb)
+        else:
+            _, e, v = self._ni.nr_rks(*args, conv(dm))
+            fields = e_h, e_x + float(e), v_c + host(v), None
+        return (*fields, e_x) if split_exchange else fields
 
     # ------------------------------------------------------------- densities
     def _list(self, ci):
@@ -580,26 +582,39 @@ class CASsrDFT:
         2 w_I (H - E_I) c_I of every state."""
         mo = self.mo_coeff if mo_coeff is None else host(mo_coeff)
         ci = self.ci if ci is None else ci
+        return self._gradient_data(mo, ci)[0]
+
+    def _gradient_data(self, mo, ci):
+        """Stationarity residuals, potentials and CI Rayleigh quotients at one point."""
         mc, fs = self.mc, self.mc.fcisolver
         saved = mc.v_c, mc.v_s
         dm, m = np.einsum('i,sipq->spq', self.weights, self._state_dms(mo, ci))
-        mc.v_c, mc.v_s = self._short_range(dm, m)[2:]
+        fields = self._short_range(dm, m, split_exchange=True)
+        mc.v_c, mc.v_s = fields[2:4]
         try:
             g_orb = None
             if self.is_scf:
                 d1, d2 = fs.make_rdm12(ci, mc.ncas, mc.nelecas)
                 g_orb = 2 * host(mc.gen_g_hop(mo, 1, d1, d2, mc.ao2mo(mo))[0])
-            h1, eri = host(mc.h1e_for_cas(mo)[0]), host(mc.get_h2cas(mo))
+            h1, ecore = mc.h1e_for_cas(mo)
+            h1, eri = host(h1), host(mc.get_h2cas(mo))
             h2 = fs.absorb_h1e(h1, eri, mc.ncas, mc.nelecas, .5)
             hci = [mc._with_spin(mo, fs.contract_2e, h2, c, mc.ncas, mc.nelecas)
                    for c in self._list(ci)]
         finally:
             mc.v_c, mc.v_s = saved
-        g_ci = []
+        g_ci, linear = [], []
         for w, c, hc in zip(self.weights, self._list(ci), hci):
             hc = host(hc).reshape(c.shape)
-            g_ci.append(2 * w * (hc - np.vdot(c, hc) * c))
-        return {'orbital': g_orb, 'ci': g_ci}
+            eig = np.vdot(c, hc)
+            g_ci.append(2 * w * (hc - eig * c))
+            linear.append(ecore + eig)
+        return {'orbital': g_orb, 'ci': g_ci}, fields, np.asarray(linear)
+
+    def nuc_grad_method(self):
+        """Analytic nuclear gradients of the variational CASSCF functional."""
+        from .cas_srdft_grad import Gradients
+        return Gradients(self)
 
     def dip_moment(self):
         """Dipole (a.u.) of the averaged density: -dE/dF."""

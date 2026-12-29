@@ -1,0 +1,46 @@
+{
+  "steps": {
+    "center": 0.0,
+    "m2": -0.002,
+    "p2": 0.002,
+    "m1": -0.001,
+    "p1": 0.001,
+    "grad": 0.0
+  },
+  "cases": {
+    "lih": {
+      "deck": "! TRAH VeryTightSCF DefGrid3 def2-SVP def2/JK NoAutoStart\n! srLDA\n%method\n RangeSepMu 0.4\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 1\n etol 1e-9\n gtol 1e-6\nend\n* xyz 0 1\nLi 0 0 0\nH 0 0 1.550000000000000\n*\n",
+      "energies": {
+        "center": -7.950538234242,
+        "m2": -7.950526669509,
+        "p2": -7.950549477554,
+        "m1": -7.950532492128,
+        "p1": -7.950543896001
+      },
+      "engrad": "unsupported"
+    },
+    "n2": {
+      "deck": "! TRAH VeryTightSCF DefGrid3 def2-SVP def2/JK NoAutoStart\n! srPBE\n%method\n RangeSepMu 0.4\nend\n%casscf\n nel 6\n norb 6\n mult 1\n nroots 1\n etol 1e-9\n gtol 1e-6\nend\n* xyz 0 1\nN 0 0 0\nN 0 0 1.600000000000000\n*\n",
+      "energies": {
+        "center": -109.041486828464,
+        "m2": -109.042083321898,
+        "p2": -109.040890997032,
+        "m1": -109.041784992495,
+        "p1": -109.041188829935
+      },
+      "engrad": "unsupported"
+    },
+    "o2": {
+      "deck": "! TRAH VeryTightSCF DefGrid3 def2-SVP def2/JK NoAutoStart\n! srPBE0\n%method\n RangeSepMu 0.4\nend\n%casscf\n nel 8\n norb 6\n mult 3\n nroots 1\n etol 1e-9\n gtol 1e-6\nend\n* xyz 0 3\nO 0 0 0\nO 0 0 1.210000000000000\n*\n",
+      "energies": {
+        "center": -149.995027985815,
+        "m2": -149.995139358728,
+        "p2": -149.994913439442,
+        "m1": -149.995084070597,
+        "p1": -149.994971107665
+      },
+      "engrad": "unsupported"
+    }
+  },
+  "version": "7.0.0"
+}
