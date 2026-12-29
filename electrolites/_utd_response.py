@@ -1,8 +1,64 @@
 """Orbital response of a real spin-conserving UHF or UKS excitation."""
+from numbers import Real
+
 import numpy as np
 
 from . import _td_grid, _td_response
 from ._population import array_module, real_array
+
+
+def prepare(td, c, occ, tda, *, block_size=4096, max_cycle=80, derivatives=False):
+    """Separate a native unrestricted LR-C-PCM reference from its fields."""
+    from . import _tda_cpcm, _td_reference
+    xp = array_module(c)
+    if xp is np:
+        from pyscf.scf.uhf import UHF
+        from pyscf.tdscf.uhf import TDA, TDHF
+    else:
+        from gpu4pyscf.scf.uhf import UHF
+        from gpu4pyscf.tdscf.uhf import TDA, TDHF
+        if c.device.id != xp.cuda.runtime.getDevice():
+            raise ValueError('activate the GPU holding the reference orbitals')
+        if td._scf.mo_coeff.dtype != xp.float64:
+            raise NotImplementedError('GPU derivatives require double precision orbitals')
+    if not isinstance(td._scf, UHF) or not isinstance(td, (TDA, TDHF)):
+        raise NotImplementedError('use native UHF or UKS spin-conserving TDA, TDHF or TDDFT')
+    if tda == isinstance(td, TDHF):
+        raise ValueError('inconsistent TDA or full TD solver and X/Y amplitudes')
+    if getattr(td, 'wfnsym', None) is not None:
+        raise NotImplementedError('use the full response space without a symmetry filter')
+    bare, solvent = _tda_cpcm.prepare(td, unrestricted=True)
+    mf = bare._scf
+    _td_response._check_environment(bare)
+    if (not isinstance(mf.max_memory, Real) or isinstance(mf.max_memory, bool)
+            or not np.isfinite(mf.max_memory) or mf.max_memory <= 0):
+        raise ValueError('use a positive finite SCF memory limit')
+    if mf.e_tot is None or not np.isfinite(float(mf.e_tot)):
+        raise ValueError('require a finite SCF energy')
+    n = mf.mol.nao
+    if tuple(occ.sum(axis=1)) != mf.mol.nelec:
+        raise ValueError('inconsistent unrestricted occupations')
+    if c.shape != (2, n, n):
+        raise NotImplementedError('requires both complete orbital bases')
+    if not xp.allclose(c.swapaxes(1, 2) @ mf.get_ovlp() @ c, xp.eye(n), rtol=0., atol=1.e-8):
+        raise ValueError('nonorthonormal unrestricted reference orbitals')
+    kind, exchange = _td_response._functional(mf)
+    pairs = sum(k*(n-k) for k in mf.mol.nelec)
+    work = _td_reference._workspace(mf, pairs, kind, block_size, False, bool(exchange), max_cycle)
+    work += 8.e-6*40*n*n
+    if derivatives:
+        work += solvent.workspace(False)
+    else:
+        g = solvent.size
+        work += 8.e-6*(4*g*g+3*g*n*n+10*g)
+    if work > mf.max_memory:
+        raise MemoryError(f'estimated TD response workspace {work:.1f} MB exceeds max_memory')
+    if xp is not np:
+        from . import _tda_gpu
+        _tda_gpu.check_memory(work)
+    solvent.build()
+    solvent.check_ground(mf)
+    return bare, solvent, work
 
 
 def _coupled(response, occupied, virtual, gaps, rhs, xp, tol, max_cycle):
@@ -45,7 +101,8 @@ def _frozen(c, energy, active, source, xp):
 
 
 def correction(td, state, c, occ, keep, amplitudes, tda, densities, *,
-               block_size=4096, tol=1e-10, max_cycle=80, root_tol=1e-6):
+               block_size=4096, tol=1e-10, max_cycle=80, root_tol=1e-6, solvent=None,
+               derivatives=False):
     """Return the spin AO correction and both unpreconditioned residuals.
 
     Input amplitudes and densities have already passed the shape, reality
@@ -57,7 +114,7 @@ def correction(td, state, c, occ, keep, amplitudes, tda, densities, *,
             or getattr(mf, 'with_x2c', None) is not None
             or getattr(mf, 'with_solvent', None) is not None
             or tuple(occ.sum(axis=1)) != mf.mol.nelec):
-        raise NotImplementedError('requires molecular all-electron UHF or UKS in vacuum')
+        raise NotImplementedError('requires molecular all-electron UHF or UKS')
     energy = _td_response._energy(td, state)
     kind, exchange = _td_response._functional(mf)
     xp = array_module(c)
@@ -69,8 +126,18 @@ def correction(td, state, c, occ, keep, amplitudes, tda, densities, *,
     # transpose minus itself is the antisymmetric X-Y channel in vo order.
     t = densities['transition']
     plus_dm = t + t.swapaxes(1, 2)
-    response = mf.gen_response(hermi=1)
-    fp = response(plus_dm)
+    bare = mf.gen_response(hermi=1)
+    if solvent is None:
+        response = bare
+        fp = bare(plus_dm)
+    else:
+        # A common potential acts on both spins, sourced by their sum.
+        # Use the TD dielectric only for the X+Y transition. Orbital-gap
+        # derivatives and all SCF rotations see the static reaction field.
+        def response(dm):
+            return bare(dm)+solvent.response(dm[0]+dm[1])
+
+        fp = bare(plus_dm)+solvent.response(plus_dm.sum(axis=0), transition=True)
     fm = xp.zeros_like(t)
     for coeff, omega in exchange:
         k = mf.get_k(mf.mol, t, hermi=0, omega=omega or None)
@@ -78,6 +145,8 @@ def correction(td, state, c, occ, keep, amplitudes, tda, densities, *,
 
     occupied, virtual, gaps, rhs, errors = [], [], [], [], []
     frozen = xp.zeros_like(t)
+    if derivatives:
+        columns = xp.empty_like(t)
     for s, (x, y) in enumerate(amplitudes):
         io, iv = occ[s] > 0, occ[s] == 0
         o, v = c[s][:, io], c[s][:, iv]
@@ -94,6 +163,8 @@ def correction(td, state, c, occ, keep, amplitudes, tda, densities, *,
         # Derivatives with respect to active occupied and virtual columns.
         do = fp[s].T @ va @ p + fm[s].T @ va @ m
         dv = fp[s] @ oa @ p.T + fm[s] @ oa @ m.T
+        if derivatives:
+            columns[s] = .5*(do @ oa.T + dv @ va.T)
         b = xp.zeros((v.shape[1], o.shape[1]))
         b[:, ko] += v.T @ do
         b[kv] -= dv.T @ o
@@ -117,4 +188,15 @@ def correction(td, state, c, occ, keep, amplitudes, tda, densities, *,
     for b, v, o, f in zip(rhs, virtual, occupied, f0):
         b += 2*v.T @ f @ o
     z, residual = _coupled(response, occupied, virtual, gaps, rhs, xp, tol, max_cycle)
+    if derivatives:
+        # The symmetric part of the derivative with respect to orbital
+        # columns multiplies -dS. Include the occupied and virtual gap
+        # blocks, the relaxed charge response, and both transition channels.
+        total = densities['unrelaxed'] + z + frozen
+        ct = c.swapaxes(1, 2)
+        weighted = (c*eps[:, None, :]) @ ct @ mf.get_ovlp() @ total
+        columns += (f0+response(z)) @ densities['ground']
+        weighted += c @ ct @ columns
+        w = .5*(weighted+weighted.swapaxes(1, 2))
+        return z + frozen, residual, err, w.sum(axis=0)
     return z + frozen, residual, err

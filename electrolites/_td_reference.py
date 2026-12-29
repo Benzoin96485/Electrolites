@@ -1,4 +1,4 @@
-"""Restricted TD derivative setup shared by triplet gradients and TDA Hessians."""
+"""Restricted TD derivative setup shared by gradients, densities and TDA Hessians."""
 from numbers import Integral, Real
 
 import numpy as np
@@ -56,8 +56,8 @@ def prepare(td, state, block_size, root_tol, max_memory=None, *,
             second=False, tda_only=True, max_cycle=80):
     """Validate a restricted derivative calculation and separate the solvent.
 
-    TDA gradients and Hessians use this path for both spins. Full response
-    is enabled only by the triplet gradient driver, never for a Hessian.
+    Both spin sectors support full response for gradients and relaxed
+    properties. Second derivatives always require the TDA.
     """
     mf = td._scf
     if max_memory is None:
@@ -74,6 +74,8 @@ def prepare(td, state, block_size, root_tol, max_memory=None, *,
     if getattr(mf, 'with_solvent', None) is not None:
         from . import _tda_cpcm
         td, solvent = _tda_cpcm.prepare(td)
+        if second and solvent.point:
+            raise NotImplementedError('point-potential C-PCM supports first derivatives only')
         mf = td._scf
     if xp is not np:
         from . import _tda_gpu
@@ -105,3 +107,20 @@ def prepare(td, state, block_size, root_tol, max_memory=None, *,
         solvent.build()
         solvent.check_ground(mf)
     return td, amps, solvent, work
+
+
+def solvated_response(td, state, *, block_size=512, tol=1.e-10, max_cycle=80,
+                      root_tol=1.e-6, max_memory=None):
+    """Solve the restricted orbital adjoint without nuclear derivatives.
+
+    The ground-state response is static, including for vertical excitation.
+    The transition term in the symmetric X+Y equation uses the TD dielectric
+    only for singlets. Both channels enter the relaxed density.
+    """
+    bare, amps, solvent, work = prepare(td, state, block_size, root_tol, max_memory,
+                                        tda_only=False, max_cycle=max_cycle)
+    if solvent is None:
+        raise NotImplementedError('requires a solvated TD reference')
+    r = _td_response.quadratic(bare, amps, solvent=solvent, block_size=block_size,
+                               tol=tol, max_cycle=max_cycle, root_tol=root_tol)
+    return bare, r, solvent, work

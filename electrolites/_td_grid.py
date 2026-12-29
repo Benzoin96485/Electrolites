@@ -109,6 +109,20 @@ def source(mf, kind, d0, plus, xp, size, singlet):
     return ft, kt
 
 
+def _unrestricted_xc(mf, kind, ao, ground, plus, xp):
+    """Spin-polarized XC derivatives through third order on one grid block."""
+    rho = xp.stack([_density(ao, d, kind, xp) for d in ground])
+    p = xp.stack([_density(ao, d, kind, xp) for d in plus])
+    raw = rho[:, 0] if kind == 'LDA' else rho
+    ex, v, f, k = mf._numint.eval_xc_eff(mf.xc, raw, deriv=3, xctype=kind, spin=1)[:4]
+    # Combine spin and density component, retaining the grid axis.
+    p = p.reshape(-1, rho.shape[-1])
+    k = k.reshape((len(p),)*3 + (rho.shape[-1],))
+    kp = xp.einsum('ijkg,kg->ijg', k, p)
+    h = xp.einsum('ijg,jg->ig', kp, p).reshape(rho.shape)
+    return rho, ex, v, f, p, h
+
+
 def unrestricted_kxc(mf, kind, ground, plus, xp, size):
     """Contract the third XC derivative with both spin transition densities.
 
@@ -118,16 +132,7 @@ def unrestricted_kxc(mf, kind, ground, plus, xp, size):
     out = xp.zeros_like(ground)
     for coords, w, _, _ in _blocks(mf, xp, size, False):
         ao = _ao(mf, coords, int(kind != 'LDA'), xp)
-        rho = xp.stack([_density(ao, d, kind, xp) for d in ground])
-        p = xp.stack([_density(ao, d, kind, xp) for d in plus])
-        if kind == 'LDA':
-            rho = rho[:, 0]
-        k = mf._numint.eval_xc_eff(mf.xc, rho, deriv=3, xctype=kind, spin=1)[3]
-        # Combine spin and density component, retaining the grid axis.
-        p = p.reshape(-1, len(w))
-        k = k.reshape((len(p),)*3 + (len(w),))
-        kp = xp.einsum('ijkg,kg->ijg', k, p)
-        h = xp.einsum('ijg,jg->ig', kp, p).reshape(2, -1, len(w))
+        h = _unrestricted_xc(mf, kind, ao, ground, plus, xp)[-1]
         for s in (0, 1):
             out[s] += _matrix(ao, w*h[s], xp)
     return out
@@ -152,6 +157,22 @@ def _spatial(ao, d, u, xp):
     return result
 
 
+def _unrestricted_block(mf, kind, ao, d0, diff, plus, xp, w):
+    """Spatial derivative and weight integrand for both coupled spins."""
+    rho, ex, v, f, p, h = _unrestricted_xc(mf, kind, ao, d0, plus, xp)
+    delta = xp.stack([_density(ao, d, kind, xp) for d in diff]).reshape(p.shape)
+    v = v.reshape(p.shape)
+    f = f.reshape(len(p), len(p), len(w))
+    u = xp.einsum('ijg,jg->ig', f, p)
+    eff = v + xp.einsum('ijg,jg->ig', f, delta) + h.reshape(p.shape)
+    lag = rho[:, 0].sum(axis=0)*ex.reshape(-1) + (v*delta + u*p).sum(axis=0)
+    grad = xp.zeros((3, len(w), d0.shape[-1]))
+    for density, factor in ((d0, eff), (diff, v), (plus, 2*u)):
+        for d, a in zip(density, factor.reshape(rho.shape)):
+            grad += _spatial(ao, d, w*a, xp)
+    return grad, lag
+
+
 def gradient(mf, kind, d0, diff, plus, xp, size, moving, singlet):
     """AO-center derivative and quadrature derivative, in hartree/bohr."""
     mol = mf.mol
@@ -159,16 +180,20 @@ def gradient(mf, kind, d0, diff, plus, xp, size, moving, singlet):
     grid_part = xp.zeros((mol.natm, 3))
     for coords, w, center, dw in _blocks(mf, xp, size, moving):
         ao = _ao(mf, coords, 1 if kind == 'LDA' else 2, xp)
-        rho, delta, p = (_density(ao, d, kind, xp) for d in (d0, diff, plus))
-        ex, v, fs, u, h = _xc(mf, kind, rho, p, xp, singlet)
-        # L_xc = rho e_xc + v . delta + p . f_spin . p.
-        eff = v + xp.einsum('ijg,jg->ig', fs, delta) + h
-        grad = _spatial(ao, d0, w*eff, xp)
-        grad += _spatial(ao, diff, w*v, xp)
-        grad += _spatial(ao, plus, 2*w*u, xp)
+        if d0.ndim == 3:
+            grad, lag = _unrestricted_block(mf, kind, ao, d0, diff, plus, xp, w)
+        else:
+            rho, delta, p = (_density(ao, d, kind, xp) for d in (d0, diff, plus))
+            ex, v, fs, u, h = _xc(mf, kind, rho, p, xp, singlet)
+            # L_xc = rho e_xc + v . delta + p . f_spin . p.
+            eff = v + xp.einsum('ijg,jg->ig', fs, delta) + h
+            grad = _spatial(ao, d0, w*eff, xp)
+            grad += _spatial(ao, diff, w*v, xp)
+            grad += _spatial(ao, plus, 2*w*u, xp)
+            if moving:
+                lag = rho[0]*ex + (v*delta + u*p).sum(axis=0)
         ao_part -= grad.sum(axis=1)
         if moving:
-            lag = rho[0]*ex + (v*delta + u*p).sum(axis=0)
             grid_part += xp.einsum('axg,g->ax', dw, lag)
             # Translating a grid center has the opposite sign to translating
             # every basis function at a fixed quadrature point.

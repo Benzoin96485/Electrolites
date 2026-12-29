@@ -8,7 +8,7 @@ from numbers import Integral
 
 import numpy as np
 
-from ._population import host, real_array, spin_dm
+from ._population import array_module, host, real_array, spin_dm
 
 __all__ = ['densities', 'analyze']
 
@@ -18,6 +18,11 @@ def _root(td, state):
         raise ValueError('select a positive, one-based state')
     if td.xy is None or state > len(td.xy):
         raise ValueError('compute the requested TD root first')
+    if hasattr(td, '_check_point_reference'):
+        td._check_point_reference()
+    elif (hasattr(getattr(td, '_scf', None), '_point_model') or
+          hasattr(getattr(td, 'with_solvent', None), '_check_point')):
+        raise ValueError('use a matched point-potential SCF and TD solver')
     if any('SpinFlip' in c.__name__ or c.__name__.endswith('_SF')
            for c in type(td).__mro__):
         raise NotImplementedError('spin-flip amplitudes require a separate spin convention')
@@ -38,9 +43,46 @@ def densities(td, state=1, *, relaxed=False):
     attachment/detachment equals 'weight', including Y for full response.
     With relaxed=True, 'relaxed' adds 'orbital_response' to 'unrelaxed'.
     The transition, attachment, detachment and their difference are unchanged.
+    LR-C-PCM relaxation uses the static ground-state field and
+    the selected TD dielectric without evaluating any nuclear derivatives.
     """
     if not isinstance(relaxed, (bool, np.bool_)):
         raise ValueError('relaxed must be boolean')
+    fixed = _fixed(td, state)
+    result, c, occ, keep, amplitudes, tda = fixed
+    mf = td._scf
+    xp = array_module(c)
+    restricted = len(c) == 1
+    if relaxed:
+        solvent = None
+        if restricted:
+            if getattr(mf, 'with_solvent', None) is not None:
+                from . import _td_reference
+                _, r, solvent, _ = _td_reference.solvated_response(td, state)
+            else:
+                from . import _td_response
+                r = _td_response.solve(td, state)
+            # Spin-free probes of a singlet or an M_S=0 triplet produce
+            # equal alpha and beta corrections.
+            z = .5*(r.difference-result['difference'].sum(axis=0))
+            correction = xp.stack((z, z))
+            orbital_residual, root_residual = r.orbital_residual, r.root_residual
+        else:
+            from . import _utd_response
+            bare = td
+            if getattr(mf, 'with_solvent', None) is not None:
+                bare, solvent, _ = _utd_response.prepare(td, c, occ, tda)
+            correction, orbital_residual, root_residual = _utd_response.correction(
+                bare, state, c, occ, keep, amplitudes, tda, result, solvent=solvent)
+        if solvent is not None:
+            result['cpcm'] = solvent.details(td, result['transition'].sum(axis=0))
+        result.update(orbital_response=correction, relaxed=result['unrelaxed']+correction,
+                      root_residual=root_residual, orbital_residual=orbital_residual)
+    return result
+
+
+def _fixed(td, state):
+    """Fixed-orbital densities, active masks and real spin amplitudes."""
     x, y = _root(td, state)
     mf = td._scf
     xp, ground = spin_dm(mf, None)
@@ -99,22 +141,7 @@ def densities(td, state=1, *, relaxed=False):
     result = dict(state=int(state), backend='cpu' if xp is np else 'gpu', weight=nx+ny,
                   ground=ground, transition=xp.stack(transition), difference=difference,
                   unrelaxed=ground+difference, attachment=attachment, detachment=detachment)
-    if relaxed:
-        if restricted:
-            from . import _td_response
-            r = _td_response.solve(td, state)
-            # Spin-free probes of a singlet or an M_S=0 triplet produce
-            # equal alpha and beta corrections.
-            z = .5*(r.difference-difference.sum(axis=0))
-            correction = xp.stack((z, z))
-            orbital_residual, root_residual = r.orbital_residual, r.root_residual
-        else:
-            from . import _utd_response
-            correction, orbital_residual, root_residual = _utd_response.correction(
-                td, state, c, occ, keep, amplitudes, tda, result)
-        result.update(orbital_response=correction, relaxed=result['unrelaxed']+correction,
-                      root_residual=root_residual, orbital_residual=orbital_residual)
-    return result
+    return result, c, occ, keep, amplitudes, tda
 
 
 def _real_space(mol, stack, xp, grids, level, block_size, proatoms):
@@ -195,6 +222,8 @@ def analyze(td, state=1, *, methods=('mulliken', 'lowdin'), grids=None, level=3,
                density='relaxed' if relaxed else 'unrelaxed')
     if relaxed:
         out.update(root_residual=data['root_residual'], orbital_residual=data['orbital_residual'])
+        if 'cpcm' in data:
+            out['cpcm'] = data['cpcm']
     for method, pops, model in _partitions(mol, stack, xp, methods, td._scf.get_ovlp,
                                             grids, level, block_size, proatoms):
         p = pops.reshape(-1, 2, mol.natm)

@@ -1,4 +1,4 @@
-"""Stationary linear-response C-PCM terms for restricted TD derivatives."""
+"""Stationary linear-response C-PCM terms for molecular TD derivatives."""
 import numpy as np
 from pyscf import df, gto
 from pyscf.solvent import _attach_solvent, pcm
@@ -10,7 +10,12 @@ from ._population import array_module, host
 
 
 def _check(obj, mol, pcm_type):
-    if (type(obj) is not pcm_type or obj.method.upper() not in ('C-PCM', 'CPCM')
+    if type(obj) is not pcm_type:
+        from .td_point_potential import _is_point
+        if not isinstance(obj, pcm_type) or not _is_point(obj):
+            raise NotImplementedError('requires unfrozen C-PCM on a SWIG or ISWIG surface')
+        obj._check_point()
+    if (obj.method.upper() not in ('C-PCM', 'CPCM')
             or obj.surface_discretization_method.upper() not in ('SWIG', 'ISWIG')
             or obj.frozen
             or getattr(obj, 'frozen_dm0_for_finite_difference_without_response', None) is not None):
@@ -30,7 +35,7 @@ def _check(obj, mol, pcm_type):
     return f
 
 
-def prepare(td):
+def prepare(td, *, unrestricted=False):
     """Separate the integral driver from the two dielectric responses."""
     xp = array_module(td._scf.mo_coeff)
     if xp is np:
@@ -40,8 +45,16 @@ def prepare(td):
         from gpu4pyscf.solvent.tdscf.pcm import WithSolventTDSCF as td_type
     if not isinstance(td, td_type):
         raise NotImplementedError('use the C-PCM reference TDA, TDHF or TDDFT method')
+    if not unrestricted and not isinstance(getattr(td, 'singlet', None), (bool, np.bool_)):
+        raise NotImplementedError('C-PCM derivatives require a restricted singlet or triplet')
     ground = td._scf.with_solvent
     target = td.with_solvent
+    if hasattr(td, '_check_point_reference'):
+        td._check_point_reference()
+    elif type(ground) is not pcm_type or type(target) is not pcm_type:
+        from .td_point_potential import _is_point
+        if _is_point(ground) or _is_point(target):
+            raise ValueError('use a matched point-potential SCF and TD solver')
     static = _check(ground, td.mol, pcm_type)
     optical = _check(target, td.mol, pcm_type)
     if (ground.surface_discretization_method.upper() != target.surface_discretization_method.upper()
@@ -50,7 +63,9 @@ def prepare(td):
         raise NotImplementedError('SCF and TD must use the same C-PCM cavity')
     # PySCF's equilibrium TD operator explicitly uses the SCF dielectric.
     equilibrium = td.equilibrium_solvation if xp is np else target.equilibrium_solvation
-    field = Field(ground, static, static if equilibrium else optical, td.singlet)
+    # For unrestricted roots the transition entering the scalar field is
+    # already the spin sum. Its charge can cancel only after that sum.
+    field = Field(ground, static, static if equilibrium else optical, unrestricted or td.singlet)
     bare = td.undo_solvent()
     # PySCF 2.13 retains the TD attribute on the unwrapped view.
     vars(bare).pop('with_solvent', None)
@@ -60,7 +75,9 @@ def prepare(td):
     return bare, field
 
 
-def _charges(surface, subset=slice(None)):
+def _charges(surface, subset=slice(None), *, point=False):
+    if point:
+        return gto.fakemol_for_charges(host(surface['grid_coords'][subset]))
     return gto.fakemol_for_charges(host(surface['grid_coords'][subset]),
                                    expnt=host(surface['charge_exp'][subset])**2)
 
@@ -75,6 +92,7 @@ class Field:
 
     def __init__(self, ground, static, transition, singlet):
         self.pcm = ground
+        self.point = hasattr(ground, '_check_point')
         self.surface = ground.surface
         self.mol = ground.mol
         self.static = static
@@ -94,13 +112,13 @@ class Field:
         return 8.e-6*(42*g*g+12*g*n*n+10*g*m*m+20*m*n*n)
 
     def build(self):
-        self.aux = _charges(self.surface)
+        self.aux = _charges(self.surface, point=self.point)
         if self.xp is not np:
             from gpu4pyscf.gto.int3c1e import VHFOpt, int1e_grids
             from gpu4pyscf.solvent.hessian import pcm as gpu_hess
             self.hess = gpu_hess
             self.grid = self.surface['grid_coords']
-            self.exponents = self.surface['charge_exp']**2
+            self.exponents = None if self.point else self.surface['charge_exp']**2
             self.opt = VHFOpt(self.mol)
             self.opt.build(cutoff=1.e-14, aosym=False)
             ints = int1e_grids(self.mol, self.grid, charge_exponents=self.exponents)
@@ -129,12 +147,16 @@ class Field:
         never the possibly different optical dielectric of the TD object.
         """
         previous = mf.scf_summary.get('e_solvent', self.pcm.e)
-        v = self.pcm.v_grids_n + self.xp.einsum('ijg,ij->g', self.b, mf.make_rdm1())
+        density = mf.make_rdm1()
+        if density.ndim == 3:
+            density = density.sum(axis=0)
+        v = self.pcm.v_grids_n + self.xp.einsum('ijg,ij->g', self.b, density)
         energy = -.5*self.static*float(v @ self.solve(v))
         tol = max(1.e-10, min(1.e-6, 10*mf.conv_tol))
         if (previous is None or not np.isfinite(energy)
                 or not np.isclose(energy, float(previous), atol=tol, rtol=0.)):
             raise ValueError('stale static C-PCM energy, rerun the SCF and TD calculations')
+        self.ground_energy = energy
 
     def response(self, dm, *, transition=False):
         """Density derivative of the static or transition reaction potential."""
@@ -168,16 +190,23 @@ class Field:
         dbq += dbq.swapaxes(-1, -2).copy()
         return dv.reshape(3, -1, self.size), dbq.reshape(3, -1, mol.nao, mol.nao)
 
-    def details(self, td):
+    def details(self, td, transition=None):
         """Describe the response actually used by the original solvated TD object."""
         equilibrium = bool(td.equilibrium_solvation if self.xp is np
                            else td.with_solvent.equilibrium_solvation)
         eps = self.pcm.eps
+        if transition is None:
+            coupling = self.coupling
+        else:
+            # The population path never builds nuclear derivative integrals.
+            t = .5*(transition+transition.T)
+            coupling = float((t*self.response(t, transition=True)).sum())
         return dict(equilibrium=equilibrium, eps=eps, surface=self.method,
+                    solute_potential='point' if self.point else 'gaussian',
                     transition_eps=eps if equilibrium else td.with_solvent.eps,
-                    points=self.size, ground_energy=self.ground_energy, coupling=self.coupling)
+                    points=self.size, ground_energy=self.ground_energy, coupling=coupling)
 
-    def first(self, d, r, p, *, components=False):
+    def first(self, d, r, p, *, components=False, split=False):
         """Evaluate the explicit solvent gradient and charge response sources."""
         xp = self.xp
         self.dm = xp.stack((d, r, .5*(p+p.T)))
@@ -199,7 +228,8 @@ class Field:
         dkq = xp.stack([self.hess.get_dS_dot_q(dk, diag, q, range(self.mol.natm), self.slices)
                         for q in self.q]).reshape(dv.shape)
         self.rhs = dv-dkq
-        g = xp.einsum('kg,kug->u', self.weighted, dv-.5*dkq)
+        fixed = dv-.5*dkq
+        g = xp.einsum('kg,kug->u', self.weighted, fixed)
         g = g.reshape(-1, 3)
         if not components:
             return g
@@ -207,10 +237,17 @@ class Field:
         # ground-state piece at fixed AO density. The latter uses only q0.
         v = xp.einsum('kg,kug->u', self.weighted, dv)
         k = -.5*xp.einsum('kg,kug->u', self.weighted, dkq)
-        ground = -self.static*((dv[0]-.5*dkq[0]) @ self.q[0])
-        return dict(gradient=host(g), potential_gradient=host(v.reshape(-1, 3)),
-                    matrix_gradient=host(k.reshape(-1, 3)),
-                    ground_gradient=host(ground.reshape(-1, 3)))
+        ground = -self.static*(fixed[0] @ self.q[0])
+        terms = dict(gradient=host(g), potential_gradient=host(v.reshape(-1, 3)),
+                     matrix_gradient=host(k.reshape(-1, 3)),
+                     ground_gradient=host(ground.reshape(-1, 3)))
+        if split:
+            # The two static cross terms are distinct even for symmetric K.
+            difference = -self.static*(fixed[0] @ self.q[1] + fixed[1] @ self.q[0])
+            transition = fixed[2] @ self.weighted[2]
+            terms.update(difference_gradient=host(difference.reshape(-1, 3)),
+                         transition_gradient=host(transition.reshape(-1, 3)))
+        return terms
 
     def fock1(self):
         """Fixed-density derivative for the ground-state CP-SCF equation."""
