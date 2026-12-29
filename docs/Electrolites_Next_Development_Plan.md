@@ -220,7 +220,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
 | B01 | DKH2 and ZORA | M6 | [DKH2 and ZORA energies and gradients](M6_DKH_ZORA.md), with a van Wüllen model potential for ZORA. [Scaled ZORA orbital energies](M6_DKH_ZORA.md#scaled-zora-orbital-energies) are available after SCF on CPU and GPU. ORCA's fitted model densities are unpublished. |
-| B02 | Finite nuclei and picture-change corrections | M0, M2, M3 | [Finite nuclei and picture-change corrected dipoles, electric field gradients and contact densities](M6_DKH_ZORA.md). Magnetic operators remain open. |
+| B02 | Finite nuclei and picture-change corrections | M0, M2, M3 | [Finite nuclei and picture-change corrected dipoles, electric field gradients and contact densities](M6_DKH_ZORA.md). [One-electron magnetic operators](M6_MAGNETIC_PC.md) for DKH1/2, X2C and ZORA. SOC response, two-electron terms and external-field gauge corrections remain open. |
 | B03 | SOMF, QDPT, SOC-TDDFT/ROCIS/STEOM | M2, M3, M5 | Partial. CAS-QDPT, SOC-TDA/TDDFT and [ROCIS](M3_ROCIS_SOC.md) share SOMF operators. Extend this to STEOM. Validate effective-charge, RI-JK, and RIJCOSX options separately. |
 
 ### C. Solvation and pressure

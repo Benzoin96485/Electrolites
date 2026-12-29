@@ -2985,6 +2985,26 @@ in the unrelaxed density or its intermediates. The controls cannot
 identify its implementation in ORCA. Both changes are confined to the
 diagnostic benchmark.
 
+## DKH hyperfine spin-dipole term for two radial functions
+
+The [one-electron controls](M6_MAGNETIC_PC.md#tracing-the-dkh-spin-dipole-difference)
+remove the molecular SCF and two-electron terms. With a single radial
+p function the DKH values agree. With Gaussian exponents 120 and 19
+bohr⁻² on Ga³⁰⁺ the DKH2 parallel spin-dipole term is 766.04524829 bohr⁻³
+from the field derivative and 764.98979901 bohr⁻³ in ORCA 7.0.0.
+Interchanging the two radial indices of the spin-dipole block **before**
+transformation gives 764.98979901 bohr⁻³. X2C agrees with the original
+order on the same basis. The energy and isotropic term agree for both
+methods. This rules out a common scale factor on these controls.
+
+The implementation follows the ket derivative in the published
+one-electron Hamiltonian, checked with independent four-component
+finite fields. The index interchange is only a diagnostic. The treatment
+adopted in [the paper cited by ORCA](https://doi.org/10.1063/1.4792362)
+still needs full-text verification. This comparison does not establish
+which internal step produced the ORCA output. Replay the controls with
+`python -m benchmarks.magnetic_pc`.
+
 ## Water PBE0 SmartSCF after rejected Newton steps
 
 In the ORCA 7.0.0 DefGrid3 RKS calculation, two rejected NR proposals
