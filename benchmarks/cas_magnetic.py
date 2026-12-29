@@ -112,6 +112,11 @@ def verify(path, step=100):
         data = read_orca(path, name, key)
         old = refs[name.split('_')[0]][key]
         err = {k: np.max(abs(data[k] - old[k])) for k in ('e_corr', 'levels_cm', 'moment_4K', 'chiT')}
+        if key == 'ac0':
+            from benchmarks.ac0 import _classes
+            classes = _classes(path / name / key / (key+'.out'))
+            err['classes'] = max(abs(x[k]-y[k]) for x, y in zip(classes, old['classes'], strict=True)
+                                 for k in y)
         if name == 'ch2':
             err['D_cm'] = abs(data['D_cm'] - old['D_cm'])
         else:
@@ -129,7 +134,7 @@ def verify(path, step=100):
                 print(name, key, 'chiT', data['chiT'], 'C |FC|', abs(data['A_contact'][0]),
                       'C A(ORB)', data['A_orbital'][0], 'C |A|', abs(data['A_values'][0]))
         print(name, key, ' '.join(f'{k} {v:.2g}' for k, v in err.items()))
-        limits = {'e_corr': 1e-7, 'levels_cm': .03, 'ggT': 2e-5, 'D_cm': 2e-6,
+        limits = {'e_corr': 1e-7, 'levels_cm': .03, 'ggT': 2e-5, 'D_cm': 2e-6, 'classes': 1e-7,
                   'moment_4K': 3e-6, 'chiT': .001, 'A_values': .001, 'A_gauge': .001}
         if step != 100:
             # Different numerical field derivatives. Keep these as diagnostics.

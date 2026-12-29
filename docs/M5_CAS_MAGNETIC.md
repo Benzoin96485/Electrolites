@@ -267,13 +267,61 @@ used in this comparison. Turning that SC cutoff off changes the largest
 SC errors to 2.02×10⁻⁷ Eh on CH₂ and 1.64×10⁻⁸ Eh on H₂CN, close to the
 corresponding QD errors of 2.0×10⁻⁷ and 1.6×10⁻⁸ Eh. This is evidence
 for a screening contribution, without isolating the QD off-diagonals.
-AC0 has much larger state-specific
-energy differences, including −0.01065 Eh for the CH₂ triplet and −0.02724 Eh
-for the H₂CN quartet. A CH₂ singlet differs by −0.01091 Eh and the top
-included H₂CN doublet by −0.00135 Eh, so high spin alone cannot explain
-all discrepancies. See
-[the AC0 analysis](M4_AC0.md). Agreement of magnetic moments on these
-examples does not imply agreement of AC0 excitation energies.
+
+### AC0 excitation classes and coupling-constant slopes
+
+The archive includes all eight AC0 classes for each spin-free state.
+Their sums agree with the printed correlation energies within 2×10⁻¹² Eh.
+Run `python -m benchmarks.cas_magnetic_ac0 --slopes` from the checkout
+to compare classes and compute independent numerical slopes. Omitting
+`--slopes` skips the dense response calculation, whose peak resident
+memory was 2.27 GiB with four host threads.
+
+Four states have no retained positive active ERPA excitation. On these
+inputs ORCA 7.0.0 prints zero for `V0_ia`. In
+[the AC0 decomposition](M4_AC0.md), `ia,tu` vanishes in this limit.
+The other component `it,ua` couples active electron addition and removal
+and survives. All seven other classes agree within 6.3×10⁻¹² Eh.
+Roots below are zero-based within each spin sector.
+
+| Molecule | S | Root | `it,ua` / Eh | Total W′(0)/2 / Eh | Largest slope error / Eh |
+|---|---:|---:|---:|---:|---:|
+| CH₂ | 1 | 0 | −0.010651013664 | −0.13161545 | 1.06e-12 |
+| CH₂ | 0 | 1 | −0.010913250816 | −0.13956962 | 3.76e-13 |
+| CH₂ | 0 | 2 | −0.002380290754 | −0.15403265 | 1.56e-12 |
+| H₂CN | 3/2 | 0 | −0.027242574795 | −0.30121610 | 5.78e-13 |
+
+`ac0.CouplingIntegrand` evaluates the dense orbital response at finite
+coupling without using the eight class formulas. We computed
+q(h) = [W(h) − W(−h)]/(4h) at h = 0.01, 0.005 and 0.0025. The last
+column compares both extrapolations [4q(h/2) − q(h)]/3 with the full
+analytic AC0 sum. For CH₂ singlet root 2 the single active pair has a
+negative excitation of −0.08850 Eh. We removed this pair from the
+dense response to test the same positive-mode subspace. This check
+cannot validate the discarded excitation. The other three states
+used the full orbital space with null metric directions removed.
+These tests support retaining `it,ua` for these four states.
+
+The CH₂ ground singlet and the first two H₂CN doublets agree in all
+classes within 7.2×10⁻¹² Eh. H₂CN doublet root 2 presents a different
+problem. The active A₊ matrix has eigenvalues (−0.20588, 0.13949,
+0.36025) Eh. The differences from ORCA in `V1_i`, `Vm1_a` and `V0_ia`
+are −3.12×10⁻⁵, −5.84×10⁻⁴ and −7.38×10⁻⁴ Eh, respectively.
+An auxiliary calculation takes the positive spectral part of A₊ before
+the matrix square root. This reproduces every printed class within
+6.8×10⁻¹² Eh. Check the resulting modes against the original equations
+using the largest absolute element of A₊x − ωy and A₋y − ωx.
+
+| Solver | Retained frequencies / Eh | Maximum residual |
+|---|---|---:|
+| Direct | 0.31310753 | 8.33e-17 |
+| Clipped A₊ | 0.16301552, 0.31544582 | 4.74e-2 |
+
+This control is confined to the benchmark. It suggests one explanation
+for the printed numbers without establishing ORCA's internal algorithm.
+Two unstable modes still limit the physical interpretation of this
+excited-state result. Agreement of the magnetic moments alone provides
+little information about AC0 excitation energies on these examples.
 
 ### Reproducing the raw comparisons
 

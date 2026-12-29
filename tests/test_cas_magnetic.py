@@ -351,6 +351,28 @@ def test_orca(device):
             assert all(v < limits[k] for k, v in err.items()), (name, key, err)
 
 
+def test_orca_ac0_class_diagnostics():
+    """No fitted threshold or phase choice in the AC0 energy comparisons."""
+    from benchmarks.cas_magnetic_ac0 import classes, indefinite_control
+    zero = []
+    for name in ('ch2', 'h2cn'):
+        for mc, i, row, old, delta in classes(name):
+            if not len(row['active_excitations']):
+                zero.append((name, mc.spin_s, i))
+                assert old['V0_ia'] == 0.
+                assert row['components']['it,ua'] < -.002
+                assert abs(delta.pop('V0_ia') - row['components']['it,ua']) < 1e-12
+            elif row['unstable_excitations']:
+                assert (name, mc.spin_s, i) == ('h2cn', .5, 2)
+                assert abs(sum(delta.values())) > .001
+                control = indefinite_control(mc, i, old)
+                assert control['direct'][1] < 1e-10
+                assert control['clipped'][1] > 1e-2
+                delta = control['delta']
+            assert max(map(abs, delta.values())) < 1e-8
+    assert zero == [('ch2', 1, 0), ('ch2', 0, 1), ('ch2', 0, 2), ('h2cn', 1.5, 0)]
+
+
 def test_input_checks(radical):
     for bad in (dict(model='mp2'), dict(model='caspt2-k', fock='average'),
                 dict(model='xdw-caspt2'), dict(model='caspt2', typo=1),
