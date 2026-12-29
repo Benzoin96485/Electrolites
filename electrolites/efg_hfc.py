@@ -22,9 +22,9 @@ Conventions (the same as pyscf-properties ``prop.efg`` / ``prop.hfc``):
   ``Delta E_Q = (e Q V_zz / 2) sqrt(1 + eta^2/3)`` is reported as a
   magnitude in mm/s, with ``Q`` of the 3/2 excited state (0.16 b by
   default) and ``1 mm/s = E_gamma / (h c) = 11.6245 MHz`` (14.4125 keV).
-  ORCA 6.1.1 converts with 11.6 MHz per mm/s, 0.21 % smaller splittings.
-  This is the electronic part only; isomer shifts need a calibration and
-  are a separate deliverable.
+  ORCA 7.0.0 converts with 11.6 MHz per mm/s, about 0.21 % larger
+  splittings in velocity units. See electrolites.mossbauer for
+  calibrated isomer shifts and spectra.
 * Hyperfine tensor (MHz), for ``H = S . A . I`` with the ground-state spin
   ``S`` (``mol.spin / 2``):
   ``A = alpha^2 (g_e / 2) g_N (m_e / 2 m_p) / (2 S) * F``, with
@@ -40,7 +40,6 @@ Conventions (the same as pyscf-properties ``prop.efg`` / ``prop.hfc``):
     efg_hfc.hfc(mf_uks, atoms=[0])
 """
 import numpy as np
-import cupy as cp
 
 from pyscf.data import nist
 from pyscf.data.nucprop import ISOTOPE_GYRO, ISOTOPE_QUAD_MOMENT
@@ -78,6 +77,7 @@ def field_gradient_integrals(mol, dm, atoms=None):
     density (a CPU mean field) uses libcint on the host."""
     if isinstance(dm, np.ndarray):
         return np.array([_host_field_gradient(mol, dm, k) for k in _atoms(mol, atoms)])
+    import cupy as cp
     from gpu4pyscf.gto.int3c1e_ipip import int1e_grids_ipip2
     atoms = _atoms(mol, atoms)
     xyz = mol.atom_coords()[atoms]
@@ -122,7 +122,8 @@ def efg(mf, atoms=None, dm=None, quad_moments=None, verbose=None):
     ``quad_moments`` maps an atom index or element symbol to ``Q`` (barn).
     Returns a list of dicts: ``atom``, ``symbol``, ``V`` (3x3, a.u.),
     ``V_el`` / ``V_nuc`` (its parts), ``principal`` (Vxx, Vyy, Vzz), ``axes``,
-    ``eta``, ``isotope``, ``I``, ``Q`` and ``C_Q_MHz`` (``None`` when
+    ``eta``, ``rho0`` (contact density in bohr^-3), ``isotope``, ``I``,
+    ``Q`` and ``C_Q_MHz`` (``None`` when
     ``I <= 1/2``); 57Fe also gets ``mossbauer_dEQ_mm_s`` (magnitude) and
     ``mossbauer_e2qQ_MHz`` (signed, with the excited-state Q).  A mean field from
     ``scalar_rel.scalar_relativistic`` uses picture-change corrected operators.
@@ -149,6 +150,7 @@ def efg(mf, atoms=None, dm=None, quad_moments=None, verbose=None):
         if quad_moments:
             q = quad_moments.get(k, quad_moments.get(symb, q))
         res = dict(atom=k, symbol=symb, V=v, V_el=v_el, V_nuc=v_nuc,
+                   rho0=-np.trace(mk)/(4*np.pi),
                    principal=e, axes=pas, eta=eta, isotope=iso, I=spin_i,
                    Q=q, C_Q_MHz=(e[2] * q * AU_BARN_TO_MHZ
                                  if spin_i > .5 else None))
