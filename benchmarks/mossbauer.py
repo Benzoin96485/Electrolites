@@ -367,6 +367,7 @@ def report(data):
                           for k, r in data.items() if key in r)
         print(f'  {key:<12} {error:.6g} ({case})')
     f = mb.romelt()
+    print('Diagnostic transfer of the aqueous S41 relation to vacuum densities')
     print('Fe site    direct rho0     def2/J rho0     direct shift    shift difference')
     for name in SITES:
         direct, fitted = (data[f'{name}.{s}']['rho0'] for s in ('nr', 'rijcosx'))

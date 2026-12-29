@@ -4,9 +4,15 @@ import warnings
 
 import numpy as np
 
-from ._mossbauer_data import DENSITIES, SHIFTS, SITES
+from ._mossbauer_data import (DENSITIES, SHIFTS, SITES, TABLE1, TZVP_DENSITIES,
+                               TZVP_SHIFTS, TZVP_SITES)
 from ._mossbauer_nuclear import _number
 from ._population import host
+
+
+# ORCA 7 CPCMC(water) value. The paper specifies water but no dielectric.
+_WATER_EPS = 80.151
+_WATER_MODEL = f'PCM/COSMO(eps={_WATER_EPS})'
 
 
 def _label(value, name):
@@ -175,23 +181,52 @@ def fit(density, shift_mm_s, *, protocol, reference, source, center=None,
                        source, (x.min(), x.max()), diag)
 
 
-def romelt(method='B3LYP5', *, ligand_basis='TZVP', geometry='TPSS'):
-    """Refit the CP(PPP) points in Römelt, Ye & Neese (2009) SI, pp. S35–S57.
+def romelt(method='B3LYP5', *, fe_basis='CP(PPP)', ligand_basis=None,
+           geometry='TPSS', source='refit'):
+    """Aqueous 57Fe calibrations from Römelt, Ye & Neese (2009).
 
-    Available for BP86, TPSS, TPSSh, B3LYP5 and B2PLYP with TZVP ligands
-    at TPSS or BP86 geometries. The TPSS geometry, def2-TZVPP ligand set
-    omits TPSSh. B3LYP5 uses VWN5, as in ORCA's B3LYP. B2PLYP requires
-    separately prepared densities. See docs/M3_MOSSBAUER.md for the
-    source, experimental scale, fitting choices and transfer limits.
+    By default refit the rounded nonrelativistic data on SI pp. S35–S57.
+    Fe can use CP(PPP) or TZVP, with TZVP ligands at TPSS or BP86
+    geometries. Selected CP(PPP) series have def2-TZVPP ligand data.
+    Use source='table1' for the printed TPSS-geometry coefficients,
+    including fe_basis='ZORA-TZVP' for external ZORA densities only.
+    B3LYP5 denotes VWN5. Supply B2PLYP densities separately.
+
+    Use romelt_water before SCF. See docs/M3_MOSSBAUER.md for the
+    aqueous transfer convention, exclusions and experimental scale.
     """
-    p = Protocol(method, 'CP(PPP)', ligand_basis, geometry)
+    iron = _label(fe_basis, 'fe_basis').upper()
+    zora = iron == 'ZORA-TZVP'
+    standard = 'ZORA-TZVP' if zora else 'TZVP'
+    p = Protocol(method, iron, standard if ligand_basis is None else ligand_basis, geometry,
+                 hamiltonian='ZORA' if zora else 'NR', environment=_WATER_MODEL)
     key = (p.method, p.ligand_basis, p.geometry)
-    if key not in DENSITIES:
-        raise ValueError(f'no CP(PPP) reference data for {key}, use B3LYP5 for VWN5')
-    pages, offsets = DENSITIES[key]
-    values = [(name, 11810+x/100, y/100) for name, x, y in zip(SITES, offsets, SHIFTS)
+    reference = 'Römelt et al. SI experimental shifts (refs. 1, 2), as tabulated'
+    if source == 'table1':
+        if (p.geometry != 'TPSS' or p.ligand_basis != standard
+                or (p.method, iron) not in TABLE1):
+            raise ValueError(f'no Table 1 data for {iron}, {key}, use B3LYP5 for VWN5')
+        alpha, beta, center, _, _ = TABLE1[p.method, iron]
+        return Calibration(alpha, beta, center, p, reference,
+                           '10.1021/ic801535v, Table 1, printed coefficients')
+    if source != 'refit':
+        raise ValueError("choose source='refit' or 'table1'")
+    note = ''
+    if iron == 'CP(PPP)' and key in DENSITIES:
+        pages, offsets = DENSITIES[key]
+        sites, shifts, center = SITES, SHIFTS, 11810.
+    elif iron == p.ligand_basis == 'TZVP' and (p.method, p.geometry) in TZVP_DENSITIES:
+        pages, offsets = TZVP_DENSITIES[p.method, p.geometry]
+        sites, shifts, center = TZVP_SITES, TZVP_SHIFTS, 11580.
+        if (p.method, p.geometry) == ('BP86', 'TPSS'):
+            note = ', excluding S39 fe3cn6 (13813.84 also appears in S40 ZORA)'
+            warnings.warn('BP86/TZVP refit'+note, UserWarning, stacklevel=2)
+    elif zora:
+        raise ValueError("ZORA refits unavailable, use source='table1' for external densities")
+    else:
+        raise ValueError(f'no {iron} reference data for {key}, use B3LYP5 for VWN5')
+    values = [(name, center+x/100, y/100) for name, x, y in zip(sites, offsets, shifts)
               if x is not None]
-    names, density, shifts = zip(*values)
-    return fit(density, shifts, names=names, protocol=p, center=11810.,
-               reference='Römelt et al. SI experimental shifts (refs. 1, 2), as tabulated',
-               source=f'10.1021/ic801535v, SI {pages}, CP(PPP) refit from rounded data')
+    names, density, measured = zip(*values)
+    return fit(density, measured, names=names, protocol=p, center=center, reference=reference,
+               source=f'10.1021/ic801535v, SI {pages}, {iron} refit from rounded data'+note)

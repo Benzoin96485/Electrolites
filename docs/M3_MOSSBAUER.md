@@ -12,7 +12,9 @@ This example uses the triplet ferrate(VI) ion, [FeO₄]²⁻, at the TPSS
 geometry in the [Römelt, Ye and Neese supporting information](https://doi.org/10.1021/ic801535v.s001).
 The inexpensive preliminary density speeds up convergence. The final step
 uses conventional Coulomb and exact-exchange integrals, B3LYP with VWN5,
-CP(PPP) on Fe and Ahlrichs TZVP on O.
+CP(PPP) on Fe, Ahlrichs TZVP on O and an aqueous COSMO reaction field.
+See the [aqueous controls](M3_MOSSBAUER_WATER.md) for the protocol change,
+the two Fe bases, the article audit and the SCF stability checks.
 
 ```python
 import numpy as np
@@ -31,7 +33,7 @@ guess = dft.UKS(mol, xc='B3LYP5')
 guess.grids.level = 1
 guess.conv_tol = 1.e-6
 guess.kernel()
-mf = mb.configure_grid(dft.UKS(mol, xc='B3LYP5'))
+mf = mb.configure_grid(mb.romelt_water(dft.UKS(mol, xc='B3LYP5')))
 mf.conv_tol = 1.e-10
 mf.conv_tol_grad = 1.e-6
 mf.kernel(dm0=guess.make_rdm1())
@@ -45,11 +47,11 @@ v = np.linspace(-6., 6., 2401)
 absorption = mb.spectrum(sticks, v, fwhm_mm_s=.24)
 ```
 
-On the CPU this gives 11820.163803 bohr⁻³, −0.868825 mm/s and
-−0.030000 mm/s. Ferrate belongs to the calibration set. Its experimental
-shift in the table is −0.87 mm/s. A separate A100 run with GPU4PySCF UKS
-and its default initial guess gave 11820.163802, −0.868824 and −0.029999
-in the same units. The doublet here is narrower than the line width.
+On the CPU this gives 11820.169929 bohr⁻³, −0.871067 mm/s and
+−0.028969 mm/s. Ferrate belongs to the calibration set. Its experimental
+shift in the table is −0.87 mm/s. An A100 UKS run with the same initial
+density gave 11820.169922, −0.871065 and −0.028969 in the same units.
+Apply `.to_gpu()` before `mb.romelt_water` to run the final SCF on device. The doublet here is narrower than the line width.
 
 Omit `calibration` to obtain electronic observables alone. Then
 `site['isomer_shift_mm_s']` is `None` and `mb.lines(site, shift_mm_s=0.)`
@@ -82,12 +84,16 @@ density generator or every change of numerical integration.
 
 `mb.romelt()` refits the rounded numerical points on
 [pp. S35–S57 of the supporting information](https://doi.org/10.1021/ic801535v.s001)
-for the [2009 paper](https://doi.org/10.1021/ic801535v). The regression
-coefficients and transfer conditions still need a check against the
-main article.
-`electrolites/_mossbauer_data.py` stores integer hundredths of ρ − 11810
-and of the experimental shifts. The table includes the following 14
-nonrelativistic CP(PPP) protocols.
+for the [2009 paper](https://doi.org/10.1021/ic801535v). We checked all
+15 printed Table 1 rows and all 39 numerical SI series. Use
+`mb.romelt(source='table1')` to read the printed coefficients directly.
+Use `fe_basis='TZVP'` on both `romelt` and `romelt_basis` to switch the Fe
+basis. ZORA-TZVP is available as printed coefficients for external densities.
+
+`electrolites/_mossbauer_data.py` stores integer hundredths of ρ − C and
+of the experimental shifts. The 24 nonrelativistic SI refits include ten
+all-TZVP series (C = 11580, see the [audit](M3_MOSSBAUER_WATER.md))
+and the following fourteen CP(PPP) series (C = 11810).
 
 | Geometry | Ligand basis | Methods | Number of observations |
 |---|---|---|---|
@@ -103,10 +109,14 @@ and `fesme` by the table order and experimental values. Unlisted
 calculations are omitted from each fit. B2PLYP users must supply a
 density from the intended double-hybrid protocol.
 
-The implementation chooses an all-electron, gas-phase, nonrelativistic
-point-nucleus target with direct integrals for the SI refits. This is a
-transfer convention. The SI alone does not fix every integration,
-screening or auxiliary-basis detail of the original calculations.
+Footnote 17 specifies aqueous COSMO and unrestricted open shells. The
+native transfer protocol uses point nuclei, direct integrals and PCM with
+the COSMO dielectric function at ε = 80.151. The original cavity, dielectric,
+screening and auxiliary-basis settings are incompletely specified.
+**Migration from the previous vacuum example** requires adding
+`mb.romelt_water` before the final SCF. A vacuum reference now fails the
+protocol check. For an explicit sensitivity analysis, call
+`cal.predict(site['rho0'])` on an uncalibrated site.
 ORCA 7 prints VWN-5 for B3LYP in the reference outputs. Use PySCF's
 explicit `B3LYP5` instead of relying on the configurable `B3LYP` alias.
 
@@ -295,6 +305,11 @@ compare a non-collinear mixed-field tensor against an explicit matrix and
 the powder average against direct three-Euler-angle integration.
 
 ## Validation with ORCA 7.0.0
+
+The tests below retain the original **vacuum** data and transfer the SI
+relation deliberately for sensitivity analysis. The separate
+[aqueous validation](M3_MOSSBAUER_WATER.md) uses the published solvent
+condition and checks both Fe bases.
 
 The [benchmark script](../benchmarks/mossbauer.py) and
 [compact reference archive](../benchmarks/data/mossbauer_orca7.json)
@@ -500,7 +515,8 @@ out = trah.kernel(mf, mo_coeff=mf.mo_coeff, mo_occ=mf.mo_occ,
                   conv_tol=1.e-10, conv_tol_grad=1.e-6,
                   max_macro=50, max_micro=100)
 assert out['converged'] and out['stable']
-site, = mb.analyze(mf, geometry='TPSS', calibration=cal)
+site, = mb.analyze(mf)
+transferred_shift = cal.predict(site['rho0'])  # vacuum diagnostic
 ```
 
 Starting at the first common-frame chloride solution, this took five

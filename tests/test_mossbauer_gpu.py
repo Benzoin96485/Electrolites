@@ -46,3 +46,27 @@ def test_gpu_molecular_density(method):
     assert x['dEQ_mm_s'] == pytest.approx(y['dEQ_mm_s'], abs=2.e-6)
     np.testing.assert_allclose(mb.lines(cp.asarray(x['V']))['velocity_mm_s'],
                                mb.lines(y, shift_mm_s=0.)['velocity_mm_s'], atol=2.e-6)
+
+
+@pytest.mark.parametrize('basis', ['CP(PPP)', 'TZVP'])
+def test_gpu_water_transfer(basis):
+    from pyscf import dft
+
+    mol = gto.M(atom='Fe 0 0 0; F .1 .2 1.79', basis=mb.romelt_basis(fe_basis=basis),
+                charge=2, spin=5, verbose=0)
+    cal = mb.romelt(fe_basis=basis)
+    initial = dft.UKS(mol, xc='B3LYP5').get_init_guess()
+    pair = []
+    for gpu in (False, True):
+        mf = dft.UKS(mol, xc='B3LYP5')
+        mf = mb.romelt_water(mf.to_gpu() if gpu else mf)
+        mf = mb.configure_grid(mf, radial=120, angular=302, ligand_level=2)
+        mf.conv_tol, mf.conv_tol_grad = 1.e-10, 1.e-6
+        mf.kernel(dm0=initial)
+        assert mf.converged
+        row, = mb.analyze(mf, geometry='TPSS', calibration=cal, extrapolate='allow')
+        assert row['protocol'] == cal.protocol
+        pair.append(row)
+    a, b = pair
+    for key in ('rho0', 'V', 'isomer_shift_mm_s', 'dEQ_mm_s'):
+        np.testing.assert_allclose(a[key], b[key], atol=2.e-5, rtol=0, err_msg=key)

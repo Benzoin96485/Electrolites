@@ -1,4 +1,4 @@
-"""All-electron Fe CP(PPP) and matching Ahlrichs TZVP ligand functions."""
+"""All-electron Fe CP(PPP) or TZVP and matching Ahlrichs TZVP ligand functions."""
 from hashlib import sha256
 
 import numpy as np
@@ -31,23 +31,34 @@ _POL = {'B': .5, 'C': .8, 'N': 1., 'O': 1.2, 'F': 1.4,
 
 
 def _tzvp(symb):
+    if symb == 'Fe':
+        # The original TZVP radial parameters used by ORCA have eight
+        # decimal places. Rounding *after* normalizing the contraction
+        # changes the Fe contact density measurably.
+        parent = gto.basis.load('tzv', symb)
+        shells = [[ell, *[[round(x, 8) for x in row] for row in rows]]
+                  for ell, *rows in parent]
+        return shells+[[1, [.134915, 1.]]]
     if symb == 'H':
         return gto.basis.load('def2-tzvp', 'H')
     return gto.basis.load('tzv', symb)+[[2, [_POL[symb], 1.]]]
 
 
-def romelt_basis(ligand_basis='TZVP'):
-    """Basis dictionary for pyscf.gto.M, with CP(PPP) on Fe.
+def romelt_basis(ligand_basis='TZVP', *, fe_basis='CP(PPP)'):
+    """Basis dictionary for pyscf.gto.M, with CP(PPP) or TZVP on Fe.
 
     TZVP ligand support covers H, B, C, N, O, F, Si, P, S, Cl and Br.
     The unpolarized parent is PySCF's TZV. Def2-TZVPP uses PySCF's
     library. Check the chemical scope of the calibration separately.
     """
     key = ligand_basis.upper()
+    if fe_basis.upper() not in ('CP(PPP)', 'TZVP'):
+        raise ValueError('choose CP(PPP) or TZVP for nonrelativistic Fe')
+    iron = _cp_ppp() if fe_basis.upper() == 'CP(PPP)' else _tzvp('Fe')
     if key == 'TZVP':
-        return {'Fe': _cp_ppp(), **{s: _tzvp(s) for s in ('H', *_POL)}}
+        return {'Fe': iron, **{s: _tzvp(s) for s in ('H', *_POL)}}
     if key == 'DEF2-TZVPP':
-        return {'Fe': _cp_ppp(), 'default': 'def2-tzvpp'}
+        return {'Fe': iron, 'default': 'def2-tzvpp'}
     raise ValueError('choose TZVP or def2-TZVPP ligand basis')
 
 
@@ -64,6 +75,8 @@ def _basis_name(mol, k):
     if symb == 'Fe':
         if _matches(b, e, _cp_ppp(), 1.e-9):
             return 'CP(PPP)'
+        if _matches(b, e, _tzvp('Fe'), 1.e-9):
+            return 'TZVP'
     elif symb == 'H' or symb in _POL:
         # ORCA rounds several exponents and coefficients to 8 decimals.
         if _matches(b, e, _tzvp(symb), 3.e-5):
