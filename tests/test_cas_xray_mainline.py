@@ -1,9 +1,12 @@
 """K-beta transitions in an ionized RAS, Pollock et al. SI S14-15."""
 
+import json
+
 import numpy as np
 import pytest
 from pyscf import gto, scf
 
+from benchmarks import cas_xray_mainline as bench
 from electrolites import cas_xray
 
 
@@ -68,3 +71,18 @@ def test_xes_selection():
     del r['donor_hole']
     with pytest.raises(ValueError, match='donor orbitals'):
         cas_xray.emission(r, final='donor')
+
+
+def test_orca_fe_mainline():
+    """Independent SOC eigenstates and strengths at ORCA's ROHF orbitals."""
+    data = json.loads(bench.DATA.read_text())
+    errors = bench.compare(data)
+    assert data['full_lines'] == 132*421
+    assert errors['lines'] == 7*396
+    assert errors['root_Eh'] < 4.e-9
+    assert errors['level_cm'] < .025
+    assert errors['strength_peak'] > .09
+    assert errors['strength_error'] < 1.5e-8
+    assert abs(errors['weighted_sum']-sum(data['strengths'])/7) < 1.e-8
+    assert 3.39 < errors['centroid_change_ev'] < 3.40
+    assert errors['centroid_change_error_ev'] < 3.e-6
