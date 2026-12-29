@@ -352,14 +352,14 @@ def transition_active_strings(halves):
     <L| E_dc E_ba F |M>, <M| E_ab F E_cd E_ef |L> = <L| E_fe E_dc F E_ba
     |M>.  Returns {(M, L): strings}."""
     out = {}
-    for (m, l), h in halves.items():
-        r = halves[l, m]
+    for (m, ket), h in halves.items():
+        r = halves[ket, m]
         s = dict(h)
         s['F', 'E'] = r['E', 'F'].T
         s['F', 'E', 'E'] = r['E', 'E', 'F'].transpose(3, 2, 1, 0)
         s['E', 'F', 'E', 'E'] = r['E', 'E', 'F', 'E'].transpose(
             5, 4, 3, 2, 1, 0)
-        out[m, l] = s
+        out[m, ket] = s
     return out
 
 
@@ -601,7 +601,7 @@ def _subcases(cls, n, nc, nv, xp=np):
         return (P, xp.ascontiguousarray(idx), into, out)
 
     ci, cv = xp.arange(nc), xp.arange(nv)
-    I, J = xp.triu_indices(nc, 1)
+    I_, J_ = xp.triu_indices(nc, 1)
     A_, B_ = xp.triu_indices(nv, 1)
     subs = []
     if cls == 'A':
@@ -616,8 +616,8 @@ def _subcases(cls, n, nc, nv, xp=np):
         subs.append(_Sub('D', 'D', [group('D1', e), group('D2', e)],
                          i[:, None], a[:, None]))
     elif cls == 'B':
-        subs.append(_Sub('B pair', 'B', [group('B', {'i': I, 'j': J})],
-                         xp.stack([I, J], 1), xp.zeros((len(I), 0), int)))
+        subs.append(_Sub('B pair', 'B', [group('B', {'i': I_, 'j': J_})],
+                         xp.stack([I_, J_], 1), xp.zeros((len(I_), 0), int)))
         subs.append(_Sub('B diag', 'B', [group('B', {'i': ci, 'j': ci})],
                          xp.stack([ci, ci], 1), xp.zeros((nc, 0), int)))
     elif cls == 'F':
@@ -626,8 +626,8 @@ def _subcases(cls, n, nc, nv, xp=np):
         subs.append(_Sub('F diag', 'F', [group('F', {'a': cv, 'b': cv})],
                          xp.zeros((nv, 0), int), xp.stack([cv, cv], 1)))
     elif cls == 'E':
-        a = xp.repeat(cv, len(I))
-        i, j = xp.tile(I, nv), xp.tile(J, nv)
+        a = xp.repeat(cv, len(I_))
+        i, j = xp.tile(I_, nv), xp.tile(J_, nv)
         subs.append(_Sub('E pair', 'E',
                          [group('E', {'a': a, 'i': i, 'j': j}),
                           group('E', {'a': a, 'i': j, 'j': i})],
@@ -649,9 +649,9 @@ def _subcases(cls, n, nc, nv, xp=np):
                          i[:, None], xp.stack([k, k], 1)))
     elif cls == 'H':
         a, i = (x.ravel() for x in xp.meshgrid(xp.arange(len(A_)),
-                                               xp.arange(len(I)),
+                                               xp.arange(len(I_)),
                                                indexing='ij'))
-        aa, bb, ii, jj = A_[a], B_[a], I[i], J[i]
+        aa, bb, ii, jj = A_[a], B_[a], I_[i], J_[i]
         subs.append(_Sub('H pair-pair', 'H',
                          [group('H', {'a': aa, 'i': ii, 'b': bb, 'j': jj}),
                           group('H', {'a': aa, 'i': jj, 'b': bb, 'j': ii})],
@@ -662,9 +662,9 @@ def _subcases(cls, n, nc, nv, xp=np):
         subs.append(_Sub('H pair-diag', 'H',
                          [group('H', {'a': aa, 'i': k, 'b': bb, 'j': k})],
                          xp.stack([k, k], 1), xp.stack([aa, bb], 1)))
-        k, i = (x.ravel() for x in xp.meshgrid(cv, xp.arange(len(I)),
+        k, i = (x.ravel() for x in xp.meshgrid(cv, xp.arange(len(I_)),
                                                indexing='ij'))
-        ii, jj = I[i], J[i]
+        ii, jj = I_[i], J_[i]
         subs.append(_Sub('H diag-pair', 'H',
                          [group('H', {'a': k, 'i': ii, 'b': k, 'j': jj})],
                          xp.stack([ii, jj], 1), xp.stack([k, k], 1)))
