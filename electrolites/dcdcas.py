@@ -306,6 +306,8 @@ class SpinBlock:
     bias: np.ndarray
     classes: dict = field(repr=False)
     min_gap: float = 0.
+    # B_k u_0 for the dressed-root adjoint, keeping O(order * nroot) data.
+    _moments: np.ndarray = field(default=None, repr=False)
 
     @property
     def ci(self):
@@ -451,6 +453,9 @@ def dcdcas2(mc, spins=None, *, order=1, difference_dedicated=True, dm_active=Non
     object for the two-electron integrals; by default they are exact.
     max_det bounds the determinants in one active sector, since time and
     memory grow steeply with it.
+
+    For derivatives of the lowest dressed root after stationary CASSCF,
+    see electrolites.dcdcas_grad.response and electrolites.dcdcas_grad.gradient.
     """
     if not isinstance(mc.mo_coeff, np.ndarray) or mc.mo_coeff.ndim != 2:
         raise ValueError('restricted real orbitals on the host are required')
@@ -539,8 +544,10 @@ def dcdcas2(mc, spins=None, *, order=1, difference_dedicated=True, dm_active=Non
         delta = np.einsum('ij,i,ij->j', u, e - e[0], u)
         bias = -sum((delta ** k * np.einsum('ij,ik,kj->j', u, total[k], u)
                      for k in range(1, order + 1)), np.zeros(len(e)))
+        moments = .5 * (total[1:] @ u[:, 0] + u[:, 0] @ total[1:])
         blocks[spin] = SpinBlock(spin, nelec, e + e_core, c, ham, levels, levels + bias, u,
-                                 bias, {k: -v[0] for k, v in parts.items()}, work.min_gap)
+                                 bias, {k: -v[0] for k, v in parts.items()}, work.min_gap,
+                                 moments)
         log.note('DCD-CAS(2) S = %s, %d roots, lowest E = %.10f', spin, len(e),
                  blocks[spin].e_tot[0])
     return DCDCASResult(mc.mol, mo, ncore, ncas, (ec, ev), e_mp2, blocks, dmc + dma)

@@ -1,0 +1,57 @@
+"""Real CUDA pole, Hessian and integral-adjoint contractions."""
+import numpy as np
+import pytest
+
+from benchmarks import dcdcas_gradient as bench
+from electrolites import _dcdcas_poles, dcdcas_grad
+
+cp = pytest.importorskip('cupy')
+if not cp.cuda.is_available():
+    pytest.skip('CUDA device required', allow_module_level=True)
+
+
+@pytest.mark.parametrize('name, options', [
+    ('sa', dict(order=2, difference_dedicated=False)),
+    ('beh', dict(order=2)),
+    ('ch2', dict(nfrozen=1)),
+    ('nh2', dict(nfrozen=1, order=0)),
+    ('nh2-large', dict(nfrozen=1, order=2)),
+])
+def test_gpu_response(name, options, monkeypatch):
+    mc = bench.reference(**bench.CASES[name])
+    ref = dcdcas_grad.response(mc, **options)
+    grad = ref.gradient()
+    calls = dict(pole=0, hessian=0, transform=0)
+    gram = _dcdcas_poles._gram
+    hessian = dcdcas_grad._Stationary.hessian
+    transform = dcdcas_grad._transform
+
+    def check_gram(x, y, axis):
+        assert isinstance(x, cp.ndarray) and isinstance(y, cp.ndarray)
+        calls['pole'] += 1
+        return gram(x, y, axis)
+
+    def check_hessian(self):
+        a = hessian(self)
+        assert isinstance(a, cp.ndarray)
+        calls['hessian'] += 1
+        return a
+
+    def check_transform(c, g):
+        assert isinstance(c, cp.ndarray) and isinstance(g, cp.ndarray)
+        calls['transform'] += 1
+        return transform(c, g)
+
+    monkeypatch.setattr(_dcdcas_poles, '_gram', check_gram)
+    monkeypatch.setattr(dcdcas_grad._Stationary, 'hessian', check_hessian)
+    monkeypatch.setattr(dcdcas_grad, '_transform', check_transform)
+    gpu = dcdcas_grad.response(mc, device='gpu', **options)
+    err = abs(gpu.gradient() - grad).max()
+    print(name, err, calls)
+    assert err < 1.e-10
+    assert calls['pole'] >= 10 and calls['hessian'] == calls['transform'] == 1
+    for key in ('one', 'two', 'overlap'):
+        mat = getattr(gpu, key)
+        assert isinstance(mat, cp.ndarray)
+        assert np.max(abs(mat.get() - getattr(ref, key))) < 1.e-10
+    assert abs(gpu.dipole() - ref.dipole()).max() < 1.e-10

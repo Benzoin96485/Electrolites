@@ -73,6 +73,14 @@ first-order density.
 The active space is an input. Natural occupations of exactly 2 or 0, as in
 atomic triplets, never remove an orbital.
 
+### Nuclear gradients and relaxed derivatives
+
+`electrolites.dcdcas_grad.response(mc)` differentiates the lowest
+dressed root including its bias correction and CASSCF orbital and CI
+response. See [analytic gradients](M5_DCDCAS_GRADIENTS.md) for
+the reference requirements, exact-integral CPU and GPU paths, and
+finite-difference checks against ORCA 7 and explicit determinants.
+
 ### Spin-dependent properties
 
 ```python
@@ -245,7 +253,9 @@ The ground state changes from ionic to covalent smoothly near 8 bohr.
 ## Limits
 
 - The method is only nearly size consistent, see the published values above.
-- Closed-form energies only: no gradient and no first-order density.
+- Analytic nuclear gradients cover an isolated lowest root of one spin
+  after stationary CASSCF. The energy object's remixed density remains
+  the zeroth-order density.
 - Hyperfine operators are nonrelativistic: no picture change and no nuclei with an
   ECP. The optional hyperfine gauge correction omits the singular self term
   of the probe nucleus. The g matrix has no spin-orbit gauge correction and
@@ -257,7 +267,7 @@ The ground state changes from ionic to covalent smoothly near 8 bohr.
   table tests the same Hamiltonian.
 - Cost and memory grow steeply with the CASCI dimension. Ethylene/def2-TZVP on 8
   threads takes 8 s for 175 and 104 s for 490 singlet states. `max_det` stops
-  larger cases. CPU only.
+  larger cases. The energy solver uses the CPU on both derivative paths.
 - A denominator below 1e-3 Eh raises an error and one below 0.1 Eh gives a
   warning. No level shift is offered.
 - ECP and X2C references pass through `mc.get_hcore()` but were not compared
