@@ -13,7 +13,7 @@ METHODS = ('AC0', 'NEVPTS')
 
 
 def casscf(atom, n, nelec, spin=0, basis='6-31g', weights=None, df=False,
-           **kw):
+           init_mf=None, **kw):
     mol = gto.M(atom=atom, basis=basis, spin=spin, verbose=0, **kw)
     mf = (scf.ROHF if spin else scf.RHF)(mol)
     if df:
@@ -25,7 +25,9 @@ def casscf(atom, n, nelec, spin=0, basis='6-31g', weights=None, df=False,
         mc = mc.state_average_(weights)
     mc.conv_tol, mc.conv_tol_grad, mc.max_cycle_macro = 1e-11, 1e-6, 300
     mc.fcisolver.conv_tol = 1e-13
-    mc.kernel()
+    guess = None if init_mf is None else mcscf.project_init_guess(
+        mc, init_mf.mo_coeff, prev_mol=init_mf.mol)
+    mc.kernel(guess)
     assert mc.converged
     return mc
 
@@ -228,10 +230,16 @@ def test_integer_occupations(triplet):
 def test_degenerate_occupations():
     """H3+: the e' pair couples to a1' -> e'.  Lifting the symmetry a little
     must not switch the treatment of the pair."""
+    def reference(shift, init_mf=None):
+        return casscf(f'H 0 0 0; H 0 0 {.9 + shift}; H 0 .7794228634059948 .45',
+                      3, 2, basis='6-31g**', charge=1, init_mf=init_mf)
+
+    # A random orientation of the degenerate HF virtuals at zero shift can
+    # change the CASSCF orbital residual enough to swamp this small signal.
+    # Project the neighboring HF guess, then optimize all three references.
+    near = reference(1e-6)
     e = []
-    for shift in (0, 1e-6, 1e-5):
-        mc = casscf(f'H 0 0 0; H 0 0 {.9 + shift}; H 0 .7794228634059948 .45',
-                    3, 2, basis='6-31g**', charge=1)
+    for mc in (reference(0, near._scf), near, reference(1e-5)):
         r = ac0.analyze(mc)
         assert r['equal_occupations'] == 1
         e.append(r['correlation'])

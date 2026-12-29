@@ -29,7 +29,8 @@ import numpy as np
 from pyscf import ao2mo, fci, lib, scf
 from pyscf.fci import rdm
 
-from electrolites._population import host
+from electrolites._ac0_active import CIBlocks, Contracted3
+from electrolites._population import array_module, host
 
 COMPONENTS = ('ia,jb', 'ia,jt', 'ia,tb', 'it,ju', 'ta,ub', 'it,uv',
               'ta,uv', 'ia,tu', 'it,ua')
@@ -53,7 +54,7 @@ def _es(spec, *ops):
 def double_commutator(h, g, d1, d2):
     """<[E_tu, [H, E_vw]]>, H = sum h E + 1/2 sum (pq|rs) e_pq,rs, from
     d1 = <E_pq> and d2 = <e_pq,rs> (all indices in one orbital space)."""
-    one = np.eye(h.shape[0])
+    one = array_module(h).eye(h.shape[0])
     # [H, E_vw] = sum_p h_pv E_pw - sum_q h_wq E_vq
     #             + sum (pv|rs) e_pw,rs - sum (wq|rs) e_vq,rs
     fock = h @ d1 + _es('pqrs,tqrs->pt', g, d2)
@@ -66,7 +67,7 @@ def double_commutator(h, g, d1, d2):
 
 
 def erpa_modes(ldc, occ, thresh=1e-4, null='drop', pairs=None,
-               unstable='raise'):
+               unstable='raise', xp=np):
     """Excitations sum Z_tu E_tu of the extended RPA with double
     commutators ``ldc`` = <[E_tu, [H, E_vw]]> in natural orbitals with
     occupations ``occ`` (0..2): (omega, Z[t, u, mode]).
@@ -89,6 +90,11 @@ def erpa_modes(ldc, occ, thresh=1e-4, null='drop', pairs=None,
         w, z = np.zeros(0), np.zeros((n, n, 0))
         return (w, z, 0) if unstable == 'drop' else (w, z)
     t, u = np.array(pairs).T
+    if null == 'drop':
+        # Prune before materializing four pair matrices. For many weakly
+        # occupied orbitals the retained subspace can be much smaller.
+        retain = occ[u] - occ[t] > thresh
+        t, u = t[retain], u[retain]
     l2 = [ldc[a[:, None], b[:, None], c[None], d[None]]
           for a, b, c, d in ((t, u, t, u), (u, t, t, u), (t, u, u, t),
                              (u, t, u, t))]
@@ -109,11 +115,11 @@ def erpa_modes(ldc, occ, thresh=1e-4, null='drop', pairs=None,
             slave.append(x)
             red.append(m[np.ix_(keep, keep)] + m[np.ix_(keep, nul)] @ x)
         mp, mm = red
-    else:
+    elif nul.any():
         mp, mm = mp[np.ix_(keep, keep)], mm[np.ix_(keep, keep)]
     s = 1 / np.sqrt(metric[keep])
-    w, x, y = _solve_erpa(s[:, None] * mp * s, s[:, None] * mm * s,
-                          unstable)
+    w, x, y = _solve_erpa(xp.asarray(s[:, None] * mp * s),
+                          xp.asarray(s[:, None] * mm * s), unstable)
     lost = len(s) - len(w)
     x, y = s[:, None] * x, s[:, None] * y
     a = np.zeros((len(t), len(w)))
@@ -133,16 +139,20 @@ def _solve_erpa(ap, am, unstable='raise'):
     n = len(ap)
     if n == 0:
         return np.zeros(0), np.zeros((0, 0)), np.zeros((0, 0))
-    e, v = np.linalg.eigh(am)
-    ep = np.linalg.eigvalsh(ap)
+    xp = array_module(am)
+    e, v = xp.linalg.eigh(am)
+    ep = xp.linalg.eigvalsh(ap)
     if e[0] > 1e-10 and ep[0] > 1e-10:
-        r = (v * np.sqrt(e)) @ v.T
-        w2, c = np.linalg.eigh(r @ ap @ r)
+        r = (v * xp.sqrt(e)) @ v.T
+        w2, c = xp.linalg.eigh(r @ ap @ r)
         if unstable == 'drop':
             w2, c = w2[w2 > MIN_OMEGA2], c[:, w2 > MIN_OMEGA2]
-        w = np.sqrt(w2)
-        x = r @ c / np.sqrt(2 * w)
-        return w, x, ap @ x / w
+        w = xp.sqrt(w2)
+        x = r @ c / xp.sqrt(2 * w)
+        return host(w), host(x), host(ap @ x / w)
+    # The indefinite problem needs the general real eigensolver, with
+    # signed normalization and degenerate subspaces handled as before.
+    ap, am = host(ap), host(am)
     w2, x = np.linalg.eig(am @ ap)
     scale = max(1., abs(w2).max())
     if unstable == 'drop':
@@ -183,25 +193,34 @@ def _singles_modes(h, g, d1, p2, p3, thresh):
     <E E E>.  |0> itself is not an excitation: with it, the energy
     expression would keep the Coulomb field of the active density."""
     n = h.shape[0]
-    # <E_ut (E_pw E_rs - d_wr E_ps)> is needed for [H, E_vw]
-    s = p2.transpose(1, 0, 2, 3)                       # <E_ut E_vw>
-    e2 = _es('utpwrs->tupwrs', p3)
-    e2 = e2 - _es('wr,utps->tupwrs', np.eye(n), p2)
+    xp = p3.xp if isinstance(p3, Contracted3) else np
+    h, g, d1 = (xp.asarray(x) for x in (h, g, d1))
+    s = xp.asarray(p2).transpose(1, 0, 2, 3)          # <E_ut E_vw>
     a = _es('pv,tupw->tuvw', h, s) - _es('wq,tuvq->tuvw', h, s)
-    a += _es('pvrs,tupwrs->tuvw', g, e2) - _es('wqrs,tuvqrs->tuvw', g, e2)
+    # <E_ut (E_pw E_rs - d_wr E_ps)> is needed for [H, E_vw]
+    if isinstance(p3, Contracted3):
+        a += p3.active
+        a -= _es('pvws,tups->tuvw', g, s)
+        a += _es('wqqs,tuvs->tuvw', g, s)
+    else:
+        e2 = _es('utpwrs->tupwrs', p3) - _es('wr,utps->tupwrs', np.eye(n), p2)
+        a += _es('pvrs,tupwrs->tuvw', g, e2) - _es('wqrs,tuvqrs->tuvw', g, e2)
     s, a = s.reshape(n * n, -1), a.reshape(n * n, -1)
-    s = s - np.outer(d1, d1)
+    s = s - xp.outer(d1, d1)
     w, z = _gen_eig(.5 * (a + a.T), .5 * (s + s.T), thresh)
     # sum_t E_tt is a number: use it to set <sum Z E> to zero
-    z -= np.outer(np.eye(n), d1.ravel() @ z) / np.trace(d1)
-    return w, z.reshape(n, n, -1)
+    z -= xp.outer(xp.eye(n), d1.ravel() @ z) / xp.trace(d1)
+    return host(w), host(z.reshape(n, n, -1))
 
 
 def _gen_eig(a, s, thresh):
     """a c = w s c in the range of the metric s above thresh."""
-    e, v = np.linalg.eigh(s)
-    x = v[:, e > thresh] / np.sqrt(e[e > thresh])
-    w, u = np.linalg.eigh(x.T @ a @ x)
+    xp = array_module(s)
+    e, v = xp.linalg.eigh(s)
+    x = v[:, e > thresh] / xp.sqrt(e[e > thresh])
+    if not x.shape[1]:
+        return e[:0], x
+    w, u = xp.linalg.eigh(x.T @ a @ x)
     return w, x @ u
 
 
@@ -209,10 +228,12 @@ class ActiveSpace:
     """Zeroth-order excitations that involve active orbitals.
 
     h : core-dressed one-electron integrals, g : (tu|vw), d1 = <E_tu>,
-    d2 = <e_tu,vw>, all in the natural orbitals; p3 = <E E E> (NEVPTS)."""
+    d2 = <e_tu,vw>, all in the natural orbitals; p3 = <E E E> or its
+    contracted form (NEVPTS)."""
 
     def __init__(self, h, g, d1, d2, p3=None, metric_thresh=1e-8,
-                 occ_thresh=1e-4, null='drop', negative='drop'):
+                 occ_thresh=1e-4, null='drop', negative='drop', xp=np,
+                 keep_commutator=False):
         n = len(h)
         one = np.eye(n)
         self.h, self.g, self.d1, self.d2, self.p3 = h, g, d1, d2, p3
@@ -229,16 +250,19 @@ class ActiveSpace:
         self.em, self.cm = _gen_eig(.5 * (km + km.T), d1, metric_thresh)
         self.tp = self.eta @ self.cp                   # <E_iw O>
         self.tm = d1 @ self.cm                         # <E_wa O>
+        self.ldc = None
         if p3 is None:
+            ldc = host(double_commutator(*(xp.asarray(x) for x in (h, g, d1, d2))))
             self.w, self.z, self.unstable = erpa_modes(
-                double_commutator(h, g, d1, d2), np.diag(d1), occ_thresh,
-                null, unstable='drop')
+                ldc, np.diag(d1), occ_thresh, null, unstable='drop', xp=xp)
+            if keep_commutator:
+                self.ldc = ldc
             self.t = _es('yvm,xv->xym', self.z, d1) \
                 - _es('uxm,uy->xym', self.z, d1)
         else:
             self.w, self.z = _singles_modes(h, g, d1, self.p2, p3,
                                             metric_thresh)
-            self.t = _es('xyuv,uvm->xym', self.p2, self.z)
+            self.t = host(_es('xyuv,uvm->xym', xp.asarray(self.p2), xp.asarray(self.z)))
         self.omitted = np.zeros(0)
         if negative not in ('drop', 'keep'):
             raise ValueError("negative must be 'drop' or 'keep'")
@@ -275,9 +299,12 @@ def _couple_vi(ac, xp, f, g, b):
         q = _es('iu,vt->ituv', f, eta) + _es('iuxy,vxyt->ituv', g, phi)
         q += _es('iwxu,wxvt->ituv', g, phi) - _es('iwvy,wuyt->ituv', g, phi)
         return q - .5 * _es('tv,iu->ituv', xp.eye(len(eta)), b)
-    d1, p2, p3 = (xp.asarray(x) for x in (ac.d1, ac.p2, ac.p3))
+    d1, p2 = xp.asarray(ac.d1), xp.asarray(ac.p2)
     q = 2 * _es('it,uv->ituv', f, d1) - _es('iw,twuv->ituv', f, p2)
-    q += 2 * _es('itxy,xyuv->ituv', g, p2) - _es('iwxy,xytwuv->ituv', g, p3)
+    q += 2 * _es('itxy,xyuv->ituv', g, p2)
+    if isinstance(ac.p3, Contracted3):
+        return q - ac.p3.core
+    q -= _es('iwxy,xytwuv->ituv', g, xp.asarray(ac.p3))
     return q
 
 
@@ -289,8 +316,12 @@ def _couple_vii(ac, xp, f, g, b):
         q = -_es('az,ut->atuz', f, d1) - _es('azxy,utxy->atuz', g, d2)
         q += _es('avxu,vtxz->atuz', g, d2) - _es('avzy,vtuy->atuz', g, d2)
         return q + .5 * _es('tu,az->atuz', xp.eye(len(d1)), b)
-    p2, p3 = xp.asarray(ac.p2), xp.asarray(ac.p3)
-    q = _es('av,vtuz->atuz', f, p2) + _es('avxy,vtxyuz->atuz', g, p3)
+    p2 = xp.asarray(ac.p2)
+    if isinstance(ac.p3, Contracted3):
+        # Commute E_vt past E_xy. The delta_tx term cancels the two-body
+        # correction below, leaving only the -delta_yv term.
+        return ac.p3.virtual + _es('ax,xtuz->atuz', f - _es('avxv->ax', g), p2)
+    q = _es('av,vtuz->atuz', f, p2) + _es('avxy,vtxyuz->atuz', g, xp.asarray(ac.p3))
     return q - _es('avty,vyuz->atuz', g, p2)
 
 
@@ -357,7 +388,7 @@ def _host_lmo(dfobj):
 
 # ------------------------------------------------------------- energies
 def _pair_energies(ac, xp, ei, ea, fca, fva, fcv, fcvs, eri, block=None,
-                   active_only=False):
+                   active_only=False, modes=None):
     """The nine components.  fca, fva, fcv: h + core mean field; fcvs: the
     full Fock matrix (core, virtual).  active_only: just the three with an
     active -> active excitation."""
@@ -378,7 +409,10 @@ def _pair_energies(ac, xp, ei, ea, fca, fva, fcv, fcvs, eri, block=None,
     def add(name, num, den):
         if num.size:
             dmin.append(float(abs(den).min()))
-            out[name] -= float((num / den).sum())
+            term = num / den
+            if modes is not None and name in ('it,uv', 'ta,uv', 'ia,tu'):
+                modes[name] = -host(term.sum(axis=(0, 1)))
+            out[name] -= float(term.sum())
 
     for i0 in range(0, 0 if active_only else nc, block):
         sl = slice(i0, min(nc, i0 + block))
@@ -477,9 +511,17 @@ def _reference(mc, root):
 class _Setup:
     """Orbitals, integrals and active-space data of one state."""
 
-    def __init__(self, mc, root, nfrozen, density_fit, auxbasis, backend):
+    def __init__(self, mc, root, nfrozen, density_fit, auxbasis, backend,
+                 active_algorithm='auto', workspace_mb=512, need_product3=False):
         mo, ci, self.e_ref = _reference(mc, root)
         ncore, n = mc.ncore, mc.ncas
+        if active_algorithm not in ('auto', 'direct', 'dense'):
+            raise ValueError("active_algorithm must be 'auto', 'direct' or 'dense'")
+        if not (isinstance(workspace_mb, (float, int, np.floating, np.integer))
+                and not isinstance(workspace_mb, bool)
+                and np.isfinite(workspace_mb) and workspace_mb > 0):
+            raise ValueError('workspace_mb must be a finite positive number')
+        self.workspace_mb = workspace_mb
         if not 0 <= nfrozen <= ncore:
             raise ValueError('nfrozen must lie between 0 and ncore')
         from pyscf.mcscf import df as mcdf
@@ -501,7 +543,14 @@ class _Setup:
         self.xp, self.backend, self.use_df = xp, backend, use_df
         nocc = ncore + n
         nelec = mc.nelecas
-        if n:
+        # On the host AC0 and AC0D only need PySCF's optimized 1-/2-RDMs.
+        # The direct path saves a six-index product for NEVPTS on both devices.
+        use_direct = active_algorithm == 'direct' or (
+            active_algorithm == 'auto' and n > 8 and (need_product3 or backend == 'gpu'))
+        self.direct = CIBlocks(xp, ci, n, nelec, workspace_mb) if n and use_direct else None
+        if self.direct is not None:
+            d1, d2 = self.direct.rdm12()
+        elif n:
             d1, d2 = fci.direct_spin1.make_rdm12(ci, n, nelec)
         else:
             d1, d2 = np.zeros((0, 0)), np.zeros((0,) * 4)
@@ -561,7 +610,10 @@ class _Setup:
         return _host_lmo(dfobj), lambda d: dfobj.get_jk(d, hermi=1)
 
     def product3(self):
-        """<E_pq E_rs E_tu> in the natural orbitals."""
+        """<E_pq E_rs E_tu> in the natural orbitals, or only its contractions."""
+        if self.direct is not None:
+            return self.direct.contracted3(self.rot, self.gact, self.eri('c', 'a', 'a', 'a'),
+                                            self.eri('v', 'a', 'a', 'a'))
         if self.backend == 'gpu':
             from electrolites.nevpt2_gpu import make_dm123_f3
             p3 = make_dm123_f3(self.ci, None, self.n, self.nelec,
@@ -578,10 +630,17 @@ def _classes(comp):
     return {k: sum(comp[x] for x in v) for k, v in NEVPT2_CLASSES.items()}
 
 
-def _state_energy(s, ac, active_only=False):
+def _state_energy(s, ac, active_only=False, modes=None):
+    block = None
+    if s.direct is not None:
+        # Several simultaneous four-index integral, numerator and
+        # denominator tiles. Keep the multipliers for both i and a loops.
+        nc, nv, n = len(s.ei), len(s.ea), s.n
+        stride = max(1, nc*nv*nv, nc*nv*n, n*nv*nv, nv*n*n)
+        block = max(1, int(s.workspace_mb * 2**20 / (8 * 6 * stride)))
     return _pair_energies(
         ac, s.xp, s.ei, s.ea, s.fock_core['ca'], s.fock_core['va'],
-        s.fock_core['cv'], s.fcv, s.eri, active_only=active_only)
+        s.fock_core['cv'], s.fcv, s.eri, block=block, active_only=active_only, modes=modes)
 
 
 def _sectors(ac):
@@ -589,7 +648,8 @@ def _sectors(ac):
     matrices, E_tu and E_ut taken together."""
     from scipy.sparse.csgraph import connected_components
     n = len(ac.h)
-    link = abs(double_commutator(ac.h, ac.g, ac.d1, ac.d2))
+    link = abs(ac.ldc if ac.ldc is not None else
+               double_commutator(ac.h, ac.g, ac.d1, ac.d2))
     link = (link + link.transpose(1, 0, 2, 3)).reshape(n * n, -1)
     link = link + link.T > 1e-5 * link.max(initial=0.)
     pair = np.arange(n * n).reshape(n, n)
@@ -597,31 +657,31 @@ def _sectors(ac):
     return connected_components(link)[1].reshape(n, n)
 
 
-def _upward_terms(mc, low, assign, options):
+def _upward_terms(mc, low, assign, s, ac, modes=None):
     """D terms of AC0D: for each root above ``low``, the part of the AC0
     energy of ``low`` that contains the active excitation to that root."""
-    s = _Setup(mc, low, *options[:4])
     out = {}
     if s.n == 0:
         return out
-    ac = ActiveSpace(s.fock_core['aa'], s.gact, s.d1, s.d2, None, *options[4:])
-    label = _sectors(ac)
-    w, z, t = ac.w, ac.z, ac.t
+    energies = [_reference(mc, k)[2] for k in range(len(mc.ci))]
+    targets = [int(k) for k in np.argsort(energies, kind='stable')
+               if energies[k] - energies[low] > SAME_ENERGY]
+    if not targets:
+        return out
+    if s.direct is not None:
+        trans = s.direct.transitions([_reference(mc, k)[1] for k in targets])
+    label, w, z = _sectors(ac), ac.w, ac.z
     order = np.argsort(w)
     mode = [label.ravel()[np.argmax(abs(z[..., m]))] for m in range(len(w))]
-    energies = [_reference(mc, k)[2] for k in range(len(mc.ci))]
     rank = {}
-    for high in np.argsort(energies, kind='stable'):
-        high = int(high)
+    for j, high in enumerate(targets):
         de = energies[high] - energies[low]
-        if de <= SAME_ENERGY:
-            continue
         row = {'root': low, 'reference_excitation': de, 'excitation': None,
                'weight': 0., 'correlation': 0.,
                'components': dict.fromkeys(COMPONENTS, 0.)}
         out[high] = row
         # <low|E_tu|high>; zero for another spin or a pure double excitation
-        g = fci.direct_spin1.trans_rdm1(
+        g = trans[j] if s.direct is not None else fci.direct_spin1.trans_rdm1(
             s.ci, _reference(mc, high)[1], s.n, s.nelec).T
         g = s.rot.T @ g @ s.rot
         part = np.bincount(label.ravel(), (g**2).ravel())
@@ -639,9 +699,11 @@ def _upward_terms(mc, low, assign, options):
             continue
         # a degenerate set enters with its average
         same = [m for m in allowed if abs(w[m] - w[allowed[k]]) < 1e-5]
-        ac.w, ac.z, ac.t = w[same], z[..., same], t[..., same]
-        comp = _state_energy(s, ac, True)[0]
-        row['components'] = {x: v / len(same) for x, v in comp.items()}
+        if modes is None:
+            modes = {}
+            _state_energy(s, ac, active_only=True, modes=modes)
+        for component, values in modes.items():
+            row['components'][component] = float(values[same].mean())
         row['correlation'] = sum(row['components'].values())
         row['excitation'] = float(w[same].mean())
         row['weight'] = float(c2[same].sum())
@@ -651,7 +713,7 @@ def _upward_terms(mc, low, assign, options):
 def analyze(mc, method='AC0', root=0, nfrozen=0, density_fit=None,
             auxbasis=None, backend=None, metric_thresh=1e-8,
             occ_thresh=1e-4, null='drop', negative='drop', assign='order',
-            _cache=None):
+            _cache=None, *, active_algorithm='auto', workspace_mb=512):
     """AC0, AC0D or NEVPTS energy of one state of a CASCI/CASSCF object.
 
     root : state of a multi-root or state-averaged reference; its own
@@ -659,6 +721,14 @@ def analyze(mc, method='AC0', root=0, nfrozen=0, density_fit=None,
     nfrozen : lowest core orbitals left uncorrelated.
     density_fit, auxbasis : None follows the reference.
     backend : 'cpu', 'gpu' or None (as the reference).
+    active_algorithm : 'direct' uses determinant tiles and contracts the
+        integrals before forming NEVPTS matrix elements. 'dense' keeps
+        the small-space 3-RDM algorithm. 'auto' selects direct above 8
+        active orbitals for NEVPTS or the GPU. CPU AC0 and AC0D continue
+        to use the optimized PySCF one- and two-particle matrices by default.
+    workspace_mb : target in MiB for direct determinant tiles and blocked
+        external pair sums. This excludes the CI vectors, integral cache,
+        rank-four products, active eigensolver and backend workspaces.
     metric_thresh : smallest metric eigenvalue kept (occupations 0 and 2
         have none).
     occ_thresh, null : see ``erpa_modes`` (AC0 only).  AC0 changes abruptly
@@ -681,47 +751,53 @@ def analyze(mc, method='AC0', root=0, nfrozen=0, density_fit=None,
         raise ValueError("method must be 'AC0', 'AC0D' or 'NEVPTS'")
     if assign not in ('order', 'overlap'):
         raise ValueError("assign must be 'order' or 'overlap'")
-    if name == 'AC0D':
-        if negative != 'drop':
-            raise ValueError("AC0D replaces the negative excitations; use "
-                             "negative='drop'")
-        out = analyze(mc, 'AC0', root, nfrozen, density_fit, auxbasis,
-                      backend, metric_thresh, occ_thresh, null)
-        options = (nfrozen, density_fit, auxbasis, backend, metric_thresh,
-                   occ_thresh, null)
-        cache = {} if _cache is None else _cache
-        out['transitions'] = []
-        for low in range(len(mc.ci) if isinstance(mc.ci, (list, tuple))
-                         else 1):
-            if _reference(mc, low)[2] < out['reference'] - SAME_ENERGY:
-                if low not in cache:
-                    cache[low] = _upward_terms(mc, low, assign, options)
-                if root in cache[low]:
-                    out['transitions'].append(cache[low][root])
-        comp = {k: v + sum(x['components'][k] for x in out['transitions'])
-                for k, v in out['components'].items()}
-        corr = sum(comp.values())
-        out.update(method=name, components=comp, correlation=corr,
-                   total=out['reference'] + corr, classes=_classes(comp))
-        return out
-    s = _Setup(mc, root, nfrozen, density_fit, auxbasis, backend)
-    p3 = s.product3() if name == 'NEVPTS' and s.n else None
-    ac = ActiveSpace(s.fock_core['aa'], s.gact, s.d1, s.d2, p3,
-                     metric_thresh, occ_thresh, null, negative)
-    comp, dmin, grad = _state_energy(s, ac)
-    corr = sum(comp.values())
+    if name == 'AC0D' and negative != 'drop':
+        raise ValueError("AC0D replaces the negative excitations; use negative='drop'")
+
+    def prepare(k):
+        state = _Setup(mc, k, nfrozen, density_fit, auxbasis, backend,
+                       active_algorithm, workspace_mb, need_product3=name == 'NEVPTS')
+        p3 = state.product3() if name == 'NEVPTS' and state.n else None
+        ac = ActiveSpace(state.fock_core['aa'], state.gact, state.d1, state.d2, p3,
+                         metric_thresh, occ_thresh, null, negative,
+                         xp=state.xp if state.direct is not None else np,
+                         keep_commutator=name == 'AC0D')
+        return state, ac
+
+    s, ac = prepare(root)
+    save = name == 'AC0D' and _cache is not None and isinstance(mc.ci, (list, tuple))
+    modes = {} if save else None
+    comp, dmin, grad = _state_energy(s, ac, modes=modes)
     n = s.occ[(s.occ > occ_thresh) & (s.occ < 2 - occ_thresh)]
     equal = int((abs(n[:, None] - n) <= occ_thresh).sum() - len(n)) // 2
-    return {'method': name, 'root': root, 'reference': s.e_ref,
-            'correlation': corr, 'total': s.e_ref + corr,
-            'components': comp,
-            'classes': _classes(comp),
+    out = {'method': name, 'root': root, 'reference': s.e_ref,
+            'active_algorithm': 'direct' if s.direct is not None else 'dense',
             'occupations': s.occ, 'equal_occupations': equal,
             'active_excitations': ac.w,
             'omitted_excitations': ac.omitted,
             'unstable_excitations': ac.unstable,
             'brillouin': grad, 'min_abs_denominator': dmin, 'density_fit': s.use_df,
             'backend': s.backend}
+    if save and root not in _cache:
+        _cache[root] = _upward_terms(mc, root, assign, s, ac, modes)
+    if s.direct is not None:
+        out['active_tile_columns'] = s.direct.peak_columns
+    if name == 'AC0D':
+        del s, ac
+        cache = {} if _cache is None else _cache
+        out['transitions'] = []
+        for low in range(len(mc.ci) if isinstance(mc.ci, (list, tuple)) else 1):
+            if _reference(mc, low)[2] < out['reference'] - SAME_ENERGY:
+                if low not in cache:
+                    cache[low] = _upward_terms(mc, low, assign, *prepare(low))
+                if root in cache[low]:
+                    out['transitions'].append(cache[low][root])
+        comp = {k: v + sum(x['components'][k] for x in out['transitions'])
+                for k, v in comp.items()}
+    corr = sum(comp.values())
+    out.update(components=comp, classes=_classes(comp), correlation=corr,
+               total=out['reference'] + corr)
+    return out
 
 
 def spectrum(mc, method='AC0', roots=None, **kwargs):
@@ -729,9 +805,19 @@ def spectrum(mc, method='AC0', roots=None, **kwargs):
     first one in ``roots`` (default: all states of the reference)."""
     if roots is None:
         roots = range(len(mc.ci) if isinstance(mc.ci, (list, tuple)) else 1)
-    cache = {}                           # AC0D: terms of each lower root
-    rows = [analyze(mc, method, root=r, _cache=cache, **kwargs)
-            for r in roots]
+    roots = list(roots)
+    if not roots:
+        raise ValueError('spectrum needs at least one root')
+    if method.upper() == 'AC0D' and len(roots) > 1:
+        # Lower roots supply mode-resolved terms to higher ones. Solve in
+        # energy order even for unsorted state averages, report in input order.
+        cache = {}
+        ordered = sorted(set(roots), key=lambda r: _reference(mc, r)[2])
+        states = {r: analyze(mc, method, root=r, _cache=cache, **kwargs)
+                  for r in ordered}
+        rows = [states[r] for r in roots]
+    else:
+        rows = [analyze(mc, method, root=r, **kwargs) for r in roots]
     out = {'states': rows}
     for key, name in (('reference', 'reference_excitation'),
                       ('total', 'excitation')):

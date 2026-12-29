@@ -37,6 +37,8 @@ full = ac0.adiabatic_connection(mc)           # small systems only
 | `nfrozen` | Lowest core orbitals left uncorrelated |
 | `density_fit`, `auxbasis` | `None` follows the reference. A fitted run uses the fit in every integral, the Fock matrix included |
 | `backend` | `'cpu'`, `'gpu'` or `None` (GPU for a `casscf_gpu` reference) |
+| `active_algorithm` | `'auto'`, `'dense'` or `'direct'`. Above eight active orbitals the default is direct for NEVPTS or GPU calculations |
+| `workspace_mb` | Target in MiB for direct determinant tiles and external pair blocks (512 by default). See [memory limits](M4_AC0_LARGE.md) |
 | `metric_thresh` | Smallest metric eigenvalue kept, default 1e-8 |
 | `occ_thresh`, `null` | Treatment of equal natural occupations in AC0, see below |
 | `assign` | AC0D: `'order'` (default) or `'overlap'`, see below |
@@ -52,6 +54,7 @@ full = ac0.adiabatic_connection(mc)           # small systems only
 | `unstable_excitations` | Number of active excitations left out because $\omega^2<10^{-6}$ Eh² |
 | `transitions` | AC0D: the term of each lower root |
 | `min_abs_denominator` | Smallest absolute energy denominator |
+| `active_algorithm`, `active_tile_columns` | Algorithm used, and largest determinant tile when direct |
 
 ## Definition
 
@@ -304,19 +307,22 @@ wave functions are refused. There are no gradients, properties, level
 shifts or couplings between states.
 
 With exact integrals $(ip\vert jq)$ over all occupied and all orbitals is
-held in host memory. On the GPU only the contractions are accelerated in
-that case. With density fitting the cost is dominated by the MP2-like
-`ia,jb` term. The active work scales as the sixth power of the number of
-active orbitals in storage. AC0 diagonalizes a matrix over orbital pairs.
-NEVPTS adds the three-particle RDM.
+held in host memory. Density fitting replaces this array by factors.
+The GPU accelerates the direct determinant contractions, orbital-pair
+contractions and Hermitian active eigensolvers. Both methods diagonalize
+matrices over orbital pairs. Dense NEVPTS also constructs a six-index
+product of three excitation operators. [Direct NEVPTS](M4_AC0_LARGE.md)
+computes the required contractions without storing that product. It has
+been tested at CAS(16,16) and CAS(2,50), among other cases.
 
 Benzene CAS(6,6)/def2-TZVP (222 functions, fitted, 6 frozen core orbitals)
 takes about 1 s for either method on a shared CPU node, and 0.05 s on one
 A100 when the fitted integrals of the GPU CASSCF are reused. GPU and CPU
 energies agree to 1e-8 Eh in this case.
 
-Not tested: AC0D for molecules without symmetry beyond small ones, active spaces above eight orbitals, heavy elements with a
-scalar relativistic Hamiltonian, and potential energy curves.
+Further validation is needed for AC0D in large asymmetric molecules,
+heavy elements with a scalar relativistic Hamiltonian, and potential
+energy curves.
 
 ## Sources
 
