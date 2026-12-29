@@ -267,6 +267,11 @@ register('nevpt2', 'nevpt2_gpu',
 register('caspt2', 'caspt2_gpu',
          doc='[R2/R3] FIC-CASPT2 (real/imaginary/IPEA shifts, DF or exact) on '
              'the GPU (caspt2_gpu.CASPT2), ORCA-validated')
+register('cas_srdft', 'cas_srdft',
+         doc='[H11, M4] Variational long-range CASSCF with short-range DFT, '
+             'state-specific and state-averaged energies and nuclear gradients.')
+register('ct_mcpdft', 'ct_mcpdft',
+         doc='[H11, M4] Complex-translated MC-PDFT energies and linearized CI energies.')
 register('fic_nevpt', 'fic_nevpt',
          doc='[H06, M5] FIC-NEVPT3, 4(SD) and higher SD orders with normalized '
              'expectations and frozen-reference one-electron derivatives')
