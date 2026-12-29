@@ -126,9 +126,10 @@ def test_rotations_and_canonical_limit(basis):
         e, _ = mrpt2_ref.solve(*ref.build("dyall"), coupled=False,
                                scaled=False, thresh=1e-6)
     else:
-        # The 13-orbital determinant matrix is too large. Compare the same
-        # full space before and after rotation, and independently on a GPU.
-        e = dlpno_nevpt2(mc, localize=False, **FULL).e_corr
+        # Avoid the full 13-orbital determinant matrix. Use the independent
+        # untruncated FIC contraction on the original canonical orbitals.
+        from electrolites.fic_nevpt import fic_nevpt
+        e = fic_nevpt(mc, order=2).e_corr
     mc.canonicalization = False
     mo = mc.mo_coeff.copy()
     rng = np.random.default_rng(4)
