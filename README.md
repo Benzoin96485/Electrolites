@@ -370,6 +370,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | UNO, UCO and QRO orbitals. AVAS that keeps the SOMOs and reports boundary weights, and active-space tracking across geometries | `enable('active_space')` [E] | 0.64 s on a 515-AO Cu complex |
 | [AC0, AC0D and NEVPTS](docs/M4_AC0.md) | `ac0` [E] | CASSCF/CASCI energies for any spin and selected roots, frozen core, exact or fitted integrals, CPU or GPU |
 | [CASSCF linear response](docs/M4_MCRPA.md) (MC-RPA, MC-TDA) | `mcrpa.run(mc, nstates=5)`, `mcrpa.polarizability(mc, omega)` [E] | Excitation energies, strengths, transition orbitals, core window and dynamic polarizabilities on CPU or GPU |
+| [DCD-CAS(2) analytic gradients, relaxed densities and dipoles](docs/M5_DCDCAS_GRADIENTS.md) | `dcdcas_grad.response(mc)`, `dcdcas_grad.gradient(mc)` [E] | Isolated lowest root, exact CASSCF, state-specific or fixed weights in one spin sector. CPU or GPU response |
 | [DCD-CAS(2)](docs/M5_DCDCAS.md) | `dcdcas` [E] | Energies, SOC, D, g and hyperfine tensors, small active spaces |
 | [CAS-srDFT and ct-MC-PDFT](docs/M4_CAS_SRDFT.md) | `cas_srdft, ct_mcpdft` [E] | State-specific and state-averaged energies |
 | [NEVPT2 densities](docs/M4_NEVPT2_DENSITY.md) | `nevpt2_density` [E] | Unrelaxed FIC and SC densities and natural orbitals |

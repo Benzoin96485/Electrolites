@@ -270,6 +270,11 @@ register('caspt2', 'caspt2_gpu',
 register('fic_nevpt', 'fic_nevpt',
          doc='[H06, M5] FIC-NEVPT3, 4(SD) and higher SD orders with normalized '
              'expectations and frozen-reference one-electron derivatives')
+register('dcdcas', 'dcdcas',
+         doc='[H10, M5] Dynamic-correlation-dressed CAS(2) energies and state mixing.')
+register('dcdcas_grad', 'dcdcas_grad',
+         doc='[H10, M5] Analytic nuclear gradients, relaxed densities and dipoles of '
+             'the isolated lowest DCD-CAS(2) spin-block root on CPU or GPU.')
 register('fic_nevpt2', 'fic_nevpt2_gpu',
          doc='[R1] FIC- (= PC-) and SC-NEVPT2 on the FIC engine '
              '(fic_nevpt2_gpu.FICNEVPT2), ORCA-validated')
