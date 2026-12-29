@@ -281,7 +281,7 @@ def _check_block(label, e, vectors, conv, residual, tolerance):
         raise RuntimeError(f'UADC {label} did not converge. Residuals {cp.asnumpy(residual)}')
 
 
-def _solve(adc, mod, eris, nroots, guess):
+def _solve(adc, mod, eris, nroots, guess, projection=None):
     imds = mod.get_imds(adc, eris)
     diag = mod.get_diag(adc, imds, eris)
     sigma = mod.matvec(adc, imds, eris)
@@ -296,11 +296,19 @@ def _solve(adc, mod, eris, nroots, guess):
     # Solve for sufficient roots of each spin before selecting the lowest
     # union. A global subspace could miss an entire sector or mix exactly
     # degenerate alpha/beta partners.
-    edges = np.cumsum((0, *blocks))
+    if projection is None:
+        edges = np.cumsum((0, *blocks))
+    else:
+        # Preserve full IP coordinates for sigma, properties and restarts.
+        # Only the projected rows participate in either spin eigensolve.
+        blocks = tuple(map(len, projection))
     results = []
     channels = []
     for label, sectors in (('alpha', (0, 2, 3)), ('beta', (1, 4, 5))):
-        idx = cp.concatenate([cp.arange(edges[k], edges[k+1]) for k in sectors])
+        if projection is None:
+            idx = cp.concatenate([cp.arange(edges[k], edges[k+1]) for k in sectors])
+        else:
+            idx = cp.asarray(np.concatenate([projection[k] for k in sectors]))
 
         def apply(v):
             whole = cp.zeros_like(diag)
@@ -388,6 +396,7 @@ class UADC(lib.StreamObject):
     """
 
     device = 'gpu'
+    ncvs = None
     max_space = 64
     max_cycle = 60
     conv_tol = 1.e-9
@@ -413,7 +422,7 @@ class UADC(lib.StreamObject):
         self.method, self.method_type = method, method_type
         self.compute_properties = compute_properties
         self.approx_trans_moments = approx_trans_moments
-        self.ncvs = self.with_df = None
+        self.with_df = None
         self._options()
 
         def pair(value, name):
@@ -449,11 +458,17 @@ class UADC(lib.StreamObject):
         """Frozen MO indices per spin. Construct a new solver to change them."""
         return self._frozen
 
+    def _ip_projection(self):
+        """Optional full IP indices per configuration block."""
+        if self.ncvs is not None:
+            raise NotImplementedError('use electrolites.uadc_cvs.CVSIP for core ionization')
+        return None
+
     def _options(self):
         if str(self.method).lower() != 'adc(2)' or str(self.method_type).lower() not in ('ip', 'ea', 'ee'):
             raise NotImplementedError('UADC supports adc(2) for ip, ea and ee')
-        if self.ncvs is not None or self.with_df is not None:
-            raise NotImplementedError('CVS and density fitting are unavailable for GPU UADC')
+        if self.with_df is not None:
+            raise NotImplementedError('density fitting is unavailable for GPU UADC')
         if not isinstance(self.compute_properties, (bool, np.bool_)) or (
                 self.approx_trans_moments is not None
                 and not isinstance(self.approx_trans_moments, (bool, np.bool_))):
@@ -483,8 +498,10 @@ class UADC(lib.StreamObject):
         self._options()
         kind = self.method_type.lower()
         dim = sum(_blocks(kind, self._nocc, self._nvir))
-        if not _integer(nroots) or not 1 <= nroots <= dim:
-            raise ValueError(f'nroots must be a positive integer no greater than {dim}')
+        projection = self._ip_projection()
+        available = dim if projection is None else sum(map(len, projection))
+        if not _integer(nroots) or not 1 <= nroots <= available:
+            raise ValueError(f'nroots must be a positive integer no greater than {available}')
         if eris is not None:
             raise NotImplementedError('UADC builds its own device MO integrals')
         if not self._scf.converged:
@@ -498,8 +515,10 @@ class UADC(lib.StreamObject):
             if guess.shape != (nroots, dim) or guess.dtype.kind not in 'fiu':
                 raise ValueError(f'guess needs {nroots} real vectors of length {dim}')
             guess = guess.astype(cp.float64, copy=False)
-            if not bool(cp.isfinite(guess).all()) or len(_orth(guess, None)) != nroots:
+            trial = guess if projection is None else guess[:, cp.asarray(np.concatenate(projection))]
+            if not bool(cp.isfinite(guess).all()) or len(_orth(trial, None)) != nroots:
                 raise ValueError('trial vectors must be finite and linearly independent')
+            del trial
 
         log = logger.new_logger(self)
         amp, modules = _equations()
@@ -533,7 +552,8 @@ class UADC(lib.StreamObject):
         if not np.isfinite(dev.e_corr):
             raise ArithmeticError('nonfinite UADC reference energy')
         mod = modules[kind]
-        dev.E, dev.U, conv, residual, labels = _solve(dev, mod, eris, int(nroots), guess)
+        dev.E, dev.U, conv, residual, labels = _solve(
+            dev, mod, eris, int(nroots), guess, projection)
         del eris
         self.conv, self.residual = cp.asnumpy(conv), cp.asnumpy(residual)
         dev.conv, dev.residual, dev.spin_channels = conv, residual, labels
