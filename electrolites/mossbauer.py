@@ -330,8 +330,8 @@ def gradients(mf, atoms=None, *, geometry=None, calibration=None, isotope=FE57, 
     EFG generally has neither derivative. d_doublet_mm_s gives the two
     ordered line slopes for a calibrated field-free spectrum. spin enables
     the spin contribution d_field_t (tesla/bohr). Use scalar_relativistic
-    in vacuum for DKH1/2, X2C or finite nuclei, with a calibration matching
-    the reference. See docs/M3_MOSSBAUER_GRAD.md.
+    for DKH1/2, X2C or finite nuclei in vacuum or equilibrium PCM. Match
+    the calibration to the reference. See docs/M3_MOSSBAUER_GRAD.md.
     """
     sites = _sites(mf.mol, atoms)
     if getattr(mf, 'with_x2c', None) is None and _nucleus(mf.mol, sites) != 'Point':
