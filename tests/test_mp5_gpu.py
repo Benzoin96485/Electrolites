@@ -57,3 +57,12 @@ def test_gpu_reference(name):
     b = mp5.kernel(mg, **opts)
     _compare(a, b)
     assert hasattr(mg.mo_coeff[0], "__cuda_array_interface__")
+
+
+@pytest.mark.parametrize("name,aux", [("nh2", None), ("lih", "cc-pvdz-ri")])
+def test_tiled_cuda(name, aux):
+    mf = _reference(name)
+    a = mp5.kernel(mf, auxbasis=aux, gradient=True)
+    b = mp5.kernel(mf, auxbasis=aux, gradient=True, backend="gpu", vvvv_block=2)
+    assert b.vvvv_block == 2
+    _compare(a, b)

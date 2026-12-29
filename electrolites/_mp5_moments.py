@@ -87,7 +87,7 @@ class Space:
                     (nocc if i.lower() == "o" else nvir)[int(i.isupper())] for i in key
                 )
 
-    def compute(self, xp, eps, integrals, density):
+    def compute(self, xp, eps, integrals, density, tiles=None):
         """Return MP2 through MP5 increments and optional integral derivatives."""
         eo = [e[:n] for n, e in zip(self.nocc, eps)]
         ev = [e[n:] for n, e in zip(self.nocc, eps)]
@@ -99,7 +99,7 @@ class Space:
         num = {k: xp.zeros(shape) for k, shape in self.shapes.items()}
 
         def apply(pair, bars=None, wrt="", energy=True):
-            return evaluate(xp, self.terms[pair], arrays, bars, wrt, energy)
+            return evaluate(xp, self.terms[pair], arrays, bars, wrt, energy, tiles)
 
         # <0|W|t> gives the source of first-order doubles.
         apply("t0", num, "t", False)

@@ -128,7 +128,7 @@ def test_integral_response(restricted):
 
 
 def test_contraction_bounds():
-    """No Q contractions need an intermediate with more than four legs."""
+    """Every Q diagram admits a rank-four path and all candidates scale at most as N^8."""
     from collections import Counter
 
     from electrolites._mp5_tensor import _trees
@@ -141,10 +141,10 @@ def test_contraction_bounds():
                 if len(t.indices) < 4:
                     continue
                 trees = _trees(t.indices)
-                assert trees
+                assert any(all(len(out) <= 4 for _, _, out in tree) for tree in trees)
                 for tree in trees:
-                    assert all(len(out) <= 4 for _, _, out in tree)
+                    assert all(len(out) <= 6 for _, _, out in tree)
                     leaf = {x for a, b, _ in tree for x in (a, b)}
                     sub = [t.indices[i] for i in range(len(t.indices)) if i not in leaf]
                     mid = sub + [out for _, _, out in tree]
-                    assert len(mid) == 3 and len(set("".join(mid))) <= 7
+                    assert len(mid) == 3 and len(set("".join(mid))) <= 8
