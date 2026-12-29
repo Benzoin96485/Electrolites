@@ -26,11 +26,11 @@ def _compare(reference, current, ao_overlap):
     match = le.track(reference, current)
     a, b = current, reference
     r = a.space.expand(a.right)
-    l = a.space.expand(a.left)
+    left = a.space.expand(a.left)
     p = b.space.expand(b.right)
     q = b.space.expand(b.left)
     overlaps = []
-    for x, y in [(r, p), (l, q)]:
+    for x, y in [(r, p), (left, q)]:
         overlap = y@x.T
         overlap /= np.linalg.norm(y, axis=1)[:, None]
         overlap /= np.linalg.norm(x, axis=1)[None, :]

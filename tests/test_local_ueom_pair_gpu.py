@@ -4,8 +4,11 @@ from numpy.testing import assert_allclose
 import pytest
 
 from electrolites import local_ueom as le, local_ueom_pair as pair
-from test_local_eom_gpu import mf
+import test_local_eom_gpu
 from test_local_ueom import AUX, NH2, _mf
+
+# Reuse the module-scoped pytest fixtures.
+mf = test_local_eom_gpu.mf
 
 
 @pytest.fixture(scope='module')

@@ -8,10 +8,16 @@ import pytest
 from scipy.linalg import null_space
 
 from electrolites import local_eom as le, local_ee_pair as ee, local_eom_pair as pair
-from test_local_eom import water
-from test_local_eom_pair import _random_space, solver
+import test_local_eom
+import test_local_eom_pair
+from test_local_eom_pair import _random_space
 from test_local_steom_pair import _exact
-from test_steom import fock_space
+import test_steom
+
+# Reuse the module-scoped pytest fixtures.
+water = test_local_eom.water
+solver = test_local_eom_pair.solver
+fock_space = test_steom.fock_space
 
 
 def _fock_matrix(ref, space, full):

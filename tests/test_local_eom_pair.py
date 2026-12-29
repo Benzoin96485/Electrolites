@@ -5,7 +5,11 @@ import pytest
 
 from electrolites import local_eom as le, local_eom_pair as pair, local_eom_ri as ri
 from electrolites._local_eom_space import _rotate
-from test_local_eom import water, _dlpno
+import test_local_eom
+from test_local_eom import _dlpno
+
+# Reuse the module-scoped pytest fixtures.
+water = test_local_eom.water
 
 
 @pytest.fixture(scope='module')

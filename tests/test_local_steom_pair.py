@@ -9,10 +9,19 @@ from pyscf.cc import dfccsd
 from electrolites import local_eom as le, local_eom_pair as pair
 from electrolites import local_steom as local, local_steom_pair as neutral, steom
 from electrolites._local_eom_pno import _reference_ov
-from test_local_eom import water, _dlpno
-from test_local_eom_pair import solver, refs, _random_space
+import test_local_eom
+from test_local_eom import _dlpno
+import test_local_eom_pair
+from test_local_eom_pair import _random_space
 from test_local_steom import _terms
-from test_steom import fock_space, normal_exponential
+import test_steom
+from test_steom import normal_exponential
+
+# Reuse the module-scoped pytest fixtures.
+water = test_local_eom.water
+solver = test_local_eom_pair.solver
+refs = test_local_eom_pair.refs
+fock_space = test_steom.fock_space
 
 
 def _exact(c):

@@ -11,8 +11,13 @@ import pytest
 from benchmarks import local_ueom_ri
 from electrolites import local_ueom as le, local_ueom_ri as ri
 from electrolites._local_ueom_ri_residual import _parts
-from test_local_eom import water
-from test_local_ueom import AUX, NH2, _mf, _reference, h5
+import test_local_eom
+import test_local_ueom
+from test_local_ueom import AUX, NH2, _mf, _reference
+
+# Reuse the module-scoped pytest fixtures.
+water = test_local_eom.water
+h5 = test_local_ueom.h5
 
 
 @pytest.fixture(scope='module')

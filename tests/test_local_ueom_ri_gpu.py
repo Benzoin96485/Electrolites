@@ -5,8 +5,11 @@ import pytest
 from pyscf.cc.dfuccsd import DFUCCSD as Host
 
 from electrolites import local_ueom as le, local_ueom_ri as ri
-from test_local_eom_gpu import mf
+import test_local_eom_gpu
 from test_local_ueom import AUX, NH2, _mf
+
+# Reuse the module-scoped pytest fixtures.
+mf = test_local_eom_gpu.mf
 
 
 @pytest.fixture(scope='module')

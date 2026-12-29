@@ -11,7 +11,11 @@ from pyscf.cc import dfccsd, dfuccsd
 from electrolites import local_eom, local_ueom, multilevel_eom as ml
 from electrolites._local_eom_space import _rotate
 from electrolites.dlpno.reference_cpu import CPUDLPNO, CPUUDLPNO
-from test_local_eom import _rotation, h4
+import test_local_eom
+from test_local_eom import _rotation
+
+# Reuse the module-scoped pytest fixtures.
+h4 = test_local_eom.h4
 
 
 AUX = 'def2-svp-ri'

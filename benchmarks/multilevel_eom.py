@@ -194,7 +194,7 @@ def dense_ip():
 def inputs():
     """ORCA 7 single-process controls. Each case has a fresh directory."""
     n = 'NormalPNOFragInter {1 1}'
-    l = 'LoosePNOFragInter {1 2}'
+    loose = 'LoosePNOFragInter {1 2}'
     a = 'LoosePNOFragInter {1 1}'
     h = 'HFFragInter {2 2}'
     alias = 'HFFragmentInteraction {2 2}'
@@ -202,21 +202,21 @@ def inputs():
         for label, commands in {
             'normal': [],
             'uniform': [n+' {1 2} {2 2}'],
-            'loose': [n, l+' {2 2}'],
-            'loose_other': ['NormalPNOFragInter {2 2}', l+' {1 1}'],
-            'hf_other': ['NormalPNOFragInter {2 2}', l, 'HFFragInter {1 1}'],
+            'loose': [n, loose+' {2 2}'],
+            'loose_other': ['NormalPNOFragInter {2 2}', loose+' {1 1}'],
+            'hf_other': ['NormalPNOFragInter {2 2}', loose, 'HFFragInter {1 1}'],
             'tight': ['TightPNOFragInter {1 1}', 'NormalPNOFragInter {1 2}',
                       'LoosePNOFragInter {2 2}'],
             'tightpair': ['LoosePNOTightPairFragInter {1 2} {2 2}'],
-            'hf': [n, l, h],
-            'hf_loose2': [n, l, alias],
-            'mp2': [n, l, 'MP2FragInter {2 2}'],
+            'hf': [n, loose, h],
+            'hf_loose2': [n, loose, alias],
+            'mp2': [n, loose, 'MP2FragInter {2 2}'],
             'hf_default': [n, h],
             'hf_loose1': [a, h],
             'hf_contacts': ['HFFragInter {1 2} {2 2}'],
             'duplicate': [n, a, alias],
             'duplicate_reverse': [a, n, h],
-            'singles': [n, l+' {2 2}']
+            'singles': [n, loose+' {2 2}']
         }.items():
             if (sec == 'EA') != (label == 'singles'):
                 commands.append('TCutPNOSingles 1e-12')
@@ -225,10 +225,10 @@ def inputs():
         for label, commands in {
             'normal': [],
             'uniform': ['NormalPNOFragInter {2 2} {1 2} {1 1}'],
-            'loose': ['NormalPNOFragInter {2 2}', l+' {1 1}'],
-            'loose_other': [n, l+' {2 2}'],
-            'hf_other': [n, l, h],
-            'hf': ['NormalPNOFragInter {2 2}', l, 'HFFragInter {1 1}'],
+            'loose': ['NormalPNOFragInter {2 2}', loose+' {1 1}'],
+            'loose_other': [n, loose+' {2 2}'],
+            'hf_other': [n, loose, h],
+            'hf': ['NormalPNOFragInter {2 2}', loose, 'HFFragInter {1 1}'],
             'tight': ['TightPNOFragInter {2 2}', 'NormalPNOFragInter {1 2}', a]
         }.items():
             commands.extend(['Do'+spin.title()+' true', 'DoDyson false'])

@@ -68,9 +68,9 @@ class Dressed:
         t = self.t = u.T @ factors.t1
         d = self.d = np.ascontiguousarray(_rotate(factors.t2, u))
         b = factors.b
-        oo = self.oo = u.T @ b[:, :n, :n] @ u
+        self.oo = u.T @ b[:, :n, :n] @ u
         ov = self.ov = u.T @ b[:, :n, n:]
-        vv = self.vv = b[:, n:, n:]
+        self.vv = b[:, n:, n:]
         fock = factors.fock
         # g[klcd] = (kc|ld). Use contiguous spin combinations for GEMMs.
         g = self.g = _pair(ov, ov).transpose(0, 2, 1, 3)

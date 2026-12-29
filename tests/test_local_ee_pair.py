@@ -11,10 +11,18 @@ from scipy.linalg import expm
 
 from electrolites import bt_eom as bt, local_eom as le
 from electrolites import local_eom_pair as pair, local_ee_pair as ee
-from test_local_eom import water, _dlpno
-from test_local_eom_pair import _random_space, solver, refs
+import test_local_eom
+from test_local_eom import _dlpno
+import test_local_eom_pair
+from test_local_eom_pair import _random_space
 from test_local_steom_pair import _exact
-from test_steom import fock_space
+import test_steom
+
+# Reuse the module-scoped pytest fixtures.
+water = test_local_eom.water
+solver = test_local_eom_pair.solver
+refs = test_local_eom_pair.refs
+fock_space = test_steom.fock_space
 
 
 def _model(c, scale, a, hbar):

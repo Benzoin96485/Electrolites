@@ -4,8 +4,11 @@ from numpy.testing import assert_allclose, assert_array_equal
 import pytest
 
 from electrolites import multilevel_eom as ml
-from test_local_eom_gpu import mf
+import test_local_eom_gpu
 from test_multilevel_eom import AUX, MIX, _solver, _source, _spins
+
+# Reuse the module-scoped pytest fixtures.
+mf = test_local_eom_gpu.mf
 
 
 @pytest.fixture(params=[0, 1], scope='module')

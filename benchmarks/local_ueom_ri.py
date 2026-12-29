@@ -144,7 +144,7 @@ def _measure(c, space, x, local, control=None):
             p = le.Problem(c, space.sector) if control is None else control
         if trace:
             report['setup_s'] = round(perf_counter()-start, 6)
-        z = np.stack([p.action(space, x, left=l) for l in (False, True)])
+        z = np.stack([p.action(space, x, left=left) for left in (False, True)])
         if trace:
             report['retained'], report['peak'] = tracemalloc.get_traced_memory()
     finally:

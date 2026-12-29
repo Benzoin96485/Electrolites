@@ -183,8 +183,8 @@ class PairDressed(Dressed):
         a = self.g[i].copy()
         b = _pair(self.oo[:, :, i], self.vv)
         row = self.d[i]
-        for l in self._partners(i):
-            d, g = row[l], self.g[l]
+        for partner in self._partners(i):
+            d, g = row[partner], self.g[partner]
             a += (2*d-d.T) @ g - d @ g.swapaxes(1, 2)
             b -= d.T @ g.swapaxes(1, 2)
         return a, b
@@ -195,10 +195,10 @@ class PairDressed(Dressed):
         b = _pair(self.oo[:, k], self.vv)
         for i in range(len(a)):
             row = self.d[i]
-            for l in self._partners(i):
-                d = row[l]
-                a[i] += (2*d-d.T) @ g[l].T - d @ g[l]
-                b[i] -= d.T @ g[l]
+            for partner in self._partners(i):
+                d = row[partner]
+                a[i] += (2*d-d.T) @ g[partner].T - d @ g[partner]
+                b[i] -= d.T @ g[partner]
         return a, b
 
     def _apply_g(self, x, swap=False):

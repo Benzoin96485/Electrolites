@@ -104,8 +104,8 @@ class Dressed:
                     sl = slice(first, first+recycle_tile)
                     c[sl] -= a.T @ ov[s][sl]
             # Store the vo block with its occupied index first.
-            l = ov[s] + (c @ a.T).swapaxes(1, 2) - oo[s].swapaxes(1, 2) @ a
-            j = l.copy()
+            dressed = ov[s] + (c @ a.T).swapaxes(1, 2) - oo[s].swapaxes(1, 2) @ a
+            j = dressed.copy()
             for w in (0, 1):
                 g, d = self.g(s, w), self.d(s, w)
                 weight = .5 if s == w else 1.
@@ -118,7 +118,7 @@ class Dressed:
             self.fv.append(fv - a.T @ fov)
             self.c.append(c)
             self.z.append(z)
-            self.l.append(l)
+            self.l.append(dressed)
             self.j.append(j)
 
     def d(self, s, t):
@@ -146,8 +146,8 @@ class Dressed:
         g, d = (self.d, self.g) if left else (self.g, self.d)
         if exchange:
             return contract('mnfe,nfa->mae', g(x, y), d(x, y)[i])
-        ov, l = (self.l, self.ov) if left else (self.ov, self.l)
-        a = _pair(ov[x], l[y][:, i]).swapaxes(1, 2)
+        ov, dressed = (self.l, self.ov) if left else (self.ov, self.l)
+        a = _pair(ov[x], dressed[y][:, i]).swapaxes(1, 2)
         for r in (0, 1):
             a += contract('mnef,naf->mae', g(x, r), d(y, r)[i])
         return a
@@ -223,8 +223,8 @@ class Dressed:
 
     def direct_strip(self, x, y, rows, left, tile):
         """Direct W links with one shared hole and a free target hole."""
-        ov, l = (self.l, self.ov) if left else (self.ov, self.l)
-        a = contract('rP,Pia->ria', contract('rme,Pme->rP', rows, ov[x]), l[y])
+        ov, dressed = (self.l, self.ov) if left else (self.ov, self.l)
+        a = contract('rP,Pia->ria', contract('rme,Pme->rP', rows, ov[x]), dressed[y])
         for r in (0, 1):
             u = self._strip(x, r, rows, left, tile)
             a += self._strip(r, y, u, not left, tile)

@@ -5,7 +5,11 @@ import pytest
 
 from electrolites import local_eom as le, local_eom_pair as pair
 from electrolites import local_steom as local, local_steom_pair as neutral
-from test_local_eom_pair_gpu import mf, solver
+import test_local_eom_pair_gpu
+
+# Reuse the module-scoped pytest fixtures.
+mf = test_local_eom_pair_gpu.mf
+solver = test_local_eom_pair_gpu.solver
 
 
 @pytest.mark.parametrize('missing', ['zero', 'mp2'])
