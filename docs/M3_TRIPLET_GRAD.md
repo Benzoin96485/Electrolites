@@ -5,7 +5,7 @@ of the total energy of an isolated triplet reached from a closed-shell
 RHF or RKS reference. It includes the reference energy, nuclear repulsion,
 response of the orbitals and, by default, motion of KS grid points and
 weights. The implementation also supplies the relaxed densities used by
-[excited-state populations](M3_EXCITED_POPULATION.md).
+[excited-state populations](M3_EXCITED_POPULATION.md) in vacuum.
 
 ## Usage
 
@@ -60,14 +60,17 @@ points and weights fixed, for comparison with fixed-grid implementations.
 
 The implementation uses conventional integrals, real spherical Gaussian
 orbitals, all electrons, integer occupations, all occupied and virtual
-orbitals, and a nonrelativistic molecule in vacuum. The supported XC forms
+orbitals, and a nonrelativistic molecule in vacuum or
+[LR-C-PCM](M3_TRIPLET_CPCM.md). The supported XC forms
 are LDA, GGA, kinetic-energy-density meta-GGA and hybrids, including
 long-range exchange, with derivatives through third order. Tests include
 LDA/VWN, PBE, PBE0, ωB97X and TPSS. Nonlocal correlation, Laplacians,
-density fitting, frozen orbitals, solvents, ECPs, X2C and unrestricted
+density fitting, frozen orbitals, other solvents, ECPs, X2C and unrestricted
 references are outside this scope. Moving quadrature requires the native
 atomic grid metadata. Discrete changes of pruning are not differentiated.
 
+For full-response triplets in solution, use the same `triplet_grad`
+interface with a converged LR-C-PCM reference. It also accepts TDA.
 For restricted TDA with [LR-C-PCM](M3_TDA_CPCM.md), use
 `tda_hessian.gradient(td, state)` for either spin sector on CPU or GPU.
 That path includes [range-separated hybrids and kinetic-energy-density
@@ -129,8 +132,11 @@ The external comparison uses PySCF level 3, which is a different grid.
 The H₂S discrepancy persists with a tighter SCF. The table below uses
 the tighter ORCA input and total energies in `h2s_rhf_rpa_fd`.
 It compares the same state at two symmetric displacements. The test uses
-both ORCA energy differences as independent references. The cause of
-the printed analytic discrepancy inside ORCA is unknown.
+both ORCA energy differences as independent references. The
+[higher-root audit](M3_TRIPLET_CPCM_ORCA.md) now reproduces the sign
+and magnitude from the coefficient of the excitation energy in the
+overlap derivative. It also tests the prediction on T₄ in two systems.
+The internal cause remains unverified.
 
 | Component (Eh/bohr) | ORCA analytic | ORCA ±0.0002 bohr | ORCA ±0.0001 bohr | Electrolites analytic |
 |---|---:|---:|---:|---:|

@@ -1,11 +1,11 @@
-"""Spin-adapted triplet TDA and TDHF/TDDFT gradients on CPU or GPU.
+"""Spin-adapted triplet TDA and TDHF/TDDFT gradients in vacuum and LR-C-PCM.
 
 Use analyze(td, state=1) on a converged restricted triplet response.
 By default, the KS quadrature moves with the nuclei. Atomic units.
 """
 import numpy as np
 
-from . import _td_grid, _td_response
+from . import _td_grid, _td_reference, _td_response
 from ._nuclear_response import _origin
 from ._population import array_module, host
 
@@ -63,18 +63,38 @@ def analyze(td, state=1, *, grid_response=True, block_size=4096, tol=1e-10,
     E(SCF) + excitation energy and includes nuclear repulsion. Set
     grid_response=False to hold both points and weights fixed. The
     density matrices stay on the SCF backend. Gradients are NumPy arrays.
+
+    For LR-C-PCM the cavity follows the nuclei in both dielectric regimes.
+    The explicit solvent terms are included in the gradient and reported
+    in cpcm. The workspace estimate is checked against the SCF max_memory.
     """
     if getattr(td, 'singlet', None):
         raise NotImplementedError('triplet gradients require td.singlet=False')
     if not isinstance(grid_response, (bool, np.bool_)):
         raise ValueError('grid_response must be boolean')
-    r = _td_response.solve(td, state, block_size=block_size, tol=tol,
-                           max_cycle=max_cycle, root_tol=root_tol)
-    grad, grid = _contract(td, r, block_size, grid_response)
-    return dict(gradient=grad, grid_gradient=grid, density=r.ground+r.difference,
-                difference=r.difference, state=int(state), energy=float(td._scf.e_tot)+r.excitation,
-                excitation=r.excitation, tda=r.tda, backend='cpu' if array_module(r.ground) is np else 'gpu',
-                orbital_residual=r.orbital_residual, root_residual=r.root_residual)
+    options = dict(block_size=block_size, tol=tol, max_cycle=max_cycle, root_tol=root_tol)
+    bare, solvent = td, None
+    if getattr(td._scf, 'with_solvent', None) is not None:
+        bare, amps, solvent, work = _td_reference.prepare(
+            td, state, block_size, root_tol, tda_only=False, max_cycle=max_cycle)
+        # Both X+Y and X-Y enter the relaxed density. Only the static
+        # charge channel contributes to the triplet orbital adjoint.
+        r = _td_response.quadratic(bare, amps, solvent=solvent, **options)
+    else:
+        r = _td_response.solve(td, state, **options)
+    grad, grid = _contract(bare, r, block_size, grid_response)
+    out = dict(grid_gradient=grid, density=r.ground+r.difference,
+               difference=r.difference, state=int(state), energy=float(td._scf.e_tot)+r.excitation,
+               excitation=r.excitation, tda=r.tda, backend='cpu' if array_module(r.ground) is np else 'gpu',
+               orbital_residual=r.orbital_residual, root_residual=r.root_residual)
+    if solvent is not None:
+        terms = solvent.first(r.ground, r.difference, np.sqrt(2.)*r.plus, components=True)
+        grad += terms['gradient']
+        if not np.isfinite(grad).all():
+            raise RuntimeError('nonfinite C-PCM gradient')
+        out.update(cpcm={**solvent.details(td), **terms}, workspace_mb=work)
+    out['gradient'] = grad
+    return out
 
 
 def _contract(td, r, block_size=4096, grid_response=True):

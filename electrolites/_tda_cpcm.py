@@ -1,4 +1,4 @@
-"""Stationary linear-response C-PCM terms for restricted TDA derivatives."""
+"""Stationary linear-response C-PCM terms for restricted TD derivatives."""
 import numpy as np
 from pyscf import df, gto
 from pyscf.solvent import _attach_solvent, pcm
@@ -39,7 +39,7 @@ def prepare(td):
         from gpu4pyscf.solvent.pcm import PCM as pcm_type
         from gpu4pyscf.solvent.tdscf.pcm import WithSolventTDSCF as td_type
     if not isinstance(td, td_type):
-        raise NotImplementedError('use the C-PCM reference TDA method')
+        raise NotImplementedError('use the C-PCM reference TDA, TDHF or TDDFT method')
     ground = td._scf.with_solvent
     target = td.with_solvent
     static = _check(ground, td.mol, pcm_type)
@@ -47,7 +47,7 @@ def prepare(td):
     if (ground.surface_discretization_method.upper() != target.surface_discretization_method.upper()
             or any(not xp.array_equal(ground.surface[key], target.surface[key])
                    for key in ('grid_coords', 'charge_exp', 'switch_fun'))):
-        raise NotImplementedError('SCF and TDA must use the same C-PCM cavity')
+        raise NotImplementedError('SCF and TD must use the same C-PCM cavity')
     # PySCF's equilibrium TD operator explicitly uses the SCF dielectric.
     equilibrium = td.equilibrium_solvation if xp is np else target.equilibrium_solvation
     field = Field(ground, static, static if equilibrium else optical, td.singlet)
@@ -120,6 +120,22 @@ class Field:
         rhs = v.reshape(-1, self.size)*self.scale
         return (cho_solve(self.factor, rhs.T).T*self.scale).reshape(v.shape)
 
+    def check_ground(self, mf):
+        """Detect a rebuilt static field on orbitals from a different SCF.
+
+        A triplet has zero transition charge. Its eigenpair can therefore
+        pass a residual check with *any* new dielectric if the old orbital
+        energies are left in place. Use only the static SCF energy here,
+        never the possibly different optical dielectric of the TD object.
+        """
+        previous = mf.scf_summary.get('e_solvent', self.pcm.e)
+        v = self.pcm.v_grids_n + self.xp.einsum('ijg,ij->g', self.b, mf.make_rdm1())
+        energy = -.5*self.static*float(v @ self.solve(v))
+        tol = max(1.e-10, min(1.e-6, 10*mf.conv_tol))
+        if (previous is None or not np.isfinite(energy)
+                or not np.isclose(energy, float(previous), atol=tol, rtol=0.)):
+            raise ValueError('stale static C-PCM energy, rerun the SCF and TD calculations')
+
     def response(self, dm, *, transition=False):
         """Density derivative of the static or transition reaction potential."""
         v = self.xp.einsum('ijg,...ij->...g', self.b, dm)
@@ -152,7 +168,16 @@ class Field:
         dbq += dbq.swapaxes(-1, -2).copy()
         return dv.reshape(3, -1, self.size), dbq.reshape(3, -1, mol.nao, mol.nao)
 
-    def first(self, d, r, p):
+    def details(self, td):
+        """Describe the response actually used by the original solvated TD object."""
+        equilibrium = bool(td.equilibrium_solvation if self.xp is np
+                           else td.with_solvent.equilibrium_solvation)
+        eps = self.pcm.eps
+        return dict(equilibrium=equilibrium, eps=eps, surface=self.method,
+                    transition_eps=eps if equilibrium else td.with_solvent.eps,
+                    points=self.size, ground_energy=self.ground_energy, coupling=self.coupling)
+
+    def first(self, d, r, p, *, components=False):
         """Evaluate the explicit solvent gradient and charge response sources."""
         xp = self.xp
         self.dm = xp.stack((d, r, .5*(p+p.T)))
@@ -175,7 +200,17 @@ class Field:
                         for q in self.q]).reshape(dv.shape)
         self.rhs = dv-dkq
         g = xp.einsum('kg,kug->u', self.weighted, dv-.5*dkq)
-        return g.reshape(-1, 3)
+        g = g.reshape(-1, 3)
+        if not components:
+            return g
+        # Separate the potential and cavity-matrix derivatives, and the
+        # ground-state piece at fixed AO density. The latter uses only q0.
+        v = xp.einsum('kg,kug->u', self.weighted, dv)
+        k = -.5*xp.einsum('kg,kug->u', self.weighted, dkq)
+        ground = -self.static*((dv[0]-.5*dkq[0]) @ self.q[0])
+        return dict(gradient=host(g), potential_gradient=host(v.reshape(-1, 3)),
+                    matrix_gradient=host(k.reshape(-1, 3)),
+                    ground_gradient=host(ground.reshape(-1, 3)))
 
     def fock1(self):
         """Fixed-density derivative for the ground-state CP-SCF equation."""
