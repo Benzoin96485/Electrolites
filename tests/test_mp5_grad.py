@@ -80,14 +80,27 @@ def test_density_only():
     np.testing.assert_allclose(a.dipole, b.dipole, atol=1e-12)
 
 
-def test_no_beta_electrons():
+@pytest.mark.parametrize("spin", [2, -2])
+def test_fully_polarized(spin):
     # A fully polarized reference retains same-spin correlation.
     from pyscf import gto
 
-    mol = gto.M(atom="H 0 0 0; H 0 0 .81", spin=2, basis="6-31g", verbose=0)
+    mol = gto.M(atom="H 0 0 0; H 0 0 .81", spin=spin, basis="6-31g", verbose=0)
     mf = _run(mol, False)
     r = mp5.kernel(mf, gradient=True)
     assert abs(r.e_corr) > 1e-6 and r.converged
-    assert abs(r.dm1[1]).max() < 1e-14
+    assert abs(r.dm1[int(spin > 0)]).max() < 1e-14
     assert abs(r.e_corr - r.e_density) < 1e-12
     assert abs(r.de.sum(axis=0)).max() < 1e-10
+
+
+@pytest.mark.parametrize("spin", [1, -1])
+def test_one_electron(spin):
+    from pyscf import gto
+
+    mol = gto.M(atom="H 0 0 0", spin=spin, basis="6-31g", verbose=0)
+    mf = _run(mol, False)
+    r = mp5.kernel(mf, gradient=True)
+    assert r.converged and r.e_corr == 0.0
+    np.testing.assert_allclose(r.dm1, mf.make_rdm1(), atol=1e-13, rtol=0.0)
+    assert abs(r.de).max() < 1e-11

@@ -10,7 +10,7 @@ of two doubles. See docs/M5_MP5.md for equations, cost and checks.
 """
 
 from dataclasses import dataclass
-from math import fsum, prod
+from math import fsum
 from numbers import Integral, Real
 from types import SimpleNamespace
 
@@ -21,9 +21,10 @@ from pyscf.data import nist
 from . import cc_family as cf
 from . import cc_family_grad as cg
 from ._mp5_moments import Space
+from ._mp5_storage import Tiles, choose
 from ._population import host
 
-__all__ = ["Result", "kernel"]
+__all__ = ["Result", "kernel", "memory"]
 
 
 @dataclass
@@ -42,6 +43,7 @@ class Result:
     backend: str
     gap: float
     estimated_bytes: int
+    vvvv_block: int | None = None
     de: np.ndarray | None = None
     dm1: np.ndarray | None = None
     dipole: np.ndarray | None = None
@@ -66,33 +68,67 @@ class Result:
         }
 
 
-def _estimate(space, nao, naux, density):
-    """Additional array storage estimates for contraction and AO stages."""
-    h = sum(map(prod, space.eri_shapes.values()))
-    t = sum(map(prod, space.shapes.values()))
-    peak = max(
-        max(map(prod, space.shapes.values()), default=0),
-        max(map(prod, space.eri_shapes.values()), default=0),
-    )
-    tensor = (2 if density else 1) * (h + t) + 10 * peak
-    if naux is None:
-        pair = nao * (nao + 1) // 2
-        packed = (1 if space.restricted else 3) * pair**2
-        ao = (12 if space.restricted else 16) * pair**2 if density else 2 * packed + nao**4
+def _options(frozen, gradient, density, vvvv_block):
+    if isinstance(frozen, bool) or not isinstance(frozen, Integral) or frozen < 0:
+        raise ValueError("frozen must count doubly occupied core orbitals")
+    if not isinstance(gradient, bool) or not isinstance(density, bool):
+        raise TypeError("gradient and density must be bool")
+    if vvvv_block is not None and (
+        isinstance(vvvv_block, bool) or not isinstance(vvvv_block, Integral) or vvvv_block < 1
+    ):
+        raise ValueError("vvvv_block must be a positive integer")
+
+
+def _space(occ, nmo, restricted, frozen):
+    if frozen > min(occ) or 2 * frozen >= sum(occ):
+        raise ValueError("frozen must leave at least one active electron")
+    nocc = tuple(int(n - frozen) for n in occ)
+    nvir = tuple(int(m - n) for m, n in zip(nmo, occ))
+    return Space(nocc, nvir, restricted)
+
+
+def memory(mf, *, frozen=0, auxbasis=None, gradient=False, density=False, vvvv_block=None):
+    """Estimate MP5 array storage in bytes without transforming integrals.
+
+    The default estimates the full blocks. Use `vvvv_block=1` for
+    the minimum streamed width. With no SCF orbitals yet, assume the
+    full AO rank and electron counts of the reference.
+    """
+    _options(frozen, gradient, density, vvvv_block)
+    mol = mf.mol
+    restricted = not mf.istype("UHF")
+    occ = getattr(mf, "nelec", None) or mol.nelec
+    if mf.mo_coeff is None:
+        nmo = (mol.nao,) * 2
     else:
-        packed = (1 if space.restricted else 2) * naux * nao**2
-        ao = (10 if density else 4) * packed + 5 * naux**2
-    return int(8 * max(tensor + packed, ao + h)), int(8 * tensor)
+        c = (mf.mo_coeff,) * 2 if restricted else mf.mo_coeff
+        nmo = tuple(x.shape[1] for x in c)
+        occupations = (mf.mo_occ,) * 2 if restricted else mf.mo_occ
+        occ = tuple(np.count_nonzero(host(o)) for o in occupations)
+    space = _space(occ, nmo, restricted, frozen)
+    naux = df.make_auxmol(mol, auxbasis).nao if auxbasis is not None else None
+    return choose(space, mol.nao, naux, density or gradient, vvvv_block, np.inf, np.inf).estimate
 
 
 def _reference(mf, frozen):
     if getattr(mf, "with_x2c", None) is not None:
         raise NotImplementedError("MP5 requires a nonrelativistic HF reference")
-    if isinstance(frozen, bool) or not isinstance(frozen, Integral) or frozen < 0:
-        raise ValueError("frozen must count doubly occupied core orbitals")
-    _, c, eps, occ, restricted = cf._reference(mf, 0)
-    if frozen > min(occ) or 2 * frozen >= sum(occ):
-        raise ValueError("frozen must leave at least one active electron")
+    source = mf
+    flip = False
+    if mf.converged and mf.istype("UHF") and min(mf.mol.nelec) == 0:
+        source = mf.copy()
+        # PySCF's one-electron solver leaves virtuals canonical for h
+        # only. Their mutual rotations have no effect on the HF state.
+        if mf.mol.nelectron == 1:
+            source.mo_energy, source.mo_coeff = mf.canonicalize(mf.mo_coeff, mf.mo_occ)
+        # The common canonicalizer expects nonempty alpha occupations.
+        flip = mf.mol.nelec[0] == 0
+        if flip:
+            source.mo_coeff = source.mo_coeff[::-1]
+            source.mo_occ = source.mo_occ[::-1]
+    _, c, eps, occ, restricted = cf._reference(source, 0)
+    if flip:
+        c, eps, occ = c[::-1], eps[::-1], occ[::-1]
     if not np.isfinite(float(mf.e_tot)):
         raise ValueError("nonfinite reference energy")
     overlap = mf.get_ovlp()
@@ -157,25 +193,30 @@ def _orbital_response(mf, ref, oo, vv, x, tol):
     return cg._relax(mf, full, expand, vv, x, True, tol)
 
 
-def _properties(mf, ref, ints, moments, result, gradient, z_tol):
+def _bar(ref, ints):
+    if ref.auxmol is None:
+        return cg._ExactBar(ints, ref.restricted)
+    return cg._FittedBar(ints.b, ref.restricted)
+
+
+def _properties(mf, ref, ints, moments, result, gradient, z_tol, bar):
     """AO derivatives at fixed MOs and contraction with the HF response."""
     mol, nf, restricted = ref.mol, ref.frozen, ref.restricted
     weight = 2 if restricted else 1
     c = ref.c[: 1 if restricted else 2]
-    if ref.auxmol is None:
-        bar = cg._ExactBar(ints, restricted)
-    else:
-        bar = cg._FittedBar(ints.b, restricted)
+    if bar is None:
+        bar = _bar(ref, ints)
     add = cg._adder(SimpleNamespace(ints=ints, nocc=ints.nocc), bar)
     for key, g in moments.blocks.items():
         s, u = int(key[0].isupper()), int(key[2].isupper())
-        add(s, key[:2].lower(), u, key[2:].lower(), host(g))
+        add(s, key[:2].lower(), u, key[2:].lower(), host(g) if ref.auxmol is None else g)
     moments.blocks.clear()
     oo = [host(a) for a in moments.oo]
     vv = [host(a) for a in moments.vv]
     if ref.auxmol is None:
         two = cg._ExactDerivative(mol, bar, c, nf)
     else:
+        bar.y = [host(y) for y in bar.y]
         two = cg._FittedDerivative(mol, ref.auxmol, bar, ref.b, c, nf)
     x, de, e = two.contract(gradient)
     for o, v, eps, n in zip(oo, vv, ref.eps, ref.nocc):
@@ -207,6 +248,7 @@ def kernel(
     density=False,
     backend="auto",
     max_memory=None,
+    vvvv_block=None,
     z_tol=1e-9,
 ):
     """Compute MP5 for a converged, canonical molecular RHF or UHF.
@@ -220,11 +262,12 @@ def kernel(
     and integral derivative contractions. "auto" uses the reference
     array type. The AO and CPHF steps run on the CPU. `max_memory` is
     the array budget in decimal MB, defaulting to mf.max_memory.
+    `vvvv_block` sets an upper bound on the streamed virtual width.
+    The default keeps full blocks when possible and tiles as needed.
     """
     if backend not in ("auto", "cpu", "gpu"):
         raise ValueError("backend must be auto, cpu or gpu")
-    if not isinstance(gradient, bool) or not isinstance(density, bool):
-        raise TypeError("gradient and density must be bool")
+    _options(frozen, gradient, density, vvvv_block)
     if max_memory is None:
         max_memory = mf.max_memory
     for key, value in (("z_tol", z_tol), ("max_memory", max_memory)):
@@ -239,28 +282,40 @@ def kernel(
     if on_device:
         mf = mf.to_cpu()
     ref = _reference(mf, frozen)
-    nocc = tuple(n - ref.frozen for n in ref.nocc)
-    nvir = tuple(len(e) - n for e, n in zip(ref.eps, ref.nocc))
-    space = Space(nocc, nvir, ref.restricted)
+    space = _space(ref.nocc, tuple(map(len, ref.eps)), ref.restricted, ref.frozen)
     ref.auxmol = df.make_auxmol(ref.mol, auxbasis) if auxbasis is not None else None
-    estimate, device = _estimate(space, ref.mol.nao, ref.auxmol and ref.auxmol.nao, density)
-    if estimate > 1e6 * max_memory:
-        raise MemoryError(f"MP5 estimate {estimate / 1e6:.1f} MB exceeds {max_memory} MB")
+    device = np.inf
     if backend == "gpu":
         import cupy as xp
 
-        if device > xp.cuda.runtime.memGetInfo()[0] + xp.get_default_memory_pool().free_bytes():
-            raise MemoryError(f"MP5 device estimate {device / 1e6:.1f} MB exceeds available memory")
+        device = xp.cuda.runtime.memGetInfo()[0] + xp.get_default_memory_pool().free_bytes()
     else:
         xp = np
+    naux = ref.auxmol.nao if ref.auxmol is not None else None
+    storage = choose(space, ref.mol.nao, naux, density, vvvv_block, 1e6 * max_memory, device)
     ints = _integrals(mf, ref, space, auxbasis, density)
+    if naux is not None and backend == "gpu":
+        # Retain the lower-rank factors on device. Construct the
+        # four-index tiles and backpropagate to B without host traffic.
+        bs = [xp.asarray(x) for x in ints.b[: 1 if ref.restricted else 2]]
+        ints = cf._Factored(xp, bs * 2 if ref.restricted else bs, space.nocc)
     eps = [xp.asarray(e[ref.frozen :]) for e in ref.eps]
-    eri = {key: xp.asarray(ints.block(key)) for key in space.eri_shapes}
-    moments = space.compute(xp, eps, eri, density)
+    bar = tiles = None
+    if storage.width is not None:
+        bar = _bar(ref, ints) if density else None
+        tiles = Tiles(xp, ints, bar, storage)
+    eri = {
+        key: xp.asarray(ints.block(key))
+        for key in space.eri_shapes
+        if tiles is None or key.lower() != "vvvv"
+    }
+    moments = space.compute(xp, eps, eri, density, tiles)
     del eri
-    result = Result(float(mf.e_tot), moments.parts, backend, ref.gap, estimate)
+    result = Result(
+        float(mf.e_tot), moments.parts, backend, ref.gap, storage.estimate, storage.width
+    )
     if not np.isfinite(result.e_corr):
         raise ArithmeticError("nonfinite MP5 correction")
     if density:
-        _properties(mf, ref, ints, moments, result, gradient, z_tol)
+        _properties(mf, ref, ints, moments, result, gradient, z_tol, bar)
     return result

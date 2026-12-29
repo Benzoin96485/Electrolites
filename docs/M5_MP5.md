@@ -34,8 +34,9 @@ print(r.de, r.dipole, r.residual)
   of the SCF integrals. With RI, the gradient differentiates the three-center
   integrals and the metric. The SCF may itself use density fitting.
 - `backend="cpu"` runs the tensors in NumPy. `backend="gpu"` runs the
-  spin contractions, triples, adjoints and Fock derivatives in CuPy on one
-  CUDA device. `"auto"` follows the reference arrays. AO integrals, AO
+  spin contractions, triples, fitted MO integrals, adjoints and Fock
+  derivatives in CuPy on one CUDA device. `"auto"` follows the reference
+  arrays. AO integrals, AO
   back-transformation, orbital response and returned properties are on
   the host for both paths. GPU4PySCF references are copied to the host
   for those steps.
@@ -133,13 +134,14 @@ Check `converged` before using properties. The default `z_tol` is $10^{-9}$.
 ## Computational limits
 
 [The contraction planner](../electrolites/_mp5_tensor.py) enumerates
-pair contractions of the four- and five-factor linked scalars. Its pair
-intermediates have at most four indices. The triples–triples term
-sets the $O(N^8)$ work bound. The largest amplitude arrays are triples
+pair contractions of the four- and five-factor linked scalars. Each
+diagram has a path with pair intermediates of at most four indices.
+The planner also considers six-index intermediates when a sum over
+occupied indices is cheaper than a sum over all virtuals. It chooses
+by work within the storage bound. The work scales as $O(N^8)$.
+The largest amplitude arrays are triples
 with $O(o^3v^3)$ storage for $o$ occupied and $v$ virtual orbitals.
 No determinant space or explicit quadruples are built in production.
-The initial implementation holds the required four-virtual integral
-blocks in memory even with fitted integrals.
 
 `max_memory` is an array budget in decimal MB, default `mf.max_memory`.
 The estimate in `estimated_bytes` includes the main tensors, packed or
@@ -147,8 +149,39 @@ fitted transformation and derivative work. It excludes existing SCF
 arrays, libraries and allocator overhead. Set a budget below available
 memory on the host. The GPU path also checks available device memory.
 
-Use converged, real canonical RHF or UHF orbitals in vacuum. The module
-requires a positive occupied–virtual gap above $10^{-9}$ Eh. Nearly
+If dense blocks exceed the budget, the [storage planner](../electrolites/_mp5_storage.py)
+streams four-virtual integrals and their derivatives in slabs. Fitted
+jobs form each slab from the three-index factors and immediately reduce
+its derivative back into those factors. Unfitted jobs retain the packed
+exact ERIs. Additional index cuts bound the intermediate arrays of Q–Q
+terms, even when their integrals have occupied labels. The triples,
+other ERI blocks and AO work must still fit.
+
+`mp5.memory(mf, **options)` estimates dense storage before running
+the SCF. Pass `vvvv_block=1` for the narrowest streamed option.
+The same keyword in `kernel` sets a maximum width. The result reports
+the chosen width in `r.vvvv_block` or `None` for dense storage.
+For example, the 110-orbital RI job below has a dense estimate of
+13,590 MB. With a 1,400 MB budget it selected width 10 and estimated
+1,300 MB. On the A100, an 850 MB array budget selected width 6 and
+estimated 803 MB. Both returned −1.168044494153 Eh. The array budget
+excludes the runtime itself. For example, peak host RSS in the GPU job
+was about 1.1 GB, including SCF and CUDA libraries.
+
+```python
+mol = gto.M(atom="H 0 0 0; H .09 .06 .84", basis="cc-pv5z")
+mf = scf.RHF(mol)
+opts = dict(auxbasis="cc-pv5z-ri", gradient=True)
+print(mp5.memory(mf, **opts), mp5.memory(mf, **opts, vvvv_block=1))
+mf.run(conv_tol=1e-13, conv_tol_grad=1e-9)
+r = mp5.kernel(mf, **opts, max_memory=1400)
+print(r.e_tot, r.de, r.vvvv_block, r.estimated_bytes)
+```
+
+Use converged, real canonical RHF or UHF orbitals in vacuum with at least
+one virtual orbital. Both orientations of a fully polarized UHF reference
+are allowed. For a single electron the correlation correction vanishes.
+The module requires a positive occupied–virtual gap above $10^{-9}$ Eh. Nearly
 degenerate frozen–active occupied boundaries (below $5\times10^{-4}$ Eh)
 are rejected for response. A small HF gap can make finite-order MP
 unreliable even when all arithmetic and response checks pass. The code
@@ -182,8 +215,9 @@ GPU4PySCF input.
 The [replay](../benchmarks/mp5.py) and
 [small numeric archive](../benchmarks/data/mp5_orca7.json) retain
 the geometry in Å, spin ($N_\alpha-N_\beta$), frozen count, energies,
-gradients and dipoles for 19 `UHF AUTOCI-MP5 EnGrad` jobs. The ORCA 7
-manual, table 3.57, p. 426 lists MP5 for UHF. Requesting
+gradients and dipoles for 19 `UHF AUTOCI-MP5 EnGrad` jobs. The
+[ORCA 7 manual](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/autoci.html),
+table 3.57, p. 426 lists MP5 for UHF. Requesting
 `RHF AUTOCI-MP5` on H₂ was rejected by 7.0.0. The comparisons therefore
 use its UHF solution also for closed shells and RHF here for those systems.
 
@@ -197,9 +231,9 @@ request the relaxed density, use `ExtremeSCF` and do an analytic gradient.
 |---|---:|---:|
 | Total energy, Eh | 4.03e−10 | 4.03e−10 |
 | Any individual order, Eh | 4.82e−10 | 4.82e−10 |
-| Gradient, Eh/bohr | 4.98e−9 | 4.97e−9 |
-| Dipole, $e a_0$ | 8.89e−9 | 8.90e−9 |
-| Internal density energy check, Eh | 4.44e−16 | 5.27e−16 |
+| Gradient, Eh/bohr | 4.98e−9 | 4.98e−9 |
+| Dipole, $e a_0$ | 8.90e−9 | 8.90e−9 |
+| Internal density energy check, Eh | 3.89e−16 | 5.69e−16 |
 | Preconditioned Z residual | 2.30e−10 | 2.30e−10 |
 
 As an additional scale check, frozen-core H₂O and NH₂ in cc-pVTZ
