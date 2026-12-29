@@ -50,6 +50,10 @@ def _check_states(states):
                 or st.energy is None or np.iscomplexobj(st.energy)
                 or not np.isfinite(st.energy)):
             raise ValueError('roots must share a CAS and have finite energies')
+        if hasattr(st, 'spin_blocks'):          # e.g. mrci.State, not a full CI vector
+            if any(abs(prev.overlap(st)) > 1e-7 for prev in states[:i]):
+                raise ValueError('same-spin CI roots must be orthogonal')
+            continue
         ci = st.highest
         for part in (ci.real, ci.imag) if np.iscomplexobj(ci) else (ci,):
             ss = fci.spin_op.contract_ss(np.ascontiguousarray(part), n, st.nelec)
@@ -62,6 +66,8 @@ def _check_states(states):
 
 def _blocks(a, b):
     """Only highest-weight densities. Indices p,q mean <create p, remove q>."""
+    if hasattr(a, 'spin_blocks'):
+        return a.spin_blocks(b)
     ca, cb = a.highest, b.highest
     if a.s == b.s and not (np.iscomplexobj(ca) or np.iscomplexobj(cb)):
         aa, bb = fci.direct_spin1.trans_rdm1s(ca, cb, a.norb, a.nelec)
