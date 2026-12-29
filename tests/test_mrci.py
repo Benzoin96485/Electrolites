@@ -541,9 +541,11 @@ def test_gpu():
                 {'tsel': 1e-5}):
         close(mrci.kernel(*args, frozen=1, backend='gpu', **opt).e_tot,
               mrci.kernel(*args, frozen=1, **opt).e_tot, 1e-9)
-    for h0 in ('projected', 're'):
-        close(mrci.mrpt2(*args, frozen=1, h0=h0, backend='gpu').e_tot,
-              mrci.mrpt2(*args, frozen=1, h0=h0).e_tot, 1e-9)
+    for h0, ref in (('projected', args), ('re', (mf, 1, 2, {0: 1}))):
+        close(mrci.mrpt2(*ref, frozen=1, h0=h0, backend='gpu').e_tot,
+              mrci.mrpt2(*ref, frozen=1, h0=h0).e_tot, 1e-9)
+    with pytest.raises(NotImplementedError, match='one closed-shell'):
+        mrci.mrpt2(*args, frozen=1, h0='re', backend='gpu')
     close(*(mrci.sorci(*args, frozen=1, backend=x, conv_tol=1e-8).e_tot for x in ('gpu', 'cpu')),
           1e-9)
 
