@@ -213,6 +213,18 @@ pool, and any device work during reference generation. Shared-node
 timings can vary. The dense allocation estimates are lower bounds for
 those particular arrays only.
 
+### Degenerate orbital regression
+
+In the equilateral H₃⁺ test, a one-step CASSCF at the earlier tolerance
+could leave a different orientation and residual in the degenerate pair.
+For a 10⁻⁶ Å bond-length increment one four-thread run changed the AC0
+correlation energy by 6.25 × 10⁻⁸ Eh. Both the dense and direct energies
+are sensitive to that reference. We now reconverge the CI after every
+orbital update using two-step CASSCF with a 10⁻⁸ orbital threshold and
+tighter linear-dependence cutoffs. The original 10⁻⁸ and 10⁻⁷ Eh bounds
+for 10⁻⁶ and 10⁻⁵ Å increments, the equal-occupation test and the
+alternative limit check are unchanged.
+
 ### Reproduction
 
 Run from the repository with the package on the Python path. With

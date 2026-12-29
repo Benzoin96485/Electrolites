@@ -22,7 +22,7 @@ also stop there, including B2PLYP TDA and full TDDFT.
 The [reference records](../benchmarks/data/td_windows_orca7.json)
 identify the missing values explicitly. For the nine primary roots
 with no ORCA doubles output, explicit determinant matrix elements give
-the same four components as the RI implementation within 1.77e−16 Eh.
+the same four components as the RI implementation within 2e−16 Eh across the two runs.
 This verifies the selected equations independently. The aborted ORCA
 runs provide no numerical value to compare and do not establish
 whether the index restriction is intentional.

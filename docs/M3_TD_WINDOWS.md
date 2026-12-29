@@ -129,7 +129,7 @@ other versions follows. The archive records a missing correction for
 each such job. For the three primary NH₂ cases with missing values,
 [explicit determinant contractions](../benchmarks/td_window_fci.py)
 independently reproduce the four unscaled components for all nine roots
-to 1.77 × 10⁻¹⁶ or better. The control uses Hamiltonian matrix elements
+to 2 × 10⁻¹⁶ or better across source and installed runs. The control uses Hamiltonian matrix elements
 and a reference Fock counterterm. Unused spectator orbitals pad the
 smaller spin space with zeros.
 
