@@ -192,6 +192,9 @@ register('stability', 'stability',
                  ('gpu4pyscf.scf.rohf', 'ROHF.stability')],
          gpu_modules=['gpu4pyscf.scf.stability'],
          doc='[S2] RHF/RKS, UHF/UKS internal + external, ROHF/ROKS internal')
+register('smartscf', 'smartscf',
+         doc='[A03, M1] Orbital BFGS, AH and Newton SCF finalizers '
+             'with frozen orbitals, subspace constraints and stability checks')
 register('symmetry', 'symmetry',
          doc='[A02, M4] Symmetry-adapted SCF, CI and CASSCF in D2h subgroups '
              'and optional unique shell quartets for conventional J/K')

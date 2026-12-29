@@ -2985,6 +2985,22 @@ in the unrelaxed density or its intermediates. The controls cannot
 identify its implementation in ORCA. Both changes are confined to the
 diagnostic benchmark.
 
+## Water PBE0 SmartSCF after rejected Newton steps
+
+In the ORCA 7.0.0 DefGrid3 RKS calculation, two rejected NR proposals
+precede a final reported energy 1.212014e−3 Eh above the AH result.
+Starting conventional SCF with the NR orbitals reduces the gap to
+9.80e−8 Eh at the first evaluation and recovers the AH solution.
+The independent [integral and orbital checks](M1_SMARTSCF.md#orca-700-comparison-and-reproducible-rks-discrepancy)
+use the exported occupied orbitals. Their one-electron terms reproduce
+both runs within 6e−10 Eh. The Coulomb plus exact exchange difference
+is 7.71e−10 Eh for AH and 1.5602e−3 Eh for NR, independent of the
+XC quadrature. Two grids and two finite steps confirm a downhill
+orbital rotation for NR. This is evidence of an inconsistency between
+the reported energy and saved orbitals in this example. Its internal
+cause is undetermined. Replay the 28 controls and derivative checks
+with `python -m benchmarks.smartscf_orca`.
+
 ## Seventh-order FIC-NEVPT output carries a fifth-order label
 
 The ORCA 7.0.0 CH₂/STO-3G singlet CAS(2,2) run with
