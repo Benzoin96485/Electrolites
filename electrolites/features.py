@@ -267,6 +267,13 @@ register('nevpt2', 'nevpt2_gpu',
 register('caspt2', 'caspt2_gpu',
          doc='[R2/R3] FIC-CASPT2 (real/imaginary/IPEA shifts, DF or exact) on '
              'the GPU (caspt2_gpu.CASPT2), ORCA-validated')
+register('ailft', 'ailft',
+         doc='[H14, M4] Single d or f shell ligand fields from CASSCF and NEVPT2.')
+register('ailft_shells', 'ailft_shells',
+         doc='[H14, M4] Two-shell ligand fields and extended active spaces.')
+register('ailft_three', 'ailft_three',
+         doc='[H14, M4] Spin-free three-shell s, p and d fits and forward CI '
+             'with restricted occupations and rank diagnostics.')
 register('ac0', 'ac0',
          doc='[H05, M4] AC0, AC0D and NEVPTS for CASSCF or CASCI roots. '
              'CPU and GPU, with blocked determinant contractions for larger spaces.')

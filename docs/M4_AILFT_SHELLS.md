@@ -262,7 +262,8 @@ is not a two-electron operator, even for a free ion.
 
 ## Limits
 
-- One or two shells on one atom. Three shells (1s2p3d) and ligand orbitals are not supported.
+- These interfaces cover one or two shells on one atom. A separate
+  [three-shell fit](M4_AILFT_THREE.md) covers 1s2p3d. Ligand shells remain outside the model.
 - The energies are fitted in given orbitals. There is no orbital optimization for two shells.
 - `add_shell` and `esailft` do not support effective core potentials, because
   the shells are counted. `add_shell` also fails if the shell is spread over several canonical
