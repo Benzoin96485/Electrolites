@@ -225,6 +225,12 @@ register('dfueom', 'dfueom',
 register('cvs', 'cvs',
          doc='[G09, M3] CVS-EOM-IP and EE with selected core holes on RHF, UHF and '
              'high-spin ROHF, including spin-conserving absorption')
+register('cvs_grad', 'cvs_grad',
+         doc='[G10, M3] Analytic CVS-EE/IP-EOM-CCSD gradients, relaxed densities '
+             'and tracked scans for isolated core states')
+register('eom_degenerate', 'eom_degenerate',
+         doc='[G10, M3] Analytic derivative matrices and directional slopes for '
+             'isolated degenerate EOM-CCSD EE, IP, EA and CVS-EE/IP subspaces')
 register('eom_ccsd2', 'eom_ccsd2',
          doc='[G09, M3] RHF EOM-CCSD(2) singlet EE, IP and EA energies and right vectors')
 register('eom_tracking', 'eom_tracking',
@@ -272,7 +278,7 @@ register('pbc_stability', 'pbc_stability',
 register('multipole', 'multipole',
          doc='[roadmap A13, I11, I12] Finite dipole and quadrupole fields, '
              'static and real- or imaginary-frequency multipole response, '
-             'static velocity response and first hyperpolarizability on CPU and GPU.')
+             'dynamic velocity gauges and static first hyperpolarizability on CPU and GPU.')
 register('polar', 'polar_gpu',
          doc='[O3] static and frequency-dependent polarizability, RHF/RKS '
              'and UHF/UKS (polar_gpu.polarizability); static first '
@@ -373,7 +379,7 @@ register('stockholder', 'stockholder',
 
 register('atomic_response', 'atomic_response',
          doc='[roadmap I11] Common-origin atomic dipoles, quadrupoles, '
-             'static polarizabilities and charge responses from fixed '
+             'static and frequency-dependent electric response from fixed '
              'Hirshfeld weights and CPU or GPU CPHF/CPKS.')
 
 register('local_spin', 'local_spin',
@@ -479,9 +485,15 @@ register('magrelax', 'magrelax',
          doc='[I10, M3] Projected spin–phonon coupling, population relaxation and '
              'secular density dynamics with one- and two-phonon rates')
 
+register('tda_hessian', 'tda_hessian',
+         doc='[G01, M3] Analytic singlet and triplet CIS/TDA Hessians, including '
+             'range-separated hybrids, tau meta-GGAs and LR-C-PCM')
+register('kramers', 'kramers',
+         doc='[I02, M5] Kramers-doublet g and hyperfine tensors with optional '
+             'two-electron gauge contributions for CAS and RAS')
 register('mossbauer', 'mossbauer',
          doc='[I08, M3] Calibrated 57Fe isomer shifts, quadrupole splitting '
-             'and static hyperfine spectra')
+             'and static hyperfine spectra with analytic nuclear derivatives')
 
 register('cas_xray', 'cas_xray',
          doc='[H15, M4] CAS and RAS core spectra with spin-orbit coupling and '
@@ -492,10 +504,9 @@ register('eda_nocv', 'eda_nocv',
              'double hybrids including relaxed RI-MP2 densities')
 
 register('efg_hfc', 'efg_hfc',
-         doc='[roadmap M1-5] electric field gradients (a.u., eta, C_Q, 57Fe '
-             'quadrupole splitting) and Fermi-contact + spin-dipolar '
-             'hyperfine tensors (MHz) at all nuclei in one device integral '
-             '(efg_hfc.efg, efg_hfc.hfc)')
+         doc='[I02, M1/M3] Electric field gradients, contact densities, Fermi-contact '
+             'and spin-dipolar hyperfine tensors with analytic HF and KS nuclear '
+             'derivatives in vacuum and equilibrium PCM')
 
 register('broken_symmetry', 'broken_symmetry',
          doc='[roadmap M1-5] broken-symmetry exchange couplings: fragment '

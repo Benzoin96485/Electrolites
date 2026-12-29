@@ -1453,6 +1453,16 @@ python -m benchmarks.rohf_cis_orca --ranges controls > ranges.json
 
 ## Singlet CIS and TDA Hessians
 
+The [extended set of 104 ORCA jobs](M3_TDA_HESSIAN_XC.md#orca-700-controls)
+also covers CAM-B3LYP, ωB97X, TPSS, TPSSh and M11. For H₂O/def2-SVP,
+the analytic singlet O-y curvature differs from the derivative of ORCA's
+own gradients by 0.026–0.279 Eh/bohr² with DefGrid3. Changing the step
+from 0.004 to 0.001 bohr changes that derivative by less than 2.4e−5.
+After matching the grids the M11 values are 0.700933 and 0.420310,
+respectively. Root fingerprints and central energies agree. This issue
+persists with the tested range separation and kinetic-energy-density
+terms. The triplet controls used numerical differentiation.
+
 **Assessment.** In the ORCA 7.0.0 Linux AVX2 build, analytic `Freq`
 gave inconsistent singlet curvatures for the cases below. The evidence
 supports a defect in the tested analytic path. Independent ORCA gradient
@@ -3291,3 +3301,54 @@ changes the MBIS charge by 0.07656 e. The stable solution agrees within
 The [HgCl₂ grid scan](M3_MBIS_ECP.md#dft-grid-effect-in-hgcl₂) shows
 a different effect. PBE and PBE0 reproduce the Hirshfeld shift seen
 for HF, while the MBIS charges stay within 4e−7 e over the same grids.
+
+## AUTOCI EOM-EE energy and gradient can refer to different roots
+
+In the [NH₃ displacement experiment](M3_EOM_DEGENERATE.md#orca-7-comparison-and-output-caveat),
+all eight ORCA 7.0.0 RHF/STO-3G AUTOCI EOM-CCSD `EnGrad` calculations for
+`IRoot` 2 or 3 returned state 1 energy in three places, the `.engrad` energy,
+the output footer and `FinalEnergy` in `.property.txt`. They agree with the
+state 1 total to within 5e−10 Eh. The selected state differs by
+0.0542–0.0552 Eh. Differentiating these energies on either branch yields
++0.0581956267 Eh/bohr. An independent state 1 calculation gives
++0.0581956264. The gradients extrapolate to distinct slopes of −0.05295827
+and +0.15548177 Eh/bohr. The full limiting gradients agree with the
+corresponding subspace derivatives within 9.38e−9 Eh/bohr.
+
+For these jobs an optimizer reading both fields of `.engrad` would mix
+electronic states. The [replay](../benchmarks/eom_degenerate_orca.py)
+checks `Current IROOT`, left and right energies and the selected gradient.
+It reads the total energy from the requested right-hand root in the EE
+table. The [archive](../benchmarks/data/eom_degenerate_orca7.json)
+also contains the IP and EA controls.
+
+## Unrestricted RPA vectors in orca_2json
+
+In the [36 export trials](M3_VELOCITY_RESPONSE.md#orca-700-unrestricted-rpa-export),
+the default `orca_2json s.gbw` in ORCA 7.0.0 failed with exit status 92
+for six of six converged NH₂ RPA runs when `s.cis` was present. The
+converter reported 22 elements for a 5 × 2 target or 175 elements for
+a 5 × 19 target. In both cases the count matches both spin sectors
+combined and the target fits only the alpha sector. Six closed-shell
+controls succeeded. All twelve exports succeeded when copying only
+`s.gbw` to a fresh directory or requesting only MO coefficients and
+overlap. These alternatives recover the orbitals. For oscillator strengths
+the benchmark reads the two absorption tables directly from `s.property.txt`.
+
+## Frequency-dependent electric response and quadrature
+
+Two numerical differences could be separated from the exporter failure.
+
+* [NH₂/PBE](M3_VELOCITY_RESPONSE.md#separating-pbe-parameters-from-quadrature).
+  At ω = 0.04 the modified-velocity xx response reconstructed from all
+  RPA transitions differs by −0.00083899 a.u. at fixed dense grids.
+  Matching `XMuePBE` and `CBetaPBE` reduces the difference to +0.00004557.
+  Those settings reproduce ORCA's own Libxc calculation within 1e−9.
+  Varying just the exchange parameter μ explains most of the change.
+* [LiF atomic response](M3_ATOMIC_RESPONSE.md#dynamic-response-and-the-lif-integration-grid).
+  In ORCA the two atomic zz terms exceed the molecular result by 0.006992
+  and 0.007541 a.u. at 0.08 and 0.08i. Increasing `IntAcc` from 6.5 to
+  64 reduces these differences to 0.000214 and 0.000225. The molecular
+  values vary by less than 2e−8 a.u. The integrated electron count
+  improves throughout. This supports a quadrature explanation and
+  provides no reason to rescale the atomic contributions.

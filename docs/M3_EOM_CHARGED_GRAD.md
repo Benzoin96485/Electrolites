@@ -168,8 +168,10 @@ This implementation covers molecular, vacuum, real canonical HF
 references with integer occupations and a converged CCSD solution.
 Use GPU DFUCCSD for high-spin ROHF. Each spin needs an active occupied
 and a virtual orbital. Supply an integer core count on CPU. Frozen
-virtuals, local approximations, complex roots, degeneracy derivatives
-and continuum resonance treatments are outside this implementation.
+virtuals, local approximations, complex roots and continuum resonance
+treatments are outside this implementation. For a core hole see the
+[CVS-IP driver](M3_CVS_GRAD.md). For an isolated degenerate cluster,
+use the [subspace derivative matrix](M3_EOM_DEGENERATE.md).
 An EA energy above the detachment threshold can depend strongly on
 the finite basis.
 

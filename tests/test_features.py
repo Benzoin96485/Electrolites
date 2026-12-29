@@ -114,5 +114,17 @@ report('cpu_fallback warns and returns PySCF',
        type(cpu).__module__.startswith('pyscf.')
        and any('cpu_fallback' in str(x.message) for x in w))
 
+response_drivers = {
+    'cvs_grad': 'kernel', 'eom_degenerate': 'kernel', 'tda_hessian': 'kernel',
+    'efg_hfc': 'gradients', 'kramers': 'hyperfine_gauge_2e',
+    'mossbauer': 'spectrum_gradient', 'multipole': 'velocity_polarizability',
+    'atomic_response': 'analyze',
+}
+electrolites.enable(*response_drivers)
+for feature, driver in response_drivers.items():
+    module = getattr(electrolites, feature, None)
+    report(f'enable({feature!r}) loads {driver}',
+           feature in electrolites.enabled() and callable(getattr(module, driver, None)))
+
 print('FAILED: ' + ', '.join(fails) if fails else 'all passed')
 sys.exit(1 if fails else 0)

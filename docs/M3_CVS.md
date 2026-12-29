@@ -226,5 +226,9 @@ places in Eh.
   largest oscillator-strength difference was 4.70e-11 in the final
   run, with the degenerate pair summed. Both limits are 1e-7.
 
-Spin-flip CVS, core gradients, CVS-CCSD(2) and frozen-core variants that remove the selected
+For isolated core holes see [analytic CVS gradients and tracking](M3_CVS_GRAD.md).
+The [degenerate-state driver](M3_EOM_DEGENERATE.md) gives derivative
+matrices for isolated clusters in the same projected space.
+
+Spin-flip CVS, CVS-CCSD(2) and frozen-core variants that remove the selected
 hole from the ground-state amplitudes remain outside this implementation.
