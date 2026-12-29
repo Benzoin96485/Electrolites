@@ -7,6 +7,8 @@ orbitals and the same Hamiltonian. The occupation limits come from the
 [ORMAS solver](M4_ORMAS.md). SOC mixing, thermal populations, core-hole
 widths and the Kramers-Heisenberg map are those of the
 [ROCIS SOC](M3_ROCIS_SOC.md) and [ROCIS RIXS](M3_ROCIS_RIXS.md) modules.
+For metal K pre-edges, polarized spectra, XES rates and angle-resolved
+or powder scattering, see [electric quadrupoles](M4_CAS_XRAY_E2.md).
 
 ## Use
 
@@ -49,6 +51,11 @@ y = cas_xray.spectrum(xes, np.linspace(370., 430., 400), fwhm_ev=1.)
   degenerate level raises an error in the dense solver.
 - `couple` mixes the states by SOC. The result has the keys of
   `rocis_soc.analyze`. `soc_scale=0` gives the spin-free spectra.
+- `couple(m, quadrupole=True, origin='edge')` includes E2 moments at
+  a localized absorbing atom. `velocity=True` adds gradient forms for
+  absorption and emission. `polarized` selects a beam geometry.
+  `spectrum(..., model='electric')` and `rixs(..., operators='E1+E2')`
+  include E1 and E2. The default remains E1.
 - `rocis_soc.group_lines`, `rocis_rixs.core_widths` and the width options of
   `rocis_rixs.spectrum` accept the result. First-row K edges have no
   tabulated natural width, so give `gamma_ev`.
@@ -209,8 +216,10 @@ small cases.
 
 ## Limits
 
-- Electric dipole transitions in the length gauge only. The quadrupole
-  intensity of metal K pre-edges is missing.
+- Electric multipoles through E2. The truncated electric sum can depend
+  on the origin. RIXS uses length moments. For the SOC velocity-form
+  Q2 discrepancy in ORCA 7.0.0, see the
+  [atomic controls](M4_CAS_XRAY_E2.md#soc-velocity-quadrupole-discrepancy).
 - One set of orbitals for all states. The core-hole relaxation enters only
   through the active space and NEVPT2, so absolute edge energies can be off
   by several eV or more.
@@ -223,9 +232,10 @@ small cases.
 - NEVPT2 shifts are diagonal and leave the CI vectors, dipoles and SOC
   integrals unchanged. Check for small denominators.
 - Emission weights from ionization cross sections are not computed.
-- Not tested: ECPs, more than one equivalent core atom, density-fitted
-  integrals, ORCA comparison of donor-shell (1s2p) maps, comparison with
-  experiment.
+- ECPs, more than one equivalent core atom, density-fitted integrals and
+  comparison with experiment remain untested. The
+  [Mn Kα benchmark](M4_CAS_XRAY_E2.md#two-photon-legs) checks the
+  two-shell E1 paths against ORCA.
 
 ## Sources
 
