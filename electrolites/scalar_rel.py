@@ -25,6 +25,8 @@ from electrolites._population import host
 __all__ = ['scalar_relativistic', 'ScalarHelper', 'contact_density']
 
 METHODS = ('nr', 'dkh1', 'dkh2', 'zora', 'x2c')
+POTENTIALS = ('model', 'sap', 'nuclear')
+MODEL_XC = 'lda,vwn'              # Slater exchange and VWN5 correlation
 SAP_BASIS = 'sapgrasplarge'
 LINDEP = 1e-10
 ZORA_GRID = (300, 302)            # radial, angular points per atom
@@ -180,34 +182,101 @@ class _Transformer:
         return self.binv.T @ (h1 + .5 * (a + a.swapaxes(1, 2))) @ self.binv
 
 
-def _model_potential(mol, coords, atoms, potential):
-    """ZORA denominator potential on a grid: nuclei, plus fitted atomic screening."""
-    from pyscf.gto.basis import load
-    v = np.zeros(len(coords))
+def _atomic_charges(mol, ia, potential):
+    """Fitted electronic charges (q, exponent) and whether they carry a density."""
+    if potential == 'model':
+        from electrolites._zora_density import table
+        z = gto.charge(mol.atom_pure_symbol(ia))
+        if z not in table():
+            raise ValueError(f'no ZORA model density for {mol.atom_symbol(ia)}')
+        exponent, q = table()[z]
+        return q, exponent, True
+    if potential == 'sap':
+        from pyscf.gto.basis import load
+        symbol = mol.atom_pure_symbol(ia)
+        fit = load(SAP_BASIS, symbol)
+        fit = fit[symbol] if isinstance(fit, dict) else fit
+        exponent, coeff = np.asarray(fit[0][1:], dtype=float).T
+        return -coeff, exponent, False
+    return np.zeros(0), np.zeros(0), False
+
+
+def _smeared(r, charges, exponents, deriv):
+    """sum q erf(sqrt(a) r)/r, or its radial derivative."""
+    out = np.zeros_like(r)
+    for q, a in zip(charges, exponents):
+        if deriv:
+            out += q * (2 * np.sqrt(a / np.pi) * np.exp(-a * r**2) - erf(np.sqrt(a) * r) / r) / r
+        else:
+            out += q * erf(np.sqrt(a) * r) / r
+    return out
+
+
+def _model_potential(mol, coords, atoms, potential, deriv=False):
+    """ZORA denominator potential on a grid.
+
+    Nuclei, plus fitted atomic screening ('sap'), or plus the Coulomb and LDA (VWN5)
+    exchange-correlation potential of the superposed atomic densities ('model').
+    ``deriv`` adds the derivatives with respect to the nuclei, (natm, 3, ngrids).
+    """
+    v, rho = np.zeros(len(coords)), np.zeros(len(coords))
+    radial = []
+    with_xc = False
     for ia in atoms:
         z = mol.atom_charge(ia)
         if z == 0:
             continue
-        r = np.linalg.norm(coords - mol.atom_coord(ia), axis=1).clip(1e-14)
-        zeta = mol._env[mol._atm[ia, gto.PTR_ZETA]]
+        d = coords - mol.atom_coord(ia)
+        r = np.linalg.norm(d, axis=1).clip(1e-14)
+        q, a, dense = _atomic_charges(mol, ia, potential)
+        with_xc |= dense and MODEL_XC is not None
+        v += _smeared(r, q, a, False)
         if mol._atm[ia, gto.NUC_MOD_OF] == gto.NUC_GAUSS:
-            v -= z * erf(np.sqrt(zeta) * r) / r
+            nucleus = [-z], [mol._env[mol._atm[ia, gto.PTR_ZETA]]]
+            v += _smeared(r, *nucleus, False)
         else:
+            nucleus = None
             v -= z / r
-        if potential == 'sap':
-            symbol = mol.atom_pure_symbol(ia)
-            fit = load(SAP_BASIS, symbol)
-            fit = fit[symbol] if isinstance(fit, dict) else fit
-            for alpha, coeff in np.asarray(fit[0][1:], dtype=float):
-                v -= coeff * erf(np.sqrt(alpha) * r) / r
-    return v
+        weight = q * (a / np.pi)**1.5
+        if dense:
+            rho += weight @ np.exp(-a[:, None] * r**2)
+        if deriv:
+            dv = _smeared(r, q, a, True)
+            dv += z / r**2 if nucleus is None else _smeared(r, *nucleus, True)
+            dn = (-2 * a * weight) @ np.exp(-a[:, None] * r**2) if dense else 0 * r
+            radial.append((ia, -d.T / r, dv, r * dn))
+    fxc = 0.
+    if with_xc:
+        from pyscf.dft import libxc
+        _, vxc, fxc = libxc.eval_xc(MODEL_XC, rho.clip(0), deriv=2)[:3]
+        v, fxc = v + vxc[0], np.where(rho > 1e-14, fxc[0], 0.)
+    if not deriv:
+        return v
+    v1 = np.zeros((mol.natm, 3, len(coords)))
+    for ia, unit, dv, dn in radial:
+        v1[ia] = unit * (dv + fxc * dn)
+    return v, v1
+
+
+def _zora_factor(mol, xyz, atoms, potential, c, deriv=False):
+    """V/(4c^2 - 2V), and its derivatives with respect to the nuclei."""
+    v = _model_potential(mol, xyz, atoms, potential, deriv)
+    v, v1 = v if deriv else (v, None)
+    if (v >= 2 * c**2).any():
+        raise ValueError('the ZORA model potential exceeds 2c^2')
+    f = .5 * v / (2 * c**2 - v)
+    return (f, v1 * (c / (2 * c**2 - v))**2) if deriv else f
+
+
+def _zora_grids(mol, grid):
+    grids = Grids(mol)
+    grids.atom_grid, grids.prune = grid, None
+    return grids
 
 
 def _zora_correction(xp, mol, potential, one_centre, c, grid):
     """<grad i| c^2/(2c^2 - V) - 1/2 |grad j> by quadrature."""
-    grids = Grids(mol)
-    grids.atom_grid = grid
-    grids.prune = None
+    grids = _zora_grids(mol, grid)
     n = mol.nao
     out, check = xp.zeros((n, n)), xp.zeros(n)
     everything = (range(mol.natm), (0, mol.nbas), slice(0, n))
@@ -227,10 +296,7 @@ def _zora_correction(xp, mol, potential, one_centre, c, grid):
         block = max(1000, int(4e8 / (24 * nao)))
         for k in range(0, len(weights), block):
             xyz = coords[k:k + block]
-            v = _model_potential(mol, xyz, atoms, potential)
-            if (v >= 2 * c**2).any():
-                raise ValueError('the ZORA model potential exceeds 2c^2')
-            f = xp.asarray(.5 * v / (2 * c**2 - v) * weights[k:k + block])
+            f = xp.asarray(_zora_factor(mol, xyz, atoms, potential, c) * weights[k:k + block])
             ao = xp.asarray(mol.eval_gto('GTOval_ip', xyz, shls_slice=shells))
             for a in ao:
                 out[sl, sl] += a.T @ (a * f[:, None])
@@ -242,6 +308,46 @@ def _zora_correction(xp, mol, potential, one_centre, c, grid):
         raise ValueError(f'the ZORA grid {grid} does not integrate the kinetic energy; '
                          'increase grid=(radial, angular)')
     return .5 * (out + out.T)
+
+
+def _zora_correction_deriv(xp, mol, potential, c, grid):
+    """Nuclear derivatives (natm, 3, n, n) of the quadrature in :func:`_zora_correction`.
+
+    The points move with their atom, so weights, basis functions and potential all
+    contribute (van Wuellen 1998, eqs 15-20).
+    """
+    from pyscf.grad.rks import grids_response_cc
+    n = mol.nao
+    out = xp.zeros((mol.natm, 3, n, n))
+    slices = [slice(*s) for s in mol.aoslice_by_atom()[:, 2:]]
+    # position of d_x d_y in the second derivatives of GTOval_deriv2
+    second = 4 + np.array([[0, 1, 2], [1, 3, 4], [2, 4, 5]])
+    block = max(500, int(4e8 / (80 * n)))
+    for parent, (coords, weights, dweights) in enumerate(
+            grids_response_cc(_zora_grids(mol, grid))):
+        for k in range(0, len(weights), block):
+            sl = slice(k, k + block)
+            f, f1 = _zora_factor(mol, coords[sl], range(mol.natm), potential, c, True)
+            w = weights[sl]
+            ao = xp.asarray(mol.eval_gto('GTOval_sph_deriv2' if not mol.cart
+                                         else 'GTOval_cart_deriv2', coords[sl]))
+            # a point of its own atom: translation gives d/dr = -sum_B d/dR_B
+            f1 = f1 * w
+            f1[parent] -= f1.sum(0)
+            f1 = xp.asarray(f1 + dweights[..., sl] * f)
+            fw = xp.asarray(f * w)
+            for x in range(3):
+                move = xp.zeros((n, n))
+                for y in range(3):
+                    move -= ao[second[x, y]].T @ (ao[1 + y] * fw[:, None])
+                    for ia in range(mol.natm):
+                        out[ia, x] += ao[1 + y].T @ (ao[1 + y] * f1[ia, x][:, None])
+                for ia, s in enumerate(slices):
+                    own = out[ia, x]
+                    own[s] += move[s]
+                    own[:, s] += move[s].T
+                out[parent, x] -= move + move.T
+    return out
 
 
 class ScalarHelper(lib.StreamObject):
@@ -264,9 +370,9 @@ class ScalarHelper(lib.StreamObject):
         if method not in METHODS:
             raise ValueError(f'method must be one of {METHODS}')
         if method == 'zora':
-            potential = 'sap' if potential is None else potential.lower()
-            if potential not in ('sap', 'nuclear'):
-                raise ValueError("the ZORA potential must be 'sap' or 'nuclear'")
+            potential = 'model' if potential is None else potential.lower()
+            if potential not in POTENTIALS:
+                raise ValueError(f'the ZORA potential must be one of {POTENTIALS}')
         elif potential is not None:
             raise ValueError('potential applies to ZORA only')
         self.method, self.potential, self.one_centre = method, potential, one_centre
@@ -426,11 +532,12 @@ class ScalarHelper(lib.StreamObject):
             return other.hcore_deriv_generator()
         if self.external is not None:
             raise NotImplementedError('no nuclear derivatives with an external potential')
-        full = not (self.one_centre or self.method == 'nr')
-        if full and self.method == 'zora':
-            raise NotImplementedError('ZORA gradients need one_centre=True')
+        full = not (self.one_centre or self.method in ('nr', 'zora'))
         xp = self.xp
         xmol, contr, parts, _ = self._build()
+        zora = None
+        if self.method == 'zora' and not self.one_centre:
+            zora = _zora_correction_deriv(xp, xmol, self.potential, self.light_speed, self.grid)
         s1, t1, v1 = (xmol.intor(k, comp=3) for k in
                       ('int1e_ipovlp', 'int1e_ipkin', 'int1e_ipnuc'))
         w1 = xmol.intor('int1e_ippnucp', comp=3) if full else None
@@ -456,6 +563,8 @@ class ScalarHelper(lib.StreamObject):
                 h1 = parts.deriv(sym(dv), sym(dw), own(s1, sl), own(t1, sl))
             else:
                 h1 = xp.asarray(sym(dv) + own(t1, sl))
+                if zora is not None:
+                    h1 += zora[ia]
             return contr.T @ h1 @ contr
 
         return hcore_deriv
@@ -568,9 +677,10 @@ def scalar_relativistic(mf, method='dkh2', potential=None, one_centre=False,
 
     method : 'dkh2', 'dkh1', 'zora', 'x2c' (spin-free one-electron X2C), or 'nr'
         (nonrelativistic; gives GPU4PySCF finite nuclei).
-    potential : ZORA only.  'sap' (default) puts nuclei plus the fitted
-        superposition of atomic potentials in the denominator, 'nuclear' only the
-        nuclei.
+    potential : ZORA only.  'model' (default) is the scheme of van Wuellen (1998): nuclei
+        plus the Coulomb and LDA potential of superposed atomic densities, which are
+        fitted here and are not ORCA's.  'sap' puts a superposition of atomic
+        potentials in the denominator, 'nuclear' only the nuclei.
     one_centre : take the relativistic correction from atomic blocks with their own
         nucleus only.
     light_speed : default ``pyscf.lib.param.LIGHT_SPEED``.

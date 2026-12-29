@@ -6,10 +6,12 @@ import numpy as np
 import pytest
 import scipy.linalg
 from pyscf import dft, gto, lib, scf
+from pyscf.scf.atom_ks import AtomSphericAverageRKS
 from pyscf.x2c.sfx2c1e import SpinFreeX2CHelper
 
-from benchmarks import dkh_zora
-from electrolites.scalar_rel import (ScalarHelper, _model_potential, contact_density,
+from benchmarks import dkh_zora, zora_model
+from electrolites import _zora_density
+from electrolites.scalar_rel import (ScalarHelper, _model_potential, _smeared, contact_density,
                                      scalar_relativistic)
 
 C = lib.param.LIGHT_SPEED
@@ -104,10 +106,52 @@ def test_zora_potential_and_grid():
     basis = {a: np.asarray(gto.load('sapgrasplarge', a)[0][1:], float) for a in ('Cl', 'H')}
     ref = mol.intor('int1e_nuc') + scf.hf.make_sap(mol, basis)
     assert abs(ao.T @ (ao * (v * grids.weights)[:, None]) - ref).max() < 1e-5
-    h = [ScalarHelper(mol, 'zora', grid=g).get_hcore() for g in ((300, 302), (400, 434))]
-    assert abs(h[0] - h[1]).max() < 1e-7
+    for potential in ('sap', 'model'):
+        h = [ScalarHelper(mol, 'zora', potential, grid=g).get_hcore()
+             for g in ((300, 302), (400, 434))]
+        assert abs(h[0] - h[1]).max() < 1e-7
     with pytest.raises(ValueError, match='does not integrate'):
         ScalarHelper(mol, 'zora', grid=(20, 50)).get_hcore()
+
+
+def test_zora_model_density():
+    """The stored fits, the radial atom against PySCF, and the neutral far field."""
+    for z in (1, 17, 47):
+        atom = _zora_density.RadialAtom(z).run()
+        a, q, error = _zora_density.fit(atom)
+        stored = _zora_density.table()[z]
+        np.testing.assert_allclose(a, stored[0])
+        np.testing.assert_allclose(q, stored[1], atol=1e-6)
+        assert error < 1e-6 and abs(q.sum() - z) < 1e-8 and a.min() == .1
+        # the fit and the density itself give the same potential
+        r = atom.r[(atom.r > 1e-4) & (atom.r < 8)]
+        ref = np.interp(r, atom.r, atom.coulomb)
+        assert abs(_smeared(r, q, a, False) - ref).max() < 2e-4 * ref.max()
+    assert sorted(_zora_density.table()) == list(range(1, 104))
+    # nonrelativistic limit against PySCF: open p shell, GGA, fractional occupations
+    atom = _zora_density.RadialAtom(17, light_speed=1e7, ratio=2.2, smallest=.04)
+    shells = [[k, [.04 * 2.2**i, 1.]] for k, s in enumerate(atom.shells) for i in range(len(s[1]))]
+    ref = AtomSphericAverageRKS(gto.M(atom='Cl', basis=shells, spin=1, verbose=0), xc='b88,p86')
+    ref.grids.atom_grid, ref.conv_tol = (300, 50), 1e-10
+    assert abs(atom.run().energy - ref.kernel()) < 2e-6
+    mol = gto.M(atom='Cl 0 0 0; H 0 0 2.4', unit='B', basis='sto-3g', verbose=0)
+    v = _model_potential(mol, np.array([[0, 0, 40.], [0, 9., 2.]]), range(2), 'model')
+    assert abs(v[0]) < 1e-9 and 0 > v[1] > -.05
+
+
+def test_zora_model_potential():
+    """Self-consistent ZORA atoms within 1 mEh, as in the article, and size consistency."""
+    class Fixed(_zora_density.RadialAtom):
+        def screening(self, rho, coulomb):
+            a, q = _zora_density.table()[self.z]
+            density = (q * (a / np.pi)**1.5) @ np.exp(-a[:, None] * self.r**2)
+            return super().screening(density.clip(0), _smeared(self.r, q, a, False))
+    for z in (18, 36, 79):
+        assert abs(Fixed(z).run().energy - _zora_density.RadialAtom(z).run().energy) < 1e-3
+    atoms = [solve(gto.M(atom=[['Ne', (0, 0, k * 60.)] for k in range(n)], unit='B',
+                         basis='3-21g', verbose=0), 'zora', potential=p).e_tot
+             for p in ('model', 'nuclear') for n in (1, 2)]
+    assert abs(atoms[1] - 2 * atoms[0]) < 1e-8 < 1e-5 < abs(atoms[3] - 2 * atoms[2])
 
 
 @pytest.mark.parametrize('method,one_centre', [('dkh2', False), ('x2c', False),
@@ -151,7 +195,8 @@ def test_picture_change_size():
 
 @pytest.mark.parametrize('method,nucmod,kwargs', [
     ('nr', GAUSS, {}), ('dkh2', None, {}), ('dkh2', GAUSS, {}), ('x2c', GAUSS, {}),
-    ('dkh2', None, dict(one_centre=True)), ('zora', None, dict(one_centre=True))])
+    ('dkh2', None, dict(one_centre=True)), ('zora', None, dict(one_centre=True)),
+    ('zora', GAUSS, dict(grid=(150, 194))), ('zora', None, dict(potential='sap', grid=(150, 194)))])
 def test_gradient(method, nucmod, kwargs):
     g = solve(hcl(nucmod=nucmod), method, **kwargs).Gradients().kernel()
     assert abs(g.sum(0)).max() < 1e-9
@@ -212,8 +257,6 @@ def test_rejected_input():
     zora = scalar_relativistic(mf, 'zora').run()
     with pytest.raises(NotImplementedError, match='picture-change'):
         contact_density(zora)
-    with pytest.raises(NotImplementedError, match='one_centre'):
-        zora.Gradients().kernel()
 
 
 def test_orca():
@@ -221,6 +264,20 @@ def test_orca():
     ours = dkh_zora.values(dkh_zora.solve('hbr_con', 'dkh2'))
     for key, tol in (('energy', 1e-8), ('dipole', 2e-6), ('efg', 5e-5), ('rho', 1e-3)):
         assert abs(ours[key] - ref[key]) < tol
+
+
+def test_orca_zora_model():
+    """ORCA has its own densities: close in the Coulomb part, other exchange potential."""
+    ref = json.loads(zora_model.DATA.read_text())['results']
+
+    def energy(xc, relativistic=True):
+        with zora_model.model(xc, relativistic):
+            return zora_model.run(scf.RHF(zora_model.molecule('Ar')), potential='model').e_tot
+    assert abs(energy(None) - ref['Coulomb rhoDKH']['Ar']['energy']) < 4e-5
+    assert abs(energy(None, False) - ref['Coulomb rhoHF']['Ar']['energy']) < 1e-4
+    difference = energy('lda,vwn') - ref['rhoDKH']['Ar']['energy']
+    assert .02 < difference < .03
+    assert abs(energy(f'{zora_model.X_ORCA}*lda,vwn') - ref['rhoDKH']['Ar']['energy']) < 4e-5
 
 
 def test_gpu():
@@ -234,7 +291,8 @@ def test_gpu():
     from electrolites import efg_hfc
     for nucmod in (None, GAUSS):
         mol = hcl(nucmod=nucmod)
-        for method, kw in (('nr', {}), ('dkh2', {}), ('x2c', {}), ('zora', dict(one_centre=True))):
+        for method, kw in (('nr', {}), ('dkh2', {}), ('x2c', {}), ('zora', dict(one_centre=True)),
+                           ('zora', dict(grid=(150, 194)))):
             cpu, gpu = (solve(mol, method, mf=k, **kw) for k in (scf.RHF, gscf.RHF))
             assert abs(cpu.e_tot - gpu.e_tot) < 1e-8
             assert abs(cpu.Gradients().kernel() - gpu.Gradients().kernel()).max() < 1e-6
