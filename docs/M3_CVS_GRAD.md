@@ -44,8 +44,8 @@ keeps the existing valence methods. Use real, converged molecular HF
 and CCSD in vacuum with occupied orbitals first. On CPU, frozen orbitals
 are specified by an integer count and the response uses explicit
 four-index density blocks. The GPU uses three-index contractions. Frozen
-virtuals, spin-flip EE and derivatives of degenerate manifolds are outside
-this implementation.
+virtuals and spin-flip EE are outside this implementation. For isolated
+degenerate manifolds use the separate [matrix derivative](M3_EOM_DEGENERATE.md).
 
 Use zero-based full MO columns including frozen columns in the count.
 For example, in the formaldehyde control the O 1s is frozen and C 1s
@@ -239,7 +239,7 @@ four calculations with the same fit on CPU reproduces the A100
 ionization energies within $2\times10^{-12}$ Eh. To isolate the larger
 RHF difference, the diagnostics below use conventional integrals.
 
-**The RHF discrepancy remains unresolved.** At identical closed-shell
+**The RHF discrepancy depends on the projection.** At identical closed-shell
 orbitals, unrestricted IP retaining both core spins reproduces the RHF
 energy within $2\times10^{-9}$ Eh and gradient within $2\times10^{-8}$
 Eh/Bohr. An independent 480-dimensional PySCF right matrix at all 37
@@ -256,15 +256,22 @@ ORCA survives that independent check.
 
 Neither alternative explains both discrepancies. Requesting three
 roots, checking each root, disabling CIS following, setting
-`CVSOrb 0,0` explicitly or tightening both `STol` and `DTol` to
+`CVSOrb 0,0` explicitly or requesting both `STol` and `DTol` at
 $10^{-12}$ changed the ORCA center energy by at most
-$2\times10^{-12}$ Eh. With `DoCVS` and `CVSEP` disabled on both the
+$2\times10^{-12}$ Eh. The printed EOM threshold stayed at $10^{-8}$
+even in the last probe. With `DoCVS` and `CVSEP` disabled on both the
 center and displacements, the dominant 1s root of the complete matrix
 differs from ORCA by only $2.18\times10^{-7}$ Eh and
 $7.37\times10^{-7}$ Eh/Bohr. This comparison uses finite differences
-on both sides. The larger residual is associated with the CVS branch.
-The data do not identify the internal ORCA approximation or establish
-a defect in its equations.
+on both sides.
+
+The [follow-up diagnosis](M3_CVS_IP_PROJECTION.md) identifies an
+order-dependent contribution from selected doubles to valence single-hole
+rows that reproduces all 19 unpreconditioned ORCA Ritz energies for
+this water case within $8.37\times10^{-10}$ Eh. The same rule predicts
+the change across an occupied-orbital crossing. It is a diagnostic
+model of the external results. The strict CVS definition used here
+preserves the pole under relabeling of noncore occupied orbitals.
 
 Three probes are recorded separately from the accepted single points.
 
