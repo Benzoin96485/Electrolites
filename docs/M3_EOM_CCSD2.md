@@ -1,4 +1,4 @@
-# RHF EOM-CCSD(2) energies and right eigenvectors
+# RHF EOM-CCSD(2) energies and eigenvectors
 
 This part of [G09](Electrolites_Next_Development_Plan.md) supports
 singlet neutral excitations (EE), ionization (IP) and electron
@@ -42,6 +42,12 @@ $E_{N+1}-E_N$, so a bound attachment has negative energy. Both
 `conv_tol` (default 1e-12) and `max_cycle` (150) pass through to the
 iterative solver. Check the convergence flag for every root.
 
+For [paired left and right roots](M3_EOM_CCSD2_LEFT.md) use
+`model.solve(sector, nroots=5, left=True)`. This option solves the two
+eigenproblems, completes a near-degenerate group at the cut and checks
+the residuals of the returned biorthogonal vectors. It can return more
+than five rows. Existing right-only calls retain their original layout.
+
 ## Construction
 
 In spatial orbitals and chemists' integral notation set
@@ -56,14 +62,14 @@ $E_\mathrm{MP2}=\sum_{ijab} t_{ij}^{ab}[2(ia|jb)-(ib|ja)]$.
 It bypasses the iterative ground-state CCSD solve. It retains the
 complete singles and doubles blocks of the existing
 [`eom_gpu`](../electrolites/eom_gpu.py) matrix action evaluated at
-these amplitudes. IP and EA use PySCF Davidson iterations with GPU
-matrix actions. Singlet EE uses the device Davidson solver. The private
-reference is never marked as converged CCSD.
+these amplitudes. In right-only mode IP and EA use PySCF Davidson
+iterations with GPU matrix actions. Singlet EE and all paired solves
+use the device Davidson solver. The private reference is never marked
+as converged CCSD.
 
 CC2 and partitioned doubles models have different equations. This
 implementation makes no lower-scaling claim for the EOM iterations.
-The current interface provides right eigenpairs. Left states,
-transition moments, CVS, open-shell CCSD(2) and derivatives require
+Transition moments, CVS, open-shell CCSD(2) and derivatives require
 separate implementations. For full open-shell EOM-CCSD see
 [charged states](M3_UEOM_DYSON.md) and [neutral states](M3_UEOM_PROPERTIES.md).
 
