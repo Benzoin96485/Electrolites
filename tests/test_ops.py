@@ -159,3 +159,46 @@ def test_transverse_current_on_real_space_grid():
     assert result['f_velocity'][0] == pytest.approx(v_dipole, abs=1e-9)
     assert result['f_second_velocity'][0] == pytest.approx(v_dipole+second/(24*omega), abs=1e-9)
     assert result['f_semiclassical'][0] == pytest.approx(full/(24*omega), abs=1e-9)
+
+
+def test_complex_moments_root_phases():
+    """A different complex phase for each transition leaves every strength fixed."""
+    mol = gto.M(atom="Li 0 .1 0; H .3 .4 1.8", basis="sto-3g", verbose=0)
+    rng = np.random.default_rng(4102)
+    shape = (3, mol.nao, mol.nao)
+    dm = rng.normal(size=shape) + 1j * rng.normal(size=shape)
+    e = np.array([.13, .28, 1.3])
+
+    def evaluate(tdm):
+        def contract(ints, odd):
+            return np.einsum("xpq,npq->nx", ints, tdm)
+        return ops._properties(mol, e, np.zeros(3), np, contract, None, True, False, 0)
+
+    ref = evaluate(dm)
+    phase = np.exp(1j * np.array([.81, 2.3, -1.7]))
+    rot = evaluate(dm * phase[:, None, None])
+    for k in ref:
+        if k.startswith(("f_", "R_")) or k == "adjusted_origin":
+            assert np.isrealobj(rot[k]), k
+            np.testing.assert_allclose(rot[k], ref[k], atol=2e-13, rtol=2e-13, err_msg=k)
+    # Independent Cartesian squared norms, including purely imaginary terms.
+    for key, factor in (("dipole", e), ("velocity", 1 / e)):
+        strength = "f_length" if key == "dipole" else "f_velocity"
+        expected = 2 / 3 * factor * np.linalg.norm(ref[key], axis=1)**2
+        np.testing.assert_allclose(ref[strength], expected, rtol=2e-14)
+    for key in ("f_quadrupole_length", "f_quadrupole_velocity", "f_magnetic",
+                "f_adjusted_magnetic", "f_adjusted_quadrupole"):
+        assert (rot[key] >= 0).all(), key
+    assert (rot["f_adjusted"] <= rot["f_combined_length"] + 1e-12).all()
+
+
+def test_complex_target_real_adjusted_origin():
+    # A real origin cannot cancel the imaginary part of the magnetic moment,
+    # even when the real least-squares problem is rank deficient.
+    e, d, v = np.ones(1), np.zeros((1, 3)), np.array([[0., 0., 1.]])
+    m = np.array([[2. + 3j, 1. - 4j, 5. + 6j]])
+    point, fm, fq = ops._adjusted(e, d, v, np.zeros((1, 3, 3)), m, np.zeros(3))
+    assert np.isrealobj(point)
+    np.testing.assert_allclose(point, [[-1., 2., 0.]], atol=1e-13)
+    np.testing.assert_allclose(fm, ALPHA**2 * (9 + 16 + 25 + 36) / 6)
+    np.testing.assert_allclose(fq, 0.)

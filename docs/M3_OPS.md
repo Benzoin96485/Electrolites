@@ -87,6 +87,16 @@ in length form gives `adjusted_origin`, `f_adjusted_magnetic` and
 `f_adjusted_quadrupole`. The minimum-norm displacement resolves rank
 deficiency. When both dipoles vanish the displacement is zero.
 
+For complex transition moments, the Cartesian contraction of two amplitudes
+is the real part of the Hermitian inner product. Each diagonal term is
+a sum of absolute squares. The origin remains real. Stacking the real and
+imaginary parts in the least-squares problem gives the minimum-norm real
+displacement, including when only the target is complex. Independent phases
+of the roots therefore leave all strengths and adjusted origins unchanged.
+The regression in `tests/test_ops.py` also isolates the case of a purely
+real design matrix with a complex, partly unremovable magnetic moment.
+The public SCF reference restrictions above still apply.
+
 ## Full plane waves and scope
 
 At wave vector k = αω n, integration by parts gives
