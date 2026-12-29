@@ -303,3 +303,106 @@ def test_full_ci_on_the_gpu():
     pt.kernel()
     x = run(mc, gpu=True)
     assert abs(x.e_corr-pt.e_corr) < 1e-9 and abs(x.e_corr_sc-pt.e_corr_sc) < 1e-9
+
+
+def test_reference_and_root_validation():
+    mc = casci(CH2, 4, 4, 1.e-2)
+    for opts in (dict(root=-1), dict(root=1), dict(root=.1), dict(tcut=np.nan),
+                 dict(tcut=-1.), dict(nfrozen=mc.ncore+1), dict(nfrozen=-1)):
+        with pytest.raises(ValueError):
+            run(mc, **opts)
+    with pytest.raises(ValueError, match='nonzero'):
+        run(mc, ci=mc.ci*0.)
+    with pytest.raises(ValueError, match='finite'):
+        truncate(mc.ci, np.nan)
+    with pytest.raises(ValueError, match='outside'):
+        run(mc, ci=SCIvector([1.], Dets([1 << mc.ncas], [1])))
+    a, b = truncate(mc.ci, 1.e-3), truncate(1.e-7*mc.ci, 1.e-3)
+    assert a.dets == b.dets and np.linalg.norm(a-b) < 1.e-14
+    pt = SCINEVPT2(mc)
+    pt.canonical_active = True
+    with pytest.raises(ValueError, match='active orbitals'):
+        pt.kernel()
+
+
+def test_override_integrals_consistent_reference():
+    """E_ref must use PT's core energy even when its DF differs from MC."""
+    from pyscf.fci import direct_spin1
+    mc = casci(CH2, 4, 4, 1.e-2, basis='6-31g')
+    fitted = mcscf.CASCI(mc._scf, 4, 4).density_fit(auxbasis='weigend')
+    fitted.mo_coeff = mc.mo_coeff
+    ci = to_fci(mc.ci, 4, (2, 2))
+    for ref, other, df in ((mc, fitted, True), (fitted, mc, False)):
+        pt = run(ref, ci=mc.ci, density_fit=df, auxbasis='weigend', nfrozen=1)
+        h, core = other.get_h1eff()
+        assert abs(core-ref.get_h1eff()[1]) > 1.e-7
+        e = direct_spin1.energy(h, other.get_h2eff(), ci, 4, (2, 2)) + core
+        assert abs(e-pt.e_ref) < 1.e-10
+        assert abs(e+pt.e_corr-pt.e_tot) < 1.e-10
+
+
+def test_selected_excited_state_against_full_determinants():
+    mc = casci(CH2, 4, 4, 1.e-4, 1.e-5, nroots=2, ss=0., ss_shift=1.,
+               contracted=True, weights=[.7, .3])
+    assert abs(mc.e_tot[1]-mc.e_tot[0]) > 1.e-2
+    pt = run(mc, root=1)
+    exact = mrpt2_ref.Reference(mc.mol, pt.mo_coeff, to_fci(mc.ci[1], 4, (2, 2)),
+                                mc.ncore, 4, (2, 2))
+    assert abs(pt.e_ref-mc.e_tot[1]) < 1.e-10
+    ref = run(mc, ci=mc.ci[1])
+    assert abs(ref.e_tot-pt.e_tot) < 1.e-10
+    target = SCINEVPT2(mc, root=1)
+    target.metric, target.thresh, target.dthresh = 'molcas', 1.e-10, 0.
+    target.kernel()
+    e, classes = mrpt2_ref.solve(*exact.build('dyall'), coupled=False)
+    assert abs(e-target.e_corr) < 1.e-9
+    assert max(abs(classes[k]-target.e_class[k]) for k in classes) < 1.e-9
+
+
+def test_spin_pair_metric_from_full_two_body_density():
+    """Water has a D2 eigenvalue just below 1e-6 and an adjacent one above."""
+    from pyscf.fci import direct_spin1
+    from electrolites import caspt2_gpu as C
+    with open(DATA) as f:
+        ref = json.load(f)['h2o_1e-2_true_FIC']
+    mc = casci('O 0 0 0; H 0 .757 .587; H 0 -.757 .587', 8, 8, 0., ss=0.,
+               basis='6-31g', fixed=orca_space(ref, 8))
+    ordered, spin = run(mc), run(mc, pair_basis='spin')
+    s1 = next(s for s in ordered._subs if s.name == 'F pair')
+    s2 = next(s for s in spin._subs if s.name == 'F pair')
+    assert s1.rank == 58 and s2.rank == 59
+    assert abs(ordered.e_class['F']-spin.e_class['F']) > 5.e-7
+    assert abs(spin.e_class['F']-ref['classes']['Vm2_ab']) < 1.e-9
+    v = to_fci(mc.ci, 8, (4, 4))
+    d2 = direct_spin1.make_rdm12(v, 8, (4, 4))[1].transpose(0, 2, 1, 3)
+    matrix = d2.reshape(64, 64)
+    model = spin._subcase_list('F', 8, *C._MODEL['F'])
+    (p, idx, *_), = model[0].groups
+    metric = spin._model_blocks('F')[0][p, p]
+    assert abs(metric[np.ix_(idx[:, 0], idx[:, 0])]-matrix).max() < 1.e-12
+    # Construct the two sectors directly from the four-index density.
+    plus, minus = np.tril_indices(8), np.tril_indices(8, -1)
+    tr = spin._raw_transform(model[0], 8)[0]
+    m = tr @ matrix @ tr.T
+    assert abs(m[:36, 36:]).max() < 1.e-13
+    for (t, u), sign, sector in ((plus, 1, m[:36, :36]), (minus, -1, m[36:, 36:])):
+        raw = d2[t[:, None], u[:, None], t, u] + sign*d2[t[:, None], u[:, None], u, t]
+        assert abs(raw-sector).max() < 1.e-12
+    # Full metric range. The transformation is invertible, not orthonormal.
+    for pt in (ordered, spin):
+        pt.thresh = 1.e-10
+        pt.kernel()
+    assert abs(ordered.e_corr-spin.e_corr) < 1.e-10
+    assert abs(ordered.e_corr_sc-spin.e_corr_sc) < 1.e-10
+    with pytest.raises(ValueError, match='pair_basis'):
+        run(mc, pair_basis='unknown')
+
+
+@pytest.mark.skipif(not has_gpu(), reason='requires CUDA for comparison')
+def test_spin_pair_gpu():
+    mc = casci(CH2, 4, 4, 1.e-4, 1.e-5, basis='6-31g', contracted=True)
+    a = run(mc, pair_basis='spin')
+    b = run(mc, pair_basis='spin', gpu=True)
+    assert abs(a.e_tot-b.e_tot) < 1.e-10 and abs(a.e_tot_sc-b.e_tot_sc) < 1.e-10
+    assert {s.name for s in b._subs} >= {'B pair', 'F pair'}
+    assert max(abs(a.e_class[k]-b.e_class[k]) for k in a.e_class) < 1.e-10

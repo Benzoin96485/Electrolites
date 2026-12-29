@@ -23,7 +23,6 @@ residual <0| P+ Q (H - E0) |0> and gives the conventional commutator form.
 import functools
 import threading
 
-import cupy as cp
 import numpy as np
 
 from pyscf import lib
@@ -32,9 +31,12 @@ from pyscf.lib import logger
 
 from electrolites import caspt2_gpu as C
 from electrolites import mrpt2_sym as M
+from electrolites._population import host
 from electrolites.fic_nevpt2_gpu import FICNEVPT2
 from electrolites.selected_ci import (Dets, SCIvector, _bits, _ctz, _dets, _Integrals, _jit,
                                       _pair, _pop, _search, _sgn, _slot, _targets, _threads)
+
+cp = C.cp   # respect the shared engine's optional device dependency
 
 
 # ------------------------------------------------- <J| E_rs E_pq |I>, <J| E_pq |I>
@@ -366,6 +368,10 @@ def interacting_space(ci, h, g, norb):
     """(alpha strings, pointers, beta strings, Z = <J|H|0>, entries per alpha
     string) of the determinants reached by up to two excitations."""
     dets = _dets(ci)
+    if not 1 <= norb <= 62 or max(dets.a.max(), dets.b.max()) >= (1 << norb):
+        raise ValueError('occupation mask outside the active orbitals')
+    if not (dets.a[0] or dets.b[0]):
+        raise ValueError('the interacting space needs at least one active electron')
     n = max(1, len(dets.A)//2000)
     targets = np.unique(np.concatenate(_threads(
         _targets, [(p, norb) for p in np.array_split(dets.A, n)])))
@@ -495,9 +501,11 @@ def dyall_strings(ci, h, g, norb, nelec, reduced=False, gpu=False, max_memory=No
 
     ``reduced`` adds the strings with H on the right, <E H>, <E E H> and
     <E E E H>, that the rank-reduced form needs."""
-    if _unpack_nelec(nelec) != (int(_dets(ci).a[0]).bit_count(),
-                                int(_dets(ci).b[0]).bit_count()):
-        raise ValueError('the vector has another number of electrons')
+    _dets(ci).validate(norb, _unpack_nelec(nelec))
+    if gpu and cp is None:
+        raise ImportError('GPU SCI-NEVPT2 needs CuPy')
+    if np.iscomplexobj(ci) or not np.isfinite(ci).all():
+        raise ValueError('finite real CI coefficients are needed')
     if norb**4+norb**2 > np.iinfo(np.int32).max:
         raise ValueError('too many active orbitals')
     log = log or logger.new_logger(None, 0)
@@ -532,7 +540,13 @@ def dyall_strings(ci, h, g, norb, nelec, reduced=False, gpu=False, max_memory=No
 
 def truncate(ci, cut):
     """The normalized vector without the configurations of weight <= cut."""
+    if not np.isfinite(cut) or cut < 0:
+        raise ValueError('configuration weight cutoff must be finite and non-negative')
     dets, c = _dets(ci), np.asarray(ci)
+    norm = np.linalg.norm(c)
+    if np.iscomplexobj(c) or not np.isfinite(norm) or norm == 0:
+        raise ValueError('a finite real nonzero CI vector is needed')
+    c = c/norm
     order, start, _, _ = dets.configurations()
     weight = np.add.reduceat(c[order]**2, start)
     size = np.diff(np.append(start, len(c)))
@@ -566,6 +580,7 @@ class SCINEVPT2(FICNEVPT2):
     tcut   drop configurations up to this weight; E0 and the reference
            energy are then those of the shortened vector
     gpu    contractions and linear algebra on the GPU
+    pair_basis  'ordered' (default) or 'spin' for the B and F pair metrics
     e0     replace <0|H|0> of the active space in the denominators
            (for comparison)
 
@@ -575,25 +590,44 @@ class SCINEVPT2(FICNEVPT2):
     """
 
     def __init__(self, mc, nfrozen=0, root=0, density_fit=None, auxbasis=None,
-                 rank='full', tcut=0., gpu=False):
-        FICNEVPT2.__init__(self, mc, nfrozen, root, density_fit, auxbasis)
-        self.backend = 'gpu' if gpu else 'cpu'
+                 rank='full', tcut=0., gpu=False, pair_basis='ordered'):
+        FICNEVPT2.__init__(self, mc, nfrozen, root, density_fit, auxbasis,
+                           backend='gpu' if gpu else 'cpu')
         self.spin_project = False       # the determinant list is spin complete
         self.canonical_active = False   # a selected CI is tied to its orbitals
         self.rank, self.tcut, self.e0 = rank, tcut, None
+        self.pair_basis = pair_basis
         self.max_memory = mc.max_memory
         self.ndet = self.n_interacting = None
 
     def _reference(self, mo_coeff=None, ci=None):
         mc = self.mc
+        if self.pair_basis not in ('ordered', 'spin'):
+            raise ValueError("pair_basis must be 'ordered' or 'spin'")
         mo = np.asarray(mc.mo_coeff if mo_coeff is None else mo_coeff)
+        if (np.iscomplexobj(mo) or mo.ndim != 2 or mo.shape[0] != self.mol.nao_nr()
+                or mo.shape[1] < mc.ncore + mc.ncas or not np.isfinite(mo).all()):
+            raise ValueError('finite real spin-restricted orbitals are needed')
+        if self.spin_project or self.canonical_active:
+            raise ValueError('the selected CI must keep its determinant basis and active orbitals')
+        if not isinstance(self.nfrozen, (int, np.integer)) or not 0 <= self.nfrozen <= mc.ncore:
+            raise ValueError('nfrozen exceeds the inactive space')
+        if not np.isfinite(self.tcut) or self.tcut < 0:
+            raise ValueError('configuration weight cutoff must be finite and non-negative')
         ci = mc.ci if ci is None else ci
+        nr = len(ci) if isinstance(ci, (list, tuple)) else 1
+        if not isinstance(self.root, (int, np.integer)) or not 0 <= self.root < nr:
+            raise ValueError('root is outside the supplied CI vectors')
         if isinstance(ci, (list, tuple)):
             ci = ci[self.root]
         dets = _dets(ci)
+        dets.validate(mc.ncas, mc.nelecas)
         if len(dets.spin_complete()) != len(dets):
             raise ValueError('the determinant list lacks spin partners')
-        ci = SCIvector(np.asarray(ci)/np.linalg.norm(ci), dets)
+        norm = np.linalg.norm(ci)
+        if np.iscomplexobj(ci) or not np.isfinite(norm) or norm == 0:
+            raise ValueError('a finite real nonzero CI vector is needed')
+        ci = SCIvector(np.asarray(ci)/norm, dets)
         if self.tcut:
             ci = truncate(ci, self.tcut)
         self.ndet = len(ci)
@@ -613,8 +647,37 @@ class SCINEVPT2(FICNEVPT2):
             ci, h, g, n, nelec, self.rank == 'reduced', self.backend == 'gpu',
             self.max_memory, logger.new_logger(self))
         self._hact, self._gact, self._eh = h, g, eh
-        self.e_ref = float(self.mc.get_h1eff(self.mo_coeff)[1])+eh
+        # Use the same exact or fitted integrals for the core and active
+        # contributions, including when the user overrides the MC's DF.
+        core = self.mo_coeff[:, :self.mc.ncore]
+        ecore = self.mc.energy_nuc()
+        if core.size:
+            dm = 2 * core @ core.T
+            j, k = self._jk(dm[None])
+            h0 = self.mc.get_hcore() + .5 * host(j)[0] - .25 * host(k)[0]
+            ecore += np.einsum('pq,qp->', dm, h0)
+        self.e_ref = float(ecore)+eh
         return st
+
+    def _raw_transform(self, sub, n):
+        """Symmetric and antisymmetric active pairs for distinct externals.
+
+        The plus combination at t=u is sqrt(2) times the ordered function.
+        With this convention the symmetric block has the same metric as
+        the independent same-external functions. Finite absolute cutoffs
+        can thus change the retained subspace. No empirical rescaling.
+        """
+        if self.pair_basis != 'spin' or sub.name not in ('B pair', 'F pair'):
+            return super()._raw_transform(sub, n)
+        t, u = np.indices((n, n)).reshape(2, -1)
+        plus = np.flatnonzero(t >= u)
+        minus = np.flatnonzero(t > u)
+        lead = np.concatenate((plus, minus))
+        tr = np.zeros((n*n, n*n))
+        rows = np.arange(n*n)
+        tr[rows, lead] = 1.
+        tr[rows, u[lead]*n+t[lead]] += np.where(rows < len(plus), 1., -1.)
+        return tr/np.sqrt(2.), lead
 
     def _model_blocks(self, cls):
         S, B = FICNEVPT2._model_blocks(self, cls)
