@@ -99,6 +99,35 @@ def test_native_tda_and_controls(water, case, monkeypatch):
     assert gpu._scf is original and getattr(gpu, 'with_solvent', None) is transition
 
 
+def test_optional_driver_queues(monkeypatch):
+    """Model cold caches without installing any global patches."""
+    import sys
+    from functools import lru_cache
+    from types import SimpleNamespace
+    from electrolites import _tda_gpu
+
+    def driver():
+        return SimpleNamespace(_PATCHED=True, BLOCKS_PER_SM=3, POOL_STRIDE=7, LANES=2,
+                               _workspace=lru_cache(lambda: None), _lanes=lru_cache(lambda: None))
+
+    k, jk, td = driver(), driver(), driver()
+    td.E = driver()
+    for key, mod in (('fastk', k), ('fastjk', jk), ('fasttdejk', td)):
+        monkeypatch.setitem(sys.modules, f'electrolites.{key}', mod)
+    workers = 4
+    private = 4*(workers*3*7+1)
+    shared = 4*(workers*_tda_gpu.hess.QUEUE_DEPTH+1)
+    td_cache = 8*workers*_tda_gpu.hess.DD_CACHE_MAX
+    assert _tda_gpu._optional_queues(workers) == 5*private+3*shared+8+td_cache
+    assert _tda_gpu._optional_queues(workers, hybrid=False) == private+shared+td_cache
+    k._workspace()
+    k._lanes()
+    jk._OFF = True
+    assert _tda_gpu._optional_queues(workers) == private+shared+td_cache
+    td.E._workspace()
+    assert _tda_gpu._optional_queues(workers) == 0
+
+
 def test_gpu_guards(water, monkeypatch):
     from electrolites import _tda_gpu
     td = reference(water, 'pbe-s1-opt', gpu=True)

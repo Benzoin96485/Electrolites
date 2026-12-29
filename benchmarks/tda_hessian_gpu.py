@@ -154,7 +154,7 @@ def check(case, basis='sto-3g', *, level=0, order=17, fd=None, step=.001, block_
     # Time the fresh GPU solution without the memory sampler or first-use JIT.
     native, gpu_s = run(gpu)
     row = dict(case=case, basis=basis, nao=mol.nao, level=level, order=order, block_size=block_size,
-               cpu_s=cpu_s, gpu_s=gpu_s, **usage,
+               cpu_s=cpu_s, gpu_s=gpu_s, fixed_workspace_mb=fixed['workspace_mb'], **usage,
                host_peak_mib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,
                fixed=_delta(fixed, control), optimized=_delta(native, control),
                overlap=overlap(cpu, gpu, state), cpu_points=control.get('cpcm', {}).get('points'))
@@ -176,7 +176,8 @@ def check(case, basis='sto-3g', *, level=0, order=17, fd=None, step=.001, block_
             old, old_s = run(gpu)
         if old['reused_cpscf'] or not native['reused_cpscf']:
             raise RuntimeError('CP-SCF reuse control failed')
-        row['separate_adjoint'] = dict(gpu_s=old_s, **old_usage, fixed=_delta(old_fixed, control),
+        row['separate_adjoint'] = dict(gpu_s=old_s, fixed_workspace_mb=old_fixed['workspace_mb'],
+                                       **old_usage, fixed=_delta(old_fixed, control),
                                        optimized=_delta(old, control), vs_reused=_delta(old, native))
     if fd:
         h = flat(native['hessian'])

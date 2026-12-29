@@ -169,7 +169,7 @@ def _stationary(mf, r, p, singlet, t, explicit):
     return h, tp, p1+tq
 
 
-def _workspace(mf, pairs, kind, block_size, second):
+def _workspace(mf, pairs, kind, block_size, second, hybrid=True):
     """Estimate incremental workspace in decimal MB, excluding the input SCF."""
     mol = mf.mol
     n, m = mol.nao, 3*mol.natm
@@ -205,7 +205,7 @@ def _workspace(mf, pairs, kind, block_size, second):
         points = getattr(mf.grids.weights, 'size', 0)
         words += points*(4*nvar+4*nvar*nvar)
         words += min(points, 1200*BLKSIZE)*n*(2 if kind == 'LDA' else 5)
-    extra = 0. if cpu else _integrals(mf.mo_coeff).workspace(mol, pairs, second)
+    extra = 0. if cpu else _integrals(mf.mo_coeff).workspace(mol, pairs, second, hybrid)
     return 8.e-6*words+extra
 
 
@@ -236,8 +236,8 @@ def _prepare(td, state, block_size, root_tol, max_memory, *, second):
     mol = mf.mol
     if len(occ) != mol.nao:
         raise NotImplementedError('requires a complete orbital basis')
-    kind, _ = _td_response._functional(mf)
-    work = _workspace(mf, plus.size, kind, block_size, second)
+    kind, exchange = _td_response._functional(mf)
+    work = _workspace(mf, plus.size, kind, block_size, second, bool(exchange))
     if solvent is not None:
         work += solvent.workspace(second)
     if work > max_memory:
