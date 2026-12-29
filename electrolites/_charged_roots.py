@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from pyscf import lib
-from pyscf.cc import eom_rccsd, eom_uccsd, uccsd
+from pyscf.cc import ccsd, eom_rccsd, eom_uccsd, uccsd
 
 from . import _ueom_left
 from .ueom_dyson import _pair
@@ -20,6 +20,8 @@ class Roots:
 
 
 def unpack(mc, u, sector, vector):
+    if sector == 'EE':
+        return (uccsd if u else ccsd).vector_to_amplitudes(vector, mc.nmo, mc.nocc)
     m = eom_uccsd if u else eom_rccsd
     fn = m.vector_to_amplitudes_ip if sector == 'IP' else m.vector_to_amplitudes_ea
     return fn(vector, mc.nmo, mc.nocc)
@@ -102,7 +104,7 @@ def _device(mc, u, sector):
     return cp, cp.hstack([d.ravel() for d in diag]), action
 
 
-def _dense(op, size, xp, n):
+def _dense(op, size, xp, n, *, complete_ties=False):
     """Direct solve in very small sectors, useful also for one-dimensional roots."""
     from scipy.linalg import eig
 
@@ -110,13 +112,26 @@ def _dense(op, size, xp, n):
     if xp is not np:
         a = xp.asnumpy(a)
     w, dual, r = eig(a.T, left=True)
-    ii = np.argsort(w.real)[:n]
+    order = np.argsort(w.real)
+    ii = order[:n]
+    if complete_ties:
+        # Never cut an exactly degenerate group at the isolation guard.
+        # A real matrix may return a conjugate pair at roundoff instead
+        # of two real vectors. Taking the real part of both loses rank.
+        ii = order[w[order].real <= w[ii[-1]].real + 1e-9]
     if np.max(abs(w[ii].imag)) > 1e-10:
-        raise ValueError('charged EOM gradient requires real roots')
-    return w[ii].real, r[:, ii].T.real, dual[:, ii].T.real
+        raise ValueError('EOM gradient requires real roots')
+
+    def real_basis(v):
+        x = v[:, ii].T
+        if complete_ties and np.any(w[ii].imag):
+            return np.where(w[ii, None].imag < 0, x.imag, x.real)
+        return x.real
+
+    return w[ii].real, real_basis(r), real_basis(dual)
 
 
-def _iterative(op, diag, xp, mc, n, tol):
+def _iterative(op, diag, xp, mc, n, tol, *, target_left=False):
     """Matrix-free paired Davidson solves in the requested sector."""
     count = min(len(diag), n + max(3, n // 2))
     x0 = xp.zeros((count, len(diag)))
@@ -127,11 +142,22 @@ def _iterative(op, diag, xp, mc, n, tol):
 
         x0 = dfueom._complete_ties(x0, diag, count)
 
-    def side(left):
+    def side(left, target=None):
         if xp is np:
+            options = {}
+            if target is not None:
+                # Independent diagonal starts can find different satellites.
+                # Project right roots onto each left trial without materializing
+                # all the trial Ritz vectors in the full space.
+                def pick(w, v, count, env):
+                    proj = np.stack([target @ x for x in env['xs']], axis=1) @ v
+                    order = np.argsort(-np.linalg.norm(proj, axis=0))[:count]
+                    return lib.linalg_helper._eigs_cmplx2real(w, v, order, True)
+
+                options['pick'] = pick
             conv, w, v = lib.davidson_nosym1(
                 lambda vs: list(op(np.asarray(vs), left)),
-                list(x0),
+                list(x0 if target is None else target),
                 diag,
                 tol=tol,
                 tol_residual=rtol,
@@ -141,6 +167,7 @@ def _iterative(op, diag, xp, mc, n, tol):
                 nroots=n,
                 max_memory=mc.max_memory,
                 verbose=mc.verbose,
+                **options,
             )
             v = np.asarray(v)
         else:
@@ -163,7 +190,7 @@ def _iterative(op, diag, xp, mc, n, tol):
         return np.asarray(w)[idx], v[idx]
 
     w, r = side(False)
-    wl, dual = side(True)
+    wl, dual = side(True, r if target_left else None)
     return w, r, wl, dual
 
 

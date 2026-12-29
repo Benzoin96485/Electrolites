@@ -64,7 +64,7 @@ def _unrestricted(mc, sector, x, left, k):
     return a + b
 
 
-def _density(mc, u, sector, right, left, omega):
+def _density(mc, u, sector, right, left, omega, *, jr1=None):
     """Build a callback for DF gradient fitting, returning gamma and Gamma.c."""
 
     def device(amplitudes):
@@ -87,7 +87,9 @@ def _density(mc, u, sector, right, left, omega):
         k = cp.asarray(space.keep(mc.nocc, mc.nmo, sector))
         action = _restricted
 
-    src = space.source(t, x, dual, lambda a, b: action(mc, sector, a, b, k), cp.einsum, omega)
+    sigma = None if jr1 is None else space.ip_singles(x, tuple(cp.asarray(v) for v in jr1))
+    src = space.source(t, x, dual, lambda a, b: action(mc, sector, a, b, k),
+                       cp.einsum, omega, jr1=sigma)
     args = dict(max_cycle=mc.max_cycle, tol=mc.conv_tol_normt, verbose=mc.verbose)
     if u:
         conv, z1, z2 = grad.solve_lambda(
@@ -116,16 +118,22 @@ def _density(mc, u, sector, right, left, omega):
     return density
 
 
-def response(mc, eris, u, sector, right, left, omega, tol):
+def response(mc, eris, u, sector, right, left, omega, tol, *, jr1=None, core=None):
     build = None
     # The RHF Lambda driver stores its solution on mc, even with a source.
     # Never reuse the charged multiplier as a ground-state solution.
     mc.l1 = mc.l2 = None
-    if sector is not None:
-        density = eom_gpu._on_pool(_density)(mc, u, sector, right, left, omega)
+    if sector == 'EE':
+        from . import eom_grad
+
+        make = eom_grad._unrestricted if u else eom_grad._restricted
+        density = eom_gpu._on_pool(make)(mc, right, left, omega, jr1=jr1)
+        build = eom_gpu._on_pool(density)
+    elif sector is not None:
+        density = eom_gpu._on_pool(_density)(mc, u, sector, right, left, omega, jr1=jr1)
         build = eom_gpu._on_pool(density)
     mod = grad if u else dfccsd
-    prel, de = mod.grad_elec(mc, z_tol=tol, _density=build)
+    prel, de = mod.grad_elec(mc, z_tol=tol, _density=build, _core=core)
     if sector is None and not mc.converged_lambda:
         raise RuntimeError('reference CC multiplier did not converge')
     if u:

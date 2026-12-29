@@ -249,13 +249,19 @@ class DFCCSD(_ccsd_class()):
 
     nuc_grad_method = Gradients
 
-    def eomee_grad(self, index=None, **kwargs):
-        """Analytic singlet excited-state gradient. See eom_grad.kernel."""
+    def eomee_grad(self, index=None, *, core=None, **kwargs):
+        """Analytic singlet excited-state gradient. Use core for cvs_grad.kernel."""
+        if core is not None:
+            from . import cvs_grad
+            return cvs_grad.kernel(self, core, 'EE', index, **kwargs)
         from electrolites import eom_grad
         return eom_grad.kernel(self, index, **kwargs)
 
-    def ipccsd_grad(self, index=None, **kwargs):
-        """Analytic ionized-state gradient. See eom_charged_grad.kernel."""
+    def ipccsd_grad(self, index=None, *, core=None, **kwargs):
+        """Analytic ionized-state gradient. Use core for cvs_grad.kernel."""
+        if core is not None:
+            from . import cvs_grad
+            return cvs_grad.kernel(self, core, 'IP', index, **kwargs)
         from electrolites import eom_charged_grad
         return eom_charged_grad.kernel(self, 'IP', index, **kwargs)
 
@@ -472,7 +478,7 @@ def _triples(mycc, c, log):
 
 
 def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None,
-              _density_only=False):
+              _density_only=False, _core=None):
     """(relaxed correlation density in the MO basis, electronic gradient
     without the nuclear repulsion) of a DF-CCSD.
 
@@ -501,6 +507,7 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None,
 
     For EOM, _density(c) supplies the complete amplitude-relaxed one-
     and three-index densities before the common orbital response.
+    _core adds the occupied orbital constraints of a CVS projector.
     _density_only returns the relaxed and fixed-orbital correlation
     densities in the full MO space before nuclear derivative integrals."""
     import time
@@ -589,6 +596,9 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None,
 
     gamma = cp.zeros((nmo, nmo))
     gamma[act[:, None], act] = gam_a
+    if _core is not None:
+        from ._cvs_orbitals import relax
+        relax(gamma, 2 * Y, e, _core[0])
     gop, vop = dfmp2_grad._rhf_response(mf, C, Co, Cv)
     f = cp.diag(e)
     Gg = gop(gamma)

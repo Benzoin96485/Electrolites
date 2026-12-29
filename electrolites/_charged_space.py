@@ -77,6 +77,14 @@ def physical(t, arrays):
     return tuple(b[tuple(slice(d) for d in a.shape)] for a, b in zip(t, arrays))
 
 
+def ip_singles(x, jr1):
+    """Embed the full 1h action in the spectator column for CVS-IP."""
+    out = tuple(_zeros(a, a.shape) for a in x[:len(jr1)])
+    for a, v in zip(out, jr1):
+        a[:, -1] = v
+    return out
+
+
 def source(t, x, left, action, einsum, omega=1.0, *, jr1=None):
     """d(L.J.R)/dT in the CC metric, with x=T+R and L purely charged.
 
@@ -84,9 +92,11 @@ def source(t, x, left, action, einsum, omega=1.0, *, jr1=None):
     amplitude space therefore selects the terms linear in R exactly.
     The Lambda equations also contain an off-shell L2 times the singles
     residual. Its charged part is L2.(J R)1. Remove that product just as
-    for EE. jr1 allows testing the identity away from an eigenpair.
+    for EE. With a supplied full singles action jr1 the expression also
+    applies away from an eigenpair, in particular to a projected CVS root.
     """
     src = physical(t, action(x, left))
+    scale = omega if jr1 is None else 1.
     if jr1 is None:
         jr1 = tuple(a.copy() for a in x[: 1 if len(t) == 2 else 2])
         for a in physical(t, jr1):
@@ -101,7 +111,7 @@ def source(t, x, left, action, einsum, omega=1.0, *, jr1=None):
             einsum('ijab,jb->ia', bb, jr1[1]) + einsum('ijab,ia->jb', ab, jr1[0]),
         )
     for s, d in zip(src, physical(t, z)):
-        s -= omega * d
+        s -= scale * d
     return tuple(a.copy(order='C') for a in src)
 
 
