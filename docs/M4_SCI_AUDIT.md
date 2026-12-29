@@ -231,10 +231,9 @@ The three test files below passed all 50 cases on an A100 with PySCF
 2.13.0, Numba 0.63.1, NumPy 2.3.5, SciPy 1.16.3, CuPy 14.0.1 and
 GPU4PySCF 1.8.1. The existing GPU regression scripts for FIC-NEVPT2,
 CASPT2, multistate PT2 and CASSCF also passed. A separate host-only check
-used the optional-import support from `9fb27cc` in the shared engine.
+used the optional-import support in the shared engine (`a6aacf1`).
 With CuPy, CuPyX and GPU4PySCF imports disabled, 43 tests passed and the
-7 device tests skipped. Checkouts lacking that shared change still need
-CuPy installed to import the FIC code.
+7 device tests skipped.
 
 ## Reproduction
 

@@ -31,6 +31,7 @@ and a reproduction of an experiment are separate claims.
 | AC0, AC0D and NEVPTS | [Direct spin-string contractions](M4_AC0_LARGE.md) with explicit workspace target | All nine terms and existing occupation thresholds. The CI vector, integral cache and dense active-pair problems must still fit. The largest determinant test covers AC0 and NEVPTS. |
 | Complex-translated MC-PDFT | [Analytic gradients, relaxed densities and dipoles](M4_CT_MCPDFT_GRADIENTS.md) including the response of state-averaged orbitals and CI | Isolated same-spin roots, real all-electron CASSCF, exact integrals. The response excludes CI-ct, frozen orbitals and density fitting. |
 | Variational CAS-srDFT | [Nuclear gradients](M4_CAS_SRDFT_GRAD.md) of a stationary CASSCF total or fixed-weight state average | No frozen orbitals, CASCI or individual gradients from an average. The GPU fitted path uses device integral derivatives. Direct ERI derivatives and short-range libxc use the host. ORCA controls use reoptimized energies. |
+| Selected active spaces | [Selected CI and CASSCF](M4_SELECTED_CI.md) and [FIC/SC-NEVPT2](M4_SCI_NEVPT2.md) | Requires `selected-ci`. CPU determinant connectivity with optional GPU contractions. Compare [fixed spaces and paired metrics](M4_SCI_AUDIT.md) separately from selection. DMRG is outside this release. |
 | Fully internally contracted models | [FIC-MRCI, CEPA(0), ACPF and AQCC](M5_FIC_MRCI.md), [FIC-NEVPT3, NEVPT4(SD) and higher SD orders](M5_FIC_NEVPT.md), [one-electron properties](M5_FIC_NEVPT_PROPERTIES.md) | Single-root derivatives freeze the orbitals, CI and contracted space. The projected FIC space retains more directions than the strongly contracted model. The default fixed-energy recurrence follows the manual. The optional renormalized recurrence is checked against the eigenvalues of an explicit finite matrix. |
 | DCD-CAS(2) | [Relaxed properties and nuclear gradients](M5_DCDCAS_GRADIENTS.md) including orbital, CI, residue and pole response | Isolated lowest spin-block root. Verify stationarity and the curvature diagnostics. For ORCA state averages read the order-resolved energy table. The final printed energy can be the uncorrected average. |
 | Excited states | [TDA Hessians](M3_TDA_HESSIAN.md), [core excitation and ionization derivatives](M3_CVS_GRAD.md), [degenerate clusters](M3_EOM_DEGENERATE.md), [CAS/RAS X-ray transitions](M4_CAS_XRAY_VALIDATION.md) | Track the root or subspace at every displacement. The X-ray calculations use explicit energy and population conventions. No empirical absorption-edge correction is assumed. |
@@ -100,6 +101,11 @@ python -m pytest -q -rs tests/test_aniso.py tests/test_magrelax.py tests/test_ca
 python -m pytest -q -rs tests/test_cas_magnetic.py tests/test_fic_nevpt2_host.py tests/test_qd_nevpt2_host.py
 python tests/test_mrpt2_multistate.py
 python -m benchmarks.cas_magnetic cpu --coverage
+python -m benchmarks.cas_magnetic_ac0
+python -m pytest -q -rs tests/test_selected_ci.py tests/test_sci_nevpt2.py
+python -m benchmarks.sci_audit selection
+python -m benchmarks.sci_audit metric
+python -m benchmarks.sci_audit gpu
 OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=3 MKL_NUM_THREADS=3 python -m benchmarks.cas_magnetic_rms
 python -m pytest -q -rs tests/test_pnmr.py tests/test_nmr_response*.py tests/test_nmr_spectrum*.py
 python -m benchmarks.nmr_ab

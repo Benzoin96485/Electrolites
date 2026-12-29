@@ -294,6 +294,12 @@ register('ct_mcpdft', 'ct_mcpdft',
 register('ct_mcpdft_grad', 'ct_mcpdft_grad',
          doc='[H11, M4] Nuclear gradients, relaxed densities and dipoles of '
              'isolated ctLDA, ctPBE and ctPBE0 roots on CPU or GPU.')
+register('selected_ci', 'selected_ci',
+         doc='[H02, M4] Iterative configuration or determinant selection in CASCI and '
+             'CASSCF, perturbative corrections and extrapolation. Requires the selected-ci extra.')
+register('sci_nevpt2', 'sci_nevpt2',
+         doc='[H02, M4] FIC and SC energies for selected CI with explicit reference '
+             'residuals and optional spin-paired metric. Requires the selected-ci extra.')
 register('fic_nevpt', 'fic_nevpt',
          doc='[H06, M5] FIC-NEVPT3, 4(SD) and higher SD orders with normalized '
              'expectations and frozen-reference one-electron derivatives')

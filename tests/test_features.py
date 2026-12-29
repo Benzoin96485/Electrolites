@@ -131,6 +131,7 @@ drivers = {
     'nmr': 'orbital_shielding', 'pnmr': 'from_tensors',
     'nmr_spectrum': 'simulate', 'cas_magnetic': 'CASReference',
     'cas_srdft': 'CASsrDFT', 'ct_mcpdft': 'energy',
+    'selected_ci': 'SelectedCI', 'sci_nevpt2': 'SCINEVPT2',
     'fic_nevpt': 'fic_nevpt', 'smartscf': 'kernel',
     'dcdcas': 'dcdcas2', 'dcdcas_grad': 'response',
     'atomic_response': 'analyze', 'scalar_rel': 'scaled_zora', 'adc': 'UADC',

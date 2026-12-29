@@ -299,7 +299,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
 | H01 | RAS and ORMAS CASSCF | M4 | [RAS and ORMAS CI and CASSCF](M4_ORMAS.md) with state averaging. Perturbation theory on these references remains open. |
-| H02 | ICE/CIPSI, DMRG, and corresponding SCF/PT2 methods | M0, M4 | Compare candidate backends early. Define a shared contract, then deliver the first backend, SCF, and compatible PT2. Track external and native stages. |
+| H02 | ICE/CIPSI, DMRG, and corresponding SCF/PT2 methods | M0, M4 | Native [selected CI and CASSCF](M4_SELECTED_CI.md) with [FIC and SC energies](M4_SCI_NEVPT2.md). [Threshold and residual study](M4_SCI_AUDIT.md). DMRG remains open. |
 | H03 | Active-space selection, symmetry, CPCM | M1, M3, M4 | Done: [AVAS](M1_ACTIVE_SPACE.md), [DMET-CAS and APC-N](M3_ACTIVE_SELECTION.md), [point-group symmetry](M4_SYMMETRY.md) and [C-PCM](M3_CAS_CPCM.md). Solvent cannot be combined with symmetry. |
 | H04 | CASPT2-K | M4 | Establish the revised zeroth-order Hamiltonian, then reuse the FIC engine for state-specific energies and perturber validation. |
 | H05 | AC0 and NEVPTS | M4, M5 | [AC0, AC0D and NEVPTS energies](M4_AC0.md) for any spin and selected roots. [Direct active contractions](M4_AC0_LARGE.md) tested up to CAS(2,50) on CPU and GPU and CAS(16,16) for GPU AC0 and NEVPTS. Full CI storage and dense pair diagonalization still limit size. |
