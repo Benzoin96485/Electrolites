@@ -44,9 +44,12 @@ spin density (hyperfine). Its trace is the contact term,
 - For 57Fe, the module reports `ΔE_Q = (eQV_zz/2)√(1+η²/3)` as a magnitude
   in mm/s. It uses the 3/2 excited-state Q = 0.16 b and
   `1 mm/s = E_γ/(hc) = 11.6245 MHz` (E_γ = 14.4125 keV).
-  - ORCA 6.1.1 uses 11.6 MHz per mm/s, so its splittings are 0.21 % smaller.
+  - ORCA 6.1.1 and 7.0.0 use 11.6 MHz per mm/s. For a fixed frequency
+    this makes the absolute velocity splitting about 0.21 % larger.
   - The signed `mossbauer_e2qQ_MHz` is also returned.
-  - Isomer shifts need a calibration and are a separate deliverable.
+  - `rho0` gives the contact density in bohr⁻³ from the same operator.
+    [57Fe Mössbauer spectroscopy](M3_MOSSBAUER.md) covers calibration,
+    signed splittings, magnetic fields and spectra.
 
 **Hyperfine** (MHz), for `H = S·A·I` with `S = mol.spin/2`:
 

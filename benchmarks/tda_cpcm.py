@@ -11,6 +11,7 @@ from .tda_hessian import flat
 from .triplet_grad import _polish
 from electrolites import soc_td, tda_hessian
 from electrolites._ic_subspace import _singles
+from electrolites._population import host
 
 
 ATOMS = {
@@ -18,7 +19,8 @@ ATOMS = {
     'lih': 'Li 0 0 0; H 0 0 1.6',
     'liwater': 'O 0 0 0; H .1 .75 .52; H 0 -.78 .6; Li .2 .1 -1.95',
 }
-METHODS = {'hf': 'rhf', 'lda': 'lda', 'vwn': 'lda,vwn', 'pbe': 'pbe', 'pbe0': 'pbe0'}
+METHODS = {'hf': 'rhf', 'lda': 'lda', 'vwn': 'lda,vwn', 'pbe': 'pbe', 'pbe0': 'pbe0',
+           'cam': 'cam-b3lyp', 'tpss': 'tpss', 'tpssh': 'tpssh', 'm11': 'HYB_MGGA_X_M11,MGGA_C_M11'}
 CASES = ['water-hf-s1', 'water-hf-s2', 'water-hf-t1', 'water-lda-s1', 'water-vwn-t1',
          'water-pbe-s1', 'water-pbe-t1', 'water-pbe0-s1', 'water-pbe0-t1', 'lih-hf-s1']
 
@@ -26,7 +28,7 @@ CASES = ['water-hf-s1', 'water-hf-s2', 'water-hf-t1', 'water-lda-s1', 'water-vwn
 def reference(mol, method, spin, equilibrium, *, order=17, surface='ISWIG', level=1,
               eps=80.151, optical=1.3328**2):
     """Build a fresh cavity for each geometry. Use PySCF's full solvent TDA action."""
-    mf = scf.RHF(mol) if method == 'hf' else dft.RKS(mol, xc=METHODS[method])
+    mf = scf.RHF(mol) if method == 'hf' else dft.RKS(mol, xc=METHODS.get(method, method))
     if method != 'hf':
         mf.grids.level = level
         mf.small_rho_cutoff = 0
@@ -50,10 +52,10 @@ def reference(mol, method, spin, equilibrium, *, order=17, surface='ISWIG', leve
 def overlap(td, other, state):
     """Spin-adapted determinant overlap with all displaced roots."""
     s = gto.intor_cross('int1e_ovlp', td.mol, other.mol)
-    s = td._scf.mo_coeff.T @ s @ other._scf.mo_coeff
+    s = host(td._scf.mo_coeff).T @ s @ host(other._scf.mo_coeff)
     project = _singles(s, td.mol.nelectron//2, td.singlet)
-    p = project(np.stack([x for x, _ in other.xy]))
-    values = abs(np.einsum('ia,kia->k', td.xy[state-1][0], p))
+    p = project(np.stack([host(x) for x, _ in other.xy]))
+    values = abs(np.einsum('ia,kia->k', host(td.xy[state-1][0]), p))
     if values.argmax() != state-1 or values[state-1] < .95:
         raise RuntimeError(f'check displaced root identity {values}')
     return float(values[state-1])
@@ -78,8 +80,10 @@ def differences(td, state, build, directions, center, hessian, gradient, steps, 
                 geom = xyz+sign*step*direction
                 moved = build(td.mol.set_geom_(geom, unit='Bohr', inplace=False))
                 minimum = min(minimum, overlap(td, moved, state))
-                changed += (len(td._scf.with_solvent.v_grids_n) != len(moved._scf.with_solvent.v_grids_n))
-                e.append(moved._scf.e_tot + moved.e[state-1]-center)
+                if getattr(td._scf, 'with_solvent', None) is not None:
+                    changed += (len(td._scf.with_solvent.v_grids_n)
+                                != len(moved._scf.with_solvent.v_grids_n))
+                e.append(float(moved._scf.e_tot) + float(moved.e[state-1])-center)
                 if not energy_only:
                     g.append(tda_hessian.gradient(moved, state).ravel())
             energies.append(e)

@@ -11,11 +11,11 @@ import numpy as np
 from pyscf.data import nist
 from pyscf.data.nucprop import ISOTOPE_GYRO
 
-from electrolites.epr_response import hyperfine_gauge_integrals
+from electrolites.epr_response import GAUGE_GRID, hyperfine_gauge_integrals
 from electrolites.qdpt import _blocks, _cross_spin, _spin
 from electrolites.somf import BP_PREFACTOR
 
-__all__ = ['kramers_tensors', 'spin_operator', 'hyperfine_integrals',
+__all__ = ['kramers_tensors', 'spin_operator', 'hyperfine_integrals', 'hyperfine_gauge_2e',
            'KramersMatrix', 'KramersTensors']
 
 _PAULI = np.array([[[0, 1], [1, 0]], [[0, -1j], [1j, 0]], [[1, 0], [0, -1]]])
@@ -111,8 +111,21 @@ def _decompose(parts):
     return KramersMatrix(m, parts, np.einsum('ki,kl,li->i', u, m, v), u, v, diag)
 
 
+def hyperfine_gauge_2e(interaction, atom, *, grid=GAUGE_GRID, backend='cpu'):
+    """Two-electron nuclear gauge field in the unmixed CAS/RAS spin basis.
+
+    Returns three Hermitian matrices in interaction.labels order, one per
+    nuclear direction, in bohr^-4. Includes the electronic sign and both
+    spin–orbit terms. Multiply by alpha^2 g_N beta_N (g_e/2) (alpha^2/2)
+    for the energy derivative in hartree. See docs/M5_KRAMERS_GAUGE.md.
+    """
+    from ._kramers_gauge import operator
+    return operator(interaction, atom, grid, backend)
+
+
 def kramers_tensors(interaction, first=0, *, atoms=(), origin=None, g_factors=None,
-                    gauge=None, tol=1e-9):
+                    gauge=None, tol=1e-9, gauge_2e=False, gauge_grid=GAUGE_GRID,
+                    gauge_backend='cpu'):
     """g and hyperfine matrices of the doublet (first, first + 1).
 
     H = mu_B B.g.S + sum_N I_N.A_N.S with the pseudospin S = 1/2. atoms are
@@ -122,8 +135,12 @@ def kramers_tensors(interaction, first=0, *, atoms=(), origin=None, g_factors=No
     default the center of nuclear charge. gauge adds the part 'gauge' to A, the
     diamagnetic correction in the spin-orbit field of the other nuclei (see
     epr_response.hyperfine_gauge): 'nuclear' for bare charges, or one effective
-    charge per atom. g has no such correction. There is no picture change of
-    the hyperfine operators.
+    charge per atom. gauge_2e=True includes the bare nuclear correction and
+    a separate 'gauge_2e' part from the full Breit–Pauli electron pairs of
+    CAS/RAS roots. Use gauge_grid=(radial, angular) for the atom grids and
+    gauge_backend='cpu' or 'gpu' for the two-electron operator. The
+    probe's own nuclear term is always omitted. g and the spin–orbit
+    Hamiltonian are unchanged. No hyperfine picture change.
     """
     e, mol = interaction.relative_energies, interaction.mol
     if mol is None or interaction.active is None:
@@ -138,6 +155,12 @@ def kramers_tensors(interaction, first=0, *, atoms=(), origin=None, g_factors=No
         raise ValueError('atom index out of range')
     if any(mol.atom_nelec_core(a) for a in atoms):
         raise NotImplementedError('hyperfine coupling of a nucleus with an ECP')
+    if not isinstance(gauge_2e, (bool, np.bool_)):
+        raise ValueError('gauge_2e must be boolean')
+    if gauge_2e:
+        if gauge is not None and not (isinstance(gauge, str) and gauge == 'nuclear'):
+            raise ValueError('use bare nuclear charges with the explicit two-electron term')
+        gauge = 'nuclear'
     if gauge is not None and mol.has_ecp():
         raise NotImplementedError('the gauge correction of an ECP is not available')
     charges = None if isinstance(gauge, str) else gauge
@@ -174,8 +197,12 @@ def kramers_tensors(interaction, first=0, *, atoms=(), origin=None, g_factors=No
         parts = {'orbital': unit * gn * orbital(pso),
                  'dipolar': unit * gn * spin * matrix(spin_operator(interaction, dip)),
                  'contact': unit * gn * spin * matrix(spin_operator(interaction, fc))}
+        if gauge_2e:
+            op = hyperfine_gauge_2e(interaction, a, grid=gauge_grid, backend=gauge_backend)
+            parts['gauge_2e'] = unit * gn * spin * BP_PREFACTOR * matrix(op)
         if gauge is not None:
-            v = BP_PREFACTOR * hyperfine_gauge_integrals(mol, a, act, charges=charges)
+            v = BP_PREFACTOR * hyperfine_gauge_integrals(
+                mol, a, act, charges=charges, grid=gauge_grid)
             parts['gauge'] = unit * gn * spin * matrix(spin_operator(interaction, v))
         out[a] = _decompose(parts)
         isotopes[a] = (iso, float(gn))

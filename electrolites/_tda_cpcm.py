@@ -6,47 +6,63 @@ from pyscf.solvent.grad import pcm as grad
 from pyscf.solvent.hessian import pcm as hess
 from scipy.linalg import cho_factor, cho_solve
 
+from ._population import array_module, host
 
-def _check(obj, mol):
-    if (type(obj) is not pcm.PCM or obj.method.upper() not in ('C-PCM', 'CPCM')
+
+def _check(obj, mol, pcm_type):
+    if (type(obj) is not pcm_type or obj.method.upper() not in ('C-PCM', 'CPCM')
             or obj.surface_discretization_method.upper() not in ('SWIG', 'ISWIG')
-            or obj.frozen):
+            or obj.frozen
+            or getattr(obj, 'frozen_dm0_for_finite_difference_without_response', None) is not None):
         raise NotImplementedError('requires unfrozen C-PCM on a SWIG or ISWIG surface')
+    if pcm_type is not pcm.PCM and getattr(obj, 'lowmem_intermediate_storage', False):
+        # GPU4PySCF's low-memory S solver only accepts a single vector.
+        raise NotImplementedError('batched GPU LR-C-PCM requires the stored K factorization')
     if obj.mol is not mol or not obj._intermediates or not obj.surface:
         raise ValueError('use a built C-PCM surface on the reference molecule')
     if not obj.eps >= 1.:
         raise ValueError('invalid C-PCM dielectric constant')
     f = 1.-1./obj.eps
-    if (not np.isclose(obj._intermediates['f_epsilon'], f, rtol=0., atol=1.e-14)
+    if (not np.isclose(float(obj._intermediates['f_epsilon']), f, rtol=0., atol=1.e-14)
             or ('R_sw_J' in obj.surface) != (obj.surface_discretization_method.upper() == 'SWIG')
-            or not np.array_equal(obj.surface['atom_coords'], mol.atom_coords())):
+            or not np.array_equal(host(obj.surface['atom_coords']), mol.atom_coords())):
         raise ValueError('stale C-PCM surface or dielectric, rebuild and solve again')
     return f
 
 
 def prepare(td):
     """Separate the integral driver from the two dielectric responses."""
-    if not isinstance(td, _attach_solvent.TDSCFWithSolvent):
+    xp = array_module(td._scf.mo_coeff)
+    if xp is np:
+        td_type, pcm_type = _attach_solvent.TDSCFWithSolvent, pcm.PCM
+    else:
+        from gpu4pyscf.solvent.pcm import PCM as pcm_type
+        from gpu4pyscf.solvent.tdscf.pcm import WithSolventTDSCF as td_type
+    if not isinstance(td, td_type):
         raise NotImplementedError('use the C-PCM reference TDA method')
     ground = td._scf.with_solvent
     target = td.with_solvent
-    static = _check(ground, td.mol)
-    optical = _check(target, td.mol)
+    static = _check(ground, td.mol, pcm_type)
+    optical = _check(target, td.mol, pcm_type)
     if (ground.surface_discretization_method.upper() != target.surface_discretization_method.upper()
-            or any(not np.array_equal(ground.surface[key], target.surface[key])
+            or any(not xp.array_equal(ground.surface[key], target.surface[key])
                    for key in ('grid_coords', 'charge_exp', 'switch_fun'))):
         raise NotImplementedError('SCF and TDA must use the same C-PCM cavity')
     # PySCF's equilibrium TD operator explicitly uses the SCF dielectric.
-    field = Field(ground, static, static if td.equilibrium_solvation else optical, td.singlet)
+    equilibrium = td.equilibrium_solvation if xp is np else target.equilibrium_solvation
+    field = Field(ground, static, static if equilibrium else optical, td.singlet)
     bare = td.undo_solvent()
     # PySCF 2.13 retains the TD attribute on the unwrapped view.
     vars(bare).pop('with_solvent', None)
+    if xp is not np:
+        # GPU4PySCF leaves the solvent on its SCF view as well.
+        bare._scf = td._scf.undo_solvent()
     return bare, field
 
 
 def _charges(surface, subset=slice(None)):
-    return gto.fakemol_for_charges(surface['grid_coords'][subset],
-                                   expnt=surface['charge_exp'][subset]**2)
+    return gto.fakemol_for_charges(host(surface['grid_coords'][subset]),
+                                   expnt=host(surface['charge_exp'][subset])**2)
 
 
 class Field:
@@ -63,8 +79,9 @@ class Field:
         self.mol = ground.mol
         self.static = static
         self.transition = transition
-        self.weights = -np.array([[static, static, 0.], [static, 0., 0.],
-                                  [0., 0., 4.*singlet*transition]])
+        self.xp = array_module(ground.v_grids_n)
+        self.weights = -self.xp.array([[static, static, 0.], [static, 0., 0.],
+                                       [0., 0., 4.*singlet*transition]])
         self.size = len(ground.v_grids_n)
         self.slices = self.surface['gslice_by_atom']
         self.method = ground.surface_discretization_method
@@ -77,22 +94,37 @@ class Field:
         return 8.e-6*(42*g*g+12*g*n*n+10*g*m*m+20*m*n*n)
 
     def build(self):
+        self.aux = _charges(self.surface)
+        if self.xp is not np:
+            from gpu4pyscf.gto.int3c1e import VHFOpt, int1e_grids
+            from gpu4pyscf.solvent.hessian import pcm as gpu_hess
+            self.hess = gpu_hess
+            self.grid = self.surface['grid_coords']
+            self.exponents = self.surface['charge_exp']**2
+            self.opt = VHFOpt(self.mol)
+            self.opt.build(cutoff=1.e-14, aosym=False)
+            ints = int1e_grids(self.mol, self.grid, charge_exponents=self.exponents)
+            self.b = -self.xp.asarray(ints).transpose(1, 2, 0)
+            return
+        self.hess = hess
         k = self.pcm._intermediates['K']
         # Small exposed fractions lead to very large self-interactions.
         self.scale = 1./np.sqrt(k.diagonal())
         self.factor = cho_factor(self.scale[:, None]*k*self.scale)
-        self.aux = _charges(self.surface)
         self.b = -df.incore.aux_e2(self.mol, self.aux, aosym='s1')
 
     def solve(self, v):
+        if self.xp is not np:
+            # Use the existing static K factorization for both dielectrics.
+            return self.pcm.left_solve_K(v.reshape(-1, self.size).T).T.reshape(v.shape)
         rhs = v.reshape(-1, self.size)*self.scale
         return (cho_solve(self.factor, rhs.T).T*self.scale).reshape(v.shape)
 
     def response(self, dm, *, transition=False):
         """Density derivative of the static or transition reaction potential."""
-        v = np.einsum('ijg,...ij->...g', self.b, dm)
+        v = self.xp.einsum('ijg,...ij->...g', self.b, dm)
         factor = self.transition if transition else self.static
-        return -factor*np.einsum('ijg,...g->...ij', self.b, self.solve(v))
+        return -factor*self.xp.einsum('ijg,...g->...ij', self.b, self.solve(v))
 
     def _first_integrals(self):
         """Explicit dV and (dB)q. A grid point moves with its parent atom."""
@@ -100,47 +132,60 @@ class Field:
         nuc = gto.fakemol_for_charges(mol.atom_coords())
         dn = -gto.mole.intor_cross('int2c2e_ip1', nuc, self.aux)
         dn *= mol.atom_charges()[None, :, None]
+        xp = self.xp
         # The electron potential has a minus sign, cancelling the bra sign.
-        bra = df.incore.aux_e2(mol, self.aux, intor='int3c2e_ip1', aosym='s1')
-        dv = np.zeros((3, mol.natm, 3, self.size))
-        dbq = np.zeros((3, mol.natm, 3, mol.nao, mol.nao))
-        for a, (lo, hi) in enumerate(mol.aoslice_by_atom()[:, 2:]):
-            dv[:, a] = 2*np.einsum('xijg,kij->kxg', bra[:, lo:hi], self.dm[:, lo:hi])
-            dv[0, a] += dn[:, a]
-            dbq[:, a, :, lo:hi] = np.einsum('xijg,kg->kxij', bra[:, lo:hi], self.q)
+        if xp is np:
+            bra = df.incore.aux_e2(mol, self.aux, intor='int3c2e_ip1', aosym='s1')
+            dv = np.zeros((3, mol.natm, 3, self.size))
+            dbq = np.zeros((3, mol.natm, 3, mol.nao, mol.nao))
+            for a, (lo, hi) in enumerate(mol.aoslice_by_atom()[:, 2:]):
+                dv[:, a] = 2*np.einsum('xijg,kij->kxg', bra[:, lo:hi], self.dm[:, lo:hi])
+                dbq[:, a, :, lo:hi] = np.einsum('xijg,kg->kxij', bra[:, lo:hi], self.q)
+            for a, (i, j) in enumerate(self.slices):
+                dbq[:, a] -= np.einsum('xijg,kg->kxij', bra[:, :, :, i:j], self.q[:, i:j])
+        else:
+            from ._tda_gpu import surface_first
+            dv, dbq = surface_first(self)
+        dv[0] += xp.asarray(dn.transpose(1, 0, 2))
         for a, (i, j) in enumerate(self.slices):
             dv[:, a, :, i:j] -= dv[:, :, :, i:j].sum(axis=1)
-            dbq[:, a] -= np.einsum('xijg,kg->kxij', bra[:, :, :, i:j], self.q[:, i:j])
         dbq += dbq.swapaxes(-1, -2).copy()
         return dv.reshape(3, -1, self.size), dbq.reshape(3, -1, mol.nao, mol.nao)
 
     def first(self, d, r, p):
         """Evaluate the explicit solvent gradient and charge response sources."""
-        self.dm = np.stack((d, r, .5*(p+p.T)))
-        v = np.einsum('ijg,kij->kg', self.b, self.dm)
+        xp = self.xp
+        self.dm = xp.stack((d, r, .5*(p+p.T)))
+        v = xp.einsum('ijg,kij->kg', self.b, self.dm)
         v[0] += self.pcm.v_grids_n
         self.q = self.solve(v)
         self.weighted = self.weights @ self.q
         self.ground_energy = float(.5*self.weighted[1] @ v[0])
         self.coupling = float(.5*self.weighted[2] @ v[2])
         dv, self.dbq = self._first_integrals()
-        self.df = grad.get_dF_dA(self.surface, self.method)[0]
-        _, dk, diag = grad.get_dD_dS(self.surface, self.df)
-        dkq = np.stack([hess.get_dS_dot_q(dk, diag, q, range(self.mol.natm), self.slices)
+        if xp is np:
+            self.df = grad.get_dF_dA(self.surface, self.method)[0]
+            _, dk, diag = grad.get_dD_dS(self.surface, self.df)
+        else:
+            from gpu4pyscf.solvent.grad import pcm as gpu_grad
+            self.df = gpu_grad.get_dF_dA(self.surface, False, self.method)[0]
+            dk = gpu_grad.get_dD_dS(self.surface)[1]
+            diag = gpu_grad.get_dSii(self.surface, self.df)
+        dkq = xp.stack([self.hess.get_dS_dot_q(dk, diag, q, range(self.mol.natm), self.slices)
                         for q in self.q]).reshape(dv.shape)
         self.rhs = dv-dkq
-        g = np.einsum('kg,kug->u', self.weighted, dv-.5*dkq)
+        g = xp.einsum('kg,kug->u', self.weighted, dv-.5*dkq)
         return g.reshape(-1, 3)
 
     def fock1(self):
         """Fixed-density derivative for the ground-state CP-SCF equation."""
-        return -self.static*(self.dbq[0]+np.einsum('ijg,ug->uij', self.b, self.solve(self.rhs[0])))
+        return -self.static*(self.dbq[0]+self.xp.einsum('ijg,ug->uij', self.b, self.solve(self.rhs[0])))
 
     def _second_surface(self):
-        d2f = hess.get_d2F_d2A(self.surface, self.method)[0]
-        diag = hess.get_d2Sii(self.surface, self.df, d2f)
-        d2k = hess.get_d2D_d2S(self.surface)[1]
-        return -.5*sum(hess.get_v_dot_d2S_dot_q(d2k, diag, w, q, self.mol.natm, self.slices)
+        d2f = self.hess.get_d2F_d2A(self.surface, self.method)[0]
+        diag = self.hess.get_d2Sii(self.surface, self.df, d2f)
+        d2k = self.hess.get_d2D_d2S(self.surface)[1]
+        return -.5*sum(self.hess.get_v_dot_d2S_dot_q(d2k, diag, w, q, self.mol.natm, self.slices)
                        for w, q in zip(self.weighted, self.q))
 
     def _second_integrals(self):
@@ -151,21 +196,34 @@ class Field:
         # loses the diagonal by cancellation. Use translational invariance.
         nn = -gto.mole.intor_cross('int2c2e_ip1ip2', nuc, self.aux)
         nn = nn.reshape(3, 3, mol.natm, self.size)*mol.atom_charges()[None, None, :, None]
+        xp = self.xp
+        nn = xp.asarray(nn)
         slices = [slice(i, j) for i, j in mol.aoslice_by_atom()[:, 2:]]
-        out = np.zeros((mol.natm, mol.natm, 3, 3))
+        out = xp.zeros((mol.natm, mol.natm, 3, 3))
         for parent, (i, j) in enumerate(self.slices):
             if i == j:
                 continue
-            aux = _charges(self.surface, slice(i, j))
+            if xp is np:
+                aux = _charges(self.surface, slice(i, j))
 
-            def block(name):
-                ints = df.incore.aux_e2(mol, aux, intor=name, aosym='s1')
-                a = np.einsum('xijg,kg->kxij', ints, self.weighted[:, i:j])
-                return -np.einsum('kxij,kij->xij', a, self.dm).reshape(3, 3, mol.nao, mol.nao)
+                def block(name):
+                    ints = df.incore.aux_e2(mol, aux, intor=name, aosym='s1')
+                    a = np.einsum('xijg,kg->kxij', ints, self.weighted[:, i:j])
+                    return -np.einsum('kxij,kij->xij', a, self.dm).reshape(3, 3, mol.nao, mol.nao)
 
-            aa = block('int3c2e_ipip1')
-            ab = block('int3c2e_ipvip1')
-            h = np.zeros_like(out)
+                aa = block('int3c2e_ipip1')
+                ab = block('int3c2e_ipvip1')
+            else:
+                from gpu4pyscf.gto.int3c1e_ipip import int1e_grids_ipip1, int1e_grids_ipvip1
+
+                def direct(kernel):
+                    return -sum(dm*kernel(mol, self.grid[i:j], charge_exponents=self.exponents[i:j],
+                                          charges=w[i:j], intopt=self.opt)
+                                for dm, w in zip(self.dm, self.weighted))
+
+                aa = direct(int1e_grids_ipip1)
+                ab = direct(int1e_grids_ipvip1)
+            h = xp.zeros_like(out)
             for a, sa in enumerate(slices):
                 h[a, a] += nn[:, :, a, i:j] @ self.weighted[0, i:j]
                 h[a, a] += 2*aa[:, :, sa].sum(axis=(2, 3))
@@ -180,19 +238,20 @@ class Field:
 
     def second(self, t):
         """Total stationary second variation and transition operator tangents."""
+        xp = self.xp
         h = self._second_surface()+self._second_integrals()
         h = h.transpose(0, 2, 1, 3).reshape(len(t), len(t))
         first = t[None] @ self.dm[:, None]
         dm1 = first+first.swapaxes(-1, -2)
-        rhs = self.rhs+np.einsum('ijg,kuij->kug', self.b, dm1)
+        rhs = self.rhs+xp.einsum('ijg,kuij->kug', self.b, dm1)
         dq = self.solve(rhs)
-        h += np.einsum('kug,kl,lvg->uv', rhs, self.weights, dq, optimize=True)
+        h += xp.einsum('kug,kl,lvg->uv', rhs, self.weights, dq, optimize=True)
         # dB times dM, and the bilinear orbital term in B times d²M.
-        dbw = np.einsum('kl,luij->kuij', self.weights, self.dbq)
-        bw = np.einsum('ijg,kg->kij', self.b, self.weighted)
-        cross = np.einsum('kuij,kvij->uv', dbw, dm1)
-        cross += np.einsum('kuij,kvij->uv', first, bw[:, None] @ t[None])
+        dbw = xp.einsum('kl,luij->kuij', self.weights, self.dbq)
+        bw = xp.einsum('ijg,kg->kij', self.b, self.weighted)
+        cross = xp.einsum('kuij,kvij->uv', dbw, dm1)
+        cross += xp.einsum('kuij,kvij->uv', first, bw[:, None] @ t[None])
         h += cross+cross.T
         trans = .5*bw[2]
-        trans1 = .5*(dbw[2]+self.weights[2, 2]*np.einsum('ijg,ug->uij', self.b, dq[2]))
+        trans1 = .5*(dbw[2]+self.weights[2, 2]*xp.einsum('ijg,ug->uij', self.b, dq[2]))
         return h, trans, trans1

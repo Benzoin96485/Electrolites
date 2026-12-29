@@ -1,0 +1,594 @@
+{
+  "h2co-r": {
+    "input": "! RHF def2-SVP NoRI NoCOSX VeryTightSCF Hirshfeld NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1e-9\n  TolErr 1e-9\n  TolE 1e-12\n  TolRMSP 1e-9\n  TolMaxP 1e-8\n  MaxIter 100\nend\n%method AngularGrid 7 IntAcc 6.5 Z_Tol 1e-10 end\n%elprop Dipole true DipoleAtom true Quadrupole true QuadrupoleAtom true\n Polar true PolarAtom true Tol 1e-10 Freq_r 0.08 Origin 0.0,0.0,0.0 end\n* xyz 0 1\nC 0 0 0\nO 0 0 1.210\nH 0 .939 -.588\nH 0 -.939 -.588\n*\n",
+    "polarizability": [
+      [
+        3.739133406,
+        1.952490211,
+        1.962904644,
+        -0.0,
+        0.0,
+        -3e-09
+      ],
+      [
+        2.202298978,
+        1.57031184,
+        11.93468507,
+        0.0,
+        -0.0,
+        -0.0
+      ],
+      [
+        0.712919331,
+        4.799286479,
+        2.422319086,
+        0.0,
+        0.0,
+        -2.388988036
+      ],
+      [
+        0.712919331,
+        4.799286482,
+        2.422319088,
+        -0.0,
+        0.0,
+        2.388988039
+      ]
+    ],
+    "analytic": [
+      [
+        7.367270777552897,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        13.121383380429846,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        18.74222573911126
+      ]
+    ],
+    "electrons": 15.999999926,
+    "points": 107077
+  },
+  "h2co-i": {
+    "input": "! RHF def2-SVP NoRI NoCOSX VeryTightSCF Hirshfeld NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1e-9\n  TolErr 1e-9\n  TolE 1e-12\n  TolRMSP 1e-9\n  TolMaxP 1e-8\n  MaxIter 100\nend\n%method AngularGrid 7 IntAcc 6.5 Z_Tol 1e-10 end\n%elprop Dipole true DipoleAtom true Quadrupole true QuadrupoleAtom true\n Polar true PolarAtom true Tol 1e-10 Freq_i 0.08 Origin 0.0,0.0,0.0 end\n* xyz 0 1\nC 0 0 0\nO 0 0 1.210\nH 0 .939 -.588\nH 0 -.939 -.588\n*\n",
+    "polarizability": [
+      [
+        3.654368607,
+        1.888339391,
+        1.876816457,
+        -0.0,
+        0.0,
+        -2e-09
+      ],
+      [
+        2.156375567,
+        1.566916358,
+        11.301876271,
+        0.0,
+        -0.0,
+        -0.0
+      ],
+      [
+        0.701921833,
+        4.53837123,
+        2.336471565,
+        0.0,
+        0.0,
+        -2.244798772
+      ],
+      [
+        0.701921833,
+        4.538371233,
+        2.336471567,
+        -0.0,
+        0.0,
+        2.244798775
+      ]
+    ],
+    "analytic": [
+      [
+        7.214587580252855,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        12.53200595642638,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        17.85163380324372
+      ]
+    ],
+    "electrons": 15.999999926,
+    "points": 107077
+  },
+  "lif-r": {
+    "input": "! RHF def2-SVP NoRI NoCOSX VeryTightSCF Hirshfeld NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1e-9\n  TolErr 1e-9\n  TolE 1e-12\n  TolRMSP 1e-9\n  TolMaxP 1e-8\n  MaxIter 100\nend\n%method AngularGrid 7 IntAcc 6.5 Z_Tol 1e-10 end\n%elprop Dipole true DipoleAtom true Quadrupole true QuadrupoleAtom true\n Polar true PolarAtom true Tol 1e-10 Freq_r 0.08 Origin 0.0,0.0,0.0 end\n* xyz 0 1\nLi 0 0 .1\nF 0 0 1.664\n*\n",
+    "polarizability": [
+      [
+        2.10203707,
+        2.10203707,
+        -0.111717558,
+        0.0,
+        0.0,
+        -0.0
+      ],
+      [
+        1.771834165,
+        1.771834165,
+        6.207052711,
+        -0.0,
+        -0.0,
+        0.0
+      ]
+    ],
+    "analytic": [
+      [
+        3.8737423778623423,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        3.8737423778622913,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        6.088343775837289
+      ]
+    ],
+    "electrons": 11.999851298,
+    "points": 62645
+  },
+  "lif-i": {
+    "input": "! RHF def2-SVP NoRI NoCOSX VeryTightSCF Hirshfeld NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1e-9\n  TolErr 1e-9\n  TolE 1e-12\n  TolRMSP 1e-9\n  TolMaxP 1e-8\n  MaxIter 100\nend\n%method AngularGrid 7 IntAcc 6.5 Z_Tol 1e-10 end\n%elprop Dipole true DipoleAtom true Quadrupole true QuadrupoleAtom true\n Polar true PolarAtom true Tol 1e-10 Freq_i 0.08 Origin 0.0,0.0,0.0 end\n* xyz 0 1\nLi 0 0 .1\nF 0 0 1.664\n*\n",
+    "polarizability": [
+      [
+        1.870750673,
+        1.870750673,
+        -0.092593187,
+        0.0,
+        0.0,
+        -0.0
+      ],
+      [
+        1.683752582,
+        1.683752582,
+        5.902080823,
+        -0.0,
+        -0.0,
+        0.0
+      ]
+    ],
+    "analytic": [
+      [
+        3.5543370077635634,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        3.554337007763521,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        5.80194695370749
+      ]
+    ],
+    "electrons": 11.999851298,
+    "points": 62645
+  },
+  "nh2-r": {
+    "input": "! UHF def2-SVP NoRI NoCOSX VeryTightSCF Hirshfeld NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1e-9\n  TolErr 1e-9\n  TolE 1e-12\n  TolRMSP 1e-9\n  TolMaxP 1e-8\n  MaxIter 100\nend\n%method AngularGrid 7 IntAcc 6.5 Z_Tol 1e-10 end\n%elprop Dipole true DipoleAtom true Quadrupole true QuadrupoleAtom true\n Polar true PolarAtom true Tol 1e-10 Freq_r 0.08 Origin 0.0,0.0,0.0 end\n* xyz 0 2\nN 0 0 -.1\nH 0 .801 .547\nH 0 -.801 .547\n*\n",
+    "polarizability": [
+      [
+        11.779852288,
+        2.755270085,
+        3.303894413,
+        0.0,
+        0.0,
+        -0.0
+      ],
+      [
+        -0.047638238,
+        3.382380223,
+        1.975826324,
+        0.0,
+        -0.0,
+        1.953905306
+      ],
+      [
+        -0.047638238,
+        3.382380223,
+        1.975826324,
+        0.0,
+        0.0,
+        -1.953905305
+      ]
+    ],
+    "analytic": [
+      [
+        11.684575778366016,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        9.520030318694852,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        7.25554709179188
+      ]
+    ],
+    "electrons": 9.000000018,
+    "points": 76230
+  },
+  "nh2-i": {
+    "input": "! UHF def2-SVP NoRI NoCOSX VeryTightSCF Hirshfeld NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1e-9\n  TolErr 1e-9\n  TolE 1e-12\n  TolRMSP 1e-9\n  TolMaxP 1e-8\n  MaxIter 100\nend\n%method AngularGrid 7 IntAcc 6.5 Z_Tol 1e-10 end\n%elprop Dipole true DipoleAtom true Quadrupole true QuadrupoleAtom true\n Polar true PolarAtom true Tol 1e-10 Freq_i 0.08 Origin 0.0,0.0,0.0 end\n* xyz 0 2\nN 0 0 -.1\nH 0 .801 .547\nH 0 -.801 .547\n*\n",
+    "polarizability": [
+      [
+        3.614830412,
+        2.671490112,
+        3.189382583,
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      [
+        0.509874108,
+        3.240213664,
+        1.882590834,
+        0.0,
+        -0.0,
+        1.859980632
+      ],
+      [
+        0.509874108,
+        3.240213665,
+        1.882590833,
+        0.0,
+        0.0,
+        -1.859980632
+      ]
+    ],
+    "analytic": [
+      [
+        4.634578626129808,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        9.151917241546426,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        6.9545642777835734
+      ]
+    ],
+    "electrons": 9.000000018,
+    "points": 76230
+  },
+  "ph3-r": {
+    "input": "! RHF def2-SVP NoRI NoCOSX VeryTightSCF Hirshfeld NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1e-9\n  TolErr 1e-9\n  TolE 1e-12\n  TolRMSP 1e-9\n  TolMaxP 1e-8\n  MaxIter 100\nend\n%method AngularGrid 7 IntAcc 6.5 Z_Tol 1e-10 end\n%elprop Dipole true DipoleAtom true Quadrupole true QuadrupoleAtom true\n Polar true PolarAtom true Tol 1e-10 Freq_r 0.08 Origin 0.0,0.0,0.0 end\n* xyz 0 1\nP 0 0 .2\nH 0 1.2 -.55\nH 1.03923 -.6 -.55\nH -1.03923 -.6 -.55\n*\n",
+    "polarizability": [
+      [
+        10.435219412,
+        10.435219514,
+        11.075217057,
+        0.0,
+        -0.0,
+        -5e-09
+      ],
+      [
+        0.74898968,
+        8.26209547,
+        2.712346816,
+        0.0,
+        0.0,
+        -3.821681183
+      ],
+      [
+        6.383811754,
+        2.627265561,
+        2.712346129,
+        -3.25326755,
+        -3.309670472,
+        1.910839992
+      ],
+      [
+        6.383811754,
+        2.627265561,
+        2.712346129,
+        3.25326755,
+        3.309670472,
+        1.910839992
+      ]
+    ],
+    "analytic": [
+      [
+        23.951832665491718,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        23.95184622341224,
+        -1.921543666094264e-06
+      ],
+      [
+        0.0,
+        -1.921543666094264e-06,
+        19.212255897906797
+      ]
+    ],
+    "electrons": 18.000000032,
+    "points": 101093
+  },
+  "ph3-i": {
+    "input": "! RHF def2-SVP NoRI NoCOSX VeryTightSCF Hirshfeld NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1e-9\n  TolErr 1e-9\n  TolE 1e-12\n  TolRMSP 1e-9\n  TolMaxP 1e-8\n  MaxIter 100\nend\n%method AngularGrid 7 IntAcc 6.5 Z_Tol 1e-10 end\n%elprop Dipole true DipoleAtom true Quadrupole true QuadrupoleAtom true\n Polar true PolarAtom true Tol 1e-10 Freq_i 0.08 Origin 0.0,0.0,0.0 end\n* xyz 0 1\nP 0 0 .2\nH 0 1.2 -.55\nH 1.03923 -.6 -.55\nH -1.03923 -.6 -.55\n*\n",
+    "polarizability": [
+      [
+        9.678887271,
+        9.678887221,
+        10.53199448,
+        0.0,
+        -0.0,
+        1.09e-07
+      ],
+      [
+        0.74209562,
+        7.702085664,
+        2.555571809,
+        0.0,
+        0.0,
+        -3.523277297
+      ],
+      [
+        5.962081533,
+        2.482092666,
+        2.555571257,
+        -3.013761684,
+        -3.0512454,
+        1.761638181
+      ],
+      [
+        5.962081533,
+        2.482092666,
+        2.555571257,
+        3.013761684,
+        3.0512454,
+        1.761638181
+      ]
+    ],
+    "analytic": [
+      [
+        22.345146016526588,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        22.345158320889336,
+        -1.4705048857963005e-06
+      ],
+      [
+        0.0,
+        -1.4705048857963005e-06,
+        18.198708587471774
+      ]
+    ],
+    "electrons": 18.000000032,
+    "points": 101093
+  },
+  "so2-r": {
+    "input": "! RHF def2-SVP NoRI NoCOSX VeryTightSCF Hirshfeld NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1e-9\n  TolErr 1e-9\n  TolE 1e-12\n  TolRMSP 1e-9\n  TolMaxP 1e-8\n  MaxIter 100\nend\n%method AngularGrid 7 IntAcc 6.5 Z_Tol 1e-10 end\n%elprop Dipole true DipoleAtom true Quadrupole true QuadrupoleAtom true\n Polar true PolarAtom true Tol 1e-10 Freq_r 0.08 Origin 0.0,0.0,0.0 end\n* xyz 0 1\nS 0 0 0\nO 0 1.23 .72\nO 0 -1.23 .72\n*\n",
+    "polarizability": [
+      [
+        8.919200541,
+        2.94096151,
+        5.558536506,
+        0.0,
+        0.0,
+        4e-09
+      ],
+      [
+        1.627228044,
+        12.316671929,
+        3.799818934,
+        -0.0,
+        -0.0,
+        6.388403544
+      ],
+      [
+        1.627228044,
+        12.316671935,
+        3.79981893,
+        -0.0,
+        0.0,
+        -6.388403548
+      ]
+    ],
+    "analytic": [
+      [
+        12.173656104062417,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        27.5743039583384,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        13.158174628250165
+      ]
+    ],
+    "electrons": 32.000000036,
+    "points": 96702
+  },
+  "so2-i": {
+    "input": "! RHF def2-SVP NoRI NoCOSX VeryTightSCF Hirshfeld NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1e-9\n  TolErr 1e-9\n  TolE 1e-12\n  TolRMSP 1e-9\n  TolMaxP 1e-8\n  MaxIter 100\nend\n%method AngularGrid 7 IntAcc 6.5 Z_Tol 1e-10 end\n%elprop Dipole true DipoleAtom true Quadrupole true QuadrupoleAtom true\n Polar true PolarAtom true Tol 1e-10 Freq_i 0.08 Origin 0.0,0.0,0.0 end\n* xyz 0 1\nS 0 0 0\nO 0 1.23 .72\nO 0 -1.23 .72\n*\n",
+    "polarizability": [
+      [
+        7.889306808,
+        2.955769857,
+        5.39831148,
+        -0.0,
+        0.0,
+        3e-09
+      ],
+      [
+        1.701635283,
+        11.461493067,
+        3.708882796,
+        -0.0,
+        -0.0,
+        5.872260115
+      ],
+      [
+        1.701635283,
+        11.461493072,
+        3.708882792,
+        0.0,
+        -0.0,
+        -5.872260118
+      ]
+    ],
+    "analytic": [
+      [
+        11.292576921254263,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        25.878754684989264,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        12.816077334598065
+      ]
+    ],
+    "electrons": 32.000000036,
+    "points": 96702
+  },
+  "water-r": {
+    "input": "! RHF def2-SVP NoRI NoCOSX VeryTightSCF Hirshfeld NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1e-9\n  TolErr 1e-9\n  TolE 1e-12\n  TolRMSP 1e-9\n  TolMaxP 1e-8\n  MaxIter 100\nend\n%method AngularGrid 7 IntAcc 6.5 Z_Tol 1e-10 end\n%elprop Dipole true DipoleAtom true Quadrupole true QuadrupoleAtom true\n Polar true PolarAtom true Tol 1e-10 Freq_r 0.08 Origin 0.0,0.0,0.0 end\n* xyz 0 1\nO 0 0 0.1173\nH 0 0.7572 -0.4692\nH 0 -0.7572 -0.4692\n*\n",
+    "polarizability": [
+      [
+        1.906271521,
+        1.946301472,
+        2.408322583,
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      [
+        0.558677711,
+        2.477747789,
+        1.323533839,
+        0.0,
+        0.0,
+        -1.271761907
+      ],
+      [
+        0.558677711,
+        2.477747789,
+        1.323533839,
+        0.0,
+        0.0,
+        1.271761907
+      ]
+    ],
+    "analytic": [
+      [
+        3.0236269684509955,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        6.901798439507808,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        5.055390041241607
+      ]
+    ],
+    "electrons": 9.999999986,
+    "points": 76208
+  },
+  "water-i": {
+    "input": "! RHF def2-SVP NoRI NoCOSX VeryTightSCF Hirshfeld NoAutoStart\n%scf\n  ConvCheckMode 0\n  TolG 1e-9\n  TolErr 1e-9\n  TolE 1e-12\n  TolRMSP 1e-9\n  TolMaxP 1e-8\n  MaxIter 100\nend\n%method AngularGrid 7 IntAcc 6.5 Z_Tol 1e-10 end\n%elprop Dipole true DipoleAtom true Quadrupole true QuadrupoleAtom true\n Polar true PolarAtom true Tol 1e-10 Freq_i 0.08 Origin 0.0,0.0,0.0 end\n* xyz 0 1\nO 0 0 0.1173\nH 0 0.7572 -0.4692\nH 0 -0.7572 -0.4692\n*\n",
+    "polarizability": [
+      [
+        1.873868816,
+        1.909344234,
+        2.35285586,
+        -0.0,
+        -0.0,
+        -0.0
+      ],
+      [
+        0.534566428,
+        2.398449049,
+        1.277119735,
+        0.0,
+        0.0,
+        -1.22544042
+      ],
+      [
+        0.534566428,
+        2.39844905,
+        1.277119735,
+        0.0,
+        0.0,
+        1.22544042
+      ]
+    ],
+    "analytic": [
+      [
+        2.943001694667664,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        6.706243649216577,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        4.907095117411938
+      ]
+    ],
+    "electrons": 9.999999986,
+    "points": 76208
+  }
+}

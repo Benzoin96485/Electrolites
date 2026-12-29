@@ -54,27 +54,31 @@ def _polarize(build, t, r, left, out=None):
     return out
 
 
-def _source(action, t, r, left, omega, einsum):
+def _source(action, t, r, left, omega, einsum, *, jr1=None):
     """Derivative of the connected CC Jacobian contracted with L and R.
 
     Away from the solution the homogeneous Lambda update contains an
     extra L2 times the CC singles residual. Its R derivative is L2
-    times (J R)1 = omega R1. Remove it in the appropriate spin metric.
+    times (J R)1. For valence roots this equals omega R1. For CVS the
+    unprojected singles action must be supplied explicitly.
     """
     src = _polarize(action, t, r, left)
+    scale = omega if jr1 is None else 1.
+    if jr1 is None:
+        jr1 = r
     if len(t) == 2:
         l2 = left[1]
-        z = (2*einsum('ijab,jb->ia', l2, r[0]) - einsum('ijba,jb->ia', l2, r[0]),)
+        z = (2*einsum('ijab,jb->ia', l2, jr1[0]) - einsum('ijba,jb->ia', l2, jr1[0]),)
     else:
         aa, ab, bb = left[2:]
-        z = (einsum('ijab,jb->ia', aa, r[0]) + einsum('ijab,jb->ia', ab, r[1]),
-             einsum('ijab,jb->ia', bb, r[1]) + einsum('ijab,ia->jb', ab, r[0]))
+        z = (einsum('ijab,jb->ia', aa, jr1[0]) + einsum('ijab,jb->ia', ab, jr1[1]),
+             einsum('ijab,jb->ia', bb, jr1[1]) + einsum('ijab,ia->jb', ab, jr1[0]))
     for s, d in zip(src, z):
-        s -= omega*d
+        s -= scale*d
     return src
 
 
-def _restricted(cc, rv, lv, omega):
+def _restricted(cc, rv, lv, omega, *, jr1=None):
     import cupy as cp
     from electrolites import ccsd_lambda_gpu as lam, dfccsd, eom_gpu
 
@@ -93,7 +97,8 @@ def _restricted(cc, rv, lv, omega):
         p, q = lam.lambda_linear(imds, cc, y[0][None], y[1][None])
         return p[0], q[0]
 
-    src = _source(action, t, r, left, omega, cp.einsum)
+    sigma = None if jr1 is None else tuple(cp.asarray(a) for a in jr1)
+    src = _source(action, t, r, left, omega, cp.einsum, jr1=sigma)
     eri = None
     conv, z1, z2 = lam.kernel(cc, max_cycle=cc.max_cycle, tol=cc.conv_tol_normt, source=src)
     if not conv:
@@ -109,7 +114,7 @@ def _restricted(cc, rv, lv, omega):
     return density
 
 
-def _unrestricted(cc, rv, lv, omega):
+def _unrestricted(cc, rv, lv, omega, *, jr1=None):
     import cupy as cp
     from electrolites import dfuccsd_grad as grad, dfueom
 
@@ -126,7 +131,8 @@ def _unrestricted(cc, rv, lv, omega):
         a, b = grad.update_lambda(cc, x[:2], x[2:], y[:2], y[2:], eris, imds, linear=True)
         return a + b
 
-    src = _source(action, t, r, left, omega, cp.einsum)
+    sigma = None if jr1 is None else tuple(cp.asarray(a) for a in jr1)
+    src = _source(action, t, r, left, omega, cp.einsum, jr1=sigma)
     conv, z1, z2 = grad.solve_lambda(cc, eris, t[:2], t[2:], max_cycle=cc.max_cycle,
                                      tol=cc.conv_tol_normt, source=(src[:2], src[2:]))
     if not conv:

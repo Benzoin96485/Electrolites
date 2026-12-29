@@ -1207,7 +1207,7 @@ def _lambda(mycc, log, tri=None):
 
 
 def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None,
-              _density_only=False):
+              _density_only=False, _core=None):
     """(relaxed correlation densities [prel_a, prel_b] over all MOs,
     electronic gradient without the nuclear repulsion) of a DF-UCCSD on a
     UHF reference (exact or DF SCF; frozen core). On an ROHF reference the
@@ -1234,6 +1234,7 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None,
     orbital-invariant (T), so the invariance used above still holds;
     ``mycc.e_t`` is set. For EOM, _density(cfit) supplies the complete
     amplitude-relaxed one- and three-index densities for both spins.
+    _core adds the occupied orbital constraints of a CVS projector.
     _density_only returns relaxed and fixed-orbital correlation densities
     over all MOs, skipping the nuclear derivative integrals."""
     from gpu4pyscf.lib import logger as glog
@@ -1332,8 +1333,12 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None,
         g = None
     if rohf:
         return _grad_rohf(mycc, log, ts, z_tol, C, nocc, act, fro, gamma, Y,
-                          g, gt, ev, ri, _density_only)
+                          g, gt, ev, ri, _density_only, _core)
     e = [cp.asarray(mf.mo_energy[s]) for s in (0, 1)]
+    if _core is not None:
+        from ._cvs_orbitals import relax
+        for s in (0, 1):
+            relax(gamma[s], 2 * Y[s], e[s], _core[s])
     f = [cp.diag(e[s]) for s in (0, 1)]
     gop, vop = dfmp2_grad._uhf_response(mf, C, Co, Cv)
     Gg = gop(gamma)
@@ -1441,7 +1446,7 @@ def grad_elec(mycc, z_tol=1e-8, verbose=None, ccsd_t=False, *, _density=None,
 
 
 def _grad_rohf(mycc, log, ts, z_tol, C, nocc, act, fro, gamma, Y, g, gt, ev,
-               ri, density_only=False):
+               ri, density_only=False, core=None):
     """The ROHF tail of ``grad_elec``: item 7's high-spin ROHF reference
     ([d | s | v] ROHF orbitals, the lowest ``frozen`` of them frozen, the
     active occupied and virtual blocks of each spin semicanonical).
@@ -1484,6 +1489,10 @@ def _grad_rohf(mycc, log, ts, z_tol, C, nocc, act, fro, gamma, Y, g, gt, ev,
     F = [C[s].T @ FA[s] @ C[s] for s in (0, 1)]
     FR = [CR.T @ FA[s] @ CR for s in (0, 1)]
     e = [cp.diag(F[s]) for s in (0, 1)]
+    if core is not None:
+        from ._cvs_orbitals import relax
+        for s in (0, 1):
+            relax(gamma[s], 2 * Y[s], e[s], core[s], fock=F[s])
     umf = dfromp2._uhf_like(mf, C, e, nocc)
     Co = [C[s][:, :nocc[s]] for s in (0, 1)]
     Cv = [C[s][:, nocc[s]:] for s in (0, 1)]

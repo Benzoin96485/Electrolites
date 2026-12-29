@@ -176,6 +176,7 @@ peaked at 3,534 MiB of sampled GPU memory.
 
 The TD scope follows the restricted, real, all-electron vacuum model
 of `soc_td`. Unrestricted TD spin mixing, core-window SOC, relativistic
-picture changes, diamagnetic response, inter-center coupling and
-magnetic relaxation remain open. Absolute susceptibility depends on
-the retained state space and omitted Hamiltonian terms.
+picture changes, diamagnetic response and inter-center coupling
+remain open in this MCD model. [Magnetic relaxation](M3_MAGRELAX.md)
+uses a separate spin–phonon model. Absolute susceptibility depends
+on the retained state space and omitted Hamiltonian terms.

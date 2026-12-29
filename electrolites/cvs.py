@@ -73,6 +73,17 @@ def _holes(mask, no, cols):
     return np.isin(active, cols)
 
 
+def _selections(core, unrestricted):
+    """Canonicalize column iterables once, preserving spin-specific choices."""
+    if isinstance(core, Mapping):
+        if not unrestricted:
+            raise ValueError('spin-dependent core selections require unrestricted CCSD')
+        if set(core) - {'alpha', 'beta'}:
+            raise ValueError('core spin keys must be alpha or beta')
+        return _columns(core.get('alpha', ())), _columns(core.get('beta', ()))
+    return (_columns(core),) * (2 if unrestricted else 1)
+
+
 def _singlet_doubles(holes, nv):
     # Lower triangle of (ia,jb), including the diagonal. Generate only
     # retained entries, avoiding two dense (ov)^2 triangle-index arrays.
@@ -105,23 +116,16 @@ def space(cc, core, sector='IP', spin=None):
                              or spin not in ('alpha', 'beta')):
         raise ValueError('spin selects alpha or beta removal for unrestricted IP only')
     masks = cc.get_frozen_mask()
+    selections = _selections(core, unrestricted)
     if unrestricted:
-        if isinstance(core, Mapping):
-            if set(core) - {'alpha', 'beta'}:
-                raise ValueError('core spin keys must be alpha or beta')
-            selections = (_columns(core.get('alpha', ())), _columns(core.get('beta', ())))
-        else:
-            selections = (_columns(core),) * 2
         na, nb = map(int, cc.nocc)
         va, vb = int(cc.nmo[0])-na, int(cc.nmo[1])-nb
         a, b = (_holes(m, n, c) for m, n, c in zip(masks, (na, nb), selections))
         if not (a.any() or b.any()):
             raise ValueError('select at least one core orbital')
     else:
-        if isinstance(core, Mapping):
-            raise ValueError('spin-dependent core selections require unrestricted CCSD')
         na, va = int(cc.nocc), int(cc.nmo-cc.nocc)
-        a = _holes(masks, na, _columns(core))
+        a = _holes(masks, na, selections[0])
         if not a.any():
             raise ValueError('select at least one core orbital')
 

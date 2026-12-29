@@ -133,7 +133,11 @@ F^{gauge}_{l} = \alpha^2 g_N\beta_N \frac{g_e}{2}\,\frac{\alpha^2}{2}\sum_i\sum_
 ```
 
 Definition, gauge tests and the omitted term $`B=K`$ are in
-[M3_EPR_RESPONSE.md](M3_EPR_RESPONSE.md). Only the active orbitals contribute.
+[M3_EPR_RESPONSE.md](M3_EPR_RESPONSE.md). Only the active orbitals contribute
+to this one-electron spin term. `gauge_2e=True` uses bare charges and adds
+`'gauge_2e'` from the ordered Breit–Pauli electron pairs, including exchange
+with doubly occupied orbitals. See [the two-electron derivation and
+checks](M5_KRAMERS_GAUGE.md) for the transition 2-RDM, grid and CPU/GPU options.
 
 ## Validation
 
@@ -243,7 +247,8 @@ The ground state changes from ionic to covalent smoothly near 8 bohr.
 - The method is only nearly size consistent, see the published values above.
 - Closed-form energies only: no gradient and no first-order density.
 - Hyperfine operators are nonrelativistic: no picture change and no nuclei with an
-  ECP. The gauge correction is optional and has no two-electron part. The g matrix has no spin-orbit gauge correction and
+  ECP. The optional hyperfine gauge correction omits the singular self term
+  of the probe nucleus. The g matrix has no spin-orbit gauge correction and
   depends on the origin.
 - Spin-spin integrals are exact, ORCA uses an auxiliary basis. The GPU route of
   `with_spin_spin` was not run for these states.

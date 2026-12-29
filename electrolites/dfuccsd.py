@@ -881,10 +881,26 @@ class DFUCCSD(pyscf_uccsd.UCCSD):
         return kernel(self, nroots, core=core, koopmans=koopmans, guess=guess,
                       conv_tol=conv_tol, with_density=with_density)
 
-    def eomee_grad(self, index=None, **kwargs):
-        """Analytic spin-conserving EE state gradient. See eom_grad.kernel."""
+    def eomee_grad(self, index=None, *, core=None, **kwargs):
+        """Analytic spin-conserving EE state gradient. Use core for cvs_grad.kernel."""
+        if core is not None:
+            from . import cvs_grad
+            return cvs_grad.kernel(self, core, 'EE', index, **kwargs)
         from electrolites import eom_grad
         return eom_grad.kernel(self, index, **kwargs)
+
+    def ipccsd_grad(self, index=None, *, core=None, **kwargs):
+        """Analytic ionized-state gradient. Use core for cvs_grad.kernel."""
+        if core is not None:
+            from . import cvs_grad
+            return cvs_grad.kernel(self, core, 'IP', index, **kwargs)
+        from electrolites import eom_charged_grad
+        return eom_charged_grad.kernel(self, 'IP', index, **kwargs)
+
+    def eaccsd_grad(self, index=None, **kwargs):
+        """Analytic electron-attached gradient. See eom_charged_grad.kernel."""
+        from electrolites import eom_charged_grad
+        return eom_charged_grad.kernel(self, 'EA', index, **kwargs)
 
     def eomsf_ccsd(self, nroots=1, koopmans=False, guess=None, eris=None):
         return self.EOMEESpinFlip().kernel(nroots, koopmans, guess, eris)

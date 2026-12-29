@@ -22,9 +22,9 @@ Conventions (the same as pyscf-properties ``prop.efg`` / ``prop.hfc``):
   ``Delta E_Q = (e Q V_zz / 2) sqrt(1 + eta^2/3)`` is reported as a
   magnitude in mm/s, with ``Q`` of the 3/2 excited state (0.16 b by
   default) and ``1 mm/s = E_gamma / (h c) = 11.6245 MHz`` (14.4125 keV).
-  ORCA 6.1.1 converts with 11.6 MHz per mm/s, 0.21 % smaller splittings.
-  This is the electronic part only; isomer shifts need a calibration and
-  are a separate deliverable.
+  ORCA 7.0.0 converts with 11.6 MHz per mm/s, about 0.21 % larger
+  splittings in velocity units. See electrolites.mossbauer for
+  calibrated isomer shifts and spectra.
 * Hyperfine tensor (MHz), for ``H = S . A . I`` with the ground-state spin
   ``S`` (``mol.spin / 2``):
   ``A = alpha^2 (g_e / 2) g_N (m_e / 2 m_p) / (2 S) * F``, with
@@ -38,15 +38,16 @@ Conventions (the same as pyscf-properties ``prop.efg`` / ``prop.hfc``):
     from electrolites import efg_hfc
     efg_hfc.efg(mf)          # every atom
     efg_hfc.hfc(mf_uks, atoms=[0])
+    efg_hfc.gradients(mf_uks, atoms=[0])  # analytic nuclear derivatives
 """
 import numpy as np
-import cupy as cp
 
-from pyscf.data import nist, elements
+from pyscf.data import nist
 from pyscf.data.nucprop import ISOTOPE_GYRO, ISOTOPE_QUAD_MOMENT
 from pyscf.lib import logger
 
-__all__ = ['field_gradient_integrals', 'efg', 'hfc', 'quadrupole_moment']
+__all__ = ['field_gradient_integrals', 'efg', 'hfc', 'quadrupole_moment',
+           'gradients', 'efg_grad', 'hfc_grad']
 
 #: e * (E_h / (e a0^2)) * 1 barn / h, in MHz
 AU_BARN_TO_MHZ = nist.E_CHARGE * nist.AUEFG / nist.PLANCK * 1e-6 * 1e-28
@@ -74,12 +75,25 @@ def _atoms(mol, atoms):
 
 def field_gradient_integrals(mol, dm, atoms=None):
     """``M_ab(K)`` for the AO density ``dm`` at the listed nuclei:
-    host array ``(len(atoms), 3, 3)`` including the contact term."""
+    host array ``(len(atoms), 3, 3)`` including the contact term. A NumPy
+    density (a CPU mean field) uses libcint on the host."""
+    if isinstance(dm, np.ndarray):
+        return np.array([_host_field_gradient(mol, dm, k) for k in _atoms(mol, atoms)])
+    import cupy as cp
     from gpu4pyscf.gto.int3c1e_ipip import int1e_grids_ipip2
     atoms = _atoms(mol, atoms)
     xyz = mol.atom_coords()[atoms]
     m = cp.asnumpy(int1e_grids_ipip2(mol, xyz, dm=cp.asarray(dm)))
     return np.ascontiguousarray(m.reshape(3, 3, len(atoms)).transpose(2, 0, 1))
+
+
+def _host_field_gradient(mol, dm, k):
+    """Second derivatives of 1/r from those of the orbitals, by parts."""
+    with mol.with_rinv_origin(mol.atom_coord(k)):
+        m = np.einsum('xij,ij->x', mol.intor('int1e_ipiprinv', comp=9), dm)
+        m += np.einsum('xij,ij->x', mol.intor('int1e_iprinvip', comp=9), dm)
+    m = m.reshape(3, 3)
+    return m + m.T
 
 
 def _nuclear_efg(mol, k):
@@ -101,7 +115,6 @@ def _principal(v):
 
 
 def _total_dm(dm):
-    dm = cp.asarray(dm)
     return dm if dm.ndim == 2 else dm[0] + dm[1]
 
 
@@ -111,7 +124,8 @@ def efg(mf, atoms=None, dm=None, quad_moments=None, verbose=None):
     ``quad_moments`` maps an atom index or element symbol to ``Q`` (barn).
     Returns a list of dicts: ``atom``, ``symbol``, ``V`` (3x3, a.u.),
     ``V_el`` / ``V_nuc`` (its parts), ``principal`` (Vxx, Vyy, Vzz), ``axes``,
-    ``eta``, ``isotope``, ``I``, ``Q`` and ``C_Q_MHz`` (``None`` when
+    ``eta``, ``rho0`` (contact density in bohr^-3), ``isotope``, ``I``,
+    ``Q`` and ``C_Q_MHz`` (``None`` when
     ``I <= 1/2``); 57Fe also gets ``mossbauer_dEQ_mm_s`` (magnitude) and
     ``mossbauer_e2qQ_MHz`` (signed, with the excited-state Q).  A mean field from
     ``scalar_rel.scalar_relativistic`` uses picture-change corrected operators.
@@ -138,6 +152,7 @@ def efg(mf, atoms=None, dm=None, quad_moments=None, verbose=None):
         if quad_moments:
             q = quad_moments.get(k, quad_moments.get(symb, q))
         res = dict(atom=k, symbol=symb, V=v, V_el=v_el, V_nuc=v_nuc,
+                   rho0=-np.trace(mk)/(4*np.pi),
                    principal=e, axes=pas, eta=eta, isotope=iso, I=spin_i,
                    Q=q, C_Q_MHz=(e[2] * q * AU_BARN_TO_MHZ
                                  if spin_i > .5 else None))
@@ -158,6 +173,18 @@ def efg(mf, atoms=None, dm=None, quad_moments=None, verbose=None):
     return out
 
 
+def _hyperfine_site(mol, k, g_factors):
+    z = int(mol.atom_charge(k) + mol.atom_nelec_core(k))
+    symbol = mol.atom_pure_symbol(k)
+    iso, _, g_n = ISOTOPE_GYRO[z][0]
+    if g_factors:
+        g_n = g_factors.get(k, g_factors.get(symbol, g_n))
+    fac = (nist.ALPHA**2 * .5 * nist.G_ELECTRON
+           * .5 * (nist.E_MASS / nist.PROTON_MASS) / mol.spin
+           * nist.HARTREE2J / nist.PLANCK * 1e-6)
+    return iso, g_n, fac * g_n
+
+
 def hfc(mf, atoms=None, dm=None, g_factors=None, verbose=None):
     """Fermi-contact and spin-dipolar hyperfine tensors (MHz) at the listed
     nuclei of an open-shell (UHF/UKS/ROHF/ROKS) ``mf``.
@@ -176,24 +203,16 @@ def hfc(mf, atoms=None, dm=None, g_factors=None, verbose=None):
     atoms = _atoms(mol, atoms)
     if dm is None:
         dm = mf.make_rdm1()
-    dm = cp.asarray(dm)
     if dm.ndim != 3:
         raise ValueError('hfc needs the alpha and beta densities')
     ms = field_gradient_integrals(mol, dm[0] - dm[1], atoms)
-    eff_spin = .5 * mol.spin
-    fac = (nist.ALPHA**2 * .5 * nist.G_ELECTRON
-           * .5 * (nist.E_MASS / nist.PROTON_MASS) / (2 * eff_spin)
-           * nist.HARTREE2J / nist.PLANCK * 1e-6)
     log = logger.new_logger(mf, verbose)
     out = []
     for k, mk in zip(atoms, ms):
-        z = int(mol.atom_charge(k) + mol.atom_nelec_core(k))
         symb = mol.atom_pure_symbol(k)
-        iso, _, g_n = ISOTOPE_GYRO[z][0]
-        if g_factors:
-            g_n = g_factors.get(k, g_factors.get(symb, g_n))
+        iso, g_n, prefactor = _hyperfine_site(mol, k, g_factors)
         f = mk - np.eye(3) * np.trace(mk)
-        a = fac * g_n * f
+        a = prefactor * f
         a_iso = np.trace(a) / 3
         a_dip = a - np.eye(3) * a_iso
         out.append(dict(atom=k, symbol=symb, isotope=iso, g_N=g_n, A=a,
@@ -203,3 +222,50 @@ def hfc(mf, atoms=None, dm=None, g_factors=None, verbose=None):
         log.note('HFC %3d %d%-2s  A_iso %12.4f MHz  A_dip %s', k, iso, symb,
                  a_iso, np.round(np.linalg.eigvalsh(a_dip), 4))
     return out
+
+
+def gradients(mf, atoms=None, *, g_factors=None, grid_response=True, tol=1e-10,
+              max_cycle=80, directions=None):
+    """Analytic Cartesian nuclear derivatives of EFG and FC/SD hyperfine tensors.
+
+    Requires converged all-electron molecular RHF/RKS or UHF/UKS in vacuum
+    or with equilibrium PCM. The solvent polarizes the SCF state. The EFG
+    operator includes the molecular electrons and nuclei only.
+    For an unrestricted state with mol.spin > 0, both observables share the
+    coupled orbital response. Other states return EFG and contact density only.
+    `atoms` selects probe nuclei in return order. By default every atom
+    is displaced along each Cartesian axis. Optional `directions` specifies
+    one (natm, 3) displacement or a stack (n, natm, 3) in bohr per mode
+    unit. The orbital equations are projected onto the span of these
+    directions before solution. The input amplitudes are preserved.
+    `g_factors` uses the same isotope convention as `hfc`. By default the
+    XC grid follows the atoms, including the derivative of its weights.
+    The solvent cavity always follows the molecule.
+
+    Returns a list of dicts. Each holds `atom`, `symbol`, `backend` (SCF
+    response), `response_residual` and `grid_response`, with derivatives
+    `dV`, `dV_el`, `dV_nuc` (a.u./bohr), `drho0` (bohr^-4) and, for
+    hyperfine couplings, `dA`, `dA_iso`, `dA_dip` (MHz/bohr), `drho_spin`
+    (bohr^-4), `isotope`, `g_N` and `prefactor` (MHz bohr^3). Host arrays
+    start with (displaced atom, xyz), followed by (3, 3) for tensors.
+    With `directions`, a single mode axis of length n replaces the two
+    displacement axes, even for n=1. Derivatives are per mode unit.
+    A PCM result includes a `solvent` dict with the method, dielectric,
+    surface, Lebedev order and equilibrium flag. No spin-orbit terms.
+    See docs/M3_EFG_HFC_GRAD.md.
+    """
+    from ._efg_hfc_grad import derivatives
+    return derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, 'both', directions)
+
+
+def efg_grad(mf, atoms=None, *, grid_response=True, tol=1e-10, max_cycle=80, directions=None):
+    """EFG and contact-density derivatives only. See `gradients`."""
+    from ._efg_hfc_grad import derivatives
+    return derivatives(mf, atoms, None, grid_response, tol, max_cycle, 'efg', directions)
+
+
+def hfc_grad(mf, atoms=None, *, g_factors=None, grid_response=True, tol=1e-10,
+             max_cycle=80, directions=None):
+    """FC and SD derivatives only for open-shell UHF/UKS. See `gradients`."""
+    from ._efg_hfc_grad import derivatives
+    return derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, 'hfc', directions)

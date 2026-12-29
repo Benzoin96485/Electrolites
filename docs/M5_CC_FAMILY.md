@@ -150,7 +150,8 @@ Three observations on ORCA:
   Inspect `r.t1`.
 - CEPA(0) has no protection against small denominators. Its CN energy lies 0.1 Eh below
   the other methods, and its amplitudes converge slowly.
-- No MP5, CISDT, Brueckner or orbital-optimized doubles, CPF, NCEPA, ACPF/2 or NACPF.
+- [MP5](M5_MP5.md) has its own energy and gradient driver.
+- No CISDT, Brueckner or orbital-optimized doubles, CPF, NCEPA, ACPF/2 or NACPF.
 - Parametrized CCSD is not included. Its working equations and the parameter sets
   need the article of Huntington and Nooijen (2010), sections on theory and
   parametrization.

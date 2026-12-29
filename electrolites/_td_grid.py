@@ -101,6 +101,9 @@ def source(mf, kind, d0, plus, xp, size, singlet):
         rho = _density(ao, d0, kind, xp)
         p = _density(ao, plus, kind, xp)
         _, _, _, u, h = _xc(mf, kind, rho, p, xp, singlet)
+        if xp is np and not (np.isfinite(u).all() and np.isfinite(h).all()):
+            raise RuntimeError('nonfinite TD XC source through third order. Check the XC density '
+                               'threshold and use the same settings from SCF through TD response.')
         ft += _matrix(ao, w*u, xp)
         kt += _matrix(ao, w*h, xp)
     return ft, kt
