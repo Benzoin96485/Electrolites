@@ -25,7 +25,30 @@ MULTISTATE = ('qd-nevpt2', 'ms-caspt2', 'xms-caspt2', 'xdw-caspt2',
 MODELS = DIAGONAL + MULTISTATE + ('mrci',)
 _GPU_ONLY = ('fic-nevpt2', 'caspt2', *MULTISTATE[:-1])
 # models whose Fock operator can be built from the common average density
-_FOCK = 'sc-nevpt2', 'fic-nevpt2', 'caspt2'
+_FOCK = ('sc-nevpt2', 'fic-nevpt2', 'caspt2', 'qd-nevpt2', 'ms-caspt2')
+
+
+def _pt_options(name, options):
+    """Keep all roots, spin sectors and orbital choices fixed by CASReference."""
+    allowed = {'metric', 'thresh', 'dthresh', 'scaled', 'spin_project',
+               'h_class', 'h_block_size'}
+    if name.endswith('caspt2'):
+        allowed |= {'shift', 'imag_shift', 'ipea', 'ipea_basis', 'ipea_density',
+                    'conv_tol', 'max_cycle'}
+        if name == 'xms-caspt2':
+            allowed.add('msmr')
+        if name == 'xdw-caspt2':
+            allowed.add('zeta')
+            zeta = options.get('zeta')
+            if zeta is None or not np.isfinite(zeta) or zeta < 0:
+                raise ValueError('XDW-CASPT2 needs finite nonnegative zeta in hartree^-2')
+    elif name != 'fic-nevpt2':
+        allowed.add('sc_thresh')
+        if name == 'qd-nevpt2':
+            allowed.add('contraction')
+    unknown = options.keys() - allowed
+    if unknown:
+        raise ValueError(f'unknown options for {name}: {sorted(unknown)}')
 
 
 def _solved(pt):
@@ -40,8 +63,6 @@ def _single(cls, attribute='e_tot'):
         for root in range(len(mc.ci)):
             pt = cls()(mc, root=root, nfrozen=options['nfrozen'])
             for k, v in options.items():
-                if not hasattr(pt, k) and k not in ('ipea', 'fock_dm_ao'):
-                    raise ValueError(f'unknown option {k}')
                 setattr(pt, k, v)
             pt.kernel()
             _solved(pt)
@@ -66,6 +87,8 @@ def _sc_nevpt2(ref, mc, options):
     options = dict(options)
     backend, _ = options.pop('backend'), options.pop('nfrozen')
     cutoff = options.pop('pt2_single_cutoff', None)
+    if cutoff is not None and (not np.isfinite(cutoff) or cutoff < 0):
+        raise ValueError('pt2_single_cutoff must be finite and nonnegative')
     if options:
         raise ValueError(f'unknown options {sorted(options)}')
     states = ref.sectors[mc.nelecas]
@@ -105,7 +128,8 @@ def _mrpt2(ref, mc, options):
     r = mrci.mrpt2(ref.mf, ref.ncas, ref.nelecas, {mc.spin_s: len(mc.ci)}, h0='projected',
                    frozen=options.pop('nfrozen'), mo_coeff=ref.mo,
                    auxbasis=ref.auxbasis, **options)
-    if max(abs(x.e_ref - e) for x, e in zip(r.states, mc.e_tot)) > 1e-6:
+    if len(r.states) != len(mc.ci) or any(
+            abs(x.e_ref - e) > 1e-6 for x, e in zip(r.states, mc.e_tot)):
         raise RuntimeError('MRPT2 found other reference roots than the CASCI')
     return r.e_tot
 
@@ -125,16 +149,22 @@ def _multistate(mc, model, options):
     """Symmetric effective Hamiltonian over the CASCI roots of mc."""
     from electrolites import mrpt2_multistate as ms
     options = dict(options)
-    nfrozen = options.pop('nfrozen')
-    if model == 'qd-nevpt2':
-        s = ms.QDNEVPT2(mc, nfrozen=nfrozen, **options)
-    else:
-        kind = {'ms-caspt2': {},
-                'xms-caspt2': {'xms': True}, 'rms-caspt2': {'zeta': np.inf},
-                'xdw-caspt2': {'zeta': options.pop('zeta', None)}}[model]
-        if model == 'xdw-caspt2' and kind['zeta'] is None:
-            raise ValueError('XDW-CASPT2 needs zeta in hartree^-2')
-        s = ms.MSCASPT2(mc, nfrozen=nfrozen, **kind, **options)
+    driver = ms.QDNEVPT2 if model == 'qd-nevpt2' else ms.MSCASPT2
+    if 'fock_dm_ao' in options:
+        # _MultiState._single sets this argument *after* applying its options.
+        # QD and MS pass no per-state density; supply the cross-spin average.
+        common = options.pop('fock_dm_ao')
+
+        class CommonFock(driver):
+            def _single(self, cls, root=0, ci=None, fock_dm_ao=None):
+                return super()._single(cls, root, ci, common)
+
+        driver = CommonFock
+    if model == 'xms-caspt2':
+        options['xms'] = True
+    if model == 'rms-caspt2':
+        options['zeta'] = np.inf
+    s = driver(mc, **options)
     s.kernel()
     for pt in s.pts:
         _solved(pt)
@@ -171,6 +201,9 @@ class CASReference:
         self.mo = np.array(host(mf.mo_coeff if mo_coeff is None else mo_coeff))
         if self.mo.shape[1] != self.mol.nao:
             raise ValueError('dynamic correlation needs the complete virtual space')
+        overlap = self.mo.T @ self.mol.intor_symmetric('int1e_ovlp') @ self.mo
+        if not np.allclose(overlap, np.eye(self.mol.nao), rtol=0, atol=1e-8):
+            raise ValueError('all orbitals including the virtuals must be S-orthonormal')
         ref = mf.to_cpu() if getattr(mf, 'device', 'cpu') == 'gpu' else mf
         self.density_fit = r.metadata['density_fit']
         self.auxbasis = None
@@ -206,14 +239,17 @@ class CASReference:
     def _given(self, model):
         """User matrices or vectors of total energies, {S: array}."""
         out = {}
+        if model.keys() != self.roots.keys():
+            raise ValueError('give one effective Hamiltonian for each requested spin')
         for nelec, states in self.sectors.items():
             s = states[0].s
-            h = np.asarray(model[s] if s in model else np.nan)
+            h = np.asarray(model[s])
             h = np.diag(h) if h.ndim == 1 else h
-            if (h.shape != (len(states),) * 2 or np.iscomplexobj(h) or not np.isfinite(h).all()
+            if (h.shape != (len(states),) * 2 or h.dtype.kind not in 'fui'
+                    or not np.isfinite(h).all()
                     or abs(h - h.T).max() > 1e-10):
                 raise ValueError(f'need energies or a real symmetric matrix for S={s}')
-            out[nelec] = h
+            out[nelec] = (h.astype(float) + h.T) * .5
         return out
 
     def interaction(self, model='cas', *, nfrozen=0, fock='state', average_degenerate=False,
@@ -234,6 +270,10 @@ class CASReference:
             raise ValueError(f'model must be one of {MODELS} or a dictionary')
         if 'h0' in options:
             raise ValueError('the zeroth-order Hamiltonian is fixed by the model')
+        if {'root', 'roots', 'refs', 'states', 'density_fit', 'mo_coeff', 'auxbasis'} & options.keys():
+            raise ValueError('roots, orbitals and density fitting are fixed by CASReference')
+        if 'davidson' in options and name != 'fic-mrci':
+            raise ValueError('davidson is available only for fic-mrci')
         if (isinstance(nfrozen, bool) or not isinstance(nfrozen, (int, np.integer))
                 or not 0 <= nfrozen <= self.ncore):
             raise ValueError('nfrozen must count inactive doubly occupied orbitals')
@@ -243,6 +283,8 @@ class CASReference:
             raise ValueError(f"fock='average' is available for {_FOCK}")
         if average_degenerate and name not in DIAGONAL:
             raise ValueError('average_degenerate is for diagonal corrections')
+        if not np.isfinite(degeneracy_tol) or degeneracy_tol < 0:
+            raise ValueError('degeneracy_tol must be finite and nonnegative')
         if name in ('custom', 'cas') and (options or nfrozen):
             raise ValueError('this model has no options')
         if name.startswith('fic-') and name != 'fic-nevpt2' and self.density_fit:
@@ -255,6 +297,7 @@ class CASReference:
             if backend != 'gpu':
                 raise ValueError(f"{name} with these options requires backend='gpu'")
             options.pop('backend', None)       # native GPU-only PT2 drivers
+            _pt_options(name, options)
         elif name == 'dcd-cas2':
             if options.pop('backend', 'cpu') != 'cpu':
                 raise ValueError("dcd-cas2 runs on the host")
@@ -283,11 +326,15 @@ class CASReference:
         worst = 0.
         for nelec, roots in self.sectors.items():
             h, e = heffs[nelec], np.array([st.energy for st in roots])
+            if (h.shape != (len(e), len(e)) or not np.isfinite(h).all()
+                    or np.iscomplexobj(h) or abs(h - h.T).max() > 1e-10):
+                raise RuntimeError(f'{name} returned an invalid effective Hamiltonian')
             sets = _degenerate_sets(e, degeneracy_tol)
             worst = max(worst, _splitting(h, sets))
             if average_degenerate:
                 for k in sets:
-                    h[k, k] = np.eye(k.stop - k.start) * np.mean(np.diag(h)[k])
+                    correction = np.mean(np.diag(h)[k] - e[k])
+                    h[k, k] = np.diag(e[k] + correction)
             if np.any(h - np.diag(np.diag(h))):
                 total, u = np.linalg.eigh(h)
                 u = u * np.where(u[abs(u).argmax(axis=0), np.arange(len(e))] < 0, -1, 1)
@@ -325,6 +372,12 @@ class CASReference:
         from electrolites.dcdcas import dcdcas2
         options = dict(options)
         corrected = options.pop('corrected', None)
+        if corrected is not None and (
+                not isinstance(corrected, dict) or any(
+                    s not in self.roots or isinstance(n, bool)
+                    or not isinstance(n, (int, np.integer)) or not 0 <= n <= self.roots[s]
+                    for s, n in corrected.items())):
+            raise ValueError('corrected must give counts of requested roots by spin')
         options.setdefault('dm_active', self.dm_active)
         mc = self.solver(next(iter(self.sectors)))
         res = dcdcas2(mc, list(self.roots), density_fit=mc.with_df if self.density_fit else None,
@@ -336,9 +389,16 @@ class CASReference:
             e = float(b.coeff[:, k]**2 @ b.e_cas)
             shifts.append(st.energy - e)
             states.append(SpinState(st.s, st.ci, st.nelec, st.norb, e, st.label))
+        # Reconstruct the scalar matrix with exactly the same bias corrections
+        # as the states above (Lang & Neese 2019, Eq. 10).
+        heff = {}
+        for s, b in res.blocks.items():
+            n = len(b.e_tot) if corrected is None else corrected.get(s, 0)
+            e = np.concatenate((b.e_tot[:n], b.e_dressed[n:]))
+            heff[s] = (b.coeff * e) @ b.coeff.T
         return self._finish(
             states, np.array(shifts), 'dcd-cas2', dict(shown, nfrozen=options['nfrozen']),
-            effective_hamiltonian={s: b.corrected_hamiltonian for s, b in res.blocks.items()},
+            effective_hamiltonian=heff,
             rotation={s: b.coeff[:, :self.roots[s]] for s, b in res.blocks.items()})
 
     def _mrci(self, nfrozen, options):
@@ -355,5 +415,6 @@ class CASReference:
             raise RuntimeError('MRCI did not converge')
         r = mrci.state_interaction(res.states, correction=correction,
                                    density=self.cas.density, **self._somf)
-        r.metadata.update(model='mrci', model_options=dict(options, nfrozen=nfrozen))
+        r.metadata.update(model='mrci', model_options=dict(options, nfrozen=nfrozen,
+                                                           correction=correction))
         return r
