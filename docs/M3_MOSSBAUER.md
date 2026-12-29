@@ -274,10 +274,11 @@ spin-dipole field for this spin-one example. For H/h = S · A · I, use
 `mb.field_from_hfc(A_MHz, spin)`, which evaluates
 −Aᵀ⟨S⟩/(g_g μN/h) in tesla. Supply a ground-state ⁵⁷Fe tensor with the
 chosen magnetic moment. This conversion cancels the nuclear g factor.
-The internal HFC calculation requires an open-shell nonrelativistic
-point-nucleus alpha/beta density. It omits orbital magnetism and
-spin-orbit effects. Use a measured or independently modeled total field
-when they matter. A calculated local field does not establish static
+The internal HFC calculation uses an open-shell alpha/beta density.
+The [scalar-relativistic path](M6_ELECTRIC_PC_GRAD.md) includes
+spin picture change in the field and spectrum derivatives for DKH1,
+DKH2 and X2C. It omits orbital magnetism and spin-orbit effects. Use a
+measured or independently modeled total field when they matter. A calculated local field does not establish static
 magnetic order or slow electronic relaxation on the nuclear time scale.
 
 
