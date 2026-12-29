@@ -200,11 +200,15 @@ class _Stationary:
         """Include the CI dependence of F, solve one orbital adjoint and
         accumulate its mixed derivatives with respect to all integrals.
         """
-        xp, h, g = self.xp, self.h, self.g
-        x = _jk(g, fock_source)[self.a, self.a]
+        x = _jk(self.g, fock_source)[self.a, self.a]
         self.add_ci(one, two, (self.t1 * x).sum(axis=(1, 2)))
-        f = _field(h, g, one, two)
-        rhs = -self.pack(f)
+        f = _field(self.h, self.g, one, two)
+        self.solve_orbitals(one, two, f, curvature_tol, info)
+
+    def solve_orbitals(self, one, two, field, curvature_tol, info):
+        """Relax a target orbital field, including any explicit grid terms."""
+        xp, h, g = self.xp, self.h, self.g
+        rhs = -self.pack(field)
         info['orbital_rhs'] = _maxabs(rhs)
         if not len(rhs):
             info.update(min_abs_curvature=np.inf, negative_curvatures=0,
@@ -340,7 +344,7 @@ class Response:
             out[k] += 2 * ds[:, i:j].reshape(3, -1) @ overlap[i:j].ravel()
             out[k] -= 4 * dg.reshape(3, -1) @ two[i:j].ravel()
         if not bool(xp.isfinite(out).all()):
-            raise RuntimeError('nonfinite DCD-CAS(2) analytic nuclear gradient')
+            raise RuntimeError('nonfinite analytic nuclear gradient')
         return host(out)
 
 
@@ -367,9 +371,9 @@ def _check(mc, device, nfrozen, order, max_det, gap_tol, stationarity_tol, curva
         if not 0. < value < np.inf:
             raise ValueError(f'{name} must be positive and finite')
     if not isinstance(mc, mc1step.CASSCF):
-        raise TypeError('DCD-CAS(2) gradient requires a restricted CASSCF reference')
+        raise TypeError('the gradient requires a restricted CASSCF reference')
     if not mc.converged or mc.ci is None:
-        raise ValueError('converge CASSCF before requesting DCD-CAS(2) derivatives')
+        raise ValueError('converge CASSCF before requesting derivatives')
     for value, name in ((nfrozen, 'nfrozen'), (order, 'order'), (max_det, 'max_det')):
         if not isinstance(value, Integral) or isinstance(value, bool) or value < 0:
             raise ValueError(f'invalid {name}')

@@ -1,0 +1,531 @@
+{
+  "version": "7.0.0",
+  "step_bohr": 0.01,
+  "scans": {
+    "lda": {
+      "center_input": "! TRAH Def2-QZVPP/C 6-31G VeryTightSCF ctLDA NoFrozenCore Bohrs NoRI RefGrid\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 1\n maxiter 300\n ETol 1e-14\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.400000000\n*\n",
+      "points": [
+        {
+          "grad_norm": 8.685763e-10,
+          "npoints": 147263,
+          "final": -7.975845487202,
+          "cas": -7.975845487,
+          "roots": [
+            -7.8848833401
+          ]
+        },
+        {
+          "grad_norm": 7.650332e-10,
+          "npoints": 147263,
+          "final": -7.975608252943,
+          "cas": -7.975608253,
+          "roots": [
+            -7.8846045067
+          ]
+        },
+        {
+          "grad_norm": 6.794953e-10,
+          "npoints": 147267,
+          "final": -7.975370980003,
+          "cas": -7.97537098,
+          "roots": [
+            -7.884325542
+          ]
+        },
+        {
+          "grad_norm": 5.939393e-10,
+          "npoints": 147268,
+          "final": -7.975133684161,
+          "cas": -7.975133684,
+          "roots": [
+            -7.8840464603
+          ]
+        },
+        {
+          "grad_norm": 5.373814e-10,
+          "npoints": 147268,
+          "final": -7.974896380996,
+          "cas": -7.974896381,
+          "roots": [
+            -7.8837672759
+          ]
+        }
+      ]
+    },
+    "pbe": {
+      "center_input": "! TRAH Def2-QZVPP/C 6-31G VeryTightSCF ctPBE NoFrozenCore Bohrs NoRI RefGrid\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 1\n maxiter 300\n ETol 1e-14\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.400000000\n*\n",
+      "points": [
+        {
+          "grad_norm": 8.68631e-10,
+          "npoints": 147263,
+          "final": -7.975845487202,
+          "cas": -7.975845487,
+          "roots": [
+            -8.0163569362
+          ]
+        },
+        {
+          "grad_norm": 7.650589e-10,
+          "npoints": 147263,
+          "final": -7.975608252943,
+          "cas": -7.975608253,
+          "roots": [
+            -8.0160848542
+          ]
+        },
+        {
+          "grad_norm": 6.794755e-10,
+          "npoints": 147267,
+          "final": -7.975370980003,
+          "cas": -7.97537098,
+          "roots": [
+            -8.0158127407
+          ]
+        },
+        {
+          "grad_norm": 5.93977e-10,
+          "npoints": 147268,
+          "final": -7.975133684161,
+          "cas": -7.975133684,
+          "roots": [
+            -8.0155406106
+          ]
+        },
+        {
+          "grad_norm": 5.373408e-10,
+          "npoints": 147268,
+          "final": -7.974896380996,
+          "cas": -7.974896381,
+          "roots": [
+            -8.0152684788
+          ]
+        }
+      ]
+    },
+    "pbe0": {
+      "center_input": "! TRAH Def2-QZVPP/C 6-31G VeryTightSCF ctPBE0 NoFrozenCore Bohrs NoRI RefGrid\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 1\n maxiter 300\n ETol 1e-14\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.400000000\n*\n",
+      "points": [
+        {
+          "grad_norm": 8.68631e-10,
+          "npoints": 147263,
+          "final": -7.975845487202,
+          "cas": -7.975845487,
+          "roots": [
+            -8.0055890997
+          ]
+        },
+        {
+          "grad_norm": 7.650589e-10,
+          "npoints": 147263,
+          "final": -7.975608252943,
+          "cas": -7.975608253,
+          "roots": [
+            -8.00523092
+          ]
+        },
+        {
+          "grad_norm": 6.794755e-10,
+          "npoints": 147267,
+          "final": -7.975370980003,
+          "cas": -7.97537098,
+          "roots": [
+            -8.004872274
+          ]
+        },
+        {
+          "grad_norm": 5.93977e-10,
+          "npoints": 147268,
+          "final": -7.975133684161,
+          "cas": -7.975133684,
+          "roots": [
+            -8.0045131762
+          ]
+        },
+        {
+          "grad_norm": 5.373408e-10,
+          "npoints": 147268,
+          "final": -7.974896380996,
+          "cas": -7.974896381,
+          "roots": [
+            -8.0041536407
+          ]
+        }
+      ]
+    },
+    "sa": {
+      "center_input": "! TRAH Def2-QZVPP/C 6-31G VeryTightSCF ctPBE NoFrozenCore Bohrs NoRI RefGrid\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-14\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.400000000\n*\n",
+      "points": [
+        {
+          "grad_norm": 2.502538e-12,
+          "npoints": 147263,
+          "final": -7.908162636679,
+          "cas": -7.908162637,
+          "roots": [
+            -8.0104002415,
+            -7.9330673808
+          ]
+        },
+        {
+          "grad_norm": 2.571534e-12,
+          "npoints": 147263,
+          "final": -7.907996632422,
+          "cas": -7.907996632,
+          "roots": [
+            -8.0101667605,
+            -7.933234334
+          ]
+        },
+        {
+          "grad_norm": 2.642583e-12,
+          "npoints": 147267,
+          "final": -7.907830170814,
+          "cas": -7.907830171,
+          "roots": [
+            -8.0099334414,
+            -7.9334014401
+          ]
+        },
+        {
+          "grad_norm": 2.712935e-12,
+          "npoints": 147268,
+          "final": -7.907663265322,
+          "cas": -7.907663265,
+          "roots": [
+            -8.0097002905,
+            -7.9335686921
+          ]
+        },
+        {
+          "grad_norm": 2.7892e-12,
+          "npoints": 147268,
+          "final": -7.90749592921,
+          "cas": -7.907495929,
+          "roots": [
+            -8.0094673129,
+            -7.9337360819
+          ]
+        }
+      ]
+    },
+    "lda3": {
+      "center_input": "! TRAH Def2-QZVPP/C 6-31G VeryTightSCF ctLDA NoFrozenCore Bohrs NoRI DefGrid3\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 1\n maxiter 300\n ETol 1e-14\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.400000000\n*\n",
+      "points": [
+        {
+          "grad_norm": 9.493767e-10,
+          "npoints": 23767,
+          "final": -7.975845487202,
+          "cas": -7.975845487,
+          "roots": [
+            -7.8848832113
+          ]
+        },
+        {
+          "grad_norm": 8.525993e-10,
+          "npoints": 23767,
+          "final": -7.975608252943,
+          "cas": -7.975608253,
+          "roots": [
+            -7.8846043282
+          ]
+        },
+        {
+          "grad_norm": 7.635055e-10,
+          "npoints": 23767,
+          "final": -7.975370980003,
+          "cas": -7.97537098,
+          "roots": [
+            -7.8843253171
+          ]
+        },
+        {
+          "grad_norm": 6.938962e-10,
+          "npoints": 23767,
+          "final": -7.975133684161,
+          "cas": -7.975133684,
+          "roots": [
+            -7.884046193
+          ]
+        },
+        {
+          "grad_norm": 6.47387e-10,
+          "npoints": 23767,
+          "final": -7.974896380996,
+          "cas": -7.974896381,
+          "roots": [
+            -7.8837669724
+          ]
+        }
+      ]
+    },
+    "pbe3": {
+      "center_input": "! TRAH Def2-QZVPP/C 6-31G VeryTightSCF ctPBE NoFrozenCore Bohrs NoRI DefGrid3\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 1\n maxiter 300\n ETol 1e-14\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.400000000\n*\n",
+      "points": [
+        {
+          "grad_norm": 9.493258e-10,
+          "npoints": 23767,
+          "final": -7.975845487202,
+          "cas": -7.975845487,
+          "roots": [
+            -8.0163569022
+          ]
+        },
+        {
+          "grad_norm": 8.526034e-10,
+          "npoints": 23767,
+          "final": -7.975608252943,
+          "cas": -7.975608253,
+          "roots": [
+            -8.0160847739
+          ]
+        },
+        {
+          "grad_norm": 7.634974e-10,
+          "npoints": 23767,
+          "final": -7.975370980003,
+          "cas": -7.97537098,
+          "roots": [
+            -8.0158126168
+          ]
+        },
+        {
+          "grad_norm": 6.939808e-10,
+          "npoints": 23767,
+          "final": -7.975133684161,
+          "cas": -7.975133684,
+          "roots": [
+            -8.015540447
+          ]
+        },
+        {
+          "grad_norm": 6.473818e-10,
+          "npoints": 23767,
+          "final": -7.974896380996,
+          "cas": -7.974896381,
+          "roots": [
+            -8.0152682805
+          ]
+        }
+      ]
+    },
+    "n2": {
+      "center_input": "! TRAH Def2-QZVPP/C 6-31G VeryTightSCF ctPBE NoFrozenCore Bohrs NoRI RefGrid\n%casscf\n nel 6\n norb 6\n mult 1\n nroots 1\n maxiter 300\n ETol 1e-14\n GTol 1e-9\nend\n* xyz 0 1\n N 0 0 0\n N 0 0 2.200000000\n*\n",
+      "points": [
+        {
+          "grad_norm": 3.029176e-11,
+          "npoints": 153216,
+          "final": -109.017282527771,
+          "cas": -109.017282528,
+          "roots": [
+            -109.3208368793
+          ]
+        },
+        {
+          "grad_norm": 2.484805e-11,
+          "npoints": 153216,
+          "final": -109.016708958834,
+          "cas": -109.016708959,
+          "roots": [
+            -109.3202672401
+          ]
+        },
+        {
+          "grad_norm": 5.528471e-11,
+          "npoints": 153224,
+          "final": -109.016028734508,
+          "cas": -109.016028735,
+          "roots": [
+            -109.3195937278
+          ]
+        },
+        {
+          "grad_norm": 5.145501e-11,
+          "npoints": 153224,
+          "final": -109.015246357897,
+          "cas": -109.015246358,
+          "roots": [
+            -109.3188207361
+          ]
+        },
+        {
+          "grad_norm": 8.792714e-11,
+          "npoints": 153224,
+          "final": -109.014366196937,
+          "cas": -109.014366197,
+          "roots": [
+            -109.3179525223
+          ]
+        }
+      ],
+      "half_step": [
+        {
+          "grad_norm": 2.445989e-11,
+          "npoints": 153216,
+          "final": -109.016381893935,
+          "cas": -109.016381894,
+          "roots": [
+            -109.3199431902
+          ]
+        },
+        {
+          "grad_norm": 5.118898e-11,
+          "npoints": 153224,
+          "final": -109.015650039128,
+          "cas": -109.015650039,
+          "roots": [
+            -109.3192193976
+          ]
+        }
+      ]
+    },
+    "n2rot": {
+      "center_input": "! TRAH Def2-QZVPP/C 6-31G VeryTightSCF ctPBE NoFrozenCore Bohrs NoRI RefGrid\n%casscf\n nel 6\n norb 6\n mult 1\n nroots 1\n maxiter 300\n ETol 1e-14\n GTol 1e-9\nend\n* xyz 0 1\n N 0 0 0\n N 0 1.320000000 1.760000000\n*\n",
+      "points": [
+        {
+          "grad_norm": 7.584195e-10,
+          "npoints": 153348,
+          "final": -109.017282527771,
+          "cas": -109.017282528,
+          "roots": [
+            -109.3208369996
+          ]
+        },
+        {
+          "grad_norm": 4.765063e-10,
+          "npoints": 153348,
+          "final": -109.016708958834,
+          "cas": -109.016708959,
+          "roots": [
+            -109.3202673562
+          ]
+        },
+        {
+          "grad_norm": 5.351164e-10,
+          "npoints": 153348,
+          "final": -109.016028734509,
+          "cas": -109.016028735,
+          "roots": [
+            -109.3195938389
+          ]
+        },
+        {
+          "grad_norm": 5.662296e-10,
+          "npoints": 153348,
+          "final": -109.015246357897,
+          "cas": -109.015246358,
+          "roots": [
+            -109.3188208415
+          ]
+        },
+        {
+          "grad_norm": 6.291511e-10,
+          "npoints": 153350,
+          "final": -109.014366196937,
+          "cas": -109.014366197,
+          "roots": [
+            -109.3179526219
+          ]
+        }
+      ]
+    },
+    "nh2": {
+      "center_input": "! TRAH Def2-QZVPP/C STO-3G VeryTightSCF ctPBE NoFrozenCore Bohrs NoRI RefGrid\n%casscf\n nel 3\n norb 3\n mult 2\n nroots 1\n maxiter 300\n ETol 1e-14\n GTol 1e-9\nend\n* xyz 0 2\n N 0 0 0\n H 0 1.6 1.150000000\n H 0 -1.6 1.1\n*\n",
+      "points": [
+        {
+          "grad_norm": 5.617734e-11,
+          "npoints": 217313,
+          "final": -54.852286550527,
+          "cas": -54.852286551,
+          "roots": [
+            -55.0379576237
+          ]
+        },
+        {
+          "grad_norm": 3.910714e-11,
+          "npoints": 217326,
+          "final": -54.852682444512,
+          "cas": -54.852682445,
+          "roots": [
+            -55.0383820467
+          ]
+        },
+        {
+          "grad_norm": 4.624418e-11,
+          "npoints": 217333,
+          "final": -54.853058701506,
+          "cas": -54.853058702,
+          "roots": [
+            -55.0387872132
+          ]
+        },
+        {
+          "grad_norm": 3.192025e-11,
+          "npoints": 217336,
+          "final": -54.853415340543,
+          "cas": -54.853415341,
+          "roots": [
+            -55.039173119
+          ]
+        },
+        {
+          "grad_norm": 3.192222e-10,
+          "npoints": 217339,
+          "final": -54.853752388731,
+          "cas": -54.853752389,
+          "roots": [
+            -55.0395397678
+          ]
+        }
+      ]
+    },
+    "nh2-large": {
+      "center_input": "! TRAH Def2-QZVPP/C cc-pVDZ VeryTightSCF ctPBE NoFrozenCore Bohrs NoRI RefGrid\n%casscf\n nel 5\n norb 5\n mult 2\n nroots 1\n maxiter 300\n ETol 1e-14\n GTol 1e-9\nend\n* xyz 0 2\n N 0 0 0\n H 0 1.6 1.150000000\n H 0 -1.6 1.1\n*\n",
+      "points": [
+        {
+          "grad_norm": 2.898254e-11,
+          "npoints": 217313,
+          "final": -55.607434044488,
+          "cas": -55.607434044,
+          "roots": [
+            -55.7888806431
+          ]
+        },
+        {
+          "grad_norm": 3.351863e-11,
+          "npoints": 217326,
+          "final": -55.607541677511,
+          "cas": -55.607541678,
+          "roots": [
+            -55.7889825383
+          ]
+        },
+        {
+          "grad_norm": 3.013723e-11,
+          "npoints": 217333,
+          "final": -55.607633921351,
+          "cas": -55.607633921,
+          "roots": [
+            -55.7890693937
+          ]
+        },
+        {
+          "grad_norm": 2.921215e-11,
+          "npoints": 217336,
+          "final": -55.607710858334,
+          "cas": -55.607710858,
+          "roots": [
+            -55.7891412786
+          ]
+        },
+        {
+          "grad_norm": 8.250633e-10,
+          "npoints": 217339,
+          "final": -55.607772576682,
+          "cas": -55.607772577,
+          "roots": [
+            -55.7891982679
+          ]
+        }
+      ]
+    }
+  }
+}
