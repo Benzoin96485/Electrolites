@@ -231,6 +231,11 @@ register('eom_tracking', 'eom_tracking',
          doc='[G10, M3] Track EOM-EE-CCSD roots by both transition densities across geometries')
 register('eom_grad', 'eom_grad',
          doc='[G10, M3] Analytic valence EOM-EE-CCSD gradients and tracked geometry scans')
+register('eom_charged_grad', 'eom_charged_grad',
+         doc='[G10, M3] IP/EA-EOM-CCSD gradients, densities and tracked geometry scans')
+register('mp5', 'mp5',
+         doc='[D08, M5] MP5 energies, analytic gradients and dipoles with '
+             'exact or fitted integrals, RHF or UHF')
 register('eom_population', 'eom_population',
          doc='[G15, M3] EOM-EE-CCSD state and transition populations, '
              'natural difference orbitals and both sets of natural transition orbitals')
@@ -470,6 +475,18 @@ register('mcd', 'mcd',
 register('magrelax', 'magrelax',
          doc='[I10, M3] Projected spin–phonon coupling, population relaxation and '
              'secular density dynamics with one- and two-phonon rates')
+
+register('mossbauer', 'mossbauer',
+         doc='[I08, M3] Calibrated 57Fe isomer shifts, quadrupole splitting '
+             'and static hyperfine spectra')
+
+register('cas_xray', 'cas_xray',
+         doc='[H15, M4] CAS and RAS core spectra with spin-orbit coupling and '
+             'electric dipole and quadrupole transitions')
+
+register('eda_nocv', 'eda_nocv',
+         doc='[J03, M3] Energy decomposition and NOCV pairs for HF, KS and '
+             'double hybrids including relaxed RI-MP2 densities')
 
 register('efg_hfc', 'efg_hfc',
          doc='[roadmap M1-5] electric field gradients (a.u., eta, C_Q, 57Fe '

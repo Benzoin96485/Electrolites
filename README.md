@@ -415,6 +415,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [EDA-NOCV / ETS](docs/M3_EDA_NOCV.md) | `eda_nocv` [E] | HF, KS and [double hybrids](docs/M3_EDA_DH.md) with two or more fragments, open shells, counterpoise, NOCV pair energies and cube files |
 | [Polar surface area](docs/M1_POLAR_SURFACE.md) | `polar_surface` [E] | Atomic spheres or an isodensity surface |
 | [SCF response for EPR](docs/M3_EPR_RESPONSE.md) | `epr_response` [E] | g tensors, hyperfine SOC and gauge terms, zero-field splitting |
+| [⁵⁷Fe Mössbauer spectra](docs/M3_MOSSBAUER.md) | `mossbauer.analyze`, `mossbauer.fit` [E] | Isomer shifts, signed splittings, oriented and powder spectra. Protocol-specific nonrelativistic calibration or supplied standards |
 | [Magnetic anisotropy](docs/M3_ANISO.md) | `aniso` [E] | Pseudospin Hamiltonians, crystal field, coupled centers |
 | [Magnetic relaxation](docs/M3_MAGRELAX.md) | `magrelax.SpinPhononModel`, `magrelax.rates` [E] | Direct and Raman transitions, displaced CASCI spin–orbit states, population dynamics, secular coherences and magnetic autocorrelations |
 | [Magnetism of correlated CAS states](docs/M5_CAS_MAGNETIC.md) | `cas_magnetic` [E] | SOC, D, g, A, magnetization and susceptibility with NEVPT2, CASPT2, AC0, DCD-CAS(2) and MRCI |

@@ -3213,3 +3213,19 @@ straight density path. Its midpoint matches ORCA. The printed Simpson
 and Boole orbital terms differ from the direct integrals by 20.2891 and
 9.4683 µEh, proportional to the endpoint weights. The effect persists
 without any MP2 correction.
+
+## Signs of ⁵⁷Fe splittings and sensitivity to the Coulomb fit
+
+For high-spin [FeCl₄]²⁻ the [rotation and stability controls](M3_MOSSBAUER.md#high-spin-feii-and-the-sign-of-the-splitting)
+give −3.567161 and +3.616647 mm/s for two orientations in ORCA.
+The first wavefunction has a stability eigenvalue of −0.001761. After
+restart the eigenvalue is +0.002582 and the splitting +3.616427 mm/s.
+A separate electronic Hessian test and five-step trust-region solution
+confirm the change of SCF state. Two stable solutions have close powder
+splittings but different angular intensities. Rotation alone does not
+test the EFG operator unless the state is held fixed.
+
+For ferrate, [changing the auxiliary basis](M3_MOSSBAUER.md#auxiliary-basis-and-unit-conventions)
+also changes the contact density. Applying the same slope would move
+the isomer shift by 0.17554 mm/s. Check the fit and grid against those
+used for the calibration before comparing predictions.
