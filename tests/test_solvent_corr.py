@@ -76,7 +76,10 @@ def test_vacuum_limit():
     mf, vac = run(mol, eps=1.), run(mol, vacuum=True)
     a, b = sc.MP2(mf).run(), sc.MP2(vac).run()
     assert abs(a.e_tot-b.e_tot) < 1e-8 and abs(a.gradient()-b.gradient()).max() < 1e-7
-    assert a._gradient_inputs is None and b._gradient_inputs is None
+    # The shared response driver must not retain derivative intermediates.
+    for result in (a, b):
+        assert result.__dict__.get('_gradient_inputs') is None
+        assert not {'prel', 'gam', 'w'}.intersection(result._ints)
     assert abs(a.make_rdm1()-b.make_rdm1()).max() < 1e-7
 
 
