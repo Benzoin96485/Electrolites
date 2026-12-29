@@ -62,6 +62,58 @@ The same interface supports a fixed electronic spin expectation and
 polarized absorption. Singularities of the signed splitting and the
 physical meaning of the branch remain unchanged.
 
+### One direction versus fifteen Cartesian perturbations
+
+The [paired benchmark](../benchmarks/mossbauer_modes.py) evaluates the
+[aqueous chloride at the mirror crossing](M3_MOSSBAUER_WATER.md#derivatives-at-a-mirror-crossing).
+Both calls use the same stationary B3LYP5/TZVP solution in water and
+include moving grids and solvent. The displacement $u$ has norm
+0.000847353 bohr per unit $x$. With $V_{xz}>0$ the Cartesian call runs
+first. With $V_{xz}<0$ the directional call runs first.
+
+Timings cover `mb.gradients`, including the explicit operator derivatives
+and formation of the perturbed Fock matrices. They exclude the initial
+SCF, conversion to the device and the spectral postprocessing. Device
+timings synchronize the CUDA stream before and after each call. Two
+16-thread CPU tasks shared one Perlmutter CPU node, one branch per task.
+On one A100-SXM4-80GB the two branches ran in sequence with six host
+OpenMP threads. These are individual paired measurements.
+
+| Device and branch | All 15, s | One, s | Ratio | Operator calls, all → one | Vectors, all → one |
+|---|---:|---:|---:|---:|---:|
+| CPU, $V_{xz}>0$ | 550.8 | 127.1 | 4.33 | 591 → 58 | 732 → 58 |
+| CPU, $V_{xz}<0$ | 630.2 | 135.1 | 4.67 | 594 → 58 | 735 → 58 |
+| A100, $V_{xz}>0$ | 326.4 | 197.5 | 1.65 | 91 → 60 | 459 → 60 |
+| A100, $V_{xz}<0$ | 330.4 | 200.3 | 1.65 | 91 → 60 | 459 → 60 |
+
+The [CPU](../benchmarks/data/mossbauer_modes.json) and
+[A100](../benchmarks/data/mossbauer_modes_gpu.json) records include
+operator applications inside the iterative solver, including residual
+checks and refinement. The full response has blocks of 12 and 3
+right-hand sides. One displacement has one right-hand side. Block
+applications can treat many vectors at once. Both paths still prepare
+the full first derivatives of the Fock matrix. A reduction in vector
+count therefore need not give a proportional reduction in time.
+
+Contracting the full result with $u$ and directly differentiating
+along $u$ agree within 1.37e−14 a.u. in the EFG, 2.07e−15 bohr⁻³ in
+contact density and 7.12e−15 mm/s in splitting per unit $x$. For a
+tilted beam and zero isomer shift, with no magnetic field, the largest
+spectral slope differences over 401 velocities are 1.79e−14 on CPU
+and 5.35e−14 on A100. The [tests](../tests/test_mossbauer_modes.py)
+also compare each solution to independently restarted Cartesian runs.
+
+```bash
+# Read the saved results without a GPU.
+python -m benchmarks.mossbauer_modes
+python -m benchmarks.mossbauer_modes --gpu
+python -m pytest -q tests/test_mossbauer_modes.py
+
+# Recompute from the ORCA seeds in the water benchmark's scratch directory.
+python -m benchmarks.mossbauer_modes --seeds "$d" --output "$d/modes-cpu.json"
+python -m benchmarks.mossbauer_modes --seeds "$d" --gpu --output "$d/modes-gpu.json"
+```
+
 ## Electronic terms
 
 The [analytic EFG, density and hyperfine derivatives](M3_EFG_HFC_GRAD.md)
