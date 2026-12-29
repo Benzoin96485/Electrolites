@@ -4,7 +4,9 @@ Use `efg_hfc.hfc_grad` with a converged scalar Hamiltonian to obtain
 the derivative of the [spin contribution](M6_MAGNETIC_PC.md) in MHz/bohr.
 The same call accepts a stack of nuclear displacements in bohr per mode
 unit. It returns derivatives in MHz per mode unit. No displaced SCFs enter
-the calculation.
+the calculation. Use [`efg_hfc.gradients`](M6_ELECTRIC_PC_GRAD.md)
+to obtain both electric and spin derivatives in one response calculation
+with DKH1, DKH2 or X2C.
 
 ```python
 import numpy as np
