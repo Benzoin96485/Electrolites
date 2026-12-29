@@ -192,6 +192,9 @@ register('stability', 'stability',
                  ('gpu4pyscf.scf.rohf', 'ROHF.stability')],
          gpu_modules=['gpu4pyscf.scf.stability'],
          doc='[S2] RHF/RKS, UHF/UKS internal + external, ROHF/ROKS internal')
+register('scalar_rel', 'scalar_rel',
+         doc='[B01, B02] Molecular DKH, sfX2C and ZORA Hamiltonians, gradients '
+             'and post-SCF scaled ZORA orbital energies')
 register('rohf_grad', 'rohf_grad',
          absent=[('gpu4pyscf.scf.rohf', 'ROHF.nuc_grad_method'),
                  ('gpu4pyscf.dft.roks', 'ROKS.nuc_grad_method')],

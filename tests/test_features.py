@@ -118,7 +118,7 @@ response_drivers = {
     'cvs_grad': 'kernel', 'eom_degenerate': 'kernel', 'tda_hessian': 'kernel',
     'efg_hfc': 'gradients', 'kramers': 'hyperfine_gauge_2e',
     'mossbauer': 'spectrum_gradient', 'multipole': 'velocity_polarizability',
-    'atomic_response': 'analyze',
+    'atomic_response': 'analyze', 'scalar_rel': 'scaled_zora',
 }
 electrolites.enable(*response_drivers)
 for feature, driver in response_drivers.items():
