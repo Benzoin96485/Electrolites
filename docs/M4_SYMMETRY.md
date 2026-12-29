@@ -112,6 +112,151 @@ stability.rhf_internal(symmetry.to_cpu(mf), with_symmetry=False, verbose=4)
 For water with an empty B1 irrep this finds the instability (lowest
 eigenvalue -1.80). With `with_symmetry=True` the state looks stable.
 
+## Exact Coulomb and exchange from unique shell quartets
+
+The optional petite list uses the D2h **subgroup** acting on the
+electronic problem. It evaluates one representative per orbit of
+two-electron shell quartets. Both closed-shell and open-shell SCF
+can use it. Build the molecule in the desired frame first.
+
+```python
+from pyscf import gto, scf
+from electrolites import symmetry
+
+raw = gto.M(atom="O 0 0 0; H 0 -.757 .587; H 0 .757 .587", basis="cc-pvdz")
+mol = symmetry.symmetrize(raw).mol
+mf = symmetry.adapt(scf.hf.RHF(mol), petite=True).run(conv_tol=1e-11)
+p = mf.petite_list
+print(len(p.quartets), p.nquartets, p.nvalues)   # 1203 2211 31972
+j, k = p.get_jk(mf.make_rdm1())
+```
+
+For GPU4PySCF use `from gpu4pyscf import scf` and
+`symmetry.adapt(scf.RHF(mol), petite=True)`. The CPU example uses
+`scf.hf.RHF` to start from a plain object. PySCF's `scf.RHF` factory
+would already have applied its own symmetry class.
+
+A standalone `symmetry.PetiteList(mol, max_memory=512)` also accepts
+an arbitrary real or complex density of shape `(..., nao, nao)`.
+The last two axes are in the original AO frame. Input and output
+use the same array backend and double precision. Either `with_j=False`
+or `with_k=False` suppresses one output, giving `None` in its slot.
+Positive, negative and zero `omega` request long-range, short-range
+and full Coulomb integrals, respectively. The default follows `mol.omega`.
+The driver accepts conventional integrals only. To change geometries
+use `mf.reset(new_mol)` with another symmetrized molecule. An in-place
+change in geometry or basis invalidates a standalone list.
+
+### Multiplicities and density conventions
+
+Make an unordered pair of shell indices, then an unordered pair of
+these pairs. If there are $s$ shells, there are $P=s(s+1)/2$ shell pairs
+and $P(P+1)/2$ quartets before point-group reduction. Map each quartet
+by each group operation, put the result back in this order, and retain
+the smallest index. The multiplicity $m_q$ counts distinct canonical
+images, including the representative. This accounts for centers fixed
+by a reflection and for operations that exchange members of a pair.
+Summing $m_q$ must recover $P(P+1)/2$.
+
+For a representative $q=(ij|kl)$, evaluate the entire AO block.
+Include all eight permutations of the two pairs and their members,
+multiplying each by
+
+$$
+w_q=\frac{m_q}{|G|\, (1+\delta_{ij})(1+\delta_{kl})
+                              (1+\delta_{ik}\delta_{jl})}.
+$$
+
+Here the deltas compare **shells**. Equal shells give redundant copies
+of a complete block even when the four AO indices are different.
+In addition, each canonical image occurs $|G|/m_q$ times in the group
+sum. These two factors give the weight above. For every ordered term
+$(ab|cd)$, accumulate $J_{ab}$ from $D_{dc}$ and $K_{ad}$ from $D_{bc}$.
+Denote either resulting operator on the weighted representatives by $B$.
+
+Let $R_g$ act on columns of AO expansion coefficients. For these groups
+each operation is its own inverse. The output in the input frame is
+
+$$
+F(D)=\sum_{g\in G} R_g^T B(R_g D R_g^T) R_g .
+$$
+
+This expression follows by changing basis on all four indices. A
+non-invariant density is kept intact. A calculation using only the
+group average of $D$ would lose the response to a symmetry-breaking
+perturbation. In particular the opposite signs on two related sites
+in `tests/test_petite.py` would then give a zero potential.
+
+### Axes and small tilts
+
+An aligned operation permutes equivalent shells and changes the sign
+of odd angular components. For `orient=False` the code transforms this
+signed permutation back with $R_g=U P_g U^{-1}$, where the columns of
+$U$ give aligned functions in the input basis. Cartesian monomials
+generally require the actual inverse. Expanding powers of the three
+rotated coordinates directly gives $U_\mathrm{cart}$. The spherical
+matrix solves $C U_\mathrm{sph}=U_\mathrm{cart} C$ with PySCF's
+Cartesian-to-solid-harmonic coefficients $C$. The symmetry-adapted
+linear combinations use the same rotation as the integrals.
+
+Two checks motivated this treatment. Testing the input orientation to
+only 1e−6 bohr could wrongly keep the axes of a slightly tilted molecule.
+Also, converting to Euler angles in PySCF 2.13.0 sets a polar tilt to
+zero when the cosine differs from unity by less than 1e−12. In a
+6-31G* water test tilted by 1e−6 radians the latter route gave J/K
+errors up to 8.04e−6 for a random density. Direct polynomial substitution
+reduces the largest error there to 1.25e−14. Grid values and their first
+derivatives test two contractions per shell through angular momentum 6.
+
+### Cost and reproduction
+
+```bash
+python -m pytest -q tests/test_petite.py tests/test_petite_gpu.py
+python -m benchmarks.symmetry_orca --petite
+python -m benchmarks.symmetry_orca --petite --gpu
+```
+
+The benchmark reuses the five archived ORCA SCF inputs below. Each
+label comparison sorts the occupied orbitals by irrep. It checks
+both potentials against a separate PySCF full J/K build at the final
+density. Values count every component in a retained shell block.
+
+| cc-pVDZ case | Electronic group | Retained quartets | All quartets | AO values |
+|---|---|---:|---:|---:|
+| H₂CO | C2v | 5,533 | 9,316 | 207,265 |
+| C₂H₄ | D2h | 8,623 | 32,131 | 219,951 |
+| H₂O⁺ | C2v | 1,203 | 2,211 | 31,972 |
+| CH₄ | D2 | 3,168 | 11,781 | 58,848 |
+| C₂H₆ | C2h | 23,377 | 82,621 | 477,850 |
+
+On a Perlmutter node with an A100-SXM4-80GB and three host threads,
+the largest total-energy difference from the ORCA archive was 7.9e−10 Eh.
+All occupied labels matched. The largest difference in J or K versus PySCF
+was 6.13e−14 on the host and 2.84e−14 on the GPU. Median elapsed times
+for three cached J/K calls at each final density were 20–146 ms for
+the NumPy code and 0.97–1.71 ms for the CuPy code, including the group
+sum and synchronization. These times compare two implementations of
+the same list. They do not measure performance relative to a native
+direct-SCF kernel or include the rest of the SCF iterations.
+
+libcint evaluates the representative blocks on the host. The
+GPU path caches them on one CUDA device and contracts the transformed
+densities there. Separate real and imaginary passes handle complex
+inputs. Double-precision atomic accumulation can vary in the last
+digits. Storage grows quartically. `cache_bytes` estimates persistent
+array storage for one Coulomb operator, including four indices per
+value. A second operator is cached if it fits, for example for
+range-separated hybrids. This budget is per backend and excludes
+temporary arrays, the input SCF and compiler caches. A standalone
+list defaults to the smaller of 512 MB and `mol.max_memory`. An
+adapted SCF uses `mf.max_memory`.
+
+The reduction counts shell evaluations. Building a list, transforming
+densities for all images and accumulating many small contributions can
+cost more than an ordinary direct J/K build. Use the reported cached
+times only for repeated contractions on the same backend. They exclude
+the initial integral build and the first CUDA compilation.
+
 ## CI and CASSCF
 
 The irrep of a determinant is the product (XOR of PySCF's ids) of its
@@ -199,8 +344,9 @@ not implemented.
 
 ## Limits
 
-* J, K, XC and the CI sigma build do not use symmetry. There is no list of
-  unique integrals.
+* Only `petite=True` uses unique shells for J and K. XC quadrature, CI
+  sigma builds, and derivative integrals do not use the list. The list
+  requires a nontrivial D2h subgroup. It does not support density fitting.
 * Only D2h and its subgroups label electrons. Degenerate irreps of the
   full group are not assigned, and their partners need equal weights from
   the user.
@@ -217,8 +363,14 @@ not implemented.
 
 ## Sources
 
-* ORCA 7.0 manual, section 2.21 (`UseSym`, `SymThresh`, irreps) and the
-  CASSCF section 3.15. The manual does not describe a petite list.
+* [ORCA 7.0 manual, section 2.21](https://www.faccts.de/docs/orca/7.0/manual/contents/essentials/symmetry.html)
+  (`UseSym`, `SymThresh`, irreps) and the CASSCF section 3.15.
+  The manual does not describe a petite list.
+* M. Dupuis and H. F. King, [Molecular symmetry and closed-shell SCF
+  calculations. I](https://doi.org/10.1002/qua.560110408) (1977).
+  The abstract describes symmetry-equivalent shell blocks and a
+  skeleton Fock matrix. The weights and general-density contractions
+  above follow directly from the group and integral permutations.
 * Q. Sun et al., J. Chem. Phys. 153, 024109 (2020),
   [10.1063/5.0006074](https://doi.org/10.1063/5.0006074), and the PySCF
   2.13 source for the symmetry-adapted basis, occupations and CI.

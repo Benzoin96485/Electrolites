@@ -1,6 +1,7 @@
 """Point-group symmetry against ORCA 7.0.0 with UseSym.
 
 Run without arguments on the CPU or with --gpu for the GPU4PySCF route.
+--petite runs the five SCF cases and compares each cached J/K with PySCF.
 --extract DIR prints the reference JSON from ORCA runs in DIR/<case>/calc.out.
 The inputs are described in docs/M4_SYMMETRY.md.
 """
@@ -8,11 +9,13 @@ import json
 from pathlib import Path
 import re
 import sys
+from time import perf_counter
 
 import numpy as np
 from pyscf import gto, mcscf, scf
 
 from electrolites import symmetry
+from electrolites._population import array_module, host
 
 DATA = Path(__file__).with_name('data') / 'symmetry_orca7.json'
 H2CO = 'C 0 0 -.6027; O 0 0 .6023; H .9432 0 -1.1897; H -.9432 0 -1.1897'
@@ -61,7 +64,7 @@ def distance_error(x, y):
     return abs(d(np.asarray(x)) - d(np.asarray(y))).max()
 
 
-def run_scf(name, gpu):
+def run_scf(name, gpu, *, petite=False):
     geo, charge, spin, threshold = SCF[name]
     mol = gto.M(atom=geo, basis='cc-pvdz', charge=charge, spin=spin, verbose=0)
     r = symmetry.symmetrize(mol, threshold)
@@ -70,7 +73,7 @@ def run_scf(name, gpu):
         cls = mod.UHF if spin else mod.RHF
     else:
         cls = scf.uhf.UHF if spin else scf.hf.RHF
-    mf = symmetry.adapt(cls(r.mol))
+    mf = symmetry.adapt(cls(r.mol), petite=petite)
     mf.conv_tol = 1e-11
     mf.kernel()
     if not mf.converged:
@@ -100,10 +103,33 @@ def run_cas(name, gpu):
     return mc
 
 
-def main(gpu):
+def check_petite(mf):
+    """Cached J/K cost including the symmetry sum, after the initial build."""
+    p = mf.petite_list
+    dm = mf.make_rdm1()
+    xp = array_module(dm)
+    jd, kd = scf.hf.get_jk(mf.mol, host(dm))
+    elapsed = []
+    for step in range(4):
+        if xp is not np:
+            xp.cuda.get_current_stream().synchronize()
+        start = perf_counter()
+        j, k = p.get_jk(dm)
+        if xp is not np:
+            xp.cuda.get_current_stream().synchronize()
+        elapsed.append(perf_counter() - start)
+    err = max(abs(host(j)-jd).max(), abs(host(k)-kd).max())
+    print(f'  {len(p.quartets)}/{p.nquartets} shell quartets, {p.nvalues} AO values, '
+          f'{p.cache_bytes/1e6:.2f} MB, cached J/K {np.median(elapsed[1:])*1e3:.2f} ms, '
+          f'max|dJK|={err:.2e}')
+    assert p.multiplicity.sum() == p.nquartets
+    assert err < 2.e-10
+
+
+def main(gpu, *, petite=False):
     ref = json.loads(DATA.read_text())
     for name in SCF:
-        r, mf = run_scf(name, gpu)
+        r, mf = run_scf(name, gpu, petite=petite)
         d = ref[name]
         occ = [(t[1], t[3]) for t in mf.orbital_table() if t[2] > 0]
         orca = [(c, e) for _, e, c in d['orbitals']]
@@ -114,6 +140,12 @@ def main(gpu):
         print(f'{name:9s} {r.point_group:4s} {d["point_group"]:4s} '
               f'dE={mf.e_tot - d["energy"]:+.1e} Eh  occupied labels equal={same} '
               f'max|de|={de:.1e}  distances={distance_error(r.mol.atom_coords(), d["coords"]):.1e} bohr')
+        if petite:
+            assert r.point_group == d['point_group'] and same
+            assert abs(mf.e_tot - d['energy']) < 2.e-9 and de < 2.e-6
+            check_petite(mf)
+    if petite:
+        return
     for name in CAS:
         mc = run_cas(name, gpu)
         d = ref[name]
@@ -127,4 +159,4 @@ if __name__ == '__main__':
     if '--extract' in sys.argv:
         print(json.dumps(dict(program='ORCA 7.0.0', **extract(sys.argv[-1])), indent=1))
     else:
-        main('--gpu' in sys.argv)
+        main('--gpu' in sys.argv, petite='--petite' in sys.argv)
