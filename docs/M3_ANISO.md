@@ -228,8 +228,9 @@ Differences in convention or result:
 
 - Results inherit the state truncation and gauge origin of the input. A
   picture change of the operators is not considered.
-- No relaxation rates, no diamagnetic or biquadratic terms, and no exchange
-  beyond bilinear products of local vector operators.
+- [Magnetic relaxation](M3_MAGRELAX.md) additionally needs spin–phonon
+  vertices. The static model omits diamagnetic and biquadratic terms and
+  exchange beyond bilinear products of local vector operators.
 - The local states of a cluster do not respond to the neighbors. For orbital
   momenta give each center its own origin.
 - Not included: rotation of axes to crystallographic abc coordinates, plots,

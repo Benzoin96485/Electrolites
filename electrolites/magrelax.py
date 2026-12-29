@@ -18,11 +18,12 @@ from ._magrelax_kinetics import (Correlation, Population, _energies, _real_array
 from ._magrelax_qdpt import (ProjectedDerivatives, Projection, displacements,
                              project_qdpt, qdpt_derivatives, wavefunction_overlap)
 from ._magrelax_raman import GOLDEN, RamanGrid, density, integrate
+from ._magrelax_secular import Secular, Sector, solve as _secular
 
 __all__ = ["SpinPhononModel", "RamanGrid", "Relaxation", "Channels",
            "Population", "Correlation", "population", "rates", "ProjectedDerivatives",
            "Projection", "displacements", "project_qdpt", "qdpt_derivatives",
-           "wavefunction_overlap"]
+           "wavefunction_overlap", "Secular", "Sector"]
 
 
 def _operators(x, shape, name):
@@ -57,6 +58,20 @@ def _widths(fwhm, nu):
     if g.shape != nu.shape or np.any(g <= 0):
         raise ValueError("expected a positive linewidth or one per mode")
     return g
+
+
+def _bath(field, fwhm, nu, min_gap, shape, raman):
+    min_gap = _scalar(min_gap, "min_gap", zero=True)
+    field = aniso._field(field)
+    gamma = _widths(fwhm, nu)
+    if shape not in ("lorentzian", "damped"):
+        raise ValueError("unknown spectral shape")
+    if raman is not None:
+        if not isinstance(raman, RamanGrid):
+            raise ValueError("raman must be a RamanGrid")
+        if not raman.lower_cm and shape == "lorentzian":
+            raise ValueError("a Lorentzian bath requires a positive infrared cutoff")
+    return field, gamma, min_gap
 
 
 def _channels(e, nu, v, gamma, shape, min_gap):
@@ -196,6 +211,19 @@ class SpinPhononModel:
             dm = _operators(self.moment_derivative, (m, 3, n, n), "moment_derivative")
             object.__setattr__(self, "moment_derivative", dm)
 
+    def save_npz(self, path):
+        """Save field-independent input for subsequent field and bath sweeps."""
+        arrays = {k: getattr(self, k) for k in ("energies_cm", "frequency_cm", "coupling_cm",
+                                                 "moment", "moment_derivative")}
+        np.savez_compressed(path, **{k: v for k, v in arrays.items() if v is not None})
+
+    @classmethod
+    def load_npz(cls, path):
+        """Read the numeric archive written by save_npz."""
+        with np.load(path, allow_pickle=False) as data:
+            return cls(data["energies_cm"], data["frequency_cm"], data["coupling_cm"],
+                       data.get("moment"), data.get("moment_derivative"))
+
     @classmethod
     def from_spin_orbit(cls, electronic, frequency_cm, coupling_cm, *, moment_derivative=None):
         """Use the eigenbasis of a single aniso.SpinOrbitModel manifold."""
@@ -259,8 +287,16 @@ class SpinPhononModel:
                 v = v + np.einsum("a,maij->mij", b, self.moment_derivative)
             v = u.conj().T @ v @ u
             op = u.conj().T @ self.moment @ u
-        diagonal = None if op is None else -op.diagonal(axis1=1, axis2=2).real
-        return e, v, diagonal
+        return e, v, None if op is None else -op
+
+    def secular(self, temperature, **kwargs):
+        """Full secular density dynamics with the same bath options as sweep.
+
+        degenerate_cm (default 1e-8) merges numerical degeneracies before
+        grouping equal Bohr frequencies. memory_mb (512 by default) guards
+        allocation of the dense dissipator. Use symmetric Raman grids only.
+        """
+        return _secular(self, temperature, **kwargs)
 
     def rates(self, temperature, **kwargs):
         """One temperature, with the field and bath options of sweep."""
@@ -278,16 +314,11 @@ class SpinPhononModel:
         t = _real_array(temperatures, "temperatures")
         if t.ndim != 1 or not len(t) or np.any(t <= 0):
             raise ValueError("expected a vector of positive temperatures")
-        min_gap = _scalar(min_gap, "min_gap", zero=True)
-        field = aniso._field(field)
         nu = self.frequency_cm
-        gamma = _widths(fwhm, nu)
-        if raman is not None:
-            if not isinstance(raman, RamanGrid):
-                raise ValueError("raman must be a RamanGrid")
-            if not raman.lower_cm and shape == "lorentzian":
-                raise ValueError("a Lorentzian bath requires a positive infrared cutoff")
+        field, gamma, min_gap = _bath(field, fwhm, nu, min_gap, shape, raman)
         e, v, mu = self._field_basis(field)
+        if mu is not None:
+            mu = mu.diagonal(axis1=1, axis2=2).real
         f, i, gap, base = _channels(e, nu, v, gamma, shape, min_gap)
         kt = aniso.KB_CM * t
         down = base.sum(axis=1) / -np.expm1(-gap[None, :] / kt[:, None])
