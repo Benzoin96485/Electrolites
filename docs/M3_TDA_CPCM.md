@@ -58,7 +58,9 @@ before solving. See [PySCF solvation models](https://pyscf.org/user/solvent.html
   TD solvent objects intact. The SCF orbital response uses the static
   dielectric even when the TD transition uses the optical one.
 * The [vacuum restrictions](M3_TDA_HESSIAN.md#scope-and-dependencies)
-  on references and functionals apply. Frozen fields, state-specific
+  on references and functionals apply. Both dielectric regimes support
+  [range-separated hybrids and kinetic-energy-density meta-GGAs](M3_TDA_HESSIAN_XC.md).
+  Frozen fields, state-specific
   solvation, other solvent kernels, SMD corrections and derivatives of
   geometry-dependent radii are outside this implementation. A response
   calculation with a changing set of exposed points needs separate

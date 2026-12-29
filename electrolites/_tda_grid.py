@@ -8,10 +8,15 @@ from . import _td_grid
 
 
 def _slater(mf):
-    """Recognize pure Slater exchange, possibly scaled in a global hybrid."""
+    """Recognize Slater exchange as the only semilocal term of a hybrid."""
     if mf._numint.libxc is not libxc:
         return False
-    _, terms = libxc.parse_xc(mf.xc)
+    try:
+        _, terms = libxc.parse_xc(mf.xc)
+    except KeyError:
+        # PySCF can register a Libxc functional under a user-defined name.
+        # Such names have no expression in the built-in functional parser.
+        return False
     return bool(terms) and all(code == 1 for code, _ in terms)
 
 
@@ -125,18 +130,25 @@ def _fields(mol, kind, center, coords, order):
     return ao[:n], first, contract_second
 
 
-def _density1(a, b, d):
-    """First variation of rho and its spatial gradient, symmetric d."""
+def _density1(a, b, d, kind):
+    """First variation of rho, its gradient and optionally tau, symmetric d."""
     ad = a @ d
     v = 2*np.einsum('xkgi,gi->xkg', b, ad[0])
     v[:, 1:] += 2*np.einsum('xgi,kgi->xkg', b[:, 0], ad[1:])
+    if kind == 'MGGA':
+        tau = np.einsum('xkgi,kgi->xg', b[:, 1:4], ad[1:4])
+        v = np.concatenate((v, tau[:, None]), axis=1)
     return v
 
 
 def _dual(a, u):
     """Gradient of u.rho with respect to the AO fields, before applying D."""
-    g = 2*u[..., None]*a[..., :1, :, :]
-    g[..., 0, :, :] = 2*(a*u[..., None]).sum(axis=-3)
+    fields = u[..., :4, :, None]
+    g = 2*fields*a[..., :1, :, :]
+    g[..., 0, :, :] = 2*(a*fields).sum(axis=-3)
+    if u.shape[-2] == 5:
+        # tau = sum_i grad_i(phi) D grad_i(phi) / 2.
+        g[..., 1:4, :, :] += u[..., 4:5, :, None]*a[..., 1:4, :, :]
     return g
 
 
@@ -156,7 +168,7 @@ def first(mf, kind, d, size):
         a, a1, _ = _fields(mf.mol, kind, center, coords, 1)
         rho = _td_grid._density(a, d, kind, np)
         _, v, f = mf._numint.eval_xc_eff(mf.xc, rho, deriv=2, xctype=kind, spin=0)[:3]
-        dv = np.einsum('ijg,xjg->xig', f, _density1(a, a1, d))
+        dv = np.einsum('ijg,xjg->xig', f, _density1(a, a1, d, kind))
         out += _potential(a, a1, v*w, dv*w+v*dw[:, None])[1]
     return out
 
@@ -179,6 +191,9 @@ def _kernels(mf, kind, rho, p, singlet, slater):
         lpp = (10./9)*ft*ratio**2
     else:
         fourth = values[4]
+        if not np.isfinite(fourth).all():
+            raise RuntimeError('nonfinite fourth XC derivative. Use consistent XC density thresholds '
+                               'from SCF through TDA. See docs/M3_TDA_HESSIAN_XC.md.')
         lt = .25*(fourth[0, :, 0]+sign*fourth[0, :, 1]).sum(axis=(2, 4))
         lpp = np.einsum('ijklg,ig,jg->klg', lt, p, p)
     return e.reshape(-1)*rho[0], v[0], fc, ft, kc, kp, lpp
@@ -198,7 +213,7 @@ def second(mf, r, p, singlet, t, size):
         a, a1, contract = _fields(mf.mol, r.kind, center, coords, 2)
         b = a1+a @ t[:, None]
         rho, z, q = [_td_grid._density(a, m, r.kind, np) for m in matrices]
-        dr, dz, dq = [_density1(a, b, m) for m in matrices]
+        dr, dz, dq = [_density1(a, b, m, r.kind) for m in matrices]
         exc, v, fc, ft, kc, kp, lpp = _kernels(mf, r.kind, rho, q, singlet, slater)
         uq = np.einsum('ijg,jg->ig', ft, q)
         duq = np.einsum('ijg,xjg->xig', ft, dq)+np.einsum('ijg,xjg->xig', kp, dr)
