@@ -64,6 +64,29 @@ def _cholesky(mol, eri, tol, max_memory):
     return low
 
 
+def _three_index(mf, cs, auxbasis, xp, cd_tol, max_memory):
+    """(n, n, naux) factors of (pq|rs) for each set of MO coefficients ``cs``.
+
+    ``auxbasis`` None: Cholesky factors of the exact integrals. 'auto': the
+    MP2-fitting set of PySCF. Otherwise that fitting basis."""
+    from pyscf import df, lib
+    mol, copies = mf.mol, 0 if xp is np else 1
+    if auxbasis is None:
+        eri = getattr(mf, '_eri', None)
+        low = _cholesky(mol, None if eri is None else host(eri), cd_tol, max_memory)
+        ao = lib.unpack_tril(np.asarray(low.T, order='C'))
+        low = None
+        b = [np.ascontiguousarray((x.T @ ao @ x).transpose(1, 2, 0)) for x in map(host, cs)]
+        _need(xp, max_memory, copies*sum(16.*x.size for x in b), 'Factors')
+        return [xp.asarray(x) for x in b]
+    from .cis_d import _factors
+    if auxbasis == 'auto':
+        auxbasis = df.make_auxbasis(mol, mp2fit=True)
+    naux, nmo = df.make_auxmol(mol, auxbasis).nao, max(x.shape[1] for x in cs)
+    _need(xp, max_memory, 16.*naux*(mol.nao**2+len(cs)*nmo**2), 'Factors')
+    return [xp.ascontiguousarray(_factors(mol, x, auxbasis, xp).transpose(1, 2, 0)) for x in cs]
+
+
 class Factors:
     """Orbital energies and factors B[s][p, q, P] of the active orbitals.
 
@@ -572,12 +595,11 @@ class IterativeCC:
 
     def build(self):
         """Fock check and three-index factors of the active orbitals."""
-        from pyscf import cc, df
-        from .cis_d import _factors
+        from pyscf import cc
         xp = np
         if self.gpu:
             import cupy as xp
-        mf, mol = self.mf, self.mf.mol
+        mf = self.mf
         solver = cc.CCSD(self._cpu_mf(), frozen=self.frozen)
         mask, nocc = solver.get_frozen_mask(), solver.nocc
         c, e = host(mf.mo_coeff), host(mf.mo_energy)
@@ -592,24 +614,7 @@ class IterativeCC:
         for y, no in zip(eps, nocc):
             if 0 < no < len(y) and y[no:].min()-y[:no].max() < 1e-4:
                 raise ValueError('the reference has no HOMO-LUMO gap')
-        n, nmo = mol.nao, max(len(x) for x in eps)
-        if self.auxbasis is None:
-            from pyscf import lib
-            low = _cholesky(mol, getattr(self._cpu_mf(), '_eri', None), self.cd_tol,
-                            self.max_memory)
-            ao = lib.unpack_tril(np.asarray(low.T, order='C'))
-            low = None
-            b = [np.ascontiguousarray((x.T @ ao @ x).transpose(1, 2, 0)) for x in cs]
-            _need(xp, self.max_memory, 0 if xp is np else sum(16.*x.size for x in b), 'Factors')
-            b = [xp.asarray(x) for x in b]
-        else:
-            basis = self.auxbasis
-            if basis == 'auto':
-                basis = df.make_auxbasis(mol, mp2fit=True)
-            naux = df.make_auxmol(mol, basis).nao
-            _need(xp, self.max_memory, 16.*naux*(n**2+len(cs)*nmo**2), 'Factors')
-            b = [xp.ascontiguousarray(_factors(mol, x, basis, xp).transpose(1, 2, 0))
-                 for x in cs]
+        b = _three_index(mf, cs, self.auxbasis, xp, self.cd_tol, self.max_memory)
         self.factors = Factors([xp.asarray(x) for x in eps], b, nocc)
         return self.factors
 

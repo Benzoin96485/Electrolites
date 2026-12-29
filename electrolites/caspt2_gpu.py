@@ -60,6 +60,7 @@ from pyscf.fci import cistring
 from pyscf.lib import logger
 
 from electrolites import mrpt2_sym as M
+from electrolites._population import host
 from electrolites.nevpt2_gpu import _Excitations
 
 CLASSES = 'ABCDEFGH'
@@ -484,8 +485,9 @@ def dyall_strings(civec, h1, g, norb, nelec, max_bytes=None):
 class _Data:
     """What ``mrpt2_sym.contract_terms`` reads."""
 
-    def __init__(self, dims, off, tensors, strings, L=None, eri=None):
-        self.xp = cp
+    def __init__(self, dims, off, tensors, strings, L=None, eri=None,
+                 xp=cp):
+        self.xp = xp
         self.dims = dims
         self.off = off
         self.tensors = tensors
@@ -505,7 +507,7 @@ class _Data:
         the overlap, which ``contract_terms`` then multiplies into terms
         without active operators)."""
         out = _Data(self.dims, self.off, self.tensors, strings, L=self.L,
-                    eri=self.eri)
+                    eri=self.eri, xp=self.xp)
         out.eH = self.eH
         return out
 
@@ -786,7 +788,7 @@ def orthonormal_basis(s, thresh=1e-10, scaled=True, dthresh=1e-10):
 
 
 def _model_data(cls, n, strings, f_act=None, h_act=None, g_act=None,
-                eh=0.):
+                eh=0., xp=cp):
     """``contract_terms`` data on the model external space of ``cls``
     (1-2 core / virtual orbitals, zero external Fock and integrals): the
     within-class matrices depend on the external indices only through
@@ -798,16 +800,16 @@ def _model_data(cls, n, strings, f_act=None, h_act=None, g_act=None,
     act = slice(mc, mc + n)
     tens = {}
     if f_act is not None:
-        f = cp.zeros((m, m))
-        f[act, act] = cp.asarray(f_act)
+        f = xp.zeros((m, m))
+        f[act, act] = xp.asarray(f_act)
         tens['f'] = f
     if h_act is not None:
-        tens['h'] = cp.asarray(h_act)
+        tens['h'] = xp.asarray(h_act)
     eri = None
     if g_act is not None:
-        eri = cp.zeros((m,) * 4)
-        eri[act, act, act, act] = cp.asarray(g_act)
-    data = _Data(dims, off, tens, strings, eri=eri)
+        eri = xp.zeros((m,) * 4)
+        eri[act, act, act, act] = xp.asarray(g_act)
+    data = _Data(dims, off, tens, strings, eri=eri, xp=xp)
     data.eH = eh
     return data
 
@@ -826,8 +828,8 @@ def _model_blocks(cls, data, terms_fn, e_ref):
             sq = int(np.prod(_shape(Q, dims)))
             s = M.contract_terms(_overlap_terms(P, Q), out, data)
             b = M.contract_terms(terms_fn(P, Q), out, data)
-            S[P, Q] = cp.asnumpy(s).reshape(sp, sq)
-            B[P, Q] = cp.asnumpy(b).reshape(sp, sq) - e_ref * S[P, Q]
+            S[P, Q] = host(s).reshape(sp, sq)
+            B[P, Q] = host(b).reshape(sp, sq) - e_ref * S[P, Q]
     return S, B
 
 
