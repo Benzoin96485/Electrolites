@@ -174,7 +174,8 @@ Three observations on ORCA:
 - No CPF or NCPF. ORCA 7 no longer runs CPF. For NCPF, the functional, the denominators and the shifts of
   the ORCA manual reproduce ORCA without singles (within $2\times10^{-8}$ Eh for H₂O), but miss
   it by up to $4\times10^{-6}$ Eh with them. The original article is needed to settle the singles.
-- No MP5. Parametrized CCSD, Brueckner and orbital-optimized CCD
+- [MP5](M5_MP5.md) has its own energy and gradient driver.
+  Parametrized CCSD, Brueckner and orbital-optimized CCD
   are in [pccsd](M5_PCCSD.md), CISDT is in [cc_triples](M5_CC_TRIPLES.md).
 
 ## Sources

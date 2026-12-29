@@ -3110,3 +3110,68 @@ The actual settings used for the hydrated thymine table are unknown.
 In the same controls `MP2FragInter` changed the ground correlation
 energy but left the first three IP and EA roots unchanged at printed
 precision. We retain the manual's limitation on MP2 layers in EOM.
+
+## Conventional AUTOCI single points on water
+
+[Stored-integral controls and reproduction](M5_MP5.md#orca-stored-integral-controls)
+compare 12 UHF calculations. Adding `Conv` to all-electron
+H₂O/6-31G changes the third-order increment from −0.001458015071 to
+−0.047280198263 Eh in AUTOCI-MP3. AUTOCI-MP5 aborts at
+`Cont.GetLocMatrix` in `mdci_alcomp_util.cpp`, line 8102. Both
+observations recur with cc-pVDZ. For 6-31G, requesting either a relaxed
+density or a gradient while keeping `Conv` recovers the direct increments.
+An independent 1,656,369-determinant recurrence supports the direct
+values. This isolates a conventional single-point path. Other uses
+of conventional integrals need separate controls.
+
+## Beta attachment in UHF EA-EOM-CCSD
+
+The frozen-core [NH₂/cc-pVDZ test](M3_EOM_CHARGED_GRAD.md#nh₂-beta-attachment-discrepancy)
+gives 0.050923252 Eh in ORCA MDCI and 0.050893903 Eh here. The
+ground energies agree to 2e−9 Eh and both states have 94.01% singles.
+Tightening root selection or releasing the core preserves the discrepancy.
+Projecting the similarity-transformed Hamiltonian on 2,110 EA rows
+using 996,475 determinant coefficients gives a residual of 2.99e−11 Eh
+for the Electrolites state. The nitrogen z derivative from the same
+projection at four displaced geometries agrees with the analytic gradient
+within 4.81e−10 Eh/bohr. The derivative of the ORCA energies differs
+by 1.84e−5 Eh/bohr. The checks support the projected solution for this
+state and leave the source of the difference open.
+
+## Quadrupole strengths and coherent scattering with SOC
+
+* Rebuilding [76 Ti⁴⁺ and Cu²⁺ velocity strengths](M4_CAS_XRAY_E2.md#soc-velocity-quadrupole-discrepancy)
+  with the real parts alone reproduces the ORCA column within 5.98e−12.
+  Keeping the imaginary parts changes some entries by up to 2.86e−6.
+  The full complex norm is invariant to state phases and its sums
+  survive rotations within the active space. The length column agrees
+  with that norm to 5.11e−12. Electrolites uses the full norm in both
+  forms.
+* On two [MnO₄⁻ electric dipole RIXS grids](M4_CAS_XRAY_E2.md#two-photon-legs)
+  the SOC file repeats the real xx component in the imaginary slot.
+  Restoring xx from the rank-one condition gives individual pathway
+  strengths within 1.92e−8 of peak. The L-edge map then agrees to
+  2.17e−7 of peak, whereas the Kα map still differs by 3.27%. Relative
+  phases between paths remain unresolved. Quadrupole scattering has
+  independent amplitude tests only.
+
+## Single-ion magnetic relaxation
+
+The [archived driver controls](M3_MAGRELAX.md#orca-700-evidence) separate
+three issues in `orca_magrelax`.
+
+* For a spin doublet with zero orbital moment at 1 T, the separation
+  is 0.467406 cm⁻¹. The spin matrices have eigenvalues ±½ and
+  the free-electron Zeeman term predicts 0.934812 cm⁻¹. Orbital-only,
+  reversed-field and axis controls localize the factor of two to the
+  tested spin contribution.
+* Three native inputs fail a Hermiticity check on `Lx`. Averaging the
+  angular momentum arrays with their adjoints changes elements by less
+  than 7e−17 and lets the driver finish. The CH₂ triplet has a separate
+  spin algebra inconsistency detailed in the [matrix checks](M3_MAGRELAX.md#native-matrix-consistency).
+* Swapping two modes together with their couplings changes a two-phonon
+  gap rate at 61 K from 71,275 to 64,150 s⁻¹ on a 400-interval grid.
+  At 100,000 intervals the results differ by 1.29 s⁻¹. The
+  [signed midpoint control](M3_MAGRELAX.md#mode-order-and-the-infrared-cutoff)
+  reproduces the ordering dependence. The default symmetric quadrature
+  gives about 72,600 s⁻¹ in both orders at 400 panels.

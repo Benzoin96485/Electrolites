@@ -262,6 +262,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | [Orbital-optimized and regularized RI-MP2](docs/M3_OOMP2.md) | `oomp2` [E] | RHF/UHF with SCS, SOS, κ, σ and σ². Densities and gradients of the optimized-orbital energies |
 | [MP2 and double-hybrid polarizabilities](docs/M3_MP2_POLARIZABILITY.md) | `mp2_polar.polarizability` [E] | Static dipole tensors, checked by finite fields |
 | [MP3, MP4, CCD, CISD, QCISD(T), CEPA, NCEPA, ACPF, NACPF, AQCC](docs/M5_CC_FAMILY.md) | `cc_family` [E] | RHF/UHF energies with exact or fitted integrals. [Relaxed densities, dipoles and gradients](docs/M6_CC_FAMILY_GRAD.md) |
+| [Fifth-order Møller–Plesset perturbation theory](docs/M5_MP5.md) | `mp5.kernel` [E] | RHF and UHF energies, relaxed densities, dipoles and analytic gradients on CPU or GPU. Exact or fitted integrals and optional frozen core |
 | [CC2, CC3, CCSDT-1/2/3/4, CCSDT and CISDT](docs/M5_CC_TRIPLES.md) | `cc_triples` [E] | RHF energies on CPU and GPU, UHF triples on CPU, singlet excitations with DF-CC2 |
 | [External MRCC](docs/M6_MRCC.md) | `mrcc.write_input(mf, path)`, `mrcc.run(mf)` [E] | Experimental RHF single points. Integral and driver checks pass. Live energy tests require a separate MRCC installation. |
 | [pCCSD, BCCD(T) and orbital-optimized CCD](docs/M5_PCCSD.md) | `pccsd` [E] | RHF/UHF energies with exact or fitted integrals |
@@ -344,6 +345,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Multi-level IP/EA-EOM](docs/M5_MULTILEVEL_EOM.md) | `multilevel_eom.from_dlpno(d)` [E] | Fragment thresholds for RHF, ROHF and QRO, optional HF regions, state character, residuals and refinement by fragment |
 | [Local STEOM and bt-PNO excitations](docs/M3_LOCAL_STEOM.md) | `local_steom`, `bt_eom` [E] | Local and back-transformed PNO STEOM and IH-FSMR, [RHF pair implementation](docs/M3_LOCAL_STEOM_PAIR.md), [singlet and triplet EE in RHF pair spaces](docs/M3_LOCAL_EE_PAIR.md), [optional CUDA graphs for RHF and UHF](docs/M3_LOCAL_EE_GRAPH.md), [batched pair contractions](docs/M3_LOCAL_EE_PAIR_LINKS.md) and [two RHF choices of Λ](docs/M3_LOCAL_EE_PAIR_DENSITY.md), [adaptive EE domains and omitted contributions](docs/M3_LOCAL_EE_PAIR_REFINE.md), fixed-amplitude left and right properties |
 | [Analytic EOM-EE-CCSD gradients and geometry optimization](docs/M3_EOM_GRAD.md) | `mc.eomee_grad(index=0)` or `eom_grad.Scanner(mf, nroots=3)` [E] | Valence RHF singlets and spin-conserving UHF or high-spin ROHF states. The largest error in 27 gradient components against independent PySCF energy derivatives is 2.0e-9 Eh/Bohr. |
+| [IP/EA-EOM-CCSD gradients and root tracking](docs/M3_EOM_CHARGED_GRAD.md) | `mc.ipccsd_grad`, `mc.eaccsd_grad`, `eom_charged_grad.Scanner` [E] | Isolated ionized and attached states, relaxed densities and geometry optimization. RHF, UHF and high-spin ROHF |
 | [EOM-EE-CCSD and EE-ADC(2) state populations](docs/M3_EOM_POPULATION.md) | `eom_population.solve(mc)` or `adc_population.solve(adc)` [E] | Mulliken, Löwdin and Hirshfeld charges and spin, attachment and detachment, natural difference orbitals and both directions of the transition. EOM supports relaxed and fixed orbitals. ADC uses fixed orbitals. |
 | [EOM-CCSD(2)](docs/M3_EOM_CCSD2.md) with RHF orbitals | `electrolites.eom_ccsd2.EOMCCSD2(mf).solve("EE", nroots=3)` [E] | Singlet EE, IP and EA energies and right vectors. One MP2 reference serves all three sectors. Conventional or fitted integrals, with optional frozen orbitals. |
 | Rank-reduced CCSD, Λ and EOM-EE-CCSD (TeraChem's scheme), with transition properties | `electrolites.rreom_gpu.run(mycc, nroots)` [E] | On 22 TM complexes, it is 3.1 meV (median) from TeraChem and takes a median 6.7x less wall time. The largest case (o 66, v 288) runs on one A100-80GB |
@@ -394,6 +396,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Ab initio ligand field](docs/M4_AILFT.md) | `ailft` [E] | One d or f shell, CASSCF and NEVPT2 |
 | [Two-shell ligand field and ESAILFT](docs/M4_AILFT_SHELLS.md) | `ailft_shells` [E] | Slater–Condon parameters between two shells, extended active spaces |
 | [CAS and RAS core spectra](docs/M4_CAS_XRAY.md) | `cas_xray` [E] | XAS, XES and RIXS with SOC |
+| [Electric quadrupole X-ray spectra](docs/M4_CAS_XRAY_E2.md) | `cas_xray.couple`, `polarized`, `rixs` [E] | E1 and E2 with SOC, length and velocity forms, both photon legs and orientational averaging |
 
 ### Properties and analysis
 
@@ -413,6 +416,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Polar surface area](docs/M1_POLAR_SURFACE.md) | `polar_surface` [E] | Atomic spheres or an isodensity surface |
 | [SCF response for EPR](docs/M3_EPR_RESPONSE.md) | `epr_response` [E] | g tensors, hyperfine SOC and gauge terms, zero-field splitting |
 | [Magnetic anisotropy](docs/M3_ANISO.md) | `aniso` [E] | Pseudospin Hamiltonians, crystal field, coupled centers |
+| [Magnetic relaxation](docs/M3_MAGRELAX.md) | `magrelax.SpinPhononModel`, `magrelax.rates` [E] | Direct and Raman transitions, displaced CASCI spin–orbit states, population dynamics, secular coherences and magnetic autocorrelations |
 | [Magnetism of correlated CAS states](docs/M5_CAS_MAGNETIC.md) | `cas_magnetic` [E] | SOC, D, g, A, magnetization and susceptibility with NEVPT2, CASPT2, AC0, DCD-CAS(2) and MRCI |
 | [Exchange networks](docs/M3_EXCHANGE_ANALYSIS.md) | `exchange_analysis` [E] | Spin levels, projected J and hyperfine tensors, decomposition and recomposition of J, stability checks |
 | [Anharmonic vibrations](docs/M3_VPT2.md) | `anharmonic` [E] | VPT2, GVPT2 and NEARIR |

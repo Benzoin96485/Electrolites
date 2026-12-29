@@ -141,8 +141,9 @@ and Coulomb metric. ROHF uses its own spatial orbital response.
 Use real HF orbitals and isolated, spin-conserving valence states.
 An occupied core can be frozen, with the lowest doubly occupied
 orbitals specified by an integer on ROHF. Frozen virtuals, implicit
-solvent, spin flip, charged states, CVS gradients, CCSD(2) gradients
+solvent, spin flip, CVS gradients, CCSD(2) gradients
 and degenerate subspace derivatives are outside this implementation.
+For ionization and attachment use the [charged-state driver](M3_EOM_CHARGED_GRAD.md).
 [CVS tracking](M3_EOM_TRACKING.md) remains available independently.
 The state matcher uses the transition-density score described there.
 It does not reproduce an internal ORCA overlap algorithm.
