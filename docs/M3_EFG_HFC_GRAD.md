@@ -6,10 +6,11 @@ nuclear coordinates. The probe follows the selected nucleus. A single
 CPHF or CPKS calculation supplies the orbital response for all requested
 nuclei, including both the charge and spin observables of an open shell.
 
-For [scalar-relativistic spin tensors](M6_MAGNETIC_PC_GRAD.md) call
-`hfc_grad` with a `scalar_relativistic` reference. That path includes
-finite nuclei and an independent magnetization model. The point-nucleus
-derivation below covers the original nonrelativistic path.
+A `scalar_relativistic` reference selects [electric picture change and
+finite nuclei](M6_ELECTRIC_PC_GRAD.md) for `efg_grad`, [spin picture
+change](M6_MAGNETIC_PC_GRAD.md) for `hfc_grad` and a shared orbital
+response for `gradients`. ZORA supports the magnetic operator only.
+The point-nucleus derivation below covers the original nonrelativistic path.
 
 ```python
 from electrolites import efg_hfc
@@ -96,6 +97,8 @@ spanning more than one block, and input vectors differing in amplitude
 by twelve orders of magnitude.
 
 ## Reference and scope
+
+For the nonrelativistic point-nucleus implementation the following limits apply.
 
 - Use a converged real molecular RHF, RKS, UHF or UKS reference with integer
   occupations and all-electron point nuclei in vacuum or equilibrium PCM.

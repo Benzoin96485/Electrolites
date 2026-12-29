@@ -28,7 +28,9 @@ def _polish(mf, tol=2e-13):
     h = xp.asarray(mf.get_hcore())
     # Keep the SCF orthogonal space fixed. GPU4PySCF normally solves
     # the projected Hermitian problem and can drop dependent directions.
-    eig_args = {} if xp is np else {'x': mf.mo_coeff}
+    # The UHF GPU eigensolver uses one common orthogonalizer for both spins.
+    c = mf.mo_coeff
+    eig_args = {} if xp is np else {'x': c if c.ndim == 2 else c[0]}
     for _ in range(25):
         d = mf.make_rdm1()
         vhf = mf.get_veff(mf.mol, d)

@@ -121,10 +121,13 @@ include the moving nuclear probe, basis, explicit nuclear charges, orbital
 relaxation, optional exchange-correlation grid motion and equilibrium
 reaction field. In a solvent, `grid_response=False` suppresses XC grid
 motion only. The PCM surface still moves. A surface charge is not an
-additional nucleus in the EFG operator. Use point nuclei and real
-nonrelativistic HF/KS. The static density interface also accepts external
-densities and scalar relativistic models. Those additional models do not
-supply the electronic response required here.
+additional nucleus in the EFG operator. This PCM route requires real
+nonrelativistic HF/KS with point nuclei. In vacuum a [scalar-relativistic
+reference](M6_ELECTRIC_PC_GRAD.md) supports DKH1, DKH2, X2C and finite
+nuclear charge. Each probe follows its nucleus. The direct EFG of the
+other nuclei still uses point charges. Calibrating a relativistic shift
+requires a fit with the same Hamiltonian and nuclear model. Independently
+supplied static densities have no associated orbital response.
 
 All Cartesian derivatives have leading shape `(natm,3)`, per bohr.
 The signal is defined in the original Cartesian frame. Atomic sites,

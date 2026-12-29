@@ -7,7 +7,7 @@ import pytest
 from pyscf import gto, scf
 
 from benchmarks import magnetic_pc_grad as demo
-from electrolites import _magnetic_pc_grad as grad
+from electrolites import _scalar_property_grad as grad
 from electrolites import efg_hfc, magnetic_pc
 from electrolites.scalar_rel import ScalarHelper, scalar_relativistic
 
@@ -55,7 +55,7 @@ def test_adjoint_on_nonsymmetric_operators(method, order):
     n = helper.get_xmol()[0].nao
     fields = rng.normal(size=(7, n, n))
     axes = np.eye(9)[3:6].reshape(-1, 3, 3)
-    _, _, gamma = grad._effective(helper, order, dm, ds, axes)
+    _, (_, _, gamma) = grad._effective(helper, axes, spin=(dm, ds), order=order)
 
     def evaluate(i, h):
         x = ScalarHelper(ion(XYZ+h*axes[i]), method, light_speed=5.7)
@@ -137,8 +137,6 @@ def test_nonrelativistic_agreement_and_limits():
                         atol=1e-9, rtol=0)
     with pytest.raises(ValueError, match='scalar_relativistic'):
         efg_hfc.hfc_grad(mf, picture_change=1)
-    with pytest.raises(NotImplementedError):
-        efg_hfc.efg_grad(x)
 
 
 def test_validation_and_zeros():

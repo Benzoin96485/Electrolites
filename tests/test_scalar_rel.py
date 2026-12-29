@@ -11,8 +11,8 @@ from pyscf.x2c.sfx2c1e import SpinFreeX2CHelper
 
 from benchmarks import dkh_zora, zora_model
 from electrolites import _zora_density
-from electrolites.scalar_rel import (ScalarHelper, _model_potential, _smeared, contact_density,
-                                     scalar_relativistic)
+from electrolites.scalar_rel import (ScalarHelper, _Transformer, _model_potential, _smeared,
+                                     contact_density, scalar_relativistic)
 
 C = lib.param.LIGHT_SPEED
 GAUSS = gto.mole.dyall_nuc_mod
@@ -81,6 +81,51 @@ def test_nonrelativistic_limit():
         assert abs(a / b - 4) < .1
     np.testing.assert_allclose(shift['dkh2'], shift['x2c'], rtol=1e-4)
     assert abs(shift['x2c'][1] + 20**4 / 8 / (32 * C)**2) < 1e-5
+
+
+def test_full_metric_keeps_nonrelativistic_terms():
+    # A complete, nearly dependent set of primitives. In the c -> infinity
+    # limit H, the field derivative and the nuclear derivative have known
+    # values even when the kinetic and potential matrices do not commute.
+    rng = np.random.default_rng(55)
+
+    def rotation():
+        return np.linalg.qr(rng.normal(size=(7, 7)))[0]
+
+    lmat = rotation() @ np.diag([3e-5, .003, .1, .3, .7, 1., 1.]) @ rotation()
+
+    def symmetric(vals):
+        u = rotation() @ lmat
+        return u.T @ np.diag(vals) @ u
+
+    s = lmat.T @ lmat
+    t = symmetric([7., 8., 1., 4., 5., 3., 2.])
+    v, w, ds, dt, dv, dw = (symmetric(a) for a in rng.normal(size=(6, 7)))
+    tr = _Transformer(np, 'dkh2', 1.e11, s, t, v, w)
+    assert tr.full
+    np.testing.assert_allclose(tr.binv @ tr.b, np.eye(7), atol=2.e-11, rtol=0)
+    np.testing.assert_allclose(tr.h0, t+v, atol=2.e-14, rtol=0)
+    np.testing.assert_allclose(tr.deriv(dv[None], dw[None])[0], dv, atol=2.e-14, rtol=0)
+    dh = tr.deriv(dv[None], dw[None], ds[None], dt[None])
+    np.testing.assert_allclose(dh[0], dt+dv, atol=2.e-14, rtol=0)
+
+
+@pytest.mark.parametrize('method', ['dkh1', 'dkh2', 'x2c'])
+def test_reduced_metric_still_projects_the_bare_operator(method):
+    s = np.diag([1.2, 1.e-12, 1.8])
+    t = np.diag([2., 4., 3.])
+    v = np.array([[-1., .1, -.2], [.1, -3., .5], [-.2, .5, -.4]])
+    w = t @ v @ t
+    keep = np.eye(3)[:, [0, 2]]
+    large = _Transformer(np, method, C, s, t, v, w)
+    small = _Transformer(np, method, C, *(keep.T @ m @ keep for m in (s, t, v, w)))
+    assert not large.full and small.full
+    np.testing.assert_allclose(large.h0, keep @ small.h0 @ keep.T, atol=2.e-11, rtol=0)
+    dv, dw = np.stack((w, t)), np.stack((t, v))
+    op = small.deriv(keep.T @ dv @ keep, keep.T @ dw @ keep)
+    np.testing.assert_allclose(large.deriv(dv, dw), keep @ op @ keep.T, atol=2.e-11, rtol=0)
+    with pytest.raises(ValueError, match='independent'):
+        large.deriv(dv, dw, dv, dw)
 
 
 def test_x2c_and_finite_nucleus_match_pyscf():

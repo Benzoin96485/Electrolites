@@ -7,6 +7,9 @@ TDDFT root. It supports singlets and spin-adapted triplets. The
 response to evaluate relaxed AO densities and atomic charges without
 nuclear derivatives. The existing [triplet interface](M3_TRIPLET_CPCM.md)
 keeps its triplet-only contract, including vacuum.
+For spin-conserving UHF and UKS states see [unrestricted TD in LR-C-PCM](M3_UTD_CPCM.md).
+Its [solute-potential comparison](M3_UTD_CPCM.md#isolating-the-solute-potential)
+also revisits the restricted water controls.
 
 ## Example
 

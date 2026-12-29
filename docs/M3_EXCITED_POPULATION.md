@@ -161,11 +161,18 @@ across a frozen boundary, degenerate computed roots, a failed SCF or TD
 solve, or excessive residuals. `root_residual` and `orbital_residual`
 report maxima before preconditioning.
 
-Use real, conventional, all-electron molecular UHF/UKS in vacuum and a
-spherical basis. Density fitting, ECPs, scalar relativistic Hamiltonians,
-embedding and solvent are outside this relaxation model. Frozen masks
-must be supplied by the TD object. GPU4PySCF 1.8.1 has no native frozen
-TD solver. The four frozen controls solve for X and Y on CPU, then use
+Use real, conventional, all-electron molecular UHF/UKS in a spherical
+basis, in vacuum or with [equilibrium or optical LR-C-PCM](M3_UTD_CPCM.md).
+Both TDA and full response use the static solvent for orbital relaxation.
+The transition potential couples to the sum of the spin transitions
+at the selected TD dielectric. The same response gives the spin densities
+and [analytic solvated state gradients](../electrolites/utd_cpcm.py).
+Density fitting, ECPs, scalar relativistic Hamiltonians, external
+embedding and state-specific solvation are outside this relaxation
+model. Frozen masks must be supplied by the TD object.
+
+GPU4PySCF 1.8.1 has no native frozen TD solver. In the vacuum checks
+below the four frozen controls solve for X and Y on CPU, then use
 the explicit PySCF mask and the same orbitals for the GPU response.
 The other 20 device controls solve SCF, TD and orbital response on GPU.
 

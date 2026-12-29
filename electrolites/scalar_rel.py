@@ -180,10 +180,22 @@ class _Transformer:
         if float(self.t[0]) <= 0:
             raise ValueError('the kinetic energy matrix is not positive')
         self.b = x @ u
-        self.binv = self.b.T @ s
+        if self.full:
+            # B = P L^-T U. Form its inverse from the same factors.
+            self.binv = xp.empty_like(s)
+            self.binv[:, order] = (low @ u).T
+        else:
+            self.binv = self.b.T @ s
         self.v, self.w = (self.b.T @ m @ self.b for m in (v, w))
         self.h = self._run(None, None, None).x
-        self.h0 = self.binv.T @ self.h @ self.binv
+        if self.full:
+            # Avoid a round trip of the dominant nonrelativistic core
+            # through a potentially ill-conditioned primitive metric.
+            delta = self.h - xp.diag(self.t) - self.v
+            self.h0 = t + v + self.binv.T @ delta @ self.binv
+        else:
+            # Here B spans only the retained subspace.
+            self.h0 = self.binv.T @ self.h @ self.binv
 
     def _run(self, tau, v1, w1):
         args = (self.xp, self.t, tau, _Dual(self.v, v1), _Dual(self.w, w1), self.c)
@@ -194,23 +206,27 @@ class _Transformer:
     def deriv(self, v1, w1, s1=None, t1=None):
         """First derivatives for batches of perturbed matrices (m, n, n)."""
         xp = self.xp
-        v1, w1 = xp.asarray(v1), xp.asarray(w1)
-        v1, w1 = (self.b.T @ m @ self.b for m in (v1, w1))
+        bare = xp.asarray(v1)
+        v1, w1 = (self.b.T @ m @ self.b for m in (bare, xp.asarray(w1)))
         if s1 is None:
-            return self.binv.T @ self._run(None, v1, w1).d @ self.binv
+            dh = self._run(None, v1, w1).d
+            if self.full:
+                return bare + self.binv.T @ (dh - v1) @ self.binv
+            return self.binv.T @ dh @ self.binv
         if not self.full:
             raise ValueError('nuclear derivatives need a linearly independent '
                              'uncontracted basis')
+        bare = bare + xp.asarray(t1)
         s1, t1 = (self.b.T @ xp.asarray(m) @ self.b for m in (s1, t1))
 
         # keep the basis orthonormal to first order: b(1 - s1/2)
         def orth(m1, m):
             a = s1 @ m
             return m1 - .5 * (a + a.swapaxes(1, 2))
-        h1 = self._run(orth(t1, xp.diag(self.t)), orth(v1, self.v),
-                       orth(w1, self.w)).d
-        a = s1 @ self.h
-        return self.binv.T @ (h1 + .5 * (a + a.swapaxes(1, 2))) @ self.binv
+        tau, dv = orth(t1, xp.diag(self.t)), orth(v1, self.v)
+        h1 = self._run(tau, dv, orth(w1, self.w)).d - tau - dv
+        a = s1 @ (self.h - xp.diag(self.t) - self.v)
+        return bare + self.binv.T @ (h1 + .5 * (a + a.swapaxes(1, 2))) @ self.binv
 
 
 def _atomic_charges(mol, ia, potential):
