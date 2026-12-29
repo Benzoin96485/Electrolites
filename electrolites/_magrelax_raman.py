@@ -7,6 +7,7 @@ import numpy as np
 from scipy.constants import c
 
 from ._magrelax_kinetics import _scalar
+from ._population import array_module, host
 from .aniso import KB_CM
 
 # Golden-rule 2*pi/hbar with all energies and delta functions in wavenumbers.
@@ -16,7 +17,7 @@ _GAUSS_X, _GAUSS_W = np.polynomial.legendre.leggauss(4)
 
 def density(x, nu, gamma, shape):
     """Positive-frequency phonon density. Last axis indexes normal modes."""
-    w = np.abs(x)[..., None]
+    w = abs(x)[..., None]
     if shape == "lorentzian":
         return (gamma / (2 * np.pi)) / ((w - nu) ** 2 + (gamma / 2) ** 2)
     if shape == "damped":
@@ -28,8 +29,9 @@ def density(x, nu, gamma, shape):
 
 def _bose(x, kt):
     """Emission (x > 0) or absorption (x < 0), no exp of positive numbers."""
-    u = -np.abs(x[:, None]) / kt
-    return np.where(x[:, None] > 0, 1., np.exp(u)) / -np.expm1(u)
+    xp = array_module(x)
+    u = -abs(x[:, None]) / kt
+    return xp.where(x[:, None] > 0, 1., xp.exp(u)) / -xp.expm1(u)
 
 
 @dataclass(frozen=True)
@@ -42,6 +44,7 @@ class RamanGrid:
     'orca' reproduces a mode-ordered midpoint diagnostic. Its finite-grid
     result depends on the order of the modes. Use a strictly positive
     lower bound with a Lorentzian bath and vary it to test IR sensitivity.
+    backend="gpu" runs the frequency and mode contractions with CuPy.
     """
 
     lower_cm: float
@@ -49,6 +52,7 @@ class RamanGrid:
     intervals: int
     width: float = 1.
     scheme: str = "symmetric"
+    backend: str = "cpu"
 
     def __post_init__(self):
         lo = _scalar(self.lower_cm, "lower bound", zero=True)
@@ -58,10 +62,18 @@ class RamanGrid:
                 or self.intervals <= 0):
             raise ValueError("intervals must be a positive integer")
         _scalar(self.width, "PV width")
+        if self.backend not in ("cpu", "gpu"):
+            raise ValueError("Raman backend must be cpu or gpu")
         if self.scheme not in ("symmetric", "orca"):
             raise ValueError("unknown Raman integration scheme")
         if not lo and self.scheme == "orca":
             raise ValueError("the ORCA grid requires a positive lower bound")
+
+    def _module(self):
+        if self.backend == "gpu":
+            import cupy
+            return cupy
+        return np
 
     def _chunks(self, gap, block):
         lo, hi = float(self.lower_cm), float(self.upper_cm)
@@ -105,41 +117,44 @@ def _vertices(v, f, i):
 def _squares(a, b, p, rx, ry, *, ordered):
     """Contract mode pairs in blocks. Return weighted |M|^2 tiles."""
     # Bound temporary space even for many thousands of modes.
-    side = max(1, int(np.sqrt(262144 / len(p))))
+    xp = array_module(p)
+    limit = 262144 if xp is np else 2097152
+    side = max(1, int(np.sqrt(limit / len(p))))
     m = len(a)
     for j in range(0, m, side):
         ja = slice(j, j + side)
         ap = p[:, None, :] * a[None, ja, :]
         for k in range(0, j + 1 if ordered else m, side):
             kb = slice(k, k + side)
-            contrib = np.abs(ap @ b[kb].T) ** 2
+            contrib = abs(ap @ b[kb].T) ** 2
             contrib *= rx[:, ja, None]
             contrib *= ry[:, None, kb]
             if ordered and j == k:
-                contrib = np.tril(contrib)
-                d = np.arange(contrib.shape[1])
+                contrib = xp.tril(contrib)
+                d = xp.arange(contrib.shape[1])
                 contrib[:, d, d] *= .5
             yield ja, kb, contrib
 
 
-def _sum_squares(a, b, p, rx, ry, ordered):
-    if not ordered and len(a) > 2 * a.shape[1]:
+def _sum_squares(a, b, p, rx, ry, ordered, products):
+    xp = array_module(p)
+    if products is not None:
         # Contract mode indices before the square. Cost linear in the
         # number of modes. Recompute near-cancellations as actual squares.
-        def gram(v, rho):
-            pairs = v[:, :, None] * v[:, None, :].conj()
-            return (rho @ pairs.reshape(len(a), -1)).reshape(len(p), p.shape[1], -1)
+        def gram(vv, rho):
+            result = rho @ vv
+            return result.view(xp.complex128).reshape(len(p), p.shape[1], -1)
 
-        prod = (gram(a, rx) * gram(b, ry)).real
+        prod = (gram(products[0], rx) * gram(products[1], ry)).real
         prod *= p[:, :, None]
         prod *= p[:, None, :]
         out = prod.sum(axis=(1, 2))
-        redo = out < 1e-5 * np.abs(prod).sum(axis=(1, 2))
+        redo = out < 1e-5 * abs(prod).sum(axis=(1, 2))
         if not redo.any():
             return out
         p, rx, ry = p[redo], rx[redo], ry[redo]
     else:
-        out = np.empty(len(p))
+        out = xp.empty(len(p))
         redo = slice(None)
     out[redo] = sum(tile.sum(axis=(1, 2)) for _, _, tile in
                     _squares(a, b, p, rx, ry, ordered=ordered))
@@ -148,31 +163,44 @@ def _sum_squares(a, b, p, rx, ry, ordered):
 
 def integrate(e, f, i, v, nu, gamma, shape, t, grid, *, pairs=False):
     """Downward rates for all temperatures. Optionally keep unordered pairs."""
-    kt = KB_CM * t
+    xp = grid._module()
+    kt = KB_CM * xp.asarray(t)
     gap = e[i] - e[f]
     ordered = grid.scheme == "orca"
     m, n = v.shape[:2]
     a, b = _vertices(v, f, i)
-    if pairs:
-        out = np.zeros((len(kt), m, m))
-    else:
-        out = np.zeros(len(kt))
+    out = xp.zeros((len(t), m, m) if pairs else (len(t),))
     if not (a.any() and b.any()):
-        return out
-    block = max(4, min(2048, 262144 // max(m, n, len(t), 4 * n * n if m > 4 * n else 1)))
+        return host(out)
+    a, b, nu, gamma = map(xp.asarray, (a, b, nu, gamma))
+    ei, ef = xp.asarray(e[i] - e), xp.asarray(e[f] - e)
+    limit = 262144 if xp is np else 2097152
+    products = None
+    if not pairs and not ordered and m > 4*n and m*(2*n)**2 <= 8*limit:
+        # Reuse the mode outer products on every frequency block. Split
+        # real/imaginary columns so that real densities use real GEMM.
+        def outer(z):
+            pair = z[:, :, None] * z[:, None, :].conj()
+            return xp.ascontiguousarray(pair).view(xp.float64).reshape(m, -1)
+
+        products = (outer(a), outer(b))
+    size = 4*n*n if products is not None else max(n, min(n*n, 1024))
+    block = max(4, min(limit // 128, limit // max(m, size, len(t))))
     for x, dx in grid._chunks(gap, block):
+        x, dx = xp.asarray(x), xp.asarray(dx)
         y = gap - x
         rx = density(x, nu, gamma, shape)
         ry = density(y, nu, gamma, shape)
         weight = (_bose(x, kt) * _bose(y, kt) * (GOLDEN * dx[:, None])).T
-        z = np.hstack(((e[i] - e) - x[:, None], (e[f] - e) + x[:, None]))
+        z = xp.hstack((ei - x[:, None], ef + x[:, None]))
         p = z / (z*z + grid.width**2)
         if pairs:
             for ja, kb, tile in _squares(a, b, p, rx, ry, ordered=ordered):
                 out[:, ja, kb] += (weight @ tile.reshape(len(x), -1)).reshape(
                     len(t), *tile.shape[1:])
         else:
-            out += weight @ _sum_squares(a, b, p, rx, ry, ordered)
+            out += weight @ _sum_squares(a, b, p, rx, ry, ordered, products)
+    out = host(out)
     if pairs and not ordered:
         out = np.tril(out) + np.triu(out, k=1).transpose(0, 2, 1)
     return out

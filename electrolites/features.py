@@ -466,6 +466,10 @@ register('mcd', 'mcd',
          doc='[G08, H13, I10, M3] Finite-field magnetic circular dichroism and magnetic '
              'response from restricted TD or CAS spin-orbit state interaction')
 
+register('magrelax', 'magrelax',
+         doc='[I10, M3] Projected spin–phonon coupling, population relaxation and '
+             'secular density dynamics with one- and two-phonon rates')
+
 register('efg_hfc', 'efg_hfc',
          doc='[roadmap M1-5] electric field gradients (a.u., eta, C_Q, 57Fe '
              'quadrupole splitting) and Fermi-contact + spin-dipolar '
