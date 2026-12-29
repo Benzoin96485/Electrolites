@@ -1,0 +1,306 @@
+# Correlated CAS magnetism
+
+`electrolites.cas_magnetic.CASReference` shares CASCI roots, orbitals and
+a spin-orbit mean field across correlation models (roadmap H13). Its
+`interaction` method returns the [QDPT interaction](M2_CAS_QDPT.md) used
+for magnetization, susceptibility, zero-field splitting, g, hyperfine
+couplings, spin-spin coupling, MCD and `aniso`.
+
+## Definition
+
+For each spin $`S`$ take a real symmetric scalar Hamiltonian in a common
+orthonormal CASCI basis. Diagonalize it once and apply the rotation to every
+spin projection.
+
+```math
+\sum_J H^{S}_{IJ} C^{S}_{JK} = C^{S}_{IK} E^{S}_K,\qquad
+|\tilde K S M\rangle = \sum_I |I S M\rangle C^{S}_{IK}.
+```
+
+Add the spin-orbit operator in the rotated basis.
+
+```math
+\langle \tilde K S M|H|\tilde L S' M'\rangle =
+\delta_{KL}\delta_{SS'}\delta_{MM'} E^S_K
+ + \langle \tilde K S M|H_{SO}|\tilde L S' M'\rangle .
+```
+
+Angular momentum, electric dipole, hyperfine and spin-spin matrices must all
+use these states. Equivalently, one can move the spin-orbit eigenvectors
+back to the original roots and use all operators in that basis. This equality
+is checked independently below. Keeping the common CASCI spin-orbit mean
+field makes this an energy and state-mixing approximation. Perturbative
+first-order wave functions do not directly enter property matrices.
+Uncontracted MRCI is a separate case with transition densities from the
+correlated wave functions over all orbitals.
+
+[Lang and Neese, JCP 150, 104104 (2019)](https://doi.org/10.1063/1.5085203),
+Eqs. (7)–(10), give the scalar plus first-order spin-operator construction
+for DCD-CAS(2), including the back-transformation after a bias correction.
+Here its change-of-basis algebra is also used for other scalar models. The
+[ORCA 7 NEVPT2 manual, section 3.18](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/NEVPT2.html)
+describes `QD_VanVleck` and the use of revised CI vectors for subsequent
+properties. The individual energy engines keep their own definitions.
+
+## Choosing a model
+
+| Model argument | Scalar model | Correlation backend |
+|---|---|---|
+| `cas` | Unshifted CASCI | Reference only |
+| `sc-nevpt2` | Diagonal SC | CPU or GPU for all-electron exact state Fock, GPU for other cases |
+| `fic-nevpt2` | Diagonal FIC | GPU |
+| `fic-nevpt3`, `fic-nevpt4` | Diagonal FIC through order 3 or 4(SD) | CPU or GPU, exact integrals |
+| `caspt2` | Diagonal CASPT2 | GPU |
+| `ac0`, `ac0d`, `nevpts` | Diagonal [adiabatic connection](M4_AC0.md) | CPU or GPU |
+| `fic-mrci`, `fic-cepa0`, `fic-acpf`, `fic-aqcc` | Diagonal [FIC-CI](M5_FIC_MRCI.md) | CPU or GPU, exact integrals |
+| `mrpt2` | Diagonal uncontracted MP2 with projected Fock operator | CPU or GPU |
+| `qd-nevpt2` | Van Vleck with `contraction='sc'` (default) or `'fic'` | GPU |
+| `ms-caspt2` | Symmetrized MS Hamiltonian | GPU |
+| `xms-caspt2`, `xdw-caspt2`, `rms-caspt2` | Symmetrized after rotation, then transformed back | GPU |
+| `dcd-cas2` | [Dressed matrix](M5_DCDCAS.md) over all roots of each spin | CPU |
+| `mrci` | [Uncontracted MRCI](M5_MRCI.md) states | CPU or GPU |
+| `{S: array}` | Total energies or a real symmetric total Hamiltonian in the original roots, in Eh | User data |
+
+Only the named models in `MODELS` are enabled. CASPT2-K, MS-CASPT2-K and
+MRPT2-RE remain outside this release pending source review. The interface
+rejects these names, `h0` overrides and attempts to replace the common roots
+or integrals. The backend argument selects the correlation engine.
+`CASReference(..., backend='gpu')` selects the GPU CASCI and changes the
+default correlation backend. `somf_device` is a separate option. DCD-CAS(2)
+runs on the host even with a GPU reference and rejects an explicit GPU
+correlation request. The interaction diagonalization and magnetic
+postprocessing use NumPy.
+
+## Example
+
+```python
+from pyscf import gto, scf
+from electrolites.cas_magnetic import CASReference
+from electrolites.kramers import kramers_tensors
+
+mol = gto.M(atom='C 0 0 0; N .02 .05 1.25; H .95 .1 -.56; H -.9 .3 -.58',
+            basis='def2-svp', spin=3, verbose=0)
+mf = scf.ROHF(mol).run(conv_tol=1e-11)
+ref = CASReference(mf, 3, 3, {1.5: 1, .5: 3})
+sc = ref.interaction('sc-nevpt2')
+print(sc.levels_cm, sc.powder_moment(4., 7.))
+r = ref.interaction('qd-nevpt2', nfrozen=2, backend='gpu')
+print(r.metadata['rotation'][.5], r.metadata['effective_hamiltonian'][.5])
+print(r.magnetic_response(300.).susceptibility_cm3_mol)
+k = kramers_tensors(r, first=0, atoms=[1])
+print(k.g.values, k.hyperfine[1].values)
+```
+
+- Supply a complete, real, S-orthonormal spatial MO matrix, including
+  virtuals. Use `mo_coeff=mc.mo_coeff` to select converged CASSCF orbitals.
+  `nfrozen` counts doubly occupied inactive orbitals starting at zero.
+- `fock='average'` uses a single active density with equal weights across spin
+  sectors and equal weights within each sector for SC, FIC, QD-NEVPT2,
+  CASPT2 and MS-CASPT2. It is independent of SOMF density weights. XMS
+  averages over one spin at a time. XDW requires finite `zeta >= 0` in
+  Eh⁻². RMS uses the multistate engine's infinite-`zeta` limit, where exactly
+  equal rotated energies share the same weight. `msmr=True` is available for
+  XMS only. The driver conservatively
+  rejects a PCG solve that reaches the last allowed cycle.
+- For DCD-CAS(2) the requested lowest dressed roots can include contributions
+  from outside the requested CASCI subset. The Hamiltonian in metadata is
+  over the complete DCD solver's own CASCI basis. Its column phases can
+  differ from those of `ref.cas`. `corrected={S: n}` applies the bias correction
+  to just the lowest `n` roots of the indicated spins. The remaining levels
+  enter the returned full matrix at their dressed energies.
+- `davidson=True` adds the Davidson correction to `fic-mrci`. The `correction`
+  argument is forwarded for uncontracted `mrci`. Coupled-pair variants of
+  uncontracted MRCI accept only one root per spin because their same-spin
+  roots need not be orthogonal. `with_spin_spin` requires active-space CI
+  vectors and excludes uncontracted MRCI.
+- Include complete symmetry multiplets. Contracted spaces can depend on the
+  direction chosen in a degenerate subspace. For a CASCI-based matrix,
+  `degeneracy_error_cm` reports the largest splitting of an originally
+  degenerate block before any averaging. The default gap tolerance is
+  10⁻⁷ Eh and a splitting above 0.1 cm⁻¹ triggers a warning. For diagonal
+  models `average_degenerate=True` averages the corrections in each such
+  block. The mean may itself depend on the input roots. The diagnostic
+  is omitted for DCD-CAS(2) and uncontracted MRCI.
+- Missing polarization outside the active space can affect hyperfine
+  couplings even if experiments or another program agree on energy gaps.
+  X2C references are rejected. The checks below used light all-electron
+  elements and do not establish ECP accuracy.
+
+## Independent checks
+
+```bash
+python -m pytest -q tests/test_cas_magnetic.py
+python -m benchmarks.cas_magnetic cpu --coverage
+python -m benchmarks.cas_magnetic gpu --coverage
+```
+
+The test suite uses explicit determinant-space first-order functions on
+NH₂, STO-3G, CAS(3,3) to check both diagonal FIC-NEVPT2 and off-diagonal
+QD-NEVPT2/FIC matrix elements within 10⁻⁸ Eh. In the same radical the
+common-Fock diagonal of QD and MS agrees with separately computed SC and
+CASPT2 energies within 10⁻⁸ Eh and differs from the state-specific result.
+Additional checks cover the following cases.
+
+| Test | Criterion |
+|---|---|
+| Existing CASCI, SC, DCD-CAS(2), MRCI drivers | 10⁻¹⁰ Eh |
+| QD, MS, XMS, XDW and DCD in two representations at 0 T and (3,−4,6) T | 10⁻⁶ cm⁻¹ in levels, 10⁻⁸ in the unscaled spin part of AAᵀ |
+| B atom with all orbitals active | CASCI limit to 10⁻⁸ Eh |
+| CASPT2, MS, XMS and XDW shifts of 1000 and 2000 Eh | Ratio of energy changes within 5% of 2 |
+| Carbon ³P₂, 6-31G, CAS(2,3) | Five magnetic projections within 0.001 of `(1+g_e)M_J/2`, 0.005 for MRCI |
+| Mixed degenerate roots in carbon | CAS, DCD and MRCI levels within 0.001 cm⁻¹, XMS/MS-MR within 0.01 cm⁻¹ |
+| OH ²Π doublets, 6-31G | Parallel and perpendicular g within 10⁻⁶ of the axial limit |
+| NH₂, moment from both 0.002 and 0.001 T free-energy differences | 10⁻⁶ μB |
+
+The atomic and OH tests exclude high-order FIC-NEVPT and FIC-CI. The
+`--coverage` benchmark includes these models on a smaller NH₂ CAS(3,3)
+reference with one quartet and two doublets. One core orbital is frozen
+except in CAS and SC. The same ROHF orbitals and host CASCI roots are used
+to isolate the correlation backends. It checks Kramers pairing and prints
+one energy per doublet together with the maximum absolute transition-density
+element. The exact-integral and density-fitted checks have separate rows.
+
+In the A100 run (PySCF 2.13.0, CuPy 14.0.1) all 21 exact and 15 fitted
+routes ran, including the host reference and DCD rows. The host run
+covered 14 exact and 7 fitted routes. Across the common rows the maximum
+absolute differences in energies were 7.11×10⁻¹⁵ and 2.14×10⁻¹⁴ Eh for
+exact and fitted integrals respectively. These tiny FIC-CI jobs took
+13.6–15.4 s per model on one host thread and 49.5–64.7 s on the GPU.
+The timing includes setup and applies only to this example.
+
+## ORCA 7.0.0 comparisons
+
+Run `python -m benchmarks.cas_magnetic cpu` or
+`python -m benchmarks.cas_magnetic gpu` to compare against the checked-in
+archive. `benchmarks/data/qdpt_orca7.json` provides the ROHF core and active
+orbitals. The benchmark completes their orthonormal virtual basis and uses
+def2-TZVP with all electrons correlated. The one-iteration CASSCF inputs
+in `benchmarks/data/cas_magnetic_orca7.json` hold the orbitals fixed. CH₂
+has CAS(2,2) with three singlets and one triplet, H₂CN CAS(3,3) with three
+doublets and one quartet.
+
+The table gives maximum absolute differences on the two molecules. The
+GPU run used an A100-SXM4-80GB. The CPU comparison covered SC and AC0.
+D is for CH₂. The comparison of ggᵀ excludes the mass and gauge terms and
+the comparison of absolute A principal values excludes the printed gauge
+contribution. The moment uses 4 K and 0, 3.5 and 7 T. Susceptibility uses
+zero field at 100 and 300 K.
+
+| Model | Energy / Eh | Levels / cm⁻¹ | D / cm⁻¹ | ggᵀ | A / MHz | Moment / μB | χT / cm³ K mol⁻¹ |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| SC-NEVPT2, `pt2_single_cutoff=1e-6` | 2.3e-10 | 3.8e-5 | 4.1e-7 | 1.3e-6 | 5.3e-5 | 1.4e-6 | 1.0e-4 |
+| FIC-NEVPT2 | 2.3e-10 | 4.0e-5 | 4.6e-7 | 1.9e-6 | 7.8e-5 | 1.4e-6 | 5.2e-5 |
+| QD-NEVPT2 | 2.0e-7 | 4.4e-2 | 3.5e-7 | 2.2e-6 | 0.10 | 1.2e-6 | 9.4e-5 |
+| CASPT2 | 1.1e-9 | 4.2e-4 | 4.8e-7 | 2.6e-6 | 8.7e-5 | 9.8e-7 | 7.1e-5 |
+| AC0 | 2.7e-2 | 6.0e3 | 3.5e-3 | 1.6e-5 | 4.8e-4 | 3.4e-6 | 6.7e-5 |
+
+The scalar QD driver has no Sr/Si screening equivalent to the SC cutoff
+used in this comparison. Turning that SC cutoff off changes the largest
+SC errors to 2.02×10⁻⁷ Eh on CH₂ and 1.64×10⁻⁸ Eh on H₂CN, close to the
+corresponding QD errors of 2.0×10⁻⁷ and 1.6×10⁻⁸ Eh. This is evidence
+for a screening contribution, without isolating the QD off-diagonals. AC0 has much larger state-specific
+energy differences, including −0.01065 Eh for the CH₂ triplet and −0.02724 Eh
+for the H₂CN quartet. A CH₂ singlet differs by −0.01091 Eh and the top
+included H₂CN doublet by −0.00135 Eh, so high spin alone cannot explain
+all discrepancies. See
+[the AC0 analysis](M4_AC0.md). Agreement of magnetic moments on these
+examples does not imply agreement of AC0 excitation energies.
+
+### Reproducing the raw comparisons
+
+Run from the checkout with an absolute path to the ORCA 7.0.0 executable
+in `ORCA` and a new scratch directory. The 100 G run generates all ten
+archived inputs plus six frame controls. Other steps generate only the
+H₂CN SC and QD runs for all four frames.
+
+```bash
+set -eu
+for step in 100 1000 10000
+do
+    root="$SCRATCH/magnet-$step"
+    python -m benchmarks.cas_magnetic --inputs "$root" --field-step "$step"
+    for mol in "$root"/*
+    do
+        (cd "$mol" && "$ORCA" rohf.inp > rohf.out)
+        for run in "$mol"/*/
+        do
+            key=$(basename "$run")
+            (cd "$run" && "$ORCA" "$key.inp" > "$key.out")
+        done
+    done
+    python -m benchmarks.cas_magnetic --verify "$root" --field-step "$step"
+done
+```
+
+The verifier selects the **last** QDPT section in each output. In a QD
+job this is the Van Vleck section, following the CASCI and diagonal SC
+sections. Hyperfine data come from the first tensor per atom, before its
+effective-Hamiltonian reprint. The verifier also reads the `.mag` and
+`.sus` files. In a fresh set of the ten original runs the printed
+correlation energies, SOC levels, D, A and ggᵀ were unchanged from the
+archive. Differences below 5×10⁻⁷ in magnetization and χT match rounding
+to six decimals.
+
+### H₂CN hyperfine control
+
+The original geometry, swapping the two H atoms, cycling (x,y,z) to
+(y,z,x), and rotating by 90° about z give the same printed absolute A
+principal values at all three field steps. For carbon the QD values
+including the gauge term are (34.2476, 10.2903, 3.6813) MHz. The largest
+component error in the transformed ggᵀ is 5.2×10⁻⁶ or less. A change of
+coordinates or the ordering of the two H atoms therefore does not explain
+the 0.10 MHz A discrepancy.
+
+The carbon middle-axis orbital term changes from −0.0548 MHz in the
+diagonal SC section to +0.0519 MHz in the QD section. Its contact term
+remains near 9.230 MHz. The benchmark uses four operator controls.
+
+1. Evaluate the properties in the rotated states used for spin-orbit coupling.
+2. Transform the spin-orbit eigenvectors back to the original CASCI basis
+   and evaluate all operators there.
+3. Omit the back-transformation while keeping the CASCI operators.
+4. In control 3 also reverse the sign of the ground doublet block of
+   the eigenvectors.
+
+The absolute carbon principal values with the gauge term removed are
+
+| Construction | Small / MHz | Middle / MHz | Large / MHz |
+|---|---:|---:|---:|
+| Rotated operators | 3.64556 | 10.18560 | 34.20220 |
+| Back-transformed vectors | 3.64556 | 10.18560 | 34.20220 |
+| Omitted rotation | 3.65458 | 10.18490 | 34.27282 |
+| Omitted rotation and trial phase | 3.68121 | 10.28947 | 34.24788 |
+| ORCA, A(Tot) minus A(DIA) | 3.6812 | 10.2895 | 34.2479 |
+
+The first two controls agree within 1.42×10⁻¹⁴ MHz across both nuclei
+in the full A matrices and give contact singular values near 9.203 MHz
+for carbon. The last two omit a required basis transformation and give
+contact singular values near 9.230 MHz. Adding the trial phase reduces
+the largest absolute-principal-value residual for C and N together from
+0.104 MHz in the consistent calculation to 7.8×10⁻⁵ MHz.
+
+This result is consistent with a mismatch of state bases in the HFC
+step of this particular ORCA calculation. A root's overall phase is
+arbitrary, and `mixed_basis` deliberately violates phase covariance.
+The controls cannot establish what the ORCA executable does internally.
+Neither of the two inconsistent controls enters the production result.
+
+### H₂CN susceptibility control
+
+The same QD calculations show an independent dependence on the magnetic
+field step. The four frames above have identical printed QDPT levels.
+The 300 K spread in zero-field χT shrinks roughly a hundredfold whenever
+the five-point field step increases tenfold.
+
+| `MAGFieldStep` / G | Minimum χT | Maximum χT | Spread / cm³ K mol⁻¹ |
+|---|---:|---:|---:|
+| 100 | 0.3764897141 | 0.3771871854 | 6.97e-4 |
+| 1000 | 0.3769562881 | 0.3769628687 | 6.58e-6 |
+| 10000 | 0.3769609962 | 0.3769610635 | 6.73e-8 |
+
+This scaling is consistent with cancellation in a second derivative.
+The analytic response gives 0.376957153 cm³ K mol⁻¹ at 300 K. The
+remaining difference from the 10000 G result is about 4×10⁻⁶ in those
+units. Increasing the field step also changes the 4 K moment by up to
+9.2×10⁻⁵ μB on these decks, so the last row is a diagnostic only. The
+A values above do not follow the step dependence of χT.
