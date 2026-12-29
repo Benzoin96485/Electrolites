@@ -228,12 +228,15 @@ def gradients(mf, atoms=None, *, g_factors=None, grid_response=True, tol=1e-10,
               max_cycle=80):
     """Analytic Cartesian nuclear derivatives of EFG and FC/SD hyperfine tensors.
 
-    Requires converged, all-electron molecular RHF/RKS or UHF/UKS in vacuum.
+    Requires converged all-electron molecular RHF/RKS or UHF/UKS in vacuum
+    or with equilibrium PCM. The solvent polarizes the SCF state. The EFG
+    operator includes the molecular electrons and nuclei only.
     For an unrestricted state with mol.spin > 0, both observables share the
     coupled orbital response. Other states return EFG and contact density only.
     `atoms` selects probe nuclei in return order. Every atom is displaced.
     `g_factors` uses the same isotope convention as `hfc`. By default the
     XC grid follows the atoms, including the derivative of its weights.
+    The solvent cavity always follows the molecule.
 
     Returns a list of dicts. Each holds `atom`, `symbol`, `backend` (SCF
     response), `response_residual` and `grid_response`, with derivatives
@@ -241,7 +244,9 @@ def gradients(mf, atoms=None, *, g_factors=None, grid_response=True, tol=1e-10,
     hyperfine couplings, `dA`, `dA_iso`, `dA_dip` (MHz/bohr), `drho_spin`
     (bohr^-4), `isotope`, `g_N` and `prefactor` (MHz bohr^3). Host arrays
     start with (displaced atom, xyz), followed by (3, 3) for tensors.
-    No spin-orbit terms. See docs/M3_EFG_HFC_GRAD.md.
+    A PCM result includes a `solvent` dict with the method, dielectric,
+    surface, Lebedev order and equilibrium flag. No spin-orbit terms.
+    See docs/M3_EFG_HFC_GRAD.md.
     """
     from ._efg_hfc_grad import derivatives
     return derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, 'both')

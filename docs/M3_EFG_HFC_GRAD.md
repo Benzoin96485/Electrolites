@@ -36,14 +36,15 @@ All atom indices start at zero.
 `drho0` is the derivative of the total electron density at a point nucleus.
 It can enter [Mössbauer analysis](M3_MOSSBAUER.md) when the calibration
 matches the reference and the contact operator. A finite nuclear volume,
-a picture change, solvent effects and an empirical isomer shift are outside
+a picture change and an empirical isomer shift are outside
 this calculation.
 
 ## Reference and scope
 
 - Use a converged real molecular RHF, RKS, UHF or UKS reference with integer
-  occupations and all-electron point nuclei in vacuum. `gradients` returns
-  hyperfine derivatives for UHF or UKS with `mol.spin > 0`. `hfc_grad`
+  occupations and all-electron point nuclei in vacuum or equilibrium PCM.
+  `gradients` returns hyperfine derivatives for UHF or UKS with
+  `mol.spin > 0`. `hfc_grad`
   requires this case. `g_factors` accepts the same overrides by atom index or
   symbol as `hfc`. The `prefactor` includes the spin denominator.
 - Both conventional and density-fitted J/K are supported through the
@@ -52,7 +53,7 @@ this calculation.
   kernel. The meta-GGA route includes kinetic-energy density. Nonlocal
   correlation, mixed fitted-J/exact-K, external fields, ECPs and relativistic
   operators are excluded.
-- By default the quadrature moves with the atoms. `grid_response=False`
+- By default the XC quadrature moves with the atoms. `grid_response=False`
   keeps its coordinates and weights fixed. This changes the derivative of
   the discretized functional, especially on coarse grids. Use the same
   quadrature settings and SCF state throughout any displacement test.
@@ -66,6 +67,62 @@ this calculation.
 - The results cover first-order spin-density terms. Derivatives of
   [spin–orbit contributions](M3_EPR_RESPONSE.md), correlated densities and
   principal axes lie outside this interface.
+
+## Equilibrium solvation
+
+Attach the solvent before solving the SCF. For example, reusing `mol` above
+with the water dielectric used for the I08 response check,
+
+```python
+from pyscf import dft, solvent
+
+mf = solvent.PCM(dft.UKS(mol, xc="B3LYP5"))
+pcm = mf.with_solvent
+pcm.method = "COSMO"
+pcm.eps = 80.151
+pcm.surface_discretization_method = "ISWIG"
+mf.run(conv_tol=1e-12, conv_tol_grad=1e-9)
+r = efg_hfc.efg_grad(mf, atoms=[0])[0]
+print(r["solvent"], r["drho0"])
+```
+
+The reaction field changes the electronic state and its response. The
+static EFG and its derivative include the molecular nuclei and electrons
+only. No field-gradient operator for apparent surface charges is added.
+The `solvent` entry reports `method`, `eps`, `equilibrium`, `surface` and
+`lebedev_order`. Equilibrium response runs on a private solvent object and
+preserves the caller's vertical-response setting and surface charges.
+The PCM cavity follows the nuclei even for `grid_response=False`.
+
+The [PCM discretization](https://pyscf.org/_modules/pyscf/solvent/pcm.html)
+maps the total solute potential $\phi$ on the surface to the variational
+charge $q=(K^{-1}R+R^TK^{-T})\phi/2$. For both C-PCM and COSMO, $K=S$
+and $R=-fI$. Their factors are $(\epsilon-1)/\epsilon$ and
+$(\epsilon-1)/(\epsilon+1/2)$ respectively. These paths reuse the
+[fixed-geometry response cache](../electrolites/_raman.py). IEF-PCM
+and SS(V)PE use the backend's full forward and adjoint response.
+SWIG and ISWIG cavities are supported.
+
+The derivative has two parts. The
+[SCF Hessian driver](https://pyscf.org/_modules/pyscf/solvent/hessian/pcm.html)
+supplies the explicit derivative of the reaction potential at fixed AO
+density, including the
+moving cavity and nuclear source. Each iteration of the coupled equations
+then includes the induced potential from the change of the total density
+$D'_\alpha+D'_\beta$. Both spins see the same potential. The full orbital
+response also enters the derivatives of spin observables. Frozen fields,
+non-PCM models and SCFs solved before attaching the solvent are excluded.
+
+For one electron, use `scf.uhf.UHF(mol).PCM()` explicitly. PySCF 2.13.0
+can select [`HF1e`](https://pyscf.org/_modules/pyscf/scf/uhf.html)
+with `scf.UHF(mol)`. Its one-electron shortcut diagonalizes the bare
+core Hamiltonian without iterating the solvent. We reject this combination.
+For HHe²⁺ at 1.4 bohr with def2-SVP, COSMO, SWIG, order 11 and
+$\epsilon=80.151$, the shortcut gave $-1.3102045844$ hartree and an
+empty energy breakdown. Iterative UHF gave $-1.9237515299$ hartree
+including $-0.6136480498$ hartree of solvent energy. The hydrogen
+contact-density derivative with respect to the He coordinate along the
+bond is $-0.1443180340$ bohr⁻⁴ with the iterative reference.
 
 ## Differentiation
 
@@ -157,6 +214,30 @@ of identical orbitals and densities on both backends. A separate UKS PBE0
 test uses GPU SCFs at the central and displaced geometries, and the static
 device probe integrals for the displacement reference.
 
+### Solvated molecules
+
+The [PCM tests](../tests/test_efg_hfc_pcm.py) rebuild and equilibrate
+the cavity at every geometry. They cover all four SCF families plus
+density fitting, both discretizations and the four solvent models above.
+A separate check differences the solvent AO matrix at fixed AO density
+and compares it to the solvent part of the explicit Fock derivative.
+Another varies both spin densities at fixed geometry, including a pure
+spin mode that must induce zero net charge. The absolute tolerances for
+these two tests are $10^{-8}$ and $10^{-9}$ in atomic units. At
+$\epsilon=1$ the full tensors agree with the vacuum limit to $10^{-10}$.
+
+For NH₂ UKS B3LYP5/COSMO with $\epsilon=80.151$, level 0 XC quadrature
+and order 11 ISWIG, switching off XC grid motion changes the largest
+component of `dV` by 0.06891, `drho0` by 0.03669 and `dA` by
+7.365 in the units above. For the fixed-grid check, sharp core densities
+move through stationary quadrature points, so the displacement pair
+is reduced to 0.001 and 0.0005 bohr. The maxima against extrapolation
+are $6.6\times10^{-9}$, $9.7\times10^{-10}$ and $3.3\times10^{-7}$
+respectively. All these checks retain the cavity response. The tight
+CPU molecular displacement tests scale all DIIS error vectors uniformly
+to keep the smallest residuals above the linear-dependence threshold.
+This does not alter the production SCF settings.
+
 ### ORCA 7.0.0
 
 The [benchmark](../benchmarks/efg_hfc_grad.py) uses
@@ -210,6 +291,28 @@ densities and displaced static tensors. No isomer-shift calibration enters.
 | .006 | 1.99e-6 | 1.59e-5 | 1.62e-6 | 8.66e-7 | 5.48e-7 |
 | Extrapolated | 3.11e-9 | 4.42e-7 | 1.07e-7 | 3.00e-8 | 1.55e-8 |
 
+For the I08 solvent check, `--fe --cosmo` switches to DF-UKS B3LYP5
+and water with $\epsilon=80.151$. The geometry, basis, spin and displacement
+are unchanged. The contact-density column is the analytic derivative
+along the displacement. The three error columns compare to the same
+two-step extrapolation, with all surface charges and orbitals relaxed.
+
+| XC level | ISWIG order | `drho0` | Error in `drho0` | Error in `dV` | Error in `dA` |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 11 | 0.1934229066 | 7.96e-9 | 7.89e-9 | 2.10e-8 |
+| 0 | 17 | 0.1935187984 | 2.34e-9 | 1.25e-8 | 8.02e-8 |
+| 1 | 11 | 0.1941103370 | 1.69e-8 | 4.34e-9 | 6.19e-8 |
+| 1 | 17 | 0.1942045961 | 2.22e-8 | 9.06e-9 | 3.41e-8 |
+
+The XC grids contain 8,920 and 32,720 points. The two cavities contain
+206 and 424 surface points. Increasing the cavity order at fixed XC level
+changes `drho0` by $(9.43\text{–}9.59)\times10^{-5}$ bohr⁻⁴. Increasing
+the XC level at fixed cavity order changes it by
+$(6.86\text{–}6.87)\times10^{-4}$ bohr⁻⁴. These coarse grids test
+differentiation at fixed numerical settings. The differences across grids
+are much larger than the displacement errors. Chemical convergence and
+empirical isomer-shift calibration require separate checks.
+
 ## Reproduction
 
 From the checkout with PySCF 2.13.0, set `PYTHONPATH` to the checkout or
@@ -217,12 +320,14 @@ install Electrolites. The GPU checks used CuPy and GPU4PySCF 1.8.1 on an A100.
 
 ```bash
 python -m pytest -q tests/test_efg_hfc_grad.py
+python -m pytest -q tests/test_efg_hfc_pcm.py
 python -m pytest -q tests/test_efg_hfc_grad_gpu.py
 python benchmarks/efg_hfc_grad.py
 python benchmarks/efg_hfc_grad.py --fe
+python benchmarks/efg_hfc_grad.py --fe --cosmo --grid-level 1 --pcm-order 17
 ```
 
-Add `--gpu` to either benchmark to move the response to the device while
+Add `--gpu` to a benchmark to move the response to the device while
 retaining the same SCF orbitals. To regenerate the ORCA data, choose a new
 scratch folder and set `ORCA_PATH` to the ORCA 7.0.0 installation.
 

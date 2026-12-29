@@ -4,6 +4,7 @@ Run without arguments to replay the saved NH2 reference. To regenerate it use
 `--orca /path/to/orca --work /fresh/scratch/dir --save /tmp/results.json`.
 The ORCA executable is required only for regeneration. `--fe` selects a
 separate 57Fe probe in high-spin FeCl4- against PySCF displacements.
+Add `--cosmo` to check the solvated UKS B3LYP5 derivative.
 """
 
 import argparse
@@ -26,6 +27,17 @@ DIRECTION = np.array([[.8, .2, -.5], [.05, .8, -.25], [-.1, .1, .3]])
 STEPS = (.02, .01, .005)
 METHODS = {'UHF': 'UHF', 'PBE0': 'UKS PBE0 DEFGRID3',
            'PBE0-dense': 'UKS PBE0 DEFGRID3'}
+
+
+class TightDIIS(scf.diis.CDIIS):
+    """Keep small SCF residuals above the DIIS linear-dependence threshold.
+
+    A common scale leaves the DIIS minimizer unchanged in exact arithmetic.
+    This is used only to converge the independent displacement references.
+    """
+
+    def push_err_vec(self, xerr):
+        super().push_err_vec(1.e5*xerr)
 
 
 def deck(method, h):
@@ -162,14 +174,24 @@ def compare(method, rows, ours, pfac):
         prev = central
 
 
-def iron(gpu):
+def iron(gpu, cosmo=False, grid_level=None, order=11):
     path = Path(__file__).with_name('molecules')/'tmc_fecl4.xyz'
     mol = gto.M(atom=str(path), spin=5, charge=-1, basis='def2-svp', verbose=0)
     step = np.zeros((mol.natm, 3))
     step[:2] = [[-.1, .2, .5], [.4, -.8, .3]]
 
     def solve(m, dm=None):
-        f = scf.UHF(m).density_fit(auxbasis='def2-universal-jkfit')
+        f = dft.UKS(m, xc='B3LYP5') if cosmo else scf.UHF(m)
+        f = f.density_fit(auxbasis='def2-universal-jkfit')
+        if cosmo:
+            from pyscf import solvent
+            f = solvent.PCM(f)
+            f.with_solvent.method = 'COSMO'
+            f.with_solvent.eps = 80.151
+            f.with_solvent.surface_discretization_method = 'ISWIG'
+            f.with_solvent.lebedev_order = order
+            f.grids.level = 0 if grid_level is None else grid_level
+            f.small_rho_cutoff = 0
         f.chkfile = None
         f.direct_scf = False
         f.diis_space = 16
@@ -183,6 +205,9 @@ def iron(gpu):
         return f
 
     mf = solve(mol)
+    if cosmo:
+        print('COSMO', mf.with_solvent.eps, 'points', len(mf.with_solvent.surface['grid_coords']),
+              'XC level', mf.grids.level, 'points', len(mf.grids.weights))
     ref = mf.to_gpu() if gpu else mf
     t = time.perf_counter()
     grad = efg_hfc.gradients(ref, atoms=[0], tol=1e-11)[0]
@@ -221,12 +246,14 @@ if __name__ == '__main__':
     ap.add_argument('--save', type=Path)
     ap.add_argument('--gpu', action='store_true')
     ap.add_argument('--fe', action='store_true')
-    ap.add_argument('--grid-level', type=int, help='replace the unpruned 110 x 770 grid')
+    ap.add_argument('--cosmo', action='store_true', help='B3LYP5 in water for the Fe probe')
+    ap.add_argument('--grid-level', type=int, help='replace the default XC grid')
+    ap.add_argument('--pcm-order', type=int, default=11, help='COSMO Lebedev order')
     args = ap.parse_args()
-    if args.fe:
+    if args.fe or args.cosmo:
         if args.orca:
             ap.error('select either the Fe test or NH2 regeneration')
-        iron(args.gpu)
+        iron(args.gpu, args.cosmo, args.grid_level, args.pcm_order)
         raise SystemExit
     if args.orca:
         if args.work is None or args.save is None:
