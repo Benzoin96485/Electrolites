@@ -5,6 +5,9 @@ UHF calculation. It computes ionization (IP), electron attachment (EA) or
 spin-conserving electronic excitation (EE) energies. The tensor equations
 use the PySCF 2.13 unrestricted intermediate-state representation (ISR).
 For the restricted implementation see [RADC](M1_ADC_PROPERTIES_ECD.md).
+For [spin-resolved populations](M3_UADC_POPULATION.md) use a completed
+solve with full transition moments. The analysis includes EE natural
+transition orbitals and distinguishes IP/EA pole weights from density changes.
 
 ## Example
 
