@@ -5,6 +5,7 @@ the CPU or the GPU according to the reference (roadmap I05 and I07).
 See docs/M3_NMR.md for equations and conventions.
 """
 from numbers import Integral, Real
+from types import SimpleNamespace
 
 import numpy as np
 from pyscf import gto
@@ -15,7 +16,8 @@ from ._nuclear_response import _coupled
 from ._polar_response import _orbitals
 from ._population import host
 
-__all__ = ['shielding', 'nics', 'analyze', 'spin_spin', 'paramagnetic_shielding']
+__all__ = ['shielding', 'orbital_shielding', 'nics', 'analyze', 'spin_spin',
+            'paramagnetic_shielding']
 
 PPM = nist.ALPHA**2*1e6
 TERMS = ('dso', 'pso', 'fc', 'sd')
@@ -153,7 +155,8 @@ def shielding(mf, atoms=None, *, points=None, tol=1e-10, max_cycle=80, block_siz
                 orbital_gradient=grad, backend='cpu' if xp is np else 'gpu')
 
 
-def _shielding(mf, xp, kind, rsh, coords, tol, max_cycle, block_size):
+def _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size):
+    """First-order Fock and overlap matrices of London orbitals and the orbital response."""
     from ._vcd import _fock
 
     mol = mf.mol
@@ -180,20 +183,110 @@ def _shielding(mf, xp, kind, rsh, coords, tol, max_cycle, block_size):
     oo = [-.5*(o.T @ s1 @ o) for o in co]
     rhs = [v.T @ (f @ o - (s1 @ o)*e[w > 0])
            for o, v, f, e, w in zip(co, cv, f1, energy, occ)]
-    u, _, residual = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, oo=oo, odd=True,
-                              kernel=magnetic_kernel(mf, tau))
-    d1 = host(sum((v @ a + o @ m) @ o.T for o, v, a, m in zip(co, cv, u, oo))*fac)
-    d0 = host(dm.sum(axis=0))
+    kernel = magnetic_kernel(mf, tau)
+    u, induced, residual = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, oo=oo, odd=True,
+                                    kernel=kernel)
+    d1 = [(v @ a + o @ m) @ o.T*fac for o, v, a, m in zip(co, cv, u, oo)]
+    return SimpleNamespace(u=u, f1=f1, s1=s1, induced=induced, kernel=kernel, d1=d1,
+                           residual=residual)
+
+
+def _shielding(mf, xp, kind, rsh, coords, tol, max_cycle, block_size):
+    first = _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size)
+    dm = host(mf.make_rdm1())
+    d0 = dm if dm.ndim == 2 else dm.sum(axis=0)
+    return *_expectation(mf.mol, d0, host(sum(first.d1)), coords), first.residual
+
+
+def _shielding_operators(mol, r):
+    """Second (field, moment) and first (moment) derivatives of the one-electron
+    Hamiltonian of London orbitals for a moment at r. The first is real and enters with
+    its symmetric part only, the second is imaginary and antisymmetric."""
+    n = mol.nao
+    with mol.with_rinv_origin(r):
+        a = mol.intor('int1e_giao_a11part', comp=9).reshape(3, 3, n, n)
+        a = a-np.eye(3)[:, :, None, None]*np.einsum('xxij->ij', a)
+        a += mol.intor('int1e_a01gp', comp=9).reshape(3, 3, n, n)
+        return a, mol.intor_asymmetric('int1e_prinvxp', 3)
+
+
+def _expectation(mol, d0, d1, coords):
+    """Diamagnetic and paramagnetic shieldings in ppm of the density d0 and its
+    imaginary first-order part d1, of which only the antisymmetric part counts."""
     dia, para = [], []
     for r in coords:
-        with mol.with_rinv_origin(r):
-            a = np.einsum('xij,ij->x', mol.intor('int1e_giao_a11part', comp=9), d0).reshape(3, 3)
-            a -= np.eye(3)*np.trace(a)
-            a += np.einsum('xij,ij->x', mol.intor('int1e_a01gp', comp=9), d0).reshape(3, 3)
-            h = mol.intor_asymmetric('int1e_prinvxp', 3)
-        dia.append(a)
+        a, h = _shielding_operators(mol, r)
+        dia.append(np.einsum('xyij,ij->xy', a, d0))
         para.append(2*np.einsum('xji,yij->xy', d1, h))
-    return np.array(dia)*PPM, np.array(para)*PPM, residual
+    return np.array(dia)*PPM, np.array(para)*PPM
+
+
+def orbital_shielding(mf, orbitals=None, atoms=None, *, points=None, origin=None, tol=1e-10,
+                      max_cycle=80, block_size=4096):
+    """Shielding tensors divided over orthonormal orbitals and pairs of them.
+
+    orbitals has the shape of mf.mo_coeff (the default); it may mix occupied
+    orbitals with each other and virtual ones with each other. Every entry has the
+    index [center, orbital, B, m], preceded by the spin for open shells, in ppm:
+
+    * dia -- diamagnetic part, one half of each pair of occupied orbitals.
+    * para_oo, para_ov -- paramagnetic part of pairs with occupied orbitals (one
+      half each) and with virtual orbitals (assigned to the occupied one).
+    * total -- their sum; summed over the orbitals (and spins) the shielding.
+    * pairs -- pairs [center, p, q, B, m] of dia + para, whose full sum is the shielding.
+
+    origin (bohr) is the zero of the coordinates in the London phases, by default the
+    center of nuclear charge. The shielding does not depend on it, but the contributions do.
+    """
+    xp, kind, rsh, _ = _prepare(mf, tol, max_cycle, london=True)
+    mol = mf.mol
+    atoms, coords = _points(mol, atoms, points)
+    c = host(mf.mo_coeff if orbitals is None else orbitals)
+    shape = np.shape(host(mf.mo_coeff))
+    c = np.asarray(c)
+    if c.shape != shape or np.iscomplexobj(c):
+        raise ValueError(f'expected real orbitals of shape {shape}')
+    restricted = c.ndim == 2
+    slices = mol.aoslice_by_atom()[:, 2:]
+    centers = np.repeat(mol.atom_coords(), slices[:, 1]-slices[:, 0], axis=0)
+    if origin is None:
+        origin = mol.atom_charges() @ mol.atom_coords()/mol.atom_charges().sum()
+    origin = np.array(origin, dtype=float)
+    if origin.shape != (3,) or not np.isfinite(origin).all():
+        raise ValueError('origin must be one Cartesian point in bohr')
+    # moving the origin multiplies every London orbital by a constant phase [B, ao]
+    phase = .5*np.cross(origin, centers).T
+    first = _london_response(mf, xp, kind, rsh, tol, max_cycle, block_size)
+    s, d0 = mol.intor('int1e_ovlp'), host(mf.make_rdm1())
+    c, d0 = (c[None], d0[None]) if restricted else (c, d0)
+    occ, out = [], []
+    for cs, dm, d1 in zip(c, d0, first.d1):
+        if abs(cs.T @ s @ cs-np.eye(cs.shape[1])).max() > 1e-6:
+            raise ValueError('the orbitals are not orthonormal')
+        sc = s @ cs
+        p, x = sc.T @ dm @ sc, host(d1)
+        x = x.transpose(0, 2, 1)-x-(phase[:, :, None]-phase[:, None])*dm
+        o = p.diagonal() > (1. if restricted else .5)
+        if abs(p[o][:, ~o]).max(initial=0.) > 1e-5:
+            raise ValueError('the orbitals mix occupied and virtual space')
+        occ.append(o)
+        out.append((p, sc.T @ x @ sc))
+    keys = ('dia', 'para_oo', 'para_ov', 'total', 'pairs')
+    res = {k: [[] for _ in c] for k in keys}
+    for r in coords:
+        a, h = _shielding_operators(mol, r)
+        a = (a+a.transpose(0, 1, 3, 2))/2+(phase[:, None, :, None]-phase[:, None, None])*h
+        for i, (cs, (p, x), o) in enumerate(zip(c, out, occ)):
+            dia = np.einsum('pq,xypq->pqxy', p, cs.T @ a @ cs)*PPM
+            para = np.einsum('xpq,ypq->pqxy', x, cs.T @ h @ cs)*PPM
+            oo, ov = np.zeros((2, len(o), 3, 3))
+            oo[o] = para[o][:, o].sum(axis=1)
+            ov[o] = 2*para[o][:, ~o].sum(axis=1)
+            for k, v in zip(keys, (dia.sum(axis=1), oo, ov, dia.sum(axis=1)+oo+ov, dia+para)):
+                res[k][i].append(v)
+    res = {k: np.array(v[0] if restricted else v) for k, v in res.items()}
+    return dict(atoms=atoms, coords=coords, occupied=occ[0] if restricted else occ,
+                residual=first.residual, **res)
 
 
 def analyze(tensor, normal=None):
