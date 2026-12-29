@@ -7,7 +7,10 @@ iteration takes the *generators* (weight above ``tgen``), forms their single
 and double excitations, keeps those whose Epstein-Nesbet contribution reaches
 ``tvar``, and diagonalizes H again.  By default weights and contributions are
 summed over a spatial configuration, and a configuration enters with all of
-its determinants, so every root stays an eigenfunction of S^2.
+its determinants, so the space is invariant under S^2. With
+``contracted=True``, score the initial perturbations separately for each
+reference, then rediagonalize the generator Hamiltonian at each iteration.
+The original default projects the variational coefficients instead.
 
     from electrolites.selected_ci import SelectedCI, pt2, extrapolate
     mc = mcscf.CASCI(mf, 16, 16)
@@ -482,7 +485,7 @@ def _slot(keys, x):
 
 @_jit
 def _external(t, nt, targets, A, ptr, b, c, e, VA, Vptr, Vb, norb, h, eri, J, K,
-              weights, cut, cfg):
+              weights, cut, cfg, signed):
     """Determinants outside V coupled to sum_I c_I |I>, one alpha string of
     targets[t::nt] at a time.
 
@@ -490,8 +493,9 @@ def _external(t, nt, targets, A, ptr, b, c, e, VA, Vptr, Vb, norb, h, eri, J, K,
     sum_k w_k |<D|H|k>|^2 / |E_k - H_DD| may matter for the threshold ``cut``
     (cut < 0: none), the Epstein-Nesbet sums, sum |<D|H|k>|^2/(E_k-H_DD)^2 and
     the number of determinants with H_DD <= E_k.  With ``cfg`` H_DD in the
-    selection measure is the configuration mean, and determinants are kept
-    down to cut/1000 per member, because the caller sums over a configuration.
+    selection measure is the configuration mean. With signed contributions,
+    postpone taking the absolute value until *after* all state and spin
+    sums. Do not screen individual spin partners in that case.
     """
     nr = c.shape[1]
     e2, norm, below = np.zeros(nr), np.zeros(nr), np.zeros(nr, np.int64)
@@ -608,18 +612,32 @@ def _external(t, nt, targets, A, ptr, b, c, e, VA, Vptr, Vb, norb, h, eri, J, K,
                     if d >= 0:
                         below[k] += 1
                     if v != 0:
-                        if abs(d) < 1e-12:
-                            d = -1e-12
-                        e2[k] += v*v/d
-                        norm[k] += v*v/(d*d)
+                        if abs(d) < 1e-16:
+                            if cut < 0:
+                                raise ValueError('singular external PT2 denominator. '
+                                                 'Enlarge the variational space')
+                            continue
+                        e2[k] += v*(v/d)
+                        norm[k] += (v/d)**2
                 if cut >= 0:
                     size = 1.
                     if cfg:
                         hd, size = _cfg_diag(x, z, h, J, K)
                     f = 0.
                     for k in range(nr):
-                        f += weights[k]*vals[at, k]**2/max(abs(e[k]-hd), 1e-6)
-                    if f*size*(1e3 if cfg else 1.) >= cut:
+                        d = e[k]-hd
+                        y = weights[k]*vals[at, k]**2
+                        if signed:
+                            if weights[k] != 0 and vals[at, k] != 0:
+                                if abs(d) < 1e-16:
+                                    # A coupled singular channel enters directly.
+                                    f = np.inf
+                                    break
+                                f += y/d
+                        else:
+                            f += y/max(abs(d), 1e-6)
+                    if ((signed and (f != 0 or cut == 0)) or
+                            (not signed and f*size*(1e3 if cfg else 1.) >= cut)):
                         if kept == len(ka):
                             ka = np.concatenate((ka, np.empty_like(ka)))
                             kb = np.concatenate((kb, np.empty_like(kb)))
@@ -659,18 +677,39 @@ def _groups(d, s):
     return order, np.flatnonzero(new)
 
 
+@_jit
+def _one_sector(a, b):
+    na, nb = _pop(a[0]), _pop(b[0])
+    for i in range(len(a)):
+        if a[i] < 0 or b[i] < 0 or _pop(a[i]) != na or _pop(b[i]) != nb:
+            return False
+    return True
+
+
 class Dets:
     """A sorted set of determinants (alpha and beta occupation masks)."""
 
     def __init__(self, a, b):
-        a, b = np.asarray(a, np.int64).ravel(), np.asarray(b, np.int64).ravel()
+        a, b = np.asarray(a).ravel(), np.asarray(b).ravel()
         if a.shape != b.shape or not len(a):
             raise ValueError('need equally many alpha and beta strings, at least one')
+        if a.dtype.kind not in 'iu' or b.dtype.kind not in 'iu':
+            raise ValueError('occupation masks must be integers')
+        a, b = a.astype(np.int64, copy=False), b.astype(np.int64, copy=False)
+        if not _one_sector(a, b):
+            raise ValueError('all masks must be non-negative and have the same electron numbers')
         order, first = _groups(a, b)
         self.a, self.b = a[order][first], b[order][first]
         self.A, start = np.unique(self.a, return_index=True)
         self.ptr = np.append(start, len(self.a)).astype(np.int64)
         self._sp = None
+
+    def validate(self, norb, nelec):
+        """Reject malformed sectors before any unchecked compiled indexing."""
+        if not 1 <= norb <= 62 or max(self.a.max(), self.b.max()) >= (1 << int(norb)):
+            raise ValueError('occupation mask outside the active orbitals')
+        if (int(self.a[0]).bit_count(), int(self.b[0]).bit_count()) != tuple(nelec):
+            raise ValueError('the determinants have other electron numbers')
 
     def __len__(self):
         return len(self.a)
@@ -730,6 +769,8 @@ class SCIvector(np.ndarray):
     """CI coefficients with their determinants in ``.dets``."""
 
     def __new__(cls, c, dets):
+        if np.iscomplexobj(c) or not np.isfinite(c).all():
+            raise ValueError('finite real CI coefficients are needed')
         out = np.array(c, float).ravel().view(cls)
         if len(out) != len(dets):
             raise ValueError('one coefficient per determinant is needed')
@@ -757,6 +798,7 @@ def to_fci(c, norb, nelec):
     """The dense PySCF FCI array of a selected-CI vector."""
     dets = _dets(c)
     na, nb = _unpack_nelec(nelec)
+    dets.validate(norb, (na, nb))
     out = np.zeros((cistring.num_strings(norb, na), cistring.num_strings(norb, nb)))
     out[cistring.strs2addr(norb, na, dets.a), cistring.strs2addr(norb, nb, dets.b)] = c
     return out
@@ -765,6 +807,13 @@ def to_fci(c, norb, nelec):
 def from_fci(fcivec, norb, nelec, tol=0.):
     """A selected-CI vector with the elements |c| > tol of a dense FCI array."""
     na, nb = _unpack_nelec(nelec)
+    if not 1 <= norb <= 62 or not 0 <= min(na, nb) <= max(na, nb) <= norb:
+        raise ValueError('invalid FCI space')
+    if (np.shape(fcivec) != (comb(norb, na), comb(norb, nb))
+            or np.iscomplexobj(fcivec) or not np.isfinite(fcivec).all()):
+        raise ValueError('a finite real FCI matrix of the specified shape is needed')
+    if not np.isfinite(tol) or tol < 0:
+        raise ValueError('tol must be finite and non-negative')
     ia, ib = np.nonzero(abs(np.asarray(fcivec)) > tol)
     a = np.asarray(cistring.make_strings(range(norb), na), np.int64)[ia]
     b = np.asarray(cistring.make_strings(range(norb), nb), np.int64)[ib]
@@ -787,12 +836,14 @@ def _project(c, dets):
 
 class _Integrals:
     def __init__(self, h1e, eri, norb, symmetrize=False):
-        if norb > 62:
-            raise ValueError('at most 62 active orbitals')
+        if not 1 <= norb <= 62:
+            raise ValueError('between 1 and 62 active orbitals are needed')
         h1e = np.asarray(h1e)
         if h1e.shape != (norb, norb) or np.iscomplexobj(h1e) or np.iscomplexobj(eri):
             raise ValueError('real spin-restricted integrals are needed')
         g = np.asarray(ao2mo.restore(1, np.asarray(eri), norb), float)
+        if not np.isfinite(h1e).all() or not np.isfinite(g).all():
+            raise ValueError('finite integrals are needed')
         g = np.ascontiguousarray(g).reshape((norb,)*4)
         if symmetrize:
             g = .5*(g+g.transpose(2, 3, 0, 1))
@@ -865,7 +916,7 @@ def _hdiag(dets, ints):
             + np.einsum('ip,ip->i', ob @ jk, ob)+np.einsum('ip,ip->i', oa @ J, ob))
 
 
-def _perturb(dets, c, e, inside, ints, norb, weights, cut, cfg):
+def _perturb(dets, c, e, inside, ints, norb, weights, cut, cfg, signed=False):
     """Run ``_external`` for the coefficients c (n, nroots) on ``dets``."""
     parts = np.array_split(dets.A, max(1, len(dets.A)//2000))
     targets = parts[0][:0]
@@ -873,9 +924,36 @@ def _perturb(dets, c, e, inside, ints, norb, weights, cut, cfg):
         targets = np.union1d(targets, x)
     out = _strided(_external, targets, dets.A, dets.ptr, dets.b,
                    np.ascontiguousarray(c), np.asarray(e, float), inside.A, inside.ptr,
-                   inside.b, norb, *ints.args, np.asarray(weights, float), float(cut), cfg)
+                   inside.b, norb, *ints.args, np.asarray(weights, float), float(cut),
+                   cfg, signed)
     found = [np.concatenate([x[k] for x in out]) for k in range(3)]
     return found, *(sum(x[k] for x in out) for k in range(3, 6))
+
+
+def _uncontracted(refs, ints, norb, cut, cfg):
+    """Initial signed sum over references (Chilkuri & Neese, JCC, 38–39).
+
+    An identity column is one uncontracted reference. Small batches avoid
+    building a square array on the full initial space. A given external
+    may occur in several batches, so sum before applying the threshold.
+    """
+    e = _hdiag(refs, ints)
+    if cfg:
+        order, first, _, _ = refs.configurations()
+        count = np.diff(np.append(first, len(refs)))
+        e[order] = np.repeat(np.add.reduceat(e[order], first)/count, count)
+    parts = []
+    for i in range(0, len(refs), 16):
+        sl = slice(i, i+16)
+        block = Dets(refs.a[sl], refs.b[sl])
+        x, *_ = _perturb(block, np.eye(len(block)), e[sl], refs, ints, norb,
+                         np.ones(len(block)), cut, cfg, signed=True)
+        parts.append(x)
+    a, b, x = [np.concatenate(z) for z in zip(*parts)]
+    if len(parts) == 1 or not len(a):
+        return a, b, x
+    order, first = _groups(a, b)
+    return a[order[first]], b[order[first]], np.add.reduceat(x[order], first)
 
 
 def _aufbau(ints, norb, nelec):
@@ -911,6 +989,8 @@ class SelectedCI(lib.StreamObject):
 
     tgen            generator threshold on the weight c^2
     tvar            threshold on the perturbative energy; None: 1e-7 tgen
+    contracted      initial reference-by-reference selection followed by
+                    generator eigenstates and a signed sum over roots
     selection       'configuration' (weights and energies summed over a
                     spatial configuration) or 'determinant'
     spin_complete   add all spin partners (always so for 'configuration')
@@ -927,7 +1007,7 @@ class SelectedCI(lib.StreamObject):
              'refs', 'weights', 'max_dets', 'fixed', 'gpu', 'nroots', 'conv_tol',
              'max_cycle', 'max_space', 'select_tol', 'max_select_cycle', 'spin',
              'wfnsym', 'orbsym', 'max_memory', 'verbose', 'stdout', 'converged',
-             'eci', 'ci', 'history', 'level_shift', 'norb', 'nelec'}
+             'eci', 'ci', 'history', 'level_shift', 'norb', 'nelec', 'contracted'}
 
     weights = None                       # ``undo_state_average`` deletes the attribute
 
@@ -937,6 +1017,7 @@ class SelectedCI(lib.StreamObject):
         self.stdout = lib.StreamObject.stdout if mol is None else mol.stdout
         self.max_memory = lib.param.MAX_MEMORY if mol is None else mol.max_memory
         self.tgen, self.tvar = tgen, tvar
+        self.contracted = False
         self.selection, self.spin_complete = 'configuration', True
         self.ss, self.ss_shift = None, .2
         self.refs = self.fixed = None
@@ -959,7 +1040,7 @@ class SelectedCI(lib.StreamObject):
     def dump_flags(self, verbose=None):
         log = logger.new_logger(self, verbose)
         log.info('******** %s ********', self.__class__)
-        for k in ('tgen', 'tvar', 'selection', 'spin_complete', 'ss', 'nroots', 'conv_tol',
+        for k in ('tgen', 'tvar', 'contracted', 'selection', 'spin_complete', 'ss', 'nroots', 'conv_tol',
                   'select_tol', 'max_dets', 'gpu'):
             log.info('%s = %s', k, getattr(self, k))
         return self
@@ -970,8 +1051,13 @@ class SelectedCI(lib.StreamObject):
         if self.wfnsym is not None:
             raise ValueError('point-group symmetry selection is not available; '
                              'use wfnsym=None')
-        if self.tgen < 0 or (self.tvar is not None and self.tvar < 0):
-            raise ValueError('thresholds must not be negative')
+        if any(not np.isfinite(x) or x < 0 for x in (self.tgen, self.tvar)
+               if x is not None) or self.tgen is None:
+            raise ValueError('thresholds must be finite and non-negative')
+        if not isinstance(self.max_dets, (int, np.integer)) or self.max_dets < 1:
+            raise ValueError('max_dets must be a positive integer')
+        if self.refs is not None and not len(self.refs):
+            raise ValueError('refs must contain at least one reference')
         if self.selection == 'determinant' and not self.spin_complete \
                 and self._spin_target(0) is not None:
             raise ValueError('a spin target needs spin_complete=True')
@@ -985,7 +1071,7 @@ class SelectedCI(lib.StreamObject):
 
     def _weights(self, nroots):
         w = np.ones(nroots) if self.weights is None else np.asarray(self.weights, float)
-        if len(w) != nroots or w.min() < 0 or w.sum() <= 0:
+        if w.shape != (nroots,) or not np.isfinite(w).all() or w.min() < 0 or w.max() <= 0:
             raise ValueError('one non-negative selection weight per root is needed')
         # Not divided by their sum: the accuracy of a root should not fall with
         # the number of roots.
@@ -1055,7 +1141,8 @@ class SelectedCI(lib.StreamObject):
             mul, smul = hop.__matmul__, None if s2 is None else s2.__matmul__
         else:
             if self.gpu:
-                log.warn('the CI matrix is not stored; the Davidson runs on the CPU')
+                raise MemoryError('GPU Davidson needs the stored CI matrix. Increase max_memory '
+                                  'or request gpu=False for direct CPU CI')
             xp, mul, smul = np, hop, s2
 
         def op(x):
@@ -1088,17 +1175,51 @@ class SelectedCI(lib.StreamObject):
         mask[order] = np.repeat(keep, np.diff(np.append(first, len(order))))
         return mask
 
+    def _contract(self, gen, ints, sz, projection, opts):
+        """Solve P_G H P_G and match roots to the projected variational states.
+
+        The match is one-to-one, even if two columns prefer the same root.
+        Only labels (and hence the weights) move. Keep each Ritz value with
+        its own eigenvector, and leave the variational spectrum energy-ordered.
+        """
+        from scipy.optimize import linear_sum_assignment
+        nr = projection.shape[1]
+        if len(gen) < nr or np.linalg.matrix_rank(projection) < nr:
+            raise ValueError('generator space loses a root. Lower tgen or supply more references')
+        e, c, conv = self._solve(gen, ints, nr, sz, projection, *opts)
+        if not conv:
+            raise RuntimeError('the generator eigensolver did not converge')
+        target = self._spin_target(sz)
+        if target is not None:
+            s2 = _s2_operator(gen)
+            if any(np.linalg.norm(s2(y)-target[0]*y) > 1e-4 for y in c.T):
+                raise ValueError('generator space misses the target spin. Lower tgen or '
+                                 'increase ss_shift')
+        overlap = (projection/np.linalg.norm(projection, axis=0)).T @ c
+        _, match = linear_sum_assignment(-(overlap**2))
+        score = abs(overlap[np.arange(nr), match])
+        if score.min() < 1e-8 or np.linalg.matrix_rank(overlap) < nr:
+            raise ValueError('generator overlap loses a root. Lower tgen')
+        return e[match], c[:, match], match, score
+
     def _accept(self, found, cut, na, room):
         """The determinants to add, at most ``room``, and whether some were left."""
         a, b, x = found
         if not len(a):
             return a, b, False
+        if self.contracted and self.selection == 'determinant':
+            keep = abs(x) >= cut
+            a, b, x = a[keep], b[keep], abs(x[keep])
+            if not len(a):
+                return a, b, False
         if self.selection == 'determinant' and not self.spin_complete:
             order = np.argsort(-x, kind='stable')
             return a[order[:room]], b[order[:room]], len(a) > room
         d, s = a & b, a ^ b
         order, first = _groups(d, s)
         d, s, x = d[order][first], s[order][first], np.add.reduceat(x[order], first)
+        if self.contracted:
+            x = abs(x)
         keep = np.flatnonzero(x >= cut)
         keep = keep[np.argsort(-x[keep], kind='stable')]
         size = np.array([comb(int(j).bit_count(), na-int(i).bit_count())
@@ -1142,6 +1263,8 @@ class SelectedCI(lib.StreamObject):
             raise ValueError('point-group symmetry selection is not available')
         nelec = _unpack_nelec(nelec, self.spin)
         nroots = self.nroots if nroots is None else nroots
+        if not isinstance(nroots, (int, np.integer)) or nroots < 1:
+            raise ValueError('nroots must be a positive integer')
         if min(nelec) < 0 or max(nelec) > norb:
             raise ValueError(f'{nelec} electrons do not fit {norb} orbitals')
         if nroots > comb(norb, nelec[0])*comb(norb, nelec[1]):
@@ -1166,14 +1289,15 @@ class SelectedCI(lib.StreamObject):
             guess = np.array([_project(c, dets) for c in ci0]).T
         else:
             dets = self._start(ints, norb, nelec)
-        if dets.a[0].bit_count() != nelec[0] or dets.b[0].bit_count() != nelec[1]:
-            raise ValueError('the starting determinants have other electron numbers')
+        dets.validate(norb, nelec)
         if self.fixed is None and self._closed():
             full = dets.spin_complete()
             if len(full) > len(dets) and guess is not None:
                 guess = np.array([_project(SCIvector(x, dets), full) for x in guess.T]).T
             dets = full
 
+        if self.fixed is None and len(dets) > self.max_dets:
+            raise ValueError('the initial space exceeds max_dets')
         e, v, conv = self._solve(dets, ints, nroots, sz, guess, *opts)
         done = self.fixed is not None
         if done and len(e) < nroots:
@@ -1187,15 +1311,33 @@ class SelectedCI(lib.StreamObject):
             log.info('selection %d  determinants %d  E = %s', cycle, len(dets), e+ecore)
             all_roots = len(e) == nroots
             wt = w if all_roots else np.ones(len(e))
-            mask = self._generators(dets, v, wt)
             # Cold start: the complete singles and doubles, to find the roots.
             scan = not all_roots or (cycle == 0 and cold)
-            gen = Dets(dets.a[mask], dets.b[mask])
-            base = gen if restart else dets
-            found, *_ = _perturb(gen, v[mask], e, base, ints, norb, wt,
-                                 0. if scan else tvar, self.selection == 'configuration')
-            a, b, full = self._accept(found, 0. if scan else tvar, nelec[0],
-                                      self.max_dets-len(base))
+            cfg = self.selection == 'configuration'
+            cut = 0. if scan and not self.contracted else tvar
+            if self.contracted and scan:
+                if cycle:
+                    raise ValueError('initial selection has fewer roots than requested. '
+                                     'Supply additional refs or lower tvar')
+                base = dets
+                found = _uncontracted(dets, ints, norb, cut, cfg)
+            else:
+                mask = self._generators(dets, v, wt)
+                if not mask.any():
+                    raise ValueError('no generators. Lower tgen')
+                gen = Dets(dets.a[mask], dets.b[mask])
+                if self.contracted and not cfg and self.spin_complete:
+                    gen = gen.spin_complete()
+                    mask = dets.find(gen.a, gen.b)
+                base = gen if restart else dets
+                eg, cg = e, v[mask]
+                if self.contracted:
+                    eg, cg, match, score = self._contract(gen, ints, sz, cg, opts)
+                    self.history[-1].update(ngen=len(gen), generator_e=eg+ecore,
+                                            generator_order=match, generator_overlap=score)
+                found, *_ = _perturb(gen, cg, eg, base, ints, norb, wt, cut, cfg,
+                                     signed=self.contracted)
+            a, b, full = self._accept(found, cut, nelec[0], self.max_dets-len(base))
             new = base.union(a, b) if len(a) else base
             if new == dets and not full:
                 done = all_roots
@@ -1206,13 +1348,13 @@ class SelectedCI(lib.StreamObject):
             last, dets = e, new
             e, v, conv = self._solve(dets, ints, nroots, sz, guess, *opts)
             self.history.append(dict(ndet=len(dets), e=e+ecore))
-            if full and not scan:
+            if full and (self.contracted or not scan):
                 log.warn('selection stopped at max_dets = %d', self.max_dets)
                 break
             if not (scan or restart) and abs(e-last).max() < self.select_tol:
                 done = True
                 break
-            restart = scan
+            restart = scan and not self.contracted
         if len(e) < nroots:
             raise ValueError('fewer coupled determinants than roots; give refs')
         self.converged = bool(done and conv)
@@ -1242,6 +1384,7 @@ class SelectedCI(lib.StreamObject):
                                      max_memory=max_memory, wfnsym=wfnsym)
         nelec = _unpack_nelec(nelec, self.spin)
         dets = _dets(ci0[0])
+        dets.validate(norb, nelec)
         nroots = self.nroots if nroots is None else nroots
         e, v, _ = self._solve(
             dets, _Integrals(h1e, eri, norb, symmetrize=True), nroots,
@@ -1260,6 +1403,9 @@ class SelectedCI(lib.StreamObject):
         ints = _Integrals(h1e, eri, norb)
         ci = _as_list(ci)
         dets = _dets(ci[0])
+        dets.validate(norb, _unpack_nelec(nelec, self.spin))
+        if any(_dets(x) != dets for x in ci):
+            raise ValueError('the PT2 roots must share a determinant space')
         c = np.array([_project(x, dets) for x in ci]).T
         hop = _h_operator(dets, ints, self.max_memory if max_memory is None else max_memory)
         e = np.array([x @ hop(x) for x in c.T])
@@ -1281,6 +1427,7 @@ class SelectedCI(lib.StreamObject):
         dets = _dets(ket)
         if _dets(bra) != dets:
             dets = dets.union(bra.dets.a, bra.dets.b)
+        dets.validate(norb, _unpack_nelec(nelec, self.spin))
         x = np.ascontiguousarray(_project(bra, dets), float)
         y = np.ascontiguousarray(_project(ket, dets), float)
         parts = _strided(_rdm, dets.connections(), dets.a, x, y, norb, two)
@@ -1315,6 +1462,7 @@ class SelectedCI(lib.StreamObject):
 
     def spin_square(self, ci, norb, nelec):
         """(<S^2>, 2S+1)."""
+        _dets(ci).validate(norb, _unpack_nelec(nelec, self.spin))
         ss = float(np.asarray(ci) @ _s2_operator(_dets(ci))(np.asarray(ci)))
         return ss, np.sqrt(max(0., 4*ss+1))
 

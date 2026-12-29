@@ -288,3 +288,137 @@ def test_orca_data():
     mc.ci = None
     mc.kernel()
     assert abs(mc.e_tot-data['CFGs']['tight']['energies'][0]) < 2e-8
+
+
+def test_initial_selection_against_full_matrix(model):
+    """Initial Eq. 38. More than one batch and both signs of H_II-H_JJ."""
+    n, h, g = model
+    ne = (3, 1)
+    na, nb = [cistring.num_strings(n, k) for k in ne]
+    addr, H = direct_spin1.pspace(h, g, n, ne, np=na*nb)
+    H = H[np.ix_(np.argsort(addr), np.argsort(addr))]
+    sel = np.arange(0, na*nb, 4)
+    refs = sci.Dets(cistring.addrs2str(n, ne[0], sel//nb),
+                    cistring.addrs2str(n, ne[1], sel % nb))
+    a, b, score = sci._uncontracted(refs, sci._Integrals(h, g, n), n, 1.e-5, False)
+    idx = cistring.strs2addr(n, ne[0], a)*nb + cistring.strs2addr(n, ne[1], b)
+    ext = np.setdiff1d(np.arange(na*nb), sel)
+    delta = H.diagonal()[None, sel] - H.diagonal()[ext, None]
+    expected = (H[np.ix_(ext, sel)]**2/delta).sum(axis=1)
+    actual = np.zeros(na*nb)
+    actual[idx] = score
+    assert len(np.unique(idx)) == len(idx)
+    assert abs(actual[ext]-expected).max() < 1.e-8
+
+
+def test_contracted_root_crossing():
+    """One electron gives the entire H in the input, with no CI oracle."""
+    h = np.diag([0., .2, 2., .1, 5.])
+    h[1, 2] = h[2, 1] = .8
+    h[0, 3] = h[3, 0] = h[1, 3] = h[3, 1] = .06
+    # Initial contributions to orbital 3 cancel exactly. Orbital 2 lowers
+    # root 1 through root 0, but remains a spectator at TGen=0.25. The
+    # contracted score for 3 is 0.0216 now (0 with equal weights).
+    opts = dict(contracted=True, refs=[[1], [0, 1]], nroots=2, tvar=.015, tgen=.25)
+    s = SelectedCI(**opts, weights=[1., .4])
+    e, ci = s.kernel(h, np.zeros((5,)*4), 5, (1, 0))
+    assert s.converged
+    assert [z['ndet'] for z in s.history] == [2, 3, 4]
+    z = s.history[1]
+    assert z['ngen'] == 2
+    np.testing.assert_array_equal(z['generator_order'], [1, 0])
+    np.testing.assert_allclose(z['generator_overlap'], 1., atol=1.e-14)
+    np.testing.assert_allclose(z['generator_e'], [.2, 0.], atol=1.e-14)
+    np.testing.assert_allclose(e, np.linalg.eigvalsh(h)[:2], atol=1.e-14)
+    for y, x in zip(e, ci):
+        v = sci.to_fci(x, 5, (1, 0)).ravel()
+        assert np.linalg.norm(h @ v - y*v) < 1.e-12
+    equal = SelectedCI(**opts)
+    e, ci = equal.kernel(h, np.zeros((5,)*4), 5, (1, 0))
+    assert len(ci[0]) == 3
+    np.testing.assert_allclose(e, np.linalg.eigvalsh(h[:3, :3])[:2], atol=1.e-14)
+    s.tgen = .5
+    with pytest.raises(ValueError, match='loses a root'):
+        s.kernel(h, np.zeros((5,)*4), 5, (1, 0))
+
+
+def test_contracted_singular_channel():
+    h = np.diag([0., 0., 0., 1.])
+    h[0, 1] = h[1, 0] = 1.e-10
+    s = SelectedCI(tgen=.25, tvar=1., contracted=True, refs=[[1]])
+    e, x = s.kernel(h, np.zeros((4,)*4), 4, (1, 0))
+    assert len(x) == 2
+    assert e == pytest.approx(-1.e-10, abs=1.e-16)
+    seed = sci.SCIvector([1.], sci.Dets([1], [0]))
+    with pytest.raises(ValueError, match='singular external'):
+        s.pt2(h, np.zeros((4,)*4), seed, 4, (1, 0))
+    h[1, 1] = -5.e-14
+    # The sign and size of a small, finite denominator must survive.
+    energy = s.pt2(h, np.zeros((4,)*4), seed, 4, (1, 0))['e2'][0]
+    assert energy == pytest.approx(2.e-7, abs=1.e-16)
+
+
+@pytest.mark.parametrize('mode', ['configuration', 'determinant'])
+def test_contracted_state_average(model, mode):
+    """Spin-completed generating spaces and full-CI limit from two seeds."""
+    n, h, g = model
+    ne = (3, 2)
+    s = SelectedCI(tgen=0., tvar=0., selection=mode, contracted=True,
+                   nroots=3, refs=[[2, 2, 1], [2, 1, 2]], weights=[.7, .2, .1])
+    e, roots = s.kernel(h, g, n, ne)
+    np.testing.assert_allclose(e, dense(h, g, n, ne)[:3], atol=1.e-10, rtol=0)
+    assert s.converged and len(roots) == 3
+    assert roots[0].dets == roots[0].dets.spin_complete()
+
+
+def test_reject_bad_spaces(model):
+    n, h, g = model
+    for args in (([1, 3], [1, 1]), ([-1], [1]), ([1.5], [1])):
+        with pytest.raises(ValueError):
+            sci.Dets(*args)
+    for options in (dict(tvar=np.nan), dict(tgen=np.inf), dict(tgen=4.), dict(refs=[]),
+                    dict(weights=[np.nan]), dict(nroots=0), dict(max_dets=0),
+                    dict(fixed=sci.Dets([1 << n], [1]))):
+        with pytest.raises(ValueError):
+            SelectedCI(**options).kernel(h, g, n, (1, 1))
+    with pytest.raises(ValueError, match='real'):
+        sci.SCIvector([1j], sci.Dets([1], [1]))
+    with pytest.raises(ValueError, match='real'):
+        sci.from_fci(np.eye(2)*1j, 2, (1, 1))
+
+
+def test_contracted_davidson(water):
+    cp = pytest.importorskip('cupy')
+    if not cp.cuda.is_available():
+        pytest.skip('need CUDA for the Davidson comparison')
+    _, h, g, _, _ = water
+    opts = dict(tgen=1.e-3, tvar=1.e-9, contracted=True, conv_tol=1.e-12,
+                ss=0., ss_shift=.5)
+    cpu, gpu = SelectedCI(**opts), SelectedCI(**opts, gpu=True)
+    ex, x = cpu.kernel(h, g, 11, 8)
+    ey, y = gpu.kernel(h, g, 11, 8)
+    assert cpu.converged and gpu.converged and len(x) > sci.DENSE
+    assert x.dets == y.dets
+    assert abs(ex-ey) < 1.e-10 and abs(abs(x @ y)-1.) < 1.e-9
+    gpu.fixed = x.dets
+    with pytest.raises(MemoryError, match='GPU Davidson'):
+        gpu.kernel(h, g, 11, 8, max_memory=1.e-3)
+
+
+def test_selected_ci_with_gpu_orbitals():
+    cp = pytest.importorskip('cupy')
+    if not cp.cuda.is_available():
+        pytest.skip('need CUDA for the orbital step')
+    pytest.importorskip('gpu4pyscf')
+    from electrolites.casscf_gpu import CASSCF
+    mol = gto.M(atom='N 0 0 0; N 0 0 1.2', basis='6-31g', verbose=0)
+    mf = scf.RHF(mol).run(conv_tol=1.e-12)
+    device = CASSCF(mf, 6, 6, density_fit=True)
+    host = mcscf.CASSCF(mf.density_fit(auxbasis=device.with_df.auxbasis), 6, 6)
+    device.fcisolver = SelectedCI(mol, tgen=0., contracted=True)
+    for mc in (host, device):
+        mc.conv_tol = 1.e-10
+        mc.kernel(mf.mo_coeff)
+        assert mc.converged
+    assert isinstance(device.ci, sci.SCIvector)
+    assert abs(device.e_tot-host.e_tot) < 1.e-8
