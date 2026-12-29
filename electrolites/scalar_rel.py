@@ -22,7 +22,7 @@ from pyscf.x2c.sfx2c1e import SpinFreeX2CHelper
 
 from electrolites._population import host
 
-__all__ = ['scalar_relativistic', 'ScalarHelper', 'contact_density']
+__all__ = ['scalar_relativistic', 'ScalarHelper', 'contact_density', 'scaled_zora']
 
 METHODS = ('nr', 'dkh1', 'dkh2', 'zora', 'x2c')
 POTENTIALS = ('model', 'sap', 'nuclear')
@@ -274,8 +274,12 @@ def _zora_grids(mol, grid):
     return grids
 
 
-def _zora_correction(xp, mol, potential, one_centre, c, grid):
-    """<grad i| c^2/(2c^2 - V) - 1/2 |grad j> by quadrature."""
+def _zora_correction(xp, mol, potential, one_centre, c, grid, *, norm=False):
+    """Quadrature of the differences T[V] - T[0] or Q[V] - Q[0].
+
+    Both operators use the same potential, atomic blocks and grid checks.
+    Only a scaled-energy request needs the small-component operator Q.
+    """
     grids = _zora_grids(mol, grid)
     n = mol.nao
     out, check = xp.zeros((n, n)), xp.zeros(n)
@@ -296,7 +300,11 @@ def _zora_correction(xp, mol, potential, one_centre, c, grid):
         block = max(1000, int(4e8 / (24 * nao)))
         for k in range(0, len(weights), block):
             xyz = coords[k:k + block]
-            f = xp.asarray(_zora_factor(mol, xyz, atoms, potential, c) * weights[k:k + block])
+            f = _zora_factor(mol, xyz, atoms, potential, c)
+            if norm:
+                # c²/(2c² - V)² - 1/(4c²), without subtracting close values.
+                f = f * (1 + f) / c**2
+            f = xp.asarray(f * weights[k:k + block])
             ao = xp.asarray(mol.eval_gto('GTOval_ip', xyz, shls_slice=shells))
             for a in ao:
                 out[sl, sl] += a.T @ (a * f[:, None])
@@ -376,7 +384,9 @@ class ScalarHelper(lib.StreamObject):
         elif potential is not None:
             raise ValueError('potential applies to ZORA only')
         self.method, self.potential, self.one_centre = method, potential, one_centre
-        self.light_speed = light_speed or lib.param.LIGHT_SPEED
+        self.light_speed = lib.param.LIGHT_SPEED if light_speed is None else light_speed
+        if not np.isfinite(self.light_speed) or self.light_speed <= 0:
+            raise ValueError('light_speed must be finite and positive')
         self.grid = tuple(grid)
         self.external = None
         self.xp = xp
@@ -390,6 +400,7 @@ class ScalarHelper(lib.StreamObject):
             _check_mol(mol)
             self.mol = mol
         self._cache = None
+        self._zora_settings = None
         return self
 
     def settings(self):
@@ -441,6 +452,8 @@ class ScalarHelper(lib.StreamObject):
             if self.method == 'zora':
                 h = h + _zora_correction(xp, xmol, self.potential, self.one_centre,
                                          self.light_speed, self.grid)
+                if self._zora_settings is None:
+                    self._zora_settings = self.settings()
         elif self.one_centre:
             parts = self._atomic(xmol)
             h = xp.asarray(t + v)
@@ -461,6 +474,29 @@ class ScalarHelper(lib.StreamObject):
             return other.get_hcore()
         _, contr, _, h = self._build()
         return contr.T @ h @ contr
+
+    def zora_norm_matrix(self):
+        """Scalar Q[V] in the original AO basis, on the helper's array backend.
+
+        Q = p · c²/(2c² - V)² p. Its expectation in a normalized large
+        component is the squared norm of the approximate small component.
+        """
+        if self.method != 'zora':
+            raise ValueError('the small-component metric requires ZORA')
+        if self._zora_settings is not None and self.settings() != self._zora_settings:
+            raise ValueError('ZORA settings changed since building the Hamiltonian. '
+                             'Reset and rerun the SCF before scaling')
+        xp, c = self.xp, self.light_speed
+        if self._cache is None:
+            xmol, contr = self.get_xmol()
+            contr = xp.asarray(contr)
+        else:
+            xmol, contr = self._cache[:2]
+        # Keep the complete free-particle term, including interatomic blocks.
+        q = xp.asarray(xmol.intor_symmetric('int1e_kin')) / (2 * c**2)
+        q += _zora_correction(xp, xmol, self.potential, self.one_centre, c,
+                              self.grid, norm=True)
+        return contr.T @ q @ contr
 
     def operator(self, v1, w1):
         """Derivative of the core Hamiltonian for V -> V + x v1.
@@ -598,10 +634,26 @@ class _ScalarSCF:
     def __init__(self, mf, helper):
         self.__dict__.update(mf.__dict__)
         self.with_x2c = helper
+        if helper.method == 'zora':
+            # A previous Hamiltonian supplies an initial guess only.
+            self.converged = False
+            self._zora_reference = None
+
+    def _finalize(self):
+        result = super()._finalize()
+        if self.with_x2c.method == 'zora':
+            # Bind the orbitals to this build. Resetting just the helper and
+            # rebuilding hcore must not validate stale orbitals, even if the
+            # new settings happen to compare equal to the previous ones.
+            self._zora_reference = self.with_x2c._zora_settings if self.converged else None
+        return result
 
     def undo_x2c(self):
         obj = lib.view(self, lib.drop_class(self.__class__, _ScalarSCF))
         del obj.with_x2c
+        if self.with_x2c.method == 'zora':
+            obj.converged = False
+            obj.__dict__.pop('_zora_reference', None)
         return obj
 
     def dump_flags(self, verbose=None):
@@ -611,6 +663,9 @@ class _ScalarSCF:
 
     def reset(self, mol=None):
         self.with_x2c.reset(mol)
+        if self.with_x2c.method == 'zora':
+            self.converged = False
+            self._zora_reference = None
         return super().reset(mol)
 
     def get_hcore(self, mol=None):
@@ -659,16 +714,43 @@ class _ScalarSCF:
     x2c = x2c1e = sfx2c = sfx2c1e
 
     def _convert(self, name):
+        if (name == 'to_cpu') == (self.with_x2c.xp is np):
+            return self
         if self.with_x2c.external is not None:
             raise NotImplementedError('convert before setting an external potential')
         obj = getattr(self.undo_x2c(), name)()
-        return scalar_relativistic(obj, **self.with_x2c.settings())
+        settings = self.with_x2c.settings()
+        converted = scalar_relativistic(obj, **settings)
+        if (self.with_x2c.method == 'zora' and self.converged
+                and self._zora_reference is self.with_x2c._zora_settings
+                and settings == self._zora_reference):
+            # Conversion changes the array backend only. Preserve the
+            # settings used for these eigenpairs until the next reset.
+            converted.converged = True
+            converted.with_x2c._zora_settings = settings
+            converted._zora_reference = settings
+        return converted
 
     def to_gpu(self):
         return self._convert('to_gpu')
 
     def to_cpu(self):
         return self._convert('to_cpu')
+
+
+class _ScalarGPUHF1e(_ScalarSCF):
+    """Keep an HF1e solve on device if the generalized solver is unavailable."""
+
+    def eig(self, fock, s, overwrite=False, x=None):
+        from gpu4pyscf.lib import cusolver
+        try:
+            return super().eig(fock, s, overwrite=overwrite, x=x)
+        except cusolver.LinAlgError:
+            if x is not None or overwrite:
+                raise
+            # GPU4PySCF 1.8.1 HF1e skips the orthogonalizer that its usual
+            # SCF kernel supplies. The standard Hermitian solve still works.
+            return super().eig(fock, s, x=self.check_linear_dependency(s))
 
 
 def scalar_relativistic(mf, method='dkh2', potential=None, one_centre=False,
@@ -698,11 +780,68 @@ def scalar_relativistic(mf, method='dkh2', potential=None, one_centre=False,
         raise ValueError('the mean field already has a relativistic Hamiltonian')
     if 'get_hcore' in mf.__dict__ or getattr(mf, 'mm_mol', None) is not None:
         raise ValueError('apply scalar_relativistic before changing the core Hamiltonian')
-    xp = np
+    xp, mixin = np, _ScalarSCF
     if _is_gpu(mf):
         import cupy as xp
+        from gpu4pyscf.scf.rohf import HF1e
+        if isinstance(mf, HF1e):
+            mixin = _ScalarGPUHF1e
     helper = ScalarHelper(mol, method, potential, one_centre, light_speed, grid, xp)
-    return lib.set_class(_ScalarSCF(mf, helper), (_ScalarSCF, mf.__class__))
+    return lib.set_class(mixin(mf, helper), (mixin, mf.__class__))
+
+
+def scaled_zora(mf):
+    """Post-SCF scaled ZORA orbital energies of a converged HF or KS reference.
+
+    Return a dict of NumPy or CuPy arrays with the shape and ordering of
+    ``mf.mo_energy``.  ``small_norm2`` is <i|Q|i>, ``scale`` is its energy
+    factor 1/(1 + <i|Q|i>), ``unscaled`` holds the original eigenvalues and
+    ``mo_energy`` the scaled ones in Eh.  No field of the mean field is changed.
+    For ROHF/ROKS these are the effective canonical orbital energies. For a
+    spinor, both spin components contribute to the same small-component norm.
+
+    This is the scalar single-point prescription of van Lenthe, Ehlers and
+    Baerends, JCP 110, 8943 (1999), Eqs. (5) and (6b). It does not provide
+    a new total energy, density, gradient or correlated energy denominator.
+    """
+    helper = getattr(mf, 'with_x2c', None)
+    if not isinstance(helper, ScalarHelper) or helper.method != 'zora':
+        raise ValueError("scaled_zora needs a scalar_relativistic(mf, 'zora') reference")
+    if (not mf.converged or helper._zora_settings is None
+            or getattr(mf, '_zora_reference', None) is not helper._zora_settings
+            or mf.mo_energy is None or mf.mo_coeff is None):
+        raise ValueError('scaled_zora requires a converged SCF with orbital energies')
+    if helper.mol is not mf.mol:
+        raise ValueError('the ZORA helper and SCF reference use different molecules')
+    xp, nao = helper.xp, mf.mol.nao
+
+    def array(x):
+        if isinstance(x, (list, tuple)):
+            return xp.stack([xp.asarray(block) for block in x])
+        return xp.asarray(x)
+
+    e, coeff = array(mf.mo_energy), array(mf.mo_coeff)
+    spinor = mf.istype('GHF')
+    if (e.ndim not in (1, 2) or (e.ndim == 2 and (e.shape[0] != 2 or spinor))
+            or coeff.shape != e.shape[:-1] + (nao * (2 if spinor else 1), e.shape[-1])):
+        raise ValueError('incompatible orbital energies and coefficients for scaled ZORA')
+    if not xp.isrealobj(e) or not xp.isfinite(e).all():
+        raise ValueError('scaled ZORA needs finite real orbital energies')
+    if spinor:
+        coeff = coeff.reshape(2, nao, -1)
+
+    def diagonal(op):
+        v = xp.einsum('...pi,...pi->...i', coeff.conj(), op @ coeff).real
+        return v.sum(axis=0) if spinor else v
+
+    norm = diagonal(xp.asarray(mf.mol.intor_symmetric('int1e_ovlp')))
+    if not xp.all(abs(norm - 1) < 1.e-7):
+        raise ValueError('ZORA orbitals must be normalized in the AO overlap metric')
+    q = diagonal(helper.zora_norm_matrix())
+    if not xp.all(xp.isfinite(q) & (q >= 0)):
+        raise ValueError('invalid ZORA small-component norm. Check grid and one-centre approximation')
+    scale = 1 / (1 + q)
+    return dict(mo_energy=e * scale, unscaled=e.copy(), small_norm2=q, scale=scale)
 
 
 def contact_density(mf, atoms=None, dm=None, picture_change=True):
