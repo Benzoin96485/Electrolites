@@ -149,3 +149,124 @@ def test_tensors_and_errors():
         ns.simulate('HH', [1, 2], nucleus='C')
     with pytest.raises(ValueError, match='width'):
         ns.simulate('HH', [1, 2]).curve(width=0)
+
+@pytest.mark.parametrize('p', [0., 1e-14, .011, .5, 1.])
+def test_carbon_satellites(p):
+    r = ns.simulate('HC', [0., 80.], {(0, 1): 125.}, frequency=500.,
+                    coupled=['C'], abundance={'C': p}, threshold=0.)
+    lines = np.array([p/2, 1-p, p/2])
+    np.testing.assert_allclose(r.shift*500., np.array([-62.5, 0., 62.5])[lines > 0])
+    np.testing.assert_allclose(r.intensity, lines[lines > 0], atol=0., rtol=2e-15)
+    assert r.groups == [(0,)]
+    np.testing.assert_allclose(r.weights[:, 0], r.intensity)
+
+
+def test_spin_one_and_mixed_site_enrichment():
+    # Every spin-1 spectator contributes shifts -J, 0 and J, or 0 when absent.
+    p, q, j = .7, .15, 31.
+    r = ns.simulate('HNN', [0., 20., 20.], {(0, 1): j, (0, 2): j},
+                    coupled=['N'], equivalent=[(1, 2)], frequency=80.,
+                    abundance={'H': .2, 'N': p, 2: q}, threshold=0.)
+    ref = np.convolve([p/3, 1-2*p/3, p/3], [q/3, 1-2*q/3, q/3])
+    np.testing.assert_allclose(r.shift*r.frequency, j*np.arange(-2, 3), atol=1e-10)
+    np.testing.assert_allclose(r.intensity, .2*ref, atol=1e-14)
+
+
+def test_isotopic_mixture_against_direct_diagonalizations():
+    # Enumerate every spin-bearing subset independently with no composite spins.
+    import itertools
+
+    p = np.array([.24, .9, .57, 1., .15])
+    nu = np.array([1., 1., 1., 1.76, 1.42])*30
+    j = np.array([[0., 7., 7., 11., 3.],
+                  [7., 0., 7., 11., 3.],
+                  [7., 7., 0., 11., 3.],
+                  [11., 11., 11., 0., -9.],
+                  [3., 3., 3., -9., 0.]])
+    f, w = [], []
+    for which in itertools.product([False, True], repeat=5):
+        prob = np.prod(np.where(which, p, 1-p))
+        if prob:
+            ix = np.flatnonzero(which)
+            n = len(ix)
+            x, y = direct(nu[ix], j[np.ix_(ix, ix)], [.5]*n, [0.]*n, range(n))
+            f.extend(x)
+            w.extend(prob*y)
+    s = ns.simulate('H'*5, -nu/30, j, frequency=30., abundance=dict(enumerate(p)),
+                    equivalent=[(0, 1, 2)], threshold=0., merge=1e-6)
+    compare(s, np.array(f), np.array(w), tol=2e-8)
+    np.testing.assert_allclose(s.weights.sum(axis=0), [p[:3].sum(), *p[3:]], atol=1e-13)
+    np.testing.assert_allclose(s.intensity.sum(), p.sum(), atol=2e-14)
+
+
+def test_large_equivalent_group_and_low_abundance():
+    # A signed 64-bit multiplicity would overflow for 80 spin-half nuclei.
+    from math import comb
+
+    n = 80
+    j = {(0, i+1): 10. for i in range(n)}
+    r = ns.simulate('H'+'C'*n, np.zeros(n+1), j, coupled=['C'], frequency=100,
+                    equivalent=[range(1, n+1)], threshold=0.)
+    np.testing.assert_allclose(r.shift*100, 10*(np.arange(n+1)-n/2), atol=1e-12)
+    np.testing.assert_allclose(r.intensity, [comb(n, k)/2**n for k in range(n+1)],
+                               atol=0., rtol=1e-13)
+    choices = ns._composite(1.5, [.037]*50)
+    assert sum((2*f+1)*w for f, w in choices) == pytest.approx(1.)
+    assert sum((2*f+1)*w*f*(f+1) for f, w in choices) == pytest.approx(1.5*2.5*50*.037)
+
+
+def test_zero_and_empty_signals():
+    for kwargs in [dict(abundance={'H': 0.}), dict(threshold=2.)]:
+        r = ns.simulate('HH', [1., 3.], {(0, 1): 20.}, **kwargs)
+        assert r.shift.shape == r.intensity.shape == (0,)
+        assert r.weights.shape == (0, 2)
+        ppm, y = r.curve()
+        assert np.all(np.isfinite(ppm)) and not y.any()
+        with pytest.raises(ValueError, match='shape'):
+            r.curve(shape='box')
+    r = ns.simulate('HHH', [0., 1., 2.], {(0, 1): 9., (1, 2): 5.}, abundance={1: 0.})
+    np.testing.assert_allclose(r.weights, [[0., 0., 1.], [1., 0., 0.]])
+    merged = ns.simulate('HH', [0., 0.], abundance={'H': .1}, threshold=.15)
+    np.testing.assert_allclose(merged.intensity, [.2])
+
+
+@pytest.mark.parametrize('abundance', [{0: np.nan}, {'N': .02}, {0: -1e-8}, {'H': 1.1},
+                                       {1: .1}, [.2], {-1: .25}, {True: .5}, {0: [1]}])
+def test_invalid_abundance(abundance):
+    with pytest.raises(ValueError, match='abundance'):
+        ns.simulate('HC', [0., 1.], abundance=abundance)
+
+
+def test_guard_before_allocating_states(monkeypatch):
+    def fail(*args, **kwargs):
+        pytest.fail('a basis was allocated before checking dimensions')
+
+    monkeypatch.setattr(ns, '_lines', fail)
+    with pytest.raises(ValueError, match='max_states'):
+        ns.simulate('H'*50, np.zeros(50), np.ones((50, 50)))
+    with pytest.raises(ValueError, match='max_block'):
+        ns.simulate('H'*16, np.zeros(16), np.ones((16, 16)))
+    for kw in (dict(reference=1e6), dict(threshold=-1.), dict(max_block=0),
+               dict(max_states=2.5), dict(backend='other'), dict(equivalent=[(.2,)])):
+        with pytest.raises(ValueError):
+            ns.simulate('H', [1.], **kw)
+
+def test_synthetic_ab_archive():
+    import json
+
+    from benchmarks import nmr_ab
+
+    metrics = nmr_ab.compare(json.loads(nmr_ab.DATA.read_text()))
+    assert metrics['position_error_ppm'] < 2e-12
+    assert metrics['intensity_error'] < 2e-14
+    assert (metrics['split'], metrics['isolated']) == (34, 3)
+    assert metrics['orca_half_max_ppm'] < .005
+    assert metrics['orca_full_min_ppm'] > .005
+
+def test_conflicting_couplings_and_multi_character_symbol():
+    for couplings in [{(0, 1): 3., (1, 0): 1.}, {(0, .5): 2.}]:
+        with pytest.raises(ValueError, match='pair'):
+            ns.simulate('HH', [0., 0.], couplings)
+    s = ns.simulate(['H', 'Si'], [0., 0.], {(0, 1): 30.}, coupled='Si',
+                    abundance={'Si': .1}, isotopes={'Si': (29, .5, -1.11)})
+    np.testing.assert_allclose(s.intensity, [.05, .9, .05])

@@ -109,12 +109,15 @@ One UKS case was run on CPU and GPU. The totals agree within 0.024 ppm for value
 | Case | Largest deviation of $Z$ | Largest deviation of the shielding after a common factor |
 |---|---|---|
 | Model, S = 3/2, 20 to 300 K | 5e-7 | 0.5 ppm of 1.6e6 |
-| Model, S = 5/2, 2 to 10 K | 7e-7 | 5 ppm of 2.5e7 |
+| Model, S = 5/2, 2 to 10 K | 7e-7 | 5.2 ppm of 2.5e7 |
 | CH₂, S = 1, 298 K | 5e-7 | 5e-4 ppm of 8e4 |
-| NH₂, S = 1/2, 298 K | 0 | 5e-4 ppm of 4e4 |
+| NH₂, S = 1/2, 298 K | 0 | 5.1e-4 ppm of 4e4 |
 
-These are the printed digits. The common factor is 1 − 1.2e-6 in all four cases. This points
-to the physical constants of ORCA, but the constant was not identified.
+For each case the benchmark reports the least-squares ratio of the calculated spin
+tensor to the ORCA tensor. It is about 1 − (1.2 to 1.3)×10⁻⁶. The column above
+gives the residual after dividing by this factor. No scaling is applied in the
+library. A common prefactor or rounding of the inputs could contribute. The
+comparison does not identify an individual physical constant.
 
 With tensors calculated here, PBE0/def2-TZVP at 298 K, isotropic values in ppm:
 
