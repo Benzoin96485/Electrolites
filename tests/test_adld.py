@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from pyscf import dft, gto, lib, scf
+from pyscf import dft, gto, scf
 
 from electrolites import adld, eda_nocv
 
@@ -33,7 +33,7 @@ def model(mol, version, atm, xc='pbe'):
 def custom_d3(mol, *param):
     """Rational damping with s6, s8, s9, a1, a2, alpha."""
     d = model(mol, 'd3bj', False)
-    new = lib.load_library('libs-dftd3')
+    new = dftd3.libdftd3
     new.dftd3_new_rational_damping.restype = type(d._param)
     err = new.dftd3_new_error()
     try:
@@ -193,6 +193,10 @@ def test_input_errors():
         d3.fragments([[0, 1], [2, 3]])
     with pytest.raises(ValueError, match='atom counts'):
         adld.library_model(molecule(METHANE), model(mol, 'd4', True))
+    invalid = model(mol, 'd3bj', True)
+    invalid.get_dispersion = lambda: {'energy': np.nan}
+    with pytest.raises(RuntimeError, match='nonfinite'):
+        adld.library_model(mol, invalid)
 
 
 def _gpu():
