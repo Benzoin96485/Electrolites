@@ -104,6 +104,9 @@ grids. Notes:
   the response of the SOMF exchange to the nuclear moment is included. This part is not in the
   article, which uses effective charges. Use it for nuclei outside the electron density; for others the
   electrons of atom $K$ would enter without the nucleus $K$.
+- For CAS/RAS roots, [the Kramers operator](M5_KRAMERS_GAUGE.md) contracts
+  the ordered electron pairs with transition 2-RDMs. The determinant limit
+  is checked against `soc='spin-resolved'` here, with the two axes exchanged.
 
 **Zero-field splitting.** For each spin block, $D_{KL}$ is a prefactor times the second derivative of
 the energy with respect to $h_K s_m$ and $h_L s_{-m}$. Prefactors, perturbed densities and coupled
@@ -266,6 +269,7 @@ program, and comparison with experiment.
 - M. R. Pederson, S. N. Khanna, Phys. Rev. B 60, 9566 (1999), [10.1103/PhysRevB.60.9566](https://doi.org/10.1103/PhysRevB.60.9566).
 - S. Sinnecker, F. Neese, J. Phys. Chem. A 110, 12267 (2006), [10.1021/jp0643303](https://doi.org/10.1021/jp0643303): spin–spin term.
 - L. Lang, E. Ravera, G. Parigi, C. Luchinat, F. Neese, J. Phys. Chem. Lett. 11, 8735 (2020),
-  [10.1021/acs.jpclett.0c02462](https://doi.org/10.1021/acs.jpclett.0c02462): hyperfine gauge correction. The
-  supporting information (full Hamiltonian and its derivatives) was not available.
+  [10.1021/acs.jpclett.0c02462](https://doi.org/10.1021/acs.jpclett.0c02462) gives the hyperfine gauge correction.
+  [Supporting information](https://doi.org/10.1021/acs.jpclett.0c02462.s001),
+  Eqs. S3–S8 give the effective-charge Hamiltonian, minimal coupling and field derivatives.
 - S. Koseki, M. W. Schmidt, M. S. Gordon, J. Phys. Chem. 96, 10768 (1992), [10.1021/j100205a033](https://doi.org/10.1021/j100205a033): effective charges.
