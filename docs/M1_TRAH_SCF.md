@@ -293,5 +293,5 @@ of three GPU runs.
 
 The equations above were derived from the energy expression and tested by
 finite differences. The papers were not consulted, so the radius updates,
-micro-iteration targets and preconditioner are our choices. The SmartSCF BFGS
-layer and its AH/NR finalizers were not reproduced.
+micro-iteration targets and preconditioner are our choices. For the separate
+orbital BFGS and AH/NR finalizers, see [SmartSCF](M1_SMARTSCF.md).
