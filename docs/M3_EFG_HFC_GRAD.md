@@ -21,12 +21,12 @@ print(r["drho0"])             # all nuclear derivatives of the N contact density
 
 `efg_grad(mf, atoms=...)` and `hfc_grad(mf, atoms=...)` select one family.
 Each routine returns one dictionary per probe in the given order, or one
-for every atom by default. All arrays are on the host. Their first two
+for every atom by default. All arrays are on the host. By default the first two
 indices are the displaced atom and its Cartesian direction. The final two
 indices of a tensor are Cartesian components in the laboratory frame.
 All atom indices start at zero.
 
-| Key | Shape per probe | Units |
+| Key | Default shape per probe | Units |
 |---|---|---|
 | `dV`, `dV_el`, `dV_nuc` | (natm, 3, 3, 3) | EFG atomic units per bohr |
 | `drho0`, `drho_spin` | (natm, 3) | bohr⁻⁴ |
@@ -37,6 +37,58 @@ All atom indices start at zero.
 It can enter [Mössbauer analysis](M3_MOSSBAUER.md) when the calibration
 matches the reference and the contact operator. Finite nuclear volume,
 picture change and empirical isomer shifts require separate treatment.
+
+## Selected displacement directions
+
+Set `directions` to the derivative of the nuclear positions (bohr) with
+respect to a chosen parameter. This can be one array of shape `(natm, 3)`
+or a stack of shape `(n, natm, 3)`. For example, to move the two H atoms
+in the example above in opposite directions along the y axis, use
+
+```python
+import numpy as np
+
+u = np.array([[0., 0., 0.], [0., 1., 0.], [0., -1., 0.]])
+mode = efg_hfc.gradients(mf, atoms=[0], directions=u)[0]
+print(mode["dA_iso"][0])      # MHz per unit amplitude
+print(mode["dV"][0])          # (3, 3) in a.u. per unit amplitude
+np.testing.assert_allclose(mode["dV"][0], r["dV"][1, 1] - r["dV"][2, 1],
+                           atol=1.e-8, rtol=0)
+```
+
+This option is available on `gradients`, `efg_grad`, `hfc_grad` and
+`mossbauer.gradients`. A leading mode axis of length `n` replaces the
+atom and Cartesian displacement axes, including for a single input.
+All other axes are unchanged. The caller supplies the displacement
+amplitude and any mass weighting. Reversing a mode reverses the result.
+The `atoms` argument continues to select the probe sites only.
+
+The solver rescales nonzero input rows by their largest component for a
+rank test. The right singular vectors with singular values above
+$\epsilon_{\rm mach}\,\max(n,3N)\,\sigma_{\max}$ span the independent
+directions. For each, contract **both** the overlap and explicit Fock
+derivatives before solving the coupled orbital equations. Include the
+occupied block of the orbital derivative in the induced potential.
+Project the explicit AO, probe and nuclear terms onto the same directions.
+The final transformation restores the input order and amplitudes.
+Proportional inputs reuse a solve, and zero displacements have zero
+response. `response_residual` refers to the orthonormal directions.
+
+This reduces the number of coupled right-hand sides when only a few
+displacements matter. Construction of the Cartesian Fock derivatives,
+the underlying grid and cavity contributions, and the derivative
+one-electron integrals still carries the full atom cost. Omitting
+`directions` preserves the full Cartesian calculation.
+
+The [mode tests](../tests/test_hyperfine_modes.py) compare arbitrary
+combinations with the Cartesian arrays and check a solvated UKS
+displacement against four independent reoptimizations. They also rotate
+an isolated UHF molecule. For an antisymmetric rotation generator $W$
+the derivative of a tensor $T$ in laboratory axes is $WT-TW$. Contact
+densities and isotropic couplings are invariant. Further checks include
+one-electron and completely occupied orbital spaces, a redundant stack
+spanning more than one block, and input vectors differing in amplitude
+by twelve orders of magnitude.
 
 ## Reference and scope
 
@@ -353,6 +405,7 @@ install Electrolites. The GPU checks used CuPy and GPU4PySCF 1.8.1 on an A100.
 python -m pytest -q tests/test_efg_hfc_grad.py
 python -m pytest -q tests/test_efg_hfc_pcm.py
 python -m pytest -q tests/test_efg_hfc_grad_gpu.py
+python -m pytest -q tests/test_hyperfine_modes.py tests/test_hyperfine_modes_gpu.py
 python benchmarks/efg_hfc_grad.py
 python benchmarks/efg_hfc_grad.py --fe
 python benchmarks/efg_hfc_grad.py --fe --cosmo --grid-level 1 --pcm-order 17

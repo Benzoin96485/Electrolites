@@ -225,7 +225,7 @@ def hfc(mf, atoms=None, dm=None, g_factors=None, verbose=None):
 
 
 def gradients(mf, atoms=None, *, g_factors=None, grid_response=True, tol=1e-10,
-              max_cycle=80):
+              max_cycle=80, directions=None):
     """Analytic Cartesian nuclear derivatives of EFG and FC/SD hyperfine tensors.
 
     Requires converged all-electron molecular RHF/RKS or UHF/UKS in vacuum
@@ -233,7 +233,11 @@ def gradients(mf, atoms=None, *, g_factors=None, grid_response=True, tol=1e-10,
     operator includes the molecular electrons and nuclei only.
     For an unrestricted state with mol.spin > 0, both observables share the
     coupled orbital response. Other states return EFG and contact density only.
-    `atoms` selects probe nuclei in return order. Every atom is displaced.
+    `atoms` selects probe nuclei in return order. By default every atom
+    is displaced along each Cartesian axis. Optional `directions` specifies
+    one (natm, 3) displacement or a stack (n, natm, 3) in bohr per mode
+    unit. The orbital equations are projected onto the span of these
+    directions before solution. The input amplitudes are preserved.
     `g_factors` uses the same isotope convention as `hfc`. By default the
     XC grid follows the atoms, including the derivative of its weights.
     The solvent cavity always follows the molecule.
@@ -244,22 +248,24 @@ def gradients(mf, atoms=None, *, g_factors=None, grid_response=True, tol=1e-10,
     hyperfine couplings, `dA`, `dA_iso`, `dA_dip` (MHz/bohr), `drho_spin`
     (bohr^-4), `isotope`, `g_N` and `prefactor` (MHz bohr^3). Host arrays
     start with (displaced atom, xyz), followed by (3, 3) for tensors.
+    With `directions`, a single mode axis of length n replaces the two
+    displacement axes, even for n=1. Derivatives are per mode unit.
     A PCM result includes a `solvent` dict with the method, dielectric,
     surface, Lebedev order and equilibrium flag. No spin-orbit terms.
     See docs/M3_EFG_HFC_GRAD.md.
     """
     from ._efg_hfc_grad import derivatives
-    return derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, 'both')
+    return derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, 'both', directions)
 
 
-def efg_grad(mf, atoms=None, *, grid_response=True, tol=1e-10, max_cycle=80):
+def efg_grad(mf, atoms=None, *, grid_response=True, tol=1e-10, max_cycle=80, directions=None):
     """EFG and contact-density derivatives only. See `gradients`."""
     from ._efg_hfc_grad import derivatives
-    return derivatives(mf, atoms, None, grid_response, tol, max_cycle, 'efg')
+    return derivatives(mf, atoms, None, grid_response, tol, max_cycle, 'efg', directions)
 
 
 def hfc_grad(mf, atoms=None, *, g_factors=None, grid_response=True, tol=1e-10,
-             max_cycle=80):
+             max_cycle=80, directions=None):
     """FC and SD derivatives only for open-shell UHF/UKS. See `gradients`."""
     from ._efg_hfc_grad import derivatives
-    return derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, 'hfc')
+    return derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, 'hfc', directions)

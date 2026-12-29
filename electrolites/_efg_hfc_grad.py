@@ -6,7 +6,7 @@ from numbers import Integral
 import numpy as np
 from pyscf.gto.mole import NUC_MOD_OF, NUC_POINT
 
-from ._nuclear_response import _nuclear, _origin
+from ._nuclear_response import _coupled, _forces, _nuclear, _origin
 from ._polar_response import _orbitals
 from ._population import host
 from .efg_hfc import _hyperfine_site
@@ -41,7 +41,28 @@ def _explicit(mol, dm):
     return -2*out
 
 
-def _electronic(mol, k, dm, orbitals, coeff, mo1, xp):
+def _directions(value, natm):
+    """Orthonormal span and reconstruction for Cartesian displacements.
+
+    Normalize rows independently before estimating rank so the choice of
+    units for one mode cannot eliminate another from the block solve.
+    """
+    if value is None:
+        return None, None
+    d = host(value)
+    if d.ndim == 2:
+        d = d[None]
+    if (d.ndim != 3 or d.shape[1:] != (natm, 3) or not len(d)
+            or d.dtype.kind not in 'iuf' or not np.isfinite(d).all()):
+        raise ValueError('directions must be real finite (natm, 3) or (n, natm, 3) displacements')
+    flat = d.astype(float, copy=False).reshape(len(d), -1)
+    scale = np.max(abs(flat), axis=1, keepdims=True)
+    _, s, axes = np.linalg.svd(flat/np.where(scale == 0, 1., scale), full_matrices=False)
+    axes = axes[s > s[0]*max(flat.shape)*np.finfo(float).eps]
+    return axes.reshape(len(axes), natm, 3), flat @ axes.T
+
+
+def _electronic(mol, k, dm, orbitals, coeff, mo1, xp, axes):
     """Explicit and relaxed derivatives of M, separately for each spin."""
     with mol.with_rinv_origin(mol.atom_coord(k)), mol.with_rinv_zeta(0.):
         grad = _explicit(mol, dm)
@@ -51,6 +72,8 @@ def _electronic(mol, k, dm, orbitals, coeff, mo1, xp):
         grad[:, k] = -grad.sum(axis=1)
         q = mol.intor('int1e_ipiprinv', comp=9)
         q += mol.intor('int1e_iprinvip', comp=9)
+    if axes is not None:
+        grad = np.einsum('pax,saxij->spij', axes, grad)
     q = xp.asarray(q + q.swapaxes(-1, -2))
     co, _, _, _, fac = orbitals
     for s, (o, c, dc) in enumerate(zip(co, coeff, mo1)):
@@ -59,8 +82,9 @@ def _electronic(mol, k, dm, orbitals, coeff, mo1, xp):
         # in MO space on GPU. Contract the response without forming dD.
         if xp is not np:
             op = c.T @ op
-        response = dc.reshape(3*mol.natm, -1) @ op.reshape(9, -1).T
-        grad[s] += 2*fac*host(response).reshape(mol.natm, 3, 3, 3)
+        count = 3*mol.natm if axes is None else len(axes)
+        response = dc.reshape(count, -1) @ op.reshape(9, -1).T
+        grad[s] += 2*fac*host(response).reshape(grad[s].shape)
     return .5*(grad + grad.swapaxes(-1, -2))
 
 
@@ -195,7 +219,33 @@ def _equilibrium_pcm(mf, bare, xp):
     return bare.PCM(pcm)
 
 
-def _response(mf, xp, dm, kind, moving, tol, max_cycle):
+def _mode_response(mf, orbitals, coeff, occ, ei, ds, h1, xp, tol, max_cycle, axes):
+    """Project the metric and Fock derivatives before the coupled solve."""
+    slices = mf.mol.aoslice_by_atom()[:, 2:]
+    residual = 0.
+    rotations = [[] for _ in coeff]
+    for start in range(0, len(axes), 12):
+        directions = xp.asarray(axes[start:start+12])
+        oo, rhs = [], []
+        for c, w, e, f in zip(coeff, occ, ei, h1):
+            metric = xp.zeros((len(directions), e.size, e.size))
+            block = xp.zeros((len(directions), c.shape[1], e.size))
+            for a, (p, q) in enumerate(slices):
+                overlap, forces = _forces(ds, f[a], c, w, e, p, q, xp)
+                metric += xp.tensordot(directions[:, a], overlap, axes=1)
+                block += xp.tensordot(directions[:, a], forces, axes=1)
+            oo.append(metric)
+            rhs.append(block[:, w == 0])
+        u, _, err = _coupled(mf, orbitals, rhs, xp, tol, max_cycle, oo=oo)
+        residual = max(residual, err)
+        for i, (c, w, e) in enumerate(zip(coeff, occ, ei)):
+            dc = xp.empty((len(directions), c.shape[1], e.size))
+            dc[:, w > 0], dc[:, w == 0] = oo[i], u[i]
+            rotations[i].append(c @ dc if xp is np else dc)
+    return [xp.concatenate(rows) for rows in rotations], residual
+
+
+def _response(mf, xp, dm, kind, moving, tol, max_cycle, axes):
     """One nuclear response for all probe nuclei and both observables."""
     orbitals = _orbitals(mf, xp)
     c, occ, energy = xp.asarray(mf.mo_coeff), host(mf.mo_occ), xp.asarray(mf.mo_energy)
@@ -212,7 +262,10 @@ def _response(mf, xp, dm, kind, moving, tol, max_cycle):
                 left = o[p:q].T @ ds[:, p:q] @ o
                 u = -.5*(left + left.swapaxes(-1, -2))
                 blocks.append(o @ u if xp is np else u)
-            mo1.append(xp.stack(blocks))
+            response = xp.stack(blocks)
+            if axes is not None:
+                response = xp.tensordot(xp.asarray(axes), response, axes=([1, 2], [0, 1]))
+            mo1.append(response)
         return orbitals, c, mo1, 0.
     driver = mf.Hessian()
     if kind != 'HF':
@@ -226,13 +279,16 @@ def _response(mf, xp, dm, kind, moving, tol, max_cycle):
     if moving and xp is np:
         _moving_grid(mf, kind, dm, h1)
     ei = [e[w > 0] for e, w in zip(energy, occ)]
+    if axes is not None:
+        mo1, residual = _mode_response(mf, orbitals, c, occ, ei, ds, h1, xp, tol, max_cycle, axes)
+        return orbitals, c, mo1, residual
     mo1, _, residual = _nuclear(mf, orbitals, c, occ, ei, ds, h1, xp, tol, max_cycle)
     # The shared solver stores nuclear response on the host. Transfer it
     # once, outside the loop over probe sites.
     return orbitals, c, [xp.asarray(m) for m in mo1], residual
 
 
-def derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, properties):
+def derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, properties, directions=None):
     pcm = getattr(mf, 'with_solvent', None)
     if pcm is not None and (type(pcm).__name__ != 'PCM' or not hasattr(mf, 'undo_solvent')):
         raise NotImplementedError('only equilibrium PCM solvent derivatives are supported')
@@ -244,6 +300,7 @@ def derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, properties)
         raise NotImplementedError('requires point nuclei, no applied field and consistent J/K')
     if not isinstance(grid_response, (bool, np.bool_)):
         raise ValueError('grid_response must be boolean')
+    axes, weights = _directions(directions, mol.natm)
     if atoms is None:
         atoms = range(mol.natm)
     sites = list(atoms)
@@ -263,17 +320,21 @@ def derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, properties)
     dm = host(mf.make_rdm1()).reshape(-1, mol.nao, mol.nao)
     moving = bool(grid_response and kind != 'HF')
     residual = 0.
-    if mol.natm > 1:
+    constant = mol.natm == 1 or (axes is not None and not len(axes))
+    if not constant:
         with _origin(mol):
-            orbitals, c, mo1, residual = _response(mf, xp, dm, kind, moving, tol, max_cycle)
+            orbitals, c, mo1, residual = _response(mf, xp, dm, kind, moving, tol, max_cycle, axes)
     eye = np.eye(3)
     out = []
     for k in sites:
         k = int(k)
-        if mol.natm == 1:
-            grad = np.zeros((len(dm), 1, 3, 3, 3))
+        if constant:
+            shape = (1, 3) if axes is None else (len(weights),)
+            grad = np.zeros((len(dm), *shape, 3, 3))
         else:
-            grad = _electronic(mol, k, dm, orbitals, c, mo1, xp)
+            grad = _electronic(mol, k, dm, orbitals, c, mo1, xp, axes)
+            if axes is not None:
+                grad = np.einsum('np,spij->snij', weights, grad)
         result = dict(atom=k, symbol=mol.atom_pure_symbol(k), response_residual=residual,
                       grid_response=moving, backend='cpu' if xp is np else 'gpu')
         if pcm is not None:
@@ -285,6 +346,8 @@ def derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, properties)
             trace = np.trace(total, axis1=-2, axis2=-1)
             el = eye*trace[..., None, None]/3 - total
             nuc = _nuclear_efg(mol, k)
+            if axes is not None:
+                nuc = np.einsum('np,pax,axij->nij', weights, axes, nuc, optimize=True)
             result.update(dV=el+nuc, dV_el=el, dV_nuc=nuc, drho0=-trace/(4*np.pi))
         if hyperfine and properties != 'efg':
             iso, g_n, fac = _hyperfine_site(mol, k, g_factors)

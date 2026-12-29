@@ -260,11 +260,16 @@ def analyze(mf, atoms=None, *, dm=None, geometry=None, calibration=None, isotope
 
 
 def gradients(mf, atoms=None, *, geometry=None, calibration=None, isotope=FE57, spin=None,
-              extrapolate='warn', sign_tol=1.e-6, grid_response=True, tol=1.e-10, max_cycle=80):
+              extrapolate='warn', sign_tol=1.e-6, grid_response=True, tol=1.e-10, max_cycle=80,
+              directions=None):
     """Analytic Cartesian 57Fe response of a converged point-nucleus HF/KS state.
 
     Returns each analyze() row augmented by nuclear derivatives with leading
-    shape (natm, 3), per bohr. atoms selects Fe probes only. There is one
+    shape (natm, 3), per bohr. With directions of shape (natm, 3) or
+    (n, natm, 3) in bohr per mode unit, return a leading mode axis of
+    length n (including n=1) and derivatives per unit. The orbital
+    equations are projected before solution. See efg_hfc.gradients.
+    atoms selects Fe probes only. There is one
     coupled response for all probes and observables. Keep the calibration,
     spin expectation and experimental reference fixed. A PCM surface
     follows the nuclei with equilibrium electronic response. grid_response
@@ -283,7 +288,7 @@ def gradients(mf, atoms=None, *, geometry=None, calibration=None, isotope=FE57, 
     sign_tol = _sign_tolerance(sign_tol)
     values = analyze(mf, sites, geometry=geometry, calibration=calibration, isotope=isotope,
                      spin=spin, extrapolate=extrapolate)
-    kwargs = dict(grid_response=grid_response, tol=tol, max_cycle=max_cycle)
+    kwargs = dict(grid_response=grid_response, tol=tol, max_cycle=max_cycle, directions=directions)
     if spin is None:
         response = efg_hfc.efg_grad(mf, sites, **kwargs)
     else:
