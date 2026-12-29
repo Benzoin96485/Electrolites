@@ -1,0 +1,365 @@
+{
+  "tests": {
+    "S58 BP86 CP(PPP) DEF2-TZVPP": {
+      "mean": {
+        "lower": 4.833258,
+        "upper": 4.9286915,
+        "excluded": true
+      }
+    },
+    "S58 TPSS CP(PPP) DEF2-TZVPP": {
+      "mean": {
+        "lower": 0.398668625,
+        "upper": 0.489481125,
+        "excluded": true
+      }
+    },
+    "S58 B3LYP5 CP(PPP) DEF2-TZVPP": {
+      "mean": {
+        "lower": -0.034755875,
+        "upper": 0.050265625,
+        "excluded": false
+      }
+    },
+    "S58 B2PLYP CP(PPP) DEF2-TZVPP": {
+      "mean": {
+        "lower": 1.570184107142857,
+        "upper": 1.6707883928571428,
+        "excluded": true
+      }
+    },
+    "S58 BP86 NR/recontracted TZVP": {
+      "mean": {
+        "lower": -0.47028805555555553,
+        "upper": -0.3294936111111111,
+        "excluded": true
+      }
+    },
+    "S58 B3LYP5 NR/recontracted TZVP": {
+      "mean": {
+        "lower": -0.06944361111111111,
+        "upper": 0.06952861111111111,
+        "excluded": false
+      }
+    },
+    "S58 TPSS NR/recontracted TZVP": {
+      "mean": {
+        "lower": -0.06732125,
+        "upper": 0.07255508333333334,
+        "excluded": false
+      }
+    },
+    "S58 TPSSH NR/recontracted TZVP": {
+      "mean": {
+        "lower": -0.07074916666666667,
+        "upper": 0.07163416666666667,
+        "excluded": false
+      }
+    },
+    "S58 B2PLYP NR/recontracted TZVP": {
+      "mean": {
+        "lower": -0.06928333333333334,
+        "upper": 0.07116,
+        "excluded": false
+      }
+    },
+    "S59 BP86 CP(PPP) TZVP": {
+      "mean": {
+        "lower": -0.05476644736842105,
+        "upper": 0.03986618421052632,
+        "excluded": false
+      }
+    },
+    "S59 BP86 TZVP TZVP": {
+      "mean": {
+        "lower": -0.03912328947368421,
+        "upper": 0.03894407894736842,
+        "excluded": false
+      }
+    },
+    "S59 BP86 ZORA-TZVP TZVP": {
+      "mean": {
+        "lower": -0.04061697368421053,
+        "upper": 0.04845881578947368,
+        "excluded": false
+      }
+    },
+    "S59 B3LYP5 CP(PPP) TZVP": {
+      "mean": {
+        "lower": -0.0387846052631579,
+        "upper": 0.04441065789473684,
+        "excluded": false
+      }
+    },
+    "S59 B3LYP5 TZVP TZVP": {
+      "mean": {
+        "lower": -0.03913986842105263,
+        "upper": 0.039260657894736845,
+        "excluded": false
+      }
+    },
+    "S59 B3LYP5 ZORA-TZVP TZVP": {
+      "mean": {
+        "lower": -0.047433552631578946,
+        "upper": 0.040411184210526314,
+        "excluded": false
+      }
+    },
+    "S59 TPSS CP(PPP) TZVP": {
+      "mean": {
+        "lower": -0.04378934210526316,
+        "upper": 0.04477328947368421,
+        "excluded": false
+      }
+    },
+    "S59 TPSS TZVP TZVP": {
+      "mean": {
+        "lower": -0.038498026315789476,
+        "upper": 0.040550394736842105,
+        "excluded": false
+      }
+    },
+    "S59 TPSS ZORA-TZVP TZVP": {
+      "mean": {
+        "lower": -0.039225657894736844,
+        "upper": 0.03995697368421053,
+        "excluded": false
+      }
+    },
+    "S59 TPSSH CP(PPP) TZVP": {
+      "mean": {
+        "lower": -0.042084078947368424,
+        "upper": 0.04441118421052632,
+        "excluded": false
+      }
+    },
+    "S59 TPSSH TZVP TZVP": {
+      "mean": {
+        "lower": -0.03875776315789474,
+        "upper": 0.04062171052631579,
+        "excluded": false
+      }
+    },
+    "S59 TPSSH ZORA-TZVP TZVP": {
+      "mean": {
+        "lower": -0.04043618421052632,
+        "upper": 0.04008118421052632,
+        "excluded": false
+      }
+    },
+    "S59 B2PLYP CP(PPP) TZVP": {
+      "mean": {
+        "lower": -0.04796464285714286,
+        "upper": 0.050049642857142855,
+        "excluded": false
+      }
+    },
+    "S59 B2PLYP TZVP TZVP": {
+      "mean": {
+        "lower": -0.05199980769230769,
+        "upper": 0.04910480769230769,
+        "excluded": false
+      }
+    },
+    "S59 B2PLYP ZORA-TZVP TZVP": {
+      "mean": {
+        "lower": -0.05216964285714286,
+        "upper": 0.04868321428571429,
+        "excluded": false
+      }
+    },
+    "S60 B3LYP5 CP(PPP) TZVP fe2cl4 fe3poro2": {
+      "mean": {
+        "lower": -0.013566447368421053,
+        "upper": 0.010468815789473684,
+        "excluded": false
+      },
+      "moment": {
+        "lower": -0.010001334210526316,
+        "upper": 0.006566625,
+        "excluded": false
+      }
+    },
+    "S60 B3LYP5 CP(PPP) TZVP fe2cl4 fe4mac": {
+      "mean": {
+        "lower": -0.016129736842105263,
+        "upper": 0.006127631578947368,
+        "excluded": false
+      },
+      "moment": {
+        "lower": -0.014359994736842106,
+        "upper": -0.0005789842105263158,
+        "excluded": true
+      }
+    },
+    "S60 B3LYP5 CP(PPP) TZVP fe3poro2 fe4mac": {
+      "mean": {
+        "lower": -0.013062236842105264,
+        "upper": 0.0061625,
+        "excluded": false
+      },
+      "moment": {
+        "lower": -0.009224363157894737,
+        "upper": -0.002300151315789474,
+        "excluded": true
+      }
+    },
+    "S60 B3LYP5 ZORA-TZVP TZVP fe2cl4 fe3poro2": {
+      "mean": {
+        "lower": -0.01593421052631579,
+        "upper": 0.04492263157894737,
+        "excluded": false
+      },
+      "moment": {
+        "lower": 0.11325646710526316,
+        "upper": 0.13740742131578948,
+        "excluded": true
+      }
+    },
+    "S60 B3LYP5 ZORA-TZVP TZVP fe2cl4 fe4mac": {
+      "mean": {
+        "lower": -0.03563421052631579,
+        "upper": 0.02509315789473684,
+        "excluded": false
+      },
+      "moment": {
+        "lower": 0.6689923210526316,
+        "upper": 0.6900150484210527,
+        "excluded": true
+      }
+    },
+    "S60 B3LYP5 ZORA-TZVP TZVP fe3poro2 fe4mac": {
+      "mean": {
+        "lower": -0.047746315789473685,
+        "upper": 0.008216842105263158,
+        "excluded": false
+      },
+      "moment": {
+        "lower": 0.5485936536842105,
+        "upper": 0.5597529642105263,
+        "excluded": true
+      }
+    },
+    "S60 TPSSH CP(PPP) TZVP fe2cl4 fe3poro2": {
+      "mean": {
+        "lower": -0.007601578947368421,
+        "upper": 0.021139473684210527,
+        "excluded": false
+      },
+      "moment": {
+        "lower": -0.005962419736842106,
+        "upper": 0.00886107947368421,
+        "excluded": false
+      }
+    },
+    "S60 TPSSH CP(PPP) TZVP fe2cl4 fe4mac": {
+      "mean": {
+        "lower": -0.02222684210526316,
+        "upper": 0.0064078947368421055,
+        "excluded": false
+      },
+      "moment": {
+        "lower": -0.013423122763157895,
+        "upper": 0.00013007934210526316,
+        "excluded": false
+      }
+    },
+    "S60 TPSSH CP(PPP) TZVP fe3poro2 fe4mac": {
+      "mean": {
+        "lower": -0.026615263157894736,
+        "upper": -0.0027321052631578946,
+        "excluded": true
+      },
+      "moment": {
+        "lower": -0.010445271184210526,
+        "upper": -0.005685459078947368,
+        "excluded": true
+      }
+    },
+    "S60 TPSSH ZORA-TZVP TZVP fe2cl4 fe3poro2": {
+      "mean": {
+        "lower": -0.008682368421052631,
+        "upper": 0.009143421052631578,
+        "excluded": false
+      },
+      "moment": {
+        "lower": -0.007838304605263158,
+        "upper": 0.008378296710526315,
+        "excluded": false
+      }
+    },
+    "S60 TPSSH ZORA-TZVP TZVP fe2cl4 fe4mac": {
+      "mean": {
+        "lower": -0.018460526315789472,
+        "upper": -0.0007321052631578947,
+        "excluded": true
+      },
+      "moment": {
+        "lower": -0.015685947763157893,
+        "upper": -0.00026121355263157895,
+        "excluded": true
+      }
+    },
+    "S60 TPSSH ZORA-TZVP TZVP fe3poro2 fe4mac": {
+      "mean": {
+        "lower": -0.016307105263157894,
+        "upper": -0.0033560526315789476,
+        "excluded": true
+      },
+      "moment": {
+        "lower": -0.011215468421052631,
+        "upper": -0.005261183157894737,
+        "excluded": true
+      }
+    },
+    "S60 TPSS TZVP TZVP fe2cl4 fe3poro2": {
+      "mean": {
+        "lower": -0.007579545454545454,
+        "upper": 0.005957272727272727,
+        "excluded": false
+      },
+      "moment": {
+        "lower": -0.004124849505928853,
+        "upper": 0.006820448122529644,
+        "excluded": false
+      }
+    },
+    "S60 TPSS TZVP TZVP fe2cl4 fe4mac": {
+      "mean": {
+        "lower": -0.010752045454545455,
+        "upper": 0.0026861363636363636,
+        "excluded": false
+      },
+      "moment": {
+        "lower": -0.006750229743083004,
+        "upper": 0.0037270672924901186,
+        "excluded": false
+      }
+    },
+    "S60 TPSS TZVP TZVP fe3poro2 fe4mac": {
+      "mean": {
+        "lower": -0.007868181818181818,
+        "upper": 0.0014245454545454546,
+        "excluded": false
+      },
+      "moment": {
+        "lower": -0.005145916106719367,
+        "upper": -0.0005875026679841897,
+        "excluded": true
+      }
+    }
+  },
+  "compatible_fe4": {
+    "S60 B3LYP5 CP(PPP) TZVP": [
+      "fe4poro"
+    ],
+    "S60 B3LYP5 ZORA-TZVP TZVP": [],
+    "S60 TPSSH CP(PPP) TZVP": [
+      "fe4poro"
+    ],
+    "S60 TPSSH ZORA-TZVP TZVP": [
+      "fe4poro"
+    ],
+    "S60 TPSS TZVP TZVP": []
+  }
+}

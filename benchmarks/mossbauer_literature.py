@@ -41,7 +41,7 @@ def table1(text):
     return data
 
 
-def read_tables(pages):
+def read_tables(pages, *, as_strings=False):
     """S35–S57, keeping all measured values, including the anomalous ones."""
     tables = {}
     aliases = {'feno605': 'feno6', 'fesme2': 'fesme'}
@@ -71,7 +71,7 @@ def read_tables(pages):
                     continue
                 if name in table:
                     raise ValueError(f'duplicate SI entry {name} on S{i}')
-                table[name] = (float(rho), float(shift))
+                table[name] = (rho, shift) if as_strings else (float(rho), float(shift))
     if len(tables) != 39:
         raise ValueError(f'expected 39 SI series, found {len(tables)}')
     return tables
@@ -87,6 +87,7 @@ def solve(values, center):
 
 def audit(tables, published):
     """Refit measured rows. Check every native-series value and printed coefficient."""
+    checked = 0
     for key, raw in tables.items():
         geom, method, fe, lig = key
         if fe == 'NR/recontracted':
@@ -133,10 +134,15 @@ def audit(tables, published):
                                 np.column_stack((reg.density, reg.shift)))
         np.testing.assert_allclose(solve(rows, center),
                                    [cal.alpha, cal.beta, reg.r2, reg.residual_sd], atol=1.e-10)
+        checked += 1
         if geom == 'TPSS' and lig == 'TZVP':
             paper = mb.romelt(method, fe_basis=fe, source='table1')
             diff = abs(cal.predict(reg.density)-paper.predict(reg.density))
             print('  largest shift change using Table 1', diff.max(), 'mm/s')
+    if len(published) != 15 or checked != 24:
+        raise ValueError('expected 15 printed relations and 24 nonrelativistic fits')
+    print(f'Checked {len(published)} Table 1 rows, {len(tables)} SI series '
+          f'and {checked} native refits.')
 
 
 def main():
