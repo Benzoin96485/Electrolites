@@ -288,6 +288,9 @@ register('cas_srdft', 'cas_srdft',
              'state-specific and state-averaged energies and nuclear gradients.')
 register('ct_mcpdft', 'ct_mcpdft',
          doc='[H11, M4] Complex-translated MC-PDFT energies and linearized CI energies.')
+register('ct_mcpdft_grad', 'ct_mcpdft_grad',
+         doc='[H11, M4] Nuclear gradients, relaxed densities and dipoles of '
+             'isolated ctLDA, ctPBE and ctPBE0 roots on CPU or GPU.')
 register('fic_nevpt', 'fic_nevpt',
          doc='[H06, M5] FIC-NEVPT3, 4(SD) and higher SD orders with normalized '
              'expectations and frozen-reference one-electron derivatives')

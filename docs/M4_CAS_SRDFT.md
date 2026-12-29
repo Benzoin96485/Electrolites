@@ -325,7 +325,10 @@ of ethylene agree like the state energies.
 
 ## Limits
 
-* Nuclear gradients require variational CAS-srDFT with optimized orbitals.
+* [ct-MC-PDFT response](M4_CT_MCPDFT_GRADIENTS.md) covers isolated roots
+  of a CASSCF reference, including individual roots of fixed-weight
+  averages. CI-ct and real translated gradients remain open.
+* Short-range gradients require variational CAS-srDFT with optimized orbitals.
   For a state average, only the fixed-weight functional is supported.
   The raw `sr.mc` holds a linearized Hamiltonian. Use the gradient method
   on `sr` itself. Linear response, NEVPT2 and solvent remain outside scope.
@@ -375,5 +378,7 @@ exchange follow Helmich-Paris et al. The preprints of Paziani et al.
 ([1711.03882](https://arxiv.org/abs/1711.03882)) were used for the correlation energy
 and the spin density. The functional was compared with both articles of Goll et al.
 The on-top density, the ratio $R$ and both translations were compared with Li Manni et
-al. and Rodrigues et al. The working equations for complex $\zeta$ in the supporting
-information of the latter were not available. The continuation is tested numerically instead.
+al. and Rodrigues et al. We checked the continuation to complex $\zeta$ against
+[Eqs. (S3)–(S15) of the supporting information](https://doi.org/10.1021/acs.jpca.3c05663.s001).
+The [partial derivative checks](M4_CT_MCPDFT_GRADIENTS.md#independent-scalar-and-real-spin-limits)
+include a high-precision reference for both sides of $R=1$.

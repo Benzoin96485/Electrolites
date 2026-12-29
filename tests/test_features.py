@@ -125,6 +125,7 @@ drivers = {
     'symmetry': 'PetiteList', 'triplet_grad': 'analyze', 'eom_ccsd2': 'PairedRoots',
     'ailft': 'ailft', 'ailft_shells': 'two_shell', 'ailft_three': 'three_shell',
     'ac0': 'analyze',
+    'ct_mcpdft_grad': 'response',
     'cas_srdft': 'CASsrDFT', 'ct_mcpdft': 'energy',
     'fic_nevpt': 'fic_nevpt', 'smartscf': 'kernel',
     'dcdcas': 'dcdcas2', 'dcdcas_grad': 'response',
