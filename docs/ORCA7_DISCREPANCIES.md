@@ -3094,6 +3094,22 @@ The internal cause is undetermined. Replay with
 `python -m benchmarks.magnetic_pc` and
 `python -m benchmarks.magnetic_pc_sandhoefer`.
 
+### The spin-dipolar difference persists in nuclear derivatives
+
+The [displacement test](M6_MAGNETIC_PC_GRAD.md#verification)
+uses the preceding component selection rules without readjustment on
+[64 additional ORCA 7.0.0 calculations](../benchmarks/data/magnetic_pc_grad_orca7.json).
+On CLi₃¹⁴⁺ the maximum DKH2 symmetric traceless difference for the
+specified direction is 0.007425, 0.007466 and 0.007469 bohr⁻⁴ at
+successively halved steps. Extrapolating the two finest five-point
+formulas gives 0.007469 bohr⁻⁴, against 1.19e−7 for the isotropic part.
+The independent Pauli derivative agrees with the analytic full tensor
+within 2.1e−9 bohr⁻⁴. Using the AO-transposed spin-dipole term together
+with the earlier triangular selection reproduces the printed derivative
+to 1.42e−7 bohr⁻⁴. The X2C discrepancy of 3.90e−5 bohr⁻⁴ is explained to
+5.5e−8 by triangular selection alone. These are finite differences of
+printed static tensors. No ORCA analytic HFC gradient is assumed.
+
 ## Water PBE0 SmartSCF after rejected Newton steps
 
 In the ORCA 7.0.0 DefGrid3 RKS calculation, two rejected NR proposals

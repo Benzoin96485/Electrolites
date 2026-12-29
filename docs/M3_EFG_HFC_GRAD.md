@@ -6,6 +6,11 @@ nuclear coordinates. The probe follows the selected nucleus. A single
 CPHF or CPKS calculation supplies the orbital response for all requested
 nuclei, including both the charge and spin observables of an open shell.
 
+For [scalar-relativistic spin tensors](M6_MAGNETIC_PC_GRAD.md) call
+`hfc_grad` with a `scalar_relativistic` reference. That path includes
+finite nuclei and an independent magnetization model. The point-nucleus
+derivation below covers the original nonrelativistic path.
+
 ```python
 from electrolites import efg_hfc
 from pyscf import gto, scf

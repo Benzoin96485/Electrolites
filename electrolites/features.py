@@ -231,6 +231,9 @@ register('dfueom', 'dfueom',
          doc='[G09, M2/M3] DF-UCCSD IP/EA left and right vectors and Dyson orbitals, '
              'spin-conserving EE left and right vectors, absorption and transition densities, '
              'and paired spin-flip EE roots on UHF and high-spin ROHF')
+register('ueom_sf_density', 'ueom_sf_density',
+         doc='[G09, G15] Spin-flip EOM-CCSD state densities, spin transition '
+             'orbitals and same-sector interstate absorption')
 register('cvs', 'cvs',
          doc='[G09, M3] CVS-EOM-IP and EE with selected core holes on RHF, UHF and '
              'high-spin ROHF, including spin-conserving absorption')
@@ -367,6 +370,9 @@ register('uadc_population', 'uadc_population',
 register('uadc_cvs', 'uadc_cvs',
          doc='[G12] Molecular CVS-IP-UADC(2), Dyson orbitals and spin-resolved '
              'XPS for UHF references (uadc_cvs.CVSIP)')
+register('uadc_xas', 'uadc_xas',
+         doc='[G06, G12] CVS-EE-UADC(2) with selected core holes, transition '
+             'densities and polarized XAS on UHF (uadc_xas.CVSEE)')
 register('kmp2', 'kmp2_gpu',
          doc='[X4] k-point RMP2 on the GPU from the GDF cderi '
              '(kmp2_gpu.kernel)')
@@ -568,7 +574,8 @@ register('magnetic_pc', 'magnetic_pc',
 register('efg_hfc', 'efg_hfc',
          doc='[I02, M1/M3] Electric field gradients, contact densities, Fermi-contact '
              'and spin-dipolar hyperfine tensors with analytic HF and KS nuclear '
-             'derivatives in vacuum and equilibrium PCM, including selected displacements')
+             'derivatives in vacuum and equilibrium PCM. Scalar DKH, X2C and ZORA '
+             'spin hyperfine derivatives in vacuum, including selected displacements')
 
 register('broken_symmetry', 'broken_symmetry',
          doc='[roadmap M1-5] broken-symmetry exchange couplings: fragment '

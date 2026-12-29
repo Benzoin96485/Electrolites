@@ -175,8 +175,10 @@ host memory. The intermediates and at least one full sigma application
 must still fit the device. Returned vectors and initial guesses need
 host memory. Large groups can increase both costs.
 
-Spin-flip transition densities, strengths, gradients, response
-properties and spin–orbit mixing lie outside this implementation.
+Use [spin-flip property analysis](M3_UEOM_SF_DENSITY.md) for unrelaxed
+target densities, spin transition orbitals and transition moments between
+targets in one spin sector. Gradients, orbital relaxation and spin–orbit
+mixing remain outside this implementation.
 The [ORCA 7 EOM chapter](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/eom.html)
 does not document an equivalent spin-flip EOM-CCSD solver.
 [ORCA's collinear SF-TDA](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/tddft.html)
