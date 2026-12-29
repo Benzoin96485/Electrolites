@@ -90,7 +90,7 @@ translation and dipole charge defects are reported before symmetrization.
 Any above $2\times10^{-5}$ in the corresponding atomic units aborts the
 calculation. No translation correction is applied. The tests include a
 rotated linear ion, isotope substitution and a shared orbital solve.
-Rigid-body projection uses the SVD in [anharmonic](../electrolites/anharmonic.py)
+Rigid-body projection uses the [mass-weighted SVD](../electrolites/_harmonic_modes.py)
 to obtain five or six external degrees of freedom. The squared norms of
 the mass-normalized mode dipole derivatives are multiplied by 974.880127
 to give km/mol. The method treats integer occupations on a smooth branch.

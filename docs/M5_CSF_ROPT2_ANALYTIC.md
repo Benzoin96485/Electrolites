@@ -59,7 +59,7 @@ The density contribution to element $pq$ is
 
 $$
  2(pq|rs)(a_{I,\ell(s)}-a_{I,\ell(r)})
- -[(pr|sq)+(ps|rq)](b_{I,\ell(s)}-b_{I,\ell(r)}).
+ -[(pr|sq)+(ps|rq)] (b_{I,\ell(s)}-b_{I,\ell(r)}).
 $$
 
 For nuclear displacement $x$ let $L=C^T\langle\chi|\chi^{[x]}\rangle C$.

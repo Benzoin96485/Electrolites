@@ -298,7 +298,7 @@ the actual determinant list. This includes the exchange between two
 open-shell assignments of the same occupation. Signed one-electron
 links survive even when the Hamiltonian coupling vanishes. They are
 reused for every state and transition density. The algorithm uses
-the [selected-CI](../electrolites/selected_ci.py) bit operations and
+the [shared determinant](../electrolites/_determinant_bits.py) bit operations and
 thread pool with multiword occupation strings.
 
 Rows are processed in slabs of complete occupations, normally up to

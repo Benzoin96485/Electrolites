@@ -68,9 +68,11 @@ density fitting, frozen orbitals, solvents, ECPs, X2C and unrestricted
 references are outside this scope. Moving quadrature requires the native
 atomic grid metadata. Discrete changes of pruning are not differentiated.
 
-For restricted CPU TDA with [LR-C-PCM](M3_TDA_CPCM.md) use
-`tda_hessian.gradient(td, state)` for either spin sector. That path
-supports RHF, LDA, GGA and global hybrids.
+For restricted TDA with [LR-C-PCM](M3_TDA_CPCM.md), use
+`tda_hessian.gradient(td, state)` for either spin sector on CPU or GPU.
+That path includes [range-separated hybrids and kinetic-energy-density
+meta-GGAs](M3_TDA_HESSIAN_XC.md) with the required XC derivatives.
+It requires zero de-excitation amplitudes.
 
 The code checks SCF and requested-root convergence, dimensions, real X
 and Y, the metric 2(‖X‖² − ‖Y‖²) = 1 and the triplet response equations.

@@ -1,0 +1,62 @@
+# ORCA 7 roadmap release with reference checks
+
+This release starts from `719c99d`. It applies the reviewed work from
+`codex/roadmap-independent` at `92c7aba` and the required components of
+`integration/roadmap-wave1` at `79581c4`. The two development histories
+also contain models whose equations or data still need review. This
+selection keeps those histories intact. When continuing an older branch,
+compare its changed files against `main` before merging. Commit ancestry
+alone cannot identify the selected changes.
+
+The [roadmap](Electrolites_Next_Development_Plan.md) tracks the individual
+rows. The [ORCA comparison](ORCA7_COMPARISON_ORCA_ONLY.md) lists supported
+references and limitations. A checked formula, a numerical match to ORCA
+and a reproduction of an experiment are separate claims.
+
+## Method boundaries
+
+| Area | Included and tested | Limits |
+|---|---|---|
+| SCF and scalar relativity | [TRAH](M1_TRAH_SCF.md), [single-CSF ROHF](M1_CSF_ROHF.md), [ZORA model potential](M6_DKH_ZORA.md) | TRAH is opt-in. A converged orbital gradient can still correspond to a saddle point. ORCA's fitted ZORA model densities are unpublished. |
+| DFT and semiempirical methods | [Skala](M6_SKALA.md), [analytic DFT](M6_ADFT.md), [NDO](M6_NDO.md), [NDDO](M6_NDDO.md), [xTB interfaces](M6_XTB.md) and [native GFN](M6_GFN.md) | Model weights, xTB parameters and external executables require separate installation. The method guides give the tested versions. |
+| Single-reference correlation | [MP5](M5_MP5.md), [iterative CCSDTQ](M5_CCSDTQ.md) and the [external MRCC interface](M6_MRCC.md) | CCSDTQ is an energy solver for small systems. External MRCC requires a separate program. The selected-ci extra installs the compiler for the determinant kernels. |
+| Open-shell perturbation theory | [CSF-ROPT2](M5_CSF_ROPT2.md) with internal CISD by default, or [projected CEPA(0)](M5_CSF_CEPA0.md) | The spin-adapted projected equations use zero diagonal shifts. They do not reproduce all ORCA `DoCEPA` results. |
+| Local correlation | [Local EOM](M3_LOCAL_EOM.md), [multi-level IP/EA](M5_MULTILEVEL_EOM.md), [local STEOM](M3_LOCAL_STEOM.md), [DLPNO-NEVPT2](M5_DLPNO_NEVPT2.md) | Check pair domains, frozen orbitals, root character and convergence. Full-space and truncated models have different validation tests. |
+| Multireference methods | [AC0D](M4_AC0.md), [NEVPT2 densities](M4_NEVPT2_DENSITY.md), [uncontracted MRCI](M5_MRCI.md), [MR-EOM](M5_MR_EOM.md), [DFT/MRCI](M5_DFT_MRCI.md) | RE-PT2 accepts one closed-shell determinant. The general multireference extension awaits the [2009 formulation](https://doi.org/10.1016/j.chemphys.2008.10.004). |
+| Excited states | [TDA Hessians](M3_TDA_HESSIAN.md), [core excitation and ionization derivatives](M3_CVS_GRAD.md), [degenerate clusters](M3_EOM_DEGENERATE.md), [CAS/RAS X-ray transitions](M4_CAS_XRAY_VALIDATION.md) | Track the root or subspace at every displacement. The X-ray calculations use explicit energy and population conventions. No empirical absorption-edge correction is assumed. |
+| Electric and magnetic response | [Velocity gauges](M3_VELOCITY_RESPONSE.md), [hyperfine and EFG derivatives](M3_EFG_HFC_GRAD.md), [Kramers gauge term](M5_KRAMERS_GAUGE.md), [anisotropy](M3_ANISO.md) and [relaxation](M3_MAGRELAX.md) | The electron-pair gauge term is optional. The relaxation model uses harmonic modes, linear spin–phonon coupling and a secular approximation. |
+| Iron spectra and atomic populations | [Mössbauer calibration](M3_MOSSBAUER_WATER.md), [spectrum derivatives](M3_MOSSBAUER_GRAD.md), [heavy-atom Hirshfeld](M3_HIRSHFELD_HEAVY.md) and [MBIS](M3_MBIS_ECP.md) | Check calibration family, basis, PCM, electronic state and auxiliary Coulomb fit. The 109 Hirshfeld profiles cover atomic numbers 1–105 and 109–112. |
+| Fragment analysis | [Double-hybrid EDA](M3_EDA_DH.md), [RI-MP2 in a PCM field](M3_SOLVENT_CORR.md), [D3/D4 atomic dispersion](M3_ADLD.md) | The reaction field is the SCF reference field. The scope excludes CCSD solvent response and nonlocal or orbital-pair atomic dispersion. |
+
+## Reproducing the checks
+
+Run from the repository root. Set `TMPDIR` and `PYSCF_TMPDIR` to the
+same writable scratch directory. The compiled tests use the
+`selected-ci` extra. The following commands exercise small independent
+controls. Some tests require an actual CUDA device.
+
+```bash
+export PYTHONPATH="$PWD"
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+python -m pytest -q -rs tests/test_trah.py tests/test_csf_rohf.py tests/test_csf_cepa0.py
+python -m pytest -q -rs tests/test_mrci.py tests/test_dlpno_nevpt2.py tests/test_ops.py
+python -m pytest -q -rs tests/test_mp5.py tests/test_ccsdtq.py tests/test_ccsdtq_gpu.py
+python -m pytest -q -rs tests/test_adld.py tests/test_eda_dh.py tests/test_solvent_corr.py
+python -m pytest -q -rs tests/test_aniso.py tests/test_magrelax.py tests/test_cas_xray.py
+python tests/test_qdpt.py
+python tests/test_features.py
+```
+
+Run standalone scripts separately. Some older tests execute on import
+and exit the interpreter. Collecting those files in a single pytest call
+can end a run before the other tests start. For fourth derivatives of
+the exchange-correlation functional, use the matching CPU Libxc described
+in [the TDA Hessian guide](M3_TDA_HESSIAN_XC.md). Run the CUDA controls
+with the corresponding GPU4PySCF libraries.
+
+The [discrepancy log](ORCA7_DISCREPANCIES.md) gives numerical evidence
+and distinguishes program output, manual conventions and printed tables.
+For example, the [CoH₂ analysis](M3_ANISO.md) separates the operator
+expansion from the final conversion of the reported coefficients. The
+[Fe Kβ comparison](M4_CAS_XRAY_VALIDATION.md) reproduces the effect of
+changing initial populations with the very same lines.

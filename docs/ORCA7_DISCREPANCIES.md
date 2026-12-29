@@ -1453,6 +1453,16 @@ python -m benchmarks.rohf_cis_orca --ranges controls > ranges.json
 
 ## Singlet CIS and TDA Hessians
 
+The [extended set of 104 ORCA jobs](M3_TDA_HESSIAN_XC.md#orca-700-controls)
+also covers CAM-B3LYP, ωB97X, TPSS, TPSSh and M11. For H₂O/def2-SVP,
+the analytic singlet O-y curvature differs from the derivative of ORCA's
+own gradients by 0.026–0.279 Eh/bohr² with DefGrid3. Changing the step
+from 0.004 to 0.001 bohr changes that derivative by less than 2.4e−5.
+After matching the grids the M11 values are 0.700933 and 0.420310,
+respectively. Root fingerprints and central energies agree. This issue
+persists with the tested range separation and kinetic-energy-density
+terms. The triplet controls used numerical differentiation.
+
 **Assessment.** In the ORCA 7.0.0 Linux AVX2 build, analytic `Freq`
 gave inconsistent singlet curvatures for the cases below. The evidence
 supports a defect in the tested analytic path. Independent ORCA gradient
@@ -2226,6 +2236,11 @@ the linked document. Unless stated, the internal cause in ORCA is unknown.
 | [ct-MC-PDFT with CI](M4_CAS_SRDFT.md) | CI-ctPBE and CI-ctPBE0 differ by up to 6 and 13 mEh. | A missing derivative with respect to the on-top density reproduces the difference. |
 | [Short-range PBE](M4_CAS_SRDFT.md) | Energies differ from ours by about 0.02 mEh. | Probably the rounded b = 0.21951 printed in the original articles. We use the PBE constants. |
 | [IH-FSMR](M3_STEOM.md) | Frozen-core N₂ is about 1 mEh too low. | Our values are those printed by Meissner. Origin in ORCA unknown. |
+| [CSF-ROHF and ROHF gradients](M1_CSF_ROHF.md) | Seven of 20 analytic gradients are off by 4e-4 to 4e-3 Eh/Bohr. High-spin ROHF is affected too. | Finite differences of ORCA energies and `NumGrad` agree with ours. Omitting off-diagonal Fock elements within a shell from the energy-weighted density reproduces the ORCA numbers. |
+| [TRAH](M1_TRAH_SCF.md) | For FeO and CoF₂ the solver stopped at saddle points. | Our Hessian of the ORCA orbitals has a negative eigenvalue. Lower minima exist. |
+| [ZORA model potential](M6_DKH_ZORA.md) | HBr total energies differ by 0.19 Eh, the proton affinity by 0.007 eV. | ORCA uses other, unpublished densities. The exchange factor of about 1.32 is inferred. |
+| [CoH₂ and MnH₂ Stevens factors](M3_ANISO.md) | ORCA 7 prints squared conversion factors of 3.75 for rank 5, order ±3 and 107.25 for rank 7, order ±7 when present. | The orthogonal tensor expansion reproduces the Hamiltonian. Ladder matrices and finite differences give 8.75 and 53.625. The printed coefficients follow the printed factors. |
+| [Fe Kβ initial populations](M4_CAS_XRAY_VALIDATION.md) | Two choices of initial hole populations shift the spectrum centroid by 3.392102 eV. | Reweighting the ORCA lines reproduces the shift to 9.58e−7 eV. This is a population convention. Numerical inconsistencies in a separate SI table cannot identify a solver error. |
 
 The same work found errors in reference codes: missing long-range exchange
 in the restricted `gen_response(hermi=2)` of GPU4PySCF 1.8.1, mixing of
@@ -2233,3 +2248,1153 @@ doubly occupied or empty active orbitals with inactive ones in the orbital
 canonicalization of PySCF SC-NEVPT2, and a missing Coulomb response in the
 unrestricted couplings of pyscf-properties. The linked documents and tests
 give the controls.
+
+## GFN0-xTB solvent gradients
+
+**Assessment.** On the test below, an energy derivative disagrees with
+the gradient printed by the external xtb 6.8.0 used by ORCA 7.0.0. The
+standalone program returns the same gradient. This localizes the observation
+to the shared external path. It does not establish a defect in ORCA's
+native GFN1 or GFN2 implementation or identify a particular missing term.
+
+Water (Å), `! GFN0-xTB ALPB(water) EnGrad` and `%xtb Accuracy 0.01 end`:
+
+```text
+* xyz 0 1
+O 0 0 0
+H .961 0 .015
+H -.251 .927 -.06
+*
+```
+
+Displace the first H along x, keeping the other eight coordinates fixed.
+The columns give the reported gradient $g$ and $(E(+h)-E(-h))/(2h)-g$
+in Eh/Bohr. Repeat without a solvent and with `DDCOSMO(water)`. This
+keyword invokes the legacy `--cosmo`, which xtb documents as nonvariational.
+
+| method | g | h = 0.004 Bohr | 0.002 | 0.001 |
+|---|---:|---:|---:|---:|
+| GFN0 gas | −0.002484826 | −5.43e-6 | −1.36e-6 | −3.39e-7 |
+| GFN0 ALPB | −0.010935451 | +3.7040e-3 | +3.7083e-3 | +3.7094e-3 |
+| GFN0 COSMO | −0.003508080 | −2.8070e-4 | −2.7658e-4 | −2.7555e-4 |
+| GFN2 gas | +0.000826034 | −5.22e-6 | −1.30e-6 | −3.29e-7 |
+| GFN2 ALPB | −0.002035880 | −5.23e-6 | −1.30e-6 | −3.25e-7 |
+| GFN2 COSMO | −0.001498184 | −5.21e-6 | −1.24e-6 | −2.36e-7 |
+
+Halving the step reduces the gas and GFN2/ALPB residuals about fourfold,
+as expected for a centered derivative. The two GFN0 solvent residuals
+persist. The GFN0 ALPB output also identifies the solvent parameters as
+GFN-FF. The [external interface](M6_XTB.md) therefore offers explicit energy
+differences for GFN0 in solution and legacy COSMO. The reported gradients
+remain in the [numerical records](../benchmarks/data/xtb_orca7.json),
+alongside all displaced energies and the standalone `xtb_h1_x` controls.
+Recreate them with [the driver](../benchmarks/xtb_orca.py) and replay
+`tests/test_xtb.py::test_reference_displaced_gradient` without either executable.
+
+The [native GFN0 ALPB solver](M6_GFN0_ALPB.md) includes both direct
+and charge-response terms. For the same water component its analytic
+derivative is −0.007225730833 Eh/Bohr. An independent five-point
+difference of external energies gives −0.007225731249. Across 173
+successful molecular controls the explicit P16 term, its response
+through the band energy and half the analogous hydrogen-bond response
+account for the external gradient defect within 7.01e−11 Eh/Bohr.
+Ten independent external energy derivatives agree with the native
+gradients within 6.50e−9 Eh/Bohr. The isolated-ion energy convention
+also differs. A direct charge solution may be stationary with negative
+curvature, as for H₂ in water (−0.0786533 Eh/e²). Check
+`charge_stability()` separately from the derivative test.
+
+At GFN level 0, ORCA 7.0.0 forwards `DDCOSMO(water)` to
+`otool_xtb --cosmo WATER`. The [version 6.8.0 dispatch and solvent
+controls](M6_GFN0_COSMO.md) identify this as a P16 Born model with
+different solvent tables. The corresponding native GFN0 option is
+`model="xtb-cosmo"`. On the water component the printed gradient
+is −0.003508079921 Eh/Bohr, the native derivative −0.003783288843
+and a five-point external energy derivative −0.003783288333.
+The explicit and charge-response terms of P16 account for the
+gradient difference within 7.02e−11 Eh/Bohr in 191 molecules.
+This evidence concerns level 0, with a different implementation
+from GFN1/2 or the domain-decomposition COSMO method in ddX.
+
+## CSF-ROPT2 internal roots and zero closed shells
+
+[The fixed-orbital comparison](M5_CSF_ROPT2.md#checks-and-orca-700-evidence)
+includes HCN with spin path `+-++`. Two triplets have reference weights
+0.465176 and 0.453064. At `CISDThresh` 0.40 or 0.45 ORCA 7.0.0 selects
+the latter, with a correction of +0.03984799646 Eh. At 0.46 it returns
+−0.05209727350 Eh, the maximum-weight root. A separate CASCI spectrum
+identifies both roots. The external contributions differ by at most
+4.2e-12 Eh. Electrolites applies the manual's maximum-weight criterion
+at all three thresholds.
+
+Two H₃ tests with no doubly occupied orbital aborted in `TMatrix::CopyBlock`
+before producing a PT result, despite an exit status of zero. See the
+[27 controls](../benchmarks/data/csf_ropt2_orca7.json) and
+[replay instructions](M5_CSF_ROPT2.md#regenerating-the-comparison).
+
+### Internal CEPA(0) under an exchange of singly occupied orbitals
+
+In two open-shell singlets, exchanging the two singly occupied orbitals
+leaves the reference invariant up to a phase. ORCA 7.0.0 changes the
+`DoCEPA` correction by 66.12 μEh in LiH and 34.07 μEh in H₄ after the
+exchange and tight reoptimization. The unshifted projected linear
+equations change by less than 0.00076 μEh with those same orbitals.
+The eight external classes agree within 5.81e−11 Eh under the exchange.
+
+For 27 one- or two-dimensional blocks a direct quadratic form using the
+stored lower LDLᵀ factors reproduces the printed internal corrections
+within 1.61e−12 Eh. This is a numerical signature. The underlying code
+path and the ordering of larger blocks are unknown. Electrolites solves
+the projected linear equations. See [derivation and replay](M5_CSF_CEPA0.md).
+
+### Displaced CSF-ROPT2 references
+
+The [137 gradient controls](M5_CSF_ROPT2_GRADIENT.md) separate two
+effects. In HNO the O y derivative shifts from −0.0057526652 to
++0.0029223734 Eh/bohr on adding only `ConvCheckMode 0` to VeryTightSCF.
+The maximum displaced orbital gradient drops from 3.15e−4 to
+9.55e−8 Eh. Check convergence at every displacement.
+
+In CH a transverse displacement can move to a different CSF. Both
+sides of a 0.005 bohr step do so. Even though they match each
+other after rotation, their `DoCEPA` corrections give a spurious
+derivative near −0.118 Eh/bohr. A fixed ordering for the resulting
+seven-dimensional complement reproduces 12 transverse and 16 angular
+corrections using the stored factors, within 7.14e−13 Eh. At constant
+bond length the SCF spread is below 1e−12 Eh, versus 1.18e−3 Eh in
+`DoCEPA`. A change of initial orbital signs reverted during SCF.
+The same complement ordering failed on three other systems. See the
+[azimuth and sign tests](M5_CSF_ROPT2_GRADIENT.md#a-transverse-displacement-can-change-the-csf-in-ch)
+for the limits on inferring a specific implementation.
+
+### A CISD root change can dominate a numerical derivative
+
+For [HCN with competing internal roots](M5_CSF_ROPT2_ROOTS.md),
+changing only `CISDThresh` from 0.400 to 0.464 preserves the
+ORCA 7.0.0 energy at the center. It changes the reported C z
+derivative from +0.133774100 to −9.113015998 Eh/bohr. Only the
+positive displacement changes from root 4 to root 0. Twice halving
+the step approximately doubles the magnitude each time. At 0.000625
+bohr both sides again follow root 4. The derivative recovers a
+finite value near +0.13377. Independent diagonalizations recover
+smooth branches at fixed indices. At 0.464300 both programs change
+state under the change from exact to fitted integrals. This last
+effect is common selection sensitivity. Check the weight and overlap
+at each displacement, including components inferred by translation.
+
+## RHF IP/EA Dyson orbital exports
+
+Among [16 ORCA 7.0.0 direct IP runs](M3_LOCAL_EOM_PAIR_DYSON.md#frozen-core-direct-ip-failure)
+on water and HF, freezing a core orbital and enabling `DoDyson`
+together leads to a BLAS dimension error in four cases. All three
+energies are unchanged from the paired calculation without Dyson
+orbitals. ORCA returns process status 0 but reports an MDCI error
+and writes no Dyson file. The other twelve jobs end normally.
+
+In a [separate twelve-input comparison](M3_LOCAL_EOM_PAIR_DYSON.md#an-extra-reference-mo-in-successful-exports),
+two export tools agree within 5e−13 on the AO coefficients in 33 root
+files. For symmetric water the mirror parities of the changed column
+in the frozen RI second IP and EA roots are −0.331154 and +0.337056.
+Subtracting the original HOMO or LUMO restores +1 and −1 and gives
+direction overlaps of 0.999607 and 0.999979. Direct all-electron IP
+also needs a change of occupied frame in this diagnostic. The intended
+normalization and storage convention remain open. None of these
+adjustments is applied to computed Dyson amplitudes.
+
+## UHF DLPNO IP-EOM Dyson orbitals with frozen core
+
+For NH₂/def2-SVP, compare the same three alpha and three beta Dyson exports
+from ORCA 7.0.0 with all electrons or a frozen N 1s. Project them onto
+ORCA's own localized orbitals, including the frozen orbital. The normalized
+direction overlaps are 0.000425–0.670962. Inserting a zero for the frozen
+core before the active coefficients raises all six to at least 0.9999968.
+The [projections and controls](M3_LOCAL_EOM.md#nh₂def2-svp-ip-and-orca-700)
+support an indexing offset in this export. The adjustment is a diagnostic
+on the saved data only.
+
+An independent change in energies tracks the PNO cutoff. At `TCutPNO=1e-12`,
+6597 of 8062 amplitudes are optimized. At zero, 8061 remain and the
+reported UMP2 truncation correction vanishes. Energy comparisons must
+distinguish these spaces. The water EA test in the same report illustrates
+how changing the number of requested roots can change the selected states.
+
+## Analytic DFT and RI-RPA@ADFT
+
+In ten ORCA 7.0.0 calculations the RI-RPA reference energy exceeds
+four-center HF evaluated at the same exported orbitals by the printed
+ADFT Coulomb energy to within 3.69 × 10⁻¹⁰ Eh. On water this term is
+46.531196744 Eh. In five displacement tests the analytic ORCA gradients
+also disagree with central differences of the reported ORCA energies.
+Differencing `E − J` instead gives the independent RI-RPA derivatives
+within 3.2 × 10⁻⁷ Eh/bohr. This is a diagnostic for those data.
+The calculation in Electrolites evaluates its own HF reference directly.
+
+[The separate tests](M6_ADFT.md#observed-orca-700-differences) include
+the unscaled X-alpha control, element-dependent exchange potentials,
+a nine-field check of the third derivative, and instructions to replay
+[the numerical archive](../benchmarks/data/adft_orca7.json).
+
+In the [static Raman controls](M6_ADFT_RAMAN.md#numerical-frequencies-and-cp-scf-sensitivity)
+the H₂ transverse polarizability derivative changes from 4.35730004
+to 4.35113853 bohr² when ORCA's `Z_Tol` is set to $10^{-10}$.
+The analytic value is 4.35114015. This is consistent with sensitivity
+to the response convergence criterion.
+
+The [static first hyperpolarizability](M6_ADFT_RAMAN.md#finite-fields-and-a-separate-static-hyperpolarizability-discrepancy)
+shows different behavior. At this tighter tolerance ORCA gives −46.256786
+a.u. for NH₂ βzzz. Its own energy and polarizability differences give
+−45.866290 and −45.866293 a.u., and the analytic result is −45.866301.
+In six systems all 162 Cartesian polarizability differences match the
+analytic tensor within $1.51\times10^{-5}$ a.u. Direct ORCA output
+for the three permutations of βxyy differs by as much as 0.006171
+a.u. on H₂O⁺ and 0.004969 on NH₂. Smooth static energy derivatives
+should commute. The origin of the discrepancy remains undetermined.
+
+In a separate [TD-ADFT calculation](M6_ADFT_EXCITATION.md), matching
+the occupied window brings 400 excitation energies within 4.37 × 10⁻¹⁰
+Eh over 100 geometries. All four ground-state gradients agree with
+ORCA's own fourth-order differences within 6.55 × 10⁻¹⁰ Eh/bohr.
+All 20 excited-state checks disagree by 0.152–0.355 Eh/bohr. For
+H₂O⁺, the second atom's z component is −0.42113957 Eh/bohr and the
+finite difference is −0.06708888 Eh/bohr. The smallest separation
+from the next root is 0.06331 Eh. The discrepancy persists with a
+full occupied space and with TDA. The reported excited-state total
+includes the excitation energy. The evidence excludes a simple
+extra ground-state Coulomb term for these derivatives.
+The [independent analytical derivatives](M6_ADFT_EXCITATION.md#analytical-derivative-validation-and-omission-control)
+agree with the same ORCA energy differences within 6.56 × 10⁻⁹
+Eh/bohr. Omitting three explicit fitted-exchange terms in postprocessing
+reduces the largest Cartesian discrepancies per state to 0.000382–0.0225
+Eh/bohr. This comparison still leaves a residual.
+
+## External MRCC launch and integral export
+
+[Replaying 22 missing-program controls](M6_MRCC.md#orca-700-interface-diagnostics)
+shows status zero, normal termination and a final energy of 0 Eh even
+though the MRCC process failed to launch (`res=32512`). The files
+already written by ORCA allow two independent checks.
+
+- The control record for the manual's `CCSD(T)_L` keyword matches
+  the `CISD` control in all 21 fields on H₄/STO-3G.
+- Contracting `fort.55` back to the occupied determinant reproduces
+  all-electron RHF to 7.2 × 10⁻¹⁴ Eh. Freezing one orbital gives
+  −0.393658572029 Eh on H₂O/STO-3G and −4.200612635193 Eh on
+  HF/cc-pVDZ **relative to RHF**. The core and one-electron terms
+  agree. Applying an extra unit offset to the first pair of indices
+  in the all-electron ERIs explains all 120 and 5227 signed in-range
+  comparisons respectively. The remaining indices cannot be recovered
+  by this comparison.
+
+[The numerical records](../benchmarks/data/mrcc_orca7.npz) concern ORCA's
+external interface. No external correlated energy is inferred from them.
+
+## Skala grid sensitivity and helper compatibility
+
+For H₂O/def2-SVP with ORCA 7.0.0 DefGrid2, the H1 x gradient differs
+from centered energy differences by 2.13, 4.32 and 8.66 × 10⁻⁴ Eh/bohr
+at 0.004, 0.002 and 0.001 bohr. The negative and positive displacements
+retain 12,749 and 12,748 points. Setting `WeightCut 0` gives 12,781
+points on both sides and reduces the three errors below 6.4 × 10⁻⁶.
+[The 56 controls](M6_SKALA.md#orca-700-controls) localize a discontinuity
+to the interval where the count changes. DefGrid3 does not improve
+consistently. The evidence concerns the sampled quadrature, with no
+general conclusion about the derivative formula.
+
+The same report records the tested AVX2 helper's failure with standalone
+CPU LibTorch 2.14.1 and successful convergence with 2.12.0 on identical
+input. Reject energies from failed `otool_skala` calls even when a final
+energy line is present.
+
+## Skala displaced SCFs in numerical frequencies
+
+[Eight frequency jobs and twelve independent gradients](M6_SKALA_ORCA_HESSIAN.md)
+isolate a separate effect on H₂O and NH₂. With ORCA 7.0.0, DefGrid2 and
+0.002 bohr displacements, restarting the negative H(1)x points from
+saved orbitals stops after three cycles. The density changes still
+exceed the printed 1e−7 threshold under the default energy-based test.
+The H(1)xx dipole derivatives differ from those of independent EnGrad
+jobs by −0.01707348 and −0.01414102 e. Changing only the convergence
+check to `%scf ConvCheckMode 0 end` reduces the differences to
++7.681e−6 and −2.134e−5 e. Reprojecting the archived tensors matches
+ORCA within 0.0003 cm⁻¹ and 0.000005 km/mol. These controls indicate
+SCF path sensitivity. They give no evidence for a projection error.
+
+[Eight further Skala jobs](M6_SKALA_CUBIC.md#orca-700-requests) cover
+the same two molecules. Four Hyperpol requests stopped before the SCF
+with exit status 25. Four Freq or NumFreq Raman jobs converged the SCF,
+then failed an exchange-kernel check in PROPINT with process status zero.
+The latter produced no normal termination marker, Hessian or Raman table.
+The [replay](../benchmarks/skala_orca_cubic.py) checks these conditions.
+Neither group supplies a reference value for third derivatives. The
+independent Skala calculations also show angular grid sensitivity for
+the high-frequency NH₂ Raman activity through grid level 6.
+
+## MR-EOM singles and SXD amplitudes
+
+[The stage comparisons](M5_MR_EOM.md#validation-and-limitations) include
+41 completed runs and six failures at the first iterative T residual
+of H₃ and H₄. ORCA reports incompatible BLAS dimensions in these
+one-virtual examples. CCPT completes on the same references.
+[Active perturbative singles](M5_MR_EOM.md#a-perturbative-singles-convention)
+also require distinguishing an EKT expression in the paper from the
+additional contribution observed in ORCA 7.0.0.
+
+Across three H₅ geometries, using the reported SXD amplitudes in the
+independent final transformation reduces discrepancies of 72–337 μEh
+to less than 0.32 μEh. At the shared T† input, an independent
+1,024-state calculation reproduces the residual to 2 × 10⁻¹¹ Eh.
+[The sign enumeration and rounding bounds](M5_MR_EOM.md#distinguishing-the-h5-sxd-residual-from-final-diagonalization)
+exclude both effects alone as explanations. An additional approximation
+or different equation convention remains possible.
+
+For CAS(1,1), [subtracting a quadratic SXD term](M5_MR_EOM_SXD.md)
+brings the largest error in 60 additional final energies below
+2 × 10⁻¹⁰ Eh. All 770 printed amplitude magnitudes agree within
+rounding. The CCPT comparison with unchanged amplitudes isolates a
+contribution to the Hamiltonian itself. The direct Fock calculation
+agrees with the unmodified KM equations and independently recovers
+this residual at the alternative solution. The compatible convention
+is optional. These results alone do not establish a defect in ORCA.
+
+The [12-orbital state-averaged H₆ control](M5_MR_EOM.md#larger-unselected-spaces)
+gives T-CC roots within 4.1 × 10⁻¹⁰ Eh. With an initial SXD norm
+squared of 0.026552268 in both calculations, the first residuals
+are 0.023501698 in ORCA and 0.023870362 with the KM default. The final
+SXD-CC root difference reaches 515.307 μEh. For SXD-CCPT
+the 16 printed amplitude magnitudes and CAS roots agree to print
+precision while the third root in the enlarged space differs by
+77.315 μEh.
+
+An [independently enumerated subset of the quadratic
+contractions](M5_MR_EOM_WICK.md#which-term-changed) accounts for both
+differences. Removing it recovers the initial CC residual, the
+iterative spectrum within 1.19 nEh and the CCPT spectrum within 0.6 nEh.
+At U, averaging the active exchange block across the transformation
+reduces a further 74.879 μEh difference to 0.49 nEh at CCPT. The
+amplitudes at U are unchanged by that average. These are empirical
+options. The public origin of the subtraction remains unresolved.
+
+In [twelve more single-virtual references](M5_MR_EOM_WICK.md#the-single-virtual-control-and-numerical-convergence)
+both iterative SXD and U stop at the first T residual with incompatible
+BLAS dimensions. Activating SingularPT in SXD preserves all twelve
+failures. Enlarging the basis of one H to give two virtuals removes
+all these BLAS errors, though several iterations then fail to converge.
+The [H₈ continuation](M5_MR_EOM_WICK.md) investigates an independent
+root-existence issue. It cannot explain a BLAS failure.
+
+The [mixed-double check](M5_MR_EOM.md#mixed-doubles-and-the-order-of-the-occupied-indices)
+on three H₅ examples distinguishes two readings of the supplement.
+It addresses the perturbative inputs. In a separate
+[LiH orbital selection test](M5_MR_EOM.md#selection-controls)
+the ORCA 30% cutoff keeps only one member of a degenerate π pair.
+Keeping either component by hand reproduces the printed roots to
+3 × 10⁻¹⁰ Eh. Electrolites retains the entire group at that boundary.
+The two selection conventions give different correlated spaces.
+
+## MR-EOM CAS-only spin blocks and the orbital range
+
+**Assessment.** Explicitly suppressing all final excitations can
+give an inconsistent CI spectrum in ORCA 7.0.0. The [class and
+orbital-index controls](M5_MR_EOM_CLASSES.md#orca-700-cas-only-range-anomaly)
+isolate the effect at T-CCPT, before SXD. Ordinary default spaces
+are outside this observation.
+
+* For H₅ CAS(1,1), allow 2h with no virtual particle. Three active
+  electrons would need to fit in one orbital. Both inputs have one
+  CSF. The energy changes from +1.580068748249 to −2.596206640261 Eh.
+  The first agrees with the vacuum scalar plus the active one-body
+  diagonal. The second agrees with the full Slater–Condon expression.
+* In H₂O CAS(2,2), only the **triplet** gains 1h. The three-CSF
+  singlet ground energy changes by 69.203894606 Eh. Its internal
+  range changes from 4–3 to 0–3. The CASSCF orbitals, printed T
+  amplitudes and T energy are unchanged.
+* Reversing the input atoms changes H₆ CAS(4,4) by 0.036994023 Eh
+  and NH₂ CAS(3,3) by 0.026525372 Eh. After restoring the AO order,
+  the orbitals agree up to signs within 1e−12. Both changes fall
+  below 1e−9 Eh with 1h in the higher spin block.
+
+`python -m benchmarks.mr_eom_index` replays 35 completed pairs and
+records three failed pairs separately. Dropping correlated inactive
+occupations and shifting one index per integral pair reproduces all
+140 anomalous roots within 5.54e−10 Eh. This identifies a numerically
+equivalent contraction without claiming knowledge of the implementation.
+The solver retains the inactive contributions and is invariant to the
+phase test. It reproduces all 140 control roots within 5.22e−10 Eh.
+
+## NDDO parameters, derivatives and overlap continuity
+
+The [MNDO, AM1 and PM3 controls](M6_NDDO.md#validation-and-observed-differences)
+compare ORCA 7.0.0 with OpenMOPAC 23.2.6. Three sources of disagreement
+can be isolated experimentally.
+
+* Explicitly changing the first Sb Gaussian coefficient in PM3 from
+  −3.002028 to +3.002028 changes the SbH₃ nuclear repulsion in ORCA by
+  0.023843658232 Eh. The latter choice reproduces OpenMOPAC. This is a
+  parameter convention. The controls do not rank chemical accuracy.
+* For 15 gradients a frozen-density central difference at ±0.01 bohr
+  matches the ORCA printout to 7.69 × 10⁻⁸ Eh/bohr. With relaxation at
+  ±0.0001 bohr, the derivative instead matches Electrolites to
+  1.07 × 10⁻⁸. The two limits can differ by 1.04 × 10⁻⁴ Eh/bohr.
+* The [GeH₄ breathing scan](M6_NDDO.md#a-discontinuity-in-hydride-overlaps)
+  shows a discontinuity near a Slater integral expansion boundary.
+  Shrinking the central step from 10⁻³ to 10⁻⁶ bohr reverses the sign
+  (+0.20521 to −1.15706 Eh/bohr) in ORCA. Independent quadrature with a
+  converged exponential gives a smooth derivative. A change of Taylor
+  order in OpenMOPAC reproduces the jump to the available overlap
+  precision. ORCA's internal implementation remains unknown.
+
+[Archive](../benchmarks/data/nddo.json) · [Reproduction](../benchmarks/nddo.py) ·
+[Regression tests](../tests/test_nddo.py)
+
+## Local STEOM and a nominally excluded EA mode
+
+The [water EA4 controls](M3_LOCAL_STEOM.md#a-fourth-ea-root-reported-as-excluded)
+report an excluded fourth particle mode in direct local STEOM for both
+rootwise and block solves. The first three IP and EA energies agree to
+1 µEh, yet S1 moves by 2228 µEh. Tightening the residual test or removing
+pair cutoffs fails to explain it. Removing the mode with `VThresh 0.005`
+restores agreement, as does retaining it with `EASThrs 0`. In the latter
+case the two solvers converge to EA4 = 0.815964 Eh. A dense charged
+diagonalization and an explicit selection of pole 14 reproduce eight
+neutral energies within 45.4 µEh. This implicates treatment of the
+low-singles component and leaves its internal normalization unresolved.
+A change of active space can change the physical model. It should not be
+treated as a universal fix.
+
+[Inputs and numerical evidence](../benchmarks/data/local_steom_orca7.json)
+and [replay driver](../benchmarks/local_steom.py).
+
+## Open-shell electron attachment and unreliable convergence flags
+
+In the [NH₂ β attachment test](M3_LOCAL_EOM.md#nh₂def2-svp-ea-and-orca-700)
+with five bt-PNO roots and `TCutPNO 0`, increasing `MaxIter` to 250
+yields a normal exit at iteration 213. Two independent directories give
+the same five warnings about forced convergence on the last step. The
+last residual is 113.648984909284 for `DTol 1e-8`. The spectrum includes
+−1.596883 Eh, a repeated 0.202902 Eh and 8.681926 Eh. With `EASThrs 0`
+ORCA reports nonconvergence. These outputs establish a conflict between
+the stopping message and the numerical residual. They cannot serve as
+converged reference energies.
+
+In 14 three-root pairs, enabling `DoDyson` preserves the printed EA
+energies and then aborts in the second-order Dyson stage. Runs with and
+without a frozen core are affected. The [archive](../benchmarks/data/local_uea_orca7.json)
+retains the diagnostics. [Its parser](../benchmarks/local_uea.py) rejects
+failed and warning-affected cases as numerical references.
+
+## NDO spectroscopic forces, electron counts and CIS roots
+
+On 14 [CNDO/S, INDO/S and ZINDO/S components](M6_NDO.md#reported-spectroscopic-gradients)
+the gradient and the central difference of the program's own energy have
+opposite signs. For ZINDO/S H₂ at 0.74 Å they are +0.61067485 and
+−0.09933739 Eh/bohr, respectively, using a 0.001 bohr displacement.
+The analytic derivative is −0.09933710 Eh/bohr. A separate closed-form
+test varies bond length, charge, resonance and Coulomb parameters. All 72
+reported energies agree within $5\times10^{-13}$ Eh. Reproducing all
+72 printed gradients at this precision requires a different scale in
+the two-centre Coulomb denominator and a 0.01 bohr central quotient.
+See the [three-step controls and formulas](M6_NDO.md#reported-spectroscopic-gradients).
+Even a consistent derivative of this spectroscopic model should not be
+used for geometry optimization.
+
+The [24 Y and Zr controls](M6_NDO.md#electron-count-on-y-and-zr)
+print one fewer valence electron per neutral atom than the integer
+valence implied by a krypton core. Explicit parameter 29 corrects both
+the electron count and the nuclear repulsion. Adjusting only the
+fractional d-shell population does not correct either quantity.
+
+Some [ethylene, formaldehyde and ZrH₄ CIS calculations](M6_NDO.md#cis-root-sets)
+omit low roots that reappear on requesting more states. The largest
+ZrH₄ shift is 0.891980 eV. For semiempirical MP2, the
+[39 LEANSCF terminations](M6_NDO.md#mp2-program-termination) on this
+installation occur during printing. Adding only
+`%output Print[P_Loewdin] 0 end` lets [all 39
+finish](M6_NDO_MP2_GRAD.md#orca-700-printing-controls).
+
+[Main archive](../benchmarks/data/ndo.json) · [4d controls](../benchmarks/data/ndo_periodic.json) ·
+[Parameter controls](../benchmarks/data/ndo_custom.json) · [Replay](../benchmarks/ndo.py)
+
+## Valence MP2 gradients
+
+In [42 full-space ORCA 7.0.0 comparisons](M6_NDO_MP2_GRAD.md#orca-700-engrad-discrepancy)
+on H₂, water and NH₂ across fourteen Hamiltonians, the direct MP2
+`EnGrad` result differs from a four-point derivative of the same
+program's energy by 0.00565 to 1.147 Eh/bohr. Electrolites agrees
+with the energy derivative to 1.03e−7 Eh/bohr, or 1.52e−7 with
+nine further orbital windows. The 147 native derivative checks on
+CPU and A100 agree within 1.37e−9 Eh/bohr.
+
+Substituting derivatives of auxiliary Gaussian integrals into the
+valence problem reproduces 336 direct components to 3.00e−7 Eh/bohr.
+For [H₂ at 0.75 Å](M6_NDO_MP2_GRAD.md#independent-on-site-shift),
+changing both on-site terms from −7 to −20 eV leaves the energy
+slope invariant to 6e−13 Eh/bohr. The direct gradient changes by
+−0.319122275082 (CNDO/2) and −0.319463112445 (ZNDDO/1) Eh/bohr.
+The printed Gaussian overlap predicts both changes within 3e−12.
+This identifies a consistent differential model for the discrepancy.
+The internal implementation has not been established.
+
+## ZNDDO stationary states, spectra and spin diagnostics
+
+For [linear ZnH₂ at 1.51 Å](M6_ZNDDO.md#inverted-occupations-and-insufficient-scf-convergence),
+the `VeryTightSCF` ZNDDO/1 solution has an inverted gap of −0.009299 Eh.
+A direct symmetric occupied–virtual rotation confirms negative curvature
+of −1.336953 Eh/rad². With `ConvCheckMode 0` ORCA finds a state
+0.356935315 Eh lower. A reported stationary solution needs a separate
+occupation and stability check.
+
+For [doublet OH](M6_ZNDDO.md#cis-and-spin-diagnostics), the four ZNDDO/1
+CIS spin expectations include −0.665466 and all lie below 0.75. This is
+incompatible with $\langle S^2\rangle=M_S(M_S+1)+\|S_+\Psi\|^2$.
+An explicit determinant expansion agrees with the native spin calculation
+to $10^{-13}$, while the excitation energies agree with ORCA to
+$4\times10^{-7}$ Eh. For FeCl₂, increasing the requested root count
+from 16 to 40 changes the lowest four roots. A full 122-root comparison
+and dense CIS confirm the lower set.
+
+[Observed outputs and inputs](../benchmarks/data/znddo.json) ·
+[Replay](../benchmarks/znddo.py) · [Independent checks](../tests/test_znddo.py)
+
+## EA-EOM satellite, COSX grid and particle ladder
+
+The [water exchange controls](M3_LOCAL_EOM_RI.md#exchange-grid-and-ri-ladder-controls)
+give a physical explanation for a 1.168 mEh difference in an EA satellite.
+In ORCA 7.0.0 the RI-MO benchmark is 0.653659 Eh. Using COSX for K(R)
+on 712 points gives 0.652491 Eh. At 49,240 points it is 0.653356 Eh.
+The 0.865 mEh grid effect repeats with conventional integrals. In an
+independent operator test, replacing only the bare particle ladder of the
+fitted Jacobian by conventional integrals accounts for 0.303 mEh. Both
+choices should be matched before attributing a shift to truncating or
+back-transforming a pair space. This example provides no evidence of an
+ORCA implementation error.
+
+[Exchange-grid inputs and results](../benchmarks/data/local_eom_cosx_orca7.json)
+and [independent test](../benchmarks/local_eom_cosx.py).
+
+## DLPNO-NEVPT2 and screening with four zero cutoffs
+
+In NH₂, CH₂ and NH₃ hydrogen complexes, zeroing the PNO, DOI,
+pair-overlap and fitting thresholds still allows A, B and E pairs to be
+skipped. ORCA's local and RI-FIC totals differ by up to 4.41 µEh.
+[Directed dipole estimates and separate contractions](M5_DLPNO_NEVPT2.md#screening-and-domain-controls-on-hydrogen-complexes)
+reproduce the reported tails and class energies. When only one E direction
+survives, the exchange contribution still enters its energy. With the
+tested diagonal domain extension, PAO floor and Mulliken partitioning,
+36 runs agree in total correlation energy and individual classes within
+$6\times10^{-12}$ Eh. This resolves the difference on those inputs
+through additional screening conventions. The separate three
+`TCutPre` parsing failures give no energies.
+
+[Hydrogen complexes and threshold scans](../benchmarks/data/dlpno_nevpt2_domains_orca7.json)
+and [replay](../benchmarks/dlpno_nevpt2_domains.py).
+
+### One correlated inactive orbital and the core threshold keyword
+
+Seven ORCA 7.0.0 DLPNO calculations on H₄, CH₂, NH₃ and N₂ with exactly
+one correlated doubly occupied inactive orbital terminate in `Vijab`
+with a missing-column error in `qcdomain.cpp`. All four matching RI-FIC
+calculations succeeded, as did local controls with two or three correlated
+inactive orbitals. Six further parser probes rejected both `TCutPNO_Core`
+(manual §3.18.3) and `TCutPNOCore` in `CASSCF::PTSettings`.
+See [matched controls, core scaling and inputs](M5_DLPNO_NEVPT2.md#orca-700-termination-with-a-single-correlated-inactive-orbital).
+
+A separate difference up to 0.216 μEh in N₂⋯He is accounted for by
+active CI and density prescreening. The [matched local and RI-FIC
+comparison](M5_DLPNO_NEVPT2.md#separating-ci-and-density-prescreening-errors)
+does not implicate the PNO truncation or an error in ORCA.
+
+### Local class H in separated fragments
+
+For [CH₂ and water at 9.5 Å](M5_DLPNO_NEVPT2_H.md), the iterated H
+term in ORCA 7.0.0 is −0.326192303874 Eh. With a global auxiliary
+space and no PNO truncation, a positive-definite ordered-pair problem
+gives a lower bound of −0.254953544324 Eh for any projected minimum.
+The dipole correction is separate. The computed value falls below that
+bound by 71.24 mEh. Reversing the fragment order changes the result by
+7.77 mEh. Disabling either H pair screening or the PAO restriction
+eliminates the large discrepancy.
+
+For [26 waters and CH₂](M5_DLPNO_NEVPT2_H.md#local-terms-at-81-atoms),
+the CPU and GPU full RI-FIC energies agree with ORCA within 3.4 nEh.
+The default local H projection in ORCA falls 0.4614 Eh below the
+bound for the measured local source error. At zero pair threshold
+the large excursion disappears. A smaller −35.462582 μEh difference
+tracks the initial energy sum of 3,351 pairs retaining no PNOs,
+−35.462157 μEh. This energy also enters the PNO tail. The checks
+distinguish the two effects and leave their internal cause open.
+Electrolites checks PAO coverage and counts the tail once.
+
+In [four all-electron iron controls](M5_DLPNO_NEVPT2_METALS.md#frozen-semicore-and-all-electron-results)
+the H discrepancy also agrees with the signed sum over zero-rank
+pairs to within 0.1 nEh. It vanishes at `TCutPNO 0`. A separate
+[FeO screening difference](M5_DLPNO_NEVPT2_METALS.md#flat-boys-directions-in-feo)
+was traced to a flat Boys direction in Electrolites. Refining the
+localization to a maximum restores the ORCA negative curvature and
+the same B selection.
+
+The [2,063 H iterations from the separation series](M5_DLPNO_NEVPT2_H.md#observations-throughout-the-h-iterations)
+distinguish the two effects in the original 79 jobs. For the nine
+controls with empty keys and full PAO coverage the same additive offset
+is present at every step to 2.82e−11 Eh. All 39 controls that need
+diagonal PAO additions already have a different maximum residual
+before the first update. The 31 remaining controls agree throughout
+to 3.70e−11 Eh.
+
+## DLPNO-NEVPT2 atom order with partial core freezing
+
+The [core-selection archive](M5_DLPNO_NEVPT2_CORE.md#partial-freezing-in-orca-700)
+contains 142 successful ORCA 7.0.0 runs on synthetic CH₂ plus X systems.
+Move X from the last line to the first without changing the geometry or
+options. At `FrozenCore -10` the local second-order energy changes by
+−1.34260 mEh for Zn, −2.10120 mEh for Br and +4.35983 mEh for Kr.
+I with `FrozenCore -2` gives +2.21469 mEh. These inputs freeze ten or
+two electrons, respectively. The corresponding FIC changes are below
+6.1e−12 Eh and local changes for full or chemical-core correlation are
+below 1e−10 Eh. Matched occupied subspaces survive the AO permutation.
+
+Setting `TCutDOij`, `TCutDO`, `TCutMKN` and `TCutPNO` to zero leaves
+a +4.44182 mEh Kr change. Preselection and Fock cutoffs remain active.
+In Zn, keeping different members of the printed six-orbital localized
+core reproduces both partial-freeze energies within 0.15 μEh. An
+order-dependent choice of retained orbitals is plausible. The internal
+coefficient matrix would be needed to confirm the mechanism.
+
+[Independent multiple-start Boys checks](M5_DLPNO_NEVPT2_CORE.md#separating-multiple-boys-extrema-from-the-core-choice)
+separate this effect from smaller differences due to local extrema.
+Choosing by localization objective reduces the Electrolites permutation
+difference to at most 4.94e−12 Eh across 13 pairs.
+
+## DLPNO-NEVPT2 with selected roots and a shared inactive basis
+
+In [85 completed ORCA 7.0.0 controls](M5_DLPNO_NEVPT2_STATES.md#selecting-states-and-reading-energies)
+the final energy equals the sum over the selected states with their
+original weights. Selecting only a zero-weight state of CH₂ yields a
+final value of zero even though its corrected energy is −38.874261455990 Eh.
+Use the per-state block and original root index for comparisons.
+
+[Reversing the selection order](M5_DLPNO_NEVPT2_STATES.md#reversing-only-the-selected-roots)
+changes the local energy of NH₂ doublet 2 by −16.462 μEh. The canonical
+RI-FIC value stays unchanged. Reusing the first selected state's
+localized inactive basis reproduces the shift, even in complete external
+domains. Fixing the frozen span removes the shift to 1e−10 Eh in that
+limit. The corresponding truncated ORCA calculation without frozen
+orbitals changes by −0.267 μEh. These controls implicate the choice of
+frozen orbitals. They do not identify the internal implementation.
+The default here chooses each state's inactive space independently.
+
+The [separate H₂CO E-class difference](M5_DLPNO_NEVPT2_STATES.md#an-independent-e-discrepancy-for-correlated-cores)
+of 3.74–3.85 μEh in all-electron calculations is sensitive to the
+multipole cutoff. Doubling it restores the E contribution but shifts a
+different state's B contribution by about 1 μEh. We retain the default.
+
+## Local NEVPT2 screening under active-orbital sign changes
+
+The [rotation and translation controls](M5_DLPNO_NEVPT2_SCREENING.md#observations-in-the-orca-output)
+separate this H₂CO effect from a frozen-core choice. Across 24 axis
+orientations ORCA 7.0.0 changes the numbers of omitted E and B orders
+for singlets 0 and 2 from (4,6) to (2,8). The CASSCF energies differ
+by less than 5.1e−11 Eh. Translations and atom permutations leave both
+counts unchanged. The E energy moves by −3.8543 μEh and B by +1.0201 μEh.
+For CH₄ the B contribution moves by −0.4219 μEh.
+
+At [fixed geometry](M5_DLPNO_NEVPT2_SCREENING.md#independent-tests-and-interpretation),
+changing the active MO signs and CI representation together leaves the
+physical state unchanged. Feeding positive dipole magnitudes into a
+signed active-space projection reproduces all three jumps within
+4e−12 Eh. It also reproduces the printed B and E counts across 128
+local roots. A separate determinant contraction explains which estimates
+cross 1 μEh. This is evidence for a phase-sensitive screening convention.
+ORCA prints aggregate counts and tails, so the exact internal rule is
+undetermined. The default screen, the angular bound and complete RI-FIC
+preserve all eight contributions in the fixed-geometry controls.
+
+## FIC-NEVPT2 unrelaxed density depends on the integral transformation
+
+In [47 complete-space RI comparisons](M5_DLPNO_NEVPT2_DENSITY.md#matched-state-selections-with-ri-integral-transformation)
+the ORCA 7.0.0 second-order energy agrees within 1.74e−11 Eh.
+The first-order density also agrees, but the squared first-order norm
+differs by more than 1e−8 for 38 states. Doubling the class B amplitudes
+with two distinct inactive holes in the canonical basis reproduces all
+47 unrelaxed density matrices within 5.04e−9. For the third N₂⋯He
+singlet this predicts a norm excess of 0.00766154618, compared with
+0.00766154579 observed.
+
+[Sixteen controls](M5_DLPNO_NEVPT2_DENSITY.md#a-separate-switch-experiment)
+separate the JK algorithm from the integral transformation. Conventional
+transformation instead requires exchanging the two inactive hole indices
+in class E to reproduce the output. On CH₂ and NH₂, eight explicit
+determinant checks recover the unchanged spin densities within 4.22e−15.
+Each matching modification increases the projected Dyall residual from
+at most 2.15e−17 Eh to 0.00920–0.0567 Eh. This points to an inconsistency
+in the unrelaxed density or its intermediates. The controls cannot
+identify its implementation in ORCA. Both changes are confined to the
+diagnostic benchmark.
+
+## Reading shifted FIC-NEVPT2 denominator warnings
+
+[Ninety-two ORCA 7.0.0 controls](M5_DLPNO_NEVPT2_DENOMINATORS.md) include
+high reference roots with 24 negative denominators. For BeH₂ the class A
+warning changes from −0.00191604478125 Eh at zero shift to −10.43960645312077
+Eh at an imaginary shift of 0.2 Eh. The latter is consistent with the
+effective denominator of the Hylleraas energy. Its expression
+$(d^2+\eta^2)^2/[d(d^2+2\eta^2)]$ predicts the printed values across the
+shifted controls within $7.1\times10^{-12}$ Eh. Use the raw signed diagonal
+to assess a near-zero gap. The calculation does not establish which
+internal quantity ORCA passes to its warning routine.
+
+With `MaxWarnings 1`, CH₄ prints six D entries but only one C entry.
+Positive small gaps can also go unreported under `TSmallDenom`.
+The independent checks therefore count each signed class directly.
+The archived local DLPNO calculations did not change energy when the
+imaginary shift was changed. The shift comparison applies to canonical FIC.
+
+## DLPNO-NEVPT2 reports a total correction at the iteration limit
+
+ORCA 7.0.0 terminates normally and prints an E₂ in [three quintet
+CAS(6,5) cases](M5_DLPNO_NEVPT2_DIIS.md#iteration-limit-evidence-in-orca-700)
+where local iterations exhaust the PT limit above tolerance. For FeH₂
+and FeF₂ with `PTSettings MaxIter` of 1 and 3, none of the 51 traces
+carry a convergence mark. Their last H residuals are 7.1e−3 and
+9.3e−4 Eh. Repeating with 100 updates changes E₂ by 1.748 and
+0.148 mEh. In FeO with one DIIS vector, four traces lack a mark at
+30 steps and the difference is 2.775 nEh. The CASSCF limit stays at
+100 and all three references converge. For these inputs, check the
+individual local residuals before using the reported energy.
+Electrolites raises on an exhausted iteration limit and retains the
+trace for inspection.
+
+## DLPNO-NEVPT2 isotope dependence and a separate He abort
+
+In [CH₂ and water at 7 Å](M5_DLPNO_NEVPT2_D.md#what-changes-in-orca-at-fixed-nuclei),
+changing just the carbon mass to 13.003355 u changes the ORCA 7.0.0
+correlation energy from −0.295187083037 to −0.295187069351 Eh. Changing
+just oxygen to 17.99916 u gives −0.295187106243 Eh. The CASSCF energy
+and the numbers of screened terms are unchanged. Only the A and D
+corrections move. This small dependence on the choice of mass occurs
+without a finite nuclear mass correction. The optional Electrolites
+D model uses neutral transition densities. Its mass independence
+does not extend to the A compatibility model.
+
+With [one isolated He atom](M5_DLPNO_NEVPT2_D.md#four-atoms-and-an-isolated-h-hole)
+7 Å along z from carbon, ORCA skips two H pairs and stops at
+`qcdomain.cpp:1972`. Setting `TCutDOij 0` restores six pairs and gives
+−0.078817634111 Eh, within $2.4\times10^{-12}$ Eh of the independent local
+calculation. The cause inside ORCA remains open.
+
+## Semiempirical CIS excited-state gradients
+
+Across [104 isolated positive roots](M6_NDO_CIS_GRAD.md#orca-700-cis-engrad-discrepancy)
+for 14 Hamiltonians, the printed component and the program's own
+excited-state energy difference at $10^{-4}$ bohr differ by at least
+0.0007449 and up to 1.6931 Eh/bohr. The native analytic gradient agrees
+with a four-point same-state derivative of native energies within
+$6\times10^{-9}$ Eh/bohr, including truncated orbital windows.
+
+A [closed-form H₂ control](M6_NDO_CIS_GRAD.md#closed-form-h₂-control)
+has only one excited configuration in each spin sector. Its total energy
+is independent of the resonance parameter. Changing it from 11.8 to 16 eV
+in ZNDDO/1 leaves all three ORCA singlet energies unchanged to 12 decimal
+places, while the reported gradient changes from +0.298853254018 to
++0.229552790042 Eh/bohr. The central energy derivative is −0.12310532.
+An independent [Gaussian AO derivative substitution](M6_NDO_CIS_GRAD.md#independent-derivative-substitution-test)
+reproduces 42 such reported gradients within $3.54\times10^{-7}$
+Eh/bohr. This supports a mismatch of energy and derivative models.
+The exact internal source remains unconfirmed.
+
+[Gradient and displacement archive](../benchmarks/data/ndo_cis_grad.json) ·
+[Reproduction](../benchmarks/ndo_cis_grad.py) · [Tests](../tests/test_ndo_cis_grad.py)
+
+## Native GFN1 and GFN2 parameter export
+
+Setting `WriteXTBParam true` alone changes the calculated electronic
+state or energy for 16 of 22 molecule and method combinations. For
+[AuF with native GFN2](M6_GFN_PARAMETERS.md#a-minimal-control) the
+reported energy moves from −8.577870345810 to −6.368159787063 Eh.
+Even an explicit `ReadXTBParam false` leaves the shift intact. Reading
+the raw JSON in a fresh process reproduces the shifted value.
+
+Where the declared shell order is d,s,p the exported `refocc`,
+`lgam`, `shpoly` and (GFN2 only) `kcn` follow s,p,d. Reordering just
+those arrays in a copy and reading that copy restores the default
+energies, gradients, orbital energies, occupations and Mulliken
+populations for all 22 combinations at output precision. Other arrays
+already match the declared order. This identifies a sufficient repair
+for these files. The internal point at which writing affects the energy
+is unknown. The [conversion](M6_GFN_PARAMETERS.md) is for fresh
+ORCA 7.0.0 exports only.
+
+[134-run archive](../benchmarks/data/gfn_parameters.json) ·
+[Reproduction](../benchmarks/gfn_parameters.py) · [Tests](../tests/test_gfn_parameters.py)
+
+## Native xTB fractional-occupation populations
+
+With `XTBFOD true` the section headed `MULLIKEN ATOMIC CHARGES`
+can use the fractional-occupation density. For neutral H₂O at 300 K,
+GFN2 prints 6, 1 and 1 in this column, a sum of 8. The corresponding
+ground-state charges sum to zero. Across [36 controls](../benchmarks/data/gfn_fod.json)
+the column sums give the number of valence electrons minus the printed
+FOD trace. Atom by atom the expected values are the valence reference
+occupations minus the FOD density contracted with the AO overlap.
+The [tests](../tests/test_gfn.py) check both totals and individual
+atoms. This affects interpretation of a heading. Enabling FOD leaves
+the energies at the same temperature unchanged in the paired controls.
+
+The [independent GFN1 and GFN2 controls](M6_GFN.md#two-controls-that-distinguish-implementation-choices)
+also separate a 4sp/5sp Gaussian convention from two finite-temperature
+stationary states of OH. In both cases an explicit choice recovers the
+ORCA value. These tests give no indication of an ORCA energy error.
+
+## Native GFN2 on doublet CuH₂
+
+With strict SCF checks, the ORCA 7.0.0 default mixer reported convergence
+in 44 cycles with the occupied orbital 6 above empty orbital 8 by 0.460803
+Eh. The first H z derivative was −0.091911 Eh/bohr. Six central differences
+of ORCA's own tight energies were between −3.01601 and −3.01425 Eh/bohr.
+Changing only `UseXTBMixer false` gave convergence in 271 cycles, lowered
+the energy by 2.140708 Eh and brought all six differences within
+5e−7 Eh/bohr of the reported −0.027152 Eh/bohr derivative.
+
+The printed orbitals give consistent energy, charges and Fock matrix
+only in the latter test. The [60 calculations and independent orbital
+reconstruction](M6_GFN_CUH2.md) include atom order and axis controls.
+The inconsistency is reproducible in the gas phase. Its source in the
+executable is unknown.
+
+The [thermal stability tests](M6_GFN_STABILITY.md) find two negative
+curvatures at the differentiable solution. Both an extra KDIIS keyword
+and a separate 45° rotation with the mixer off yield a lower ORCA state
+within 3e−9 Eh of the native minimum. The 467.303 μEh saddle-to-minimum
+gap is much smaller than the mixer discrepancy. In atomic O a rotated
+guess also recovers a lower energy at 300 K. At 432 and 433 K the
+relative ordering of split and equal occupations reverses, as predicted
+by a separate oxygen 2p calculation. These are state-selection effects.
+
+## Native ALPB startup on small molecules
+
+[256 matched minimal inputs](M6_GFN_ALPB.md#small-systems-and-orca-700-startup)
+vary only the method and gas/water switch per geometry. All nine tested
+atoms with valence electrons stop during ALPB startup for all four
+GFN1/2 and spGFN1/2 models in ORCA 7.0.0. All 13 diatomics stop under
+GFN1 and spGFN1 in water. GFN2 and spGFN2 diatomics and all tested
+systems with three or more atoms return ALPB energies. A separate set
+repeats the spGFN1 CuH⁺ failure in 25 solvents. Both the native and
+tblite solvers here evaluate these systems. The archive separates
+startup failures, zero-valence rejections and post-SCF failures.
+
+## Multi-level IP-EOM fragment assignments in the manual
+
+The example in `3.12.12 (printed p. 419) specifies NormalPNO and
+LoosePNO for the same pair `{1 1}`, leaving `{1 2}` implicit.
+[ORCA 7.0.0 controls](M5_MULTILEVEL_EOM.md#orca-700-and-the-manuals-ip-example)
+on a water dimer give Normal on both pairs for either ordering of
+the duplicate rules. Omitting the duplicate leaves all three IP
+roots unchanged. Explicit Loose on the contact changes the number
+of included pairs from 17 to 10 and the third IP from 0.527914
+to 0.530788 Eh. The distinction matters for reproducing the example.
+The actual settings used for the hydrated thymine table are unknown.
+
+In the same controls `MP2FragInter` changed the ground correlation
+energy but left the first three IP and EA roots unchanged at printed
+precision. We retain the manual's limitation on MP2 layers in EOM.
+
+## Conventional AUTOCI single points on water
+
+[Stored-integral controls and reproduction](M5_MP5.md#orca-stored-integral-controls)
+compare 12 UHF calculations. Adding `Conv` to all-electron
+H₂O/6-31G changes the third-order increment from −0.001458015071 to
+−0.047280198263 Eh in AUTOCI-MP3. AUTOCI-MP5 aborts at
+`Cont.GetLocMatrix` in `mdci_alcomp_util.cpp`, line 8102. Both
+observations recur with cc-pVDZ. For 6-31G, requesting either a relaxed
+density or a gradient while keeping `Conv` recovers the direct increments.
+An independent 1,656,369-determinant recurrence supports the direct
+values. This isolates a conventional single-point path. Other uses
+of conventional integrals need separate controls.
+
+## Beta attachment in UHF EA-EOM-CCSD
+
+The frozen-core [NH₂/cc-pVDZ test](M3_EOM_CHARGED_GRAD.md#nh₂-beta-attachment-discrepancy)
+gives 0.050923252 Eh in ORCA MDCI and 0.050893903 Eh here. The
+ground energies agree to 2e−9 Eh and both states have 94.01% singles.
+Tightening root selection or releasing the core preserves the discrepancy.
+Projecting the similarity-transformed Hamiltonian on 2,110 EA rows
+using 996,475 determinant coefficients gives a residual of 2.99e−11 Eh
+for the Electrolites state. The nitrogen z derivative from the same
+projection at four displaced geometries agrees with the analytic gradient
+within 4.81e−10 Eh/bohr. The derivative of the ORCA energies differs
+by 1.84e−5 Eh/bohr. The checks support the projected solution for this
+state and leave the source of the difference open.
+
+## Quadrupole strengths and coherent scattering with SOC
+
+* Rebuilding [76 Ti⁴⁺ and Cu²⁺ velocity strengths](M4_CAS_XRAY_E2.md#soc-velocity-quadrupole-discrepancy)
+  with the real parts alone reproduces the ORCA column within 5.98e−12.
+  Keeping the imaginary parts changes some entries by up to 2.86e−6.
+  The full complex norm is invariant to state phases and its sums
+  survive rotations within the active space. The length column agrees
+  with that norm to 5.11e−12. Electrolites uses the full norm in both
+  forms.
+* On two [MnO₄⁻ electric dipole RIXS grids](M4_CAS_XRAY_E2.md#two-photon-legs)
+  the SOC file repeats the real xx component in the imaginary slot.
+  Restoring xx from the rank-one condition gives individual pathway
+  strengths within 1.92e−8 of peak. The L-edge map then agrees to
+  2.17e−7 of peak. For the Kα map the remaining difference is 3.27%.
+* A [separate check of the two dipole factors](M4_CAS_XRAY_RIXS.md)
+  uses the SOC absorption vector in the property file of the same
+  ORCA run. Conjugating this factor after recovering xx reduces the
+  Mn Kα error below 6.2e−8 across five active-orbital rotations
+  including the identity. The printed singlet coefficients provide
+  an independent check. In Ti L-edge and NH₂ K-edge spectra the
+  relative imaginary parts of the time-reversal Gram matrices
+  fall from 0.32 and 0.048 to below 5.1e−11. The eight-energy
+  level comparisons improve from 15.30% and 0.580% to below 3.7e−8
+  and 2.1e−10 of peak. This supports a missing conjugation in the
+  exported products. The check covers E1 scattering only.
+* The [`orca_mapspc` tests](M4_CAS_XRAY_MAPSPC.md) use the same
+  ten original files, ten copies and ten synthetic controls. The
+  last field of each product agrees with $\mathrm{Re}\sum_{ab} A_{ab}^2$
+  after recovering xx. Of 204,480 fields, 94,388 are negative.
+  Replacing only this scalar by $\sum_{ab}|A_{ab}|^2$ removes all
+  3,261 negative direct grid values with no change in the totals.
+  On both Lorentzian axes the output can be reproduced within 1e−10
+  of peak using the modulus of each resonant denominator and an
+  extra Gaussian factor on the loss axis. Two real equal-amplitude
+  paths discriminate this rule from the complex denominator even
+  when xx vanishes. Electrolites retains complex denominators.
+
+## Single-ion magnetic relaxation
+
+The [archived driver controls](M3_MAGRELAX.md#orca-700-evidence) separate
+three issues in `orca_magrelax`.
+
+* For a spin doublet with zero orbital moment at 1 T, the separation
+  is 0.467406 cm⁻¹. The spin matrices have eigenvalues ±½ and
+  the free-electron Zeeman term predicts 0.934812 cm⁻¹. Orbital-only,
+  reversed-field and axis controls localize the factor of two to the
+  tested spin contribution.
+* Three native inputs fail a Hermiticity check on `Lx`. Averaging the
+  angular momentum arrays with their adjoints changes elements by less
+  than 7e−17 and lets the driver finish. The CH₂ triplet has a separate
+  spin algebra inconsistency detailed in the [matrix checks](M3_MAGRELAX.md#native-matrix-consistency).
+* Swapping two modes together with their couplings changes a two-phonon
+  gap rate at 61 K from 71,275 to 64,150 s⁻¹ on a 400-interval grid.
+  At 100,000 intervals the results differ by 1.29 s⁻¹. The
+  [signed midpoint control](M3_MAGRELAX.md#mode-order-and-the-infrared-cutoff)
+  reproduces the ordering dependence. The default symmetric quadrature
+  gives about 72,600 s⁻¹ in both orders at 400 panels.
+
+## Heavy-atom Hirshfeld populations
+
+* **PbO⁺.** Activating `Stab` changes the ORCA UHF energy from
+  −266.3038220472 to −266.3241332223 Eh after finding a stability eigenvalue
+  of −0.019915. PySCF independently follows a negative mode to the same
+  lower state. The 0.06255 e Pb charge difference between initial
+  calculations is explained by [different stationary points](M3_HIRSHFELD_HEAVY.md#scf-stability-of-pbo).
+* **BaF, SrF and LaO.** Increasing `IntAcc` reduces the
+  [molecular electron deficit](M3_HIRSHFELD_HEAVY.md#diffuse-spin-and-missing-density).
+  In BaF at 7.5 the 0.002533 e deficit accounts for almost the entire Ba
+  charge difference at common orbitals.
+* **HgCl₂.** At four grid settings the total charge is correct to
+  1e−6 e but the Hg charge spans 0.00333 e. Integrating all four densities
+  on one grid changes that charge by less than 4e−11 e.
+  [Independent one-electron probes](M3_HIRSHFELD_HEAVY.md#outer-tail-sensitivity)
+  find negative radial ratios in some tails. They provide a possible
+  mechanism for grid sensitivity. The treatment of near cancellation
+  inside the executable is unknown.
+
+## Double-hybrid EDA-NOCV
+
+[Matched RI calculations](M3_EDA_DH.md#orca-method-and-grid-controls)
+on two H₂ fragments give an MP2 interaction of −0.0005407548 Eh with
+either spelling of the ωB2GP-PLYP keyword. The printed factor is 1.
+Explicit `ScalMP2C 0.36` gives −0.0001946717 Eh, with unchanged KS terms
+and a matching 0.36 ratio in the MP2 deformation density. The documented
+coefficient 0.36 is used here. The same controls isolate a separate B95
+response failure and show how grid refinement changes the interaction.
+
+[Open-shell controls](M3_EDA_DH.md#two-orca-issues-with-unrestricted-references)
+expose two other issues. Four `BSSE False` calculations exit with status
+zero after a BLAS error and have no normal termination marker. On
+NH₂···H₂ with counterpoise, the UHF Fock trace is linear along a
+straight density path. Its midpoint matches ORCA. The printed Simpson
+and Boole orbital terms differ from the direct integrals by 20.2891 and
+9.4683 µEh, proportional to the endpoint weights. The effect persists
+without any MP2 correction.
+
+## Hyperfine nuclear derivatives in NH₂
+
+The [18 ORCA property calculations](M3_EFG_HFC_GRAD.md#orca-700)
+compare derivatives of the static hyperfine and electric field gradient
+tensors to direct analytic response. The ¹⁴N and ¹H hyperfine prefactors
+differ by 2.085 and 2.708 ppm between the two programs. After matching
+prefactors at the two smaller UHF displacement steps the largest FC
+and SD discrepancies are 3.94e−6 and 4.66e−7 MHz/bohr. For PBE0,
+increasing just ORCA's quadrature reduces the largest SD discrepancy
+from 4.06e−4 to 2.05e−4 MHz/bohr and the EFG discrepancy from 5.22e−6 to
+2.69e−6 a.u./bohr. The [raw data](../benchmarks/data/efg_hfc_grad_orca7.json)
+keep both prefactors. These tests show sensitivity to integration and
+units. They do not identify an ORCA defect.
+
+## Signs of ⁵⁷Fe splittings and sensitivity to the Coulomb fit
+
+For high-spin [FeCl₄]²⁻ the [rotation and stability controls](M3_MOSSBAUER.md#high-spin-feii-and-the-sign-of-the-splitting)
+give −3.567161 and +3.616647 mm/s for two orientations in ORCA.
+The first wavefunction has a stability eigenvalue of −0.001761. After
+restart the eigenvalue is +0.002582 and the splitting +3.616427 mm/s.
+A separate electronic Hessian test and five-step trust-region solution
+confirm the change of SCF state. Two stable solutions have close powder
+splittings but different angular intensities. Rotation alone does not
+test the EFG operator unless the state is held fixed.
+
+For ferrate, [changing the auxiliary basis](M3_MOSSBAUER.md#auxiliary-basis-and-unit-conventions)
+also changes the contact density. Applying the same slope would move
+the isomer shift by 0.17554 mm/s. Check the fit and grid against those
+used for the calibration before comparing predictions.
+
+In a [128-job decomposition of the RI-J error](M3_MOSSBAUER_TRANSFER.md#which-part-of-the-coulomb-fit-affects-the-fe-nucleus)
+for eight aqueous compounds at BP86 and TPSS with CP(PPP) on iron,
+releasing just the Fe s contraction in def2/J reduces the maximum contact
+error from 0.48319 to 0.00211 bohr⁻³. The original primary basis is
+unchanged. Evaluating the operator independently on all exported
+orbitals reproduces the ORCA densities within 4.90e−10 bohr⁻³. This
+identifies an auxiliary basis limitation in this setting. The published
+calibration's detailed numerical settings remain unknown.
+
+For the [eight solvated chloride controls](M3_MOSSBAUER_WATER.md#four-functionals-and-two-fe-bases),
+seven ORCA jobs found and left a saddle. The remaining BP86/TZVP
+job reached positive curvature directly. In that job the apparent
+sign discrepancy arises on the Electrolites side. The independent
+initial solutions give −2.78594 mm/s. Minimizing with the internal
+stability check lowers the energy by 176.303 μEh and yields +2.84165
+mm/s, close to ORCA's +2.84852 mm/s. On all eight pairs the final
+contact differences are below 0.00025 bohr⁻³.
+
+The [mirror test](M3_MOSSBAUER_WATER.md#two-nearby-orbital-solutions)
+also finds two lower solutions separated by 1.01–1.47 μEh. Enforcing
+exact reflection symmetry on the geometry reduces all eight CPU energy
+differences below 1.2e−11 Eh. A tilted beam still distinguishes the
+two EFG orientations. These cases give evidence for different orbital
+states. They provide no evidence of an ORCA EFG defect.
+
+Repeating both B3LYP5 branches with matched seeds on the A100 gives a
+maximum CPU–GPU splitting difference of 2.06e−6 mm/s. In a [displacement
+test](M3_MOSSBAUER_WATER.md#derivatives-at-a-mirror-crossing), choosing
+the lower of the two branches independently at either end produces
+an apparent derivative of the oriented spectrum that doubles with
+each step halving. A within-branch derivative remains finite on both
+sides. Use a consistent state when testing analytic response.
+
+## AUTOCI convergence for NH₂ and water at CCSDTQ
+
+The [iteration and residual audit](M5_CCSDTQ.md#an-orca-700-convergence-diagnostic)
+covers UHF/6-31G with ORCA 7.0.0. In ten saved DIIS records, the
+reported maximum residual matches a quadruple with a repeated same-spin
+virtual index. Such an excitation vanishes by antisymmetry. In NH₂ at
+iteration 68 the maximum falls from 8.739e−6 to 1.924e−9 after projecting
+the inspected triples and quadruples. This projection cannot certify all
+the equations or locate the origin of the drift.
+
+For NH₂ with `STol 1e-8` the first 32 iterations match the stricter
+`1e-10` run at printed precision. The former terminates normally there,
+within 1.2e−10 Eh of the independent packed-amplitude energy. The strict
+run was interrupted and excluded. Water reaches the stricter threshold
+in 43 iterations. The diagnostic concerns the stopping criterion, with
+no evidence here of an error in the converged energy.
+
+## MBIS stopping criteria, local solutions and electronic states
+
+[Zero-field tests](M3_MBIS_ECP.md#symmetry-and-premature-termination-in-orca-700)
+on N₂, Cl₂ and I₂⁻ show that atomic charges can converge before widths,
+populations and moments. At the 1e−8 charge threshold, ORCA 7.0.0
+reports 11.994712 electrons in the outer iodine shell after three
+iterations. Averaging opposite fields of 1e−4 with the 1e−12 charge
+threshold gives 6.701844. Independent zero-field minimization gives
+6.701842. At fixed grid, changing only the [charge threshold](M3_MBIS_ECP.md#same-grid-threshold-tests)
+moves Ba and La charges by up to 0.048 e in selected HF controls.
+
+[Different minima](M3_MBIS_ECP.md#distinct-local-minima) can also give
+different charges with converged iterations. In all-electron AuH the
+neutral-start charge is 1.131208 e, near ORCA's 1.131388 e. A finite
+split lowers the objective by 0.039234 and gives 1.032463 e, confirmed
+by a separate BFGS fit. This choice is exposed as `mbis_restart`.
+
+Check the molecular state first. In [PBE0 LaO](M3_MBIS_ECP.md#electronic-state-in-pbe0-lao)
+the default PySCF guess gives an unstable solution. Restarting it
+changes the MBIS charge by 0.07656 e. The stable solution agrees within
+4e−6 e with the same partition of ORCA's orbitals.
+The [HgCl₂ grid scan](M3_MBIS_ECP.md#dft-grid-effect-in-hgcl₂) shows
+a different effect. PBE and PBE0 reproduce the Hirshfeld shift seen
+for HF, while the MBIS charges stay within 4e−7 e over the same grids.
+
+## RHF CVS-IP and the order of the occupied orbitals
+
+The [independent projection study](M3_CVS_IP_PROJECTION.md) tests
+the 3.622e−5 Eh discrepancy for H₂O/cc-pVDZ. An extra coupling from
+retained two-hole/one-particle columns $(j,k,a)$ to valence single-hole
+rows $i$ when $\max(j,k)>i$ reproduces the observed changes. The
+[30 solver histories](../benchmarks/data/cvs_ip_projection_orca7.json)
+include 18 CVS and 12 unprojected calculations. Over their 332 iterations
+the largest difference in Ritz energies is 7.56e−9 Eh. Six held-out core
+edges on CO, H₂CO and CH₃F account for 98 of those steps.
+
+Swapping two occupied labels on the same water Jacobian changes
+the strict CVS energy by less than 1e−12 Eh. The model with the extra
+block changes by −3.545e−5 Eh. A separate water bend exchanges two
+valence orbitals. The change in ORCA's difference from strict CVS is
+−2.376374e−7 Eh, compared with −2.376376e−7 for the model using the
+printed stopping criterion. Two further systems, NH₃ and CH₄, have
+degenerate occupied orbitals. Their intermediate trajectories depend
+on the chosen axes. The diagnostics support an order-sensitive
+contribution in the tested outputs. They cannot establish the internal
+implementation. Electrolites retains the invariant two-sided projection
+for both energies and derivatives.
+
+## AUTOCI EOM-EE energy and gradient can refer to different roots
+
+In the [NH₃ displacement experiment](M3_EOM_DEGENERATE.md#orca-7-comparison-and-output-caveat),
+all eight ORCA 7.0.0 RHF/STO-3G AUTOCI EOM-CCSD `EnGrad` calculations for
+`IRoot` 2 or 3 returned state 1 energy in three places, the `.engrad` energy,
+the output footer and `FinalEnergy` in `.property.txt`. They agree with the
+state 1 total to within 5e−10 Eh. The selected state differs by
+0.0542–0.0552 Eh. Differentiating these energies on either branch yields
++0.0581956267 Eh/bohr. An independent state 1 calculation gives
++0.0581956264. The gradients extrapolate to distinct slopes of −0.05295827
+and +0.15548177 Eh/bohr. The full limiting gradients agree with the
+corresponding subspace derivatives within 9.38e−9 Eh/bohr.
+
+For these jobs an optimizer reading both fields of `.engrad` would mix
+electronic states. The [replay](../benchmarks/eom_degenerate_orca.py)
+checks `Current IROOT`, left and right energies and the selected gradient.
+It reads the total energy from the requested right-hand root in the EE
+table. The [archive](../benchmarks/data/eom_degenerate_orca7.json)
+also contains the IP and EA controls.
+
+## Unrestricted RPA vectors in orca_2json
+
+In the [36 export trials](M3_VELOCITY_RESPONSE.md#orca-700-unrestricted-rpa-export),
+the default `orca_2json s.gbw` in ORCA 7.0.0 failed with exit status 92
+for six of six converged NH₂ RPA runs when `s.cis` was present. The
+converter reported 22 elements for a 5 × 2 target or 175 elements for
+a 5 × 19 target. In both cases the count matches both spin sectors
+combined and the target fits only the alpha sector. Six closed-shell
+controls succeeded. All twelve exports succeeded when copying only
+`s.gbw` to a fresh directory or requesting only MO coefficients and
+overlap. These alternatives recover the orbitals. For oscillator strengths
+the benchmark reads the two absorption tables directly from `s.property.txt`.
+
+## Frequency-dependent electric response and quadrature
+
+Two numerical differences could be separated from the exporter failure.
+
+* [NH₂/PBE](M3_VELOCITY_RESPONSE.md#separating-pbe-parameters-from-quadrature).
+  At ω = 0.04 the modified-velocity xx response reconstructed from all
+  RPA transitions differs by −0.00083899 a.u. at fixed dense grids.
+  Matching `XMuePBE` and `CBetaPBE` reduces the difference to +0.00004557.
+  Those settings reproduce ORCA's own Libxc calculation within 1e−9.
+  Varying just the exchange parameter μ explains most of the change.
+* [LiF atomic response](M3_ATOMIC_RESPONSE.md#dynamic-response-and-the-lif-integration-grid).
+  In ORCA the two atomic zz terms exceed the molecular result by 0.006992
+  and 0.007541 a.u. at 0.08 and 0.08i. Increasing `IntAcc` from 6.5 to
+  64 reduces these differences to 0.000214 and 0.000225. The molecular
+  values vary by less than 2e−8 a.u. The integrated electron count
+  improves throughout. This supports a quadrature explanation and
+  provides no reason to rescale the atomic contributions.
