@@ -254,6 +254,16 @@ class DFCCSD(_ccsd_class()):
         from electrolites import eom_grad
         return eom_grad.kernel(self, index, **kwargs)
 
+    def ipccsd_grad(self, index=None, **kwargs):
+        """Analytic ionized-state gradient. See eom_charged_grad.kernel."""
+        from electrolites import eom_charged_grad
+        return eom_charged_grad.kernel(self, 'IP', index, **kwargs)
+
+    def eaccsd_grad(self, index=None, **kwargs):
+        """Analytic electron-attached gradient. See eom_charged_grad.kernel."""
+        from electrolites import eom_charged_grad
+        return eom_charged_grad.kernel(self, 'EA', index, **kwargs)
+
 
 # ------------------------------------------------------------ gradient
 def _densities(mycc):
