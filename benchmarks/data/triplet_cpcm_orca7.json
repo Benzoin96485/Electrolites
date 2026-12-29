@@ -1,0 +1,2093 @@
+{
+ "program": "ORCA 7.0.0",
+ "units": "Hartree and bohr",
+ "axis": 1,
+ "steps": [
+  0.0,
+  -0.002,
+  -0.001,
+  0.001,
+  0.002
+ ],
+ "cases": {
+  "hf-t1-eq": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq True\n NRoots 4\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 1\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "4a",
+    "5a"
+   ],
+   "min_gap": 0.066059,
+   "min_weight": 0.947838,
+   "excitation": 0.32620452371402564,
+   "printed": 0.326204524,
+   "ground": -75.96900260625273,
+   "sector": [
+    0.32620452371402564,
+    0.3924998864410725,
+    0.4087721809054017,
+    0.46475356844086946
+   ],
+   "energies": [
+    -75.642798082539,
+    -75.642816034316,
+    -75.642807118519,
+    -75.642788923933,
+    -75.642779640219
+   ],
+   "gradient": [
+    0.011726820974,
+    0.009096883198,
+    0.122275843289,
+    -0.012397648424,
+    -0.098223780091,
+    -0.060794393246,
+    0.00067082745,
+    0.089126896893,
+    -0.061481450043
+   ],
+   "displaced": [
+    [
+     -75.642821750716,
+     -75.642809863023,
+     -75.642786409435,
+     -75.642774843868
+    ],
+    [
+     -75.642816034316,
+     -75.642807118519,
+     -75.642788923933,
+     -75.642779640219
+    ],
+    [
+     -75.643041921582,
+     -75.642920180169,
+     -75.642675628375,
+     -75.642552817342
+    ],
+    [
+     -75.642773404465,
+     -75.642785714175,
+     -75.64281050944,
+     -75.642822994773
+    ],
+    [
+     -75.642600972436,
+     -75.64269969342,
+     -75.642896141566,
+     -75.642993872268
+    ],
+    [
+     -75.642676185697,
+     -75.642737211198,
+     -75.642858800106,
+     -75.642919364277
+    ],
+    [
+     -75.642799536934,
+     -75.642798781549,
+     -75.642797439896,
+     -75.642796853624
+    ],
+    [
+     -75.642976171164,
+     -75.642887168023,
+     -75.642708913993,
+     -75.642619661682
+    ],
+    [
+     -75.642675081559,
+     -75.642736591637,
+     -75.642859554676,
+     -75.642921008431
+    ]
+   ]
+  },
+  "hf-t1-opt": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq False\n NRoots 4\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 1\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "4a",
+    "5a"
+   ],
+   "min_gap": 0.066118,
+   "min_weight": 0.947838,
+   "excitation": 0.32620452371402564,
+   "printed": 0.326204524,
+   "ground": -75.96900260625273,
+   "sector": [
+    0.32620452371402564,
+    0.3924998864410725,
+    0.4087721809054017,
+    0.46475356844086946
+   ],
+   "energies": [
+    -75.642798082539,
+    -75.642816034316,
+    -75.642807118519,
+    -75.642788923933,
+    -75.642779640219
+   ],
+   "gradient": [
+    0.011726820974,
+    0.009096883198,
+    0.122275843289,
+    -0.012397648424,
+    -0.098223780091,
+    -0.060794393246,
+    0.00067082745,
+    0.089126896893,
+    -0.061481450043
+   ]
+  },
+  "hf-t2-eq": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq True\n NRoots 4\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 2\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "3a",
+    "5a"
+   ],
+   "min_gap": 0.015924,
+   "min_weight": 0.875325,
+   "excitation": 0.3924998864410725,
+   "printed": 0.392499886,
+   "ground": -75.96900260625273,
+   "sector": [
+    0.32620452371402564,
+    0.3924998864410725,
+    0.4087721809054017,
+    0.46475356844086946
+   ],
+   "energies": [
+    -75.576502719812,
+    -75.576346881803,
+    -75.576424456079,
+    -75.576581661601,
+    -75.576661270054
+   ],
+   "gradient": [
+    0.004348515232,
+    -0.064670768035,
+    0.097514129629,
+    -0.010933756718,
+    -0.131052763234,
+    -0.019179258668,
+    0.006585241486,
+    0.19572353127,
+    -0.078334870962
+   ],
+   "displaced": [
+    [
+     -75.576515298955,
+     -75.576508953365,
+     -75.576496598442,
+     -75.576490589378
+    ],
+    [
+     -75.576346881803,
+     -75.576424456079,
+     -75.576581661601,
+     -75.576661270054
+    ],
+    [
+     -75.576759425224,
+     -75.576631048565,
+     -75.576374437706,
+     -75.576246200965
+    ],
+    [
+     -75.576479724726,
+     -75.576491194085,
+     -75.576514301816,
+     -75.576525940026
+    ],
+    [
+     -75.576245177813,
+     -75.576374050582,
+     -75.576631188781,
+     -75.576759460789
+    ],
+    [
+     -75.576446765107,
+     -75.576474782903,
+     -75.576530576811,
+     -75.576558354883
+    ],
+    [
+     -75.576513698767,
+     -75.576508152743,
+     -75.576497399975,
+     -75.576492193264
+    ],
+    [
+     -75.576917434104,
+     -75.576709985001,
+     -75.576295638594,
+     -75.576088741438
+    ],
+    [
+     -75.576302644644,
+     -75.576402496968,
+     -75.576603314146,
+     -75.576704280904
+    ]
+   ],
+   "tracking": {
+    "roots": [
+     0.32620452371402564,
+     0.3924998864410725,
+     0.4087721809054017,
+     0.46475356844086946
+    ],
+    "y_norm": [
+     0.04036549218055844,
+     0.06836048897049092,
+     0.03766095124109504,
+     0.06322540613773756
+    ],
+    "displaced": 36,
+    "metric_coefficient": [
+     [
+      0.015478171418011517,
+      -0.12621710864830504,
+      0.2666933958301245,
+      -0.00830921739600228,
+      -0.012839281046968146,
+      -0.0812161701588929,
+      -0.00716895402200926,
+      0.1390563896952734,
+      -0.1854772256712317
+     ],
+     [
+      0.027588085694608175,
+      -0.21017834292880255,
+      0.464452201008291,
+      -0.009353796751554944,
+      0.03747159668907235,
+      -0.13149508155584277,
+      -0.018234288943053234,
+      0.1727067462397301,
+      -0.3329571194524483
+     ],
+     [
+      0.03693984142620873,
+      0.13234244200187437,
+      0.3032133316381045,
+      -0.05619202945980852,
+      -0.5654900538990657,
+      -0.181298651275377,
+      0.019252188033599807,
+      0.4331476118971913,
+      -0.12191468036272746
+     ],
+     [
+      0.05641463528078886,
+      0.21489472389840203,
+      0.45364318382677943,
+      -0.06123872207633918,
+      -0.48506030817697215,
+      -0.298661598655251,
+      0.0048240867955503045,
+      0.2701655842785696,
+      -0.1549815851715285
+     ]
+    ],
+    "min_overlap": [
+     0.9999900210780244,
+     0.9999740268800049,
+     0.9999881537528617,
+     0.99996929384891
+    ],
+    "max_other": [
+     0.0038431731017676274,
+     0.04080243246259957,
+     0.0038345520641085984,
+     0.04148511444847411
+    ]
+   }
+  },
+  "hf-t2-opt": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq False\n NRoots 4\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 2\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "3a",
+    "5a"
+   ],
+   "min_gap": 0.015924,
+   "min_weight": 0.875325,
+   "excitation": 0.3924998864410725,
+   "printed": 0.392499886,
+   "ground": -75.96900260625273,
+   "sector": [
+    0.32620452371402564,
+    0.3924998864410725,
+    0.4087721809054017,
+    0.46475356844086946
+   ],
+   "energies": [
+    -75.576502719812,
+    -75.576346881803,
+    -75.576424456079,
+    -75.576581661601,
+    -75.576661270054
+   ],
+   "gradient": [
+    0.004348515232,
+    -0.064670768035,
+    0.097514129629,
+    -0.010933756718,
+    -0.131052763234,
+    -0.019179258668,
+    0.006585241486,
+    0.19572353127,
+    -0.078334870962
+   ]
+  },
+  "pbe-t1-eq": {
+   "input": "! PBE def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq True\n NRoots 4\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 1\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "4a",
+    "5a"
+   ],
+   "min_gap": 0.067139,
+   "min_weight": 0.999435,
+   "excitation": 0.2651019137491062,
+   "printed": 0.265101914,
+   "ground": -76.27752287959743,
+   "sector": [
+    0.2651019137491062,
+    0.33226766970533106,
+    0.34754430720325047,
+    0.4113526537557135
+   ],
+   "energies": [
+    -76.012420965848,
+    -76.012478496818,
+    -76.012449894665,
+    -76.012391709271,
+    -76.012362123822
+   ],
+   "gradient": [
+    0.014883892394,
+    0.029089496337,
+    0.141501349336,
+    -0.015055315551,
+    -0.114230136477,
+    -0.07759363879,
+    0.000171373664,
+    0.085139990729,
+    -0.0639079948
+   ]
+  },
+  "pbe-t1-opt": {
+   "input": "! PBE def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq False\n NRoots 4\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 1\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "4a",
+    "5a"
+   ],
+   "min_gap": 0.067139,
+   "min_weight": 0.999435,
+   "excitation": 0.2651019137491062,
+   "printed": 0.265101914,
+   "ground": -76.27752287959743,
+   "sector": [
+    0.2651019137491062,
+    0.33226766970533106,
+    0.34754430720325047,
+    0.4113526537557135
+   ],
+   "energies": [
+    -76.012420965848,
+    -76.012478496818,
+    -76.012449894665,
+    -76.012391709271,
+    -76.012362123822
+   ],
+   "gradient": [
+    0.014883892394,
+    0.029089496337,
+    0.141501349336,
+    -0.015055315551,
+    -0.114230136477,
+    -0.07759363879,
+    0.000171373664,
+    0.085139990729,
+    -0.0639079948
+   ]
+  },
+  "pbe0-t1-eq": {
+   "input": "! PBE0 def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq True\n NRoots 4\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 1\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "4a",
+    "5a"
+   ],
+   "min_gap": 0.068956,
+   "min_weight": 0.993308,
+   "excitation": 0.28806782388511465,
+   "printed": 0.288067824,
+   "ground": -76.28268362723306,
+   "sector": [
+    0.28806782388511465,
+    0.35706883729014294,
+    0.370633852008865,
+    0.4343134281813832
+   ],
+   "energies": [
+    -75.994615803348,
+    -75.994660728442,
+    -75.994638394822,
+    -75.994592952569,
+    -75.994569841008
+   ],
+   "gradient": [
+    0.013919811417,
+    0.022718510357,
+    0.135836102511,
+    -0.014219001261,
+    -0.108959128338,
+    -0.072483346333,
+    0.000299140813,
+    0.086240258216,
+    -0.063353086518
+   ]
+  },
+  "pbe0-t1-opt": {
+   "input": "! PBE0 def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq False\n NRoots 4\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 1\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "4a",
+    "5a"
+   ],
+   "min_gap": 0.068956,
+   "min_weight": 0.993308,
+   "excitation": 0.28806782388511465,
+   "printed": 0.288067824,
+   "ground": -76.28268362723306,
+   "sector": [
+    0.28806782388511465,
+    0.35706883729014294,
+    0.370633852008865,
+    0.4343134281813832
+   ],
+   "energies": [
+    -75.994615803348,
+    -75.994660728442,
+    -75.994638394822,
+    -75.994592952569,
+    -75.994569841008
+   ],
+   "gradient": [
+    0.013919811417,
+    0.022718510357,
+    0.135836102511,
+    -0.014219001261,
+    -0.108959128338,
+    -0.072483346333,
+    0.000299140813,
+    0.086240258216,
+    -0.063353086518
+   ]
+  },
+  "hf-s1-eq": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq True\n NRoots 4\n MaxDim 25\n TDA false\n Triplets false\n IRootMult Singlet\n IRoot 1\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "4a",
+    "5a"
+   ],
+   "min_gap": 0.071687,
+   "min_weight": 0.968085,
+   "excitation": 0.35916307513464574,
+   "printed": 0.359163075,
+   "ground": -75.96900260625273,
+   "sector": [
+    0.35916307513464574,
+    0.4309945479699735,
+    0.4426711355877302,
+    0.5129613326650855
+   ],
+   "energies": [
+    -75.609839531118,
+    -75.60987168649,
+    -75.609855712485,
+    -75.609823140436,
+    -75.609806538448
+   ],
+   "gradient": [
+    0.0110361834,
+    0.016285699757,
+    0.10936318256,
+    -0.011337915106,
+    -0.087257342245,
+    -0.057568391517,
+    0.000301731706,
+    0.070971642488,
+    -0.051794791043
+   ],
+   "displaced": [
+    [
+     -75.609861792164,
+     -75.6098506145,
+     -75.609828542189,
+     -75.60981764787
+    ],
+    [
+     -75.60987168649,
+     -75.609855712485,
+     -75.609823140436,
+     -75.609806538448
+    ],
+    [
+     -75.610057508153,
+     -75.609948706912,
+     -75.609729980438,
+     -75.609620054516
+    ],
+    [
+     -75.609816960562,
+     -75.609828219499,
+     -75.609850895296,
+     -75.609862311921
+    ],
+    [
+     -75.609664297992,
+     -75.609752094459,
+     -75.609926609721,
+     -75.610013332007
+    ],
+    [
+     -75.6097240497,
+     -75.609781876628,
+     -75.609897013518,
+     -75.609954324167
+    ],
+    [
+     -75.609840225589,
+     -75.609839855599,
+     -75.609839252138,
+     -75.609839018659
+    ],
+    [
+     -75.609981276684,
+     -75.609910453184,
+     -75.609768509595,
+     -75.609697387732
+    ],
+    [
+     -75.609735862811,
+     -75.609787716722,
+     -75.609891306455,
+     -75.609943043161
+    ]
+   ]
+  },
+  "hf-s1-opt": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq False\n NRoots 4\n MaxDim 25\n TDA false\n Triplets false\n IRootMult Singlet\n IRoot 1\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "4a",
+    "5a"
+   ],
+   "min_gap": 0.070712,
+   "min_weight": 0.967075,
+   "excitation": 0.3605118898004207,
+   "printed": 0.36051189,
+   "ground": -75.96900260625273,
+   "sector": [
+    0.3605118898004207,
+    0.43137478507628657,
+    0.44669445110292827,
+    0.516990196557316
+   ],
+   "energies": [
+    -75.608490716452,
+    -75.608520035351,
+    -75.60850547194,
+    -75.608475766793,
+    -75.608460620831
+   ],
+   "gradient": [
+    0.011072771051,
+    0.014852225878,
+    0.110777227409,
+    -0.011382946696,
+    -0.087756594444,
+    -0.057722779611,
+    0.000310175645,
+    0.072904368566,
+    -0.053054447798
+   ]
+  },
+  "pbe0-s1-eq": {
+   "input": "! PBE0 def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq True\n NRoots 4\n MaxDim 25\n TDA false\n Triplets false\n IRootMult Singlet\n IRoot 1\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "4a",
+    "5a"
+   ],
+   "min_gap": 0.074874,
+   "min_weight": 0.99881,
+   "excitation": 0.3116635561808607,
+   "printed": 0.311663556,
+   "ground": -76.28268362723306,
+   "sector": [
+    0.3116635561808607,
+    0.3865519975905869,
+    0.3880453925904561,
+    0.46602170117024855
+   ],
+   "energies": [
+    -75.971020071052,
+    -75.971080990061,
+    -75.971050709296,
+    -75.970989074317,
+    -75.970957718054
+   ],
+   "gradient": [
+    0.013391782573,
+    0.030815224329,
+    0.123963993113,
+    -0.013387325354,
+    -0.100213945468,
+    -0.070030753077,
+    -4.517523e-06,
+    0.069398248662,
+    -0.053933662377
+   ]
+  },
+  "pbe0-s1-opt": {
+   "input": "! PBE0 def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq False\n NRoots 4\n MaxDim 25\n TDA false\n Triplets false\n IRootMult Singlet\n IRoot 1\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "4a",
+    "5a"
+   ],
+   "min_gap": 0.075333,
+   "min_weight": 0.99867,
+   "excitation": 0.3129583435246701,
+   "printed": 0.312958344,
+   "ground": -76.28268362723306,
+   "sector": [
+    0.3129583435246701,
+    0.3883846133728497,
+    0.39021520641917107,
+    0.4690496051964743
+   ],
+   "energies": [
+    -75.969725283708,
+    -75.969784197238,
+    -75.969754913159,
+    -75.96969530781,
+    -75.969664984362
+   ],
+   "gradient": [
+    0.013438269654,
+    0.029800343749,
+    0.125183554819,
+    -0.013447505484,
+    -0.100865115947,
+    -0.07023991038,
+    9.176912e-06,
+    0.071064308793,
+    -0.054944063322
+   ]
+  },
+  "hf-t3-eq": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq True\n NRoots 4\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 3\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "4a",
+    "6a"
+   ],
+   "min_gap": 0.015924,
+   "min_weight": 0.926337,
+   "excitation": 0.4087721809054017,
+   "printed": 0.408772181,
+   "ground": -75.96900260625273,
+   "sector": [
+    0.32620452371402564,
+    0.3924998864410725,
+    0.4087721809054017,
+    0.46475356844086946
+   ],
+   "energies": [
+    -75.560230425347,
+    -75.560423543279,
+    -75.560327546499,
+    -75.560132181235,
+    -75.56003281556
+   ],
+   "gradient": [
+    0.020676940694,
+    0.095529353166,
+    0.152643876743,
+    -0.019699385431,
+    -0.139702112465,
+    -0.107812715508,
+    -0.000977555263,
+    0.044172759298,
+    -0.044831161235
+   ],
+   "displaced": [
+    [
+     -75.560273268664,
+     -75.560251775216,
+     -75.560209219191,
+     -75.560188156868
+    ],
+    [
+     -75.560423543279,
+     -75.560327546499,
+     -75.560132181235,
+     -75.56003281556
+    ],
+    [
+     -75.560544999083,
+     -75.560387857731,
+     -75.560072702063,
+     -75.559914687993
+    ],
+    [
+     -75.560189395992,
+     -75.560209861103,
+     -75.560251088568,
+     -75.560271850606
+    ],
+    [
+     -75.559931571756,
+     -75.560081260053,
+     -75.560379068053,
+     -75.560527188557
+    ],
+    [
+     -75.560008569705,
+     -75.560119579947,
+     -75.560341105545,
+     -75.560451620159
+    ],
+    [
+     -75.560229171019,
+     -75.560229779627,
+     -75.56023110818,
+     -75.560231828123
+    ],
+    [
+     -75.560331971872,
+     -75.560281422439,
+     -75.560178980159,
+     -75.560127086438
+    ],
+    [
+     -75.56013630071,
+     -75.560183486644,
+     -75.560277116533,
+     -75.560323559897
+    ]
+   ]
+  },
+  "hf-s2-eq": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq True\n NRoots 4\n MaxDim 25\n TDA false\n Triplets false\n IRootMult Singlet\n IRoot 2\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "4a",
+    "6a"
+   ],
+   "min_gap": 0.011538,
+   "min_weight": 0.944019,
+   "excitation": 0.4309945479699735,
+   "printed": 0.430994548,
+   "ground": -75.96900260625273,
+   "sector": [
+    0.35916307513464574,
+    0.4309945479699735,
+    0.4426711355877302,
+    0.5129613326650855
+   ],
+   "energies": [
+    -75.538008058283,
+    -75.538184516753,
+    -75.538096809241,
+    -75.537918264786,
+    -75.537827429646
+   ],
+   "gradient": [
+    0.018657036932,
+    0.089272379513,
+    0.135243755865,
+    -0.018304680174,
+    -0.133847885912,
+    -0.096852256214,
+    -0.000352356758,
+    0.044575506398,
+    -0.038391499651
+   ]
+  },
+  "pbe0-t2-eq": {
+   "input": "! PBE0 def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq True\n NRoots 4\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 2\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "3a",
+    "5a"
+   ],
+   "min_gap": 0.0134,
+   "min_weight": 0.981666,
+   "excitation": 0.35706883729014294,
+   "printed": 0.357068837,
+   "ground": -76.28268362723306,
+   "sector": [
+    0.28806782388511465,
+    0.35706883729014294,
+    0.370633852008865,
+    0.4343134281813832
+   ],
+   "energies": [
+    -75.925614789943,
+    -75.925615682855,
+    -75.925615258762,
+    -75.925614273741,
+    -75.925613707464
+   ],
+   "gradient": [
+    0.004638566328,
+    0.009854616495,
+    0.04334674539,
+    -0.011713835251,
+    -0.141842577335,
+    -0.019429610245,
+    0.007075214146,
+    0.131988426783,
+    -0.02391843491
+   ],
+   "tracking": {
+    "roots": [
+     0.28806782388511465,
+     0.35706883729014294,
+     0.370633852008865,
+     0.4343134281813832
+    ],
+    "y_norm": [
+     0.024225667754027267,
+     0.03422659804476778,
+     0.02006472798294852,
+     0.033928214709586166
+    ],
+    "displaced": 4,
+    "metric_coefficient": [
+     [
+      0.016894315848760215,
+      -0.10704642101727097,
+      0.26746430058224446,
+      -0.009438788384758633,
+      -0.01879108173710161,
+      -0.08901509793325509,
+      -0.00745552746400161,
+      0.12583750275437253,
+      -0.17844920264898956
+     ],
+     [
+      0.033457836439483794,
+      -0.1356282189432245,
+      0.4715031718733902,
+      -0.014914466214488869,
+      0.015546909837586602,
+      -0.1756301041096652,
+      -0.01854337022499494,
+      0.12008130910563783,
+      -0.29587306776372524
+     ],
+     [
+      0.03428368453460851,
+      0.11104262693020436,
+      0.2904719978660124,
+      -0.05534228857485622,
+      -0.5726791516626155,
+      -0.16646693231461146,
+      0.02105860404024769,
+      0.4616365247324108,
+      -0.12400506555140084
+     ],
+     [
+      0.05486845930843253,
+      0.1482944024025146,
+      0.4879055247042172,
+      -0.06362483746483234,
+      -0.5410208261422077,
+      -0.28179058343156094,
+      0.00875637815639983,
+      0.39272642373969296,
+      -0.20611494127265612
+     ]
+    ],
+    "min_overlap": [
+     0.9999918285023498,
+     0.9999864997915523,
+     0.9999902162946404,
+     0.9999843348445818
+    ],
+    "max_other": [
+     0.004735114890775383,
+     0.01663558986503344,
+     0.00476700816625264,
+     0.016922924821817426
+    ]
+   }
+  },
+  "hf-t1-vac": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad DefGrid3\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 1\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 0,
+   "pair": [
+    "4a",
+    "5a"
+   ],
+   "min_gap": 0.064182,
+   "min_weight": 0.946256,
+   "excitation": 0.30420773823723835,
+   "printed": 0.304207738,
+   "ground": -75.95868136897903,
+   "sector": [
+    0.30420773823723835,
+    0.36856890455901237,
+    0.3854765209217419,
+    0.4408304081548664
+   ],
+   "energies": [
+    -75.654473630742,
+    -75.654475467711,
+    -75.654474566961,
+    -75.65447265579,
+    -75.654471638805
+   ],
+   "gradient": [
+    0.011797652245,
+    0.00095504025,
+    0.128676523544,
+    -0.012075984601,
+    -0.092740874603,
+    -0.061125127496,
+    0.000278332356,
+    0.091785834353,
+    -0.067551396048
+   ]
+  },
+  "hf-t2-vac": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad DefGrid3\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 2\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 0,
+   "pair": [
+    "3a",
+    "5a"
+   ],
+   "min_gap": 0.016518,
+   "min_weight": 0.876199,
+   "excitation": 0.36856890455901237,
+   "printed": 0.368568905,
+   "ground": -75.95868136897903,
+   "sector": [
+    0.30420773823723835,
+    0.36856890455901237,
+    0.3854765209217419,
+    0.4408304081548664
+   ],
+   "energies": [
+    -75.59011246442,
+    -75.589938755952,
+    -75.590025244769,
+    -75.590200401674,
+    -75.590289043317
+   ],
+   "gradient": [
+    0.004090323262,
+    -0.073204652192,
+    0.101178970734,
+    -0.010332115154,
+    -0.12386788805,
+    -0.018052364681,
+    0.006241791892,
+    0.197072540242,
+    -0.083126606053
+   ],
+   "displaced": [
+    [
+     -75.590124404892,
+     -75.590118377042,
+     -75.590106667178,
+     -75.590100985423
+    ],
+    [
+     -75.589938755952,
+     -75.590025244769,
+     -75.590200401674,
+     -75.590289043317
+    ],
+    [
+     -75.590375677469,
+     -75.590244064506,
+     -75.58998087602,
+     -75.589849298178
+    ],
+    [
+     -75.590090758178,
+     -75.590101584662,
+     -75.590123397383,
+     -75.590134383492
+    ],
+    [
+     -75.589869678052,
+     -75.589991168984,
+     -75.590233567884,
+     -75.590354482935
+    ],
+    [
+     -75.590059504997,
+     -75.590086022416,
+     -75.590138831977,
+     -75.590165126152
+    ],
+    [
+     -75.590122798859,
+     -75.590117573729,
+     -75.590107470914,
+     -75.590102593225
+    ],
+    [
+     -75.590530430525,
+     -75.590321345752,
+     -75.589903786804,
+     -75.589695313252
+    ],
+    [
+     -75.589902801037,
+     -75.590007453967,
+     -75.590217833071,
+     -75.590323560674
+    ]
+   ],
+   "tracking": {
+    "roots": [
+     0.30420773823723835,
+     0.36856890455901237,
+     0.3854765209217419,
+     0.4408304081548664
+    ],
+    "y_norm": [
+     0.04201050549750128,
+     0.07310929018949876,
+     0.03836170827777113,
+     0.06552546421542098
+    ],
+    "displaced": 36,
+    "metric_coefficient": [
+     [
+      0.014238795609901052,
+      -0.13908650547744103,
+      0.263178254788739,
+      -0.007232305406162191,
+      -0.00654543504157102,
+      -0.07429787704795265,
+      -0.007006490203738875,
+      0.145631940519012,
+      -0.18888037774078656
+     ],
+     [
+      0.027417540808008897,
+      -0.22336426617109328,
+      0.47256799813633904,
+      -0.008922391680585265,
+      0.04146934045404395,
+      -0.12977126585455517,
+      -0.018495149127423623,
+      0.1818949257170493,
+      -0.34279673228178403
+     ],
+     [
+      0.037949890353007186,
+      0.146271578882557,
+      0.3037645062618557,
+      -0.0568989411668438,
+      -0.5671766465079443,
+      -0.18784788833019267,
+      0.018949050813836594,
+      0.4209050676253873,
+      -0.11591661793166302
+     ],
+     [
+      0.05986493748255728,
+      0.23454559016071358,
+      0.47625262927618467,
+      -0.06450944763610203,
+      -0.5060252875661685,
+      -0.3183687965867399,
+      0.004644510153544758,
+      0.2714796974054549,
+      -0.15788383268944495
+     ]
+    ],
+    "min_overlap": [
+     0.9999886793815483,
+     0.9999734764105666,
+     0.9999868271065957,
+     0.9999702941468132
+    ],
+    "max_other": [
+     0.004164172172344549,
+     0.04012060398172451,
+     0.004148825242313886,
+     0.040754245050221155
+    ]
+   }
+  },
+  "hf-t3-vac": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad DefGrid3\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 3\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 0,
+   "pair": [
+    "4a",
+    "6a"
+   ],
+   "min_gap": 0.016518,
+   "min_weight": 0.926424,
+   "excitation": 0.3854765209217419,
+   "printed": 0.385476521,
+   "ground": -75.95868136897903,
+   "sector": [
+    0.30420773823723835,
+    0.36856890455901237,
+    0.3854765209217419,
+    0.4408304081548664
+   ],
+   "energies": [
+    -75.573204848057,
+    -75.573420263912,
+    -75.573313179817,
+    -75.573095270878,
+    -75.572984450533
+   ],
+   "gradient": [
+    0.021251275879,
+    0.106481745624,
+    0.151201114165,
+    -0.020295484767,
+    -0.144885543099,
+    -0.111175438213,
+    -0.000955791112,
+    0.038403797475,
+    -0.040025675953
+   ],
+   "displaced": [
+    [
+     -75.573248918801,
+     -75.573226812223,
+     -75.573183026432,
+     -75.573161347478
+    ],
+    [
+     -75.573420263912,
+     -75.573313179817,
+     -75.573095270878,
+     -75.572984450533
+    ],
+    [
+     -75.573516920479,
+     -75.573361034703,
+     -75.573048360635,
+     -75.572891572539
+    ],
+    [
+     -75.573162537016,
+     -75.573183641515,
+     -75.573226156479,
+     -75.573247566617
+    ],
+    [
+     -75.572894794019,
+     -75.573050097015,
+     -75.573359047389,
+     -75.573512695253
+    ],
+    [
+     -75.572975779433,
+     -75.573090405081,
+     -75.573319107937,
+     -75.573433184295
+    ],
+    [
+     -75.573203644167,
+     -75.57320422938,
+     -75.573205500195,
+     -75.573206185797
+    ],
+    [
+     -75.573294916765,
+     -75.573250125296,
+     -75.573159084515,
+     -75.573112834156
+    ],
+    [
+     -75.573120341801,
+     -75.573162728677,
+     -75.573246699702,
+     -75.573288283384
+    ]
+   ]
+  },
+  "hf-t2-tda": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq True\n NRoots 4\n MaxDim 25\n TDA true\n Triplets true\n IRootMult Triplet\n IRoot 2\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "3a",
+    "5a"
+   ],
+   "min_gap": 0.011338,
+   "min_weight": 0.905543,
+   "excitation": 0.4021256324540161,
+   "printed": 0.402125632,
+   "ground": -75.96900260625273,
+   "sector": [
+    0.3310217270487925,
+    0.4021256324540161,
+    0.41374308579969465,
+    0.47451414753264487
+   ],
+   "energies": [
+    -75.566876973799,
+    -75.566783880998,
+    -75.566830223951,
+    -75.566924122773,
+    -75.56697166308
+   ],
+   "gradient": [
+    0.00567973519,
+    -0.046951224138,
+    0.098495463429,
+    -0.011415096581,
+    -0.130335203309,
+    -0.025019092193,
+    0.005735361391,
+    0.177286427447,
+    -0.073476371236
+   ]
+  },
+  "hf-t2-vactda": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad DefGrid3\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA true\n Triplets true\n IRootMult Triplet\n IRoot 2\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 0,
+   "pair": [
+    "3a",
+    "5a"
+   ],
+   "min_gap": 0.011344,
+   "min_weight": 0.906441,
+   "excitation": 0.3788895484531736,
+   "printed": 0.378889548,
+   "ground": -75.95868136897903,
+   "sector": [
+    0.3092134016829391,
+    0.3788895484531736,
+    0.39054805929886527,
+    0.4508464017414582
+   ],
+   "energies": [
+    -75.579791820526,
+    -75.579685615005,
+    -75.57973849697,
+    -75.579845576485,
+    -75.579899755628
+   ],
+   "gradient": [
+    0.005367253771,
+    -0.053541533958,
+    0.100060440563,
+    -0.010777287783,
+    -0.12302793578,
+    -0.023581683094,
+    0.005410034012,
+    0.176569469738,
+    -0.076478757469
+   ]
+  },
+  "hf-t2-roots2": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq True\n NRoots 2\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 2\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "3a",
+    "5a"
+   ],
+   "min_gap": 0.066118,
+   "min_weight": 0.875325,
+   "excitation": 0.39249988644101563,
+   "printed": 0.392499886,
+   "ground": -75.96900260625273,
+   "sector": [
+    0.32620452371402564,
+    0.39249988644101563
+   ],
+   "energies": [
+    -75.576502719812,
+    -75.576346881803,
+    -75.576424456079,
+    -75.576581661601,
+    -75.576661270054
+   ],
+   "gradient": [
+    0.004348505167,
+    -0.06467087947,
+    0.097514108566,
+    -0.010933744699,
+    -0.13105266393,
+    -0.019179204497,
+    0.006585239532,
+    0.1957235434,
+    -0.078334904069
+   ]
+  },
+  "hf-t2-roots6": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq True\n NRoots 6\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 2\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "3a",
+    "5a"
+   ],
+   "min_gap": 0.015924,
+   "min_weight": 0.875325,
+   "excitation": 0.3924998864404756,
+   "printed": 0.392499886,
+   "ground": -75.96900260625273,
+   "sector": [
+    0.3262045237145088,
+    0.3924998864404756,
+    0.4087721809061833,
+    0.4647535684402868,
+    0.5231288115707855,
+    0.5797319675962456
+   ],
+   "energies": [
+    -75.576502719812,
+    -75.576346881804,
+    -75.57642445608,
+    -75.576581661602,
+    -75.576661270054
+   ],
+   "gradient": [
+    0.004348518553,
+    -0.064670794374,
+    0.097514189879,
+    -0.010933759399,
+    -0.131052765775,
+    -0.019179287424,
+    0.006585240846,
+    0.19572356015,
+    -0.078334902455
+   ]
+  },
+  "hf-t4-eq": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq True\n NRoots 4\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 4\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "3a",
+    "6a"
+   ],
+   "min_gap": 0.055801,
+   "min_weight": 0.697125,
+   "excitation": 0.46475356844086946,
+   "printed": 0.464753568,
+   "ground": -75.96900260625273,
+   "sector": [
+    0.32620452371402564,
+    0.3924998864410725,
+    0.4087721809054017,
+    0.46475356844086946
+   ],
+   "energies": [
+    -75.504249037812,
+    -75.504523797086,
+    -75.504387070504,
+    -75.504109709921,
+    -75.5039690977
+   ],
+   "gradient": [
+    0.022337148658,
+    0.123155092633,
+    0.149584871971,
+    -0.024696878146,
+    -0.204212479176,
+    -0.113181346492,
+    0.002359729488,
+    0.081057386544,
+    -0.036403525478
+   ],
+   "displaced": [
+    [
+     -75.5043022146,
+     -75.504275538667,
+     -75.504222712022,
+     -75.504196561266
+    ],
+    [
+     -75.504523797086,
+     -75.504387070504,
+     -75.504109709921,
+     -75.5039690977
+    ],
+    [
+     -75.504614077517,
+     -75.504431478865,
+     -75.504066754347,
+     -75.503884628411
+    ],
+    [
+     -75.504191087546,
+     -75.50421998942,
+     -75.50427823259,
+     -75.504307573629
+    ],
+    [
+     -75.50376957407,
+     -75.504009541745,
+     -75.504488061153,
+     -75.504726610621
+    ],
+    [
+     -75.503979610861,
+     -75.504114300638,
+     -75.504383822012,
+     -75.504518652845
+    ],
+    [
+     -75.504254562553,
+     -75.504251773139,
+     -75.504246356572,
+     -75.504243729427
+    ],
+    [
+     -75.504449045312,
+     -75.504349328354,
+     -75.504148172331,
+     -75.504046730582
+    ],
+    [
+     -75.504153350885,
+     -75.504201315298,
+     -75.504296518243,
+     -75.504343756397
+    ]
+   ]
+  },
+  "hf-t4-vac": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad DefGrid3\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 4\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 0,
+   "pair": [
+    "3a",
+    "6a"
+   ],
+   "min_gap": 0.055172,
+   "min_weight": 0.738134,
+   "excitation": 0.4408304081548664,
+   "printed": 0.440830408,
+   "ground": -75.95868136897903,
+   "sector": [
+    0.30420773823723835,
+    0.36856890455901237,
+    0.3854765209217419,
+    0.4408304081548664
+   ],
+   "energies": [
+    -75.517850960824,
+    -75.518161889458,
+    -75.5180071609,
+    -75.517693302101,
+    -75.517534197528
+   ],
+   "gradient": [
+    0.022104003865,
+    0.139982914501,
+    0.134784754422,
+    -0.024837061981,
+    -0.208609133808,
+    -0.111974900069,
+    0.002733058117,
+    0.068626219307,
+    -0.022809854353
+   ],
+   "displaced": [
+    [
+     -75.51790414487,
+     -75.517877471805,
+     -75.517824611925,
+     -75.517798425087
+    ],
+    [
+     -75.518161889458,
+     -75.5180071609,
+     -75.517693302101,
+     -75.517534197528
+    ],
+    [
+     -75.518189583879,
+     -75.518020216235,
+     -75.517681817002,
+     -75.51751278414
+    ],
+    [
+     -75.517792258641,
+     -75.517821535949,
+     -75.517880533127,
+     -75.517910252724
+    ],
+    [
+     -75.517359574762,
+     -75.51760552645,
+     -75.518095876552,
+     -75.518340272285
+    ],
+    [
+     -75.517581021157,
+     -75.517715985457,
+     -75.51798594676,
+     -75.518120942799
+    ],
+    [
+     -75.51785718635,
+     -75.517854051538,
+     -75.517847914197,
+     -75.517844911662
+    ],
+    [
+     -75.518026216155,
+     -75.517938896245,
+     -75.517762408217,
+     -75.517673236799
+    ],
+    [
+     -75.517781979651,
+     -75.517816606155,
+     -75.517885043748,
+     -75.517918855074
+    ]
+   ]
+  },
+  "hf-t4-tda": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq True\n NRoots 4\n MaxDim 25\n TDA true\n Triplets true\n IRootMult Triplet\n IRoot 4\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "3a",
+    "6a"
+   ],
+   "min_gap": 0.060716,
+   "min_weight": 0.74655,
+   "excitation": 0.47451414753264487,
+   "printed": 0.474514148,
+   "ground": -75.96900260625273,
+   "sector": [
+    0.3310217270487925,
+    0.4021256324540161,
+    0.41374308579969465,
+    0.47451414753264487
+   ],
+   "energies": [
+    -75.49448845872,
+    -75.494730213773,
+    -75.494609964049,
+    -75.494365704821,
+    -75.494241709374
+   ],
+   "gradient": [
+    0.022882449929,
+    0.122131072808,
+    0.156245102404,
+    -0.026140243418,
+    -0.221135911798,
+    -0.115902849515,
+    0.003257793489,
+    0.09900483899,
+    -0.040342252889
+   ]
+  },
+  "h2s-t2-vac": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad DefGrid3\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 2\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nS 0 0.00000000000000 0\nH .06 1.01 .89\nH -.08 -1.05 .8\n*\n",
+   "points": 0,
+   "pair": [
+    "8a",
+    "10a"
+   ],
+   "min_gap": 0.007129,
+   "min_weight": 0.563966,
+   "excitation": 0.23487124989645736,
+   "printed": 0.23487125,
+   "ground": -398.56531546237045,
+   "sector": [
+    0.2272447573283216,
+    0.23487124989645736,
+    0.28127074235248983,
+    0.3129412377987819
+   ],
+   "energies": [
+    -398.330444212474,
+    -398.330163857586,
+    -398.330304209816,
+    -398.330583865509,
+    -398.330723168885
+   ],
+   "gradient": [
+    -0.010356219009,
+    -0.135536177407,
+    0.106168493692,
+    0.001050480638,
+    0.015214751375,
+    -0.000947422135,
+    0.009305738371,
+    0.120321426032,
+    -0.105221071557
+   ],
+   "displaced": [
+    [
+     -398.330422983489,
+     -398.330433562869,
+     -398.33045493227,
+     -398.330465722222
+    ],
+    [
+     -398.330163857586,
+     -398.330304209816,
+     -398.330583865509,
+     -398.330723168885
+    ],
+    [
+     -398.3306612932,
+     -398.330553274119,
+     -398.330334101112,
+     -398.330222933321
+    ],
+    [
+     -398.33044631895,
+     -398.330445268348,
+     -398.330443151321,
+     -398.330442084881
+    ],
+    [
+     -398.330474142195,
+     -398.330459367453,
+     -398.330428687632,
+     -398.330412802718
+    ],
+    [
+     -398.330441781284,
+     -398.330443163986,
+     -398.330444935296,
+     -398.330445340568
+    ],
+    [
+     -398.330463594604,
+     -398.330453871109,
+     -398.330434618731,
+     -398.330425089909
+    ],
+    [
+     -398.330692416679,
+     -398.330568508342,
+     -398.330319539024,
+     -398.330194497316
+    ],
+    [
+     -398.330226197915,
+     -398.330335357119,
+     -398.330552756848,
+     -398.330660982765
+    ]
+   ],
+   "tracking": {
+    "roots": [
+     0.2272447573283216,
+     0.23487124989645736,
+     0.28127074235248983,
+     0.3129412377987819
+    ],
+    "y_norm": [
+     0.05785437087850524,
+     0.05670392968098969,
+     0.11772574750969364,
+     0.09337772820732777
+    ],
+    "displaced": 36,
+    "metric_coefficient": [
+     [
+      0.030439863287417546,
+      0.5150948664355913,
+      0.46954192956117274,
+      -0.029221418373322025,
+      -0.4986020881810344,
+      -0.4783734415823473,
+      -0.0012184449140955533,
+      -0.016492778254556684,
+      0.008831512021174647
+     ],
+     [
+      -0.04307171422523261,
+      -0.5627321690061325,
+      0.4480217546645795,
+      0.0010531934647585836,
+      0.016632388227352798,
+      0.008280414479099375,
+      0.04201852076047401,
+      0.5460997807787795,
+      -0.45630216914367877
+     ],
+     [
+      0.002879251541529849,
+      0.14667928837468203,
+      0.7003975008326908,
+      -0.010904219488637793,
+      -0.22474815570690418,
+      -0.43760550579782354,
+      0.008024967947107931,
+      0.0780688673322221,
+      -0.2627919950348673
+     ],
+     [
+      -0.018513809591107083,
+      -0.19967348263895957,
+      0.47523787128740425,
+      -0.010462840797302808,
+      -0.1766366317030557,
+      -0.1586284533792133,
+      0.02897665038840988,
+      0.37631011434201544,
+      -0.31660941790819064
+     ]
+    ],
+    "min_overlap": [
+     0.9998937737426715,
+     0.9998939611074222,
+     0.9999354013320974,
+     0.9999311019758274
+    ],
+    "max_other": [
+     0.03257797198843229,
+     0.032703656612094,
+     0.016686504781560287,
+     0.016534886491429174
+    ]
+   }
+  },
+  "h2s-t4-vac": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad DefGrid3\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 4\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nS 0 0.00000000000000 0\nH .06 1.01 .89\nH -.08 -1.05 .8\n*\n",
+   "points": 0,
+   "pair": [
+    "7a",
+    "9a"
+   ],
+   "min_gap": 0.031423,
+   "min_weight": 0.726072,
+   "excitation": 0.3129412377987819,
+   "printed": 0.312941238,
+   "ground": -398.56531546237045,
+   "sector": [
+    0.2272447573283216,
+    0.23487124989645736,
+    0.28127074235248983,
+    0.3129412377987819
+   ],
+   "energies": [
+    -398.252374224572,
+    -398.252220632212,
+    -398.252298436664,
+    -398.252447974391,
+    -398.252519664887
+   ],
+   "gradient": [
+    -0.004760079092,
+    -0.05918389198,
+    0.069647071704,
+    -0.004932308038,
+    -0.074618304145,
+    -0.016851406567,
+    0.00969238713,
+    0.133802196125,
+    -0.052795665137
+   ],
+   "displaced": [
+    [
+     -398.252361931657,
+     -398.252368048612,
+     -398.252380459521,
+     -398.252386753443
+    ],
+    [
+     -398.252220632212,
+     -398.252298436664,
+     -398.252447974391,
+     -398.252519664887
+    ],
+    [
+     -398.252587938957,
+     -398.252481027664,
+     -398.252267529178,
+     -398.25216094098
+    ],
+    [
+     -398.252362782684,
+     -398.252368489519,
+     -398.252379987775,
+     -398.252385779062
+    ],
+    [
+     -398.252196014718,
+     -398.252285467802,
+     -398.252462284085,
+     -398.252549645476
+    ],
+    [
+     -398.252315090576,
+     -398.252344823458,
+     -398.252403295153,
+     -398.252432036443
+    ],
+    [
+     -398.252398263013,
+     -398.252386211492,
+     -398.252362302324,
+     -398.252350444814
+    ],
+    [
+     -398.252699640171,
+     -398.252537169638,
+     -398.252210809796,
+     -398.252046930085
+    ],
+    [
+     -398.252218662811,
+     -398.252296577186,
+     -398.252451603854,
+     -398.252528713926
+    ]
+   ]
+  },
+  "h2s-t4-vactda": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad DefGrid3\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n NRoots 4\n MaxDim 25\n TDA true\n Triplets true\n IRootMult Triplet\n IRoot 4\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nS 0 0.00000000000000 0\nH .06 1.01 .89\nH -.08 -1.05 .8\n*\n",
+   "points": 0,
+   "pair": [
+    "7a",
+    "9a"
+   ],
+   "min_gap": 0.026124,
+   "min_weight": 0.760803,
+   "excitation": 0.32520047579515676,
+   "printed": 0.325200476,
+   "ground": -398.56531546237045,
+   "sector": [
+    0.23270971466990886,
+    0.24024018066870667,
+    0.2988464714713359,
+    0.32520047579515676
+   ],
+   "energies": [
+    -398.240114986575,
+    -398.239965560519,
+    -398.240041253691,
+    -398.240186735892,
+    -398.240256478625
+   ],
+   "gradient": [
+    -0.005808778124,
+    -0.07274523269,
+    0.081492366692,
+    -0.005231131653,
+    -0.078969502849,
+    -0.016736953427,
+    0.011039909777,
+    0.151714735539,
+    -0.064755413265
+   ]
+  },
+  "hf-t4-roots6": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq True\n NRoots 6\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 4\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "3a",
+    "6a"
+   ],
+   "min_gap": 0.055899,
+   "min_weight": 0.698807,
+   "excitation": 0.4647535684402868,
+   "printed": 0.464753568,
+   "ground": -75.96900260625273,
+   "sector": [
+    0.3262045237145088,
+    0.3924998864404756,
+    0.4087721809061833,
+    0.4647535684402868,
+    0.5231288115707855,
+    0.5797319675962456
+   ],
+   "energies": [
+    -75.504249037812,
+    -75.504523797087,
+    -75.504387070505,
+    -75.504109709921,
+    -75.5039690977
+   ],
+   "gradient": [
+    0.022337149089,
+    0.12315514649,
+    0.14958483577,
+    -0.024696875009,
+    -0.204212467959,
+    -0.113181322078,
+    0.00235972592,
+    0.081057321469,
+    -0.036403513692
+   ]
+  },
+  "hf-t4-vacroots6": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad DefGrid3\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n NRoots 6\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 4\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 0,
+   "pair": [
+    "3a",
+    "6a"
+   ],
+   "min_gap": 0.055258,
+   "min_weight": 0.73943,
+   "excitation": 0.44083040815480956,
+   "printed": 0.440830408,
+   "ground": -75.95868136897903,
+   "sector": [
+    0.30420773823803415,
+    0.3685689045595666,
+    0.38547652092285034,
+    0.44083040815480956,
+    0.5056111675406356,
+    0.5642166481212172
+   ],
+   "energies": [
+    -75.517850960824,
+    -75.518161889458,
+    -75.5180071609,
+    -75.517693302101,
+    -75.517534197528
+   ],
+   "gradient": [
+    0.022104004137,
+    0.139982910661,
+    0.134784760361,
+    -0.024837060943,
+    -0.208609108369,
+    -0.111974908246,
+    0.002733056806,
+    0.068626197708,
+    -0.022809852115
+   ]
+  },
+  "h2s-t4-vacroots6": {
+   "input": "! HF def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart EnGrad DefGrid3\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n NRoots 6\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 4\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nS 0 0.00000000000000 0\nH .06 1.01 .89\nH -.08 -1.05 .8\n*\n",
+   "points": 0,
+   "pair": [
+    "7a",
+    "9a"
+   ],
+   "min_gap": 0.03143,
+   "min_weight": 0.726072,
+   "excitation": 0.31294123779372285,
+   "printed": 0.312941238,
+   "ground": -398.56531546237045,
+   "sector": [
+    0.22724475732826477,
+    0.2348712498964005,
+    0.28127074235095506,
+    0.31294123779372285,
+    0.41547683841093885,
+    0.43124682728102925
+   ],
+   "energies": [
+    -398.252374224577,
+    -398.252220632217,
+    -398.252298436669,
+    -398.252447974396,
+    -398.252519664892
+   ],
+   "gradient": [
+    -0.004760083368,
+    -0.059183919002,
+    0.069647309263,
+    -0.004932302737,
+    -0.074618241143,
+    -0.01685150352,
+    0.009692386105,
+    0.133802160145,
+    -0.052795805743
+   ]
+  },
+  "pbe0-t4-eq": {
+   "input": "! PBE0 def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq True\n NRoots 4\n MaxDim 25\n TDA false\n Triplets true\n IRootMult Triplet\n IRoot 4\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "3a",
+    "6a"
+   ],
+   "min_gap": 0.06366,
+   "min_weight": 0.937579,
+   "excitation": 0.4343134281813832,
+   "printed": 0.434313428,
+   "ground": -76.28268362723306,
+   "sector": [
+    0.28806782388511465,
+    0.35706883729014294,
+    0.370633852008865,
+    0.4343134281813832
+   ],
+   "energies": [
+    -75.848370199052,
+    -75.848555883027,
+    -75.848463589918,
+    -75.848275712121,
+    -75.848180130814
+   ],
+   "gradient": [
+    0.012295810255,
+    0.082490051125,
+    0.070391432413,
+    -0.01608556623,
+    -0.150129281434,
+    -0.060056527855,
+    0.00378970841,
+    0.067639249664,
+    -0.010335939899
+   ]
+  },
+  "pbe0-t4-tda": {
+   "input": "! PBE0 def2-SVP NoSOSCF NoTRAH VeryTightSCF NoRI NoCOSX NoFrozenCore NoAutoStart CPCM(Water) EnGrad DefGrid3\n%cpcm\n num_leb 110\nend\n%scf\n MaxIter 300\n TolE 1e-12\n TolMaxP 1e-10\n TolRMSP 1e-11\n TolG 1e-10\n TolX 1e-10\n TolErr 1e-11\n ConvCheckMode 0\n Thresh 1e-14\n TCut 1e-16\nend\n%method\n Z_tol 1e-10\n Zder_tol 1e-9\nend\n%tddft\n LRCPCM 1\n CPCMEq True\n NRoots 4\n MaxDim 25\n TDA true\n Triplets true\n IRootMult Triplet\n IRoot 4\n OrbWin[0] = 0,-1,-1,-1\n ETol 1.e-12\n RTol 1.e-10\n CPTDDFT_tol 1.e-9\nend\n* xyz 0 1\nO 0 0.00000000000000 0\nH 0.1 0.75 0.52\nH 0 -0.78 0.6\n*\n",
+   "points": 238,
+   "pair": [
+    "3a",
+    "6a"
+   ],
+   "min_gap": 0.065148,
+   "min_weight": 0.947377,
+   "excitation": 0.43697715220521616,
+   "printed": 0.436977152,
+   "ground": -76.28268362723306,
+   "sector": [
+    0.2894284842474093,
+    0.3594898671185831,
+    0.37181285054931834,
+    0.43697715220521616
+   ],
+   "energies": [
+    -75.845706475028,
+    -75.845887701177,
+    -75.845797629873,
+    -75.845614238008,
+    -75.845520920174
+   ],
+   "gradient": [
+    0.015627756304,
+    0.091695718822,
+    0.099838991201,
+    -0.020279473835,
+    -0.18794912131,
+    -0.076947938823,
+    0.00465166528,
+    0.096253328247,
+    -0.022892055828
+   ]
+  }
+ }
+}

@@ -1,11 +1,10 @@
 """Analytic total nuclear Hessians for isolated restricted TDA roots."""
-from numbers import Integral, Real
+from numbers import Real
 
 import numpy as np
 from pyscf import ao2mo, lib, scf, tdscf
-from pyscf.dft.gen_grid import BLKSIZE
 
-from . import _td_response, _tda_integrals, triplet_grad
+from . import _td_reference, _td_response, _tda_integrals, triplet_grad
 from ._nuclear_response import _origin
 from ._population import array_module, host
 from .soc_td import _action_ab
@@ -169,89 +168,11 @@ def _stationary(mf, r, p, singlet, t, explicit):
     return h, tp, p1+tq
 
 
-def _workspace(mf, pairs, kind, block_size, second, hybrid=True):
-    """Estimate incremental workspace in decimal MB, excluding the input SCF."""
-    mol = mf.mol
-    n, m = mol.nao, 3*mol.natm
-    # Adjoint Krylov basis and AO densities shared with the gradient.
-    words = 80*pairs+40*n*n
-    cpu = array_module(mf.mo_coeff) is np
-    if second:
-        # Cartesian AO derivatives, response matrices and eigensolver work.
-        words += 32*m*n*n+6*pairs*pairs
-    if second and cpu:
-        # The direct ERI pass and batched response actions run separately.
-        # At most 11 density contractions, each with nine Cartesian outputs,
-        # plus per-thread reductions and a shell quartet integral buffer.
-        threads = lib.num_threads()
-        shell = int(np.diff(mol.ao_loc_nr()).max())
-        direct = 11*9*(1+threads)*n*n+9*threads*shell**4
-        transform = 0 if kind else max(128, n)*(n*(n+1)//2+ao2mo.incore.BLOCK)
-        words += max(direct, transform, 6*min(32, pairs)*n*n)
-    if cpu and mf._eri is None and (mol.incore_anyway or mf._is_mem_enough()):
-        # PySCF may build its optional eightfold packed *undifferentiated*
-        # ERI cache on the first J/K call if the input did not have one.
-        npair = n*(n+1)//2
-        words += npair*(npair+1)//2
-    if kind:
-        nvar = {'LDA': 1, 'GGA': 4, 'MGGA': 5}[kind]
-        # The polarized LXC transform carries four spin-component indices.
-        derivatives = 2*(2*nvar)**(4 if second else 3)+2*(2*nvar)**2
-        # The Becke denominator, numerator and product carry Cartesian
-        # Hessians, while individual pair switches touch at most nine axes.
-        words += block_size*(24*m*n+(8 if second else 3)*m*m+derivatives+800)
-        # The SCF response generator caches rho, Vxc and Fxc over the
-        # supplied grid. Include an AO evaluation batch as well.
-        points = getattr(mf.grids.weights, 'size', 0)
-        words += points*(4*nvar+4*nvar*nvar)
-        words += min(points, 1200*BLKSIZE)*n*(2 if kind == 'LDA' else 5)
-    extra = 0. if cpu else _integrals(mf.mo_coeff).workspace(mol, pairs, second, hybrid)
-    return 8.e-6*words+extra
-
-
 def _prepare(td, state, block_size, root_tol, max_memory, *, second):
+    td, amps, solvent, work = _td_reference.prepare(
+        td, state, block_size, root_tol, max_memory, second=second)
     mf = td._scf
-    if max_memory is None:
-        max_memory = mf.max_memory
-    if (not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1
-            or any(not isinstance(a, Real) or isinstance(a, bool) or not np.isfinite(a) or a <= 0
-                   for a in (root_tol, max_memory))):
-        raise ValueError('use positive tolerances, memory limit and integer block size')
-    xp = array_module(mf.mo_coeff)
-    if xp is not np and mf.mo_coeff.device.id != xp.cuda.runtime.getDevice():
-        raise ValueError('activate the GPU holding the reference orbitals')
-    solvent = None
-    if getattr(mf, 'with_solvent', None) is not None:
-        from . import _tda_cpcm
-        td, solvent = _tda_cpcm.prepare(td)
-        mf = td._scf
-    if xp is not np:
-        _integrals(mf.mo_coeff).check_reference(td)
-    amps = _td_response._amplitudes(td, state)
-    _, occ, _, plus, _, tda = amps
-    if not tda:
-        raise NotImplementedError('requires a Tamm-Dancoff root')
-    if getattr(td, 'wfnsym', None) is not None:
-        raise NotImplementedError('use the full TDA space without a symmetry filter')
-    mol = mf.mol
-    if len(occ) != mol.nao:
-        raise NotImplementedError('requires a complete orbital basis')
-    kind, exchange = _td_response._functional(mf)
-    work = _workspace(mf, plus.size, kind, block_size, second, bool(exchange))
-    if solvent is not None:
-        work += solvent.workspace(second)
-    if work > max_memory:
-        raise MemoryError(f'estimated TDA derivative workspace {work:.1f} MB exceeds max_memory')
-    if xp is not np:
-        _integrals(mf.mo_coeff).check_memory(work)
-    if kind and second:
-        from . import _tda_grid
-        _tda_grid.check(mf)
-    c = mf.mo_coeff
-    if not xp.allclose(c.T @ mf.get_ovlp() @ c, xp.eye(mol.nao), rtol=0., atol=1e-8):
-        raise ValueError('nonorthonormal reference orbitals')
-    if solvent is not None:
-        solvent.build()
+    xp, _, _, plus, _, _ = amps
     charge = None
 
     def solve_adjoint(response, o, v, gap, rhs):
@@ -355,12 +276,7 @@ def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_m
             terms.extend(('nucleus_surface_integrals', 'surface_ao_integral_staging'))
         result.update(device=int(c.device.id), host_terms=terms, reused_cpscf=reused)
     if solvent is not None:
-        equilibrium = bool(td.equilibrium_solvation if xp is np else td.with_solvent.equilibrium_solvation)
-        eps = solvent.pcm.eps
-        result['cpcm'] = dict(equilibrium=equilibrium, eps=eps, surface=solvent.method,
-                              transition_eps=eps if equilibrium else td.with_solvent.eps,
-                              points=solvent.size, ground_energy=solvent.ground_energy,
-                              coupling=solvent.coupling)
+        result['cpcm'] = solvent.details(td)
     return result
 
 
