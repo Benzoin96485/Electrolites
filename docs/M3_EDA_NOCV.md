@@ -3,7 +3,8 @@
 `electrolites/eda_nocv.py` splits the interaction energy of two or more fragments
 into electrostatic, Pauli, orbital and dispersion terms (Ziegler-Rauk extended
 transition state method, ETS). The orbital term is resolved into natural orbitals
-for chemical valence (NOCV).
+for chemical valence (NOCV). [Double hybrids](M3_EDA_DH.md) add the scaled
+RI-MP2 interaction term and its relaxed or unrelaxed deformation density.
 
 ## Definition
 
@@ -101,7 +102,7 @@ exact or density-fitted integrals; ECPs; PySCF and GPU4PySCF mean fields. The ev
 Fock build per fragment plus four with Simpson's rule, always in unrestricted form.
 
 Not supported, with an error: ROHF/ROKS/GHF, fractional occupations, periodic systems, point-group symmetry objects,
-solvent models other than PCM, X2C, external fields. `M3_SOLVENT_CORR.md` describes the term for PCM. Not implemented: double hybrids.
+solvent models other than PCM, X2C, external fields. `M3_SOLVENT_CORR.md` describes the term for PCM.
 
 ## Validation
 
@@ -178,7 +179,8 @@ probably the integration grid. A finer grid for wB97X (level 9, unpruned) change
 * The terms depend on the chosen fragment states, and for polar bonds on the choice between ions
   and radicals. Only the sum is a physical energy difference.
 * Not tested: d- and f-element fragments, large molecules, VV10 with own-basis fragments, D4, and preparation energies with optimized geometries.
-* ORCA was compared for two fragments only; its keywords define two fragments. The PCM comparison is in `M3_SOLVENT_CORR.md`. The double-hybrid option of ORCA has no counterpart here.
+* ORCA comparisons use two fragments. See [PCM](M3_SOLVENT_CORR.md) and
+  [double hybrids](M3_EDA_DH.md) for additional comparisons.
 
 ## Sources
 

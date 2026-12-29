@@ -3,7 +3,8 @@
 The interaction energy of two or more fragments is split into electrostatic,
 Pauli, orbital and dispersion terms. The orbital term is resolved into pairs
 of natural orbitals for chemical valence. Fragments may be closed shell, high
-spin, or high spin with the excess electrons in the beta channel.
+spin, or high spin with the excess electrons in the beta channel. A non-optimized
+double hybrid adds the scaled RI-MP2 interaction as a separate component.
 See docs/M3_EDA_NOCV.md for the equations and the sign conventions.
 
     res = eda_nocv.eda(mf, [[0, 1, 2, 3], [4, 5, 6, 7]], spins=[1, -1])
@@ -20,7 +21,7 @@ from pyscf.lib import logger
 
 from ._population import array_module, host
 
-__all__ = ['eda', 'table', 'deformation_density', 'write_cube']
+__all__ = ['eda', 'table', 'deformation_density', 'write_cube', 'double_hybrid_parameters']
 
 HARTREE2KCAL = nist.HARTREE2J*nist.AVOGADRO/4184.
 PAIR_TOL = 1e-6
@@ -323,8 +324,23 @@ def _quadrature(rule):
 
 
 # ------------------------------------------------------------------ public API
+def double_hybrid_parameters(name, *, orca7=False, dh_dispersion=None):
+    """Return ``(xc, c_os, c_ss)`` for an EDA reference calculation.
+
+    The default follows ``dhdft.PARAMETERS``. Use ``orca7=True`` for the
+    PZ81 local part of P86 and rounded PBE-QIDH and PBE0-2 coefficients.
+    Pass the same ``dh_dispersion`` as in ``eda``. For DSD functionals the
+    D3(BJ) fit changes the KS functional and MP2 scaling. Pass ``xc``
+    to RKS/UKS, or the entire tuple to a double-hybrid driver.
+    """
+    from ._eda_dh import parameters
+    return parameters(name, orca7, dh_dispersion)
+
+
 def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='simpson',
-        fragment_mf=None, relaxed=None, conv_tol=1e-10, adld=None, verbose=None):
+        fragment_mf=None, relaxed=None, conv_tol=1e-10, adld=None, verbose=None, *,
+        double_hybrid=None, ri_auxbasis=None, frozen=None, fragment_frozen=None,
+        mp2_density=None, dh_dispersion=None):
     """Decompose the interaction energy of ``fragments`` in the converged ``mf``.
 
     fragments : list of atom index lists. They must cover the molecule.
@@ -343,6 +359,19 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
     adld : atomic decomposition of the dispersion interaction (docs/M3_ADLD.md),
         returned as ``adld``. Default: with D3 or D4. True: also for VV10, where
         it is a part of ``delta_xc0`` and ``orbital``. False: never.
+    double_hybrid : name in ``double_hybrid_parameters`` matching the converged KS
+        functional, or the explicit coefficients ``(c_os, c_ss)``. A
+        ``DoubleHybrid`` object can also be passed directly as ``mf``.
+    ri_auxbasis : correlation fitting basis, independent of the KS fit.
+    frozen : core orbitals per spin in the adduct (default 0, 'auto' for
+        chemical cores). ``fragment_frozen`` supplies matching counts per
+        fragment when they differ from the chemical partition.
+    mp2_density : 'relaxed' (default), 'unrelaxed' or 'none'. The MP2
+        correction is a separate interaction component. The NOCV pairs
+        retain their KS definition. See docs/M3_EDA_DH.md.
+    dh_dispersion : optional 'd3bj', 'd3zero' or 'd4' for a named double
+        hybrid, or ``(method, version[, atm])``. Use a dispersion-free
+        KS reference. Three-body dispersion defaults to on for D4 only.
 
     Returns a dict. Energies: ``electrostatic``, ``pauli`` (= ``pauli_kinetic_
     potential`` + ``delta_xc0``), ``orbital``, ``dispersion``, ``numerical``,
@@ -351,8 +380,16 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
     densities are those in solution, the terms above use the vacuum energy
     functional, and ``solvent`` is the change of the polarization energy, part of
     the sum. ``solvent_components`` splits it into the steps of the
-    decomposition. ``nocv`` holds the pairs per
+    decomposition. With a double hybrid ``mp2`` is part of ``interaction``
+    and ``interaction_ks`` retains the reference value. ``nocv`` holds the pairs per
     channel ('total' for closed shells, else 'alpha' and 'beta')."""
+    hybrid = None
+    if double_hybrid is not None or (hasattr(mf, 'c_os') and hasattr(mf, '_scf')):
+        from . import _eda_dh
+        mf, hybrid = _eda_dh.reference(mf, double_hybrid, frozen, ri_auxbasis, dh_dispersion)
+    elif any(x is not None for x in (ri_auxbasis, frozen, fragment_frozen, mp2_density,
+                                      dh_dispersion)):
+        raise ValueError('EDA-NOCV: MP2 options require a double hybrid')
     _check(mf)
     full, solvent = mf, getattr(mf, 'with_solvent', None)
     if solvent is not None:
@@ -361,6 +398,11 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
     mol = mf.mol
     frags, charges, spins = _partition(mol, fragments, charges, spins)
     nfrag = len(frags)
+    if hybrid is not None:
+        if dh_dispersion is not None and mf.do_disp():
+            raise ValueError('EDA-NOCV: the reference already has a dispersion correction')
+        hybrid = _eda_dh.settings(hybrid, mol, frags, charges, spins,
+                                  fragment_frozen, mp2_density, dh_dispersion)
     fragment_mf = [None]*nfrag if fragment_mf is None else list(fragment_mf)
     if len(fragment_mf) != nfrag or (relaxed is not None and len(relaxed) != nfrag):
         raise ValueError('EDA-NOCV: fragment_mf and relaxed need one entry per fragment')
@@ -513,8 +555,12 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
         res['solvent'] = g1 - g[0]
         res['solvent_components'] = {'promolecule': g[1] - g[0], 'pauli': g[2] - g[1],
                                      'orbital': g1 - g[2]}
-    if adld or (adld is None and mf.do_disp()):
+    if hybrid is not None and hybrid.dispersion is not None:
+        hybrid.dispersion.add(res, adld)
+    elif adld or (adld is None and mf.do_disp()):
         res['adld'] = _atomic_dispersion(mf, info)
+    if hybrid is not None:
+        hybrid.add(res, full)
     if relaxed is not None:
         prep = []
         for i, r in enumerate(relaxed):
@@ -525,12 +571,16 @@ def eda(mf, fragments, charges=None, spins=None, counterpoise=True, quadrature='
                 e = float(r)
             else:
                 m = _own_mol(mol, frags[i], charges[i], abs(spins[i]), r)
-                e = float(_run(_fragment_scf(mf, m, conv_tol), f'relaxed fragment {i}',
-                               solvent=solvent).e_tot)
+                fm = _run(_fragment_scf(mf, m, conv_tol), f'relaxed fragment {i}', solvent=solvent)
+                e = float(fm.e_tot)
+                if hybrid is not None:
+                    e += hybrid.contribution(fm, hybrid.cores[i]).energy
+                    if hybrid.dispersion is not None:
+                        e += hybrid.dispersion.evaluate(m).energy
             prep.append(info[i]['energy_own'] - e)
         res['preparation_fragments'] = np.array(prep)
         res['preparation'] = float(sum(prep))
-        res['total'] = res['preparation'] + interaction
+        res['total'] = res['preparation'] + res['interaction']
     log.note('%s', table(res))
     if abs(res['quadrature_residual']) > 1e-4:
         log.warn('EDA-NOCV: quadrature residual %.2e Eh. The pair energies do not add to the '
@@ -545,8 +595,10 @@ def table(res, pairs=6):
             ('  kinetic + potential', 'pauli_kinetic_potential'),
             ('  delta E0(XC)', 'delta_xc0'), ('Orbital', 'orbital'),
             ('Dispersion', 'dispersion'), ('Solvent polarization', 'solvent'),
+            ('MP2 correlation', 'mp2'), ('  opposite spin', 'mp2_os'),
+            ('  same spin', 'mp2_ss'),
             ('Grid/auxiliary basis', 'numerical'), ('Interaction', 'interaction'),
-            ('  BSSE', 'bsse'),
+            ('  BSSE', 'bsse'), ('    MP2 part', 'mp2_bsse'),
             ('  without counterpoise', 'interaction_uncorrected'),
             ('Preparation', 'preparation'), ('Total', 'total'),
             ('Quadrature residual', 'quadrature_residual')]
@@ -573,16 +625,30 @@ def deformation_density(res, pair=None, channel=None, kind='orbital'):
 
     ``kind='pauli'``: orthogonalized minus superposed fragment densities.
     ``kind='orbital'``: adduct minus orthogonalized promolecule, or one NOCV
-    pair ``pair`` of ``channel``. Without ``channel`` the spins are summed."""
-    if kind not in ('orbital', 'pauli'):
-        raise ValueError("EDA-NOCV: kind is 'orbital' or 'pauli'")
-    if pair is None or kind == 'pauli':
+    pair ``pair`` of ``channel``. Without ``channel`` the spins are summed.
+    ``kind='mp2'`` gives the change of the correlation-only densities,
+    'mp2_orca' includes the Pauli deformation as in ORCA's DP*.mp2, and
+    'double_hybrid' adds both to the orbital deformation."""
+    if kind not in ('orbital', 'pauli', 'mp2', 'mp2_orca', 'double_hybrid'):
+        raise ValueError("EDA-NOCV: unknown deformation density kind")
+    if pair is None or kind != 'orbital':
         if pair is not None:
             raise ValueError('EDA-NOCV: NOCV pairs belong to the orbital term')
-        d = (res['dm_adduct'] - res['dm_orthogonal'] if kind == 'orbital'
-             else res['dm_orthogonal'] - res['dm_promolecule'])
+        if kind == 'orbital':
+            d = res['dm_adduct'] - res['dm_orthogonal']
+        elif kind == 'pauli':
+            d = res['dm_orthogonal'] - res['dm_promolecule']
+        else:
+            if 'dm_mp2_correction' not in res:
+                raise ValueError('EDA-NOCV: compute an MP2 density for this deformation')
+            d = res['dm_mp2_correction']
+            if kind != 'mp2':
+                final = res['dm_orthogonal'] if kind == 'mp2_orca' else res['dm_adduct']
+                d = d + (final - res['dm_promolecule'])
         if channel in (None, 'total'):
             return d[0] + d[1]
+        if channel not in ('alpha', 'beta'):
+            raise ValueError("EDA-NOCV: channel is 'alpha', 'beta' or 'total'")
         return d[{'alpha': 0, 'beta': 1}[channel]]
     if channel is None and 'total' in res['nocv']:
         channel = 'total'
