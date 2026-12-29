@@ -335,6 +335,10 @@ class _PointSCF(_Guard):
 
     def _excitation(self, driver, equilibrium_solvation):
         self._check_solved()
+        # PySCF's tdscf.TDA/TDHF/TDDFT factories pass their default
+        # frozen=None positionally to the bound solvent constructor.
+        if equilibrium_solvation is None:
+            equilibrium_solvation = False
         if not isinstance(equilibrium_solvation, (bool, np.bool_)):
             raise ValueError('equilibrium_solvation must be boolean')
         td = driver(equilibrium_solvation=equilibrium_solvation)

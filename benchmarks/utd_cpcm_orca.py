@@ -268,6 +268,11 @@ if __name__ == '__main__':
     parser.add_argument('--level', type=int, default=3)
     parser.add_argument('cases', nargs='*')
     args = parser.parse_args()
+    if args.point and not (args.compare or args.compare_probes or args.water):
+        parser.error('--point requires --compare, --compare-probes or --water')
+    if (args.point and args.gpu and args.compare and
+            (not args.cases or any('-fc-' in name for name in args.cases))):
+        parser.error('select individual GPU cases without frozen cores or use CPU for the full archive')
     if args.write:
         write(args.write)
     elif args.write_probes:
