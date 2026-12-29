@@ -4,7 +4,8 @@
 for a real UHF or semicanonical high-spin ROHF reference. It computes
 state densities, both directions of the reference-to-SF transition
 density and transitions between SF targets. All contractions use the
-active orbitals of the same `DFUCCSD` calculation.
+active orbitals of the same `DFUCCSD` calculation. Both directions
+also feed the [spin-flip root tracker](M3_UEOM_SF_TRACKING.md).
 
 ```python
 from pyscf import gto, scf

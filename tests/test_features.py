@@ -129,6 +129,7 @@ drivers = {
     'atomic_response': 'analyze', 'scalar_rel': 'scaled_zora', 'adc': 'UADC',
     'uadc_population': 'solve', 'uadc_cvs': 'CVSIP', 'uadc_xas': 'CVSEE',
     'dfueom': 'EOMEESpinFlip', 'ueom_sf_density': 'kernel',
+    'ueom_sf_tracking': 'SFTracker',
     'td_cpcm': 'analyze', 'utd_cpcm': 'analyze',
 }
 electrolites.enable(*drivers)
