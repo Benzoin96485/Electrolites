@@ -63,4 +63,3 @@ def test_supplement_diagnostics():
     assert rows['S58 BP86 CP(PPP) DEF2-TZVPP']['mean']['lower'] > 4.83
     assert rows['S60 B3LYP5 CP(PPP) TZVP fe3poro2 fe4mac']['moment']['upper'] < -.0023
     assert sorted(archive['compatible_fe4'].values()) == [[], []] + [['fe4poro']]*3
-
