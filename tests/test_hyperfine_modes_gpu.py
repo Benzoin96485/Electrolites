@@ -27,6 +27,8 @@ def test_compare(case):
     u = np.stack([DIRECTION, .3*DIRECTION, np.roll(DIRECTION, 1, axis=1)])
     sites = [2, 0]
     full = eh.gradients(mf, sites)
+    # The CPU-only TightDIIS class on the test reference has no GPU conversion.
+    del mf.DIIS
     device = mf.to_gpu()
     modes = eh.gradients(device, sites, directions=cp.asarray(u))
     assert all(r['backend'] == 'gpu' for r in modes)
@@ -45,6 +47,7 @@ def test_profile_on_device_modes():
     u = DIRECTION[:2]
     spin = [.1, -.2, .7]
     a = mb.gradients(mf, spin=spin)
+    del mf.DIIS
     b = mb.gradients(mf.to_gpu(), spin=spin, directions=u)
     compare(a, b, u, 2.e-5)
     grid = np.linspace(-5., 5., 101)
