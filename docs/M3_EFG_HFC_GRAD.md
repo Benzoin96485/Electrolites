@@ -35,18 +35,17 @@ All atom indices start at zero.
 
 `drho0` is the derivative of the total electron density at a point nucleus.
 It can enter [Mössbauer analysis](M3_MOSSBAUER.md) when the calibration
-matches the reference and the contact operator. A finite nuclear volume,
-a picture change and an empirical isomer shift are outside
-this calculation.
+matches the reference and the contact operator. Finite nuclear volume,
+picture change and empirical isomer shifts require separate treatment.
 
 ## Reference and scope
 
 - Use a converged real molecular RHF, RKS, UHF or UKS reference with integer
   occupations and all-electron point nuclei in vacuum or equilibrium PCM.
   `gradients` returns hyperfine derivatives for UHF or UKS with
-  `mol.spin > 0`. `hfc_grad`
-  requires this case. `g_factors` accepts the same overrides by atom index or
-  symbol as `hfc`. The `prefactor` includes the spin denominator.
+  `mol.spin > 0`. `hfc_grad` requires this case. `g_factors` accepts the
+  same overrides by atom index or symbol as `hfc`. The `prefactor`
+  includes the spin denominator.
 - Both conventional and density-fitted J/K are supported through the
   corresponding SCF Hessian drivers. For semilocal functionals, global and
   range-separated hybrids, the reference needs an available analytic XC
@@ -55,7 +54,9 @@ this calculation.
   operators are excluded.
 - By default the XC quadrature moves with the atoms. `grid_response=False`
   keeps its coordinates and weights fixed. This changes the derivative of
-  the discretized functional, especially on coarse grids. Use the same
+  the discretized functional, especially on coarse grids. CPU grid response
+  supports per-element `grids.atom_grid` overrides. It matches regenerated
+  points and weights to those used in the original SCF. Keep the same
   quadrature settings and SCF state throughout any displacement test.
 - `backend` records the SCF response backend. On a GPU reference the Fock
   and overlap response, coupled solve and final orbital contractions use
@@ -70,8 +71,8 @@ this calculation.
 
 ## Equilibrium solvation
 
-Attach the solvent before solving the SCF. For example, reusing `mol` above
-with the water dielectric used for the I08 response check,
+Attach the solvent before solving the SCF. This example reuses `mol` above
+with the water dielectric used for the I08 response check.
 
 ```python
 from pyscf import dft, solvent
@@ -106,9 +107,9 @@ SWIG and ISWIG cavities are supported.
 The derivative has two parts. The
 [SCF Hessian driver](https://pyscf.org/_modules/pyscf/solvent/hessian/pcm.html)
 supplies the explicit derivative of the reaction potential at fixed AO
-density, including the
-moving cavity and nuclear source. Each iteration of the coupled equations
-then includes the induced potential from the change of the total density
+density, including the moving cavity and nuclear source. Each iteration
+of the coupled equations includes the induced potential from the change
+of the total density
 $D'_\alpha+D'_\beta$. Both spins see the same potential. The full orbital
 response also enters the derivatives of spin observables. Frozen fields,
 non-PCM models and SCFs solved before attaching the solvent are excluded.
@@ -197,17 +198,17 @@ the integral with arbitrary fixed spin densities. The SCF tests include
 UHF, RHF, SVWN, PBE0, TPSS, CAM-B3LYP and a fitted PBE0 reference.
 
 Selected maximum absolute differences from the extrapolation in the units
-listed above, using level 0 quadrature for the DFT checks, were
+listed above, using two BLAS threads and level 0 quadrature for DFT, were
 
 | System | `dV` | `dA_iso` | `dA_dip` | `drho0` |
 |---|---:|---:|---:|---:|
-| NH₂ UHF | 1.18e-9 | 5.67e-7 | 8.75e-8 | 5.84e-11 |
-| NH₂ UKS PBE0 | 2.05e-9 | 1.16e-8 | 8.04e-8 | 5.91e-11 |
-| NH₂ DF-UKS PBE0 | 3.98e-9 | 1.23e-8 | 1.83e-7 | 7.58e-11 |
-| NH₂ UKS TPSS | 2.84e-9 | 1.04e-7 | 1.04e-7 | 5.88e-9 |
-| NH₂ UKS CAM-B3LYP | 2.83e-9 | 1.47e-8 | 1.23e-7 | 1.53e-10 |
-| H₂O RHF | 1.15e-9 | — | — | 2.75e-11 |
-| H₂O RKS PBE0 | 9.08e-10 | — | — | 6.01e-9 |
+| NH₂ UHF | 1.30e-9 | 1.31e-7 | 7.60e-8 | 6.98e-11 |
+| NH₂ UKS PBE0 | 1.77e-8 | 4.89e-7 | 8.64e-7 | 5.25e-9 |
+| NH₂ DF-UKS PBE0 | 1.71e-9 | 6.02e-8 | 9.40e-8 | 5.57e-10 |
+| NH₂ UKS TPSS | 1.63e-9 | 1.54e-7 | 8.05e-8 | 3.09e-10 |
+| NH₂ UKS CAM-B3LYP | 2.08e-9 | 6.41e-8 | 8.86e-8 | 1.50e-10 |
+| H₂O RHF | 7.18e-10 | — | — | 3.40e-9 |
+| H₂O RKS PBE0 | 1.34e-9 | — | — | 4.03e-9 |
 
 The [GPU tests](../tests/test_efg_hfc_grad_gpu.py) compare the response
 of identical orbitals and densities on both backends. A separate UKS PBE0
@@ -219,17 +220,20 @@ device probe integrals for the displacement reference.
 The [PCM tests](../tests/test_efg_hfc_pcm.py) rebuild and equilibrate
 the cavity at every geometry. They cover all four SCF families plus
 density fitting, both discretizations and the four solvent models above.
-A separate check differences the solvent AO matrix at fixed AO density
-and compares it to the solvent part of the explicit Fock derivative.
+A separate check compares finite differences of the solvent AO matrix
+at fixed density to the solvent part of the explicit Fock derivative.
 Another varies both spin densities at fixed geometry, including a pure
 spin mode that must induce zero net charge. The absolute tolerances for
 these two tests are $10^{-8}$ and $10^{-9}$ in atomic units. At
 $\epsilon=1$ the full tensors agree with the vacuum limit to $10^{-10}$.
 
-For NH₂ UKS B3LYP5/COSMO with $\epsilon=80.151$, level 0 XC quadrature
-and order 11 ISWIG, switching off XC grid motion changes the largest
-component of `dV` by 0.06891, `drho0` by 0.03669 and `dA` by
-7.365 in the units above. For the fixed-grid check, sharp core densities
+For NH₂ UKS B3LYP5/COSMO with $\epsilon=80.151$, level 3 XC quadrature
+and order 29 ISWIG, the maximum errors against extrapolation are
+$5.15\times10^{-9}$ for `dV`, $5.20\times10^{-10}$ for `drho0` and
+$2.77\times10^{-7}$ for `dA` in the units above. This test uses 33,520
+XC points and 586 surface points. At level 0 and order 11, switching
+off XC grid motion changes the same derivatives by up to 0.06891,
+0.03669 and 7.365 respectively. For the fixed-grid check, sharp core densities
 move through stationary quadrature points, so the displacement pair
 is reduced to 0.001 and 0.0005 bohr. The maxima against extrapolation
 are $6.6\times10^{-9}$, $9.7\times10^{-10}$ and $3.3\times10^{-7}$
@@ -237,6 +241,25 @@ respectively. All these checks retain the cavity response. The tight
 CPU molecular displacement tests scale all DIIS error vectors uniformly
 to keep the smallest residuals above the linear-dependence threshold.
 This does not alter the production SCF settings.
+
+The SWIG tests include NH₂ with a 61 × 302 override for N and level 0
+for H. A separate quadrature test uses `mossbauer.configure_grid` on
+FeCl₄⁻, with 360 × 590 for Fe and level 5 for Cl. This generated 277,144
+points after angular pruning. The test integrates a fixed oscillatory
+Gaussian, isolating the motion of the numerical grid from SCF response.
+The weight derivative contributes $-0.0041175170$ and point motion
+contributes $+0.0040715934$. The sum agrees with two
+extrapolations from three step sizes to within $2\times10^{-13}$.
+
+For the A100 checks the same CPU orbitals were transferred to GPU4PySCF.
+The seven solvent cases cover C-PCM, COSMO, IEF-PCM and SS(V)PE,
+including both XC grid settings for conventional UKS B3LYP5/COSMO and
+a separate fitted calculation. Across all probe sites the CPU and GPU
+components agree within $2\times10^{-8}$ for the EFG and contact densities
+and $2\times10^{-5}$ for the hyperfine derivatives. A separate native
+GPU test solves the five UKS B3LYP5/COSMO geometries on the device,
+evaluates the displaced nitrogen densities directly at the nucleus,
+and checks `dV` and `drho0` against two-step extrapolation to $10^{-6}$.
 
 ### ORCA 7.0.0
 
@@ -294,15 +317,23 @@ densities and displaced static tensors. No isomer-shift calibration enters.
 For the I08 solvent check, `--fe --cosmo` switches to DF-UKS B3LYP5
 and water with $\epsilon=80.151$. The geometry, basis, spin and displacement
 are unchanged. The contact-density column is the analytic derivative
-along the displacement. The three error columns compare to the same
-two-step extrapolation, with all surface charges and orbitals relaxed.
+along the displacement. The three error columns use the same two-step
+extrapolation formula. For each row all four displaced SCFs are reoptimized
+on the CPU, including the surface charges. The GPU row transfers the
+central CPU orbitals to the A100 for the analytic response.
 
-| XC level | ISWIG order | `drho0` | Error in `drho0` | Error in `dV` | Error in `dA` |
-|---:|---:|---:|---:|---:|---:|
-| 0 | 11 | 0.1934229066 | 7.96e-9 | 7.89e-9 | 2.10e-8 |
-| 0 | 17 | 0.1935187984 | 2.34e-9 | 1.25e-8 | 8.02e-8 |
-| 1 | 11 | 0.1941103370 | 1.69e-8 | 4.34e-9 | 6.19e-8 |
-| 1 | 17 | 0.1942045961 | 2.22e-8 | 9.06e-9 | 3.41e-8 |
+| Response | XC level | ISWIG order | `drho0` | Error in `drho0` | Error in `dV` | Error in `dA` |
+|---|---:|---:|---:|---:|---:|---:|
+| CPU | 0 | 11 | 0.1934229066 | 7.96e-9 | 7.89e-9 | 2.10e-8 |
+| CPU | 0 | 17 | 0.1935187984 | 2.34e-9 | 1.25e-8 | 8.02e-8 |
+| CPU | 1 | 11 | 0.1941103370 | 1.69e-8 | 4.34e-9 | 6.19e-8 |
+| CPU | 1 | 17 | 0.1942045961 | 2.22e-8 | 9.06e-9 | 3.41e-8 |
+| GPU | 0 | 11 | 0.1934229071 | 3.36e-8 | 5.48e-9 | 3.01e-8 |
+
+At level 0 and order 11, the two analytic `drho0` values differ by
+$5.60\times10^{-10}$ bohr⁻⁴. The corresponding `dA_iso` difference is
+$4.81\times10^{-10}$ MHz/bohr. The maximum CPKS residual on the A100 was
+$8.13\times10^{-14}$.
 
 The XC grids contain 8,920 and 32,720 points. The two cavities contain
 206 and 424 surface points. Increasing the cavity order at fixed XC level
@@ -325,6 +356,7 @@ python -m pytest -q tests/test_efg_hfc_grad_gpu.py
 python benchmarks/efg_hfc_grad.py
 python benchmarks/efg_hfc_grad.py --fe
 python benchmarks/efg_hfc_grad.py --fe --cosmo --grid-level 1 --pcm-order 17
+python benchmarks/efg_hfc_grad.py --fe --cosmo --gpu
 ```
 
 Add `--gpu` to a benchmark to move the response to the device while

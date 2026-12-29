@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from pyscf import dft, gto, scf
 
-from benchmarks.efg_hfc_grad import COORDS, DIRECTION, REFERENCE
+from benchmarks.efg_hfc_grad import COORDS, DIRECTION, REFERENCE, TightDIIS
 from electrolites import efg_hfc as eh
 
 
@@ -25,7 +25,8 @@ def _scf(spin=1, xc=None, fitted=False, coord=COORDS):
         mf = mf.density_fit(auxbasis='def2-universal-jkfit')
     mf.direct_scf = xc == 'cam-b3lyp'
     mf.chkfile = None
-    mf.diis_space = 16
+    mf.DIIS = TightDIIS
+    mf.diis_space = 12
     mf.run(conv_tol=1e-13, conv_tol_grad=2e-11, max_cycle=200)
     assert mf.converged
     return mf
