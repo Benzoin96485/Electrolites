@@ -64,10 +64,10 @@ We make no artificial adjustment to obtain a common count.
   coefficients are −0.365 and 1.385. S43 B3LYP/ZORA and S45–46
   B2PLYP/ZORA give identical densities throughout their common table,
   despite different printed fits. We expose no ZORA refits.
-* Three S36–37 TPSS/TZVP values coincide with S39 BP86/TZVP to the last
-  printed digit. They remain in the default SI fit. The consequences for
-  two of those sites are quantified below. The available evidence cannot
-  distinguish transcription from undocumented protocol changes.
+* Three TPSS/TZVP entries on S36 coincide exactly with BP86 on S39.
+  The TPSS/TZVP refit warns and retains them. This preserves the 23-point
+  regression closest to the printed Table 1 result. See the
+  [two-geometry check](#duplicate-entries-at-two-geometries) below.
 
 ## Transfer to current solvent models
 
@@ -120,6 +120,43 @@ are 11580.43353 and 11587.03925. ORCA 7 gives 11580.43125 and
 for most of the TPSS/TZVP mean error. BP86 and TPSS also have systematic
 differences from older CP(PPP) densities in several species. Those
 discrepancies remain open.
+
+## Duplicate entries at two geometries
+
+We checked all three common values and the outlier on S39 using the
+[SI geometries](https://doi.org/10.1021/ic801535v.s001) for both TPSS
+and BP86. The [16 new calculations](../benchmarks/data/mossbauer_si_checks.json)
+use ORCA 7.0.0, CPCMC(water), nonrelativistic TZVP, RI-J with AutoAux,
+DefGrid3, and each site's specified charge and multiplicity. The entry
+`feno6` denotes the entire 42-atom iron nitrosyl complex on S14–15
+and S31–32. Only the functional changes within each pair. Each table cell
+gives ρ(TPSS) followed by ρ(BP86) in bohr⁻³.
+
+| Site | SI TPSS geometry S36, S39 | SI BP86 geometry S49–52 | ORCA 7 TPSS geometry | ORCA 7 BP86 geometry |
+|---|---:|---:|---:|---:|
+| `fe2f6` | 11579.39 / 11579.39 | 11580.38 / 11579.47 | 11580.431 / 11579.517 | 11580.428 / 11579.519 |
+| `fe6o4` | 11586.02 / 11586.02 | 11587.05 / 11586.03 | 11587.039 / 11586.034 | 11587.004 / 11585.999 |
+| `feno6` | 11582.79 / 11582.79 | 11583.84 / 11582.83 | 11583.826 / 11582.828 | 11583.831 / 11582.834 |
+| `fe3cn6` | 11584.08 / 13813.84 | 11584.12 / 11583.08 | 11584.037 / 11583.009 | 11584.098 / 11583.069 |
+
+For the first three sites the modern TPSS–BP86 gaps span 0.909 to 1.005
+across both geometries. The largest change in a density between the two
+geometries for a fixed functional is only 0.0353. The BP86 numbers at
+both geometries lie within 0.13 of the duplicated values. The independent
+conventional-integral controls above also reproduce the large TPSS
+offsets for `fe2f6` and `fe6o4`. Together these results suggest copied
+entries. We cannot recover the original calculation files or exclude
+undocumented changes. Neither the alternative calculations nor a guess
+at corrected values enter the calibrations.
+
+With C = 11580, fitting all 23 TPSS points gives α = −0.335843,
+β = 1.325863 and R² = 0.9003, close to −0.336, 1.327 and 0.90 printed
+in Table 1. As a sensitivity check, deleting all three gives −0.359134,
+1.433119 and 0.8826. The residual standard deviation drops from 0.14356 to
+0.10859 mm/s, but the range has also narrowed. Predicted shifts at the
+original training densities change by up to 0.12146 mm/s. This selection
+by discrepancy cannot validate a new fit. At the duplicated `feno6`
+density the retained fit's residual alone is +0.34886 mm/s.
 
 ## B3LYP5 operator and SCF checks
 
@@ -189,6 +226,8 @@ Only PDF extraction requires `pypdf`.
 python -m benchmarks.mossbauer_water
 python -m benchmarks.mossbauer_literature "$ARTICLE" "$SI"
 d=$(mktemp -d "$SCRATCH/fe57.XXXXXX")
+python -m benchmarks.mossbauer_si_checks --si "$SI"
+python -m benchmarks.mossbauer_si_checks --si "$SI" --run-orca "$d/si" --output "$d/si.json"
 python -m benchmarks.mossbauer_water --run-orca "$d" --controls
 python -m benchmarks.mossbauer_water --collect "$d" --controls --output "$d/orca.json"
 python -m benchmarks.mossbauer_water --scf cpu --output "$d/cpu.json"

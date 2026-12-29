@@ -41,7 +41,9 @@ def test_printed_table(method, cp, tz, zora):
 def test_tzvp_data(geometry, counts):
     for method, n in zip(METHODS, counts):
         flagged = (geometry, method) == ('TPSS', 'BP86')
-        with pytest.warns(UserWarning, match='S39 fe3cn6') if flagged else nullcontext():
+        warn = flagged or (geometry, method) == ('TPSS', 'TPSS')
+        msg = 'S39 fe3cn6' if flagged else 'retaining S36'
+        with pytest.warns(UserWarning, match=msg) if warn else nullcontext():
             cal = mb.romelt(method, geometry=geometry, fe_basis='tzvp')
         r = cal.regression
         assert cal.center == 11580 and len(r.names) == n
@@ -187,7 +189,7 @@ def test_water_stability_and_pairs():
             assert abs(opt['dEQ_mm_s']-eq[i]) < 1.e-8
     for method in ('B3LYP5', *water.CONTROL_METHODS):
         for b in water.IRON:
-            warn = b == 'tz' and method == 'BP86'
+            warn = b == 'tz' and method in ('BP86', 'TPSS')
             with pytest.warns(UserWarning, match='S39') if warn else nullcontext():
                 d = water.density_errors(data, method, b)
             assert set(d) == set(water.base.SITES)
@@ -197,3 +199,47 @@ def test_water_stability_and_pairs():
                 np.testing.assert_allclose(mae, expected, atol=6.e-7, rtol=0)
             if method == 'TPSS' and b == 'tz':
                 assert {s for s in d if d[s][1] > 1} == {'fe6o4', 'fe2f6'}
+
+
+def test_si_repeated_entries_and_independent_geometries():
+    import json
+    from benchmarks import mossbauer_si_checks as checks
+    from benchmarks.mossbauer_literature import solve
+
+    with pytest.warns(UserWarning, match='retaining S36'):
+        t = mb.romelt('TPSS', fe_basis='TZVP')
+    with pytest.warns(UserWarning, match='excluding S39'):
+        b = mb.romelt('BP86', fe_basis='TZVP')
+    series = [dict(zip(c.names, zip(c.density, c.shift))) for c in [t.regression, b.regression]]
+    rows, bp = series
+    same = {n for n in rows if rows[n] == bp.get(n)}
+    assert same == {'fe2f6', 'fe6o4', 'feno6'}
+    assert {n: rows[n][0] for n in same} == {
+        'fe2f6': 11579.39, 'fe6o4': 11586.02, 'feno6': 11582.79}
+    np.testing.assert_allclose([t.alpha, t.beta], [-.33584331, 1.32586283], atol=1.e-8)
+    a, b, r2, sd = solve({k: p for k, p in rows.items() if k not in same}, t.center)
+    np.testing.assert_allclose([a, b, r2, sd], [-.35913405, 1.43311894, .88260531, .10858619],
+                               atol=1.e-8)
+    x = t.regression.density
+    assert max(abs(t.predict(x)-a*(x-t.center)-b)) == pytest.approx(.1214634523)
+    records = json.loads(checks.DATA.read_text())
+    assert len(records) == 16
+    for name, (_, _, charge, mult, count) in checks.MODELS.items():
+        coords = {}
+        for geometry in ('TPSS', 'BP86'):
+            for method in ('TPSS', 'BP86'):
+                r = records[f'{name}.{geometry}.{method}']
+                assert r['version'] == '7.0.0'
+                inp = r['input']
+                assert f'CPCMC(water) {method} RI AutoAux TZVP' in inp
+                xyz = inp.split(f'* xyz {charge} {mult}\n')[1].split('\n*')[0]
+                assert len(xyz.splitlines()) == count
+                assert coords.setdefault(geometry, xyz) == xyz
+            t, b = (records[f'{name}.{geometry}.{method}']['rho0'] for method in ('TPSS', 'BP86'))
+            assert .90 < t-b < 1.04
+            if name in same:
+                assert abs(b-rows[name][0]) < .14
+                assert abs(t-rows[name][0]) > .97
+            else:
+                assert name == 'fe3cn6' and abs(b-11583.) < .08
+        assert coords['TPSS'] != coords['BP86']

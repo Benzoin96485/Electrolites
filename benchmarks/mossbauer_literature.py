@@ -97,6 +97,17 @@ def audit(tables, published):
             center = published[method, fe][2]
         print(*key, 'n', len(raw), 'C', center, 'fit', np.round(solve(raw, center), 6))
         rows = raw.copy()
+        if key == ('TPSS', 'TPSS', 'TZVP', 'TZVP'):
+            bp = tables[geom, 'BP86', fe, lig]
+            same = {k for k, pair in raw.items() if pair == bp.get(k)}
+            if same != {'fe2f6', 'fe6o4', 'feno6'}:
+                raise ValueError(f'check S36 and S39 coincidences {same}')
+            reduced = {k: v for k, v in raw.items() if k not in same}
+            u, v, *_ = solve(reduced, center)
+            x, y, *_ = solve(raw, center)
+            delta = max(abs((rho-center)*(u-x)+v-y) for rho, _ in raw.values())
+            print('  excluding', sorted(same), '(diagnosis only)',
+                  np.round(solve(reduced, center), 6), 'max change', delta, 'mm/s')
         if key == ('TPSS', 'BP86', 'TZVP', 'TZVP'):
             if rows.pop('fe3cn6') != tables[geom, method, 'ZORA-TZVP', lig]['fe3cn6']:
                 raise ValueError('check S39 and S40 fe3cn6')
@@ -113,6 +124,7 @@ def audit(tables, published):
             continue
         with warnings.catch_warnings():
             warnings.filterwarnings('ignore', message='BP86/TZVP refit, excluding S39')
+            warnings.filterwarnings('ignore', message='TPSS/TZVP refit, retaining S36')
             cal = mb.romelt(method, geometry=geom, ligand_basis=lig, fe_basis=fe)
         reg = cal.regression
         if set(reg.names) != set(rows):
