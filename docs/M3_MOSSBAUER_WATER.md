@@ -188,9 +188,35 @@ changes the sign of Vzz. The signed results are −0.00007163 and
 +0.00007191 mm/s. Retaining the tensors and sign convention exposes
 this ambiguity.
 
+## BP86, TPSS and TPSSh operator and SCF checks
+
+All 96 vacuum and water controls now include a separate evaluation of
+the density at the iron nucleus and of the EFG on the ORCA orbitals.
+The largest discrepancies are 4.84e−10 bohr⁻³ and 4.99e−8 a.u. The
+[archive](../benchmarks/data/mossbauer_water.json) also contains 48
+independent aqueous SCFs on each backend. Each row below takes maxima
+over the eight sites, using independent SCFs throughout. Columns 3–5
+give absolute contact differences in bohr⁻³. The last column compares
+absolute doublet separations in mm/s.
+
+| Method | Fe basis | CPU vs ORCA | A100 vs ORCA | CPU vs A100 | Separation, CPU vs A100 |
+|---|---|---:|---:|---:|---:|
+| BP86 | CP(PPP) | 0.002211 | 0.002211 | 8.37e−6 | 5.17e−6 |
+| BP86 | TZVP | 0.009235 | 0.009236 | 5.82e−6 | 2.09e−6 |
+| TPSS | CP(PPP) | 0.002227 | 0.002228 | 9.05e−6 | 2.01e−6 |
+| TPSS | TZVP | 0.002277 | 0.002274 | 6.22e−6 | 2.11e−6 |
+| TPSSh | CP(PPP) | 0.002234 | 0.002232 | 4.07e−6 | 2.07e−6 |
+| TPSSh | TZVP | 0.002237 | 0.002235 | 6.73e−6 | 2.25e−6 |
+
+The largest CPU–A100 EFG component difference is 1.71e−5 a.u.
+The BP86/TZVP outlier is [FeCl₄]²⁻. The initial CPU and A100
+solutions have a negative splitting. ORCA gives +2.848524 mm/s.
+Retaining this discrepancy in the comparison exposes a state-selection
+problem. All other contact differences from ORCA are below 0.00228.
+
 ## Aqueous [FeCl₄]²⁻ orbital stability
 
-ORCA 7 internal stability and restart give the following values. A
+ORCA 7 internal stability and restart give the following B3LYP5 values. A
 separate [FeF₆]⁴⁻ control has positive curvature and identical initial
 and final energies on both bases.
 
@@ -232,7 +258,10 @@ python -m benchmarks.mossbauer_water --run-orca "$d" --controls
 python -m benchmarks.mossbauer_water --collect "$d" --controls --output "$d/orca.json"
 python -m benchmarks.mossbauer_water --scf cpu --output "$d/cpu.json"
 python -m benchmarks.mossbauer_water --scf gpu --output "$d/gpu.json"
+python -m benchmarks.mossbauer_water --scf cpu --controls --output "$d/controls-cpu.json"
+python -m benchmarks.mossbauer_water --scf gpu --controls --output "$d/controls-gpu.json"
 python -m benchmarks.mossbauer_water --chloride-paths "$d" --output "$d/paths.json"
-python -m benchmarks.mossbauer_water --combine "$d"/{orca,cpu,gpu,paths}.json --output "$d/check.json"
+python -m benchmarks.mossbauer_water --combine "$d"/{orca,cpu,gpu,paths}.json \
+    --control-scfs "$d"/controls-{cpu,gpu}.json --output "$d/check.json"
 python -m pytest -q tests/test_mossbauer*.py
 ```

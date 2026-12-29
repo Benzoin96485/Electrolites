@@ -201,6 +201,65 @@ def test_water_stability_and_pairs():
                 assert {s for s in d if d[s][1] > 1} == {'fe6o4', 'fe2f6'}
 
 
+def test_control_operators_and_independent_scfs():
+    import json
+    from benchmarks import mossbauer_water as water
+
+    data = json.loads(water.DATA.read_text())
+    reference = data['controls']
+    for key, row in reference.items():
+        _, method, basis, env = key.split('.')
+        s = row['shared']
+        assert abs(s['rho0']-row['rho0']) < 5.e-10
+        np.testing.assert_allclose(s['V'], row['V'], atol=5.e-8, rtol=0)
+        mhz = mb.quadrupole(s['V'])['dEQ_MHz']
+        assert abs(mhz*234.965/AU_BARN_TO_MHZ-row['dEQ_MHz']) < 5.1e-7
+        if env == 'gas':
+            assert not {'cpu', 'gpu'}.intersection(row)
+            continue
+        p = mb.romelt(method, fe_basis=water.IRON[basis], source='table1').protocol
+        for side in ('cpu', 'gpu'):
+            assert mb.Protocol(**row[side]['protocol']) == p
+            assert abs(mb.quadrupole(row[side]['V'])['dEQ_mm_s']-row[side]['dEQ_mm_s']) < 1.e-11
+        np.testing.assert_allclose(row['cpu']['V'], row['gpu']['V'], atol=1.8e-5, rtol=0)
+    for method in water.CONTROL_METHODS:
+        for basis in water.IRON:
+            errors = water.control_errors(data, method, basis)
+            assert set(errors) == set(water.base.SITES)
+            for site, (cpu, gpu, contact, gap) in errors.items():
+                assert contact < 9.1e-6 and gap < 5.2e-6
+                if (site, method, basis) == ('fe2cl4', 'BP86', 'tz'):
+                    assert .0092 < min(cpu, gpu) < max(cpu, gpu) < .0093
+                    r = reference['fe2cl4.BP86.tz.water']
+                    assert r['cpu']['dEQ_mm_s'] < 0 < r['dEQ_MHz']
+                else:
+                    assert max(cpu, gpu) < .00228
+
+
+def test_reject_incomplete_or_mislabeled_controls():
+    import json
+    from benchmarks import mossbauer_water as water
+
+    data = json.loads(water.DATA.read_text())
+    cases = data['cases']
+    pairs = data['controls']
+    cpu, gpu = [{k: r.pop(side) for k, r in cases.items()} for side in ('cpu', 'gpu')]
+    wet_cpu, wet_gpu = [{k: r.pop(side) for k, r in pairs.items() if k.endswith('.water')}
+                        for side in ('cpu', 'gpu')]
+    args = data, cpu, gpu, data['paths']
+    joined = water.combine(*args, wet_cpu, wet_gpu)
+    assert joined == json.loads(water.DATA.read_text())
+    with pytest.raises(ValueError, match='both CPU and GPU'):
+        water.combine(*args, wet_cpu)
+    with pytest.raises(ValueError, match='incomplete gpu'):
+        water.combine(*args, wet_cpu, {})
+    wrong = dict(wet_gpu)
+    wrong['fe2cl4.BP86.tz.water'] = wet_cpu['fe2cl4.TPSS.tz.water']
+    with pytest.raises(ValueError, match='control protocol'):
+        water.combine(*args, wet_cpu, wrong)
+    assert all('cpu' not in r for r in pairs.values())
+
+
 def test_si_repeated_entries_and_independent_geometries():
     import json
     from benchmarks import mossbauer_si_checks as checks
