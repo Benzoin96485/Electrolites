@@ -3,8 +3,9 @@ import copy
 
 import numpy as np
 import pytest
-from pyscf import df, dft, fci, gto, scf
+from pyscf import dft, gto, scf
 
+from benchmarks.td_window_fci import NH2, determinants as _determinants
 from benchmarks.triplet_grad import solve_response
 from benchmarks.ucis_d import compare, dense, reference
 from electrolites import cis_d
@@ -18,7 +19,6 @@ def _uhf(atom, spin, basis='sto-3g'):
     return scf.UHF(mol).run(conv_tol=1e-12, conv_tol_grad=1e-9)
 
 
-NH2 = 'N 0 0 0; H 0 .80 .62; H .05 -.79 .60'
 CH2 = 'C 0 0 0; H 0 .99 .62; H 0 -.99 .62'
 
 
@@ -34,70 +34,6 @@ def test_orca(name):
     assert a['reference'] == 'UHF' and a['singlet'] is None and a['backend'] == 'cpu'
     assert list(a['channels']) == ['CTss', 'CTos', 'CUss', 'CUos']
     np.testing.assert_array_equal(cis_d.rescale(a, [0]*4)['excitation'], td.e)
-
-
-def _determinants(td, root, auxbasis, *, nonunit=False):
-    """Project H|CIS> onto doubles and H|0> onto MP2 pairs in UHF determinants."""
-    mf, mol = td._scf, td.mol
-    (xa, xb), _ = td.xy[root]
-    nc = getattr(td, 'frozen', None) or 0
-    na, nb = (n-nc for n in mol.nelec)
-    c = [m[:, nc:] for m in mf.mo_coeff]
-    eps = [e[nc:] for e in mf.mo_energy]
-    n = c[0].shape[1]
-    aux = df.addons.make_auxmol(mol, auxbasis)
-    raw = df.incore.aux_e2(mol, aux, aosym='s1')
-    metric = aux.intor('int2c2e')
-    mo = [np.einsum('pi,qj,pqP->ijP', x, x, raw, optimize=True).reshape(n*n, -1) for x in c]
-
-    def eri(p, q):
-        return (mo[p] @ np.linalg.solve(metric, mo[q].T)).reshape((n,)*4)
-
-    aa, ab, bb = eri(0, 0), eri(0, 1), eri(1, 1)
-    # Fock operators of the reference equal the diagonal orbital energies.
-    ha = (np.diag(eps[0]) - np.einsum('pqii->pq', aa[:, :, :na, :na])
-          + np.einsum('piiq->pq', aa[:, :na, :na]) - np.einsum('pqii->pq', ab[:, :, :nb, :nb]))
-    hb = (np.diag(eps[1]) - np.einsum('pqii->pq', bb[:, :, :nb, :nb])
-          + np.einsum('piiq->pq', bb[:, :nb, :nb]) - np.einsum('iipq->pq', ab[:na, :na]))
-    nelec = (na, nb)
-    h2 = fci.direct_uhf.absorb_h1e((ha, hb), (aa, ab, bb), n, nelec, .5)
-
-    def action(ci):
-        return fci.direct_uhf.contract_2e(h2, ci, n, nelec)
-
-    def excite(ci):
-        out = np.zeros_like(ci)
-        for i in range(na):
-            alpha = fci.addons.des_a(ci, n, nelec, i)
-            for a in range(n-na):
-                out += xa[i, a]*fci.addons.cre_a(alpha, n, (na-1, nb), a+na)
-        for i in range(nb):
-            beta = fci.addons.des_b(ci, n, nelec, i)
-            for a in range(n-nb):
-                out += xb[i, a]*fci.addons.cre_b(beta, n, (na, nb-1), a+nb)
-        return out
-
-    occ = [fci.cistring.gen_occslst(range(n), k) for k in nelec]
-    holes = [(o >= k).sum(axis=1) for o, k in zip(occ, nelec)]
-    energy = [e[o].sum(axis=1)-e[:k].sum() for e, o, k in zip(eps, occ, nelec)]
-    den = energy[0][:, None]+energy[1][None, :]
-    ground = np.zeros_like(den)
-    ground[0, 0] = 1
-    singles = excite(ground)
-    norm2 = np.sum(singles**2)
-    if not nonunit:
-        np.testing.assert_allclose(norm2, 1., atol=1e-13, rtol=0)
-    hg, hs = action(ground), action(singles)
-    ha_, hb_ = holes[0][:, None], holes[1][None, :]
-    same = ((ha_ == 2) & (hb_ == 0)) | ((ha_ == 0) & (hb_ == 2))
-    opposite = (ha_ == 1) & (hb_ == 1)
-    direct, indirect = [], []
-    for mask in (same, opposite):
-        mp2 = np.zeros_like(den)
-        mp2[mask] = -hg[mask]/den[mask]
-        indirect.append(np.sum(hs*excite(mp2))-norm2*np.sum(hg*mp2))
-        direct.append(np.sum(hs[mask]**2/(td.e[root]-den[mask])))
-    return indirect+direct
 
 
 @pytest.mark.parametrize('atom, spin', [(NH2, 1), (CH2, 2)])

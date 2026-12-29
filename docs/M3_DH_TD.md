@@ -82,7 +82,9 @@ the residual of the supplied eigenvectors. It shares the pole and
 positive orbital gap checks with RI-CIS(D). It requires a spherical
 basis, real wavefunctions and a nonrelativistic all-electron molecule
 in vacuum. For a leading [frozen occupied core](M3_FROZEN_TD.md) use
-`dh_td.solve_frozen` before analysis. For these global models,
+`dh_td.solve_frozen` before analysis. For independent occupied and
+virtual selections use [dh_td.solve_window](M3_TD_WINDOWS.md).
+For these global models,
 density-fitted SCF, corrections to transition
 moments and excited-state gradients of these double hybrids remain
 outside the validated scope.
@@ -185,7 +187,8 @@ normalization. `reference` in the result is `'UKS'` and `singlet` is
 wavefunction of the KS determinant. It is `None` for full response.
 A closed shell can use `mf.to_uks()` after rerunning its kernel. For
 a frozen core use [solve_frozen](M3_FROZEN_TD.md#unrestricted-parents)
-on CPU or GPU. Spin-flip excitations are not included.
+on CPU or GPU. Use [solve_window](M3_TD_WINDOWS.md) for different
+lists in each spin channel. Spin-flip excitations are not included.
 
 [Tests](../tests/test_udh_td.py) project the fitted Hamiltonian onto
 UKS determinants of NH₂ (STO-3G) and match all four channels within

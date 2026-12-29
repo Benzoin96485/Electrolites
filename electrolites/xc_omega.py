@@ -30,18 +30,68 @@ def _omega_of(xc_code):
     return float(libxc_cpu.parse_xc(xc_code.upper())[0][2])
 
 
+def _omega_index(lx, p):
+    info = lx.xc_func_get_info(p)
+    n = lx.xc_func_info_get_n_ext_params(info)
+    for i in range(n):
+        if lx.xc_func_info_get_ext_params_name(info, i) == b'_omega':
+            return i
+    return None
+
+
 def _set_omega(xcfun, omega):
     """Set libxc's ``_omega`` on one device functional if it has one."""
     from gpu4pyscf.dft import libxc
     lx = libxc._libxc
     p = xcfun.xc_func
-    info = lx.xc_func_get_info(p)
-    n = lx.xc_func_info_get_n_ext_params(info)
-    for i in range(n):
-        if lx.xc_func_info_get_ext_params_name(info, i) == b'_omega':
-            lx.xc_func_set_ext_params_name(p, b'_omega', ctypes.c_double(omega))
-            return True
-    return False
+    if _omega_index(lx, p) is None:
+        return False
+    lx.xc_func_set_ext_params_name(p, b'_omega', ctypes.c_double(omega))
+    if not hasattr(lx, 'xc_func_get_ext_params_value'):
+        xcfun._electrolites_omega = omega
+    return True
+
+
+def _declare_info(lx):
+    lx.xc_func_get_info.argtypes = (ctypes.c_void_p,)
+    lx.xc_func_get_info.restype = ctypes.c_void_p
+    lx.xc_func_info_get_n_ext_params.argtypes = (ctypes.c_void_p,)
+    lx.xc_func_info_get_n_ext_params.restype = ctypes.c_int
+    lx.xc_func_info_get_ext_params_name.argtypes = (ctypes.c_void_p,
+                                                    ctypes.c_int)
+    lx.xc_func_info_get_ext_params_name.restype = ctypes.c_char_p
+
+
+def check_device(ni, xc, spin):
+    """Refuse an inconsistent range parameter before a device response.
+
+    A post-SCF calculation cannot repair the orbitals by changing a libxc
+    parameter. Inspect the actual device functions for the requested spin.
+    Host-only libxc backends delegate parameter handling to PySCF.
+    """
+    from gpu4pyscf.dft import libxc
+    lx = libxc._libxc
+    omega = _omega_of(xc)
+    if lx is None or not omega:
+        return
+    _declare_info(lx)
+    get = getattr(lx, 'xc_func_get_ext_params_value', None)
+    if get is not None:
+        get.argtypes = (ctypes.c_void_p, ctypes.c_int)
+        get.restype = ctypes.c_double
+    for fun, _ in ni._init_xcfuns(xc, spin):
+        if not fun.on_gpu:
+            continue
+        i = _omega_index(lx, fun.xc_func)
+        if i is None:
+            continue
+        # An older libxc may lack the getter. Require evidence on this
+        # particular object, since it may predate the process-wide patch.
+        value = (getattr(fun, '_electrolites_omega', None)
+                 if get is None else get(fun.xc_func, i))
+        if value is None or not abs(value-omega) < 1e-12:
+            raise ValueError(f'device XC omega={value}, expected {omega}. Rebuild the SCF '
+                             'with dh_td.reference(mol, model, gpu=True) before solving')
 
 
 def apply():
@@ -52,13 +102,7 @@ def apply():
     lx = libxc._libxc
     if lx is None:
         return
-    lx.xc_func_get_info.argtypes = (ctypes.c_void_p,)
-    lx.xc_func_get_info.restype = ctypes.c_void_p
-    lx.xc_func_info_get_n_ext_params.argtypes = (ctypes.c_void_p,)
-    lx.xc_func_info_get_n_ext_params.restype = ctypes.c_int
-    lx.xc_func_info_get_ext_params_name.argtypes = (ctypes.c_void_p,
-                                                    ctypes.c_int)
-    lx.xc_func_info_get_ext_params_name.restype = ctypes.c_char_p
+    _declare_info(lx)
     lx.xc_func_set_ext_params_name.argtypes = (ctypes.c_void_p,
                                                ctypes.c_char_p,
                                                ctypes.c_double)

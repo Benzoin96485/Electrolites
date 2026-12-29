@@ -171,9 +171,10 @@ The RHF path requires real canonical RHF orbitals for an
 all-electron molecule in vacuum, a spherical basis and positive
 excitation energies. The default uses all orbitals. For a leading
 [frozen occupied core](M3_FROZEN_TD.md) use `cis_d.solve_frozen` before
-analysis. The UHF path has the same requirements for both spins. The code rejects KS, ROHF, full
-response, density-fitted SCF, ECP, arbitrary orbital masks and solvent
-inputs.
+analysis. Use [solve_window](M3_TD_WINDOWS.md) for explicit occupied
+and virtual lists, which can differ between alpha and beta. The code
+rejects KS, ROHF, full response, density-fitted SCF, ECP, individual
+pair masks and solvent inputs.
 For a double-hybrid response use [dh_td](M3_DH_TD.md), which checks
 the RKS or [UKS](M3_DH_TD.md#open-shell-references) parent and supports TDA and full TDDFT. Corrections to
 transition moments and analytic CIS(D) gradients remain open.

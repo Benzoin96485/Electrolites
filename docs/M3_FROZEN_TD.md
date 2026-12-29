@@ -58,9 +58,11 @@ root shapes, convergence, metric and projected residual. Dropping rows
 from an already solved all-orbital response does not in general solve
 the active equations.
 
-Only contiguous leading occupied orbitals are supported. Arbitrary masks,
-virtual truncation, different alpha and beta cores, frozen-space SOC and excited-state
-gradients remain outside this interface.
+`solve_frozen` excludes contiguous leading occupied orbitals. For
+different alpha and beta cores, virtual truncation or nonconsecutive
+orbital lists use [solve_window](M3_TD_WINDOWS.md). Individual pair
+masks, frozen-space SOC and excited-state gradients remain outside these
+interfaces.
 
 ## Unrestricted parents
 
