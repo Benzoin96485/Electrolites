@@ -1,0 +1,85 @@
+"""A100 device response and optimizer parity, CPU SCF as independent control."""
+import numpy as np
+import pytest
+from scipy.linalg import expm
+
+from electrolites import smartscf, trah
+from test_smartscf import reference, tight
+
+cp = pytest.importorskip('cupy')
+try:
+    if not cp.cuda.runtime.getDeviceCount():
+        pytest.skip('no CUDA device', allow_module_level=True)
+except cp.cuda.runtime.CUDARuntimeError:
+    pytest.skip('no CUDA driver', allow_module_level=True)
+pytest.importorskip('gpu4pyscf')
+
+
+def on_device(kind, monkeypatch):
+    mf = reference(kind, fit=True).to_gpu()
+
+    def forbid_copy(*args, **kwargs):
+        raise AssertionError('optimizer moved to the host')
+
+    monkeypatch.setattr(mf, 'to_cpu', forbid_copy)
+    return mf
+
+
+@pytest.mark.parametrize('kind,method', [
+    ('RHF', 'bfgs'), ('UHF', 'ah'), ('RKS', 'nr'), ('UKS', 'auto'),
+])
+def test_gpu_from_guess(kind, method, monkeypatch):
+    ref = tight(reference(kind, fit=True))
+    mf = on_device(kind, monkeypatch)
+    r = smartscf.kernel(mf, method=method, conv_tol_grad=1.e-8)
+    assert r['converged'] and r['stable'] and r['backend'] == 'gpu'
+    assert r['fallback'] is None and r['gradient_norm'] < 1.e-8
+    assert abs(r['e_tot']-ref.e_tot) < 2.e-8
+    assert isinstance(mf.mo_coeff, cp.ndarray) and isinstance(mf.mo_occ, cp.ndarray)
+    np.testing.assert_allclose(mf.make_rdm1().get(), ref.make_rdm1(), rtol=0., atol=1.e-6)
+    kinds = {v['kind'] for v in r['history'] if v['accepted']}
+    assert ('bfgs' if method == 'auto' else method) in kinds
+    if method == 'bfgs':
+        assert 'bdiis' in kinds
+
+
+@pytest.mark.parametrize('kind,method', [('RKS', 'ah'), ('UKS', 'nr'), ('UHF', 'bfgs')])
+def test_gpu_local_and_constrained_response(kind, method, monkeypatch):
+    ctrl = tight(reference(kind, fit=True))
+    frozen = ([0, 2], [0]) if kind.startswith('U') else [0]
+    rng = np.random.default_rng(12)
+    c = np.array(ctrl.mo_coeff)
+    k = rng.normal(size=c.shape[:-2]+(c.shape[-1],)*2)
+    c = c @ expm(.0002*(k-k.swapaxes(-1, -2)))
+    occ = ctrl.mo_occ
+    mf = on_device(kind, monkeypatch)
+    mf.build()
+    _, g, h, _ = trah.gradient_hessian(ctrl, c, occ, frozen=frozen)
+    _, dg, dh, _ = trah.gradient_hessian(mf, cp.asarray(c), cp.asarray(occ), frozen=frozen)
+    assert isinstance(dg, cp.ndarray)
+    np.testing.assert_allclose(dg.get(), g, rtol=0., atol=1.e-8)
+    z = rng.normal(size=(1, g.size))
+    z /= np.linalg.norm(z)
+    np.testing.assert_allclose(dh(cp.asarray(z)).get(), h(z), rtol=0., atol=1.e-8)
+    args = dict(mo_coeff=c, mo_occ=occ, frozen=frozen, method=method,
+                start='local', conv_tol_grad=1.e-8)
+    cpu, gpu = (smartscf.kernel(a, **args) for a in (ctrl, mf))
+    assert cpu['converged'] and gpu['converged'] and gpu['stable'] and gpu['constrained']
+    assert gpu['backend'] == 'gpu' and gpu['fallback'] is None
+    assert abs(cpu['e_tot']-gpu['e_tot']) < 2.e-8
+    np.testing.assert_allclose(mf.make_rdm1().get(), ctrl.make_rdm1(), rtol=0., atol=1.e-6)
+    assert any(t['kind'] == method for t in gpu['history'])
+
+
+def test_gpu_saddle_handoff():
+    from pyscf import gto, scf
+
+    mol = gto.M(atom='H 0 0 0; H 0 0 2.5', basis='6-31g', verbose=0)
+    ctrl = tight(scf.RHF(mol).density_fit())
+    c = np.stack([ctrl.mo_coeff]*2)
+    occ = np.stack([ctrl.mo_occ/2]*2)
+    mf = scf.UHF(mol).density_fit().to_gpu()
+    r = smartscf.kernel(mf, mo_coeff=c, mo_occ=occ, method='ah')
+    assert r['backend'] == 'gpu' and isinstance(mf.mo_coeff, cp.ndarray)
+    assert r['converged'] and r['stable'] and r['fallback'] == 'trah' and r['saddles']
+    assert float(mf.e_tot) < ctrl.e_tot-.1
