@@ -193,11 +193,11 @@ def test_unrestricted_reference():
     mf = scf.UHF(mol).PCM()
     mf.with_solvent.set(lebedev_order=11, eps=80.151, surface_discretization_method='ISWIG')
     mf.run(conv_tol=1.e-11, conv_tol_grad=1.e-9)
-    td = mf.TDA().set(nstates=1).run()
+    td = mf.TDA().set(nstates=1, conv_tol=1.e-8, lindep=1.e-16).run()
     assert excited_population.densities(td)['weight'] == pytest.approx(1.)
-    for driver in (td_cpcm.kernel, partial(excited_population.densities, relaxed=True)):
-        with pytest.raises(NotImplementedError, match='restricted'):
-            driver(td)
+    assert excited_population.densities(td, relaxed=True)['root_residual'] < 1.e-6
+    with pytest.raises(NotImplementedError, match='restricted'):
+        td_cpcm.kernel(td)
 
 
 def test_grid_root_and_guards(water, monkeypatch):
