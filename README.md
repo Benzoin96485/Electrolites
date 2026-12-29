@@ -252,7 +252,7 @@ basis is def2-SVP unless noted. `docs/FEATURE_TARGETS_PYSCF_2.13.md` and
 | DF-MP2 relaxed density and gradient: RHF, hybrid RKS or UHF reference, frozen core, SCS | `enable('dfmp2_grad')` [E] | 12–58x PySCF's DF relaxed density and 18–113x its conventional MP2 gradient. The UHF case is 43x faster |
 | High-spin ROHF-MP2 (RMP2): energy, relaxed density, gradient | `electrolites.dfromp2` [E] | Energies agree with ORCA 6.1.1 to 1e-9. The Cu macrocycle²⁺/def2-TZVP gradient takes 50.6 s |
 | Double hybrids: 25 named functionals with GGA, meta-GGA and range-separated parents, RKS and UKS, with gradients | `electrolites.dhdft.DoubleHybrid` [E] | Energies agree with ORCA 6.1.1. The UKS gradient takes 21–29 s on the Cu macrocycle²⁺ |
-| [Direct RPA and σ-functionals](docs/M3_RPA.md) | `rpa.RPA(mf).run()`, `.make_rdm1()`, `.gradient()` [E] | RHF/UHF/RKS/UKS energies, relaxed densities and gradients. Eleven published σ-functional sets agree with ORCA 7 to 3e-7 Eh |
+| [Direct RPA and σ-functionals](docs/M3_RPA.md) | `rpa.RPA(mf).run()`, `.make_rdm1()`, `.gradient()` [E] | RHF/UHF/RKS/UKS energies, relaxed densities and gradients with [equilibrium PCM and SMD](docs/M3_RPA_PCM.md) and [GPU grid derivatives](docs/M3_RPA_GRID.md). Eleven published σ-functional sets agree with ORCA 7 to 3e-7 Eh |
 | [Analytic X-alpha DFT](docs/M6_ADFT.md) | `adft.ADFT(mol).run()`, `mf.RPA()` [E] | Grid-free SCF and response, gradients, TDA/TDDFT, [analytic and numerical Hessians, dipole derivatives](docs/M6_ADFT_HESSIAN.md), [analytic polarizability derivatives and static Raman](docs/M6_ADFT_RAMAN.md) and RI-RPA. Optional GPU exchange fit. |
 | Closed-shell direct RPA energy | `enable('rpa')` [E] | 6–15x |
 | [Orbital-optimized and regularized RI-MP2](docs/M3_OOMP2.md) | `oomp2` [E] | RHF/UHF with SCS, SOS, κ, σ and σ². Densities and gradients of the optimized-orbital energies |
@@ -408,7 +408,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [EDA-NOCV / ETS](docs/M3_EDA_NOCV.md) | `eda_nocv` [E] | HF, KS and [double hybrids](docs/M3_EDA_DH.md) with two or more fragments, open shells, counterpoise, NOCV pair energies and cube files |
 | [Polar surface area](docs/M1_POLAR_SURFACE.md) | `polar_surface` [E] | Atomic spheres or an isodensity surface |
 | [CCSD polarizabilities](docs/M3_CC_POLARIZABILITY.md) | `cc_polarizability` [E] | Static, real and imaginary frequencies, orbital-unrelaxed |
-| [MP2 in a PCM reference field](docs/M3_SOLVENT_CORR.md) | `solvent_corr.MP2` [E] | RI-MP2 and double hybrids in the SCF field, including relaxed density for EDA |
+| [MP2 in PCM and SMD reference fields](docs/M3_SOLVENT_CORR.md) | `solvent_corr.MP2` [E] | RI-MP2 and double hybrids in the SCF field, including relaxed density for EDA |
 | [MP2-F12](docs/M5_MP2_F12.md) | `mp2_f12` [E] | RHF/UHF, approximations C and D, CABS singles |
 | [SCF response for EPR](docs/M3_EPR_RESPONSE.md) | `epr_response` [E] | g tensors, hyperfine SOC and gauge terms, zero-field splitting |
 | [⁵⁷Fe Mössbauer spectra](docs/M3_MOSSBAUER.md) | `mossbauer.analyze`, `mossbauer.fit` [E] | Isomer shifts, signed splittings and oriented or powder spectra. [Aqueous calibration and stability](docs/M3_MOSSBAUER_WATER.md), [held-out shifts and the Fe Coulomb fit](docs/M3_MOSSBAUER_TRANSFER.md) |

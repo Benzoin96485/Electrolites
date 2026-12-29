@@ -297,6 +297,12 @@ register('mrpt2_multistate', 'mrpt2_multistate',
          doc='[R4] MS-/XMS-/XDW-/RMS-CASPT2, XMS-CASPT2 with the MS-MR '
              'contraction, and QD-NEVPT2 (SC or FIC) '
              '(mrpt2_multistate.MSCASPT2, QDNEVPT2)')
+register('ri_rpa', 'rpa',
+         doc='[D09, C06] Direct RI-RPA and sigma functionals on CPU and GPU. '
+             'Energies, densities and gradients with equilibrium PCM and SMD.')
+register('solvent_corr', 'solvent_corr',
+         doc='[C06, M3] DF-MP2 and double hybrids in a reference reaction field '
+             'including SMD cavity terms and analytic gradients.')
 register('rpa', 'rpa_gpu',
          doc='[P8] direct RPA correlation energy on the GPU (rpa_gpu.RPA)')
 register('gw', 'gw_gpu',

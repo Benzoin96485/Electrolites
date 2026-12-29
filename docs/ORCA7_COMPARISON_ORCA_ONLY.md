@@ -63,7 +63,7 @@ For numerical checks and limitations see the [ORCA 7 discrepancy log](ORCA7_DISC
 | DRACO dynamic radii | 163 | **absent** | — |
 | ALPB, ddCOSMO and CPCM-X for xTB | 163 | **done** for [molecular xTB](M6_XTB.md) [E]. Separate legacy COSMO and ddX paths. [GFN0 `--cosmo` uses P16](M6_GFN0_COSMO.md) with native gradients. GFN2-only CPCM-X. Numerical gradients for CPCM-X, legacy COSMO and external GFN0 solution. [Native GFN0 ALPB gradients](M6_GFN0_ALPB.md) | — |
 | Pressure models (pV, GOSTSHYP) | 224–231 | **absent** | — |
-| Continuum solvation beyond SCF and TDDFT: CPCM with CASSCF-based methods, RI-RPA, RIJK-MP2, EDA-NOCV, STEOM (experimental) and IH-FSMR | 1741, 1735–1740, 1040–1042 | **partial**. [CASCI, CASSCF and NEVPT2](M3_CAS_CPCM.md) [E `cas_pcm`]. [RI-MP2 and double hybrids](M3_SOLVENT_CORR.md) in the reference PCM field and [EDA-NOCV](M3_EDA_DH.md) are supported. DLPNO raises with solvent [E]. | — |
+| Continuum solvation beyond SCF and TDDFT: CPCM with CASSCF-based methods, RI-RPA, RIJK-MP2, EDA-NOCV, STEOM (experimental) and IH-FSMR | 1741, 1735–1740, 1040–1042 | **partial**. [CASCI, CASSCF and NEVPT2](M3_CAS_CPCM.md) [E `cas_pcm`]. [RI-MP2 and double hybrids](M3_SOLVENT_CORR.md) in a PCM or SMD reference field, [RI-RPA and σ-functionals](M3_RPA_PCM.md) and [EDA-NOCV](M3_EDA_DH.md) with PCM are supported. DLPNO raises with solvent [E]. | — |
 
 ## D. MP2 and perturbation-theory families (single reference)
 
@@ -77,7 +77,7 @@ For numerical checks and limitations see the [ORCA 7 discrepancy log](ORCA7_DISC
 | Explicitly correlated F12: F12-MP2 and F12-CCSD(T), DLPNO-CCSD(T)-F12, NEVPT2-F12 | 382, 411–414, 445, 592 | **partial**. [MP2-F12](M5_MP2_F12.md) for RHF and UHF [E `mp2_f12`]. CC, DLPNO and NEVPT2 variants are absent. | — |
 | CSF-ROPT2 (restricted open-shell PT2 for arbitrary CSF references) | 390–393 | **done** for [CSF-ROPT2 energies](M5_CSF_ROPT2.md) [E]. Arbitrary spin couplings with [sparse projection](M5_CSF_ROPT2.md#sparse-projection) tested through twelve open orbitals on stationary exact CSF-ROHF references, internal CISD or [projected CEPA(0)](M5_CSF_CEPA0.md) and optional RI. ORCA DoCEPA differs under a swap of two singly occupied orbitals. [Analytical CPU gradients](M5_CSF_ROPT2_ANALYTIC.md), [state-tracked numerical gradients](M5_CSF_ROPT2_GRADIENT.md) and [explicit CISD roots](M5_CSF_ROPT2_ROOTS.md) | — |
 | MP3, MP4, MP4(SDQ) and MP5 with gradients (AUTOCI) | 446 | **done** for RHF and UHF. [MP3 and MP4 energies](M5_CC_FAMILY.md) and [gradients](M6_CC_FAMILY_GRAD.md) [E `cc_family`]. [MP5](M5_MP5.md) [E `mp5`] supports exact and fitted energies, gradients and relaxed densities. | — |
-| RI-RPA beyond energies: relaxed densities, analytic gradients, Görling σ-functionals, solvation | 358–360, 11 | **partial**. [Relaxed densities, gradients and all σ-functionals](M3_RPA.md) for closed and open shells [E `rpa`]. Solvation remains open. | partial (P8, URPA) |
+| RI-RPA beyond energies: relaxed densities, analytic gradients, Görling σ-functionals, solvation | 358–360, 11 | **partial**. [Relaxed densities, gradients and all σ-functionals](M3_RPA.md) for closed and open shells [E `rpa`], [equilibrium solvation](M3_RPA_PCM.md) and [GPU grid response](M3_RPA_GRID.md). Nonequilibrium fields and screened correlation are outside this model. | partial (P8, URPA) |
 
 ## E. Canonical coupled cluster and CI
 

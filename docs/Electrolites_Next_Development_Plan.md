@@ -234,7 +234,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | C03 | DRACO dynamic radii | M6 | Establish parameters and charge or density dependence, then iteration and solvent-consistent derivatives. |
 | C04 | ALPB, ddCOSMO, CPCM-X for xTB | M6 | [ALPB, ddX COSMO, legacy xtb COSMO and GFN2 CPCM-X](M6_XTB.md), with matched gas controls. [Native GFN0](M6_GFN0_ALPB.md) and [GFN1/2 ALPB](M6_GFN_ALPB.md) on CPU and CUDA. [GFN0 `xtb-cosmo` P16 gradients](M6_GFN0_COSMO.md). Numerical derivatives for external GFN0 solution, legacy COSMO and CPCM-X. |
 | C05 | pV and GOSTSHYP | M6 | Define cavity and pressure energy for a specific high-pressure application, then derivatives. |
-| C06 | Continuum models beyond SCF and TDDFT | M3, M5 | [CASCI, CASSCF and SC-NEVPT2](M3_CAS_CPCM.md) are available. [RI-MP2 and double hybrids](M3_SOLVENT_CORR.md) use the reference PCM field, also for [EDA-NOCV](M3_EDA_DH.md). RPA/CC, STEOM and IH-FSMR solvent coupling remain open. |
+| C06 | Continuum models beyond SCF and TDDFT | M3, M5 | [CASCI, CASSCF and SC-NEVPT2](M3_CAS_CPCM.md) are available. [RI-MP2 and double hybrids](M3_SOLVENT_CORR.md) use the reference PCM field, also for [EDA-NOCV](M3_EDA_DH.md). [RI-RPA and σ-functionals](M3_RPA_PCM.md) include equilibrium field response and CDS. CC, STEOM and IH-FSMR solvent coupling remain open. |
 
 ### D. MP2 and single-reference perturbation theory
 
@@ -248,7 +248,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | D06 | MP2, CC, DLPNO and NEVPT2 F12 | M5 | [MP2-F12](M5_MP2_F12.md) for RHF and UHF. CC, DLPNO and NEVPT2 F12 remain open. |
 | D07 | Arbitrary-CSF ROPT2 | M5 | [CSF-ROPT2 energies](M5_CSF_ROPT2.md) for arbitrary spin paths with dense or [sparse projection](M5_CSF_ROPT2.md#sparse-projection) through twelve open orbitals, internal CISD or [projected CEPA(0)](M5_CSF_CEPA0.md), eight external classes, frozen core and RI. [Analytical derivatives](M5_CSF_ROPT2_ANALYTIC.md) on CPU, [numerical derivatives with state tracking](M5_CSF_ROPT2_GRADIENT.md) with optional cached J/K and [explicit CISD roots](M5_CSF_ROPT2_ROOTS.md). The ORCA-specific `DoCEPA` behavior remains unresolved. |
 | D08 | MP3/MP4/MP5 and gradients | M5 | [MP3 and MP4 energies](M5_CC_FAMILY.md) and [gradients](M6_CC_FAMILY_GRAD.md) for RHF and UHF. [MP5 energies and analytic gradients](M5_MP5.md) support the same references, frozen cores, relaxed densities and dipoles with exact or fitted integrals. |
-| D09 | dRPA densities, gradients, σ-functionals and solvation | M3, M6 | [Energies, relaxed densities and gradients](M3_RPA.md) for closed and open shells, with the published W, P1, S1 and S2 σ-functionals. Solvation remains open. |
+| D09 | dRPA densities, gradients, σ-functionals and solvation | M3, M6 | [Energies, relaxed densities and gradients](M3_RPA.md) for closed and open shells, with the published W, P1, S1 and S2 σ-functionals. [Equilibrium PCM and SMD](M3_RPA_PCM.md) and [moving GPU quadrature](M3_RPA_GRID.md) are included. The frequency kernel uses bare Coulomb integrals. |
 
 ### E. Canonical coupled cluster and CI
 

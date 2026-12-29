@@ -7,6 +7,24 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## Direct RPA gradients and dipoles on two quadrature grids
+
+The [water grid comparison](M3_RPA_PCM.md#scf-and-response-grids) varies
+the ORCA SCF and Z-vector quadratures independently. For vacuum PBE,
+the analytic dipole along z exceeds the finite-field derivative by
+1.64e−6 a.u. Raising only the Z-vector grid to `Z_GridXC 7` and
+`Z_IntAccXC 8` leaves the energy unchanged and reduces this difference
+to −6.66e−9. The same comparison in C-PCM and SMD gives residuals
+below 3e−9 a.u.
+
+For TPSS_W1 in SMD, the first hydrogen z gradient differs from the
+slope of ORCA's own total energy by −1.48e−5 Eh/bohr. With both
+grids tightened the difference is +8.44e−9. The oxygen check is also
+sensitive to the step size of the CDS derivative. All six systems
+with tighter settings agree with independent full gradients within
+8.3e−8 Eh/bohr. The 30 original centers and 178 grid controls
+support a quadrature explanation for these runs.
+
 ## Three-shell CI in the ligand-field utility
 
 In four [Ni²⁺ 1s2p3d scans](M4_AILFT_THREE.md#orca-700-forward-ci-and-the-dd-monopole)
