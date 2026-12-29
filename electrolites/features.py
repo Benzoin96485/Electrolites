@@ -515,6 +515,10 @@ register('eda_nocv', 'eda_nocv',
          doc='[J03, M3] Energy decomposition and NOCV pairs for HF, KS and '
              'double hybrids including relaxed RI-MP2 densities')
 
+register('magnetic_pc', 'magnetic_pc',
+         doc='[B02, M6] Scalar DKH, X2C and ZORA spin and nucleus-orbit '
+             'magnetic operators with point or Gaussian magnetization')
+
 register('efg_hfc', 'efg_hfc',
          doc='[I02, M1/M3] Electric field gradients, contact densities, Fermi-contact '
              'and spin-dipolar hyperfine tensors with analytic HF and KS nuclear '

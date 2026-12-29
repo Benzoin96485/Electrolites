@@ -2985,6 +2985,39 @@ in the unrelaxed density or its intermediates. The controls cannot
 identify its implementation in ORCA. Both changes are confined to the
 diagnostic benchmark.
 
+## DKH hyperfine spin-dipole term for two radial functions
+
+The [one-electron controls](M6_MAGNETIC_PC.md#tracing-the-dkh-spin-dipole-difference)
+remove the molecular SCF and two-electron terms. With a single radial
+p function the DKH values agree. With Gaussian exponents 120 and 19
+bohr⁻² on Ga³⁰⁺ the DKH2 parallel spin-dipole term is 766.04524829 bohr⁻³
+from the field derivative and 764.98979901 bohr⁻³ in ORCA 7.0.0.
+Interchanging the two radial indices of the spin-dipole block **before**
+transformation gives 764.98979901 bohr⁻³. X2C agrees with the original
+order on the same basis. The energy and isotropic term agree for both
+methods. This rules out a common scale factor on these controls.
+
+The implementation follows the ket derivative in the published
+one-electron Hamiltonian, checked with independent four-component
+finite fields. The index interchange is only a diagnostic. The [check of the cited paper](M6_MAGNETIC_PC_SANDHOEFER.md#checking-the-paper)
+examines Table I and both appendices. It gives no basis for applying
+a different index order to only one part of the tensor.
+
+### Rotating the molecule changes printed relativistic HFC elements
+
+In the [independent one-electron rotation test](M6_MAGNETIC_PC_SANDHOEFER.md#a-rotation-check-independent-of-electrolites),
+a cyclic permutation of the axes maps the original zx component to yz.
+On CLi₃¹⁴⁺ ORCA 7.0.0 DKH2 reports −0.6036763531 and −0.6036697604
+bohr⁻³ for that same component, respectively. The discrepancy equals
+65,927 output units at the selected print precision. Both orientations
+give 138.225792531869 Eh. A second proper rotation and two other
+relativistic methods confirm discrepancies in the printed spin tensor.
+The nonrelativistic control obeys the expected rotation within rounding.
+The result is limited to these inputs and the `aiso, adip` output.
+The internal cause is undetermined. Replay with
+`python -m benchmarks.magnetic_pc` and
+`python -m benchmarks.magnetic_pc_sandhoefer`.
+
 ## Water PBE0 SmartSCF after rejected Newton steps
 
 In the ORCA 7.0.0 DefGrid3 RKS calculation, two rejected NR proposals

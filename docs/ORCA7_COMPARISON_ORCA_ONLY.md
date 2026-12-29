@@ -51,7 +51,7 @@ For numerical checks and limitations see the [ORCA 7 discrepancy log](ORCA7_DISC
 | ORCA 7.0 capability | pp. | Electrolites | CPU PySCF |
 |---|---|---|---|
 | DKH2 and ZORA (with the one-centre approximation) | 153–158 | **partial**. [DKH2 and ZORA](M6_DKH_ZORA.md) with the one-centre form, a model potential and [scaled single-point orbital energies](M6_DKH_ZORA.md#scaled-zora-orbital-energies) [E `scalar_rel`]. Total ZORA energies differ from ORCA, whose densities are unpublished. | — |
-| Finite-nucleus model; picture-change corrections for properties | 160–162 | **partial**. [Finite nuclei and corrected dipoles, electric field gradients and contact densities](M6_DKH_ZORA.md) for DKH2 and sfX2C1e [E `scalar_rel`]. Magnetic operators remain open. | — |
+| Finite-nucleus model; picture-change corrections for properties | 160–162 | **partial**. [Finite nuclei and corrected dipoles, electric field gradients and contact densities](M6_DKH_ZORA.md) for DKH2 and sfX2C1e [E `scalar_rel`]. [Magnetic spin and nucleus-orbit matrices](M6_MAGNETIC_PC.md) [E `magnetic_pc`] for DKH1/2, X2C and ZORA. | One-electron spin HFC only. See the [independent DKH spin-dipole comparison](M6_MAGNETIC_PC.md#tracing-the-dkh-spin-dipole-difference). |
 | SOMF in property and excited-state codes: SOC-TDDFT (QDPT), CASSCF/MRCI/ROCIS QDPT, STEOM SOC; effective-nuclear-charge SOC; RI-JK and RIJCOSX SOMF | 967, 1200–1204, 643 | **partial** since M2. Exact, RI-J with one-centre exchange, and one-electron SOMF serve ISC, CASCI and restricted TD state interaction [E `somf`, `qdpt`, `soc_td`]. [ROCIS SOC](M3_ROCIS_SOC.md) uses the same operators [E `rocis_soc`]. STEOM SOC remains open. | — |
 
 ## C. Implicit solvation and pressure

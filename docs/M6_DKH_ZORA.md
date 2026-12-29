@@ -436,7 +436,8 @@ GPU4PySCF results agree with PySCF for energies, gradients, dipole moments, EFG 
 
 - Molecules without ECP only. No periodic systems, no two-electron or spin-orbit terms.
 - No analytic Hessian. GPU excited-state gradients raise.
-- No picture change for magnetic operators; `efg_hfc.hfc` raises for these objects.
+- [Nuclear magnetic dipole operators](M6_MAGNETIC_PC.md) support the spin part of
+  `efg_hfc.hfc` and the NOC matrices. SOC response and the gauge correction are separate.
 - Scaled ZORA is available for single-point orbital energies only.
 - The model densities of ORCA are not available here. Total ZORA energies of the two programs cannot
   be mixed.

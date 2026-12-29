@@ -469,8 +469,6 @@ class _Device:
 
     def skeleton(self, w, ks, hyb, grid_response):
         from .dfmp2_grad import _jk_cross, _jk_cross_u, xc_cross_grad, xc_cross_grad_u
-        if grid_response:
-            raise NotImplementedError('RPA gradient: grid response on the GPU')
         xp, mf, fac = self.xp, self.mf, w['fac']
         g = mf.nuc_grad_method()
         d = xp.stack([x @ x.T for x in w['co']])
@@ -485,7 +483,10 @@ class _Device:
             de += _jk_cross_u(mf, g, d, p, hyb, w['prel'])
         else:
             de += _jk_cross(mf, g, dd, 2 * p[0], hyb, None, 2 * w['prel'][0])
-        if ks:
+        if ks and grid_response:
+            from ._rpa_grid import xc_cross
+            de += host(xc_cross(mf, d, p))
+        elif ks:
             de += (xc_cross_grad_u(mf, d, p) if fac == 1
                    else xc_cross_grad(mf, dd, 2 * p[0]))
         k3 = w['fit'].k3
@@ -839,8 +840,9 @@ class RPA(lib.StreamObject):
     def gradient(self, grid_response=False):
         """Nuclear gradient of e_tot, (natm, 3) in Eh/Bohr.
 
-        grid_response: include the motion of the KS quadrature grid (host
-        only). Without it the KS part has the usual error of a finite grid.
+        grid_response: include the motion of the KS quadrature points and
+        weights. See docs/M3_RPA_GRID.md for supported GPU grids. Without
+        it the KS part has the usual error of a finite grid.
         """
         from pyscf import df
         if 'get_hcore' in vars(self._scf):
