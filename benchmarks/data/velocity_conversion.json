@@ -1,0 +1,224 @@
+{
+  "amid-def2-SVP": {
+    "gbw": {
+      "returncode": 0,
+      "mos": 48,
+      "atoms": 3
+    },
+    "both": {
+      "returncode": 92,
+      "elements": 175,
+      "matrix": [
+        5,
+        19
+      ]
+    },
+    "mo_only": {
+      "returncode": 0,
+      "mos": 48,
+      "atoms": 3
+    }
+  },
+  "amid-sto-3g": {
+    "gbw": {
+      "returncode": 0,
+      "mos": 14,
+      "atoms": 3
+    },
+    "both": {
+      "returncode": 92,
+      "elements": 22,
+      "matrix": [
+        5,
+        2
+      ]
+    },
+    "mo_only": {
+      "returncode": 0,
+      "mos": 14,
+      "atoms": 3
+    }
+  },
+  "cam-def2-SVP": {
+    "gbw": {
+      "returncode": 0,
+      "mos": 48,
+      "atoms": 3
+    },
+    "both": {
+      "returncode": 92,
+      "elements": 175,
+      "matrix": [
+        5,
+        19
+      ]
+    },
+    "mo_only": {
+      "returncode": 0,
+      "mos": 48,
+      "atoms": 3
+    }
+  },
+  "cam-sto-3g": {
+    "gbw": {
+      "returncode": 0,
+      "mos": 14,
+      "atoms": 3
+    },
+    "both": {
+      "returncode": 92,
+      "elements": 22,
+      "matrix": [
+        5,
+        2
+      ]
+    },
+    "mo_only": {
+      "returncode": 0,
+      "mos": 14,
+      "atoms": 3
+    }
+  },
+  "pbe-def2-SVP": {
+    "gbw": {
+      "returncode": 0,
+      "mos": 48,
+      "atoms": 3
+    },
+    "both": {
+      "returncode": 92,
+      "elements": 175,
+      "matrix": [
+        5,
+        19
+      ]
+    },
+    "mo_only": {
+      "returncode": 0,
+      "mos": 48,
+      "atoms": 3
+    }
+  },
+  "pbe-sto-3g": {
+    "gbw": {
+      "returncode": 0,
+      "mos": 14,
+      "atoms": 3
+    },
+    "both": {
+      "returncode": 92,
+      "elements": 22,
+      "matrix": [
+        5,
+        2
+      ]
+    },
+    "mo_only": {
+      "returncode": 0,
+      "mos": 14,
+      "atoms": 3
+    }
+  },
+  "pbe0-def2-SVP": {
+    "gbw": {
+      "returncode": 0,
+      "mos": 24,
+      "atoms": 3
+    },
+    "both": {
+      "returncode": 0,
+      "mos": 24,
+      "atoms": 3
+    },
+    "mo_only": {
+      "returncode": 0,
+      "mos": 24,
+      "atoms": 3
+    }
+  },
+  "pbe0-sto-3g": {
+    "gbw": {
+      "returncode": 0,
+      "mos": 7,
+      "atoms": 3
+    },
+    "both": {
+      "returncode": 0,
+      "mos": 7,
+      "atoms": 3
+    },
+    "mo_only": {
+      "returncode": 0,
+      "mos": 7,
+      "atoms": 3
+    }
+  },
+  "tpss-def2-SVP": {
+    "gbw": {
+      "returncode": 0,
+      "mos": 24,
+      "atoms": 3
+    },
+    "both": {
+      "returncode": 0,
+      "mos": 24,
+      "atoms": 3
+    },
+    "mo_only": {
+      "returncode": 0,
+      "mos": 24,
+      "atoms": 3
+    }
+  },
+  "tpss-sto-3g": {
+    "gbw": {
+      "returncode": 0,
+      "mos": 7,
+      "atoms": 3
+    },
+    "both": {
+      "returncode": 0,
+      "mos": 7,
+      "atoms": 3
+    },
+    "mo_only": {
+      "returncode": 0,
+      "mos": 7,
+      "atoms": 3
+    }
+  },
+  "water-def2-SVP": {
+    "gbw": {
+      "returncode": 0,
+      "mos": 24,
+      "atoms": 3
+    },
+    "both": {
+      "returncode": 0,
+      "mos": 24,
+      "atoms": 3
+    },
+    "mo_only": {
+      "returncode": 0,
+      "mos": 24,
+      "atoms": 3
+    }
+  },
+  "water-sto-3g": {
+    "gbw": {
+      "returncode": 0,
+      "mos": 7,
+      "atoms": 3
+    },
+    "both": {
+      "returncode": 0,
+      "mos": 7,
+      "atoms": 3
+    },
+    "mo_only": {
+      "returncode": 0,
+      "mos": 7,
+      "atoms": 3
+    }
+  }
+}

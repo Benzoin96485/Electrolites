@@ -60,3 +60,32 @@ def test_beta(name):
     gpu = polar_gpu.hyperpolarizability(mf.to_gpu())
     np.testing.assert_allclose(gpu, cpu, atol=2e-6, rtol=0)
     np.testing.assert_allclose(gpu, gpu.transpose(2, 0, 1), atol=1e-9, rtol=0)
+
+
+@pytest.mark.parametrize('name,z', [('h2o-rhf-real', .08), ('nh2-uhf-stat', 0.),
+                                    ('h2op-pbe0-imag', .08j), ('h2co-pbe-real', 1.e-12),
+                                    ('nh2-cam-b3lyp-low', .04), ('h2o-tpss-stat', .12j)])
+def test_velocity_response(name, z):
+    electrolites.enable('multipole')
+    mf = reference(json.loads(DATA.read_text())['cases'][name], level=1)
+    a = mp.velocity_polarizability(mf, z)
+    gpu = mf.to_gpu()
+    b = mp.polarizability(gpu, z, velocity=True)
+    assert b['backend'] == 'gpu' and b['velocity_residual'] < 1.e-8
+    for key in ('velocity', 'velocity_static', 'modified_velocity', 'length_velocity'):
+        np.testing.assert_allclose(b[key], a[key], atol=5.e-7, rtol=2.e-8, err_msg=key)
+
+
+def test_single_electron_velocity():
+    from pyscf import gto, scf
+    from gpu4pyscf import scf as gscf
+
+    mol = gto.M(atom='H 0 0 0', basis='aug-cc-pvtz', spin=1, verbose=0)
+    cpu = scf.UHF(mol).run()
+    gpu = gscf.UHF(mol).run(conv_tol=1.e-12, conv_tol_grad=1.e-8)
+    for z in (0., .15j):
+        expected = mp.velocity_polarizability(cpu, z)
+        actual = mp.velocity_polarizability(gpu, z)
+        assert actual['backend'] == 'gpu'
+        for key in ('velocity', 'velocity_static', 'modified_velocity', 'length_velocity'):
+            np.testing.assert_allclose(actual[key], expected[key], atol=2.e-7, rtol=0)

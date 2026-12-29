@@ -40,3 +40,16 @@ def test_gpu_ks_response(name):
     np.testing.assert_allclose(result['analytic'], polar_gpu.polarizability(mf),
                                atol=1e-7, rtol=0)
     assert abs(result['quadrature_error']).max() < 2e-4
+
+
+@pytest.mark.parametrize('name,z', [('water', .08), ('nh2', .08j)])
+def test_dynamic_atomic_gpu(name, z):
+    from electrolites import atomic_response
+
+    mf = converge(molecule(name))
+    cpu = atomic_response.analyze(mf, level=3, freq=z)
+    gpu = atomic_response.analyze(mf.to_gpu(), level=3, freq=z)
+    assert gpu['backend'] == 'gpu' and gpu['residual'] < 1.e-8
+    for key in ('charge_response', 'polarizability', 'quadrupole_response',
+                'analytic_quadrupole_response', 'quadrupole_error'):
+        np.testing.assert_allclose(gpu[key], cpu[key], atol=4.e-8, rtol=0)

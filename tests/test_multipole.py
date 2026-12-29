@@ -171,7 +171,7 @@ def test_invalid():
         with pytest.raises(ValueError):
             mp.with_field(mf, **kw)
     for kw in [dict(freq=1+.1j), dict(freq=np.nan), dict(freq=True), dict(freq=[1.]),
-               dict(max_cycle=0), dict(tol=-1), dict(velocity=True, freq=.1)]:
+               dict(max_cycle=0), dict(tol=-1), dict(velocity=1, freq=.1)]:
         with pytest.raises(ValueError):
             mp.polarizability(mf, **kw)
     trial = mp.with_field(mf, [0., 0., 0., .003, 0., 0.])
@@ -266,3 +266,152 @@ def test_orca_beta(name):
         assert row['errors']['beta_fd'] < .003
     else:
         assert row['errors']['beta'] < (1e-6 if name == 'h2o-rhf' else 5e-5)
+
+
+@pytest.mark.parametrize('xc,spin', [(None, 0), (None, 1), ('pbe', 1), ('pbe0', 0),
+                                    ('cam-b3lyp', 1), ('tpss', 0)])
+def test_velocity_by_spectral_decomposition(xc, spin):
+    """Complete SOS from the Hermitian Casida problem, including very small shifts."""
+    mf = _small(xc, spin)
+    a, b, h, p, factor = _explicit(mf)
+    chol = np.linalg.cholesky(a-b)
+    omega2, modes = np.linalg.eigh(chol.T @ (a+b) @ chol)
+    assert omega2.min() > 0
+    d = h[:3] @ chol @ modes
+    # _explicit packs <i|grad_bra|a>, which is the negative of p_ai/i.
+    t = -np.linalg.solve(chol, p.T).T @ modes
+    static = factor*t @ t.T
+    for z in [0., 1.e-10, 1.e-10j, -.06, .13j, 1.8j]:
+        v = mp.velocity_polarizability(mf, z, origin=ORIGIN)
+        assert v['velocity_residual'] < 1.e-8
+        weight = factor/(omega2-(z*z).real)
+        expected = {'velocity_static': static, 'velocity': (t*(omega2*weight)) @ t.T,
+                    'modified_velocity': (t*weight) @ t.T, 'length_velocity': (d*weight) @ t.T}
+        for key, reference in expected.items():
+            np.testing.assert_allclose(v[key], reference, atol=4.e-8, rtol=3.e-9, err_msg=key)
+        np.testing.assert_allclose(v['velocity'], static+(z*z).real*v['modified_velocity'],
+                                   atol=3.e-8, rtol=0)
+        assert v['sum_rule_error'] == pytest.approx(abs(static-mf.mol.nelectron*np.eye(3)).max())
+        if z == -.06:
+            all_tensors = mp.polarizability(mf, .06, velocity=True, origin=[2., -1., 3.])
+            for key in expected:
+                np.testing.assert_allclose(all_tensors[key], v[key], atol=1.e-8, rtol=0)
+            assert 'velocity' not in mp.polarizability(mf, velocity=False)
+
+
+def test_velocity_single_channel():
+    mol = gto.M(atom='H 0 0 0; H 0 0 .74', basis='sto-3g', verbose=0)
+    mf = scf.RHF(mol).run()
+    a, b, _, p, factor = _explicit(mf)
+    omega2 = ((a-b) @ (a+b)).item()
+    k0 = factor*p @ p.T/(a-b).item()
+    for z in [0., .15, -.34j, 1.e-14, 1.e3j]:
+        v = mp.velocity_polarizability(mf, z)
+        ref = k0/(omega2-(z*z).real)
+        np.testing.assert_allclose(v['velocity'], omega2*ref, rtol=1.e-8, atol=1.e-12)
+        np.testing.assert_allclose(v['modified_velocity'], ref, rtol=1.e-8, atol=1.e-12)
+        assert v['modified_velocity'][2, 2] > 0
+
+
+@pytest.mark.parametrize('freq', [1.+.02j, float('inf'), True, [1.]])
+def test_bad_velocity_frequency(freq):
+    with pytest.raises(ValueError, match='frequency'):
+        mp.velocity_polarizability(_small(), freq)
+
+
+@pytest.mark.parametrize('factory', [scf.UHF, scf.RHF])
+def test_hydrogen_exact_response(factory):
+    # The hydrogen 1s first-order dipole perturbation spans the p space.
+    # Use uncontracted even-tempered s,p primitives without a fitted ECP.
+    basis = [[ell, [float(x), 1.]] for ell in (0, 1) for x in np.geomspace(.01, 1.e6, 36)]
+    mol = gto.M(atom='H 0 0 0', basis={'H': basis}, spin=1, verbose=0)
+    mf = factory(mol).run()
+    a = mp.polarizability(mf, velocity=True)
+    assert abs(mf.e_tot+.5) < 1.e-8
+    assert a['sum_rule_error'] < 1.e-7
+    for k in ('dipole_dipole', 'modified_velocity', 'length_velocity'):
+        np.testing.assert_allclose(a[k], 4.5*np.eye(3), atol=3.e-7, rtol=0)
+    b = mp.velocity_polarizability(mf, .1)
+    np.testing.assert_allclose(b['modified_velocity'], b['length_velocity'], atol=3.e-7, rtol=0)
+
+
+@pytest.mark.parametrize('name,z', [('water-def2-SVP', .04), ('amid-sto-3g', .13j),
+                                    ('pbe0-sto-3g', .04), ('tpss-sto-3g', .13j)])
+def test_orca_full_sos(name, z):
+    from benchmarks import velocity_response as ref
+
+    row = json.loads(ref.DATA.read_text())[name]
+    mf = ref.reference(row, level=4)
+    direct = mp.polarizability(mf, z, velocity=True)
+    expected = ref.sos(row, z)
+    tol = 3.e-5 if hasattr(mf, 'xc') else 2.e-6
+    for key, value in expected.items():
+        np.testing.assert_allclose(direct[key], value, atol=tol, rtol=0)
+    if name == 'water-def2-SVP':
+        short = ref.sos(row, z, nroots=10)
+        assert abs(short['velocity_static']-expected['velocity_static']).max() > 1.
+
+
+@pytest.mark.parametrize('driver', [scf.RHF, scf.UHF, scf.uhf.UHF])
+def test_one_electron_beta_from_core_only(driver):
+    """Generalized core diagonalization at each field, with no SCF response kernel."""
+    from scipy.linalg import eigh
+
+    mol = gto.M(atom='He 0 .1 0; H .6 -.2 .8', charge=2, spin=1, basis='def2-svp', verbose=0)
+    h0 = scf.hf.get_hcore(mol)
+    s = mol.intor_symmetric('int1e_ovlp')
+    r = mol.intor_symmetric('int1e_r', comp=3)
+    mf = driver(mol).run(conv_tol=1.e-13, conv_tol_grad=1.e-9)
+    assert mf.converged
+    beta = mp.hyperpolarizability(mf)
+    assert abs(beta).max() > .1
+
+    def alpha(field):
+        e, c = eigh(h0 + field, s)
+        d = c[:, :1].T @ r @ c[:, 1:]
+        return (2*d[:, 0]/(e[1:]-e[0])) @ d[:, 0].T
+
+    np.testing.assert_allclose(mp.polarizability(mf)['dipole_dipole'], alpha(0), atol=1.e-8)
+    for k in range(3):
+        h = 1.e-4
+        a = [(alpha(t*r[k])-alpha(-t*r[k]))/(2*t) for t in [h, h/2]]
+        np.testing.assert_allclose(beta[:, :, k], (4*a[1]-a[0])/3, atol=1.e-7, rtol=1.e-8)
+
+
+def test_unrestricted_orca_export_controls():
+    from benchmarks import velocity_conversion as conv
+
+    archive = json.loads(conv.DATA.read_text())
+    cases = json.loads(conv.v.DATA.read_text())
+    assert set(archive) == set(cases) and len(archive) == 12
+    for name, data in archive.items():
+        inp = cases[name]['input']
+        mol = conv.v.molecule(inp, inp.split()[2])
+        assert data['gbw'] == data['mo_only']
+        assert data['gbw']['returncode'] == 0
+        assert data['gbw']['mos'] == mol.nao*(2 if mol.spin else 1)
+        if mol.spin:
+            error = data['both']
+            occ = mol.nelec[0]
+            assert error['returncode'] and error['matrix'] == [occ, mol.nao-occ]
+            assert error['elements'] == len(cases[name]['energy']) > occ*(mol.nao-occ)
+        else:
+            assert data['both'] == data['gbw']
+
+
+def test_grid_and_functional_controls():
+    from benchmarks import velocity_grids as g
+
+    a = json.loads(g.DATA.read_text())
+    assert set(a['orca']) == set(dict(g.inputs()))
+    assert len(a['orca']) == 24 and len(a['cpu']) == 16
+    base, mu, beta, both, lib = [a['orca'][g.FOCUS+'-'+k] for k in
+                                 ('16', 'mu-16', 'beta-16', 'mu-beta-16', 'lib-16')]
+    assert all(r['points'] == [375771]*2 for r in (base, mu, beta, both, lib))
+    fine = a['cpu']['fine-3470']
+    idx = g.KEYS.index('modified_velocity')
+    diffs = [g.errors(row, fine)[idx] for row in (base, mu, beta, both, lib)]
+    assert diffs[0] > .0008 and diffs[2] > .0008
+    assert max(diffs[i] for i in (1, 3, 4)) < .00005
+    assert g.errors(both, lib).max() < 1.e-9
+    assert g.errors(fine, a['cpu']['fine-2030'])[idx] < 1.e-6

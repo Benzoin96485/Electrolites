@@ -8,10 +8,11 @@ from numbers import Integral, Real
 import numpy as np
 from pyscf import lib
 
-from ._polar_response import static_response, susceptibility
+from ._polar_response import _one_electron, static_response, susceptibility, velocity_response
 from ._population import array_module, host, real_array, spin_dm
 
-__all__ = ['with_field', 'moments', 'polarizability', 'hyperpolarizability']
+__all__ = ['with_field', 'moments', 'polarizability', 'velocity_polarizability',
+           'hyperpolarizability']
 
 _I = [0, 1, 2, 0, 0, 1]
 _J = [0, 1, 2, 1, 2, 2]
@@ -130,7 +131,7 @@ def moments(mf, *, origin=None, dm=None):
                 origin=origin, backend='cpu' if xp is np else 'gpu')
 
 
-def _reference(mf, tol, max_cycle):
+def _reference(mf, tol, max_cycle, *, allow_single=False):
     _check(mf)
     if not mf.converged:
         raise ValueError('converge the SCF reference first')
@@ -142,12 +143,47 @@ def _reference(mf, tol, max_cycle):
     xp = array_module(mf.mo_coeff)
     c = real_array(xp, mf.mo_coeff, 'orbitals')
     occ = host(mf.mo_occ)
+    single = allow_single and _one_electron(mf)
     if (occ.ndim not in (1, 2) or (occ.ndim == 2 and len(occ) != 2)
             or c.shape != (*occ.shape[:-1], mf.mol.nao, occ.shape[-1])
-            or not np.isin(occ, (0, 2 if occ.ndim == 1 else 1)).all()
+            or not np.isin(occ, (0, 2 if occ.ndim == 1 and not single else 1)).all()
             or occ.sum() != mf.mol.nelectron):
         raise NotImplementedError('requires integer RHF/RKS or UHF/UKS occupations')
     return xp
+
+
+def _frequency(freq):
+    if (not isinstance(freq, (int, float, complex, np.number)) or isinstance(freq, bool)
+            or not np.isfinite(freq) or (freq.real and freq.imag)):
+        raise ValueError('expected a real or purely imaginary frequency')
+    return complex(freq) if freq.imag else float(freq.real)
+
+
+def _velocity(mf, freq, dipole, xp, tol, max_cycle):
+    p = xp.asarray(mf.mol.intor('int1e_ipovlp', comp=3))
+    values = velocity_response(mf, p, xp, tol, max_cycle, freq, dipole)
+    out = {k: host(x) if hasattr(x, 'shape') else x for k, x in values.items()}
+    out['sum_rule_error'] = float(abs(out['velocity_static']-mf.mol.nelectron*np.eye(3)).max())
+    return out
+
+
+def velocity_polarizability(mf, freq=0., *, origin=None, tol=1e-10, max_cycle=80):
+    """Momentum response and electric dipole polarizabilities in atomic units.
+
+    For a real or purely imaginary frequency z, velocity is K(z), the
+    momentum-momentum response. modified_velocity is (K(z)-K(0))/z²,
+    evaluated without subtraction even at z=0. length_velocity has the
+    length index first. velocity_static gives the finite-basis sum-rule
+    tensor K(0), whose maximum deviation from N times the identity is
+    sum_rule_error. Returns host arrays. See docs/M3_MULTIPOLE_RESPONSE.md.
+    """
+    xp = _reference(mf, tol, max_cycle, allow_single=True)
+    freq = _frequency(freq)
+    origin = _origin(mf, origin)
+    with mf.mol.with_common_orig(origin):
+        dipole = xp.asarray(mf.mol.intor_symmetric('int1e_r', comp=3))
+    return dict(origin=origin, frequency=freq, backend='cpu' if xp is np else 'gpu',
+                **_velocity(mf, freq, dipole, xp, tol, max_cycle))
 
 
 def polarizability(mf, freq=0., *, origin=None, velocity=None, tol=1e-10, max_cycle=80):
@@ -155,18 +191,16 @@ def polarizability(mf, freq=0., *, origin=None, velocity=None, tol=1e-10, max_cy
 
     freq is real or purely imaginary in atomic units, e.g. 0.08 or 0.08j.
     By default also compute the ORCA momentum response for static fields.
+    Set velocity=True to include the full velocity_polarizability result
+    at any frequency, or False to skip all momentum response.
     The first tensor index labels the measured moment, the second the field.
     The origin is a fixed point in bohr, by default the applied field origin
     or coordinate zero. Use frequencies away from response poles.
     """
-    xp = _reference(mf, tol, max_cycle)
-    if (not isinstance(freq, (int, float, complex, np.number)) or isinstance(freq, bool)
-            or not np.isfinite(freq) or (freq.real and freq.imag)):
-        raise ValueError('expected a real or purely imaginary frequency')
-    if velocity is None:
-        velocity = freq == 0
-    if not isinstance(velocity, (bool, np.bool_)) or (velocity and freq):
-        raise ValueError('velocity is a boolean option for static response only')
+    xp = _reference(mf, tol, max_cycle, allow_single=True)
+    freq = _frequency(freq)
+    if velocity is not None and not isinstance(velocity, (bool, np.bool_)):
+        raise ValueError('velocity must be a boolean or None')
     origin = _origin(mf, origin)
     ops = xp.asarray(_operators(mf.mol, origin))
     a, residual = susceptibility(mf, ops, xp, tol, max_cycle, freq)
@@ -179,6 +213,8 @@ def polarizability(mf, freq=0., *, origin=None, velocity=None, tol=1e-10, max_cy
                   traceless_quadrupole_quadrupole=.75*_PROJECT@qq@_PROJECT,
                   residual=residual, reciprocity_error=float(abs(a-a.T).max()))
     if velocity:
+        result.update(_velocity(mf, freq, ops[:3], xp, tol, max_cycle))
+    elif velocity is None and freq == 0:
         p = xp.asarray(mf.mol.intor('int1e_ipovlp', comp=3))
         v, residual = susceptibility(mf, p, xp, tol, max_cycle, velocity=True)
         result.update(velocity=host(v), velocity_residual=residual)
@@ -226,7 +262,7 @@ def hyperpolarizability(mf, *, origin=None, tol=1e-10, max_cycle=80, block_size=
     Uses first-order orbitals and the 2n+1 rule. For KS the functional must
     supply third derivatives in the density, gradient and (for MGGA) tau.
     """
-    xp = _reference(mf, tol, max_cycle)
+    xp = _reference(mf, tol, max_cycle, allow_single=True)
     if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
         raise ValueError('block_size must be a positive integer')
     kind = mf._numint._xc_type(mf.xc) if hasattr(mf, 'xc') else 'HF'
