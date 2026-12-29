@@ -288,9 +288,28 @@ def _solve(adc, mod, eris, nroots, guess, projection=None):
     if not isinstance(diag, cp.ndarray) or not bool(cp.isfinite(diag).all()):
         raise ArithmeticError('UADC requires a finite device diagonal')
     blocks = _blocks(adc.method_type, adc._nocc, adc._nvir)
+
+    def subspace(label, idx, count, sizes):
+        # Preserve full coordinates for sigma, properties and restarts.
+        def apply(v):
+            whole = cp.zeros_like(diag)
+            whole[idx] = v
+            return sigma(whole)[idx]
+
+        trial = None if guess is None else guess[:, idx]
+        e, vec, conv, res = _solve_block(adc, apply, diag[idx], count, trial, sizes)
+        _check_block(label, e, vec, conv, res, adc.tol_residual)
+        full = cp.zeros((count, len(diag)))
+        full[:, idx] = vec
+        return e, full, conv, res
+
     if adc.method_type == 'ee':
-        e, x, conv, residual = _solve_block(adc, sigma, diag, nroots, guess, blocks)
-        _check_block('ee', e, x, conv, residual, adc.tol_residual)
+        if projection is None:
+            e, x, conv, residual = _solve_block(adc, sigma, diag, nroots, guess, blocks)
+            _check_block('ee', e, x, conv, residual, adc.tol_residual)
+        else:
+            idx = cp.asarray(np.concatenate(projection))
+            e, x, conv, residual = subspace('cvs-ee', idx, nroots, tuple(map(len, projection)))
         return e, x.T, conv, residual, ('spin-conserving',)*nroots
 
     # Solve for sufficient roots of each spin before selecting the lowest
@@ -299,8 +318,6 @@ def _solve(adc, mod, eris, nroots, guess, projection=None):
     if projection is None:
         edges = np.cumsum((0, *blocks))
     else:
-        # Preserve full IP coordinates for sigma, properties and restarts.
-        # Only the projected rows participate in either spin eigensolve.
         blocks = tuple(map(len, projection))
     results = []
     channels = []
@@ -310,19 +327,9 @@ def _solve(adc, mod, eris, nroots, guess, projection=None):
         else:
             idx = cp.asarray(np.concatenate([projection[k] for k in sectors]))
 
-        def apply(v):
-            whole = cp.zeros_like(diag)
-            whole[idx] = v
-            return sigma(whole)[idx]
-
         count = min(nroots, len(idx))
-        e, vec, conv, residual = _solve_block(adc, apply, diag[idx], count,
-                                              None if guess is None else guess[:, idx],
-                                              tuple(blocks[k] for k in sectors))
-        _check_block(f'{adc.method_type} {label}', e, vec, conv, residual, adc.tol_residual)
-        full = cp.zeros((count, len(diag)))
-        full[:, idx] = vec
-        results.append((e, full, conv, residual))
+        sizes = tuple(blocks[k] for k in sectors)
+        results.append(subspace(f'{adc.method_type} {label}', idx, count, sizes))
         channels.extend([label]*count)
     e, x, conv, residual = [cp.concatenate(z) for z in zip(*results)]
     order = cp.argsort(e)[:nroots]
@@ -337,6 +344,7 @@ def _properties(adc, mod):
         dipole = -cp.asarray(adc.mol.intor('int1e_r', comp=3))
         mu = sum(cp.einsum('xpq,npq->xn', c.T @ dipole @ c, d)
                  for c, d in zip(adc.mo_coeff, x))
+        adc.transition_dipole = mu.T
         p = 2./3 * adc.E * cp.sum(mu**2, axis=0)
     else:
         # Avoid allocating n_mo complete transition vectors at once.
@@ -458,10 +466,13 @@ class UADC(lib.StreamObject):
         """Frozen MO indices per spin. Construct a new solver to change them."""
         return self._frozen
 
-    def _ip_projection(self):
-        """Optional full IP indices per configuration block."""
+    def _amplitudes(self, amp, dev, eris):
+        return amp.compute_amplitudes(dev, eris)
+
+    def _projection(self):
+        """Optional full ISR indices per configuration block."""
         if self.ncvs is not None:
-            raise NotImplementedError('use electrolites.uadc_cvs.CVSIP for core ionization')
+            raise NotImplementedError('use CVSIP or CVSEE to select core orbitals')
         return None
 
     def _options(self):
@@ -498,7 +509,7 @@ class UADC(lib.StreamObject):
         self._options()
         kind = self.method_type.lower()
         dim = sum(_blocks(kind, self._nocc, self._nvir))
-        projection = self._ip_projection()
+        projection = self._projection()
         available = dim if projection is None else sum(map(len, projection))
         if not _integer(nroots) or not 1 <= nroots <= available:
             raise ValueError(f'nroots must be a positive integer no greater than {available}')
@@ -547,7 +558,7 @@ class UADC(lib.StreamObject):
         ab = ca[:, :na].T @ dev.overlap @ cb[:, :nb]
         self.reference_s2 = .25*(na-nb)**2 + .5*(na+nb) - float(cp.sum(ab**2))
         eris = _eris(dev)
-        dev.t1, dev.t2, _ = amp.compute_amplitudes(dev, eris)
+        dev.t1, dev.t2, _ = self._amplitudes(amp, dev, eris)
         dev.e_corr = float(amp.compute_energy(dev, dev.t1, dev.t2, eris))
         if not np.isfinite(dev.e_corr):
             raise ArithmeticError('nonfinite UADC reference energy')

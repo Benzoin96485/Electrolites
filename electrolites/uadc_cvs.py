@@ -64,7 +64,55 @@ def _projector(occ, vir, core):
             repeat(edges[4], mixed, va), repeat(edges[5], same(b), vb))
 
 
-class CVSIP(UADC):
+class _CVS(UADC):
+    """Common orbital selection and broadening for charged and neutral CVS."""
+
+    def _select_core(self, ncvs, core_orbitals):
+        self._core = _core_indices(ncvs, core_orbitals, self.mo_occ, self._masks)
+        self._ncvs = None if ncvs is None else int(ncvs)
+        keep = []
+        for indices, active, count in zip(self._core, self._masks, self._nocc):
+            selected = np.zeros_like(active)
+            selected[list(indices)] = True
+            keep.append(selected[active][:count])
+        self._core_masks = tuple(keep)
+
+    @property
+    def ncvs(self):
+        """Prefix count or None for explicit orbital selections."""
+        return self._ncvs
+
+    @property
+    def core_orbitals(self):
+        """Selected original occupied MO indices for each spin."""
+        return self._core
+
+    @property
+    def configuration_indices(self):
+        """Retained rows of the active ISR basis in increasing order."""
+        return np.concatenate(self._indices)
+
+    def _spectrum(self, grid_ev, fwhm_ev, strengths, channels=None):
+        grid, width = np.asarray(grid_ev), np.asarray(fwhm_ev)
+        if (grid.ndim != 1 or not grid.size or grid.dtype.kind not in 'fiu'
+                or not np.isfinite(grid).all()):
+            raise ValueError('provide a finite one-dimensional real grid in eV')
+        if (width.ndim != 0 or width.dtype.kind not in 'fiu'
+                or not np.isfinite(width) or float(width) <= 0.):
+            raise ValueError('provide a finite positive FWHM in eV')
+        gamma = .5 * float(width)
+        grid = grid.astype(float, copy=False)
+        if not np.finfo(float).tiny <= gamma < np.inf or not np.isfinite(grid).all():
+            raise ValueError('grid and half-width must fit in double precision')
+        result = np.zeros_like(grid)
+        with np.errstate(over='ignore'):  # distant tails can safely round to zero
+            for i, (center, strength) in enumerate(zip(self.E * HARTREE2EV, strengths)):
+                if channels is None or channels[i]:
+                    result += (strength / np.pi / gamma) / (1. + ((grid - center) / gamma)**2)
+        return result
+
+
+class CVSIP(_CVS):
     """Spin-resolved core ionization from a canonical molecular UHF reference.
 
     Choose the first ``ncvs`` occupied orbitals of each spin or supply
@@ -89,34 +137,15 @@ class CVSIP(UADC):
         super().__init__(mf, frozen=frozen, method_type='ip', method=method,
                          compute_properties=compute_properties,
                          approx_trans_moments=approx_trans_moments)
-        self._core = _core_indices(ncvs, core_orbitals, self.mo_occ, self._masks)
-        self._ncvs = None if ncvs is None else int(ncvs)
-        keep = []
-        for indices, active, count in zip(self._core, self._masks, self._nocc):
-            selected = np.zeros_like(active)
-            selected[list(indices)] = True
-            keep.append(selected[active][:count])
-        self._indices = _projector(self._nocc, self._nvir, keep)
-
-    @property
-    def ncvs(self):
-        """Prefix count or None for explicit orbital selections."""
-        return self._ncvs
-
-    @property
-    def core_orbitals(self):
-        """Selected original occupied MO indices for each spin."""
-        return self._core
-
-    @property
-    def configuration_indices(self):
-        """Retained rows of the active IP basis in increasing order."""
-        return np.concatenate(self._indices)
+        self._select_core(ncvs, core_orbitals)
+        self._indices = _projector(self._nocc, self._nvir, self._core_masks)
 
     def _ip_projection(self):
         if self.method_type.lower() != 'ip':
             raise NotImplementedError('CVSIP supports ionization potentials (ip) only')
         return self._indices
+
+    _projection = _ip_projection
 
     def one_hole_weights(self):
         """Squared 1h coefficients, one row per selected MO of each spin."""
@@ -133,22 +162,7 @@ class CVSIP(UADC):
         strength over the real axis, with no finite-grid renormalization.
         """
         self._state()
-        grid, width = np.asarray(grid_ev), np.asarray(fwhm_ev)
-        if (grid.ndim != 1 or not grid.size or grid.dtype.kind not in 'fiu'
-                or not np.isfinite(grid).all()):
-            raise ValueError('provide a finite one-dimensional real grid in eV')
-        if (width.ndim != 0 or width.dtype.kind not in 'fiu'
-                or not np.isfinite(width) or float(width) <= 0.):
-            raise ValueError('provide a finite positive FWHM in eV')
         if spin is not None and (not isinstance(spin, str) or spin not in ('alpha', 'beta')):
             raise ValueError('spin must be alpha, beta or None')
-        gamma = .5 * float(width)
-        grid = grid.astype(float, copy=False)
-        if not np.finfo(float).tiny <= gamma < np.inf or not np.isfinite(grid).all():
-            raise ValueError('grid and half-width must fit in double precision')
-        result = np.zeros_like(grid)
-        with np.errstate(over='ignore'):  # distant tails can safely round to zero
-            for center, pole, label in zip(self.E * HARTREE2EV, self.P, self.spin_channels):
-                if spin is None or label == spin:
-                    result += (pole / np.pi / gamma) / (1. + ((grid - center) / gamma)**2)
-        return result
+        channels = None if spin is None else tuple(label == spin for label in self.spin_channels)
+        return self._spectrum(grid_ev, fwhm_ev, self.P, channels)
