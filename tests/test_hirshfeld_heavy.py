@@ -112,7 +112,7 @@ def test_signed_custom_grid_and_mixed_core_sizes():
     with pytest.raises(NotImplementedError, match='all-electron'):
         stockholder.hirshfeld(mf, dm=dm, grids=grid, proatoms='spherical_hf')
     with pytest.raises(NotImplementedError, match='all-electron'):
-        stockholder.analyze(mf, dm=dm, grids=grid)
+        stockholder.analyze(mf, dm=dm, grids=grid, proatoms='spherical_hf')
 
 
 def test_tail_guards():

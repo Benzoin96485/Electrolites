@@ -210,6 +210,11 @@ grid. They do not prove how ORCA treats each denominator. The AuH
 interval also shows that the physically positive continuation is itself
 uncertain at the scale of a few thousandths of an electron.
 
+The [PBE and PBE0 controls](M3_MBIS_ECP.md#dft-grid-effect-in-hgcl₂)
+repeat the HgCl₂ grid scan with both Hirshfeld and MBIS on each
+density. The large shift at 7.5 persists for Hirshfeld. The Hg MBIS
+charge varies by less than 4e−7 e in the same calculations.
+
 ## Reproduction
 
 Use fresh directories on scratch for the generation steps. All reference
