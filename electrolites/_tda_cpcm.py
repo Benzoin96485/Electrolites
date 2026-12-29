@@ -40,6 +40,8 @@ def prepare(td):
         from gpu4pyscf.solvent.tdscf.pcm import WithSolventTDSCF as td_type
     if not isinstance(td, td_type):
         raise NotImplementedError('use the C-PCM reference TDA, TDHF or TDDFT method')
+    if not isinstance(getattr(td, 'singlet', None), (bool, np.bool_)):
+        raise NotImplementedError('C-PCM derivatives require a restricted singlet or triplet')
     ground = td._scf.with_solvent
     target = td.with_solvent
     static = _check(ground, td.mol, pcm_type)
@@ -177,7 +179,7 @@ class Field:
                     transition_eps=eps if equilibrium else td.with_solvent.eps,
                     points=self.size, ground_energy=self.ground_energy, coupling=self.coupling)
 
-    def first(self, d, r, p, *, components=False):
+    def first(self, d, r, p, *, components=False, split=False):
         """Evaluate the explicit solvent gradient and charge response sources."""
         xp = self.xp
         self.dm = xp.stack((d, r, .5*(p+p.T)))
@@ -199,7 +201,8 @@ class Field:
         dkq = xp.stack([self.hess.get_dS_dot_q(dk, diag, q, range(self.mol.natm), self.slices)
                         for q in self.q]).reshape(dv.shape)
         self.rhs = dv-dkq
-        g = xp.einsum('kg,kug->u', self.weighted, dv-.5*dkq)
+        fixed = dv-.5*dkq
+        g = xp.einsum('kg,kug->u', self.weighted, fixed)
         g = g.reshape(-1, 3)
         if not components:
             return g
@@ -207,10 +210,17 @@ class Field:
         # ground-state piece at fixed AO density. The latter uses only q0.
         v = xp.einsum('kg,kug->u', self.weighted, dv)
         k = -.5*xp.einsum('kg,kug->u', self.weighted, dkq)
-        ground = -self.static*((dv[0]-.5*dkq[0]) @ self.q[0])
-        return dict(gradient=host(g), potential_gradient=host(v.reshape(-1, 3)),
-                    matrix_gradient=host(k.reshape(-1, 3)),
-                    ground_gradient=host(ground.reshape(-1, 3)))
+        ground = -self.static*(fixed[0] @ self.q[0])
+        terms = dict(gradient=host(g), potential_gradient=host(v.reshape(-1, 3)),
+                     matrix_gradient=host(k.reshape(-1, 3)),
+                     ground_gradient=host(ground.reshape(-1, 3)))
+        if split:
+            # The two static cross terms are distinct even for symmetric K.
+            difference = -self.static*(fixed[0] @ self.q[1] + fixed[1] @ self.q[0])
+            transition = fixed[2] @ self.weighted[2]
+            terms.update(difference_gradient=host(difference.reshape(-1, 3)),
+                         transition_gradient=host(transition.reshape(-1, 3)))
+        return terms
 
     def fock1(self):
         """Fixed-density derivative for the ground-state CP-SCF equation."""

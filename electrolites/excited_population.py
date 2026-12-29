@@ -38,6 +38,8 @@ def densities(td, state=1, *, relaxed=False):
     attachment/detachment equals 'weight', including Y for full response.
     With relaxed=True, 'relaxed' adds 'orbital_response' to 'unrelaxed'.
     The transition, attachment, detachment and their difference are unchanged.
+    Restricted LR-C-PCM relaxation uses the static ground-state field and
+    the selected TD dielectric without evaluating any nuclear derivatives.
     """
     if not isinstance(relaxed, (bool, np.bool_)):
         raise ValueError('relaxed must be boolean')
@@ -47,6 +49,8 @@ def densities(td, state=1, *, relaxed=False):
     c = real_array(xp, mf.mo_coeff, 'MO coefficients')
     occ = host(mf.mo_occ)
     restricted = c.ndim == 2
+    if relaxed and not restricted and getattr(mf, 'with_solvent', None) is not None:
+        raise NotImplementedError('solvent relaxation requires a restricted reference')
     if (c.ndim not in (2, 3) or (not restricted and c.shape[0] != 2)
             or c.shape[-2] != mf.mol.nao or occ.shape != c.shape[:-2]+c.shape[-1:]
             or not np.isin(occ, (0, 2 if restricted else 1)).all()
@@ -101,8 +105,12 @@ def densities(td, state=1, *, relaxed=False):
                   unrelaxed=ground+difference, attachment=attachment, detachment=detachment)
     if relaxed:
         if restricted:
-            from . import _td_response
-            r = _td_response.solve(td, state)
+            if getattr(mf, 'with_solvent', None) is not None:
+                from . import _td_reference
+                _, r, _, _ = _td_reference.solvated_response(td, state)
+            else:
+                from . import _td_response
+                r = _td_response.solve(td, state)
             # Spin-free probes of a singlet or an M_S=0 triplet produce
             # equal alpha and beta corrections.
             z = .5*(r.difference-difference.sum(axis=0))

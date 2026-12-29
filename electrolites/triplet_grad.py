@@ -70,16 +70,19 @@ def analyze(td, state=1, *, grid_response=True, block_size=4096, tol=1e-10,
     """
     if getattr(td, 'singlet', None):
         raise NotImplementedError('triplet gradients require td.singlet=False')
+    return _restricted_gradient(td, state, grid_response, block_size, tol, max_cycle, root_tol)
+
+
+def _restricted_gradient(td, state, grid_response, block_size, tol, max_cycle, root_tol,
+                         *, max_memory=None, split=False):
+    """Contract the total state Lagrangian in the selected spin sector."""
     if not isinstance(grid_response, (bool, np.bool_)):
         raise ValueError('grid_response must be boolean')
     options = dict(block_size=block_size, tol=tol, max_cycle=max_cycle, root_tol=root_tol)
     bare, solvent = td, None
     if getattr(td._scf, 'with_solvent', None) is not None:
-        bare, amps, solvent, work = _td_reference.prepare(
-            td, state, block_size, root_tol, tda_only=False, max_cycle=max_cycle)
-        # Both X+Y and X-Y enter the relaxed density. Only the static
-        # charge channel contributes to the triplet orbital adjoint.
-        r = _td_response.quadratic(bare, amps, solvent=solvent, **options)
+        bare, r, solvent, work = _td_reference.solvated_response(
+            td, state, max_memory=max_memory, **options)
     else:
         r = _td_response.solve(td, state, **options)
     grad, grid = _contract(bare, r, block_size, grid_response)
@@ -88,7 +91,8 @@ def analyze(td, state=1, *, grid_response=True, block_size=4096, tol=1e-10,
                excitation=r.excitation, tda=r.tda, backend='cpu' if array_module(r.ground) is np else 'gpu',
                orbital_residual=r.orbital_residual, root_residual=r.root_residual)
     if solvent is not None:
-        terms = solvent.first(r.ground, r.difference, np.sqrt(2.)*r.plus, components=True)
+        terms = solvent.first(r.ground, r.difference, np.sqrt(2.)*r.plus,
+                              components=True, split=split)
         grad += terms['gradient']
         if not np.isfinite(grad).all():
             raise RuntimeError('nonfinite C-PCM gradient')
