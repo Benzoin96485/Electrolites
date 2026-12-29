@@ -33,6 +33,8 @@ class NEVPTResult(F._State):
     _space: object = field(default=None, repr=False)
     _x: object = field(default=None, repr=False)
     _dm0: np.ndarray = field(default=None, repr=False)
+    _projected_ref: float = field(default=None, repr=False)
+    _mol: object = field(default=None, repr=False)
 
     # make_rdm1 is the expectation value of the normalized wave function
     _factor = 1.
@@ -45,6 +47,18 @@ class NEVPTResult(F._State):
     def cumulative(self):
         """Correlation energy through each order."""
         return np.cumsum(self.energies)
+
+    def make_rdm1(self, ao_repr=False):
+        """Normalized truncated-wavefunction expectation at fixed orbitals.
+
+        For derivatives of the energy increments use properties() instead.
+        """
+        return super().make_rdm1(ao_repr)
+
+    def properties(self):
+        """One-electron properties for orders >= 3, computed on first use."""
+        from electrolites.fic_nevpt_properties import Properties
+        return Properties(self)
 
 
 def _series(v, gap, apply_w, order, renormalize):
@@ -104,4 +118,4 @@ def fic_nevpt(mc, order=4, *, renormalize=False, root=0, nfrozen=0, thresh=1e-6,
     if order > 4 and abs(e[-2:]).max() > abs(e[-4:-2]).max():
         log.warn('FIC-NEVPT: the last terms of the series grow, it may diverge')
     return NEVPTResult(int(order), e_ref, e, bool(renormalize), 1. / (1. + float(x @ x)),
-                       space.size, gap, mo, nfrozen, space, x, dm0)
+                       space.size, gap, mo, nfrozen, space, x, dm0, e0, mc.mol.copy())
