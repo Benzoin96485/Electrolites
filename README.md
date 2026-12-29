@@ -368,6 +368,8 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [DCD-CAS(2)](docs/M5_DCDCAS.md) | `dcdcas` [E] | Energies, SOC, D, g and hyperfine tensors, small active spaces |
 | [CAS-srDFT and ct-MC-PDFT](docs/M4_CAS_SRDFT.md) | `cas_srdft, ct_mcpdft` [E] | State-specific and state-averaged energies |
 | [NEVPT2 densities](docs/M4_NEVPT2_DENSITY.md) | `nevpt2_density` [E] | Unrelaxed FIC and SC densities and natural orbitals |
+| [Ab initio ligand field](docs/M4_AILFT.md) | `ailft` [E] | One d or f shell, CASSCF and NEVPT2 |
+| [Two-shell ligand field and ESAILFT](docs/M4_AILFT_SHELLS.md) | `ailft_shells` [E] | Slater–Condon parameters between two shells, extended active spaces |
 | [CAS and RAS core spectra](docs/M4_CAS_XRAY.md) | `cas_xray` [E] | XAS, XES and RIXS with SOC. [Testing the phase of both dipole factors](docs/M4_CAS_XRAY_RIXS.md) |
 | [Electric quadrupole X-ray spectra](docs/M4_CAS_XRAY_E2.md) | `cas_xray.couple`, `polarized`, `rixs` [E] | E1 and E2 with SOC, length and velocity forms, both photon legs and orientational averaging |
 | [sTDA and sTD-DFT](docs/M6_STDA.md) | `stda` [E] | Absorption and ECD for restricted and unrestricted references |
@@ -403,6 +405,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [CAS and RAS hyperfine gauge corrections](docs/M5_KRAMERS_GAUGE.md) | `kramers.kramers_tensors(si, atoms=[0], gauge_2e=True)` [E] | Opt-in electron-pair contribution from the full transition two-particle density |
 | [Magnetic anisotropy](docs/M3_ANISO.md) | `aniso` [E] | Pseudospin Hamiltonians, crystal field, coupled centers |
 | [Magnetic relaxation](docs/M3_MAGRELAX.md) | `magrelax.SpinPhononModel`, `magrelax.rates` [E] | Direct and Raman transitions, displaced CASCI spin–orbit states, population dynamics, secular coherences and magnetic autocorrelations |
+| [Exchange networks](docs/M3_EXCHANGE_ANALYSIS.md) | `exchange_analysis` [E] | Spin levels, projected J and hyperfine tensors, decomposition and recomposition of J, stability checks |
 | [Atomic dispersion decomposition](docs/M3_ADLD.md) | `adld` [E] | D3 and D4 atomic and group partitions in EDA |
 | [Dipole polarizability and static first hyperpolarizability](docs/M3_MULTIPOLE_RESPONSE.md) | `enable('polar')` [E] | GPU RHF/RKS and UHF/UKS, including CAM-B3LYP, TPSS and TPSSh with third XC derivatives |
 | IR intensities and Raman activities, UHF/UKS and RHF/RKS | `enable('ir_uks', 'raman_uks')` [E] | IR is 24x faster, including the Hessian. PySCF has no Raman code |
