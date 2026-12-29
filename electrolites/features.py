@@ -493,7 +493,7 @@ register('kramers', 'kramers',
              'two-electron gauge contributions for CAS and RAS')
 register('mossbauer', 'mossbauer',
          doc='[I08, M3] Calibrated 57Fe isomer shifts, quadrupole splitting '
-             'and static hyperfine spectra with analytic nuclear derivatives')
+             'and static hyperfine spectra with Cartesian and mode derivatives')
 
 register('cas_xray', 'cas_xray',
          doc='[H15, M4] CAS and RAS core spectra with spin-orbit coupling and '
@@ -506,7 +506,7 @@ register('eda_nocv', 'eda_nocv',
 register('efg_hfc', 'efg_hfc',
          doc='[I02, M1/M3] Electric field gradients, contact densities, Fermi-contact '
              'and spin-dipolar hyperfine tensors with analytic HF and KS nuclear '
-             'derivatives in vacuum and equilibrium PCM')
+             'derivatives in vacuum and equilibrium PCM, including selected displacements')
 
 register('broken_symmetry', 'broken_symmetry',
          doc='[roadmap M1-5] broken-symmetry exchange couplings: fragment '

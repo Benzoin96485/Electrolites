@@ -33,6 +33,35 @@ the oriented spectrum has a finite derivative on either branch. Switching
 between them inside the difference stencil gives a slope that nearly doubles
 each time the step is halved.
 
+## A few displacement directions
+
+For a normal mode, finite-difference stencil or other prescribed motion,
+pass `directions` to `gradients`. The [projected nuclear response](M3_EFG_HFC_GRAD.md#selected-displacement-directions)
+solves for the independent directions, with the same basis, moving grid
+and equilibrium cavity terms as the Cartesian calculation. The caller
+supplies displacements in bohr per unit of the chosen coordinate.
+No automatic mass weighting or rescaling changes the requested amplitudes.
+
+```python
+# Change one Fe–O distance by moving the first O along its bond.
+xyz = mf.mol.atom_coords()
+fe = site['atom']
+oxygen = next(i for i, z in enumerate(mf.mol.atom_charges()) if z == 8)
+axis = xyz[oxygen] - xyz[fe]
+u = np.zeros_like(xyz)
+u[oxygen] = axis / np.linalg.norm(axis)
+mode, = mb.gradients(mf, geometry='TPSS', calibration=cal, directions=u)
+profile = mb.spectrum_gradient(mode, v)
+print(mode['d_dEQ_mm_s'][0])
+print(profile['derivative'][0])     # derivative at each velocity, per bohr
+```
+
+A single direction gives a leading axis of length one. Pass
+`directions=np.stack([u1, u2])` for two directions on the same reference.
+The same interface supports a fixed electronic spin expectation and
+polarized absorption. Singularities of the signed splitting and the
+physical meaning of the branch remain unchanged.
+
 ## Electronic terms
 
 The [analytic EFG, density and hyperfine derivatives](M3_EFG_HFC_GRAD.md)

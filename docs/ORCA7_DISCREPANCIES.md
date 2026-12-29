@@ -3244,6 +3244,20 @@ and Boole orbital terms differ from the direct integrals by 20.2891 and
 9.4683 µEh, proportional to the endpoint weights. The effect persists
 without any MP2 correction.
 
+## Hyperfine nuclear derivatives in NH₂
+
+The [18 ORCA property calculations](M3_EFG_HFC_GRAD.md#orca-700)
+compare derivatives of the static hyperfine and electric field gradient
+tensors to direct analytic response. The ¹⁴N and ¹H hyperfine prefactors
+differ by 2.085 and 2.708 ppm between the two programs. After matching
+prefactors at the two smaller UHF displacement steps the largest FC
+and SD discrepancies are 3.94e−6 and 4.66e−7 MHz/bohr. For PBE0,
+increasing just ORCA's quadrature reduces the largest SD discrepancy
+from 4.06e−4 to 2.05e−4 MHz/bohr and the EFG discrepancy from 5.22e−6 to
+2.69e−6 a.u./bohr. The [raw data](../benchmarks/data/efg_hfc_grad_orca7.json)
+keep both prefactors. These tests show sensitivity to integration and
+units. They do not identify an ORCA defect.
+
 ## Signs of ⁵⁷Fe splittings and sensitivity to the Coulomb fit
 
 For high-spin [FeCl₄]²⁻ the [rotation and stability controls](M3_MOSSBAUER.md#high-spin-feii-and-the-sign-of-the-splitting)
@@ -3259,6 +3273,30 @@ For ferrate, [changing the auxiliary basis](M3_MOSSBAUER.md#auxiliary-basis-and-
 also changes the contact density. Applying the same slope would move
 the isomer shift by 0.17554 mm/s. Check the fit and grid against those
 used for the calibration before comparing predictions.
+
+For the [eight solvated chloride controls](M3_MOSSBAUER_WATER.md#four-functionals-and-two-fe-bases),
+seven ORCA jobs found and left a saddle. The remaining BP86/TZVP
+job reached positive curvature directly. In that job the apparent
+sign discrepancy arises on the Electrolites side. The independent
+initial solutions give −2.78594 mm/s. Minimizing with the internal
+stability check lowers the energy by 176.303 μEh and yields +2.84165
+mm/s, close to ORCA's +2.84852 mm/s. On all eight pairs the final
+contact differences are below 0.00025 bohr⁻³.
+
+The [mirror test](M3_MOSSBAUER_WATER.md#two-nearby-orbital-solutions)
+also finds two lower solutions separated by 1.01–1.47 μEh. Enforcing
+exact reflection symmetry on the geometry reduces all eight CPU energy
+differences below 1.2e−11 Eh. A tilted beam still distinguishes the
+two EFG orientations. These cases give evidence for different orbital
+states. They provide no evidence of an ORCA EFG defect.
+
+Repeating both B3LYP5 branches with matched seeds on the A100 gives a
+maximum CPU–GPU splitting difference of 2.06e−6 mm/s. In a [displacement
+test](M3_MOSSBAUER_WATER.md#derivatives-at-a-mirror-crossing), choosing
+the lower of the two branches independently at either end produces
+an apparent derivative of the oriented spectrum that doubles with
+each step halving. A within-branch derivative remains finite on both
+sides. Use a consistent state when testing analytic response.
 
 ## AUTOCI convergence for NH₂ and water at CCSDTQ
 
@@ -3301,6 +3339,29 @@ changes the MBIS charge by 0.07656 e. The stable solution agrees within
 The [HgCl₂ grid scan](M3_MBIS_ECP.md#dft-grid-effect-in-hgcl₂) shows
 a different effect. PBE and PBE0 reproduce the Hirshfeld shift seen
 for HF, while the MBIS charges stay within 4e−7 e over the same grids.
+
+## RHF CVS-IP and the order of the occupied orbitals
+
+The [independent projection study](M3_CVS_IP_PROJECTION.md) tests
+the 3.622e−5 Eh discrepancy for H₂O/cc-pVDZ. An extra coupling from
+retained two-hole/one-particle columns $(j,k,a)$ to valence single-hole
+rows $i$ when $\max(j,k)>i$ reproduces the observed changes. The
+[30 solver histories](../benchmarks/data/cvs_ip_projection_orca7.json)
+include 18 CVS and 12 unprojected calculations. Over their 332 iterations
+the largest difference in Ritz energies is 7.56e−9 Eh. Six held-out core
+edges on CO, H₂CO and CH₃F account for 98 of those steps.
+
+Swapping two occupied labels on the same water Jacobian changes
+the strict CVS energy by less than 1e−12 Eh. The model with the extra
+block changes by −3.545e−5 Eh. A separate water bend exchanges two
+valence orbitals. The change in ORCA's difference from strict CVS is
+−2.376374e−7 Eh, compared with −2.376376e−7 for the model using the
+printed stopping criterion. Two further systems, NH₃ and CH₄, have
+degenerate occupied orbitals. Their intermediate trajectories depend
+on the chosen axes. The diagnostics support an order-sensitive
+contribution in the tested outputs. They cannot establish the internal
+implementation. Electrolites retains the invariant two-sided projection
+for both energies and derivatives.
 
 ## AUTOCI EOM-EE energy and gradient can refer to different roots
 
