@@ -119,6 +119,7 @@ drivers = {
     'efg_hfc': 'gradients', 'kramers': 'hyperfine_gauge_2e',
     'mossbauer': 'spectrum_gradient', 'multipole': 'velocity_polarizability',
     'symmetry': 'PetiteList', 'triplet_grad': 'analyze', 'eom_ccsd2': 'PairedRoots',
+    'fic_nevpt': 'fic_nevpt',
     'atomic_response': 'analyze', 'scalar_rel': 'scaled_zora', 'adc': 'UADC',
 }
 electrolites.enable(*drivers)

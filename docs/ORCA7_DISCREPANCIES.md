@@ -2985,6 +2985,19 @@ in the unrelaxed density or its intermediates. The controls cannot
 identify its implementation in ORCA. Both changes are confined to the
 diagnostic benchmark.
 
+## Seventh-order FIC-NEVPT output carries a fifth-order label
+
+The ORCA 7.0.0 CH₂/STO-3G singlet CAS(2,2) run with
+`CIType FIC-NEVPTX(SD)` and `NEVPTOrder 7` prints `FIC-NEVPT5(SD)`
+and uses a `FIC-NEVPT5.SD.nat` suffix. The printed increments include
+orders six and seven. The [same-orbital comparison](M5_FIC_NEVPT_PROPERTIES.md#order-seven-labelling-in-the-orca-output)
+finds a maximum AO density error of 1.66e−11 at order seven and
+1.11e−2 at order five. Energy, dipole and reference weight also
+select order seven. For this input the discrepancy concerns the label.
+Check the requested order and the last energy increment before using
+the file name to identify a density. The replay command is
+`python -m benchmarks.fic_nevpt_properties`.
+
 ## Reading shifted FIC-NEVPT2 denominator warnings
 
 [Ninety-two ORCA 7.0.0 controls](M5_DLPNO_NEVPT2_DENOMINATORS.md) include

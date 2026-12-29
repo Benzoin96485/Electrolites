@@ -264,6 +264,9 @@ register('nevpt2', 'nevpt2_gpu',
 register('caspt2', 'caspt2_gpu',
          doc='[R2/R3] FIC-CASPT2 (real/imaginary/IPEA shifts, DF or exact) on '
              'the GPU (caspt2_gpu.CASPT2), ORCA-validated')
+register('fic_nevpt', 'fic_nevpt',
+         doc='[H06, M5] FIC-NEVPT3, 4(SD) and higher SD orders with normalized '
+             'expectations and frozen-reference one-electron derivatives')
 register('fic_nevpt2', 'fic_nevpt2_gpu',
          doc='[R1] FIC- (= PC-) and SC-NEVPT2 on the FIC engine '
              '(fic_nevpt2_gpu.FICNEVPT2), ORCA-validated')
