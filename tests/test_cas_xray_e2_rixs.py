@@ -176,3 +176,18 @@ def test_no_quadrupoles(result):
     with pytest.raises(ValueError, match='quadrupole=True'):
         cx.rixs({k: v for k, v in result.items() if k != 'quadrupoles'}, X, Y,
                 operators=('E1', 'E2'), gamma_ev=.4, fwhm_ev=.2)
+
+
+@pytest.mark.parametrize('kind', ['fixed', 'integral', 'powder'])
+def test_rephasing_and_unitary_degenerate_subspace(result, kind):
+    """Coherent sums are invariant under arbitrary complex intermediate bases."""
+    rng = np.random.default_rng(4321)
+    transform = np.diag(np.exp(2j*np.pi*rng.uniform(size=8)))
+    transform[4:6, 4:6], _ = np.linalg.qr(rng.normal(size=(2, 2))+1j*rng.normal(size=(2, 2)))
+    rotated = dict(result)
+    for key in ('dipoles', 'quadrupoles'):
+        rotated[key] = transform.conj().T @ result[key] @ transform
+    a = _map(result, kind, 'E1+E2')
+    b = _map(rotated, kind, 'E1+E2')
+    for key in ('total', 'direct', 'interference'):
+        np.testing.assert_allclose(a[key], b[key], rtol=1.e-12)

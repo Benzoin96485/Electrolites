@@ -210,3 +210,24 @@ def test_legacy_and_bad_options(nh2):
         cx.polarized(d, [1., 1., 0.])
     with pytest.raises(ValueError, match='polarization'):
         cx.polarized(d, [1., 0., 0.], [1., 0., 0.])
+
+
+def test_rigid_rotation_of_sample_and_beams(nh2):
+    rotation, _ = np.linalg.qr(np.random.default_rng(12).normal(size=(3, 3)))
+    rotation *= np.linalg.det(rotation)
+    n, e = np.eye(3)[2], np.array([1., 1j, 0.])/np.sqrt(2.)
+    sample = nh2.mol.copy()
+    sample.set_geom_(nh2.mol.atom_coords() @ rotation.T, unit='Bohr')
+    values = []
+    for mol, turn in ((nh2.mol, np.eye(3)), (sample, rotation)):
+        mf = scf.ROHF(mol).run(conv_tol=1.e-13, conv_tol_grad=1.e-9)
+        r = cx.couple(_states(mf), origin='edge', quadrupole=True, velocity=True)
+        x = np.linspace(395., 415., 41)
+        sticks = cx.polarized(r, turn @ n, turn @ e)
+        y = [cx.spectrum(sticks, x, model='quadrupole', gauge=g) for g in ('length', 'velocity')]
+        kwargs = dict(gamma_ev=.3, fwhm_ev=.4, operators='E1+E2', directions=(turn @ n, turn[:, 0]),
+                      polarization=(turn @ e, None))
+        y.append(cx.rixs(r, x, np.linspace(1., 20., 21), **kwargs)['total'])
+        values.append(y)
+    for a, b in zip(*values):
+        assert a.max() > 0. and np.max(abs(a-b)) < 1.e-5*a.max()
