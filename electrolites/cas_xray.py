@@ -24,14 +24,17 @@ from pyscf.data import nist
 from pyscf.fci import cistring
 from scipy import sparse
 
+from . import _cas_xray_electric as electric
+from . import _cas_xray_scattering as scattering
 from . import _core_levels, ops, ormas, qdpt, rocis_rixs, rocis_soc, somf
 from ._population import array_module, host
 from ._rocis_soc import _expand, hole_operators
 from .ecd import gauge_origin
 from .isc.soc import SpinState
 
-__all__ = ['Manifold', 'states', 'couple', 'emission', 'rixs', 'spectrum']
-spectrum = ops.spectrum
+__all__ = ['Manifold', 'states', 'couple', 'emission', 'polarized', 'rixs', 'spectrum']
+polarized = electric.polarized
+spectrum = electric.spectrum
 
 _DEGENERATE = 1.e-8  # Hartree, spin-free multiplets
 _BLOCKS = ('valence', 'core', 'donor')
@@ -495,9 +498,34 @@ def _ground_levels(m):
                for s, sec in m.sectors.items())
 
 
+def _scalar_moments(xp, sectors, u, operators, odd):
+    """Electronic spin scalars in the mixed basis, with the electron charge.
+
+    A spin scalar only couples equal S,M. Apply the two sets of SOC
+    coefficients blockwise to avoid expanding every operator in S,M.
+    Gradients (odd) are anti-Hermitian before the factor -i.
+    """
+    n = len(u)
+    op = xp.asarray(operators)
+    out = xp.zeros((len(op), n, n), dtype=complex)
+    offset = 0
+    for s, sec in sectors.items():
+        block = sum(_contract(xp, op, d, d) for d in sec['removed'] if d is not None)
+        block = -.5*(block + (-1 if odd else 1)*block.transpose(0, 2, 1))
+        mult = int(2*s+1)
+        stop = offset+mult*len(sec['energy'])
+        for j in range(mult):
+            c = u[offset+j:stop:mult]
+            out += c.conj().T @ (block @ c)
+        offset = stop
+    if not xp.isfinite(out).all():
+        raise FloatingPointError('nonfinite mixed-state transition moments')
+    return host(out)
+
+
 def couple(m, *, soc_scale=1., method='exact', somf_device='auto',
            auxbasis='def2-universal-jfit', density='valence', temperature=10., initial=None,
-           origin='charge'):
+           origin='charge', quadrupole=False, velocity=False):
     """Mix the states of a Manifold by SOC and return the absorption lines.
 
     The SOC operator is the SOMF one of rocis_soc (method 'exact',
@@ -511,7 +539,17 @@ def couple(m, *, soc_scale=1., method='exact', somf_device='auto',
     of rocis_soc.analyze and works with group_lines, spectrum, emission
     and rixs. l2_hole and l3_hole count the holes of a p core shell in
     its j=1/2 and 3/2 spinors. Dipoles contain all electrons and nuclei.
+
+    quadrupole=True includes Cartesian electric quadrupoles at the
+    specified origin ('charge', 'mass', 'edge' for a localized core or
+    a point in bohr). velocity=True adds gradient forms of the requested
+    one-photon electric moments. The default f_length remains E1.
+    f_quadrupole_length and f_electric_length are E2 and E1+E2, both
+    population weighted. These truncated intensities can depend on origin.
     """
+    for name, flag in (('quadrupole', quadrupole), ('velocity', velocity)):
+        if not isinstance(flag, (bool, np.bool_)):
+            raise ValueError(f'{name} must be a boolean')
     for key, value in (('soc_scale', soc_scale), ('temperature', temperature)):
         if (not isinstance(value, Real) or isinstance(value, bool)
                 or not np.isfinite(value) or value < 0):
@@ -522,7 +560,16 @@ def couple(m, *, soc_scale=1., method='exact', somf_device='auto',
         import cupy as xp
     else:
         xp = np
+    if isinstance(origin, str) and origin == 'edge':
+        atoms = m.core_level.get('atoms', ())
+        if len(atoms) != 1:
+            raise ValueError("origin='edge' requires one identified absorbing atom")
+        origin = m.mol.atom_coord(atoms[0])
+    if origin is not None and not isinstance(origin, str) and np.iscomplexobj(origin):
+        raise ValueError('origin must be real')
     point = gauge_origin(m.mol, origin)
+    if not np.isfinite(point).all():
+        raise ValueError('origin must be finite')
     vectors = _sector_vectors(xp, m)
     c = m.active
     z = np.zeros((3, m.norb, m.norb))
@@ -567,6 +614,15 @@ def couple(m, *, soc_scale=1., method='exact', somf_device='auto',
                   origin=point, z_active=z, space=m.space,
                   total_energies=result['ground_shift']+result['energies'],
                   kind=np.concatenate([sec['kind'] for sec in m.sectors.values()]))
+    if quadrupole or velocity:
+        u = xp.asarray(v)
+
+        def mix(op, odd):
+            return _scalar_moments(xp, vectors, u, c.T @ op @ c, odd)
+
+        electric.operators(result, m, mix, quadrupole, velocity)
+        i = result['initial']
+        electric.lines(result, result, i, result['final'], result['populations'][i])
     return result
 
 
@@ -582,7 +638,9 @@ def emission(result, populations='equal', *, temperature=None):
     one. f_length is the population-weighted emission oscillator
     strength (positive) and rate the Einstein coefficient in atomic
     units, 2 alpha^3 E^2 f. The keys initial, final, energy_ev and
-    f_length work with spectrum.
+    f_length work with spectrum. Optional quadrupoles and velocities
+    propagate from couple. With quadrupoles, rate_quadrupole and
+    rate_electric give the E2 and E1+E2 rates in length form.
     """
     e, holes = result['energies'], result['core_hole']
     v, f = np.flatnonzero(holes > .5), np.flatnonzero(holes < .5)
@@ -607,19 +665,50 @@ def emission(result, populations='equal', *, temperature=None):
     dipole = result['dipoles'][:, f[j], v[i]].T
     strength = 2./3*gap*(abs(dipole)**2).sum(axis=1)
     weighted = strength*p[i]
-    return dict(initial=v[i], final=f[j], populations=p, levels=v, energy=gap,
-                energy_ev=gap*ops.HARTREE2EV, dipole=dipole, f_unweighted=strength,
-                f_length=weighted, rate=2*nist.ALPHA**3*gap**2*weighted)
+    out = dict(initial=v[i], final=f[j], populations=p, levels=v, energy=gap,
+               energy_ev=gap*ops.HARTREE2EV, dipole=dipole, f_unweighted=strength,
+               f_length=weighted, rate=2*nist.ALPHA**3*gap**2*weighted)
+    if 'quadrupoles' in result or 'velocities' in result:
+        electric.lines(out, result, f[j], v[i], p[i])
+    return out
 
 
-def rixs(result, incident_ev, loss_ev=None, **options):
+def rixs(result, incident_ev, loss_ev=None, *, operators='E1', directions=None,
+         powder=False, **options):
     """Resonant Kramers-Heisenberg map from couple, see rocis_rixs.spectrum.
 
     Intermediate levels have more than half a core hole. The final levels
     are the valence and donor-hole levels above the initial ones, and the
     initial ones with elastic=True. Core-hole widths, polarization, the
-    emission axis and mix_widths follow rocis_rixs.
+    emission axis and mix_widths follow rocis_rixs. operators specifies
+    'E1', 'E2' or 'E1+E2' on both legs or a pair (incoming, outgoing).
+    Quadrupole scattering uses length moments from quadrupole=True
+    and the photon frequencies on the grid.
+
+    The default integrates over outgoing angles and averages the sample
+    orientation. For angle-resolved scattering give directions=(n_in,
+    n_out) and optionally polarization=(e_in, e_out), a transverse unit
+    vector (possibly complex) or None on each leg. None averages the
+    incident modes and sums the outgoing modes. powder=True rotates the
+    sample uniformly at those fixed laboratory beam settings.
     """
     if 'intermediate' not in result:
-        rocis_rixs._classify(result, result['core_number'] @ result['vectors'], tol=.5)
-    return rocis_rixs.spectrum(result, incident_ev, loss_ev, **options)
+        projected = result['core_number'] @ result['vectors']
+        elastic = options.get('elastic', False)
+        if isinstance(elastic, (bool, np.bool_)) and elastic:
+            # A closed-shell edge can have only elastic final channels.
+            # Classify all levels first so the same degeneracy checks apply.
+            all_levels = dict(result, populations=())
+            rocis_rixs._classify(all_levels, projected, tol=.5)
+            n = len(result['populations'])
+            if all_levels['intermediate'][0] < n:
+                raise ValueError('initial manifold contains a core excitation')
+            result = dict(result, intermediate=all_levels['intermediate'],
+                          inelastic=all_levels['inelastic'][n:])
+        else:
+            rocis_rixs._classify(result, projected, tol=.5)
+    if (directions is None and isinstance(powder, (bool, np.bool_)) and not powder
+            and scattering._ranks(operators) == ((0,), (0,))):
+        return rocis_rixs.spectrum(result, incident_ev, loss_ev, **options)
+    return scattering.spectrum(result, incident_ev, loss_ev, operators=operators,
+                               directions=directions, powder=powder, **options)
