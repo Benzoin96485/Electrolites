@@ -63,6 +63,36 @@ total or alpha/beta spatial AO density on the host or device. The caller
 identifies its method and property picture through the supplied mean field.
 Use `cal.predict(rho)` for external densities after checking the conditions.
 
+## Optional Coulomb fitting for contact densities
+
+For BP86 and TPSS, `mb.contact_auxbasis(mol)` returns a PySCF
+`auxbasis` dictionary. It splits the 12-primitive s contraction on Fe
+in `def2-universal-jfit`, adding 11 auxiliary functions per Fe site.
+The primary orbital basis, Fe p through g auxiliary functions and
+ligand fitting bases are unchanged. The option is explicit. The
+[molecular example](#molecular-calculation) above uses direct integrals.
+
+For example, using the converged ferrate density as a starting guess,
+one can change the functional to TPSS and run a new SCF.
+
+```python
+ks = dft.UKS(mol, xc='TPSS')      # for GPU, set ks = ks.to_gpu() before fitting
+ks = ks.density_fit(auxbasis=mb.contact_auxbasis(mol))
+wet = mb.configure_grid(mb.romelt_water(ks))
+wet.kernel(dm0=mf.make_rdm1())
+assert wet.converged
+row, = mb.analyze(wet, geometry='TPSS')
+print(row['rho0'], row['protocol'].density_fitting)
+```
+
+This option targets **Coulomb** fitting in nonrelativistic calculations
+with CP(PPP) on iron and TZVP ligands. It has no validation for fitting
+exact exchange. Verify the desired property against a direct reference.
+`mb.protocol` records the change, including for numbered Fe sites.
+The direct `mb.romelt` calibrations do not match this RI calculation.
+Use `mb.fit` with standards computed under the same conditions before
+reporting calibrated shifts.
+
 ## Calibration and transfer
 
 The [ORCA 7 Mössbauer section](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/moessbauer.html)

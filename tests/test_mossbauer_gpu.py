@@ -98,3 +98,25 @@ def test_aqueous_calibrated_cartesian_response():
         tol = 2.e-5 if key in ('dA', 'd_field_t') else 2.e-7
         np.testing.assert_allclose(b[key], a[key], atol=tol, rtol=0., err_msg=key)
     np.testing.assert_allclose(b['d_isomer_shift_mm_s'], cal.alpha*b['drho0'])
+
+
+def test_contact_auxbasis_tagged_iron():
+    from pyscf import dft
+
+    mol = gto.M(atom='Fe1 0 0 0', charge=3, spin=5, basis=mb.romelt_basis(), verbose=0)
+    results = []
+    for gpu in (False, True):
+        mf = dft.UKS(mol, xc='TPSS')
+        if gpu:
+            mf = mf.to_gpu()
+        mf = mf.density_fit(auxbasis=mb.contact_auxbasis(mol))
+        mb.configure_grid(mf, radial=180, angular=302)
+        mf.run(conv_tol=1.e-11, conv_tol_grad=2.e-7)
+        assert mf.converged and mf.with_df.auxmol.nao == 100
+        row, = mb.analyze(mf, geometry='atomic')
+        assert row['isomer_shift_mm_s'] is None
+        results.append(row)
+    ref, device = results
+    assert device['protocol'] == ref['protocol']
+    assert 'FE S UNCONTRACTED' in ref['protocol'].density_fitting
+    assert abs(device['rho0']-ref['rho0']) < 2.e-5

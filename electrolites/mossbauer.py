@@ -21,7 +21,7 @@ from ._population import array_module, real_array
 __all__ = ['Calibration', 'Protocol', 'Regression', 'fit', 'romelt', 'romelt_basis', 'romelt_water',
            'FE57', 'MU_N_MHZ_T', 'Fe57', 'field_from_hfc', 'lines', 'quadrupole',
            'quadrupole_gradient', 'spectrum', 'spectrum_gradient', 'powder', 'configure_grid',
-           'protocol', 'analyze', 'gradients']
+           'contact_auxbasis', 'protocol', 'analyze', 'gradients']
 
 
 def _sites(mol, atoms):
@@ -39,6 +39,46 @@ def _sites(mol, atoms):
                          for k in sites) or len(set(sites)) != len(sites)):
         raise ValueError('supply distinct zero-based Fe indices')
     return sites
+
+
+def contact_auxbasis(mol):
+    """Coulomb-fitting basis with the Fe s primitives individually free.
+
+    Pass the result as auxbasis to density_fit. This retains the Fe
+    primitives and all other contractions of def2-universal-jfit. Each
+    labelled iron gets its own copy. The orbital basis is unchanged.
+
+    Tested for nonrelativistic BP86 and TPSS with Fe CP(PPP) and TZVP
+    ligands. This is a J fit, with no validation for fitting exchange.
+    Check contacts against direct SCF and calibrate at matching settings.
+    """
+    name = 'def2-universal-jfit'
+    aux = {'default': name}
+    for k in _sites(mol, None):
+        atom = mol.atom_symbol(k)
+        if atom in aux:
+            continue
+        aux[atom] = []
+        for angular, *rows in gto.basis.load(name, 'Fe'):
+            if angular == 0:
+                aux[atom].extend([0, [exp, 1.]] for exp, _ in rows)
+            else:
+                aux[atom].append([angular, *rows])
+    return aux
+
+
+def _fitting_label(mf, df):
+    aux = getattr(df, 'auxbasis', None)
+    if (isinstance(aux, dict) and isinstance(aux.get('default'), str)
+            and aux['default'] == 'def2-universal-jfit'):
+        # The protocol must not depend on atom labels or the number of
+        # iron sites. Preserve a custom description for any edited basis.
+        expected = contact_auxbasis(mf.mol)
+        if aux.keys() == expected.keys() and all(
+                repr(aux[k]) == repr(v) for k, v in expected.items()):
+            kind = ', J only' if getattr(mf, 'only_dfj', False) else ''
+            aux = 'def2-universal-jfit, Fe s uncontracted'+kind
+    return f'{type(df).__name__}({aux or "default"})'
 
 
 def configure_grid(mf, *, radial=360, angular=590, ligand_level=5):
@@ -172,7 +212,7 @@ def protocol(mf, geometry, *, atoms=None):
     df = getattr(mf, 'with_df', None)
     fitting = 'none'
     if df is not None:
-        fitting = f'{type(df).__name__}({getattr(df, "auxbasis", None) or "default"})'
+        fitting = _fitting_label(mf, df)
     return Protocol(method, fe, ligands, geometry, _hamiltonian(mf), _nucleus(mol, sites),
                     '+'.join(environment) or 'vacuum', fitting)
 

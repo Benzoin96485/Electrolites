@@ -131,6 +131,25 @@ def test_iron_radial_precision():
     assert 2.e-5 < abs(x-y).max() < 3.e-5
 
 
+def test_contact_coulomb_fit():
+    mol = gto.M(atom='Fe1 0 0 0', charge=3, spin=5, basis=mb.romelt_basis(), verbose=0)
+    values = []
+    for aux, naux in ((None, 0), ('def2-universal-jfit', 89), (mb.contact_auxbasis(mol), 100)):
+        mf = dft.UKS(mol, xc='TPSS')
+        if aux is not None:
+            mf = mf.density_fit(auxbasis=aux)
+        mb.configure_grid(mf, radial=180, angular=302)
+        mf.run(conv_tol=1.e-11, conv_tol_grad=2.e-7)
+        assert mf.converged
+        if naux:
+            assert mf.with_df.auxmol.nao == naux
+        row, = mb.analyze(mf)
+        values.append(row['rho0'])
+    direct, standard, modified = values
+    assert .08 < standard-direct < .083
+    assert .001 < modified-direct < .0013
+
+
 def test_aqueous_operator_replay_and_reoptimization():
     import json
     from benchmarks import mossbauer_water as water
