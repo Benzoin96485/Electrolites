@@ -295,6 +295,153 @@ solution in both bases. The restart is locally lower along this path.
 The test does not prove global stability. The SCF comparison archive
 keeps the original solutions so that all checks can be repeated.
 
+### Four functionals and two Fe bases
+
+The [eight-case comparison](../benchmarks/data/mossbauer_chloride.json)
+uses the same high-spin ion and geometry. For BP86, TPSS and TPSSh
+we ran six more ORCA stability checks. In the table, columns 3 and 4
+use ORCA 7.0.0. Column 5 uses the path above, starting from the two
+B3LYP5 densities and reconverging both with the stated functional.
+The last two columns give the energy change after a trust-region
+optimization of the **independent** SCF solutions. All energy changes
+are in μEh. The ORCA splitting column uses its printed mm/s convention.
+
+| Method | Fe basis | ORCA ΔE | ORCA final ΔQ | Path ΔE | CPU ΔE | A100 ΔE |
+|---|---|---:|---:|---:|---:|---:|
+| B3LYP5 | CP(PPP) | −60.922 | +3.602181 | −61.924 | −61.925 | −61.924 |
+| B3LYP5 | TZVP | −50.025 | +3.004900 | −50.767 | −52.237 | −50.768 |
+| BP86 | CP(PPP) | −204.173 | +3.478499 | −204.384 | −203.296 | −203.296 |
+| BP86 | TZVP | 0 | +2.848524 | −176.303 | −176.303 | −176.303 |
+| TPSS | CP(PPP) | −58.777 | +3.435626 | −59.003 | −57.991 | −57.991 |
+| TPSS | TZVP | −43.221 | +2.791507 | −42.314 | −42.314 | −42.314 |
+| TPSSh | CP(PPP) | −66.291 | +3.508344 | −65.462 | −64.304 | −64.304 |
+| TPSSh | TZVP | −53.357 | +2.872851 | −51.058 | −51.058 | −51.058 |
+
+Seven ORCA jobs reached a negative curvature, restarted and found a
+positive curvature. BP86/TZVP went directly to +0.005027 Eh. For
+this case the independent SCFs gave −2.78594 mm/s. After minimizing
+the energy they gave +2.84165 mm/s. The contact discrepancy from
+ORCA shrank from 0.00924 to 0.000115 bohr⁻³ or less. **The choice of
+SCF root accounts for the opposite signs.** The two velocity conversion
+factors and the solvent surfaces still differ.
+
+The [driver](../benchmarks/mossbauer_chloride.py) calls the existing
+[trust-region workflow](M3_MOSSBAUER.md#high-spin-feii-and-the-sign-of-the-splitting)
+explicitly. This changes the SCF orbitals in place. All 16 optimizations
+started from the same coarse gas-phase guess used in the independent
+SCF tests, without ORCA orbitals. They gave positive splittings and
+matched the final ORCA contact densities within 0.000246 bohr⁻³.
+They took four or five accepted steps and 152–179 Hessian products.
+The final gradient norms are below 5.1e−7. The smallest computed
+internal curvature is 0.00495 Eh or larger, with three Ritz residuals
+below 0.001 in each run. These are approximate internal stability
+checks. Some optimizations take a downhill step before the first
+formal stability test, so the recorded `saddles` counter can be zero.
+
+### Two nearby orbital solutions
+
+A positive curvature still leaves a choice. We extended the B3LYP5
+occupied-space path to $t=-1$ as well as $+1$. We projected both
+starting densities onto the native basis and relaxed them with the
+specified functional. As a control we also repeated the two optimizations
+on the average of the SI coordinates and their reflection across $z=0$
+with the last two Cl atoms exchanged. No changes were made to the
+coordinates used for the calibration or to the original SI files.
+
+In all eight CPU pairs the original geometry gives two solutions with
+opposite signs of $V_{xz}$ and energy differences of 1.01–1.47 μEh.
+At the symmetrized geometry the separations fall below 1.2e−11 Eh.
+Reflecting the tensor of one solution through the same plane reproduces
+the other within 7.1e−5 a.u. Every independent CPU and A100 minimum
+above matches one of the original-geometry CPU branches within 1.8e−10
+Eh in energy and 4.9e−5 a.u. in all EFG entries. The matching uses the
+tensor in molecular axes.
+
+In B3LYP5/TZVP the CPU optimization selects the lower solution
+($V_{xz}=+0.73487$), the A100 optimization the higher one
+($V_{xz}=-0.73291$). Their separations are 2.997858 and 2.997997 mm/s.
+At zero applied and internal field and with an unpolarized beam along
+$(1,0,1)/\sqrt{2}$, the corresponding low-velocity fractions are
+0.348 and 0.546. Each powder doublet instead has equal weights.
+For oriented spectra and for derivatives, compare the orbital branch
+and full EFG across geometries. Agreement of powder splittings alone
+does not resolve this difference.
+
+In the A100 repeat, we kept both SCF convergence thresholds at
+$10^{-11}$ Eh and $10^{-7}$ for the orbital gradient. The positive
+B3LYP5/TZVP seed at the original geometry failed to converge in 100
+iterations. A retry cleared the DIIS history after 36 iterations and
+ran 64 more. The last energy change was only $-2.73\times10^{-12}$ Eh
+with an orbital gradient norm of $1.62\times10^{-7}$. Both runs are
+excluded. GPU4PySCF 1.8.1 uses an absolute $10^{-14}$ cutoff for small
+eigenvalues in DIIS. We multiplied each error vector by $10^5$ before
+forming the DIIS inner products on the device. A common scale leaves
+the constrained minimizer unchanged in exact arithmetic but affects
+numerical rank decisions. The same initial density then converged in
+20 iterations with gradient norm $2.86\times10^{-8}$, within 4.7e−11 Eh
+of the CPU branch. This rescaling is local to the chloride benchmark.
+
+We repeated all eight B3LYP5 controls on an A100 with this same
+scaling and both grids unchanged. Each took 18–25 iterations. Both
+basis sets, geometries and starting directions matched the corresponding
+CPU branches. The maximum differences were 1.74e−10 Eh in energy,
+3.76e−7 bohr⁻³ in contact density, 1.60e−5 a.u. in the EFG and 2.06e−6
+mm/s in splitting. This check fixes the initial orbital branch. The
+independent stability searches above were free to choose either.
+
+### Derivatives at a mirror crossing
+
+The [branch test](../benchmarks/mossbauer_mirror.py) follows both
+B3LYP5/TZVP solutions along $R(x)=R_0+xu$. Here $R_0$ is the symmetrized
+geometry, $u=R_{\rm SI}-R_0$ has norm 0.000847353 bohr, and $x$ is
+dimensionless. $x=-1$ gives the reflection of the SI structure after
+interchanging the two Cl labels. Each point uses a separate density
+projection followed by the [tight aqueous SCF](M3_MOSSBAUER_GRAD.md#ferrate-validation).
+The [archive](../benchmarks/data/mossbauer_mirror.json) contains both
+central solutions and 12 fully reoptimized displacements. Energies of
+reflected partners agree within 1.6e−11 Eh and their transformed EFG
+tensors within 2.4e−8 a.u. At $x=0$ the two energies agree within
+2e−12 Eh. The analytic CPU energy slopes are −0.734753 and +0.734753
+μEh per unit $x$. The ordering changes across zero.
+
+We held the isomer shift at zero and used the tilted beam above, a
+0.194 mm/s Lorentzian FWHM and 401 velocities from −2 to +2 mm/s. Each
+entry is the largest absolute central difference slope across this
+grid, per unit $x$, for an area-normalized velocity profile. The third
+column of results picks the lower energy **of these two solutions**
+independently at $+h$ and $-h$.
+
+| $h$ | Follow $V_{xz}>0$ | Follow $V_{xz}<0$ | Pick lower, tilted beam | Pick lower, powder (upper bound) |
+|---:|---:|---:|---:|---:|
+| 1 | 0.000732020 | 0.000877793 | 0.324813 | 3.93e−9 |
+| 0.5 | 0.000732020 | 0.000877797 | 0.649189 | 1.52e−8 |
+| 0.25 | 0.000732009 | 0.000877797 | 1.297940 | 2.40e−8 |
+
+At the crossing the two tilted-beam profiles differ by about 0.649
+at the most affected velocity. Choosing the lower energy at each end
+therefore adds a term proportional to $1/h$ to the difference quotient.
+Powder averaging hides this jump. Track the electronic solution and
+tensor orientation before interpreting a derivative near such a crossing.
+These two single-determinant branches alone do not specify the physical
+state populations or a measured spectrum.
+
+For the analytic property response we resumed each stationary solution
+from its converged density and checked its energy and EFG. On both CPU
+and A100 the maximum coupled-equation residual was below 1.01e−11.
+Across all 15 nuclear coordinates and both solutions the two backends
+agreed to 1.48e−10 bohr⁻⁴ in contact gradients, 5.61e−10 a.u./bohr in
+EFG gradients and 1.95e−9 mm/s/bohr in splitting gradients. These
+comparisons use independently restarted CPU references converted
+to the device for the A100 response.
+
+For the two fixed branches the analytic maxima of the oriented
+spectral slopes are 0.000732034 and 0.000877797. The largest absolute
+differences over the velocity grid at the three steps are 2.36e−8,
+2.81e−8 and 4.11e−8, respectively, across both branches and backends.
+These small steps amplify residual numerical errors, so the shortest
+step need not give the best agreement. The energy gradients use
+the host SCF gradient with moving XC grid and solvent cavity.
+
 ## Reproduction
 
 Run from the repository root. Set `ORCA_PATH` to the ORCA 7.0.0 directory
@@ -318,5 +465,18 @@ python -m benchmarks.mossbauer_water --scf gpu --controls --output "$d/controls-
 python -m benchmarks.mossbauer_water --chloride-paths "$d" --output "$d/paths.json"
 python -m benchmarks.mossbauer_water --combine "$d"/{orca,cpu,gpu,paths}.json \
     --control-scfs "$d"/controls-{cpu,gpu}.json --output "$d/check.json"
+python -m benchmarks.mossbauer_chloride
+python -m benchmarks.mossbauer_chloride --run-orca "$d" --output "$d/cl-orca.json"
+python -m benchmarks.mossbauer_chloride --paths "$d" --output "$d/cl-paths.json"
+for backend in cpu gpu
+do
+    python -m benchmarks.mossbauer_chloride --trah "$backend" --output "$d/cl-$backend.json"
+    python -m benchmarks.mossbauer_chloride --branches "$backend" --seeds "$d" \
+        --output "$d/cl-branches-$backend.json"
+done
+python -m benchmarks.mossbauer_chloride --combine "$d"/cl-{orca,paths,cpu,gpu,branches-cpu,branches-gpu}.json \
+    --water "$d/check.json" --output "$d/chloride.json"
+python -m benchmarks.mossbauer_mirror
+python -m benchmarks.mossbauer_mirror --seeds "$d" --gpu --output "$d/mirror.json"
 python -m pytest -q tests/test_mossbauer*.py
 ```

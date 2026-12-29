@@ -49,6 +49,11 @@ def reference(h, dm):
     inp = water.deck('fe6o4', 'cp', json.loads(water.base.DATA.read_text()))
     mol = water.base.molecule(inp, mb.romelt_basis())
     mol.set_geom_(mol.atom_coords()+h*DIRECTION, unit='Bohr')
+    return tight_reference(mol, dm)
+
+
+def tight_reference(mol, dm):
+    """Use a tightly converged aqueous B3LYP5 SCF for finite differences."""
     mf = mb.configure_grid(mb.romelt_water(dft.UKS(mol, xc='B3LYP5')))
     mf.chkfile = None
     mf.small_rho_cutoff = 0.
@@ -64,7 +69,7 @@ def reference(h, dm):
     mf.kernel(dm0=dm)
     del mf._eigh, mf.DIIS
     if not mf.converged:
-        raise RuntimeError(f'unconverged aqueous ferrate SCF at {h} bohr')
+        raise RuntimeError('unconverged aqueous B3LYP5 SCF')
     return mf
 
 

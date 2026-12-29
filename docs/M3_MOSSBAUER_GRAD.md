@@ -27,8 +27,11 @@ probes and all Cartesian nuclear displacements. `atoms` selects probes,
 while every atom contributes displacements. A fixed spin expectation
 requires open-shell UHF or UKS. Omit `spin` if only the quadrupole doublet
 is of interest. The method requires a stationary, differentiable state.
-Check for competing [orbital solutions](M3_MOSSBAUER_WATER.md)
-before interpreting a derivative.
+Check for competing [orbital solutions](M3_MOSSBAUER_WATER.md#two-nearby-orbital-solutions)
+before interpreting a derivative. In an [aqueous chloride crossing](M3_MOSSBAUER_WATER.md#derivatives-at-a-mirror-crossing)
+the oriented spectrum has a finite derivative on either branch. Switching
+between them inside the difference stencil gives a slope that nearly doubles
+each time the step is halved.
 
 ## Electronic terms
 
