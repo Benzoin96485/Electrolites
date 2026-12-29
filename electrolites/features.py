@@ -537,7 +537,8 @@ register('magnetic_pc', 'magnetic_pc',
 register('efg_hfc', 'efg_hfc',
          doc='[I02, M1/M3] Electric field gradients, contact densities, Fermi-contact '
              'and spin-dipolar hyperfine tensors with analytic HF and KS nuclear '
-             'derivatives in vacuum and equilibrium PCM, including selected displacements')
+             'derivatives in vacuum and equilibrium PCM. Scalar DKH, X2C and ZORA '
+             'spin hyperfine derivatives in vacuum, including selected displacements')
 
 register('broken_symmetry', 'broken_symmetry',
          doc='[roadmap M1-5] broken-symmetry exchange couplings: fragment '

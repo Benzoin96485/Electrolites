@@ -221,7 +221,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
 | B01 | DKH2 and ZORA | M6 | [DKH2 and ZORA energies and gradients](M6_DKH_ZORA.md), with a van Wüllen model potential for ZORA. [Scaled ZORA orbital energies](M6_DKH_ZORA.md#scaled-zora-orbital-energies) are available after SCF on CPU and GPU. ORCA's fitted model densities are unpublished. |
-| B02 | Finite nuclei and picture-change corrections | M0, M2, M3 | [Finite nuclei and picture-change corrected dipoles, electric field gradients and contact densities](M6_DKH_ZORA.md). [One-electron magnetic operators](M6_MAGNETIC_PC.md) for DKH1/2, X2C and ZORA. SOC response, two-electron terms and external-field gauge corrections remain open. |
+| B02 | Finite nuclei and picture-change corrections | M0, M2, M3 | [Finite nuclei and picture-change corrected dipoles, electric field gradients and contact densities](M6_DKH_ZORA.md). [One-electron magnetic operators](M6_MAGNETIC_PC.md) and [spin hyperfine derivatives](M6_MAGNETIC_PC_GRAD.md) for DKH1/2, X2C and ZORA. SOC response, two-electron terms and external-field gauge corrections remain open. |
 | B03 | SOMF, QDPT, SOC-TDDFT/ROCIS/STEOM | M2, M3, M5 | Partial. CAS-QDPT, SOC-TDA/TDDFT and [ROCIS](M3_ROCIS_SOC.md) share SOMF operators. Extend this to STEOM. Validate effective-charge, RI-JK, and RIJCOSX options separately. |
 
 ### C. Solvation and pressure
@@ -319,7 +319,7 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
 | I01 | SCF, CC and QDPT g-tensors | M2, M5 | QDPT and [SCF response](M3_EPR_RESPONSE.md) g tensors. CC response remains open. |
-| I02 | Hyperfine, SOC0, FC/SD derivatives and EFG | M1, M2, M5 | FC, SD, EFG, [second-order SOC and its gauge correction](M3_EPR_RESPONSE.md) for SCF references. [Analytic HF and KS derivatives of FC, SD, contact density and EFG](M3_EFG_HFC_GRAD.md) include equilibrium PCM and [selected nuclear displacements](M3_EFG_HFC_GRAD.md#selected-displacement-directions). [CAS and RAS two-electron gauge corrections](M5_KRAMERS_GAUGE.md) are opt-in for Kramers doublets. |
+| I02 | Hyperfine, SOC0, FC/SD derivatives and EFG | M1, M2, M5 | FC, SD, EFG, [second-order SOC and its gauge correction](M3_EPR_RESPONSE.md) for SCF references. [Analytic HF and KS derivatives of FC, SD, contact density and EFG](M3_EFG_HFC_GRAD.md) include equilibrium PCM and [selected nuclear displacements](M3_EFG_HFC_GRAD.md#selected-displacement-directions). [Scalar spin tensor derivatives](M6_MAGNETIC_PC_GRAD.md) support finite nuclei in vacuum. [CAS and RAS two-electron gauge corrections](M5_KRAMERS_GAUGE.md) are opt-in for Kramers doublets. |
 | I03 | Spin–spin and SOC ZFS, CP and QDPT | M2, M3 | QDPT, and [spin–spin and coupled-perturbed SOC contributions](M3_EPR_RESPONSE.md) for SCF references. |
 | I04 | Magnetizability with meta-GGA, PCM and ECPs | M3 | [GIAO magnetizabilities](M3_MAGNETIZABILITY.md) from HF to range-separated hybrids and meta-GGA. PCM and ECPs remain open. |
 | I05 | NMR meta-GGA/RSH, NICS, paramagnetic shifts, decomposition and spectra | M1, M3, M5 | [Meta-GGA and range-separated shieldings, NICS](M3_NMR.md) for closed and open shells. Paramagnetic NMR, decomposition and spectra remain open. |
