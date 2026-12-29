@@ -31,9 +31,9 @@ def test_device_fit(nelec, holes):
     rng = np.random.default_rng(302)
     h = rng.normal(size=(9, 9))
     h += h.T
-    l = rng.normal(size=(21, 9, 9)) * .1
-    l += l.transpose(0, 2, 1)
-    g = np.einsum('ipq,irs->pqrs', l, l)
+    factors = rng.normal(size=(21, 9, 9)) * .1
+    factors += factors.transpose(0, 2, 1)
+    g = np.einsum('ipq,irs->pqrs', factors, factors)
     cpu = three.fit(h, g, nelec, core_holes=holes)
     gpu = three.fit(cp.asarray(h), cp.asarray(g), nelec, core_holes=holes, backend='gpu')
     compare(cpu, gpu, 1.e-10)

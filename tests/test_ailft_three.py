@@ -19,7 +19,7 @@ def close(x, y, tol=1.e-11):
 
 
 def _atomic():
-    basis = {'He': [[l, [a, 1.]] for l, a in enumerate(EXP)]}
+    basis = {'He': [[angular, [a, 1.]] for angular, a in enumerate(EXP)]}
     return gto.M(atom='He 0 0 0', basis=basis, verbose=0)
 
 
@@ -32,14 +32,14 @@ def _radial(label):
         pair = 2*pair[0] + 2*pair[1]
     if kind == 'G':
         pair *= 2
-    l = ['spd'.index(x) for x in pair]
-    a = [EXP[x] for x in l]
-    norm = np.prod([sqrt(2*(2*z)**(m+1.5)/gamma(m+1.5)) for m, z in zip(l, a)])
-    power = (sum(l)+5)*.5
+    angular = ['spd'.index(x) for x in pair]
+    a = [EXP[x] for x in angular]
+    norm = np.prod([sqrt(2*(2*z)**(m+1.5)/gamma(m+1.5)) for m, z in zip(angular, a)])
+    power = (sum(angular)+5)*.5
 
     def half(i, j):
         aa, bb = a[i]+a[i+1], a[j]+a[j+1]
-        return quad(lambda u: u**(l[i]+l[i+1]+k+2)/(aa*u*u+bb)**power,
+        return quad(lambda u: u**(angular[i]+angular[i+1]+k+2)/(aa*u*u+bb)**power,
                     0., 1., epsabs=1.e-15, epsrel=1.e-13)[0]
     return norm * gamma(power) * .5 * (half(0, 2) + half(2, 0))
 

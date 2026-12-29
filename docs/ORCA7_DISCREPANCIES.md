@@ -7,6 +7,20 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## Three-shell CI in the ligand-field utility
+
+In four [Ni²⁺ 1s2p3d scans](M4_AILFT_THREE.md#orca-700-forward-ci-and-the-dd-monopole)
+the printed `F0dd` changes while every printed CI energy stays fixed. In
+the isolated monopole test, 1 eV should change the relative energies of
+d⁸ and d¹⁰ by 17 eV. Other monopoles and all three transfer parameters
+have observable effects. In the same executable the corresponding two-shell
+2p3d test at 1 eV shifts the 55 roots by 28–36 eV.
+
+Suppressing just this term in a diagnostic replay matches the 1,232
+three-shell energies within 1.36e−9 eV. Electrolites retains the full term.
+These ORCA jobs stopped at the later dipole step. This comparison only
+covers the printed CI levels and leaves the internal cause open.
+
 ## Unequal occupied starts in unrestricted doubles
 
 The [NH₂ window scan](M3_TD_WINDOWS.md#validation) holds the UHF
