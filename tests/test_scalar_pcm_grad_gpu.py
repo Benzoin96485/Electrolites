@@ -23,7 +23,9 @@ def check(host, device, directions, monkeypatch):
     with monkeypatch.context() as m:
         def forbid(*args):
             pytest.fail('unexpected CPU conversion')
-        m.setattr(device, 'to_cpu', forbid)
+        # Patch the class. Restoring a bound instance method would make
+        # undo_solvent() copy it into the vacuum view and recurse at to_cpu().
+        m.setattr(type(device), 'to_cpu', forbid)
         actual = demo.response(device, directions=directions)
     assert old._intermediates is cache
     assert old.equilibrium_solvation == equilibrium
@@ -51,7 +53,9 @@ def test_converted(label, monkeypatch):
     host = demo.solve(0., **demo.CASES[label])
     device = host.to_gpu()
     check(host, device, None, monkeypatch)
+    assert 'to_cpu' not in vars(device)
     back = device.to_cpu()
+    assert isinstance(back.mo_coeff, np.ndarray)
     check(back, device, np.stack([demo.ref.DIRECTION, -2.*demo.ref.DIRECTION]), monkeypatch)
 
 
