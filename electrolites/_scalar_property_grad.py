@@ -3,11 +3,12 @@
 Differentiate adjoint densities paired with electric and magnetic integrals.
 The decoupling response is then shared by all sites and spin directions.
 """
+from copy import copy
 from numbers import Integral
 
 import numpy as np
 
-from ._efg_hfc_grad import _directions, _response
+from ._efg_hfc_grad import _directions, _equilibrium_pcm, _response
 from ._nuclear_response import _origin
 from ._polar_response import _one_electron, _orbitals
 from ._population import host
@@ -296,6 +297,25 @@ def _effective(helper, axes, *, charge=None, spin=None, order=None):
     return electric, magnetic
 
 
+def _solvated_driver(mf, bare, xp):
+    """Rebuild the equilibrium field on a private copy of the SCF state."""
+    model = mf.with_solvent
+    if getattr(model, 'lowmem_intermediate_storage', False):
+        raise NotImplementedError('batched response requires stored PCM matrices')
+    # In particular, IEF-PCM and SS(V)PE have equal dielectric factors
+    # but different matrices. Cached factors alone cannot detect a change
+    # of method, radii or probe size after SCF. Keep both freeze flags.
+    original = mf.scf_summary.get('e_solvent', model.e)
+    if original is not None and model.e is not None and not np.isclose(
+            host(original), host(model.e), rtol=1.e-8, atol=1.e-10):
+        raise ValueError('inconsistent PCM energy, rebuild and rerun SCF')
+    private = copy(mf)
+    private.with_solvent = copy(model)
+    private.with_solvent._intermediates = None
+    private.with_solvent.surface = None
+    return _equilibrium_pcm(private, bare, xp)
+
+
 def _validate(mf, helper, tol, max_cycle):
     if not isinstance(helper, ScalarHelper) or helper.mol is not mf.mol or not hasattr(mf, 'undo_x2c'):
         raise NotImplementedError('use scalar_rel.scalar_relativistic for scalar property derivatives')
@@ -303,7 +323,7 @@ def _validate(mf, helper, tol, max_cycle):
         raise ValueError('converge the SCF reference first')
     if (helper.external is not None or hasattr(mf, 'field_components')
             or getattr(mf, 'only_dfj', False)):
-        raise NotImplementedError('requires vacuum without applied fields and consistent J/K')
+        raise NotImplementedError('requires no applied fields and consistent J/K')
     if helper._built_settings is not None and helper._built_settings != helper.settings():
         raise ValueError('scalar settings changed since building the Hamiltonian, reset and rerun')
     if helper.method == 'zora' and (mf._zora_reference is not helper._zora_settings
@@ -313,13 +333,16 @@ def _validate(mf, helper, tol, max_cycle):
     # check for light elements. Also validate what was used in the SCF.
     if mf._scalar_reference != (helper.settings(), helper._nuclei()):
         raise ValueError('missing scalar solution or settings or nuclei changed, reset and rerun SCF')
-    bare = mf.undo_x2c()
+    pcm = getattr(mf, 'with_solvent', None)
+    if pcm is not None and (type(pcm).__name__ != 'PCM' or not hasattr(mf, 'undo_solvent')):
+        raise NotImplementedError('only equilibrium PCM solvent derivatives are supported')
+    bare = (mf if pcm is None else mf.undo_solvent()).undo_x2c()
     bare.converged = True  # undo_x2c clears this flag on a ZORA view
     bare.chkfile = None
     xp = _reference(bare, tol, max_cycle, allow_single=True)
     if xp is not helper.xp:
         raise ValueError('orbital and scalar helper backends differ')
-    single = _one_electron(mf)
+    single = _one_electron(mf) and pcm is None
     c = xp.asarray(mf.mo_coeff)
     if c.ndim == 2 and mf.mol.spin and not single:
         raise NotImplementedError('use UHF or UKS for an open shell')
@@ -334,17 +357,25 @@ def _validate(mf, helper, tol, max_cycle):
     if kind not in ('HF', 'LDA', 'GGA', 'MGGA'):
         raise NotImplementedError('unsupported exchange-correlation functional')
     dm = xp.asarray(mf.make_rdm1()).reshape(-1, mf.mol.nao, mf.mol.nao)
+    driver = bare if pcm is None else _solvated_driver(mf, bare, xp)
     if not single:
         # Decorating a previously converged mean field need not invalidate
         # its converged flag. The response requires matching canonical MOs.
         fock = helper.get_hcore() + bare.get_veff(mf.mol, dm=dm[0] if c.ndim == 2 else dm)
+        if pcm is not None:
+            # The reaction field acts outside the scalar core, in the
+            # contracted density basis. Refresh only the private charges.
+            energy, potential = driver.with_solvent.kernel(dm[0] if c.ndim == 2 else dm)
+            if not np.isclose(host(energy), host(pcm.e), rtol=1.e-8, atol=1.e-10):
+                raise ValueError('inconsistent PCM energy, rebuild and rerun SCF')
+            fock = fock + potential
         energy = xp.asarray(mf.mo_energy)
         if energy.shape != c.shape[:-2] + (c.shape[-1],) or xp.iscomplexobj(energy):
             raise ValueError('expected a real energy for each orbital')
         error = _transpose(c) @ fock @ c - energy[..., None, :] * xp.eye(c.shape[-1])
         if not bool(xp.all(xp.isfinite(error))) or float(xp.max(abs(error))) > 5.e-5:
             raise ValueError('scalar Hamiltonian and orbitals disagree, rerun SCF')
-    return bare, kind, dm
+    return driver, kind, dm
 
 
 def _add_spin(result, helper, site, zeta, order, context, shape, axes, weights, g_factors):
@@ -372,7 +403,8 @@ def derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, properties,
                 directions, picture_change=None, magnetization='charge'):
     """One set of orbital responses for all sites and both operator families."""
     helper, mol = mf.with_x2c, mf.mol
-    bare, kind, dm = _validate(mf, helper, tol, max_cycle)
+    driver, kind, dm = _validate(mf, helper, tol, max_cycle)
+    pcm = getattr(driver, 'with_solvent', None)
     if not isinstance(grid_response, (bool, np.bool_)):
         raise ValueError('grid_response must be boolean')
     electric = properties != 'hfc'
@@ -397,11 +429,11 @@ def derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, properties,
     constant = mol.natm == 1 or (axes is not None and not len(axes))
     if not constant:
         with _origin(mol), _origin(helper._build()[0]):
-            if _one_electron(mf):
+            if _one_electron(mf) and pcm is None:
                 single, residual = _single_response(mf, helper, axes)
                 dd = single[None]
             else:
-                dd, residual = _density_response(bare, helper, dm, kind, moving, tol, max_cycle, axes)
+                dd, residual = _density_response(driver, helper, dm, kind, moving, tol, max_cycle, axes)
         if magnetic:
             d = dm[0] - dm[1] if len(dm) == 2 else dm[0]
             delta = dd[0] - dd[1] if len(dd) == 2 else dd[0]
@@ -419,6 +451,10 @@ def derivatives(mf, atoms, g_factors, grid_response, tol, max_cycle, properties,
         row = dict(atom=k, symbol=mol.atom_pure_symbol(k),
                    backend='cpu' if xp is np else 'gpu',
                    grid_response=moving, response_residual=residual)
+        if pcm is not None:
+            row['solvent'] = dict(method=pcm.method, eps=pcm.eps, equilibrium=True,
+                                  surface=pcm.surface_discretization_method,
+                                  lebedev_order=pcm.lebedev_order)
         if electric:
             if constant:
                 row.update({key: np.zeros((*shape, 3, 3)) for key in ('dV', 'dV_el', 'dV_nuc')})
