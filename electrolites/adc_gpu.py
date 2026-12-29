@@ -1,5 +1,8 @@
-"""Closed-shell ADC(2) excitation, ionisation and attachment energies on the
-GPU.
+"""GPU ADC(2) excitation, ionisation and attachment energies.
+
+``UADC`` is the spin-resolved UHF implementation in ``uadc_gpu``. See
+``docs/M1_UADC_GPU.md`` for its transition properties and frozen-orbital
+conventions. The following description applies to closed-shell ``RADC``.
 
 GPU4PySCF has no ADC.  PySCF's restricted ADC (``pyscf.adc.radc*``) is a
 few thousand lines of ``lib.einsum`` over NumPy arrays, on the host, after
@@ -58,6 +61,7 @@ from pyscf.adc import radc_ee as _ee
 from pyscf.adc import radc_ip as _ip
 from pyscf.adc import radc_ea as _ea
 from pyscf.lib import logger
+from electrolites.uadc_gpu import UADC as UADC
 
 
 class _CuPyAsNumPy(types.ModuleType):
