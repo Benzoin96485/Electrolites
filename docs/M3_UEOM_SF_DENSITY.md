@@ -1,9 +1,9 @@
 # Spin-flip EOM-CCSD one-body densities
 
 `electrolites.ueom_sf_density` uses the [paired spin-flip solver](M3_UEOM_SF_LEFT.md)
-for a real UHF or semicanonical high-spin ROHF reference. It computes the two
-ordered transition densities between the reference and a spin-flipped state,
-as well as the reference and SF state densities. All contractions use the
+for a real UHF or semicanonical high-spin ROHF reference. It computes
+state densities, both directions of the reference-to-SF transition
+density and transitions between SF targets. All contractions use the
 active orbitals of the same `DFUCCSD` calculation.
 
 ```python
@@ -28,10 +28,11 @@ print(alpha.change, beta.change)
 
 If the roots are already available, use `sf.from_pairs(cc, pairs)`. This
 checks the packed dimensions, spin directions, left/right overlap and
-both eigenrelations against the current calculation. A density calculation
-requires converged CCSD and CCSD Lambda. It solves Lambda if missing or
-if the cache contains a triples multiplier. The device contracts the
-amplitudes in unrestricted spin blocks, working on one root at a time.
+both eigenrelations against the current calculation. The combined
+reference and SF analysis requires converged CCSD and CCSD Lambda.
+It solves Lambda if missing or if the cache contains a triples
+multiplier. The device contracts the amplitudes in unrestricted spin
+blocks, working on one root at a time.
 Only one-body matrices use the full spin-orbital dimension. Returned
 arrays, populations and orbital decompositions reside on the host.
 
@@ -131,6 +132,66 @@ degenerate space. Individual NTOs and state populations can change.
 For a group of nearby but distinct roots, the mean describes an
 ensemble, and each eigenstate retains its own energy.
 
+## Transitions between two SF targets
+
+When the initial and final states both come from a single spin flip of
+the reference, the electric dipole can connect them if their changes in
+$M_s$ agree. A pair from opposite directions differs by two units of
+$M_s$ and cannot be connected by a one-body operator. To compute lines
+from one SF state to two others in the same sector, solve for the
+paired roots once.
+
+```python
+pairs = cc.eomsf_pairs(4, delta_ms=-1)
+t = sf.interstate(cc, pairs, initial=1, final=[2, 3], origin=[.25, 0., 0.])
+print(t.gap, t.mu_ij, t.mu_ji)
+print(t.line_strength, t.f_ij, t.mean_f)
+alpha, beta = t.transition("ji", ao=True)
+```
+
+Here `initial` and `final` take zero-based SF root indices or disjoint
+lists or tuples of indices. The calculation checks both eigenrelations
+and requires no ground-state Lambda. Pairwise results start with axes
+`(len(t.initial), len(t.final))`, even for one pair. The reverse
+transition uses **the same order of root axes**. Each of `dm_ij` and
+`dm_ji` contains the alpha and beta active MO blocks, with two orbital
+axes after the root axes. Call `transition("ij", ao=True)` or
+`transition("ji", ao=True)` for the ordered AO matrices.
+
+The electronic moment uses $-\mathbf r$ in atomic units. The optional
+origin in bohr defaults to zero. The overlap of distinct target states
+is zero, so the nuclear term and frozen occupied projectors drop out.
+Each spin block has zero trace in the active MO basis, making the
+moments independent of the chosen origin. For a selected pair $i,j$,
+`mu_ij` has three Cartesian components and uses $i$ as the bra.
+The length-gauge oscillator strength follows
+[Tsuru et al., Eqs. (18)–(20)](https://doi.org/10.1063/1.5115154),
+with the ordered EOM matrix elements projected into a common SF sector.
+See also [Nanda and Krylov, Sections II D and III](https://doi.org/10.1063/1.4984822)
+for unrelaxed transition dipoles between SF target states of diradicals.
+
+$$
+\boldsymbol\mu_{ij}=-\sum_{s,p,q}\mathbf r^s_{qp} D^s_{ij}[p,q],
+\qquad S_{ij}=\boldsymbol\mu_{ij}\cdot\boldsymbol\mu_{ji},
+\qquad f_{ij}=\tfrac23(\omega_j-\omega_i)S_{ij}.
+$$
+
+`gap` stores $\omega_j-\omega_i$ in hartree. The two moments can
+differ in magnitude and transform reciprocally under changes of
+eigenvector scale or phase. Their product `line_strength` and the
+dimensionless `f_ij` are invariant. `f_ji` includes the reversed gap.
+A negative product can occur in the approximate non-Hermitian theory.
+The implementation retains its sign. Inspect weak or negative lines
+for sensitivity to spin contamination, convergence and model choice.
+
+The scalar `mean_f` sums oscillator strengths into the selected
+final states and averages over equal initial populations. Use complete
+degenerate manifolds within a spin sector for invariance under
+dual changes of basis in either manifold. Selecting a subset can yield
+basis-dependent values. For nearby distinct states, each pair uses
+its own gap. No assumption of thermal populations or spin purity
+enters these unrelaxed EOM matrix elements.
+
 ## Density equations
 
 Let $P$ be the occupied projector and define
@@ -170,7 +231,14 @@ D_{0k}=\partial_T F(T)[R_k] + Q(T,\Lambda,R_k),\qquad
 D_{k0}=B(T,X_k),\qquad D_{kk}=F(T)+Q(T,X_k,R_k).
 $$
 
-See [Andersen et al., Eqs. (20)–(21) and Appendix (48)–(59)](https://doi.org/10.1021/acs.jctc.1c00937)
+For distinct SF roots with the same $\Delta M_s$, the scalar overlap
+vanishes. The remaining term is $D_{ij}=Q(T,X_i,R_j)$, and the
+reverse direction uses $D_{ji}=Q(T,X_j,R_i)$. This corresponds to
+the target-to-target blocks of
+[Andersen et al., Eqs. (56)–(59)](https://doi.org/10.1021/acs.jctc.1c00937)
+with $r_0=0$.
+
+See [Andersen et al., Eqs. (20)–(21) and Appendix (48)–(55)](https://doi.org/10.1021/acs.jctc.1c00937)
 for the ordered EOM matrix elements and spin-orbital blocks, and
 [Levchenko and Krylov](https://doi.org/10.1063/1.1630018) for the SF
 projection. The SF **state** density is the unrelaxed expectation-value
@@ -186,10 +254,11 @@ Run from the repository with `PYTHONPATH=.`. The first command uses
 the CPU and the remaining commands use a GPU.
 
 ```sh
-python -m pytest -q -s tests/test_ueom_sf_density.py
+python -m pytest -q -s tests/test_ueom_sf_density.py tests/test_ueom_sf_interstate.py
 python -m pytest -q -s tests/test_ueom_sf_density_gpu.py
 python benchmarks/ueom_sf_density.py --h2
 python benchmarks/ueom_sf_density.py --methylene
+python benchmarks/ueom_sf_density.py --interstate
 ```
 
 The CPU test builds explicit creation and annihilation operators on all
@@ -199,7 +268,10 @@ elements of all 100 one-body operators agree to maximum absolute errors
 of $3.33\times10^{-16}$, $2.22\times10^{-16}$ and $8.88\times10^{-16}$
 for $D_{0k}$, $D_{k0}$ and $D_{kk}$. An asymmetric frozen example checks
 rectangular transitions, AO reconstruction, reciprocal scaling and
-nonorthogonal rotation within a multiple root.
+nonorthogonal rotation within a multiple root. For transitions between
+targets the tests compare all matrix elements with explicit determinants.
+They also translate the origin by tens of bohr and rotate two degenerate
+manifolds independently to check invariance of the total strength.
 
 On one A100-SXM4-40GB with PySCF 2.13.0 and GPU4PySCF 1.8.1, the
 determinant check also passes for UHF and ROHF NH₂, UHF CH₂ and the
@@ -249,3 +321,39 @@ fitting and the treatment of spin occupations can affect the last
 digits. The nonlinear indices for the two SF states round to 2.00 and
 0.25 as in Table 1. The calculation does not impose spin purity or fit
 any occupation to these references.
+
+### Exact two-electron transitions and a methylene example
+
+The `--interstate` benchmark compares every ordered density and dipole
+between the six polarized states of HeH⁺ (0.78 Å, 6-31G) to full CI for
+the same fitted Hamiltonian. Each spin sector spans all six two-electron
+determinants in four orbitals. To fix the relative sign and normalization
+independently, project the CC ket $(R_1+R_2+T_1R_1)|\Phi\rangle$ onto
+each normalized CI vector. If this projection is $c_i$, multiply the
+ordered CI result for $i,j$ by $c_j/c_i$ and the reverse result by
+$c_i/c_j$. No alignment is needed for the oscillator strength.
+
+For 15 pairs per spin direction on the A100, maximum absolute errors
+were $4.10\times10^{-12}$ Eh for the gap, $1.43\times10^{-11}$ for
+the ordered density, $1.95\times10^{-11}$ atomic units for the dipole
+and $6.96\times10^{-12}$ for $f$. The lowest pair gave
+$f_{01}=0.052815065$ in both sectors.
+
+For CH₂ at X, the same benchmark selects four lowering roots and
+computes all six pair transitions. The molecule lies in the $xz$
+plane with $z$ along the bisector. The three lines below connect the
+higher three roots. The moment magnitudes refer to the solver's
+normalization and are in atomic units.
+
+| Initial → final | Gap (Eh) | Axis | $\|\boldsymbol\mu_{ij}\|$ | $\|\boldsymbol\mu_{ji}\|$ | $f_{ij}$ |
+| --- | ---: | --- | ---: | ---: | ---: |
+| 1 → 2 | 0.021500 | y | 0.165152 | 0.175098 | 0.00041448 |
+| 1 → 3 | 0.086396 | z | 0.195869 | 0.199289 | 0.00224829 |
+| 2 → 3 | 0.064897 | y | 0.310966 | 0.320107 | 0.00430664 |
+
+Root 0 is the triplet partner. Its three weak lines have $f$ from
+$2.63\times10^{-7}$ to $3.81\times10^{-6}$. A spin-pure triplet to
+singlet electric dipole would vanish in this nonrelativistic model.
+Treat these weak values as a diagnostic of imperfect spin separation.
+The CH₂ lines illustrate the calculation. The independent numerical
+reference for the transition strengths is the HeH⁺ full CI solution.

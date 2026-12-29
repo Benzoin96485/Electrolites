@@ -1,7 +1,8 @@
 """Independent FCI spin-flip densities and larger DF-EOM-CCSD examples.
 
-Run --h2 for exact two-electron controls or --methylene for four
-cc-pVTZ geometries. Both modes need a GPU for the DF-EOM-CCSD calculation.
+Run --h2 for exact two-electron controls, --methylene for four cc-pVTZ
+geometries, or --interstate for HeH+ and CH2 transitions between targets.
+All modes need a GPU for the DF-EOM-CCSD calculation.
 """
 import argparse
 import json
@@ -23,13 +24,8 @@ def solve(mf):
     return mc
 
 
-def hydrogen(length):
-    # In a common two-orbital basis each of the two polarized target
-    # sectors is one-dimensional. CCSD and the SF expansion are complete.
-    mol = gto.M(atom=f'H 0 0 0; H 0 0 {length}', basis='sto-3g', verbose=0)
-    mf = scf.RHF(mol).run(conv_tol=1e-13)
-    mc = solve(mf.to_uhf())
-    d = sf.kernel(mc)
+def fitted_hamiltonian(mf):
+    mol = mf.mol
     c = mf.mo_coeff
     # The fitted Hamiltonian must have the exact SCF Fock as its normal
     # ordered one-body block, just as in the DF-CCSD calculation.
@@ -37,6 +33,17 @@ def hydrogen(length):
     b = c.T @ lib.unpack_tril(np.vstack(list(aux.loop()))) @ c
     eri = np.einsum('Ppq,Prs->pqrs', b, b)
     h = c.T @ mf.get_fock() @ c - 2*eri[:, :, 0, 0] + eri[:, 0, 0, :]
+    return h, eri
+
+
+def hydrogen(length):
+    # In a common two-orbital basis each of the two polarized target
+    # sectors is one-dimensional. CCSD and the SF expansion are complete.
+    mol = gto.M(atom=f'H 0 0 0; H 0 0 {length}', basis='sto-3g', verbose=0)
+    mf = scf.RHF(mol).run(conv_tol=1e-13)
+    mc = solve(mf.to_uhf())
+    d = sf.kernel(mc)
+    h, eri = fitted_hamiltonian(mf)
     solver = fci.direct_spin1.FCI(mol)
     e0, ci = solver.kernel(h, eri, 2, (1, 1))
     e1, _ = solver.kernel(h, eri, 2, (2, 0))
@@ -75,15 +82,18 @@ def unpaired(d, root=None):
                 n_u_nl=((occ*(2-occ))**2).sum(), minimum=occ[-1], maximum=occ[0])
 
 
-def methylene(geometry):
+def methylene_cc(geometry):
     from benchmarks.ueom_sf_left import CH2
 
     r, angle, _ = CH2[geometry]
     x, z = r*np.sin(np.deg2rad(angle/2)), -r*np.cos(np.deg2rad(angle/2))
     atom = [('C', (0., 0., 0.)), ('H', (x, 0., z)), ('H', (-x, 0., z))]
     mol = gto.M(atom=atom, spin=2, basis='cc-pvtz', verbose=0)
-    mc = solve(scf.UHF(mol).run(conv_tol=1e-13))
-    d = sf.kernel(mc, 4, delta_ms=-1)
+    return solve(scf.UHF(mol).run(conv_tol=1e-13))
+
+
+def methylene(geometry):
+    d = sf.kernel(methylene_cc(geometry), 4, delta_ms=-1)
     population = d.populations()
     assert_allclose(population.sum(axis=1), [5., 3.], atol=1e-8)
     for k, energy in enumerate(d.pairs.energies):
@@ -110,15 +120,95 @@ def methylene(geometry):
                               reference=unpaired(d))), flush=True)
 
 
+def target_scales(mc, pairs, delta, states):
+    """Project the two-electron e^T R ket onto each normalized FCI root."""
+    from pyscf.cc import eom_uccsd
+
+    spin = int(delta == -1)
+    n = mc.nmo[spin]
+    i, j = fci.cistring.gen_occslst(range(n), 2).T
+    t = mc.t1[spin][0]
+    scales = []
+    for vector, ci in zip(pairs.right, states):
+        singles, doubles = eom_uccsd.vector_to_amplitudes_eomsf(vector, mc.nmo, mc.nocc)
+        r = singles[1-spin][0]
+        # In the polarized determinant basis only R1, R2 and T1 R1 survive.
+        c = np.zeros((n, n))
+        c[0, 1:] = r
+        c[1:, 1:] = np.outer(t, r) - np.outer(r, t) - doubles[2*spin][0, 0]
+        ket = delta*c[i, j]
+        scale = ket @ ci.ravel()
+        assert_allclose(ket, scale*ci.ravel(), rtol=0, atol=2e-9)
+        scales.append(scale)
+    return scales
+
+
+def heh_transitions():
+    """All 15 lines between the six polarized two-electron roots per sector."""
+    mol = gto.M(atom='He 0 0 0; H 0 0 .78', charge=1, basis='6-31g', verbose=0)
+    mf = scf.RHF(mol).run(conv_tol=1e-13)
+    mc = solve(mf.to_uhf())
+    h, eri = fitted_hamiltonian(mf)
+    solver = fci.direct_spin1.FCI(mol)
+    pos = mf.mo_coeff.T @ mol.intor_symmetric('int1e_r', comp=3) @ mf.mo_coeff
+    for delta, nelec in ((-1, (0, 2)), (1, (2, 0))):
+        w, states = solver.kernel(h, eri, mol.nao, nelec, nroots=6)
+        pairs = mc.eomsf_pairs(6, delta_ms=delta)
+        scales = target_scales(mc, pairs, delta, states)
+        for i in range(len(states)-1):
+            lines = sf.interstate(mc, pairs, i, list(range(i+1, len(states))))
+            assert_allclose(lines.gap[0], w[i+1:]-w[i], rtol=0, atol=2e-9)
+            for k, excited in enumerate(states[i+1:]):
+                gap = w[i+k+1]-w[i]
+                fwd = np.asarray(solver.trans_rdm1s(states[i], excited, mol.nao, nelec))
+                rev = np.asarray(solver.trans_rdm1s(excited, states[i], mol.nao, nelec))
+                mu = -np.einsum('spq,xqp->x', fwd, pos)
+                nu = -np.einsum('spq,xqp->x', rev, pos)
+                fi = (2./3)*(gap)*(mu @ nu)
+                # The left bra has the reciprocal scale of its paired ket.
+                # Neither the density nor the dipole enters this alignment.
+                a = np.array([s[0, k] for s in lines.dm_ij])
+                b = np.array([s[0, k] for s in lines.dm_ji])
+                scale = scales[i+k+1]/scales[i]
+                density = max(abs(a-scale*fwd).max(), abs(b-rev/scale).max())
+                moment = max(abs(lines.mu_ij[0, k]-scale*mu).max(),
+                             abs(lines.mu_ji[0, k]-nu/scale).max())
+                error = abs(lines.f_ij[0, k]-fi)
+                print(json.dumps(dict(name='HeH+', delta_ms=delta, initial=i, final=i+k+1,
+                                      gap_Eh=gap, gap_error_Eh=abs(lines.gap[0, k]-gap),
+                                      fci_strength=fi,
+                                      density_error=density, moment_error=moment,
+                                      strength_error=error)), flush=True)
+                if not max(density, moment, error) < 2e-8:
+                    raise RuntimeError('interstate FCI check failed')
+
+
+def methylene_transitions():
+    mc = methylene_cc('X')
+    pairs = mc.eomsf_pairs(4, delta_ms=-1)
+    for i in range(3):
+        final = list(range(i+1, 4))
+        t = sf.interstate(mc, pairs, i, final)
+        for j, k in enumerate(final):
+            print(json.dumps(dict(name='CH2', initial=i, final=k, gap_Eh=t.gap[0, j],
+                                  mu_ij=t.mu_ij[0, j].tolist(), mu_ji=t.mu_ji[0, j].tolist(),
+                                  line_strength=t.line_strength[0, j], f=t.f_ij[0, j])),
+                  flush=True)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     run = parser.add_mutually_exclusive_group(required=True)
     run.add_argument('--h2', action='store_true')
     run.add_argument('--methylene', action='store_true')
+    run.add_argument('--interstate', action='store_true')
     args = parser.parse_args()
     if args.h2:
         for length in (.74, 1.2, 1.6):
             hydrogen(length)
+    elif args.interstate:
+        heh_transitions()
+        methylene_transitions()
     else:
         for geometry in 'Xbac':
             methylene(geometry)

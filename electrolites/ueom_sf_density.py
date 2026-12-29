@@ -12,8 +12,8 @@ import numpy as np
 from ._ueom_sf_density import _Densities
 from ._ueom_sf_left import SpinFlipPairs, _residuals, _slices
 
-__all__ = ['kernel', 'from_pairs', 'SpinFlipDensities', 'TransitionOrbitals',
-           'DifferenceOrbitals']
+__all__ = ['kernel', 'from_pairs', 'interstate', 'SpinFlipDensities',
+           'TransitionOrbitals', 'DifferenceOrbitals', 'InterstateTransitions']
 
 
 @dataclass(frozen=True)
@@ -246,10 +246,7 @@ def _assemble(cc, p, xp, unpack):
                              cc.mol.aoslice_by_atom()[:, 2:4])
 
 
-def _run(cc, p, verify):
-    import cupy as cp
-    from . import dfueom
-
+def _check_pairs(cc, p, verify):
     if not cc.converged:
         raise RuntimeError('converge DFUCCSD before computing spin-flip densities')
     if verify:
@@ -259,17 +256,28 @@ def _run(cc, p, verify):
         h = eom.make_imds()
         _residuals(eom, h, p.energies, p.right, False, 2e-9)
         _residuals(eom, h, p.energies, p.left, True, 1e-8)
-        del eom, h
+
+
+def _unpacker(cc):
+    import cupy as cp
+    from . import dfueom
+
+    def unpack(row):
+        return dfueom._eu().vector_to_amplitudes_eomsf(cp.asarray(row), cc.nmo, cc.nocc)
+
+    return unpack
+
+
+def _run(cc, p, verify):
+    import cupy as cp
+    _check_pairs(cc, p, verify)
     if (getattr(cc, '_lambda_kind', None) != 'ccsd' or not cc.converged_lambda
             or cc.l1 is None or cc.l2 is None):
         cc.solve_lambda()
     if not cc.converged_lambda:
         raise RuntimeError('ground-state UCCSD Lambda did not converge')
 
-    def unpack(row):
-        return dfueom._eu().vector_to_amplitudes_eomsf(cp.asarray(row), cc.nmo, cc.nocc)
-
-    return _assemble(cc, p, cp, unpack)
+    return _assemble(cc, p, cp, _unpacker(cc))
 
 
 def kernel(cc, nroots=1, *, delta_ms=None, conv_tol=1e-12, degeneracy_tol=1e-7):
@@ -284,3 +292,126 @@ def from_pairs(cc, pairs):
     """Reuse paired roots, rechecking both eigenrelations for the current CC."""
     from .eom_gpu import _on_pool
     return _on_pool(_run)(cc, pairs, True)
+
+
+@dataclass(frozen=True)
+class InterstateTransitions:
+    """Two directions between SF targets. Both use (initial, final, ...) axes.
+
+    Each dm is a pair of active alpha and beta arrays. Dipoles are electronic
+    matrix elements in e bohr. Gaps in Eh and oscillator strengths are signed.
+    """
+
+    initial: tuple
+    final: tuple
+    delta_ms: int
+    gap: np.ndarray
+    dm_ij: tuple
+    dm_ji: tuple
+    mu_ij: np.ndarray
+    mu_ji: np.ndarray
+    origin: np.ndarray
+    active: tuple
+
+    @property
+    def line_strength(self):
+        return np.sum(self.mu_ij*self.mu_ji, axis=-1)
+
+    @property
+    def f_ij(self):
+        return (2./3)*self.gap*self.line_strength
+
+    @property
+    def f_ji(self):
+        return -self.f_ij
+
+    @property
+    def mean_f(self):
+        """Equal initial populations, summed over the selected final manifold."""
+        return float(self.f_ij.sum()/len(self.initial))
+
+    def transition(self, direction='ij', *, ao=False):
+        """<i|q+ p|j> for ij, <j|q+ p|i> for ji, each on the same root grid."""
+        if direction not in ('ij', 'ji'):
+            raise ValueError("direction must be 'ij' or 'ji'")
+        blocks = self.dm_ij if direction == 'ij' else self.dm_ji
+        if not ao:
+            return blocks
+        return tuple(c @ d @ c.T for c, d in zip(self.active, blocks))
+
+
+def _selection(p, initial, final, origin):
+    def ids(value):
+        if isinstance(value, Integral):
+            value = (value,)
+        if (not isinstance(value, (tuple, list)) or not value
+                or any(not isinstance(i, Integral) or isinstance(i, bool)
+                       or not 0 <= i < len(p.energies) for i in value)
+                or len(set(value)) != len(value)):
+            raise ValueError('expected distinct zero-based spin-flip root indices')
+        return tuple(int(i) for i in value)
+
+    src, dst = ids(initial), ids(final)
+    if set(src).intersection(dst):
+        raise ValueError('initial and final root lists must be disjoint')
+    if len(set(p.delta_ms[list(src+dst)])) != 1:
+        raise ValueError('SF targets must have the same delta_ms for a one-body transition')
+    xyz = np.zeros(3) if origin is None else np.asarray(origin)
+    if xyz.shape != (3,) or xyz.dtype.kind not in 'fiu' or not np.isfinite(xyz).all():
+        raise ValueError('expected three finite origin coordinates in bohr')
+    return src, dst, xyz.astype(float)
+
+
+def _interstate(cc, p, src, dst, origin, xp, unpack):
+    engine = _Densities(cc.t1, cc.t2, xp=xp)
+    delta = int(p.delta_ms[src[0]])
+    diag = tuple(np.ix_(idx, idx) for idx in engine.idx)
+    host = np.asarray if xp is np else xp.asnumpy
+
+    def ordered(bras, kets):
+        blocks = tuple(np.empty((len(bras), len(kets), n, n)) for n in cc.nmo)
+        for a, i in enumerate(bras):
+            rights = (p.right[j] for j in kets)
+            for b, matrix in enumerate(engine.between(p.left[i], rights, delta, unpack)):
+                d = host(matrix)
+                for block, idx in zip(blocks, diag):
+                    block[a, b] = d[idx]
+        for block in blocks:
+            traces = np.trace(block, axis1=-2, axis2=-1)
+            if not np.isfinite(block).all() or np.max(abs(traces)) > 1e-7:
+                raise RuntimeError('nonfinite or nonzero-trace spin-flip target transition')
+        return blocks
+
+    forward = ordered(src, dst)
+    reverse = tuple(d.swapaxes(0, 1) for d in ordered(dst, src))
+    active = tuple(c[:, m] for c, m in zip(cc.mo_coeff, cc.get_frozen_mask()))
+    with cc.mol.with_common_orig(origin):
+        ao = cc.mol.intor_symmetric('int1e_r', comp=3)
+    # The electronic dipole is -r. The nuclear term and frozen occupied
+    # projectors multiply the zero overlap between these distinct targets.
+    mu = tuple(-(c.T @ ao @ c) for c in active)
+
+    def dipole(blocks):
+        return sum(np.einsum('ijpq,xqp->ijx', d, m) for d, m in zip(blocks, mu))
+
+    gap = p.energies[None, list(dst)] - p.energies[list(src), None]
+    return InterstateTransitions(src, dst, delta, gap, forward, reverse,
+                                 dipole(forward), dipole(reverse), origin, active)
+
+
+def _target_run(cc, p, initial, final, origin):
+    import cupy as cp
+    _check_pairs(cc, p, True)
+    src, dst, xyz = _selection(p, initial, final, origin)
+    return _interstate(cc, p, src, dst, xyz, cp, _unpacker(cc))
+
+
+def interstate(cc, pairs, initial, final, *, origin=None):
+    """Two ordered 1-RDMs, dipoles and signed length-gauge oscillator strengths.
+
+    Pass zero-based root numbers or disjoint lists of roots with the same
+    delta_ms. The optional Cartesian origin is in bohr, default (0, 0, 0).
+    This calculation does not require ground-state Lambda.
+    """
+    from .eom_gpu import _on_pool
+    return _on_pool(_target_run)(cc, pairs, initial, final, origin)

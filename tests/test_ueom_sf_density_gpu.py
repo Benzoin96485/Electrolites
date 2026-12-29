@@ -9,6 +9,7 @@ from pyscf import gto, scf
 
 from electrolites import ueom_sf_density as sf
 from test_ueom_sf_density import analyze, compare_direct
+from test_ueom_sf_interstate import compare_interstate
 
 cp = pytest.importorskip('cupy')
 try:
@@ -44,6 +45,10 @@ def test_device(method, atom, spin, frozen, delta):
     assert mc.converged_lambda and mc._lambda_kind == 'ccsd'
     compare_direct(mc, d)
     analyze(mc, d)
+    with patch.object(mc, 'converged_lambda', False), patch.object(mc, 'solve_lambda',
+            side_effect=AssertionError('interstate does not use CCSD Lambda')):
+        t = sf.interstate(mc, d.pairs, 0, 1, origin=[.25, 0., -.07])
+    compare_interstate(mc, d.pairs, t)
     # A cached triples multiplier must be replaced.
     mc._lambda_kind = 'ccsd(t)'
     q = sf.from_pairs(mc, d.pairs)

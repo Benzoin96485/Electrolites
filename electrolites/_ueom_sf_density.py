@@ -22,7 +22,7 @@ def _permutations(spin, tensor):
 class _Densities:
     """Common contractions for a ground state and any number of SF pairs."""
 
-    def __init__(self, t1, t2, l1, l2, xp=np):
+    def __init__(self, t1, t2, l1=None, l2=None, xp=np):
         self.xp = xp
         (na, va), (nb, vb) = (a.shape for a in t1)
         self.no = na + nb
@@ -32,8 +32,11 @@ class _Densities:
         self.idx = (np.r_[0:na, self.no:self.no+va],
                     np.r_[na:self.no, self.no+va:self.no+self.nv])
         self.t = self._amplitudes(t1, t2)
-        self.lam = self._amplitudes(l1, l2)
         self.base = xp.zeros((self.no+self.nv,)*2)
+        if l1 is None and l2 is None:
+            # SF to SF only. No ground-state bra enters this matrix element.
+            return
+        self.lam = self._amplitudes(l1, l2)
         self.base[:self.no, :self.no] = xp.eye(self.no)
         self.base[self.no:, :self.no] = self.t[0].T
         self.traces = self._traces(self.t, self.lam)
@@ -116,3 +119,13 @@ class _Densities:
         dk0 = self._linear(x, traces)
         dkk = self.base + self._ordered(x, traces, r)
         return d0k, dk0, dkk
+
+    def between(self, left, rights, delta, unpack):
+        """SF <i|q+ p|j> for disjoint roots of the same spin direction."""
+        x = self._amplitudes(*unpack(left), delta)
+        traces = self._traces(self.t, x)
+        for row in rights:
+            r = self._amplitudes(*unpack(row), delta)
+            # The scalar <X_i|R_j> multiplying the base density is zero.
+            yield self._ordered(x, traces, r)
+            del r
