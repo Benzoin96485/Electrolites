@@ -3175,3 +3175,41 @@ three issues in `orca_magrelax`.
   [signed midpoint control](M3_MAGRELAX.md#mode-order-and-the-infrared-cutoff)
   reproduces the ordering dependence. The default symmetric quadrature
   gives about 72,600 s⁻¹ in both orders at 400 panels.
+
+## Heavy-atom Hirshfeld populations
+
+* **PbO⁺.** Activating `Stab` changes the ORCA UHF energy from
+  −266.3038220472 to −266.3241332223 Eh after finding a stability eigenvalue
+  of −0.019915. PySCF independently follows a negative mode to the same
+  lower state. The 0.06255 e Pb charge difference between initial
+  calculations is explained by [different stationary points](M3_HIRSHFELD_HEAVY.md#scf-stability-of-pbo).
+* **BaF, SrF and LaO.** Increasing `IntAcc` reduces the
+  [molecular electron deficit](M3_HIRSHFELD_HEAVY.md#diffuse-spin-and-missing-density).
+  In BaF at 7.5 the 0.002533 e deficit accounts for almost the entire Ba
+  charge difference at common orbitals.
+* **HgCl₂.** At four grid settings the total charge is correct to
+  1e−6 e but the Hg charge spans 0.00333 e. Integrating all four densities
+  on one grid changes that charge by less than 4e−11 e.
+  [Independent one-electron probes](M3_HIRSHFELD_HEAVY.md#outer-tail-sensitivity)
+  find negative radial ratios in some tails. They provide a possible
+  mechanism for grid sensitivity. The treatment of near cancellation
+  inside the executable is unknown.
+
+## Double-hybrid EDA-NOCV
+
+[Matched RI calculations](M3_EDA_DH.md#orca-method-and-grid-controls)
+on two H₂ fragments give an MP2 interaction of −0.0005407548 Eh with
+either spelling of the ωB2GP-PLYP keyword. The printed factor is 1.
+Explicit `ScalMP2C 0.36` gives −0.0001946717 Eh, with unchanged KS terms
+and a matching 0.36 ratio in the MP2 deformation density. The documented
+coefficient 0.36 is used here. The same controls isolate a separate B95
+response failure and show how grid refinement changes the interaction.
+
+[Open-shell controls](M3_EDA_DH.md#two-orca-issues-with-unrestricted-references)
+expose two other issues. Four `BSSE False` calculations exit with status
+zero after a BLAS error and have no normal termination marker. On
+NH₂···H₂ with counterpoise, the UHF Fock trace is linear along a
+straight density path. Its midpoint matches ORCA. The printed Simpson
+and Boole orbital terms differ from the direct integrals by 20.2891 and
+9.4683 µEh, proportional to the endpoint weights. The effect persists
+without any MP2 correction.

@@ -165,7 +165,7 @@ The equations use broadened molecular modes with independent baths.
 A crystal calculation would also need a converged phonon dispersion,
 mode-resolved lifetimes and acoustic couplings. See
 [Kragskow et al. (2023)](https://doi.org/10.1039/D2CS00705C) and the
-[ORCA 7 manual, `5.31](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/magrelax.html).
+[ORCA 7 manual, section 5.31](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/magrelax.html).
 The manual calls the term second order in the linear interaction Raman II.
 The executable labels the corresponding rate `Raman-I-only`. Its
 dependence on **two** vertices, including their interference, is tested

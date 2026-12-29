@@ -412,7 +412,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Paramagnetic NMR](docs/M3_PNMR.md) | `pnmr` [E] | Shieldings with zero-field splitting from SCF, CAS or user tensors |
 | [NMR spectra](docs/M3_NMR_SPECTRUM.md) | `nmr_spectrum` [E] | Strong coupling, equivalent nuclei and line shapes |
 | [Magnetizability, spin-rotation and rotational g tensors](docs/M3_MAGNETIZABILITY.md) | `magnetizability` [E] | GIAO response for HF, LDA to range-separated hybrids (CPU/GPU) and meta-GGA (CPU) |
-| [EDA-NOCV / ETS](docs/M3_EDA_NOCV.md) | `eda_nocv` [E] | HF/KS with two or more fragments, open shells, counterpoise, NOCV pair energies and cube files |
+| [EDA-NOCV / ETS](docs/M3_EDA_NOCV.md) | `eda_nocv` [E] | HF, KS and [double hybrids](docs/M3_EDA_DH.md) with two or more fragments, open shells, counterpoise, NOCV pair energies and cube files |
 | [Polar surface area](docs/M1_POLAR_SURFACE.md) | `polar_surface` [E] | Atomic spheres or an isodensity surface |
 | [SCF response for EPR](docs/M3_EPR_RESPONSE.md) | `epr_response` [E] | g tensors, hyperfine SOC and gauge terms, zero-field splitting |
 | [Magnetic anisotropy](docs/M3_ANISO.md) | `aniso` [E] | Pseudospin Hamiltonians, crystal field, coupled centers |
@@ -441,7 +441,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | Electric field gradients (η, C_Q, ⁵⁷Fe quadrupole splitting) and FC + SD hyperfine tensors | `enable('efg_hfc')` [E] | Agrees with pyscf-properties to 2e-9 |
 | Broken-symmetry exchange couplings J1/J2/J3 | `enable('broken_symmetry')` [E] | Agrees with ORCA 6.1.1 to 2e-4 cm⁻¹ |
 | C6 coefficients from the full TDDFT spectrum | `patch_all()` (`fastc6`) [G+E] | — |
-| [Hirshfeld and MBIS with spin and multipoles, local spins for SCF and CAS, and UNO compositions](docs/M3_POPULATION.md) | `stockholder.analyze`, `local_spin.from_cas`, `population.uno_populations` [E] | Calibrated Hirshfeld profiles for H–Kr, 12 HF and 4 PBE controls |
+| [Hirshfeld and MBIS with spin and multipoles, local spins for SCF and CAS, and UNO compositions](docs/M3_POPULATION.md) | `stockholder.analyze`, `local_spin.from_cas`, `population.uno_populations` [E] | [109 Hirshfeld profiles, effective cores and tail bounds](docs/M3_HIRSHFELD_HEAVY.md) |
 | [Atomic dipoles, quadrupoles and static polarizabilities](docs/M3_ATOMIC_RESPONSE.md) | `atomic_response.analyze` [E] | HF and KS response on CPU and GPU, finite fields and six ORCA 7 controls |
 | [Finite fields, multipole response and static first hyperpolarizability](docs/M3_MULTIPOLE_RESPONSE.md) | `multipole.with_field`, `moments`, `polarizability`, `hyperpolarizability` [E] | CPU and GPU, real and imaginary frequencies, static velocity tensor and ORCA 7 controls |
 | [Spin-scalar ROHF CIS/TDA and RPA](docs/M3_ROHF_CIS.md) | `rohf_cis.analyze(mf, nroots=6, tda=False)`, `rohf_cis.matrices` [E] | High-spin determinants, orbital windows and absorption on CPU or GPU. See the [ORCA 7 cross-term analysis](docs/ORCA7_DISCREPANCIES.md#high-spin-rohf-cis-and-rpa). |
