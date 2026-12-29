@@ -144,6 +144,37 @@ attributing a difference on another molecule to the derivative driver.
 
 ### Independent displacements
 
+The eight STO-3G cases in the command above use the default GPU
+drivers. The first two columns below give the largest absolute Hessian
+element differences from CPU with identical input vectors and with
+the independent GPU solution. The last two compare the GPU result
+to extrapolated finite differences along the unit vector parallel to
+$(1,2,3,-4,-5,-6,7,8,9)$. The energy check measures the directional
+curvature. The gradient check measures the largest component error
+of the Hessian times the direction. All four columns are in
+Hartree/bohr².
+
+| State and environment | Fixed | Independent | From energy | From gradient |
+|---|---:|---:|---:|---:|
+| RHF S₁ vacuum | 7.23e-12 | 3.07e-12 | 1.12e-7 | 1.52e-10 |
+| RHF T₁ vacuum | 1.61e-12 | 9.00e-12 | 1.65e-7 | 1.12e-11 |
+| RHF S₂ equilibrium SWIG | 2.84e-12 | 6.94e-12 | 3.51e-8 | 2.03e-10 |
+| Slater S₁ vacuum | 5.12e-12 | 7.87e-12 | 1.51e-8 | 3.00e-11 |
+| PBE T₁ vacuum | 5.56e-12 | 3.02e-12 | 6.32e-9 | 1.85e-11 |
+| CAM-B3LYP S₁ optical ISWIG | 2.52e-12 | 3.90e-12 | 2.53e-8 | 8.11e-11 |
+| TPSSh T₁ equilibrium ISWIG | 2.52e-10 | 2.04e-10 | 1.51e-7 | 1.54e-11 |
+| M11 S₁ vacuum | 4.27e-12 | 3.97e-12 | 1.84e-7 | 8.31e-11 |
+
+The largest gradient-based Hessian error fell from 8.05e-6 at
+0.002 bohr to 2.01e-6 at 0.001 bohr and 2.03e-10 on extrapolation.
+The smallest displaced overlap was 0.999991. All surface point
+counts stayed constant. The independently converged CPU and GPU
+solutions agreed within 9.38e-13 Hartree in total energy and
+6.40e-13 Hartree/bohr in gradient. The largest TDA root, adjoint
+and response residual was 6.29e-14. The
+[ORCA comparison](M3_TDA_HESSIAN_XC.md#orca-700-controls) concerns
+different XC and grid conventions and is a separate test.
+
 With `--fd full` the benchmark reoptimizes the GPU SCF and TDA
 for all 36 displacements, both signs of 0.002 and 0.001 bohr on all
 nine axes. It checks determinant overlaps and differentiates the total
@@ -185,6 +216,7 @@ of up to 32 rows. All rows below are water/def2-SVP, 24 AOs.
 | Method and settings | CPU | GPU separate | GPU reuse | Peak MB separate / reuse | Max change in Hessian | Max CPU–GPU difference with reuse |
 |---|---:|---:|---:|---:|---:|---:|
 | RHF S₁ vacuum, default | 0.350 | 17.31 | 11.39 | 376.34 / 376.36 | 2.18e-11 | 9.13e-12 |
+| CAM-B3LYP S₁ optical, default | 1.521 | 38.68 | 26.07 | 377.7 / 377.7 | 5.48e-12 | 7.93e-12 |
 | RHF S₁ vacuum, optional | 0.334 | 2.69 | 2.47 | 376.34 / 376.36 | 1.82e-11 | 9.15e-12 |
 | CAM-B3LYP S₁ optical, optional | 1.523 | 6.51 | 5.99 | 377.7 / 377.7 | 5.92e-12 | 1.22e-11 |
 
@@ -195,6 +227,8 @@ memory during the fixed-vector run. The benchmark directs allocations
 to the default pool for that run to capture Rys queues which normally
 bypass it above 100 MiB. Reserved memory, CUDA context and other
 non-CuPy work are separate. The timed pass uses the normal allocator.
+The JSON field `host_peak_mib` is cumulative resident memory for
+the process, including both CPU and GPU runs.
 
 The optional `--fast` flag enables `fastj`, `fastk`, `fastjk`,
 `fastjkip1` and `fastejk2` for that benchmark process only.
@@ -204,9 +238,57 @@ a fresh process.
 ```bash
 export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 python -m benchmarks.tda_hessian_gpu hf-s1-vac --basis def2-svp --compare-reuse
+run_tda_lxc benchmarks.tda_hessian_gpu cam-s1-opt --basis def2-svp --compare-reuse
 run_tda_lxc benchmarks.tda_hessian_gpu hf-s1-vac cam-s1-opt --basis def2-svp --fast --compare-reuse
 run_tda_lxc benchmarks.tda_hessian_gpu tpssh-t1-eq --basis def2-svp --fast --audit-lxc --fd direction
 python -m benchmarks.tda_hessian_gpu hf-s1-opt --fast --fd full
+```
+
+### Water with f functions
+
+RHF S₁ in vacuum with cc-pVTZ has 58 AOs. In a run with synchronization
+at each major step and the normal allocator, CPU and default GPU
+Hessians took 5.17 and 18.22 s. The largest differences were 8.82e-10
+Hartree/bohr² with identical vectors and 5.29e-11 after reoptimization.
+
+The optional kernels gave a small advantage after compilation on
+this case. Two repetitions in one process took 5.05 and 5.05 s
+on CPU, 4.43 and 4.32 s on GPU with a separate adjoint, and 4.19
+and 4.25 s on GPU with reuse. Peak live memory for the latter
+was 425.4 MB against an estimate of 444.4 MB. Differences from CPU
+were at most 8.97e-10 for identical vectors and 4.66e-11 for
+independently optimized vectors. The first use of the f-shell kernels
+was expensive. A separate run that included compilation spent 148 s
+in GPU reference preparation and 112 s in the stationary integral
+step of its first Hessian. These are elapsed times for the complete
+steps, including compilation. The stationary step took 1.58 s on
+the next call.
+
+```bash
+python -m benchmarks.tda_hessian_gpu hf-s1-vac hf-s1-vac --basis cc-pvtz --fast --compare-reuse
+```
+
+### Memory on first use
+
+The first calculation in a process can allocate persistent queues in
+an optional driver. In a fresh process with the five patches above,
+TPSSh T₁ equilibrium C-PCM/def2-SVP used 604.63 MB of additional live
+CuPy memory on the first call and 377.69 MB on the second. A CuPy
+memory hook showed that the first Hessian created two buffers in
+`fastjk._Workspace` of 113.69 and 113.25 MB. The increase in baseline
+from 1.11 to 228.05 MB accounted for the difference on reuse.
+
+The memory guard now counts unallocated queues of active `fastjk`,
+`fastk` and `fasttdejk` drivers, including the optional streams of
+`fastk`. It checks the existing cache state without importing or
+enabling any patch. Adding the cold `fastjk` queues raises the estimate
+for this example from 529.38 to 756.31 MB. The benchmark reports the
+estimate separately for the fixed-vector pass (`fixed_workspace_mb`)
+and the independent GPU solution (`workspace_mb`). Repeat a case
+in one command to observe reuse.
+
+```bash
+run_tda_lxc benchmarks.tda_hessian_gpu tpssh-t1-eq tpssh-t1-eq --basis def2-svp --fast
 ```
 
 ### Allocator lifetime control
@@ -237,10 +319,25 @@ for basis in ('sto-3g', 'def2-svp', 'cc-pvtz'):
 ```
 
 With the usual allocator all twelve calls across the same three bases
-and four seeds succeeded. NVIDIA Compute Sanitizer memcheck reported
-zero errors in a separate run with pooling disabled on cc-pVTZ and
-def2-SVP. These controls implicate changing the pool between calls.
-They do not identify the owner of the invalid address or establish
-a defect in the integral formula. The benchmark now uses the
-long-lived default pool for measurement. Production leaves the
-allocator unchanged.
+and four seeds succeeded. Moving the private pool creation above the
+loop also worked. Retaining one private pool and using the default pool
+gave matching norms of 47.77100024, 151.41716047 and 392.03926872.
+
+With a new pool on each iteration, NVIDIA Compute Sanitizer memcheck
+reported an invalid eight-byte shared-memory write at
+`ejk_int3c2e_ip2_kernel+0x2510` in block and thread (0,0,0). Its
+host trace points to `ejk_int3c2e_ip2.cu:540` and
+`gpu4pyscf/hessian/rhf.py:225`. The check recorded 379 errors before
+the process exited. Running memcheck on cc-pVTZ and def2-SVP with
+pooling disabled gave zero errors. To check the changing-pool case,
+save the example above to `repro.py` and run
+
+```bash
+compute-sanitizer --tool memcheck --error-exitcode 1 --print-limit 1 python -u repro.py
+```
+
+This isolates the failure to a native GPU4PySCF call under a particular
+allocator lifetime. It leaves the cause of the invalid index open.
+The benchmark now uses the long-lived default pool for measurement.
+Production leaves the allocator unchanged. Keep the same pool alive
+across calls if customizing allocation.

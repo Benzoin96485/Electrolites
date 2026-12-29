@@ -1,5 +1,6 @@
 """GPU4PySCF shell-direct derivatives for the restricted TDA Lagrangian."""
 from copy import copy
+import sys
 from types import FunctionType
 
 import cupy as cp
@@ -22,7 +23,30 @@ def check_reference(td):
         raise NotImplementedError('GPU TDA derivatives require double precision orbitals')
 
 
-def workspace(mol, pairs, second):
+def _optional_queues(workers, hybrid=True):
+    """Bytes still to be allocated by active Electrolites J/K patches."""
+    total = 0
+    # Importing these modules installs their patches. Only inspect drivers
+    # already active, including those imported as dependencies of others.
+    for name in ('fastk', 'fastjk', 'fasttdejk'):
+        if not hybrid and name != 'fasttdejk':
+            continue
+        mod = sys.modules.get(f'{__package__}.{name}')
+        if not getattr(mod, '_PATCHED', False) or getattr(mod, '_OFF', False):
+            continue
+        driver = mod.E if name == 'fasttdejk' else mod
+        pool = workers*driver.BLOCKS_PER_SM*driver.POOL_STRIDE
+        if not driver._workspace.cache_info().currsize:
+            tail = 3 if name == 'fastjk' else 1
+            total += 4*(pool+1+workers*hess.QUEUE_DEPTH+tail)
+            if name == 'fasttdejk':
+                total += 8*workers*hess.DD_CACHE_MAX
+        if name == 'fastk' and not driver._lanes.cache_info().currsize:
+            total += 4*(pool+1)*max(driver.LANES, 0)
+    return total
+
+
+def workspace(mol, pairs, second, hybrid=True):
     """Include native Rys task queues and the Cartesian density buffers."""
     angular, primitives, contractions = mol._bas[:, 1:4].T
     lmax = angular.max()
@@ -32,7 +56,7 @@ def workspace(mol, pairs, second):
     # The TD gradient contracts three density pairs at once. For f and g
     # shells this cache can be larger than the one used in the Hessian.
     cache = max(3*td_grad.DD_CACHE_MAX[lmax], hess.DD_CACHE_MAX if second else 0)
-    queue = workers*(4*hess.QUEUE_DEPTH+8*cache)
+    queue = workers*(4*hess.QUEUE_DEPTH+8*cache)+_optional_queues(workers, hybrid)
     # The sorted Cartesian basis can decontract multi-column shells.
     copies = np.where(contractions == 1, 1, np.maximum(primitives, contractions))
     n = int(copies @ ((angular+1)*(angular+2)//2))
