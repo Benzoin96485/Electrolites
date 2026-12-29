@@ -214,14 +214,24 @@ def test_reject_invalid_inputs():
         vib.vcd_modes(mol, h, good, good*np.nan)
 
 
-def test_failed_response_restores_origin(monkeypatch):
+def test_recovered_and_failed_response_restore_origin(monkeypatch):
     from electrolites import _nuclear_response
 
     mol, _, _ = _tiny('per-rhf')
     mf = scf.RHF(mol).run(conv_tol=1e-12)
-    monkeypatch.setattr(_nuclear_response, '_solve', lambda op, b, *args: np.zeros_like(b))
+    def stalled(op, b, *args):
+        return np.zeros_like(b)
+
     with mol.with_common_orig([.1, -.2, .5]):
         before = mol._env.copy()
+        reference = vib.vcd_tensors(mf)
+        monkeypatch.setattr(_nuclear_response, '_solve', stalled)
+        recovered = vib.vcd_tensors(mf)
+        for key in ('apt', 'aat'):
+            np.testing.assert_allclose(recovered[key], reference[key], atol=1e-8, rtol=0)
+        np.testing.assert_array_equal(mol._env, before)
+        # Force both solves to fail, including the independent normalized retry.
+        monkeypatch.setattr(_nuclear_response, '_normalized_solve', stalled)
         with pytest.raises(RuntimeError, match='unconverged'):
             vib.vcd_tensors(mf)
         np.testing.assert_array_equal(mol._env, before)
