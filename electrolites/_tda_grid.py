@@ -60,26 +60,53 @@ def _distance(delta, shift):
     return r, x, h
 
 
+def _switch(xyz, a, coords, adjust, i, j):
+    """A pair switch depends only on its two atoms and the parent of the grid."""
+    hi, lo = max(i, j), min(i, j)
+    centers = np.unique([a, hi, lo])
+    pa, ph, pl = ((centers == k).astype(float) for k in (a, hi, lo))
+    rhi = _distance(coords-xyz[hi], pa-ph)
+    rlo = _distance(coords-xyz[lo], pa-pl)
+    rij = _distance((xyz[hi]-xyz[lo])[None], ph-pl)
+    g = _multiply(tuple(x-y for x, y in zip(rhi, rlo)), _inverse(rij))
+    b, t = adjust[hi, lo], g[0]
+    g = _chain(g, t+b*(1-t*t), 1-2*b*t, -2*b)
+    for _ in range(3):
+        t = g[0]
+        g = _chain(g, .5*t*(3-t*t), 1.5*(1-t*t), -3*t)
+    s = -.5 if i == hi else .5
+    axes = (3*centers[:, None]+np.arange(3)).ravel()
+    return axes, (.5+s*g[0], s*g[1], s*g[2])
+
+
+def _local_product(product, axes, part):
+    """Multiply in place, scattering the switch derivatives to their centers."""
+    u, x, h = product
+    t, y, k = part
+    h *= t
+    h[np.ix_(axes, axes)] += u*k
+    cross = x[:, None]*y
+    h[:, axes] += cross
+    h[axes] += cross.swapaxes(0, 1)
+    x *= t
+    x[axes] += u*y
+    u *= t
+
+
 def _partition(xyz, a, coords, adjust):
-    """Becke partition and both derivatives with points attached to atom a."""
-    eye = np.eye(len(xyz))
-    dist = [_distance(coords-x, eye[a]-eye[i]) for i, x in enumerate(xyz)]
-    products = [None]*len(xyz)
-    for i in range(len(xyz)):
-        for j in range(i):
-            rij = _distance((xyz[i]-xyz[j])[None], eye[i]-eye[j])
-            g = _multiply(tuple(x-y for x, y in zip(dist[i], dist[j])), _inverse(rij))
-            b, t = adjust[i, j], g[0]
-            g = _chain(g, t+b*(1-t*t), 1-2*b*t, -2*b)
-            for _ in range(3):
-                t = g[0]
-                g = _chain(g, .5*t*(3-t*t), 1.5*(1-t*t), -3*t)
-            for k, s in ((i, -.5), (j, .5)):
-                part = (.5+s*g[0], s*g[1], s*g[2])
-                products[k] = part if products[k] is None else _multiply(products[k], part)
-    if len(xyz) == 1:
-        return np.ones(len(coords)), np.zeros_like(dist[0][1]), np.zeros_like(dist[0][2])
-    return _multiply(products[a], _inverse(tuple(map(sum, zip(*products)))))
+    """Stream Becke products, retaining the numerator and running denominator."""
+    n, m, b = len(xyz), 3*len(xyz), len(coords)
+    total = np.zeros(b), np.zeros((m, b)), np.zeros((m, m, b))
+    for i in range(n):
+        product = np.ones(b), np.zeros((m, b)), np.zeros((m, m, b))
+        for j in range(n):
+            if i != j:
+                _local_product(product, *_switch(xyz, a, coords, adjust, i, j))
+        for v, w in zip(total, product):
+            v += w
+        if i == a:
+            numerator = product
+    return _multiply(numerator, _inverse(total))
 
 
 def _blocks(mf, size):

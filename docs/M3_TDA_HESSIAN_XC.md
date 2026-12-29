@@ -126,6 +126,74 @@ raising the ωB97X threshold from $10^{-11}$ to $10^{-10}$ and $10^{-9}$
 changed the full Hessian by at most $1.08\times10^{-8}$ and
 $7.82\times10^{-8}$ Hartree/bohr², respectively.
 
+### TPSSh tail sensitivity
+
+Finite fourth derivatives can also be sensitive to roundoff. This
+appeared in the [direct-integral comparison](M3_TDA_HESSIAN.md#memory-and-cost)
+for water S₁ with TPSSh/cc-pVTZ, grid level 1. Using the same converged
+reference isolated the effect of the integral implementation to
+$2.36\times10^{-10}$ Hartree/bohr². In a separate pair of SCF solves
+with the current implementation the largest Hessian difference was
+$3.73\times10^{-7}$ Hartree/bohr². Subtracting only the difference in
+$\sum_g w_g\,\delta\rho_g^T L_{pp,g}\,\delta\rho_g$ reduced this to
+$1.47\times10^{-11}$. Here $\delta\rho_g$ contains the total first
+derivatives of all five density variables and $L_{pp,g}$ contracts
+the fourth XC derivative with two transition densities.
+
+The optional `--lxc-roundoff` diagnostic changes each component of
+$(\rho,\nabla\rho,\tau)$ by one representable step toward positive
+infinity via `np.nextafter`. Only the evaluation of $L_{pp}$ uses
+the perturbed values. The orbitals, transition densities, quadrature,
+density derivatives and reported production Hessian stay fixed.
+The maximum change in this contraction was $7.48\times10^{-7}$
+Hartree/bohr² in one run. The largest individual contribution came
+from $(-7.12724,0,-7.12724)$ bohr at total density
+$2.15\times10^{-15}$ bohr⁻³. Small differences in the starting density
+affect the magnitude of this diagnostic.
+
+Applying a Libxc threshold of $10^{-11}$ throughout the calculation
+reduced the one-step sensitivity to $1.11\times10^{-8}$ Hartree/bohr².
+The largest change in a Hessian entry between thresholds of $10^{-12}$
+and $10^{-11}$ was $3.10\times10^{-8}$ Hartree/bohr². To check
+differentiation independently, the displaced calculations follow the
+same normalized random direction with seed 701. These are maximum
+errors in the Hessian action from central differences of the gradients
+in Hartree/bohr². The root overlap exceeded 0.99999 at both steps.
+
+| Libxc threshold | 0.001 bohr | 0.0005 bohr | Extrapolated |
+|---|---:|---:|---:|
+| Default | 5.30e-7 | 2.30e-7 | 1.92e-7 |
+| 1e-11 | 4.02e-7 | 1.01e-7 | 3.04e-9 |
+
+Energy second differences were more sensitive. At $10^{-11}$ their
+extrapolated directional curvature differed by $3.51\times10^{-6}$
+Hartree/bohr² for the smaller steps above and by $2.10\times10^{-6}$
+for 0.004 and 0.002 bohr. The gradient differences at the larger
+steps extrapolated to an error of $9.47\times10^{-9}$.
+An audit matched 10124 quadrature points by atom and relative position
+at every geometry. For both larger negative displacements one total
+density crossed $10^{-11}$. For the positive displacements one
+half-density crossed that value. Neither crossing occurred at the
+smaller steps, so threshold crossings alone cannot explain all the
+scatter in the energy differences.
+
+At $10^{-12}$ neither total nor half-density crossed the threshold
+at any of these displacements. With 0.004 and 0.002 bohr the
+extrapolated energy curvature error fell to $2.24\times10^{-7}$
+Hartree/bohr². The gradient-based Hessian error was
+$3.40\times10^{-9}$ Hartree/bohr². The smaller of these errors
+describes consistency with the analytic gradients on this particular
+grid. Use the energy check separately when assessing absolute accuracy.
+
+```sh
+python -m benchmarks.tda_hessian_xc tpssh --basis cc-pvtz --lxc-roundoff
+python -m benchmarks.tda_hessian_xc tpssh --basis cc-pvtz --lxc-roundoff --threshold 1e-11
+python -m benchmarks.tda_hessian_cost water tpssh --basis cc-pvtz
+python -m benchmarks.tda_hessian_xc tpssh --basis cc-pvtz --threshold 1e-11 --fd direction --step .001
+python -m benchmarks.tda_hessian_xc tpssh --basis cc-pvtz --threshold 1e-11 --fd direction --step .004
+python -m benchmarks.tda_hessian_xc tpssh --basis cc-pvtz --threshold 1e-12 --fd direction --step .004
+```
+
 ## Reoptimized water derivatives
 
 The [validation driver](../benchmarks/tda_hessian_xc.py) uses the water
