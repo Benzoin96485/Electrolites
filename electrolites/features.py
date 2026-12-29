@@ -312,6 +312,17 @@ register('mrpt2_multistate', 'mrpt2_multistate',
 register('ri_rpa', 'rpa',
          doc='[D09, C06] Direct RI-RPA and sigma functionals on CPU and GPU. '
              'Energies, densities and gradients with equilibrium PCM and SMD.')
+register('drop', 'drop',
+         doc='[C02, M3] Smooth overlapping-sphere cavities and SvdW-DROP projection.')
+register('isodensity', 'isodensity',
+         doc='[C02, M3] Self-consistent isodensity surfaces with first derivatives.')
+register('nonelectrostatic', 'nonelectrostatic',
+         doc='[C02, M3] Accessible-area cavitation and dispersion for H, C, N and O.')
+register('moist', 'moist',
+         doc='[C02, M3] Continuum SCF energies and gradients, including LPB, '
+             'nonlocal electrostatics, SLIC, area-based DPCM and GSOLV.')
+register('pressure', 'pressure',
+         doc='[C05, M3] Hydrostatic pV and GOSTSHYP energies and gradients.')
 register('solvent_corr', 'solvent_corr',
          doc='[C06, M3] DF-MP2 and double hybrids in a reference reaction field '
              'including SMD cavity terms and analytic gradients.')

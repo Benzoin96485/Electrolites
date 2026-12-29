@@ -59,10 +59,10 @@ For numerical checks and limitations see the [ORCA 7 discrepancy log](ORCA7_DISC
 | ORCA 7.0 capability | pp. | Electrolites | CPU PySCF |
 |---|---|---|---|
 | openCOSMO-RS (solvation free energy, σ-profiles and moments) | 163, 1740 | **absent** | — |
-| MOIST: LPB, SLIC, non-local electrostatics, DPCM; smooth and crevice-free SvdW-DROP, isodensity and CFC cavities; GSOLV in one run | 192–224 | **absent**. C-PCM, COSMO, IEF-PCM, SS(V)PE and SMD on SWIG/ISWIG surfaces exist [G] | partial (V1, ddCOSMO/ddPCM) |
+| MOIST: LPB, SLIC, non-local electrostatics, DPCM; smooth and crevice-free SvdW-DROP, isodensity and CFC cavities; GSOLV in one run | 192–224 | **partial**. [MOIST](M3_MOIST.md) and [cavity derivatives](M3_CAVITY_TERMS.md) [E]. Area-based DPCM. CFC, original DPCM and second-order isodensity response remain open. | partial (V1, ddCOSMO/ddPCM) |
 | DRACO dynamic radii | 163 | **absent** | — |
 | ALPB, ddCOSMO and CPCM-X for xTB | 163 | **done** for [molecular xTB](M6_XTB.md) [E]. Separate legacy COSMO and ddX paths. [GFN0 `--cosmo` uses P16](M6_GFN0_COSMO.md) with native gradients. GFN2-only CPCM-X. Numerical gradients for CPCM-X, legacy COSMO and external GFN0 solution. [Native GFN0 ALPB gradients](M6_GFN0_ALPB.md) | — |
-| Pressure models (pV, GOSTSHYP) | 224–231 | **absent** | — |
+| Pressure models (pV, GOSTSHYP) | 224–231 | **done** for [SCF energies and nuclear gradients](M3_PRESSURE.md) [E `pressure`] | — |
 | Continuum solvation beyond SCF and TDDFT: CPCM with CASSCF-based methods, RI-RPA, RIJK-MP2, EDA-NOCV, STEOM (experimental) and IH-FSMR | 1741, 1735–1740, 1040–1042 | **partial**. [CASCI, CASSCF and NEVPT2](M3_CAS_CPCM.md) [E `cas_pcm`]. [RI-MP2 and double hybrids](M3_SOLVENT_CORR.md) in a PCM or SMD reference field, [RI-RPA and σ-functionals](M3_RPA_PCM.md) and [EDA-NOCV](M3_EDA_DH.md) with PCM are supported. DLPNO raises with solvent [E]. | — |
 
 ## D. MP2 and perturbation-theory families (single reference)
@@ -187,7 +187,7 @@ Counted by row, ORCA's lead is greatest in five areas:
 3. **Excited-state breadth** (§G): STEOM and IH-FSMR, ROCIS, MC-RPA, DFT/MRCI, SOC-TDDFT with solvent,
    and vibronic spectroscopy (ESD and ASA).
 4. **Relativistic and solvation infrastructure** (§B, §C): DKH, ZORA, picture-change corrections,
-   openCOSMO-RS, MOIST and pressure models.
+   openCOSMO-RS, remaining MOIST cavities and pressure response beyond SCF.
 5. **Analysis and decomposition** (§J): LED, EDA-NOCV, NBO and the population analyses.
 
 Electrolites' own lead (Part 1) is in GPU execution, periodic systems, DLPNO-CC analytic

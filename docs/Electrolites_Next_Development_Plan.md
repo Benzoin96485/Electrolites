@@ -230,10 +230,10 @@ IDs below use the section letter and row number in the [original comparison](ORC
 | ID | Capability | Milestone | Order and scope |
 |---|---|---|---|
 | C01 | openCOSMO-RS | M6 | Start with σ-profiles and moments, then parameterized statistical thermodynamics and free energies. An external adapter is a valid first delivery. |
-| C02 | MOIST potentials, cavities, and GSOLV | M6 | Implement cavity definitions and derivatives, then distinct LPB, SLIC, DPCM, and nonlocal models, followed by GSOLV. |
+| C02 | MOIST potentials, cavities, and GSOLV | M6 | [Continuum energies, gradients and GSOLV](M3_MOIST.md) include LPB, SLIC, NLE and area-based DPCM. [SvdW-DROP, density contours and surface terms](M3_CAVITY_TERMS.md) are available. Original DPCM, CFC, second derivatives of density contours and thermal corrections remain open. |
 | C03 | DRACO dynamic radii | M6 | Establish parameters and charge or density dependence, then iteration and solvent-consistent derivatives. |
 | C04 | ALPB, ddCOSMO, CPCM-X for xTB | M6 | [ALPB, ddX COSMO, legacy xtb COSMO and GFN2 CPCM-X](M6_XTB.md), with matched gas controls. [Native GFN0](M6_GFN0_ALPB.md) and [GFN1/2 ALPB](M6_GFN_ALPB.md) on CPU and CUDA. [GFN0 `xtb-cosmo` P16 gradients](M6_GFN0_COSMO.md). Numerical derivatives for external GFN0 solution, legacy COSMO and CPCM-X. |
-| C05 | pV and GOSTSHYP | M6 | Define cavity and pressure energy for a specific high-pressure application, then derivatives. |
+| C05 | pV and GOSTSHYP | M6 | [pV and GOSTSHYP](M3_PRESSURE.md) include SCF energies and nuclear gradients with both negative-amplitude choices. Hessians and excited states remain open. |
 | C06 | Continuum models beyond SCF and TDDFT | M3, M5 | [CASCI, CASSCF and SC-NEVPT2](M3_CAS_CPCM.md) are available. [RI-MP2 and double hybrids](M3_SOLVENT_CORR.md) use the reference PCM field, also for [EDA-NOCV](M3_EDA_DH.md). [RI-RPA and σ-functionals](M3_RPA_PCM.md) include equilibrium field response and CDS. CC, STEOM and IH-FSMR solvent coupling remain open. |
 
 ### D. MP2 and single-reference perturbation theory
