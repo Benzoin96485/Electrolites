@@ -1,4 +1,4 @@
-"""Spin-resolved fixed-orbital UADC(2) populations for EE, IP, EA and CVS-IP.
+"""Spin-resolved fixed-orbital UADC(2) populations for EE, IP, EA, CVS-IP and CVS-EE.
 
 Use solve(adc, indices=(0, 1)) after an Electrolites or PySCF UADC kernel
 with compute_properties=True and approx_trans_moments=False. Indices are
@@ -197,12 +197,12 @@ def _backend(adc):
     elif getattr(adc, 'device', None) == 'gpu':
         import cupy as xp
         from .uadc_gpu import UADC, _equations
-        from .uadc_cvs import CVSIP
+        from .uadc_cvs import _CVS
         if not isinstance(adc, UADC):
             raise TypeError('expected an unrestricted ADC solver')
         es = adc._adc_es
-        cvs = isinstance(adc, CVSIP)
-        modules = _equations()[1]  # CVS vectors already use full IP coordinates.
+        cvs = isinstance(adc, _CVS)
+        modules = _equations()[1]  # CVS vectors already use full active coordinates.
     else:
         raise TypeError('expected an unrestricted ADC solver')
     if es is None or es.E is None:
