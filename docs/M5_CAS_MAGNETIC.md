@@ -47,14 +47,14 @@ properties. The individual energy engines keep their own definitions.
 | Model argument | Scalar model | Correlation backend |
 |---|---|---|
 | `cas` | Unshifted CASCI | Reference only |
-| `sc-nevpt2` | Diagonal SC | CPU or GPU for all-electron exact state Fock, GPU for other cases |
-| `fic-nevpt2` | Diagonal FIC | GPU |
+| `sc-nevpt2` | Diagonal SC | CPU or GPU |
+| `fic-nevpt2` | Diagonal FIC | CPU or GPU |
 | `fic-nevpt3`, `fic-nevpt4` | Diagonal FIC through order 3 or 4(SD) | CPU or GPU, exact integrals |
 | `caspt2` | Diagonal CASPT2 | GPU |
 | `ac0`, `ac0d`, `nevpts` | Diagonal [adiabatic connection](M4_AC0.md) | CPU or GPU |
 | `fic-mrci`, `fic-cepa0`, `fic-acpf`, `fic-aqcc` | Diagonal [FIC-CI](M5_FIC_MRCI.md) | CPU or GPU, exact integrals |
 | `mrpt2` | Diagonal uncontracted MP2 with projected Fock operator | CPU or GPU |
-| `qd-nevpt2` | Van Vleck with `contraction='sc'` (default) or `'fic'` | GPU |
+| `qd-nevpt2` | Van Vleck with `contraction='sc'` (default) or `'fic'` | CPU or GPU |
 | `ms-caspt2` | Symmetrized MS Hamiltonian | GPU |
 | `xms-caspt2`, `xdw-caspt2`, `rms-caspt2` | Symmetrized after rotation, then transformed back | GPU |
 | `dcd-cas2` | [Dressed matrix](M5_DCDCAS.md) over all roots of each spin | CPU |
@@ -71,6 +71,16 @@ runs on the host even with a GPU reference and rejects an explicit GPU
 correlation request. The interaction diagonalization and magnetic
 postprocessing use NumPy.
 
+For small active spaces the host SC, FIC and QD-NEVPT2 paths use NumPy
+and PySCF without requiring CuPy. The default all-electron exact
+state-specific SC path uses `qdpt` and accepts `pt2_single_cutoff`.
+Setting `nfrozen > 0`, choosing the average Fock operator or using a
+density-fitted reference switches SC to the shared FIC/SC engine.
+That engine has its own metric threshold `sc_thresh` and does not
+implement the same singles cutoff. The underlying `QDNEVPT2` solver
+defaults to GPU for compatibility. `CASReference` passes its chosen
+backend explicitly.
+
 ## Example
 
 ```python
@@ -84,7 +94,7 @@ mf = scf.ROHF(mol).run(conv_tol=1e-11)
 ref = CASReference(mf, 3, 3, {1.5: 1, .5: 3})
 sc = ref.interaction('sc-nevpt2')
 print(sc.levels_cm, sc.powder_moment(4., 7.))
-r = ref.interaction('qd-nevpt2', nfrozen=2, backend='gpu')
+r = ref.interaction('qd-nevpt2', nfrozen=2, backend='cpu')
 print(r.metadata['rotation'][.5], r.metadata['effective_hamiltonian'][.5])
 print(r.magnetic_response(300.).susceptibility_cm3_mol)
 k = kramers_tensors(r, first=0, atoms=[1])
@@ -100,8 +110,10 @@ print(k.g.values, k.hyperfine[1].values)
   averages over one spin at a time. XDW requires finite `zeta >= 0` in
   Eh⁻². RMS uses the multistate engine's infinite-`zeta` limit, where exactly
   equal rotated energies share the same weight. `msmr=True` is available for
-  XMS only. The driver conservatively
-  rejects a PCG solve that reaches the last allowed cycle.
+  XMS only. MS-MR with a nonzero IPEA shift follows the local
+  [state-averaged convention](MRPT2_PLAN.md) and has no ORCA counterpart
+  in this benchmark. The driver conservatively rejects a PCG solve
+  that reaches the last allowed cycle.
 - For DCD-CAS(2) the requested lowest dressed roots can include contributions
   from outside the requested CASCI subset. The Hamiltonian in metadata is
   over the complete DCD solver's own CASCI basis. Its column phases can
@@ -129,7 +141,7 @@ print(k.g.values, k.hyperfine[1].values)
 ## Independent checks
 
 ```bash
-python -m pytest -q tests/test_cas_magnetic.py
+python -m pytest -q tests/test_cas_magnetic.py tests/test_qd_nevpt2_host.py
 python -m benchmarks.cas_magnetic cpu --coverage
 python -m benchmarks.cas_magnetic gpu --coverage
 ```
@@ -139,6 +151,13 @@ NH₂, STO-3G, CAS(3,3) to check both diagonal FIC-NEVPT2 and off-diagonal
 QD-NEVPT2/FIC matrix elements within 10⁻⁸ Eh. In the same radical the
 common-Fock diagonal of QD and MS agrees with separately computed SC and
 CASPT2 energies within 10⁻⁸ Eh and differs from the state-specific result.
+The host transition test constructs every string through three
+spin-summed excitation operators using explicit fermionic creation and
+annihilation in the determinant basis. Both SC and FIC tests compare
+the full unsymmetrized matrix with a one-virtual-at-a-time H block
+contraction, including a frozen core and exact or fitted integrals.
+Their tolerances are 10⁻¹¹ Eh between host implementations and 10⁻⁹ Eh
+between host and device.
 Additional checks cover the following cases.
 
 | Test | Criterion |
@@ -162,10 +181,10 @@ element. The exact-integral and density-fitted checks have separate rows.
 
 In the A100 run (PySCF 2.13.0, CuPy 14.0.1) all 21 exact and 15 fitted
 routes ran, including the host reference and DCD rows. The host run
-covered 14 exact and 7 fitted routes. Across the common rows the maximum
+covered 16 exact and 10 fitted routes. Across the common rows the maximum
 absolute differences in energies were 7.11×10⁻¹⁵ and 2.14×10⁻¹⁴ Eh for
 exact and fitted integrals respectively. These tiny FIC-CI jobs took
-13.6–15.4 s per model on one host thread and 49.5–64.7 s on the GPU.
+13.8–14.4 s per model on one host thread and 49.5–64.7 s on the GPU.
 The timing includes setup and applies only to this example.
 
 ## ORCA 7.0.0 comparisons
@@ -180,7 +199,8 @@ has CAS(2,2) with three singlets and one triplet, H₂CN CAS(3,3) with three
 doublets and one quartet.
 
 The table gives maximum absolute differences on the two molecules. The
-GPU run used an A100-SXM4-80GB. The CPU comparison covered SC and AC0.
+GPU run used an A100-SXM4-80GB. The CPU comparison covered SC, FIC,
+QD and AC0.
 D is for CH₂. The comparison of ggᵀ excludes the mass and gauge terms and
 the comparison of absolute A principal values excludes the printed gauge
 contribution. The moment uses 4 K and 0, 3.5 and 7 T. Susceptibility uses
@@ -198,7 +218,8 @@ The scalar QD driver has no Sr/Si screening equivalent to the SC cutoff
 used in this comparison. Turning that SC cutoff off changes the largest
 SC errors to 2.02×10⁻⁷ Eh on CH₂ and 1.64×10⁻⁸ Eh on H₂CN, close to the
 corresponding QD errors of 2.0×10⁻⁷ and 1.6×10⁻⁸ Eh. This is evidence
-for a screening contribution, without isolating the QD off-diagonals. AC0 has much larger state-specific
+for a screening contribution, without isolating the QD off-diagonals.
+AC0 has much larger state-specific
 energy differences, including −0.01065 Eh for the CH₂ triplet and −0.02724 Eh
 for the H₂CN quartet. A CH₂ singlet differs by −0.01091 Eh and the top
 included H₂CN doublet by −0.00135 Eh, so high spin alone cannot explain
@@ -272,7 +293,7 @@ The absolute carbon principal values with the gauge term removed are
 | Omitted rotation and trial phase | 3.68121 | 10.28947 | 34.24788 |
 | ORCA, A(Tot) minus A(DIA) | 3.6812 | 10.2895 | 34.2479 |
 
-The first two controls agree within 1.42×10⁻¹⁴ MHz across both nuclei
+The first two controls agree within 4.3×10⁻¹⁴ MHz across both nuclei
 in the full A matrices and give contact singular values near 9.203 MHz
 for carbon. The last two omit a required basis transformation and give
 contact singular values near 9.230 MHz. Adding the trial phase reduces

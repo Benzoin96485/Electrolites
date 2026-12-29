@@ -149,7 +149,7 @@ def coverage(backend):
     for fit in (False, True):
         ref = CASReference(mf, 3, 3, {1.5: 1, .5: 2}, density_fit=fit)
         for model in MODELS:
-            if backend == 'cpu' and (model in _GPU_ONLY or (fit and model == 'sc-nevpt2')):
+            if backend == 'cpu' and model in _GPU_ONLY:
                 continue
             if fit and model.startswith('fic-') and model != 'fic-nevpt2':
                 continue

@@ -70,9 +70,11 @@ def rotated(ref):
     return new
 
 
-def test_gpu_effective_hamiltonians_against_determinants(radical):
-    """GPU QD-NEVPT2 and FIC-NEVPT2 versus independent host FCI-space vectors."""
-    ref, options = radical, dict(metric='molcas', thresh=1e-10, dthresh=0., **gpu())
+@pytest.mark.parametrize('device', ['cpu', 'gpu'])
+def test_effective_hamiltonians_against_determinants(radical, device):
+    """QD-NEVPT2 and FIC-NEVPT2 versus independent host FCI-space vectors."""
+    options = gpu() if device == 'gpu' else {}
+    ref, options = radical, dict(metric='molcas', thresh=1e-10, dthresh=0., **options)
     states = ref.sectors[2, 1]
     refs = [R.Reference(ref.mol, ref.mo, st.highest, ref.ncore, 3, (2, 1)) for st in states]
     sp, b = refs[0].full_space(), np.zeros((3, 3))
@@ -122,16 +124,18 @@ def test_dcd_partial_correction(radical):
         assert abs(b.coeff.T @ matrix @ b.coeff - np.diag(expected)).max() < 1e-11
 
 
-@pytest.mark.parametrize('model,diagonal', [
-    ('qd-nevpt2', 'sc-nevpt2'), ('ms-caspt2', 'caspt2')])
-def test_gpu_common_fock(radical, model, diagonal):
+@pytest.mark.parametrize('model,diagonal,device', [
+    ('qd-nevpt2', 'sc-nevpt2', 'cpu'), ('qd-nevpt2', 'sc-nevpt2', 'gpu'),
+    ('ms-caspt2', 'caspt2', 'gpu')])
+def test_common_fock(radical, model, diagonal, device):
     ref = radical
-    options = dict(fock='average', nfrozen=1, **gpu())
+    backend = gpu() if device == 'gpu' else {}
+    options = dict(fock='average', nfrozen=1, **backend)
     h = ref.interaction(model, **options).metadata['effective_hamiltonian']
     d = ref.interaction(diagonal, **options).metadata['effective_hamiltonian']
     for s in ref.roots:
         assert abs(np.diag(h[s] - d[s])).max() < 1e-8
-    state = ref.interaction(model, nfrozen=1, **gpu())
+    state = ref.interaction(model, nfrozen=1, **backend)
     assert abs(state.metadata['effective_hamiltonian'][.5] - h[.5]).max() > 1e-6
 
 
@@ -282,7 +286,7 @@ def test_orca(device):
               'ggT': 3e-6, 'A': 1e-4}
     for name in ('ch2', 'h2cn'):
         cas = reference(name)
-        for key in (('qd', 'fic', 'caspt2') if device == 'gpu' else ('sc',)):
+        for key in (('qd', 'fic', 'caspt2') if device == 'gpu' else ('sc', 'qd', 'fic')):
             options = gpu() if device == 'gpu' else {}
             r = cas.interaction(MODEL[key][0], **MODEL[key][1], **options)
             err = compare(r, data[name][key])
@@ -322,6 +326,11 @@ def test_input_checks(radical):
                 dict(model='sc-nevpt2', nfrozen=radical.ncore+1),
                 dict(model='qd-nevpt2', backend='gpu', states=[0]),
                 dict(model='caspt2', backend='gpu', kernel=None),
+                dict(model='caspt2', backend='gpu', max_cycle=0),
+                dict(model='caspt2', backend='gpu', conv_tol=0.),
+                dict(model='qd-nevpt2', metric='missing'),
+                dict(model='fic-nevpt2', h_block_size=-1),
+                dict(model='qd-nevpt2', sc_thresh=np.nan),
                 dict(model='ms-caspt2', backend='gpu', xms=True),
                 dict(model='xdw-caspt2', backend='gpu', zeta=-1.),
                 dict(model='xdw-caspt2', backend='gpu', zeta=np.inf)):
@@ -330,9 +339,6 @@ def test_input_checks(radical):
     for model in _GPU_ONLY:
         with pytest.raises(ValueError, match="backend='gpu'"):
             radical.interaction(model)
-    for options in (dict(nfrozen=1), dict(fock='average')):
-        with pytest.raises(ValueError, match="backend='gpu'"):
-            radical.interaction('sc-nevpt2', **options)
 
 
 def test_custom_energies(radical):

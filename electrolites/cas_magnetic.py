@@ -23,7 +23,7 @@ DIAGONAL = ('cas', 'sc-nevpt2', 'fic-nevpt2', 'fic-nevpt3', 'fic-nevpt4', 'caspt
 MULTISTATE = ('qd-nevpt2', 'ms-caspt2', 'xms-caspt2', 'xdw-caspt2',
               'rms-caspt2', 'dcd-cas2')
 MODELS = DIAGONAL + MULTISTATE + ('mrci',)
-_GPU_ONLY = ('fic-nevpt2', 'caspt2', *MULTISTATE[:-1])
+_GPU_ONLY = ('caspt2', 'ms-caspt2', 'xms-caspt2', 'xdw-caspt2', 'rms-caspt2')
 # models whose Fock operator can be built from the common average density
 _FOCK = ('sc-nevpt2', 'fic-nevpt2', 'caspt2', 'qd-nevpt2', 'ms-caspt2')
 
@@ -49,6 +49,19 @@ def _pt_options(name, options):
     unknown = options.keys() - allowed
     if unknown:
         raise ValueError(f'unknown options for {name}: {sorted(unknown)}')
+    if options.get('metric', 'orca') not in ('orca', 'molcas'):
+        raise ValueError("metric must be 'orca' or 'molcas'")
+    for key in ('max_cycle', 'h_block_size'):
+        value = options.get(key, 1)
+        if value is None and key == 'h_block_size':
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < 1:
+            raise ValueError(f'{key} must be a positive integer')
+    for key in ('conv_tol', 'thresh', 'dthresh', 'sc_thresh'):
+        value = options.get(key)
+        if value is not None and (not np.isfinite(value) or value < 0
+                                  or (key == 'conv_tol' and value == 0)):
+            raise ValueError(f'invalid {key} threshold')
 
 
 def _solved(pt):
@@ -293,11 +306,15 @@ class CASReference:
         if backend not in ('cpu', 'gpu'):
             raise ValueError("backend must be 'cpu' or 'gpu'")
         use_fic = name == 'sc-nevpt2' and (nfrozen or self.density_fit or fock == 'average')
-        if name in _GPU_ONLY or use_fic:
+        if name in _GPU_ONLY:
             if backend != 'gpu':
                 raise ValueError(f"{name} with these options requires backend='gpu'")
             options.pop('backend', None)       # native GPU-only PT2 drivers
             _pt_options(name, options)
+        elif name in ('fic-nevpt2', 'qd-nevpt2') or use_fic:
+            options.pop('backend', None)
+            _pt_options(name, options)
+            options['backend'] = backend
         elif name == 'dcd-cas2':
             if options.pop('backend', 'cpu') != 'cpu':
                 raise ValueError("dcd-cas2 runs on the host")
