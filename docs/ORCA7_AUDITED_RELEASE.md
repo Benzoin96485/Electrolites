@@ -40,7 +40,7 @@ and a reproduction of an experiment are separate claims.
 | Spin-flip EOM-CCSD | [Left vectors and paired roots](M3_UEOM_SF_LEFT.md) with both residuals for DF-UCCSD on UHF or semicanonical high-spin ROHF, plus [densities and interstate spectra](M3_UEOM_SF_DENSITY.md) | Real collinear ΔMₛ = ±1 sectors. Unrelaxed targets. Optical moments require two roots in one sector. The solver completes observed clusters at the cutoff. Independent starts may be needed for disconnected symmetry sectors. |
 | EOM-CCSD(2) | [IP, EA and singlet EE](M3_EOM_CCSD2.md), including [left eigenvectors](M3_EOM_CCSD2_LEFT.md) for conventional or fitted RHF | Paired searches retain the whole degeneracy at a cut. Compare eigenvector subspaces and excitation ranks before comparing root numbers. Transition moments are outside this extension. |
 | ADC(2) | [Restricted](M1_ADC_PROPERTIES_ECD.md) and [unrestricted](M1_UADC_GPU.md) transition amplitudes, strengths and state densities, [core ionization and XPS](M1_UADC_CVS.md), [neutral XAS](M1_UADC_XAS.md) and [spin-resolved populations](M3_UADC_POPULATION.md) | UHF requires a populated occupied and virtual space in each spin. See the [PySCF 2.13 packed-axis control](M1_UADC_GPU.md#pyscf-2130-packed-axis-ambiguity) for coincident tensor dimensions. [Symmetry and low-root checks](M1_UADC_GPU.md#low-roots-spin-channels-and-degeneracies) compare full subspaces. Above 512 configurations per spin block the finite trial space cannot guarantee completeness. |
-| Correlated CAS magnetism | [CAS state mixing with scalar energy corrections](M5_CAS_MAGNETIC.md) including QD-NEVPT2, MS-CASPT2 variants and MRCI | Common CAS orbitals and first-order operators. Check backend availability per model. No CASPT2-K or MRPT2-RE. |
+| Correlated CAS magnetism | [CAS state mixing with scalar energy corrections](M5_CAS_MAGNETIC.md) including QD-NEVPT2, MS-CASPT2 variants and MRCI | Common CAS orbitals and first-order operators. SC and FIC Van Vleck couplings on CPU and GPU. See [numerical degeneracy and the residual ¹D splitting](M5_CAS_MAGNETIC.md#numerical-degeneracy-in-rms-caspt2) for RMS-CASPT2. No CASPT2-K or MRPT2-RE. |
 | NMR | [Orbital contributions](M3_NMR.md#division-over-orbitals), [thermal spin response](M3_PNMR.md), [coupled spectra and isotope fractions](M3_NMR_SPECTRUM.md) | One spin-bearing isotope per element and independent labels. Heteronuclear secular approximation. Complete homonuclear spin coupling within each retained cluster. |
 | Electric and magnetic response | [Velocity gauges](M3_VELOCITY_RESPONSE.md), [hyperfine and EFG derivatives](M3_EFG_HFC_GRAD.md), [scalar-relativistic spin derivatives](M6_MAGNETIC_PC_GRAD.md), [Kramers gauge term](M5_KRAMERS_GAUGE.md), [anisotropy](M3_ANISO.md) and [relaxation](M3_MAGRELAX.md) | The electron-pair gauge term is optional. The relaxation model uses harmonic modes, linear spin–phonon coupling and a secular approximation. |
 | Ligand fields | [Single-shell AILFT](M4_AILFT.md), [two shells and extended spaces](M4_AILFT_SHELLS.md), [fixed three-shell fits and CI](M4_AILFT_THREE.md) | Check the spin and spatial subspaces before fitting. The three-shell solver keeps the physical dd monopole. ORCA stops after printing the CI roots in the tests. Published tables can constrain Slater parameters differently from a free fit. |
@@ -97,6 +97,12 @@ python -m benchmarks.rpa_pcm_grid --replay smd --grid 140 974 --fd
 python -m pytest -q -rs tests/test_adld.py tests/test_eda_dh.py tests/test_solvent_corr.py
 python -m pytest -q -rs tests/test_ailft*.py tests/test_exchange_analysis*.py
 python -m pytest -q -rs tests/test_aniso.py tests/test_magrelax.py tests/test_cas_xray.py
+python -m pytest -q -rs tests/test_cas_magnetic.py tests/test_fic_nevpt2_host.py tests/test_qd_nevpt2_host.py
+python tests/test_mrpt2_multistate.py
+python -m benchmarks.cas_magnetic cpu --coverage
+OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=3 MKL_NUM_THREADS=3 python -m benchmarks.cas_magnetic_rms
+python -m pytest -q -rs tests/test_pnmr.py tests/test_nmr_response*.py tests/test_nmr_spectrum*.py
+python -m benchmarks.nmr_ab
 python tests/test_qdpt.py
 python tests/test_features.py
 ```

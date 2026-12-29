@@ -303,11 +303,11 @@ register('dcdcas_grad', 'dcdcas_grad',
          doc='[H10, M5] Analytic nuclear gradients, relaxed densities and dipoles of '
              'the isolated lowest DCD-CAS(2) spin-block root on CPU or GPU.')
 register('fic_nevpt2', 'fic_nevpt2_gpu',
-         doc='[R1] FIC- (= PC-) and SC-NEVPT2 on the FIC engine '
+         doc='[H02, H13, R1] FIC- (= PC-) and SC-NEVPT2 on CPU or GPU '
              '(fic_nevpt2_gpu.FICNEVPT2), ORCA-validated')
 register('mrpt2_multistate', 'mrpt2_multistate',
          doc='[R4] MS-/XMS-/XDW-/RMS-CASPT2, XMS-CASPT2 with the MS-MR '
-             'contraction, and QD-NEVPT2 (SC or FIC) '
+             'contraction, and QD-NEVPT2 (SC or FIC on CPU or GPU) '
              '(mrpt2_multistate.MSCASPT2, QDNEVPT2)')
 register('ri_rpa', 'rpa',
          doc='[D09, C06] Direct RI-RPA and sigma functionals on CPU and GPU. '

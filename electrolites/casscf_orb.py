@@ -437,7 +437,6 @@ def newton_gen_g_hop(casscf, mo, ci0, eris, verbose=None):
     vhf_ca = cp.einsum('r,rpq->pq', w_d, vhf_ca_r)
     casdm1 = cp.einsum('r,rpq->pq', w_d, casdm1)
     jkcaa = cp.einsum('r,rpq->pq', w_d, jkcaa)
-    casdm1_h = cp.asnumpy(casdm1)
 
     h1cas_0 = cp.asnumpy(h1e_mo[ncore:nocc, ncore:nocc]
                          + vhf_c[ncore:nocc, ncore:nocc])

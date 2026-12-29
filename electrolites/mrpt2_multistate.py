@@ -324,7 +324,7 @@ class MSCASPT2(_MultiState):
             dms = [ca @ fci.direct_spin1.make_rdm1(c, n, nelec) @ ca.T
                    for c in cis]
             pts = [self._single(C.CASPT2, ci=c, fock_dm_ao=sum(
-                w[k, l] * dms[l] for l in range(m)))
+                w[k, j] * dms[j] for j in range(m)))
                 for k, c in enumerate(cis)]
         elif self.xms:
             dm_ao, cis, h0 = self._rotate(cis, e_cas)
