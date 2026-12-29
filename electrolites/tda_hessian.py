@@ -2,10 +2,13 @@
 from numbers import Integral, Real
 
 import numpy as np
+from pyscf import ao2mo, lib, scf, tdscf
+from pyscf.dft.gen_grid import BLKSIZE
 
 from . import _td_response, _tda_integrals, triplet_grad
 from ._nuclear_response import _origin
 from ._population import array_module
+from .soc_td import _action_ab
 
 __all__ = ['analyze', 'kernel', 'gradient']
 
@@ -17,6 +20,23 @@ def _product(a, b):
 
 def _change(t, d):
     return t @ d+d @ t.transpose(0, 2, 1)
+
+
+def _bounded_response(mf, action):
+    """Limit simultaneous native J/K reductions for uncached SCF integrals."""
+    # Without the SCF cache each input can require two thread-local J/K
+    # buffers. The native allocator may back them with large pages.
+    limit = 16 if mf._eri is None else 32
+
+    def apply(batch):
+        if len(batch) <= limit:
+            return action(batch)
+        result = np.empty_like(batch)
+        for i, j in lib.prange(0, len(batch), limit):
+            result[i:j] = action(batch[i:j])
+        return result
+
+    return apply
 
 
 def _potential(mf, p, exchange, singlet=None):
@@ -32,20 +52,49 @@ def _potential(mf, p, exchange, singlet=None):
     return out
 
 
-def _orbitals(mf, o, v, eo, ev, s1, f1, solvent=None):
+def _rhf_matrices(td, o, v, gap):
+    """Reuse the standard RHF eightfold ERI cache for both response matrices."""
+    mf = td._scf
+    eri = mf._eri
+    n = len(o)
+    npair = n*(n+1)//2
+    if (type(td) is not tdscf.rhf.TDA or type(mf) is not scf.hf.RHF
+            or {'gen_vind', 'gen_response'} & vars(td).keys()
+            or {'gen_response', 'get_j', 'get_k', 'get_jk'} & vars(mf).keys()
+            or not isinstance(eri, np.ndarray) or eri.shape != (npair*(npair+1)//2,)
+            or eri.dtype != np.float64 or not eri.flags.c_contiguous):
+        return None, None
+    # A is indexed by (ia,jb) and the orbital Hessian by (ai,bj).
+    # Limit the number of half-transformed AO pairs at each step.
+    no, nv = o.shape[1], v.shape[1]
+    a = np.diag(gap.T.ravel())
+    cp = np.diag(gap.ravel())
+    for i, j in lib.prange(0, no, max(1, 128//max(no, nv))):
+        c = o[:, i:j]
+        ov = ao2mo.incore.general(eri, (c, v, o, v), compact=False).reshape(j-i, nv, no, nv)
+        oo = ao2mo.incore.general(eri, (c, o, v, v), compact=False).reshape(j-i, no, nv, nv)
+        exchange = oo.transpose(0, 2, 1, 3)
+        a.reshape(no, nv, no, nv)[i:j] += 2*td.singlet*ov-exchange
+        charge = 4*ov-exchange-ov.transpose(0, 3, 2, 1)
+        cp.reshape(nv, no, nv, no)[:, i:j] += charge.transpose(1, 0, 3, 2)
+    return cp, a
+
+
+def _orbitals(mf, o, v, eo, ev, s1, f1, solvent=None, a=None):
     """Solve all CP-SCF right hand sides in a parallel occupied/virtual gauge."""
-    response = _td_response._charge_response(mf, solvent)
+    response = _bounded_response(mf, _td_response._charge_response(mf, solvent))
     o1 = -.5*o @ (o.T @ s1 @ o)
     vo = v.T @ s1 @ o
     f = f1 + response(2*(o1 @ o.T+o @ o1.transpose(0, 2, 1)))
     rhs = v.T @ f @ o-vo*eo
     n = vo.shape[1]*vo.shape[2]
-    a = np.diag((ev[:, None]-eo).ravel())
-    for start in range(0, n, 32):
-        b = slice(start, min(start+32, n))
-        i = np.arange(n)[b]
-        z = v[:, i//len(eo)].T[:, :, None]*o[:, i % len(eo)].T[:, None, :]
-        a[b] += (v.T @ response(2*(z+z.transpose(0, 2, 1))) @ o).reshape(len(i), n)
+    if a is None:
+        a = np.diag((ev[:, None]-eo).ravel())
+        for start in range(0, n, 32):
+            b = slice(start, min(start+32, n))
+            i = np.arange(n)[b]
+            z = v[:, i//len(eo)].T[:, :, None]*o[:, i % len(eo)].T[:, None, :]
+            a[b] += (v.T @ response(2*(z+z.transpose(0, 2, 1))) @ o).reshape(len(i), n)
     u = np.linalg.solve(a.T, -rhs.reshape(-1, n).T).T.reshape(vo.shape)
     o1 += v @ u
     v1 = -.5*v @ (v.T @ s1 @ v)-o @ (vo+u).transpose(0, 2, 1)
@@ -54,11 +103,15 @@ def _orbitals(mf, o, v, eo, ev, s1, f1, solvent=None):
     return o1, v1, f1, float(error)
 
 
-def _excitation(td, energy, x, rhs, min_gap, root_tol):
+def _excitation(td, energy, x, rhs, min_gap, root_tol, a=None):
     """Reduced resolvent in the complete TDA space, including unsolved roots."""
     rhs = rhs.transpose(0, 2, 1).reshape(len(rhs), -1)
     x = x.T.ravel()
-    a = td.gen_vind()[0](np.eye(x.size)).reshape(x.size, x.size)
+    # Form the exact response in batches. A full identity action also
+    # materializes one AO transition density per occupied-virtual pair.
+    if a is None:
+        action = _bounded_response(td._scf, td.gen_vind()[0])
+        a, _ = _action_ab(action, x.size, True, np)
     if not np.allclose(a, a.T, rtol=0., atol=1e-8):
         raise ValueError('a real symmetric TDA operator is required')
     e, u = np.linalg.eigh(.5*(a+a.T))
@@ -99,6 +152,43 @@ def _stationary(mf, r, p, singlet, t, explicit):
     return h, tp, p1+tq
 
 
+def _workspace(mf, pairs, kind, block_size, second):
+    """Estimate incremental workspace in decimal MB, excluding the input SCF."""
+    mol = mf.mol
+    n, m = mol.nao, 3*mol.natm
+    # Adjoint Krylov basis and AO densities shared with the gradient.
+    words = 80*pairs+40*n*n
+    if second:
+        # Cartesian AO derivatives, response matrices and eigensolver work.
+        words += 32*m*n*n+6*pairs*pairs
+        # The direct ERI pass and batched response actions run separately.
+        # At most 11 density contractions, each with nine Cartesian outputs,
+        # plus per-thread reductions and a shell quartet integral buffer.
+        threads = lib.num_threads()
+        shell = int(np.diff(mol.ao_loc_nr()).max())
+        direct = 11*9*(1+threads)*n*n+9*threads*shell**4
+        transform = 0 if kind else max(128, n)*(n*(n+1)//2+ao2mo.incore.BLOCK)
+        words += max(direct, transform, 6*min(32, pairs)*n*n)
+    if mf._eri is None and (mol.incore_anyway or mf._is_mem_enough()):
+        # PySCF may build its optional eightfold packed *undifferentiated*
+        # ERI cache on the first J/K call if the input did not have one.
+        npair = n*(n+1)//2
+        words += npair*(npair+1)//2
+    if kind:
+        nvar = {'LDA': 1, 'GGA': 4, 'MGGA': 5}[kind]
+        # The polarized LXC transform carries four spin-component indices.
+        derivatives = 2*(2*nvar)**(4 if second else 3)+2*(2*nvar)**2
+        # The Becke denominator, numerator and product carry Cartesian
+        # Hessians, while individual pair switches touch at most nine axes.
+        words += block_size*(24*m*n+(8 if second else 3)*m*m+derivatives+800)
+        # The SCF response generator caches rho, Vxc and Fxc over the
+        # supplied grid. Include an AO evaluation batch as well.
+        points = np.size(mf.grids.weights)
+        words += points*(4*nvar+4*nvar*nvar)
+        words += min(points, 1200*BLKSIZE)*n*(2 if kind == 'LDA' else 5)
+    return 8.e-6*words
+
+
 def _prepare(td, state, block_size, root_tol, max_memory, *, second):
     mf = td._scf
     if max_memory is None:
@@ -121,16 +211,10 @@ def _prepare(td, state, block_size, root_tol, max_memory, *, second):
     if getattr(td, 'wfnsym', None) is not None:
         raise NotImplementedError('use the full TDA space without a symmetry filter')
     mol = mf.mol
-    n, m = mol.nao, 3*mol.natm
-    if len(occ) != n:
+    if len(occ) != mol.nao:
         raise NotImplementedError('requires a complete orbital basis')
     kind, _ = _td_response._functional(mf)
-    work = 8.e-6*(14*n**4+32*m*n*n) if second else 0.
-    if kind:
-        # The polarized LXC transform carries four spin-component indices.
-        nvar = {'LDA': 1, 'GGA': 4, 'MGGA': 5}[kind]
-        derivatives = 2*(2*nvar)**(4 if second else 3)+2*(2*nvar)**2
-        work += 8.e-6*block_size*(24*m*n+3*m*m+derivatives+800)
+    work = _workspace(mf, plus.size, kind, block_size, second)
     if solvent is not None:
         work += solvent.workspace(second)
     if work > max_memory:
@@ -139,7 +223,7 @@ def _prepare(td, state, block_size, root_tol, max_memory, *, second):
         from . import _tda_grid
         _tda_grid.check(mf)
     c = mf.mo_coeff
-    if not np.allclose(c.T @ mf.get_ovlp() @ c, np.eye(n), rtol=0., atol=1e-8):
+    if not np.allclose(c.T @ mf.get_ovlp() @ c, np.eye(mol.nao), rtol=0., atol=1e-8):
         raise ValueError('nonorthonormal reference orbitals')
     if solvent is not None:
         solvent.build()
@@ -166,7 +250,7 @@ def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_m
     """Total energy, gradient and Cartesian Hessian for one excited state.
 
     The one-based root must be isolated in its spin block. min_gap and
-    root_tol are in Hartree. max_memory (MB) bounds the estimated dense
+    root_tol are in Hartree. max_memory (MB) bounds the estimated incremental
     workspace, defaulting to the reference setting. Vacuum and linear
     response C-PCM support erf range-separated hybrids and tau-dependent
     meta-GGAs. See docs/M3_TDA_HESSIAN.md and docs/M3_TDA_HESSIAN_XC.md.
@@ -191,7 +275,9 @@ def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_m
             f1 += _tda_grid.first(mf, kind, r.ground, block_size)
         if solvent is not None:
             f1 += solvent.fock1()
-        o1, v1, f1, cp = _orbitals(mf, o, v, eo, ev, s1, f1, solvent)
+        charge, operator = _rhf_matrices(td, o, v, ev[:, None]-eo)
+        o1, v1, f1, cp = _orbitals(mf, o, v, eo, ev, s1, f1, solvent, charge)
+        del charge
         t = (o1 @ o.T+v1 @ v.T) @ s
         h, trans, trans1 = _stationary(mf, r, p, td.singlet, t, explicit)
         if kind:
@@ -209,7 +295,7 @@ def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_m
         foo = o.T @ f1 @ o - .5*(eo[:, None]+eo)*(o.T @ s1 @ o)
         fvv = v.T @ f1 @ v - .5*(ev[:, None]+ev)*(v.T @ s1 @ v)
         rhs = fvv @ x-x @ foo+v.T @ trans1 @ o+v.T @ trans @ o1+v1.transpose(0, 2, 1) @ trans @ o
-        response, gap, cptd = _excitation(td, energy, x, rhs, min_gap, root_tol)
+        response, gap, cptd = _excitation(td, energy, x, rhs, min_gap, root_tol, operator)
     h += response
     asymmetry = float(abs(h-h.T).max())
     if not np.isfinite(h).all() or not np.isfinite(cp+cptd) or max(cp, cptd, asymmetry) > 1e-7:
