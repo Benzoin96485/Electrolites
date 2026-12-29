@@ -7,10 +7,10 @@
 ``Cavity`` rebuilds the default Gaussian van der Waals surface of ORCA and uses
 its potential of point charges, so solvated energies can be compared directly.
 """
+import argparse
 import json
 import pathlib
 import re
-import sys
 
 import numpy as np
 from pyscf import dft, gto, scf
@@ -100,7 +100,7 @@ def inputs(path):
                                                      for a, i, x, y, z in DIMER) + '*\n')
     for name, text in jobs.items():
         d = pathlib.Path(path)/name
-        d.mkdir(parents=True, exist_ok=True)
+        d.mkdir(parents=True, exist_ok=False)
         (d/'calc.inp').write_text(text)
 
 
@@ -115,20 +115,31 @@ def collect(path):
             print('skipped', d.name)
             continue
 
-        def last(pattern, default=None):
-            found = re.findall(pattern+r'\s*[.:]*\s*(-?\d+\.\d+)', text)
-            return float(found[-1]) if found else default
+        number = r'[+-]?\d+\.\d+(?:[Ee][+-]?\d+)?'
+
+        def last(pattern):
+            found = re.findall(pattern+r'\s*[.:]*\s*('+number+r')', text)
+            if not found:
+                raise ValueError(f'{d.name}: missing {pattern}')
+            return float(found[-1])
         if d.name.startswith('eda'):
             out[d.name] = {k: last(v) for k, v in TERMS.items()}
             continue
         r = {'e_tot': last('FINAL SINGLE POINT ENERGY')}
-        if (d/'calc.engrad').exists():
-            g = (d/'calc.engrad').read_text().split('gradient in Eh/bohr')[1].split('atomic')[0]
-            r['gradient'] = [float(x) for x in re.findall(r'-?\d+\.\d+', g)]
+        mol, key, _ = d.name.split('_')
+        if 'EnGrad' in METHODS[key][0]:
+            file = d/'calc.engrad'
+            text = file.read_text() if file.exists() else ''
+            g = text.partition('gradient in Eh/bohr')[2].split('atomic')[0]
+            r['gradient'] = [float(x) for x in re.findall(number, g)]
+            if len(r['gradient']) != 3*len(GEOMETRY[mol][1].splitlines()):
+                raise ValueError(f'{d.name}: missing or incomplete gradient')
         out[d.name] = r
     if set(out) != names | {'eda_HF', 'eda_PBE'}:
         raise ValueError('incomplete reference set')
-    pathlib.Path(path, DATA.name).write_text(json.dumps(out, indent=1)+'\n')
+    payload = json.dumps(out, indent=1, allow_nan=False)+'\n'
+    with pathlib.Path(path, DATA.name).open('x') as stream:
+        stream.write(payload)
 
 
 # ------------------------------------------------------------ comparison
@@ -203,7 +214,14 @@ def main():
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[1] in ('--inputs', '--collect'):
-        (inputs if sys.argv[1] == '--inputs' else collect)(sys.argv[2])
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--inputs', type=pathlib.Path, metavar='DIR', help='write new ORCA inputs')
+    mode.add_argument('--collect', type=pathlib.Path, metavar='DIR', help='parse the ORCA outputs')
+    args = parser.parse_args()
+    if args.inputs:
+        inputs(args.inputs)
+    elif args.collect:
+        collect(args.collect)
     else:
         main()
