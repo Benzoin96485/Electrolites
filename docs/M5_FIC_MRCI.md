@@ -110,6 +110,19 @@ The ORCA runs used `D3TPre 0` and `D4TPre 0`. The comparison takes the
 orbitals of ORCA. Independently converged CASSCF orbitals changed the
 energies by about 1e-8 Eh, since the energy is linear in an orbital error.
 
+### Exactly decoupled reference
+
+The historical iteration normalized a zero first search vector when the
+external space was nonempty and all couplings vanished. The solver now
+returns the exact zero-amplitude solution in that case. The check uses
+componentwise equality to zero, independent of the residual tolerance.
+`test_exact_zero_coupling` uses H CASCI(1,1) with one s and one p shell
+(Gaussian exponents 1 and 0.5). Parity makes all three external couplings
+zero. Rotating the reference into a p orbital by $`10^{-8}`$ radians gives
+a coupling of about 5.94e-9 Eh, below the default convergence tolerance.
+Both CPU and GPU retain the analytic correlation energy
+$`-(h_{pp}-h_{ss})\sin^2\theta=-5.93516\times10^{-17}`$ Eh.
+
 ### AQCC coefficient in the ORCA manual
 
 The fraction displayed after Eq. (3.163) in the
@@ -172,6 +185,8 @@ direction as for HF. The cause is open. $`D_0`$ of N₂ was not computed.
 
 ## Limits
 
+- ACPF requires at least one correlated electron and AQCC at least two
+  for the denominators in Table III to be defined.
 - `nfrozen` freezes the first orbitals of the reference. If active orbitals are doubly occupied,
   the CASSCF energy does not fix the rotation between them and the core. The 1s orbital can then be mixed
   with a valence orbital. For HF at 10 Å this raised the energy by 53 mEh. Separate
