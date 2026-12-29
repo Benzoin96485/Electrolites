@@ -8,7 +8,7 @@ from pyscf import gto, scf
 
 from electrolites import _eom_ccsd2_left as paired
 from electrolites.eom_ccsd2 import EOMCCSD2, PairedRoots, Roots
-from test_eom_ccsd2_left import SECTORS, AUX, explicit_h4, hydrogen, reference
+from benchmarks.eom_ccsd2_h4 import SECTORS, AUX, explicit_h4, hydrogen, reference
 
 cp = pytest.importorskip('cupy')
 try:

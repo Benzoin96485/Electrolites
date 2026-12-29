@@ -205,7 +205,7 @@ auxiliary bases against the corresponding host calculation.
 
 ### Determinant check
 
-[The H₄ test](../tests/test_eom_ccsd2_left.py) builds the Hamiltonian
+[The H₄ reference](../benchmarks/eom_ccsd2_h4.py) builds the Hamiltonian
 from one- and two-electron MO integrals and fermion operators on all
 256 bit strings of eight spin orbitals. It constructs the MP2 doubles
 directly. In this space $T_2^3=0$, so $e^{\pm T_2}=1\pm T_2+T_2^2/2$
