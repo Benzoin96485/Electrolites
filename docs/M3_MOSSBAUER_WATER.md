@@ -69,6 +69,60 @@ We make no artificial adjustment to obtain a common count.
   regression closest to the printed Table 1 result. See the
   [two-geometry check](#duplicate-entries-at-two-geometries) below.
 
+## Can the printed precision explain the fit differences?
+
+The [rounding check](../benchmarks/mossbauer_loo.py) tests unweighted
+least squares with an intercept, the tabulated compounds, and fixed
+centers $C$. We read the negative coefficient as the slope. This
+reverses the printed labels on the last two tables of S58 and on S59–60.
+Each printed density, shift and coefficient can vary by half a unit of
+its **last displayed decimal place**. For example, the interval for a
+shift printed as `0.9` is [0.85, 0.95] mm/s. Even `0` is allowed to vary
+by 0.5 mm/s. Entries with no measured shift are absent from the fit.
+
+Write $x=\rho-C$ and let $y$ denote the measured shift. If $D$ is
+the set of retained samples, both normal equations require
+
+$$
+T_D(g)=\frac{1}{|D|}\sum_{k\in D}g(x_k)\left(y_k-\alpha_D x_k-\beta_D\right)=0
+$$
+
+with $g=1$ and $g(x)=x-p$. Any fixed $p$ works. We choose the mean of
+all printed $x$ in the original series. For S60 the check subtracts two
+such equations, taking account of the **same** uncertain rows in both
+fits. Thus experimental values for shared samples cancel exactly. For
+fixed data the difference is affine in the printed coefficients and
+its extrema occur at corners of their intervals. At each corner the
+sites are independent. Maximize and minimize each site's contribution at
+both endpoints of $y$ and at both endpoints and any interior extremum of
+the quadratic in $x$. The calculations use rational arithmetic until the
+[archive](../benchmarks/data/mossbauer_loo.json) is written. Excluding
+zero rules out this rounding model. Containing zero is inconclusive,
+since the two equations need not be satisfied by the same inputs.
+
+* **S58.** The $g=1$ test excludes four of nine nonrelativistic rows.
+  For CP(PPP) and def2-TZVPP ligands the mean residual ranges in mm/s
+  are [4.833, 4.929] for BP86, [0.399, 0.489] for TPSS and
+  [1.570, 1.671] for B2PLYP. For BP86 with the recontracted basis
+  the range is [−0.470, −0.329]. The second ZORA table on S58 has no
+  unambiguous matching subset and is outside this test.
+* **S59.** All 15 means for BP86 geometries are compatible with zero
+  after the coefficient order change.
+* **S60.** Nine of the 15 pairs exclude zero in at least one test.
+  The comparison of the omissions `fe3poro2` and `fe4mac` fails in all
+  five series. For example, with B3LYP5/CP(PPP) the difference of the
+  two $g=x-p$ equations lies in [−0.0092244, −0.0023001] mm/s × bohr⁻³.
+  Here the equation for `fe3poro2` is taken first.
+
+As a diagnostic we tried every Fe(IV) label as the last omission while
+keeping the other two labels fixed. Only `fe4poro` survives comparison
+with both in B3LYP5/CP(PPP), TPSSh/CP(PPP) and TPSSh/ZORA. No Fe(IV)
+choice survives for TPSS/TZVP or B3LYP5/ZORA. The latter uses a
+suspect series on S43. These observations cannot identify which
+compounds, weights or unrounded data the authors used. We retain
+the labels and compute the deletion statistics directly from the
+declared training sample.
+
 ## Transfer to current solvent models
 
 `mb.romelt_water(mf)` wraps an unconverged SCF object in the
@@ -251,6 +305,7 @@ Only PDF extraction requires `pypdf`.
 ```bash
 python -m benchmarks.mossbauer_water
 python -m benchmarks.mossbauer_literature "$ARTICLE" "$SI"
+python -m benchmarks.mossbauer_loo --si "$SI"
 d=$(mktemp -d "$SCRATCH/fe57.XXXXXX")
 python -m benchmarks.mossbauer_si_checks --si "$SI"
 python -m benchmarks.mossbauer_si_checks --si "$SI" --run-orca "$d/si" --output "$d/si.json"

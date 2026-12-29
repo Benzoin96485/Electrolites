@@ -157,9 +157,11 @@ The code consistently fits the individual measurements.
 | fe3poro2 | −0.366909 | 2.858896 | 2.858, −0.367 |
 | fe4mac | −0.366125 | 2.852126 | 2.874, −0.370 |
 
-Rounding or a different choice of points may account for some discrepancies.
-The original unrounded regression inputs are unavailable. The tests
-independently solve every deletion in a weighted data set.
+The [interval calculation](M3_MOSSBAUER_WATER.md#can-the-printed-precision-explain-the-fit-differences)
+rules out rounding alone for nine of 15 pairs of S60 deletions under
+unweighted least squares on the tabulated samples. The underlying
+unrounded inputs are unavailable. The tests also independently solve
+every deletion in a weighted data set.
 
 ### Fit local standards
 
