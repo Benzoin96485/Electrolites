@@ -2,7 +2,9 @@
 
 The [roadmap](Electrolites_Next_Development_Plan.md) entries A13, I11 and I12
 share the same dipole and quadrupole operators. Use
-[atomic_response](M3_ATOMIC_RESPONSE.md) for static atomic partitions.
+[atomic_response](M3_ATOMIC_RESPONSE.md) for fixed-weight atomic partitions
+and [velocity response](M3_VELOCITY_RESPONSE.md) for momentum, modified
+velocity and mixed length–velocity tensors at all three frequency types.
 
 ## Usage and scope
 
@@ -22,6 +24,8 @@ moments = mp.moments(field)
 static = mp.polarizability(mf, origin=origin)
 real = mp.polarizability(mf, .04, origin=origin)
 imag = mp.polarizability(mf, .08j, origin=origin)
+gauges = mp.polarizability(mf, .04, velocity=True, origin=origin)
+v = mp.velocity_polarizability(mf, .08j, origin=origin)
 beta = mp.hyperpolarizability(mf, origin=origin)
 ```
 
@@ -77,8 +81,11 @@ The real symmetric and antisymmetric density changes share one
 `gen_response(hermi=0)` call per matrix application. Static length response
 uses only A+B. The static `velocity` block is ORCA's momentum response
 2 f pᵀ(A−B)⁻¹p, with the factor i removed from the momentum integrals,
-f = 2 for a restricted reference and 1 per unrestricted spin. It is a
-separate observable. Set `velocity=False` to skip it.
+f = 2 for a doubly occupied restricted reference and 1 per unrestricted
+spin or single electron. The default returns this block only at zero.
+Use `velocity=True` to request the complete velocity response at any
+frequency, or `velocity=False` to omit it. The one-electron HF case uses
+the projected core Hamiltonian with no induced two-electron potential.
 
 The solver bounds small denominators in the preconditioner only, refines
 unresolved perturbations separately and checks the original equations.
