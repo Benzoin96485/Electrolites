@@ -1,0 +1,169 @@
+{
+  "basis": "def2-svp",
+  "auxiliary": "def2-svp-ri",
+  "pyscf": "2.13.0",
+  "numpy": "2.3.5",
+  "threads": 3,
+  "rows": {
+    "ip_IP_alpha": {
+      "reference": -55.67869075409,
+      "retained": 328,
+      "full": 358,
+      "energy": [
+        0.4386867338,
+        0.4434232384
+      ],
+      "residual": [
+        1.3e-09,
+        0.0380045013
+      ],
+      "projected": 1.28321e-09,
+      "orca_direct_delta": [
+        0.0018077338,
+        -0.0040037616
+      ],
+      "energy_error": 8.10104e-11,
+      "residual_error": 1.28321e-09
+    },
+    "ip_IP_beta": {
+      "reference": -55.67869075409,
+      "retained": 276,
+      "full": 291,
+      "energy": [
+        0.4123757623,
+        0.612114711
+      ],
+      "residual": [
+        1e-10,
+        1.5e-09
+      ],
+      "projected": 1.47912e-09,
+      "orca_direct_delta": [
+        0.0007327623,
+        0.000906711
+      ],
+      "energy_error": 6.33217e-11,
+      "residual_error": 1.47912e-09
+    },
+    "ea_EA_alpha": {
+      "reference": -55.67732896451,
+      "retained": 1063,
+      "full": 1843,
+      "energy": [
+        0.164760954,
+        0.2440244809
+      ],
+      "residual": [
+        0.1086893623,
+        0.1104488959
+      ],
+      "projected": 1.59887e-10,
+      "energy_error": 4.05303e-11,
+      "residual_error": 1.3395e-10
+    },
+    "ea_EA_beta": {
+      "reference": -55.67732896451,
+      "retained": 1241,
+      "full": 2110,
+      "energy": [
+        0.0507129785,
+        0.1737879276
+      ],
+      "residual": [
+        0.1236358507,
+        0.1092406094
+      ],
+      "projected": 2.95028e-11,
+      "energy_error": 4.27594e-11,
+      "residual_error": 2.68786e-10
+    },
+    "limit_IP_alpha": {
+      "reference": -55.67879677993,
+      "retained": 358,
+      "full": 358,
+      "energy": [
+        0.4387835636,
+        0.4428329286
+      ],
+      "residual": [
+        1.3e-09,
+        2e-10
+      ],
+      "projected": 1.28993e-09,
+      "orca_direct_delta": [
+        0.0018995636,
+        -0.0045960714
+      ],
+      "energy_error": 7.0172e-11,
+      "residual_error": 1.28993e-09
+    },
+    "limit_IP_beta": {
+      "reference": -55.67879677993,
+      "retained": 291,
+      "full": 291,
+      "energy": [
+        0.4124112351,
+        0.6121799747
+      ],
+      "residual": [
+        1e-10,
+        1.5e-09
+      ],
+      "projected": 1.47425e-09,
+      "orca_direct_delta": [
+        0.0007642351,
+        0.0009709747
+      ],
+      "energy_error": 7.72474e-11,
+      "residual_error": 1.47425e-09
+    },
+    "limit_EA_alpha": {
+      "reference": -55.67879677993,
+      "retained": 1843,
+      "full": 1843,
+      "energy": [
+        0.1616874779,
+        0.2393993048
+      ],
+      "residual": [
+        0.0,
+        0.0
+      ],
+      "projected": 2.30151e-11,
+      "orca_RIunfiltered_delta": [
+        1.4779e-06,
+        4.3048e-06
+      ],
+      "orca_BTzero_delta": [
+        1.14779e-05,
+        1.43048e-05
+      ],
+      "energy_error": 3.0779e-11,
+      "residual_error": 8.16892e-11
+    },
+    "limit_EA_beta": {
+      "reference": -55.67879677993,
+      "retained": 2110,
+      "full": 2110,
+      "energy": [
+        0.0456641626,
+        0.1699021346
+      ],
+      "residual": [
+        0.0,
+        1.7e-09
+      ],
+      "projected": 1.73204e-09,
+      "orca_RIunfiltered_delta": [
+        -7.18374e-05,
+        -8.8654e-06
+      ],
+      "orca_BTzero_delta": [
+        -8.68374e-05,
+        -3.48654e-05
+      ],
+      "energy_error": 1.05032e-10,
+      "residual_error": 1.73204e-09
+    }
+  }
+}

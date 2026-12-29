@@ -1,0 +1,889 @@
+{
+  "basis": "def2-svp",
+  "auxiliary": "def2-svp-ri",
+  "pyscf": "2.13.0",
+  "numpy": "2.3.5",
+  "threads": 3,
+  "rows": [
+    {
+      "waters": 0,
+      "sector": "IP",
+      "spin": "alpha",
+      "nocc": [
+        4,
+        3
+      ],
+      "nvir": [
+        19,
+        20
+      ],
+      "retained": 213,
+      "strong": 16,
+      "full": 358,
+      "reference": -55.67753426187,
+      "auxiliary": 76,
+      "pyscf_error": 9.85878e-14,
+      "energy": [
+        0.4386860268,
+        0.4460739661
+      ],
+      "projected_residual": 2.08745e-10,
+      "full_residual": [
+        0.0387773263,
+        0.100490402
+      ],
+      "back_transform": {
+        "setup_s": 0.32979,
+        "setup_peak": 7532406,
+        "setup_retained": 6976798,
+        "peak_with_actions": 7532406,
+        "left_right_s": 0.000827,
+        "action": 395420,
+        "amplitudes": 112576,
+        "ao_eri": 361200,
+        "solve_and_check_s": 0.09916
+      },
+      "projected": {
+        "setup_s": 0.32833,
+        "setup_peak": 6433699,
+        "setup_retained": 5877891,
+        "peak_with_actions": 6433699,
+        "left_right_s": 0.00082,
+        "action": 395420,
+        "amplitudes": 23880,
+        "ao_eri": 0,
+        "frames": 37368,
+        "action_error": 5.68434e-14,
+        "diagonal_error": 2.26485e-14,
+        "solve_and_check_s": 0.11819,
+        "energy_error": 2.10942e-15,
+        "residual_error": 3.91354e-15
+      },
+      "direct": {
+        "setup_s": 0.16554,
+        "setup_peak": 5643864,
+        "setup_retained": 5470025,
+        "peak_with_actions": 5789881,
+        "left_right_s": 0.089222,
+        "action": 1704,
+        "amplitudes": 23880,
+        "ao_eri": 0,
+        "frames": 37368,
+        "action_error": 5.15143e-14,
+        "diagonal_error": 2.35367e-14
+      },
+      "boys": {
+        "scaled_curvature": 0.7290859327264476,
+        "mode_curvature": 4.3366844926453485,
+        "residual": 1.1102230246251565e-16,
+        "stationary_residual": 1.1102230246251565e-16
+      }
+    },
+    {
+      "waters": 0,
+      "sector": "IP",
+      "spin": "beta",
+      "nocc": [
+        4,
+        3
+      ],
+      "nvir": [
+        19,
+        20
+      ],
+      "retained": 177,
+      "strong": 16,
+      "full": 291,
+      "reference": -55.67753426187,
+      "auxiliary": 76,
+      "pyscf_error": 7.99361e-14,
+      "energy": [
+        0.4124594256,
+        0.6120755383
+      ],
+      "projected_residual": 2.60809e-10,
+      "full_residual": [
+        0.0407293463,
+        0.0395630251
+      ],
+      "back_transform": {
+        "setup_s": 0.26986,
+        "setup_peak": 7299911,
+        "setup_retained": 6878999,
+        "peak_with_actions": 7299911,
+        "left_right_s": 0.000678,
+        "action": 308260,
+        "amplitudes": 112576,
+        "ao_eri": 361200,
+        "solve_and_check_s": 0.0848
+      },
+      "projected": {
+        "setup_s": 0.33438,
+        "setup_peak": 6206411,
+        "setup_retained": 5785451,
+        "peak_with_actions": 6206411,
+        "left_right_s": 0.000656,
+        "action": 308260,
+        "amplitudes": 23880,
+        "ao_eri": 0,
+        "frames": 37368,
+        "action_error": 1.82077e-14,
+        "diagonal_error": 8.43769e-15,
+        "solve_and_check_s": 0.08716,
+        "energy_error": 2.66454e-15,
+        "residual_error": 4.51722e-15
+      },
+      "direct": {
+        "setup_s": 0.12391,
+        "setup_peak": 5641690,
+        "setup_retained": 5467555,
+        "peak_with_actions": 5778901,
+        "left_right_s": 0.072287,
+        "action": 1416,
+        "amplitudes": 23880,
+        "ao_eri": 0,
+        "frames": 37368,
+        "action_error": 1.82077e-14,
+        "diagonal_error": 8.21565e-15
+      },
+      "boys": {
+        "scaled_curvature": 0.7290859327264476,
+        "mode_curvature": 4.3366844926453485,
+        "residual": 1.1102230246251565e-16,
+        "stationary_residual": 1.1102230246251565e-16
+      }
+    },
+    {
+      "waters": 0,
+      "sector": "EA",
+      "spin": "alpha",
+      "nocc": [
+        4,
+        3
+      ],
+      "nvir": [
+        19,
+        20
+      ],
+      "retained": 831,
+      "strong": 16,
+      "full": 1843,
+      "reference": -55.67753426187,
+      "auxiliary": 76,
+      "pyscf_error": 8.52651e-14,
+      "energy": [
+        0.1654089587,
+        0.2440008458
+      ],
+      "projected_residual": 5.77674e-11,
+      "full_residual": [
+        0.1044713053,
+        0.1111222662
+      ],
+      "back_transform": {
+        "setup_s": 0.18931,
+        "setup_peak": 8856689,
+        "setup_retained": 8247113,
+        "peak_with_actions": 8856689,
+        "left_right_s": 0.005434,
+        "action": 1657904,
+        "amplitudes": 112576,
+        "ao_eri": 361200,
+        "solve_and_check_s": 0.141
+      },
+      "projected": {
+        "setup_s": 0.23379,
+        "setup_peak": 7763249,
+        "setup_retained": 7153593,
+        "peak_with_actions": 7763249,
+        "left_right_s": 0.005138,
+        "action": 1657904,
+        "amplitudes": 23880,
+        "ao_eri": 0,
+        "frames": 37368,
+        "action_error": 6.75016e-14,
+        "diagonal_error": 3.41949e-14,
+        "solve_and_check_s": 0.15022,
+        "energy_error": 7.27196e-15,
+        "residual_error": 8.60423e-16
+      },
+      "direct": {
+        "setup_s": 0.19479,
+        "setup_peak": 5742736,
+        "setup_retained": 5473208,
+        "peak_with_actions": 6253736,
+        "left_right_s": 0.063667,
+        "action": 6648,
+        "amplitudes": 23880,
+        "ao_eri": 0,
+        "frames": 37368,
+        "action_error": 6.70575e-14,
+        "diagonal_error": 3.41949e-14
+      },
+      "boys": {
+        "scaled_curvature": 0.7290859327264476,
+        "mode_curvature": 4.3366844926453485,
+        "residual": 1.1102230246251565e-16,
+        "stationary_residual": 1.1102230246251565e-16
+      }
+    },
+    {
+      "waters": 0,
+      "sector": "EA",
+      "spin": "beta",
+      "nocc": [
+        4,
+        3
+      ],
+      "nvir": [
+        19,
+        20
+      ],
+      "retained": 1004,
+      "strong": 16,
+      "full": 2110,
+      "reference": -55.67753426187,
+      "auxiliary": 76,
+      "pyscf_error": 1.52767e-13,
+      "energy": [
+        0.050120293,
+        0.1747096726
+      ],
+      "projected_residual": 1.87738e-10,
+      "full_residual": [
+        0.1152829309,
+        0.1087152731
+      ],
+      "back_transform": {
+        "setup_s": 0.23492,
+        "setup_peak": 9283068,
+        "setup_retained": 8556564,
+        "peak_with_actions": 9283068,
+        "left_right_s": 0.005124,
+        "action": 1967584,
+        "amplitudes": 112576,
+        "ao_eri": 361200,
+        "solve_and_check_s": 0.14461
+      },
+      "projected": {
+        "setup_s": 0.2503,
+        "setup_peak": 8188925,
+        "setup_retained": 7462389,
+        "peak_with_actions": 8188925,
+        "left_right_s": 0.004595,
+        "action": 1967584,
+        "amplitudes": 23880,
+        "ao_eri": 0,
+        "frames": 37368,
+        "action_error": 7.54952e-14,
+        "diagonal_error": 2.29816e-14,
+        "solve_and_check_s": 0.17146,
+        "energy_error": 5.52336e-15,
+        "residual_error": 7.63278e-16
+      },
+      "direct": {
+        "setup_s": 0.2626,
+        "setup_peak": 5808676,
+        "setup_retained": 5474116,
+        "peak_with_actions": 6313097,
+        "left_right_s": 0.057009,
+        "action": 8032,
+        "amplitudes": 23880,
+        "ao_eri": 0,
+        "frames": 37368,
+        "action_error": 7.50511e-14,
+        "diagonal_error": 2.29816e-14
+      },
+      "boys": {
+        "scaled_curvature": 0.7290859327264476,
+        "mode_curvature": 4.3366844926453485,
+        "residual": 1.1102230246251565e-16,
+        "stationary_residual": 1.1102230246251565e-16
+      }
+    },
+    {
+      "waters": 1,
+      "sector": "IP",
+      "spin": "alpha",
+      "nocc": [
+        8,
+        7
+      ],
+      "nvir": [
+        38,
+        39
+      ],
+      "retained": 489,
+      "strong": 32,
+      "full": 3256,
+      "reference": -131.84501751769,
+      "auxiliary": 152,
+      "energy": [
+        0.4192251572,
+        0.4330251419
+      ],
+      "projected_residual": 1.12455e-10,
+      "full_residual": [
+        0.1124107382,
+        0.0654345759
+      ],
+      "back_transform": {
+        "setup_s": 0.7278,
+        "setup_peak": 30593222,
+        "setup_retained": 29202718,
+        "peak_with_actions": 30593222,
+        "left_right_s": 0.001818,
+        "action": 1229004,
+        "amplitudes": 2004112,
+        "ao_eri": 5536608,
+        "solve_and_check_s": 0.45563
+      },
+      "projected": {
+        "setup_s": 0.95269,
+        "setup_peak": 16062661,
+        "setup_retained": 14672061,
+        "peak_with_actions": 16062661,
+        "left_right_s": 0.002209,
+        "action": 1229004,
+        "amplitudes": 59824,
+        "ao_eri": 0,
+        "frames": 152520,
+        "action_error": 1.58096e-13,
+        "diagonal_error": 4.52971e-14,
+        "solve_and_check_s": 0.67084,
+        "energy_error": 4.60743e-15,
+        "residual_error": 2.26208e-15
+      },
+      "direct": {
+        "setup_s": 0.35651,
+        "setup_peak": 14768202,
+        "setup_retained": 13424555,
+        "peak_with_actions": 15713269,
+        "left_right_s": 0.680784,
+        "action": 3912,
+        "amplitudes": 59824,
+        "ao_eri": 0,
+        "frames": 152520,
+        "action_error": 1.57652e-13,
+        "diagonal_error": 4.52971e-14
+      },
+      "boys": {
+        "scaled_curvature": 0.47324389232005754,
+        "mode_curvature": 0.814193316949137,
+        "residual": 1.4988010832439613e-15,
+        "stationary_residual": 5.051514762044462e-15
+      }
+    },
+    {
+      "waters": 1,
+      "sector": "IP",
+      "spin": "beta",
+      "nocc": [
+        8,
+        7
+      ],
+      "nvir": [
+        38,
+        39
+      ],
+      "retained": 441,
+      "strong": 32,
+      "full": 2954,
+      "reference": -131.84501751769,
+      "auxiliary": 152,
+      "energy": [
+        0.4064848961,
+        0.4408759941
+      ],
+      "projected_residual": 2.15297e-10,
+      "full_residual": [
+        0.069245119,
+        0.125272799
+      ],
+      "back_transform": {
+        "setup_s": 0.78613,
+        "setup_peak": 30252064,
+        "setup_retained": 29050114,
+        "peak_with_actions": 30252064,
+        "left_right_s": 0.001654,
+        "action": 1079780,
+        "amplitudes": 2004112,
+        "ao_eri": 5536608,
+        "solve_and_check_s": 0.39923
+      },
+      "projected": {
+        "setup_s": 0.9619,
+        "setup_peak": 15722162,
+        "setup_retained": 14520378,
+        "peak_with_actions": 15722162,
+        "left_right_s": 0.002033,
+        "action": 1079780,
+        "amplitudes": 59824,
+        "ao_eri": 0,
+        "frames": 152520,
+        "action_error": 8.34888e-14,
+        "diagonal_error": 3.73035e-14,
+        "solve_and_check_s": 0.58732,
+        "energy_error": 3.16414e-15,
+        "residual_error": 3.41394e-15
+      },
+      "direct": {
+        "setup_s": 0.42814,
+        "setup_peak": 14767554,
+        "setup_retained": 13423067,
+        "peak_with_actions": 15695151,
+        "left_right_s": 0.605574,
+        "action": 3528,
+        "amplitudes": 59824,
+        "ao_eri": 0,
+        "frames": 152520,
+        "action_error": 8.43769e-14,
+        "diagonal_error": 3.68594e-14
+      },
+      "boys": {
+        "scaled_curvature": 0.47324389232005754,
+        "mode_curvature": 0.814193316949137,
+        "residual": 1.4988010832439613e-15,
+        "stationary_residual": 5.051514762044462e-15
+      }
+    },
+    {
+      "waters": 1,
+      "sector": "EA",
+      "spin": "alpha",
+      "nocc": [
+        8,
+        7
+      ],
+      "nvir": [
+        38,
+        39
+      ],
+      "retained": 1984,
+      "strong": 32,
+      "full": 16036,
+      "reference": -131.84501751769,
+      "auxiliary": 152,
+      "energy": [
+        0.1390522582,
+        0.19628201
+      ],
+      "projected_residual": 1.17516e-09,
+      "full_residual": [
+        0.1331422482,
+        0.1274485347
+      ],
+      "back_transform": {
+        "setup_s": 0.65515,
+        "setup_peak": 38894006,
+        "setup_retained": 36813614,
+        "peak_with_actions": 38894006,
+        "left_right_s": 0.024899,
+        "action": 8755376,
+        "amplitudes": 2004112,
+        "ao_eri": 5536608,
+        "solve_and_check_s": 0.74836
+      },
+      "projected": {
+        "setup_s": 0.78584,
+        "setup_peak": 24363540,
+        "setup_retained": 22283017,
+        "peak_with_actions": 24363540,
+        "left_right_s": 0.024428,
+        "action": 8755376,
+        "amplitudes": 59824,
+        "ao_eri": 0,
+        "frames": 152520,
+        "action_error": 2.34479e-13,
+        "diagonal_error": 1.23901e-13,
+        "solve_and_check_s": 0.8837,
+        "energy_error": 3.08087e-15,
+        "residual_error": 2.52576e-15
+      },
+      "direct": {
+        "setup_s": 0.47738,
+        "setup_peak": 14759793,
+        "setup_retained": 13427986,
+        "peak_with_actions": 16436130,
+        "left_right_s": 0.575258,
+        "action": 15872,
+        "amplitudes": 59824,
+        "ao_eri": 0,
+        "frames": 152520,
+        "action_error": 2.33591e-13,
+        "diagonal_error": 1.24345e-13
+      },
+      "boys": {
+        "scaled_curvature": 0.47324389232005754,
+        "mode_curvature": 0.814193316949137,
+        "residual": 1.4988010832439613e-15,
+        "stationary_residual": 5.051514762044462e-15
+      }
+    },
+    {
+      "waters": 1,
+      "sector": "EA",
+      "spin": "beta",
+      "nocc": [
+        8,
+        7
+      ],
+      "nvir": [
+        38,
+        39
+      ],
+      "retained": 2211,
+      "strong": 32,
+      "full": 17082,
+      "reference": -131.84501751769,
+      "auxiliary": 152,
+      "energy": [
+        0.0501863444,
+        0.1463826415
+      ],
+      "projected_residual": 1.96458e-10,
+      "full_residual": [
+        0.1273379108,
+        0.1340536427
+      ],
+      "back_transform": {
+        "setup_s": 0.61647,
+        "setup_peak": 39811411,
+        "setup_retained": 37731555,
+        "peak_with_actions": 39811411,
+        "left_right_s": 0.025936,
+        "action": 9675424,
+        "amplitudes": 2004112,
+        "ao_eri": 5536608,
+        "solve_and_check_s": 0.79905
+      },
+      "projected": {
+        "setup_s": 0.77244,
+        "setup_peak": 25281603,
+        "setup_retained": 23201655,
+        "peak_with_actions": 25281603,
+        "left_right_s": 0.025593,
+        "action": 9675424,
+        "amplitudes": 59824,
+        "ao_eri": 0,
+        "frames": 152520,
+        "action_error": 1.44773e-13,
+        "diagonal_error": 6.83897e-14,
+        "solve_and_check_s": 0.91678,
+        "energy_error": 3.52496e-15,
+        "residual_error": 1.9984e-15
+      },
+      "direct": {
+        "setup_s": 0.55792,
+        "setup_peak": 14760968,
+        "setup_retained": 13430913,
+        "peak_with_actions": 16464297,
+        "left_right_s": 0.567278,
+        "action": 17688,
+        "amplitudes": 59824,
+        "ao_eri": 0,
+        "frames": 152520,
+        "action_error": 1.43885e-13,
+        "diagonal_error": 6.83897e-14
+      },
+      "boys": {
+        "scaled_curvature": 0.47324389232005754,
+        "mode_curvature": 0.814193316949137,
+        "residual": 1.4988010832439613e-15,
+        "stationary_residual": 5.051514762044462e-15
+      }
+    },
+    {
+      "waters": 2,
+      "sector": "IP",
+      "spin": "alpha",
+      "nocc": [
+        12,
+        11
+      ],
+      "nvir": [
+        57,
+        58
+      ],
+      "retained": 769,
+      "strong": 48,
+      "full": 11430,
+      "reference": -208.01462647887,
+      "auxiliary": 228,
+      "energy": [
+        0.4151128319,
+        0.4331149067
+      ],
+      "projected_residual": 1.57401e-10,
+      "full_residual": [
+        0.1233416304,
+        0.0672898278
+      ],
+      "back_transform": {
+        "setup_s": 2.07695,
+        "setup_peak": 111325117,
+        "setup_retained": 106224845,
+        "peak_with_actions": 111325117,
+        "left_right_s": 0.002402,
+        "action": 2370828,
+        "amplitudes": 10500912,
+        "ao_eri": 27636048,
+        "solve_and_check_s": 1.82409
+      },
+      "projected": {
+        "setup_s": 2.003,
+        "setup_peak": 39389176,
+        "setup_retained": 37085176,
+        "peak_with_actions": 39389176,
+        "left_right_s": 0.002256,
+        "action": 2370828,
+        "amplitudes": 99264,
+        "ao_eri": 0,
+        "frames": 346320,
+        "action_error": 1.79412e-13,
+        "diagonal_error": 7.9492e-14,
+        "solve_and_check_s": 2.0693,
+        "energy_error": 4.94049e-15,
+        "residual_error": 3.94129e-15
+      },
+      "direct": {
+        "setup_s": 0.66124,
+        "setup_peak": 37884820,
+        "setup_retained": 34690829,
+        "peak_with_actions": 42189749,
+        "left_right_s": 2.430679,
+        "action": 6152,
+        "amplitudes": 99264,
+        "ao_eri": 0,
+        "frames": 346320,
+        "action_error": 1.803e-13,
+        "diagonal_error": 7.9492e-14
+      },
+      "boys": {
+        "scaled_curvature": 0.46428622142808285,
+        "mode_curvature": 0.789049099321547,
+        "residual": 1.7952770143430698e-15,
+        "stationary_residual": 1.021405182655144e-14
+      }
+    },
+    {
+      "waters": 2,
+      "sector": "IP",
+      "spin": "beta",
+      "nocc": [
+        12,
+        11
+      ],
+      "nvir": [
+        57,
+        58
+      ],
+      "retained": 710,
+      "strong": 48,
+      "full": 10725,
+      "reference": -208.01462647887,
+      "auxiliary": 228,
+      "energy": [
+        0.4065690461,
+        0.4262365488
+      ],
+      "projected_residual": 2.15205e-10,
+      "full_residual": [
+        0.0718275674,
+        0.1271604928
+      ],
+      "back_transform": {
+        "setup_s": 1.91354,
+        "setup_peak": 111322891,
+        "setup_retained": 106000631,
+        "peak_with_actions": 111322891,
+        "left_right_s": 0.002225,
+        "action": 2151116,
+        "amplitudes": 10500912,
+        "ao_eri": 27636048,
+        "solve_and_check_s": 1.92001
+      },
+      "projected": {
+        "setup_s": 1.98135,
+        "setup_peak": 38915652,
+        "setup_retained": 36860892,
+        "peak_with_actions": 38915652,
+        "left_right_s": 0.002198,
+        "action": 2151116,
+        "amplitudes": 99264,
+        "ao_eri": 0,
+        "frames": 346320,
+        "action_error": 1.18128e-13,
+        "diagonal_error": 6.08402e-14,
+        "solve_and_check_s": 2.04143,
+        "energy_error": 2.33147e-15,
+        "residual_error": 5.2458e-15
+      },
+      "direct": {
+        "setup_s": 0.67033,
+        "setup_peak": 37883206,
+        "setup_retained": 34688031,
+        "peak_with_actions": 42156783,
+        "left_right_s": 2.482192,
+        "action": 5680,
+        "amplitudes": 99264,
+        "ao_eri": 0,
+        "frames": 346320,
+        "action_error": 1.19904e-13,
+        "diagonal_error": 6.03961e-14
+      },
+      "boys": {
+        "scaled_curvature": 0.46428622142808285,
+        "mode_curvature": 0.789049099321547,
+        "residual": 1.7952770143430698e-15,
+        "stationary_residual": 1.021405182655144e-14
+      }
+    },
+    {
+      "waters": 2,
+      "sector": "EA",
+      "spin": "alpha",
+      "nocc": [
+        12,
+        11
+      ],
+      "nvir": [
+        57,
+        58
+      ],
+      "retained": 3137,
+      "strong": 48,
+      "full": 55575,
+      "reference": -208.01462647887,
+      "auxiliary": 228,
+      "energy": [
+        0.1314645598,
+        0.1658514913
+      ],
+      "projected_residual": 3.58909e-10,
+      "full_residual": [
+        0.1440739997,
+        0.1328401133
+      ],
+      "back_transform": {
+        "setup_s": 1.9191,
+        "setup_peak": 132736388,
+        "setup_retained": 126830632,
+        "peak_with_actions": 132736388,
+        "left_right_s": 0.063298,
+        "action": 22779648,
+        "amplitudes": 10500912,
+        "ao_eri": 27636048,
+        "solve_and_check_s": 2.71701
+      },
+      "projected": {
+        "setup_s": 2.00093,
+        "setup_peak": 62385045,
+        "setup_retained": 57690413,
+        "peak_with_actions": 62385045,
+        "left_right_s": 0.062283,
+        "action": 22779648,
+        "amplitudes": 99264,
+        "ao_eri": 0,
+        "frames": 346320,
+        "action_error": 7.48734e-13,
+        "diagonal_error": 3.69038e-13,
+        "solve_and_check_s": 3.05123,
+        "energy_error": 2.72005e-15,
+        "residual_error": 8.88178e-16
+      },
+      "direct": {
+        "setup_s": 1.20045,
+        "setup_peak": 37858123,
+        "setup_retained": 34678731,
+        "peak_with_actions": 42763491,
+        "left_right_s": 2.698173,
+        "action": 25096,
+        "amplitudes": 99264,
+        "ao_eri": 0,
+        "frames": 346320,
+        "action_error": 7.49178e-13,
+        "diagonal_error": 3.69038e-13
+      },
+      "boys": {
+        "scaled_curvature": 0.46428622142808285,
+        "mode_curvature": 0.789049099321547,
+        "residual": 1.7952770143430698e-15,
+        "stationary_residual": 1.021405182655144e-14
+      }
+    },
+    {
+      "waters": 2,
+      "sector": "EA",
+      "spin": "beta",
+      "nocc": [
+        12,
+        11
+      ],
+      "nvir": [
+        57,
+        58
+      ],
+      "retained": 3418,
+      "strong": 48,
+      "full": 57913,
+      "reference": -208.01462647887,
+      "auxiliary": 228,
+      "energy": [
+        0.0494702413,
+        0.1371771192
+      ],
+      "projected_residual": 3.44639e-10,
+      "full_residual": [
+        0.1287842106,
+        0.1443447913
+      ],
+      "back_transform": {
+        "setup_s": 2.08676,
+        "setup_peak": 134642491,
+        "setup_retained": 128698847,
+        "peak_with_actions": 134642491,
+        "left_right_s": 0.063099,
+        "action": 24649456,
+        "amplitudes": 10500912,
+        "ao_eri": 27636048,
+        "solve_and_check_s": 2.99317
+      },
+      "projected": {
+        "setup_s": 2.05243,
+        "setup_peak": 64262731,
+        "setup_retained": 59559795,
+        "peak_with_actions": 64262731,
+        "left_right_s": 0.066635,
+        "action": 24649456,
+        "amplitudes": 99264,
+        "ao_eri": 0,
+        "frames": 346320,
+        "action_error": 3.92575e-13,
+        "diagonal_error": 1.67866e-13,
+        "solve_and_check_s": 3.37399,
+        "energy_error": 9.04832e-15,
+        "residual_error": 2.16493e-15
+      },
+      "direct": {
+        "setup_s": 1.45225,
+        "setup_peak": 37857973,
+        "setup_retained": 34680644,
+        "peak_with_actions": 43042352,
+        "left_right_s": 2.41678,
+        "action": 27344,
+        "amplitudes": 99264,
+        "ao_eri": 0,
+        "frames": 346320,
+        "action_error": 3.92575e-13,
+        "diagonal_error": 1.66978e-13
+      },
+      "boys": {
+        "scaled_curvature": 0.46428622142808285,
+        "mode_curvature": 0.789049099321547,
+        "residual": 1.7952770143430698e-15,
+        "stationary_residual": 1.021405182655144e-14
+      }
+    }
+  ]
+}

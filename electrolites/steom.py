@@ -92,12 +92,12 @@ def _gpu(cc):
     return type(cc).__module__.startswith(('gpu4pyscf', 'electrolites'))
 
 
-def _check_cc(cc):
+def _check_cc(cc, *, fixed_t=False):
     mf = cc._scf
     if (not mf.istype('RHF') or mf.istype('ROHF') or mf.istype('KohnShamDFT')
             or cc.mol.spin != 0 or np.ndim(host(cc.mo_occ)) != 1):
         raise NotImplementedError('STEOM-CCSD requires a closed-shell RHF reference')
-    if getattr(cc, 't1', None) is None or cc.t2 is None or not cc.converged:
+    if getattr(cc, 't1', None) is None or cc.t2 is None or (not cc.converged and not fixed_t):
         raise RuntimeError('converge CCSD before STEOM-CCSD')
     if np.iscomplexobj(cc.mo_coeff) or host(cc.t1).dtype.kind == 'c':
         raise NotImplementedError('STEOM-CCSD requires real orbitals')
@@ -469,7 +469,7 @@ def prepare(cc, nroots=5, *, active=None, average='singlet', othresh=1e-3, vthre
 
 
 def _prepare(cc, nroots, active, average, othresh, vthresh, min_singles, exclusion, core,
-             tol, max_cycle, eris):
+             tol, max_cycle, eris, charged_solver=None):
     no, nv = cc.t1.shape
     holes = np.ones(no, bool)
     if core is not None:
@@ -504,10 +504,11 @@ def _prepare(cc, nroots, active, average, othresh, vthresh, min_singles, exclusi
             vectors.append(x)
         (qo, occ_h), (qv, occ_p) = _natural_active(vectors, othresh, vthresh)
         occupations = occ_h, occ_p
+    solve = _charged_roots if charged_solver is None else charged_solver
     out = []
     for sector, q in (('IP', qo), ('EA', qv)):
         cvs = core if sector == 'IP' else None
-        e, r1, r2, res = _charged_roots(cc, h, q, sector, tol, max_cycle, cvs)
+        e, r1, r2, res = solve(cc, h, q, sector, tol, max_cycle, cvs)
         weight = _weights(r1, r2, sector)
         keep = weight >= (min_singles if cvs is None else 0)
         need = keep if exclusion == 'project' else np.ones_like(keep)

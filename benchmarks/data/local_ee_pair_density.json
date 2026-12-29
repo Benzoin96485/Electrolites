@@ -1,0 +1,248 @@
+{
+  "pyscf": "2.13.0",
+  "threads": 2,
+  "basis": "def2-svp",
+  "aux": "def2-svp-ri",
+  "frozen": 1,
+  "rows": {
+    "water": {
+      "atom": "O  0 0 0\nH  0 -0.757 0.587\nH  0  0.757 0.587",
+      "norm": 0.00627231,
+      "roots": {
+        "full": {
+          "dim": 3002,
+          "energies": [0.30029134622, 0.37754874446],
+          "projected": 1.99151e-10,
+          "full": 1.99151e-10,
+          "connected": {
+            "bra": 3002,
+            "control": 5.9952e-15,
+            "trace": 6.13101e-17,
+            "lam_error": 0.000119017,
+            "density_error": 0.000241607,
+            "f_error": 2.79818e-7,
+            "f": [0.0210709421444, 0],
+            "total": 0.0210709421444
+          },
+          "connected_residuals": [5.9097e-11, 0.000181374],
+          "physical_residuals": [0.000181325, 1.33021e-11],
+          "physical_full": {
+            "bra": 3002,
+            "control": 6.21725e-15,
+            "trace": 5.11496e-17,
+            "lam_error": 5.75526e-12,
+            "density_error": 1.12019e-11,
+            "f_error": 4.02109e-15,
+            "f": [0.0210706623268, 0],
+            "total": 0.0210706623268,
+            "full": 1.33021e-11,
+            "delta_f": 2.79818e-7,
+            "delta_dm": 0.000241607,
+            "delta_reverse": 0,
+            "delta_lambda": 0.000119017
+          },
+          "physical_local": {
+            "bra": 1213,
+            "control": 6.21725e-15,
+            "trace": 7.36437e-17,
+            "lam_error": 0.00351608,
+            "density_error": 0.00652705,
+            "f_error": 0.000020284,
+            "f": [0.0210503783371, 0],
+            "total": 0.0210503783371,
+            "full": 0.107108,
+            "delta_f": 0.0000205638,
+            "delta_dm": 0.0065275,
+            "delta_reverse": 0
+          }
+        },
+        "local": {
+          "dim": 1213,
+          "energies": [0.36675836996, 0.43334650647],
+          "projected": 1.43912e-10,
+          "full": 0.431218,
+          "connected": {
+            "bra": 1213,
+            "control": 6.21725e-15,
+            "trace": 3.9798e-17,
+            "lam_error": 0.00351397,
+            "density_error": 0.00681891,
+            "f_error": 0.00000193432,
+            "f": [0.0248706372905, 0],
+            "total": 0.0248706372905
+          },
+          "connected_residuals": [1.08504e-10, 0.000159661],
+          "physical_full": {
+            "bra": 3002,
+            "control": 6.21725e-15,
+            "trace": 3.38356e-17,
+            "lam_error": 5.75526e-12,
+            "density_error": 1.18983e-11,
+            "f_error": 1.67887e-14,
+            "f": [0.0248725716077, 0],
+            "total": 0.0248725716077,
+            "full": 1.33021e-11,
+            "delta_f": 0.00000193432,
+            "delta_dm": 0.00681891,
+            "delta_reverse": 0
+          },
+          "physical_residuals": [0.000159621, 1.85473e-11],
+          "physical_local": {
+            "bra": 1213,
+            "control": 6.43929e-15,
+            "trace": 3.88621e-17,
+            "lam_error": 0.00351608,
+            "density_error": 0.00682042,
+            "f_error": 0.00000175951,
+            "f": [0.0248708120985, 0],
+            "total": 0.0248708120985,
+            "full": 0.107108,
+            "delta_f": 1.74808e-7,
+            "delta_dm": 0.000147083,
+            "delta_reverse": 0,
+            "delta_lambda": 0.0000722563
+          }
+        }
+      }
+    },
+    "hf": {
+      "atom": "F 0 0 0\nH 0 0 .9168",
+      "norm": 0.00622036,
+      "roots": {
+        "full": {
+          "dim": 1652,
+          "energies": [0.39587347233, 0.39587347233],
+          "projected": 1.67481e-10,
+          "full": 1.67481e-10,
+          "connected": {
+            "bra": 1652,
+            "control": 2.22045e-15,
+            "trace": 1.66172e-17,
+            "lam_error": 0.0000703493,
+            "density_error": 0.000113441,
+            "f_error": 2.1664e-7,
+            "f": [0.0171215075962, 0.0171215075965],
+            "total": 0.0342430151927
+          },
+          "connected_residuals": [1.94515e-10, 0.00012788],
+          "physical_residuals": [0.000127879, 7.74742e-12],
+          "physical_full": {
+            "bra": 1652,
+            "control": 2.22045e-15,
+            "trace": 2.12398e-17,
+            "lam_error": 1.15318e-11,
+            "density_error": 1.97005e-11,
+            "f_error": 2.09083e-13,
+            "f": [0.0171217242361, 0.0171217242364],
+            "total": 0.0342434484725,
+            "full": 7.74744e-12,
+            "delta_f": 2.1664e-7,
+            "delta_dm": 0.000113441,
+            "delta_reverse": 0,
+            "delta_lambda": 0.0000703493
+          },
+          "physical_local": {
+            "bra": 887,
+            "control": 2.22045e-15,
+            "trace": 7.00017e-18,
+            "lam_error": 0.00294011,
+            "density_error": 0.00367527,
+            "f_error": 0.00000555932,
+            "f": [0.0171161649196, 0.0171161649199],
+            "total": 0.0342323298396,
+            "full": 0.0855344,
+            "delta_f": 0.00000534268,
+            "delta_dm": 0.00367624,
+            "delta_reverse": 0
+          }
+        },
+        "local": {
+          "dim": 887,
+          "energies": [0.46880922861, 0.46880922861],
+          "projected": 2.49354e-10,
+          "full": 0.500882,
+          "connected": {
+            "bra": 887,
+            "control": 2.66454e-15,
+            "trace": 8.40884e-18,
+            "lam_error": 0.00294237,
+            "density_error": 0.00448756,
+            "f_error": 0.0000099024,
+            "f": [0.0186758290126, 0.0186758290114],
+            "total": 0.037351658024
+          },
+          "connected_residuals": [1.07226e-10, 0.000111622],
+          "physical_full": {
+            "bra": 1652,
+            "control": 2.66454e-15,
+            "trace": 9.86709e-18,
+            "lam_error": 1.15318e-11,
+            "density_error": 2.24439e-11,
+            "f_error": 2.77531e-13,
+            "f": [0.018665926613, 0.0186659266118],
+            "total": 0.0373318532247,
+            "full": 7.74744e-12,
+            "delta_f": 0.0000099024,
+            "delta_dm": 0.00448756,
+            "delta_reverse": 0
+          },
+          "physical_residuals": [0.000111602, 1.60386e-11],
+          "physical_local": {
+            "bra": 887,
+            "control": 2.44249e-15,
+            "trace": 4.77046e-18,
+            "lam_error": 0.00294011,
+            "density_error": 0.0044891,
+            "f_error": 0.0000103675,
+            "f": [0.0186762941342, 0.018676294133],
+            "total": 0.0373525882672,
+            "full": 0.0855344,
+            "delta_f": 4.65122e-7,
+            "delta_dm": 0.0000978545,
+            "delta_reverse": 0,
+            "delta_lambda": 0.0000517272
+          }
+        }
+      }
+    },
+    "limit": {
+      "atom": "O  0 0 0\nH  0 -0.757 0.587\nH  0  0.757 0.587",
+      "norm": 7.81468e-9,
+      "roots": {
+        "full": {
+          "dim": 3002,
+          "energies": [0.30099471993, 0.37821344725],
+          "projected": 2.00582e-10,
+          "full": 2.00582e-10,
+          "connected": {
+            "bra": 3002,
+            "control": 5.32907e-15,
+            "trace": 5.56486e-17,
+            "lam_error": 8.41405e-11,
+            "density_error": 1.01267e-10,
+            "f_error": 8.46153e-13,
+            "f": [0.0211092791084, 0],
+            "total": 0.0211092791084
+          },
+          "connected_residuals": [5.90877e-11, 3.87216e-10],
+          "physical_residuals": [3.85035e-10, 1.33259e-11],
+          "physical_full": {
+            "bra": 3002,
+            "control": 5.77316e-15,
+            "trace": 3.9053e-17,
+            "lam_error": 1.61314e-11,
+            "density_error": 3.39183e-11,
+            "f_error": 3.56378e-13,
+            "f": [0.0211092791089, 0],
+            "total": 0.0211092791089,
+            "full": 1.33259e-11,
+            "delta_f": 4.89775e-13,
+            "delta_dm": 1.19562e-10,
+            "delta_reverse": 0,
+            "delta_lambda": 8.44523e-11
+          }
+        }
+      }
+    }
+  }
+}
