@@ -54,14 +54,25 @@ import functools
 import time
 
 import numpy as np
-import cupy as cp
 from pyscf import ao2mo, fci, lib
 from pyscf.fci import cistring
 from pyscf.lib import logger
 
 from electrolites import mrpt2_sym as M
 from electrolites._population import array_module, host
-from electrolites.nevpt2_gpu import _Excitations
+
+try:
+    import cupy as cp
+except ModuleNotFoundError as exc:
+    if exc.name != 'cupy':
+        raise
+    cp = None  # Host FIC/QD-NEVPT2 shares this module's contractions.
+
+
+def _excitations(norb, nelec):
+    from electrolites.nevpt2_gpu import _Excitations
+    return _Excitations(norb, nelec)
+
 
 CLASSES = 'ABCDEFGH'
 PATTERNS = {'A': ('A',), 'B': ('B',), 'C': ('C',), 'D': ('D1', 'D2'),
@@ -261,7 +272,7 @@ def active_strings(civec, eps, norb, nelec, max_bytes=None):
     if isinstance(nelec, (int, np.integer)):
         nelec = (nelec // 2, nelec - nelec // 2)
     n = norb
-    ex = _Excitations(norb, nelec)
+    ex = _excitations(norb, nelec)
     na, nb = ex.na, ex.nb
     nd = na * nb
     c = cp.asarray(civec, dtype=np.float64).reshape(1, na, nb)
@@ -309,7 +320,7 @@ def _half_transition_strings(ci_bra, ci_ket, eps, norb, nelec,
     if isinstance(nelec, (int, np.integer)):
         nelec = (nelec // 2, nelec - nelec // 2)
     n = norb
-    ex = _Excitations(norb, nelec)
+    ex = _excitations(norb, nelec)
     na, nb = ex.na, ex.nb
     nd = na * nb
     cb = cp.asarray(ci_bra, dtype=np.float64).reshape(1, na, nb)
@@ -371,7 +382,7 @@ def transition_strings(ci_bra, ci_ket, norb, nelec, max_bytes=None):
     if isinstance(nelec, (int, np.integer)):
         nelec = (nelec // 2, nelec - nelec // 2)
     n = norb
-    ex = _Excitations(norb, nelec)
+    ex = _excitations(norb, nelec)
     na, nb = ex.na, ex.nb
     nd = na * nb
     cb = cp.asarray(ci_bra, dtype=np.float64).reshape(1, na, nb)
@@ -389,6 +400,20 @@ def transition_strings(ci_bra, ci_ket, norb, nelec, max_bytes=None):
     s['E', 'E'] = _pair(tv, n)
     s['E', 'E', 'E'] = cp.ascontiguousarray(r_t.transpose(1, 0, 2, 3, 4, 5))
     return s
+
+
+def host_transition_strings(ci_bra, ci_ket, norb, nelec):
+    """Real transition strings through three E operators for small spaces."""
+    from electrolites.fic_mrci import _Strings
+    if isinstance(nelec, (int, np.integer)):
+        nelec = (nelec // 2, nelec - nelec // 2)
+    zero = np.zeros((norb,) * 2), np.zeros((norb,) * 4)
+    bra, ket = (np.ascontiguousarray(c, dtype=np.float64) for c in (ci_bra, ci_ket))
+    st = _Strings(ket, *zero, norb, nelec, np,
+                  bra=_Strings(bra, *zero, norb, nelec, np))
+    out = {('E',) * k: st(('E',) * k) for k in (1, 2, 3)}
+    out[()] = float(np.vdot(bra, ket))
+    return out
 
 
 def host_dyall_strings(civec, h1, g, norb, nelec):
@@ -444,7 +469,7 @@ def dyall_strings(civec, h1, g, norb, nelec, max_bytes=None):
         nelec = (nelec // 2, nelec - nelec // 2)
     n = norb
     n2 = n * n
-    ex = _Excitations(norb, nelec)
+    ex = _excitations(norb, nelec)
     na, nb = ex.na, ex.nb
     nd = na * nb
     c = cp.asarray(civec, dtype=np.float64).reshape(1, na, nb)
@@ -1199,6 +1224,8 @@ class CASPT2(lib.StreamObject):
     def _prepare(self, mo_coeff, ci, log):
         """Reference, canonical orbitals, integrals, active strings and
         the raw right-hand side; sets the attributes the solvers use."""
+        if self.xp is None:
+            raise ModuleNotFoundError('the GPU backend requires CuPy')
         mc = self.mc
         ncore, ncas, nf = mc.ncore, mc.ncas, self.nfrozen
         nocc = ncore + ncas

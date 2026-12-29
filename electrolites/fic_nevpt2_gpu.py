@@ -35,13 +35,12 @@ import functools
 import time
 
 import numpy as np
-import cupy as cp
 from pyscf.lib import logger
 
 from electrolites import mrpt2_sym as M
 from electrolites._population import host
 from electrolites import caspt2_gpu as C
-from electrolites.caspt2_gpu import CLASSES, ORCA_NAMES
+from electrolites.caspt2_gpu import CLASSES, ORCA_NAMES, cp
 
 
 @functools.lru_cache(maxsize=None)
@@ -55,9 +54,8 @@ class FICNEVPT2(C.CASPT2):
 
     Attributes as ``caspt2_gpu.CASPT2`` (nfrozen, root, metric, thresh,
     spin_project, density_fit). No level shifts. Set ``backend='cpu'`` for
-    small active spaces with host integrals. The shared
-    modules require a CuPy installation but the host contractions need
-    no CUDA device. The default is ``backend='gpu'``. ``sc_thresh``: the
+    small active spaces with host integrals. The host contractions require
+    neither CuPy nor a CUDA device. The default is ``backend='gpu'``. ``sc_thresh``: the
     eigenvalue threshold (raw metric) of the SC projection.  After
     ``kernel``: e_corr, e_tot, e_class (FIC) and e_corr_sc, e_tot_sc,
     e_class_sc.

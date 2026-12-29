@@ -63,12 +63,12 @@ import copy
 import time
 
 import numpy as np
-import cupy as cp
 from pyscf import fci, lib
 from pyscf.lib import logger
 
 from electrolites import mrpt2_sym as M
 from electrolites import caspt2_gpu as C
+from electrolites.caspt2_gpu import cp
 from electrolites import fic_nevpt2_gpu as N
 
 # PCG tolerance of the first-order equations here (``options`` override)
@@ -93,7 +93,8 @@ def transition_data(pt, ci_ket):
     n, nelec = mc.ncas, mc.nelecas
     ck = fci.addons.transform_ci_for_orbital_rotation(ci_ket, n, nelec,
                                                        pt._uact)
-    return pt._data.transition(C.transition_strings(pt.ci, ck, n, nelec))
+    strings = C.host_transition_strings if pt.xp is np else C.transition_strings
+    return pt._data.transition(strings(pt.ci, ck, n, nelec))
 
 
 def transition_vt(pt, ci_ket, subs=None, data=None):
@@ -111,7 +112,7 @@ def transition_vt(pt, ci_ket, subs=None, data=None):
             if P == 'H' and subs.h is not None:     # H by blocks
                 continue
             if 0 in C._shape(P, dims):
-                V[P] = cp.zeros(0)
+                V[P] = pt.xp.zeros(0)
                 continue
             V[P] = M.contract_terms(C._rhs_terms(P), C._free(P, 'b'),
                                     data).ravel()
@@ -128,7 +129,7 @@ def transition_dot(pt, ci_ket):
 
 
 def _dot(a, b):
-    return float(sum(cp.sum(x * y) for x, y in zip(a, b)))
+    return float(sum((x * y).sum() for x, y in zip(a, b)))
 
 
 class _MultiState(lib.StreamObject):
@@ -760,7 +761,8 @@ class _MSMR(C.CASPT2):
 
 class QDNEVPT2(_MultiState):
     """QD-NEVPT2, Van Vleck form, on SC (``contraction='sc'``, default;
-    ORCA's QD-NEVPT2) or FIC first-order functions."""
+    ORCA's QD-NEVPT2) or FIC first-order functions. Defaults to GPU.
+    Pass backend='cpu' for small active spaces."""
 
     def __init__(self, mc, states=None, nfrozen=0, contraction='sc',
                  **options):
@@ -776,6 +778,7 @@ class QDNEVPT2(_MultiState):
         if self.contraction not in ('sc', 'fic'):
             raise ValueError(self.contraction)
         pts = [self._single(N.FICNEVPT2, root=r) for r in roots]
+        xp = pts[0].xp
         self.pts = pts
         b = np.zeros((m, m))
         for j, pt in enumerate(pts):
@@ -783,9 +786,10 @@ class QDNEVPT2(_MultiState):
                 # -N_e / sum_k D_k v_k^2 per external index set
                 fac = []
                 for s, v in zip(pt._subs_sc, pt._vt_sc):
-                    nrm = cp.sum(v * v, axis=0)
-                    den = cp.sum(s.D * v * v, axis=0)
-                    fac.append(cp.where(nrm > 1e-30, -nrm / den, 0.))
+                    nrm = xp.sum(v * v, axis=0)
+                    den = xp.sum(s.D * v * v, axis=0)
+                    ok = nrm > 1e-30
+                    fac.append(xp.where(ok, -nrm / xp.where(ok, den, 1.), 0.))
             for i in range(m):
                 if i == j:
                     b[j, j] = pt.e_corr_sc if sc else pt.e_corr
@@ -794,7 +798,7 @@ class QDNEVPT2(_MultiState):
                     data = transition_data(pt, cis[i])
                     vt = transition_vt(pt, cis[i], pt._subs_sc, data)
                     b[i, j] = float(sum(
-                        cp.sum(cp.sum(a * v, axis=0) * f)
+                        xp.sum(xp.sum(a * v, axis=0) * f)
                         for a, v, f in zip(vt, pt._vt_sc, fac)))
                     if pt._subs.h is not None:
                         b[i, j] += pt.h_transition([data], sc=True)[0]
