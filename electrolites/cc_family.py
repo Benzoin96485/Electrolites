@@ -143,13 +143,25 @@ class _Exact(_Ints):
         return v.reshape(x.shape+y.shape)
 
 
-class _Fitted(_Ints):
-    """(pq|rs) = sum_P B^P_pq B^P_rs on the host."""
+class _Factored(_Ints):
+    """(pq|rs) = sum_P B^P_pq B^P_rs with b[spin] = B[p, q, P]. B need not
+    be symmetric in p (creation) and q (annihilation)."""
+
+    def __init__(self, xp, b, nocc):
+        self.xp, self.b, self.nocc = xp, b, nocc
+        self.nmo = tuple(len(x) for x in b)
+
+    def _get(self, s, p, q, u, r, t):
+        x, y = self.b[s][p, q], self.b[u][r, t]
+        n = x.shape[-1]
+        return (x.reshape(-1, n) @ y.reshape(-1, n).T).reshape(x.shape[:2]+y.shape[:2])
+
+
+class _Fitted(_Factored):
+    """Density-fitted factors on the host."""
 
     def __init__(self, mol, auxbasis, c, nocc, restricted):
         from pyscf import df
-        self.xp, self.nocc = np, nocc
-        self.nmo = tuple(x.shape[1] for x in c)
         with_df = df.DF(mol, auxbasis)
         b = [[] for _ in c[:1 if restricted else 2]]
         for x in with_df.loop():
@@ -157,12 +169,7 @@ class _Fitted(_Ints):
             for out, cs in zip(b, c):
                 out.append(np.einsum('Pmq,mp->pqP', x @ cs, cs, optimize=True))
         b = [np.concatenate(x, axis=2) for x in b]
-        self.b = b*2 if restricted else b
-
-    def _get(self, s, p, q, u, r, t):
-        x, y = self.b[s][p, q], self.b[u][r, t]
-        n = x.shape[-1]
-        return (x.reshape(-1, n) @ y.reshape(-1, n).T).reshape(x.shape[:2]+y.shape[:2])
+        super().__init__(np, b*2 if restricted else b, nocc)
 
 
 def _name(s, xy, u, zw):
