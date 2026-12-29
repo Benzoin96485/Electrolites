@@ -3,9 +3,10 @@ import numpy as np
 import pytest
 from pyscf import gto, mcscf, mrpt, scf
 
-cp = pytest.importorskip('cupy')
-from electrolites import caspt2_gpu as C, mrpt2_ref as ref  # noqa: E402
-from electrolites.fic_nevpt2_gpu import FICNEVPT2          # noqa: E402
+from electrolites import caspt2_gpu as C, mrpt2_ref as ref
+from electrolites.fic_nevpt2_gpu import FICNEVPT2
+
+cp = C.cp
 
 CH4 = 'C .02 -.01 .03; H .63 .62 .64; H -.66 -.61 .60; H -.62 .65 -.63; H .60 -.64 -.69'
 
@@ -30,7 +31,8 @@ def test_host_against_explicit_dyall(spin, monkeypatch):
 
     for fn in ('dyall_strings', '_free_bytes'):
         monkeypatch.setattr(C, fn, unexpected)
-    monkeypatch.setattr(cp, 'asarray', unexpected)
+    if cp is not None:
+        monkeypatch.setattr(cp, 'asarray', unexpected)
     pt = FICNEVPT2(mc)
     assert pt.backend == 'gpu'
     pt.backend, pt.spin_project = 'cpu', False
@@ -51,7 +53,7 @@ def test_host_against_explicit_dyall(spin, monkeypatch):
 
 
 def test_density_fit_cpu_gpu():
-    if not cp.cuda.is_available():
+    if cp is None or not cp.cuda.is_available():
         pytest.skip('CUDA required for the independent backend comparison')
     pt = FICNEVPT2(_reference(0), nfrozen=1, density_fit=True,
                    auxbasis='weigend', backend='cpu')
