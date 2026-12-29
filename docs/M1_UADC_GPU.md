@@ -106,13 +106,14 @@ The calculations here use conventional four-center integrals.
   `a, b, aaa, bab, aba, bbb`. The alpha sector uses `a, aaa, bab`
   and the beta sector uses `b, aba, bbb`. EE mixes both spin-conserving
   singles and all three compatible doubles blocks.
-- A real symmetric block Davidson iteration keeps the basis, residuals
-  and projected eigensolve on the GPU. IP and EA solve both sectors,
-  check all candidate roots and then merge by energy. A failed high Ritz
-  value could hide a lower root, so any candidate block failure aborts
-  the solve. User guesses augment the ordinary lowest-diagonal vectors.
-  They do not select targeted high states. Degenerate states within a
-  sector may rotate and the sign of any isolated eigenvector is arbitrary.
+- Each block of at most 512 configurations uses direct GPU diagonalization.
+  Larger blocks use symmetric Davidson on the GPU. IP and EA solve both
+  spin sectors, check all candidate roots and then merge by energy. A
+  failed high Ritz value could hide a lower root, so any candidate block
+  failure aborts the solve. User guesses augment the iterative space.
+  The direct solve is independent of the guesses. Both paths return
+  exactly `nroots` even at a degenerate cutoff. The basis inside such a
+  group is arbitrary, as is the sign of any isolated eigenvector.
 - CPU work includes reading SCF metadata, AO overlap and electric dipole
   integrals, scheduling contractions and returning results. There is no
   CPU ADC or host-integral fallback. An unsupported angular momentum,
@@ -160,9 +161,9 @@ The GPU builds explicit four-index blocks from the outset.
 
 | Sector | Native CPU | Dense dimension | Dense three lowest energies (Eh) | Maximum GPU energy difference (Eh) |
 |---|---|---:|---|---:|
-| IP | `ValueError` | 88 | 0.31596923, 0.36920765, 0.39811457 | 1.2e−14 |
+| IP | `ValueError` | 88 | 0.31596923, 0.36920765, 0.39811457 | 1.0e−14 |
 | EA | `ValueError` | 60 | 0.27367528, 0.69664686, 0.73998646 | 2.4e−14 |
-| EE | `ValueError` | 104 | 0.06257372, 0.40974022, 0.58862077 | 1.1e−13 |
+| EE | `ValueError` | 104 | 0.06257372, 0.40974022, 0.58862077 | 1.2e−13 |
 
 In [the benchmark](../benchmarks/uadc.py), `explicit` checks all four
 packed triangles against independent AO contractions. Private copies of
@@ -238,14 +239,14 @@ rounded up across the cases. The GPU residual target was $10^{-9}$ Eh.
 |---|---:|
 | MP2 correlation (Eh) | 6.1e−14 |
 | Root energy (Eh) | 5.4e−13 |
-| ADC eigenvector component | 6.7e−10 |
-| Transition tensor component | 6.6e−10 |
-| Pole or oscillator strength | 7.2e−12 |
-| GPU residual norm, independently re-evaluated on CPU (Eh) | 9.5e−10 |
+| ADC eigenvector component | 9.9e−10 |
+| Transition tensor component | 9.8e−10 |
+| Pole or oscillator strength | 6.0e−12 |
+| GPU residual norm, independently re-evaluated on CPU (Eh) | 6.4e−10 |
 | Reference AO density component | 1.7e−13 |
-| State AO density component | 1.5e−9 |
+| State AO density component | 1.4e−9 |
 
-The 38 tests cover the controls above, approximate transition moments,
+The tests cover the controls above, approximate transition moments,
 independent MO sign changes, inversion of the spin axis, asymmetric
 frozen occupied and virtual selections, malformed references and failure
 paths. The device tests also use a GPU4PySCF UHF triplet while blocking
@@ -266,3 +267,100 @@ all six STO-3G cases.
   otherwise discarded charged sector all stop the calculation before
   root selection. As with any finite trial subspace, small residuals alone
   do not certify global root completeness for arbitrary systems.
+
+## Low roots, spin channels and degeneracies
+
+In `bfcd974` the iterative search started from unit vectors with the
+lowest diagonal elements. Molecular symmetry can leave a different
+invariant subspace completely unrepresented. A small residual proves
+that an individual Ritz pair is accurate. It cannot detect the omitted
+states. For example, the first O₂ pair below was split by a missing
+partner even though the two returned vectors had CPU residuals
+below $1.4\times10^{-14}$ Eh.
+
+The following comparisons used an A100, STO-3G, molecular symmetry
+enabled, `conv_tol=1e-12` for SCF and default UADC tolerances. The table
+shows the last requested energy (Eh). The dense CPU control computes
+every column of the action, including all doubles. NH and O₂ are
+triplets. The closed shells use restricted orbitals converted to UHF.
+
+| Molecule (Å) | Frozen per spin | Sector | Requested | `bfcd974` | CPU and corrected GPU |
+|---|---:|---|---:|---:|---:|
+| NH 1.02 | 1 | EE | 3 | 0.55819850 | 0.54824375 |
+| O₂ 1.21 | 2 | EE | 2 | 0.22741477 | 0.22304347 |
+| N₂ 1.10 | 2 | EE | 3 | 0.38636802 | 0.32642967 |
+| N₂ 1.10 | 2 | IP | 3 | 0.61872990 | 0.59345592 |
+| CO 1.13 | 2 | EE | 3 | 0.33604197 | 0.33036308 |
+
+The direct algorithm uses the perturbation order of each block.
+In [Banerjee and Sokolov, Eqs. (7) and (9)](https://arxiv.org/pdf/2012.06714#page=3)
+both charged doubles operators are first order. At second order the
+effective Hamiltonian connecting them is therefore zeroth order.
+[Stahl and Sokolov, Fig. 2](https://arxiv.org/pdf/2403.06241#page=4)
+gives the corresponding EE truncation. In canonical UHF orbitals
+the doubles block is diagonal in all three sectors,
+
+```math
+M = \begin{pmatrix} A & B^{\mathsf{T}}\\ B & D\end{pmatrix},
+\qquad D=\mathrm{diag}(d_\mathrm{doubles}).
+```
+
+Applying the sigma operator to each single-excitation unit vector
+produces all of $A$ and $B$. The GPU solves this full matrix and
+checks the selected eigenvectors against the original sigma operator,
+including its upper coupling block. The 512 cutoff applies per spin
+sector in IP and EA and to the full EE block. A real double-precision
+matrix at this cutoff occupies 2 MiB. This construction depends on the
+ADC(2) truncation and canonical orbitals. The `max_cycle` and `max_space`
+settings control the iterative solver only.
+
+Larger blocks start from low diagonal entries globally and separately
+within every spin and excitation rank. A local, reproducible CuPy random
+generator adds independent mixtures $p$ of the remaining configurations.
+The initial basis also includes the independent parts of
+$(M-\mathrm{diag}(M))p$. Subtracting the diagonal exposes couplings in
+otherwise disconnected sectors even when all the low coordinate guesses
+are exact eigenvectors. A 600-dimensional control has diagonal entries
+from 0.3 to 0.5 and two couplings of 0.4 between the last four entries.
+The previous iteration returned 0.30000000 and 0.30033389 with zero
+residuals. The new iteration recovers 0.09916524 and 0.09983302.
+This improves the search for low states in large blocks. A finite
+iterative starting space still provides no general completeness proof.
+
+Run the two sweeps separately to check the default choice and to force
+Davidson on the same small systems.
+
+```sh
+python -m benchmarks.uadc_roots
+python -m benchmarks.uadc_roots --iterative
+```
+
+Each sweep compares the five rows above plus Li EA and all-electron
+N₂ EE (609 configurations) against full CPU actions. Each case runs with
+the original MO order and with independent permutations within the
+active occupied and virtual spaces. The root counts are 1, 2, 3, 4, 5,
+6, 8, 9, 10 and 12. The benchmark projects each returned vector onto
+its entire reference eigenspace, grouping energies within $10^{-8}$ Eh.
+The same overlap matrix rotates both spin transition tensors. Summed
+intensities are compared for each complete group. A partially requested
+degeneracy is checked by subspace membership and the rotated tensors.
+
+The A100 sweeps used the default residual target of $10^{-7}$ Eh.
+Each included 140 solves with 840 requested eigenpairs across the
+different counts. The values below are upper bounds on the maxima.
+The default column includes Davidson for the all-electron N₂ EE case.
+
+| Metric | Default | Forced Davidson |
+|---|---:|---:|
+| Energy error (Eh) | 1.06e−13 | 1.07e−13 |
+| CPU residual norm (Eh) | 9.77e−8 | 9.77e−8 |
+| Norm outside the reference eigenspace | 3.60e−7 | 4.22e−7 |
+| Error in the eigenvector Gram matrix | 3.11e−15 | 3.78e−15 |
+| Rotated transition tensor error | 2.11e−7 | 2.35e−7 |
+| Error in complete-group strength sums | 1.11e−13 | 5.13e−9 |
+
+The 54-test run also checked three independent sets of occupied and
+virtual $\pi$ rotations for each spin of all-electron N₂. The three
+lowest energies were invariant within $10^{-10}$ Eh. For the first
+degenerate pair the sum of outer products of the spin AO transition
+tensors was invariant within $2\times10^{-8}$ per element.

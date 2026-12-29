@@ -2,8 +2,8 @@
 
 The PySCF 2.13 UADC tensor equations run in private CuPy namespaces, as in
 adc_gpu.RADC. The compressed spin-orbital basis is orthonormal. The
-Davidson solver is symmetric and separates charged spin
-sectors. The molecular integrals, amplitudes, sigma vectors, transition
+solver separates charged spin sectors and uses direct diagonalization
+or symmetric Davidson. The molecular integrals, amplitudes, sigma vectors, transition
 moments and state density contractions stay on the device.
 
     from electrolites.adc_gpu import UADC
@@ -158,22 +158,87 @@ def _orth(candidates, basis):
     return new
 
 
-def _solve_block(adc, sigma, diag, nroots, guess):
+_DENSE_LIMIT = 512
+
+
+def _dense_block(sigma, diag, nroots, nsingles, tolerance):
+    """Reconstruct a real ADC(2) block from only the singles columns.
+
+    The doubles subblock is diagonal at this order.  The singles to
+    doubles coupling follows from symmetry. Check returned vectors
+    against the original action, including the reconstructed entries.
+    """
+    matrix = cp.diag(diag)
+    unit = cp.zeros_like(diag)
+    for i in range(nsingles):
+        unit[i] = 1.
+        matrix[:, i] = sigma(unit.copy())
+        unit[i] = 0.
+    matrix[:nsingles, nsingles:] = matrix[nsingles:, :nsingles].T
+    if not bool(cp.isfinite(matrix).all()) or float(cp.max(abs(matrix-matrix.T))) > 1.e-8:
+        raise ArithmeticError('nonfinite or nonsymmetric UADC matrix')
+    if float(cp.max(abs(matrix.diagonal()-diag))) > 1.e-8:
+        raise ArithmeticError('inconsistent UADC diagonal')
+    w, u = cp.linalg.eigh(.5 * (matrix + matrix.T))
+    w, x = w[:nroots].copy(), u[:, :nroots].T.copy()
+    residual = cp.stack([cp.linalg.norm(sigma(v.copy()) - e*v) for v, e in zip(x, w)])
+    return w, x, residual < tolerance, residual
+
+
+def _seeds(diag, blocks, nroots):
+    """Low diagonal entries globally and within every spin and rank."""
+    parts = [cp.argsort(diag)[:nroots + max(3, nroots // 2)]]
+    start = 0
+    for n in blocks:
+        if n:
+            local = cp.argsort(diag[start:start+n])[:max(2, nroots)]
+            parts.append(local + start)
+        start += n
+    return cp.unique(cp.concatenate(parts))
+
+
+def _solve_block(adc, sigma, diag, nroots, guess, blocks=()):
     """Lowest roots in one symmetric block. Rows hold trial vectors."""
-    # User vectors augment the ordinary lowest-diagonal guesses. Keep room
-    # for all of both sets even when the supplied roots are exact high ones.
-    nwant = min(len(diag), nroots + max(3, nroots // 2)
-                + (0 if guess is None else len(guess)))
+    if blocks and len(diag) <= _DENSE_LIMIT:
+        nsingles = sum(blocks[:2]) if adc.method_type == 'ee' else blocks[0]
+        return _dense_block(sigma, diag, nroots, nsingles, adc.tol_residual)
+
+    # A converged Ritz vector says nothing about an unrepresented symmetry.
+    # In addition to low coordinate guesses, probe all configurations with
+    # independent mixtures and expose their off-diagonal couplings directly.
+    idx = _seeds(diag, blocks, nroots)
+    nprobe = min(len(diag)-len(idx), max(3, nroots))
+    nstart = min(len(diag), len(idx) + 2*nprobe + (0 if guess is None else len(guess)))
     free = cp.cuda.runtime.memGetInfo()[0] + cp.get_default_memory_pool().free_bytes()
     room = int(.4 * free // (16 * len(diag)))
-    limit = min(len(diag), max(adc.max_space, 2*nwant), room)
-    if limit < min(len(diag), 2*nwant):
+    limit = min(len(diag), max(adc.max_space, 2*nstart), room)
+    if limit < min(len(diag), 2*nstart):
         raise MemoryError('UADC Davidson subspace does not fit on this device')
-    trial = cp.zeros((nwant, len(diag)))
-    trial[cp.arange(nwant), cp.argsort(diag)[:nwant]] = 1.
+    trial = cp.zeros((len(idx), len(diag)))
+    trial[cp.arange(len(idx)), idx] = 1.
     if guess is not None:
-        trial = cp.stack(_orth([*guess, *trial], None)[:nwant])
+        extra = _orth(guess, trial)
+        if extra:
+            trial = cp.vstack((trial, cp.stack(extra)))
+        del extra
+    nprobe = min(nprobe, len(diag)-len(trial))
+    if nprobe:
+        # A local generator leaves the caller's random state untouched.
+        mixed = cp.random.RandomState(65).standard_normal((nprobe, len(diag)))
+        probes = _orth(mixed, trial)
+        del mixed
+        nprobe = len(probes)
+        if probes:
+            trial = cp.vstack((trial, cp.stack(probes)))
+        del probes
     images = cp.stack([sigma(v.copy()) for v in trial])
+    if nprobe:
+        extra = _orth(images[-nprobe:] - trial[-nprobe:] * diag, trial)
+        if extra:
+            trial = cp.vstack((trial, cp.stack(extra)))
+            images = cp.vstack((images, cp.stack([sigma(v.copy()) for v in extra])))
+        del extra
+    nwant = min(len(trial), nroots + max(3, nroots // 2))
     previous = None
     for cycle in range(adc.max_cycle):
         sub = trial @ images.T
@@ -222,15 +287,15 @@ def _solve(adc, mod, eris, nroots, guess):
     sigma = mod.matvec(adc, imds, eris)
     if not isinstance(diag, cp.ndarray) or not bool(cp.isfinite(diag).all()):
         raise ArithmeticError('UADC requires a finite device diagonal')
+    blocks = _blocks(adc.method_type, adc._nocc, adc._nvir)
     if adc.method_type == 'ee':
-        e, x, conv, residual = _solve_block(adc, sigma, diag, nroots, guess)
+        e, x, conv, residual = _solve_block(adc, sigma, diag, nroots, guess, blocks)
         _check_block('ee', e, x, conv, residual, adc.tol_residual)
         return e, x.T, conv, residual, ('spin-conserving',)*nroots
 
     # Solve for sufficient roots of each spin before selecting the lowest
     # union. A global subspace could miss an entire sector or mix exactly
     # degenerate alpha/beta partners.
-    blocks = _blocks(adc.method_type, adc._nocc, adc._nvir)
     edges = np.cumsum((0, *blocks))
     results = []
     channels = []
@@ -244,7 +309,8 @@ def _solve(adc, mod, eris, nroots, guess):
 
         count = min(nroots, len(idx))
         e, vec, conv, residual = _solve_block(adc, apply, diag[idx], count,
-                                              None if guess is None else guess[:, idx])
+                                              None if guess is None else guess[:, idx],
+                                              tuple(blocks[k] for k in sectors))
         _check_block(f'{adc.method_type} {label}', e, vec, conv, residual, adc.tol_residual)
         full = cp.zeros((count, len(diag)))
         full[:, idx] = vec
@@ -408,7 +474,8 @@ class UADC(lib.StreamObject):
         Xs has shape (nmo_s, nroots) for IP/EA and (nroots, nmo_s,
         nmo_s) for EE in the active spin MO space. Energies are in Eh.
         If properties are disabled P and X are both None. Guess vectors
-        augment the ordinary lowest-diagonal starting space. They do not
+        augment the iterative starting space. Small blocks use direct
+        diagonalization independently of the supplied guesses. Guesses do not
         request targeted roots. Rows or columns are accepted, with columns
         taking precedence for square input.
         """
