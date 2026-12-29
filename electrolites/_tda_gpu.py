@@ -13,14 +13,16 @@ from gpu4pyscf.lib.cupy_helper import get_avail_mem
 from ._tda_integrals import _operators
 
 
-def check_reference(td):
+def check_reference(td, *, tda_only=True):
     """Do not mix CPU SCF actions with a CuPy orbital array."""
     from gpu4pyscf.scf.hf import RHF
-    from gpu4pyscf.tdscf.rhf import TDA
-    if not isinstance(td._scf, RHF) or not isinstance(td, TDA):
-        raise NotImplementedError('use native GPU4PySCF RHF/RKS and TDA drivers')
+    from gpu4pyscf.tdscf.rhf import TDA, TDHF
+    drivers = TDA if tda_only else (TDA, TDHF)
+    if not isinstance(td._scf, RHF) or not isinstance(td, drivers):
+        methods = 'TDA' if tda_only else 'TDA or full TD'
+        raise NotImplementedError(f'use native GPU4PySCF RHF/RKS and {methods} drivers')
     if td._scf.mo_coeff.dtype != cp.float64:
-        raise NotImplementedError('GPU TDA derivatives require double precision orbitals')
+        raise NotImplementedError('GPU TD derivatives require double precision orbitals')
 
 
 def _optional_queues(workers, hybrid=True):
@@ -70,7 +72,7 @@ def check_memory(work):
     if pool.get_limit():
         available = min(available, pool.get_limit()-pool.used_bytes())
     if work*1e6 > available:
-        raise MemoryError(f'estimated TDA workspace {work:.1f} MB exceeds available GPU memory')
+        raise MemoryError(f'estimated TD workspace {work:.1f} MB exceeds available GPU memory')
 
 
 def grid_blocks(mf, size, second):

@@ -8,6 +8,11 @@ RHF and RKS, both spin sectors, fixed atomic radii and Gaussian charges
 on SWIG or ISWIG surfaces. The [GPU implementation](M3_TDA_HESSIAN_GPU.md)
 uses the supplied cavity and GPU4PySCF dielectric solver. The two
 libraries have different thresholds for retaining buried points.
+For full TDHF/TDDFT triplet first derivatives, see
+[triplet gradients in LR-C-PCM](M3_TRIPLET_CPCM.md). Both interfaces
+check the static electrostatic energy against the converged SCF. If
+the static dielectric changes, rebuild the field and rerun SCF and TD.
+The TD optical dielectric is separate.
 
 ## Example
 
