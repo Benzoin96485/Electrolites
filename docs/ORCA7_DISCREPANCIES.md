@@ -2999,11 +2999,24 @@ methods. This rules out a common scale factor on these controls.
 
 The implementation follows the ket derivative in the published
 one-electron Hamiltonian, checked with independent four-component
-finite fields. The index interchange is only a diagnostic. The treatment
-adopted in [the paper cited by ORCA](https://doi.org/10.1063/1.4792362)
-still needs full-text verification. This comparison does not establish
-which internal step produced the ORCA output. Replay the controls with
-`python -m benchmarks.magnetic_pc`.
+finite fields. The index interchange is only a diagnostic. The [check of the cited paper](M6_MAGNETIC_PC_SANDHOEFER.md#checking-the-paper)
+examines Table I and both appendices. It gives no basis for applying
+a different index order to only one part of the tensor.
+
+### Rotating the molecule changes printed relativistic HFC elements
+
+In the [independent one-electron rotation test](M6_MAGNETIC_PC_SANDHOEFER.md#a-rotation-check-independent-of-electrolites),
+a cyclic permutation of the axes maps the original zx component to yz.
+On CLi₃¹⁴⁺ ORCA 7.0.0 DKH2 reports −0.6036763531 and −0.6036697604
+bohr⁻³ for that same component, respectively. The discrepancy equals
+65,927 output units at the selected print precision. Both orientations
+give 138.225792531869 Eh. A second proper rotation and two other
+relativistic methods confirm discrepancies in the printed spin tensor.
+The nonrelativistic control obeys the expected rotation within rounding.
+The result is limited to these inputs and the `aiso, adip` output.
+The internal cause is undetermined. Replay with
+`python -m benchmarks.magnetic_pc` and
+`python -m benchmarks.magnetic_pc_sandhoefer`.
 
 ## Water PBE0 SmartSCF after rejected Newton steps
 

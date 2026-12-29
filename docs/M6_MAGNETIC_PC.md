@@ -312,16 +312,28 @@ In X2C the original ket derivative agrees. These observations establish
 an operator-level difference for the tested ORCA version. They do not
 determine the internal implementation or whether a different definition
 was intentional. ORCA's output cites [Sandhoefer, Kossmann and Neese
-(2013)](https://doi.org/10.1063/1.4792362). Its detailed convention remains
-to be checked against the full text. The production path uses the directly
-verified magnetic perturbation above. The alternate order is confined to
-the analytic benchmark.
+(2013)](https://doi.org/10.1063/1.4792362). The
+[full-text analysis and independent rotation checks](M6_MAGNETIC_PC_SANDHOEFER.md)
+compare Table I and Appendices A.1 and B.1 with a direct projection and
+a literal reading of B11. None implies the observed selective exchange
+of two radial indices. The production path uses the directly verified
+magnetic perturbation above. The alternate order is confined to diagnostic
+benchmarks.
+
+A separate test rotates every nucleus of a noncoplanar one-electron
+model, keeping the basis and Hamiltonian fixed in the molecular frame.
+The printed ORCA 7.0.0 relativistic spin tensors differ from their
+rotated originals by up to 1.27e−5 bohr⁻³. The largest difference is
+7.02e−11 for nonrelativistic ORCA and 5.80e−12 for the Electrolites
+operators. The rotation test uses only the reported tensor components
+and does not rely on interpreting B11.
 
 ### Reproduction
 
 ```sh
 python -m pytest -q tests/test_magnetic_pc.py tests/test_magnetic_pc_gpu.py
 python -m benchmarks.magnetic_pc
+python -m benchmarks.magnetic_pc_sandhoefer
 python -m benchmarks.magnetic_pc --inputs "$SCRATCH/magnetic_pc"
 # Run orca calc.inp > calc.out in each generated case on a compute node.
 # To regenerate the checked-in numerical reference file after inspecting the outputs
