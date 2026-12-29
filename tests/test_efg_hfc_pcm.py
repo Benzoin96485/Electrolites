@@ -1,5 +1,6 @@
 """Equilibrium PCM response at moving nuclei, with and without grid motion."""
 from copy import copy
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -11,12 +12,14 @@ from electrolites._efg_hfc_grad import _equilibrium_pcm
 
 
 def _solvated(h=0., *, method='COSMO', surface='ISWIG', order=11, level=0,
-              spin=1, xc='B3LYP5', fitted=False, fixed=None, eps=80.151):
+              spin=1, xc='B3LYP5', fitted=False, fixed=None, eps=80.151, atom_grid=None):
     mol = gto.M(atom=list(zip(('N' if spin else 'O', 'H', 'H'), COORDS+h*DIRECTION)),
                 unit='Bohr', spin=spin, basis='def2-svp', verbose=0)
     if xc:
         mf = (dft.UKS if spin else dft.RKS)(mol, xc=xc)
         mf.grids.level = level
+        if atom_grid is not None:
+            mf.grids.atom_grid = atom_grid
         mf.small_rho_cutoff = 0
         if fixed is not None:
             mf.grids.coords = fixed.coords.copy()
@@ -75,7 +78,9 @@ def _displacements(results, **kw):
 
 @pytest.mark.parametrize('options', [
     dict(surface='SWIG'),
+    dict(surface='SWIG', atom_grid={'N': (61, 302)}),
     dict(surface='ISWIG', level=1, order=17),
+    dict(surface='ISWIG', level=3, order=29),
     dict(surface='ISWIG', fitted=True),
     dict(surface='SWIG', fitted='outer'),
     dict(method='C-PCM', spin=0, xc=None),
@@ -108,6 +113,59 @@ def test_fixed_xc_grid_still_moves_cavity():
     assert not fixed[0]['grid_response']
     assert abs(moving['dV']-fixed[0]['dV']).max() > 1e-4
     _displacements(fixed, fixed=mf.grids)
+
+
+def test_iron_and_ligand_quadratures():
+    """Isolate point motion and partition weights on the production Fe grid."""
+    from electrolites import mossbauer
+    from electrolites._td_grid import _blocks
+
+    path = Path(__file__).parents[1]/'benchmarks/molecules/tmc_fecl4.xyz'
+    mol = gto.M(atom=str(path), spin=5, charge=-1, basis='def2-svp', verbose=0)
+    coords = mol.atom_coords()
+    step = np.zeros_like(coords)
+    step[:2] = [[-.1, .2, .5], [.4, -.8, .3]]
+    center = .6*coords[0] + .4*coords[1] + [.35, .14, -.33]
+    wave = np.array([2.1, -1.6, 3.3])
+
+    def grid(h):
+        m = mol.set_geom_(coords+h*step, unit='Bohr', inplace=False)
+        mf = solvent.PCM(dft.UKS(m, xc='B3LYP5'))
+        mf.with_solvent.method = 'COSMO'
+        mf.with_solvent.eps = 80.151
+        mossbauer.configure_grid(mf)
+        mf.grids.build()
+        return mf
+
+    def probe(x):
+        # Fixed, off-center oscillatory Gaussian. Only the quadrature moves.
+        y = x-center
+        exp = np.exp(-.2*(y*y).sum(axis=1))
+        value = exp*np.cos(y @ wave)
+        gradient = -.4*value[:, None]*y - (exp*np.sin(y @ wave))[:, None]*wave
+        return value, gradient
+
+    def integral(mf):
+        return mf.grids.weights @ probe(mf.grids.coords)[0]
+
+    mf = grid(0.)
+    counts = np.zeros(mol.natm, dtype=int)
+    total = partition = motion = 0.
+    for x, w, a, dw in _blocks(mf, np, 4096, True):
+        f, g = probe(x)
+        counts[a] += len(x)
+        total += w @ f
+        partition += np.einsum('axg,ax,g->', dw, step, f)
+        motion += w @ (g @ step[a])
+    assert counts[0] > counts[1] > 0
+    assert abs(total-integral(mf)) < 1.e-10
+    assert min(abs(partition), abs(motion)) > 1.e-3
+    central = []
+    for h in (.008, .004, .002):
+        central.append((integral(grid(h))-integral(grid(-h)))/(2*h))
+        if len(central) > 1:
+            ref = (4*central[-1]-central[-2])/3
+            assert abs(partition+motion-ref) < 1.e-10
 
 
 def test_explicit_and_induced_pcm_operators():
