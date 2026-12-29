@@ -129,6 +129,18 @@ and potential convergence checks still apply.
 The fixed point is stationary for $E$. The energy error is quadratic in the
 remaining change. Typical runs need 6 to 12 updates.
 
+The [eight-residual example](../benchmarks/data/cas_srdft_diis.json) comes
+from the fitted water srPBE0 case on an A100. The 9 × 9 augmented
+matrix is finite and symmetric. Its two smallest absolute eigenvalues
+are about 8e−21 and 4.4e−16, followed by 1.07e−13. On the validation
+system SciPy's default `evr` driver raises `LinAlgError: Internal Error.`
+on the saved matrix alone. The `ev`, `evd` and `evx` drivers each give
+a maximum eigenvector residual below 1.4e−15. SVD gives a maximum
+residual below 5e−16 for the constrained system. This isolates a
+factorization failure on this installation. The tests also force that
+failure at every potential update and compare the converged energy
+and nuclear gradient.
+
 ## State average
 
 The functional is nonlinear in the density, so the energy of one state in an

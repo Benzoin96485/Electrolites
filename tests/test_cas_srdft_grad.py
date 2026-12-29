@@ -9,6 +9,28 @@ from electrolites.cas_srdft import CASsrDFT
 from electrolites.cas_srdft_grad import _fit_response
 
 
+def test_water_potential_near_null_modes(monkeypatch):
+    """Replay a real eight-vector step independently of SCF or device rounding."""
+    import json
+    from pathlib import Path
+    from electrolites.cas_srdft import _PotentialDIIS
+
+    path = Path(__file__).resolve().parents[1]/'benchmarks'/'data'/'cas_srdft_diis.json'
+    values = json.loads(path.read_text())['gram']
+    h = np.ones((9, 9))
+    h[0, 0] = 0.
+    i, j = np.tril_indices(8)
+    h[i+1, j+1] = h[j+1, i+1] = values
+    diis = _PotentialDIIS()
+    diis._H = h.copy()
+    # Unit vectors make the extrapolated vector equal to the coefficients.
+    monkeypatch.setattr(diis, 'get_vec', lambda i: np.eye(8)[i])
+    c = diis.extrapolate(8)
+    assert abs(c.sum()-1) < 1.e-13 and np.linalg.norm(c) < 1.
+    # Orthogonality to the seven independent sum-preserving directions.
+    assert abs(np.diff(h[1:, 1:] @ c)).max() < 1.e-13
+
+
 @pytest.mark.parametrize('duplicate', [False, True])
 def test_potential_diis_factorization(monkeypatch, duplicate):
     from pyscf import lib
