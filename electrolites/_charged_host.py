@@ -1,4 +1,4 @@
-"""Molecular IP/EA-EOM-CCSD response with PySCF amplitudes.
+"""Molecular EOM-CCSD response with PySCF amplitudes.
 
 This host path intentionally uses explicit active-space two-body densities.
 The DFCCSD/DFUCCSD device path instead contracts directly with DF factors.
@@ -98,18 +98,27 @@ def _solve(mc, eris, u, tol, src):
         fupdate=update,
     )
     if not conv:
-        raise RuntimeError('charged EOM gradient: CC multiplier did not converge')
+        raise RuntimeError('EOM gradient: CC multiplier did not converge')
     return space.flat((l1, l2), u)
 
 
-def _response(mc, eris, u, sector, right, left, omega, tol):
+def _response(mc, eris, u, sector, right, left, omega, tol, jr1=None):
     t = space.flat((mc.t1, mc.t2), u)
     if sector is None:
         return mc, t, _solve(mc, eris, u, tol, None)
+    if sector == 'EE':
+        from .eom_grad import _source
+
+        src = _source(
+            partial(action, mc, eris, u), t, space.flat(right, u), space.flat(left, u),
+            omega, np.einsum, jr1=jr1,
+        )
+        return mc, t, _solve(mc, eris, u, tol, src)
     x = space.extend(t, sector, right)
     dual = space.extend(t, sector, left, dual=True)
     m, aug = spectator(mc, sector, u)
-    src = space.source(t, x, dual, partial(action, m, aug, u), np.einsum, omega)
+    sigma = None if jr1 is None else space.ip_singles(x, jr1)
+    src = space.source(t, x, dual, partial(action, m, aug, u), np.einsum, omega, jr1=sigma)
     del aug
     z = _solve(mc, eris, u, tol, src)
     space.put_multiplier(dual, z)
@@ -142,18 +151,29 @@ def _derivative(mc, u, ref, nmo, gradient):
             seq.append(c.T @ ao @ c)
     b = [np.concatenate(seq).transpose(1, 2, 0).copy() for seq in b]
     if b[0].shape[-1] != df.auxmol.nao:
-        raise NotImplementedError('charged EOM gradient requires a full rank correlation fit')
+        raise NotImplementedError('EOM gradient requires a full rank correlation fit')
     bar = grad._FittedBar([a[ref.frozen :, ref.frozen :] for a in b], not u)
     return bar, lambda: grad._FittedDerivative(
         ref.mol, df.auxmol, bar, b, ref.c, ref.frozen
     ).contract(gradient)
 
 
-def _densities(mc, u, sector, m, t, dual, bar):
+def _densities(mc, u, sector, m, t, dual, bar, ee=None):
     rdm = uccsd_rdm if u else ccsd_rdm
-    args = m, *space.parts(t), *space.parts(dual)
-    gamma = rdm.make_rdm1(*args, with_frozen=False, with_mf=False)
-    gamma2 = rdm.make_rdm2(*args, with_frozen=False, with_dm1=False)
+
+    def build(x, y):
+        args = m, *space.parts(x), *space.parts(y)
+        g = rdm.make_rdm1(*args, with_frozen=False, with_mf=False)
+        g2 = rdm.make_rdm2(*args, with_frozen=False, with_dm1=False)
+        return (*g, *g2) if u else (g, g2)
+
+    blocks = build(t, dual)
+    if ee is not None:
+        from .eom_grad import _polarize
+
+        blocks = _polarize(build, t, *ee, blocks)
+        sector = None  # No spectator column to remove.
+    gamma, gamma2 = (blocks[:2], blocks[2:]) if u else blocks
     nmo = mc.nmo if u else (mc.nmo,)
     no = mc.nocc if u else (mc.nocc,)
     keep = [space.keep(o, n, sector) if sector else np.arange(n) for n, o in zip(nmo, no)]
@@ -173,7 +193,8 @@ def _densities(mc, u, sector, m, t, dual, bar):
     return oo, vv
 
 
-def response(mc, eris, u, sector, right, left, omega, tol, *, gradient=True):
+def response(mc, eris, u, sector, right, left, omega, tol, *, gradient=True,
+             jr1=None, core=None):
     mf = mc._scf
     nf = mc.frozen or 0
     ref = SimpleNamespace(
@@ -184,17 +205,24 @@ def response(mc, eris, u, sector, right, left, omega, tol, *, gradient=True):
         nocc=tuple(k + nf for k in mc.nocc) if u else (mc.nocc + nf,) * 2,
     )
     nmo = mc.nmo if u else (mc.nmo,)
-    m, t, dual = _response(mc, eris, u, sector, right, left, omega, tol)
+    m, t, dual = _response(mc, eris, u, sector, right, left, omega, tol, jr1)
     bar, contract = _derivative(mc, u, ref, nmo, gradient)
-    oo, vv = _densities(mc, u, sector, m, t, dual, bar)
+    ee = (space.flat(right, u), space.flat(left, u)) if sector == 'EE' else None
+    oo, vv = _densities(mc, u, sector, m, t, dual, bar, ee)
     del t, dual
     x, de, e = contract()
     weight = 1 if u else 2
     for a, b, eps, n in zip(oo, vv, ref.eps, ref.nocc):
         e += weight * float(eps[nf:n] @ a.diagonal() + eps[n:] @ b.diagonal())
+    if core is not None:
+        from ._cvs_orbitals import relax
+
+        for a, y, eps, n, split in zip(oo, x, ref.eps, ref.nocc, core):
+            # x here contains only dE(2)/dU, per spin.
+            relax(a, y[nf:n, nf:n], eps[nf:n], split, offset=nf)
     d, total, residual = grad._relax(mf, ref, oo, vv, x, True, tol)
     if residual > max(10 * tol, 1e-7):
-        raise RuntimeError(f'charged EOM CPHF residual {residual:.2e} is too large')
+        raise RuntimeError(f'EOM CPHF residual {residual:.2e} is too large')
     if gradient:
         da = np.array([a @ y @ a.T for a, y in zip(ref.c, d)] * weight)
         p = np.array([a[:, :n] @ a[:, :n].T for a, n in zip(ref.c, ref.nocc)])

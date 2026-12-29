@@ -1,4 +1,4 @@
-"""Follow a charged EOM root by its full 1h+2h1p or 1p+2p1h character."""
+"""Follow EOM roots using both full singles and doubles amplitudes."""
 
 import numpy as np
 from pyscf import gto
@@ -10,6 +10,15 @@ from .eom_tracking import Selection
 def _blocks(mc, u, sector, v, dual):
     """Embed the packed metric in ordinary Euclidean tensor coordinates."""
     a, b = unpack(mc, u, sector, v)
+    if sector == 'EE':
+        if u:
+            # Antisymmetric hole and particle pairs both repeat twice.
+            out = (*a, b[0] * .5, b[1], b[2] * .5)
+        else:
+            # Both sides are in the singlet Lambda metric.
+            f = np.sqrt(3.)
+            out = np.sqrt(2.) * a, .5 * ((1 + f) * b + (1 - f) * b.swapaxes(2, 3))
+        return _normalized(out)
     if u:
         # Each same-spin pair is repeated twice in the unpacked tensor.
         out = (*a, b[0] / np.sqrt(2), b[1], b[2], b[3] / np.sqrt(2))
@@ -19,14 +28,24 @@ def _blocks(mc, u, sector, v, dual):
         scale = 3.0 ** (-0.5 if dual else 0.5)
         swap = b.swapaxes(0, 1) if sector == 'IP' else b.swapaxes(1, 2)
         out = a, 0.5 * ((1 + scale) * b + (1 - scale) * swap)
+    return _normalized(out)
+
+
+def _normalized(out):
     norm = np.sqrt(sum(np.vdot(x, x) for x in out))
     if not np.isfinite(norm) or norm <= 0:
-        raise ValueError('tracking requires finite nonzero charged roots')
+        raise ValueError('tracking requires finite nonzero EOM roots')
     return tuple(x / norm for x in out)
 
 
 def _project(sector, blocks, o, v):
     """Project a previous normalized vector into the new MO spaces."""
+    if sector == 'EE':
+        out = [h @ a @ p.T for h, p, a in zip(o, v, blocks)]
+        for (i, j), b in zip(((0, 0), (0, 1), (1, 1)), blocks[len(o):]):
+            out.append(np.einsum('ip,jq,ar,bs,pqrs->ijab', o[i], o[j], v[i], v[j], b,
+                                 optimize=True))
+        return tuple(out)
     ip = sector == 'IP'
     a = o if ip else v
     if len(blocks) == 2:
@@ -41,14 +60,8 @@ def _project(sector, blocks, o, v):
     return tuple(out)
 
 
-class ChargedTracker:
-    """Track one isolated IP or EA root with both left and right amplitudes.
-
-    Pass as `tracker=` with an explicit `nroots` window. The first
-    successful call starts from the requested zero-based index. Keep
-    atoms, frame, charge, spin and electron-removal/attachment sector
-    fixed. Failed steps leave the accepted reference unchanged.
-    """
+class _TwoSidedTracker:
+    """Shared amplitude tracking. CVS also maintains a core reference."""
 
     def __init__(self, index=0, *, threshold=0.5):
         if isinstance(index, bool) or not isinstance(index, (int, np.integer)) or index < 0:
@@ -108,3 +121,13 @@ class ChargedTracker:
             ):
                 return Selection(self._index, False, scores), None
         return Selection(index, True, scores), (kind, mol.copy(), holes, particles, blocks(index))
+
+
+class ChargedTracker(_TwoSidedTracker):
+    """Track one isolated IP or EA root with both left and right amplitudes.
+
+    Pass as `tracker=` with an explicit `nroots` window. The first
+    successful call starts from the requested zero-based index. Keep
+    atoms, frame, charge, spin and electron-removal/attachment sector
+    fixed. Failed steps leave the accepted reference unchanged.
+    """

@@ -59,16 +59,17 @@ class Result:
             return self.dm1 - self.reference_dm1
 
 
-def _options(sector, index, nroots, spin, tracker, conv_tol, z_tol, relative):
-    if not isinstance(sector, str) or sector.upper() not in ('IP', 'EA'):
-        raise ValueError("sector must be 'IP' or 'EA'")
+def _options(sector, index, nroots, spin, tracker, conv_tol, z_tol, relative, *,
+             sectors=('IP', 'EA'), tracker_type=ChargedTracker):
+    if not isinstance(sector, str) or sector.upper() not in sectors:
+        raise ValueError(f'sector must be one of {sectors}')
     if spin not in (None, 'alpha', 'beta'):
         raise ValueError("spin must be None, 'alpha' or 'beta'")
     if not isinstance(relative, (bool, np.bool_)):
         raise ValueError('relative must be a boolean')
     if tracker is not None:
-        if not isinstance(tracker, ChargedTracker) or index is not None or nroots is None:
-            raise ValueError('specify a ChargedTracker and nroots without an index')
+        if not isinstance(tracker, tracker_type) or index is not None or nroots is None:
+            raise ValueError(f'specify a {tracker_type.__name__} and nroots without an index')
         index = tracker.index
     if index is None:
         index = 0
@@ -103,7 +104,7 @@ def _host_reference(cc):
         or cc.cc2
     ):
         raise NotImplementedError(
-            'host charged EOM gradients require molecular HF and CCSD in vacuum'
+            'host EOM gradients require molecular HF and CCSD in vacuum'
         )
     if cc.frozen is not None and (
         isinstance(cc.frozen, bool) or not isinstance(cc.frozen, Integral) or cc.frozen < 0
@@ -138,9 +139,9 @@ def _reference(cc):
         np.isrealobj(x) and np.isfinite(x).all()
         for x in ((*mc.t1, *mc.t2) if u else (mc.t1, mc.t2))
     ):
-        raise ValueError('charged EOM requires finite real amplitudes')
+        raise ValueError('EOM requires finite real amplitudes')
     if not np.isrealobj(mc.mo_coeff) or not np.isfinite(mc.mo_coeff).all():
-        raise NotImplementedError('charged EOM requires real HF orbitals')
+        raise NotImplementedError('EOM requires real HF orbitals')
     if any(min(x.shape) == 0 for x in (mc.t1 if u else (mc.t1,))):
         raise NotImplementedError('each spin needs active occupied and virtual orbitals')
     for o in mc.mo_occ if u else (mc.mo_occ,):
@@ -152,7 +153,7 @@ def _reference(cc):
         mb = 8.0e-6 * ((13 if u else 6) * (size + 1) ** 4 + (3 if u else 1) * mc.mol.nao**4)
         if mb > mc.max_memory:
             raise MemoryError(
-                f'host charged EOM response needs about {mb:.0f} MB, '
+                f'host EOM response needs about {mb:.0f} MB, '
                 'increase max_memory or use DFCCSD/DFUCCSD on GPU'
             )
     mc.l1, mc.l2 = None, None
@@ -211,19 +212,9 @@ def kernel(
     left = roots.unpack(mc, u, sector, pairs.left[index])
     del pairs
 
-    def response(kind, r, dual, w):
-        de, dm, err = backend.response(mc, eris, u, kind, r, dual, w, z_tol)
-        if not (np.isfinite(de).all() and np.isfinite(dm).all() and np.isfinite(err)):
-            raise RuntimeError('nonfinite charged EOM response')
-        count = mc.mol.nelectron + {None: 0, 'IP': -1, 'EA': 1}[kind]
-        if abs(np.trace(dm, axis1=-1, axis2=-2).sum() - count) > 1e-6:
-            raise RuntimeError('charged EOM density has the wrong trace')
-        return de, dm, err
-
-    de, dm, error = response(sector, right, left, omega)
-    g0, d0 = None, None
-    if relative:
-        g0, d0, _ = response(None, None, None, 0.0)
+    de, dm, error, g0, d0 = _responses(
+        backend, mc, eris, u, sector, right, left, omega, z_tol, relative
+    )
     result = Result(
         sector,
         spin,
@@ -245,6 +236,24 @@ def kernel(
     return result
 
 
+def _responses(backend, mc, eris, u, sector, right, left, omega, z_tol, relative, **kwargs):
+    """Apply state-specific terms only to the target, never to its reference."""
+    def response(kind, r, dual, w, **terms):
+        de, dm, err = backend.response(mc, eris, u, kind, r, dual, w, z_tol, **terms)
+        if not (np.isfinite(de).all() and np.isfinite(dm).all() and np.isfinite(err)):
+            raise RuntimeError('nonfinite EOM response')
+        count = mc.mol.nelectron + {None: 0, 'IP': -1, 'EA': 1, 'EE': 0}[kind]
+        if abs(np.trace(dm, axis1=-1, axis2=-2).sum() - count) > 1e-6:
+            raise RuntimeError('EOM density has the wrong trace')
+        return de, dm, err
+
+    de, dm, error = response(sector, right, left, omega, **kwargs)
+    g0, d0 = None, None
+    if relative:
+        g0, d0, _ = response(None, None, None, 0.0)
+    return de, dm, error, g0, d0
+
+
 class Scanner(lib.GradScanner):
     """PySCF geometry scanner returning a tracked charged energy and gradient.
 
@@ -252,6 +261,8 @@ class Scanner(lib.GradScanner):
     auxbasis for a correlation fit. On GPU the fit is always enabled.
     scanner.result contains the last accepted Result.
     """
+
+    _sectors = ('IP', 'EA')
 
     def __init__(
         self,
@@ -272,7 +283,7 @@ class Scanner(lib.GradScanner):
         if nroots is None and isinstance(index, Integral):
             nroots = index + 2
         self.sector, index, self.nroots = _options(
-            sector, index, nroots, spin, None, conv_tol, z_tol, relative
+            sector, index, nroots, spin, None, conv_tol, z_tol, relative, sectors=self._sectors
         )
         self.tracker = ChargedTracker(index, threshold=threshold)
         self.spin, self.relative = spin, relative
@@ -323,18 +334,25 @@ class Scanner(lib.GradScanner):
             from pyscf import cc
 
             if mf.istype('ROHF'):
-                raise NotImplementedError('ROHF charged gradients require GPU DFUCCSD')
+                raise NotImplementedError('ROHF EOM gradients require GPU DFUCCSD')
             mc = cc.CCSD(mf, frozen=self.frozen)
             if self.auxbasis is not None:
                 mc = mc.density_fit(auxbasis=self.auxbasis)
         mc.conv_tol, mc.conv_tol_normt = self.cc_conv_tol, self.cc_conv_tol_normt
         mc.max_cycle = self.cc_max_cycle
         mc.kernel()
+        result = self._evaluate(mc)
+        self.base, self.mol, self.result = mf, mol, result
+        self._converged = True
+        g = result.gradient
+        return result.energy, g if self.atmlst is None else g[self.atmlst]
+
+    def _evaluate(self, mc):
         nroots = self.nroots
         if self._auto_window:
-            u = mf.istype('UHF') or mf.istype('ROHF')
+            u = not np.isscalar(mc.nocc)
             nroots = min(nroots, len(roots.indices(mc, u, self.sector, self.spin)))
-        result = kernel(
+        return kernel(
             mc,
             self.sector,
             spin=self.spin,
@@ -344,7 +362,3 @@ class Scanner(lib.GradScanner):
             z_tol=self.z_tol,
             relative=self.relative,
         )
-        self.base, self.mol, self.result = mf, mol, result
-        self._converged = True
-        g = result.gradient
-        return result.energy, g if self.atmlst is None else g[self.atmlst]

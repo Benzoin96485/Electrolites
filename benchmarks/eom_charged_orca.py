@@ -135,11 +135,12 @@ def _probe(root, orca):
         print(sector, 'exit', p.returncode, message or 'inspect calc.out')
 
 
-def _run(root, orca, workers):
+def _run(root, orca, workers, *, points=None):
     root.mkdir(exist_ok=True, parents=True)
     if workers < 1 or not orca.is_file():
         raise ValueError('supply a positive worker count and an ORCA executable')
-    points = _points()
+    if points is None:
+        points = _points()
 
     def one(key):
         d = root / key
@@ -212,7 +213,7 @@ def gradients(data, case):
     return g[1], g[1] - g[0]
 
 
-def _reference(name, gpu, fit):
+def _reference(name, gpu, fit, *, frozen=1):
     atom, spin = SYSTEMS[name]
     mol = gto.M(
         atom=list(zip((atom, 'H', 'H'), XYZ)), basis='cc-pvdz', spin=int(atom == 'N'), verbose=0
@@ -226,9 +227,9 @@ def _reference(name, gpu, fit):
         from electrolites.dfccsd import DFCCSD
         from electrolites.dfuccsd import DFUCCSD
 
-        mc = (DFUCCSD if spin else DFCCSD)(mf, auxbasis=fit, frozen=1)
+        mc = (DFUCCSD if spin else DFCCSD)(mf, auxbasis=fit, frozen=frozen)
     else:
-        mc = cc.CCSD(mf, frozen=1)
+        mc = cc.CCSD(mf, frozen=frozen)
         if fit:
             mc = mc.density_fit(auxbasis=fit)
     mc.conv_tol, mc.conv_tol_normt, mc.max_cycle = 1e-12, 5e-11, 150
