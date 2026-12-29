@@ -7,6 +7,26 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## Unequal occupied starts in unrestricted doubles
+
+The [NH₂ window scan](M3_TD_WINDOWS.md#validation) holds the UHF
+reference, virtual bounds and occupied upper bounds fixed. Changing the
+two zero-based lower occupied bounds independently from 0 to 3 gives
+16 successful DCorr 0 jobs. With DCorr 4 all four equal-start cases
+finish and all twelve unequal-start cases stop at
+`Doing v(i,a)*T(i,a) terms (RI)`. The printed windows match the input.
+Changing four other bounds in a separate 32-job test gives the same
+split by starting indices. The three primary unequal-start cases
+also stop there, including B2PLYP TDA and full TDDFT.
+
+The [reference records](../benchmarks/data/td_windows_orca7.json)
+identify the missing values explicitly. For the nine primary roots
+with no ORCA doubles output, explicit determinant matrix elements give
+the same four components as the RI implementation within 1.77e−16 Eh.
+This verifies the selected equations independently. The aborted ORCA
+runs provide no numerical value to compare and do not establish
+whether the index restriction is intentional.
+
 ## Higher triplet gradients in full TDHF and TDDFT
 
 For asymmetric water in vacuum, ORCA gives −0.073204652 Eh/bohr for
