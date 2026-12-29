@@ -8,11 +8,12 @@ from numbers import Integral
 
 import numpy as np
 
+from ._doubles_window import _SelectedResponse, solve_window
 from ._frozen_td import core_count, solve_frozen
 from ._population import array_module, host
 from .soc_td import _read_active, _reference
 
-__all__ = ['analyze', 'rescale', 'solve_frozen']
+__all__ = ['analyze', 'rescale', 'solve_frozen', 'solve_window']
 
 _CHANNELS = ('CTss', 'CTos', 'CUss', 'CUos')
 
@@ -126,7 +127,8 @@ def analyze(td, *, auxbasis=None, scaling=(1., 1., 1., 1.), block_size=4,
 
     The input is converged RHF TDA with td.singlet True or False, or
     spin-conserving UHF TDA. A leading frozen core must be excluded from the
-    response solve as well. Use solve_frozen for either backend and reference.
+    response solve as well. Use solve_frozen for leading cores or solve_window
+    for explicit occupied and virtual indices on either backend.
     On CPU, PySCF's integer td.frozen is accepted too. The response uses
     SCF integrals. Only the doubles correction is RI fitted (default MP2
     fitting basis). Both ordinary and spin-scaled results use the full CIS
@@ -139,6 +141,8 @@ def analyze(td, *, auxbasis=None, scaling=(1., 1., 1., 1.), block_size=4,
     else:
         result = _evaluate(td, auxbasis, block_size, denom_tol, root_tol, ks=False)
     result['cis'] = result.pop('uncorrected')
+    if isinstance(td, _SelectedResponse):
+        result.update(occupied=td.occupied, virtual=td.virtual)
     return rescale(result, scale)
 
 
@@ -270,15 +274,20 @@ def _unrestricted(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projecti
         raise NotImplementedError('only real CIS (TDA) amplitudes are supported')
     xp = array_module(mf.mo_coeff[0])
     occ = host(mf.mo_occ)
-    ncore = core_count(frozen, occ[0]+occ[1], min(nelec))
-    windows = [_Window(n-ncore, nmo-n, slice(0, n-ncore), slice(0, nmo-n)) for n in nelec]
+    if isinstance(td, _SelectedResponse):
+        ncore, windows = None, td._windows
+        orders = [w.occupied + w.virtual for w in windows]
+    else:
+        ncore = core_count(frozen, occ[0]+occ[1], min(nelec))
+        windows = [_Window(n-ncore, nmo-n, slice(0, n-ncore), slice(0, nmo-n)) for n in nelec]
+        orders = [slice(ncore, None)] * 2
     energies, x, y = _utd._existing(td, windows, tda, xp)
     metric = x @ x.T if tda else x @ x.T-y @ y.T
     if not bool(xp.allclose(metric, xp.eye(len(energies)), atol=1e-6, rtol=0)):
         raise ValueError('alpha and beta amplitudes violate the joint X,Y normalization')
     # Test both response equations even if the doubles use X alone.
     flat = x if tda else xp.hstack((x, y))
-    action = plain.gen_vind()[0]
+    action = td.gen_vind()[0] if isinstance(td, _SelectedResponse) else plain.gen_vind()[0]
     if ncore:
         action = _project_action(action, core_windows(ncore, nelec, nmo), tda, xp)
     error = host(abs(action(flat)-xp.asarray(energies)[:, None]*flat).max(axis=1))
@@ -287,16 +296,17 @@ def _unrestricted(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projecti
     if not tda and projection == 'x+y':
         x = x+y
     vectors, channels, start = [], [], 0
-    for w, c in zip(windows, mf.mo_coeff):
+    gaps, coefficients = [], []
+    for w, c, e, order in zip(windows, mf.mo_coeff, mf.mo_energy, orders):
         block = x[:, start:start+w.size].reshape((len(energies),)+w.shape)
         start += w.size
         vectors.append(block)
-        channels.append(_utd.Channel(c[:, ncore:w.no+ncore], c[:, w.no+ncore:], block, block, block))
-    gaps, coefficients = [], []
-    for e, c, n in zip(mf.mo_energy, mf.mo_coeff, nelec):
-        eps = xp.asarray(e)
-        gaps.append(eps[None, n:]-eps[ncore:n, None])
-        coefficients.append(c[:, ncore:])
+        active = c[:, order]
+        eps = xp.asarray(e)[order] if isinstance(order, slice) else xp.asarray(e)[list(order)]
+        n = w.shape[0]
+        channels.append(_utd.Channel(active[:, :n], active[:, n:], block, block, block))
+        gaps.append(eps[None, n:]-eps[:n, None])
+        coefficients.append(active)
     if not all(bool(xp.all(xp.isfinite(g) & (g > 0))) for g in gaps):
         raise ValueError('a positive reference orbital gap is required')
     if auxbasis is None:
@@ -332,10 +342,16 @@ def _evaluate(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projection='
         raise NotImplementedError(f'requires conventional molecular {method} in a spherical basis')
     xp = array_module(mf.mo_coeff)
     nv = len(occ)-no
-    ncore = core_count(getattr(td, 'frozen', None), occ, no)
-    if ncore and td.xy and td.xy[0][0].shape != (no-ncore, nv):
-        raise NotImplementedError('solve the response in the frozen space before applying doubles')
-    no -= ncore
+    if isinstance(td, _SelectedResponse):
+        ncore = None
+        no, nv = td._windows[0].shape
+        order = np.asarray(td.occupied + td.virtual)
+    else:
+        ncore = core_count(getattr(td, 'frozen', None), occ, no)
+        if ncore and td.xy and td.xy[0][0].shape != (no-ncore, nv):
+            raise NotImplementedError('solve the response in the frozen space before applying doubles')
+        no -= ncore
+        order = np.argsort(-occ, kind='stable')[ncore:]
     energies, _, b, tda = _read_active(td, no, nv, xp)
     if not ks and not tda:
         raise NotImplementedError('only real CIS (TDA) amplitudes are supported')
@@ -354,7 +370,6 @@ def _evaluate(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projection='
     error = host(abs(vind(flat)-xp.asarray(energies)[:, None]*flat).max(axis=1))
     if not np.isfinite(error).all() or error.max() > root_tol:
         raise ValueError('response eigenvector residual exceeds root_tol')
-    order = np.argsort(-occ, kind='stable')[ncore:]
     eps = xp.asarray(mf.mo_energy)[order]
     gap = eps[None, no:]-eps[:no, None]
     if not bool(xp.all(xp.isfinite(gap) & (gap > 0))):

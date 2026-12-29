@@ -8,7 +8,7 @@ from pyscf import dft, gto
 from benchmarks.dh_td import JFIT, response
 from benchmarks.udh_td import compare, dense, molecule, solve
 from electrolites import dh_td
-from tests.test_ucis_d import NH2, _determinants
+from benchmarks.td_window_fci import NH2, determinants as _determinants
 
 AUX = 'def2-svp-ri'
 TERMS = ('external', 'internal', 'v3', 'direct')

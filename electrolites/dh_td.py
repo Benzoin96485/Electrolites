@@ -5,11 +5,12 @@ RI doubles terms. See docs/M3_DH_TD.md for conventions and controls.
 """
 import numpy as np
 
-from ._population import host
-from .cis_d import _evaluate, _unrestricted, solve_frozen
+from ._population import array_module, host
+from .cis_d import _evaluate, _unrestricted, solve_frozen, solve_window
+from ._doubles_window import _SelectedResponse
 from .dhdft import PARAMETERS
 
-__all__ = ['reference', 'analyze', 'reweight', 'solve_frozen', 'MODELS']
+__all__ = ['reference', 'analyze', 'reweight', 'solve_frozen', 'solve_window', 'MODELS']
 
 # Only the hybrid parent is shared with the ground-state code. In
 # particular the two MP2 spin scales cannot specify four TD scales.
@@ -133,6 +134,9 @@ def analyze(td, model, *, auxbasis=None, block_size=4, denom_tol=1e-8, root_tol=
     omega, long_range, hf = mf._numint.rsh_and_hybrid_coeff(xc)
     if lc and (omega <= 0 or not np.isclose(long_range, 1.)):
         raise ValueError('expected full long-range exchange')
+    if lc and array_module(mf.mo_coeff[0]) is not np:
+        from .xc_omega import check_device
+        check_device(mf._numint, xc, int(host(mf.mo_occ).ndim == 2))
     rs = (omega, hf) if doubles == 'orca7-nori' else None
     evaluate = _unrestricted if host(mf.mo_occ).ndim == 2 else _evaluate
     result = evaluate(td, auxbasis, block_size, denom_tol, root_tol, ks=True,
@@ -140,4 +144,6 @@ def analyze(td, model, *, auxbasis=None, block_size=4, denom_tol=1e-8, root_tol=
     result.update(projection=projection, doubles=doubles, parent_xc=xc,
                   jfit=getattr(df, 'auxbasis', None),
                   omega=omega, hf=hf)
+    if isinstance(td, _SelectedResponse):
+        result.update(occupied=td.occupied, virtual=td.virtual)
     return reweight(result, name)
