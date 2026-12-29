@@ -359,8 +359,9 @@ register('population', 'population',
 register('stockholder', 'stockholder',
          doc='[roadmap J01] Hirshfeld and MBIS populations, spin and '
              'atom-centered multipoles. CPU or GPU density and partition, '
-             'host Becke grids, ORCA 7 calibrated Hirshfeld weights for H '
-             'through Kr and optional spherical HF reference atoms.')
+             'host Becke grids, ORCA 7 calibrated Hirshfeld weights for '
+             'H–Db and Mt–Cn including molecular ECPs. Spherical HF '
+             'reference atoms and MBIS require all-electron bases.')
 
 register('atomic_response', 'atomic_response',
          doc='[roadmap I11] Common-origin atomic dipoles, quadrupoles, '

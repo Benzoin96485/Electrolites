@@ -183,8 +183,8 @@ def test_proatom_choice(water, monkeypatch):
     with pytest.raises(ValueError, match='proatoms'):
         stockholder.hirshfeld(water, proatoms='unknown', **kwargs)
     # Do not mix conventions on molecules containing unsupported elements.
-    mol = SimpleNamespace(atom_charges=lambda: np.array([1, 37]))
-    with pytest.raises(NotImplementedError, match='through Kr'):
+    mol = SimpleNamespace(atom_charges=lambda: np.array([1, 106]), has_ecp=lambda: False)
+    with pytest.raises(NotImplementedError, match='Mt–Cn'):
         stockholder._hirshfeld_weights(mol, None, 'orca7', np)
     monkeypatch.setattr(stockholder, '_hf_atoms', lambda mol, xp: [])
     with pytest.warns(RuntimeWarning, match='entire molecule'):

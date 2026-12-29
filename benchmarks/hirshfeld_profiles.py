@@ -23,6 +23,9 @@ def deck(z, group, alpha):
     lines = ['! HF def2-SVP NoRI NoCOSX HCore NoIter NoAutoStart Hirshfeld Bohrs',
              '%method AngularGrid 1 IntAcc 4.0 end',
              f'* xyz {1+len(radii)*z} 2']
+    if z > 36:
+        # Keep the one-electron count independent of the default ECP.
+        lines.insert(1, f'%basis DelECP {ELEMENTS[z]} end')
 
     def point(symbol, x, y, z, a):
         lines.append(f'{symbol} {x:.14g} {y:.14g} {z:.14g} NewGTO S 1 1 {a} 1.0 end')
@@ -68,7 +71,7 @@ def sample(folder, exe, z, g, a):
     return read(d)
 
 
-def profile(ratios):
+def profile(ratios, *, heavy=False):
     # The leading finite-width error is proportional to the variance
     # 1/(4 alpha). Cancel it using the two independently integrated probes.
     scale = EXPONENTS[1] / EXPONENTS[0]
@@ -78,8 +81,19 @@ def profile(ratios):
     stop = np.flatnonzero(values <= 0)
     if stop.size:
         values = values[:stop[0]]
-    if (len(values) < 4 or not np.all(np.isfinite(values))
-            or not np.all(np.diff(values) < 0) or values[-1] > 2e-6):
+    if len(values) < 4 or not np.isfinite(values).all():
+        raise ValueError('missing or invalid radial probe profile')
+    if heavy:
+        # Reject a second lobe in the weak outer tail. Some profiles
+        # have real structure at smaller radii (e.g. Tc around 6 bohr).
+        # Keep that structure, with no charge-dependent renormalization.
+        turn = np.flatnonzero((np.diff(values) >= 0) & (values[:-1] < 1e-3)
+                              & (RADII[:len(values)-1] > 8))
+        if len(turn):
+            values = values[:turn[0]+1]
+        if values[-1] > 1e-3:
+            raise ValueError('invalid heavy-atom radial probe profile')
+    elif not np.all(np.diff(values) < 0) or values[-1] > 2e-6:
         raise ValueError('invalid radial probe profile')
     return [float(f'{x:.11g}') for x in values]
 
@@ -90,18 +104,35 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--orca', type=Path)
     parser.add_argument('--workers', type=int, default=1)
+    parser.add_argument('--extend', type=Path, metavar='LIGHT_JSON',
+                        help='reuse the H–Kr table and probe only Rb and heavier atoms')
+    parser.add_argument('--through', type=int, default=118, choices=(36, 118),
+                        help='last atomic number, 36 regenerates the original H–Kr table')
     args = parser.parse_args()
     exe = args.orca.resolve() if args.orca else None
     profiles = {}
+    if args.extend:
+        original = json.loads(args.extend.read_text())
+        if (args.through <= 36 or original['reference'] != 'H at 1.5 bohr'
+                or original['count'] != len(RADII)
+                or (original['r_min'], original['r_max'], original['offset']) != (.018, 18., .08)):
+            parser.error('incompatible starting table or range')
+        profiles = {str(z): original['ratios'][str(z)] for z in range(1, 37)}
+    elements = range(len(profiles)+1, args.through+1)
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         jobs = {(z, g, a): pool.submit(sample, args.folder, exe, z, g, a)
-                for z in range(1, 37) for g in range(GROUPS) for a in EXPONENTS}
-        for z in range(1, 37):
+                for z in elements for g in range(GROUPS) for a in EXPONENTS}
+        for z in elements:
             ratios = np.empty((2, len(RADII)))
             for g in range(GROUPS):
                 for ia, a in enumerate(EXPONENTS):
                     ratios[ia, g::GROUPS] = jobs[z, g, a].result()[2:]
-            profiles[str(z)] = profile(ratios)
+            if z in (106, 107, 108, 113, 114, 115, 116, 117, 118):
+                if np.any(ratios):
+                    raise ValueError(f'unexpected nonzero probe on {ELEMENTS[z]}')
+                print(f'{ELEMENTS[z]} has no nonzero ratios, omitted')
+                continue
+            profiles[str(z)] = profile(ratios, heavy=z > 36)
     result = dict(source='ORCA 7.0.0 one-electron spin population ratios',
                   reference='H at 1.5 bohr', r_min=.018, r_max=18., offset=.08,
                   count=len(RADII), ratios=profiles)

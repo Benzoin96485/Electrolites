@@ -1,7 +1,7 @@
 """Real-space Hirshfeld and MBIS populations and atom-centered moments.
 
 The molecular AO density is evaluated once, on its native NumPy or CuPy
-backend. Hirshfeld uses ORCA 7 calibrated radial profiles for H through Kr
+backend. Hirshfeld uses ORCA 7 calibrated radial profiles for H–Db and Mt–Cn
 or explicit spherical HF atoms. MBIS fits normalized Slater shells to the total
 density, with identical stockholder weights for the two spin channels.
 See docs/M3_POPULATION.md for conventions and checks.
@@ -18,11 +18,13 @@ from ._population import host, spin_dm
 __all__ = ['analyze', 'hirshfeld', 'mbis']
 
 
-def _check_basis(mol):
+def _check_basis(mol, *, allow_ecp=False):
     z = mol.atom_charges()
-    if (mol.has_ecp() or mol.cart or getattr(mol, '_pseudo', None)
+    if ((mol.has_ecp() and not allow_ecp) or mol.cart or getattr(mol, '_pseudo', None)
+            or z.dtype.kind not in 'iu'
             or np.any(z <= 0) or np.any(z >= len(CONFIGURATION))):
-        raise NotImplementedError('requires all-electron spherical bases without ghost atoms')
+        mode = 'molecular' if allow_ecp else 'all-electron'
+        raise NotImplementedError(f'requires {mode} spherical bases without ghosts or GTH pseudopotentials')
     return z
 
 
@@ -76,20 +78,25 @@ def _hf_atoms(mol, xp):
     return atoms
 
 
-def _hirshfeld_weights(mol, centers, proatoms, xp):
+def _hirshfeld_weights(mol, centers, proatoms, xp, *, tail_bounds=False):
     """Select one common pro-atom convention for the entire molecule."""
-    from ._hirshfeld import radial_weights
-    charges = mol.atom_charges()
-    available = bool(np.all((charges >= 1) & (charges <= 36)))
+    from ._hirshfeld import ELEMENTS, radial_weights
+
+    # The stockholder shape follows the element. Only charge bookkeeping
+    # and the AO density use the valence electron count of a molecular ECP.
+    elements = mol.atom_charges()
+    if mol.has_ecp():
+        elements = elements + np.array([mol.atom_nelec_core(i) for i in range(mol.natm)])
+    available = ELEMENTS.issuperset(elements)
     if proatoms == 'auto':
         proatoms = 'orca7' if available else 'spherical_hf'
-        if not available:
-            warnings.warn('ORCA 7 profiles cover H through Kr. Using spherical HF '
+        if not available and not mol.has_ecp():
+            warnings.warn('ORCA 7 profiles cover H–Db and Mt–Cn. Using spherical HF '
                           'pro-atoms for the entire molecule.', RuntimeWarning, stacklevel=3)
     if proatoms == 'orca7':
         if not available:
-            raise NotImplementedError('ORCA 7 Hirshfeld profiles cover H through Kr')
-        evaluate = radial_weights(charges, xp)
+            raise NotImplementedError('ORCA 7 Hirshfeld profiles cover H–Db and Mt–Cn')
+        evaluate = radial_weights(elements, xp, tail_bounds=tail_bounds)
 
         def radial(ao, coords):
             return evaluate(_radii(centers, coords, xp))
@@ -97,6 +104,10 @@ def _hirshfeld_weights(mol, centers, proatoms, xp):
         return proatoms, radial
     if proatoms != 'spherical_hf':
         raise ValueError("proatoms must be 'auto', 'orca7' or 'spherical_hf'")
+    if mol.has_ecp():
+        raise NotImplementedError('spherical HF pro-atoms require an all-electron basis')
+    if tail_bounds:
+        raise ValueError('tail_bounds requires calibrated radial pro-atoms')
     atoms = _hf_atoms(mol, xp)
 
     def spherical(ao, coords):
@@ -223,7 +234,8 @@ class _Accumulator:
 
 
 def analyze(mf, dm=None, *, methods=('hirshfeld', 'mbis'), grids=None, level=3,
-            block_size=65536, tol=1e-8, max_cycle=2000, moments=True, proatoms='auto'):
+            block_size=65536, tol=1e-8, max_cycle=2000, moments=True, proatoms='auto',
+            tail_bounds=False):
     """Partition a real molecular density on a common quadrature.
 
     Returns a dict keyed by method. Each entry gives atomic populations,
@@ -235,23 +247,33 @@ def analyze(mf, dm=None, *, methods=('hirshfeld', 'mbis'), grids=None, level=3,
     valence-shell data. Both shell populations and widths must converge.
 
     Supply a built grid in bohr or use a fresh PySCF grid at the given level.
-    proatoms='auto' uses ORCA 7 calibrated weights for H through Kr and
+    proatoms='auto' uses ORCA 7 calibrated weights for H–Db and Mt–Cn and
     warns before falling back to spherical HF for other molecules.
     Use 'orca7' to require the profiles or 'spherical_hf' to reproduce
     the original neutral atomic HF convention. MBIS is independent of this.
-    The AO density selects NumPy or CuPy. Calculations use all-electron
-    spherical bases and real restricted or spin-resolved densities.
+    The AO density selects NumPy or CuPy. Use spherical bases and real
+    restricted or spin-resolved densities. For molecular ECPs request
+    Hirshfeld alone. The weights use each element's atomic number. Charges
+    use its effective nuclear charge and moments use only explicit electrons.
+
+    For calibrated Hirshfeld weights, tail_bounds=True adds charge_bounds
+    and spin_bounds, each shaped (natm,2). They enclose the effects of
+    continuing each radial profile beyond its outer endpoint with any
+    density between zero and the last sample, on this same grid. Other
+    sources of error, including the quadrature itself, are excluded.
     """
     methods = (methods,) if isinstance(methods, str) else tuple(methods)
     if not methods or not set(methods) <= {'hirshfeld', 'mbis'}:
         raise ValueError("choose 'hirshfeld' and/or 'mbis'")
+    if not isinstance(tail_bounds, (bool, np.bool_)) or (tail_bounds and 'hirshfeld' not in methods):
+        raise ValueError('tail_bounds is a boolean option for Hirshfeld analysis')
     for key, value in [('block_size', block_size), ('max_cycle', max_cycle)]:
         if isinstance(value, bool) or not isinstance(value, Integral) or value <= 0:
             raise ValueError(f'{key} must be a positive integer')
     if not np.isfinite(tol) or tol <= 0:
         raise ValueError('tol must be positive and finite')
     mol = mf.mol
-    z = _check_basis(mol)
+    z = _check_basis(mol, allow_ecp='mbis' not in methods)
     xp, d = spin_dm(mf, dm)
     centers = xp.asarray(mol.atom_coords())
     coords, weights = _grid(mol, grids, level, xp)
@@ -259,14 +281,25 @@ def analyze(mf, dm=None, *, methods=('hirshfeld', 'mbis'), grids=None, level=3,
     ao_traces = host(xp.einsum('sij,ij->s', d, xp.asarray(mol.intor_symmetric('int1e_ovlp'))))
     accum = {key: _Accumulator(xp, mol.natm, moments) for key in methods}
     if 'hirshfeld' in accum:
-        model, partition = _hirshfeld_weights(mol, centers, proatoms, xp)
+        model, partition = _hirshfeld_weights(mol, centers, proatoms, xp, tail_bounds=tail_bounds)
+        if tail_bounds:
+            limits = xp.zeros((2, mol.natm, 2))
     rho, spin = xp.empty(len(coords)), xp.empty(len(coords))
     for b in _blocks(len(coords), block_size):
         ao = eval_ao(mol, coords[b])
         a, beta = [xp.einsum('gi,gi->g', ao @ matrix, ao) for matrix in d]
         rho[b], spin[b] = (a + beta) * weights[b], (a - beta) * weights[b]
         if 'hirshfeld' in accum:
-            accum['hirshfeld'].add(partition(ao, coords[b]), rho[b], spin[b], centers, coords[b])
+            part = partition(ao, coords[b])
+            if tail_bounds:
+                part, lo, hi = part
+                # Both spin density and quadrature weights can be signed.
+                # Electronic charge contributes with the opposite sign.
+                obs = xp.stack((-rho[b], spin[b]), axis=1)
+                pos, neg = xp.maximum(obs, 0.), xp.minimum(obs, 0.)
+                limits[0] += lo @ pos + hi @ neg
+                limits[1] += hi @ pos + lo @ neg
+            accum['hirshfeld'].add(part, rho[b], spin[b], centers, coords[b])
     totals = host(xp.stack([rho.sum(), spin.sum()]))
     diagnostics = dict(electrons=totals[0], total_spin=totals[1], ngrid=len(coords),
                        electron_error=totals[0]-ao_traces.sum(),
@@ -284,6 +317,13 @@ def analyze(mf, dm=None, *, methods=('hirshfeld', 'mbis'), grids=None, level=3,
     result = {key: dict(value.result(z, totals), **diagnostics) for key, value in accum.items()}
     if 'hirshfeld' in result:
         result['hirshfeld']['proatoms'] = model
+        if tail_bounds:
+            lower, upper = host(limits)
+            for j, key in enumerate(('charge', 'spin')):
+                bounds = np.column_stack((lower[:, j], upper[:, j]))
+                if key == 'charge':
+                    bounds += z[:, None]
+                result['hirshfeld'][key+'_bounds'] = bounds
     if 'mbis' in result:
         last = np.cumsum(np.bincount(owner)) - 1
         n, width = host(n), host(width)

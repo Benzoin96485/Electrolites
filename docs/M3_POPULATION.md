@@ -28,8 +28,9 @@ updates and moment integrations use device arrays. PySCF prepares a
 common Becke grid on the CPU. A small radial table supplies the default
 Hirshfeld references. A supplied
 `grids=` object must already have coordinates in bohr and weights.
-No SCF grid is changed. Ghost atoms, ECPs, Cartesian bases, periodic
-cells and complex densities are outside this implementation.
+No SCF grid is changed. [Heavy atoms and molecular ECPs](M3_HIRSHFELD_HEAVY.md)
+are supported for calibrated Hirshfeld populations. Ghost atoms, Cartesian
+bases, periodic cells and complex densities are outside this implementation.
 
 Each point uses the fraction of the promolecular density belonging to
 an atom. The same fraction partitions the total and alpha-minus-beta
@@ -40,9 +41,10 @@ checked against the grid integral before returning.
 
 * [Hirshfeld](https://doi.org/10.1007/BF00549096) uses fixed pro-atom
   weights. The default `proatoms='auto'` uses ORCA 7 calibrated radial
-  profiles for H through Kr. The returned `proatoms` field identifies
-  the model. Request `'orca7'` to require coverage. Outside H–Kr, auto
-  warns and switches the whole molecule to `'spherical_hf'`. Explicit
+  profiles for H–Db and Mt–Cn. The returned `proatoms` field identifies
+  the model. Request `'orca7'` to require coverage. For an unsupported
+  element in an all-electron calculation, auto warns and switches the
+  whole molecule to `'spherical_hf'`. Explicit
   `'spherical_hf'` reproduces the original model with neutral spherical
   atomic HF densities in each site's molecular basis, using PySCF's
   ground-state `CONFIGURATION`. Different models must not be mixed in
@@ -85,24 +87,27 @@ the scale for every element. There is no element-wise normalization.
 
 Two Gaussian exponents, 250000 and 1000000 bohr⁻², allow linear
 extrapolation to zero variance. The generator uses 12 interleaved
-sets of 16 radii per element, for 864 probe calculations altogether.
+sets of 16 radii per element, for 864 probe calculations through Kr.
 The packaged [table](../electrolites/data/hirshfeld_orca7.json)
 contains dimensionless ratios derived from the spin results. It
 uses no molecular training charges or proprietary fit coefficients.
-The implementation interpolates the log ratio against log(r+0.08)
+Through Kr the implementation interpolates the log ratio against log(r+0.08)
 on the positive branch and continues linearly in r² in log space
 at either end. This keeps diffuse-grid weights positive even where
 the probe outputs vanish or become slightly negative. Subtracting
 the largest log ratio at each point prevents underflow. Runtime
 requires no ORCA installation. This is a numerical approximation,
 with no claim of exact equivalence for arbitrary densities or tails.
+See [heavy profiles](M3_HIRSHFELD_HEAVY.md) for the 1,968 additional
+calculations, interpolation near sign changes and outer-tail bounds.
 
 To regenerate, pass a fresh scratch folder and your ORCA executable.
 Omit `--orca` to rebuild from completed outputs. The last two commands
 compare the profiles to separate molecular calculations.
 
 ```bash
-python benchmarks/hirshfeld_profiles.py /scratch/probes profiles.json --orca /path/to/orca
+python benchmarks/hirshfeld_profiles.py /scratch/probes light.json --through 36 --orca /path/to/orca
+python benchmarks/hirshfeld_profiles.py /scratch/heavy profiles.json --extend light.json --orca /path/to/orca
 python -m benchmarks.atomic_properties --level 5
 python -m benchmarks.atomic_properties --level 5 --gpu --repeats 2
 ```
