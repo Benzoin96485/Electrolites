@@ -1,0 +1,303 @@
+{
+  "program": "ORCA 7.0.0 UHF AUTOCI",
+  "unit": "Eh",
+  "cases": {
+    "h4": {
+      "geometry_bohr": "H 0 0 0; H 0 .2 1.6; H .4 2.7 2.1; H 1.7 3.0 3.2",
+      "charge": 0,
+      "spin": 0,
+      "frozen": 0,
+      "basis": "sto-3g",
+      "CCSDTQ": {
+        "hf": -2.15793192327508,
+        "total": -2.213094283563,
+        "orbital_gradient": 2.2604e-11,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 14,
+        "delta_energy": -3.77508e-12,
+        "max_residual": 2.19929e-11
+      },
+      "CCSDT": {
+        "hf": -2.15793192327508,
+        "total": -2.21309500784,
+        "orbital_gradient": 2.2604e-11,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 14,
+        "delta_energy": 3.84477e-13,
+        "max_residual": 1.9525e-11
+      }
+    },
+    "h6": {
+      "geometry_bohr": "H 0 0 0; H 0 .2 1.6; H .4 2.7 2.1; H 1.7 3.0 3.2; H 4 1.7 3.0; H 4.4 .6 1.7",
+      "charge": 0,
+      "spin": 0,
+      "frozen": 0,
+      "basis": "sto-3g",
+      "CCSDTQ": {
+        "hf": -3.2205912777846,
+        "total": -3.305866492962,
+        "orbital_gradient": 4.3902e-11,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 18,
+        "delta_energy": 7.85111e-11,
+        "max_residual": 7.8105e-11
+      },
+      "CCSDT": {
+        "hf": -3.2205912777846,
+        "total": -3.305859992683,
+        "orbital_gradient": 4.3902e-11,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 18,
+        "delta_energy": 7.23137e-11,
+        "max_residual": 7.9765e-11
+      }
+    },
+    "h6_plus": {
+      "geometry_bohr": "H 0 0 0; H 0 .2 1.6; H .4 2.7 2.1; H 1.7 3.0 3.2; H 4 1.7 3.0; H 4.4 .6 1.7",
+      "charge": 1,
+      "spin": 1,
+      "frozen": 0,
+      "basis": "sto-3g",
+      "CCSDTQ": {
+        "hf": -2.81937287992207,
+        "total": -2.875609443792,
+        "orbital_gradient": 4.3876e-11,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 46,
+        "delta_energy": 3.25064e-12,
+        "max_residual": 9.88464e-11
+      },
+      "CCSDT": {
+        "hf": -2.81937287992207,
+        "total": -2.875611580845,
+        "orbital_gradient": 4.3876e-11,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 29,
+        "delta_energy": -5.96776e-12,
+        "max_residual": 9.91774e-11
+      }
+    },
+    "nh2": {
+      "geometry_bohr": "N 0 0 0; H .03 1.5 -1.22; H .08 -1.52 -1.21",
+      "charge": 0,
+      "spin": 1,
+      "frozen": 1,
+      "basis": "sto-3g",
+      "CCSDTQ": {
+        "hf": -54.8373201632418,
+        "total": -54.883229272349,
+        "orbital_gradient": 2.3292e-10,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 24,
+        "delta_energy": 6.60264e-13,
+        "max_residual": 4.62945e-11
+      },
+      "CCSDT": {
+        "hf": -54.8373201632418,
+        "total": -54.883216829665,
+        "orbital_gradient": 2.3292e-10,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 20,
+        "delta_energy": 1.89163e-11,
+        "max_residual": 5.05478e-11
+      }
+    },
+    "ch2": {
+      "geometry_bohr": "C 0 0 0; H 0 1.87 .80; H 0 -1.87 .80",
+      "charge": 0,
+      "spin": 2,
+      "frozen": 1,
+      "basis": "sto-3g",
+      "CCSDTQ": {
+        "hf": -38.43486649743029,
+        "total": -38.472112793908,
+        "orbital_gradient": 8.544e-11,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 18,
+        "delta_energy": -1.41067e-11,
+        "max_residual": 8.63351e-11
+      },
+      "CCSDT": {
+        "hf": -38.43486649743029,
+        "total": -38.472103299093,
+        "orbital_gradient": 8.544e-11,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 19,
+        "delta_energy": -4.74792e-12,
+        "max_residual": 4.51722e-11
+      }
+    },
+    "water": {
+      "geometry_bohr": "O 0 0 0; H .03 1.42 -1.12; H .08 -1.45 -1.11",
+      "charge": 0,
+      "spin": 0,
+      "frozen": 1,
+      "basis": "sto-3g",
+      "CCSDTQ": {
+        "hf": -74.96360221188809,
+        "total": -75.01368835085,
+        "orbital_gradient": 3.9578e-11,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 16,
+        "delta_energy": 1.22666e-11,
+        "max_residual": 2.36304e-11
+      },
+      "CCSDT": {
+        "hf": -74.96360221188809,
+        "total": -75.013663809827,
+        "orbital_gradient": 3.9578e-11,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 16,
+        "delta_energy": 8.74734e-12,
+        "max_residual": 2.00163e-11
+      }
+    },
+    "nh2_all": {
+      "geometry_bohr": "N 0 0 0; H .03 1.5 -1.22; H .08 -1.52 -1.21",
+      "charge": 0,
+      "spin": 1,
+      "frozen": 0,
+      "basis": "sto-3g",
+      "CCSDTQ": {
+        "hf": -54.8373201632418,
+        "total": -54.883334684615,
+        "orbital_gradient": 2.3292e-10,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 34,
+        "delta_energy": 3.68629e-12,
+        "max_residual": 6.51416e-11
+      },
+      "CCSDT": {
+        "hf": -54.8373201632418,
+        "total": -54.883322270509,
+        "orbital_gradient": 2.3292e-10,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 22,
+        "delta_energy": -9.65831e-12,
+        "max_residual": 8.02944e-11
+      }
+    },
+    "h8": {
+      "geometry_bohr": "H 0 0 0; H 0 .2 1.6; H .4 2.7 2.1; H 1.7 3.0 3.2; H 4 1.7 3.0; H 4.4 .6 1.7; H 6.5 3 1; H 6.7 4.1 2.1",
+      "charge": 0,
+      "spin": 0,
+      "frozen": 0,
+      "basis": "sto-3g",
+      "CCSDTQ": {
+        "hf": -4.29996711957525,
+        "total": -4.411884666767,
+        "orbital_gradient": 5.4729e-11,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 28,
+        "delta_energy": 6.79568e-13,
+        "max_residual": 4.39099e-11
+      },
+      "CCSDT": {
+        "hf": -4.29996711957525,
+        "total": -4.411872833284,
+        "orbital_gradient": 5.4729e-11,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 19,
+        "delta_energy": 5.06085e-11,
+        "max_residual": 4.87346e-11
+      }
+    },
+    "h6_631g": {
+      "geometry_bohr": "H 0 0 0; H 0 .2 1.6; H .4 2.7 2.1; H 1.7 3.0 3.2; H 4 1.7 3.0; H 4.4 .6 1.7",
+      "charge": 0,
+      "spin": 0,
+      "frozen": 0,
+      "basis": "6-31g",
+      "CCSDTQ": {
+        "hf": -3.28601567068045,
+        "total": -3.373844414537,
+        "orbital_gradient": 7.4144e-11,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 21,
+        "delta_energy": 1.12378e-11,
+        "max_residual": 4.79565e-11
+      },
+      "CCSDT": {
+        "hf": -3.28601567068045,
+        "total": -3.373831934429,
+        "orbital_gradient": 7.4144e-11,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 20,
+        "delta_energy": -9.30762e-12,
+        "max_residual": 7.82089e-11
+      }
+    },
+    "nh2_631g": {
+      "geometry_bohr": "N 0 0 0; H .03 1.5 -1.22; H .08 -1.52 -1.21",
+      "charge": 0,
+      "spin": 1,
+      "frozen": 1,
+      "basis": "6-31g",
+      "CCSDTQ": {
+        "hf": -55.53192848491751,
+        "total": -55.634041608413,
+        "orbital_gradient": 1.6491e-10,
+        "max_diis": 5,
+        "threshold": 1e-08,
+        "iterations": 32,
+        "delta_energy": 1.65853e-10,
+        "max_residual": 5.11738e-09
+      },
+      "CCSDT": {
+        "hf": -55.53192848491751,
+        "total": -55.633838911608,
+        "orbital_gradient": 1.6491e-10,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 30,
+        "delta_energy": -1.69839e-12,
+        "max_residual": 7.20575e-11
+      }
+    },
+    "water_631g": {
+      "geometry_bohr": "O 0 0 0; H .03 1.42 -1.12; H .08 -1.45 -1.11",
+      "charge": 0,
+      "spin": 0,
+      "frozen": 1,
+      "basis": "6-31g",
+      "CCSDTQ": {
+        "hf": -75.98373264681251,
+        "total": -76.120159421087,
+        "orbital_gradient": 1.1337e-10,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 43,
+        "delta_energy": -3.15858e-14,
+        "max_residual": 8.29407e-11
+      },
+      "CCSDT": {
+        "hf": -75.98373264681251,
+        "total": -76.119724614741,
+        "orbital_gradient": 1.1337e-10,
+        "max_diis": 5,
+        "threshold": 1e-10,
+        "iterations": 20,
+        "delta_energy": -1.23924e-11,
+        "max_residual": 8.55643e-11
+      }
+    }
+  }
+}
