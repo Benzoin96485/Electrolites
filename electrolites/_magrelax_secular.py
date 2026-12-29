@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.constants import c
 
-from ._magrelax_kinetics import Correlation, _real_array, _scalar
+from ._magrelax_kinetics import Correlation, _real_array, _scalar, population
 from ._magrelax_raman import GOLDEN, _bose, _vertices, density, integrate
 from ._population import host
 from .aniso import KB_CM
@@ -162,16 +162,32 @@ class Secular:
             raise ValueError("time must be nonnegative")
         out = np.zeros_like(times)
         for s, weights in self._weights(operator, False):
-            decay = np.exp(-times[..., None]*s.decay_rates) @ weights
-            out += decay * np.cos(ANGULAR*s.frequency_cm*times)
+            if not weights.any():
+                continue
+            with np.errstate(over="ignore"):
+                decay = np.exp(-times[..., None]*s.decay_rates) @ weights
+            # Precession at a time long enough to damp the entire sector
+            # carries zero weight. Avoid forming a possibly overflowing angle.
+            phase_time = np.where(decay > 0, times, 0.)
+            out += decay * np.cos(ANGULAR*s.frequency_cm*phase_time)
         return out
 
 
-def _diagonalize(e, sym, tol):
+def _diagonalize(e, d, sym, tol, temperature):
     n = len(e)
     omega = e[:, None] - e
     for idx in _groups(omega.ravel(), tol):
         row, col = np.unravel_index(idx, omega.shape)
+        if np.array_equal(row, col):
+            # For distinct energies the zero-frequency block is exactly
+            # classical. Form its positive factor from downward transfers,
+            # before thermal symmetrization or any dense diagonalization.
+            down = np.triu(np.einsum("iijj->ij", d).real, 1)
+            p = population(e, down, temperature)
+            complement = np.linalg.qr(p.vectors, mode="complete")[0][:, len(p.rates):]
+            u = np.column_stack((complement, p.vectors))
+            yield Sector(row, col, 0., np.r_[np.zeros(p.stationary_count), p.rates], u, 0.)
+            continue
         a = -sym.reshape(n*n, n*n)[np.ix_(idx, idx)]
         a = .5*(a + a.conj().T)
         rates, u = np.linalg.eigh(a)
@@ -210,6 +226,11 @@ def solve(model, temperature, *, field=(0., 0., 0.), fwhm=10., min_gap=.1,
     allowed = np.flatnonzero(gap_matrix.ravel() >= 0)
     # Only group equal Bohr frequencies, apart from arithmetic roundoff.
     eps = 32 * np.finfo(float).eps * max(1., e[-1])
+    # In particular never absorb a resolved level splitting into zero,
+    # even with an explicit zero degeneracy tolerance.
+    gaps = np.diff(e)
+    if np.any(gaps > 0):
+        eps = min(eps, .25 * np.min(gaps[gaps > 0]))
     for indices in _groups(gap_matrix.ravel()[allowed], eps):
         f, i = np.unravel_index(allowed[indices], (n, n))
         gap = float(gap_matrix[f, i].mean())
@@ -239,5 +260,5 @@ def solve(model, temperature, *, field=(0., 0., 0.), fwhm=10., min_gap=.1,
         for j in range(n):
             gen[:, j, :, j] -= k
             gen[j, :, j, :] -= k.T
-    sectors = tuple(_diagonalize(e, sym, eps))
+    sectors = tuple(_diagonalize(e, d, sym, eps, t))
     return Secular(e, prob, t, field, moment, d, sectors)
