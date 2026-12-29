@@ -123,8 +123,9 @@ The calculations here use conventional four-center integrals.
 - Scope is real, occupied-first, canonical molecular UHF with an active
   occupied and virtual space and a positive gap in each spin. The orbital
   metric is checked. The converged canonical reference is supplied by the
-  caller. ROHF, KS, density fitting, CVS, spin-flip, ADC(2)-x and ADC(3)
-  are outside this implementation.
+  caller. ROHF, KS, density fitting, spin-flip, ADC(2)-x and ADC(3)
+  are outside this implementation. For a selected core-ionization edge use
+  [CVS-IP-UADC(2)](M1_UADC_CVS.md).
 
 [ORCA 7, section 5.5.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
 describes a closed-shell ADC2 implementation and an EOM-like transition
