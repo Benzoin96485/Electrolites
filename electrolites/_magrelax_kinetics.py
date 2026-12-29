@@ -112,7 +112,11 @@ class Correlation:
         t = _real_array(seconds, "time")
         if np.any(t < 0):
             raise ValueError("time must be nonnegative")
-        return self.plateau + np.exp(-t[..., None] * self.rates) @ self.weights
+        # Extremely separated rates can overflow the exponent's argument
+        # at a perfectly ordinary observation time for the slowest mode.
+        with np.errstate(over="ignore"):
+            decay = np.exp(-t[..., None] * self.rates)
+        return self.plateau + decay @ self.weights
 
     def debye(self, hz):
         """Relaxing covariance in frequency space, with exp(+i omega t) drive."""

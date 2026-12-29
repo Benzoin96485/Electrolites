@@ -221,13 +221,20 @@ time derivative. `interaction_picture=True` suppresses free precession.
 
 The dense secular solver stores $O(N^4)$ elements. `memory_mb` guards
 the dense electronic tensors. Working memory for mode tiles and linear
-algebra is additional. This solver diagonalizes the thermal representation
-of each sector, separating the Bohr frequencies first. Each `Sector` reports
-its absolute numerical `resolution`. Decay rates below this bound enter
-the unresolved zero cluster, including any plateau in the correlation.
-Use the dedicated population solver when tiny activated gaps must be
-resolved and coherences can be excluded. Check the physical validity of
-secularization when line widths and level spacings are comparable.
+algebra is additional. The solver separates Bohr frequencies before
+diagonalizing the thermal representation. For distinct energies, the
+zero-frequency sector uses the positive population factorization above
+with no absolute cutoff (`resolution=0`). In a three-level system with
+no direct transition between the two lower levels, the activated rate
+agrees with the independent downhill branching formula to 1e−12 relative
+at barriers of 50, 250 and 700 kBT. At 700 kBT the slow rate is
+7.56e−299 s⁻¹. This is a numerical test only.
+
+Sectors containing coherences use a dense Hermitian eigensolver.
+Decay rates below each sector's absolute `resolution` enter the unresolved
+zero cluster and can contribute a spurious plateau. Check this bound
+for degenerate manifolds. Check the physical validity of secularization
+when line widths and level spacings are comparable.
 
 ## ORCA 7.0.0 evidence
 

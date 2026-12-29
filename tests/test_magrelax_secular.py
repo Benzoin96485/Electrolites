@@ -151,3 +151,47 @@ def test_cache_roundtrip(tmp_path):
         other = SpinPhononModel.load_npz(path)
         for name in ("energies_cm", "frequency_cm", "coupling_cm", "moment", "moment_derivative"):
             assert np.array_equal(getattr(model, name), getattr(other, name))
+
+@pytest.mark.parametrize("barrier", [50., 250., 700.])
+def test_secular_activated_triplet(barrier):
+    # No direct 1 -> 0 process. The excited level mediates escape from
+    # both wells. A dense symmetric eigensolve cannot distinguish the
+    # slow rate from zero on the scale of the downhill decay.
+    t = 1./aniso.KB_CM
+    v = np.array([[0., 0., .002], [0., 0., .003], [.002, .003, 0.]])
+    m = SpinPhononModel([0., 1., barrier], [barrier], [v])
+    p = m.rates(t).total
+    q = m.secular(t)
+    down = q.diagonal_block[:2, 2]
+    expected = down[0]*down[1]/sum(down)*(np.exp(-barrier) + np.exp(1.-barrier))
+    s = q.slow_sector
+    assert s.decay_rates[0] == 0.
+    assert_allclose(s.decay_rates[1], expected, rtol=1e-12, atol=0.)
+    assert_allclose(s.decay_rates[1:], p.rates, rtol=1e-12, atol=0.)
+    a = np.array([1., -1., .1])
+    c = q.correlation(np.diag(a))
+    assert c.plateau == 0
+    assert_allclose(c.integral_time, p.correlation(a).integral_time, rtol=1e-12)
+    assert_allclose(c.at(c.integral_time), c.variance/np.e, rtol=1e-12)
+    assert_allclose(q.symmetrized(np.diag(a), c.integral_time),
+                    c.variance/np.e, rtol=1e-12)
+
+
+def test_strict_gaps_and_disconnected_populations():
+    # Resolve the small nonzero frequency when degeneracy averaging is
+    # explicitly disabled, even in the presence of a much larger gap.
+    e = [0., 1e-14, 100.]
+    v = np.zeros((1, 3, 3))
+    for z in (0., .003):
+        v[0, 0, 2] = v[0, 2, 0] = z
+        m = SpinPhononModel(e, [80.], v)
+        q = m.secular(300., degenerate_cm=0.)
+        s = q.slow_sector
+        assert len(s.row) == 3
+        assert np.count_nonzero(s.decay_rates) == int(z > 0)
+        assert_allclose(s.vectors.conj().T @ s.vectors, np.eye(3), atol=1e-14)
+        a = np.array([1., -1., 0.])
+        c = q.correlation(np.diag(a))
+        p = m.rates(300.).total.correlation(a)
+        assert_allclose([c.plateau, c.variance], [p.plateau, p.variance])
+        assert np.isinf(c.integral_time)
