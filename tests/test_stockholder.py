@@ -149,9 +149,9 @@ def test_unconverged_reference_and_explicit_density(water):
         stockholder.mbis(water, grids=bad)
 
 
-def test_decline_ecp_and_cartesian():
+def test_unconverged_ecp_and_unsupported_cartesian():
     mol = gto.M(atom='Cu 0 0 0', basis='lanl2dz', ecp='lanl2dz', spin=1, verbose=0)
-    with pytest.raises(NotImplementedError, match='all-electron'):
+    with pytest.raises(ValueError, match='converge'):
         stockholder.mbis(scf.UHF(mol))
     mol = gto.M(atom='He 0 0 0', basis='cc-pvdz', cart=True, verbose=0)
     with pytest.raises(NotImplementedError, match='spherical'):
@@ -183,8 +183,8 @@ def test_proatom_choice(water, monkeypatch):
     with pytest.raises(ValueError, match='proatoms'):
         stockholder.hirshfeld(water, proatoms='unknown', **kwargs)
     # Do not mix conventions on molecules containing unsupported elements.
-    mol = SimpleNamespace(atom_charges=lambda: np.array([1, 37]))
-    with pytest.raises(NotImplementedError, match='through Kr'):
+    mol = SimpleNamespace(atom_charges=lambda: np.array([1, 106]), has_ecp=lambda: False)
+    with pytest.raises(NotImplementedError, match='Mt–Cn'):
         stockholder._hirshfeld_weights(mol, None, 'orca7', np)
     monkeypatch.setattr(stockholder, '_hf_atoms', lambda mol, xp: [])
     with pytest.warns(RuntimeWarning, match='entire molecule'):
