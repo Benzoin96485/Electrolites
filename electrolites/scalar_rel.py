@@ -56,7 +56,9 @@ class _Dual:
 
     @property
     def T(self):
-        return _Dual(self.x.T, None if self.d is None else self.d.swapaxes(1, 2))
+        # The zero-field scalar matrices are real. The nucleus-orbit
+        # perturbation is imaginary and takes a Hermitian adjoint.
+        return _Dual(self.x.T, None if self.d is None else self.d.conj().swapaxes(1, 2))
 
 
 def _function(xp, f, dd, tau):
@@ -97,34 +99,57 @@ def _dkh(xp, t, tau, v, w, c, order):
     return h + (yo + yo.T) * .5
 
 
+class _X2CProjection:
+    """Positive-energy subspace in the orthonormal momentum basis.
+
+    The same zero-field decoupling serves all nuclear dipoles and spin
+    directions. Magnetic perturbations enter the LS block, electric ones
+    enter LL and SS, and either can induce a response of X and R.
+    """
+
+    def __init__(self, xp, v, cp_, ss):
+        n = len(v)
+        self.xp, self.v, self.cp, self.ss = xp, v, cp_, ss
+        d = xp.concatenate((xp.concatenate((v, cp_), 1),
+                            xp.concatenate((cp_.T, ss), 1)), 0)
+        e, u = xp.linalg.eigh(d)
+        self.neg, self.pos = u[:, :n], u[:, n:]
+        self.e, self._inv_pl = e, None
+        self.x = xp.linalg.solve(self.pos[:n].T, self.pos[n:].T).T
+        s, self.q = xp.linalg.eigh(xp.eye(n) + self.x.T @ self.x)
+        self.s = xp.sqrt(s)
+        self.r = (self.q / self.s) @ self.q.T
+
+    def project(self, ll=None, ls=None, ss=None):
+        """Return the transformed Hamiltonian and its batched perturbations."""
+        n = len(self.x)
+        x, r = _Dual(self.x), _Dual(self.r)
+        if any(a is not None for a in (ll, ls, ss)):
+            nl, ns = self.neg[:n], self.neg[n:]
+            pl, ps = self.pos[:n], self.pos[n:]
+            m = 0.
+            if ll is not None:
+                m = nl.T @ ll @ pl
+            if ss is not None:
+                m = m + ns.T @ ss @ ps
+            if ls is not None:
+                m = m + nl.T @ ls @ ps + ns.T @ ls.conj().swapaxes(1, 2) @ pl
+            if self._inv_pl is None:
+                self._inv_pl = self.xp.linalg.inv(pl)
+            gap = self.e[n:] - self.e[:n, None]
+            x.d = ((ns - self.x @ nl) @ (m / gap)) @ self._inv_pl
+            g1 = (x.T @ x).d
+            q, s = self.q, self.s
+            r.d = q @ ((q.T @ g1 @ q) / -(s[:, None] * s * (s[:, None] + s))) @ q.T
+        cpx = _Dual(self.cp, ls) @ x
+        return r.T @ (_Dual(self.v, ll) + cpx + cpx.T + x.T @ _Dual(self.ss, ss) @ x) @ r
+
+
 def _x2c(xp, t, tau, v, w, c):
-    n = t.size
     p, pinv = _momentum(xp, t, tau)
-    ws = pinv @ w @ pinv
+    ss = pinv @ w @ pinv - _Dual(xp.eye(t.size) * (2 * c**2))
     cp_ = p * c
-    ss = ws - _Dual(xp.eye(n) * (2 * c**2))
-
-    def full(i, j, k):
-        return xp.concatenate((xp.concatenate((i, j), -1),
-                               xp.concatenate((j.swapaxes(-1, -2), k), -1)), -2)
-
-    e, u = xp.linalg.eigh(full(v.x, cp_.x, ss.x))
-    neg, pos = u[:, :n], u[:, n:]
-    cl = pos[:n]
-    x = _Dual(xp.linalg.solve(cl.T, pos[n:].T).T)
-    if v.d is not None:
-        zero = xp.zeros_like(v.d)
-        d1 = full(v.d, zero if cp_.d is None else cp_.d, ss.d)
-        m = (neg.T @ d1 @ pos) / (e[n:] - e[:n, None])
-        x.d = ((neg[n:] - x.x @ neg[:n]) @ m) @ xp.linalg.inv(cl)
-    g = _Dual(xp.eye(n)) + x.T @ x
-    s, q = xp.linalg.eigh(g.x)
-    s = xp.sqrt(s)
-    r = _Dual((q / s) @ q.T)
-    if g.d is not None:
-        r.d = q @ ((q.T @ g.d @ q) / -(s[:, None] * s * (s[:, None] + s))) @ q.T
-    cpx = cp_ @ x
-    return r.T @ (v + cpx + cpx.T + x.T @ ss @ x) @ r
+    return _X2CProjection(xp, v.x, cp_.x, ss.x).project(v.d, cp_.d, ss.d)
 
 
 class _Transformer:
