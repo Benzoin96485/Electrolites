@@ -6,7 +6,6 @@ import ctypes
 from dataclasses import dataclass
 
 import numpy as np
-from pyscf.lib import load_library
 
 __all__ = ['Decomposition', 'dispersion', 'library_model', 'decompose', 'difference', 'table']
 
@@ -62,28 +61,28 @@ def library_model(mol, model, name='D'):
     d3 = isinstance(model, dftd3.DFTD3Dispersion)
     if not d3 and not isinstance(model, dftd4.DFTD4Dispersion):
         raise ValueError('ADLD: expected a dftd3 or dftd4 model of pyscf.dispersion')
-    lib = load_library('libs-dftd3' if d3 else 'libdftd4')
+    # PySCF installs the native pointer return types on these handles.
+    # Loading a second CDLL can leave the ctypes default integer return type.
+    lib = dftd3.libdftd3 if d3 else dftd4.libdftd4
     prefix = 'dftd3' if d3 else 'dftd4'
-    new, check, get, delete = (getattr(lib, f'{prefix}_{k}') for k in
-                               ('new_error', 'check_error', 'get_error', 'delete_error'))
+    check = dftd3.error_check if d3 else dftd4.error_check
     n = mol.natm
     # The native routine writes model.natm**2 entries to each buffer.
     if model.natm != n:
         raise ValueError('ADLD: the model and molecule have different atom counts')
     two, three = np.zeros((n, n)), np.zeros((n, n))
-    err = new()
+    err = getattr(lib, prefix + '_new_error')()
     try:
         getattr(lib, prefix + '_get_pairwise_dispersion')(
             err, model._mol, model._disp, model._param,
             two.ctypes.data_as(ctypes.c_void_p), three.ctypes.data_as(ctypes.c_void_p))
-        if check(err):
-            size, msg = ctypes.c_int(2048), ctypes.create_string_buffer(2048)
-            get(err, msg, ctypes.byref(size))
-            raise RuntimeError(msg.value.decode())
+        check(err)
     finally:
-        delete(ctypes.byref(err))
+        getattr(lib, prefix + '_delete_error')(ctypes.byref(err))
     total = float(model.get_dispersion()['energy'])
     out = Decomposition(mol, two + three, name, three)
+    if not np.isfinite(total) or not np.isfinite(out.energy):
+        raise RuntimeError('ADLD: nonfinite dispersion energy')
     if abs(out.energy - total) > 1e-12*max(1, n) + 1e-10*abs(total):
         raise RuntimeError(f'ADLD: pair energies add to {out.energy}, the model gives {total}')
     return out
