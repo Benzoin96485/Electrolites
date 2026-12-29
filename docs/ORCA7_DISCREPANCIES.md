@@ -7,6 +7,29 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## Atom order and frame dependence in Brueckner triples
+
+In the [water controls](M5_PCCSD.md#bccdt-and-invariance-to-atom-order-and-orientation)
+a permutation of the two hydrogen lines changes the ORCA triples
+correction from −0.031376706 to −0.023638322 Eh. The uncorrected
+BCCD energy remains −76.237278711 Eh. Changing the ordering and
+coordinate frame spans 0.032870835 Eh in the ORCA correction while
+ordinary CCSD(T) gives −0.003078119 Eh throughout. The implemented
+Brueckner correction is invariant within 1e−14 Eh. The two UHF
+trials stop after printing the BCCD results with a BLAS dimension
+error. The 53-input archive preserves these failures. Its tests
+do not identify the internal contraction responsible.
+
+## Parameter dependence of pCCSD for two electrons
+
+In the [third-parameter scan](M5_PCCSD.md#third-parameter-and-the-cubic-singles-term)
+the two-electron cancellation in H₂ makes the published result
+independent of γ. The ORCA 7.0.0 value at −1 differs by 2.864e−5 Eh.
+A diagnostic that also rescales the cubic singles term reproduces
+the six H₂ and six LiH energies within 7e−10 Eh. Electrolites keeps
+the published equations. These tests explicitly align the lithium
+polarization exponent before comparing the amplitudes.
+
 ## Direct RPA gradients and dipoles on two quadrature grids
 
 The [water grid comparison](M3_RPA_PCM.md#scf-and-response-grids) varies

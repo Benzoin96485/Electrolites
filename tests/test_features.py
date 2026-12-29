@@ -117,6 +117,7 @@ report('cpu_fallback warns and returns PySCF',
 drivers = {
     'cvs_grad': 'kernel', 'eom_degenerate': 'kernel', 'tda_hessian': 'kernel',
     'cis_d': 'solve_window', 'dh_td': 'solve_window',
+    'cc_family': 'kernel', 'pccsd': 'kernel',
     'ri_rpa': 'RPA', 'rpa': 'RPA', 'solvent_corr': 'MP2',
     'magnetic_pc': 'magnetic_operators',
     'efg_hfc': 'gradients', 'kramers': 'hyperfine_gauge_2e',

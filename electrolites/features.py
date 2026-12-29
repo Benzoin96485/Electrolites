@@ -251,6 +251,12 @@ register('eom_charged_grad', 'eom_charged_grad',
 register('ccsdtq', 'ccsdtq',
          doc='[E03, M5] Iterative CCSDTQ energies on CPU or one CUDA GPU for '
              'RHF, UHF and high-spin ROHF. Requires the selected-ci extra.')
+register('cc_family', 'cc_family',
+         doc='[E02, M5] Single-reference CI, CCD, QCISD(T), CEPA, ACPF, '
+             'NACPF and NCEPA energy models.')
+register('pccsd', 'pccsd',
+         doc='[E02, M5] Parametrized CCSD with up to three parameters, '
+             'Brueckner CCD with optional triples, and orbital-optimized CCD.')
 register('mp5', 'mp5',
          doc='[D08, M5] MP5 energies, analytic gradients and dipoles with '
              'exact or fitted integrals, RHF or UHF')

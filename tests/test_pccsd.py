@@ -151,8 +151,8 @@ def test_ooccd_orbital_derivative(name, frozen):
     problem = pccsd._Optimized(eng, factors, mf, c, core)
     problem.orbitals(factors.zero_singles())
     k, t = _random(eng, seed=17)
-    _, l = _random(eng, seed=25)
-    grad = problem.gradient(t, l)
+    _, multipliers = _random(eng, seed=25)
+    grad = problem.gradient(t, multipliers)
     actual = (4 if rhf else 2)*sum(np.vdot(g, x) for g, x in zip(grad, k))
 
     det = Determinants(mf, frozen)
@@ -170,7 +170,7 @@ def test_ooccd_orbital_derivative(name, frozen):
 
     ket = exp(1, det.ref)
     derivative = exp(-1, det.ham(rotate(ket))-rotate(det.ham(ket)))
-    expected = np.vdot(det.ref+det.t2(l, det.ref), derivative)
+    expected = np.vdot(det.ref+det.t2(multipliers, det.ref), derivative)
     assert abs(expected) > 1e-5
     assert abs(actual-expected) < 1e-9
 
