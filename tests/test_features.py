@@ -122,7 +122,7 @@ drivers = {
     'symmetry': 'PetiteList', 'triplet_grad': 'analyze', 'eom_ccsd2': 'PairedRoots',
     'fic_nevpt': 'fic_nevpt', 'smartscf': 'kernel',
     'atomic_response': 'analyze', 'scalar_rel': 'scaled_zora', 'adc': 'UADC',
-    'uadc_cvs': 'CVSIP', 'dfueom': 'EOMEESpinFlip',
+    'uadc_cvs': 'CVSIP', 'dfueom': 'EOMEESpinFlip', 'td_cpcm': 'analyze',
 }
 electrolites.enable(*drivers)
 for feature, driver in drivers.items():
