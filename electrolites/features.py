@@ -230,7 +230,7 @@ register('dfuccsd', 'dfuccsd',
 register('dfueom', 'dfueom',
          doc='[G09, M2/M3] DF-UCCSD IP/EA left and right vectors and Dyson orbitals, '
              'spin-conserving EE left and right vectors, absorption and transition densities, '
-             'and spin-flip EE right vectors on UHF and high-spin ROHF')
+             'and paired spin-flip EE roots on UHF and high-spin ROHF')
 register('cvs', 'cvs',
          doc='[G09, M3] CVS-EOM-IP and EE with selected core holes on RHF, UHF and '
              'high-spin ROHF, including spin-conserving absorption')
