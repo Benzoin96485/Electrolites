@@ -46,8 +46,14 @@ symmetrized surface response and $\varphi$ includes the nuclear
 and electronic potentials. The density derivative $V[D]$ satisfies
 $V[D+P]=V[D]+B[P]$ with a linear operator $B$.
 
-The reference determinant has density $D_0$. The reference-field
-approximation (PTE) gives
+The reference determinant has density $D_0$. We use the MP2
+perturbation-to-energy scheme (PTE) in [Mewes, Herbert and Dreuw,
+PCCP 19, 1647 (2017), option 1 and Fig. 1](https://www.asc.ohio-state.edu/herbert.44/reprints/PCCP_19_1644.pdf#page=4).
+The field is equilibrated at $D_0$ only. MP2 uses those polarized
+orbitals. This is the same choice as in the
+[conventional MP2 control](M3_CAS_CPCM.md#perturbation-theory).
+With separate spin scales and the analogous KS reference for
+double hybrids, the energy is
 
 $$E=E_\mathrm{SCF}^\mathrm{vac}[D_0]+G[D_0]
 +c_\mathrm{os} E_\mathrm{os}^{(2)}+c_\mathrm{ss} E_\mathrm{ss}^{(2)}.$$
@@ -94,7 +100,9 @@ to the total. Additional static-field checks of the correlation
 density are in `tests/test_eda_dh.py`.
 
 `python -m benchmarks.solvent_corr` replays the ORCA 7.0.0 references
-in `benchmarks/data/solvent_corr_orca7.json`. The benchmark reconstructs
+in `benchmarks/data/solvent_corr_orca7.json`. The corresponding
+[ORCA manual section 3.10.3.3](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/MP2.html)
+lists the MP2 implementations that accept CPCM. The benchmark reconstructs
 the ORCA surface with 110 points on H and 194 on N and O before
 screening and uses the point-charge solute potential. Production
 uses the supplied PCM surface. The benchmark uses the all-electron
@@ -132,5 +140,8 @@ for the PBE orbital quadrature.
 
 To regenerate these references, use `--inputs DIR` with a new
 directory, run ORCA on `calc.inp` in each subdirectory and save
-the corresponding `calc.out`. Then `--collect DIR` writes a candidate
-JSON file to that directory. The checked-in archive is left intact.
+the corresponding `calc.out` and any `calc.engrad` files.
+`--collect DIR` requires all fourteen normal terminations, the
+eight requested gradients and the two complete EDA tables. It
+writes a new JSON file under `DIR`. Existing inputs and archives
+are protected against replacement.

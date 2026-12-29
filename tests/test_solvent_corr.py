@@ -208,6 +208,44 @@ def test_double_hybrid():
     assert abs(a.e_tot-b.e_tot) < 1e-8
 
 
+def test_solvent_benchmark_files(tmp_path):
+    """Exercise the ORCA parser on minimal records without running ORCA."""
+    import json
+
+    from benchmarks import solvent_corr as bench
+
+    archive = json.loads(bench.DATA.read_text())
+    bench.inputs(tmp_path)
+    assert {p.parent.name for p in tmp_path.glob('*/calc.inp')} == set(archive)
+    with pytest.raises(FileExistsError):
+        bench.inputs(tmp_path)
+    for name, values in archive.items():
+        folder = tmp_path/name
+        if name.startswith('eda'):
+            lines = [f'Bond Energy {values["interaction"]:.17e}',
+                     f'Orbital Energy {values["orbital_ts"]:.17e}',
+                     f'Electrostatic Energy {values["electrostatic"]:.17e}',
+                     f'Pauli Energy {values["pauli_kinetic_potential"]:.17e}',
+                     f'Delta E^0(XC) {values["delta_xc0"]:.17e}',
+                     f'Delta CPCM Dielectric {values["solvent"]:.17e}']
+        else:
+            lines = [f'FINAL SINGLE POINT ENERGY {values["e_tot"]:.17e}']
+            if 'gradient' in values:
+                g = '\n'.join(f'{x:.17e}' for x in values['gradient'])
+                (folder/'calc.engrad').write_text(f'gradient in Eh/bohr\n{g}\natomic\n')
+        (folder/'calc.out').write_text('\n'.join(lines)+'\nORCA TERMINATED NORMALLY\n')
+    gradient = tmp_path/'nh2_mp2_cpcm'/'calc.engrad'
+    original = gradient.read_text()
+    gradient.write_text('gradient in Eh/bohr\n0.0\n')
+    with pytest.raises(ValueError, match='incomplete gradient'):
+        bench.collect(tmp_path)
+    gradient.write_text(original)
+    bench.collect(tmp_path)
+    assert json.loads((tmp_path/bench.DATA.name).read_text()) == archive
+    with pytest.raises(FileExistsError):
+        bench.collect(tmp_path)
+
+
 # -------------------------------------------------------------------- GPU
 def _gpu():
     cp = pytest.importorskip('cupy')
