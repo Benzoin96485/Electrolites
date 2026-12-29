@@ -6,6 +6,7 @@ symmetry-adapted basis and occupation code and adds
 
 * :func:`symmetrize`, detection with a threshold and an exact geometry;
 * :func:`adapt`, SCF blocked by irrep for RHF, UHF, ROHF, RKS, UKS, ROKS;
+* :class:`PetiteList`, unique shell quartets for exact Coulomb and exchange;
 * :class:`FCISolver`, the GPU CI restricted to one irrep, and
   :func:`set_roots`, roots per multiplicity and irrep for CASCI and CASSCF;
 * labels for orbitals, CI roots, and multistate PT2 and QDPT states.
@@ -23,6 +24,7 @@ from pyscf.gto import mole
 from pyscf.lib import logger
 from pyscf.scf import hf_symm, uhf_symm
 
+from electrolites._petite import PetiteList as PetiteList, PetiteSCF, _ao_rotation
 from electrolites._population import array_module, host
 
 # Larger groups first. D2 precedes C2v, so Td and D2d use D2 by default.
@@ -159,15 +161,16 @@ def _group_name(mats):
 
 def _standard_frame(x, keys, name, vectors, principal, frame):
     """Rows are the x, y, z axes in which `name` has its PySCF orientation."""
-    def valid(f):
+    def valid(f, tol=1e-10):
         y = x @ f.T
         for op in symm.param.OPERATOR_TABLE[name]:
             z = y @ _OPS[op]
             p = _match(z, y, keys)
-            if p is None or abs(z - y[p]).max() > 1e-6:
+            if p is None or abs(z - y[p]).max() > tol:
                 return False
         return True
-    if (frame == 'input' or name in ('C1', 'Ci')) and valid(np.eye(3)):
+    # A small physical tilt must also act on p, d and higher AO components.
+    if (frame == 'input' or name in ('C1', 'Ci')) and valid(np.eye(3), 2e-13):
         return np.eye(3)
     sv = np.linalg.svd(x)
     normal = sv[2][2] if len(x) > 2 and sv[1][-1] < 1e-6 < sv[1][1] else None
@@ -317,7 +320,15 @@ def symmetrize(mol, threshold=1e-4, subgroup=None, frame='input', orient=True):
     new.symmetry, new.symmetry_subgroup = sub, None
     new.topgroup, new.groupname = {'Kh': 'SO3'}.get(name, name), sub
     new._symm_orig, new._symm_axes = orig, axes
-    new.symm_orb, new.irrep_id = symm.symm_adapted_basis(new, sub, orig, axes)
+    if np.array_equal(axes, np.eye(3)):
+        new.symm_orb, new.irrep_id = symm.symm_adapted_basis(new, sub, orig, axes)
+    else:
+        # Build the SALCs in the aligned frame, then express them in the
+        # input basis without the near-pole rounding of Euler angles.
+        aligned = new.set_geom_(y @ axes.T, unit='Bohr', symmetry=False, inplace=False)
+        salcs, new.irrep_id = symm.symm_adapted_basis(aligned, sub, np.zeros(3), np.eye(3))
+        u = _ao_rotation(new, axes)
+        new.symm_orb = [u @ c for c in salcs]
     new.irrep_name = [symm.irrep_id2name(sub, ir) for ir in new.irrep_id]
     return Report(new, name, sub, order, list(new.irrep_name), threshold,
                   np.linalg.norm(y - x, axis=1), nearest, classes)
@@ -687,13 +698,15 @@ class SymmetrySCF:
         return to_cpu(self)
 
 
-def adapt(mf, irrep_nelec=None):
+def adapt(mf, irrep_nelec=None, *, petite=False):
     """Symmetry-adapted copy of a molecular RHF/UHF/ROHF/RKS/UKS/ROKS object.
 
     `mf` must be built on ``symmetrize(mol).mol`` with density fitting, if
     any, already applied. `irrep_nelec` fixes electrons per irrep as in
     PySCF: {'A1': 6, 'B1': (1, 0)}. Other irreps are filled by energy.
     CPU objects are accepted for tests. PySCF's own classes do the same.
+    `petite=True` selects conventional in-core J/K using only unique shell
+    quartets. Combine it with a nontrivial D2h subgroup and no density fitting.
     """
     from pyscf.scf import hf
     if not isinstance(mf, hf.SCF) and getattr(mf, 'device', None) != 'gpu':
@@ -708,6 +721,10 @@ def adapt(mf, irrep_nelec=None):
     if getattr(mf, 'with_solvent', None) is not None:
         raise NotImplementedError('solvent models with irrep blocks')
     _check_mol(mf.mol)
+    if isinstance(mf, PetiteSCF):
+        petite = True
+    if petite and getattr(mf, 'with_df', None) is not None:
+        raise ValueError('petite lists require conventional, not fitted, J/K')
     if isinstance(mf, SymmetrySCF):
         new = mf.copy()
     else:
@@ -718,6 +735,11 @@ def adapt(mf, irrep_nelec=None):
         new.converged = False
     new.irrep_nelec = dict(irrep_nelec or {})
     new._sym_x = None
+    if petite:
+        if not isinstance(new, PetiteSCF):
+            new = lib.set_class(new, (PetiteSCF, new.__class__))
+        new.petite_list = PetiteList(new.mol, new.max_memory)
+        new._eri = None
     return new
 
 
