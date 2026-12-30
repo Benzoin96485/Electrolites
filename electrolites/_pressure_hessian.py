@@ -13,6 +13,7 @@ from scipy.special import erf
 
 from . import drop
 from ._population import array_module, host
+from ._pressure_response import checked_solver
 from .pressure import GPA, _step
 
 
@@ -187,6 +188,13 @@ def _check_scf(mf, mo_energy, mo_coeff, mo_occ):
     if mf._pressure_reference != mf._pressure_settings():
         raise ValueError('pressure SCF is stale or missing, reset and converge with these settings')
     occ, eps = host(mf.mo_occ), host(mf.mo_energy)
+    if not np.isfinite(eps).all():
+        raise ValueError('finite orbital energies are required for pressure response')
+    for c in mf.mo_coeff if occ.ndim == 2 else (mf.mo_coeff,):
+        if c.dtype.kind == 'c':
+            raise NotImplementedError('pressure Hessians require real orbitals')
+        if not array_module(c).isfinite(c).all():
+            raise ValueError('finite orbitals are required for pressure response')
     if occ.ndim == 1:
         occ, eps = occ[None]*.5, eps[None]
     if not np.isin(occ, (0., 1.)).all():
@@ -260,6 +268,8 @@ class PressureHessian(lib.StreamObject):
             raise NotImplementedError('no pressure Hessian with nonlocal correlation')
         self.atmlst = None
         self.de_pressure = self.de = None
+        self.response_tol = mf.conv_tol_cpscf
+        self.response_residual = None
         self._settings = tuple(k for k in ('max_memory', 'max_cycle', 'level_shift',
                                            'grid_response', 'auxbasis_response')
                                if hasattr(self.inner, k))
@@ -283,6 +293,8 @@ class PressureHessian(lib.StreamObject):
         model = mf.with_pressure
         _check_scf(mf, mo_energy, mo_coeff, mo_occ)
         settings = {key: getattr(self, key) for key in self._settings}
+        self.de_pressure = self.de = self.response_residual = None
+        settings['solve_mo1'] = checked_solver(self)
         xp = array_module(mf.mo_coeff)
         v = grid1 = None
         grid2 = 0.
@@ -312,6 +324,8 @@ class PressureHessian(lib.StreamObject):
         with lib.temporary_env(self.inner, base=mf, atmlst=None, **settings):
             with lib.temporary_env(mf, **response):
                 h = self.inner.kernel(mo_energy, mo_coeff, mo_occ)+grid2
+        if self.response_residual is None:
+            raise RuntimeError('the backend bypassed the pressure CPHF/CPKS solve')
         if atmlst is not None:
             h, partial = h[np.ix_(idx, idx)], partial[np.ix_(idx, idx)]
         self.de_pressure = partial

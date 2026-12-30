@@ -388,9 +388,14 @@ class SCFWithPressure:
 
     def _pressure_settings(self):
         solvent = getattr(self, 'with_solvent', None)
-        return (self.with_pressure._parameters(), getattr(solvent, 'method', None),
+        radii = getattr(solvent, 'radii_table', None)
+        if radii is not None:
+            radii = tuple(radii.items()) if isinstance(radii, dict) else host(radii).tobytes()
+        return (self.with_pressure._parameters(), str(getattr(self, 'xc', '')),
+                getattr(self, 'omega', None), getattr(solvent, 'method', None),
                 getattr(solvent, 'eps', None), getattr(solvent, 'lebedev_order', None),
-                getattr(solvent, 'surface_discretization_method', None))
+                getattr(solvent, 'vdw_scale', None), getattr(solvent, 'r_probe', None),
+                radii, getattr(solvent, 'surface_discretization_method', None))
 
     def undo_pressure(self):
         obj = lib.view(self, lib.drop_class(self.__class__, SCFWithPressure, 'Pressure'))

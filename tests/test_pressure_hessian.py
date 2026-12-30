@@ -85,25 +85,25 @@ def test_hard_cutoff_on_removed_or_retained_point():
 
 
 def reference(kind, mol, gpu=False, **opts):
-    if kind in ('lda', 'pbe', 'upbe0', 'tpss'):
+    if kind in ('lda', 'pbe', 'upbe0', 'tpss', 'cam-b3lyp', 'utpss'):
         mf = dft.KS(mol, xc=kind.lstrip('u'))
         mf.grids.atom_grid, mf.grids.prune = (30, 110), None
         mf.small_rho_cutoff = 0
     else:
         mf = scf.HF(mol)
-    if kind == 'df':
+    if kind in ('df', 'dfpcm', 'udfpcm'):
         mf = mf.density_fit()
     if gpu:
         mf = mf.to_gpu()
     opts.setdefault('lebedev_order', 11)
-    if kind == 'pcm':
+    if kind in ('pcm', 'dfpcm', 'udfpcm'):
         mf = mf.PCM()
         mf.with_solvent.lebedev_order = opts.pop('lebedev_order')
         mf.with_solvent.surface_discretization_method = opts.pop(
             'surface_discretization_method', 'ISWIG')
     mf = attach(mf, **opts)
     mf.conv_tol, mf.conv_tol_grad, mf.max_cycle = 1.e-13, 3.e-10, 160
-    if gpu:
+    if gpu or 'dfpcm' in kind:
         mf.conv_tol, mf.conv_tol_grad = 1.e-12, 2.e-9
     mf.conv_tol_cpscf = 1.e-10
     mf.kernel()
@@ -135,8 +135,18 @@ def test_pv_total(kind):
     check_slopes(h, lambda delta: energy_grad(run(moved(mol, delta))), mf.e_tot,
                  grad_tol=2.e-6, energy_tol=6.e-6)
     if kind == 'rhf':
-        vacuum = mf.undo_pressure().Hessian().kernel()
-        np.testing.assert_allclose(h, vacuum+obj.de_pressure, atol=1.e-11)
+        # Build an independent dense response matrix for the small vacuum
+        # reference. The default block iteration can drop dependent RHSs
+        # before reaching the requested physical tolerance.
+        from pyscf import lib
+
+        def direct(op, rhs, **kw):
+            identity = np.eye(rhs.shape[-1])
+            return np.linalg.solve(identity+op(identity).T, rhs.T).T
+
+        with lib.temporary_env(lib, krylov=direct):
+            vacuum = mf.undo_pressure().Hessian().kernel()
+        np.testing.assert_allclose(h, vacuum+obj.de_pressure, rtol=0., atol=1.e-11)
         idx = [2, 0]
         np.testing.assert_allclose(obj.hess(atmlst=idx), h[np.ix_(idx, idx)], atol=1.e-11)
         with pytest.raises(ValueError, match='atmlst'):
@@ -342,3 +352,66 @@ def test_narrow_area_second_derivative():
         moment = g if index == 0 else 2.*b*c[:, index-1]*g
         exact = (b/width)**2*((br2-nu)**2+nu-2.*br2)*moment
         np.testing.assert_allclose(h, exact, rtol=2.e-8, atol=2.e-10)
+
+
+@pytest.mark.parametrize('kind', ['rhf', 'uhf'])
+@pytest.mark.parametrize('gpu', [False, True], ids=['cpu', 'gpu'])
+def test_response_shift(kind, gpu):
+    if gpu:
+        device()
+    spin = int(kind == 'uhf')
+    mol = gto.M(atom=NH2 if spin else WATER, spin=spin, basis='6-31g', verbose=0)
+    mf = reference(kind, mol, gpu, gostshyp=40., pv=6.)
+    obj = mf.Hessian()
+    h = obj.kernel()
+    assert obj.response_residual < 1.e-10
+    obj.level_shift = .3
+    shifted = obj.kernel()
+    assert obj.response_residual < 1.e-10
+    np.testing.assert_allclose(shifted, h, rtol=0., atol=1.e-9)
+
+
+def test_pressure_bad_response(monkeypatch):
+    from pyscf import lib
+    mol = gto.M(atom=WATER, basis='sto3g', verbose=0)
+    obj = reference('rhf', mol, gostshyp=5.).Hessian()
+    obj.level_shift = -.03
+    with pytest.raises(ValueError, match='shift'):
+        obj.kernel()
+    obj.level_shift = 0.
+    with lib.temporary_env(obj, max_memory=.001):
+        with pytest.raises(MemoryError, match='pressure'):
+            obj.kernel()
+    # Simulate an inner solve which returns early, with an incorrect result.
+    monkeypatch.setattr(lib, 'krylov', lambda op, rhs, **kw: np.zeros_like(rhs))
+    with pytest.raises(RuntimeError, match='CPHF/CPKS residual'):
+        obj.kernel()
+    assert obj.de is None
+
+
+@pytest.mark.parametrize('kind', ['cam-b3lyp', 'utpss', 'dfpcm', 'udfpcm'])
+def test_additional_response_terms(kind):
+    spin = int(kind.startswith('u'))
+    mol = gto.M(atom=NH2 if spin else WATER, spin=spin, basis='6-31g', verbose=0)
+
+    def run(m):
+        return reference(kind, m, gostshyp=40., pv=6.)
+
+    mf = run(mol)
+    obj = mf.Hessian()
+    h = obj.kernel()
+    assert abs(h.sum(axis=0)).max() < 1.e-8
+    assert obj.response_residual <= obj.response_tol
+    d = np.zeros((3, 3))
+    d[1, 1] = 1.
+    errors = []
+    for step in (.001, .0005):
+        gp, gm = (energy_grad(run(moved(mol, t*d)))[1] for t in (step, -step))
+        errors.append((gp-gm)/(2*step)-h[1, :, 1])
+    assert abs((4*errors[1]-errors[0])/3).max() < 2.e-7
+    if 'dfpcm' in kind:
+        mf.with_solvent.vdw_scale += .1
+    else:
+        mf.xc = 'lda'
+    with pytest.raises(ValueError, match='stale'):
+        obj.kernel()

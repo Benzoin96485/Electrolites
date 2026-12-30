@@ -20,7 +20,7 @@ from pyscf.data import elements, nist
 
 from benchmarks.pressure import DATA
 from electrolites._population import host
-from electrolites.pressure import attach
+from electrolites.pressure import AREA_WINDOW, attach
 
 CASES = json.loads(DATA.read_text())['cases']
 STEPS = (.002, .001)
@@ -132,25 +132,35 @@ def main():
     def compute(delta=None):
         return run(case, delta, args.gpu, args.surface, args.suppress)
 
+    def counts(mf):
+        area = mf.with_pressure.surface['area']
+        return len(area), np.count_nonzero(area > AREA_WINDOW[0]), np.count_nonzero(
+            area >= AREA_WINDOW[1])
+
     mf, grad = compute()
     start = perf_counter()
     obj = mf.Hessian()
     h = obj.kernel()
     print(args.case, args.surface, 'GPU' if args.gpu else 'CPU', 'E', mf.e_tot,
           'Hessian time (s)', round(perf_counter()-start, 3))
+    print('max |CPHF/CPKS residual| (Eh/bohr)', obj.response_residual)
     print('max |H|, |explicit pressure|, |H-H.T|, |sum_atoms H|',
           abs(h).max(), abs(obj.de_pressure).max(), abs(h-h.transpose(1, 0, 3, 2)).max(),
           abs(h.sum(axis=0)).max())
+    print('surface, active, fully switched-on points', *counts(mf))
     for step in args.steps:
+        selections = []
         errors = []
         for i, x in np.ndindex(grad.shape) if args.full else [(1, 1)]:
             delta = np.zeros_like(grad)
             delta[i, x] = step
             (a, ga), (b, gb) = compute(delta), compute(-delta)
+            selections.extend([counts(a), counts(b)])
             column = (ga-gb)/(2*step)
             curvature = (a.e_tot-2*mf.e_tot+b.e_tot)/step**2
             errors.append((abs(column-h[i, :, x]).max(), abs(curvature-h[i, i, x, x])))
         print(f'step {step:g} bohr, max gradient FD and energy FD errors', *np.max(errors, axis=0))
+        print('point counts at displaced geometries', np.unique(selections, axis=0).tolist())
     if logs:
         orca_gradient(logs, args.case, 0., bool(args.orca), args.surface)
         slopes = []
