@@ -2,10 +2,12 @@
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
-from pyscf import scf
+from pyscf import gto, scf
 from scipy.spatial.transform import Rotation
 
-from benchmarks.fic_nevpt_relax import canonical, optimized
+from benchmarks.fic_nevpt_field import H2O
+from benchmarks.fic_nevpt_nuclear import difference
+from benchmarks.fic_nevpt_relax import _casci, _rhf, canonical, optimized
 from electrolites.fic_nevpt import fic_nevpt
 
 
@@ -84,3 +86,41 @@ def test_rotation_and_translation(reference):
     for key in a:
         print(reference, key, abs(a[key] @ rotation - b[key]).max())
         assert_allclose(a[key] @ rotation, b[key], atol=5e-9, rtol=0)
+
+
+def _rhf_geometry(mc, r):
+    p = r.properties().relaxed('rhf', mc=mc)
+    g = p.nuclear_gradient(by_order=True)
+    v = np.random.default_rng(431).normal(size=g.shape[1:])
+    v /= np.linalg.norm(v)
+    analytic = np.einsum('kax,ax->k', g, v)
+    slopes, ov = difference(mc, 'rhf', r, v)
+    print('rank, margin, errors', r.dimension, p.metric_margin, abs(slopes-analytic).max(1))
+    assert ov > .999
+    assert_allclose(slopes[-1], analytic, atol=5e-9, rtol=0)
+
+
+@pytest.mark.parametrize('thresh,rank', [(1e-4, 25), (1e-6, 30)])
+def test_rank_selection(thresh, rank):
+    mc = canonical(H2O, 4, 4)
+    r = fic_nevpt(mc, 5, nfrozen=2, thresh=thresh)
+    assert r.dimension == rank
+    _rhf_geometry(mc, r)
+
+
+@pytest.mark.parametrize('cart', [False, True])
+def test_polarized_basis(cart):
+    # The Cartesian d shell retains a sixth (trace) function.
+    basis = {'Li': gto.basis.load('sto-3g', 'Li') + [[2, [.4, 1.]]], 'H': 'sto-3g'}
+    mf = _rhf(gto.M(atom='Li 0 .1 .2; H .4 -.3 1.76', basis=basis, cart=cart, verbose=0))
+    mc = _casci(mf, 2, 2, 0, mf.get_hcore(), mf.mo_coeff)
+    assert mc.mol.nao == 11 + int(cart)
+    _rhf_geometry(mc, fic_nevpt(mc, 4, nfrozen=1))
+
+
+def test_gaussian_nucleus_rejected():
+    mf = _rhf(gto.M(atom='H 0 0 0; H 0 0 .74', basis='sto-3g', nucmod='gaussian', verbose=0))
+    mc = _casci(mf, 2, 2, 0, mf.get_hcore(), mf.mo_coeff)
+    p = fic_nevpt(mc, 3).properties().relaxed('rhf', mc=mc)
+    with pytest.raises(NotImplementedError, match='point-nucleus'):
+        p.nuclear_gradient()

@@ -177,3 +177,69 @@ with the CPU for every component and increment to
 $1.5\times10^{-14}$ hartree/bohr. Their largest two-step extrapolation
 error was $3.43\times10^{-11}$ hartree/bohr. Tests also inspect the
 device arrays passed to the AO contraction.
+
+The same two-step geometry check on RHF water CAS(4,4), `nfrozen=2`
+through order five gave ranks 25 and 30 at cutoffs $10^{-4}$ and
+$10^{-6}$. Both derivatives agreed to $1.1\times10^{-12}$ hartree/bohr
+with their respective energy differences. On tilted LiH CAS(2,2),
+`nfrozen=1` through order four, adding one Li $d$ shell of exponent
+0.4 to STO-3G gave maximum errors below $3\times10^{-12}$ for both
+spherical and Cartesian AOs. These are separate basis sets.
+
+## Displaced ORCA 7.0.0 energies
+
+The archived [eight ORCA calculations](../benchmarks/data/fic_nevpt_nuclear_orca7.json)
+provide an independent **energy** control for one Cartesian component.
+The [benchmark](../benchmarks/fic_nevpt_nuclear_orca.py) builds the
+central singlet CASSCF(2,2) from RHF in PySCF, without transferring
+orbitals between programs. It uses CH₂/STO-3G at C(0,0,0.1),
+H(0,1.9,−0.9), H(0,−1.8,−1.0) in bohr. Change the first H $y$ coordinate
+by $\pm0.008$ and $\pm0.004$ bohr and solve anew at every point. Compare
+to [`CIType FIC-NEVPTX(SD)` and `NEVPTOrder 7`](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/autoci.html#fic-nevptx-sd)
+with renormalization omitted.
+
+```sh
+python -m benchmarks.fic_nevpt_nuclear_orca --resolve
+python -m benchmarks.fic_nevpt_nuclear_orca --backend gpu
+# Optional, with ORCA 7.0.0 on PATH and a new scratch directory
+python -m benchmarks.fic_nevpt_nuclear_orca --run "$SCRATCH/ch2-geometry"
+python -m benchmarks.fic_nevpt_nuclear_orca --collect "$SCRATCH/ch2-geometry"
+```
+
+`--collect` writes JSON to standard output. It checks input, version,
+normal completion, CI and final orbital convergence, core treatment,
+renormalization convention and the actual list of energies from zero to
+seven. ORCA 7.0.0 prints `FIC-NEVPT5(SD)` in the correlation-treatment
+header for this job. The seven-order request, `E(  7)R` and cumulative
+`NEVPT  7(SD)` line are present, and the seventh-order total agrees with
+`FINAL SINGLE POINT ENERGY` within listing precision. The header label
+alone does not identify the highest energy order.
+
+| Frozen orbitals | Analytic total | Error at 0.008 | Error at 0.004 | Extrapolated total error | Largest extrapolated order error |
+|---|---:|---:|---:|---:|---:|
+| 0 | 0.0147531770033 | 6.755e-6 | 1.689e-6 | 6.68e-11 | 1.01e-7 |
+| 1 | 0.0147159866588 | 6.755e-6 | 1.689e-6 | 5.42e-11 | 1.23e-7 |
+
+All values are in hartree/bohr. The total uses the 12-decimal final energy.
+The 9-decimal individual terms have a worst-case extrapolation roundoff
+of $(4/0.004+1/0.008)\,0.5\times10^{-9}/3=1.875\times10^{-7}$
+hartree/bohr. `--resolve` independently solves all eight displaced
+calculations on the CPU. Rounding the local order terms to nine decimals
+reproduced **all 64** listed numbers. Unrounded displaced local energies
+differed by at most $4.81\times10^{-10}$ hartree per order and
+$5.83\times10^{-11}$ hartree in the final energy. Before rounding, local
+energy differences gave errors below $1.34\times10^{-11}$ hartree/bohr
+after extrapolation. These data attribute the larger order errors to
+printing precision.
+
+Convergence needs a separate check. [ORCA's two-step CASSCF
+criteria](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/CASSCF.html)
+allow the energy change or orbital gradient to terminate the iteration.
+With `ETol 1e-13` and `GTol 1e-9` the four unfrozen displaced calculations
+stopped with $\Vert g\Vert$ between $9.49\times10^{-8}$ and
+$1.40\times10^{-7}$. The archived points use `ETol 1e-20` and require
+the observed final norm to meet `GTol 1e-9`. The largest accepted value
+was $7.78\times10^{-10}$. Even at this setting an additional
+**undisplaced** ORCA control reached the energy criterion with
+$\Vert g\Vert=3.09\times10^{-8}$. No ORCA central point enters the
+difference. These convergence settings describe this benchmark only.
