@@ -34,39 +34,90 @@ def _occupations(n, limit):
     return np.asarray(rows), np.asarray(down)
 
 
+def _parallel(i, f, a):
+    """Parallel oscillators. Raise the two occupations on each diagonal.
+
+    The same-frequency oscillator integral is an associated Laguerre
+    polynomial times a normalization. Recur directly on this normalized
+    value at fixed difference between the two occupation numbers.
+    """
+    out = np.ones((len(i), len(f)))
+    for ni, nf, x in zip(i.T, f.T, a, strict=True):
+        if x == 0.:
+            out *= np.equal.outer(ni, nf)
+            continue
+        m, n = int(ni.max()), int(nf.max())
+        h = x*x
+        vacuum = np.exp(-.5*h)
+        t = np.zeros((m+1, n+1))
+        t[:, 0] = np.cumprod(np.r_[vacuum, x/np.sqrt(np.arange(1, m+1))])
+        t[0, :] = np.cumprod(np.r_[vacuum, -x/np.sqrt(np.arange(1, n+1))])
+        for step in range(1, min(m, n)+1):
+            left = np.r_[np.arange(step, m+1), np.full(n-step, step)]
+            right = np.r_[np.full(m-step+1, step), np.arange(step+1, n+1)]
+            prev = (left+right-1-h)*t[left-1, right-1]
+            back = 0. if step == 1 else np.sqrt((left-1)*(right-1))*t[left-2, right-2]
+            t[left, right] = (prev-back)/np.sqrt(left*right)
+        out *= t[ni[:, None], nf]
+    return out
+
+
+def _raise_element(t, r, c, last, si, sf, pi, pf, a, a2, cross):
+    """Raise one quantum in an occupied mode of product r."""
+    j = last[r]
+    p = pi[r, j]
+    u = a[j]*t[p, c]
+    u += np.einsum('ij,ij,ij->i', a2[j], si[p], t[pi[p], c[:, None]])
+    u += np.einsum('ij,ij,ij->i', cross[j], sf[c], t[p[:, None], pf[c]])
+    return si[r, j], u
+
+
+def _mixed(i, f, si, sf, pi, pf, overlap):
+    """Build in order of total quanta using both raising identities."""
+    a2, cross, d2, a, b, log_c2 = overlap
+    t = np.zeros((len(i), len(f)))
+    t[0, 0] = np.exp(.5*log_c2)
+    total = np.add.outer(i.sum(axis=1), f.sum(axis=1)).ravel()
+    li, lf = np.argmax(i, axis=1), np.argmax(f, axis=1)
+    order = total.argsort(kind='stable')
+    block = max(1, 262144//len(a))
+    start = 1
+    for count in np.bincount(total)[1:]:
+        stop = start + count
+        for pos in range(start, stop, block):
+            r, c = np.divmod(order[pos:min(pos+block, stop)], len(f))
+            v, ri = _raise_element(t, r, c, li, si, sf, pi, pf, a, a2, cross)
+            w, rf = _raise_element(t.T, c, r, lf, sf, si, pf, pi, b, d2, cross.T)
+            # Solve the two identities v*T=ri and w*T=rf together. A
+            # vacuum contributes only the other oscillator's equation.
+            u = (v*ri + w*rf)/(v*v + w*w)
+            t[r, c] = u
+            if np.any((v != 0.) & (abs(v*u-ri) > 1.e-8)) or np.any((w != 0.) & (abs(w*u-rf) > 1.e-8)):
+                raise ArithmeticError('inconsistent raising identities, use the thermal spectrum instead')
+        start = stop
+    return t
+
+
 def _overlaps(modes, initial, final, *, linear):
     """Normalized oscillator overlaps from the Hermite generating function.
 
     For g(z) = C exp(b.z + z.A.z/2), the coefficients of z^n/sqrt(n!)
     obey sqrt(n_i+1) F[n+e_i] = b_i F[n] + sum_j A_ij sqrt(n_j) F[n-e_j].
-    First generate one final-vacuum column, then raise the final quanta
-    for all populated initial levels at once.
+    Raising only one oscillator through all final states amplifies
+    rounding errors at high initial quanta and large displacements.
+    Use both recurrences, or the parallel-mode Laguerre identity.
     """
     ground, _, k, overlap = modes
     if overlap is None:
-        a, b, log_c2 = k/np.sqrt(2.), -k/np.sqrt(2.), -.5*(k @ k)
+        a, log_c2 = k/np.sqrt(2.), -.5*(k @ k)
     else:
-        a2, cross, d2, a, b, log_c2 = overlap
+        a2, cross, _, a, _, log_c2 = overlap
     if log_c2 < -1300.:
         raise ArithmeticError('vanishing vacuum amplitude, use the thermal spectrum instead')
     i, pi = initial
     f, pf = final
     si, sf = np.sqrt(i), np.sqrt(f)
-    t = np.zeros((len(i), len(f)))
-    t[0, 0] = np.exp(.5*log_c2)
-    for m in range(1, len(i)):
-        j = np.argmax(i[m])
-        p = pi[m, j]
-        lower = 0. if overlap is None else (a2[j]*si[p]) @ t[pi[p], 0]
-        t[m, 0] = (a[j]*t[p, 0] + lower)/si[m, j]
-    for m in range(1, len(f)):
-        j = np.argmax(f[m])
-        p = pf[m, j]
-        if overlap is None:
-            lower = si[:, j]*t[pi[:, j], p]
-        else:
-            lower = (si*t[pi, p]) @ cross[:, j]+t[:, pf[p]] @ (d2[j]*sf[p])
-        t[:, m] = (b[j]*t[:, p] + lower)/sf[m, j]
+    t = _parallel(i, f, a) if overlap is None else _mixed(i, f, si, sf, pi, pf, overlap)
     if not np.isfinite(t).all() or np.max(np.abs(t)) > 1.+1.e-8:
         raise ArithmeticError('unstable oscillator recurrence, use the thermal spectrum instead')
     if not linear:

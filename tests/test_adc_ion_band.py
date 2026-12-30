@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 from pyscf.data import nist
-from scipy.special import erf, eval_hermite, factorial, voigt_profile
+from scipy.special import erf, eval_genlaguerre, eval_hermite, factorial, gammaln, roots_hermite, voigt_profile
 
 from electrolites.adc_ion_vibration import Band
 
@@ -82,6 +82,40 @@ def test_poisson_and_ea_reflection():
     assert_allclose(affinity['energy_ev'], 2.51-EV*1265*m)
     # An exothermic attachment has positive affinity. The sign is never forced.
     assert replace(band, e00_ev=.5).lines(0, axis='affinity')['energy_ev'][0] == -.5
+
+
+def test_high_hot_bands_against_associated_laguerre():
+    # One-axis forward propagation can lose even leading digits for
+    # excited initial levels. Use both signs and unequal cutoffs here.
+    for k in (8., -4.5):
+        line = Band('ip', [110.], [k], 7., 1.).lines(80, max_initial=70, temperature=820.)
+        i, f = line['initial_quanta'][:, 0], line['final_quanta'][:, 0]
+        low, high = np.minimum(i, f), np.maximum(i, f)
+        h = .5*k*k
+        log = .5*(-h+(high-low)*np.log(h)+gammaln(low+1)-gammaln(high+1))
+        sign = (np.sign(k)*np.where(f > i, -1., 1.))**(high-low)
+        ref = sign*np.exp(log)*eval_genlaguerre(low, high-low, h)
+        assert_allclose(line['fc_amplitude'], ref, atol=2.e-14, rtol=0.)
+
+
+def test_high_hot_bands_against_direct_quadrature():
+    k = 8.
+    g, f = 1400., 840.
+    b = Band('ea', [g], [k], -.46, 1., final_frequency=[f], dyson_gram=np.eye(2))
+    lines = b.lines(40, max_initial=40, temperature=780.)
+    x = np.sqrt(g/f)
+    h = x*x+1.
+    nodes, weights = roots_hermite(96)
+    y = np.sqrt(2./h)*nodes-x*k/h
+    z = x*y+k
+    prefactor = np.sqrt(2.*x/(h*np.pi))*np.exp(-.5*k*k/h)
+    q = np.arange(41)[:, None]
+    norms = np.sqrt(2.**q*factorial(q))
+    left, right = eval_hermite(q, z)/norms, eval_hermite(q, y)/norms
+    ref = prefactor*(left*weights @ right.T)
+    insert = prefactor*(left*(z*weights) @ right.T)
+    assert_allclose(lines['fc_amplitude'], ref.ravel(), atol=2.e-13, rtol=0.)
+    assert_allclose(lines['coordinate_amplitude'][:, 0], insert.ravel(), atol=2.e-12, rtol=0.)
 
 
 def test_hot_bands_and_dark_operator():

@@ -347,7 +347,32 @@ $$
 
 Inserting an initial coordinate applies
 $(z_s+\partial/\partial z_s)/\sqrt2$. This keeps the relative signs in
-the interference term. The independent Fourier calculation uses the
+the interference term. For mixed modes the recurrence is evaluated in
+order of total quanta. When both oscillators are excited, solve the
+two raising equations $vT=r_i$ and $wT=r_f$ for the same entry using
+$(v r_i+w r_f)/(v^2+w^2)$. Here $v,w$ are square roots of occupations
+in the most populated initial and final modes. An absolute residual
+above $10^{-8}$ aborts the enumeration.
+
+For parallel oscillators let $h=k^2/2$ for one mode. At fixed occupation
+difference the [associated Laguerre recurrence, DLMF 18.9.1](https://dlmf.nist.gov/18.9.T1),
+including the oscillator normalization, yields
+
+$$
+ \sqrt{if}\,T_{if} = (i+f-1-h)T_{i-1,f-1}
+ - \sqrt{(i-1)(f-1)}T_{i-2,f-2}.
+$$
+
+The boundary values are $T_{i0}=e^{-h/2}(k/\sqrt{2})^i/\sqrt{i!}$
+and $T_{0f}=e^{-h/2}(-k/\sqrt{2})^f/\sqrt{f!}$. This avoids loss of
+precision at high initial excitation. In a test with $k=8$ through
+70 initial and 80 final quanta, individual amplitudes agree with the
+closed Laguerre formula within $2\times10^{-14}$. The mixed recurrence
+for 1400 and 840 cm⁻¹ at the same displacement agrees with direct
+Hermite quadrature through 40 quanta on each surface to
+$2\times10^{-13}$ in amplitude, including hot bands.
+
+The independent Fourier calculation uses the
 thermal Gaussian trace in [the vibronic engine](M3_VIBRONIC.md), with
 the zeroth frequency moment computed from the integral of the Fourier
 phase over the requested energy window.
