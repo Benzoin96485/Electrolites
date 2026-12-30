@@ -120,24 +120,33 @@ def geometry(z, x):
     return z, x
 
 
-def _count(z, r, kind):
-    """Counting function of atom pairs and its radial derivative."""
+def _count(z, r, kind, *, second=False):
+    """Counting function of atom pairs and its radial derivatives."""
     r0 = 4./3.*(COVALENT[z-1][:, None]+COVALENT[z-1])
     if kind == 'erf':
         f = .5*(1.+erf(-7.5*(r/r0-1.)))
         f1 = -7.5/r0/np.sqrt(np.pi)*np.exp(-(7.5*(r/r0-1.))**2)
+        if second:
+            f2 = -2.*7.5**2*(r/r0-1.)/r0*f1
     elif kind == 'exp':
         # Logistic functions 1/(1+exp(-k(R/r-1))).
         def step(k, s):
             arg = np.clip(-k*(s/r-1.), -700., 700.)
             g = 1./(1.+np.exp(arg))
-            return g, -g*(1.-g)*k*s/r**2
-        (a, a1), (b, b1) = step(10., r0), step(20., r0+2.)
+            g1 = -g*(1.-g)*k*s/r**2
+            g2 = -g1*((1.-2.*g)*k*s/r**2+2./r) if second else None
+            return g, g1, g2
+        (a, a1, a2), (b, b1, b2) = step(10., r0), step(20., r0+2.)
         f, f1 = a*b, a1*b+a*b1
+        if second:
+            f2 = a2*b+2.*a1*b1+a*b2
     else:
         raise ValueError("the counting function must be 'erf' or 'exp'")
     np.fill_diagonal(f, 0.)
     np.fill_diagonal(f1, 0.)
+    if second:
+        np.fill_diagonal(f2, 0.)
+        return f, f1, f2
     return f, f1
 
 
@@ -153,14 +162,9 @@ def coordination(z, x, kind='exp'):
     return f.sum(axis=1), lambda bar: _pull(d, r, np.asarray(bar)[:, None]*f1)
 
 
-def charges(z, x, charge=0.):
-    """EEQ charges and a function that turns dE/dq into the nuclear gradient."""
-    z, x = geometry(z, x)
-    if np.ndim(charge) or not np.isfinite(charge):
-        raise ValueError('expected a finite molecular charge')
+def _system(z, r, count, charge):
+    """EEQ system augmented by the total-charge constraint."""
     n, i = len(z), z-1
-    d, r = _pairs(x)
-    count, cn_pull = coordination(z, x, 'erf')
     top = np.exp(CN_MAX)
     cn = np.log((1.+top)/(1.+np.exp(CN_MAX-count)))
     root = np.sqrt(cn+1e-14)
@@ -169,11 +173,24 @@ def charges(z, x, charge=0.):
     a[:n, :n] = erf(gamma*r)/r
     a[range(n), range(n)] = ETA[i]+np.sqrt(2./np.pi)/WIDTH[i]
     a[n, n] = 0.
-    q = np.linalg.solve(a, np.r_[-CHI[i]+KAPPA[i]*root, charge])[:n]
+    b = np.r_[-CHI[i]+KAPPA[i]*root, charge]
+    return a, b, gamma, root, top/(top+np.exp(count))
+
+
+def charges(z, x, charge=0.):
+    """EEQ charges and a function that turns dE/dq into the nuclear gradient."""
+    z, x = geometry(z, x)
+    if np.ndim(charge) or not np.isfinite(charge):
+        raise ValueError('expected a finite molecular charge')
+    n, i = len(z), z-1
+    d, r = _pairs(x)
+    count, cn_pull = coordination(z, x, 'erf')
+    a, b, gamma, root, cap1 = _system(z, r, count, charge)
+    q = np.linalg.solve(a, b)[:n]
 
     def pullback(bar):
         y = np.linalg.solve(a, np.r_[bar, 0.])[:n]
         slope = 2.*gamma/np.sqrt(np.pi)*np.exp(-(gamma*r)**2)/r-erf(gamma*r)/r**2
         out = _pull(d, r, -y[:, None]*slope*q)
-        return out+cn_pull(y*KAPPA[i]*.5/root*top/(top+np.exp(count)))
+        return out+cn_pull(y*KAPPA[i]*.5/root*cap1)
     return q, pullback

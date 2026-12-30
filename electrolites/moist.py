@@ -881,7 +881,12 @@ def _mixin(base):
         PCM = _first('PCM')
         SMD = _first('SMD')
         x2c = x2c1e = sfx2c1e = _first('sfx2c1e')
-        Hessian = _missing('the analytic Hessian', where)
+
+        def Hessian(self):
+            """Total analytic Hessian only for equilibrium EEQ DRACO conductors."""
+            from .draco_hessian import Hessian
+            return Hessian(self)
+
         TDA = TDHF = TDDFT = CasidaTDDFT = _missing('linear-response TDDFT', where)
         MP2 = CISD = CCSD = CASCI = CASSCF = _missing('a correlated method', where)
     _CACHE[base] = SCFWithContinuum

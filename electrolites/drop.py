@@ -523,7 +523,7 @@ class Surface(Spheres):
         return out, rad1, weights
 
 
-def _anchors(level, sphere, *, width_table='jcp2005', switch_cutoff=None):
+def _anchors(level, sphere, *, width_table='jcp2005', switch_cutoff=None, audit=False):
     """Lebedev points of all spheres with their switching factors."""
     natm, ng = len(level.radii), len(sphere)
     owner = np.repeat(np.arange(natm), ng)
@@ -546,6 +546,10 @@ def _anchors(level, sphere, *, width_table='jcp2005', switch_cutoff=None):
         f[b] = np.maximum(fac, 0.).prod(axis=1)
     keep = f*w0 > CUTOFF if switch_cutoff is None else f >= switch_cutoff
     index = np.flatnonzero(keep)
+    if audit:
+        # Include rejected anchors when assessing proximity to a hard cutoff.
+        value, threshold = (f*w0, CUTOFF) if switch_cutoff is None else (f, switch_cutoff)
+        return index, float(np.abs(value-threshold).min()/threshold)
     return index, owner[keep], u[keep], a[keep], w0[keep], xi[keep], f[keep]
 
 
