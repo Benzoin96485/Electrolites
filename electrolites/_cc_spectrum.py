@@ -1,4 +1,5 @@
 """Symmetry and frequency integration for real, time-even dipole operators."""
+import itertools
 from numbers import Real, Integral
 
 import numpy as np
@@ -9,6 +10,38 @@ def _frequencies(freq):
     if z.ndim != 1 or not len(z) or z.dtype.kind not in 'ifuc' or not np.isfinite(z).all():
         raise ValueError('expected a frequency or a one-dimensional list of finite frequencies')
     return list(map(complex, z))
+
+
+def _pairs(freq):
+    raw = np.asarray(freq)
+    if (raw.ndim not in (1, 2) or raw.shape[-1] != 2 or not raw.size
+            or raw.dtype.kind not in 'uifc'):
+        raise ValueError('expected two input frequencies or an array of shape (n, 2)')
+    with np.errstate(over='ignore', invalid='ignore'):
+        a = raw.reshape(-1, 2).astype(complex)
+        out = -a.sum(axis=1)
+    if not np.isfinite(a).all() or not np.isfinite(out).all():
+        raise ValueError('input and sum frequencies must be finite')
+    return raw, [tuple(map(complex, (w, u, v))) for w, (u, v) in zip(out, a)]
+
+
+def _lookup(cache, shifts):
+    """Transport both tensor axes and the three independent leg derivatives."""
+    for order in itertools.permutations(range(3)):
+        for conj in (False, True):
+            p = tuple(shifts[i].conjugate() if conj else shifts[i] for i in order)
+            for sign in (1, -1):
+                key = tuple(sign*z for z in p)
+                if key in cache:
+                    b, d = cache[key]
+                    inv = np.argsort(order)
+                    b = b.transpose(inv)
+                    if d is not None:
+                        d = sign*d[inv].transpose(0, *(inv+1))
+                    if conj:
+                        return b.conj(), None if d is None else d.conj()
+                    return b, d
+    return None
 
 
 def response(freq, solve, **details):

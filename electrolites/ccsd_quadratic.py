@@ -13,22 +13,10 @@ from pyscf import lib
 from pyscf.lib import logger
 
 from . import cc_polarizability as lr
+from ._cc_spectrum import _pairs
 from ._population import host
 
 __all__ = ['hyperpolarizability']
-
-
-def _pairs(freq):
-    raw = np.asarray(freq)
-    if (raw.ndim not in (1, 2) or raw.shape[-1] != 2 or not raw.size
-            or raw.dtype.kind not in 'uifc'):
-        raise ValueError('expected two input frequencies or an array of shape (n, 2)')
-    with np.errstate(over='ignore', invalid='ignore'):
-        a = raw.reshape(-1, 2).astype(complex)
-        out = -a.sum(axis=1)
-    if not np.isfinite(a).all() or not np.isfinite(out).all():
-        raise ValueError('input and sum frequencies must be finite')
-    return raw, [tuple(map(complex, (w, u, v))) for w, (u, v) in zip(out, a)]
 
 
 def _dual(c, r):
