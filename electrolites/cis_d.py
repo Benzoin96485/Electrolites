@@ -40,6 +40,8 @@ def _scale(scaling):
 
 def rescale(result, scaling):
     """Reweight a completed calculation without any new integrals or TD solves."""
+    if 'ground_energy' in result:
+        raise ValueError('recompute RI-CIS(D) derivatives for new spin factors')
     scale = _scale(scaling)
     shift = result['components'] @ scale
     return dict(result, scaling=scale, correction=shift, excitation=result['cis']+shift)

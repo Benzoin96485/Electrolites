@@ -289,12 +289,18 @@ register('mp5', 'mp5',
 register('eom_population', 'eom_population',
          doc='[G15, M3] EOM-EE-CCSD state and transition populations, '
              'natural difference orbitals and both sets of natural transition orbitals')
+register('radc_count', 'radc_count',
+         doc='[G12] Count physical RHF ADC(2) roots below energy cuts by '
+             'block elimination, for valence EE, IP and EA with optional fitting')
+register('uadc_grad', 'uadc_grad',
+         doc='[G12, G15] Unrestricted ADC(2) gradients, permanent dipoles and '
+             'relaxed spin densities for IP, EA, EE, CVS-IP and CVS-EE')
 register('radc_grad', 'radc_grad',
          doc='[G12, G15] Restricted ADC(2) gradients, permanent dipoles and '
              'relaxed densities for IP, EA, EE, CVS-IP and CVS-EE')
 register('adc_ops', 'adc_ops',
-         doc='[G08, G12] EE-ADC(2) absorption and circular dichroism for RHF and UHF, '
-             'including core spectra, second-order multipoles and transverse plane waves')
+         doc='[G06, G08, G12] EE-ADC(2) absorption and circular dichroism from ground '
+             'or excited states, RHF and UHF, including core spectra and plane waves')
 register('adc_population', 'adc_population',
          doc='[G12, G15] Fixed-orbital RHF ADC(2) populations, neutral transition '
              'orbitals and doublet Dyson analysis on CPU and GPU')
@@ -445,12 +451,12 @@ register('cc_lambda', 'ccsd_lambda_gpu',
 register('adc', 'adc_gpu',
          doc='[P10, G12] ADC(2) EE/IP/EA energies, transition properties and '
              'densities on the GPU for RHF and UHF (adc_gpu.RADC, adc_gpu.UADC), '
-             'including optional correlation fitting via density_fit.')
+             'with AO exchange for conventional EE moments or optional correlation fitting.')
 register('uadc_tracking', 'uadc_tracking',
          doc='[G12, G15] Track UADC(2) roots and complete subspaces across '
              'geometries with spin-resolved AO transition or Dyson overlaps')
 register('uadc_population', 'uadc_population',
-         doc='[G15] Spin-resolved fixed-orbital UADC(2) state populations, '
+         doc='[G15] Fixed-orbital or relaxed UADC(2) spin populations, '
              'EE transition orbitals and charged-state Dyson analysis')
 register('radc_cvs', 'radc_cvs',
          doc='[G06, G12] Spin-adapted molecular RHF CVS-IP and CVS-EE ADC(2) '
@@ -645,9 +651,12 @@ register('triplet_grad', 'triplet_grad',
 register('dh_td_grad', 'dh_td_grad',
          doc='[G05] Analytic gradients and permanent dipoles for double-hybrid '
              'TDA and TDDFT with a conventional RKS parent and fitted doubles')
+register('ucis_d_grad', 'ucis_d_grad',
+         doc='[G05] Analytic gradients and static dipoles for spin-conserving '
+             'RI-CIS(D) states on a conventional UHF reference')
 register('cis_d_grad', 'cis_d_grad',
          doc='[G05] Analytic gradients and permanent dipoles for spin-scaled '
-             'RI-CIS(D) states on a conventional RHF reference')
+             'RI-CIS(D) states on a conventional RHF or UHF reference')
 register('cis_d', 'cis_d',
          doc='[roadmap G05] Spin-resolved RI-CIS(D) excitation energies '
              'for singlet and triplet RHF and spin-conserving UHF CIS roots with optional '

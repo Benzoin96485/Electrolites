@@ -5,7 +5,6 @@ project the restricted ADC(2) action in an orthonormal physical basis
 and return *full* active-space PySCF coordinates normalized in the
 restricted metric. See docs/M1_RADC_CVS.md for the two CVS conventions.
 """
-from copy import copy
 from types import SimpleNamespace
 import warnings
 
@@ -14,81 +13,12 @@ import numpy as np
 from pyscf import scf
 from pyscf.lib import logger
 
+from ._radc_space import _Space
 from .adc_gpu import RADC, _ERIs
 from .uadc_cvs import _Spectrum
 from .uadc_gpu import _device_transform, _integer, _orth, _solve_block
 
 __all__ = ['CVSIP', 'CVSEE']
-
-
-class _Space:
-    """Orthonormal doublet IP or singlet EE coordinates for selected holes.
-
-    B inserts the selected rows and for EE symmetrizes (ia) <-> (jb).
-    In these coordinates the doubles metric G is 2-Pij (IP) or 1-Pab/2
-    (EE). Expand with B G^(-1/2), reduce with G^(1/2) B.T. The two
-    operations are inverses on the retained physical subspace.
-    """
-    def __init__(self, kind, selected, nv, include_double_core):
-        self.xp = np
-        no = len(selected)
-        both = np.logical_or if include_double_core else np.logical_xor
-        keep = both(selected[:, None], selected[None, :])
-        if kind == 'ip':
-            self.full = no + nv*no**2
-            self.singles = np.flatnonzero(selected)
-            i, j = np.nonzero(keep)
-            offsets = no + no**2 * np.arange(nv)[:, None]
-            first = (offsets + (i*no + j)).ravel()
-            swap = (offsets + (j*no + i)).ravel()
-            self.mirror = None
-            plus, minus = 1., 3.
-        else:
-            self.full = no*nv + (no*nv)**2
-            self.singles = np.flatnonzero(np.repeat(selected, nv))
-            # Retain one representative per joint (ijab, jiba) orbit.
-            ij = np.flatnonzero(np.tril(keep))
-            ijab = (ij[:, None]*nv**2 + np.arange(nv**2)).ravel()
-            i, j, a, b = np.unravel_index(ijab, (no, no, nv, nv))
-            use = (i > j) | (a >= b)
-            first = no*nv + ijab[use]
-            self.mirror = no*nv + (((j*no+i)*nv+b)*nv+a)[use]
-            # Swap only the two particles, then canonicalize again.
-            swap = np.where((i == j)[use], first, first + (b-a)[use]*(nv-1))
-            self.mult = np.where(first == self.mirror, 1., np.sqrt(2.))
-            plus, minus = .5, 1.5
-        self.first = first
-        self.exchange = np.searchsorted(first, swap)
-        self.size = len(self.singles) + len(first)
-        self.plus, self.minus = np.sqrt(plus), np.sqrt(minus)
-
-    def device(self):
-        result = copy(self)
-        result.xp = cp
-        for name, array in vars(self).items():
-            if isinstance(array, np.ndarray):
-                setattr(result, name, cp.asarray(array))
-        return result
-
-    def _mix(self, doubles, even, odd):
-        return (.5*(even + odd))*doubles + (.5*(even - odd))*doubles[self.exchange]
-
-    def expand(self, vector):
-        n = len(self.singles)
-        out = self.xp.zeros(self.full)
-        out[self.singles] = vector[:n]
-        pairs = self._mix(vector[n:], 1./self.plus, 1./self.minus)
-        if self.mirror is not None:
-            pairs /= self.mult
-            out[self.mirror] = pairs
-        out[self.first] = pairs
-        return out
-
-    def reduce(self, full):
-        pairs = full[self.first]
-        if self.mirror is not None:
-            pairs = .5*self.mult*(pairs + full[self.mirror])
-        return self.xp.concatenate((full[self.singles], self._mix(pairs, self.plus, self.minus)))
 
 
 def _indices(values, limit, name):

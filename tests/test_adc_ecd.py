@@ -6,7 +6,7 @@ roadmap M1 first-queue item 7):
    spectroscopic factors and amplitudes against PySCF's host ``RADC``
    (energies 1e-8 Eh, strengths/factors 1e-8): water/cc-pVDZ and
    glycine/def2-SVP, with the full second-order ISR moments
-   (``approx_trans_moments=False``, the GPU default when the vvvv block fits)
+   (``approx_trans_moments=False``, the GPU default)
    and PySCF's approximation (``True``);
 2. internal checks: the EE oscillator strengths rebuilt from the returned
    MO transition densities and dipole integrals; IP/EA spectroscopic
