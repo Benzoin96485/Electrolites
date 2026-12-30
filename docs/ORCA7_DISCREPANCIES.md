@@ -4881,3 +4881,22 @@ Two numerical differences could be separated from the exporter failure.
   values vary by less than 2e−8 a.u. The integrated electron count
   improves throughout. This supports a quadrature explanation and
   provides no reason to rescale the atomic contributions.
+
+## DRACO numerical Hessian and translational reconstruction
+
+For H₂O, HF/def2-SVP with DRACO C-PCM, ORCA 7.0.0 rejected analytic
+`Freq`. The numerical Hessian provides an independent comparison.
+The step size and the reconstruction of the last center both affect
+this check. At 0.005 bohr, `NumFreq` reported 12 displacements.
+A central stencil using 18 separately generated `EnGrad` points gave
+a maximum difference of $4.25\times10^{-5}$ Eh/bohr² from the saved
+ORCA matrix. Replacing the last atom's derivatives by translational
+balance **before** symmetrizing brought that down to $1.50\times10^{-7}$.
+With `TransInvar false` we still observed 12 displacements at 0.005
+and 0.00125 bohr, and a change below $3.1\times10^{-11}$ Eh/bohr².
+
+The evidence supports this reconstruction for these inputs. It leaves
+open how the program implements the option in other drivers. The
+[seven numerical jobs, 54 independent gradients and step study](M6_DRACO_HESSIAN.md#orca-700-controls)
+give a way to separate the displacement convention from an error in
+the analytic second derivatives.

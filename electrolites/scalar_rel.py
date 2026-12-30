@@ -126,8 +126,8 @@ class _X2CProjection:
         self.s = xp.sqrt(s)
         self.r = (self.q / self.s) @ self.q.T
 
-    def project(self, ll=None, ls=None, ss=None):
-        """Return the transformed Hamiltonian and its batched perturbations."""
+    def _response(self, ll=None, ls=None, ss=None):
+        """Decoupling and normalization with their batched perturbations."""
         n = len(self.x)
         x, r = _Dual(self.x), _Dual(self.r)
         if any(a is not None for a in (ll, ls, ss)):
@@ -147,6 +147,14 @@ class _X2CProjection:
             g1 = (x.T @ x).d
             q, s = self.q, self.s
             r.d = q @ ((q.T @ g1 @ q) / -(s[:, None] * s * (s[:, None] + s))) @ q.T
+        return x, r
+
+    def project(self, ll=None, ls=None, ss=None):
+        """Return the transformed Hamiltonian and its batched perturbations."""
+        return self._project(*self._response(ll, ls, ss), ll, ls, ss)
+
+    def _project(self, x, r, ll, ls, ss):
+        """Assemble h from a response also used for two-electron derivatives."""
         cpx = _Dual(self.cp, ls) @ x
         return r.T @ (_Dual(self.v, ll) + cpx + cpx.T + x.T @ _Dual(self.ss, ss) @ x) @ r
 
