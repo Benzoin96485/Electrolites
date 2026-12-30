@@ -65,6 +65,10 @@ def test_resolved_and_missing(nh2, kind):
     full = uadc_count.audit(a)
     assert full['complete']
     assert_array_equal(full['order'], [1, 3, 0, 2])
+    low = uadc_count.audit(a, nroots=2)
+    assert low['complete']
+    assert_array_equal(low['order'], [1, 3])
+    assert_array_equal(low['counts']['count'], [0, 1, 1, 2])
     es.E = energies[[0, 1, 3]]
     incomplete = uadc_count.audit(a, margin=1.e-7)
     assert not incomplete['complete']
@@ -83,6 +87,10 @@ def test_degenerate_window_and_poles():
     assert_array_equal(report['observed'][-1], [1, 3])
     a.kernel(nroots=3)
     assert uadc_count.audit(a)['complete']
+    assert_array_equal(uadc_count.audit(a, nroots=2)['order'], [0, 1, 2])
+    for bad in (True, 0, 4, 1.5):
+        with pytest.raises(ValueError, match='nroots'):
+            uadc_count.audit(a, nroots=bad)
     es = a._adc_es
     eps, n = es.mo_energy_a, es._nocc[0]
     pole = eps[n]+eps[n+1]-eps[0]-eps[1]

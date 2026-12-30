@@ -269,6 +269,9 @@ def below(adc, thresholds, *, tolerance=1.e-9, block_size=16, max_memory=None):
     Avoid cuts within tolerance of a doubles pole or a singular Schur
     complement. A Schur gap is not an energy error estimate.
     """
+    from ._adc_core_valence import _Projected
+    if isinstance(adc, _Projected):
+        adc = adc._count_parent()
     es, module, xp = _parent(adc)
     cuts = np.atleast_1d(host(thresholds))
     if (cuts.ndim != 1 or not len(cuts) or cuts.dtype.kind not in 'iuf'
@@ -322,12 +325,14 @@ def below(adc, thresholds, *, tolerance=1.e-9, block_size=16, max_memory=None):
     return result
 
 
-def audit(adc, *, margin=1.e-6, **kwargs):
+def audit(adc, *, margin=1.e-6, nroots=None, **kwargs):
     """Compare both ranks of each resolved UADC(2) group against the spectrum.
 
     Intersecting ±margin intervals (hartree) are grouped. The returned
     'expected' ranks follow the reported energies, 'observed' comes
     solely from Schur inertia. Array order is ascending energy. Check
-    residuals independently. Other keywords pass through to below().
+    residuals independently. With nroots, audit only the lowest nroots
+    energies and further members of their last group. Other keywords
+    pass through to below().
     """
-    return radc_count._audit(adc, below, margin, kwargs)
+    return radc_count._audit(adc, below, margin, kwargs, nroots)
