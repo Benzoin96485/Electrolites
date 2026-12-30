@@ -77,7 +77,7 @@ def _gram(left, right, overlap):
     b = right.reshape(len(right), -1)
     result = host(a @ b.T)
     if not np.isfinite(result).all():
-        raise ValueError('nonfinite UADC transition overlaps')
+        raise ValueError('nonfinite ADC transition overlaps')
     return result
 
 
@@ -135,7 +135,7 @@ def _frame(adc):
 def _unit(x):
     """Round unit cosines within numerical noise, including at threshold=1."""
     if not np.isfinite(x).all() or np.any(abs(x) > 1.+1.e-7):
-        raise ValueError('invalid UADC transition cosine')
+        raise ValueError('invalid ADC transition cosine')
     return np.where(1.-abs(x) < 1.e-12, np.sign(x), x)
 
 
@@ -216,25 +216,18 @@ def _subspace(projected, gram, groups, floor, threshold, tie):
     return winner
 
 
-class UADCTracker:
-    """Follow isolated UADC(2) roots or one fixed-dimensional subspace.
-
-    Indices start at zero. By default, assign each target to a distinct
-    isolated root. With subspace=True, choose a union of complete energy
-    clusters by its worst principal cosine and align the entire space.
-    Degeneracy tolerance is in hartree. min_weight applies to the squared
-    transition norm or pole strength, never to the EE oscillator strength.
-    """
+class _ADCTracker:
+    """Shared assignment and transport of AO transition frames."""
 
     def __init__(self, indices=(0,), *, subspace=False, threshold=.5, min_weight=1.e-3,
                  degeneracy_tol=1.e-8, ambiguity_tol=1.e-8, core_threshold=.7):
         try:
             indices = tuple(indices)
         except TypeError as exc:
-            raise ValueError('provide a sequence of UADC root indices') from exc
+            raise ValueError('provide a sequence of ADC root indices') from exc
         if (not indices or any(isinstance(i, bool) or not isinstance(i, Integral)
                                or i < 0 for i in indices) or len(set(indices)) != len(indices)):
-            raise ValueError('select distinct nonnegative UADC root indices')
+            raise ValueError('select distinct nonnegative ADC root indices')
         if not isinstance(subspace, bool | np.bool_):
             raise ValueError('subspace must be boolean')
         for name, value in (('threshold', threshold), ('core_threshold', core_threshold),
@@ -267,7 +260,7 @@ class UADCTracker:
     def trial(self, adc):
         """Commit only after acceptance and a normal exit from the context."""
         previous = self._reference
-        energies, frame = _frame(adc)
+        energies, frame = self._frame(adc)
         result = self._propose(energies, frame)
         if result.accepted:
             saved = frame.aligned(result.indices, result.rotation)
@@ -295,7 +288,7 @@ class UADCTracker:
                 raise ValueError('insufficient independent one-body weight for initial selection')
             return Selection(indices, True, weights, rotation=np.eye(len(indices)))
         if frame.problem != old.problem:
-            raise ValueError('keep atoms, charge, spin, UADC sector and CVS model fixed')
+            raise ValueError('keep atoms, charge, spin, ADC sector and CVS model fixed')
 
         cross = gto.intor_cross('int1e_ovlp', old.mol, frame.mol)
         raw = _gram(old.moments, frame.moments, cross)
@@ -314,7 +307,7 @@ class UADCTracker:
         if self.subspace:
             root = _whitener(old.gram, floor, full=True)
             if root is None:
-                raise ValueError('saved UADC subspace has insufficient one-body weight')
+                raise ValueError('saved ADC subspace has insufficient one-body weight')
             match = _subspace(root @ raw, gram, groups, floor, self.threshold,
                               self.ambiguity_tol)
             if match is None:
@@ -339,3 +332,15 @@ class UADCTracker:
             cosines = None
         return replace(choice, indices=indices, accepted=True, rotation=rotation,
                        principal_cosines=cosines)
+
+
+class UADCTracker(_ADCTracker):
+    """Follow isolated UADC(2) roots or one fixed-dimensional subspace.
+
+    Indices start at zero. By default, assign each target to a distinct
+    isolated root. With subspace=True, choose a union of complete energy
+    clusters by its worst principal cosine and align the entire space.
+    Degeneracy tolerance is in hartree. min_weight applies to the squared
+    transition norm or pole strength, never to the EE oscillator strength.
+    """
+    _frame = staticmethod(_frame)

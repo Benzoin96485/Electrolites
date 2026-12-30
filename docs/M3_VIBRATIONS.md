@@ -9,6 +9,9 @@ accepts Cartesian dipole derivatives and is also used for isolated
 [CIS and TDA states](M3_TDA_IR.md). See [VPT2/GVPT2](M3_VPT2.md)
 for anharmonic and near-infrared spectra.
 
+For Raman activities at an excited-state minimum, see
+[static derivatives of one isolated CIS/TDA state](M3_TDA_RAMAN.md).
+
 ## Raman activities
 
 ```python

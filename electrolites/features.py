@@ -290,8 +290,11 @@ register('eom_population', 'eom_population',
          doc='[G15, M3] EOM-EE-CCSD state and transition populations, '
              'natural difference orbitals and both sets of natural transition orbitals')
 register('adc_population', 'adc_population',
-         doc='[G15, M3] Restricted EE-ADC(2) state populations and natural '
-             'difference and transition orbitals on CPU and GPU')
+         doc='[G12, G15] Fixed-orbital RHF ADC(2) populations, neutral transition '
+             'orbitals and doublet Dyson analysis on CPU and GPU')
+register('adc_tracking', 'adc_tracking',
+         doc='[G12, G15] Track RHF ADC(2) roots or subspaces by AO transition '
+             'or Dyson overlaps, including core ionization and absorption')
 register('mcpdft', 'mcpdft_gpu',
          doc='[M8] MC-PDFT energies on the GPU CASSCF (mcpdft_gpu.MCPDFT)')
 register('nevpt2', 'nevpt2_gpu',
@@ -685,8 +688,8 @@ register('tda_hessian', 'tda_hessian',
              'range-separated hybrids, tau meta-GGAs and LR-C-PCM with '
              'Gaussian or point solute potentials')
 register('tda_response', 'tda_response',
-         doc='[G01, I11, I13, M3] Static electric response, dipole derivatives and harmonic IR '
-             'of isolated restricted CIS/TDA states, including LR-C-PCM')
+         doc='[G01, I11–I13, M3] Static electric response, first hyperpolarizability, '
+             'IR and Raman of isolated restricted CIS/TDA states, including LR-C-PCM')
 register('kramers', 'kramers',
          doc='[I02, M5] Kramers-doublet g and hyperfine tensors with optional '
              'two-electron gauge contributions for CAS and RAS')

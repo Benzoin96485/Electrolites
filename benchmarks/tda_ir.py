@@ -35,13 +35,15 @@ def _explicit(mol):
                      for d in np.eye(mol.natm*3)])
 
 
-def _gradient(other, state, derivative, field):
+def _gradient(other, state, derivative, field, *, return_density=False):
     # The static perturbation has been added to get_hcore. Its explicit
     # basis and nuclear derivatives must still be added to the contraction.
     g = triplet_grad._restricted_gradient(other, state, True, 512, 1.e-12, 80, 1.e-7)
-    potential = np.einsum('xfij,ij->xf', derivative, host(g['density']))
+    density = host(g['density'])
+    potential = np.einsum('xfij,ij->xf', derivative, density)
     z = other.mol.atom_charges()
-    return g['gradient'].ravel()+potential @ field-np.outer(z, field).ravel()
+    gradient = g['gradient'].ravel()+potential @ field-np.outer(z, field).ravel()
+    return (gradient, density) if return_density else gradient
 
 
 def _moment(td, state):

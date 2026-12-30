@@ -4,8 +4,9 @@
 EE, IP, EA, CVS-IP and CVS-EE roots from [Electrolites UADC](M1_UADC_GPU.md),
 [CVSIP](M1_UADC_CVS.md), [CVSEE](M1_UADC_XAS.md) or a molecular [PySCF UADC](https://pyscf.org/user/adc.html)
 calculation. It uses real, fixed-orbital state densities in the full AO
-basis. The [closed-shell EE and EOM interfaces](M3_EOM_POPULATION.md)
-remain separate. [ORCA 7.0 §5.5.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
+basis. See also [closed-shell EE and EOM](M3_EOM_POPULATION.md) and
+[closed-shell IP, EA and CVS-IP](M3_RADC_CHARGED.md).
+[ORCA 7.0 §5.5.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
 documents a closed-shell ADC2 implementation with EOM-like moments.
 The unrestricted calculations use an intermediate-state representation.
 Electrolites accepts conventional or [density-fitted](M1_ADC_DF.md) solves.

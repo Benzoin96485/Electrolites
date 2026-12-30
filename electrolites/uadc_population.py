@@ -22,7 +22,7 @@ def _fixed(relaxed):
     if relaxed is not None and not isinstance(relaxed, (bool, np.bool_)):
         raise ValueError('relaxed must be boolean')
     if relaxed:
-        raise NotImplementedError('orbital relaxation is unavailable for UADC')
+        raise NotImplementedError('orbital relaxation is unavailable for ADC')
 
 
 @dataclass(frozen=True)
@@ -169,10 +169,10 @@ def _groups(energies, indices, group_degenerate, tol):
     try:
         indices = tuple(indices)
     except TypeError as exc:
-        raise ValueError('provide a sequence of zero-based UADC indices') from exc
+        raise ValueError('provide a sequence of zero-based ADC indices') from exc
     if not indices or any(isinstance(i, bool) or not isinstance(i, Integral)
                           or not 0 <= i < len(energies) for i in indices):
-        raise ValueError('select computed zero-based UADC root indices')
+        raise ValueError('select computed zero-based ADC root indices')
     selected = set(indices)
     if len(selected) != len(indices):
         raise ValueError('select each index once')

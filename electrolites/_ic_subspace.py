@@ -92,19 +92,20 @@ def ic_blocks(td, initial, final, *, etf=True, min_gap=0.):
 
 def _singles(s, n, singlet):
     """Spin-adapted determinant minors for a batch of singles amplitudes."""
+    xp = array_module(s)
     a = s[:n, :n]
-    if np.linalg.svd(a, compute_uv=False)[-1] < 1e-10:
+    if xp.linalg.svd(a, compute_uv=False)[-1] < 1e-10:
         raise ValueError('singular occupied overlap between geometries')
-    inv = np.linalg.inv(a)
+    inv = xp.linalg.inv(a)
     col = inv @ s[:n, n:]
     row = s[n:, :n] @ inv
     schur = s[n:, n:]-row @ s[:n, n:]
-    factor = 2*np.linalg.det(a)**2
+    factor = 2*xp.linalg.det(a)**2
 
     def project(x):
         d = inv.T @ x @ schur.T
         if singlet:
-            d += 2*row.T*np.einsum('ia,...ia->...', col, x)[..., None, None]
+            d += 2*row.T*xp.einsum('ia,...ia->...', col, x)[..., None, None]
         return factor*d
 
     return project
