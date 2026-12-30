@@ -133,6 +133,18 @@ physical occupied triple has no coupling to another triple. At
 $2\times10^{-4}$ and $10^{-4}$ bohr the largest gradient differences
 were $3.38\times10^{-9}$ and $8.49\times10^{-10}$ Eh/bohr.
 
+For these finite differences we use `E_CONVERGENCE=1e-13` and
+`R_CONVERGENCE=1e-11` at the center and at both displacements. With
+the looser 1e−11 and 1e−9 settings, some displaced H₂ solves stopped
+after six iterations instead of eight. An energy change of only
+4.57e−11 Eh can alter the shorter central quotient by 2.29e−7 Eh/bohr.
+In 30 repeats at each of one, two and three threads, 9 of 180 central
+differences exceeded 1e−8 Eh/bohr, although the analytic derivative
+varied by less than 6e−15. With the tighter settings all 180 passed,
+with maxima 1.09e−9 and 2.73e−10 Eh/bohr for the two step sizes.
+These settings apply to the derivative check. The solver defaults
+are unchanged.
+
 ## ORCA 7.0.0 zero-beta boundary
 
 Four additional native controls used cc-pVDZ-F12. These runs are
