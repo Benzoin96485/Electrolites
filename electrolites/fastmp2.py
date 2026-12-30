@@ -122,6 +122,7 @@ def _avail():
 
 def get_int4c2e_ovov(mol, orbo, orbv, vhfopt=None, direct_scf_tol=1e-13,
                      stream=None, omega=None):
+    """Transform (ia|jb), taking omega from the molecule unless explicitly given."""
     return _ovpq(mol, orbo, orbv, None, None, vhfopt, direct_scf_tol, omega)
 
 
@@ -130,7 +131,9 @@ def get_int4c2e_ovpq(mol, orbo, orbv, orbp, orbq, vhfopt=None,
     """(ia|pq) as an (nocc, nvir, np, nq) array -- the same half
     transformation with ``orbp``/``orbq`` in the last two GEMMs (the (T)
     correction's ``ovvv`` is ``orbp = orbq = orbv``).  On the device when it
-    fits in 45 % of the free memory, else a host array of the same shape."""
+    fits in 45 % of the free memory, else a host array of the same shape.
+    A positive omega selects erf, negative selects erfc, zero selects
+    Coulomb, and None inherits the molecule's range-separation context."""
     return _ovpq(mol, orbo, orbv, orbp, orbq, vhfopt, direct_scf_tol, omega)
 
 
@@ -148,11 +151,72 @@ def _ovpq(mol, orbo, orbv, orbp, orbq, vhfopt, direct_scf_tol, omega):
             runtime.deviceSetLimit(limit, stack)
 
 
+def _range_separated(mol, orbo, orbv, orbp, orbq, tol, omega):
+    """Transform signed range-separated integrals via spin-free Coulomb builds.
+
+    J on the symmetric transition density of a single orbital pair
+    already contracts two indices. The remaining indices are transformed
+    by matrix products. Use a private molecule to preserve nested contexts.
+    """
+    from gpu4pyscf.scf import jk
+
+    plain = orbp is None
+    a, b = cp.asarray(orbo), cp.asarray(orbv)
+    p, q = (a, b) if plain else (cp.asarray(orbp), cp.asarray(orbq))
+    if any(c.ndim != 2 or c.shape[0] != mol.nao or c.dtype.kind != 'f'
+           for c in (a, b, p, q)):
+        raise ValueError('expected real coefficient matrices with one row per AO')
+    a, b, p, q = [c.astype(cp.float64, copy=False) for c in (a, b, p, q)]
+    no, nv, np_, nq = (c.shape[1] for c in (a, b, p, q))
+    m = mol.copy()
+    m.omega = omega
+    opt = jk._VHFOpt(m, direct_scf_tol=tol).build()
+    STATS['calls'] += 1
+    size = no*nv*np_*nq
+    on_device = size*8 < .45*_avail() and not os.environ.get('FASTMP2_HOST')
+    if not on_device:
+        STATS['host_result'] += 1
+    out = (cp if on_device else np).empty((no*nv, np_, nq))
+    # Workspace includes the transformed densities in the expanded basis.
+    work = 8 * (8*max(m.nao, opt.mol.nao)**2 + np_*(m.nao+nq))
+    block = min(64, max(1, int(.15*_avail()//work)))
+
+    def transform(first, last):
+        pairs = cp.arange(first, last)
+        d = a[:, pairs//nv].T[:, :, None]*b[:, pairs % nv].T[:, None, :]
+        d = .5*(d + d.transpose(0, 2, 1))
+        v, _ = jk.get_jk(m, d, hermi=1, vhfopt=opt, with_k=False)
+        x = p.T @ v @ q
+        out[first:last] = x if on_device else cp.asnumpy(x)
+
+    first = 0
+    while first < no*nv:
+        last = min(first+block, no*nv)
+        try:
+            transform(first, last)
+            first = last
+            STATS['batches'] += 1
+        except cp.cuda.memory.OutOfMemoryError:
+            if block == 1:
+                raise
+            block //= 2
+            STATS['retries'] += 1
+    if plain and not on_device:
+        return out.reshape(no*nv, no*nv)
+    return out.reshape(no, nv, np_, nq)
+
+
 def _transform(mol, orbo, orbv, orbp, orbq, vhfopt, direct_scf_tol, omega):
     from gpu4pyscf.scf import int4c2e
-    if omega is None:
-        omega = 0.0
-    if vhfopt is None:
+    omega = float(mol.omega if omega is None else omega)
+    if not np.isfinite(omega):
+        raise ValueError('omega must be finite')
+    if omega != 0.:
+        return _range_separated(mol, orbo, orbv, orbp, orbq, direct_scf_tol, omega)
+    if mol.omega != 0.:
+        mol = mol.copy()
+        mol.omega = 0.
+    if vhfopt is None or vhfopt.mol.omega != 0.:
         vhfopt = int4c2e._VHFOpt(mol, 'int2e').build(direct_scf_tol)
     STATS['calls'] += 1
     coeff = vhfopt.coeff
@@ -202,7 +266,7 @@ def _transform(mol, orbo, orbv, orbp, orbq, vhfopt, direct_scf_tol, omega):
         try:
             with cp.cuda.using_allocator(pool.malloc):
                 _batches(int4c2e, vhfopt, omega, orbo, orbv, ovov, nb,
-                         on_device, orbp, orbq)
+                         on_device, orbp, orbq, direct_scf_tol)
             break
         except (RuntimeError, cp.cuda.memory.OutOfMemoryError):
             pool.free_all_blocks()
@@ -215,10 +279,12 @@ def _transform(mol, orbo, orbv, orbp, orbq, vhfopt, direct_scf_tol, omega):
 
 
 def _batches(int4c2e, vhfopt, omega, orbo, orbv, ovov, nb, on_device,
-             orbp, orbq):
+             orbp, orbq, direct_scf_tol):
     nao, nocc = orbo.shape
     npp, nqq = orbp.shape[1], orbq.shape[1]
     nvir = orbv.shape[1]
+    from ._eri_sp import Coulomb
+    sp = Coulomb(vhfopt)
     H = cp.empty((nao, nao, nb, nvir))
     for i0 in range(0, nocc, nb):
         i1 = min(nocc, i0 + nb)
@@ -229,9 +295,10 @@ def _batches(int4c2e, vhfopt, omega, orbo, orbv, ovov, nb, on_device,
             H = H.reshape(nao, nao, i1 - i0, nvir)
         H[:] = 0
         for b0, b1, c0, c1, k0, k1, l0, l1, int4c in \
-                int4c2e.loop_int4c2e_general(vhfopt, omega=omega):
+                int4c2e.loop_int4c2e_general(vhfopt, omega=omega, direct_scf_tol=direct_scf_tol):
             # b0:b1 = i range, c0:c1 = j range (GPU4PySCF's naming i0..j1)
             X = int4c[0]                          # [L, K, J, I]
+            sp.fill(X, b0, c0, k0, l0)
             L, K, J, ni_ao = X.shape
             ni = i1 - i0
             # (ij|kl) and (ji|kl): occupied/virtual on (i, j), output (l, k);
