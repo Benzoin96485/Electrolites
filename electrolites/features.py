@@ -199,7 +199,8 @@ register('sgsdft', 'sgsdft',
          doc='[A09] Orbital XAS, XES and direct or coherent RIXS from HF or KS, including SOMF.')
 register('soc_response', 'soc_response',
          doc='[B03, G07] Spin-forbidden moments, lifetimes and SOC state interaction. '
-             'Full two-electron Breit-Pauli response for RHF in vacuum.')
+             'Full two-electron Breit-Pauli response for RHF in vacuum. '
+             'Unrestricted TDA multiplets with spin-conserving and spin-flip roots.')
 register('symmetry', 'symmetry',
          doc='[A02, M4] Symmetry-adapted SCF, CI and CASSCF in D2h subgroups '
              'and optional unique shell quartets for conventional J/K')
