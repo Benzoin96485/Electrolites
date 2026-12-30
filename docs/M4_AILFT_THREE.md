@@ -4,6 +4,8 @@
 Hamiltonian of one s, one p and one d shell on the same atom. The nine
 orbitals are supplied by the caller. The fit includes all allowed spherical
 two-electron transfers. A restricted space can hide some of them entirely.
+The default remains spin-free. For optional spin-orbit matrices, fitted
+constants and mixed levels see [three-shell SOC](M4_AILFT_THREE_SOC.md).
 
 The [ORCA 7 CASSCF manual](https://www.faccts.de/docs/orca/7.0/manual/contents/modelchemistries/CASSCF.html)
 §§3.15.16–17 describes one- and two-shell fits and the reduction of an
@@ -255,7 +257,7 @@ N has 7,056 and exceeds the default. Memory grows quadratically with
 sector size. This implementation covers all-electron nonrelativistic
 molecular references with real spherical orbitals and no point-group
 symmetry. Three-shell orbital optimization, ligand shells, dynamical
-correlation, spin-orbit coupling and transition properties remain open.
+correlation and transition properties remain open.
 
 ## Reproduction
 
