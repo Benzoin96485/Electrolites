@@ -42,7 +42,10 @@ def _cpu_gradient(mol, aux, c, gamma, lam):
 class Fit:
     """One active index and one complete MO index for the orbital derivative."""
 
-    def __init__(self, mol, aux, c, indices):
+    def __init__(self, mol, aux, c, indices, *, rs=None):
+        # ORCA 7 NoRI LC excitation controls mix only the three-center
+        # integrals. The metric and ground-state MP2 stay full Coulomb.
+        self.rs = rs
         self.mol, self.aux = mol, aux
         self.xp = xp = array_module(c)
         self.indices = idx = xp.asarray(indices)
@@ -53,6 +56,11 @@ class Fit:
             except np.linalg.LinAlgError as exc:
                 raise NotImplementedError('requires a full-rank auxiliary Coulomb metric') from exc
             raw = df.incore.aux_e2(mol, aux, aosym='s1')
+            if rs is not None:
+                omega, hf = rs
+                raw *= hf
+                with mol.with_range_coulomb(omega), aux.with_range_coulomb(omega):
+                    raw += (1-hf)*df.incore.aux_e2(mol, aux, aosym='s1')
             raw = c.T @ raw.transpose(2, 0, 1) @ self.c
         else:
             from .dfmp2_grad import _RI
@@ -60,7 +68,13 @@ class Fit:
             if ri._u is not None:
                 raise NotImplementedError('requires a full-rank auxiliary Coulomb metric')
             self.lower = ri.low
-            raw = ri.raw(c, self.c).transpose(2, 0, 1)
+            raw = ri.raw(c, self.c)
+            if rs is not None:
+                omega, hf = rs
+                raw *= hf
+                with ri.opt.mol.with_range_coulomb(omega):
+                    raw += (1-hf)*ri.raw(c, self.c)
+            raw = raw.transpose(2, 0, 1)
         if not bool(xp.all(xp.isfinite(self.lower))) or len(self.lower) != aux.nao:
             raise ValueError('invalid Coulomb metric factor')
         self.all = _solve(self.lower, raw, xp)
@@ -85,7 +99,18 @@ class Fit:
         if float(abs(lam-lam.T).max()) > 1.e-7*max(1., float(abs(lam).max())):
             raise RuntimeError('inconsistent RI metric adjoint')
         lam = .5*(lam+lam.T)
-        if xp is np:
-            return _cpu_gradient(self.mol, self.aux, self.c, gamma, lam)
-        from .dfmp2_grad import nonsep_grad
-        return nonsep_grad(self.mol, self.aux, self.c, self.c, .5*gamma, .5*lam)
+
+        def contract(mol, aux, g, metric):
+            if xp is np:
+                return _cpu_gradient(mol, aux, self.c, g, metric)
+            from .dfmp2_grad import nonsep_grad
+            return nonsep_grad(mol, aux, self.c, self.c, .5*g, .5*metric)
+
+        if self.rs is None:
+            return contract(self.mol, self.aux, gamma, lam)
+        omega, hf = self.rs
+        grad = contract(self.mol, self.aux, hf*gamma, lam)
+        mol, aux = self.mol.copy(), self.aux.copy()
+        mol.omega = aux.omega = omega
+        grad += contract(mol, aux, (1-hf)*gamma, xp.zeros_like(lam))
+        return grad
