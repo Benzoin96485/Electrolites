@@ -76,8 +76,14 @@ def _directions(mol, result, all_axes, step):
     op = rng.normal(size=(mol.nao, mol.nao))
     op = (op+op.T)*.5
     op /= np.linalg.norm(op)
-    target = np.einsum('rij,ij->r', _properties(result, 'density'), op)
+    dm = _properties(result, 'density')
+    total = dm.sum(axis=1) if dm.ndim == 4 else dm
+    target = np.einsum('rij,ij->r', total, op)
     yield 'symmetric', step/10, None, op, 0., target
+    if dm.ndim == 4:
+        spin = np.stack([op, -op])
+        target = np.einsum('rsij,sij->r', dm, spin)
+        yield 'spin', step/10, None, spin, 0., target
 
 
 def check(case, *, basis='6-31g', auxbasis=AUXBASIS, step=.0005, gpu=False, all_axes=False,
@@ -96,12 +102,13 @@ def check(case, *, basis='6-31g', auxbasis=AUXBASIS, step=.0005, gpu=False, all_
     return validate(td, result, build, evaluator, case=case, step=step, all_axes=all_axes)
 
 
-def validate(td, result, build, evaluator, *, case, step, all_axes):
+def validate(td, result, build, evaluator, *, case, step, all_axes,
+             expand=_for_matching, match=_match):
     """Rebuild all orbitals and response vectors for each displaced energy."""
     state, mol = result['state'], td.mol
     parts = tuple(result.get('parts', {}))
     center = evaluator(td, state-1)
-    ref = _for_matching(td)
+    ref = expand(td)
     rows = []
     for name, h, d, op, nuclear, predicted in _directions(mol, result, all_axes, step):
         values, indices, scores = [], [], []
@@ -111,7 +118,7 @@ def validate(td, result, build, evaluator, *, case, step, all_axes):
                 shifted = build(mol.set_geom_(xyz, unit='Bohr', inplace=False))
             else:
                 shifted = build(mol, perturbation=shift*op)
-            idx, overlap = _match(ref, state, _for_matching(shifted))
+            idx, overlap = match(ref, state, expand(shifted))
             e = evaluator(shifted, idx)
             e[:2] += shift*nuclear
             if parts:

@@ -1,8 +1,8 @@
 """Analytic total-state RI-CIS(D) gradients and static electric dipoles.
 
-Conventional closed-shell RHF, singlet or triplet CIS. The state energy
-includes the matching ground-state RI-MP2 correlation. See
-docs/M3_CIS_D_GRAD.md for the orbital, denominator and metric response.
+Conventional RHF (singlet or triplet) and spin-conserving UHF CIS.
+The state energy includes the matching ground-state RI-MP2 correlation.
+See docs/M3_CIS_D_GRAD.md and docs/M3_UCIS_D_GRAD.md.
 """
 from numbers import Integral, Real
 
@@ -71,6 +71,19 @@ def _cis_terms(td, c, no, b, u, xp):
     return do, dv, y, p
 
 
+def _adjust(rotations, label, masks, indices, e, d, z):
+    # Both the CIS mask and membership of the MP2 space matter.
+    active = np.zeros(len(e), dtype=bool)
+    active[indices] = True
+    groups = np.column_stack((masks, active))
+    # d is already the adjoint of the entire Fock block. Include
+    # its orbital transformation before enforcing canonicality.
+    b = .5*z + e[:, None]*d
+    value = rotations._block(label, groups, e, b)
+    err = float(abs(b-b.T-(e[None, :]-e[:, None])*value).max())
+    return d+value, err
+
+
 def _relax(td, c, eps, no, do, dv, y, selection, io, iv, gap_tol, tol, max_cycle, xp):
     """Eliminate canonical window rotations, then solve the full reference adjoint."""
     eo, ev = eps[:no], eps[no:]
@@ -80,20 +93,8 @@ def _relax(td, c, eps, no, do, dv, y, selection, io, iv, gap_tol, tol, max_cycle
     o, v = c[:, :no], c[:, no:]
     rotations = td_window_grad._Rotations(selection, gap_tol)
 
-    def adjust(label, masks, indices, e, d, z):
-        # Both the CIS mask and membership of the MP2 space matter.
-        active = np.zeros(len(e), dtype=bool)
-        active[indices] = True
-        groups = np.column_stack((masks, active))
-        # d is already the adjoint of the entire Fock block. Include
-        # its orbital transformation before enforcing canonicality.
-        b = .5*z + e[:, None]*d
-        value = rotations._block(label, groups, e, b)
-        err = float(abs(b-b.T-(e[None, :]-e[:, None])*value).max())
-        return d+value, err
-
-    do, err_o = adjust('occupied', selection, io, eo, do, y[:no, :no])
-    dv, err_v = adjust('virtual', selection.T, iv, ev, dv, y[no:, no:])
+    do, err_o = _adjust(rotations, 'occupied', selection, io, eo, do, y[:no, :no])
+    dv, err_v = _adjust(rotations, 'virtual', selection.T, iv, ev, dv, y[no:, no:])
     response = _td_response._charge_response(td._scf)
     diff = o @ do @ o.T + v @ dv @ v.T
     field = response(diff)
@@ -141,7 +142,7 @@ def analyze(td, state=1, *, auxbasis=None, scaling=(1., 1., 1., 1.),
             block_size=4, denom_tol=1.e-8, root_tol=1.e-7, min_gap=1.e-6,
             gap_tol=1.e-7, canonical_tol=1.e-6, tol=1.e-10, max_cycle=80,
             max_memory=None, gradient=True, origin=None, decompose=False):
-    """Differentiate E(RHF) + E(RI-MP2) + omega(CIS) + delta(CIS(D)).
+    """Differentiate E(HF) + E(RI-MP2) + omega(CIS) + delta(CIS(D)).
 
     The one-based root and weights refer to cis_d.analyze. CTss and CTos
     also weight the ground-state MP2 pairs in the same orbital lists.
@@ -149,9 +150,17 @@ def analyze(td, state=1, *, auxbasis=None, scaling=(1., 1., 1., 1.),
     nuclei and use the given origin in bohr (default coordinate origin).
     gradient=False skips all nuclear integral derivatives. Densities
     stay on the SCF backend. Other outputs are host arrays or scalars.
-    decompose=True adds a 'parts' dict with the RHF, MP2, CIS and
-    correction contributions, using a separate parent CIS adjoint.
+    decompose=True adds a 'parts' dict with the HF, MP2, CIS and
+    correction contributions. For UHF see ucis_d_grad.analyze.
+    Its densities contain separate alpha and beta AO matrices.
     """
+    if host(td._scf.mo_occ).ndim == 2:
+        from . import ucis_d_grad
+        return ucis_d_grad.analyze(td, state, auxbasis=auxbasis, scaling=scaling, block_size=block_size,
+                                   denom_tol=denom_tol, root_tol=root_tol, min_gap=min_gap,
+                                   gap_tol=gap_tol, canonical_tol=canonical_tol, tol=tol,
+                                   max_cycle=max_cycle, max_memory=max_memory, gradient=gradient,
+                                   origin=origin, decompose=decompose)
     if hasattr(td._scf, 'xc') or getattr(td._scf, 'with_solvent', None) is not None:
         raise NotImplementedError('requires a conventional RHF reference in vacuum')
     return _driver(td, state, auxbasis=auxbasis, scaling=scaling, block_size=block_size,
@@ -160,10 +169,8 @@ def analyze(td, state=1, *, auxbasis=None, scaling=(1., 1., 1., 1.),
                    gradient=gradient, origin=origin, decompose=decompose)
 
 
-def _driver(td, state, *, auxbasis, scaling, block_size, denom_tol, root_tol, min_gap,
-            gap_tol, canonical_tol, tol, max_cycle, max_memory, gradient, origin, decompose,
-            dh=None):
-    """Shared RI pair, canonical-orbital and observable assembly for RHF and RKS."""
+def _controls(scaling, block_size, denom_tol, root_tol, min_gap, gap_tol, canonical_tol, tol,
+              origin, gradient, decompose):
     if any(not isinstance(v, (bool, np.bool_)) for v in (gradient, decompose)):
         raise ValueError('gradient and decompose must be boolean')
     if (not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1
@@ -176,6 +183,15 @@ def _driver(td, state, *, auxbasis, scaling, block_size, denom_tol, root_tol, mi
     if origin.dtype.kind not in 'fiu' or origin.shape != (3,) or not np.isfinite(origin).all():
         raise ValueError('origin must contain three finite coordinates in bohr')
     scale = cis_d._scale(scaling)
+    return scale, origin
+
+
+def _driver(td, state, *, auxbasis, scaling, block_size, denom_tol, root_tol, min_gap,
+            gap_tol, canonical_tol, tol, max_cycle, max_memory, gradient, origin, decompose,
+            dh=None):
+    """Shared RI pair, canonical-orbital and observable assembly for RHF and RKS."""
+    scale, origin = _controls(scaling, block_size, denom_tol, root_tol, min_gap, gap_tol, canonical_tol,
+                              tol, origin, gradient, decompose)
     mf = td._scf
     grid_block = 512 if dh is None else dh.grid_block
     moving = True if dh is None else dh.moving
