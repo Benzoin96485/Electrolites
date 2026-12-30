@@ -2,7 +2,7 @@
 import numpy as np
 from numpy.testing import assert_allclose
 import pytest
-from pyscf import lib, scf
+from pyscf import gto, lib, scf
 from pyscf.fci import direct_uhf
 
 try:
@@ -16,7 +16,7 @@ from electrolites.cc_triples import IterativeCC
 from electrolites.projected_triples import ProjectedTriples
 
 
-METHODS = ['cisdt', 'ccsdt-3', 'ccsdt-4', 'ccsdt']
+METHODS = ['cisdt', 'cc3', 'ccsdt-1a', 'ccsdt-1b', 'ccsdt-2', 'ccsdt-3', 'ccsdt-4', 'ccsdt']
 
 
 @pytest.fixture(scope='module', autouse=True)
@@ -50,13 +50,41 @@ def _dense(ref, t, method):
     triples = ref.rank == 3
     high = ket*triples
     low = ref.project((ket-high)[ref.indices[1:]])[0][:len(t)+1]
+    doubles = ket*(ref.rank == 2)
+    c2 = ref.cluster(doubles[ref.indices[1:]])
+    e = sum(np.trace(x[:n, :n]) for x, n in zip(ref.fock, ref.nelec))
+
+    def fock(x):
+        return direct_uhf.contract_1e(ref.fock, x, ref.n, ref.nelec).ravel()-e*x
+
+    def hamiltonian(x):
+        return ref.action(x)-ref.energy*x
+
+    def v(x):
+        return hamiltonian(x)-fock(x)
+
+    if method == 'ccsdt-1a':
+        full = low+hamiltonian(high)[take]
     if method == 'ccsdt-4':
-        low += (ref.action(high)-ref.energy*high)[take]
+        rhs = low+hamiltonian(high)[take]
+    elif method == 'ccsdt-3':
+        rhs = low+fock(high)[take]
     else:
-        f = direct_uhf.contract_1e(ref.fock, high, ref.n, ref.nelec)
-        e = sum(np.trace(x[:n, :n]) for x, n in zip(ref.fock, ref.nelec))
-        low += (f.ravel()-e*high)[take]
-    return np.where(triples[take], low, full)
+        if method == 'cc3':
+            singles = ket*(ref.rank == 1)
+            t1 = ref.cluster(singles[ref.indices[1:]])
+
+            def op(x):
+                return ref._exp(-t1, hamiltonian(ref._exp(t1, x)))
+        else:
+            op = v
+        # Direct commutators in a full spin sector, independent of
+        # extracting the odd part of the dressed residual.
+        x = op(doubles)-c2 @ op(ref.ref)
+        if method == 'ccsdt-2':
+            x += .5*(v(c2 @ doubles)-c2 @ v(doubles)-c2 @ x)
+        rhs = (x+fock(high))[take]
+    return np.where(triples[take], rhs, full)
 
 
 @pytest.mark.parametrize('name,rohf', [('h6', False), ('h6_plus', False),
@@ -87,9 +115,12 @@ def test_arbitrary_vectors(name, rohf):
         diff = (np.r_[right[0], right[1]]-np.r_[left[0], left[1]])/(2*h)
         assert_allclose(np.r_[de, dr], diff, atol=2.e-10, rtol=0)
     n = sum(plan.by_rank[:3])
-    for a, b in zip(residuals[1:], residuals[2:]):
-        assert_allclose(a[:n], b[:n], rtol=0, atol=2.e-14)
-        assert np.max(abs(a[n:]-b[n:])) > 1.e-7
+    for method, a in zip(METHODS[1:-1], residuals[1:-1]):
+        end = sum(plan.by_rank[:2]) if method == 'ccsdt-1a' else n
+        assert_allclose(a[:end], residuals[-1][:end], rtol=0, atol=2.e-14)
+        assert np.max(abs(a[n:]-residuals[-1][n:])) > 1.e-7
+    assert_allclose(residuals[2][n:], residuals[3][n:], rtol=0, atol=2.e-14)
+    assert np.max(abs(residuals[2][:n]-residuals[3][:n])) > 1.e-7
 
 
 @pytest.mark.parametrize('name,aux', [('h6', None), ('nh2', None), ('ch2', 'def2-svp-ri')])
@@ -139,7 +170,7 @@ def test_linear_variational_limit():
     assert_allclose(calc.amplitudes, vectors[1:, 0]/vectors[0, 0], atol=1.e-9)
     assert calc.e_tot > ref.fci()+1.e-8
     with pytest.raises(ValueError, match='method'):
-        ProjectedTriples(mf, 'cc3')
+        ProjectedTriples(mf, 'ccsdt-5')
 
 
 @pytest.mark.parametrize('method', METHODS)
@@ -165,3 +196,12 @@ def test_device(method, name, rohf):
         a, b = (getattr(calc, fn)(*args) for calc in [host, gpu])
         assert abs(a[0]-b[0]) < 1.e-12
         assert_allclose(a[1], b[1], atol=2.e-12, rtol=0)
+
+
+@pytest.mark.parametrize('method', METHODS)
+def test_empty_triples(method):
+    mol = gto.M(atom='H 0 0 0; H 0 0 .81', basis='6-31g', verbose=0)
+    mf = scf.RHF(mol).run(conv_tol=1.e-13)
+    calc = _run(mf, method)
+    assert calc.estimate().by_rank[3] == 0
+    assert abs(calc.e_tot-Reference(mf).fci()) < 2.e-10

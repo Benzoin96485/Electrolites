@@ -10,7 +10,7 @@ from .ccsdtq import CCSDTQ
 
 __all__ = ['ProjectedTriples']
 
-_METHODS = ('cisdt', 'ccsdt-3', 'ccsdt-4', 'ccsdt')
+_METHODS = ('cisdt', 'cc3', 'ccsdt-1a', 'ccsdt-1b', 'ccsdt-2', 'ccsdt-3', 'ccsdt-4', 'ccsdt')
 
 
 class ProjectedTriples(CCSDTQ):
@@ -48,13 +48,14 @@ class ProjectedTriples(CCSDTQ):
         return TriplesProjection(layout, fock, eri, xp, self.method)
 
     def estimate(self):
-        """Allow for the doubles exponential and projected residuals of -3/-4."""
+        """Allow for additional projected sources and the linear Fock action."""
         plan = super().estimate()
-        if self.method in ('ccsdt-3', 'ccsdt-4'):
+        if self.method not in ('ccsdt', 'cisdt'):
             field = 'device_mb' if self.device == 'cuda' else 'host_mb'
-            extra = 8.e-6*(2*plan.ket_size+5*(plan.amplitudes+1))
+            kets = 3 if self.method == 'cc3' else 2
+            extra = 8.e-6*(kets*plan.ket_size+8*(plan.amplitudes+1))
             plan = replace(plan, **{field: getattr(plan, field)+extra})
-        if self.method == 'ccsdt-3':
+        if self.method not in ('ccsdt-4', 'ccsdt', 'cisdt'):
             layout, _ = self._space()
             # Construction, duplicate reduction and sparse Fock blocks.
             links = sum(n[1] for n in layout.nlinks)*1.e-6

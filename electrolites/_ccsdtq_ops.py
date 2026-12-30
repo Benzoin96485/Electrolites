@@ -244,11 +244,13 @@ class TriplesProjection(Projection):
         super().__init__(layout, fock, eri, xp)
         self.method = method
         self.triples = slice(sum(layout.by_rank[:3]), layout.rows)
-        if method == 'ccsdt-3':
+        self.doubles = slice(sum(layout.by_rank[:2]), self.triples.start)
+        if method not in ('ccsdt-4', 'ccsdt', 'cisdt'):
+            self.blocks = {(b.alpha, b.beta): b for b in layout.blocks}
             self.one = [self._normal_fock(s, f) for s, f in enumerate(fock)]
 
     def _normal_fock(self, spin, fock):
-        """Pack [F, T3] within excitation ranks, including oo/vv rotations."""
+        """Pack F within triples and optionally from even to odd ranks."""
         from scipy.sparse import csr_matrix
         from ._population import host
 
@@ -263,26 +265,42 @@ class TriplesProjection(Projection):
                        shape=(len(ptr)-1, len(self.strings[spin])))
         m.sum_duplicates()
         m.eliminate_zeros()
-        result = []
-        for rank in range(4):
-            lo, hi = self.layout.ptr[spin][rank:rank+2]
-            block = m[lo:hi, lo:hi]
-            if self.xp is not np and block.nnz:
-                from cupyx.scipy.sparse import csr_matrix as gpu_csr
-                block = gpu_csr(block)
-            result.append(block if block.nnz else None)
+        result = {}
+        cuts = self.layout.ptr[spin]
+        steps = (-1, 0, 1) if self.method in ('ccsdt-1a', 'ccsdt-1b', 'ccsdt-2') else (0,)
+        for r in range(4):
+            for k in steps:
+                s = r+k
+                if s < 0:
+                    continue
+                block = m[cuts[r]:cuts[r+1], cuts[s]:cuts[s+1]]
+                if block.nnz:
+                    if self.xp is not np:
+                        from cupyx.scipy.sparse import csr_matrix as gpu_csr
+                        block = gpu_csr(block)
+                    result[r, s] = block
         return result
 
-    def _add_fock(self, out, x):
+    def _fock(self, out, x, *, subtract=False):
+        """Add P3 F P3, or subtract P(1,3) F P(2,4) for a bare V action."""
+        factor = -1. if subtract else 1.
         for b in self.layout.blocks:
-            if b.rank == 3:
-                u = x[b.start:b.stop].reshape(-1, b.width)
-                target = out[b.start:b.stop].reshape(-1, b.width)
-                a, d = self.one[0][b.alpha], self.one[1][b.beta]
-                if a is not None:
-                    target += a @ u
-                if d is not None:
-                    target += (d @ u.T).T
+            if b.rank > 3:
+                break
+            if b.rank != 3 and not (subtract and b.rank == 1):
+                continue
+            a, d = b.alpha, b.beta
+            target = out[b.start:b.stop].reshape(-1, b.width)
+            for k in ((-1, 1) if subtract else (0,)):
+                left = self.one[0].get((a, a+k))
+                if left is not None:
+                    q = self.blocks[a+k, d]
+                    target += factor*(left @ x[q.start:q.stop].reshape(-1, q.width))
+                right = self.one[1].get((d, d+k))
+                if right is not None:
+                    q = self.blocks[a, d+k]
+                    target += factor*(right @ x[q.start:q.stop].reshape(-1, q.width).T).T
+        return out
 
     def _linear(self, x, ref):
         c = self.xp.zeros(self.layout.size)
@@ -290,17 +308,53 @@ class TriplesProjection(Projection):
         c[1:len(x)] = x[1:]
         return c
 
-    def _replace(self, f, low, x):
-        """Use the doubles exponential, plus the bare H times triples for -4."""
-        r = self.triples
-        f[r] = low[r]
-        if self.method == 'ccsdt-3':
-            self._add_fock(f, x)
-        elif self.method == 'ccsdt-4':
-            # H_N is normal ordered. T3 H_N |0> has no rank-three part.
-            ket = self.xp.zeros(self.layout.size)
-            ket[r] = x[r]
-            f[r] += self.hamiltonian(ket)[r]
+    def _h3(self, x):
+        ket = self.xp.zeros(self.layout.size)
+        ket[self.triples] = x[self.triples]
+        return self.hamiltonian(ket)
+
+    def _source(self, t, cache=None):
+        """Triples source, or its derivative with t a direction and cache set."""
+        m, r = self.method, self.triples
+        u = t.copy()
+        u[r] = 0.
+        if m in ('ccsdt-1a', 'ccsdt-1b', 'ccsdt-2'):
+            u[:self.doubles.start] = 0.
+            if m != 'ccsdt-2':
+                # P3 [V,T2] = P3 V T2. V creates doubles on the reference.
+                ket = self._linear(u, 0.)
+                return (), self._fock(self.hamiltonian(ket), ket, subtract=True)[r]
+            # P3 exp(-T2) V exp(T2). Three T2 factors have rank >= 4
+            # even after the largest possible de-excitation by V.
+            if cache is None:
+                c = self.coefficients(u)
+                ket = c
+            else:
+                c, f = cache
+                ket = self.product(u, c, self.xp.zeros_like(c), 2)
+            y = self._fock(self.hamiltonian(ket), ket, subtract=True)
+            self.product(c, y, y, 1)
+            if cache is not None:
+                self.product(u, f, y, 1)
+            return (c, y), y[r]
+
+        # CC3 keeps just the term linear in T2 for the T1-dressed
+        # Hamiltonian. Extract the odd part of a polynomial of degree two.
+        z = self.xp.zeros(r.stop-r.start)
+        terms = []
+        signs = (1., -1.) if m == 'cc3' else (1.,)
+        for i, sign in enumerate(signs):
+            if sign < 0:
+                u[self.doubles] *= -1
+            if cache is None:
+                c, f = super().evaluate(u)
+                terms.append((c, f))
+            else:
+                f = super().derivative(*cache[i], u)
+            z += (sign/len(signs))*f[r]
+        if m == 'ccsdt-4':
+            z += self._h3(t)[r]
+        return terms, z
 
     def evaluate(self, t):
         if self.method == 'cisdt':
@@ -308,14 +362,21 @@ class TriplesProjection(Projection):
             f = self.hamiltonian(c)
             f[1:] -= f[0]*t[1:]
             return c, f
-        c, f = super().evaluate(t)
         if self.method == 'ccsdt':
-            return c, f
-        u = t.copy()
-        u[self.triples] = 0.
-        low, rhs = super().evaluate(u)
-        self._replace(f, rhs, t)
-        return (c, low, rhs), f
+            return super().evaluate(t)
+
+        u = t
+        if self.method == 'ccsdt-1a':
+            u = t.copy()
+            u[self.triples] = 0.
+        c, base = super().evaluate(u)
+        f = base.copy()
+        if self.method == 'ccsdt-1a':
+            f += self._h3(t)
+        cache, f[self.triples] = self._source(t)
+        if self.method != 'ccsdt-4':
+            self._fock(f, t)
+        return (c, base, cache), f
 
     def derivative(self, c, f, x):
         if self.method == 'cisdt':
@@ -324,11 +385,15 @@ class TriplesProjection(Projection):
             return g
         if self.method == 'ccsdt':
             return super().derivative(c, f, x)
-        full, low, rhs = c
-        # The product with X only reads lower ranks of f. Its modified
-        # rank-three entries cannot contribute to a projected derivative.
-        out = super().derivative(full, f, x)
-        u = x.copy()
-        u[self.triples] = 0.
-        self._replace(out, super().derivative(low, rhs, u), x)
+        full, base, cache = c
+        u = x
+        if self.method == 'ccsdt-1a':
+            u = x.copy()
+            u[self.triples] = 0.
+        out = super().derivative(full, base, u)
+        if self.method == 'ccsdt-1a':
+            out += self._h3(x)
+        _, out[self.triples] = self._source(x, cache)
+        if self.method != 'ccsdt-4':
+            self._fock(out, x)
         return out

@@ -1,4 +1,4 @@
-"""Determinant-space CCSDT-3, CCSDT-4, CCSDT and CISDT in packed spin blocks.
+"""Determinant-space CC3, CCSDT-n, CCSDT and CISDT in packed spin blocks.
 
 Run python -m benchmarks.projected_triples --gpu for the ORCA 7 archive.
 The HF and integral setup in this benchmark uses the CPU in both cases.
@@ -7,7 +7,7 @@ import argparse
 from time import perf_counter
 
 from .cc_triples import DATA, reference
-from electrolites.projected_triples import ProjectedTriples
+from electrolites.projected_triples import ProjectedTriples, _METHODS
 
 
 def compare(case, method, device='cpu'):
@@ -37,8 +37,7 @@ if __name__ == '__main__':
     parser.add_argument('--gpu', action='store_true')
     parser.add_argument('--cases', nargs='+', choices=tuple(DATA['cases']),
                         default=tuple(DATA['cases']))
-    parser.add_argument('--methods', nargs='+', choices=('ccsdt-3', 'ccsdt-4', 'ccsdt', 'cisdt'),
-                        default=('cisdt', 'ccsdt-4', 'ccsdt-3', 'ccsdt'))
+    parser.add_argument('--methods', nargs='+', choices=_METHODS, default=_METHODS)
     options = parser.parse_args()
     for name in options.cases:
         for key in options.methods:
