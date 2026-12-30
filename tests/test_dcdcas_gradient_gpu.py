@@ -16,6 +16,10 @@ if not cp.cuda.is_available():
     ('ch2', dict(nfrozen=1)),
     ('nh2', dict(nfrozen=1, order=0)),
     ('nh2-large', dict(nfrozen=1, order=2)),
+    ('sa', dict(root=1, difference_dedicated=False, order=3)),
+    ('ch2', dict(root=1, nfrozen=1, order=2)),
+    ('beh', dict(root=2, difference_dedicated=False, order=2)),
+    ('nh2-large', dict(root=1, nfrozen=1, order=2)),
 ])
 def test_gpu_response(name, options, monkeypatch):
     mc = bench.reference(**bench.CASES[name])
