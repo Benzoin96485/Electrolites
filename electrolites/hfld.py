@@ -28,11 +28,14 @@ class Interaction:
         return self.hf + self.dispersion
 
 
-def _qro_energy(mf):
+def _qro_energy(mf, *, qro_fock='average'):
     from electrolites.dlpno.ref_uhf import qro
 
-    c, nd, ns = qro(mf)
+    c, nd, ns = qro(mf, qro_fock=qro_fock)
     dm = np.array([c[:, :n] @ c[:, :n].T for n in (nd+ns, nd)])
+    if hasattr(mf.mo_coeff, '__cuda_array_interface__'):
+        import cupy
+        dm = cupy.asarray(dm)
     return float(mf.energy_tot(dm=dm))
 
 
@@ -44,6 +47,9 @@ class HFLD:
     and each fragment is a subsystem. Set ``led=True`` to decompose the HF
     determinant too. With UHF, dispersion always uses the QRO determinant.
     The additive energy uses UHF unless ``reference='qro'`` is requested.
+    For a UHF input, qro_fock='spin_blocks' canonicalizes the doubly
+    occupied and virtual blocks with F_beta and F_alpha, respectively.
+    This affects the frozen core, independently of the additive energy.
     The default ``strong_model='projected'`` retains the ordinary integrals.
     Experimental ``'pair_domain'`` screens CC couplings by the graph of
     strong inter-subsystem pairs. The led_localizer argument selects particle
@@ -51,7 +57,16 @@ class HFLD:
     """
 
     def __init__(self, mf, fragments='auto', *, subsystems=None, reference='scf',
-                 led=False, pno=None, strong_model='projected', led_localizer='boys', **opts):
+                 qro_fock='average', led=False, pno=None, strong_model='projected',
+                 led_localizer='boys', **opts):
+        from electrolites.dlpno.ref_uhf import _check_qro_fock
+
+        _check_qro_fock(qro_fock)
+        self.qro_fock = qro_fock
+        if qro_fock == 'spin_blocks':
+            if getattr(mf.mo_occ, 'ndim', 1) != 2:
+                raise ValueError("qro_fock='spin_blocks' requires a UHF wavefunction")
+            opts['qro_fock'] = qro_fock
         if strong_model not in ('projected', 'pair_domain'):
             raise ValueError("strong_model must be 'projected' or 'pair_domain'")
         self.strong_model = strong_model
@@ -174,7 +189,8 @@ class HFLD:
             if spin and s.reference == 'qro' and self._cc.uhf_stability == 'follow':
                 from electrolites.dlpno.uhf_ref import follow_instabilities
                 mf = follow_instabilities(mf)
-            isolated[k] = _qro_energy(mf) if spin and self.reference == 'qro' else mf.e_tot
+            isolated[k] = (_qro_energy(mf, qro_fock=s.qro_fock)
+                           if spin and self.reference == 'qro' else mf.e_tot)
         return Interaction(isolated, float(self.e['ref']-isolated.sum()), self.e_corr)
 
 

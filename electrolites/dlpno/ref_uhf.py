@@ -55,29 +55,58 @@ def _prefix_space(density, occupations, vectors):
     return vectors, lambda n: vectors[:, :n]
 
 
-def qro(mf_uhf):
-    """Quasi-restricted orbitals of a UHF: natural orbitals of the total
-    density, classified by occupation, each block canonicalised with the
-    spin-averaged Fock operator.  Returns (C, nd, ns)."""
+def _check_qro_fock(qro_fock):
+    if not isinstance(qro_fock, str) or qro_fock not in ('average', 'spin_blocks'):
+        raise ValueError("qro_fock must be 'average' or 'spin_blocks'")
+
+
+def qro(mf_uhf, *, qro_fock='average'):
+    """Return spatial quasi-restricted orbitals (C, nd, ns) on the host.
+
+    Partition natural orbitals of the total UHF density by occupation.
+    'average' diagonalises the spin average within all three blocks.
+    'spin_blocks' uses the original UHF beta, average and alpha Fock
+    operators within the doubly occupied, singly occupied and virtual
+    blocks respectively. The full determinant is identical. Freezing a
+    subset of the doubly occupied block can change the active space.
+    """
+    _check_qro_fock(qro_fock)
     mol = mf_uhf.mol
     S = su.asnumpy(mf_uhf.get_ovlp())
-    dm = su.asnumpy(mf_uhf.make_rdm1())
+    native_dm = mf_uhf.make_rdm1()
+    dm = su.asnumpy(native_dm)
+    if dm.shape != (2, *S.shape) or not np.isrealobj(dm):
+        raise ValueError('QRO requires real unrestricted alpha and beta densities')
     P = dm[0] + dm[1]
     na, nb = mol.nelec
     nd, ns = nb, na - nb
+    if qro_fock == 'spin_blocks':
+        counts = np.einsum('sij,ji->s', dm, S)
+        if ns < 0 or not np.allclose(counts, (na, nb), rtol=0., atol=1e-6):
+            raise ValueError('spin_blocks requires the molecular alpha >= beta electron counts')
     # natural orbitals: S^1/2 P S^1/2
     e, U = np.linalg.eigh(S)
     Sh = (U * np.sqrt(e)) @ U.T
     Shi = (U / np.sqrt(e)) @ U.T
     occ, V = np.linalg.eigh(Sh @ P @ Sh)
     occ, V = occ[::-1], V[:, ::-1]
+    if qro_fock == 'spin_blocks':
+        for edge in (nb, na):
+            if 0 < edge < len(occ) and occ[edge-1]-occ[edge] < 1e-8:
+                raise ValueError('QRO occupation gap closes across a retained subspace boundary')
     C = Shi @ V
-    F = su.asnumpy(mf_uhf.get_fock(dm=dm))
+    # Keep a CuPy density resident when asking GPU4PySCF for its UHF Fock.
+    fock_dm = native_dm if hasattr(native_dm, '__cuda_array_interface__') else dm
+    F = su.asnumpy(mf_uhf.get_fock(dm=fock_dm))
+    if F.shape != dm.shape or not np.isrealobj(F):
+        raise ValueError('QRO requires two real UHF Fock matrices')
     Fav = .5 * (F[0] + F[1])
+    focks = (F[1], Fav, F[0]) if qro_fock == 'spin_blocks' else (Fav, Fav, Fav)
+    blocks = (slice(0, nd), slice(nd, nd + ns), slice(nd + ns, C.shape[1]))
     out = []
-    for blk in (slice(0, nd), slice(nd, nd + ns), slice(nd + ns, C.shape[1])):
+    for blk, fock in zip(blocks, focks):
         Cb = C[:, blk]
-        w, R = np.linalg.eigh(Cb.T @ Fav @ Cb)
+        _, R = np.linalg.eigh(Cb.T @ fock @ Cb)
         out.append(Cb @ R)
     return np.hstack(out), nd, ns
 
@@ -98,10 +127,17 @@ def _phase_log(key, dt):
         raise SystemExit(0)
 
 class RefUDLPNO:
+    qro_fock = 'average'  # checkpoints written before the spin_blocks option
+
     def __init__(self, mf, pno='normal', triples='t0', auxbasis=None,
                  frozen_core=True, localizer='boys', reference='rohf',
                  verbose=None, c_lmo=None,
-                 fragments=None, pair_levels=None, no_triples_fragments=None, **opts):
+                 fragments=None, pair_levels=None, no_triples_fragments=None, *,
+                 qro_fock='average', **opts):
+        _check_qro_fock(qro_fock)
+        if qro_fock == 'spin_blocks' and reference != 'qro':
+            raise ValueError("qro_fock='spin_blocks' requires reference='qro'")
+        self.qro_fock = qro_fock
         self.mf = mf
         self.mol = mf.mol
         self.opt = make_options(pno, **opts)
@@ -169,7 +205,7 @@ class RefUDLPNO:
         mf, mol, opt = self.mf, self.mol, self.opt
         S = su.asnumpy(mf.get_ovlp())
         if self.reference == 'qro':
-            C, nd, ns = qro(mf)
+            C, nd, ns = qro(mf, qro_fock=self.qro_fock)
         else:
             C = su.asnumpy(mf.mo_coeff)
             occ = su.asnumpy(mf.mo_occ)

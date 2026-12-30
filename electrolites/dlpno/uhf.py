@@ -96,7 +96,7 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
         mf, mol, opt = self.mf, self.mol, self.opt
         S = su.asnumpy(mf.get_ovlp())
         if self.reference == 'qro':
-            C, nd, ns = qro(mf)
+            C, nd, ns = qro(mf, qro_fock=self.qro_fock)
         else:
             C = su.asnumpy(mf.mo_coeff)
             occ = su.asnumpy(mf.mo_occ)
