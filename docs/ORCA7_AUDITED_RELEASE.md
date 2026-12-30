@@ -59,7 +59,7 @@ and a reproduction of an experiment are separate claims.
 | Selected active spaces | [Selected CI and CASSCF](M4_SELECTED_CI.md) and [FIC/SC-NEVPT2](M4_SCI_NEVPT2.md) | Requires `selected-ci`. CPU determinant connectivity with optional GPU contractions. Compare [fixed spaces and paired metrics](M4_SCI_AUDIT.md) separately from selection. |
 | FIC-DDCI3 | [Energies and unrelaxed densities](M5_FIC_DDCI3.md) on CPU and GPU | State-specific CI on a common CAS reference. Six ORCA energies, independent density controls, and a separate lowest-root option for dissociation. |
 | Fully internally contracted models | [FIC-MRCI, CEPA(0), ACPF and AQCC](M5_FIC_MRCI.md), [FIC-NEVPT3, NEVPT4(SD) and higher SD orders](M5_FIC_NEVPT.md), [one-electron properties](M5_FIC_NEVPT_PROPERTIES.md) | [Static relaxation](M5_FIC_NEVPT_RELAX.md) follows an isolated CAS root and optionally canonical RHF or stationary single-state CASSCF orbitals. [Nuclear gradients](M5_FIC_NEVPT_NUCLEAR.md) require either orbital response. Two-electron derivatives are for integrals with eightfold symmetry. The projected FIC space retains more directions than the strongly contracted model. The default fixed-energy recurrence follows the manual. The optional renormalized recurrence is checked against the eigenvalues of an explicit finite matrix. |
-| DCD-CAS(2) | [Relaxed properties and nuclear gradients](M5_DCDCAS_GRADIENTS.md) including orbital, CI, residue and pole response | Isolated roots in one spin block. Use the anchor for state tracking across displacements. Verify stationarity and the curvature diagnostics. For ORCA state averages read the order-resolved energy table. The final printed energy can be the uncorrected average. |
+| DCD-CAS(2) | [Relaxed properties and nuclear gradients](M5_DCDCAS_GRADIENTS.md) including orbital, CI, residue and pole response | Use exact integrals or a common CASSCF and DCD fit. For isolated roots in one spin block use the anchor for state tracking across displacements. Verify stationarity and the curvature diagnostics. For ORCA state averages read the order-resolved energy table. The final printed energy can be the uncorrected average. |
 | Excited states | [TDA Hessians](M3_TDA_HESSIAN.md), [core excitation and ionization derivatives](M3_CVS_GRAD.md), [degenerate clusters](M3_EOM_DEGENERATE.md), [CAS/RAS X-ray transitions](M4_CAS_XRAY_VALIDATION.md) | Track the root or subspace at every displacement. The X-ray calculations use explicit energy and population conventions. No empirical absorption-edge correction is assumed. |
 | Orbital X-ray spectra | [SGS-DFT](M3_SGSDFT.md) with SOMF, multipole strengths and resonant RIXS | 14 ORCA cases and independent frame and map checks. The core-hole spectrum is unrelaxed and has no empirical alignment. |
 | SOC response | [Restricted TDA and TDHF/TDDFT moments and state interaction](M3_SOC_RESPONSE.md), 27 ORCA 7 projected controls and four SCF phosphorescence comparisons | Full two-electron Breit–Pauli requires vacuum RHF. Weak components differ even when averaged lifetimes agree. Effective charges must be supplied. |
@@ -192,6 +192,9 @@ python -m pytest -q -rs tests/test_cas_magnetic.py tests/test_fic_nevpt2_host.py
 python tests/test_mrpt2_multistate.py
 python -m benchmarks.cas_magnetic cpu --coverage
 python -m benchmarks.cas_magnetic_ac0
+python -m pytest -q -rs tests/test_dcdcas_df_gradient.py tests/test_dcdcas_excited.py
+python -m benchmarks.dcdcas_gradient_orca --ri --root 1
+python -m pytest -q -rs tests/test_ct_mcpdft_gradient.py
 # Install the optional block2 worker to run the MPS cases.
 python -m pytest -q -rs tests/test_dmrg.py tests/test_dmrg_orbitals.py tests/test_dmrg_nevpt2.py
 python -m benchmarks.dmrg_nevpt2

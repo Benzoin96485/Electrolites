@@ -176,7 +176,9 @@ the measured ORCA 7 retained fractions in the tested doublets.
 
 For [Hartree–Fock plus London dispersion](docs/M3_HFLD.md), review
 the detected fragments or supply your own. The driver projects out
-intra-subsystem doubles during CC iterations. Its strong-pair energies
+intra-subsystem doubles during CC iterations. For one-SOMO NEV spaces see
+the [auxiliary-pair sign controls](docs/HFLD_NEV.md#auxiliary-somo-sign-control).
+Some strong-pair energies
 differ from ORCA 7.
 
 ```python
@@ -420,7 +422,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Larger AC0, AC0D and NEVPTS spaces](docs/M4_AC0_LARGE.md) | `ac0.analyze(..., active_algorithm="direct")` [E] | Tiles the CI vector. LiH (2,50) on CPU and GPU, water dimer (16,16) AC0 and NEVPTS on one 40 GB A100 |
 | [AC0, AC0D and NEVPTS](docs/M4_AC0.md) | `ac0` [E] | CASSCF/CASCI energies for any spin and selected roots, frozen core, exact or fitted integrals, CPU or GPU |
 | [CASSCF linear response](docs/M4_MCRPA.md) (MC-RPA, MC-TDA) | `mcrpa.run(mc, nstates=5)`, `mcrpa.polarizability(mc, omega)` [E] | Excitation energies, strengths, transition orbitals, core window and dynamic polarizabilities on CPU or GPU |
-| [DCD-CAS(2) analytic gradients, relaxed densities and dipoles](docs/M5_DCDCAS_GRADIENTS.md) | `dcdcas_grad.response(mc, root=1)`, `dcdcas_grad.gradient(mc)` [E] | Isolated ground and excited roots, exact CASSCF, state-specific or fixed weights in one spin sector. CPU or GPU response |
+| [DCD-CAS(2) analytic gradients, relaxed densities and dipoles](docs/M5_DCDCAS_GRADIENTS.md) | `dcdcas_grad.response(mc, root=1)`, `dcdcas_grad.gradient(mc)` [E] | Isolated ground and excited roots, exact or density-fitted CASSCF, state-specific or fixed weights in one spin sector. CPU or GPU response |
 | [DCD-CAS(2)](docs/M5_DCDCAS.md) | `dcdcas` [E] | Energies, SOC, D, g and hyperfine tensors, small active spaces |
 | [Analytic CAS-srDFT nuclear gradients](docs/M4_CAS_SRDFT_GRAD.md) | `sr.nuc_grad_method().kernel()` [E] | srLDA, srPBE and srPBE0, direct or RI. For fixed weights this differentiates the state average. Includes moving quadrature and orbital orthonormality terms |
 | [ct-MC-PDFT gradients, relaxed densities and dipoles](docs/M4_CT_MCPDFT_GRADIENTS.md) | `ct_mcpdft_grad.response(mc)` and `ct_mcpdft_grad.gradient(mc)` [E] | ctLDA, ctPBE and ctPBE0, including individual isolated roots of fixed-weight CASSCF averages. CPU or GPU response |
