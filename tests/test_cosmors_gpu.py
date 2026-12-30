@@ -54,10 +54,29 @@ def test_gas_and_conductor(spin, dft_reference):
     assert isinstance(gpu.scf['gas'].mo_coeff, cp.ndarray)
     assert isinstance(gpu.scf['conductor'].with_solvent._matrix, cp.ndarray)
     assert gpu.e_diel == pytest.approx(cpu.e_diel, abs=1e-7)
+    for m in (gpu, cpu):
+        assert m.e_conductor == pytest.approx(m.scf['gas'].e_tot+m.e_diel, abs=1e-10)
     assert gpu.charge == pytest.approx(cpu.charge, abs=2e-7)
     assert gpu.charge.sum() == pytest.approx(0., abs=1e-13)
     assert gpu.volume == pytest.approx(cpu.volume, abs=1e-10)
     assert gpu.sigma == pytest.approx(cpu.sigma, abs=2e-7)
+
+
+@pytest.mark.parametrize('x', [[.2, .5, .3], [0., 0., 1.]])
+def test_conformer_response(x):
+    from test_cosmors_conformers import profiles
+
+    groups, settings = profiles()
+    cpu = cosmors.conformer_response(groups, x, **settings)
+    gpu = cosmors.conformer_response(groups, cp.asarray(x), backend='gpu', **settings)
+    for key in cpu:
+        if key == 'iterations':
+            continue
+        if isinstance(cpu[key], tuple):
+            for reference, value in zip(cpu[key], gpu[key]):
+                np.testing.assert_allclose(value, reference, atol=3.e-10, rtol=0.)
+        else:
+            np.testing.assert_allclose(gpu[key], cpu[key], atol=3.e-10, rtol=0.)
 
 
 def test_oh_same_pi_occupation():

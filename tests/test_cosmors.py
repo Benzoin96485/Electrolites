@@ -313,9 +313,11 @@ C-PCM corrected charges:
     assert a.area == pytest.approx(BOHR**2*np.array([1.5, .5]))
     assert a.volume == pytest.approx(4./3.*BOHR**3)
     assert a.e_diel == pytest.approx(-.005)
+    assert a.e_conductor == pytest.approx(-15.005)
     file.write_text(text.replace('1.333333333 # Volume', '2 # Volume'))
     b = cosmors.read_orcacosmo(file, volume_origin='file', parameters='orca7')
     assert b.volume == pytest.approx(2.*BOHR**3) and b.e_diel is None
+    assert b.e_conductor == a.e_conductor
     for bad in (text.replace('#COSMO_corrected', ''), text.replace('.018\n', '.028\n', 1),
                 text.replace('1 2 0\n', '1 2 1\n'), text.replace('4 0 0 ', '3 0 0 '),
                 text.replace('2 # Area', '4 # Area'), text.replace('1.5 .1', 'NaN .1')):

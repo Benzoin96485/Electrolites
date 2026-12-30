@@ -124,11 +124,14 @@ class Segments:
 
     Positions are in Angstrom, areas in Angstrom², charges in e. `atom` maps
     segments to zero-based atom indices and `z` gives their nuclear charges.
-    `volume` is in Angstrom³, `e_diel` in hartree, `rings` counts atoms in rings.
+    `volume` is in Angstrom³. `e_conductor` is the corrected total energy
+    in the conductor and `e_diel` is its difference from the gas energy,
+    both in hartree. `rings` counts atoms in rings.
     Set `parameters='orca7'` for the parameters of ORCA 7.0.0's executable.
     """
 
-    def __init__(self, coords, area, charge, atom, z, volume, e_diel=None, rings=0, parameters=None):
+    def __init__(self, coords, area, charge, atom, z, volume, e_diel=None, rings=0, parameters=None,
+                 *, e_conductor=None):
         self.parameters = _parameters(parameters)
         self.coords, self.area, self.charge = (
             real_array(np, host(v), 'segment data').copy() for v in (coords, area, charge))
@@ -149,7 +152,9 @@ class Segments:
         if not isinstance(rings, Integral) or isinstance(rings, bool) or not 0 <= rings <= len(self.z):
             raise ValueError('rings must be an integer number of ring atoms')
         self.volume = _positive(volume, 'cavity volume')
-        self.e_diel = None if e_diel is None else _finite(e_diel, 'conductor energy')
+        self.e_diel = None if e_diel is None else _finite(e_diel, 'dielectric energy')
+        self.e_conductor = (None if e_conductor is None
+                            else _finite(e_conductor, 'total conductor energy'))
         self.rings = int(rings)
         raw = self.charge/self.area
         radii = self.parameters['r_av'], self.parameters['r_corr']
@@ -253,7 +258,8 @@ def read_orcacosmo(path, *, gas_energy=None, rings=None, parameters=None, volume
         rings = ring_atoms(z, atoms[:, :3])
     e = None if gas_energy is None else energy-_finite(gas_energy, 'gas-phase energy')
     return Segments(points[:, :3]*nist.BOHR, points[:, 3]*nist.BOHR**2, charges,
-                    points[:, 9].astype(int), z, volume*nist.BOHR**3, e, rings, parameters)
+                    points[:, 9].astype(int), z, volume*nist.BOHR**3, e, rings, parameters,
+                    e_conductor=energy)
 
 
 def segments(mf, *, cavity='ISWIG', lebedev_order=None, point_potential=True, radii=None,
@@ -321,7 +327,8 @@ def segments(mf, *, cavity='ISWIG', lebedev_order=None, point_potential=True, ra
     out = Segments(surface['grid_coords']*nist.BOHR, surface['area']*nist.BOHR**2,
                    host(q+shift), atom, z, volume*nist.BOHR**3,
                    float(solution.e_tot-gas.e_tot)+correction,
-                   ring_atoms(z, mol.atom_coords()) if rings is None else rings, p)
+                   ring_atoms(z, mol.atom_coords()) if rings is None else rings, p,
+                   e_conductor=float(solution.e_tot)+correction)
     out.scf = {'gas': gas, 'conductor': solution, 'outlying_charge': float(q.sum()+mol.charge),
                'energy_correction': correction}
     return out
@@ -480,6 +487,30 @@ def activity_response(molecules, x, temperature=T0, *, reference='pure', step=.0
     """
     from ._cosmors_response import response
     return response(molecules, x, temperature, reference, step, combinatorial, backend, max_memory)
+
+
+def conformer_response(conformers, x, temperature=T0, *, energies=None, degeneracies=None,
+                       step=.001, combinatorial=True, backend='cpu', max_memory=2048.,
+                       max_cycle=40):
+    """Self-consistent liquid populations and relaxed activity derivatives.
+
+    Pass a nonempty sequence of `Segments` per neutral chemical species and
+    one mole fraction per species. Supply fixed relative conductor energies
+    in **kJ/mol** and positive statistical weights in nested sequences with
+    the same grouping. Defaults use corrected `e_conductor` (hartree) from
+    `segments` or `read_orcacosmo` and unit weights. Each singleton may omit
+    its energy. Dielectric shifts `e_diel` alone cannot determine populations.
+
+    Returns `populations`, `pure_populations` and their temperature slopes,
+    `dpopulations_dn` and the relaxed `ln_gamma`, `dln_gamma_dn`, `dln_gamma_dT`,
+    `partial_h` and excess quantities of :func:`activity_response`. Only a
+    stable local equilibrium is accepted. The populations and responses
+    extend the single-conformer model without refitting or changing `gsolv`.
+    See docs/M6_COSMORS_CONFORMERS.md for the assumptions and limitations.
+    """
+    from ._cosmors_conformers import equilibrium
+    return equilibrium(conformers, x, temperature, energies, degeneracies, step, combinatorial,
+                       backend, max_memory, max_cycle)
 
 
 def gsolv(solute, solvent, *, molar_volume=None, step=.001, backend='cpu'):
