@@ -1,15 +1,36 @@
-"""Real restricted kinetic balance blocks for spin-free Dirac-Coulomb HF."""
+"""Restricted kinetic balance for spin-free HF and shared spinor utilities."""
 import numpy as np
 
 from ._population import array_module, host
 from ._x2c_eri import _exchange, _indices, _size, _tiles
 
 
+def adjoint(a):
+    return a.swapaxes(-1, -2).conj()
+
+
 def blocks(ll, ls, ss):
     """Stack three square blocks with the conjugate LS partner."""
     xp = array_module(ll)
     return xp.concatenate((xp.concatenate((ll, ls), axis=-1),
-                           xp.concatenate((ls.swapaxes(-1, -2), ss), axis=-1)), axis=-2)
+                           xp.concatenate((adjoint(ls), ss), axis=-1)), axis=-2)
+
+
+def kinetic_basis(mol, maps):
+    """Common orthonormal RKB basis, scalar core and initial lower rotation."""
+    tr = maps.tr
+    xp, n, c = maps.xp, mol.nao, tr.c
+    # Low eigenvalues of a wide kinetic spectrum lose relative accuracy.
+    # Rebuild the small-component metric before subtracting the rest mass.
+    t2 = 2.*xp.asarray(mol.intor_symmetric('int1e_kin'))
+    u = tr.b/maps.p
+    rotation = xp.linalg.cholesky(u.T @ t2 @ u).T
+    q = xp.linalg.inv(rotation)
+    ao = blocks(tr.b, xp.zeros((n, n)), u @ q)
+    r = q/maps.p[:, None]
+    ss = r.T @ tr.w @ r - 2.*c*c*xp.eye(n)
+    h = blocks(tr.v, c*tr.b.T @ t2 @ ao[n:, n:], ss)
+    return ao, h, rotation
 
 
 class Coulomb:
@@ -84,14 +105,14 @@ class Extrapolator:
         # reaches the host. Keep the AO work on the selected backend.
         delta = xp.stack(self.errors[:-1]) - self.errors[-1]
         y = xp.concatenate((delta, self.errors[-1][None, :]), axis=0)
-        gram = host(y @ y.T)
+        gram = host((y @ y.conj().T).real)
         c = np.linalg.lstsq(gram[:-1, :-1], -gram[:-1, -1], rcond=1.e-14)[0]
         if np.max(abs(c)) > 1.e4:
             return fock
         out = fock.copy()
         for a, f in zip(c, self.focks[:-1], strict=True):
             out += float(a)*(f-fock)
-        return .5*(out+out.swapaxes(-1, -2))
+        return .5*(out+adjoint(out))
 
 
 def eigenpairs(f):
@@ -108,16 +129,16 @@ def eigenpairs(f):
     eye = xp.eye(f.shape[-1])
 
     def orth(c):
-        return c @ (1.5*eye-.5*(c.swapaxes(1, 2) @ c))
+        return c @ (1.5*eye-.5*(adjoint(c) @ c))
 
     u = orth(u)
-    off = u.swapaxes(1, 2) @ (f @ u)
+    off = adjoint(u) @ (f @ u)
     gap = e[:, None, :] - e[:, :, None]
     # Avoid using perturbation theory inside an unresolved eigenspace.
     sep = xp.abs(gap) > xp.maximum(1.e-6, 1.e5*xp.abs(off))
     rot = xp.where(sep, off/xp.where(sep, gap, 1.), 0.)
     u = orth(u + u @ rot)
-    return xp.sum(u*(f @ u), axis=1), u
+    return xp.sum(u.conj()*(f @ u), axis=1).real, u
 
 
 def positive(f, c):
@@ -151,5 +172,5 @@ def decouple(pos):
         u, s, v = xp.linalg.svd(p[:n], full_matrices=False)
         if float(s.min()) < 1.e-8:
             raise ArithmeticError('singular large components in RKB decoupling')
-        maps.append(p @ (u @ v).T)
+        maps.append(p @ adjoint(u @ v))
     return xp.stack(maps)
