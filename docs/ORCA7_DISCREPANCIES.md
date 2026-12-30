@@ -678,6 +678,49 @@ in slopes. Check the measured residual as well as the actual stopping
 criterion before using a doubles-corrected energy as a derivative
 reference.
 
+## Triplet targeting and missing low roots in ADC(2)
+
+The [ORCA 7 STEOM documentation](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/steom.html)
+defines `DoTriplet` in that context. The [ADC2 section](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
+does not establish the same option for ADC2. Our
+[45-deck audit](../benchmarks/radc_triplet_orca.py) finds that ORCA
+7.0.0 accepts `%mdci DoTriplet true` for closed-shell ADC2. The
+observed absorption lines were all labelled `0-1A -> n-1A`, including
+with `DoLeft true`. For the matching STEOM controls on water and
+formaldehyde the same switch adds a triplet block with $⟨S^2⟩=2$.
+Water probes of `DoSinglet false`, `Triplets true` and `Mult 3` in
+that ADC2 block stopped in parsing (exit code 11).
+
+For H₂/cc-pVDZ the first ADC2 gap with the flag was 0.514996 Eh,
+with length oscillator strength 0.555405468. The independent adcc
+singlet is 0.51499446 Eh. The first spin-projected triplet is
+0.38878372 Eh and electric-dipole forbidden. For water the corresponding
+numbers are 0.307088 Eh, 0.029557665, 0.30708717 Eh and 0.28258028 Eh.
+The [projected triplets](M3_RADC_TRIPLET.md) agreed with adcc across
+28 cc-pVDZ/RI roots within 3.06e-15 Eh on common integrals.
+
+Formaldehyde also shows a root-window effect in the native ADC2 output.
+In hartree, with the same geometry and integral settings throughout,
+
+| `NRoots` | Default | `DoTriplet true` |
+| ---: | --- | --- |
+| 2 | 0.148410, 0.344366 | 0.148410, 0.356225 |
+| 3 | 0.148410, 0.344366, 0.356225 | 0.148410, 0.290306, 0.356225 |
+| 4, 6, 8, 10, 12 (first four) | 0.148410, 0.290306, 0.344366, 0.356225 | same four |
+
+Using the fitted PySCF integrals, adcc finds singlets at 0.14840969,
+0.29030623, 0.34436400 and 0.35619026 Eh. An independent Schur inertia
+calculation counts 0, 1, 2, 3 and 4 singlets below 0.10, 0.20, 0.30,
+0.35 and 0.36 Eh. The first triplets are 0.12800242, 0.22546058 and
+0.27375085 Eh. These controls support missed low **singlets** in the
+short native windows. The precise initialization of ORCA's iterative
+solve is unknown. The data do not establish a documented ADC2 triplet
+option or explain every last-digit difference between integral fits.
+
+The [native outputs reduced to numbers and input hashes](../benchmarks/data/radc_triplet_orca7.json)
+and [spin controls](../benchmarks/data/radc_triplet_adcc.json) are
+reproducible with the commands in the [method note](M3_RADC_TRIPLET.md).
+
 ## ADC(2) energies and charged-state completion
 
 For RHF water, cc-pVDZ and cc-pVDZ/C, see the [inputs, solver

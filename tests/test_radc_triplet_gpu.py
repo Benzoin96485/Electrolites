@@ -49,13 +49,14 @@ def test_dense_and_derivatives(water, frozen, aux):
     pair = adc_ops.transition_density(dev, 0, 1, spin_resolved=True)
     assert_allclose(pair*sign[0]*sign[1], ref.state_pairs[:, 0], atol=2.e-9, rtol=0.)
     state = uadc_population.solve(dev)[0]
-    assert_allclose(state.nto().singular_values, 0., atol=1.e-11)
+    assert_allclose(cp.asnumpy(state.nto().singular_values), 0., atol=1.e-11)
     assert state.nto(spin_resolved=True).singular_values.max() > .4
     dh, dd = (uadc_grad.kernel(a) for a in (host, dev))
     assert dd.backend == 'gpu'
     for key in ('energy', 'gradient', 'relative_gradient', 'dm1', 'dipole', 'spin_dm1'):
         assert_allclose(getattr(dh, key), getattr(dd, key), atol=2.e-8, rtol=0.)
-    assert_allclose(dd.dm1, uadc_population.solve(dev, relaxed=True)[0].excited, atol=1.e-10)
+    relaxed = uadc_population.solve(dev, relaxed=True)[0]
+    assert_allclose(dd.dm1, cp.asnumpy(relaxed.excited), atol=1.e-10)
 
 
 def test_single_and_split_multiplet():
@@ -73,7 +74,7 @@ def test_single_and_split_multiplet():
     assert not partial.truncated_multiplet and partial.next_energy > guard
     assert_allclose(partial.E[2], guard, atol=2.e-12, rtol=0.)
     p = uadc_population.solve(partial, [1, 2], group_degenerate=True)[0]
-    assert_allclose(p.difference[0], p.difference[1], atol=1.e-10)
+    assert_allclose(*cp.asnumpy(p.difference), atol=1.e-10)
 
 
 @pytest.mark.parametrize('aux', [None, RI])
