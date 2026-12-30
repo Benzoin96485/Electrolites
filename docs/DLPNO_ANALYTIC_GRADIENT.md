@@ -172,8 +172,11 @@ With \(K^{ij}_{ab}=(ia|jb)\) and \(\widetilde T=2T-T^T\),
 
 The sums use exactly the pair map and Fock screening of the energy code.
 Differentiate this residual and solve \(J_{\rm MP2}T^x=-R^{[x]}\).
-Both ordered pair multiplicities are retained in the energy; the solver
-uses independent \(i\leq j\) amplitudes and symmetric diagonal pairs.
+Explicit MP2 pairs retain both ordered multiplicities in the energy.
+The solver uses independent \(i\leq j\) amplitudes and symmetric diagonal
+pairs. The [distant dipole correction](DLPNO_DISTANT_PAIRS.md) already
+combines both orientations and enters the energy and derivative once
+per \(i<j\).
 
 Each PNO construction uses
 

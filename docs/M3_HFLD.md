@@ -111,6 +111,9 @@ The projection used here is defined explicitly below.
    and the separate occupied–virtual Fock singles energy stay out of LD.
    Weak inter-subsystem pairs contribute their fixed MP2 energies.
    Add the active dipole tail, eliminated crude pairs and PNO loss once.
+   The [separated-fragment controls](DLPNO_DISTANT_AUDIT.md#separated-fragments)
+   test the limit in which the whole dispersion comes from distant pairs.
+   The compact examples below have no such pairs under either prescreen.
    If no active pair is strong, the calculation stops before CC.
 5. `d.dispersion` stores each contribution once in the upper triangle.
    Its two parts are `d.excitations.dispersion` and `d.weak`. In the

@@ -710,18 +710,24 @@ alone does not complete the linear-scaling correlation implementation.
 
 For local virtual excitation gaps `g_ia = epsilon_ia - F_ii > 0`, Cartesian
 transition dipoles `d_ia`, and `T(R) = (I-3 u u^T)/R^3`, the unordered-pair
-energy in the existing ordered-pair convention is
+energy for two doubly occupied orbitals is
 
 \[
- E_{ij}=-8\sum_{ab}\frac{(d_{ia}^{T}T(R_{ij})d_{jb})^2}{g_{ia}+g_{jb}}.
+ E_{ij}=-4\sum_{ab}\frac{(d_{ia}^{T}T(R_{ij})d_{jb})^2}{g_{ia}+g_{jb}}.
 \]
+
+Both orientations are included in this expression. Sum it once per
+\(i<j\). For the shared-orbital high-spin model multiply each *energy*
+dipole \(d_{ia}\) by \(\sqrt{n_i/2}\), with \(n_i\) the number of occupied
+spin orbitals on \(i\). The prescreen still uses unweighted dipoles.
+See [distant pair counting and tests](DLPNO_DISTANT_PAIRS.md).
 
 Use `1/x = integral_0^infinity exp(-t*x) dt`. A positive quadrature with
 fixed nodes and weights gives symmetric Cartesian tensor sources
 
 \[
  P_i^{q}=\sqrt{w_q}\sum_a d_{ia}d_{ia}^{T}e^{-t_qg_{ia}},\qquad
- E_{ij}\simeq-8\sum_q\operatorname{Tr}(P_i^qT P_j^qT).
+ E_{ij}\simeq-4\sum_q\operatorname{Tr}(P_i^qT P_j^qT).
 \]
 
 `dipole_laplace.py` uses geometric panels and Gauss-Legendre quadrature.
@@ -753,7 +759,7 @@ For well-separated cells the scalar interaction, **truncated by total
 degree**, is
 
 \[
- E_{AB}^{(p)}=-8\sum_{q,a,b}\sum_{|\alpha|+|\beta|\le p}
+ E_{AB}^{(p)}=-4\sum_{q,a,b}\sum_{|\alpha|+|\beta|\le p}
  (-1)^{|\beta|} M_{A,\alpha}^{qa}
  D^{\alpha+\beta}K_{ab}(c_A-c_B)M_{B,\beta}^{qb}.
 \]
@@ -801,7 +807,7 @@ Then the spectral norm of the omitted kernel is bounded by
  +9\sum_{k=0}^{4}{4\choose k}\eta^k U_5(p-k+1,\eta)\right].
 \]
 
-Multiplying by `8 sum_q (sum_i ||P_i^q||_F)(sum_j ||P_j^q||_F)` bounds
+Multiplying by `4 sum_q (sum_i ||P_i^q||_F)(sum_j ||P_j^q||_F)` bounds
 the cell interaction's absolute energy error. Summing these bounds and
 the Laplace remainder gives the reported energy bound. It is conservative
 and excludes roundoff; a force-error certificate is **not** claimed.
@@ -838,24 +844,26 @@ numerical energy; they must not silently freeze its tail derivative.
 
 ### Conservative sparse dipole preselection
 
-The original dipole preselection quantity is
+The spectral norm of \(I-3uu^T\) is 2. Thus the dipole prescreen uses a
+collinear upper bound on the magnitude of the oriented dipole estimate,
+written with a negative energy sign,
 
 \[
  B_{ij}=-\frac{16}{R_{ij}^6}\sum_{ab}
-       \frac{(d_{ia}\cdot d_{jb})^2}{g_{ia}+g_{jb}}.
+       \frac{\lVert d_{ia}\rVert^2\lVert d_{jb}\rVert^2}{g_{ia}+g_{jb}}.
 \]
 
-Cauchy-Schwarz and `x+y >= 2 sqrt(x*y)` give
+The inequality `x+y >= 2 sqrt(x*y)` gives
 
 \[
  a_i=\sum_a\frac{\lVert d_{ia}\rVert^2}{\sqrt{g_{ia}}},\qquad
  |B_{ij}|\le\frac{8a_i a_j}{R_{ij}^6}.
 \]
 
-Therefore `B_ij` can exceed its positive threshold `tau` only within
+Therefore `abs(B_ij)` can exceed its positive threshold `tau` only within
 `R_ij <= (8 a_i a_j/tau)^(1/6)`. `dipole_prescreen.py` uses the largest
 such radius as a spatial hash-cell width, examines neighboring cells,
-and evaluates the original virtual-index formula only for candidate
+and evaluates the collinear virtual-index formula only for candidate
 pairs. The analytical upper bound and a floating-point radius guard
 prevent discarding pairs that could exceed the threshold. Coincident
 centers retain the original mandatory-pair rule. Positive excitation

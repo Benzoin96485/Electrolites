@@ -1,0 +1,545 @@
+{
+  "unit": "Eh",
+  "runs": {
+    "bare10_reg": {
+      "version": "7.0.0",
+      "scf": -132.10977908241026,
+      "total": -132.523194929064,
+      "strong-pairs": -0.413394214,
+      "weak-pairs": -2.1632e-05,
+      "skipped": [
+        16
+      ],
+      "candidates": [
+        36
+      ],
+      "dipole": -4.56709e-07
+    },
+    "bare10_off": {
+      "version": "7.0.0",
+      "scf": -132.10977908241026,
+      "total": -132.523194933645,
+      "strong-pairs": -0.413394214,
+      "weak-pairs": -2.1637e-05
+    },
+    "rad10_reg": {
+      "version": "7.0.0",
+      "scf": -132.60905748814466,
+      "total": -133.022474805963,
+      "strong-pairs": -0.413394315,
+      "weak-pairs": -2.3003e-05,
+      "skipped": [
+        32
+      ],
+      "candidates": [
+        73
+      ],
+      "dipole": -1.826837e-06
+    },
+    "rad10_off": {
+      "version": "7.0.0",
+      "scf": -132.60905748814466,
+      "total": -133.022473440416,
+      "strong-pairs": -0.413394315,
+      "weak-pairs": -2.1637e-05
+    },
+    "far10_reg": {
+      "version": "7.0.0",
+      "scf": -132.60905748812866,
+      "total": -133.022474805913,
+      "strong-pairs": -0.413394315,
+      "weak-pairs": -2.3003e-05,
+      "skipped": [
+        32
+      ],
+      "candidates": [
+        73
+      ],
+      "dipole": -1.826837e-06
+    },
+    "far10_off": {
+      "version": "7.0.0",
+      "scf": -132.60905748812866,
+      "total": -133.022473440366,
+      "strong-pairs": -0.413394315,
+      "weak-pairs": -2.1637e-05
+    },
+    "rev10_reg": {
+      "version": "7.0.0",
+      "scf": -132.6090574881324,
+      "total": -133.022474805923,
+      "strong-pairs": -0.413394315,
+      "weak-pairs": -2.3003e-05,
+      "skipped": [
+        32
+      ],
+      "candidates": [
+        73
+      ],
+      "dipole": -1.826837e-06
+    },
+    "rev10_off": {
+      "version": "7.0.0",
+      "scf": -132.6090574881324,
+      "total": -133.022473440376,
+      "strong-pairs": -0.413394315,
+      "weak-pairs": -2.1637e-05
+    },
+    "qro10_reg": {
+      "version": "7.0.0",
+      "scf": -132.6090574881428,
+      "total": -133.022474801114,
+      "strong-pairs": -0.41339431,
+      "weak-pairs": -2.3003e-05,
+      "skipped": [
+        32
+      ],
+      "candidates": [
+        73
+      ],
+      "dipole": -1.826837e-06
+    },
+    "qro10_off": {
+      "version": "7.0.0",
+      "scf": -132.6090574881428,
+      "total": -133.022473435568,
+      "strong-pairs": -0.41339431,
+      "weak-pairs": -2.1637e-05
+    },
+    "he10_reg": {
+      "version": "7.0.0",
+      "scf": -134.96493956176667,
+      "total": -135.410802514775,
+      "strong-pairs": -0.44584132,
+      "weak-pairs": -2.1633e-05,
+      "skipped": [
+        24
+      ],
+      "candidates": [
+        45
+      ],
+      "dipole": -4.5675e-07
+    },
+    "he10_off": {
+      "version": "7.0.0",
+      "scf": -134.96493956176667,
+      "total": -135.410802519359,
+      "strong-pairs": -0.44584132,
+      "weak-pairs": -2.1637e-05
+    },
+    "cl10_mp2": {
+      "version": "7.0.0",
+      "scf": -132.10977908241026,
+      "total": -132.497223457004,
+      "skipped": [
+        16
+      ],
+      "candidates": [
+        36
+      ],
+      "dipole": -4.56709e-07
+    },
+    "db10_cc": {
+      "version": "7.0.0",
+      "scf": -115.48986363887938,
+      "total": -115.853107324879,
+      "strong-pairs": -0.361833623,
+      "weak-pairs": -0.001410063,
+      "skipped": [
+        24
+      ],
+      "candidates": [
+        57
+      ],
+      "dipole": -1.283117e-06
+    },
+    "db10_mp2": {
+      "version": "7.0.0",
+      "scf": -115.49393987727312,
+      "total": -115.820842085952,
+      "skipped": [
+        16,
+        12,
+        28
+      ],
+      "candidates": [
+        28,
+        21,
+        56
+      ],
+      "dipole": -5.25692e-07
+    },
+    "tr10_cc": {
+      "version": "7.0.0",
+      "scf": -95.04220371967381,
+      "total": -95.360648669736,
+      "strong-pairs": -0.315518918,
+      "weak-pairs": -0.002926032,
+      "skipped": [
+        18
+      ],
+      "candidates": [
+        52
+      ],
+      "dipole": -1.295743e-06
+    },
+    "tr10_mp2": {
+      "version": "7.0.0",
+      "scf": -95.05044934979708,
+      "total": -95.319383513365,
+      "skipped": [
+        16,
+        9,
+        20
+      ],
+      "candidates": [
+        28,
+        15,
+        48
+      ],
+      "dipole": -6.03541e-07
+    },
+    "bare14_reg": {
+      "version": "7.0.0",
+      "scf": -132.10969471627504,
+      "total": -132.523117075352,
+      "strong-pairs": -0.413401111,
+      "weak-pairs": -2.1248e-05,
+      "skipped": [
+        16
+      ],
+      "candidates": [
+        36
+      ],
+      "dipole": -6.129e-08
+    },
+    "bare14_off": {
+      "version": "7.0.0",
+      "scf": -132.10969471627504,
+      "total": -132.523117076005,
+      "strong-pairs": -0.413401111,
+      "weak-pairs": -2.1248e-05
+    },
+    "rad14_reg": {
+      "version": "7.0.0",
+      "scf": -132.60897312201652,
+      "total": -133.022395763959,
+      "strong-pairs": -0.41340121,
+      "weak-pairs": -2.1432e-05,
+      "skipped": [
+        32
+      ],
+      "candidates": [
+        73
+      ],
+      "dipole": -2.45158e-07
+    },
+    "rad14_off": {
+      "version": "7.0.0",
+      "scf": -132.60897312201652,
+      "total": -133.022395580743,
+      "strong-pairs": -0.41340121,
+      "weak-pairs": -2.1248e-05
+    },
+    "far14_reg": {
+      "version": "7.0.0",
+      "scf": -132.60897312198904,
+      "total": -133.022395763866,
+      "strong-pairs": -0.41340121,
+      "weak-pairs": -2.1432e-05,
+      "skipped": [
+        32
+      ],
+      "candidates": [
+        73
+      ],
+      "dipole": -2.45158e-07
+    },
+    "far14_off": {
+      "version": "7.0.0",
+      "scf": -132.60897312198904,
+      "total": -133.02239558065,
+      "strong-pairs": -0.41340121,
+      "weak-pairs": -2.1248e-05
+    },
+    "rev14_reg": {
+      "version": "7.0.0",
+      "scf": -132.60897312199208,
+      "total": -133.022395763874,
+      "strong-pairs": -0.41340121,
+      "weak-pairs": -2.1432e-05,
+      "skipped": [
+        32
+      ],
+      "candidates": [
+        73
+      ],
+      "dipole": -2.45158e-07
+    },
+    "rev14_off": {
+      "version": "7.0.0",
+      "scf": -132.60897312199208,
+      "total": -133.022395580658,
+      "strong-pairs": -0.41340121,
+      "weak-pairs": -2.1248e-05
+    },
+    "qro14_reg": {
+      "version": "7.0.0",
+      "scf": -132.60897312201462,
+      "total": -133.022395759111,
+      "strong-pairs": -0.413401205,
+      "weak-pairs": -2.1432e-05,
+      "skipped": [
+        32
+      ],
+      "candidates": [
+        73
+      ],
+      "dipole": -2.45158e-07
+    },
+    "qro14_off": {
+      "version": "7.0.0",
+      "scf": -132.60897312201462,
+      "total": -133.022395575896,
+      "strong-pairs": -0.413401205,
+      "weak-pairs": -2.1248e-05
+    },
+    "he14_reg": {
+      "version": "7.0.0",
+      "scf": -134.96485519564052,
+      "total": -135.410724661051,
+      "strong-pairs": -0.445848218,
+      "weak-pairs": -2.1248e-05,
+      "skipped": [
+        24
+      ],
+      "candidates": [
+        45
+      ],
+      "dipole": -6.1369e-08
+    },
+    "he14_off": {
+      "version": "7.0.0",
+      "scf": -134.96485519564052,
+      "total": -135.410724661707,
+      "strong-pairs": -0.445848218,
+      "weak-pairs": -2.1248e-05
+    },
+    "cl14_mp2": {
+      "version": "7.0.0",
+      "scf": -132.10969471627504,
+      "total": -132.497144261935,
+      "skipped": [
+        16
+      ],
+      "candidates": [
+        36
+      ],
+      "dipole": -6.129e-08
+    },
+    "db14_cc": {
+      "version": "7.0.0",
+      "scf": -115.48988056078262,
+      "total": -115.853121218341,
+      "strong-pairs": -0.361831809,
+      "weak-pairs": -0.001408848,
+      "skipped": [
+        24
+      ],
+      "candidates": [
+        57
+      ],
+      "dipole": -1.71265e-07
+    },
+    "db14_mp2": {
+      "version": "7.0.0",
+      "scf": -115.49395638044508,
+      "total": -115.820857527098,
+      "skipped": [
+        16,
+        12,
+        28
+      ],
+      "candidates": [
+        28,
+        21,
+        56
+      ],
+      "dipole": -7.0094e-08
+    },
+    "tr14_cc": {
+      "version": "7.0.0",
+      "scf": -95.04222169752896,
+      "total": -95.360663446864,
+      "strong-pairs": -0.31551702,
+      "weak-pairs": -0.002924729,
+      "skipped": [
+        18
+      ],
+      "candidates": [
+        52
+      ],
+      "dipole": -1.71162e-07
+    },
+    "tr14_mp2": {
+      "version": "7.0.0",
+      "scf": -95.05046686837417,
+      "total": -95.319399868215,
+      "skipped": [
+        16,
+        9,
+        20
+      ],
+      "candidates": [
+        28,
+        15,
+        48
+      ],
+      "dipole": -7.958e-08
+    },
+    "x6_cc": {
+      "version": "7.0.0",
+      "scf": -2.22829346844122,
+      "total": -2.271248374513,
+      "strong-pairs": -0.042953535,
+      "weak-pairs": -1.371e-06,
+      "skipped": [],
+      "candidates": [],
+      "dipole": 0.0
+    },
+    "x6_mp2": {
+      "version": "7.0.0",
+      "scf": -2.22829346844122,
+      "total": -2.255564066728,
+      "skipped": [],
+      "candidates": [],
+      "dipole": 0.0
+    },
+    "x7_cc": {
+      "version": "7.0.0",
+      "scf": -2.22829454649448,
+      "total": -2.271248356089,
+      "strong-pairs": -0.04295327,
+      "weak-pairs": -5.4e-07,
+      "skipped": [
+        1
+      ],
+      "candidates": [
+        3
+      ],
+      "dipole": -5.40037e-07
+    },
+    "x7_mp2": {
+      "version": "7.0.0",
+      "scf": -2.22829454649448,
+      "total": -2.255564245791,
+      "skipped": [
+        1
+      ],
+      "candidates": [
+        3
+      ],
+      "dipole": -5.40037e-07
+    },
+    "x8_cc": {
+      "version": "7.0.0",
+      "scf": -2.22829499856028,
+      "total": -2.271248619212,
+      "strong-pairs": -0.042953378,
+      "weak-pairs": -2.42e-07,
+      "skipped": [
+        1
+      ],
+      "candidates": [
+        3
+      ],
+      "dipole": -2.42364e-07
+    },
+    "x8_mp2": {
+      "version": "7.0.0",
+      "scf": -2.22829499856028,
+      "total": -2.255564371611,
+      "skipped": [
+        1
+      ],
+      "candidates": [
+        3
+      ],
+      "dipole": -2.42364e-07
+    }
+  },
+  "comparison": {
+    "bare10": {
+      "dipole_ratio": 1.0,
+      "on_minus_off": 4.5809827042830875e-09,
+      "double_difference": 0.0,
+      "strong_delta": 0.0
+    },
+    "rad10": {
+      "dipole_ratio": 4.000002189578047,
+      "on_minus_off": -1.3655469786044705e-06,
+      "double_difference": -1.3701279613087536e-06,
+      "strong_delta": 0.0
+    },
+    "far10": {
+      "dipole_ratio": 4.000002189578047,
+      "on_minus_off": -1.3655469786044705e-06,
+      "double_difference": -1.3701279613087536e-06,
+      "strong_delta": 0.0
+    },
+    "rev10": {
+      "dipole_ratio": 4.000002189578047,
+      "on_minus_off": -1.36554700702618e-06,
+      "double_difference": -1.370127989730463e-06,
+      "strong_delta": 0.0
+    },
+    "qro10": {
+      "dipole_ratio": 4.000002189578047,
+      "on_minus_off": -1.3655459838446404e-06,
+      "double_difference": -1.3701269665489235e-06,
+      "strong_delta": 0.0
+    },
+    "he10": {
+      "dipole_ratio": 1.000089772699903,
+      "on_minus_off": 4.58399540548271e-09,
+      "double_difference": 3.0127011996228248e-12,
+      "strong_delta": 0.0
+    },
+    "bare14": {
+      "dipole_ratio": 1.0,
+      "on_minus_off": 6.530171958729625e-10,
+      "double_difference": 0.0,
+      "strong_delta": 0.0
+    },
+    "rad14": {
+      "dipole_ratio": 3.9999673682493064,
+      "on_minus_off": -1.8321600236959057e-07,
+      "double_difference": -1.8386901956546353e-07,
+      "strong_delta": 0.0
+    },
+    "far14": {
+      "dipole_ratio": 3.9999673682493064,
+      "on_minus_off": -1.8321600236959057e-07,
+      "double_difference": -1.8386901956546353e-07,
+      "strong_delta": 0.0
+    },
+    "rev14": {
+      "dipole_ratio": 3.9999673682493064,
+      "on_minus_off": -1.8321597394788114e-07,
+      "double_difference": -1.838689911437541e-07,
+      "strong_delta": 0.0
+    },
+    "qro14": {
+      "dipole_ratio": 3.9999673682493064,
+      "on_minus_off": -1.8321497918805107e-07,
+      "double_difference": -1.8386799638392404e-07,
+      "strong_delta": 0.0
+    },
+    "he14": {
+      "dipole_ratio": 1.0012889541523902,
+      "on_minus_off": 6.560014753631549e-10,
+      "double_difference": 2.9842794901924208e-12,
+      "strong_delta": 0.0
+    }
+  }
+}

@@ -1,9 +1,13 @@
-# Dipole energy of distant pairs in DLPNO
+# Dipole energy and prescreen of distant pairs in DLPNO
 
 Pairs of localized orbitals that fail both the overlap test (`T_CUT_DO_IJ`)
 and the dipole test (`T_CUT_PRE`) are not correlated explicitly. Their MP2
 energy is estimated from transition dipoles. Up to this fix every such pair
-was counted twice.
+was counted twice. The count and high-spin corrections were ported from
+`2913712`, `5b8b6d2` and the relevant fragment rule in `02ff5bb`.
+The separate collinear prescreen correction below changes which pairs
+reach this approximation. The [ORCA 7 control runs](DLPNO_DISTANT_AUDIT.md)
+give numerical evidence for both changes.
 
 ## Closed shells
 
@@ -21,8 +25,47 @@ the whole matrix was summed. The tree code used a factor of two to reproduce
 that sum. The same doubling was in the fragment ledger.
 
 Now each unordered pair enters once in the energy (dense and hierarchical),
-in both gradient codes and in the fragment, LED and HFLD tables. The
-thresholds and the selection of distant pairs did not change.
+in the direct and adjoint gradients, and in the fragment, LED and HFLD
+tables. This convention follows [Pinski et al., JCP 143, 034108
+(2015), Eq. 17](https://doi.org/10.1063/1.4926879) and
+[Pinski and Neese, JCP 150, 164102 (2019), Eqs. 13–14](https://doi.org/10.1063/1.5086544).
+The latter sums over $i>j$. For each channel, the stationary value of
+$8Mt+4\Delta t^2$ at $t=-M/\Delta$ gives $-4M^2/\Delta$.
+This correction leaves the ordered multiplicities of explicitly
+correlated pairs intact.
+
+## Collinear prescreen
+
+Step 2 before Eq. 17 of the 2015 paper uses a maximally aligned pair
+of transition dipoles. Write $g_{ia}=\varepsilon_a-f_{ii}$ and
+$T=I-3\hat{\mathbf R}\hat{\mathbf R}^{T}$. The eigenvalues of $T$ are
+$1,1,-2$, so $(d_i^T T d_j)^2\le4\|d_i\|^2\|d_j\|^2$. The signed
+estimate used at `T_CUT_PRE` is
+
+$$ B_{ij}=-\frac{16}{R^6}\sum_{ab}
+\frac{\|d_{ia}\|^2\|d_{jb}\|^2}{g_{ia}+g_{jb}}.$$
+
+The local virtual channels belong to the two separate, orthonormalized
+and semicanonical PAO domains. For positive denominators,
+$|E_{ij}|\le |B_{ij}|$ holds within this dipole model. Higher multipoles
+and overlap can make exact MP2 pairs larger. The DOI test remains active.
+A pair advances to crude MP2 if either DOI or $|B_{ij}|$ exceeds its cut.
+The subsequent MP2 and strong-pair cuts are independent decisions.
+
+Previously the numerator used $(d_{ia}\cdot d_{jb})^2$ in place of the
+product of squared norms. For $d_i=\hat{x},d_j=\hat{y}$ and
+$\hat R=(\hat{x}+\hat{y})/\sqrt2$ this was zero, even though
+$(d_i^T T d_j)^2=9/4$. With $R=g_i=g_j=1$ the actual dipole term is
+$-4.5$ and the signed bound is $-8$.
+
+The host and padded CUDA contractions force an explicit pair for
+coincident centers or a nonpositive or nonfinite channel denominator.
+The optional spatial hash requires positive individual gaps and a positive
+finite cutoff. The inequality $g_i+g_j\ge2\sqrt{g_i g_j}$ bounds
+$|B_{ij}|$ by $8a_i a_j/R^6$ with $a_i=\sum_a\|d_{ia}\|^2/\sqrt{g_{ia}}$.
+The hash radius remains valid. Candidate pairs use the same collinear
+bound as the dense routines. Calculations and derivatives of the
+retained dipole tail always use the actual orientation.
 
 ## High-spin open shells
 
@@ -35,14 +78,16 @@ $$E_{ij} = \frac{n_i n_j}{4}\,E_{ij}^{\rm closed}.$$
 ROHF and UHF/QRO references now use this factor. Before, these pairs were too
 large by two (closed-closed), four (closed-single) and eight (single-single).
 The tree code scales the transition dipoles by $\sqrt{n_i/2}$. The pair
-selection still uses the unweighted bound, so domains and pair lists did not
-change.
+selection uses the unweighted bound for every spin class. These weights
+count occupied spin cases in the common spatial model. They are independent
+of the total multiplicity label and do not constitute a spin projection.
+General unrestricted alpha and beta orbital spaces need a separate model.
 
-Two approximations of the open-shell dipole model remain: the denominators use
+Two approximations of the open-shell dipole model remain. The denominators use
 the average Fock matrix, and beta excitations into the singly occupied
 orbitals are absent.
 
-## Checks
+## Checks of pair counting
 
 `tests/test_dlpno_distant_pairs.py` compares with exact RI-MP2 pair energies,
 not with another dipole formula. For two different molecules the canonical
@@ -73,9 +118,12 @@ molecule with distant pairs active, within the test bound of 1e-8 Eh/bohr after
 extrapolation. This holds for RHF and for a triplet ROHF, with the dense and
 the tree sum. The dipole part is about 3e-7 Eh/bohr.
 
-## ORCA 7.0.0
+## Historical ORCA 7.0.0 comparison
 
-def2-SVP, NormalPNO, intermolecular pairs, in 1e-7 Eh. "Canonical" is
+These data were recorded before the collinear bound correction.
+The new [controlled comparison](DLPNO_DISTANT_AUDIT.md) isolates the
+high-spin discrepancy with an additional remote atom. The following
+table uses def2-SVP, NormalPNO, intermolecular pairs, in 1e-7 Eh. "Canonical" is
 semicanonical MP2 on the same type of reference.
 
 | system | method | canonical | ORCA | before | now |
@@ -90,13 +138,15 @@ semicanonical MP2 on the same type of reference.
 
 For RHF, DLPNO-MP2 and DLPNO-CCSD of ORCA print the same value and count each
 pair once. ORCA's UHF-DLPNO-MP2 also counts once (H2O...CH3 at 10 Å: -5.26
-against -5.47 for canonical UHF-MP2). ORCA's high-spin DLPNO-CCSD prints about
-twice the canonical value. It lists closed-closed pairs in both orders, which
-suggests the same double count, but the program was not examined.
+against -5.47 for canonical UHF-MP2). The open-shell DLPNO-CCSD and
+canonical totals here include different spin channels. A ratio of
+totals cannot establish a multiplicity error by itself.
 
 ## Size of the change
 
-The distant pairs are now less attractive, so total energies rise.
+For the same pair list, the corrected distant term is less attractive.
+The historical changes below isolate counting and spin weights. Updated
+prescreening can also move a pair into the explicit calculation.
 DLPNO-MP2/def2-SVP, artificial regular geometries, change of the total energy
 in mEh (and of the interaction energy in kcal/mol, without counterpoise
 correction, for the dimers).
@@ -113,9 +163,9 @@ correction, for the dimers).
 | (H2O)27...(H2O)27 | 162 | 0.370 (0.129) | not run |
 | C20H41 radical (ROHF) | 61 | 0.009 | 0.004 |
 
-The change of the total energy grows with the number of distant pairs. The
+The size of the change depends on both the number and orientation of distant pairs. The
 same term enters DLPNO-CCSD and DLPNO-CCSD(T), LED and HFLD. Molecules without
-distant pairs are unaffected. Do not mix energies from before and after the
+distant pairs on either branch are unaffected. Do not mix energies from before and after the
 fix in one reaction or interaction energy.
 
 Numbers in `benchmarks/data` that were recorded before the fix keep the old

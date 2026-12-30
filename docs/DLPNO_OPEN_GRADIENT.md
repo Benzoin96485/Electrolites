@@ -515,7 +515,12 @@ dressed integrals and spin residuals reuse the projection convention of
 `RefUDLPNO2`. A CC source can flow through PNO generation, the weak
 amplitudes and the energy lost at the PNO cuts to the LMP2 adjoint.
 The distant dipole energy and the crude semicanonical energies of
-eliminated pairs also receive their own derivatives.
+eliminated pairs also receive their own derivatives. In the high-spin
+distant term each spatial pair enters once. The common average-Fock
+model weights the closed-shell expression by $n_i n_j/4$ for occupations
+one or two. The dense and tree derivatives keep these occupations fixed.
+The [distant-pair audit](DLPNO_DISTANT_PAIRS.md) describes the omitted
+virtual channels and the separate, unweighted pair screen.
 
 ### Triples and the final contraction
 
@@ -3617,7 +3622,8 @@ bent CO₂⁻, NO₂· in 6-31G and NH₂· in cc-pVDZ.
 * The OH radical with water and quartet CH₂···NH₂ passed within
   1.97e-9 Hartree/bohr.
   At a longer separation, NH₂· with water had 16 dipole pairs and a
-  dipole correction of −1.861e-6 Hartree. Its total gradient agreed
+  dipole correction of −1.861e-6 Hartree in the historical calculation
+  before the distant-pair counting and prescreen fixes. Its total gradient agreed
   with the directional difference within 6.58e-9 Hartree/bohr.
 * Quartet N···H₂O exposed a zero-column PAO domain during local
   transition-dipole construction. `CoefficientMaps.mask` now retains
