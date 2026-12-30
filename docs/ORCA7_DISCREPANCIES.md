@@ -7,6 +7,36 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## CAM-B3LYP magnetizability in C-PCM
+
+The [magnetizability controls](M3_MAGNETIZABILITY.md#independent-finite-fields-and-native-results)
+extend the vacuum translation test to C-PCM water. Compare the same
+H₂O₂ geometry before and after a translation by (2, −3, 1.5) bohr.
+All eight ORCA 7.0.0 jobs terminate normally. The two positions give
+the same surface count, 302 at 110 points per sphere or 1323 at 590.
+Isotropic orbital magnetizabilities are in atomic units.
+
+| Method | Points per sphere | ORCA original | ORCA translated | Electrolites at both positions |
+|---|---:|---:|---:|---:|
+| PBE0 | 110 | −3.677168 | −3.677168 | −3.677169 |
+| PBE0 | 590 | −3.677337 | −3.677337 | −3.677338 |
+| CAM-B3LYP | 110 | −4.075156 | −6.106969 | −3.667207 |
+| CAM-B3LYP | 590 | −4.075511 | −6.107380 | −3.667378 |
+
+The CAM-B3LYP change of about 2.03 persists with a finer surface.
+Electrolites changes by less than 4e-8 on the host. With the converged
+density, charges and orbital response held fixed, replacing only the
+explicit exchange curvature by full unscaled exchange reproduces the four
+ORCA CAM-B3LYP tensors to 3.12e-5 per element. The replacement increases
+the PBE0 maximum error from 1.36e-6 to 3.07. This is evidence for an
+exchange scaling issue in these runs. It does not establish the internal
+code path. An independent complex SCF with fully updated charges supports
+the range-separated curvature in a four-hydrogen test.
+
+```bash
+python -m benchmarks.magnetizability_pcm --diagnose h2o2_pbe0 h2o2_pbe0_shift h2o2_camb3lyp h2o2_camb3lyp_shift
+```
+
 ## CIM threshold and pair energies in ORCA 7.0.0
 
 The [CIM controls](M5_CIM.md#the-parameter-in-the-executable) record
@@ -347,6 +377,26 @@ tree. [Electrolites gradients](M3_TRIPLET_CPCM.md) use the energy of
 the requested state throughout. An independent control in the same guide
 isolates the response of a spin-cancelled transition charge in
 GPU4PySCF 1.8.1.
+
+## ADC(2) energies and charged-state completion
+
+For RHF water, cc-pVDZ and cc-pVDZ/C, see the [inputs, solver
+variants and independent controls](M1_ADC_DF.md#orca-700-comparison).
+ORCA 7.0.0 completes the neutral ADC(2) calculation. The third
+all-electron singlet is 0.384973 Eh at tight settings, compared with
+0.384963537 Eh for the fitted GPU calculation. This discrepancy exceeds
+the six-decimal print rounding and persists with four changes to the
+solver. Its origin is open. The fit error relative to conventional
+integrals and the difference between two fitted calculations are
+distinct quantities.
+
+Eight IP-ADC2 and EA-ADC2 jobs printed converged right-hand roots and
+then terminated in MDCI with exit code 11. The [reproduction
+script](../benchmarks/adc_df_orca.py) reports completion separately from
+printed roots. These jobs do not validate energies or properties.
+The comparison uses the intermediate-state representation for our
+moments. The [ORCA manual](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
+describes EOM-like transition moments.
 
 ## Electron attachment to N₂ in RHF EOM-CCSD(2)
 
@@ -3713,6 +3763,33 @@ projection at four displaced geometries agrees with the analytic gradient
 within 4.81e−10 Eh/bohr. The derivative of the ORCA energies differs
 by 1.84e−5 Eh/bohr. The checks support the projected solution for this
 state and leave the source of the difference open.
+
+## SGS-DFT velocity strengths and RIXS photon factors
+
+For the 1,500 spin–orbit lines with multipole decompositions in
+[the X-ray benchmark](M3_SGSDFT.md#phase-and-rotation-controls), subtract
+the magnetic dipole and quadrupole contributions from the combined
+velocity-gauge total. The remainder should equal the electric dipole
+strength in the separate velocity table of the **same** calculation.
+ORCA 7.0.0 gives a deficit greater than 1e−6 for 641 lines. No line
+has a positive discrepancy that large. All 581 spin-free lines and
+the SOC length control agree to 5.1e−10.
+
+After a cyclic rotation of SH, the `2-a -> 0-a` velocity strength stays
+4.435e−6, while the ratio recovered from the combined table changes
+from 0.05461 to 1.00001. Squaring only the real part of the leading
+spinor product predicts these ratios within 0.0003 for all six frames.
+This is one possible explanation. The table identity itself does not
+depend on the phases, the interpretation of the printed vectors or an
+independent choice of orbitals. No phase-dependent correction is used.
+
+The [map comparison](M3_SGSDFT.md#gaussian-map-controls) uses the
+unmodified H₂S⁺ `.rixs` and `.rixssoc` lists. On the two loss and two
+emission grids, the maximum normalized errors against `orca_mapspc` are
+below 2.5e−8 with an incident times cubed scattered photon factor. Reversing
+the powers as printed in the [SGS-DFT manual](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/xes.html)
+gives errors of 0.0041 to 0.0080. These checks determine the shape of
+the direct Gaussian plots, leaving the absolute intensity scale open.
 
 ## HOBr TDHF root selection before spin–orbit coupling
 

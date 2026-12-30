@@ -149,10 +149,10 @@ python -m benchmarks.asa_ht_orca
 python -m pytest -q tests/test_asa_ht.py
 ```
 
-This CPU implementation assumes harmonic surfaces, fixed temperature,
-real input moments and the resonant term only. It accepts supplied
-derivatives. The [electronic driver](M3_VIBRONIC.md) can provide
-tracked derivatives for an isolated state. Dense derivative arrays
+Both the CPU and [GPU](M3_ASA_GPU.md) implementations assume harmonic
+surfaces, fixed temperature, real input moments and the resonant term
+only. They accept supplied derivatives. The [electronic driver](M3_VIBRONIC.md)
+can provide tracked derivatives for an isolated state. Dense derivative arrays
 increase the number of neighbouring oscillator pairs quadratically in
 the active mode count. Paths and initial states are processed in blocks.
 Very soft modes can still require many levels. Check convergence of

@@ -352,8 +352,9 @@ not implemented.
   the user.
 * `set_roots` needs a D2h subgroup, so linear molecules and atoms must go
   through `symmetrize`. It rejects C1.
-* Second-order SCF, smearing, solvent, GHF and periodic systems are
-  rejected. Gradients and Hessians are not projected onto the symmetry.
+* The SCF symmetry adapter rejects second-order SCF, smearing, solvent,
+  GHF and periodic systems. A separate [equilibrium C-PCM driver](M3_CAS_CPCM_SYMMETRY.md)
+  accepts a symmetry-adapted CASCI or CASSCF reference. Gradients and Hessians are not projected onto the symmetry.
 * Not tested: ECPs and ghost atoms, basis sets with strong linear
   dependence, transition-metal complexes, MS-CASPT2 labels, and active
   spaces above CAS(10,14) in one irrep.

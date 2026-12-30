@@ -26,6 +26,10 @@ r['R_length_cgs'], r['R_velocity_cgs']          # 1e-40 esu^2 cm^2
 
 ## ADC(2) transition properties
 
+For [density-fitted ADC(2)](M1_ADC_DF.md), append
+`.density_fit(auxbasis)` before `.kernel(...)`. This applies to
+restricted and [unrestricted](M1_UADC_GPU.md) references.
+
 The properties are PySCF's (`radc_ee/ip/ea.get_properties`), evaluated on
 the device after the GPU Davidson, from the same intermediate-state
 representation (ISR) moments:
@@ -40,11 +44,13 @@ representation (ISR) moments:
 - **Moment order.** `approx_trans_moments=False` gives the full
   second-order ISR moments. For EE these include the second-order doubles
   `t2_2`, which need the (vv|vv) ladder over the MP1 amplitudes: one
-  `8 v⁴`-byte device block, built with `fastmp2`. `True` drops `t2_2`
-  (PySCF's approximation). The default `None` takes the full moments when
+  `8 v⁴`-byte device block for conventional integrals, built with `fastmp2`.
+  `True` drops second-order amplitudes (PySCF's approximation). With
+  conventional EE integrals the default `None` uses full moments when
   the block fits in 40 % of free device memory, and warns when it falls
-  back. IP/EA moments need only `t1_2` and are always full. Energies do not
-  depend on this choice.
+  back. Fitted EE builds the ladder in slabs. IP/EA moments need only
+  `t1_2`. Both use full moments by default. Energies are independent of
+  this choice.
 
 ### Validation
 
@@ -89,10 +95,8 @@ Second-order propagators overshoot the orbital relaxation of 3d
 ionisations, which the reduced pole strengths reflect. This is a property
 of the method, not a numerical problem.
 
-ADC(2) has no open-shell (UHF) path on the GPU, so there is no open-shell
-TM case for this item. The open-shell TM acceptance case is covered by the
-ΔSCF, EFG/HFC and broken-symmetry items. Unrestricted ADC on the GPU is
-not part of M1.
+These measurements use restricted references. See [GPU UADC(2)](M1_UADC_GPU.md)
+for open-shell validation.
 
 ## ECD
 

@@ -10,7 +10,7 @@ This extends [GPU UADC](M1_UADC_GPU.md).
 [ORCA 7.0 §5.5.4](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/excitedstates.html#excited-states-with-adc2)
 describes closed-shell ADC2 with density fitting and EOM-like
 transition moments and excludes core targeting for ADC2. This extension
-uses conventional integrals and unrestricted intermediate-state
+uses conventional or [fitted integrals](M1_ADC_DF.md) and unrestricted intermediate-state
 representation (ISR) moments. [CVS-IP-UADC(2)](M1_UADC_CVS.md) treats
 ionization and its pole strengths separately.
 
@@ -113,8 +113,7 @@ $Q^T(MU_k-\omega_k U_k)$. Valence components of the full residual
 can be nonzero. The projection saves eigensolver storage, while
 the integrals, full matrix-vector action and property contractions
 retain their full active-space cost. Large calculations must fit the
-device. There is no density fitting, orbital optimization or spin–orbit
-coupling.
+device. Orbital optimization and spin–orbit coupling are outside this model.
 
 Following [Stahl and Sokolov, Eqs. (6)–(7) and (11)–(13)](https://arxiv.org/pdf/2403.06241),
 the spin contributions add coherently. For Cartesian component $q$,

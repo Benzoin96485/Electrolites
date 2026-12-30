@@ -162,6 +162,8 @@ def _accurate(solver):
     """A copy with a tight Davidson residual: densities are linear in it."""
     solver = solver.copy()
     if isinstance(solver, addons.StateAverageMixFCISolver):
+        if getattr(getattr(solver, 'mol', None), 'symmetry', False):
+            solver.fcisolvers = [_accurate(s) for s in solver.fcisolvers]
         return solver
     solver.conv_tol = min(solver.conv_tol, 1e-12)
     solver.conv_tol_residual = 1e-8
@@ -184,6 +186,10 @@ class SolvatedCAS:
     ``slow_dm`` and ``eps_optical`` select nonequilibrium solvation with the
     slow charges of the AO density ``slow_dm``.
 
+    Finite D2h subgroups support equilibrium C-PCM with symmetry-adapted
+    orbitals and CI roots. The cavity is built in the symmetry frame. See
+    docs/M3_CAS_CPCM_SYMMETRY.md for the domain and the diagnostics.
+
     After ``run()``: ``e_tot`` (the functional), ``e_states``, ``e_pol``,
     ``charges``, ``dm``, ``converged`` and ``mc``, a CAS object that carries the
     converged reaction field in its core Hamiltonian.  ``mc.e_tot`` has the
@@ -197,9 +203,7 @@ class SolvatedCAS:
         mc._scf, scf_solvent = _strip(mc._scf)
         if solvent is None:
             solvent = own if own is not None else scf_solvent
-        if mc.mol.symmetry:
-            raise ValueError('point-group symmetry is not supported: the cavity grid '
-                             'can break it')
+        self.symmetry = bool(mc.mol.symmetry and mc.mol.groupname != 'C1')
         self.is_scf = isinstance(mc, mc1step.CASSCF)
         self.averaged = isinstance(mc.fcisolver, addons.StateAverageFCISolver)
         self.mixed = isinstance(mc.fcisolver, addons.StateAverageMixFCISolver)
@@ -224,13 +228,18 @@ class SolvatedCAS:
         elif state:
             raise ValueError('give state or weights, not both')
         self.weights = np.asarray(weights, dtype=float)
-        if abs(self.weights.sum() - 1) > 1e-10 or self.weights.min() < 0 \
-                or (not self.averaged and not self.mixed and nroots > 1
-                    and len(self.weights) != nroots):
+        if (self.weights.shape != (nroots,) or not np.isfinite(self.weights).all()
+                or abs(self.weights.sum() - 1) > 1e-10 or self.weights.min() < 0):
             raise ValueError('one nonnegative weight per root with unit sum expected')
         self.base = mc
         self.gpu = any(c.__module__ == 'electrolites.casscf_gpu' for c in type(mc).__mro__)
-        self.field = ReactionField(mc.mol, solvent, self.gpu)
+        if self.symmetry:
+            from ._cas_pcm_symmetry import SymmetricField
+            if slow_dm is not None or eps_optical is not None:
+                raise ValueError('point-group symmetry supports equilibrium C-PCM only')
+            self.field = SymmetricField(mc, solvent, self.gpu)
+        else:
+            self.field = ReactionField(mc.mol, solvent, self.gpu)
         if slow_dm is not None:
             self.field = self.field.nonequilibrium(
                 self.field.potential(host(slow_dm)),
@@ -286,16 +295,23 @@ class SolvatedCAS:
         if ci0 is not None and max(np.size(c) for c in vectors) <= getattr(
                 solver, 'pspace_size', 0):
             ci0 = None      # exact diagonalization
-        e, ci = solver.kernel(h1 + act.T @ v @ act, eri, mc.ncas, mc.nelecas, ci0=ci0,
+        h1 = h1 + act.T @ v @ act
+        e, ci = solver.kernel(h1, eri, mc.ncas, mc.nelecas, ci0=ci0,
                               ecore=ecore)
         if isinstance(solver, (addons.StateAverageFCISolver,
                                addons.StateAverageMixFCISolver)):
             e = solver.e_states
-        return np.atleast_1d(np.asarray(e, dtype=float)), ci
+        e = np.atleast_1d(np.asarray(e, dtype=float))
+        if self.symmetry and not all(np.all(s.converged) for s in
+                                     getattr(solver, 'fcisolvers', [solver])):
+            self.field.check_ci_residual(h1, eri, e-ecore, self._wrap(ci)[1])
+        return e, ci
 
     def energy(self, mo, ci):
         """The functional and the state energies for given orbitals and CI."""
         _, cis = self._wrap(ci)
+        if self.symmetry:
+            mo = self.field.diagnostic_point(self.base, mo, cis)
         h1, eri, ecore = self._active_hamiltonian(mo)
         fs, mc = self.base.fcisolver, self.base
         if self.mixed:
@@ -331,6 +347,11 @@ class SolvatedCAS:
         if mo is None:
             raise ValueError('converge the mean field or supply orbitals')
         mo, ci = host(mo), ci0
+        if self.symmetry:
+            self.converged = False
+            self.mc = None
+            self.labels = None
+            mo = self.field.prepare(base, mo, None if ci0 is None else self._wrap(ci0)[1])
         q = self.field.charges(self._guess(mo, ci0))
         diis = lib.diis.DIIS()
         diis.verbose = 0
@@ -344,6 +365,8 @@ class SolvatedCAS:
                 mc.conv_tol_grad = min(mc.conv_tol_grad or 1., self.conv_tol_grad)
                 mc.kernel(mo, ci)
                 mo, ci, inner = host(mc.mo_coeff), mc.ci, bool(mc.converged)
+                if self.symmetry:
+                    mo = self.field.check_orbitals(mc, mo)
                 e_lin = mc.e_states if self.averaged or self.mixed else mc.e_tot
                 e_lin = np.atleast_1d(np.asarray(e_lin, dtype=float))
             else:
@@ -351,6 +374,8 @@ class SolvatedCAS:
                 e_lin, ci = self._ci(ham, mo, self.field, q, ci, solver)
                 if old is not None:
                     e_lin, ci = self._follow(old, e_lin, ci)
+            if self.symmetry:
+                self.labels = self.field.labels(base, self._wrap(ci)[1])
             phi = self.field.potential(self._state_dms(mo, self._wrap(ci)[1]))
             if len(phi) != len(self.weights):
                 raise ValueError('fewer CI roots than requested')
@@ -374,6 +399,15 @@ class SolvatedCAS:
         self.mc = _in_field(base, self.field.operator(q_out))
         self.mc.mo_coeff, self.mc.ci, self.mc.converged = mo, ci, self.converged
         self.mc.mo_energy = mc.mo_energy if self.is_scf else None
+        if self.symmetry:
+            for label, energy in zip(self.labels, e_states):
+                label['energy'] = float(energy)
+            linear = e_vac + (phi-self.field.phi_nuc) @ q_out
+            if self.averaged or self.mixed:
+                self.mc.fcisolver.e_states = linear.tolist()
+                self.mc.e_tot = float(self.weights @ linear)
+            else:
+                self.mc.e_tot = float(linear[0]) if len(linear) == 1 else linear
         return self
 
     def _follow(self, old, e, ci):
@@ -383,6 +417,11 @@ class SolvatedCAS:
         s = np.array([[abs(np.vdot(a, b)) for b in ci] for a in old])
         from scipy.optimize import linear_sum_assignment
         order = linear_sum_assignment(-s)[1]
+        if self.symmetry:
+            norm = np.array([np.linalg.norm(c) for c in old])
+            selected = s[np.arange(len(order)), order] / norm
+            if np.any(selected[self.weights > 0.] <= np.sqrt(.5)+1.e-10):
+                raise ValueError('ambiguous CASCI root tracking in this symmetry block')
         return e[order], [ci[i] for i in order]
 
     # ---------------------------------------------------------- diagnostics
@@ -398,10 +437,14 @@ class SolvatedCAS:
         mo = self.mo_coeff if mo is None else mo
         wrapped, cis = self._wrap(self.ci if ci is None else ci)
         mc, fs = self.base, self.base.fcisolver
+        if self.symmetry:
+            mo = self.field.diagnostic_point(mc, mo, cis)
         phi = self.weights @ self.field.potential(self._state_dms(mo, cis))
         mc = _in_field(mc, self.field.operator(self.field.charges(phi)))
         g_orb = None
         if self.is_scf:
+            if self.symmetry:
+                mc.mo_coeff = mo
             d1, d2 = fs.make_rdm12(wrapped, mc.ncas, mc.nelecas)
             g_orb = 2 * host(mc.gen_g_hop(mo, 1, d1, d2, mc.ao2mo(mo))[0])
         h1, _ = mc.h1e_for_cas(mo)
@@ -481,6 +524,8 @@ class SolvatedCAS:
         relaxes.
         """
         self._check()
+        if self.symmetry:
+            raise NotImplementedError('vertical() requires a calculation without point-group symmetry')
         if np.count_nonzero(self.weights) != 1:
             raise ValueError('vertical() needs a reaction field of one reference state')
         if self.field.eps_optical is not None:

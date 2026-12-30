@@ -195,6 +195,8 @@ register('stability', 'stability',
 register('smartscf', 'smartscf',
          doc='[A03, M1] Orbital BFGS, AH and Newton SCF finalizers '
              'with frozen orbitals, subspace constraints and stability checks')
+register('sgsdft', 'sgsdft',
+         doc='[A09] Orbital XAS, XES and direct or coherent RIXS from HF or KS, including SOMF.')
 register('soc_response', 'soc_response',
          doc='[B03, G07] Spin-forbidden moments, lifetimes and SOC state interaction. '
              'Full two-electron Breit-Pauli response for RHF in vacuum.')
@@ -358,8 +360,8 @@ register('draco', 'draco',
          doc='[C03] Charge-dependent C-PCM, SMD and COSMO cavities, '
              'analytic EEQ and numerical CEH response with optional external data.')
 register('cosmors', 'cosmors',
-         doc='[C01] Neutral single-conformer openCOSMO-RS 24a surfaces, '
-             'activities and solvation free energies on CPU and GPU.')
+         doc='[C01] Neutral openCOSMO-RS 24a surfaces, activities, derivatives, '
+             'conformer equilibria and single-conformer solvation on CPU and GPU.')
 register('moist', 'moist',
          doc='[C02, M3] Continuum SCF energies and gradients, including LPB, '
              'nonlocal electrostatics, SLIC, area-based DPCM and GSOLV.')
@@ -416,7 +418,8 @@ register('cc_lambda', 'ccsd_lambda_gpu',
              '(ccsd_lambda_gpu.kernel; CCSD.solve_lambda)')
 register('adc', 'adc_gpu',
          doc='[P10, G12] ADC(2) EE/IP/EA energies, transition properties and '
-             'densities on the GPU for RHF and UHF (adc_gpu.RADC, adc_gpu.UADC)')
+             'densities on the GPU for RHF and UHF (adc_gpu.RADC, adc_gpu.UADC), '
+             'including optional correlation fitting via density_fit.')
 register('uadc_tracking', 'uadc_tracking',
          doc='[G12, G15] Track UADC(2) roots and complete subspaces across '
              'geometries with spin-resolved AO transition or Dyson overlaps')
@@ -492,7 +495,7 @@ register('chiroptical', 'chiroptical',
              'and phosphorescence with electric and magnetic transition moments.')
 register('asa', 'asa',
          doc='[roadmap G14] Absorption band fitting and joint absorption and resonance '
-             'Raman excitation profile fitting for displaced harmonic oscillators.')
+             'Raman excitation profile fitting with optional GPU quadrature.')
 register('raman_uks', 'raman_uks',
          doc='[O3] Raman activities for UHF/UKS (and RHF/RKS) on the GPU '
              '(raman_uks.eval_raman_intensity)')
@@ -502,6 +505,11 @@ register('nbo', 'nbo',
          doc='[J02] Natural populations, bond orbitals and NLMOs, deletion energies and .47 export.')
 register('ncs', 'ncs',
          doc='[J02] GIAO chemical shielding contributions by natural bond orbital and atom.')
+register('cas_pcm', 'cas_pcm',
+         doc='[H03] Equilibrium CASCI and CASSCF reaction fields with optional point groups.')
+register('magnetizability', 'magnetizability',
+         doc='[I04, I06] Orbital magnetizabilities with vacuum or C-PCM and vacuum '
+             'spin-rotation and rotational g tensors.')
 register('nmr', 'nmr',
          doc='[I05, I07, M3] Shielding tensors, orbital decomposition, '
              'NICS and nuclear spin couplings at the SCF level.')

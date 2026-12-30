@@ -280,7 +280,7 @@ class DipoleTransitions(Transitions):
         return self.contract @ super()._mixed(z, overlap)
 
 
-def blocks(ground, paths, ensemble, kt, states, moments):
+def blocks(ground, paths, ensemble, kt, states, moments, *, batch_scale=1):
     """Batch initial levels and final channels before expanding dipole products."""
     levels, population, _ = ensemble
     limit = 256
@@ -288,6 +288,7 @@ def blocks(ground, paths, ensemble, kt, states, moments):
         # Each vertex reaches up to two neighbours per active mode.
         active = max(np.count_nonzero(d.any(axis=1)) for _, d in moments)
         limit = max(1, min(limit//9, 4096//(1+2*active)**2))
+    limit *= batch_scale
     batch = max(1, limit//len(paths))
     for start in range(0, len(levels), batch):
         sl = slice(start, start+batch)
