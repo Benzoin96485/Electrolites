@@ -102,6 +102,13 @@ the same sign in a different model that excludes intra-subsystem
 doubles. It independently tests the sign at other cutoffs, including
 the all-weak case where there is no CC energy to compare.
 
+Both host and A100 solves were repeated on all 18 inputs for each
+choice of sign. The PP, P1 and pair ranks agree in all 36 comparisons.
+The largest absolute differences in the two auxiliary traces are
+8.31e−14. The CCSD correlation energies differ by at most 2.39e−10 Eh,
+LD by 1.23e−11 Eh and WD by 2.08e−13 Eh. These comparisons test backend
+consistency for each sign separately.
+
 ## Reproduction
 
 Use an empty scratch location for the first command. A complete

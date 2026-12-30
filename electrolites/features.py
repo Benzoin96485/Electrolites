@@ -325,7 +325,8 @@ register('ct_mcpdft', 'ct_mcpdft',
          doc='[H11, M4] Complex-translated MC-PDFT energies and linearized CI energies.')
 register('ct_mcpdft_grad', 'ct_mcpdft_grad',
          doc='[H11, M4] Nuclear gradients, relaxed densities and dipoles of '
-             'isolated ctLDA, ctPBE and ctPBE0 roots on CPU or GPU.')
+             'isolated ctLDA, ctPBE and ctPBE0 roots on CPU or GPU, '
+             'with exact or density-fitted integrals.')
 register('dmrg', 'dmrg',
          doc='[H02, M4] Spin-adapted DMRG-CI and DMRG-SCF, root tracking, '
              'ordinary and transition densities. Requires an optional block2 interpreter.')
@@ -778,7 +779,7 @@ register('dlpno', 'dlpno_ccsd_t',
          doc='[P1x] DLPNO-CCSD(T0)/(T) on the GPU, closed shell (Psi4 1.11 '
              'algorithm) and high-spin open shell (ROHF / QRO), Loose / Normal '
              '/ Tight PNO, optional RHF gross populations, independent singles and NEV doublets, '
-             'multi-level energies via fragments and pair_levels, '
+             'multi-level energies and CCSD gradients via fragments and pair_levels, '
              'and local energy decomposition via led=True '
              '(dlpno_ccsd_t.DLPNO_CCSD_T, mf.DLPNO_CCSD_T)')
 

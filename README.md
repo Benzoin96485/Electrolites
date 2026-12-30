@@ -143,7 +143,8 @@ print(dl.fragment_energies.pairs)  # both pair orders included
 ```
 
 [Analytic fragment gradients](docs/DLPNO_FRAGMENT_GRADIENT.md) are available
-for closed-shell MP2 and CCSD and high-spin ROHF/QRO MP2. Closed-shell
+for closed-shell MP2 and CCSD, high-spin ROHF/QRO MP2 and
+[high-spin ROHF/QRO CCSD](docs/DLPNO_FRAGMENT_UCC.md). Closed-shell
 direct response also partitions the correlation gradient by fragment
 pair. The high-spin total includes the global singles contribution.
 All of these derivatives hold the choice of discrete pair and orbital
@@ -428,7 +429,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [DCD-CAS(2) analytic gradients, relaxed densities and dipoles](docs/M5_DCDCAS_GRADIENTS.md) | `dcdcas_grad.response(mc, root=1)`, `dcdcas_grad.gradient(mc)` [E] | Isolated ground and excited roots, exact or density-fitted CASSCF, state-specific or fixed weights in one spin sector. CPU or GPU response |
 | [DCD-CAS(2)](docs/M5_DCDCAS.md) | `dcdcas` [E] | Energies, SOC, D, g and hyperfine tensors, small active spaces |
 | [Analytic CAS-srDFT nuclear gradients](docs/M4_CAS_SRDFT_GRAD.md) | `sr.nuc_grad_method().kernel()` [E] | srLDA, srPBE and srPBE0, direct or RI. For fixed weights this differentiates the state average. Includes moving quadrature and orbital orthonormality terms |
-| [ct-MC-PDFT gradients, relaxed densities and dipoles](docs/M4_CT_MCPDFT_GRADIENTS.md) | `ct_mcpdft_grad.response(mc)` and `ct_mcpdft_grad.gradient(mc)` [E] | ctLDA, ctPBE and ctPBE0, including individual isolated roots of fixed-weight CASSCF averages. CPU or GPU response |
+| [ct-MC-PDFT gradients, relaxed densities and dipoles](docs/M4_CT_MCPDFT_GRADIENTS.md) | `ct_mcpdft_grad.response(mc)` and `ct_mcpdft_grad.gradient(mc)` [E] | ctLDA, ctPBE and ctPBE0, including individual isolated roots of fixed-weight CASSCF averages. Exact integrals or a [consistent Coulomb fit](docs/M4_CT_MCPDFT_DF.md) on CPU or GPU |
 | [CAS-srDFT and ct-MC-PDFT](docs/M4_CAS_SRDFT.md) | `cas_srdft, ct_mcpdft` [E] | State-specific and state-averaged energies |
 | [NEVPT2 densities](docs/M4_NEVPT2_DENSITY.md) | `nevpt2_density` [E] | Unrelaxed FIC and SC densities and natural orbitals |
 | [Ab initio ligand field](docs/M4_AILFT.md) | `ailft` [E] | One d or f shell, CASSCF and NEVPT2 |
