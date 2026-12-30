@@ -5,6 +5,7 @@
 """
 import argparse
 import json
+from pathlib import Path
 
 import numpy as np
 import scipy.linalg as la
@@ -151,13 +152,42 @@ def check(label, *, gpu=False, field=False, step=.001, directional=False):
                 fine=base._max(fine-exact), **spin)
 
 
+def oh_rotation():
+    """Test an observed degeneracy without fitting an arbitrary 3D rotation."""
+    raw = json.loads(Path(__file__).with_name('data').joinpath(
+        'x2c_mean_field_oh.json').read_text())
+    d = np.array(raw['axis'])
+    d /= np.linalg.norm(d)
+    rows = raw['data']
+    a, b, af, bf = (np.array(row['hfc']) for row in rows)
+    frames, eigs = [], []
+    for t in (a, b):
+        e, v = np.linalg.eigh(.5*(t+t.T))
+        eigs.append(e)
+        x = v[:, -1].copy()
+        x -= d*(d@x)
+        x /= np.linalg.norm(x)
+        # Each eigenaxis is unoriented. Use the representative above 90°.
+        if frames and frames[0][:, 0]@x > 0.:
+            x = -x
+        frames.append(np.column_stack([x, np.cross(d, x), d]))
+    r = frames[0] @ frames[1].T
+    return dict(angle_deg=float(np.rad2deg(np.arccos(np.clip((np.trace(r)-1)/2, -1., 1.)))),
+                rotation=r.tolist(), axis_error=base._max(r@d-d),
+                eigenvalues=eigs[0].tolist(), principal_error=base._max(eigs[0]-eigs[1]),
+                raw=base._max(a-b), rotated=base._max(r.T@a@r-b), field=base._max(af-bf),
+                energy=abs(rows[0]['energy']-rows[1]['energy']))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--label', choices=['cluster', 'lih', 'water', 'oh', 'nh2', 'ph2'])
-    for key in ('gpu', 'field', 'directional'):
+    for key in ('gpu', 'field', 'directional', 'oh-rotation'):
         parser.add_argument('--'+key, action='store_true')
     args = parser.parse_args()
-    if args.label:
+    if args.oh_rotation:
+        print(json.dumps(oh_rotation(), allow_nan=False))
+    elif args.label:
         info = check(args.label, gpu=args.gpu, field=args.field, directional=args.directional)
         print(json.dumps(info, allow_nan=False), flush=True)
         if max(info[k] for k in ('error', 'force', 'torque', 'projection')) > 1.e-6:

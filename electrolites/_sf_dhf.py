@@ -94,11 +94,37 @@ class Extrapolator:
         return .5*(out+out.swapaxes(-1, -2))
 
 
+def eigenpairs(f):
+    """Resolve the electronic manifold in the presence of a large rest energy.
+
+    Separate two-dimensional eigensolves avoid a device batched Jacobi
+    orthogonality floor. Correct the Rayleigh residual across well-separated
+    levels to recover digits lost to the scale of the negative continuum.
+    Skip rotations inside numerical degeneracies.
+    """
+    xp = array_module(f)
+    pairs = [xp.linalg.eigh(a) for a in f]
+    e, u = (xp.stack(x) for x in zip(*pairs, strict=True))
+    eye = xp.eye(f.shape[-1])
+
+    def orth(c):
+        return c @ (1.5*eye-.5*(c.swapaxes(1, 2) @ c))
+
+    u = orth(u)
+    off = u.swapaxes(1, 2) @ (f @ u)
+    gap = e[:, None, :] - e[:, :, None]
+    # Avoid using perturbation theory inside an unresolved eigenspace.
+    sep = xp.abs(gap) > xp.maximum(1.e-6, 1.e5*xp.abs(off))
+    rot = xp.where(sep, off/xp.where(sep, gap, 1.), 0.)
+    u = orth(u + u @ rot)
+    return xp.sum(u*(f @ u), axis=1), u
+
+
 def positive(f, c):
     """Require n electron and n positron solutions on either side of -c²."""
     xp = array_module(f)
     n = f.shape[-1]//2
-    e, p = xp.linalg.eigh(f)
+    e, p = eigenpairs(f)
     if not (float(xp.max(e[:, n-1])) < -c*c < float(xp.min(e[:, n]))):
         raise ValueError('the positive and negative RKB spectra are not separated at -c^2')
     return e[:, n:], p[:, :, n:], e[:, :n]
