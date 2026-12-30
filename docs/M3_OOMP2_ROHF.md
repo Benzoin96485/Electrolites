@@ -224,9 +224,16 @@ and include the core response. The nuclear values are in Eh/bohr.
 
 | Reference treatment | Count | Nuclear | Dipole (a.u.) | AO probe | Net force |
 |---|---:|---:|---:|---:|---:|
-| Fixed ROHF | 63 | 4.66e−9 | 2.31e−8 | 1.59e−8 | 1.83e−14 |
-| Optimized spatial orbitals | 110 | 2.68e−10 | 8.34e−10 | 2.26e−9 | 5.39e−14 |
+| Fixed ROHF | 63 | 3.72e−11 | 1.68e−10 | 4.49e−9 | 1.83e−14 |
+| Optimized spatial orbitals | 110 | 2.66e−10 | 8.37e−10 | 2.32e−9 | 4.30e−14 |
 
+The displaced SCF starts at the reference density, passed positionally
+to `run`. A PySCF 2.13.0 call with `run(dm0=dm)` silently left this
+density unused. Fixed-orbital PT2 can retain first-order errors from
+incomplete ROHF convergence. With the initial density actually used,
+the largest fixed-orbital dipole error before tightening the stationarity
+equations was 1.86e−7 a.u. Refining every fixed-orbital determinant
+reduced this to 1.68e−10. Both runs use the same PT2 expressions.
 
 For the random one-body perturbation of triplet O₂ we polish ROHF and
 reduce the step. In the frozen, fitted, fixed-orbital case the slope

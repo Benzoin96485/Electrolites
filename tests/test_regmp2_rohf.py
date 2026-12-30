@@ -27,7 +27,7 @@ def reference(mol, fit=False, dm=None, field=None):
         mf.get_hcore = lambda *args: h
     weak = mol.spin == 2 and mol.nelectron == 16 and field is not None
     mf.direct_scf_tol = 1.e-15
-    mf.run(dm0=dm, conv_tol=1.e-12, conv_tol_grad=1.e-11 if weak else 1.e-9, max_cycle=80)
+    mf.run(dm, conv_tol=1.e-12, conv_tol_grad=1.e-11 if weak else 1.e-9, max_cycle=80)
     if not mf.converged:
         # On a perturbed O2 root DIIS may plateau near 2e-9. Finish the
         # ROHF stationarity equations with an independent matrix-free
@@ -214,3 +214,20 @@ def test_native_spin_components():
             assert spread[0] > 2.e-4
     for tag in ('nh2-0', 'nh2-1', 'o2-0', 'o2-1', 'h3-0'):
         assert data[tag+'-bare-0']['singles'] == data[tag+'-kappa-0.0001']['singles']
+
+def test_displaced_scf_uses_reference_density(monkeypatch):
+    from benchmarks.oomp2_rohf_response import reference as displaced
+    mol = molecule(TRI)
+    d = reference(mol).make_rdm1()
+    seen = []
+    kernel = scf.rohf.ROHF.kernel
+
+    def trace(self, *args, **kwargs):
+        seen.append(args[0] if args else kwargs.get('dm0'))
+        return kernel(self, *args, **kwargs)
+
+    monkeypatch.setattr(scf.rohf.ROHF, 'kernel', trace)
+    for start in (reference, displaced):
+        seen.clear()
+        start(mol, dm=d)
+        assert seen[0] is d
