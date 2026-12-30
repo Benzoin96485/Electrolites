@@ -142,6 +142,9 @@ def solve(job, xp):
         from ._ucim_pno_cc import amplitudes
         from .ucim import _integrals, _pairs
         projected = np.zeros_like(p)
+        do_t = job.method == 'pno-uccsd(t)'
+        if do_t:
+            trip = np.zeros((len(p), 4))
         if mp.pair:
             # The MP2 residual buffers and its three-center transform do
             # not enter CC. Only its PNO frames and amplitudes are needed.
@@ -151,6 +154,13 @@ def solve(job, xp):
             projected = _pairs(xp, job, ov, t1, t2)
             if not np.isclose(projected.sum(), e, atol=1.e-11, rtol=1.e-10):
                 raise RuntimeError('projected UCCSD pairs do not reconstruct the cluster energy')
+            if do_t:
+                # The projected amplitudes have been expanded into the
+                # quasi-canonical cluster frame. No additional TNO cut.
+                from ._ucim_cc import triples
+                trip = triples(job, xp, b, t1, t2)
+        if do_t:
+            out.update(t=trip[pick].sum(axis=1), triples=trip[pick])
         del ledger.components['iterated']
         ledger.components['projected_ccsd'] = projected
         p = sum(ledger.components.values())

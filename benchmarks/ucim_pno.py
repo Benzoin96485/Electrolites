@@ -13,7 +13,7 @@ from .ucim_dlpno_orca import WATER
 from electrolites.dlpno_ump2 import exact_options
 from electrolites.ucim import UCIM
 
-METHODS = {'dlpno-ump2': 'ump2', 'pno-uccsd': 'uccsd'}
+METHODS = {'dlpno-ump2': 'ump2', 'pno-uccsd': 'uccsd', 'pno-uccsd(t)': 'uccsd(t)'}
 TIGHT = dict(E_CONVERGENCE=1e-12, R_CONVERGENCE=1e-10, MAXITER=150)
 CHAIN = 'He 0 .2 0; H 1.35 0 .1; He 3.04 -.3 0; He 4.55 0 .2'
 QUARTET = 'H 0 0 0; H 0 0 1.3; H .5 0 2.3'
@@ -37,6 +37,8 @@ def _run(mf, method, kw, pno=None):
 
 def _row(r):
     out = dict(corr=r.e_corr, spin=r.by_spin, parts=r.parts, clusters=len(r.clusters))
+    if 't' in r.parts:
+        out['triples'] = r.t_by_spin
     if r.local_clusters is not None:
         ledgers = r.local_clusters
         out.update(components={k: float(a.sum()) for k, a in r.pair_components.items()},
@@ -83,6 +85,8 @@ def run(method, gpu):
             _, r = _run(mf, method, kw, opts)
             row = out[key] = _row(r)
             row['max_pair_delta'] = float(abs(r.pairs-ref.pairs).max())
+            if 't' in r.parts:
+                row['max_triple_delta'] = float(abs(r.triples-ref.triples).max())
             if gpu:
                 _, g = _run(mf.to_gpu(), method, kw, opts)
                 row['gpu_corr'] = g.e_corr

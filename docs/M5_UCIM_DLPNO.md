@@ -189,6 +189,24 @@ default 5.5 parameter the following limits apply to these specific inputs.
 * RHF water DLPNO-CCSD(T) with CIM succeeds, within $9.32\times10^{-9}$ Eh
   of the corresponding non-CIM energy. This is an availability control.
 
+The successful non-CIM open-shell **CC** calculations explicitly report
+that quasi-restricted orbitals are reread for the calculation.
+The archive stores the original UHF energy (`scf`), the actual CC
+reference energy (`cc_reference`), the printed solver correction (`corr`),
+and the final total minus the original SCF energy (`delta_scf`).
+The two differences must be kept separate.
+
+| Native DLPNO-CCSD(T) | UHF SCF, Eh | QRO reference, Eh | Solver correlation, Eh | Final minus SCF, Eh |
+|---|---:|---:|---:|---:|
+| NH₂ | −55.567074044 | −55.562807443 | −0.169477579 | −0.165210978 |
+| CH₂ | −38.925466973 | −38.920519696 | −0.120619841 | −0.115672563 |
+
+The changes of reference alone are +4.267 and +4.947 mEh. Neither
+correction serves as a numerical target for a true UHF pair projection.
+For the one-subsystem RHF CIM calculation ORCA prints a zero subsystem
+reference. The collector retains that solver's `subsystem_corr` separately
+and uses the difference of molecular total energies for `corr`.
+
 For NH₂ and CH₂ compare the one-cluster UCIM energies to ORCA UHF
 DLPNO-MP2 **without CIM**. The absolute differences are $2.65\times10^{-8}$
 and $5.70\times10^{-10}$ Eh. The local shifts from each program's own
@@ -380,3 +398,104 @@ Additional tests cover a restricted closed-shell limit, unequal frozen
 counts, swapping spin labels with signed LMO permutations, separated
 inner and outer dipoles, all pairs screened, a worker process and false
 DIIS success flags. No unconverged iterate is used as a comparison energy.
+
+## Quasi-canonical (T) from projected amplitudes
+
+`pno-uccsd(t)` adds an unrestricted perturbative triples term **after**
+the same projected CCSD iteration. This is a dense, full-virtual-space
+cluster correction. It uses neither triples natural orbitals (TNOs) nor
+the shared-spatial-orbital T0 and iterative T1 algorithms. There is no
+`common_diagonal` choice or claim of linear scaling. Both occupied Fock
+matrices are diagonalized in their own active spaces and the two virtual
+blocks remain independent, including different dimensions.
+
+```python
+t = UCIM(mf, "pno-uccsd(t)", dlpno_options={"T_CUT_PNO": 1e-6}, **common)
+t.conv_tol, t.conv_tol_normt, t.max_cycle = 1e-11, 1e-9, 100
+result = t.kernel()
+print(result.parts["t"], result.t_by_spin, result.triples)
+print(result.e_corr, result.e_ss + result.e_os + result.triples.sum())
+```
+
+Use the complete singles and expanded doubles in the
+[quasi-canonical spin-orbital contraction](M5_UCIM.md#cluster-uccsd-and-perturbative-triples).
+The occupied label $h$ of each central LMO receives
+$$
+ E^{(T)}_h=\frac1{36}\sum_{jkabc}
+   \left(\sum_i U_{hi} W_{ijk}^{abc}/D_{ijk}^{abc}\right)
+   \left(\sum_p U_{hp}(W+V)_{pjk}^{abc}\right).
+$$
+Here $W$ uses the projected doubles, $V$ the full singles and $D$ the
+quasi-canonical denominator. The RI factors have the same complete
+auxiliary metric as CCSD. There is no new canonical CCSD solve.
+Only spin-allowed virtual sectors enter the division. Orthogonality
+recovers conventional (T) evaluated **at these amplitudes** when all
+$h$ in a cluster are summed. The method follows the stationary HF
+limit of [Watts, Gauss and Bartlett](https://doi.org/10.1063/1.464480).
+The particular choice to feed the pair-projected amplitudes into this
+expression and select the central rows is an Electrolites extension.
+
+The four columns of `triples` count 0, 1, 2 and 3 beta holes.
+The reported `t_by_spin` totals are `aaa`, `aab`, `abb` and `bbb`.
+No (T) contribution is assigned to an unordered pair or included in
+environmental averaging. MP2 corrections occur once in the pair ledger,
+never in either triples numerator. A cluster with no retained pair has
+zero connected amplitudes. A cluster with fewer than three spin-allowed
+particle-hole substitutions has zero triples. Dense triples intermediates
+are subject to the [same workspace checks](M5_UCIM.md#cluster-uccsd-and-perturbative-triples)
+as for canonical clusters.
+
+### Checks on (T)
+
+```sh
+python -m pytest -q tests/test_ucim_pno_triples.py
+python -m benchmarks.ucim_pno --method 'pno-uccsd(t)' --gpu --json triples.json
+```
+
+For distorted NH₂/6-31G with `T_CUT_PNO=1e-5` and complete PAOs, construct
+all spin-orbital integrals independently from PySCF AO RI factors.
+A direct six-index contraction and PySCF UCCSD(T) at the **projected**
+amplitudes both gave −0.000856755798 Eh. Contributions in µEh were
+−6.68706 (aaa), −511.37410 (aab), −336.63538 (abb) and −2.05926 (bbb).
+The streamed contraction agreed with the six-index result within
+$3\times10^{-20}$ Eh per entry in a host calculation. Using converged
+canonical CCSD amplitudes instead changed the correction by 55.767 µEh.
+This is a sensitive check that the projected amplitudes reach the
+triples routine. Simultaneously swapping the spin labels and reversing
+each LMO list must reverse both the row and column order.
+
+The [archived (T) controls](../benchmarks/data/ucim_pno_triples.json)
+reuse all seven molecular and graph choices above. The first three
+numeric columns are just (T) and the last includes projected CCSD and
+the applicable pair corrections.
+
+| Cluster test | Canonical RI (T), Eh | Normal UMP2 spaces, Eh | Cut $10^{-5}$ (T), Eh | Cut total correlation, Eh |
+|---|---:|---:|---:|---:|
+| NH₂ | −0.002607099925 | −0.002580585514 | −0.002401946757 | −0.164135841509 |
+| CH₂ | −0.001804839597 | −0.001791891658 | −0.001681515846 | −0.114754563548 |
+| H₂O | −0.003024298933 | −0.003004620963 | −0.002874338397 | −0.213148332173 |
+| H₃ quartet | −0.000000010860 | −0.000000010287 | −0.000000010287 | −0.000236714241 |
+| Chain, distance | −0.000018707306 | −0.000018553997 | −0.000016112413 | −0.044912405808 |
+| Chain, DOI | −0.000018766402 | −0.000018611371 | −0.000016151034 | −0.044905475024 |
+| Chain, two tails | −0.000018707306 | −0.000018553997 | −0.000004476618 | −0.044154910565 |
+
+Complete PNOs reproduced the canonical RI-UCIM (T) term within
+$7.52\times10^{-13}$ Eh and each spin-resolved central entry within
+$1.18\times10^{-13}$ Eh. The maximum absolute host–A100 deviation in
+any reported pair component, central triples entry or total correlation
+energy was $3.56\times10^{-14}$ Eh across all 21 settings. The H₃ quartet
+has only aaa triples. The chain with strong screening still has mixed-spin
+triples from its retained amplitudes. Merging identical domains preserves
+the central shares and adding (T) leaves the entire pair ledger unchanged.
+
+One further check holds the selected projectors fixed and replaces each
+RI factor by $\sqrt{\lambda} B$. Set singles to zero and the pair trial
+amplitudes to $\lambda q_{\rm MP2}$. Then $R/\lambda$ is a quadratic
+polynomial in $\lambda$. Extracting its constant term from evaluations
+at $1,1/2,1/4$ checks that the first-order CC equations coincide with
+the coupled MP2 equations in these spaces. The largest coefficient must
+be below $10^{-9}$. At the same trial vector the retained pair energy
+scales as $\lambda^2$ and each (T) share as $\lambda^4$. The test uses
+the same finite cutoffs throughout. These polynomial identities concern
+the frozen projectors and trial amplitudes, not the fully iterated
+energy at arbitrary interaction strength.

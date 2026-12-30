@@ -49,8 +49,28 @@ def parse(path, inp, row):
         if abs(rec['corr']-sum(rec['iterated'].values())-sum(rec['trunc'].values())) > 1e-10:
             raise ValueError(f'unaccounted MP2 component in {path}')
     else:
-        rec['t'] = float(re.search(r'^Triples Correction \(T\)\s+\.{3}\s+([+-]?\d+\.\d+)',
-                                   text, re.M)[1])
+        def energy(label):
+            values = re.findall('^'+re.escape(label)+r'\s+\.{3}\s+([+-]?\d+\.\d+)', text, re.M)
+            if len(values) != 1:
+                raise ValueError(f'expected one {label} in {path}')
+            return float(values[0])
+
+        rec['t'] = energy('Triples Correction (T)')
+        if row['cim']:
+            # For the one-subsystem RHF control the subsystem's reference
+            # is printed as zero. Retain the molecular final-minus-SCF value.
+            rec['subsystem_corr'] = energy('Final correlation energy')
+        else:
+            # ORCA's unrestricted DLPNO-CC driver may switch to QROs.
+            # The final total minus the original SCF is then not E(corr).
+            rec['delta_scf'] = rec['corr']
+            rec['qro'] = 'Re-Reading QRO orbitals for the actual calculation' in text
+            rec['cc_reference'] = energy('Reference energy')
+            rec['ccsd'] = energy('E(CORR)(corrected)')
+            rec['corr'] = energy('Final correlation energy')
+            if (abs(rec['final']-rec['cc_reference']-rec['corr']) > 2.e-9
+                    or abs(rec['ccsd']+rec['t']-rec['corr']) > 2.e-9):
+                raise ValueError(f'unaccounted CC component in {path}')
     return rec
 
 
