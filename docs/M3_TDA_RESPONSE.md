@@ -64,6 +64,10 @@ eight-root example above agrees with a complete diagonalization.
   electric directions with nuclear displacements. It includes explicit
   field-integral derivatives and returns the total atomic polar tensor,
   a Cartesian Hessian and harmonic IR intensities.
+* [First hyperpolarizability and Raman](M3_TDA_RAMAN.md) add third
+  derivatives on this state. CIS uses analytic field derivatives.
+  RKS uses a fourth-order external-field difference of analytic
+  second derivatives, with explicit tracking of the electronic state.
 * Results are host arrays on both backends. `min_gap`, `root_tol`,
   `block_size`, `max_memory` in decimal MB, the response residuals and
   dense occupied–virtual workspace have the meanings in

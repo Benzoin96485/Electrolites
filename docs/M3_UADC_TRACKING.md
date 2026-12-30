@@ -4,6 +4,7 @@
 roots in a single assignment. With `subspace=True` it follows a whole
 manifold through splitting and recombination. Both modes compare signed
 spin-resolved transition moments in the actual two-geometry AO metric.
+For spin-adapted RHF references use [RADCTracker](M3_RADC_CHARGED.md).
 
 | Reference and solver | EE | IP | EA | CVS-IP | CVS-EE |
 |---|---|---|---|---|---|

@@ -159,6 +159,7 @@ drivers = {
     'atomic_response': 'analyze', 'scalar_rel': 'scaled_zora', 'adc': 'UADC',
     'uadc_population': 'solve', 'uadc_cvs': 'CVSIP', 'uadc_xas': 'CVSEE',
     'radc_cvs': 'CVSIP', 'uadc_tracking': 'UADCTracker',
+    'adc_tracking': 'RADCTracker', 'adc_population': 'solve',
     'ueom_sf_spin': 'kernel',
     'dfueom': 'EOMEESpinFlip', 'ueom_sf_density': 'kernel', 'ueom_sf_relaxed': 'solve',
     'ueom_sf_tracking': 'SFTracker', 'ueom_sf_grad': 'kernel', 'ueom_sf_scanner': 'Scanner',

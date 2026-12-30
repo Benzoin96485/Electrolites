@@ -127,8 +127,9 @@ extra root. A gap at the cut of at most $10^{-8}$ hartree sets
 until the group is complete. The guard root is excluded from the
 returned arrays and spectrum. [State analysis](M3_EOM_POPULATION.md)
 requires an isolated EE root and full moments. Use
-`adc_population.solve` for these fixed-orbital densities. The raw
-PySCF density methods and ionized-state densities are unsupported.
+`adc_population.solve` for these fixed-orbital densities and for
+[ionized doublets or complete charged groups](M3_RADC_CHARGED.md).
+The raw PySCF density methods are unsupported on this GPU solver.
 
 ## Physical spin coordinates
 

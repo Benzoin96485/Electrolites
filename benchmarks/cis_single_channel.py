@@ -222,9 +222,8 @@ def matrix(data, key):
     return h.reshape(int(np.sqrt(h.size)), -1)
 
 
-def electrolites(z, alpha, r, gpu=False):
+def reference(z, alpha, r, gpu=False):
     from pyscf import gto, scf
-    from electrolites import tda_hessian
 
     left = 'He1' if z == 2 else 'H1'
     mol = gto.M(atom=[(left, (0, 0, 0)), ('H2', (0, 0, r))], unit='Bohr',
@@ -236,11 +235,14 @@ def electrolites(z, alpha, r, gpu=False):
     mf.run(conv_tol=1.e-14, conv_tol_grad=1.e-11, max_cycle=150)
     if not mf.converged or mol.nao != 2:
         raise RuntimeError('Expected two basis functions and a converged reference')
-    out = {}
     for state in ('singlet', 'triplet'):
         td = mf.TDA().set(nstates=1, singlet=(state == 'singlet'), conv_tol=1.e-11).run()
-        out[state] = tda_hessian.analyze(td)
-    return out
+        yield state, td
+
+
+def electrolites(z, alpha, r, gpu=False):
+    from electrolites import tda_hessian
+    return {spin: tda_hessian.analyze(td) for spin, td in reference(z, alpha, r, gpu)}
 
 
 def exact_matrix(r, values):
