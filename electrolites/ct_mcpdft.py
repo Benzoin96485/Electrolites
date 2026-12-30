@@ -272,14 +272,15 @@ def _grids(mc, grids):
 
 
 def on_top_xc(mc, mo, dm1, dm2, grids, functional, complex_translation=True, mu=0,
-              correlation='VWN5', scale_x=1., potential=False):
+              correlation='VWN5', scale_x=1., potential=False, *, gpu=None):
     """Integrals of a translated functional for active density matrices.
 
     Returns ``(e_x, e_c, electrons, electrons at R > 1)``, ``e_x`` unscaled.
     With ``potential`` also the derivatives of ``scale_x e_x + e_c`` in the
     active space: ``u[t, u]`` with respect to dm1 and ``w[t, u, v, w]`` with
     respect to dm2/2, for a fixed core."""
-    gpu, ncas = _is_gpu(mc), mc.ncas
+    gpu = _is_gpu(mc) if gpu is None else gpu
+    ncas = mc.ncas
     if gpu:
         import cupy as xp
     else:
@@ -380,7 +381,8 @@ def _checked(mc, functional, hybrid):
     return cplx, xc, hyb
 
 
-def energy(mc, functional='ctPBE', state=0, grids=None, hybrid='mcscf'):
+def energy(mc, functional='ctPBE', state=0, grids=None, hybrid='mcscf', *,
+           density_fit=None, device=None):
     """MC-PDFT energy of one state of a converged CASCI/CASSCF.
 
     Returns ``e_tot``, ``e_classical`` (nuclear, one-electron and Hartree),
@@ -390,11 +392,39 @@ def energy(mc, functional='ctPBE', state=0, grids=None, hybrid='mcscf'):
     ``hybrid='exchange'`` only 25 % of e_x is replaced, by the exchange energy
     ``e_x_exact`` of the alpha and beta density matrices, and with 'spinfree' by
     -1/4 Tr D K[D] of the total one (Helmich-Paris et al., and ORCA).
+
+    With a host DF-CASSCF reference, density_fit=mc.with_df contracts
+    occupied-space factors for every Coulomb and exchange term. The
+    optional device='gpu' evaluates these and the on-top grid on CUDA.
+    By default follow the reference solver and its integral backend.
     """
     cplx, xc, hyb = _checked(mc, functional, hybrid)
+    if device not in (None, 'cpu', 'gpu'):
+        raise ValueError("device must be 'cpu' or 'gpu'")
+    gpu = _is_gpu(mc) if device is None else device == 'gpu'
     dm1s, dm2 = _state(mc, state)
     dm1 = dm1s[0] + dm1s[1]
-    mol, mo = mc.mol, host(mc.mo_coeff)
+    mo = host(mc.mo_coeff)
+    exchange = hybrid if hyb and hybrid != 'mcscf' else None
+    if density_fit is not None:
+        from ._ct_fit import terms
+        e_cl, e_wf, ex = terms(mc, density_fit, dm1s, dm2, exchange, gpu)
+    else:
+        e_cl, e_wf, ex = _state_terms(mc, mo, dm1s, dm2, exchange)
+    e_x, e_c, nelec, ncplx = on_top_xc(mc, mo, dm1, dm2, _grids(mc, grids), xc, cplx, gpu=gpu)
+    e = (1 - hyb) * (e_cl + e_x + e_c) + hyb * e_wf
+    out = {}
+    if exchange:
+        out['e_x_exact'] = ex
+        e = e_cl + (1 - hyb) * e_x + hyb * ex + e_c
+    return {**out, 'e_tot': float(e), 'e_classical': e_cl, 'e_x': float(e_x), 'e_c': float(e_c),
+            'e_mcscf': e_wf, 'fraction_complex': float(ncplx / nelec)}
+
+
+def _state_terms(mc, mo, dm1s, dm2, exchange):
+    """Use the integral backend of the CASCI or CASSCF reference."""
+    mol = mc.mol
+    dm1 = dm1s[0] + dm1s[1]
     nocc = mc.ncore + mc.ncas
     core, act = mo[:, :mc.ncore], mo[:, mc.ncore:nocc]
     spins = np.array([core @ core.T + act @ d @ act.T for d in dm1s])
@@ -406,16 +436,12 @@ def energy(mc, functional='ctPBE', state=0, grids=None, hybrid='mcscf'):
     eri = ao2mo.restore(1, host(mc.get_h2cas(mo)), mc.ncas)
     e_wf = float(e_core + np.sum(host(h1) * dm1) + .5 * np.sum(eri * dm2))
 
-    e_x, e_c, nelec, ncplx = on_top_xc(mc, mo, dm1, dm2, _grids(mc, grids), xc, cplx)
-    e = (1 - hyb) * (e_cl + e_x + e_c) + hyb * e_wf
-    out = {}
-    if hyb and hybrid != 'mcscf':
-        d = spins if hybrid == 'exchange' else np.array([dm, dm]) / 2
+    ex = 0.
+    if exchange:
+        d = spins if exchange == 'exchange' else np.array([dm, dm]) / 2
         vk = host(mc.get_jk(mol, d, with_j=False)[1])
-        out['e_x_exact'] = -.5 * float(np.sum(vk * d))
-        e = e_cl + (1 - hyb) * e_x + hyb * out['e_x_exact'] + e_c
-    return {**out, 'e_tot': float(e), 'e_classical': e_cl, 'e_x': float(e_x), 'e_c': float(e_c),
-            'e_mcscf': e_wf, 'fraction_complex': float(ncplx / nelec)}
+        ex = -.5 * float(np.sum(vk * d))
+    return e_cl, e_wf, ex
 
 
 def ci_energies(mc, functional='ctPBE', grids=None, hybrid='mcscf'):

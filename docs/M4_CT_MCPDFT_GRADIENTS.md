@@ -460,9 +460,10 @@ NH₂ CAS(5,5)/cc-pVDZ. The level 1 direct CPU–A100 comparisons gave
 $1.05\times10^{-14}$ and $2.45\times10^{-15}$ Eh/bohr respectively.
 
 - Use real restricted molecular CASSCF with a complete MO basis and
-  conventional all-electron integrals. The reference must be converged
+  conventional all-electron integrals or a [common Coulomb fit](M4_CT_MCPDFT_DF.md)
+  supplied as `density_fit=mc.with_df`. The reference must be converged
   without frozen orbitals, symmetry constraints on orbital rotations,
-  ECP, solvent, X2C or density fitting. Use a single spin sector
+  ECP, solvent or X2C. Use a single spin sector
   $S=M_S\geq0$. Mixing CI solvers or spin sectors is unsupported.
   Complex translation concerns the effective spin densities only.
 - The differentiated quantity is one post-CASSCF state energy. CASCI,

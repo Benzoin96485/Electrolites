@@ -1,0 +1,53 @@
+{
+  "version": "7.0.0",
+  "probes": {
+    "ctLDA": {
+      "deck": "! TRAH RIJK def2/JK 6-31G VeryTightSCF ctLDA NoFrozenCore Bohrs RefGrid\n%basis\n AuxC \"def2/JK\"\nend\n%casscf\n TrafoStep RI\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.400000000\n*\n",
+      "error": "CASDFT not yet available with RIJK integral approximation!"
+    },
+    "ctPBE": {
+      "deck": "! TRAH RIJK def2/JK 6-31G VeryTightSCF ctPBE NoFrozenCore Bohrs RefGrid\n%basis\n AuxC \"def2/JK\"\nend\n%casscf\n TrafoStep RI\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.400000000\n*\n",
+      "error": "CASDFT not yet available with RIJK integral approximation!"
+    },
+    "ctPBE0": {
+      "deck": "! TRAH RIJK def2/JK 6-31G VeryTightSCF ctPBE0 NoFrozenCore Bohrs RefGrid\n%basis\n AuxC \"def2/JK\"\nend\n%casscf\n TrafoStep RI\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.400000000\n*\n",
+      "error": "CASDFT not yet available with RIJK integral approximation!"
+    },
+    "ctPBE-exact": {
+      "deck": "! TRAH NoRI 6-31G VeryTightSCF ctPBE NoFrozenCore Bohrs RefGrid\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.400000000\n*\n",
+      "final": -7.907830170814,
+      "orbital_norm": 2.605922e-12,
+      "roots": [
+        -8.0099334414,
+        -7.9334014401
+      ]
+    },
+    "ctPBE-ri": {
+      "deck": "! TRAH NoRI 6-31G VeryTightSCF ctPBE NoFrozenCore Bohrs RefGrid\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%casscf\n TrafoStep RI\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.400000000\n*\n",
+      "final": -7.907845952443,
+      "orbital_norm": 2.621901e-12,
+      "roots": [
+        -8.0099894352,
+        -7.9334373462
+      ]
+    },
+    "ctPBE-riJ": {
+      "deck": "! TRAH RIJONX 6-31G VeryTightSCF ctPBE NoFrozenCore Bohrs RefGrid\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%casscf\n TrafoStep RI\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.400000000\n*\n",
+      "final": -7.907849999491,
+      "orbital_norm": 2.622738e-12,
+      "roots": [
+        -8.0099935866,
+        -7.9334417371
+      ]
+    },
+    "ctPBE-cos": {
+      "deck": "! TRAH RIJCOSX 6-31G VeryTightSCF ctPBE NoFrozenCore Bohrs RefGrid\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%casscf\n TrafoStep RI\n nel 2\n norb 2\n mult 1\n nroots 2\n maxiter 300\n ETol 1e-18\n GTol 1e-9\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 4.400000000\n*\n",
+      "final": -7.907850063022,
+      "orbital_norm": 2.621146e-12,
+      "roots": [
+        -8.0099935855,
+        -7.9334417342
+      ]
+    }
+  }
+}

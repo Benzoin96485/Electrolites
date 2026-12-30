@@ -146,7 +146,7 @@ class Response(casscf.Response):
         return super().gradient(atoms) + host(extra)[list(atoms)]
 
 
-def _check_space(mc, max_det, block_size):
+def _check_space(mc, max_det, block_size, density_fit=None):
     if not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1:
         raise ValueError('block_size must be a positive integer')
     n, a = mc.mol.nao, mc.ncas
@@ -156,6 +156,9 @@ def _check_space(mc, max_det, block_size):
     nr = len(mc.ci) if isinstance(mc.ci, (list, tuple)) else 1
     fixed = 14*n**4 + 12*d**2 + nr*d*(2*a**4 + 2*n*n)
     estimate = 8.e-6 * (fixed + block_size*(40*n + 8*a*a + 128))
+    if density_fit is not None:
+        from ._dcdcas_df import extra_mb
+        estimate += extra_mb(mc)
     if estimate > mc.max_memory:
         raise MemoryError(f'ct-MC-PDFT gradient estimate {estimate:.1f} MB exceeds max_memory')
     return estimate
@@ -163,25 +166,36 @@ def _check_space(mc, max_det, block_size):
 
 def response(mc, functional='ctPBE', state=0, grids=None, hybrid='mcscf', *,
              device='cpu', max_det=400, block_size=8192, gap_tol=1.e-6,
-             stationarity_tol=1.e-6, curvature_tol=1.e-8):
+             stationarity_tol=1.e-6, curvature_tol=1.e-8, density_fit=None):
     """Relaxed derivative of a ct-MC-PDFT energy after restricted CASSCF.
 
     The input state index follows mc.ci. The target must be isolated
     within spin S=M_S. Grids use the PySCF atom-centered configuration
     (default level 4). ctPBE0 uses the same hybrid conventions as
     ct_mcpdft.energy. A CUDA request uses GPU4PySCF and CuPy.
+
+    Supply density_fit=mc.with_df for the same density fit in the
+    stationary equations and the target, including metric response.
     """
-    xp = casscf._check(mc, device, 0, 0, max_det, gap_tol, stationarity_tol, curvature_tol)
+    xp = casscf._check(mc, device, 0, 0, max_det, gap_tol, stationarity_tol, curvature_tol,
+                       density_fit)
     cplx, xc, hyb = ct_mcpdft._checked(mc, functional, hybrid)
     if not cplx:
         raise NotImplementedError('the analytic derivative requires ctLDA, ctPBE or ctPBE0')
-    estimate = _check_space(mc, max_det, block_size)
+    estimate = _check_space(mc, max_det, block_size, density_fit)
     mol, c, ne = mc.mol, mc.mo_coeff.copy(), tuple(mc.nelecas)
     n, nc, na = len(c), mc.ncore, mc.ncas
     a = slice(nc, nc+na)
     h = xp.asarray(c.T @ mc.get_hcore() @ c)
-    g = xp.asarray(ao2mo.kernel(mol, c, compact=False, max_memory=mc.max_memory)
-                   .reshape((n,)*4))
+    info = {}
+    if density_fit is None:
+        fit = None
+        g = xp.asarray(ao2mo.kernel(mol, c, compact=False, max_memory=mc.max_memory)
+                       .reshape((n,)*4))
+    else:
+        from ._dcdcas_df import Fit
+        fit = Fit(xp, density_fit, c, info)
+        g = fit.g
     dc = xp.zeros_like(h)
     dc[:nc, :nc] = 2 * xp.eye(nc)
     fc = h + _jk(g, dc)
@@ -193,7 +207,7 @@ def response(mc, functional='ctPBE', state=0, grids=None, hybrid='mcscf', *,
     ecore = mol.energy_nuc() + .5*float((dc*(h + fc)).sum())
     energy_err = abs(ecore + weights @ e - float(mc.e_tot))
     if not energy_err < 1.e-8:
-        raise ValueError('exact integrals and CAS weights do not reproduce the CASSCF energy')
+        raise ValueError('integrals and CAS weights do not reproduce the CASSCF energy')
     ref = casscf._Stationary(xp, h, g, fc, dc, block, weights, nc, na, gap_tol)
     if not ref.residual <= stationarity_tol:
         raise ValueError(f'CASSCF orbitals are not stationary (residual {ref.residual:.3g})')
@@ -207,7 +221,7 @@ def response(mc, functional='ctPBE', state=0, grids=None, hybrid='mcscf', *,
     sc = sx if hybrid == 'mcscf' else 1.
     grid = Grid(mol, grids, xp.asarray(c), nc, dm[:a.stop, :a.stop],
                 pair_factor(active.ladder, ne, ci), xc, sx, sc, block_size)
-    info = dict(device=device, state=int(state), cas_root=target, cas_gap=gap,
+    info.update(device=device, state=int(state), cas_root=target, cas_gap=gap,
                 reference_energy_error=float(energy_err),
                 estimated_memory_mb=estimate, stationarity=ref.residual, ci_residual=ci_err)
     energy, one, two = _target(ref, block, target, ci, grid, dm, dm2, spins, hyb, hybrid,
@@ -220,8 +234,9 @@ def response(mc, functional='ctPBE', state=0, grids=None, hybrid='mcscf', *,
         raise RuntimeError('inaccurate relaxed orbital stationarity')
     if not abs(float(one.trace()) - mol.nelectron) < 1.e-8:
         raise RuntimeError('ct-MC-PDFT derivative violates electron conservation')
+    fitted = fit.derivative(two, info) if fit is not None else None
     return Response(mol.copy(), c, energy, one, two, -.5*_sym(field), info,
-                    grid.basis, grid.moving, grid.weight)
+                    grid.basis, grid.moving, grid.weight, _fit=fitted)
 
 
 def gradient(mc, functional='ctPBE', state=0, grids=None, hybrid='mcscf', *,
