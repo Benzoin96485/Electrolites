@@ -240,6 +240,9 @@ register('ueom_sf_tracking', 'ueom_sf_tracking',
 register('ueom_sf_grad', 'ueom_sf_grad',
          doc='[G10, M3] Analytic total energy gradients and relaxed densities of '
              'isolated DF-EOM-SF-CCSD states on UHF and high-spin ROHF')
+register('ueom_sf_relaxed', 'ueom_sf_relaxed',
+         doc='[G15, M3] Relaxed atomic populations and natural difference orbitals '
+             'for isolated spin-flip targets relative to a DF-UCCSD parent')
 register('ueom_sf_scanner', 'ueom_sf_scanner',
          doc='[G10, M3] Track and optimize a DF-EOM-SF-CCSD state with a '
              'PySCF gradient scanner in one spin-flip sector')
