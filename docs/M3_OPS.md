@@ -8,6 +8,8 @@ For example, the first Ti 1s excitation in the TiOCl₂ PBE0 TDDFT control
 has strengths 3.5142e-7 (velocity dipole), 3.1326e-6 (second order in
 velocity form) and 3.1255e-6 (full plane wave). The last is 8.9 times
 the first. This comparison uses one orbital window and basis.
+For correlated EE-ADC(2) and CVS-EE-ADC(2) roots, see
+[absorption and ECD from the ADC transition density](M3_ADC_OPS.md).
 
 ## Water example
 
