@@ -46,7 +46,10 @@ the four-particle density. We keep directions of the unscaled metric
 with eigenvalues strictly above `thresh` (default `1e-6`) and orthonormalize
 them before projecting the Hamiltonian. A subspace
 solver with the Dyall energies as preconditioner follows the solution
-with the largest weight of $`|0\rangle`$.
+with the largest weight of $`|0\rangle`$ by default. For MRCI and
+[FIC-DDCI3](M5_FIC_DDCI3.md), `target='lowest'` instead selects the
+lowest Ritz state in the iterative subspace. The two choices can diverge
+along a dissociation curve.
 
 `make_rdm1` is the derivative of the energy functional
 $`E_{CAS} + \langle\Psi|H-E_{CAS}|\Psi\rangle/(1+\lambda\langle x|x\rangle)`$
@@ -71,8 +74,7 @@ fic_mrci(mc, 'acpf', nfrozen=1).e_tot
 ```
 
 `root` selects one of several CASCI roots. `backend='gpu'` contracts with CuPy.
-The shared CASPT2 utilities also import CuPy for the CPU path, which uses
-NumPy and can run without a CUDA device.
+The CPU path uses NumPy and runs without CuPy or a CUDA device.
 
 ## Validation
 
@@ -246,7 +248,8 @@ both zero. Track the same active space along each displacement series.
 - The reference coefficients do not relax. The strongly contracted MRCI of Sivalingam et al.
   and the cumulant approximation of the four-particle density of Saitow et al. are not
   implemented.
-- FIC-DDCI3, FIC-MRCC and RIC-MRCC are not implemented. FIC-NEVPT3, NEVPT4(SD) and NEVPTX(SD) are in
+- [FIC-DDCI3](M5_FIC_DDCI3.md) excludes the IJAB sector. FIC-MRCC and
+  RIC-MRCC remain outside this module. FIC-NEVPT3, NEVPT4(SD) and NEVPTX(SD) are in
   [M5_FIC_NEVPT.md](M5_FIC_NEVPT.md).
 
 ## Sources

@@ -1,10 +1,11 @@
-"""Fully internally contracted MRCI, CEPA(0), ACPF and AQCC.
+"""Fully internally contracted MRCI, DDCI3, CEPA(0), ACPF and AQCC.
 
 The basis is the CAS state |0> and the singles and doubles E_pq E_rs |0>
 of ``caspt2_gpu`` (classes A-H). ``mrpt2_sym`` reduces <P|H|Q> with the
 full Hamiltonian to integrals and active strings of at most four E's, and
 ``contract_terms`` applies them. Energies are in hartree. Intended for
-small active spaces and small molecules. See docs/M5_FIC_MRCI.md.
+small active spaces and small molecules. DDCI3 excludes class H (IJAB).
+See docs/M5_FIC_MRCI.md and docs/M5_FIC_DDCI3.md.
 """
 import functools
 import itertools
@@ -20,14 +21,14 @@ from electrolites._population import host
 from electrolites.frozen_core import check_frozen
 from electrolites.mrpt2_ref import FullSpace
 
-__all__ = ['fic_mrci', 'FICResult', 'METHODS']
+__all__ = ['fic_mrci', 'fic_ddci3', 'FICResult', 'METHODS']
 
-METHODS = ('mrci', 'cepa0', 'acpf', 'aqcc')
+METHODS = ('mrci', 'cepa0', 'acpf', 'aqcc', 'ddci3')
 
 
 def _lambda(method, nelec):
     """Factor of E_c in <P|H - E_CAS - lambda E_c|Psi> = 0."""
-    if method == 'mrci':
+    if method in ('mrci', 'ddci3'):
         return 1.
     if method == 'cepa0':
         return 0.
@@ -138,13 +139,19 @@ class _Data:
 class _Space:
     """Orthonormal contracted basis, block by block of external indices."""
 
-    def __init__(self, data, thresh, ec, ev):
+    def __init__(self, data, thresh, ec, ev, *, include_ijab=True):
         from electrolites import caspt2_gpu as C
         self.data, self.C = data, C
         xp, n = data.xp, data.dims['a']
         self.shapes, self.blocks, diag = {}, [], []
+        self.class_dimensions = dict.fromkeys(C.CLASSES, 0)
         self.removed = 0
         for cls in C.CLASSES:
+            # Sivalingam et al., JCP 145, 054104 (2016), Table II and
+            # p. 054104-19. Drop E_ai E_bj |0> before metric construction
+            # so the projection applies to the couplings, H and density.
+            if cls == 'H' and not include_ijab:
+                continue
             pats = C.PATTERNS[cls]
             for P in pats:
                 self.shapes[P] = tuple(C._shape(P, data.dims))
@@ -182,7 +189,8 @@ class _Space:
                 gap = ev[sub.parts].sum(1) - ec[sub.holes].sum(1)
                 diag.append(((e - data.eH)[:, None] + gap).ravel())
                 self.blocks.append((sub.groups, xp.asarray(t @ u), sub.next))
-        self.patterns = [P for P in M.PATTERNS if 0 not in self.shapes[P]]
+                self.class_dimensions[cls] += int(t.shape[1] * sub.next)
+        self.patterns = [P for P, shape in self.shapes.items() if 0 not in shape]
         self.diag = xp.asarray(np.concatenate(diag)) if diag else xp.zeros(0)
         self.size = self.diag.size
 
@@ -292,6 +300,12 @@ class FICResult(_State):
     _x: object = field(default=None, repr=False)
     _factor: float = 1.
     _dm0: np.ndarray = field(default=None, repr=False)
+    target: str = 'reference'
+
+    @property
+    def class_dimensions(self):
+        """Independent external directions by class A-H, summing to dimension."""
+        return self._space.class_dimensions.copy()
 
     @property
     def e_davidson(self):
@@ -387,11 +401,12 @@ def _setup(mc, root, nfrozen, xp):
     return data, mo, energies[1:], dm0, float(e_ref), float(e_core + e_act), 2 * nc + sum(nelecas)
 
 
-def _small_problem(a, v, factor):
+def _small_problem(a, v, factor, target='reference'):
     """Solve (a - factor e) x = -v with e = v.x in the iterative subspace.
 
     This is the eigenproblem of [[0, v], [v, a + (1 - factor) e]]. The
-    root with the largest weight of the reference is followed.
+    default follows the root with the largest reference weight. For CI
+    (factor=1) one can follow the lowest Ritz root instead.
     """
     n, e = len(v), 0.
     for _ in range(200):
@@ -399,32 +414,45 @@ def _small_problem(a, v, factor):
         mat[0, 1:] = mat[1:, 0] = v
         mat[1:, 1:] = a + (1. - factor) * e * np.eye(n)
         w, u = np.linalg.eigh(mat)
-        k = np.argmax(abs(u[0]))
+        k = 0 if target == 'lowest' else np.argmax(abs(u[0]))
         last, e = e, w[k]
         if abs(e - last) < 1e-13:
             break
+    if abs(u[0, k]) <= np.finfo(float).eps:
+        raise RuntimeError('the selected CI root has zero reference amplitude')
     return u[1:, k] / u[0, k], e
 
 
 def fic_mrci(mc, method='mrci', *, root=0, nfrozen=0, thresh=1e-6, conv_tol=1e-6,
-             max_cycle=60, backend='cpu', max_cas=8):
-    """FIC-MRCI ('mrci'), FIC-CEPA(0), -ACPF or -AQCC for one CASCI root.
+             max_cycle=60, backend='cpu', max_cas=8, target='reference'):
+    """FIC-MRCI ('mrci'), DDCI3 ('ddci3'), CEPA(0), ACPF or AQCC for one CASCI root.
 
     mc: a converged PySCF CASSCF or CASCI with exact integrals. The
     contraction coefficients of |0> stay fixed. thresh removes directions
     of the overlap of E_pq E_rs |0>. conv_tol bounds the residual norm,
     the error of the energy is quadratic in it. backend 'gpu' contracts
-    with CuPy. The solution is the one with the largest weight of |0>.
+    with CuPy. root selects the CAS state |0>. target='reference' follows
+    the largest weight of |0> in the iterative subspace. target='lowest'
+    follows its lowest Ritz root for MRCI or DDCI3. A root decoupled from
+    |0> cannot be targeted by this reference-based iteration.
     """
     if method not in METHODS:
         raise ValueError(f'method must be one of {METHODS}')
+    if target not in ('lowest', 'reference'):
+        raise ValueError("target must be 'reference' or 'lowest'")
+    if target == 'lowest' and method not in ('mrci', 'ddci3'):
+        raise ValueError("target='lowest' requires MRCI or DDCI3")
+    nroots = len(mc.ci) if isinstance(mc.ci, (list, tuple)) else 1
+    if (isinstance(root, bool) or not isinstance(root, (int, np.integer))
+            or not 0 <= root < nroots):
+        raise ValueError('the requested CASCI root is not available')
     if not conv_tol > 0:
         raise ValueError('conv_tol must be positive')
     xp = _check(mc, thresh, backend, max_cas)
     log = logger.new_logger(mc)
     data, mo, (ec, ev), dm0, e0, e_ref, nelec = _setup(mc, root, nfrozen, xp)
     factor = _lambda(method, nelec)
-    space = _Space(data, thresh, ec, ev)
+    space = _Space(data, thresh, ec, ev, include_ijab=method != 'ddci3')
     v = space.coupling()
     if space.size and float(space.diag.min()) < .05:
         log.warn('FIC-%s: small zeroth-order gap %.3f Eh', method, float(space.diag.min()))
@@ -433,7 +461,9 @@ def fic_mrci(mc, method='mrci', *, root=0, nfrozen=0, thresh=1e-6, conv_tol=1e-6
     # Test the components exactly, never the size relative to conv_tol.
     conv = space.size == 0 or not bool(xp.any(v))
     x, e, res, cycle = xp.zeros_like(v), 0., 0., 0
-    basis, images, new = [], [], v if conv else -v / space.diag
+    basis, images = [], []
+    # A zero gap can coincide with a zero coupling and produce 0/0.
+    new = v if conv else -v / xp.where(space.diag != 0., space.diag, .1)
     while not conv and cycle < max_cycle:
         cycle += 1
         for _ in range(2):
@@ -444,19 +474,40 @@ def fic_mrci(mc, method='mrci', *, root=0, nfrozen=0, thresh=1e-6, conv_tol=1e-6
         images.append(space.sigma(new) - e0 * new)
         ys, ss = xp.stack(basis), xp.stack(images)
         small = host(ys @ ss.T)
-        c, e = _small_problem(.5 * (small + small.T), host(ys @ v), factor)
+        c, e = _small_problem(.5 * (small + small.T), host(ys @ v), factor, target)
         c = xp.asarray(c)
         x = c @ ys
         r = v + c @ ss - factor * e * x
         res = float(xp.linalg.norm(r))
         log.info('FIC-%s cycle %d  E_c = %.10f  |r| = %.2e', method, cycle, e, res)
-        conv = res < conv_tol or len(basis) == space.size
+        # Keep the original full-space exit for the reference-weight
+        # solver. The lowest Ritz state can have very small c0, so its
+        # intermediately normalized residual must be checked even there.
+        conv = res < conv_tol or (target == 'reference' and len(basis) == space.size)
+        if len(basis) == space.size:
+            break
         gap = space.diag - factor * e
         new = -r / xp.where(abs(gap) > .1, gap, .1)
     if not conv:
         log.warn('FIC-%s did not converge: residual %.2e', method, res)
     c0 = 1. / (1. + float(x @ x))
     out = FICResult(method, conv, e_ref, e, c0, cycle, space.size, res, mo, nfrozen,
-                    space, x, factor, dm0)
+                    space, x, factor, dm0, target)
     log.note('FIC-%s E = %.10f  E_c = %.10f  reference weight %.4f', method, out.e_tot, e, c0)
     return out
+
+
+def fic_ddci3(mc, *, root=0, nfrozen=0, thresh=1e-6, conv_tol=1e-6,
+              max_cycle=60, backend='cpu', max_cas=8, target='reference'):
+    """FIC-DDCI3 energy and unrelaxed one-particle density for one CAS root.
+
+    Retain the FIC-MRCI metric, couplings and eigenproblem on classes A-G.
+    Class H excites two inactive electrons to two external orbitals and is
+    excluded even when the two holes or particles share a spatial index.
+    The reference coefficients remain fixed. For an energy gap solve the
+    two states separately. target='lowest' follows the lowest Ritz root
+    instead of maximizing reference weight. See :func:`fic_mrci` for options.
+    """
+    return fic_mrci(mc, 'ddci3', root=root, nfrozen=nfrozen, thresh=thresh,
+                    conv_tol=conv_tol, max_cycle=max_cycle, backend=backend, max_cas=max_cas,
+                    target=target)
