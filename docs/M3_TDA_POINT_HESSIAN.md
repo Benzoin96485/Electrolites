@@ -169,12 +169,15 @@ all nine columns and all cases in the row.
 | CPU def2-SVP gradients | 144 | 2.53e-6 | 6.34e-7 | 6.21e-11 |
 | CPU def2-SVP energies, first step 0.004 | 360 | 6.83e-5 | 1.71e-5 | 9.28e-8 |
 | A100 STO-3G gradients | 72 | 7.93e-5 | 1.98e-5 | 1.04e-9 |
+| A100 def2-SVP gradients, fast | 72 | 2.53e-6 | 6.34e-7 | 3.70e-11 |
 
 The CPU gradient stencils gave minimum determinant overlap 0.999972
 and maximum translation sum $4.14\times10^{-12}$ Eh/bohr². Even the
 longer mixed energy displacements retained overlap above 0.99923.
-The A100 STO-3G Hessians differed from the corresponding independent
-CPU solutions by at most $7.65\times10^{-12}$ Eh/bohr².
+The A100 STO-3G and def2-SVP Hessians differed from the corresponding
+independent CPU solutions by at most $7.65\times10^{-12}$ and
+$9.94\times10^{-12}$ Eh/bohr². The def2-SVP displacements retained
+overlap above 0.999975 and the same 238 sites throughout.
 
 ### Directional tests
 
@@ -192,6 +195,25 @@ $Hd$ in Eh/bohr².
 | CPU water SWIG | 3.71e-6 | 9.26e-7 | 2.07e-10 |
 | CPU water ISWIG | 3.18e-7 | 7.95e-8 | 5.47e-11 |
 | CPU Li⁺·water ISWIG | 2.68e-7 | 6.70e-8 | 2.21e-11 |
+| A100 water ISWIG, HF subset | 3.18e-7 | 7.95e-8 | 3.05e-11 |
+| A100 water SWIG, fast | 3.71e-6 | 9.26e-7 | 4.63e-10 |
+| A100 water ISWIG, fast | 3.18e-7 | 7.95e-8 | 4.01e-11 |
+| A100 Li⁺·water ISWIG, fast | 2.68e-7 | 6.70e-8 | 3.18e-10 |
+
+For the three native GPU def2-SVP controls (HF S₁ and T₁ optical,
+S₂ equilibrium), the largest Hessian difference from an independent
+CPU solution was $8.51\times10^{-12}$ Eh/bohr². Repeating these three
+cases with `--gpu --fast` changed the analytic Hessian by at most
+$6.22\times10^{-12}$ Eh/bohr². All five GPU point tests passed with
+the default drivers and again with the six optional patches.
+
+The largest Hessian difference between accelerated GPU and CPU in
+the 13 directional cases was $9.63\times10^{-10}$ Eh/bohr² (TPSS
+S₁ optical). Water used the same 116 SWIG or 238 ISWIG sites on
+both backends. Native screening retained 324 Li⁺·water sites on CPU
+and 320 on GPU. The retained set stayed fixed along each displacement
+on its own backend. The two Li⁺·water Hessians agreed with their CPU
+counterparts within $3.23\times10^{-11}$ Eh/bohr².
 
 ### Reproduction
 
@@ -214,6 +236,7 @@ python -m benchmarks.tda_point_hessian --fd full "${svp[@]}" "${custom[@]}" \
     water-hf-{s1-opt,s2-eq,t1-opt,t1-eq}
 python -m benchmarks.tda_point_hessian --fd energy --step .004 "${svp[@]}" "${custom[@]}" "${pair[@]}"
 python -m benchmarks.tda_point_hessian --gpu --fd full "${pair[@]}"
+python -m benchmarks.tda_point_hessian --gpu --fast --fd full "${svp[@]}" "${custom[@]}" "${pair[@]}"
 python -m benchmarks.tda_point_hessian --surface SWIG "${custom[@]}" \
     water-hf-{s2-eq,t1-opt} water-pbe0-s1-opt water-cam-t1-eq water-tpss-s1-opt water-tpssh-t1-eq
 python -m benchmarks.tda_point_hessian "${svp[@]}" "${custom[@]}" --level 1 \
@@ -221,10 +244,12 @@ python -m benchmarks.tda_point_hessian "${svp[@]}" "${custom[@]}" --level 1 \
 python -m benchmarks.tda_point_hessian "${svp[@]}" liwater-hf-{s1-eq,t1-opt}
 ```
 
-Add `--gpu` for GPU gradients with independent CPU controls at the
-center. `--iterative` uses native iterative TDA roots. `--gpu --fast`
-also enables the optional Coulomb, exchange, ERI derivative and
-batched point-integral patches in the benchmark process.
+The last three commands run the CPU directional checks. Add
+`--gpu --fast` to each for the accelerated GPU rows with independent
+CPU controls at the center. The six optional patches are `fastj`,
+`fastk`, `fastjk`, `fastjkip1`, `fastejk2` and `fastpcmbatch`.
+Use `--gpu` alone to test the default GPU drivers. The separate
+`--iterative` flag selects native iterative TDA roots.
 
 ## Checking the ORCA singlet Hessians
 
@@ -367,7 +392,15 @@ model for these systems. It does not identify all integral conventions
 or establish general equivalence. In particular, the PBE0 comparisons
 still include differences between quadrature schemes.
 
+We repeated the six HF comparisons on the A100 with all six patches.
+Native screening left 244 sites on that backend. The earlier widths
+with the explicit cutoff retained the same 238 as on CPU. Across
+the 18 calculations the maximum CPU/GPU Hessian difference was
+$1.94\times10^{-11}$ Eh/bohr². The differences from ORCA round to
+the same HF entries shown above.
+
 ```bash
 python -m benchmarks.tda_point_hessian --orca \
     water-hf-{s1,s2,t1}-{opt,eq} water-pbe0-s1-{opt,eq}
+python -m benchmarks.tda_point_hessian --orca --gpu --fast water-hf-{s1,s2,t1}-{opt,eq}
 ```
