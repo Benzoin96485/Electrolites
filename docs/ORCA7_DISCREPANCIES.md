@@ -4942,3 +4942,34 @@ open how the program implements the option in other drivers. The
 [seven numerical jobs, 54 independent gradients and step study](M6_DRACO_HESSIAN.md#orca-700-controls)
 give a way to separate the displacement convention from an error in
 the analytic second derivatives.
+
+## Open-shell TDA residuals and CIS export in ORCA 7.0.0
+
+The [methylene controls](M3_SOC_MULTIPLETS.md#native-orca-700-controls)
+include 17 input decks, a compact archive and a four-index reconstruction
+of the response matrix using the orbitals and signed vectors from each
+run. All measurements here use the six-root jobs detailed there.
+
+* For triplet-reference SF-CIS, SF-PBE0/TDA and UHF-CIS, the default and
+  tightened FN-2001 runs print a maximum residual matching the largest
+  **squared** Euclidean residual to 4.97e−13. For example, the default
+  SF-CIS value is 4.2257e−8, while the largest Euclidean norm is
+  2.05564e−4 Eh and the largest absolute component is 1.26204e−4 Eh.
+  Compare like units when setting convergence thresholds. The display
+  alone cannot establish the internal stopping test.
+* [Table 5.11 in the ORCA 7 manual](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/tddft.html)
+  lists `NormType`. This SF-CIS input accepts none of the three listed
+  choices in `%tddft`. The parser stops at `NORMTYPE` in each case,
+  and also for `Maximum` in `%cis`. Removing the line restores the run.
+* After each unrestricted job converges, `orca_2json calc.gbw` exits
+  with status 92 at `qcmat1.cpp` line 1139. A clean directory containing
+  the identical GBW alone succeeds. Restoring just `calc.cis` reproduces
+  the failure. The first CI vector has 105 spin-flip entries or 158
+  spin-conserving entries. Both are incompatible with the attempted
+  5 × 19 alpha block. The singlet RHF-CIS control succeeds in all three
+  directories. The [archive and hashes](M3_SOC_MULTIPLETS.md#export-with-and-without-the-cis-file)
+  isolate the CI-vector reader. The isolated GBW supplies orbitals only.
+
+The native `DoSOC` input checks on a triplet reference are a separate
+limitation. No ORCA spin-mixed spectrum was inferred from a rejected
+input. The SOC and dipole controls use explicit determinants.

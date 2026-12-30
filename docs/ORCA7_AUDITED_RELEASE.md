@@ -26,6 +26,7 @@ and a reproduction of an experiment are separate claims.
 | Magnetic properties | [Scalar DKH, X2C and ZORA hyperfine operators](M6_MAGNETIC_PC.md) and the spin tensor with point or Gaussian magnetization | One-electron terms only. The ket derivative agrees with independent four-component checks. [The full-text and covariance checks](M6_MAGNETIC_PC_SANDHOEFER.md) identify specific ORCA 7.0.0 output differences. |
 | Two-electron picture change | [Scalar X2C Coulomb RHF/UHF](M6_X2C_COULOMB.md) with field and nuclear derivatives. Full RKB checks and 624 displaced SCFs. | The one-electron projector stays fixed during each calculation. No spin-dependent interaction, Gaunt, Breit or DFT terms. ORCA's scalar one-electron model is only a baseline. |
 | Molecular mean-field X2C | [Scalar Dirac–Coulomb RHF/UHF](M6_X2C_MEAN_FIELD.md), polar decoupling of the converged molecular Fock operator and 768 displaced SCFs | Uses the supplied basis for both components and retains all scalar repulsion terms. Spinor DHF controls are exact in concentric s bases. |
+| Spinor X2C | [Complex Dirac–Coulomb stationary solutions and stability](M6_X2C_SPINOR.md), 912 displaced SCFs, matched four-component energies and gradients, CPU and CUDA | Uses a common spatial basis. An unrestricted solution can converge at a saddle. Stability eliminates the negative branch before testing the electronic curvature. |
 | Spin-orbit hyperfine response | [Direct spin and orbital derivative](M6_X2C_MAGNETIC_RESPONSE.md) with spin-linear one- and two-electron sources | Collinear UHF with rotations into both branches. Verified with 84 signed complex SCFs. Two-spin interactions, Gaunt and Breit are omitted. |
 | DFT and semiempirical methods | [Skala](M6_SKALA.md), [analytic DFT](M6_ADFT.md), [NDO](M6_NDO.md), [NDDO](M6_NDDO.md), [xTB interfaces](M6_XTB.md) and [native GFN](M6_GFN.md) | Model weights, xTB parameters and external executables require separate installation. The method guides give the tested versions. |
 | Coupled-pair methods | [pCCSD, BCCD(T) and OOCCD](M5_PCCSD.md) and [ACPF/2, NACPF and NCEPA](M5_CC_FAMILY.md) | These extensions compute energies. NCEPA/2 and /3 require RHF. The cubic singles term in pCCSD has unit weight. See the atom-order and orientation tests for Brueckner triples. |
@@ -97,6 +98,7 @@ and a reproduction of an experiment are separate claims.
 | Excited states | [TDA Hessians](M3_TDA_HESSIAN.md), [core excitation and ionization derivatives](M3_CVS_GRAD.md), [degenerate clusters](M3_EOM_DEGENERATE.md), [CAS/RAS X-ray transitions](M4_CAS_XRAY_VALIDATION.md) | Track the root or subspace at every displacement. The X-ray calculations use explicit energy and population conventions. No empirical absorption-edge correction is assumed. |
 | Orbital X-ray spectra | [SGS-DFT](M3_SGSDFT.md) with SOMF, multipole strengths and resonant RIXS | 14 ORCA cases and independent frame and map checks. The core-hole spectrum is unrelaxed and has no empirical alignment. |
 | SOC response | [Restricted TDA and TDHF/TDDFT moments and state interaction](M3_SOC_RESPONSE.md), 27 ORCA 7 projected controls and four SCF phosphorescence comparisons | Full two-electron Breit–Pauli requires vacuum RHF. Weak components differ even when averaged lifetimes agree. Effective charges must be supplied. |
+| Open-shell multiplets | [Three UHF/UKS TDA sectors](M3_SOC_MULTIPLETS.md), 21 spin projections checked against a determinant calculation. CPU and CUDA. | Rejects incomplete degenerate groups and excessive spin contamination. Finite spin tolerance changed one CH₂ SOC element by 0.53 cm⁻¹ relative to explicit projection. |
 | Restricted orbital windows | [Analytic parent gradients and densities](M3_TD_WINDOW_GRAD.md) for TDA or full X/Y, including LR-C-PCM, core windows, frozen orbitals and pair masks | Fixed canonical selection, without localization or derivatives of perturbative corrections. Verify reported gradients against reoptimized energies. |
 | RHF RI-CIS(D) gradients | [Nuclear gradients and static permanent dipoles](M3_CIS_D_GRAD.md) with independent spin scales, frozen spaces and masks | Isolated conventional RHF CIS parents in vacuum. The matched reference includes the pair correlation energy. Transition moments remain open. |
 | Doubles shifts in optical spectra | [Absorption and ECD](M3_DH_TD_STRENGTH.md) for RI-CIS(D) and double hybrids | Parent transition densities, corrected gaps. The native control has 322 roots, of which 312 use matched fits. |
@@ -311,6 +313,9 @@ python -m benchmarks.cosmors_conformers --gpu
 python -m benchmarks.cosmors --gpu "acetone in water" "methanol in water"
 python -m pytest -q -rs tests/test_x2c_mean_field*.py tests/test_x2c_magnetic_response*.py
 python -m benchmarks.x2c_mean_field --oh-rotation
+python -m pytest -q -rs tests/test_x2c_spinor*.py
+python -m benchmarks.x2c_spinor --scan
+python -m benchmarks.x2c_spinor --stabilize --label oh
 python -m pytest -q -rs tests/test_adc_ion*.py tests/test_stda_grad*.py
 python -m pytest -q -rs tests/test_draco*.py
 # The molecular comparison below needs the optional DRACO 1.0.0 archive.

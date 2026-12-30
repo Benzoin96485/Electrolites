@@ -1,0 +1,416 @@
+"""All-electron Dirac-Coulomb Hartree-Fock and molecular spinor decoupling.
+
+Use spherical or Cartesian spatial AOs with spin ordered as [alpha, beta]
+inside each large and small component. The AO-gradient basis absorbs the
+kinetic factors in the small coefficients. No Gaunt or Breit interaction.
+"""
+from dataclasses import dataclass
+from numbers import Integral
+
+import numpy as np
+from pyscf import lib, scf
+
+from . import _sf_dhf as dhf
+from . import _spinor_eri as eri
+from . import efg_hfc, x2c_coulomb as fixed
+from ._population import array_module, host
+from ._sf_dhf import adjoint
+
+__all__ = ['solve', 'scan_axes', 'Result', 'time_reversal']
+
+
+def time_reversal(matrix, *, components=2):
+    """Apply spin-1/2 time reversal to an AO matrix with 2 or 4 components."""
+    if (not isinstance(components, Integral) or components not in (2, 4)
+            or getattr(matrix, 'ndim', 0) != 2 or matrix.shape[0] != matrix.shape[1]):
+        raise ValueError('expected a square two- or four-component matrix')
+    xp = array_module(matrix)
+    if not matrix.shape[0] or matrix.shape[0] % components:
+        raise ValueError('incompatible number of spinor components')
+    n = matrix.shape[0]//components
+    idx = xp.arange(matrix.shape[0])
+    partner = xp.where((idx//n) % 2 == 0, idx+n, idx-n)
+    sign = xp.where(partner > idx, -1., 1.)
+    return matrix[partner[:, None], partner].conj()*sign[:, None]*sign
+
+
+def _paired(a):
+    return .5*(a+time_reversal(a, components=4))
+
+
+def _hermitian(a):
+    return .5*(a+adjoint(a))
+
+
+def _trace(f, d):
+    xp = array_module(d)
+    return float(xp.sum(f*d.T).real)
+
+
+def _spin_free(xp, a):
+    return xp.kron(xp.eye(2), a)
+
+
+class _System(fixed._MolecularSystem):
+    """Orthogonal RKB Hamiltonian with the full small-component Pauli terms."""
+    block_size = None
+
+    def __init__(self, helper, field, origin, max_memory):
+        self.mol = self.xmol = mol = helper.mol
+        self.helper = helper
+        self.xp = xp = helper.xp
+        self.field, self.origin = field, origin
+        self.field.flags.writeable = self.origin.flags.writeable = False
+        self.max_memory = max_memory
+        self._built = self._signature()
+        n, m = mol.nao, 2*mol.nao
+        self.n, self.m, self.nelec = n, m, mol.nelectron
+        if not 0 < self.nelec <= m or min(mol.nelec) < 0 or max(mol.nelec) > n:
+            raise ValueError('invalid electron count for the spinor space')
+        if any(mol.bas_kappa(i) for i in range(mol.nbas)):
+            raise NotImplementedError('use common spatial AOs with kappa=0')
+        maps = fixed._Maps(helper)
+        tr = maps.tr
+        self.c = tr.c
+        if not tr.full:
+            raise ValueError('use linearly independent spatial AOs')
+        ao, h, _ = dhf.kinetic_basis(mol, maps)
+        self.binv = _spin_free(xp, tr.binv)
+        self.overlap = _spin_free(xp, maps.overlap)
+        self.ao = dhf.blocks(_spin_free(xp, ao[:n, :n]), xp.zeros((m, m)),
+                             _spin_free(xp, ao[n:, n:]))
+        self.q = eri.quaternion(xp)
+        so = mol.intor_asymmetric('int1e_pnucxp', comp=3)
+        if np.any(field):
+            so += np.cross(field, mol.intor('int1e_ipovlp', comp=3), axis=0)
+        core = ao[n:, n:].T @ xp.asarray(so) @ ao[n:, n:]
+        ss = _spin_free(xp, h[n:, n:])+eri.matrix(self.q[1:], core)
+        self.h = _hermitian(dhf.blocks(_spin_free(xp, h[:n, :n]),
+                                       _spin_free(xp, h[:n, n:]), ss))
+        self.nuclear = float(mol.energy_nuc() -
+                             mol.atom_charges() @ (mol.atom_coords()-origin) @ field)
+        self.g = eri.Coulomb(mol, xp, max_memory)
+
+    def guess(self, dm0, paired):
+        xp, n, m = self.xp, self.n, self.m
+        if dm0 is None:
+            dm0 = (scf.hf.RHF if paired else scf.uhf.UHF)(self.mol).get_init_guess()
+            if not paired and self.mol.spin and np.linalg.norm(dm0[0]-dm0[1]) < 1.e-10:
+                # MINAO can be exactly paired on an odd-electron molecule.
+                # Use the requested collinear populations to choose a common
+                # initial orientation in the degenerate spinor space.
+                total = dm0.sum(axis=0)
+                norm = np.einsum('ij,ji', total, self.mol.intor_symmetric('int1e_ovlp'))
+                if norm > 1.e-10:
+                    dm0 = np.asarray(self.mol.nelec)[:, None, None]*total/norm
+        d = xp.asarray(dm0, dtype=xp.complex128)
+        if d.shape == (2, n, n):
+            d = dhf.blocks(d[0], xp.zeros((n, n)), d[1])
+        elif d.shape == (n, n) and paired:
+            d = .5*_spin_free(xp, d)
+        if (d.shape != (m, m) or not bool(xp.all(xp.isfinite(d)))
+                or not bool(xp.allclose(d, adjoint(d), rtol=0., atol=1.e-9))):
+            raise ValueError('give a finite Hermitian two-component density or collinear blocks')
+        if paired and not bool(xp.allclose(time_reversal(d), d, rtol=0., atol=1.e-8)):
+            raise ValueError('paired SCF requires a time-reversal symmetric guess')
+        _, p, _ = dhf.positive(self.h[None], self.c)
+        u = dhf.decouple(p)[0] @ self.binv
+        return _hermitian(u @ d @ adjoint(u))
+
+    def potential(self, d):
+        j, k = self.g.jk(self.ao @ d @ self.ao.T)
+        return self.ao.T @ (j-k) @ self.ao
+
+    def canonical(self, f, previous):
+        e, p, negative = dhf.positive(f[None], self.c)
+        e, p, k = e[0], p[0], self.nelec
+        if k < self.m and float(e[k]-e[k-1]) < 1.e-10:
+            # Keep the preceding orientation when a Kramers pair straddles
+            # the frontier. Do not track through a resolved energy crossing.
+            xp = self.xp
+            first = int(xp.count_nonzero(e < e[k-1]-1.e-10))
+            end = int(xp.count_nonzero(e <= e[k-1]+1.e-10))
+            q = p[:, first:end]
+            _, v = xp.linalg.eigh(adjoint(q) @ previous @ q)
+            p[:, first:end] = q @ v[:, ::-1]
+        return e, p, negative[0]
+
+    def occupied(self, f, previous):
+        _, p, _ = self.canonical(f, previous)
+        k = self.nelec
+        return p[:, :k] @ adjoint(p[:, :k])
+
+
+@dataclass(frozen=True, repr=False)
+class Result:
+    """Two-component AO orbitals and their raw four-component embedding."""
+    _system: _System
+    paired: bool
+    e_tot: float
+    e_one: float
+    e_two: float
+    e_nuclear: float
+    mo_energy: object
+    negative_energy: object
+    mo_coeff: object
+    mo_occ: object
+    fock: object
+    hcore: object
+    density: object
+    large: object
+    small: object
+    rkb_density: object
+    residual: float
+    cycles: int
+    newton_steps: int
+    projection_error: float
+
+    @property
+    def mol(self):
+        return self._system.mol
+
+    @property
+    def backend(self):
+        return 'cpu' if self._system.xp is np else 'gpu'
+
+    @property
+    def gap(self):
+        return float(self.mo_energy[0]-self.negative_energy[-1])
+
+    @property
+    def workspace_mb(self):
+        return self._system.g.workspace_mb
+
+    @property
+    def time_reversal_error(self):
+        """Maximum difference of the two-component density from its partner."""
+        xp = self._system.xp
+        return float(xp.max(xp.abs(self.density-time_reversal(self.density))))
+
+    def stability(self, *, tolerance=1.e-9, max_memory=None):
+        """Dense unrestricted orbital curvature after eliminating the negative space.
+
+        Returns the electronic and fixed-positive-space eigenvalues in Eh,
+        and counts below -tolerance or within tolerance of zero. Cost grows
+        cubically in twice the occupied times complement dimension.
+        """
+        from ._spinor_newton import stability
+        budget = self._system.max_memory if max_memory is None else max_memory
+        return stability(self, fixed._positive(tolerance, 'tolerance'),
+                         fixed._positive(budget, 'max_memory'))
+
+    def stabilize(self, *, tolerance=1.e-9, conv_tol_grad=1.e-8, max_cycle=32, max_memory=None):
+        """Relax negative electronic modes by an unrestricted local min-max search.
+
+        Return a dictionary with the resulting state, per-step history and
+        unrestricted curvature. A stable result is local to this AO basis.
+        The new density may break time reversal. Uses the same dense
+        workspace as stability(), once per accepted orbital step.
+        """
+        from ._spinor_newton import stabilize
+        if not isinstance(max_cycle, Integral) or isinstance(max_cycle, bool) or max_cycle < 1:
+            raise ValueError('max_cycle must be a positive integer')
+        budget = self._system.max_memory if max_memory is None else max_memory
+        return stabilize(self, fixed._positive(tolerance, 'tolerance'),
+                         fixed._positive(conv_tol_grad, 'conv_tol_grad'),
+                         int(max_cycle), fixed._positive(budget, 'max_memory'))
+
+    def gradient(self, atoms=None, *, components=False, translation=True):
+        """Stationary Dirac-Coulomb nuclear derivatives in Eh/bohr.
+
+        For a full set of centers, translation=True recovers one two-body
+        derivative by translation invariance. Pass False to evaluate every
+        center independently. Other terms always use explicit derivatives.
+        """
+        from ._spinor_gradient import gradient
+        return gradient(self, atoms, components, fixed._boolean(translation, 'translation'))
+
+    def _electric(self, ll, ss):
+        """Expectation of base scalar and scalar/vector small-component operators."""
+        system = self._system
+        xp, m = system.xp, system.m
+        d = self.rkb_density
+        values = []
+        for a, b in zip(ll, ss, strict=True):
+            op = eri.matrix(system.q, xp.asarray(b)[[3, 0, 1, 2]])
+            values.append(xp.sum(_spin_free(xp, xp.asarray(a))*d[:m, :m].T)
+                          + xp.sum(op*d[m:, m:].T))
+        return host(xp.stack(values).real)
+
+    def dipole(self, origin=None):
+        """Total dipole in e bohr with the complete Pauli electric term."""
+        system = self._system
+        system._check()
+        m, n = self.mol, system.n
+        origin = system.origin if origin is None else fixed._vector(origin, 'origin')
+        with m.with_common_orig(origin):
+            ll = m.intor_symmetric('int1e_r')
+            ss = m.intor('int1e_sprsp').reshape(3, 4, n, n)
+        return m.atom_charges() @ (m.atom_coords()-origin)-self._electric(ll, ss)
+
+    def efg(self, atoms=None, *, quad_moments=None):
+        """EFG and contact density including the three small-component cross products."""
+        system = self._system
+        system._check()
+        m, n = self.mol, system.n
+        atoms = system._atoms(atoms)
+        values = []
+        for k in atoms:
+            with m.with_rinv_at_nucleus(k):
+                aa = m.intor('int1e_ipiprinv', comp=9).reshape(3, 3, n, n)
+                ab = m.intor('int1e_iprinvip', comp=9).reshape(3, 3, n, n)
+                ll = aa+aa.swapaxes(-1, -2)+ab+ab.swapaxes(0, 1)
+                aa = m.intor('int1e_ipipsprinvsp').reshape(3, 3, 4, n, n)
+                ab = m.intor('int1e_ipsprinvspip').reshape(3, 3, 4, n, n)
+            # Transposition conjugates the three i*sigma coefficients.
+            ss = aa+ab+ab.swapaxes(0, 1)
+            ss[:, :, 3] += aa[:, :, 3].swapaxes(-1, -2)
+            ss[:, :, :3] -= aa[:, :, :3].swapaxes(-1, -2)
+            a = self._electric(ll.reshape(9, n, n), ss.reshape(9, 4, n, n))
+            values.append(a.reshape(3, 3))
+        return efg_hfc._efg_records(m, atoms, values, quad_moments, lib.logger.new_logger(m))
+
+    def project(self, operator):
+        """Transform a raw four-component one-body operator to the molecular AO space."""
+        system = self._system
+        system._check()
+        xp, n = system.xp, system.n
+        a = xp.asarray(operator)
+        if a.shape[-2:] != (4*n, 4*n) or not bool(xp.all(xp.isfinite(a))):
+            raise ValueError('use a finite raw four-component operator')
+        r = xp.vstack((self.large, self.small))
+        return adjoint(r) @ a @ r
+
+
+def _finish(system, d, h, f, e1, e2, paired, residual, cycles, steps):
+    xp, m = system.xp, system.m
+    eps, pos, neg = system.canonical(f, d)
+    u = dhf.decouple(pos[None])[0]
+    p = u @ system.binv
+    r = system.ao @ p
+    v = system.ao[:m, :m] @ adjoint(u)
+    coeff, density = v @ pos, v @ d @ adjoint(v)
+    occ = (xp.arange(m) < system.nelec).astype(xp.float64)
+    core, fock = adjoint(p) @ h @ p, adjoint(p) @ f @ p
+    raw = system.ao @ d @ system.ao.T
+    target = .5*_trace(core+fock, density)
+    defect = max(abs(target-e1-e2), float(xp.max(xp.abs(adjoint(p) @ p-system.overlap))),
+                 float(xp.max(xp.abs(p @ density @ adjoint(p)-d))))
+    if not defect < max(5.e-8, 5.*residual):
+        raise ArithmeticError('spinor projection loses norm, density or energy')
+    enuc = system.nuclear
+    return Result(system, paired, e1+e2+enuc, e1, e2, enuc, eps, neg,
+                  coeff, occ, fock, core, density, r[:m], r[m:], raw, residual, cycles, steps, defect)
+
+
+def _kernel(system, paired, dm0, conv_tol, conv_tol_grad, max_cycle, perturbation=None, newton=True):
+    xp = system.xp
+    d = system.guess(dm0, paired)
+    h = system.h
+    if perturbation is not None:
+        h = h + system.ao.T @ perturbation @ system.ao
+    diis = dhf.Extrapolator(xp)
+    previous = best = np.inf
+    steps = last = 0
+    for it in range(1, max_cycle+1):
+        v = system.potential(d)
+        f = _hermitian(h+v)
+        if paired:
+            f = _paired(f)
+        e1, e2 = _trace(h, d), .5*_trace(v, d)
+        fd = f @ d
+        error = fd-adjoint(fd)
+        residual = float(xp.linalg.norm(error))
+        if not np.isfinite(e1+e2+residual):
+            raise ArithmeticError('nonfinite RKB spinor energy or residual')
+        if residual < conv_tol_grad and abs(e1+e2-previous) < conv_tol:
+            occ = system.occupied(f, d)
+            if float(xp.linalg.norm(d-occ)) <= max(1.e-7, 10.*conv_tol_grad):
+                return _finish(system, d, h, f, e1, e2, paired, residual, it, steps)
+        if residual < best:
+            best, last, best_d = residual, it, d
+        if newton and (steps or (it >= 20 and it-last >= 5 and best < 1.e-4)):
+            from ._spinor_newton import Rotations
+            if not steps:
+                d = best_d
+                f = _hermitian(h+system.potential(d))
+            d = _hermitian(Rotations(system, d, f).step())
+            steps += 1
+        else:
+            trial = diis.update(f, error)
+            d = system.occupied(trial, d)
+        if paired:
+            d = _paired(d)
+        previous = e1+e2
+    raise RuntimeError(f'spinor Dirac-Coulomb SCF did not converge in {max_cycle} cycles '
+                       f'(commutator norm {residual:.3g})')
+
+
+def _setup(mol, paired, light_speed, gpu, max_memory, field, origin, conv_tol, conv_tol_grad,
+           max_cycle, newton):
+    helper, field, origin = fixed._helper(mol, False, light_speed, gpu, field, origin)
+    paired = (mol.spin == 0) if paired is None else fixed._boolean(paired, 'paired')
+    if paired and mol.spin:
+        raise ValueError('paired spinors require a zero-spin input')
+    if not isinstance(max_cycle, Integral) or isinstance(max_cycle, bool) or max_cycle < 1:
+        raise ValueError('max_cycle must be a positive integer')
+    newton = fixed._boolean(newton, 'newton')
+    budget = mol.max_memory if max_memory is None else max_memory
+    system = _System(helper, field, origin, fixed._positive(budget, 'max_memory'))
+    return dict(system=system, paired=paired, conv_tol=fixed._positive(conv_tol, 'conv_tol'),
+                conv_tol_grad=fixed._positive(conv_tol_grad, 'conv_tol_grad'),
+                max_cycle=int(max_cycle), newton=newton)
+
+
+def solve(mol, *, paired=None, dm0=None, light_speed=None, gpu=False, max_memory=None,
+          field=(0., 0., 0.), origin=(0., 0., 0.), conv_tol=1.e-11, conv_tol_grad=1.e-8,
+          max_cycle=120, newton=True):
+    """Optimize a positive-energy determinant and decouple the complex Fock matrix.
+
+    The supplied basis is used as given. paired=True imposes time reversal
+    for a closed-shell reference. Otherwise the spinors are unrestricted.
+    mol.spin sets the initial population and does not constrain the final
+    magnetization. dm0 may be a complex two-component AO matrix or two
+    real collinear blocks. A paired guess may also be spin-summed.
+    If DIIS stalls near stationarity, newton=True uses a real-linear
+    Krylov orbital refinement within the same total iteration limit.
+    """
+    options = _setup(mol, paired, light_speed, gpu, max_memory, field, origin,
+                     conv_tol, conv_tol_grad, max_cycle, newton)
+    return _kernel(dm0=dm0, **options)
+
+
+def scan_axes(mol, axes=None, *, light_speed=None, gpu=False, max_memory=None,
+              field=(0., 0., 0.), origin=(0., 0., 0.), conv_tol=1.e-11,
+              conv_tol_grad=1.e-9, max_cycle=120, newton=True):
+    """Unrestricted stationary determinants starting from different spin axes.
+
+    Use a common spatial MINAO guess scaled to the collinear occupations
+    along each input direction. Defaults to x, y, z. The orientations are
+    free to relax. Returns all solutions, energies, axes and the lowest
+    member. A finite scan does not establish stability or global optimality.
+    """
+    if axes is None:
+        axes = np.eye(3)
+    axes = np.asarray([fixed._vector(axis, 'spin axis') for axis in axes])
+    if not len(axes) or np.any(np.linalg.norm(axes, axis=1) < 1.e-12):
+        raise ValueError('give at least one nonzero spin axis')
+    axes /= np.linalg.norm(axes, axis=1)[:, None]
+    options = _setup(mol, False, light_speed, gpu, max_memory, field, origin,
+                     conv_tol, conv_tol_grad, max_cycle, newton)
+    m = options['system'].mol
+    if not m.spin:
+        raise ValueError('spin axis scans require a nonzero spin')
+    total = scf.uhf.UHF(m).get_init_guess(key='minao').sum(axis=0)
+    norm = np.einsum('ij,ji', total, m.intor_symmetric('int1e_ovlp'))
+    if not norm > 1.e-10:
+        raise ValueError('MINAO could not generate a nonempty spinor guess')
+    sigma = -1j*eri.quaternion(np)[1:]
+    results = []
+    for axis in axes:
+        spin = m.nelectron*np.eye(2)+m.spin*np.einsum('x,xij->ij', axis, sigma)
+        dm0 = np.kron(.5*spin, total/norm)
+        results.append(_kernel(dm0=dm0, **options))
+    energies = np.array([x.e_tot for x in results])
+    return dict(axes=axes, energies=energies, states=tuple(results),
+                lowest=results[int(np.argmin(energies))])

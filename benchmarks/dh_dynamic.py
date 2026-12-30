@@ -182,7 +182,8 @@ def compare(data, name, spin, level=3, gpu=False, rotate=False, unpruned=None):
             mf.grids.atom_grid = (110, unpruned)
             mf.grids.prune = None
             mf.small_rho_cutoff = 0
-            mf.run(dm0=initial, conv_tol=1.e-10, conv_tol_grad=1.e-7)
+            # StreamObject.run forwards positional arguments to the SCF kernel.
+            mf.run(initial, conv_tol=1.e-10, conv_tol_grad=1.e-7)
             if not mf.converged:
                 raise RuntimeError('unpruned SCF failed')
             _polish(mf, tol=2.e-11)

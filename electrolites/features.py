@@ -199,7 +199,8 @@ register('sgsdft', 'sgsdft',
          doc='[A09] Orbital XAS, XES and direct or coherent RIXS from HF or KS, including SOMF.')
 register('soc_response', 'soc_response',
          doc='[B03, G07] Spin-forbidden moments, lifetimes and SOC state interaction. '
-             'Full two-electron Breit-Pauli response for RHF in vacuum.')
+             'Full two-electron Breit-Pauli response for RHF in vacuum. '
+             'Unrestricted TDA multiplets with spin-conserving and spin-flip roots.')
 register('symmetry', 'symmetry',
          doc='[A02, M4] Symmetry-adapted SCF, CI and CASSCF in D2h subgroups '
              'and optional unique shell quartets for conventional J/K')
@@ -212,6 +213,9 @@ register('x2c_coulomb', 'x2c_coulomb',
 register('x2c_mean_field', 'x2c_mean_field',
          doc='[B02] Molecular mean-field X2C from the scalar Dirac-Coulomb '
              'RHF/UHF equations with nuclear gradients, fields and spin tensors')
+register('x2c_spinor', 'x2c_spinor',
+         doc='[B02] Full spinor Dirac-Coulomb Hartree-Fock with molecular '
+             'Fock decoupling, nuclear forces, dipoles, EFG and stability on CPU and CUDA')
 register('x2c_magnetic_response', 'x2c_magnetic_response',
          doc='[B02, I02] Hyperfine response of an RKB mean field with linear '
              'one- and two-electron SOC and both energy branches')
