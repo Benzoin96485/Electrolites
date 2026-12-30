@@ -117,6 +117,9 @@ need integrals of the field as well.
 - Second-order SCF (`.newton()`) for density-independent cavities.
   [Isodensity](M3_CAVITY_TERMS.md#isodensity-cavity) includes the first
   derivative of the cavity in the Fock matrix and the nuclear gradient.
+- Equilibrium [isodensity Hessians](M3_ISODENSITY_HESSIAN.md) for
+  regular projections, and [DRACO Hessians](M6_DRACO_HESSIAN.md) in
+  the ranges described there.
 - GPU4PySCF objects. C-PCM, COSMO, IEF-PCM, SS(V)PE, LPB and NLE run their
   matrices and integrals on the GPU. DPCM and SLIC take the integrals from the
   CPU. The cavity is always built on the CPU.
@@ -125,8 +128,8 @@ need integrals of the field as well.
   default is 302 points per sphere; ORCA uses 170.
 - `point_potential=True` couples point charges to the solute, as ORCA does by
   default. The default here is Gaussian charges, as in PySCF.
-- Refused with an error: Hessians, TDDFT, correlated methods, GHF, periodic
-  systems, ghost atoms, frozen solvent.
+- Other Hessians, TDDFT, correlated methods, GHF, periodic systems, ghost
+  atoms and frozen solvent are excluded from this interface.
 
 `gsolv` returns the electronic $\Delta G=E(\text{solution})-E(\text{gas})$ and
 its parts. `nonelectrostatic='water'` adds [cavitation and dispersion](M3_CAVITY_TERMS.md#cavitation-and-dispersion).
@@ -306,7 +309,7 @@ The summary's energy-change field then displays the total energy
 
 - **CFC-DROP cavity,** the original form of DPCM, grid pruning, iterative
   solvers and the resolution of the identity for the potential.
-- Free energies with frequencies, and Hessians in solution.
+- Free energies with frequencies and general solution Hessians.
 - ORCA comparisons for ROKS and other functionals on isodensity contours.
 
 ## Sources

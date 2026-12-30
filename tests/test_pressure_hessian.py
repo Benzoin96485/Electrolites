@@ -192,8 +192,8 @@ def test_pressure_hessian_scope():
     for ref in (scf.ROHF(mol), scf.ROHF(mol).density_fit()):
         with pytest.raises(NotImplementedError, match='RHF'):
             attach(ref, pv=5.).Hessian()
-    with pytest.raises(NotImplementedError, match='isodensity'):
-        attach(scf.RHF(mol), pv=5., surface_discretization_method='ISODENSITY').Hessian()
+    with pytest.raises(ValueError, match='converge'):
+        attach(scf.RHF(mol), pv=5., surface_discretization_method='ISODENSITY').Hessian().kernel()
 
 
 def device():

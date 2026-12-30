@@ -212,8 +212,7 @@ def test_isodensity_input():
     mf = tight(moist.attach(scf.RHF(mol), **ISO))
     with pytest.raises(NotImplementedError):
         mf.gen_response()
-    with pytest.raises(NotImplementedError):
-        mf.Hessian()
+    assert mf.Hessian().kernel().shape == (mol.natm, mol.natm, 3, 3)
     p = tight(pressure.attach(scf.RHF(mol), 5., surface_discretization_method='ISODENSITY',
                               lebedev_order=11))
     with pytest.raises(NotImplementedError):
