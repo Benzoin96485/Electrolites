@@ -1,0 +1,581 @@
+{
+ "version": "ORCA 7.0.0",
+ "cases": {
+  "h2o2_camb3lyp_110": {
+   "input": "! CAM-B3LYP NoRI def2-SVP VeryTightSCF DefGrid3 Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 110 end\n%scf Thresh 1e-13 TCut 1e-14 end\n%method Z_Tol 1e-9 end\n* xyz 0 1\nO 0.100000 0.000000 -1.370000\nO 0.000000 0.200000 1.370000\nH 1.814000 0.000000 -1.700000\nH -0.624000 1.700000 1.720000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -3.5402867787918395,
+     -0.21448580358418096,
+     0.10869863174899415
+    ],
+    [
+     -0.21448580358418096,
+     -3.7469437332034286,
+     -0.10922969266622232
+    ],
+    [
+     0.10869863174899415,
+     -0.10922969266622232,
+     -4.938236426929168
+    ]
+   ],
+   "energy": -151.369547832685,
+   "points": 302,
+   "num_leb": 110,
+   "dielectric_energy": -0.0116650477248
+  },
+  "h2o2_camb3lyp_590": {
+   "input": "! CAM-B3LYP NoRI def2-SVP VeryTightSCF DefGrid3 Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 590 end\n%scf Thresh 1e-13 TCut 1e-14 end\n%method Z_Tol 1e-9 end\n* xyz 0 1\nO 0.100000 0.000000 -1.370000\nO 0.000000 0.200000 1.370000\nH 1.814000 0.000000 -1.700000\nH -0.624000 1.700000 1.720000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -3.5408518296309484,
+     -0.2144947900280077,
+     0.10869977631327894
+    ],
+    [
+     -0.2144947900280077,
+     -3.7473745453858998,
+     -0.1091953587045327
+    ],
+    [
+     0.10869977631327894,
+     -0.1091953587045327,
+     -4.938306295655945
+    ]
+   ],
+   "energy": -151.369646883905,
+   "points": 1323,
+   "num_leb": 590,
+   "dielectric_energy": -0.01178122905082
+  },
+  "h2o2_camb3lyp_shift_110": {
+   "input": "! CAM-B3LYP NoRI def2-SVP VeryTightSCF DefGrid3 Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 110 end\n%scf Thresh 1e-13 TCut 1e-14 end\n%method Z_Tol 1e-9 end\n* xyz 0 1\nO 2.100000 -3.000000 0.130000\nO 2.000000 -2.800000 2.870000\nH 3.814000 -3.000000 -0.200000\nH 1.376000 -1.300000 3.220000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -6.567980059333503,
+     -1.9801565761591742,
+     0.44083691409080594
+    ],
+    [
+     -1.9801565761591742,
+     -4.254598242357005,
+     -0.026895167938570164
+    ],
+    [
+     0.44083691409080594,
+     -0.026895167938570164,
+     -7.498327330298446
+    ]
+   ],
+   "energy": -151.369547832686,
+   "points": 302,
+   "num_leb": 110,
+   "dielectric_energy": -0.01166504772481
+  },
+  "h2o2_camb3lyp_shift_590": {
+   "input": "! CAM-B3LYP NoRI def2-SVP VeryTightSCF DefGrid3 Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 590 end\n%scf Thresh 1e-13 TCut 1e-14 end\n%method Z_Tol 1e-9 end\n* xyz 0 1\nO 2.100000 -3.000000 0.130000\nO 2.000000 -2.800000 2.870000\nH 3.814000 -3.000000 -0.200000\nH 1.376000 -1.300000 3.220000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -6.567636587743845,
+     -1.9802251040509558,
+     0.4408541258408189
+    ],
+    [
+     -1.9802251040509558,
+     -4.255323737672972,
+     -0.026857490391217043
+    ],
+    [
+     0.4408541258408189,
+     -0.026857490391217043,
+     -7.499180643396827
+    ]
+   ],
+   "energy": -151.369646883905,
+   "points": 1323,
+   "num_leb": 590,
+   "dielectric_energy": -0.01178122905084
+  },
+  "h2o2_hf_110": {
+   "input": "! HF def2-SVP VeryTightSCF  Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 110 end\n%scf Thresh 1e-13 TCut 1e-14 end\n%method Z_Tol 1e-9 end\n* xyz 0 1\nO 0.100000 0.000000 -1.370000\nO 0.000000 0.200000 1.370000\nH 1.814000 0.000000 -1.700000\nH -0.624000 1.700000 1.720000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -3.4513146841065145,
+     -0.0010402768075793989,
+     0.06730968096826978
+    ],
+    [
+     -0.0010402768075793989,
+     -3.456280410296805,
+     -0.09281587984326158
+    ],
+    [
+     0.06730968096826978,
+     -0.09281587984326158,
+     -4.818757515664886
+    ]
+   ],
+   "energy": -150.653168718246,
+   "points": 302,
+   "num_leb": 110,
+   "dielectric_energy": -0.01272786234631
+  },
+  "h2o2_hf_590": {
+   "input": "! HF def2-SVP VeryTightSCF  Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 590 end\n%scf Thresh 1e-13 TCut 1e-14 end\n%method Z_Tol 1e-9 end\n* xyz 0 1\nO 0.100000 0.000000 -1.370000\nO 0.000000 0.200000 1.370000\nH 1.814000 0.000000 -1.700000\nH -0.624000 1.700000 1.720000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -3.451513944239255,
+     -0.0009526622698896037,
+     0.06732228435940646
+    ],
+    [
+     -0.0009526622698896037,
+     -3.456392862971294,
+     -0.09280952312672419
+    ],
+    [
+     0.06732228435940646,
+     -0.09280952312672419,
+     -4.818752441488011
+    ]
+   ],
+   "energy": -150.653272786314,
+   "points": 1323,
+   "num_leb": 590,
+   "dielectric_energy": -0.01284959702184
+  },
+  "h2o2_pbe_110": {
+   "input": "! PBE NoRI def2-SVP VeryTightSCF DefGrid3 Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 110 end\n%scf Thresh 1e-13 TCut 1e-14 end\n%method Z_Tol 1e-9 end\n* xyz 0 1\nO 0.100000 0.000000 -1.370000\nO 0.000000 0.200000 1.370000\nH 1.814000 0.000000 -1.700000\nH -0.624000 1.700000 1.720000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -2.9703979011933983,
+     -0.01691801510782269,
+     0.08587689379473878
+    ],
+    [
+     -0.01691801510782269,
+     -2.9654995970825357,
+     -0.12287372275218109
+    ],
+    [
+     0.08587689379473878,
+     -0.12287372275218109,
+     -4.767403016187149
+    ]
+   ],
+   "energy": -151.2638142871,
+   "points": 302,
+   "num_leb": 110,
+   "dielectric_energy": -0.01102682341768
+  },
+  "h2o2_pbe_590": {
+   "input": "! PBE NoRI def2-SVP VeryTightSCF DefGrid3 Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 590 end\n%scf Thresh 1e-13 TCut 1e-14 end\n%method Z_Tol 1e-9 end\n* xyz 0 1\nO 0.100000 0.000000 -1.370000\nO 0.000000 0.200000 1.370000\nH 1.814000 0.000000 -1.700000\nH -0.624000 1.700000 1.720000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -2.9708282408903726,
+     -0.016839217155283984,
+     0.08588360586366832
+    ],
+    [
+     -0.016839217155283984,
+     -2.9657341080543222,
+     -0.12286035975580957
+    ],
+    [
+     0.08588360586366832,
+     -0.12286035975580957,
+     -4.7673877704069705
+    ]
+   ],
+   "energy": -151.263908788886,
+   "points": 1323,
+   "num_leb": 590,
+   "dielectric_energy": -0.01113807099905
+  },
+  "h2o2_pbe0_110": {
+   "input": "! PBE0 NoRI def2-SVP VeryTightSCF DefGrid3 Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 110 end\n%scf Thresh 1e-13 TCut 1e-14 end\n%method Z_Tol 1e-9 end\n* xyz 0 1\nO 0.100000 0.000000 -1.370000\nO 0.000000 0.200000 1.370000\nH 1.814000 0.000000 -1.700000\nH -0.624000 1.700000 1.720000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -3.125577538927951,
+     -0.011813887944117474,
+     0.079444779496912
+    ],
+    [
+     -0.011813887944117474,
+     -3.1261475082212526,
+     -0.11269940474375245
+    ],
+    [
+     0.079444779496912,
+     -0.11269940474375245,
+     -4.7797782154307455
+    ]
+   ],
+   "energy": -151.260768444357,
+   "points": 302,
+   "num_leb": 110,
+   "dielectric_energy": -0.01162774175237
+  },
+  "h2o2_pbe0_590": {
+   "input": "! PBE0 NoRI def2-SVP VeryTightSCF DefGrid3 Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 590 end\n%scf Thresh 1e-13 TCut 1e-14 end\n%method Z_Tol 1e-9 end\n* xyz 0 1\nO 0.100000 0.000000 -1.370000\nO 0.000000 0.200000 1.370000\nH 1.814000 0.000000 -1.700000\nH -0.624000 1.700000 1.720000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -3.12591066319417,
+     -0.011730604191088637,
+     0.0794567171970457
+    ],
+    [
+     -0.011730604191088637,
+     -3.1263332797407632,
+     -0.11269041304976553
+    ],
+    [
+     0.0794567171970457,
+     -0.11269041304976553,
+     -4.779765977859949
+    ]
+   ],
+   "energy": -151.260866220337,
+   "points": 1323,
+   "num_leb": 590,
+   "dielectric_energy": -0.01174262039733
+  },
+  "h2o2_pbe0_shift_110": {
+   "input": "! PBE0 NoRI def2-SVP VeryTightSCF DefGrid3 Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 110 end\n%scf Thresh 1e-13 TCut 1e-14 end\n%method Z_Tol 1e-9 end\n* xyz 0 1\nO 2.100000 -3.000000 0.130000\nO 2.000000 -2.800000 2.870000\nH 3.814000 -3.000000 -0.200000\nH 1.376000 -1.300000 3.220000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -3.1255772008805724,
+     -0.011813814662273714,
+     0.07944478928818038
+    ],
+    [
+     -0.011813814662273714,
+     -3.126147587047312,
+     -0.11269942432923896
+    ],
+    [
+     0.07944478928818038,
+     -0.11269942432923896,
+     -4.779778214758964
+    ]
+   ],
+   "energy": -151.260768444357,
+   "points": 302,
+   "num_leb": 110,
+   "dielectric_energy": -0.01162774175242
+  },
+  "h2o2_pbe0_shift_590": {
+   "input": "! PBE0 NoRI def2-SVP VeryTightSCF DefGrid3 Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 590 end\n%scf Thresh 1e-13 TCut 1e-14 end\n%method Z_Tol 1e-9 end\n* xyz 0 1\nO 2.100000 -3.000000 0.130000\nO 2.000000 -2.800000 2.870000\nH 3.814000 -3.000000 -0.200000\nH 1.376000 -1.300000 3.220000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -3.125910356759449,
+     -0.011730539881560365,
+     0.07945672324467423
+    ],
+    [
+     -0.011730539881560365,
+     -3.1263333587433895,
+     -0.11269043712818402
+    ],
+    [
+     0.07945672324467423,
+     -0.11269043712818402,
+     -4.779765976091628
+    ]
+   ],
+   "energy": -151.260866220337,
+   "points": 1323,
+   "num_leb": 590,
+   "dielectric_energy": -0.01174262039734
+  },
+  "h2o2_tpss_110": {
+   "input": "! TPSS NoRI def2-SVP VeryTightSCF DefGrid3 Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 110 end\n%scf Thresh 1e-13 TCut 1e-14 end\n%method Z_Tol 1e-9 end\n* xyz 0 1\nO 0.100000 0.000000 -1.370000\nO 0.000000 0.200000 1.370000\nH 1.814000 0.000000 -1.700000\nH -0.624000 1.700000 1.720000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -3.0202979075302303,
+     -0.015487350747500767,
+     0.07952142410117552
+    ],
+    [
+     -0.015487350747500767,
+     -3.0176712210111694,
+     -0.11629923148033114
+    ],
+    [
+     0.07952142410117552,
+     -0.11629923148033114,
+     -4.759314188391212
+    ]
+   ],
+   "energy": -151.434139275672,
+   "points": 302,
+   "num_leb": 110,
+   "dielectric_energy": -0.01111503007459
+  },
+  "h2o2_tpss_590": {
+   "input": "! TPSS NoRI def2-SVP VeryTightSCF DefGrid3 Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 590 end\n%scf Thresh 1e-13 TCut 1e-14 end\n%method Z_Tol 1e-9 end\n* xyz 0 1\nO 0.100000 0.000000 -1.370000\nO 0.000000 0.200000 1.370000\nH 1.814000 0.000000 -1.700000\nH -0.624000 1.700000 1.720000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -3.020689540249103,
+     -0.015408553002252107,
+     0.0795328001070521
+    ],
+    [
+     -0.015408553002252107,
+     -3.0178887318116354,
+     -0.11628853646345151
+    ],
+    [
+     0.0795328001070521,
+     -0.11628853646345151,
+     -4.759307685432235
+    ]
+   ],
+   "energy": -151.434234691827,
+   "points": 1323,
+   "num_leb": 590,
+   "dielectric_energy": -0.01122748212047
+  },
+  "h2o2_tpssh_110": {
+   "input": "! TPSSh NoRI def2-SVP VeryTightSCF DefGrid3 Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 110 end\n%scf Thresh 1e-13 TCut 1e-14 end\n%method Z_Tol 1e-9 end\n* xyz 0 1\nO 0.100000 0.000000 -1.370000\nO 0.000000 0.200000 1.370000\nH 1.814000 0.000000 -1.700000\nH -0.624000 1.700000 1.720000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -3.077183281742446,
+     -0.013558110133300952,
+     0.07772643109419401
+    ],
+    [
+     -0.013558110133300952,
+     -3.076483998899713,
+     -0.11300726848855434
+    ],
+    [
+     0.07772643109419401,
+     -0.11300726848855434,
+     -4.765280259994872
+    ]
+   ],
+   "energy": -151.416149243916,
+   "points": 302,
+   "num_leb": 110,
+   "dielectric_energy": -0.0113499094409
+  },
+  "h2o2_tpssh_590": {
+   "input": "! TPSSh NoRI def2-SVP VeryTightSCF DefGrid3 Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 590 end\n%scf Thresh 1e-13 TCut 1e-14 end\n%method Z_Tol 1e-9 end\n* xyz 0 1\nO 0.100000 0.000000 -1.370000\nO 0.000000 0.200000 1.370000\nH 1.814000 0.000000 -1.700000\nH -0.624000 1.700000 1.720000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -3.077540065233357,
+     -0.013477569343480017,
+     0.07773941459101649
+    ],
+    [
+     -0.013477569343480017,
+     -3.0766839254646494,
+     -0.11299805024814327
+    ],
+    [
+     0.07773941459101649,
+     -0.11299805024814327,
+     -4.765273733721722
+    ]
+   ],
+   "energy": -151.416245886667,
+   "points": 1323,
+   "num_leb": 590,
+   "dielectric_energy": -0.01146370341177
+  },
+  "h2o_hf_110": {
+   "input": "! HF def2-SVP VeryTightSCF  Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 110 end\n%scf Thresh 1e-13 TCut 1e-14 end\n%method Z_Tol 1e-9 end\n* xyz 0 1\nO 0.000000 0.000000 0.221700\nH 0.000000 1.430000 -0.886700\nH 0.000000 -1.430000 -0.886700\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -2.81745978468029,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     -2.7391305055067856,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     -2.7900929092348656
+    ]
+   ],
+   "energy": -75.971508155576,
+   "points": 236,
+   "num_leb": 110,
+   "dielectric_energy": -0.01155572901521
+  },
+  "h2o_hf_590": {
+   "input": "! HF def2-SVP VeryTightSCF  Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 590 end\n%scf Thresh 1e-13 TCut 1e-14 end\n%method Z_Tol 1e-9 end\n* xyz 0 1\nO 0.000000 0.000000 0.221700\nH 0.000000 1.430000 -0.886700\nH 0.000000 -1.430000 -0.886700\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -2.8173879195838514,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     -2.7391501021562643,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     -2.7901766483494694
+    ]
+   ],
+   "energy": -75.971552353069,
+   "points": 1048,
+   "num_leb": 590,
+   "dielectric_energy": -0.01161207615869
+  },
+  "ho2_hf_110": {
+   "input": "! UHF def2-SVP ExtremeSCF  Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 110 end\n%scf ConvCheckMode 0 TolE 1e-13 TolG 1e-9 TolX 1e-9 TolMaxP 1e-10 TolRMSP 1e-11 MaxIter 300 Thresh 1e-14 TCut 1e-15 end\n%method Z_Tol 1e-9 end\n* xyz 0 2\nO 0.050000 0.100000 -1.200000\nO 0.000000 0.000000 1.300000\nH 1.700000 0.300000 -1.900000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -1.1254223612965657,
+     0.2910101752833236,
+     -1.4511331007542299
+    ],
+    [
+     0.2910101752833236,
+     -3.3149301995543006,
+     -0.6735623483097843
+    ],
+    [
+     -1.4511331007542299,
+     -0.6735623483097843,
+     10.37161720317198
+    ]
+   ],
+   "energy": -150.056862833558,
+   "points": 247,
+   "num_leb": 110,
+   "dielectric_energy": -0.00930766527668
+  },
+  "ho2_hf_590": {
+   "input": "! UHF def2-SVP ExtremeSCF  Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 590 end\n%scf ConvCheckMode 0 TolE 1e-13 TolG 1e-9 TolX 1e-9 TolMaxP 1e-10 TolRMSP 1e-11 MaxIter 300 Thresh 1e-14 TCut 1e-15 end\n%method Z_Tol 1e-9 end\n* xyz 0 2\nO 0.050000 0.100000 -1.200000\nO 0.000000 0.000000 1.300000\nH 1.700000 0.300000 -1.900000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -1.12458788120193,
+     0.29123158782293357,
+     -1.4511530042473653
+    ],
+    [
+     0.29123158782293357,
+     -3.3152992783803645,
+     -0.673368308711677
+    ],
+    [
+     -1.4511530042473653,
+     -0.673368308711677,
+     10.370423773852506
+    ]
+   ],
+   "energy": -150.056939819059,
+   "points": 1121,
+   "num_leb": 590,
+   "dielectric_energy": -0.00940369786757
+  },
+  "ho2_pbe0_110": {
+   "input": "! UKS PBE0 NoRI def2-SVP ExtremeSCF DefGrid3 Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 110 end\n%scf ConvCheckMode 0 TolE 1e-13 TolG 1e-9 TolX 1e-9 TolMaxP 1e-10 TolRMSP 1e-11 MaxIter 300 Thresh 1e-14 TCut 1e-15 end\n%method Z_Tol 1e-9 end\n* xyz 0 2\nO 0.050000 0.100000 -1.200000\nO 0.000000 0.000000 1.300000\nH 1.700000 0.300000 -1.900000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -1.1611072919546424,
+     0.24847755284166217,
+     -1.2074000473475333
+    ],
+    [
+     0.24847755284166217,
+     -3.0459612041047484,
+     -0.4650520167041627
+    ],
+    [
+     -1.2074000473475333,
+     -0.4650520167041627,
+     5.8296197108069165
+    ]
+   ],
+   "energy": -150.634640868,
+   "points": 247,
+   "num_leb": 110,
+   "dielectric_energy": -0.0102231871212
+  },
+  "ho2_pbe0_590": {
+   "input": "! UKS PBE0 NoRI def2-SVP ExtremeSCF DefGrid3 Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 590 end\n%scf ConvCheckMode 0 TolE 1e-13 TolG 1e-9 TolX 1e-9 TolMaxP 1e-10 TolRMSP 1e-11 MaxIter 300 Thresh 1e-14 TCut 1e-15 end\n%method Z_Tol 1e-9 end\n* xyz 0 2\nO 0.050000 0.100000 -1.200000\nO 0.000000 0.000000 1.300000\nH 1.700000 0.300000 -1.900000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -1.1607762601239546,
+     0.24864923099027572,
+     -1.2074370885157912
+    ],
+    [
+     0.24864923099027572,
+     -3.0467190031312037,
+     -0.4649788354988483
+    ],
+    [
+     -1.2074370885157912,
+     -0.4649788354988483,
+     5.828792529399784
+    ]
+   ],
+   "energy": -150.634727810787,
+   "points": 1121,
+   "num_leb": 590,
+   "dielectric_energy": -0.01033510096613
+  },
+  "ho2_tpss_110": {
+   "input": "! UKS TPSS NoRI def2-SVP ExtremeSCF DefGrid3 Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 110 end\n%scf ConvCheckMode 0 TolE 1e-13 TolG 1e-9 TolX 1e-9 TolMaxP 1e-10 TolRMSP 1e-11 MaxIter 300 Thresh 1e-14 TCut 1e-15 end\n%method Z_Tol 1e-9 end\n* xyz 0 2\nO 0.050000 0.100000 -1.200000\nO 0.000000 0.000000 1.300000\nH 1.700000 0.300000 -1.900000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -1.339794959781258,
+     0.20665726029752857,
+     -0.9042812191606912
+    ],
+    [
+     0.20665726029752857,
+     -2.945354145024818,
+     -0.33768248113047933
+    ],
+    [
+     -0.9042812191606912,
+     -0.33768248113047933,
+     3.420252691887522
+    ]
+   ],
+   "energy": -150.812284161818,
+   "points": 247,
+   "num_leb": 110,
+   "dielectric_energy": -0.01019655525811
+  },
+  "ho2_tpss_590": {
+   "input": "! UKS TPSS NoRI def2-SVP ExtremeSCF DefGrid3 Bohrs Mass2016 CPCM(Water) NoAutoStart\n%cpcm num_leb 590 end\n%scf ConvCheckMode 0 TolE 1e-13 TolG 1e-9 TolX 1e-9 TolMaxP 1e-10 TolRMSP 1e-11 MaxIter 300 Thresh 1e-14 TCut 1e-15 end\n%method Z_Tol 1e-9 end\n* xyz 0 2\nO 0.050000 0.100000 -1.200000\nO 0.000000 0.000000 1.300000\nH 1.700000 0.300000 -1.900000\n*\n%eprnmr\nMagnetizability true\nTol 1e-9\nend\n",
+   "magnetizability": [
+    [
+     -1.3396398367752025,
+     0.2068202979544579,
+     -0.9043209022475428
+    ],
+    [
+     0.2068202979544579,
+     -2.946294627748524,
+     -0.3376727862307557
+    ],
+    [
+     -0.9043209022475428,
+     -0.3376727862307557,
+     3.42028151674362
+    ]
+   ],
+   "energy": -150.812372025803,
+   "points": 1121,
+   "num_leb": 590,
+   "dielectric_energy": -0.01031041050781
+  }
+ }
+}

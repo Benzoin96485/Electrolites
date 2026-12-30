@@ -42,7 +42,7 @@ def _boys(z):
     return np.where(small, 1-z/3+z**2/10-z**3/42+z**4/216, .5*np.sqrt(np.pi)/r*erf(r))
 
 
-def _london(mol, field, omega=0.):
+def _london(mol, field, omega=0., surface=None):
     """Closed-form integrals over s functions times exp(-i (B x R).r/2)."""
     centers, exps, coef = [], [], []
     for b in range(mol.nbas):
@@ -83,6 +83,14 @@ def _london(mol, field, omega=0.):
     g = g*scale*_boys(red*scale**2*dist)
     s, h = (c.T @ m @ c for m in (s, t+v))
     g = np.einsum('ijkl,ia,jb,kc,ld->abcd', g, c, c, c, c, optimize=True)
+    if surface is not None:
+        # Integrate the complex Gaussians against erf(xi*r)/r, or 1/r,
+        # directly. Neither libcint nor the SCF's real potential is used.
+        points, xi = surface
+        dist = ((mean[None]-points[:, None, None, :])**2).sum(-1)
+        factor = 1. if xi is None else 1./np.sqrt(1.+p/xi[:, None, None]**2)
+        v = -2*np.pi/p*pre*factor*_boys(p*factor**2*dist)
+        return s, h, g, c.T @ v @ c
     return s, h, g
 
 
@@ -106,8 +114,23 @@ class Field:
         self.kind = numint.NumInt()._xc_type(self.xc)
         w, al, hyb = numint.NumInt().rsh_and_hybrid_coeff(self.xc, spin=mol.spin)
         self.origin = np.zeros(3) if giao else mag._centers(mol)[0]
+        self.solvent = getattr(mf, 'with_solvent', None)
+        if self.solvent is not None:
+            assert giao
+            surface = self.solvent.surface
+            xyz = surface['grid_coords']
+            xi = None if hasattr(self.solvent, '_check_point') else surface['charge_exp']
+            r = np.linalg.norm(xyz[:, None]-mol.atom_coords(), axis=-1)
+            self.vn = ((1. if xi is None else erf(xi[:, None]*r))/r) @ mol.atom_charges()
+            # Use the same cavity operator, recomputing the reaction field
+            # from the complex density at *every* magnetic SCF iteration.
+            data = self.solvent._intermediates
+            self.solvent_kernel = np.linalg.solve(data['K'], data['R'])
         if giao:
-            self.s, self.h, self.g = _london(mol, field)
+            if self.solvent is None:
+                self.s, self.h, self.g = _london(mol, field)
+            else:
+                self.s, self.h, self.g, self.ve = _london(mol, field, surface=(xyz, xi))
             self.gk = hyb*self.g
             if w:
                 self.gk = self.gk+(al-hyb)*_london(mol, field, w)[2]
@@ -175,6 +198,11 @@ class Field:
             k = np.einsum('ijkl,sjk->sil', self.gk, dm)
             f = self.h+j-k
             e = np.einsum('sij,sji->', self.h+.5*j-.5*k, dm)
+            if self.solvent is not None:
+                v = self.vn+np.einsum('pij,ji->p', self.ve, dm.sum(axis=0)).real
+                self.q = self.solvent_kernel @ v
+                f += np.einsum('p,pij->ij', self.q, self.ve)
+                e += .5*v @ self.q
             if self.kind != 'HF':
                 exc, v = self.fxc(dm)
                 e, f = e+exc, f+v
@@ -223,6 +251,40 @@ def test_london_finite_field(xc, spin):
     assert abs(N @ r['total'] @ N+coarse) < 5e-3
     assert abs(N @ r['total'] @ N+fine) < 3e-6
     assert abs(r['response']).max() > .05
+
+
+@pytest.mark.parametrize('xc, spin, point, surface', [
+    (None, 0, False, 'ISWIG'), (None, 1, True, 'ISWIG'),
+    ('tpss', 1, False, 'SWIG'), ('camb3lyp', 0, True, 'ISWIG')])
+def test_pcm_finite_field(xc, spin, point, surface):
+    from electrolites import td_point_potential
+
+    mol = gto.M(atom=H3 if spin else H4, basis='6-31g', spin=spin, verbose=0)
+    base = _run(mol, xc)
+    kw = dict(eps=12., lebedev_order=9, surface_discretization_method=surface)
+    if point:
+        mf = td_point_potential.attach(base, **kw)
+    else:
+        mf = base.PCM()
+        mf.with_solvent.set(**kw)
+    mf.run(dm0=base.make_rdm1(), conv_tol=1e-13, conv_tol_grad=1e-8, max_cycle=150)
+    assert mf.converged
+    q = mf.with_solvent._intermediates['q_sym'].copy()
+    m = mag.magnetizability(mf)
+    np.testing.assert_array_equal(mf.with_solvent._intermediates['q_sym'], q)
+    zero = Field(mf, np.zeros(3), True)
+    np.testing.assert_allclose(zero.q, q, atol=1.e-8, rtol=0.)
+    plus, minus = [Field(mf, h*N, True) for h in (.01, -.01)]
+    np.testing.assert_allclose(plus.q, minus.q, atol=1.e-10, rtol=0.)
+    assert np.max(abs(plus.q-zero.q)) > 1.e-10
+    coarse, fine = _curvature(mf, True, N)
+    error = abs(N @ m['total'] @ N+fine)
+    assert error < 3.e-6
+    assert error < abs(N @ m['total'] @ N+coarse)
+    # Keeping just the PCM orbitals without the potential derivatives fails.
+    bare = mag.magnetizability(mf.undo_solvent())
+    assert abs(N @ bare['total'] @ N+fine) > 1.e-5
+
 
 
 def _one_center(spin=0):
@@ -345,7 +407,7 @@ def test_rejects():
             mag.spin_rotation(mf, **kw)
     with pytest.raises(ValueError, match='origin'):
         mag.magnetizability(mf, origin=[0, 0])
-    for bad in (scf.RHF(mol).density_fit(), scf.RHF(mol).PCM(), dft.RKS(mol, xc='wb97x-v'),
+    for bad in (scf.RHF(mol).density_fit(), dft.RKS(mol, xc='wb97x-v'),
                 scf.RHF(mol).x2c()):
         bad.max_cycle = 1
         bad.kernel()

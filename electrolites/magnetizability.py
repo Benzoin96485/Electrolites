@@ -270,7 +270,7 @@ def _second_order(mf, co, energies, fac, exchange, centers):
     return .5*(out+out.T)
 
 
-def _first_order(mf, xp, exchange, tol, max_cycle):
+def _first_order(mf, xp, exchange, tol, max_cycle, f1_pcm=None):
     """Solve the magnetic equations. Work in the full occupied space per spin."""
     from ._vcd import _fock, _jk
 
@@ -284,6 +284,8 @@ def _first_order(mf, xp, exchange, tol, max_cycle):
     energies = [e[w > 0] for e, w in zip(energy, occ)]
     centers = _centers(mol)
     f1 = _fock(mf, centers, hyb, xp, semilocal=kind != 'MGGA')
+    if f1_pcm is not None:
+        f1 += xp.asarray(f1_pcm)
     if omega and alpha != hyb:
         dm = host(mf.make_rdm1())
         with mol.with_range_coulomb(omega):
@@ -322,11 +324,17 @@ def _langevin(mol, dm, origin):
     return -.25*(np.eye(3)*rr.trace()-rr)
 
 
-def _tensor(mf, xp, exchange, tol, max_cycle):
+def _tensor(mf, xp, exchange, tol, max_cycle, pcm=None):
     with _origin(mf.mol):
-        first = _first_order(mf, xp, exchange, tol, max_cycle)
+        f1_pcm = None
+        if pcm is not None:
+            from ._magnetic_pcm import response
+            f1_pcm, e2_pcm = response(*pcm)
+        first = _first_order(mf, xp, exchange, tol, max_cycle, f1_pcm)
         explicit = _second_order(mf, first.co, first.energies, first.fac, exchange,
                                  first.centers)
+        if pcm is not None:
+            explicit += .5*(e2_pcm+e2_pcm.T)
     return first, -.5*(first.curvature+first.curvature.T), -explicit
 
 
@@ -374,7 +382,17 @@ def magnetizability(mf, *, origin=None, tol=1e-10, max_cycle=80):
     its complement, the paramagnetic part. The response and explicit parts
     are the terms with and without first-order orbitals in the London basis.
     Tensors are in atomic units. isotropic_si is in 1e-30 J/T^2.
+
+    An equilibrium C-PCM reference includes the London phase of the
+    solvent potential. The scalar surface charge has zero first magnetic
+    derivative for the real references supported here.
     """
+    pcm = None
+    if getattr(mf, 'with_solvent', None) is not None:
+        from ._magnetic_pcm import prepare
+        bare, state = prepare(mf)
+        pcm = (mf, state)
+        mf = bare
     xp, exchange = _reference(mf, tol, max_cycle)
     mol = mf.mol
     if origin is None:
@@ -384,7 +402,7 @@ def magnetizability(mf, *, origin=None, tol=1e-10, max_cycle=80):
     origin = real_array(np, host(origin), 'origin')
     if origin.shape != (3,):
         raise ValueError('origin must be three coordinates in bohr')
-    first, response, explicit = _tensor(mf, xp, exchange, tol, max_cycle)
+    first, response, explicit = _tensor(mf, xp, exchange, tol, max_cycle, pcm)
     total = response+explicit
     dia = _langevin(mol, _density(first), origin)
     iso = total.trace()/3
