@@ -61,7 +61,7 @@ def _resolvent(data, gap_tol):
     return (a / w) @ a.T, gap
 
 
-def _check_size(r, max_memory):
+def _check_size(r, max_memory, orbitals):
     """Conservative working array estimate before building string links."""
     data = r._space.data
     n, m, nc = len(r._dm0), r.order, data.dims['c']
@@ -73,6 +73,8 @@ def _check_size(r, max_memory):
     # active-space Hamiltonian, spin basis and (m+1) order densities.
     words = ((6*m + 20) * n**2 * ndet + 12 * ci.size**2
              + (24 * ci.size + 6*m) * nraw + 14 * (m+1) * n**4)
+    if orbitals:
+        words += (12 * (m+1) + 8) * (n+r.nfrozen)**4
     mb = words * 8e-6
     if mb > max_memory:
         raise MemoryError(f'small-system FIC response needs about {mb:.1f} MB for '
@@ -281,8 +283,8 @@ def _residual(r, links, psi, q, active, inactive):
     return hp, rho
 
 
-def _response(r, gap_tol, metric_tol, max_memory):
-    _check_size(r, max_memory)
+def _response(r, gap_tol, metric_tol, max_memory, reference, mc):
+    _check_size(r, max_memory, reference != 'casci')
     space, m, f = r._space, r.order, r.nfrozen
     data, n = space.data, len(r._dm0)
     xp, dims = data.xp, data.dims
@@ -341,12 +343,19 @@ def _response(r, gap_tol, metric_tol, max_memory):
     density = np.zeros((m+1, n+f, n+f))
     density[0, :f, :f] = 2 * np.eye(f)
     density[:, f:, f:] = host(dm)
+    orbital_gap = None
+    if reference != 'casci':
+        from electrolites._fic_nevpt_orbitals import orbital_response
+        orbital, orbital_gap = orbital_response(
+            r, mc, gap_tol, density, q, one, norms, delta, cv, z, embed, links)
+        density += orbital
     _check_close(density.trace(axis1=1, axis2=2)[1:], 0., 'density trace')
-    return density, gap, margin
+    _check_close(density[0].trace(), r._mol.nelectron, 'reference density trace')
+    return density, gap, margin, orbital_gap
 
 
 class RelaxedProperties(Properties):
-    """Energy derivatives at fixed orbital subspaces, including CASCI response.
+    """Energy derivatives including CASCI and optional orbital response.
 
     Use `result.properties().relaxed()`. The spin-free, real symmetric
     one-electron operators act on the same orbitals as the energy. The
@@ -354,13 +363,17 @@ class RelaxedProperties(Properties):
     densities include frozen orbitals. Root gaps are in hartree.
     """
 
-    def __init__(self, result, gap_tol, metric_tol, max_memory):
+    def __init__(self, result, gap_tol, metric_tol, max_memory, reference='casci', mc=None):
         super().__init__(result)
+        if reference not in ('casci', 'rhf'):
+            raise ValueError("reference must be 'casci' or 'rhf'")
+        if (reference == 'casci') != (mc is None):
+            raise ValueError("provide the matching mc only for orbital response")
         for name, value in zip(('gap_tol', 'metric_tol', 'max_memory'),
                                (gap_tol, metric_tol, max_memory)):
             if not np.isfinite(value) or value <= 0:
                 raise ValueError(f'{name} must be positive and finite')
-        self._options = gap_tol, metric_tol, max_memory
+        self._options = gap_tol, metric_tol, max_memory, reference, mc
 
     @cached_property
     def _response(self):
@@ -375,6 +388,11 @@ class RelaxedProperties(Properties):
     def metric_margin(self):
         """Smallest distance of a raw overlap eigenvalue to the rank cutoff."""
         return self._response[2]
+
+    @property
+    def orbital_gap(self):
+        """Smallest absolute orbital Hessian eigenvalue, or None at fixed orbitals."""
+        return self._response[3]
 
     def make_rdm1(self, ao_repr=False, *, kind='dyall', by_order=False):
         """Relaxed one-body derivative by energy order or summed through m."""

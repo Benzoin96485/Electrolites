@@ -184,3 +184,102 @@ has a singlet and triplet degenerate to $10^{-10}$ hartree with an
 isolated singlet root in its spin sector. The calculation succeeds.
 At the same geometry H₂⁺ has two nearly degenerate doublets and the
 isolated-root derivative is rejected.
+
+
+## Following canonical RHF subspaces
+
+```python
+# Choose canonical RHF orbitals and their partitions before CASCI.
+mc.canonicalization = False
+mc.kernel(mf.mo_coeff)
+r = fic_nevpt(mc, order=4, nfrozen=1)
+p = r.properties().relaxed('rhf', mc=mc)
+print(p.dipole(), p.orbital_gap)
+```
+
+The original complete, real, closed-shell RHF reference must be converged
+with exact integrals. The code rebuilds its Fock matrix, verifies
+canonicity and matches its orbital projectors to the frozen, correlated
+core, active and virtual subspaces. Internal rotations of each subspace
+are allowed, including rotations between occupied and unoccupied
+orbitals **within the active space**. CASCI canonicalization may mix
+frozen and correlated core orbitals. The example prevents this ambiguity.
+
+In addition to the CASCI-root density, the adjoint needs the derivative
+with respect to the two-electron integrals at fixed orbitals. In chemists'
+notation use $dE=\gamma:dh+\Gamma:dg/2$ for real, eightfold-symmetric
+integral variations. Form pair transition densities from
+$\langle E_{qp}y_i|E_{rs}y_j\rangle-\delta_{qr}\langle y_i|E_{ps}|y_j\rangle$.
+Use the same polynomial as for $\gamma$, retaining the purely active
+quartet in the Dyall part. The inactive Fock and active core potential
+also vary with $g$. Their coefficients in the numerator of $de$ are
+
+```math
+(1-t)\left[L_{cc,vv}:G_{dg}(\gamma_0)
+           +L_{aa}:G_{dg}(d_\mathrm{core})\right],
+```
+
+where the first $L$ keeps the two diagonal blocks separately and all
+densities in this equation exclude frozen orbitals. Embed the CI adjoint
+in the determinant space to include its core-active pair density. A frozen
+closed shell adds its own reference pairs and the cross potential
+$\gamma_\mathrm{corr}:G_{dg}(d_\mathrm{frozen})$ at every order.
+These intermediate pair coefficients serve only the orbital chain rule.
+
+For $dC=C\kappa$ with $\kappa^T=-\kappa$, the energy gradient with
+respect to independent rotations is $P-P^T$ with
+
+```math
+P_{pq}=2\sum_r h_{pr}\gamma_{qr}+2\sum_{rst}g_{prst}\Gamma_{qrst}.
+```
+
+All four intraspace gradient blocks must vanish. Transform the remaining
+coefficients to the canonical RHF basis. Differentiating the off-diagonal
+RHF equations at fixed overlap gives
+
+```math
+(\epsilon_a-\epsilon_i)\kappa_{ai}+G(\delta d)_{ai}=-O_{ai},
+\qquad \delta d_{ai}=\delta d_{ia}=2\kappa_{ai}
+```
+
+for occupied $i$ and empty $a$. For pairs with equal occupation spanning
+different subspaces, including a frozen/correlated split, the rotation is
+$\kappa_{pq}=(O+G(\delta d))_{pq}/(\epsilon_q-\epsilon_p)$.
+Substituting these rotations into the energy gradient gives a direct
+operator coefficient and an extra source on the occupied-virtual
+variables. One adjoint CPHF solve per energy order then suffices for
+all symmetric operators. Both the reference and the correlation
+increments can acquire orbital response. The density can now include
+frozen-orbital off-diagonal terms.
+
+Canonical selection requires a positive occupied-virtual gap and
+separated same-occupation orbitals across partition boundaries.
+Near-singular response Hessians are rejected at `gap_tol` in hartree.
+`orbital_gap` gives the smallest absolute CPHF matrix eigenvalue.
+A finite gap alone does not establish RHF stability.
+The pair density contractions run on the selected backend. The
+full-MO ERIs, orbital gradient, RHF Hessian and its diagonalization use
+the host. This adds order $O((m+1)n_\mathrm{MO}^4)$ working storage
+including frozen orbitals. This orbital path excludes density fitting
+and unrestricted Hartree–Fock references.
+
+### Checks
+
+For the following rows the perturbed calculations solve RHF, CASCI
+and FIC-NEVPT from the field-dependent Hamiltonian at both signs of
+$2\times10^{-4}$ and $10^{-4}$. The lowest full CAS overlap was
+0.99999990. With the same error definitions and device as above,
+
+| System, CAS | $m$ | Frozen | Rank | $h$ | $h/2$ | Richardson | Device |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| BeH₂ (2,2) | 7 | 0 | 124 | 1.99e-8 | 4.95e-9 | 2.05e-11 | 2.49e-16 |
+| BeH₂ (2,2), $\eta=1$ | 7 | 1 | 57 | 1.99e-8 | 4.95e-9 | 2.05e-11 | 1.44e-16 |
+| H₂O excited singlet (4,3) | 4 | 1 | 54 | 7.99e-9 | 2.48e-9 | 6.45e-10 | 3.26e-16 |
+| H₂O (4,4) | 3 | 2 | 30 | 2.02e-9 | 4.94e-10 | 2.05e-11 | 4.68e-15 |
+| LiH 1.5 Å (2,2), $\eta=1$ | 4 | 1 | 12 | 1.20e-8 | 2.97e-9 | 7.78e-11 | 2.60e-17 |
+
+`tests/test_fic_nevpt_orbitals.py` also exercises the selection boundary
+in atomic Be. The RHF $2p$ triplet is degenerate to below $10^{-10}$
+hartree. Selecting one member for CAS(2,2) rejects the derivative.
+Selecting all three for CAS(2,4) retains a spherical $p$-shell density
+and zero dipole.
