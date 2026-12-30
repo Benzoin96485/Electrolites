@@ -1,7 +1,7 @@
 """Magnetic properties of CCSD (roadmap E05, I01, I02 and I07; `docs/M6_CC_MAGNETIC.md`).
 
 GIAO shieldings, EPR g and hyperfine tensors, the spin-spin part of the
-zero-field splitting and Fermi-contact nuclear couplings, for RHF and UHF
+zero-field splitting and indirect nuclear spin couplings, for RHF and UHF
 references, orbital-relaxed or with fixed orbitals.
 
     from electrolites import cc_magnetic
@@ -20,6 +20,7 @@ expressions. They come from the same code with a complex step,
 f'(x; d) = Im f(x + i e d)/e, which has no subtraction and is exact to rounding.
 """
 from dataclasses import dataclass, field
+from numbers import Integral, Real
 from types import SimpleNamespace
 
 import numpy as np
@@ -33,9 +34,11 @@ from . import cc_polarizability as cp
 from . import nmr
 from ._population import host
 
-__all__ = ['State', 'solve', 'shielding', 'g_tensor', 'hyperfine', 'zfs_spin_spin', 'spin_spin']
+__all__ = ['State', 'solve', 'shielding', 'g_tensor', 'hyperfine', 'hyperfine_gauge',
+           'zfs_spin_spin', 'spin_spin', 'J_TERMS']
 
 METHODS = ('ccsd', 'ccd')
+J_TERMS = nmr.TERMS
 _STEP = 1e-40                   # complex step: its square is far below rounding
 
 
@@ -43,6 +46,8 @@ _STEP = 1e-40                   # complex step: its square is far below rounding
 def _derivative(xp, x):
     """Im x over the complex step, by contiguous slabs: in CuPy 14.0.1 an ``.imag``
     view that spans more than 2 GiB reads wrong addresses."""
+    if xp is np or (x.nbytes < 2**31 and x.flags.c_contiguous):
+        return x.imag/_STEP
     out = xp.empty(x.shape)
     for i in range(len(x)):
         out[i] = xp.ascontiguousarray(x[i]).imag/_STEP
@@ -232,6 +237,13 @@ def solve(mf, method='ccsd', *, frozen=0, orbitals='relaxed', device='cpu', tol=
         raise ValueError('CCD has no singles, so its orbitals must respond')
     if device not in ('cpu', 'gpu'):
         raise ValueError("device must be 'cpu' or 'gpu'")
+    if not isinstance(tol, Real) or isinstance(tol, bool) or not 0 < tol < 1:
+        raise ValueError('tol must be a number between zero and one')
+    if not isinstance(max_cycle, Integral) or isinstance(max_cycle, bool) or max_cycle < 1:
+        raise ValueError('max_cycle must be a positive integer')
+    if max_memory is not None and (not isinstance(max_memory, Real) or
+                                   isinstance(max_memory, bool) or not max_memory > 0):
+        raise ValueError('max_memory must be positive in MB')
     if getattr(mf, 'with_df', None) is not None:
         raise NotImplementedError('a reference with density fitting')
     if getattr(mf, 'with_x2c', None) is not None:
@@ -570,11 +582,17 @@ def hyperfine(st, atoms=None, *, soc='exact', mean_field='scf', g_factors=None,
 
     Contact and dipolar terms use the spin density of the state. soc selects
     the operator of the second-order term A_orb, None omits it. A_total is the sum.
+    g_factor scales all contributions, leaving the spin density unchanged.
     """
     from . import efg_hfc, epr_response
     _open_shell(st)
     mol, w = st.mf.mol, st.work
     out = efg_hfc.hfc(st.mf, atoms, dm=st.dm, g_factors=g_factors)
+    if g_factor != nist.G_ELECTRON:
+        for r in out:
+            for k in ('A_iso', 'A_dip', 'A'):
+                r[k] *= g_factor/nist.G_ELECTRON
+            r['principal_dip'] = np.linalg.eigvalsh(r['A_dip'])
     if soc is None:
         return out
     if soc == 'spin-resolved':
@@ -587,6 +605,51 @@ def hyperfine(st, atoms=None, *, soc='exact', mean_field='scf', g_factors=None,
     for r, a in zip(out, orb):
         r['A_orb'], r['A_total'], r['residual'] = a, r['A']+a, max(residual, st.residual)
     return out
+
+
+def _quadrature(nquad):
+    if not isinstance(nquad, Integral) or isinstance(nquad, bool) or nquad < 1:
+        raise ValueError('nquad must be a positive integer')
+
+
+def _diamagnetic(mol, dm, first, second, nquad):
+    """Contract (m_A × r_A)·(m_B × r_B) / (r_A r_B)^3 with a density."""
+    op = nmr.dso_integral(mol, first, second, nquad)
+    t = np.einsum('xyij,ji->yx', op, dm)
+    return np.eye(3)*np.trace(t)-t
+
+
+def hyperfine_gauge(st, atoms=None, *, charges=None, g_factors=None,
+                    g_factor=nist.G_ELECTRON, nquad=100):
+    """Intersite one-electron gauge correction, A[spin, nucleus] in MHz.
+
+    This term accompanies the second-order hyperfine term for a remote
+    nucleus. It is returned separately from :func:`hyperfine`. The SOC field
+    of the target nucleus itself is omitted (singular for point nuclei).
+    Use bare charges with the one-electron SOC operator. Explicit charges
+    replace the nuclear charges for effective-charge models. No two-electron
+    gauge or mean-field exchange response is included here.
+
+    Returns :class:`electrolites.epr_response.HyperfineGauge`. nquad is the
+    radial quadrature order for each pair of distinct centres.
+    """
+    from . import epr_response as epr
+    _open_shell(st)
+    _quadrature(nquad)
+    mol = st.mf.mol
+    if mol.has_ecp():
+        raise NotImplementedError('the gauge correction of an ECP is not available')
+    atoms, isotopes, gn = epr._nuclei(mol, atoms, g_factors)
+    z = epr._charges(mol, charges)
+    xyz, dms = mol.atom_coords(), st.dm[0]-st.dm[1]
+    result = np.zeros((len(atoms), 3, 3))
+    for i, k in enumerate(atoms):
+        for a, q in enumerate(z):
+            if a != k and q:
+                result[i] += q*_diamagnetic(mol, dms, xyz[a], xyz[k], nquad)
+    unit = epr._hyperfine_unit(g_factor, .5*mol.spin)*nist.ALPHA**2/4
+    result *= unit*gn[:, None, None]
+    return epr.HyperfineGauge(atoms, isotopes, gn, result, {'gauge_1e': result}, st.residual)
 
 
 def _quintet_density(st):
@@ -632,29 +695,83 @@ def zfs_spin_spin(st, *, g_factor=nist.G_ELECTRON):
     return epr_response._zfs_result({'spin_spin': t}, st.residual)
 
 
-def spin_spin(st, pairs=None, *, g_factors=None):
-    """Fermi-contact part of the nuclear couplings, J in Hz and K in 1e19 T^2/J.
+def _moment_response(w, b, label, ops, spin):
+    """Real coefficient of the spin or imaginary orbital density response."""
+    key = label, b
+    sign = -1 if spin else 1
+    ops = (_spin_matrix(w, (x, sign*x)) for x in ops)
+    d, _, res = _run(w, key, ops, -sign)
+    return d[0]+sign*d[1], res
+
+
+def spin_spin(st, pairs=None, *, terms=('fc',), g_factors=None, nquad=100):
+    """Indirect nuclear spin couplings by static CC response.
 
     pairs are zero-based (default all). g_factors maps an atom to its nuclear g
-    factor. The state needs a singlet or, for open shells, gives the
-    longitudinal response of the M_S = S state.
+    factor. The default gives Fermi contact only. Use terms=J_TERMS to include
+    the diamagnetic and paramagnetic spin-orbit terms, spin dipole and the
+    FC–SD cross term. nquad is the radial quadrature size for DSO.
+
+    J (Hz) and K (1e19 T^2/J) are dictionaries of tensors [pair, first, second],
+    with their traces divided by three in J_iso and K_iso. J_fc and K_fc are
+    the scalar contact terms, when requested. SD requires a closed shell.
+    For open shells FC is the longitudinal response of the M_S = S state.
     """
     mol, w = st.mf.mol, st.work
+    terms = (terms,) if isinstance(terms, str) else tuple(terms)
+    if not terms or not set(terms) <= set(J_TERMS):
+        raise ValueError(f'terms must be chosen from {J_TERMS}')
+    _quadrature(nquad)
+    if 'sd' in terms and (mol.spin or (not w.restricted and st.mf.spin_square()[0] > 1e-8)):
+        raise NotImplementedError('SD nuclear couplings need a closed-shell reference')
     pairs = nmr._pairs(mol, pairs)
     g = nmr.atom_gyro_list(mol)
     for a, value in (g_factors or {}).items():
         g[a] = value
-
-    def contact(a):
-        x = nmr._spin_operators(mol, mol.atom_coord(a))[0]
-        return np.array([x, -x])
-    k, residual = [], st.residual
-    for a, b in pairs:
-        # one response calculation for each second nucleus
-        d, _, r = _run(w, ('contact', b), [_spin_matrix(w, contact(b))], 1)
-        k.append(float(np.einsum('sij,sij->', contact(a), d[:, 0])))
-        residual = max(residual, r)
-    k = np.array(k)
+    coords = mol.atom_coords()
+    atoms = {a for pair in pairs for a in pair}
+    spin_ops = {a: nmr._spin_operators(mol, coords[a]) for a in atoms
+                if 'fc' in terms or 'sd' in terms}
+    pso = {a: nmr._pso(mol, coords[a]) for a in atoms if 'pso' in terms}
+    idx = np.empty((3, 3), dtype=int)
+    for i, (x, z) in enumerate(nmr._SD):
+        idx[x, z] = idx[z, x] = i
+    parts = {t: np.empty((len(pairs), 3, 3)) for t in terms}
+    if 'sd' in terms and 'fc' in terms:
+        parts['fc_sd'] = np.empty_like(parts['fc'])
+    residual = st.residual
+    for i, (a, b) in enumerate(pairs):
+        if 'dso' in terms:
+            parts['dso'][i] = _diamagnetic(mol, st.dm.sum(axis=0), coords[a], coords[b], nquad)
+        if 'pso' in terms:
+            d, r = _moment_response(w, b, 'pso', pso[b], False)
+            # i² cancels the transpose of the antisymmetric operator in Tr(hD).
+            parts['pso'][i] = np.einsum('xij,yij->xy', pso[a], d)
+            residual = max(residual, r)
+        if 'fc' in terms:
+            fc, r = _moment_response(w, b, 'contact', spin_ops[b][:1], True)
+            parts['fc'][i] = np.eye(3)*np.einsum('ij,ij->', spin_ops[a][0], fc[0])
+            residual = max(residual, r)
+        if 'sd' in terms:
+            sd, r = _moment_response(w, b, 'sd', spin_ops[b][1:], True)
+            residual = max(residual, r)
+            # Spin isotropy lets one use longitudinal triplet response for all
+            # three electronic spin axes. Retain both orders of the cross term.
+            h = spin_ops[a][1:]
+            parts['sd'][i] = np.einsum('xzij,yzij->xy', h[idx], sd[idx])
+            if 'fc' in terms:
+                mixed = np.einsum('ij,xij->x', spin_ops[a][0], sd)
+                mixed += np.einsum('xij,ij->x', h, fc[0])
+                parts['fc_sd'][i] = mixed[idx]
+    parts['total'] = sum(parts.values())
     unit = nist.HARTREE2J*(.5*nist.E_MASS/nist.PROTON_MASS)**2*nist.ALPHA**4
-    return dict(pairs=pairs, J_fc=k*unit/nist.PLANCK*np.array([g[a]*g[b] for a, b in pairs]),
-                K_fc=k*unit/nist.NUC_MAGNETON**2*1e-19, g_factors=g, residual=residual)
+    gg = np.array([g[a]*g[b] for a, b in pairs])[:, None, None]
+    j = {t: v*unit/nist.PLANCK*gg for t, v in parts.items()}
+    k = {t: v*unit/nist.NUC_MAGNETON**2*1e-19 for t, v in parts.items()}
+    out = dict(pairs=pairs, J=j, K=k, g_factors=g, residual=residual,
+               J_iso={t: np.trace(v, axis1=1, axis2=2)/3 for t, v in j.items()},
+               K_iso={t: np.trace(v, axis1=1, axis2=2)/3 for t, v in k.items()},
+               backend='cpu' if w.xp is np else 'gpu')
+    if 'fc' in terms:
+        out.update(J_fc=j['fc'][:, 0, 0], K_fc=k['fc'][:, 0, 0])
+    return out

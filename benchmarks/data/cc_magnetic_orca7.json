@@ -491,5 +491,57 @@
    ]
   ],
   "J_fc": [-63.1479007490942, -62.23905556721003, -5.969030475947479]
+ },
+ "n2-j-all": {
+  "input": "! UHF AUTOCI-CCSD NoFrozenCore cc-pVDZ VeryTightSCF NoRI NoCOSX NoSym NoAutoStart Bohrs\n%maxcore 4000\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 ConvForced true end\n%method\n Z_Tol 1e-10\nend\n%autoci\n STol 1e-9\n MaxIter 200\n Density unrelaxed\nend\n* xyz 0 1\nN 0.0 0.0 0.0\nN 0.0 0.0 2.0787\n*\n%eprnmr\n Tol 1e-10\n Nuclei = all N { ssall }\n SpinSpinRThresh 100.0\nend\n",
+  "e_corr": -0.313593204,
+  "pairs": [
+   [
+    0,
+    1
+   ]
+  ],
+  "pair_counts": {
+   "DSO": 1,
+   "PSO": 1,
+   "FC": 1,
+   "SD": 1,
+   "SD_FC": 1
+  },
+  "reported": [
+   "Fermi-contact"
+  ],
+  "J_fc": [
+   -0.811763923533964
+  ]
+ },
+ "water-j-all": {
+  "input": "! UHF AUTOCI-CCSD NoFrozenCore cc-pVDZ VeryTightSCF NoRI NoCOSX NoSym NoAutoStart Bohrs\n%maxcore 4000\n%scf TolE 1e-12 TolG 1e-8 TolX 1e-8 ConvForced true end\n%method\n Z_Tol 1e-10\nend\n%autoci\n STol 1e-9\n MaxIter 200\n Density unrelaxed\nend\n* xyz 0 1\nO 0.0 0.0 0.0\nH 0.0 -1.430522684 1.109269234\nH 0.188972613 1.430522684 1.109269234\n*\n%eprnmr\n Tol 1e-10\n Nuclei = all O { ssall }\n Nuclei = all H { ssall }\n SpinSpinRThresh 100.0\nend\n",
+  "e_corr": -0.213531628,
+  "pairs": [
+   [
+    0,
+    1
+   ],
+   [
+    0,
+    2
+   ],
+   [
+    1,
+    2
+   ]
+  ],
+  "pair_counts": {
+   "DSO": 3,
+   "PSO": 3,
+   "FC": 3,
+   "SD": 3,
+   "SD_FC": 3
+  },
+  "reported": [
+   "Fermi-contact"
+  ],
+  "J_fc": [-63.1479007490942, -62.23905556721003, -5.969030475947479]
  }
 }

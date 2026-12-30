@@ -23,6 +23,7 @@ def test_gpu_matches_cpu(atom, spin, frozen):
         if spin:
             r += [cc_magnetic.g_tensor(st).shift_ppm]
             r += [a['A_total'] for a in cc_magnetic.hyperfine(st)]
+            r += [cc_magnetic.hyperfine_gauge(st).A]
         else:
             r += [cc_magnetic.spin_spin(st)['J_fc']]
         if spin > 1:
@@ -43,3 +44,18 @@ def test_derivative_of_large_arrays():
         for i in (0, n//2, n-1):
             assert float(abs(d[i]-cp.ascontiguousarray(y[i]).imag/cc_magnetic._STEP).max()) == 0
         assert abs(float(d.sum())/n**4-(n-1)) < 1e-9
+
+
+@pytest.mark.parametrize('mode, frozen', [('unrelaxed', 0), ('relaxed', 1)])
+def test_full_couplings(mode, frozen):
+    """Real spin-dependent and imaginary orbital response for the same pair."""
+    mf = _run(WATER, basis='sto-3g')
+    results = []
+    for device, ref in [('cpu', mf), ('gpu', mf.to_gpu())]:
+        s = cc_magnetic.solve(ref, orbitals=mode, frozen=frozen, device=device)
+        q = cc_magnetic.spin_spin(s, [(0, 1)], terms=cc_magnetic.J_TERMS)
+        assert q['backend'] == device
+        assert q['residual'] < 1e-8
+        results.append(q['J'])
+    for key, value in results[0].items():
+        np.testing.assert_allclose(results[1][key], value, atol=1e-7)

@@ -10,14 +10,19 @@ import argparse
 import json
 from pathlib import Path
 import re
+from types import SimpleNamespace
 
 import numpy as np
 from pyscf import gto, scf
 
+from benchmarks.epr_response import screened_gauge
 from benchmarks.nmr import NH2, WATER
-from electrolites import cc_magnetic
+from electrolites import cc_magnetic, efg_hfc, epr_response
 
 DATA = Path(__file__).with_name('data')/'cc_magnetic_orca7.json'
+# MHz bohr^3 from ORCA's "Nucleus ... Isotope= ... P=" lines, at print
+# precision. These numbers serve only to separate unit and density errors.
+PRINTED_P = {('C', 13): 134.1903, ('N', 14): 38.5677, ('H', 1): 533.5514}
 CH2O = """C 0.0 0.0 0.0
 O 0.094486306 0.037794523 2.286568609
 H 1.776342558 0.0 -1.096041152
@@ -51,6 +56,8 @@ CASES = {
     'hf-j': ('hf', 'j', 'cc-pVTZ', 'unrelaxed'),
     'n2-j': ('n2', 'j', 'cc-pVDZ', 'unrelaxed'),
     'water-j': ('water', 'j', 'cc-pVDZ', 'unrelaxed'),
+    'n2-j-all': ('n2', 'j', 'cc-pVDZ', 'unrelaxed'),
+    'water-j-all': ('water', 'j', 'cc-pVDZ', 'unrelaxed'),
 }
 
 
@@ -76,7 +83,8 @@ def deck(name):
     if what == 'ss':
         lines.append(' DTensor ss\n DSS quintet')
     else:
-        keys = dict(nmr='shift', epr='aiso, adip, aorb', j='ssfc')[what]
+        keys = dict(nmr='shift', epr='aiso, adip, aorb',
+                    j='ssall' if name.endswith('-all') else 'ssfc')[what]
         lines += [f' Nuclei = all {e} {{ {keys} }}' for e in dict.fromkeys(
             a.split()[0] for a in atoms.splitlines())]
         if what == 'j':
@@ -90,7 +98,6 @@ def _rows(text, label, n=1):
     if n == 1:
         return [float(x) for x in lines[0].split()[:3]]
     return [[float(x) for x in line.split()[-3:]] for line in lines[1:n+1]]
-
 
 
 def _largest(a, b):
@@ -123,8 +130,19 @@ def extract(name, folder):
         result['D'] = _array(_blocks(prop, 'D_Tensor', orbitals)[-1].split('&d_raw')[1], 3)
     elif what == 'j':
         block = _blocks(prop, 'Spin_Spin_Coupling', orbitals)[-1]
-        pairs = _array(block.split('&pairsInfo')[1], len(re.findall(r'NUCLEUS A', out))//2)
+        n = int(re.search(r'&numOfNucPairs \[.*?\]\s+(\d+) ', block)[1])
+        pairs = _array(block.split('&pairsInfo')[1], n)
         result['pairs'] = [[int(p[0]), int(p[2])] for p in pairs]
+        # Only use the correlated table. In a 7.0.0 ssall job the SCF table
+        # contains four terms plus the cross term, AUTOCI only the FC tensor.
+        cc = re.split(r'Method:\s+AUTOCI', out)[-1]
+        labels = re.findall(r'^(.+?) contribution to J \(Hz\):', cc, re.M)
+        if labels != ['Fermi-contact']*n:
+            raise ValueError(f'expected FC-only AUTOCI output in {folder}, found {labels}')
+        if name.endswith('-all'):
+            counts = re.findall(r'&numOfNucPairs(\w+) \[.*?\]\s+(\d+) ', block)
+            result['pair_counts'] = {key: int(count) for key, count in counts}
+            result['reported'] = sorted(set(labels))
         result['J_fc'] = [x[0] for x in _array(block.split('&pairsTotalSSCIso')[1], len(pairs))]
     else:
         def last(parts):
@@ -160,18 +178,50 @@ def compare(name, ref, device='cpu'):
     elif what == 'ss':
         out['D'] = _largest(cc_magnetic.zfs_spin_spin(st).tensor_cm, ref['D'])
     elif what == 'j':
-        out['J_fc'] = _largest(cc_magnetic.spin_spin(st, ref['pairs'])['J_fc'], ref['J_fc'])
+        terms = cc_magnetic.J_TERMS if name.endswith('-all') else ('fc',)
+        coupling = cc_magnetic.spin_spin(st, ref['pairs'], terms=terms)
+        out['J_fc'] = _largest(coupling['J_fc'], ref['J_fc'])
+        if name.endswith('-all'):
+            # Absolute predictions only. No all-term CC reference is printed.
+            for t, v in coupling['J_iso'].items():
+                for (a, b), value in zip(coupling['pairs'], v):
+                    out[f'J_{t}_{a}_{b}_Hz'] = value
     else:
-        # ORCA builds the mean field from the correlated density. Its centre of spin
-        # density is not the one of the spin density, so its coordinates are used.
-        # The two-electron gauge term has another definition (docs/M3_EPR_RESPONSE.md).
-        g = cc_magnetic.g_tensor(st, ref['g'].get('origin'), mean_field='correlated')
+        # The componentwise modulus is a diagnostic for ORCA 7.0.0 only.
+        # See cc_magnetic_origins for independent rotations and SCF controls.
+        origin = None
+        if 'origin' in ref['g']:
+            dm, dms = epr_response._densities(mf)
+            origin = epr_response._origin(mol, dm, np.abs(dms), 'spin')
+            out['origin_bohr'] = _largest(origin, ref['g']['origin'])
+        g = cc_magnetic.g_tensor(st, origin, mean_field='correlated')
         axes = np.array(ref['g']['axes'])
         for key, label in (('mass', 'gRMC'), ('gauge_1e', 'gDSO(1el)'), ('soc_1e', 'gPSO(1el)'),
                            ('soc_2e', 'gPSO(2el)')):
             t = np.diag(axes.T @ g.contributions[key] @ axes)
             out['g_'+key] = _largest(t, 1e6*np.array(ref['g'][label]))
+        target = 1e6*np.array(ref['g']['gDSO(2el)'])
+        out['g_full_2e_vs_Zeff'] = _largest(np.diag(axes.T @ g.contributions['gauge_2e'] @ axes),
+                                           target)
+        # Use the CC spin density in the same screened-charge comparison as SCF.
+        zeff = screened_gauge(SimpleNamespace(mol=mol, make_rdm1=lambda: st.dm), origin)
+        out['g_Zeff'] = _largest(np.diag(axes.T @ zeff @ axes), target)
+        if origin is not None:
+            default = cc_magnetic.g_tensor(st, mean_field='correlated')
+            change = default.contributions['soc_1e']-g.contributions['soc_1e']
+            out['g_soc_1e_origin_effect'] = abs(np.diag(axes.T @ change @ axes)).max()
         a = cc_magnetic.hyperfine(st, mean_field='correlated')
+        scf_hfc = efg_hfc.hfc(mf)
+        for label, values in [('CC', a), ('SCF', scf_hfc)]:
+            contact = []
+            for x in values:
+                p = PRINTED_P[x['symbol'], x['isotope']]
+                contact.append(8*np.pi/3*p*x['rho_spin']/mol.spin)
+            if label == 'CC':
+                out['A_iso_printed_P'] = _largest(contact, [x['A(FC)'][0] for x in ref['hfc']])
+            if molecule == 'cn':
+                out[f'{label}_A_C_MHz'] = values[0]['A_iso']
+                out[f'{label}_A_C_printed_P_MHz'] = contact[0]
         for key, label in (('A_iso', 'A(FC)'), ('A_dip', 'A(SD)'), ('A_orb', 'A(ORB)')):
             diff = []
             for x, y in zip(a, ref['hfc']):
@@ -203,4 +253,5 @@ if __name__ == '__main__':
         data = json.loads(args.data.read_text())
         for name in args.names or data:
             result = compare(name, data[name], 'gpu' if args.gpu else 'cpu')
-            print(f'{name:18}', ' '.join(f'{k} {v:.1e}' for k, v in result.items()), flush=True)
+            print(f'{name:18}', ' '.join(f'{k} {v:.8f}' if k.endswith(('_Hz', '_MHz')) else f'{k} {v:.2e}'
+                                         for k, v in result.items()), flush=True)

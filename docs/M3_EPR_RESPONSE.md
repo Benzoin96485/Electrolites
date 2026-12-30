@@ -248,8 +248,10 @@ Differences with a known origin:
    ORCA by +2.4 ppm by default and by −2.6 ppm with `do_giao_soc2el true`. The totals here do not change.
 4. **Centre of spin density.** For planar C₂ᵥ NH₂, ORCA prints an origin with a component of
    0.022 bohr along the H–H direction, which symmetry excludes. The first moment of $P_s$ used here has
-   none. With ORCA's coordinates as the origin its response terms are reproduced. How ORCA defines
-   this centre is not known.
+   none. The [magnetic-origin controls](M6_CC_MAGNETIC.md#why-the-g-tensor-origin-matters)
+   reproduce the printed coordinates with the elementwise modulus of the SCF AO spin-density
+   matrix. These coordinates fail a rigid rotation test. With the same numerical origin the
+   response terms are reproduced.
 5. **Pederson–Khanna with exact exchange.** ORCA contracts only the directly driven spin-flip
    amplitudes. This was reproduced for O₂. The module keeps the coupled reverse amplitudes too. This is
    the generalization that Neese (2007) proposes in the text after Eq. (45): Eqs. (27)–(29) with $\pm1/4S^2$. The results agree without exact exchange and differ by up to 0.10 cm⁻¹ in D
