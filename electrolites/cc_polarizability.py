@@ -683,7 +683,30 @@ def _frequencies(freq):
     return values
 
 
-def _components(cc, operators, xi, lxi, eom, vec, parts, z):
+def _linear_slopes(cc, vec, parts, z, tol, max_cycle, max_space, log):
+    """Solve (A-z)x'=x with the original real Krylov engine."""
+    # Split the *source* even though each solve at complex z already
+    # has two real components. Keep all large Jacobian operands real.
+    sources = [vec.unpack(-a) for a, _ in parts]
+    if z.imag:
+        sources += [vec.unpack(-b if b is not None else cc.xp.zeros_like(a))
+                    for a, b in parts]
+    bound = np.sqrt(2.) if z.imag else 1.
+    try:
+        _, values, error = _solve(cc, sources, [z], tol/bound, max_cycle, max_space,
+                                  log, vec=vec, batched=True)
+    except np.linalg.LinAlgError as err:
+        raise RuntimeError(f'singular CCSD frequency derivative at {z}, check poles') from err
+    solved = values[z]
+    if z.imag:
+        # u + i v for u = (A-z)^(-1) Re x, v = (A-z)^(-1) Im x.
+        n = len(parts)
+        solved = [(a if d is None else a-d, c if b is None else c+b)
+                  for (a, b), (c, d) in zip(solved[:n], solved[n:])]
+    return solved, bound*error
+
+
+def _components(cc, operators, xi, lxi, eom, vec, parts, z, *, parent=None):
     """First derivatives at one shift, splitting real and imaginary vectors.
 
     All large arrays on both devices remain real. Only the projected solve
@@ -692,7 +715,19 @@ def _components(cc, operators, xi, lxi, eom, vec, parts, z):
     eta, ci = np.zeros((2, 3, 3), dtype=complex)
     data, lam = [], 0.
     for j, pair in enumerate(parts):
-        row, defect, norm = [], -lxi[j], 0.
+        if parent is None:
+            lb = lxi[j]
+            strength = float(cc.xp.linalg.norm(vec.pack(xi[j])))
+        else:
+            # Source b'=-x. The property gradients and EOM terms still
+            # use the original electric sources xi and Lambda xi.
+            lb, scale = 0., 0.
+            for q, weight in zip(parent[j], (1., 1j)):
+                if q is not None:
+                    lb -= weight*cc.left(vec.unpack(q))
+                    scale += float(cc.xp.vdot(q, q))
+            strength = np.sqrt(scale)
+        row, defect, norm = [], -lb, 0.
         for p, weight in zip(pair, (1., 1j)):
             if p is None:           # real shift or a vanishing source
                 continue
@@ -711,29 +746,36 @@ def _components(cc, operators, xi, lxi, eom, vec, parts, z):
         xnorm = np.sqrt(norm)
         # At a bright pole, cancellation can give a small relative residual
         # even though the solution is entirely determined by roundoff.
-        strength = float(cc.xp.linalg.norm(vec.pack(xi[j])))
+        if not np.isfinite((xnorm, strength, abs(defect))).all():
+            raise RuntimeError(f'nonfinite CCSD response at {z}')
         if xnorm*1.e-12*max(1., abs(z)) > strength:
             raise RuntimeError(f'unresolved CCSD response pole at {z}, increase the damping')
-        lam = max(lam, abs(defect)/max(1., abs(lxi[j]), xnorm))
+        lam = max(lam, abs(defect)/max(1., abs(lb), xnorm))
         data.append(row)
     return data, eta, eta+ci, lam
 
 
-def _tensor(cc, plus, minus, z):
-    """Contract x_i(-z)^T F x_j(z) with x(-z) = x(-z*)*."""
+def _hessian_pair(cc, minus, plus, mirror=False):
+    """Contract x_i(-z)^T F y_j(z) with x(-z) = x(-z*)*."""
     f = np.zeros((3, 3), complex)
     for i, left in enumerate(minus[0]):
         for j, right in enumerate(plus[0]):
-            if not z.real and j < i:
+            if mirror and j < i:
                 f[i, j] = f[j, i]
                 continue
             for k, (x, hx) in enumerate(left):
                 for m, (y, hy) in enumerate(right):
-                    if not z.real and k != m:
+                    if mirror and k != m:
                         # Purely imaginary frequency. The cross terms of F
                         # are antisymmetric and cancel in the final tensor.
                         continue
                     f[i, j] += (-1j)**k * 1j**m * _second(cc, x, y, hx, hy)
+    return f
+
+
+def _tensor(cc, plus, minus, z):
+    """The LR and optional CI-like electric response."""
+    f = _hessian_pair(cc, minus, plus, mirror=not z.real)
 
     def symmetric(value):
         result = -.5*(value+value.T)
@@ -746,7 +788,23 @@ def _tensor(cc, plus, minus, z):
     return lr, eom
 
 
-def _electric_space(cc, mycc, max_memory, requested, freqs):
+def _tensor_slope(cc, plus, minus, dplus, dminus, z):
+    """d/dz differentiates both the +z and -z legs, with opposite signs."""
+    # Even at z=i*gamma cross terms survive differentiation. The F term
+    # now contains x' and x, not a pair of identical directions.
+    f = _hessian_pair(cc, minus, dplus)-_hessian_pair(cc, dminus, plus)
+
+    def symmetric(value):
+        t = -.5*(value+value.T)
+        if not z.imag:
+            return t.real
+        return t if z.real else 1j*t.imag
+
+    return (symmetric(dplus[1]-dminus[1].conj().T+f),
+            symmetric(dplus[2]-dminus[2].conj().T))
+
+
+def _electric_space(cc, mycc, max_memory, requested, freqs, derivatives=False):
     """Bound Krylov storage and the largest damped pair of Hessian actions."""
     if max_memory is None:
         if cc.xp is np:
@@ -767,8 +825,12 @@ def _electric_space(cc, mycc, max_memory, requested, freqs):
     ends = max(3*(2 if z.real else 1)*(2 if z.imag else 1) for z in freqs)
     # Allow additional transforms, amplitudes and the full Hamiltonian.
     base = 8*((ends+4)*(derivative+n*n)+n**4+16*dim)
+    if derivatives:
+        base += 8*(ends*(derivative+n*n)+(2*ends+12)*dim)
     limit = int((free-base)//(24*dim))
     minimum = max(12, 2*ends)
+    if derivatives and any(z.imag for z in freqs):
+        minimum = max(minimum, 24)  # complex RHS plus complex solution
     if limit < min(minimum, dim):
         raise ValueError('insufficient max_memory for CCSD response vectors and derivatives')
     return min(max(requested, minimum), max(limit, minimum))
@@ -776,7 +838,7 @@ def _electric_space(cc, mycc, max_memory, requested, freqs):
 
 # ------------------------------------------------------------- public API
 def polarizability(mycc, freq=0., *, eom=False, tol=1e-7, max_cycle=60,
-                   max_space=120, max_memory=None):
+                   max_space=120, max_memory=None, derivatives=False):
     """Orbital-unrelaxed CCSD dipole polarizability in atomic units.
 
     ``mycc`` is a converged PySCF, GPU4PySCF or Electrolites (DF-)CCSD on a
@@ -790,8 +852,13 @@ def polarizability(mycc, freq=0., *, eom=False, tol=1e-7, max_cycle=60,
     Mixed complex frequencies give complex symmetric tensors.
     ``eom=True`` adds ``alpha_eom``, the
     EOM-CCSD (CI-like) form from the same amplitudes. ``lambda_error``
-    measures the Lambda equations through an identity of the solutions."""
+    measures the Lambda equations through an identity of the solutions.
+    Set ``derivatives=True`` for ``dalpha_dz``, ``disotropic_dz`` and
+    (with EOM) ``dalpha_eom_dz``, analytic complex-frequency derivatives
+    in atomic units. See docs/M6_CCSD_SLOPES.md."""
     freqs = _frequencies(freq)
+    if not isinstance(derivatives, (bool, np.bool_)):
+        raise ValueError('derivatives must be boolean')
     if max_memory is not None and (not isinstance(max_memory, Real) or isinstance(max_memory, bool)
                                    or not 0 < max_memory < np.inf):
         raise ValueError('max_memory must be positive and finite')
@@ -807,7 +874,8 @@ def polarizability(mycc, freq=0., *, eom=False, tol=1e-7, max_cycle=60,
             raise ValueError('CCSD response requires real orbitals and amplitudes')
     cc, ops, _ = _setup(mycc, max_memory)
     xp = cc.xp
-    max_space = _electric_space(cc, mycc, max_memory, max_space, freqs)
+    max_space = _electric_space(cc, mycc, max_memory, max_space, freqs,
+                                derivatives and any(freqs))
     r = _residual(cc)
     scale = abs(cc.d1).max(), abs(cc.d2).max()
     residual = np.max([float(abs(a).max()/s) for a, s in zip(r, scale)])
@@ -831,7 +899,7 @@ def polarizability(mycc, freq=0., *, eom=False, tol=1e-7, max_cycle=60,
         cost += extra
     groups.append(group)
 
-    data, lam = {}, 0.
+    data, slopes, lam, derivative_error = {}, {}, 0., 0.
     for group in groups:
         shifts = [z for pair in group.values() for z in pair]
         try:
@@ -847,6 +915,22 @@ def polarizability(mycc, freq=0., *, eom=False, tol=1e-7, max_cycle=60,
             if not np.isfinite(lr).all() or (eom and not np.isfinite(ci).all()):
                 raise RuntimeError('nonfinite CCSD response at frequency '+str(w))
             data[w] = (np.stack((lr, ci)) if eom else lr, error)
+            if derivatives:
+                if w:
+                    rows = []
+                    for z in pair:
+                        dx, err = _linear_slopes(cc, vec, sol[z], z, tol, max_cycle, max_space, log)
+                        derivative_error = max(derivative_error, err)
+                        rows.append(_components(cc, V, xi, lxi, eom, vec, dx, z, parent=sol[z]))
+                        del dx
+                    lam = max(lam, *(row[3] for row in rows))
+                    dlr, dci = _tensor_slope(cc, ends[0], ends[-1], rows[0], rows[-1], w)
+                    del rows
+                    slopes[w] = np.stack((dlr, dci)) if eom else dlr
+                    if not np.isfinite(slopes[w]).all():
+                        raise RuntimeError(f'nonfinite CCSD frequency derivative at {w}')
+                else:
+                    slopes[w] = np.zeros_like(data[w][0])  # even function at zero
             del ends
         del sol
     if lam > 1e-4:
@@ -859,6 +943,22 @@ def polarizability(mycc, freq=0., *, eom=False, tol=1e-7, max_cycle=60,
         out['alpha_eom'] = np.take(out['alpha'], 1, axis=-3)
         out['alpha'] = np.take(out['alpha'], 0, axis=-3)
         out['isotropic'] = np.take(out['isotropic'], 0, axis=-1)
+    if derivatives:
+        values = []
+        for z in freqs:
+            d = slopes[complex(abs(z.real), abs(z.imag))]
+            if (z.real < 0) != (z.imag < 0):
+                d = d.conj()
+            values.append(-d if z.real < 0 else d)
+        slope = np.stack(values)
+        if np.ndim(freq) == 0:
+            slope = slope[0]
+        if eom:
+            out['dalpha_eom_dz'] = np.take(slope, 1, axis=-3)
+            slope = np.take(slope, 0, axis=-3)
+        out.update(dalpha_dz=slope, disotropic_dz=slope.trace(axis1=-1, axis2=-2)/3,
+                   first_residual=out['residual'], derivative_residual=derivative_error,
+                   residual=max(out['residual'], derivative_error))
     return out
 
 

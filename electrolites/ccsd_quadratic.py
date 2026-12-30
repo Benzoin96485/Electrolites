@@ -5,7 +5,6 @@ docs/M6_CCSD_QUADRATIC.md for sign conventions and the relation between
 the second-amplitude and first-multiplier forms of the response function.
 """
 import copy
-import itertools
 from numbers import Integral, Real
 
 import numpy as np
@@ -13,7 +12,7 @@ from pyscf import lib
 from pyscf.lib import logger
 
 from . import cc_polarizability as lr
-from ._cc_spectrum import _pairs
+from ._cc_spectrum import _lookup, _pairs
 from ._population import host
 
 __all__ = ['hyperpolarizability']
@@ -156,7 +155,7 @@ def _pair(c, vy, vz, dy, dz):
     return lr._sum(*terms), hyz, c._linear(hyz)
 
 
-def _space(c, mf, max_memory, requested, damped, slopes=False):
+def _space(c, mf, max_memory, requested, damped, slopes=False, *, all_legs=False):
     """Allow nine linear directions, optional slopes and a live curvature pair."""
     if max_memory is None:
         if c.xp is np:
@@ -177,9 +176,10 @@ def _space(c, mf, max_memory, requested, damped, slopes=False):
     words = 2 if damped else 1
     fixed = 8*(n**4+words*(16*(block+n*n)+n**4+95*size))
     if slopes:
-        # Six additional optical directions, plus differentiated pair
-        # sources and mixed second amplitudes held across adjoint solves.
-        fixed += 8*words*(6*(block+n*n)+60*size)
+        # MCD has two optical legs. Independent electric partials
+        # differentiate all three. Count their directions and pair work.
+        legs = 3 if all_legs else 2
+        fixed += 8*words*legs*(3*(block+n*n)+30*size)
     limit = int((free-fixed)//(24*size))
     if limit < min(12, size):
         raise ValueError('insufficient max_memory for CCSD quadratic response')
@@ -239,22 +239,39 @@ def _solve(c, b, z, settings):
 class _Triple:
     """A single set of external frequencies, including the symmetrizer."""
 
-    def __init__(self, cc, ops, source, shifts, settings):
+    def __init__(self, cc, ops, source, shifts, settings, slopes=False):
         self.cc, self.source, self.settings = cc, source, settings
         self.q = _nonlinear(cc, any(z.imag for z in shifts))
         self.v = [self.q.operator(op.astype(self.q.t1.dtype, copy=False)) for op in ops]
+        self.slopes = slopes and any(shifts)
         self.first, self.fields, self.parts = {}, {}, {}
-        self.err1 = self.err2 = self.defect = 0.
+        self.err1 = self.err2 = self.err_slope = self.defect = 0.
+
+    def _solve(self, b, z, *, second=False, slope=False):
+        sol, err, defect = _solve(self.cc, b, z, self.settings)
+        self.defect = max(self.defect, defect)
+        if slope:
+            self.err_slope = max(self.err_slope, err)
+        elif second:
+            self.err2 = max(self.err2, err)
+        else:
+            self.err1 = max(self.err1, err)
+        return sol
 
     def _linear(self, z):
         key = z.conjugate() if z.imag < 0 else z
         if key not in self.first:
-            ref, err, defect = _solve(self.cc, self.source, key, self.settings)
-            self.err1 = max(self.err1, err)
-            self.defect = max(self.defect, defect)
-            self.first[key] = ref
-        return [tuple((p.conj() if z.imag < 0 else p).astype(self.q.t1.dtype, copy=False)
-                      for p in x) for x in self.first[key]]
+            ref = self._solve(self.source, key)
+            # (A-z)x' = x, even on an individual static leg.
+            slope = self._solve([(-a, -b) for a, b in ref], key, slope=True) if self.slopes else []
+            self.first[key] = ref, slope
+
+        def direction(x):
+            t = tuple((p.conj() if z.imag < 0 else p).astype(self.q.t1.dtype, copy=False)
+                      for p in x)
+            return _direction(self.q, t)
+
+        return tuple([direction(x) for x in rows] for rows in self.first[key])
 
     def _part(self, a, b, d):
         """The cyclic term with external frequency a and source pair b,d."""
@@ -264,40 +281,68 @@ class _Triple:
                 if index in self.parts:
                     p = self.parts[index]
                     p = p.conj() if conj else p
-                    return p.swapaxes(1, 2) if flip else p
+                    if flip:
+                        p = p.swapaxes(2, 3)
+                        if self.slopes:
+                            p = p[[0, 1, 3, 2]]
+                    return p
         c, v = self.q, self.v
         fields = self.fields
         for shift in dict.fromkeys((a, b, d)):
             if shift not in fields:
-                fields[shift] = [_direction(c, t) for t in self._linear(shift)]
-        p = c.xp.zeros((3, 3, 3), dtype=c.t1.dtype)
+                fields[shift] = self._linear(shift)
+        (x, dx), (y, dy), (t, dt) = (fields[w] for w in (a, b, d))
+        # Index 0: value. Indices 1,2,3: independent leg derivatives.
+        p = c.xp.zeros((4 if self.slopes else 1, 3, 3, 3), dtype=c.t1.dtype)
         pairs = [(j, k) for j in range(3) for k in range(3) if b != d or j <= k]
-        rhs = []
+        rhs, db, dd = [], [], []
+
+        def pair(j, k, left, right, index):
+            # A differentiated direction contains an amplitude derivative
+            # and a zero operator. The external dipole is frequency independent.
+            vj = None if index == 2 else v[j]
+            vk = None if index == 3 else v[k]
+            source, h, weights = _pair(c, vj, vk, left, right)
+            for i, direction in enumerate(x):
+                p[index, i, j, k] = (_dipole_second(c, v[i], left[0], right[0])
+                                     + _third(c, h, weights, direction[0]))
+                if self.slopes and index == 0:
+                    p[1, i, j, k] = _third(c, h, weights, dx[i][0])
+            return source
+
         for j, k in pairs:
-            dy, dz = fields[b][j], fields[d][k]
-            source, hyz, weights = _pair(c, v[j], v[k], dy, dz)
-            rhs.append(source)
-            for i, (x, _, _) in enumerate(fields[a]):
-                p[i, j, k] = _dipole_second(c, v[i], dy[0], dz[0])+_third(c, hyz, weights, x)
-            del hyz, weights
+            rhs.append(pair(j, k, y[j], t[k], 0))
+            if self.slopes:
+                db.append(pair(j, k, dy[j], t[k], 2))
+                dd.append(pair(j, k, y[j], dt[k], 3))
         # Transpose the *solve*, not the Jacobian. This eliminates explicit
         # first-order Lambda vectors in favour of mixed second amplitudes.
-        sol, err, defect = _solve(self.cc, rhs, -a, self.settings)
-        self.err2 = max(self.err2, err)
-        self.defect = max(self.defect, defect)
-        for (j, k), u in zip(pairs, sol):
-            du = _direction(c, u)
-            for i, dx in enumerate(fields[a]):
-                p[i, j, k] += _multiplier(c, v[i], dx, du)
-            if b == d and k != j:
-                p[:, k, j] = p[:, j, k]
+        sol = self._solve(rhs, -a, second=True)
+        del rhs
+        # (A+a)u = -Q. Differentiate the inverse on leg a, and Q on b,d.
+        # Hold only one set of mixed second derivatives at a time.
+        for index, source in enumerate((None, sol, db, dd) if self.slopes else (None,)):
+            rows = sol if index == 0 else self._solve(source, -a, second=True, slope=True)
+            for (j, k), u in zip(pairs, rows):
+                du = _direction(c, u)
+                for i, first in enumerate(x):
+                    p[index, i, j, k] += _multiplier(c, v[i], first, du)
+                    if index == 0 and self.slopes:
+                        p[1, i, j, k] += _multiplier(c, None, dx[i], du)
+                if b == d and k != j:
+                    swap = (0, 1, 3, 2)[index]
+                    p[swap, :, k, j] = p[index, :, j, k]
+            del rows
         self.parts[a, b, d] = host(p)
         return self.parts[a, b, d]
 
     def _cyclic(self, a, b, d):
-        result = (self._part(a, b, d)
-                  + self._part(b, d, a).transpose(2, 0, 1)
-                  + self._part(d, a, b).transpose(1, 2, 0))
+        base = self._part(a, b, d)
+        left = self._part(b, d, a).transpose(0, 3, 1, 2)
+        right = self._part(d, a, b).transpose(0, 2, 3, 1)
+        if self.slopes:
+            left, right = left[[0, 3, 1, 2]], right[[0, 2, 3, 1]]
+        result = base+left+right
         # All three permutations use the same first derivatives. Release
         # their large Hamiltonian blocks before reversing the frequencies.
         self.fields.clear()
@@ -306,28 +351,17 @@ class _Triple:
     def tensor(self, shifts):
         # C reverses the real parts then conjugates. With real ground-state
         # tensors the conjugate term is just g at all three negated shifts.
-        t = -.5*(self._cyclic(*shifts)+self._cyclic(*(-w for w in shifts)))
-        if not np.isfinite(t).all() or not np.isfinite(self.defect):
+        g, h = self._cyclic(*shifts), self._cyclic(*(-w for w in shifts))
+        t = -.5*(g[0]+h[0])
+        d = -.5*(g[1:]-h[1:]) if self.slopes else None
+        if not (np.isfinite(g).all() and np.isfinite(h).all() and np.isfinite(self.defect)):
             raise RuntimeError('nonfinite CCSD quadratic response')
         if self.defect > 1.e-4:
             raise ValueError(f'the Lambda amplitudes do not match this CCSD state ({self.defect:.1e})')
-        return t
+        return t, d
 
 
-def _lookup(store, shifts):
-    """A permutation always moves the frequency and its axis together."""
-    for order in itertools.permutations(range(3)):
-        perm = tuple(shifts[k] for k in order)
-        for conj in (False, True):
-            z = tuple(w.conjugate() for w in perm) if conj else perm
-            for key in (z, tuple(-w for w in z)):
-                if key in store:
-                    t = store[key].transpose(np.argsort(order))
-                    return t.conj() if conj else t
-    return None
-
-
-def _prepare(mycc, tol, max_cycle, max_space, max_memory, damped, slopes=False):
+def _prepare(mycc, tol, max_cycle, max_space, max_memory, damped, slopes=False, *, all_legs=False):
     """Validate the real CCSD ground state and prepare electric sources."""
     if (not isinstance(tol, Real) or isinstance(tol, bool) or not 0 < tol < 1
             or not isinstance(max_cycle, Integral) or isinstance(max_cycle, bool) or max_cycle < 1
@@ -345,7 +379,7 @@ def _prepare(mycc, tol, max_cycle, max_space, max_memory, damped, slopes=False):
         if any(a is not None and a.dtype.kind == 'c' for a in arrays):
             raise ValueError('CCSD response requires real orbitals and amplitudes')
     cc, ops, _ = lr._setup(mycc, max_memory)
-    space = _space(cc, mycc, max_memory, max_space, damped, slopes)
+    space = _space(cc, mycc, max_memory, max_space, damped, slopes, all_legs=all_legs)
     amp = np.max([float(abs(r).max()/abs(d).max())
                   for r, d in zip(lr._residual(cc), (cc.d1, cc.d2))])
     if not np.isfinite(amp) or amp > 1.e-5:
@@ -356,7 +390,7 @@ def _prepare(mycc, tol, max_cycle, max_space, max_memory, damped, slopes=False):
 
 
 def hyperpolarizability(mycc, freq=(0., 0.), *, tol=1.e-8, max_cycle=80,
-                        max_space=120, max_memory=None):
+                        max_space=120, max_memory=None, derivatives=False):
     """First electric hyperpolarizability of fixed-orbital CCSD in atomic units.
 
     Supply (u, v) or a sequence of frequency pairs in Hartree. The result
@@ -368,30 +402,50 @@ def hyperpolarizability(mycc, freq=(0., 0.), *, tol=1.e-8, max_cycle=80,
     ``residual`` bounds the relative residuals of the real source solves.
     The real RHF/UHF/ROHF reference, integral, frozen-core and device rules
     are those of ``cc_polarizability.polarizability``.
+    With ``derivatives=True``, ``dbeta_du`` and ``dbeta_dv`` include
+    the variation of the output argument -u-v. See docs/M6_CCSD_SLOPES.md.
     """
     orig, triples = _pairs(freq)
+    if not isinstance(derivatives, (bool, np.bool_)):
+        raise ValueError('derivatives must be boolean')
     damped = any(z.imag for zs in triples for z in zs)
-    cc, ops, source, settings, amp = _prepare(mycc, tol, max_cycle, max_space, max_memory, damped)
+    slopes = derivatives and any(any(zs) for zs in triples)
+    cc, ops, source, settings, amp = _prepare(mycc, tol, max_cycle, max_space, max_memory,
+                                              damped, slopes, all_legs=True)
     space = settings[2]
-    first = second = error = 0.
-    out, store = [], {}
+    first = second = derivative_error = error = 0.
+    out, store, gradients = [], {}, []
     for zs in triples:
         item = _lookup(store, zs)
         if item is None:
-            work = _Triple(cc, ops, source, zs, settings)
+            work = _Triple(cc, ops, source, zs, settings, slopes)
             item = store[zs] = work.tensor(zs)
             first = max(first, work.err1)
             second = max(second, work.err2)
+            derivative_error = max(derivative_error, work.err_slope)
             error = max(error, work.defect)
             del work
-        out.append(item)
+        beta, d = item
+        out.append(beta)
+        if derivatives:
+            # At the static triple simultaneous sign reversal forces zero.
+            gradients.append(d[1:]-d[0] if d is not None else np.zeros((2, 3, 3, 3)))
     beta = np.asarray(out)
     if all(not any(w.real for w in zs) or not any(w.imag for w in zs) for zs in triples):
         beta = beta.real
     radiation = orig.sum(axis=-1, dtype=complex if np.iscomplexobj(orig) else float)
-    return dict(beta=beta[0] if orig.ndim == 1 else beta, frequency=orig.copy(),
-                output_frequency=radiation, residual=max(first, second),
-                first_residual=first, second_residual=second, lambda_error=error,
-                amplitude_residual=amp, max_space=space, unique_triples=len(store),
-                backend='cpu' if cc.xp is np else 'gpu',
-                definition='orbital-unrelaxed CCSD electric quadratic response')
+    result = dict(beta=beta[0] if orig.ndim == 1 else beta, frequency=orig.copy(),
+                  output_frequency=radiation, residual=max(first, second, derivative_error),
+                  first_residual=first, second_residual=second, lambda_error=error,
+                  amplitude_residual=amp, max_space=space, unique_triples=len(store),
+                  backend='cpu' if cc.xp is np else 'gpu',
+                  definition='orbital-unrelaxed CCSD electric quadratic response')
+    if derivatives:
+        d = np.stack(gradients)
+        if not np.isfinite(d).all():
+            raise RuntimeError('nonfinite CCSD quadratic frequency derivative')
+        if not damped:
+            d = d.real
+        du, dv = d[0] if orig.ndim == 1 else (d[:, 0], d[:, 1])
+        result.update(dbeta_du=du, dbeta_dv=dv, derivative_residual=derivative_error)
+    return result
