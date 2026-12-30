@@ -3714,6 +3714,33 @@ within 4.81e−10 Eh/bohr. The derivative of the ORCA energies differs
 by 1.84e−5 Eh/bohr. The checks support the projected solution for this
 state and leave the source of the difference open.
 
+## SGS-DFT velocity strengths and RIXS photon factors
+
+For the 1,500 spin–orbit lines with multipole decompositions in
+[the X-ray benchmark](M3_SGSDFT.md#phase-and-rotation-controls), subtract
+the magnetic dipole and quadrupole contributions from the combined
+velocity-gauge total. The remainder should equal the electric dipole
+strength in the separate velocity table of the **same** calculation.
+ORCA 7.0.0 gives a deficit greater than 1e−6 for 641 lines. No line
+has a positive discrepancy that large. All 581 spin-free lines and
+the SOC length control agree to 5.1e−10.
+
+After a cyclic rotation of SH, the `2-a -> 0-a` velocity strength stays
+4.435e−6, while the ratio recovered from the combined table changes
+from 0.05461 to 1.00001. Squaring only the real part of the leading
+spinor product predicts these ratios within 0.0003 for all six frames.
+This is one possible explanation. The table identity itself does not
+depend on the phases, the interpretation of the printed vectors or an
+independent choice of orbitals. No phase-dependent correction is used.
+
+The [map comparison](M3_SGSDFT.md#gaussian-map-controls) uses the
+unmodified H₂S⁺ `.rixs` and `.rixssoc` lists. On the two loss and two
+emission grids, the maximum normalized errors against `orca_mapspc` are
+below 2.5e−8 with an incident times cubed scattered photon factor. Reversing
+the powers as printed in the [SGS-DFT manual](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/xes.html)
+gives errors of 0.0041 to 0.0080. These checks determine the shape of
+the direct Gaussian plots, leaving the absolute intensity scale open.
+
 ## HOBr TDHF root selection before spin–orbit coupling
 
 **Reproduced in ORCA 7.0.0.** Use the `hobr-hf-rpa-exact` input in

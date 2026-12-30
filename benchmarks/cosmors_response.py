@@ -6,7 +6,10 @@ from pathlib import Path
 
 import numpy as np
 
-from cosmors_orca import DATA, python_system
+if __package__:
+    from .cosmors_orca import DATA, python_system
+else:
+    from cosmors_orca import DATA, python_system
 from electrolites import cosmors as c
 
 

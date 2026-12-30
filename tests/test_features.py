@@ -140,6 +140,7 @@ drivers = {
     'magnetic_pc': 'magnetic_operators',
     'efg_hfc': 'gradients', 'kramers': 'hyperfine_gauge_2e',
     'mossbauer': 'spectrum_gradient', 'multipole': 'velocity_polarizability',
+    'sgsdft': 'analyze',
     'soc_response': 'moments',
     'symmetry': 'PetiteList', 'triplet_grad': 'analyze', 'eom_ccsd2': 'PairedRoots',
     'ailft': 'ailft', 'ailft_shells': 'two_shell', 'ailft_three': 'three_shell',

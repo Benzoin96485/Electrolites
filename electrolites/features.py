@@ -195,6 +195,8 @@ register('stability', 'stability',
 register('smartscf', 'smartscf',
          doc='[A03, M1] Orbital BFGS, AH and Newton SCF finalizers '
              'with frozen orbitals, subspace constraints and stability checks')
+register('sgsdft', 'sgsdft',
+         doc='[A09] Orbital XAS, XES and direct or coherent RIXS from HF or KS, including SOMF.')
 register('soc_response', 'soc_response',
          doc='[B03, G07] Spin-forbidden moments, lifetimes and SOC state interaction. '
              'Full two-electron Breit-Pauli response for RHF in vacuum.')
@@ -358,8 +360,8 @@ register('draco', 'draco',
          doc='[C03] Charge-dependent C-PCM, SMD and COSMO cavities, '
              'analytic EEQ and numerical CEH response with optional external data.')
 register('cosmors', 'cosmors',
-         doc='[C01] Neutral single-conformer openCOSMO-RS 24a surfaces, '
-             'activities and solvation free energies on CPU and GPU.')
+         doc='[C01] Neutral openCOSMO-RS 24a surfaces, activities, derivatives, '
+             'conformer equilibria and single-conformer solvation on CPU and GPU.')
 register('moist', 'moist',
          doc='[C02, M3] Continuum SCF energies and gradients, including LPB, '
              'nonlocal electrostatics, SLIC, area-based DPCM and GSOLV.')

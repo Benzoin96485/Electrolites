@@ -10,8 +10,12 @@ from scipy.optimize import brentq
 from scipy.spatial.transform import Rotation
 from scipy.special import expit
 
-from cosmors_orca import cases
-from cosmors_response import maxima
+if __package__:
+    from .cosmors_orca import cases
+    from .cosmors_response import maxima
+else:
+    from cosmors_orca import cases
+    from cosmors_response import maxima
 from electrolites import cosmors as c
 
 

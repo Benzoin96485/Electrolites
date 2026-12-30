@@ -22,7 +22,7 @@ and a reproduction of an experiment are separate claims.
 | Magnetic properties | [Scalar DKH, X2C and ZORA hyperfine operators](M6_MAGNETIC_PC.md) and the spin tensor with point or Gaussian magnetization | One-electron terms only. The ket derivative agrees with independent four-component checks. [The full-text and covariance checks](M6_MAGNETIC_PC_SANDHOEFER.md) identify specific ORCA 7.0.0 output differences. |
 | DFT and semiempirical methods | [Skala](M6_SKALA.md), [analytic DFT](M6_ADFT.md), [NDO](M6_NDO.md), [NDDO](M6_NDDO.md), [xTB interfaces](M6_XTB.md) and [native GFN](M6_GFN.md) | Model weights, xTB parameters and external executables require separate installation. The method guides give the tested versions. |
 | Coupled-pair methods | [pCCSD, BCCD(T) and OOCCD](M5_PCCSD.md) and [ACPF/2, NACPF and NCEPA](M5_CC_FAMILY.md) | These extensions compute energies. NCEPA/2 and /3 require RHF. The cubic singles term in pCCSD has unit weight. See the atom-order and orientation tests for Brueckner triples. |
-| Liquid thermodynamics | [openCOSMO-RS 24a](M6_COSMORS.md), conductor surfaces or files, σ-profiles, moments and activities | Neutral single conformers, 298.15 K for pure-solvent ΔG. Published parameters and centroid volumes by default. ORCA parameter and volume choices are explicit. |
+| Liquid thermodynamics | [openCOSMO-RS 24a](M6_COSMORS.md), [partial enthalpies](M6_COSMORS_RESPONSE.md) and [conformer equilibrium](M6_COSMORS_CONFORMERS.md) | Neutral mixtures. Single conformers and 298.15 K for pure-solvent ΔG. Published parameters and centroid volumes by default. ORCA parameter and volume choices are explicit. |
 | Solvation and pressure | [MOIST energies and gradients](M3_MOIST.md), [SvdW-DROP, isodensity and surface energies](M3_CAVITY_TERMS.md), [pV and GOSTSHYP](M3_PRESSURE.md) | Area-based DPCM only. No CFC or second-order isodensity response. Explicit nonaqueous number densities for cavitation. The two negative-amplitude conventions differ for small cavities. |
 | RI-RPA and σ-functionals | [Equilibrium fields and CDS](M3_RPA_PCM.md), [GPU response of KS grid points and weights](M3_RPA_GRID.md) | The bare kernel uses solvated orbitals. The dipole belongs to the solute. The cavity follows the nuclei independently of the KS grid option. |
 | Single-reference correlation | [MP5](M5_MP5.md), [iterative CCSDTQ](M5_CCSDTQ.md) and the [external MRCC interface](M6_MRCC.md) | CCSDTQ is an energy solver for small systems. External MRCC requires a separate program. The selected-ci extra installs the compiler for the determinant kernels. |
@@ -52,6 +52,7 @@ and a reproduction of an experiment are separate claims.
 | Fully internally contracted models | [FIC-MRCI, CEPA(0), ACPF and AQCC](M5_FIC_MRCI.md), [FIC-NEVPT3, NEVPT4(SD) and higher SD orders](M5_FIC_NEVPT.md), [one-electron properties](M5_FIC_NEVPT_PROPERTIES.md) | Single-root derivatives freeze the orbitals, CI and contracted space. The projected FIC space retains more directions than the strongly contracted model. The default fixed-energy recurrence follows the manual. The optional renormalized recurrence is checked against the eigenvalues of an explicit finite matrix. |
 | DCD-CAS(2) | [Relaxed properties and nuclear gradients](M5_DCDCAS_GRADIENTS.md) including orbital, CI, residue and pole response | Isolated lowest spin-block root. Verify stationarity and the curvature diagnostics. For ORCA state averages read the order-resolved energy table. The final printed energy can be the uncorrected average. |
 | Excited states | [TDA Hessians](M3_TDA_HESSIAN.md), [core excitation and ionization derivatives](M3_CVS_GRAD.md), [degenerate clusters](M3_EOM_DEGENERATE.md), [CAS/RAS X-ray transitions](M4_CAS_XRAY_VALIDATION.md) | Track the root or subspace at every displacement. The X-ray calculations use explicit energy and population conventions. No empirical absorption-edge correction is assumed. |
+| Orbital X-ray spectra | [SGS-DFT](M3_SGSDFT.md) with SOMF, multipole strengths and resonant RIXS | 14 ORCA cases and independent frame and map checks. The core-hole spectrum is unrelaxed and has no empirical alignment. |
 | SOC response | [Restricted TDA and TDHF/TDDFT moments and state interaction](M3_SOC_RESPONSE.md), 27 ORCA 7 projected controls and four SCF phosphorescence comparisons | Full two-electron Breit–Pauli requires vacuum RHF. Weak components differ even when averaged lifetimes agree. Effective charges must be supplied. |
 | CIS(D) and double hybrids | [Spin-resolved orbital lists](M3_TD_WINDOWS.md) for response and all four RI doubles terms | Real RHF/UHF CIS or RKS/UKS TDA and full TDDFT, both backends. Independent determinants cover three missing ORCA calculations. [Parent RI-J and RI-JK fits](M3_TD_DF.md) and [singles pair masks](M3_TD_PAIR_MASK.md) are optional. Corrected transition moments remain open. |
 | Triplet state gradients | [Vacuum](M3_TRIPLET_GRAD.md) and [LR-C-PCM](M3_TRIPLET_CPCM.md) TDA and full response for conventional RHF/RKS | The full-response extension is for first derivatives. The [ORCA displacement tests](M3_TRIPLET_CPCM_ORCA.md) include a separate [integral reconstruction](M3_TRIPLET_VACUUM_REFERENCE.md). |
@@ -92,6 +93,9 @@ python -m benchmarks.uadc_cvs
 python -m benchmarks.uadc --axis-only
 python -m benchmarks.uadc_roots
 python -m benchmarks.uadc_roots --iterative
+python -m pytest -q -rs tests/test_sgsdft.py
+python -m benchmarks.sgsdft_controls
+python -m benchmarks.sgsdft_map
 python -m pytest -q -rs tests/test_soc_response.py tests/test_rocis_soc_gpu.py
 python tests/test_soc_td.py
 python -m benchmarks.soc_response
@@ -160,6 +164,8 @@ OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=3 MKL_NUM_THREADS=3 python -m benchmarks.
 python -m pytest -q -rs tests/test_pnmr.py tests/test_nmr_response*.py tests/test_nmr_spectrum*.py
 python -m benchmarks.nmr_ab
 python -m pytest -q -rs tests/test_cosmors*.py
+python -m benchmarks.cosmors_response --gpu
+python -m benchmarks.cosmors_conformers --gpu
 python -m benchmarks.cosmors --gpu "acetone in water" "methanol in water"
 python -m pytest -q -rs tests/test_draco*.py
 # The molecular comparison below needs the optional DRACO 1.0.0 archive.

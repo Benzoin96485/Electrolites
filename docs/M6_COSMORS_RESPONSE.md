@@ -31,7 +31,7 @@ $\ln x_i$ diverges. The ideal mixing term is excluded.
 give the liquid equations (2–15), contact probabilities (16), mean energies
 (17) and partial enthalpies (18). The following implicit derivation uses
 Gibbs–Helmholtz directly on the segment equations. [Müller et al., 24a,
-Table 1 and ``2.3, 3.3](https://doi.org/10.1016/j.fluid.2024.114250)
+Table 1 and sections 2.3 and 3.3](https://doi.org/10.1016/j.fluid.2024.114250)
 give the parameters and fit. Their data overview includes infinite dilution
 data from 262 to 393 K, principally near 25 °C or athermal alkane mixtures
 at 373 K. Section 3.3 describes parameterization at 25 °C with single

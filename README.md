@@ -421,6 +421,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 
 | capability | how | validation and timing |
 |---|---|---|
+| [X-ray spectra from ground-state orbitals](docs/M3_SGSDFT.md) | `sgsdft.analyze`, `sgsdft.spin_orbit`, `sgsdft.rixs`, `sgsdft.gaussian_rixs` [E] | XAS, XES, resonant coherent or direct RIXS, optional SOMF spinors. No empirical shift. |
 | [Spin-forbidden moments and SOC response](docs/M3_SOC_RESPONSE.md) | `soc_response.moments(triplets)`, `soc_response.mix(singlets, triplets)` [E] | Length and velocity, first-order lifetimes and X/Y state interaction with linear-response solvent. Full two-electron Breit–Pauli for RHF in vacuum. |
 | Restricted SOC-TDA and SOC-TDHF/TDDFT | `soc_td.run(mf, nroots=4, tda=True)`, `soc_td.mix(singlets, triplets)` [E] | Mixed levels and length-gauge strengths. Projected SOC with two excited-state dipole models for full response. [ORCA 7 tests and weak-line limits](docs/M2_SOC_TD.md) |
 | [Magnetic circular dichroism](docs/M3_MCD.md) from restricted TD or CAS spin–orbit states | `mcd.run`, `mcd.from_cas`, `mcd.analyze`, `mcd.spectrum` [E] | Signed fields, Boltzmann weights, oriented and powder spectra in two dipole gauges and with plane waves. 37 ORCA 7 inputs and 24 broadened spectra. Use `convention='orca7'` for the TD comparison. |
@@ -437,7 +438,7 @@ Normal, Tight and VeryTight PNO presets, with semicanonical (T0) or iterative
 | [Polar surface area](docs/M1_POLAR_SURFACE.md) | `polar_surface` [E] | Atomic spheres or an isodensity surface |
 | [CCSD polarizabilities](docs/M3_CC_POLARIZABILITY.md) | `cc_polarizability` [E] | Static, real and imaginary frequencies, orbital-unrelaxed |
 | [DRACO dynamic cavities](docs/M6_DRACO.md) | `draco.attach` [E] | Native analytic EEQ, xTB CEH with numerical charge response and an optional standalone control. External parameter data. |
-| [openCOSMO-RS 24a for neutral molecules](docs/M6_COSMORS.md) | `cosmors.segments`, `read_orcacosmo`, `ln_gamma`, `gsolv` [E] | Screening charge profiles, moments, activities and 298.15 K pure-solvent free energies on CPU and GPU. One conformer. |
+| [openCOSMO-RS 24a](docs/M6_COSMORS.md), [activity derivatives](docs/M6_COSMORS_RESPONSE.md) and [conformer populations](docs/M6_COSMORS_CONFORMERS.md) | `cosmors.segments`, `ln_gamma`, `activity_response`, `conformer_response`, `gsolv` [E] | Neutral liquids, partial molar enthalpies and equilibrated conformers on CPU and GPU. Pure-solvent ΔG is single-conformer at 298.15 K. |
 | [Continuum solvation on smooth cavities](docs/M3_MOIST.md) | `moist.attach`, `moist.gsolv` [E] | LPB, SLIC, nonlocal, area-based DPCM and standard PCM variants, SCF energies and gradients |
 | [Cavities, cavitation and dispersion](docs/M3_CAVITY_TERMS.md) | `drop`, `isodensity`, `nonelectrostatic.solvation` [E] | SvdW-DROP and self-consistent density contours. Accessible-area terms for H, C, N and O with explicit nonaqueous number densities |
 | [Hydrostatic pressure](docs/M3_PRESSURE.md) | `pressure.attach` [E] | pV and GOSTSHYP energies and gradients. Retain negative amplitudes by default or set `suppress_negative=True` |
