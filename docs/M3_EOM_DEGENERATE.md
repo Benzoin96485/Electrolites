@@ -111,7 +111,7 @@ is $\operatorname{tr}(G_a)/m$ even for directions that leave a tie.
 
 ## First-order splitting of two states
 
-Two ordered response matrices give access to the local **branching plane**
+For two states the ordered derivative matrices determine the local **branching plane**
 without taking a finite difference or choosing adiabatic labels. For
 $A=G_{11}-G_{22}$, $B=G_{12}$ and $C=G_{21}$, the two-state discriminant
 gives the squared first-order energy gap along any Cartesian tangent $d$,
