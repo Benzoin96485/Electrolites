@@ -164,8 +164,8 @@ class DLPNO_CCSD_T:
 
     def nuc_grad_method(self, method='auto', **kwargs):
         if self.mf.mol.spin or getattr(self.mf.mo_occ, 'ndim', 0) == 2:
-            if 'fragments' in self.opts:
-                raise NotImplementedError('Fragment gradients require a closed-shell reference')
+            if 'fragments' in self.opts and not self._standalone_mp2:
+                raise NotImplementedError('Open-shell fragment gradients require standalone MP2')
             if method not in ('auto', 'adjoint'):
                 raise ValueError('Open-shell DLPNO gradients require the adjoint method')
             from electrolites.dlpno.open_gradient import OpenShellGradients

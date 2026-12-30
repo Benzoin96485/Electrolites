@@ -108,7 +108,12 @@ def topology(s):
     p = s.fragment_plan
     f = p.lmo_fragments
     plan = copy(p)
-    crude = object.__new__(RefDLPNO)
+    open_shell = hasattr(s, 'Xpno')
+    if open_shell:
+        from electrolites.dlpno.ref_uhf import RefUDLPNO
+        crude = object.__new__(RefUDLPNO)
+    else:
+        crude = object.__new__(RefDLPNO)
     crude.__dict__ = dict(vars(s))
     vars(crude).pop('riatoms', None)
     if plan.needs_crude_energies():
@@ -133,19 +138,29 @@ def topology(s):
                                 s.bf_atom, s.atom_bfs)
         dipole.append((tuple(dom), pivots(dom)))
     links = []
-    for i, j in s.pl.pairs:
-        if i > j:
-            continue
-        for k in np.union1d(s.pl.neighbors(i), s.pl.neighbors(j)):
-            if s.pl.ij[k, j] >= 0 and i != k and abs(s.orb.F_lmo[i, k]) > s.opt['F_CUT']:
-                links.append((i, j, k, j))
-            if s.pl.ij[i, k] >= 0 and j != k and abs(s.orb.F_lmo[k, j]) > s.opt['F_CUT']:
-                links.append((i, j, i, k))
+    if open_shell:
+        x = s.Xpno
+        for i, j in s.sop:
+            if i < j:
+                links.extend((i, j, a, b) for (a, b), q, fock in s._mp2_links(i, j))
+    else:
+        x = s.X if len(s.pl) else ()
+        for i, j in s.pl.pairs:
+            if i > j:
+                continue
+            for k in np.union1d(s.pl.neighbors(i), s.pl.neighbors(j)):
+                if s.pl.ij[k, j] >= 0 and i != k and abs(s.orb.F_lmo[i, k]) > s.opt['F_CUT']:
+                    links.append((i, j, k, j))
+                if s.pl.ij[i, k] >= 0 and j != k and abs(s.orb.F_lmo[k, j]) > s.opt['F_CUT']:
+                    links.append((i, j, i, k))
     sig = dict(labels=tuple(f), initial=tuple(zip(*np.where(p.mask))), retained=tuple(s.pl.pairs),
                distant=tuple(zip(*np.where(tail))), dipole_domains=tuple(dipole),
                crude=domains(crude) if plan.needs_crude_energies() else (),
                refined=domains(s), links=tuple(links),
-               ranks=tuple(s.X[p].shape[1] for p in range(len(s.pl))))
+               ranks=tuple(x[p].shape[1] for p in range(len(s.pl))))
+    if open_shell:
+        sig.update(spin_pairs=tuple(s.sop),
+                   somo=tuple(tuple(s._somos(p)) for p in range(len(s.pl))))
     if 'ccsd' in s.e:
         sig.update(mp2_ranks=tuple(p.mp2_ranks), strong=tuple(s.strong),
                    lmos=tuple(tuple(x) for x in s.lmos),

@@ -123,9 +123,13 @@ class OpenAdjoint(RefUDLPNO2):
     _fixed_frame = False
 
     def __init__(self, base, level, diagnostics, *, ri=None, backend='numpy'):
-        if getattr(base, 'fragment_plan', None) is not None:
-            raise NotImplementedError('fragment-dependent DLPNO gradients are not implemented')
-        self.fragment_plan = None
+        self.fragment_plan = getattr(base, 'fragment_plan', None)
+        if self.fragment_plan is not None:
+            if (level != 'mp2' or getattr(base, 'stop_after', None) != 'mp2'
+                    or self._fixed_frame or self.fragment_plan.subsystem is not None):
+                raise NotImplementedError('Open-shell fragment response requires standalone MP2')
+            self.level = level
+            self._base = base
         # Rebuild the differentiable orbital and integral state. A local
         # replay can test a transported numerical root of the parent.
         for key in ('mf', 'mol', 'reference', 'n', 'nda', 'ncore', 'ns',
@@ -163,6 +167,12 @@ class OpenAdjoint(RefUDLPNO2):
                                and os.environ.get('DLPNO_OPEN_CCSD_BLOCKS', '1') == '1')
         self.inputs = OrbitalInputs(base, diagnostics, dense_ri=ri is None,
                                     fixed_frame=self._fixed_frame)
+
+    def kernel(self):
+        if self.fragment_plan is None:
+            return super().kernel()
+        from .fragment_response import replay
+        return replay(self, open_shell=True)
 
     def setup(self):
         inputs = self.inputs
@@ -248,7 +258,7 @@ class OpenAdjoint(RefUDLPNO2):
         # Reuse the numerical solver with detached inputs. Copy mutable
         # amplitude dictionaries so that the weak-pair graph stays intact.
         state = object.__new__(RefUDLPNO2)
-        skip = {'inputs', 'diagnostics', 'ri', '_S', '_Lcache', '_mix', '_np', '_source_window',
+        skip = {'_base', 'inputs', 'diagnostics', 'ri', '_S', '_Lcache', '_mix', '_np', '_source_window',
                 '_Z', 'cc', 'ints', '_cc_source_check'}
         state.__dict__ = {k: values(v) for k, v in vars(self).items() if k not in skip}
         state._S, state._Lcache = {}, {}
@@ -721,6 +731,8 @@ class OpenAdjoint(RefUDLPNO2):
         the sweep stops at the reference and localized orbitals. Otherwise the
         frozen-core, localization, QRO and SCF conditions respond as well.
         """
+        if self.fragment_plan is not None:
+            raise NotImplementedError('Open-shell fragment response supports nuclear gradients only')
         inputs = self.inputs
         boundary = [inputs.f]
         if relaxed:
