@@ -404,6 +404,9 @@ register('ghf_td', 'ghf_td_gpu',
 register('vibrations', 'vibrations',
          doc='[roadmap I13] Harmonic Raman in vacuum and equilibrium C-PCM, '
              'analytic GIAO VCD in vacuum on CPU and GPU, isotope substitution and iron NRVS.')
+register('composite_3c', 'composite_3c',
+         doc='[A06, M6] HF-3c, PBEh-3c and B3LYP-3c with molecular basis sets, '
+             'energy corrections, nuclear gradients and Hessians.')
 register('anharmonic', 'anharmonic',
          doc='[I13, M3] Semiquartic force fields, zero-point corrections, VPT2, GVPT2 '
              'and near-IR overtones from electronic derivatives or a supplied field.')
