@@ -26,22 +26,32 @@ CH2 = 'C 0 0 0; H .05 .95 .52; H 0 -.96 .50'
 
 
 @pytest.mark.filterwarnings('error:.*scatter_add.*:DeprecationWarning')
+@pytest.mark.parametrize('strided', [False, True])
 @pytest.mark.parametrize('rows,cols', [
     ([2, 0, 2, 1], [0, 3, 3, 2, 0]),
     ([], [2, 1]),
     ([1, 0], []),
 ])
-def test_packed_scatter_adjoint(rows, cols):
+def test_packed_scatter_adjoint(rows, cols, strided):
     i = np.asarray(rows, dtype=np.int32)
     j = np.asarray(cols, dtype=np.int64)
     values = np.arange(len(i)*len(j), dtype=np.float64).reshape(len(i), len(j)) + 1.
     expected = np.arange(12., dtype=np.float64).reshape(3, 4)
     seed = cp.asarray(expected.T.copy()).T
-    out = seed.copy(order='F')
+    if strided:
+        buffer = cp.full((6, 8), -1.)
+        out = buffer[::2, ::2]
+        out[...] = seed
+    else:
+        out = seed.copy(order='F')
     np.add.at(expected, (i[:, None], j), values)
     result = dfueom._takebak_2d(out, cp.asarray(values), i, cp.asarray(j))
     assert result is out
     np.testing.assert_array_equal(out.get(), expected)
+    if strided:
+        guard = np.full((6, 8), -1.)
+        guard[::2, ::2] = expected
+        np.testing.assert_array_equal(buffer.get(), guard)
     sample = dfueom._take_2d(seed, i, j)
     assert_allclose(float((sample*cp.asarray(values)).sum()),
                     float((seed*(out-seed)).sum()), atol=1.e-13, rtol=0)
