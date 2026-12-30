@@ -304,7 +304,7 @@ class _CVS(_Spectrum, RADC):
     ip_adc = ip_cvs_adc = ea_adc = ee_adc = _unsupported
 
     def _unsupported_density(self, *args, **kwargs):
-        raise NotImplementedError('for fixed-orbital densities of isolated CVS-EE roots '
+        raise NotImplementedError('for fixed-orbital densities of CVS-IP or isolated CVS-EE roots '
                                   'use electrolites.adc_population.solve')
 
     make_ref_rdm1 = make_rdm1 = _unsupported_density

@@ -49,6 +49,9 @@ complex amplitudes and degenerate subspaces.
 
 ## EE-ADC(2)
 
+For RHF ionization, attachment and core ionization see
+[charged ADC(2) populations and tracking](M3_RADC_CHARGED.md).
+
 ```python
 from electrolites import adc_gpu, adc_population
 
@@ -64,7 +67,8 @@ A host `pyscf.adc.radc.RADC` with the same settings also works. Use
 isolated closed-shell singlets, with optional frozen occupied and
 virtual orbitals. The density requires the second-order singles and
 the transition requires [full moments](M1_ADC_PROPERTIES_ECD.md).
-The GPU full-moment kernel stores the virtual four-index block.
+With conventional integrals the GPU full-moment kernel stores the
+virtual four-index block. [Fitted ADC](M1_ADC_DF.md) uses virtual slabs.
 The solver rejects missing amplitudes and checks root convergence.
 On PySCF versions without stored convergence flags this requires a
 host integral transform and a residual check for each requested root.
