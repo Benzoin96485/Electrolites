@@ -1,4 +1,4 @@
-"""Fourth-order field derivative of analytic mixed and electric TDA curvatures."""
+"""Fourth-order field derivative of analytic mixed and electric TD curvatures."""
 from copy import copy
 
 import numpy as np
@@ -30,8 +30,40 @@ def _private(td):
     return other
 
 
-def _biased(td, state, h, s):
-    """SCF at fixed nuclei and a dense TDA solve with determinant overlaps."""
+def _signed_root(td, state, other, project):
+    """Track full X/Y using one signed projection per positive and negative root."""
+    from . import _td_resolvent
+    from .soc_td import _diagonalize
+
+    mf, solvent = other._scf, None
+    if getattr(mf, 'with_solvent', None) is not None:
+        from . import _tda_cpcm
+        bare, solvent = _tda_cpcm.prepare(other)
+        mf = bare._scf
+        solvent.build()
+        solvent.check_ground(mf)
+    xp = array_module(mf.mo_coeff)
+    a, b = _td_resolvent.orbital_blocks(mf, other.singlet, solvent)
+    e, u, v = _diagonalize(a, b, False, len(a), xp, 1.e-8)
+    x, y = td.xy[state-1]
+    target = project(xp.stack((xp.asarray(x), xp.asarray(y))))/np.sqrt(2.)
+    px, py = target.swapaxes(1, 2).reshape(2, -1)
+    positive = px @ u-py @ v
+    negative = px @ v-py @ u
+    index = int(xp.argmax(abs(positive)))
+    overlap = float(abs(positive[index]))
+    # The indefinite-metric overlap can exceed one. Also require a
+    # dominant component in the two complete *signed* expansions.
+    norm = float(xp.sqrt(positive @ positive+negative @ negative))
+    if not (overlap >= .98 and overlap >= .98*norm):
+        raise ValueError(f'field TD state overlap {overlap:.6g}, reduce step and check the root')
+    other.e = e[index:index+1]
+    other.xy = [tuple(w[:, index].reshape(x.shape[::-1]).T/np.sqrt(2.) for w in (u, v))]
+    return index, overlap
+
+
+def _biased(td, state, h, s, full=False):
+    """SCF at fixed nuclei and a dense TD solve with determinant overlaps."""
     xp = array_module(h)
     other = _private(td)
     mf = other._scf
@@ -45,6 +77,11 @@ def _biased(td, state, h, s):
     c = mf.mo_coeff
     st = c.T @ s @ td._scf.mo_coeff
     project = _singles(st, no, td.singlet)
+    if full:
+        index, overlap = _signed_root(td, state, other, project)
+        other.nstates = 1
+        other.converged = np.array([True])
+        return other, index, overlap, residual
     x0 = xp.asarray(td.xy[state-1][0])
     target = project(x0).ravel()/np.sqrt(2.)
     action = tda_hessian._bounded_response(mf, other.gen_vind()[0])
@@ -76,7 +113,7 @@ def _core_derivative(mol, bias, origin):
     return core+core.swapaxes(1, 2)
 
 
-def response(td, state, origin, nuclear, step, **opts):
+def response(td, state, origin, nuclear, step, *, full=False, **opts):
     """Electric derivative of analytic alpha and (optionally) atomic polar tensors."""
     from .tda_response import _electronic_derivative
     mf = td._scf
@@ -90,7 +127,7 @@ def response(td, state, origin, nuclear, step, **opts):
     def derivative(mol, dm):
         return _electronic_derivative(mol, dm, origin)
 
-    args = dict(fields=fields, field_derivative=derivative if nuclear else None, **opts)
+    args = dict(fields=fields, field_derivative=derivative if nuclear else None, full=full, **opts)
     result = tda_hessian._second(td, state, **args)
     no = mol.nelectron//2
     if not (xp.all(mf.mo_occ[:no] == 2) and xp.all(mf.mo_occ[no:] == 0)):
@@ -108,20 +145,21 @@ def response(td, state, origin, nuclear, step, **opts):
                   dipole_dipole=alpha, method='finite_field', step=step)
 
     h0, s = mf.get_hcore(), mf.get_ovlp()
-    for key in ('separation', 'cpscf_residual', 'cptda_residual'):
+    residual_key = 'cptd_residual' if full else 'cptda_residual'
+    for key in ('separation', 'cpscf_residual', residual_key):
         result['field_'+key] = result[key]
     data = []
 
     def solve(bias):
         h = h0+xp.einsum('f,fij->ij', bias, fields)
-        other, index, overlap, residual = _biased(td, state, h, s)
+        other, index, overlap, residual = _biased(td, state, h, s, full)
         if index+1 != result['root_number']:
-            raise ValueError('TDA level crossing inside the field stencil, reduce step')
+            raise ValueError('TD level crossing inside the field stencil, reduce step')
         core = (lambda m: _core_derivative(m, bias, origin)) if nuclear else None
         r = tda_hessian._second(other, 1, bias_derivative=core, **args)
         data.append((overlap, residual))
         result['field_separation'] = min(result['field_separation'], r['separation'])
-        for key in ('cpscf_residual', 'cptda_residual', 'workspace_mb'):
+        for key in ('cpscf_residual', residual_key, 'workspace_mb'):
             name = 'field_'+key if key != 'workspace_mb' else key
             result[name] = max(result[name], r[key])
         if not nuclear:
