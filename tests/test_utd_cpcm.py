@@ -216,8 +216,7 @@ def test_archive_selects_same_spin_and_state():
 def test_point_potential_isolated_from_native_solver():
     with np.load(utd_cpcm_orca.ARCHIVE) as data:
         name = 'ch2-uhf-rpa-opt'
-        with utd_cpcm_orca.point_potential():
-            match = utd_cpcm_orca.compare(data, name)
+        match = utd_cpcm_orca.compare(data, name, point=True)
         native = utd_cpcm_orca.compare(data, name)
     assert match['points'] == native['points'] == 220
     assert match['pair'] == native['pair'] == ['2b', '4b']

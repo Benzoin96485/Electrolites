@@ -9,7 +9,9 @@ nuclear derivatives. The existing [triplet interface](M3_TRIPLET_CPCM.md)
 keeps its triplet-only contract, including vacuum.
 For spin-conserving UHF and UKS states see [unrestricted TD in LR-C-PCM](M3_UTD_CPCM.md).
 Its [solute-potential comparison](M3_UTD_CPCM.md#isolating-the-solute-potential)
-also revisits the restricted water controls.
+also revisits the restricted water controls. For solute integrals
+evaluated at the surface centers see the optional
+[point-potential driver](M3_TD_POINT_POTENTIAL.md).
 
 ## Example
 

@@ -7,6 +7,9 @@ for real, spin-conserving TDA and TDHF/TDDFT. Both restricted and
 unrestricted molecular references are supported. For conventional RHF/RKS
 singlets and triplets and spin-conserving UHF/UKS states,
 `relaxed=True` includes the response of the orbitals.
+In LR-C-PCM, the ground and transition fields use the convention selected
+on the SCF reference. See [point solute potentials](M3_TD_POINT_POTENTIAL.md)
+for the optional alternative to the native Gaussian integrals.
 
 ```python
 from pyscf import gto, scf
