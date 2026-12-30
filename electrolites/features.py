@@ -498,6 +498,9 @@ register('casscf_ramsey', 'casscf_ramsey',
 register('cc_magnetic', 'cc_magnetic',
          doc='[E05, I01, I02, I07] CCSD GIAO shielding, g and hyperfine tensors, '
              'spin-spin ZFS, closed-shell nuclear couplings and longitudinal UHF spin response.')
+register('cc_transverse', 'cc_transverse',
+         doc='[I07, M6] UCCSD transverse nuclear spin response with explicit '
+             'bias, magnetization constraint or zero-field spin projection.')
 register('dlpno_field', 'dlpno_field',
          doc='[F03, F05] Total and fragment-pair relaxed densities and dipoles '
              'for closed and high-spin DLPNO-MP2 and CCSD on fixed domains.')

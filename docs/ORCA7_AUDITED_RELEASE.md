@@ -48,7 +48,7 @@ and a reproduction of an experiment are separate claims.
 | RI-MP2 and double hybrids | [Shielding, EFG, g and hyperfine tensors](M3_MP2_MAGNETIC.md) and [KS response](M3_MP2_MAGNETIC_DH.md) on CPU and GPU | Canonical orbitals. EPR uses UHF or UKS. 48 ORCA jobs cover the raw tensors and controls on translations and the order of requested properties. The meta-GGA comparison still has a residual. |
 | CASSCF nuclear couplings | [Analytic orbital and CI relaxation](M6_CASSCF_RAMSEY.md) with four stability checks | Real, stable and isolated ground singlet, exact all-electron integrals, dense orbital Hessian. No spin-orbit or thermal terms. |
 | CAS nuclear couplings | [Multiplet response and spin-flip matrix elements](M6_CAS_RAMSEY.md) | Mean of one isolated spin multiplet with fixed orbitals. Degeneracy with other states requires a larger model. No thermal or SOC terms. |
-| CCSD magnetic properties | [GIAO, EPR, spin–spin ZFS and nuclear couplings](M6_CC_MAGNETIC.md) on CPU and GPU | Exact-integral canonical RHF or UHF. Full J tensors for closed shells. For open shells select [collinear FC and SD](M6_CC_LONGITUDINAL.md) at fixed spin projection. The separate intersite gauge term is only the one-electron part. |
+| CCSD magnetic properties | [GIAO, EPR, spin–spin ZFS and nuclear couplings](M6_CC_MAGNETIC.md) on CPU and GPU | Exact-integral canonical RHF or UHF. Full J tensors for closed shells. For open shells select [collinear FC and SD](M6_CC_LONGITUDINAL.md) at fixed spin projection. [Transverse FC and SD](M6_CC_TRANSVERSE.md) require a specified model. The intersite gauge term covers one-electron operators. |
 | Local coupled-cluster densities | [QRO/ROHF DLPNO-CCSD HFC, EFG and populations](M5_DLPNO_HFC.md), [doublet controls](DLPNO_HFC_ORCA7.md) and [H₂CO⁺ memory and tensor checks](DLPNO_HFC_MEMORY.md) | Ordinary pair spaces. Choose an unrelaxed density or the total energy derivative. No specialized ORCA HFC presets, SOC or triples. Host memory can limit the property solve. |
 | Unrestricted local correlation | [UHF and UKS DLPNO-MP2](M5_DLPNO_UMP2.md) with energies, gradients and relaxed densities | Single GPU accelerates integrals and pair equations. The adjoint runs on the host. Finite-field polarizabilities are sensitive to PNO selection. |
 | RIJCOSX and RI-MP2 | [Screened exchange](M6_COSX_AUDIT.md), [RI-MP2 gradients](M6_COSX_MP2.md) and [ORCA controls](M6_COSX_ORCA7.md) | Molecular CPU or single GPU. The CPU MP2 response uses dense RHF or UHF equations. Gradients require a converged final grid. |
@@ -260,12 +260,13 @@ python -m benchmarks.mp2_magnetic
 python -m benchmarks.mp2_magnetic --dh
 python -m benchmarks.mp2_magnetic_diagnostics h2co-b2plyp --grid 120 770
 python -m benchmarks.mp2_magnetic_noc
-python -m pytest -q -rs tests/test_cc_magnetic*.py
+python -m pytest -q -rs tests/test_cc_magnetic*.py tests/test_cc_transverse.py
 python -m pytest -q -rs tests/test_casscf_ramsey.py tests/test_cas_srdft_roots*.py
 python -m pytest -q -rs tests/test_dlpno_fragment_field*.py
 python -m pytest -q -rs tests/test_cas_ramsey.py tests/test_dlpno_ucc_empty.py
 python -m benchmarks.cas_ramsey --fields
 python -m benchmarks.cc_longitudinal
+python -m benchmarks.cc_transverse --compare-fci
 python -m benchmarks.cc_magnetic nh-j-631g nh2-j-631g ch2-j-631g
 python -m benchmarks.cc_magnetic_origins --verify
 python -m benchmarks.cc_magnetic water-j-all n2-j-all

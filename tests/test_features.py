@@ -122,7 +122,7 @@ drivers = {
     'adld': 'interaction_density',
     'mp2_magnetic': 'shielding', 'oomp2': 'MP2',
     'cas_ramsey': 'spin_spin', 'casscf_ramsey': 'spin_spin',
-    'dlpno_field': 'kernel',
+    'dlpno_field': 'kernel', 'cc_transverse': 'spin_spin',
     'cc_magnetic': 'solve',
     'dlpno_hfc': 'kernel',
     'dlpno_ump2': 'DLPNO_UMP2',

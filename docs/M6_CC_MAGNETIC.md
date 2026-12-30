@@ -169,6 +169,9 @@ common quantization direction for the two perturbations. Omitting it sums the th
 Cartesian collinear projections. Neither choice includes transverse spin flips in an
 open shell. See [longitudinal couplings](M6_CC_LONGITUDINAL.md) for the distinction
 between these projections, units, and independent finite-field checks.
+A [separate spin-flip solver](M6_CC_TRANSVERSE.md) treats the transverse
+terms with a specified bias or constraint. Its zero-field projected result
+is exact only where the CC space is complete.
 
 If $Q$ denotes a contribution before conversion and $u=E_h\alpha^4[m_e/(2m_p)]^2$ in joules,
 `J` gives $Q u g_A g_B/h$ in Hz. `K` gives $Q u/\mu_N^2$ in units of $10^{19}$ T²/J.
