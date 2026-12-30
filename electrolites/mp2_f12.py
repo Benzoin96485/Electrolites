@@ -214,7 +214,7 @@ def cabs_singles(space, approximation='C'):
         w, u = np.linalg.eigh(f[o:, o:])
         eo, uo = np.linalg.eigh(f[:o, :o])
         d = w - eo[:, None]
-        if o and d.min() < 1e-6:
+        if d.size and d.min() < 1e-6:
             raise ValueError('no gap between the occupied and the virtual/CABS orbitals')
         e -= float(((uo.T @ f[:o, o:] @ u)**2 / d).sum())
     return e * (2 if space.nspin == 1 else 1)

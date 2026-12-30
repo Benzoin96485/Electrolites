@@ -15,8 +15,10 @@ from pyscf.data import elements, nist
 from ._anharmonic_states import CM, Transformed
 from ._harmonic_modes import _internal, _normal_modes
 from ._population import array_module, host, real_array
+from ._vpt2_checkpoint import ForceFieldIncomplete, checkpoint as _checkpoint
 
-__all__ = ['force_field', 'nearir', 'relax', 'resonances', 'scf_evaluator', 'vpt2', 'zero_point']
+__all__ = ['force_field', 'nearir', 'relax', 'resonances', 'scf_evaluator', 'vpt2', 'zero_point',
+           'ForceFieldIncomplete']
 
 DEGENERATE = 1/CM
 
@@ -182,7 +184,8 @@ def _differences(sample, zero, step, extrapolate):
 
 
 def force_field(ref, evaluate=None, *, mass=None, step=.05, extrapolate=False, pairs='degenerate',
-                harmonic=None, gradient_tol=1e-5):
+                harmonic=None, gradient_tol=1e-5, checkpoint=None, max_new_points=None,
+                evaluator_id=None):
     """Cubic and semiquartic force field and dipole surface around a minimum.
 
     ref is a converged SCF object, or a Mole with a custom evaluate function
@@ -192,6 +195,14 @@ def force_field(ref, evaluate=None, *, mass=None, step=.05, extrapolate=False, p
     different indices need extra Hessians for each pair of modes: pairs is
     'degenerate' (default), 'all', or a list of mode pairs. harmonic=(Hessian,
     polar tensor) takes the harmonic part from another level of theory.
+
+    checkpoint points to a dedicated directory. Repeat a call with the
+    same electronic model and reference to reuse completed Hessians.
+    Increasing the pair set or enabling extrapolate adds just the missing
+    points. max_new_points limits the number of new electronic evaluations
+    and raises ForceFieldIncomplete if more are needed. Custom evaluate
+    callbacks require an evaluator_id naming all model and state settings
+    when checkpointing. See docs/M3_VPT2_RESTART.md.
     """
     mol = getattr(ref, 'mol', ref)
     n = mol.natm
@@ -199,6 +210,9 @@ def force_field(ref, evaluate=None, *, mass=None, step=.05, extrapolate=False, p
         raise ValueError('expected a molecule with at least two atoms')
     step = _number(step, 'step', 1e-4)
     gradient_tol = _number(gradient_tol, 'gradient_tol')
+    if checkpoint is None and (max_new_points is not None or evaluator_id is not None):
+        raise ValueError('max_new_points and evaluator_id require a checkpoint directory')
+    custom = evaluate is not None
     if evaluate is None:
         if ref is mol:
             raise ValueError('pass a converged SCF object or an evaluate function')
@@ -209,6 +223,21 @@ def force_field(ref, evaluate=None, *, mass=None, step=.05, extrapolate=False, p
     mass = real_array(np, _mass(mol, mass), 'mass')
     if mass.shape != (n,) or np.any(mass <= 0):
         raise ValueError('expected one positive mass per atom')
+    if harmonic is not None:
+        harmonic = (_cartesian(harmonic[0], n, 'harmonic Hessian'), _polar(harmonic[1], n))
+    args = mol, evaluate, mass, step, extrapolate, pairs, harmonic
+    if checkpoint is None:
+        return _build_field(*args, store=None)
+    with _checkpoint(checkpoint, max_new_points, ref=ref, custom=custom, evaluator_id=evaluator_id,
+                     mass=mass, step=step, harmonic=harmonic) as store:
+        field = _build_field(*args, store=store)
+        field['checkpoint'] = dict(path=str(store.root), new_points=store.new,
+                                   reused_points=store.reused)
+        return field
+
+
+def _build_field(mol, evaluate, mass, step, extrapolate, pairs, harmonic, store):
+    n = mol.natm
     coords = mol.atom_coords()
 
     def tensors(x):
@@ -218,13 +247,13 @@ def force_field(ref, evaluate=None, *, mass=None, step=.05, extrapolate=False, p
         p = np.full((3*n, 3), np.nan) if p is None else _polar(p, n)
         return _cartesian(h, n, 'Hessian'), p, np.nan if e is None else e
 
-    h0, p0, e0 = tensors(coords)
-    href, pref = h0, p0
+    h0, p0, e0 = tensors(coords) if store is None else store.sample('centre', coords, tensors)
+    href, pref = (h0, p0) if harmonic is None else harmonic
     has_dipole = np.isfinite(p0).all()
-    if harmonic is not None:
-        href = _cartesian(harmonic[0], n, 'harmonic Hessian')
-        pref = _polar(harmonic[1], n)
-    omega, modes = _normal_modes(coords, mass, href)
+    if store is None:
+        omega, modes = _normal_modes(coords, mass, href)
+    else:
+        omega, modes = store.modes(lambda: _normal_modes(coords, mass, href))
     if np.any(omega <= DEGENERATE):
         raise ValueError(f'not a minimum: lowest frequency {omega.min()*CM:.1f} cm^-1')
     m = len(omega)
@@ -235,11 +264,20 @@ def force_field(ref, evaluate=None, *, mass=None, step=.05, extrapolate=False, p
     # Cartesian displacement per unit of the dimensionless coordinate.
     d = (modes/np.sqrt(nist.AMU2AU*mass[:, None]*omega[:, None, None])).reshape(m, -1)
 
-    def displaced(direction):
+    def check_displaced(x):
+        h, p, e = tensors(x)
+        if np.isfinite(p).all() != has_dipole or np.isfinite(e) != np.isfinite(e0):
+            raise ValueError('polar tensor and energy availability must be consistent')
+        return h, p, e
+
+    def displaced(direction, label):
         def sample(q):
-            h, p, e = tensors(coords+q*(direction @ d).reshape(n, 3))
-            if np.isfinite(p).all() != has_dipole or np.isfinite(e) != np.isfinite(e0):
-                raise ValueError('polar tensor and energy availability must be consistent')
+            x = coords+q*(direction @ d).reshape(n, 3)
+            if store is None:
+                h, p, e = check_displaced(x)
+            else:
+                key = f'{label}_{round(q/step):+d}'
+                h, p, e = store.sample(key, x, check_displaced)
             return np.concatenate([(d @ h @ d.T).ravel(), (d @ p).ravel(), [e]])
         return sample
 
@@ -248,7 +286,7 @@ def force_field(ref, evaluate=None, *, mass=None, step=.05, extrapolate=False, p
     first = np.empty((m, len(zero)))
     second = np.empty_like(first)
     for i in range(m):
-        first[i], second[i] = _differences(displaced(unit[i]), zero, step, extrapolate)
+        first[i], second[i] = _differences(displaced(unit[i], f'mode_{i}'), zero, step, extrapolate)
     curvature = second[:, -1]/omega
     if harmonic is None and np.any(abs(curvature-1) > .2):
         raise RuntimeError('energies and Hessians disagree along a mode: check the SCF state')
@@ -295,7 +333,8 @@ def force_field(ref, evaluate=None, *, mass=None, step=.05, extrapolate=False, p
     mixed4, mixed3 = {}, {}
     for i, j in pairs:
         # The second difference along (i+j)/sqrt(2) contains phi_ij.. once.
-        s = _differences(displaced((unit[i]+unit[j])/np.sqrt(2)), zero, step, extrapolate)[1]
+        sample = displaced((unit[i]+unit[j])/np.sqrt(2), f'pair_{i}_{j}')
+        s = _differences(sample, zero, step, extrapolate)[1]
         a, b = split((s-.5*(second[i]+second[j]))[None])
         for k in range(m):
             if k not in (i, j):

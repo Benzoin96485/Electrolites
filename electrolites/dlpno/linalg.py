@@ -93,7 +93,7 @@ extern "C" __global__ void pivchol(const double* __restrict__ A, double* __restr
         const int p = bidx[0];
         const double dp = d[p];
         __syncthreads();
-        if (dp < tol) break;
+        if (dp <= 0. || dp < tol) break;
         const double s = 1. / sqrt(dp);
         for (int i = threadIdx.x; i < nb; i += blockDim.x) {
             double v = a[(long long)i * n + p];
@@ -146,7 +146,8 @@ def orthonormal_domain(S, nn, s_cut, method='pivchol'):
     b, n = S.shape[0], S.shape[1]
     m = cp.arange(n)[None, :] < cp.asarray(nn)[:, None]
     dg = cp.diagonal(S, axis1=1, axis2=2)
-    dn = cp.where(m, 1. / cp.sqrt(cp.where(m, dg, 1.)), 0.)
+    # A real AO in the occupied span has a zero PAO even before padding.
+    dn = cp.where(m, 1. / cp.sqrt(cp.where(m & (dg != 0.), dg, 1.)), 0.)
     Sn = S * dn[:, :, None] * dn[:, None, :]
     if method == 'pivchol':
         # Psi4 orders the functions by increasing off-diagonal overlap before

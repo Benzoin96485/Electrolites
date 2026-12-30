@@ -7,6 +7,54 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## All-alpha DLPNO systems
+
+[HeH²⁺, H₂⁺, triplet H₂ and quartet H₃](DLPNO_ALL_ALPHA.md#orca-700-zero-beta-boundary)
+converged at the ROHF stage. In each case the native DLPNO run then
+requested columns 0 through −1 in `TMatrix::CopyBlock` during core
+localization, and MDCI failed before the F12 correction. The shell
+status was zero in all four cases. A one-electron reference has no
+physical electron pair, while the two- and three-electron examples
+have nonzero same-spin correlation. The all-alpha tests independently
+check the one-body eigenproblem and the many-electron Hamiltonian.
+
+## High-spin DLPNO-CCSD(2)F12
+
+In the [41 native controls](M5_UDLPNO_CCSD_F12.md#native-one-beta-failure)
+the open-shell driver stopped with `INCOMPATIBLE MATRICES OR VECTORS FOUND`
+on all 12 inputs with one total beta electron. Process exit status was
+zero. The benchmark requires the normal termination marker and never
+reports an F12 energy from those files. At fixed geometry the UHF singlet
+H₄ and doublet H₅ controls with two beta electrons completed. So did
+frozen-core quartet CH with one active and two total beta electrons.
+The failing internal dimension is unknown.
+
+A separate [frozen-core comparison](M5_UDLPNO_CCSD_F12.md#frozen-core-diagnostic)
+on quartet CH changes the D correction error from +1.571444 to −0.000834
+microhartree by including frozen rows only in the Fock dressing. This
+choice can be tested with `xf_occupied="all"`. The default sums over
+active occupied rows. Even the alternative leaves finite-domain errors
+of several microhartree on NH₂.
+
+## Reusing VPT2 displacements after a step change
+
+[Eight water calculations](M3_VPT2_RESTART.md#orca-700-displacement-step-control)
+finished normally, and a second set reproduced every entry. Fresh
+RHF/def2-SVP force fields at steps 0.05 and 0.10 differed in their
+fundamentals by at most 0.111 cm⁻¹. Keeping the central Hessian alone
+reproduced the fresh result. Keeping just one old displaced Hessian
+(`calc_D003.hess`) as well changed the middle band from 3981.765 to
+2425.304 cm⁻¹. The positive displacement of mode 2 was 0.05 and
+the negative displacement was −0.10.
+
+Projecting the actual displaced Hessians and using the requested
+denominator $0.10^2$ reproduced the native semidiagonal quartics to
+$6.83\times10^{-6}$ cm⁻¹. With both mode-2 Hessians from the old
+calculation, $\phi_{2222}$ was exactly one quarter of its previous
+value to printed precision. Reusing files at the same step reproduced
+the original force field. Use a fresh directory after a sampling
+change. Electrolites checks the model and step before reusing samples.
+
 ## Mixed-level near-IR intensities
 
 [Displaced GFN2-xTB controls](M3_NEARIR_XTB.md#evidence-from-orca-700)

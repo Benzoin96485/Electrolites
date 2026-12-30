@@ -19,7 +19,6 @@ grouped once by the shapes of their operands and replayed every iteration.
 """
 import numpy as np
 import cupy as cp
-import cupyx
 
 
 def padded(n):
@@ -332,10 +331,10 @@ class ChainPlan:
             if alpha != 1.:
                 prod *= alpha
             if b['orow'] is None:
-                cupyx.scatter_add(out.data[b['og']], b['oslot'], prod)
+                cp.add.at(out.data[b['og']], b['oslot'], prod)
             else:
-                cupyx.scatter_add(out.data[b['og']], (b['oslot'], b['orow']),
-                                  prod.reshape(prod.shape[0], -1))
+                cp.add.at(out.data[b['og']], (b['oslot'], b['orow']),
+                          prod.reshape(prod.shape[0], -1))
         return out
 
 

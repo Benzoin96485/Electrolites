@@ -34,7 +34,7 @@ import cupyx.scipy.linalg as cpla
 from pyscf import df, scf
 
 from electrolites.dlpno import setup as su
-from electrolites.dlpno.ref_uhf import _reference_fock, qro
+from electrolites.dlpno.ref_uhf import _frozen_core, _reference_fock, qro
 from electrolites.dlpno.ref_uhf2 import RefUDLPNO2
 from electrolites.dlpno.dfints import BlockQ, DFInts, ExtDomains
 from electrolites.dlpno.ragged import Layout, Ragged, padded, op
@@ -125,7 +125,7 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
         Fa, Fb, self.e_ref = _reference_fock(mfu, dms, h, cp.get_array_module(dms))
         del dms
         self.Fa_ao, self.Fb_ao = Fa, Fb
-        nfc = su.count_frozen_core(mol) if self.frozen_core else 0
+        nfc = _frozen_core(mol, nd, self.frozen_core)
         self.ncore = nfc
         L = self._localize_occupied(C, S, nfc, nd, ns)
         self.nda = nd - nfc
@@ -345,24 +345,22 @@ class UDLPNO(UTriplesGPU, RefUDLPNO2):
         valid = ea < 1e5                                    # same count for both spins
         U = cp.matmul(Xa.transpose(0, 2, 1), cp.matmul(S, Xb))
         fa, fb = np.diag(self.Fa_lmo), np.diag(self.Fb_lmo)
-        dx = cp.asarray((~self.is_somo[xx]).astype(np.float64))
-        dy = cp.asarray((~self.is_somo[yy]).astype(np.float64))
+        dx, dy = cp.asarray(~self.is_somo[xx]), cp.asarray(~self.is_somo[yy])
+        distinct = cp.asarray(xx != yy)
         vv = valid[:, :, None] & valid[:, None, :]
 
-        def amp(Xl, Xr, el, er, f1, f2, anti):
+        def amp(Xl, Xr, el, er, f1, f2, anti, allowed):
             Kc = cp.matmul(Xl.transpose(0, 2, 1), cp.matmul(K, Xr))
             if anti:
                 Kc = Kc - Kc.transpose(0, 2, 1)
             den = cp.asarray(f1 + f2)[:, None, None] - el[:, :, None] - er[:, None, :]
-            return Kc, cp.where(vv, Kc / cp.where(vv, den, 1.), 0.)
-        Kaa, taa = amp(Xa, Xa, ea, ea, fa[xx], fa[yy], True)
-        Kbb, tbb = amp(Xb, Xb, eb, eb, fb[xx], fb[yy], True)
-        Kab, tab = amp(Xa, Xb, ea, eb, fa[xx], fb[yy], False)
-        Kba, tba = amp(Xb, Xa, eb, ea, fb[xx], fa[yy], False)
-        dxy = dx * dy
-        tbb *= dxy[:, None, None]
-        tab *= dy[:, None, None]
-        tba *= dx[:, None, None]
+            # Do not evaluate denominators for absent spin pairs.
+            mask = vv & allowed[:, None, None]
+            return Kc, cp.where(mask, Kc / cp.where(mask, den, 1.), 0.)
+        Kaa, taa = amp(Xa, Xa, ea, ea, fa[xx], fa[yy], True, distinct)
+        Kbb, tbb = amp(Xb, Xb, eb, eb, fb[xx], fb[yy], True, dx & dy & distinct)
+        Kab, tab = amp(Xa, Xb, ea, eb, fa[xx], fb[yy], False, dy)
+        Kba, tba = amp(Xb, Xa, eb, ea, fb[xx], fa[yy], False, dx)
         e2 = (.5 * cp.sum(Kaa * taa, axis=(1, 2)) + .5 * cp.sum(Kbb * tbb, axis=(1, 2))
               + cp.sum(Kab * tab, axis=(1, 2)) + cp.sum(Kba * tba, axis=(1, 2)))
         e_pair = .5 * e2

@@ -11,7 +11,6 @@ from types import MethodType, SimpleNamespace
 
 import numpy as np
 import cupy as cp
-import cupyx
 
 from . import reverse as ad
 from .ccsd_gpu import CCSDGPU, _ChunkedPlan, _mv, _dot2, _wsum
@@ -46,7 +45,7 @@ _ARRAY = _ArrayModule()
 
 def _scatter_flat(value, indices, updates):
     array = ad.primal(value).copy()
-    cupyx.scatter_add(array.ravel(), indices, ad.primal(updates))
+    cp.add.at(array.ravel(), indices, ad.primal(updates))
     return ad.operation(array, [value, updates], lambda bar: (bar, bar.ravel()[indices]))
 
 
@@ -186,7 +185,7 @@ def _expanded(vector, fixed, positions, indices):
 
     def reverse(bar):
         target = cp.zeros_like(vector.v)
-        cupyx.scatter_add(target, indices, bar[positions])
+        cp.add.at(target, indices, bar[positions])
         return (target,)
     return ad.operation(result, [vector], reverse)
 

@@ -57,7 +57,7 @@ def pivoted_cholesky(S, tol):
         maximum = d.max()
         tie = 16*np.finfo(float).eps*max(1., abs(maximum))
         p = int(np.flatnonzero(d >= maximum-tie)[0])
-        if d[p] < tol:
+        if d[p] <= 0. or d[p] < tol:
             break
         piv.append(p)
         lp = S[:, p] - L[:, :m] @ L[p, :m]
@@ -72,13 +72,33 @@ def pivoted_cholesky(S, tol):
     return piv
 
 
+def normalize_paos(p, overlap):
+    """Keep null projections zero without changing the AO numbering.
+
+    An AO can lie entirely in the occupied span (e.g. an atomic shell
+    without a second radial function). Its residual is roundoff, not a
+    virtual direction. Match dlpno_ump2's squared-norm floor. Forward
+    and reverse derivatives use the same fixed support as the energy.
+    """
+    norm2 = np.diag(p.T @ overlap @ p)
+    keep = getattr(norm2, 'v', norm2) > 1e-20
+    return p * keep / np.sqrt(norm2 + ~keep)[None, :]
+
+
+def domain_scale(s):
+    """Normalize the domain metric without dividing by null PAO norms."""
+    diag = np.diag(s)
+    null = getattr(diag, 'v', diag) == 0.
+    return 1. / np.sqrt(diag + null)
+
+
 def orthocanonicalize(S, F, s_cut):
     """Orthonormal, canonical combination of a (redundant) set of functions.
 
     Psi4 ``DLPNO::orthocanonicalizer``: normalise, partial (pivoted)
     Cholesky with tolerance S_CUT, canonical orthogonalisation of the kept
     functions, then diagonalise F.  Returns X (n, m) and orbital energies."""
-    nrm = 1. / np.sqrt(np.diag(S))
+    nrm = domain_scale(S)
     Sn = S * nrm[:, None] * nrm[None, :]
     piv = pivoted_cholesky(Sn, s_cut)
     piv = sorted(piv)
@@ -192,8 +212,7 @@ class Orbitals:
         self.naocc = self.C_lmo.shape[1]
         nbf = self.nbf
         c_pao = np.eye(nbf) - c_occ @ (c_occ.T @ S)
-        s_pao = c_pao.T @ S @ c_pao
-        c_pao = c_pao / np.sqrt(np.diag(s_pao))[None, :]
+        c_pao = normalize_paos(c_pao, S)
         self.C_pao = c_pao
         self.S_pao = c_pao.T @ S @ c_pao
         self.F_pao = c_pao.T @ F @ c_pao

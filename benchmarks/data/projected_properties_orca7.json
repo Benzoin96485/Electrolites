@@ -1,0 +1,1046 @@
+{
+  "program": "ORCA 7.0.0",
+  "units": "Eh, Eh/bohr, e bohr",
+  "failures": {
+    "gradient": "AutoCI analytic gradient is not implemented for this method",
+    "lambda": "Unable to find an appropriate AUTOCI interface",
+    "1rdm": "1RDM for the chosen method is not implemented"
+  },
+  "runs": {
+    "h4_cisdt_uhf_grad": {
+      "case": "h4",
+      "method": "cisdt",
+      "reference": "UHF",
+      "input_sha256": "e63b278fb6b7c15643d8b3cfb44346d854e5fbe3918bbe4868f0be68c6e53668",
+      "energy": -2.212048843936,
+      "gradient": [
+        [
+          0.005307513041,
+          0.006982418019,
+          -0.069803677941
+        ],
+        [
+          0.008674297369,
+          0.038595746583,
+          0.094473503495
+        ],
+        [
+          -0.085520391163,
+          -0.048406481089,
+          -0.080883243232
+        ],
+        [
+          0.071538580753,
+          0.002828316487,
+          0.056213417677
+        ]
+      ],
+      "z_residual": 3.3052e-17,
+      "unrelaxed": [
+        -0.030154006,
+        -0.013680032,
+        -0.004248359
+      ],
+      "nuclear": [
+        -0.0,
+        -0.0,
+        0.0
+      ],
+      "relaxed": [
+        -0.030217769,
+        -0.013753046,
+        -0.004299641
+      ]
+    },
+    "h4_ccsdt_rhf_grad": {
+      "case": "h4",
+      "method": "ccsdt",
+      "reference": "RHF",
+      "input_sha256": "494e6cc01bb3139dc80959adc251ef6d38cfd65849aa40bdb52755dd96b0c77d",
+      "energy": -2.213095007841,
+      "gradient": [
+        [
+          0.005272782431,
+          0.007100163491,
+          -0.068409079778
+        ],
+        [
+          0.008698343852,
+          0.03861379528,
+          0.093044427078
+        ],
+        [
+          -0.084434195275,
+          -0.048361752626,
+          -0.079974962515
+        ],
+        [
+          0.070463068992,
+          0.002647793855,
+          0.055339615215
+        ]
+      ],
+      "z_residual": 5.3988e-21,
+      "unrelaxed": [
+        -0.02988324,
+        -0.013595584,
+        -0.004246215
+      ],
+      "nuclear": [
+        -0.0,
+        -0.0,
+        0.0
+      ],
+      "relaxed": [
+        -0.029879553,
+        -0.013594236,
+        -0.004244514
+      ]
+    },
+    "h4_cc3_rhf_grad": {
+      "case": "h4",
+      "method": "cc3",
+      "reference": "RHF",
+      "input_sha256": "7a503200305eb900a24e27f052491f713db86dcf76fdda91a9d51b7bcab477c4",
+      "energy": -2.213069530916,
+      "gradient": [
+        [
+          0.005271167784,
+          0.007093556474,
+          -0.068458871839
+        ],
+        [
+          0.008702340343,
+          0.038643502519,
+          0.093097627123
+        ],
+        [
+          -0.084472019119,
+          -0.04839580747,
+          -0.080010479658
+        ],
+        [
+          0.070498510991,
+          0.002658748477,
+          0.055371724374
+        ]
+      ],
+      "z_residual": 1.4387e-20,
+      "unrelaxed": [
+        -0.029879582,
+        -0.013580742,
+        -0.004221026
+      ],
+      "nuclear": [
+        -0.0,
+        -0.0,
+        0.0
+      ],
+      "relaxed": [
+        -0.029880582,
+        -0.013576723,
+        -0.004227227
+      ]
+    },
+    "h4_ccsdtq_uhf_grad": {
+      "case": "h4",
+      "method": "ccsdtq",
+      "reference": "UHF",
+      "input_sha256": "35989ce43eb45ab88cd1d6b442afa5e332bd3b92c25be9338e80078cc238d000",
+      "unavailable": "lambda"
+    },
+    "h4_ccsdt-1_rhf_grad": {
+      "case": "h4",
+      "method": "ccsdt-1",
+      "reference": "RHF",
+      "input_sha256": "599f4df1b69e34433824f9a0f0c05dd67d0564b90928417ca3169a9871867ec0",
+      "unavailable": "gradient"
+    },
+    "h4_ccsdt-3_rhf_grad": {
+      "case": "h4",
+      "method": "ccsdt-3",
+      "reference": "RHF",
+      "input_sha256": "e75e92c4a7174d1f690a2efb763c97b68cc437391882a4f9433e0c763a137f46",
+      "unavailable": "gradient"
+    },
+    "h4_cisdt_rhf_grad": {
+      "case": "h4",
+      "method": "cisdt",
+      "reference": "RHF",
+      "input_sha256": "006f9cb587f65ca35fe86ec36252149c9cae8244c51b838111007ed24592b8af",
+      "unavailable": "1rdm"
+    },
+    "h6_cisdt_uhf_grad": {
+      "case": "h6",
+      "method": "cisdt",
+      "reference": "UHF",
+      "input_sha256": "f3a9a099cf4824d94ba383738cf2c8fe8f5f0cb3d5280598db3e0077141db650",
+      "energy": -3.302580977149,
+      "gradient": [
+        [
+          0.003702691279,
+          0.006034116025,
+          -0.070841325791
+        ],
+        [
+          0.008609143218,
+          0.035055389647,
+          0.093889190083
+        ],
+        [
+          -0.073292640677,
+          -0.052375256056,
+          -0.083141811402
+        ],
+        [
+          0.094757392238,
+          -0.007267620475,
+          0.056611720512
+        ],
+        [
+          -0.045411005706,
+          0.076109892332,
+          0.079189405421
+        ],
+        [
+          0.011634419649,
+          -0.057556521473,
+          -0.075707178824
+        ]
+      ],
+      "z_residual": 4.4288e-13,
+      "unrelaxed": [
+        -0.045270922,
+        -0.005913543,
+        0.007167944
+      ],
+      "nuclear": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "relaxed": [
+        -0.045684185,
+        -0.006132568,
+        0.006870424
+      ]
+    },
+    "h6_ccsdt_rhf_grad": {
+      "case": "h6",
+      "method": "ccsdt",
+      "reference": "RHF",
+      "input_sha256": "e4466dc91089da283a5a226249735e99d7f1dd2910f885b540ac371a8fa7b7eb",
+      "energy": -3.305859992701,
+      "gradient": [
+        [
+          0.003681141673,
+          0.00630205759,
+          -0.06811574374
+        ],
+        [
+          0.008655718558,
+          0.035028205875,
+          0.09111929643
+        ],
+        [
+          -0.07123702519,
+          -0.052147143449,
+          -0.081282455755
+        ],
+        [
+          0.092826436037,
+          -0.007795737134,
+          0.054811516425
+        ],
+        [
+          -0.044969636004,
+          0.07433945814,
+          0.076905730912
+        ],
+        [
+          0.011043364927,
+          -0.055726841021,
+          -0.073438344272
+        ]
+      ],
+      "z_residual": 8.0479e-12,
+      "unrelaxed": [
+        -0.044446118,
+        -0.005956907,
+        0.006896665
+      ],
+      "nuclear": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "relaxed": [
+        -0.04442386,
+        -0.005933057,
+        0.006929388
+      ]
+    },
+    "h6_cc3_rhf_grad": {
+      "case": "h6",
+      "method": "cc3",
+      "reference": "RHF",
+      "input_sha256": "4fcd6f4487ec01192352421c250b551d2944230c2001a29da0f38dd23f9a5678",
+      "energy": -3.305797637875,
+      "gradient": [
+        [
+          0.003686053838,
+          0.006296275677,
+          -0.068177189504
+        ],
+        [
+          0.008660559471,
+          0.035064954082,
+          0.09118810988
+        ],
+        [
+          -0.071326820998,
+          -0.052196600494,
+          -0.08135906304
+        ],
+        [
+          0.09294247322,
+          -0.007794223774,
+          0.054880629211
+        ],
+        [
+          -0.045017716799,
+          0.074402820423,
+          0.07695725378
+        ],
+        [
+          0.011055451269,
+          -0.055773225912,
+          -0.073489740328
+        ]
+      ],
+      "z_residual": 7.2901e-13,
+      "unrelaxed": [
+        -0.044449012,
+        -0.005986181,
+        0.006893447
+      ],
+      "nuclear": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "relaxed": [
+        -0.044361891,
+        -0.005891633,
+        0.006979197
+      ]
+    },
+    "h6_ccsdtq_uhf_grad": {
+      "case": "h6",
+      "method": "ccsdtq",
+      "reference": "UHF",
+      "input_sha256": "10bde742369e8f5ea7d06945659b77d596f4200983d4705638f88f0214dafab3",
+      "unavailable": "lambda"
+    },
+    "h6_ccsdt-1_rhf_grad": {
+      "case": "h6",
+      "method": "ccsdt-1",
+      "reference": "RHF",
+      "input_sha256": "53bfc6d1b4621015a8e74e36921c347f801e05c706ce491d50e495bdc461186d",
+      "unavailable": "gradient"
+    },
+    "h6_ccsdt-3_rhf_grad": {
+      "case": "h6",
+      "method": "ccsdt-3",
+      "reference": "RHF",
+      "input_sha256": "b433f7daaf373d2c20fe9805a3877155fd81edb57ad6c5c939c265ff761424a3",
+      "unavailable": "gradient"
+    },
+    "h6_cisdt_rhf_grad": {
+      "case": "h6",
+      "method": "cisdt",
+      "reference": "RHF",
+      "input_sha256": "9ec28ac48ee163f5e46c50d113c7a0692e56b34c5915912d4704572691a8e9d2",
+      "unavailable": "1rdm"
+    },
+    "h6_plus_cisdt_uhf_grad": {
+      "case": "h6_plus",
+      "method": "cisdt",
+      "reference": "UHF",
+      "input_sha256": "57f49bdc4267306de3fe94f9b9f595cb43e1c8db70d750b255691ca71c100d7a",
+      "energy": -2.874563668345,
+      "gradient": [
+        [
+          0.00497004519,
+          -0.005399460284,
+          -0.03506082818
+        ],
+        [
+          0.00934573517,
+          0.000111220911,
+          0.038965501347
+        ],
+        [
+          0.00223644314,
+          0.012761777348,
+          0.001292749648
+        ],
+        [
+          -0.018036033253,
+          0.005072279328,
+          0.002008543649
+        ],
+        [
+          -0.005261700523,
+          0.024060326581,
+          0.036521763173
+        ],
+        [
+          0.006745510276,
+          -0.036606143884,
+          -0.043727729636
+        ]
+      ],
+      "z_residual": 4.1531e-13,
+      "unrelaxed": [
+        -0.0954998,
+        0.351301585,
+        0.05047744
+      ],
+      "nuclear": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "relaxed": [
+        -0.095265601,
+        0.350972376,
+        0.050222594
+      ]
+    },
+    "h6_plus_ccsdt_uhf_grad": {
+      "case": "h6_plus",
+      "method": "ccsdt",
+      "reference": "UHF",
+      "input_sha256": "0026718d81cd2f3f2dfdd0f665e066a4e8277b4aa17189478b50b62cc77587c1",
+      "energy": -2.875611580845,
+      "gradient": [
+        [
+          0.004946423614,
+          -0.005234235805,
+          -0.033899850262
+        ],
+        [
+          0.009330248141,
+          -4.9996553e-05,
+          0.037793456783
+        ],
+        [
+          0.002615842121,
+          0.012793377977,
+          0.001583387354
+        ],
+        [
+          -0.018306050156,
+          0.004972105593,
+          0.001698529428
+        ],
+        [
+          -0.005101847723,
+          0.023514158008,
+          0.035839094546
+        ],
+        [
+          0.006515384003,
+          -0.035995409221,
+          -0.043014617849
+        ]
+      ],
+      "z_residual": 4.3587e-13,
+      "unrelaxed": [
+        -0.098085918,
+        0.352326468,
+        0.051877608
+      ],
+      "nuclear": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "relaxed": [
+        -0.098048649,
+        0.352270452,
+        0.051854375
+      ]
+    },
+    "h6_plus_cc3_uhf_grad": {
+      "case": "h6_plus",
+      "method": "cc3",
+      "reference": "UHF",
+      "input_sha256": "3f5fbe49a76be5b053d39a54056f4e5d9a38a95e31ac32e79c348ec52bdf6c1e",
+      "energy": -2.875532885323,
+      "gradient": [
+        [
+          0.004942725634,
+          -0.005257612999,
+          -0.034016261675
+        ],
+        [
+          0.009347175736,
+          3.0775427e-05,
+          0.037914018719
+        ],
+        [
+          0.002569934592,
+          0.012735754035,
+          0.001558220135
+        ],
+        [
+          -0.018236875159,
+          0.004953419407,
+          0.001715730711
+        ],
+        [
+          -0.005168722833,
+          0.023606438277,
+          0.03592136321
+        ],
+        [
+          0.00654576203,
+          -0.036068774146,
+          -0.0430930711
+        ]
+      ],
+      "z_residual": 9.7956e-12,
+      "unrelaxed": [
+        -0.098770596,
+        0.35446549,
+        0.052998191
+      ],
+      "nuclear": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "relaxed": [
+        -0.098414534,
+        0.353561474,
+        0.052451368
+      ]
+    },
+    "h6_plus_ccsdtq_uhf_grad": {
+      "case": "h6_plus",
+      "method": "ccsdtq",
+      "reference": "UHF",
+      "input_sha256": "2808e6c11b46ad65103db0532c362e590ef4a4d7786961f8d8664bd9bf428711",
+      "unavailable": "lambda"
+    },
+    "h6_plus_ccsdt-1_uhf_grad": {
+      "case": "h6_plus",
+      "method": "ccsdt-1",
+      "reference": "UHF",
+      "input_sha256": "e18739ed381e49ab613b0b09c969a3388a17b20cffdab21060bbf7eb3844a9a5",
+      "unavailable": "gradient"
+    },
+    "h6_plus_ccsdt-3_uhf_grad": {
+      "case": "h6_plus",
+      "method": "ccsdt-3",
+      "reference": "UHF",
+      "input_sha256": "211aee41908ba1a9a261ab650d41317d01b65a40d348c20d8277d2ca6492d02f",
+      "unavailable": "gradient"
+    },
+    "water_cisdt_uhf_grad": {
+      "case": "water",
+      "method": "cisdt",
+      "reference": "UHF",
+      "input_sha256": "5c41dc67d6a82f9a8770f174cc9f2759285fc36b6548df819a8096c2b5c64198",
+      "energy": -75.013053448169,
+      "gradient": [
+        [
+          0.004823725566,
+          0.010683344029,
+          -0.102090126203
+        ],
+        [
+          -0.001909545891,
+          -0.04737345772,
+          0.055875585171
+        ],
+        [
+          -0.002914179675,
+          0.036690113691,
+          0.046214541032
+        ]
+      ],
+      "z_residual": 7.5131e-12,
+      "unrelaxed": [
+        0.03115038,
+        -0.001075256,
+        -0.634162375
+      ],
+      "nuclear": [
+        0.048451291,
+        -0.013213988,
+        -0.9822398
+      ],
+      "relaxed": [
+        0.031145146,
+        -0.001072129,
+        -0.634056867
+      ]
+    },
+    "water_ccsdt_rhf_grad": {
+      "case": "water",
+      "method": "ccsdt",
+      "reference": "RHF",
+      "input_sha256": "0bce787cb04bd6cbc83bb4c12a11cea2afb53fa52673431c9e512c424f0e18ca",
+      "energy": -75.01366380983,
+      "gradient": [
+        [
+          0.004901685415,
+          0.010673826693,
+          -0.103674793805
+        ],
+        [
+          -0.0019350459,
+          -0.048155365056,
+          0.056675244702
+        ],
+        [
+          -0.002966639514,
+          0.037481538363,
+          0.046999549104
+        ]
+      ],
+      "z_residual": 9.1579e-12,
+      "unrelaxed": [
+        0.031075769,
+        -0.001053296,
+        -0.632650394
+      ],
+      "nuclear": [
+        0.048451291,
+        -0.013213988,
+        -0.9822398
+      ],
+      "relaxed": [
+        0.031077153,
+        -0.001054332,
+        -0.632678214
+      ]
+    },
+    "water_cc3_rhf_grad": {
+      "case": "water",
+      "method": "cc3",
+      "reference": "RHF",
+      "input_sha256": "7e4a331715f03cecfc03fb6f871e8d7b1686ae928933ced3c9c6324114bba00e",
+      "energy": -75.013638000107,
+      "gradient": [
+        [
+          0.004903184404,
+          0.010673164929,
+          -0.103705091762
+        ],
+        [
+          -0.001936398943,
+          -0.048120112294,
+          0.056690173257
+        ],
+        [
+          -0.002966785461,
+          0.037446947365,
+          0.047014918505
+        ]
+      ],
+      "z_residual": 8.7235e-13,
+      "unrelaxed": [
+        0.031063497,
+        -0.001050453,
+        -0.632401409
+      ],
+      "nuclear": [
+        0.048451291,
+        -0.013213988,
+        -0.9822398
+      ],
+      "relaxed": [
+        0.031077056,
+        -0.001052532,
+        -0.632676876
+      ]
+    },
+    "water_ccsdtq_uhf_grad": {
+      "case": "water",
+      "method": "ccsdtq",
+      "reference": "UHF",
+      "input_sha256": "e68133b4c67a61776d9957b5fa6f393386c252348e3e16e71b570ca80b6bd741",
+      "unavailable": "lambda"
+    },
+    "water_ccsdt-1_rhf_grad": {
+      "case": "water",
+      "method": "ccsdt-1",
+      "reference": "RHF",
+      "input_sha256": "c99c87ab101147ce5dc5dcff4c4ded46ae8de4ef7c15e51720b66e8f321dc7bf",
+      "unavailable": "gradient"
+    },
+    "water_ccsdt-3_rhf_grad": {
+      "case": "water",
+      "method": "ccsdt-3",
+      "reference": "RHF",
+      "input_sha256": "835eba4cf1bf2e6cf42d7768298e3e242832a71d85fa19f1fe929bc677478f06",
+      "unavailable": "gradient"
+    },
+    "water_cisdt_rhf_grad": {
+      "case": "water",
+      "method": "cisdt",
+      "reference": "RHF",
+      "input_sha256": "c2d253a0c3c4c6955b8ea5f7380cf6e5d09b478d4b15078bd4133ead28e86bd5",
+      "unavailable": "1rdm"
+    },
+    "water_ccsdt-2_rhf_grad": {
+      "case": "water",
+      "method": "ccsdt-2",
+      "reference": "RHF",
+      "input_sha256": "62ae8cf2b224b8876212c85e98d938365a0b4441d356c35aa154678dce886be7",
+      "unavailable": "gradient"
+    },
+    "water_ccsdt-4_rhf_grad": {
+      "case": "water",
+      "method": "ccsdt-4",
+      "reference": "RHF",
+      "input_sha256": "49686f99b5f05bc6174d9fcabd41aa02f89f8df04a7bf223ce3a67dff88691b1",
+      "unavailable": "gradient"
+    },
+    "nh2_cisdt_uhf_grad": {
+      "case": "nh2",
+      "method": "cisdt",
+      "reference": "UHF",
+      "input_sha256": "8434b79e8deda42809499aa97a5e7f45221639540cd563850d031d6a9d381fc5",
+      "energy": -54.882625873638,
+      "gradient": [
+        [
+          0.003623303263,
+          0.00466228706,
+          -0.082011758396
+        ],
+        [
+          -0.00123627454,
+          -0.042937096249,
+          0.04328761956
+        ],
+        [
+          -0.002387028722,
+          0.038274809189,
+          0.038724138836
+        ]
+      ],
+      "z_residual": 7.9647e-12,
+      "unrelaxed": [
+        0.030660687,
+        -0.001728392,
+        -0.678746226
+      ],
+      "nuclear": [
+        0.047719528,
+        -0.008676278,
+        -1.054167759
+      ],
+      "relaxed": [
+        0.030660128,
+        -0.00172765,
+        -0.678734113
+      ]
+    },
+    "nh2_ccsdt_uhf_grad": {
+      "case": "nh2",
+      "method": "ccsdt",
+      "reference": "UHF",
+      "input_sha256": "32660a60b782d7f5a79fd6a3d47be2c6561a56982d5a0a2ec35aaef6d25b8627",
+      "energy": -54.883216829665,
+      "gradient": [
+        [
+          0.00368406286,
+          0.00465447584,
+          -0.083355190994
+        ],
+        [
+          -0.001255900819,
+          -0.043586262844,
+          0.043962804207
+        ],
+        [
+          -0.002428162041,
+          0.038931787003,
+          0.039392386787
+        ]
+      ],
+      "z_residual": 3.4583e-12,
+      "unrelaxed": [
+        0.030620681,
+        -0.001717973,
+        -0.67786362
+      ],
+      "nuclear": [
+        0.047719528,
+        -0.008676278,
+        -1.054167759
+      ],
+      "relaxed": [
+        0.030620546,
+        -0.001718055,
+        -0.677860595
+      ]
+    },
+    "nh2_cc3_uhf_grad": {
+      "case": "nh2",
+      "method": "cc3",
+      "reference": "UHF",
+      "input_sha256": "b4c0cc94c604f3447579b8714979932ec8630f05d550f6beeba0d223eb5e3388",
+      "energy": -54.883188100379,
+      "gradient": [
+        [
+          0.003684752032,
+          0.004654451526,
+          -0.083370452802
+        ],
+        [
+          -0.001256782854,
+          -0.043553899819,
+          0.043970368743
+        ],
+        [
+          -0.002427969178,
+          0.038899448293,
+          0.039400084059
+        ]
+      ],
+      "z_residual": 6.2553e-12,
+      "unrelaxed": [
+        0.030616975,
+        -0.001716334,
+        -0.677782106
+      ],
+      "nuclear": [
+        0.047719528,
+        -0.008676278,
+        -1.054167759
+      ],
+      "relaxed": [
+        0.030623653,
+        -0.001718156,
+        -0.677929409
+      ]
+    },
+    "nh2_ccsdtq_uhf_grad": {
+      "case": "nh2",
+      "method": "ccsdtq",
+      "reference": "UHF",
+      "input_sha256": "daa48c63821ac77c06678bdbe2de545e721e461968e911d2b9d510058c23d276",
+      "unavailable": "lambda"
+    },
+    "nh2_ccsdt-1_uhf_grad": {
+      "case": "nh2",
+      "method": "ccsdt-1",
+      "reference": "UHF",
+      "input_sha256": "443e12d37b8baa8e6a6c2fc9bdc320d38f6b282323219a639d51704d8aadff06",
+      "unavailable": "gradient"
+    },
+    "nh2_ccsdt-3_uhf_grad": {
+      "case": "nh2",
+      "method": "ccsdt-3",
+      "reference": "UHF",
+      "input_sha256": "830156af87112304eb0a7d3e1dcebac5456fc1126f434f77207b939bf8b3bce3",
+      "unavailable": "gradient"
+    },
+    "nh2_ccsdt-2_uhf_grad": {
+      "case": "nh2",
+      "method": "ccsdt-2",
+      "reference": "UHF",
+      "input_sha256": "af319cd8d0132587c308ba8fa4bb8312a39a0c2400c31d6f4fa50395e88b7b9a",
+      "unavailable": "gradient"
+    },
+    "nh2_ccsdt-4_uhf_grad": {
+      "case": "nh2",
+      "method": "ccsdt-4",
+      "reference": "UHF",
+      "input_sha256": "800115f81925fc46bc23b5cfe8eb352400c45f5584f10d1d3ed18f7c5124c05b",
+      "unavailable": "gradient"
+    },
+    "ch2_cisdt_uhf_grad": {
+      "case": "ch2",
+      "method": "cisdt",
+      "reference": "UHF",
+      "input_sha256": "ffd8d1057bdf5d9e7a62150d64a6dbff05d7e9955623de3012b26706c4d1f926",
+      "energy": -38.471734460531,
+      "gradient": [
+        [
+          0.0,
+          -0.0,
+          0.031346817598
+        ],
+        [
+          -0.0,
+          -0.016452776878,
+          -0.015673408799
+        ],
+        [
+          -0.0,
+          0.016452776878,
+          -0.015673408799
+        ]
+      ],
+      "z_residual": 1.2412e-19,
+      "unrelaxed": [
+        0.0,
+        0.0,
+        0.092250939
+      ],
+      "nuclear": [
+        0.0,
+        0.0,
+        0.68017395
+      ],
+      "relaxed": [
+        0.0,
+        -0.0,
+        0.092223995
+      ]
+    },
+    "ch2_ccsdt_uhf_grad": {
+      "case": "ch2",
+      "method": "ccsdt",
+      "reference": "UHF",
+      "input_sha256": "466faebfb086400e59142a936878bc4b17d36229997dac0fffdd3964cc63950e",
+      "energy": -38.472103299093,
+      "gradient": [
+        [
+          0.0,
+          -0.0,
+          0.031684401682
+        ],
+        [
+          -0.0,
+          -0.016897042982,
+          -0.015842200841
+        ],
+        [
+          -0.0,
+          0.016897042982,
+          -0.015842200841
+        ]
+      ],
+      "z_residual": 1.2168e-20,
+      "unrelaxed": [
+        0.0,
+        -0.0,
+        0.092099674
+      ],
+      "nuclear": [
+        0.0,
+        0.0,
+        0.68017395
+      ],
+      "relaxed": [
+        0.0,
+        -0.0,
+        0.092097748
+      ]
+    },
+    "ch2_cc3_uhf_grad": {
+      "case": "ch2",
+      "method": "cc3",
+      "reference": "UHF",
+      "input_sha256": "4c531f777a5d8a06244674e1613926c03fb9ecefd29fe6132c3f4073b4df49b4",
+      "energy": -38.472037603888,
+      "gradient": [
+        [
+          0.0,
+          0.0,
+          0.031614981667
+        ],
+        [
+          -0.0,
+          -0.016808525223,
+          -0.015807490834
+        ],
+        [
+          -0.0,
+          0.016808525223,
+          -0.015807490834
+        ]
+      ],
+      "z_residual": 8.2374e-20,
+      "unrelaxed": [
+        0.0,
+        -0.0,
+        0.092145199
+      ],
+      "nuclear": [
+        0.0,
+        0.0,
+        0.68017395
+      ],
+      "relaxed": [
+        0.0,
+        -0.0,
+        0.092081387
+      ]
+    },
+    "ch2_ccsdtq_uhf_grad": {
+      "case": "ch2",
+      "method": "ccsdtq",
+      "reference": "UHF",
+      "input_sha256": "105ea19cb90f90e335e0388fe7af51aadbb5da2a7f611a7b722b9a06a3d3e953",
+      "unavailable": "lambda"
+    },
+    "ch2_ccsdt-1_uhf_grad": {
+      "case": "ch2",
+      "method": "ccsdt-1",
+      "reference": "UHF",
+      "input_sha256": "dac6aa360712106536a01efc9e355694c19fd66812e9055cbdda3fcc9b066068",
+      "unavailable": "gradient"
+    },
+    "ch2_ccsdt-3_uhf_grad": {
+      "case": "ch2",
+      "method": "ccsdt-3",
+      "reference": "UHF",
+      "input_sha256": "b8c8e9fcd4282e6c50ae4df52dcd6e9e9f3ad02d8f158d5eae3ea531ee657a61",
+      "unavailable": "gradient"
+    },
+    "ch2_ccsdt-2_uhf_grad": {
+      "case": "ch2",
+      "method": "ccsdt-2",
+      "reference": "UHF",
+      "input_sha256": "06504b00913fc3e1b58168925c47a9c1f946fcca741d3047613b21b2d073b0a1",
+      "unavailable": "gradient"
+    },
+    "ch2_ccsdt-4_uhf_grad": {
+      "case": "ch2",
+      "method": "ccsdt-4",
+      "reference": "UHF",
+      "input_sha256": "3854eddbbadfb112e1b48738311e15e875b199e2061e519099e7baa35bc0e265",
+      "unavailable": "gradient"
+    },
+    "ch2_ccsdt-1_uhf_density": {
+      "case": "ch2",
+      "method": "ccsdt-1",
+      "reference": "UHF",
+      "input_sha256": "e58572e89f9a3b67027cfe94c31e17421b05ab278b897cf4925c15869bf4adff",
+      "unavailable": "lambda"
+    },
+    "ch2_ccsdt-3_uhf_density": {
+      "case": "ch2",
+      "method": "ccsdt-3",
+      "reference": "UHF",
+      "input_sha256": "4c7c32f3893d269bdf05810af0062ac86de57f253c94c0e13588dbfeae8fca68",
+      "unavailable": "lambda"
+    },
+    "h4_ccsdtq_uhf_density": {
+      "case": "h4",
+      "method": "ccsdtq",
+      "reference": "UHF",
+      "input_sha256": "5350662cb75e88998de686a8740cb9028cbba5a502bd74bf6306163efc836c0c",
+      "unavailable": "lambda"
+    }
+  }
+}
