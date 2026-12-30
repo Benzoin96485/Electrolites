@@ -12,8 +12,17 @@ if not cp.is_available():
 pytest.importorskip('gpu4pyscf')
 
 
-@pytest.mark.parametrize('name', ['qro', 'rohf', 'triplet'])
-def test_device_response(name):
+@pytest.mark.parametrize('name', ['qro', 'rohf', 'triplet', 'qro_sharded'])
+def test_device_response(name, monkeypatch):
+    sharded = name == 'qro_sharded'
+    if sharded:
+        if cp.cuda.runtime.getDeviceCount() < 2:
+            pytest.skip('requires two CUDA devices')
+        monkeypatch.setenv('DLPNO_OPEN_CCSD_DEVICES', '1,0')
+        monkeypatch.setenv('DLPNO_OPEN_CCSD_PIPELINE', '1')
+        monkeypatch.setenv('DLPNO_OPEN_CCSD_BATCH', '1')
+        name = 'qro'
+    current = cp.cuda.Device().id
     if name == 'triplet':
         atoms, spin = 'C 0 0 0; H .2 .9 .64; H 0 -.8 .62', 2
     else:
@@ -32,8 +41,14 @@ def test_device_response(name):
     dev = dlpno_hfc.kernel(mf.to_gpu() if name == 'qro' else mf, driver='gpu',
                            backend='cupy', uhf_stability=None, **opts)
     assert isinstance(dev.solver.solver.J2c, cp.ndarray)
+    assert cp.cuda.Device().id == current
     assert abs(cpu.e_tot-dev.e_tot) < 2e-9
     for k in opts['density']:
+        if sharded:
+            operator = dev.diagnostics[k]['ccsd']['operator']
+            assert operator['build']['pipeline']
+            assert [p['device'] for p in operator['shards']] == [1, 0]
+            assert all(p['calls'] > 0 for p in operator['shards'])
         ri = dev.diagnostics[k]['ri']
         assert ri['producer'] == 'local_gpu_3center_host_metric'
         assert ri['integral_blocks']['gpu_integral_calls'] > 0

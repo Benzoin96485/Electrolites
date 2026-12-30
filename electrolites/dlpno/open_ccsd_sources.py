@@ -163,6 +163,10 @@ def refinement_inputs(state, g):
 def prepare(state, *, external=False, numeric=False):
     """Build only the pair, ladder and ring blocks used by the spin equations."""
     pl = state.pl
+    rank_key = 'DLPNO_OPEN_CCSD_EXTERNAL_MAX_RANK'
+    max_rank = int(os.environ.get(rank_key, '64')) if external else 0
+    if max_rank < 0:
+        raise ValueError(f'{rank_key} must be nonnegative')
     compact = os.environ.get('DLPNO_OPEN_COMPACT_RING', '1') == '1'
     projection = getattr(state, '_fitted', None)
     reduce_ring = (not numeric and compact and projection is not None and projection.compact
@@ -216,7 +220,7 @@ def prepare(state, *, external=False, numeric=False):
                 x, y = pl.pairs[p]
                 occ = [k for k in d['occ'] if state.so[k][0] in (x, y)]
                 q, o, v = d['B'].shape[0], d['o'], state.nv(p)
-                if v*len(occ) > q or v > 64 or 8*len(occ)*v**3 > (16 << 20):
+                if v*len(occ) > q or v > max_rank or 8*len(occ)*v**3 > (16 << 20):
                     stats['external_fallbacks'] += 1
                     continue
                 external_rows[p] = occ
@@ -259,7 +263,7 @@ def prepare(state, *, external=False, numeric=False):
     stats = state.diagnostics['ccsd_sources'] = dict(
         backend='numpy' if numeric else state.backend, tiles=0, products=0, reverse_products=0,
         omitted_occupied_columns=0,
-        largest_tile_bytes=0, mixed_domains=len(rings), external_fallbacks=0,
+        largest_tile_bytes=0, mixed_domains=len(rings), external_fallbacks=0, external_max_rank=max_rank,
         external_bytes=0, external_blocks=0, reduced_domains=0, omitted_vv_elements=0)
     if numeric:
         blocks = {key: a.T @ b for key, a, b in requests()}

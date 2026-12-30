@@ -45,8 +45,11 @@ def test_fused_ri_half_fit_repeated_columns_and_selected_pullback(compiled):
         _compare(fitted, reference, inputs, rng)
 
 
-@pytest.mark.parametrize('aux, v, use', [(13, 6, True), (11, 6, False), (132, 65, False)])
-def test_three_virtual_source_selection(aux, v, use):
+@pytest.mark.parametrize('aux, v, limit, use', [
+    (13, 6, None, True), (11, 6, None, False), (132, 65, None, False),
+    (154, 77, 77, True), (153, 77, 77, False), (204, 102, 102, False),
+    (13, 6, 5, False), (13, 6, -1, False)])
+def test_three_virtual_source_selection(monkeypatch, aux, v, limit, use):
     from electrolites.dlpno.open_ccsd_sources import prepare
     from electrolites.dlpno.setup import PairList
     rng = np.random.default_rng(88)
@@ -58,8 +61,17 @@ def test_three_virtual_source_selection(aux, v, use):
     b = ad.Variable(rng.normal(size=(aux, 2+v, 2+v)))
     d = dict(occ=[0, 1], o=2, pos={0: 0, 1: 1}, B=b, Bov=b[:, :2, 2:])
     st.cc = [d]
+    key = 'DLPNO_OPEN_CCSD_EXTERNAL_MAX_RANK'
+    monkeypatch.delenv(key, raising=False)
+    if limit is not None:
+        monkeypatch.setenv(key, str(limit))
+        if limit < 0:
+            with pytest.raises(ValueError, match=key):
+                prepare(st, external=True)
+            return
     prepare(st, external=True)
     info = st.diagnostics['ccsd_sources']
+    assert info['external_max_rank'] == (64 if limit is None else limit)
     assert ('external' in d) == use
     assert info['external_fallbacks'] == int(not use)
     assert info['external_bytes'] == (16*v**3 if use else 0)
