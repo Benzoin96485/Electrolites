@@ -54,13 +54,16 @@ _MODELS = {
 MODELS = tuple(_MODELS)
 
 
-def _model(name):
+def _model(name, doubles='coulomb'):
     name = name.upper()
     if name == 'B2GPPLYP':
         name = 'B2GP-PLYP'
     if name not in _MODELS:
         raise ValueError(f'unknown TD double hybrid {name!r}, choose one of {MODELS}')
     parent, weights = _MODELS[name]
+    if doubles == 'orca7-nori' and name == 'WB2GP-PLYP':
+        # ORCA 7.0.0 applies unit scales to the literal keyword only.
+        weights = (1.,)*4
     return name, _PARENTS[parent], np.asarray(weights)
 
 
@@ -80,13 +83,11 @@ def reference(mol, model, *, gpu=False, jfit=None, jkfit=None):
 
 def reweight(result, model):
     """Reuse unscaled terms for a model with the identical hybrid parent."""
-    name, xc, scale = _model(model)
+    if 'ground_scaling' in result:
+        raise ValueError('recompute derivatives with dh_td_grad.analyze for new spin factors')
+    name, xc, scale = _model(model, result.get('doubles'))
     if result['parent_xc'] != xc:
         raise ValueError('new model requires a different KS parent and response solve')
-    if result.get('doubles') == 'orca7-nori' and name == 'WB2GP-PLYP':
-        # The literal ORCA 7.0.0 keyword prints and applies 1.0000.
-        # This exception does not apply to its SCS and SOS variants.
-        scale = np.ones(4)
     shift = result['components'] @ scale
     return dict(result, model=name, scaling=scale, correction=shift,
                 excitation=result['uncorrected']+shift)
@@ -109,6 +110,20 @@ def analyze(td, model, *, auxbasis=None, block_size=4, denom_tol=1e-8, root_tol=
     LC parents doubles='orca7-nori' reproduces the ORCA 7.0.0 NoRI path,
     including mixed three-centre integrals and unit WB2GP-PLYP scaling.
     """
+    name, xc, omega, hf, rs = _settings(td, model, projection, doubles)
+    evaluate = _unrestricted if host(td._scf.mo_occ).ndim == 2 else _evaluate
+    result = evaluate(td, auxbasis, block_size, denom_tol, root_tol, ks=True,
+                      projection=projection, rs=rs)
+    result.update(projection=projection, doubles=doubles, parent_xc=xc,
+                  omega=omega, hf=hf)
+    if isinstance(td, _SelectedResponse):
+        result.update(occupied=td.occupied, virtual=td.virtual,
+                      pair_mask=td.pair_mask, pair_count=td.pair_count)
+    return reweight(result, name)
+
+
+def _settings(td, model, projection, doubles):
+    """Check the hybrid parent and select the operator for the RI shift."""
     name, xc, _ = _model(model)
     if projection not in ('x+y', 'x'):
         raise ValueError("projection must be 'x+y' or 'x'")
@@ -128,12 +143,4 @@ def analyze(td, model, *, auxbasis=None, block_size=4, denom_tol=1e-8, root_tol=
         from .xc_omega import check_device
         check_device(mf._numint, xc, int(host(mf.mo_occ).ndim == 2))
     rs = (omega, hf) if doubles == 'orca7-nori' else None
-    evaluate = _unrestricted if host(mf.mo_occ).ndim == 2 else _evaluate
-    result = evaluate(td, auxbasis, block_size, denom_tol, root_tol, ks=True,
-                      projection=projection, rs=rs)
-    result.update(projection=projection, doubles=doubles, parent_xc=xc,
-                  omega=omega, hf=hf)
-    if isinstance(td, _SelectedResponse):
-        result.update(occupied=td.occupied, virtual=td.virtual,
-                      pair_mask=td.pair_mask, pair_count=td.pair_count)
-    return reweight(result, name)
+    return name, xc, omega, hf, rs

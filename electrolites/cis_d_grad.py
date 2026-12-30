@@ -72,7 +72,7 @@ def _cis_terms(td, c, no, b, u, xp):
 
 
 def _relax(td, c, eps, no, do, dv, y, selection, io, iv, gap_tol, tol, max_cycle, xp):
-    """Eliminate canonical window rotations, then solve the full RHF adjoint."""
+    """Eliminate canonical window rotations, then solve the full reference adjoint."""
     eo, ev = eps[:no], eps[no:]
     gap = ev[:, None]-eo
     if not bool(xp.all(gap > 0)):
@@ -152,6 +152,18 @@ def analyze(td, state=1, *, auxbasis=None, scaling=(1., 1., 1., 1.),
     decompose=True adds a 'parts' dict with the RHF, MP2, CIS and
     correction contributions, using a separate parent CIS adjoint.
     """
+    if hasattr(td._scf, 'xc') or getattr(td._scf, 'with_solvent', None) is not None:
+        raise NotImplementedError('requires a conventional RHF reference in vacuum')
+    return _driver(td, state, auxbasis=auxbasis, scaling=scaling, block_size=block_size,
+                   denom_tol=denom_tol, root_tol=root_tol, min_gap=min_gap, gap_tol=gap_tol,
+                   canonical_tol=canonical_tol, tol=tol, max_cycle=max_cycle, max_memory=max_memory,
+                   gradient=gradient, origin=origin, decompose=decompose)
+
+
+def _driver(td, state, *, auxbasis, scaling, block_size, denom_tol, root_tol, min_gap,
+            gap_tol, canonical_tol, tol, max_cycle, max_memory, gradient, origin, decompose,
+            dh=None):
+    """Shared RI pair, canonical-orbital and observable assembly for RHF and RKS."""
     if any(not isinstance(v, (bool, np.bool_)) for v in (gradient, decompose)):
         raise ValueError('gradient and decompose must be boolean')
     if (not isinstance(block_size, Integral) or isinstance(block_size, bool) or block_size < 1
@@ -165,17 +177,21 @@ def analyze(td, state=1, *, auxbasis=None, scaling=(1., 1., 1., 1.),
         raise ValueError('origin must contain three finite coordinates in bohr')
     scale = cis_d._scale(scaling)
     mf = td._scf
-    if hasattr(mf, 'xc') or getattr(mf, 'with_solvent', None) is not None:
-        raise NotImplementedError('requires a conventional RHF reference in vacuum')
+    grid_block = 512 if dh is None else dh.grid_block
+    moving = True if dh is None else dh.moving
     full, active, w, mask = td_window_grad._lift(td, state)
-    _, amps, _, work = _td_reference.prepare(full, state, 512, root_tol, max_memory,
-                                             max_cycle=max_cycle)
-    xp, occ, omega, _, _, _ = amps
+    _, amps, _, work = _td_reference.prepare(full, state, grid_block, root_tol, max_memory,
+                                             tda_only=dh is None, max_cycle=max_cycle)
+    xp, occ, omega, _, _, tda = amps
     mol, no = mf.mol, int(np.count_nonzero(occ))
     nv = mol.nao-no
     auxbasis = cis_d._doubles_basis(mol, auxbasis)
     aux = df.make_auxmol(mol, auxbasis)
     work += _workspace(mol, aux, w, active, block_size)
+    if not tda:
+        work += 8.e-6*12*int(active.sum())**2
+    if dh is not None and dh.rs is not None:
+        work += 8.e-6*aux.nao*(aux.nao+4*mol.nao**2)
     if work > (mf.max_memory if max_memory is None else max_memory):
         raise MemoryError(f'estimated CIS(D) derivative workspace {work:.1f} MB exceeds max_memory')
     if xp is not np:
@@ -191,35 +207,52 @@ def analyze(td, state=1, *, auxbasis=None, scaling=(1., 1., 1., 1.),
     gap = eps[no+a][None, :] - eps[i][:, None]
     if not bool(xp.all(gap > 0)):
         raise ValueError('a positive reference orbital gap is required')
-    fit = Fit(mol, aux, c, np.r_[io, no+iv])
-    b = np.sqrt(2.)*xp.asarray(td.xy[state-1][0])
+    indices = np.r_[io, no+iv]
+    fit = Fit(mol, aux, c, indices)
+    b = (np.sqrt(2.)*xp.asarray(td.xy[state-1][0]) if dh is None
+         else dh.project(td, state, xp, tda))
     sign = 1 if td.singlet else -1
     d0 = 2*c[:, :no] @ c[:, :no].T
     with mol.with_common_orig(origin):
         pos = xp.asarray(mol.intor_symmetric('int1e_r', comp=3))
     nuclear = mol.atom_charges() @ (mol.atom_coords()-origin)
 
-    def evaluate(state_vector):
-        pair = differentiate(fit.active, gap, omega, state_vector, sign, scale, scale[:2],
-                             block_size, denom_tol)
-        y = fit.orbitals(pair.factors)
+    # Keep MP2 and the excitation shift separate. A range-separated
+    # compatibility control can change the latter's three-center operator.
+    ground_scale = scale[:2] if dh is None else dh.ground_scale
+    mp = differentiate(fit.active, gap, omega, None, sign, scale, ground_scale,
+                       block_size, denom_tol)
+    y0 = fit.orbitals(mp.factors)
+    ri0 = fit.gradient(mp.factors) if gradient else None
+    if dh is not None and dh.rs is not None:
+        fit = Fit(mol, aux, c, indices, rs=dh.rs)
+    pair = differentiate(fit.active, gap, omega, b, sign, scale, (0., 0.),
+                         block_size, denom_tol)
+
+    def embed(t):
+        f = xp.zeros((no, nv))
+        f[i[:, None], a] = t
+        return f
+
+    def evaluate(excited):
         extra = {}
-        if state_vector is None:
+        if not excited:
             do, dv = xp.zeros((no, no)), xp.zeros((nv, nv))
             transitions = None
+            y = y0
         else:
-            adjoint, extra = _cis_adjoint(td, omega, b, mask, pair.singles, xp, root_tol, min_gap)
-            u = (1+pair.shift)*b + adjoint
-
-            def embed(t):
-                f = xp.zeros((no, nv))
-                f[i[:, None], a] = t
-                return f
-
-            do, dv, y_cis, transitions = _cis_terms(full, c, no, embed(b), embed(u), xp)
-            y += y_cis
-        do[i[:, None], i] += pair.occupied
-        dv[a[:, None], a] += pair.virtual
+            if dh is None:
+                adj, extra = _cis_adjoint(td, omega, b, mask, pair.singles, xp, root_tol, min_gap)
+                u = (1+pair.shift)*b + adj
+                do, dv, y, transitions = _cis_terms(full, c, no, embed(b), embed(u), xp)
+            else:
+                do, dv, y, transitions, extra = dh.terms(td, full, c, no, d0, embed, omega,
+                                                          mask, pair, xp, root_tol, min_gap)
+            y += y0 + fit.orbitals(pair.factors)
+            do[i[:, None], i] += pair.occupied
+            dv[a[:, None], a] += pair.virtual
+        do[i[:, None], i] += mp.occupied
+        dv[a[:, None], a] += mp.virtual
         diff, weighted, info = _relax(full, c, eps, no, do, dv, y, active, io, iv,
                                       gap_tol, tol, max_cycle, xp)
         if not info['rotation_residual'] <= max(1.e-7, 10*root_tol):
@@ -230,20 +263,24 @@ def analyze(td, state=1, *, auxbasis=None, scaling=(1., 1., 1., 1.),
             raise RuntimeError('nonfinite CIS(D) dipole')
         out = dict(density=dm, dipole=moment, **info, **extra)
         if gradient:
-            ri = fit.gradient(pair.factors)
-            g = _nuclear(full, d0, diff, weighted, transitions, xp) + ri
+            ri = ri0+fit.gradient(pair.factors) if excited else ri0
+            if dh is None:
+                g = _nuclear(full, d0, diff, weighted, transitions, xp)
+            else:
+                g, out['grid'] = dh.nuclear(full, d0, diff, weighted, transitions, xp)
+            g = g + ri
             if not np.isfinite(g).all():
                 raise RuntimeError('nonfinite CIS(D) gradient')
             out.update(gradient=g, ri_gradient=ri)
-        if state_vector is not None:
-            out.update(components=host(pair.components), mp2_components=host(pair.mp2),
+        if excited:
+            out.update(components=host(pair.components), mp2_components=host(mp.mp2),
                        min_abs_denominator=pair.closest, shift_derivative=pair.shift)
         return out
 
-    out = evaluate(b)
-    ground = evaluate(None)
+    out = evaluate(True)
+    ground = evaluate(False)
     out.update({'ground_'+k: v for k, v in ground.items()})
-    mp2 = float(out['mp2_components'] @ scale[:2])
+    mp2 = float(out['mp2_components'] @ ground_scale)
     correction = float(out['components'] @ scale)
     e0 = float(mf.e_tot)+mp2
     out.update(state=int(state), singlet=bool(td.singlet), backend='cpu' if xp is np else 'gpu',
@@ -256,23 +293,28 @@ def analyze(td, state=1, *, auxbasis=None, scaling=(1., 1., 1., 1.),
     if gradient:
         out['excitation_gradient'] = out['gradient']-ground['gradient']
     if decompose:
-        parent = _td_response.quadratic(full, amps, tol=tol, max_cycle=max_cycle,
+        parent = _td_response.quadratic(full, amps, block_size=grid_block, tol=tol, max_cycle=max_cycle,
                                         root_tol=root_tol, window=td_window_grad._Rotations(active, gap_tol))
         densities = (d0, ground['density']-d0, parent.difference, out['difference']-parent.difference)
         parts = {}
-        for k, e, d in zip(('rhf', 'mp2', 'cis', 'correction'),
+        scf_key, root_key = ('rhf', 'cis') if dh is None else ('rks', 'uncorrected')
+        for k, e, d in zip((scf_key, 'mp2', root_key, 'correction'),
                            (float(mf.e_tot), mp2, omega, correction), densities):
             mu = -host(xp.einsum('xij,ij->x', pos, d))
-            if k == 'rhf':
+            if k == scf_key:
                 mu += nuclear
             parts[k] = dict(energy=e, density=d, dipole=mu)
         if gradient:
-            ghf = host(mf.nuc_grad_method().kernel())
-            gcis = triplet_grad._contract(full, parent)[0]-ghf
-            parts['rhf']['gradient'] = ghf
-            parts['mp2']['gradient'] = ground['gradient']-ghf
-            parts['cis']['gradient'] = gcis
-            parts['correction']['gradient'] = out['excitation_gradient']-gcis
+            if dh is None:
+                g0 = host(mf.nuc_grad_method().kernel())
+            else:
+                w0 = (2*c[:, :no]*eps[:no]) @ c[:, :no].T
+                g0 = dh.nuclear(full, d0, xp.zeros_like(d0), w0, None, xp)[0]
+            gw = triplet_grad._contract(full, parent, grid_block, moving)[0]-g0
+            parts[scf_key]['gradient'] = g0
+            parts['mp2']['gradient'] = ground['gradient']-g0
+            parts[root_key]['gradient'] = gw
+            parts['correction']['gradient'] = out['excitation_gradient']-gw
         out['parts'] = parts
     return out
 
