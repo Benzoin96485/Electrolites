@@ -1,7 +1,7 @@
 """CCSD dipole polarizabilities (roadmap E05, electric part).
 
-``polarizability``          orbital-unrelaxed CCSD linear response, static, real
-                            or imaginary frequency; also the EOM-CCSD form
+``polarizability``          orbital-unrelaxed CCSD linear response at real,
+                            imaginary or damped frequencies and the EOM form
 ``relaxed_polarizability``  orbital-relaxed static second derivative of the CCSD
                             energy, from finite fields in the SCF
 ``c6``                      isotropic dispersion coefficients
@@ -20,6 +20,7 @@ import numpy as np
 from pyscf import ao2mo, lib
 from pyscf.lib import logger
 
+from . import _cc_spectrum
 from ._population import host
 
 __all__ = ['polarizability', 'relaxed_polarizability', 'c6']
@@ -388,7 +389,8 @@ class _Vector:
         return v[:self.n1].reshape(cc.t1.shape), v[self.n1:].reshape(cc.t2.shape)
 
 
-def _solve(cc, sources, shifts, tol, max_cycle, max_space, log, *, matvec=None, vec=None):
+def _solve(cc, sources, shifts, tol, max_cycle, max_space, log, *, matvec=None, vec=None,
+           batched=False):
     """Solve (A - z) x = -b for every source and shift in one real subspace.
     ``matvec`` replaces the CC Jacobian and ``vec`` the default flat view.
 
@@ -398,34 +400,62 @@ def _solve(cc, sources, shifts, tol, max_cycle, max_space, log, *, matvec=None, 
     matvec = matvec or (lambda x: _jacobian(cc, x))
     b = xp.stack([vec.pack(s) for s in sources])
     bnorm = host(xp.linalg.norm(b, axis=1))
+    if batched and not np.isfinite(bnorm).all():
+        raise ValueError('nonfinite CCSD response source')
     active = [k for k in range(len(b)) if bnorm[k] > 1e-13]
-    V, W = [], []
+    if batched and not active:
+        zero = xp.zeros_like(vec.diag)
+        return vec, {z: [(zero, None)]*len(b) for z in shifts}, 0.
+    if batched:
+        # Two real row-major bases avoid one device synchronization per
+        # projected matrix element. A restart reuses the same storage.
+        vb = xp.empty((min(max_space, b.shape[1]), b.shape[1]), dtype=b.dtype)
+        wb = xp.empty_like(vb)
+        V, W = vb[:0], wb[:0]
+    else:
+        V, W = [], []
+
+    def project(x):
+        if batched:
+            return x-(V @ x) @ V if len(V) else x
+        for q in V:
+            x = x-q*xp.vdot(q, x)
+        return x
 
     def add(new):
+        nonlocal V, W
         count = 0
         for x in new:
+            if batched and len(V) == len(vb):
+                break
             norm = float(xp.linalg.norm(x))
             if not norm:
                 continue
             x = x/norm
             for _ in range(2):
-                for q in V:
-                    x = x-q*xp.vdot(q, x)
+                x = project(x)
                 # rounding must not leave the space of symmetric amplitudes,
                 # where A may have a null space
                 x = vec.pack(vec.unpack(x))
             norm = float(xp.linalg.norm(x))
             if norm < 1e-7:
                 continue
-            x = x/norm
-            for q in V:
-                x = x-q*xp.vdot(q, x)
-            V.append(x/xp.linalg.norm(x))
-            W.append(vec.pack(matvec(vec.unpack(V[-1]))))
+            x = project(x/norm)
+            v = x/xp.linalg.norm(x)
+            w = vec.pack(matvec(vec.unpack(v)))
+            if batched:
+                end = len(V)+1
+                vb[end-1], wb[end-1] = v, w
+                V, W = vb[:end], wb[:end]
+            else:
+                V.append(v)
+                W.append(w)
             count += 1
         return count
 
     def combine(basis, c):
+        if batched:
+            return xp.asarray(c) @ basis
         return sum(q*float(a) for q, a in zip(basis, c))
 
     def guess(r, z):
@@ -440,17 +470,25 @@ def _solve(cc, sources, shifts, tol, max_cycle, max_space, log, *, matvec=None, 
     zero = xp.zeros_like(vec.diag)
     add([g for k in active for z in shifts for g in guess((-b[k], zero), z)])
     for cycle in range(max_cycle):
-        A = np.array([[float(xp.vdot(v, w)) for w in W] for v in V]).reshape(len(V), len(V))
-        rhs = -np.array([[float(xp.vdot(v, x)) for x in b] for v in V]).reshape(len(V), len(b))
+        if batched:
+            A, rhs = host(V @ W.T), -host(V @ b.T)
+        else:
+            A = np.array([[float(xp.vdot(v, w)) for w in W] for v in V]).reshape(len(V), len(V))
+            rhs = -np.array([[float(xp.vdot(v, x)) for x in b] for v in V]).reshape(len(V), len(b))
         new, coeff, worst = [], {}, 0.
         for z in shifts:
             coeff[z] = np.zeros((len(V), len(b)), complex)
+            if batched and active:
+                coeff[z][:, active] = np.linalg.solve(A-z*np.eye(len(V)), rhs[:, active])
             for k in active:
-                c = np.linalg.solve(A-z*np.eye(len(V)), rhs[:, k])
-                coeff[z][:, k] = c
+                if not batched:
+                    coeff[z][:, k] = np.linalg.solve(A-z*np.eye(len(V)), rhs[:, k])
+                c = coeff[z][:, k]
                 rr = combine(W, c.real)+b[k]-combine(V, (z*c).real)
                 ri = combine(W, c.imag)-combine(V, (z*c).imag) if z.imag else zero
                 err = float(xp.sqrt(xp.linalg.norm(rr)**2+xp.linalg.norm(ri)**2))/bnorm[k]
+                if not np.isfinite(err):
+                    raise RuntimeError('nonfinite CC response residual')
                 worst = max(worst, err)
                 if err > tol:
                     new += guess((-rr, -ri), z)
@@ -461,7 +499,14 @@ def _solve(cc, sources, shifts, tol, max_cycle, max_space, log, *, matvec=None, 
             c = np.hstack([m[:, active] for m in coeff.values()])
             q = np.linalg.svd(np.hstack((c.real, c.imag)), full_matrices=False)
             q = q[0][:, q[1] > 1e-10*q[1][0]]
-            V, W = ([combine(basis, col) for col in q.T] for basis in (V, W))
+            if batched:
+                transform = xp.asarray(q.T)
+                k = len(transform)
+                vb[:k] = transform @ V
+                wb[:k] = transform @ W
+                V, W = vb[:k], wb[:k]
+            else:
+                V, W = ([combine(basis, col) for col in q.T] for basis in (V, W))
         if not add(new):
             raise RuntimeError(f'CC response stagnated at residual {worst:.2g}')
     else:
@@ -626,13 +671,107 @@ def _setup(mycc, max_memory):
 
 
 def _frequencies(freq):
-    freqs = np.atleast_1d(np.asarray(freq))
-    if freqs.ndim != 1 or not len(freqs) or freqs.dtype.kind not in 'iufc':
-        raise ValueError('expected one frequency or a list of frequencies')
-    freqs = [complex(w) for w in freqs]
-    if any(not np.isfinite(w) or (w.real and w.imag) for w in freqs):
-        raise ValueError('frequencies must be finite and real or purely imaginary')
-    return freqs
+    try:
+        values = _cc_spectrum._frequencies(freq)
+    except ValueError:
+        values = np.atleast_1d(np.asarray(freq))
+        if values.ndim == 1 and values.dtype.kind in 'fc' and not np.isfinite(values).all():
+            raise ValueError('frequencies must be finite') from None
+        raise ValueError('expected one frequency or a list of frequencies') from None
+    if not np.isfinite(values).all():  # overflow converting longdouble to complex128
+        raise ValueError('frequencies must be finite')
+    return values
+
+
+def _components(cc, operators, xi, lxi, eom, vec, parts, z):
+    """First derivatives at one shift, splitting real and imaginary vectors.
+
+    All large arrays on both devices remain real. Only the projected solve
+    and the contractions to scalar response elements involve complex data.
+    """
+    eta, ci = np.zeros((2, 3, 3), dtype=complex)
+    data, lam = [], 0.
+    for j, pair in enumerate(parts):
+        row, defect, norm = [], -lxi[j], 0.
+        for p, weight in zip(pair, (1., 1j)):
+            if p is None:           # real shift or a vanishing source
+                continue
+            x = vec.unpack(p)
+            lx = cc.left(x)
+            eta[:, j] += weight*np.array([_eta(cc, v, x) for v in operators])
+            if eom:
+                # Product of singles and the disconnected expectation term.
+                ci[:, j] += weight*(np.array([
+                    cc.left((cc.xp.zeros_like(cc.t1), cc.product(x[0], s[0])))
+                    for s in xi])-lxi*lx)
+            row.append((x, cc.transform(cc.H, x[0], True)))
+            # h x = Lambda xi - z Lambda x, for both complex components.
+            defect += weight*(cc.reference(cc.H, x)+z*lx)
+            norm += float(cc.xp.vdot(p, p))
+        xnorm = np.sqrt(norm)
+        # At a bright pole, cancellation can give a small relative residual
+        # even though the solution is entirely determined by roundoff.
+        strength = float(cc.xp.linalg.norm(vec.pack(xi[j])))
+        if xnorm*1.e-12*max(1., abs(z)) > strength:
+            raise RuntimeError(f'unresolved CCSD response pole at {z}, increase the damping')
+        lam = max(lam, abs(defect)/max(1., abs(lxi[j]), xnorm))
+        data.append(row)
+    return data, eta, eta+ci, lam
+
+
+def _tensor(cc, plus, minus, z):
+    """Contract x_i(-z)^T F x_j(z) with x(-z) = x(-z*)*."""
+    f = np.zeros((3, 3), complex)
+    for i, left in enumerate(minus[0]):
+        for j, right in enumerate(plus[0]):
+            if not z.real and j < i:
+                f[i, j] = f[j, i]
+                continue
+            for k, (x, hx) in enumerate(left):
+                for m, (y, hy) in enumerate(right):
+                    if not z.real and k != m:
+                        # Purely imaginary frequency. The cross terms of F
+                        # are antisymmetric and cancel in the final tensor.
+                        continue
+                    f[i, j] += (-1j)**k * 1j**m * _second(cc, x, y, hx, hy)
+
+    def symmetric(value):
+        result = -.5*(value+value.T)
+        return result if z.real and z.imag else result.real
+
+    # The negative-frequency endpoint uses -omega + i*gamma, followed
+    # by conjugation. The final symmetrization is a plain transpose.
+    lr = symmetric(plus[1]+minus[1].conj().T+f)
+    eom = symmetric(plus[2]+minus[2].conj().T)
+    return lr, eom
+
+
+def _electric_space(cc, mycc, max_memory, requested, freqs):
+    """Bound Krylov storage and the largest damped pair of Hessian actions."""
+    if max_memory is None:
+        if cc.xp is np:
+            free = (mycc.max_memory-lib.current_memory()[0])*1.e6
+        else:
+            from .fastccsd import _avail
+            free = _avail()
+    else:
+        free = max_memory*1.e6
+    o, v = cc.t1.shape
+    n, dim = o+v, cc.t1.size+cc.t2.size
+    if not dim:
+        raise ValueError('CCSD response requires active occupied and virtual orbitals')
+    # Each real component holds one [H,X1] until all nine contractions
+    # at this frequency are done. A restricted action omits the vvvv block.
+    derivative = (n**4 if isinstance(cc, _SpinOrbital)
+                  else o**4+2*o**3*v+3*o**2*v**2+2*o*v**3)
+    ends = max(3*(2 if z.real else 1)*(2 if z.imag else 1) for z in freqs)
+    # Allow additional transforms, amplitudes and the full Hamiltonian.
+    base = 8*((ends+4)*(derivative+n*n)+n**4+16*dim)
+    limit = int((free-base)//(24*dim))
+    minimum = max(12, 2*ends)
+    if limit < min(minimum, dim):
+        raise ValueError('insufficient max_memory for CCSD response vectors and derivatives')
+    return min(max(requested, minimum), max(limit, minimum))
 
 
 # ------------------------------------------------------------- public API
@@ -641,95 +780,85 @@ def polarizability(mycc, freq=0., *, eom=False, tol=1e-7, max_cycle=60,
     """Orbital-unrelaxed CCSD dipole polarizability in atomic units.
 
     ``mycc`` is a converged PySCF, GPU4PySCF or Electrolites (DF-)CCSD on a
-    Hartree-Fock reference. ``freq`` is one frequency or a list, each real
-    (0.1) or purely imaginary (0.1j). The orbitals do not respond to the
-    field: use ``relaxed_polarizability`` for energy second derivatives.
+    Hartree-Fock reference. ``freq`` is one frequency or a list in Hartree.
+    Use omega + 1j*gamma (gamma > 0) for damped response. Negative imaginary
+    shifts give the conjugate continuation. The orbitals stay fixed.
+    Use ``relaxed_polarizability`` for static energy second derivatives.
 
     Returns a dict. ``alpha`` is the linear-response tensor, (3, 3) or
-    (nfreq, 3, 3), symmetric and real. ``eom=True`` adds ``alpha_eom``, the
+    (nfreq, 3, 3), symmetric and real for real or purely imaginary input.
+    Mixed complex frequencies give complex symmetric tensors.
+    ``eom=True`` adds ``alpha_eom``, the
     EOM-CCSD (CI-like) form from the same amplitudes. ``lambda_error``
     measures the Lambda equations through an identity of the solutions."""
     freqs = _frequencies(freq)
+    if max_memory is not None and (not isinstance(max_memory, Real) or isinstance(max_memory, bool)
+                                   or not 0 < max_memory < np.inf):
+        raise ValueError('max_memory must be positive and finite')
     if (not isinstance(tol, Real) or isinstance(tol, bool) or not 0 < tol < 1
-            or not isinstance(max_cycle, Integral) or max_cycle < 1
+            or not isinstance(max_cycle, Integral) or isinstance(max_cycle, bool) or max_cycle < 1
             or not isinstance(max_space, Integral) or max_space < 12):
         raise ValueError('invalid tolerance, iteration count or subspace size')
     log = logger.new_logger(mycc, None)
+    for name in ('mo_coeff', 't1', 't2', 'l1', 'l2'):
+        value = getattr(mycc, name, None)
+        arrays = value if isinstance(value, (tuple, list)) else (value,)
+        if any(a is not None and a.dtype.kind == 'c' for a in arrays):
+            raise ValueError('CCSD response requires real orbitals and amplitudes')
     cc, ops, _ = _setup(mycc, max_memory)
     xp = cc.xp
+    max_space = _electric_space(cc, mycc, max_memory, max_space, freqs)
     r = _residual(cc)
     scale = abs(cc.d1).max(), abs(cc.d2).max()
-    residual = max(float(abs(a).max()/s) for a, s in zip(r, scale))
-    if residual > 1e-5:
+    residual = np.max([float(abs(a).max()/s) for a, s in zip(r, scale)])
+    if not np.isfinite(residual) or residual > 1e-5:
         raise ValueError(f'the amplitudes do not solve the CCSD equations ({residual:.1e})')
     V = [cc.operator(a) for a in ops]
     xi = [_source(cc, v) for v in V]
-    shifts = []
-    for w in freqs:
-        # x(-iw) is the conjugate of x(iw)
-        for z in ((w,) if w.imag or not w else (w, -w)):
-            z = complex(z.real, abs(z.imag))
-            if z not in shifts:
-                shifts.append(z)
-    max_space = max(max_space, 4*len(shifts)*3)
-    vec, sol, error = _solve(cc, xi, shifts, tol, max_cycle, max_space, log)
+    lxi = np.array([cc.left(s) for s in xi])
+    # Real operators need only the upper half-plane. Keep both endpoints
+    # of a damped frequency together and limit the live expansion vectors
+    # when scanning a spectrum. A complex shift can require two vectors
+    # per Cartesian component, both as restart vectors and as corrections.
+    groups, cost, group = [], 0, {}
+    for w in dict.fromkeys(complex(abs(z.real), abs(z.imag)) for z in freqs):
+        pair = (w, -w.conjugate()) if w.real else (w,)
+        extra = (12 if w.imag else 6)*len(pair)
+        if group and cost+extra > max_space:
+            groups.append(group)
+            group, cost = {}, 0
+        group[w] = pair
+        cost += extra
+    groups.append(group)
 
-    # real vectors and their first derivatives, per shift and direction
     data, lam = {}, 0.
-    lxi = [cc.left(s) for s in xi]
-    for z, xs in sol.items():
-        data[z] = []
-        for k, parts in enumerate(xs):
-            item = []
-            for m, p in enumerate(parts):
-                if p is None:
-                    continue
-                x = vec.unpack(p)
-                eta = np.array([_eta(cc, v, x) for v in V])
-                lx = cc.left(x)
-                ci = np.array([cc.left((xp.zeros_like(cc.t1), cc.product(x[0], s[0])))
-                               for s in xi])-np.array(lxi)*lx if eom else 0.
-                item.append((x, eta, lx, eta+ci, cc.transform(cc.H, x[0], True)))
-            # (h + L A) x = 0 for every x: h.x = L.b - z L.x
-            hx = [cc.reference(cc.H, i[0]) for i in item]
-            lz = [i[2] for i in item]
-            defect = hx[0]+(z.real*lz[0]-z.imag*(lz[1] if z.imag else 0))-lxi[k]
-            norm = max(1., abs(lxi[k]), float(xp.linalg.norm(xs[k][0])))
-            lam = max(lam, abs(defect)/norm)
-            data[z].append(item)
+    for group in groups:
+        shifts = [z for pair in group.values() for z in pair]
+        try:
+            vec, sol, error = _solve(cc, xi, shifts, tol, max_cycle, max_space, log, batched=True)
+        except np.linalg.LinAlgError as err:
+            raise RuntimeError('singular projected CCSD response, check poles and damping') from err
+        # The spin-orbital singles derivatives contain n^4 tensors. Retain
+        # them for just one pair, including when many frequencies share V.
+        for w, pair in group.items():
+            ends = [_components(cc, V, xi, lxi, eom, vec, sol[z], z) for z in pair]
+            lam = max(lam, *(part[3] for part in ends))
+            lr, ci = _tensor(cc, ends[0], ends[-1], w)
+            if not np.isfinite(lr).all() or (eom and not np.isfinite(ci).all()):
+                raise RuntimeError('nonfinite CCSD response at frequency '+str(w))
+            data[w] = (np.stack((lr, ci)) if eom else lr, error)
+            del ends
+        del sol
     if lam > 1e-4:
         raise ValueError(f'the Lambda amplitudes do not match this CCSD state ({lam:.1e})')
 
-    alpha, alpha_eom = [], []
-    for w in freqs:
-        z = complex(w.real, abs(w.imag))
-        plus = data[z]
-        minus = plus if z.imag or not z else data[-z]
-        # imaginary parts of the eta terms cancel in the symmetric tensor
-        g, e = (np.array([[plus[j][0][m][i]+minus[i][0][m][j] for j in range(3)]
-                          for i in range(3)]) for m in (1, 3))
-        f = np.zeros((3, 3))
-        for i in range(3):
-            for j in range(3):
-                if w == 0 and j < i:
-                    f[i, j] = f[j, i]
-                    continue
-                # Re[x(-iw) F y(iw)] = Re x F Re y + Im x F Im y
-                f[i, j] = sum(_second(cc, a[0], b[0], a[4], b[4])
-                              for a, b in zip(minus[i], plus[j]))
-        g = g+f
-        alpha.append(-.5*(g+g.T))
-        alpha_eom.append(-.5*(e+e.T))
-    single = np.ndim(freq) == 0
-    out = dict(alpha=alpha[0] if single else np.array(alpha),
-               isotropic=np.trace(alpha[0])/3 if single
-               else np.trace(np.array(alpha), axis1=1, axis2=2)/3,
-               frequency=freq if single else np.array(freq), residual=error,
-               amplitude_residual=residual, lambda_error=lam,
-               definition='orbital-unrelaxed CCSD linear response',
-               backend='cpu' if xp is np else 'gpu')
+    out = _cc_spectrum.response(freq, data.__getitem__, amplitude_residual=residual,
+                                lambda_error=lam, definition='orbital-unrelaxed CCSD linear response',
+                                backend='cpu' if xp is np else 'gpu')
     if eom:
-        out['alpha_eom'] = alpha_eom[0] if single else np.array(alpha_eom)
+        out['alpha_eom'] = np.take(out['alpha'], 1, axis=-3)
+        out['alpha'] = np.take(out['alpha'], 0, axis=-3)
+        out['isotropic'] = np.take(out['isotropic'], 0, axis=-1)
     return out
 
 
