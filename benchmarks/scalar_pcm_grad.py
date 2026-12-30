@@ -36,7 +36,7 @@ def attach(mf, *, gpu=False, pcm='COSMO', surface='ISWIG', order=11, eps=80.151)
 
 def solve(h, *, method='x2c', closed=False, xc='HF', finite=True, fit=False,
           pcm='COSMO', surface='ISWIG', gpu=False, single=False, outer=False,
-          fixed=None, eps=80.151, atomic=False, prepare=None):
+          fixed=None, eps=80.151, atomic=False, prepare=None, direct_scf=False):
     """A broad Gaussian and small c make omitted picture change easier to see."""
     symbols = ('O' if closed else 'N', 'H', 'H')
     mol = gto.M(atom=list(zip(symbols, ref.COORDS+h*ref.DIRECTION)),
@@ -77,7 +77,7 @@ def solve(h, *, method='x2c', closed=False, xc='HF', finite=True, fit=False,
         mf.DIIS = TightDIIS
     else:
         mf.DIIS = ref.TightDIIS
-    mf.direct_scf = False
+    mf.direct_scf = direct_scf
     mf.diis_space = 12
     mf.run(conv_tol=1.e-13, conv_tol_grad=2.e-10 if gpu else 2.e-11, max_cycle=160)
     del mf.DIIS

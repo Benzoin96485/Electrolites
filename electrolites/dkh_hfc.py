@@ -15,7 +15,7 @@ from .efg_hfc import _hyperfine_site
 from .magnetic_pc import _Magnetic, _picture_order
 from .scalar_rel import ScalarHelper
 
-__all__ = ['operators', 'analyze']
+__all__ = ['operators', 'analyze', 'gradients']
 
 
 def _check_helper(helper):
@@ -80,10 +80,11 @@ def operators(helper, atom, *, picture_change=None, magnetization='charge'):
     return _Model(helper, picture_change).terms(atom, magnetization)
 
 
-def _response(mf, driver, xp, tol, max_cycle):
+def _response(mf, driver, xp, tol, max_cycle, *, spaces=None):
     """Bilinear form for imaginary antisymmetric perturbations iF and iG."""
-    single = _one_electron(mf)
-    spaces = _orbitals(mf, xp, one_electron=single)
+    single = _one_electron(mf) and getattr(mf, 'with_solvent', None) is None
+    if spaces is None:
+        spaces = _orbitals(mf, xp, one_electron=single)
     co, cv, gaps = spaces[:3]
     # Check even when symmetry makes the whole SOC source vanish. A
     # single occupied s function with no excitations is a valid zero.
@@ -104,7 +105,7 @@ def _response(mf, driver, xp, tol, max_cycle):
             blocks[1] *= -1
         return blocks
 
-    def solve(rhs):
+    def solve(rhs, *, induced=False):
         # The SOC source can be much smaller than a Krylov cutoff (it
         # vanishes as c^-2). A common scale preserves rotational covariance
         # and lets us report the residual in the original physical units.
@@ -112,12 +113,19 @@ def _response(mf, driver, xp, tol, max_cycle):
         if not np.isfinite(norm):
             raise ValueError('nonfinite magnetic perturbation')
         if not norm:
-            return [xp.zeros_like(block) for block in rhs], 0.
+            zeros = [xp.zeros_like(block) for block in rhs]
+            if induced:
+                n = mf.mol.nao
+                return zeros, 0., xp.zeros((len(co), len(rhs[0]), n, n))
+            return zeros, 0.
         scale = min(1., norm)
         scaled = [block/scale for block in rhs]
-        u, _, residual = _coupled(driver, spaces, scaled, xp, tol, max_cycle,
-                                   odd=True, kernel=kernel)
-        return [scale*block for block in u], scale*residual
+        u, field, residual = _coupled(driver, spaces, scaled, xp, tol, max_cycle,
+                                       odd=True, kernel=kernel)
+        result = [scale*block for block in u], scale*residual
+        if induced:
+            return (*result, scale*field)
+        return result
 
     return source, solve
 
@@ -128,13 +136,54 @@ def _contract(left, right):
                    for a, b in zip(left, right))
 
 
+def _prepare(mf, atoms, picture_change, conv_tol, max_cycle):
+    """Common scalar determinant and integral convention for values and gradients."""
+    helper = getattr(mf, 'with_x2c', None)
+    _check_helper(helper)
+    mol = mf.mol
+    if mol.spin <= 0 or not mf.istype('UHF'):
+        raise NotImplementedError('requires an open-shell UHF or UKS reference')
+    if getattr(mf, 'with_df', None) is not None:
+        raise NotImplementedError('requires conventional SCF in vacuum or C-PCM')
+    pcm = getattr(mf, 'with_solvent', None)
+    if pcm is not None and getattr(pcm, 'method', '').upper() not in ('C-PCM', 'CPCM'):
+        raise NotImplementedError('only equilibrium C-PCM is supported')
+    sites = list(range(mol.natm)) if atoms is None else list(atoms)
+    if not sites or any(not isinstance(k, Integral) or isinstance(k, bool)
+                        or not 0 <= k < mol.natm or mol.atom_charge(k) <= 0 for k in sites):
+        raise ValueError('select at least one real nucleus by zero-based atom index')
+    driver, kind, dm, field = _validate(mf, helper, conv_tol, max_cycle)
+    if kind not in ('HF', 'LDA', 'GGA'):
+        raise NotImplementedError('meta-GGA magnetic response needs a current correction')
+    if len(dm) != 2:
+        raise NotImplementedError('use separate alpha and beta orbitals')
+    # Odd, imaginary density variations have zero electrostatic potential.
+    # The static reaction field remains in the reference orbital energies.
+    if pcm is not None and field is None:
+        field = driver.with_solvent
+        driver = driver.undo_solvent()
+    return _Model(helper, picture_change), sites, driver, kind, dm, field
+
+
+def _environment(mf):
+    pcm = getattr(mf, 'with_solvent', None)
+    if pcm is None:
+        return {}
+    return dict(solvent=dict(method=pcm.method, eps=pcm.eps, equilibrium=True,
+                             surface=pcm.surface_discretization_method,
+                             lebedev_order=pcm.lebedev_order,
+                             solute_potential='point' if hasattr(pcm, '_check_point')
+                             else 'gaussian'))
+
+
 def analyze(mf, atoms=None, *, picture_change=None, magnetization='charge', g_factors=None,
             response='soc', conv_tol=1.e-10, max_cycle=80):
     """Spin, explicit mixed and orbital terms in MHz on a scalar DKH determinant.
 
     Use a converged all-electron DKH1 or DKH2 UHF or UKS reference in
-    vacuum. picture_change=1 on DKH2 lowers all operator orders together
-    while preserving the SCF orbitals. `soc` solves three equations
+    vacuum or equilibrium C-PCM. picture_change=1 on DKH2 lowers all
+    operator orders together while preserving the SCF orbitals.
+    `soc` solves three equations
     for the whole molecule. `nucorb` solves three per requested nucleus
     and contracts in the opposite order.
     g_factors maps atom indices or elements to nuclear g factors.
@@ -143,26 +192,10 @@ def analyze(mf, atoms=None, *, picture_change=None, magnetization='charge', g_fa
     (site, electron spin, nuclear moment). No two-electron spin-orbit,
     independent Pauli gauge correction or correlation terms are included.
     """
-    helper = getattr(mf, 'with_x2c', None)
-    _check_helper(helper)
-    mol = mf.mol
-    if mol.spin <= 0 or not mf.istype('UHF'):
-        raise NotImplementedError('requires an open-shell UHF or UKS reference')
-    if getattr(mf, 'with_solvent', None) is not None or getattr(mf, 'with_df', None) is not None:
-        raise NotImplementedError('requires conventional SCF in vacuum')
     if response not in ('soc', 'nucorb'):
         raise ValueError("response must be 'soc' or 'nucorb'")
-    sites = list(range(mol.natm)) if atoms is None else list(atoms)
-    if not sites or any(not isinstance(k, Integral) or isinstance(k, bool)
-                        or not 0 <= k < mol.natm or mol.atom_charge(k) <= 0 for k in sites):
-        raise ValueError('select at least one real nucleus by zero-based atom index')
-    driver, kind, dm, _ = _validate(mf, helper, conv_tol, max_cycle)
-    if kind not in ('HF', 'LDA', 'GGA'):
-        raise NotImplementedError('meta-GGA magnetic response needs a current correction')
-    if len(dm) != 2:
-        raise NotImplementedError('use separate alpha and beta orbitals')
-    xp = helper.xp
-    model = _Model(helper, picture_change)
+    model, sites, driver, _, dm, _ = _prepare(mf, atoms, picture_change, conv_tol, max_cycle)
+    xp, mol = model.xp, mf.mol
     source, solve = _response(mf, driver, xp, conv_tol, max_cycle)
     z = source(model.soc, True)
     residual = 0.
@@ -196,6 +229,26 @@ def analyze(mf, atoms=None, *, picture_change=None, magnetization='charge', g_fa
     return dict(atoms=sites, isotopes=list(iso), g_N=np.array(gn), magnetization_zeta=np.array(zeta),
                 A_spin=spin, A_mixed=mixed, A_orb=orbital, A_model=total,
                 A_iso=np.trace(total, axis1=1, axis2=2)/3,
-                method=helper.method, picture_change=model.order,
+                method=model.helper.method, picture_change=model.order,
                 response=response, response_residual=residual,
-                backend='cpu' if xp is np else 'gpu')
+                backend='cpu' if xp is np else 'gpu', **_environment(mf))
+
+
+def gradients(mf, atoms=None, *, picture_change=None, magnetization='charge', g_factors=None,
+              directions=None, grid_response=True, conv_tol=1.e-10, max_cycle=80):
+    """Analytic nuclear derivatives of the one-electron DKH hyperfine model.
+
+    The SCF and operator conventions match `analyze`. Both response orders
+    enter this derivative. With directions=None the output arrays dA_spin,
+    dA_mixed, dA_orb and dA_model have shape (site, atom, xyz, 3, 3) in
+    MHz/bohr. The last axes are electron spin and nuclear moment. dA_iso
+    is the trace of dA_model divided by three. `atoms` selects probes.
+
+    Optional real Cartesian vectors of shape (natm, 3) or (nvec, natm, 3)
+    replace the two displacement axes with a single vector index. Vector
+    lengths are retained. grid_response=False holds the XC grid fixed.
+    """
+    from ._dkh_hfc_grad import derivatives
+
+    return derivatives(mf, atoms, picture_change, magnetization, g_factors,
+                       directions, grid_response, conv_tol, max_cycle)
