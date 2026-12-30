@@ -1,4 +1,4 @@
-"""Coupled occupied and virtual selections for CIS(D) and double hybrids."""
+"""Orbital lists and optional singles pair projections for CIS(D) and double hybrids."""
 
 from copy import copy
 from dataclasses import dataclass
@@ -52,6 +52,32 @@ def _spins(indices, label):
         return (None, None)
     if not isinstance(indices, (tuple, list)) or len(indices) != 2:
         raise ValueError(f'unrestricted {label} must be an (alpha, beta) pair of lists')
+    return indices
+
+
+def _pair_indices(windows, pair_mask):
+    """Local, row-major positions in the rectangular spin blocks."""
+    if pair_mask is None:
+        return None
+    masks = (pair_mask,) if len(windows) == 1 else _spins(pair_mask, 'pair_mask')
+    if all(mask is None for mask in masks):
+        return None
+    blocks = []
+    for w, mask in zip(windows, masks):
+        if mask is None:
+            blocks.append(np.ones(w.size, dtype=bool))
+            continue
+        msg = f'pair_mask must be a boolean matrix of shape {w.shape} in orbital list order'
+        try:
+            m = host(mask)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(msg) from exc
+        if m.dtype.kind != 'b' or m.shape != w.shape:
+            raise ValueError(msg)
+        blocks.append(m.ravel())
+    indices = np.flatnonzero(np.concatenate(blocks))
+    if not len(indices):
+        raise ValueError('pair_mask must retain at least one single excitation')
     return indices
 
 
@@ -133,9 +159,9 @@ def _iterate(td, action, gap, tda, xp):
 
 
 class _SelectedResponse:
-    """TD-like result restricted to a common response and doubles space."""
+    """Projected response with rectangular amplitudes for the doubles sums."""
 
-    def __init__(self, td, windows, tda, occ):
+    def __init__(self, td, windows, tda, occ, pair_mask):
         self._td, self._scf, self.mol = copy(td), td._scf, td.mol
         self.nstates = td.nstates
         self._windows, self._tda = windows, tda
@@ -148,8 +174,13 @@ class _SelectedResponse:
             indices.append(offset + w.pairs(o))
             n = np.count_nonzero(o)
             offset += n*(len(o)-n)
-        self._pairs = np.concatenate(indices)
+        # Parent positions drive gen_vind. Local positions pack amplitudes
+        # in the user's (possibly permuted and unequal) orbital lists.
+        pairs = np.concatenate(indices)
         self._nfull = offset
+        self._nrect = len(pairs)
+        self._local = _pair_indices(windows, pair_mask)
+        self._pairs = pairs if self._local is None else pairs[self._local]
 
     @property
     def occupied(self):
@@ -161,7 +192,55 @@ class _SelectedResponse:
         items = tuple(w.virtual for w in self._windows)
         return items[0] if len(items) == 1 else items
 
+    @property
+    def pair_count(self):
+        """Number of selected single excitations, summed over spin blocks."""
+        return len(self._pairs)
+
+    @property
+    def pair_mask(self):
+        """Effective masks in list order, as detached NumPy arrays or None."""
+        if self._local is None:
+            return None
+        mask = np.zeros(self._nrect, dtype=bool)
+        mask[self._local] = True
+        return self._split(mask)
+
+    def _split(self, row):
+        w = self._windows[0]
+        if len(self._windows) == 1:
+            return row.reshape(w.shape)
+        return row[:w.size].reshape(w.shape), row[w.size:].reshape(self._windows[1].shape)
+
+    def _expand(self, rows, xp):
+        if self._local is None or self.pair_count == self._nrect:
+            return rows
+        out = xp.zeros((len(rows), self._nrect), dtype=rows.dtype)
+        out[:, xp.asarray(self._local)] = rows
+        return out
+
+    def pack(self, rows):
+        """Pack rectangular X (or X then Y) rows for the selected gen_vind.
+
+        Within each of X and Y, flatten by occupied then virtual position
+        and concatenate alpha before beta. Excluded entries must be zero.
+        """
+        xp = array_module(self._scf.mo_coeff[0])
+        rows = xp.asarray(rows)
+        blocks = 1 if self._tda else 2
+        if rows.ndim != 2 or rows.shape[1] != blocks*self._nrect:
+            raise ValueError('expected rectangular X or X,Y response rows')
+        if self._local is None or self.pair_count == self._nrect:
+            return rows
+        z = rows.reshape(len(rows), blocks, self._nrect)
+        excluded = np.ones(self._nrect, dtype=bool)
+        excluded[self._local] = False
+        if bool(xp.any(z[:, :, xp.asarray(np.flatnonzero(excluded))] != 0)):
+            raise ValueError('nonzero amplitude outside pair_mask')
+        return z[:, :, xp.asarray(self._local)].reshape(len(rows), blocks*self.pair_count)
+
     def gen_vind(self):
+        """Action and diagonal in the compact list of retained pairs."""
         if not np.array_equal(self._occ, np.atleast_2d(host(self._scf.mo_occ))):
             raise ValueError('reference occupations changed after the orbital selection')
         td = copy(self._td)
@@ -175,7 +254,10 @@ class _SelectedResponse:
             idx = xp.concatenate((idx, self._nfull+idx))
 
         def projected(z):
-            z = xp.asarray(z).reshape(-1, len(idx))
+            z = xp.asarray(z)
+            if self._local is not None and (z.ndim not in (1, 2) or z.shape[-1] != len(idx)):
+                raise ValueError('expected compact response vectors for the selected pairs')
+            z = z.reshape(-1, len(idx))
             full = xp.zeros((len(z), blocks*self._nfull), dtype=z.dtype)
             full[:, idx] = z
             return action(full)[:, idx]
@@ -209,18 +291,15 @@ class _SelectedResponse:
         norm = xp.sqrt((.5 if restricted else 1.) / metric)[:, None]
         x, y = x*norm, None if tda else y*norm
 
-        def split(row):
-            w = self._windows[0]
-            if restricted:
-                return row.reshape(w.shape)
-            return row[:w.size].reshape(w.shape), row[w.size:].reshape(self._windows[1].shape)
-
+        x = self._expand(x, xp)
+        if not tda:
+            y = self._expand(y, xp)
         zero = 0 if restricted else (0, 0)
-        self.xy = [(split(x[i]), zero if tda else split(y[i])) for i in range(len(e))]
+        self.xy = [(self._split(x[i]), zero if tda else self._split(y[i])) for i in range(len(e))]
         return self
 
 
-def solve_window(td, *, occupied=None, virtual=None, solver='auto'):
+def solve_window(td, *, occupied=None, virtual=None, pair_mask=None, solver='auto'):
     """Solve TDA or full X/Y response for arbitrary canonical orbital indices.
 
     Pass a fresh unfrozen response. Indices are absolute zero-based MO
@@ -229,6 +308,12 @@ def solve_window(td, *, occupied=None, virtual=None, solver='auto'):
     supply an (alpha, beta) pair of lists for each keyword. None keeps all
     orbitals of that type or spin. Each occupied and virtual space must
     contain at least one orbital. The order is preserved in `xy`.
+
+    Optionally pass a boolean pair_mask with shape (nocc, nvir) in the
+    order of the selected lists. For unrestricted references pass two
+    masks (alpha, beta), with None retaining every pair of that spin.
+    Only True pairs enter the X and Y response. Excluded amplitudes in xy
+    are zero. The doubles sums still span the entire orbital lists.
 
     The full ground-state density is retained. Use `cis_d.analyze` or
     `dh_td.analyze` on this result to restrict the doubles denominators,
@@ -264,4 +349,4 @@ def solve_window(td, *, occupied=None, virtual=None, solver='auto'):
     windows = tuple(_Selection(_indices(i, np.flatnonzero(o), 'occupied'),
                                _indices(a, np.flatnonzero(o == 0), 'virtual'))
                     for i, a, o in zip(occupied, virtual, occ))
-    return _SelectedResponse(td, windows, tda, occ).solve(solver)
+    return _SelectedResponse(td, windows, tda, occ, pair_mask).solve(solver)

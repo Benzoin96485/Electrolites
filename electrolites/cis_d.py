@@ -149,7 +149,9 @@ def analyze(td, *, auxbasis=None, scaling=(1., 1., 1., 1.), block_size=4,
     The input is converged RHF TDA with td.singlet True or False, or
     spin-conserving UHF TDA. A leading frozen core must be excluded from the
     response solve as well. Use solve_frozen for leading cores or solve_window
-    for explicit occupied and virtual indices on either backend.
+    for explicit occupied and virtual indices on either backend. A
+    solve_window pair_mask restricts only the singles. The doubles
+    intermediates and pole checks include the full orbital lists.
     On CPU, PySCF's integer td.frozen is accepted too. The response uses
     the SCF integral choice (conventional, RI-J or RI-JK). The doubles
     use an independent RI fit (default MP2 fitting basis). Both ordinary
@@ -163,7 +165,8 @@ def analyze(td, *, auxbasis=None, scaling=(1., 1., 1., 1.), block_size=4,
         result = _evaluate(td, auxbasis, block_size, denom_tol, root_tol, ks=False)
     result['cis'] = result.pop('uncorrected')
     if isinstance(td, _SelectedResponse):
-        result.update(occupied=td.occupied, virtual=td.virtual)
+        result.update(occupied=td.occupied, virtual=td.virtual,
+                      pair_mask=td.pair_mask, pair_count=td.pair_count)
     return rescale(result, scale)
 
 
@@ -309,7 +312,11 @@ def _unrestricted(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projecti
         raise ValueError('alpha and beta amplitudes violate the joint X,Y normalization')
     # Test both response equations even if the doubles use X alone.
     flat = x if tda else xp.hstack((x, y))
-    action = td.gen_vind()[0] if isinstance(td, _SelectedResponse) else plain.gen_vind()[0]
+    if isinstance(td, _SelectedResponse):
+        flat = td.pack(flat)
+        action = td.gen_vind()[0]
+    else:
+        action = plain.gen_vind()[0]
     if ncore:
         action = _project_action(action, core_windows(ncore, nelec, nmo), tda, xp)
     error = host(abs(action(flat)-xp.asarray(energies)[:, None]*flat).max(axis=1))
@@ -386,6 +393,8 @@ def _evaluate(td, auxbasis, block_size, denom_tol, root_tol, *, ks, projection='
         flat = xy.reshape(len(b), -1)
         if projection == 'x':
             b = xy[:, 0]
+    if isinstance(td, _SelectedResponse):
+        flat = td.pack(flat)
     vind, _ = td.gen_vind()
     error = host(abs(vind(flat)-xp.asarray(energies)[:, None]*flat).max(axis=1))
     if not np.isfinite(error).all() or error.max() > root_tol:
