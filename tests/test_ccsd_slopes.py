@@ -138,7 +138,12 @@ def test_compatibility_and_restart():
             (beta, (.066+.021j, 0.), 'beta', 'dbeta_du')]:
         plain = method(mc, point)
         assert key not in plain and 'derivative_residual' not in plain
-        assert np.array_equal(plain[name], method(mc, point, derivatives=False)[name])
+        # These are two independent response solves. A threaded BLAS
+        # reduction need not round identically between calls.
+        explicit = method(mc, point, derivatives=False)
+        assert explicit.keys() == plain.keys()
+        np.testing.assert_allclose(plain[name], explicit[name], rtol=0., atol=3.e-13)
+        assert max(plain['residual'], explicit['residual']) < 1.e-7
         a = method(mc, point, derivatives=True)
         b = method(mc, point, derivatives=True, max_space=24, max_cycle=140)
         np.testing.assert_allclose(a[name], plain[name], rtol=0., atol=1.e-11)

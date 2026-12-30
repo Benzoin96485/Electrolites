@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 from numpy.testing import assert_allclose, assert_raises
-from pyscf import ao2mo, fci, gto, mcscf, scf
+from pyscf import ao2mo, fci, gto, lib, mcscf, scf
 from pyscf.data import nist
 from scipy.spatial.transform import Rotation
 
@@ -210,9 +210,13 @@ def complex_(rotate=False):
     if rotate:
         rot = Rotation.from_rotvec([.4, -.7, .9]).as_matrix()
         mol.set_geom_(mol.atom_coords() @ rot.T, unit='Bohr')
-    mf = scf.ROHF(mol).newton().run(conv_tol=1e-12)
-    assert mf.converged
-    return mf, ailft.ailft(mf, 8, conv_tol=1e-11)
+    # Independent orbital optimizations are sensitive to the reduction
+    # order in the augmented Hessian. Use a reproducible solver path and
+    # a tighter CASSCF gradient than the default 1e-5.
+    with lib.with_omp_threads(1):
+        mf = scf.ROHF(mol).newton().run(conv_tol=1e-12)
+        assert mf.converged
+        return mf, ailft.ailft(mf, 8, conv_tol=1e-11, conv_tol_grad=2e-6)
 
 
 def test_molecule():
@@ -269,6 +273,18 @@ def test_molecule():
     for s in f.shells:
         y, y2 = (ailft._ylm(x, s.ell) for x in (grid, grid @ rot.T))
         d[s.cut, s.cut] = np.linalg.lstsq(y, y2, rcond=None)[0]
+    # First rotate the converged orbitals analytically, keeping the
+    # physical density fixed. This isolates integral and fit covariance
+    # from the error in two independent orbital optimizations.
+    # ao_rotation_matrix takes the axes of the coordinate frame.
+    frame = gto.mole.ao_rotation_matrix(mf.mol, rot.T)
+    close(frame @ mf.get_ovlp() @ frame.T, mf2.get_ovlp(), 1e-12)
+    transported = frame @ mo
+    paired = shells.two_shell(mf2, transported, col, n, soc='1e')
+    close(paired.casci.v, d.T @ f.v @ d, 1e-9)
+    close([*paired.casci.slater.values()], [*f.slater.values()], 1e-10)
+    close([*paired.zeta.values()], [*r.zeta.values()], 1e-10)
+    close(paired.casci.energy_rms, f.energy_rms, 1e-10)
     close(r2.casci.v, d.T @ f.v @ d, 1e-6)
     close([*r2.casci.slater.values()], [*f.slater.values()], 1e-6)
     close([*r2.zeta.values()], [*r.zeta.values()], 1e-7)
