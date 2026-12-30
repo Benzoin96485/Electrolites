@@ -1,7 +1,7 @@
 """Centrifugal distortion from a single equilibrium Hessian.
 
 python -m benchmarks.rotor_distortion
-python -m benchmarks.rotor_distortion --scf [--gpu]
+python -m benchmarks.rotor_distortion --scf [--gpu] [--driver]
 python -m benchmarks.rotor_distortion --run /scratch/fresh --orca /path/to/orca
 python -m benchmarks.rotor_distortion --extract /scratch/fresh --save file.json
 """
@@ -113,7 +113,7 @@ def inertia_check(row):
             abs(reported-reported.swapaxes(1, 2)).max())
 
 
-def compare(data, scf=False, gpu=False):
+def compare(data, scf=False, gpu=False, driver=False):
     from electrolites import rotor_distortion as rd
 
     for name, case in rows().items():
@@ -137,9 +137,21 @@ def compare(data, scf=False, gpu=False):
             if gpu:
                 import cupy as cp
                 assert isinstance(mf.mo_coeff, cp.ndarray)
-            result = rd.from_scf(mf, gradient_tol=1.e-3 if name == 'hcn' else 1.e-5)
+            kwargs = dict(gradient_tol=1.e-3 if name == 'hcn' else 1.e-5)
+            result = rd.from_scf(mf, **kwargs)
             print(name, 'independent SCF, max difference (cm^-1)',
-                  abs(tau-result['tau']*an.CM).max(), flush=True)
+                  abs(tau-result['tau']*an.CM).max(),
+                  'response residual', result['response_residual'], flush=True)
+            if gpu:
+                cpu = rd.from_scf(reference(case), **kwargs)
+                print(name, 'CPU/GPU difference (cm^-1)',
+                      abs(cpu['tau']-result['tau']).max()*an.CM, flush=True)
+            if driver:
+                raw = rd.from_hessian(mf.mol.atom_coords(), an._mass(mf.mol, None),
+                                      mf.Hessian().kernel())
+                print(name, 'default driver vs ORCA and checked response (cm^-1)',
+                      abs(tau-raw['tau']*an.CM).max(),
+                      abs(raw['tau']-result['tau']).max()*an.CM, flush=True)
 
 
 def main():
@@ -151,6 +163,8 @@ def main():
     parser.add_argument('--save', type=Path)
     parser.add_argument('--scf', action='store_true')
     parser.add_argument('--gpu', action='store_true')
+    parser.add_argument('--driver', action='store_true',
+                        help='also compare the backend default Hessian solver')
     args = parser.parse_args()
     if args.run:
         if not args.orca:
@@ -160,7 +174,7 @@ def main():
     data = extract(root) if root else json.loads(ARCHIVE.read_text())
     if args.save:
         args.save.write_text(json.dumps(data, indent=2, allow_nan=False)+'\n')
-    compare(data, args.scf or args.gpu, args.gpu)
+    compare(data, args.scf or args.gpu or args.driver, args.gpu, args.driver)
 
 
 if __name__ == '__main__':

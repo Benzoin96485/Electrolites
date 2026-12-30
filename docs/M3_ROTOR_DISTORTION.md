@@ -32,6 +32,8 @@ rigid, quartic = rd.block(t, 2)       # H02 and H04 in Eh, one M block
   gradient and Hessian support, no symmetry, external fields or density fitting.
   `mass` can override the most abundant isotopes. The independently tested
   electronic references here are RHF and UHF.
+  The returned `response_residual` is the largest absolute residual of
+  the projected nuclear orbital response equations, in atomic units.
 * `from_hessian` accepts a real symmetric Hessian in `(3N,3N)` or
   `(atom,atom,xyz,xyz)` order. The caller establishes stationarity at the
   chosen geometry. Rigid motions are projected out before diagonalisation.
@@ -136,8 +138,8 @@ All four constants in each row are in cm⁻¹.
 ```sh
 python -m pytest -q tests/test_rotor_distortion.py
 python -m benchmarks.rotor_distortion
-python -m benchmarks.rotor_distortion --scf
-python -m benchmarks.rotor_distortion --scf --gpu
+python -m benchmarks.rotor_distortion --scf --driver
+python -m benchmarks.rotor_distortion --scf --gpu --driver
 python -m benchmarks.rotor_distortion --run work/native --orca /absolute/path/to/orca
 python -m benchmarks.rotor_distortion --extract work/native --save work/regenerated.json
 ```
@@ -156,16 +158,47 @@ and $10^{-5}$ for the other three cases.
 
 | Case | Maximum absolute difference in $\tau$ from ORCA using the native Hessian (cm⁻¹) | Independent CPU SCF (cm⁻¹) |
 |---|---:|---:|
-| H₂O RHF/def2-SVP | 1.93e−8 | 2.44e−8 |
-| NH₂ UHF/def2-SVP | 1.29e−8 | 2.40e−8 |
-| H₂CO RHF/def2-SVP | 2.87e−10 | 3.65e−10 |
-| HCN RHF/cc-pVDZ, transverse only | 2.42e−12 | 2.34e−12 |
+| H₂O RHF/def2-SVP | 1.93e−8 | 2.35e−8 |
+| NH₂ UHF/def2-SVP | 1.29e−8 | 2.42e−8 |
+| H₂CO RHF/def2-SVP | 2.87e−10 | 4.37e−10 |
+| HCN RHF/cc-pVDZ, transverse only | 2.42e−12 | 2.46e−12 |
 
 The [ORCA manual, section 5.20](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/vpt2.html)
 explicitly excludes linear molecules. In the HCN output all 65 slots with
 at least one axial index were nonfinite (stored as `null`). Only the 16
 transverse entries enter the comparison. The projected native Hessian
 gives $D_J=2.40703515\times10^{-6}$ cm⁻¹.
+
+### Orbital response precision
+
+The default Hessian drivers use block Krylov methods. A small or nearly
+dependent search direction can be removed before all perturbations reach
+the desired precision. With the default CPU driver, the water symmetry
+component $\tau_{aaab}$ was $2.24\times10^{-10}$ cm⁻¹. Tightening only
+the CPSCF iteration tolerance still left a CPU/device discrepancy of
+this size. This matters for a component which should vanish by symmetry.
+
+`from_scf` now uses the same nuclear response as VPT2. It solves the
+orbital equations to a working tolerance of $10^{-11}$, refines unresolved
+columns, checks the physical residual and passes the solved first-order
+orbitals and orbital energies to the backend electronic Hessian contraction.
+The largest residual for the four controls was $1.84\times10^{-11}$
+on the CPU and $3.19\times10^{-12}$ on an A100.
+The optional `--driver` comparison also builds a second Hessian with
+the backend defaults on the same reference. It isolates this change
+without altering the SCF thresholds or relaxing any comparison tolerance.
+
+| System | Default A100 driver vs ORCA | Checked A100 vs ORCA | Checked A100 vs CPU |
+|---|---:|---:|---:|
+| H₂O | 4.67e−8 | 2.34e−8 | 1.80e−11 |
+| NH₂ | 8.10e−9 | 2.42e−8 | 5.41e−12 |
+| H₂CO | 1.84e−9 | 4.37e−10 | 2.86e−13 |
+| HCN (transverse) | 1.55e−12 | 2.46e−12 | 2.96e−15 |
+
+These are maximum absolute tensor differences in cm⁻¹. For NH₂ the
+default GPU driver happens to be closer to ORCA, but differs from the
+default CPU result by $1.59\times10^{-8}$ cm⁻¹. Checking the underlying
+response equations improves the CPU and GPU agreement for all four cases.
 
 ### Why some printed off-diagonal components differ
 
