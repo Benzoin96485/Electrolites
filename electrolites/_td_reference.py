@@ -1,4 +1,4 @@
-"""Restricted TD derivative setup shared by gradients, densities and TDA Hessians."""
+"""Restricted TD derivative setup shared by gradients, densities and Hessians."""
 from numbers import Integral, Real
 
 import numpy as np
@@ -9,7 +9,8 @@ from . import _td_response
 from ._population import array_module
 
 
-def _workspace(mf, pairs, kind, block_size, second, hybrid, max_cycle, *, nfields=0, fixed=False):
+def _workspace(mf, pairs, kind, block_size, second, hybrid, max_cycle, *, nfields=0, fixed=False,
+               full=False):
     """Estimate incremental workspace in decimal MB, excluding the input SCF."""
     mol = mf.mol
     n, m = mol.nao, nfields+(0 if fixed else 3*mol.natm)
@@ -19,6 +20,10 @@ def _workspace(mf, pairs, kind, block_size, second, hybrid, max_cycle, *, nfield
     if second:
         # AO derivatives, response matrices and eigensolver work.
         words += 32*m*n*n+6*pairs*pairs+12*m*m
+        if full:
+            # Two n-by-n blocks, Cholesky/squared spectrum, both signs
+            # and their projected sources. No 2n-by-2n eigenproblem.
+            words += 12*pairs*pairs+12*m*pairs+4*min(pairs, 32)*n*n
     if second and cpu:
         # The direct ERI pass and batched response actions run separately.
         # At most 11 density contractions, each with nine Cartesian outputs,
@@ -61,7 +66,7 @@ def prepare(td, state, block_size, root_tol, max_memory=None, *,
     """Validate a restricted derivative calculation and separate the solvent.
 
     Both spin sectors support full response for gradients and relaxed
-    properties. Second derivatives always require the TDA.
+    properties. Second derivatives can explicitly request full response.
     """
     mf = td._scf
     if max_memory is None:
@@ -81,10 +86,10 @@ def prepare(td, state, block_size, root_tol, max_memory=None, *,
         mf = td._scf
     if xp is not np:
         from . import _tda_gpu
-        _tda_gpu.check_reference(td, tda_only=tda_only or second)
+        _tda_gpu.check_reference(td, tda_only=tda_only)
     amps = _td_response._amplitudes(td, state)
     _, occ, _, plus, _, tda = amps
-    if not tda and (tda_only or second):
+    if not tda and tda_only:
         raise NotImplementedError('requires a Tamm-Dancoff root')
     if getattr(td, 'wfnsym', None) is not None:
         raise NotImplementedError('use the full response space without a symmetry filter')
@@ -93,7 +98,7 @@ def prepare(td, state, block_size, root_tol, max_memory=None, *,
         raise NotImplementedError('requires a complete orbital basis')
     kind, exchange = _td_response._functional(mf)
     work = _workspace(mf, plus.size, kind, block_size, second, bool(exchange), max_cycle,
-                      nfields=nfields, fixed=fixed)
+                      nfields=nfields, fixed=fixed, full=not tda)
     if solvent is not None:
         work += solvent.workspace(second, nfields=nfields, fixed=fixed)
     if work > max_memory:

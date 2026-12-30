@@ -66,7 +66,7 @@ def _vectors(folder, row, mult, index, mol):
     return c, x/np.sqrt(2.)
 
 
-def _moments(folder, deck):
+def _moments(folder, deck, *, mode='CIS'):
     text = (folder/'calc.out').read_text()
     field = re.findall(r'An Electric Field will be added: (.+) au\s+origin:\s+(.+) au', text)
     if ' EField ' in deck:
@@ -76,7 +76,7 @@ def _moments(folder, deck):
             raise ValueError(f'{folder}: different applied field or origin')
     elif field:
         raise ValueError(f'{folder}: unexpected field')
-    dip = (folder/'calc.property.txt').read_text().split('$CIS_Dipole_Moment\n')[1].split('$End')[0]
+    dip = (folder/'calc.property.txt').read_text().split('$'+mode+'_Dipole_Moment\n')[1].split('$End')[0]
 
     def array(label):
         lines = dip.split('&dipole'+label+' [')[1].splitlines()

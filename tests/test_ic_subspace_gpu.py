@@ -13,7 +13,8 @@ except cp.cuda.runtime.CUDARuntimeError:
 
 @pytest.mark.parametrize('name', CASES)
 def test_aligned_groups(name):
-    result = check(name, gpu=True)
+    result = check(name, gpu=True, spectral_backend='gpu')
+    assert result['spectral_backend'] == 'cpu' and result['gpu_spectral_backend'] == 'gpu'
     assert result['gpu_residual'] < 1e-8
     errors = result['gpu']
     assert errors['rate'] < 4e-6 and errors['e00'] < .002
