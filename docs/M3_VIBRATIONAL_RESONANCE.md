@@ -293,8 +293,9 @@ A separate two-sided sampling check of CO₂ included 33 property points.
 At $Q=12$, over 0, 298, 500 and 1000 K the maximum A100 versus CPU
 differences are 5.29e−7 a.u. in the thermally averaged carbon $V_{zz}$
 and 2.01e−6 a.u. across all thermal EFG components. The Fermi-pair
-state values differ by at most 2.76e−6 a.u. and their splitting by
-0.00148 cm⁻¹.
+state values differ by at most 2.76e−6 a.u. and the two energy levels
+by at most 0.00148 cm⁻¹. The difference between the two splittings
+is about 0.000042 cm⁻¹.
 
 ## Reproduction
 
