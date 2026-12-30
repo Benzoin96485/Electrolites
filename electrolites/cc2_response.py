@@ -224,13 +224,19 @@ def _single_electron(mf):
     the occupied spin. Virtual Fock energies still enter the singles
     Jacobian and must include J-K in order to cancel its two-body term.
     """
-    from copy import copy
+    from pyscf import lib
     from ._population import array_module
 
     xp = array_module(mf.mo_coeff)
-    s = copy(mf)
+    # copy.copy uses GPU4PySCF's pickle hooks, losing its J/K caches.
+    # Keep initialized integral engines but isolate their mutable mappings.
+    s = lib.view(mf, type(mf))
+    for name in ('_opt_jengine', '_opt_gpu', 'scf_summary'):
+        obj = getattr(mf, name, None)
+        if isinstance(obj, dict):
+            setattr(s, name, obj.copy())
     s.mo_coeff, s.mo_energy = mf.mo_coeff.copy(), mf.mo_energy.copy()
-    for c, e, h, occ in zip(s.mo_coeff, s.mo_energy, mf.get_fock(), mf.mo_occ):
+    for c, e, h, occ in zip(s.mo_coeff, s.mo_energy, s.get_fock(), mf.mo_occ):
         n = int(occ.sum())
         virtual = c[:, n:]
         eps, u = xp.linalg.eigh(virtual.T @ h @ virtual)

@@ -233,6 +233,17 @@ H and H₂⁺ recover the one-electron limit without changing the input
 orbitals. Translating and rotating water and converting RHF to UHF
 give the expected covariance and closed-shell limit.
 
+For H₂⁺/6-31G, `scf.UHF` in PySCF 2.13 selects the special `uhf.HF1e`
+core solver. Direct `to_gpu()` requests the corresponding class from
+GPU4PySCF 1.8.1, which only exports ordinary UHF in this module. The
+gradient transfers the two converged spin blocks through a UHF view
+while retaining the DF object when present. Recanonicalizing the empty
+space on a `copy.copy` of GPU UHF also failed because the pickle hooks
+replace the J/K engine dictionaries with `None`. The one-electron
+canonicalization now uses a separate SCF view with private orbital arrays
+and private cache dictionaries. See `test_one_electron_device` for the
+conventional and DF-HF transfer tests on the A100.
+
 ## ORCA 7.0.0 AUTOCI control
 
 [The 30-run archive](../benchmarks/data/cc2_grad_orca7.json) contains
