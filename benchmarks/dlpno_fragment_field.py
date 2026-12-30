@@ -54,7 +54,8 @@ def solver(parent):
     return getattr(parent, 'solver', parent)
 
 
-def solve(mol, opts, *, kind, level, driver='cpu', potential=None, previous=None, singles=False):
+def solve(mol, opts, *, kind, level, driver='cpu', potential=None, previous=None, singles=False,
+          triples=None):
     """Rebuild the complete field Hamiltonian, SCF state and correlation problem."""
     mf = dict(rhf=scf.RHF, rohf=scf.ROHF, qro=scf.UHF)[kind](mol)
     if potential is not None:
@@ -77,13 +78,14 @@ def solve(mol, opts, *, kind, level, driver='cpu', potential=None, previous=None
     mf.set(conv_tol=2.e-14, conv_tol_grad=1.e-10, max_cycle=240)
     mf.kernel(dm0=dm0)
     if kind == 'rhf':
-        return rhf.from_scf(mf, opts, driver=driver, reference=previous, ccsd=level == 'ccsd')
+        return rhf.from_scf(mf, opts, driver=driver, reference=previous, ccsd=level == 'ccsd',
+                            triples=triples)
     return high_spin.from_scf(mf, opts, kind=kind, driver=driver, previous=previous,
-                              singles=singles, ccsd=level == 'ccsd')
+                              singles=singles, ccsd=level == 'ccsd', triples=triples)
 
 
-def canonical(parent, level, auxbasis):
-    """Independent DF-MP2 or DF-CCSD in the full virtual space, no frozen core."""
+def canonical(parent, level, auxbasis, *, triples=False):
+    """Independent DF-MP2 or DF-CCSD[(T)] in the full space, no frozen core."""
     s = solver(parent)
     mf = s.mf
     singles = 0.
@@ -113,6 +115,8 @@ def canonical(parent, level, auxbasis):
         mf.mo_occ = np.array(occ, dtype=float)
     else:
         mf = copy(mf)
+    if triples and (level != 'ccsd' or s.orb.ncore):
+        raise ValueError('The canonical triples control requires an all-electron CCSD parent')
     if level == 'mp2':
         engine = (mp.UMP2 if mf.mol.spin else mp.MP2)(mf).density_fit(auxbasis=auxbasis)
         engine.kernel()
@@ -122,7 +126,11 @@ def canonical(parent, level, auxbasis):
         engine.kernel()
         if not engine.converged:
             raise RuntimeError('Canonical CCSD did not converge')
-    return float(mf.e_tot+engine.e_corr+singles)
+    energy = float(mf.e_tot+engine.e_corr+singles)
+    if triples:
+        t = float(engine.ccsd_t())
+        return np.array([energy+t, t])
+    return energy
 
 
 def perturbation(mol, mode, seed=1701):

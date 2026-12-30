@@ -136,7 +136,10 @@ def topology(s):
         return tuple(sorted(dom[ids]))
 
     def domains(state):
-        return tuple((tuple(a), pivots(a), tuple(b)) for a, b in zip(state.pao, state.ribfs))
+        # Host open-shell TNO spaces can follow the actual PNO pairs.
+        n = len(state.pl)
+        return tuple((tuple(a), pivots(a), tuple(b))
+                     for a, b in zip(state.pao[:n], state.ribfs[:n]))
 
     tail = np.triu(~p.mask & (p.levels[np.ix_(f, f)] != 'hf'), 1)
     centers = np.flatnonzero((tail | tail.T).any(axis=0))
@@ -174,7 +177,7 @@ def topology(s):
                    lmos=tuple(tuple(x) for x in s.lmos),
                    envelope=tuple(tuple(x) for x in s.dom.lmo_paos),
                    vv_mask=np.packbits(s.doi_uv > s.opt['T_CUT_DO_UV']).tobytes())
-    if not open_shell and 't' in s.e:
+    if 't' in s.e:
         def triple_domains(triplets, suffix):
             domain = s.domains(s.opt['T_CUT_MKN_TRIPLES'+suffix],
                                s.opt['T_CUT_DO_TRIPLES'+suffix])
@@ -186,10 +189,18 @@ def topology(s):
             return tuple(result)
 
         sig.update(screen_triplets=p.screen_triplets, triplets=tuple(s.trip),
-                   tno_ranks={k: tuple(v) for k, v in p.tno_ranks.items()},
+                   tno_ranks={k: tuple(map(tuple, v)) if open_shell else tuple(v)
+                              for k, v in p.tno_ranks.items()},
                    screen_domains=triple_domains(p.screen_triplets, '_PRE'),
                    triple_domains=triple_domains(s.trip, ''))
-        if 't_iter' in s.e:
+        if open_shell:
+            sig.update(spin_triples=tuple(s.sot))
+        if 't_iter' in s.e and open_shell:
+            keys = {key for _, key in s.sot}
+            sig.update(tno_scale=tuple(s.tno_scale),
+                       triple_links=tuple(tuple(s._triples_links(key, keys, indexed=True))
+                                          for _, key in s.sot))
+        elif 't_iter' in s.e:
             f = s.orb.F_lmo
             sig.update(strong_triplets=tuple(s.strong_trip),
                        tno_scale=tuple(s.tno_scale),

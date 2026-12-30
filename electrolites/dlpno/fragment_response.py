@@ -135,12 +135,16 @@ def _record(state, name, i, j, values):
 
 def validate_open_level(level, *, mp2, triples, plan=None, fixed=False):
     """Only differentiate the stages used by this fragment energy."""
-    target = 'mp2' if mp2 else 'ccsd'
-    if (fixed or level not in ('auto', target) or (not mp2 and triples)
+    target = 'mp2' if mp2 else (triples or 'ccsd')
+    if target == 't':
+        target = 't1'
+    if level == 't':
+        level = 't1'
+    if (fixed or level not in ('auto', target) or target not in ('mp2', 'ccsd', 't0', 't1')
             or (plan is not None and (plan.subsystem is not None
                                       or plan.cc_convention != 'default'))):
         raise NotImplementedError('Open-shell fragment gradients require standalone MP2 '
-                                  'or iterative CCSD without triples or independent singles')
+                                  'or a matching CCSD, T0 or T1 parent without independent singles')
 
 
 def restricted_level(level, *, mp2, triples, plan=None):
@@ -170,8 +174,10 @@ def _validate(state):
     mp2 = getattr(parent, 'stop_after', None) == 'mp2'
     triples = not mp2 and parent.triples
     target = 'mp2' if mp2 else 'ccsd_t' if triples else 'ccsd'
-    if state.level != target or (triples and hasattr(parent, 'e_ref')):
-        raise NotImplementedError('Fragment gradients require standalone MP2, CCSD or RHF triples')
+    if triples and hasattr(parent, 'e_ref'):
+        target = 't1' if triples == 't' else triples
+    if state.level != target:
+        raise NotImplementedError('Fragment gradients require standalone MP2, CCSD or matching triples')
     if triples:
         stages = {'screen', 'fine'}
         if triples in ('t', 't1'):
@@ -193,7 +199,7 @@ def _validate(state):
 
 
 def check_terms(state, tolerance):
-    if state.level == 'ccsd_t':
+    if state.level in ('ccsd_t', 't0', 't1'):
         from . import fragment_triples
         fragment_triples.check_terms(state, tolerance)
     expected = state._base.fragment_plan.pair_terms
@@ -244,10 +250,12 @@ def _screen(state):
         after = np.abs(_host(state.orb.F_lmo.v)) > cut
         if not np.array_equal(before, after):
             raise RuntimeError('Fragment MP2 coupling cut changed during response')
-    domains = ('pao', 'ribfs', 'lmos') if state.level == 'ccsd' else ('pao', 'ribfs')
+    domains = ('pao', 'ribfs') if state.level == 'mp2' else ('pao', 'ribfs', 'lmos')
     for key in domains:
-        if any(not np.array_equal(x, y) for x, y in
-               zip(getattr(state, key), getattr(parent, key), strict=True)):
+        # The high-spin host stores triplet domains after the PNO pairs.
+        selected = getattr(parent, key)[:len(parent.pl)]
+        if len(selected) != len(getattr(state, key)) or any(
+                not np.array_equal(x, y) for x, y in zip(getattr(state, key), selected)):
             raise RuntimeError(f'Fragment {key} domains changed during response')
     state.diagnostics['fragments'] = dict(
         lmo_fragments=plan.lmo_fragments.tolist(), retained=len(state.pl),
@@ -338,7 +346,8 @@ def replay(state, *, open_shell=False):
         raise RuntimeError('Fragment strong pair selection changed during response')
     state.recompute_pnos()
     ranks = [x.shape[1] for x in (state.Xpno if open_shell else state.X)]
-    if ranks != [x.shape[1] for x in (parent.Xpno if open_shell else parent.X)]:
+    # Host open-shell energies append TNOs after the ordinary pair spaces.
+    if ranks != [x.shape[1] for x in (parent.Xpno[:len(parent.pl)] if open_shell else parent.X)]:
         raise RuntimeError('Fragment CCSD PNO ranks changed during response')
     state.diagnostics['fragments'].update(ccsd_ranks=ranks, strong=int(strong.sum()))
     if not open_shell:
@@ -351,11 +360,11 @@ def replay(state, *, open_shell=False):
             + state.de_dipole + state.de_pno_total)
     state.e.update(ccsd=corr, lccsd=state.e_lccsd, weak=state.de_weak,
                    pno_trunc=state.de_pno_total, corr=corr)
+    if state.level in ('ccsd_t', 't0', 't1'):
+        from . import fragment_triples
+        corr = corr+fragment_triples.replay(state, open_shell=open_shell)
+        state.e['corr'] = corr
     if open_shell:
         state.e.update(ref=state.e_ref, tot=state.e_ref+corr)
         return state.e['tot']
-    if state.level == 'ccsd_t':
-        from . import fragment_triples
-        corr = corr+fragment_triples.replay(state)
-        state.e['corr'] = corr
     return corr

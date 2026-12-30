@@ -138,7 +138,8 @@ def energies(parent, requested):
     return np.array(values)
 
 
-def derivatives(parent, opts, requested, mode, steps, *, compare=False, driver='cpu'):
+def derivatives(parent, opts, requested, mode, steps, *, compare=False, driver='cpu',
+                solve_parent=solve, canonical_control=canonical):
     """Rebuild all energy stages at each sign. No derivatives enter these solves."""
     s = fields.solver(parent)
     branch = rhf.topology(s)
@@ -157,7 +158,8 @@ def derivatives(parent, opts, requested, mode, steps, *, compare=False, driver='
                 potential = None
             else:
                 mol, potential = s.mol, t*v
-            trial = solve(mol, opts, level=s.triples, driver=driver, previous=s, potential=potential)
+            trial = solve_parent(mol, opts, level=s.triples, driver=driver, previous=s,
+                                 potential=potential)
             base = fields.solver(trial)
             signature = rhf.topology(base)
             changed = [k for k, value in branch.items() if signature[k] != value]
@@ -166,7 +168,7 @@ def derivatives(parent, opts, requested, mode, steps, *, compare=False, driver='
             row = energies(trial, requested)
             row += t*nuclear*np.array([name == 'total' for name, _ in requested])
             if compare:
-                row = np.concatenate((row, canonical(base)+[t*nuclear, 0.]))
+                row = np.concatenate((row, canonical_control(base)+[t*nuclear, 0.]))
             rows.append(row)
         slope = (rows[0]-rows[1])/(2*h)
         yield h, -slope if mode == 'electric' else slope

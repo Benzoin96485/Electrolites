@@ -133,7 +133,7 @@ class OpenShellGradients:
         """
         return self._replay(atmlst, fixed_pnos=fixed_pnos)
 
-    def _replay(self, atmlst, *, fixed_pnos=False, fragment=None, field=False):
+    def _replay(self, atmlst, *, fixed_pnos=False, fragment=None, triple=None, field=False):
         parent = self.base
         self.profile = {}
         self.energy = self.de = None
@@ -167,14 +167,23 @@ class OpenShellGradients:
         self.diagnostics.update(reference=solver.reference, level=level, singles=singles)
         if fixed_pnos and level not in ('mp2', 'ccsd'):
             raise NotImplementedError('Fixed PNOs are implemented for MP2 and CCSD, not for triples')
-        if fragment is not None:
+        if fragment is not None and triple is not None:
+            raise ValueError('Select either a pair or a triple')
+        if triple is not None:
+            from .fragment_triples import TripleObjective
+            if level not in ('t0', 't1') or getattr(solver, 'fragment_plan', None) is None:
+                raise NotImplementedError('A high-spin fragment triples parent is required')
+            objective = TripleObjective(solver.fragment_plan, *triple)
+        elif fragment is not None:
             from .fragment_response import FragmentObjective
-            if ((level != 'ccsd' and not (field and level == 'mp2'))
+            if ((level not in ('ccsd', 't0', 't1') and not (field and level == 'mp2'))
                     or getattr(solver, 'fragment_plan', None) is None):
                 raise NotImplementedError('A fragment CCSD parent is required')
             objective = FragmentObjective(solver.fragment_plan, *fragment)
         response = self._response(solver, level, fixed_pnos=fixed_pnos)
-        if fragment is not None:
+        if triple is not None:
+            response._triple_objective = objective
+        elif fragment is not None:
             response._fragment_objective = objective
         energy = response.total_energy(singles=singles)
         _check_selection(solver, response, level)
@@ -187,7 +196,7 @@ class OpenShellGradients:
         if not np.isfinite(error) or abs(error) > self.energy_tolerance:
             raise RuntimeError(f'Open-shell response energy differs by {error:.3e} Eh. '
                                'Check convergence, cutoffs and the localization basin')
-        if fragment is not None:
+        if fragment is not None or triple is not None:
             energy = objective.checked_energy(response, self.energy_tolerance)
         return solver, atoms, response, energy
 
@@ -199,17 +208,22 @@ class OpenShellGradients:
         """Relaxed derivative of a fragment CCSD energy contribution.
 
         A pair of zero-based fragment indices selects one unordered entry.
-        Omitting it selects all pairs. By default sum all correlation
-        terms. To isolate a component pass a key of the pair_terms ledger.
+        Omitting it selects all pairs. The sum covers the pair ledger
+        only. To isolate a component pass a key of that ledger.
         The separate term='reference' requires pair=None. atmlst always
         indexes atoms in the whole system, including any outside the pair.
         """
         return self._kernel(atmlst, fragment=(pair, term))
 
-    def _kernel(self, atmlst, fragment=None):
-        solver, atoms, response, energy = self._replay(atmlst, fragment=fragment)
+    def triple_kernel(self, triple=None, atmlst=None, *, term=None):
+        """Relaxed derivative of a selected fragment triple or triples term."""
+        return self._kernel(atmlst, triple=(triple, term))
+
+    def _kernel(self, atmlst, fragment=None, triple=None):
+        solver, atoms, response, energy = self._replay(atmlst, fragment=fragment, triple=triple)
         value = float(energy.v)        # the sweep releases the graph
-        result = response.gradient(energy, atoms, reference=fragment is None or fragment[1] == 'reference')
+        reference = triple is None and (fragment is None or fragment[1] == 'reference')
+        result = response.gradient(energy, atoms, reference=reference)
         self.profile.update(timings=response.timings, spatial_pairs=len(response.pl),
                             spin_pairs=len(response.sop), spin_triples=len(getattr(response, 'sot', ())))
         if response.ri is not None:
