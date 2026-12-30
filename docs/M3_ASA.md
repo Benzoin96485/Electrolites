@@ -2,8 +2,10 @@
 
 [Roadmap G14](Electrolites_Next_Development_Plan.md) includes
 electronic band fitting and extraction of normal mode displacements.
-`electrolites.asa` is a host-side numerical model. It accepts experimental
-arrays, with no ORCA installation or electronic calculation required.
+`electrolites.asa` accepts experimental arrays, with no ORCA installation
+or electronic calculation required. CPU evaluation is the default.
+[GPU evaluation](M3_ASA_GPU.md) is available for `profiles` and
+`fit_profiles`. The simple Voigt-band functions run on the CPU.
 This page covers Simple and the one-state IMDHO case in the
 [ORCA 7 ASA manual, §5.17](https://www.faccts.de/docs/orca/7.0/manual/contents/spectroscopyproperties/asageneral.html).
 

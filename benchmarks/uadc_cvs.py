@@ -23,7 +23,7 @@ OH = 'O 0 0 -.4846431965; H 0 0 .4846431965'
 N2 = 'N 0 0 -.549; N 0 0 .549'
 
 
-def spin_orbital(mf, cores, frozen=((), ()), approximate=False):
+def spin_orbital(mf, cores, frozen=((), ()), approximate=False, *, ao_eri=None):
     """Build the strict ADC(2) secular and transition matrices for tiny cases.
 
     Indices i, j, k are occupied and a, b, c are virtual. Input orbital
@@ -38,7 +38,9 @@ def spin_orbital(mf, cores, frozen=((), ()), approximate=False):
     eps = np.array([mf.mo_energy[s][p] for s, p in mo])
     spin = np.array([s for s, p in mo])
     delta = spin[:, None] == spin[None, :]
-    g = np.einsum('pqrs,pi,rj,qk,sl->ijkl', mf.mol.intor('int2e', aosym='s1'),
+    if ao_eri is None:
+        ao_eri = mf.mol.intor('int2e', aosym='s1')
+    g = np.einsum('pqrs,pi,rj,qk,sl->ijkl', ao_eri,
                   coeff, coeff, coeff, coeff, optimize=True)
     g *= delta[:, None, :, None] & delta[None, :, None, :]
     g -= g.swapaxes(2, 3).copy()

@@ -1,4 +1,5 @@
 """Joint fits against independently integrated Herzberg–Teller spectra."""
+import argparse
 import itertools
 import json
 
@@ -16,12 +17,12 @@ def example(disorder='independent', tensor='norm', temperature=146.):
                 dipole_origin='excited' if disorder == 'shared' else 'ground')
 
 
-def inverse(disorder, tensor):
+def inverse(disorder, tensor, *, backend='cpu'):
     """Recover four signed derivatives, two displacements and two mixing angles."""
     kw = example(disorder, tensor)
     coarse = thermal.reference(**kw, levels=16, tail=1e-16)
     data = thermal.reference(**kw, levels=22, tail=1e-19)
-    options = dict(kw, order=2, branches='all', thermal_tol=1e-10)
+    options = dict(kw, order=2, branches='all', thermal_tol=1e-10, backend=backend)
     forward = asa.profiles(**options)
     target = thermal.align(data, forward['quanta_change'])
     target['absorption'] = data['absorption']
@@ -58,5 +59,8 @@ def inverse(disorder, tensor):
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--backend', choices=('cpu', 'gpu'), default='cpu')
+    args = parser.parse_args()
     for mode, convention in itertools.product(('shared', 'independent'), ('norm', 'isotropic')):
-        print(json.dumps(inverse(mode, convention), allow_nan=False), flush=True)
+        print(json.dumps(inverse(mode, convention, backend=args.backend), allow_nan=False), flush=True)

@@ -93,7 +93,10 @@ orbitals in Eq. (11). The charged state one-particle densities follow the
 effective-operator construction of [Stahl, Banerjee and Sokolov,
 Eqs. (17)–(20)](https://arxiv.org/abs/2204.13164).
 The cited articles motivate the definitions and spin diagnostics.
-The calculations here use conventional four-center integrals.
+The calculations below use the default conventional four-center integrals.
+Use `a.density_fit("cc-pvdz-ri")` before `a.kernel(...)` for
+[fitted correlation integrals](M1_ADC_DF.md), independently of
+the SCF treatment of J and K.
 
 - `uadc_gpu` loads the installed [PySCF ADC](https://pyscf.org/user/adc.html)
   amplitude and sigma routines through the same private array adapter as
@@ -121,12 +124,13 @@ The calculations here use conventional four-center integrals.
   integrals, scheduling contractions and returning results. There is no
   CPU ADC or host-integral fallback. An unsupported angular momentum,
   a forced `FASTMP2_HOST` setting or an integral block too large for
-  the device raises an exception. Memory use is in-core and full EE
-  properties require fourth-power virtual storage.
-- Scope is real, occupied-first, canonical molecular UHF with an active
+  the device raises an exception. Memory use is in-core. Full EE
+  properties with conventional integrals require fourth-power virtual
+  storage. The fitted implementation contracts the ladder in slabs.
+- Scope is real, occupied-first, canonical molecular UHF or DF-UHF with an active
   occupied and virtual space and a positive gap in each spin. The orbital
   metric is checked. The converged canonical reference is supplied by the
-  caller. ROHF, KS, density fitting, spin-flip, ADC(2)-x and ADC(3)
+  caller. ROHF, KS, spin-flip, ADC(2)-x and ADC(3)
   are outside this implementation. For a selected core-ionization edge use
   [CVS-IP-UADC(2)](M1_UADC_CVS.md).
 
@@ -161,7 +165,8 @@ each unmodified PySCF 2.13.0 kernel raised `ValueError` with the message
 last-pair expansion agreed with a fresh `int2e` AO tensor contracted
 against four MO coefficient matrices within $10^{-15}$ Eh across runs
 ($6.19\times10^{-16}$ Eh in the CPU-only reproduction).
-The GPU builds explicit four-index blocks from the outset.
+The GPU uses explicit final pairs, including in the occupied slices
+of the fitted implementation.
 
 | Sector | Native CPU | Dense dimension | Dense three lowest energies (Eh) | Maximum GPU energy difference (Eh) |
 |---|---|---:|---|---:|

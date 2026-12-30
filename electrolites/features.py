@@ -416,7 +416,8 @@ register('cc_lambda', 'ccsd_lambda_gpu',
              '(ccsd_lambda_gpu.kernel; CCSD.solve_lambda)')
 register('adc', 'adc_gpu',
          doc='[P10, G12] ADC(2) EE/IP/EA energies, transition properties and '
-             'densities on the GPU for RHF and UHF (adc_gpu.RADC, adc_gpu.UADC)')
+             'densities on the GPU for RHF and UHF (adc_gpu.RADC, adc_gpu.UADC), '
+             'including optional correlation fitting via density_fit.')
 register('uadc_tracking', 'uadc_tracking',
          doc='[G12, G15] Track UADC(2) roots and complete subspaces across '
              'geometries with spin-resolved AO transition or Dyson overlaps')
@@ -492,7 +493,7 @@ register('chiroptical', 'chiroptical',
              'and phosphorescence with electric and magnetic transition moments.')
 register('asa', 'asa',
          doc='[roadmap G14] Absorption band fitting and joint absorption and resonance '
-             'Raman excitation profile fitting for displaced harmonic oscillators.')
+             'Raman excitation profile fitting with optional GPU quadrature.')
 register('raman_uks', 'raman_uks',
          doc='[O3] Raman activities for UHF/UKS (and RHF/RKS) on the GPU '
              '(raman_uks.eval_raman_intensity)')

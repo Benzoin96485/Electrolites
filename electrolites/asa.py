@@ -41,7 +41,7 @@ def profiles(frequency, displacement, e00, dipole, *, grid, laser=None, gamma=50
              order=1, car=None, excited_frequency=None, direction=None, tensor='norm',
              disorder='independent', temperature=0., duschinsky=None, mode_angles=None,
              branches='stokes', thermal_tol=1e-8, max_states=512,
-             dipole_derivative=None, dipole_origin='ground'):
+             dipole_derivative=None, dipole_origin='ground', backend='cpu'):
     """Thermal absorption and resonance Raman excitation profiles.
 
     Use scalar e00 and one mode vector for a single state. For multiple
@@ -63,7 +63,11 @@ def profiles(frequency, displacement, e00, dipole, *, grid, laser=None, gamma=50
     modes, 3). The dipole is specified at the ground or excited minimum.
     Both Raman vertices use the same linear dipole function. See
     docs/M3_ASA_MODES.md and docs/M3_ASA_HT.md for conventions and limits.
+    backend='gpu' runs correlations, transforms and intensity averages
+    on CUDA via CuPy. Inputs are validated on the host. Returns NumPy arrays.
     """
+    if backend not in ('cpu', 'gpu'):
+        raise ValueError("backend must be 'cpu' or 'gpu'")
     if isinstance(order, bool) or not isinstance(order, (int, np.integer)) or order not in (0, 1, 2):
         raise ValueError('order must be 0, 1 or 2')
     if not order and (car is not None or laser is not None):
@@ -133,9 +137,10 @@ def profiles(frequency, displacement, e00, dipole, *, grid, laser=None, gamma=50
             paths = _asa_modes.changes(band, pairs, len(freq), branches)
     components, strength, diagonal = _asa_profiles.calculate(
         grid, laser, freq, fe, k, e, mu, unit, g, s, pairs, tensor, disorder,
-        rotation, kt, paths, ensemble, moments)
+        rotation, kt, paths, ensemble, moments, backend)
     out = dict(grid=grid, absorption=components.sum(axis=1), components=components,
-               frequency=freq, order=order, tensor=tensor, disorder=disorder, temperature=temperature)
+               frequency=freq, order=order, tensor=tensor, disorder=disorder, temperature=temperature,
+               backend=backend)
     if rotation is not None:
         out['duschinsky'] = rotation[0] if scalar else rotation
     if angles is not None:
@@ -294,7 +299,7 @@ def fit_profiles(frequency, displacement, e00, dipole, *, grid, absorption=None,
                  vary=None, bounds=None, max_nfev=100, excited_frequency=None, direction=None,
                  tensor='norm', disorder='independent', temperature=0., duschinsky=None,
                  mode_angles=None, branches='stokes', thermal_tol=1e-8, max_states=512,
-                 dipole_derivative=None, dipole_origin='ground'):
+                 dipole_derivative=None, dipole_origin='ground', backend='cpu'):
     """Fit absorption and/or Raman profiles of one or more electronic surfaces.
 
     Supply Raman data as (lasers, bands). One nonnegative scale is fitted
@@ -308,6 +313,8 @@ def fit_profiles(frequency, displacement, e00, dipole, *, grid, absorption=None,
     frequencies, temperature, base Duschinsky matrices and dipole directions
     stay fixed. A shared gap shift fits one common sigma. Specify vary to
     release angles starting at zero. Bounds otherwise follow fit_bands.
+    backend='gpu' accelerates profile evaluations. SciPy least squares,
+    residuals, calibration and rank estimation remain on the host.
     """
     if absorption is None and raman is None:
         raise ValueError('supply absorption or Raman measurements')
@@ -320,7 +327,7 @@ def fit_profiles(frequency, displacement, e00, dipole, *, grid, absorption=None,
         return profiles(frequency, grid=grid, laser=laser, order=order if raman is not None else 0,
                         direction=direction, tensor=tensor, disorder=disorder, temperature=temperature,
                         duschinsky=duschinsky, branches=branches, thermal_tol=thermal_tol,
-                        max_states=max_states, dipole_origin=dipole_origin, **kw)
+                        max_states=max_states, dipole_origin=dipole_origin, backend=backend, **kw)
 
     initial = evaluate(displacement=displacement, e00=e00, dipole=dipole, gamma=gamma,
                        sigma=sigma, excited_frequency=excited_frequency, mode_angles=mode_angles,
