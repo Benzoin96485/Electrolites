@@ -16,7 +16,9 @@ from electrolites import rotor_lines as rl
 from electrolites import vibrational_average as va
 from electrolites.multipole import moments
 
-MHZ = nist.HARTREE2J/nist.PLANCK/1.e6
+# Use the same hartree to wavenumber convention as the returned lines.
+# The ratio of MHz to cm^-1 is fixed by the exact speed of light.
+MHZ = an.CM*(nist.LIGHT_SPEED_SI/1.e4)
 
 
 def ocs():

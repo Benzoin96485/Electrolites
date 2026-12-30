@@ -16,7 +16,7 @@ def _general(seed=19):
                 tau=-2.e-5*np.einsum('iab,icd->abcd', g, g))
 
 
-def _euler(terms, mu, jmax):
+def _euler(terms, mu, jmax, upper=None):
     """Direct Haar integral of the space-fixed vector over all three angles."""
     z, w = np.polynomial.legendre.leggauss(jmax+3)
     n = 2*jmax+3
@@ -25,7 +25,7 @@ def _euler(terms, mu, jmax):
     rotation = Rotation.from_euler('ZYZ', np.array([a, b, c]).reshape(3, -1).T)
     lab = rotation.apply(mu[[1, 2, 0]]).reshape(*a.shape, 3)
     lab *= w[None, :, None, None]/(2*n*n)
-    functions, energies = [], []
+    functions, energies, final, excited = [], [], [], []
     for j in range(jmax+1):
         k = np.arange(-j, j+1)
         # Space angular momentum matrices for the middle Euler angle.
@@ -38,21 +38,31 @@ def _euler(terms, mu, jmax):
         e, u = np.linalg.eigh(h+v)
         energies.extend(e)
         functions.append((wf @ u).reshape(a.size, -1))
-    strength = np.zeros(((jmax+1)**2,)*2)
+        if upper is not None:
+            h2, v2 = rd.block(upper, j)
+            e2, u2 = np.linalg.eigh(h2+v2)
+            excited.extend(e2)
+            final.append((wf @ u2).reshape(a.size, -1))
+    if upper is not None:
+        functions = functions[:-1]
+        energies = energies[:jmax**2]
+    else:
+        final = functions
+    strength = np.zeros((len(energies), (jmax+1)**2))
     for i, left in enumerate(functions):
-        for j, right in enumerate(functions):
+        for j, right in enumerate(final):
             shape = (2*i+1, 2*i+1, 2*j+1, 2*j+1)
             for axis in lab.reshape(-1, 3).T:
                 matrix = left.conj().T @ (axis[:, None]*right)
                 strength[i*i:(i+1)**2, j*j:(j+1)**2] += (
                     abs(matrix.reshape(shape))**2).sum(axis=(0, 2))
-    return np.array(energies), strength
+    return np.array(energies), np.array(excited), strength
 
 
 def test_cartesian_dipole_euler_integral():
     terms = _general()
     mu = np.array([.92, -.45, .27])
-    exact_e, exact_s = _euler(terms, mu, 3)
+    exact_e, _, exact_s = _euler(terms, mu, 3)
     s = rl.spectrum(terms, mu, 3)
     # General mixed-axis H04 probes relative phases of all three
     # dipole components. Intensities use full sums over M, M' and x,y,z.
@@ -106,6 +116,10 @@ def test_linear_spacing_and_honl_london():
         rl.spectrum(terms, [mu, 1.e-5, 0.], 1, frame='cartesian')
     with pytest.raises(ValueError, match='quartic fraction'):
         rl.spectrum(terms, mu, 8, max_fraction=5.e-4)
+    # Even a permissive fraction cannot assign a line beyond the turnover.
+    high = dict(terms, tau=terms['tau']*(.15*b/d))
+    with pytest.raises(ValueError, match='turnover'):
+        rl.spectrum(high, mu, 2, max_fraction=.99)
 
 
 def test_cartesian_rotation_and_axis_changes():
@@ -204,3 +218,195 @@ def test_molecular_rotors(name, backend):
             np.testing.assert_allclose(s[k], ref[k], atol=tol, rtol=0)
         for k in ('lower', 'upper'):
             np.testing.assert_equal(s[k], ref[k])
+
+
+def test_distinct_rotors_and_frames():
+    lower = _general()
+    upper = dict(_general(74), rotational=np.array([.96, .63, .20]))
+    mu = np.array([.6, .2, -.7])
+    el, eu, reference = _euler(lower, mu, 3, upper=upper)
+    band = rl.band(lower, upper, 32., mu, 2)
+    i, f = band['lower'], band['upper']
+    np.testing.assert_allclose(band['energy'], 32.+eu[f]-el[i])
+    values = np.zeros_like(reference)
+    values[i, f] = band['strength']
+    np.testing.assert_allclose(values, reference, rtol=1.e-10, atol=1.e-13)
+    np.testing.assert_allclose(values.sum(axis=1), band['strength_sum'])
+    np.testing.assert_allclose(band['strength_sum'],
+                               (mu @ mu)*band['lower_levels']['degeneracy'])
+    assert set(band['branch']) == set('PQR')
+    # A common frame rotation and an independent column sign choice
+    # on the upper state leave every line unchanged.
+    x = Rotation.from_rotvec([.42, .11, -.61]).as_matrix()
+    sign = np.array([-1., -1., 1.])
+    new = dict(upper, axes=x*sign,
+               tau=upper['tau']*np.einsum('a,b,c,d->abcd', sign, sign, sign, sign))
+    check = rl.band(dict(lower, axes=x), new, 32., x @ mu, 2, frame='cartesian')
+    for key in ('energy', 'strength', 'delta_j'):
+        np.testing.assert_allclose(band[key], check[key], atol=1.e-13)
+
+
+@pytest.mark.parametrize('axis', [0, 2])
+def test_parallel_band(axis):
+    x = np.eye(3)[axis]
+    a = 1.81 if axis == 0 else .79
+    b = np.where(x, a, 1.)
+    bu = np.where(x, a-.12, .97)
+    s = rl.band(dict(rotational=b), dict(rotational=bu), 100., x, 4, distortion=False)
+    assert set(s['branch']) == set('PQR')
+    assert s['upper_levels']['j'].max() == 5
+    expected = []
+    for j in range(5):
+        for k in range(j+1):
+            e = j*(j+1)+(a-1.)*k*k
+            for delta in (-1, 0, 1):
+                p = j+delta
+                if p < k or (delta == 0 and k == 0):
+                    continue
+                f = 100.+.97*p*(p+1)+(a-.12-.97)*k*k-e
+                if delta == 0:
+                    h = (2*j+1)*k*k/(j*(j+1))
+                else:
+                    m = max(j, p)
+                    h = (m*m-k*k)/m
+                expected.append((f, (1 if k == 0 else 2)*h))
+    np.testing.assert_allclose(np.stack([s['energy'], s['strength']], axis=1),
+                               sorted(expected), atol=1.e-12)
+
+
+def test_co_band_and_linear_frames():
+    from benchmarks.rotor_band import co, heterodyne, standards
+    from benchmarks.rotor_lines import MHZ
+
+    s = co()
+    assert list(s['branch']) == list('PPPPRRRRR')
+    np.testing.assert_allclose(s['energy']*MHZ, s['wavenumber']*29979.2458, rtol=1.e-15)
+    np.testing.assert_allclose(s['wavenumber'], standards(), rtol=0., atol=7.e-7)
+    assert abs(co(False)['wavenumber']-standards()).max() > .003
+    np.testing.assert_allclose(s['strength'], [4, 3, 2, 1, 1, 2, 3, 4, 5])
+    # The relative quartic check cannot imply MHz accuracy at high J.
+    rows = np.array(list(heterodyne()))
+    np.testing.assert_allclose(rows[:, 3], [64593152.06, 62022472.18, 60214077.99],
+                               atol=.005, rtol=0.)
+    assert rows[-1, 2]-rows[-1, 3] > 33.
+    t = dict(rotational=[.3]*2, axes=np.eye(3)[:, 1:])
+    u = dict(t, axes=t['axes'][:, ::-1])
+    z = rl.band(t, u, 1., [1., 0., 0.], 0, frame='cartesian', distortion=False)
+    np.testing.assert_allclose(z['energy'], [1.6])
+    np.testing.assert_equal(z['branch'], ['R'])
+
+
+def test_band_guards():
+    t = _general()
+    mu = [1., 0., 0.]
+    for bad in (0., -.1, 1j, np.nan):
+        with pytest.raises(ValueError, match='origin'):
+            rl.band(t, t, bad, mu, 1)
+    with pytest.raises(ValueError, match='nonpositive'):
+        rl.band(t, t, .1, mu, 2)
+    with pytest.raises(ValueError, match='axes'):
+        rl.band(t, dict(t, axes=np.eye(3)), 100., mu, 1)
+    with pytest.raises(ValueError, match='axes'):
+        rl.band(dict(t, axes=np.eye(3)), dict(t, axes=Rotation.from_rotvec(mu).as_matrix()),
+                100., mu, 1)
+    lin = dict(rotational=[1., 1.], axes=np.eye(3)[:, 1:])
+    with pytest.raises(ValueError, match='rotor type'):
+        rl.band(lin, t, 100., 1., 0, distortion=False)
+    with pytest.raises(ValueError, match='molecular axis'):
+        rl.band(lin, dict(lin, axes=np.eye(3)[:, :2]), 100., 1., 2, distortion=False)
+    # Guard the final Jmax+1 shell as well as the initial manifold.
+    with pytest.raises(ValueError, match='quartic fraction.*J=1'):
+        rl.band(t, dict(t, tau=t['tau']*1.e4), 100., mu, 0)
+    top = dict(rotational=[1.05, 1., .95],
+               tau=-.6*np.einsum('ij,kl->ijkl', np.eye(3), np.eye(3)))
+    with pytest.raises(ValueError, match='turnover at J=2'):
+        rl.band(t, top, 100., mu, 1, max_fraction=.99)
+    dark = rl.band(t, t, 100., [0., 0., 0.], 1)
+    assert not dark['energy'].size
+    np.testing.assert_equal(dark['strength_sum'], 0.)
+
+
+@pytest.mark.parametrize('name, available', [('h2o', [0, 1, 2]), ('hdo', [0, 2])])
+def test_isolated_fundamentals_and_mixed_root(name, available):
+    from benchmarks.rotor_band import field
+    from electrolites import anharmonic as an
+
+    ff = field(name)
+    a = an.vpt2(ff)
+    for mode in available:
+        s = rl.fundamental(ff, mode, 2, strength_tol=1.e-10)
+        assert s['state_weight'] == pytest.approx(1., abs=1.e-14)
+        assert s['origin']*an.CM == pytest.approx(a['fundamentals'][mode])
+        np.testing.assert_allclose(s['lower_rotational']*an.CM, a['rotational_0'])
+        np.testing.assert_allclose(s['upper_rotational']*an.CM,
+                                   a['rotational_0']-a['alpha'][mode])
+        total = np.bincount(s['lower'], weights=s['strength'])
+        norm = a['moment'][mode] @ a['moment'][mode]
+        np.testing.assert_allclose(total, s['lower_levels']['degeneracy']*norm,
+                                   rtol=1.e-8, atol=1.e-16)
+        assert set(s['branch']) == set('PQR')
+        assert len(s['energy']) == (27 if name == 'h2o' else 54)
+    if name == 'hdo':
+        assert a['vectors'][1, 1]**2 == pytest.approx(.64788, abs=.0001)
+        with pytest.raises(ValueError, match='mixed GVPT2'):
+            rl.fundamental(ff, 1, 2)
+    for bad in (-1, len(ff['omega']), .5, True):
+        with pytest.raises(ValueError, match='mode'):
+            rl.fundamental(ff, bad, 1)
+    with pytest.raises(ValueError, match='dipole'):
+        rl.fundamental(dict(ff, has_dipole=False), 0, 1)
+    for bad in (-ff['omega'], np.zeros_like(ff['omega'])):
+        with pytest.raises(ValueError, match='omega'):
+            rl.fundamental(dict(ff, omega=bad), 0, 1)
+    with pytest.raises(NotImplementedError, match='omega must be real'):
+        rl.fundamental(dict(ff, omega=1j*ff['omega']), 0, 1)
+    w = ff['omega'].copy()
+    w[1] = w[0]+.3/an.CM
+    with pytest.raises(ValueError, match='isolated harmonic'):
+        rl.fundamental(dict(ff, omega=w), 0, 1)
+    if name == 'h2o':
+        # Accidental near-degeneracy with an uncoupled overtone. A unit
+        # product-state projection alone is insufficient in this case.
+        w[1] = 2*w[0]+.4/an.CM
+        shifted = dict(ff, omega=w, displacement=ff['displacement']*np.sqrt(
+            ff['omega']/w)[:, None, None])
+        for key in ('cubic', 'quartic', 'zeta'):
+            shifted[key] = np.zeros_like(ff[key])
+        with pytest.raises(ValueError, match='GVPT2 level is not isolated'):
+            rl.fundamental(shifted, 1, 1)
+
+
+def test_ion_dipole_about_mass_centre():
+    from pyscf import gto, scf
+
+    # HeH+ at its STO-3G minimum. The laboratory dipole shifts by
+    # +displacement, while the intrinsic rotational strengths are invariant.
+    x = np.array([[0., 0., -.0568207667], [0., 0., 1.69965152]])
+    mass = [4.002603254, 1.007825032]
+    spectra = []
+    for offset in (np.zeros(3), np.array([3., -2., .173])):
+        mol = gto.M(atom=list(zip(('He', 'H'), x+offset)), charge=1, unit='Bohr',
+                    basis='sto3g', verbose=0)
+        mf = scf.RHF(mol).run(conv_tol=1.e-13)
+        mu = mol.atom_charges() @ mol.atom_coords()
+        mu -= np.einsum('pij,ji->p', mol.intor('int1e_r', comp=3), mf.make_rdm1())
+        centre = np.average(mol.atom_coords(), axis=0, weights=mass)
+        s = rl.from_scf(mf, 2, mass=mass)
+        assert s['strength'][0] == pytest.approx((mu-centre) @ (mu-centre), rel=1.e-10)
+        spectra.append(s)
+        if not offset.any():
+            from electrolites import anharmonic as an
+
+            ff = an.force_field(mf, mass=mass)
+            vib = an.vpt2(ff)
+            xfer = rl.fundamental(ff, 0, 2)
+            assert list(xfer['branch']) == list('PPRRR')
+            lower, upper = xfer['lower'], xfer['upper']
+            i, f = lower*(lower+1), upper*(upper+1)
+            b = vib['rotational_0'].mean()
+            d = rd.tensor(ff)['DJ']*an.CM
+            expected = (vib['fundamentals'][0]+b*(f-i)
+                        -vib['alpha'][0].mean()*f-d*(f*f-i*i))
+            np.testing.assert_allclose(xfer['wavenumber'], expected, rtol=1.e-12)
+    for key in ('energy', 'strength'):
+        np.testing.assert_allclose(spectra[0][key], spectra[1][key], rtol=1.e-10)
