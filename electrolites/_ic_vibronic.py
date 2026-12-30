@@ -38,7 +38,7 @@ def populations(e, temperature):
     return p/p.sum()
 
 
-def _basis(levels, n, size, limit):
+def _levels(levels, n, size, limit):
     if isinstance(levels, Integral):
         levels = (levels,)*n
     if (not isinstance(limit, Integral) or isinstance(limit, bool) or limit < 1
@@ -48,6 +48,11 @@ def _basis(levels, n, size, limit):
     levels = tuple(map(int, levels))
     if size*prod(levels) > limit:
         raise ValueError('vibronic block exceeds max_dimension, reduce the modes or basis size')
+    return levels
+
+
+def _basis(levels, n, size, limit):
+    levels = _levels(levels, n, size, limit)
     return levels, np.indices(levels).reshape(n, -1)
 
 

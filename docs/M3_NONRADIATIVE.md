@@ -4,8 +4,9 @@
 decay on harmonic surfaces. `electrolites.nonradiative` implements a
 weak-coupling model for one electronic transition at a time. It shares
 vibrational coordinates with [phosphorescence](M3_PHOSPHORESCENCE.md).
-The separate `electrolites.isc` package describes kinetics at crossing
-seams.
+For coupled excited states, [finite-mode dynamics](M3_IC_DYNAMICS.md)
+gives coherent populations and wavepacket observables. The separate
+`electrolites.isc` package describes kinetics at crossing seams.
 
 ## Water at the ground minimum
 
