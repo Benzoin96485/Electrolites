@@ -1,0 +1,276 @@
+{
+  "version": "7.0.0",
+  "step_bohr": 0.01,
+  "probes": {
+    "srLDA": {
+      "center": "! TRAH NoRI 6-31G VeryTightSCF srLDA NoAutoStart NoFrozenCore RefGrid Bohrs\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%method\n RangeSepMu 0.4\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n etol 1e-16\n gtol 1e-9\n maxiter 300\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 3.000000000\n*\n",
+      "points": [
+        {
+          "average": -7.877705688501,
+          "orbital_residual": 7.235875e-11,
+          "roots": [
+            -7.9423570044,
+            -7.7852428423
+          ]
+        },
+        {
+          "average": -7.877889259887,
+          "orbital_residual": 5.663444e-11,
+          "roots": [
+            -7.9424227541,
+            -7.7856169411
+          ]
+        },
+        {
+          "average": -7.878066081809,
+          "orbital_residual": 5.630132e-11,
+          "roots": [
+            -7.9424808898,
+            -7.7859850621
+          ]
+        },
+        {
+          "average": -7.878236266214,
+          "orbital_residual": 5.592174e-11,
+          "roots": [
+            -7.9425315393,
+            -7.7863473019
+          ]
+        },
+        {
+          "average": -7.878399923184,
+          "orbital_residual": 5.549296e-11,
+          "roots": [
+            -7.9425748282,
+            -7.7867037555
+          ]
+        }
+      ]
+    },
+    "srPBE": {
+      "center": "! TRAH NoRI 6-31G VeryTightSCF srPBE NoAutoStart NoFrozenCore RefGrid Bohrs\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%method\n RangeSepMu 0.4\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n etol 1e-16\n gtol 1e-9\n maxiter 300\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 3.000000000\n*\n",
+      "points": [
+        {
+          "average": -7.958457137441,
+          "orbital_residual": 3.415609e-11,
+          "roots": [
+            -8.023503903,
+            -7.8656805404
+          ]
+        },
+        {
+          "average": -7.958628862474,
+          "orbital_residual": 5.687955e-11,
+          "roots": [
+            -8.0235559285,
+            -7.8660469458
+          ]
+        },
+        {
+          "average": -7.958793951422,
+          "orbital_residual": 5.777786e-11,
+          "roots": [
+            -8.0236004606,
+            -7.8664074713
+          ]
+        },
+        {
+          "average": -7.958952516036,
+          "orbital_residual": 5.86306e-11,
+          "roots": [
+            -8.0236376272,
+            -7.8667622132
+          ]
+        },
+        {
+          "average": -7.959104666174,
+          "orbital_residual": 5.185202e-11,
+          "roots": [
+            -8.0236675538,
+            -7.8671112664
+          ]
+        }
+      ]
+    },
+    "srPBE0": {
+      "center": "! TRAH NoRI 6-31G VeryTightSCF srPBE0 NoAutoStart NoFrozenCore RefGrid Bohrs\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%method\n RangeSepMu 0.4\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n etol 1e-16\n gtol 1e-9\n maxiter 300\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 3.000000000\n*\n",
+      "points": [
+        {
+          "average": -7.961989994438,
+          "orbital_residual": 2.471796e-11,
+          "roots": [
+            -8.0309161889,
+            -7.8677202404
+          ]
+        },
+        {
+          "average": -7.962171372866,
+          "orbital_residual": 2.386941e-11,
+          "roots": [
+            -8.0309660564,
+            -7.8680977648
+          ]
+        },
+        {
+          "average": -7.962345997001,
+          "orbital_residual": 2.348873e-11,
+          "roots": [
+            -8.0310083493,
+            -7.8684692718
+          ]
+        },
+        {
+          "average": -7.962513979975,
+          "orbital_residual": 2.223738e-11,
+          "roots": [
+            -8.0310431964,
+            -7.8688348594
+          ]
+        },
+        {
+          "average": -7.962675433008,
+          "orbital_residual": 2.152256e-11,
+          "roots": [
+            -8.0310707242,
+            -7.8691946239
+          ]
+        }
+      ]
+    },
+    "CI-srLDA": {
+      "center": "! TRAH NoRI 6-31G VeryTightSCF CI-srLDA NoAutoStart NoFrozenCore RefGrid Bohrs\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%method\n RangeSepMu 0.4\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n etol 1e-16\n gtol 1e-9\n maxiter 300\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 3.000000000\n*\n",
+      "points": [
+        {
+          "average": -7.877705688501,
+          "orbital_residual": 7.235875e-11,
+          "roots": [
+            -7.9562324846,
+            -7.7991788924
+          ]
+        },
+        {
+          "average": -7.877889259887,
+          "orbital_residual": 5.663444e-11,
+          "roots": [
+            -7.9562615238,
+            -7.799516996
+          ]
+        },
+        {
+          "average": -7.878066081809,
+          "orbital_residual": 5.630132e-11,
+          "roots": [
+            -7.9562829951,
+            -7.7998491686
+          ]
+        },
+        {
+          "average": -7.878236266214,
+          "orbital_residual": 5.592174e-11,
+          "roots": [
+            -7.956297026,
+            -7.8001755065
+          ]
+        },
+        {
+          "average": -7.878399923184,
+          "orbital_residual": 5.549296e-11,
+          "roots": [
+            -7.956303742,
+            -7.8004961044
+          ]
+        }
+      ]
+    },
+    "CI-srPBE": {
+      "center": "! TRAH NoRI 6-31G VeryTightSCF CI-srPBE NoAutoStart NoFrozenCore RefGrid Bohrs\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%method\n RangeSepMu 0.4\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n etol 1e-16\n gtol 1e-9\n maxiter 300\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 3.000000000\n*\n",
+      "points": [
+        {
+          "average": -7.958457137441,
+          "orbital_residual": 3.415609e-11,
+          "roots": [
+            -8.0373417534,
+            -7.8795725215
+          ]
+        },
+        {
+          "average": -7.958628862474,
+          "orbital_residual": 5.687955e-11,
+          "roots": [
+            -8.0373559183,
+            -7.8799018066
+          ]
+        },
+        {
+          "average": -7.958793951422,
+          "orbital_residual": 5.777786e-11,
+          "roots": [
+            -8.0373626399,
+            -7.880225263
+          ]
+        },
+        {
+          "average": -7.958952516036,
+          "orbital_residual": 5.86306e-11,
+          "roots": [
+            -8.0373620453,
+            -7.8805429868
+          ]
+        },
+        {
+          "average": -7.959104666174,
+          "orbital_residual": 5.185202e-11,
+          "roots": [
+            -8.0373542601,
+            -7.8808550723
+          ]
+        }
+      ]
+    },
+    "CI-srPBE0": {
+      "center": "! TRAH NoRI 6-31G VeryTightSCF CI-srPBE0 NoAutoStart NoFrozenCore RefGrid Bohrs\n%basis\n AuxJ \"def2/JK\"\n AuxJK \"def2/JK\"\n AuxC \"def2/JK\"\nend\n%method\n RangeSepMu 0.4\nend\n%casscf\n nel 2\n norb 2\n mult 1\n nroots 2\n etol 1e-16\n gtol 1e-9\n maxiter 300\nend\n* xyz 0 1\n Li 0 0 0\n H 0 0 3.000000000\n*\n",
+      "points": [
+        {
+          "average": -7.961989994438,
+          "orbital_residual": 2.471796e-11,
+          "roots": [
+            -8.0435315491,
+            -7.8804484398
+          ]
+        },
+        {
+          "average": -7.962171372866,
+          "orbital_residual": 2.386941e-11,
+          "roots": [
+            -8.043548868,
+            -7.8807938778
+          ]
+        },
+        {
+          "average": -7.962345997001,
+          "orbital_residual": 2.348873e-11,
+          "roots": [
+            -8.0435586534,
+            -7.8811333406
+          ]
+        },
+        {
+          "average": -7.962513979975,
+          "orbital_residual": 2.223738e-11,
+          "roots": [
+            -8.0435610341,
+            -7.8814669259
+          ]
+        },
+        {
+          "average": -7.962675433008,
+          "orbital_residual": 2.152256e-11,
+          "roots": [
+            -8.0435561362,
+            -7.8817947298
+          ]
+        }
+      ]
+    }
+  }
+}
