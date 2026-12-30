@@ -349,6 +349,15 @@ def _langevin(mol, dm, origin):
     return -.25*(np.eye(3)*rr.trace()-rr)
 
 
+def _solvent_reference(mf):
+    """Keep solution orbitals for the odd response and the original PCM for its phases."""
+    if getattr(mf, 'with_solvent', None) is None:
+        return mf, None
+    from ._magnetic_pcm import prepare
+    bare, state = prepare(mf)
+    return bare, (mf, state)
+
+
 def _tensor(mf, xp, exchange, tol, max_cycle, pcm=None, ecp_path=None):
     with _origin(mf.mol):
         f1 = None
@@ -422,12 +431,7 @@ def magnetizability(mf, *, origin=None, tol=1e-10, max_cycle=80, ecp_path=None):
     explicitly. 'center' goes via the ECP center and 'straight' connects
     the two electron positions directly. Both give valence-only results.
     """
-    pcm = None
-    if getattr(mf, 'with_solvent', None) is not None:
-        from ._magnetic_pcm import prepare
-        bare, state = prepare(mf)
-        pcm = (mf, state)
-        mf = bare
+    mf, pcm = _solvent_reference(mf)
     xp, exchange = _reference(mf, tol, max_cycle, ecp_path=ecp_path)
     mol = mf.mol
     if origin is None:
@@ -500,7 +504,11 @@ def spin_rotation(mf, *, atoms=None, mass=None, g_factors=None, tol=1e-10, max_c
     two choices are independent: supply mass for 13C, 17O and so on. shielding
     is the GIAO tensor (moment, field) in ppm. The sign is opposite to
     M = -d2E/dI dJ of Gauss, Ruud and Helgaker.
+
+    With equilibrium C-PCM the electrostatic cavity follows the rigid
+    molecule. Only the solute contributes inertia and magnetic currents.
     """
+    mf, pcm = _solvent_reference(mf)
     xp, exchange = _reference(mf, tol, max_cycle)
     mol = mf.mol
     atoms = range(mol.natm) if atoms is None else atoms
@@ -510,7 +518,13 @@ def spin_rotation(mf, *, atoms=None, mass=None, g_factors=None, tol=1e-10, max_c
     isotopes, g = _g_factors(mol, atoms, g_factors)
     mass, center, inverse, constants = _inertia(mol, mass)
     with _origin(mol):
-        first = _first_order(mf, xp, exchange, tol, max_cycle)
+        f1 = None
+        if pcm is not None:
+            # Rotation enters the London phase like a field -2 omega.
+            # A nuclear moment has no explicit scalar-potential derivative.
+            from ._magnetic_pcm import response
+            f1, _ = response(*pcm, order=1)
+        first = _first_order(mf, xp, exchange, tol, max_cycle, f1)
         shielding, dia = _shielding(mol, first, atoms)
     x = mol.atom_coords()
     nuc = []
@@ -535,20 +549,19 @@ def rotational_g(mf, *, mass=None, tol=1e-10, max_cycle=80):
     """Return the rotational g tensor for H = -mu_N B g J (field, rotation).
 
     The electronic part follows from the paramagnetic magnetizability about
-    the center of mass. The result also contains that magnetizability.
+    the center of mass. With equilibrium C-PCM the electrostatic cavity
+    follows the molecule. The inertia and nuclear term use the solute alone.
     """
-    xp, exchange = _reference(mf, tol, max_cycle)
     mol = mf.mol
     mass, center, inverse, constants = _inertia(mol, mass)
-    first, response, explicit = _tensor(mf, xp, exchange, tol, max_cycle)
-    total = response+explicit
-    para = total-_langevin(mol, _density(first), center)
+    m = magnetizability(mf, origin=center, tol=tol, max_cycle=max_cycle)
+    para = m['paramagnetic']
     x = mol.atom_coords()-center
     t = np.einsum('i,ix,iy->xy', mol.atom_charges(), x, x)
     nuclear = PROTON_MASS*(np.eye(3)*t.trace()-t) @ inverse
     electronic = -4*PROTON_MASS*para @ inverse
     g = nuclear+electronic
     return dict(total=g, electronic=electronic, nuclear=nuclear, isotropic=g.trace()/3,
-                magnetizability=total, paramagnetic=para, mass=mass, center=center,
-                rotational_constants=constants, magnetic_residual=first.residual,
-                backend='cpu' if xp is np else 'gpu')
+                magnetizability=m['total'], paramagnetic=para, mass=mass, center=center,
+                rotational_constants=constants, magnetic_residual=m['magnetic_residual'],
+                backend=m['backend'])

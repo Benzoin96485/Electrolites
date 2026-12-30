@@ -100,7 +100,7 @@ default. The Maximoff-Scuseria form and the bare $\tau$ are not implemented.
 |---|---|
 | RHF, UHF; LDA, GGA, global and long-range or screened hybrids | CPU and GPU |
 | Meta-GGA and meta-GGA hybrids (Dobson) | CPU and GPU |
-| Self-consistent C-PCM, including the point solute potential | Magnetizability only, CPU and GPU |
+| Self-consistent C-PCM, including the point solute potential | Magnetizability and [rigid-rotor tensors](M3_SPINROT_PCM.md), CPU and GPU |
 | [Scalar molecular ECP](M3_MAGNETIC_ECP.md) | Valence magnetizability only, explicit `ecp_path="center"` or `"straight"` |
 | Density fitting, other solvents, spin–orbit ECPs, X2C, QM/MM, external fields | Rejected |
 | Nonlocal correlation (VV10), density-Laplacian functionals, ROHF, fractional occupations | Rejected |
@@ -112,7 +112,8 @@ long-range exchange of range-separated hybrids. This module therefore builds
 the exchange response itself. For meta-GGAs the GPU uses the London
 current and response kernel of [NMR](M3_NMR.md) and evaluates the explicit
 XC curvature on the device. Cavity integrals are blocked on the host.
-Spin-rotation and rotational g tensors still require a vacuum reference.
+For rotational properties the electrostatic cavity follows the molecule.
+The mass, nuclear charges and magnetic currents belong to the solute.
 
 Vibrational averaging, relativistic (Thomas) terms and the electron
 spin-rotation tensor are absent. For an open shell, `spin_rotation` gives the
@@ -282,7 +283,8 @@ than those named above have not been validated here.
 ## Sources
 
 - J. Gauss, K. Ruud, T. Helgaker, *J. Chem. Phys.* **105**, 2804 (1996),
-  [10.1063/1.472143](https://doi.org/10.1063/1.472143): GIAO spin-rotation and rotational g tensors.
+  [Eqs. (29)–(37)](https://trygvehelgaker.no/Publications/JChemPhys_105_02804_1996.pdf#page=4)
+  give the GIAO spin-rotation and rotational g tensors ([DOI](https://doi.org/10.1063/1.472143)).
 - K. Ruud *et al.*, *J. Chem. Phys.* **99**, 3847 (1993),
   [10.1063/1.466131](https://doi.org/10.1063/1.466131): London-orbital magnetizabilities.
 - S. Lehtola *et al.*, *J. Chem. Theory Comput.* **17**, 1457 (2021),
@@ -296,4 +298,5 @@ The London response was checked against Ruud and co-workers. The DFT
 definitions were checked against Lehtola and co-workers including their
 [correction](https://pmc.ncbi.nlm.nih.gov/articles/PMC8504800/) to the
 HF result for SO₂. The finite-field tests are independent of those data.
-The remaining vacuum references give background for the direct derivations.
+The rotational relations were checked against Gauss, Ruud and Helgaker.
+The remaining references give background for the direct derivations.
