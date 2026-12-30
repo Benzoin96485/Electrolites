@@ -450,7 +450,8 @@ def test_unsupported(mf, sa):
     with pytest.raises(ValueError, match='converge'):
         SolvatedCAS(mcscf.CASCI(mf, 3, 4)).nevpt2()
     with pytest.raises(ValueError, match='symmetry'):
-        SolvatedCAS(mcscf.CASCI(scf.RHF(gto.M(atom=H2CO, symmetry=True, verbose=0)), 3, 4))
+        symmetric = gto.M(atom=H2CO, symmetry=True, verbose=0)
+        SolvatedCAS(mcscf.CASCI(scf.RHF(symmetric), 3, 4), _pcm(symmetric, method='IEF-PCM'))
     with pytest.raises(ValueError, match='PCM'):
         cas_pcm.mp2_pte(scf.RHF(mol))
 
