@@ -154,7 +154,7 @@ def _excitation(td, energy, x, rhs, min_gap, root_tol, a=None, *, return_index=F
 
 
 def _stationary(mf, r, p, singlet, t, explicit, *, nuclear_second=True):
-    """Integral curvature and transition potential at fixed TDA vector."""
+    """Integral curvature and transition potential at fixed excitation amplitudes."""
     d, z, w = r.ground, r.difference, r.weighted
     s1, h1, z1, p1 = explicit
     d1, r1, q1 = [_change(t, m) for m in (d, z, p)]
@@ -183,11 +183,19 @@ def _stationary(mf, r, p, singlet, t, explicit, *, nuclear_second=True):
     return h, tp, tq
 
 
-def _prepare(td, state, block_size, root_tol, max_memory, *, second, nfields=0, fixed=False):
+def _prepare(td, state, block_size, root_tol, max_memory, *, second, nfields=0, fixed=False,
+             full=False, min_gap=None):
     td, amps, solvent, work = _td_reference.prepare(
-        td, state, block_size, root_tol, max_memory, second=second, nfields=nfields, fixed=fixed)
+        td, state, block_size, root_tol, max_memory, second=second, nfields=nfields,
+        fixed=fixed, tda_only=not full)
     mf = td._scf
-    xp, _, _, plus, _, _ = amps
+    xp, _, _, _, _, tda = amps
+    if full and tda:
+        raise NotImplementedError('requires a full TD root with X and Y amplitudes')
+    spectrum = None
+    if full and second:
+        from . import _td_resolvent
+        spectrum, amps = _td_resolvent.refine(mf, td.singlet, amps, solvent, min_gap, root_tol)
     charge = None
 
     def solve_adjoint(response, o, v, gap, rhs):
@@ -201,7 +209,7 @@ def _prepare(td, state, block_size, root_tol, max_memory, *, second, nfields=0, 
     r = _td_response.quadratic(td, amps, block_size=block_size, root_tol=root_tol,
                                tol=1e-12, solvent=solvent, orbital_solver=solver)
     g = _reference_gradient(td, r, block_size, solvent, fixed)
-    return g, mf, plus, r, work, solvent, charge
+    return g, mf, amps, r, work, solvent, charge, spectrum
 
 
 def _reference_gradient(td, r, block_size, solvent, fixed):
@@ -244,8 +252,8 @@ def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_m
 
 
 def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None,
-            field_derivative=None, bias_derivative=None):
-    """Nuclei, linear fields, or both in a single CP-SCF and CP-TDA batch.
+            field_derivative=None, bias_derivative=None, full=False):
+    """Nuclei, linear fields, or both in a single CP-SCF and excitation response batch.
 
     With both present, field_derivative contracts the explicit operator
     derivatives with the total relaxed density. Only the electronic
@@ -260,11 +268,19 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
         raise ValueError('use a positive finite min_gap')
     nfields = 0 if fields is None else len(fields)
     fixed = fields is not None and field_derivative is None
-    g, mf, plus, r, work, solvent, charge = _prepare(
-        td, state, block_size, root_tol, max_memory, second=True, nfields=nfields, fixed=fixed)
+    g, mf, amps, r, work, solvent, charge, spectrum = _prepare(
+        td, state, block_size, root_tol, max_memory, second=True, nfields=nfields,
+        fixed=fixed, full=full, min_gap=min_gap)
     mol, energy, kind = mf.mol, r.excitation, r.kind
-    x, p = np.sqrt(2.)*plus, np.sqrt(2.)*r.plus
-    xp = array_module(mf.mo_coeff)
+    xp, _, _, plus, minus, _ = amps
+    if full:
+        # Use a single AO transition P = V x O^T + O y^T V^T.  The
+        # exchange term needs its antisymmetric part; scalar densities
+        # depend only on the sum channel.
+        x, y = (plus+minus)/np.sqrt(2.), (plus-minus)/np.sqrt(2.)
+        p = (r.plus+r.plus.T+r.minus-r.minus.T)/np.sqrt(2.)
+    else:
+        x, p = np.sqrt(2.)*plus, np.sqrt(2.)*r.plus
     c, e, occ = mf.mo_coeff, xp.asarray(mf.mo_energy), xp.asarray(mf.mo_occ)
     o, v = c[:, occ > 0], c[:, occ == 0]
     eo, ev = e[occ > 0], e[occ == 0]
@@ -272,7 +288,7 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
     if nfields:
         field_gradient = host(xp.einsum('xij,ij->x', fields, r.ground+r.difference))
         if not np.isfinite(field_gradient).all():
-            raise RuntimeError('nonfinite TDA field gradient')
+            raise RuntimeError('nonfinite TD field gradient')
     with _origin(mol):
         if kind:
             from . import _tda_grid
@@ -298,7 +314,7 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
                 f1 = xp.concatenate((f1, fields))
         operator = None
         reused = charge is not None
-        if xp is np:
+        if xp is np and not full:
             charge, operator = _rhf_matrices(td, o, v, ev[:, None]-eo)
         o1, v1, f1, cp = _orbitals(mf, o, v, eo, ev, s1, f1, solvent, charge)
         del charge
@@ -320,8 +336,17 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
         foo = o.T @ f1 @ o - .5*(eo[:, None]+eo)*(o.T @ s1 @ o)
         fvv = v.T @ f1 @ v - .5*(ev[:, None]+ev)*(v.T @ s1 @ v)
         rhs = fvv @ x-x @ foo+v.T @ trans1 @ o+v.T @ trans @ o1+v1.transpose(0, 2, 1) @ trans @ o
-        response, gap, cptd, rank = _excitation(
-            td, energy, x, rhs, min_gap, root_tol, operator, return_index=True)
+        if full:
+            # Y varies the transpose orientation of P. Both right hand
+            # sides use the symmetric energy matrix, before the TD metric.
+            ry = (fvv @ y-y @ foo+v.T @ trans1.swapaxes(1, 2) @ o
+                  + v.T @ trans.T @ o1+v1.swapaxes(1, 2) @ trans.T @ o)
+            dx, dy, _, cptd = spectrum.solve(rhs, ry)
+            response = 2*(_product(rhs, dx)+_product(ry, dy))
+            gap, rank = spectrum.gap, spectrum.rank
+        else:
+            response, gap, cptd, rank = _excitation(
+                td, energy, x, rhs, min_gap, root_tol, operator, return_index=True)
     h += response
     if field_derivative is not None:
         cross = field_derivative(mol, r.ground+r.difference)
@@ -330,7 +355,7 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
     asymmetry = float(abs(h-h.T).max())
     if (not np.isfinite(g).all() or not xp.isfinite(h).all() or not np.isfinite(cp+cptd)
             or max(cp, cptd, asymmetry) > 1e-7):
-        raise RuntimeError(f'inconsistent TDA Hessian or response residual {asymmetry=} {cp=} {cptd=}')
+        raise RuntimeError(f'inconsistent TD Hessian or response residual {asymmetry=} {cp=} {cptd=}')
     hessian = .5*(h+h.T)
     coupling = {}
     if field_derivative is not None:
@@ -349,6 +374,9 @@ def _second(td, state, min_gap, block_size, root_tol, max_memory, *, fields=None
                   root_residual=r.root_residual, orbital_residual=r.orbital_residual,
                   cpscf_residual=cp, cptda_residual=cptd, asymmetry=asymmetry, workspace_mb=work,
                   **coupling)
+    if full:
+        result['cptd_residual'] = result.pop('cptda_residual')
+        result['input_root_residual'] = spectrum.input_residual
     if fixed:
         ground_gradient = host(xp.einsum('xij,ij->x', fields, r.ground))
         ground_hessian = host(_product(fields, _change(t, r.ground)))
