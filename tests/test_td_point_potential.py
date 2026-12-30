@@ -169,8 +169,8 @@ def test_method_guards_and_mixed_drivers():
     other = solve(mf.mol, tda=True)
     np.testing.assert_allclose(triplet_grad.kernel(td), td_cpcm.kernel(td), atol=2.e-10)
     np.testing.assert_allclose(tda_hessian.gradient(td), td_cpcm.kernel(td), atol=2.e-10)
-    with pytest.raises(NotImplementedError, match='first derivatives'):
-        tda_hessian.analyze(td)
+    with pytest.raises(NotImplementedError, match='Tamm-Dancoff'):
+        tda_hessian.analyze(solve(mf.mol, point=True))
     with pytest.raises(ValueError, match='without a solvent'):
         point.attach(mf)
     with pytest.raises(ValueError, match='converged point'):

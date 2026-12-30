@@ -5,7 +5,10 @@ in either equilibrium or non-equilibrium linear response. It differentiates
 the **total energy** of an isolated CIS or TDA state, including the
 solvated ground state. The implementation covers restricted closed-shell
 RHF and RKS, both spin sectors, fixed atomic radii and Gaussian charges
-on SWIG or ISWIG surfaces. The [GPU implementation](M3_TDA_HESSIAN_GPU.md)
+on SWIG or ISWIG surfaces. The solute potential defaults to Gaussian
+integrals. The [point-solute option](M3_TDA_POINT_HESSIAN.md) evaluates
+it at the centers while preserving the Gaussian surface interactions.
+The [GPU implementation](M3_TDA_HESSIAN_GPU.md)
 uses the supplied cavity and GPU4PySCF dielectric solver. The two
 libraries have different thresholds for retaining buried points.
 For full TDHF/TDDFT triplet first derivatives, see
@@ -112,14 +115,16 @@ $$
 In the explicit gradient the densities are fixed. In the stationary
 second variation $V_u$ includes orbital tangents. $V_{uv}$ contains the
 mixed density and integral variations and the bilinear MO term. The
-adjoint removes the need for second orbital derivatives. All solvent
-solves reuse a diagonally scaled Cholesky factorization. The code uses
-PySCF's first and second surface derivatives including the switching
+adjoint removes the need for second orbital derivatives. Solvent solves
+reuse a diagonally scaled Cholesky factorization on CPU and the native
+stored factorization on GPU. The code uses first and second surface
+derivatives from the corresponding backend including the switching
 function on the diagonal of $K$. Integral derivatives use positions
-relative to each point's parent atom. Taking both derivatives directly
-on a point nucleus represented by an extremely narrow Gaussian causes
-catastrophic cancellation. Instead the negative mixed nucleus–point
-derivative supplies the same-center term by translational invariance.
+relative to each point's parent atom. For the Gaussian solute model
+the negative mixed nucleus–site derivative supplies the same-center
+term by translational invariance. This avoids cancellation from taking
+two derivatives on an extremely narrow nuclear Gaussian. The point
+solute model differentiates the nuclear Coulomb formula directly.
 
 ## Reoptimized controls
 

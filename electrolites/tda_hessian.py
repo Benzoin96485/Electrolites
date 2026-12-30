@@ -211,7 +211,9 @@ def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_m
     response C-PCM support erf range-separated hybrids and tau-dependent
     meta-GGAs. GPU4PySCF inputs use device response solvers and contractions.
     The returned Hessian and gradient are NumPy arrays on both backends.
-    See docs/M3_TDA_HESSIAN.md and docs/M3_TDA_HESSIAN_GPU.md.
+    Use td_point_potential.attach before SCF for point solute potentials.
+    See docs/M3_TDA_HESSIAN.md, docs/M3_TDA_HESSIAN_GPU.md and
+    docs/M3_TDA_POINT_HESSIAN.md.
     """
     if (not isinstance(min_gap, Real) or isinstance(min_gap, bool)
             or not np.isfinite(min_gap) or min_gap <= 0):
@@ -273,7 +275,9 @@ def analyze(td, state=1, *, min_gap=1.e-6, block_size=512, root_tol=1.e-7, max_m
         if kind and not _tda_grid._slater(mf):
             terms.append('spin_xc_through_lxc')
         if solvent is not None:
-            terms.extend(('nucleus_surface_integrals', 'surface_ao_integral_staging'))
+            if not solvent.point:
+                terms.append('nucleus_surface_integrals')
+            terms.append('surface_ao_integral_staging')
         result.update(device=int(c.device.id), host_terms=terms, reused_cpscf=reused)
     if solvent is not None:
         result['cpcm'] = solvent.details(td)
