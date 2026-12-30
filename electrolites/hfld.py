@@ -54,13 +54,15 @@ class HFLD:
     Experimental ``'pair_domain'`` screens CC couplings by the graph of
     strong inter-subsystem pairs. For doublets only, opt into NEV-PNOs
     and semicanonical UMP2 corrections with pair_density='nev_doublet'.
+    Then nev_somo='removal' changes the sign of the SOMO Fock element
+    in the auxiliary diagonal density. The default is 'paper'.
     The led_localizer argument selects particle
     localization independently of the occupied orbitals. See docs/M3_HFLD.md.
     """
 
     def __init__(self, mf, fragments='auto', *, subsystems=None, reference='scf',
                  qro_fock='average', led=False, pno=None, strong_model='projected',
-                 led_localizer='boys', pair_density='default', **opts):
+                 led_localizer='boys', pair_density='default', nev_somo='paper', **opts):
         from electrolites.dlpno.ref_uhf import _check_qro_fock
 
         _check_qro_fock(qro_fock)
@@ -73,15 +75,21 @@ class HFLD:
             raise ValueError("strong_model must be 'projected' or 'pair_domain'")
         if 'hfld_nev' in opts:
             raise ValueError("Use pair_density='nev_doublet' to select NEV-PNOs")
+        if opts.get('cc_convention', 'default') != 'default' or opts.get('cc_singles_scale') is not None:
+            raise ValueError('HFLD uses pair_density and T_CUT_PNO_DIAG_SCALE for its pair spaces')
         if not isinstance(pair_density, str) or pair_density not in ('default', 'nev_doublet'):
             raise ValueError("pair_density must be 'default' or 'nev_doublet'")
         if pair_density == 'nev_doublet':
-            from electrolites.hfld_nev import validate_reference
+            from electrolites.hfld_nev import check_somo, validate_reference
 
             if strong_model != 'pair_domain':
                 raise ValueError("nev_doublet requires strong_model='pair_domain'")
             validate_reference(mf, opts.get('frozen_core', True))
-            opts['hfld_nev'] = True
+            check_somo(nev_somo)
+            opts.update(hfld_nev=True, nev_somo=nev_somo)
+        elif nev_somo != 'paper':
+            raise ValueError("nev_somo requires pair_density='nev_doublet'")
+        self.nev_somo = nev_somo
         self.pair_density = pair_density
         self.strong_model = strong_model
         self.led_localizer = analysis._check_localizer(led_localizer)

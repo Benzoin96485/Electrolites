@@ -163,15 +163,17 @@ class RefUDLPNO:
         self.mol = mf.mol
         if cc_convention not in ('default', 'nev_doublet'):
             raise ValueError("Open-shell cc_convention must be 'default' or 'nev_doublet'")
+        if cc_convention == 'nev_doublet' or hfld_nev:
+            from electrolites.hfld_nev import check_somo
+            check_somo(nev_somo)
+            self.nev_somo = nev_somo
+        elif nev_somo != 'paper':
+            raise ValueError("nev_somo requires the doublet NEV-PNO model")
         if cc_convention == 'nev_doublet':
             if hfld_nev:
                 raise ValueError('nev_doublet and hfld_nev are distinct CC and HFLD models')
-            from .nev_spaces import check_somo, singles_scale
-            check_somo(nev_somo)
-            self.nev_somo = nev_somo
+            from .nev_spaces import singles_scale
             self.cc_singles_scale = singles_scale(cc_singles_scale)
-        elif nev_somo != 'paper':
-            raise ValueError("nev_somo requires cc_convention='nev_doublet'")
         elif cc_singles_scale is not None:
             raise ValueError("Open-shell cc_singles_scale requires cc_convention='nev_doublet'")
         self.opt = level_options(pno, opts, 'default', cc_convention)

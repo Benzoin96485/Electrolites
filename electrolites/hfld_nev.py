@@ -41,6 +41,22 @@ def validate_reference(mf, frozen_core, *, model='NEV-PNO HFLD'):
         raise ValueError(f'{model} requires integral doublet occupations and virtual orbitals')
 
 
+def check_somo(mode):
+    if not isinstance(mode, str) or mode not in ('paper', 'removal'):
+        raise ValueError("nev_somo must be 'paper' or 'removal'")
+
+
+def somo_fock(s, f, eps):
+    """Occupied term for the artificial pp density only, never for UMP2."""
+    check_somo(s.nev_somo)
+    if s.nev_somo == 'removal':
+        f = -f
+    denominator = 2*f - eps[:, None] - eps
+    s.nev_somo_gap = float(np.min(abs(denominator)))
+    s.nev_somo_positive = int(np.count_nonzero(denominator > 0.))
+    return f
+
+
 @dataclass(frozen=True)
 class Pair:
     """One unordered inter-subsystem pair, energies in Eh, spin order AA, AB, BB."""
@@ -188,6 +204,8 @@ def _pair(s, p, *, gpu):
     fa, fb = s.Fa_lmo, s.Fb_lmo
     fi, fj = .5*(fa[i, i]+fb[i, i]), .5*(fa[j, j]+fb[j, j])
     somo = j == o
+    if somo and i == j:
+        fi = somo_fock(s, fi, eps)
     d, nev = _density(k, eps, fi, fj, fa[o, o], fb[o, o], diagonal=i == j,
                       somo=somo, fia=s.Fa_lp[i, s.pao[p]] @ x)
     cut = opt['T_CUT_PNO']
@@ -246,6 +264,8 @@ def run(s):
             or s.triples or getattr(s, 'stop_after', None) is not None):
         raise ValueError('hfld_nev requires pair-domain HFLD')
     validate_reference(s.mf, s.frozen_core)
+    check_somo(s.nev_somo)
+    s.nev_somo_gap = s.nev_somo_positive = None
     if getattr(s, 'integral_backend', 'dense') != 'dense':
         raise NotImplementedError('NEV-PNO HFLD requires dense RI')
     for opt in plan.options.values():
