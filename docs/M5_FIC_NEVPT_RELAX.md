@@ -13,6 +13,9 @@ follows the chosen CASCI eigenvector at fixed orbital subspaces. Existing
 
 Every choice supports one-electron operators and
 [real two-electron integral variations](#static-derivative-with-respect-to-the-eris).
+The `rhf` and `casscf` choices also support
+[analytic nuclear gradients](M5_FIC_NEVPT_NUCLEAR.md) including the
+basis overlap derivative and nuclear repulsion.
 The determinant-space adjoint targets small systems. Inspect
 [the memory, root and rank checks](#same-spin-resolvent-and-safeguards)
 before using a large orbital basis.

@@ -337,7 +337,8 @@ register('sci_nevpt2', 'sci_nevpt2',
              'selected CI using explicit reference residuals. Requires the selected-ci extra.')
 register('fic_nevpt', 'fic_nevpt',
          doc='[H06, M5] FIC-NEVPT3, 4(SD) and higher SD orders with normalized '
-             'expectations, fixed-reference and relaxed static derivatives')
+             'expectations, static response and analytic gradients on '
+             'canonical RHF and isolated CASSCF states')
 register('dcdcas', 'dcdcas',
          doc='[H10, M5] Dynamic-correlation-dressed CAS(2) energies and state mixing.')
 register('dcdcas_grad', 'dcdcas_grad',

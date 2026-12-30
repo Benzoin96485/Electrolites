@@ -246,7 +246,8 @@ establishing the internal choices of every ORCA run.
 - Additivity was checked only through fourth order on singlet fragments
   with CASSCF orbitals satisfying the generalized Brillouin condition.
 - [Static relaxed densities](M5_FIC_NEVPT_RELAX.md) are available for isolated
-  roots. Nuclear gradients are outside the interface.
+  roots. [Analytic nuclear gradients](M5_FIC_NEVPT_NUCLEAR.md) follow
+  canonical RHF orbitals or one unconstrained stationary CASSCF state.
 - The projected denominator must be invertible. A small-gap warning does
   not guarantee a convergent series or resolve a reference degeneracy.
 
