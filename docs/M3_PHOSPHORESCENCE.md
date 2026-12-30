@@ -71,7 +71,11 @@ vacuum. Spin–spin coupling, quadratic response, solvent, strongly mixed
 triplet manifolds and independent sublevel geometry relaxation are outside
 this model. A GPU reference runs the electronic solvers and gradients on
 the GPU. Small exact SOMF builds, state diagonalization, normal-mode
-analysis and integration can run on the host.
+analysis and sublevel averaging can run on the host. The default
+spectral integration runs on the CPU. To select [GPU integration](M3_ESD_GPU.md)
+pass `spectral_backend='gpu'` to `run` or `from_td`, or `backend='gpu'` to
+`spectrum` or `adiabatic_hessians`. Check the returned `spectral_backend`
+independently of the electronic `backend`.
 
 ## Populations, moments and units
 

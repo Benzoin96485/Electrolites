@@ -23,7 +23,8 @@ OH = 'O 0 0 -.4846431965; H 0 0 .4846431965'
 N2 = 'N 0 0 -.549; N 0 0 .549'
 
 
-def spin_orbital(mf, cores, frozen=((), ()), approximate=False, *, ao_eri=None):
+def spin_orbital(mf, cores, frozen=((), ()), approximate=False, *, ao_eri=None,
+                 correlate_core=True, include_double_core=True):
     """Build the strict ADC(2) secular and transition matrices for tiny cases.
 
     Indices i, j, k are occupied and a, b, c are virtual. Input orbital
@@ -51,23 +52,29 @@ def spin_orbital(mf, cores, frozen=((), ()), approximate=False, *, ao_eri=None):
     o, v = slice(None, no), slice(no, None)
     gap = eps[o, None] - eps[None, v]
     t = g[o, o, v, v] / (gap[:, None, :, None] + gap[None, :, None, :])
+    selected = {i for i, (s, p) in enumerate(mo) if p in cores[s]}
+    holes = sorted(selected)
+    if not correlate_core:
+        t[holes] = 0.
+        t[:, holes] = 0.
     corr = .25 * np.einsum('ikab,jkab->ij', t, g[o, o, v, v])
     h = -np.diag(eps[o]) - corr - corr.T
     trans = np.eye(no) - .25 * np.einsum('ikab,jkab->ij', t, t)
     singles = (.5 * np.einsum('ajbc,ijbc->ia', g[v, o, v, v], t)
                - .5 * np.einsum('jkib,jkab->ia', g[o, o, o, v], t)) / gap
+    if not correlate_core:
+        singles[holes] = 0.
 
     # Enumerate every IP configuration in the unrestricted storage order.
     # A selected hole may occur in either position, including both.
-    selected = {i for i, (s, p) in enumerate(mo) if p in cores[s]}
-    holes = sorted(selected)
     triples = [(a, j, k)
                for particles, first, second in ((va, oa, oa), (vb, ob, oa),
                                                 (va, oa, ob), (vb, ob, ob))
                for a in particles for j in first for k in second
                if first != second or j > k]
     doubles = [(no+i, a, j, k) for i, (a, j, k) in enumerate(triples)
-               if j in selected or k in selected]
+               if (j in selected or k in selected)
+               and (include_double_core or j not in selected or k not in selected)]
     rows = np.array(holes + [d[0] for d in doubles])
     m = np.zeros((len(rows), len(rows)))
     tr = np.zeros((len(mo), len(rows)))
@@ -82,6 +89,9 @@ def spin_orbital(mf, cores, frozen=((), ()), approximate=False, *, ao_eri=None):
         tr[v, col] = t[k, j, :, a-no]
     return SimpleNamespace(matrix=m, rows=rows, dimension=no+len(triples),
                            transition=tuple(tr[spin == s] for s in (0, 1)),
+                           orbitals=mo, reference=(1 << no)-1,
+                           configurations=([((i,), ()) for i in holes] +
+                                           [((j, k), (a,)) for _, a, j, k in doubles]),
                            mp2=np.trace(corr))
 
 

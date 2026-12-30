@@ -23,7 +23,10 @@ def test_device_moments(name):
     electrolites.enable('chiroptical')
     row = CASES[name]
     options = dict(native=name in ('per', 'cpp'), include_spin=name == 'cpp')
-    cpu, gpu = [run(row, gpu=device, **options) for device in (False, True)]
+    backend = 'gpu' if name in ('mirror-ht', 'per', 'cpp', 'cpp-ht') else 'cpu'
+    cpu = run(row, **options)
+    gpu = run(row, gpu=True, spectral_backend=backend, **options)
+    assert gpu['spectral_backend'] == backend
     assert gpu['backend'] == gpu['response']['response_backend'] == 'gpu'
     np.testing.assert_allclose(gpu['e00'], cpu['e00'], rtol=0., atol=.04)
     for key in ('cd', 'cpl', 'differential_rate', 'rotatory_strength'):
@@ -40,6 +43,6 @@ def test_device_moments(name):
 def test_device_inputs():
     r = chiroptical.spectrum(cp.array([950.]), cp.array([.2]), cp.array([21000., 21010., 21020.]),
                              cp.eye(3), -1j*cp.eye(3), grid=cp.linspace(19000., 22000., 260),
-                             magnetic_derivative=1j*cp.eye(3)[:, None]*.02)
+                             magnetic_derivative=1j*cp.eye(3)[:, None]*.02, backend='gpu')
     assert isinstance(r['cpl'], np.ndarray)
     assert r['differential_rate'] > 0. and r['cd'].max() > 0.

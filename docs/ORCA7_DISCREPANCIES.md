@@ -403,9 +403,21 @@ ORCA 7.0.0 completes the neutral ADC(2) calculation. The third
 all-electron singlet is 0.384973 Eh at tight settings, compared with
 0.384963537 Eh for the fitted GPU calculation. This discrepancy exceeds
 the six-decimal print rounding and persists with four changes to the
-solver. Its origin is open. The fit error relative to conventional
-integrals and the difference between two fitted calculations are
-distinct quantities.
+solver. The property file gives 0.384973046899 Eh. Two independent
+Hermitian CPU implementations agree to 3.9e−14 Eh on 18 roots spanning
+six auxiliary bases. The [ordered product test](M1_ADC_RI_CONTROL.md)
+predicts all six sets of ORCA energies within 4.44e−9 Eh and another
+eight geometries within 1.88e−8 Eh after matching the Li orbital basis.
+Replacing the average of two denominators in one singles contribution by
+its row-side term also reproduces four two-electron double/single
+amplitude ratios within 5.64e−7. This evidence distinguishes a matrix
+from its transpose but cannot identify an internal implementation.
+Electrolites keeps the Hermitian ADC(2) equations.
+
+For He with three primitive s functions and exact product fits, all
+18 two-root probes report a BLAS dimension error in MDCI with **status
+zero**. One-root runs complete. See the [input and status
+audit](../benchmarks/adc_ri_orca.py) for the solver controls.
 
 Eight IP-ADC2 and EA-ADC2 jobs printed converged right-hand roots and
 then terminated in MDCI with exit code 11. The [reproduction

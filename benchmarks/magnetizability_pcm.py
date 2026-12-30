@@ -48,7 +48,7 @@ def collect(work):
 
 def solve(row, *, gpu=False, point=True):
     mf = vacuum.driver(row)
-    # A converged vacuum guess removes an oscillation in the HO2 UHF solve.
+    # Use the same vacuum density as a starting point for both HO2 backends.
     dm0 = None
     if mf.mol.spin:
         vac = mf.copy().run(conv_tol=1.e-11, max_cycle=200)

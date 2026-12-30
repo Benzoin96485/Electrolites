@@ -22,7 +22,9 @@ def test_vibronic_backend(name):
     row = CASES[name]
     native = name not in ('h2o-ht', 'root3')
     cpu = run(row, electronic=True, native=native)
-    gpu = run(row, electronic=True, gpu=True, native=native)
+    backend = 'gpu' if name in ('h2o-ht', 'nh2', 'h2o-pbe0') else 'cpu'
+    gpu = run(row, electronic=True, gpu=True, native=native, spectral_backend=backend)
+    assert all(r['spectral_backend'] == backend for r in gpu.values())
     assert gpu['fluorescence']['backend'] == 'gpu'
     metrics = compare(row, gpu)
     assert max(metrics[k] for k in ('rate', 'absorption', 'fluorescence')) < .007
@@ -40,6 +42,6 @@ def test_vibronic_backend(name):
 def test_device_inputs_return_host_spectra():
     result = vibronic.spectrum(cp.asarray([1600.]), cp.asarray([.35]), 16000., cp.ones(3),
                                grid=cp.linspace(10000., 24000., 100),
-                               dipole_derivative=cp.ones((1, 3))*.05)
+                               dipole_derivative=cp.ones((1, 3))*.05, backend='gpu')
     assert isinstance(result['fluorescence'], np.ndarray)
     assert result['radiative_rate'] > 0.

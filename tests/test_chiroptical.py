@@ -7,6 +7,7 @@ from pyscf.data import nist
 from scipy.integrate import quad
 from scipy.special import eval_hermite, factorial, voigt_profile
 
+from _esd_backend import spectral_backend_fixture  # noqa: F401
 from benchmarks.chiroptical import DATA, compare, compare_moments, inputs, replay_ht, run, scf_driver
 from electrolites import chiroptical as cp, ops, phosphorescence, soc_td, vibronic
 
@@ -30,10 +31,10 @@ def _close(a, b, tol=1e-10):
 
 
 @pytest.mark.parametrize('sign', [-1, 1])
-def test_isolated_band_sign_and_integrated_photon_rate(sign):
+def test_isolated_band_sign_and_integrated_photon_rate(sign, spectral_backend):
     grid = np.array([18000., 18150., 18210., 18400., 19500.])
     d, m = [1., 0., 0.], [sign*1j, 0., 0.]
-    r = cp.spectrum([750.], [0.], 18200., d, m, grid=grid, gamma=120., sigma=70.)
+    r = cp.spectrum([750.], [0.], 18200., d, m, grid=grid, gamma=120., sigma=70., backend=spectral_backend)
 
     def line(nu):
         return -sign*4*A*voigt_profile(nu-18200., 70., 120.)
@@ -49,21 +50,21 @@ def test_isolated_band_sign_and_integrated_photon_rate(sign):
                                quad(lambda x: 2./3*x/WN*line(x), grid[0], grid[-1])[0], rtol=1e-9)
 
 
-def test_dark_and_maximally_polarized_lines():
+def test_dark_and_maximally_polarized_lines(spectral_backend):
     grid = np.array([0., 19000., 20000.])
     for d, expected in ((0., 0.), (A, 2.), (-A, -2.)):
         r = cp.spectrum([980.], [0.], 19000., [d, 0., 0.], [-1j, 0., 0.],
-                        grid=grid, gamma=0., sigma=35.)
+                        grid=grid, gamma=0., sigma=35., backend=spectral_backend)
         for key in ('g_abs', 'g_lum'):
             assert np.isnan(r[key][[0, 2]]).all()
             assert r[key][1] == pytest.approx(expected)
-    dark = cp.spectrum([600.], [1.], 19000., [0.]*3, [0.]*3, grid=grid)
+    dark = cp.spectrum([600.], [1.], 19000., [0.]*3, [0.]*3, grid=grid, backend=spectral_backend)
     assert np.isnan(dark['g_lum']).all() and not dark['cd'].any()
 
 
 @pytest.mark.parametrize('fe', [1100., 1360.])
 @pytest.mark.parametrize('temperature', [0., 510.])
-def test_direct_wavefunction_products(fe, temperature):
+def test_direct_wavefunction_products(fe, temperature, spectral_backend):
     # Integrate each complex matrix element against the oscillator
     # wavefunctions before forming Im(d_nm . m_nm*). No time transform.
     freq, k, gap = 1100., -.72, 19300.
@@ -71,7 +72,7 @@ def test_direct_wavefunction_products(fe, temperature):
     args = dict(excited_frequency=[fe]) if fe != freq else {}
     r = cp.spectrum([freq], [k], gap, D, M, grid=grid, gamma=110., sigma=35.,
                     temperature=temperature, dipole_derivative=DD[:1],
-                    magnetic_derivative=DM[:1], **args)
+                    magnetic_derivative=DM[:1], backend=spectral_backend, **args)
     x, w = np.polynomial.hermite.hermgauss(64)
     scale = np.sqrt(freq/fe)
     g = scale*x+k
@@ -100,10 +101,10 @@ def test_direct_wavefunction_products(fe, temperature):
 
 
 @pytest.mark.parametrize('mixed', [True, False])
-def test_phase_origin_and_polarization_identity(mixed):
+def test_phase_origin_and_polarization_identity(mixed, spectral_backend):
     k = np.array([.4, -.7])
     args = dict(frequency=[592., 1010.], displacement=k, e00=18700., grid=GRID,
-                gamma=80., sigma=100., temperature=475.)
+                gamma=80., sigma=100., temperature=475., backend=spectral_backend)
     if mixed:
         args.update(excited_frequency=[610., 940.], duschinsky=[[.8, -.6], [.6, .8]])
     r = cp.spectrum(**args, transition_dipole=D, magnetic_dipole=M, dipole_derivative=DD,
@@ -127,13 +128,13 @@ def test_phase_origin_and_polarization_identity(mixed):
     assert np.nanmax(abs(r['g_lum'])) <= 2.
 
 
-def test_sublevel_weights_and_independent_complex_phases():
+def test_sublevel_weights_and_independent_complex_phases(spectral_backend):
     levels = np.array([18200., 18310., 18420.])
     d, m = np.array([D, -D, D]), np.array([M, M, -M])
     dd, dm = np.array([DD, -DD, DD]), np.array([DM, DM, -DM])
     phase = np.exp(1j*np.arange(3))[:, None]
     args = dict(frequency=[500., 925.], displacement=[.22, .7], grid=GRID, temperature=350.,
-                gamma=120., e00=levels)
+                gamma=120., e00=levels, backend=spectral_backend)
     r = cp.spectrum(**args, transition_dipole=d*phase, magnetic_dipole=m*phase,
                     dipole_derivative=dd*phase[:, None], magnetic_derivative=dm*phase[:, None])
     simple = phosphorescence.spectrum(**args, transition_dipole=d, dipole_derivative=dd)
@@ -155,9 +156,9 @@ def test_sublevel_weights_and_independent_complex_phases():
     _close(chosen['cpl'], chosen['sublevel_cpl'][1])
 
 
-def test_mode_reflection_and_projected_measure():
+def test_mode_reflection_and_projected_measure(spectral_backend):
     args = dict(frequency=[790., 1210.], e00=19500., transition_dipole=D, magnetic_dipole=M,
-                grid=GRID, gamma=95., excited_frequency=[630., 1140.])
+                grid=GRID, gamma=95., excited_frequency=[630., 1140.], backend=spectral_backend)
     k = np.array([.2, .17])
     rot = np.array([[.95, -.21], [.22, .97]])
     r = cp.spectrum(**args, displacement=k, duschinsky=rot, dipole_derivative=DD, magnetic_derivative=DM)
@@ -169,7 +170,7 @@ def test_mode_reflection_and_projected_measure():
 
 
 @pytest.mark.parametrize('options', [
-    dict(frequency=[]), dict(frequency=[-2.]), dict(e00=-1.), dict(e00=[18500.]),
+    dict(backend='cuda'), dict(frequency=[]), dict(frequency=[-2.]), dict(e00=-1.), dict(e00=[18500.]),
     dict(transition_dipole=np.zeros((2, 3))), dict(magnetic_dipole=[1., 2.]),
     dict(magnetic_dipole=M*np.nan), dict(transition_dipole=np.zeros((3, 3))),
     dict(magnetic_derivative=np.ones((2, 3))), dict(dipole_derivative=DD[:1]*np.nan),
@@ -247,14 +248,14 @@ def test_joint_moment_derivative_against_smaller_step():
 
 
 @pytest.mark.parametrize('name', ['cpp-ht', 'hsoh-ht', 'hsoh-ecdht', 'per-ht', 'mirror-ht'])
-def test_displaced_moment_replay(name):
+def test_displaced_moment_replay(name, spectral_backend):
     row = CASES[name]
-    raw = compare(row, replay_ht(row), diagnose_ht=True)
+    raw = compare(row, replay_ht(row, spectral_backend=spectral_backend), diagnose_ht=True)
     for channel, values in raw.items():
         assert values['diagnostic_limit'] < 6e-5, channel
         assert values.get('diagnostic_rate_limit', 0.) < .0012, channel
     if name == 'cpp-ht':
-        aligned = compare(row, replay_ht(row, align=True), diagnose_ht=True)
+        aligned = compare(row, replay_ht(row, align=True, spectral_backend=spectral_backend), diagnose_ht=True)
         assert aligned['cpp-ht-3']['diagnostic_limit'] > .009
 
 

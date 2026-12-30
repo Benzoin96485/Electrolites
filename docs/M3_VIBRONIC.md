@@ -47,7 +47,7 @@ with `ht_step` to expand at the estimated excited minimum instead. Omit
 | `from_td(td, state=1, grid=...)` | One-based converged TDA or TDHF/TDDFT root. The analytic excited gradient and optional native ground Hessian use the SCF backend. Supply `hessian=` to reuse force constants. |
 | `vertical_gradient(mol, hessian, excitation_energy, gradient, transition_dipole, grid=...)` | Supply the vertical excitation energy, total excited-state gradient and transition dipole in atomic units at the ground minimum. |
 | `adiabatic_hessians(mol, hessian, excited_mol, excited_hessian, adiabatic_energy, transition_dipole, grid=...)` | Supply both Cartesian minima in the same atom order and the electronic gap in Hartree before the zero-point correction. The dipole is in the ground frame. |
-| `spectrum(frequency, displacement, e00, transition_dipole, grid=...)` | Supply ground frequencies, dimensionless displacement, 0–0 energy and real dipole in a.u. Optional `excited_frequency` and `duschinsky` set different curvatures and mode mixing. |
+| `spectrum(frequency, displacement, e00, transition_dipole, grid=...)` | Supply ground frequencies, dimensionless displacement, 0–0 energy and a real or complex dipole in a.u. Optional `excited_frequency` and `duschinsky` set different curvatures and mode mixing. |
 
 The spectral energies, frequencies and widths use cm⁻¹. `gamma` is the
 Lorentzian half width at half maximum and `sigma` the Gaussian standard
@@ -61,10 +61,13 @@ original vibrational analysis.
 SCF references can be molecular, all-electron RHF/RKS or UHF/UKS with
 integer occupations and supported analytic derivatives. Use a GPU SCF
 object to run the electronic steps on the GPU. The normal-coordinate
-transformation, state matching and spectral integration use host arrays.
-The numerical dipole derivatives require conventional integrals. Degenerate
-roots, spin-forbidden transitions, complex moments, solvent corrections
-and multiple coupled electronic surfaces are outside this model.
+transformation and state matching use host arrays. Select
+[GPU spectral integration](M3_ESD_GPU.md) independently with
+`spectral_backend='gpu'` in `from_td` or `backend='gpu'` with supplied
+modes or Cartesian surfaces. The default is CPU in each case.
+Numerical dipole derivatives require conventional integrals. Degenerate
+roots, spin-forbidden transitions, complex electronic solvers, solvent
+corrections and multiple coupled electronic surfaces are outside this model.
 
 ### Outputs
 
@@ -76,6 +79,7 @@ and multiple coupled electronic surfaces are outside this model.
 | `rate_density`, `radiative_rate` | Photons per second per cm⁻¹ and integrated rate in s⁻¹ |
 | `absorption_fc`, `fluorescence_fc` | Constant-dipole intensities at the selected expansion point, returned when derivatives are present |
 | `absorption_ht`, `fluorescence_ht` | Signed difference between total and constant-dipole intensity, including interference |
+| `spectral_backend` | Spectral integration on `cpu` or `gpu`. For TD calculations `backend` reports the electronic backend. |
 | `quadrature_points` | Number of time points in the last quadrature refinement |
 
 The integrals cover **only the interval between the first and last grid
@@ -99,9 +103,13 @@ the surfaces have equal curvatures, $S_i=k_i^2/2$ and
 $E_{00}=E_\mathrm{vert}-\sum_i S_i \nu_i$. With two minima the electronic
 gap receives the difference in zero-point energies.
 
-Supply `dipole_derivative` as a real `(mode, 3)` array in atomic units per
+Supply `dipole_derivative` as a `(mode, 3)` array in atomic units per
 dimensionless **ground** coordinate. The linear model is
 $\mu(x_g)=\mu_\mathrm{ref}+D^T(x_g-x_\mathrm{ref})$.
+A supplied moment and derivative can be complex. Use a common electronic
+phase for both. With real oscillator wavefunctions the real and imaginary
+parts contribute independent squared matrix elements, each including
+its own interference between the constant and linear terms.
 The ground and excited origins use $x_\mathrm{ref}=0$ and $k$, respectively.
 Changing origin while translating the intercept leaves the total invariant.
 The constant and interference channels separately depend on the origin.
@@ -144,8 +152,9 @@ $$
 c^2 \exp[b^T(I-ZA)^{-1} Z b]\ /\ \sqrt{\det(I-(ZA)^2)}.
 $$
 
-The determinant uses the sum of individual eigenvalue logarithms to
-preserve the phase. Inserting the linear dipole uses the first and
+The CPU preserves the determinant phase by summing individual eigenvalue
+logarithms. The [GPU](M3_ESD_GPU.md) uses logarithms of the pivots from
+two unpivoted LU factorizations. Inserting the linear dipole uses the first and
 second moments of this Gaussian contraction. Both directions use the
 same normalized overlap, including the Jacobian for a projected
 nonorthogonal $J$. The general contraction costs cubic work per time

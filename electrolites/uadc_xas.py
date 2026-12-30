@@ -123,15 +123,7 @@ class CVSEE(_CVS):
         dev = self._state()
         if polarization is None:
             return cp.asnumpy(dev.P)
-        vec = np.asarray(polarization)
-        if vec.shape != (3,) or vec.dtype.kind not in 'fiu' or not np.isfinite(vec).all():
-            raise ValueError('polarization must be a finite real three-vector')
-        vec = vec.astype(float)
-        scale = max(abs(vec))
-        if not 0. < scale < np.inf:
-            raise ValueError('polarization must be a nonzero direction')
-        vec /= scale
-        mu = dev.transition_dipole @ cp.asarray(vec / np.linalg.norm(vec))
+        mu = dev.transition_dipole @ cp.asarray(self._polarization(polarization))
         return cp.asnumpy(2. * dev.E * mu**2)
 
     def spectrum(self, grid_ev, fwhm_ev, *, polarization=None):

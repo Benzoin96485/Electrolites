@@ -8,6 +8,7 @@ from scipy.integrate import quad
 from scipy.special import voigt_profile
 from scipy.stats import poisson
 
+from _esd_backend import spectral_backend_fixture  # noqa: F401
 from benchmarks.vibronic import cases, compare, inputs, rraman, run
 from electrolites import vibronic as vb
 from electrolites import _vibronic_ht as ht
@@ -22,11 +23,12 @@ def _rate(grid):
 
 
 @pytest.mark.parametrize('gamma,sigma', [(200., 0.), (0., 80.), (62., 140.)])
-def test_isolated_line_and_finite_window(gamma, sigma):
+def test_isolated_line_and_finite_window(gamma, sigma, spectral_backend):
     # The endpoints deliberately cut the line asymmetrically. The user grid
     # is too sparse for its trapezoidal integral to give the correct rate.
     grid = np.array([15700., 16811., 16999., 17000., 17023.25, 17250.])
-    r = vb.spectrum([604.], [0.], 17000., [1., 2., -1.], grid=grid, gamma=gamma, sigma=sigma)
+    r = vb.spectrum([604.], [0.], 17000., [1., 2., -1.], grid=grid, gamma=gamma, sigma=sigma,
+                    backend=spectral_backend)
 
     def line(x):
         return 6.*voigt_profile(x-17000., sigma, gamma)
@@ -44,10 +46,10 @@ def test_isolated_line_and_finite_window(gamma, sigma):
 
 
 @pytest.mark.parametrize('temperature', [0., 298.15, 850.])
-def test_thermal_poisson_sum_and_large_grid(temperature):
+def test_thermal_poisson_sum_and_large_grid(temperature, spectral_backend):
     grid = np.linspace(0., 34000., 18351)
     nu, k, e00 = 530., -1.6, 18500.
-    options = dict(temperature=temperature, gamma=90., sigma=40.)
+    options = dict(temperature=temperature, gamma=90., sigma=40., backend=spectral_backend)
     r = vb.spectrum([nu], [k], e00, [1., 0., 0.], grid=grid, **options)
     thermal = 1./np.expm1(nu/(KT*temperature)) if temperature else 0.
     levels = np.arange(32)
@@ -75,7 +77,7 @@ def _basis(points, levels):
 
 
 @pytest.mark.parametrize('temperature', [0., 415.])
-def test_mixed_modes_with_linear_dipole(temperature):
+def test_mixed_modes_with_linear_dipole(temperature, spectral_backend):
     # Integrate oscillator wavefunctions directly in two coordinates. The
     # transition dipole is inside the matrix element, before squaring.
     f, fe = np.array([975., 1500.]), np.array([1190., 1320.])
@@ -84,7 +86,7 @@ def test_mixed_modes_with_linear_dipole(temperature):
     deriv = np.array([[-.3, .2, .04], [.1, .1, -.2]])
     grid = np.linspace(20134., 31678., 27)
     r = vb.spectrum(f, k, 26000., mu, grid=grid, gamma=200., sigma=70., temperature=temperature,
-                    excited_frequency=fe, duschinsky=rot, dipole_derivative=deriv)
+                    excited_frequency=fe, duschinsky=rot, dipole_derivative=deriv, backend=spectral_backend)
     x, weights = np.polynomial.hermite.hermgauss(46)
     e = np.array(np.meshgrid(x, x, indexing='ij')).reshape(2, -1)
     scale = rot*np.sqrt(f[:, None]/fe)
@@ -127,6 +129,38 @@ def test_origin_phase_and_parallel_limit():
         np.testing.assert_allclose(a[key+'_fc'], fc[key], atol=fc[key].max()*1e-10)
 
 
+@pytest.mark.parametrize('real', ['neither', 'dipole', 'slope'])
+def test_complex_transition_and_origin(real, spectral_backend):
+    k = np.array([.4, -.6])
+    mu = np.array([.32-.41j, .08j, -.62])
+    d = np.array([[.2j, -.3, .5], [-.1, .4j, .15]])
+    if real == 'dipole':
+        mu = mu.real
+    if real == 'slope':
+        d = d.real
+    opts = dict(frequency=[590., 1410.], displacement=k, e00=20000., gamma=110., temperature=430.,
+                backend=spectral_backend, grid=[15000., 18000., 20000., 21013., 25000.])
+
+    def result(mu, slope, origin='ground'):
+        return vb.spectrum(**opts, transition_dipole=mu, dipole_derivative=slope, dipole_origin=origin)
+
+    ref = result(mu, d)
+    assert ref['spectral_backend'] == spectral_backend
+    np.testing.assert_array_equal(ref['transition_dipole'], mu)
+    np.testing.assert_array_equal(ref['dipole_derivative'], d)
+    a, b = result(mu.real, d.real), result(mu.imag, d.imag)
+    phase = np.exp(-2.2j)
+    rotated = result(mu*phase, d*phase)
+    shifted = result(mu+k @ d, d, 'excited')
+    fc = result(mu, None)
+    for key in ('oscillator_strength', 'radiative_rate', 'absorption', 'fluorescence'):
+        for val in (a[key]+b[key], rotated[key], shifted[key]):
+            np.testing.assert_allclose(ref[key], val, rtol=1e-11, atol=0.)
+    for key in ('absorption', 'fluorescence'):
+        np.testing.assert_allclose(ref[key+'_fc'], fc[key], rtol=1e-11, atol=0.)
+        np.testing.assert_allclose(ref[key+'_ht'], rotated[key+'_ht'], rtol=1e-11, atol=0.)
+
+
 def test_dark_electronic_transition():
     x = np.arange(16000., 24001., 10.)
     r = vb.spectrum([900.], [0.], 20000., [0., 0., 0.], grid=x, temperature=0., gamma=0., sigma=60.,
@@ -138,9 +172,9 @@ def test_dark_electronic_transition():
 
 
 @pytest.mark.parametrize('name', CASES)
-def test_orca_printed_modes(name):
+def test_orca_printed_modes(name, spectral_backend):
     row = CASES[name]
-    metrics = compare(row, run(row))
+    metrics = compare(row, run(row, spectral_backend=spectral_backend))
     mixed = 'es' in row['model']
     assert metrics['absorption'] < (.007 if mixed else .0012)
     assert metrics['fluorescence'] < (.007 if mixed else .0045)
@@ -189,6 +223,8 @@ def test_root_permutation_sign_and_ambiguity():
 
 
 @pytest.mark.parametrize('kw', [
+    dict(backend='automatic'), dict(transition_dipole=[1., 0., complex(1., np.nan)]),
+    dict(dipole_derivative=[[0., complex(0., np.inf), 0.]]),
     dict(grid=[-1., 2.]), dict(grid=[1., 1.]), dict(grid=[1.]), dict(grid=[1., np.nan]),
     dict(grid=[5., 2.]), dict(dipole_derivative=[1., 2., 3.]), dict(gamma=0.), dict(temperature=-1.),
     dict(sigma=np.inf), dict(dipole_origin='midpoint'), dict(duschinsky=[[0.]]),
@@ -202,7 +238,7 @@ def test_invalid_input(kw):
 
 
 def test_derivative_options():
-    for options in (dict(ht_step=0.), dict(ht_step=.02, dipole_derivative=np.zeros((3, 3))),
+    for options in (dict(spectral_backend='cuda'), dict(ht_step=0.), dict(ht_step=.02, dipole_derivative=np.zeros((3, 3))),
                     dict(dipole_origin='excited'), dict(dipole_origin='unknown', ht_step=.02)):
         with pytest.raises(ValueError):
             vb.from_td(None, grid=[1., 2.], **options)
