@@ -3,8 +3,8 @@
 from mpmath import mp
 
 
-def _coefficients(radius, z, alpha, probes=()):
-    """RHF and CIS energy harmonics in an orthonormal sum/difference frame."""
+def _integrals(radius, z, alpha, probes=()):
+    """Unique one- and two-electron integrals and intersite overlap."""
     def boys(x):
         if not x:
             return mp.one
@@ -33,9 +33,14 @@ def _coefficients(radius, z, alpha, probes=()):
             v = p * q / (p + q)
             eri[k, m] = eri[m, k] = 2 * mp.sqrt(v / mp.pi) * s * sy * boys(v * (x - y)**2)
 
+    return h, eri, products[1][2]
+
+
+def _coefficients(radius, z, alpha, probes=()):
+    """RHF and CIS energy harmonics in an orthonormal sum/difference frame."""
+    h, eri, s = _integrals(radius, z, alpha, probes)
     # Pair densities in the (11, 12, 22) basis. The middle entry
     # includes both off-diagonal terms.
-    s = products[1][2]
     gg = mp.matrix([1, 2, 1]) / (2 * (1 + s))
     uu = mp.matrix([1, -2, 1]) / (2 * (1 - s))
     gu = mp.matrix([1, 0, -1]) / (2 * mp.sqrt(1 - s**2))

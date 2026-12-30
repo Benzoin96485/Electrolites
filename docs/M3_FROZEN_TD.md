@@ -62,9 +62,9 @@ the active equations.
 
 `solve_frozen` excludes contiguous leading occupied orbitals. For
 different alpha and beta cores, virtual truncation or nonconsecutive
-orbital lists use [solve_window](M3_TD_WINDOWS.md). Individual pair
-masks, frozen-space SOC and excited-state gradients remain outside these
-interfaces.
+orbital lists use [solve_window](M3_TD_WINDOWS.md). Its optional
+[pair mask](M3_TD_PAIR_MASK.md) selects individual singles within the lists.
+Frozen-space SOC and excited-state gradients remain outside these interfaces.
 
 ## Unrestricted parents
 

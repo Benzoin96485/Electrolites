@@ -60,6 +60,10 @@ eight-root example above agrees with a complete diagonalization.
   match `multipole`. `tda_response.polarizability(td, state=1)`
   evaluates just the three dipole directions and returns the 3×3
   excited-state polarizability.
+* [`tda_response.vibrational`](M3_TDA_IR.md) combines the three
+  electric directions with nuclear displacements. It includes explicit
+  field-integral derivatives and returns the total atomic polar tensor,
+  a Cartesian Hessian and harmonic IR intensities.
 * Results are host arrays on both backends. `min_gap`, `root_tol`,
   `block_size`, `max_memory` in decimal MB, the response residuals and
   dense occupied–virtual workspace have the meanings in

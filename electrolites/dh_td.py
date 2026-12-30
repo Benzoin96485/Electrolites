@@ -102,6 +102,9 @@ def analyze(td, model, *, auxbasis=None, block_size=4, denom_tol=1e-8, root_tol=
     Neese. TDA gives the same result in both modes. Neither option changes
     the response solution or subtracts another ground-state MP2 energy.
 
+    A solve_window pair_mask restricts X and Y together. The projected
+    residual checks both blocks. Doubles still use the full orbital lists.
+
     Fitted parents require the default full-Coulomb doubles. For conventional
     LC parents doubles='orca7-nori' reproduces the ORCA 7.0.0 NoRI path,
     including mixed three-centre integrals and unit WB2GP-PLYP scaling.
@@ -131,5 +134,6 @@ def analyze(td, model, *, auxbasis=None, block_size=4, denom_tol=1e-8, root_tol=
     result.update(projection=projection, doubles=doubles, parent_xc=xc,
                   omega=omega, hf=hf)
     if isinstance(td, _SelectedResponse):
-        result.update(occupied=td.occupied, virtual=td.virtual)
+        result.update(occupied=td.occupied, virtual=td.virtual,
+                      pair_mask=td.pair_mask, pair_count=td.pair_count)
     return reweight(result, name)
