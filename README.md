@@ -148,8 +148,10 @@ for closed-shell MP2 and CCSD, high-spin ROHF/QRO MP2 and
 direct response also partitions the correlation gradient by fragment
 pair. High-spin CCSD separates the reference, unordered fragment pairs
 and five correlation components. The total includes global singles.
-All of these derivatives hold the choice of discrete pair and orbital
-domains fixed.
+[Field response](docs/DLPNO_FRAGMENT_FIELD.md) gives relaxed densities
+and dipoles for total energies and individual terms of closed-shell
+and high-spin DLPNO-MP2 and CCSD. All these derivatives hold the
+choice of discrete pair and orbital domains fixed.
 
 For [local energy decomposition](docs/M2_LED.md) on noncovalent
 fragments, request `led=True` on the CC driver. Supply isolated
