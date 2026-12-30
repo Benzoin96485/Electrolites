@@ -7,6 +7,17 @@ ORCA 7.0.0. The internal causes and the behavior of other releases are
 unknown. The benchmarks retain the original observations alongside any
 alternative interpretation.
 
+## Two conventions for CCSD solvation
+
+[100 native cases and independent derivative checks](M3_CC_PCM.md)
+distinguish the half-field PTES equations in the ORCA 7 manual from
+full-field PTES in Caricato (2011). The half-field model reproduces
+all four tight native setting 2 energies within 4e−10 Eh. Using the
+paper's full feedback lowers the H₂O all-electron energy by 4.852 µEh
+relative to the native result. The same abbreviation refers to two
+definitions. The small common derivative offset also occurs in PTE
+and has no established cause.
+
 ## Spin-orbit levels with a spectator shell
 
 The 17-electron s+p+d one-hole model has time-reversal symmetry. Yet

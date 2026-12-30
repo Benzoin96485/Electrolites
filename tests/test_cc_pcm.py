@@ -143,6 +143,25 @@ def test_vacuum():
         assert abs(r.e_field) < 1.e-14
 
 
+@pytest.mark.parametrize('atom,basis,spin,charge', [
+    ('He 0 0 0; H .3 .2 1.2', '6-31g', 1, 2),
+    ('H 0 0 0; H .3 .2 1.4', 'sto-3g', 2, 0),
+])
+def test_no_doubles(atom, basis, spin, charge):
+    """One electron or a complete spin shell has no correlation energy."""
+    m = gto.M(atom=atom, basis=basis, verbose=0, spin=spin, charge=charge)
+    mf = scf.uhf.UHF(m).PCM()
+    mf.with_solvent.lebedev_order = 9
+    mf.run(conv_tol=1.e-13, conv_tol_grad=1.e-8)
+    model = cc_pcm.CCSD(mf)
+    grad = mf.nuc_grad_method().kernel()
+    for scheme in cc_pcm.SCHEMES:
+        r = model.kernel(scheme, gradient=True)
+        assert abs(r.e_corr) < 1.e-12
+        assert np.max(abs(r.dm-mf.make_rdm1())) < 1.e-8
+        assert np.max(abs(r.gradient-grad)) < 1.e-8
+
+
 def test_packed_response():
     """Both AO multiplicities, the symmetric kernel and the spin sum."""
     mol = gto.M(atom=NH2, basis='sto-3g', spin=1, verbose=0)

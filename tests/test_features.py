@@ -125,6 +125,7 @@ drivers = {
     'cas_ramsey': 'spin_spin', 'casscf_ramsey': 'spin_spin',
     'vibrational_resonance': 'Model', 'cc_soc_zfs': 'zfs',
     'dlpno_field': 'kernel', 'cc_transverse': 'spin_spin',
+    'cc_pcm': 'CCSD',
     'cc_magnetic': 'solve',
     'dlpno_hfc': 'kernel',
     'dlpno_ump2': 'DLPNO_UMP2',

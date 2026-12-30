@@ -28,6 +28,7 @@ and a reproduction of an experiment are separate claims.
 | Coupled-pair methods | [pCCSD, BCCD(T) and OOCCD](M5_PCCSD.md) and [ACPF/2, NACPF and NCEPA](M5_CC_FAMILY.md) | These extensions compute energies. NCEPA/2 and /3 require RHF. The cubic singles term in pCCSD has unit weight. See the atom-order and orientation tests for Brueckner triples. |
 | Liquid thermodynamics | [openCOSMO-RS 24a](M6_COSMORS.md), [partial enthalpies](M6_COSMORS_RESPONSE.md) and [conformer equilibrium](M6_COSMORS_CONFORMERS.md) | Neutral mixtures. Single conformers and 298.15 K for pure-solvent ΔG. Published parameters and centroid volumes by default. ORCA parameter and volume choices are explicit. |
 | Solvation and pressure | [MOIST energies and gradients](M3_MOIST.md), [SvdW-DROP, isodensity and surface energies](M3_CAVITY_TERMS.md), [pV and GOSTSHYP](M3_PRESSURE.md), [analytic pressure Hessians](M3_PRESSURE_HESSIAN.md) and [GPU response controls](M3_PRESSURE_GPU_RESPONSE.md) | Static pressure and fixed radii. Area-based DPCM only. No CFC or second-order isodensity response. Explicit nonaqueous number densities for cavitation. The two negative-amplitude conventions differ for small cavities. |
+| Canonical CCSD in solution | [PTE, PTE(S), PTES and PTED](M3_CC_PCM.md) with equilibrium field gradients and solute dipoles | Real RHF and UHF. Use `ptes-half` for ORCA 7 setting 2. The paper uses full feedback. Unrelaxed and orbital-relaxed densities differ. |
 | RI-RPA and σ-functionals | [Equilibrium fields and CDS](M3_RPA_PCM.md), [GPU response of KS grid points and weights](M3_RPA_GRID.md) | The bare kernel uses solvated orbitals. The dipole belongs to the solute. The cavity follows the nuclei independently of the KS grid option. |
 | Single-reference correlation | [MP5](M5_MP5.md), [iterative CCSDTQ](M5_CCSDTQ.md) and the [external MRCC interface](M6_MRCC.md) | CCSDTQ is an energy solver for small systems. External MRCC requires a separate program. The selected-ci extra installs the compiler for the determinant kernels. |
 | Open-shell perturbation theory | [CSF-ROPT2](M5_CSF_ROPT2.md) with internal CISD by default, or [projected CEPA(0)](M5_CSF_CEPA0.md) | The spin-adapted projected equations use zero diagonal shifts. They do not reproduce all ORCA `DoCEPA` results. |
@@ -200,6 +201,9 @@ python -m pytest -q -rs tests/test_mrci.py tests/test_dlpno_nevpt2.py tests/test
 python -m pytest -q -rs tests/test_pccsd.py tests/test_cc_family.py tests/test_cc_family_grad.py
 python -m benchmarks.pccsd_audit
 python -m pytest -q -rs tests/test_mp5.py tests/test_ccsdtq.py tests/test_ccsdtq_gpu.py
+python -m pytest -q -rs tests/test_cc_pcm.py
+python -m benchmarks.cc_pcm --gpu
+python -m benchmarks.cc_pcm --finite nh2 --gpu
 python -m pytest -q -rs tests/test_rpa.py tests/test_rpa_pcm*.py tests/test_rpa_grid_gpu.py
 python -m benchmarks.rpa_pcm --replay
 python -m benchmarks.rpa_pcm_grid --case "water PBE"

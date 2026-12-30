@@ -401,6 +401,9 @@ register('moist', 'moist',
              'nonlocal electrostatics, SLIC, area-based DPCM and GSOLV.')
 register('pressure', 'pressure',
          doc='[C05, M3] Hydrostatic pV and GOSTSHYP energies, gradients and static SCF Hessians.')
+register('cc_pcm', 'cc_pcm',
+         doc='[C06] Canonical CCSD in PCM and SMD with equilibrium gradients, '
+             'including PTE, PTE(S), PTES and PTED.')
 register('solvent_corr', 'solvent_corr',
          doc='[C06, M3] DF-MP2 and double hybrids in a reference reaction field '
              'including SMD cavity terms and analytic gradients.')
