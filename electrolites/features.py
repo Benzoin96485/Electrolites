@@ -455,6 +455,9 @@ register('draco', 'draco',
 register('isodensity_hessian', 'isodensity_hessian',
          doc='[C02, C05] Analytic isodensity contour, solvent and pressure '
              'Hessians with equilibrium orbital response and IR')
+register('nle_hessian', 'nle_hessian',
+         doc='[C02] Mixed-source nonlocal dielectric Hessians and dipole '
+             'derivatives for fixed radii and moving isodensity contours.')
 register('draco_hessian', 'draco_hessian',
          doc='[C03] Equilibrium EEQ conductor Hessians, static dipole derivatives and IR.')
 register('cosmors', 'cosmors',
