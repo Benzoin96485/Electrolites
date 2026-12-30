@@ -62,6 +62,7 @@ and a reproduction of an experiment are separate claims.
 | CC2 gradients | [Gradients, dipoles and AO densities](M6_CC2_GRAD.md), including orbital relaxation on CPU and GPU | Canonical molecular RHF and UHF, exact and fitted integrals. Check the Z-vector threshold when comparing with native data. |
 | Approximate triples derivatives | [CC3 and CCSDT-1a through -4](M6_APPROX_GRAD.md) analytic nuclear gradients, dipoles and integral derivatives | Sparse adjoint on CPU and CUDA. Two-electron integral derivatives can violate the particle-number contraction. |
 | Higher-order gradients | [CISDT, CCSDT and CCSDTQ](M6_PROJECTED_GRAD.md) gradients, relaxed densities and dipoles, unrelaxed spin 1- and 2-RDMs | Molecular HF references including high-spin ROHF. Core counts for relaxed derivatives. Check memory and state identity. |
+| Projected quadratic response | [CISDT, CCSDT and CCSDTQ electric hyperpolarizabilities and frequency slopes](M6_PROJECTED_QUADRATIC.md) | Fixed real orbitals. Independent full-sector second-order states for truncated CC. |
 | Higher-order electric response | [CISDT, CCSDT and CCSDTQ](M3_PROJECTED_RESPONSE.md) on CPU or CUDA | Fixed orbitals. [Iterative solves](M3_PROJECTED_KRYLOV.md) also supply stationary CC adjoints for gradients. Dense spectra reject unstable or poorly conditioned eigenbases for pole extraction. |
 | Rotational intensities | [Einstein A and LTE absorption](M3_ROTOR_LTE.md) for pure rotation and isolated bands | Check nuclear spin weights, partition convention and population of the highest retained level. [Gas line profiles and bin transmission](M3_ROTOR_PROFILE.md) use caller-supplied collision data and independent lines. |
 | Rotational spectra | [Polarization-summed strengths and line positions](M3_ROTOR_LINES.md) | Low-J spin-free electric dipole lines and isolated P/Q/R bands with shared axes. Strengths exclude population and nuclear spin factors. |
@@ -254,6 +255,8 @@ python -m benchmarks.projected_approx_grad --null --cases water h6_plus
 python -m benchmarks.projected_grad --approx --gpu --finite --cases water nh2_rohf h6_plus
 python -m benchmarks.projected_krylov --gpu --finite --cases water_631g --methods ccsdtq --memory 21800
 python -m benchmarks.projected_grad --gpu --finite --cases h6 h6_plus water nh2_rohf
+python -m pytest -q -rs tests/test_projected_quadratic.py
+python -m benchmarks.projected_quadratic --gpu --reference --finite --cases nh2_rohf h6 --auxbasis def2-svp-ri
 python -m benchmarks.projected_response --gpu --finite --cases h4 nh2 nh2_rohf h6
 python -m benchmarks.projected_properties_orca --gpu
 python -m benchmarks.cc2_response --dense --finite --poles

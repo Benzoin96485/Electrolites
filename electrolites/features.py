@@ -456,6 +456,9 @@ register('projected_grad', 'projected_grad',
          doc='[E04] Analytic CISDT, CC3, CCSDT-n, CCSDT and CCSDTQ gradients and '
              'orbital-relaxed dipoles for RHF, UHF and high-spin ROHF on CPU and GPU. '
              'Spin 1- and 2-RDMs for CISDT, CCSDT and CCSDTQ.')
+register('projected_quadratic', 'projected_quadratic',
+         doc='[E05] CISDT, CCSDT and CCSDTQ electric hyperpolarizabilities and '
+             'complex frequency derivatives of linear and quadratic response on CPU and GPU.')
 register('projected_response', 'projected_response',
          doc='[E05] CISDT, CCSDT and CCSDTQ dipoles, dense and Krylov frequency '
              'response, oscillator strengths and C6 for small molecules.')

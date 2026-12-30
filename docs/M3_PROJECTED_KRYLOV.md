@@ -35,6 +35,10 @@ Existing calls default to the dense solver. The frequency response and
 [orbital response](M6_PROJECTED_GRAD.md). Frequencies, properties and
 gradients are in atomic units.
 
+[Electric quadratic response](M6_PROJECTED_QUADRATIC.md) reuses the
+sparse tables and extends the iterative solves to the first
+hyperpolarizability and the frequency derivatives of α and β.
+
 ## Sparse operators
 
 Let $m$ include the reference and all projected excitations through
