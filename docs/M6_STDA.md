@@ -4,6 +4,9 @@ The `stda` module computes vertical excitations with the simplified
 Tamm-Dancoff approximation (sTDA) and simplified TD-DFT (sTD-DFT) of
 Grimme and co-workers. It takes a converged PySCF or GPU4PySCF molecule and
 needs no two-electron integrals. TDDFT-ris is a different approximation.
+For analytic nuclear derivatives of these excitations and total state
+forces, see [sTDA and sTD-DFT gradients](M6_STDA_GRAD.md). These include the
+response of the underlying SCF and its integral derivatives.
 
 ## Usage
 
@@ -471,7 +474,8 @@ gap, but give no formula. The [printed energies](#printed-energies) agree with t
 * RHF, UHF, RKS and UKS, spherical all-electron basis, in vacuum or with
   the explicit SCF solvent option above. ROHF, ECPs, X2C, MM charges,
   ghost atoms and periodic systems raise an error.
-* No spin flip, gradients or frozen orbitals.
+* No spin flip or frozen orbitals. The separate `stda_grad` driver supports
+  conventional vacuum references.
 * A and B are dense. Memory grows with the square of the number of
   selected configurations. `max_memory` (MB) checks estimated charge and
   dense matrix storage. `block_size` bounds both dimensions of each
