@@ -83,6 +83,23 @@ def test_unordered_density_projector_from_semicanonical_amplitudes():
                                    atol=1e-8, rtol=0.)
 
 
+@pytest.mark.parametrize('case', ['trimer', 'gross', 'ccsd'])
+def test_checkpointed_pnos_use_pair_specific_effective_cuts(case):
+    from electrolites.dlpno.parallel_local_gpu import prepare_local_task
+
+    mol, opts = problem(case)
+    s = solve(mol, opts, ccsd=case == 'ccsd')
+    expected = s.nuc_grad_method(method='adjoint').kernel([1])
+    g = s.nuc_grad_method(method='adjoint', checkpoint_pnos=True)
+    np.testing.assert_allclose(g.kernel([1]), expected, rtol=0., atol=2e-10)
+    assert g.diagnostics['amplitudes']['mp2_pno_checkpoints']['count'] > 0
+    # The detached worker path must not ship the full mutable plan.
+    spec, _ = prepare_local_task(s, 'pno', range(len(s.pl)), backend='numpy')
+    for p, view in spec['views']:
+        got = tuple(view.opt['T_CUT_'+name+'_MP2'] for name in ('PNO', 'TRACE', 'ENERGY'))
+        assert got == s.fragment_plan.pno_cuts(p)
+
+
 @pytest.mark.parametrize('driver', ['cpu', 'gpu'])
 @pytest.mark.parametrize('case,energy,g1,pnos,naux', [
     ('gross', -3.434762253292, [.002414720662, .005387865838, .015216472694], 15.75, 63.),

@@ -436,6 +436,13 @@ class FragmentPlan:
         cut = np.fromiter((c[key] for c in self.pair_options), dtype=float)
         return (np.abs(energies) >= cut) | (self.i == self.j)
 
+    def mp2_pair_options(self, p):
+        """Effective scalar cuts for a detached, single-pair PNO build."""
+        opt = dict(self.pair_options[p])
+        (opt['T_CUT_PNO_MP2'], opt['T_CUT_TRACE_MP2'],
+         opt['T_CUT_ENERGY_MP2']) = self.pno_cuts(p)
+        return opt
+
     def _matrix(self, i, j, values):
         a, b = self.lmo_fragments[i], self.lmo_fragments[j]
         out = np.zeros((self.nfrag, self.nfrag))

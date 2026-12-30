@@ -104,7 +104,9 @@ def _prepare_subspace(state, kind, item, capture, cut):
         return view
     i, j = pl.pairs[item]
     aux, paos = np.asarray(state.ribfs[item]).copy(), np.asarray(state.pao[item]).copy()
-    return SimpleNamespace(opt=dict(state.opt), ncore_scale=state.ncore_scale,
+    plan = getattr(state, 'fragment_plan', None)
+    opt = plan.mp2_pair_options(item) if plan is not None and kind == 'pno' else dict(state.opt)
+    return SimpleNamespace(opt=opt, ncore_scale=state.ncore_scale,
         pl=PairView(pairs={item: (int(i), int(j))}), pao={item: paos}, ribfs={item: aux},
         qia=capture.selection(state.qia, [np.ix_(aux, [i], paos), np.ix_(aux, [j], paos)]),
         J2c=capture.selection(state.J2c, [np.ix_(aux, aux)]),
