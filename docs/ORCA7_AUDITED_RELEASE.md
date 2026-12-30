@@ -31,6 +31,7 @@ and a reproduction of an experiment are separate claims.
 | AC0, AC0D and NEVPTS | [Direct spin-string contractions](M4_AC0_LARGE.md) with explicit workspace target | All nine terms and existing occupation thresholds. The CI vector, integral cache and dense active-pair problems must still fit. The largest determinant test covers AC0 and NEVPTS. |
 | Complex-translated MC-PDFT | [Analytic gradients, relaxed densities and dipoles](M4_CT_MCPDFT_GRADIENTS.md) including the response of state-averaged orbitals and CI | Isolated same-spin roots, real all-electron CASSCF, exact integrals. The response excludes CI-ct, frozen orbitals and density fitting. |
 | Variational CAS-srDFT | [Nuclear gradients](M4_CAS_SRDFT_GRAD.md) of a stationary CASSCF total or fixed-weight state average | No frozen orbitals, CASCI or individual gradients from an average. The GPU fitted path uses device integral derivatives. Direct ERI derivatives and short-range libxc use the host. ORCA controls use reoptimized energies. |
+| CCSD magnetic properties | [GIAO, EPR, spin–spin ZFS and nuclear couplings](M6_CC_MAGNETIC.md) on CPU and GPU | Exact-integral canonical RHF or UHF. Full J tensors for closed shells. The separate intersite gauge term is only the one-electron part. |
 | Unrestricted local correlation | [UHF and UKS DLPNO-MP2](M5_DLPNO_UMP2.md) with energies, gradients and relaxed densities | Single GPU accelerates integrals and pair equations. The adjoint runs on the host. Finite-field polarizabilities are sensitive to PNO selection. |
 | RIJCOSX and RI-MP2 | [Screened exchange](M6_COSX_AUDIT.md), [RI-MP2 gradients](M6_COSX_MP2.md) and [ORCA controls](M6_COSX_ORCA7.md) | Molecular CPU or single GPU. The CPU MP2 response uses dense RHF or UHF equations. Gradients require a converged final grid. |
 | Composite SCF | [HF-3c, PBEh-3c and B3LYP-3c](M6_COMPOSITE_3C.md) on CPU or GPU | Install `.[composite]`. Host D3, gCP and SRB, analytic gradients and differenced correction Hessians. HF-3c lacks Tl–Rn def-ECPs and differs from ORCA for In–Xe. |
@@ -117,6 +118,9 @@ python -m benchmarks.sci_audit gpu
 OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=3 MKL_NUM_THREADS=3 python -m benchmarks.cas_magnetic_rms
 python -m pytest -q -rs tests/test_pnmr.py tests/test_nmr_response*.py tests/test_nmr_spectrum*.py
 python -m benchmarks.nmr_ab
+python -m pytest -q -rs tests/test_cc_magnetic*.py
+python -m benchmarks.cc_magnetic_origins --verify
+python -m benchmarks.cc_magnetic water-j-all n2-j-all
 python -m pytest -q -rs tests/test_dlpno_ump2.py
 python -m benchmarks.dlpno_ump2_audit --screen --energies
 python -m pytest -q -rs tests/test_cosx.py tests/test_cosx_variational.py tests/test_cosx_mp2.py tests/test_cosx_orca_diagnostics.py

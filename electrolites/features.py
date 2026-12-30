@@ -404,6 +404,9 @@ register('ghf_td', 'ghf_td_gpu',
 register('vibrations', 'vibrations',
          doc='[roadmap I13] Harmonic Raman in vacuum and equilibrium C-PCM, '
              'analytic GIAO VCD in vacuum on CPU and GPU, isotope substitution and iron NRVS.')
+register('cc_magnetic', 'cc_magnetic',
+         doc='[E05, I01, I02, I07] CCSD GIAO shielding, g and hyperfine tensors, '
+             'spin-spin ZFS and closed-shell nuclear couplings on CPU and GPU.')
 register('dlpno_ump2', 'dlpno_ump2',
          doc='[D05, M5] Standalone unrestricted DLPNO-MP2 for UHF or UKS, '
              'relaxed densities and analytic gradients on CPU with optional GPU pair work.')
