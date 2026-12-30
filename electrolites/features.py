@@ -315,9 +315,15 @@ register('ct_mcpdft_grad', 'ct_mcpdft_grad',
 register('selected_ci', 'selected_ci',
          doc='[H02, M4] Iterative configuration or determinant selection in CASCI and '
              'CASSCF, perturbative corrections and extrapolation. Requires the selected-ci extra.')
+register('ormas', 'ormas',
+         doc='[H01, M4] RAS or ORMAS CI and CASSCF with orbital occupation constraints')
+register('frozen_core', 'frozen_core',
+         doc='[H01/H07, M5] Frozen-orbital mixing diagnostics and explicit CASCI repair')
+register('fic_mrci', 'fic_mrci',
+         doc='[H07, M5] FIC-MRCI, CEPA(0), ACPF and AQCC for small active spaces')
 register('sci_nevpt2', 'sci_nevpt2',
-         doc='[H02, M4] FIC and SC energies for selected CI with explicit reference '
-             'residuals and optional spin-paired metric. Requires the selected-ci extra.')
+         doc='[H01/H02, M4] SC, FIC and quasi-degenerate NEVPT2 on ORMAS or '
+             'selected CI using explicit reference residuals. Requires the selected-ci extra.')
 register('fic_nevpt', 'fic_nevpt',
          doc='[H06, M5] FIC-NEVPT3, 4(SD) and higher SD orders with normalized '
              'expectations and frozen-reference one-electron derivatives')
