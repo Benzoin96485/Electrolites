@@ -15,7 +15,9 @@ from pyscf import ao2mo, fci
 from benchmarks.fic_nevpt_field import (
     H2O, NH2, _blocks, _coefficients, _point, reference,
 )
-from benchmarks.fic_nevpt_relax import _casci, _optimize, _vector, canonical, optimized
+from benchmarks.fic_nevpt_relax import (
+    _casci, _optimize, _vector, canonical, canonical_core, optimized,
+)
 from electrolites.fic_nevpt import fic_nevpt
 from electrolites.mrpt2_ref import Reference
 
@@ -42,6 +44,8 @@ def _solve(mc, reference, eri, root):
         mo = mf.mo_coeff
     if reference == 'casscf':
         pt = _optimize(mf, mc.ncas, mc.nelecas, mo, ci=mc.ci)
+        if mc.canonicalization:
+            canonical_core(pt)
     else:
         pt = _casci(mf, mc.ncas, mc.nelecas, root, mc.get_hcore(), mo)
     no = mc.ncore + mc.ncas
@@ -118,6 +122,7 @@ def check(mc, reference='casci', *, backend='cpu', shift=False,
     slopes.append((4*slopes[1]-slopes[0])/3)
     report['min_overlap'] = float(min(overlaps))
     report['errors'] = abs(np.array(slopes)-exact).max(axis=1).tolist()
+    report['extrapolation_by_order'] = (slopes[-1] - exact).tolist()
     return report
 
 

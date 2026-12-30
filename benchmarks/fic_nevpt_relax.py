@@ -125,12 +125,20 @@ def _optimize(mf, ncas, ne, mo, h=None, ci=None, *, full_ci=True):
     return mc
 
 
-def optimized(atom=BEH2, ncas=2, ne=2):
+def canonical_core(mc):
+    """Resolve the inactive gauge with the final selected-state Fock matrix."""
+    mc.mo_coeff, mc.ci, mc.mo_energy = mc.canonicalize(sort=True, cas_natorb=False)
+    mc.canonicalization = True
+    return mc
+
+
+def optimized(atom=BEH2, ncas=2, ne=2, *, canonicalize=False):
     mf = scf.RHF(gto.M(atom=atom, basis='sto-3g', spin=ne % 2, verbose=0))
     mf.kernel()
     if not mf.converged:
         raise RuntimeError('unconverged initial Hartree-Fock reference')
-    return _optimize(mf, ncas, ne, mf.mo_coeff)
+    mc = _optimize(mf, ncas, ne, mf.mo_coeff)
+    return canonical_core(mc) if canonicalize else mc
 
 
 def solver_control():
@@ -162,6 +170,8 @@ def _solve(mc, root, h, reference):
         mo = mf.mo_coeff
     if reference == 'casscf':
         pt = _optimize(mf, mc.ncas, mc.nelecas, mo, h, mc.ci)
+        if mc.canonicalization:
+            canonical_core(pt)
     else:
         pt = _casci(mf, mc.ncas, mc.nelecas, root, h, mo)
     nc = mc.ncore + mc.ncas
@@ -199,6 +209,14 @@ def check(mc, operator, *, backend='cpu', contour=False, reference='casci',
                   rank=r.dimension, thresh=r.thresh, margin=float(p.metric_margin),
                   gap=float(p.casci_gap), step=step, contour=contour,
                   response=float(np.max(abs(exact-fixed))), slope=exact.tolist())
+    if p.orbital_gap is not None:
+        report['orbital_gap'] = float(p.orbital_gap)
+    if reference == 'casscf':
+        report['spin_square'] = float(fci.spin_op.spin_square0(mc.ci, mc.ncas, mc.nelecas)[0])
+        report['orbital_residual'] = float(np.max(abs(mc.get_grad())))
+        if 0 < r.nfrozen < mc.ncore:
+            e = mc.mo_energy
+            report['split_gap'] = float(abs(e[:r.nfrozen, None] - e[r.nfrozen:mc.ncore]).min())
     if backend != 'cpu':
         cpu = fic_nevpt(mc, root=root, **solver)
         other = cpu.properties().relaxed(**kwargs).make_rdm1(ao_repr=True, by_order=True)
@@ -217,6 +235,7 @@ def check(mc, operator, *, backend='cpu', contour=False, reference='casci',
     slopes.append((4*slopes[1] - slopes[0])/3)
     report['min_overlap'] = float(min(overlaps))
     report['errors'] = abs(np.array(slopes) - exact).max(axis=1).tolist()
+    report['extrapolation_by_order'] = (slopes[-1] - exact).tolist()
     return report
 
 

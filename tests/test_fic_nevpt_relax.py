@@ -146,3 +146,57 @@ def test_dissociation_spin_selection():
     mc = reference(pair, 2, 1, spin=1, charge=1)
     with pytest.raises(ValueError, match='near-degenerate same-spin'):
         fic_nevpt(mc, 3).properties().relaxed().make_rdm1()
+
+
+def test_degenerate_retained_metric_and_moving_projector():
+    """Only the discarded row varies. The two kept eigenvalues coincide."""
+    from scipy.sparse import csr_matrix
+
+    raw = np.diag([1., 1., .5])
+    direction = np.zeros_like(raw)
+    direction[2, 0] = 1.
+    matrix = csr_matrix(np.column_stack((raw.ravel(), direction.ravel())))
+    vals, vecs = np.linalg.eigh(raw @ raw.T)
+    keep = vals > .5
+    support = np.arange(3)[None, :]
+    # Arbitrary basis inside the degenerate kept subspace.
+    transform = vecs[:, keep] @ np.array([[.6, .8], [-.8, .6]])
+    amplitudes = np.zeros((2, 2, 1))
+    amplitudes[1, :, 0] = transform[0]
+    block = response._Metric(matrix, support, raw[None], vals, vecs, keep,
+                             transform, amplitudes, np)
+    residual, gradient = np.zeros((2, 3)), np.zeros((3, 2))
+    residual[1, 2] = 1.
+    block.pullback(residual, gradient)
+
+    def projector(t):
+        _, s, vt = np.linalg.svd(raw + t*direction)
+        return vt[s*s > .5].T @ vt[s*s > .5]
+
+    step = 1e-5
+    fd = (projector(step)[2, 0] - projector(-step)[2, 0]) / step
+    assert_allclose(gradient[2], [0., 4./3], atol=1e-12, rtol=0)
+    assert_allclose(gradient[2, 1], fd, atol=1e-9, rtol=0)
+
+
+def test_water_projector_sensitivity(monkeypatch):
+    """A finite nonzero discarded direction matters for a molecular derivative."""
+    mc = reference(H2O, 4, 4)
+    r = fic_nevpt(mc, 5, nfrozen=2, thresh=1e-4)
+    operator = external_operator(mc)
+    full = r.properties().relaxed()
+    dm = full.make_rdm1(by_order=True)
+    original = response._Metric.pullback
+
+    def omit_cutoff_motion(self, residual, gradient):
+        # Keep the raw dR term, but suppress discarded-kept mixing.
+        self.removed = self.removed[:, :0]
+        original(self, residual, gradient)
+
+    monkeypatch.setattr(response._Metric, 'pullback', omit_cutoff_motion)
+    incomplete = r.properties().relaxed()
+    diff = abs(dm - incomplete.make_rdm1(by_order=True)).max()
+    slope = full.one_body(operator, ao_repr=True, by_order=True)
+    missing = slope - incomplete.one_body(operator, ao_repr=True, by_order=True)
+    print('projector correction', diff, missing)
+    assert diff > 1e-6 and abs(missing[3]) > 1e-7

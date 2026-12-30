@@ -175,6 +175,24 @@ def _rotate(h, g, p, q):
     return dh + dh.T, 4 * _sym8(dg)
 
 
+def _core_selection(fock, gradient, frozen, gap_tol):
+    """Adjoint of a canonical frozen/correlated core boundary."""
+    nc = len(fock)
+    # The energy solver already diagonalizes each of the two blocks.
+    if np.max(abs(fock[:frozen, frozen:])) > 1e-8:
+        raise ValueError('the frozen/correlated CASSCF split must be canonical for '
+                         'the selected state Fock matrix')
+    p, q = np.indices((nc-frozen, frozen))
+    p += frozen
+    eps = fock.diagonal()
+    den = eps[q] - eps[p]
+    if np.min(abs(den)) <= gap_tol:
+        raise ValueError('near-degenerate orbitals across the CASSCF frozen core split')
+    w = np.zeros_like(gradient)
+    w[2:, p, q] = gradient[2:, p, q] / den
+    return _sym(w)
+
+
 def _casscf(r, mc, h, g, gradient, density, gamma, gap_tol, resolvent):
     """Schur complement of the active CI in the state-specific orbital Hessian."""
     from pyscf.mcscf.mc1step import CASSCF
@@ -186,8 +204,6 @@ def _casscf(r, mc, h, g, gradient, density, gamma, gap_tol, resolvent):
             or getattr(mc, 'internal_rotation', False)):
         raise ValueError('use a converged single-state CASSCF without constrained orbitals')
     nc, na, n = mc.ncore, mc.ncas, len(h)
-    if r.nfrozen not in (0, nc):
-        raise ValueError('CASSCF response cannot split the inactive core into frozen and correlated')
     if np.max(abs(gradient[0])) > 1e-8:
         raise ValueError('CASSCF reference is not stationary for the selected CASCI state')
     act = slice(nc, nc + na)
@@ -197,6 +213,35 @@ def _casscf(r, mc, h, g, gradient, density, gamma, gap_tol, resolvent):
     core[:nc, :nc] = 2 * np.eye(nc)
     string = r._space.data.string
     ci = string._half[()]
+    ec = string._right(('E',)).reshape(na*na, ci.size)
+
+    def transition(source):
+        """Active transition densities including the inactive core potential."""
+        change = np.zeros_like(density)
+        change[:, act, act] = _sym((source @ ec.T).reshape(r.order+1, na, na))
+        pair = 2 * _mean_field(np, change, core)
+        for i in range(2, r.order+1):
+            d1, d2 = fci.direct_spin1.trans_rdm12(
+                source[i].reshape(ci.shape), ci, na, mc.nelecas)
+            _check_close(_sym(d1), change[i, act, act], 'CASSCF CI transition density')
+            pair[(i,) + (act,)*4] += d2
+        return change, pair
+
+    # A partial freeze makes rotations within the inactive core observable.
+    # Eliminate them before forming the source on nonredundant rotations.
+    split = 0 < r.nfrozen < nc
+    if split:
+        fc = h + _jk(np, g, density[0])
+        w = _core_selection(fc[:nc, :nc], gradient, r.nfrozen, gap_tol)
+        # The selection Fock matrix changes explicitly and through the
+        # CI response. The latter is driven by the active block of G(w).
+        fci_source = _jk(np, g, w)[:, act, act].reshape(len(w), -1) @ ec
+        boundary, boundary_pair = transition(-2 * fci_source @ resolvent)
+        boundary += w
+        boundary_pair = _sym8(boundary_pair + 2 * _mean_field(np, w, density[0]))
+        gradient += _orbital_gradient(h, g, boundary, boundary_pair)
+        _check_close(gradient[:, :nc, :nc], 0., 'inactive rotation cancellation', 2e-7)
+
     mx = np.zeros((ci.size, len(p)))
     hess = np.zeros((len(p), len(p)))
     for j, (x, y) in enumerate(zip(p, q)):
@@ -213,22 +258,13 @@ def _casscf(r, mc, h, g, gradient, density, gamma, gap_tol, resolvent):
     k = np.zeros_like(density)
     k[:, p, q] = adj
     k[:, q, p] = -adj
-    change = k @ density[0] - density[0] @ k
-    source = -2 * adj @ mx.T @ resolvent
-    ec = string._right(('E',)).reshape(na*na, ci.size)
-    ci_change = np.zeros_like(change)
-    ci_change[:, act, act] = _sym((source @ ec.T).reshape(r.order+1, na, na))
-
-    # Rotate all four reference pair indices, then contract the effective
-    # CI source with the active pair operator and the core potential.
-    pair = 4 * np.einsum('ipt,tqrs->ipqrs', k, gamma[0])
-    pair += 2 * _mean_field(np, ci_change, core)
-    for i in range(2, r.order+1):
-        d1, d2 = fci.direct_spin1.trans_rdm12(
-            source[i].reshape(ci.shape), ci, na, mc.nelecas)
-        _check_close(_sym(d1), ci_change[i, act, act], 'CASSCF CI transition density')
-        pair[(i,) + (act,)*4] += d2
-    return change + ci_change, gap, _sym8(pair)
+    change, pair = transition(-2 * adj @ mx.T @ resolvent)
+    change += k @ density[0] - density[0] @ k
+    pair += 4 * np.einsum('ipt,tqrs->ipqrs', k, gamma[0])
+    if split:
+        change += boundary
+        pair += boundary_pair
+    return change, gap, _sym8(pair)
 
 
 def orbital_response(r, mc, reference, resolvent, gap_tol, density, gamma):

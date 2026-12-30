@@ -125,8 +125,10 @@ class Properties:
 
         'casci' holds the orbital subspaces fixed. 'rhf' follows canonical
         RHF subspaces. 'casscf' follows a stationary, single-state CASSCF.
-        Both orbital choices need the original mc. All include changes to
-        the contracted basis and Dyall blocks. Memory is in MB.
+        Both orbital choices need the original mc. A partial freeze in
+        CASSCF-based PT follows the selected-state canonical core split.
+        All include changes to the contracted basis and Dyall blocks.
+        Memory is in MB.
         See docs/M5_FIC_NEVPT_RELAX.md for limits and gap/rank checks.
         """
         from electrolites.fic_nevpt_relax import RelaxedProperties
