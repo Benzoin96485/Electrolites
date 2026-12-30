@@ -1945,6 +1945,39 @@ the first quarter over the μ classes before the virtual step, which needs
 O(nao³) per occupied orbital.  The size limit is now the o²v² result itself
 (~330 GB at taxol/def2-SVP), which is DF-MP2's territory (I1).
 
+#### Stack usage after high-angular-momentum integrals
+
+On a 40 GiB A100 with GPU4PySCF 1.8.1, a conventional H₂O₂
+d-aug-cc-pVTZ transformation (188 spherical AOs) can leave the CUDA
+context's stack limit at 173872 bytes per thread after entering at
+1024. An `ovvv` result of 412944408 bytes then left 3.30 GB free.
+The CuPy pool held less than 3 MB including free blocks. Garbage
+collection and freeing the pool did not recover the missing space.
+Reducing the stack limit in an isolated diagnostic returned 38.43 GB
+with the integral array still live. Both `ovon` and `oonn` independently
+produced the same high limit.
+
+`fastmp2` now saves the invoking context's limit and restores it
+on return or exception if it grew. With all three returned integral
+blocks live, the restored 1024-byte limit left 41.46 GB free in the
+initial ADC test. The kernels can still require a large stack **during**
+the integral build. Reservation depends on the device and the kernel
+specialization. This change does not reduce the output array itself.
+
+```sh
+python -m benchmarks.eri_stack --basis d-aug-cc-pvtz
+python -m pytest -q tests/test_eri_stack_gpu.py
+python tests/test_mp2.py
+```
+
+The first command uses the optional Basis Set Exchange loader and
+records the stack limit before and during the call and after return.
+O/cc-pVTZ arbitrary orbital blocks agree with PySCF AO2MO in both host
+and device modes. Glycine/def2-TZVP maximum differences from the stock
+builder were 2.45e-14 across three batching and storage choices.
+The H₂O/cc-pVDZ MP2 correlation energy differed by 5.0e-11 Eh from
+the independent CPU calculation.
+
 ### 13.27 Rank 27 — I5 / I4: CCSD on the device (`electrolites/fastccsd.py`)
 
 Profiled first (alanine dipeptide/def2-SVP, `ccsd_incore`, 14 cycles): nsys

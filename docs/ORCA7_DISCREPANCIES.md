@@ -4516,7 +4516,6 @@ the printed magnetic components. The production tensor stays unchanged.
 
 ## Unrestricted RPA vectors in orca_2json
 
-
 In the [36 export trials](M3_VELOCITY_RESPONSE.md#orca-700-unrestricted-rpa-export),
 the default `orca_2json s.gbw` in ORCA 7.0.0 failed with exit status 92
 for six of six converged NH₂ RPA runs when `s.cis` was present. The

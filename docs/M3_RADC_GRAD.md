@@ -7,6 +7,7 @@ core selection and permitted double excitations. By default they also
 preserve its ground-state correlation space. All quantities are in
 atomic units. A single call returns the state, its MP2 reference, and
 their differences.
+For unrestricted spin densities and derivatives see [UADC gradients](M3_UADC_GRAD.md).
 
 ## Water example
 

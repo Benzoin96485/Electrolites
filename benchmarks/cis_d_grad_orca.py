@@ -78,7 +78,7 @@ def _array(text, key):
     return np.array([float(line.split()[1]) for line in block.splitlines()[3:3+count]])
 
 
-def _read(folder, deck, method, label, mol):
+def _header(folder, deck, label):
     text = (folder/'calc.out').read_text()
     prop = (folder/'calc.property.txt').read_text()
     echo = re.findall(r'^\|\s*\d+> (.*)$', text, re.M)
@@ -93,13 +93,22 @@ def _read(folder, deck, method, label, mol):
         if list(map(float, v.split())) != field or list(map(float, origin.split())) != [0.]*3:
             raise ValueError(f'{folder}: unexpected electric field')
     ground = float(re.search(r'^Total Energy\s*:\s*([-\d.]+) Eh', text, re.M)[1])
+    return text, prop, ground
+
+
+def _ground(folder, text, prop, ground):
+    block = prop.split('$MP2_Energies\n')[1].split('$End')[0]
+    ref, corr, total = [_array(block, k).item() for k in ('refEnergy', 'corrEnergy', 'totalEnergy')]
+    if ('RI-MP2 CORRELATION ENERGY' not in text or abs(ref-ground) > 1.e-10
+            or abs(total-ref-corr) > 1.e-11 or abs(float(_scalar(prop, 'FinalEnergy'))-total) > 1.e-11):
+        raise ValueError(f'{folder}: inconsistent ground-state energy')
+    return dict(reference=ref, ground=total)
+
+
+def _read(folder, deck, method, label, mol):
+    text, prop, ground = _header(folder, deck, label)
     if method in ('mp2', 'smp2'):
-        block = prop.split('$MP2_Energies\n')[1].split('$End')[0]
-        ref, corr, total = [_array(block, k).item() for k in ('refEnergy', 'corrEnergy', 'totalEnergy')]
-        if ('RI-MP2 CORRELATION ENERGY' not in text or abs(ref-ground) > 1.e-10
-                or abs(total-ref-corr) > 1.e-11 or abs(float(_scalar(prop, 'FinalEnergy'))-total) > 1.e-11):
-            raise ValueError(f'{folder}: inconsistent ground-state energy')
-        return dict(reference=ref, ground=total)
+        return _ground(folder, text, prop, ground)
     tight = method.endswith('-tight')
     method = method.split('-')[0]
     blocks = text.split('*** DAVIDSON DONE ***')[:-1]

@@ -55,6 +55,41 @@ def test_analytic_gaussian(tda):
     np.testing.assert_allclose(b['adjusted_origin'], 0, atol=1e-12, rtol=0)
 
 
+@pytest.mark.parametrize('phase', [False, True])
+def test_small_k_fourier_components(phase):
+    """Exact intercentre s/s currents, both directions, through the k switch."""
+    a = .75
+    xyz = np.array([[.1, .7, 1.], [1.2, .4, .6], [-.4, -.1, .2], [.1, -.2, -.9]])
+    mol = gto.M(atom=[('He', r) for r in xyz], unit='Bohr', verbose=0,
+                basis={'He': [[0, [a, 1.]]]})
+    n = np.array([[2., -2., 1.], [1., 2., 2.]])/3
+    n = np.vstack((n, -n))
+    dm = np.zeros((4, 4), complex)
+    dm[0, 1], dm[2, 3] = .75, .6j if phase else -.6
+    r = xyz[1::2]-xyz[::2]
+    centre = .5*(xyz[1::2]+xyz[::2])
+    # Integration of s_i grad(s_j) leaves a*(r_j-r_i)*S_ij plus
+    # a longitudinal term which drops out in the cross product.
+    current = (a*dm[[0, 2], [1, 3]]*np.exp(-a*(r*r).sum(axis=1)/2))[:, None]*r
+    step = ops._wave_step(mol)
+    for ratio in (1.e-6, .01, .37, .999999, 1., 1.000001, 12.):
+        k = step*ratio
+        exact = np.exp(-k*k/(8*a)-1j*k*(n @ centre.T)) @ current
+        expected = 1j*np.cross(n, exact).T
+        with mol.with_common_orig((3., 5., -9.)):
+            limit = ops._wave_limit(mol, dm.ravel(), np) if k < step else None
+            amp = ops._wave_amplitude(mol, n, k, dm.ravel(), np, step, limit)/k
+        np.testing.assert_allclose(amp, expected, atol=2.e-12, rtol=0.)
+        if not phase:
+            # R depends on the small in-phase part even when the total
+            # intensity looks accurate. Resolving that part is essential.
+            np.testing.assert_allclose(amp.real/k, expected.real/k, atol=2.e-9, rtol=0.)
+            np.testing.assert_allclose(amp[:, 2:], amp[:, :2].conj(), atol=2.e-14)
+            helicity = np.sum(n*np.cross(amp.real.T, amp.imag.T), axis=1)/k
+            assert abs(helicity[0]) > 1.e-4
+            np.testing.assert_allclose(helicity[:2], helicity[2:], atol=1.e-13)
+
+
 def test_dark_quadrupole():
     # A 1s -> d transition has zero dipole and angular momentum at the
     # nucleus. Rank-deficient origin adjustment must preserve the line.

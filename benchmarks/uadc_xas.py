@@ -70,13 +70,14 @@ def _density(left, right, spin, roots):
 
 def determinants(mf, cores, nroots=4, *, correlate_core=False,
                  include_double_core=False, frozen=((), ()), ao_eri=None,
-                 spin_basis=None):
+                 spin_basis=None, state_pairs=None):
     """Strict ADC(2) on tiny molecules using explicit Fock-space states.
 
     For a first-order doubles generator T, the singles space couples to
     triples through T. Build that map explicitly, including Pauli blocking
     and fermionic phases. The ground amplitudes are obtained from V on
     singles/doubles, independently of the spin-block tensor equations.
+    Optional state_pairs requests ordered off-diagonal densities.
     """
     orbitals = [(s, i) for occ in (1, 0) for s in (0, 1)
                 for i, n in enumerate(mf.mo_occ[s]) if n == occ and i not in frozen[s]]
@@ -189,8 +190,30 @@ def determinants(mf, cores, nroots=4, *, correlate_core=False,
     ao = atomic(transition)
     mu = -np.einsum('snpq,xpq->nx', ao, mf.mol.intor('int1e_r', comp=3))
     f = 2./3*w*np.sum(mu**2, axis=1)
-    return SimpleNamespace(energy=w, f=f, mu=mu, transition=ao, matrix=m, mp2=mp2,
-                           difference=atomic(difference))
+    result = SimpleNamespace(energy=w, f=f, mu=mu, transition=ao, matrix=m, mp2=mp2,
+                             difference=atomic(difference))
+    if state_pairs is not None:
+        i, j = np.asarray(state_pairs).T
+        if np.any(i == j):
+            raise ValueError('select distinct state pairs')
+
+        def ordered(left, right):
+            return _density({k: u[i] for k, u in left.items()},
+                            {k: v[j] for k, v in right.items()}, spin, len(i))
+
+        # Keep both directions of every cross term. In the subtracted ISR
+        # operator (Schirmer & Trofimov, Eqs. 24-27) only the SS block
+        # reaches second order. The zeroth-order reference cancels by
+        # orthogonality but the singles alone are generally not orthogonal.
+        raw = (ordered(y, y)+ordered(first, first)
+               + ordered(y, z1)+ordered(z1, y)
+               + ordered(single, z2)+ordered(z2, single))
+        p02 = (_density(t, t, spin, 1) + _density(t2, {ref: 1.}, spin, 1)
+               + _density({ref: 1.}, t2, spin, 1))
+        ss = np.sum(v[:len(s), i]*v[:len(s), j], axis=0)
+        result.unsubtracted = atomic(raw)
+        result.state_pairs = atomic(raw-ss[:, None, None]*p02)
+    return result
 
 
 def packed_rows(mf, cores, frozen=((), ()), include_double_core=False):
