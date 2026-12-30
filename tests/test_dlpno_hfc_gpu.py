@@ -1,0 +1,45 @@
+"""Actual device energy, local RI and transpose solves for F05."""
+import numpy as np
+import pytest
+from pyscf import gto, scf
+
+from benchmarks.dlpno_hfc_fields import AUX, TIGHT
+from electrolites import dlpno_hfc
+
+cp = pytest.importorskip('cupy')
+if not cp.is_available():
+    pytest.skip('needs a CUDA device', allow_module_level=True)
+pytest.importorskip('gpu4pyscf')
+
+
+@pytest.mark.parametrize('name', ['qro', 'rohf', 'triplet'])
+def test_device_response(name):
+    if name == 'triplet':
+        atoms, spin = 'C 0 0 0; H .2 .9 .64; H 0 -.8 .62', 2
+    else:
+        atoms, spin = 'N 0 0 0; H 0 .8 .6; H .1 -.85 .6', 1
+    mol = gto.M(atom=atoms, spin=spin, basis='6-31g', verbose=0)
+    mf = (scf.ROHF if name == 'rohf' else scf.UHF)(mol)
+    mf.run(conv_tol=1e-12, conv_tol_grad=1e-9, max_cycle=200)
+    opts = dict(density=('unrelaxed', 'derivative'), auxbasis=AUX, **TIGHT)
+    if name != 'rohf':
+        opts['qro_fock'] = 'spin_blocks'
+    if name == 'triplet':
+        opts.update(pno='full')
+    else:
+        opts.update(pno='normal', frozen_core=True, T_CUT_PNO=1e-5, T_CUT_PAIRS=1e-2)
+    cpu = dlpno_hfc.kernel(mf, **opts)
+    dev = dlpno_hfc.kernel(mf.to_gpu() if name == 'qro' else mf, driver='gpu',
+                           backend='cupy', uhf_stability=None, **opts)
+    assert isinstance(dev.solver.solver.J2c, cp.ndarray)
+    assert abs(cpu.e_tot-dev.e_tot) < 2e-9
+    for k in opts['density']:
+        ri = dev.diagnostics[k]['ri']
+        assert ri['producer'] == 'local_gpu_3center_host_metric'
+        assert ri['integral_blocks']['gpu_integral_calls'] > 0
+        assert not ri['integral_blocks'].get('derivative_elements')
+        np.testing.assert_allclose(cpu.dm[k], dev.dm[k], rtol=0, atol=5e-8)
+        for h, d in zip(cpu.hfc[k], dev.hfc[k]):
+            np.testing.assert_allclose(h['A'], d['A'], rtol=0, atol=5e-5)
+        for h, d in zip(cpu.efg[k], dev.efg[k]):
+            np.testing.assert_allclose(h['V'], d['V'], rtol=0, atol=2e-7)
